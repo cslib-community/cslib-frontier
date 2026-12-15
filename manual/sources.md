@@ -2092,7 +2092,6 @@ Exact rows give $d_v=\max(1,\deg^-(v))$.
 Extra candidates increase the charge whenever they lengthen the padded row.
 Adapting [§3, Claim 3.3, p. 7](https://arxiv.org/pdf/1212.0884v5#page=8) for $k\ge1$ gives $1\le\mathrm{AVG}=\mathbb E[W]\le m_{\rm slot}\mathrm{OPT}/n$.
 [ReverseInfluenceSampling/Sampling.lean](../CslibFrontier/GameTheory/Network/ReverseInfluenceSampling/Sampling.lean) keeps the first sample that brings cumulative cost to or above the positive integer budget $B$.
-The Lean argument `R` denotes the budget $B$.
 Each search costs at least one slot, so $B$ draws suffice and the final cost is less than $B+m_{\rm slot}$.
 We extend the stopping rule to $B=0$ by taking the empty prefix.
 The stopping index can reveal information about hits.

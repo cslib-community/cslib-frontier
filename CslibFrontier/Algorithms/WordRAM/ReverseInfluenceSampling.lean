@@ -68,9 +68,10 @@ open Cslib.WordRAM DFS DFS.Reg Cslib.GameTheory.Network Cslib.OracleComp Bernoul
 variable {n B k w : ℕ} {incoming : Fin n → List (Fin n)} {G : Digraph (Fin n)}
   (IC : IndependentCascadeModel G)
 
-/-- Clocked execution, including loading parameters from the input and the final halt. -/
-@[expose] public noncomputable def risRun (incoming : Fin n → List (Fin n)) (k B w T : ℕ) :=
-  Bernoulli.eval (rrBias IC (rrRow incoming)) w risCode T (State.init (risInput incoming k B))
+/-- Observe the machine after `ticks` instructions. The clock includes loading the input
+parameters and the final halt. The inspection budget `B` controls when sampling stops. -/
+@[expose] public noncomputable def risRun (incoming : Fin n → List (Fin n)) (k B w ticks : ℕ) :=
+  Bernoulli.eval (rrBias IC (rrRow incoming)) w risCode ticks (State.init (risInput incoming k B))
 
 section Machine
 
@@ -114,15 +115,15 @@ needed only for the graph-size and influence guarantees.
 The clock counts instructions, with the last tick paying for the halt.
 A fault or a running state at the upper clock would decode to `none`. -/
 public theorem risRun_law (hk : k ≤ n)
-    (hw : Fits w (risWordBound n (rrCost incoming univ) B)) {T : ℕ}
-    (hT : 174 * (B + rrCost incoming univ) + 7 * n + (9 * n + 13) * k + 38 < T) :
+    (hw : Fits w (risWordBound n (rrCost incoming univ) B)) {ticks : ℕ}
+    (hTicks : 174 * (B + rrCost incoming univ) + 7 * n + (9 * n + 13) * k + 38 < ticks) :
     (∀ c ∈ (risRun IC incoming k B w B).support, ∃ s, c = .running s) ∧
-    (risRun IC incoming k B w T).map (Simulates.readOutput (risSeeds n)) =
+    (risRun IC incoming k B w ticks).map (Simulates.readOutput (risSeeds n)) =
       (evalWith IC.rrHandler (reverseInfluenceSampling incoming B k (List.finRange n))).map
         some := by
   have h := ris_simulates IC hk hw
   exact ⟨h.running (fun _ _ _ hp => hp.1),
-    h.output _ (fun _ _ _ hp => ⟨hp.2.1.trans_lt hT, hp.2.2⟩)⟩
+    h.output _ (fun _ _ _ hp => ⟨hp.2.1.trans_lt hTicks, hp.2.2⟩)⟩
 
 end Machine
 
@@ -217,10 +218,10 @@ public theorem reverseInfluenceSampling_spec (hadj : ∀ v u, u ∈ incoming v �
             (1 - Real.exp (-1) - ε) * IC.influence T ≤ IC.influence (risSeeds n e y)}).toReal := by
   intro A B
   have : Nonempty (Fin n) := Fin.pos_iff_nonempty.mp (by omega)
-  obtain ⟨lo, up, hnk, hm, hscale⟩ := budget_bounds hn hk hε hε' hadj hnd
+  obtain ⟨lo, up, hnk, hSlotBound, hscale⟩ := budget_bounds hn hk hε hε' hadj hnd
   refine ⟨lo, up, fun w hw => ?_⟩
   change n * k ≤ B at hnk
-  change rrCost incoming univ ≤ B at hm
+  change rrCost incoming univ ≤ B at hSlotBound
   have hnB : n ≤ B := (Nat.le_mul_of_pos_right n hk).trans hnk
   have fit : Fits w (risWordBound n (rrCost incoming univ) B) := by
     apply hw.of_le

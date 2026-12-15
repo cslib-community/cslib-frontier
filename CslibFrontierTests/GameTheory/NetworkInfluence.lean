@@ -486,18 +486,18 @@ example (extra : Bool) {J : ℕ} (hJ : 10833 ≤ J) :
 
 -- A second candidate in the target row is a nonedge. It increases the charge even
 -- though the search law stays the same. With ε = 1/10, round 614400 log 2 up.
-example {R : ℕ} (hR : 425870 ≤ R) :
+example {B : ℕ} (hB : 425870 ≤ B) :
     let ic := oneEdgeIC ⟨1, by norm_num⟩
     let incoming (v : Bool) := if v then [false, true] else []
     3 / 5 ≤ ((Cslib.OracleComp.evalWith ic.rrHandler
-      (reverseInfluenceSampling incoming R 1 [true, false])).toOuterMeasure {{false}}).toReal := by
+      (reverseInfluenceSampling incoming B 1 [true, false])).toOuterMeasure {{false}}).toReal := by
   intro ic incoming
   have h := ic.reverseInfluenceSampling_approx incoming (by decide) (by decide)
-    (xs := [true, false]) (by decide) (k := 1) (by decide) (R := R)
+    (xs := [true, false]) (by decide) (k := 1) (by decide) (B := B)
     (ε := 1 / 10) (by norm_num) (by
       rw [show rrCost incoming Finset.univ = 3 by decide, Fintype.card_bool]
       norm_num
-      have hr : (425870 : ℝ) ≤ R := by exact_mod_cast hR
+      have hr : (425870 : ℝ) ≤ B := by exact_mod_cast hB
       linarith [Real.log_two_lt_d9])
   exact h.trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ source_of_approx)
 
@@ -509,7 +509,7 @@ example {G : Digraph Unit} [DecidableRel G.Adj] (ic : IndependentCascadeModel G)
         {Finset.univ}).toReal := by
   have h := ic.reverseInfluenceSampling_approx (fun _ => [()])
     (by intro v w _; simp) (by simp) (xs := [()]) (by decide) (k := 1) (by decide)
-    (ε := 1 / 2) (by norm_num) (R := 0) (by simp)
+    (ε := 1 / 2) (by norm_num) (B := 0) (by simp)
   refine h.trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
   intro S hS
   exact S.eq_univ_of_card (by simpa using hS.1)
@@ -522,7 +522,7 @@ example :
   intro ic incoming
   have h := ic.reverseInfluenceSampling_approx incoming (by decide) (by decide)
     (xs := [true, false]) (by decide) (k := 0) (by decide)
-    (ε := 1) (by norm_num) (R := 0) (by simp)
+    (ε := 1) (by norm_num) (B := 0) (by simp)
   exact h.trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _
     (fun _ hS => Finset.card_eq_zero.mp hS.1))
 

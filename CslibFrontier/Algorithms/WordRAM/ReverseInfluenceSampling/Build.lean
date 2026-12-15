@@ -54,8 +54,8 @@ CSR graph, with a self-slot at every empty row. The read-only bias table is
   k :: B :: (Graph.mk n (rrRow incoming)).encodeCSR
 
 /-- A linear envelope for the input, counters, DFS stack, packed samples, scores,
-and inverse incidence lists. One word can hold every integer up to this value. -/
-@[expose] public def risWordBound (n m B : ℕ) : ℕ := 32 * (n + m + B + 1)
+and inverse incidence lists. `mSlot` counts padded incoming slots, one per empty row. -/
+@[expose] public def risWordBound (n mSlot B : ℕ) : ℕ := 32 * (n + mSlot + B + 1)
 
 namespace Sampling
 
@@ -75,9 +75,9 @@ private def record := header.seq collectCode
 
 private def handoff : Cslib.WordRAM.Code .standard 28 := ram[ offB ← ordB ]
 
-private def start (n m : ℕ) : ℕ := 5 + n + 1 + m
+private def start (n mSlot : ℕ) : ℕ := 5 + n + 1 + mSlot
 
-private def buffer (n m : ℕ) : ℕ := start n m + n + n + 2 * n
+private def buffer (n mSlot : ℕ) : ℕ := start n mSlot + n + n + 2 * n
 
 attribute [local wram_arith] start buffer risWordBound
 
@@ -113,7 +113,7 @@ private theorem setup_spec (hn : 0 < n)
       Ready (rrRow incoming) k B y ∧ y.regs iReg = 0 ∧
       y.regs curB = buffer n (csrOffset (rrRow incoming) n) := by
   let H := Graph.mk n (rrRow incoming)
-  let m := H.m
+  let mSlot := H.m
   let data : Data 28 := Data.init (risInput incoming k B)
   have shift (a : ℕ) : data.mem (a + 3) = (Data.init H.encodeCSR : Data 28).mem (a + 1) := rfl
   have csr : CSRAt (rrRow incoming) 5 (5 + n + 1) data.mem := by
@@ -126,27 +126,27 @@ private theorem setup_spec (hn : 0 < n)
       rw [show 5 + n + 1 + csrOffset (rrRow incoming) u.val + i = a + 3 by omega,
         shift, show a + 1 = 3 + n + 1 + csrOffset (rrRow incoming) u.val + i by omega]
       exact he u i hi
-  have len : (risInput incoming k B).length + 1 = start n m := input_length
-  have empty (a : ℕ) (ha : start n m ≤ a) : data.mem a = 0 :=
+  have len : (risInput incoming k B).length + 1 = start n mSlot := input_length
+  have empty (a : ℕ) (ha : start n mSlot ≤ a) : data.mem a = 0 :=
     Data.init_mem_of_length_lt (by omega)
   have hk' : data.mem 1 = k := rfl
   have hr : data.mem 2 = B := rfl
   have hn' : data.mem 3 = n := rfl
-  have hm : data.mem 4 = m := rfl
-  change Fits w (risWordBound n m B) at hw
+  have hSlots : data.mem 4 = mSlot := rfl
+  change Fits w (risWordBound n mSlot B) at hw
   unfold risWordBound at hw
   change ∃ y, ExecWithin w setup data y 19 ∧ _
-  wram_exec * [setup, hk', hr, hn', hm]
+  wram_exec * [setup, hk', hr, hn', hSlots]
   refine ⟨⟨?_, csr, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
-  · constructor <;> wram_simp [data, Data.init_regs, start, m, H, Graph.m]
+  · constructor <;> wram_simp [data, Data.init_regs, start, mSlot, H, Graph.m]
   · intro u
     simp only [Data.set_mem, Finset.notMem_empty, decide_false, Bool.toNat_false]
     exact empty _ (Nat.le_add_right _ _)
   all_goals
-    wram_simp [data, Data.init_regs, buffer, start, m, H, Graph.m]
+    wram_simp [data, Data.init_regs, buffer, start, mSlot, H, Graph.m]
     try omega
   intro a ha
-  exact empty a (by dsimp [start, m, H, Graph.m]; omega)
+  exact empty a (by dsimp [start, mSlot, H, Graph.m]; omega)
 
 private theorem record_spec {rows : Fin n → List (Fin n)} (hx : Ready rows k B x)
     {y : Data 28} (L : List (Fin n)) (hnd : L.Nodup)
@@ -296,9 +296,9 @@ private theorem loop_spec (hp : Loop p)
     have hpos : 0 < B - x.regs iReg := by omega
     obtain ⟨N, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : N ≠ 0)
     simp only [hB, ↓reduceIte, rrBuild, hpos.ne', evalWith_bind, evalWith_pure]
-    let m := csrOffset (rrRow incoming) n
-    let a := start n m
-    have hm : m = rrCost incoming Finset.univ := slots incoming
+    let mSlot := csrOffset (rrRow incoming) n
+    let a := start n mSlot
+    have hSlots : mSlot = rrCost incoming Finset.univ := slots incoming
     have hf : Fits w (a + n + n + 2 * n + x.regs iReg + rrCost incoming Finset.univ + 2) := by
       wram_omega
     refine (rrSearch_spec IC hp.draw
@@ -314,7 +314,7 @@ private theorem loop_spec (hp : Loop p)
     have hlen : L.length = Z.card := (List.toFinset_card_of_nodup hL).symm.trans
       (congrArg Finset.card heq)
     have hf' : Fits w (x.regs curB + 1 + L.length) := by
-      have h : x.regs curB ≤ buffer n m + _ := hx.hi
+      have h : x.regs curB ≤ buffer n mSlot + _ := hx.hi
       wram_omega
     obtain ⟨z, hz, hready, hcost, hcur, hhead, hdata, hframe⟩ :=
       record_spec hx (y := y) L hL hf' (heq.symm ▸ hv : VisAt L.toFinset a y.mem)

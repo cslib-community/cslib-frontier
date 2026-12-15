@@ -379,29 +379,30 @@ private structure Return (l : Layout w incoming) (b : ℕ) (st : List ℕ)
   upper : time + 64 * rrCost incoming Z ≤ 64 * rrCost incoming t.visited + 16 * pending + extra
 
 variable {lay : Layout w incoming}
-  {k : ℕ} {s : SearchState n}
+  {depth : ℕ} {s : SearchState n}
 
+-- `depth` is the remaining recursion depth of `rrVisit`. Its initial value is n.
 private def Visits (IC : IndependentCascadeModel G) (lay : Layout w incoming)
-    (p : Bernoulli.Code .standard 28) (b k : ℕ) : Prop :=
+    (p : Bernoulli.Code .standard 28) (b depth : ℕ) : Prop :=
   ∀ (v : Fin n) (s : SearchState n) (st : List ℕ) (x : Data 28),
-    n ≤ s.visited.card + k → SearchInv lay s.visited st x → x.regs vReg = v.val →
+    n ≤ s.visited.card + depth → SearchInv lay s.visited st x → x.regs vReg = v.val →
     Simulates (rrBias IC (rrRow incoming)) w p ⟨b + 1, x⟩
-      (evalWith (spec := fun _ : Fin n × Fin n => Bool) IC.edgeTrial (rrVisit incoming k v s))
+      (evalWith (spec := fun _ : Fin n × Fin n => Bool) IC.edgeTrial (rrVisit incoming depth v s))
       (Return lay b st s.visited (insert v s.visited) 0 3)
 
-private theorem visit_seen (u : Fin n) (hu : u ∈ s.visited) (k : ℕ) :
-    rrVisit incoming k u s = pure s := by
-  cases k <;> simp [rrVisit, hu]
+private theorem visit_seen (u : Fin n) (hu : u ∈ s.visited) (depth : ℕ) :
+    rrVisit incoming depth u s = pure s := by
+  cases depth <;> simp [rrVisit, hu]
 
 private theorem trial_spec (hp : Segments p b) (htag : b + 26 ∈ p.tagged)
-    (ih : Visits IC lay p b k) (u : Fin n) (hu : u ∈ s.visited)
-    (hk : n ≤ s.visited.card + k) (h : SearchInv lay s.visited st x)
+    (ih : Visits IC lay p b depth) (u : Fin n) (hu : u ∈ s.visited)
+    (hDepth : n ≤ s.visited.card + depth) (h : SearchInv lay s.visited st x)
     (hi : i < (rrRow incoming u).length)
     (hj : x.regs jReg = csrOffset (rrRow incoming) u.val + i) :
     Simulates (rrBias IC (rrRow incoming)) w p ⟨b + 26, x⟩
       ((IC.edgeTrial ((rrRow incoming u)[i], u)).bind fun a =>
         evalWith (spec := fun _ : Fin n × Fin n => Bool) IC.edgeTrial
-          (rrVisit incoming k (if a then (rrRow incoming u)[i] else u) s))
+          (rrVisit incoming depth (if a then (rrRow incoming u)[i] else u) s))
       (Return lay b st s.visited s.visited 0 8) := by
   have hw := lay.width
   have he := lay.edges
@@ -436,20 +437,20 @@ private theorem trial_spec (hp : Segments p b) (htag : b + 26 ∈ p.tagged)
     obtain ⟨y, hy, hy', hv⟩ := successor_spec h' u hi (by wram_simp [hj])
     refine Simulates.block hp.load hy fun m hm => ?_
     apply Simulates.jump hp.visit
-    refine (ih _ _ _ _ hk hy' hv).mono ?_
+    refine (ih _ _ _ _ hDepth hy' hv).mono ?_
     rintro t o time ⟨pc, inv, grows, lo, up⟩
     exact ⟨pc, inv, (Finset.subset_insert _ _).trans grows, by omega, by omega⟩
 
 private theorem row_spec (hp : Segments p b) (htag : b + 26 ∈ p.tagged)
-    (ih : Visits IC lay p b k) (u : Fin n) (es : List (Fin n))
-    (hu : u ∈ s.visited) (hk : n ≤ s.visited.card + k)
+    (ih : Visits IC lay p b depth) (u : Fin n) (es : List (Fin n))
+    (hu : u ∈ s.visited) (hDepth : n ≤ s.visited.card + depth)
     (he : (rrRow incoming u).drop i = es) (hlen : i + es.length = (rrRow incoming u).length)
     (h : SearchInv lay s.visited
       (st ++ [csrOffset (rrRow incoming) u.val + i,
         csrOffset (rrRow incoming) u.val + (rrRow incoming u).length]) x) :
     Simulates (rrBias IC (rrRow incoming)) w p ⟨b + 18, x⟩
       (evalWith (spec := fun _ : Fin n × Fin n => Bool) IC.edgeTrial
-        (es.foldlM (rrScanStep (rrVisit incoming k) u) s))
+        (es.foldlM (rrScanStep (rrVisit incoming depth) u) s))
       (Return lay b st s.visited s.visited es.length 8) := by
   induction es generalizing i s x
   all_goals
@@ -479,7 +480,7 @@ private theorem row_spec (hp : Segments p b) (htag : b + 26 ∈ p.tagged)
     obtain ⟨z, hz, hz', hj⟩ := advance_spec hy' ha hcur
       (csrOffset_add_lt (rrRow incoming) u hi)
     refine Simulates.block hp.save hz fun r hr => ?_
-    refine (trial_spec IC hp htag ih u hu hk hz' hi hj).bind ?_
+    refine (trial_spec IC hp htag ih u hu hDepth hz' hi hj).bind ?_
     rintro t ⟨pc, data⟩ time ⟨hpc, inv, grows, lo, up⟩
     change pc = b + 18 at hpc
     subst pc
@@ -490,11 +491,11 @@ private theorem row_spec (hp : Segments p b) (htag : b + 26 ∈ p.tagged)
     rintro a o q ⟨hpc, hinv, hg, hl, hu'⟩
     refine ⟨hpc, hinv, grows.trans hg, ?_, ?_⟩ <;> rw [List.length_cons] <;> omega
 
-private theorem visits (hp : Segments p b) (htag : b + 26 ∈ p.tagged) (k : ℕ) :
-    Visits IC lay p b k := by
-  induction k
+private theorem visits (hp : Segments p b) (htag : b + 26 ∈ p.tagged) (depth : ℕ) :
+    Visits IC lay p b depth := by
+  induction depth
   all_goals
-    intro v s st x hk hx hv
+    intro v s st x hDepth hx hv
     obtain ⟨y, hy, hy', hv', ha, hseen⟩ := test_spec hx v hv
     refine Simulates.block hp.test hy fun m hm => ?_
     apply Simulates.branch hp.seen
@@ -506,14 +507,14 @@ private theorem visits (hp : Segments p b) (htag : b + 26 ∈ p.tagged) (k : ℕ
       simpa using Finset.card_le_univ (insert v s.visited)
     have hcard := Finset.card_insert_of_notMem hs
   · omega
-  · rename_i k ih
+  · rename_i depth ih
     simp only [Cond.Holds, hseen, hs, decide_false, Bool.toNat_false, hy'.dfs.cone,
       Nat.zero_ne_one, ↓reduceIte, rrVisit, evalWith_bind, evalWith_pure]
     obtain ⟨z, hz, hz'⟩ := discover_spec hy' v hs hv' ha
     refine Simulates.block hp.enter hz fun r hr => ?_
     have row := row_spec IC hp htag ih v (rrRow incoming v)
       (s := ⟨insert v s.visited, s.finished⟩) (i := 0) (st := st) (x := z)
-      (Finset.mem_insert_self _ _) (by change n ≤ (insert v s.visited).card + k; omega)
+      (Finset.mem_insert_self _ _) (by change n ≤ (insert v s.visited).card + depth; omega)
       (List.drop_zero) (Nat.zero_add _) hz'
     refine row.bind ?_
     rintro t o time ⟨pc, inv, grows, lo, up⟩

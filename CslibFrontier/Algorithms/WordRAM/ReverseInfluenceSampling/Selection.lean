@@ -45,20 +45,20 @@ def selectSeedCode : Code .standard 28 := ram[
   jReg ← cZero; jEndReg ← cZero;
   ⟪.loop (.lt jReg nVerts) selectSeedBody⟫ ]
 
-variable {n : ℕ} {ι : Type*} [Fintype ι] (R : ι → Finset (Fin n)) (S : Finset (Fin n))
+variable {n : ℕ} {ι : Type*} [Fintype ι] (samples : ι → Finset (Fin n)) (S : Finset (Fin n))
 
 -- A scan of the unseen suffix, preceded by the current winner if one exists,
 -- must give exactly the same result as a scan of all the vertices.
 private def Pending (xs : List (Fin n)) (best score : ℕ) : Prop :=
-  let step := fun ys => submodularGreedyStep (rrCoverage R) ys S
+  let step := fun ys => submodularGreedyStep (rrCoverage samples) ys S
   (score = 0 ∧ step xs = step (List.finRange n)) ∨
-    ∃ b : Fin n, b ∉ S ∧ best = b.val ∧ score = rrResidualDegree R S b + 1 ∧
+    ∃ b : Fin n, b ∉ S ∧ best = b.val ∧ score = rrResidualDegree samples S b + 1 ∧
       step (b :: xs) = step (List.finRange n)
 
 private theorem Pending.next (v : Fin n) (xs : List (Fin n)) (b p q : ℕ)
-    (hq : q = if v ∈ S then 0 else rrResidualDegree R S v + 1)
-    (h : Pending R S (v :: xs) b p) :
-    if p < q then Pending R S xs v.val q else Pending R S xs b p := by
+    (hq : q = if v ∈ S then 0 else rrResidualDegree samples S v + 1)
+    (h : Pending samples S (v :: xs) b p) :
+    if p < q then Pending samples S xs v.val q else Pending samples S xs b p := by
   by_cases hv : v ∈ S
   · rw [ite_eq_left hv] at hq
     rw [hq, ite_eq_right (Nat.not_lt_zero p)]
@@ -67,9 +67,9 @@ private theorem Pending.next (v : Fin n) (xs : List (Fin n)) (b p q : ℕ)
   rcases h with ⟨rfl, he⟩ | ⟨u, hu, rfl, rfl, he⟩
   · rw [ite_eq_left (by omega : 0 < q)]
     exact Or.inr ⟨v, hv, rfl, hq, he⟩
-  have hlt : rrCoverage R (insert u S) < rrCoverage R (insert v S) ↔
-      rrResidualDegree R S u + 1 < q := by
-    rw [← sub_lt_sub_iff_right (rrCoverage R S), ← marginalGain, ← marginalGain,
+  have hlt : rrCoverage samples (insert u S) < rrCoverage samples (insert v S) ↔
+      rrResidualDegree samples S u + 1 < q := by
+    rw [← sub_lt_sub_iff_right (rrCoverage samples S), ← marginalGain, ← marginalGain,
       marginalGain_rrCoverage, marginalGain_rrCoverage, Nat.cast_lt, hq, Nat.add_lt_add_iff_right]
   split
   · rename_i hp
@@ -85,21 +85,21 @@ theorem selectSeedCode_spec {w : ℕ} (hS : S.card < n) (base : ℕ) (hfit : Fit
     {x : Data 28} (hc0 : x.regs cZero = 0) (hc1 : x.regs cOne = 1)
     (hn : x.regs nVerts = n) (hb : x.regs compB = base)
     (hscores : ∀ v : Fin n, x.mem (base + v.val) =
-      if v ∈ S then 0 else rrResidualDegree R S v + 1) :
+      if v ∈ S then 0 else rrResidualDegree samples S v + 1) :
     ∃ y, ExecWithin w selectSeedCode x y (9 * n + 4) ∧ y.mem = x.mem ∧
       (∀ r : Fin 28, r.val < 23 → y.regs r = x.regs r) ∧
-      ∃ v : Fin n, v ∉ S ∧ y.regs uReg = v.val ∧ y.regs jEndReg = rrResidualDegree R S v + 1 ∧
-        submodularGreedyStep (rrCoverage R) (List.finRange n) S = insert v S := by
+      ∃ v : Fin n, v ∉ S ∧ y.regs uReg = v.val ∧ y.regs jEndReg = rrResidualDegree samples S v + 1 ∧
+        submodularGreedyStep (rrCoverage samples) (List.finRange n) S = insert v S := by
   wram_exec * [selectSeedCode, hc0]
   wram_loop_count
-    (fun k y => y.mem = x.mem ∧
-      Pending R S ((List.finRange n).drop k) (y.regs uReg) (y.regs jEndReg))
+    (fun i y => y.mem = x.mem ∧
+      Pending samples S ((List.finRange n).drop i) (y.regs uReg) (y.regs jEndReg))
     limit n cost 7 [hn]
   · exact Or.inl ⟨rfl, rfl⟩
-  · rintro k hlt v m hk ⟨rfl, hp⟩
+  · rintro i hlt v m hi ⟨rfl, hp⟩
     rw [List.drop_eq_getElem_cons (by simpa using hlt), List.getElem_finRange] at hp
-    have hnext := Pending.next R S ⟨k, hlt⟩ _ _ _ _ (hscores ⟨k, hlt⟩) hp
-    wram_exec * [selectSeedBody, hb, hk, hc1]
+    have hnext := Pending.next samples S ⟨i, hlt⟩ _ _ _ _ (hscores ⟨i, hlt⟩) hp
+    wram_exec * [selectSeedBody, hb, hi, hc1]
     all_goals
       wram_simp
       simpa [hc] using hnext
@@ -111,7 +111,7 @@ theorem selectSeedCode_spec {w : ℕ} (hS : S.card < n) (base : ℕ) (hfit : Fit
     rcases hp with ⟨-, he⟩ | ⟨u, hu, hbest, hp, he⟩
     · obtain ⟨u, -, hu⟩ := Finset.exists_mem_notMem_of_card_lt_card
         (show S.card < (Finset.univ : Finset (Fin n)).card by simpa)
-      have h := submodularGreedyStep_eq_or (rrCoverage R) (List.finRange n) S
+      have h := submodularGreedyStep_eq_or (rrCoverage samples) (List.finRange n) S
       rcases h with ⟨hall, -⟩ | ⟨u', -, hu', hstep⟩
       · exact (hu (hall u (by simp))).elim
       · have hs : S = insert u' S := he.trans hstep
@@ -124,14 +124,14 @@ private example :
       fun i => if i = 0 then 0 else 1⟩
     ∃ y, ExecWithin 2 selectSeedCode x y 31 ∧ y.regs uReg = 1 := by
   intro x
-  let R : Fin 0 → Finset (Fin 3) := fun _ => ∅
+  let samples : Fin 0 → Finset (Fin 3) := fun _ => ∅
   obtain ⟨y, hy, -, -, v, hv, hreg, -, hstep⟩ :=
-    selectSeedCode_spec R {0} (by decide) 0 (w := 2) (x := x)
+    selectSeedCode_spec samples {0} (by decide) 0 (w := 2) (x := x)
       (by decide) rfl rfl rfl rfl (by decide)
   refine ⟨y, hy, ?_⟩
-  have he : submodularGreedyStep (rrCoverage R) (List.finRange 3) {0} = {1, 0} := by
+  have he : submodularGreedyStep (rrCoverage samples) (List.finRange 3) {0} = {1, 0} := by
     rw [show List.finRange 3 = [0, 1, 2] by decide]
-    simp +decide [submodularGreedyStep, scanCandidates, rrCoverage_eq_card_filter, R]
+    simp +decide [submodularGreedyStep, scanCandidates, rrCoverage_eq_card_filter, samples]
   have hm : v ∈ ({1, 0} : Finset (Fin 3)) := he ▸ (hstep.symm ▸ Finset.mem_insert_self v _)
   rw [hreg, (Finset.mem_insert.mp hm).resolve_right hv]
   rfl

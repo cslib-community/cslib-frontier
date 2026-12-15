@@ -43,11 +43,12 @@ open Cslib.WordRAM DFS.Reg Cslib.GameTheory.Network Cslib.Algorithms.Lean.Submod
 
 namespace Seed
 
-variable {n m w : ℕ}
+variable {n sampleCount w : ℕ}
 
+-- The buffer [b, e) holds sampleCount records. Equal samples at different indices count separately.
 -- Scores start at e, followed by heads and three arrays indexed by input address.
 -- The node for an incidence uses its address in the input, which is always positive.
-private structure Layout (n m w : ℕ) where
+private structure Layout (n sampleCount w : ℕ) where
   b : ℕ
   e : ℕ
   hd : ℕ
@@ -55,26 +56,26 @@ private structure Layout (n m w : ℕ) where
   back : ℕ
   flag : ℕ
   p : ℕ → ℕ
-  row : Fin m → List (Fin n)
+  row : Fin sampleCount → List (Fin n)
   mono : StrictMono p
   start : p 0 = b
-  stop : p m = e
-  next : ∀ i : Fin m, p (i.val + 1) = p i.val + 1 + (row i).length
+  stop : p sampleCount = e
+  next : ∀ i : Fin sampleCount, p (i.val + 1) = p i.val + 1 + (row i).length
   nd : ∀ i, (row i).Nodup
-  total : b + m + (∑ i, (row i).length) = e
+  total : b + sampleCount + (∑ i, (row i).length) = e
   spaces : e + n ≤ hd ∧ hd + n ≤ link + b ∧ link + e ≤ back + b ∧ back + e ≤ flag + b
   fit : Fits w (flag + e + 1)
 
-variable (d : Layout n m w)
-private def Layout.sample (i : Fin m) := (d.row i).toFinset
+variable (d : Layout n sampleCount w)
+private def Layout.sample (i : Fin sampleCount) := (d.row i).toFinset
 
-private theorem Layout.bounds (i : Fin m) :
+private theorem Layout.bounds (i : Fin sampleCount) :
     d.b ≤ d.p i.val ∧ d.p i.val + 1 + (d.row i).length ≤ d.e := by
   rw [← d.start, ← d.stop, ← d.next]
   exact ⟨d.mono.monotone (Nat.zero_le _), d.mono.monotone i.isLt⟩
 
 private def Inputs (mem : ℕ → ℕ) : Prop :=
-  ∀ i : Fin m, mem (d.p i.val) = (d.row i).length ∧
+  ∀ i : Fin sampleCount, mem (d.p i.val) = (d.row i).length ∧
     ∀ j (hj : j < (d.row i).length), mem (d.p i.val + 1 + j) = (d.row i)[j].val
 
 private structure Bases (x : Data 28) : Prop where
@@ -88,20 +89,21 @@ private structure Bases (x : Data 28) : Prop where
   back : x.regs finB = d.back
   flag : x.regs stkB = d.flag
 
-private theorem Bases.frame {d : Layout n m w} {x y : Data 28} (h : Bases d x)
+private theorem Bases.frame {d : Layout n sampleCount w} {x y : Data 28} (h : Bases d x)
     (hf : ∀ r : Fin 28, r.val < 18 → y.regs r = x.regs r) : Bases d y := by
   obtain ⟨⟩ := h
   constructor <;> wram_simp [*]
 
 -- The limit bounds the node addresses so that newly allocated nodes are fresh.
-private inductive Chain (mem : ℕ → ℕ) (limit : ℕ) : ℕ → Finset (Fin m) → Prop
+private inductive Chain (mem : ℕ → ℕ) (limit : ℕ) : ℕ → Finset (Fin sampleCount) → Prop
   | nil : Chain mem limit 0 ∅
-  | cons {q : ℕ} {i : Fin m} {I : Finset (Fin m)}
+  | cons {q : ℕ} {i : Fin sampleCount} {I : Finset (Fin sampleCount)}
       (hlo : d.b < q) (hhi : q < limit) (hrow : mem (d.back + q) = d.p i.val)
       (hfresh : i ∉ I) (htail : Chain mem limit (mem (d.link + q)) I) :
       Chain mem limit q (insert i I)
 
-private theorem Chain.frame {d : Layout n m w} {a b : ℕ → ℕ} {q l l' : ℕ} {I : Finset (Fin m)}
+private theorem Chain.frame {d : Layout n sampleCount w} {a b : ℕ → ℕ}
+    {q l l' : ℕ} {I : Finset (Fin sampleCount)}
     (h : Chain d a l q I) (hle : l ≤ l')
     (hf : ∀ j, d.b < j → j < l → b (d.link + j) = a (d.link + j) ∧
       b (d.back + j) = a (d.back + j)) : Chain d b l' q I := by
@@ -111,16 +113,16 @@ private theorem Chain.frame {d : Layout n m w} {a b : ℕ → ℕ} {q l l' : ℕ
     exact .cons hlo (hhi.trans_le hle) ((hf q hlo hhi).2.trans hrow) hfresh
       (by rw [(hf q hlo hhi).1]; exact ih)
 
-private def incident (I : Finset (Fin m)) (v : Fin n) := I.filter fun i => v ∈ d.sample i
+private def incident (I : Finset (Fin sampleCount)) (v : Fin n) := I.filter fun i => v ∈ d.sample i
 
-private def Building (l : ℕ) (idx : Fin n → Finset (Fin m)) (mem : ℕ → ℕ) : Prop :=
+private def Building (l : ℕ) (idx : Fin n → Finset (Fin sampleCount)) (mem : ℕ → ℕ) : Prop :=
   ∀ v, Chain d mem l (mem (d.hd + v.val)) (idx v) ∧ mem (d.e + v.val) = (idx v).card + 1
 
 -- Scratch writes during indexing leave both the records and the initial zero flags intact.
 private def IndexFrame (a b : ℕ → ℕ) :=
   ∀ j, j < d.e ∨ d.flag + d.b ≤ j → b j = a j
 
-private theorem IndexFrame.inputs {d : Layout n m w} {a b : ℕ → ℕ}
+private theorem IndexFrame.inputs {d : Layout n sampleCount w} {a b : ℕ → ℕ}
     (h : IndexFrame d a b) (ha : Inputs d a) : Inputs d b := by
   intro i
   have := d.bounds i
@@ -136,7 +138,7 @@ private def addNode : Code .standard 28 := ram[
   oldFinReg ← oldFinReg + cOne ]
 
 private theorem addNode_spec (q : ℕ) (hq : d.b < q) (hq' : q < d.e)
-    (i : Fin m) (v : Fin n) (idx : Fin n → Finset (Fin m)) (hi : i ∉ idx v)
+    (i : Fin sampleCount) (v : Fin n) (idx : Fin n → Finset (Fin sampleCount)) (hi : i ∉ idx v)
     {x : Data 28} (hx : Bases d x) (hpos : x.regs oldFinReg = q)
     (hr : x.regs iReg = d.p i.val) (hm : x.mem q = v.val) (hidx : Building d q idx x.mem) :
     ∃ y, ExecWithin w addNode x y 13 ∧ y.regs oldFinReg = q + 1 ∧
@@ -146,7 +148,7 @@ private theorem addNode_spec (q : ℕ) (hq : d.b < q) (hq' : q < d.e)
   have hb := d.spaces
   have hf := d.fit
   have ht := d.total
-  have hc : (idx v).card ≤ m := by simpa using card_le_univ (idx v)
+  have hc : (idx v).card ≤ sampleCount := by simpa using card_le_univ (idx v)
   have hs := (hidx v).2
   obtain ⟨_, ho, _, _, hsc, hhd, hlink, hback, _⟩ := hx
   wram_exec * [addNode, hpos, hr, hm, hsc, hhd, hlink, hback, hs, ho]
@@ -175,11 +177,12 @@ private theorem addNode_spec (q : ℕ) (hq : d.b < q) (hq' : q < d.e)
     rw [Function.update_of_ne he]
     exact ⟨by update_simp using hchain, by update_simp using (hidx u).2⟩
 
-private def extend (i : Fin m) (l : List (Fin n)) (idx : Fin n → Finset (Fin m)) (v : Fin n) :=
+private def extend (i : Fin sampleCount) (l : List (Fin n))
+    (idx : Fin n → Finset (Fin sampleCount)) (v : Fin n) :=
   if v ∈ l then insert i (idx v) else idx v
 
-private theorem addList_spec (i : Fin m) (q : ℕ) (l : List (Fin n))
-    (idx : Fin n → Finset (Fin m)) (hq : d.b < q) (he : q + l.length ≤ d.e)
+private theorem addList_spec (i : Fin sampleCount) (q : ℕ) (l : List (Fin n))
+    (idx : Fin n → Finset (Fin sampleCount)) (hq : d.b < q) (he : q + l.length ≤ d.e)
     (hnd : l.Nodup) (hi : ∀ v ∈ l, i ∉ idx v)
     {x : Data 28} (hx : Bases d x) (hpos : x.regs oldFinReg = q)
     (hr : x.regs iReg = d.p i.val) (hl : x.regs pReg = q + l.length)
@@ -226,20 +229,21 @@ private def addRow : Code .standard 28 := ram[
   ⟪.loop (.lt oldFinReg pReg) addNode⟫;
   iReg ← pReg ]
 
-private def prefixRows (m k : ℕ) : Finset (Fin m) := univ.filter fun i => i.val < k
+private def prefixRows (sampleCount j : ℕ) : Finset (Fin sampleCount) :=
+  univ.filter fun i => i.val < j
 
-private theorem addRow_spec (i : Fin m) {x : Data 28} (hx : Bases d x)
+private theorem addRow_spec (i : Fin sampleCount) {x : Data 28} (hx : Bases d x)
     (hr : x.regs iReg = d.p i.val) (hin : Inputs d x.mem)
-    (hidx : Building d (d.p i.val) (incident d (prefixRows m i.val)) x.mem) :
+    (hidx : Building d (d.p i.val) (incident d (prefixRows sampleCount i.val)) x.mem) :
     ∃ y, ExecWithin w addRow x y (15 * (d.row i).length + 6) ∧
       y.regs iReg = d.p (i.val + 1) ∧
-      Building d (d.p (i.val + 1)) (incident d (prefixRows m (i.val + 1))) y.mem ∧
+      Building d (d.p (i.val + 1)) (incident d (prefixRows sampleCount (i.val + 1))) y.mem ∧
       IndexFrame d x.mem y.mem := by
   have hb := d.bounds i
   have hf := d.fit
   have ht := d.spaces
-  have hnext : incident d (prefixRows m (i.val + 1)) =
-      extend i (d.row i) (incident d (prefixRows m i.val)) := by
+  have hnext : incident d (prefixRows sampleCount (i.val + 1)) =
+      extend i (d.row i) (incident d (prefixRows sampleCount i.val)) := by
     funext u
     ext j
     by_cases he : j = i
@@ -249,10 +253,10 @@ private theorem addRow_spec (i : Fin m) {x : Data 28} (hx : Bases d x)
       simp only [incident, prefixRows, extend, apply_ite (fun s => j ∈ s), mem_filter,
         mem_univ, true_and, mem_insert, he, false_or, ite_self]
       rw [show (j.val < i.val + 1) = (j.val < i.val) by apply propext; omega]
-  have hinit : Building d (d.p i.val + 1) (incident d (prefixRows m i.val)) x.mem :=
+  have hinit : Building d (d.p i.val + 1) (incident d (prefixRows sampleCount i.val)) x.mem :=
     fun v => ⟨(hidx v).1.frame (Nat.le_succ _) (fun _ _ _ => ⟨rfl, rfl⟩), (hidx v).2⟩
   wram_exec * [addRow, hr, hx.one, (hin i).1]
-  wram_call (addList_spec d i (d.p i.val + 1) (d.row i) (incident d (prefixRows m i.val))
+  wram_call (addList_spec d i (d.p i.val + 1) (d.row i) (incident d (prefixRows sampleCount i.val))
     (by omega) hb.2 (d.nd i) (by simp [incident, prefixRows])
     (hx.frame fun r hr => by wram_simp) (by wram_simp) (by wram_simp [hr])
     (by wram_simp) (hin i).2 hinit) framed with v a ⟨hidx', hfr⟩
@@ -266,32 +270,32 @@ private theorem indexRows_spec {x : Data 28} (hx : Bases d x)
     (hidx : Building d d.b (fun _ => ∅) x.mem) :
     ∃ y, ExecWithin w indexRows x y (15 * (d.e - d.b) + 2) ∧
       Building d d.e (incident d univ) y.mem ∧ IndexFrame d x.mem y.mem := by
-  let I (k : ℕ) (y : Data 28) := k ≤ m ∧ y.regs iReg = d.p k ∧ Bases d y ∧
-    Building d (d.p k) (incident d (prefixRows m k)) y.mem ∧ IndexFrame d x.mem y.mem
+  let I (j : ℕ) (y : Data 28) := j ≤ sampleCount ∧ y.regs iReg = d.p j ∧ Bases d y ∧
+    Building d (d.p j) (incident d (prefixRows sampleCount j)) y.mem ∧ IndexFrame d x.mem y.mem
   have h0 : I 0 x := ⟨Nat.zero_le _, by rwa [d.start], hx,
     by simpa [Building, d.start, incident, prefixRows] using hidx, fun _ _ => rfl⟩
-  have hstep : ∀ k a, I k a → (Cond.lt iReg curB).Holds a →
+  have hstep : ∀ j a, I j a → (Cond.lt iReg curB).Holds a →
       ∃ l y t, ExecWithin w addRow a y t ∧ I l y ∧
-        t + 2 + 15 * (d.e - d.p l) ≤ 15 * (d.e - d.p k) := by
-    rintro k a ⟨hk, ha, hbase, hi, hfr⟩ hgo
+        t + 2 + 15 * (d.e - d.p l) ≤ 15 * (d.e - d.p j) := by
+    rintro j a ⟨hj, ha, hbase, hi, hfr⟩ hgo
     rw [Cond.holds_lt, ha, hbase.stop, ← d.stop] at hgo
-    let i : Fin m := ⟨k, d.mono.lt_iff_lt.mp hgo⟩
+    let i : Fin sampleCount := ⟨j, d.mono.lt_iff_lt.mp hgo⟩
     obtain ⟨y, hy, hpos, hb, hf⟩ := addRow_spec d i hbase ha (hfr.inputs hin) hi
-    refine ⟨k + 1, y, _, hy, ⟨i.isLt, hpos,
+    refine ⟨j + 1, y, _, hy, ⟨i.isLt, hpos,
       hbase.frame (fun r hr => hy.regs_eq (by revert r hr; decide +kernel)), hb,
-      fun j hj => (hf j hj).trans (hfr j hj)⟩, ?_⟩
+      fun addr haddr => (hf addr haddr).trans (hfr addr haddr)⟩, ?_⟩
     have h := d.bounds i
-    rw [show k + 1 = i.val + 1 from rfl, d.next]
-    change d.b ≤ d.p k ∧ d.p k + 1 + (d.row i).length ≤ d.e at h
+    rw [show j + 1 = i.val + 1 from rfl, d.next]
+    change d.b ≤ d.p j ∧ d.p j + 1 + (d.row i).length ≤ d.e at h
     dsimp [i] at *
     omega
-  obtain ⟨k, y, hy, ⟨hk, ha, hbase, hi, hf⟩, hstop⟩ :=
-    ExecWithin.loop_potential_state I (fun k => 15 * (d.e - d.p k)) hstep h0
+  obtain ⟨j, y, hy, ⟨hj, ha, hbase, hi, hf⟩, hstop⟩ :=
+    ExecWithin.loop_potential_state I (fun j => 15 * (d.e - d.p j)) hstep h0
   rw [Cond.holds_lt, ha, hbase.stop, ← d.stop, d.mono.lt_iff_lt] at hstop
-  have he : k = m := by omega
-  subst k
+  have he : j = sampleCount := by omega
+  subst j
   rw [d.start] at hy
-  rw [d.stop, show prefixRows m m = univ by ext i; simp [prefixRows]] at hi
+  rw [d.stop, show prefixRows sampleCount sampleCount = univ by ext i; simp [prefixRows]] at hi
   exact ⟨y, hy, hi, hf⟩
 
 
@@ -345,16 +349,16 @@ private theorem indexCode_spec {x : Data 28} (hx : Bases d x) (hr : x.regs iReg 
 
 
 -- Throughout an update F is the set of records which have not yet been deleted.
-private def Scores (S : Finset (Fin n)) (F : Finset (Fin m)) (a : ℕ → ℕ) : Prop :=
+private def Scores (S : Finset (Fin n)) (F : Finset (Fin sampleCount)) (a : ℕ → ℕ) : Prop :=
   ∀ v : Fin n, a (d.e + v.val) = if v ∈ S then 0 else (incident d F v).card + 1
 
-private def Flags (F : Finset (Fin m)) (a : ℕ → ℕ) : Prop :=
-  ∀ i : Fin m, a (d.flag + d.p i.val) = if i ∈ F then 0 else 1
+private def Flags (F : Finset (Fin sampleCount)) (a : ℕ → ℕ) : Prop :=
+  ∀ i : Fin sampleCount, a (d.flag + d.p i.val) = if i ∈ F then 0 else 1
 
 private def Stable (a b : ℕ → ℕ) : Prop :=
   ∀ j, ¬ ((d.e ≤ j ∧ j < d.e + n) ∨ (d.flag + d.b ≤ j ∧ j < d.flag + d.e)) → b j = a j
 
-private theorem Stable.inputs {d : Layout n m w} {a b : ℕ → ℕ}
+private theorem Stable.inputs {d : Layout n sampleCount w} {a b : ℕ → ℕ}
     (h : Stable d a b) (ha : Inputs d a) : Inputs d b := by
   intro i
   have := d.bounds i
@@ -362,7 +366,8 @@ private theorem Stable.inputs {d : Layout n m w} {a b : ℕ → ℕ}
   exact ⟨(h _ (by omega)).trans (ha i).1, fun j hj =>
     (h _ (by omega)).trans ((ha i).2 j hj)⟩
 
-private theorem Stable.chain {d : Layout n m w} {a b : ℕ → ℕ} {q : ℕ} {I : Finset (Fin m)}
+private theorem Stable.chain {d : Layout n sampleCount w} {a b : ℕ → ℕ}
+    {q : ℕ} {I : Finset (Fin sampleCount)}
     (h : Stable d a b) (ha : Chain d a d.e q I) : Chain d b d.e q I := by
   have := d.spaces
   have := d.total
@@ -377,9 +382,9 @@ private def decrement : Code .standard 28 := ram[
   jEndReg ← *pReg; pReg ← pReg + cOne; jReg ← cZero;
   ⟪.loop (.lt jReg jEndReg) decBody⟫ ]
 
-private theorem decrement_spec (i : Fin m) {x : Data 28} (hx : Bases d x)
+private theorem decrement_spec (i : Fin sampleCount) {x : Data 28} (hx : Bases d x)
     (hp : x.regs pReg = d.p i.val) (hin : Inputs d x.mem)
-    (hb : ∀ u : Fin n, x.mem (d.e + u.val) ≤ m + 1) :
+    (hb : ∀ u : Fin n, x.mem (d.e + u.val) ≤ sampleCount + 1) :
     ∃ y, ExecWithin w decrement x y (9 * (d.row i).length + 5) ∧
       (∀ u : Fin n, y.mem (d.e + u.val) = x.mem (d.e + u.val) -
         if u ∈ d.sample i then 1 else 0) ∧
@@ -422,8 +427,9 @@ private theorem decrement_spec (i : Fin m) {x : Data 28} (hx : Bases d x)
     exact ⟨by omega, fun u => by simpa [Layout.sample] using hpre u, hfr⟩
 
 
-private theorem Scores.erase {d : Layout n m w} {S : Finset (Fin n)} {F : Finset (Fin m)}
-    {a b : ℕ → ℕ} {i : Fin m} (ha : Scores d S F a) (hi : i ∈ F)
+private theorem Scores.erase {d : Layout n sampleCount w} {S : Finset (Fin n)}
+    {F : Finset (Fin sampleCount)}
+    {a b : ℕ → ℕ} {i : Fin sampleCount} (ha : Scores d S F a) (hi : i ∈ F)
     (hb : ∀ u : Fin n, b (d.e + u.val) = a (d.e + u.val) - if u ∈ d.sample i then 1 else 0) :
     Scores d S (F.erase i) b := by
   intro u
@@ -443,12 +449,12 @@ private def removeRow : Code .standard 28 := ram[
   addr ← stkB + pReg; vReg ← *addr;
   if vReg = cZero then [ *addr ← cOne; ⟪decrement⟫ ] else [ vReg ← vReg ] ]
 
-private def mass (F : Finset (Fin m)) := ∑ i ∈ F, (d.row i).length
+private def mass (F : Finset (Fin sampleCount)) := ∑ i ∈ F, (d.row i).length
 
-private theorem removeRow_spec (i : Fin m) (q : ℕ) (hlo : d.b < q) (hhi : q < d.e)
+private theorem removeRow_spec (i : Fin sampleCount) (q : ℕ) (hlo : d.b < q) (hhi : q < d.e)
     {x : Data 28} (hx : Bases d x) (hq : x.regs iReg = q)
     (hr : x.mem (d.back + q) = d.p i.val) (hin : Inputs d x.mem)
-    (S : Finset (Fin n)) (F : Finset (Fin m)) (hs : Scores d S F x.mem)
+    (S : Finset (Fin n)) (F : Finset (Fin sampleCount)) (hs : Scores d S F x.mem)
     (hfl : Flags d F x.mem) :
     ∃ y, ExecWithin w removeRow x y (16 + 9 * (mass d F - mass d (F.erase i))) ∧
       y.regs iReg = x.mem (d.link + q) ∧ Scores d S (F.erase i) y.mem ∧
@@ -469,9 +475,10 @@ private theorem removeRow_spec (i : Fin m) (q : ℕ) (hlo : d.b < q) (hhi : q < 
       have := d.bounds j
       exact ⟨by update_simp using (hin j).1, fun k hk => by update_simp using (hin j).2 k hk⟩
     have hmax (u : Fin n) :
-        Function.update x.mem (d.flag + d.p i.val) 1 (d.e + u.val) ≤ m + 1 := by
+        Function.update x.mem (d.flag + d.p i.val) 1 (d.e + u.val) ≤ sampleCount + 1 := by
       have := u.isLt
-      have hcard : (incident d F u).card ≤ m := by simpa using card_le_univ (incident d F u)
+      have hcard : (incident d F u).card ≤ sampleCount := by
+        simpa using card_le_univ (incident d F u)
       update_simp
       rw [hs]
       split <;> omega
@@ -500,9 +507,9 @@ private theorem removeRow_spec (i : Fin m) (q : ℕ) (hlo : d.b < q) (hhi : q < 
 
 private def removeList : Code .standard 28 := .loop (.lt cZero iReg) removeRow
 
-private theorem removeList_spec (q : ℕ) (I : Finset (Fin m)) {x : Data 28}
+private theorem removeList_spec (q : ℕ) (I : Finset (Fin sampleCount)) {x : Data 28}
     (hx : Bases d x) (hq : x.regs iReg = q) (hc : Chain d x.mem d.e q I)
-    (hin : Inputs d x.mem) (S : Finset (Fin n)) (F : Finset (Fin m))
+    (hin : Inputs d x.mem) (S : Finset (Fin n)) (F : Finset (Fin sampleCount))
     (hs : Scores d S F x.mem) (hfl : Flags d F x.mem) :
     ∃ y, ExecWithin w removeList x y
         (18 * I.card + 9 * (mass d F - mass d (F \ I)) + 2) ∧
@@ -638,7 +645,7 @@ private theorem credit_empty : credit d ∅ = 27 * (∑ i, (d.row i).length) := 
     unfold visits
     rw [sdiff_empty]
     have h := sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
-      (s := univ) (t := univ) (fun (v : Fin n) (i : Fin m) => v ∈ d.sample i)
+      (s := univ) (t := univ) (fun (v : Fin n) (i : Fin sampleCount) => v ∈ d.sample i)
     refine h.trans (sum_congr rfl fun i _ => ?_)
     rw [bipartiteBelow, filter_mem_eq_inter, univ_inter, Layout.sample,
       List.toFinset_card_of_nodup (d.nd i)]
@@ -712,7 +719,7 @@ private theorem setup_spec (hhd : d.hd = d.e + n) (hlink : d.link = d.hd + n - d
     rfl, by wram_simp, by wram_simp⟩
 
 private theorem ready_of_building {a b : ℕ → ℕ} (hin : Inputs d a)
-    (hzero : ∀ i : Fin m, a (d.flag + d.p i.val) = 0)
+    (hzero : ∀ i : Fin sampleCount, a (d.flag + d.p i.val) = 0)
     (hb : Building d d.e (incident d univ) b) (hf : IndexFrame d a b) :
     Ready d ∅ b := by
   refine ⟨hf.inputs hin, fun u => (hb u).1, fun u => ?_, fun i => ?_⟩
@@ -722,7 +729,7 @@ private theorem ready_of_building {a b : ℕ → ℕ} (hin : Inputs d a)
     simp [active]
 
 private theorem run_spec {x : Data 28} (hbase : Bases d x)
-    (hin : Inputs d x.mem) (hzero : ∀ i : Fin m, x.mem (d.flag + d.p i.val) = 0)
+    (hin : Inputs d x.mem) (hzero : ∀ i : Fin sampleCount, x.mem (d.flag + d.p i.val) = 0)
     (hb : x.regs iReg = d.b) (hc : x.regs finCnt = 0)
     (k : ℕ) (hk : k ≤ n) (hkx : x.regs compIdxReg = k) :
     ∃ y, ExecWithin w (indexCode.seq rounds) x y
@@ -762,11 +769,11 @@ public theorem buildSeedSetCode_spec {n w b e k : ℕ} {rows : List (List (Fin n
     (hzero : ∀ a, e + 2 * n + 2 * (e - b) ≤ a → a < e + 2 * n + 3 * (e - b) → x.mem a = 0)
     (hc0 : x.regs cZero = 0) (hc1 : x.regs cOne = 1) (hn : x.regs nVerts = n)
     (hb : x.regs offB = b) (he : x.regs curB = e) (hkx : x.regs compIdxReg = k) :
-    let R := fun i => (rows.get i).toFinset
-    let S := submodularGreedy (rrCoverage R) (List.finRange n) k
+    let samples := fun i => (rows.get i).toFinset
+    let S := submodularGreedy (rrCoverage samples) (List.finRange n) k
     ∃ y, ExecWithin w buildSeedSetCode x y
         (7 * n + 42 * (e - b) + (9 * n + 13) * k + 16) ∧
-      (∀ u : Fin n, y.mem (e + u.val) = if u ∈ S then 0 else rrResidualDegree R S u + 1) ∧
+      (∀ u : Fin n, y.mem (e + u.val) = if u ∈ S then 0 else rrResidualDegree samples S u + 1) ∧
       (∀ j, j < e ∨ e + 2 * n + 3 * (e - b) ≤ j → y.mem j = x.mem j) ∧
       y.regs compB = e := by
   obtain ⟨ht, p, hp, hstart, hstop, hrow⟩ := hbuf.layout
@@ -786,7 +793,7 @@ public theorem buildSeedSetCode_spec {n w b e k : ℕ} {rows : List (List (Fin n
     apply hzero <;> dsimp only [d, link] at h ⊢ <;> omega
   obtain ⟨y, hy, hs, hf, hsc⟩ := run_spec d hbase hin hz hr hc k hk
     ((ha.regs_eq (by decide : setup.Preserves compIdxReg)).trans hkx)
-  intro R S
+  intro samples S
   refine ⟨y, (ha.seq hy).mono ?_, hs, fun j hj => ?_, hsc⟩
   · dsimp only [d]
     omega
@@ -816,14 +823,14 @@ private example :
     rfl
   obtain ⟨y, hy, hs, -⟩ := buildSeedSetCode_spec (w := 6) (k := 2) (by decide)
     hbuf (by decide) hz rfl rfl rfl rfl rfl rfl
-  let R := fun i => (rows.get i).toFinset
-  have he : submodularGreedy (rrCoverage R) (List.finRange 3) 2 = {0, 2} := by
+  let samples := fun i => (rows.get i).toFinset
+  have he : submodularGreedy (rrCoverage samples) (List.finRange 3) 2 = {0, 2} := by
     rw [show List.finRange 3 = [0, 1, 2] by decide]
     simp +decide [submodularGreedy, submodularGreedyLoop, submodularGreedyStep,
       scanCandidates, rrCoverage_eq_card_filter, List.eraseDups_eq_self.mpr
-        (by decide : ([0, 1, 2] : List (Fin 3)).Nodup), R, rows]
+        (by decide : ([0, 1, 2] : List (Fin 3)).Nodup), samples, rows]
   refine ⟨y, hy, ?_⟩
-  change ∀ u : Fin 3, y.mem (10 + u.val) = if u ∈ submodularGreedy (rrCoverage R)
+  change ∀ u : Fin 3, y.mem (10 + u.val) = if u ∈ submodularGreedy (rrCoverage samples)
     (List.finRange 3) 2 then 0 else _ at hs
   have h0 := hs 0
   have h1 := hs 1
