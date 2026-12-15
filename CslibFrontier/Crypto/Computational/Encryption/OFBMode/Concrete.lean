@@ -12,84 +12,92 @@ public import CslibFrontier.Crypto.Computational.Encryption.OFBMode.Uniform
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Data.BitString.List.ZipWith
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Concrete Security, Sharpness, and Refutations for OFB Mode
+# Concrete Security Bounds, Query-Only Transfers, and Refutations for OFB Mode
 
-Provides concrete security bounds, exact query-budget bounds on the uniform reduction
-`ofbToPrfDistinguisher`, query-bounded concrete transfers, and concrete attacks/sharpness witnesses
-for both the typed block-level OFB experiment (`Cslib.Crypto.ofbCpaGame`) and the uniform
-word-level OFB scheme (`Cslib.Crypto.ofbWordEncrypt`):
+Provides concrete `ℝ≥0` chain-collision bounds, explicit `IsQueryBounded` upper bounds on
+`ofbKeystreamQueries` and `ofbToPrfDistinguisher`, query-bounded concrete transfers, and original
+concrete attacks and fixed-point lower bounds for both the typed block-level OFB experiment
+(`Cslib.Crypto.ofbCpaGame`) and the uniform word-level OFB scheme (`Cslib.Crypto.ofbWordEncrypt`):
 
-* **Typed block-level bounds:** `ofbBlockCollisionError` packages the chain collision term
-  `2 * K * (K + ℓ) / 2 ^ n` in `ℝ≥0` (`ofbCpaGame_randomFunction_advantage_le`,
-  `ofbCpaGame_advantage_le`).
-* **Block-level fixed-function break and random-function fixed-point witness:** every fixed
-  block function `g : BitString n → BitString n` (`Unit`-keyed) is broken with exact advantage
-  `1` (`advantage_ofbCpaGame_knownFunction_eq_one`), yielding a concrete PRF lower bound on `g`
-  (`prf_advantage_knownFunction_ge`). Against a true uniform random function `f`, the `2`-block
-  fixed-point distinguisher `ofbFixedPointAdversary n` achieves exact advantage `((2 : ℝ≥0) ^ n)⁻¹`
-  whenever `1 ≤ n` and `2 ≤ ℓ` (`advantage_ofbCpaGame_randomFunction_fixedPoint_eq`), proving
-  that the random-function collision loss term is genuinely non-zero.
-* **Word-level query bounds and query-only `Game.IndistinguishableWithin` transfer:** proves exact
-  query bounds on `ofbKeystreamQueries` (`isQueryBounded_ofbKeystreamQueries`) and on
+* **Typed block-level collision term and witnesses:** `ofbBlockCollisionError n K ℓ` packages the
+  chain-collision upper bound `2 * K * (K + ℓ) / 2 ^ n` in `ℝ≥0` matching
+  `advantage_ofbCpaGame_randomFunction_le` and `advantage_ofbCpaGame_le` in
+  `CslibFrontier/Crypto/Computational/Encryption/OFBMode.lean`. Every fixed block function
+  `g : BitString n → BitString n` (`Unit`-keyed) is broken with exact advantage `1`
+  (`advantage_ofbCpaGame_knownFunction_eq_one`). Against a uniform random function `f`, the
+  `2`-block fixed-point distinguisher `ofbFixedPointAdversary n` achieves exact advantage
+  `((2 : ℝ≥0) ^ n)⁻¹` whenever `1 ≤ n` and `2 ≤ ℓ`
+  (`advantage_ofbCpaGame_randomFunction_fixedPoint_eq`), giving a non-zero fixed-point lower bound
+  that shows random-function OFB collision loss cannot vanish below `2⁻ⁿ`.
+* **Word-level query bounds and query-only `Game.IndistinguishableWithin` transfer:** proves
+  explicit
+  oracle-query upper bounds on `ofbKeystreamQueries` (`isQueryBounded_ofbKeystreamQueries`) and on
   `ofbToPrfDistinguisher` (`isQueryBounded_ofbToPrfDistinguisher`), defines the query-and-block
-  budget predicate `OFBWithinQueries`, and proves the concrete transfer
-  `ofbWord_indistinguishableWithin_queries` with error
-  `2 * εPRF n (r.1 * r.2) + ofbWordCollisionError n r.1 r.2`. `OFBWithinQueries` bounds queries and
-  blocks without a running-time bound, so this is an information-theoretic transfer (meaningful
-  whenever the source PRF bound holds, e.g., for `1`-query families); the computational asymptotic
-  `SymmetricINDCPAOn` theorem (`PseudorandomFunction.indcpa_ofbWordEncrypt`) lives in
-  `CslibFrontier.Crypto.Computational.Encryption.OFBMode.Uniform`.
+  budget predicate `OFBWithinQueries`, and derives the query-only concrete transfer
+  `ofbWord_indistinguishableWithin_queries` (via `advantage_ofbWordCPAGame_le`) with error
+  `2 * εPRF n (r.1 * r.2) + ofbBlockCollisionError n (r.1 * r.2) r.2`.
+  **Regime boundary (`Q * B ≥ 2`, tracked in `#4088` and `#5285`):** `OFBWithinQueries` and
+  `Game.WithinQueries` bound only oracle query counts and message block counts without charging
+  running time or adversary description size. Because `prfRealGame id family` draws an `n`-bit
+  key, for every `family`, `n ≥ 1`, and `q ≥ 2`, querying `(0^n, 1^n)` and testing membership in
+  the at-most-`2^n`-element range `{(family k 0^n, family k 1^n) | k ∈ {0, 1}^n}` forces
+  `εPRF n q ≥ 1 - 2⁻ⁿ ≥ 1 / 2`, so `2 * εPRF n (Q * B) ≥ 1` whenever `Q * B ≥ 2` (and at
+  `n = 0, Q * B ≥ 1`, `ofbBlockCollisionError 0 (Q * B) B ≥ 4`; at `Q = B = 1, n ≤ 2`,
+  `4 / 2^n ≥ 1`).
+  Thus the query-only output bound is strictly below `1` only for `Q * B = 0` or `(Q, B) = (1, 1)`
+  with `n ≥ 3`. Computational finite-control runtime/description-size bounds remain open under
+  `#4088` and `#5285`; the asymptotic uniform strict oracle-PPT `SymmetricINDCPAOn` theorem
+  (`PseudorandomFunction.indcpa_ofbWordEncrypt`) lives in
+  `CslibFrontier/Crypto/Computational/Encryption/OFBMode/Uniform.lean`.
 * **Word-level concrete breaks (`= 1`):** explicit uniform strict oracle-PPT `1`-query attackers
-  achieving exact advantage `1` against both the constant-zero family `ofbConstZeroFamily` (`1`
-  block) and the XOR involution family `ofbXorWordFamily` (`2` blocks, canceling the key in the
-  second chain step), refuting concrete bounds below `1` via
-  `Game.IndistinguishableWithin.not_of_lt` as well as `SymmetricINDCPAOn`.
+  achieving exact advantage `1` against both the constant-zero family
+  `fun key _ => List.replicate key.length false` (`1` block) and the XOR involution family
+  `List.zipWith xor` (`2` blocks, canceling the key across two OFB chain steps despite `1`-query
+  PRF perfection), refuting `SymmetricINDCPAOn` (`not_symmetricINDCPAOn_ofbWordEncrypt_constZero`,
+  `not_symmetricINDCPAOn_ofbWordEncrypt_xor`).
 
 ## Main definitions
 
-* `Cslib.Crypto.ofbBlockCollisionError`: block-level OFB chain-collision term in `ℝ≥0`.
+* `Cslib.Crypto.ofbBlockCollisionError`: OFB chain-collision upper bound `2 * K * (K + ℓ) / 2 ^ n`
+  in `ℝ≥0`.
 * `Cslib.Crypto.ofbKnownFunctionAdversary`, `Cslib.Crypto.ofbFixedPointAdversary`: block-level
   fixed-function (`= 1`) and random-function fixed-point (`= 2⁻ⁿ`) witnesses.
 * `Cslib.Crypto.OFBWithinQueries`: concrete `(Q, B)` query-count and per-request block-count
   budget for word-level OFB CPA adversaries.
-* `Cslib.Crypto.ofbWordCollisionError`: word-level OFB chain-collision term in `ℝ≥0`.
-* `Cslib.Crypto.ofbConstZeroFamily`, `Cslib.Crypto.ofbWordSingleBlockAdversary`,
-  `Cslib.Crypto.ofbXorWordFamily`, `Cslib.Crypto.ofbWordTwoBlockInvolutionAdversary`: explicit
-  word-level concrete break witnesses.
+* `Cslib.Crypto.ofbWordSingleBlockAdversary`, `Cslib.Crypto.ofbWordTwoBlockInvolutionAdversary`:
+  explicit word-level concrete break witnesses.
 
 ## Main results
 
-* `Cslib.Crypto.ofbCpaGame_randomFunction_advantage_le`,
-  `Cslib.Crypto.ofbCpaGame_advantage_le`: block-level `ℝ≥0` concrete bounds.
-* `Cslib.Crypto.advantage_ofbCpaGame_knownFunction_eq_one`,
-  `Cslib.Crypto.prf_advantage_knownFunction_ge`,
-  `Cslib.Crypto.advantage_ofbCpaGame_randomFunction_fixedPoint_eq`: block-level break and
-  random-function fixed-point sharpness witness.
+* `Cslib.Crypto.isCostBounded_ofbKnownFunctionAdversary`,
+  `Cslib.Crypto.advantage_ofbCpaGame_knownFunction_eq_one`,
+  `Cslib.Crypto.isCostBounded_ofbFixedPointAdversary`,
+  `Cslib.Crypto.advantage_ofbCpaGame_randomFunction_fixedPoint_eq`: block-level fixed-function
+  break and non-zero random-function fixed-point lower bound.
 * `Cslib.Crypto.isQueryBounded_ofbKeystreamQueries`,
   `Cslib.Crypto.isQueryBounded_ofbToPrfDistinguisher`,
-  `Cslib.Crypto.advantage_ofbWordCPAGame_blocks_le`,
-  `Cslib.Crypto.ofbWord_indistinguishableWithin_queries`: word-level query bounds and query-only
-  concrete transfer.
+  `Cslib.Crypto.ofbWord_indistinguishableWithin_queries`: word-level query upper bounds and
+  query-only concrete transfer.
 * `Cslib.Crypto.advantage_ofbWordCPAGame_constZero_eq_one`,
-  `Cslib.Crypto.not_ofbWord_indistinguishableWithin_constZero`,
-  `Cslib.Crypto.not_symmetricINDCPAOn_constZero`,
+  `Cslib.Crypto.not_symmetricINDCPAOn_ofbWordEncrypt_constZero`,
   `Cslib.Crypto.advantage_ofbWordCPAGame_xorWordFamily_eq_one`,
-  `Cslib.Crypto.not_ofbWord_indistinguishableWithin_xorWordFamily`,
-  `Cslib.Crypto.not_symmetricINDCPAOn_xorWordFamily`: word-level `= 1` refutations.
+  `Cslib.Crypto.not_symmetricINDCPAOn_ofbWordEncrypt_xor`: word-level `= 1` refutations.
 
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Section 5.3 (Attack Game 5.2, pp. 181–182) and Exercise 5.15(b) (p. 212).
+  Section 5.3 (Attack Game 5.2, pp. 181–182) and Exercise 5.15(b) (p. 212), which states no
+  concrete bound; the concrete attacks and fixed-point lower bound here are original.
 -/
 
 public section
@@ -107,65 +115,31 @@ private theorem bitString_add_one_ne_self {n : ℕ} (hn : 1 ≤ n) (x : BitStrin
   have h0 := congrFun h1 ⟨0, hn⟩
   simp at h0
 
-/-! ### Block-level concrete bounds -/
+/-! ### Block-level collision term, fixed-function break, and fixed-point lower bound -/
 
 /-- Block-level OFB chain-collision upper bound `2 * K * (K + ℓ) / 2 ^ n` in `ℝ≥0` for total
 query-block budget `K` and per-query block cap `ℓ`. -/
 @[expose] noncomputable def ofbBlockCollisionError (n K ℓ : ℕ) : ℝ≥0 :=
   2 * ((K : ℝ≥0) * (K + ℓ)) / 2 ^ n
 
-/-- Concrete `ℝ≥0` CPA advantage bound for block-level OFB mode with a uniform random function. -/
-theorem ofbCpaGame_randomFunction_advantage_le {n : ℕ} (ℓ : ℕ)
-    {adversary : BlockModeAdversary n} {K : ℕ}
-    (h : OracleComp.IsCostBounded (blockModeCost ℓ) adversary K) :
-    Game.advantage
-        (ofbCpaGame (fun f : BitString n → BitString n => f) ℓ false adversary)
-        (ofbCpaGame (fun f : BitString n → BitString n => f) ℓ true adversary) ≤
-      ofbBlockCollisionError n K ℓ := by
-  apply NNReal.coe_le_coe.mp
-  have hle := advantage_ofbCpaGame_randomFunction_le ℓ h
-  dsimp only [ofbBlockCollisionError]
-  rw [NNReal.coe_div, NNReal.coe_mul, NNReal.coe_mul, NNReal.coe_add, NNReal.coe_pow,
-    NNReal.coe_ofNat, NNReal.coe_natCast, NNReal.coe_natCast]
-  simpa only [mul_div_assoc] using hle
-
-/-- Concrete `ℝ≥0` keyed PRF bound for block-level OFB mode (sum of both `PRF.advantage` terms
-for `ofbReduction` plus `ofbBlockCollisionError`). -/
-theorem ofbCpaGame_advantage_le {n : ℕ} {Key : Type} [Fintype Key] [Nonempty Key]
-    (F : Key → BitString n → BitString n) (ℓ : ℕ)
-    {adversary : BlockModeAdversary n} {K : ℕ}
-    (h : OracleComp.IsCostBounded (blockModeCost ℓ) adversary K) :
-    Game.advantage (ofbCpaGame F ℓ false adversary) (ofbCpaGame F ℓ true adversary) ≤
-      PRF.advantage F (ofbReduction ℓ false adversary) +
-        PRF.advantage F (ofbReduction ℓ true adversary) +
-        ofbBlockCollisionError n K ℓ := by
-  apply NNReal.coe_le_coe.mp
-  have hle := advantage_ofbCpaGame_le F ℓ h
-  dsimp only [ofbBlockCollisionError]
-  rw [NNReal.coe_add, NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_mul,
-    NNReal.coe_add, NNReal.coe_pow, NNReal.coe_ofNat, NNReal.coe_natCast, NNReal.coe_natCast]
-  simpa only [mul_div_assoc] using hle
-
-/-! ### Block-level fixed-function break (`= 1`) and random-function fixed-point witness -/
-
 /-- One-query `1`-block distinguisher against OFB instantiated with a known block function `g`:
 queries `([0], [1])`, gets `(iv, cs)`, and checks whether the first ciphertext block equals
 `g iv + 1`. -/
-@[expose] def ofbKnownFunctionAdversary {n : ℕ} (g : BitString n → BitString n) :
+def ofbKnownFunctionAdversary {n : ℕ} (g : BitString n → BitString n) :
     BlockModeAdversary n := do
   let r ← ProbOracleComp.query (spec := BlockModeSpec n) ([0], [1])
   return decide (r.2.head? = some (g r.1 + 1))
 
-/-- Whenever `1 ≤ ℓ`, `ofbKnownFunctionAdversary g` satisfies `IsCostBounded (blockModeCost ℓ) 1`.
--/
-theorem isCostBounded_ofbKnownFunctionAdversary {n ℓ : ℕ} (hℓ : 1 ≤ ℓ)
+/-- `ofbKnownFunctionAdversary g` satisfies `IsCostBounded (blockModeCost ℓ) 1` for every `ℓ`
+(inadmissible `ℓ = 0` queries incur cost `0`). -/
+theorem isCostBounded_ofbKnownFunctionAdversary {n ℓ : ℕ}
     (g : BitString n → BitString n) :
     OracleComp.IsCostBounded (blockModeCost ℓ) (ofbKnownFunctionAdversary g) 1 := by
   unfold ofbKnownFunctionAdversary ProbOracleComp.query
   refine OracleComp.IsCostBounded.mono
     (OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query (Sum.inr ([0], [1])))
       fun _ => OracleComp.IsCostBounded.pure _ 0) ?_
-  simp [blockModeCost, blockModeBlocks, hℓ]
+  by_cases h : 1 ≤ ℓ <;> simp [blockModeCost, blockModeBlocks, h]
 
 private theorem eval_ofbCpaGame_knownFunction {n ℓ : ℕ} (hn : 1 ≤ n) (hℓ : 1 ≤ ℓ)
     (g : BitString n → BitString n) (b : Bool) :
@@ -197,38 +171,25 @@ theorem advantage_ofbCpaGame_knownFunction_eq_one {n ℓ : ℕ} (hn : 1 ≤ n) (
     eval_ofbCpaGame_knownFunction hn hℓ g true]
   exact Game.advantage_pure_of_ne (by decide)
 
-/-- Combining `advantage_ofbCpaGame_knownFunction_eq_one` with `ofbCpaGame_advantage_le`
-lower-bounds the summed PRF advantage of any fixed block function `g` by
-`1 - ofbBlockCollisionError n 1 ℓ`. -/
-theorem prf_advantage_knownFunction_ge {n ℓ : ℕ} (hn : 1 ≤ n) (hℓ : 1 ≤ ℓ)
-    (g : BitString n → BitString n) :
-    1 - ofbBlockCollisionError n 1 ℓ ≤
-      PRF.advantage (fun _ : Unit => g) (ofbReduction ℓ false (ofbKnownFunctionAdversary g)) +
-        PRF.advantage (fun _ : Unit => g) (ofbReduction ℓ true (ofbKnownFunctionAdversary g)) := by
-  have h1 := advantage_ofbCpaGame_knownFunction_eq_one hn hℓ g
-  have h2 := ofbCpaGame_advantage_le (fun _ : Unit => g) ℓ
-    (isCostBounded_ofbKnownFunctionAdversary hℓ g)
-  rw [h1] at h2
-  exact tsub_le_iff_right.mpr h2
-
 /-- One-query `2`-block fixed-point distinguisher against random-function OFB: queries
 `([0, 0], [0, 1])`, gets `(iv, [c₀, c₁])`, and checks whether `c₀ = iv` and `c₁ = iv`. Under
 a random function `f`, this holds if and only if `f iv = iv` when `b = false` (probability `2⁻ⁿ`)
 and never holds when `b = true` (`1 ≤ n`). -/
-@[expose] def ofbFixedPointAdversary (n : ℕ) : BlockModeAdversary n := do
+def ofbFixedPointAdversary (n : ℕ) : BlockModeAdversary n := do
   let r ← ProbOracleComp.query (spec := BlockModeSpec n) ([0, 0], [0, 1])
   return match r.2 with
     | [c₀, c₁] => decide (c₀ = r.1 ∧ c₁ = r.1)
     | _ => false
 
-/-- Whenever `2 ≤ ℓ`, `ofbFixedPointAdversary n` satisfies `IsCostBounded (blockModeCost ℓ) 2`. -/
-theorem isCostBounded_ofbFixedPointAdversary {n ℓ : ℕ} (hℓ : 2 ≤ ℓ) :
+/-- `ofbFixedPointAdversary n` satisfies `IsCostBounded (blockModeCost ℓ) 2` for every `ℓ`
+(inadmissible `ℓ < 2` queries incur cost `0`). -/
+theorem isCostBounded_ofbFixedPointAdversary {n ℓ : ℕ} :
     OracleComp.IsCostBounded (blockModeCost ℓ) (ofbFixedPointAdversary n) 2 := by
   unfold ofbFixedPointAdversary ProbOracleComp.query
   refine OracleComp.IsCostBounded.mono
     (OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query (Sum.inr ([0, 0], [0, 1])))
       fun _ => OracleComp.IsCostBounded.pure _ 0) ?_
-  simp [blockModeCost, blockModeBlocks, hℓ]
+  by_cases h : 2 ≤ ℓ <;> simp [blockModeCost, blockModeBlocks, h]
 
 private theorem eval_ofbCpaGame_fixedPoint_true {n ℓ : ℕ} (hn : 1 ≤ n) (hℓ : 2 ≤ ℓ) :
     ofbCpaGame (fun f : BitString n → BitString n => f) ℓ true (ofbFixedPointAdversary n) =
@@ -282,10 +243,10 @@ private theorem eval_ofbCpaGame_fixedPoint_false_true {n ℓ : ℕ} (hℓ : 2 �
   rw [Probability.PMF.eval_uniformOfFintype_pi_eq_const, BitString.card, Nat.cast_pow,
     Nat.cast_ofNat]
 
-/-- **Random-function fixed-point sharpness witness (`= 2⁻ⁿ`):** for `1 ≤ n` and `2 ≤ ℓ`,
+/-- **Random-function non-zero fixed-point lower bound (`= 2⁻ⁿ`):** for `1 ≤ n` and `2 ≤ ℓ`,
 `ofbFixedPointAdversary n` achieves exact advantage `((2 : ℝ≥0) ^ n)⁻¹` against OFB mode
-even when instantiated with a truly uniform random function, witnessing that the collision loss in
-`ofbBlockCollisionError` cannot vanish below `2⁻ⁿ`. -/
+even when instantiated with a truly uniform random function, witnessing that the random-function
+collision loss cannot vanish below `2⁻ⁿ`. -/
 theorem advantage_ofbCpaGame_randomFunction_fixedPoint_eq {n ℓ : ℕ} (hn : 1 ≤ n) (hℓ : 2 ≤ ℓ) :
     Game.advantage
         (ofbCpaGame (fun f : BitString n → BitString n => f) ℓ false
@@ -297,28 +258,26 @@ theorem advantage_ofbCpaGame_randomFunction_fixedPoint_eq {n ℓ : ℕ} (hn : 1 
     eval_ofbCpaGame_fixedPoint_false_true hℓ]
   ennreal_to_nnreal
 
-/-! ### Word-level query bounds and query-only concrete transfer -/
+/-! ### Word-level query upper bounds and query-only concrete transfer -/
 
-/-- `ofbKeystreamQueries n iv blocks` makes at most `blocks` external oracle queries. -/
+/-- Explicit oracle-query upper bound: `ofbKeystreamQueries n iv blocks` makes at most `blocks`
+external oracle queries. -/
 theorem isQueryBounded_ofbKeystreamQueries (n : ℕ) (iv : List Bool) (blocks : ℕ) :
     (ofbKeystreamQueries n iv blocks).IsQueryBounded blocks := by
-  have hloop : ∀ (b : ℕ) (st : List Bool × List Bool),
-      ProbOracleComp.IsQueryBounded (OracleComp.iterate b (ofbKeystreamStep n) st) b := by
-    intro b
-    induction b with
-    | zero => intro st; exact OracleComp.IsCostBounded.pure st 0
-    | succ b ih =>
-      intro st
-      rw [OracleComp.iterate_succ]
-      refine OracleComp.IsCostBounded.bind (ih st) fun st' => ?_
-      dsimp only [ofbKeystreamStep]
+  unfold ofbKeystreamQueries
+  refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
+  have h := OracleComp.IsCostBounded.iterate (step := ofbKeystreamStep n)
+    (fun st => by
+      unfold ofbKeystreamStep
       exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
-  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hloop blocks (iv, []))
+        ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)))
+    blocks (iv, [])
+  rwa [Nat.mul_one] at h
 
-/-- Exact query budget of `ofbToPrfDistinguisher`: if `adversary n []` makes at most `Q` CPA
-requests and every admissible request has left message at most `B` blocks (`m₀.length / n ≤ B`),
-then `ofbToPrfDistinguisher adversary bit n aux` makes at most `Q * B` PRF oracle queries. -/
+/-- Explicit query-budget upper bound of `ofbToPrfDistinguisher`: if `adversary n []` makes at
+most `Q` CPA requests and every admissible request has left message at most `B` blocks
+(`m₀.length / n ≤ B`), then `ofbToPrfDistinguisher adversary bit n aux` makes at most `Q * B`
+PRF oracle queries. -/
 theorem isQueryBounded_ofbToPrfDistinguisher {adversary : OracleDistinguisher}
     (bit : Bool) (aux : List Bool) {n Q B : ℕ}
     (hQ : (adversary n []).IsQueryBounded Q)
@@ -326,94 +285,26 @@ theorem isQueryBounded_ofbToPrfDistinguisher {adversary : OracleDistinguisher}
       blockPairValid n (undelimit request.2) (dropDelimited request.2) = true →
         (undelimit request.2).length / n ≤ B) :
     ((ofbToPrfDistinguisher adversary bit) n aux).IsQueryBounded (Q * B) :=
-  isQueryBounded_ivStreamToPrfDistinguisher isQueryBounded_ofbKeystreamQueries bit aux hQ hB
+  isQueryBounded_ivStreamToPrfDistinguisher (isQueryBounded_ofbKeystreamQueries n) bit aux hQ hB
 
-/-- Concrete `(Q, B)` query-and-block resource predicate for word-level OFB CPA adversaries: at
-security parameter `n`, `adversary n []` makes at most `Q` encryption queries and every query's
-left message contains at most `B` `n`-bit blocks. -/
+/-- Concrete `(Q, B)` query-and-block resource predicate for word-level OFB CPA adversaries on
+empty auxiliary input `[]`: at security parameter `n`, `adversary n []` makes at most `Q`
+encryption queries and every query (including inadmissible ones) has left message containing at
+most `B` `n`-bit blocks (`(undelimit request.2).length / n ≤ B`, which is vacuous at `n = 0`
+under Lean's `x / 0 = 0` while `blockPairValid 0` already admits only `([], [])`). -/
 @[expose] def OFBWithinQueries (n : ℕ) (r : ℕ × ℕ) (adversary : OracleDistinguisher) : Prop :=
   (adversary n []).IsQueryBounded r.1 ∧
     (adversary n []).QueriesSatisfy fun request => (undelimit request.2).length / n ≤ r.2
 
-/-- Word-level OFB chain-collision upper bound `2 * (Q * B) * (Q * B + B) / 2 ^ n` in `ℝ≥0` for
-`Q` CPA queries of at most `B` blocks each. -/
-@[expose] noncomputable def ofbWordCollisionError (n Q B : ℕ) : ℝ≥0 :=
-  2 * ((Q : ℝ≥0) * B) * ((Q : ℝ≥0) * B + B) / 2 ^ n
-
-private theorem eval_prfIdealGame_ofbToPrfDistinguisher_blocks (adversary : OracleDistinguisher)
-    (bit : Bool) {n B : ℕ}
-    (hB : (adversary n []).QueriesSatisfy fun request => (undelimit request.2).length / n ≤ B) :
-    ProbComp.eval (prfIdealGame id id (ofbToPrfDistinguisher adversary bit) n) =
-      ProbComp.eval (PRF.idealExperiment
-        (ofbReduction B bit (blockModeWordAdversary adversary n))) :=
-  eval_prfIdealGame_ivStreamToPrfDistinguisher_blocks
-    (keystreamBlocks := fun f iv blocks => ofbChain f iv blocks)
-    (fun f iv blocks => length_ofbChain f iv blocks)
-    (fun f iv blocks => run_ofbChainQueries f iv blocks)
-    (fun f iv blocks => run_ofbKeystreamQueries_randomFunction f iv blocks)
-    adversary bit hB
-
-/-- Tight block-capped `ℝ≥0` concrete CPA bound for `ofbWordEncrypt`: an adversary satisfying
-`OFBWithinQueries n (Q, B)` has CPA advantage at most the PRF advantages of the two fixed-bit
-reductions plus `ofbWordCollisionError n Q B`. -/
-theorem advantage_ofbWordCPAGame_blocks_le
-    {family : List Bool → List Bool → List Bool}
-    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    (adversary : OracleDistinguisher) {n Q B : ℕ}
-    (hadv : OFBWithinQueries n (Q, B) adversary) :
-    Game.advantage
-        (ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
-          (ofbWordEncrypt family) adversary false n))
-        (ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
-          (ofbWordEncrypt family) adversary true n)) ≤
-      Game.advantage
-          (ProbComp.eval (prfRealGame id family (ofbToPrfDistinguisher adversary false) n))
-          (ProbComp.eval (prfIdealGame id id (ofbToPrfDistinguisher adversary false) n)) +
-        Game.advantage
-          (ProbComp.eval (prfRealGame id family (ofbToPrfDistinguisher adversary true) n))
-          (ProbComp.eval (prfIdealGame id id (ofbToPrfDistinguisher adversary true) n)) +
-        ofbWordCollisionError n Q B := by
-  apply NNReal.coe_le_coe.mp
-  rw [← eval_prfRealGame_ofbToPrfDistinguisher hlen adversary false n,
-    ← eval_prfRealGame_ofbToPrfDistinguisher hlen adversary true n]
-  have hcost := isCostBounded_blockModeWordAdversary hadv.1 B
-  have h₀ := advantage_idealExperiment_ofbReduction_le B false hcost
-  have h₁ := advantage_idealExperiment_ofbReduction_le B true hcost
-  rw [← eval_prfIdealGame_ofbToPrfDistinguisher_blocks adversary false hadv.2] at h₀
-  rw [← eval_prfIdealGame_ofbToPrfDistinguisher_blocks adversary true hadv.2] at h₁
-  have htri :
-      (Game.advantage
-          (ProbComp.eval (prfRealGame id family (ofbToPrfDistinguisher adversary false) n))
-          (ProbComp.eval (prfRealGame id family (ofbToPrfDistinguisher adversary true) n)) : ℝ) ≤
-        (Game.advantage
-          (ProbComp.eval (prfRealGame id family (ofbToPrfDistinguisher adversary false) n))
-          (ProbComp.eval (prfIdealGame id id (ofbToPrfDistinguisher adversary false) n)) : ℝ) +
-        (Game.advantage
-          (ProbComp.eval (prfRealGame id family (ofbToPrfDistinguisher adversary true) n))
-          (ProbComp.eval (prfIdealGame id id (ofbToPrfDistinguisher adversary true) n)) : ℝ) +
-        2 * ((Q : ℝ) * B) * ((Q : ℝ) * B + B) / 2 ^ n := by
-    dsimp only at hcost h₀ h₁
-    refine (advantage_le_four _
-      (ProbComp.eval (prfIdealGame id id (ofbToPrfDistinguisher adversary false) n))
-      (ProbComp.eval (blockModeIdealExperiment B (blockModeWordAdversary adversary n)))
-      (ProbComp.eval (prfIdealGame id id (ofbToPrfDistinguisher adversary true) n)) _).trans ?_
-    rw [Nat.cast_mul] at h₀ h₁
-    ring_nf at h₀ h₁ ⊢
-    linarith
-  dsimp only [ofbWordCollisionError]
-  rw [NNReal.coe_add, NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_mul,
-    NNReal.coe_mul, NNReal.coe_add, NNReal.coe_pow, NNReal.coe_ofNat, NNReal.coe_natCast,
-    NNReal.coe_natCast]
-  exact htri
-
 /-- **Query-bounded concrete security transfer for word-level OFB (query-only, no running-time
 bound):** against a function family whose `q`-query PRF advantage is at most `εPRF n q` under
 `Game.WithinQueries`, every word-level OFB adversary within `OFBWithinQueries n (Q, B)` has CPA
-advantage at most `2 * εPRF n (Q * B) + ofbWordCollisionError n Q B`. Because
+advantage at most `2 * εPRF n (Q * B) + ofbBlockCollisionError n (Q * B) B`. Because
 `isQueryBounded_ofbToPrfDistinguisher` certifies the reduction's query count internally, no
-reduction-admissibility hypothesis is required. `OFBWithinQueries` bounds queries and blocks
-without a running-time bound, so this is an information-theoretic transfer; uniform strict
-oracle-PPT `SymmetricINDCPAOn` security lives in `PseudorandomFunction.indcpa_ofbWordEncrypt`. -/
+reduction-admissibility hypothesis is required. `OFBWithinQueries` bounds only queries and
+blocks without charging running time or description size (`#4088`, `#5285`), so `2 * εPRF n (Q * B)`
+is `< 1` only for `Q * B = 0` or `(Q, B) = (1, 1)` with `n ≥ 3`; uniform strict oracle-PPT
+`SymmetricINDCPAOn` security lives in `PseudorandomFunction.indcpa_ofbWordEncrypt`. -/
 theorem ofbWord_indistinguishableWithin_queries
     {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
@@ -428,9 +319,28 @@ theorem ofbWord_indistinguishableWithin_queries
       (fun adversary n => ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
         (ofbWordEncrypt family) adversary true n))
       OFBWithinQueries
-      (fun n r => 2 * εPRF n (r.1 * r.2) + ofbWordCollisionError n r.1 r.2) := by
+      (fun n r => 2 * εPRF n (r.1 * r.2) + ofbBlockCollisionError n (r.1 * r.2) r.2) := by
   intro n r adversary hadv
-  have hle := advantage_ofbWordCPAGame_blocks_le hlen adversary hadv
+  have hle :
+      Game.advantage
+          (ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
+            (ofbWordEncrypt family) adversary false n))
+          (ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
+            (ofbWordEncrypt family) adversary true n)) ≤
+        Game.advantage
+            (ProbComp.eval (prfRealGame id family (ofbToPrfDistinguisher adversary false) n))
+            (ProbComp.eval (prfIdealGame id id (ofbToPrfDistinguisher adversary false) n)) +
+          Game.advantage
+            (ProbComp.eval (prfRealGame id family (ofbToPrfDistinguisher adversary true) n))
+            (ProbComp.eval (prfIdealGame id id (ofbToPrfDistinguisher adversary true) n)) +
+          ofbBlockCollisionError n (r.1 * r.2) r.2 := by
+    apply NNReal.coe_le_coe.mp
+    have h := advantage_ofbWordCPAGame_le hlen adversary hadv.1 hadv.2
+    dsimp only [ofbBlockCollisionError]
+    rw [NNReal.coe_add, NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_mul,
+      NNReal.coe_add, NNReal.coe_pow, NNReal.coe_ofNat, NNReal.coe_natCast, NNReal.coe_natCast,
+      Nat.cast_mul]
+    exact h.trans_eq (by ring)
   have hB : (adversary n []).QueriesSatisfy fun request =>
       blockPairValid n (undelimit request.2) (dropDelimited request.2) = true →
         (undelimit request.2).length / n ≤ r.2 :=
@@ -442,19 +352,15 @@ theorem ofbWord_indistinguishableWithin_queries
   calc
     Game.advantage _ _
         ≤ _ := hle
-    _ ≤ εPRF n (r.1 * r.2) + εPRF n (r.1 * r.2) + ofbWordCollisionError n r.1 r.2 := by
+    _ ≤ εPRF n (r.1 * r.2) + εPRF n (r.1 * r.2) + ofbBlockCollisionError n (r.1 * r.2) r.2 := by
         gcongr
-    _ = 2 * εPRF n (r.1 * r.2) + ofbWordCollisionError n r.1 r.2 := by ring
+    _ = 2 * εPRF n (r.1 * r.2) + ofbBlockCollisionError n (r.1 * r.2) r.2 := by ring
 
 /-! ### Word-level concrete breaks (`= 1`) -/
 
-/-- Degenerate length-preserving family returning `n` zero bits on every query. -/
-@[expose] def ofbConstZeroFamily (key _query : List Bool) : List Bool :=
-  List.replicate key.length false
-
 /-- Uniform `1`-query, `1`-block CPA adversary submitting `(0^n, 1^n)` and returning bit `n` of
 the ciphertext. -/
-@[expose] def ofbWordSingleBlockAdversary : OracleDistinguisher :=
+def ofbWordSingleBlockAdversary : OracleDistinguisher :=
   fun n _ => do
     let ct ← List.take (2 * n) <$> ProbOracleComp.query ((), encProd encBits encBits
       (List.replicate n false, List.replicate n true))
@@ -486,18 +392,20 @@ theorem ofbWithinQueries_ofbWordSingleBlockAdversary (n : ℕ) :
 
 private theorem ofbWordKeystream_constZero {n : ℕ} (hn : 1 ≤ n) {k iv : List Bool}
     (hk : k.length = n) :
-    ofbWordKeystream ofbConstZeroFamily n k iv (n / n) = List.replicate n false := by
+    ofbWordKeystream (fun key _ => List.replicate key.length false) n k iv (n / n) =
+      List.replicate n false := by
   have hstep : ∀ st : List Bool × List Bool,
-      ofbWordStep ofbConstZeroFamily n k st =
+      ofbWordStep (fun key _ => List.replicate key.length false) n k st =
         (List.replicate n false, st.2 ++ List.replicate n false) := by
     intro st
-    simp [ofbWordStep, ofbConstZeroFamily, hk]
+    simp [ofbWordStep, hk]
   rw [Nat.div_self hn]
   simp [ofbWordKeystream, hstep]
 
 private theorem eval_symmetricCPAGameOn_constZero {n : ℕ} (hn : 1 ≤ n) (b : Bool) :
     ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
-      (ofbWordEncrypt ofbConstZeroFamily) ofbWordSingleBlockAdversary b n) = PMF.pure b := by
+      (ofbWordEncrypt fun key _ => List.replicate key.length false)
+      ofbWordSingleBlockAdversary b n) = PMF.pure b := by
   have hvalid : blockPairValid n (List.replicate n false) (List.replicate n true) = true := by
     simp [blockPairValid]
   rw [← PMF.bind_const (BitString.uniformList n) (PMF.pure b)]
@@ -537,51 +445,35 @@ private theorem not_symmetricINDCPAOn_of_eq_one
       (ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
         encrypt adv true n)) = 1) :
     ¬ SymmetricINDCPAOn blockPairValid BitString.sampleList encrypt := fun h =>
-  not_negligible_const (by norm_num : (1 : ℝ≥0) ≠ 0)
-    (negligible_of_eventually_le (h adv hppt)
-      (Filter.eventually_atTop.mpr ⟨1, fun n hn => by simp [h1 n hn]⟩))
+  not_negligible_of_eventually_eq_one
+    (Filter.eventually_atTop.mpr ⟨1, h1⟩) (h adv hppt)
 
 /-- **Exact `= 1` constant-zero break:** for every `1 ≤ n`, `ofbWordSingleBlockAdversary`
-breaks `ofbWordEncrypt ofbConstZeroFamily` with exact CPA advantage `1`. -/
+breaks `ofbWordEncrypt (fun key _ => List.replicate key.length false)` with exact CPA advantage
+`1`. -/
 theorem advantage_ofbWordCPAGame_constZero_eq_one {n : ℕ} (hn : 1 ≤ n) :
     Game.advantage
         (ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
-          (ofbWordEncrypt ofbConstZeroFamily) ofbWordSingleBlockAdversary false n))
+          (ofbWordEncrypt fun key _ => List.replicate key.length false)
+          ofbWordSingleBlockAdversary false n))
         (ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
-          (ofbWordEncrypt ofbConstZeroFamily) ofbWordSingleBlockAdversary true n)) = 1 := by
+          (ofbWordEncrypt fun key _ => List.replicate key.length false)
+          ofbWordSingleBlockAdversary true n)) = 1 := by
   rw [eval_symmetricCPAGameOn_constZero hn false, eval_symmetricCPAGameOn_constZero hn true]
   exact Game.advantage_pure_of_ne (by decide)
 
-/-- Refutes any `OFBWithinQueries` concrete bound strictly below `1` at `(n, (1, 1))` (`1 ≤ n`)
-for `ofbWordEncrypt ofbConstZeroFamily`. -/
-theorem not_ofbWord_indistinguishableWithin_constZero {ε : ℕ → ℕ × ℕ → ℝ≥0} {n : ℕ} (hn : 1 ≤ n)
-    (hlt : ε n (1, 1) < 1) :
-    ¬ Game.IndistinguishableWithin
-        (fun adversary m => ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
-          (ofbWordEncrypt ofbConstZeroFamily) adversary false m))
-        (fun adversary m => ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
-          (ofbWordEncrypt ofbConstZeroFamily) adversary true m))
-        OFBWithinQueries ε :=
-  Game.IndistinguishableWithin.not_of_lt n (1, 1) ofbWordSingleBlockAdversary
-    (ofbWithinQueries_ofbWordSingleBlockAdversary n)
-    (by simpa only [advantage_ofbWordCPAGame_constZero_eq_one hn] using hlt)
-
-/-- Refutes asymptotic `SymmetricINDCPAOn` security of `ofbWordEncrypt ofbConstZeroFamily`. -/
-theorem not_symmetricINDCPAOn_constZero :
+/-- Refutes asymptotic `SymmetricINDCPAOn` security of
+`ofbWordEncrypt (fun key _ => List.replicate key.length false)`. -/
+theorem not_symmetricINDCPAOn_ofbWordEncrypt_constZero :
     ¬ SymmetricINDCPAOn blockPairValid BitString.sampleList
-        (ofbWordEncrypt ofbConstZeroFamily) :=
+        (ofbWordEncrypt fun key _ => List.replicate key.length false) :=
   not_symmetricINDCPAOn_of_eq_one isOraclePPT_ofbWordSingleBlockAdversary
     fun _ hn => advantage_ofbWordCPAGame_constZero_eq_one hn
 
-/-- Length-preserving XOR family `F(k, x) = k ⊕ x` (bitwise one-time pad on single blocks, which
-is an involution `F(k, F(k, x)) = x` across two OFB chain steps). -/
-@[expose] def ofbXorWordFamily (key query : List Bool) : List Bool :=
-  List.zipWith xor key query
-
-/-- Uniform `1`-query, `2`-block involution adversary against `ofbWordEncrypt ofbXorWordFamily`:
+/-- Uniform `1`-query, `2`-block involution adversary against `ofbWordEncrypt (List.zipWith xor)`:
 submits `(0^n ++ 0^n, 0^n ++ 1^n)` and compares the initial value `ct.take n` with the second
 ciphertext block `ct.drop (2 * n)`. -/
-@[expose] def ofbWordTwoBlockInvolutionAdversary : OracleDistinguisher :=
+def ofbWordTwoBlockInvolutionAdversary : OracleDistinguisher :=
   fun n _ => do
     let ct ← List.take (3 * n) <$> ProbOracleComp.query ((), encProd encBits encBits
       (List.replicate (2 * n) false, List.replicate n false ++ List.replicate n true))
@@ -612,34 +504,25 @@ theorem ofbWithinQueries_ofbWordTwoBlockInvolutionAdversary (n : ℕ) :
     simpa only [undelimit_encProd_encBits, List.length_replicate] using
       Nat.div_le_of_le_mul (Nat.mul_comm 2 n).le
 
-private theorem zipWith_xor_replicate_true (l : List Bool) :
-    List.zipWith xor l (List.replicate l.length true) = l.map not := by
-  induction l with
-  | nil => rfl
-  | cons a t ih => simp [List.replicate_succ, ih]
+private theorem zipWith_xor_replicate_true_ne :
+    ∀ w : List Bool, w ≠ [] → List.zipWith xor w (List.replicate w.length true) ≠ w
+  | [], h => (h rfl).elim
+  | b :: _, _ => by cases b <;> simp [List.replicate_succ]
 
 private theorem ofbWordKeystream_xorWordFamily {n : ℕ} (hn : 1 ≤ n) {k iv : List Bool}
     (hk : k.length = n) (hiv : iv.length = n) :
-    ofbWordKeystream ofbXorWordFamily n k iv ((2 * n) / n) = List.zipWith xor k iv ++ iv := by
+    ofbWordKeystream (List.zipWith xor) n k iv ((2 * n) / n) = List.zipWith xor k iv ++ iv := by
   have h1 : (List.zipWith xor k iv).length = n := by simp [hk, hiv]
   have hcancel : List.zipWith xor k (List.zipWith xor k iv) = iv :=
     BitString.zipWith_xor_self_left k iv (hk.trans hiv.symm)
   rw [Nat.mul_div_left 2 hn]
   simp only [ofbWordKeystream, Function.iterate_succ_apply', Function.iterate_zero, id_eq,
-    ofbWordStep, ofbXorWordFamily, List.nil_append]
+    ofbWordStep, List.nil_append]
   rw [List.take_of_length_le h1.le, hcancel, List.take_of_length_le hiv.le]
-
-private theorem list_ne_map_not {l : List Bool} (hne : l ≠ []) : l ≠ l.map not := by
-  cases l with
-  | nil => exact absurd rfl hne
-  | cons b t =>
-    intro h
-    have hb : b = !b := by simpa using congrArg List.head? h
-    cases b <;> simp at hb
 
 private theorem eval_symmetricCPAGameOn_xorWordFamily {n : ℕ} (hn : 1 ≤ n) (b : Bool) :
     ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
-      (ofbWordEncrypt ofbXorWordFamily) ofbWordTwoBlockInvolutionAdversary b n) =
+      (ofbWordEncrypt (List.zipWith xor)) ofbWordTwoBlockInvolutionAdversary b n) =
       PMF.pure (!b) := by
   have hvalid : blockPairValid n (List.replicate (2 * n) false)
       (List.replicate n false ++ List.replicate n true) = true := by
@@ -658,77 +541,60 @@ private theorem eval_symmetricCPAGameOn_xorWordFamily {n : ℕ} (hn : 1 ≤ n) (
   refine PMF.bind_congr_on_support _ _ _ fun iv hiv => ?_
   have hivlen : iv.length = n := BitString.length_of_mem_support_uniformList hiv
   have hx1len : (List.zipWith xor k iv).length = n := by simp [hklen, hivlen]
-  have hkey : ofbWordKeystream ofbXorWordFamily n k iv ((2 * n) / n) =
-      List.zipWith xor k iv ++ iv := ofbWordKeystream_xorWordFamily hn hklen hivlen
-  have hx1z : List.zipWith xor (List.zipWith xor k iv) (List.replicate n false) =
-      List.zipWith xor k iv := by
-    simpa only [hx1len, List.length_replicate] using
-      BitString.zipWith_xor_replicate_false_right (List.zipWith xor k iv)
+  set c₂ := List.zipWith xor iv (List.replicate n b)
+  have hif : (if b = true then List.replicate n false ++ List.replicate n true
+      else List.replicate (2 * n) false) =
+      List.replicate n false ++ List.replicate n b := by
+    cases b
+    · simp only [Bool.false_eq_true, ↓reduceIte, two_mul, List.replicate_add]
+    · rfl
+  have hmsglen : (List.replicate n false ++ List.replicate n b).length = 2 * n := by
+    simp [two_mul]
+  have hlen3 : (iv ++ (List.zipWith xor k iv ++ c₂)).length ≤ 3 * n := by
+    simp only [c₂, List.length_append, List.length_zipWith, List.length_replicate, hivlen, hx1len,
+      min_self]
+    omega
+  have htake : (iv ++ (List.zipWith xor k iv ++ c₂)).take n = iv := by
+    rw [← hivlen, List.take_left]
+  have hdrop : (iv ++ (List.zipWith xor k iv ++ c₂)).drop (2 * n) = c₂ := by
+    rw [two_mul, ← List.drop_drop, ← hivlen, List.drop_left, hivlen, ← hx1len, List.drop_left]
+  rw [hif, hmsglen, ofbWordKeystream_xorWordFamily hn hklen hivlen,
+    List.zipWith_append (by simp [hx1len]),
+    show List.zipWith xor (List.zipWith xor k iv) (List.replicate n false) =
+      List.zipWith xor k iv by
+      simpa only [hx1len, List.length_replicate] using
+        BitString.zipWith_xor_replicate_false_right (List.zipWith xor k iv)]
+  change PMF.pure (decide ((List.take (3 * n) (iv ++ (List.zipWith xor k iv ++ c₂))).take n ==
+    (List.take (3 * n) (iv ++ (List.zipWith xor k iv ++ c₂))).drop (2 * n))) = PMF.pure (!b)
+  rw [List.take_of_length_le hlen3, htake, hdrop]
   cases b
-  · have hivz : List.zipWith xor iv (List.replicate n false) = iv := by
-      simpa only [hivlen, List.length_replicate] using
+  · have hc₂eq : c₂ = iv := by
+      simpa only [c₂, hivlen, List.length_replicate] using
         BitString.zipWith_xor_replicate_false_right iv
-    simp only [↓reduceIte, Bool.false_eq_true]
-    rw [List.length_replicate, hkey, two_mul, List.replicate_add,
-      List.zipWith_append (by simp [hx1len]), hx1z, hivz]
-    have hctlen : (iv ++ (List.zipWith xor k iv ++ iv)).length ≤ 3 * n := by
-      simp only [List.length_append, hivlen, hx1len]
-      omega
-    rw [List.take_of_length_le hctlen]
-    have htake : (iv ++ (List.zipWith xor k iv ++ iv)).take n = iv := by
-      simp [hivlen]
-    have hdrop : (iv ++ (List.zipWith xor k iv ++ iv)).drop (n + n) = iv := by
-      rw [← List.append_assoc, List.drop_append_of_le_length (by simp [hivlen, hx1len])]
-      simp [hivlen, hx1len]
-    simp [htake, hdrop]
-  · have hivt : List.zipWith xor iv (List.replicate n true) = iv.map not := by
-      simpa only [hivlen, List.length_replicate] using zipWith_xor_replicate_true iv
-    simp only [↓reduceIte]
-    rw [List.length_append, List.length_replicate, List.length_replicate, ← two_mul, hkey,
-      List.zipWith_append (by simp [hx1len]), hx1z, hivt]
-    have hctlen : (iv ++ (List.zipWith xor k iv ++ iv.map not)).length ≤ 3 * n := by
-      simp only [List.length_append, List.length_map, hivlen, hx1len]
-      omega
-    rw [List.take_of_length_le hctlen]
-    have htake : (iv ++ (List.zipWith xor k iv ++ iv.map not)).take n = iv := by
-      simp [hivlen]
-    have hdrop : (iv ++ (List.zipWith xor k iv ++ iv.map not)).drop (2 * n) = iv.map not := by
-      rw [← List.append_assoc, List.drop_append_of_le_length (by simp [hivlen, hx1len, two_mul])]
-      simp [hivlen, hx1len, two_mul]
-    have hivne : iv ≠ [] := by intro h; simp [h] at hivlen; omega
-    simp [htake, hdrop, list_ne_map_not hivne]
+    simp [hc₂eq]
+  · have hivne : iv ≠ [] := by intro h; simp [h] at hivlen; omega
+    have hc₂ne : iv ≠ c₂ := by
+      simpa only [c₂, hivlen, List.length_replicate] using
+        (zipWith_xor_replicate_true_ne iv hivne).symm
+    simp [beq_eq_false_iff_ne.mpr hc₂ne]
 
 /-- **Exact `= 1` two-block OFB involution break:** for every `1 ≤ n`,
-`ofbWordTwoBlockInvolutionAdversary` breaks `ofbWordEncrypt ofbXorWordFamily` with exact CPA
+`ofbWordTwoBlockInvolutionAdversary` breaks `ofbWordEncrypt (List.zipWith xor)` with exact CPA
 advantage `1`. -/
 theorem advantage_ofbWordCPAGame_xorWordFamily_eq_one {n : ℕ} (hn : 1 ≤ n) :
     Game.advantage
         (ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
-          (ofbWordEncrypt ofbXorWordFamily) ofbWordTwoBlockInvolutionAdversary false n))
+          (ofbWordEncrypt (List.zipWith xor)) ofbWordTwoBlockInvolutionAdversary false n))
         (ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
-          (ofbWordEncrypt ofbXorWordFamily) ofbWordTwoBlockInvolutionAdversary true n)) = 1 := by
+          (ofbWordEncrypt (List.zipWith xor)) ofbWordTwoBlockInvolutionAdversary true n)) = 1 := by
   rw [eval_symmetricCPAGameOn_xorWordFamily hn false,
     eval_symmetricCPAGameOn_xorWordFamily hn true]
   exact Game.advantage_pure_of_ne (by decide)
 
-/-- Refutes any `OFBWithinQueries` concrete bound strictly below `1` at `(n, (1, 2))` (`1 ≤ n`)
-for `ofbWordEncrypt ofbXorWordFamily`. -/
-theorem not_ofbWord_indistinguishableWithin_xorWordFamily {ε : ℕ → ℕ × ℕ → ℝ≥0} {n : ℕ}
-    (hn : 1 ≤ n) (hlt : ε n (1, 2) < 1) :
-    ¬ Game.IndistinguishableWithin
-        (fun adversary m => ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
-          (ofbWordEncrypt ofbXorWordFamily) adversary false m))
-        (fun adversary m => ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
-          (ofbWordEncrypt ofbXorWordFamily) adversary true m))
-        OFBWithinQueries ε :=
-  Game.IndistinguishableWithin.not_of_lt n (1, 2) ofbWordTwoBlockInvolutionAdversary
-    (ofbWithinQueries_ofbWordTwoBlockInvolutionAdversary n)
-    (by simpa only [advantage_ofbWordCPAGame_xorWordFamily_eq_one hn] using hlt)
-
-/-- Refutes asymptotic `SymmetricINDCPAOn` security of `ofbWordEncrypt ofbXorWordFamily`. -/
-theorem not_symmetricINDCPAOn_xorWordFamily :
+/-- Refutes asymptotic `SymmetricINDCPAOn` security of `ofbWordEncrypt (List.zipWith xor)`. -/
+theorem not_symmetricINDCPAOn_ofbWordEncrypt_xor :
     ¬ SymmetricINDCPAOn blockPairValid BitString.sampleList
-        (ofbWordEncrypt ofbXorWordFamily) :=
+        (ofbWordEncrypt (List.zipWith xor)) :=
   not_symmetricINDCPAOn_of_eq_one isOraclePPT_ofbWordTwoBlockInvolutionAdversary
     fun _ hn => advantage_ofbWordCPAGame_xorWordFamily_eq_one hn
 
