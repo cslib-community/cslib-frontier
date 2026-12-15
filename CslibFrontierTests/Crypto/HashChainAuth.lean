@@ -294,9 +294,7 @@ example :
 /- ### Concrete security, finite-control lifting, guessing floors, and collapse breaks -/
 
 /-- Non-vacuity of `WithinInversionControl`: constant-identity inversion runs within a single
-polynomially bounded finite-control profile, and `oneWay_of_controlWithin` /
-`oneWayPermutation_of_controlWithin` recover asymptotic `OneWay` / `OneWayPermutation` when a
-concrete finite-control bound is negligible. -/
+polynomially bounded finite-control profile. -/
 example :
     ∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
       ∀ n, WithinInversionControl n B (fun _ c => pure c) :=
@@ -324,6 +322,13 @@ example {f : List Bool → List Bool} (hfBij : Function.Bijective f)
           WithinHashChainStateControl
           fun n B =>
             εInv n (Probability.ControlTime.preparePostControlProfile kGlue sGlue c dGlue B)) ∧
+      (∃ k' s' c' d' : ℕ, 1 ≤ c' ∧ 1 ≤ d' ∧
+        Game.SuccWithin
+          (fun adv n => ProbComp.eval
+            (hashChainStateGame f (fun k => k + 2) (fun k => k) adv n))
+          WithinHashChainStateControl
+          fun n B =>
+            εInv n (Probability.ControlTime.preparePostControlProfile k' s' c' d' B)) ∧
       Game.succProbability
         (ProbComp.eval (hashChainStateGame f (fun _ => 3) (fun _ => 3)
           (fun _ st => pure (1, st.current)) 5)) = 0 := by
@@ -336,6 +341,7 @@ example {f : List Bool → List Bool} (hfBij : Function.Bijective f)
   exact ⟨⟨kGlue, sGlue, c, dGlue, hc, hdGlue, hmap, fun n B adv hA =>
     (succProbability_hashChainStateGame_le hfBij hlen (fun k => k + 2) (fun k => k) adv n).trans
       (hinv n _ (hashChainStateInverter f _ _ adv) (hmap n B adv hA))⟩,
+    ⟨k', s', c', d', hc', hd', hconc⟩,
     succProbability_hashChainStateGame_eq_zero_of_le f (fun _ => 3) (fun _ => 3) _ le_rfl⟩
 
 /-- Adaptive S/KEY concrete bounds (`succProbability_hashChainAuthGame_le_two_mul`,
