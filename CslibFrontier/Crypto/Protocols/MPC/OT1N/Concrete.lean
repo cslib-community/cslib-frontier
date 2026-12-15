@@ -72,10 +72,10 @@ for the Brassard–Crépeau–Robert 1-out-of-`(k + 2)` OT reduction `bcrOT1NPro
      gives exact advantage `1` against every coalition and every simulator family.
    * `otBiasedWorld`, `closeTo_otWorld_otBiasedWorld`, `advantage_bcrOT1N_otBiasedWorld_eq`, and
      `not_bcrOT1N_otBiasedWorld_indistinguishableWithin_of_lt`: an `otWorld Bool` perturbation of
-     upper-bound `CloseTo` distance `Real.toNNReal δ` (`δ : ℚ`, `0 ≤ δ ≤ 1`) yields exact
-     advantage `Real.toNNReal δ`, matching the `(k + 1) * δ` perturbation bound tightly at
-     `k = 0` and providing a `δ` lower bound for all `k` (without claiming tightness of `k + 1`
-     for `k ≥ 1`).
+     upper-bound `CloseTo` distance `Real.toNNReal δ` (`δ : ℚ`, arbitrary in
+     `closeTo_otWorld_otBiasedWorld`, `δ ≤ 1` in the advantage equality) yields exact advantage
+     `Real.toNNReal δ`, matching the `(k + 1) * δ` perturbation bound tightly at `k = 0` and
+     providing a `δ` lower bound for all `k` (without claiming tightness of `k + 1` for `k ≥ 1`).
 
 ## Scope and modeling boundaries
 
@@ -652,8 +652,8 @@ theorem bcrOT1NDDHProb_negligible_of_ddh {F : PrimeOrderGroupFamily} {setup : �
     hx (fun nSec d => bcrOT1N_bitOT_ideal_eq_real F k I d (x nSec d)) hD
 
 /-- Recover step-level asymptotic security of `bcrOT1NDDHProbProtocol` from concrete
-`WithinDDHControl` bounds that are negligible on every polynomial step schedule, transferring
-through `bcrOT1NDDHProb_of_ddhControlWithin`. -/
+`WithinDDHControl` bounds that are negligible on every polynomial step schedule, via
+`F.ddh_of_controlWithin` and `bcrOT1NDDHProb_negligible_of_ddh`. -/
 theorem bcrOT1NDDHProb_negligible_of_ddhControlWithin {F : PrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} {εDDH : ℕ → ControlProfile → ℝ≥0}
     (hDDH : Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
@@ -686,37 +686,8 @@ theorem bcrOT1NDDHProb_negligible_of_ddhControlWithin {F : PrimeOrderGroupFamily
     Negligible fun nSec =>
       setupSemiHonestAdvantage (setup nSec) (fun d => bcrOT1NDDHProbProtocol F nSec d k)
         (fun _ => noOracleWorld) (fun _ => ot1NFunctionality (k + 2) Bool) I
-        (fun d => bcrOT1NDDHProbSim F nSec d k I) (x nSec) (D nSec) := by
-  obtain ⟨kGlue, sGlue, c, dGlue, _, _, hind⟩ :=
-    bcrOT1NDDHProb_of_ddhControlWithin hDDH k I hx
-  obtain ⟨b, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hD
-  have hle : ∀ nSec,
-      setupSemiHonestAdvantage (setup nSec) (fun d => bcrOT1NDDHProbProtocol F nSec d k)
-        (fun _ => noOracleWorld) (fun _ => ot1NFunctionality (k + 2) Bool) I
-        (fun d => bcrOT1NDDHProbSim F nSec d k I) (x nSec) (D nSec) ≤
-      bcrOT1NDDHConcreteBound I k εDDH nSec (samplePrepareControlProfile kGlue sGlue c dGlue b) :=
-    fun nSec => hind nSec b D (hw nSec)
-  have hboundNeg : Negligible fun nSec =>
-      bcrOT1NDDHConcreteBound I k εDDH nSec
-        (samplePrepareControlProfile kGlue sGlue c dGlue b) := by
-    by_cases h1 : I = {1}
-    · have hDDH' : Negligible fun nSec =>
-          ((k + 1 : ℕ) : ℝ≥0) * εDDH nSec (samplePrepareControlProfile kGlue sGlue c dGlue b) :=
-        (hneg _ (polynomiallyBounded_samplePrepareSteps hb)).const_mul _
-      have hstat : Negligible fun nSec : ℕ => ((k + 1 : ℕ) : ℝ≥0) * (14 / 2 ^ nSec) :=
-        (negligible_inv_two_pow.const_mul (((k + 1 : ℕ) : ℝ≥0) * 14)).congr fun nSec => by
-          rw [div_eq_mul_inv, mul_assoc]
-      have hadd : Negligible fun nSec =>
-          ((k + 1 : ℕ) : ℝ≥0) * εDDH nSec (samplePrepareControlProfile kGlue sGlue c dGlue b) +
-            ((k + 1 : ℕ) : ℝ≥0) * (14 / 2 ^ nSec) := hDDH'.add hstat
-      simpa [bcrOT1NDDHConcreteBound, h1] using hadd
-    · by_cases h0 : I = {0}
-      · have hstat : Negligible fun nSec : ℕ => ((k + 1 : ℕ) : ℝ≥0) * (2 / 2 ^ nSec) :=
-          (negligible_inv_two_pow.const_mul (((k + 1 : ℕ) : ℝ≥0) * 2)).congr fun nSec => by
-            rw [div_eq_mul_inv, mul_assoc]
-        simpa [bcrOT1NDDHConcreteBound, h1, h0] using hstat
-      · simp [bcrOT1NDDHConcreteBound, h1, h0, negligible_zero]
-  negligible using hle
+        (fun d => bcrOT1NDDHProbSim F nSec d k I) (x nSec) (D nSec) :=
+  bcrOT1NDDHProb_negligible_of_ddh (F.ddh_of_controlWithin hDDH hneg) k I hx hD
 
 /-! ### 4. Tightness and necessity separations -/
 
@@ -1077,8 +1048,8 @@ theorem not_bcrOT1N_bitOTOfGroupOT_zero_indistinguishableWithin {Resource : Type
     return Fin.cases (motive := OTOut Bool) () fun _ => (otOutputs q 1) ^^ flip
 
 /-- `otBiasedWorld δ` is within upper-bound `CloseTo` statistical distance `Real.toNNReal δ` of
-`otWorld Bool` whenever `0 ≤ δ ≤ 1`. -/
-theorem closeTo_otWorld_otBiasedWorld {δ : ℚ} (h0 : 0 ≤ δ) (h1 : δ ≤ 1) :
+`otWorld Bool` for every `δ : ℚ` (zero at `δ ≤ 0`, and bounded by `1 ≤ δ` for `1 < δ`). -/
+theorem closeTo_otWorld_otBiasedWorld {δ : ℚ} :
     ∀ op q, CloseTo (ProbComp.eval (otWorld Bool op q))
       (ProbComp.eval (otBiasedWorld δ op q)) (Real.toNNReal δ : ℝ≥0∞) := by
   intro op q
@@ -1111,18 +1082,20 @@ theorem closeTo_otWorld_otBiasedWorld {δ : ℚ} (h0 : 0 ≤ δ) (h1 : δ ≤ 1)
   change (ProbComp.eval (ProbComp.bernoulliRat δ)).toOuterMeasure {true} ≤
     (Real.toNNReal δ : ℝ≥0∞)
   rw [PMF.toOuterMeasure_apply_singleton, ← ENNReal.ofReal_toReal (PMF.apply_ne_top _ _),
-    ProbComp.toReal_eval_bernoulliRat_true_of_mem_Icc h0 h1]
-  exact le_rfl
+    ProbComp.toReal_eval_bernoulliRat_true]
+  by_cases h0 : (0 : ℝ) ≤ δ
+  · exact ENNReal.ofReal_le_ofReal ((min_le_left _ _).trans_eq (max_eq_left h0))
+  · simp [max_eq_right (le_of_not_ge h0)]
 
 /-- **Sharpness of `bcrOT1N_worldPerturbation_indistinguishableWithin`**: in `otBiasedWorld δ`
-(`δ ∈ [0, 1]`), `bcrOT1NProtocol k Bool` has exact distinguishing advantage `Real.toNNReal δ` on
-`bcrZeroGenInput k` and `bcrOutBitDist k I` against every coalition `I` and simulator `S`, matching
-the `(k + 1) * δ` perturbation bound tightly at `k = 0` and giving a `δ` lower bound for all `k`
-(without claiming tightness of `k + 1` for `k ≥ 1`). -/
+(`δ ≤ 1`), `bcrOT1NProtocol k Bool` has exact distinguishing advantage `Real.toNNReal δ` on
+`bcrZeroGenInput k` and `bcrOutBitDist k I` against every coalition `I` and simulator `S` (`0` for
+`δ ≤ 0`), matching the `(k + 1) * δ` perturbation bound tightly at `k = 0` and giving a `δ` lower
+bound for all `k` (without claiming tightness of `k + 1` for `k ≥ 1`). -/
 theorem advantage_bcrOT1N_otBiasedWorld_eq (k : ℕ) (I : Finset (Fin 2))
     (S : CoalitionSimulator (seqBatchOTSchedule (k + 1) Bool) ((ot1NSpec (k + 2) Bool).Query ())
       (BCRCoins k Bool) ((ot1NSpec (k + 2) Bool).Answer ()) I)
-    {δ : ℚ} (h0 : 0 ≤ δ) (h1 : δ ≤ 1) :
+    {δ : ℚ} (h1 : δ ≤ 1) :
     semiHonestAdvantage (bcrOT1NProtocol k Bool) (otBiasedWorld δ)
       (ot1NFunctionality (k + 2) Bool) I S (bcrZeroGenInput k) (bcrOutBitDist k I) =
       Real.toNNReal δ := by
@@ -1142,7 +1115,8 @@ theorem advantage_bcrOT1N_otBiasedWorld_eq (k : ℕ) (I : Finset (Fin 2))
         rw [show (otOutputs q 1 : Bool) = false from hq1, Bool.false_xor]) k I
   rw [semiHonestAdvantage, idealJoint_bcrZeroGen_false k I S, hreal, Game.advantage_pure_false_left,
     ← NNReal.coe_inj, Game.coe_succProbability, Real.coe_toNNReal',
-    ProbComp.toReal_eval_bernoulliRat_true_of_mem_Icc h0 h1, max_eq_left (Rat.cast_nonneg.mpr h0)]
+    ProbComp.toReal_eval_bernoulliRat_true,
+    min_eq_left (max_le (by exact_mod_cast h1) zero_le_one)]
 
 /-- Concrete sharpness refutation for all `k`: no simulator sequence `S` achieves
 `otBiasedWorld δ` advantage strictly below `Real.toNNReal δ`. -/
@@ -1164,13 +1138,11 @@ theorem not_bcrOT1N_otBiasedWorld_indistinguishableWithin_of_lt {Resource : Type
         (composeOuterRealGame (fun _ => bcrOT1NProtocol k Bool) (fun _ => otBiasedWorld δ)
           (fun _ => I) (fun _ => bcrZeroGenInput k))
         Within ε := by
-  have h0 : 0 ≤ δ :=
-    (Rat.cast_pos.mp (Real.toNNReal_pos.mp (bot_le.trans_lt hε))).le
   rintro ⟨S, hS⟩
   have hle := hS n₀ r₀ (fun _ => bcrOutBitDist k I) hadm
   dsimp only [composeOuterIdealGame, composeOuterRealGame] at hle
   change semiHonestAdvantage _ _ _ _ _ _ _ ≤ _ at hle
-  rw [advantage_bcrOT1N_otBiasedWorld_eq k I (S n₀) h0 h1] at hle
+  rw [advantage_bcrOT1N_otBiasedWorld_eq k I (S n₀) h1] at hle
   exact not_lt_of_ge hle hε
 
 end Cslib.Crypto.Protocols.MPC

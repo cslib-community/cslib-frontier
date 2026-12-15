@@ -223,11 +223,22 @@ example :
   refine ⟨?_, ?_⟩
   · have h := bcrOT1N_worldPerturbation_indistinguishableWithin (fun _ => 2) (fun _ => Bool) W
       (fun _ => Real.toNNReal ((1 / 16 : ℚ) : ℝ))
-      (fun _ => closeTo_otWorld_otBiasedWorld (by norm_num) (by norm_num))
+      (fun _ => closeTo_otWorld_otBiasedWorld)
       {1} x (fun _ (_ : Unit) _ => True)
     exact h 0 () D trivial
   · rw [NNReal.coe_mul, Real.coe_toNNReal _ (by norm_num)]
     norm_num
+
+example :
+    (∀ op q, CloseTo (ProbComp.eval (otWorld Bool op q))
+      (ProbComp.eval (otBiasedWorld (-1) op q)) (Real.toNNReal ((-1 : ℚ) : ℝ) : ℝ≥0∞)) ∧
+      (∀ op q, CloseTo (ProbComp.eval (otWorld Bool op q))
+        (ProbComp.eval (otBiasedWorld 2 op q)) (Real.toNNReal ((2 : ℚ) : ℝ) : ℝ≥0∞)) ∧
+      semiHonestAdvantage (bcrOT1NProtocol 0 Bool) (otBiasedWorld (-1))
+        (ot1NFunctionality 2 Bool) {1} (bcrOT1NSim 0 Bool {1}) (bcrZeroGenInput 0)
+        (bcrOutBitDist 0 {1}) = Real.toNNReal ((-1 : ℚ) : ℝ) :=
+  ⟨closeTo_otWorld_otBiasedWorld, closeTo_otWorld_otBiasedWorld,
+    advantage_bcrOT1N_otBiasedWorld_eq 0 {1} (bcrOT1NSim 0 Bool {1}) (by norm_num)⟩
 
 example :
     (Schedule.compose (fun _ => crepeauOTSchedule 18)
