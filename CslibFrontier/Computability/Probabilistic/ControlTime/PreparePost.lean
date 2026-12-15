@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Finite-control `prepare`/`post` composition (`ControlProfile`)
