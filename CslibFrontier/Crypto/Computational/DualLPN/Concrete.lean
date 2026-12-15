@@ -15,7 +15,6 @@ public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.Hybrid.Sequence
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Foundations.Data.BitString.List.Dot
-import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.EncLen
