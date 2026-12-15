@@ -13,7 +13,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg.Qu
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.QuotientCode
 public import CslibFrontier.Foundations.Data.Nat.IterLog
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
+import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg -- shake: keep
 import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg.Init
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.Realize
@@ -45,9 +45,9 @@ in `AuxRegion 1`) for the large-capacity quotiented `k`-kick tree
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.cubbyCoDepthG`: elevated-bin sub-chunk size
   `2 ^ (6 * Nat.log 2 (6 * ell))` (equal to `P.binSize 1` when `1 ≤ P.depth`).
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.LevelTabsParams`,
-  `levelTabsParamsWords`, `LevelTabsParams.region`, `LevelTabsEnv`, `LevelTabsEnv.w_pos`,
-  `LevelTabsPre`, `LevelTabsRep`: 10-word `AuxRegion 1` descriptor, left-associated register
-  encoding, safety envelope, frontier precondition, and representation invariant.
+  `levelTabsParamsWords`, `LevelTabsParams.region`, `LevelTabsEnv`, `LevelTabsPre`,
+  `LevelTabsRep`: 10-word `AuxRegion 1` descriptor, left-associated register encoding, safety
+  envelope, frontier precondition, and representation invariant.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.initLevelTabsGenProg`: width-free
   initialization subroutine for `LevelTabsRep`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.readCubbyDepthGenProg`: `O(1)` reader for
@@ -75,13 +75,16 @@ in `AuxRegion 1`) for the large-capacity quotiented `k`-kick tree
 ## Implementation notes
 
 * `RealizesBounded .exact` (`work = 0`) charges memory operations via `Memory.charge`; by
-  `realizes_exact`, native `Basis.exact` instruction counts scale linearly as
-  `C * (memoryCost + 1)` (`O(1)` for `readCubbyDepthGenProg` and `readCubbyOptBinSizeGenProg`,
-  `O(P.depth + 1)` for `cubbyDepthCapGenProg`).
-* `cubbyCoDepthG_eq_iterLog`, `initLevelTabsGenProg_spec`, `readCubbyOptBinSizeGenProg_spec`,
-  and `cubbyDepthCapGenProg_spec` expose convenience equalities and `FRQuerySpec` wrappers built via
-  `FRQuerySpec.of_framedTriple` (`initLevelTabsGenProg_spec` retains `FRTablesRep`, frontier, and
-  `Memory.WellFormed` guarantees).
+  `RealizesBounded` (`Realizes.SpecWith`), native `Basis.exact` instruction counts scale
+  linearly as `C * (memoryCost + 1)` (`O(1)` for `readCubbyDepthGenProg` and
+  `readCubbyOptBinSizeGenProg`, `O(P.depth + 1)` for `cubbyDepthCapGenProg`).
+* `cubbyCoDepthG_eq_iterLog` and `LevelTabsEnv.w_pos` expose a convenience equality and
+  positivity lemma; `readCubbyOptBinSizeGenProg_spec` and `cubbyDepthCapGenProg_spec` expose
+  `FRQuerySpec` wrappers built via `FRQuerySpec.of_framedTriple`; and `initLevelTabsGenProg_spec`
+  unpacks `framedTriple_initLevelTabsGen` into a `Memory.spec 0` conjunction preserving
+  `LevelTabsRep`, the frontier, `Memory.WellFormed`, and the write frame outside `ltp.region`
+  (callers needing `FRTablesRep ltp.frp t.mem` directly should use
+  `framedTriple_initLevelTabsGen`).
 
 ## References
 
@@ -1092,63 +1095,32 @@ theorem cubbyDepthCapGenProg_spec {w k : ℕ} {ltp : LevelTabsParams} {s : Memor
 
 /-! ### 4. Closed Non-Vacuity Witness -/
 
-private theorem packedWords_le_pow2 {N k w a c m : ℕ} (hw : 2 ≤ w) (hN : N ≤ 2 ^ a)
-    (hk : k ≤ 2 ^ c) (hac : 1 ≤ a + c) (hle : a + c + 1 ≤ m) :
-    packedWords N k w ≤ 2 ^ m := by
-  have hpw : packedWords N k w ≤ N * k + 2 := by
-    unfold packedWords
-    by_cases h0 : N * k = 0
-    · rw [h0, Nat.zero_add, Nat.div_eq_of_lt (by omega : w - 1 < w)]
-    · have hnk : 1 ≤ N * k := Nat.pos_of_ne_zero h0
-      have hmul_le : (N * k + w - 1) / w ≤ N * k := by
-        refine Nat.div_le_of_le_mul (Nat.sub_le_iff_le_add.mpr ?_)
-        rcases eq_or_lt_of_le hnk with h1 | h2
-        · rw [← h1, Nat.mul_one]
-          omega
-        · have hmul : w * (N * k) = (w - 1) * (N * k) + N * k := by
-            rw [← Nat.add_one_mul, Nat.sub_add_cancel (by omega)]
-          have hle2 : 2 * (w - 1) ≤ (w - 1) * (N * k) := by
-            rw [Nat.mul_comm 2 (w - 1)]
-            exact Nat.mul_le_mul_left (w - 1) h2
-          omega
-      omega
-  exact hpw.trans ((Nat.add_le_add_right ((Nat.mul_le_mul hN hk).trans_eq
-    (Nat.pow_add 2 a c).symm) 2).trans (((Nat.add_le_add_left (Nat.le_trans (by decide : 2 ≤ 2 ^ 1)
-    (Nat.pow_le_pow_right Nat.two_pos hac)) _).trans_eq
-    ((Nat.mul_two (2 ^ (a + c))).symm.trans (Nat.pow_succ 2 (a + c)).symm)).trans
-    (Nat.pow_le_pow_right Nat.two_pos hle)))
-
 private theorem levelTabs_witness_fit {b powB powBH ell w : ℕ} (hb : b = 522) (hpowB : powB = 2 ^ b)
     (hpowBH : powBH = 2 ^ (b / 2)) (hell : ell = 65) (hw : w = 2089) :
     Fits w ((64 + packedWords (ell + 2) ell w) + packedWords powB b w +
       packedWords (powB * b) b w + packedWords (powBH * b * b) b w) := by
-  have hb_lt : b ≤ 2 ^ 10 := hb ▸ by decide
-  have hp1_le : packedWords powB b w ≤ 2 ^ (b + 11) := by
-    rw [hpowB]
-    exact packedWords_le_pow2 (by omega) le_rfl hb_lt (by omega) (by omega)
-  have hp2_le : packedWords (powB * b) b w ≤ 2 ^ (b + 21) := by
-    rw [hpowB]
-    exact packedWords_le_pow2 (by omega) ((Nat.mul_le_mul le_rfl hb_lt).trans_eq
-      (Nat.pow_add 2 b 10).symm) hb_lt (by omega) (by omega)
-  have hp3_le : packedWords (powBH * b * b) b w ≤ 2 ^ (b / 2 + 31) := by
-    rw [hpowBH]
-    exact packedWords_le_pow2 (by omega) ((Nat.mul_le_mul (Nat.mul_le_mul le_rfl hb_lt)
-      hb_lt).trans_eq (by rw [← Nat.pow_add, ← Nat.pow_add])) hb_lt (by omega) (by omega)
-  have h69_le : (69 : ℕ) ≤ 2 ^ 7 := by decide
-  have hs1 : 69 + packedWords powB b w ≤ 2 ^ (max 7 (b + 11) + 1) :=
-    Nat.add_le_two_pow_max_succ h69_le hp1_le
-  have hs2 : 69 + packedWords powB b w + packedWords (powB * b) b w ≤
-      2 ^ (max (max 7 (b + 11) + 1) (b + 21) + 1) :=
-    Nat.add_le_two_pow_max_succ hs1 hp2_le
-  have hs3 : 69 + packedWords powB b w + packedWords (powB * b) b w +
-      packedWords (powBH * b * b) b w ≤
-      2 ^ (max (max (max 7 (b + 11) + 1) (b + 21) + 1) (b / 2 + 31) + 1) :=
-    Nat.add_le_two_pow_max_succ hs2 hp3_le
-  have hoff_eq : 64 + packedWords (ell + 2) ell w = 69 := by
+  have hoff : 64 + packedWords (ell + 2) ell w = 69 := by
     rw [hell, hw]
     decide
-  have hpow : max (max (max 7 (b + 11) + 1) (b + 21) + 1) (b / 2 + 31) + 1 < w := by omega
-  exact hoff_eq ▸ hs3.trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two hpow)
+  have hbh : powBH ≤ powB := hpowBH ▸ hpowB ▸ Nat.pow_le_pow_right Nat.two_pos (by omega)
+  have hmul_b : b + b * b + b * b * b + 2 ^ 13 ≤ 2 ^ 32 := hb ▸ by decide
+  have hadd : w + 77 ≤ 2 ^ 13 := hw ▸ by decide
+  have h123 := (Nat.add_le_add_right (packedWords_add_le powB b (powB * b) b w)
+    (packedWords (powBH * b * b) b w)).trans
+    (div_add_packedWords_le _ 5 (powBH * b * b) b w)
+  have hdiv := Nat.div_le_self (powB * b + (powB * b) * b + (powBH * b * b) * b + w - 1) w
+  have h3 : (powBH * b * b) * b ≤ powB * (b * b * b) := by
+    rw [Nat.mul_assoc powBH b b, Nat.mul_assoc powBH (b * b) b]
+    exact Nat.mul_le_mul_right _ hbh
+  have h13 : 2 ^ 13 ≤ powB * 2 ^ 13 := Nat.le_mul_of_pos_left _ (hpowB ▸ Nat.two_pow_pos b)
+  have hpow : powB * (b + b * b + b * b * b + 2 ^ 13) ≤ 2 ^ (b + 32) := by
+    rw [hpowB, Nat.pow_add]
+    exact Nat.mul_le_mul_left (2 ^ b) hmul_b
+  rw [Nat.mul_assoc powB b b] at h123 hdiv
+  simp only [Nat.mul_add] at hpow
+  exact (by omega : (64 + packedWords (ell + 2) ell w) + packedWords powB b w +
+    packedWords (powB * b) b w + packedWords (powBH * b * b) b w ≤ 2 ^ (b + 32)).trans_lt
+    (Nat.pow_lt_pow_right Nat.one_lt_two (by omega))
 
 private theorem levelTabs_witness {b powB powBH ell w : ℕ} (hb : b = 522) (hpowB : powB = 2 ^ b)
     (hpowBH : powBH = 2 ^ (b / 2)) (hell : ell = 65) (hw : w = 2089) :
