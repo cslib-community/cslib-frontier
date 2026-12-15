@@ -19,8 +19,10 @@ import CslibFrontier.Crypto.Computational.Paillier
 import CslibFrontier.Crypto.Computational.Paillier.Concrete
 import CslibFrontier.Crypto.Computational.Paillier.Malleability
 import CslibFrontier.Crypto.Computational.Paillier.Security
+import CslibFrontier.Crypto.Computational.WatersIBE.Concrete
 import CslibFrontier.Crypto.Protocols.ElGamalMixnet.Concrete
 import CslibFrontierTests.Crypto.IdentityBased
+import CslibFrontierTests.Crypto.Pairing
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -1032,13 +1034,13 @@ private theorem zero_states_nonvacuity
     (B : Encryption.StageControlProfile) (hB : B.choose.states = 0)
     (adv : Encryption.Adversary) :
     ¬ ComputesInControlTimeOn input output b.tapes 0 t prog ∧
-      ¬ GoldwasserMicali.WithinQRControl n b Dqr ∧
+      ¬ WithinQRControl n b Dqr ∧
       ¬ Paillier.WithinDCRControl n b Ddcr ∧
       ¬ PrimeOrderGroupFamily.WithinDDHControl schnorrGroups n b Dddh ∧
       ¬ WithinCollisionControl encParam n b finder ∧
       ¬ Encryption.WithinStageControl encBool n B adv :=
   ⟨not_computesInControlTimeOn_zero_states,
-    fun h => by rw [GoldwasserMicali.WithinQRControl, WithinControlProfile, hb] at h
+    fun h => by rw [WithinQRControl, WithinControlProfile, hb] at h
                 exact not_computesInControlTimeOn_zero_states h,
     fun h => by rw [Paillier.WithinDCRControl, WithinControlProfile, hb] at h
                 exact not_computesInControlTimeOn_zero_states h,
@@ -1053,10 +1055,10 @@ private theorem zero_states_nonvacuity
 `factorToQR` and `Game.IndistinguishableWithin.not_of_lt`. -/
 private theorem qrControlWithin_not_indistinguishableWithin_half :
     ∃ b : ControlProfile, PolynomiallyBounded b.profile ∧
-      (∀ n, GoldwasserMicali.WithinQRControl n b
+      (∀ n, WithinQRControl n b
         (factorToQR fun _ _ => pure (d127.p, d127.q))) ∧
       ¬ Game.IndistinguishableWithin (qrRealGame fun _ => PMF.pure d127)
-        (qrIdealGame fun _ => PMF.pure d127) GoldwasserMicali.WithinQRControl
+        (qrIdealGame fun _ => PMF.pure d127) WithinQRControl
         (fun _ _ => 1 / 2) := by
   have hF : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun _ => (pure (d127.p, d127.q) : ProbComp (ℕ × ℕ))) :=
@@ -1075,6 +1077,15 @@ private theorem qrControlWithin_not_indistinguishableWithin_half :
   have hsucc : Game.succProbability (PMF.pure true) = 1 := by simp [Game.succProbability]
   rw [hsucc]
   norm_num
+
+private example :
+    ¬ QuadraticResiduosityHard fun _ => PMF.pure d127 :=
+  not_quadraticResiduosityHard_of_factoringOracle
+    (factorN := fun _ => (d127.p, d127.q))
+    (ComputableInPolyTime.const (d127.p, d127.q)) fun _ d hd => by
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+    rw [hd]
+    exact ⟨d127.prime_p.one_lt, d127.prime_q.one_lt, rfl⟩
 
 
 end CslibFrontierTests.Crypto.ConcretePkeSuite
@@ -1105,3 +1116,329 @@ example :
 end CslibFrontierTests.Crypto.ChoiceOutEnc
 
 end ChoiceOutEncSection
+
+/-! ## WatersIBE -/
+
+section WatersIBESection
+
+namespace CslibFrontierTests.Crypto.WatersIBE
+
+open Cslib Cslib.Crypto Cslib.Crypto.PairingGroupFamily Cslib.Crypto.WatersIBE
+open Cslib.Probability Cslib.Probability.ControlTime
+open CslibFrontierTests.Crypto.Pairing CslibFrontierTests.Crypto.PrimeFieldGroups
+open Turing.MultiTapeTM
+open scoped NNReal
+
+private abbrev idLen2 : ℕ → ℕ := fun n => n + 2
+
+private abbrev isElem7 : PrimeDesc × List Bool → Bool
+  | (p, bits) => (ofBits bits < p.val) && (bits == (ofBits bits).bits)
+
+-- Concrete ZMod 7 setup scalars: a = 2, b = 3, zHead = 4, zTail = [1, 5],
+-- ident = [true, false] (watersScalarHash = 5), identWrong = [false, true] (hash = 2).
+private def skGood7 : List Bool :=
+  packSK (primePairing.G₀.encode d7 4) (primePairing.G₀.encode d7 1)
+
+-- r = 2 on wrong identity [false, true]: d1 = (2*3 + 2*2) mod 7 = 3, d2 = 2.
+private def skWrong7 : List Bool :=
+  packSK (primePairing.G₀.encode d7 3) (primePairing.G₀.encode d7 2)
+
+-- Encryption with t = 2: a*b*t mod 7 = 5, c1 = 2, c2 = (2*5) mod 7 = 3.
+-- false -> c0 = 5; true -> c0 = 6; bad plaintext 2 -> c0 = 0.
+private def ctFalse7 : List Bool :=
+  packCT (primePairing.GT.encode d7 5) (primePairing.G₁.encode d7 2)
+    (primePairing.G₁.encode d7 3)
+
+private def ctTrue7 : List Bool :=
+  packCT (primePairing.GT.encode d7 6) (primePairing.G₁.encode d7 2)
+    (primePairing.G₁.encode d7 3)
+
+private def ctBadMsg7 : List Bool :=
+  packCT (primePairing.GT.encode d7 0) (primePairing.G₁.encode d7 2)
+    (primePairing.G₁.encode d7 3)
+
+private def ctWord7 : List Bool := true :: Encoding.encList encBits [ctFalse7, ctTrue7]
+
+private theorem watersDecryptEncoded_mod7 (d1 d2 c0 c1 c2 : ZMod 7) :
+    watersDecryptEncoded primePairing (fun _ => d7) 0
+      (packSK (primePairing.G₀.encode d7 d1) (primePairing.G₀.encode d7 d2))
+      (packCT (primePairing.GT.encode d7 c0) (primePairing.G₁.encode d7 c1)
+        (primePairing.G₁.encode d7 c2)) =
+      some (primePairing.GT.encode d7 (c0 - d1 * c1 + d2 * c2)) := by
+  have h := watersDecryptEncoded_encode primePairing (fun _ => d7) 0 ⟨d1, d2⟩ ⟨c0, c1, c2⟩
+  dsimp only [TypedSK.encode, TypedCiphertext.encode, typedDecrypt, Option.map_some] at h
+  rw [h]
+  simp only [bilinearOfSmulGenerator_apply]
+
+private theorem skGood7_ne_nil : skGood7.isEmpty = false :=
+  List.isEmpty_eq_false_iff.mpr (packSK_ne_nil _ _)
+
+private theorem skWrong7_ne_nil : skWrong7.isEmpty = false :=
+  List.isEmpty_eq_false_iff.mpr (packSK_ne_nil _ _)
+
+private theorem bit7_good_false :
+    watersDecryptBit primePairing (fun _ => d7) 0 skGood7 ctFalse7 = some false := by
+  rw [watersDecryptBit, skGood7, ctFalse7, watersDecryptEncoded_mod7]
+  simp only [bitToGTWord]
+  decide
+
+private theorem bit7_good_true :
+    watersDecryptBit primePairing (fun _ => d7) 0 skGood7 ctTrue7 = some true := by
+  rw [watersDecryptBit, skGood7, ctTrue7, watersDecryptEncoded_mod7]
+  simp only [bitToGTWord]
+  decide
+
+private theorem bit7_wrong_false :
+    watersDecryptBit primePairing (fun _ => d7) 0 skWrong7 ctFalse7 = none := by
+  rw [watersDecryptBit, skWrong7, ctFalse7, watersDecryptEncoded_mod7]
+  simp only [bitToGTWord]
+  decide
+
+private theorem bit7_bad_msg :
+    watersDecryptBit primePairing (fun _ => d7) 0 skGood7 ctBadMsg7 = none := by
+  rw [watersDecryptBit, skGood7, ctBadMsg7, watersDecryptEncoded_mod7]
+  simp only [bitToGTWord]
+  decide
+
+private theorem frames_encBits (l : List (List Bool)) :
+    frames (Encoding.encList encBits l) = l := by
+  rw [frames_encList]
+  exact List.map_id l
+
+example :
+    watersDecryptEncoded primePairing (fun _ => d7) 0
+      (TypedSK.encode (P := primePairing) (d := d7) ⟨4, 1⟩)
+      (TypedCiphertext.encode (P := primePairing) (d := d7) ⟨5, 2, 3⟩) =
+      some (primePairing.GT.encode d7 0) := by
+  rw [watersDecryptEncoded_encode, typedDecrypt]
+  simp only [primePairing, PairingGroupFamily.ofSmulGenerator, bilinearOfSmulGenerator_apply,
+    Option.map_some]
+  congr 2
+
+example : watersDecryptBit primePairing (fun _ => d7) 0 skWrong7 ctTrue7 = none := by
+  rw [watersDecryptBit, skWrong7, ctTrue7, watersDecryptEncoded_mod7]
+  simp only [bitToGTWord]
+  decide
+
+example : watersDecryptWord primePairing (fun _ => d7) 0 skGood7 ctWord7 = some [false, true] := by
+  simp only [watersDecryptWord, ctWord7, skGood7_ne_nil, Bool.false_eq_true, ↓reduceIte,
+    frames_encBits, List.all_cons, List.all_nil, List.map_cons, List.map_nil, bit7_good_false,
+    bit7_good_true, Option.isSome_some, Option.getD_some, Bool.and_self]
+
+example : watersDecryptWord primePairing (fun _ => d7) 0 skWrong7 ctWord7 = none := by
+  simp only [watersDecryptWord, ctWord7, skWrong7_ne_nil, Bool.false_eq_true, ↓reduceIte,
+    frames_encBits, List.all_cons, bit7_wrong_false, Option.isSome_none, Bool.false_and]
+
+example : watersDecryptWord primePairing (fun _ => d7) 0 skGood7
+    (false :: Encoding.encList encBits [ctFalse7, ctTrue7]) = none := by
+  decide
+
+example : watersDecryptWord primePairing (fun _ => d7) 0 [] ctWord7 = none := by
+  decide
+
+example : watersDecryptWord primePairing (fun _ => d7) 0 skGood7
+    (true :: Encoding.encList encBits [ctFalse7, []]) = none := by
+  have hnil : watersDecryptBit primePairing (fun _ => d7) 0 skGood7 [] = none := by
+    simp [watersDecryptBit, watersDecryptEncoded_eq_none_of_isEmpty]
+  simp only [watersDecryptWord, skGood7_ne_nil, Bool.false_eq_true, ↓reduceIte, frames_encBits,
+    List.all_cons, List.all_nil, bit7_good_false, hnil, Option.isSome_some, Option.isSome_none,
+    Bool.and_false, Bool.and_true]
+
+example : watersDecryptWord primePairing (fun _ => d7) 0 skGood7
+    (true :: Encoding.encList encBits [ctFalse7, ctBadMsg7]) = none := by
+  simp only [watersDecryptWord, skGood7_ne_nil, Bool.false_eq_true, ↓reduceIte, frames_encBits,
+    List.all_cons, List.all_nil, bit7_good_false, bit7_bad_msg, Option.isSome_some,
+    Option.isSome_none, Bool.and_false, Bool.and_true]
+
+example : watersValidWord idLen2 0 [] ([true], [false]) ([true], [false]) = false := by
+  decide
+
+example : watersValidWord idLen2 0 [] ([true, false], [false])
+    ([true, false], [false, true]) = false := by
+  decide
+
+example : watersValidEncoded primePairing (fun _ => d7) idLen2 isElem7 0 []
+    ([true, false], Nat.bits 7) ([true, false], Nat.bits 1) = false := by
+  decide
+
+example : watersKeyGen primePairing (fun _ => d7) idLen2 0 [] [true] = pure [] := by
+  simp [watersKeyGen]
+
+example : watersEncryptWord primePairing (fun _ => d7) idLen2 0 [] [true] [false, true] =
+    pure [] := by
+  simp [watersEncryptWord]
+
+/-! ### Concrete `(t, q, ε)` regimes, finite-control DBDH, and `0`-query refutations -/
+
+private def decodeG1ExpPrime : PrimeDesc × List Bool → ℕ :=
+  fun (_, bits) => Decoder.nat.decode bits
+
+private theorem decodeG1ExpPrime_correct (dn : PrimeDesc)
+    (s : ZMod (primePairing.G₀.order dn)) :
+    (decodeG1ExpPrime (dn, primePairing.G₁.encode dn (s • primePairing.G₁.generator dn)) :
+      ZMod (primePairing.G₀.order dn)) = s := by
+  have : NeZero dn.val := ⟨dn.property.ne_zero⟩
+  simp only [decodeG1ExpPrime, primePairing, primeFields, PrimeOrderGroupFamily.self,
+    smul_eq_mul, mul_one]
+  change (Decoder.nat.decode (encNat s.val) : ZMod dn.val) = s
+  rw [Decoder.nat.decode_enc, ZMod.natCast_zmod_val]
+
+private theorem computableInPolyTime_decodeG1ExpPrime :
+    ComputableInPolyTime decodeG1ExpPrime (encProd primePairing.G₀.encDesc encBits) encNat :=
+  Decoder.nat.computableInPolyTime.comp (ComputableInPolyTime.snd _ _)
+
+private theorem computableInPolyTime_constD7 :
+    ComputableInPolyTime (fun _ : ℕ => d7) encUnary primePairing.G₀.encDesc :=
+  ComputableInPolyTime.const d7
+
+private theorem computableInPolyTime_idLen2 :
+    ComputableInPolyTime idLen2 encUnary encUnary :=
+  ComputableInPolyTime.id'.unary_add' (ComputableInPolyTime.const 2)
+
+-- Non-vacuous `< 1` regime witnesses for the encoded, single-bit, and word concrete bounds.
+example : watersEncodedConcreteError 1 2 0 1 7 < 1 :=
+  watersEncodedConcreteError_lt_one (by decide) (by decide)
+
+example : watersEncodedConcreteBound 1 2 0 1 7 (1 / 64) < 1 := by
+  have h1 : Probability.dyadicSize 1 = 2 := by decide
+  have h2 : Probability.dyadicSize 2 = 4 := by decide
+  exact watersEncodedConcreteBound_lt_one (by rw [h1, h2]; norm_num) (by decide) (by decide)
+
+example : watersWordConcreteBound 1 1 4 0 1 9 (1 / 256) < 1 := by
+  have h1 : Probability.dyadicSize 1 = 2 := by decide
+  have h4 : Probability.dyadicSize 4 = 8 := by decide
+  exact watersWordConcreteBound_lt_one (by rw [h1, h4]; norm_num) (by decide) (by decide)
+
+-- Finite-control `WithinDBDHControl` non-vacuity and existential distinguisher extraction on
+-- `primePairing` / `d7`.
+example (n : ℕ) (b : ControlProfile) (hb : b.states = 0)
+    (D : primePairing.DBDHDistinguisher) :
+    ¬ WithinDBDHControl primePairing n b D := fun h => by
+  rw [WithinDBDHControl, WithinControlProfile, hb] at h
+  exact not_computesInControlTimeOn_zero_states h
+
+example :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n bit, WithinDBDHControl primePairing n B
+        (watersDBDHDistinguisher primePairing (fun _ => d7) idLen2 (fun _ => 2)
+          (fun p => (primeDecode p.1 p.2).isSome)
+          (watersWordZeroQueryDLogAdversary primePairing (fun _ => d7) idLen2 decodeG1ExpPrime)
+          bit) :=
+  exists_withinDBDHControl_watersDBDHDistinguisher primePairing computableInPolyTime_constD7
+    computableInPolyTime_idLen2 (ComputableInPolyTime.const 2) computableInPolyTime_primeIsElem
+    (isPPT_watersWordZeroQueryDLogAdversary primePairing computableInPolyTime_constD7
+      computableInPolyTime_idLen2 computableInPolyTime_decodeG1ExpPrime)
+
+-- Exact advantage `1` and concrete/asymptotic `0`-query refutations across encoded, single-bit,
+-- and word Waters IBE on `primePairing` / `d7`.
+example (n : ℕ) :
+    Game.advantage
+      (ProbComp.eval (Encryption.privateIBEGameOn
+        (watersValidEncoded primePairing (fun _ => d7) idLen2
+          (fun p => (primeDecode p.1 p.2).isSome))
+        (watersEncodedIBE primePairing (fun _ => d7) idLen2)
+        (watersZeroQueryDLogAdversary primePairing (fun _ => d7) idLen2
+          (fun dn => bitToGTWord primePairing dn false)
+          (fun dn => bitToGTWord primePairing dn true) decodeG1ExpPrime).toPrivate
+        false n))
+      (ProbComp.eval (Encryption.privateIBEGameOn
+        (watersValidEncoded primePairing (fun _ => d7) idLen2
+          (fun p => (primeDecode p.1 p.2).isSome))
+        (watersEncodedIBE primePairing (fun _ => d7) idLen2)
+        (watersZeroQueryDLogAdversary primePairing (fun _ => d7) idLen2
+          (fun dn => bitToGTWord primePairing dn false)
+          (fun dn => bitToGTWord primePairing dn true) decodeG1ExpPrime).toPrivate
+        true n)) = 1 :=
+  advantage_watersZeroQueryDLogAdversary_eq_one primePairing (fun _ => d7) idLen2
+    (fun p => (primeDecode p.1 p.2).isSome)
+    (fun dn => bitToGTWord primePairing dn false)
+    (fun dn => bitToGTWord primePairing dn true)
+    n (decodeG1ExpPrime_correct d7)
+    ⟨by dsimp only [bitToGTWord, primePairing, primeFields, PrimeOrderGroupFamily.self]; decide,
+      by dsimp only [bitToGTWord, primePairing, primeFields, PrimeOrderGroupFamily.self]; decide⟩
+    ⟨0, primePairing.GT.generator d7, (primePairing.GT.generator_ne_zero d7).symm, rfl, rfl⟩
+
+example (n : ℕ) :
+    Game.advantage
+      (ProbComp.eval (Encryption.privateIBEGameOn (watersValid idLen2)
+        (watersBitIBE primePairing (fun _ => d7) idLen2)
+        (watersBitZeroQueryDLogAdversary primePairing (fun _ => d7) idLen2
+          decodeG1ExpPrime).toPrivate false n))
+      (ProbComp.eval (Encryption.privateIBEGameOn (watersValid idLen2)
+        (watersBitIBE primePairing (fun _ => d7) idLen2)
+        (watersBitZeroQueryDLogAdversary primePairing (fun _ => d7) idLen2
+          decodeG1ExpPrime).toPrivate true n)) = 1 :=
+  advantage_watersBitZeroQueryDLogAdversary_eq_one primePairing (fun _ => d7) idLen2
+    n (decodeG1ExpPrime_correct d7)
+
+example (n : ℕ) :
+    Game.advantage
+      (ProbComp.eval (Encryption.privateIBEGameOn (watersValidWord idLen2)
+        (watersWordIBE primePairing (fun _ => d7) idLen2)
+        (watersWordZeroQueryDLogAdversary primePairing (fun _ => d7) idLen2
+          decodeG1ExpPrime).toPrivate false n))
+      (ProbComp.eval (Encryption.privateIBEGameOn (watersValidWord idLen2)
+        (watersWordIBE primePairing (fun _ => d7) idLen2)
+        (watersWordZeroQueryDLogAdversary primePairing (fun _ => d7) idLen2
+          decodeG1ExpPrime).toPrivate true n)) = 1 :=
+  advantage_watersWordZeroQueryDLogAdversary_eq_one primePairing (fun _ => d7) idLen2
+    n (decodeG1ExpPrime_correct d7)
+
+example :
+    ¬ Game.IndistinguishableWithin
+      (fun (A : Encryption.IBEAdversaryOf (List Bool)) k =>
+        ProbComp.eval (Encryption.privateIBEGameOn (watersValidWord idLen2)
+          (watersWordIBE primePairing (fun _ => d7) idLen2) A.toPrivate false k))
+      (fun (A : Encryption.IBEAdversaryOf (List Bool)) k =>
+        ProbComp.eval (Encryption.privateIBEGameOn (watersValidWord idLen2)
+          (watersWordIBE primePairing (fun _ => d7) idLen2) A.toPrivate true k))
+      (fun k (q : ℕ) (A : Encryption.IBEAdversaryOf (List Bool)) =>
+        ∀ mpk st ct, (A.choose k mpk).IsQueryBounded q ∧ (A.guess k st ct).IsQueryBounded q)
+      (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  not_watersWordIBE_indistinguishableWithin_of_zeroQueryDLog primePairing (fun _ => d7) idLen2
+    (decodeG1ExpPrime_correct d7) (n := 0) (r := 0)
+    (fun mpk st ct => isQueryBounded_watersWordZeroQueryDLogAdversary primePairing (fun _ => d7)
+      idLen2 decodeG1ExpPrime 0 mpk st ct)
+    (by norm_num)
+
+example :
+    ¬ Encryption.IBESemanticOn
+      (watersValidEncoded primePairing (fun _ => d7) idLen2
+        (fun p => (primeDecode p.1 p.2).isSome))
+      encBits (watersEncodedIBE primePairing (fun _ => d7) idLen2) :=
+  not_ibeSemanticOn_watersEncodedIBE_of_zeroQueryDLog primePairing
+    (fun p => (primeDecode p.1 p.2).isSome) computableInPolyTime_constD7
+    computableInPolyTime_idLen2
+    (computableInPolyTime_bitToGTWord primePairing |>.comp
+      (ComputableInPolyTime.id'.prod (ComputableInPolyTime.const false)))
+    (computableInPolyTime_bitToGTWord primePairing |>.comp
+      (ComputableInPolyTime.id'.prod (ComputableInPolyTime.const true)))
+    computableInPolyTime_decodeG1ExpPrime (fun _ => decodeG1ExpPrime_correct d7)
+    (fun _ => ⟨by
+      dsimp only [Function.comp_def, bitToGTWord, primePairing, primeFields,
+        PrimeOrderGroupFamily.self]
+      decide,
+      by
+      dsimp only [Function.comp_def, bitToGTWord, primePairing, primeFields,
+        PrimeOrderGroupFamily.self]
+      decide⟩)
+    (fun _ => ⟨0, primePairing.GT.generator d7,
+      (primePairing.GT.generator_ne_zero d7).symm, rfl, rfl⟩)
+
+example :
+    ¬ Encryption.IBESemanticOn (watersValid idLen2) encBool
+      (watersBitIBE primePairing (fun _ => d7) idLen2) :=
+  not_ibeSemanticOn_watersBitIBE_of_zeroQueryDLog primePairing computableInPolyTime_constD7
+    computableInPolyTime_idLen2 computableInPolyTime_decodeG1ExpPrime
+    (fun _ => decodeG1ExpPrime_correct d7)
+
+example :
+    ¬ Encryption.IBESemanticOn (watersValidWord idLen2) encBits
+      (watersWordIBE primePairing (fun _ => d7) idLen2) :=
+  not_ibeSemanticOn_watersWordIBE_of_zeroQueryDLog primePairing computableInPolyTime_constD7
+    computableInPolyTime_idLen2 computableInPolyTime_decodeG1ExpPrime
+    (fun _ => decodeG1ExpPrime_correct d7)
+
+end CslibFrontierTests.Crypto.WatersIBE
+
+end WatersIBESection

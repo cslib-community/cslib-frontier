@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Direct
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Routing
+import CslibFrontier.Foundations.Data.List.NodupFlatMap
 
 /-!
 # Installing the routed literal and variable couplings
@@ -33,6 +34,14 @@ open SlotGraph Base
 @[expose] def orderAt (F : Formula n) (k : Nat) : List (Occurrence F) :=
   route ((scheduleLayers F).take k).flatten (occurrences F)
 
+private theorem occurrence_order_nodup (F : Formula n) : (occurrences F).Nodup :=
+  List.nodup_flatMap_map (List.nodup_finRange F.length) (fun _ => List.nodup_finRange 3)
+    (fun _ _ _ _ eq => Prod.mk.inj eq)
+
+/-- A routing layer lists each occurrence once. -/
+theorem orderAt_nodup (F : Formula n) (j : ℕ) : (orderAt F j).Nodup :=
+  (route_perm _ _).nodup_iff.mpr (occurrence_order_nodup F)
+
 /-- The number of relay columns in the parallel layout. -/
 @[expose] def columns (F : Formula n) : Nat := (scheduleLayers F).length
 
@@ -44,7 +53,8 @@ theorem final_order (F : Formula n) : orderAt F (columns F) = grouped F := by
   rw [orderAt, columns, List.take_length]
   exact route_layers (grouped_perm F).symm
 
-private theorem order_all (F : Formula n) (k : Nat) (o : Occurrence F) : o ∈ orderAt F k :=
+/-- Every occurrence is present in each column's lane order. -/
+theorem mem_orderAt (F : Formula n) (k : Nat) (o : Occurrence F) : o ∈ orderAt F k :=
   (route_perm _ _).mem_iff.mpr (occurrences_all F o)
 
 /-- Every column order has one lane for each of the three literal occurrences per clause. -/
@@ -52,21 +62,33 @@ theorem orderAt_length (F : Formula n) (k : Nat) : (orderAt F k).length = 3 * F.
   rw [orderAt, (route_perm _ _).length_eq]
   simp [occurrences, List.length_flatMap, List.map_const', Nat.mul_comm]
 
+/-- The final grouping contains one lane for each literal occurrence. -/
+theorem grouped_length (F : Formula n) : (grouped F).length = 3 * F.length :=
+  final_order F ▸ orderAt_length F (columns F)
+
 /-- The odd number of relay columns ends with a downward traversal. Stations are listed in
     the host cycle's actual order: first column top-to-bottom, next
     bottom-to-top, continuing in alternation. -/
 @[expose] def serpent (F : Formula n) (j : Fin (columns F)) :=
   if j.val % 2 = 0 then (orderAt F (j.val + 1)).reverse else orderAt F (j.val + 1)
 
+/-- The host traversal reverses direction in the next column. -/
+theorem successor_column_parity (j : ℕ) : ((j + 1) % 2 == 0) = !(j % 2 == 0) := by
+  rw [Bool.eq_iff_iff, beq_iff_eq, Bool.not_eq_true', beq_eq_false_iff_ne]
+  omega
+
+/-- A column contains one station per occurrence, in either traversal direction. -/
+theorem serpent_length (F : Formula n) (j : Fin (columns F)) :
+    (serpent F j).length = 3 * F.length := by
+  unfold serpent
+  split <;> simp [orderAt_length]
+
 /-- Relay coordinates in column order and in the traversal order within each column. -/
 @[expose] def relayNames (F : Formula n) : List (Fin (columns F) × Occurrence F) :=
   (List.finRange (columns F)).flatMap (fun j => (serpent F j).map (j,·))
 
 theorem relay_count (F : Formula n) : (relayNames F).length = columns F * (3 * F.length) := by
-  have row (j) : (serpent F j).length = 3 * F.length := by
-    unfold serpent
-    split <;> simp [orderAt_length]
-  simp [relayNames, List.length_flatMap, row, List.map_const']
+  simp [relayNames, List.length_flatMap, serpent_length, List.map_const']
 
 /-- Branch labels for the clause, relay, variable and spare stations of the routed graph. -/
 abbrev Name (F : Formula n) := Base.Branch F.length (relayNames F).length n
@@ -76,7 +98,7 @@ theorem mem_relayNames (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) 
     (j, o) ∈ relayNames F := by
   have mem : o ∈ serpent F j := by
     unfold serpent
-    split <;> simp [order_all]
+    split <;> simp [mem_orderAt]
   exact List.mem_flatMap.mpr
     ⟨j, List.mem_finRange j, List.mem_map.mpr ⟨o, mem, rfl⟩⟩
 
@@ -98,6 +120,20 @@ theorem relay_lookup (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) :
 /-- The index of the final routing column before the variable connections. -/
 @[expose] def lastCol (F : Formula n) : Fin (columns F) := ⟨columns F-1, by rw [columns_eq]; omega⟩
 
+/-- The final column is at the even index after all relay exchanges. -/
+theorem lastCol_val (F : Formula n) : (lastCol F).val = 6 * F.length := by
+  simp only [lastCol, columns_eq, Nat.add_sub_cancel]
+  omega
+
+/-- The outgoing layer of the last column is the final routing layer. -/
+theorem lastCol_succ (F : Formula n) : (lastCol F).val + 1 = columns F := by
+  rw [lastCol_val, columns_eq]
+  omega
+
+/-- The last column outputs the signed-variable lane order. -/
+theorem orderAt_lastCol (F : Formula n) : orderAt F ((lastCol F).val + 1) = grouped F := by
+  rw [lastCol_succ, final_order]
+
 /-- The XOR coupling joining an occurrence’s previous branch to its relay in this column. -/
 @[expose]
 def spanLink (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) : Coupling (Name F) :=
@@ -116,6 +152,22 @@ def spanLink (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) : Coupling
 @[expose] def slabOps (flipUpper : Bool) (join : A → Coupling V) (ks : List Nat) (xs : List A) :
     List (Patch V) :=
   (columnPieces ks xs).map (pieceOp flipUpper join)
+
+/-- A slab uses the two slots of each incoming lane exactly once.
+A crossing may exchange the order of its second coupling's two ports. -/
+theorem slabOps_ports_perm (flip : Bool) (join : A → Coupling V) (ks : List Nat) (xs : List A) :
+    ((slabOps flip join ks xs).flatMap Patch.ports).Perm
+      (xs.flatMap fun o => [(join o).1, (join o).2]) := by
+  rw [slabOps, List.flatMap_map]
+  conv_rhs => rw [← columnPieces_before ks xs, List.flatMap_assoc]
+  apply List.Perm.flatMap_left
+  intro piece _
+  cases piece with
+  | straight a => rfl
+  | crossing a b =>
+    cases flip
+    · rfl
+    · exact List.Perm.cons _ (List.Perm.cons _ (List.Perm.swap _ _ []))
 
 /-- A patch property that holds on each piece exactly when it holds on the incoming lanes
 lifts to the whole column. -/
@@ -185,7 +237,7 @@ private theorem program_checks (F : Formula n) (p : Name F → Bool) :
     rw [slab_sem]; simp only [spanLink, opposite_slot]
   constructor
   · rintro ⟨⟨⟨slab, fan⟩, var⟩, dummy⟩
-    refine ⟨fun j o => (bridge j).mp (slab j (List.mem_finRange j)) o (order_all F _ _),
+    refine ⟨fun j o => (bridge j).mp (slab j (List.mem_finRange j)) o (mem_orderAt F _ _),
       fun o => (opposite_slot _ _ _).mp
         (fan o (List.mem_reverse.mpr ((grouped_perm F).mem_iff.mpr (occurrences_all F o)))),
       fun x => (variable_link_iff _ _).mp (var x (List.mem_finRange x)),
