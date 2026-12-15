@@ -279,10 +279,17 @@ private theorem computableInPolyTime_chainBit {x : γ → List (List Bool) × �
   have hentry : ComputableInPolyTime
       (fun p : γ × ℕ => (((x p.1).1.getD (p.2 / (x p.1).1.length) []).getD
         (p.2 % (x p.1).1.length) false).toNat) (encProd encIn encUnary) encNat := by
-    have hrow := listGetD_binary (encA := encList encBool) (encL := encBoolTable)
-      (d := ([] : List Bool)) (by polytime) (by polytime)
-    have _ := listGetD_binary (encA := encBool) (encL := encList encBool) (d := false)
-      hrow (by polytime)
+    have hrow : ComputableInPolyTime
+        (fun p : γ × ℕ => (x p.1).1.getD (p.2 / (x p.1).1.length) [])
+        (encProd encIn encUnary) (encList encBool) :=
+      listGetD_binary (encA := encList encBool) (encL := encBoolTable)
+        (d := ([] : List Bool)) (by polytime) (by polytime)
+    have _ : ComputableInPolyTime
+        (fun p : γ × ℕ => ((x p.1).1.getD (p.2 / (x p.1).1.length) []).getD
+          (p.2 % (x p.1).1.length) false)
+        (encProd encIn encUnary) encBool :=
+      listGetD_binary (encA := encBool) (encL := encList encBool) (d := false)
+        hrow (by polytime)
     polytime
   have hm : ComputableInPolyTime (fun a => (x a).1.length) encIn encUnary := by polytime
   have hinputs : ComputableInPolyTime (fun a => tableInputs (x a).1) encIn (encList encNat) :=
