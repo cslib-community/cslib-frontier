@@ -30,29 +30,65 @@ import CslibFrontier.Tactic.RealizePPT
 
 This module provides the word-level uniform strict-PPT layer paired with the typed reduction
 `Cslib.Crypto.Protocols.Threshold.Signature.toVictimFraming`
-(`CslibFrontier/Crypto/Protocols/Threshold/AccountablePrivate.lean`, [BonehShoup2023],
-Version 0.6, Section 22.2.5 and Attack Games 22.3 / 22.9):
+(`CslibFrontier/Crypto/Protocols/Threshold/AccountablePrivate.lean`).
 
-* `WordAccountableScheme`: uniform word-level accountable threshold signature family with
-  security-parameter-indexed party count `numParties n` and threshold `threshold n`, lifted to
-  `AccountableScheme (Fin (S.numParties n)) …` via `WordAccountableScheme.toAccountableScheme`.
-* `WordStaticForger`, `WordStaticForger.IsPPT`, `WordAccountableScheme.wordThresholdEufCmaGame`,
-  `WordAccountableScheme.ThresholdStaticEUFCMA`: word-level static-corruption Attack Game 22.9.
+## Scope
+
+* Models word-level accountable threshold signature families (`WordAccountableScheme`), static
+  unforgeability (`WordAccountableScheme.ThresholdStaticEUFCMA`, [BonehShoup2023], Version 0.6,
+  Section 22.6.1, Attack Game 22.9 and Definition 22.25, printed pp. 988–989), and single-victim
+  framing security (`WordAccountableScheme.VictimFramingSecure`, Section 22.2.5, Attack Game 22.3
+  and Definition 22.9, printed p. 940 / PDF p. 954), documenting the following deviations matching
+  `manual/programs-crypto-and-probability/assumptions.md`:
+  * Both predicates fix `(WordAccountableScheme.numParties n, WordAccountableScheme.threshold n)`
+    schedules in place of adversary-chosen `(N, t)` and use bitstring key, message, share, and
+    signature encodings against uniform strict-PPT adversaries (`WordStaticForger.IsPPT`,
+    `WordVictimFramingAdversary.IsPPT`).
+  * Neither `WordAccountableScheme.ThresholdStaticEUFCMA` nor
+    `WordAccountableScheme.VictimFramingSecure` bundles efficiency of `numParties`, `keyGen`, or
+    `signShare`, `TraceSound`, or `0 < numParties n` into the predicate itself; those hypotheses
+    are taken explicitly by `WordAccountableScheme.VictimFramingSecure.thresholdStaticEUFCMA`.
+  * `isPPT_wordToVictimFraming` assumes a deterministic polynomial-time share reply-length cap
+    `replyCap : ℕ → ℕ → ℕ`, whereas `succProbability_wordVictimFraming_eq_mul_toVictimFraming` and
+    `succProbability_wordThresholdEufCma_le_dyadic_mul` assume only the pointwise support bound
+    `hcap`; `WordAccountableScheme.VictimFramingSecure.thresholdStaticEUFCMA` derives both from
+    `IsPPTOn` on `keyGen` and `signShare` via `IsPPTOn.length_le` and bounds
+    `dyadicSize (S.numParties n)` via `ComputableInPolyTime.polyBounded_length`.
+
+## Main definitions
+
+* `encCorruptAndState`, `encStaticForgeInput`, `encVictimState`, `decStaticForgeInput`,
+  `decVictimState`, `shareQueryDecoder`, `thresholdShareCodec`: prefix-free word codecs.
+* `WordAccountableScheme`, `WordAccountableScheme.toAccountableScheme`: word-level scheme family
+  and typed lifting.
+* `WordStaticForger`, `WordStaticForger.IsPPT`, `WordStaticForger.toTyped`,
+  `WordAccountableScheme.wordThresholdEufCmaGame`, `WordAccountableScheme.ThresholdStaticEUFCMA`:
+  word-level static-corruption Attack Game 22.9.
 * `WordVictimFramingAdversary`, `WordVictimFramingAdversary.IsPPT`,
   `WordAccountableScheme.wordVictimFramingGame`, `WordAccountableScheme.VictimFramingSecure`:
   word-level single-victim Attack Game 22.3.
-* `wordToVictimFraming` and `isPPT_wordToVictimFraming`: uniform strict-PPT randomized
-  victim-guessing reduction using `ProbComp.sampleDyadicIndex (S.numParties n)` and stateless
-  open oracle substitution (`IsOraclePPTOn.isOraclePPTOn_simulate`), capping victim-oracle
-  replies at `replyCap n q.length`.
+* `wordToVictimFraming`: uniform strict-PPT randomized victim-guessing simulator using
+  `ProbComp.sampleDyadicIndex (S.numParties n)` and stateless open oracle substitution.
+
+## Main results
+
+* `isPPT_wordToVictimFraming`: uniform strict-PPT efficiency certificate via
+  `IsOraclePPTOn.isOraclePPTOn_simulate` with reply length cap `replyCap n q.length`.
+* `eval_wordThresholdEufCmaGame_eq`: exact probability equality between `wordThresholdEufCmaGame`
+  and `thresholdEufCmaExperiment`.
 * `succProbability_wordVictimFraming_eq_mul_toVictimFraming`: exact success-probability identity
   equating `dyadicSize (S.numParties n)` times `wordVictimFramingGame` of `wordToVictimFraming`
   with `S.numParties n` times `victimFramingExperiment` of `toVictimFraming` via
-  `ProbComp.eval_bind_sampleDyadicIndex_guard` whenever supported encoded share replies fit
-  within `replyCap`.
+  `ProbComp.eval_bind_sampleDyadicIndex_guard` when supported share replies fit within `replyCap`.
+* `succProbability_wordThresholdEufCma_le_dyadic_mul`: concrete `dyadicSize (S.numParties n)`-loss
+  unforgeability bound from single-victim framing security under `TraceSound`.
 * `WordAccountableScheme.VictimFramingSecure.thresholdStaticEUFCMA`: asymptotic Attack Game 22.9
-  unforgeability from Attack Game 22.3 victim-framing security, `TraceSound`, and uniform strict
-  PPT efficiency of `numParties`, `keyGen`, and `signShare`.
+  unforgeability from Attack Game 22.3 victim-framing security, `TraceSound`, `0 < numParties n`,
+  and uniform strict-PPT efficiency of `numParties`, `keyGen`, and `signShare`.
+
+## References
+
+* [BonehShoup2023]
 -/
 
 public section
@@ -945,7 +981,7 @@ theorem succProbability_wordVictimFraming_eq_mul_toVictimFraming
 /-- Concrete threshold unforgeability bound for the certified word reduction
 `wordToVictimFraming`. -/
 theorem succProbability_wordThresholdEufCma_le_dyadic_mul (S : WordAccountableScheme)
-    (hpos : ∀ n, 0 < S.numParties n) {replyCap : ℕ → ℕ → ℕ} {n : ℕ}
+    {replyCap : ℕ → ℕ → ℕ} {n : ℕ} (hpos : 0 < S.numParties n)
     (hsound : (S.toAccountableScheme n).TraceSound)
     (hcap : ∀ vk pkc skList, (vk, pkc, skList) ∈ (ProbComp.eval (S.keyGen n)).support →
       ∀ v : Fin (S.numParties n), ∀ m σ,
@@ -955,7 +991,7 @@ theorem succProbability_wordThresholdEufCma_le_dyadic_mul (S : WordAccountableSc
     (S.wordThresholdEufCmaGame A n).succProbability ≤
       (dyadicSize (S.numParties n) : ℝ≥0) *
         (S.wordVictimFramingGame (wordToVictimFraming S replyCap A) n).succProbability := by
-  have : Nonempty (Fin (S.numParties n)) := Fin.pos_iff_nonempty.mp (hpos n)
+  have : Nonempty (Fin (S.numParties n)) := Fin.pos_iff_nonempty.mp hpos
   have heq : (S.wordThresholdEufCmaGame A n).succProbability =
       (thresholdEufCmaExperiment (S.toAccountableScheme n).toScheme
         (A.toTyped S n)).succProbability := by
@@ -1054,7 +1090,7 @@ theorem WordAccountableScheme.VictimFramingSecure.thresholdStaticEUFCMA
     hB.polynomiallyBounded_mul hpoly
   refine negligible_of_le hmul fun n => ?_
   simpa only [Game.advantage_pure_false, Experiment.succProbability] using
-    succProbability_wordThresholdEufCma_le_dyadic_mul S hpos (hsound n)
+    succProbability_wordThresholdEufCma_le_dyadic_mul S (hpos n) (hsound n)
       (fun vk pkc skList hkeys v m σ hσ => hcapLe n vk pkc skList hkeys v.val m σ hσ) A
 
 end SoundnessBridge
