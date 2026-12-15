@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.WordSize.AddressSpace.Encode
 public import CslibFrontier.DataStructure.WordRAM.AddressSpace.Sim
 import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
+import CslibFrontier.Computability.WordRAM.AddressSpace.StepSimRename
 import CslibFrontier.DataStructure.WordRAM.AddressSpace.RegisterReduce
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
@@ -648,9 +649,7 @@ private theorem wrapArm_sim {isExact : Bool} {rm : ResizeMode} {readState : Bool
   have hf : Function.Injective f := Fin.castLE_injective hle
   let pcBody := pcArm + 2 + (loadHeaderCode (rm := rm) readState L).size
   let epi := storeStateLenCode rm L.addr L.stReg
-  have hr2 : Contains p₂ (pcArm + 2)
-      (((wrapArm rm readState L body).rename f).assemble (pcArm + 2)) :=
-    contains_seq_right (contains_seq_right harm)
+  have hr2 : Contains p₂ (pcArm + 2) _ := contains_seq_right (contains_seq_right harm)
   have hbe : Contains p₂ pcBody ((Code.seq (body.rename f) (epi.rename f)).assemble pcBody) := by
     simpa only [pcBody, epi, Code.rename, Cslib.Program.Code.map,
       Cslib.Program.Code.size_map] using contains_seq_right hr2
@@ -686,12 +685,14 @@ private theorem wrapArm_sim {isExact : Bool} {rm : ResizeMode} {readState : Bool
           (hpr.frontier_eq .state) (hpr.packed .state) fun _ _ => rfl)
       obtain ⟨kE, hkE, hdrE⟩ := detReach_of_exec_eq (CodeExecPeak.rename_eq (x := y₃) hf hepi) hepiC
       obtain ⟨kT, hkT, hdrT⟩ := htail (z'.extend f y₃)
-      have hdrE' := (hpcEpi ▸ hdrE).mono_peak hfr
-      have hdrAll := hdrE'.trans (hdrT.mono_peak hdrE'.frontier_le_end)
+      have hE := (hpcEpi ▸ hdrE).mono_peak hfr
+      obtain ⟨_, _, hend, hsub, hgo⟩ := (hE.trans (hdrT.mono_peak hE.frontier_le_end)).haltsPeak
       have hdec := hz'st ▸ unpackState_packState hw₂ (hpr.src_bounded .state)
         (hpr.src_width .state) hfix
-      exact ⟨z'.addressSpaces, kE + kT + 1, by omega,
-        hdrAll.append_halt (.halt hdrAll.frontier_le_end (step_eq_halt_iff.mpr ⟨hhalt, rfl⟩)),
+      have hlast : HaltsPeak w₂ p₂ _ (fun f q => f = z'.addressSpaces ∧ q ≤ _) 1 :=
+        .halt hhalt ⟨rfl, hend.trans hsub⟩
+      exact ⟨z'.addressSpaces,
+        (hgo hlast).mono (fun _ _ ⟨_, h, heq⟩ => ⟨h.1, heq ▸ sup_le hsub h.2⟩) (by omega),
         ⟨hdec.symm ▸ (hst ▸ hzb.1 L.stReg), hdec.symm ▸ hz'st⟩, hdec,
         houtFr ▸ unpackAddressSpace_of_packed (hpr.src_bounded .output).2 (hpr.src_width .output)
           (hz'out.symm ▸ hpr.packed .output)⟩

@@ -888,7 +888,6 @@ private def reduceSound (w : ℕ) (t_park : ι) (hwp : (σ t_park).canWrite = tr
   condSound := .gadget
     (fun cd x₁ x₂ => OkState w t_park x₁ ∧ x₂ = embCond t_park cd x₁)
     4 2 (by decide)
-    (fun ⟨_, hx⟩ t => hx ▸ (embWith_frontier ..).le)
     (fun ⟨hok, hx⟩ hpk =>
       hx ▸ ((loadCond_flat (hpk.of_le (Nat.le_add_left _ _)) hok.1).toPeak le_rfl).mono
         (fun _ _ ⟨hz, hp⟩ => ⟨⟨hok, hz⟩, hp.le⟩) le_rfl)
@@ -923,18 +922,18 @@ target program `p₂` containing `(compileCode t_park hwp φ c).assemble pc₂` 
   q_lt_one := zero_lt_one
   frontier_le := by
     exact ((reduceSound w t_park hwp φ hArity).toSubprogSim hp₂
-      (fun _ _ => trivial) trivial).frontier_le
+      (fun _ _ => trivial) (fun _ _ _ => trivial)).frontier_le
   det_step := by
     exact ((reduceSound w t_park hwp φ hArity).toSubprogSim hp₂
-      (fun _ _ => trivial) trivial).det_step
+      (fun _ _ => trivial) (fun _ _ _ => trivial)).det_step
   rand_step := by
     exact ((reduceSound w t_park hwp φ hArity).toSubprogSim hp₂
-      (fun _ _ => trivial) trivial).rand_step
+      (fun _ _ => trivial) (fun _ _ _ => trivial)).rand_step
   cExit := 0
   ExitRel x₁ x₂ := OkState w t_park x₁ ∧ x₂ = emb t_park x₁
   exit_step := by
     exact ((reduceSound w t_park hwp φ hArity).toSubprogSim hp₂
-      (fun _ _ => trivial) trivial).exit_step
+      (fun _ _ => trivial) (fun _ _ _ => trivial)).exit_step
 
 /-- Establish the entry relation of `compileCodeSubprogSim` from `OkState w t_park x`. -/
 theorem compileCodeSubprogSim_rel_entry (w : ℕ) (t_park : ι) (hwp : (σ t_park).canWrite = true)
@@ -943,8 +942,7 @@ theorem compileCodeSubprogSim_rel_entry (w : ℕ) (t_park : ι) (hwp : (σ t_par
     (hp₂ : Contains p₂ pc₂ ((compileCode t_park hwp φ c).assemble pc₂))
     {x : Data ι r} (hok : OkState w t_park x) :
     (compileCodeSubprogSim w t_park hwp φ hArity hp₂).Rel ⟨0, x⟩ ⟨pc₂, emb t_park x⟩ :=
-  (reduceSound w t_park hwp φ hArity).toSubprogSim_rel_entry hp₂
-    (fun _ _ => trivial) trivial ⟨hok, rfl⟩
+  (reduceSound w t_park hwp φ hArity).blockRel_entry ⟨hok, rfl⟩
 
 /-- `compileCodeSubprogSim` lowers every `Instr.rand` to a single target `Instr.rand` of the same
 bound between deterministic load and store-and-clear traces. -/
@@ -954,7 +952,7 @@ theorem compileCodeSubprogSim_isSingleRand (w : ℕ) (t_park : ι) (hwp : (σ t_
     (hp₂ : Contains p₂ pc₂ ((compileCode t_park hwp φ c).assemble pc₂)) :
     (compileCodeSubprogSim w t_park hwp φ hArity hp₂).IsSingleRand :=
   (reduceSound w t_park hwp φ hArity).toSubprogSim_isSingleRand hp₂
-    (fun _ _ => trivial) trivial (reduceMacro_singleRand w t_park hwp φ)
+    (fun _ _ => trivial) (fun _ _ _ => trivial) (reduceMacro_singleRand w t_park hwp φ)
 
 end Exec
 
@@ -1055,9 +1053,9 @@ private theorem clearPrefix_epilogue [DecidableEq ι] {w pc₂ : ℕ} {t_park : 
     (hhalt : p₂[pc₂ + (compileWithClear t_park hwp φ c).size]? = some .halt)
     {y₁ : Data ι r} {y₂ : Data ι 2} (hex : OkState w t_park y₁ ∧ y₂ = emb t_park y₁)
     (hpk : Fits w ((y₁.addressSpaces t_park).frontier + r)) :
-    ∃ fin₂ k, k ≤ clearCost r + 1 ∧
-      DetHalt w p₂ (shiftPeak r t_park fun t => (y₁.addressSpaces t).frontier)
-        ⟨pc₂ + (compileCode t_park hwp φ c).size, y₂⟩ fin₂ k ∧
+    ∃ fin₂, HaltsPeak w p₂ ⟨pc₂ + (compileCode t_park hwp φ c).size, y₂⟩
+        (fun fin' q => fin' = fin₂ ∧ q ≤ shiftPeak r t_park fun t => (y₁.addressSpaces t).frontier)
+        (clearCost r + 1) ∧
       fin₂ = Function.update y₁.addressSpaces t_park
         (prependBank (fun _ : Fin r => 0) (y₁.addressSpaces t_park)) := by
   obtain ⟨_, rfl⟩ := hex
@@ -1067,8 +1065,13 @@ private theorem clearPrefix_epilogue [DecidableEq ι] {w pc₂ : ℕ} {t_park : 
   have hhalt' : p₂[pc₂ + (compileCode t_park hwp φ c).size +
       (clearPrefix (B := B) t_park hwp r).size]? = some .halt := by
     simpa only [compileWithClear, Cslib.Program.Code.size, Nat.add_assoc] using hhalt
-  exact ⟨_, k + 1, Nat.succ_le_succ hk,
-    hdr.append_halt (.halt hdr.frontier_le_end (step_eq_halt_iff.mpr ⟨hhalt', rfl⟩)), rfl⟩
+  obtain ⟨_, _, _, hsub, hgo⟩ := hdr.haltsPeak
+  have hlast : HaltsPeak w p₂ _
+      (fun f q => f = (embCleared t_park y₁).addressSpaces ∧
+        q ≤ shiftPeak r t_park fun t => (y₁.addressSpaces t).frontier) 1 :=
+    .halt hhalt' ⟨rfl, hdr.frontier_le_end⟩
+  exact ⟨_, (hgo hlast).mono (fun _ _ ⟨_, h, heq⟩ => ⟨h.1, heq ▸ sup_le hsub h.2⟩)
+    (Nat.succ_le_succ hk), rfl⟩
 
 /-- Strict (`q = 0`, `c = dilation`, `cHalt = clearCost r + 1`) whole-program simulation of
 `c.program` by any flat program `p₂` containing `(compileWithClear t_park hwp φ c).assemble pc₂` at

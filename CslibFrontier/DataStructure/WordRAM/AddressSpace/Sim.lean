@@ -965,7 +965,7 @@ private def exHaltSim (p₂ : Program (ThreeAddressSpaceSig (.readWrite .full)) 
   rand_step := fun ⟨h1, _⟩ hpc _ _ => by simp [h1] at hpc
   halt_step := fun ⟨_, h2, hh, hst, hin, hout⟩ hs _ => by
     obtain ⟨_, rfl⟩ := step_eq_halt_iff.mp hs
-    refine ⟨_, 1, le_rfl, .halt (fun p => ?_) (by simp [step, h2, hhalt]), hh, hst, hout⟩
+    refine ⟨_, .halt (by simp [h2, hhalt]) ⟨rfl, fun p => ?_⟩, hh, hst, hout⟩
     rcases p with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩
     · simp only [frontierOf, exShiftPeak, ← hst, exDropOne]
       exact Nat.sub_le_iff_le_add.mp le_rfl
