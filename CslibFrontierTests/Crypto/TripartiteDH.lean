@@ -11,10 +11,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Computational.DiffieHellman.Static
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
-import CslibFrontier.Crypto.Computational.Pairing.SOK
-import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE
+import CslibFrontier.Crypto.Computational.Pairing.SOK.Concrete
 import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE.Security
 import CslibFrontier.Crypto.Computational.Signcryption.Security
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.Signcryption.Security
 import CslibFrontier.Crypto.Protocols.TripartiteDH
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
@@ -24,7 +24,6 @@ import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.BLSSignature
 import CslibFrontierTests.Crypto.Pairing
-import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -357,27 +356,56 @@ theorem not_sokKeyExchange_eavSecure_const (P : PairingGroupFamily) (d : P.G₀.
         P.encSOKTranscript P.encSOKKey fun _ => P.sokIdealKey := by
   intro hsec
   refine BLSSignature.not_decisionBDH_const P d fun D hD => ?_
-  let A : Eavesdropper P.SOKTranscript P.SOKKey :=
-    fun n v => D n v.transcript.groupParameters v.transcript.masterPubZero
-      v.transcript.masterPubOne v.transcript.aliceShare v.transcript.bobShare v.key
-  have hkey : ComputableInPolyTime
-      (fun p : ℕ × View P.SOKTranscript P.SOKKey =>
-        P.GT.encode p.2.transcript.groupParameters p.2.key)
-      (encEavInput P.encSOKTranscript P.encSOKKey) encBits := by
-    change ComputableInPolyTime
-      (fun p : ℕ × View P.SOKTranscript P.SOKKey => P.encSOKKey p.2.transcript p.2.key) _ _
-    fun_prop
-  have hA : A.IsPPT P.encSOKTranscript P.encSOKKey :=
-    IsPPTOn.preprocess (input := encEavInput P.encSOKTranscript P.encSOKKey) hD
-      (prepare := fun p : ℕ × View P.SOKTranscript P.SOKKey =>
-        (⟨p.1, p.2.transcript.groupParameters, p.2.transcript.masterPubZero,
-          p.2.transcript.masterPubOne, p.2.transcript.aliceShare, p.2.transcript.bobShare,
-          p.2.key⟩ : P.DBDHInput))
-      (by fun_prop)
-  have hEq : P.sokEavToDBDH A = D := rfl
-  simpa only [realGame_sokKeyExchange, idealGame_sokKeyExchange, hEq] using hsec A hA
+  have hEq : P.sokEavToDBDH (P.dbdhToSOKEav D) = D := rfl
+  simpa only [realGame_sokKeyExchange, idealGame_sokKeyExchange, hEq] using
+    hsec (P.dbdhToSOKEav D) (P.isPPT_dbdhToSOKEav hD)
 
 end CslibFrontierTests.Crypto.SakaiOhgishiKasahara
+
+section SakaiOhgishiKasaharaConcrete
+
+open Cslib Cslib.Crypto Cslib.Crypto.PairingGroupFamily Cslib.Probability
+  Cslib.Probability.ControlTime CslibFrontierTests.Crypto
+open scoped NNReal ENNReal
+
+example (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+    {εDBDH : ℕ → ControlProfile → ℝ≥0}
+    (hDBDH : Game.IndistinguishableWithin (P.dbdhRealGame setup) (P.dbdhRandomGame setup)
+      (WithinDBDHControl P) εDBDH)
+    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
+      Negligible fun n => εDBDH n B) :
+    (P.sokKeyExchangeProb setup).EavSecure P.encSOKTranscript P.encSOKKey
+      fun _ => P.sokIdealKey := by
+  obtain ⟨kGlue, sGlue, c, d, -, -, htr⟩ := P.sokKeyExchangeProb_controlWithin_of_dbdh
+  refine eavSecure_of_withinSOKEavControl (htr hDBDH) fun B hB => ?_
+  exact (hneg _ (polynomiallyBounded_prepareSteps hB)).add (negligible_const_div_two_pow 6)
+
+example :
+    ∃ B₀ : ControlProfile, PolynomiallyBounded B₀.profile ∧
+      (∀ n, Pairing.primePairing.WithinSOKEavControl n B₀ Pairing.primePairing.sokZeroKeyTester) ∧
+      ∀ {ε : ℕ → ControlProfile → ℝ≥0}, ε 6 B₀ ≤ 1 / 30 →
+        ¬ Game.IndistinguishableWithin
+          (Pairing.primePairing.sokKeyExchangeProb (fun _ => PMF.pure Pairing.d7)).realGame
+          ((Pairing.primePairing.sokKeyExchangeProb (fun _ => PMF.pure Pairing.d7)).idealGame
+            fun _ => Pairing.primePairing.sokIdealKey)
+          (WithinSOKEavControl Pairing.primePairing) ε := by
+  obtain ⟨B₀, hB₀, hw⟩ := Pairing.primePairing.exists_withinSOKEavControl_sokZeroKeyTester
+  refine ⟨B₀, hB₀, hw, fun {ε} hε => ?_⟩
+  refine Pairing.primePairing.not_sokKeyExchangeProb_controlWithin_lt
+    (fun _ => PMF.pure Pairing.d7) (hw 6) ?_
+  have hsum :
+      (∑' d', (PMF.pure Pairing.d7) d' * (Pairing.primePairing.G₀.order d' : ℝ≥0∞)⁻¹).toNNReal =
+        (7 : ℝ≥0)⁻¹ := by
+    rw [tsum_eq_single Pairing.d7 fun _ hx => by
+      simp only [PMF.pure_apply, hx, ↓reduceIte, zero_mul]]
+    simp only [PMF.pure_apply, ↓reduceIte, one_mul, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+    rfl
+  rw [hsum]
+  have hnum : 2 * (1 / 30 : ℝ≥0) + 4 / 2 ^ 6 < (7 : ℝ≥0)⁻¹ := by norm_num
+  exact lt_of_le_of_lt
+    (add_le_add (mul_le_mul_of_nonneg_left hε zero_le_two) le_rfl) hnum
+
+end SakaiOhgishiKasaharaConcrete
 
 /-!
 ## Static Diffie–Hellman and ElGamal key recovery: checked instances and probes
@@ -692,8 +720,9 @@ Exercises `CslibFrontier.Crypto.Computational.Signcryption.Scheme` and
 
 1. **Concrete `d23` word-level `SDSS1`/`SDSS2` completeness and rejection boundaries:** positive
    round-trip via `run_unsigncryptOracle_eq` and negative rejection checks via
-   `run_unsigncryptOracle_reject` (`c.s = 0`, `SDSS2` `c.r = 0`, out-of-subgroup `yAWord`, and
-   mismatched ciphertext length).
+   `run_unsigncryptOracle_reject` (`c.s = 0`, `SDSS2` `c.r = 0`, out-of-subgroup `yAWord`,
+   mismatched ciphertext length, and non-canonical malleated scalars `r + 11` / `s + 11` congruent
+   modulo `q = 11`).
 2. **Certified one-time ROM adversary (`toySigncryptAdversary`):** bounded `.kdf`/`.hash` queries
    with uniform strict-PPT certificate `isPPT_toySigncryptAdversary`.
 3. **Unconditional nonvacuity witness (`not_signcryptROMOneTimeINDCPA_d23`):** explicit strict-PPT
@@ -734,6 +763,8 @@ private theorem d23_word_boundaries (m4 : BitString 4) :
       ((4 : ℕ) : ZMod (schnorrDecodableGroups.order d23)) m4
     let ct1 : SigncryptCiphertext := { ct := List.ofFn raw1.ct, r := raw1.r.val, s := raw1.s.val }
     let ct2 : SigncryptCiphertext := { ct := List.ofFn raw2.ct, r := raw2.r.val, s := raw2.s.val }
+    let ct1BadR : SigncryptCiphertext := { ct1 with r := ct1.r + 11 }
+    let ct1BadS : SigncryptCiphertext := { ct1 with s := ct1.s + 11 }
     (unsigncryptOracle schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23
         (schnorrDecodableGroups.encode d23 yA) 5 ct1).run oracle = pure (some (List.ofFn m4)) ∧
       (unsigncryptOracle schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23
@@ -744,17 +775,27 @@ private theorem d23_word_boundaries (m4 : BitString 4) :
         (5 : ℕ).bits 5 ct1).run oracle = pure none ∧
       (unsigncryptOracle schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23
         (schnorrDecodableGroups.encode d23 yA) 5 { ct1 with ct := [true] }).run oracle =
-        pure none := by
-  intro g yA yB oracle H raw1 raw2 ct1 ct2
+        pure none ∧
+      (ct1BadR ≠ ct1 ∧
+        ct1BadR.r % schnorrDecodableGroups.order d23 = ct1.r % schnorrDecodableGroups.order d23 ∧
+        (unsigncryptOracle schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23
+          (schnorrDecodableGroups.encode d23 yA) 5 ct1BadR).run oracle = pure none) ∧
+      (ct1BadS ≠ ct1 ∧
+        ct1BadS.s % schnorrDecodableGroups.order d23 = ct1.s % schnorrDecodableGroups.order d23 ∧
+        (unsigncryptOracle schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23
+          (schnorrDecodableGroups.encode d23 yA) 5 ct1BadS).run oracle = pure none) := by
+  intro g yA yB oracle H raw1 raw2 ct1 ct2 ct1BadR ct1BadS
   have hord : schnorrDecodableGroups.order d23 = 11 := rfl
   have h4ne : ((4 : ℕ) : ZMod (schnorrDecodableGroups.order d23)) ≠ 0 := by
     intro hz
     have hv := congrArg ZMod.val hz
     rw [ZMod.val_natCast_of_lt (by rw [hord]; omega), ZMod.val_zero] at hv
     omega
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · rw [run_unsigncryptOracle_eq schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23 toyKDF4 toyH1
-      yA 5 ct1 (by simp [ct1])]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · have : NeZero (schnorrDecodableGroups.order d23) :=
+      ⟨(schnorrDecodableGroups.prime_order d23).ne_zero⟩
+    rw [run_unsigncryptOracle_eq schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23 toyKDF4 toyH1
+      yA 5 ct1 (by simp [ct1]) (ZMod.val_lt raw1.r) (ZMod.val_lt raw1.s)]
     have hprotEq :
         (⟨BitString.ofList 4 ct1.ct,
           ((ct1.r : ℕ) : ZMod (schnorrDecodableGroups.order d23)),
@@ -782,15 +823,27 @@ private theorem d23_word_boundaries (m4 : BitString 4) :
     rw [hcomp]
     rfl
   · exact run_unsigncryptOracle_reject schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23 oracle _
-      5 { ct1 with s := 0 } (Or.inr (Or.inl (by simp)))
+      5 { ct1 with s := 0 } (by simp)
   · exact run_unsigncryptOracle_reject schnorrDecodableGroups .sdss2 (fun _ => 4) 8 d23 oracle _
-      5 { ct2 with r := 0 } (Or.inr (Or.inr (Or.inl ⟨rfl, by simp⟩)))
+      5 { ct2 with r := 0 } (by simp)
   · have his : schnorrDecodableGroups.isElem (d23, (5 : ℕ).bits) = false :=
       (schnorrDecodableGroups_isElem _).trans (by decide)
     exact run_unsigncryptOracle_reject schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23 oracle _
       5 ct1 (Or.inl his)
   · exact run_unsigncryptOracle_reject schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23 oracle _
-      5 { ct1 with ct := [true] } (Or.inr (Or.inr (Or.inr (by simp))))
+      5 { ct1 with ct := [true] } (by simp)
+  · refine ⟨fun h => ?_, by simp [ct1BadR, hord], ?_⟩
+    · have hr := congrArg SigncryptCiphertext.r h
+      dsimp only [ct1BadR] at hr
+      omega
+    · exact run_unsigncryptOracle_reject schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23 oracle _
+        5 ct1BadR (by simp [ct1BadR, hord])
+  · refine ⟨fun h => ?_, by simp [ct1BadS, hord], ?_⟩
+    · have hs := congrArg SigncryptCiphertext.s h
+      dsimp only [ct1BadS] at hs
+      omega
+    · exact run_unsigncryptOracle_reject schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23 oracle _
+        5 ct1BadS (by simp [ct1BadS, hord])
 
 /-- Toy word-level outsider one-time ROM IND-CPA adversary making bounded `.kdf`/`.hash` queries
 in `choose` and one bounded `.kdf` query in `guess`. -/

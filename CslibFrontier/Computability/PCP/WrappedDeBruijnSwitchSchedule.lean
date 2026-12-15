@@ -640,6 +640,12 @@ theorem exists_color_wrappedDeBruijnRoute_perm.{u}
   toFun w := Fin.snoc (Fin.cons 0 w) 0
   inj' := (Fin.snoc_left_injective 0).comp (Fin.cons_right_injective 0)
 
+/-- Removing both end bits from a gate word recovers its label. -/
+theorem tail_init_wrappedDeBruijnGateWord {n : ℕ} (g : Fin n → ZMod 2) :
+    Fin.tail (Fin.init (wrappedDeBruijnGateWord n g)) = g := by
+  change Fin.tail (Fin.init (Fin.snoc (Fin.cons 0 g) 0 : Fin (n + 2) → ZMod 2)) = g
+  rw [Fin.init_snoc, Fin.tail_cons]
+
 /-- Identify each input port by the edge bit from its gate. -/
 @[expose] def wrappedDeBruijnGateInputWord (n : ℕ) :
     ((Fin n → ZMod 2) × ZMod 2) ↪ (Fin (n + 2) → ZMod 2) where
@@ -678,10 +684,7 @@ theorem wrappedDeBruijnGateAt_eq_some_iff {n m : ℕ}
       exact fun hf => ⟨_, h.symm, hf⟩
     · exact fun h => nomatch h
   · rintro ⟨g, rfl, hg⟩
-    have hl : Fin.tail (Fin.init (wrappedDeBruijnGateWord n g)) = g := by
-      change Fin.tail (Fin.init (Fin.snoc (Fin.cons 0 g) 0 : Fin (n + 2) → ZMod 2)) = g
-      rw [Fin.init_snoc, Fin.tail_cons]
-    simp only [wrappedDeBruijnGateAt, hl, ite_true, hg]
+    simp only [wrappedDeBruijnGateAt, tail_init_wrappedDeBruijnGateWord, ite_true, hg]
 
 /-- Even a gate word carrying an AND gate is inactive one layer before the gates. -/
 private example :
@@ -924,25 +927,12 @@ theorem exists_wrappedDeBruijnCNF_gatePorts {n m : ℕ}
   let vertices : List Vertex := Finset.univ.toList
   let out : Vertex := ⟨wrappedDeBruijnGateWord n output, Fin.last _⟩
   obtain ⟨wire, gateAt, hcolor⟩ := exists_wrappedDeBruijnWireGateInstance_gatePorts gate supply hm
-  let gates := wrappedDeBruijnWireGateClauses vertices wire gateAt
-  let forceTrue (_ : Vertex) : Option (Bool → Bool → Bool) := some (fun _ _ => true)
-  let pin := wrappedDeBruijnWireGateClauses [out] (fun _ => none) forceTrue
-  have hlen := length_wrappedDeBruijnWireGateClauses_le vertices wire gateAt
-  have hpinLen := length_wrappedDeBruijnWireGateClauses_le [out] (fun _ => none) forceTrue
-  refine ⟨gates ++ pin, ?_, fun val => ?_⟩
-  · rw [List.length_append, Nat.add_mul]
-    exact Nat.add_le_add (by simpa [vertices] using hlen) hpinLen
-  have heval (color : Vertex → Bool) :
-      (wrappedDeBruijnCNFOfClauses (gates ++ pin)).eval color = true ↔
-        (∀ v, (wrappedDeBruijnWireGateInstance _ _ wire gateAt).Valid color v) ∧
-          color out = true := by
-    rw [show wrappedDeBruijnCNFOfClauses (gates ++ pin) =
-      wrappedDeBruijnCNFOfClauses gates ++ wrappedDeBruijnCNFOfClauses pin from List.map_append,
-      Cslib.Logic.PL.CNF.eval_append, Bool.and_eq_true]
-    dsimp only [gates, pin]
-    rw [eval_wrappedDeBruijnWireGateClauses_iff, eval_wrappedDeBruijnWireGateClauses_iff]
-    simp [vertices, forceTrue, wrappedDeBruijnWireGateInstance,
-      WrappedDeBruijnColoringInstance.Valid, wrappedDeBruijnWireAccepts]
+  refine ⟨wrappedDeBruijnWireGateClausesWithOutput vertices wire gateAt out, ?_, fun val => ?_⟩
+  · simpa [vertices] using
+      length_wrappedDeBruijnWireGateClausesWithOutput_le vertices wire gateAt out
+  have heval (color : Vertex → Bool) :=
+    eval_wrappedDeBruijnWireGateClausesWithOutput_iff vertices wire gateAt out color
+  simp only [vertices, Finset.mem_toList, Finset.mem_univ, true_implies] at heval
   constructor
   · rintro ⟨color, hlabels, hworks⟩
     obtain ⟨hvalid, hout⟩ := (heval color).mp hworks
