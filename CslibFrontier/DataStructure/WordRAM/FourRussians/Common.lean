@@ -11,6 +11,7 @@ module
 public import CslibFrontier.Computability.WordRAM.FourRussians.Lowering
 public import CslibFrontier.Computability.WordRAM.FourRussians.TableBuild
 import Cslib.Foundations.Data.Fin.Tuple
+import CslibFrontier.Computability.WordRAM.FourRussians.BankLowering
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
@@ -46,9 +47,10 @@ bodies (`initFullWordParamsCode`, `wrapAllocSpanBody`, `wrapInitPrefixBody`) ove
 ## Main results
 
 - `opEval_preserves_inside`, `toBaseCode_not_readsWidth`, `ExecRandAvoid.toExecRand`,
-  `ExecCodeDistAvoid.toExecCodeDist`, `ExecCodeDistAvoid.of_traceExec`: memory preservation,
-  width independence of `toBaseCode`, forgetful projections, and deterministic trace lifting
-  for write-avoiding execution.
+  `ExecCodeDistAvoid.toExecCodeDist`, `ExecCodeDistAvoid.of_traceExec`, `ExecCodeDistAvoid.op`,
+  `ExecCodeDistAvoid.const`, `ExecCodeDistAvoid.rand`: memory preservation, width independence of
+  `toBaseCode`, forgetful projections, deterministic trace lifting, and single-instruction
+  introduction rules for write-avoiding execution.
 - `bankSpanCode_execWithin`, `bankSpanCode_not_readsWidth`, `bankSpanCode_isRegOnly`:
   `bankSpanCode` computes `B.tableWords` and `B.scrWords` in `bankSpanTime qTab` steps using only
   register instructions (no memory writes or width reads).
@@ -59,8 +61,9 @@ bodies (`initFullWordParamsCode`, `wrapAllocSpanBody`, `wrapInitPrefixBody`) ove
   `compileMixedSubCode_not_readsWidth`: deterministic and distributional lowering (plus width
   independence) for memory-confined capped code.
 - `initFullWordParamsCode_execWithin`, `wrapAllocSpanBody_execWithin`,
-  `wrapInitPrefix_execWithin`: parameter-setup, allocation-span, and prefix-initialization lowering
-  lemmas.
+  `buildBankCode_sub_execBounded`, `wrapInitPrefix_execWithin`, `exists_fw_lower`: parameter-setup,
+  allocation-span, frame-instantiated bank-building, prefix-initialization, and shared `L = w`
+  lowering-context lemmas.
 -/
 
 public section
@@ -291,6 +294,47 @@ theorem ExecCodeDistAvoid.of_traceExec {lo hi w n : ℕ} {c : Code B r} {x y : D
     simp only [map_pure, ProbComp.eval_pure]
   have h2 : (pure (y, n) : ProbComp (Data r × ℕ)).expect (fun z => (z.2 : ℝ≥0∞)) = n := by
     simp only [ProbComp.expect_pure]
+  exact h1 ▸ h2 ▸ ExecCodeDistBy.of_execRand hr
+
+/-- Single deterministic operation instruction avoiding `[lo, hi)`. -/
+theorem ExecCodeDistAvoid.op {lo hi w : ℕ} {o : Op B r} {x y : Data r}
+    (hw : opWritesOutside lo hi o x) (he : o.eval w x = some y) :
+    ExecCodeDistAvoid lo hi w (.op o) x (PMF.pure y) 1 := by
+  have ht : TraceExec w (.op o) x y 1 (o.probes x) := TraceExec.op he
+  have hout : ∀ a ∈ Probe.writes (o.probes x), a < lo ∨ hi ≤ a := by
+    intro a ha
+    cases o with
+    | store _ _ =>
+      simp only [Op.probes, Probe.writes, Finset.union_empty, Finset.mem_singleton] at ha
+      exact ha ▸ hw
+    | const | copy | load | alu => simp only [Op.probes, Probe.writes, Finset.notMem_empty] at ha
+  simpa only [Nat.cast_one] using ExecCodeDistAvoid.of_traceExec ht hout
+
+/-- Single `const dst v` instruction avoiding `[lo, hi)`. -/
+theorem ExecCodeDistAvoid.const {lo hi w : ℕ} (dst : Fin r) (v : ℕ) {x : Data r}
+    (hf : Fits w v) :
+    ExecCodeDistAvoid (B := B) lo hi w (.op (.const dst v)) x (PMF.pure (x.set dst v)) 1 :=
+  ExecCodeDistAvoid.op trivial (by simp only [Op.eval, Data.put_of_fits hf])
+
+/-- Single `rand dst src` instruction avoiding `[lo, hi)`. -/
+theorem ExecCodeDistAvoid.rand {lo hi w : ℕ} {dst src : Fin r} {x : Data r}
+    (hf : Fits w (x.regs src)) :
+    ExecCodeDistAvoid (B := B) lo hi w (.rand dst src) x
+      ((ProbComp.unifFin (x.regs src)).eval.map fun k => x.set dst k.val) 1 := by
+  classical
+  let m0 : ProbComp (Data r) :=
+    (fun k : Fin (x.regs src + 1) => x.set dst k.val) <$> ProbComp.unifFin (x.regs src)
+  let m : ProbComp (Data r × ℕ) := (fun y : Data r => (y, 1)) <$> m0
+  have hr : ExecRandAvoid (B := B) lo hi w (.rand dst src) x m := by
+    refine _root_.Cslib.Program.ExecRand.op (I := avoidInstructionSet lo hi w B r)
+      (evalRand := evalGenericOpAvoid lo hi w) (o := .inr ⟨dst, src⟩) ?_
+    simp only [m0, evalGenericOpAvoid, evalGenericOp, hf, ↓reduceIte]
+    rfl
+  have h1 : (Prod.fst <$> m).eval =
+      ((ProbComp.unifFin (x.regs src)).eval.map fun k => x.set dst k.val) := by
+    simp only [Functor.map_map, ProbComp.eval_map, ProbComp.eval_unifFin, m, m0]
+  have h2 : m.expect (fun z => (z.2 : ℝ≥0∞)) = 1 := by
+    simp only [Functor.map_map, ProbComp.expect_map, Nat.cast_one, ProbComp.expect_const, m, m0]
   exact h1 ▸ h2 ▸ ExecCodeDistBy.of_execRand hr
 
 end Confinement
@@ -630,6 +674,11 @@ theorem subAuxRegs_eq_of {r_ds qTab mScr tabBase space' w Lc Lf : ℕ} (B : Bank
         (congrFun henv ⟨j.val - 5, h5⟩)
     · omega
   · exact (hz j (Nat.le_of_not_lt hj)).trans (subAuxRegs_of_ge B (Nat.le_of_not_lt hj)).symm
+
+/-- `subEnvReg` is injective on the `4 * qTab + 1` bank-environment indices. -/
+theorem subEnvReg_inj {r_ds qTab mScr : ℕ} :
+    Function.Injective (subEnvReg r_ds qTab mScr) :=
+  fun _ _ h => Fin.ext (Nat.add_left_cancel (congrArg Fin.val h))
 
 /-- `subScrReg` is injective on the active scratch indices. -/
 theorem subScrReg_inj {r_ds qTab mScr n : ℕ} (hn : n ≤ mScr) :
@@ -1228,6 +1277,45 @@ theorem wrapAllocSpanBody_execWithin {F : MixedOpFamily} {r_ds k_init qTab mScr 
     Data.extend_regs_of_eq (Fin.castAdd_injective _ _) y₄ _ (P.initParams j) _ rfl]
   exact hy₄p j
 
+/-- Execute `buildBankCode` on the canonical auxiliary register frame (`subEnvReg`, `subBaseReg`,
+`subLcReg`, `subLfReg`, `subWReg`, and `subScrReg`). -/
+theorem buildBankCode_sub_execBounded {qTab r_ds mScr w tabBase Lc Lf : ℕ}
+    (B : BankSpec qTab) (hmB : B.buildScr ≤ mScr)
+    {x : Data (r_ds + subAuxCount qTab mScr)}
+    (hw0 : B.w₀ ≤ w) (hfit_ext : Fits w (tabBase + B.extraWords Lc Lf))
+    (hprog : ∀ t, (B.prog t).length ≤ 2 ^ w)
+    (hBase : x.regs (subBaseReg r_ds qTab mScr) = tabBase)
+    (hLc : x.regs (subLcReg r_ds qTab mScr) = Lc)
+    (hLf : x.regs (subLfReg r_ds qTab mScr) = Lf)
+    (hW : x.regs (subWReg r_ds qTab mScr) = w)
+    (hzero : ∀ a, tabBase + B.tableWords Lc Lf ≤ a → a < tabBase + B.extraWords Lc Lf →
+      x.mem a = 0) :
+    ∃ y, ExecBounded w (tabBase + B.extraWords Lc Lf)
+        (buildBankCode B (subEnvReg r_ds qTab mScr) (subBaseReg r_ds qTab mScr)
+          (subLcReg r_ds qTab mScr) (subLfReg r_ds qTab mScr) (subWReg r_ds qTab mScr)
+          (subScrReg r_ds qTab mScr hmB)) x y (B.buildTime Lc Lf) ∧
+      y.regs ∘ subEnvReg r_ds qTab mScr = (B.bank tabBase w Lc Lf).env ∧
+      (B.bank tabBase w Lc Lf).Rep y.mem ∧
+      (∀ a, tabBase + B.tableWords Lc Lf ≤ a → a < tabBase + B.extraWords Lc Lf → y.mem a = 0) ∧
+      (∀ a, a < tabBase ∨ tabBase + B.extraWords Lc Lf ≤ a → y.mem a = x.mem a) ∧
+      y.regs (subBaseReg r_ds qTab mScr) = tabBase ∧ y.regs (subLcReg r_ds qTab mScr) = Lc ∧
+      y.regs (subLfReg r_ds qTab mScr) = Lf ∧ y.regs (subWReg r_ds qTab mScr) = w ∧
+      ∀ reg, (∀ u, subEnvReg r_ds qTab mScr u ≠ reg) →
+        (∀ j, subScrReg r_ds qTab mScr hmB j ≠ reg) → y.regs reg = x.regs reg := by
+  have hlt (k : ℕ) (hk : k < 5) : r_ds + k < r_ds + 5 := Nat.add_lt_add_left hk r_ds
+  exact buildBankCode_execBounded B (subEnvReg r_ds qTab mScr) (subBaseReg r_ds qTab mScr)
+    (subLcReg r_ds qTab mScr) (subLfReg r_ds qTab mScr) (subWReg r_ds qTab mScr)
+    (subScrReg r_ds qTab mScr hmB) hw0 hfit_ext hprog subEnvReg_inj (subScrReg_inj hmB)
+    (fun u j => (subScr_ne_env hmB j u).symm)
+    (fun u => ⟨(sub_lt5_ne_env (hlt 2 (by decide)) u).symm,
+      (sub_lt5_ne_env (hlt 0 (by decide)) u).symm, (sub_lt5_ne_env (hlt 1 (by decide)) u).symm,
+      (sub_lt5_ne_env (hlt 3 (by decide)) u).symm⟩)
+    (fun j => ⟨(sub_lt5_ne_scr hmB (hlt 2 (by decide)) j).symm,
+      (sub_lt5_ne_scr hmB (hlt 0 (by decide)) j).symm,
+      (sub_lt5_ne_scr hmB (hlt 1 (by decide)) j).symm,
+      (sub_lt5_ne_scr hmB (hlt 3 (by decide)) j).symm⟩)
+    hBase hLc hLf hW hzero
+
 private theorem wrapInitPrefix_bank {qTab r_ds mScr w base space' Lc Lf : ℕ}
     (B : BankSpec qTab) (hmB : B.buildScr ≤ mScr)
     {x₁ : Data (r_ds + subAuxCount qTab mScr)}
@@ -1249,18 +1337,9 @@ private theorem wrapInitPrefix_bank {qTab r_ds mScr w base space' Lc Lf : ℕ}
       x₂.regs (subLfReg r_ds qTab mScr) = Lf ∧ x₂.regs (subWReg r_ds qTab mScr) = w ∧
       ∀ reg, (∀ u, subEnvReg r_ds qTab mScr u ≠ reg) →
         (∀ j, subScrReg r_ds qTab mScr hmB j ≠ reg) → x₂.regs reg = x₁.regs reg := by
-  have hlt (k : ℕ) (hk : k < 5 := by decide) : r_ds + k < r_ds + 5 := Nat.add_lt_add_left hk r_ds
   obtain ⟨x₂, hx₂, henv₂, hrep₂, hz₂, hout₂, hb₂, hlc₂, hlf₂, hw₂, hpres₂⟩ :=
-    buildBankCode_execBounded B (subEnvReg r_ds qTab mScr) (subBaseReg r_ds qTab mScr)
-      (subLcReg r_ds qTab mScr) (subLfReg r_ds qTab mScr) (subWReg r_ds qTab mScr)
-      (subScrReg r_ds qTab mScr hmB) hw0 (by fits) hprog
-      (fun _ _ h => Fin.ext (Nat.add_left_cancel (congrArg Fin.val h))) (subScrReg_inj hmB)
-      (fun _ j => (subScr_ne_env hmB j _).symm)
-      (fun u => ⟨(sub_lt5_ne_env (hlt 2) u).symm, (sub_lt5_ne_env (hlt 0) u).symm,
-        (sub_lt5_ne_env (hlt 1) u).symm, (sub_lt5_ne_env (hlt 3) u).symm⟩)
-      (fun j => ⟨(sub_lt5_ne_scr hmB (hlt 2) j).symm, (sub_lt5_ne_scr hmB (hlt 0) j).symm,
-        (sub_lt5_ne_scr hmB (hlt 1) j).symm, (sub_lt5_ne_scr hmB (hlt 3) j).symm⟩)
-      hBase hLc hLf hW (fun a ha1 ha2 => hzero a (by omega) (by omega))
+    buildBankCode_sub_execBounded B hmB hw0 (by fits) hprog hBase hLc hLf hW
+      (fun a ha1 ha2 => hzero a (by omega) (by omega))
   refine ⟨x₂, hx₂.toExecWithin, henv₂, hrep₂, fun a ha1 ha2 => ?_, fun a ha => ?_, hb₂, hlc₂,
     hlf₂, hw₂, hpres₂⟩
   · by_cases ha_ext : a < base + B.extraWords Lc Lf
@@ -1399,6 +1478,50 @@ theorem wrapInitPrefix_execWithin {F : MixedOpFamily} {r_ds k_init qTab mScr : �
     hpres₃ hm₅ hp₅ hz₅
   refine ⟨y₄, ?_, hy₄m ▸ hrep₂, hy₄_bd, hy₄b, hy₄f, hy₄p, hy₄m ▸ hz₂, hy₄m ▸ hmod₂⟩
   exact heq ▸ (hx₂.seq (hx₃.seq (hx₄.seq (hy₄.seq hx₅.toExecWithin)))).mono (by omega)
+
+/-- Shared full-word `L = w` lowering context construction parameterized by `buildOff`
+(constant overhead added to `buildTime 0 w + bankSpanTime qTab + mScr`). -/
+theorem exists_fw_lower (F : MixedOpFamily) (hfull : ∀ j, FullWordFriendly (F.friendly j))
+    (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) (buildOff : ℕ) :
+    ∃ (qTab nScr K₀ w₀ : ℕ) (L : MixedSubLower F qTab nScr K₀ 1 w₀)
+      (mScr C_bd wMin : ℕ) (_ : L.B.buildScr ≤ mScr) (_ : 1 ≤ mScr) (_ : nScr ≤ mScr),
+      1 ≤ C_bd ∧ (∀ w, L.B.tableWords 0 w ≤ L.B.extraWords 0 w) ∧
+      (∀ {w M : ℕ}, w ≤ logWidth Cw M →
+        ((L.B.extraWords 0 w : ℕ) : ℝ) ≤ (C_bd : ℝ) * (max M 1 : ℝ) ^ δ ∧
+        ((L.B.buildTime 0 w + bankSpanTime qTab + mScr + buildOff : ℕ) : ℝ) ≤
+          (C_bd : ℝ) * (max M 1 : ℝ) ^ δ) ∧
+      ∀ {w : ℕ}, wMin ≤ w → w₀ ≤ w ∧ L.B.w₀ ≤ w ∧ ∀ t, (L.B.prog t).length ≤ 2 ^ w := by
+  let ε : ℝ := min δ 1 / (max Cw 1 : ℕ)
+  have hε : 0 < ε := div_pos (lt_min hδ zero_lt_one) (by positivity)
+  obtain ⟨L₀, ha1⟩ := F.exists_lowering_widthOne StorageBackend.wordAligned hfull hε
+  obtain ⟨C_sum, hsum⟩ := L₀.size_bound
+  let B := mixedBankSpec L₀
+  let mScr := max B.buildScr L₀.nScr
+  have hmB : B.buildScr ≤ mScr := le_max_left _ _
+  have hm1 : 1 ≤ mScr := Nat.le_trans (by decide : 1 ≤ 16) ((Nat.le_add_left 16 _).trans hmB)
+  let L : MixedSubLower F L₀.qTab L₀.nScr L₀.K 1 L₀.w₀ := ⟨B, L₀.emitOp,
+    L₀.not_readsWidth, fun bank env i rk rx dst scr d v ho hc hok hrep haw' =>
+      L₀.execBounded bank env i rk rx dst scr d v ho (by
+        rw [hc]
+        exact funext fun t => (L₀.subCap_eq _ _ t).symm)
+        hok hrep (by simpa only [ha1, one_mul] using haw')⟩
+  let extraBuild := bankSpanTime L₀.qTab + mScr + buildOff
+  let C₀ := 2 * C_sum + B.buildCostConst * (C_sum + 1) + extraBuild
+  have hc1 : 1 ≤ 3 * (C₀ + 1) := by omega
+  have hbd := sum_pow_bound_extra_build L₀ hsum extraBuild
+  refine ⟨L₀.qTab, L₀.nScr, L₀.K, L₀.w₀, L, mScr, 3 * (C₀ + 1), mixedWMin L₀, hmB, hm1,
+    le_max_right _ _, hc1, fun _ => Nat.le_add_right _ _, fun {w M} hw_log => ?_,
+    fun {w} hwm => ?_⟩
+  · obtain ⟨hex_bd, hbd_bd⟩ := hbd 0 w
+    have hstep {y : ℕ} (hy : (y : ℝ) ≤ (C₀ : ℝ) * (1 + (2 : ℝ) ^ (ε * w))) :
+        (y : ℝ) ≤ ((3 * (C₀ + 1) : ℕ) : ℝ) * (max M 1 : ℝ) ^ δ :=
+      bound_of_logWidth hδ hw_log (hy.trans (mul_le_mul_of_nonneg_right
+        (by exact_mod_cast Nat.le_succ C₀) (by positivity)))
+    exact ⟨hstep (by simpa only [L, B, ε, Nat.mul_zero, pow_zero] using hex_bd),
+      hstep (by simpa only [L, B, C₀, extraBuild, ε, Nat.mul_zero, pow_zero,
+        Nat.add_assoc] using hbd_bd)⟩
+  · obtain ⟨hw0, hw0B, _, hprog⟩ := mixedWMin_bounds L₀ hwm
+    exact ⟨hw0, hw0B, hprog⟩
 
 /-! ## Inline Non-Vacuous Sanity Checks -/
 
