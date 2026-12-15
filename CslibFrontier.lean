@@ -4239,6 +4239,7 @@ public import CslibFrontier.Foundations.Combinatorics.WeightedCut.MinCutBetween
 public import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Map
 public import CslibFrontier.Crypto.Protocols.DAP.VIDPF
 public import CslibFrontier.Computability.WordRAM.Glue
+public import CslibFrontier.GameTheory.Debate.SAT.Witness
 public import CslibFrontier.Foundations.Data.Finsupp.Interval
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.PatersonZwick.ThetaGap
 public import CslibFrontier.Logics.Propositional.Resolution.SpaceWidth
@@ -19830,6 +19831,7 @@ public import CslibFrontier.Algorithms.LinearAlgebra.ParamGainCertificate
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.SOPLCollapse
 public import CslibFrontier.Foundations.Quantum.Algebra.FamApprox
 public import CslibFrontier.Computability.PCP.TwoProverGame.CHSHRigidity
+public import CslibFrontier.GameTheory.Debate.SAT.Swap
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Source
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SliceRestriction
 public import CslibFrontier.MachineLearning.PACLearning.OneInclusionGraph
