@@ -799,9 +799,10 @@ theorem inv_order_sub_le_advantage_signcryptROMGame_zeroKey (F : PrimeOrderGroup
       · simp
       · intro x hx
         by_cases hsup : x ∈ (ProbComp.eval (F.sampleExp n d)).support
-        · simp [show (x : ZMod (F.order d)) ≠ 0 from fun hz =>
+        · have hne : (x : ZMod (F.order d)) ≠ 0 := fun hz =>
             hx (by simpa [ZMod.val_natCast_of_lt (F.lt_order_of_mem_support_sampleExp hsup)]
-              using congrArg ZMod.val hz)]
+              using congrArg ZMod.val hz)
+          simp only [hne, decide_false, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, mul_zero]
         · simp [not_not.mp ((PMF.mem_support_iff _ _).not.mp hsup)]
     rw [show u.succProbability = (F.order d : ℝ≥0)⁻¹ by simp [u, Game.succProbability, ZMod.card],
       Game.succProbability, hg0] at hle
