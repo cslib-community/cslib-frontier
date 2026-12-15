@@ -80,7 +80,8 @@ theorem IsOraclePPTOn.simulate_guardedQueries {Operation α β : Type} [Decidabl
     IsOraclePPTOn input output (fun a => ProbOracleComp.simulate
       (fun req => if valid (a, req) then ProbOracleComp.query (encode (a, req)) else pure [])
       (program a)) := by
-  obtain ⟨hfinite, k, Control, hfiniteC, machine, c, d, hrealize⟩ := hprogram
+  have hfinite : Finite Operation := hprogram.finite_operations
+  obtain ⟨k, Control, hfiniteC, machine, c, d, hrealize⟩ := hprogram.exists_halting_polyClock
   let _ := hfinite
   let _ := hfiniteC
   let requestEncoding := encProd operationEncoding encBits
@@ -112,7 +113,7 @@ theorem IsOraclePPTOn.simulate_guardedQueries {Operation α β : Type} [Decidabl
     congr 1
     funext req
     by_cases h : valid (a, req) <;> simp [capped, handler, h]
-  rw [hstep, ProbOracleComp.runWith_simulate, ← hrealize a State _ s,
-    ← ProbOracleComp.runWith_simulate, ProbOracleComp.simulate_map]
+  rw [hstep, ProbOracleComp.runWith_simulate, ← (hrealize a State _ s).1,
+    ← ProbOracleComp.runWith_map, ← ProbOracleComp.runWith_simulate, ProbOracleComp.simulate_map]
 
 end Cslib.Probability
