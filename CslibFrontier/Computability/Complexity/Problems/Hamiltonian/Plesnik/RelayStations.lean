@@ -181,18 +181,12 @@ theorem relayStationPoint_fits (F : Formula n) (station : Fin (relayNames F).len
     let p := relayStationPoint F station exit
     0 ≤ p.1 ∧ p.1 ≤ (47 * (6 * F.length + 1) : ℕ) ∧
       0 ≤ p.2 ∧ p.2 ≤ (60 * F.length : ℕ) := by
-  obtain ⟨j, _, hj⟩ := List.mem_flatMap.mp (List.getElem_mem station.isLt)
-  obtain ⟨o, ho, he⟩ := List.mem_map.mp hj
-  have ho' : o ∈ orderAt F (j.val + 1) := by
-    unfold serpent at ho
-    split at ho <;> simpa using ho
-  have hcol : j.val < 6 * F.length + 1 := by
-    have h := j.isLt
-    simp only [columns_eq F] at h
-    omega
-  have hlane := List.idxOf_lt_length_of_mem ho'
-  rw [orderAt_length] at hlane
-  simp only [relayStationPoint, ← he, relayPoint, laneHeight]
+  obtain ⟨j, lane, rfl⟩ := relayId_exists_lane F station
+  dsimp only
+  rw [relayStationPoint_atLane]
+  have hcol : j.val < 2 * (3 * F.length) + 1 := (columns_eq F) ▸ j.isLt
+  have hlane : lane.val < 3 * F.length := (orderAt_length F _) ▸ lane.isLt
+  simp only [relayPoint, laneHeight]
   split <;> omega
 
 end Cslib.Complexity.Plesnik.Layout
