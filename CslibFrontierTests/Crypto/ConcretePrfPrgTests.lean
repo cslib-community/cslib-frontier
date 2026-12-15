@@ -1692,9 +1692,16 @@ example (adversary : Distinguisher) :
   refine ⟨h1, h2, h3, ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, fun B hB => hctrl₁ 0 B adversary hB, hconc⟩,
     ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, fun B hB => hctrl₂ 0 B adversary hB⟩⟩
 
-/-- Concrete checks for linear `listDot` / `uniformList` parity-check primitives and
-`syndromeImageFinset` compression bounds on `evenWeightCode`. -/
+/-- Concrete checks for reduction PPT certificates, linear `listDot` / `uniformList` parity-check
+primitives, and `syndromeImageFinset` compression bounds on `evenWeightCode`. -/
 example :
+    IsPPT encBool (truncateDistinguisher (fun _ => 1) (parityCheckDistinguisher evenCheck)) ∧
+    IsPPT encBool
+      (appendBlocksDistinguisher (evenWeightCode.truncate (fun _ => 1)) zero1Code
+        (parityCheckDistinguisher evenCheck)) ∧
+    IsPPT encBool
+      (multiHybridDistinguisher (evenWeightCode.truncate (fun _ => 1)) (fun _ => 2)
+        (parityCheckDistinguisher evenCheck)) ∧
     IsPPT encBool (parityCheckDistinguisher evenCheck) ∧
     BitString.listDot (evenCheck 0) (BitString.listXor 2 [evenWeightCode.column 0 0 [true]]) =
       false ∧
@@ -1729,7 +1736,17 @@ example :
   have hmap : (BitString.uniformList 2).map (BitString.listDot (evenCheck 0)) =
       PMF.uniformOfFintype Bool :=
     map_listDot_uniformList (by simp [evenCheck]) (by simp [evenCheck])
-  refine ⟨isPPT_parityCheckDistinguisher hv, ?_, ?_, hsupp,
+  have hadv : IsPPT encBool (parityCheckDistinguisher evenCheck) :=
+    isPPT_parityCheckDistinguisher hv
+  have hlen :
+      ComputableInPolyTime (evenWeightCode.truncate (fun _ => 1)).length encUnary encUnary := by
+    unfold RegularCode.length RegularCode.truncate
+    fun_prop
+  refine ⟨isPPT_truncateDistinguisher (by fun_prop) hadv,
+    isPPT_appendBlocksDistinguisher hlen isEfficient_zero1Code hadv,
+    isPPT_multiHybridDistinguisher (isEfficient_evenWeightCode.truncate (by fun_prop))
+      (by fun_prop) hadv,
+    hadv, ?_, ?_, hsupp,
     mem_syndromeImageFinset_of_mem_support hsupp, ?_,
     isPPT_bruteForceDistinguisher isEfficient_evenWeightCode hpoly,
     le_advantage_bruteForceDistinguisher evenWeightCode 0,

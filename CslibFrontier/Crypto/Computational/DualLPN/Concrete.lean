@@ -15,6 +15,7 @@ public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.Hybrid.Sequence
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Foundations.Data.BitString.List.Dot
+import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.EncLen
@@ -61,21 +62,27 @@ Equips regular-noise dual LPN (`CslibFrontier.Crypto.Computational.DualLPN`,
 
 * `Cslib.Crypto.RegularCode.isPPTOn_syndromeSample`: uniform strict-PPT sampling for efficient
   `RegularCode`s.
-* `Cslib.Crypto.RegularCode.advantage_truncateDistinguisher_eq`,
+* `Cslib.Crypto.RegularCode.isPPT_truncateDistinguisher`,
+  `Cslib.Crypto.RegularCode.advantage_truncateDistinguisher_eq`,
   `Cslib.Crypto.RegularCode.exists_withinDistinguisherControl_truncate`,
   `Cslib.Crypto.RegularCode.exists_indistinguishableWithin_truncate`,
-  `Cslib.Crypto.RegularCode.DualLPN.truncate`: exact advantage identity, finite-control lift,
-  concrete security transfer, and asymptotic `DualLPN` closure under truncation.
-* `Cslib.Crypto.RegularCode.advantage_appendBlocksDistinguisher_eq`,
+  `Cslib.Crypto.RegularCode.DualLPN.truncate`: polynomial-time efficiency witness, exact
+  advantage identity, finite-control lift, concrete security transfer, and asymptotic `DualLPN`
+  closure under truncation.
+* `Cslib.Crypto.RegularCode.isPPT_appendBlocksDistinguisher`,
+  `Cslib.Crypto.RegularCode.advantage_appendBlocksDistinguisher_eq`,
   `Cslib.Crypto.RegularCode.exists_withinDistinguisherControl_appendBlocks`,
   `Cslib.Crypto.RegularCode.exists_indistinguishableWithin_appendBlocks`,
-  `Cslib.Crypto.RegularCode.DualLPN.appendBlocks`: exact advantage identity, finite-control lift,
-  concrete security transfer, and asymptotic `DualLPN` closure under appending efficient blocks.
-* `Cslib.Crypto.RegularCode.advantage_multiHybridDistinguisher_eq`,
+  `Cslib.Crypto.RegularCode.DualLPN.appendBlocks`: polynomial-time efficiency witness, exact
+  advantage identity, finite-control lift, concrete security transfer, and asymptotic `DualLPN`
+  closure under appending efficient blocks.
+* `Cslib.Crypto.RegularCode.isPPT_multiHybridDistinguisher`,
+  `Cslib.Crypto.RegularCode.advantage_multiHybridDistinguisher_eq`,
   `Cslib.Crypto.RegularCode.exists_withinDistinguisherControl_multiHybrid`,
   `Cslib.Crypto.RegularCode.exists_indistinguishableWithin_multiDualLPN`,
-  `Cslib.Crypto.RegularCode.DualLPN.multiDualLPN`: hybrid advantage identity, finite-control lift,
-  concrete `dyadicSize (k n)` transfer, and asymptotic `MultiDualLPN` closure.
+  `Cslib.Crypto.RegularCode.DualLPN.multiDualLPN`: polynomial-time efficiency witness, hybrid
+  advantage identity, finite-control lift, concrete `dyadicSize (k n)` transfer, and asymptotic
+  `MultiDualLPN` closure.
 * `Cslib.Crypto.RegularCode.listDot_listXor_eq_false`,
   `Cslib.Crypto.RegularCode.map_listDot_uniformList`,
   `Cslib.Crypto.RegularCode.isPPT_parityCheckDistinguisher`,
@@ -173,6 +180,15 @@ theorem eval_syndromeSample_truncate (C : RegularCode) (m' : ℕ → ℕ) {n : �
     (adversary : Distinguisher) : Distinguisher :=
   fun n word => adversary n (word.take (m' n))
 
+/-- `truncateDistinguisher m' adversary` is uniform strict PPT whenever `m'` and `adversary` are.
+-/
+theorem isPPT_truncateDistinguisher {m' : ℕ → ℕ}
+    (hm' : ComputableInPolyTime m' encUnary encUnary)
+    {adversary : Distinguisher} (hadversary : IsPPT encBool adversary) :
+    IsPPT encBool (truncateDistinguisher m' adversary) := by
+  have _ := hadversary.on
+  realize_ppt [truncateDistinguisher]
+
 /-- Exact `1:1` advantage identity between `C.truncate m'` and `C` via `truncateDistinguisher`
 whenever `m' n ≤ C.length n`. -/
 theorem advantage_truncateDistinguisher_eq (C : RegularCode) (m' : ℕ → ℕ)
@@ -245,10 +261,8 @@ theorem DualLPN.truncate {C : RegularCode} (hLPN : C.DualLPN) {m' : ℕ → ℕ}
     (hm' : ComputableInPolyTime m' encUnary encUnary) (hle : ∀ n, m' n ≤ C.length n) :
     (C.truncate m').DualLPN := by
   intro adversary hadversary
-  have hred : IsPPT encBool (truncateDistinguisher m' adversary) := by
-    have _ := hadversary.on
-    realize_ppt [truncateDistinguisher]
-  have hadv := hLPN (truncateDistinguisher m' adversary) hred
+  have hadv := hLPN (truncateDistinguisher m' adversary)
+    (isPPT_truncateDistinguisher hm' hadversary)
   negligible using fun n => (advantage_truncateDistinguisher_eq C m' adversary (hle n)).le
 
 /-! ### Block-additive extension reduction -/
@@ -335,34 +349,6 @@ theorem eval_syndromeSample_appendBlocks (C₁ C₂ : RegularCode) {n : ℕ}
       simp [List.getElem_map, List.getElem_zipIdx, ho₁len]
   rw [hzip, listXor_append, hlen]
 
-private theorem uniformList_map_listXor_pair (m : ℕ) (pad : List Bool) :
-    (BitString.uniformList m).map (fun word => BitString.listXor m [word, pad]) =
-      BitString.uniformList m := by
-  let f : List Bool → List Bool := fun w => if w.length = m then BitString.listXor m [w, pad] else w
-  have hf_len : ∀ w, (f w).length = w.length := by
-    intro w
-    dsimp only [f]
-    split_ifs with hw
-    · simp [BitString.length_listXor, hw]
-    · rfl
-  have hf_inv : Function.Involutive f := by
-    intro w
-    dsimp only [f]
-    by_cases hw : w.length = m
-    · have hlen : (BitString.listXor m [w, pad]).length = m := BitString.length_listXor _ _
-      simp only [hw, ↓reduceIte, hlen]
-      rw [BitString.listXor_pair_comm m (BitString.listXor m [w, pad]) pad,
-        BitString.listXor_pair_comm m w pad]
-      exact BitString.listXor_pair_self_left_of_length pad hw
-    · simp [hw]
-  have hmap : (BitString.uniformList m).map (fun word => BitString.listXor m [word, pad]) =
-      (BitString.uniformList m).map f := by
-    refine PMF.map_congr_on_support _ _ _ fun w hw => ?_
-    have hwlen : w.length = m := BitString.length_of_mem_support_uniformList hw
-    simp [f, hwlen]
-  rw [hmap]
-  exact BitString.uniformList_map_of_bijective f hf_inv.bijective hf_len m
-
 /-- Reduction distinguisher against `C₁` from a distinguisher against `C₁.appendBlocks C₂`:
 samples an independent `C₂` regular syndrome `y₂` and XORs it with the challenge. -/
 @[expose] noncomputable def appendBlocksDistinguisher (C₁ C₂ : RegularCode)
@@ -370,6 +356,16 @@ samples an independent `C₂` regular syndrome `y₂` and XORs it with the chall
   fun n word => do
     let y₂ ← C₂.syndromeSample n
     adversary n (BitString.listXor (C₁.length n) [word, y₂])
+
+/-- `appendBlocksDistinguisher C₁ C₂ adversary` is uniform strict PPT whenever `C₁.length` is
+polynomial-time computable, `C₂` is efficient, and `adversary` is uniform strict PPT. -/
+theorem isPPT_appendBlocksDistinguisher {C₁ C₂ : RegularCode}
+    (hlen₁ : ComputableInPolyTime C₁.length encUnary encUnary) (hC₂ : C₂.IsEfficient)
+    {adversary : Distinguisher} (hadversary : IsPPT encBool adversary) :
+    IsPPT encBool (appendBlocksDistinguisher C₁ C₂ adversary) := by
+  have _ := isPPTOn_syndromeSample hC₂
+  have _ := hadversary.on
+  realize_ppt [appendBlocksDistinguisher]
 
 /-- Exact `1:1` advantage identity between `C₁.appendBlocks C₂` and `C₁` via
 `appendBlocksDistinguisher` whenever `C₂` matches `C₁` in block depth and syndrome length. -/
@@ -413,7 +409,7 @@ theorem advantage_appendBlocksDistinguisher_eq (C₁ C₂ : RegularCode)
               (fun w => BitString.listXor (C₁.length n) [w, y₂])).bind
                 (fun w => ProbComp.eval (adversary n w)) := by
           refine congrArg (ProbComp.eval (C₂.syndromeSample n)).bind (funext fun y₂ => ?_)
-          rw [uniformList_map_listXor_pair]
+          rw [BitString.uniformList_map_listXor]
       _ = (BitString.uniformList (C₁.length n)).bind fun w =>
             ProbComp.eval (appendBlocksDistinguisher C₁ C₂ adversary n w) := by
           simp only [appendBlocksDistinguisher, ProbComp.eval_bind, PMF.bind_map,
@@ -475,11 +471,8 @@ theorem DualLPN.appendBlocks {C₁ C₂ : RegularCode} (hLPN : C₁.DualLPN)
     (hdepth : ∀ n, C₂.blockDepth n = C₁.blockDepth n) (hlen : ∀ n, C₂.length n = C₁.length n) :
     (C₁.appendBlocks C₂).DualLPN := by
   intro adversary hadversary
-  have _ := isPPTOn_syndromeSample hC₂
-  have hred : IsPPT encBool (appendBlocksDistinguisher C₁ C₂ adversary) := by
-    have _ := hadversary.on
-    realize_ppt [appendBlocksDistinguisher]
-  have hadv := hLPN (appendBlocksDistinguisher C₁ C₂ adversary) hred
+  have hadv := hLPN (appendBlocksDistinguisher C₁ C₂ adversary)
+    (isPPT_appendBlocksDistinguisher hlen₁ hC₂ hadversary)
   negligible using fun n =>
     (advantage_appendBlocksDistinguisher_eq C₁ C₂ adversary (hdepth n) (hlen n)).le
 
@@ -527,6 +520,17 @@ structure. -/
     let back ← OracleComp.replicate (if split < k n then k n - split - 1 else 0)
       (C.syndromeSample n)
     adversary n (if split < k n then encList encBits (front ++ challenge :: back) else [])
+
+/-- `multiHybridDistinguisher C k adversary` is uniform strict PPT whenever `C` is efficient and
+`k` and `adversary` are polynomial-time / uniform strict PPT. -/
+theorem isPPT_multiHybridDistinguisher {C : RegularCode} {k : ℕ → ℕ}
+    (hC : C.IsEfficient) (hk : ComputableInPolyTime k encUnary encUnary)
+    {adversary : Distinguisher} (hadversary : IsPPT encBool adversary) :
+    IsPPT encBool (multiHybridDistinguisher C k adversary) := by
+  have _ := hC.length
+  have _ := isPPTOn_syndromeSample hC
+  have _ := hadversary.on
+  realize_ppt [multiHybridDistinguisher]
 
 private theorem succProbability_hybrid_average_fallback (games : ℕ → Game) (fallback : Game)
     (hops capacity : ℕ) [NeZero capacity] (hle : hops ≤ capacity) :
