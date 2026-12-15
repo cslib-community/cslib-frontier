@@ -16,7 +16,6 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Security, Sharpness, and Attacks for Counter Mode
@@ -251,8 +250,7 @@ private theorem ctrTypedWrapAround_eval {n : ℕ} {Key : Type} [Fintype Key] [No
     have := congrFun h ⟨0, hn⟩
     simp at this
   cases b
-  · have hlenM : (List.replicate (2 ^ n + 1) (0 : BitString n)).length = 2 ^ n + 1 := by simp
-    have hzipLen :
+  · have hzipLen :
         (ctrEncryptBlocks (F k) ctrModCounter iv (List.replicate (2 ^ n + 1) 0)).length =
           2 ^ n + 1 := by simp
     have hhead :
@@ -847,8 +845,7 @@ theorem queriesSatisfy_ctrZeroBlockAdversary (n : ℕ) (aux : List Bool) :
     List.length_replicate, Nat.succ_mul]
   omega
 
-private theorem ctrWordKeystream_zeroFamily (n : ℕ) (k iv : List Bool) (_hk : k.length = n)
-    (blocks : ℕ) :
+private theorem ctrWordKeystream_zeroFamily (n : ℕ) (k iv : List Bool) (blocks : ℕ) :
     ctrWordKeystream ctrZeroKeystreamFamily n k iv blocks = List.replicate (blocks * n) false := by
   induction blocks with
   | zero => simp [ctrWordKeystream]
@@ -869,8 +866,7 @@ private theorem eval_ctrZeroBlockAdversary_eq {n : ℕ} (hn : 1 ≤ n) (bit : Bo
     dropDelimited_delimit_append]
   have hvalid : blockPairValid n (List.replicate n false) (List.replicate n true) = true := by
     simp [blockPairValid]
-  refine pmf_bind_eq_pure_of_support _ _ _ fun k hk => ?_
-  have hkLen := BitString.length_of_mem_support_uniformList hk
+  refine pmf_bind_eq_pure_of_support _ _ _ fun k _ => ?_
   simp only [hvalid, ↓reduceIte, ctrWordEncrypt, ivStreamEncrypt, ivModeEncrypt,
     ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, BitString.eval_sampleList,
     PMF.map_bind, PMF.pure_map]
@@ -881,7 +877,7 @@ private theorem eval_ctrZeroBlockAdversary_eq {n : ℕ} (hn : 1 ≤ n) (bit : Bo
   have hzipLen : (List.zipWith xor (List.replicate n false)
       (if bit then List.replicate n true else List.replicate n false)).length = n := by
     cases bit <;> simp
-  rw [hdiv, ctrWordKeystream_zeroFamily n k iv hkLen 1, one_mul,
+  rw [hdiv, ctrWordKeystream_zeroFamily n k iv 1, one_mul,
     List.take_of_length_le (by rw [List.length_append, hivLen, hzipLen]; omega),
     List.drop_append, List.drop_eq_nil_of_le hivLen.le, List.nil_append, hivLen,
     Nat.sub_self, List.drop_zero]
