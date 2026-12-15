@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentLiftCert
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Link
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.LinkSemantics
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Link
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
