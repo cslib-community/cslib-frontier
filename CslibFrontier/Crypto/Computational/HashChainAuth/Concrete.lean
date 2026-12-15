@@ -7,15 +7,14 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
+public import CslibFrontier.Computability.Probabilistic.ControlTime.PreparePost
 public import CslibFrontier.Crypto.Computational.HashChainAuth
+public import CslibFrontier.Crypto.Computational.OneWay.Control
 public import CslibFrontier.Crypto.Computational.OneWay.IterateCounterexample
-public import CslibFrontier.Crypto.Computational.SecondPreimageResistant.Concrete
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Computational.OneWay.Normalize
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.InversePolynomial
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -27,31 +26,29 @@ Concrete finite-resource bounds, finite-control lifting, sharpness lower bounds,
 `OneWay`-vs-`OneWayPermutation` counterexamples for Lamport / S/KEY hash-chain authentication
 (`CslibFrontier.Crypto.Computational.HashChainAuth`, [BonehShoup2023], Section 13.4.1):
 
-1. **Finite-control one-wayness (`WithinInversionControl`, `oneWay_of_controlWithin`,
-   `oneWayPermutation_of_controlWithin`):** specializes `ControlTime.WithinControlProfile` to
-   `Cslib.Crypto.Inverter` over `(n, c)` and recovers asymptotic `OneWay` and `OneWayPermutation`
-   whenever concrete inversion advantage is negligible along every polynomially bounded step
-   profile.
-2. **Fixed-state S/KEY finite-control reduction (`WithinHashChainStateControl`,
-   `hashChainStateControlProfile`, `exists_withinInversionControl_hashChainStateInverter`,
+1. **Fixed-state S/KEY finite-control reduction (`WithinHashChainStateControl`,
+   `exists_withinInversionControl_hashChainStateInverter`,
    `exists_hashChainState_succWithin_of_inversionControl`,
    `hashChainState_of_inversionControlWithin`):**
    adversary-independent finite-control overheads `(kGlue, sGlue, c, d)` lift any
    `WithinHashChainStateControl` budget on a closed `HashChainStateForger` to
-   `WithinInversionControl` on `hashChainStateInverter f d s adversary`, yielding a self-contained
-   concrete `Game.SuccWithin` bound (factor `1`) and asymptotic recovery from concrete
-   `WithinInversionControl` security.
-3. **Adaptive S/KEY concrete bounds (`succProbability_hashChainAuthGame_le_two_mul`,
+   `WithinInversionControl` (`CslibFrontier.Crypto.Computational.OneWay.Control`) on
+   `hashChainStateInverter f d s adversary` at `ControlTime.preparePostControlProfile`
+   (`CslibFrontier.Computability.Probabilistic.ControlTime.PreparePost`), yielding a
+   self-contained concrete `Game.SuccWithin` bound (factor `1`) and asymptotic recovery from
+   concrete `WithinInversionControl` security.
+2. **Adaptive S/KEY concrete bounds (`succProbability_hashChainAuthGame_le_two_mul`,
    `exists_bound_hashChainAuthGame_of_inversionControlWithin`,
    `hashChainAuth_of_inversionControlWithin`,
    `succProbability_hashChainAuthGame_eq_zero_of_zero`,
-   `succProbability_hashChainStateGame_eq_zero_of_le`):** tightens the dyadic chain-depth factor
-   to `2 * d n`, instantiates fixed finite-control `WithinInversionControl` bounds for every
-   uniform strict-PPT `HashChainForger`, recovers asymptotic `IsOraclePPT` security, and isolates
-   the trivial `= 0` regimes at `d n = 0` and `d n ≤ s n`. Direct finite-control lifting of
-   adaptive oracle forgers from an oracle `ControlProfile` awaits oracle `ControlTime` (`#5285`).
-4. **Universal `2⁻ⁿ` guessing floor, identity breaks, `OneWay` collapse separations, and
-   freshness boundaries:**
+   `succProbability_hashChainStateGame_eq_zero_of_le`):** simplifies the dyadic chain-depth factor
+   `dyadicSize (d n)` to `2 * d n` (strictly smaller at `d n = 0` and sharper than
+   `dyadicSize_le`'s `2 * (d n + 1)`, while `dyadicSize (d n) ≤ 2 * d n` for `1 ≤ d n`),
+   instantiates fixed finite-control `WithinInversionControl` bounds for every uniform strict-PPT
+   `HashChainForger`, recovers asymptotic `IsOraclePPT` security, and isolates the trivial `= 0`
+   regimes at `d n = 0` and `d n ≤ s n`. Direct finite-control lifting of adaptive oracle forgers
+   from an oracle `ControlProfile` awaits oracle `ControlTime` (`#5285`).
+3. **Universal `2⁻ⁿ` guessing floor, identity breaks, and `OneWay` collapse separations:**
    * `zeroQueryAllFalseForger`: `0`-query `IsOraclePPT` attacker succeeding with probability at
      least `((2 : ℝ≥0) ^ n)⁻¹` for **every** `f` whenever `1 ≤ d n` (and exact `1` at `n = 0`),
      refuting every `Game.SuccWithin` bound below `((2 : ℝ≥0) ^ n₀)⁻¹`.
@@ -61,26 +58,22 @@ Concrete finite-resource bounds, finite-control lifting, sharpness lower bounds,
    * `IterateCounterexample.collapse g` separations: for **every** fixed-output-length map `g`
      (in particular any `OneWay` function normalized by `OneWay.exists_fixedOutputLength`,
      [AroraBarak07], Chapter 10, Exercise 4), `zeroQueryAllFalseForger` wins `hashChainAuthGame`
-     with exact probability `1` whenever `2 ≤ d n`, and `stateEndForger` wins
-     `hashChainStateGame` with exact probability `1` whenever `s n + 2 ≤ d n`, proving formally
-     that `OneWay` alone is insufficient for S/KEY and `OneWayPermutation` (or cycle/collapse
-     avoidance) is necessary.
-   * `replayForger`: `1`-query stale-token attacker making `hashChainAuthGame` succeed with
-     probability `0` for every `f` whenever `1 ≤ step n ≤ d n`.
+     with exact probability `1` whenever `2 ≤ d n`, and `stateEndForger` (reading `st.limit -
+     st.step` from `st` with `0` schedule assumptions) wins `hashChainStateGame` with exact
+     probability `1` whenever `s n + 2 ≤ d n`, proving formally that `OneWay` alone is
+     insufficient for S/KEY and `OneWayPermutation` (or cycle/collapse avoidance) is necessary.
 
 ## Main definitions
 
-* `Cslib.Crypto.WithinHashChainStateControl`, `Cslib.Crypto.hashChainStateControlProfile`:
-  finite-control predicate for `HashChainStateForger` and lifted inverter profile (reusing
-  `Cslib.Crypto.WithinInversionControl` from `SecondPreimageResistant.Concrete`).
+* `Cslib.Crypto.WithinHashChainStateControl`: finite-control predicate for `HashChainStateForger`
+  (reusing `Cslib.Crypto.WithinInversionControl` from `OneWay.Control` and
+  `Cslib.Probability.ControlTime.preparePostControlProfile` from `ControlTime.PreparePost`).
 * `Cslib.Crypto.zeroQueryAllFalseForger`, `Cslib.Crypto.authAnchorForger`,
-  `Cslib.Crypto.stateCurrentForger`, `Cslib.Crypto.stateEndForger`, `Cslib.Crypto.replayForger`:
-  explicit `0`-query and `1`-query sharpness, identity, collapse, and replay adversaries.
+  `Cslib.Crypto.stateCurrentForger`, `Cslib.Crypto.stateEndForger`: explicit `0`-query sharpness,
+  identity, and collapse adversaries.
 
 ## Main results
 
-* `Cslib.Crypto.oneWay_of_controlWithin`, `Cslib.Crypto.oneWayPermutation_of_controlWithin`:
-  asymptotic `OneWay` and `OneWayPermutation` recovery from finite-control inversion bounds.
 * `Cslib.Crypto.exists_withinInversionControl_hashChainStateInverter`,
   `Cslib.Crypto.exists_hashChainState_succWithin_of_inversionControl`,
   `Cslib.Crypto.hashChainState_of_inversionControlWithin`: concrete factor-`1` finite-control
@@ -113,70 +106,13 @@ namespace Cslib.Crypto
 open Cslib.Crypto.Protocols.HashChainAuth Probability Probability.ControlTime Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
-/-! ### 1. Finite-control one-wayness and asymptotic recovery -/
-
-/-- Recover asymptotic `OneWay f` from polynomial-time evaluability and finite-control
-`WithinInversionControl` bounds whose error surface is negligible along every polynomially bounded
-step profile. -/
-theorem oneWay_of_controlWithin {f : List Bool → List Bool} {ε : ℕ → ControlProfile → ℝ≥0}
-    (hf : ComputableInPolyTime f encBits encBits)
-    (hinv : Game.SuccWithin (fun adversary n => ProbComp.eval (inversionGame f adversary n))
-      WithinInversionControl ε)
-    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
-    OneWay f := by
-  refine OneWay.of_inversion_negligible hf fun adversary hPPT => ?_
-  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hPPT
-  exact negligible_of_le (hneg B hB) fun n => hinv n B adversary (hw n)
-
-/-- Recover asymptotic `OneWayPermutation f` from length-preserving bijectivity, polynomial-time
-evaluability, and finite-control `WithinInversionControl` bounds. -/
-theorem oneWayPermutation_of_controlWithin {f : List Bool → List Bool}
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hf : ComputableInPolyTime f encBits encBits)
-    (hlen : ∀ word, (f word).length = word.length) (hbij : Function.Bijective f)
-    (hinv : Game.SuccWithin (fun adversary n => ProbComp.eval (inversionGame f adversary n))
-      WithinInversionControl ε)
-    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
-    OneWayPermutation f :=
-  ⟨oneWay_of_controlWithin hf hinv hneg, hlen, hbij⟩
-
-/-! ### 2. Fixed-state S/KEY finite-control reduction and recovery -/
+/-! ### 1. Fixed-state S/KEY finite-control reduction and recovery -/
 
 /-- A fixed-state `HashChainStateForger` runs within finite-control profile `B` on
 `encHashChainStateIn (n, st)`. -/
 abbrev WithinHashChainStateControl (_n : ℕ) (B : ControlProfile)
     (adversary : HashChainStateForger) : Prop :=
   WithinControlProfile encHashChainStateIn encHashChainOut _n B fun p => adversary p.1 p.2
-
-/-- Lifted `WithinInversionControl` profile achieved by `hashChainStateInverter f d s adversary` for
-adversary-independent reduction overheads `(kGlue, sGlue, c, dGlue)` and forger profile `B`. -/
-@[expose] def hashChainStateControlProfile (kGlue sGlue c dGlue : ℕ) (B : ControlProfile) :
-    ControlProfile where
-  tapes := B.tapes + kGlue
-  states := B.states + sGlue
-  profile :=
-    seqTime (fun m => 3 * gluePoly c dGlue m + stepEnvelope B.profile (gluePoly c dGlue m) + 4)
-      (gluePoly c dGlue)
-
-/-- Polynomial closure of the lifted `hashChainStateControlProfile` step schedule. -/
-theorem polynomiallyBounded_hashChainStateControlProfile {kGlue sGlue c dGlue : ℕ}
-    {B : ControlProfile} (hB : PolynomiallyBounded B.profile) :
-    PolynomiallyBounded (hashChainStateControlProfile kGlue sGlue c dGlue B).profile := by
-  have hg := polynomiallyBounded_gluePoly c dGlue
-  have hfirst : PolynomiallyBounded
-      (fun m => 3 * gluePoly c dGlue m + stepEnvelope B.profile (gluePoly c dGlue m) + 4) :=
-    (((PolynomiallyBounded.const 3).mul hg).add
-      ((polynomiallyBounded_stepEnvelope hB).comp hg)).add (.const 4)
-  exact polynomiallyBounded_seqTime hfirst hg
-
-private theorem stateInverterStep1_le {c₁ d₁ c₂ d₂ c d m : ℕ} (t : ℕ → ℕ)
-    (hc₁ : c₁ ≤ c) (hc₂ : c₂ ≤ c) (hd₁ : d₁ ≤ d) (hd₂ : d₂ ≤ d) :
-    gluePoly c₂ d₂ m + (2 * gluePoly c₁ d₁ m + stepEnvelope t (gluePoly c₁ d₁ m) + 4) ≤
-      3 * gluePoly c d m + stepEnvelope t (gluePoly c d m) + 4 := by
-  have h1 := gluePoly_mono hc₁ hd₁ (le_refl m)
-  have h2 := gluePoly_mono hc₂ hd₂ (le_refl m)
-  have hs := stepEnvelope_mono t h1
-  omega
 
 private theorem computableInPolyTime_statePrep {d s : ℕ → ℕ}
     (hd : ComputableInPolyTime d encUnary encUnary)
@@ -185,21 +121,18 @@ private theorem computableInPolyTime_statePrep {d s : ℕ → ℕ}
       (encProd encUnary encBits) encHashChainStateIn := by
   realize_ppt
 
-private theorem computableInPolyTime_stateKeep {d s : ℕ → ℕ}
+private theorem computableInPolyTime_statePost {f : List Bool → List Bool} {d s : ℕ → ℕ}
+    (hf : ComputableInPolyTime f encBits encBits)
+    (hlen : ∀ word, (f word).length = word.length)
     (hd : ComputableInPolyTime d encUnary encUnary)
     (hs : ComputableInPolyTime s encUnary encUnary) :
-    ComputableInPolyTime (fun p : ℕ × List Bool => decide (s p.1 < d p.1))
-      (encProd encUnary encBits) encBool := by
-  realize_ppt
-
-private theorem computableInPolyTime_statePost {f : List Bool → List Bool}
-    (hf : ComputableInPolyTime f encBits encBits)
-    (hlen : ∀ word, (f word).length = word.length) :
     ComputableInPolyTime
-      (fun q : Bool × (ℕ × List Bool) => if q.1 then f^[q.2.1 - 1] q.2.2 else [])
-      (encProd encBool encHashChainOut) encBits := by
-  have _ : ComputableInPolyTime (fun q : Bool × (ℕ × List Bool) => f^[q.2.1 - 1] q.2.2)
-      (encProd encBool encHashChainOut) encBits :=
+      (fun q : (ℕ × List Bool) × (ℕ × List Bool) =>
+        if s q.1.1 < d q.1.1 then f^[q.2.1 - 1] q.2.2 else [])
+      (encProd (encProd encUnary encBits) encHashChainOut) encBits := by
+  have _ : ComputableInPolyTime
+      (fun q : (ℕ × List Bool) × (ℕ × List Bool) => f^[q.2.1 - 1] q.2.2)
+      (encProd (encProd encUnary encBits) encHashChainOut) encBits :=
     ComputableInPolyTime.iterate_of_bounded_growth (growth := 0) (by realize_ppt)
       (by realize_ppt) hf (fun _ => by simp [hlen])
   realize_ppt
@@ -207,19 +140,18 @@ private theorem computableInPolyTime_statePost {f : List Bool → List Bool}
 private theorem eval_stateInverter_eq_straightLine (f : List Bool → List Bool) (d s : ℕ → ℕ)
     (adversary : HashChainStateForger) (p : ℕ × List Bool) :
     ProbComp.eval (do
-      let q ← (fun out => (decide (s p.1 < d p.1), out)) <$> adversary p.1 ⟨p.2, s p.1, d p.1⟩
-      pure (if q.1 then f^[q.2.1 - 1] q.2.2 else [])) =
+      let y ← adversary p.1 ⟨p.2, s p.1, d p.1⟩
+      pure (if s p.1 < d p.1 then f^[y.1 - 1] y.2 else [])) =
       ProbComp.eval (hashChainStateInverter f d s adversary p.1 p.2) := by
   by_cases hlt : s p.1 < d p.1
   · simp [hashChainStateInverter, hlt]
-  · simp only [hashChainStateInverter, hlt, ↓reduceIte, ProbComp.eval_pure,
-      bind_pure_comp, Functor.map_map, decide_eq_true_eq, ProbComp.eval_map]
-    exact PMF.bind_const _ _
+  · simp only [hashChainStateInverter, hlt, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure]
+    exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun _ _ => rfl
 
 /-- **Finite-control lift of `hashChainStateInverter`.** Fixed reduction overheads
 `(kGlue, sGlue, c, dGlue)` depending only on `(f, d, s)` (independent of `n`, `B`, and `adversary`)
 lift any `WithinHashChainStateControl` budget on `adversary` to `WithinInversionControl` on
-`hashChainStateInverter f d s adversary` at `hashChainStateControlProfile kGlue sGlue c dGlue B`. -/
+`hashChainStateInverter f d s adversary` at `preparePostControlProfile kGlue sGlue c dGlue B`. -/
 theorem exists_withinInversionControl_hashChainStateInverter {f : List Bool → List Bool}
     {d s : ℕ → ℕ} (hf : ComputableInPolyTime f encBits encBits)
     (hlen : ∀ word, (f word).length = word.length)
@@ -228,37 +160,21 @@ theorem exists_withinInversionControl_hashChainStateInverter {f : List Bool → 
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
       ∀ (n : ℕ) (B : ControlProfile) (adversary : HashChainStateForger),
         WithinHashChainStateControl n B adversary →
-        WithinInversionControl n (hashChainStateControlProfile kGlue sGlue c dGlue B)
+        WithinInversionControl n (preparePostControlProfile kGlue sGlue c dGlue B)
           (hashChainStateInverter f d s adversary) := by
-  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ :=
-    exists_prepare_controlTime (computableInPolyTime_statePrep hd hs)
-  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ :=
-    exists_keep_controlTime (computableInPolyTime_stateKeep hd hs)
-  obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, h3⟩ :=
-    exists_pure_controlTime (computableInPolyTime_statePost hf hlen)
-  let c := c₁ + c₂ + c₃
-  let dGlue := d₁ + d₂ + d₃
-  refine ⟨t₃ + (t₂ + (t₁ + 2)) + 2, s₂ + (s₁ + compOverheadStates) + s₃ + compOverheadStates,
-    c, dGlue, by omega, by omega, fun n B adversary hA => ?_⟩
-  have hs1 := (h2 (h1 hA)).mono le_rfl le_rfl
-    (t₂ := fun p => 3 * gluePoly c dGlue (encProd encUnary encBits p).length +
-      stepEnvelope B.profile (gluePoly c dGlue (encProd encUnary encBits p).length) + 4)
-    fun _ => stateInverterStep1_le B.profile (by omega) (by omega) (by omega) (by omega)
-  have hs2 := h3.mono le_rfl le_rfl fun _ =>
-    gluePoly_mono (c' := c) (d' := dGlue) (by omega) (by omega) le_rfl
-  have hcomb := hs1.bind_seqTime
-    (t₁ := fun m => 3 * gluePoly c dGlue m +
-      stepEnvelope B.profile (gluePoly c dGlue m) + 4)
-    (gluePoly_mono_right c dGlue) hs2
-  dsimp only [WithinInversionControl, WithinControlProfile, hashChainStateControlProfile]
-  exact (hcomb.mono (by omega) (by omega) fun _ => le_rfl).congr
-    (eval_stateInverter_eq_straightLine f d s adversary)
+  obtain ⟨kGlue, sGlue, c, dGlue, hc, hdGlue, hpp⟩ :=
+    exists_withinControlProfile_preparePost
+      (computableInPolyTime_statePrep hd hs)
+      (computableInPolyTime_statePost hf hlen hd hs)
+  exact ⟨kGlue, sGlue, c, dGlue, hc, hdGlue, fun n B adversary hA =>
+    (hpp n B (fun p => adversary p.1 p.2) hA).congr
+      (eval_stateInverter_eq_straightLine f d s adversary)⟩
 
 /-- **Concrete finite-control fixed-state S/KEY security (`loss = 1`).** Any concrete
 `WithinInversionControl` bound `εInv` yields adversary-independent overheads
 `(kGlue, sGlue, c, dGlue)` such that every `WithinHashChainStateControl` forger succeeds in
 `hashChainStateGame f d s` with probability at most
-`εInv n (hashChainStateControlProfile kGlue sGlue c dGlue B)`. -/
+`εInv n (preparePostControlProfile kGlue sGlue c dGlue B)`. -/
 theorem exists_hashChainState_succWithin_of_inversionControl {f : List Bool → List Bool}
     (hfBij : Function.Bijective f) (hf : ComputableInPolyTime f encBits encBits)
     (hlen : ∀ word, (f word).length = word.length)
@@ -270,7 +186,7 @@ theorem exists_hashChainState_succWithin_of_inversionControl {f : List Bool → 
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
       Game.SuccWithin (fun adversary n => ProbComp.eval (hashChainStateGame f d s adversary n))
         WithinHashChainStateControl
-        fun n B => εInv n (hashChainStateControlProfile kGlue sGlue c dGlue B) := by
+        fun n B => εInv n (preparePostControlProfile kGlue sGlue c dGlue B) := by
   obtain ⟨kGlue, sGlue, c, dGlue, hc, hdGlue, hmap⟩ :=
     exists_withinInversionControl_hashChainStateInverter hf hlen hd hs
   refine ⟨kGlue, sGlue, c, dGlue, hc, hdGlue, fun n B adversary hA => ?_⟩
@@ -295,10 +211,10 @@ theorem hashChainState_of_inversionControlWithin {f : List Bool → List Bool}
   obtain ⟨kGlue, sGlue, c, dGlue, -, -, hconc⟩ :=
     exists_hashChainState_succWithin_of_inversionControl hfBij hf hlen hd hs hinv
   obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hadversary
-  exact negligible_of_le (hneg _ (polynomiallyBounded_hashChainStateControlProfile hB))
+  exact negligible_of_le (hneg _ (polynomiallyBounded_preparePostSteps hB))
     fun n => hconc n B adversary (hw n)
 
-/-! ### 3. Adaptive S/KEY concrete bounds and parameter degeneracies -/
+/-! ### 2. Adaptive S/KEY concrete bounds and parameter degeneracies -/
 
 /-- When the chain length schedule satisfies `d n = 0`, no adaptive forger can win
 `hashChainAuthGame` (`0 < skip` conflicts with `0 + skip ≤ 0`). -/
@@ -316,7 +232,8 @@ theorem succProbability_hashChainAuthGame_eq_zero_of_zero (f : List Bool → Lis
     · simp [hpos.ne']
   simp [Game.succProbability, hzero]
 
-/-- When `d n ≤ s n`, the fixed-state experiment `hashChainStateGame` fails with probability `0`. -/
+/-- When `d n ≤ s n`, the fixed-state experiment `hashChainStateGame` succeeds with probability
+`0`. -/
 theorem succProbability_hashChainStateGame_eq_zero_of_le (f : List Bool → List Bool)
     (d s : ℕ → ℕ) (adversary : HashChainStateForger) {n : ℕ} (hle : d n ≤ s n) :
     Game.succProbability (ProbComp.eval (hashChainStateGame f d s adversary n)) = 0 := by
@@ -392,7 +309,7 @@ theorem hashChainAuth_of_inversionControlWithin {f : List Bool → List Bool}
   have _ := hneg B hB
   negligible using hbound
 
-/-! ### 4. Universal guessing floor, identity breaks, `OneWay` collapse separations, and replay -/
+/-! ### 3. Universal guessing floor, identity breaks, and `OneWay` collapse separations -/
 
 /-- `0`-query adaptive forger outputting `(d n, 0^n)`: succeeds whenever `seed = 0^n` (giving
 `((2 : ℝ≥0) ^ n)⁻¹` for every `f`) and succeeds with probability `1` against any iterated
@@ -460,10 +377,9 @@ theorem not_succWithin_hashChainAuth_of_lt_inv_two_pow {Resource : Type*}
     {n₀ : ℕ} {r₀ : Resource} (hd : 1 ≤ d n₀)
     (hWithin : Within n₀ r₀ (zeroQueryAllFalseForger d))
     (hε : ε n₀ r₀ < ((2 : ℝ≥0) ^ n₀)⁻¹) :
-    ¬ Game.SuccWithin (fun adv n => ProbComp.eval (hashChainAuthGame f d adv n)) Within ε := by
-  intro hsucc
-  exact not_lt_of_ge ((inv_two_pow_le_succProbability_hashChainAuthGame f d hd).trans
-    (hsucc n₀ r₀ (zeroQueryAllFalseForger d) hWithin)) hε
+    ¬ Game.SuccWithin (fun adv n => ProbComp.eval (hashChainAuthGame f d adv n)) Within ε :=
+  Game.SuccWithin.not_of_lt n₀ r₀ (zeroQueryAllFalseForger d) hWithin
+    (lt_of_lt_of_le hε (inv_two_pow_le_succProbability_hashChainAuthGame f d hd))
 
 /-- `0`-query adaptive forger returning `(1, anchor)`, breaking `hashChainAuthGame id` whenever
 `1 ≤ d n`. -/
@@ -485,18 +401,15 @@ theorem succProbability_hashChainAuthGame_id_eq_one (d : ℕ → ℕ) {n : ℕ} 
     simp [verifySkip, hashChainFresh, hd]
   simp [Game.succProbability, hgame]
 
-/-- Asymptotic adaptive S/KEY security fails for `f = id` whenever `1 ≤ d n` eventually. -/
-theorem not_hashChainAuth_id {d : ℕ → ℕ} (hd : ∀ᶠ n in Filter.atTop, 1 ≤ d n) :
+/-- Asymptotic adaptive S/KEY security fails for `f = id` whenever `1 ≤ d n` frequently. -/
+theorem not_hashChainAuth_id {d : ℕ → ℕ} (hd : ∃ᶠ n in Filter.atTop, 1 ≤ d n) :
     ¬ ∀ adversary : HashChainForger, IsOraclePPT encHashChainOut adversary →
       Negligible fun n =>
         Game.succProbability (ProbComp.eval (hashChainAuthGame id d adversary n)) := by
   intro hsec
-  have hneg := hsec authAnchorForger isOraclePPT_authAnchorForger
-  have hev : ∀ᶠ n in Filter.atTop,
-      Game.succProbability (ProbComp.eval (hashChainAuthGame id d authAnchorForger n)) = 1 := by
-    filter_upwards [hd] with n hn
-    exact succProbability_hashChainAuthGame_id_eq_one d hn
-  exact not_negligible_of_eventually_eq_one hev hneg
+  exact not_negligible_of_frequently_ge one_ne_zero
+    (hd.mono fun _ hn => (succProbability_hashChainAuthGame_id_eq_one d hn).ge)
+    (hsec authAnchorForger isOraclePPT_authAnchorForger)
 
 /-- `0`-query fixed-state forger returning `(1, st.current)`, breaking `hashChainStateGame id` and
 witnessing non-vacuity of `WithinHashChainStateControl`. -/
@@ -523,10 +436,9 @@ theorem not_succWithin_hashChainState_id_of_lt_one (d s : ℕ → ℕ) {Resource
     (Within : ℕ → Resource → HashChainStateForger → Prop) (ε : ℕ → Resource → ℝ≥0)
     {n₀ : ℕ} {r₀ : Resource} (hs : s n₀ < d n₀)
     (hWithin : Within n₀ r₀ stateCurrentForger) (hε : ε n₀ r₀ < 1) :
-    ¬ Game.SuccWithin (fun adv n => ProbComp.eval (hashChainStateGame id d s adv n)) Within ε := by
-  intro hsucc
-  have h1 := succProbability_hashChainStateGame_id_eq_one d s hs
-  exact not_lt_of_ge (h1.symm.trans_le (hsucc n₀ r₀ stateCurrentForger hWithin)) hε
+    ¬ Game.SuccWithin (fun adv n => ProbComp.eval (hashChainStateGame id d s adv n)) Within ε :=
+  Game.SuccWithin.not_of_lt n₀ r₀ stateCurrentForger hWithin
+    (by simpa [succProbability_hashChainStateGame_id_eq_one d s hs] using hε)
 
 /-- **Adaptive `OneWay` collapse break:** for any fixed-output-length map `g` and `2 ≤ d n`,
 `zeroQueryAllFalseForger d` breaks `hashChainAuthGame (IterateCounterexample.collapse g) d` with
@@ -565,18 +477,18 @@ theorem not_succWithin_hashChainAuth_collapse_of_lt_one {g : List Bool → List 
     (hWithin : Within n₀ r₀ (zeroQueryAllFalseForger d)) (hε : ε n₀ r₀ < 1) :
     ¬ Game.SuccWithin
       (fun adv n => ProbComp.eval (hashChainAuthGame (IterateCounterexample.collapse g) d adv n))
-      Within ε := by
-  intro hsucc
-  have h1 := succProbability_hashChainAuthGame_collapse_eq_one hlen d hd
-  exact not_lt_of_ge (h1.symm.trans_le (hsucc n₀ r₀ (zeroQueryAllFalseForger d) hWithin)) hε
+      Within ε :=
+  Game.SuccWithin.not_of_lt n₀ r₀ (zeroQueryAllFalseForger d) hWithin
+    (by simpa [succProbability_hashChainAuthGame_collapse_eq_one hlen d hd] using hε)
 
 /-- **Formal `OneWay` vs `OneWayPermutation` separation for adaptive S/KEY:** if one-way functions
-exist and `2 ≤ d n` eventually (`hdPoly : ComputableInPolyTime d encUnary encUnary`), then some
-one-way function `f` has a `0`-query uniform strict oracle-PPT forger whose `hashChainAuthGame f d`
-success probability is non-negligible (equals `1` eventually). -/
+exist and `2 ≤ d n` frequently (`hdPoly : ComputableInPolyTime d encUnary encUnary`), then some
+one-way function `f` has a uniform strict oracle-PPT forger whose `hashChainAuthGame f d` success
+probability is non-negligible (constructed via the `0`-query witness `zeroQueryAllFalseForger d`,
+which succeeds with probability `1` whenever `2 ≤ d n`). -/
 theorem exists_oneWay_not_hashChainAuth_secure (hOWF : ∃ g : List Bool → List Bool, OneWay g)
     {d : ℕ → ℕ} (hdPoly : ComputableInPolyTime d encUnary encUnary)
-    (hd : ∀ᶠ n in Filter.atTop, 2 ≤ d n) :
+    (hd : ∃ᶠ n in Filter.atTop, 2 ≤ d n) :
     ∃ f : List Bool → List Bool, OneWay f ∧ ∃ adversary : HashChainForger,
       IsOraclePPT encHashChainOut adversary ∧
         ¬ Negligible fun n =>
@@ -585,49 +497,41 @@ theorem exists_oneWay_not_hashChainAuth_secure (hOWF : ∃ g : List Bool → Lis
   obtain ⟨g, _, hg, hlen, -⟩ := hg₀.exists_fixedOutputLength
   refine ⟨IterateCounterexample.collapse g, IterateCounterexample.oneWay_collapse hg,
     zeroQueryAllFalseForger d, isOraclePPT_zeroQueryAllFalseForger hdPoly, fun hneg => ?_⟩
-  have hev : ∀ᶠ n in Filter.atTop,
-      Game.succProbability (ProbComp.eval
-        (hashChainAuthGame (IterateCounterexample.collapse g) d (zeroQueryAllFalseForger d) n)) =
-        1 := by
-    filter_upwards [hd] with n hn
-    exact succProbability_hashChainAuthGame_collapse_eq_one hlen d hn
-  exact not_negligible_of_eventually_eq_one hev hneg
+  exact not_negligible_of_frequently_ge one_ne_zero
+    (hd.mono fun _ hn => (succProbability_hashChainAuthGame_collapse_eq_one hlen d hn).ge)
+    hneg
 
-/-- `0`-query fixed-state forger returning `(d n - s n, 0^n)`, breaking `hashChainStateGame` for
-iterated collapse functions whenever `s n + 2 ≤ d n`. -/
-@[expose] def stateEndForger (d s : ℕ → ℕ) : HashChainStateForger :=
-  fun n _ => pure (d n - s n, List.replicate n false)
+/-- `0`-query fixed-state forger returning `(st.limit - st.step, 0^n)`, breaking
+`hashChainStateGame` for iterated collapse functions whenever `s n + 2 ≤ d n`. -/
+@[expose] def stateEndForger : HashChainStateForger :=
+  fun n st => pure (st.limit - st.step, List.replicate n false)
 
-private theorem isPPTOn_stateEndForger {d s : ℕ → ℕ}
-    (hd : ComputableInPolyTime d encUnary encUnary)
-    (hs : ComputableInPolyTime s encUnary encUnary) :
-    IsPPTOn encHashChainStateIn encHashChainOut fun p => stateEndForger d s p.1 p.2 := by
+private theorem isPPTOn_stateEndForger :
+    IsPPTOn encHashChainStateIn encHashChainOut fun p => stateEndForger p.1 p.2 := by
   realize_ppt [stateEndForger]
 
-/-- `stateEndForger d s` satisfies `WithinHashChainStateControl` with a single polynomially bounded
-finite-control profile across all `n` whenever `d` and `s` are unary polynomial time. -/
-theorem exists_withinHashChainStateControl_stateEndForger {d s : ℕ → ℕ}
-    (hd : ComputableInPolyTime d encUnary encUnary)
-    (hs : ComputableInPolyTime s encUnary encUnary) :
+/-- `stateEndForger` satisfies `WithinHashChainStateControl` with a single polynomially bounded
+finite-control profile across all `n`. -/
+theorem exists_withinHashChainStateControl_stateEndForger :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n, WithinHashChainStateControl n B (stateEndForger d s) :=
-  exists_withinControlProfile_of_isPPTOn (isPPTOn_stateEndForger hd hs)
+      ∀ n, WithinHashChainStateControl n B stateEndForger :=
+  exists_withinControlProfile_of_isPPTOn isPPTOn_stateEndForger
 
 /-- **Fixed-state `OneWay` collapse break:** for any fixed-output-length map `g` and
-`s n + 2 ≤ d n`, `stateEndForger d s` wins `hashChainStateGame (IterateCounterexample.collapse g)`
-with probability `1`. -/
+`s n + 2 ≤ d n`, `stateEndForger` wins `hashChainStateGame (IterateCounterexample.collapse g)` with
+probability `1`. -/
 theorem succProbability_hashChainStateGame_collapse_eq_one {g : List Bool → List Bool}
     {length : ℕ → ℕ} (hlen : ∀ input, (g input).length = length input.length)
     (d s : ℕ → ℕ) {n : ℕ} (hds : s n + 2 ≤ d n) :
     Game.succProbability
       (ProbComp.eval (hashChainStateGame (IterateCounterexample.collapse g) d s
-        (stateEndForger d s) n)) = 1 := by
+        stateEndForger n)) = 1 := by
   have hlt : s n < d n := by omega
   have hpos : 0 < d n - s n := by omega
   have hle : s n + (d n - s n) ≤ d n := by omega
   have hsub : d n - s n - 2 + 2 = d n - s n := by omega
   have hgame : ProbComp.eval
-      (hashChainStateGame (IterateCounterexample.collapse g) d s (stateEndForger d s) n) =
+      (hashChainStateGame (IterateCounterexample.collapse g) d s stateEndForger n) =
       PMF.pure true := by
     simp only [hashChainStateGame, stateEndForger, hlt, ite_true, otp, ProbComp.eval_bind,
       BitString.eval_sampleList, ProbComp.eval_pure, PMF.pure_bind]
@@ -642,28 +546,26 @@ theorem succProbability_hashChainStateGame_collapse_eq_one {g : List Bool → Li
   simp [Game.succProbability, hgame]
 
 /-- Concrete `OneWay` collapse refutation for fixed-state S/KEY: whenever `s n₀ + 2 ≤ d n₀` and
-`Within` admits `stateEndForger d s`, no concrete `Game.SuccWithin` bound strictly below `1` holds
-for `hashChainStateGame (IterateCounterexample.collapse g) d s`. -/
+`Within` admits `stateEndForger`, no concrete `Game.SuccWithin` bound strictly below `1` holds for
+`hashChainStateGame (IterateCounterexample.collapse g) d s`. -/
 theorem not_succWithin_hashChainState_collapse_of_lt_one {g : List Bool → List Bool}
     {length : ℕ → ℕ} (hlen : ∀ input, (g input).length = length input.length)
     (d s : ℕ → ℕ) {Resource : Type*} (Within : ℕ → Resource → HashChainStateForger → Prop)
     (ε : ℕ → Resource → ℝ≥0) {n₀ : ℕ} {r₀ : Resource} (hds : s n₀ + 2 ≤ d n₀)
-    (hWithin : Within n₀ r₀ (stateEndForger d s)) (hε : ε n₀ r₀ < 1) :
+    (hWithin : Within n₀ r₀ stateEndForger) (hε : ε n₀ r₀ < 1) :
     ¬ Game.SuccWithin
       (fun adv n => ProbComp.eval (hashChainStateGame (IterateCounterexample.collapse g) d s adv n))
-      Within ε := by
-  intro hsucc
-  have h1 := succProbability_hashChainStateGame_collapse_eq_one hlen d s hds
-  exact not_lt_of_ge (h1.symm.trans_le (hsucc n₀ r₀ (stateEndForger d s) hWithin)) hε
+      Within ε :=
+  Game.SuccWithin.not_of_lt n₀ r₀ stateEndForger hWithin
+    (by simpa [succProbability_hashChainStateGame_collapse_eq_one hlen d s hds] using hε)
 
 /-- **Formal `OneWay` vs `OneWayPermutation` separation for fixed-state S/KEY:** if one-way
-functions exist and `s n + 2 ≤ d n` eventually (`hdPoly`, `hsPoly`), then some one-way function `f`
-has a finite-control and uniform strict-PPT `HashChainStateForger` whose `hashChainStateGame f d s`
-success probability is non-negligible (equals `1` eventually). -/
+functions exist and `s n + 2 ≤ d n` frequently, then some one-way function `f` has a finite-control
+and uniform strict-PPT `HashChainStateForger` whose `hashChainStateGame f d s` success probability
+is non-negligible (constructed via the `0`-query witness `stateEndForger`, which succeeds with
+probability `1` whenever `s n + 2 ≤ d n`). -/
 theorem exists_oneWay_not_hashChainState_secure (hOWF : ∃ g : List Bool → List Bool, OneWay g)
-    {d s : ℕ → ℕ} (hdPoly : ComputableInPolyTime d encUnary encUnary)
-    (hsPoly : ComputableInPolyTime s encUnary encUnary)
-    (hds : ∀ᶠ n in Filter.atTop, s n + 2 ≤ d n) :
+    {d s : ℕ → ℕ} (hds : ∃ᶠ n in Filter.atTop, s n + 2 ≤ d n) :
     ∃ f : List Bool → List Bool, OneWay f ∧ ∃ adversary : HashChainStateForger,
       (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
         ∀ n, WithinHashChainStateControl n B adversary) ∧
@@ -673,49 +575,10 @@ theorem exists_oneWay_not_hashChainState_secure (hOWF : ∃ g : List Bool → Li
   obtain ⟨g₀, hg₀⟩ := hOWF
   obtain ⟨g, _, hg, hlen, -⟩ := hg₀.exists_fixedOutputLength
   refine ⟨IterateCounterexample.collapse g, IterateCounterexample.oneWay_collapse hg,
-    stateEndForger d s, exists_withinHashChainStateControl_stateEndForger hdPoly hsPoly,
-    isPPTOn_stateEndForger hdPoly hsPoly, fun hneg => ?_⟩
-  have hev : ∀ᶠ n in Filter.atTop,
-      Game.succProbability (ProbComp.eval
-        (hashChainStateGame (IterateCounterexample.collapse g) d s
-          (stateEndForger d s) n)) = 1 := by
-    filter_upwards [hds] with n hn
-    exact succProbability_hashChainStateGame_collapse_eq_one hlen d s hn
-  exact not_negligible_of_eventually_eq_one hev hneg
-
-/-- `1`-query adaptive attacker that queries `step n` (reading up to `n` reply bits) and replays
-the returned token as its claim `(step n, v)`, universally rejected by `hashChainFresh` whenever
-`1 ≤ step n ≤ d n`. -/
-@[expose] def replayForger (step : ℕ → ℕ) : HashChainForger :=
-  fun n _ => do
-    let v ← List.take n <$>
-      ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), encUnary (step n))
-    return (step n, v)
-
-/-- `replayForger step` is uniform strict oracle-PPT whenever `step` is unary polynomial time. -/
-theorem isOraclePPT_replayForger {step : ℕ → ℕ}
-    (hstep : ComputableInPolyTime step encUnary encUnary) :
-    IsOraclePPT encHashChainOut (replayForger step) := by
-  realize_ppt [replayForger]
-
-/-- `replayForger step` makes at most `1` oracle query on every anchor input. -/
-theorem withinAllQueries_replayForger (step : ℕ → ℕ) (n : ℕ) :
-    Game.WithinAllQueries n 1 (replayForger step) := by
-  intro anchor
-  exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-    (ProbOracleComp.IsQueryBounded.query ((), encUnary (step n)))).bind fun _ => .pure _ 0
-
-/-- For **every** `f : List Bool → List Bool` and every `1 ≤ step n ≤ d n`, `replayForger step`
-has exact success probability `0` in `hashChainAuthGame f d`. -/
-theorem succProbability_hashChainAuthGame_replay_eq_zero (f : List Bool → List Bool)
-    (d step : ℕ → ℕ) {n : ℕ} (hlo : 1 ≤ step n) (hhi : step n ≤ d n) :
-    Game.succProbability (ProbComp.eval (hashChainAuthGame f d (replayForger step) n)) = 0 := by
-  have hzero : ProbComp.eval (hashChainAuthGame f d (replayForger step) n) = PMF.pure false := by
-    simp only [hashChainAuthGame, replayForger, ProbComp.eval_bind, BitString.eval_sampleList]
-    rw [← PMF.bind_const (BitString.uniformList n) (PMF.pure false)]
-    refine PMF.bind_congr_on_support _ _ _ fun seed _ => ?_
-    simp [ProbOracleComp.runLogWith, ProbOracleComp.runState_map, ProbOracleComp.runState_query,
-      ProbOracleComp.logOracle_run, hashChainFresh, hashChainRequestStep, Decoder.unary, hlo, hhi]
-  simp [Game.succProbability, hzero]
+    stateEndForger, exists_withinHashChainStateControl_stateEndForger,
+    isPPTOn_stateEndForger, fun hneg => ?_⟩
+  exact not_negligible_of_frequently_ge one_ne_zero
+    (hds.mono fun _ hn => (succProbability_hashChainStateGame_collapse_eq_one hlen d s hn).ge)
+    hneg
 
 end Cslib.Crypto
