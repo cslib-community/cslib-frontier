@@ -7,8 +7,8 @@ Authors: Joonion Bae
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Network.ReverseTrials
-import CslibFrontier.GameTheory.Network.ReverseFixedSample
+public import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling.Trials
+import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling.FixedSample
 import CslibFrontier.Tactic.SuppCases
 
 /-!

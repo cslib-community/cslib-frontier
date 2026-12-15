@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Randomized.BernoulliSimulation
 public import CslibFrontier.Algorithms.WordRAM.DFS.Visit
-public import CslibFrontier.GameTheory.Network.ReverseReachabilityCost
+public import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling.ReachabilityCost
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.UniformRelabel

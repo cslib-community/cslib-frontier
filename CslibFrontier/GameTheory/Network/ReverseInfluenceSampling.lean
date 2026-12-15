@@ -7,7 +7,7 @@ Authors: Joonion Bae
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Network.ReverseSampling
+public import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling.Sampling
 
 /-!
 # Reverse influence sampling as an oracle program

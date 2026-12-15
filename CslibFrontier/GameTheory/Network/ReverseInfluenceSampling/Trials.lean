@@ -7,7 +7,7 @@ Authors: Joonion Bae
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Network.ReverseExploration
+public import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling.Exploration
 public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm

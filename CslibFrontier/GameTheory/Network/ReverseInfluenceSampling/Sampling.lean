@@ -7,8 +7,8 @@ Authors: Joonion Bae
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Network.ReverseReachabilityCost
-import CslibFrontier.GameTheory.Network.ReverseFixedSample
+public import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling.ReachabilityCost
+import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling.FixedSample
 import CslibFrontier.Probability.Chernoff
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
