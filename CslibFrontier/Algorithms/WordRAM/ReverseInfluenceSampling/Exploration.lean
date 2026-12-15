@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Computability.WordRAM.Randomized.BernoulliSimulation
 public import CslibFrontier.Algorithms.WordRAM.DFS.Visit
 public import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling.ReachabilityCost
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Computability.WordRAM.ListArray
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -263,16 +264,12 @@ private theorem discover_spec (h : SearchInv l Z st x) (v : Fin n) (hv : v ∉ Z
   · wram_simp
     simp only [List.length_append, List.length_cons, List.length_nil]
     omega
-  · simp only [List.length_append, List.length_cons, List.length_nil] at hi
-    by_cases hi' : i < st.length
-    · rw [List.getElem_append_left hi']
-      update_simp using h.saved i hi'
-    rw [List.getElem_append_right (by omega)]
-    rcases (show i = st.length ∨ i = st.length + 1 by omega) with rfl | rfl
-    all_goals
-      simp only [Nat.sub_self, Nat.add_sub_cancel_left, List.getElem_cons_succ,
-        List.getElem_cons_zero, ← Nat.add_assoc]
+  · have hprev : Block.HoldsList l.stk st x.mem := fun j => h.saved j j.isLt
+    refine (Block.HoldsList.append (hprev.frame ?_) ?_).get i hi
+    · intro a ha hb
       update_simp
+    · intro j
+      fin_cases j <;> simp [Block.read]
 
 variable {i j : ℕ}
 
@@ -409,9 +406,7 @@ private theorem trial_spec (hp : Segments p b) (htag : b + 26 ∈ p.tagged)
   have hf := lay.flags
   have hs := lay.output
   have ht := csrOffset_add_lt (rrRow incoming) u hi
-  have hw' : 0 < w := by
-    by_contra! h0
-    simp [Fits, Nat.eq_zero_of_le_zero h0] at hw
+  have hw' : 0 < w := hw.lt_of_pow_le (k := 0) (by omega)
   have hfit : Fits w (x.regs jReg) := by fits
   have hd := eval_trial (rrBias IC (rrRow incoming)) (p := p) (s := ⟨b + 26, x⟩)
     hp.trial htag hw' hfit
@@ -530,7 +525,7 @@ public section
 
 /-- Sample one RR set by a uniform root draw and online reverse DFS. The actual
 instruction count lies between the number of inspected slots and 64 times that
-number plus five. Discovery order is stored at `fin`, without duplicate vertices.
+number plus five. The list stored at `fin` enumerates the RR set without duplicates.
 No initialization of the discovery array or the stack is required. -/
 theorem rrSearch_spec [Nonempty (Fin n)] (hp : p.program.Contains b (rrSearch b))
     (hroot : b ∉ p.tagged) (htag : b + 26 ∈ p.tagged)

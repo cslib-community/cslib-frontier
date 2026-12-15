@@ -19,6 +19,10 @@ nonedges, so its length need not be the padded indegree. The expectation bound a
 the singleton argument of [BorgsBrautbarChayesLucier2016], arXiv:1212.0884v5, §3,
 Claim 3.3, p. 7, to this representation.
 
+## Main definitions
+
+* `rrCost` sums the padded row lengths over a visited set.
+
 ## Main results
 
 * `length_transcript_rrVisit` equates the number of queries with the increase in cost.

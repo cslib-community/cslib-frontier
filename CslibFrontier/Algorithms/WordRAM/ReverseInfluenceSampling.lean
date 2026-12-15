@@ -91,7 +91,8 @@ private theorem ris_simulates (hk : k ≤ n)
   have hh := hg.append_right
   rw [Code.length_assemble] at hh
   rw [reverseInfluenceSampling, evalWith_map, PMF.map]
-  refine (Sampling.code_spec IC (k := k) hb rfl hw).bind ?_
+  refine (Sampling.code_spec IC (k := k) hb
+    (by simp [risCode, Sampling.rootPC_ne_trialPC]) (by simp [risCode]) hw).bind ?_
   rintro ω ⟨pc, x⟩ time ⟨hpc, lo, up, b, e, ls, packed, space, fit, zero, hc0, hc1,
     hn, hb', he, hk', cov⟩
   change pc = Sampling.code.length at hpc
@@ -110,8 +111,9 @@ private theorem ris_simulates (hk : k ≤ n)
     simp [risSeeds, scores v]
 
 /-- Exact law and deterministic lower and upper clock bounds for arbitrary budgets.
-The simulation works for arbitrary incoming lists. Exact, duplicate-free rows are
-needed only for the graph-size and influence guarantees.
+The simulation works for arbitrary incoming lists. The influence guarantee uses
+duplicate-free rows covering all predecessors, allowing extra nonedges. Exact rows
+give the graph-size bound below.
 The clock counts instructions, with the last tick paying for the halt.
 A fault or a running state at the upper clock would decode to `none`. -/
 public theorem risRun_law (hk : k ≤ n)
@@ -191,11 +193,11 @@ and round the budget up with the absolute constant 4096. The clock starts with
 the budget and the padded incoming CSR in memory. Forming that input and computing
 the budget from ε are outside the clock.
 
-Each predecessor occurs once in arbitrary order. The machine uses one independent
-trial at the exact real bias of each inspected slot. Even when |E| ≥ n, an empty
-row gets a failed self-slot. This preserves the single-sample law but can change
-the stopping index. The search that reaches the budget finishes before greedy
-selection starts.
+Before padding, each row lists exactly the predecessors of its vertex, each once
+in arbitrary order. Each inspected slot gets an independent trial at its exact
+real bias. Even when |E| ≥ n, an empty row gets a failed self-slot. This
+preserves the single-sample law but can change the stopping index. The search
+that reaches the budget finishes before greedy selection starts.
 
 At any width large enough to hold 128 B, the input fits. All executions are still
 running at clock B and have halted with exactly k seeds by clock 416 B. With
@@ -224,16 +226,15 @@ public theorem reverseInfluenceSampling_spec (hadj : ∀ v u, u ∈ incoming v �
   change rrCost incoming univ ≤ B at hSlotBound
   have hnB : n ≤ B := (Nat.le_mul_of_pos_right n hk).trans hnk
   have fit : Fits w (risWordBound n (rrCost incoming univ) B) := by
-    apply hw.of_le
     unfold risWordBound
-    omega
+    fits
   have htime : 174 * (B + rrCost incoming univ) + 7 * n + (9 * n + 13) * k + 38 < 416 * B := by
     rw [Nat.add_mul, Nat.mul_assoc]
     omega
   obtain ⟨running, law⟩ := risRun_law IC (incoming := incoming) hkn fit htime
   have hxs := List.toFinset_finRange n
   have hkn' : k ≤ Fintype.card (Fin n) := by simpa
-  refine ⟨Sampling.inputFits_risInput hkn fit, running, ?_, ?_⟩
+  refine ⟨Sampling.inputFits_risInput (by fits) fit, running, ?_, ?_⟩
   · intro c hc
     have hmem : Simulates.readOutput (risSeeds n) c ∈
         ((risRun IC incoming k B w (416 * B)).map (Simulates.readOutput (risSeeds n))).support :=

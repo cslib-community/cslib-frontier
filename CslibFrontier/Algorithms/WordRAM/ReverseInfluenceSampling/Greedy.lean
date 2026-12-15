@@ -7,8 +7,11 @@ Authors: Joonion Bae
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.ReverseInfluenceSampling.Selection
+public import CslibFrontier.Algorithms.WordRAM.DFS.CSR
+public import CslibFrontier.GameTheory.Network.ReverseReachability
 public import CslibFrontier.Algorithms.WordRAM.ReverseInfluenceSampling.Packed
+import CslibFrontier.Algorithms.WordRAM.ReverseInfluenceSampling.Selection
+import CslibFrontier.Foundations.Data.Finset.OrderedFilter
 import CslibFrontier.Computability.WordRAM.GhostLoop
 import CslibFrontier.Foundations.Data.List.EraseDups
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
@@ -122,12 +125,16 @@ private def Building (l : ℕ) (idx : Fin n → Finset (Fin sampleCount)) (mem :
 private def IndexFrame (a b : ℕ → ℕ) :=
   ∀ j, j < d.e ∨ d.flag + d.b ≤ j → b j = a j
 
-private theorem IndexFrame.inputs {d : Layout n sampleCount w} {a b : ℕ → ℕ}
-    (h : IndexFrame d a b) (ha : Inputs d a) : Inputs d b := by
+private theorem Inputs.of_eqOn {d : Layout n sampleCount w} {a b : ℕ → ℕ}
+    (ha : Inputs d a) (h : ∀ j < d.e, b j = a j) : Inputs d b := by
   intro i
   have := d.bounds i
-  exact ⟨(h _ (.inl (by omega))).trans (ha i).1, fun j hj =>
-    (h _ (.inl (by omega))).trans ((ha i).2 j hj)⟩
+  exact ⟨(h _ (by omega)).trans (ha i).1, fun j hj =>
+    (h _ (by omega)).trans ((ha i).2 j hj)⟩
+
+private theorem IndexFrame.inputs {d : Layout n sampleCount w} {a b : ℕ → ℕ}
+    (h : IndexFrame d a b) (ha : Inputs d a) : Inputs d b :=
+  ha.of_eqOn fun j hj => h j (.inl hj)
 
 private def addNode : Code .standard 28 := ram[
   vReg ← *oldFinReg;
@@ -245,14 +252,8 @@ private theorem addRow_spec (i : Fin sampleCount) {x : Data 28} (hx : Bases d x)
   have hnext : incident d (prefixRows sampleCount (i.val + 1)) =
       extend i (d.row i) (incident d (prefixRows sampleCount i.val)) := by
     funext u
-    ext j
-    by_cases he : j = i
-    · subst j
-      simp [incident, Layout.sample, prefixRows, extend, apply_ite (fun s => i ∈ s)]
-    · have hne : j.val ≠ i.val := mt Fin.ext he
-      simp only [incident, prefixRows, extend, apply_ite (fun s => j ∈ s), mem_filter,
-        mem_univ, true_and, mem_insert, he, false_or, ite_self]
-      rw [show (j.val < i.val + 1) = (j.val < i.val) by apply propext; omega]
+    simp only [incident, prefixRows, Finset.filter_fin_lt_succ i.isLt, filter_insert,
+      Layout.sample, List.mem_toFinset, extend]
   have hinit : Building d (d.p i.val + 1) (incident d (prefixRows sampleCount i.val)) x.mem :=
     fun v => ⟨(hidx v).1.frame (Nat.le_succ _) (fun _ _ _ => ⟨rfl, rfl⟩), (hidx v).2⟩
   wram_exec * [addRow, hr, hx.one, (hin i).1]
@@ -360,11 +361,8 @@ private def Stable (a b : ℕ → ℕ) : Prop :=
 
 private theorem Stable.inputs {d : Layout n sampleCount w} {a b : ℕ → ℕ}
     (h : Stable d a b) (ha : Inputs d a) : Inputs d b := by
-  intro i
-  have := d.bounds i
   have := d.spaces
-  exact ⟨(h _ (by omega)).trans (ha i).1, fun j hj =>
-    (h _ (by omega)).trans ((ha i).2 j hj)⟩
+  exact ha.of_eqOn fun j hj => h j (by omega)
 
 private theorem Stable.chain {d : Layout n sampleCount w} {a b : ℕ → ℕ}
     {q : ℕ} {I : Finset (Fin sampleCount)}
@@ -404,10 +402,9 @@ private theorem decrement_spec (i : Fin sampleCount) {x : Data 28} (hx : Bases d
     have hread := (hfr (d.p i.val + 1 + k) (by omega)).trans ((hin i).2 k hk)
     let z := (d.row i)[k]
     have hz := z.isLt
-    have hnodup : ((d.row i).take (k + 1)).Nodup := (d.nd i).take
-    rw [List.take_succ_eq_append_getElem hk] at hnodup
-    have hnot : z ∉ (d.row i).take k :=
-      fun h => (List.nodup_append.mp hnodup).2.2 z h z (List.mem_singleton_self _) rfl
+    have hnot : z ∉ (d.row i).take k := by
+      rw [List.mem_take_iff_idxOf_lt (List.getElem_mem hk), (d.nd i).idxOf_getElem k hk]
+      exact lt_irrefl _
     have hscore := hpre z
     rw [ite_eq_right hnot, Nat.sub_zero] at hscore
     have hmax := hb z
@@ -471,9 +468,7 @@ private theorem removeRow_spec (i : Fin sampleCount) (q : ℕ) (hlo : d.b < q) (
       exact Nat.sub_eq_of_eq_add (add_sum_erase _ _ hi).symm
     rw [htotal]
     have hread : Inputs d (Function.update x.mem (d.flag + d.p i.val) 1) := by
-      intro j
-      have := d.bounds j
-      exact ⟨by update_simp using (hin j).1, fun k hk => by update_simp using (hin j).2 k hk⟩
+      exact hin.of_eqOn fun j hj => Function.update_of_ne (by omega) _ _
     have hmax (u : Fin n) :
         Function.update x.mem (d.flag + d.p i.val) 1 (d.e + u.val) ≤ sampleCount + 1 := by
       have := u.isLt
@@ -760,9 +755,9 @@ Register `compB` points to this array, whose zero entries are the selected verti
 public def buildSeedSetCode : Code .standard 28 := setup.seq (indexCode.seq rounds)
 
 /-- Run `k` greedy rounds over the length-prefixed records at `[b,e)`. The score array
-and linked lists occupy the next `2*n + 3*(e-b)` words. Only the final `e-b` words (hit
-flags) require zero initialization. The code preserves the input and all other memory
-outside its scratch area. Its choice at every tie follows increasing vertex order. -/
+and linked lists occupy the next `2*n + 3*(e-b)` words. Zeroing the final `e-b` words suffices.
+Only flags at record headers are read before being written. The code preserves the input
+and all memory outside its scratch area. Ties follow increasing vertex order. -/
 public theorem buildSeedSetCode_spec {n w b e k : ℕ} {rows : List (List (Fin n))}
     {x : Data 28} (hk : k ≤ n) (hbuf : Packed x.mem b e rows)
     (hfit : Fits w (e + 2 * n + 3 * (e - b) + 1))
@@ -802,22 +797,22 @@ public theorem buildSeedSetCode_spec {n w b e k : ℕ} {rows : List (List (Fin n
     dsimp only [d, link]
     omega
 
--- Repeated records count twice, so vertex 2 wins first. On the only surviving record
--- vertices 0 and 1 tie. Choosing 0 encounters the already deleted record [0, 2] again.
+-- The two copies of [2] make vertex 2 win first. Vertices 0 and 1 then tie.
+-- Choosing 0 encounters [0, 1, 2] again. Vertex 1 keeps score 2 because only [1] remains.
 private example :
     let x : Data 28 :=
-      ⟨fun r => if r = nVerts then 3 else if r = cOne then 1 else if r = curB then 10
+      ⟨fun r => if r = nVerts then 3 else if r = cOne then 1 else if r = curB then 12
         else if r = compIdxReg then 2 else 0,
-        fun i => [2, 0, 1, 1, 2, 1, 2, 2, 0, 2].getD i 0⟩
-    ∃ y, ExecWithin 6 buildSeedSetCode x y 537 ∧
-      y.mem 10 = 0 ∧ y.mem 11 = 1 ∧ y.mem 12 = 0 := by
+        fun i => [1, 0, 1, 1, 1, 2, 1, 2, 3, 0, 1, 2].getD i 0⟩
+    ∃ y, ExecWithin 6 buildSeedSetCode x y 621 ∧
+      y.mem 12 = 0 ∧ y.mem 13 = 2 ∧ y.mem 14 = 0 := by
   intro x
-  let rows : List (List (Fin 3)) := [[0, 1], [2], [2], [0, 2]]
-  have hbuf : Packed x.mem 0 10 rows := by
+  let rows : List (List (Fin 3)) := [[0], [1], [2], [2], [0, 1, 2]]
+  have hbuf : Packed x.mem 0 12 rows := by
     unfold rows
     repeat' first | apply Packed.cons | apply Packed.nil | rfl | decide
-  have hz (a : ℕ) (ha : 10 + 2 * 3 + 2 * (10 - 0) ≤ a)
-      (_ : a < 10 + 2 * 3 + 3 * (10 - 0)) : x.mem a = 0 := by
+  have hz (a : ℕ) (ha : 12 + 2 * 3 + 2 * (12 - 0) ≤ a)
+      (_ : a < 12 + 2 * 3 + 3 * (12 - 0)) : x.mem a = 0 := by
     simp only [x, List.getD]
     rw [List.getElem?_eq_none (by simp; omega)]
     rfl
@@ -830,7 +825,7 @@ private example :
       scanCandidates, rrCoverage_eq_card_filter, List.eraseDups_eq_self.mpr
         (by decide : ([0, 1, 2] : List (Fin 3)).Nodup), samples, rows]
   refine ⟨y, hy, ?_⟩
-  change ∀ u : Fin 3, y.mem (10 + u.val) = if u ∈ submodularGreedy (rrCoverage samples)
+  change ∀ u : Fin 3, y.mem (12 + u.val) = if u ∈ submodularGreedy (rrCoverage samples)
     (List.finRange 3) 2 then 0 else _ at hs
   have h0 := hs 0
   have h1 := hs 1

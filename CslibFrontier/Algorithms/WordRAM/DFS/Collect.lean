@@ -51,7 +51,7 @@ theorem collectCode_spec {n w : ℕ} (L : List (Fin n)) (vis fin out : ℕ)
     (hvis : vis + n ≤ fin) (hfin : fin + L.length ≤ out) (hfit : Fits w (out + L.length))
     {x : Data 28} (hc0 : x.regs cZero = 0) (hc1 : x.regs cOne = 1)
     (hv : x.regs visB = vis) (hf : x.regs finB = fin) (ho : x.regs curB = out)
-    (hcnt : x.regs finCnt = L.length) (hflags : VisAt L.toFinset vis x.mem)
+    (hcnt : x.regs finCnt = L.length) (hflags : ∀ u : Fin n, u ∉ L → x.mem (vis + u.val) = 0)
     (harr : ∀ i (hi : i < L.length), x.mem (fin + i) = L[i].val) :
     ∃ y, ExecWithin w collectCode x y (9 * L.length + 5) ∧
       VisAt (∅ : Finset (Fin n)) vis y.mem ∧
@@ -71,7 +71,7 @@ theorem collectCode_spec {n w : ℕ} (L : List (Fin n)) (vis fin out : ℕ)
     limit L.length cost 7 [hcnt]
   · intro u hu
     simp only [List.take_zero, List.not_mem_nil, or_false] at hu
-    simpa [hu] using hflags u
+    exact hflags u hu
   · rintro k hlt v m hk ⟨hclear, hcopy, hframe⟩
     have hread := (hframe (fin + k) (by omega)).trans (harr k hlt)
     have hval := L[k].isLt

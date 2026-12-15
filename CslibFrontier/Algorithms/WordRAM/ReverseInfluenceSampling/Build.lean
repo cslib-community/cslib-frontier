@@ -13,7 +13,7 @@ public import CslibFrontier.Algorithms.WordRAM.DFS.Programs
 public import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling
 import CslibFrontier.Algorithms.WordRAM.DFS.Collect
 import CslibFrontier.Computability.WordRAM.InputArray
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -53,8 +53,9 @@ CSR graph, with a self-slot at every empty row. The read-only bias table is
 @[expose] public def risInput (incoming : Fin n → List (Fin n)) (k B : ℕ) : List ℕ :=
   k :: B :: (Graph.mk n (rrRow incoming)).encodeCSR
 
-/-- A linear envelope for the input, counters, DFS stack, packed samples, scores,
-and inverse incidence lists. `mSlot` counts padded incoming slots, one per empty row. -/
+/-- A linear bound for the CSR, budget, counters, DFS stack, packed samples, scores,
+and inverse incidence lists. The seed count must fit separately. `mSlot` counts padded
+incoming slots, including one per empty row. -/
 @[expose] public def risWordBound (n mSlot B : ℕ) : ℕ := 32 * (n + mSlot + B + 1)
 
 namespace Sampling
@@ -168,7 +169,7 @@ private theorem record_spec {rows : Fin n → List (Fin n)} (hx : Ready rows k B
   have hhi := hx.hi
   have hspace : a + n + n + 2 * n ≤ x.regs curB := hx.lo
   have hL : L.length ≤ n := by
-    simpa [List.toFinset_card_of_nodup hnd] using Finset.card_le_univ L.toFinset
+    simpa using hnd.length_le_card
   have hd := dfsRegs_of_frame hx.dfs (fun r h => hr r (.inl h))
   have hcur := hr curB (.inl (by decide))
   let mid := (y.write (x.regs curB) L.length).set curB (x.regs curB + 1)
@@ -181,7 +182,8 @@ private theorem record_spec {rows : Fin n → List (Fin n)} (hx : Ready rows k B
     (hb _ (by omega)).trans (hv u)
   obtain ⟨z, hz, hzv, harr, hptr, hcnt, hmem, hregs⟩ := collectCode_spec L a (a + n)
     (x.regs curB + 1) le_rfl (by omega) hf (x := mid) hd.czero hd.cone hd.hvis
-    hd.hfin rfl hc hflags (fun i h => (hb _ (by omega)).trans (ha i h))
+    hd.hfin rfl hc (fun u hu => by simpa [hu] using hflags u)
+    (fun i h => (hb _ (by omega)).trans (ha i h))
   have keep (r : Fin 28) (h : r ≠ curB ∧ r ≠ finCnt ∧ r.val < 23) :
       z.regs r = y.regs r := by
     obtain ⟨hne, hcnt, hr⟩ := h
@@ -234,6 +236,12 @@ public def code : Program .standard 28 :=
 /-- The unique indexed trial inside the sampling loop. -/
 public def trialPC : ℕ := setup.size + 2 + 26
 
+/-- The uniform root draw precedes the edge trial by 26 instructions. -/
+public def rootPC : ℕ := setup.size + 2
+
+public theorem rootPC_ne_trialPC : rootPC ≠ trialPC := by
+  decide
+
 variable {p : Bernoulli.Code .standard 28} {N : ℕ}
 
 private structure Loop (p : Bernoulli.Code .standard 28) : Prop where
@@ -242,7 +250,8 @@ private structure Loop (p : Bernoulli.Code .standard 28) : Prop where
   draw : p.program.Contains (setup.size + 2) (rrSearch (setup.size + 2))
   save : p.program.Contains (setup.size + 35) (record.assemble (setup.size + 35))
   back : p.program[setup.size + 35 + record.size]? = some (.jump setup.size)
-  tags : p.tagged = {trialPC}
+  root : rootPC ∉ p.tagged
+  trial : trialPC ∈ p.tagged
 
 private structure Built (k B : ℕ)
     (incoming : Fin n → List (Fin n)) (x : Data 28) (ω : Fin N → Finset (Fin n))
@@ -302,7 +311,7 @@ private theorem loop_spec (hp : Loop p)
     have hf : Fits w (a + n + n + 2 * n + x.regs iReg + rrCost incoming Finset.univ + 2) := by
       wram_omega
     refine (rrSearch_spec IC hp.draw
-      (by simp [hp.tags, trialPC]) (by simp [hp.tags, trialPC])
+      hp.root hp.trial
       5 (5 + n + 1) a (a + n) (a + n + n) (Nat.le_add_right _ _)
       le_rfl le_rfl le_rfl hf hx.dfs hx.csr hx.flags hx.upper hx.count hx.ptr).bind ?_
     rintro Z ⟨pc, y⟩ time ⟨hpc, hne, lo, up, hv, hc, hptr, hi, hr, hmem, L, hL, heq, ha⟩
@@ -338,7 +347,7 @@ private theorem loop_spec (hp : Loop p)
 
 omit [Nonempty (Fin n)] in
 /-- All input words fit the same width as the working storage. -/
-public theorem inputFits_risInput (hk : k ≤ n)
+public theorem inputFits_risInput (hk : Fits w k)
     (hw : Fits w (risWordBound n (rrCost incoming Finset.univ) B)) :
     InputFits w (risInput incoming k B) := by
   let H := Graph.mk n (rrRow incoming)
@@ -350,18 +359,19 @@ public theorem inputFits_risInput (hk : k ≤ n)
   have hin := H.inputFits_encodeCSR (w := w)
     (by change Fits w (16 * (n + H.m + 1)); fits)
   change InputFits w (k :: B :: H.encodeCSR)
-  refine ⟨hw.of_le (by omega), fun v hv => ?_⟩
+  refine ⟨by fits, fun v hv => ?_⟩
   simp only [List.mem_cons] at hv
   rcases hv with rfl | rfl | hv
-  · fits
+  · exact hk
   · fits
   · exact hin.2 _ hv
 
 /-- From the ordinary initial state, execute exactly the stopped sampler. The packed
 records give the same coverage function on every candidate set as the indexed prefix.
-In particular, repeated samples have separate records. The postcondition supplies
-the zeroed region and address bound needed for greedy selection. -/
-public theorem code_spec (hp : p.program.Contains 0 code) (ht : p.tagged = {trialPC})
+This counts repeated hits at distinct indices without specifying record order.
+The postcondition supplies the zeroed region and address bound needed for greedy selection. -/
+public theorem code_spec (hp : p.program.Contains 0 code)
+    (hr : rootPC ∉ p.tagged) (ht : trialPC ∈ p.tagged)
     (hw : Fits w (risWordBound n (rrCost incoming Finset.univ) B)) :
     Simulates (rrBias IC (rrRow incoming)) w p (State.init (risInput incoming k B))
       (evalWith IC.rrHandler (rrBuild incoming B B)) fun ω o time =>
@@ -385,7 +395,7 @@ public theorem code_spec (hp : p.program.Contains 0 code) (ht : p.tagged = {tria
   have h₄ := h₃.append_right
   rw [Code.length_assemble] at h₄
   have loop : Loop p :=
-    ⟨h₁.head, h₁.cons_tail.head, h₂.append_left, h₃.append_left, h₄.head, ht⟩
+    ⟨h₁.head, h₁.cons_tail.head, h₂.append_left, h₃.append_left, h₄.head, hr, ht⟩
   have done : code.length = exitPC + handoff.size := by
     simp only [code, List.length_append, List.length_cons, Code.length_assemble,
       length_rrSearch, exitPC]

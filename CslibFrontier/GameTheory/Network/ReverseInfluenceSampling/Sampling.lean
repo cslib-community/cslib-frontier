@@ -451,7 +451,8 @@ private theorem prefix_accuracy {k B : ℕ} {xs : List V} (hxs : xs.toFinset = u
 /-- Statistical step toward Theorem 3.1 of [BorgsBrautbarChayesLucier2016],
 arXiv:1212.0884v5, §3, p. 6. On an independent tape of RR sets with the padded
 inspection budget, greedy selects `k` seeds and competes with every feasible set simultaneously.
-Any tape length `N ≥ B` suffices. If the upper cutoff exceeds `N`, use all `N` samples.
+Any tape length `N ≥ B` suffices. If the upper cutoff exceeds `N`, only the upper
+comparison in the proof uses all `N` samples. The algorithm still stops at the budget.
 When `k` is zero or equals the vertex count the comparison holds deterministically.
 This statement concerns the sample law. The program and its running time are separate. -/
 theorem measure_rrSeeds_approx {k B : ℕ} {xs : List V} (hxs : xs.toFinset = univ)

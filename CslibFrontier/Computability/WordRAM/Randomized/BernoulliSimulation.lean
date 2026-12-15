@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Randomized.Bernoulli
-public import CslibFrontier.Computability.WordRAM.Compile
 import CslibFrontier.Languages.Probabilistic.Iteration.Add
 
 /-!

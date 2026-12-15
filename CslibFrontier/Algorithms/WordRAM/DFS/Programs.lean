@@ -14,7 +14,6 @@ import CslibFrontier.Algorithms.WordRAM.DFS.Transpose
 import CslibFrontier.Algorithms.WordRAM.DFS.Kosaraju
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Tactic.UpdateSimp
-import CslibFrontier.Tactic.WramOmega
 import Mathlib.Data.List.GetD
 
 /-!
