@@ -18,7 +18,7 @@ import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -27,26 +27,30 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # Concrete Call-Budget, Finite-Control, and `RuntimeBudget` Separation for Dual-Mode DDH CRS
 
-This module gives concrete call-budget, exact-uniform transfer, finite-control DDH transfer, and
-separation/sharpness witnesses for the shared dual-mode DDH CRS samplers over `CRSTriple`
+This module gives concrete call-budget, exact-uniform transfer, finite-control DDH transfer,
+asymptotic `Computational.EmulatesOn` recovery, and separation/sharpness witnesses in a standalone
+leaf module for the dual-mode DDH CRS samplers over `CRSTriple`
 (`CslibFrontier/Crypto/Protocols/UC/Constructions/DualModeCRS.lean`, via `fcrs` in
-`CslibFrontier/Crypto/Protocols/UC/Functionality/CRS.lean`). These samplers live at the shared
-`DualModeCRS` base layer below downstream constructions such as `CRSCommitment.Core` and
-`UCObliviousTransfer.DualMode`.
+`CslibFrontier/Crypto/Protocols/UC/Functionality/CRS.lean`). Its `dualModeDDHSample` and
+`dualModeMessySample` samplers match the `PrimeOrderGroupFamily.smul_encode` image of downstream
+samplers such as `CRSCommitment.Core.crsSample` and `UCObliviousTransfer.DualMode.pvwCRS`.
 
 ## Scope and model boundary
 
 * **Single-session local `fcrs` model**: static corruption `C : Finset (Fin n)`, eager single-shot
   CRS sampling in `init`, pullable party and backdoor ports, and approximate exponent sampling via
   `PrimeOrderGroupFamily.sampleExp` (`1 / 2 ^ κ` statistical error per draw).
-* **No constructed-reduction premises**: `dualModeCRS_advantage_of_ddhControlWithin`
-  takes only `PrimeOrderGroupFamily.WithinDDHControl` DDH security plus `Z.IsPPT` and
-  `IsPPTOn encUnary encBits draw`, extracting a uniform `ControlProfile` `B` with
-  `PolynomiallyBounded B.profile` directly from `isPPT_dualModeCRSDistinguisher`.
+* **No constructed-reduction premises**: `dualModeCRS_emulatesOn_of_ddh` takes standard `F.DDH`
+  security directly (with `dualModeCRS_advantage_of_ddhControlWithin` and
+  `*_of_ddhControlWithin` recovering the finite-control `WithinDDHControl` forms via
+  `PrimeOrderGroupFamily.ddh_of_controlWithin`), while `dualModeCRS_advantage_of_ddhControlWithin`
+  extracts a uniform `ControlProfile` `B` with `PolynomiallyBounded B.profile` directly from
+  `isPPT_dualModeCRSDistinguisher` without assuming efficiency of any constructed object.
 * **Sharpness and non-vacuity**:
   * `dualModeCRSSepEnv` is a `1`-call (`ucWithinCalls ... 1`) honest-party environment separating
     DDH and messy modes by `1 - ((F.order (d κ))⁻¹ + 1 / 2 ^ κ)` against every unbounded simulator
-    `S`, showing that mode-switching cannot hold statistically under `ucWithinCalls`.
+    `S`, showing that mode-switching cannot hold statistically under `ucWithinCalls` for any
+    `n ≥ 1` (`[NeZero n]`).
   * `dualModeZeroEnv` is a uniform strict-PPT environment witnessing `RuntimeBudget` separation on
     any constant prime-order group schedule `fun _ => desc` whenever an honest party `i ∉ C`
     exists, achieving advantage at least `((q - 1) : ℝ≥0) / q ^ 2 - 3 / 2 ^ κ` against every
@@ -93,9 +97,12 @@ separation/sharpness witnesses for the shared dual-mode DDH CRS samplers over `C
   `Cslib.Crypto.Protocols.UC.isPPT_dualModeCRSDistinguisher`: pointwise DDH advantage reduction
   (`+ 5 / 2 ^ κ`) and uniform strict-PPT certificate for `dualModeCRSDistinguisher`.
 * `Cslib.Crypto.Protocols.UC.dualModeCRS_advantage_of_ddhControlWithin`,
+  `Cslib.Crypto.Protocols.UC.dualModeCRS_emulatesOn_of_ddh`,
+  `Cslib.Crypto.Protocols.UC.dualModeMessy_emulatesOn_dualModeDDH_of_ddh`,
   `Cslib.Crypto.Protocols.UC.dualModeCRS_emulatesOn_of_ddhControlWithin`,
   `Cslib.Crypto.Protocols.UC.dualModeMessy_emulatesOn_dualModeDDH_of_ddhControlWithin`:
-  finite-control DDH transfer and bidirectional asymptotic `Computational.EmulatesOn` recovery.
+  finite-control DDH transfer and bidirectional asymptotic `Computational.EmulatesOn` recovery
+  from `F.DDH` and `WithinDDHControl`.
 * `Cslib.Crypto.Protocols.UC.dualModeCRSSep_advantage_ge`,
   `Cslib.Crypto.Protocols.UC.dualModeCRSSep_not_ucWithinCalls`: `1`-call statistical separation
   under `ucWithinCalls`.
@@ -106,9 +113,9 @@ separation/sharpness witnesses for the shared dual-mode DDH CRS samplers over `C
 
 ## References
 
+* [CanettiFischlin2001] R. Canetti, M. Fischlin, *Universally Composable Commitments*.
 * [PeikertVaikuntanathanWaters2008] C. Peikert, V. Vaikuntanathan, B. Waters, *A Framework for
   Efficient and Composable Oblivious Transfer*.
-* [CanettiFischlin2001] R. Canetti, M. Fischlin, *Universally Composable Commitments*.
 -/
 
 public section
@@ -555,204 +562,45 @@ theorem advantage_dualModeCRS_le (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc
   simpa only [hL, hR] using
     advantage_dualModeCRS_dummy_le F d C (absorbAdversary C A Z) draw κ
 
+private noncomputable def dualModeCRSOracleReply (F : PrimeOrderGroupFamily) {n : ℕ} [NeZero n]
+    (C : Finset (Fin n)) (x : F.DDHInput)
+    (req : (dualModeCRSWire n).Channel × List Bool) : List Bool :=
+  let crs := ddhCRS F x
+  match req.1 with
+  | .inl () =>
+      let q := (crsPartyPort n crsTripleDecoder).queryDecoder.decode req.2
+      (crsPartyPort n crsTripleDecoder).reply (if q.1 ∈ C then none else some crs)
+  | .inr () =>
+      match (dualModeCRSRoutedNetPort n).queryDecoder.decode req.2 with
+      | .inl q => (dualModeCRSRoutedNetPort n).reply (.inl (if q.1 ∈ C then some crs else none))
+      | .inr () => (dualModeCRSRoutedNetPort n).reply (.inr crs)
+
 private noncomputable def dualModeCRSOracle (F : PrimeOrderGroupFamily) {n : ℕ} [NeZero n]
     (C : Finset (Fin n)) (a : F.DDHInput × List Bool)
     (req : (dualModeCRSWire n).Channel × List Bool) (_ : Unit) :
     ProbComp (List Bool × Unit) :=
-  let crs := ddhCRS F a.1
-  let rep := match (dualModeCRSWire n).decodeQuery req.1 req.2 with
-    | .inl (i, ()) => (dualModeCRSWire n).reply (.inl (i, ())) (if i ∈ C then none else some crs)
-    | .inr (.inl (i, ())) =>
-        (dualModeCRSWire n).reply (.inr (.inl (i, ()))) (.inl (if i ∈ C then some crs else none))
-    | .inr (.inr ()) =>
-        (dualModeCRSWire n).reply (.inr (.inr ())) (.inr crs)
-  pure (rep, ())
+  pure (dualModeCRSOracleReply F C a.1 req, ())
 
 private theorem length_dualModeCRSOracle_le (F : PrimeOrderGroupFamily) {n : ℕ} [NeZero n]
-    (C : Finset (Fin n)) (a : F.DDHInput × List Bool)
-    (req : (dualModeCRSWire n).Channel × List Bool) :
-    ((match (dualModeCRSWire n).decodeQuery req.1 req.2 with
-      | .inl (i, ()) =>
-          (dualModeCRSWire n).reply (.inl (i, ())) (if i ∈ C then none else some (ddhCRS F a.1))
-      | .inr (.inl (i, ())) =>
-          (dualModeCRSWire n).reply (.inr (.inl (i, ())))
-            (.inl (if i ∈ C then some (ddhCRS F a.1) else none))
-      | .inr (.inr ()) =>
-          (dualModeCRSWire n).reply (.inr (.inr ())) (.inr (ddhCRS F a.1)))).length ≤
-      dualModeCRSReplyCap F a.1.groupParameters := by
-  have hcrs : (encCRSTriple (ddhCRS F a.1)).length ≤
-      5 * F.elemLenBound a.1.groupParameters + 2 :=
-    length_encCRSTriple_ddhCRS_le F a.1
-  rcases (dualModeCRSWire n).decodeQuery req.1 req.2 with ⟨i, ⟨⟩⟩ | ⟨⟨i, ⟨⟩⟩ | ⟨⟩⟩
-  · by_cases hi : i ∈ C <;>
-      · simp only [hi, ↓reduceIte]
+    (C : Finset (Fin n)) (x : F.DDHInput) (req : (dualModeCRSWire n).Channel × List Bool) :
+    (dualModeCRSOracleReply F C x req).length ≤ dualModeCRSReplyCap F x.groupParameters := by
+  have hcrs := length_encCRSTriple_ddhCRS_le F x
+  rcases req with ⟨⟨⟨⟩⟩ | ⟨⟨⟩⟩, w⟩
+  · by_cases hi : ((crsPartyPort n crsTripleDecoder).queryDecoder.decode w).1 ∈ C <;>
+      · simp only [dualModeCRSOracleReply, hi, ↓reduceIte]
         change (encSilentOption encCRSTriple _).length ≤ _
         dsimp only [dualModeCRSReplyCap]
         enc_len
-  · by_cases hi : i ∈ C <;>
-      · simp only [hi, ↓reduceIte]
-        change (encSum (encSilentOption encCRSTriple) encCRSTriple _).length ≤ _
-        dsimp only [dualModeCRSReplyCap]
-        enc_len
-  · change (encSum (encSilentOption encCRSTriple) encCRSTriple (Sum.inr (ddhCRS F a.1))).length ≤ _
-    dsimp only [dualModeCRSReplyCap]
-    enc_len
-
-private theorem computableInPolyTime_dualModeCRSOracle_party (F : PrimeOrderGroupFamily)
-    {n : ℕ} [NeZero n] (C : Finset (Fin n)) :
-    ComputableInPolyTime (fun p : (F.DDHInput × List Bool) ×
-        ((dualModeCRSWire n).Channel × List Bool) × Unit =>
-      (match (dualModeCRSWire n).decodeQuery (.inl ()) p.2.1.2 with
-      | .inl (i, ()) =>
-          (dualModeCRSWire n).reply (.inl (i, ())) (if i ∈ C then none else some (ddhCRS F p.1.1))
-      | .inr (.inl (i, ())) =>
-          (dualModeCRSWire n).reply (.inr (.inl (i, ())))
-            (.inl (if i ∈ C then some (ddhCRS F p.1.1) else none))
-      | .inr (.inr ()) =>
-          (dualModeCRSWire n).reply (.inr (.inr ())) (.inr (ddhCRS F p.1.1)), ()))
-      (encHandlerCall (encProd F.encDDHInput encBits) (encFinite (dualModeCRSWire n).Channel)
-        encUnit) (encProd encBits encUnit) := by
-  let eH := encHandlerCall (encProd F.encDDHInput encBits)
-    (encFinite (dualModeCRSWire n).Channel) encUnit
-  have hi : ComputableInPolyTime
-      (fun p : (F.DDHInput × List Bool) × ((dualModeCRSWire n).Channel × List Bool) × Unit =>
-        ((crsPartyPort n crsTripleDecoder).queryDecoder.decode p.2.1.2).1)
-      eH (encFinite (Fin n)) :=
-    (WordPort.computable_partyIndex (crsIOPort crsTripleDecoder)).comp (by polytime)
-  have hcond : ComputableInPolyTime
-      (fun p : (F.DDHInput × List Bool) × ((dualModeCRSWire n).Channel × List Bool) × Unit =>
-        decide (((crsPartyPort n crsTripleDecoder).queryDecoder.decode p.2.1.2).1 ∈ C))
-      eH encBool :=
-    (ComputableInPolyTime.of_finite (encOut := encBool) (fun i : Fin n => decide (i ∈ C))).comp hi
-  have hval : ComputableInPolyTime
-      (fun p => if decide (((crsPartyPort n crsTripleDecoder).queryDecoder.decode p.2.1.2).1 ∈ C)
-        then (none : Option CRSTriple) else some (ddhCRS F p.1.1))
-      eH (encSilentOption encCRSTriple) := by
-    polytime
-  have hrep : ComputableInPolyTime
-      (fun p : (F.DDHInput × List Bool) × ((dualModeCRSWire n).Channel × List Bool) × Unit =>
-        (crsPartyPort n crsTripleDecoder).reply
-          (if ((crsPartyPort n crsTripleDecoder).queryDecoder.decode p.2.1.2).1 ∈ C then
-            none else some (ddhCRS F p.1.1)))
-      eH encBits :=
-    ((ComputableInPolyTime.id' (encIn := encSilentOption encCRSTriple)).encoding_comp.comp
-      hval).of_enc_eq fun p => by
-        simp only [Function.comp_apply, crsPartyPort, WordPort.party, crsIOPort]
-        by_cases h : (((WordPort.finDecoder n).pair Decoder.unit).decode p.2.1.2).1 ∈ C <;>
-          simp [h]
-  exact (by polytime : ComputableInPolyTime
-      (fun p : (F.DDHInput × List Bool) × ((dualModeCRSWire n).Channel × List Bool) × Unit =>
-        ((crsPartyPort n crsTripleDecoder).reply
-          (if ((crsPartyPort n crsTripleDecoder).queryDecoder.decode p.2.1.2).1 ∈ C then
-            none else some (ddhCRS F p.1.1)), ()))
-      eH (encProd encBits encUnit)).of_enc_eq fun p => by
-    rcases hdec : (crsPartyPort n crsTripleDecoder).queryDecoder.decode p.2.1.2 with ⟨i, ⟨⟩⟩
-    simp [dualModeCRSWire, WordInterface.exec, WordInterface.sum, WordInterface.net,
-      encProd_apply, encBits_apply, encUnit_apply, hdec]
-
-private theorem computableInPolyTime_dualModeCRSOracle_net (F : PrimeOrderGroupFamily)
-    {n : ℕ} [NeZero n] (C : Finset (Fin n)) :
-    ComputableInPolyTime (fun p : (F.DDHInput × List Bool) ×
-        ((dualModeCRSWire n).Channel × List Bool) × Unit =>
-      (match (dualModeCRSWire n).decodeQuery (.inr ()) p.2.1.2 with
-      | .inl (i, ()) =>
-          (dualModeCRSWire n).reply (.inl (i, ())) (if i ∈ C then none else some (ddhCRS F p.1.1))
-      | .inr (.inl (i, ())) =>
-          (dualModeCRSWire n).reply (.inr (.inl (i, ())))
-            (.inl (if i ∈ C then some (ddhCRS F p.1.1) else none))
-      | .inr (.inr ()) =>
-          (dualModeCRSWire n).reply (.inr (.inr ())) (.inr (ddhCRS F p.1.1)), ()))
-      (encHandlerCall (encProd F.encDDHInput encBits) (encFinite (dualModeCRSWire n).Channel)
-        encUnit) (encProd encBits encUnit) := by
-  let E := (F.DDHInput × List Bool) × ((dualModeCRSWire n).Channel × List Bool) × Unit
-  let eH := encHandlerCall (encProd F.encDDHInput encBits)
-    (encFinite (dualModeCRSWire n).Channel) encUnit
-  let encOut := encSum (encSilentOption encCRSTriple) encCRSTriple
-  have hq : ComputableInPolyTime
-      (fun p : E => (dualModeCRSRoutedNetPort n).queryDecoder.decode p.2.1.2)
-      eH (encSum (encProd (encFinEnum (Fin n)) encUnit) encUnit) :=
-    ((dualModeCRSRoutedNetPort n).queryDecoder.computableInPolyTime.comp
-      (by polytime)).of_enc_eq fun _ => rfl
-  have hcond : ComputableInPolyTime (fun p : E × (Fin n × Unit) => decide (p.2.1 ∈ C))
-      (encProd eH (encProd (encFinEnum (Fin n)) encUnit)) encBool :=
-    (ComputableInPolyTime.of_finite (encOut := encBool) (fun i : Fin n => decide (i ∈ C))
-      (encIn := encFinEnum (Fin n))).comp (by polytime)
-  have hcrsL : ComputableInPolyTime (fun p : E × (Fin n × Unit) => ddhCRS F p.1.1.1)
-      (encProd eH (encProd (encFinEnum (Fin n)) encUnit)) encCRSTriple :=
-    computableInPolyTime_ddhCRS F (x := fun p : E × (Fin n × Unit) => p.1.1.1) (by polytime)
-  have hoptL : ComputableInPolyTime
-      (fun p : E × (Fin n × Unit) =>
-        if decide (p.2.1 ∈ C) then some (ddhCRS F p.1.1.1) else (none : Option CRSTriple))
-      (encProd eH (encProd (encFinEnum (Fin n)) encUnit)) (encSilentOption encCRSTriple) := by
-    polytime
-  have hleft : ComputableInPolyTime
-      (fun p : E × (Fin n × Unit) =>
-        (Sum.inl (if p.2.1 ∈ C then some (ddhCRS F p.1.1.1) else none) :
-          Option CRSTriple ⊕ CRSTriple))
-      (encProd eH (encProd (encFinEnum (Fin n)) encUnit)) encOut :=
-    ((ComputableInPolyTime.sumInl (encSilentOption encCRSTriple) encCRSTriple).comp
-      hoptL).of_enc_eq fun p => by
-        simp only [encOut, Function.comp_apply, decide_eq_true_eq]
-  have hcrsR : ComputableInPolyTime (fun p : E × Unit => ddhCRS F p.1.1.1)
-      (encProd eH encUnit) encCRSTriple :=
-    computableInPolyTime_ddhCRS F (x := fun p : E × Unit => p.1.1.1) (by polytime)
-  have hright : ComputableInPolyTime
-      (fun p : E × Unit => (Sum.inr (ddhCRS F p.1.1.1) : Option CRSTriple ⊕ CRSTriple))
-      (encProd eH encUnit) encOut :=
-    (ComputableInPolyTime.sumInr (encSilentOption encCRSTriple) encCRSTriple).comp hcrsR
-  have hbranch : ComputableInPolyTime
-      (fun p : E => (dualModeCRSRoutedNetPort n).reply
-          (((dualModeCRSRoutedNetPort n).queryDecoder.decode p.2.1.2).elim
-            (fun iu => .inl (if iu.1 ∈ C then some (ddhCRS F p.1.1) else none))
-            (fun _ => .inr (ddhCRS F p.1.1)))) eH encBits :=
-    ((ComputableInPolyTime.id' (encIn := encOut)).encoding_comp.comp
-      (ComputableInPolyTime.sumElimWithInput
-        (left := fun p iu => .inl (if iu.1 ∈ C then some (ddhCRS F p.1.1) else none))
-        (right := fun p _ => .inr (ddhCRS F p.1.1)) hq hleft hright)).of_enc_eq fun p => by
-          rcases hdec : (dualModeCRSRoutedNetPort n).queryDecoder.decode p.2.1.2 with
-            ⟨i, ⟨⟩⟩ | ⟨⟩ <;>
-            · simp only [Function.comp_apply, dualModeCRSRoutedNetPort, WordPort.sum, crsPartyPort,
-                WordPort.party, crsIOPort, crsBackPort] at hdec ⊢
-              rw [hdec]
-  exact (by polytime : ComputableInPolyTime
-      (fun p : E => ((dualModeCRSRoutedNetPort n).reply
-          (((dualModeCRSRoutedNetPort n).queryDecoder.decode p.2.1.2).elim
-            (fun iu => .inl (if iu.1 ∈ C then some (ddhCRS F p.1.1) else none))
-            (fun _ => .inr (ddhCRS F p.1.1))), ())) eH (encProd encBits encUnit)).of_enc_eq
-    fun p => by
-      rcases hdec : (dualModeCRSRoutedNetPort n).queryDecoder.decode p.2.1.2 with ⟨i, ⟨⟩⟩ | ⟨⟩ <;>
-        simp [dualModeCRSWire, WordInterface.exec, WordInterface.sum, WordInterface.net,
-          encProd_apply, encBits_apply, encUnit_apply, hdec]
-
-private theorem isPPTOn_dualModeCRSOracle (F : PrimeOrderGroupFamily) {n : ℕ} [NeZero n]
-    (C : Finset (Fin n)) :
-    IsPPTOn
-      (encHandlerCall (encProd F.encDDHInput encBits) (encFinite (dualModeCRSWire n).Channel)
-        encUnit)
-      (encProd encBits encUnit)
-      (fun p : (F.DDHInput × List Bool) × ((dualModeCRSWire n).Channel × List Bool) × Unit =>
-        dualModeCRSOracle F C p.1 p.2.1 p.2.2) := by
-  let eH := encHandlerCall (encProd F.encDDHInput encBits)
-    (encFinite (dualModeCRSWire n).Channel) encUnit
-  have htag : ComputableInPolyTime
-      (fun p : (F.DDHInput × List Bool) × ((dualModeCRSWire n).Channel × List Bool) × Unit =>
-        p.2.1.1) eH (encFinite (dualModeCRSWire n).Channel) := by polytime
-  refine ComputableInPolyTime.isPPTOn ?_
-  refine ComputableInPolyTime.finite_cases
-    (tag := fun p : (F.DDHInput × List Bool) × ((dualModeCRSWire n).Channel × List Bool) × Unit =>
-      p.2.1.1)
-    (branch := fun c p => (match (dualModeCRSWire n).decodeQuery c p.2.1.2 with
-      | .inl (i, ()) =>
-          (dualModeCRSWire n).reply (.inl (i, ())) (if i ∈ C then none else some (ddhCRS F p.1.1))
-      | .inr (.inl (i, ())) =>
-          (dualModeCRSWire n).reply (.inr (.inl (i, ())))
-            (.inl (if i ∈ C then some (ddhCRS F p.1.1) else none))
-      | .inr (.inr ()) =>
-          (dualModeCRSWire n).reply (.inr (.inr ())) (.inr (ddhCRS F p.1.1)), ()))
-    htag fun c => ?_
-  rcases c with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
-  · exact computableInPolyTime_dualModeCRSOracle_party F C
-  · exact computableInPolyTime_dualModeCRSOracle_net F C
+  · rcases hdec : (dualModeCRSRoutedNetPort n).queryDecoder.decode w with ⟨i, ⟨⟩⟩ | ⟨⟩
+    · by_cases hi : i ∈ C <;>
+        · simp only [dualModeCRSOracleReply, hdec, hi, ↓reduceIte]
+          change (encSum (encSilentOption encCRSTriple) encCRSTriple _).length ≤ _
+          dsimp only [dualModeCRSReplyCap]
+          enc_len
+    · simp only [dualModeCRSOracleReply, hdec]
+      change (encSum (encSilentOption encCRSTriple) encCRSTriple (Sum.inr (ddhCRS F x))).length ≤ _
+      dsimp only [dualModeCRSReplyCap]
+      enc_len
 
 private theorem runWith_dualModeCRSOracle_lowerQuery (F : PrimeOrderGroupFamily) {n : ℕ} [NeZero n]
     (C : Finset (Fin n)) (x : F.DDHInput) (z : List Bool)
@@ -761,17 +609,22 @@ private theorem runWith_dualModeCRSOracle_lowerQuery (F : PrimeOrderGroupFamily)
         ((dualModeCRSWire n).lowerQuery (dualModeCRSReplyCap F x.groupParameters) q) () =
       (Machine.closeEval (((fixedFcrsMachine n (ddhCRS F x) C).handle q).run ())).map
         (Prod.map id (fun _ => ())) := by
-  have hfit := length_dualModeCRSOracle_le F C (x, z)
+  have hrep : dualModeCRSOracleReply F C x
+      ((dualModeCRSWire n).channel q, (dualModeCRSWire n).request q) = (dualModeCRSWire n).reply q
+      (match q with
+        | .inl (i, ()) => if i ∈ C then none else some (ddhCRS F x)
+        | .inr (.inl (i, ())) => .inl (if i ∈ C then some (ddhCRS F x) else none)
+        | .inr (.inr ()) => .inr (ddhCRS F x)) := by
+    rcases q with ⟨i, ⟨⟩⟩ | ⟨⟨i, ⟨⟩⟩ | ⟨⟩⟩ <;> simp only [dualModeCRSWire, WordInterface.exec,
+      WordInterface.sum, WordInterface.net, dualModeCRSOracleReply, Sum.map_inl, Sum.map_inr,
+      Sum.elim_inl, Sum.elim_inr, Decoder.decode_enc]
+  have hfit := hrep ▸ length_dualModeCRSOracle_le F C x
     ((dualModeCRSWire n).channel q, (dualModeCRSWire n).request q)
-  rw [(dualModeCRSWire n).decodeQuery_request] at hfit
   rw [WordInterface.lowerQuery, ProbOracleComp.runWith_map, ProbOracleComp.runWith_map,
-    ProbOracleComp.runWith_query, dualModeCRSOracle, ProbComp.eval_pure,
-    (dualModeCRSWire n).decodeQuery_request]
-  simp only [PMF.pure_map, Prod.map_apply, id_eq]
-  rcases q with ⟨i, ⟨⟩⟩ | ⟨⟨i, ⟨⟩⟩ | ⟨⟩⟩ <;>
-    · dsimp only at hfit ⊢
-      rw [List.take_of_length_le hfit, (dualModeCRSWire n).decodeReply_reply]
-      uc_norm [fixedFcrsMachine, StateT.run]
+    ProbOracleComp.runWith_query, dualModeCRSOracle, ProbComp.eval_pure, hrep]
+  simp only [PMF.pure_map, Prod.map_apply, id_eq, List.take_of_length_le hfit,
+    (dualModeCRSWire n).decodeReply_reply]
+  rcases q with ⟨i, ⟨⟩⟩ | ⟨⟨i, ⟨⟩⟩ | ⟨⟩⟩ <;> uc_norm [fixedFcrsMachine, StateT.run]
 
 /-- `dualModeCRSDistinguisher F C Z draw` is uniform strict PPT whenever `Z` is strict PPT over
 `crsPartyPort` / `dualModeCRSRoutedNetPort` and `draw` is uniform strict PPT. -/
@@ -802,31 +655,36 @@ theorem isPPT_dualModeCRSDistinguisher (F : PrimeOrderGroupFamily) {n : ℕ} [Ne
         (fun p : (F.DDHInput × List Bool) × List Bool => F.elemLenBound p.1.1.groupParameters)
         (encProd pairEnc encBits) encUnary := by polytime
     polytime [dualModeCRSReplyCap]
+  have ho : IsPPTOn
+      (encHandlerCall pairEnc (encFinite (dualModeCRSWire n).Channel) encUnit)
+      (encProd encBits encUnit)
+      (fun p : (F.DDHInput × List Bool) × ((dualModeCRSWire n).Channel × List Bool) × Unit =>
+        dualModeCRSOracle F C p.1 p.2.1 p.2.2) := by
+    have _ := (crsPartyPort n crsTripleDecoder).queryDecoder.computableInPolyTime
+    have _ := (dualModeCRSRoutedNetPort n).queryDecoder.computableInPolyTime
+    refine ComputableInPolyTime.isPPTOn (ComputableInPolyTime.finite_cases
+      (tag := fun p : (F.DDHInput × List Bool) × ((dualModeCRSWire n).Channel × List Bool) ×
+          Unit => p.2.1.1)
+      (branch := fun c p => (dualModeCRSOracleReply F C p.1.1 (c, p.2.1.2), ()))
+      (by realize_ppt [encHandlerCall]) fun c => ?_)
+    rcases c with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
+    · realize_ppt [dualModeCRSOracleReply, encHandlerCall]
+    · realize_ppt [dualModeCRSOracleReply, encHandlerCall]
   have hrun := IsOraclePPTOn.isPPTOn_runState hZ (oracle := dualModeCRSOracle F C)
     (initial := fun _ => ())
     (resources := fun a _ => dualModeCRSReplyCap F a.1.groupParameters)
-    hprep (isPPTOn_dualModeCRSOracle F C) (.const ()) (fun _ _ => True) (fun _ => trivial) hres
+    hprep ho (.const ()) (fun _ _ => True) (fun _ => trivial) hres
     (fun a req _ _ y hy => by
       simp only [dualModeCRSOracle, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hy
       subst hy
-      refine ⟨trivial, length_dualModeCRSOracle_le F C a req, by simp⟩)
+      refine ⟨trivial, length_dualModeCRSOracle_le F C a.1 req, by simp⟩)
   have hclosed : IsPPTOn pairEnc encBool (fun a : F.DDHInput × List Bool =>
-      (fixedFcrsMachine n (ddhCRS F a.1) C).run (Z a.1.secParam a.2)) := by
-    refine (hrun.map (f := Prod.fst) (by polytime)).congr fun a => ?_
-    let M := fixedFcrsMachine n (ddhCRS F a.1) C
-    rw [ProbComp.eval_map, ProbOracleComp.eval_runState]
-    dsimp only
-    rw [ProbOracleComp.runWith_lowerWith_eq_map_closeEval_runFrom (dualModeCRSWire n)
-      (dualModeCRSReplyCap F a.1.groupParameters) _ M (fun _ => ())
-      (fun q _ => runWith_dualModeCRSOracle_lowerQuery F C a.1 a.2 q) (Z a.1.secParam a.2) (),
-      PMF.map_comp]
-    change (Machine.closeEval (M.runFrom (Z a.1.secParam a.2) ())).map Prod.fst =
-      (M.run (Z a.1.secParam a.2)).eval
-    rw [Machine.eval_run_eq_bind_closeEval]
-    change (Machine.closeEval (M.runFrom (Z a.1.secParam a.2) ())).map Prod.fst =
-      (pure () : ProbComp Unit).eval.bind _
-    rw [ProbComp.eval_pure]
-    erw [PMF.pure_bind]
+      (fixedFcrsMachine n (ddhCRS F a.1) C).run (Z a.1.secParam a.2)) :=
+    (hrun.map (f := Prod.fst) (by polytime)).congr fun a =>
+      (dualModeCRSWire n).eval_map_fst_runState_eq_eval_run
+        (dualModeCRSReplyCap F a.1.groupParameters) (dualModeCRSOracle F C a)
+        (fixedFcrsMachine n (ddhCRS F a.1) C) (fun _ => ()) () rfl
+        (fun q _ => runWith_dualModeCRSOracle_lowerQuery F C a.1 a.2 q) (Z a.1.secParam a.2)
   exact (hdraw.preprocess (F.encDDHInput_secParam_polyTime .id')).bind_with hclosed
 
 /-- Explicit concrete UC error surface from finite-control DDH bound `εDDH` and `sampleExp`
@@ -865,6 +723,49 @@ theorem dualModeCRS_advantage_of_ddhControlWithin (F : PrimeOrderGroupFamily) (d
     (add_le_add (hDDH κ B (dualModeCRSDistinguisher F C (absorbAdversary C A Z) draw)
       (hB_ctrl κ)) le_rfl)
 
+private theorem negligible_dualModeCRS_of_ddh (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    {n : ℕ} [NeZero n] {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
+    (hDDH : F.DDH (fun k => PMF.pure (d k)))
+    (A : ExecAdversary n Unit CRSTriple Unit CRSTriple AdvQ AdvR)
+    (hA : (dualModeCRSSource n control).Eligible control A)
+    (C : Finset (Fin n)) (Z : Environment n Unit CRSTriple AdvQ AdvR)
+    (hZ : (dualModeCRSSource n control).Tests (crsPartyPort n crsTripleDecoder) control A C Z)
+    {draw : ℕ → ProbComp (List Bool)} (hdraw : IsPPTOn encUnary encBits draw) :
+    Negligible fun κ =>
+      Game.advantage
+        (Computational.sampled (exec (dualModeDDHCRSProtocol F d n) A C Z) draw κ)
+        (Computational.sampled (exec (dualModeMessyCRSProtocol F d n) A C Z) draw κ) := by
+  have hZ' : (absorbAdversary C A Z).IsPPT (crsPartyPort n crsTripleDecoder)
+      (dualModeCRSRoutedNetPort n) :=
+    hZ.1.absorbAdversary_of_reachable hA.1 C hZ.2.2
+  have hε := hDDH _ (isPPT_dualModeCRSDistinguisher F C hZ' hdraw)
+  negligible using fun κ => advantage_dualModeCRS_le F d A C Z draw κ
+
+/-- **Full asymptotic UC mode-switch recovery from standard `F.DDH`**
+(`Computational.EmulatesOn`): given `F.DDH (fun k => PMF.pure (d k))`, `dualModeDDHCRSProtocol`
+realizes `dualModeMessyCRSProtocol` across all admissible adversaries (`S = A`) and all corruption
+sets `C ⊆ Fin n` (with no constructed-reduction premise). -/
+theorem dualModeCRS_emulatesOn_of_ddh (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    {n : ℕ} [NeZero n] {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
+    (hDDH : F.DDH (fun k => PMF.pure (d k))) :
+    Computational.EmulatesOn (crsPartyPort n crsTripleDecoder) control
+      (dualModeCRSSource n control) (dualModeCRSTarget n AdvQ AdvR)
+      (dualModeDDHCRSProtocol F d n) (dualModeMessyCRSProtocol F d n) :=
+  fun A hA => ⟨A, ⟨hA.1, trivial⟩, fun _ _ hZ => ⟨hZ.1, trivial⟩,
+    fun C Z hZ _ hdraw => negligible_dualModeCRS_of_ddh F d control hDDH A hA C Z hZ hdraw⟩
+
+/-- Symmetric asymptotic UC mode-switch recovery (`dualModeMessyCRSProtocol` realizing
+`dualModeDDHCRSProtocol`) from standard `F.DDH`. -/
+theorem dualModeMessy_emulatesOn_dualModeDDH_of_ddh (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    {n : ℕ} [NeZero n] {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
+    (hDDH : F.DDH (fun k => PMF.pure (d k))) :
+    Computational.EmulatesOn (crsPartyPort n crsTripleDecoder) control
+      (dualModeCRSSource n control) (dualModeCRSTarget n AdvQ AdvR)
+      (dualModeMessyCRSProtocol F d n) (dualModeDDHCRSProtocol F d n) :=
+  fun A hA => ⟨A, ⟨hA.1, trivial⟩, fun _ _ hZ => ⟨hZ.1, trivial⟩, fun C Z hZ _ hdraw => by
+    simpa only [Game.advantage_comm] using
+      negligible_dualModeCRS_of_ddh F d control hDDH A hA C Z hZ hdraw⟩
+
 /-- **Full asymptotic UC mode-switch recovery from finite-control DDH**
 (`Computational.EmulatesOn`): given any finite-control DDH bound `hDDH` whose concrete error
 `εDDH κ B` is negligible along polynomial `ControlProfile`s, `dualModeDDHCRSProtocol` realizes
@@ -880,13 +781,8 @@ theorem dualModeCRS_emulatesOn_of_ddhControlWithin (F : PrimeOrderGroupFamily) (
     (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun κ => εDDH κ B) :
     Computational.EmulatesOn (crsPartyPort n crsTripleDecoder) control
       (dualModeCRSSource n control) (dualModeCRSTarget n AdvQ AdvR)
-      (dualModeDDHCRSProtocol F d n) (dualModeMessyCRSProtocol F d n) := by
-  intro A hA
-  refine ⟨A, ⟨hA.1, trivial⟩, fun _ _ hZ => ⟨hZ.1, trivial⟩, fun C Z hZ draw hdraw => ?_⟩
-  obtain ⟨B, hB_poly, hle⟩ :=
-    dualModeCRS_advantage_of_ddhControlWithin F d control hDDH A hA C Z hZ hdraw
-  have hε := hneg B hB_poly
-  negligible [dualModeCRSConcreteBound] using hle
+      (dualModeDDHCRSProtocol F d n) (dualModeMessyCRSProtocol F d n) :=
+  dualModeCRS_emulatesOn_of_ddh F d control (PrimeOrderGroupFamily.ddh_of_controlWithin hDDH hneg)
 
 /-- Symmetric asymptotic UC mode-switch recovery (`dualModeMessyCRSProtocol` realizing
 `dualModeDDHCRSProtocol`) from finite-control DDH. -/
@@ -900,19 +796,9 @@ theorem dualModeMessy_emulatesOn_dualModeDDH_of_ddhControlWithin (F : PrimeOrder
     (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun κ => εDDH κ B) :
     Computational.EmulatesOn (crsPartyPort n crsTripleDecoder) control
       (dualModeCRSSource n control) (dualModeCRSTarget n AdvQ AdvR)
-      (dualModeMessyCRSProtocol F d n) (dualModeDDHCRSProtocol F d n) := by
-  intro A hA
-  refine ⟨A, ⟨hA.1, trivial⟩, fun _ _ hZ => ⟨hZ.1, trivial⟩, fun C Z hZ draw hdraw => ?_⟩
-  obtain ⟨B, hB_poly, hle⟩ :=
-    dualModeCRS_advantage_of_ddhControlWithin F d control hDDH A hA C Z hZ hdraw
-  have hε := hneg B hB_poly
-  have hle' : ∀ κ, Game.advantage
-      (Computational.sampled (exec (dualModeMessyCRSProtocol F d n) A C Z) draw κ)
-      (Computational.sampled (exec (dualModeDDHCRSProtocol F d n) A C Z) draw κ) ≤
-      dualModeCRSConcreteBound εDDH κ B := fun κ => by
-    rw [Game.advantage_comm]
-    exact hle κ
-  negligible [dualModeCRSConcreteBound] using hle'
+      (dualModeMessyCRSProtocol F d n) (dualModeDDHCRSProtocol F d n) :=
+  dualModeMessy_emulatesOn_dualModeDDH_of_ddh F d control
+    (PrimeOrderGroupFamily.ddh_of_controlWithin hDDH hneg)
 
 /-! ### 4. Concrete separation and sharpness witnesses (`ucWithinCalls` and `RuntimeBudget`) -/
 
@@ -1096,9 +982,9 @@ theorem dualModeCRSSep_advantage_ge (F : PrimeOrderGroupFamily) (d : ℕ → F.D
     exact (sub_le_sub_left h2 1).trans (le_abs_self _)
 
 /-- Refutes every `ucWithinCalls` mode-switching claim with error `< 1 - (1 / q + 1 / 2 ^ κ)`
-against **every** unbounded simulator `S` when `∃ i, i ∉ C` and `1 ≤ qZ`. -/
+against **every** unbounded simulator `S` when `n ≥ 1` (`[NeZero n]`) and `1 ≤ qZ`. -/
 theorem dualModeCRSSep_not_ucWithinCalls (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    {n : ℕ} {C : Finset (Fin n)} {i : Fin n} (hi : i ∉ C)
+    {n : ℕ} [NeZero n]
     (S : ExecAdversary n Unit CRSTriple Unit CRSTriple
       (RoutedNetQ n Unit Unit) (RoutedNetR CRSTriple CRSTriple))
     (ε : ℕ → ℕ → ℝ≥0)
@@ -1109,10 +995,10 @@ theorem dualModeCRSSep_not_ucWithinCalls (F : PrimeOrderGroupFamily) (d : ℕ �
       ucWithinCalls ε := by
   intro hInd
   obtain ⟨κ, qZ, hq, hlt⟩ := hκ
-  have hwithin : ucWithinCalls κ qZ ⟨C, dualModeCRSSepEnv F d i, []⟩ :=
-    (dualModeCRSSepEnv_isQueryBounded F d i κ []).mono hq
-  have hbd := hInd κ qZ ⟨C, dualModeCRSSepEnv F d i, []⟩ hwithin
-  have hge := dualModeCRSSep_advantage_ge F d hi S κ []
+  have hwithin : ucWithinCalls κ qZ ⟨∅, dualModeCRSSepEnv F d (0 : Fin n), []⟩ :=
+    (dualModeCRSSepEnv_isQueryBounded F d 0 κ []).mono hq
+  have hbd := hInd κ qZ ⟨∅, dualModeCRSSepEnv F d (0 : Fin n), []⟩ hwithin
+  have hge := dualModeCRSSep_advantage_ge F d (Finset.notMem_empty (0 : Fin n)) S κ []
   exact (hge.trans hbd).not_gt hlt
 
 /-- Uniform strict-PPT honest-party separation environment for any fixed prime-order group
@@ -1179,105 +1065,18 @@ private theorem eval_exec_fcrs_dualModeZeroEnv (F : PrimeOrderGroupFamily) (desc
   rename_i opt
   cases opt <;> rfl
 
-private theorem crs_h_zero_iff (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    (x s t : ZMod (F.order desc)) :
-    (crsOfExponents F desc x s t).h = F.encode desc 0 ↔ x = 0 := by
-  simp only [crsOfExponents, (F.encode_injective desc).eq_iff]
-  rw [← zero_smul (ZMod (F.order desc)) (F.generator desc)]
-  exact (F.smul_generator_injective desc).eq_iff
-
-private theorem crs_v_zero_iff (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    (x s t : ZMod (F.order desc)) :
-    (crsOfExponents F desc x s t).v = F.encode desc 0 ↔ t = 0 := by
-  simp only [crsOfExponents, (F.encode_injective desc).eq_iff]
-  rw [← zero_smul (ZMod (F.order desc)) (F.generator desc)]
+private theorem smul_gen_encode_eq_zero_iff (F : PrimeOrderGroupFamily) (desc : F.Desc)
+    (a : ZMod (F.order desc)) :
+    F.encode desc (a • F.generator desc) = F.encode desc 0 ↔ a = 0 := by
+  rw [(F.encode_injective desc).eq_iff, ← zero_smul (ZMod (F.order desc)) (F.generator desc)]
   exact (F.smul_generator_injective desc).eq_iff
 
 private theorem crs_ddh_zero_iff (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (x s : ZMod (F.order desc)) :
     ((crsOfExponents F desc x s (x * s)).h = F.encode desc 0 ∧
       (crsOfExponents F desc x s (x * s)).v = F.encode desc 0) ↔ x = 0 := by
-  rw [crs_h_zero_iff, crs_v_zero_iff]
+  simp only [crsOfExponents, smul_gen_encode_eq_zero_iff]
   exact ⟨And.left, fun hx => ⟨hx, by simp [hx]⟩⟩
-
-private noncomputable def dualModeZeroDDHPred (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    (κ : ℕ) : Game :=
-  (dualModeDDHSample F (fun _ => desc) κ).eval.map fun crs =>
-    decide (crs.h = F.encode desc 0 ∧ crs.v = F.encode desc 0)
-
-private noncomputable def dualModeZeroMessyPred (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    (κ : ℕ) : Game :=
-  (dualModeMessySample F (fun _ => desc) κ).eval.map fun crs =>
-    decide (crs.h = F.encode desc 0 ∧ crs.v = F.encode desc 0)
-
-private theorem dualModeZero_ddh_lower (F : PrimeOrderGroupFamily) (desc : F.Desc) (κ : ℕ) :
-    (1 : ℝ) / (F.order desc : ℝ) - ((1 / (2 : ℝ≥0) ^ κ : ℝ≥0) : ℝ) ≤
-      Pr[dualModeZeroDDHPred F desc κ] := by
-  have : NeZero (F.order desc) := ⟨(F.prime_order desc).ne_zero⟩
-  have hcard : Fintype.card (ZMod (F.order desc)) = F.order desc := ZMod.card _
-  have hpD_eq : dualModeZeroDDHPred F desc κ =
-      (F.sampleExp κ desc).eval.bind fun x =>
-        PMF.pure (decide ((x : ZMod (F.order desc)) = 0)) := by
-    dsimp only [dualModeZeroDDHPred, dualModeDDHSample]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-    refine congrArg _ (funext fun x => ?_)
-    simp only [crs_ddh_zero_iff, PMF.bind_const]
-  let uD : Game := (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun x =>
-    PMF.pure (decide (x = 0))
-  have hdU : Pr[uD] = (1 : ℝ) / (F.order desc : ℝ) := by
-    have h1 := PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod (F.order desc))
-    have hreal := congrArg ENNReal.toReal h1
-    rw [hcard, ENNReal.toReal_inv, ENNReal.toReal_natCast, inv_eq_one_div] at hreal
-    simpa only [uD, eq_comm] using hreal
-  have hD_close : Game.advantage (dualModeZeroDDHPred F desc κ) uD ≤ 1 / (2 : ℝ≥0) ^ κ := by
-    rw [hpD_eq]
-    exact F.advantage_bind_sampleExp_le κ desc
-      (fun x : ZMod (F.order desc) => PMF.pure (decide (x = 0)))
-  have hD_abs : |Pr[dualModeZeroDDHPred F desc κ] - Pr[uD]| ≤
-      ((1 / (2 : ℝ≥0) ^ κ : ℝ≥0) : ℝ) := by
-    have h := NNReal.coe_le_coe.mpr hD_close
-    rwa [Game.coe_advantage] at h
-  have hD1 : Pr[uD] - Pr[dualModeZeroDDHPred F desc κ] ≤ ((1 / (2 : ℝ≥0) ^ κ : ℝ≥0) : ℝ) :=
-    (abs_le.mp (abs_sub_comm Pr[dualModeZeroDDHPred F desc κ] Pr[uD] ▸ hD_abs)).2
-  linarith
-
-private theorem dualModeZero_messy_upper (F : PrimeOrderGroupFamily) (desc : F.Desc) (κ : ℕ) :
-    Pr[dualModeZeroMessyPred F desc κ] ≤
-      (1 : ℝ) / ((F.order desc : ℝ) ^ 2) + ((2 / (2 : ℝ≥0) ^ κ : ℝ≥0) : ℝ) := by
-  have : NeZero (F.order desc) := ⟨(F.prime_order desc).ne_zero⟩
-  have hcard : Fintype.card (ZMod (F.order desc)) = F.order desc := ZMod.card _
-  let uM : Game := (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun x =>
-    (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun t =>
-      PMF.pure (decide (x = 0) && decide (t = 0))
-  have hmU : Pr[uM] = (1 : ℝ) / ((F.order desc : ℝ) ^ 2) := by
-    have h1 := PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true
-      (PMF.uniformOfFintype (ZMod (F.order desc)))
-      (PMF.uniformOfFintype (ZMod (F.order desc)))
-      (0 : ZMod (F.order desc)) (0 : ZMod (F.order desc))
-    change uM true = _ at h1
-    rw [PMF.uniformOfFintype_apply, hcard] at h1
-    ennreal_to_real at h1
-    simpa only [one_div, sq, mul_inv] using h1
-  have hpM_eq : dualModeZeroMessyPred F desc κ =
-      (F.sampleExp κ desc).eval.bind fun x =>
-        (F.sampleExp κ desc).eval.bind fun t =>
-          PMF.pure (decide ((x : ZMod (F.order desc)) = 0) &&
-            decide ((t : ZMod (F.order desc)) = 0)) := by
-    dsimp only [dualModeZeroMessyPred, dualModeMessySample]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-    refine congrArg _ (funext fun x => ?_)
-    simp only [crs_h_zero_iff, crs_v_zero_iff, PMF.bind_const, Bool.decide_and]
-  have hM_close : Game.advantage (dualModeZeroMessyPred F desc κ) uM ≤ 2 / (2 : ℝ≥0) ^ κ := by
-    rw [hpM_eq]
-    exact F.advantage_bind_sampleExp_pair_le κ desc
-      (fun x t : ZMod (F.order desc) => PMF.pure (decide (x = 0) && decide (t = 0)))
-  have hM_abs : |Pr[dualModeZeroMessyPred F desc κ] - Pr[uM]| ≤
-      ((2 / (2 : ℝ≥0) ^ κ : ℝ≥0) : ℝ) := by
-    have h := NNReal.coe_le_coe.mpr hM_close
-    rwa [Game.coe_advantage] at h
-  have hM1 : Pr[dualModeZeroMessyPred F desc κ] - Pr[uM] ≤ ((2 / (2 : ℝ≥0) ^ κ : ℝ≥0) : ℝ) :=
-    (abs_le.mp hM_abs).2
-  linarith
 
 /-- Concrete distinguishing advantage lower bound for `dualModeZeroEnv F desc i` on a constant
 group schedule `fun _ => desc` against **every** simulator `S`. -/
@@ -1292,45 +1091,65 @@ theorem dualModeZero_advantage_ge (F : PrimeOrderGroupFamily) (desc : F.Desc)
           C (dualModeZeroEnv F desc i)) (fun _ => pure []) κ)
         (Computational.sampled (exec (dualModeMessyCRSProtocol F (fun _ => desc) n)
           S C (dualModeZeroEnv F desc i)) (fun _ => pure []) κ) := by
+  have : NeZero (F.order desc) := ⟨(F.prime_order desc).ne_zero⟩
+  have hcard : Fintype.card (ZMod (F.order desc)) = F.order desc := ZMod.card _
+  let pD : Game := (F.sampleExp κ desc).eval.bind fun x =>
+    PMF.pure (decide ((x : ZMod (F.order desc)) = 0))
+  let pM : Game := (F.sampleExp κ desc).eval.bind fun x =>
+    (F.sampleExp κ desc).eval.bind fun t =>
+      PMF.pure (decide ((x : ZMod (F.order desc)) = 0) && decide ((t : ZMod (F.order desc)) = 0))
+  let uD : Game := (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun x =>
+    PMF.pure (decide (x = 0))
+  let uM : Game := (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun x =>
+    (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun t =>
+      PMF.pure (decide (x = 0) && decide (t = 0))
   have hD_exec : Computational.sampled
       (exec (dualModeDDHCRSProtocol F (fun _ => desc) n)
         (dummyAdversary n (RoutedNetQ n Unit Unit) (RoutedNetR CRSTriple CRSTriple))
-        C (dualModeZeroEnv F desc i)) (fun _ => pure []) κ = dualModeZeroDDHPred F desc κ := by
-    simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind,
-      eval_exec_fcrs_dualModeZeroEnv F desc _ _ hi, dualModeZeroDDHPred]
+        C (dualModeZeroEnv F desc i)) (fun _ => pure []) κ = pD := by
+    simp only [Computational.sampled, ProbComp.eval_pure,
+      eval_exec_fcrs_dualModeZeroEnv F desc _ _ hi, dualModeDDHSample, ProbComp.eval_bind,
+      PMF.map_bind, PMF.pure_map, crs_ddh_zero_iff, PMF.bind_const, pD]
   have hM_exec : Computational.sampled
       (exec (dualModeMessyCRSProtocol F (fun _ => desc) n)
-        S C (dualModeZeroEnv F desc i)) (fun _ => pure []) κ = dualModeZeroMessyPred F desc κ := by
-    simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind,
-      eval_exec_fcrs_dualModeZeroEnv F desc _ _ hi, dualModeZeroMessyPred]
-  rw [hD_exec, hM_exec, ← NNReal.coe_le_coe]
-  have hqpos : (0 : ℝ) < (F.order desc : ℝ) := Nat.cast_pos.mpr (F.prime_order desc).pos
-  have hqge1 : 1 ≤ F.order desc := (F.prime_order desc).one_le
-  have hdiff : (((F.order desc - 1 : ℕ) : ℝ) / (F.order desc : ℝ) ^ 2) =
-      1 / (F.order desc : ℝ) - 1 / (F.order desc : ℝ) ^ 2 := by
-    rw [Nat.cast_sub hqge1, Nat.cast_one]
-    field_simp
-  have hD1 := dualModeZero_ddh_lower F desc κ
-  have hM1 := dualModeZero_messy_upper F desc κ
-  have h3 : ((3 / (2 : ℝ≥0) ^ κ : ℝ≥0) : ℝ) =
-      ((1 / (2 : ℝ≥0) ^ κ : ℝ≥0) : ℝ) + ((2 / (2 : ℝ≥0) ^ κ : ℝ≥0) : ℝ) := by
-    push_cast; ring
-  have hgap : ((F.order desc - 1 : ℕ) : ℝ) / (F.order desc : ℝ) ^ 2 -
-        ((3 / (2 : ℝ≥0) ^ κ : ℝ≥0) : ℝ) ≤
-      |Pr[dualModeZeroDDHPred F desc κ] - Pr[dualModeZeroMessyPred F desc κ]| :=
-    (by linarith : ((F.order desc - 1 : ℕ) : ℝ) / (F.order desc : ℝ) ^ 2 -
-        ((3 / (2 : ℝ≥0) ^ κ : ℝ≥0) : ℝ) ≤
-        Pr[dualModeZeroDDHPred F desc κ] - Pr[dualModeZeroMessyPred F desc κ]).trans
-      (le_abs_self _)
-  change _ ≤ ((Game.advantage (dualModeZeroDDHPred F desc κ)
-    (dualModeZeroMessyPred F desc κ) : ℝ≥0) : ℝ)
-  rw [Game.coe_advantage]
-  rcases le_total (((F.order desc - 1 : ℕ) : ℝ≥0) / (F.order desc : ℝ≥0) ^ 2)
-      (3 / (2 : ℝ≥0) ^ κ) with hle | hle
-  · rw [tsub_eq_zero_of_le hle, NNReal.coe_zero]
-    exact abs_nonneg _
-  · rw [NNReal.coe_sub hle, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_natCast]
-    exact hgap
+        S C (dualModeZeroEnv F desc i)) (fun _ => pure []) κ = pM := by
+    simp only [Computational.sampled, ProbComp.eval_pure,
+      eval_exec_fcrs_dualModeZeroEnv F desc _ _ hi, dualModeMessySample, ProbComp.eval_bind,
+      PMF.map_bind, PMF.pure_map, crsOfExponents, smul_gen_encode_eq_zero_iff, PMF.bind_const,
+      Bool.decide_and, pM]
+  have huD_val : uD.succProbability = (F.order desc : ℝ≥0)⁻¹ := by
+    have h := PMF.bind_pure_decide_eq_apply_true' (PMF.uniformOfFintype (ZMod (F.order desc))) 0
+    rw [PMF.uniformOfFintype_apply, hcard] at h
+    ennreal_to_nnreal at h
+    exact h
+  have huM_val : uM.succProbability = (F.order desc : ℝ≥0)⁻¹ * (F.order desc : ℝ≥0)⁻¹ := by
+    have h := PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true
+      (PMF.uniformOfFintype (ZMod (F.order desc)))
+      (PMF.uniformOfFintype (ZMod (F.order desc))) 0 0
+    rw [PMF.uniformOfFintype_apply, hcard] at h
+    ennreal_to_nnreal at h
+    exact h
+  have hgap_u : ((F.order desc - 1 : ℕ) : ℝ≥0) / (F.order desc : ℝ≥0) ^ 2 ≤
+      Game.advantage uD uM := by
+    have hsum : ((F.order desc - 1 : ℕ) : ℝ≥0) / (F.order desc : ℝ≥0) ^ 2 + uM.succProbability =
+        uD.succProbability := by
+      rw [huD_val, huM_val, ← NNReal.coe_inj]
+      have hqpos : (0 : ℝ) < (F.order desc : ℝ) := Nat.cast_pos.mpr (F.prime_order desc).pos
+      simp only [NNReal.coe_add, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_pow,
+        NNReal.coe_mul, NNReal.coe_inv]
+      rw [Nat.cast_sub (F.prime_order desc).one_le, Nat.cast_one]
+      field_simp; ring
+    rw [eq_tsub_of_add_eq hsum, Game.advantage, NNReal.nnDist_eq]
+    exact le_max_left _ _
+  have hD_bd : Game.advantage uD pD ≤ 1 / (2 : ℝ≥0) ^ κ := by
+    rw [Game.advantage_comm]
+    exact F.advantage_bind_sampleExp_le κ desc fun x : ZMod _ => PMF.pure (decide (x = 0))
+  have hM_bd : Game.advantage pM uM ≤ 2 / (2 : ℝ≥0) ^ κ :=
+    F.advantage_bind_sampleExp_pair_le κ desc fun x t : ZMod _ =>
+      PMF.pure (decide (x = 0) && decide (t = 0))
+  rw [hD_exec, hM_exec]
+  refine tsub_le_iff_right.mpr (hgap_u.trans ?_)
+  game_trans [pD, pM] using [hD_bd, le_rfl, hM_bd]
 
 private theorem dualModeZero_gap_pos (F : PrimeOrderGroupFamily) (desc : F.Desc) :
     (0 : ℝ≥0) < ((F.order desc - 1 : ℕ) : ℝ≥0) / (F.order desc : ℝ≥0) ^ 2 := by

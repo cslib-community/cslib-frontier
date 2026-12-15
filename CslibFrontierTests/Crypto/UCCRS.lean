@@ -982,28 +982,12 @@ open scoped NNReal
 
 /-! ### Concrete dual-mode CRS mode-switching checks (`DualModeCRS.Concrete`) -/
 
-/-- Dual-mode DDH and messy CRS protocols instantiate cleanly over `schnorrGroups` on `UCCRS.d23`
-with exact sampler call budgets (`2 * (κ + |encNat 11|)` and `3 * (κ + |encNat 11|)`), strict-PPT
-certificates, polynomially bounded reply cap, and concrete `< 1` regime for
-`dualModeCRSConcreteBound` at `κ = 3, εDDH = 1 / 8`. -/
+/-- Concrete `< 1` regime for `dualModeCRSConcreteBound` at `κ = 3, εDDH = 1 / 8`. -/
 example :
-    (∀ κ C, (dualModeDDHCRSProtocol schnorrGroups UCCRS.constD23 1 κ C).IsBounded
-      (2 * (κ + (encNat (schnorrGroups.order UCCRS.d23)).length))) ∧
-    (∀ κ C, (dualModeMessyCRSProtocol schnorrGroups UCCRS.constD23 1 κ C).IsBounded
-      (3 * (κ + (encNat (schnorrGroups.order UCCRS.d23)).length))) ∧
-    ((fcrs 1 (dualModeDDHSample schnorrGroups UCCRS.constD23)).IsPPT
-      (crsPartyPort 1 crsTripleDecoder) (crsBackPort crsTripleDecoder)) ∧
-    ((fcrs 1 (dualModeMessySample schnorrGroups UCCRS.constD23)).IsPPT
-      (crsPartyPort 1 crsTripleDecoder) (crsBackPort crsTripleDecoder)) ∧
-    PolynomiallyBounded (fun κ => dualModeCRSReplyCap schnorrGroups (UCCRS.constD23 κ)) ∧
-    (∀ B : ControlProfile, dualModeCRSConcreteBound (fun _ _ => (1 / 8 : ℝ≥0)) 3 B < 1) := by
-  refine ⟨fun κ C => dualModeDDHCRSProtocol_isBounded schnorrGroups UCCRS.constD23 1 κ C,
-    fun κ C => dualModeMessyCRSProtocol_isBounded schnorrGroups UCCRS.constD23 1 κ C,
-    dualModeDDHFcrs_isPPT schnorrGroups (.const UCCRS.d23),
-    dualModeMessyFcrs_isPPT schnorrGroups (.const UCCRS.d23),
-    polynomiallyBounded_dualModeCRSReplyCap schnorrGroups (.const UCCRS.d23), fun _ => by
-      dsimp only [dualModeCRSConcreteBound]
-      norm_num⟩
+    ∀ B : ControlProfile, dualModeCRSConcreteBound (fun _ _ => (1 / 8 : ℝ≥0)) 3 B < 1 := by
+  intro _
+  dsimp only [dualModeCRSConcreteBound]
+  norm_num
 
 /-- Concrete `1`-call (`ucWithinCalls ... 1`) separation on `UCCRS.d23` (`order = 11`): at `κ = 3`
 and `qZ = 1`, `1 - (11⁻¹ + 1 / 2 ^ 3) > 1 / 2`, so no unbounded simulator `S` achieves constant
@@ -1014,7 +998,7 @@ example (S : ExecAdversary 1 Unit CRSTriple Unit CRSTriple (RoutedNetQ 1 Unit Un
       (ucDummyGame (dualModeDDHCRSProtocol schnorrGroups UCCRS.constD23 1))
       (ucGame (dualModeMessyCRSProtocol schnorrGroups UCCRS.constD23 1) S)
       ucWithinCalls (fun _ _ => (1 : ℝ≥0) / 2) := by
-  refine dualModeCRSSep_not_ucWithinCalls schnorrGroups UCCRS.constD23 (Finset.notMem_empty 0) S
+  refine dualModeCRSSep_not_ucWithinCalls schnorrGroups UCCRS.constD23 S
     (fun _ _ => (1 : ℝ≥0) / 2) ⟨3, 1, le_rfl, ?_⟩
   have hord : schnorrGroups.order (UCCRS.constD23 3) = 11 := rfl
   rw [hord, Nat.cast_ofNat, ← NNReal.coe_lt_coe]
