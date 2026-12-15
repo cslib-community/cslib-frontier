@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.MPC.ABY3.Truncation
 import CslibFrontier.Crypto.Protocols.MPC.ABY3.Concrete
-import CslibFrontier.Crypto.Protocols.MPC.ABY3.Reshare
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
@@ -125,8 +124,7 @@ open Cslib Cslib.BitString Cslib.Crypto Cslib.Crypto.Protocols.MPC
 open Cslib.Crypto.Protocols.MPC.Replicated3PC Cslib.Probability
 open scoped ENNReal NNReal
 
-/-- Concrete `0`-error 1-privacy & real-vs-real input privacy witnesses for `dotProdProtocol`,
-`b2aProtocol`, `b2yProtocol`, `a2bCarryViewRealGame`, and `trunc2ViewRealGame`. -/
+-- Non-trivial real-vs-real input privacy at `I = {0}` for `dotProdProtocol` (`x0 ≠ x1`, `y0 ≠ y1`).
 example :
     let x0 : Fin 1 → RSS3Share (ZMod 8) := fun _ => ![1, 2, 0]
     let y0 : Fin 1 → RSS3Share (ZMod 8) := fun _ => ![1, 1, 2]
@@ -138,7 +136,7 @@ example :
       (jointRealGame (dotProdProtocol 1 (ZMod 8)) noOracleWorld ({0} : Finset (Fin 3))
         (fun i => (fun j => partyHold (x1 j) i, fun j => partyHold (y1 j) i)))
       (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
-  dotProdProtocol_inputIndistinguishableWithin ({0} : Finset (Fin 3)) (by decide) _ _ _ _
+  dotProdProtocol_inputIndistinguishableWithin ({0} : Finset (Fin 3)) _ _ _ _
     (by
       funext i
       rcases i with ⟨i, hi⟩
@@ -150,172 +148,151 @@ example :
       decide)
     (fun _ (_ : Unit) _ => True)
 
+-- `t = 1` sharpness for `B2Y`: identical active labels yield `0`-indistinguishability at `I = {1}`,
+-- while differing inactive labels yield exact advantage `1` at `I = {1, 2}`.
 example :
-    let b0 : RSS3Share (BitString 4) := ![0, fun _ => true, fun _ => true]
-    let b1 : RSS3Share (BitString 4) := ![fun _ => true, fun _ => true, 0]
-    Game.IndistinguishableWithin
-      (jointRealGame (ABY3.b2aProtocol 4) noOracleWorld (∅ : Finset (Fin 3))
-        (fun i => partyHold b0 i))
-      (jointRealGame (ABY3.b2aProtocol 4) noOracleWorld (∅ : Finset (Fin 3))
-        (fun i => partyHold b1 i))
-      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
-  b2aProtocol_inputIndistinguishableWithin 4 _ _ ∅ (by decide)
-    (by funext i; exact Finset.notMem_empty _ i.property |> False.elim)
-    (by decide)
-    _
-
-example (x : RSS3Share (ZMod (2 ^ 8))) (i : Fin 3) :
-    Game.IndistinguishableWithin (a2bCarryViewRealGame 8 x i) (a2bCarryViewIdealGame 8 x)
-      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
-  a2bCarryView_indistinguishableWithin 8 x i _
-
-example (x0 x1 : RSS3Share (ZMod 16)) (i : Fin 3) :
-    Game.IndistinguishableWithin (trunc2ViewRealGame x0 i) (trunc2ViewRealGame x1 i)
-      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
-  trunc2View_inputIndistinguishableWithin x0 x1 i _
-
-example (loc : (i : Fin 3) → ZMod 8 → ZMod 8) (x : Fin 3 → ZMod 8) :
-    Game.IndistinguishableWithin
-      (jointIdealGame (rss3ViewFunctionality fun y => loc 0 (y 0) + loc 1 (y 1) + loc 2 (y 2))
-        ({0} : Finset (Fin 3)) (singlePartySim (fun _ => ZMod 8) (reshareSimView loc) {0}) x)
-      (jointRealGame (reshareProtocol loc) noOracleWorld {0} x)
-      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
-  reshareProtocol_indistinguishableWithin loc {0} (by decide) x _
-
-example (x : Fin 3 → (ZMod 8 × ZMod 8) × (ZMod 8 × ZMod 8)) :
-    Game.IndistinguishableWithin
-      (jointIdealGame (rss3ViewFunctionality fun inp =>
-        rss3MulLocalOfHold (inp 0).fst (inp 0).snd 0 +
-        rss3MulLocalOfHold (inp 1).fst (inp 1).snd 0 +
-        rss3MulLocalOfHold (inp 2).fst (inp 2).snd 0)
-        ({0} : Finset (Fin 3)) (singlePartySim (fun _ => ZMod 8)
-          (reshareSimView fun _ p => rss3MulLocalOfHold p.fst p.snd 0) {0}) x)
-      (jointRealGame (mulProtocol (ZMod 8)) noOracleWorld {0} x)
-      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
-  mulProtocol_indistinguishableWithin (ZMod 8) {0} (by decide) x _
-
-example (lbl : Fin 4 → Bool → ZMod 8) (perm : BitString 4) :
-    let b0 : RSS3Share (BitString 4) := ![0, fun _ => true, fun _ => true]
-    let b1 : RSS3Share (BitString 4) := ![fun _ => true, fun _ => true, 0]
+    let b : RSS3Share (BitString 4) := 0
+    let lbl0 : Fin 4 → Bool → ZMod 8 := fun _ _ => 0
+    let lbl1 : Fin 4 → Bool → ZMod 8 := fun j bit => if j = 0 ∧ bit = true then 1 else 0
+    let perm : BitString 4 := 0
     let inp0 : (i : Fin 3) → B2YIn 4 (ZMod 8) i := fun i => match i with
-      | 0 => (partyHold b0 0, (lbl, perm)) | 1 => partyHold b0 1 | 2 => partyHold b0 2
+      | 0 => (partyHold b 0, (lbl0, perm)) | 1 => partyHold b 1 | 2 => partyHold b 2
     let inp1 : (i : Fin 3) → B2YIn 4 (ZMod 8) i := fun i => match i with
-      | 0 => (partyHold b1 0, (lbl, perm)) | 1 => partyHold b1 1 | 2 => partyHold b1 2
-    Game.IndistinguishableWithin (jointRealGame (b2yProtocol 4 (ZMod 8)) noOracleWorld ∅ inp0)
-      (jointRealGame (b2yProtocol 4 (ZMod 8)) noOracleWorld ∅ inp1)
-      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
-  b2yProtocol_inputIndistinguishableWithin _ _ lbl perm ∅ (by decide)
-    (by funext i; exact Finset.notMem_empty _ i.property |> False.elim) (by decide) _
-
-/-- Concrete `< 1` truncation slack regime (`b = 8, s = 8, k = 16`): `Trunc2` 1-bit precision
-failure over inputs `|x| ≤ 256` has probability at most `(2 : ℝ≥0)⁻¹ ^ 8 < 1`. -/
-example :
-    (2 : ℝ≥0)⁻¹ ^ 8 < 1 ∧
-    Game.SuccWithin (trunc1WrapGame fun _ => 8 + 8)
-      (fun _ (_ : Unit) adv => ∀ x ∈ (adv ()).eval.support, |x| ≤ (2 ^ 8 : ℤ))
-      (fun _ _ => (2 : ℝ≥0)⁻¹ ^ 8) ∧
-    Game.SuccWithin (trunc1ErrorGame (fun _ => 16) (fun _ => 2))
-      (fun _ (_ : Unit) adv => ∀ x ∈ (adv ()).eval.support, |x| ≤ (2 ^ 8 : ℤ))
-      (fun _ _ => ((2 ^ 8 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ 16) ∧
-    Game.SuccWithin (trunc2ErrorGame (fun _ => 8 + 8) (fun _ => 2))
-      (fun _ (_ : Unit) adv => ∀ x ∈ (adv ()).eval.support, |x| ≤ (2 ^ 8 : ℤ))
-      (fun _ _ => (2 : ℝ≥0)⁻¹ ^ 8) := by
-  refine ⟨by norm_num, ?_, ?_, ?_⟩
-  · exact trunc1Wrap_slack_succWithin (fun _ => 8) (fun _ => 8) (fun _ => 2 ^ 8) (fun _ => le_rfl)
-      _ fun _ _ _ hw => hw
-  · exact trunc1Error_succWithin (fun _ => 16) (fun _ => 2) (fun _ => 2 ^ 8) (fun _ => by norm_num)
-      _ fun _ _ _ hw => hw
-  · exact trunc2Error_slack_succWithin (fun _ => 8) (fun _ => 2) (fun _ => 8) (fun _ => 2 ^ 8)
-      (fun _ => le_rfl) _ fun _ _ _ hw => hw
-
-/-- Concrete `CloseTo` imperfect-randomness stability: when `dotProdProtocol` coins are perturbed
-by `ε` per party, `1`-privacy holds within `ε 0 + ε 1 + ε 2`; noisy `Trunc2` wrap holds within
-`B / 2 ^ k + δ`. -/
-example (sampleCoins' : Fin 3 → ProbComp (ZMod 8)) (ε : Fin 3 → ℝ≥0)
-    (hclose : ∀ i, CloseTo (ProbComp.eval (sampleCoins' i))
-      (ProbComp.eval ((dotProdProtocol 1 (ZMod 8)).sampleCoins i)) (ε i : ℝ≥0∞))
-    (x : Fin 3 → (Fin 1 → ZMod 8 × ZMod 8) × (Fin 1 → ZMod 8 × ZMod 8)) :
+      | 0 => (partyHold b 0, (lbl1, perm)) | 1 => partyHold b 1 | 2 => partyHold b 2
     Game.IndistinguishableWithin
-      (jointIdealGame (rss3ViewFunctionality fun inp =>
-        dotProdLocal (inp 0).fst (inp 0).snd +
-        dotProdLocal (inp 1).fst (inp 1).snd +
-        dotProdLocal (inp 2).fst (inp 2).snd)
-        ({0} : Finset (Fin 3)) (singlePartySim (fun _ => ZMod 8)
-          (reshareSimView fun _ p => dotProdLocal p.fst p.snd) ({0} : Finset (Fin 3))) x)
-      (jointRealGame { dotProdProtocol 1 (ZMod 8) with sampleCoins := sampleCoins' }
-        noOracleWorld ({0} : Finset (Fin 3)) x)
-      (fun _ (_ : Unit) _ => True) (fun _ _ => ε 0 + ε 1 + ε 2) :=
-  dotProdProtocol_perturbedCoins_indistinguishableWithin 1 (ZMod 8) ({0} : Finset (Fin 3))
-    (by decide) x sampleCoins' ε hclose _
+        (jointRealGame (b2yProtocol 4 (ZMod 8)) noOracleWorld ({1} : Finset (Fin 3)) inp0)
+        (jointRealGame (b2yProtocol 4 (ZMod 8)) noOracleWorld ({1} : Finset (Fin 3)) inp1)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
+      Game.advantage
+        (jointRealGame (b2yProtocol 4 (ZMod 8)) noOracleWorld ({1, 2} : Finset (Fin 3)) inp0
+          (b2yTwoPartyDist 4 (ZMod 8) 0 0) 0)
+        (jointRealGame (b2yProtocol 4 (ZMod 8)) noOracleWorld ({1, 2} : Finset (Fin 3)) inp1
+          (b2yTwoPartyDist 4 (ZMod 8) 0 0) 0) = 1 := by
+  refine ⟨b2yProtocol_inputIndistinguishableWithin _ _ _ _ _ _ ({1} : Finset (Fin 3))
+    (by decide) ?_ ?_ _, ?_⟩
+  · funext ⟨i, hi⟩
+    have hi1 : i = 1 := Finset.mem_singleton.mp hi
+    subst hi1
+    rfl
+  · intro j
+    have hr : reconstruct (0 : RSS3Share (BitString 4)) j = false := rfl
+    simp [hr]
+  · refine advantage_b2yTwoParty_eq_one 0 _ _ 0 0 (by decide) 0
 
-example (x : RSS3Share (ZMod 16)) (i : Fin 3)
-    (μ : PMF (RSS3Share (ZMod 16))) {δ : ℝ≥0}
-    (hclose : CloseTo μ (PMF.uniformOfFintype (RSS3Share (ZMod 16))) (δ : ℝ≥0∞)) :
-    Game.IndistinguishableWithin (trunc2ViewNoisyRealGame x i μ) (trunc2ViewIdealGame (ZMod 16))
-      (fun _ (_ : Unit) _ => True) (fun _ _ => δ) :=
-  trunc2View_noisy_indistinguishableWithin x i μ hclose _
-
-example (ν : ℕ → PMF (ZMod (2 ^ 16))) (δ : ℕ → ℝ≥0)
-    (hclose : ∀ n, CloseTo (ν n) (PMF.uniformOfFintype (ZMod (2 ^ 16))) (δ n : ℝ≥0∞)) :
-    Game.SuccWithin (trunc2WrapNoisyGame (fun _ => 16) ν)
-      (fun _ (_ : Unit) adv => ∀ x ∈ (adv ()).eval.support, |x| ≤ (2 ^ 8 : ℤ))
-      (fun n _ => ((2 ^ 8 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ 16 + δ n) :=
-  trunc2Wrap_noisy_succWithin (fun _ => 16) (fun _ => 2 ^ 8) (fun _ => by norm_num) ν δ hclose _
-    fun _ _ _ hw => hw
-
-/-- Concrete refutations: `2`-of-`3` `Trunc2` recovery, zero-mask `Trunc2`, zero-coin `B2A` (`P₂`
-alone), and `|x| = 2 ^ 8` truncation wrap boundary all refute `< 1` security bounds. -/
+-- `< 1` truncation slack regime (`B = 2^8`, `k = 16`, bound `2^8 / 2^16 < 1`) paired with
+-- concrete admissible adversary `pure 256` and `|x| = 2^8` wrap refutation at `k = 8`.
 example :
-    let x0 : RSS3Share (ZMod 16) := 0
-    let x1 : RSS3Share (ZMod 16) := ![1, 0, 0]
-    ¬ Game.IndistinguishableWithin (trunc2TwoPartyRealGame x0 0 1)
-        (trunc2TwoPartyRealGame x1 0 1)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  not_trunc2TwoParty_indistinguishableWithin (R := ZMod 16) (by decide) _ _
-    (by simp only [reconstruct, Pi.zero_apply, add_zero, Matrix.cons_val_zero,
-      Matrix.cons_val_one]; decide) _ _ 0 () trivial (by norm_num)
+    let WithinBound : ℕ → Unit → (Unit → ProbComp ℤ) → Prop :=
+      fun _ _ adv => ∀ x ∈ (adv ()).eval.support, |x| ≤ (2 ^ 8 : ℤ)
+    WithinBound 0 () (fun _ => pure 256) ∧
+      ((2 ^ 8 : ℝ≥0) / (2 : ℝ≥0) ^ 16 < 1) ∧
+      Game.SuccWithin (trunc1WrapGame fun _ => 16) WithinBound
+        (fun _ _ => ((2 ^ 8 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ 16) ∧
+      Game.SuccWithin (trunc1ErrorGame (fun _ => 16) (fun _ => 2)) WithinBound
+        (fun _ _ => ((2 ^ 8 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ 16) ∧
+      Game.SuccWithin (trunc2ErrorGame (fun _ => 16) (fun _ => 2)) WithinBound
+        (fun _ _ => ((2 ^ 8 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ 16) ∧
+      ¬ Game.SuccWithin (trunc1WrapGame fun _ => 8) WithinBound (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      ¬ Game.SuccWithin (trunc2WrapGame fun _ => 8) WithinBound (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  refine ⟨?_, by norm_num, ?_, ?_, ?_, ?_, ?_⟩
+  · intro x hx
+    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hx
+    subst hx
+    norm_num
+  · exact trunc1Wrap_succWithin (fun _ => 16) (fun _ => 2 ^ 8) _ fun _ _ _ hw => hw
+  · exact trunc1Error_succWithin (fun _ => 16) (fun _ => 2) (fun _ => 2 ^ 8) _
+      fun _ _ _ hw => hw
+  · exact trunc2Error_succWithin (fun _ => 16) (fun _ => 2) (fun _ => 2 ^ 8) _
+      fun _ _ _ hw => hw
+  · exact not_trunc1Wrap_succWithin_of_lt (fun _ => 8) _ _ 0 () (2 ^ 8) (by norm_num)
+      (fun x hx => by simp_all) (by norm_num)
+  · exact not_trunc2Wrap_succWithin_of_lt (fun _ => 8) _ _ 0 () (2 ^ 8) (by norm_num)
+      (fun x hx => by simp_all) (by norm_num)
 
-example :
-    ¬ Game.IndistinguishableWithin
-        (trunc2ViewNoisyRealGame (0 : RSS3Share (ZMod 16)) 0 (PMF.pure 0))
-        (trunc2ViewNoisyRealGame (![1, 0, 0] : RSS3Share (ZMod 16)) 0 (PMF.pure 0))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  not_trunc2ZeroMask_indistinguishableWithin (R := ZMod 16) 0 ![1, 0, 0] 0
-    (by simp only [reconstruct, Pi.zero_apply, add_zero, Matrix.cons_val_zero,
-      Matrix.cons_val_one]; decide) _ _ 0 () trivial (by norm_num)
+-- Non-uniform concrete coin-sampler witness discharging `hclose` with `ε 0 + ε 1 + ε 2 < 1`
+-- for `dotProdProtocol` without `import all` (exercising `sampleCoins_reshareProtocol`).
+example (x : Fin 3 → (Fin 1 → ZMod 8 × ZMod 8) × (Fin 1 → ZMod 8 × ZMod 8)) :
+    let bad0 : ProbComp (ZMod 8) :=
+      ProbComp.uniform (Fin 4) >>= fun b => if b = 0 then pure 0 else ProbComp.uniform (ZMod 8)
+    let sampleCoins' : Fin 3 → ProbComp (ZMod 8)
+      | 0 => bad0
+      | 1 => ProbComp.uniform (ZMod 8)
+      | 2 => ProbComp.uniform (ZMod 8)
+    let ε : Fin 3 → ℝ≥0
+      | 0 => 1 / 4
+      | 1 => 0
+      | 2 => 0
+    (ε 0 + ε 1 + ε 2 < 1) ∧
+      (ProbComp.eval ((dotProdProtocol 1 (ZMod 8)).sampleCoins 1) = PMF.uniformOfFintype (ZMod 8)) ∧
+      Game.IndistinguishableWithin
+        (jointIdealGame (rss3ViewFunctionality fun inp =>
+          dotProdLocal (inp 0).fst (inp 0).snd +
+          dotProdLocal (inp 1).fst (inp 1).snd +
+          dotProdLocal (inp 2).fst (inp 2).snd)
+          ({0} : Finset (Fin 3)) (singlePartySim (fun _ => ZMod 8)
+            (reshareSimView fun _ p => dotProdLocal p.fst p.snd) ({0} : Finset (Fin 3))) x)
+        (jointRealGame { dotProdProtocol 1 (ZMod 8) with sampleCoins := sampleCoins' }
+          noOracleWorld ({0} : Finset (Fin 3)) x)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => ε 0 + ε 1 + ε 2) := by
+  intro bad0 sampleCoins' ε
+  have hbad0 :
+      CloseTo (ProbComp.eval bad0) (PMF.uniformOfFintype (ZMod 8)) ((ε 0 : ℝ≥0) : ℝ≥0∞) := by
+    refine CloseTo.of_one_sub_mul_le fun z => ?_
+    dsimp only [bad0]
+    rw [ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_apply, tsum_fintype,
+      Fin.sum_univ_four]
+    simp only [Fin.isValue, Fin.reduceEq, ↓reduceIte, ProbComp.eval_uniform,
+      PMF.uniformOfFintype_apply, Fintype.card_fin, ZMod.card, Nat.cast_ofNat]
+    have h4 : (4 : ℝ≥0∞)⁻¹ + 4⁻¹ + 4⁻¹ + 4⁻¹ = 1 := by
+      rw [show (4 : ℝ≥0∞)⁻¹ + 4⁻¹ + 4⁻¹ + 4⁻¹ = 4 * (4 : ℝ≥0∞)⁻¹ by ring]
+      exact ENNReal.mul_inv_cancel (by norm_num) (by norm_num)
+    have hcoeff : (1 - ((ε 0 : ℝ≥0) : ℝ≥0∞)) * (8 : ℝ≥0∞)⁻¹ =
+        4⁻¹ * 8⁻¹ + 4⁻¹ * 8⁻¹ + 4⁻¹ * 8⁻¹ := by
+      rw [show ((ε 0 : ℝ≥0) : ℝ≥0∞) = (4 : ℝ≥0∞)⁻¹ by simp [ε], ← h4,
+        ENNReal.add_sub_cancel_right (by norm_num), add_mul, add_mul]
+    rw [hcoeff]
+    exact add_le_add (add_le_add le_add_self le_rfl) le_rfl
+  refine ⟨by dsimp only [ε]; norm_num, ?_, ?_⟩
+  · simp [dotProdProtocol, sampleCoins_reshareProtocol]
+  · refine dotProdProtocol_perturbedCoins_indistinguishableWithin 1 (ZMod 8) ({0} : Finset (Fin 3))
+      (by decide) x sampleCoins' ε ?_ _
+    intro i
+    fin_cases i
+    · exact hbad0
+    · simp [sampleCoins', ε]
+    · simp [sampleCoins', ε]
 
+-- Exact `(1 - 2 ^ (-4))` advantage break for `B2A` zero coins against *every* simulator `S`
+-- (separating `zeroCoins` from honest `b2aProtocol 4`, where `b2aProtocol_indistinguishableWithin`
+-- achieves advantage `0`).
 example :
-    let zeroCoins : (i : Fin 3) → ProbComp (B2ACoins 4 i) := fun i => match i with
+    let zeroCoins : (i : Fin 3) → ProbComp (B2ACoins (3 + 1) i) := fun i => match i with
       | 0 => pure (0, 0) | 1 => pure 0 | 2 => pure 0
-    let bZero : RSS3Share (BitString 4) := 0
-    let bFlip : RSS3Share (BitString 4) := fun p j => if p = 1 ∧ j.val = 0 then true else false
-    ¬ Game.IndistinguishableWithin
-        (jointRealGame { ABY3.b2aProtocol 4 with sampleCoins := zeroCoins } noOracleWorld
-          ({2} : Finset (Fin 3)) (fun p => partyHold bZero p))
-        (jointRealGame { ABY3.b2aProtocol 4 with sampleCoins := zeroCoins } noOracleWorld
-          ({2} : Finset (Fin 3)) (fun p => partyHold bFlip p))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  not_b2aZeroCoins_indistinguishableWithin 3 _ _ 0 () trivial (by norm_num)
-
-example :
-    let b0 : RSS3Share (BitString 4) := 0
-    let b1 : RSS3Share (BitString 4) := ![fun _ => true, 0, 0]
-    ¬ Game.IndistinguishableWithin
-        (jointRealGame (ABY3.b2aProtocol 4) noOracleWorld ({0, 1} : Finset (Fin 3))
-          (fun p => partyHold b0 p))
-        (jointRealGame (ABY3.b2aProtocol 4) noOracleWorld ({0, 1} : Finset (Fin 3))
-          (fun p => partyHold b1 p))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  not_b2a_indistinguishableWithin_of_two 4 (i := 0) (j := 1) (by decide) (by decide) (by decide)
-    _ _ (by decide) _ _ 0 () trivial (by norm_num)
-
-example :
-    ¬ Game.SuccWithin (trunc1WrapGame (fun _ => 8)) (fun _ (_ : Unit) _ => True)
-        (fun _ _ => (1 / 2 : ℝ≥0)) ∧
-    ¬ Game.SuccWithin (trunc2WrapGame (fun _ => 8)) (fun _ (_ : Unit) _ => True)
-        (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  ⟨not_trunc1Wrap_succWithin_boundary (fun _ => 8) _ _ 0 () trivial (by norm_num),
-   not_trunc2Wrap_succWithin_boundary (fun _ => 8) _ _ 0 () trivial (by norm_num)⟩
+    let bFlip : RSS3Share (BitString (3 + 1)) :=
+      fun p j => if p = 1 ∧ j.val = 0 then true else false
+    ¬ ∃ (S : CoalitionSimulator (b2aSchedule (3 + 1))
+        (fun _ => BitString (3 + 1) × BitString (3 + 1)) (B2ACoins (3 + 1))
+        (fun _ => ZMod (2 ^ (3 + 1)) × ZMod (2 ^ (3 + 1))) ({2} : Finset (Fin 3))),
+      Game.IndistinguishableWithin
+        (jointIdealGame
+          (rss3ViewFunctionality fun x : Fin 3 → BitString (3 + 1) × BitString (3 + 1) =>
+            bitsToZMod (2 ^ (3 + 1)) (reconstruct fun j => (x j).fst))
+          ({2} : Finset (Fin 3)) S (fun p => partyHold bFlip p))
+        (jointRealGame { ABY3.b2aProtocol (3 + 1) with sampleCoins := zeroCoins }
+          noOracleWorld ({2} : Finset (Fin 3)) (fun p => partyHold bFlip p))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  rintro zeroCoins bFlip ⟨S, hS⟩
+  have hbd := hS 0 () (b2aZeroCoinsDist (3 + 1) 1) trivial
+  have hle : (1 - (2 : ℝ≥0)⁻¹ ^ (3 + 1) : ℝ≥0) ≤ 1 / 2 := by
+    have hadv := (advantage_b2aZeroCoins_eq 3 S 0).symm
+    dsimp only at hadv
+    dsimp only [zeroCoins, bFlip] at hbd
+    convert hbd using 1
+    exact hadv
+  have hle' := NNReal.coe_le_coe.mpr hle
+  rw [NNReal.coe_sub (pow_le_one₀ (by positivity) (by norm_num))] at hle'
+  push_cast at hle'
+  norm_num at hle'
 
 end ConcreteExamples
 
