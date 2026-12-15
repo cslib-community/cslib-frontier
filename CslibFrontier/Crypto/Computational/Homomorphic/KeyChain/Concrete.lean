@@ -7,15 +7,20 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.Game
+public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.PolyTime
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 public import CslibFrontier.Crypto.Computational.Encryption.LoRCPA.Concrete
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Computational.Encryption.PolyTime
+import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.Game
 import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.PolyTime
+import CslibFrontier.Foundations.Control.Monad.MapM
+import CslibFrontier.Foundations.Data.List.Forall2
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -32,18 +37,25 @@ and recovers the asymptotic negligible advantage theorem when concrete IND-CPA e
 on polynomially bounded stage control profiles (`#4088`, `#5285`).
 
 All finite-control overheads `(kC, sC, cC, dC, kG, sG, cG, dG)` are constructed internally from
-the uniform strict-PPT certificates of `E.keyGen`, `E.encrypt`, and the unary depth/capacity
-schedules, independent of both the key-chain distinguisher and the security parameter.
+the uniform strict-PPT certificates of `E.keyGen`, `E.encrypt`, and the unary schedules,
+independent of both the key-chain distinguisher and the security parameter. These finite-control
+lifts, boundary lemmas, and concrete separation theorems are original library infrastructure and
+results rather than a formalization of `[Gentry2009]` Section 2, Theorem 4's literal loss or
+relative runtime (the concrete bound incurs `dyadicSize` rounding, covers acyclic public key
+chains only, and pays polynomial-in-`tTest` overhead in `keyChainGuessSteps`); `[Gentry2009]` §2
+and `[BonehShoup2023]` §§3.11, 11.2 are cited solely for the underlying key-chain construction,
+indistinguishability game, and single-challenge IND-CPA notions.
 
 It also establishes:
-* Unconditional zero-advantage boundaries at zero chain depth (`depth n = 0`) and empty supported
-  secret keys (`keys.2 = []`) without encryption assumptions;
-* Advantage-`1` violation against the perfectly correct plaintext-revealing scheme
-  `plaintextChainScheme`;
+* Unconditional zero-advantage boundary when supported secret keys are empty (`keys.2 = []`)
+  without encryption security or efficiency assumptions;
+* Advantage-`1` violation against `plaintextChainScheme` (which sets `permitted _ _ := False`, so
+  `decrypt_evaluate` holds vacuously while `decrypt_encrypt` is non-vacuous);
 * Quantitative depth-amplification separation via `leakyChainScheme k` (using
-  `Encryption.leakyBitEncrypt k`, which is not decryptable): every single-challenge IND-CPA
-  adversary has base advantage at most `2⁻ᵏ`, while a fixed finite-control distinguisher
-  `anyTrueLinkTest` achieves exact public key-chain advantage `1 - (1 - 2⁻ᵏ) ^ (depth n)`.
+  `Encryption.leakyBitEncrypt k`, which is not decryptable for `k ≥ 1`): every finite-control
+  single-challenge IND-CPA adversary (`WithinStageControl encBool`) has base advantage at most
+  `2⁻ᵏ`, while a fixed finite-control distinguisher `anyTrueLinkTest` achieves exact public
+  key-chain advantage `1 - (1 - 2⁻ᵏ) ^ D`.
 
 ## Main definitions
 
@@ -55,8 +67,8 @@ It also establishes:
   `Cslib.Crypto.Homomorphic.Scheme.linkAdversaryControlProfile`: lifted finite-control step
   schedule and `Encryption.StageControlProfile` for `Scheme.linkAdversary` and
   `Scheme.linkAdversaryAt`.
-* `Cslib.Crypto.Homomorphic.Scheme.anyTrueLinkTest`: deterministic `1`-pass test detecting any
-  `[true]` ciphertext in the encrypted links.
+* `Cslib.Crypto.Homomorphic.Scheme.anyTrueLinkTest`: deterministic test detecting any `[true]`
+  ciphertext in the encrypted links.
 * `Cslib.Crypto.Homomorphic.Scheme.plaintextChainScheme`,
   `Cslib.Crypto.Homomorphic.Scheme.leakyChainScheme`: concrete separation schemes.
 
@@ -72,24 +84,21 @@ It also establishes:
   finite-control key-chain indistinguishability with explicit `(dyadicSize (depth n)) *
   dyadicSize (capacity n)` transfer loss.
 * `Cslib.Crypto.Homomorphic.Scheme.publicKeyLinkHybrid_indistinguishableWithin`: tight `1×`
-  concrete bit-hybrid indistinguishability at valid coordinates via `linkAdversaryAt`.
+  concrete bit-hybrid indistinguishability via `linkAdversaryAt`.
 * `Cslib.Crypto.Homomorphic.Scheme.negligible_publicKeyChainHybrid_of_controlWithin`: asymptotic
   recovery of negligible key-chain advantage from negligible finite-control IND-CPA bounds.
-* `Cslib.Crypto.Homomorphic.Scheme.eval_publicKeyChainHybrid_zero_depth`,
-  `Cslib.Crypto.Homomorphic.Scheme.publicKeyChainHybrid_zero_depth_indistinguishableWithin`,
-  `Cslib.Crypto.Homomorphic.Scheme.eval_publicKeyChainHybrid_of_secret_empty`,
-  `Cslib.Crypto.Homomorphic.Scheme.publicKeyChainHybrid_zero_width_indistinguishableWithin`:
-  unconditional zero-advantage boundaries.
+* `Cslib.Crypto.Homomorphic.Scheme.publicKeyChainHybrid_zero_width_indistinguishableWithin`:
+  unconditional zero-advantage boundary for empty supported secrets.
 * `Cslib.Crypto.Homomorphic.Scheme.isPPTOn_anyTrueLinkTest`,
   `Cslib.Crypto.Homomorphic.Scheme.correct_plaintextChainScheme`,
   `Cslib.Crypto.Homomorphic.Scheme.advantage_publicKeyChainHybrid_plaintext_eq_one`,
   `Cslib.Crypto.Homomorphic.Scheme.not_publicKeyChainHybrid_indistinguishableWithin_plaintext`:
-  advantage-`1` concrete refutation on a perfectly correct scheme.
+  advantage-`1` concrete refutation on `plaintextChainScheme`.
 * `Cslib.Crypto.Homomorphic.Scheme.isPPTOn_leakyChainKeyGen`,
   `Cslib.Crypto.Homomorphic.Scheme.leakyChainScheme_indcpa_indistinguishableWithin`,
   `Cslib.Crypto.Homomorphic.Scheme.advantage_publicKeyChainHybrid_leaky_eq`,
   `Cslib.Crypto.Homomorphic.Scheme.not_publicKeyChainHybrid_indistinguishableWithin_leaky`:
-  single-challenge `2⁻ᵏ` vs. depth-amplified `1 - (1 - 2⁻ᵏ) ^ (depth n)` concrete separation.
+  single-challenge `2⁻ᵏ` vs. depth-amplified `1 - (1 - 2⁻ᵏ) ^ D` concrete separation.
 
 ## References
 
@@ -106,7 +115,10 @@ open Probability Probability.ControlTime Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
 /-- Canonical encoded input `(1ⁿ, (publicKeys, encryptedLinks))` for a public key-chain
-distinguisher. -/
+distinguisher: `n` is framed in unary by the outer `encProd`, `publicKeys` is a framed list of
+framed bit words (`encList encBits`, framed by the inner `encProd`), and `encryptedLinks` is the
+unframed outer second component encoded via `encKeyChainLinks` (with each link framed and each
+ciphertext word framed inside). -/
 abbrev encKeyChainTestInput :
     ℕ × (List (List Bool) × List (List (List Bool))) ↪ List Bool :=
   encProd encUnary (encProd (encList encBits) encKeyChainLinks)
@@ -142,27 +154,6 @@ theorem polynomiallyBounded_keyChainGuessSteps {c d : ℕ} {tTest : ℕ → ℕ}
   let hg := polynomiallyBounded_gluePoly c d
   polynomiallyBounded_seqTime
     (polynomiallyBounded_seqTime hg (Encryption.polynomiallyBounded_twoStageStep1 ht)) hg
-
-private theorem eval_guessLink_branch {E : Scheme}
-    (test : ℕ → (List (List Bool) × List (List (List Bool))) → ProbComp Bool)
-    (x : ℕ × List Bool × List Bool) :
-    ProbComp.eval ((do
-      let ctx := linkStateDecoder.decode x.2.1
-      if ctx.active then
-        let target := (ctx.challengePk, List.replicate ctx.predecessor.2.length false)
-        let links ← E.spliceEncryptedKeyLink x.1 ctx.before ctx.predecessor target ctx.after
-          ctx.bitIndex x.2.2
-        pure (true, (x.1, ((ctx.before ++ ctx.predecessor :: target :: ctx.after).map Prod.fst,
-          links)))
-      else pure (false, (x.1, ([], [])))) >>= fun res =>
-        test res.2.1 res.2.2 >>= fun b => pure (res.1 && b)) =
-      ProbComp.eval (E.guessLink test x.1 x.2.1 x.2.2) := by
-  dsimp only [guessLink]
-  cases hact : (linkStateDecoder.decode x.2.1).active
-  · simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_and, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.pure_bind, PMF.bind_const]
-  · have hid : Bool.and true = id := funext Bool.true_and
-    simp [ProbComp.eval_bind, hid]
 
 /-- Uniform finite-control realization of `E.guessLink test` with adversary- and
 parameter-independent overheads `(kG, sG, cG, dG)`. -/
@@ -210,8 +201,12 @@ theorem exists_withinControlProfile_guessLink {E : Scheme}
   refine ((hcomb.mono ?_ ?_ fun _ => le_rfl).congr fun x => ?_)
   · dsimp only; omega
   · dsimp only; omega
-  · rw [← eval_guessLink_branch (E := E) test x]
-    simp [samp, ProbComp.eval_bind, ProbComp.eval_map]
+  · dsimp only [guessLink, samp]
+    cases (linkStateDecoder.decode x.2.1).active
+    · simp only [Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
+        PMF.pure_bind, ProbComp.eval_map, PMF.bind_map, Function.comp_def, Bool.false_and,
+        PMF.bind_const]
+    · simp [ProbComp.eval_bind]
 
 private theorem exists_withinStageControl_of_dummy {E : Scheme}
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits (fun ⟨n, pk, b⟩ => E.encrypt n pk b))
@@ -317,8 +312,10 @@ theorem publicKeyChainHybrid_indistinguishableWithin {E : Scheme}
     (hcpa n _ (E.linkAdversary depth capacity test) (hwrap n B test htest)) zero_le
 
 /-- **Tight `1×` concrete bit-hybrid indistinguishability.** At any polynomial-time coordinate
-`(beforeCount n, afterCount n, bitIndex n)` with `bitIndex n < width n`, adjacent bit hybrids of
-`publicKeyLinkHybrid` are indistinguishable within `1 × ε n (linkAdversaryControlProfile ... B)`. -/
+`(beforeCount n, afterCount n, bitIndex n)`, adjacent bit hybrids of `publicKeyLinkHybrid` are
+indistinguishable within `1 × ε n (linkAdversaryControlProfile ... B)`: for `bitIndex n < width n`
+this transfers from `linkAdversaryAt`, and for `width n ≤ bitIndex n` the two hybrids have the
+same distribution. -/
 theorem publicKeyLinkHybrid_indistinguishableWithin {E : Scheme}
     {width beforeCount afterCount bitIndex : ℕ → ℕ}
     {ε : ℕ → Encryption.StageControlProfile → ℝ≥0}
@@ -329,7 +326,6 @@ theorem publicKeyLinkHybrid_indistinguishableWithin {E : Scheme}
     (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits (fun ⟨n, pk, b⟩ => E.encrypt n pk b))
     (hwidth : ∀ n keys, keys ∈ (ProbComp.eval (E.keyGen n)).support → keys.2.length = width n)
-    (hbit : ∀ n, bitIndex n < width n)
     (hbefore : ComputableInPolyTime beforeCount encUnary encUnary)
     (hafter : ComputableInPolyTime afterCount encUnary encUnary)
     (hindex : ComputableInPolyTime bitIndex encUnary encUnary) :
@@ -346,22 +342,37 @@ theorem publicKeyLinkHybrid_indistinguishableWithin {E : Scheme}
   obtain ⟨kC, sC, cC, dC, kG, sG, cG, dG, -, -, -, -, hwrap⟩ :=
     exists_withinStageControl_linkAdversaryAt hkeyGen hencrypt hbefore hafter hindex
   refine ⟨kC, sC, cC, dC, kG, sG, cG, dG, fun n B test htest => ?_⟩
-  have hf := E.eval_linkAdversaryAt beforeCount afterCount bitIndex test n (width n) false
-    (hwidth n)
-  have ht := E.eval_linkAdversaryAt beforeCount afterCount bitIndex test n (width n) true
-    (hwidth n)
-  simp only [hbit n, ↓reduceIte, Bool.false_eq_true, Nat.add_zero] at hf ht
-  have hadv : Game.advantage
-      (ProbComp.eval (E.publicKeyLinkHybrid n (beforeCount n) (afterCount n) (bitIndex n) >>=
-        test n))
-      (ProbComp.eval (E.publicKeyLinkHybrid n (beforeCount n) (afterCount n) (bitIndex n + 1) >>=
-        test n)) =
-      Encryption.advantage
-        (Encryption.game E.keyGen E.encrypt
-          (E.linkAdversaryAt beforeCount afterCount bitIndex test)) n := by
-    rw [Encryption.advantage, hf, ht]
-  rw [hadv]
-  exact hcpa n _ _ (hwrap n B test htest)
+  by_cases hi : bitIndex n < width n
+  · have hf := E.eval_linkAdversaryAt beforeCount afterCount bitIndex test n (width n) false
+      (hwidth n)
+    have ht := E.eval_linkAdversaryAt beforeCount afterCount bitIndex test n (width n) true
+      (hwidth n)
+    simp only [hi, ↓reduceIte, Bool.false_eq_true, Nat.add_zero] at hf ht
+    have hadv : Game.advantage
+        (ProbComp.eval (E.publicKeyLinkHybrid n (beforeCount n) (afterCount n) (bitIndex n) >>=
+          test n))
+        (ProbComp.eval (E.publicKeyLinkHybrid n (beforeCount n) (afterCount n) (bitIndex n + 1) >>=
+          test n)) =
+        Encryption.advantage
+          (Encryption.game E.keyGen E.encrypt
+            (E.linkAdversaryAt beforeCount afterCount bitIndex test)) n := by
+      rw [Encryption.advantage, hf, ht]
+    rw [hadv]
+    exact hcpa n _ _ (hwrap n B test htest)
+  · have hle : width n ≤ bitIndex n := Nat.le_of_not_lt hi
+    have hcongr :
+        ProbComp.eval (E.publicKeyLinkHybrid n (beforeCount n) (afterCount n) (bitIndex n)) =
+          ProbComp.eval
+            (E.publicKeyLinkHybrid n (beforeCount n) (afterCount n) (bitIndex n + 1)) := by
+      simp only [publicKeyLinkHybrid, ProbComp.eval_bind]
+      congr 1 with next : 1
+      congr 1 with before : 1
+      refine Probability.PMF.bind_congr_on_support _ _ _ fun pred hpred => ?_
+      have hp : pred.2.length ≤ bitIndex n := (hwidth n pred hpred).le.trans hle
+      simp only [encryptKeyLinkHybrid, encryptBitsHybrid, Nat.min_eq_right hp,
+        Nat.min_eq_right (hp.trans (Nat.le_succ _)), List.drop_eq_nil_of_le hp,
+        List.drop_eq_nil_of_le (hp.trans (Nat.le_succ _))]
+    simp [ProbComp.eval_bind, hcongr]
 
 /-- Recover uniform strict-PPT asymptotic key-chain indistinguishability
 (`Scheme.negligible_publicKeyChainHybrid` conclusion) from concrete finite-control base IND-CPA
@@ -398,7 +409,7 @@ theorem negligible_publicKeyChainHybrid_of_controlWithin {E : Scheme}
   have hchoosePoly : PolynomiallyBounded prof.choose.profile := polynomiallyBounded_gluePoly cC dC
   have hguessPoly : PolynomiallyBounded prof.guess.profile :=
     polynomiallyBounded_keyChainGuessSteps hBpoly
-  have _ := hneg prof hchoosePoly hguessPoly
+  have hεNeg := hneg prof hchoosePoly hguessPoly
   have hd : PolynomiallyBounded (fun n => dyadicSize (depth n)) :=
     dyadicSize_polynomiallyBounded.comp hdepth.polynomiallyBounded
   have hc : PolynomiallyBounded (fun n => dyadicSize (c * (n + 1) ^ d)) :=
@@ -411,77 +422,9 @@ end ConcreteSecurity
 
 section BoundariesAndSeparations
 
-/-- At depth `0`, there are no encrypted links (`keys` has length `1`), so `publicKeyChainHybrid n 0
-cut` and `publicKeyChainHybrid n 0 0` coincide identically for every `Scheme` and `cut`. -/
-theorem eval_publicKeyChainHybrid_zero_depth (E : Scheme) (n cut : ℕ) :
-    ProbComp.eval (E.publicKeyChainHybrid n 0 cut) =
-      ProbComp.eval (E.publicKeyChainHybrid n 0 0) := by
-  simp only [publicKeyChainHybrid, ProbComp.eval_bind]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
-  have hlen := ((E.mem_support_generateKeys_iff n 0 keys).mp hkeys).1
-  rw [E.encryptKeyLinksHybrid_of_length_le_succ n cut keys (by omega), encryptKeyLinksHybrid_zero]
-  match keys, hlen with
-  | [k], _ => simp [encryptKeyLinks, encryptZeroKeyLinks]
-
-/-- Whenever `depth n = 0` for all `n`, real vs. zero key chains are unconditionally
-`0`-indistinguishable for every `Scheme`, with no IND-CPA or efficiency hypotheses. -/
-theorem publicKeyChainHybrid_zero_depth_indistinguishableWithin (E : Scheme) {depth : ℕ → ℕ}
-    (hzero : ∀ n, depth n = 0) :
-    Game.IndistinguishableWithin
-      (fun test n => ProbComp.eval (E.publicKeyChainHybrid n (depth n) (depth n) >>= test n))
-      (fun test n => ProbComp.eval (E.publicKeyChainHybrid n (depth n) 0 >>= test n))
-      WithinKeyChainTestControl (fun _ _ => 0) := by
-  intro n _ test _
-  simp only [hzero n, ProbComp.eval_bind]
-  rw [E.eval_publicKeyChainHybrid_zero_depth n 0]
-  simp
-
-private theorem mapM_encryptBits_empty {E : Scheme} {n : ℕ} {α : Type*}
-    (f : α → List Bool × List Bool) (g : α → List Bool) (l : List α)
-    (hf : ∀ a ∈ l, (f a).2 = []) :
-    (l.mapM fun a => E.encryptBits n (g a) (f a).2) = pure (List.replicate l.length []) := by
-  induction l with
-  | nil => rfl
-  | cons a t ih =>
-    have ha : (f a).2 = [] := hf a List.mem_cons_self
-    rw [List.mapM_cons, ha, ih fun b hb => hf b (List.mem_cons_of_mem _ hb)]
-    simp [Scheme.encryptBits, List.mapM_nil, List.replicate_succ]
-
-private theorem encryptKeyLinksHybrid_of_secret_empty (E : Scheme) (n cut : ℕ)
-    (keys : List (List Bool × List Bool)) (hempty : ∀ k ∈ keys, k.2 = []) :
-    E.encryptKeyLinksHybrid n cut keys = pure (List.replicate (keys.length - 1) []) := by
-  simp only [encryptKeyLinksHybrid, encryptKeyLinks, encryptZeroKeyLinks]
-  have hf := mapM_encryptBits_empty (E := E) (n := n)
-    (fun e : (List Bool × List Bool) × (List Bool × List Bool) => e.1) (fun e => e.2.1)
-    ((keys.take (cut + 1)).zip (keys.take (cut + 1)).tail) fun e he =>
-      hempty e.1 (List.mem_of_mem_take (List.of_mem_zip he).1)
-  have hb := mapM_encryptBits_empty (E := E) (n := n)
-    (fun e : (List Bool × List Bool) × (List Bool × List Bool) =>
-      ([], List.replicate e.1.2.length false)) (fun e => e.2.1)
-    ((keys.drop cut).zip (keys.drop cut).tail) fun e he => by
-      simp [hempty e.1 (List.mem_of_mem_drop (List.of_mem_zip he).1)]
-  simp only [List.length_zip, List.length_tail, List.length_take, List.length_drop,
-    Nat.min_eq_right (Nat.sub_le _ _)] at hf hb
-  rw [hf, hb]
-  simp only [bind_pure_comp, map_pure, ← List.replicate_add]
-  congr 2
-  simp only [Nat.min_def]
-  split_ifs <;> omega
-
-/-- If every supported secret key at `n` is empty, every `publicKeyChainHybrid n depth cut` has
-the exact same distribution as the zero-link hybrid `publicKeyChainHybrid n depth 0`. -/
-theorem eval_publicKeyChainHybrid_of_secret_empty (E : Scheme) (n depth cut : ℕ)
-    (hempty : ∀ keys ∈ (ProbComp.eval (E.keyGen n)).support, keys.2 = []) :
-    ProbComp.eval (E.publicKeyChainHybrid n depth cut) =
-      ProbComp.eval (E.publicKeyChainHybrid n depth 0) := by
-  simp only [publicKeyChainHybrid, ProbComp.eval_bind]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
-  have hk := ((E.mem_support_generateKeys_iff n depth keys).mp hkeys).2
-  rw [encryptKeyLinksHybrid_of_secret_empty E n cut keys (fun k h => hempty k (hk k h)),
-    encryptKeyLinksHybrid_of_secret_empty E n 0 keys (fun k h => hempty k (hk k h))]
-
 /-- When every supported secret key is empty, real vs. zero key chains are unconditionally
-`0`-indistinguishable regardless of encryption security or adversary runtime. -/
+`0`-indistinguishable against all `WithinKeyChainTestControl` adversaries, without encryption
+security or efficiency hypotheses. -/
 theorem publicKeyChainHybrid_zero_width_indistinguishableWithin (E : Scheme) (depth : ℕ → ℕ)
     (hempty : ∀ n keys, keys ∈ (ProbComp.eval (E.keyGen n)).support → keys.2 = []) :
     Game.IndistinguishableWithin
@@ -505,8 +448,8 @@ theorem isPPTOn_anyTrueLinkTest :
   unfold anyTrueLinkTest
   realize_ppt
 
-/-- Perfectly correct deterministic counterexample scheme with `1`-bit secret key `[true]` and
-plaintext-revealing encryption `[bit]`. -/
+/-- Deterministic counterexample scheme with `1`-bit secret key `[true]`, plaintext-revealing
+encryption `[bit]`, and `permitted _ _ := False` (so `decrypt_evaluate` is vacuous). -/
 @[expose] def plaintextChainScheme : Scheme where
   keyGen _ := pure ([], [true])
   encrypt _ _ bit := pure [bit]
@@ -514,7 +457,8 @@ plaintext-revealing encryption `[bit]`. -/
   evaluate _ _ _ _ := pure []
   permitted _ _ := False
 
-/-- `plaintextChainScheme` satisfies full `Scheme.Correct`. -/
+/-- `plaintextChainScheme` satisfies `Scheme.Correct`: `decrypt_encrypt` holds for `[bit]` while
+`decrypt_evaluate` holds vacuously because `permitted _ _ := False`. -/
 theorem correct_plaintextChainScheme : plaintextChainScheme.Correct where
   decrypt_encrypt _ _ _ b c hc := by
     simp only [plaintextChainScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hc
@@ -526,26 +470,8 @@ private theorem eval_generateKeys_const_true (E : Scheme)
     (hkg : ∀ n, E.keyGen n = pure ([], [true])) (n depth : ℕ) :
     ProbComp.eval (E.generateKeys n depth) =
       PMF.pure (List.replicate (depth + 1) ([], [true])) := by
-  simp only [generateKeys, hkg]
-  clear hkg
-  induction depth + 1 with
-  | zero => rfl
-  | succ m ih =>
-    simp only [OracleComp.replicate_succ, List.replicate_succ, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.pure_bind, ProbComp.eval_map, ih, PMF.pure_map]
-
-private theorem list_replicate_zip_tail {α : Type*} (x : α) (m : ℕ) :
-    (List.replicate (m + 1) x).zip (List.replicate (m + 1) x).tail = List.replicate m (x, x) := by
-  induction m with
-  | zero => rfl
-  | succ k ih => simpa [List.replicate_succ] using ih
-
-private theorem mapM_replicate_pure {α β : Type*} (m : ℕ) (x : α) (f : α → ProbComp β)
-    (y : β) (hf : f x = pure y) :
-    (List.replicate m x).mapM f = pure (List.replicate m y) := by
-  induction m with
-  | zero => rfl
-  | succ k ih => simp [List.replicate_succ, List.mapM_cons, hf, ih]
+  simp only [generateKeys, hkg, OracleComp.replicate, List.mapM_pure, List.map_const',
+    List.length_replicate, ProbComp.eval_pure]
 
 /-- For any positive depth `1 ≤ D`, `anyTrueLinkTest` distinguishes real vs. zero key chains of
 `plaintextChainScheme` with advantage `1`. -/
@@ -556,50 +482,63 @@ theorem advantage_publicKeyChainHybrid_plaintext_eq_one (n D : ℕ) (hD : 1 ≤ 
       1 := by
   obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le' hD
   have hkg := eval_generateKeys_const_true plaintextChainScheme (fun _ => rfl) n (d + 1)
+  have hzip : (List.replicate (d + 2) (([], [true]) : List Bool × List Bool)).zip
+      (List.replicate (d + 2) (([], [true]) : List Bool × List Bool)).tail =
+      List.replicate (d + 1) (([], [true]), ([], [true])) := by
+    rw [show (List.replicate (d + 2) (([], [true]) : List Bool × List Bool)).tail =
+        List.replicate (d + 1) ([], [true]) from rfl,
+      List.zip_replicate, Nat.min_eq_right (Nat.le_succ _)]
   have hreal : ProbComp.eval
       (plaintextChainScheme.publicKeyChainHybrid n (d + 1) (d + 1) >>= anyTrueLinkTest n) =
       PMF.pure true := by
     rw [ProbComp.eval_bind, eval_publicKeyChainHybrid_depth]
-    have hl := mapM_replicate_pure (d + 1) (([], [true]), ([], [true]))
-      (fun x : (List Bool × List Bool) × (List Bool × List Bool) =>
-        plaintextChainScheme.encryptBits n x.2.1 x.1.2)
-      [[true]] rfl
+    have hl : (List.replicate (d + 1) (([], [true]), ([], [true]))).mapM
+        (fun x : (List Bool × List Bool) × (List Bool × List Bool) =>
+          plaintextChainScheme.encryptBits n x.2.1 x.1.2) =
+        pure (List.replicate (d + 1) [[true]]) := by
+      rw [List.mapM_congr_left (g := fun _ => pure [[true]])
+          (fun _ hx => by obtain rfl := List.eq_of_mem_replicate hx; rfl),
+        List.mapM_pure, List.map_const', List.length_replicate]
     simp only [generateKeyChain, ProbComp.eval_bind, hkg, PMF.pure_bind, PMF.map_bind,
-      encryptKeyLinks, list_replicate_zip_tail]
-    rw [hl]
+      encryptKeyLinks, hzip, hl]
     simp [anyTrueLinkTest, List.replicate_succ]
   have hzero : ProbComp.eval
       (plaintextChainScheme.publicKeyChainHybrid n (d + 1) 0 >>= anyTrueLinkTest n) =
       PMF.pure false := by
+    have hl : (List.replicate (d + 1) (([], [true]), ([], [true]))).mapM
+        (fun x : (List Bool × List Bool) × (List Bool × List Bool) =>
+          plaintextChainScheme.encryptBits n x.2.1 (List.replicate x.1.2.length false)) =
+        pure (List.replicate (d + 1) [[false]]) := by
+      rw [List.mapM_congr_left (g := fun _ => pure [[false]])
+          (fun _ hx => by obtain rfl := List.eq_of_mem_replicate hx; rfl),
+        List.mapM_pure, List.map_const', List.length_replicate]
     simp only [publicKeyChainHybrid_zero, ProbComp.eval_bind, hkg, PMF.pure_bind,
-      encryptZeroKeyLinks, list_replicate_zip_tail]
-    have hl := mapM_replicate_pure (d + 1) (([], [true]), ([], [true]))
-      (fun x : (List Bool × List Bool) × (List Bool × List Bool) =>
-        plaintextChainScheme.encryptBits n x.2.1 (List.replicate x.1.2.length false))
-      [[false]] rfl
-    simp [hl, anyTrueLinkTest]
+      encryptZeroKeyLinks, hzip, hl]
+    simp [anyTrueLinkTest]
   rw [hreal, hzero]
   simp [Game.advantage, Game.succProbability]
 
-/-- Any concrete `WithinKeyChainTestControl` bound strictly below `1` fails on the perfectly
-correct `plaintextChainScheme` whenever `1 ≤ depth n`. -/
-theorem not_publicKeyChainHybrid_indistinguishableWithin_plaintext
-    {depth : ℕ → ℕ} {ε : ℕ → ControlProfile → ℝ≥0} (n : ℕ) (hD : 1 ≤ depth n)
-    (hε : ∀ B : ControlProfile, PolynomiallyBounded B.profile → ε n B < 1) :
-    ¬ Game.IndistinguishableWithin
-      (fun test m =>
-        ProbComp.eval (plaintextChainScheme.publicKeyChainHybrid m (depth m) (depth m) >>= test m))
-      (fun test m =>
-        ProbComp.eval (plaintextChainScheme.publicKeyChainHybrid m (depth m) 0 >>= test m))
-      WithinKeyChainTestControl ε := by
+/-- A single fixed polynomially bounded `ControlProfile` (`anyTrueLinkTest`) refutes every
+concrete `WithinKeyChainTestControl` bound with `ε n B < 1` on `plaintextChainScheme` whenever
+`1 ≤ depth n`. -/
+theorem not_publicKeyChainHybrid_indistinguishableWithin_plaintext :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ {depth : ℕ → ℕ} {ε : ℕ → ControlProfile → ℝ≥0} (n : ℕ), 1 ≤ depth n → ε n B < 1 →
+        ¬ Game.IndistinguishableWithin
+          (fun test m => ProbComp.eval
+            (plaintextChainScheme.publicKeyChainHybrid m (depth m) (depth m) >>= test m))
+          (fun test m => ProbComp.eval
+            (plaintextChainScheme.publicKeyChainHybrid m (depth m) 0 >>= test m))
+          WithinKeyChainTestControl ε := by
   obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn isPPTOn_anyTrueLinkTest
-  refine Game.IndistinguishableWithin.not_of_lt n B anyTrueLinkTest (hw n) ?_
+  refine ⟨B, hB, fun {depth ε} n hD hε =>
+    Game.IndistinguishableWithin.not_of_lt n B anyTrueLinkTest (hw n) ?_⟩
   rw [advantage_publicKeyChainHybrid_plaintext_eq_one n (depth n) hD]
-  exact hε B hB
+  exact hε
 
 /-- Partial-leakage separation scheme with fixed `1`-bit secret `[true]` and
 `Encryption.leakyBitEncrypt k` (which leaks `[bit]` with probability `2⁻ᵏ` and returns `[]`
-otherwise; like `Encryption.leakyBitEncrypt`, it is not decryptable). -/
+otherwise; like `Encryption.leakyBitEncrypt`, it is not decryptable for `k ≥ 1`). -/
 @[expose] noncomputable def leakyChainScheme (k : ℕ) : Scheme where
   keyGen _ := pure ([], [true])
   encrypt := Encryption.leakyBitEncrypt k
@@ -630,17 +569,9 @@ theorem leakyChainScheme_indcpa_indistinguishableWithin (k : ℕ) :
           (Encryption.game (leakyChainScheme k).keyGen (leakyChainScheme k).encrypt A bit n) =
         ProbComp.eval
           (Encryption.game Encryption.leakyKeyGen (Encryption.leakyBitEncrypt k) A bit n) := by
-    simp only [Encryption.game, Encryption.eval_gameOn, leakyChainScheme,
-      Encryption.leakyKeyGen, ProbComp.eval_pure, PMF.pure_map]
+    simp only [Encryption.eval_game, leakyChainScheme, Encryption.leakyKeyGen,
+      ProbComp.eval_pure, PMF.pure_map]
   simpa only [hcongr false, hcongr true] using hbase
-
-private theorem forall₂_replicate_left {α β : Type*} {R : α → β → Prop} {x : α} :
-    ∀ {D : ℕ} {l : List β}, List.Forall₂ R (List.replicate D x) l → ∀ y ∈ l, R x y
-  | 0, [], .nil, _, h => by simp at h
-  | _ + 1, _ :: _, .cons hxy hrest, _, hy => by
-    rcases List.mem_cons.mp hy with rfl | hy'
-    · exact hxy
-    · exact forall₂_replicate_left hrest _ hy'
 
 private theorem eval_leakyChainLinks_zero (k n D : ℕ) :
     ((ProbComp.eval ((leakyChainScheme k).encryptZeroKeyLinks n
@@ -648,13 +579,15 @@ private theorem eval_leakyChainLinks_zero (k n D : ℕ) :
         (fun links => links.any fun link => link.contains [true])) true = 0 := by
   rw [PMF.apply_eq_zero_iff, PMF.mem_support_map_iff]
   rintro ⟨links, hlinks, htrue⟩
-  rw [encryptZeroKeyLinks, list_replicate_zip_tail, ProbComp.mem_support_mapM_iff] at hlinks
+  rw [encryptZeroKeyLinks,
+    show (List.replicate (D + 1) (([], [true]) : List Bool × List Bool)).tail =
+      List.replicate D ([], [true]) from rfl,
+    List.zip_replicate, Nat.min_eq_right (Nat.le_succ _), ProbComp.mem_support_mapM_iff] at hlinks
   obtain ⟨link, hl, hct⟩ := List.any_eq_true.mp htrue
-  have hlink := forall₂_replicate_left hlinks link hl
-  dsimp only at hlink
-  rw [List.length_singleton, List.replicate_one, mem_support_encryptBits_iff, FreshInputs] at hlink
-  rcases hlink with _ | ⟨hc, hnil⟩
-  cases hnil
+  obtain ⟨_, hmem, hlink⟩ := hlinks.flip.exists_mem_of_mem hl
+  simp only [List.eq_of_mem_replicate hmem, List.length_singleton, List.replicate_one,
+    mem_support_encryptBits_iff, FreshInputs] at hlink
+  rcases hlink with _ | ⟨hc, ⟨⟩⟩
   simp only [leakyChainScheme, Encryption.leakyBitEncrypt] at hc
   supp_cases hc
   split_ifs at hct <;> simp at hct
@@ -662,87 +595,73 @@ private theorem eval_leakyChainLinks_zero (k n D : ℕ) :
 private theorem leakyBitEncrypt_true_false_mass (k n : ℕ) :
     ((ProbComp.eval (Encryption.leakyBitEncrypt k n [] true)).map
       (fun ct => decide (ct = [true]))) false = (((1 - ((2 : ℝ≥0) ^ k)⁻¹ : ℝ≥0) : ℝ≥0∞)) := by
-  have htrue : ((ProbComp.eval (Encryption.leakyBitEncrypt k n [] true)).map
-        fun ct => decide (ct = [true])) true = ((2 : ℝ≥0∞) ^ k)⁻¹ := by
-    rw [Encryption.leakyBitEncrypt, ProbComp.eval_bind, BitString.eval_sampleList,
-      BitString.uniformList, PMF.map_bind, PMF.bind_map, PMF.bind_apply, tsum_fintype,
-      Finset.sum_eq_single (fun _ : Fin k => false) (fun r _ hr => by
-        have hne : List.ofFn r ≠ List.replicate k false := fun h =>
-          hr (List.ofFn_injective (by simpa using h))
-        simp [hne]) (by simp)]
-    simp [PMF.uniformOfFintype_apply]
-  have htot := ((ProbComp.eval (Encryption.leakyBitEncrypt k n [] true)).map
-    fun ct => decide (ct = [true])).tsum_coe
-  rw [tsum_fintype, Fintype.sum_bool, add_comm, htrue] at htot
-  simpa [ENNReal.coe_sub, ENNReal.coe_inv (pow_ne_zero k two_ne_zero)] using
-    (ENNReal.sub_eq_of_eq_add (ENNReal.inv_ne_top.mpr (pow_ne_zero k two_ne_zero)) htot.symm).symm
+  let p := (ProbComp.eval (Encryption.leakyBitEncrypt k n [] true)).map (decide <| · = [true])
+  have htrue : p true = ((2 : ℝ≥0∞) ^ k)⁻¹ := by
+    have hmap : p = (BitString.uniformList k).map (decide <| · = List.replicate k false) := by
+      dsimp only [p]
+      rw [Encryption.leakyBitEncrypt, ProbComp.eval_bind, BitString.eval_sampleList, PMF.map_bind]
+      refine congrArg _ (funext fun r => ?_)
+      rw [ProbComp.eval_pure, PMF.pure_map]
+      by_cases h : r = List.replicate k false <;> simp [h]
+    rw [hmap, Probability.PMF.map_decide_eq_apply_true, BitString.uniformList_apply]
+    simp only [List.length_replicate, ite_true]
+  have htot : 1 = p false + ((2 : ℝ≥0∞) ^ k)⁻¹ := by
+    simpa [htrue, add_comm] using (Probability.PMF.apply_true_add_apply_false p).symm
+  simpa [p, ENNReal.coe_sub, ENNReal.coe_inv (pow_ne_zero k two_ne_zero)] using
+    (ENNReal.sub_eq_of_eq_add (ENNReal.inv_ne_top.mpr (pow_ne_zero k two_ne_zero)) htot).symm
 
 private theorem eval_leakyChainLinks_real_miss (k n D : ℕ) :
     ((ProbComp.eval ((leakyChainScheme k).encryptKeyLinks n
       (List.replicate (D + 1) ([], [true])))).map
         (fun links => links.any fun link => link.contains [true])) false =
       (((1 - ((2 : ℝ≥0) ^ k)⁻¹ : ℝ≥0) ^ D : ℝ≥0) : ℝ≥0∞) := by
-  rw [encryptKeyLinks, list_replicate_zip_tail]
-  induction D with
-  | zero => simp [List.mapM_nil]
-  | succ m ih =>
-    let tailProg := (List.replicate m (([], [true]), ([], [true]))).mapM
-      fun x : (List Bool × List Bool) × (List Bool × List Bool) =>
-        (leakyChainScheme k).encryptBits n x.2.1 x.1.2
-    have hstep : (List.replicate (m + 1) (([], [true]), ([], [true]))).mapM
-          (fun x : (List Bool × List Bool) × (List Bool × List Bool) =>
-            (leakyChainScheme k).encryptBits n x.2.1 x.1.2) = (do
-          let link ← (fun c => [c]) <$> Encryption.leakyBitEncrypt k n [] true
-          let rest ← tailProg
-          pure (link :: rest)) := by
-      simp [tailProg, List.replicate_succ, List.mapM_cons, leakyChainScheme, encryptBits,
-        List.mapM_nil, bind_pure_comp]
-    rw [hstep, ProbComp.eval_bind, PMF.map_bind, ProbComp.eval_map, PMF.bind_map, PMF.bind_apply]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map,
-      PMF.bind_apply, List.any_cons, Function.comp_def]
-    have hsplit (c : List Bool) :
-        (∑' rest : List (List (List Bool)), (ProbComp.eval tailProg) rest *
-            (PMF.pure (([c].contains [true]) || rest.any fun link => link.contains [true])) false) =
-          (if c = [true] then (0 : ℝ≥0∞) else 1) * ((ProbComp.eval tailProg).map
-            fun links => links.any fun link => link.contains [true]) false := by
-      by_cases hc : c = [true]
-      · simp [hc]
-      · have hbeq : ([c].contains [true]) = false := by simp [ne_comm, hc]
-        simp only [hbeq, Bool.false_or, PMF.map_apply, hc, ↓reduceIte, one_mul, PMF.pure_apply]
-        exact tsum_congr fun rest => by
-          cases rest.any fun link => link.contains [true] <;> simp
-    refine Eq.trans (tsum_congr fun c => congrArg (_ * ·) (hsplit c)) ?_
-    simp_rw [← mul_assoc]
-    rw [ENNReal.tsum_mul_right, ih, show
-        (∑' c : List Bool, (ProbComp.eval (Encryption.leakyBitEncrypt k n [] true)) c *
-          (if c = [true] then (0 : ℝ≥0∞) else 1)) =
-          ((ProbComp.eval (Encryption.leakyBitEncrypt k n [] true)).map
-            fun ct => decide (ct = [true])) false by
-        simp only [PMF.map_apply]
-        exact tsum_congr fun c => by by_cases hc : c = [true] <;> simp [hc],
-      leakyBitEncrypt_true_false_mass, ← ENNReal.coe_mul, ← pow_succ']
+  let step : ProbComp (List (List Bool)) := (leakyChainScheme k).encryptBits n [] [true]
+  have hrepmap : List.replicate D
+      ((([], [true]) : List Bool × List Bool), (([], [true]) : List Bool × List Bool)) =
+      (List.replicate D ()).map (fun _ =>
+        ((([], [true]) : List Bool × List Bool), (([], [true]) : List Bool × List Bool))) := by
+    simp
+  have hrep : (leakyChainScheme k).encryptKeyLinks n (List.replicate (D + 1) ([], [true])) =
+      OracleComp.replicate D step := by
+    rw [encryptKeyLinks,
+      show (List.replicate (D + 1) (([], [true]) : List Bool × List Bool)).tail =
+        List.replicate D ([], [true]) from rfl,
+      List.zip_replicate, Nat.min_eq_right (Nat.le_succ _), hrepmap, List.mapM_map]
+    rfl
+  rw [hrep, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply, show
+    (fun links : List (List (List Bool)) => links.any fun link => link.contains [true]) ⁻¹'
+      {false} = {links | ∀ link ∈ links, (!link.contains [true]) = true} by ext l; simp,
+    ProbComp.toOuterMeasure_replicate_forall]
+  have hone : (ProbComp.eval step).toOuterMeasure {link | (!link.contains [true]) = true} =
+      (((1 - ((2 : ℝ≥0) ^ k)⁻¹ : ℝ≥0) : ℝ≥0∞)) := by
+    have hs : ProbComp.eval step =
+        (ProbComp.eval (Encryption.leakyBitEncrypt k n [] true)).map (fun c => [c]) := by
+      simp [step, leakyChainScheme, encryptBits, List.mapM_cons, List.mapM_nil, PMF.map]
+    rw [← leakyBitEncrypt_true_false_mass k n, ← PMF.toOuterMeasure_apply_singleton,
+      PMF.toOuterMeasure_map_apply, hs, PMF.toOuterMeasure_map_apply]
+    congr 1; ext ct
+    by_cases h : ct = [true] <;> simp [h, Ne.symm]
+  rw [hone, ← ENNReal.coe_pow]
 
 /-- Exact key-chain advantage achieved by `anyTrueLinkTest` against `leakyChainScheme k` at
-depth `depth n`: `1 - (1 - 2⁻ᵏ) ^ (depth n)`. -/
-theorem advantage_publicKeyChainHybrid_leaky_eq (k : ℕ) (depth : ℕ → ℕ) (n : ℕ) :
+depth `D`: `1 - (1 - 2⁻ᵏ) ^ D`. -/
+theorem advantage_publicKeyChainHybrid_leaky_eq (k n D : ℕ) :
     Game.advantage
-      (ProbComp.eval
-        ((leakyChainScheme k).publicKeyChainHybrid n (depth n) (depth n) >>= anyTrueLinkTest n))
-      (ProbComp.eval
-        ((leakyChainScheme k).publicKeyChainHybrid n (depth n) 0 >>= anyTrueLinkTest n)) =
-      1 - (1 - ((2 : ℝ≥0) ^ k)⁻¹) ^ depth n := by
+      (ProbComp.eval ((leakyChainScheme k).publicKeyChainHybrid n D D >>= anyTrueLinkTest n))
+      (ProbComp.eval ((leakyChainScheme k).publicKeyChainHybrid n D 0 >>= anyTrueLinkTest n)) =
+      1 - (1 - ((2 : ℝ≥0) ^ k)⁻¹) ^ D := by
   let p0 : Game := ProbComp.eval
-    ((leakyChainScheme k).publicKeyChainHybrid n (depth n) (depth n) >>= anyTrueLinkTest n)
+    ((leakyChainScheme k).publicKeyChainHybrid n D D >>= anyTrueLinkTest n)
   let p1 : Game := ProbComp.eval
-    ((leakyChainScheme k).publicKeyChainHybrid n (depth n) 0 >>= anyTrueLinkTest n)
-  have hkg := eval_generateKeys_const_true (leakyChainScheme k) (fun _ => rfl) n (depth n)
-  have hp0_succ : p0.succProbability = 1 - (1 - ((2 : ℝ≥0) ^ k)⁻¹) ^ depth n := by
-    have hp0_false : p0 false = (((1 - ((2 : ℝ≥0) ^ k)⁻¹ : ℝ≥0) ^ depth n : ℝ≥0) : ℝ≥0∞) := by
+    ((leakyChainScheme k).publicKeyChainHybrid n D 0 >>= anyTrueLinkTest n)
+  have hkg := eval_generateKeys_const_true (leakyChainScheme k) (fun _ => rfl) n D
+  have hp0_succ : p0.succProbability = 1 - (1 - ((2 : ℝ≥0) ^ k)⁻¹) ^ D := by
+    have hp0_false : p0 false = (((1 - ((2 : ℝ≥0) ^ k)⁻¹ : ℝ≥0) ^ D : ℝ≥0) : ℝ≥0∞) := by
       dsimp only [p0]; rw [ProbComp.eval_bind, eval_publicKeyChainHybrid_depth]
       simp only [generateKeyChain, ProbComp.eval_bind, hkg, PMF.pure_bind, PMF.map_bind,
         anyTrueLinkTest]
-      simpa [PMF.map_comp, Function.comp_def] using eval_leakyChainLinks_real_miss k n (depth n)
-    have hp0_fail : p0.failProbability = (1 - ((2 : ℝ≥0) ^ k)⁻¹) ^ depth n := by
+      simpa [PMF.map_comp, Function.comp_def] using eval_leakyChainLinks_real_miss k n D
+    have hp0_fail : p0.failProbability = (1 - ((2 : ℝ≥0) ^ k)⁻¹) ^ D := by
       rw [Game.failProbability, hp0_false, ENNReal.toNNReal_coe]
     exact hp0_fail ▸ eq_tsub_of_add_eq (Game.succProbability_add_failProbability p0)
   have hp1_succ : p1.succProbability = 0 := by
@@ -750,30 +669,31 @@ theorem advantage_publicKeyChainHybrid_leaky_eq (k : ℕ) (depth : ℕ → ℕ) 
       dsimp only [p1]
       simp only [publicKeyChainHybrid_zero, ProbComp.eval_bind, hkg, PMF.pure_bind,
         anyTrueLinkTest]
-      simpa [PMF.map_comp, Function.comp_def] using eval_leakyChainLinks_zero k n (depth n)
+      simpa [PMF.map_comp, Function.comp_def] using eval_leakyChainLinks_zero k n D
     simp [Game.succProbability, hp1_true]
   change Game.advantage p0 p1 = _
   rw [← NNReal.coe_inj, Game.coe_advantage, hp0_succ, hp1_succ, NNReal.coe_zero, sub_zero,
     abs_of_nonneg (NNReal.coe_nonneg _)]
 
-/-- Any concrete `WithinKeyChainTestControl` bound strictly below `1 - (1 - 2⁻ᵏ) ^ (depth n)`
-fails on `leakyChainScheme k`, even though every single-challenge IND-CPA adversary has base
-advantage at most `2⁻ᵏ`. -/
-theorem not_publicKeyChainHybrid_indistinguishableWithin_leaky (k : ℕ)
-    {depth : ℕ → ℕ} {ε : ℕ → ControlProfile → ℝ≥0} (n : ℕ)
-    (hε : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
-      ε n B < 1 - (1 - ((2 : ℝ≥0) ^ k)⁻¹) ^ depth n) :
-    ¬ Game.IndistinguishableWithin
-      (fun test m =>
-        ProbComp.eval
-          ((leakyChainScheme k).publicKeyChainHybrid m (depth m) (depth m) >>= test m))
-      (fun test m =>
-        ProbComp.eval ((leakyChainScheme k).publicKeyChainHybrid m (depth m) 0 >>= test m))
-      WithinKeyChainTestControl ε := by
+/-- A single fixed polynomially bounded `ControlProfile` (`anyTrueLinkTest`) refutes every
+concrete `WithinKeyChainTestControl` bound with `ε n B < 1 - (1 - 2⁻ᵏ) ^ (depth n)` on
+`leakyChainScheme k`, even though every finite-control single-challenge IND-CPA adversary has
+base advantage at most `2⁻ᵏ`. -/
+theorem not_publicKeyChainHybrid_indistinguishableWithin_leaky :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ (k : ℕ) {depth : ℕ → ℕ} {ε : ℕ → ControlProfile → ℝ≥0} (n : ℕ),
+        ε n B < 1 - (1 - ((2 : ℝ≥0) ^ k)⁻¹) ^ depth n →
+        ¬ Game.IndistinguishableWithin
+          (fun test m => ProbComp.eval
+            ((leakyChainScheme k).publicKeyChainHybrid m (depth m) (depth m) >>= test m))
+          (fun test m => ProbComp.eval
+            ((leakyChainScheme k).publicKeyChainHybrid m (depth m) 0 >>= test m))
+          WithinKeyChainTestControl ε := by
   obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn isPPTOn_anyTrueLinkTest
-  refine Game.IndistinguishableWithin.not_of_lt n B anyTrueLinkTest (hw n) ?_
-  rw [advantage_publicKeyChainHybrid_leaky_eq k depth n]
-  exact hε B hB
+  refine ⟨B, hB, fun k {depth ε} n hε =>
+    Game.IndistinguishableWithin.not_of_lt n B anyTrueLinkTest (hw n) ?_⟩
+  rw [advantage_publicKeyChainHybrid_leaky_eq k n (depth n)]
+  exact hε
 
 end BoundariesAndSeparations
 

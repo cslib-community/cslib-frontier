@@ -20,7 +20,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.Game
 import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.PolyTime
 import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Concrete
-import CslibFrontier.Crypto.Negligible.Basic
 
 /-!
 # Leveled Coin-Tape, Tape Partition, and Acyclic Key-Chain Security Tests
@@ -778,7 +777,7 @@ section KeyChainConcreteSecurity
 
 open scoped NNReal
 
-private noncomputable def zeroCipherScheme : Scheme where
+private def zeroCipherScheme : Scheme where
   keyGen _ := pure ([], [true])
   encrypt _ _ _ := pure []
   decrypt _ _ _ := false
@@ -802,48 +801,47 @@ private theorem zeroCipher_indcpa_within :
   rw [hcongr]
   simp
 
--- Concrete encoding layout, test control extraction, and lifted guess/link stage profiles.
-example (n : ℕ) (pks : List (List Bool)) (links : List (List (List Bool))) :
-    encKeyChainTestInput (n, (pks, links)) =
-      encProd encUnary (encProd (encList encBits) encKeyChainLinks) (n, (pks, links)) ∧
-    (∃ kG sG cG dG : ℕ, 1 ≤ cG ∧ 1 ≤ dG ∧
-      ∀ B, Scheme.WithinKeyChainTestControl n B observe →
+-- Exhibit a single finite-control profile for `observe` and lift it through `guessLink`,
+-- `linkAdversary`, and `linkAdversaryAt` with uniform parameter-independent overheads.
+example :
+    ∃ (B : Probability.ControlTime.ControlProfile)
+      (kG sG cG dG kC₁ sC₁ cC₁ dC₁ kG₁ sG₁ cG₁ dG₁ kC₂ sC₂ cC₂ dC₂ kG₂ sG₂ cG₂ dG₂ : ℕ),
+      1 ≤ cG ∧ 1 ≤ dG ∧ 1 ≤ cC₁ ∧ 1 ≤ dC₁ ∧ 1 ≤ cG₁ ∧ 1 ≤ dG₁ ∧
+      1 ≤ cC₂ ∧ 1 ≤ dC₂ ∧ 1 ≤ cG₂ ∧ 1 ≤ dG₂ ∧
+      PolynomiallyBounded
+        (Scheme.linkAdversaryControlProfile kC₁ sC₁ cC₁ dC₁ kG₁ sG₁ cG₁ dG₁ B).guess.profile ∧
+      ∀ n : ℕ,
+        Scheme.WithinKeyChainTestControl n B observe ∧
         Probability.ControlTime.WithinControlProfile Encryption.encGuessInput encBool n
           ⟨B.tapes + kG, B.states + sG, Scheme.keyChainGuessSteps cG dG B.profile⟩
-          (fun x => fixture.guessLink observe x.1 x.2.1 x.2.2)) ∧
-    (∃ kC sC cC dC kG sG cG dG : ℕ, 1 ≤ cC ∧ 1 ≤ dC ∧ 1 ≤ cG ∧ 1 ≤ dG ∧
-      ∀ B, Scheme.WithinKeyChainTestControl n B observe →
+          (fun x => fixture.guessLink observe x.1 x.2.1 x.2.2) ∧
         Encryption.WithinStageControl encBool n
-          (Scheme.linkAdversaryControlProfile kC sC cC dC kG sG cG dG B)
-          (fixture.linkAdversary (fun _ => 2) (fun _ => 3) observe)) := by
-  refine ⟨rfl, ?_, ?_⟩
-  · obtain ⟨kG, sG, cG, dG, hcG, hdG, h⟩ :=
-      Scheme.exists_withinControlProfile_guessLink (E := fixture) encrypt_ppt
-    exact ⟨kG, sG, cG, dG, hcG, hdG, fun B hB => h n B observe hB⟩
-  · obtain ⟨kC, sC, cC, dC, kG, sG, cG, dG, hcC, hdC, hcG, hdG, h⟩ :=
-      Scheme.exists_withinStageControl_linkAdversary (E := fixture) keyGen_ppt encrypt_ppt
-        (depth := fun _ => 2) (capacity := fun _ => 3) (by fun_prop) (by fun_prop)
-    exact ⟨kC, sC, cC, dC, kG, sG, cG, dG, hcC, hdC, hcG, hdG, fun B hB => h n B observe hB⟩
-
--- `linkAdversaryControlProfile` preserves polynomial step bounds and lifts `linkAdversaryAt`.
-example (n : ℕ) :
-    (∀ kC sC cC dC kG sG cG dG : ℕ, ∀ B : Probability.ControlTime.ControlProfile,
-      PolynomiallyBounded B.profile →
-      PolynomiallyBounded
-        (Scheme.linkAdversaryControlProfile kC sC cC dC kG sG cG dG B).guess.profile) ∧
-    (∃ kC sC cC dC kG sG cG dG : ℕ, 1 ≤ cC ∧ 1 ≤ dC ∧ 1 ≤ cG ∧ 1 ≤ dG ∧
-      ∀ B, Scheme.WithinKeyChainTestControl n B observe →
+          (Scheme.linkAdversaryControlProfile kC₁ sC₁ cC₁ dC₁ kG₁ sG₁ cG₁ dG₁ B)
+          (fixture.linkAdversary (fun _ => 2) (fun _ => 3) observe) ∧
         Encryption.WithinStageControl encBool n
-          (Scheme.linkAdversaryControlProfile kC sC cC dC kG sG cG dG B)
-          (fixture.linkAdversaryAt (fun _ => 0) (fun _ => 1) (fun _ => 1) observe)) := by
-  refine ⟨fun kC sC cC dC kG sG cG dG B hB => Scheme.polynomiallyBounded_keyChainGuessSteps hB, ?_⟩
-  obtain ⟨kC, sC, cC, dC, kG, sG, cG, dG, hcC, hdC, hcG, hdG, h⟩ :=
+          (Scheme.linkAdversaryControlProfile kC₂ sC₂ cC₂ dC₂ kG₂ sG₂ cG₂ dG₂ B)
+          (fixture.linkAdversaryAt (fun _ => 0) (fun _ => 1) (fun _ => 1) observe) := by
+  have hobs : IsPPTOn encKeyChainTestInput encBool (fun p => observe p.1 p.2) := observe_ppt
+  obtain ⟨B, hBpoly, hB⟩ :=
+    Probability.ControlTime.exists_withinControlProfile_of_isPPTOn hobs
+  obtain ⟨kG, sG, cG, dG, hcG, hdG, hguess⟩ :=
+    Scheme.exists_withinControlProfile_guessLink (E := fixture) encrypt_ppt
+  obtain ⟨kC₁, sC₁, cC₁, dC₁, kG₁, sG₁, cG₁, dG₁, hcC₁, hdC₁, hcG₁, hdG₁, hadv⟩ :=
+    Scheme.exists_withinStageControl_linkAdversary (E := fixture) keyGen_ppt encrypt_ppt
+      (depth := fun _ => 2) (capacity := fun _ => 3) (by fun_prop) (by fun_prop)
+  obtain ⟨kC₂, sC₂, cC₂, dC₂, kG₂, sG₂, cG₂, dG₂, hcC₂, hdC₂, hcG₂, hdG₂, hadvAt⟩ :=
     Scheme.exists_withinStageControl_linkAdversaryAt (E := fixture) keyGen_ppt encrypt_ppt
       (beforeCount := fun _ => 0) (afterCount := fun _ => 1) (bitIndex := fun _ => 1)
       (by fun_prop) (by fun_prop) (by fun_prop)
-  exact ⟨kC, sC, cC, dC, kG, sG, cG, dG, hcC, hdC, hcG, hdG, fun B hB => h n B observe hB⟩
+  exact ⟨B, kG, sG, cG, dG, kC₁, sC₁, cC₁, dC₁, kG₁, sG₁, cG₁, dG₁,
+    kC₂, sC₂, cC₂, dC₂, kG₂, sG₂, cG₂, dG₂,
+    hcG, hdG, hcC₁, hdC₁, hcG₁, hdG₁, hcC₂, hdC₂, hcG₂, hdG₂,
+    Scheme.polynomiallyBounded_keyChainGuessSteps hBpoly,
+    fun n => ⟨hB n, hguess n B observe (hB n), hadv n B observe (hB n),
+      hadvAt n B observe (hB n)⟩⟩
 
--- Concrete key-chain transfer, tight 1x bit-hybrid transfer, and asymptotic recovery.
+-- Concrete key-chain transfer, tight 1x bit-hybrid transfer (both inside and beyond `width`),
+-- and asymptotic recovery on `zeroCipherScheme`.
 example :
     (∃ kC sC cC dC kG sG cG dG : ℕ,
       Game.IndistinguishableWithin
@@ -859,9 +857,9 @@ example :
     (∃ kC sC cC dC kG sG cG dG : ℕ,
       Game.IndistinguishableWithin
         (fun test n =>
-          ProbComp.eval (zeroCipherScheme.publicKeyLinkHybrid n 0 n 0 >>= test n))
-        (fun test n =>
           ProbComp.eval (zeroCipherScheme.publicKeyLinkHybrid n 0 n 1 >>= test n))
+        (fun test n =>
+          ProbComp.eval (zeroCipherScheme.publicKeyLinkHybrid n 0 n 2 >>= test n))
         Scheme.WithinKeyChainTestControl
         fun n B =>
           (fun _ _ => (0 : ℝ≥0)) n
@@ -883,101 +881,89 @@ example :
   · exact Scheme.publicKeyChainHybrid_indistinguishableWithin zeroCipher_indcpa_within hkg henc
       hw (fun _ => le_rfl) (by fun_prop) (by fun_prop)
   · exact Scheme.publicKeyLinkHybrid_indistinguishableWithin zeroCipher_indcpa_within hkg henc
-      hw (fun _ => by omega) (by fun_prop) (by fun_prop) (by fun_prop)
+      hw (by fun_prop) (by fun_prop) (by fun_prop)
   · exact Scheme.negligible_publicKeyChainHybrid_of_controlWithin zeroCipher_indcpa_within
       (fun _ _ _ => negligible_zero) hkg henc hw (by fun_prop) observe_ppt
 
--- Unconditional zero-depth and empty-secret-key exact boundaries (no security assumptions).
-example (n cut : ℕ) (depth : ℕ → ℕ) :
-    ProbComp.eval (fixture.publicKeyChainHybrid n 0 cut) =
-      ProbComp.eval (fixture.publicKeyChainHybrid n 0 0) ∧
-    Game.IndistinguishableWithin
-      (fun test m => ProbComp.eval (fixture.publicKeyChainHybrid m 0 0 >>= test m))
-      (fun test m => ProbComp.eval (fixture.publicKeyChainHybrid m 0 0 >>= test m))
-      Scheme.WithinKeyChainTestControl (fun _ _ => 0) ∧
-    ProbComp.eval (emptySecrets.publicKeyChainHybrid n (depth n) cut) =
-      ProbComp.eval (emptySecrets.publicKeyChainHybrid n (depth n) 0) ∧
-    Game.IndistinguishableWithin
-      (fun test m => ProbComp.eval (emptySecrets.publicKeyChainHybrid m (depth m) (depth m) >>=
-        test m))
-      (fun test m => ProbComp.eval (emptySecrets.publicKeyChainHybrid m (depth m) 0 >>= test m))
-      Scheme.WithinKeyChainTestControl (fun _ _ => 0) := by
-  have hempty : ∀ m keys, keys ∈ (ProbComp.eval (emptySecrets.keyGen m)).support →
-      keys.2 = [] := by
-    intro m keys hk
-    simp only [emptySecrets, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hk
-    subst hk; rfl
-  exact ⟨fixture.eval_publicKeyChainHybrid_zero_depth n cut,
-    fixture.publicKeyChainHybrid_zero_depth_indistinguishableWithin (fun _ => rfl),
-    emptySecrets.eval_publicKeyChainHybrid_of_secret_empty n (depth n) cut (hempty n),
-    emptySecrets.publicKeyChainHybrid_zero_width_indistinguishableWithin depth hempty⟩
-
--- Perfectly correct plaintext-revealing break (advantage 1) vs. leaky depth-amplification
--- separation (single-challenge <= 1/4, concrete 3-link key chain = 37/64 > 1/2).
-example (n : ℕ) :
-    IsPPTOn encKeyChainTestInput encBool (fun p => Scheme.anyTrueLinkTest p.1 p.2) ∧
-    Scheme.plaintextChainScheme.Correct ∧
+-- Empty supported secrets yield zero distinguishing advantage against `observe` at every depth.
+example (depth : ℕ → ℕ) (n : ℕ) :
     Game.advantage
-      (ProbComp.eval
-        (Scheme.plaintextChainScheme.publicKeyChainHybrid n 2 2 >>= Scheme.anyTrueLinkTest n))
-      (ProbComp.eval
-        (Scheme.plaintextChainScheme.publicKeyChainHybrid n 2 0 >>= Scheme.anyTrueLinkTest n)) =
-      1 ∧
-    ¬ Game.IndistinguishableWithin
-      (fun test m =>
-        ProbComp.eval (Scheme.plaintextChainScheme.publicKeyChainHybrid m 2 2 >>= test m))
-      (fun test m =>
-        ProbComp.eval (Scheme.plaintextChainScheme.publicKeyChainHybrid m 2 0 >>= test m))
-      Scheme.WithinKeyChainTestControl (fun _ _ => 1 / 2) ∧
+      (ProbComp.eval (emptySecrets.publicKeyChainHybrid n (depth n) (depth n) >>= observe n))
+      (ProbComp.eval (emptySecrets.publicKeyChainHybrid n (depth n) 0 >>= observe n)) = 0 := by
+  have hempty : ∀ m keys, keys ∈ (ProbComp.eval (emptySecrets.keyGen m)).support →
+      keys.2 = [] :=
+    fun m keys hk => List.length_eq_zero_iff.mp (empty_secret_width m keys hk)
+  obtain ⟨B, _, hB⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn observe_ppt
+  exact le_antisymm
+    (emptySecrets.publicKeyChainHybrid_zero_width_indistinguishableWithin depth hempty
+      n B observe (hB n))
+    zero_le
+
+-- Plaintext-revealing refutation (fixed control profile refutes all `< 1` bounds) vs.
+-- `leakyChainScheme`: at `k = 4, depth = 3, capacity = 1` the lifted upper bound is `1 / 2 < 1`,
+-- while at `k = 2, D = 3` `anyTrueLinkTest` achieves exact advantage `37 / 64 > 1 / 2`.
+example (n : ℕ) :
+    (∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0, ε n B < 1 →
+        ¬ Game.IndistinguishableWithin
+          (fun test m =>
+            ProbComp.eval (Scheme.plaintextChainScheme.publicKeyChainHybrid m 2 2 >>= test m))
+          (fun test m =>
+            ProbComp.eval (Scheme.plaintextChainScheme.publicKeyChainHybrid m 2 0 >>= test m))
+          Scheme.WithinKeyChainTestControl ε) ∧
     (∃ kC sC cC dC kG sG cG dG : ℕ,
-      Game.IndistinguishableWithin
+      (Game.IndistinguishableWithin
         (fun test m =>
-          ProbComp.eval ((Scheme.leakyChainScheme 2).publicKeyChainHybrid m 3 3 >>= test m))
+          ProbComp.eval ((Scheme.leakyChainScheme 4).publicKeyChainHybrid m 3 3 >>= test m))
         (fun test m =>
-          ProbComp.eval ((Scheme.leakyChainScheme 2).publicKeyChainHybrid m 3 0 >>= test m))
+          ProbComp.eval ((Scheme.leakyChainScheme 4).publicKeyChainHybrid m 3 0 >>= test m))
         Scheme.WithinKeyChainTestControl
         fun m B =>
-          (dyadicSize 3 : ℝ≥0) * dyadicSize 1 *
-            ((fun _ _ => ((2 : ℝ≥0) ^ 2)⁻¹) m
+          (dyadicSize 3 : ℝ≥0) * (dyadicSize 1 : ℝ≥0) *
+            ((fun _ _ => ((2 : ℝ≥0) ^ 4)⁻¹) m
               (Scheme.linkAdversaryControlProfile kC sC cC dC kG sG cG dG B))) ∧
+        (dyadicSize 3 : ℝ≥0) * (dyadicSize 1 : ℝ≥0) * ((2 : ℝ≥0) ^ 4)⁻¹ = 1 / 2) ∧
     Game.advantage
       (ProbComp.eval
         ((Scheme.leakyChainScheme 2).publicKeyChainHybrid n 3 3 >>= Scheme.anyTrueLinkTest n))
       (ProbComp.eval
         ((Scheme.leakyChainScheme 2).publicKeyChainHybrid n 3 0 >>= Scheme.anyTrueLinkTest n)) =
       (37 / 64 : ℝ≥0) ∧
-    ¬ Game.IndistinguishableWithin
-      (fun test m =>
-        ProbComp.eval ((Scheme.leakyChainScheme 2).publicKeyChainHybrid m 3 3 >>= test m))
-      (fun test m =>
-        ProbComp.eval ((Scheme.leakyChainScheme 2).publicKeyChainHybrid m 3 0 >>= test m))
-      Scheme.WithinKeyChainTestControl (fun _ _ => 1 / 2) := by
+    (∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ¬ Game.IndistinguishableWithin
+        (fun test m =>
+          ProbComp.eval ((Scheme.leakyChainScheme 2).publicKeyChainHybrid m 3 3 >>= test m))
+        (fun test m =>
+          ProbComp.eval ((Scheme.leakyChainScheme 2).publicKeyChainHybrid m 3 0 >>= test m))
+        Scheme.WithinKeyChainTestControl (fun _ _ => 1 / 2)) := by
   have hencLeaky : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
-      (fun p => (Scheme.leakyChainScheme 2).encrypt p.1 p.2.1 p.2.2) :=
-    Encryption.isPPTOn_leakyBitEncrypt 2
-  have hwLeaky : ∀ m keys, keys ∈ (ProbComp.eval ((Scheme.leakyChainScheme 2).keyGen m)).support →
+      (fun p => (Scheme.leakyChainScheme 4).encrypt p.1 p.2.1 p.2.2) :=
+    Encryption.isPPTOn_leakyBitEncrypt 4
+  have hwLeaky : ∀ m keys, keys ∈ (ProbComp.eval ((Scheme.leakyChainScheme 4).keyGen m)).support →
       keys.2.length = 1 := by
     intro m keys hk
     simp only [Scheme.leakyChainScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hk
     subst hk; rfl
+  have hbound : (dyadicSize 3 : ℝ≥0) * (dyadicSize 1 : ℝ≥0) * ((2 : ℝ≥0) ^ 4)⁻¹ = 1 / 2 := by
+    rw [show dyadicSize 3 = 4 from by decide, show dyadicSize 1 = 2 from by decide]
+    norm_num
   have h1 : (1 : ℝ≥0) - ((2 : ℝ≥0) ^ 2)⁻¹ = 3 / 4 := tsub_eq_of_eq_add (by norm_num)
   have hexact : 1 - (1 - ((2 : ℝ≥0) ^ 2)⁻¹) ^ 3 = (37 / 64 : ℝ≥0) := by
     rw [h1]; exact tsub_eq_of_eq_add (by norm_num)
   have hlt : (1 / 2 : ℝ≥0) < 1 - (1 - ((2 : ℝ≥0) ^ 2)⁻¹) ^ 3 := by
     rw [hexact]; norm_num
-  have hptLt : ∀ B : Probability.ControlTime.ControlProfile,
-      PolynomiallyBounded B.profile → (1 / 2 : ℝ≥0) < 1 := fun _ _ => by norm_num
-  refine ⟨Scheme.isPPTOn_anyTrueLinkTest, Scheme.correct_plaintextChainScheme,
-    Scheme.advantage_publicKeyChainHybrid_plaintext_eq_one n 2 (by decide),
-    Scheme.not_publicKeyChainHybrid_indistinguishableWithin_plaintext (depth := fun _ => 2) n
-      (by decide) hptLt,
+  obtain ⟨Bp, hBp, hp⟩ := Scheme.not_publicKeyChainHybrid_indistinguishableWithin_plaintext
+  obtain ⟨Bl, hBl, hl⟩ := Scheme.not_publicKeyChainHybrid_indistinguishableWithin_leaky
+  obtain ⟨kC, sC, cC, dC, kG, sG, cG, dG, hconc⟩ :=
     Scheme.publicKeyChainHybrid_indistinguishableWithin
-      (Scheme.leakyChainScheme_indcpa_indistinguishableWithin 2)
-      (Scheme.isPPTOn_leakyChainKeyGen 2) hencLeaky hwLeaky (fun _ => le_rfl)
-      (by fun_prop) (by fun_prop),
-    (Scheme.advantage_publicKeyChainHybrid_leaky_eq 2 (fun _ => 3) n).trans hexact,
-    Scheme.not_publicKeyChainHybrid_indistinguishableWithin_leaky 2 (depth := fun _ => 3) n
-      fun _ _ => hlt⟩
+      (depth := fun _ => 3) (capacity := fun _ => 1)
+      (Scheme.leakyChainScheme_indcpa_indistinguishableWithin 4)
+      (Scheme.isPPTOn_leakyChainKeyGen 4) hencLeaky hwLeaky (fun _ => le_rfl)
+      (by fun_prop) (by fun_prop)
+  exact ⟨⟨Bp, hBp, fun ε hε => hp (depth := fun _ => 2) n (by decide) hε⟩,
+    ⟨kC, sC, cC, dC, kG, sG, cG, dG, by simpa using hconc, hbound⟩,
+    (Scheme.advantage_publicKeyChainHybrid_leaky_eq 2 n 3).trans hexact,
+    ⟨Bl, hBl, hl 2 (depth := fun _ => 3) n hlt⟩⟩
 
 end KeyChainConcreteSecurity
 
