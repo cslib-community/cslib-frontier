@@ -381,7 +381,7 @@ private theorem mem_coRP_image_of_partialDecoder {α : Type} {enc : α ↪ List 
     simpa [W, D.decode_enc] using (hspec a).2 ha r
 
 /-- Every encoded problem reduces in polynomial time to its bit-string image along `enc`. -/
-private theorem polyTimeReducible_image {α : Type} (enc : α ↪ List Bool) (A : Set α) :
+theorem polyTimeReducible_image {α : Type} (enc : α ↪ List Bool) (A : Set α) :
     PolyTimeReducible enc encBits A (enc '' A) :=
   ⟨enc, ComputableInPolyTime.of_eq fun _ => rfl, fun _ => enc.injective.mem_set_image.symm⟩
 

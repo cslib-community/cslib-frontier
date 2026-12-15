@@ -540,18 +540,12 @@ example :
   exact ⟨⟨c3, hs3, hc3, by simp [hc3]⟩, ⟨cq, hsq, hcq⟩⟩
 
 /-- `(X 0 ^ 2 - 1) / (X 0 - 1) = X 0 + 1` eliminated over `ℚ` (evaluating to `2` at the removable
-singularity `X 0 = 1`), over `ZMod 37` (`2 ^ 5 = 32 < 37`), and modulo a bounded prime `p ≥ 16` via
-`Circuit.exists_prime_divFree_zmod_of_ratDiv`. -/
+singularity `X 0 = 1`) and over `ZMod 37` (`2 ^ 5 = 32 < 37`). -/
 example :
     (∃ c' : Circuit (arithSignature ℚ) 1 1,
       c'.size ≤ 1824 ∧ c'.polynomial 0 = X 0 + 1 ∧ MvPolynomial.eval ![1] (c'.polynomial 0) = 2) ∧
     (∃ c' : Circuit (arithSignature (ZMod 37)) 1 1,
-      c'.size ≤ 1824 ∧ c'.polynomial 0 = X 0 + 1) ∧
-    (∃ p : ℕ, p.Prime ∧ 16 ≤ p ∧
-      p < 2 ^ (2 * 4 + 2048 * ((encRatDivArithCircuit 1 ⟨1, diffSqDivCircuit ℚ⟩).length + 1) ^ 2 +
-        12) ∧
-      ∃ c' : Circuit (arithSignature (ZMod p)) 1 1,
-        c'.size ≤ 3648 ∧ c'.polynomial 0 = X 0 + 1) := by
+      c'.size ≤ 1824 ∧ c'.polynomial 0 = X 0 + 1) := by
   have hp37 : Fact (Nat.Prime 37) := ⟨by decide⟩
   obtain ⟨hvq, hrq⟩ := diffSqDiv_spec ℚ
   obtain ⟨cq, hsq, hcq⟩ := (diffSqDivCircuit ℚ).exists_divFree_of_infinite hvq hrq
@@ -559,17 +553,8 @@ example :
   obtain ⟨hv37, hr37⟩ := diffSqDiv_spec (ZMod 37)
   obtain ⟨c37, hs37, hc37⟩ := (diffSqDivCircuit (ZMod 37)).exists_divFree_of_fintype hv37 hr37
     (d := 1) totalDegree_X0_add_one_le (by simp [diffSqDivCircuit, ZMod.card])
-  have hrqZ : (diffSqDivCircuit ℚ).rationalFunction 0 =
-      algebraMap (MvPolynomial (Fin 1) ℚ) (FractionRing (MvPolynomial (Fin 1) ℚ))
-        (MvPolynomial.map (Int.castRingHom ℚ) (X 0 + 1)) := by
-    simpa [map_add, map_one, map_X] using hrq
-  obtain ⟨p, hp, hplo, hphi, cp, hsp, hcp⟩ :=
-    (diffSqDivCircuit ℚ).exists_prime_divFree_zmod_of_ratDiv hvq hrqZ
-      (d := 1) totalDegree_X0_add_one_le 4
   exact ⟨⟨cq, by simpa [diffSqDivCircuit] using hsq, hcq, by simp [hcq]; norm_num⟩,
-    ⟨c37, by simpa [diffSqDivCircuit] using hs37, hc37⟩,
-    ⟨p, hp, by simpa using hplo, hphi, cp, by simpa [diffSqDivCircuit] using hsp,
-      by simpa [map_add, map_one, map_X] using hcp⟩⟩
+    ⟨c37, by simpa [diffSqDivCircuit] using hs37, hc37⟩⟩
 
 /-- Boundary `n = 0`: `(1 / 2) / (1 / 3) = 3 / 2` over `ℚ` clears to nonzero-denominator integer
 circuits `N, D` of size at most `13` satisfying `2 * N = 3 * D`. -/
@@ -650,6 +635,8 @@ circuit (giving `HasSubexpBitSizeRatDivCircuits` and `VP ℚ` via `VPDiv_eq_VP`)
 of `HasPolyBitSizeIntCircuits.toRatDiv` and `HasSubexpBitSizeIntCircuits.toRatDiv` with
 `permFamily`. -/
 example :
+    (ArithDivOp.encoding encRat .div).head? = some false ∧
+    (ArithDivOp.encoding encRat .add).head? = some true ∧
     ArithDivOp.encoding encRat .div ≠ ArithDivOp.encoding encRat .add ∧
     let f : PolynomialFamily ℚ := { vars := fun _ => 1, poly := fun _ => X 0 + 1 }
     f.HasPolyBitSizeRatDivCircuits ∧ f.HasSubexpBitSizeRatDivCircuits ∧ f ∈ VP ℚ ∧
@@ -657,8 +644,12 @@ example :
       ¬ (permFamily ℤ).HasPolyBitSizeIntCircuits) ∧
     (¬ (permFamily ℚ).HasSubexpBitSizeRatDivCircuits →
       ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits) := by
-  have htag : ArithDivOp.encoding encRat .div ≠ ArithDivOp.encoding encRat .add :=
-    fun h => by cases (ArithDivOp.encoding encRat).injective h
+  have hbitDiv : (ArithDivOp.encoding encRat .div).head? = some false := by
+    simp [ArithDivOp.encoding, ArithDivOp.equivSum, encSum]
+  have hbitAdd : (ArithDivOp.encoding encRat .add).head? = some true := by
+    simp [ArithDivOp.encoding, ArithDivOp.equivSum, encSum]
+  have htag : ArithDivOp.encoding encRat .div ≠ ArithDivOp.encoding encRat .add := by
+    intro h; have := congrArg List.head? h; simp_all
   let f : PolynomialFamily ℚ := { vars := fun _ => 1, poly := fun _ => X 0 + 1 }
   have hpoly : f.HasPolyBitSizeRatDivCircuits :=
     ⟨fun _ => diffSqDivCircuit ℚ,
@@ -674,7 +665,7 @@ example :
     dsimp only [permFamily]
     congr 1
     exact funext fun n => map_permanent_genericMatrix (Int.castRingHom ℚ) n
-  exact ⟨htag, hpoly, hpoly.subexp, hvp,
+  exact ⟨hbitDiv, hbitAdd, htag, hpoly, hpoly.subexp, hvp,
     fun hnot hz => hnot (heq ▸ hz.toRatDiv),
     fun hnot hz => hnot (heq ▸ hz.toRatDiv)⟩
 

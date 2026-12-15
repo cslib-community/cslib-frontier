@@ -39,6 +39,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryTestBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Polynomial.Modular
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.Matrix.Permanent
 import CslibFrontier.Foundations.Data.Matrix.Permanent.Line
@@ -66,53 +67,45 @@ bit size (`PolynomialFamily.HasPolyBitSizeRatDivCircuits`,
 ## Avoiding exponential constant-bit-length blowup
 
 Applying Strassen's division elimination directly over `ℚ` introduces the scalar `D(a)⁻¹`, whose
-bit length can be exponential in the circuit size `s` (since `D` may have degree `2 ^ s`). Two
-bit-size-preserving bridges avoid that blowup:
+bit length can be exponential in the circuit size `s` (since `D` may have degree `2 ^ s`). We avoid
+that blowup via **cleared-denominator Laplace verification with affine-line recovery** (directly
+from `IntPIT`, without needing modular PIT):
 
-1. **Modular Strassen elimination** (`Circuit.exists_prime_divFree_zmod_of_ratDiv`): given a
-   division-valid rational circuit `c` of encoded length `L` computing an integer polynomial `P` of
-   total degree `≤ d` and any threshold `M`, clearing denominators
-   (`Circuit.exists_intNumDen_of_ratDiv`), picking a non-root `a` of `D` in
-   `{0, …, 2 ^ D.size} ^ n`, and choosing a prime `p ∈ [2 ^ M, 2 ^ (2 * M + 4 * L_D + 12))` (where
-   `L_D = (encIntArithCode D.code).length ≤ 512 * (L + 1) ^ 2`, so
-   `p < 2 ^ (2 * M + 2048 * (L + 1) ^ 2 + 12)`) not
-   dividing `D(a)` (via `Nat.two_pow_sub_one_le_three_mul_card_primes` and
-   `Nat.card_primeFactors_le_log`) lets `Circuit.exists_divFree_of_numDen_eval_ne_zero` eliminate
-   divisions over `ZMod p` in `≤ 152 * (c.size + 1) * (d + 1) ^ 2` gates with a `poly(M, L)`-bit
-   prime `p`.
-2. **Cleared-denominator Laplace verification with affine-line recovery** (directly from
-   `IntPIT`, without needing modular PIT):
-   * Convert each rational division circuit `c k` (`k ≤ m`) of encoded length `≤ L` into a pair of
-     division-free integer circuits `(N k, D k)` of encoded code length `≤ 512 * (L + 1) ^ 2` with
-     `D k ≠ 0` and `N k = D k * perm_k` in `MvPolynomial (Fin (k * k)) ℤ`.
-   * Certify `D k ∉ IntPIT` for all `k ≤ m` using an `NP` witness from
-     `RP_subset_NP IntPIT_mem_coRP` (so no `coNP` assumption on `IntPIT` is needed).
-   * Certify `N 0 - D 0 ∈ IntPIT` and the cleared-denominator Laplace step
-     `N (k + 1) * ∏ j, D k (M_j) - D (k + 1) * ∑ j, X_{0,j} * N k (M_j) * ∏_{l ≠ j} D k (M_l) ∈
-     IntPIT` via a conjunctive truth-table reduction to `IntPIT`. Since `minorIndex k j` is
-     injective, `∏ j, D k (M_j) ≠ 0` in the integral domain `MvPolynomial _ ℤ`, so cancelling gives
-     `N k = D k * perm_k` for all `k ≤ m`.
-   * Because `D m` may vanish at the target 0/1 matrix `A`, recover `ZeroOnePermanent A` along an
-     affine line `t ↦ A + t • R` modulo a `poly(m, L)`-bit prime `p ≥ 2 ^ (m * m + 1)` (verified by
-     `primes_mem_P`, [AKS2004]) with `p ∤ D m (a)` and `R ≡ a - A (mod p)`: guess `m + 1` strictly
-     increasing nodes `t_0 < … < t_m < p` where `D m (A + t_r • R) ≢ 0 (mod p)` together with the
-     `m + 1` coefficients of `Matrix.permanentLinePoly A R` over `ZMod p`, verify
-     `D m (A + t_r • R) * g(t_r) ≡ N m (A + t_r • R) (mod p)` via `Polynomial.evalCoeffListMod`,
-     and read bit `i` of `g(0) = ZeroOnePermanent A`.
+* Convert each rational division circuit `c k` (`k ≤ m`) of encoded length `≤ L` into a pair of
+  division-free integer circuits `(N k, D k)` of encoded code length `≤ 512 * (L + 1) ^ 2` with
+  `D k ≠ 0` and `N k = D k * perm_k` in `MvPolynomial (Fin (k * k)) ℤ`.
+* Certify `D k ∉ IntPIT` for all `k ≤ m` using an `NP` witness from
+  `RP_subset_NP IntPIT_mem_coRP` (so no `coNP` assumption on `IntPIT` is needed).
+* Certify `N 0 - D 0 ∈ IntPIT` and the cleared-denominator Laplace step
+  `N (k + 1) * ∏ j, D k (M_j) - D (k + 1) * ∑ j, X_{0,j} * N k (M_j) * ∏_{l ≠ j} D k (M_l) ∈
+  IntPIT` via a conjunctive truth-table reduction to `IntPIT`. Since `minorIndex k j` is
+  injective, `∏ j, D k (M_j) ≠ 0` in the integral domain `MvPolynomial _ ℤ`, so cancelling gives
+  `N k = D k * perm_k` for all `k ≤ m`.
+* Because `D m` may vanish at the target 0/1 matrix `A`, recover `ZeroOnePermanent A` along an
+  affine line `t ↦ A + t • R` modulo a `poly(m, L)`-bit prime `p ≥ 2 ^ (m * m + 1)` (verified by
+  `primes_mem_P`, [AKS2004]) with `p ∤ D m (a)` and `R ≡ a - A (mod p)`: guess `m + 1` strictly
+  increasing nodes `t_0 < … < t_m < p` where `D m (A + t_r • R) ≢ 0 (mod p)` together with the
+  `m + 1` coefficients of `Matrix.permanentLinePoly A R` over `ZMod p`, verify
+  `D m (A + t_r • R) * g(t_r) ≡ N m (A + t_r • R) (mod p)` via `Polynomial.evalCoeffListMod`,
+  and read bit `i` of `g(0) = ZeroOnePermanent A`.
 
 ## Scope and limitations
 
-* **Encoded bit-size of rational constants.** `HasPolyBitSizeRatDivCircuits` and
+* **Encoded bit-size of rational constants (#16470, #891).** `HasPolyBitSizeRatDivCircuits` and
   `HasSubexpBitSizeRatDivCircuits` charge every rational constant's binary encoding (`encRat`),
-  input count in unary, and wire indices in binary (`encRatDivArithCircuit 1`). They do **not**
-  cover unrestricted-constant `VPDiv ℚ` (where a single constant denominator could be divisible by
-  all primes of polynomial bit length), though `HasPolyBitSizeRatDivCircuits.mem_VP` embeds
-  bounded-degree families into `VP ℚ` via `VPDiv_eq_VP`, and `HasPolyBitSizeIntCircuits` /
-  `HasSubexpBitSizeIntCircuits` embed with at most a factor-`3` encoding blowup.
-* **Division validity and 0/1 permanent oracle.** Every division gate of a circuit (including any
-  unreachable gate) must have a formally nonzero denominator (`Circuit.IsDivisionValid`). The
-  verification theorems target `bitGraph encBoolTable ZeroOnePermanent`; the integer-matrix
-  permanent oracle is outside this module.
+  input count in unary, and wire indices in binary (`encRatDivArithCircuit 1`). They leave open
+  unrestricted-constant `VPDiv ℚ` (where a single constant denominator could be divisible by all
+  primes of polynomial bit length, tracked in #16470 / #891), though
+  `HasPolyBitSizeRatDivCircuits.mem_VP` embeds bounded-degree families into `VP ℚ` via
+  `VPDiv_eq_VP`, and `HasPolyBitSizeIntCircuits` / `HasSubexpBitSizeIntCircuits` embed with at
+  most a factor-`3` encoding blowup.
+* **Division validity and 0/1 permanent oracle (#16470, #891).** Every division gate of a circuit
+  (including any unreachable gate) must have a formally nonzero denominator
+  (`Circuit.IsDivisionValid`). The verification theorems target
+  `bitGraph encBoolTable ZeroOnePermanent`; the integer-matrix permanent oracle and cross-file
+  consolidation with
+  `CslibFrontier/Computability/Circuit/Arithmetic/Permanent/Verification.lean` remain open under
+  #16470 / #891.
 * **Independence from `Separation/*`.** This module does not import any
   `Circuit/Arithmetic/Separation/*` module (directly or transitively).
 
@@ -131,8 +124,6 @@ bit-size-preserving bridges avoid that blowup:
 * `Cslib.Circuits.Arithmetic.PolynomialFamily.HasPolyBitSizeIntCircuits.toRatDiv`,
   `Cslib.Circuits.Arithmetic.PolynomialFamily.HasSubexpBitSizeIntCircuits.toRatDiv`: division-free
   integer circuits embed into rational circuits with division (factor-`3` encoding length).
-* `Cslib.Circuits.Circuit.exists_prime_divFree_zmod_of_ratDiv`: modular Strassen division
-  elimination over a `poly(M, L)`-bit prime field `ZMod p`.
 * `Cslib.Circuits.Arithmetic.bitGraph_zeroOnePermanent_mem_NP_of_ratDiv`,
   `Cslib.Circuits.Arithmetic.bitGraph_zeroOnePermanent_mem_coNP_of_ratDiv`,
   `Cslib.Circuits.Arithmetic.PWithOracle_bitGraph_zeroOnePermanent_subset_of_ratDiv`: `NP ∩ coNP`
@@ -501,54 +492,6 @@ private theorem intNumDen_eq_mul_of_ratDiv {n : ℕ} {N D P : MvPolynomial (Fin 
   have hD' : φ D ≠ 0 := fun h0 => hD (hinj (by rwa [map_zero]))
   exact hinj (by rw [map_mul]; exact (div_eq_iff hD').mp hrat)
 
-/-- **Bit-size-preserving modular Strassen division elimination** ([Strassen1973b]): given a
-division-valid rational circuit `c` of encoded length `L` computing an integer polynomial `P` of
-total degree at most `d`, and any threshold `M`, there exist a prime `p` of `O(M + L ^ 2)` bits
-with `2 ^ M ≤ p` and a division-free circuit `c'` over `ZMod p` of size at most
-`152 * (c.size + 1) * (d + 1) ^ 2` computing `P` reduced modulo `p`. -/
-theorem Circuit.exists_prime_divFree_zmod_of_ratDiv {n d : ℕ}
-    (c : Circuit (arithDivSignature ℚ) n 1) (hv : c.IsDivisionValid)
-    {P : MvPolynomial (Fin n) ℤ}
-    (hP : c.rationalFunction 0 =
-      algebraMap (MvPolynomial (Fin n) ℚ) (FractionRing (MvPolynomial (Fin n) ℚ))
-        (MvPolynomial.map (Int.castRingHom ℚ) P))
-    (hd : P.totalDegree ≤ d) (M : ℕ) :
-    let L := (encRatDivArithCircuit 1 ⟨n, c⟩).length
-    ∃ (p : ℕ), p.Prime ∧ 2 ^ M ≤ p ∧ p < 2 ^ (2 * M + 2048 * (L + 1) ^ 2 + 12) ∧
-      ∃ c' : Circuit (arithSignature (ZMod p)) n 1,
-        c'.size ≤ 152 * (c.size + 1) * (d + 1) ^ 2 ∧
-        c'.polynomial 0 = MvPolynomial.map (Int.castRingHom (ZMod p)) P := by
-  intro L
-  obtain ⟨N, D, hNs, hDs, -, hDlen, hDne, hrat, -, -⟩ := c.exists_intNumDen_of_ratDiv hv
-  have hN : N.polynomial 0 = P * D.polynomial 0 :=
-    intNumDen_eq_mul_of_ratDiv hDne (hrat.trans hP)
-  obtain ⟨a, p, hp, hp_lo, hp_hi, hDa⟩ := exists_point_and_prime_eval_ne_zero D hDne M
-  have hfact : Fact p.Prime := ⟨hp⟩
-  let ψ := Int.castRingHom (ZMod p)
-  let nd : Circuit (arithSignature (ZMod p)) n 2 := (N.append D).mapOp (ArithOp.map ψ)
-  have hnd0 : nd.polynomial 0 = MvPolynomial.map ψ (N.polynomial 0) := by
-    rw [Circuit.polynomial_mapOp_ringHom]
-    congr 1
-    simp only [Circuit.polynomial, Circuit.eval_append]
-    exact Fin.append_left _ _ 0
-  have hnd1 : nd.polynomial 1 = MvPolynomial.map ψ (D.polynomial 0) := by
-    rw [Circuit.polynomial_mapOp_ringHom]
-    congr 1
-    simp only [Circuit.polynomial, Circuit.eval_append]
-    exact Fin.append_right _ _ 0
-  have hnd_mul : nd.polynomial 0 = MvPolynomial.map ψ P * nd.polynomial 1 := by
-    rw [hnd0, hnd1, hN, map_mul]
-  have hPdeg : (MvPolynomial.map ψ P).totalDegree ≤ d :=
-    (MvPolynomial.totalDegree_map_le ψ P).trans hd
-  have ha' : MvPolynomial.eval (fun i => (a i : ZMod p)) (nd.polynomial 1) ≠ 0 := by
-    rw [hnd1]
-    simpa only [intCast_eval_eq_eval_map, Int.cast_natCast] using hDa
-  obtain ⟨c', hc'_sz, hc'⟩ := nd.exists_divFree_of_numDen_eval_ne_zero hnd_mul hPdeg ha'
-  have hnd_sz : nd.size = N.size + D.size := by
-    simp [nd, Circuit.size_mapOp, Circuit.size_append]
-  refine ⟨p, hp, hp_lo, hp_hi.trans_le (Nat.pow_le_pow_right two_pos (by dsimp only [L]; omega)),
-    c', hc'_sz.trans (Nat.mul_le_mul_right _ (by omega)), hc'⟩
-
 end GoodPrime
 
 /-! ### Cleared-denominator Laplace-expansion check circuits -/
@@ -565,11 +508,6 @@ private def mulC {n : ℕ} (A B : Circuit (arithSignature ℤ) n 1) :
     Circuit (arithSignature ℤ) n 1 :=
   (Circuit.oneGate (σ := arithSignature ℤ) .mul _root_.id).comp (A.append B)
 
-private def subC {n : ℕ} (A B : Circuit (arithSignature ℤ) n 1) :
-    Circuit (arithSignature ℤ) n 1 :=
-  (Circuit.oneGate (σ := arithSignature ℤ) .add _root_.id).comp
-    (A.append (mulC (Circuit.oneGate (σ := arithSignature ℤ) (.const (-1)) Fin.elim0) B))
-
 private def prodC {n : ℕ} (cs : List (Circuit (arithSignature ℤ) n 1)) :
     Circuit (arithSignature ℤ) n 1 :=
   Circuit.balanced (Circuit.oneGate (σ := arithSignature ℤ) .mul _root_.id)
@@ -585,18 +523,6 @@ private theorem polynomial_mulC {n : ℕ} (A B : Circuit (arithSignature ℤ) n 
     Circuit.eval_append, id_eq, arithInterpretationWith_mul]
   rw [show (0 : Fin 2) = Fin.castAdd 1 (0 : Fin 1) from rfl,
     show (1 : Fin 2) = Fin.natAdd 1 (0 : Fin 1) from rfl, Fin.append_left, Fin.append_right]
-
-private theorem polynomial_subC {n : ℕ} (A B : Circuit (arithSignature ℤ) n 1) :
-    (subC A B).polynomial 0 = A.polynomial 0 - B.polynomial 0 := by
-  have hm := polynomial_mulC
-    (Circuit.oneGate (σ := arithSignature ℤ) (.const (-1)) Fin.elim0) B
-  simp only [subC, Circuit.polynomial, Circuit.eval_comp, Circuit.eval_oneGate,
-    Circuit.eval_append, id_eq, arithInterpretationWith_add]
-  rw [show (0 : Fin 2) = Fin.castAdd 1 (0 : Fin 1) from rfl,
-    show (1 : Fin 2) = Fin.natAdd 1 (0 : Fin 1) from rfl, Fin.append_left, Fin.append_right]
-  change A.polynomial 0 + (mulC _ B).polynomial 0 = _
-  rw [hm]
-  simp [Circuit.polynomial, sub_eq_add_neg]
 
 private theorem polynomial_prodC {n : ℕ} (cs : List (Circuit (arithSignature ℤ) n 1)) :
     (prodC cs).polynomial 0 = (cs.map fun c => c.polynomial 0).prod := by
@@ -636,19 +562,9 @@ private def ratLaplaceTerm (k : ℕ) (N D : Circuit (arithSignature ℤ) (k * k)
 private def ratLaplaceStep (k : ℕ) (N D : Circuit (arithSignature ℤ) (k * k) 1)
     (N' D' : Circuit (arithSignature ℤ) ((k + 1) * (k + 1)) 1) :
     Circuit (arithSignature ℤ) ((k + 1) * (k + 1)) 1 :=
-  subC
+  subCircuit
     (mulC N' (prodC (List.ofFn fun j : Fin (k + 1) => minorC k j D)))
     (mulC D' (sumCircuit (List.ofFn (ratLaplaceTerm k N D))))
-
-private theorem minorIndex_injective (k : ℕ) (j : Fin (k + 1)) :
-    Function.Injective (minorIndex k j) := by
-  intro p q hpq
-  obtain ⟨⟨a, b⟩, rfl⟩ := finProdFinEquiv.surjective p
-  obtain ⟨⟨a', b'⟩, rfl⟩ := finProdFinEquiv.surjective q
-  rw [minorIndex_finProdFinEquiv, minorIndex_finProdFinEquiv] at hpq
-  have hpair := finProdFinEquiv.injective hpq
-  simp only [Prod.mk.injEq] at hpair
-  rw [Fin.succ_injective k hpair.1, Fin.succAbove_right_injective hpair.2]
 
 private theorem polynomial_ratLaplaceStep_eq_zero_iff {k : ℕ}
     {N D : Circuit (arithSignature ℤ) (k * k) 1}
@@ -688,7 +604,7 @@ private theorem polynomial_ratLaplaceStep_eq_zero_iff {k : ℕ}
       Finset.mul_prod_erase Finset.univ dMin (Finset.mem_univ j)
     change _ * (dMin j * _) * _ = _
     rw [← hfull]; ring
-  rw [ratLaplaceStep, polynomial_subC, polynomial_mulC, polynomial_mulC, polynomial_prodC,
+  rw [ratLaplaceStep, polynomial_subCircuit, polynomial_mulC, polynomial_mulC, polynomial_prodC,
     polynomial_sumCircuit, List.map_ofFn, List.prod_ofFn, List.map_ofFn, List.sum_ofFn]
   simp only [Function.comp_apply, polynomial_minorC, hterm, ← Finset.sum_mul,
     rename_minorIndex_permanent, ← Matrix.permanent_succ_row_zero, sub_eq_zero, ← mul_assoc]
@@ -699,28 +615,8 @@ private theorem polynomial_ratLaplaceStep_eq_zero_iff {k : ℕ}
 private def mulCode (n : ℕ) (a b : IntCode) : IntCode :=
   Circuit.compCode n ([(.mul, [0, 1])], [2]) (Circuit.appendCode n a b)
 
-private def subCode' (n : ℕ) (a b : IntCode) : IntCode :=
-  Circuit.compCode n ([(.add, [0, 1])], [2])
-    (Circuit.appendCode n a (mulCode n ([(.const (-1), [])], [n]) b))
-
 private def prodCode (n : ℕ) (cs : List IntCode) : IntCode :=
   Circuit.balancedCode n ([(.mul, [0, 1])], [2]) ([(.const 1, [])], [n]) cs
-
-private def minorWire' (k j p : ℕ) : ℕ :=
-  (if p % k < j then p % k else p % k + 1) + (k + 1) * (p / k + 1)
-
-private theorem val_minorIndex' (k : ℕ) (j : Fin (k + 1)) (p : Fin (k * k)) :
-    (minorIndex k j p).val = minorWire' k j.val p.val := by
-  have hp : p = finProdFinEquiv (finProdFinEquiv.symm p) :=
-    (finProdFinEquiv.apply_symm_apply p).symm
-  conv_lhs => rw [hp]
-  rw [minorIndex_finProdFinEquiv]
-  simp only [minorWire', finProdFinEquiv_apply_val, finProdFinEquiv_symm_apply, Fin.val_succ,
-    Fin.coe_divNat, Fin.coe_modNat, Fin.succAbove, Fin.lt_def, Fin.val_castSucc]
-  split_ifs <;> simp
-
-private def minorCode (k j : ℕ) (c : IntCode) : IntCode :=
-  Circuit.compCode ((k + 1) * (k + 1)) c ([], (List.range (k * k)).map (minorWire' k j))
 
 private def ratLaplaceTermCode (k j : ℕ) (nc dc : IntCode) : IntCode :=
   let n := (k + 1) * (k + 1)
@@ -730,7 +626,7 @@ private def ratLaplaceTermCode (k j : ℕ) (nc dc : IntCode) : IntCode :=
 
 private def ratLaplaceStepCode (k : ℕ) (nc dc nc' dc' : IntCode) : IntCode :=
   let n := (k + 1) * (k + 1)
-  subCode' n
+  subCode n
     (mulCode n nc' (prodCode n ((List.range (k + 1)).map fun j => minorCode k j dc)))
     (mulCode n dc' (Circuit.balancedCode n ([(.add, [0, 1])], [2]) ([(.const 0, [])], [n])
       ((List.range (k + 1)).map fun j => ratLaplaceTermCode k j nc dc)))
@@ -739,19 +635,13 @@ private theorem code_mulC {n : ℕ} (A B : Circuit (arithSignature ℤ) n 1) :
     (mulC A B).code = mulCode n A.code B.code := by
   simp only [mulC, mulCode, Circuit.code_comp, Circuit.code_append, Circuit.code_oneGate]; rfl
 
-private theorem code_subC {n : ℕ} (A B : Circuit (arithSignature ℤ) n 1) :
-    (subC A B).code = subCode' n A.code B.code := by
-  simp only [subC, subCode', Circuit.code_comp, Circuit.code_append, code_mulC,
-    Circuit.code_oneGate]; rfl
-
 private theorem code_prodC {n : ℕ} (cs : List (Circuit (arithSignature ℤ) n 1)) :
     (prodC cs).code = prodCode n (cs.map Circuit.code) := by
   simp only [prodC, prodCode, Circuit.code_balanced, Circuit.code_oneGate]; rfl
 
 private theorem code_minorC (k : ℕ) (j : Fin (k + 1)) (C : Circuit (arithSignature ℤ) (k * k) 1) :
-    (minorC k j C).code = minorCode k j C.code := by
-  rw [minorC, minorCode, Circuit.code_comp,
-    Circuit.code_wiring_eq_map (g := minorWire' k j.val) (val_minorIndex' k j)]
+    (minorC k j C).code = minorCode k j C.code :=
+  code_minorWiring k j C
 
 private theorem code_ratLaplaceStep (k : ℕ) (N D : Circuit (arithSignature ℤ) (k * k) 1)
     (N' D' : Circuit (arithSignature ℤ) ((k + 1) * (k + 1)) 1) :
@@ -780,7 +670,7 @@ private theorem code_ratLaplaceStep (k : ℕ) (N D : Circuit (arithSignature ℤ
       (List.range (k + 1)).map fun j => ratLaplaceTermCode k j N.code D.code :=
     List.ext_getElem (by simp) fun j _ _ => by
       simp only [List.getElem_map, List.getElem_ofFn, List.getElem_range, hterm]
-  rw [ratLaplaceStep, ratLaplaceStepCode, code_subC, code_mulC, code_mulC, code_prodC, hdens]
+  rw [ratLaplaceStep, ratLaplaceStepCode, code_subCircuit, code_mulC, code_mulC, code_prodC, hdens]
   unfold sumCircuit
   rw [Circuit.code_balanced, hterms, Circuit.code_oneGate, Circuit.code_oneGate]
   rfl
@@ -794,42 +684,11 @@ private theorem cpt_mulCode {α : Type} {enc : α ↪ List Bool} {n : α → ℕ
     ComputableInPolyTime (fun x => mulCode (n x) (a x) (b x)) enc encIntArithCode := by
   polytime [mulCode]
 
-private theorem cpt_subCode' {α : Type} {enc : α ↪ List Bool} {n : α → ℕ} {a b : α → IntCode}
-    (hn : ComputableInPolyTime n enc encNat)
-    (ha : ComputableInPolyTime a enc encIntArithCode)
-    (hb : ComputableInPolyTime b enc encIntArithCode) :
-    ComputableInPolyTime (fun x => subCode' (n x) (a x) (b x)) enc encIntArithCode := by
-  have hm := cpt_mulCode hn
-    (by polytime : ComputableInPolyTime (fun x => (([(.const (-1), [])], [n x]) : IntCode))
-      enc encIntArithCode) hb
-  polytime [subCode']
-
 private theorem cpt_prodCode {α : Type} {enc : α ↪ List Bool} {n : α → ℕ} {cs : α → List IntCode}
     (hn : ComputableInPolyTime n enc encNat)
     (hcs : ComputableInPolyTime cs enc (encList encIntArithCode)) :
     ComputableInPolyTime (fun x => prodCode (n x) (cs x)) enc encIntArithCode :=
   Circuit.computableInPolyTime_balancedCode hn (const _) (by polytime) hcs
-
-attribute [local fun_prop] binary_mod' binary_div' in
-private theorem cpt_minorCode {α : Type} {enc : α ↪ List Bool} {k j : α → ℕ} {c : α → IntCode}
-    (hk : ComputableInPolyTime k enc encUnary) (hj : ComputableInPolyTime j enc encNat)
-    (hc : ComputableInPolyTime c enc encIntArithCode) :
-    ComputableInPolyTime (fun x => minorCode (k x) (j x) (c x)) enc encIntArithCode := by
-  have hkb : ComputableInPolyTime k enc encNat := unary_to_binary.comp hk
-  have hwire : ComputableInPolyTime
-      (fun p : α × ℕ => minorWire' (k p.1) (j p.1) p.2) (encProd enc encNat) encNat := by
-    have hk' : ComputableInPolyTime (fun p : α × ℕ => k p.1) (encProd enc encNat) encNat :=
-      hkb.comp (fst enc encNat)
-    have hj' : ComputableInPolyTime (fun p : α × ℕ => j p.1) (encProd enc encNat) encNat :=
-      hj.comp (fst enc encNat)
-    polytime [minorWire']
-  have hrange : ComputableInPolyTime (fun x => List.range (k x * k x)) enc (encList encNat) := by
-    simpa [Function.comp_def] using unary_to_binary.map.comp (range.comp (unary_mul' hk hk))
-  have hwires : ComputableInPolyTime
-      (fun x => (List.range (k x * k x)).map fun t => minorWire' (k x) (j x) t)
-      enc (encList encNat) := mapWithInput hrange hwire
-  have hn : ComputableInPolyTime (fun x => (k x + 1) * (k x + 1)) enc encNat := by polytime
-  polytime [minorCode]
 
 private theorem cpt_ratLaplaceStepCode {α : Type} {enc : α ↪ List Bool} {k : α → ℕ}
     {nc dc nc' dc' : α → IntCode}
@@ -850,7 +709,7 @@ private theorem cpt_ratLaplaceStepCode {α : Type} {enc : α ↪ List Bool} {k :
   have hdens : ComputableInPolyTime
       (fun x => (List.range (k x + 1)).map fun j => minorCode (k x) j (dc x))
       enc (encList encIntArithCode) :=
-    mapWithInput hr (cpt_minorCode (hk.comp hf1) hs1b (hdc.comp hf1))
+    mapWithInput hr (computableInPolyTime_minorCode (hk.comp hf1) hs1b (hdc.comp hf1))
   have hlhs := cpt_mulCode hn hnc' (cpt_prodCode hn hdens)
   let enc2 := encProd enc1 encUnary
   have hf2 : ComputableInPolyTime Prod.fst enc2 enc1 := fst _ _
@@ -862,7 +721,7 @@ private theorem cpt_ratLaplaceStepCode {α : Type} {enc : α ↪ List Bool} {k :
         (fun q => (([(.const 1, [])],
           [(k (Prod.fst q.1) + 1) * (k (Prod.fst q.1) + 1)]) : IntCode))
         enc2 encIntArithCode)
-    (cpt_minorCode (hk.comp hf12) hs2b (hdc.comp hf12))
+    (computableInPolyTime_minorCode (hk.comp hf12) hs2b (hdc.comp hf12))
   have hfacs : ComputableInPolyTime
       (fun q : α × ℕ => (List.range (k q.1 + 1)).map fun l =>
         if l = q.2 then ([(.const 1, [])], [(k q.1 + 1) * (k q.1 + 1)])
@@ -872,7 +731,7 @@ private theorem cpt_ratLaplaceStepCode {α : Type} {enc : α ↪ List Bool} {k :
   have hterm := cpt_mulCode hn1
     (cpt_mulCode hn1
       (by polytime : ComputableInPolyTime (fun q => (([], [q.2]) : IntCode)) enc1 encIntArithCode)
-      (cpt_minorCode (hk.comp hf1) hs1b (hnc.comp hf1)))
+      (computableInPolyTime_minorCode (hk.comp hf1) hs1b (hnc.comp hf1)))
     (cpt_prodCode hn1 hfacs)
   have hterms : ComputableInPolyTime
       (fun x => (List.range (k x + 1)).map fun j => ratLaplaceTermCode (k x) j (nc x) (dc x))
@@ -883,7 +742,8 @@ private theorem cpt_ratLaplaceStepCode {α : Type} {enc : α ↪ List Bool} {k :
     (by polytime : ComputableInPolyTime
       (fun x => (([(.const 0, [])], [(k x + 1) * (k x + 1)]) : IntCode)) enc encIntArithCode)
     hterms
-  exact (cpt_subCode' hn hlhs (cpt_mulCode hn hdc' hsum)).of_enc_eq fun _ => rfl
+  exact (computableInPolyTime_subCode hn hlhs (cpt_mulCode hn hdc' hsum)).of_enc_eq
+    fun _ => rfl
 
 end RatLaplace
 
@@ -930,7 +790,7 @@ private def denNonzero : Set (ℕ × List IntCodePair) :=
 private def ratQuery (pairs : List IntCodePair) : ℕ → Σ n, Circuit (arithSignature ℤ) n 1
   | 0 =>
     match numCand pairs 0, denCand pairs 0 with
-    | some N, some D => ⟨0 * 0, subC N D⟩
+    | some N, some D => ⟨0 * 0, subCircuit N D⟩
     | _, _ => fallbackZero
   | k + 1 =>
     match numCand pairs k, denCand pairs k, numCand pairs (k + 1), denCand pairs (k + 1) with
@@ -940,7 +800,7 @@ private def ratQuery (pairs : List IntCodePair) : ℕ → Σ n, Circuit (arithSi
 private def ratQueryCode (pairs : List IntCodePair) (k : ℕ) : ℕ × IntCode :=
   if k = 0 then
     if (numCand pairs 0).isSome && (denCand pairs 0).isSome then
-      (0, subCode' 0 (pairs.getD 0 emptyPair).1 (pairs.getD 0 emptyPair).2)
+      (0, subCode 0 (pairs.getD 0 emptyPair).1 (pairs.getD 0 emptyPair).2)
     else (0, ([(.const 0, [])], [0]))
   else if ((numCand pairs (k - 1)).isSome && (denCand pairs (k - 1)).isSome) &&
       ((numCand pairs k).isSome && (denCand pairs k).isSome) then
@@ -958,7 +818,7 @@ private theorem enc_ratQuery (pairs : List IntCodePair) (k : ℕ) :
     rw [ratQuery, ratQueryCode, ite_eq_left rfl]
     match hn : numCand pairs 0, hd : denCand pairs 0 with
     | some N, some D =>
-      simp [code_subC, Circuit.code_of_ofCode_eq_some hn, Circuit.code_of_ofCode_eq_some hd]
+      simp [code_subCircuit, Circuit.code_of_ofCode_eq_some hn, Circuit.code_of_ofCode_eq_some hd]
     | none, _ | some _, none => simp [fallbackZero, Circuit.code_oneGate]
   | k + 1 =>
     rw [ratQuery, ratQueryCode, ite_eq_right (Nat.succ_ne_zero k), Nat.add_sub_cancel]
@@ -1045,7 +905,7 @@ private theorem denNonzero_mem_NP : denNonzero ∈ NP encNzInst := by
         match hd : denCand pairs k with
         | none => simp [fallbackZero, Circuit.code_oneGate]
         | some D => simp [Circuit.code_of_ofCode_eq_some hd]
-    exact ⟨fun y => y.1 + 1, _, ⟨unary_add' (fst _ _) (const 1), hq⟩, fun _ => Iff.rfl⟩
+    exact ⟨fun y => y.1 + 1, _, ⟨by polytime, hq⟩, fun _ => Iff.rfl⟩
   exact hctt.mem_NP (RP_subset_NP IntPIT_mem_coRP)
 
 private theorem cpt_ratQuery {γ : Type} {encIn : γ ↪ List Bool}
@@ -1064,7 +924,7 @@ private theorem cpt_ratQuery {γ : Type} {encIn : γ ↪ List Bool}
   have h0ok := bool_and' (hok hz hp0.fst') (hok hz hp0.snd')
   have hpok := bool_and' (hok hpred hpp.fst') (hok hpred hpp.snd')
   have hkok := bool_and' (hok hk hpk.fst') (hok hk hpk.snd')
-  have hbase := cpt_subCode' (const 0) hp0.fst' hp0.snd'
+  have hbase := computableInPolyTime_subCode (const 0) hp0.fst' hp0.snd'
   have hstep := cpt_ratLaplaceStepCode hpred hpp.fst' hpp.snd' hpk.fst' hpk.snd'
   have hraw : ComputableInPolyTime (fun a => ratQueryCode (pairs a) (k a)) encIn
       (encProd encUnary encIntArithCode) := by
@@ -1077,7 +937,8 @@ private theorem ratChecksHold_ctt :
   let encIn := encProd encPermInst encRatWitness
   have hinst : ComputableInPolyTime Prod.fst encIn encPermInst := fst _ _
   have hwit : ComputableInPolyTime Prod.snd encIn encRatWitness := snd _ _
-  have hr := unary_add' (length_list' hinst.fst') (const 1)
+  have hr : ComputableInPolyTime (fun y : (List (List Bool) × ℕ) × RatWitness =>
+      y.1.1.length + 1) encIn encUnary := by polytime
   have hqF : ComputableInPolyTime Prod.fst (encProd encIn encUnary) encIn := fst _ _
   have hqS : ComputableInPolyTime Prod.snd (encProd encIn encUnary) encUnary := snd _ _
   exact ⟨_, _, ⟨hr, cpt_ratQuery (hwit.fst'.comp hqF) hqS⟩, fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => Iff.rfl⟩
@@ -1202,19 +1063,14 @@ private theorem cpt_ratGuard {isPrime : ℕ → Bool}
   have hnzIn := hm.prod hpairs
   have hulen := (encoding_length encBits).comp hu
   have hqlen := (unary_eval qNz).comp ((encoding_length encNzInst).comp hnzIn)
-  have hlc := cpt_lineCheck hPrime b hA hi htop.fst' htop.snd' hp hdir hts hcoeffs
-  exact (bool_and' (bool_and' (bool_and' hvalid (hulen.decide_eq' hqlen))
-    (hvNz.comp (hnzIn.prod hu))) hlc).of_enc_eq
-    fun ⟨⟨_, _⟩, ⟨_, ⟨_, ⟨_, ⟨_, ⟨_, _⟩⟩⟩⟩⟩⟩ => rfl
-
-private def decoderIntCode : Decoder encIntArithCode where
-  decode w := (partialDecoderIntCode.decode w).getD ([], [])
-  decode_enc c := by rw [partialDecoderIntCode.decode_enc]; rfl
-  computable :=
-    (optionGetDWithInput partialDecoderIntCode.computable (const ([], []))).exists_degree
+  have _ := hvalid
+  have _ := hulen.decide_eq' hqlen
+  have _ := hvNz.comp (hnzIn.prod hu)
+  have _ := cpt_lineCheck hPrime b hA hi htop.fst' htop.snd' hp hdir hts hcoeffs
+  polytime [ratGuard]
 
 private def decoderRatWitness : Decoder encRatWitness :=
-  Decoder.pair (Decoder.list (Decoder.pair decoderIntCode decoderIntCode))
+  Decoder.pair (Decoder.list (Decoder.pair intCodeDecoder intCodeDecoder))
     (Decoder.pair Decoder.bits
       (Decoder.pair Decoder.nat
         (Decoder.pair (Decoder.list Decoder.nat)
@@ -1249,16 +1105,6 @@ private theorem headD_intModularOutputs_lineInputs (A : List (List Bool)) {p : �
   rw [lineInputs_eq_ofFn A t dir, intModularOutputs_code, List.ofFn_succ, List.ofFn_zero,
     List.headD_cons, ← Circuit.eval_polynomial]
 
-private theorem zeroOnePermanent_lt_two_pow (A : List (List Bool)) :
-    ZeroOnePermanent A < 2 ^ (A.length * A.length + 1) := by
-  have hfac : ZeroOnePermanent A ≤ A.length.factorial := by
-    rw [zeroOnePermanent_eq_card]
-    exact (Finset.card_filter_le _ _).trans (by simp [Fintype.card_perm])
-  have hpow : A.length.factorial ≤ 2 ^ (A.length * A.length) :=
-    (Nat.factorial_le_pow _).trans
-      ((Nat.pow_le_pow_left Nat.lt_two_pow_self.le _).trans_eq (pow_mul _ _ _).symm)
-  exact (hfac.trans hpow).trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self _))
-
 private theorem eval_genericPermanent_line (A : List (List Bool)) (p t : ℕ) (dir : List ℕ) :
     let m := A.length
     let AM : Matrix (Fin m) (Fin m) (ZMod p) := fun r c => (boolTableMatrix A r c : ZMod p)
@@ -1276,17 +1122,6 @@ private theorem eval_genericPermanent_line (A : List (List Bool)) (p t : ℕ) (d
     dsimp only [linePtInt]; rw [Equiv.symm_apply_apply]
   simp [genericMatrix, hpt, AM, RM]; rfl
 
-private theorem strictMono_of_adj_lt {f : ℕ → ℕ} {m : ℕ} (h : ∀ r < m, f r < f (r + 1)) :
-    ∀ a b, a < b → b ≤ m → f a < f b := by
-  intro a b hab
-  induction b with
-  | zero => omega
-  | succ b ih =>
-    intro hbm
-    rcases Nat.eq_or_lt_of_le (Nat.lt_succ_iff.mp hab) with rfl | hlt
-    · exact h a (by omega)
-    · exact (ih hlt (by omega)).trans (h b (by omega))
-
 private theorem poly_eq_of_eq_on_inc_nodes {p m : ℕ} [Fact p.Prime] {ts : List ℕ}
     (hlt : ∀ r < m + 1, ts.getD r 0 < p) (hinc : ∀ r < m, ts.getD r 0 < ts.getD (r + 1) 0)
     {g f : Polynomial (ZMod p)} (hg : g.natDegree ≤ m) (hf : f.natDegree ≤ m)
@@ -1298,10 +1133,8 @@ private theorem poly_eq_of_eq_on_inc_nodes {p m : ℕ} [Fact p.Prime] {ts : List
     have hv := congrArg ZMod.val h
     rw [ZMod.val_natCast_of_lt (hlt r₁.val r₁.isLt),
       ZMod.val_natCast_of_lt (hlt r₂.val r₂.isLt)] at hv
-    by_contra hne
-    rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hne) with h1 | h2
-    · exact absurd hv (strictMono_of_adj_lt hinc _ _ h1 (by omega)).ne
-    · exact absurd hv.symm (strictMono_of_adj_lt hinc _ _ h2 (by omega)).ne
+    exact (show StrictMono fun r : Fin (m + 1) => ts.getD r.val 0 from
+      Fin.strictMono_iff_lt_succ.2 fun r => hinc r.val r.isLt).injective hv
   have hcard : nodes.card = m + 1 := by
     rw [Finset.card_image_of_injective _ hinj, Finset.card_univ, Fintype.card_fin]
   refine sub_eq_zero.mp (Polynomial.eq_zero_of_natDegree_lt_card_of_eval_eq_zero'
@@ -1389,7 +1222,7 @@ private theorem ratCertified_sound {isPrime : ℕ → Bool}
       have hDne : D.polynomial 0 ≠ 0 := by
         have h0 := hnz 0 (Nat.succ_pos _); simpa [denQuery, hD] using h0
       have hchk := hchecks 0 (Nat.succ_pos _)
-      simp only [ratQuery, hN, hD, mem_IntPIT, polynomial_subC, sub_eq_zero] at hchk
+      simp only [ratQuery, hN, hD, mem_IntPIT, polynomial_subCircuit, sub_eq_zero] at hchk
       exact ⟨hDne, by rw [hchk, Matrix.permanent_isEmpty, mul_one]⟩
     | succ k ih =>
       intro hk N' D' hN' hD'
@@ -1419,16 +1252,14 @@ private theorem exists_nonroot_nodes {p deg m : ℕ} [Fact p.Prime] {qPoly : Pol
   let G := (Finset.range (deg + m + 1)).filter fun t : ℕ => qPoly.eval (t : ZMod p) ≠ 0
   have hG_card : m + 1 ≤ G.card := by
     have hroots : ((Finset.range (deg + m + 1)).filter
-        fun t : ℕ => qPoly.eval (t : ZMod p) = 0).card ≤ deg := by
-      refine (Finset.card_le_card_of_injOn (Nat.cast : ℕ → ZMod p)
-        (t := qPoly.roots.toFinset) (fun t ht =>
-          Multiset.mem_toFinset.mpr ((Polynomial.mem_roots hq_ne).mpr (Finset.mem_filter.mp ht).2))
-        (fun t₁ h₁ t₂ h₂ heq => ?_)).trans
-        ((Multiset.toFinset_card_le _).trans ((Polynomial.card_roots' qPoly).trans hq_deg))
-      have h1 := (Finset.mem_range.mp (Finset.mem_filter.mp h₁).1).trans_le hgrid
-      have h2 := (Finset.mem_range.mp (Finset.mem_filter.mp h₂).1).trans_le hgrid
-      simpa only [ZMod.val_natCast_of_lt h1, ZMod.val_natCast_of_lt h2] using
-        congrArg ZMod.val heq
+        fun t : ℕ => qPoly.eval (t : ZMod p) = 0).card ≤ deg :=
+      (Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hq_ne
+        (fun t₁ h₁ t₂ h₂ heq => by
+          have h1 := (Finset.mem_range.mp (Finset.mem_filter.mp h₁).1).trans_le hgrid
+          have h2 := (Finset.mem_range.mp (Finset.mem_filter.mp h₂).1).trans_le hgrid
+          simpa only [ZMod.val_natCast_of_lt h1, ZMod.val_natCast_of_lt h2] using
+            congrArg ZMod.val heq)
+        fun _ ht => (Finset.mem_filter.mp ht).2).trans hq_deg
     have hsplit := Finset.card_filter_add_card_filter_not
       (s := Finset.range (deg + m + 1)) (p := fun t => qPoly.eval (t : ZMod p) = 0)
     rw [Finset.card_range] at hsplit
@@ -1460,12 +1291,9 @@ private theorem exists_affine_nonroot_nodes {p n deg m : ℕ} [Fact p.Prime]
   let qPoly : Polynomial (ZMod p) := (MvPolynomial.shift linePt Dp).coeff 0
   have hq_eval (t : ZMod p) : qPoly.eval t = MvPolynomial.eval (fun q => u q + t * v q) Dp := by
     have ha : qPoly = MvPolynomial.aeval linePt Dp := by
-      have h := MvPolynomial.eval_shift linePt 0
-        (MvPolynomial.map (algebraMap (ZMod p) (Polynomial (ZMod p))) Dp)
-      rw [MvPolynomial.shift_map, MvPolynomial.eval_zero, MvPolynomial.constantCoeff_eq] at h
-      rw [show qPoly = (MvPolynomial.shift linePt Dp).coeff 0 from rfl, h,
+      rw [show qPoly = (MvPolynomial.shift linePt Dp).coeff 0 from rfl,
+        ← MvPolynomial.shift_map linePt Dp, MvPolynomial.coeff_zero_shift,
         MvPolynomial.eval_map, MvPolynomial.aeval_def]
-      congr 1; funext q; simp
     rw [ha, ← Polynomial.coe_aeval_eq_eval, ← AlgHom.comp_apply, MvPolynomial.comp_aeval,
       MvPolynomial.aeval_eq_eval]
     exact congrArg (fun f => MvPolynomial.eval f Dp) (funext fun q => by
@@ -1685,7 +1513,7 @@ private theorem exists_ratWitness_polyBound {isPrime : ℕ → Bool}
   · intro k hk
     cases k with
     | zero =>
-      simp [ratQuery, hnc 0 hk, hdc 0 hk, polynomial_subC, hND 0, Matrix.permanent_isEmpty]
+      simp [ratQuery, hnc 0 hk, hdc 0 hk, polynomial_subCircuit, hND 0, Matrix.permanent_isEmpty]
     | succ k =>
       simp only [ratQuery, hnc k (by omega), hdc k (by omega), hnc (k + 1) hk, hdc (k + 1) hk,
         mem_IntPIT]
@@ -1895,15 +1723,13 @@ end Verification
 
 /-! ### Kabanets–Impagliazzo disjunctions for rational circuits with division -/
 
-private theorem polyTimeReducible_PIT_image :
-    PolyTimeReducible (encRatArithCircuit 1) encBits PIT (encRatArithCircuit 1 '' PIT) :=
-  ⟨encRatArithCircuit 1, ComputableInPolyTime.of_eq fun _ => rfl,
-    fun _ => (encRatArithCircuit 1).injective.mem_set_image.symm⟩
-
-/-- **Kabanets–Impagliazzo for rational circuits with division (`IntPIT ∈ NSUBEXP` regime)**
-([KabanetsImpagliazzo2004], [AroraBarak07]): if `IntPIT ∈ NSUBEXP`, then either `NEXP ⊄ P/poly` or
-`permFamily ℚ` has no division-valid rational arithmetic circuits with division of polynomial
-encoded bit size. -/
+/-- **Restricted-model Kabanets–Impagliazzo for rational circuits with division
+(`IntPIT ∈ NSUBEXP` regime)** ([KabanetsImpagliazzo2004], [AroraBarak07]; kept distinct from
+unchecked [AroraBarak09], pending `register_result` and primary-PDF locator verification under
+`#16470` / `#891`): if `IntPIT ∈ NSUBEXP`, then either `NEXP ⊄ P/poly` or `(permFamily ℚ)` has no
+division-valid rational arithmetic circuits of polynomial encoded bit size
+(`HasPolyBitSizeRatDivCircuits`, using `encRatDivArithCircuit 1`; unrestricted-constant
+`VPDiv ℚ` and integer-matrix permanent oracle bridges remain open under `#16470` / `#891`). -/
 theorem kabanets_impagliazzo_ratDiv_of_IntPIT_mem_NSUBEXP
     (hPIT : IntPIT ∈ NSUBEXP (encIntArithCircuit 1)) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
@@ -1914,8 +1740,12 @@ theorem kabanets_impagliazzo_ratDiv_of_IntPIT_mem_NSUBEXP
       (compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_ratDiv_IntPIT_NSUBEXP hPIT hperm))
   · exact Or.inr hperm
 
-/-- **Kabanets–Impagliazzo for rational circuits with division (`PIT ∈ NSUBEXP` regime)**
-([KabanetsImpagliazzo2004], [AroraBarak07]). -/
+/-- **Restricted-model Kabanets–Impagliazzo for rational circuits with division
+(`PIT ∈ NSUBEXP` regime)** ([KabanetsImpagliazzo2004], [AroraBarak07]; pending `register_result`
+and primary-PDF locator verification under `#16470` / `#891`): if division-free `PIT ∈ NSUBEXP`,
+then either `NEXP ⊄ P/poly` or `(permFamily ℚ)` has no polynomial encoded bit-size
+rational-division circuits (`HasPolyBitSizeRatDivCircuits`, leaving unrestricted-constant
+`VPDiv ℚ` open). -/
 theorem kabanets_impagliazzo_ratDiv_of_PIT_mem_NSUBEXP
     (hPIT : PIT ∈ NSUBEXP (encRatArithCircuit 1)) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
@@ -1923,19 +1753,25 @@ theorem kabanets_impagliazzo_ratDiv_of_PIT_mem_NSUBEXP
   kabanets_impagliazzo_ratDiv_of_IntPIT_mem_NSUBEXP
     (polyTimeReducible_IntPIT_PIT.mem_NSUBEXP hPIT)
 
-/-- **Kabanets–Impagliazzo for rational circuits with division (`coRP ⊆ NSUBEXP` regime)**
-([KabanetsImpagliazzo2004], [AroraBarak07]). -/
+/-- **Restricted-model Kabanets–Impagliazzo for rational circuits with division
+(`coRP ⊆ NSUBEXP` regime)** ([KabanetsImpagliazzo2004], [AroraBarak07]; pending `register_result`
+and primary-PDF locator verification under `#16470` / `#891`): if `coRP` on raw bit strings lies
+in `NSUBEXP`, then either `NEXP ⊄ P/poly` or `(permFamily ℚ)` has no polynomial encoded bit-size
+rational-division circuits (`HasPolyBitSizeRatDivCircuits`, leaving unrestricted-constant
+`VPDiv ℚ` open). -/
 theorem kabanets_impagliazzo_ratDiv_of_coRP_subset_NSUBEXP
     (h : coRP encBits ⊆ NSUBEXP encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℚ).HasPolyBitSizeRatDivCircuits :=
   kabanets_impagliazzo_ratDiv_of_PIT_mem_NSUBEXP
-    (polyTimeReducible_PIT_image.mem_NSUBEXP (h image_PIT_mem_coRP))
+    ((polyTimeReducible_image (encRatArithCircuit 1) PIT).mem_NSUBEXP (h image_PIT_mem_coRP))
 
-/-- **Kabanets–Impagliazzo for rational circuits with division (`IntPIT ∈ NP` regime)**
-([KabanetsImpagliazzo2004], [AroraBarak07]): if `IntPIT ∈ NP`, then either `NEXP ⊄ P/poly` or
-`permFamily ℚ` has no division-valid rational arithmetic circuits with division of subexponential
-encoded bit size (and hence none of polynomial encoded bit size). -/
+/-- **Restricted-model Kabanets–Impagliazzo for rational circuits with division
+(`IntPIT ∈ NP` regime)** ([KabanetsImpagliazzo2004], [AroraBarak07]; kept distinct from unchecked
+[AroraBarak09], pending `register_result` and primary-PDF locator verification under `#16470` /
+`#891`): if `IntPIT ∈ NP`, then either `NEXP ⊄ P/poly` or `(permFamily ℚ)` has no division-valid
+rational arithmetic circuits of subexponential encoded bit size
+(`HasSubexpBitSizeRatDivCircuits`, leaving unrestricted-constant `VPDiv ℚ` open). -/
 theorem kabanets_impagliazzo_ratDiv_of_IntPIT_mem_NP
     (hPIT : IntPIT ∈ NP (encIntArithCircuit 1)) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
@@ -1946,33 +1782,45 @@ theorem kabanets_impagliazzo_ratDiv_of_IntPIT_mem_NP
       (compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpRatDiv hPIT hperm))
   · exact Or.inr hperm
 
-/-- **Kabanets–Impagliazzo for rational circuits with division (`PIT ∈ NP` regime)**
-([KabanetsImpagliazzo2004], [AroraBarak07]). -/
+/-- **Restricted-model Kabanets–Impagliazzo for rational circuits with division
+(`PIT ∈ NP` regime)** ([KabanetsImpagliazzo2004], [AroraBarak07]; pending `register_result` and
+primary-PDF locator verification under `#16470` / `#891`): if division-free `PIT ∈ NP`, then either
+`NEXP ⊄ P/poly` or `(permFamily ℚ)` has no subexponential encoded bit-size rational-division
+circuits (`HasSubexpBitSizeRatDivCircuits`, leaving unrestricted-constant `VPDiv ℚ` open). -/
 theorem kabanets_impagliazzo_ratDiv_of_PIT_mem_NP
     (hPIT : PIT ∈ NP (encRatArithCircuit 1)) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℚ).HasSubexpBitSizeRatDivCircuits :=
   kabanets_impagliazzo_ratDiv_of_IntPIT_mem_NP (polyTimeReducible_IntPIT_PIT.mem_NP hPIT)
 
-/-- **Kabanets–Impagliazzo for rational circuits with division (`PITInP` regime)**
-([KabanetsImpagliazzo2004], [AroraBarak07]). -/
+/-- **Restricted-model Kabanets–Impagliazzo for rational circuits with division (`PITInP` regime)**
+([KabanetsImpagliazzo2004], [AroraBarak07]; pending `register_result` and primary-PDF locator
+verification under `#16470` / `#891`): if division-free `PIT ∈ P`, then either `NEXP ⊄ P/poly` or
+`(permFamily ℚ)` has no subexponential encoded bit-size rational-division circuits
+(`HasSubexpBitSizeRatDivCircuits`, leaving unrestricted-constant `VPDiv ℚ` open). -/
 theorem kabanets_impagliazzo_ratDiv_of_PITInP (hPIT : PITInP) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℚ).HasSubexpBitSizeRatDivCircuits :=
   kabanets_impagliazzo_ratDiv_of_PIT_mem_NP (P_subset_NP hPIT)
 
-/-- **Kabanets–Impagliazzo for rational circuits with division (`coRP ⊆ NP` regime)**
-([KabanetsImpagliazzo2004], [AroraBarak07]). -/
+/-- **Restricted-model Kabanets–Impagliazzo for rational circuits with division (`coRP ⊆ NP`
+regime)** ([KabanetsImpagliazzo2004], [AroraBarak07]; pending `register_result` and primary-PDF
+locator verification under `#16470` / `#891`): if `coRP` on raw bit strings lies in `NP`, then
+either `NEXP ⊄ P/poly` or `(permFamily ℚ)` has no subexponential encoded bit-size
+rational-division circuits (`HasSubexpBitSizeRatDivCircuits`, leaving unrestricted-constant
+`VPDiv ℚ` open). -/
 theorem kabanets_impagliazzo_ratDiv_of_coRP_subset_NP (h : coRP encBits ⊆ NP encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℚ).HasSubexpBitSizeRatDivCircuits :=
   kabanets_impagliazzo_ratDiv_of_PIT_mem_NP
-    (polyTimeReducible_PIT_image.mem_NP (h image_PIT_mem_coRP))
+    ((polyTimeReducible_image (encRatArithCircuit 1) PIT).mem_NP (h image_PIT_mem_coRP))
 
-/-- **Kabanets–Impagliazzo for rational circuits with division (`BPP = P` corollary)**
-([KabanetsImpagliazzo2004], [AroraBarak07]): if `BPP encBits = P encBits`, then either
-`NEXP ⊄ P/poly` or `permFamily ℚ` has no division-valid rational arithmetic circuits with division
-of subexponential encoded bit size (and in particular none of polynomial encoded bit size). -/
+/-- **Restricted-model Kabanets–Impagliazzo for rational circuits with division (`BPP = P`
+corollary)** ([KabanetsImpagliazzo2004], [AroraBarak07]; kept distinct from unchecked
+[AroraBarak09], pending `register_result` and primary-PDF locator verification under `#16470` /
+`#891`): if `BPP encBits = P encBits`, then either `NEXP ⊄ P/poly` or `(permFamily ℚ)` has no
+subexponential encoded bit-size rational-division circuits (`HasSubexpBitSizeRatDivCircuits`,
+leaving unrestricted-constant `VPDiv ℚ` and integer-matrix permanent oracle bridges open). -/
 theorem kabanets_impagliazzo_ratDiv_of_BPP_eq_P (h : BPP encBits = P encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℚ).HasSubexpBitSizeRatDivCircuits :=

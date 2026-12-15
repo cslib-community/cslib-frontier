@@ -13,13 +13,12 @@ public import Mathlib.RingTheory.Localization.FractionRing
 public import Mathlib.RingTheory.MvPolynomial.Basic
 import CslibFrontier.Computability.Circuit.Arithmetic.EncodingSize
 import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
-import CslibFrontier.Computability.Circuit.Support
+import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.MvPolynomial.ShiftDerivatives
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Ring
 
 /-!
@@ -46,7 +45,7 @@ semantics in `FractionRing (MvPolynomial (Fin n) F)`, their binary encoding
    `d`. Given a point `a : Fin n → F` with `D(a) ≠ 0` (obtained via Schwartz–Zippel from any
    `S : Finset F` with `2 ^ c.size < S.card`, in particular over any infinite field `F` or any
    finite field with `2 ^ c.size < Fintype.card F`), we:
-   * shift only the coordinates in `nd.inputSupport` (at most `2 * nd.size + 2` variables, using
+   * shift only the coordinates in `nd.inputSupport` (at most `nd.size + 2` variables, using
      `2` gates per active variable and `0`-gate wirings elsewhere) so `D(X + a')` has nonzero
      constant term `D(a) ≠ 0`;
    * apply simultaneous homogenization (`Circuit.exists_homogeneousComponents`) to obtain the
@@ -755,72 +754,6 @@ end NumDen
 
 section Strassen
 
-/-- Support-size bound for a fan-in-2 program: all gate supports together contain at most `2 * g`
-inputs. -/
-private theorem card_biUnion_wireSupport_le {K : Type u} {n : ℕ} :
-    ∀ {g : ℕ} (p : Program (arithSignature K) n g),
-      (Finset.univ.biUnion fun k : Fin g => p.wireSupport (.gate k)).card ≤ 2 * g
-  | _, .empty => by simp
-  | _, @Program.gate _ _ g p line => by
-    let prev := Finset.univ.biUnion fun k : Fin g => p.wireSupport (.gate k)
-    let fresh : Finset (Fin n) := Finset.univ.biUnion fun s : Fin (ArithOp.arity K line.op) =>
-      match line.wires s with
-      | .input i => {i}
-      | .gate _ => ∅
-    have hsub : (Finset.univ.biUnion fun k : Fin (g + 1) =>
-        (p.gate line).wireSupport (.gate k)) ⊆ prev ∪ fresh := by
-      intro x hx
-      obtain ⟨k, -, hxk⟩ := Finset.mem_biUnion.mp hx
-      refine Fin.lastCases (fun hxk => ?_) (fun j hxk => ?_) k hxk
-      · rw [Program.wireSupport_gate_last, Line.inputSupport] at hxk
-        obtain ⟨s, -, hxs⟩ := Finset.mem_biUnion.mp hxk
-        cases hw : line.wires s with
-        | input i =>
-          rw [hw, Program.wireSupport_input, Finset.mem_singleton] at hxs
-          exact Finset.mem_union_right _ (Finset.mem_biUnion.mpr
-            ⟨s, Finset.mem_univ _, by simp [hw, hxs]⟩)
-        | gate j =>
-          rw [hw] at hxs
-          exact Finset.mem_union_left _ (Finset.mem_biUnion.mpr ⟨j, Finset.mem_univ _, hxs⟩)
-      · have hw : (Wire.gate j.castSucc : Wire n (g + 1)) = (Wire.gate j : Wire n g).castSucc := rfl
-        rw [hw, Program.wireSupport_gate_castSucc] at hxk
-        exact Finset.mem_union_left _ (Finset.mem_biUnion.mpr ⟨j, Finset.mem_univ _, hxk⟩)
-    have hfresh : fresh.card ≤ 2 := by
-      refine Finset.card_biUnion_le.trans ?_
-      refine (Finset.sum_le_card_nsmul _ _ 1 ?_).trans ?_
-      · intro s _; cases line.wires s <;> simp
-      · simp only [Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
-        change ArithOp.arity K line.op ≤ 2
-        cases line.op <;> simp
-    have hprev : prev.card ≤ 2 * g := card_biUnion_wireSupport_le p
-    finset_card
-
-private theorem card_inputSupport_arith_le {K : Type u} {n m : ℕ}
-    (c : Circuit (arithSignature K) n m) : c.inputSupport.card ≤ 2 * c.size + m := by
-  let prev := Finset.univ.biUnion fun k : Fin c.size => c.program.wireSupport (.gate k)
-  let outs : Finset (Fin n) := Finset.univ.biUnion fun j : Fin m =>
-    match c.outputs j with
-    | .input i => {i}
-    | .gate _ => ∅
-  have hsub : c.inputSupport ⊆ prev ∪ outs := by
-    intro x hx
-    simp only [Circuit.inputSupport, Finset.mem_biUnion, Finset.mem_univ, true_and] at hx
-    obtain ⟨j, hxj⟩ := hx
-    cases ho : c.outputs j with
-    | input i =>
-      rw [ho, Program.wireSupport_input, Finset.mem_singleton] at hxj
-      exact Finset.mem_union_right _ (Finset.mem_biUnion.mpr
-        ⟨j, Finset.mem_univ _, by simp [ho, hxj]⟩)
-    | gate k =>
-      rw [ho] at hxj
-      exact Finset.mem_union_left _ (Finset.mem_biUnion.mpr ⟨k, Finset.mem_univ _, hxj⟩)
-  have houts : outs.card ≤ m := by
-    refine Finset.card_biUnion_le.trans ?_
-    refine (Finset.sum_le_card_nsmul _ _ 1 ?_).trans (by simp)
-    intro j _; cases c.outputs j <;> simp
-  have hprev : prev.card ≤ 2 * c.size := card_biUnion_wireSupport_le c.program
-  finset_card
-
 /-- Shift only the coordinates in `U` by `a i`, leaving all other coordinates as zero-gate
 wirings. -/
 private def shiftCircuitOn {K : Type u} {n : ℕ} (U : Finset (Fin n)) (a : Fin n → K) :
@@ -1039,7 +972,8 @@ theorem Circuit.exists_divFree_of_numDen_eval_ne_zero {F : Type u} [Field F] {n 
   have hD'0 : D'.coeff 0 ≠ 0 := by rwa [MvPolynomial.coeff_zero_shift]
   obtain ⟨bs, hbs_sz, hbs⟩ := exists_backSubCircuit (n := n) d (D'.coeff 0)⁻¹
   let c' := (bs.comp hom).comp (shiftCircuitOn U fun i => -a i)
-  have hU : U.card ≤ 2 * nd.size + 2 := card_inputSupport_arith_le nd
+  have hU : U.card ≤ 2 + nd.size := by
+    simpa using nd.card_inputSupport_le_size nd.fanInAtMost_two_arith
   refine ⟨c', ?_, ?_⟩
   · have hndS_sz : ndS.size = 2 * U.card + nd.size := by
       simp [ndS, Circuit.size_comp, size_shiftCircuitOn]
