@@ -928,27 +928,27 @@ private def constGroupQuery (d₀ : F.Desc) (z : List Bool) : List Bool :=
 
 /-- Forged signature constructed from the recovered secret key and random-oracle answer `eps`. -/
 private def constGroupSig (d₀ : F.Desc) (pk : List Bool) (eps : List Bool) : PbsSignatureWord :=
-  let resp := F.pbsSignerRespondWord d₀ (F.findExp d₀ pk (F.order d₀ - 1)).bits eps ⟨[], [], []⟩
+  let resp := F.pbsSignerRespondWord d₀ (F.findExpAux d₀ pk (F.order d₀ - 1)) eps ⟨[], [], []⟩
   ⟨resp.r, resp.c, resp.s, resp.d⟩
 
 /-- Explicit 1-query fixed-group key-exhaustion word forger for `pbsStaticInfoNativeROMScheme`. -/
 @[expose] noncomputable def pbsConstGroupForger (d₀ : F.Desc) (width : ℕ → ℕ)
     (n : ℕ) (pkz : List Bool) : FunctionOracleComp Bool (List Bool × List Bool) := do
   let (pk, z) := (Decoder.bits.pair Decoder.bits).decode pkz
-  let k := F.findExp d₀ pk (F.order d₀ - 1)
+  let k := F.findExpAux d₀ pk (F.order d₀ - 1)
   let scW : PbsSignerCoinsWord := ⟨[], [], []⟩
   let cmW := F.pbsSignerCommitWord d₀ z scW
   let eps ← List.take (width n) <$>
     ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool)
       (true, encPbsHashInput (cmW, z, []))
-  let resp := F.pbsSignerRespondWord d₀ k.bits eps scW
+  let resp := F.pbsSignerRespondWord d₀ k eps scW
   return ([], encPbsSignatureWord ⟨resp.r, resp.c, resp.s, resp.d⟩)
 
 /-- `pbsConstGroupForger` is uniform strict oracle PPT for poly-time `width`. -/
 theorem isOraclePPT_pbsConstGroupForger (d₀ : F.Desc)
     {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary) :
     IsOraclePPT (encProd encBits encBits) (pbsConstGroupForger F d₀ width) := by
-  have := ComputableInPolyTime.natBits
+  have _ := F.computableInPolyTime_findExpAux (F.order d₀ - 1)
   realize_ppt [pbsConstGroupForger]
 
 private theorem constGroupForger_verify (d₀ : F.Desc) (x α : ZMod (F.order d₀)) (w : ℕ)
@@ -961,21 +961,20 @@ private theorem constGroupForger_verify (d₀ : F.Desc) (x α : ZMod (F.order d�
         (List.ofFn eps) = true := by
   set pk := F.encode d₀ (x • F.generator d₀)
   set z := F.encode d₀ (α • F.generator d₀)
-  set i₀ := F.findExp d₀ pk (F.order d₀ - 1)
-  have hsk : (ofBits i₀.bits : ZMod (F.order d₀)) • F.generator d₀ = x • F.generator d₀ := by
-    rw [ofBits_bits,
-      F.natCast_findExp_eq d₀ x (F.order d₀ - 1) (Nat.le_sub_one_of_lt (ZMod.val_lt x))]
+  set i₀ := F.findExpAux d₀ pk (F.order d₀ - 1)
+  have hsk : (ofBits i₀ : ZMod (F.order d₀)) • F.generator d₀ = x • F.generator d₀ := by
+    rw [F.ofBits_findExpAux_eq d₀ x (F.order d₀ - 1) (Nat.le_sub_one_of_lt (ZMod.val_lt x))]
   -- Specialize honest session verification to zero signer and blinding coins.
-  have h0 := F.pbsVerifyWord_unblind_honest d₀ i₀.bits (x • F.generator d₀) (α • F.generator d₀)
+  have h0 := F.pbsVerifyWord_unblind_honest d₀ i₀ (x • F.generator d₀) (α • F.generator d₀)
     hsk ⟨[], [], []⟩ ⟨[], [], [], []⟩ (List.ofFn eps)
   have hbc0 : F.pbsBlindCommitWord d₀ pk z (F.pbsSignerCommitWord d₀ z ⟨[], [], []⟩)
       ⟨[], [], [], []⟩ = F.pbsSignerCommitWord d₀ z ⟨[], [], []⟩ := by
     rw [F.pbsSignerCommitWord_encode, F.pbsBlindCommitWord_encode]
     congr 1
     ext <;> simp [blindCommit, decodePbsBlindingCoins, ofBits]
-  have hresp0 : F.pbsSignerRespondWord d₀ i₀.bits
+  have hresp0 : F.pbsSignerRespondWord d₀ i₀
       (F.pbsBlindChallengeWord d₀ (List.ofFn eps) ⟨[], [], [], []⟩) ⟨[], [], []⟩ =
-      F.pbsSignerRespondWord d₀ i₀.bits (List.ofFn eps) ⟨[], [], []⟩ := by
+      F.pbsSignerRespondWord d₀ i₀ (List.ofFn eps) ⟨[], [], []⟩ := by
     have hc : ofBits (F.pbsBlindChallengeWord d₀ (List.ofFn eps) ⟨[], [], [], []⟩) =
         ofBits (List.ofFn eps) % F.order d₀ := by
       simp [pbsBlindChallengeWord, ofBits]
@@ -986,11 +985,11 @@ private theorem constGroupForger_verify (d₀ : F.Desc) (x α : ZMod (F.order d�
     have h0b : ofBits ([] : List Bool) = 0 := rfl
     ext <;> simp [pbsUnblindWord, h0b]
   have hsig : constGroupSig F d₀ pk (List.ofFn eps) =
-      F.pbsUnblindWord d₀ (F.pbsSignerRespondWord d₀ i₀.bits
+      F.pbsUnblindWord d₀ (F.pbsSignerRespondWord d₀ i₀
         (F.pbsBlindChallengeWord d₀ (List.ofFn eps) ⟨[], [], [], []⟩) ⟨[], [], []⟩)
         ⟨[], [], [], []⟩ := by
     rw [hresp0, hunb]
-    simp [constGroupSig, i₀, pbsSignerRespondWord, ofBits_bits]
+    simp [constGroupSig, i₀, pbsSignerRespondWord]
   exact ⟨hsig.symm ▸ (h0.1.trans hbc0), hsig.symm ▸ h0.2⟩
 
 private theorem constGroupForger_route (d₀ : F.Desc) (width : ℕ → ℕ) (n : ℕ)

@@ -66,7 +66,7 @@ word-level Boneh–Boyen–Goh (`BBG '05`) hierarchical identity-based encryptio
    * `bbgZeroQueryDLogAdversary` breaks `bbgWordSelectiveExperiment` with exact advantage `1`
      whenever `G₁` generator exponents are decodable on supported group descriptors.
    * `bbgFixedDescAdversary` specializes that `0`-query attack to any fixed setup descriptor
-     `d` (`ProbComp.eval (gen n) = PMF.pure d`) via `PrimeOrderGroupFamily.findExp`,
+     `d` (`ProbComp.eval (gen n) = PMF.pure d`) via `PrimeOrderGroupFamily.findExpAux`,
      refuting concrete and asymptotic security for every fixed prime-order parameter choice.
    * `bbgUnsoundElemAdversary` exhibits a `0`-query break with exact advantage `1` when
      `isElemT` violates `G_T`-membership soundness in a word-level distinguishable way.
@@ -687,11 +687,11 @@ theorem not_bbgWordSelective_of_zeroQueryDLog (P : PairingGroupFamily)
     (hsec _ (isPPT_bbgZeroQueryDLogAdversary P hDescPoly hExpPoly))
 
 /-- Explicit `0`-query selective adversary specialized to a fixed group descriptor `d`:
-recovers the encryption exponent `s` via `P.G₁.toFamily.findExp` over `0..P.G₀.order d`. -/
+recovers the encryption exponent `s` via `P.G₁.toFamily.findExpAux` over `0..P.G₀.order d`. -/
 @[expose] noncomputable def bbgFixedDescAdversary (P : PairingGroupFamily) (d : P.G₀.Desc) :
     Encryption.SelectiveIBEAdversaryOf (List Bool) :=
   bbgZeroQueryDLogAdversary P (fun _ => d)
-    (fun p => P.G₁.toFamily.findExp d p.2 (P.G₀.order d))
+    (fun p => ofBits (P.G₁.toFamily.findExpAux d p.2 (P.G₀.order d)))
 
 /-- `bbgFixedDescAdversary P d` makes `0` key-oracle queries in both `choose` and `guess`. -/
 theorem isQueryBounded_bbgFixedDescAdversary (P : PairingGroupFamily) (d : P.G₀.Desc)
@@ -704,7 +704,9 @@ theorem isQueryBounded_bbgFixedDescAdversary (P : PairingGroupFamily) (d : P.G�
 theorem isPPT_bbgFixedDescAdversary (P : PairingGroupFamily) (d : P.G₀.Desc) :
     (bbgFixedDescAdversary P d).IsPPT encBits :=
   isPPT_bbgZeroQueryDLogAdversary P (.const d)
-    (P.G₁.toFamily.computableInPolyTime_findExp (P.G₀.order d) (.const d) (by fun_prop))
+    (ComputableInPolyTime.bitsToNat.comp
+      (P.G₁.toFamily.computableInPolyTime_findExpAux_comp (.const d) (by fun_prop)
+        (P.G₀.order d)))
 
 /-- Under any fixed descriptor `d` (`ProbComp.eval (gen n) = PMF.pure d`) where `isElemT` accepts
 `0` and `g_T`, `bbgFixedDescAdversary P d` achieves exact advantage `1`. -/
@@ -724,7 +726,7 @@ theorem advantage_bbgFixedDescAdversary_eq_one (P : PairingGroupFamily)
     (fun d' hd' s => by
       rw [hgen, PMF.mem_support_pure_iff] at hd'
       rcases hd' with rfl
-      exact P.G₁.toFamily.natCast_findExp_eq d' s (P.G₀.order d')
+      exact P.G₁.toFamily.ofBits_findExpAux_eq d' s (P.G₀.order d')
         (Nat.le_of_lt (ZMod.val_lt s)))
     (fun d' hd' => by
       rw [hgen, PMF.mem_support_pure_iff] at hd'
