@@ -582,13 +582,13 @@ prover does. -/
 theorem isPPT_plookupAGMToQSDH (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
     (prover : PlookupKZGAlgebraicProver P) (hprover : prover.IsPPT) :
     (plookupAGMToQSDH P spec prover).IsPPT := by
-  have _ := spec.d_ppt
-  have _ := spec.ω_ppt
-  have _ := spec.table_ppt
-  have _ := hprover.commit₁_ppt
-  have _ := hprover.commit₂_ppt
-  have _ := hprover.commit₃_ppt
-  have _ := hprover.openProof_ppt
+  have hd := spec.d_ppt
+  have hω := spec.ω_ppt
+  have htab := spec.table_ppt
+  have hc₁ := hprover.commit₁_ppt
+  have hc₂ := hprover.commit₂_ppt
+  have hc₃ := hprover.commit₃_ppt
+  have hop := hprover.openProof_ppt
   rw [QSDHAdversary.IsPPT]
   realize_ppt [plookupAGMToQSDH]
 
