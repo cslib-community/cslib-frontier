@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Electrical.NoiseFloor
-public import CslibFrontier.Probability.Distinguishing.CovarianceFloor
+public import Mathlib.Probability.Distributions.Gaussian.Multivariate
+import CslibFrontier.Probability.Distinguishing.CovarianceFloor
 
 /-!
 # From a floor on the noise spectrum to a floor on the covariance of the samples
@@ -40,11 +41,13 @@ attacker need not filter them.
 ## Main definitions
 
 * `Cslib.Electrical.WienerKhinchin`: the sampling model, a hypothesis.
-* `Cslib.Electrical.WienerKhinchin.bandLimited`: band-limited white noise is a model, with the
-  covariance `(s f_s / 2) I`, so the floor of `posSemidef_sub` is attained.
 
 ## Main results
 
+* `Cslib.Electrical.WienerKhinchin.bandLimited`: band-limited white noise of density `s` on
+  `|f| ≤ f_s / 2` is a model, with the covariance `(s f_s / 2) I`, so the floor of
+  `posSemidef_sub` is attained; the same density satisfies a `Cslib.Electrical.PsdFloor` of level
+  `s` on the band `[0, f_s / 2]`, so the hypotheses of `PsdFloor.posSemidef_sub` hold together.
 * `Cslib.Electrical.WienerKhinchin.posSemidef_sub`: a spectral floor on `(0, f_s / 2]` is a
   covariance floor.
 * `Cslib.Electrical.PsdFloor.posSemidef_sub`: the same for a `Cslib.Electrical.PsdFloor` whose
@@ -170,27 +173,54 @@ theorem WienerKhinchin.posSemidef_sub {S : ℝ → ℝ} {fs s : ℝ} {K : Matrix
   rw [hx, dotProduct, ← h1, ← h4]
   exact h3.trans h2
 
-/-- **Band-limited white noise is a model.** The density `s ≥ 0` on `(0, fs / 2]` and `0`
+/-- **Band-limited white noise is a model.** The density `s ≥ 0` on `|f| ≤ fs / 2` and `0`
 elsewhere has the covariance `(s fs / 2) I` at the rate `fs > 0`: the samples are white. Then
-`K - (s fs / 2) I = 0`, so the floor of `WienerKhinchin.posSemidef_sub` is attained. -/
+`K - (s fs / 2) I = 0`, so the floor of `WienerKhinchin.posSemidef_sub` is attained. The band is
+even, so the density is also at least `s` on the band `[0, fs / 2]` of a `PsdFloor`, at `f = 0`
+included. -/
 theorem WienerKhinchin.bandLimited {s fs : ℝ} (hs : 0 ≤ s) (hfs : 0 < fs) :
-    WienerKhinchin ((Ioc 0 (fs / 2)).indicator fun _ => s) fs
+    WienerKhinchin ((Icc (-(fs / 2)) (fs / 2)).indicator fun _ => s) fs
       ((s * fs / 2) • (1 : Matrix (Fin d) (Fin d) ℝ)) where
   nonneg _ _ := indicator_nonneg (fun _ _ => hs) _
   integrableOn :=
-    ((integrableOn_const (by simp)).integrable_indicator measurableSet_Ioc).integrableOn
+    ((integrableOn_const (by simp)).integrable_indicator measurableSet_Icc).integrableOn
   cov i j := by
-    have h : ∫ f in Ici 0, (Ioc 0 (fs / 2)).indicator (fun _ => s) f *
+    have h : ∫ f in Ici 0, (Icc (-(fs / 2)) (fs / 2)).indicator (fun _ => s) f *
         cos (2 * π * f / fs * (((i : ℕ) : ℝ) - (j : ℕ))) = s * if i = j then fs / 2 else 0 := by
       let c : ℝ → ℝ := fun f => cos (2 * π * f / fs * (((i : ℕ) : ℝ) - (j : ℕ)))
-      rw [show (fun f => (Ioc 0 (fs / 2)).indicator (fun _ => s) f * c f) =
-          (Ioc 0 (fs / 2)).indicator (fun f => s * c f) from
-        funext fun f => by by_cases hf : f ∈ Ioc 0 (fs / 2) <;> simp [hf]]
-      rw [setIntegral_indicator measurableSet_Ioc,
-        inter_eq_right.2 (Ioc_subset_Ioi_self.trans Ioi_subset_Ici_self), integral_const_mul,
-        ← intervalIntegral.integral_of_le (by positivity), integral_cos_sample hfs]
+      rw [show (fun f => (Icc (-(fs / 2)) (fs / 2)).indicator (fun _ => s) f * c f) =
+          (Icc (-(fs / 2)) (fs / 2)).indicator (fun f => s * c f) from
+        funext fun f => by by_cases hf : f ∈ Icc (-(fs / 2)) (fs / 2) <;> simp [hf]]
+      have hI : Ici (0 : ℝ) ∩ Icc (-(fs / 2)) (fs / 2) = Icc 0 (fs / 2) := by
+        ext f
+        simp only [mem_inter_iff, mem_Ici, mem_Icc]
+        constructor
+        · rintro ⟨h0, -, h2⟩
+          exact ⟨h0, h2⟩
+        · rintro ⟨h0, h2⟩
+          exact ⟨h0, by linarith, h2⟩
+      rw [setIntegral_indicator measurableSet_Icc, hI, integral_Icc_eq_integral_Ioc,
+        integral_const_mul, ← intervalIntegral.integral_of_le (by positivity),
+        integral_cos_sample hfs]
     rw [h, Matrix.smul_apply, Matrix.one_apply, smul_eq_mul]
     split_ifs <;> ring
+
+/-- Band-limited white noise satisfies the floor of its level on `[0, fs / 2]` and the sampling
+model together, so the hypotheses of `PsdFloor.posSemidef_sub` (with `hlo` and `hhi`) hold at
+once. -/
+private example {d : ℕ} {b l : ℚ} (hb : 0 < b) (hl : 0 ≤ l) :
+    (⟨⟨0, some b⟩, l⟩ : PsdFloor).Holds
+        ((Icc (-((2 * b : ℚ) / 2 : ℝ)) ((2 * b : ℚ) / 2)).indicator fun _ => (l : ℝ)) ∧
+      WienerKhinchin (d := d)
+        ((Icc (-((2 * b : ℚ) / 2 : ℝ)) ((2 * b : ℚ) / 2)).indicator fun _ => (l : ℝ))
+        ((2 * b : ℚ) : ℝ) (((l : ℝ) * ((2 * b : ℚ) : ℝ) / 2) • 1) := by
+  refine ⟨fun f hf => ?_, WienerKhinchin.bandLimited (by exact_mod_cast hl)
+    (by exact_mod_cast mul_pos two_pos hb)⟩
+  have hf' : |f| ≤ ((2 * b : ℚ) : ℝ) / 2 := by
+    have := hf.2 b rfl
+    push_cast
+    linarith
+  rw [indicator_of_mem (abs_le.1 hf')]
 
 /-- **The covariance floor from a `PsdFloor`.** Under the sampling model at the rate `fs > 0`, if
 the density `S` satisfies the floor `F` and the band of `F` contains `[0, fs / 2]` (its lower edge
