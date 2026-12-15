@@ -9,8 +9,10 @@ module
 
 import CslibFrontier.Init
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Protocols.Threshold.AccountablePrivate
+import CslibFrontier.Crypto.Protocols.Threshold.AccountablePrivate -- shake: keep
+import CslibFrontier.Crypto.Protocols.Threshold.AccountablePrivate.Word
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -557,5 +559,175 @@ theorem randomized_victim_reduction_witness :
     by simp [Experiment.succProbability, Game.succProbability, hmul], ?_⟩
   simp only [Experiment.succProbability, Game.succProbability, hvf]
   rw [ENNReal.toNNReal_div, ENNReal.toNNReal_ofNat, ENNReal.toNNReal_ofNat]
+
+section WordConcrete
+
+open Cslib.Probability Turing.MultiTapeTM
+open scoped NNReal
+
+private def framableWordATS : WordAccountableScheme where
+  numParties _ := 3
+  threshold _ := 2
+  keyGen _ := pure ([], [], [[], [], []])
+  signShare _ _ _ := pure []
+  verify _ _ _ _ := true
+  combine _ _ _ _ := .signature []
+  trace _ _ _ _ := some [0, 1]
+
+private def framableWordStaticForger : WordStaticForger where
+  choose _ := pure ([], [])
+  forge _ raw :=
+    match decStaticForgeInput.decode raw with
+    | some _ =>
+      (fun _ => ([], [])) <$> (List.take 1 <$> ProbOracleComp.query ((), ([] : List Bool)))
+    | none => pure ([], [])
+
+private def framableWordStaticForger0 : WordStaticForger where
+  choose _ := pure ([], [])
+  forge _ raw :=
+    match decStaticForgeInput.decode raw with
+    | some _ => pure ([], [])
+    | none => pure ([], [])
+
+private theorem isPPT_framableWordStaticForger : framableWordStaticForger.IsPPT := by
+  constructor
+  · dsimp only [framableWordStaticForger]
+    realize_ppt
+  · dsimp only [IsOraclePPT, framableWordStaticForger]
+    have hq :
+        IsOraclePPTOn (encProd (encProd encUnary encBits) encStaticForgeInput) encBits
+          fun _ => List.take 1 <$>
+            ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+              ((), ([] : List Bool)) :=
+      IsOraclePPTOn.query_take () (by realize_ppt) (by realize_ppt)
+    have _ := decStaticForgeInput.computable
+    option_match_to_elim
+    realize_ppt
+
+private theorem isPPT_framableWordStaticForger0 : framableWordStaticForger0.IsPPT := by
+  constructor
+  · dsimp only [framableWordStaticForger0]
+    realize_ppt
+  · dsimp only [IsOraclePPT, framableWordStaticForger0]
+    have _ := decStaticForgeInput.computable
+    option_match_to_elim
+    realize_ppt
+
+private def framableWordVictimAdv : WordVictimFramingAdversary where
+  choose _ := pure (0, [])
+  forge _ raw :=
+    match decStaticForgeInput.decode raw with
+    | some _ => pure ([], [])
+    | none => pure ([], [])
+
+private theorem isPPT_framableWordVictimAdv : framableWordVictimAdv.IsPPT := by
+  constructor
+  · dsimp only [framableWordVictimAdv]
+    realize_ppt
+  · dsimp only [IsOraclePPT, framableWordVictimAdv]
+    have _ := decStaticForgeInput.computable
+    option_match_to_elim
+    realize_ppt
+
+private theorem not_wordVictimFramingSecure_framableWordATS :
+    ¬ framableWordATS.VictimFramingSecure := by
+  intro hsec
+  have hneg := hsec framableWordVictimAdv isPPT_framableWordVictimAdv
+  have h1 : ∀ n,
+      (framableWordATS.wordVictimFramingGame framableWordVictimAdv n).succProbability = 1 := by
+    intro n
+    have hev : ProbComp.eval (framableWordATS.wordVictimFramingGame framableWordVictimAdv n) =
+        PMF.pure true := by
+      dsimp only [WordAccountableScheme.wordVictimFramingGame, framableWordATS,
+        framableWordVictimAdv]
+      simp only [Nat.reduceLT, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+        decStaticForgeInput.decode_enc, OracleComp.interpret_pure, StateT.run_pure,
+        List.not_mem_nil, decide_false, Bool.not_false, List.contains_eq_mem, List.mem_cons,
+        zero_ne_one, or_false, decide_true, Bool.and_self]
+    simp only [Experiment.succProbability, Game.succProbability, hev, PMF.pure_apply, ↓reduceIte,
+      ENNReal.toNNReal_one]
+  have heq : (fun n => Game.advantage
+      (ProbComp.eval (framableWordATS.wordVictimFramingGame framableWordVictimAdv n))
+      (PMF.pure false)) = fun _ => (1 : ℝ≥0) := by
+    funext n
+    simp only [Game.advantage, Game.succProbability, h1 n, PMF.pure_apply, Bool.true_eq_false,
+      ↓reduceIte, ENNReal.toNNReal_zero]
+    norm_num
+  rw [heq] at hneg
+  exact not_negligible_const one_ne_zero hneg
+
+private theorem not_wordThresholdStaticEUFCMA_framableWordATS :
+    ¬ framableWordATS.ThresholdStaticEUFCMA := by
+  intro hsec
+  have hneg := hsec framableWordStaticForger0 isPPT_framableWordStaticForger0
+  have h1 : ∀ n,
+      (framableWordATS.wordThresholdEufCmaGame framableWordStaticForger0 n).succProbability =
+        1 := by
+    intro n
+    have hev :
+        ProbComp.eval (framableWordATS.wordThresholdEufCmaGame framableWordStaticForger0 n) =
+          PMF.pure true := by
+      dsimp only [WordAccountableScheme.wordThresholdEufCmaGame, framableWordATS,
+        framableWordStaticForger0]
+      simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+        decStaticForgeInput.decode_enc, OracleComp.interpret_pure, StateT.run_pure,
+        wordCorruptFinset, wordQueriedHonestFinset, List.toFinset_nil, Finset.card_empty,
+        List.filterMap_nil, zero_add, Nat.reduceLT, decide_true, Bool.and_self]
+    simp only [Experiment.succProbability, Game.succProbability, hev, PMF.pure_apply, ↓reduceIte,
+      ENNReal.toNNReal_one]
+  have heq : (fun n => Game.advantage
+      (ProbComp.eval (framableWordATS.wordThresholdEufCmaGame framableWordStaticForger0 n))
+      (PMF.pure false)) = fun _ => (1 : ℝ≥0) := by
+    funext n
+    simp only [Game.advantage, Game.succProbability, h1 n, PMF.pure_apply, Bool.true_eq_false,
+      ↓reduceIte, ENNReal.toNNReal_zero]
+    norm_num
+  rw [heq] at hneg
+  exact not_negligible_const one_ne_zero hneg
+
+example :
+    (wordToVictimFraming framableWordATS (fun _ _ => 4) framableWordStaticForger).IsPPT ∧
+    (∀ n,
+      let _ : Nonempty (Fin (framableWordATS.numParties n)) :=
+        ⟨⟨0, show 0 < 3 from by decide⟩⟩
+      (dyadicSize (framableWordATS.numParties n) : ℝ) *
+        (framableWordATS.wordVictimFramingGame
+          (wordToVictimFraming framableWordATS
+            (fun _ _ => 4) framableWordStaticForger) n).succProbability =
+      (framableWordATS.numParties n : ℝ) *
+        (victimFramingExperiment (framableWordATS.toAccountableScheme n)
+          (toVictimFraming (framableWordATS.toAccountableScheme n).toScheme
+            (framableWordStaticForger.toTyped framableWordATS n))).succProbability) ∧
+    (framableWordATS.VictimFramingSecure → framableWordATS.ThresholdStaticEUFCMA) := by
+  have hN : ComputableInPolyTime framableWordATS.numParties encUnary encUnary := by
+    dsimp only [framableWordATS]
+    realize_ppt
+  have hcap : ComputableInPolyTime (fun _ : ℕ × ℕ => 4) (encProd encUnary encUnary) encUnary := by
+    realize_ppt
+  have hkey : IsPPTOn encUnary (encProd encBits (encProd encBits (encList encBits)))
+      framableWordATS.keyGen := by
+    dsimp only [framableWordATS]
+    realize_ppt
+  have hsign : IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
+      fun p => framableWordATS.signShare p.1 p.2.1 p.2.2 := by
+    dsimp only [framableWordATS]
+    realize_ppt
+  have hsound : ∀ n, (framableWordATS.toAccountableScheme n).TraceSound := by
+    intro n vk pkc sk _ m sig _
+    refine ⟨Finset.univ.filter fun i : Fin 3 => i.val ∈ [0, 1], rfl, ?_⟩
+    exact show 2 ≤ (Finset.univ.filter fun i : Fin 3 => i.val ∈ [0, 1]).card from by decide
+  refine ⟨isPPT_wordToVictimFraming hN hcap hsign isPPT_framableWordStaticForger, fun n => ?_, ?_⟩
+  · intro _
+    refine succProbability_wordVictimFraming_eq_mul_toVictimFraming framableWordATS
+      (fun _ _ => 4) framableWordStaticForger n ?_
+    intro vk pkc skList _ v m σ hσ
+    simp only [framableWordATS, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hσ
+    subst hσ
+    exact show ((encOption encBits) (some [])).length ≤ 4 from by decide
+  · exact WordAccountableScheme.VictimFramingSecure.thresholdStaticEUFCMA
+      (fun n => show 0 < framableWordATS.numParties n from by dsimp only [framableWordATS]; decide)
+      hN hkey hsign hsound
+
+end WordConcrete
 
 end CslibFrontierTests.Crypto.ThresholdAccountablePrivate

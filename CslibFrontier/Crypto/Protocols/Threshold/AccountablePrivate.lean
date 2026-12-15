@@ -73,8 +73,11 @@ pp. 952–957), noting the following deviations from the source text:
   `succProbability_thresholdEufCma_le_multiVictim`, and
   `succProbability_thresholdEufCma_le_card_mul` are intermediate concrete reduction steps connecting
   Attack Game 22.9 (`thresholdEufCmaExperiment`) and multi-victim framing to Attack Game 22.3
-  (`victimFramingExperiment`); no open-`Admissible` asymptotic closure theorem is stated here, and
-  `IsOraclePPT` efficiency certificates for `toVictimFraming` are tracked in `#5293` / `#5684`.
+  (`victimFramingExperiment`); their uniform strict-PPT word-level companion
+  (`WordAccountableScheme`, `wordToVictimFraming`, `isPPT_wordToVictimFraming`,
+  `succProbability_wordVictimFraming_eq_mul_toVictimFraming`, and asymptotic closure
+  `WordAccountableScheme.VictimFramingSecure.thresholdStaticEUFCMA`) is formalized in
+  `CslibFrontier/Crypto/Protocols/Threshold/AccountablePrivate/Word.lean`.
 * The quantitative `≥ 3 / 4` ATS-vs.-PTS separation (`ptsAdvantage_traceSubsetAdversary_ge`,
   `not_fixedParamsPrivate_of_coalition_pair`, `not_fixedParamsPrivate_of_threshold`) is original
   (formalizing the informal tension between accountability and privacy discussed in
