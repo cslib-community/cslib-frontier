@@ -62,9 +62,12 @@ without duplicating linear secret-sharing machinery.
 * **Small-characteristic boundary:** Over any commutative semiring of positive characteristic `p`,
   `birkhoffShare_eq_zero_of_charP` shows that every derivative order `d ≥ p` maps every polynomial
   identically to `0`.
-* **Elsewhere:** General Pólya sufficiency is proved over `ℝ` in `Hierarchical/Polya.lean` and over
-  large prime fields in `Hierarchical/PrimeField.lean`; polynomial-time sharing and reconstruction
-  are certified in `Hierarchical/Efficiency.lean`.
+* **Elsewhere:** General Pólya sufficiency is proved over `ℝ` in
+  `CslibFrontier.Crypto.Protocols.SecretSharing.Hierarchical.Polya`
+  and over large prime fields in
+  `CslibFrontier.Crypto.Protocols.SecretSharing.Hierarchical.PrimeField`;
+  polynomial-time sharing and reconstruction are certified in
+  `CslibFrontier.Crypto.Protocols.SecretSharing.Hierarchical.Efficiency`.
 * **Out of scope:** Fixed-arity determinant formulas (small concrete examples are checked in the
   test suite), conjunctive hierarchical sharing, dynamic/proactive resharing, and verifiable
   sharing.

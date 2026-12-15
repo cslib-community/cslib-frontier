@@ -29,8 +29,10 @@ minimal-violation kernel-polynomial rejection step, real Birkhoff matrix nonsing
 exact `MonotoneSpanProgram` acceptance characterization over `ℝ`. Because Tassa's scheme operates
 over a finite prime field `GF(p)`, the results here are intermediate steps (not a registered cited
 headline); finite-field prime-threshold determinant bounds and `AccessScheme` / `PMF` privacy
-bridges are in `Hierarchical/PrimeField.lean`, and sharing/reconstruction efficiency certificates
-in `Hierarchical/Efficiency.lean`.
+bridges are in
+`CslibFrontier.Crypto.Protocols.SecretSharing.Hierarchical.PrimeField`,
+and sharing/reconstruction efficiency certificates in
+`CslibFrontier.Crypto.Protocols.SecretSharing.Hierarchical.Efficiency`.
 
 ## Main definitions
 
