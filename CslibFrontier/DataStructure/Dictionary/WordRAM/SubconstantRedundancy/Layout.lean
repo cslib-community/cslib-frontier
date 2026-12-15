@@ -7,45 +7,48 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeModel
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsProbe
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageWait
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Space
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Bounds
 import CslibFrontier.Tactic.Realize
-import Mathlib.Tactic.Ring
 
 /-!
 # Unified Bitstream Layout, Split-Leaf Helpers, and `TreeMemRep` Invariant
 
-Assembles the runtime `TreeLayout` (`TreeDepthLayout`, `TreeWorkLayout`, `RootForestEnv`,
-`MinimapEnv`, `MinimapReplaceLayout`, `LeafSpillParams`, `DfsEnv`), base relocation
-(`relocateTreeLayout`), split-leaf header `Memory.Prog` helpers (`leafSubBitOffGenProg`,
-`stageLeafHdrGenProg`, `commitLeafHdrGenProg`), and the full-tree Word-RAM representation
-invariant (`SplitLeafRep`, `TreeMemRep`) for the multi-level subconstant-redundancy dictionary
-toward `#5349` ([LiLiangYuZhou2024, Section 5]).
+Intermediate original formalization infrastructure toward `#5349`
+([LiLiangYuZhou2024], `arXiv:2310.20536v1`, Section 5). Assembles the runtime `TreeLayout`
+(`TreeDepthLayout`, `TreeWorkLayout`, `RootForestEnv`, `MinimapEnv`, `MinimapReplaceLayout`,
+`LeafSpillParams`, `DfsEnv`), base relocation (`relocateTreeLayout`), split-leaf header
+`Memory.Prog` helpers (`leafSubBitOffGenProg`, `stageLeafHdrGenProg`, `commitLeafHdrGenProg`), and
+the full-tree Word-RAM representation invariant (`SplitLeafRep`, `TreeMemRep`):
 
 1. **Per-level offset schedule**: defines `seedBaseOffOf`, `waitBaseOffOf`, `metaBaseOffOf`, and
    `canonicalLayoutOffsets` matching `LevelDescTableRep` and `Layout.Schedule`.
 2. **Relocatable `TreeLayout`**: bundles the `92`-word `WordEncoding` record (`TreeDepthLayout`
    with `16` fields, `TreeWorkLayout` with `20` fields, and `TreeLayout` with `7` sub-records)
    and proves `relocateTreeLayout_canonical`.
-3. **`O(1)` split-leaf header helpers**: computes `leafSubBitOff` (`sub3BaseOff` when
-   `3 ≤ depth`, `leafSub2BaseOff` otherwise) and verifies `Realizes .exact` for
-   `leafSubBitOffGenProg`, `stageLeafHdrGenProg`, and `commitLeafHdrGenProg`.
+3. **Constant-cost split-leaf header helpers**: computes `leafSubBitOff` (`sub3BaseOff` when
+   `3 ≤ depth`, `leafSub2BaseOff` otherwise) and proves `Memory.FramedTriple` (`memoryCost` `0`,
+   `10`, and `12`), `SplitLeafRep` ↔ `LeafMinimapRep` transport, and `Realizes .exact`
+   certificates for `leafSubBitOffGenProg`, `stageLeafHdrGenProg`, and `commitLeafHdrGenProg`.
 4. **Full-tree representation invariant**: couples `ClmulTabRep`, `extractScheme`,
    `MinimapTablesRep`, `MinimapTransRep`, `ChooseTabRep`, `LevelDescTableRep`, `DfsLookupTabRep`,
    `Sub3SubtreeMatches`, `RootStorageRep`, `InnerTableRep`, `WaitingListRep`, `SplitLeafRep`,
    sentinel count (`bitOffset = 0`), and pad-cardinality flag (`bitOffset = sentCountBits`) into
    `TreeMemRep`.
 
+Deferred to follow-up `#5349` modules: the `92`-word `Fits w` lemma for `canonicalTreeLayout`,
+region containment/disjointness, `TreeMemRep` congruence/inhabitation, and downstream
+`subroutineCode`.
+
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.seedBaseOffOf`,
   `waitBaseOffOf`, `metaBaseOffOf`, `canonicalLayoutOffsets`: per-level hash-seed, waiting-list,
   and inner-metadata offsets.
-* `TreeDepthLayout`, `TreeWorkLayout`, `TreeLayout`, `canonicalTreeLayout`, `relocateTreeLayout`:
-  unified `92`-word runtime layout record and `base`-relocation map.
+* `TreeDepthLayout`, `encTreeDepthLayout`, `TreeWorkLayout`, `encTreeWorkLayout`, `TreeLayout`,
+  `encTreeLayout`, `canonicalTreeLayout`, `relocateTreeLayout`: unified `92`-word runtime layout
+  record, faithful encodings, and `base`-relocation map.
 * `leafSubBitOff`, `leafSpillHdrBitOff`, `leafSlotsBitOff`, `leafSubBitOffGenProg`,
   `LeafSubBitOffPre`, `stageLeafHdrGenProg`, `commitLeafHdrGenProg`, `StageLeafHdrPre`,
   `CommitLeafHdrPre`: split leaf-header bit offsets and parameter-free staging/commit programs.
@@ -54,14 +57,22 @@ toward `#5349` ([LiLiangYuZhou2024, Section 5]).
 
 ## Main results
 
-* `relocateTreeLayout_canonical`: relocating `canonicalTreeLayout h w 0` by `base` yields
-  `canonicalTreeLayout h w base`.
-* `leafSubBitOffGenProg_eq`, `stageLeafHdrGenProg_eq`, `commitLeafHdrGenProg_eq`: unfolding
-  equations for the split-leaf header programs.
-* `realizes_leafSubBitOffGen`, `clientState_leafSubBitOffGenProg`,
-  `clientResult_leafSubBitOffGenProg`, `realizes_stageLeafHdrGen`,
-  `realizes_commitLeafHdrGen`: exact Word-RAM realization certificates for split-leaf header
-  addressing, staging, and commit.
+* `leafSubBitOffGenProg_framedTriple`, `stageLeafHdrGenProg_framedTriple`,
+  `stageLeafHdrGenProg_splitToMinimap_framedTriple`, `commitLeafHdrGenProg_framedTriple`,
+  `commitLeafHdrGenProg_minimapToSplit_framedTriple`: framed Word-RAM `Memory.FramedTriple`
+  specifications (costs `0`, `10`, and `12`) and `SplitLeafRep` ↔ `LeafMinimapRep` header
+  transport.
+* `realizes_leafSubBitOffGen`, `realizes_stageLeafHdrGen`, `realizes_commitLeafHdrGen`:
+  uniform parameter-free `Realizes .exact` certificates for split-leaf header addressing, staging,
+  and commit.
+
+## Implementation notes
+
+* `relocateTreeLayout_canonical`, `leafSubBitOffGenProg_eq_pure`,
+  `memoryCost_leafSubBitOffGenProg`, `clientState_leafSubBitOffGenProg`,
+  `clientResult_leafSubBitOffGenProg`, `memoryCost_stageLeafHdrGenProg`, and
+  `memoryCost_commitLeafHdrGenProg` provide base-relocation rewriting and `Memory.spec 0`
+  reduction/cost equations for downstream modules.
 
 ## References
 
@@ -74,7 +85,7 @@ public section
 namespace Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout
 
 open Cslib.WordRAM Cslib.WordRAM.Realization
-open Cslib.DataStructure Cslib.DataStructure.Memory
+open Cslib.DataStructure
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
@@ -91,7 +102,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSpillover
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RouterEvalProg
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SchemeSampler
-open Finset
 open scoped BigOperators
 
 /-! ## Section 1: Per-Level Offset Schedule and `LayoutOffsets` -/
@@ -119,7 +129,7 @@ open scoped BigOperators
 
 /-! ## Section 2: `TreeLayout` and `relocateTreeLayout` -/
 
-/-- Depth-level and Part-A/Part-B boundary offsets bundled into `16` machine words. -/
+/-- Depth-level and layout boundary offsets bundled into `16` machine words. -/
 structure TreeDepthLayout where
   /-- Key universe `P.univ`. -/
   univ : ℕ
@@ -165,7 +175,7 @@ word_enc_structure encTreeDepthLayout : TreeDepthLayout where
 
 instance : WordEncoding TreeDepthLayout := ⟨16, encTreeDepthLayout⟩
 
-/-- Workspace and relocation word-offset scalars bundled into `20` machine words. -/
+/-- Workspace, leaf bit-width, and relocation scalars bundled into `20` machine words. -/
 structure TreeWorkLayout where
   /-- Leaf ID-compressor seed bit width. -/
   idSeedBitsDepth : ℕ
@@ -247,9 +257,11 @@ word_enc_structure encTreeLayout : TreeLayout where
 instance : WordEncoding TreeLayout := ⟨92, encTreeLayout⟩
 
 /-- Canonical `TreeLayout` for `h : ValidRegime ...` at word width `w` and allocation base `base`.
-At `base = 0`, every encoded word fits in `< 2 ^ w`, allowing `subroutineCode` to load
-`canonicalTreeLayout h w 0` and relocate base addresses via `relocateTreeLayout`. -/
-@[expose] noncomputable def canonicalTreeLayout {U V n R p_min q_min p_max q_max : ℕ}
+When `U < 2 ^ w` and `V < 2 ^ w` (strict inequalities, since `dl.univ = U` and `sp.valBound = V`
+are encoded directly via `wordWords`), the encoded words fit in `< 2 ^ w` for downstream
+`subroutineCode` base relocation via `relocateTreeLayout` (both the `92`-word `Fits w` lemma and
+`subroutineCode` are deferred to `#5349`). -/
+@[expose] def canonicalTreeLayout {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (w base : ℕ) : TreeLayout :=
   let P := canonicalSchedule h
   let sw := scratchWords P w
@@ -382,7 +394,7 @@ theorem relocateTreeLayout_canonical {U V n R p_min q_min p_max q_max : ℕ}
   dsimp only [relocateTreeLayout, canonicalTreeLayout, canonicalRootForestEnv,
     canonicalMinimapEnv, canonicalMinimapReplaceLayout, mkCanonicalDfsEnv, mkCanonicalScalars]
 
-/-! ## Section 3: Split-Leaf Bit Offsets and `O(1)` Header Staging/Commit Programs -/
+/-! ## Section 3: Split-Leaf Bit Offsets and Header Staging/Commit Programs -/
 
 /-- Authoritative bit offset of leaf `u`'s `leafSubBits`-bit `subsetEquiv` index: inside
 `sub3BaseOff` when `3 ≤ depth`, or inside `leafSub2BaseOff` when `depth < 3`. -/
@@ -418,19 +430,24 @@ def leafSubBitOffGenProg : TreeLayout × ℕ → Memory.Prog ℕ
       pure (tl.dfs.sub3BaseOff + u3 * tl.dfs.sub3TotalBits + tl.dl.sub3RelOffDepth +
         vRel * nodeBits + tl.wl.idSeedBitsDepth)
 
-/-- Unfolding equation for `leafSubBitOffGenProg`. -/
-theorem leafSubBitOffGenProg_eq (tl : TreeLayout) (u : ℕ) :
-    leafSubBitOffGenProg (tl, u) =
-      (if tl.dfs.depth < 3 then
-        pure (tl.dl.leafSub2BaseOff + u * tl.mmRep.subBits)
-      else
-        let cb3d := tl.dl.cumBranchBitsDepth - tl.dfs.cumBranchBits3
-        let u3 := u >>> cb3d
-        let vRel := u &&& ((1 <<< cb3d) - 1)
-        let nodeBits := tl.wl.idSeedBitsDepth + tl.mmRep.subBits
-        pure (tl.dfs.sub3BaseOff + u3 * tl.dfs.sub3TotalBits + tl.dl.sub3RelOffDepth +
-          vRel * nodeBits + tl.wl.idSeedBitsDepth)) := by
-  rfl
+/-- Propositional reduction of `leafSubBitOffGenProg (tl, u)` to `pure (leafSubBitOff tl u)`. -/
+theorem leafSubBitOffGenProg_eq_pure (tl : TreeLayout) (u : ℕ) :
+    leafSubBitOffGenProg (tl, u) = pure (leafSubBitOff tl u) := by
+  dsimp only [leafSubBitOffGenProg, leafSubBitOff]
+  rw [Nat.one_shiftLeft]
+  split_ifs <;> rfl
+
+/-- `leafSubBitOffGenProg` issues `0` memory operations. -/
+theorem memoryCost_leafSubBitOffGenProg (tl : TreeLayout) (u : ℕ) (s : Memory.State) :
+    memoryCost (leafSubBitOffGenProg (tl, u)) s = 0 :=
+  leafSubBitOffGenProg_eq_pure tl u ▸ rfl
+
+/-- `Memory.FramedTriple` specification for `leafSubBitOffGenProg` (cost `0`, empty frame). -/
+theorem leafSubBitOffGenProg_framedTriple {w : ℕ} (tl : TreeLayout) (u : ℕ) (s : Memory.State) :
+    Memory.FramedTriple w s (leafSubBitOffGenProg (tl, u)) 0 ∅ fun r t =>
+      r = leafSubBitOff tl u ∧ t = s := by
+  rw [leafSubBitOffGenProg_eq_pure]
+  exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
 
 /-- Safety domain for `leafSubBitOffGenProg`. -/
 @[expose] def LeafSubBitOffPre (w : ℕ) : TreeLayout × ℕ → Memory.State → Prop
@@ -467,8 +484,8 @@ theorem realizes_leafSubBitOffGen :
       omega
     · obtain ⟨_, hcb_w, hnode_fit, hfit_out⟩ := hge3 hcond
       have hsh : 1 <<< (tl.dl.cumBranchBitsDepth - tl.dfs.cumBranchBits3) =
-          2 ^ (tl.dl.cumBranchBitsDepth - tl.dfs.cumBranchBits3) := by
-        rw [Nat.shiftLeft_eq, one_mul]
+          2 ^ (tl.dl.cumBranchBitsDepth - tl.dfs.cumBranchBits3) :=
+        Nat.one_shiftLeft _
       have hpow_pos : 1 ≤ 2 ^ (tl.dl.cumBranchBitsDepth - tl.dfs.cumBranchBits3) :=
         Nat.one_le_two_pow
       have hpow_lt : 2 ^ (tl.dl.cumBranchBitsDepth - tl.dfs.cumBranchBits3) < 2 ^ w :=
@@ -482,19 +499,13 @@ theorem realizes_leafSubBitOffGen :
 theorem clientState_leafSubBitOffGenProg (d : TreeLayout × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (leafSubBitOffGenProg d) = s := by
   rcases d with ⟨tl, u⟩
-  dsimp only [leafSubBitOffGenProg]
-  split_ifs
-  · rfl
-  · rfl
+  exact leafSubBitOffGenProg_eq_pure tl u ▸ rfl
 
 /-- `leafSubBitOffGenProg` returns `leafSubBitOff tl u`. -/
 @[simp]
 theorem clientResult_leafSubBitOffGenProg (tl : TreeLayout) (u : ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (leafSubBitOffGenProg (tl, u)) = leafSubBitOff tl u := by
-  dsimp only [leafSubBitOffGenProg, leafSubBitOff]
-  split_ifs
-  · rfl
-  · rw [StateTransitionSpec.clientResult_pure, Nat.shiftLeft_eq, one_mul]
+    (Memory.spec 0).clientResult s (leafSubBitOffGenProg (tl, u)) = leafSubBitOff tl u :=
+  leafSubBitOffGenProg_eq_pure tl u ▸ StateTransitionSpec.clientResult_pure _ _
 
 /-- Stage leaf `u`'s split `(subIdx, spillIdx)` header into `tl.wl.workTmpHdrOff` (`3` bitstream
 reads and `1` bitstream write; `memoryCost = 10`). -/
@@ -510,20 +521,43 @@ def stageLeafHdrGenProg : TreeLayout × ℕ → Memory.Prog Unit
     let hdr := spillIdx + kPowN * subIdx
     writeBitsAtGenProg (⟨tl.mm.streamBase, tl.wl.workTmpHdrOff, tl.mm.hdrBits, tl.mm.w⟩, hdr)
 
-/-- Unfolding equation for `stageLeafHdrGenProg`. -/
-theorem stageLeafHdrGenProg_eq (tl : TreeLayout) (u : ℕ) :
-    stageLeafHdrGenProg (tl, u) = (do
-      let subOff ← leafSubBitOffGenProg (tl, u)
-      let subIdx ← readBitsAtGenProg ⟨tl.mm.streamBase, subOff, tl.mmRep.subBits, tl.mm.w⟩
-      let spOff := tl.dl.leafSpillHdrBaseOff + u * tl.dl.leafSpillHdrBits
-      let spillIdx ← readBitsAtGenProg ⟨tl.mm.streamBase, spOff, tl.dl.leafSpillHdrBits, tl.mm.w⟩
-      let kPowN ← readBitsAtGenProg
-        ⟨tl.mm.streamBase, tl.mm.mmTabBitOff + tl.mm.nLeaf * tl.mm.hdrBits,
-          tl.mm.hdrBits, tl.mm.w⟩
-      let hdr := spillIdx + kPowN * subIdx
-      writeBitsAtGenProg
-        (⟨tl.mm.streamBase, tl.wl.workTmpHdrOff, tl.mm.hdrBits, tl.mm.w⟩, hdr)) := by
-  rfl
+/-- `stageLeafHdrGenProg` issues `10` memory operations (`3` bitstream reads and `1` bitstream
+write). -/
+theorem memoryCost_stageLeafHdrGenProg (tl : TreeLayout) (u : ℕ) (s : Memory.State) :
+    memoryCost (stageLeafHdrGenProg (tl, u)) s = 10 := by
+  dsimp only [stageLeafHdrGenProg]
+  rw [leafSubBitOffGenProg_eq_pure, pure_bind, memoryCost_bind', memoryCost_readBitsAtGenProg,
+    memoryCost_bind', memoryCost_readBitsAtGenProg, memoryCost_bind',
+    memoryCost_readBitsAtGenProg, memoryCost_writeBitsAtGenProg]
+
+/-- `Memory.FramedTriple` specification for `stageLeafHdrGenProg` (cost `10`, confined to
+`[tl.mm.streamBase, tl.mm.streamBase + packedWords totalBits 1 w)`). -/
+theorem stageLeafHdrGenProg_framedTriple {w totalBits : ℕ} {tl : TreeLayout} {u : ℕ}
+    {s : Memory.State} (hw_eq : tl.mm.w = w) (hwf : Memory.WellFormed w s)
+    (hhb_w : tl.mm.hdrBits ≤ w) (hsub_bd : leafSubBitOff tl u < totalBits)
+    (hsp_bd : leafSpillHdrBitOff tl u < totalBits)
+    (htab_bd : tl.mm.mmTabBitOff + tl.mm.nLeaf * tl.mm.hdrBits < totalBits)
+    (htmp_bd : tl.wl.workTmpHdrOff < totalBits)
+    (hfr : tl.mm.streamBase + packedWords totalBits 1 w ≤ s.frontier) :
+    let subIdx := readBitsAt tl.mm.streamBase (leafSubBitOff tl u) tl.mmRep.subBits w s.mem
+    let spillIdx := readBitsAt tl.mm.streamBase (leafSpillHdrBitOff tl u) tl.dl.leafSpillHdrBits
+      w s.mem
+    let kPowN := readBitsAt tl.mm.streamBase (tl.mm.mmTabBitOff + tl.mm.nLeaf * tl.mm.hdrBits)
+      tl.mm.hdrBits w s.mem
+    Memory.FramedTriple w s (stageLeafHdrGenProg (tl, u)) 10
+      (Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords totalBits 1 w)) fun _ t =>
+      t = { mem := writeBitsAt tl.mm.streamBase tl.wl.workTmpHdrOff tl.mm.hdrBits w s.mem
+              (spillIdx + kPowN * subIdx),
+            frontier := s.frontier } := by
+  subst hw_eq
+  have hw_pos : 0 < tl.mm.w := pos_of_packedWords_le hwf hfr
+  dsimp only [stageLeafHdrGenProg]
+  rw [leafSubBitOffGenProg_eq_pure, pure_bind]
+  change Memory.FramedTriple tl.mm.w s _ (2 + (2 + (2 + 4))) _ _
+  refine readBitsAtGenProg_framedTriple_bind hw_pos _ _ _ hsub_bd hfr ?_
+  refine readBitsAtGenProg_framedTriple_bind hw_pos _ _ _ hsp_bd hfr ?_
+  refine readBitsAtGenProg_framedTriple_bind hw_pos _ _ _ htab_bd hfr ?_
+  exact (writeBitsAtGenProg_framedTriple_unit hhb_w htmp_bd hwf hfr).mono le_rfl fun _ _ h => h.2
 
 /-- Commit `hdr` from `tl.wl.workTmpHdrOff` back into leaf `u`'s split `(subIdx, spillIdx)` header
 (automatically updating `sub3BaseOff` when `3 ≤ depth`; `2` bitstream reads and `2` bitstream
@@ -542,22 +576,48 @@ def commitLeafHdrGenProg : TreeLayout × ℕ → Memory.Prog Unit
     let spOff := tl.dl.leafSpillHdrBaseOff + u * tl.dl.leafSpillHdrBits
     writeBitsAtGenProg (⟨tl.mm.streamBase, spOff, tl.dl.leafSpillHdrBits, tl.mm.w⟩, spillIdx)
 
-/-- Unfolding equation for `commitLeafHdrGenProg`. -/
-theorem commitLeafHdrGenProg_eq (tl : TreeLayout) (u : ℕ) :
-    commitLeafHdrGenProg (tl, u) = (do
-      let subOff ← leafSubBitOffGenProg (tl, u)
-      let hdr ← readBitsAtGenProg
-        ⟨tl.mm.streamBase, tl.wl.workTmpHdrOff, tl.mm.hdrBits, tl.mm.w⟩
-      let kPowN ← readBitsAtGenProg
-        ⟨tl.mm.streamBase, tl.mm.mmTabBitOff + tl.mm.nLeaf * tl.mm.hdrBits,
-          tl.mm.hdrBits, tl.mm.w⟩
-      let subIdx := hdr / kPowN
-      let spillIdx := hdr % kPowN
-      writeBitsAtGenProg (⟨tl.mm.streamBase, subOff, tl.mmRep.subBits, tl.mm.w⟩, subIdx)
-      let spOff := tl.dl.leafSpillHdrBaseOff + u * tl.dl.leafSpillHdrBits
-      writeBitsAtGenProg
-        (⟨tl.mm.streamBase, spOff, tl.dl.leafSpillHdrBits, tl.mm.w⟩, spillIdx)) := by
-  rfl
+/-- `commitLeafHdrGenProg` issues `12` memory operations (`2` bitstream reads and `2` bitstream
+writes). -/
+theorem memoryCost_commitLeafHdrGenProg (tl : TreeLayout) (u : ℕ) (s : Memory.State) :
+    memoryCost (commitLeafHdrGenProg (tl, u)) s = 12 := by
+  dsimp only [commitLeafHdrGenProg]
+  rw [leafSubBitOffGenProg_eq_pure, pure_bind, memoryCost_bind', memoryCost_readBitsAtGenProg,
+    memoryCost_bind', memoryCost_readBitsAtGenProg, memoryCost_bind',
+    memoryCost_writeBitsAtGenProg, memoryCost_writeBitsAtGenProg]
+
+/-- `Memory.FramedTriple` specification for `commitLeafHdrGenProg` (cost `12`, confined to
+`[tl.mm.streamBase, tl.mm.streamBase + packedWords totalBits 1 w)`). -/
+theorem commitLeafHdrGenProg_framedTriple {w totalBits : ℕ} {tl : TreeLayout} {u : ℕ}
+    {s : Memory.State} (hw_eq : tl.mm.w = w) (hwf : Memory.WellFormed w s)
+    (hsb_w : tl.mmRep.subBits ≤ w) (hsp_w : tl.dl.leafSpillHdrBits ≤ w)
+    (hsub_bd : leafSubBitOff tl u < totalBits)
+    (hsp_bd : leafSpillHdrBitOff tl u < totalBits)
+    (htab_bd : tl.mm.mmTabBitOff + tl.mm.nLeaf * tl.mm.hdrBits < totalBits)
+    (htmp_bd : tl.wl.workTmpHdrOff < totalBits)
+    (hfr : tl.mm.streamBase + packedWords totalBits 1 w ≤ s.frontier) :
+    let hdr := readBitsAt tl.mm.streamBase tl.wl.workTmpHdrOff tl.mm.hdrBits w s.mem
+    let kPowN := readBitsAt tl.mm.streamBase (tl.mm.mmTabBitOff + tl.mm.nLeaf * tl.mm.hdrBits)
+      tl.mm.hdrBits w s.mem
+    Memory.FramedTriple w s (commitLeafHdrGenProg (tl, u)) 12
+      (Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords totalBits 1 w)) fun _ t =>
+      t =
+        { mem := writeBitsAt tl.mm.streamBase (leafSpillHdrBitOff tl u) tl.dl.leafSpillHdrBits w
+            (writeBitsAt tl.mm.streamBase (leafSubBitOff tl u) tl.mmRep.subBits w s.mem
+              (hdr / kPowN))
+            (hdr % kPowN),
+          frontier := s.frontier } := by
+  subst hw_eq
+  have hw_pos : 0 < tl.mm.w := pos_of_packedWords_le hwf hfr
+  dsimp only [commitLeafHdrGenProg]
+  rw [leafSubBitOffGenProg_eq_pure, pure_bind]
+  change Memory.FramedTriple tl.mm.w s _ (2 + (2 + (4 + 4))) _ _
+  refine readBitsAtGenProg_framedTriple_bind hw_pos _ _ _ htmp_bd hfr ?_
+  refine readBitsAtGenProg_framedTriple_bind hw_pos _ _ _ htab_bd hfr ?_
+  refine ((writeBitsAtGenProg_framedTriple_unit hsb_w hsub_bd hwf hfr).mono le_rfl
+    fun _ t₁ ⟨_, ht₁⟩ => ?_).bind.frame_mono (Set.union_subset Set.Subset.rfl Set.Subset.rfl)
+  rw [ht₁]
+  exact (writeBitsAtGenProg_framedTriple_unit hsp_w hsp_bd
+    (hwf.writeBitsAt hsb_w _) hfr).mono le_rfl fun _ t₂ ⟨_, ht₂⟩ => ht₂
 
 /-- Safety domain for `stageLeafHdrGenProg`. -/
 @[expose] def StageLeafHdrPre (w : ℕ) : TreeLayout × ℕ → Memory.State → Prop
@@ -596,7 +656,7 @@ theorem realizes_stageLeafHdrGen :
     rw [hw_eq] at *
     dsimp only [Fits, leafSpillHdrBitOff] at *
     have hpow_n : tl.mm.nLeaf * tl.mm.hdrBits + tl.mm.hdrBits =
-        (tl.mm.nLeaf + 1) * tl.mm.hdrBits := by ring
+        (tl.mm.nLeaf + 1) * tl.mm.hdrBits := (Nat.succ_mul tl.mm.nLeaf tl.mm.hdrBits).symm
     have hsub_lt_w :
         readBitsAt tl.mm.streamBase (leafSubBitOff tl u) tl.mmRep.subBits w s.mem < 2 ^ w :=
       (readBitsAt_lt _ _ _ _ _).trans_le (Nat.pow_le_pow_right Nat.two_pos hsb_w)
@@ -651,7 +711,7 @@ theorem realizes_commitLeafHdrGen :
     rw [hw_eq] at *
     dsimp only [Fits, leafSpillHdrBitOff] at *
     have hpow_n : tl.mm.nLeaf * tl.mm.hdrBits + tl.mm.hdrBits =
-        (tl.mm.nLeaf + 1) * tl.mm.hdrBits := by ring
+        (tl.mm.nLeaf + 1) * tl.mm.hdrBits := (Nat.succ_mul tl.mm.nLeaf tl.mm.hdrBits).symm
     set hdr := readBitsAt tl.mm.streamBase tl.wl.workTmpHdrOff tl.mm.hdrBits w s.mem
     set kPowN := readBitsAt tl.mm.streamBase
       (tl.mm.mmTabBitOff + tl.mm.nLeaf * tl.mm.hdrBits) tl.mm.hdrBits w s.mem
@@ -668,6 +728,8 @@ theorem realizes_commitLeafHdrGen :
       | exact ⟨totalBits, rfl, hw_pos, hhb_w, by omega, hfr⟩
       | exact ⟨totalBits, rfl, hw_pos, hsb_w, by omega, hfr⟩
       | exact ⟨totalBits, rfl, hw_pos, hsp_w, by omega, hfr⟩)
+
+attribute [irreducible] leafSubBitOffGenProg stageLeafHdrGenProg commitLeafHdrGenProg
 
 /-! ## Section 4: Child Environments, `SplitLeafRep`, and `TreeMemRep` -/
 
@@ -698,7 +760,7 @@ theorem realizes_commitLeafHdrGen :
     quotBits := qb
     valBits := vb }
 
-/-- Split-header representation invariant for leaf `u : Fin (P.numNodes P.depth)` tying
+/-- Split-header representation invariant for leaf `u : ℕ` tying
 `(leafSubBitOff tl u, leafSpillHdrBitOff tl u, leafSlotsBitOff tl u)` to `enc`. -/
 structure SplitLeafRep (tl : TreeLayout) (Q V : ℕ)
     (scheme : DynamicMatching.Scheme tl.mm.uLeaf tl.mm.nLeaf)
@@ -718,9 +780,122 @@ structure SplitLeafRep (tl : TreeLayout) (Q V : ℕ)
     readLeafSlotVal tl.mm.streamBase (leafSlotsBitOff tl u + b.val * tl.sp.memBits)
       tl.sp.memBits tl.mm.w mem = (enc.slots b).val
 
+private theorem readLeafSlotVal_writeBitsAt_of_disjoint {tl : TreeLayout} {u bitOff width val : ℕ}
+    (hw : 0 < tl.mm.w)
+    (hdisj : bitOff + width ≤ leafSlotsBitOff tl u ∨
+      leafSlotsBitOff tl u + tl.mm.nLeaf * tl.sp.memBits ≤ bitOff)
+    (mem : ℕ → ℕ) (b : Fin tl.mm.nLeaf) :
+    readLeafSlotVal tl.mm.streamBase (leafSlotsBitOff tl u + b.val * tl.sp.memBits)
+      tl.sp.memBits tl.mm.w (writeBitsAt tl.mm.streamBase bitOff width tl.mm.w mem val) =
+    readLeafSlotVal tl.mm.streamBase (leafSlotsBitOff tl u + b.val * tl.sp.memBits)
+      tl.sp.memBits tl.mm.w mem := by
+  have hb : b.val * tl.sp.memBits + tl.sp.memBits ≤ tl.mm.nLeaf * tl.sp.memBits := by
+    rw [← Nat.succ_mul]
+    exact Nat.mul_le_mul_right _ b.isLt
+  dsimp only [readLeafSlotVal]
+  rw [readLeafSlot_writeBitsAt_of_disjoint hw
+    (hdisj.elim (fun h => Or.inl (by omega)) (fun h => Or.inr (by omega)))]
+
+/-- `stageLeafHdrGenProg` transports `SplitLeafRep` at leaf `u` to `LeafMinimapRep` at staging
+location `⟨tl.wl.workTmpHdrOff, leafSlotsBitOff tl u⟩`, preserving all disjoint bitstream slices. -/
+theorem stageLeafHdrGenProg_splitToMinimap_framedTriple {w totalBits Q V : ℕ} {tl : TreeLayout}
+    {u : ℕ} {scheme : DynamicMatching.Scheme tl.mm.uLeaf tl.mm.nLeaf}
+    {enc : Minimap.FixedEncoded tl.mm.uLeaf tl.mm.nLeaf (Q * V)} {s : Memory.State}
+    (hw_eq : tl.mm.w = w) (hwf : Memory.WellFormed w s)
+    (htab : MinimapTablesRep tl.mm (Q * V) scheme s.mem)
+    (hl : SplitLeafRep tl Q V scheme u enc s.mem)
+    (hsub_bd : leafSubBitOff tl u < totalBits)
+    (hsp_bd : leafSpillHdrBitOff tl u < totalBits)
+    (htab_bd : tl.mm.mmTabBitOff + tl.mm.nLeaf * tl.mm.hdrBits < totalBits)
+    (htmp_bd : tl.wl.workTmpHdrOff < totalBits)
+    (hdisj : tl.wl.workTmpHdrOff + tl.mm.hdrBits ≤ leafSlotsBitOff tl u ∨
+      leafSlotsBitOff tl u + tl.mm.nLeaf * tl.sp.memBits ≤ tl.wl.workTmpHdrOff)
+    (hfr : tl.mm.streamBase + packedWords totalBits 1 w ≤ s.frontier) :
+    Memory.FramedTriple w s (stageLeafHdrGenProg (tl, u)) 10
+      (Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords totalBits 1 w)) fun _ t =>
+      t.frontier = s.frontier ∧
+      LeafMinimapRep tl.mm tl.sp.memBits (Q * V) scheme
+        ⟨tl.wl.workTmpHdrOff, leafSlotsBitOff tl u⟩ enc t.mem ∧
+      (∀ off width,
+        (off + width ≤ tl.wl.workTmpHdrOff ∨ tl.wl.workTmpHdrOff + tl.mm.hdrBits ≤ off) →
+        readBitsAt tl.mm.streamBase off width w t.mem =
+          readBitsAt tl.mm.streamBase off width w s.mem) := by
+  subst hw_eq
+  have hw_pos : 0 < tl.mm.w := pos_of_packedWords_le hwf hfr
+  refine (stageLeafHdrGenProg_framedTriple rfl hwf htab.hdrBits_le_w hsub_bd hsp_bd htab_bd htmp_bd
+    hfr).mono le_rfl fun _ t ht => ?_
+  rw [ht, hl.sub_eq, hl.spill_eq, htab.powK_eq tl.mm.nLeaf le_rfl, Nat.mod_add_div]
+  refine ⟨rfl, ⟨hl.wf,
+    readBitsAt_writeBitsAt_self _ _ _ _ _ (enc.header.isLt.trans_le htab.hdrUniv_le_pow),
+    fun b => ?_⟩, fun off width hdis => ?_⟩
+  · rw [readLeafSlotVal_writeBitsAt_of_disjoint hw_pos hdisj]
+    exact hl.slots_eq b
+  · exact readBitsAt_writeBitsAt_of_disjoint hw_pos hdis.symm s.mem enc.header.val
+
+/-- `commitLeafHdrGenProg` transports `LeafMinimapRep` at staging location
+`⟨tl.wl.workTmpHdrOff, leafSlotsBitOff tl u⟩` back to `SplitLeafRep` at leaf `u`, preserving all
+bitstream slices disjoint from both split-header fields. -/
+theorem commitLeafHdrGenProg_minimapToSplit_framedTriple {w totalBits Q V : ℕ} {tl : TreeLayout}
+    {u : ℕ} {scheme : DynamicMatching.Scheme tl.mm.uLeaf tl.mm.nLeaf}
+    {enc : Minimap.FixedEncoded tl.mm.uLeaf tl.mm.nLeaf (Q * V)} {s : Memory.State}
+    (hw_eq : tl.mm.w = w) (hwf : Memory.WellFormed w s)
+    (htab : MinimapTablesRep tl.mm (Q * V) scheme s.mem)
+    (hsb_w : tl.mmRep.subBits ≤ w) (hsp_w : tl.dl.leafSpillHdrBits ≤ w)
+    (hsub_pow : tl.mm.uLeaf.choose tl.mm.nLeaf ≤ 2 ^ tl.mmRep.subBits)
+    (hsp_pow : tl.mm.spillRadix ^ tl.mm.nLeaf ≤ 2 ^ tl.dl.leafSpillHdrBits)
+    (hlm : LeafMinimapRep tl.mm tl.sp.memBits (Q * V) scheme
+      ⟨tl.wl.workTmpHdrOff, leafSlotsBitOff tl u⟩ enc s.mem)
+    (hdisj_hs : leafSubBitOff tl u + tl.mmRep.subBits ≤ leafSpillHdrBitOff tl u ∨
+      leafSpillHdrBitOff tl u + tl.dl.leafSpillHdrBits ≤ leafSubBitOff tl u)
+    (hdisj_sub_sl : leafSubBitOff tl u + tl.mmRep.subBits ≤ leafSlotsBitOff tl u ∨
+      leafSlotsBitOff tl u + tl.mm.nLeaf * tl.sp.memBits ≤ leafSubBitOff tl u)
+    (hdisj_sp_sl : leafSpillHdrBitOff tl u + tl.dl.leafSpillHdrBits ≤ leafSlotsBitOff tl u ∨
+      leafSlotsBitOff tl u + tl.mm.nLeaf * tl.sp.memBits ≤ leafSpillHdrBitOff tl u)
+    (hsub_bd : leafSubBitOff tl u < totalBits)
+    (hsp_bd : leafSpillHdrBitOff tl u < totalBits)
+    (htab_bd : tl.mm.mmTabBitOff + tl.mm.nLeaf * tl.mm.hdrBits < totalBits)
+    (htmp_bd : tl.wl.workTmpHdrOff < totalBits)
+    (hfr : tl.mm.streamBase + packedWords totalBits 1 w ≤ s.frontier) :
+    Memory.FramedTriple w s (commitLeafHdrGenProg (tl, u)) 12
+      (Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords totalBits 1 w)) fun _ t =>
+      t.frontier = s.frontier ∧
+      SplitLeafRep tl Q V scheme u enc t.mem ∧
+      (∀ off width,
+        (off + width ≤ leafSubBitOff tl u ∨ leafSubBitOff tl u + tl.mmRep.subBits ≤ off) →
+        (off + width ≤ leafSpillHdrBitOff tl u ∨
+          leafSpillHdrBitOff tl u + tl.dl.leafSpillHdrBits ≤ off) →
+        readBitsAt tl.mm.streamBase off width w t.mem =
+          readBitsAt tl.mm.streamBase off width w s.mem) := by
+  subst hw_eq
+  have hw_pos : 0 < tl.mm.w := pos_of_packedWords_le hwf hfr
+  refine (commitLeafHdrGenProg_framedTriple rfl hwf hsb_w hsp_w hsub_bd hsp_bd htab_bd htmp_bd
+    hfr).mono le_rfl fun _ t ht => ?_
+  rw [ht, hlm.hdr_eq, htab.powK_eq tl.mm.nLeaf le_rfl]
+  have hK_pos : 0 < tl.mm.spillRadix ^ tl.mm.nLeaf := Nat.pow_pos htab.spillRadix_pos
+  have hsub_lt : enc.header.val / tl.mm.spillRadix ^ tl.mm.nLeaf < 2 ^ tl.mmRep.subBits := by
+    have hhdr : enc.header.val <
+        tl.mm.spillRadix ^ tl.mm.nLeaf * tl.mm.uLeaf.choose tl.mm.nLeaf :=
+      enc.header.isLt.trans_eq ((Nat.mul_comm _ _).trans
+        (congrArg (fun x => x ^ tl.mm.nLeaf * tl.mm.uLeaf.choose tl.mm.nLeaf)
+          htab.spillRadix_eq.symm))
+    exact (Nat.div_lt_of_lt_mul hhdr).trans_le hsub_pow
+  have hsp_lt : enc.header.val % tl.mm.spillRadix ^ tl.mm.nLeaf < 2 ^ tl.dl.leafSpillHdrBits :=
+    (Nat.mod_lt _ hK_pos).trans_le hsp_pow
+  refine ⟨rfl, ⟨hlm.wf, ?_, readBitsAt_writeBitsAt_self _ _ _ _ _ hsp_lt, fun b => ?_⟩,
+    fun off width h1 h2 => ?_⟩
+  · rw [readBitsAt_writeBitsAt_of_disjoint hw_pos hdisj_hs.symm,
+      readBitsAt_writeBitsAt_self _ _ _ _ _ hsub_lt]
+  · rw [readLeafSlotVal_writeBitsAt_of_disjoint hw_pos hdisj_sp_sl,
+      readLeafSlotVal_writeBitsAt_of_disjoint hw_pos hdisj_sub_sl]
+    exact hlm.slots_eq b
+  · rw [readBitsAt_writeBitsAt_of_disjoint hw_pos h2.symm,
+      readBitsAt_writeBitsAt_of_disjoint hw_pos h1.symm]
+
 /-- Full-tree Word-RAM memory representation invariant coupling `mem` at `base` to the pure
-multi-level dictionary tree state `st : (canonicalSchedule h).TreeState`, leaf permutation scheme
-`scheme`, and `padCard` occupancy flag (`1` iff `#(paddedDom) = cap`). -/
+multi-level dictionary tree state `st : (canonicalSchedule h).TreeState` and leaf permutation
+scheme `scheme`. Note that `padCard = 1 ↔ #(paddedDom) = cap` is the intended external coupling,
+not enforced inside `TreeMemRep` (which enforces `padCard ≤ 1` and stores `padCard` at bit
+offset `sentCountBits`). -/
 structure TreeMemRep {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
     (w base : ℕ)
@@ -734,7 +909,9 @@ structure TreeMemRep {U V n R p_min q_min p_max q_max : ℕ}
   clmulRep :
     let tl := canonicalTreeLayout h w base
     ClmulTabRep tl.dfs.sc.clmulBase (clmulChunkBits (canonicalSchedule h).cap) w mem
-  /-- Sampled Fisher-Yates leaf permutation scheme at `tl.dl.schemeBitOff`. -/
+  /-- Sampled Fisher-Yates leaf permutation scheme at `tl.dl.schemeBitOff`. Because `extractScheme`
+  is total and defaults to `1` on slices failing `IsPermSlice`, this fixes `scheme` from `mem`
+  without asserting `IsPermSlice`. -/
   schemeExtracted :
     let P := canonicalSchedule h
     let tl := canonicalTreeLayout h w base
@@ -824,20 +1001,18 @@ structure TreeMemRep {U V n R p_min q_min p_max q_max : ℕ}
 
 /-! ## Section 5: Non-Vacuity Witness -/
 
+/-- Non-vacuity witness for `ValidRegime`, `U < 2 ^ w`, `V < 2 ^ w`, and `LeafSubBitOffPre` at
+`base = 0` and `u = 0` (`StageLeafHdrPre`, `CommitLeafHdrPre`, `SplitLeafRep`, and `TreeMemRep`
+are not instantiated here). -/
 private example :
     ∃ (U V n R w base : ℕ) (h : ValidRegime U V n R 1 1 1 1),
-      let P := canonicalSchedule h
+      U < 2 ^ w ∧ V < 2 ^ w ∧
       let tl := canonicalTreeLayout h w base
       let s : Memory.State :=
         ⟨fun _ => 0, tl.mm.streamBase + packedWords (layoutTotalBits h) 1 w⟩
-      relocateTreeLayout base (canonicalTreeLayout h w 0) = tl ∧
-      (canonicalLayoutOffsets P).leafSubBits = tl.mmRep.subBits ∧
-      (nodeWaitEnv P w tl.mm.streamBase 2 0).cap = P.waitCap 2 ∧
-      (nodeInnerTableEnv h w tl.mm.streamBase 2 0).cap = P.tableCap 2 ∧
-      LeafSubBitOffPre w (tl, 0) s ∧
-      (Memory.spec 0).clientResult s (leafSubBitOffGenProg (tl, 0)) = leafSubBitOff tl 0 := by
+      LeafSubBitOffPre w (tl, 0) s := by
   let L := thresholdLogN 1 1
-  let w := 2 * L
+  let w := 2 * L + 1
   have hL4 : 4 ≤ L := ValidRegime.four_le_thresholdLogN 1 1
   have hU_eq : (2 ^ L) ^ (1 + 1) = (2 ^ (2 * L)) ^ 1 :=
     (pow_one (2 ^ (2 * L))).symm ▸
@@ -847,17 +1022,18 @@ private example :
       le_rfl, by
         rw [Nat.log_pow Nat.one_lt_two L]
         exact Nat.le_mul_of_pos_right _ (by omega)⟩
+  have hU_lt : 2 ^ (2 * L) < 2 ^ w := Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self _)
+  have hV_lt : 2 < 2 ^ w := Nat.pow_lt_pow_right Nat.one_lt_two (by omega : 1 < w)
   have hfit : Fits w (layoutTotalBits h) :=
-    (fits_layoutTotalBits_and_space h le_rfl
-      ((by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right Nat.two_pos (by omega)))).2.1
+    (fits_layoutTotalBits_and_space h hU_lt.le hV_lt.le).2.1
   have hls_le : leafSpillHdrBaseOffOf (canonicalSchedule h) ≤ layoutTotalBits h := by
     dsimp only [layoutTotalBits, leafSlotsBaseOffOf, payloadBaseOffOf, forestBitOffOf,
       workRKeysOffOf, workRootOverflowSlotsOffOf, workRootOverflowCntOffOf, workBridgeSeedOffOf,
       workRootPrefOffOf, workBucketCntOffOf, workSubtreeItemsOffOf, workRadixCntOffOf,
       workRadixTmpOffOf, workRadixArrOffOf, workPathOffOf, workTmpHdrOffOf]
     omega
-  refine ⟨2 ^ (2 * L), 2, 2 ^ L, 2 ^ L, w, 0, h, relocateTreeLayout_canonical h w 0, rfl, rfl,
-    rfl, ⟨by omega, fun _ => ?_, fun hge => ?_⟩, clientResult_leafSubBitOffGenProg _ 0 _⟩
+  refine ⟨2 ^ (2 * L), 2, 2 ^ L, 2 ^ L, w, 0, h, hU_lt, hV_lt,
+    ⟨by omega, fun _ => ?_, fun hge => ?_⟩⟩
   · dsimp only [leafSpillHdrBaseOffOf] at hls_le
     exact (hls_le.trans' (by omega :
       leafSub2BaseOffOf (canonicalSchedule h) +
@@ -874,7 +1050,7 @@ private example :
       have := Nat.le_mul_of_pos_left (sub3TotalBits C (leafSubBitsOf C)) (C.numNodes_pos 3)
       omega
     have hsb1 : 1 ≤ leafSubBitsOf C := Nat.clog_pos Nat.one_lt_two
-      (Nat.succ_lt_succ (Nat.choose_pos (canonicalMinimapEnv_valid h le_rfl 0).nLeaf_le_uLeaf))
+      (Nat.succ_lt_succ (Nat.choose_pos (C.nLow_le (Nat.one_le_of_lt C.two_le_depth) le_rfl).2))
     have hnb_eq : sub3NodeBits C (leafSubBitsOf C) C.depth =
         FeistelPerm.idCompressorSeedBits (C.idBits C.depth) (C.idCompRightUniv C.depth) +
           leafSubBitsOf C := by
