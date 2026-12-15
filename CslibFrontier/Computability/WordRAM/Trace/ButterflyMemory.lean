@@ -166,7 +166,7 @@ private theorem payload_keyed {d a w : ℕ} (probes : Fin (2 ^ d) → Probe) (m 
 
 open Classical in
 /-- The complete physical sorter and adjacent-read checks for the supplied chronological rows. -/
-@[expose] noncomputable def network (R : Type*) [CommSemiring R] (h low a w : ℕ)
+@[expose] noncomputable def network (R : Type*) [Zero R] [One R] (h low a w : ℕ)
     (probes : Fin (2 ^ (h + low)) → Probe) (m : ℕ → ℕ) :=
   let d := h + low
   let p := Batcher.schedule (sortKey d a w) h low
