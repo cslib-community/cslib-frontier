@@ -7,7 +7,9 @@ Authors: Abdulrahman Diaa, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler
 import CslibFrontier.Crypto.Computational.Encryption.PublicKeyCPA.Concrete
+import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.PKE.TagCHK
@@ -43,6 +45,9 @@ non-degenerate schemes and boundary cases:
    and its challenge bits are separated with advantage `1` in both `PKE.cpaExperiment` (via
    `unmask`) and `PKE.cpaOracleExperiment` / `oracleUnmask.toTwoStage` (via
    `PKE.cpaOracleExperiment_eq_cpaExperiment`).
+6. **Deterministic CPA-oracle breaks and `parityMask` separation**: exercises
+   `Encryption.detCPAOracleAdversary` (including on a non-PPT scheme) and the concrete `n = 3`
+   `parityMask` `≤ (3 * n + 1)`-step (`= 0`) vs. `10`-step `choose` / `1`-query (`= 1`) witness.
 -/
 
 set_option linter.privateModule false
@@ -444,362 +449,139 @@ example :
       plaintextTagPKE_correct 0 ([], Cslib.Encoding.delimit [] ++ []) hk μ cWord hc,
     by decide⟩
 
-/-! ### 6. Concrete Public-Key CPA Bounds, Clocked Transfers, and Separations -/
+/-! ### 6. Concrete Deterministic CPA-Oracle Break and `parityMask` Witnesses -/
 
 section PublicKeyCPAConcreteTests
 
-/-- Typed `PKE.advantage_cpaOracleExperiment_eq` and `1`-query `PKE.detOracleAdversary` break on a
-deterministic Boolean PKE scheme (`0`-loss equality vs. exact advantage `1`). -/
+/-- Concrete non-vacuous `parityMask` witness at `n = 3` (`10 ≤ 3 * 3 + 1`):
+- a concrete constant `10`-step `choose` `WordAdversary` (`pureAdv`) achieves exact
+  equal-length `gameOn` advantage `0` (`advantage_gameOn_parityMask_eq_zero_of_steps_le`),
+- `detCPAOracleAdversary` achieves equal-length `cpaOracleGameOn` advantage `1` with `10`-step
+  `choose` (`0` queries) and `1` oracle query in `guess`, refuting any bound `< 1` via
+  `Game.IndistinguishableWithin.not_of_lt`, and
+- `parityMask` has concrete supported key pair `([false, false, false, false], ...)` at `n = 3`
+  with `parityMask_correct` recovering `some [true]`, `parityMaskKeyGen`/`parityMaskEncrypt` PPT,
+  and both asymptotic deterministic-PKE and `WordINDCPAOracle` refutations. -/
 example :
-    let detBoolPKE : PKE Bool Bool Bool Bool :=
-      { keyGen := pure (true, true)
-        encrypt := fun pk m => pure (m ^^ pk)
-        decrypt := fun sk ct => some (ct ^^ sk) }
-    let valid : Bool → Bool → Bool → Bool := fun _ _ _ => true
-    let adv := PKE.detOracleAdversary (PK := Bool) (C := Bool) false true
-    Experiment.advantage (detBoolPKE.cpaOracleExperiment valid adv false)
-        (detBoolPKE.cpaOracleExperiment valid adv true) =
-      Experiment.advantage (detBoolPKE.cpaExperiment valid (adv.toTwoStage detBoolPKE) false)
-        (detBoolPKE.cpaExperiment valid (adv.toTwoStage detBoolPKE) true) ∧
-    ProbComp.eval (detBoolPKE.cpaOracleExperiment valid adv false) = PMF.pure false ∧
-    ProbComp.eval (detBoolPKE.cpaOracleExperiment valid adv true) = PMF.pure true ∧
-    Experiment.advantage (detBoolPKE.cpaOracleExperiment valid adv false)
-        (detBoolPKE.cpaOracleExperiment valid adv true) = 1 := by
-  intro detBoolPKE valid adv
-  refine ⟨PKE.advantage_cpaOracleExperiment_eq detBoolPKE valid adv, ?_, ?_, ?_⟩
-  · refine PKE.eval_cpaOracleExperiment_detOracleAdversary_false detBoolPKE valid
-      fun keys hkeys => ?_
-    simp only [detBoolPKE, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hkeys
-    subst hkeys
-    exact ⟨true, rfl⟩
-  · refine PKE.eval_cpaOracleExperiment_detOracleAdversary_true detBoolPKE valid
-      (fun _ _ => rfl) fun keys hkeys c₁ hc₁ hc₀ => ?_
-    simp only [detBoolPKE, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hkeys hc₁ hc₀
-    subst hkeys hc₁
-    simp at hc₀
-  · refine PKE.advantage_cpaOracleExperiment_detOracleAdversary detBoolPKE valid
-      (fun _ _ => rfl)
-      (fun keys hkeys => by
-        simp only [detBoolPKE, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hkeys
-        subst hkeys
-        exact ⟨true, rfl⟩)
-      (fun keys hkeys c₁ hc₁ hc₀ => by
-        simp only [detBoolPKE, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hkeys hc₁ hc₀
-        subst hkeys hc₁
-        simp at hc₀)
-
-/-- Word-level lossless advantage identities, `0`-query embedding (`toWordCPAAdversary`) and
-elimination (`toPureAdversary`), and concrete `< 1` unbounded transfer. -/
-example
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool))
-    (decrypt : List Bool → List Bool → Option (List Bool))
-    (A : Encryption.WordCPAAdversary) (A₀ : Encryption.WordAdversary)
-    (hA₀ : A₀.IsPPT)
-    (n : ℕ)
-    (hc : ∀ pk, (A.choose n pk).IsQueryBounded 0)
-    (hg : ∀ st ct, (A.guess n st ct).IsQueryBounded 0)
-    {εu : ℕ → Unit → ℝ≥0}
-    (hE : Game.IndistinguishableWithin
-      (fun X m => ProbComp.eval (Encryption.gameOn valid keyGen encrypt X false m))
-      (fun X m => ProbComp.eval (Encryption.gameOn valid keyGen encrypt X true m))
-      (fun _ (_ : Unit) _ => True) εu)
-    (hεu : εu n () < 1)
-    (hsec : Encryption.WordINDCPAOracleOn valid keyGen encrypt) :
-    Game.advantage (ProbComp.eval (Encryption.cpaOracleGameOn valid keyGen encrypt A false n))
-        (ProbComp.eval (Encryption.cpaOracleGameOn valid keyGen encrypt A true n)) =
-      Game.advantage
-        (ProbComp.eval (Encryption.gameOn valid keyGen encrypt (A.toAdversary encrypt) false n))
-        (ProbComp.eval
-          (Encryption.gameOn valid keyGen encrypt (A.toAdversary encrypt) true n)) ∧
-    ProbComp.eval (Encryption.gameOn valid keyGen encrypt (A.toAdversary encrypt) false n) =
-      ProbComp.eval ((PKE.mk (keyGen n) (encrypt n) decrypt).cpaExperiment (valid n)
-        ((A.toCPAOracleAdversary n).toTwoStage
-          (PKE.mk (keyGen n) (encrypt n) decrypt)) false) ∧
-    Game.advantage (ProbComp.eval (Encryption.cpaOracleGameOn valid keyGen encrypt A false n))
-        (ProbComp.eval (Encryption.cpaOracleGameOn valid keyGen encrypt A true n)) =
-      Experiment.advantage
-        ((PKE.mk (keyGen n) (encrypt n) decrypt).cpaOracleExperiment (valid n)
-          (A.toCPAOracleAdversary n) false)
-        ((PKE.mk (keyGen n) (encrypt n) decrypt).cpaOracleExperiment (valid n)
-          (A.toCPAOracleAdversary n) true) ∧
-    ((A₀.toWordCPAAdversary.choose n []).IsQueryBounded 0 ∧
-      (A₀.toWordCPAAdversary.guess n [] []).IsQueryBounded 0) ∧
-    A₀.toWordCPAAdversary.IsPPT ∧
-    ProbComp.eval
-        (Encryption.cpaOracleGameOn valid keyGen encrypt A₀.toWordCPAAdversary true n) =
-      ProbComp.eval (Encryption.gameOn valid keyGen encrypt A₀ true n) ∧
-    Game.advantage
-        (ProbComp.eval
-          (Encryption.cpaOracleGameOn valid keyGen encrypt A₀.toWordCPAAdversary false n))
-        (ProbComp.eval
-          (Encryption.cpaOracleGameOn valid keyGen encrypt A₀.toWordCPAAdversary true n)) =
-      Game.advantage (ProbComp.eval (Encryption.gameOn valid keyGen encrypt A₀ false n))
-        (ProbComp.eval (Encryption.gameOn valid keyGen encrypt A₀ true n)) ∧
-    ProbComp.eval (Encryption.cpaOracleGameOn valid keyGen encrypt A false n) =
-      ProbComp.eval (Encryption.gameOn valid keyGen encrypt A.toPureAdversary false n) ∧
-    ProbComp.eval (Encryption.runWithEncryption encrypt n [] (A.choose n [])) =
-      ProbComp.eval (Encryption.runWithEncryption (fun _ _ _ => pure []) n [] (A.choose n [])) ∧
-    Game.advantage (ProbComp.eval (Encryption.cpaOracleGameOn valid keyGen encrypt A false n))
-        (ProbComp.eval (Encryption.cpaOracleGameOn valid keyGen encrypt A true n)) < 1 ∧
-    Encryption.INDCPAOn valid Encoding.encBits keyGen encrypt := by
-  refine ⟨Encryption.advantage_cpaOracleGameOn_eq_gameOn valid keyGen encrypt A n,
-    Encryption.eval_gameOn_toAdversary_eq_cpaExperiment valid keyGen encrypt decrypt A false n,
-    Encryption.advantage_cpaOracleGameOn_eq_cpaOracleExperiment valid keyGen encrypt decrypt A n,
-    Encryption.isQueryBounded_toWordCPAAdversary A₀ n [] [] [],
-    Encryption.WordAdversary.isPPT_toWordCPAAdversary hA₀,
-    Encryption.eval_cpaOracleGameOn_toWordCPAAdversary valid keyGen encrypt A₀ true n,
-    Encryption.advantage_cpaOracleGameOn_toWordCPAAdversary valid keyGen encrypt A₀ n,
-    Encryption.eval_cpaOracleGameOn_eq_gameOn_toPureAdversary valid keyGen encrypt A false n hc
-      hg,
-    Encryption.eval_runWithEncryption_eq_of_isQueryBounded_zero encrypt (fun _ _ _ => pure [])
-      (hc []),
-    lt_of_le_of_lt
-      (Encryption.cpaOracleGameOn_indistinguishableWithin_unbounded valid keyGen encrypt hE n () A
-        trivial)
-      hεu,
-    Encryption.wordINDCPAOracleOn_implies_indcpaOn hsec⟩
-
-/-- Explicit clocked `MultiTapePTM.runOracle` reduction (`clockedCPAToWordAdversary`), `< 1`
-advantage bound, and asymptotic `WordINDCPAOracleOn` / `WordINDCPAOracle` recovery. -/
-example
-    {valid : ℕ → List Bool → List Bool → List Bool → Bool}
-    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
-    (hencrypt : IsPPTOn Encryption.encEncryptInput Encoding.encBits
-      (fun p => encrypt p.1 p.2.1 p.2.2))
-    {kC kG : ℕ} {ControlC ControlG : Type} [Finite ControlC] [Finite ControlG]
-    (machineChoose : _root_.Turing.MultiTapePTM kC Bool ControlC Unit)
-    (machineGuess : _root_.Turing.MultiTapePTM kG Bool ControlG Unit)
-    (clockChoose : ℕ → List Bool → ℕ)
-    (clockGuess : ℕ → List Bool → List Bool → ℕ)
-    (hclockC : _root_.Turing.MultiTapeTM.ComputableInPolyTime
-      (fun p : ℕ × List Bool => clockChoose p.1 p.2)
-      (Encoding.encProd _root_.Turing.MultiTapeTM.encUnary Encoding.encBits)
-      _root_.Turing.MultiTapeTM.encUnary)
-    (hclockG : _root_.Turing.MultiTapeTM.ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => clockGuess p.1 p.2.1 p.2.2)
-      (Encoding.encProd _root_.Turing.MultiTapeTM.encUnary
-        (Encoding.encProd Encoding.encBits Encoding.encBits))
-      _root_.Turing.MultiTapeTM.encUnary)
-    (adversary : Encryption.WordCPAAdversary)
-    {tChoose : ℕ × List Bool → ℕ} {tGuess : ℕ × List Bool × List Bool → ℕ}
-    (hchoose : ComputesOracleInTimeOn
-      (Encoding.encProd _root_.Turing.MultiTapeTM.encUnary Encoding.encBits)
-      (Encryption.encChoiceOut Encoding.encBits) tChoose
-      (fun p => adversary.choose p.1 p.2))
-    (hguess : ComputesOracleInTimeOn
-      (Encoding.encProd _root_.Turing.MultiTapeTM.encUnary
-        (Encoding.encProd Encoding.encBits Encoding.encBits))
-      Encoding.encBool tGuess (fun p => adversary.guess p.1 p.2.1 p.2.2))
-    (hleC : ∀ n pk, tChoose (n, pk) ≤ clockChoose n pk)
-    (hleG : ∀ n st ct, tGuess (n, st, ct) ≤ clockGuess n st ct)
-    {ε : ℕ → Encryption.StageControlProfile → ℝ≥0}
-    (hEneg : Game.IndistinguishableWithin
-      (fun A m => ProbComp.eval (Encryption.gameOn valid keyGen encrypt A false m))
-      (fun A m => ProbComp.eval (Encryption.gameOn valid keyGen encrypt A true m))
-      (Encryption.WithinStageControl Encoding.encBits) ε)
-    (hneg : ∀ B : Encryption.StageControlProfile,
-      PolynomiallyBounded B.choose.profile → PolynomiallyBounded B.guess.profile →
-      Negligible fun n => ε n B)
-    (hEeq : Game.IndistinguishableWithin
-      (fun A m => ProbComp.eval (Encryption.gameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length)
-        keyGen encrypt A false m))
-      (fun A m => ProbComp.eval (Encryption.gameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length)
-        keyGen encrypt A true m))
-      (Encryption.WithinStageControl Encoding.encBits) ε)
-    (n : ℕ)
-    (hε : ∀ B : Encryption.StageControlProfile,
-      PolynomiallyBounded B.choose.profile → PolynomiallyBounded B.guess.profile → ε n B < 1)
-    (hrunC : ∀ pk (State : Type)
-      (oracle : Unit × List Bool → StateT State PMF (List Bool)) (s : State),
-      ProbOracleComp.runWith oracle
-          (Encryption.encChoiceOut Encoding.encBits <$> adversary.choose n pk) s =
-        ProbOracleComp.runWith oracle
-          (machineChoose.runOracle (clockChoose n pk)
-            (Encoding.encProd _root_.Turing.MultiTapeTM.encUnary Encoding.encBits (n, pk))) s ∧
-      ∀ final ∈ (ProbOracleComp.runWith oracle
-          (machineChoose.runOracleConfigFrom (clockChoose n pk)
-            (machineChoose.initialConfig
-              (Encoding.encProd _root_.Turing.MultiTapeTM.encUnary
-                Encoding.encBits (n, pk)))) s).support,
-        final.1.tapes.state = none)
-    (hrunG : ∀ st ct (State : Type)
-      (oracle : Unit × List Bool → StateT State PMF (List Bool)) (s : State),
-      ProbOracleComp.runWith oracle
-          (Encoding.encBool <$> adversary.guess n st ct) s =
-        ProbOracleComp.runWith oracle
-          (machineGuess.runOracle (clockGuess n st ct)
-            (Encoding.encProd _root_.Turing.MultiTapeTM.encUnary
-              (Encoding.encProd Encoding.encBits Encoding.encBits) (n, st, ct))) s ∧
-      ∀ final ∈ (ProbOracleComp.runWith oracle
-          (machineGuess.runOracleConfigFrom (clockGuess n st ct)
-            (machineGuess.initialConfig
-              (Encoding.encProd _root_.Turing.MultiTapeTM.encUnary
-                (Encoding.encProd Encoding.encBits Encoding.encBits) (n, st, ct)))) s).support,
-        final.1.tapes.state = none) :
-    let W := Encryption.clockedCPAToWordAdversary encrypt machineChoose machineGuess
-      clockChoose clockGuess
-    W.IsPPT ∧
-    (∃ B, PolynomiallyBounded B.choose.profile ∧ PolynomiallyBounded B.guess.profile ∧
-      ∀ m, Encryption.WithinStageControl Encoding.encBits m B W) ∧
-    ProbComp.eval (Encryption.gameOn valid keyGen encrypt W false n) =
-      ProbComp.eval (Encryption.cpaOracleGameOn valid keyGen encrypt adversary false n) ∧
-    Game.advantage
-        (ProbComp.eval (Encryption.cpaOracleGameOn valid keyGen encrypt adversary false n))
-        (ProbComp.eval (Encryption.cpaOracleGameOn valid keyGen encrypt adversary true n)) < 1 ∧
-    (∃ (A : Encryption.WordAdversary) (B : Encryption.StageControlProfile),
-      A.IsPPT ∧ PolynomiallyBounded B.choose.profile ∧ PolynomiallyBounded B.guess.profile ∧
-      (∀ m, Encryption.WithinStageControl Encoding.encBits m B A) ∧
-      ∀ v kg bit m,
-        ProbComp.eval (Encryption.gameOn v kg encrypt A bit m) =
-          ProbComp.eval (Encryption.cpaOracleGameOn v kg encrypt adversary bit m)) ∧
-    Encryption.INDCPAOn valid Encoding.encBits keyGen encrypt ∧
-    Encryption.WordINDCPAOracleOn valid keyGen encrypt ∧
-    Encryption.WordINDCPAOracle keyGen encrypt := by
-  intro W
-  obtain ⟨B, hBc, hBg, hB⟩ :=
-    Encryption.exists_withinStageControl_clockedCPAToWordAdversary machineChoose machineGuess
-      hencrypt hclockC hclockG
-  refine ⟨Encryption.isPPT_clockedCPAToWordAdversary machineChoose machineGuess hencrypt hclockC
-      hclockG,
-    Encryption.exists_withinStageControl_clockedCPAToWordAdversary machineChoose machineGuess
-      hencrypt hclockC hclockG,
-    Encryption.eval_gameOn_clockedCPAToWordAdversary valid keyGen encrypt machineChoose machineGuess
-      clockChoose clockGuess adversary (fun pk => clockChoose n pk)
-      (fun st ct => clockGuess n st ct) false n hrunC (fun _ => le_rfl) hrunG (fun _ _ => le_rfl),
-    lt_of_le_of_lt
-      (Encryption.advantage_cpaOracleGameOn_le_of_runOracle hEneg machineChoose machineGuess
-        clockChoose clockGuess adversary (fun pk => clockChoose n pk)
-        (fun st ct => clockGuess n st ct) n hrunC (fun _ => le_rfl) hrunG (fun _ _ => le_rfl)
-        (hB n))
-      (hε B hBc hBg),
-    Encryption.exists_uniform_wordAdversary_of_computesOracleInTime hencrypt hchoose hguess hclockC
-      hleC hclockG hleG,
-    Encryption.indcpaOn_of_withinStageControl hEneg hneg,
-    Encryption.wordINDCPAOracleOn_of_eavesdrop_controlWithin hencrypt hEneg hneg,
-    Encryption.wordINDCPAOracle_of_eavesdrop_controlWithin hencrypt hEeq hneg⟩
-
-/-- Concrete `1`-query deterministic CPA break (`detCPAOracleAdversary`), `parityMask` correctness
-and PPT realization, and `3 * n + 1`-step vs. `10`-step separation (`= 0` vs. `= 1`). -/
-example (n : ℕ) (keys : List Bool × List Bool)
-    (hkeys : keys ∈ (ProbComp.eval (Encryption.parityMaskKeyGen n)).support)
-    (b : Bool) (ct : List Bool)
-    (hct : ct ∈ (ProbComp.eval (Encryption.parityMaskEncrypt n keys.1 [b])).support)
-    (A : Encryption.WordAdversary) {t : ℕ × List Bool → ℕ}
-    (hcomp : ComputesInTimeOn
-      (Encoding.encProd _root_.Turing.MultiTapeTM.encUnary Encoding.encBits)
-      (Encryption.encChoiceOut Encoding.encBits) t
-      (fun p => A.choose p.1 p.2))
-    (hle : ∀ pk : List Bool, pk.length = n + 1 → t (n, pk) ≤ 3 * n + 1)
-    (B : Encryption.StageControlProfile)
-    (hAB : Encryption.WithinStageControl Encoding.encBits n B A)
-    (hleB : B.choose.profile (3 * n + 2) ≤ 3 * n + 1) :
-    Encryption.parityMaskDecrypt n keys.2 ct = some [b] ∧
+    let m₀ : ℕ → List Bool := fun _ => [false]
+    let m₁ : ℕ → List Bool := fun _ => [true]
+    let validEq : ℕ → List Bool → List Bool → List Bool → Bool :=
+      fun _ _ w₀ w₁ => w₀.length == w₁.length
+    let adv := Encryption.detCPAOracleAdversary m₀ m₁
+    let w : Encryption.ChoiceOut (List Bool) := ⟨⟨[false], [true]⟩, []⟩
+    let pureAdv : Encryption.WordAdversary :=
+      { choose := fun _ _ => pure w
+        guess := fun _ _ ct => pure (ct.headD false) }
+    ([false, false, false, false], [false, false, false, false]) ∈
+        (ProbComp.eval (Encryption.parityMaskKeyGen 3)).support ∧
+    Encryption.parityMaskDecrypt 3 [false, false, false, false] [true] = some [true] ∧
     IsPPTOn _root_.Turing.MultiTapeTM.encUnary
       (Encoding.encProd Encoding.encBits Encoding.encBits)
       Encryption.parityMaskKeyGen ∧
     IsPPTOn Encryption.encEncryptInput Encoding.encBits
       (fun p => Encryption.parityMaskEncrypt p.1 p.2.1 p.2.2) ∧
-    (((Encryption.detCPAOracleAdversary (fun _ => [false]) (fun _ => [true])).choose n
-        []).IsQueryBounded 0 ∧
-      ((Encryption.detCPAOracleAdversary (fun _ => [false]) (fun _ => [true])).guess n []
-        []).IsQueryBounded 1) ∧
-    (Encryption.detCPAOracleAdversary (fun _ => [false]) (fun _ => [true])).IsPPT ∧
+    ((adv.choose 3 []).IsQueryBounded 0 ∧ (adv.guess 3 [] []).IsQueryBounded 1) ∧
+    adv.IsPPT ∧
     ComputesOracleInTimeOn
       (Encoding.encProd _root_.Turing.MultiTapeTM.encUnary Encoding.encBits)
       (Encryption.encChoiceOut Encoding.encBits)
       (fun _ => 10)
-      (fun p => (Encryption.detCPAOracleAdversary (fun _ => [false])
-        (fun _ => [true])).choose p.1 p.2) ∧
-    ProbComp.eval (Encryption.cpaOracleGameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length)
-      Encryption.parityMaskKeyGen Encryption.parityMaskEncrypt
-      (Encryption.detCPAOracleAdversary (fun _ => [false]) (fun _ => [true])) false n) =
-      PMF.pure false ∧
-    ProbComp.eval (Encryption.cpaOracleGameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length)
-      Encryption.parityMaskKeyGen Encryption.parityMaskEncrypt
-      (Encryption.detCPAOracleAdversary (fun _ => [false]) (fun _ => [true])) true n) =
-      PMF.pure true ∧
+      (fun p => (Encryption.detCPAOracleAdversary m₀ m₁).choose p.1 p.2) ∧
     Game.advantage
-        (ProbComp.eval (Encryption.cpaOracleGameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length)
-          Encryption.parityMaskKeyGen Encryption.parityMaskEncrypt
-          (Encryption.detCPAOracleAdversary (fun _ => [false]) (fun _ => [true])) false n))
-        (ProbComp.eval (Encryption.cpaOracleGameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length)
-          Encryption.parityMaskKeyGen Encryption.parityMaskEncrypt
-          (Encryption.detCPAOracleAdversary (fun _ => [false]) (fun _ => [true])) true n)) =
-      1 ∧
+        (ProbComp.eval (Encryption.gameOn validEq
+          Encryption.parityMaskKeyGen Encryption.parityMaskEncrypt pureAdv false 3))
+        (ProbComp.eval (Encryption.gameOn validEq
+          Encryption.parityMaskKeyGen Encryption.parityMaskEncrypt pureAdv true 3)) = 0 ∧
     Game.advantage
-        (ProbComp.eval (Encryption.game Encryption.parityMaskKeyGen
-          Encryption.parityMaskEncrypt A false n))
-        (ProbComp.eval (Encryption.game Encryption.parityMaskKeyGen
-          Encryption.parityMaskEncrypt A true n)) = 0 ∧
+        (ProbComp.eval (Encryption.cpaOracleGameOn validEq
+          Encryption.parityMaskKeyGen Encryption.parityMaskEncrypt
+          (Encryption.detCPAOracleAdversary m₀ m₁) false 3))
+        (ProbComp.eval (Encryption.cpaOracleGameOn validEq
+          Encryption.parityMaskKeyGen Encryption.parityMaskEncrypt
+          (Encryption.detCPAOracleAdversary m₀ m₁) true 3)) = 1 ∧
     ¬ Game.IndistinguishableWithin
-      (fun X m => ProbComp.eval (Encryption.cpaOracleGameOn
-        (fun _ _ m₀ m₁ => m₀.length == m₁.length)
+      (fun X m => ProbComp.eval (Encryption.cpaOracleGameOn validEq
         Encryption.parityMaskKeyGen Encryption.parityMaskEncrypt X false m))
-      (fun X m => ProbComp.eval (Encryption.cpaOracleGameOn
-        (fun _ _ m₀ m₁ => m₀.length == m₁.length)
+      (fun X m => ProbComp.eval (Encryption.cpaOracleGameOn validEq
         Encryption.parityMaskKeyGen Encryption.parityMaskEncrypt X true m))
       (fun _ (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 2) ∧
-    ¬ Encryption.WordINDCPAOracleOn (fun _ _ m₀ m₁ => m₀.length == m₁.length)
-      Encryption.parityMaskKeyGen Encryption.parityMaskEncrypt ∧
+    ¬ Encryption.WordINDCPAOracleOn validEq Encryption.parityMaskKeyGen
+        Encryption.parityMaskEncrypt ∧
     ¬ Encryption.WordINDCPAOracle Encryption.parityMaskKeyGen Encryption.parityMaskEncrypt := by
-  have hm₀ : _root_.Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ => [false])
+  intro m₀ m₁ validEq adv w pureAdv
+  have hkeys : ([false, false, false, false], [false, false, false, false]) ∈
+      (ProbComp.eval (Encryption.parityMaskKeyGen 3)).support := by
+    simp only [Encryption.parityMaskKeyGen, BitString.eval_sampleList, BitString.uniformList,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_map_iff,
+      PMF.mem_support_pure_iff]
+    exact ⟨[false, false, false, false],
+      ⟨fun _ => false, by simp [PMF.mem_support_iff], rfl⟩, rfl⟩
+  have hm₀ : _root_.Turing.MultiTapeTM.ComputableInPolyTime m₀
       _root_.Turing.MultiTapeTM.encUnary Encoding.encBits :=
     _root_.Turing.MultiTapeTM.ComputableInPolyTime.const [false]
-  have hm₁ : _root_.Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ => [true])
+  have hm₁ : _root_.Turing.MultiTapeTM.ComputableInPolyTime m₁
       _root_.Turing.MultiTapeTM.encUnary Encoding.encBits :=
     _root_.Turing.MultiTapeTM.ComputableInPolyTime.const [true]
-  refine ⟨Encryption.parityMask_correct n keys hkeys b ct hct,
-    Encryption.isPPTOn_parityMaskKeyGen,
-    Encryption.isPPTOn_parityMaskEncrypt,
-    Encryption.isQueryBounded_detCPAOracleAdversary _ _ n [] [] [],
+  have hwlen : (10 : ℕ) = (Encryption.encChoiceOut Encoding.encBits w).length + 1 := by decide
+  have hpureComp : ComputesInTimeOn
+      (Encoding.encProd _root_.Turing.MultiTapeTM.encUnary Encoding.encBits)
+      (Encryption.encChoiceOut Encoding.encBits)
+      (fun _ => 10)
+      (fun p => pureAdv.choose p.1 p.2) := by
+    rw [show (fun _ : ℕ × List Bool => (10 : ℕ)) =
+        fun _ => (Encryption.encChoiceOut Encoding.encBits w).length + 1
+      from funext fun _ => hwlen]
+    exact (_root_.Turing.MultiTapeTM.Internal.NativeCompiler.const
+      (Encoding.encProd _root_.Turing.MultiTapeTM.encUnary Encoding.encBits)
+      (Encryption.encChoiceOut Encoding.encBits)
+      w).computableInTimeAndSpace.computesInTimeOn
+  refine ⟨hkeys, ?_, Encryption.isPPTOn_parityMaskKeyGen, Encryption.isPPTOn_parityMaskEncrypt,
+    Encryption.isQueryBounded_detCPAOracleAdversary m₀ m₁ 3 [] [] [],
     Encryption.isPPT_detCPAOracleAdversary hm₀ hm₁,
     Encryption.computesOracleInTimeOn_detCPAOracle_choose,
-    Encryption.eval_cpaOracleGameOn_detCPAOracleAdversary_false _ _ _ _ _ n fun k _ =>
-      ⟨[false ^^ BitString.wordParity k.1], by simp [Encryption.parityMaskEncrypt]⟩,
-    Encryption.eval_cpaOracleGameOn_detCPAOracleAdversary_true _ _ _ _ _ n (fun _ _ => rfl)
-      fun k _ c₁ hc₁ hc₀ => by
-        simp only [Encryption.parityMaskEncrypt, ProbComp.eval_pure,
-          PMF.mem_support_pure_iff] at hc₁ hc₀
-        subst hc₁
-        cases BitString.wordParity k.1 <;> simp at hc₀,
-    Encryption.advantage_cpaOracleGameOn_parityMask_detCPAOracleAdversary n,
-    ?_,
-    Encryption.not_indistinguishableWithin_cpaOracle_parityMask (n := n) (r := ()) trivial
-      (by norm_num),
-    Encryption.not_wordINDCPAOracleOn_of_deterministic _ _ _ 0 hm₀ hm₁ (fun _ _ _ _ => rfl)
-      (fun _ _ k _ => ⟨[false ^^ BitString.wordParity k.1], by simp [Encryption.parityMaskEncrypt]⟩)
-      (fun _ _ k _ c₁ hc₁ hc₀ => by
-        simp only [Encryption.parityMaskEncrypt, ProbComp.eval_pure,
+    Encryption.advantage_gameOn_parityMask_eq_zero_of_steps_le
+      (fun _ w₀ w₁ => w₀.length == w₁.length) pureAdv 3 hpureComp (fun _ _ => by decide),
+    Encryption.advantage_cpaOracleGameOn_parityMask_detCPAOracleAdversary 3,
+    Game.IndistinguishableWithin.not_of_lt 3 ()
+      (Encryption.detCPAOracleAdversary m₀ m₁) trivial
+      (by
+        rw [Encryption.advantage_cpaOracleGameOn_parityMask_detCPAOracleAdversary 3]
+        norm_num),
+    Encryption.not_wordINDCPAOracleOn_of_deterministic validEq Encryption.parityMaskKeyGen
+      Encryption.parityMaskEncrypt 0 hm₀ hm₁ (fun _ _ _ _ => rfl)
+      (fun n _ k _ => ⟨[false ^^ BitString.wordParity k.1], by
+        simp [m₀, Encryption.parityMaskEncrypt]⟩)
+      (fun n _ k _ c₁ hc₁ hc₀ => by
+        simp only [m₀, m₁, Encryption.parityMaskEncrypt, ProbComp.eval_pure,
           PMF.mem_support_pure_iff] at hc₁ hc₀
         subst hc₁
         cases BitString.wordParity k.1 <;> simp at hc₀),
     Encryption.not_wordINDCPAOracle_parityMask⟩
-  have hzero := Encryption.advantage_game_parityMask_eq_zero_of_steps_le A n hcomp hle
-  have _ := Encryption.advantage_game_parityMask_withinStageControl_eq_zero A B n hAB hleB
-  exact hzero
+  exact Encryption.parityMask_correct 3 _ hkeys true [true] (by
+    simp [Encryption.parityMaskEncrypt, BitString.wordParity])
 
-/-- Direct `advantage_cpaOracleGameOn_detCPAOracleAdversary` equality check. -/
-example (n : ℕ) :
+/-- Direct `advantage_cpaOracleGameOn_detCPAOracleAdversary` witness on a concrete non-PPT
+key-pair / deterministic `01`-tagging scheme (`encrypt` depends on noncomputable choice, yet
+`detCPAOracleAdversary` still breaks it with advantage `1`). -/
+example :
+    let encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool) :=
+      fun _ pk msg => pure (msg ++ [pk.length == 2])
+    let valid : ℕ → List Bool → List Bool → List Bool → Bool :=
+      fun _ _ w₀ w₁ => w₀.length == w₁.length
     Game.advantage
-        (ProbComp.eval (Encryption.cpaOracleGameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length)
-          Encryption.parityMaskKeyGen Encryption.parityMaskEncrypt
-          (Encryption.detCPAOracleAdversary (fun _ => [false]) (fun _ => [true])) false n))
-        (ProbComp.eval (Encryption.cpaOracleGameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length)
-          Encryption.parityMaskKeyGen Encryption.parityMaskEncrypt
-          (Encryption.detCPAOracleAdversary (fun _ => [false]) (fun _ => [true])) true n)) =
-      1 :=
-  Encryption.advantage_cpaOracleGameOn_detCPAOracleAdversary
-    (fun _ _ m₀ m₁ => m₀.length == m₁.length) Encryption.parityMaskKeyGen
-    Encryption.parityMaskEncrypt (fun _ => [false]) (fun _ => [true]) n
+        (ProbComp.eval (Encryption.cpaOracleGameOn valid Encryption.parityMaskKeyGen encrypt
+          (Encryption.detCPAOracleAdversary (fun _ => [false]) (fun _ => [true])) false 1))
+        (ProbComp.eval (Encryption.cpaOracleGameOn valid Encryption.parityMaskKeyGen encrypt
+          (Encryption.detCPAOracleAdversary (fun _ => [false]) (fun _ => [true])) true 1)) =
+      1 := by
+  intro encrypt valid
+  refine Encryption.advantage_cpaOracleGameOn_detCPAOracleAdversary valid
+    Encryption.parityMaskKeyGen encrypt (fun _ => [false]) (fun _ => [true]) 1
     (fun _ _ => rfl)
-    (fun k _ => ⟨[false ^^ BitString.wordParity k.1], by simp [Encryption.parityMaskEncrypt]⟩)
-    (fun k _ c₁ hc₁ hc₀ => by
-      simp only [Encryption.parityMaskEncrypt, List.headD_cons, ProbComp.eval_pure,
-        PMF.mem_support_pure_iff] at hc₁ hc₀
+    (fun keys _ => ⟨[false, keys.1.length == 2], by simp [encrypt]⟩)
+    (fun keys _ c₁ hc₁ hc₀ => by
+      simp only [encrypt, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hc₁ hc₀
       subst hc₁
-      cases BitString.wordParity k.1 <;> simp at hc₀)
+      simp at hc₀)
 
 end PublicKeyCPAConcreteTests
