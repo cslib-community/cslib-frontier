@@ -41,7 +41,7 @@ namespace Cslib.WordRAM.RegisterTrace
 variable {B : Basis} {r : ℕ}
 
 /-- A local machine state, containing the program counter and the register file. -/
-structure Registers (r : ℕ) where
+@[ext] structure Registers (r : ℕ) where
   /-- Index of the next instruction. -/
   pc : ℕ
   /-- The current words in the named registers. -/
@@ -176,11 +176,12 @@ structure Report where
   log : List Probe
   deriving DecidableEq
 
-private def charge (ps : List Probe) (r : Report) : Report := ⟨r.output, r.ticks + 1, ps ++ r.log⟩
+/-- Charge one instruction and prepend its chronological probes to the remaining report. -/
+@[expose] def charge (ps : List Probe) (r : Report) : Report := ⟨r.output, r.ticks + 1, ps ++ r.log⟩
 
 /-- Check local transitions with one claimed load slot per tick. A halt permits exactly
 one padded suffix, and an unused load slot must be zero. -/
-def localRun (w : ℕ) (p : Program B r) : List ℕ → Registers r → Option Report
+@[expose] def localRun (w : ℕ) (p : Program B r) : List ℕ → Registers r → Option Report
   | [], _ => none
   | q :: qs, s =>
     if (loadAddress p s).isSome ∨ q = 0 then
@@ -265,7 +266,7 @@ a halt or fault. -/
     split <;> simp [ih]
 
 /-- The native execution with its memory probes recorded and its instruction bound enforced. -/
-def record (w : ℕ) (p : Program B r) : ℕ → Registers r → (ℕ → ℕ) → Option Report
+@[expose] def record (w : ℕ) (p : Program B r) : ℕ → Registers r → (ℕ → ℕ) → Option Report
   | 0, _, _ => none
   | n + 1, s, m =>
     let q := readWord p s m
@@ -281,7 +282,7 @@ theorem record_eq_run (w : ℕ) (p : Program B r) (n : ℕ) (s : Registers r) (m
   induction n generalizing s m with
   | zero => rfl
   | succ n ih =>
-    rw [run, ← tick_correct]
+    rw [run_succ, ← tick_correct]
     cases h : tick w p s (readWord p s m) with
     | fault | halt => simp [restore, record, h, charge]
     | next t =>
