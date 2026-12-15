@@ -10,7 +10,6 @@ module
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Computational.LinkableRingSig.Anonymity
 import CslibFrontier.Crypto.Computational.LinkableRingSig.Concrete
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Tactic.PPT
 import Mathlib.Tactic.NormNum.Prime
