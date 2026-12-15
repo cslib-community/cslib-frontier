@@ -11481,6 +11481,7 @@ public import CslibFrontier.Crypto.Computational.BonehBoyenSig.Concrete
 public import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.LowerRank
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.FromPPT
+public import CslibFrontier.Computability.Circuit.Arithmetic.SignedHamiltonianTransfer
 public import CslibFrontier.Crypto.Primitives.Garbling.OneHot
 public import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 public import CslibFrontier.Computability.DecisionTree.Separable
