@@ -67,11 +67,11 @@ Relative to [Arora and Barak, Lemma 16.25][AroraBarak07] (#16470, #891):
 * `Cslib.Circuits.Arithmetic.mem_NP_inter_coNP_of_encTuringReducible_intPermanent`: any language
   with a polynomial-time functional Turing reduction (`EncTuringReducible`) to `IntPermanent`
   lies in `NP ∩ coNP` under the same hypotheses.
-* Subexponential verification regimes (`Cslib.Circuits.Arithmetic`):
-  `bitGraph_intPermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP`,
+* `Cslib.Circuits.Arithmetic.bitGraph_intPermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP`,
   `compl_bitGraph_intPermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP`,
   `bitGraph_intPermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits`, and
-  `compl_bitGraph_intPermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits`.
+  `compl_bitGraph_intPermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits`:
+  subexponential verification regimes.
 
 ## References
 
