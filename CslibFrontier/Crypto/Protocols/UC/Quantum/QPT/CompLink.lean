@@ -118,11 +118,6 @@ to the export frame of the composition, whose lent wires are first. -/
 private def shift (L p : ℕ) : ℕ :=
   if p % 2 = 0 then outerShift L (p / 2) else L + p
 
-private theorem shift_ppt :
-    ComputableInPolyTime (fun x : ℕ × ℕ => shift x.1 x.2) (encProd encUnary encUnary) encUnary := by
-  unfold shift outerShift
-  realize_ppt
-
 private def moveWires (a b l : Type) : (a ⊕ l) ⊕ b ↪ (a ⊕ b) ⊕ l :=
   (Function.Embedding.sumMap (resolve (Function.Embedding.refl l))
     (Function.Embedding.refl b)).trans
@@ -160,12 +155,9 @@ private theorem handle_comp_call
       (iE.decodeQuery x.param.secParam x.request.channel x.request.payload))
   have hφ : ComputableInPolyTime (fun x : Call n iE.Channel × ℕ => φ x.1 x.2)
       (encProd (callEnc (ch := iE.Channel) n) encUnary) encUnary := by
-    have hp : ComputableInPolyTime (fun x : Call n iE.Channel × ℕ =>
-        (x.1.param, (x.1.request.channel, x.1.request.payload)))
-        (encProd (callEnc (ch := iE.Channel) n) encUnary)
-        (encProd (encPPTParam n) (encProd (encFinite iE.Channel) encBits)) := by
-      fun_prop
-    exact shift_ppt.comp ((a.lendCard.comp hp).prod (ComputableInPolyTime.snd _ _))
+    have hc := a.lendCard
+    unfold φ shift outerShift
+    realize_ppt
   refine (IsOraclePPTOn.simulate_remapQuery ((stage_ppt a b cap hcap).map finish_poly) hφ).congr
     fun x State oracle s => ?_
   let p := x.param
