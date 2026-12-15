@@ -60,7 +60,7 @@ variable-partitioning and dominance-counting layers.
 * `Cslib.Circuits.Boolean.WeightedThreshold.SparseDepthTwo.sparseDepthTwoGuardBool_eq`:
   correctness of the Boolean guard checker.
 * `Cslib.Circuits.Boolean.WeightedThreshold.SparseDepthTwo.extractSparseForm_n`,
-  `extractSparseForm_invariants`: unconditional wire-count preservation, dense weight-list lengths,
+  `extractSparseForm_invariants`: unconditional input-arity preservation, dense weight-list lengths,
   and bottom-layer degree bounded by raw circuit wire cost.
 * `Cslib.Circuits.Boolean.WeightedThreshold.SparseDepthTwo.eval_extractSparseForm`: semantic
   equivalence of `extractSparseForm` on depth-`≤ 2` circuits.
@@ -362,7 +362,7 @@ private theorem eval_gate_code_eq {n : ℕ} (C : Circuit IntThreshold.signature 
     List.getElem?_ofFn, k.isLt, ↓reduceDIte, Option.getD_some,
     List.getElem?_eq_getElem hk2, Option.elim_some]
 
-/-- Unconditional structural invariants of `extractSparseForm x`: wire-count preservation, dense
+/-- Unconditional structural invariants of `extractSparseForm x`: input-arity preservation, dense
 weight lengths, and bottom-layer degree bounded by raw circuit wire cost. -/
 theorem extractSparseForm_invariants (x : Σ n, Circuit IntThreshold.signature n 1) :
     (extractSparseForm x).n = x.1 ∧
