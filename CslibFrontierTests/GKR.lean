@@ -17,7 +17,7 @@ meta import CslibFrontier.Computability.Interactive.GKR.MatrixPowerProver
 meta import CslibFrontier.Computability.Interactive.GKR.TableEvaluation
 meta import CslibFrontier.Computability.Interactive.GKR.Uniform
 meta import CslibFrontier.Computability.Interactive.GKR.WiringEvaluation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
@@ -1061,7 +1061,7 @@ example :
 
 end CoreProverWitnesses
 
-/-! ### 6. Doubly-efficient interactive proofs for `DSPACE(s)` (GKR Theorem 4.4) -/
+/-! ### 6. Doubly-efficient interactive proofs for `DSPACE(s)` (after GKR §4.1–§4.2) -/
 
 section DSPACEWitness
 
@@ -1091,12 +1091,12 @@ example :
     (∃ (V : List Bool → FunctionOracleComp Unit Bool)
         (answer : List Bool → List Bool → List Bool)
         (limit : List Bool → ℕ)
-        (tV : List Bool → ℕ) (CV DV CL DL C D C_tot D_tot : ℕ),
+        (tV : List Bool → ℕ) (CV DV DL C D C_tot D_tot : ℕ),
       ComputesOracleInTimeOn encBits encBool tV V ∧
       (∀ w, tV w ≤ CV * (w.length + w.length.size + 1) ^ DV) ∧
       ComputableInO limit encBits encUnary
-        (fun w => CL * (w.length + w.length.size + 1) ^ DL)
-        (fun w => CL * (w.length + w.length.size + 1) ^ DL) ∧
+        (fun w => (w.length + w.length.size + 1) ^ DL)
+        (fun w => (w.length + w.length.size + 1) ^ DL) ∧
       (∀ w msg, (answer w msg).length ≤ limit w) ∧
       ComputableInO (fun p : List Bool × List Bool => answer p.1 p.2)
         (encProd encBits encBits) encBits
@@ -1114,10 +1114,10 @@ example :
       IsOraclePPTOn encBits encBool V ∧
       ComputableInPolyTime limit encBits encUnary ∧
       (∀ w msg, (answer w msg).length ≤ limit w) ∧
-      (∃ C D : ℕ, ComputableInO (fun p : List Bool × List Bool => answer p.1 p.2)
+      (∃ D : ℕ, ComputableInO (fun p : List Bool × List Bool => answer p.1 p.2)
         (encProd encBits encBits) encBits
-        (fun p => C * 2 ^ (D * p.1.length.size) * ((encProd encBits encBits p).length + 1) ^ D)
-        (fun p => C * 2 ^ (D * p.1.length.size) * ((encProd encBits encBits p).length + 1) ^ D)) ∧
+        (fun p => 2 ^ (D * p.1.length.size) * ((encProd encBits encBits p).length + 1) ^ D)
+        (fun p => 2 ^ (D * p.1.length.size) * ((encProd encBits encBits p).length + 1) ^ D)) ∧
       acceptProb (V [true]) (Prover.stateless fun q => answer [true] q.2) = 1 ∧
       (∀ P : Prover Unit, acceptProb (V [false]) P ≤ (1 / 3 : ℝ≥0∞) ^ 3) ∧
       (∀ P : Prover Unit, acceptProb (V []) P ≤ (1 / 3 : ℝ≥0∞) ^ 2)) := by
@@ -1127,22 +1127,17 @@ example :
     ComputableInPolyTime.unary_add' ComputableInPolyTime.length_bits (ComputableInPolyTime.const 2)
   have hs_bigO : ∃ d, ComputableInBigO Nat.size encUnary encUnary
       (fun n => (n + n.size + 1) ^ d) (fun n => (n + n.size + 1) ^ d) := by
-    obtain ⟨T, S, hT, hS, hO⟩ := hs_pt.exists_computableInO
-    obtain ⟨c1, d1, h1⟩ := hT.exists_le
-    obtain ⟨c2, d2, h2⟩ := hS.exists_le
-    refine ⟨max d1 d2, hO.computableInBigO.weaken
-      ⟨c1, fun n => (h1 n).trans (Nat.mul_le_mul_left c1
-        ((Nat.pow_le_pow_left (by simp) d1).trans
-          ((Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left _ _)).trans (Nat.le_succ _))))⟩
-      ⟨c2, fun n => (h2 n).trans (Nat.mul_le_mul_left c2
-        ((Nat.pow_le_pow_left (by simp) d2).trans
-          ((Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right _ _)).trans (Nat.le_succ _))))⟩⟩
-  obtain ⟨V1, ans1, lim1, tV1, CV1, DV1, CL1, DL1, C1, D1, Ctot1, Dtot1,
+    obtain ⟨d, hO⟩ := hs_pt.exists_computableInO_pow
+    have hstep (n : ℕ) : ((encUnary n).length + 1) ^ d ≤ 1 * ((n + n.size + 1) ^ d + 1) := by
+      have hp := Nat.pow_le_pow_left (by simp : (encUnary n).length + 1 ≤ n + n.size + 1) d
+      omega
+    exact ⟨d, (hO.mono 1 hstep hstep).computableInBigO⟩
+  obtain ⟨V1, ans1, lim1, tV1, CV1, DV1, DL1, C1, D1, Ctot1, Dtot1,
       htV1, htV1_le, hlim1O, hlim1, hans1, htot1, hcomp1, hsound1⟩ :=
     exists_doublyEfficient_of_mem_DSPACE headTrue_mem_DSPACE hs_bigO
   obtain ⟨V2, ans2, lim2, hPPT2, hlim2_pt, hlim2, hans2, hcomp2, hsound2⟩ :=
     exists_doublyEfficient_of_mem_DSPACE_polyTime headTrue_mem_DSPACE hs_pt hr_pt
-  refine ⟨⟨V1, ans1, lim1, tV1, CV1, DV1, CL1, DL1, C1, D1, Ctot1, Dtot1,
+  refine ⟨⟨V1, ans1, lim1, tV1, CV1, DV1, DL1, C1, D1, Ctot1, Dtot1,
       htV1, htV1_le, hlim1O, hlim1, hans1, htot1, hcomp1 [true] rfl,
       hsound1 [false] (by simp), hsound1 [] (by simp)⟩,
     ⟨V2, ans2, lim2, hPPT2, hlim2_pt, hlim2, hans2, hcomp2 [true] rfl,
@@ -1160,11 +1155,11 @@ example :
       IsOraclePPTOn (encLineEquation ℕ encNat) encBool V ∧
       ComputableInPolyTime limit (encLineEquation ℕ encNat) encUnary ∧
       (∀ q msg, (answer q msg).length ≤ limit q) ∧
-      (∃ C D : ℕ, ComputableInO (fun p : LineEquation ℕ × List Bool => answer p.1 p.2)
+      (∃ D : ℕ, ComputableInO (fun p : LineEquation ℕ × List Bool => answer p.1 p.2)
         (encProd (encLineEquation ℕ encNat) encBits) encBits
-        (fun p => C * 2 ^ (D * lineSpaceBound encNat parCircuit p.1) *
+        (fun p => 2 ^ (D * lineSpaceBound encNat parCircuit p.1) *
           ((encProd (encLineEquation ℕ encNat) encBits p).length + 1) ^ D)
-        (fun p => C * 2 ^ (D * lineSpaceBound encNat parCircuit p.1) *
+        (fun p => 2 ^ (D * lineSpaceBound encNat parCircuit p.1) *
           ((encProd (encLineEquation ℕ encNat) encBits p).length + 1) ^ D)) ∧
       acceptProb (V ⟨2, 1, 7, [2], [3], [4], 4, 5, 6⟩)
         (Prover.stateless fun q => answer ⟨2, 1, 7, [2], [3], [4], 4, 5, 6⟩ q.2) = 1 ∧
