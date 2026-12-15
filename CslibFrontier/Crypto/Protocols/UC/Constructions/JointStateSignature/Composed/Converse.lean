@@ -849,11 +849,16 @@ private theorem idealMultiEnvStep_inl (m : ℕ)
       PMF.pure (res.1, (st.1, { st.2 with
         sessions := Function.update st.2.sessions req.ssid (some res.2) })) := by
   rw [idealMultiEnvStep, execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty i)]
+  have hrun := multi_onInput_run m i req st.2
+  have hhandle :
+      (((fsig.multiSession (Fin m)).toProtocol κ ∅).handle (.inl (i, req))).run st.2 =
+        pure (jucMultiInput i req st.2) := by
+    change ProbOracleComp.sample (((fsig.multiSession (Fin m)).onInput i req).run st.2) = _
+    rw [hrun]
+    rfl
+  rw [hhandle]
   rcases hopt : st.2.sessions req.ssid with _ | s0 <;>
-    · simp only [IdealFunctionality.toProtocol, IdealFunctionality.multiSession, fsig,
-        lazySessionStep, hopt, hc, Finset.notMem_empty, decide_false, StateT.run,
-        Machine.closeEval]
-      uc_norm
+    uc_norm [jucMultiInput, jucCopy, hopt, hc]
 
 private noncomputable def jucIdealSignOracle (m : ℕ) (j : Fin m)
     (sim : ExecAdversary 2 (SubSessionInput (Fin m) SigInput) SigOutput

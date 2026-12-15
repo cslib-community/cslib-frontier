@@ -110,10 +110,11 @@ sealed). On `untaggedBypassSig m S`, honest-verifier emulation holds only for `1
 * `Cslib.Crypto.Protocols.UC.succProbability_eufCmaGame_dyadicBrokenSig`,
   `Cslib.Crypto.Protocols.UC.succProbability_eufCmaGame_tagForger_dyadicBrokenSig`,
   `Cslib.Crypto.Protocols.UC.succProbability_eufCmaGame_dyadicBrokenSig_le`: `zeroPairForger`
-  achieves exact probability `(min (2 ^ b) num : ℝ≥0) / (2 ^ b : ℝ≥0)`, while every uniform
-  oracle-PPT forger is upper-bounded by `(min (2 ^ b) num : ℝ≥0) / (2 ^ b : ℝ≥0)` plus the
-  base scheme's `S.eufCmaGame` success probability (yielding an asymptotic forging upper bound
-  strictly below `1` when `S.EUFCMA` holds and `0 < num < 2 ^ b`).
+  achieves exact probability `(min (2 ^ b) num : ℝ≥0) / (2 ^ b : ℝ≥0)`, while for every
+  `forger : Forger` its `eufCmaGame` success probability is upper-bounded by
+  `(min (2 ^ b) num : ℝ≥0) / (2 ^ b : ℝ≥0)` plus the base scheme's `S.eufCmaGame` success
+  probability on `dyadicBranchForger forger` (yielding an asymptotic `< 1` bound for uniform
+  oracle-PPT forgers when `S.EUFCMA` holds and `0 < num < 2 ^ b`).
 * `Cslib.Crypto.Protocols.UC.not_jucSigPlain_indistinguishableWithin_dyadic`,
   `Cslib.Crypto.Protocols.UC.not_jucSigPlain_concreteWitness_ppt_dyadic`,
   `Cslib.Crypto.Protocols.UC.not_jucSigPlain_concreteEmulates_ppt_dyadic`,
@@ -147,8 +148,9 @@ open scoped NNReal
 
 /-- Whenever signer `0` is corrupted, `jucSigPlainProtocol m S` with any adversary `A` has the
 exact same output PMF as `fsig.multiSession (Fin m)` with simulator
-`compSim (jucSigPlainDummySim m S) A`, with no efficiency, `ReplyCap`, or `S.EUFCMA` assumptions.
--/
+`compSim (jucSigPlainDummySim m S) A`, inheriting the `sigResource S` sealed-key boundary
+(`(pk, sk)` remains sealed inside `sigResource S`, so a corrupted signer neither learns `sk` nor
+chooses `pk`), with no efficiency, `ReplyCap`, or `S.EUFCMA` assumptions. -/
 theorem eval_exec_jucSigPlain_of_mem (m : ℕ) (S : WordSignatureScheme) {Q R : Type}
     (A : ExecAdversary 2 (SubSessionInput (Fin m) SigInput) SigOutput
       (JucNetQ m ⊕ RoutedNetQ 2 SigInput SigNetQ) (Unit ⊕ RoutedNetR SigOutput Unit) Q R)
@@ -177,7 +179,7 @@ private theorem sampled_eval_eq (P₁ P₂ : Run) (draw : Sampler) (κ : ℕ)
 
 /-- Dummy-adversary specialization of `eval_exec_jucSigPlain_of_mem`: when `0 ∈ C`,
 `jucSigPlainProtocol m S` with `dummyAdversary` matches `fsig.multiSession (Fin m)` with
-`jucSigPlainDummySim m S` identically at the PMF level. -/
+`jucSigPlainDummySim m S` identically at the PMF level (sealed-key `sigResource S` boundary). -/
 theorem eval_exec_jucSigPlain_dummy_of_mem (m : ℕ) (S : WordSignatureScheme)
     {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C)
     (Z : Environment 2 (SubSessionInput (Fin m) SigInput) SigOutput
@@ -188,7 +190,8 @@ theorem eval_exec_jucSigPlain_dummy_of_mem (m : ℕ) (S : WordSignatureScheme)
     absorbAdversary_dummy]
 
 /-- Unconditional `0`-error dummy-adversary `Game.IndistinguishableWithin` over any `{Resource}`
-admission predicate `Within` enforcing `(0 : Fin 2) ∈ test.corrupted`. -/
+admission predicate `Within` enforcing `(0 : Fin 2) ∈ test.corrupted` (sealed-key `sigResource S`
+boundary: a corrupted signer neither learns `sk` nor chooses `pk`). -/
 theorem jucSigPlain_corrupt_dummy_indistinguishableWithin (m : ℕ) (S : WordSignatureScheme)
     {Resource : Type*}
     (Within : ℕ → Resource →
@@ -203,7 +206,8 @@ theorem jucSigPlain_corrupt_dummy_indistinguishableWithin (m : ℕ) (S : WordSig
     eval_exec_jucSigPlain_dummy_of_mem m S (hWithin κ r test ht), Game.advantage_self, le_rfl]
 
 /-- Unconditional `0`-error arbitrary-adversary `Game.IndistinguishableWithin` over any
-`{Resource}` admission predicate `Within` enforcing `(0 : Fin 2) ∈ test.corrupted`. -/
+`{Resource}` admission predicate `Within` enforcing `(0 : Fin 2) ∈ test.corrupted` (sealed-key
+`sigResource S` boundary: a corrupted signer neither learns `sk` nor chooses `pk`). -/
 theorem jucSigPlain_corrupt_indistinguishableWithin (m : ℕ) (S : WordSignatureScheme)
     {Q R : Type} {Resource : Type*}
     (A : ExecAdversary 2 (SubSessionInput (Fin m) SigInput) SigOutput
@@ -230,7 +234,8 @@ theorem jucSigPlain_corrupt_indistinguishableWithin (m : ℕ) (S : WordSignature
   tester _ C _ := (0 : Fin 2) ∈ C
 
 /-- Zero-error `PPTEnvBudget`-indexed `ConcreteWitness` for `jucSigPlainProtocol m S` against any
-`SteadyAdversaryAdmissible` adversary when signer `0` is corrupted, requiring no `S.EUFCMA`. -/
+`SteadyAdversaryAdmissible` adversary when signer `0` is corrupted (sealed-key `sigResource S`
+boundary), requiring no `S.EUFCMA`. -/
 theorem jucSigPlain_corrupt_concreteWitness_ppt (m : ℕ) [NeZero m] (S : WordSignatureScheme)
     {Q R : Type} (control : WordPort Q R) (minCap₁ minCap₂ : ℕ → ℕ)
     (hmin : ∀ κ, minCap₂ κ ≤ minCap₁ κ)
@@ -253,7 +258,8 @@ theorem jucSigPlain_corrupt_concreteWitness_ppt (m : ℕ) [NeZero m] (S : WordSi
     Game.advantage_self]
 
 /-- Zero-error `PPTEnvBudget`-indexed `ConcreteEmulates` for `jucSigPlainProtocol m S` on
-`jucSigPlainCorruptSource m control`, requiring no `S.EUFCMA`. -/
+`jucSigPlainCorruptSource m control` (sealed-key `sigResource S` boundary), requiring no
+`S.EUFCMA`. -/
 theorem jucSigPlain_corrupt_concreteEmulates_ppt (m : ℕ) [NeZero m] (S : WordSignatureScheme)
     {Q R : Type} (control : WordPort Q R) (minCap₁ minCap₂ : ℕ → ℕ)
     (hmin : ∀ κ, minCap₂ κ ≤ minCap₁ κ) :
@@ -267,8 +273,8 @@ theorem jucSigPlain_corrupt_concreteEmulates_ppt (m : ℕ) [NeZero m] (S : WordS
   fun A hA => ⟨_, jucSigPlain_corrupt_concreteWitness_ppt m S control minCap₁ minCap₂ hmin A hA⟩
 
 /-- Zero-error `RuntimeBudget`-indexed `ConcreteEmulates` for `jucSigPlainProtocol m S` on
-`jucSigPlainCorruptSource m control`, obtained via `ConcreteEmulates.of_pptBudget_runtime` with no
-`S.EUFCMA` assumption. -/
+`jucSigPlainCorruptSource m control` (sealed-key `sigResource S` boundary), obtained via
+`ConcreteEmulates.of_pptBudget_runtime` with no `S.EUFCMA` assumption. -/
 theorem jucSigPlain_corrupt_concreteEmulates_runtime (m : ℕ) [NeZero m] (S : WordSignatureScheme)
     {Q R : Type} (control : WordPort Q R) (minCap₁ minCap₂ : ℕ → ℕ)
     (hmin : ∀ κ, minCap₂ κ ≤ minCap₁ κ) :
@@ -458,10 +464,10 @@ theorem isOraclePPT_jucPlainCutForger (m : ℕ) [NeZero m] (S : WordSignatureSch
       (jucSigHybrid_parentCap m A C Z)
   exact isOraclePPT_sigCutForger S C hinner hdraw hcut hcap
 
-/-- Concrete `sigCutForger` advantage bound for arbitrary `C`: conditional on `(0 : Fin 2) ∉ C`, a
-child `RepliesFitOn` certificate `fit` at cut `cap` for `innerTester (jucSigHybrid m) C A Z`
-yields a distinguishing advantage bound against `S.eufCmaGame` with `sigCutForger` (for `0 ∈ C`,
-the advantage is `0` unconditionally without needing `fit`). -/
+/-- Conditional reduction helper (not a standalone UC security theorem): for arbitrary `C`,
+conditional on `(0 : Fin 2) ∉ C`, a child `RepliesFitOn` certificate `fit` at cut `cap` for
+`innerTester (jucSigHybrid m) C A Z` yields a distinguishing advantage bound against `S.eufCmaGame`
+with `sigCutForger` (for `0 ∈ C`, the advantage is `0` unconditionally without needing `fit`). -/
 theorem advantage_jucSigPlain_le_sigCutForger_of_repliesFitOn (m : ℕ) (S : WordSignatureScheme)
     {Q R : Type}
     (A : ExecAdversary 2 (SubSessionInput (Fin m) SigInput) SigOutput
@@ -505,6 +511,41 @@ theorem isOraclePPT_zeroPairForger : IsOraclePPT (encProd encBits encBits) zeroP
     ((ComputableInPolyTime.const ([], [])).isPPTOn (input := encProd encUnary encBits)
       (output := encProd encBits encBits)).isOraclePPTOn
 
+private theorem untaggedBypassSig_verify_polyTime (m : ℕ) (S : WordSignatureScheme) :
+    ComputableInPolyTime (fun p : List Bool × List Bool × List Bool =>
+      (untagSession (m := m) p.2.1).isNone || S.verify p.1 p.2.1 p.2.2)
+      (encProd encBits (encProd encBits encBits)) encBool := by
+  by_cases hm : m = 0
+  · have hconst : (fun p : List Bool × List Bool × List Bool =>
+        (untagSession (m := m) p.2.1).isNone || S.verify p.1 p.2.1 p.2.2) =
+        fun _ => true := by
+      funext ⟨pk, msg, sig⟩
+      subst hm
+      simp [untagSession]
+    rw [hconst]
+    exact ComputableInPolyTime.const true
+  · have : NeZero m := ⟨hm⟩
+    have hid := ComputableInPolyTime.id'
+      (encIn := encProd encBits (encProd encBits encBits))
+    have hti : ComputableInPolyTime
+        (fun p : List Bool × List Bool × List Bool => tagIndex m p.2.1)
+        (encProd encBits (encProd encBits encBits)) (encSilentOption (encFinEnum (Fin m))) :=
+      computable_tagIndex m hid.snd'.fst'
+    have hnone : ComputableInPolyTime
+        (fun p : List Bool × List Bool × List Bool => (tagIndex m p.2.1).isNone)
+        (encProd encBits (encProd encBits encBits)) encBool := by
+      realize_ppt
+    have hver := S.verify_polyTime
+    have hfn : (fun p : List Bool × List Bool × List Bool =>
+        (untagSession (m := m) p.2.1).isNone || S.verify p.1 p.2.1 p.2.2) =
+        fun p => (tagIndex m p.2.1).isNone || S.verify p.1 p.2.1 p.2.2 := by
+      funext ⟨pk, msg, sig⟩
+      have hmap := congrArg Option.isNone (untagSession_map_fst m msg)
+      simp only [Option.isNone_map] at hmap
+      rw [hmap]
+    rw [hfn]
+    realize_ppt
+
 /-- Scheme modifying `S` so that verification accepts every word lacking a valid session tag
 (`(untagSession (m := m) msg).isNone`), while behaving identically to `S` on every tagged
 word `tagSession j msg`. -/
@@ -514,37 +555,7 @@ def untaggedBypassSig (m : ℕ) (S : WordSignatureScheme) : WordSignatureScheme 
   verify pk msg sig := (untagSession (m := m) msg).isNone || S.verify pk msg sig
   keyGen_ppt := S.keyGen_ppt
   sign_ppt := S.sign_ppt
-  verify_polyTime := by
-    by_cases hm : m = 0
-    · have hconst : (fun p : List Bool × List Bool × List Bool =>
-          (untagSession (m := m) p.2.1).isNone || S.verify p.1 p.2.1 p.2.2) =
-          fun _ => true := by
-        funext ⟨pk, msg, sig⟩
-        subst hm
-        simp [untagSession]
-      rw [hconst]
-      exact ComputableInPolyTime.const true
-    · have : NeZero m := ⟨hm⟩
-      have hid := ComputableInPolyTime.id'
-        (encIn := encProd encBits (encProd encBits encBits))
-      have hti : ComputableInPolyTime
-          (fun p : List Bool × List Bool × List Bool => tagIndex m p.2.1)
-          (encProd encBits (encProd encBits encBits)) (encSilentOption (encFinEnum (Fin m))) :=
-        computable_tagIndex m hid.snd'.fst'
-      have hnone : ComputableInPolyTime
-          (fun p : List Bool × List Bool × List Bool => (tagIndex m p.2.1).isNone)
-          (encProd encBits (encProd encBits encBits)) encBool := by
-        realize_ppt
-      have hver := S.verify_polyTime
-      have hfn : (fun p : List Bool × List Bool × List Bool =>
-          (untagSession (m := m) p.2.1).isNone || S.verify p.1 p.2.1 p.2.2) =
-          fun p => (tagIndex m p.2.1).isNone || S.verify p.1 p.2.1 p.2.2 := by
-        funext ⟨pk, msg, sig⟩
-        have hmap := congrArg Option.isNone (untagSession_map_fst m msg)
-        simp only [Option.isNone_map] at hmap
-        rw [hmap]
-      rw [hfn]
-      realize_ppt
+  verify_polyTime := untaggedBypassSig_verify_polyTime m S
   verify_sign n pk sk hkeys msg sig hsig := by
     rw [S.verify_sign n pk sk hkeys msg sig hsig, Bool.or_true]
 
@@ -704,7 +715,7 @@ private theorem innerTester_queriesSatisfy_taggedChildQ {m : ℕ} (C : Finset (F
 private theorem sigProtocol_handle_untaggedBypass_eq {m κ : ℕ} (S : WordSignatureScheme)
     (C : Finset (Fin 2)) (q : (Fin 2 × SigInput) ⊕ RoutedNetQ 2 SigInput SigNetQ)
     (st : SigSlots × (List Bool × List Bool) × Bool)
-    (_hq : TaggedChildQ m q) (hst : TaggedPendingVerify m st) :
+    (hst : TaggedPendingVerify m st) :
     ((corruptRouter C (sigProtocol (untaggedBypassSig m S) κ C)).handle q).run st =
       ((corruptRouter C (sigProtocol S κ C)).handle q).run st := by
   rcases st with ⟨sl, keys, reg⟩
@@ -931,7 +942,7 @@ private theorem repliesFitOn_sigProtocol_transport_untaggedBypass {m κ b cap : 
       WordInterface.empty (WordInterface.exec sigPartyPort sigRealNetPort) b cap oracle
       prog s0 sO :=
   repliesFitOn_of_machine_handle_eq oracle (TaggedChildQ m) (TaggedPendingVerify m)
-    (fun q s0 hq hs => sigProtocol_handle_untaggedBypass_eq S C q s0 hq hs)
+    (fun q s0 _ hs => sigProtocol_handle_untaggedBypass_eq S C q s0 hs)
     (fun q s0 hq hs => sigProtocol_handle_preserves_tv S C h1 q s0 hq hs)
     hprog hs0 hfit
 
@@ -977,13 +988,13 @@ theorem eval_exec_jucSigPlain_untaggedBypassSig_eq (m : ℕ) (S : WordSignatureS
   have hsim := ProbOracleComp.runWith_map_fst_simulation_of_queries stepU stepS PMF.pure
     (TaggedChildQ m) (TaggedPendingVerify m)
     (fun q s hq hs a s' hmem => by
-      have heq := sigProtocol_handle_untaggedBypass_eq (κ := κ) S C q s hq hs
+      have heq := sigProtocol_handle_untaggedBypass_eq (κ := κ) S C q s hs
       dsimp only [stepU] at hmem
       rw [heq] at hmem
       exact sigProtocol_handle_preserves_tv S C h1 q s hq hs _ hmem)
-    (fun q s hq hs => by
+    (fun q s _ hs => by
       dsimp only [stepU, stepS]
-      erw [sigProtocol_handle_untaggedBypass_eq (κ := κ) S C q s hq hs, hpure _ _,
+      erw [sigProtocol_handle_untaggedBypass_eq (κ := κ) S C q s hs, hpure _ _,
         PMF.pure_bind]
       rfl)
     (innerTester (jucSigHybrid m) C A Z κ z) st

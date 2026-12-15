@@ -36,7 +36,7 @@ exercising `JointStateSignature.Composed`:
    `verifyRoundEnv`, `ucWithinCalls` (`4`-query `verifyRoundEnv`) query bound, and `sigCutForger`
    bounds with strict oracle-PPT certification using the existential `cap` from
    `sigProtocolCap_of_noTickKeyGen`.
-5. Session-tagged EUF-CMA converse (`jucPlainForgerEnv` `9`-query bound, exact `= 1` advantage
+5. Per-session tagged EUF-CMA converse (`jucPlainForgerEnv` `9`-query bound, exact `= 1` advantage
    on `toyConstSig`, derived `(dyadicBrokenSig S 1 0).EUFCMA` and `< 1` bound from `S.EUFCMA`,
    concrete `untaggedBypassSig` honest-verifier instantiation on `dropTickVerifyAdv`), and
    parameterizable `< 1` (`1/2`) and `= 1` UC separations for `dyadicBrokenSig`.
@@ -848,8 +848,10 @@ example
       (SubSessionBackdoor (Fin 2) SigBackQ) SigBackR (JucPlainRoutedQ 2) JucPlainRoutedR)
     (minCap₁ minCap₂ : ℕ → ℕ) (hpoly : PolynomiallyBounded minCap₁)
     (Φppt : ℕ → PPTEnvBudget → PPTEnvBudget) (Φrun : ℕ → RuntimeBudget → RuntimeBudget) :
-    -- Parameterizable `< 1` (`1/2`) and `= 1` UC separations for `dyadicBrokenSig toyConstSig`
-    -- (separating EUF-CMA break probability `1/2` from `1` across `Within`, `PPTEnvBudget`,
+    -- Parameterized `< 1` (`1/2`) and `= 1` UC separations for `dyadicBrokenSig toyConstSig`
+    -- (using `dyadicBrokenSig toyConstSig 1 1` at `< 1/4 < 1/2` refutation threshold via
+    -- `zeroPairForger`, since `toyConstSig` is not `EUFCMA`, alongside the `(S, hS)` example above
+    -- giving the genuine `< 1` asymptotic upper bound across `Within`, `PPTEnvBudget`,
     -- `RuntimeBudget`, and `EmulatesOn`).
     Game.succProbability
         (ProbComp.eval ((dyadicBrokenSig toyConstSig 1 1).eufCmaGame zeroPairForger 0)) =
