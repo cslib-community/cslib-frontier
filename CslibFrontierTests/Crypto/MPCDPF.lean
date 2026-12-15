@@ -23,7 +23,7 @@ Concrete evaluations and negative boundary witnesses for:
    (`¬ brokenTreeDPF.Correct`).
 3. DCF (`<` and `≤`) and DIF over `ZMod 7` and `ZMod 8` (top endpoint `b = 111`, empty `a > b`,
    singleton `a = b`, depth `d = 0`, and exact wire lengths `35` / `70`).
-4. Concrete DPF/PIR bounds, `WithinDistinguisherControl` lifts, and separations.
+4. Concrete DPF/PIR exact boundaries, parameter regimes, and separations.
 -/
 
 set_option linter.privateModule false
@@ -176,10 +176,10 @@ example :
 
 section DPFConcreteSecurity
 
-open Probability.ControlTime Turing.MultiTapeTM
+open Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### 2. Concrete DPF/PIR bounds, `WithinDistinguisherControl` lifts, and separations -/
+/-! ### 3. Concrete DPF/PIR exact boundaries, parameter regimes, and separations -/
 
 example :
     (dyadicSize 4 : ℝ≥0) * (1 / 16) < 1 ∧
