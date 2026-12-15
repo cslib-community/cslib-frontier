@@ -675,8 +675,8 @@ theorem four_mul_expect_liveEdges_localUidPriorityPhase_le (uid : V → ℕ) (s 
   let M := localPriorityRange V
   let g (r : V → Fin M) := LubyMIS.liveEdges G (lexPriorityStep G s uid fun v => (r v).val)
   rcases Nat.eq_zero_or_pos (LubyMIS.liveEdges G s) with hE0 | hEpos
-  · simp [hE0, fun r : V → Fin M => Nat.le_zero.1
-      (hE0 ▸ liveEdges_lexPriorityStep_le G s uid fun v => (r v).val)]
+  · have h0 (r : V → ℕ) := Nat.le_zero.1 (hE0 ▸ liveEdges_lexPriorityStep_le G s uid r)
+    simp only [hE0, h0, Nat.cast_zero, mul_zero, Finset.sum_const_zero, le_refl]
   · let e := Fintype.equivFin V
     let _ : Fintype (Fin n ↪ Fin M) := Fintype.ofFinite _
     let _ : Fintype (V ↪ Fin M) := Fintype.ofFinite _
