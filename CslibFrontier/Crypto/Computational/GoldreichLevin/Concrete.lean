@@ -26,9 +26,8 @@ security endpoints: the seeded Goldreich–Levin steps assume the caller supplie
 evaluator whose `wordInverter` is admitted to the source inversion budget. Deriving explicit
 concrete machine runtime and overhead budgets for `paddedPredictor` and `wordInverter` remains open
 in `#4088`, whereas `CslibFrontier/Crypto/Computational/HardCore/Concrete.lean` provides the
-shared generic hybrid steps (`indistinguishableWithin_hardCoreIdeal_of_predictor_within`,
-`indistinguishableWithin_uniform_of_predictor_within`) and finite-control accounting for
-`hardCorePredictor`.
+shared conditional uniform step (`indistinguishableWithin_uniform_of_predictor_within`) and
+finite-control accounting for `hardCorePredictor`.
 
 ## Main definitions
 

@@ -218,10 +218,10 @@ theorem HardCore.indistinguishable {f : List Bool → List Bool} {predicate : Li
   negligible using fun n => by
     simpa only [eval_prgRealGame] using hardCore_advantage_le f predicate adversary n
 
-/-- If the image function preserves uniform seeds, the ideal hybrid at seed length `n` is the
-uniform distribution on `(n + 1)`-bit strings. -/
-theorem hardCoreIdeal_eq_uniformList {f : List Bool → List Bool}
-    (huniform : ∀ n, (BitString.uniformList n).map f = BitString.uniformList n) (n : ℕ) :
+/-- If the image function preserves uniform `n`-bit seeds, the ideal hybrid at seed length `n` is
+the uniform distribution on `(n + 1)`-bit strings. -/
+theorem hardCoreIdeal_eq_uniformList {f : List Bool → List Bool} {n : ℕ}
+    (huniform : (BitString.uniformList n).map f = BitString.uniformList n) :
     hardCoreIdeal f n = BitString.uniformList (n + 1) := by
   change (BitString.uniformList n).bind
     ((fun word => (PMF.uniformOfFintype Bool).map (fun bit => word ++ [bit])) ∘ f) = _
@@ -234,7 +234,7 @@ theorem HardCore.indistinguishable_of_uniform {f : List Bool → List Bool}
     (huniform : ∀ n, (BitString.uniformList n).map f = BitString.uniformList n) :
     ComputationallyIndistinguishable (generatorEnsemble (fun seed => f seed ++ [predicate seed]))
       (fun n => BitString.uniformList (n + 1)) := by
-  rw [← funext (hardCoreIdeal_eq_uniformList huniform)]
+  rw [← funext fun n => hardCoreIdeal_eq_uniformList (huniform n)]
   exact h.indistinguishable
 
 /-- An efficient length-preserving function that preserves uniform seeds gives a one-bit PRG

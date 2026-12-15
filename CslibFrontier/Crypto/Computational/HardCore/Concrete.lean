@@ -21,23 +21,24 @@ Original concrete-security infrastructure and quantitative counterparts layered 
 `Cslib.Crypto.HardCore` (`CslibFrontier/Crypto/Computational/HardCore.lean`) and
 `Cslib.Crypto.appendPredicate` (`CslibFrontier/Crypto/Computational/HardCore/NoUniversal.lean`):
 
-* **Generic conditional and finite-control PRG reductions
-  (`indistinguishableWithin_hardCoreIdeal_of_predictor_within`,
-  `indistinguishableWithin_uniform_of_predictor_within`,
+* **Conditional and finite-control PRG reductions
+  (`indistinguishableWithin_uniform_of_predictor_within`,
   `exists_withinControlProfile_hardCorePredictor`,
   `indistinguishableWithin_hardCoreIdeal_of_control`,
   `indistinguishableWithin_uniform_of_control`):**
-  Provides both the resource-parametric conditional hybrid/uniform steps for `hardCorePredictor`
+  Provides both the conditional `hmap`-parametric uniform step for `hardCorePredictor`
   and constructive finite-control accounting via `ControlTime.wrapControlProfile`
   (`ControlTime.Composition`), charging bit-appending preparation and polynomial-time
-  trial-bit post-processing (`wrapSteps`, degree `d` over the retained intermediate state) with
-  fixed `(kGlue, sGlue, c, d)` independent of the adversary, `f`, `predicate`, and `ε` (`#4088`).
+  trial-bit post-processing (`wrapSteps`, which adds `gluePoly c d k` target retention inside
+  `prepareSteps` and evaluates `gluePoly c d` at the stage-1 step bound, hence degree `d` in
+  the adversary's step profile `t`) with fixed `(kGlue, sGlue, c, d)` independent of the
+  adversary, `f`, `predicate`, and `ε` (`#4088`).
 * **Asymptotic recovery (`hardCore_of_controlWithin`, `hardCore_indistinguishable_of_controlWithin`,
   `hardCore_pseudorandomGenerator_of_controlWithin`):** Recover uniform strict-PPT `HardCore`,
   `ComputationallyIndistinguishable`, and `PseudorandomGenerator` from negligible finite-control
   bounds along polynomially bounded profiles. Note that `HardCore` gives predictors the seed length
   `n` in unary, strengthening `[Goldreich1998Fragments]` Definition 2.5.1
-  (`HardCore.lean:85-96`).
+  (`HardCore` docstring in `HardCore.lean`).
 * **Concrete `appendPredicate` inversion preservation
   (`exists_withinControlProfile_guessBitInverter`,
   `succWithin_inversionGame_appendPredicate_of_control`,
@@ -51,7 +52,7 @@ Original concrete-security infrastructure and quantitative counterparts layered 
   Unconditional quantitative `2⁻¹` refutations parametric in `{Resource}` and `{Within}`, paired
   with explicit polynomially bounded `ControlProfile` adversary witnesses (`lastBitPredictor`,
   `lastTwoEqualDistinguisher`). `not_indistinguishableWithin_prediction_appendPredicate` captures
-  the concrete prediction-refutation step underlying `[Goldreich2007DraftR4]` Exercise 7.8 (whose
+  the concrete prediction-refutation step after `[Goldreich2007DraftR4]` Exercise 7.8 (whose
   registered asymptotic endpoint is `OneWay.exists_oneWay_lastBit_eq` in `NoUniversal.lean`).
 
 ## Main definitions
@@ -61,9 +62,9 @@ Original concrete-security infrastructure and quantitative counterparts layered 
 
 ## Main results
 
-* `Cslib.Crypto.indistinguishableWithin_hardCoreIdeal_of_predictor_within`,
-  `Cslib.Crypto.indistinguishableWithin_uniform_of_predictor_within`: generic resource-parametric
-  hybrid and uniform PRG steps from `predictionGame` unpredictability.
+* `Cslib.Crypto.indistinguishableWithin_uniform_of_predictor_within`: conditional algebraic
+  helper (under caller-supplied `hmap`) lifting `predictionGame` unpredictability to
+  `BitString.uniformList (n + 1)` (`indistinguishableWithin_uniform_of_control` is `hmap`-free).
 * `Cslib.Crypto.exists_withinControlProfile_hardCorePredictor`: fixed finite-control machine
   overhead for `hardCorePredictor` at `ControlTime.wrapControlProfile`.
 * `Cslib.Crypto.indistinguishableWithin_hardCoreIdeal_of_control`,
@@ -89,9 +90,10 @@ Original concrete-security infrastructure and quantitative counterparts layered 
 ## References
 
 * [O. Goldreich, *Foundations of Cryptography (Fragments of a Book – Version 2.03)*,
-  1998 draft][Goldreich1998Fragments], Definition 2.5.1, Theorem 3.4.1, p. 91.
+  1998 draft][Goldreich1998Fragments], Definition 2.5.1 (p. 54) and Theorem 3.4.1 (p. 91).
 * [O. Goldreich, *Computational Complexity: A Conceptual Perspective*, draft `r4.pdf` of
   March 2007][Goldreich2007DraftR4], Exercise 7.8, p. 306.
+* Original concrete finite-control reductions and separation barriers (no external PDF locators).
 -/
 
 public section
@@ -107,7 +109,7 @@ open scoped NNReal
 `predictionGame f predicate`, transfers the concrete bound `n r ↦ ε n (mapRes n r)` to
 `Game.IndistinguishableWithin` against `hardCoreIdeal f` under `hmap` admitting both fixed-trial
 predictors `hardCorePredictor D false` and `hardCorePredictor D true`. -/
-theorem indistinguishableWithin_hardCoreIdeal_of_predictor_within
+private theorem indistinguishableWithin_hardCoreIdeal_of_predictor_within
     {SourceResource TargetResource : Type*}
     {f : List Bool → List Bool} {predicate : List Bool → Bool}
     {SourceWithin : ℕ → SourceResource → Distinguisher → Prop}
@@ -136,14 +138,14 @@ theorem indistinguishableWithin_hardCoreIdeal_of_predictor_within
         predictionAdvantage f predicate (hardCorePredictor D true) n) / 2
       ≤ (ε n (mapRes n r) + ε n (mapRes n r)) / 2 :=
         div_le_div_of_nonneg_right (add_le_add hadv0 hadv1) (by positivity)
-    _ = ε n (mapRes n r) := by
-        apply NNReal.coe_injective
-        push_cast
-        ring
+    _ = ε n (mapRes n r) := add_self_div_two _
 
-/-- **Conditional PRG step from unpredictability:** when `f` preserves the uniform distribution at
-every seed length, specializes `indistinguishableWithin_hardCoreIdeal_of_predictor_within` against
-`BitString.uniformList (n + 1)`. -/
+/-- **Conditional algebraic PRG helper:** given `(SourceWithin, ε)` unpredictability of
+`predictionGame f predicate`, uniformity preservation `huniform` at every seed length, and a
+caller-supplied `hmap` premise admitting both fixed-trial predictors
+`hardCorePredictor D false` and `hardCorePredictor D true`, bounds distinguishing against
+`BitString.uniformList (n + 1)` by `n r ↦ ε n (mapRes n r)`. Callers seeking an `hmap`-free
+finite-control bound should use `indistinguishableWithin_uniform_of_control`. -/
 theorem indistinguishableWithin_uniform_of_predictor_within
     {SourceResource TargetResource : Type*}
     {f : List Bool → List Bool} {predicate : List Bool → Bool}
@@ -163,7 +165,7 @@ theorem indistinguishableWithin_uniform_of_predictor_within
       (fun D n => distinguishingGame (BitString.uniformList (n + 1)) (D n))
       TargetWithin (fun n r => ε n (mapRes n r)) := by
   have h := indistinguishableWithin_hardCoreIdeal_of_predictor_within hpred mapRes hmap
-  simpa only [hardCoreIdeal_eq_uniformList huniform] using h
+  simpa only [hardCoreIdeal_eq_uniformList (huniform _)] using h
 
 /-- Explicit finite-control overhead for `hardCorePredictor`: fixed constants `(kGlue, sGlue, c, d)`
 independent of `adversary`, `trial`, and `n` lift any `WithinDistinguisherControl` adversary `D` to
@@ -373,7 +375,7 @@ theorem oneWay_appendPredicate_of_controlWithin
 /-! ### 3. Unconditional concrete and finite-control separation barriers -/
 
 /-- Unconditional concrete separation on `appendPredicate f b` (the concrete prediction-refutation
-step underlying `[Goldreich2007DraftR4]`, Ex. 7.8): whenever `Within n r₀ lastBitPredictor`,
+step after `[Goldreich2007DraftR4]`, Ex. 7.8): whenever `Within n r₀ lastBitPredictor`,
 concrete prediction indistinguishability for `b` from `appendPredicate f b` fails for every
 `ε n r₀ < 2⁻¹`. -/
 theorem not_indistinguishableWithin_prediction_appendPredicate {Resource : Type*}
