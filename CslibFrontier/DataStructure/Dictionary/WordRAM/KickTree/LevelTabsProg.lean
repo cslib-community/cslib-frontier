@@ -13,58 +13,75 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg.Qu
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.QuotientCode
 public import CslibFrontier.Foundations.Data.Nat.IterLog
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg.Init
+import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.Realize
 
 /-!
 # Precomputed Iterated-Log Schedule (`AuxRegion 1`) and Intra-Cubby Depth-Cap Subroutines
 
-This module establishes co-depth sub-chunk sizing (`cubbyCoDepthG`) and the width-free
-Word-RAM schedule-table infrastructure (`LevelTabs`, stored in `AuxRegion 1`) for the large-capacity
-quotiented `k`-kick tree (`[BenderFarachColtonKuszmaulKuszmaulLiu2022]`, `arXiv:2111.00602v2`,
-Sections 3.1, 4.1–4.2, and 5.1).
+This module is an intermediate `#5186` building block establishing co-depth sub-chunk sizing
+(`cubbyCoDepthG`) and the width-free Word-RAM schedule-table infrastructure (`LevelTabs`, stored
+in `AuxRegion 1`) for the large-capacity quotiented `k`-kick tree
+([BenderFarachColtonKuszmaulKuszmaulLiu2022], `arXiv:2111.00602v2`, Sections 3.1, 4.1–4.2, and
+5.1).
 
-1. **Schedule Arithmetic (`cubbyCoDepthG`, `cubbyDepth_lt_ell`)**: proves `8 * ell < 2 ^ ell`,
-   `P.depth < ell`, `P.capBits < 2 * ell`, and divisibility/upper bounds for elevated-bin
-   sub-chunks `cubbyCoDepthG ell = 2 ^ (6 * ⌊log₂ (6 * ell)⌋)`.
+1. **Schedule Arithmetic (`cubbyCoDepthG`, `cubbyDepth_lt_ell`)**: proves `P.depth < ell` and
+   `P.capBits < 2 * ell` for `0 < ell`, together with divisibility and upper bounds for
+   elevated-bin sub-chunks `cubbyCoDepthG ell = 2 ^ (6 * ⌊log₂ (6 * ell)⌋)` (matching
+   `P.binSize 1` when `1 ≤ P.depth`).
 2. **Width-Free `LevelTabs` Initialization (`initLevelTabsGenProg`)**: populates `AuxRegion 1`
    with `Nat.iterLog (j + 1) (2 ^ (6 * ell))` for `j < ell`, `P.depth` at `ell`, and `P.capBits`
-   at `ell + 1` using Four-Russians `popcountTab` + `select1Tab` queries (`¬ReadsWidth`, zero
-   `Op.log2`).
+   at `ell + 1` using Four-Russians `popcountTab` + `select1Tab` queries (`¬ReadsWidth`, over
+   `Basis.exact`, without a `log₂` instruction).
 3. **Depth/Bin Readers & `cubbyDepthCapGenProg`**: provides `O(1)` readers
-   (`readCubbyDepthGenProg`, `readCubbyOptBinSizeGenProg`) and the `O(k)` depth-cap finder
-   (`cubbyDepthCapGenProg`) matching `(P.depthCap hx).val` under `RealizesBounded .exact` and
-   `Memory.FramedTriple`.
+   (`readCubbyDepthGenProg`, `readCubbyOptBinSizeGenProg`) and the `O(P.depth + 1)` depth-cap
+   finder (`cubbyDepthCapGenProg`) matching `(P.depthCap hx).val` under `RealizesBounded .exact`
+   and `Memory.FramedTriple`.
 
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.cubbyCoDepthG`: elevated-bin sub-chunk size
-  `2 ^ (6 * Nat.log 2 (6 * ell))`.
+  `2 ^ (6 * Nat.log 2 (6 * ell))` (equal to `P.binSize 1` when `1 ≤ P.depth`).
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.LevelTabsParams`,
-  `LevelTabsParams.region`, `LevelTabsEnv`, `LevelTabsPre`, `LevelTabsRep`: 10-word `AuxRegion 1`
-  descriptor, safety envelope, frontier precondition, and representation invariant.
+  `levelTabsParamsWords`, `LevelTabsParams.region`, `LevelTabsEnv`, `LevelTabsEnv.w_pos`,
+  `LevelTabsPre`, `LevelTabsRep`: 10-word `AuxRegion 1` descriptor, left-associated register
+  encoding, safety envelope, frontier precondition, and representation invariant.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.initLevelTabsGenProg`: width-free
   initialization subroutine for `LevelTabsRep`.
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.readCubbyDepthGenProg`,
-  `readCubbyOptBinSizeGenProg`: `O(1)` readers for `P.depth` and `P.binSize d`.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.readCubbyDepthGenProg`: `O(1)` reader for
+  `P.depth`.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.readCubbyOptBinSizeGenProg`: `O(1)` reader
+  returning `0` at `d = 0` and `P.binSize d` when `1 ≤ d ≤ P.depth`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.CubbyDepthCapInput`,
-  `cubbyDepthCapGenProg`: 11-word input descriptor and `O(k)` depth-cap subroutine.
+  `cubbyDepthCapInputWords`, `cubbyDepthCapGenProg`: 11-word input descriptor, left-associated
+  register encoding, and `O(P.depth + 1)` depth-cap subroutine.
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.eight_mul_lt_two_pow`,
-  `cubbyDepth_lt_ell`, `cubbyCapBits_lt_two_mul_ell`: large-regime schedule width bounds.
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.cubbyCoDepthG_eq_iterLog`,
-  `two_le_cubbyCoDepthG`, `cubbyCoDepthG_dvd`, `cubbyCoDepthG_le`,
-  `cubbyBinSize_dvd_coDepthG`: sub-chunk divisibility and polynomial growth bounds.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.cubbyDepth_lt_ell`,
+  `cubbyCapBits_lt_two_mul_ell`: schedule width bounds for `0 < ell`.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.two_le_cubbyCoDepthG`, `cubbyCoDepthG_dvd`,
+  `cubbyCoDepthG_le`, `cubbyBinSize_dvd_coDepthG`: sub-chunk divisibility and polynomial growth
+  bounds.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.realizesBounded_initLevelTabsGen`,
   `realizesBounded_readCubbyDepthGen`, `realizesBounded_readCubbyOptBinSizeGen`,
   `realizesBounded_cubbyDepthCapGen`: frontier-bounded `RealizesBounded .exact` certificates.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.framedTriple_initLevelTabsGen`,
-  `initLevelTabsGenProg_spec`, `framedTriple_readCubbyDepthGen`, `readCubbyDepthGenProg_spec`,
-  `framedTriple_readCubbyOptBinSizeGen`, `readCubbyOptBinSizeGenProg_spec`,
-  `framedTriple_cubbyDepthCapGen`, `cubbyDepthCapGenProg_spec`: `Memory.FramedTriple` and pure
-  functional specifications.
+  `framedTriple_readCubbyDepthGen`, `framedTriple_readCubbyOptBinSizeGen`,
+  `framedTriple_cubbyDepthCapGen`: `Memory.FramedTriple` specifications.
+
+## Implementation notes
+
+* `RealizesBounded .exact` (`work = 0`) charges memory operations via `Memory.charge`; by
+  `realizes_exact`, native `Basis.exact` instruction counts scale linearly as
+  `C * (memoryCost + 1)` (`O(1)` for `readCubbyDepthGenProg` and `readCubbyOptBinSizeGenProg`,
+  `O(P.depth + 1)` for `cubbyDepthCapGenProg`).
+* `cubbyCoDepthG_eq_iterLog`, `initLevelTabsGenProg_spec`, `readCubbyOptBinSizeGenProg_spec`,
+  and `cubbyDepthCapGenProg_spec` expose convenience equalities and `FRQuerySpec` wrappers built via
+  `FRQuerySpec.of_framedTriple` (`initLevelTabsGenProg_spec` retains `FRTablesRep`, frontier, and
+  `Memory.WellFormed` guarantees).
 
 ## References
 
@@ -86,74 +103,86 @@ open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.KickTree
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.FourRussians
-open Finset
 
 /-! ### 1. Schedule arithmetic and elevated-bin sub-chunk size (`cubbyCoDepthG`) -/
 
-private theorem sixteen_mul_le_two_pow : ∀ x : ℕ, 7 ≤ x → 16 * x ≤ 2 ^ x := by
-  intro x hx
-  induction x, hx using Nat.le_induction with
-  | base => decide
-  | succ k hk ih =>
-    rw [Nat.pow_succ]
-    have hk1 : 1 ≤ 2 ^ k := Nat.one_le_two_pow
-    omega
+private theorem six_mul_lt_two_pow {ell : ℕ} (hell : 6 ≤ ell) : 6 * ell < 2 ^ ell := by
+  rcases (by omega : ell = 6 ∨ ell = 7 ∨ 8 ≤ ell) with rfl | rfl | hell8
+  · decide
+  · decide
+  · calc 6 * ell < 8 * ell := by omega
+      _ ≤ ell * ell := Nat.mul_le_mul_right ell hell8
+      _ = ell ^ 2 := (Nat.pow_two ell).symm
+      _ ≤ 2 ^ ell := Nat.sq_le_two_pow (by omega)
 
-/-- Strict exponential separation `8 * ell < 2 ^ ell` for `65 ≤ ell`. -/
-theorem eight_mul_lt_two_pow {ell : ℕ} (hell : 65 ≤ ell) : 8 * ell < 2 ^ ell := by
-  have h16 := sixteen_mul_le_two_pow ell (by omega)
-  omega
-
-private theorem iterLog_cubby_lt {ell d : ℕ} (hell : 65 ≤ ell) (hd : 1 ≤ d) :
+private theorem iterLog_cubby_lt {ell d : ℕ} (hell : 6 ≤ ell) (hd : 1 ≤ d) :
     Nat.iterLog (d + 1) (2 ^ (6 * ell)) < ell := by
   have hle2 : Nat.iterLog (d + 1) (2 ^ (6 * ell)) ≤ Nat.iterLog 2 (2 ^ (6 * ell)) :=
     Nat.iterLog_anti_left _ (by omega)
   have hit2 : Nat.iterLog 2 (2 ^ (6 * ell)) < ell := by
     rw [Nat.iterLog_succ, Nat.iterLog_succ, Nat.iterLog_zero, Nat.log_pow Nat.one_lt_two]
-    exact Nat.log_lt_of_lt_pow (by omega)
-      ((by omega : 6 * ell ≤ 8 * ell).trans_lt (eight_mul_lt_two_pow hell))
+    exact Nat.log_lt_of_lt_pow (by omega) (six_mul_lt_two_pow hell)
   exact hle2.trans_lt hit2
 
-private theorem floorLogStar_cubby_lt {ell : ℕ} (hell : 65 ≤ ell) :
-    4 ≤ Nat.floorLogStar (2 ^ (6 * ell)) ∧ Nat.floorLogStar (2 ^ (6 * ell)) < ell := by
-  have h4 : 4 ≤ Nat.floorLogStar (2 ^ (6 * ell)) :=
-    Nat.four_le_floorLogStar_two_pow (by omega)
+private theorem floorLogStar_cubby_lt {ell : ℕ} (hell : 6 ≤ ell) :
+    Nat.floorLogStar (2 ^ (6 * ell)) < ell := by
   have hpow_gt1 : 1 < 2 ^ (6 * ell) := Nat.one_lt_two_pow (by omega)
-  have h6_gt1 : 1 < 6 * ell := by omega
   have hs1 : Nat.floorLogStar (2 ^ (6 * ell)) = Nat.floorLogStar (6 * ell) + 1 := by
     rw [Nat.floorLogStar_of_gt_one hpow_gt1, Nat.log_pow Nat.one_lt_two]
-  have hs2 : Nat.floorLogStar (6 * ell) = Nat.floorLogStar (Nat.log 2 (6 * ell)) + 1 :=
-    Nat.floorLogStar_of_gt_one h6_gt1
-  have hle_self : Nat.floorLogStar (Nat.log 2 (6 * ell)) ≤ Nat.log 2 (6 * ell) :=
-    Nat.floorLogStar_le_self _
-  have h6_lt_pow : 6 * ell < 2 ^ (ell - 2) := by
-    have h16 := sixteen_mul_le_two_pow (ell - 2) (by omega)
+  rcases (by omega :
+      ell = 6 ∨ ell = 7 ∨ ell = 8 ∨ ell = 9 ∨ ell = 10 ∨ 11 ≤ ell) with
+      rfl | rfl | rfl | rfl | rfl | hell11
+  · rw [hs1]
+    decide
+  · rw [hs1]
+    decide
+  · rw [hs1]
+    decide
+  · rw [hs1]
+    decide
+  · rw [hs1]
+    decide
+  · have h6_gt1 : 1 < 6 * ell := by omega
+    have hs2 : Nat.floorLogStar (6 * ell) = Nat.floorLogStar (Nat.log 2 (6 * ell)) + 1 :=
+      Nat.floorLogStar_of_gt_one h6_gt1
+    have hle_self : Nat.floorLogStar (Nat.log 2 (6 * ell)) ≤ Nat.log 2 (6 * ell) :=
+      Nat.floorLogStar_le_self _
+    have h6_lt_pow : 6 * ell < 2 ^ (ell - 2) := by
+      calc 6 * ell < 9 * (ell - 2) := by omega
+        _ ≤ (ell - 2) * (ell - 2) := Nat.mul_le_mul_right (ell - 2) (by omega)
+        _ = (ell - 2) ^ 2 := (Nat.pow_two (ell - 2)).symm
+        _ ≤ 2 ^ (ell - 2) := Nat.sq_le_two_pow (by omega)
+    have hlog_lt : Nat.log 2 (6 * ell) < ell - 2 := Nat.log_lt_of_lt_pow (by omega) h6_lt_pow
     omega
-  have hlog_lt : Nat.log 2 (6 * ell) < ell - 2 := Nat.log_lt_of_lt_pow (by omega) h6_lt_pow
-  exact ⟨h4, by omega⟩
 
 /-- Maximum kick depth `P.depth < ell` for `P = standardParams (6 * ell) (cubbyKickDepth k)` when
-`65 ≤ ell`. -/
-theorem cubbyDepth_lt_ell {ell : ℕ} (hell : 65 ≤ ell) (k : ℕ) :
+`0 < ell`. -/
+theorem cubbyDepth_lt_ell {ell : ℕ} (hell : 0 < ell) (k : ℕ) :
     (BallsToSlots.KickTree.standardParams (6 * ell) (cubbyKickDepth k)).depth < ell := by
-  have ⟨_, hstar_lt⟩ := floorLogStar_cubby_lt hell
   change BallsToSlots.KickTree.effectiveDepth (6 * ell) (cubbyKickDepth k) < ell
   unfold BallsToSlots.KickTree.effectiveDepth
-  rw [ite_eq_right (by omega : ¬(6 * ell < 32))]
-  exact (min_le_right _ _).trans_lt (by omega)
+  split_ifs with hm
+  · exact hell
+  · have hstar_lt := floorLogStar_cubby_lt (by omega : 6 ≤ ell)
+    exact (min_le_right _ _).trans_lt (by omega)
 
-/-- Auxiliary depth-cap hash bit-width `P.capBits < 2 * ell` when `65 ≤ ell`. -/
-theorem cubbyCapBits_lt_two_mul_ell {ell : ℕ} (hell : 65 ≤ ell) (k : ℕ) :
+/-- Auxiliary depth-cap hash bit-width `P.capBits < 2 * ell` when `0 < ell`. -/
+theorem cubbyCapBits_lt_two_mul_ell {ell : ℕ} (hell : 0 < ell) (k : ℕ) :
     (BallsToSlots.KickTree.standardParams (6 * ell) (cubbyKickDepth k)).capBits < 2 * ell := by
   change (if BallsToSlots.KickTree.effectiveDepth (6 * ell) (cubbyKickDepth k) = 0 then 0
     else 2 * Nat.iterLog 2 (2 ^ (6 * ell))) < 2 * ell
   split_ifs with h0
   · omega
-  · have hit2 : Nat.iterLog 2 (2 ^ (6 * ell)) < ell := iterLog_cubby_lt hell (d := 1) le_rfl
+  · have hm : 32 ≤ 6 * ell := by
+      by_contra hm_lt
+      exact h0 (by
+        unfold BallsToSlots.KickTree.effectiveDepth
+        simp only [Nat.not_le.mp hm_lt, ↓reduceIte])
+    have hit2 : Nat.iterLog 2 (2 ^ (6 * ell)) < ell := iterLog_cubby_lt (by omega) le_rfl
     omega
 
-/-- Elevated-bin sub-chunk size `2 ^ (6 * ⌊log₂ (6 * ell)⌋) = P.binSize 1` for the intra-cubby
-co-depth `VarBitArray`. -/
+/-- Elevated-bin sub-chunk size `2 ^ (6 * ⌊log₂ (6 * ell)⌋)` (equal to `P.binSize 1` when
+`1 ≤ P.depth`) for the intra-cubby co-depth `VarBitArray`. -/
 @[expose] def cubbyCoDepthG (ell : ℕ) : ℕ :=
   2 ^ (6 * Nat.log 2 (6 * ell))
 
@@ -164,20 +193,20 @@ theorem cubbyCoDepthG_eq_iterLog (ell : ℕ) :
   congr 2
   rw [Nat.iterLog_succ, Nat.iterLog_succ, Nat.iterLog_zero, Nat.log_pow Nat.one_lt_two]
 
-/-- Lower bound `2 ≤ cubbyCoDepthG ell` for `65 ≤ ell`. -/
-theorem two_le_cubbyCoDepthG {ell : ℕ} (hell : 65 ≤ ell) : 2 ≤ cubbyCoDepthG ell := by
+/-- Lower bound `2 ≤ cubbyCoDepthG ell` for `0 < ell`. -/
+theorem two_le_cubbyCoDepthG {ell : ℕ} (hell : 0 < ell) : 2 ≤ cubbyCoDepthG ell := by
   have h1 : 1 ≤ Nat.log 2 (6 * ell) :=
     Nat.le_log_of_pow_le Nat.one_lt_two (by omega : 2 ^ 1 ≤ 6 * ell)
   exact Nat.pow_le_pow_right two_pos (by omega : 1 ≤ 6 * Nat.log 2 (6 * ell))
 
-/-- Divisibility `cubbyCoDepthG ell ∣ 2 ^ (6 * ell)` for `65 ≤ ell`. -/
-theorem cubbyCoDepthG_dvd {ell : ℕ} (hell : 65 ≤ ell) :
+/-- Divisibility `cubbyCoDepthG ell ∣ 2 ^ (6 * ell)` for `6 ≤ ell`. -/
+theorem cubbyCoDepthG_dvd {ell : ℕ} (hell : 6 ≤ ell) :
     cubbyCoDepthG ell ∣ 2 ^ (6 * ell) := by
   rw [cubbyCoDepthG_eq_iterLog]
   exact Nat.pow_dvd_pow 2 (Nat.six_mul_iterLog_two_two_pow_le (by omega))
 
-/-- Polynomial upper bound `cubbyCoDepthG ell ≤ 46656 * ell ^ 6` for `65 ≤ ell`. -/
-theorem cubbyCoDepthG_le {ell : ℕ} (_hell : 65 ≤ ell) :
+/-- Polynomial upper bound `cubbyCoDepthG ell ≤ 46656 * ell ^ 6` for `0 < ell`. -/
+theorem cubbyCoDepthG_le {ell : ℕ} (hell : 0 < ell) :
     cubbyCoDepthG ell ≤ 46656 * ell ^ 6 := by
   unfold cubbyCoDepthG
   rw [Nat.mul_comm 6, Nat.pow_mul]
@@ -187,7 +216,7 @@ theorem cubbyCoDepthG_le {ell : ℕ} (_hell : 65 ≤ ell) :
     _ = 46656 * ell ^ 6 := by rw [Nat.mul_pow]
 
 /-- Every elevated kick-tree bin size (`d.val ≠ 0`) divides `cubbyCoDepthG ell`. -/
-theorem cubbyBinSize_dvd_coDepthG {ell k : ℕ} (_hell : 65 ≤ ell)
+theorem cubbyBinSize_dvd_coDepthG {ell k : ℕ}
     (d : Fin ((BallsToSlots.KickTree.standardParams (6 * ell) (cubbyKickDepth k)).depth + 1))
     (hd : d.val ≠ 0) :
     (BallsToSlots.KickTree.standardParams (6 * ell) (cubbyKickDepth k)).binSize d ∣
@@ -210,7 +239,7 @@ structure LevelTabsParams where
   ell : ℕ
 deriving Repr, DecidableEq
 
-/-- Explicit 10-word balanced register encoding of `LevelTabsParams`. -/
+/-- Explicit 10-word left-associated register encoding of `LevelTabsParams`. -/
 word_enc_structure levelTabsParamsWords : LevelTabsParams where
   frp : frTablesParamsWords,
   offLvl : wordWords,
@@ -238,7 +267,6 @@ structure LevelTabsEnv (w : ℕ) (ltp : LevelTabsParams) : Prop where
 
 /-- Positivity `0 < w` recovered from `LevelTabsEnv`. -/
 theorem LevelTabsEnv.w_pos {w : ℕ} {ltp : LevelTabsParams} (h : LevelTabsEnv w ltp) : 0 < w := by
-  have := h.ell_ge
   have := h.eight_ell_lt_b
   have := h.four_b_lt_w
   omega
@@ -258,87 +286,6 @@ at `j < ell`, `P.depth` at `ell`, and `P.capBits` at `ell + 1`. -/
       Nat.iterLog (j + 1) (2 ^ (6 * ltp.ell))) ∧
   readPacked (ltp.frp.base + ltp.offLvl) ltp.ell ltp.frp.w mem ltp.ell = P.depth ∧
   readPacked (ltp.frp.base + ltp.offLvl) ltp.ell ltp.frp.w mem (ltp.ell + 1) = P.capBits
-
-private def log2SmallGenProg : FRTablesParams × ℕ → Memory.Prog ℕ
-  | (frp, x) => do
-    if x = 0 then
-      pure 0
-    else if x < frp.powB then
-      let cnt ← readPackedGenProg (((frp.base, frp.offPop), (frp.b, frp.w)), x)
-      if cnt = 0 then
-        pure 0
-      else
-        let rk ← pure (cnt - 1)
-        if rk < frp.b then
-          readPackedGenProg (((frp.base, frp.offSel), (frp.b, frp.w)), x * frp.b + rk)
-        else
-          pure 0
-    else
-      pure 0
-
-private theorem realizesBounded_log2SmallGen :
-    RealizesBounded .exact log2SmallGenProg
-      (appendWords frTablesParamsWords wordWords) wordWords
-      (fun w (frp, _) s => frp.w = w ∧ frp.Valid s.frontier) (fun _ _ => 0) := by
-  unfold log2SmallGenProg
-  realize [realizesBounded_readPackedGen]
-  all_goals (
-    rcases d with ⟨frp, x⟩
-    dsimp only at *
-    obtain ⟨hEq, hv⟩ := h
-    subst hEq
-    have := hv.w_pos
-    have := hv.two_le_b
-    have := hv.four_b_lt_w
-    have := hv.powB_eq
-    have := @Nat.lt_two_pow_self frp.w
-    have hpb_lt_w : frp.powB < 2 ^ frp.w := by
-      rw [hv.powB_eq]
-      exact Nat.pow_lt_pow_right Nat.one_lt_two (by omega))
-  all_goals first
-    | exact ⟨frp.powB, rfl, hv.w_pos, hv.b_le_w, by assumption,
-        hmem.frontier_fits.of_le hv.pop_in_bounds⟩
-    | exact ⟨frp.powB * frp.b, rfl, hv.w_pos, hv.b_le_w,
-        frp.selIdx_lt (by assumption) (by assumption),
-        hmem.frontier_fits.of_le hv.sel_in_bounds⟩
-    | exact (frp.selIdx_lt (by assumption) (by assumption)).trans hv.powB_mul_b_lt
-    | omega
-
-private theorem framedTriple_log2SmallGen {frp : FRTablesParams} {s : Memory.State}
-    (hv : frp.Valid s.frontier) (hrep : FRTablesRep frp s.mem) {x : ℕ} (hx : x < frp.powB) :
-    Memory.FramedTriple frp.w s (log2SmallGenProg (frp, x)) 4 ∅ fun res t =>
-      t = s ∧ res = Nat.log 2 x := by
-  by_cases hx0 : x = 0
-  · subst hx0
-    unfold log2SmallGenProg
-    simp only [↓reduceIte]
-    framed_triple
-  · have hx_pos : 0 < x := Nat.pos_of_ne_zero hx0
-    have hx_pow : x < 2 ^ frp.b := hv.powB_eq ▸ hx
-    have hlog_lt : Nat.log 2 x < frp.b := Nat.log_lt_of_lt_pow hx0 hx_pow
-    have hpop_pos : 0 < popcountEntry frp.b x := by
-      have hlt := FourRussians.rank1_lt_popcount_of_testBit frp.b ⟨x, hx_pow⟩ hlog_lt
-        (Nat.log2_eq_log_two ▸ Nat.testBit_log2 hx0)
-      simpa only [popcountEntry, Nat.mod_eq_of_lt hx_pow] using
-        Nat.lt_of_le_of_lt (Nat.zero_le _) hlt
-    have hpop_lt : popcountEntry frp.b x - 1 < frp.b := by
-      have := popcountEntry_le frp.b x
-      omega
-    have hsel_eq : select1Entry frp.b x (popcountEntry frp.b x - 1) = Nat.log 2 x :=
-      select1Entry_popcount_sub_one_eq_log hx_pos hx_pow
-    have hP := (framedTriple_readPackedGen hv.w_pos hx hv.pop_in_bounds).mono
-      (Q' := fun res t => res = popcountEntry frp.b x ∧ t = s) le_rfl
-      fun _ _ ⟨hr, ht⟩ => ⟨hr.trans (hrep.pop_eq x hx), ht⟩
-    have hS := (framedTriple_readPackedGen hv.w_pos (frp.selIdx_lt hx hpop_lt)
-      hv.sel_in_bounds).mono
-      (Q' := fun res t => res = select1Entry frp.b x (popcountEntry frp.b x - 1) ∧ t = s)
-      le_rfl fun _ _ ⟨hr, ht⟩ => ⟨hr.trans (hrep.sel_eq x hx _ hpop_lt), ht⟩
-    unfold log2SmallGenProg
-    dsimp only
-    rw [ite_eq_right_iff.mpr fun h => absurd h hx0, ite_eq_left hx]
-    refine Memory.FramedTriple.call_eq hP (Set.empty_subset _) (c₂ := 2) ?_
-    simp only [hpop_pos.ne', ↓reduceIte, pure_bind, hpop_lt]
-    exact hS.mono le_rfl fun _ _ ⟨h1, h2⟩ => ⟨h2, h1.trans hsel_eq⟩
 
 private def initLevelTabsStepGenProg : LevelTabsParams × ((ℕ × ℕ) × ℕ) → Memory.Prog ((ℕ × ℕ) × ℕ)
   | (ltp, ((j, cur), starPred)) => do
@@ -384,13 +331,11 @@ private theorem realizesBounded_initLevelTabsStepGen :
     have h8e := henv.eight_ell_lt_b
     have h4b := henv.four_b_lt_w
     have hfitL := henv.fits_lvl
-    have hpb_lt_w : ltp.frp.powB < 2 ^ w := by
-      rw [hv.powB_eq]
-      exact Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
+    have hpb_lt_w : ltp.frp.powB < 2 ^ w :=
+      hv.powB_eq ▸ hEq ▸ hv.two_pow_b_lt_two_pow_w
     have hw_pow := @Nat.lt_two_pow_self w
     subst hEq)
   all_goals first
-    | exact hv
     | exact ⟨ltp.ell + 2, rfl, hw, by omega, by omega, hfitL⟩
     | omega
     | wram_omega
@@ -476,14 +421,13 @@ private theorem initLevelTabsStep_framedTriple {w : ℕ} {ltp : LevelTabsParams}
   have hcur_le : cur ≤ 6 * ltp.ell := hcur_eq ▸ (Nat.iterLog_anti_left (j := 1) (k := i + 1)
     (2 ^ (6 * ltp.ell)) (by omega)).trans_eq
     (by rw [Nat.iterLog_succ, Nat.iterLog_zero, Nat.log_pow Nat.one_lt_two])
-  have h8_pow := eight_mul_lt_two_pow hell
   have hcur_powB : cur < ltp.frp.powB := hcur_le.trans_lt (hv₀.powB_eq ▸
-    ((by omega : 6 * ltp.ell < 2 ^ ltp.ell).trans_le (Nat.pow_le_pow_right two_pos (by omega))))
+    ((six_mul_lt_two_pow (by omega)).trans_le (Nat.pow_le_pow_right two_pos (by omega))))
   have hnext_eq : Nat.log 2 cur = Nat.iterLog (i + 2) (2 ^ (6 * ltp.ell)) := by
     rw [show i + 2 = (i + 1) + 1 by omega, Nat.iterLog_succ, hcur_eq]
   have hnext_powB : Nat.log 2 cur < ltp.frp.powB := (Nat.log_le_self 2 cur).trans_lt hcur_powB
   have hnext_powE : Nat.log 2 cur < 2 ^ ltp.ell :=
-    ((Nat.log_le_self 2 cur).trans hcur_le).trans_lt (by omega)
+    ((Nat.log_le_self 2 cur).trans hcur_le).trans_lt (six_mul_lt_two_pow (by omega))
   have hlg := (framedTriple_log2SmallGen (hfr_t ▸ hv₀) hrep_t hcur_powB).mono
     (Q' := fun res s' => res = Nat.log 2 cur ∧ s' = t) le_rfl fun _ _ h => ⟨h.2, h.1⟩
   have hwr := framedTriple_writePackedGen (base := ltp.frp.base) (offset := ltp.offLvl)
@@ -494,7 +438,7 @@ private theorem initLevelTabsStep_framedTriple {w : ℕ} {ltp : LevelTabsParams}
       unfold packedWords
       exact Nat.le_add_left 2 _
     omega
-  have ⟨_, hstar_lt⟩ := floorLogStar_cubby_lt hell
+  have hstar_lt := floorLogStar_cubby_lt (by omega : 6 ≤ ltp.ell)
   have htot_lt : Nat.floorLogStar (2 ^ (6 * ltp.ell)) - 1 < ltp.ell := by omega
   have hstar_next := starPred_step_eq hstar_s htot_lt
   unfold initLevelTabsStepGenProg
@@ -524,9 +468,7 @@ private theorem initLevelTabsIter_framedTriple {w : ℕ} {ltp : LevelTabsParams}
         (fun st t => LevelTabsInitInv ltp s₀ (ltp.ell - 1) st t) := by
   refine Memory.FramedTriple.iterate (LevelTabsInitInv ltp s₀) hinv₀
     (fun k hk st t hinv hm => ?_) fun _ _ hinv _ => hinv
-  have hpre_t : LevelTabsPre w ltp t :=
-    ⟨hpre.1, hinv.fr ▸ hpre.2.1, hinv.fr ▸ hpre.2.2⟩
-  exact ⟨⟨hpre_t.1, hpre_t.2.1⟩,
+  exact ⟨⟨hpre.1, hinv.fr ▸ hpre.2.1⟩,
     initLevelTabsStep_framedTriple hpre hrep₀ hdisj hk hinv (hs₁_mod.trans hm)⟩
 
 /-- Width-free Word-RAM initialization of `LevelTabs` (`AuxRegion 1`) for kick-depth parameter
@@ -551,15 +493,12 @@ private theorem initLevelTabs_inv0 {w : ℕ} {ltp : LevelTabsParams} {s₀ : Mem
     LevelTabsInitInv ltp s₀ 0 ((0, 6 * ltp.ell), 0)
       ⟨writePacked (ltp.frp.base + ltp.offLvl) ltp.ell ltp.frp.w s₀.mem 0 (6 * ltp.ell),
         s₀.frontier⟩ := by
-  have hw := henv.w_pos
   have hEq := henv.w_eq
   have hell := henv.ell_ge
   have h8e := henv.eight_ell_lt_b
   have h4b := henv.four_b_lt_w
   subst hEq
-  have h6e_powE : 6 * ltp.ell < 2 ^ ltp.ell :=
-    (by omega : 6 * ltp.ell ≤ 8 * ltp.ell).trans_lt (eight_mul_lt_two_pow hell)
-  have ⟨_, hstar_lt⟩ := floorLogStar_cubby_lt hell
+  have h6e_powE : 6 * ltp.ell < 2 ^ ltp.ell := six_mul_lt_two_pow (by omega)
   refine ⟨wellFormed_writePacked (by omega) hwf, rfl, rfl, ?_, ?_, fun r hr => ?_⟩
   · rw [Nat.iterLog_succ, Nat.iterLog_zero, Nat.log_pow Nat.one_lt_two]
   · dsimp only
@@ -572,7 +511,7 @@ private theorem levelTabsInitInv_out_eq {ltp : LevelTabsParams} {s₀ t : Memory
     {out : (ℕ × ℕ) × ℕ} (hell : 65 ≤ ltp.ell)
     (hinv : LevelTabsInitInv ltp s₀ (ltp.ell - 1) out t) :
     out.2 = Nat.floorLogStar (2 ^ (6 * ltp.ell)) - 1 := by
-  have ⟨_, hstar_lt⟩ := floorLogStar_cubby_lt hell
+  have hstar_lt := floorLogStar_cubby_lt (by omega : 6 ≤ ltp.ell)
   have hfl0 : Nat.floorLogStar out.1.2 = 0 := Nat.floorLogStar_of_le_one (by
     rw [hinv.cur_eq, show ltp.ell - 1 + 1 = ltp.ell by omega]
     exact Nat.floorLogStar_le_iff.mp hstar_lt.le)
@@ -611,7 +550,7 @@ private theorem initLevelTabs_post_of_inv {w k : ℕ} {ltp : LevelTabsParams}
     rfl
   have hl2_eq : readPacked (ltp.frp.base + ltp.offLvl) ltp.ell ltp.frp.w t₃.mem 1 =
       Nat.iterLog 2 (2 ^ (6 * ltp.ell)) := ht₃_mem 1 (by omega)
-  have hl2_lt_e := iterLog_cubby_lt hell (d := 1) le_rfl
+  have hl2_lt_e := iterLog_cubby_lt (by omega : 6 ≤ ltp.ell) (d := 1) le_rfl
   have hcap_eq : (if (if k = 0 then 0 else if k - 1 ≤ out.2 then k - 1 else out.2) = 0 then 0
       else if Nat.iterLog 2 (2 ^ (6 * ltp.ell)) < ltp.ell then
         2 * Nat.iterLog 2 (2 ^ (6 * ltp.ell)) else 0) =
@@ -624,8 +563,7 @@ private theorem initLevelTabs_post_of_inv {w k : ℕ} {ltp : LevelTabsParams}
       simp only [h0, ↓reduceIte, hl2_lt_e]
   have hcap_powE : (BallsToSlots.KickTree.standardParams (6 * ltp.ell)
       (cubbyKickDepth k)).capBits < 2 ^ ltp.ell :=
-    (cubbyCapBits_lt_two_mul_ell hell k).trans
-      (Nat.lt_of_lt_of_le (by omega) (eight_mul_lt_two_pow hell).le)
+    (cubbyCapBits_lt_two_mul_ell (by omega) k).trans (Nat.two_mul_lt_two_pow (by omega))
   subst ht₄
   refine ⟨fun j hj => ?_, ?_, ?_⟩
   · rw [readPacked_writePacked_of_ne hw _ (by omega) _]
@@ -697,14 +635,14 @@ theorem framedTriple_initLevelTabsGen {w k : ℕ} {ltp : LevelTabsParams} {s₀ 
   obtain ⟨out, s₂, -, -, hit_step, hmod₂, hinv₂⟩ := (hs₁_eq ▸ hit_ft).exists_eq
   have hdepth_powE : (if k = 0 then 0 else if k - 1 ≤ out.2 then k - 1 else out.2) <
       2 ^ ltp.ell := by
-    have ⟨_, hstar_lt⟩ := floorLogStar_cubby_lt hell
+    have hstar_lt := floorLogStar_cubby_lt (by omega : 6 ≤ ltp.ell)
     rw [levelTabsInitInv_out_eq hell hinv₂]
     have hle : (if k = 0 then 0 else if k - 1 ≤ Nat.floorLogStar (2 ^ (6 * ltp.ell)) - 1
         then k - 1 else Nat.floorLogStar (2 ^ (6 * ltp.ell)) - 1) ≤
         Nat.floorLogStar (2 ^ (6 * ltp.ell)) - 1 := by
       split_ifs <;> omega
     exact (hle.trans_lt (by omega : Nat.floorLogStar (2 ^ (6 * ltp.ell)) - 1 < ltp.ell)).trans
-      ((by omega : ltp.ell ≤ 8 * ltp.ell).trans_lt (eight_mul_lt_two_pow hell))
+      Nat.lt_two_pow_self
   have hwrE := framedTriple_writePackedGen (base := ltp.frp.base) (offset := ltp.offLvl)
     (N := ltp.ell + 2) (k := ltp.ell) (idx := ltp.ell)
     (val := if k = 0 then 0 else if k - 1 ≤ out.2 then k - 1 else out.2)
@@ -730,8 +668,7 @@ theorem framedTriple_initLevelTabsGen {w k : ℕ} {ltp : LevelTabsParams} {s₀ 
     (by omega) fun _ _ h => h
   refine Memory.FramedTriple.call_eq hit_step Set.Subset.rfl (c₂ := 10) ?_
   refine Memory.FramedTriple.call_eq hwrE_ft Set.Subset.rfl (c₂ := 6) ?_
-  refine Memory.FramedTriple.call_eq (hrd1.mono le_rfl fun _ _ h => h)
-    (Set.empty_subset _) (c₂ := 4) ?_
+  refine Memory.FramedTriple.call_eq hrd1 (Set.empty_subset _) (c₂ := 4) ?_
   exact hwrC_ft.mono le_rfl fun _ _ ⟨_, ht⟩ => by
     rw [ht]
     exact ⟨initLevelTabs_post_of_inv henv hinv₂ hs₄_eq
@@ -741,16 +678,6 @@ theorem framedTriple_initLevelTabsGen {w k : ℕ} {ltp : LevelTabsParams} {s₀ 
       (by rw [hs₃_eq, readPacked_writePacked_self _ _ _ _ _ hdepth_powE]),
       by rw [hs₄_eq, hs₃_eq, hinv₂.fr],
       hs₄_eq ▸ wellFormed_writePacked (by omega) hwf₃, hfr_rep₄⟩
-
-private theorem frQuerySpec_of_framedTriple {w c val : ℕ} {s : Memory.State}
-    {prog : Memory.Prog ℕ}
-    (h : Memory.FramedTriple w s prog c ∅ fun res t => t = s ∧ res = val) :
-    FRQuerySpec w s prog val := by
-  refine ⟨h.validHistory, ?_, ?_⟩
-  · rw [← clientResult_width w]
-    exact h.post.2
-  · rw [← clientState_width w]
-    exact h.post.1
 
 /-- Specification corollary of `framedTriple_initLevelTabsGen`. -/
 theorem initLevelTabsGenProg_spec {w k : ℕ} {ltp : LevelTabsParams} {s₀ : Memory.State}
@@ -778,64 +705,8 @@ theorem initLevelTabsGenProg_spec {w k : ℕ} {ltp : LevelTabsParams} {s₀ : Me
 
 /-! ### 3. `LevelTabs` readers and `cubbyDepthCapGenProg` -/
 
-private def partFindVal {D : ℕ} (pred : Fin D → Bool) (m : ℕ) : ℕ :=
-  match ((List.finRange D).take m).find? pred with
-  | some d => d.val
-  | none => D
-
-private theorem partFindVal_step {D : ℕ} (pred : Fin D → Bool) {i : ℕ} (hi : i < D) :
-    partFindVal pred (i + 1) =
-      if partFindVal pred i = D then (if pred ⟨i, hi⟩ then i else D)
-      else partFindVal pred i := by
-  have hlen : i < (List.finRange D).length := (List.length_finRange (n := D)).symm ▸ hi
-  have hget : (List.finRange D)[i]'hlen = ⟨i, hi⟩ :=
-    Fin.ext (by simp only [List.getElem_finRange, Fin.val_cast])
-  unfold partFindVal
-  rw [List.take_succ_eq_append_getElem hlen, List.find?_append, hget]
-  cases ((List.finRange D).take i).find? pred with
-  | none =>
-    simp only [Option.none_or, List.find?_cons, List.find?_nil]
-    cases pred ⟨i, hi⟩ <;> rfl
-  | some d => simp only [Option.some_or, Nat.ne_of_lt d.isLt, ↓reduceIte]
-
-private theorem partFindVal_full {D : ℕ} (pred : Fin D → Bool) :
-    partFindVal pred D =
-      match (List.finRange D).find? pred with
-      | some d => d.val
-      | none => D := by
-  unfold partFindVal
-  rw [show (List.finRange D).take D = List.finRange D from
-    List.take_of_length_le (by rw [List.length_finRange])]
-
-private theorem partFindVal_eq_depthCap {P : BallsToSlots.KickTree.Params}
-    (hx : Fin (2 ^ P.hashBits)) :
-    partFindVal (fun d_fin : Fin P.depth => decide ((P.capHash hx).val % 2 ^ P.capExp d_fin = 0))
-      P.depth = (P.depthCap hx).val := by
-  unfold BallsToSlots.KickTree.Params.depthCap
-  rw [partFindVal_full]
-  cases hfind : (List.finRange P.depth).find? (fun d_fin : Fin P.depth =>
-      decide ((P.capHash hx).val % 2 ^ P.capExp d_fin = 0)) with
-  | none =>
-    rw [Fin.find?_eq_none_iff.mpr fun d =>
-      Bool.eq_false_iff.mpr (List.find?_eq_none.mp hfind d (List.mem_finRange d))]
-    rfl
-  | some d₀ =>
-    obtain ⟨hd₀_tr, j, hj_len, hj_eq, hj_not⟩ := List.find?_eq_some_iff_getElem.mp hfind
-    have hj_eq' : j = d₀.val := by
-      have hget : ((List.finRange P.depth)[j]'hj_len).val = j := by
-        simp only [List.getElem_finRange, Fin.val_cast]
-      exact hget ▸ congrArg Fin.val hj_eq
-    have hd₀_min : ∀ d : Fin P.depth, d < d₀ →
-        decide ((P.capHash hx).val % 2 ^ P.capExp d = 0) = false := by
-      intro d hd
-      have hnot := hj_not d.val (hj_eq' ▸ hd)
-      simp only [List.getElem_finRange, Bool.not_eq_true'] at hnot
-      exact hnot
-    rw [Fin.find?_eq_some_iff.mpr ⟨hd₀_tr, hd₀_min⟩]
-    rfl
-
 /-- `O(1)` Word-RAM reader of `P.depth` (`LevelTabs[ell]`). -/
-@[expose] def readCubbyDepthGenProg (ltp : LevelTabsParams) : Memory.Prog ℕ :=
+def readCubbyDepthGenProg (ltp : LevelTabsParams) : Memory.Prog ℕ :=
   readPackedGenProg (((ltp.frp.base, ltp.offLvl), (ltp.ell, ltp.frp.w)), ltp.ell)
 
 /-- Frontier-bounded `RealizesBounded .exact` (`¬ReadsWidth`) certificate for
@@ -851,8 +722,8 @@ theorem realizesBounded_readCubbyDepthGen :
   have h4b := h.four_b_lt_w
   exact ⟨d.ell + 2, h.w_eq.symm, hw, by omega, by omega, h.w_eq ▸ h.fits_lvl⟩
 
-/-- Framed specification of `readCubbyDepthGenProg`: reads `P.depth` in cost at most `2` with
-empty frame `∅`. -/
+/-- Framed specification of `readCubbyDepthGenProg`: reads `P.depth` with memory cost
+(`Memory.charge`) at most `2` and empty frame `∅`. -/
 theorem framedTriple_readCubbyDepthGen {w k : ℕ} {ltp : LevelTabsParams} {s : Memory.State}
     (henv : LevelTabsEnv w ltp) (hlvl_rep : LevelTabsRep ltp k s.mem)
     (haL : ltp.frp.base + ltp.offLvl + packedWords (ltp.ell + 2) ltp.ell w ≤ s.frontier) :
@@ -867,17 +738,9 @@ theorem framedTriple_readCubbyDepthGen {w k : ℕ} {ltp : LevelTabsParams} {s : 
     hw (by omega) haL
   exact hrd.mono le_rfl fun _ _ ⟨hr, ht⟩ => ⟨ht, hr.trans hlvl_rep.2.1⟩
 
-/-- Pure read-only specification corollary of `framedTriple_readCubbyDepthGen`. -/
-theorem readCubbyDepthGenProg_spec {w k : ℕ} {ltp : LevelTabsParams} {s : Memory.State}
-    (henv : LevelTabsEnv w ltp) (hlvl_rep : LevelTabsRep ltp k s.mem)
-    (haL : ltp.frp.base + ltp.offLvl + packedWords (ltp.ell + 2) ltp.ell w ≤ s.frontier) :
-    FRQuerySpec w s (readCubbyDepthGenProg ltp)
-      (BallsToSlots.KickTree.standardParams (6 * ltp.ell) (cubbyKickDepth k)).depth :=
-  frQuerySpec_of_framedTriple (framedTriple_readCubbyDepthGen henv hlvl_rep haL)
-
 /-- `O(1)` Word-RAM reader returning `0` when `d.2 = 0` and `P.binSize d`
 (`= 2 ^ (6 * LevelTabs[d.2])`) when `1 ≤ d.2 ≤ P.depth < ltp.ell`. -/
-@[expose] def readCubbyOptBinSizeGenProg (d : LevelTabsParams × ℕ) : Memory.Prog ℕ := do
+def readCubbyOptBinSizeGenProg (d : LevelTabsParams × ℕ) : Memory.Prog ℕ := do
   let ltp := d.1
   let dVal := d.2
   if dVal = 0 then
@@ -916,7 +779,7 @@ theorem realizesBounded_readCubbyOptBinSizeGen :
     | wram_omega
 
 /-- Framed specification of `readCubbyOptBinSizeGenProg`: returns `if d_lvl.val = 0 then 0 else
-P.binSize d_lvl` in cost at most `2` with empty frame `∅`. -/
+P.binSize d_lvl` with memory cost (`Memory.charge`) at most `2` and empty frame `∅`. -/
 theorem framedTriple_readCubbyOptBinSizeGen {w k : ℕ} {ltp : LevelTabsParams} {s : Memory.State}
     (henv : LevelTabsEnv w ltp) (hlvl_rep : LevelTabsRep ltp k s.mem)
     (haL : ltp.frp.base + ltp.offLvl + packedWords (ltp.ell + 2) ltp.ell w ≤ s.frontier)
@@ -927,17 +790,17 @@ theorem framedTriple_readCubbyOptBinSizeGen {w k : ℕ} {ltp : LevelTabsParams} 
       t = s ∧ res = if d_lvl.val = 0 then 0 else P.binSize d_lvl := by
   have hw := henv.w_pos
   have hEq := henv.w_eq
-  have hell := henv.ell_ge
+  have := henv.ell_ge
   subst hEq
   by_cases hd0 : d_lvl.val = 0
   · unfold readCubbyOptBinSizeGenProg
     simp only [hd0, ↓reduceIte]
     framed_triple
   · have hd_lt_e : d_lvl.val < ltp.ell :=
-      (Nat.le_of_lt_succ d_lvl.isLt).trans_lt (cubbyDepth_lt_ell hell k)
+      (Nat.le_of_lt_succ d_lvl.isLt).trans_lt (cubbyDepth_lt_ell (by omega) k)
     have hlv_eq : readPacked (ltp.frp.base + ltp.offLvl) ltp.ell ltp.frp.w s.mem d_lvl.val =
         Nat.iterLog (d_lvl.val + 1) (2 ^ (6 * ltp.ell)) := hlvl_rep.1 d_lvl.val hd_lt_e
-    have hlv_lt_e := iterLog_cubby_lt hell (by omega : 1 ≤ d_lvl.val)
+    have hlv_lt_e := iterLog_cubby_lt (ell := ltp.ell) (by omega) (by omega : 1 ≤ d_lvl.val)
     have h1_eq : (1 <<< (6 * Nat.iterLog (d_lvl.val + 1) (2 ^ (6 * ltp.ell)))) =
         (BallsToSlots.KickTree.standardParams (6 * ltp.ell) (cubbyKickDepth k)).binSize d_lvl := by
       rcases d_lvl with ⟨_ | d', hd'⟩
@@ -950,8 +813,7 @@ theorem framedTriple_readCubbyOptBinSizeGen {w k : ℕ} {ltp : LevelTabsParams} 
     unfold readCubbyOptBinSizeGenProg
     dsimp only
     rw [ite_eq_right hd0, ite_eq_left hd_lt_e]
-    refine (Memory.FramedTriple.call_eq hrd (Set.empty_subset _) (c₂ := 0) ?_).mono
-      le_rfl fun _ _ h => h
+    refine Memory.FramedTriple.call_eq hrd (Set.empty_subset _) (c₂ := 0) ?_
     simp only [hlv_eq, hlv_lt_e, ↓reduceIte, pure_bind, h1_eq, hd0]
     framed_triple
 
@@ -964,7 +826,7 @@ theorem readCubbyOptBinSizeGenProg_spec {w k : ℕ} {ltp : LevelTabsParams} {s :
     let P := BallsToSlots.KickTree.standardParams (6 * ltp.ell) (cubbyKickDepth k)
     FRQuerySpec w s (readCubbyOptBinSizeGenProg (ltp, d_lvl.val))
       (if d_lvl.val = 0 then 0 else P.binSize d_lvl) :=
-  frQuerySpec_of_framedTriple (framedTriple_readCubbyOptBinSizeGen henv hlvl_rep haL d_lvl)
+  FRQuerySpec.of_framedTriple (framedTriple_readCubbyOptBinSizeGen henv hlvl_rep haL d_lvl)
 
 /-- Eleven-word input record `(ltp, capHash)` for `cubbyDepthCapGenProg`. -/
 structure CubbyDepthCapInput where
@@ -974,7 +836,7 @@ structure CubbyDepthCapInput where
   capHash : ℕ
 deriving Repr, DecidableEq
 
-/-- Explicit 11-word balanced encoding of `CubbyDepthCapInput`. -/
+/-- Explicit 11-word left-associated encoding of `CubbyDepthCapInput`. -/
 word_enc_structure cubbyDepthCapInputWords : CubbyDepthCapInput where
   ltp : levelTabsParamsWords,
   capHash : wordWords
@@ -1072,13 +934,13 @@ private theorem depthCapStep_framedTriple {w k : ℕ} {ltp : LevelTabsParams} {s
         st.2 = if best = P.depth then (if pred ⟨i, hi⟩ then i else P.depth) else best := by
   have hw := henv.w_pos
   have hEq := henv.w_eq
-  have hell := henv.ell_ge
+  have := henv.ell_ge
   subst hEq
-  have hi1_e : i + 1 < ltp.ell := Nat.lt_of_le_of_lt hi (cubbyDepth_lt_ell hell k)
+  have hi1_e : i + 1 < ltp.ell := Nat.lt_of_le_of_lt hi (cubbyDepth_lt_ell (by omega) k)
   have hlv_eq : readPacked (ltp.frp.base + ltp.offLvl) ltp.ell ltp.frp.w s.mem (i + 1) =
       Nat.iterLog (i + 2) (2 ^ (6 * ltp.ell)) := hlvl_rep.1 (i + 1) hi1_e
   have hlv_lt_e : Nat.iterLog (i + 2) (2 ^ (6 * ltp.ell)) < ltp.ell :=
-    iterLog_cubby_lt hell (d := i + 1) (by omega)
+    iterLog_cubby_lt (by omega) (d := i + 1) (by omega)
   have hrem_iff : ((BallsToSlots.KickTree.standardParams (6 * ltp.ell)
         (cubbyKickDepth k)).capHash hx).val &&&
       ((1 <<< (2 * Nat.iterLog (i + 2) (2 ^ (6 * ltp.ell)))) - 1) = 0 ↔
@@ -1120,24 +982,54 @@ private theorem depthCapIter_framedTriple {w k : ℕ} {ltp : LevelTabsParams} {s
         w env P.depth (0, P.depth) s ∧
       Memory.FramedTriple w s (depthCapIterGenProg ((env, (0, P.depth)), P.depth))
         (3 * P.depth) ∅ fun out t => t = s ∧ out.2 = (P.depthCap hx).val := by
-  have hell := henv.ell_ge
-  let P := BallsToSlots.KickTree.standardParams (6 * ltp.ell) (cubbyKickDepth k)
-  let pred : Fin P.depth → Bool := fun d_fin => decide ((P.capHash hx).val % 2 ^ P.capExp d_fin = 0)
+  intro P env
+  dsimp only [P] at *
+  have := henv.ell_ge
+  let cap := ((BallsToSlots.KickTree.standardParams (6 * ltp.ell)
+    (cubbyKickDepth k)).depthCap hx).val
   let inv (i : ℕ) (st : ℕ × ℕ) (t : Memory.State) : Prop :=
-    t = s ∧ st.1 = i ∧ st.2 = partFindVal pred i
-  refine Memory.FramedTriple.iterate inv ⟨rfl, rfl, (rfl : partFindVal pred 0 = P.depth).symm⟩
-    (fun i hi st t ⟨ht_s, hst1, hst2⟩ _ => ?_) fun out t ⟨ht_s, _, hst2⟩ _ =>
-      ⟨ht_s, hst2.trans (partFindVal_eq_depthCap hx)⟩
-  rcases st with ⟨iSt, best⟩
-  dsimp only at hst1 hst2
-  subst t
-  subst iSt
-  refine ⟨⟨henv, cubbyDepth_lt_ell hell k⟩, ?_⟩
-  exact (depthCapStep_framedTriple henv hlvl_rep haL hx hi).mono le_rfl
-    fun _ _ ⟨ht, h1, h2⟩ => ⟨ht, h1, h2.trans (hst2 ▸ (partFindVal_step pred hi).symm)⟩
+    t = s ∧ st.1 = i ∧ st.2 = if cap < i then cap else
+      (BallsToSlots.KickTree.standardParams (6 * ltp.ell) (cubbyKickDepth k)).depth
+  refine Memory.FramedTriple.iterate inv ⟨rfl, rfl, rfl⟩
+    (fun i hi st t ⟨ht_s, hst1, hst2⟩ _ => ?_) fun out t ⟨ht_s, _, hst2⟩ _ => ?_
+  · rcases st with ⟨iSt, best⟩
+    dsimp only at hst1 hst2
+    subst t
+    subst iSt
+    refine ⟨⟨henv, cubbyDepth_lt_ell (by omega : 0 < ltp.ell) k⟩, ?_⟩
+    refine (depthCapStep_framedTriple henv hlvl_rep haL hx hi).mono le_rfl
+      fun st' t' ⟨ht', h1, h2⟩ => ⟨ht', h1, ?_⟩
+    dsimp only at h2
+    rw [h2, hst2]
+    have hiff := (BallsToSlots.KickTree.standardParams (6 * ltp.ell)
+      (cubbyKickDepth k)).depthCap_lt_succ_iff hx ⟨i, hi⟩
+    by_cases hlt : cap < i
+    · have hne : cap ≠ (BallsToSlots.KickTree.standardParams (6 * ltp.ell)
+          (cubbyKickDepth k)).depth := by omega
+      have hlt1 : cap < i + 1 := by omega
+      simp only [hlt, hlt1, ↓reduceIte, hne]
+    · simp only [hlt, ↓reduceIte]
+      by_cases hmod :
+          ((BallsToSlots.KickTree.standardParams (6 * ltp.ell)
+              (cubbyKickDepth k)).capHash hx).val %
+            2 ^ (BallsToSlots.KickTree.standardParams (6 * ltp.ell)
+              (cubbyKickDepth k)).capExp ⟨i, hi⟩ = 0
+      · have hlt1 : cap < i + 1 := hiff.mpr hmod
+        have hcap_eq : cap = i := by omega
+        simp only [hmod, decide_true, ↓reduceIte, hcap_eq, Nat.lt_succ_self]
+      · have hnlt1 : ¬(cap < i + 1) := mt hiff.mp hmod
+        simp only [hmod, decide_false, Bool.false_eq_true, ↓reduceIte, hnlt1]
+  · refine ⟨ht_s, hst2.trans ?_⟩
+    have hle : cap ≤ (BallsToSlots.KickTree.standardParams (6 * ltp.ell)
+        (cubbyKickDepth k)).depth :=
+      Nat.lt_succ_iff.mp ((BallsToSlots.KickTree.standardParams (6 * ltp.ell)
+        (cubbyKickDepth k)).depthCap hx).isLt
+    split_ifs with hlt
+    · rfl
+    · exact (le_antisymm hle (Nat.not_lt.mp hlt)).symm
 
-/-- Width-free `O(k)` Word-RAM subroutine computing `(P.depthCap hx).val` from `LevelTabs`
-(`AuxRegion 1`) and `(P.capHash hx).val`. -/
+/-- Width-free `O(P.depth + 1)` Word-RAM subroutine computing `(P.depthCap hx).val` from
+`LevelTabs` (`AuxRegion 1`) and `(P.capHash hx).val`. -/
 def cubbyDepthCapGenProg : CubbyDepthCapInput → Memory.Prog ℕ
   | inp => do
     let D ← readCubbyDepthGenProg inp.ltp
@@ -1147,28 +1039,6 @@ def cubbyDepthCapGenProg : CubbyDepthCapInput → Memory.Prog ℕ
       pure out.2
     else
       pure 0
-
-private theorem clientState_depthCapStep (d : (CubbyDepthCapInput × ℕ) × (ℕ × ℕ))
-    (s : Memory.State) : (Memory.spec 0).clientState s (depthCapStepGenProg d) = s := by
-  rcases d with ⟨⟨inp, D⟩, ⟨i, best⟩⟩
-  unfold depthCapStepGenProg readPackedGenProg
-  rw [StateTransitionSpec.clientState_bind,
-    show (Memory.spec 0).clientState s (Memory.read inp.ltp.frp.base) = s from rfl]
-  simp only [pure_bind]
-  by_cases h1 : i < D
-  · rw [ite_eq_left h1]
-    by_cases h2 : i + 1 < inp.ltp.ell
-    · rw [ite_eq_left h2, StateTransitionSpec.clientState_bind, clientState_readPackedProg]
-      by_cases hlv : (Memory.spec 0).clientResult s (readPackedProg inp.ltp.frp.base
-          inp.ltp.offLvl inp.ltp.ell inp.ltp.frp.w (i + 1)) < inp.ltp.ell
-      · rw [ite_eq_left hlv]
-        rfl
-      · rw [ite_eq_right hlv]
-        rfl
-    · rw [ite_eq_right h2]
-      rfl
-  · rw [ite_eq_right h1]
-    rfl
 
 /-- Frontier-bounded `RealizesBounded .exact` (`¬ReadsWidth`) certificate for
 `cubbyDepthCapGenProg`. -/
@@ -1182,20 +1052,11 @@ theorem realizesBounded_cubbyDepthCapGen :
     | exact h
     | (have hD : (Memory.spec 0).clientResult s (readCubbyDepthGenProg d.ltp) < d.ltp.ell := by
         assumption
-       have hstep : ∀ n st, iterationSafe depthCapStepGenProg
-           (fun w' x _ => LevelTabsEnv w' x.1.1.ltp ∧ x.1.2 < x.1.1.ltp.ell)
-           w (d, (Memory.spec 0).clientResult s (readCubbyDepthGenProg d.ltp)) n st s := by
-         intro n st
-         induction n generalizing st with
-         | zero => exact trivial
-         | succ n ih =>
-           refine ⟨⟨h, hD⟩, ?_⟩
-           rw [clientState_depthCapStep]
-           exact ih _
-       exact hstep _ _)
+       exact iterationSafe_of_invariant (fun _ _ _ => True) trivial
+         fun _ _ _ _ _ => ⟨⟨h, hD⟩, trivial⟩)
 
-/-- Framed specification of `cubbyDepthCapGenProg`: returns `(P.depthCap hx).val` in cost at most
-`3 * P.depth + 2` with empty frame `∅`. -/
+/-- Framed specification of `cubbyDepthCapGenProg`: returns `(P.depthCap hx).val` with memory cost
+(`Memory.charge`) at most `3 * P.depth + 2` and empty frame `∅`. -/
 theorem framedTriple_cubbyDepthCapGen {w k : ℕ} {ltp : LevelTabsParams} {s : Memory.State}
     (henv : LevelTabsEnv w ltp) (hlvl_rep : LevelTabsRep ltp k s.mem)
     (haL : ltp.frp.base + ltp.offLvl + packedWords (ltp.ell + 2) ltp.ell w ≤ s.frontier)
@@ -1207,7 +1068,7 @@ theorem framedTriple_cubbyDepthCapGen {w k : ℕ} {ltp : LevelTabsParams} {s : M
   have hell := henv.ell_ge
   have hD_lt_e :
       (BallsToSlots.KickTree.standardParams (6 * ltp.ell) (cubbyKickDepth k)).depth < ltp.ell :=
-    cubbyDepth_lt_ell hell k
+    cubbyDepth_lt_ell (by omega) k
   have hD := framedTriple_readCubbyDepthGen henv hlvl_rep haL
   have ⟨_, hit⟩ := depthCapIter_framedTriple henv hlvl_rep haL hx
   unfold cubbyDepthCapGenProg
@@ -1215,8 +1076,7 @@ theorem framedTriple_cubbyDepthCapGen {w k : ℕ} {ltp : LevelTabsParams} {s : M
     (Set.empty_subset _) (c₂ := 3 * (BallsToSlots.KickTree.standardParams (6 * ltp.ell)
       (cubbyKickDepth k)).depth) ?_).mono (Nat.add_comm 2 _).le fun _ _ h => h
   simp only [hD_lt_e, ↓reduceIte, pure_bind]
-  refine (Memory.FramedTriple.bind_same (c₂ := 0)
-    (hit.mono le_rfl fun out t ⟨ht, hout⟩ => ?_)).mono le_rfl fun _ _ h => h
+  refine Memory.FramedTriple.bind_same (c₂ := 0) (hit.mono le_rfl fun out t ⟨ht, hout⟩ => ?_)
   rw [ht]
   exact Memory.FramedTriple.pure (c := 0) ⟨rfl, hout⟩
 
@@ -1228,12 +1088,9 @@ theorem cubbyDepthCapGenProg_spec {w k : ℕ} {ltp : LevelTabsParams} {s : Memor
       (cubbyKickDepth k)).hashBits)) :
     let P := BallsToSlots.KickTree.standardParams (6 * ltp.ell) (cubbyKickDepth k)
     FRQuerySpec w s (cubbyDepthCapGenProg ⟨ltp, (P.capHash hx).val⟩) (P.depthCap hx).val :=
-  frQuerySpec_of_framedTriple (framedTriple_cubbyDepthCapGen henv hlvl_rep haL hx)
+  FRQuerySpec.of_framedTriple (framedTriple_cubbyDepthCapGen henv hlvl_rep haL hx)
 
 /-! ### 4. Closed Non-Vacuity Witness -/
-
-private theorem pow_add_pow (n : ℕ) : 2 ^ n + 2 ^ n = 2 ^ (n + 1) :=
-  (Nat.mul_two (2 ^ n)).symm.trans (Nat.pow_succ 2 n).symm
 
 private theorem packedWords_le_pow2 {N k w a c m : ℕ} (hw : 2 ≤ w) (hN : N ≤ 2 ^ a)
     (hk : k ≤ 2 ^ c) (hac : 1 ≤ a + c) (hle : a + c + 1 ≤ m) :
@@ -1257,7 +1114,8 @@ private theorem packedWords_le_pow2 {N k w a c m : ℕ} (hw : 2 ≤ w) (hN : N �
       omega
   exact hpw.trans ((Nat.add_le_add_right ((Nat.mul_le_mul hN hk).trans_eq
     (Nat.pow_add 2 a c).symm) 2).trans (((Nat.add_le_add_left (Nat.le_trans (by decide : 2 ≤ 2 ^ 1)
-    (Nat.pow_le_pow_right Nat.two_pos hac)) _).trans_eq (pow_add_pow (a + c))).trans
+    (Nat.pow_le_pow_right Nat.two_pos hac)) _).trans_eq
+    ((Nat.mul_two (2 ^ (a + c))).symm.trans (Nat.pow_succ 2 (a + c)).symm)).trans
     (Nat.pow_le_pow_right Nat.two_pos hle)))
 
 private theorem levelTabs_witness_fit {b powB powBH ell w : ℕ} (hb : b = 522) (hpowB : powB = 2 ^ b)
@@ -1276,25 +1134,21 @@ private theorem levelTabs_witness_fit {b powB powBH ell w : ℕ} (hb : b = 522) 
     rw [hpowBH]
     exact packedWords_le_pow2 (by omega) ((Nat.mul_le_mul (Nat.mul_le_mul le_rfl hb_lt)
       hb_lt).trans_eq (by rw [← Nat.pow_add, ← Nat.pow_add])) hb_lt (by omega) (by omega)
-  have h69_lt : (69 : ℕ) ≤ 2 ^ (b + 11) :=
-    (by decide : 69 ≤ 2 ^ 7).trans (Nat.pow_le_pow_right two_pos (by omega))
-  have h1 : 2 ^ (b + 11) + 2 ^ (b + 11) = 2 ^ (b + 12) := pow_add_pow (b + 11)
-  have h2 : 2 ^ (b + 12) ≤ 2 ^ (b + 21) := Nat.pow_le_pow_right two_pos (by omega)
-  have h3 : 2 ^ (b + 21) + 2 ^ (b + 21) = 2 ^ (b + 22) := pow_add_pow (b + 21)
-  have h4 : 2 ^ (b / 2 + 31) ≤ 2 ^ (b + 22) := Nat.pow_le_pow_right two_pos (by omega)
-  have h5 : 2 ^ (b + 22) + 2 ^ (b + 22) = 2 ^ (b + 23) := pow_add_pow (b + 22)
-  have h6 : 2 ^ (b + 23) < 2 ^ w := Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
+  have h69_le : (69 : ℕ) ≤ 2 ^ 7 := by decide
+  have hs1 : 69 + packedWords powB b w ≤ 2 ^ (max 7 (b + 11) + 1) :=
+    Nat.add_le_two_pow_max_succ h69_le hp1_le
+  have hs2 : 69 + packedWords powB b w + packedWords (powB * b) b w ≤
+      2 ^ (max (max 7 (b + 11) + 1) (b + 21) + 1) :=
+    Nat.add_le_two_pow_max_succ hs1 hp2_le
+  have hs3 : 69 + packedWords powB b w + packedWords (powB * b) b w +
+      packedWords (powBH * b * b) b w ≤
+      2 ^ (max (max (max 7 (b + 11) + 1) (b + 21) + 1) (b / 2 + 31) + 1) :=
+    Nat.add_le_two_pow_max_succ hs2 hp3_le
   have hoff_eq : 64 + packedWords (ell + 2) ell w = 69 := by
     rw [hell, hw]
     decide
-  have hs1 : 69 + packedWords powB b w ≤ 2 ^ (b + 21) :=
-    ((Nat.add_le_add h69_lt hp1_le).trans_eq h1).trans h2
-  have hs2 : 69 + packedWords powB b w + packedWords (powB * b) b w ≤ 2 ^ (b + 22) :=
-    (Nat.add_le_add hs1 hp2_le).trans_eq h3
-  have hs3 : 69 + packedWords powB b w + packedWords (powB * b) b w +
-      packedWords (powBH * b * b) b w ≤ 2 ^ (b + 23) :=
-    (Nat.add_le_add hs2 (hp3_le.trans h4)).trans_eq h5
-  exact hoff_eq ▸ hs3.trans_lt h6
+  have hpow : max (max (max 7 (b + 11) + 1) (b + 21) + 1) (b / 2 + 31) + 1 < w := by omega
+  exact hoff_eq ▸ hs3.trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two hpow)
 
 private theorem levelTabs_witness {b powB powBH ell w : ℕ} (hb : b = 522) (hpowB : powB = 2 ^ b)
     (hpowBH : powBH = 2 ^ (b / 2)) (hell : ell = 65) (hw : w = 2089) :
