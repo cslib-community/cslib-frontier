@@ -13184,6 +13184,7 @@ public import CslibFrontier.Computability.Communication.Nondeterministic.UniqueD
 public import CslibFrontier.GameTheory.LoadBalancing.RelatedMixedLower
 public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Asymptotic
 public import CslibFrontier.Computability.Circuit.Simps
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeOccurrenceFrames
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Hardness
 public import CslibFrontier.Crypto.Protocols.MPC.PSM
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.SynodProtocolSim
