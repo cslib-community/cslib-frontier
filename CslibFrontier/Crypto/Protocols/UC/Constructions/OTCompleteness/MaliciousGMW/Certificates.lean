@@ -39,7 +39,7 @@ claimed.
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.gmwAuthComposeNetPort`: unrouted network word port for
-  `maliciousGMWAuthProtocol` (`WordPort.sum gmwAuthUnitPort (authGMWNetPort n)`).
+  `maliciousGMWAuthProtocol` (`WordPort.sum gmwAuthUnitPort (authGMWIdealNetPort n)`).
 * `Cslib.Crypto.Protocols.UC.maliciousGMWAuthBoundedProtocol`: `compose (maliciousGMWAuthHybrid
   n wIn wOut C) (fAuthGMWBounded n (gmwCapVal n wIn wOut C)).toProtocol`.
 
@@ -78,7 +78,7 @@ open Cslib.Circuits Turing.MultiTapeTM Cslib.Probability
 abbrev gmwAuthComposeNetPort (n : ℕ) [NeZero n] :
     WordPort (Unit ⊕ RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
       (Unit ⊕ RoutedNetR AuthGMWOutput (AuthGMWBackR n)) :=
-  WordPort.sum gmwAuthUnitPort (authGMWNetPort n)
+  WordPort.sum gmwAuthUnitPort (authGMWIdealNetPort n)
 
 /-! ### Shared finite-state ideal-functionality step certificate -/
 
@@ -262,12 +262,12 @@ private theorem fAuthGMWBounded_routed_isReplyBounded (n M : ℕ) [NeZero n] :
     Machine.IsReplyBounded
       (fun κ Cset => corruptRouter Cset ((fAuthGMWBounded n M).toProtocol κ Cset))
       WordInterface.empty
-      (WordInterface.protocol (authGMWPartyPort n) (authGMWNetPort n)) := by
+      (WordInterface.protocol (authGMWPartyPort n) (authGMWIdealNetPort n)) := by
   refine ⟨fun _ => 3 * n + 12, PolyBounded.const _, fun p q s y _ => ?_⟩
   dsimp only
   rcases q with ⟨i, x⟩ | q'
   · exact (length_authGMWPartyPort_reply_le n y.1).trans (by omega)
-  · exact length_authGMWNetPort_reply_le n y.1
+  · exact length_authGMWIdealNetPort_reply_le n y.1
 
 /-! ### Strict-PPT certificates for `maliciousGMWAuthHybrid` and `maliciousGMWAuthBoundedProtocol`
 -/
@@ -335,9 +335,9 @@ theorem maliciousGMWAuthBoundedProtocol_isPPT (n wIn wOut : ℕ) [NeZero n]
     (WordPort.computable_partyIndex (authGMWInputPort n))
   have hhybCert : PPTCertificate
       (fun κ Cset => UC.hybridWrap (maliciousGMWAuthHybrid n wIn wOut C κ Cset))
-      (WordInterface.protocol (authGMWPartyPort n) (authGMWNetPort n))
+      (WordInterface.protocol (authGMWPartyPort n) (authGMWIdealNetPort n))
       (WordInterface.protocol (sfePartyPort n wIn wOut) (gmwAuthComposeNetPort n)) :=
-    (maliciousGMWAuthHybridCert n wIn wOut C).hybridWrap (nq := authGMWNetPort n)
+    (maliciousGMWAuthHybridCert n wIn wOut C).hybridWrap (nq := authGMWIdealNetPort n)
   have hbdSt : ∀ (p : PPTParam n)
       (q : (Fin n × AuthGMWInput n) ⊕ RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
       (s : (corruptRouter p.corrupted
@@ -379,9 +379,9 @@ theorem maliciousGMWAuthBoundedProtocol_isReplyBounded (n wIn wOut : ℕ) [NeZer
       gmwAuthComposeNetPort, WordPort.sum]
     rcases y.1 with ⟨⟩ | rSub
     · simp [gmwAuthUnitPort, WordPort.ofDecoder]
-    · change (true :: (authGMWNetPort n).reply rSub).length ≤ 3 * n + 13
+    · change (true :: (authGMWIdealNetPort n).reply rSub).length ≤ 3 * n + 13
       rw [List.length_cons]
-      exact Nat.succ_le_succ (length_authGMWNetPort_reply_le n rSub)
+      exact Nat.succ_le_succ (length_authGMWIdealNetPort_reply_le n rSub)
 
 /-! ### Strict-PPT certificates for `maliciousGMWAuthSim` and arbitrary `compSim` -/
 

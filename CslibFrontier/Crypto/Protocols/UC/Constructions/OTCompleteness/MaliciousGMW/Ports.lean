@@ -21,7 +21,7 @@ import CslibFrontier.Tactic.EncLen
 
 Defines total polynomial-time binary `WordPort` presentations for the ideal SFE functionality
 `fsfe (MPC.circuitFunctionality n wIn wOut C)` (`sfeInputPort`, `sfePartyPort`, `sfeBackPort`,
-`gmwAuthIdealNetPort`) and the real `fAuthGMW`-hybrid network (`authGMWNetPort`, `gmwAuthUnitPort`,
+`gmwAuthIdealNetPort`) and the real `fAuthGMW`-hybrid network (`gmwAuthUnitPort`,
 `gmwAuthRealNetPort`, reusing `authGMWPartyPort`, `authGMWBackPort`, and `authGMWIdealNetPort` from
 `CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMWConcrete`), together with finiteness
 witnesses and constant encoded reply-length bounds for `GMWAuthIdealR n wOut` and
@@ -39,8 +39,7 @@ equivalence with interactive Turing machine UC ([Canetti2020]) is claimed.
 * `Cslib.Crypto.Protocols.UC.sfeInputPort`, `Cslib.Crypto.Protocols.UC.sfePartyPort`,
   `Cslib.Crypto.Protocols.UC.sfeBackPort`, `Cslib.Crypto.Protocols.UC.gmwAuthIdealNetPort`:
   binary word ports for `fsfe (MPC.circuitFunctionality n wIn wOut C)`.
-* `Cslib.Crypto.Protocols.UC.authGMWNetPort`,
-  `Cslib.Crypto.Protocols.UC.gmwAuthUnitPort`, `Cslib.Crypto.Protocols.UC.gmwAuthRealNetPort`:
+* `Cslib.Crypto.Protocols.UC.gmwAuthUnitPort`, `Cslib.Crypto.Protocols.UC.gmwAuthRealNetPort`:
   binary word ports for `maliciousGMWAuthProtocol` reusing `authGMWIdealNetPort`.
 
 ## Main results
@@ -60,7 +59,6 @@ equivalence with interactive Turing machine UC ([Canetti2020]) is claimed.
 * `Cslib.Crypto.Protocols.UC.length_sfePartyPort_reply_le`,
   `Cslib.Crypto.Protocols.UC.length_sfeBackPort_reply_le`,
   `Cslib.Crypto.Protocols.UC.length_gmwAuthIdealNetPort_reply_le`,
-  `Cslib.Crypto.Protocols.UC.length_authGMWNetPort_reply_le`,
   `Cslib.Crypto.Protocols.UC.length_gmwAuthRealNetPort_reply_le`: constant reply-length bounds.
 
 ## References
@@ -131,13 +129,6 @@ abbrev gmwAuthIdealNetPort (n wIn wOut : ℕ) [NeZero n] :
     WordPort (GMWAuthIdealQ n wIn) (GMWAuthIdealR n wOut) :=
   WordPort.sum (sfePartyPort n wIn wOut) (sfeBackPort n)
 
-/-- Total binary routed-network word port for `fAuthGMW n` (`[NeZero n]`), reusing
-`authGMWIdealNetPort n` from `Functionality.AuthGMWConcrete`. -/
-abbrev authGMWNetPort (n : ℕ) [NeZero n] :
-    WordPort (RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
-      (RoutedNetR AuthGMWOutput (AuthGMWBackR n)) :=
-  authGMWIdealNetPort n
-
 /-- Total binary word port for `Unit` / `Unit`. -/
 @[expose] def gmwAuthUnitPort : WordPort Unit Unit :=
   WordPort.ofDecoder Decoder.unit Decoder.unit
@@ -145,7 +136,7 @@ abbrev authGMWNetPort (n : ℕ) [NeZero n] :
 /-- Total binary routed real-network word port for `maliciousGMWAuthProtocol n wIn wOut C`. -/
 abbrev gmwAuthRealNetPort (n wIn wOut : ℕ) [NeZero n] :
     WordPort (GMWAuthRealQ n wIn) (GMWAuthRealR n wOut) :=
-  WordPort.sum (sfePartyPort n wIn wOut) (WordPort.sum gmwAuthUnitPort (authGMWNetPort n))
+  WordPort.sum (sfePartyPort n wIn wOut) (WordPort.sum gmwAuthUnitPort (authGMWIdealNetPort n))
 
 /-! ### Finiteness witnesses for fixed parameters -/
 
@@ -265,10 +256,6 @@ theorem finite_boundedAuthState (n M : ℕ) : Finite (BoundedAuthState n M) := b
 
 /-! ### Constant encoded reply-length bounds -/
 
-private theorem length_encBitString_eq (k : ℕ) (x : BitString k) :
-    (encBitString k x).length = k := by
-  simp [encBitString_apply]
-
 /-- Constant reply-length upper bound for `sfePartyPort n wIn wOut`. -/
 theorem length_sfePartyPort_reply_le (n wIn wOut : ℕ) [NeZero n]
     (r : Option (SFEOutput (BitString wOut))) :
@@ -296,12 +283,6 @@ theorem length_gmwAuthIdealNetPort_reply_le (n wIn wOut : ℕ) [NeZero n]
   · have := length_sfeBackPort_reply_le n rB
     enc_len [gmwAuthIdealNetPort, WordPort.sum]
 
-/-- Constant reply-length upper bound for `authGMWNetPort n`. -/
-theorem length_authGMWNetPort_reply_le (n : ℕ) [NeZero n]
-    (r : RoutedNetR AuthGMWOutput (AuthGMWBackR n)) :
-    ((authGMWNetPort n).reply r).length ≤ 3 * n + 12 :=
-  length_authGMWIdealNetPort_reply_le n r
-
 /-- Constant reply-length upper bound for `gmwAuthRealNetPort n wIn wOut`. -/
 theorem length_gmwAuthRealNetPort_reply_le (n wIn wOut : ℕ) [NeZero n]
     (r : GMWAuthRealR n wOut) :
@@ -310,7 +291,8 @@ theorem length_gmwAuthRealNetPort_reply_le (n wIn wOut : ℕ) [NeZero n]
   · have := length_sfePartyPort_reply_le n wIn wOut rP
     enc_len [gmwAuthRealNetPort, WordPort.sum]
   · simp [gmwAuthRealNetPort, WordPort.sum, gmwAuthUnitPort, WordPort.ofDecoder]
-  · have h := length_authGMWNetPort_reply_le n rSub
+  · have h := length_authGMWIdealNetPort_reply_le n rSub
+    dsimp only [authGMWDummyReplyBound, authGMWBackReplyBound] at h
     enc_len [gmwAuthRealNetPort, WordPort.sum] at h ⊢
 
 end Cslib.Crypto.Protocols.UC
