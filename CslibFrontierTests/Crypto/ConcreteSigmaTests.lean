@@ -1523,7 +1523,7 @@ example :
             (-((1 : ZMod (schnorrGroups.order (0, ConcreteSigmaZK.d23).2)) •
               ConcreteSigmaZK.d23BadTriple.2)) 0) 0) =
         (11 : ℝ≥0)⁻¹ := by
-    simpa only [hcard, Nat.cast_ofNat, Function.Embedding.refl_apply, cpBadTriple_d23] using
+    simpa only [hcard, Nat.cast_ofNat, Function.Embedding.refl_apply] using
       schnorrGroups.succProbability_soundGame_linearProbFamily_zeroGuess cpLinMap
         (fun _ => Prod.snd) (fun _ => Function.Embedding.refl _) (0, ConcreteSigmaZK.d23)
         cpLinMap_target_ne_zero 1 0

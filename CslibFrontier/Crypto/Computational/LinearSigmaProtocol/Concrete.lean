@@ -36,9 +36,10 @@ bounds:
 
 ## Scope and limitations
 
-* `linearProbFamily` covers single-scalar witnesses in `ZMod (F.order i.2)`, and both
-  `chvzkRealGame` and `acceptanceGame` draw verifier challenges from exact
-  `PMF.uniformOfFintype (C i)` rather than a fair-coin bit-string sampler.
+* `linearProbFamily` covers single-scalar witnesses in `ZMod (F.order i.2)`, and
+  `chvzkRealGame`, `chvzkSimGame`, `soundGame`, and `acceptanceGame` draw verifier challenges
+  from exact `PMF.uniformOfFintype` (on `C i`, or `Fin (k i) → C i` for parallel repetition)
+  rather than a fair-coin bit-string sampler.
 * `indistinguishableWithin_chvzkGame_linearProbFamily_parallelRepetition` and
   `indistinguishableWithin_chvzkGame_linearProbFamily_andProof` are conditional **statistical /
   information-theoretic** transfer lemmas (not standalone `[BonehShoup2023]` Theorem 19.12 or

@@ -40,10 +40,7 @@ protocol (`CslibFrontier.Crypto.Computational.SchnorrProtocol`) and the Chaum–
 * `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_transcript_linearProbFamily`: honest transcripts of
   `linearProbFamily` and `SigmaProtocol.linear` are within `1 / 2 ^ n` at every index, witness,
   statement and challenge.
-* `Cslib.Crypto.PrimeOrderGroupFamily.linearProbFamily_accepts_iff`: verification equation for
-  `linearProbFamily`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.linearProbFamily_complete`: completeness (Definition 19.3).
-* `Cslib.Crypto.PrimeOrderGroupFamily.linearProbFamily_specialSoundness`: special soundness.
 * `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_transcript_linearProbFamily_simulator`: `2 / 2 ^ n`
   pointwise transcript closeness when the typed simulator is within `1 / 2 ^ n` of a perfect
   simulator.
@@ -131,17 +128,6 @@ theorem linearProbFamily_complete {Y N C : ℕ × F.Desc → Type}
     (i : ℕ × F.Desc) {y : Y i} {t : N i} {c : C i} {z : ZMod (F.order i.2)} :
     (F.linearProbFamily ψ u ι i).Accepts y t c z ↔ ψ i y z = t + ι i c • u i y :=
   linear_accepts_iff (ψ i) (u i) (ι i)
-
-/-- Every `F.linearProbFamily ψ u ι i` satisfies `SpecialSoundness` with extractor
-`linearExtract (ι i)` using `Fact (F.order i.2).Prime`. -/
-theorem linearProbFamily_specialSoundness {Y N C : ℕ × F.Desc → Type}
-    [∀ i, AddCommGroup (N i)] [∀ i, Module (ZMod (F.order i.2)) (N i)] [∀ i, DecidableEq (N i)]
-    (ψ : ∀ i, Y i → ZMod (F.order i.2) →ₗ[ZMod (F.order i.2)] N i)
-    (u : ∀ i, Y i → N i) (ι : ∀ i : ℕ × F.Desc, C i ↪ ZMod (F.order i.2))
-    (i : ℕ × F.Desc) :
-    (F.linearProbFamily ψ u ι i).SpecialSoundness (fun x y => ψ i y x = u i y)
-      (linearExtract (ι i)) :=
-  linear_specialSoundness (ψ i) (u i) (ι i)
 
 /-- When `sim` realizes a perfect simulator for `linear (ψ i) (u i) (ι i)` up to `1 / 2 ^ n`, its
 output is within statistical distance `2 / 2 ^ n` of the honest transcript of `linearProbFamily`
