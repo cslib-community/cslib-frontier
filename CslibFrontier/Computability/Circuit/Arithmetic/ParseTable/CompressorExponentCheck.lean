@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartySelectors
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordLeafProcessor
+public import CslibFrontier.Computability.WordRAM.ClearExact
 public import CslibFrontier.Computability.WordRAM.ArrayCompare
 public import CslibFrontier.Computability.WordRAM.RecordTally
 import CslibFrontier.Computability.WordRAM.RegisterFrame
@@ -28,7 +28,6 @@ public section
 namespace Cslib.Circuits.Frontier.SixPartyLayout.NativeClaim
 
 open Cslib.WordRAM
-open Cslib.Circuits.Arithmetic.ParseTable.RecordWords
 
 /-- The three coordinate arrays used by the private claim check. -/
 structure Layout where
@@ -48,9 +47,12 @@ structure Layout.Valid (L : Layout) (w length k : ℕ) : Prop where
   /-- End of the private bank. -/
   end_fits : Fits w (L.counters + k)
 
+-- Two addresses and two claims fit before the two counters in a three-bit window.
+example : Layout.Valid ⟨0, 2, 4⟩ 3 2 2 :=
+  ⟨by decide, by decide, by unfold Fits; decide⟩
+
 private abbrev clearBank : Fin 4 → Fin 18 := Fin.castAdd 14
-/-- Register bank shared with callers that add to an existing histogram. -/
-abbrev tallyBank (i : Fin 6) : Fin 18 := Fin.natAdd 4 (Fin.castAdd 8 i)
+private abbrev tallyBank (i : Fin 6) : Fin 18 := Fin.natAdd 4 (Fin.castAdd 8 i)
 private abbrev compareBank (i : Fin 8) : Fin 18 := Fin.natAdd 4 (Fin.natAdd 6 i)
 
 /-- The compare stage returns the joint one-bit verdict. -/
