@@ -14,8 +14,6 @@ public import CslibFrontier.Languages.Probabilistic.Sharing
 
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.StatisticalDistance.Product
-import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Abel

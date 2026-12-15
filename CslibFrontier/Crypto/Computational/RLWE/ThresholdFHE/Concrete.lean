@@ -16,7 +16,6 @@ public import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Smudging
 public import CslibFrontier.Crypto.Game.StatisticalIndistinguishability
 public import CslibFrontier.Languages.Probabilistic.Sharing
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
@@ -25,7 +24,6 @@ import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -43,7 +41,7 @@ Complements `CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Concrete.Smudg
 
 1. **Decryption error games and margin boundary breaks**: defines probabilistic 1-round threshold
    decoding-error games (`bfvThresholdDecodeErrorGame`, `bgvThresholdDecodeErrorGame`) with `< 1`
-   tail-probability bounds and exact boundary breaks (`bfvThreshold_halfStep_decrypt_ne`,
+   tail-probability bounds and exact boundary breaks (`bfvThreshold_halfStep_decrypt_ne_zero`,
    `bgvThreshold_halfStep_decrypt_ne`, `succProbability_bfvThresholdDecodeErrorGame_shift_eq_one`).
 2. **Word encodings, asymptotic `DecisionModuleLWEWith` confidentiality, and finite-control
    transfers**: proves `StatisticallyIndistinguishable` and `ComputationallyIndistinguishable` for
@@ -110,12 +108,13 @@ The computational ciphertext confidentiality results
 and `corruptShareCt_indistinguishable_of_controlWithin`) are proved in the **standard model** for
 **single-ciphertext (one-time), fixed-two-message, symmetric-key, static-corruption, additive
 `n`-of-`n`** only; they do not model partial-decryption transcripts, public keys, or
-`multiAdditive_*`, `cts`, `S`, and `C` are static/non-adaptive and passive, `multiAdditiveSim` is a
-`noncomputable` ideal `PMF`, and `multiAdditive_controlWithin` is information-theoretic (it ignores
-`WithinDistinguisherControl`). Concrete finite-control wrappers, word-encoding bridges, and break
-distinguishers are original formalization infrastructure; primary paper PDFs were not locally
-inspected for internal theorem or section locators, and no `CslibFrontierResults/` entries are
-claimed.
+evaluation/relinearization keys. In the smudging and decoding games (`multiAdditive_*` and
+threshold decoding-error games), `cts`, `S`, and `C` are static/non-adaptive and passive,
+`multiAdditiveSim` is a `noncomputable` ideal `PMF`, and `multiAdditive_controlWithin` is
+information-theoretic (it ignores `WithinDistinguisherControl`). Concrete finite-control
+wrappers, word-encoding bridges, and break distinguishers are original formalization
+infrastructure; primary paper PDFs were not locally inspected for internal theorem or section
+locators, and no `CslibFrontierResults/` entries are claimed.
 
 ## References
 
