@@ -46,12 +46,13 @@ product `∏ i, ‖gramSchmidt ℝ b i‖` of a `ℤ`-basis `b` (which equals `�
   `ZLattice.prod_norm_gramSchmidt_quotient_le`: basis invariance, multiplicativity over saturated
   sublattices, bounded-linear-image bounds, and quotient volume bounds.
 * `ZLattice.minimum_le_sqrt_mul_prod_gramSchmidt_rpow`: Minkowski's first theorem for an
-  arbitrary-rank discrete lattice with basis `b : Fin k → E` (`0 < k`).
+  arbitrary-rank discrete lattice with basis `b : Fin k → E` (`0 < k`,
+  [AnthropicLattices2026P02] Section 2.1, Fact 2.1(e)–(f), p. 20).
 
 ## References
 
-* Section 2 of the second paper of `anthropics/formal-math/lattices`, *Approximate search SVP
-  reduces to SIS and SIVP and, quantumly, to LWE and GapSVP*, and
+* [Anthropic, *Approximate search SVP reduces to SIS and SIVP and, quantumly, to LWE and
+  GapSVP*][AnthropicLattices2026P02], Section 2.1 (Fact 2.1(e)–(h) and Lemma 2.2, pp. 19–21), and
   [Lattices.lean](https://github.com/anthropics/formal-math/blob/6bb031d7ecd6f25331359cd20e5d4333f389da9b/lattices/PaperDefs/Common/Lattices.lean)
   (Apache-2.0); all proofs here are written natively on `cslib-frontier`'s lattice and
   Gram–Schmidt APIs.
@@ -697,7 +698,8 @@ private theorem covolume_eq_prod_norm_gramSchmidt {k : ℕ} [Nonempty (Fin k)]
 
 omit [FiniteDimensional ℝ E] in
 /-- Minkowski's first theorem for an arbitrary-rank discrete lattice with `ℤ`-basis
-`b : Fin k → E` (`0 < k`): `λ₁(Λ) ≤ √k · (∏ i, ‖b*ᵢ‖)^{1/k}`. -/
+`b : Fin k → E` (`0 < k`): `λ₁(Λ) ≤ √k · (∏ i, ‖b*ᵢ‖)^{1/k}`
+([AnthropicLattices2026P02], Section 2.1, Fact 2.1(e)–(f), p. 20). -/
 theorem minimum_le_sqrt_mul_prod_gramSchmidt_rpow {k : ℕ} (hk : 0 < k) {b : Fin k → E}
     (hli : LinearIndependent ℝ b) {Λ : Submodule ℤ E}
     (hspan : Submodule.span ℤ (Set.range b) = Λ) :
