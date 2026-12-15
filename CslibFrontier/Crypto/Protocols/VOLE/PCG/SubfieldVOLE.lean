@@ -572,7 +572,8 @@ noncomputable def svolePRGChallenge (generator : List Bool → List Bool) (C : R
     (b : Bool) (process : ℕ → List Bool → List (List Bool) → ProbComp (List Bool))
     (n : ℕ) (prgOut : List Bool) : ProbComp (Bool × (ℕ × List Bool)) := do
   let (flag, (n', word)) ← treeDPFSampledWordChallenge generator b C.blockDepth
-    (svoleBlockSample C) (fun k r => r.drop k) (fun k r => r.take k) (fun _ r => r) n prgOut
+    (svoleBlockSample C) (fun k r => r.drop k) (fun k r => r.take k) (fun _ r => r)
+    (n, prgOut)
   if flag then
     svoleSequenceChallenge generator C b process n' (svoleBlockPost C n' word)
   else
@@ -587,11 +588,12 @@ theorem eval_svolePRGReduction_eq (generator : List Bool → List Bool) (C : Reg
       ProbComp.eval (do
         let (flag, (n', out)) ← svolePRGChallenge generator C b process n prgOut
         if flag then D n' out else pure false) := by
-  rw [svolePRGReduction, eval_treeDPFSampledWordReduction_eq]
-  simp only [svolePRGChallenge, ProbComp.eval_bind, PMF.bind_bind]
+  rw [svolePRGReduction, eval_treeDPFSampledWordReduction_eq_challenge]
+  simp only [svolePRGChallenge, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun (flag, n', word) _ => ?_
-  cases flag <;>
-    simp [eval_svoleSequenceRed_eq, ProbComp.eval_pure, PMF.pure_bind]
+  cases flag
+  · simp [Bool.false_eq_true, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_const]
+  · simp [eval_svoleSequenceRed_eq, ProbComp.eval_bind, PMF.bind_pure]
 
 /-- Uniform strict-PPT certificate for `svolePRGChallenge`. -/
 theorem isPPTOn_svolePRGChallenge {generator : List Bool → List Bool}
@@ -616,17 +618,14 @@ theorem isPPT_svolePRGReduction {generator : List Bool → List Bool}
     (hproc : IsPPTOn encSVOLEProcInput encBits fun p => process p.1 p.2.1 p.2.2)
     {D : Distinguisher} (hD : IsPPT encBool D) :
     IsPPT encBool (svolePRGReduction generator C b process D) := by
-  have _ := hC.blocks
-  have _ := svoleBlockPost_polyTime hC
-  have _ := hproc
+  have _ := isPPTOn_svolePRGChallenge hgen hC b hproc
   have _ := hD.on
-  have _ := isPPTOn_svoleSingleBlock hgen hC b
-  have _ := isPPTOn_svoleIdealBlock hC
-  have hseq : IsPPT encBool (fun n w => svoleSequenceRed generator C b process D n
-      (svoleBlockPost C n w)) := by
-    realize_ppt [svoleSequenceRed]
-  exact isPPT_treeDPFSampledWordReduction b hgen hC.blockDepth (isPPTOn_svoleBlockSample hC)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) hseq
+  have hwrap : IsPPT encBool (fun n prgOut => do
+      let (flag, (n', out)) ← svolePRGChallenge generator C b process n prgOut
+      if flag then D n' out else pure false) := by
+    realize_ppt
+  exact hwrap.congr fun n prgOut =>
+    (eval_svolePRGReduction_eq generator C b process D n prgOut).symm
 
 private theorem svoleReplicate_advantage_eq {generator : List Bool → List Bool}
     (hlen : ∀ w, (generator w).length = 2 * w.length + 2) (C : RegularCode) (b : Bool)
