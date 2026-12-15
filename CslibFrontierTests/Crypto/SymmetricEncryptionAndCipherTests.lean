@@ -21,6 +21,7 @@ import CslibFrontier.Crypto.Computational.Encryption.RandomFunctionHybrid.Concre
 import CslibFrontier.Crypto.Computational.Encryption.RepeatingCiphertexts.Concrete
 import CslibFrontier.Crypto.Computational.Encryption.Roulette.Concrete
 import CslibFrontier.Crypto.Computational.FlipHeadBit
+import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.Concrete
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Probability.BitString
@@ -574,6 +575,156 @@ private theorem not_wordINDCPA_bitwise_leaky :
     ¬ Encryption.WordINDCPA emptyKeyGen (Encryption.bitwiseEncrypt leakyBitEncrypt) :=
   fun hword => not_indcpa_leakyBitEncrypt
     (Encryption.indcpa_of_indcpaOn_bitwiseEncrypt (fun _ _ _ _ _ => rfl) hword)
+
+-- Concrete `< 1` regimes comparing exact `dyadicSize L * ε₁` vs direct `L * ε₁ + 2⁻ᵗ`.
+example :
+    Homomorphic.Scheme.bitEncryptZeroError 100 20 (1 / 200 : ℝ≥0) <
+        (dyadicSize 100 : ℝ≥0) * (1 / 200) ∧
+      Homomorphic.Scheme.bitEncryptZeroError 100 20 (1 / 200 : ℝ≥0) < 1 ∧
+      (dyadicSize 4 : ℝ≥0) * (1 / 16 : ℝ≥0) < 1 := by
+  have hd100 : dyadicSize 100 = 128 := by decide
+  have hd4 : dyadicSize 4 = 8 := by decide
+  rw [Homomorphic.Scheme.bitEncryptZeroError, hd100, hd4]
+  refine ⟨?_, ?_, ?_⟩ <;> norm_num
+
+-- Non-vacuity on raw `(emptyKeyGen, constEncrypt)` (non-correct constant ciphertext, exercising a
+-- nonzero profile-dependent `ε₁` so `ov.controlProfile B` is not erased) plus length-difference
+-- necessity on `(emptyKeyGen, leakyBitEncrypt)` without any `Homomorphic.Scheme`.
+example :
+    let constEncrypt : ℕ → List Bool → Bool → ProbComp (List Bool) := fun _ _ _ => pure [false]
+    let ε₁ : ℕ → Encryption.StageControlProfile → ℝ≥0 :=
+      fun n B => (B.choose.tapes : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹
+    (∃ ov : Encryption.BitwiseStageOverhead,
+      Game.IndistinguishableWithin
+        (fun A n => ProbComp.eval (Encryption.gameOn (Encryption.validBoundedWords (fun _ => 4))
+          emptyKeyGen (Encryption.bitwiseEncrypt constEncrypt) A false n))
+        (fun A n => ProbComp.eval (Encryption.gameOn (Encryption.validBoundedWords (fun _ => 4))
+          emptyKeyGen (Encryption.bitwiseEncrypt constEncrypt) A true n))
+        (Encryption.WithinStageControl encBits)
+        fun n B => (dyadicSize 4 : ℝ≥0) * ε₁ n (ov.controlProfile B)) ∧
+    (∃ ov : Encryption.BitwiseStageOverhead,
+      Game.IndistinguishableWithin
+        (fun A n => ProbComp.eval (Encryption.gameOn (Encryption.validBoundedWords (fun _ => 4))
+          emptyKeyGen (Encryption.bitwiseEncrypt constEncrypt) A false n))
+        (fun A n => ProbComp.eval (Encryption.gameOn (Encryption.validBoundedWords (fun _ => 4))
+          emptyKeyGen (Encryption.bitwiseEncrypt constEncrypt) A true n))
+        (Encryption.WithinStageControl encBits)
+        fun n B => (4 : ℝ≥0) * ε₁ n (ov.controlProfile B) + ((2 : ℝ≥0) ^ 3)⁻¹) ∧
+    Encryption.INDCPAOn (Encryption.validBoundedWords (fun _ => 4)) encBits emptyKeyGen
+      (Encryption.bitwiseEncrypt constEncrypt) ∧
+    Encryption.WordINDCPA emptyKeyGen (Encryption.bitwiseEncrypt constEncrypt) ∧
+    Encryption.advantage
+        (Encryption.game emptyKeyGen (Encryption.bitwiseEncrypt leakyBitEncrypt)
+          Encryption.lengthDiffWordAdversary) 1 = 1 ∧
+    ¬ Encryption.INDCPAOf encBits emptyKeyGen (Encryption.bitwiseEncrypt leakyBitEncrypt) := by
+  intro constEncrypt ε₁
+  have henc : IsPPTOn (encKeyedInput encBool) encBits (fun ⟨n, pk, b⟩ => constEncrypt n pk b) :=
+    (ComputableInPolyTime.const [false]).isPPTOn
+  have hCPA : Game.IndistinguishableWithin
+      (fun D n => ProbComp.eval (Encryption.game emptyKeyGen constEncrypt D false n))
+      (fun D n => ProbComp.eval (Encryption.game emptyKeyGen constEncrypt D true n))
+      (Encryption.WithinStageControl encBool) ε₁ := by
+    intro n B D _
+    have heq : ProbComp.eval (Encryption.game emptyKeyGen constEncrypt D false n) =
+        ProbComp.eval (Encryption.game emptyKeyGen constEncrypt D true n) := by
+      simp [Encryption.game, Encryption.gameOn, constEncrypt]
+    simp [Game.advantage, heq]
+  have hneg : ∀ b : Encryption.StageControlProfile,
+      PolynomiallyBounded b.choose.profile → PolynomiallyBounded b.guess.profile →
+        Negligible fun n => ε₁ n b := fun b _ _ => by
+    dsimp only [ε₁]; negligible
+  have hc4 : ComputableInPolyTime (fun _ : ℕ => 4) encUnary encUnary :=
+    ComputableInPolyTime.const 4
+  have hc3 : ComputableInPolyTime (fun _ : ℕ => 3) encUnary encUnary :=
+    ComputableInPolyTime.const 3
+  have hvalid := Encryption.computableInPolyTime_validBoundedWords hc4
+  have hlen : ∀ n, ∀ keys ∈ (ProbComp.eval (emptyKeyGen n)).support, ∀ m₀ m₁,
+      Encryption.validBoundedWords (fun _ => 4) n keys.1 m₀ m₁ = true →
+        m₀.length = m₁.length ∧ m₀.length ≤ 4 := fun _ _ _ _ _ hv => by
+    simpa only [Encryption.validBoundedWords, Bool.and_eq_true, beq_iff_eq,
+      decide_eq_true_eq] using hv
+  obtain ⟨ov₁, h₁⟩ := Encryption.indcpaControlWithin_bitwiseEncrypt
+    (keyGen := emptyKeyGen) (encrypt := constEncrypt) hvalid henc hc4 hlen
+  obtain ⟨ov₂, h₂⟩ := Encryption.indcpaControlWithin_bitwiseEncrypt_interval
+    (keyGen := emptyKeyGen) (encrypt := constEncrypt) hvalid henc hc4 hc3 hlen
+  refine ⟨⟨ov₁, h₁ hCPA⟩, ⟨ov₂, h₂ hCPA⟩,
+    Encryption.indcpaOn_bitwiseEncrypt_of_controlWithin hCPA hneg hvalid henc
+      (PolynomiallyBounded.const 4) hlen,
+    Encryption.wordINDCPA_bitwiseEncrypt_of_controlWithin (pkBound := fun _ => 0)
+      (PolynomiallyBounded.const 0)
+      (fun _ keys hk => by
+        have : keys = ([], []) := by simpa [emptyKeyGen] using hk
+        subst this; rfl) hCPA hneg henc,
+    Encryption.advantage_game_bitwiseEncrypt_lengthDiff_eq_one emptyKeyGen leakyBitEncrypt 1,
+    Encryption.not_indcpaOf_bitwiseEncrypt emptyKeyGen leakyBitEncrypt⟩
+
+-- Real-vs-zero `Homomorphic.Scheme` concrete transfer (non-correct constant-ciphertext scheme with
+-- profile-dependent `ε₁`) plus closed `clearBitScheme` separation with discharged `B`.
+example :
+    let constScheme : Homomorphic.Scheme :=
+      { keyGen := emptyKeyGen, encrypt := fun _ _ _ => pure [false],
+        decrypt := fun _ _ _ => false, evaluate := fun _ _ _ _ => pure [false],
+        permitted := fun _ _ => False }
+    let ε₁ : ℕ → Encryption.StageControlProfile → ℝ≥0 :=
+      fun n B => (B.choose.tapes : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹
+    let valid : ℕ → List Bool → List Bool → List Bool → Bool :=
+      fun _ _ m₀ _ => decide (m₀.length ≤ 4)
+    (∃ ov : Encryption.BitwiseStageOverhead,
+      Game.IndistinguishableWithin
+        (fun A n => ProbComp.eval
+          (Homomorphic.Scheme.encryptBitsZeroGameOn valid constScheme A false n))
+        (fun A n => ProbComp.eval
+          (Homomorphic.Scheme.encryptBitsZeroGameOn valid constScheme A true n))
+        (Encryption.WithinStageControl encBits)
+        fun n B => Homomorphic.Scheme.bitEncryptZeroError 4 3 (ε₁ n (ov.controlProfile B))) ∧
+    (Homomorphic.Scheme.spliceBitAdversary valid constScheme (fun _ => 4) (fun _ => 3)
+      Homomorphic.Scheme.clearBitZeroAdversary).IsPPT ∧
+    Homomorphic.Scheme.clearBitScheme.Correct ∧
+    Homomorphic.Scheme.clearBitScheme.FixedWidth (fun _ => 0) (fun _ => 1) ∧
+    Encryption.advantage
+        (Homomorphic.Scheme.encryptBitsZeroGameOn valid Homomorphic.Scheme.clearBitScheme
+          Homomorphic.Scheme.clearBitZeroAdversary) 1 = 1 ∧
+    ¬ Game.IndistinguishableWithin
+        (fun A k => ProbComp.eval (Homomorphic.Scheme.encryptBitsZeroGameOn valid
+          Homomorphic.Scheme.clearBitScheme A false k))
+        (fun A k => ProbComp.eval (Homomorphic.Scheme.encryptBitsZeroGameOn valid
+          Homomorphic.Scheme.clearBitScheme A true k))
+        (Encryption.WithinStageControl encBits) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  intro constScheme ε₁ valid
+  have henc : IsPPTOn (encKeyedInput encBool) encBits
+      (fun ⟨n, pk, b⟩ => constScheme.encrypt n pk b) :=
+    (ComputableInPolyTime.const [false]).isPPTOn
+  have hvalid : ComputableInPolyTime (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
+      (Encryption.encChallengePairInput encBits) encBool := by
+    dsimp only [valid, Encryption.encChallengePairInput]
+    fun_prop
+  have hc4 : ComputableInPolyTime (fun _ : ℕ => 4) encUnary encUnary :=
+    ComputableInPolyTime.const 4
+  have hc3 : ComputableInPolyTime (fun _ : ℕ => 3) encUnary encUnary :=
+    ComputableInPolyTime.const 3
+  have hCPA : Game.IndistinguishableWithin
+      (fun D n => ProbComp.eval (Encryption.game constScheme.keyGen constScheme.encrypt D false n))
+      (fun D n => ProbComp.eval (Encryption.game constScheme.keyGen constScheme.encrypt D true n))
+      (Encryption.WithinStageControl encBool) ε₁ := by
+    intro n B D _
+    have heq : ProbComp.eval (Encryption.game constScheme.keyGen constScheme.encrypt D false n) =
+        ProbComp.eval (Encryption.game constScheme.keyGen constScheme.encrypt D true n) := by
+      simp [Encryption.game, Encryption.gameOn, constScheme]
+    simp [Game.advantage, heq]
+  have hlen : ∀ n, ∀ keys ∈ (ProbComp.eval (constScheme.keyGen n)).support, ∀ m₀ m₁,
+      valid n keys.1 m₀ m₁ = true → m₀.length ≤ 4 := fun _ _ _ _ _ hv => by
+    simpa only [valid, decide_eq_true_eq] using hv
+  obtain ⟨ov, hzero⟩ :=
+    Homomorphic.Scheme.encryptBitsZero_controlWithin_of_indcpa (E := constScheme)
+      hvalid henc hc4 hc3 hlen
+  refine ⟨⟨ov, hzero hCPA⟩,
+    Homomorphic.Scheme.isPPT_spliceBitAdversary hvalid henc hc4 hc3
+      Homomorphic.Scheme.isPPT_clearBitZeroAdversary,
+    Homomorphic.Scheme.clearBitScheme_correct,
+    Homomorphic.Scheme.clearBitScheme_fixedWidth,
+    Homomorphic.Scheme.advantage_encryptBitsZeroGameOn_clearBit_eq_one valid 1 (by decide),
+    Homomorphic.Scheme.not_encryptBitsZero_controlWithin_clearBit (fun _ => by decide)
+      fun _ _ _ => ⟨0, by norm_num⟩⟩
 
 /-! ### EncForge concrete checks -/
 
