@@ -364,6 +364,25 @@ Josh Alman, Arkadev Chattopadhyay and Ryan Williams.
 *16th Innovations in Theoretical Computer Science Conference (ITCS 2025)*, LIPIcs Vol. 325, Article No. 3, pp. 3:1–3:25, Schloss Dagstuhl, 2025 (bibliography key `AlmanChattopadhyayWilliams2025`). https://doi.org/10.4230/LIPIcs.ITCS.2025.3 . Checked firsthand on 2026-12-07 UTC against the open-access DROPS LIPIcs PDF (25 pages, printed pp. 3:1–3:25, SHA-256 `ddcd2d98fe8ff1293bf6ac6afecfe31f3aa2de6ccb3dabac37a9f22eb35a8a87`): Theorem 3 (p. 3:4; basis-independent `AND_m` sparsity–degree–error lower bound proved via Lemma 47 and p. 3:25), Theorem 4 (p. 3:4; `DISJ_n` sparsity–error lower bound over `{0, b}`), Theorem 5 (p. 3:4; `COMP_n` sparsity–error lower bound over `{0, b}`), Theorem 7 (p. 3:5; `{-1, 1}` vs `{0, 1}` basis sensitivity of `COMP_n`), and Theorem 16 (p. 3:9; `{0, 1}`-basis `AND_m` lower bound).
 The paper states Theorem 7 for commutative rings not of characteristic `2`; [SparsityLowerBounds.lean](../CslibFrontier/Computability/Circuit/Boolean/ProbabilisticPoly/SparsityLowerBounds.lean) formalizes the `{-1, 1}` upper bound under `IsUnit (2 : R)` and proves the sharp integer boundary `compBool_two_int_pmOne_error_ge_quarter` showing that over `ℤ` (where `2` is not a unit) every `{-1, 1}` probabilistic polynomial for `COMP_2` has worst-case error at least `1/4`.
 
+<a id="almanli2026"></a>
+## almanli2026
+
+Josh Alman and Baitian Li.
+[Asymptotic Rank Speedup Theorems, Revisited](https://doi.org/10.4230/LIPIcs.CCC.2026.36).
+CCC 2026, LIPIcs 383, pp. 36:1–36:42 (bibliography key `AlmanLi2026`).
+Checked the [published text](https://drops.dagstuhl.de/storage/00lipics/lipics-vol383-ccc2026/html/LIPIcs.CCC.2026.36/LIPIcs.CCC.2026.36.html).
+[Perimeter](../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/Perimeter.lean) proves the maximum clause of Proposition 9 with the coordinates of Definition 8 given by binary wire exponents.
+[DirectSum](../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/DirectSum.lean) uses the averaging argument of Appendix A, Theorem 43, with the three cyclic permutations.
+The Lean statement allows a polynomial degeneration over the same field to a tensor from which a power of the block sum is obtained by restriction.
+Taking power one and the identity restriction gives the direct-sum inequality.
+For positive dimensions with at least one volume greater than one (Theorem 2), the volume sum increases strictly, so the bound at the solution of the paper’s equation follows by taking that solution as the trial exponent.
+The paper uses rational local maps (§3.1).
+To convert them to polynomial maps, clear poles at zero by multiplying each map by a power of the parameter and truncate each resulting Taylor expansion through the sum of these powers.
+This preserves the leading output coefficient at that order.
+Conversely, divide one polynomial map by the parameter to that order.
+This convention comparison is mathematical commentary.
+Lean works directly with the coefficient condition.
+
 <a id="almanwilliams2017"></a>
 ## almanwilliams2017
 
@@ -763,6 +782,17 @@ November 2026 (bibliography key `AnthropicLattices2026P03`), Paper 3 of the `lat
 The repository README states that the results were discovered by an internal AI research model and that the formalization was written by AI models; it is a research artifact that is not maintained.
 Read firsthand on 2026-12-13: §5.1 (pp. 25–26, distinguishers with `p` bits of precision and the remark that a vector `d ∈ L* \ {0}` gives a distinguisher of advantage `e^{-πτ²‖d‖²}/2` up to rounding, inverse polynomial only if `‖d‖ = O(√log n)/τ`), Definition 6.1 (pp. 30–31, acceptance functions on `ℝⁿ/L` and their advantage `|∫ a dν_τ − ā|` at width `τ`), the Gaussian convention `ν_√t` with coordinate variance `t/2π` (p. 31) and §13.1 (p. 49, the acceptance function `(1 + cos 2π⟨d, z⟩)/2` has advantage `e^{-πτ²‖d‖²}/2`; for `L = ℤ` it is `e^{-πτ²}/2`).
 Cited in [DualAttack.lean](../CslibFrontier/Crypto/Computational/Lattice/DualAttack.lean) for `dualTestMod_advantage`; integration is tracked in [#16720](https://github.com/cslib-community/cslib-frontier/issues/16720).
+
+<a id="anthropicvpvnp2026"></a>
+## anthropicvpvnp2026
+
+Anthropic.
+*VP ≠ VNP over every field*, 23 November 2026, bibliography key `AnthropicVPVNP2026`.
+The AI-authored [paper](https://github.com/anthropics/formal-math/blob/11b6c7e3c927df2658f513b6b68ea7f8929c62c5/vp-vnp/paper.pdf) and [Lean development](https://github.com/anthropics/formal-math/blob/11b6c7e3c927df2658f513b6b68ea7f8929c62c5/vp-vnp/Paper/Tensors.lean) are pinned at `11b6c7e`.
+Definition A.1 and Lemma A.2 (p. 19, `lem_exponents`) give the unit power law, wire pseudometric and tree bound over fields.
+[WireExponent](../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/WireExponent.lean) extends those statements to commutative semirings.
+The inventory entry covers these statements only.
+The paper's separation claim is outside its scope.
 
 <a id="apostolicobreslauergalil95"></a>
 ## apostolicobreslauergalil95
@@ -2028,8 +2058,55 @@ Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinator
 
 Christian Borgs, Michael Brautbar, Jennifer Chayes and Brendan Lucier.
 *Maximizing Social Influence in Nearly Optimal Time*. arXiv:1212.0884v5, 22 June 2016 (bibliography key `BorgsBrautbarChayesLucier2016`).
-Checked the [v5 PDF](https://arxiv.org/pdf/1212.0884v5#page=7) (18 pages, SHA-256 `9b4b7c5a16fe5bec00f1f1c5f8008446a8e0c46998d9db9fffb945725bda1e5a`), §2 (pp. 4–5, independent live edges and a uniform vertex) and §3 (p. 6, Algorithm 1 and Observation 3.2).
+Checked the [v5 PDF](https://arxiv.org/pdf/1212.0884v5) on 2026-12-14 UTC (18 pages, SHA-256 `9b4b7c5a16fe5bec00f1f1c5f8008446a8e0c46998d9db9fffb945725bda1e5a`).
+See [§2, pp. 4–5](https://arxiv.org/pdf/1212.0884v5#page=5) for the independent live edges and [§3, p. 6](https://arxiv.org/pdf/1212.0884v5#page=7) for the uniform root, Algorithm 1 and Observation 3.2.
 [ReverseReachability.lean](../CslibFrontier/GameTheory/Network/ReverseReachability.lean) relates expected influence to reverse reachability and analyzes the deterministic `BuildSeedSet` step on indexed samples.
+[ReverseTrials.lean](../CslibFrontier/GameTheory/Network/ReverseTrials.lean) proves the product law for a fixed number $J$ of online reverse searches.
+Each row must contain all predecessors without duplicates.
+Extra candidates have activation probability zero.
+Each search draws a fresh uniform root and fresh edge replies.
+The implementation pads each empty row with a slot whose trial always fails and redirects failed trials to the current vertex.
+This preserves the visited set but can change the number of slots inspected.
+[ReverseFixedSample.lean](../CslibFrontier/GameTheory/Network/ReverseFixedSample.lean) gives an original fixed-sample analysis.
+Fix an independent cascade model $IC$ on $n=|V|$ vertices, $1\le k\le n$ and $\epsilon>0$.
+The feasible family $\mathcal F_k=\{S\subseteq V : |S|\le k\}$ has $L=\sum_{i=0}^k\binom{n}{i}$ members, including the empty set.
+Write $\sigma_{IC}(S)$ for expected influence and $\mathrm{OPT}=\max_{S\in\mathcal F_k}\sigma_{IC}(S)$.
+[§3, Lemma 3.5, p. 8](https://arxiv.org/pdf/1212.0884v5#page=9) states separate tail bounds for the hit count of a fixed feasible set under a budget-derived lower bound on $J$.
+Here all feasible sets use the same indexed family $\mathcal R_J$ of independent RR sets, with $J$ fixed before sampling.
+The concentration bounds for the hit count $C_{\mathcal R_J}(S)$ allow zero samples and zero thresholds.
+For $J>0$ and $0<\epsilon<1-1/e$, set $\widehat\sigma_{\mathcal R_J}(S)=n C_{\mathcal R_J}(S)/J$.
+A two-sided Bernstein bound and a union bound give $\Pr[\exists S\in\mathcal F_k:\lvert\widehat\sigma_{\mathcal R_J}(S)-\sigma_{IC}(S)\rvert\ge\epsilon\,\mathrm{OPT}/2]\le 2L\exp(-\epsilon^2J\,\mathrm{OPT}/(20n))$.
+The proof of [§3, Lemma 3.6, p. 9](https://arxiv.org/pdf/1212.0884v5#page=10) uses a greedy approximation guarantee for the sampled objective that does not follow from the stated estimation error alone.
+When the candidate list contains every vertex, `submodularGreedy_rrCoverage_spec` supplies that guarantee for $C_{\mathcal R_J}$.
+The simultaneous error bound applies to both a fixed optimum $S^*$ and the greedy output $S_g$ selected from the same family.
+Since every seed reaches itself, $\mathrm{OPT}\ge k$.
+For a failure probability bound $0<\beta<1$, choosing $J\ge 20n\log(2L/\beta)/(\epsilon^2 k)$ suffices for $|S_g|=k$ and $\sigma_{IC}(S_g)\ge(1-1/e-\epsilon)\mathrm{OPT}$ with probability at least $1-\beta$.
+The sample size condition implies $J>0$ in this range of $\beta$.
+The Lean guarantee also allows $\beta\ge1$, where the probability lower bound is nonpositive.
+For $\epsilon\ge1-1/e$, the influence comparison holds deterministically by nonnegativity and greedy still selects $k$ vertices.
+[ReverseReachabilityCost.lean](../CslibFrontier/GameTheory/Network/ReverseReachabilityCost.lean) charges one slot per external edge query.
+Write $d_v$ for the length of the padded incoming row of $v$ and $m_{\rm slot}=\sum_v d_v$.
+The transcript grows by $W(R)=\sum_{v\in R}d_v$ for a search from empty marks with result $R$.
+The singleton hit identity gives $\mathrm{AVG}=\mathbb E[W(R)]=\sum_{v\in V}d_v\sigma_{IC}(\{v\})/n$ without a seed budget.
+Exact rows give $d_v=\max(1,\deg^-(v))$.
+Extra candidates increase the charge whenever they lengthen the padded row.
+Adapting [§3, Claim 3.3, p. 7](https://arxiv.org/pdf/1212.0884v5#page=8) for $k\ge1$ gives $1\le\mathrm{AVG}=\mathbb E[W]\le m_{\rm slot}\mathrm{OPT}/n$.
+[ReverseSampling.lean](../CslibFrontier/GameTheory/Network/ReverseSampling.lean) keeps the first sample that brings cumulative cost to or above the positive integer budget $B$.
+The Lean argument `R` denotes the budget $B$.
+Each search costs at least one slot, so $B$ draws suffice and the final cost is less than $B+m_{\rm slot}$.
+We extend the stopping rule to $B=0$ by taking the empty prefix.
+The stopping index can reveal information about hits.
+Following [§3, Lemma 3.4, p. 7](https://arxiv.org/pdf/1212.0884v5#page=8) and the [proof of Theorem 3.1, pp. 9–10](https://arxiv.org/pdf/1212.0884v5#page=10), the proof compares two deterministic prefixes around $B/\mathrm{AVG}$.
+If the later endpoint exceeds the tape length, the entire tape gives the upper prefix.
+Both fixed and stopped sampling use [the same Bernstein bound](../CslibFrontier/Probability/Chernoff.lean) on a fixed subset of independent draws.
+At the earlier endpoint the proof bounds the hits of one fixed optimum over $\mathcal F_k$.
+At the later endpoint it bounds the hits of every size-$k$ set, since greedy always selects $k$ distinct vertices.
+[ReverseInfluenceSampling.lean](../CslibFrontier/GameTheory/Network/ReverseInfluenceSampling.lean) proves that the online program has the same output law as greedy on that stopped prefix.
+For $n\ge1$, $0\le k\le n$, $\epsilon>0$ and $B\ge2048m_{\rm slot} k\epsilon^{-2}\log n$, it returns $k$ seeds of influence at least $(1-1/e-\epsilon)\mathrm{OPT}$ with probability at least $3/5$.
+For $k=0$ or $k=n$, cardinality determines the output.
+For $\epsilon\ge1-1/e$, nonnegativity suffices for the influence comparison.
+This is an original slot-budget approximation step toward [§3, Theorem 3.1, p. 6](https://arxiv.org/pdf/1212.0884v5#page=7).
+The theorem's machine runtime and full graph-size guarantee remain open.
 
 <a id="borodin1977"></a>
 ## borodin1977
