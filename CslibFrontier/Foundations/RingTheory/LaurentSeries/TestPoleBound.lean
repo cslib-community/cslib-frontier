@@ -17,9 +17,9 @@ import Mathlib.FieldTheory.Finite.Basic
 /-!
 # A common pole bound for the Cartier test box
 
-A linear bound on the Hilbert function of the coordinate ring controls every pole
-in the box using only the degree of the equations and the number of coordinates.
-The parameter differential is regular when the parameter has positive order.
+An affine Hilbert bound of slope `D` controls all test poles in the box of height `H`.
+The bound also depends on the number of coordinates and the degrees of the equations.
+The parameter differential is regular whenever the parameter has nonnegative order.
 
 ## Main definitions
 
@@ -71,7 +71,7 @@ theorem exists_polynomial_fraction {z : κ⸨X⸩} (hz : z ∈ e.functionField) 
   change ev P / ev Q = z at he
   exact hnz (by simpa [hQ] using he.symm)
 
-private theorem derivative_regular (t : κ⸨X⸩) (ht : 0 < t.order) :
+private theorem derivative_regular (t : κ⸨X⸩) (ht : 0 ≤ t.order) :
     0 ≤ (LaurentSeries.derivative κ t).order := by
   by_contra! h
   let dt := LaurentSeries.derivative κ t
@@ -81,12 +81,14 @@ private theorem derivative_regular (t : κ⸨X⸩) (ht : 0 < t.order) :
     simp [hh] at h)
   apply he
   change (LaurentSeries.hasseDeriv κ 1 t).coeff dt.order = 0
-  rw [LaurentSeries.hasseDeriv_coeff, HahnSeries.coeff_eq_zero_of_lt_order
+  rw [LaurentSeries.hasseDeriv_coeff]
+  by_cases hm : dt.order = -1
+  · simp [hm]
+  rw [HahnSeries.coeff_eq_zero_of_lt_order
     (by omega : dt.order + (↑(1 : ℕ) : ℤ) < t.order)]
   simp
 
-/-- The Hilbert filtration of the coordinate ring of this branch for the chosen embedding
-of the constant field. -/
+/-- The dimension of the degree-`N` filtration piece for the chosen constant field embedding. -/
 @[expose] noncomputable def hilbertFunction (N : ℕ) : ℕ :=
   letI := e.constants.toAlgebra
   Module.finrank k (evalFiltration k e.values N)
@@ -102,12 +104,13 @@ private theorem order_constant [Finite k] (b : k) : (e.constants b).order = 0 :=
   · nlinarith [mul_pos_of_neg_of_neg (sub_neg.mpr hq) hneg]
   · nlinarith [mul_pos (sub_pos.mpr hq) hpos]
 
-/-- For a normalized branch with Hilbert slope at most D, the poles of all test
-differentials have order at most D times ((h+2)H plus the sum of the equation degrees). -/
+/-- On a normalized branch with Hilbert slope at most `D` and `h = Fintype.card ι`,
+the common test pole bound is at most the maximum of one and `D` times the sum
+of `(h + 2) * H` and the equation degrees. -/
 theorem poleBound_tests_le [DecidableEq ι] [Finite k] {β : Type*} [Fintype β]
     {p : ℕ} [Algebra (ZMod p) k] (B : Module.Basis β (ZMod p) k)
     (g : ι → MvPolynomial (Option ι) k) (hJ : e.jacobian (polynomialAmbient ∘ g) ≠ 0)
-    (ht : 0 < (e.parameter : κ⸨X⸩).order) (hs : ∃ s ∈ e.functionField, s.order = 1)
+    (ht : 0 ≤ (e.parameter : κ⸨X⸩).order) (hs : ∃ s ∈ e.functionField, s.order = 1)
     {D C : ℕ} (hHilb : ∀ N, e.hilbertFunction N ≤ D * N + C) (H : ℕ) :
     poleBound (fun i : Index ι β H => e.evaluate (testMonomial B i) *
       (LaurentSeries.derivative κ e.parameter / e.jacobian (polynomialAmbient ∘ g))) ≤
