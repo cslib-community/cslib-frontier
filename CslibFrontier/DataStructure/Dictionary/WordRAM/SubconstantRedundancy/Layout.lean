@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeM
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsProbe
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageWait
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Space
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Bounds
 import CslibFrontier.Tactic.Realize
 import Mathlib.Tactic.Ring
 
@@ -55,6 +56,8 @@ toward `#5349` ([LiLiangYuZhou2024, Section 5]).
 
 * `relocateTreeLayout_canonical`: relocating `canonicalTreeLayout h w 0` by `base` yields
   `canonicalTreeLayout h w base`.
+* `leafSubBitOffGenProg_eq`, `stageLeafHdrGenProg_eq`, `commitLeafHdrGenProg_eq`: unfolding
+  equations for the split-leaf header programs.
 * `realizes_leafSubBitOffGen`, `clientState_leafSubBitOffGenProg`,
   `clientResult_leafSubBitOffGenProg`, `realizes_stageLeafHdrGen`,
   `realizes_commitLeafHdrGen`: exact Word-RAM realization certificates for split-leaf header
@@ -403,7 +406,7 @@ theorem relocateTreeLayout_canonical {U V n R p_min q_min p_max q_max : ℕ}
   tl.dl.leafSlotsBaseOff + u * (tl.mm.nLeaf * tl.sp.memBits)
 
 /-- Parameter-free `Memory.Prog` computation of `leafSubBitOff tl u` (`0` memory calls). -/
-@[expose] def leafSubBitOffGenProg : TreeLayout × ℕ → Memory.Prog ℕ
+def leafSubBitOffGenProg : TreeLayout × ℕ → Memory.Prog ℕ
   | (tl, u) =>
     if tl.dfs.depth < 3 then
       pure (tl.dl.leafSub2BaseOff + u * tl.mmRep.subBits)
@@ -414,6 +417,20 @@ theorem relocateTreeLayout_canonical {U V n R p_min q_min p_max q_max : ℕ}
       let nodeBits := tl.wl.idSeedBitsDepth + tl.mmRep.subBits
       pure (tl.dfs.sub3BaseOff + u3 * tl.dfs.sub3TotalBits + tl.dl.sub3RelOffDepth +
         vRel * nodeBits + tl.wl.idSeedBitsDepth)
+
+/-- Unfolding equation for `leafSubBitOffGenProg`. -/
+theorem leafSubBitOffGenProg_eq (tl : TreeLayout) (u : ℕ) :
+    leafSubBitOffGenProg (tl, u) =
+      (if tl.dfs.depth < 3 then
+        pure (tl.dl.leafSub2BaseOff + u * tl.mmRep.subBits)
+      else
+        let cb3d := tl.dl.cumBranchBitsDepth - tl.dfs.cumBranchBits3
+        let u3 := u >>> cb3d
+        let vRel := u &&& ((1 <<< cb3d) - 1)
+        let nodeBits := tl.wl.idSeedBitsDepth + tl.mmRep.subBits
+        pure (tl.dfs.sub3BaseOff + u3 * tl.dfs.sub3TotalBits + tl.dl.sub3RelOffDepth +
+          vRel * nodeBits + tl.wl.idSeedBitsDepth)) := by
+  rfl
 
 /-- Safety domain for `leafSubBitOffGenProg`. -/
 @[expose] def LeafSubBitOffPre (w : ℕ) : TreeLayout × ℕ → Memory.State → Prop
@@ -479,9 +496,9 @@ theorem clientResult_leafSubBitOffGenProg (tl : TreeLayout) (u : ℕ) (s : Memor
   · rfl
   · rw [StateTransitionSpec.clientResult_pure, Nat.shiftLeft_eq, one_mul]
 
-/-- Stage leaf `u`'s split `(subIdx, spillIdx)` header into `tl.wl.workTmpHdrOff` (`4` memory
-calls). -/
-@[expose] def stageLeafHdrGenProg : TreeLayout × ℕ → Memory.Prog Unit
+/-- Stage leaf `u`'s split `(subIdx, spillIdx)` header into `tl.wl.workTmpHdrOff` (`3` bitstream
+reads and `1` bitstream write; `memoryCost = 10`). -/
+def stageLeafHdrGenProg : TreeLayout × ℕ → Memory.Prog Unit
   | (tl, u) => do
     let subOff ← leafSubBitOffGenProg (tl, u)
     let subIdx ← readBitsAtGenProg ⟨tl.mm.streamBase, subOff, tl.mmRep.subBits, tl.mm.w⟩
@@ -493,9 +510,25 @@ calls). -/
     let hdr := spillIdx + kPowN * subIdx
     writeBitsAtGenProg (⟨tl.mm.streamBase, tl.wl.workTmpHdrOff, tl.mm.hdrBits, tl.mm.w⟩, hdr)
 
+/-- Unfolding equation for `stageLeafHdrGenProg`. -/
+theorem stageLeafHdrGenProg_eq (tl : TreeLayout) (u : ℕ) :
+    stageLeafHdrGenProg (tl, u) = (do
+      let subOff ← leafSubBitOffGenProg (tl, u)
+      let subIdx ← readBitsAtGenProg ⟨tl.mm.streamBase, subOff, tl.mmRep.subBits, tl.mm.w⟩
+      let spOff := tl.dl.leafSpillHdrBaseOff + u * tl.dl.leafSpillHdrBits
+      let spillIdx ← readBitsAtGenProg ⟨tl.mm.streamBase, spOff, tl.dl.leafSpillHdrBits, tl.mm.w⟩
+      let kPowN ← readBitsAtGenProg
+        ⟨tl.mm.streamBase, tl.mm.mmTabBitOff + tl.mm.nLeaf * tl.mm.hdrBits,
+          tl.mm.hdrBits, tl.mm.w⟩
+      let hdr := spillIdx + kPowN * subIdx
+      writeBitsAtGenProg
+        (⟨tl.mm.streamBase, tl.wl.workTmpHdrOff, tl.mm.hdrBits, tl.mm.w⟩, hdr)) := by
+  rfl
+
 /-- Commit `hdr` from `tl.wl.workTmpHdrOff` back into leaf `u`'s split `(subIdx, spillIdx)` header
-(automatically updating `sub3BaseOff` when `3 ≤ depth`, `4` memory calls). -/
-@[expose] def commitLeafHdrGenProg : TreeLayout × ℕ → Memory.Prog Unit
+(automatically updating `sub3BaseOff` when `3 ≤ depth`; `2` bitstream reads and `2` bitstream
+writes, `memoryCost = 12`). -/
+def commitLeafHdrGenProg : TreeLayout × ℕ → Memory.Prog Unit
   | (tl, u) => do
     let subOff ← leafSubBitOffGenProg (tl, u)
     let hdr ← readBitsAtGenProg
@@ -508,6 +541,23 @@ calls). -/
     writeBitsAtGenProg (⟨tl.mm.streamBase, subOff, tl.mmRep.subBits, tl.mm.w⟩, subIdx)
     let spOff := tl.dl.leafSpillHdrBaseOff + u * tl.dl.leafSpillHdrBits
     writeBitsAtGenProg (⟨tl.mm.streamBase, spOff, tl.dl.leafSpillHdrBits, tl.mm.w⟩, spillIdx)
+
+/-- Unfolding equation for `commitLeafHdrGenProg`. -/
+theorem commitLeafHdrGenProg_eq (tl : TreeLayout) (u : ℕ) :
+    commitLeafHdrGenProg (tl, u) = (do
+      let subOff ← leafSubBitOffGenProg (tl, u)
+      let hdr ← readBitsAtGenProg
+        ⟨tl.mm.streamBase, tl.wl.workTmpHdrOff, tl.mm.hdrBits, tl.mm.w⟩
+      let kPowN ← readBitsAtGenProg
+        ⟨tl.mm.streamBase, tl.mm.mmTabBitOff + tl.mm.nLeaf * tl.mm.hdrBits,
+          tl.mm.hdrBits, tl.mm.w⟩
+      let subIdx := hdr / kPowN
+      let spillIdx := hdr % kPowN
+      writeBitsAtGenProg (⟨tl.mm.streamBase, subOff, tl.mmRep.subBits, tl.mm.w⟩, subIdx)
+      let spOff := tl.dl.leafSpillHdrBaseOff + u * tl.dl.leafSpillHdrBits
+      writeBitsAtGenProg
+        (⟨tl.mm.streamBase, spOff, tl.dl.leafSpillHdrBits, tl.mm.w⟩, spillIdx)) := by
+  rfl
 
 /-- Safety domain for `stageLeafHdrGenProg`. -/
 @[expose] def StageLeafHdrPre (w : ℕ) : TreeLayout × ℕ → Memory.State → Prop
