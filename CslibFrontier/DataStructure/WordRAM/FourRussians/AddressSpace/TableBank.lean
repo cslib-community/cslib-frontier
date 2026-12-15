@@ -686,7 +686,7 @@ Requires no `w ≤ tab.width` bound and no write permission on `none`. -/
 theorem compileMixedCodeSubprogSim_rel_entry
     {x₁ : Data ι r_ds} {x₂ : Data (Option ι) (r_ds + subAuxCount qTab mScr)}
     (hdata : TableBankRel w tab x₁ x₂) :
-    (compileMixedCodeSubprogSim L hm hops hcaps haw htab hp₂).Rel ⟨0, x₁⟩ ⟨pc₂, x₂⟩ :=
+    CompileMixedRel L hm hops hcaps haw htab code pc₂ ⟨0, x₁⟩ ⟨pc₂, x₂⟩ :=
   (compileMixedMacroSound L hm hops hcaps haw htab).blockRel_entry hdata
 
 /-- `compileMixedCodeSubprogSim` simulates each source `Instr.rand` with a single target
@@ -1491,7 +1491,7 @@ private example :
     CodeExecPeak.seq_eq_same hy (fun p => by simp [has, Data.init]) (has ▸ hb),
     S.haltsPeak_cont (T_cont := 1)
       (compileMixedCodeSubprogSim_rel_entry exLower (le_max_right exBank.buildScr _)
-        rfl rfl (by decide) htab hp₂ (TableBankRel.init 8 tab s))
+        rfl rfl (by decide) htab (TableBankRel.init 8 tab s))
       hc.program_halts (fun _ _ _ => trivial) ?_⟩
   rintro y₁ y₂ pk₁ pk_sub ⟨_, hfin, rfl, hpk⟩ hex _ _ hsub
   refine .halt (by simp [c', hcap, Code.program]) ⟨hex.tab_eq, ?_, ?_, ?_⟩
@@ -1551,7 +1551,7 @@ private example :
     compileMixedCodeSubprogSim_isSingleRand exLower (le_max_right exBank.buildScr _) rfl rfl
       (by decide) htab hp₂,
     compileMixedCodeSubprogSim_rel_entry exLower (le_max_right exBank.buildScr _) rfl rfl
-      (by decide) htab hp₂ (TableBankRel.init 8 tab s),
+      (by decide) htab (TableBankRel.init 8 tab s),
     rfl, by simp [c', hcap, Code.program]⟩
 
 -- Boundary: `compileMixedCodeSubprogSim` on a read-only table bank with `tab.width = 4 < w = 8`.
@@ -1594,7 +1594,7 @@ private example :
   have hp₂ : Contains c'.program 0 (c'.assemble 0) := ⟨[], [.halt], rfl, rfl⟩
   let S := compileMixedCodeSubprogSim exLower (le_refl _) rfl rfl (by decide) htab hp₂
   refine ⟨by decide, S.haltsPeak_cont (T_cont := 1)
-    (compileMixedCodeSubprogSim_rel_entry exLower (le_refl _) rfl rfl (by decide) htab hp₂
+    (compileMixedCodeSubprogSim_rel_entry exLower (le_refl _) rfl rfl (by decide) htab
       (TableBankRel.init 8 tab s))
     hc.program_halts (fun _ _ _ => trivial) ?_⟩
   rintro _ _ _ _ ⟨_, hfin, rfl, _⟩ hex _ _ _
