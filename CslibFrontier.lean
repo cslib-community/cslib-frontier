@@ -6628,6 +6628,7 @@ public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.FlipAttachment
 public import CslibFrontier.Languages.Probabilistic.Retry
 public import CslibFrontier.Computability.Circuit.Quantum.OutputSupport
+public import CslibFrontier.Probability.StatisticalDistance.Zero
 public import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Experiment
 public import CslibFrontier.Foundations.NumberTheory.AKS.Coefficients
 public import CslibFrontier.Computability.Circuit.Fusion.Tree
