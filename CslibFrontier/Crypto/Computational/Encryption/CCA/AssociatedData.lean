@@ -85,6 +85,7 @@ adversary may ask for the decryption of the challenge ciphertext under different
   `Cslib.Crypto.Encryption.INDCCA2ADOn.indcca2On`: a 1CCA-AD secure scheme agreeing in
   ciphertext law and decryption at fixed associated data `ad₀` on honest keys is 1CCA secure.
 * `Cslib.Crypto.Encryption.isPPT_adIgnoreAdversary`,
+  `Cslib.Crypto.Encryption.isQueryBounded_adIgnoreAdversary`,
   `Cslib.Crypto.Encryption.eval_cca2ADGameOn_adIgnoreAdversary`,
   `Cslib.Crypto.Encryption.advantage_cca2ADGameOn_ignoreAD_eq_one`,
   `Cslib.Crypto.Encryption.not_indcca2ADOn_ignoreAD`: a correct scheme that ignores its associated
@@ -270,7 +271,7 @@ trivial associated data `() : Unit`. -/
 @[expose] def CCA2AdversaryOf.toADUnit {Msg : Type} (adversary : CCA2AdversaryOf Msg) :
     ADCCA2AdversaryOf Msg Unit where
   choose n pk :=
-    (fun p => ⟨ChoiceOut.msg₀ p, ChoiceOut.msg₁ p, (), ChoiceOut.state p⟩) <$>
+    (fun p => ⟨p.msg₀, p.msg₁, (), p.state⟩) <$>
       adversary.choose n pk
   guess := adversary.guess
 
@@ -485,7 +486,7 @@ noncomputable def CCA2AdversaryOf.toADFramed {Msg AD : Type}
     ADCCA2AdversaryOf Msg AD where
   choose n pk :=
     frameADProgram encAD ad₀
-      ((fun p => ⟨ChoiceOut.msg₀ p, ChoiceOut.msg₁ p, ad₀, ChoiceOut.state p⟩) <$>
+      ((fun p => ⟨p.msg₀, p.msg₁, ad₀, p.state⟩) <$>
         adversary.choose n pk)
   guess n state ct :=
     frameADProgram encAD ad₀ (adversary.guess n state ct)
@@ -551,10 +552,9 @@ theorem eval_cca2ADGameOn_toADFramed {Msg AD Out : Type}
     simp [cca2ADPhase1Oracle, cca2Phase1Oracle, encProd_apply, encBits_apply,
       undelimit_delimit_append, dropDelimited_delimit_append, hdec keys hkeys]
   rw [runWith_frameADProgram encAD ad₀ _ _ hp1, ProbOracleComp.runWith_map]
-  simp only [PMF.bind_map, Function.comp_def, Prod.map, id_eq, ChoiceOut.msg₀, ChoiceOut.msg₁,
-    ChoiceOut.state, ChoiceOut.msgs]
+  simp only [PMF.bind_map, Function.comp_def, Prod.map, id_eq]
   congr 1 with choiceOut : 1
-  cases valid n keys.1 choiceOut.1.1.1 choiceOut.1.1.2
+  cases valid n keys.1 choiceOut.1.msg₀ choiceOut.1.msg₁
   · simp
   · simp only [↓reduceIte, henc keys hkeys]
     congr 1 with ct : 1
@@ -624,6 +624,15 @@ theorem isPPT_adIgnoreAdversary {Msg AD : Type} {encMsg : Msg ↪ List Bool}
     (isPPT_maulAdversary hmsg₀ hmsg₁
       (maul := fun n pk ct => encProd encBits encBits (ct, encAD (ad₁ n pk)))
       (by realize_ppt) htarget).guess
+
+/-- `adIgnoreAdversary` makes `0` Phase 1 queries and at most `1` Phase 2 query. -/
+theorem isQueryBounded_adIgnoreAdversary {Msg AD : Type} (encAD : AD ↪ List Bool)
+    (msg₀ msg₁ : ℕ → List Bool → Msg) (ad₀ ad₁ : ℕ → List Bool → AD)
+    (target : ℕ → List Bool → List Bool) :
+    (adIgnoreAdversary encAD msg₀ msg₁ ad₀ ad₁ target).IsQueryBounded (fun _ => 0) (fun _ => 1) :=
+  ⟨fun _ _ => .pure _ 0,
+    (isQueryBounded_maulAdversary msg₀ msg₁
+      (fun n pk ct => encProd encBits encBits (ct, encAD (ad₁ n pk))) target).2⟩
 
 /-- **Changing the associated data of the challenge wins the 1CCA-AD game when decryption does not
 check it.** Suppose the challenge pair of `adIgnoreAdversary` is admissible under every honest

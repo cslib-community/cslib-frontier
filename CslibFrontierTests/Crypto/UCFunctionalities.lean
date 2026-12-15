@@ -10,8 +10,12 @@ module
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Composition
 import CslibFrontier.Crypto.Protocols.UC.CompositionConcrete
+import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
+import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMWConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.BroadcastConcrete
+import CslibFrontier.Crypto.Protocols.UC.Functionality.FirstWriteTableConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.SignatureConcrete
+import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatchConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.ObliviousTransferConcrete
 import CslibFrontier.Crypto.Protocols.UC.SFE
@@ -48,6 +52,18 @@ Checked witnesses for `CslibFrontier/Crypto/Protocols/UC/ObliviousTransfer.lean`
    `exec_fotSenderChallenge_eq_fot` and `exec_fotReceiverChallenge_eq_fot` delegation witnesses,
    leaky-backdoor breaks, unrestricted-`choose` failure, `0 ∈ C` delivery failure, and
    wrong-branch falsification.
+7. `SubmitLatchRel` combinators (`SubmitLatch.lean`), execution call-budget lifting
+   (`isQueryBounded_exec` in `ExecutionConcrete.lean`), per-step sticky audit faithfulness
+   (`eval_exec_submitLatchAudit_eq`), `0`-error outcome and per-step `Game.SuccWithin` bounds,
+   Boolean `fbc` `WordPort` (`broadcastBoolPartyPort`) reply bounds, and `1`- and `2`-query
+   `ucWithinCalls` sharpness separations (`not_corruptSubmit_outcome_succWithin_lt`,
+   `not_preemptLatch_outcome_succWithin_lt`, `not_overwriteSubmit_step_succWithin_lt`) in
+   `CslibFrontier/Crypto/Protocols/UC/Functionality/SubmitLatchConcrete.lean`.
+8. Concrete tightness and `FirstWriteRel` checks for
+   `CslibFrontier/Crypto/Protocols/UC/Functionality/FirstWriteTableConcrete.lean`.
+9. Capacity monotonicity, non-empty-state monotonicity, reachable-state invariants, pre-opening
+   privacy, and separation counterexamples for `fAuthGMW`
+   (`CslibFrontier/Crypto/Protocols/UC/Functionality/AuthGMWConcrete.lean`).
 -/
 
 namespace CslibFrontierTests.Crypto.UCFunctionalities
@@ -1029,6 +1045,135 @@ example (κ : ℕ) :
 end CslibFrontierTests.Crypto.ConcreteUcBroadcast
 
 /-!
+## Concrete monitors, reply bounds, and separations for `SubmitLatchRel`
+-/
+
+namespace CslibFrontierTests.Crypto.ConcreteUcSubmitLatch
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
+open scoped NNReal
+
+/-- Value-level checks for the `SubmitLatchRel` combinators (`honest_outcome_eq_of_submitted`,
+`outcome_eq_of_branch`, `comap`, `update`, and `foldl`) on `BroadcastState`. -/
+example :
+    let s₀ : BroadcastState 2 Bool := { senderCorrupt := false }
+    let s₁ := (s₀.onInput 0 0 (.broadcast true)).2
+    let s₂ := (s₁.onBackdoor .finalize).2
+    let s₃ := (s₂.onInput 0 1 .poll).2
+    let s₄ := (s₂.onBackdoor (.deliver 1)).2
+    let arr : Fin 2 → BroadcastState 2 Bool := fun _ => s₀
+    let step : BroadcastInput Bool → BroadcastState 2 Bool → BroadcastState 2 Bool :=
+      fun x s => (s.onInput 0 0 x).2
+    (∀ v, s₂.outcome = some v → s₂.submitted = some true ∧ v = some true) ∧
+      s₃.outcome = s₄.outcome ∧
+      (∀ j, BroadcastStepRel (arr j) (Function.update arr 0 s₁ j)) ∧
+      ([.broadcast false, .poll].foldl (fun acc x => step x acc) s₁).submitted = some true ∧
+      SubmitLatchRel (fun p : BroadcastState 2 Bool × Unit => p.1.senderCorrupt = false)
+        (fun p => p.1.submitted) (fun p => p.1.outcome) (s₁, ()) (s₃, ()) := by
+  intro s₀ s₁ s₂ s₃ s₄ arr step
+  have rel₀₁ : BroadcastStepRel s₀ s₁ := broadcastStepRel_onInput 0 0 (.broadcast true) s₀
+  have rel₁₂ : BroadcastStepRel s₁ s₂ := broadcastStepRel_onBackdoor .finalize s₁
+  have rel₂₃ : BroadcastStepRel s₂ s₃ := broadcastStepRel_onInput 0 1 .poll s₂
+  have rel₂₄ : BroadcastStepRel s₂ s₄ := broadcastStepRel_onBackdoor (.deliver 1) s₂
+  refine ⟨fun v hv => rel₁₂.honest_outcome_eq_of_submitted rfl rfl rfl hv,
+    SubmitLatchRel.outcome_eq_of_branch (v := some true) rfl rel₂₃ rel₂₄,
+    SubmitLatchRel.update arr 0 rel₀₁,
+    (SubmitLatchRel.foldl step (fun x s => broadcastStepRel_onInput 0 0 x s)
+      [.broadcast false, .poll] s₁).submitted_mono true rfl,
+    SubmitLatchRel.comap Prod.fst (t₁ := (s₁, ())) (t₂ := (s₃, ())) (rel₁₂.trans rel₂₃)⟩
+
+/-- `fbc` call-budget bounds (`isBounded_execMachine`, `isQueryBounded_exec`), `submitLatchAudit`
+execution faithfulness, and `0`-error outcome/per-step `Game.SuccWithin` witnesses. -/
+example (κ : ℕ) :
+    let A := dummyAdversary 2 (RoutedNetQ 2 (BroadcastInput Bool) (BroadcastBackQ 2 Bool))
+      (RoutedNetR (BroadcastOutput Bool) (BroadcastBackR 2 Bool))
+    let test : UCTest 2 (BroadcastInput Bool) (BroadcastOutput Bool)
+        (RoutedNetQ 2 (BroadcastInput Bool) (BroadcastBackQ 2 Bool))
+        (RoutedNetR (BroadcastOutput Bool) (BroadcastBackR 2 Bool)) :=
+      { corrupted := {1}
+        env := fun _ _ => queryParty 0 (.broadcast true) *> pure false
+        aux := [] }
+    (execMachine (fbc 2 0 Bool).toProtocol A κ {1}).IsBounded 1 ∧
+      (exec (fbc 2 0 Bool).toProtocol A {1} test.env κ test.aux).IsQueryBounded 3 ∧
+      (exec (submitLatchAudit (fbc 2 0 Bool) (fun st => !st.senderCorrupt)
+          BroadcastState.submitted BroadcastState.outcome).toProtocol A {1}
+          test.env κ test.aux).eval =
+        (exec (fbc 2 0 Bool).toProtocol A {1} test.env κ test.aux).eval ∧
+      submitLatchOutcomeGame (fbc 2 0 Bool) (fun st => !st.senderCorrupt)
+        BroadcastState.submitted BroadcastState.outcome A test κ = PMF.pure false ∧
+      submitLatchStepGame (fbc 2 0 Bool) (fun st => !st.senderCorrupt)
+        BroadcastState.submitted BroadcastState.outcome A test κ = PMF.pure false ∧
+      Game.SuccWithin
+        (submitLatchOutcomeGame (fbc 2 0 Bool) (fun st => !st.senderCorrupt)
+          BroadcastState.submitted BroadcastState.outcome A)
+        ucWithinCalls (fun _ _ => 0) ∧
+      Game.SuccWithin
+        (submitLatchStepGame (fbc 2 0 Bool) (fun st => !st.senderCorrupt)
+          BroadcastState.submitted BroadcastState.outcome A)
+        ucWithinCalls (fun _ _ => 0) := by
+  intro A test
+  have hA : (A κ {1}).IsBounded 1 := Machine.isBounded_id _
+  have hfbc : ((fbc 2 0 Bool).toProtocol κ {1}).IsBounded 0 := by
+    simpa only [Polynomial.eval_zero] using fbc_polyBounded 2 0 Bool κ {1}
+  have hZ : ucWithinCalls κ 1 test :=
+    (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+  exact ⟨by simpa using isBounded_execMachine hfbc hA,
+    (isQueryBounded_exec hfbc hA hZ).mono (by simp),
+    eval_exec_submitLatchAudit_eq (fbc 2 0 Bool) (fun st => !st.senderCorrupt)
+      BroadcastState.submitted BroadcastState.outcome A {1} test.env κ test.aux,
+    fbc_submitLatchOutcomeGame_eq_pure_false 0 A test κ,
+    fbc_submitLatchStepGame_eq_pure_false 0 A test κ,
+    fbc_submitLatchOutcome_succWithin 0 A ucWithinCalls,
+    fbc_submitLatchStep_succWithin 0 A ucWithinCalls⟩
+
+/-- `broadcastBoolPartyPort` reply encoding fits in at most `3` bits and yields
+`ExecReplyBoundedOn` for `fbc` with `Bool` control port. -/
+example (κ : ℕ) (C : Finset (Fin 2)) :
+    let control : WordPort Unit Bool :=
+      WordPort.ofDecoder Turing.MultiTapeTM.Decoder.unit Turing.MultiTapeTM.Decoder.bool
+    let adv : ExecAdversary 2 (BroadcastInput Bool) (BroadcastOutput Bool)
+        (BroadcastBackQ 2 Bool) (BroadcastBackR 2 Bool) Unit Bool :=
+      fun _ _ => { State := Unit, init := pure (), handle := fun _ s => pure (false, s) }
+    ((broadcastBoolPartyPort 2).reply (some (.delivered (some true)))).length ≤ 3 ∧
+      Computational.ExecReplyBoundedOn (broadcastBoolPartyPort 2) control
+        (fbc 2 0 Bool).toProtocol adv κ C 3 := by
+  intro control adv
+  have hCtl : ∀ r : Bool, (control.reply r).length ≤ 1 := fun b => by cases b <;> decide
+  have hbd : Computational.ExecReplyBoundedOn (broadcastBoolPartyPort 2) control
+      (fbc 2 0 Bool).toProtocol adv κ C 3 := by
+    simpa using Computational.execReplyBoundedOn_fbc_bool (n := 2) hCtl 0 adv κ C
+  exact ⟨broadcastBoolPartyPort_reply_length_le 2 _, hbd⟩
+
+/-- Sharpness and separation witnesses for `SubmitLatchRel`: dropping `honest`, dropping the
+prior-submission guard before honest finalization (`preemptLatchF`), or dropping only the write-once
+`submitted.isNone` guard (`overwriteSubmitF`, `2` queries) each break `SubmitLatchRel` and refute
+`Game.SuccWithin` below `1` under `ucWithinCalls`. -/
+example (κ : ℕ) :
+    (let s₁ : BroadcastState 1 Bool := { senderCorrupt := true, submitted := some true }
+      let s₂ := (s₁.onBackdoor (.corruptBroadcast (some false))).2
+      BroadcastStepRel s₁ s₂ ∧
+        ¬ SubmitLatchRel (fun _ => true) BroadcastState.submitted BroadcastState.outcome s₁ s₂) ∧
+      ¬ Game.SuccWithin
+          (submitLatchOutcomeGame (fbc 1 0 Bool) (fun _ => true)
+            BroadcastState.submitted BroadcastState.outcome (dummyAdversary 1 _ _))
+          ucWithinCalls (fun _ _ => 9 / 10) ∧
+      ¬ Game.SuccWithin
+          (submitLatchOutcomeGame (preemptLatchF 1 0 Bool) (fun st => !st.senderCorrupt)
+            BroadcastState.submitted BroadcastState.outcome (dummyAdversary 1 _ _))
+          ucWithinCalls (fun _ _ => 9 / 10) ∧
+      ¬ Game.SuccWithin
+          (submitLatchStepGame (overwriteSubmitF 1 0 Bool) (fun st => !st.senderCorrupt)
+            BroadcastState.submitted BroadcastState.outcome (dummyAdversary 1 _ _))
+          ucWithinCalls (fun _ _ => 9 / 10) :=
+  ⟨⟨fbc_corruptLatch_step_not_honestSubmitLatchRel.1,
+      fbc_corruptLatch_step_not_honestSubmitLatchRel.2.1⟩,
+    not_corruptSubmit_outcome_succWithin_lt κ (by norm_num),
+    not_preemptLatch_outcome_succWithin_lt κ (by norm_num),
+    not_overwriteSubmit_step_succWithin_lt κ (by norm_num)⟩
+
+end CslibFrontierTests.Crypto.ConcreteUcSubmitLatch
+
+/-!
 ## Concrete zero-error bounds and sharpness witnesses for `fsig`
 
 Checks on `CslibFrontier/Crypto/Protocols/UC/Functionality/SignatureConcrete.lean`:
@@ -1723,3 +1868,184 @@ example :
 end CslibFrontierTests.Crypto.ConcreteUcObliviousTransfer
 
 end ConcreteUcObliviousTransfer
+
+/-!
+## Shared First-Write Table Encoding and `FirstWriteRel` Checks
+
+Compact concrete checks for
+`CslibFrontier/Crypto/Protocols/UC/Functionality/FirstWriteTableConcrete.lean` (anonymous
+`example`s only; `0` new exported declarations).
+-/
+
+section ConcreteUcFirstWriteTable
+
+open Cslib.Crypto.Protocols.UC
+
+-- Fresh insertion attains the exact `4 * c.length + 2 * m.length + 3` bit-length bound in
+-- `length_encFirstWriteTable_insertTableIfAbsent_le`; a colliding insertion leaves the table
+-- unchanged.
+example :
+    let c : List Bool := [true]
+    let m : List Bool := [false, true]
+    let t₁ := insertTableIfAbsent [] c m
+    let t₂ := insertTableIfAbsent t₁ c [true, true, true]
+    (encFirstWriteTable t₁).length =
+      (encFirstWriteTable []).length + (4 * c.length + 2 * m.length + 3) ∧
+      t₂ = t₁ := by
+  decide
+
+-- `FirstWriteRel` holds for `insertTableIfAbsent` and rejects overwriting a recorded key.
+example :
+    FirstWriteRel [([true], [false])] (insertTableIfAbsent [([true], [false])] [true] [true]) ∧
+    ¬ FirstWriteRel [([true], [false])] [([true], [true])] := by
+  refine ⟨FirstWriteRel.insertTableIfAbsent _ _ _, fun h => ?_⟩
+  have hbad := h [true] [false] (by decide)
+  cases hbad
+
+end ConcreteUcFirstWriteTable
+
+section ConcreteUcAuthGMW
+
+namespace CslibFrontierTests.Crypto.ConcreteUcAuthGMW
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
+open scoped NNReal
+
+/-- Capacity monotonicity (`fAuthGMW_cap_indistinguishableWithin`) on a query-bounded test and
+negative separation (`authGMWCapProbe_separates`) failing `< 1` indistinguishability. -/
+example :
+    (Game.advantage
+      (ucDummyGame (fAuthGMW 1 (fun _ => 1)).toProtocol
+        { corrupted := ∅
+          aux := []
+          env := fun _ _ => do
+            let _ ← queryParty (0 : Fin 1) (AuthGMWInput.queryOpen 0)
+            return true } 0)
+      (ucDummyGame (fAuthGMW 1 (fun _ => 2)).toProtocol
+        { corrupted := ∅
+          aux := []
+          env := fun _ _ => do
+            let _ ← queryParty (0 : Fin 1) (AuthGMWInput.queryOpen 0)
+            return true } 0) = 0) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun (Z : Environment 1 (AuthGMWInput 1) AuthGMWOutput
+          (RoutedNetQ 1 (AuthGMWInput 1) (AuthGMWBackQ 1))
+          (RoutedNetR AuthGMWOutput (AuthGMWBackR 1))) κ =>
+          (exec (fAuthGMW 1 (fun _ => 0)).toProtocol (dummyAdversary 1 _ _) ∅ Z κ []).eval)
+        (fun Z κ =>
+          (exec (fAuthGMW 1 (fun _ => 1)).toProtocol (dummyAdversary 1 _ _) ∅ Z κ []).eval)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  refine ⟨?_, fun h => ?_⟩
+  · have hq : ProbOracleComp.QueriesSatisfy
+        (Sum.elim (fun p => AuthGMWInput.wiresLt 1 p.2) (AuthGMWNetWireBound 1))
+        (do
+          let _ ← queryParty (n := 1) (In := AuthGMWInput 1) (Out := AuthGMWOutput)
+            (AdvQ := RoutedNetQ 1 (AuthGMWInput 1) (AuthGMWBackQ 1))
+            (AdvR := RoutedNetR AuthGMWOutput (AuthGMWBackR 1)) 0 (AuthGMWInput.queryOpen 0)
+          return true) :=
+      OracleComp.QueriesSatisfy.bind
+        (ProbOracleComp.QueriesSatisfy.query (by simp [AuthGMWInput.wiresLt]))
+        fun _ => OracleComp.QueriesSatisfy.pure _
+    exact le_antisymm
+      (fAuthGMW_cap_indistinguishableWithin (Resource := Unit) (fun _ => 1) (fun _ => 2)
+        (fun _ => by omega) (fun _ _ _ => True) 0 () _ ⟨trivial, hq⟩)
+      zero_le
+  · have hadv := h 0 () authGMWCapProbe trivial
+    rw [authGMWCapProbe_separates] at hadv
+    exact absurd hadv (by norm_num)
+
+/-- Reachable-state invariant (`execMachine_fAuthGMW_inv`), non-vacuous monotonicity
+(`execMachine_fAuthGMW_monotone`) from a populated starting state resisting an overwrite attempt
+on wire `0`, and `< 1` failure on `fAuthGMWUncheckedMonitor`
+(`authGMWConsensusAttack_wins_unchecked`). -/
+example :
+    let sPop : AuthGMWState 1 :=
+      { cap := 2
+        wires := fun w => if w = 0 then some true else none
+        inputVal := fun w _ => if w = 0 then some true else none
+        wireCmd := fun w _ => if w = 0 then some (.input 0) else none
+        openVote := fun w _ _ => decide (w = 0)
+        opened := fun w _ => decide (w = 0)
+        aborted := true }
+    (∀ a st₁, (a, st₁) ∈ (Machine.closeEval
+      ((execMachine (fAuthGMW 1 (fun _ => 1)).toProtocol (dummyAdversary 1 _ _) 0 ∅).runFrom
+        (queryParty (0 : Fin 1) (.commitInput 0 0 true))
+        (PUnit.unit, ({ cap := 1 } : AuthGMWState 1)))).support →
+      AuthGMWExecInv 1 1 st₁.2) ∧
+      (∀ a st₁, (a, st₁) ∈ (Machine.closeEval
+        ((execMachine (fAuthGMW 1 (fun _ => 2)).toProtocol (dummyAdversary 1 _ _) 0 ∅).runFrom
+          (do
+            let _ ← queryParty (0 : Fin 1) (.commitInput 0 0 false)
+            queryParty (0 : Fin 1) (.commitInput 1 0 false))
+          (PUnit.unit, sPop))).support →
+        st₁.2.wires 0 = some true ∧ st₁.2.inputVal 0 0 = some true ∧
+          st₁.2.wireCmd 0 0 = some (.input 0) ∧ st₁.2.openVote 0 0 0 = true ∧
+          st₁.2.opened 0 0 = true ∧ st₁.2.aborted = true) ∧
+      ¬ Game.SuccWithin
+        (authGMWConsensusGame (fAuthGMWUncheckedMonitor 1 (fun _ => 1))
+          AuthGMWMonitorState.consensusBroken (dummyAdversary 1 _ _) ∅ [])
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  intro sPop
+  refine ⟨fun a st₁ hrun => ?_, fun a st₁ hrun => ?_, fun h => ?_⟩
+  · have hinit : (PUnit.unit, ({ cap := 1 } : AuthGMWState 1)) ∈
+        (execMachine (fAuthGMW 1 (fun _ => 1)).toProtocol
+          (dummyAdversary 1 _ _) 0 ∅).init.eval.support := by
+      uc_norm [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+        IdealFunctionality.toProtocol, fAuthGMW, dummyAdversary, Machine.id]
+      exact (PMF.mem_support_pure_iff _ _).mpr rfl
+    exact execMachine_fAuthGMW_inv (fun _ => 1) (dummyAdversary 1 _ _) 0 ∅ _ hinit hrun
+  · have hclean : ∀ w j, sPop.wireCmd w j = none → sPop.inputVal w j = none := by
+      intro w j hw
+      dsimp only [sPop] at hw ⊢
+      split_ifs at hw ⊢
+      rfl
+    have hle := execMachine_fAuthGMW_monotone (fun _ => 2) (dummyAdversary 1 _ _) 0 ∅ _ hclean hrun
+    exact ⟨hle.wires_mono 0 true rfl, hle.inputVal_mono 0 0 true rfl,
+      hle.wireCmd_mono 0 0 (.input 0) rfl, hle.openVote_mono 0 0 0 rfl,
+      hle.opened_mono 0 0 rfl, hle.aborted_mono rfl⟩
+  · have hsuc := h 0 () authGMWConsensusAttack trivial
+    rw [authGMWConsensusAttack_wins_unchecked] at hsuc
+    exact absurd hsuc (by norm_num)
+
+/-- Pre-opening `0`-error privacy (`fAuthGMW_preOpen_indistinguishableWithin`) on a single
+`.commitInput` query, paired with `< 1` failure once `.openTo` is permitted
+(`authGMWOpenProbe_separates`). -/
+example :
+    (Game.advantage
+      (exec (fAuthGMW 1 (fun _ => 1)).toProtocol (dummyAdversary 1 _ _) ∅
+        (mapAuthGMWInputEnv (fun _ _ b => !b) fun _ _ => do
+          let _ ← queryParty (0 : Fin 1) (AuthGMWInput.commitInput 0 0 true)
+          return true) 0 []).eval
+      (exec (fAuthGMW 1 (fun _ => 1)).toProtocol (dummyAdversary 1 _ _) ∅
+        (fun _ _ => do
+          let _ ← queryParty (0 : Fin 1) (AuthGMWInput.commitInput 0 0 true)
+          return true) 0 []).eval = 0) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun Z κ => (exec (fAuthGMW 1 (fun _ => 1)).toProtocol (dummyAdversary 1 _ _) ∅
+          (mapAuthGMWInputEnv (fun _ _ b => !b) Z) κ []).eval)
+        (fun Z κ =>
+          (exec (fAuthGMW 1 (fun _ => 1)).toProtocol (dummyAdversary 1 _ _) ∅ Z κ []).eval)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  refine ⟨?_, fun h => ?_⟩
+  · have hno : ∀ κ (_ : Unit) (Z : Environment 1 (AuthGMWInput 1) AuthGMWOutput
+        (RoutedNetQ 1 (AuthGMWInput 1) (AuthGMWBackQ 1))
+        (RoutedNetR AuthGMWOutput (AuthGMWBackR 1))),
+        Z = (fun _ _ => do
+          let _ ← queryParty (0 : Fin 1) (AuthGMWInput.commitInput 0 0 true)
+          return true) →
+          AuthGMWNoOpenVote 0 (Z κ []) := by
+      rintro κ _ Z rfl
+      exact OracleComp.QueriesSatisfy.bind
+        (ProbOracleComp.QueriesSatisfy.query trivial)
+        fun _ => OracleComp.QueriesSatisfy.pure _
+    exact le_antisymm
+      (fAuthGMW_preOpen_indistinguishableWithin 0 (fun _ => 1) (fun _ _ b => !b)
+        (dummyAdversary 1 _ _) ∅ (Finset.notMem_empty 0) [] _ hno 0 () _ rfl)
+      zero_le
+  · have hadv := h 0 () authGMWCapProbe trivial
+    rw [authGMWOpenProbe_separates] at hadv
+    exact absurd hadv (by norm_num)
+
+end CslibFrontierTests.Crypto.ConcreteUcAuthGMW
+
+end ConcreteUcAuthGMW
