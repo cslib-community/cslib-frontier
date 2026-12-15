@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Semiring
 import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Asymptotic
 import CslibFrontier.Foundations.Analysis.SpecificLimits.TensorPower
+import Mathlib.Data.Nat.Choose.Sum
 
 /-!
 # Additive spectral points of party tensors
@@ -61,6 +62,9 @@ also covers zero supply, by testing the support point
 * `Cslib.PartyTensor.AdditiveSpectralPoint.isAdditive`,
   `Cslib.PartyTensor.AdditiveSpectralPoint.equivIsAdditive`: additive points are the additive
   spectral points.
+* `Cslib.PartyTensor.SpectralPoint.isAdditive_iff_map_unit`: normalization on positive diagonals
+  characterizes additivity. In particular, a spectral space gives additive points at every
+  placement of positive rate (`Cslib.PartyTensor.SpectralSpace.point_isAdditive`).
 * `Cslib.PartyTensor.AdditiveSpectralPoint.forall_le_iff_pow_le`: the additive points
   characterize asymptotic restriction.
 * `Cslib.PartyTensor.AdditiveSpectralPoint.exists_le_apply_iff_pow_le_unit`: one point
@@ -262,6 +266,41 @@ theorem exists_le_apply_iff_pow_le_unit {K : Type*} [Field K] {t : PartyTensor K
   exact ⟨fun ⟨F, hF⟩ => ⟨_, F.monotone', hF⟩, fun ⟨f, hf, hF⟩ => ⟨⟨f, hf⟩, hF⟩⟩
 
 end AdditiveSpectralPoint
+
+open Finset in
+/-- A spectral point adds on block direct sums exactly when it evaluates each positive
+diagonal at its size. This adapts the binomial argument of [OpenAI2026EuclideanSpectrum,
+`build/prices.tex`, lines 87–116] to multiplicative upper functionals over commutative
+semirings. Cover subadditivity supplies one inequality. For the reverse inequality, each
+binomial block restricts from the full power and normalization counts its multiplicity. -/
+theorem SpectralPoint.isAdditive_iff_map_unit (F : SpectralPoint K I) :
+    F.IsAdditive ↔ ∀ n : ℕ, 1 ≤ n → F (unit K I n) = n := by
+  constructor
+  · intro h n _
+    simpa using congrArg NNReal.toReal ((AdditiveSpectralPoint.ofIsAdditive F h).map_unit n)
+  intro h s t
+  refine le_antisymm ?_ (le_of_forall_pow_le_poly_mul_pow (C := 1) 1 fun n => ?_)
+  · simpa [Fin.sum_univ_two] using F.le_sum _ _ (le_directSum_iff.mp (le_refl (s.directSum t)))
+  rw [add_pow]
+  refine (sum_le_card_nsmul _ _ (F (s.directSum t) ^ n) ?_).trans_eq (by simp)
+  intro k hk
+  have block : s ^ k * t ^ (n - k) * unit K I (n.choose k) ≤ (s.directSum t) ^ n := by
+    rw [← toAntisymmetrization_le_toAntisymmetrization_iff]
+    simp only [toAntisymmetrization_mul, toAntisymmetrization_unit, toAntisymmetrization_pow,
+      toAntisymmetrization_directSum, add_pow]
+    apply single_le_sum _ hk
+    exact fun _ _ => zero_le_antisymmetrization _
+  simpa only [F.map_mul, F.map_pow, h _ (Nat.choose_pos (mem_range_succ_iff.mp hk))]
+    using F.toUpperFunctional.monotone block
+
+omit [Nonempty I] in
+/-- Every placement of positive rate in a spectral space gives an additive spectral point. -/
+theorem SpectralSpace.point_isAdditive {K X : Type*} [Field K] [PseudoMetricSpace X]
+    [DecidableEq X] (S : SpectralSpace K X) (z : I → X) (hd : 0 < S.delta (Finset.univ.image z)) :
+    (S.point z).IsAdditive := by
+  cases isEmpty_or_nonempty I
+  · simp [S.delta_empty] at hd
+  exact (S.point z).isAdditive_iff_map_unit.mpr (S.point_unit z hd)
 
 /-- All spectral points characterize asymptotic restriction, even with zero supply.
 In this original deduction the support point detects zero, which the additive points
