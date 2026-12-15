@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.HashChainAuth
 public import CslibFrontier.Crypto.Computational.OneWay.IterateCounterexample
+public import CslibFrontier.Crypto.Computational.SecondPreimageResistant.Concrete
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Computational.OneWay.Normalize
 import CslibFrontier.Crypto.Game.Linear
@@ -69,9 +70,9 @@ Concrete finite-resource bounds, finite-control lifting, sharpness lower bounds,
 
 ## Main definitions
 
-* `Cslib.Crypto.WithinInversionControl`: finite-control `ControlProfile` predicate for `Inverter`.
 * `Cslib.Crypto.WithinHashChainStateControl`, `Cslib.Crypto.hashChainStateControlProfile`:
-  finite-control predicate for `HashChainStateForger` and lifted inverter profile.
+  finite-control predicate for `HashChainStateForger` and lifted inverter profile (reusing
+  `Cslib.Crypto.WithinInversionControl` from `SecondPreimageResistant.Concrete`).
 * `Cslib.Crypto.zeroQueryAllFalseForger`, `Cslib.Crypto.authAnchorForger`,
   `Cslib.Crypto.stateCurrentForger`, `Cslib.Crypto.stateEndForger`, `Cslib.Crypto.replayForger`:
   explicit `0`-query and `1`-query sharpness, identity, collapse, and replay adversaries.
@@ -113,11 +114,6 @@ open Cslib.Crypto.Protocols.HashChainAuth Probability Probability.ControlTime Tu
 open scoped ENNReal NNReal
 
 /-! ### 1. Finite-control one-wayness and asymptotic recovery -/
-
-/-- An `Inverter` runs within finite-control profile `B` (`B.tapes`, `B.states`, `B.profile`) on
-`encProd encUnary encBits (n, c)`. -/
-abbrev WithinInversionControl (_n : ℕ) (B : ControlProfile) (adversary : Inverter) : Prop :=
-  WithinControlProfile (encProd encUnary encBits) encBits _n B fun p => adversary p.1 p.2
 
 /-- Recover asymptotic `OneWay f` from polynomial-time evaluability and finite-control
 `WithinInversionControl` bounds whose error surface is negligible along every polynomially bounded
