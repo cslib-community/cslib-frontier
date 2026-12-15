@@ -16,7 +16,6 @@ register_result "jaffe-necessary-sufficient-pumping" where
   topic := "automata theory"
   sources := [
     { paper := Jaffe1978, theorem := unverified, locator := "pp. 48–49" },
-    { paper := DeLucaVarricchio1997, theorem := unverified, locator := unverified },
     { paper := Yu1997, theorem := "Lemma 4.3 and the remark after Lemma 4.4",
       locator := "Vol. 1, Ch. 2, §4.1, pp. 85–87" }
   ]
@@ -43,8 +42,9 @@ register_result "jaffe-necessary-sufficient-pumping" where
     the lemma as Lemma 4.3 with proof (pp. 85–87) and remarks that a cancellation version holds; \
     the cancellation condition `HasJaffeCancellation` (pumping down only, k = 0) is proved to be \
     a third equivalent condition, since the sufficiency proof only uses k = 0 and shows that \
-    every left quotient is that of a word shorter than the constant. Internal theorem numbers \
-    in Jaffe1978 and DeLucaVarricchio1997 were not locally inspected."
+    every left quotient is that of a word shorter than the constant. The internal theorem \
+    number in Jaffe1978 was not locally inspected. De Luca and Varricchio's chapter (Vol. 1, \
+    Ch. 11) does not state Jaffe's lemma; its §4.1 treats block pumping instead."
 
 register_result "ehrenfeucht-haussler-rozenberg-monotone-wqo" where
   title := "Ehrenfeucht–Haussler–Rozenberg monotone well-quasi-order characterization of \
@@ -52,7 +52,8 @@ register_result "ehrenfeucht-haussler-rozenberg-monotone-wqo" where
   topic := "automata theory"
   sources := [
     { paper := EhrenfeuchtHausslerRozenberg1983, theorem := unverified, locator := unverified },
-    { paper := DeLucaVarricchio1997, theorem := unverified, locator := unverified }
+    { paper := DeLucaVarricchio1997, theorem := "Theorem 5.3 (generalized Myhill–Nerode theorem)",
+      locator := "Vol. 1, Ch. 11, §5.1, p. 797" }
   ]
   theorems := [
     Cslib.Language.isRegular_iff_exists_isMonotoneWQO_upward,
@@ -67,8 +68,11 @@ register_result "ehrenfeucht-haussler-rozenberg-monotone-wqo" where
     monotone well-quasi-order on `List α` (`IsMonotoneWQO`). Connects the forward witness on \
     `α : Type` directly to CSLib's `L.MyhillCongruence` (`isMonotoneWQO_myhillCongruence`), and \
     proves sharpness of two-sided monotonicity via the ballot-prefix language over `Bool` \
-    (`exists_rightMonotoneWQO_not_isRegular`). Internal theorem numbers in \
-    EhrenfeuchtHausslerRozenberg1983 and DeLucaVarricchio1997 were not locally inspected."
+    (`exists_rightMonotoneWQO_not_isRegular`). De Luca and Varricchio state the theorem for \
+    subsets of a semigroup (recognizable iff upward-closed under a monotone well-quasi-order); \
+    here the semigroup is the free monoid `List α`, whose recognizable subsets are the regular \
+    languages. The internal theorem number in EhrenfeuchtHausslerRozenberg1983 was not locally \
+    inspected."
 
 register_result "haines-subword-closed-regular" where
   title := "Haines's theorem: subword- and superword-closed languages over finite alphabets are \
@@ -76,7 +80,9 @@ register_result "haines-subword-closed-regular" where
   topic := "automata theory"
   sources := [
     { paper := Haines1969, theorem := unverified, locator := unverified },
-    { paper := DeLucaVarricchio1997, theorem := unverified, locator := unverified }
+    { paper := DeLucaVarricchio1997,
+      theorem := "Theorems 5.2 (Higman) and 5.3, from which it follows",
+      locator := "Vol. 1, Ch. 11, §5.1, p. 797" }
   ]
   theorems := [
     Cslib.Language.IsRegular.of_sublist_upward,
@@ -86,5 +92,6 @@ register_result "haines-subword-closed-regular" where
   scope := "Over any finite alphabet `[Finite α]`, derives regularity of every language upward- or \
     downward-closed under scattered subwords (`List.Sublist`) by combining the \
     Ehrenfeucht–Haussler–Rozenberg theorem with Frontier's Higman subword lemma \
-    (`wellQuasiOrdered_sublistForall₂_iff`). Internal theorem numbers in Haines1969 and \
-    DeLucaVarricchio1997 were not locally inspected."
+    (`wellQuasiOrdered_sublistForall₂_iff`). De Luca and Varricchio do not state Haines's \
+    theorem; it combines their Theorem 5.2, for the subsequence order on a finite alphabet, \
+    with Theorem 5.3. The internal theorem number in Haines1969 was not locally inspected."

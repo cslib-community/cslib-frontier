@@ -19,8 +19,8 @@ register_result "d0l-sequence-equivalence-decidable" where
   topic := "computability"
   sources := [
     { paper := CulikFris1977, theorem := unverified, locator := unverified },
-    { paper := KariRozenbergSalomaa1997, theorem := unverified,
-      locator := "Volume 1, Chapter 5, Section 4.2" },
+    { paper := KariRozenbergSalomaa1997, theorem := "Theorem 4.5 (sequence equivalence part)",
+      locator := "Vol. 1, Ch. 5, §4.2, p. 287" },
     { paper := Honkala2000, theorem := unverified, locator := unverified }
   ]
   theorems := [
@@ -39,4 +39,6 @@ register_result "d0l-sequence-equivalence-decidable" where
     and computable Boolean decision procedures / Decidable instances for arbitrary \
     [Fintype α] [DecidableEq α] are proved via Honkala's Hilbert-basis ideal-stabilization method \
     over a faithful 2x2 integer matrix representation of free monoids. Internal theorem numbers \
-    in CulikFris1977, KariRozenbergSalomaa1997, and Honkala2000 were not inspected firsthand."
+    in CulikFris1977 and Honkala2000 were not inspected firsthand. Kari, Rozenberg and Salomaa \
+    prove the decidability of D0L sequence equivalence (their Theorem 4.5) by a different route, \
+    from the Ehrenfeucht conjecture and Makanin's algorithm."

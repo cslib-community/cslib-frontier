@@ -21,7 +21,8 @@ register_result "mcnaughton-determinization" where
     { paper := McNaughton1966, theorem := unverified, locator := unverified },
     { paper := Safra1988, theorem := unverified, locator := unverified },
     { paper := Thomas1990, theorem := unverified, locator := unverified },
-    { paper := Thomas1997, theorem := unverified, locator := unverified }
+    { paper := Thomas1997, theorem := "Theorem 5.1 (McNaughton) and Proposition 5.2 (Safra)",
+      locator := "Vol. 3, Ch. 7, §5.2, pp. 419–422" }
   ]
   theorems := [
     Cslib.ωLanguage.IsRegular.iff_da_muller,
@@ -41,4 +42,6 @@ register_result "mcnaughton-determinization" where
     Safra trees), iff it is accepted by a finite-state deterministic Muller automaton \
     (McNaughton's theorem), iff it is a finite union of intersections Lᵢ↗ω ⊓ (Mᵢ↗ω)ᶜ of regular \
     ω-limits and complements of regular ω-limits. Resolves the upstream CSLib proof_wanted \
-    IsRegular.iff_da_muller; independent source-locator review pending."
+    IsRegular.iff_da_muller. The Thomas1997 locator was checked against the printed Handbook; the \
+    finite-union characterization is not stated there, and the other sources' locators remain \
+    unverified."

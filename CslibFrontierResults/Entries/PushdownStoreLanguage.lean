@@ -17,7 +17,8 @@ register_result "autebert-berstel-boasson-pushdown-store-regular" where
   topic := "automata theory"
   sources := [
     { paper := AutebertBerstelBoasson1997, theorem := "Theorem 5.3",
-      locator := "author chapter copy 1997CFLPDA.pdf (SHA-256 937f794b), §5.3, pp. 42–44 \
+      locator := "Vol. 1, Ch. 3, §5.3, p. 151; author chapter copy 1997CFLPDA.pdf \
+        (SHA-256 937f794b), §5.3, pp. 42–44 \
         (Theorem 5.3 on p. 42; Lemmas 5.1–5.2 on pp. 42–44; §5.1 pdm/pda and acceptance \
         modes on pp. 29–31; §5.2 dpda on pp. 34–35)" }
   ]

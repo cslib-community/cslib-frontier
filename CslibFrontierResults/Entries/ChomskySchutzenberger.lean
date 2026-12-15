@@ -18,8 +18,8 @@ register_result "chomsky-schutzenberger-dyck-representation" where
   sources := [
     { paper := AutebertBerstelBoasson1997,
       theorem := "Section 4.2, Theorem 4.2 (Chomsky–Schützenberger)",
-      locator := "author chapter copy 1997CFLPDA.pdf (SHA-256 937f794b), §4.2, pp. 26–27 \
-        (printed Handbook Vol. 1, Ch. 3, pp. 111–174)" }
+      locator := "Vol. 1, Ch. 3, §4.2, p. 135 (pp. 26–27 of the author chapter copy \
+        1997CFLPDA.pdf, SHA-256 937f794b)" }
   ]
   theorems := [
     Cslib.Language.isContextFree_iff_exists_dyckLanguage_inf_isRegular

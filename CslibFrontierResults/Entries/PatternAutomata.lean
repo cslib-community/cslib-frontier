@@ -19,8 +19,9 @@ register_result "string-matching-dfa-minimal" where
   title := "The string-matching automaton is the unique minimal (|p| + 1)-state DFA for Σ* p"
   topic := "automata theory"
   sources := [
-    { paper := CrochemoreHancart1997, theorem := unverified,
-      locator := "Volume 2, Chapter 9, §6, pp. 399–462" },
+    { paper := CrochemoreHancart1997,
+      theorem := "§6.2: the string-matching automaton M(A*x) on Pref(x), and Lemma 6.1",
+      locator := "Volume 2, Chapter 9, §6.2, pp. 423–424" },
     { paper := CLRS2009, theorem := unverified,
       locator := "Section 32.3" }
   ]
@@ -39,15 +40,16 @@ register_result "string-matching-dfa-minimal" where
     any pattern p : List α, stringMatchingDFA p is a computable (|p| + 1)-state Mathlib DFA \
     recognizing {w | p <:+ w}. It is reachable and reduced unconditionally, hence minimal in state \
     count and unique up to unique DFA isomorphism. Does not claim an online construction time \
-    bound on a machine model (see Algorithms.WordRAM.KMP for linear-time KMP matching). Primary \
-    chapter text not locally inspected."
+    bound on a machine model (see Algorithms.WordRAM.KMP for linear-time KMP matching). The \
+    CrochemoreHancart1997 locator was checked against the printed Handbook; CLRS was not."
 
 register_result "suffix-automaton-minimal" where
   title := "The endpos suffix automaton is the unique minimal complete DFA for Suffix(w)"
   topic := "automata theory"
   sources := [
-    { paper := CrochemoreHancart1997, theorem := unverified,
-      locator := "Volume 2, Chapter 9, §7, pp. 399–462" },
+    { paper := CrochemoreHancart1997,
+      theorem := "§7.1: M(Suff(x)), and §7.2.1 (Lemmas 7.1–7.2, end-positions)",
+      locator := "Volume 2, Chapter 9, §§7.1–7.2, pp. 434–435" },
     { paper := BlumerBlumerHausslerEhrenfeuchtChenSeiferas1985, theorem := unverified,
       locator := "pp. 31–55" }
   ]
@@ -65,7 +67,8 @@ register_result "suffix-automaton-minimal" where
     computable complete Mathlib DFA on Option (EndposState w) recognizing {u | u <:+ w}, and \
     factorDFA w shares its transitions with all active states accepting to recognize \
     {u | u <:+: w}. Minimality and unique isomorphism hold over any nonempty alphabet (so the sink \
-    state is reachable). Primary papers not locally inspected."
+    state is reachable). The CrochemoreHancart1997 locator was checked against the printed \
+    Handbook; the 1985 paper was not inspected."
 
 register_result "suffix-automaton-linear-size-bounds" where
   title := "Sharp 2n - 1 state and 3n - 4 transition bounds for the suffix automaton, and 2n - 2 \
@@ -74,8 +77,9 @@ register_result "suffix-automaton-linear-size-bounds" where
   sources := [
     { paper := BlumerBlumerHausslerEhrenfeuchtChenSeiferas1985, theorem := unverified,
       locator := "pp. 31–55" },
-    { paper := CrochemoreHancart1997, theorem := unverified,
-      locator := "Volume 2, Chapter 9, §7, pp. 399–462" }
+    { paper := CrochemoreHancart1997,
+      theorem := "Corollaries 7.4 and 7.5, Proposition 7.9",
+      locator := "Volume 2, Chapter 9, §7.2.4, pp. 439–441 and §7.6.2, p. 455" }
   ]
   theorems := [
     Cslib.Algorithms.Lean.SuffixAutomaton.length_add_one_le_card_endposState,
@@ -92,8 +96,8 @@ register_result "suffix-automaton-linear-size-bounds" where
     a :: b^{n-1} (a ≠ b); active transitions satisfy |E| ≤ 3|w| - 4 for |w| ≥ 3, tight on \
     a :: b^{n-2} ++ [c] (a, b, c distinct); active states of the minimal factor automaton satisfy \
     |factorClasses w| ≤ 2|w| - 2 for |w| ≥ 3, with factorDFA non-reduced on a :: b^{n-1}. Does not \
-    claim linear-time online DAWG construction on a machine model. Primary papers not locally \
-    inspected."
+    claim linear-time online DAWG construction on a machine model. The CrochemoreHancart1997 \
+    locator was checked against the printed Handbook; the 1985 paper was not inspected."
 
 register_result "simon-sparse-string-matching-automaton" where
   title := "Simon's sparse string-matching automaton and its sharp 2|p| transition bound"

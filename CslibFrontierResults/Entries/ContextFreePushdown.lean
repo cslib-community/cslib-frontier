@@ -20,8 +20,8 @@ register_result "cfg-pda-equivalence" where
   topic := "automata theory"
   sources := [
     { paper := AutebertBerstelBoasson1997,
-      theorem := unverified,
-      locator := "Section 5.1" },
+      theorem := "Theorem 5.1 and Proposition 5.1",
+      locator := "Vol. 1, Ch. 3, §5.1, p. 141" },
     { paper := Hopcroft2006,
       theorem := unverified,
       locator := "Sections 6.2–6.4" }
@@ -54,7 +54,7 @@ register_result "chomsky-normal-form-conversion" where
   sources := [
     { paper := AutebertBerstelBoasson1997,
       theorem := "Theorem 3.1",
-      locator := "Section 3.1 (p. 15 of the authors' preprint; printed page not verified)" },
+      locator := "Vol. 1, Ch. 3, §3.1, p. 124" },
     { paper := Sipser2013,
       theorem := "Theorem 2.9",
       locator := unverified }
