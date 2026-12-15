@@ -162,14 +162,16 @@ holds and 12h unreviewed heads.
 Merge `main` into a PR only for conflicts, main-needed CI fixes, or landed lower stacked PRs.
 Dequeue before pushing. Approval carries if `python3 scripts/check_restack.py <approved> <new>`
 passes from `origin/main` and CI passes (re-run by queueing non-author).
-`scripts/restack_mechanical.py` handles aggregate/`references.bib`/`manual/sources.md` conflicts;
-never trust `merge=union` on aggregates (`lake exe mk_all`).
+`scripts/restack_mechanical.py` handles aggregate, `references.bib`, `manual/sources.md`,
+`assumptions.md` and `reduction_witnesses_baseline.json` conflicts; never trust `merge=union` on
+aggregates (`lake exe mk_all`).
 
 ## Proof hygiene
 
 Deviate only when a rule worsens the case (explain in PR and propose amending it):
 
-- No `sorry`, custom `axiom`, or `native_decide`.
+- No `sorry`, custom `axiom`, or `native_decide`; no `opaque` in `CslibFrontier/`.
+- New `.lean` files ≤2000 lines; no new `Foundations/` → downstream imports.
 - `set_option maxHeartbeats` / `maxRecDepth` need a comment; >200000 / 512 or 0 also need
   `scripts/heartbeat_allowlist.txt` / `scripts/rec_depth_allowlist.txt` (`check_hygiene.py`).
 - No `[simp]` on machine step functions or transition tables.
