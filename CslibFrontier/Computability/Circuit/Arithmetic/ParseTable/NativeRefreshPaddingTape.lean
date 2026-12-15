@@ -98,7 +98,7 @@ private theorem step_exec {w : ℕ} (q : Request) (x : Data 15)
     (hRow : ∀ j : Fin 11, x.mem (x.regs cursor + j.val) = q.words j)
     (hRoom : Fits w (x.regs cursor + 11)) (hOne : x.regs constOne = 1)
     (hLeft : Fits w (x.regs left)) (hPos : 0 < x.regs left)
-    (hOrder : q.src + q.old ≤ q.dst)
+    (hOrder : q.src + q.old ≤ q.dst ∨ q.dst + q.padded ≤ q.src)
     (hSource : Fits w (q.src + q.old)) (hEnd : Fits w (q.dst + q.padded))
     (hRead : ∀ i : Fin q.old, x.mem (q.src + i.val) = (q.bits i).toNat) :
     ∃ y, ExecWithin w visit x y (7 * q.old + 4 * (q.padded - q.old) + 30) ∧
@@ -116,7 +116,8 @@ private theorem step_exec {w : ℕ} (q : Request) (x : Data 15)
       exact (loaded j).trans (hRow j)
     · exact uMem
   obtain ⟨p, pad, padded, frame⟩ := NativeRefreshPadding.exec_separated q.src q.dst q.bits q.fits
-    x.mem (Or.inl hOrder) hSource hEnd (hRoom.of_le (by omega)) hRead
+    x.mem (hOrder.imp_right fun h => Or.inl ((Nat.add_le_add_left q.fits _).trans h))
+    hSource hEnd (hRoom.of_le (by omega)) hRead
   let z := p.extend bank u
   have paddedRun := ExecWithin.rename inj (view.symm ▸ pad)
   have survives (j : Fin 15) (bound : 11 ≤ j.val) (ne : j ≠ cursor) :
@@ -191,7 +192,7 @@ theorem exec {w : ℕ} (frames cutoff : ℕ) (xs : List Request) (mem : ℕ → 
       have leftFit : Fits w (x.regs left) := hCutoff.of_le (by omega)
       have hOrder := (src q List.mem_cons_self).trans (dst q List.mem_cons_self)
       obtain ⟨z, visitRun, zCursor, zLeft, zOne, zZero, padded, frame⟩ :=
-        step_exec q x row hRoom one leftFit pos hOrder
+        step_exec q x row hRoom one leftFit pos (Or.inl hOrder)
           (hCutoff.of_le (src q List.mem_cons_self)) (fit q List.mem_cons_self)
           (read q List.mem_cons_self)
       have unchanged (a : ℕ) (before : a < cutoff) : z.mem a = x.mem a :=
