@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.RecordData
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationLocality
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationSpec
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.QuerySpec
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.QuerySpan
 
 /-!

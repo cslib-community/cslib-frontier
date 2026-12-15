@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Foundations.Data.BitString.List.AppendXor
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Uniform
@@ -134,12 +135,6 @@ private theorem listXor_cons_pair {n : ℕ} (w : List Bool) (ws : List (List Boo
   rw [BitString.listXor_pair, ofList_listXor_eq_sum, listXor_eq_ofFn_sum_list,
     List.map_cons, List.sum_cons]
 
-private theorem listXor_append {n : ℕ} (xs ys : List (List Bool)) :
-    BitString.listXor n (xs ++ ys) =
-      BitString.listXor n [BitString.listXor n xs, BitString.listXor n ys] := by
-  rw [listXor_eq_ofFn_sum_list, BitString.listXor_pair, List.map_append, List.sum_append,
-    ofList_listXor_eq_sum, ofList_listXor_eq_sum]
-
 private theorem listXor_perm {n : ℕ} {xs ys : List (List Bool)} (hperm : xs.Perm ys) :
     BitString.listXor n xs = BitString.listXor n ys := by
   rw [listXor_eq_ofFn_sum_list, listXor_eq_ofFn_sum_list]
@@ -189,7 +184,7 @@ private def xorVisiblePrf (family : List Bool → List Bool → List Bool) (n : 
           xorVisiblePrf family n keysVis query idxs]
 
 private def xorQueryChannels {t : ℕ} (n : ℕ) (query : List Bool) :
-    List (Fin t) → WordOracleComp (Fin t) (List Bool)
+    List (Fin t) → FunctionOracleComp (Fin t) (List Bool)
   | [] => pure (List.replicate n false)
   | j :: js => do
       let reply ← List.take n <$> ProbOracleComp.query (j, query)
@@ -268,12 +263,12 @@ private theorem isOraclePPTOn_xorBranch {Op : Type} {t : ℕ}
 
 private theorem isOraclePPT_sampleSimulate {Op : Type} [DecidableEq Op]
     {opEnc : Op ↪ List Bool} {tVis tHid : ℕ}
-    {handler : ℕ → List Bool → Op × List Bool → WordOracleComp (Fin tHid) (List Bool)}
+    {handler : ℕ → List Bool → Op × List Bool → FunctionOracleComp (Fin tHid) (List Bool)}
     (hhandler : IsOraclePPTOn
       (encStatelessHandlerCall (encProd (encProd encUnary encBits) encBits) opEnc) encBits
       (fun pair : ((ℕ × List Bool) × List Bool) × (Op × List Bool) =>
         handler pair.1.1.1 pair.1.2 pair.2))
-    {adversary : ℕ → List Bool → WordOracleComp Op Bool}
+    {adversary : ℕ → List Bool → FunctionOracleComp Op Bool}
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (fun n _ => do
       let keysVis ← ProbOracleComp.sample (BitString.sampleList (tVis * n))
@@ -444,9 +439,9 @@ private theorem eval_selectedWordRealGame_eq_prfMultiRealGame {Op : Type}
     (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (A : AccessStructure Party) [DecidablePred A.authorized] (B : Finset Party)
     (pred : Op → maxUnqual A → Bool)
-    (adversary : ℕ → List Bool → WordOracleComp Op Bool)
+    (adversary : ℕ → List Bool → FunctionOracleComp Op Bool)
     (simHandler : ℕ → List Bool → Op × List Bool →
-      WordOracleComp (Fin (hiddenShares A B).card) (List Bool))
+      FunctionOracleComp (Fin (hiddenShares A B).card) (List Bool))
     (hsim : ∀ (keysVis : List Bool) (req : Op × List Bool),
       simHandler n keysVis req =
         if req.2.length = n then do
@@ -487,7 +482,7 @@ private theorem eval_selectedWordRealGame_eq_prfMultiRealGame {Op : Type}
     refine Eq.trans (listXor_perm
       (((perm_ofFn_maxUnqual_append A B).filter fun T => pred op T).map
         fun T => prfOracle family n (List.ofFn (combineWordKeys A B keysVis keysHid T)) query)) ?_
-    simp only [List.filter_append, List.map_append, listXor_append,
+    simp only [List.filter_append, List.map_append, BitString.listXor_append,
       List.ofFn_eq_map (f := visibleSet A B), List.ofFn_eq_map (f := hiddenSet A B),
       List.filter_map, List.map_map]
     refine congrArg₂ (fun x y => BitString.listXor n [x, y]) ?_ ?_
@@ -769,7 +764,7 @@ variable {Party : Type} [Fintype Party] [DecidableEq Party]
 /-- Adaptive word-level PRZS distinguisher: given the unary security parameter and `B`'s corrupted
 visible keys, it queries `(i, x) : Party × List Bool` to receive party `i`'s `n`-bit PRZS share at
 identifier `x` and outputs a bit. -/
-abbrev PRZSWordAdversary (Party : Type) := ℕ → List Bool → WordOracleComp Party Bool
+abbrev PRZSWordAdversary (Party : Type) := ℕ → List Bool → FunctionOracleComp Party Bool
 
 /-- Canonical nonzero Boolean weights for `(t + 2, t)` threshold XOR-PRZS: assigns `true` to the
 two parties outside `T`, and `false` on `T`. -/

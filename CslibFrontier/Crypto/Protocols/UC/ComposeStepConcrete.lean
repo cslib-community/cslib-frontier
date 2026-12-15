@@ -10,9 +10,10 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.MachineClosenessConcrete
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
@@ -215,9 +216,7 @@ theorem closeTo_closeEval_corruptRouter_party (C : Finset (Fin n))
       (Machine.closeEval (((corruptRouter C P₂).handle q).run (rep s))) ε := by
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | q⟩
   · by_cases hi : i ∈ C
-    · simp only [corruptRouter_handle_inl_of_mem C _ hi]
-      erw [StateT.run_pure, StateT.run_pure, Machine.closeEval_pure, Machine.closeEval_pure,
-        PMF.pure_map]
+    · uc_norm [corruptRouter_handle_inl_of_mem C _ hi]
       exact (CloseTo.refl _).mono zero_le
     · simp only [corruptRouter_handle_inl_of_notMem C _ hi]
       exact hInHonest hi x s
@@ -260,27 +259,18 @@ theorem corruptRouter_party_exact_indistinguishableWithin {Resource : Type*}
     change (Machine.closeEval _).map (Prod.map _root_.id (rep κ)) = Machine.closeEval _
     rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | nq⟩
     · by_cases hi : i ∈ C
-      · erw [corruptRouter_handle_inl_of_mem C _ hi, corruptRouter_handle_inl_of_mem C _ hi,
-          StateT.run_pure, StateT.run_pure, Machine.closeEval_pure, Machine.closeEval_pure,
-          PMF.pure_map]
-        rfl
+      · uc_norm [corruptRouter_handle_inl_of_mem C _ hi]
       · simp only [corruptRouter_handle_inl_of_notMem C _ hi, maskCorruptProto, hi, ↓reduceIte]
         exact hInHonest κ hi x s
     · by_cases hi : i ∈ C
       · erw [closeEval_corruptRouter_inr_inl_mem C _ hi,
           closeEval_corruptRouter_inr_inl_mem C _ hi]
-        simp only [maskCorruptProto, hi, ↓reduceIte]
-        erw [StateT.run_pure, StateT.run_pure, Machine.closeEval_pure, Machine.closeEval_pure]
-        simp only [PMF.pure_map]
-        rfl
+        uc_norm [maskCorruptProto, hi, ↓reduceIte, StateT.run]
       · erw [closeEval_corruptRouter_inr_inl_notMem C _ hi,
           closeEval_corruptRouter_inr_inl_notMem C _ hi, PMF.pure_map]
         rfl
-    · erw [closeEval_corruptRouter_inr_inr, closeEval_corruptRouter_inr_inr, PMF.map_comp]
-      trans (PMF.map (fun p => (Sum.inr (α := Option Out) p.1, p.2))
-          ((Machine.closeEval (((P₁ κ).handle (.inr nq)).run s)).map (Prod.map _root_.id (rep κ))))
-      · rw [PMF.map_comp]; rfl
-      · rw [hNet κ nq s]; rfl
+    · erw [closeEval_corruptRouter_inr_inr, closeEval_corruptRouter_inr_inr, ← hNet κ nq s]
+      uc_norm
   dsimp only
   rw [eval_corruptRouter_run_maskCorruptProto C (P₁ κ) (D κ) hSat,
     eval_corruptRouter_run_maskCorruptProto C (P₂ κ) (D κ) hSat, heq]
@@ -321,9 +311,7 @@ theorem corruptRouter_party_indistinguishableWithin {Resource : Type*}
         (Machine.closeEval (((maskCorruptProto C (P₂ κ)).handle q').run (rep κ s))) (ε κ) := by
     rintro (⟨i, x⟩ | nq) s
     · by_cases hi : i ∈ C
-      · simp only [maskCorruptProto, hi, ↓reduceIte]
-        erw [StateT.run_pure, StateT.run_pure, Machine.closeEval_pure, Machine.closeEval_pure,
-          PMF.pure_map]
+      · uc_norm [maskCorruptProto, hi, ↓reduceIte, StateT.run]
         exact (CloseTo.refl _).mono zero_le
       · simp only [maskCorruptProto, hi, ↓reduceIte]
         exact hInHonest κ hi x s
@@ -423,29 +411,20 @@ theorem corruptRouter_net_exact_indistinguishableWithin {Resource : Type*}
     rintro (⟨i, x⟩ | nq) s
     · by_cases hi : i ∈ C
       · erw [closeEval_corruptRouter_inr_inl_mem C _ hi, closeEval_corruptRouter_inr_inl_mem C _ hi,
-          PMF.map_comp]
-        trans (PMF.map (fun p => (Sum.inl (β := NetR) p.1, p.2))
-            ((Machine.closeEval (((P₁ κ).handle (.inl (i, x))).run s)).map
-              (Prod.map _root_.id (rep κ))))
-        · rw [PMF.map_comp]; rfl
-        · rw [hInCorrupt κ hi x s]
+          ← hInCorrupt κ hi x s]
+        uc_norm
       · erw [closeEval_corruptRouter_inr_inl_notMem C _ hi,
           closeEval_corruptRouter_inr_inl_notMem C _ hi, PMF.pure_map]
-    · erw [closeEval_corruptRouter_inr_inr, closeEval_corruptRouter_inr_inr, PMF.map_comp]
-      trans (PMF.map (fun p => (Sum.inr (α := Option Out) p.1, p.2))
-          ((Machine.closeEval (((P₁ κ).handle (.inr nq)).run s)).map (Prod.map _root_.id (rep κ))))
-      · rw [PMF.map_comp]; rfl
-      · rw [hNet κ nq s]
+    · erw [closeEval_corruptRouter_inr_inr, closeEval_corruptRouter_inr_inr, ← hNet κ nq s]
+      uc_norm
   have heq : ((corruptRouter C (P₁ κ)).run (liftNet (D κ))).eval =
       ((corruptRouter C (P₂ κ)).run (liftNet (D κ))).eval := by
     rw [Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval]
-    dsimp only [corruptRouter]
-    rw [← hinit κ, PMF.bind_map]
+    uc_norm [corruptRouter, ← hinit κ]
     refine congrArg _ (funext fun s => ?_)
-    dsimp only [Function.comp_def]
     rw [closeEval_runFrom_liftNet, closeEval_runFrom_liftNet,
-      ← ProbOracleComp.runWith_map_state _ _ (rep κ) hstep (D κ) s, PMF.map_comp]
-    rfl
+      ← ProbOracleComp.runWith_map_state _ _ (rep κ) hstep (D κ) s]
+    uc_norm
   dsimp only
   rw [heq]
   exact CloseTo.refl _
@@ -493,9 +472,7 @@ private theorem closeEval_corruptHybrid_inr_inl_mem (C : Finset (Fin n))
         ((M.handle (.inl (i, x))).run sA) sP) := by
   erw [closeEval_corruptRouter_inr_inl_mem C _ hi, Machine.closeEval_comp_handle,
     hybridWrap_handle_inl]
-  dsimp only [hybridWrap]
-  erw [closeEval_runFrom_liftParty, PMF.map_comp]
-  rfl
+  uc_norm [hybridWrap, closeEval_runFrom_liftParty]
 
 private theorem corruptHybrid_sub_exact_step (C : Finset (Fin n))
     (M : Machine (partySpec n SubIn SubOut) (protocolSpec n In Out NetQ NetR))
@@ -520,14 +497,10 @@ private theorem corruptHybrid_sub_exact_step (C : Finset (Fin n))
       (h : μ₁.map (Prod.map _root_.id repP) = μ₂) :
       (μ₁.map fun x => (f x.1.1, (x.1.2, x.2))).map (Prod.map _root_.id (Prod.map _root_.id repP)) =
         μ₂.map fun x => (f x.1.1, (x.1.2, x.2)) := by
-    rw [PMF.map_comp, ← h, PMF.map_comp]
-    rfl
+    uc_norm [← h]
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨oq | sq⟩⟩
   · by_cases hi : i ∈ C
-    · erw [corruptRouter_handle_inl_of_mem C _ hi, corruptRouter_handle_inl_of_mem C _ hi,
-        StateT.run_pure, StateT.run_pure, Machine.closeEval_pure, Machine.closeEval_pure,
-        PMF.pure_map]
-      rfl
+    · uc_norm [corruptRouter_handle_inl_of_mem C _ hi]
     · erw [closeEval_corruptHybrid_inl C hi x, closeEval_corruptHybrid_inl C hi x]
       exact hmap _root_.id (hrunWith (.inl (i, x)))
   · by_cases hi : i ∈ C
@@ -540,8 +513,8 @@ private theorem corruptHybrid_sub_exact_step (C : Finset (Fin n))
   · erw [closeEval_corruptHybrid_inr_inr_inl C oq, closeEval_corruptHybrid_inr_inr_inl C oq]
     exact hmap (fun r => (Sum.inr (Sum.inl r) : RoutedNetR Out (NetR ⊕ NR))) (hrunWith (.inr oq))
   · erw [closeEval_corruptHybrid_inr_inr_inr C sq, closeEval_corruptHybrid_inr_inr_inr C sq,
-      PMF.map_comp, ← hP (.inr sq) sP, PMF.map_comp]
-    rfl
+      ← hP (.inr sq) sP]
+    uc_norm
 
 /-- **Subroutine closeness through `corruptHybrid` (`corruptRouter C ((hybridWrap M).comp P)`):**
 if `M`'s activations make at most `tM` subroutine queries (`ProbOracleComp.IsQueryBounded`) and
@@ -585,9 +558,7 @@ theorem closeTo_closeEval_corruptHybrid_sub (C : Finset (Fin n))
     exact h'.mono hleM
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨oq | sq⟩⟩
   · by_cases hi : i ∈ C
-    · erw [corruptRouter_handle_inl_of_mem C _ hi, corruptRouter_handle_inl_of_mem C _ hi,
-        StateT.run_pure, StateT.run_pure, Machine.closeEval_pure, Machine.closeEval_pure,
-        PMF.pure_map]
+    · uc_norm [corruptRouter_handle_inl_of_mem C _ hi]
       exact (CloseTo.refl _).mono zero_le
     · erw [closeEval_corruptHybrid_inl C hi x, closeEval_corruptHybrid_inl C hi x]
       exact hwrap _root_.id (hrunWith (.inl (i, x)))
@@ -638,8 +609,7 @@ theorem corruptHybrid_sub_exact_indistinguishableWithin {Resource : Type*}
       ((corruptRouter C ((hybridWrap (NQ := NQ) (NR := NR) (M κ)).comp (P₁ κ))).init.eval).map
         (Prod.map _root_.id (repP κ)) =
       (corruptRouter C ((hybridWrap (NQ := NQ) (NR := NR) (M κ)).comp (P₂ κ))).init.eval := by
-    simp only [corruptRouter, hybridWrap, Machine.comp, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.map_bind, PMF.pure_map, Prod.map_apply, id_eq, ← hinit κ, PMF.bind_map, Function.comp_def]
+    uc_norm [corruptRouter, hybridWrap, Machine.comp, ← hinit κ]
   dsimp only
   rw [SSP.eval_run_eq_of_represent
     (corruptRouter C ((hybridWrap (NQ := NQ) (NR := NR) (M κ)).comp (P₁ κ)))
@@ -681,12 +651,10 @@ theorem corruptHybrid_sub_indistinguishableWithin {Resource : Type*}
         (Prod.map _root_.id (repP κ)))
       (corruptRouter C ((hybridWrap (NQ := NQ) (NR := NR) (M κ)).comp (P₂ κ))).init.eval
       (δ κ) := by
-    dsimp only [corruptRouter, hybridWrap, Machine.comp]
-    rw [← PMF.bind_pure_comp]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
-      Function.comp_def, Prod.map_apply, id_eq]
     have h := (hinit κ).bind_left fun sP => (M κ).init.eval.bind fun sA => PMF.pure (sA, sP)
-    simpa only [PMF.bind_map, Function.comp_def] using h
+    uc_norm at h
+    uc_norm [corruptRouter, hybridWrap, Machine.comp]
+    simpa only [← PMF.bind_pure_comp] using h
   have hrun := Machine.closeTo_eval_run_of_isQueryBounded
     (corruptRouter C ((hybridWrap (NQ := NQ) (NR := NR) (M κ)).comp (P₁ κ)))
     (corruptRouter C ((hybridWrap (NQ := NQ) (NR := NR) (M κ)).comp (P₂ κ)))
@@ -745,35 +713,26 @@ theorem closeTo_closeEval_execMachine_ideal
       (Machine.closeEval (((execMachine F₂.toProtocol S κ C).handle q).run
         (Prod.map _root_.id rep s)))
       (max tS 1 * max εIn εBack) := by
-  rcases s with ⟨sS, sF⟩
-  have hOracle : ∀ nq sF',
-      CloseTo ((idealNetOracle F₁ C nq sF').map (Prod.map _root_.id rep))
-        (idealNetOracle F₂ C nq (rep sF')) (max εIn εBack) :=
-    closeTo_idealNetOracle F₁ F₂ C rep (fun _ x s' => hIn _ x s') hBack
-  rcases q with ⟨i, x⟩ | q
+  have hstep : ∀ pq ps, CloseTo
+      ((Machine.closeEval (((F₁.toProtocol κ C).handle pq).run ps)).map (Prod.map _root_.id rep))
+      (Machine.closeEval (((F₂.toProtocol κ C).handle pq).run (rep ps))) (max εIn εBack) := by
+    intro pq ps
+    rcases pq with ⟨i, x⟩ | b
+    · dsimp only [IdealFunctionality.toProtocol, StateT.run]
+      uc_norm
+      exact (hIn i x ps).mono (le_max_left εIn εBack)
+    · dsimp only [IdealFunctionality.toProtocol, StateT.run]
+      uc_norm
+      exact (hBack b ps).mono (le_max_right εIn εBack)
+  refine (closeTo_closeEval_execMachine_handle_of_protocol F₁.toProtocol F₂.toProtocol S κ C rep
+    hS hstep q s).mono ?_
+  rcases q with ⟨i, _⟩ | _
   · by_cases hi : i ∈ C
-    · erw [closeEval_execMachine_ideal_inl_of_mem F₁ S κ hi,
-        closeEval_execMachine_ideal_inl_of_mem F₂ S κ hi, PMF.pure_map]
-      exact (CloseTo.refl _).mono zero_le
-    · erw [closeEval_execMachine_ideal_inl_of_notMem F₁ S κ hi,
-        closeEval_execMachine_ideal_inl_of_notMem F₂ S κ hi, PMF.map_comp]
-      have h := (hIn i x sF).map (fun (o, sF') => (o, (sS, sF')))
-      rw [PMF.map_comp] at h
-      refine h.mono ?_
-      calc
-        εIn ≤ max εIn εBack := le_max_left εIn εBack
-        _ = (1 : ℕ) * max εIn εBack := by simp
-        _ ≤ (max tS 1 : ℕ) * max εIn εBack := by
-          gcongr
-          exact_mod_cast le_max_right tS 1
-  · erw [closeEval_execMachine_ideal_inr F₁ S κ C q sS sF,
-      closeEval_execMachine_ideal_inr F₂ S κ C q sS (rep sF), PMF.map_comp]
-    have hrun := ProbOracleComp.closeTo_runWith_map_of_isQueryBounded
-      (idealNetOracle F₁ C) (idealNetOracle F₂ C) rep (max εIn εBack)
-      hOracle (hS q sS) sF
-    have h := hrun.map (fun ((r, sS'), sF') => (r, (sS', sF')))
-    rw [PMF.map_comp] at h
-    refine h.mono ?_
+    · simp [hi]
+    · simp only [hi, ↓reduceIte]
+      calc max εIn εBack = (1 : ℕ) * max εIn εBack := by simp
+        _ ≤ (max tS 1 : ℕ) * max εIn εBack := by gcongr; exact_mod_cast le_max_right tS 1
+  · dsimp only
     gcongr
     exact_mod_cast le_max_left tS 1
 
@@ -800,29 +759,21 @@ theorem execMachine_ideal_indistinguishableWithin {Resource : Type*}
       ProbOracleComp.IsQueryBounded (test.env κ test.aux) (q κ r)) :
     Game.IndistinguishableWithin (ucGame F₁.toProtocol S) (ucGame F₂.toProtocol S)
       Within (fun κ r => δ κ + q κ r * (max (tS κ) 1 * max (εIn κ) (εBack κ))) := by
-  intro κ r test hZ
-  have hQ : ProbOracleComp.IsQueryBounded (test.env κ test.aux) (q κ r) := hWithin κ r test hZ
-  have hinitComp : CloseTo
-      (((execMachine F₁.toProtocol S κ test.corrupted).init.eval).map
-        (Prod.map _root_.id rep))
-      (execMachine F₂.toProtocol S κ test.corrupted).init.eval (δ κ) := by
-    dsimp only [execMachine, Machine.comp, Machine.liftRight, liftAdversary, corruptRouter,
-      IdealFunctionality.toProtocol]
-    rw [← PMF.bind_pure_comp]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
-      Function.comp_def, Prod.map_apply, id_eq]
-    have h := (hinit κ test.corrupted).bind_left fun sF =>
-      (S κ test.corrupted).init.eval.bind fun sS => PMF.pure (sS, sF)
-    simpa only [PMF.bind_map, Function.comp_def] using h
-  have hrun := Machine.closeTo_eval_run_of_isQueryBounded
-    (execMachine F₁.toProtocol S κ test.corrupted)
-    (execMachine F₂.toProtocol S κ test.corrupted)
-    (Prod.map _root_.id rep) hinitComp
-    (closeTo_closeEval_execMachine_ideal F₁ F₂ S κ test.corrupted rep (hS κ test.corrupted)
-      (hInAt κ) (hBackAt κ)) hQ
-  exact Game.closeTo_iff_advantage_le.mp (by
-    simpa only [ucGame, exec, ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_max, ENNReal.coe_one,
-      ENNReal.coe_natCast] using hrun)
+  have hstep : ∀ κ C pq ps, CloseTo
+      ((Machine.closeEval (((F₁.toProtocol κ C).handle pq).run ps)).map (Prod.map _root_.id rep))
+      (Machine.closeEval (((F₂.toProtocol κ C).handle pq).run (rep ps)))
+      (max (εIn κ) (εBack κ)) := by
+    intro κ C pq ps
+    rcases pq with ⟨i, x⟩ | b
+    · dsimp only [IdealFunctionality.toProtocol, StateT.run]
+      uc_norm
+      exact (hInAt κ i x ps).mono (le_max_left _ _)
+    · dsimp only [IdealFunctionality.toProtocol, StateT.run]
+      uc_norm
+      exact (hBackAt κ b ps).mono (le_max_right _ _)
+  simpa only [max_comm] using ucGame_indistinguishableWithin_of_protocol_closeTo
+    (π₁ := F₁.toProtocol) (π₂ := F₂.toProtocol) (A := S) (Within := Within)
+    (fun _ _ => rep) hinit hstep hS hWithin
 
 end Closeness
 
@@ -855,9 +806,7 @@ private theorem thresholdNetProto_runFrom_eq_zeroNetProto {k : ℕ}
       ((zeroNetProto κ C).runFrom prog ()).map Prod.fst := by
   dsimp only [thresholdNetProto, zeroNetProto]
   induction hm generalizing s with
-  | pure a n =>
-    simp only [Machine.runFrom_pure]
-    rfl
+  | pure a n => uc_norm
   | liftBind q cont n _ ih =>
     erw [Machine.runFrom_bind, Machine.runFrom_bind]
     rcases q with i | q
@@ -889,14 +838,12 @@ theorem indistinguishableWithin_zero_thresholdNet (k m : ℕ) (hm : m < k) (C : 
   intro κ _ D hD
   refine Game.closeTo_iff_advantage_le.mp ?_
   have hrun : (thresholdNetProto k κ C).run (D κ) = (zeroNetProto κ C).run (D κ) := by
-    simp only [Machine.run, Machine.link, thresholdNetProto, zeroNetProto,
-      ProbOracleComp.sample_pure, pure_bind, Machine.closeProgram_map]
-    have hrunFrom := thresholdNetProto_runFrom_eq_zeroNetProto
-      (k := k) (s := 0) (κ := κ) (C := C) hD (by omega)
+    have hrunFrom := congrArg Machine.closeProgram (thresholdNetProto_runFrom_eq_zeroNetProto
+      (k := k) (s := 0) (κ := κ) (C := C) hD (by omega))
     dsimp only [thresholdNetProto, zeroNetProto] at hrunFrom
-    convert congrArg Machine.closeProgram hrunFrom using 1
-    · exact (Machine.closeProgram_map _ _).symm
-    · exact (Machine.closeProgram_map _ _).symm
+    uc_norm [Machine.run, Machine.link, thresholdNetProto, zeroNetProto]
+    erw [Machine.closeProgram_map, Machine.closeProgram_map] at hrunFrom
+    exact hrunFrom
   dsimp only
   rw [hrun]
   exact CloseTo.refl _
@@ -929,7 +876,6 @@ private theorem eval_thresholdNetProto_batchQueryDist {qs : List Unit} (hne : qs
       handle
         | .inl _ => fun s => pure (none, s)
         | .inr _ => fun s => pure (decide (qs.length ≤ s + 1), s + 1) }
-  change (M.run (batchQueryDist qs)).eval = PMF.pure true
   have hbatch : M.runFrom (liftNet (queryNetAll (R := Bool) qs.tail)) 0 =
       pure ((), qs.tail.length) := by
     refine (runFrom_liftNet_queryNetAll M
@@ -938,7 +884,9 @@ private theorem eval_thresholdNetProto_batchQueryDist {qs : List Unit} (hne : qs
     have hfold : ∀ (ts : List Unit) (s : ℕ), ts.foldl (fun s _ => s + 1) s = s + ts.length := by
       intro ts
       induction ts with
-      | nil => intro s; simp
+      | nil =>
+        intro s
+        simp
       | cons _ tl ih =>
         intro s
         simp only [List.foldl_cons, ih, List.length_cons]
@@ -948,17 +896,11 @@ private theorem eval_thresholdNetProto_batchQueryDist {qs : List Unit} (hne : qs
     cases qs with
     | nil => exact absurd rfl hne
     | cons _ tl => simp
-  have hfull : M.runFrom (batchQueryDist qs) 0 = pure (true, qs.tail.length + 1) := by
-    dsimp only [batchQueryDist]
-    rw [runFrom_liftNet_bind_of_pure M _ hbatch]
-    dsimp only [liftNet, queryNet]
-    erw [Machine.liftRightProgram_query, Machine.runFrom_query]
-    dsimp only [M, StateT.run]
-    rw [decide_eq_true hlen]
+  change (M.run (batchQueryDist qs)).eval = PMF.pure true
   rw [Machine.eval_run_eq_bind_closeEval]
-  change (ProbComp.eval (pure 0)).bind _ = _
-  rw [ProbComp.eval_pure]
-  erw [PMF.pure_bind, hfull, Machine.closeEval_pure, PMF.pure_map]
+  uc_norm [show M.init = pure 0 from rfl]
+  rw [batchQueryDist, runFrom_liftNet_bind_of_pure M _ hbatch]
+  uc_norm [M, liftNet, queryNet, StateT.run, decide_eq_true hlen]
 
 /-- **`queryNetAll` batching `= 1` separation:** at `k = qs.length` (`qs ≠ []`), `batchQueryDist
 qs` (`qs.length` queries) separates `zeroNetProto` and `thresholdNetProto qs.length` with exact
@@ -969,27 +911,10 @@ theorem advantage_batchQueryDist_eq_one {qs : List Unit} (hne : qs ≠ []) (κ :
       ((zeroNetProto κ C).run (batchQueryDist qs)).eval
       ((thresholdNetProto qs.length κ C).run (batchQueryDist qs)).eval = 1 := by
   have hzero : ((zeroNetProto κ C).run (batchQueryDist qs)).eval = PMF.pure false := by
-    let M : Machine OracleSpec.empty (protocolSpec 1 Unit Bool Unit Bool) :=
-      { State := Unit
-        init := pure ()
-        handle
-          | .inl _ => fun s => pure (none, s)
-          | .inr _ => fun s => pure (false, s) }
-    change (M.run (batchQueryDist qs)).eval = PMF.pure false
-    have hbatch : M.runFrom (liftNet (queryNetAll (R := Bool) qs.tail)) () = pure ((), ()) :=
-      (runFrom_liftNet_queryNetAll M
-        (fun _ _ => (false, ())) (fun _ _ => rfl) qs.tail ()).trans (by
-          congr 1)
-    have hfull : M.runFrom (batchQueryDist qs) () = pure (false, ()) := by
-      dsimp only [batchQueryDist]
-      rw [runFrom_liftNet_bind_of_pure M _ hbatch]
-      dsimp only [liftNet, queryNet]
-      erw [Machine.liftRightProgram_query, Machine.runFrom_query]
-      rfl
+    have hinit : (zeroNetProto κ C).init = pure () := rfl
     rw [Machine.eval_run_eq_bind_closeEval]
-    change (ProbComp.eval (pure ())).bind _ = _
-    rw [ProbComp.eval_pure]
-    erw [PMF.pure_bind, hfull, Machine.closeEval_pure, PMF.pure_map]
+    uc_norm [hinit, batchQueryDist, liftNet, queryNet, zeroNetProto, StateT.run]
+    exact PMF.bind_const _ _
   rw [hzero, eval_thresholdNetProto_batchQueryDist hne κ C]
   simp [Game.advantage, Game.succProbability]
 
@@ -1027,16 +952,13 @@ theorem advantage_party0_mem_eq_one {C : Finset (Fin 2)} (hC : (0 : Fin 2) ∈ C
       (s0 : F.State) (hs : F.init κ C = pure s0)
       (b : Bool) (hres : (F.onInput 0 ()).run s0 = pure (some b, s0)) :
       ((corruptRouter C (F.toProtocol κ C)).run prog).eval = PMF.pure b := by
-    erw [Machine.eval_run_eq_bind_closeEval]
-    change (F.init κ C).eval.bind _ = _
-    rw [hs, ProbComp.eval_pure]
-    erw [PMF.pure_bind]
-    dsimp only [prog, liftNet]
-    erw [Machine.liftRightProgram_bind, Machine.runFrom_bind, Machine.closeEval_bind,
-      closeEval_ideal_queryNet_inl F κ C 0 () s0]
-    simp_rw [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure]
-    simp only [hC, ↓reduceIte, hres, ProbComp.eval_pure, PMF.pure_map]
-    erw [PMF.pure_bind, PMF.pure_map]
+    have hinit : (corruptRouter C (F.toProtocol κ C)).init = pure s0 := hs
+    have hstep : (((F.toProtocol κ C).handle (.inl (0, ()))).run s0) =
+        ProbOracleComp.sample (pure (some b, s0)) := congrArg ProbOracleComp.sample hres
+    rw [Machine.eval_run_eq_bind_closeEval]
+    uc_norm [hinit, prog, liftNet, queryNet, corruptRouter_handle_inr_inl_of_mem C _ hC]
+    erw [hstep]
+    uc_norm
   rw [hrun zeroIdealFunc () rfl false rfl, hrun partyZeroBitFunc () rfl true rfl]
   simp [Game.advantage, Game.succProbability]
 
@@ -1047,13 +969,13 @@ private theorem eval_party0_notMem_pure {C : Finset (Fin 2)} (hC : (0 : Fin 2) �
     (b : Bool) (hres : (F.onInput 0 ()).run s0 = pure (some b, s0)) :
     ((corruptRouter C (F.toProtocol κ C)).run
       (queryParty 0 () >>= fun r => pure (r.getD false))).eval = PMF.pure b := by
-  erw [Machine.eval_run_eq_bind_closeEval]
-  change (F.init κ C).eval.bind _ = _
-  rw [hinit, ProbComp.eval_pure]
-  erw [PMF.pure_bind, Machine.runFrom_bind,
-    runFrom_corruptRouter_toProtocol_queryParty_pure F κ C hC () s0 (some b, s0) hres,
-    pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-  rfl
+  have hinit' : (corruptRouter C (F.toProtocol κ C)).init = pure s0 := hinit
+  have hstep : (((F.toProtocol κ C).handle (.inl (0, ()))).run s0) =
+      ProbOracleComp.sample (pure (some b, s0)) := congrArg ProbOracleComp.sample hres
+  rw [Machine.eval_run_eq_bind_closeEval]
+  uc_norm [hinit', queryParty, corruptRouter_handle_inl_of_notMem C _ hC]
+  erw [hstep]
+  uc_norm
 
 /-- **Honest-party `= 1` separation on `corruptRouter`:** when `0 ∉ C`, `1` query `queryParty 0
 ()` separates `zeroIdealFunc` from `partyZeroBitFunc` with exact `Game.advantage = 1` (whereas when

@@ -1,29 +1,31 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Edward Lockhart. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Edward Lockhart
 -/
+
+module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Correctness
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Cost
-import Mathlib.Data.ZMod.Basic
 import Mathlib.RingTheory.RootsOfUnity.Complex
+import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.BoolConvolution
+import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Toeplitz
+import CslibFrontier.Algorithms.Lean.Query.Arith.PowerSeriesDiv
+import CslibFrontier.Algorithms.PolynomialArithmetic.FastHalfGCD
 
 /-!
-# The fast Fourier transform
+# Polynomial arithmetic, FFT, and fast half-GCD tests
 
-Number-theoretic transforms over `ZMod 17`, where `4` and `2` are principal roots of unity of
-orders `4` and `8` (`4 ^ 2 = 2 ^ 4 = -1`): the transform, the inverse transform and FFT
-multiplication are evaluated concretely and agree with the DFT and with polynomial
-multiplication. The hypotheses of the correctness theorems hold at these parameters, so the
-theorems are not vacuous. Over `ZMod 15`, where `4 ^ 2 = 1 ≠ -1`, the program and the DFT
-differ, so the hypothesis `ω ^ (2 ^ k) = -1` of `eval_fft` cannot be dropped, and `4` is a root
-of unity there that is not principal. In `ZMod 2`, `1` is principal but not primitive. Over
-`ℂ`, `Complex.I` gives an instance of the primitive-root form of the theorem. The cost formulas
-are checked against counted queries, including under a dishonest oracle, and the `7 N log₂ N`
-bound is applied at a concrete length.
+Consolidated tests for FFT evaluation/interpolation, FFT clients, and
+fast half-GCD modular inversion.
 -/
 
+set_option linter.privateModule false
+
+/-! ## The fast Fourier transform -/
+namespace Section_FFT
 namespace CslibFrontierTests.FFT
 
 open Cslib Cslib.Query Cslib.Query.FFT ArithQuery Polynomial
@@ -160,3 +162,213 @@ example (o : {ι : Type} → ArithQuery (ZMod 17) ι → ι) (a b : Fin (2 ^ (2 
   exact h.trans (by norm_num)
 
 end CslibFrontierTests.FFT
+end Section_FFT
+
+/-! ## Ordinary-import tests for FFT clients (`BoolConvolution`, `Toeplitz`) -/
+namespace Section_FFTClients
+namespace CslibFrontierTests.FFTClients
+
+open Cslib Cslib.Query
+
+def asymKernel {α : Type*} [OfNat α 0] [OfNat α 2] [OfNat α 3] [OfNat α 5] : ℤ → α
+  | 0 => 2
+  | 1 => 3
+  | -1 => 5
+  | _ => 0
+
+/-- Concrete NTT execution of `toeplitzMulVec` over `ZMod 17` (`fftLog 2 = 2`, so `N = 8`,
+`ω = 2` with `2 ^ 4 = -1`, `nInv = 15 = 8⁻¹`): `[[2, 5], [3, 2]] * [1, 10] = [52, 23] = [1, 6]`
+modulo `17`, making `127` arithmetic queries. -/
+example :
+    (toeplitzMulVec 2 (2 : ZMod 17) 15 asymKernel ![1, 10]).eval ArithQuery.honest = ![1, 6] ∧
+      (toeplitzMulVec 2 (2 : ZMod 17) 15 asymKernel ![1, 10]).countQueries ArithQuery.honest =
+        127 := by
+  decide +kernel
+
+/-- Asymmetric `2 × 2` complex Toeplitz product `[[2, 5], [3, 2]] * [1, 10] = [52, 23]` via
+`eval_toeplitzMulVec_complex`. -/
+example :
+    (toeplitzMulVec 2 (complexRootPowTwo (fftLog 2)) ((2 : ℂ) ^ (fftLog 2 + 1))⁻¹
+      asymKernel ![1, 10]).eval ArithQuery.honest = ![52, 23] := by
+  rw [eval_toeplitzMulVec_complex]
+  funext i
+  fin_cases i <;>
+    simp [Matrix.mulVec, dotProduct, Matrix.toeplitz_apply, asymKernel] <;>
+    norm_num
+
+/-- Concrete NTT execution of `arithConvViaFFT` over `ZMod 17` (`fftConvExp 2 = 1`, `N = 4`,
+`ω = 4`, `nInv = 13`): `(1 + X) * (1 + X) = 1 + 2X + X²`, using `45` arithmetic queries. -/
+example :
+    (arithConvViaFFT 2 (4 : ZMod 17) 13 ![1, 1] ![1, 1]).eval ArithQuery.honest = ![1, 2, 1] ∧
+      (arithConvViaFFT 2 (4 : ZMod 17) 13 ![1, 1] ![1, 1]).countQueries ArithQuery.honest = 45 := by
+  decide +kernel
+
+/-- Boolean convolution at coordinate `1` has two contributing pairs (`(0, 1)` and `(1, 0)`),
+giving integer linear convolution `2` and Boolean OR `true` (not parity `false`). -/
+example :
+    arithConv (n := 2) (![1, 1] : Fin 2 → ℤ) ![1, 1] ⟨1, by omega⟩ = 2 := by
+  decide
+
+example :
+    boolConv ![true, true] ![true, true] ⟨1, by omega⟩ = true ∧
+      decide (arithConv (fun l => if (![true, true] : Fin 2 → Bool) l then (1 : ℤ) else 0)
+        (fun l => if (![true, true] : Fin 2 → Bool) l then (1 : ℤ) else 0)
+        ⟨1, by omega⟩ ≠ 0) = true := by
+  rw [boolConv_eq_decide_arithConv_ne_zero]
+  decide
+
+/-- Complex FFT evaluation of `{0, 1}` indicators characterizes `boolConv` via
+`eval_arithConvViaFFT_complex` and `arithConv_bool_ne_zero_iff`. -/
+example {n : ℕ} (a b : Fin n → Bool) (k : Fin (2 * n - 1)) :
+    (arithConvViaFFT n (complexRootPowTwo (fftConvExp n))
+      ((2 : ℂ) ^ (fftConvExp n + 1))⁻¹
+      (fun l => if a l then 1 else 0)
+      (fun l => if b l then 1 else 0)).eval ArithQuery.honest k ≠ 0 ↔
+      boolConv a b k = true := by
+  rw [eval_arithConvViaFFT_complex, arithConv_bool_ne_zero_iff]
+
+end CslibFrontierTests.FFTClients
+end Section_FFTClients
+
+/-! ## Ordinary-import client for `FastHalfGCD` -/
+namespace Section_FastHalfGCD
+namespace CslibFrontierTests.FastHalfGCD
+
+open Polynomial Cslib.Algorithms.PolynomialArithmetic
+
+private local instance : Fact (Nat.Prime 3) := ⟨by decide⟩
+
+private theorem zmod3_inv_example :
+    ∃ U : (ZMod 3)[X],
+      fastInvMod (X : (ZMod 3)[X]) (X ^ 2 + 1) = some U ∧
+      (U * X) % (X ^ 2 + 1) = 1 % (X ^ 2 + 1) := by
+  have hM : (X ^ 2 + 1 : (ZMod 3)[X]) ≠ 0 := by
+    intro h
+    have h0 := congrArg (fun p : (ZMod 3)[X] => p.coeff 0) h
+    simp at h0
+  have hcop : IsCoprime (X : (ZMod 3)[X]) (X ^ 2 + 1) :=
+    ⟨-X, 1, by ring⟩
+  exact (fastInvMod_spec hM).1 hcop
+
+end CslibFrontierTests.FastHalfGCD
+end Section_FastHalfGCD
+
+/-! ## Ordinary-module tests and concrete witnesses for `PowerSeriesDiv` -/
+namespace Section_PowerSeriesDiv
+namespace CslibFrontierTests.PowerSeriesDiv
+
+open Cslib Cslib.Query
+
+/-- Principal `2 ^ (k + 1)`-th roots of unity in `ZMod 17` for `k ≤ 3`, obtained by repeatedly
+squaring the primitive 16th root `3` (`3 ^ 8 = -1`). -/
+private def nttOmega17 (k : ℕ) : ZMod 17 :=
+  (3 : ZMod 17) ^ (2 ^ (3 - k))
+
+/-- Multiplicative inverse of `2 ^ (k + 1)` in `ZMod 17` (`9 * 2 = 1`). -/
+private def nttNInv17 (k : ℕ) : ZMod 17 :=
+  (9 : ZMod 17) ^ (k + 1)
+
+private theorem nttOmega17_pow {k : ℕ} (hk : k ≤ 3) :
+    (nttOmega17 k) ^ 2 ^ k = -1 := by
+  rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 by omega) with rfl | rfl | rfl | rfl <;> decide
+
+private theorem nttNInv17_mul (k : ℕ) :
+    nttNInv17 k * 2 ^ (k + 1) = 1 := by
+  rw [nttNInv17, ← mul_pow, show (9 : ZMod 17) * 2 = 1 by decide, one_pow]
+
+/-- Over `ZMod 17`, no element satisfies `ω ^ 2 ^ 4 = -1`, so `IsTruncMulProg` must be bounded to
+a finite precision `K` (at most `K = 3` over `ZMod 17`). -/
+example : ¬ ∃ ω : ZMod 17, ω ^ 2 ^ 4 = -1 := by
+  decide
+
+/-- External `module` clients can unfold `fftTruncMul` and `karatsubaTruncMul`, discharge
+`IsTruncMulProg K` via `isTruncMulProg_karatsubaTruncMul`, and instantiate
+`eval_divSeriesProg_eq` and `eval_newtonInvProg_eq` without cheating the query model. -/
+example {α : Type} [CommRing α] (ω nInv : ℕ → α) (K : ℕ) (a b : Fin (2 ^ K) → α)
+    {ψSeries φSeries : _root_.PowerSeries α} (hφ₀ : _root_.PowerSeries.constantCoeff φSeries = 1)
+    (i : Fin (2 ^ K)) :
+    IsTruncMulProg K (karatsubaTruncMul (α := α)) ∧
+      ((divSeriesProg karatsubaTruncMul K
+          (fun j => _root_.PowerSeries.coeff j.val ψSeries)
+          (fun j => _root_.PowerSeries.coeff j.val φSeries)).eval
+            Cslib.Query.ArithQuery.honest) i =
+        _root_.PowerSeries.coeff i.val (ψSeries * _root_.PowerSeries.invOfUnit φSeries 1) ∧
+      fftTruncMul ω nInv K a b =
+        (do
+          let aPad : Fin (2 ^ (K + 1)) → α :=
+            fun j => if h : j.val < 2 ^ K then a ⟨j.val, h⟩ else 0
+          let bPad : Fin (2 ^ (K + 1)) → α :=
+            fun j => if h : j.val < 2 ^ K then b ⟨j.val, h⟩ else 0
+          let prod ← Cslib.Query.fftMul K (ω K) (nInv K) aPad bPad
+          return fun j : Fin (2 ^ K) =>
+            prod ⟨j.val,
+              lt_trans j.isLt (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self K))⟩) ∧
+      karatsubaTruncMul K a b =
+        (do
+          let prod ← Cslib.Query.Karatsuba.mulFit (2 ^ K) (List.ofFn a) (List.ofFn b)
+          return fun j : Fin (2 ^ K) => prod.getD j.val 0) :=
+  ⟨isTruncMulProg_karatsubaTruncMul K,
+    eval_divSeriesProg_eq (isTruncMulProg_karatsubaTruncMul K) hφ₀ _ _
+      (fun _ => rfl) (fun _ => rfl) i,
+    rfl, rfl⟩
+
+/-- Concrete Karatsuba power series division `(1 + 2X) / (1 - X) = 1 + 3X + 3X² + 3X³` over `ℤ`
+at `K = 2`, together with a strictly positive `ArithQuery` count satisfying
+`countQueries_divSeriesKaratsuba_le`. -/
+example :
+    ((divSeriesProg karatsubaTruncMul 2 (![1, 2, 0, 0] : Fin 4 → ℤ) ![1, -1, 0, 0]).eval
+        ArithQuery.honest) = ![1, 3, 3, 3] ∧
+      0 < (divSeriesProg karatsubaTruncMul 2 (![1, 2, 0, 0] : Fin 4 → ℤ)
+        ![1, -1, 0, 0]).countQueries ArithQuery.honest ∧
+      (divSeriesProg karatsubaTruncMul 2 (![1, 2, 0, 0] : Fin 4 → ℤ)
+        ![1, -1, 0, 0]).countQueries ArithQuery.honest ≤ 36 * 3 ^ 2 + 2 ^ 2 :=
+  ⟨by decide +kernel, by decide +kernel,
+    countQueries_divSeriesKaratsuba_le ArithQuery.honest 2 _ _⟩
+
+/-- Over the finite NTT field `ZMod 17`, `fftTruncMul nttOmega17 nttNInv17` satisfies
+`IsTruncMulProg 3` and instantiates both `eval_divSeriesFFT_eq` and `countQueries_divSeriesFFT_le`
+at precision `2 ^ 3 = 8`. -/
+example {ψSeries φSeries : _root_.PowerSeries (ZMod 17)}
+    (hφ₀ : _root_.PowerSeries.constantCoeff φSeries = 1) (i : Fin (2 ^ 3)) :
+    IsTruncMulProg 3 (fftTruncMul nttOmega17 nttNInv17) ∧
+      ((divSeriesProg (fftTruncMul nttOmega17 nttNInv17) 3
+          (fun j => _root_.PowerSeries.coeff j.val ψSeries)
+          (fun j => _root_.PowerSeries.coeff j.val φSeries)).eval ArithQuery.honest) i =
+        _root_.PowerSeries.coeff i.val (ψSeries * _root_.PowerSeries.invOfUnit φSeries 1) ∧
+      (divSeriesProg (fftTruncMul nttOmega17 nttNInv17) 3
+          (fun j => _root_.PowerSeries.coeff j.val ψSeries)
+          (fun j => _root_.PowerSeries.coeff j.val φSeries)).countQueries ArithQuery.honest ≤
+        56 * 2 ^ 3 * (3 + 1) + 2 ^ 3 :=
+  ⟨isTruncMulProg_fftTruncMul (fun _ hk => nttOmega17_pow hk) (fun k _ => nttNInv17_mul k),
+    eval_divSeriesFFT_eq hφ₀ 3 (fun _ hk => nttOmega17_pow hk) (fun k _ => nttNInv17_mul k)
+      _ _ (fun _ => rfl) (fun _ => rfl) i,
+    countQueries_divSeriesFFT_le ArithQuery.honest nttOmega17 nttNInv17 3 _ _⟩
+
+/-- Concrete NTT execution of `divSeriesProg (fftTruncMul nttOmega17 nttNInv17)` over `ZMod 17`
+at `K = 2` (`(1 + 2X) / (1 - X) = 1 + 3X + 3X² + 3X³`), with strictly positive `ArithQuery`
+count satisfying `countQueries_divSeriesFFT_le`. -/
+example :
+    ((divSeriesProg (fftTruncMul nttOmega17 nttNInv17) 2
+        (![1, 2, 0, 0] : Fin 4 → ZMod 17) ![1, 16, 0, 0]).eval ArithQuery.honest) = ![1, 3, 3, 3] ∧
+      0 < (divSeriesProg (fftTruncMul nttOmega17 nttNInv17) 2
+        (![1, 2, 0, 0] : Fin 4 → ZMod 17) ![1, 16, 0, 0]).countQueries ArithQuery.honest ∧
+      (divSeriesProg (fftTruncMul nttOmega17 nttNInv17) 2
+        (![1, 2, 0, 0] : Fin 4 → ZMod 17) ![1, 16, 0, 0]).countQueries ArithQuery.honest ≤
+        56 * 2 ^ 2 * (2 + 1) + 2 ^ 2 :=
+  ⟨by decide +kernel, by decide +kernel,
+    countQueries_divSeriesFFT_le ArithQuery.honest nttOmega17 nttNInv17 2 _ _⟩
+
+/-- Over `ℂ`, `complexRootPowTwo` supplies roots of unity for every precision `K : ℕ`,
+instantiating `eval_divSeriesFFT_eq` at arbitrary `K`. -/
+example {ψSeries φSeries : _root_.PowerSeries ℂ}
+    (hφ₀ : _root_.PowerSeries.constantCoeff φSeries = 1) (K : ℕ) (i : Fin (2 ^ K)) :
+    ((divSeriesProg (fftTruncMul complexRootPowTwo (fun k => ((2 : ℂ) ^ (k + 1))⁻¹)) K
+        (fun j => _root_.PowerSeries.coeff j.val ψSeries)
+        (fun j => _root_.PowerSeries.coeff j.val φSeries)).eval ArithQuery.honest) i =
+      _root_.PowerSeries.coeff i.val (ψSeries * _root_.PowerSeries.invOfUnit φSeries 1) :=
+  eval_divSeriesFFT_eq hφ₀ K (fun k _ => complexRootPowTwo_pow_eq_neg_one k)
+    (fun _ _ => inv_mul_cancel₀ (pow_ne_zero _ two_ne_zero))
+    _ _ (fun _ => rfl) (fun _ => rfl) i
+
+end CslibFrontierTests.PowerSeriesDiv
+end Section_PowerSeriesDiv

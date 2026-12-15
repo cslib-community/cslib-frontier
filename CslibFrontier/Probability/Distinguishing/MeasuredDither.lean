@@ -271,8 +271,7 @@ theorem abs_measureReal_floorAccept_prod_conv_ditherLaw_sub_le {m N d : ℕ}
   have hG (s : Fin d → ℝ) (j : Fin N) :
       IsProbabilityMeasure ((multivariateGaussian (toLp 2 s) (K' j)).map ofLp) :=
     inferInstance
-  have hv0 : (0 : ℝ) < v := by positivity
-  exact abs_measureReal_floorAccept_prod_sub_le_of_posSemidef hK hq hv0 _ _
+  exact abs_measureReal_floorAccept_prod_sub_le_of_posSemidef hK hq _ _
     (fun hgood A _ => abs_measureReal_pi_conv_ditherLaw_sub_le hw hw1 hv hJ
       (fun j => by simpa using (hstat j).add hgood) hs A) B
 

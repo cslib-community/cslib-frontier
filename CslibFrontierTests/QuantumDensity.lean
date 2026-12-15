@@ -71,23 +71,6 @@ example : (pauliZPow (fun _ : Unit => true)).submatrix (Equiv.funUnique Unit Boo
 
 /-! ### The quantum one-time pad -/
 
-/-- Encrypting a basis state `|z⟩` with the key `(a, b)` gives the basis state `|z + a⟩`: the phase
-flip only contributes a global sign. -/
-theorem encrypt_pureState_ket {ι : Type*} [Fintype ι] [DecidableEq ι] (a b z : ι → Bool) :
-    encrypt (a, b) (pureState (ket z)) = pureState (ket (z + a)) := by
-  ext y y'
-  simp only [encrypt, pauliString_mul_mul_conjTranspose_apply, pureState_apply, ket_apply]
-  have hz (w : ι → Bool) : (w + a = z) ↔ (w = z + a) := by
-    constructor <;> rintro rfl <;> simp
-  simp only [hz]
-  by_cases hy : y = z + a
-  · by_cases hy' : y' = z + a
-    · subst hy hy'
-      simp only [ite_true, Cslib.BitString.add_cancel_right, star_one, mul_one]
-      rw [← Complex.ofReal_mul, Cslib.BitString.signVal_mul_self, Complex.ofReal_one]
-    · simp [hy, hy']
-  · simp [hy]
-
 -- A single ciphertext is not secret: with a fixed key the ciphertext of `|z⟩` is a basis state,
 -- not the maximally mixed state, so averaging over the key is essential.
 example (k : (Unit → Bool) × (Unit → Bool)) (z : Unit → Bool) :

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Defs
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
-import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 
@@ -115,15 +115,6 @@ private theorem fkeRouter_handle_backdoor (F : DecodablePrimeOrderGroupFamily)
       pure (.inr step.1, step.2) := by
   rw [corruptRouter_handle_inr_inr]; rfl
 
-private theorem runFrom_fke_status (F : DecodablePrimeOrderGroupFamily)
-    (gen : ℕ → ProbComp F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (ke : KeGroupState F) :
-    (corruptRouter C ((fkeGroup F gen).toProtocol κ C)).runFrom
-        (liftNet (queryNet (NetQ := KeGroupNetQ) (NetR := KeGroupNetR F) (.inr .status))) ke =
-      pure (.inr ke.toStatus, ke) := by
-  dsimp only [liftNet]
-  erw [Machine.liftRightProgram_query, Machine.runFrom_query, fkeRouter_handle_backdoor]
-  rfl
-
 private theorem runFrom_dhCallBackdoors (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (qs : List KeBackdoor)
     (ke : KeGroupState F) :
@@ -147,46 +138,17 @@ theorem dhRealMachine_handle_params (F : DecodablePrimeOrderGroupFamily)
     (p : DhState F) (d : DuplexState) :
     ((dhRealMachine F gen κ C).handle (.inl (i, .params))).run (p, d) =
       pure (some (Sum.inl p.desc), (p, d)) := by
-  rw [corruptRouter_handle_inl_of_notMem C _ hi]
-  change Equiv.prodAssoc _ _ _ <$>
-    (corruptRouter C ((fauthDuplex fun _ _ => true).toProtocol κ C)).runFrom
-      (liftParty (if i ∈ C then pure (none, p) else pure (some (Sum.inl p.desc), p))) d = _
-  simp only [hi, ↓reduceIte]
-  rfl
+  uc_norm [corruptRouter_handle_inl_of_notMem C _ hi, dhReal, compose, Machine.comp, hybridWrap,
+    dhProtocol, StateT.run, hi, ↓reduceIte]
 
 /-- One activation of `dhRealMachine` on an honest party's `key` query computes `dhRealKeyStep`. -/
 theorem dhRealMachine_handle_key (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
     (κ : ℕ) (C : Finset (Fin 2)) {i : Fin 2} (hi : i ∉ C) (p : DhState F) (d : DuplexState) :
     ((dhRealMachine F gen κ C).handle (.inl (i, .key))).run (p, d) =
       pure (dhRealKeyStep F i p d) := by
-  rw [corruptRouter_handle_inl_of_notMem C _ hi]
-  change Equiv.prodAssoc _ _ _ <$>
-    (corruptRouter C ((fauthDuplex fun _ _ => true).toProtocol κ C)).runFrom
-      (liftParty (((dhProtocol F gen κ C).handle (.inl (i, .key))).run p)) d = _
-  have hprot : ((dhProtocol F gen κ C).handle (.inl (i, .key))).run p =
-      if !p.started i then
-        ProbOracleComp.query (spec := partySpec 2 AuthInput (List Bool))
-          (i, .send (shareWord F p.desc (p.exps.get i))) >>= fun _ =>
-        ProbOracleComp.query (spec := partySpec 2 AuthInput (List Bool)) (i, .recv) >>= fun r =>
-          pure (Sum.inr <$> r.bind (deriveKey F p.desc (p.exps.get i)), p.setStarted i)
-      else
-        ProbOracleComp.query (spec := partySpec 2 AuthInput (List Bool)) (i, .recv) >>= fun r =>
-          pure (Sum.inr <$> r.bind (deriveKey F p.desc (p.exps.get i)), p) := by
-    change (if i ∈ C then _ else _) = _
-    simp only [hi, ↓reduceIte]
-    rfl
-  rw [hprot]
-  unfold dhRealKeyStep
-  dsimp only [liftParty]
-  split_ifs
-  · erw [OracleComp.interpret_bind, OracleComp.interpret_query,
-      Machine.runFrom_query_bind_of_pure _ (duplexRouter_handle_inl hi ..),
-      OracleComp.interpret_bind, OracleComp.interpret_query,
-      Machine.runFrom_query_bind_of_pure _ (duplexRouter_handle_inl hi ..)]
-    rfl
-  · erw [OracleComp.interpret_bind, OracleComp.interpret_query,
-      Machine.runFrom_query_bind_of_pure _ (duplexRouter_handle_inl hi ..)]
-    rfl
+  uc_norm [corruptRouter_handle_inl_of_notMem C _ hi, dhReal, compose, Machine.comp, hybridWrap,
+    dhProtocol, dhRealKeyStep, StateT.run, hi, ↓reduceIte]
+  split_ifs <;> uc_norm [duplexRouter_handle_inl hi]
 
 /-- An adversary-routed party input to `dhRealMachine` always returns `.inl none` without changing
 state. -/
@@ -196,15 +158,9 @@ theorem dhRealMachine_handle_inr_inl (F : DecodablePrimeOrderGroupFamily)
     ((dhRealMachine F gen κ C).handle (.inr (.inl (i, x)))).run (p, d) =
       pure (.inl none, (p, d)) := by
   by_cases hi : i ∈ C
-  · rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-    refine (StateT.run_map _ _ _).trans ?_
-    change _ <$> (Equiv.prodAssoc _ _ _ <$>
-      (corruptRouter C ((fauthDuplex fun _ _ => true).toProtocol κ C)).runFrom
-        (liftParty (if i ∈ C then pure (none, p) else _)) d) = _
-    simp only [hi, ↓reduceIte]
-    rfl
-  · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-    rfl
+  · uc_norm [corruptRouter_handle_inr_inl_of_mem C _ hi]
+    uc_norm [dhReal, compose, Machine.comp, hybridWrap, dhProtocol, StateT.run, hi, ↓reduceIte]
+  · uc_norm [corruptRouter_handle_inr_inl_of_notMem C _ hi]
 
 /-- Querying the parameter network port of `dhRealMachine` returns `some p.desc` without changing
 state. -/
@@ -248,13 +204,8 @@ theorem dhIdealMachine_handle_net_params (F : DecodablePrimeOrderGroupFamily)
     (ke : KeGroupState F) :
     ((dhIdealMachine F gen κ C).handle (.inr (.inr (.inl ())))).run (sim, ke) =
       pure (.inr (.inl (some ke.desc)), (sim, ke)) := by
-  refine (execMachine_handle_inr (fkeGroup F gen).toProtocol (dhSim F) κ C
-    (.inr (.inl ())) (sim, ke)).trans ?_
-  change _ <$> (corruptRouter C ((fkeGroup F gen).toProtocol κ C)).runFrom
-    (liftNet (queryNet (NetQ := KeGroupNetQ) (NetR := KeGroupNetR F) (.inr .status) >>=
-      fun _ => _)) ke = _
-  erw [runFrom_liftNet_bind_of_pure _ _ (runFrom_fke_status F gen κ C ke)]
-  rfl
+  uc_norm [execMachine_handle_inr, dhSim, StateT.run, liftNet, queryNet,
+    fkeRouter_handle_backdoor]
 
 /-- Querying the duplex-channel network port of `dhIdealMachine` resolves the simulator's exponents
 via `dhResolveExps` and then executes `dhIdealDuplexStep`. -/
@@ -266,21 +217,19 @@ theorem dhIdealMachine_handle_net_duplex (F : DecodablePrimeOrderGroupFamily)
       (dhResolveExps F κ ke.desc sim.exps).eval.map fun e =>
         let step := dhIdealDuplexStep F κ C a e sim ke
         (.inr (.inr step.1), step.2) := by
-  refine (congrArg Machine.closeEval (execMachine_handle_inr (fkeGroup F gen).toProtocol (dhSim F)
-    κ C (.inr (.inr a)) (sim, ke))).trans ?_
-  erw [Machine.closeEval_map]
-  change PMF.map _ (Machine.closeEval
-    ((corruptRouter C ((fkeGroup F gen).toProtocol κ C)).runFrom
-      (liftNet (queryNet (NetQ := KeGroupNetQ) (NetR := KeGroupNetR F) (.inr .status) >>=
-        fun _ => _)) ke)) = _
-  erw [runFrom_liftNet_bind_of_pure _ _ (runFrom_fke_status F gen κ C ke)]
-  erw [Machine.closeEval_runFrom_liftRightProgram_sample_bind, PMF.map_bind]
+  dsimp only [dhIdealMachine]
+  erw [execMachine_handle_inr]
+  dsimp only [dhSim, StateT.run]
+  uc_norm [liftNet, queryNet]
+  erw [fkeRouter_handle_backdoor]
+  change (Machine.closeEval (pure ((Sum.inr ke.toStatus : KeGroupNetR F),
+    (ke : (corruptRouter C ((fkeGroup F gen).toProtocol κ C)).State)))).bind _ = _
+  uc_norm
+  rw [← PMF.bind_pure_comp]
   refine congrArg (PMF.bind _) (funext fun e => ?_)
-  change PMF.map _ (Machine.closeEval
-    ((corruptRouter C ((fkeGroup F gen).toProtocol κ C)).runFrom
-      (liftNet (dhCallBackdoors F _ >>= fun _ => _)) ke)) = _
-  erw [runFrom_liftNet_bind_of_pure _ _ (runFrom_dhCallBackdoors F gen κ C _ ke)]
-  exact PMF.pure_map _ _
+  dsimp only
+  erw [runFrom_dhCallBackdoors F gen κ C _ ke]
+  uc_norm
 
 /-! ### Shared support and monotonicity helpers -/
 
@@ -681,31 +630,21 @@ private theorem dhCorrupted_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ
         (fun s₁ => Machine.closeEval (((dhRealMachine F gen κ C).handle q).run s₁)) =
       (Machine.closeEval (((dhIdealMachine F gen κ C).handle q).run (sim, ke))).bind
         fun y => (dhCorruptedKernel F κ C y.2).map fun s₁ => (y.1, s₁) := by
-  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨⟨⟩ | a⟩⟩
+  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨u | a⟩⟩
   · by_cases hi : i ∈ C
-    · have hR : ∀ s₁ : DhState F × DuplexState,
-          Machine.closeEval (((dhRealMachine F gen κ C).handle (.inl (i, x))).run s₁) =
-            PMF.pure (none, s₁) := fun s₁ => by
-        rw [corruptRouter_handle_inl_of_mem C _ hi]; rfl
-      have hI :
-          Machine.closeEval (((dhIdealMachine F gen κ C).handle (.inl (i, x))).run (sim, ke)) =
-            PMF.pure (none, (sim, ke)) := by
-        rw [execMachine_handle_inl_of_mem _ _ _ _ hi]; rfl
-      erw [hI, PMF.pure_bind]
-      simp only [dhCorruptedKernel, PMF.bind_map, PMF.map_comp]
-      refine Probability.PMF.bind_congr_on_support _ _ _ fun e _ => hR _
+    · uc_norm [execMachine_handle_inl_of_mem _ _ _ _ hi, dhCorruptedKernel]
+      refine Probability.PMF.bind_congr_on_support _ _ _ fun e _ => ?_
+      uc_norm [corruptRouter_handle_inl_of_mem C _ hi]
     · cases x with
       | params =>
-        erw [dhIdealMachine_handle_inl_of_notMem _ _ _ _ hi, Machine.closeEval_pure, PMF.pure_bind]
-        simp only [dhCorruptedKernel, KeGroupState.input, PMF.bind_map, PMF.map_comp,
-          Function.comp_def]
+        uc_norm [dhIdealMachine_handle_inl_of_notMem _ _ _ _ hi, dhCorruptedKernel,
+          KeGroupState.input]
         refine Probability.PMF.bind_congr_on_support _ _ _ fun e _ => ?_
-        erw [dhRealMachine_handle_params _ _ _ _ hi, Machine.closeEval_pure]
-        rfl
+        erw [dhRealMachine_handle_params _ _ _ _ hi]
+        uc_norm
       | key =>
-        erw [dhIdealMachine_handle_inl_of_notMem _ _ _ _ hi, Machine.closeEval_pure, PMF.pure_bind]
         have hdesc : (KeGroupState.input i .key ke).2.desc = ke.desc := rfl
-        simp only [dhCorruptedKernel, PMF.bind_map, PMF.map_comp, Function.comp_def, hdesc]
+        uc_norm [dhIdealMachine_handle_inl_of_notMem _ _ _ _ hi, dhCorruptedKernel, hdesc]
         refine Probability.PMF.bind_congr_on_support _ _ _ fun e he => ?_
         erw [dhRealMachine_handle_key _ _ _ _ hi, Machine.closeEval_pure]
         apply congrArg PMF.pure
@@ -755,24 +694,15 @@ private theorem dhCorrupted_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ
     simp only [dhCorruptedKernel, PMF.bind_map, PMF.map_comp, Function.comp_def]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun e _ => ?_
     erw [dhRealMachine_handle_inr_inl, Machine.closeEval_pure]; rfl
-  · erw [dhIdealMachine_handle_net_params, Machine.closeEval_pure, PMF.pure_bind]
-    simp only [dhCorruptedKernel, PMF.bind_map, PMF.map_comp, Function.comp_def]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun e _ => ?_
-    erw [dhRealMachine_handle_net_params, Machine.closeEval_pure]; rfl
-  · erw [dhIdealMachine_handle_net_duplex, dhCorruptedKernel, PMF.bind_map, PMF.bind_map]
-    dsimp only [Function.comp_def]
+  · cases u
+    rw [dhIdealMachine_handle_net_params]
+    uc_norm [dhCorruptedKernel]
+  · rw [dhIdealMachine_handle_net_duplex]
+    uc_norm [dhCorruptedKernel]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun e he => ?_
     obtain ⟨hl0, hl1⟩ := mem_support_dhResolveExps he
-    erw [dhRealMachine_handle_net_duplex, Machine.closeEval_pure]
-    change
-      (let step := DuplexState.routed (fun _ _ => true) C a (toRealState F κ C e sim ke).2
-       PMF.pure ((Sum.inr (Sum.inr step.1) : DhRealR F),
-         ((toRealState F κ C e sim ke).1, step.2))) =
-      (let step := dhIdealDuplexStep F κ C a e sim ke
-       (dhCorruptedKernel F κ C step.2).map fun s₁ =>
-         ((Sum.inr (Sum.inr step.1) : DhRealR F), s₁))
-    dsimp only [dhIdealDuplexStep]
-    rw [syncAuth_eq_realAuth hinv he]
+    erw [dhRealMachine_handle_net_duplex]
+    uc_norm [dhIdealDuplexStep, syncAuth_eq_realAuth hinv he]
     set auth₁ := (toRealState F κ C e sim ke).2
     set d' := (DuplexState.routed (fun _ _ => true) C a auth₁).2
     set ke' := (dhFlushBackdoor F C ke.desc e d').foldl
@@ -781,9 +711,7 @@ private theorem dhCorrupted_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ
         ke'.desc = ke.desc ∧ ke'.ke.external = ke.ke.external ∧
           ke'.ke.req0 = ke.ke.req0 ∧ ke'.ke.req1 = ke.ke.req1 :=
       foldl_backdoor_preserves (dhFlushBackdoor F C ke.desc e d') ke
-    have hres : dhResolveExps F κ ke'.desc (some e) = pure e := by
-      rw [hdesc']; exact dhResolveExps_some_eq hl0 hl1
-    erw [dhCorruptedKernel, hres, ProbComp.eval_pure, PMF.pure_map, PMF.pure_map]
+    uc_norm [dhCorruptedKernel, hdesc', dhResolveExps_some_eq hl0 hl1]
     apply congrArg PMF.pure
     refine Prod.ext rfl (Prod.ext ?_ ?_)
     · simp only [toRealState, hdesc', hreq0', hreq1']
@@ -890,13 +818,10 @@ private theorem eval_exec_dh_dummy_eq_of_nonempty (F : DecodablePrimeOrderGroupF
     (fun q (s : DhSimState × KeGroupState F) hs => dhCorrupted_step F gen κ hC q s.1 s.2 hs)
     (fun q (s : DhSimState × KeGroupState F) hs y hy =>
       dhCorrupted_keep F gen κ hC q s.1 s.2 hs y hy) ?_ ?_ (Z κ aux)
-  · change ((fauthDuplex fun _ _ => true).init κ C >>= fun d =>
-      (dhProtocol F gen κ C).init >>= fun p => pure (p, d)).eval =
-      (((fkeGroup F gen).init κ C >>= fun ke =>
-        (dhSim F κ C).init >>= fun sim => pure (sim, ke)).eval).bind (dhCorruptedKernel F κ C)
-    simp only [fauthDuplex, dhProtocol, fkeGroup, dhSim, hne, ↓reduceIte, dhCorruptedKernel,
-      dhResolveExps, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind,
-      PMF.map_bind, PMF.pure_map]
+  · uc_norm [dhRealMachine, dhIdealMachine, corruptRouter, execMachine, dhReal, compose,
+      Machine.comp, hybridWrap, liftAdversary, Machine.liftRight, fauthDuplex, dhProtocol,
+      fkeGroup, dhSim, IdealFunctionality.toProtocol, hne, ↓reduceIte, dhCorruptedKernel,
+      dhResolveExps]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun d _ => ?_
     refine Probability.PMF.bind_congr_on_support _ _ _ fun x0 _ => ?_
     refine Probability.PMF.bind_congr_on_support _ _ _ fun x1 _ => ?_

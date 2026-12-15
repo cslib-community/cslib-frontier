@@ -15,7 +15,9 @@ from scripts.ci import select_checks
 class SelectionTests(unittest.TestCase):
     def test_event_and_paths(self):
         classify = select_checks.classify
-        for path in ("policy/review.md", "results/arora-barak.md", "ROADMAP.md"):
+        for path in ("policy/review.md", "results/arora-barak.md", "ROADMAP.md",
+                     "CslibFrontier/Crypto/AGENTS.md",
+                     "CslibFrontier/Crypto/Protocols/UC/AGENTS.md"):
             self.assertEqual(classify("pull_request", [path]), (False, False, False))
             self.assertEqual(classify("merge_group", [path]), (True, False, False))
         for path in ("CslibFrontier/Algorithms/Example.lean", "CslibFrontierTests/A.lean",
@@ -36,9 +38,19 @@ class SelectionTests(unittest.TestCase):
                      "manual/data/build_latex.py", "manual/data/notes.md",
                      "manual/workflows/data/models-excerpts.json",
                      "guide/Guide/Example.lean", ".github/workflows/lean_action_ci.yml",
-                     "policy/nested/unknown.md"):
+                     "policy/nested/unknown.md",
+                     "CslibFrontier/AGENTS.md",
+                     "CslibFrontier/Crypto/notes.md",
+                     "CslibFrontier/../AGENTS.md"):
             self.assertEqual(classify("pull_request", ["README.md", path]), (True, True, True))
             self.assertEqual(classify("merge_group", ["README.md", path]), (True, True, True))
+        for path in ("CslibFrontier/Crypto/AGENTS.md",
+                     "CslibFrontier/Crypto/Protocols/UC/AGENTS.md"):
+            self.assertTrue(select_checks.is_subtree_agents_md(path))
+        for path in ("AGENTS.md", "policy/AGENTS.md", "roadmap/x/AGENTS.md",
+                     "CslibFrontier/AGENTS.md", "CslibFrontier/bad-dir/AGENTS.md",
+                     "CslibFrontier/Crypto/notes.md", "CslibFrontier/../AGENTS.md"):
+            self.assertFalse(select_checks.is_subtree_agents_md(path))
         for event in ("push", "workflow_dispatch", "other"):
             self.assertEqual(classify(event, ["README.md"]), (True, True, True))
         self.assertEqual(classify("pull_request", []), (True, True, True))

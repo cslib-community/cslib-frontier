@@ -30,10 +30,11 @@ If `K - σ² I` is not positive semidefinite, the test accepts with probability 
 `β = √(q e^{1-q})^m` (`Cslib.Probability.measureReal_floorAccept_le`). The proof looks at one
 direction only: some `v` has `vᵀ K v < σ² ‖v‖²`, the projections `⟪v, x_i⟫` are independent
 `𝓝(0, vᵀ K v)`, and acceptance forces their sum of squares to exceed `m q σ² ‖v‖²`, a chi-squared
-upper tail. The Chernoff bound for that tail
-(`Cslib.Probability.measureReal_le_sum_sq_le`) is proved here from the moment generating
-function of `Z²` (`ProbabilityTheory.integral_exp_mul_sq_gaussianReal`), with the exponent
-`λ = (1 - 1/q) / (2 σ²)`. No union bound over directions is needed, and `K` may be correlated.
+upper tail. The Chernoff bound for that tail,
+`P(Σ_{i<m} Z_i² ≥ m q s) ≤ √(q e^{1-q})^m` for `Z_i ~ 𝓝(0, w)` with `w ≤ s`, is a private lemma
+here, proved from the moment generating function of `Z²`
+(`ProbabilityTheory.integral_exp_mul_sq_gaussianReal`) with the exponent `λ = (1 - 1/q) / (2 s)`.
+No union bound over directions is needed, and `K` may be correlated.
 
 Composition (`Cslib.Probability.abs_measureReal_floorAccept_prod_sub_le`): traces are released
 only when the test passes, the test record is independent of the secret and of the attack traces,
@@ -56,8 +57,6 @@ component is covered by the floor bound.
 
 ## Main results
 
-* `Cslib.Probability.measureReal_le_sum_sq_le`: the chi-squared upper tail
-  `P(Σ_{i<m} Z_i² ≥ m q s) ≤ √(q e^{1-q})^m` for `Z_i ~ 𝓝(0, w)`, `w ≤ s`, `q ≥ 1`.
 * `Cslib.Probability.measureReal_floorAccept_le`: noise below the floor passes with probability at
   most `√(q e^{1-q})^m`.
 * `Cslib.Probability.abs_measureReal_prod_inter_sub_le`: gating a record on an independent test.
@@ -77,7 +76,7 @@ open scoped ENNReal NNReal
 /-- **Chi-squared upper tail.** For `m` independent `Z_i ~ 𝓝(0, w)` with `w ≤ s`, `0 < s` and
 `1 ≤ q`, the sum of squares reaches `m q s` with probability at most `√(q e^{1-q})^m`. Chernoff
 bound with `λ = (1 - 1/q) / (2 s)` and `𝔼 e^{λ Z²} = (1 - 2 λ w)^{-1/2} ≤ √q`. -/
-theorem measureReal_le_sum_sq_le {m : ℕ} {w : ℝ≥0} {q s : ℝ} (hq : 1 ≤ q) (hs : 0 < s)
+private theorem measureReal_le_sum_sq_le {m : ℕ} {w : ℝ≥0} {q s : ℝ} (hq : 1 ≤ q) (hs : 0 < s)
     (hw : (w : ℝ) ≤ s) :
     (Measure.pi fun _ : Fin m => gaussianReal 0 w).real {z | m * q * s ≤ ∑ i, z i ^ 2} ≤
       √(q * exp (1 - q)) ^ m := by
@@ -138,9 +137,10 @@ theorem measurableSet_floorAccept {m d : ℕ} (q σsq : ℝ) :
 
 /-- **Noise below the floor rarely passes.** If `m` independent noise-only records are Gaussian
 with mean `0` and covariance `K`, and `K - σ² I` is not positive semidefinite, the floor test with
-margin `q ≥ 1` accepts with probability at most `√(q e^{1-q})^m`. -/
+margin `q ≥ 1` accepts with probability at most `√(q e^{1-q})^m`. (The two hypotheses force
+`σ² > 0`: otherwise `K - σ² I = K + (-σ²) I` is positive semidefinite.) -/
 theorem measureReal_floorAccept_le {m d : ℕ} {K : Matrix (Fin d) (Fin d) ℝ} (hK : K.PosSemidef)
-    {q σsq : ℝ} (hq : 1 ≤ q) (hσ : 0 < σsq) (hbad : ¬(K - σsq • 1).PosSemidef) :
+    {q σsq : ℝ} (hq : 1 ≤ q) (hbad : ¬(K - σsq • 1).PosSemidef) :
     (Measure.pi fun _ : Fin m => (multivariateGaussian 0 K).map ofLp).real
         (floorAccept q σsq) ≤ √(q * exp (1 - q)) ^ m := by
   obtain ⟨v, hv⟩ : ∃ v : Fin d → ℝ, v ⬝ᵥ K *ᵥ v < σsq * (v ⬝ᵥ v) := by
@@ -149,7 +149,6 @@ theorem measureReal_floorAccept_le {m d : ℕ} {K : Matrix (Fin d) (Fin d) ℝ} 
       (hK.isHermitian.sub (isHermitian_one.smul (IsSelfAdjoint.all σsq))) fun x => ?_)
     simpa [sub_mulVec, smul_mulVec, dotProduct_sub, dotProduct_smul] using h x
   have hKv : 0 ≤ v ⬝ᵥ K *ᵥ v := by simpa using hK.dotProduct_mulVec_nonneg v
-  have hn : 0 < v ⬝ᵥ v := pos_of_mul_pos_right (hKv.trans_lt hv) hσ.le
   set w := (v ⬝ᵥ K *ᵥ v).toNNReal
   have hw : (w : ℝ) = v ⬝ᵥ K *ᵥ v := Real.coe_toNNReal _ hKv
   let p : (Fin m → Fin d → ℝ) → Fin m → ℝ := fun x i => v ⬝ᵥ x i
@@ -167,7 +166,7 @@ theorem measureReal_floorAccept_le {m d : ℕ} {K : Matrix (Fin d) (Fin d) ℝ} 
     fun x hx => by simpa [p, mul_assoc] using hx v
   refine (measureReal_mono hset).trans ?_
   rw [← map_measureReal_apply hp (measurableSet_le measurable_const (by fun_prop)), hlaw]
-  exact measureReal_le_sum_sq_le hq (mul_pos hσ hn) (hw ▸ hv.le)
+  exact measureReal_le_sum_sq_le hq (hKv.trans_lt hv) (hw ▸ hv.le)
 
 /-- Gating a record on an independent test, for a measurable test and a measurable event. -/
 private theorem abs_measureReal_prod_inter_sub_le_of_measurableSet {T R : Type*}
@@ -202,11 +201,8 @@ private theorem abs_measureReal_prod_inter_sub_le_of_measurableSet {T R : Type*}
   · exact ((hint μ₀).sub (hint μ₁)).abs.integrableOn
   · intro t _
     refine le_min (hε _ (measurable_prodMk_left hB)) ?_
-    rw [abs_sub_le_iff]
-    constructor <;> linarith [measureReal_le_one (μ := μ₀) (s := Prod.mk t ⁻¹' B),
-      measureReal_le_one (μ := μ₁) (s := Prod.mk t ⁻¹' B),
-      measureReal_nonneg (μ := μ₀) (s := Prod.mk t ⁻¹' B),
-      measureReal_nonneg (μ := μ₁) (s := Prod.mk t ⁻¹' B)]
+    exact abs_sub_le_of_nonneg_of_le measureReal_nonneg measureReal_le_one measureReal_nonneg
+      measureReal_le_one
 
 /-- **Gating a record on an independent test.** Let a test record `t ~ τ` be independent of the
 secret and of the attacker's record `r ~ μ_b`, and release `(t, r)` only when `t ∈ Acc`. If every
@@ -238,11 +234,11 @@ theorem abs_measureReal_prod_inter_sub_le {T R : Type*} [MeasurableSpace T] [Mea
 /-- **A measured floor gates any attack law.** Before the attack, `m` noise-only records of the
 board are Gaussian with mean `0` and covariance `K`, independent of the secret and of the attack
 record, and the attack record (law `μ_b`) is released only if the floor test with margin `q ≥ 1`
-and level `σ² > 0` accepts. If every measurable event of the attack record has advantage at most
+and level `σ²` accepts. If every measurable event of the attack record has advantage at most
 `ε` whenever `K ⪰ σ² I`, then every event of the released record has advantage at most
 `max ε (√(q e^{1-q})^m)`. -/
 theorem abs_measureReal_floorAccept_prod_sub_le_of_posSemidef {m d : ℕ}
-    {K : Matrix (Fin d) (Fin d) ℝ} (hK : K.PosSemidef) {q σsq : ℝ} (hq : 1 ≤ q) (hσ : 0 < σsq)
+    {K : Matrix (Fin d) (Fin d) ℝ} (hK : K.PosSemidef) {q σsq : ℝ} (hq : 1 ≤ q)
     {R : Type*} [MeasurableSpace R] (μ₀ μ₁ : Measure R) [IsProbabilityMeasure μ₀]
     [IsProbabilityMeasure μ₁] {ε : ℝ}
     (hε : (K - σsq • 1).PosSemidef → ∀ A, MeasurableSet A → |μ₀.real A - μ₁.real A| ≤ ε)
@@ -264,7 +260,7 @@ theorem abs_measureReal_floorAccept_prod_sub_le_of_posSemidef {m d : ℕ}
       fun μ _ => (measureReal_mono inter_subset_right).trans_eq
         (by rw [measureReal_prod_prod, probReal_univ, mul_one])
     exact le_max_of_le_right ((abs_sub_le_of_nonneg_of_le measureReal_nonneg (hle _)
-      measureReal_nonneg (hle _)).trans (measureReal_floorAccept_le hK hq hσ hgood))
+      measureReal_nonneg (hle _)).trans (measureReal_floorAccept_le hK hq hgood))
 
 /-- **A measured floor bounds the advantage.** Before the attack, `m` noise-only records of the
 board are Gaussian with mean `0` and covariance `K`, independent of the secret and of the attack
@@ -286,8 +282,68 @@ theorem abs_measureReal_floorAccept_prod_sub_le {m N d : ℕ} {K : Matrix (Fin d
           (Measure.pi fun j => (multivariateGaussian (toLp 2 (s₁ j)) (K' j)).map ofLp)).real
           (B ∩ floorAccept q σsq ×ˢ univ)| ≤
       max √(N * a ^ 2 / (4 * σsq)) (√(q * exp (1 - q)) ^ m) :=
-  abs_measureReal_floorAccept_prod_sub_le_of_posSemidef hK hq hσ _ _ (fun hgood _ _ =>
+  abs_measureReal_floorAccept_prod_sub_le_of_posSemidef hK hq _ _ (fun hgood _ _ =>
     abs_measureReal_pi_multivariateGaussian_sub_le hσ
       (fun j => by simpa using (hstat j).add hgood) hs) B
+
+/-!
+## Examples
+
+Two samples per trace with noise covariance `K = [[2, 1], [1, 2]]` (eigenvalues `1` and `3`), the
+same on the test bench and in the attack. The floor test asks for `σ² = 1` with margin `q = 3` on
+`4` noise-only records, so noise below the floor passes with probability at most
+`(3 e⁻²)² ≤ 1/4`. With `25` attack traces whose means differ by at most `1/10` per trace, every
+event of the released record has advantage at most `1/4`.
+-/
+
+/-- Four records with sample second-moment matrix `16 I` pass the test at `q = 3`, `σ² = 1`
+(threshold `12 I`). -/
+private example : ![![4, 0], ![0, 4], 0, 0] ∈ floorAccept (m := 4) (d := 2) 3 1 := by
+  rw [mem_floorAccept]
+  intro v
+  simp [Fin.sum_univ_succ, dotProduct]
+  nlinarith [sq_nonneg (v 0), sq_nonneg (v 1)]
+
+/-- Records that vanish along the second coordinate fail the test, whatever their size along the
+first: the direction `v = (0, 1)` sees no noise. -/
+private example : ![![4, 0], 0, 0, 0] ∉ floorAccept (m := 4) (d := 2) 3 1 := by
+  rw [mem_floorAccept]
+  intro h
+  have := h ![0, 1]
+  norm_num [Fin.sum_univ_succ, dotProduct] at this
+
+/-- Four noise-only test records gate `25` attack traces: advantage at most `1/4`. -/
+private example {s₀ s₁ : Fin 25 → Fin 2 → ℝ} (hs : ∀ j, ∑ k, (s₀ j k - s₁ j k) ^ 2 ≤ (1 / 10) ^ 2)
+    (B : Set ((Fin 4 → Fin 2 → ℝ) × (Fin 25 → Fin 2 → ℝ))) :
+    |((Measure.pi fun _ : Fin 4 => (multivariateGaussian 0 !![2, 1; 1, 2]).map ofLp).prod
+          (Measure.pi fun j => (multivariateGaussian (toLp 2 (s₀ j)) !![2, 1; 1, 2]).map ofLp)).real
+          (B ∩ floorAccept 3 1 ×ˢ univ) -
+        ((Measure.pi fun _ : Fin 4 => (multivariateGaussian 0 !![2, 1; 1, 2]).map ofLp).prod
+          (Measure.pi fun j => (multivariateGaussian (toLp 2 (s₁ j)) !![2, 1; 1, 2]).map ofLp)).real
+          (B ∩ floorAccept 3 1 ×ˢ univ)| ≤
+      1 / 4 := by
+  -- `K - I` is the outer product of `(1, 1)` with itself.
+  have hK : (!![2, 1; 1, 2] : Matrix (Fin 2) (Fin 2) ℝ).PosSemidef := by
+    have h : (!![2, 1; 1, 2] : Matrix (Fin 2) (Fin 2) ℝ) =
+        vecMulVec ![1, 1] (star ![1, 1]) + 1 := by
+      ext i j
+      fin_cases i <;> fin_cases j <;> norm_num [vecMulVec]
+    rw [h]
+    exact (posSemidef_vecMulVec_self_star _).add PosSemidef.one
+  -- `3 e⁻² ≤ 1/2`, from `e ≥ 1 + 1 + 1/2`.
+  have he : 3 * Real.exp (1 - 3) ≤ 1 / 2 := by
+    have h1 := Real.quadratic_le_exp_of_nonneg (x := 1) zero_le_one
+    have h2 : Real.exp 2 = Real.exp 1 ^ 2 := by rw [← Real.exp_natCast_mul]; norm_num
+    rw [show (1 : ℝ) - 3 = -2 by norm_num, Real.exp_neg, h2, ← div_eq_mul_inv,
+      div_le_iff₀ (by positivity)]
+    nlinarith
+  refine (abs_measureReal_floorAccept_prod_sub_le hK (fun _ => by rw [sub_self]; exact .zero)
+    (by norm_num) one_pos hs B).trans (max_le ?_ ?_)
+  · rw [show ((25 : ℕ) : ℝ) * (1 / 10) ^ 2 / (4 * 1) = (1 / 4) ^ 2 by norm_num]
+    exact (Real.sqrt_sq (by norm_num)).le
+  · have h0 : 0 ≤ 3 * Real.exp (1 - 3) := by positivity
+    rw [show (4 : ℕ) = 2 * 2 from rfl, pow_mul, Real.sq_sqrt h0]
+    calc (3 * Real.exp (1 - 3)) ^ 2 ≤ (1 / 2) ^ 2 := pow_le_pow_left₀ h0 he 2
+      _ = 1 / 4 := by norm_num
 
 end Cslib.Probability

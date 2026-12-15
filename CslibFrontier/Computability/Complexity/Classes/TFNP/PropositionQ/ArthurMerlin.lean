@@ -91,12 +91,13 @@ private theorem PropositionQ'.exists_choice (hQ : PropositionQ' O) (hO : O ∈ P
           C₂ ((undelimit yw.1, dropDelimited yw.1), yw.2.tail)
     else yw.2.isEmpty
   have hS : (fun y w => Sb (y, w) = true) ∈ TFNPWithOracle O encBits := by
-    refine ⟨⟨⟨1 + L₁ + L₂, fun y w hw => ?_⟩, Sb, ?_, fun y w => Iff.rfl⟩, fun y => ?_⟩
+    refine ⟨mem_FNPWithOracle.2
+        ⟨⟨1 + L₁ + L₂, fun y w hw => ?_⟩, Sb, ?_, fun y w => Iff.rfl⟩, fun y => ?_⟩
     · have hx := Encoding.length_undelimit_le y
       have h1 := L₁.eval_mono hx
       have h2 := L₂.eval_mono hx
       simp only [Sb] at hw
-      simp only [encBits, Function.Embedding.refl_apply, Polynomial.eval_add,
+      simp only [encBits_apply, Polynomial.eval_add,
         Polynomial.eval_one]
       have := List.length_tail (l := w)
       split_ifs at hw with hr hb
@@ -171,7 +172,7 @@ theorem PropositionQ'.AM_inter_coAM_eq_BPP (hQ : PropositionQ' O) (hO : O ∈ P 
   refine ⟨N, D, hD, fun x => ⟨fun hx => ?_, fun hx => ?_⟩⟩
   · -- On members the answer is wrong only where `W₂` has an accepted reply.
     refine (BitString.mul_two_pow_le_mul_card_filter_take (K := N.eval x.length)
-      (by simp only [N, P₁, P₂, Polynomial.eval_add, encBits, Function.Embedding.refl_apply]; omega)
+      (by simp only [N, P₁, P₂, Polynomial.eval_add, encBits_apply]; omega)
       (fun u => ∀ y : Fin ((2 * 1 * q₂).eval x.length) → Bool, W₂ (x, u ++ List.ofFn y) = false)
       ((h₂.arthurMerlinRepeat_one_perfect x).2 (by simpa using hx))).trans
       (Nat.mul_le_mul_left _ (card_le_card fun r hr => ?_))
@@ -180,12 +181,12 @@ theorem PropositionQ'.AM_inter_coAM_eq_BPP (hQ : PropositionQ' O) (hO : O ∈ P 
     by_contra hD'
     obtain ⟨m, hm, hW⟩ := (hDC x _ List.length_ofFn).2 (by simpa using hD')
     have hy := hr (BitString.ofList _ m)
-    simp only [encBits, Function.Embedding.refl_apply] at hy hm
+    simp only [encBits_apply] at hy hm
     rw [BitString.ofFn_ofList hm] at hy
     exact absurd (hy.symm.trans hW) Bool.false_ne_true
   · -- On non-members the answer is wrong only where `W₁` has an accepted reply.
     refine (BitString.mul_two_pow_le_mul_card_filter_take (K := N.eval x.length)
-      (by simp only [N, P₁, P₂, Polynomial.eval_add, encBits, Function.Embedding.refl_apply]; omega)
+      (by simp only [N, P₁, P₂, Polynomial.eval_add, encBits_apply]; omega)
       (fun u => ∀ y : Fin ((2 * 1 * q₁).eval x.length) → Bool, W₁ (x, u ++ List.ofFn y) = false)
       ((h₁.arthurMerlinRepeat_one_perfect x).2 hx)).trans
       (Nat.mul_le_mul_left _ (card_le_card fun r hr => ?_))
@@ -194,7 +195,7 @@ theorem PropositionQ'.AM_inter_coAM_eq_BPP (hQ : PropositionQ' O) (hO : O ∈ P 
     by_contra hD'
     obtain ⟨m, hm, hW⟩ := (hDC x _ List.length_ofFn).1 (by simpa using hD')
     have hy := hr (BitString.ofList _ m)
-    simp only [encBits, Function.Embedding.refl_apply] at hy hm
+    simp only [encBits_apply] at hy hm
     rw [BitString.ofFn_ofList hm] at hy
     exact absurd (hy.symm.trans hW) Bool.false_ne_true
 
@@ -205,7 +206,8 @@ theorem PropositionQ'.NP_inter_coAM_eq_RP (hQ : PropositionQ' O) (hO : O ∈ P e
   classical
   refine Set.Subset.antisymm ?_ fun L hL =>
     ⟨RP_subset_NP hL, BPP_subset_AM (compl_mem_BPP (RP_subset_BPP hL))⟩
-  rintro L ⟨⟨pw, VW, hVW, hLW⟩, hL'⟩
+  rintro L ⟨hLNP, hL'⟩
+  obtain ⟨pw, VW, hVW, hLW⟩ := mem_NP.1 hLNP
   obtain ⟨p₂, q₂, V₂, hV₂, h₂⟩ := AM_subset_AMOne hL'
   let W₂ := arthurMerlinRepeat encBits 1 p₂ q₂ V₂
   have hW₂ : ComputableInPolyTime W₂ (encProd encBits encBits) encBool :=
@@ -228,7 +230,7 @@ theorem PropositionQ'.NP_inter_coAM_eq_RP (hQ : PropositionQ' O) (hO : O ∈ P e
         Bool => D (x, List.ofFn r) = true) fun r hr => ?_))
     · change 2 ^ N.eval x.length ≤ 2 * acceptCount D x (N.eval x.length)
       unfold acceptCount
-      simp only [encBits, Function.Embedding.refl_apply, N] at hcount ⊢
+      simp only [encBits_apply, N] at hcount ⊢
       omega
     · obtain ⟨-, hr⟩ := Finset.mem_filter.1 hr
       rw [Finset.mem_filter]

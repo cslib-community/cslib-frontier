@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 public import CslibFrontier.Computability.Circuit.Arithmetic.SubstMatrix
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.BranchingProgramDeterminant
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.GrenetPermanent
 import CslibFrontier.Tactic.FinIndex
 
 /-!

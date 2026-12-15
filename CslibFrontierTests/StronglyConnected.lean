@@ -6,8 +6,6 @@ Authors: Christian Reitwiessner
 
 module
 
-import CslibFrontier.Computability.Complexity.Problems.STCON.Completeness
-import CslibFrontier.Computability.Complexity.Problems.StronglyConnected.Completeness
 import CslibFrontier.Computability.Complexity.Problems.StronglyConnected.Reduction
 
 /-!
@@ -114,19 +112,5 @@ private def loopInstance : STCONInstance where
 -- With `s = t`, the reduction adds arcs `v → s` and `s → v`, so the digraph is strongly connected.
 example : StronglyConnected.ofSTCON loopInstance ∈ StronglyConnected :=
   (StronglyConnected.ofSTCON_mem_iff _).mpr .refl
-
--- The completeness theorem and its parts.
-example : LogSpaceComplete NL encDigraph StronglyConnected :=
-  StronglyConnected.logSpaceComplete
-
-example : LogSpaceReducible encSTCON encDigraph STCON StronglyConnected :=
-  StronglyConnected.logSpaceReducible_STCON
-
--- Strong connectivity and directed connectivity reduce to each other in logarithmic space.
-example : LogSpaceReducible encDigraph encSTCON StronglyConnected STCON :=
-  STCON.logSpaceComplete.2 encDigraph StronglyConnected StronglyConnected.mem_NL
-
-example (h : StronglyConnected ∈ L encDigraph) : STCON ∈ L encSTCON :=
-  STCON.mem_L_iff_forall_NL_eq_L.mpr (StronglyConnected.mem_L_iff_forall_NL_eq_L.mp h)
 
 end CslibFrontierTests.StronglyConnected

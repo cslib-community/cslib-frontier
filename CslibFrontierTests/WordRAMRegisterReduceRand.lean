@@ -23,8 +23,7 @@ public section
 
 namespace WordRAMRegisterReduceRandTests
 
-open Cslib Cslib.WordRAM Cslib.WordRAM.FourRussians Cslib.WordRAM.Resizable
-  Cslib.WordRAM.RegisterReduce
+open Cslib Cslib.WordRAM Cslib.WordRAM.FourRussians Cslib.WordRAM.RegisterReduce
 open scoped ENNReal
 
 /-- A `5`-register randomized structured program drawing uniformly from `{0, …, 3}` into register

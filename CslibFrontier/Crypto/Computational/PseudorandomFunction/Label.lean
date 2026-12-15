@@ -143,7 +143,8 @@ end PRF
 /-- The reduction's answer to one request of a label distinguisher run at parameter `m - 1`: an
 `(m - 1)`-bit tweak `t` is answered by the first `m` bits of the reply to `0 ‖ t` followed by the
 first bit of the reply to `1 ‖ t`; any other request by the empty word, without a query. -/
-private def labelHandler (m : ℕ) (request : Unit × List Bool) : WordOracleComp Unit (List Bool) :=
+private def labelHandler (m : ℕ) (request : Unit × List Bool) : FunctionOracleComp Unit
+    (List Bool) :=
   if request.2.length + 1 = m then do
     let value ← List.take m <$> ProbOracleComp.query ((), false :: request.2)
     (value ++ ·) <$> (List.take 1 <$> ProbOracleComp.query ((), true :: request.2))
@@ -157,6 +158,33 @@ def labelReduction (W : OracleDistinguisher) : OracleDistinguisher :=
   fun m _ => ProbOracleComp.simulate (labelHandler m) (W (m - 1) [])
 
 /-! ### Efficiency -/
+
+/-- Every execution of `labelReduction W m aux` makes at most `2 * q` external oracle queries
+whenever `W (m - 1) []` makes at most `q` queries. -/
+theorem isQueryBounded_labelReduction (W : OracleDistinguisher) (m q : ℕ) (aux : List Bool)
+    (hW : (W (m - 1) []).IsQueryBounded q) :
+    (labelReduction W m aux).IsQueryBounded (2 * q) := by
+  have h2 : OracleComp.IsCostBounded (Sum.elim (fun _ : ℕ => 0) (fun _ : Unit × List Bool => 2))
+      (W (m - 1) []) (2 * q) := by
+    simpa [Nat.two_mul] using
+      (hW.add hW).of_le fun x => by cases x <;> simp
+  refine ProbOracleComp.isCostBounded_simulate (cost := fun _ => 2) (cost' := fun _ => 1)
+    (fun req => ?_) h2
+  unfold labelHandler
+  split_ifs
+  · refine OracleComp.IsCostBounded.bind (n := 1) (m := 1)
+      ((OracleComp.isCostBounded_map_iff (cost := Sum.elim (fun _ => 0) (fun _ => 1))
+        (List.take m)
+        (ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), false :: req.2))
+        1).mpr (ProbOracleComp.isCostBounded_query (fun _ => 1) _))
+      fun value => ?_
+    exact (OracleComp.isCostBounded_map_iff (cost := Sum.elim (fun _ => 0) (fun _ => 1))
+      (value ++ ·) _ 1).mpr
+      ((OracleComp.isCostBounded_map_iff (cost := Sum.elim (fun _ => 0) (fun _ => 1))
+        (List.take 1)
+        (ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), true :: req.2))
+        1).mpr (ProbOracleComp.isCostBounded_query (fun _ => 1) _))
+  · exact OracleComp.IsCostBounded.pure [] 2
 
 /-- **Efficiency of the reduction.** For every uniform strict oracle-PPT label distinguisher `W`,
 `labelReduction W` is uniform strict oracle PPT. -/
@@ -178,7 +206,7 @@ private theorem run_adapt_labelReduction (W : OracleDistinguisher) (n : ℕ)
         (fun x => pure (f x)) =
       (ProbOracleComp.simulate PRF.labelQuery ((labelCodec n).adapt (W n []))).run
         (fun x => pure (f x)) := by
-  simp only [labelReduction, OracleCodec.run_adapt, wordOracle_bitString,
+  simp only [labelReduction, OracleCodec.run_adapt, functionOracle_bitString,
     ProbOracleComp.run_simulate, PRF.run_labelQuery, Nat.add_sub_cancel]
   congr 1
   funext ⟨⟨⟩, word⟩
@@ -193,9 +221,9 @@ private theorem run_adapt_labelReduction (W : OracleDistinguisher) (n : ℕ)
     simp only [labelHandler, ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_map,
       ProbOracleComp.run_query, hvalue, map_pure, pure_bind, List.take_of_length_le
         (List.length_ofFn (f := f (Fin.cons false (BitString.ofList n word)))).le,
-      labelCodec, OracleCodec.wordOracle, OracleCodec.bitString, hword, PRF.label]
+      labelCodec, OracleCodec.functionOracle, OracleCodec.bitString, hword, PRF.label]
     simp [List.ofFn_succ]
-  · simp [labelHandler, labelCodec, OracleCodec.wordOracle, OracleCodec.bitString, hword]
+  · simp [labelHandler, labelCodec, OracleCodec.functionOracle, OracleCodec.bitString, hword]
 
 /-- **The reduction's advantage is the label advantage.** For a length-preserving family, the word
 PRF advantage of `labelReduction W` at parameter `n + 1` is the finite PRF advantage of the label

@@ -324,7 +324,8 @@ theorem one_sub_exp_le_iid_coin_strictMajority {p : I} (hp : 1 / 2 ≤ (p : ℝ)
     · have hp0 : 0 ≤ (p : ℝ) := p.property.1
       have h1p0 : 0 ≤ 1 - (p : ℝ) := sub_nonneg.mpr p.property.2
       positivity
-  have hhoeff := Cslib.sum_filter_le_mul_sub_choose_mul_pow_le n p.property.1 p.property.2 ht0
+  have hhoeff := Cslib.sum_filter_le_mul_sub_choose_mul_pow_le n (Nat.pos_of_ne_zero hn)
+    p.property.1 p.property.2 ht0
   have hn_ne : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hn
   have hexp_eq : -2 * t ^ 2 / (n : ℝ) = -2 * (n : ℝ) * ((p : ℝ) - 1 / 2) ^ 2 := by
     dsimp only [t]

@@ -17,6 +17,7 @@ public import Mathlib.Data.List.MinMax
 public import Mathlib.Dynamics.PeriodicPts.Defs
 import CslibFrontier.Foundations.Combinatorics.FunctionalGraph
 import CslibFrontier.Foundations.Data.List.ArgMin
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -95,8 +96,9 @@ root, maximum or minimum weight, real weights. Section 2 reduces optimum spannin
 optimum branchings. Theorem 1, stated in Section 3, asserts a *good* (polynomially bounded)
 algorithm for optimum branchings; Section 4 gives the algorithm, which selects the best arc into
 each node and contracts cycles, and its proof. This module proves correctness and optimality of
-that cycle-contraction algorithm, specialised to rooted minimum-cost spanning arborescences. It
-does not prove the polynomial-time content of Theorem 1 (see Limitations). [ChuLiu1965] gives the
+that cycle-contraction algorithm, specialised to rooted minimum-cost spanning arborescences; the
+polynomial-time content of Theorem 1 and optimum branchings are in sibling modules (see
+Limitations). [ChuLiu1965] gives the
 same contraction algorithm for shortest arborescences (not inspected here). [Schrijver2003],
 Section 52.1 ("Finding a shortest r-arborescence"), is a textbook locator (from the table of
 contents; not inspected). The theorems here are for in-arborescences, with costs in any linearly
@@ -104,15 +106,17 @@ ordered additive commutative monoid; `edmondsOut_spec` is Edmonds' orientation.
 
 ## Limitations
 
-`edmonds` is executable but not efficient, and no running-time bound is proved. Each level of the
-recursion receives the contracted arcs and costs as closures over those of the previous level,
-without memoisation, so evaluating one contracted arc or cost re-evaluates the previous level many
-times, and the worst-case running time is exponential in the number of nested contractions. A
-polynomial version, such as the `O(n m)` bound, needs materialised per-level arc and cost tables;
-Tarjan's `O(m log n)` and the Gabow–Galil–Spencer–Tarjan `O(m + n log n)` implementations are not
-formalized either. Optimum
-branchings (forests of maximum weight, Edmonds' Theorem 1 itself) and the branching polytope
-(Edmonds' Theorem 2) are not treated.
+`edmonds` itself is executable but not efficient: each level of the recursion receives the
+contracted arcs and costs as closures over those of the previous level, without memoisation, so its
+worst-case running time is exponential in the number of nested contractions. Efficient versions
+live in sibling modules: `CslibFrontier.Algorithms.Lean.Arborescence.Table` materialises per-level
+tables and proves they return the same parent map (`edmondsTable_eq_edmonds`),
+`CslibFrontier.Algorithms.WordRAM.Arborescence` proves an `O(n³)` Word-RAM running time, and
+`CslibFrontier.Algorithms.Lean.Arborescence.PolyTime` proves multi-tape Turing-machine polynomial
+time (`P`) on binary integer weights. Optimum branchings (Edmonds' Theorem 1) are in
+`CslibFrontier.Algorithms.Lean.Arborescence.Branching`. Still open (#3526): Tarjan's
+`O(m log n)` and the Gabow–Galil–Spencer–Tarjan `O(m + n log n)` implementations, and the
+branching polytope (Edmonds' Theorem 2).
 
 ## References
 
@@ -433,14 +437,12 @@ theorem expandParent_spec (hfa : ∀ y ∈ C, a y (f y) = true) (hfC : ∀ y ∈
   -- every vertex of `C` reaches `q x0`
   have hR1 : ∀ y ∈ C, ∃ n, p^[n] y = q x0 := by
     intro y hy
-    have hex : ∃ n, f^[n] y = xs := hreach y hy xs hxsC
-    classical
+    obtain ⟨n, hny, hnmin⟩ := Nat.exists_least (hreach y hy xs hxsC)
     have hiC : ∀ i, f^[i] y ∈ C := fun i => Set.MapsTo.iterate (s := (C : Set V)) hfC i hy
-    refine ⟨Nat.find hex + 1, ?_⟩
+    refine ⟨n + 1, ?_⟩
     rw [Function.iterate_succ_apply', iterate_eq_of_agree (S := {z | z ∈ C ∧ z ≠ xs})
       (fun z hz => by rw [hpC z hz.1, ite_eq_right hz.2]) _
-      (fun i hi => ⟨hiC i, Nat.find_min hex hi⟩), Nat.find_spec hex, hpC xs hxsC,
-      ite_eq_left rfl]
+      (fun i hi => ⟨hiC i, hnmin i hi⟩), hny, hpC xs hxsC, ite_eq_left rfl]
   -- vertices outside `C` that reach `r` under `q` reach it under `p`
   have hR2 (n : ℕ) : ∀ u ∉ C, q^[n] u = r → ∃ m, p^[m] u = r := by
     induction n using Nat.twoStepInduction with
@@ -512,16 +514,16 @@ theorem exists_contract_le [IsOrderedAddMonoid β]
       parentCost (contractCost a c f C x0) r q ≤ parentCost c r t := by
   classical
   have hCr : ∀ y ∈ C, y ≠ r := fun y hy h => hrC (h ▸ hy)
-  have hexk : ∃ k, ∃ y ∈ C, t^[k] y = r := (ht.reach x0).imp fun _ hn => ⟨x0, hx0, hn⟩
-  obtain ⟨x, hxC, hxk⟩ := Nat.find_spec hexk
-  have hmin : ∀ j < Nat.find hexk, ∀ y ∈ C, t^[j] y ≠ r := fun j hj y hy h =>
-    Nat.find_min hexk hj ⟨y, hy, h⟩
+  obtain ⟨k, ⟨x, hxC, hxk⟩, hmin'⟩ :=
+    Nat.exists_least (P := fun k => ∃ x ∈ C, t^[k] x = r)
+      ((ht.reach x0).imp fun _ hn => ⟨x0, hx0, hn⟩)
+  have hmin : ∀ j < k, ∀ y ∈ C, t^[j] y ≠ r := fun j hj y hy h => hmin' j hj ⟨y, hy, h⟩
   -- below the least distance from `C` to `r`, `t`-paths to `r` avoid `C`
-  have havoid : ∀ w j, j < Nat.find hexk → t^[j] w = r → ∀ i ≤ j, t^[i] w ∉ C := by
+  have havoid : ∀ w j, j < k → t^[j] w = r → ∀ i ≤ j, t^[i] w ∉ C := by
     intro w j hj hw i hi hiC
     apply hmin (j - i) (by omega) _ hiC
     rw [← Function.iterate_add_apply, Nat.sub_add_cancel hi, hw]
-  obtain ⟨k', hk'⟩ := Nat.exists_eq_add_one_of_ne_zero (n := Nat.find hexk) fun h =>
+  obtain ⟨k', hk'⟩ := Nat.exists_eq_add_one_of_ne_zero (n := k) fun h =>
     hCr x hxC (by rwa [h] at hxk)
   have htx : t^[k'] (t x) = r := by rwa [hk'] at hxk
   have htxC : t x ∉ C := havoid (t x) k' (by omega) htx 0 (Nat.zero_le _)
@@ -531,7 +533,7 @@ theorem exists_contract_le [IsOrderedAddMonoid β]
   have hqO : ∀ v ∉ C, q v = if t v ∈ C then x0 else t v := fun v hv => by simp [q, hv]
   have hq_r : q r = r := by rw [hqO r hrC, ht.root, ite_eq_right hrC]
   -- reachability from the exit vertex
-  have hQ (j : ℕ) : j < Nat.find hexk → ∀ w, t^[j] w = r → ∃ n, q^[n] w = r := by
+  have hQ (j : ℕ) : j < k → ∀ w, t^[j] w = r → ∃ n, q^[n] w = r := by
     induction j with
     | zero => exact fun _ _ hw => ⟨0, hw⟩
     | succ j ih =>

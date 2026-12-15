@@ -16,7 +16,6 @@ import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -301,8 +300,9 @@ private theorem oriented_khrapchenko_split {neg : Bool} {A B A₁ B₁ A₂ B₂
     intro e₁ e₂ m₁ m₂ hm₁ hm₂ hz1 hz2
     rcases eq_or_lt_of_le hm₁ with rfl | hm₁'; · simp [hz1 rfl]
     rcases eq_or_lt_of_le hm₂ with rfl | hm₂'; · simp [hz2 rfl]
-    rw [div_add_div _ _ hm₁'.ne' hm₂'.ne', div_le_div_iff₀ (by linarith) (mul_pos hm₁' hm₂')]
-    nlinarith [sq_nonneg (e₁ * m₂ - e₂ * m₁)]
+    rw [div_add_div _ _ hm₁'.ne' hm₂'.ne',
+      div_le_div_iff₀ (by linarith only [hm₁', hm₂']) (mul_pos hm₁' hm₂')]
+    nlinarith only [sq_nonneg (e₁ * m₂ - e₂ * m₁)]
   refine ⟨fun i hi => ?_, ?_⟩
   · have hc := hcard i
     rw [h1.1 i (by omega), h2.1 i (by omega)] at hc
@@ -471,35 +471,29 @@ private theorem sq_choose_pred_mul_sq_eq {n k : ℕ} (hk1 : 1 ≤ k) (hkn : k �
     ((n - 1).choose (k - 1) : ℝ) ^ 2 * (n : ℝ) ^ 2 =
       (k : ℝ) * ((n + 1 - k : ℕ) : ℝ) * (n.choose k : ℝ) * (n.choose (k - 1) : ℝ) := by
   have h1 : n * (n - 1).choose (k - 1) = k * n.choose k := by
-    cases n with
-    | zero => omega
-    | succ n' =>
-      cases k with
-      | zero => omega
-      | succ k' =>
-        simp only [Nat.add_sub_cancel]
-        have hstep := Nat.choose_succ_right_eq n' k'
-        have hpas := Nat.choose_succ_succ n' k'
-        have hle : k' ≤ n' := by omega
-        calc (n' + 1) * n'.choose k'
-            = n'.choose k' * (k' + 1) + n'.choose k' * (n' - k') := by zify [hle]; ring
-          _ = n'.choose k' * (k' + 1) + n'.choose (k' + 1) * (k' + 1) := by rw [← hstep]
-          _ = (k' + 1) * (n' + 1).choose (k' + 1) := by rw [hpas]; ring
+    obtain ⟨n', rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
+    obtain ⟨k', rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by omega⟩
+    simp only [Nat.add_sub_cancel]
+    have hstep := Nat.choose_succ_right_eq n' k'
+    have hpas := Nat.choose_succ_succ n' k'
+    have hadd : (k' + 1) + (n' - k') = n' + 1 := by omega
+    calc (n' + 1) * n'.choose k'
+        = n'.choose k' * (k' + 1) + n'.choose k' * (n' - k') := by rw [← mul_add, hadd, mul_comm]
+      _ = n'.choose k' * (k' + 1) + n'.choose (k' + 1) * (k' + 1) := by rw [← hstep]
+      _ = (k' + 1) * (n' + 1).choose (k' + 1) := by rw [hpas]; ring
   have h2 : n * (n - 1).choose (k - 1) = (n + 1 - k) * n.choose (k - 1) := by
-    cases k with
-    | zero => omega
-    | succ k' =>
-      simp only [Nat.add_sub_cancel] at h1 ⊢
-      have hstep := Nat.choose_succ_right_eq n k'
-      calc n * (n - 1).choose k' = (k' + 1) * n.choose (k' + 1) := h1
-        _ = (n - k') * n.choose k' := by linarith
-        _ = (n + 1 - (k' + 1)) * n.choose k' := by congr 1; omega
+    obtain ⟨k', rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by omega⟩
+    simp only [Nat.add_sub_cancel] at h1 ⊢
+    rw [h1, show (k' + 1) * n.choose (k' + 1) = (n - k') * n.choose k' by
+        linarith only [Nat.choose_succ_right_eq n k'],
+      show n - k' = n + 1 - (k' + 1) by omega]
   have hnat : (n - 1).choose (k - 1) ^ 2 * n ^ 2 =
       k * (n + 1 - k) * n.choose k * n.choose (k - 1) := by
-    calc (n - 1).choose (k - 1) ^ 2 * n ^ 2
-        = (n * (n - 1).choose (k - 1)) * (n * (n - 1).choose (k - 1)) := by ring
-      _ = (k * n.choose k) * ((n + 1 - k) * n.choose (k - 1)) := congrArg₂ (· * ·) h1 h2
-      _ = k * (n + 1 - k) * n.choose k * n.choose (k - 1) := by ring
+    have := congrArg₂ (· * ·) h1 h2
+    linarith [show (n - 1).choose (k - 1) ^ 2 * n ^ 2 =
+        (n * (n - 1).choose (k - 1)) * (n * (n - 1).choose (k - 1)) by ring,
+      show (k * n.choose k) * ((n + 1 - k) * n.choose (k - 1)) =
+        k * (n + 1 - k) * n.choose k * n.choose (k - 1) by ring]
   exact_mod_cast hnat
 
 /-- Harmonic positive-multiplicity bound on adjacent Hamming layers `(L_k, L_{k-1})`. -/
@@ -533,7 +527,15 @@ theorem sum_inv_posLeafCount_le_of_separates_weightLayer {n k : ℕ} (hk1 : 1 �
     positivity
   have hratio := sq_choose_pred_mul_sq_eq hk1 hkn
   rw [le_div_iff₀ hKpos]
-  nlinarith [mul_le_mul_of_nonneg_left hbound hKpos.le]
+  refine le_of_mul_le_mul_left ?_ hCpos
+  rw [hratio]
+  calc ((n - 1).choose (k - 1) : ℝ) ^ 2 *
+          ((∑ i : Fin n, ((F.posLeafCount i : ℝ))⁻¹) * ((k : ℝ) * ((n + 1 - k : ℕ) : ℝ)))
+      = ((k : ℝ) * ((n + 1 - k : ℕ) : ℝ)) *
+          (((n - 1).choose (k - 1) : ℝ) ^ 2 * ∑ i : Fin n, ((F.posLeafCount i : ℝ))⁻¹) := by ring
+    _ ≤ ((k : ℝ) * ((n + 1 - k : ℕ) : ℝ)) * ((n.choose k : ℝ) * (n.choose (k - 1) : ℝ)) :=
+        mul_le_mul_of_nonneg_left hbound hKpos.le
+    _ = (k : ℝ) * ((n + 1 - k : ℕ) : ℝ) * (n.choose k : ℝ) * (n.choose (k - 1) : ℝ) := by ring
 
 /-- For `n ≥ 1`, `r ≥ 1`, any De Morgan formula for `majority n` has `< 4 * r` coordinates of
 positive multiplicity `≤ r`. -/
@@ -555,11 +557,12 @@ theorem card_posLeafCount_le_lt_four_mul_of_computes_majority {n r : ℕ} (hn : 
       positivity
     rw [div_lt_iff₀ hKpos]
     have hnat : n ^ 2 < 4 * (t * (n + 1 - t)) := by
+      have hmul : 4 * (t * (n + 1 - t)) = (2 * t) * (2 * (n + 1 - t)) := by ring
       rcases (show 2 * t = n ∨ 2 * t = n + 1 by omega) with h | h
-      · have : 2 * (n + 1 - t) = n + 2 := by omega
-        nlinarith
-      · have : 2 * (n + 1 - t) = n + 1 := by omega
-        nlinarith
+      · rw [hmul, h, show 2 * (n + 1 - t) = n + 2 by omega]
+        nlinarith only [hn]
+      · rw [hmul, h, show 2 * (n + 1 - t) = n + 1 by omega]
+        nlinarith only [hn]
     exact_mod_cast hnat
   let S := (univ : Finset (Fin n)).filter fun i => F.posLeafCount i ≤ r
   have hS : (#S : ℝ) / (r : ℝ) ≤ ∑ i : Fin n, ((F.posLeafCount i : ℝ))⁻¹ := by
@@ -601,10 +604,14 @@ theorem amhm_integrality_le_totalPosLeaves_of_separates_weightLayer {n k : ℕ}
   obtain ⟨hm, hharm⟩ := sum_inv_posLeafCount_le_of_separates_weightLayer hk1 hkn hA hB
   have hn : 1 ≤ n := by omega
   have hnK : n ≤ K := by
-    change n ≤ k * (n + 1 - k); zify [hk1, hkn, show k ≤ n + 1 by omega]; nlinarith
+    obtain ⟨k', rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by omega⟩
+    obtain ⟨d, rfl⟩ : ∃ d, n = k' + 1 + d := ⟨n - (k' + 1), by omega⟩
+    have h1 : k' + 1 + d + 1 - (k' + 1) = d + 1 := by omega
+    have h2 : (k' + 1) * (d + 1) = k' + 1 + d + k' * d := by ring
+    change k' + 1 + d ≤ (k' + 1) * (k' + 1 + d + 1 - (k' + 1)); rw [h1, h2]; omega
   have hq : 1 ≤ q := Nat.div_pos hnK hn
   have hqpos : (0 : ℝ) < q := by exact_mod_cast hq
-  have hq1pos : (0 : ℝ) < (q : ℝ) + 1 := by linarith
+  have hq1pos : (0 : ℝ) < (q : ℝ) + 1 := by linarith only [hqpos]
   have hKpos : (0 : ℝ) < K := by exact_mod_cast (lt_of_lt_of_le hn hnK)
   have hsec : ∀ i : Fin n,
       (2 * (q : ℝ) + 1 - (F.posLeafCount i : ℝ)) / ((q : ℝ) * ((q : ℝ) + 1)) ≤
@@ -614,13 +621,14 @@ theorem amhm_integrality_le_totalPosLeaves_of_separates_weightLayer {n k : ℕ}
     have hnn : (0 : ℝ) ≤
         ((F.posLeafCount i : ℝ) - q) * ((F.posLeafCount i : ℝ) - ((q : ℝ) + 1)) := by
       rcases le_or_gt (F.posLeafCount i) q with hle | hgt
-      · have : (F.posLeafCount i : ℝ) ≤ q := by exact_mod_cast hle
-        nlinarith
-      · have : (q : ℝ) + 1 ≤ F.posLeafCount i := by exact_mod_cast hgt
-        nlinarith
-    have hinv : ((F.posLeafCount i : ℝ))⁻¹ * ((q : ℝ) * ((q : ℝ) + 1)) =
-        ((q : ℝ) * ((q : ℝ) + 1)) / (F.posLeafCount i : ℝ) := by ring
-    rw [hinv, le_div_iff₀ hmi]; nlinarith
+      · have hleR : (F.posLeafCount i : ℝ) ≤ q := by exact_mod_cast hle
+        exact mul_nonneg_of_nonpos_of_nonpos (by linarith only [hleR]) (by linarith only [hleR])
+      · have hgtR : (q : ℝ) + 1 ≤ F.posLeafCount i := by exact_mod_cast hgt
+        exact mul_nonneg (by linarith only [hgtR]) (by linarith only [hgtR])
+    rw [← div_eq_inv_mul, le_div_iff₀ hmi]
+    linarith only [hnn, show (q : ℝ) * ((q : ℝ) + 1) -
+        (2 * (q : ℝ) + 1 - (F.posLeafCount i : ℝ)) * (F.posLeafCount i : ℝ) =
+        ((F.posLeafCount i : ℝ) - q) * ((F.posLeafCount i : ℝ) - ((q : ℝ) + 1)) by ring]
   have hsum_sec : ((n : ℝ) * (2 * (q : ℝ) + 1) - (F.totalPosLeaves : ℝ)) /
       ((q : ℝ) * ((q : ℝ) + 1)) ≤ (n : ℝ) ^ 2 / (K : ℝ) := by
     have htot : (F.totalPosLeaves : ℝ) = ∑ i : Fin n, (F.posLeafCount i : ℝ) := by
@@ -664,8 +672,8 @@ theorem mul_add_totalNegLeaves_le_leafSize_of_separates_weightLayer {n k : ℕ}
     Nat.div_le_of_le_mul (Nat.mul_le_mul_right _ (Nat.mul_div_le K n))
   have hpos : K ≤ F.totalPosLeaves := by
     have hmod : n * q + K % n = K := Nat.div_add_mod K n
-    have hrem : K % n < n := Nat.mod_lt K (by omega : 0 < n)
-    have hmul : n * (q + 1) = n * q + n := by ring
+    have := Nat.mod_lt K (by omega : 0 < n)
+    have : n * (q + 1) = n * q + n := by ring
     omega
   exact ⟨hpos, by linarith [F.totalPosLeaves_add_totalNegLeaves]⟩
 
@@ -681,14 +689,13 @@ theorem khrapchenko_add_one_le_totalPosLeaves_of_not_dvd {n k : ℕ}
     amhm_integrality_le_totalPosLeaves_of_separates_weightLayer hk1 hkn hA hB
   have hKpos : 0 < K := Nat.mul_pos (by omega) (by omega)
   have hrem_pos : 0 < K % n := Nat.pos_of_ne_zero fun h => hndvd (Nat.dvd_of_mod_eq_zero h)
-  have hrem_lt : K % n < n := Nat.mod_lt K (by omega)
-  have hdiv_mod : n * q + K % n = K := Nat.div_add_mod K n
-  have hnq1 : n * (q + 1) = n * q + n := by ring
-  have hlt : n * q * (n * (q + 1) - K) < (n * (q + 1) - K) * K := by
-    rw [mul_comm (n * (q + 1) - K) K]
-    exact Nat.mul_lt_mul_of_pos_right (by omega : n * q < K) (by omega)
+  have := Nat.mod_lt K (by omega : 0 < n)
+  have hmod : n * q + K % n = K := Nat.div_add_mod K n
+  have : n * (q + 1) = n * q + n := by ring
   have hquot : n * q * (n * (q + 1) - K) / K < n * (q + 1) - K :=
-    (Nat.div_lt_iff_lt_mul hKpos).2 hlt
+    (Nat.div_lt_iff_lt_mul hKpos).2 <| by
+      rw [mul_comm (n * (q + 1) - K) K]
+      exact Nat.mul_lt_mul_of_pos_right (by omega : n * q < K) (by omega)
   omega
 
 private theorem majority_layer_sep {n : ℕ} (hn : 1 ≤ n) {F : Formula signature n}
@@ -745,54 +752,47 @@ theorem threshold_sqrt_excess_le_totalPosLeaves {k : ℕ} (hk : 2 ≤ k)
     (hB : ∀ b ∈ BitString.weightLayer (2 * k * (k - 1)) (k - 1), F.eval interpretation b = false) :
     k * (2 * k * (k - 1) + 1 - k) + (k + 1) / 2 ≤ F.totalPosLeaves := by
   let n := 2 * k * (k - 1)
-  have hk1 : 1 ≤ k := by omega
-  have hkm1 : 1 ≤ k - 1 := by omega
-  have hkn : k ≤ n := by change k ≤ 2 * k * (k - 1); nlinarith
+  set m := k - 2
+  set P := k * (k - 1)
+  have hkm1 : k - 1 = m + 1 := by omega
+  have hk_eq : k = m + 2 := by omega
+  have hP_eq : P = (m + 2) * (m + 1) := by dsimp only [P]; rw [hkm1, hk_eq]
+  have hn_two : n = 2 * P := by dsimp only [n, P]; ring
+  have hP_pos : 0 < P := Nat.mul_pos (by omega) (by omega)
+  have hkn : k ≤ n := by
+    rw [show n = k * (2 * (k - 1)) by dsimp only [n]; ring]
+    exact Nat.le_mul_of_pos_right _ (by omega)
   set K := k * (n + 1 - k)
   have hmaster : n * (K / n + 1) - n * (K / n) * (n * (K / n + 1) - K) / K ≤ F.totalPosLeaves :=
-    amhm_integrality_le_totalPosLeaves_of_separates_weightLayer hk1 hkn hA hB
-  have hK_eq : K = k * (k - 1) * (2 * k - 1) := by
-    have hsub : n + 1 - k = (k - 1) * (2 * k - 1) := by
-      have hn_def : n = 2 * k * (k - 1) := rfl
-      zify [hk1, show k ≤ n + 1 by omega, show 1 ≤ 2 * k by omega] at hn_def ⊢; nlinarith
-    rw [show K = k * (n + 1 - k) from rfl, hsub]; ring
-  have hK_split : K = n * (k - 1) + k * (k - 1) := by
-    rw [hK_eq]; have hn_def : n = 2 * k * (k - 1) := rfl
-    zify [hk1, show 1 ≤ 2 * k by omega] at hn_def ⊢; nlinarith
-  have hq_eq : K / n = k - 1 := by
-    have hn_pos : 0 < n := by change 0 < 2 * k * (k - 1); nlinarith
-    have hrem : k * (k - 1) < n := by change k * (k - 1) < 2 * k * (k - 1); nlinarith
-    rw [hK_split, Nat.mul_add_div hn_pos, Nat.div_eq_of_lt hrem, add_zero]
-  have hq1 : k - 1 + 1 = k := by omega
-  have hnk : n * k = K + k * (k - 1) := by
-    have hn_def : n = 2 * (k * (k - 1)) := by dsimp only [n]; ring
-    have h1 : n * k = n * (k - 1) + n := by
-      calc n * k = n * (k - 1 + 1) := by rw [hq1]
-        _ = n * (k - 1) + n := by ring
+    amhm_integrality_le_totalPosLeaves_of_separates_weightLayer (by omega) hkn hA hB
+  have hsub : n + 1 - k = (m + 1) * (2 * m + 3) := by
+    have : n + 1 = (m + 1) * (2 * m + 3) + k := by rw [hn_two, hP_eq, hk_eq]; ring
     omega
-  rw [hq_eq, hq1, show n * k - K = k * (k - 1) by omega] at hmaster
+  have hK_eq : K = P * (2 * m + 3) := by
+    change k * (n + 1 - k) = _; rw [hsub, hP_eq, hk_eq]; ring
+  have hK_split : K = n * (k - 1) + P := by rw [hK_eq, hn_two, hP_eq, hkm1]; ring
+  have hq_eq : K / n = k - 1 := by
+    rw [hK_split, Nat.mul_add_div (by omega), Nat.div_eq_of_lt (by omega), add_zero]
+  have hnk : n * k = K + P := by
+    rw [show n * k = n * (k - 1) + n by rw [← Nat.mul_add_one, show k - 1 + 1 = k by omega]]; omega
+  rw [hq_eq, show k - 1 + 1 = k by omega, show n * k - K = P by omega] at hmaster
   set d := (k + 1) / 2
-  have hkk_pos : 0 < k * (k - 1) := by nlinarith
-  have hd_le_kk : d ≤ k * (k - 1) := by
-    have : d ≤ k := by omega
-    nlinarith
-  have hlt : n * (k - 1) * (k * (k - 1)) < (k * (k - 1) - d + 1) * K := by
-    have hd_le : 2 * (d - 1) ≤ k - 1 := by omega
-    have h1 : (2 * k - 1) * (d - 1) < k * (k - 1) := by
-      zify [hk1, show 1 ≤ d by omega, show 1 ≤ 2 * k by omega] at hd_le ⊢; nlinarith
-    have h2 : (k * (k - 1) - d + 1) * K =
-        k * (k - 1) * ((2 * k - 1) * (k * (k - 1)) - (2 * k - 1) * (d - 1)) := by
-      rw [hK_eq]
-      zify [hk1, show 1 ≤ d by omega, hd_le_kk, show 1 ≤ 2 * k by omega,
-        show (2 * k - 1) * (d - 1) ≤ (2 * k - 1) * (k * (k - 1)) by nlinarith]; ring
-    have h3 : n * (k - 1) * (k * (k - 1)) = k * (k - 1) * (2 * k * (k - 1) * (k - 1)) := by
-      change 2 * k * (k - 1) * (k - 1) * (k * (k - 1)) = _; ring
-    rw [h2, h3]
-    refine Nat.mul_lt_mul_of_pos_left ?_ hkk_pos
-    zify [hk1, show 1 ≤ d by omega, show 1 ≤ 2 * k by omega,
-      show (2 * k - 1) * (d - 1) ≤ (2 * k - 1) * (k * (k - 1)) by nlinarith] at h1 ⊢; nlinarith
-  have hdiv_lt : n * (k - 1) * (k * (k - 1)) / K < k * (k - 1) - d + 1 :=
-    (Nat.div_lt_iff_lt_mul (by rw [hK_eq]; exact Nat.mul_pos hkk_pos (by omega))).2 hlt
+  have hd_le_P : d ≤ P := (show d ≤ k by omega).trans (Nat.le_mul_of_pos_right _ (by omega))
+  have hlt : n * (k - 1) * P < (P - d + 1) * K := by
+    have h1_dbl : 2 * ((2 * m + 3) * (d - 1)) ≤ (2 * m + 3) * (m + 1) := by
+      rw [show 2 * ((2 * m + 3) * (d - 1)) = (2 * m + 3) * (2 * (d - 1)) by ring]
+      exact Nat.mul_le_mul_left _ (by omega : 2 * (d - 1) ≤ m + 1)
+    have h1_gap : (2 * m + 3) * (m + 1) + (m + 1) = 2 * P := by rw [hP_eq]; ring
+    have h1 : (2 * m + 3) * (d - 1) < P := by omega
+    have h2 : (P - d + 1) * K = P * ((2 * m + 3) * P - (2 * m + 3) * (d - 1)) := by
+      rw [hK_eq, show P - d + 1 = P - (d - 1) by omega, Nat.sub_mul, Nat.mul_sub P]
+      congr 1 <;> ring
+    rw [h2, show n * (k - 1) * P = P * (2 * P * (k - 1)) by rw [hn_two]; ring]
+    refine Nat.mul_lt_mul_of_pos_left ?_ hP_pos
+    have : (2 * m + 3) * P = 2 * P * (k - 1) + P := by rw [hkm1]; ring
+    omega
+  have hdiv_lt : n * (k - 1) * P / K < P - d + 1 :=
+    (Nat.div_lt_iff_lt_mul (by rw [hK_eq]; exact Nat.mul_pos hP_pos (by omega))).2 hlt
   omega
 
 /-- Formula-size corollary: `k * (n + 1 - k) + (k + 1) / 2 ≤ formulaSize (threshold n k)` at

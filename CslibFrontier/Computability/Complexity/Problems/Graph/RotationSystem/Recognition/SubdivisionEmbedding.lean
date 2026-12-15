@@ -11,8 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.SubdivisionEdges
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Restriction
 public import CslibFrontier.Foundations.Geometry.Polygonal.Segment
-import CslibFrontier.Foundations.Geometry.Polygonal.LineEnds
-import CslibFrontier.Foundations.Geometry.Polygonal.Trisection
+import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitRestriction
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 

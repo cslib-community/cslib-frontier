@@ -4,7 +4,9 @@
 Checks enforced by default (see AGENTS.md):
 1. Every module under CslibFrontier/ has a valid standalone `-- upstream:` line comment.
 2. No `sorry`, custom `axiom`, or `native_decide` in CslibFrontier/ or the test library
-   (CslibFrontierTests/).
+   (CslibFrontierTests/), and no top-level `opaque` declarations in CslibFrontier/.
+   (Lean 4's `admit` tactic macro expands to `sorry` and is rejected at compile time by
+   `lake build --wfail` and `CslibFrontierTests/Axioms.lean`.)
 3. Every `set_option maxHeartbeats` or `set_option maxRecDepth` has an explanatory comment
    on the same line, within the preceding 3 lines, or (for `set_option ... in`) on the next
    line, where Mathlib's `linter.style.maxHeartbeats` expects it.
@@ -49,7 +51,9 @@ Checks enforced by default (see AGENTS.md):
    keeps status and progress notes on issues, where the file says they belong.
 9. (Default selection or `--check-metadata`.) `AGENTS.md` is at most `AGENTS_MAX_BYTES` bytes
    after `CRLF`→`LF` normalization (matching the committed Git blob across LF and CRLF checkouts),
-   since some agent clients load only that much of it.
+   since some agent clients load only that much of it; every subtree `CslibFrontier/**/AGENTS.md`
+   is at most `SUBTREE_AGENTS_MAX_BYTES` bytes after the same normalization so nested agent contexts
+   stay lean.
 
 10. (Heuristic, on by default as in CI; `--no-check-simp` skips it.) Flag non-terminal bare `simp`
    tactics in `-- upstream: candidate` modules under CslibFrontier/.
@@ -62,7 +66,9 @@ Checks enforced by default (see AGENTS.md):
    their current scope. Import specific `Mathlib.*` or `Mathlib.Tactic.*` modules instead.
 
 Opt-in checks:
-12. (`--max-lines N`) Flag Lean files exceeding N lines.
+12. (`--max-lines N`) Flag Lean files exceeding N lines (combine with
+    `--added-only --base REF --lines-only` to check only line counts on newly added Lean files
+    without re-running the other hygiene checks or failing pre-existing files).
 """
 
 from __future__ import annotations
@@ -73,6 +79,7 @@ from dataclasses import dataclass
 import os
 import pathlib
 import re
+import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -84,12 +91,18 @@ from proof_lengths import (  # noqa: E402
     CHAR_LITERAL,
     COMMAND,
     COMMENT_SPECIAL,
+    MODIFIERS,
     NORMAL_SPECIAL,
     STRING_SPECIAL,
+    _DeclMatcher,
     masks,
 )
 from select_guide import AmbiguousHeader, parse_header_spans_text  # noqa: E402
 from upstream import upstream_markers  # noqa: E402
+try:
+    from ci.select_checks import is_subtree_agents_md  # noqa: E402
+except ModuleNotFoundError:
+    from scripts.ci.select_checks import is_subtree_agents_md  # noqa: E402
 
 UPSTREAM_STATUS_RE = re.compile(
     r"(?:"
@@ -106,6 +119,7 @@ CUSTOM_AXIOM_RE = re.compile(
     r"^\s*(?:@\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\s*)*(?:(?:public|private|protected|noncomputable|scoped|local)\s+)*axiom\b",
     re.M,
 )
+OPAQUE_DECL = _DeclMatcher(re.compile(MODIFIERS + r"opaque(?![\w'!?])"))
 SET_OPTION_RE = re.compile(r"\bset_option\s+(maxHeartbeats|maxRecDepth)\b(?:\s+\S+)?")
 HEARTBEAT_VALUE_RE = re.compile(r"\bset_option\s+maxHeartbeats\b\s*([^\s;,)]+)?")
 DEFAULT_MAX_HEARTBEATS = 200000
@@ -139,6 +153,7 @@ REC_DEPTH_LIMIT = OptionLimit(
     "reduce recursion depth",
 )
 AGENTS_MAX_BYTES = 20 * 1024
+SUBTREE_AGENTS_MAX_BYTES = 4 * 1024
 DEFAULT_TARGETS = (
     "CslibFrontier",
     "CslibFrontierTests",
@@ -765,6 +780,11 @@ def check_file(
             line_no = syntax.count("\n", 0, m.start()) + 1
             errors.append(f"{rel}:{line_no}: forbidden custom `axiom` declaration")
 
+    if in_complexity and "opaque" in syntax:
+        for m in OPAQUE_DECL.finditer(syntax):
+            line_no = syntax.count("\n", 0, m.end()) + 1
+            errors.append(f"{rel}:{line_no}: forbidden `opaque` declaration")
+
     if "set_option" in code:
         for match in SET_OPTION_RE.finditer(code):
             idx = code.count("\n", 0, match.start())
@@ -926,6 +946,33 @@ def check_agents_size(path: pathlib.Path = ROOT / "AGENTS.md") -> list[str]:
             "shorten it and move detail to `policy/`"]
 
 
+def subtree_agents_files(root: pathlib.Path = ROOT) -> list[pathlib.Path]:
+    """Subtree `AGENTS.md` files under `CslibFrontier/<Area>/...`."""
+    lib_dir = root / "CslibFrontier"
+    if not lib_dir.is_dir():
+        return []
+    return sorted(
+        p for p in lib_dir.rglob("AGENTS.md")
+        if is_subtree_agents_md(p.relative_to(root).as_posix())
+    )
+
+
+def check_subtree_agents_sizes(root: pathlib.Path = ROOT) -> list[str]:
+    """Check 9 (subtree): each `CslibFrontier/<Area>/.../AGENTS.md` fits in
+    `SUBTREE_AGENTS_MAX_BYTES` LF-normalized bytes so nested instructions stay concise."""
+    errors: list[str] = []
+    for path in subtree_agents_files(root):
+        if not path.is_file():
+            continue
+        size = len(path.read_bytes().replace(b"\r\n", b"\n"))
+        if size > SUBTREE_AGENTS_MAX_BYTES:
+            rel = path.relative_to(root).as_posix()
+            errors.append(
+                f"{rel}: {size} LF-normalized bytes exceeds the {SUBTREE_AGENTS_MAX_BYTES}-byte "
+                "limit; keep subtree AGENTS.md concise and link to `policy/` or `manual/`")
+    return errors
+
+
 def _init_worker(
     root: pathlib.Path,
     check_simp: bool,
@@ -1014,6 +1061,65 @@ def check_paths(
     return errors
 
 
+def added_lean_files(root: pathlib.Path, base_ref: str) -> list[pathlib.Path]:
+    """Return newly added (including untracked, excluding renamed) `.lean` files under
+    `DEFAULT_TARGETS` relative to the merge base of `base_ref` and `HEAD`."""
+    def _git(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8"
+        )
+
+    resolved = _git("rev-parse", "--verify", "--end-of-options", f"{base_ref}^{{commit}}")
+    if resolved.returncode:
+        sys.exit(f"cannot resolve the comparison base {base_ref}: {resolved.stderr.strip()}")
+    commit = resolved.stdout.strip()
+    merge_base = _git("merge-base", commit, "HEAD")
+    cmp_base = (
+        merge_base.stdout.strip()
+        if merge_base.returncode == 0 and merge_base.stdout.strip()
+        else commit
+    )
+    diff = _git(
+        "diff", "--no-ext-diff", "-M", "--diff-filter=A", "--name-only", "-z",
+        cmp_base, "--", *DEFAULT_TARGETS,
+    )
+    if diff.returncode:
+        sys.exit(f"git diff failed: {diff.stderr.strip()}")
+    untracked = _git(
+        "ls-files", "--others", "--exclude-standard", "-z", "--", *DEFAULT_TARGETS
+    )
+    if untracked.returncode:
+        sys.exit(f"git ls-files failed: {untracked.stderr.strip()}")
+    rels = {
+        rel for rel in (*diff.stdout.split("\0"), *untracked.stdout.split("\0"))
+        if rel.endswith(".lean")
+    }
+    return [
+        root / rel for rel in sorted(rels)
+        if (root / rel).is_file() and not (root / rel).is_symlink()
+    ]
+
+
+def check_line_counts(
+    paths: list[pathlib.Path],
+    root: pathlib.Path,
+    max_lines: int,
+) -> list[str]:
+    """Check only the `--max-lines` limit on `paths`, skipping all other hygiene checks."""
+    errors: list[str] = []
+    for p in paths:
+        if not p.exists():
+            errors.append(f"{p}: input path does not exist")
+            continue
+        files = sorted(p.rglob("*.lean")) if p.is_dir() else [p]
+        for f in files:
+            rel, _ = _resolve_rel_and_root(f, root)
+            line_count = len(f.read_text(encoding="utf-8").splitlines())
+            if line_count > max_lines:
+                errors.append(f"{rel}: file has {line_count} lines (exceeds limit of {max_lines})")
+    return errors
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1034,11 +1140,34 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="Optional maximum line count per Lean file",
     )
+    parser.add_argument(
+        "--added-only",
+        action="store_true",
+        help="Check only `.lean` files under CslibFrontier/ and CslibFrontierTests/ newly added "
+             "since --base (renames excluded)",
+    )
+    parser.add_argument(
+        "--base",
+        default=None,
+        help="Comparison ref for --added-only (default: origin/main)",
+    )
+    parser.add_argument(
+        "--lines-only",
+        action="store_true",
+        help="Check only --max-lines on the selected files (skipping other hygiene checks)",
+    )
     parser.add_argument("--check-metadata", action="store_true",
                         help="check bibliography and roadmaps, plus any explicitly selected sources")
     parser.add_argument("--jobs", type=int, default=None,
                         help="worker processes for large file batches (default: up to 8 CPUs)")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.added_only and args.paths:
+        parser.error("--added-only does not combine with explicit paths")
+    if args.base is not None and not args.added_only:
+        parser.error("--base requires --added-only")
+    if args.lines_only and args.max_lines is None:
+        parser.error("--lines-only requires --max-lines")
+    return args
 
 
 def main(
@@ -1048,7 +1177,9 @@ def main(
     args = parse_args(argv)
 
     root = root.resolve()
-    if args.paths:
+    if args.added_only:
+        targets = added_lean_files(root, args.base or "origin/main")
+    elif args.paths:
         targets = [pathlib.Path(p).resolve() for p in args.paths]
         target_roots: set[pathlib.Path] = set()
         for t in targets:
@@ -1071,26 +1202,38 @@ def main(
     else:
         targets = [root / name for name in DEFAULT_TARGETS]
 
-    bibliography = (root / "references.bib").read_text(encoding="utf-8")
-    heartbeat_caps = load_heartbeat_allowlist(root / HEARTBEAT_LIMIT.allowlist_rel)
-    rec_depth_caps = load_rec_depth_allowlist(root / REC_DEPTH_LIMIT.allowlist_rel)
-    errors = check_paths(
-        targets,
-        root=root,
-        check_simp=args.check_simp,
-        max_lines=args.max_lines,
-        bib_keys=bibliography_keys(bibliography),
-        heartbeat_caps=heartbeat_caps,
-        rec_depth_caps=rec_depth_caps,
-        jobs=args.jobs,
-    ) if targets else []
-    if not args.paths and not args.check_metadata:
-        errors += check_extra_umbrella_imports(root=root)
-        errors += check_heartbeat_allowlist_stale(heartbeat_caps, root=root)
-        errors += check_rec_depth_allowlist_stale(rec_depth_caps, root=root)
-    if not args.paths or args.check_metadata:
+    full_selection = not args.paths and not args.added_only and not args.lines_only
+    if args.lines_only:
+        errors = check_line_counts(targets, root=root, max_lines=args.max_lines) if targets else []
+        bibliography = (
+            (root / "references.bib").read_text(encoding="utf-8") if args.check_metadata else ""
+        )
+    else:
+        bibliography = (
+            (root / "references.bib").read_text(encoding="utf-8")
+            if targets or full_selection or args.check_metadata
+            else ""
+        )
+        heartbeat_caps = load_heartbeat_allowlist(root / HEARTBEAT_LIMIT.allowlist_rel)
+        rec_depth_caps = load_rec_depth_allowlist(root / REC_DEPTH_LIMIT.allowlist_rel)
+        errors = check_paths(
+            targets,
+            root=root,
+            check_simp=args.check_simp,
+            max_lines=args.max_lines,
+            bib_keys=bibliography_keys(bibliography),
+            heartbeat_caps=heartbeat_caps,
+            rec_depth_caps=rec_depth_caps,
+            jobs=args.jobs,
+        ) if targets else []
+        if full_selection and not args.check_metadata:
+            errors += check_extra_umbrella_imports(root=root)
+            errors += check_heartbeat_allowlist_stale(heartbeat_caps, root=root)
+            errors += check_rec_depth_allowlist_stale(rec_depth_caps, root=root)
+    if full_selection or args.check_metadata:
         errors += check_bibliography(bibliography)
         errors += check_agents_size(root / "AGENTS.md")
+        errors += check_subtree_agents_sizes(root)
         for roadmap in roadmap_files(root):
             errors += check_roadmap(roadmap.read_text(encoding="utf-8"),
                                     roadmap.relative_to(root).as_posix())

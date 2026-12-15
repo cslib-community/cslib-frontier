@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing
-public import CslibFrontier.Foundations.Geometry.Polygonal.Neighborhood
+public import CslibFrontier.Foundations.Geometry.Polygonal.Germs
 
 /-!
 # Local segment neighborhoods of polygonal graph drawings

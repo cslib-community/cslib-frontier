@@ -8,18 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
 public import CslibFrontier.Probability.PMF.Variance
 public import Mathlib.Analysis.Convex.Hull
 public import Mathlib.Topology.Compactness.Compact
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
 import CslibFrontier.Probability.PMF.Simplex
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Lavi–Swamy LP-Based Randomized Truthful-in-Expectation Mechanisms
@@ -37,8 +34,9 @@ ensures that for every real weight vector `w : κ → ℝ` some integral outcome
 lies in the convex hull of `{embed ω | ω : Ω}`,
 and hence is realized in expectation by a distribution `μ : PMF Ω`
 (`exists_convex_decomposition_of_integralityGap`, proved algebraically via Farkas' lemma
-`Matrix.exists_nonneg_mulVec_eq_iff`). Under downward closure of `embed`, verifying the gap on
-nonnegative weights suffices for all real weights (`integralityGap_of_nonneg_approx`).
+`Cslib.ForMathlib.Matrix.exists_nonneg_mulVec_eq_iff`). Under downward closure of `embed`,
+verifying the gap on nonnegative weights suffices for all real weights
+(`integralityGap_of_nonneg_approx`).
 
 Combining convex decomposition with a fractional VCG mechanism on `P` yields the **Lavi–Swamy
 randomized mechanism**: on reported valuations `b`, it computes a fractional welfare maximizer
@@ -138,7 +136,7 @@ theorem exists_convex_decomposition_of_integralityGap (embed : Ω → κ → ℝ
   let A : Matrix (κ ⊕ Unit) Ω ℝ := Sum.elim (fun k ω => embed ω k) (fun _ _ => 1)
   let b : κ ⊕ Unit → ℝ := Sum.elim ((1 / α) • x) (fun _ => 1)
   obtain ⟨μ, hμ_nonneg, hAμ⟩ : ∃ μ : Ω → ℝ, 0 ≤ μ ∧ A *ᵥ μ = b := by
-    rw [Matrix.exists_nonneg_mulVec_eq_iff]
+    rw [Cslib.ForMathlib.Matrix.exists_nonneg_mulVec_eq_iff]
     intro y hy
     obtain ⟨ω₀, hω₀⟩ := hgap (fun k => -y (.inl k))
     have hω₀_ge : 0 ≤ ∑ k, y (.inl k) * embed ω₀ k + y (.inr ()) := by
@@ -335,6 +333,22 @@ theorem decompDist_expect_dotProduct {P : Set (κ → ℝ)} {embed : Ω → κ �
       (1 / α) * (v ⬝ᵥ xStar b) := by
   rw [expect_dotProduct, decompDist_expectation, dotProduct_smul, smul_eq_mul]
 
+private theorem isTruthfulInExpectationOn_of_decompDist
+    {P : Set (κ → ℝ)} {embed : Ω → κ → ℝ} {α : ℝ}
+    {xStar : (ι → κ → ℝ) → κ → ℝ} (hx : IsFracWelfareMax P xStar)
+    {othersMax : ι → (ι → κ → ℝ) → κ → ℝ} (ho : IsOthersFracWelfareMax P othersMax)
+    (hgap : VerifiesIntegralityGap P embed α) {D : Set (ι → κ → ℝ)}
+    {M : RandomizedLinearMechanism ι Ω κ} (hout : M.outcomeDist = decompDist hx hgap)
+    (hpay : ∀ b ∈ D, ∀ i,
+      PMF.expect (decompDist hx hgap b) (fun ω => M.payment b ω i) =
+        (1 / α) * fracVcgPayment xStar othersMax b i) :
+    M.IsTruthfulInExpectationOn embed D := by
+  intro b hb i v hv
+  simp only [RandomizedLinearMechanism.expectedUtility, PMF.expect_sub, hout,
+    hpay b hb i, hpay _ hv i, decompDist_expect_dotProduct]
+  linarith [mul_le_mul_of_nonneg_left (fracVcg_dsic_ineq hx ho b i v)
+    (div_nonneg zero_le_one hgap.1.le)]
+
 /-- The **Lavi–Swamy randomized mechanism with deterministic scaled VCG payments**
 ([LaviSwamy2011]; [NisanRoughgardenTardosVazirani2007], Chapter 12, Definition 12.15, locator not
 verified against primary PDF): samples `ω ∼ decompDist hx hgap b` and charges deterministic payment
@@ -353,12 +367,9 @@ theorem laviSwamyDet_isTruthfulInExpectation {P : Set (κ → ℝ)} {embed : Ω 
     {xStar : (ι → κ → ℝ) → κ → ℝ} (hx : IsFracWelfareMax P xStar)
     {othersMax : ι → (ι → κ → ℝ) → κ → ℝ} (ho : IsOthersFracWelfareMax P othersMax)
     (hgap : VerifiesIntegralityGap P embed α) :
-    (laviSwamyDet hx othersMax hgap).IsTruthfulInExpectationOn embed Set.univ := by
-  intro b _ i v _
-  simp only [RandomizedLinearMechanism.expectedUtility, laviSwamyDet, PMF.expect_sub,
-    PMF.expect_const, decompDist_expect_dotProduct]
-  linarith [mul_le_mul_of_nonneg_left (fracVcg_dsic_ineq hx ho b i v)
-    (div_nonneg zero_le_one hgap.1.le)]
+    (laviSwamyDet hx othersMax hgap).IsTruthfulInExpectationOn embed Set.univ :=
+  isTruthfulInExpectationOn_of_decompDist hx ho hgap rfl fun _ _ _ => by
+    simp only [laviSwamyDet, PMF.expect_const]
 
 /-- **Exact expected welfare identity for `laviSwamyDet`**: expected welfare equals
 `(1 / α)` times the optimal fractional welfare. -/
@@ -421,15 +432,9 @@ theorem laviSwamyExPost_isTruthfulInExpectationOn {P : Set (κ → ℝ)} {embed 
     {xStar : (ι → κ → ℝ) → κ → ℝ} (hx : IsFracWelfareMax P xStar)
     {othersMax : ι → (ι → κ → ℝ) → κ → ℝ} (ho : IsOthersFracWelfareMax P othersMax)
     (hgap : VerifiesIntegralityGap P embed α) (hP_nonneg : ∀ x ∈ P, 0 ≤ x) :
-    (laviSwamyExPost hx othersMax hgap).IsTruthfulInExpectationOn embed nonnegValProfiles := by
-  intro b hb i v hv
-  have hout : (laviSwamyExPost hx othersMax hgap).outcomeDist = decompDist hx hgap := rfl
-  simp only [RandomizedLinearMechanism.expectedUtility, PMF.expect_sub, hout,
-    laviSwamyExPost_expectedPayment_eq hx ho hgap hP_nonneg hb i,
-    laviSwamyExPost_expectedPayment_eq hx ho hgap hP_nonneg hv i,
-    decompDist_expect_dotProduct]
-  linarith [mul_le_mul_of_nonneg_left (fracVcg_dsic_ineq hx ho b i v)
-    (div_nonneg zero_le_one hgap.1.le)]
+    (laviSwamyExPost hx othersMax hgap).IsTruthfulInExpectationOn embed nonnegValProfiles :=
+  isTruthfulInExpectationOn_of_decompDist hx ho hgap rfl fun _ hb =>
+    laviSwamyExPost_expectedPayment_eq hx ho hgap hP_nonneg hb
 
 /-- **Ex-post individual rationality of `laviSwamyExPost`** on nonnegative valuation profiles
 when integral outcomes are nonnegative (`0 ≤ embed ω`). -/

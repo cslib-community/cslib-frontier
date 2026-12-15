@@ -442,19 +442,13 @@ private noncomputable def bmOTRealKernel (F : DecodablePrimeOrderGroupFamily) (n
 
 private theorem bmOT_semiHonestReal_eq_sample (F : DecodablePrimeOrderGroupFamily) (n : ℕ)
     (d : F.Desc) (env : BMOTSemiHonestEnv F.toPrimeOrderGroupFamily) :
-    (ProbComp.eval do
-      let cWord ← bmOTSetup F.toPrimeOrderGroupFamily n d
-      let ch ← env.choose ⟨n, d, cWord⟩
-      if F.isElem (d, ch.msg₀) && F.isElem (d, ch.msg₁) then
-        let (msg, b) ← bmOTReceiverQuery F.toPrimeOrderGroupFamily n d cWord ch.choice
-        let resp ← bmOTSenderRespond F n d cWord ch.msg₀ ch.msg₁ msg
-        env.distinguish ⟨n, d, cWord, b, msg, resp, ch.state⟩
-      else pure false) =
+    bmOTSemiHonestSenderRealGame F (fun _ => PMF.pure d) env n =
       (ProbComp.eval (F.sampleExp n d)).bind fun cNat =>
         (ProbComp.eval (F.sampleExp n d)).bind fun rNat =>
           bmOTRealKernel F n d env (cNat : ZMod (F.order d)) (rNat : ZMod (F.order d)) := by
-  simp only [bmOTSetup, bmOTReceiverQuery, bmOTSenderRespond, F.encodeElGamalPublicKey_eq_encode,
-    ProbComp.eval_bind, ProbComp.eval_pure, bmOTRealKernel, pmf_norm]
+  simp only [bmOTSemiHonestSenderRealGame, Game.withSetup, bmOTSetup, bmOTReceiverQuery,
+    bmOTSenderRespond, F.encodeElGamalPublicKey_eq_encode, ProbComp.eval_bind, ProbComp.eval_pure,
+    bmOTRealKernel, pmf_norm]
   pmf_swap with cNat ch
   by_cases hvalid : (F.isElem (d, ch.msg₀) && F.isElem (d, ch.msg₁)) = true
   · simp only [hvalid, ↓reduceIte, bmOTValidQuery_bmOTReceiverMsgOf,
@@ -467,49 +461,17 @@ private theorem bmOT_semiHonestReal_eq_sample (F : DecodablePrimeOrderGroupFamil
       obtain ⟨m', _, rfl⟩ := F.exists_decode_eq_some_of_isElem hm
       simp [F.encodeElGamalEncrypt_encode]
     have hvalid' := Bool.and_eq_true _ _ |>.mp hvalid
-    have hL : ∀ b : ℕ,
-        (fun rNat : ℕ =>
-          let msg := bmOTReceiverMsgOf F.toPrimeOrderGroupFamily d
-            (F.encode d ((cNat : ZMod (F.order d)) • F.generator d)) ch.choice b
-          let resp : BMOTSenderResp :=
-            ⟨true, F.encode d ((rNat : ZMod (F.order d)) • F.generator d),
-              (F.encodeElGamalEncrypt (d, msg.pk₀, ch.msg₀, rNat)).2,
-              (F.encodeElGamalEncrypt (d, msg.pk₁, ch.msg₁, rNat)).2⟩
-          ProbComp.eval (env.distinguish ⟨n, d,
-            F.encode d ((cNat : ZMod (F.order d)) • F.generator d), b, msg, resp, ch.state⟩)) =
-        fun rNat : ℕ =>
-          let msg := bmOTReceiverMsgOf F.toPrimeOrderGroupFamily d
-            (F.encode d ((cNat : ZMod (F.order d)) • F.generator d)) ch.choice b
-          let resp : BMOTSenderResp :=
-            ⟨true, F.encode d ((rNat : ZMod (F.order d)) • F.generator d),
-              (F.encodeElGamalEncrypt (d, msg.pk₀, ch.msg₀,
-                (rNat : ZMod (F.order d)).val)).2,
-              (F.encodeElGamalEncrypt (d, msg.pk₁, ch.msg₁,
-                (rNat : ZMod (F.order d)).val)).2⟩
-          ProbComp.eval (env.distinguish ⟨n, d,
-            F.encode d ((cNat : ZMod (F.order d)) • F.generator d), b, msg, resp, ch.state⟩) := by
-      intro b
-      ext rNat
-      have hmsg := bmOTReceiverMsgOf_encode F.toPrimeOrderGroupFamily d
-        ((cNat : ZMod (F.order d)) • F.generator d) ch.choice b
-      dsimp only
-      rw [hmod _ _ (by rw [hmsg]; exact F.isElem_encode _ _) hvalid'.1,
-        hmod _ _ (by rw [hmsg]; exact F.isElem_encode _ _) hvalid'.2]
-    simp_rw [hL]
-    pmf_swap
+    rw [PMF.bind_comm]
+    refine congrArg (PMF.bind _) (funext fun rNat => congrArg (PMF.bind _) (funext fun b => ?_))
+    have hmsg := bmOTReceiverMsgOf_encode F.toPrimeOrderGroupFamily d
+      ((cNat : ZMod (F.order d)) • F.generator d) ch.choice b
+    rw [hmod _ _ (by rw [hmsg]; exact F.isElem_encode _ _) hvalid'.1,
+      hmod _ _ (by rw [hmsg]; exact F.isElem_encode _ _) hvalid'.2]
   · simp [hvalid, PMF.bind_const]
 
 private theorem bmOT_semiHonestReal_advantage_ddhReal (F : DecodablePrimeOrderGroupFamily)
     (n : ℕ) (d : F.Desc) (env : BMOTSemiHonestEnv F.toPrimeOrderGroupFamily) :
-    Game.advantage
-      (ProbComp.eval do
-        let cWord ← bmOTSetup F.toPrimeOrderGroupFamily n d
-        let ch ← env.choose ⟨n, d, cWord⟩
-        if F.isElem (d, ch.msg₀) && F.isElem (d, ch.msg₁) then
-          let (msg, b) ← bmOTReceiverQuery F.toPrimeOrderGroupFamily n d cWord ch.choice
-          let resp ← bmOTSenderRespond F n d cWord ch.msg₀ ch.msg₁ msg
-          env.distinguish ⟨n, d, cWord, b, msg, resp, ch.state⟩
-        else pure false)
+    Game.advantage (bmOTSemiHonestSenderRealGame F (fun _ => PMF.pure d) env n)
       (ProbComp.eval (ddhRealExperiment (F.order d) (F.generator d)
         (bmOTSemiHonestToDDHDistinguisher F env n d))) ≤ 2 / 2 ^ n := by
   have hddh_eq :
@@ -602,21 +564,15 @@ private theorem bmOT_ddhRandom_eq_uniform (F : DecodablePrimeOrderGroupFamily) (
 
 private theorem bmOT_semiHonestIdeal_eq_sample (F : DecodablePrimeOrderGroupFamily) (n : ℕ)
     (d : F.Desc) (env : BMOTSemiHonestEnv F.toPrimeOrderGroupFamily) :
-    (ProbComp.eval do
-      let cWord ← bmOTSetup F.toPrimeOrderGroupFamily n d
-      let ch ← env.choose ⟨n, d, cWord⟩
-      if F.isElem (d, ch.msg₀) && F.isElem (d, ch.msg₁) then
-        let sim ← bmOTSemiHonestSenderSim F.toPrimeOrderGroupFamily n d cWord ch.choice
-          (if ch.choice then ch.msg₁ else ch.msg₀)
-        env.distinguish ⟨n, d, cWord, sim.secret, sim.query, sim.resp, ch.state⟩
-      else pure false) =
+    bmOTSemiHonestSenderIdealGame F (fun _ => PMF.pure d) env n =
       (ProbComp.eval (F.sampleExp n d)).bind fun cNat =>
         (ProbComp.eval (F.sampleExp n d)).bind fun rNat =>
           (ProbComp.eval (F.sampleExp n d)).bind fun uNat =>
             bmOTIdealKernel F n d env (cNat : ZMod (F.order d)) (rNat : ZMod (F.order d))
               (uNat : ZMod (F.order d)) := by
-  simp only [bmOTSetup, bmOTSemiHonestSenderSim, F.encodeElGamalPublicKey_eq_encode,
-    ProbComp.eval_bind, ProbComp.eval_pure, bmOTIdealKernel, pmf_norm]
+  simp only [bmOTSemiHonestSenderIdealGame, Game.withSetup, bmOTSetup, bmOTSemiHonestSenderSim,
+    F.encodeElGamalPublicKey_eq_encode, ProbComp.eval_bind, ProbComp.eval_pure, bmOTIdealKernel,
+    pmf_norm]
   pmf_swap with cNat ch
   by_cases hvalid : (F.isElem (d, ch.msg₀) && F.isElem (d, ch.msg₁)) = true
   · simp only [hvalid, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm]
@@ -628,14 +584,7 @@ private theorem bmOT_ddhRandom_advantage_semiHonestIdeal (F : DecodablePrimeOrde
     Game.advantage
       (ProbComp.eval (ddhRandomExperiment (F.order d) (F.generator d)
         (bmOTSemiHonestToDDHDistinguisher F env n d)))
-      (ProbComp.eval do
-        let cWord ← bmOTSetup F.toPrimeOrderGroupFamily n d
-        let ch ← env.choose ⟨n, d, cWord⟩
-        if F.isElem (d, ch.msg₀) && F.isElem (d, ch.msg₁) then
-          let sim ← bmOTSemiHonestSenderSim F.toPrimeOrderGroupFamily n d cWord ch.choice
-            (if ch.choice then ch.msg₁ else ch.msg₀)
-          env.distinguish ⟨n, d, cWord, sim.secret, sim.query, sim.resp, ch.state⟩
-        else pure false) ≤ 3 / 2 ^ n := by
+      (bmOTSemiHonestSenderIdealGame F (fun _ => PMF.pure d) env n) ≤ 3 / 2 ^ n := by
   rw [bmOT_ddhRandom_eq_uniform, bmOT_semiHonestIdeal_eq_sample, Game.advantage_comm]
   exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_triple_le n d (bmOTIdealKernel F n d env)
 
@@ -655,12 +604,18 @@ theorem advantage_bmOTSemiHonestSender_le_ddh (F : DecodablePrimeOrderGroupFamil
   let G2 := F.toPrimeOrderGroupFamily.ddhRealGame setup red n
   let G3 := F.toPrimeOrderGroupFamily.ddhRandomGame setup red n
   let G4 := bmOTSemiHonestSenderIdealGame F setup env n
-  have h1 : Game.advantage G1 G2 ≤ 2 / 2 ^ n :=
-    Game.advantage_bind_le_nnreal (setup n) _ _ fun d =>
-      bmOT_semiHonestReal_advantage_ddhReal F n d env
-  have h2 : Game.advantage G3 G4 ≤ 3 / 2 ^ n :=
-    Game.advantage_bind_le_nnreal (setup n) _ _ fun d =>
-      bmOT_ddhRandom_advantage_semiHonestIdeal F n d env
+  have h1 : Game.advantage G1 G2 ≤ 2 / 2 ^ n := by
+    dsimp only [G1, G2, bmOTSemiHonestSenderRealGame, PrimeOrderGroupFamily.ddhRealGame,
+      Game.withSetup]
+    refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
+    have h := bmOT_semiHonestReal_advantage_ddhReal F n d env
+    rwa [bmOTSemiHonestSenderRealGame, Game.withSetup, PMF.pure_bind] at h
+  have h2 : Game.advantage G3 G4 ≤ 3 / 2 ^ n := by
+    dsimp only [G3, G4, bmOTSemiHonestSenderIdealGame, PrimeOrderGroupFamily.ddhRandomGame,
+      Game.withSetup]
+    refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
+    have h := bmOT_ddhRandom_advantage_semiHonestIdeal F n d env
+    rwa [bmOTSemiHonestSenderIdealGame, Game.withSetup, PMF.pure_bind] at h
   game_trans [G2, G3] using [h1, le_rfl, h2]
 
 /-- **Semi-honest sender privacy under `DDH`**: for any `DecodablePrimeOrderGroupFamily` `F` and
@@ -809,17 +764,7 @@ private noncomputable def bmOTMaliciousRealIdeal (F : DecodablePrimeOrderGroupFa
 
 private theorem bmOT_malicious_real_advantage_ideal (F : DecodablePrimeOrderGroupFamily)
     (n : ℕ) (d : F.Desc) (R : BMOTMaliciousReceiver F.toPrimeOrderGroupFamily) :
-    Game.advantage
-      (ProbComp.eval do
-        let cWord ← bmOTSetup F.toPrimeOrderGroupFamily n d
-        let ch ← R.choose ⟨n, d, cWord⟩
-        let μ₀ ← F.sampleExp n d
-        let μ₁ ← F.sampleExp n d
-        let m₀Word := F.encodeElGamalPublicKey (d, μ₀)
-        let m₁Word := F.encodeElGamalPublicKey (d, μ₁)
-        let resp ← bmOTSenderRespond F n d cWord m₀Word m₁Word ch.query
-        let (g₀, g₁) ← R.guess ⟨n, d, cWord, resp, ch.state⟩
-        return resp.accepted && (g₀ == m₀Word) && (g₁ == m₁Word))
+    Game.advantage (bmOTMaliciousBothMessagesGame F (fun _ => PMF.pure d) R n)
       (bmOTMaliciousRealIdeal F n d R) ≤
       4 / 2 ^ n := by
   let g := F.generator d
@@ -845,19 +790,11 @@ private theorem bmOT_malicious_real_advantage_ideal (F : DecodablePrimeOrderGrou
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
         (PMF.uniformOfFintype (ZMod (F.order d))).bind fun μ₀ =>
           (PMF.uniformOfFintype (ZMod (F.order d))).bind fun μ₁ => K c r μ₀ μ₁
-  have hreal_eq : (ProbComp.eval do
-      let cWord ← bmOTSetup F.toPrimeOrderGroupFamily n d
-      let ch ← R.choose ⟨n, d, cWord⟩
-      let μ₀ ← F.sampleExp n d
-      let μ₁ ← F.sampleExp n d
-      let m₀Word := F.encodeElGamalPublicKey (d, μ₀)
-      let m₁Word := F.encodeElGamalPublicKey (d, μ₁)
-      let resp ← bmOTSenderRespond F n d cWord m₀Word m₁Word ch.query
-      let (g₀, g₁) ← R.guess ⟨n, d, cWord, resp, ch.state⟩
-      return resp.accepted && (g₀ == m₀Word) && (g₁ == m₁Word)) =
+  have hreal_eq : bmOTMaliciousBothMessagesGame F (fun _ => PMF.pure d) R n =
       (ProbComp.eval (F.sampleExp n d)).bind fun cNat => Ksamp (cNat : ZMod (F.order d)) := by
-    simp only [bmOTSetup, bmOTSenderRespond, F.encodeElGamalPublicKey_eq_encode, ProbComp.eval_bind,
-      ProbComp.eval_pure, Ksamp, K, pmf_norm]
+    simp only [bmOTMaliciousBothMessagesGame, Game.withSetup, bmOTSetup, bmOTSenderRespond,
+      F.encodeElGamalPublicKey_eq_encode, ProbComp.eval_bind, ProbComp.eval_pure, Ksamp, K,
+      pmf_norm]
     pmf_swap with cNat ch
     by_cases hvalid :
         bmOTValidQuery F d (F.encode d ((cNat : ZMod (F.order d)) • F.generator d)) ch.query = true
@@ -997,9 +934,11 @@ theorem succProbability_bmOTMaliciousBothMessagesGame_le_cdhWord
         (F.toPrimeOrderGroupFamily.cdhWordGame setup (bmOTMaliciousToWordCDHAdversary F R) n) +
         6 / 2 ^ n := by
   have h1 : Game.advantage (bmOTMaliciousBothMessagesGame F setup R n)
-      ((setup n).bind fun d => bmOTMaliciousRealIdeal F n d R) ≤ 4 / 2 ^ n :=
-    Game.advantage_bind_le_nnreal (setup n) _ _ fun d =>
-      bmOT_malicious_real_advantage_ideal F n d R
+      ((setup n).bind fun d => bmOTMaliciousRealIdeal F n d R) ≤ 4 / 2 ^ n := by
+    dsimp only [bmOTMaliciousBothMessagesGame, Game.withSetup]
+    refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
+    have h := bmOT_malicious_real_advantage_ideal F n d R
+    rwa [bmOTMaliciousBothMessagesGame, Game.withSetup, PMF.pure_bind] at h
   have h2 : Game.succProbability ((setup n).bind fun d => bmOTMaliciousRealIdeal F n d R) ≤
       Game.succProbability ((setup n).bind fun d => bmOTMaliciousCDHIdeal F n d R) :=
     Game.succProbability_bind_mono_on_support _ fun d _ =>

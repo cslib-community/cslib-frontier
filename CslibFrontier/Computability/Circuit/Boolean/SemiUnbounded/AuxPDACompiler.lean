@@ -12,9 +12,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.WeightGe
 public import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurface
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL
 
-import CslibFrontier.Foundations.Data.Nat.Log
-import Mathlib.Tactic.Ring
-
 /-!
 # Normal-form `AuxPDA → LayeredSemiUnboundedCircuit` compiler
 
@@ -48,9 +45,8 @@ The compiled circuit:
   compiled circuit's `orChild` relation whenever `M.Tr` is decidable.
 
 This is original formalization for Work Package 4 of cslib-frontier #7920 (not a registered cited
-result). Native `ComputableInSpace` multi-tape Turing-machine witnesses for the gate-query
-callback, unambiguous double-counting scans (`WeightCheck`/`WeightEval`), and the uniform
-`LogCFL = UAuxPDA = coUAuxPDA` endpoint remain tracked in #7920.
+result). The uniform `LogCFL = UAuxPDA = coUAuxPDA` endpoint built on this compiler is proved in
+`CslibFrontier.Computability.Complexity.Classes.LogCFL.Unambiguous`.
 
 ## Main definitions
 
@@ -81,7 +77,7 @@ callback, unambiguous double-counting scans (`WeightCheck`/`WeightEval`), and th
 * [K. Reinhardt, E. Allender, *Making Nondeterminism Unambiguous*][ReinhardtAllender2000]
 -/
 
-@[expose] public section
+public section
 
 open _root_.Turing _root_.Turing.AuxPDA _root_.Turing.MultiTapeTM Cslib.Complexity
 open Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit
@@ -225,6 +221,30 @@ private lemma accepts_of_boundedRealTree {M : AuxPDA k Bool StackSym State}
     (accepts_iff_exists_realizable_of_emptyStackHalt withEmptyStackHalt_halted_stack_nil).mpr
       ⟨v.toSurface, d, hv.1, hv.2, hd⟩
 
+private lemma exists_boundedRealTree_of_acceptingPath {M : AuxPDA k Bool StackSym State}
+    (hs' : M.withEmptyStackHalt.RunsInSpace input s)
+    (q : M.withEmptyStackHalt.ComputationPath input)
+    (hqHalt : q.last.Halted) (hqOut : q.last.tapes.output = [true]) :
+    ∃ (v : BoundedSurfaceCfg k StackSym (Option State) input s),
+      v.IsAcceptingEmpty ∧
+      ∃ T : RealTree (M.withEmptyStackHalt.BoundedStayStep (input := input) (s := s))
+          (M.withEmptyStackHalt.BoundedPushPopStep (input := input) (s := s))
+          (initBoundedSurface M.withEmptyStackHalt input s) v,
+        T.size ≤ max 1 (2 * q.length - 1) := by
+  have hstack : q.last.stack = [] := withEmptyStackHalt_halted_stack_nil q hqHalt
+  have hsame : SameHeightRun q.toRunPath :=
+    ⟨by simp [hstack, q.head_eq], fun _ => by simp [q.head_eq]⟩
+  have hfits := computationPath_mem_fitsIn hs' q
+  obtain ⟨T, hsz⟩ := exists_boundedRealTree_of_sameHeightRun q.toRunPath hsame hfits
+  let v := BoundedSurfaceCfg.ofSurface q.toRunPath.last.surface
+    (hfits q.toRunPath.last q.toRunPath.last_mem)
+  obtain ⟨T', hsz'⟩ := realTree_cast (initBoundedSurface M.withEmptyStackHalt input s) v
+    (BoundedSurfaceCfg.toSurface_injective (by simp [q.head_eq]; rfl)) rfl T
+  refine ⟨v, ⟨?_, List.head?_eq_none_iff.mpr hstack⟩, T', hsz'.trans_le hsz⟩
+  change v.toSurface.IsAccepting
+  simpa only [v, BoundedSurfaceCfg.toSurface_ofSurface, Cfg.isAccepting_surface_iff] using
+    ⟨hqHalt, hqOut⟩
+
 /-- **Bounded realizability tree characterization of `AuxPDA` acceptance**: under work space `s`
 and all-branches time `t`, `M` accepts `input` iff `M.withEmptyStackHalt` has a bounded
 realizability tree of size at most `4 * t + 3` from `initBoundedSurface` to an empty-stack
@@ -238,7 +258,7 @@ theorem accepts_iff_exists_boundedRealTree {M : AuxPDA k Bool StackSym State} {t
             (M.withEmptyStackHalt.BoundedPushPopStep (input := input) (s := s))
             (initBoundedSurface M.withEmptyStackHalt input s) v,
           T.size ≤ 4 * t + 3 := by
-  refine ⟨fun hacc => ?_, fun ⟨v, hvAcc, T, _⟩ => accepts_of_boundedRealTree hvAcc T⟩
+  refine ⟨fun hacc => ?_, fun ⟨_, hvAcc, T, _⟩ => accepts_of_boundedRealTree hvAcc T⟩
   obtain ⟨p, hhalt, hout⟩ := withEmptyStackHalt_accepts_iff.mpr hacc
   have hs' := withEmptyStackHalt_runsInSpace hs
   have ht' := withEmptyStackHalt_runsInTime ht
@@ -254,19 +274,27 @@ theorem accepts_iff_exists_boundedRealTree {M : AuxPDA k Bool StackSym State} {t
       have hqHalt : q.last.Halted := ht' q (by simp [q, ComputationPath.time, RunPath.time, j])
       have hlastEq : p.last = q.last := RunPath.last_eq_of_halted p.toRunPath j hqHalt
       exact ⟨q, by simp [q, j], hqHalt, hlastEq ▸ hout⟩
-  have hstack : q.last.stack = [] := withEmptyStackHalt_halted_stack_nil q hqHalt
-  have hsame : SameHeightRun q.toRunPath :=
-    ⟨by simp [hstack, q.head_eq], fun _ => by simp [q.head_eq]⟩
-  have hfits := computationPath_mem_fitsIn hs' q
-  obtain ⟨T, hsz⟩ := exists_boundedRealTree_of_sameHeightRun q.toRunPath hsame hfits
-  let v := BoundedSurfaceCfg.ofSurface q.toRunPath.last.surface
-    (hfits q.toRunPath.last q.toRunPath.last_mem)
-  obtain ⟨T', hsz'⟩ := realTree_cast (initBoundedSurface M.withEmptyStackHalt input s) v
-    (BoundedSurfaceCfg.toSurface_injective (by simp [q.head_eq]; rfl)) rfl T
-  refine ⟨v, ⟨?_, List.head?_eq_none_iff.mpr hstack⟩, T', by omega⟩
-  change v.toSurface.IsAccepting
-  simpa only [v, BoundedSurfaceCfg.toSurface_ofSurface, Cfg.isAccepting_surface_iff] using
-    ⟨hqHalt, hqOut⟩
+  obtain ⟨v, hvAcc, T, hsz⟩ := exists_boundedRealTree_of_acceptingPath hs' q hqHalt hqOut
+  exact ⟨v, hvAcc, T, by omega⟩
+
+/-- **Unbounded-time bounded realizability tree characterization of `AuxPDA` acceptance**: under
+work space `s` (with no time bound), `M` accepts `input` iff `M.withEmptyStackHalt` has a bounded
+realizability tree from `initBoundedSurface` to an empty-stack accepting bounded surface
+configuration. -/
+theorem accepts_iff_exists_boundedRealTree_of_runsInSpace {M : AuxPDA k Bool StackSym State}
+    (hs : M.RunsInSpace input s) :
+    M.Accepts input ↔
+      ∃ v : BoundedSurfaceCfg k StackSym (Option State) input s,
+        v.IsAcceptingEmpty ∧
+        Nonempty (RealTree
+          (M.withEmptyStackHalt.BoundedStayStep (input := input) (s := s))
+          (M.withEmptyStackHalt.BoundedPushPopStep (input := input) (s := s))
+          (initBoundedSurface M.withEmptyStackHalt input s) v) := by
+  refine ⟨fun hacc => ?_, fun ⟨_, hvAcc, ⟨T⟩⟩ => accepts_of_boundedRealTree hvAcc T⟩
+  obtain ⟨p, hhalt, hout⟩ := withEmptyStackHalt_accepts_iff.mpr hacc
+  obtain ⟨v, hvAcc, T, _⟩ :=
+    exists_boundedRealTree_of_acceptingPath (withEmptyStackHalt_runsInSpace hs) p hhalt hout
+  exact ⟨v, hvAcc, ⟨T⟩⟩
 
 end BoundedRealTree
 
@@ -276,15 +304,15 @@ section Compiler
 
 /-- Number of bounded surface configurations of `M.withEmptyStackHalt` on inputs of length `n` in
 space `s`. -/
-def compiledSurfaceCount (mStack mState k n s : ℕ) : ℕ :=
+@[expose] def compiledSurfaceCount (mStack mState k n s : ℕ) : ℕ :=
   boundedSurfaceCard mStack (mState + 1) k n s
 
 /-- Number of balanced-contraction rounds for an `AuxPDA` time bound `t`. -/
-def compiledRounds (t : ℕ) : ℕ :=
+@[expose] def compiledRounds (t : ℕ) : ℕ :=
   roundsForSize (4 * t + 3)
 
 /-- Total number of gates in the compiled normal-form semi-unbounded circuit. -/
-def compiledGateCount (mStack mState k n s t : ℕ) : ℕ :=
+@[expose] def compiledGateCount (mStack mState k n s t : ℕ) : ℕ :=
   balancedGateCount (compiledSurfaceCount mStack mState k n s) (compiledRounds t)
 
 variable {k mStack mState : ℕ} {StackSym State : Type*}
@@ -295,7 +323,7 @@ abbrev drainStateEquivFin (eState : State ≃ Fin mState) : Option State ≃ Fin
 
 /-- Bijection between bounded surface configurations of `M.withEmptyStackHalt` and
 `Fin (compiledSurfaceCount mStack mState k input.length s)`. -/
-def drainSurfaceEquivFin (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState)
+@[expose] def drainSurfaceEquivFin (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState)
     (input : List Bool) (s : ℕ) :
     BoundedSurfaceCfg k StackSym (Option State) input s ≃
       Fin (compiledSurfaceCount mStack mState k input.length s) :=
@@ -304,7 +332,7 @@ def drainSurfaceEquivFin (eStack : StackSym ≃ Fin mStack) (eState : State ≃ 
 /-- Compile an `AuxPDA` (together with finite encodings of its stack alphabet and state set, input
 word, work-space bound `s`, and time bound `t`) into an alternating AND-first-layer normal-form
 `LayeredSemiUnboundedCircuit` on `Fin (compiledGateCount …)`. -/
-def compileAuxPDA (M : AuxPDA k Bool StackSym State)
+@[expose] def compileAuxPDA (M : AuxPDA k Bool StackSym State)
     (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState)
     (input : List Bool) (s t : ℕ) :
     LayeredSemiUnboundedCircuit (Fin (compiledGateCount mStack mState k input.length s t)) :=
@@ -318,7 +346,7 @@ def compileAuxPDA (M : AuxPDA k Bool StackSym State)
     (compiledRounds t)
 
 /-- The output gate index of `compileAuxPDA`. -/
-def compiledOutputGate (mStack mState k n s t : ℕ) :
+@[expose] def compiledOutputGate (mStack mState k n s t : ℕ) :
     Fin (compiledGateCount mStack mState k n s t) :=
   balancedOutputGate (compiledSurfaceCount mStack mState k n s) (compiledRounds t)
 
@@ -374,7 +402,7 @@ theorem compileAuxPDA_andLevel_le (M : AuxPDA k Bool StackSym State)
   balancedCircuitFin_andLevel_le _ _ _ _ _ g
 
 /-- Explicit logarithmic AND-depth constant for a polynomial time bound `t ≤ A * (n + 1) ^ D`. -/
-def depthConstant (A D : ℕ) : ℕ :=
+@[expose] def depthConstant (A D : ℕ) : ℕ :=
   6 * (Nat.log2 (4 * A + 3) + 1) + 6 * D + 8
 
 /-- **Logarithmic AND-depth in terms of circuit size `N`**: whenever

@@ -26,7 +26,7 @@ geometry is exact. For `f g h : ι → Bool` on a finite set `ι`:
   (`Cslib.BitString.hammingDist_add_hammingDist_and`,
   `Cslib.BitString.hammingDist_add_hammingDist_or`), and both are `1`-Lipschitz in each argument;
 * adding a fixed point, which is the coordinatewise exclusive or, and negation are isometries
-  (`Cslib.BitString.hammingDist_add_right`, `Cslib.BitString.hammingDist_not`);
+  (the general `hammingDist_add_right`, and `Cslib.BitString.hammingDist_not`);
 * the cube is a median algebra for the coordinatewise majority
   `m(f,g,h) = (f ∧ g) ∨ (g ∧ h) ∨ (h ∧ f)` (`Cslib.BitString.median`), the lattice median of the
   distributive lattice `ι → Bool`: it satisfies the majority law, symmetry and the associative law,
@@ -52,9 +52,8 @@ is.
 * `Cslib.BitString.hammingDist_add_hammingDist_and`,
   `Cslib.BitString.hammingDist_add_hammingDist_or`: geodesics.
 * `Cslib.BitString.hammingDist_and_le`, `Cslib.BitString.hammingDist_or_le`: Lipschitz gates.
-* `Cslib.BitString.hammingDist_add_right`, `Cslib.BitString.hammingDist_add_left`,
-  `Cslib.BitString.hammingDist_not`, `Cslib.BitString.hammingDist_eq_hammingNorm_add`,
-  `Cslib.BitString.hammingNorm_add_le`: isometries and Hamming-norm laws.
+* `Cslib.BitString.hammingDist_not`, `Cslib.BitString.hammingDist_eq_hammingNorm_add`,
+  `Cslib.BitString.hammingNorm_add_le`: negation is an isometry, and Hamming-norm laws.
 * `Cslib.BitString.median_self_left`, `Cslib.BitString.median_swap_left`,
   `Cslib.BitString.median_swap_right`, `Cslib.BitString.median_assoc`: the median algebra laws.
 * `Cslib.BitString.median_median_distrib`: distributivity.
@@ -183,16 +182,6 @@ theorem hammingDist_or_le (f f' g g' : ι → Bool) :
 
 /-! ### Isometries -/
 
-/-- Adding a fixed point, coordinatewise the exclusive or, is an isometry. -/
-@[simp] theorem hammingDist_add_right (f g a : ι → Bool) :
-    hammingDist (f + a) (g + a) = hammingDist f g :=
-  hammingDist_comp (fun i b => b + a i) fun i => add_left_injective (a i)
-
-/-- Adding a fixed point on the left is an isometry. -/
-@[simp] theorem hammingDist_add_left (a f g : ι → Bool) :
-    hammingDist (a + f) (a + g) = hammingDist f g :=
-  hammingDist_comp (fun i b => a i + b) fun i => add_right_injective (a i)
-
 /-- Negation is an isometry. -/
 @[simp] theorem hammingDist_not (f g : ι → Bool) :
     hammingDist (fun i => !f i) (fun i => !g i) = hammingDist f g :=
@@ -255,11 +244,11 @@ theorem two_mul_hammingDist_proj {i j : ι} (hij : i ≠ j) :
   exact two_mul_hammingDist_parityOn (singleton_injective.ne hij)
 
 /-- The relative Hamming distance between two distinct coordinate projections is one half. -/
-theorem hammingDist_proj_div {𝕜 : Type*} [Semifield 𝕜] [CharZero 𝕜] {i j : ι} (hij : i ≠ j) :
+theorem hammingDist_proj_div {𝕜 : Type*} [Semifield 𝕜] [NeZero (2 : 𝕜)] {i j : ι} (hij : i ≠ j) :
     (hammingDist (fun x : ι → Bool => x i) (fun x => x j) : 𝕜) / 2 ^ Fintype.card ι = 1 / 2 := by
-  have h2 : (2 : 𝕜) ≠ 0 := OfNat.ofNat_ne_zero 2
+  have h2 : (2 : 𝕜) ≠ 0 := NeZero.ne (2 : 𝕜)
   rw [div_eq_div_iff (pow_ne_zero _ h2) h2, one_mul, mul_comm]
-  exact_mod_cast two_mul_hammingDist_proj hij
+  exact_mod_cast congr_arg (fun n : ℕ => (n : 𝕜)) (two_mul_hammingDist_proj hij)
 
 /-- **Shifts of distinct projections by a common function differ on half of the inputs**, however
 complicated the common function `f` is. -/

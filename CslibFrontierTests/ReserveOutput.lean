@@ -119,7 +119,6 @@ private def input (HP : FourthRootHierarchyParams 16 1 16 32 8) (precision : ℕ
 -- The finite scalar fixture is globally bounded; the routed-bin noise client below
 -- uses the genuine top/fine recipes. Summing over five midpoints gives each positive
 -- bin contribution (i+1)*v*(1+5*Q(1)); one Q(1) is removed.
-set_option backward.isDefEq.respectTransparency false in
 private theorem input_eq (HP : FourthRootHierarchyParams 16 1 16 32 8)
     (precision : ℕ) (σ : Environment 5 4) :
     input HP precision σ 0 0 = 3 * value σ + HP.Q 1 * (15 * value σ - 1) := by
@@ -165,7 +164,6 @@ example (HP : FourthRootHierarchyParams 16 1 16 32 8) :
 
 -- The finite maximum preserves the actual first envelope: one prefix of size one,
 -- scaled by 2^dyadicSlack(1,0)=2, has common B exactly 1/2, never zero.
-set_option backward.isDefEq.respectTransparency false in
 private lemma first_envelope (HP : FourthRootHierarchyParams 16 1 16 32 8) (j : ℕ) :
     firstMeanEnvelope roles 1 [1] [4] 0 0 (input HP j) (fun _ _ => 0) 0 0 = 1 := by
   have hi (σ : Environment 5 4) : (1 : ℝ) ≤ input HP j σ 0 0 := by
@@ -198,7 +196,6 @@ example : rowNormPow 4 5 1 (fun (_ : Unit) (_ : Unit) => False) (fun _ _ => True
   simp [rowNormPow]
 
 -- Actual first-prefix index zero is the first completed raw walk, not the zero seed.
-set_option backward.isDefEq.respectTransparency false in
 example (HP : FourthRootHierarchyParams 16 1 16 32 8)
     (rawSteps : ℕ → ℕ) (q : Matrix (ZMod 5) (ZMod 5) ℝ)
     (second : Environment 5 4 → ZMod 5 → ℕ → ZMod 5 → ℝ) :
@@ -209,10 +206,14 @@ example (HP : FourthRootHierarchyParams 16 1 16 32 8)
         (fun y => CopyPadding.identifier 1 [4] y)) (fun _ _ => rawSteps j) (input HP j)
     actualClippedMean roles.source roles.terminal (side 5 0) (side 5 0) (side 5 0)
       1 [1] [4] 0 (fun _ _ => 0) q (1 / 4) (firstSignalIncrement A 0 second)
-      (fun _ _ _ _ => 0) 0 0 0 0 = 1 := by
-  dsimp only
-  rw [actualClippedMean_first_eq]
-  exact first_envelope HP 1
+      (fun _ _ _ _ => 0) 0 0 0 0 = 1 :=
+  (actualClippedMean_first_eq roles.source roles.terminal
+    (side 5 0) (side 5 0) (side 5 0) 1 [1] [4]
+    (fun _ => graph roles.source roles.terminal roles.source_terminal (side 5 0) (side 5 0)
+      (side_le 5 0) (side_le 5 0) (fun x => CopyPadding.identifier 1 [1] x)
+      (fun y => CopyPadding.identifier 1 [4] y))
+    (fun j _ _ => rawSteps j) (input HP) 0 (1 / 4) (fun _ _ => 0) q second 0 0 0).trans
+    (first_envelope HP 1)
 
 private def actualCost (HP : FourthRootHierarchyParams 16 1 16 32 8) :
     Matrix (ZMod 5) (ZMod 5) ℝ :=

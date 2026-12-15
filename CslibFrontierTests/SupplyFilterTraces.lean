@@ -7,7 +7,14 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
+-- `import all` reads private fixtures: the LC filter `lcText`, `lcParsed`, `lcG`, `lcCert`, its
+-- certified gain `lc_l1` and `lcText_check`/`lcText_parse` from `L1GainCertificate`, and the WDDL
+-- half adder `halfAdder`, `encode`, `halfAdder_isWDDL`, `halfAdder_inputsValid` and
+-- `halfAdder_stateValid` from `DualRail`.
 import all CslibFrontierTests.L1GainCertificate
+import all CslibFrontierTests.DualRail
+import CslibFrontier.Languages.Digital.DualRailCurrent
+import CslibFrontier.Languages.Digital.DualRailDeclared
 import CslibFrontier.Foundations.Analysis.ODE.SingleInputGain
 import CslibFrontier.Probability.Distinguishing
 import CslibFrontier.Probability.Distinguishing.LinearSystem
@@ -40,6 +47,21 @@ the statements below; nothing here says which loads or instruments satisfy it.
   - `lc_trace_count_1uA`: for `I = 1 µA`, `N ≥ 37580`;
   - `lc_trace_count_injected`: for `I = 1 mA` with independent injected Gaussian noise of variance
     at least `10⁻⁴ V²` (`10 mV` rms) added to every sample, `N ≥ 376`.
+
+## A WDDL half adder behind the filter
+
+The client of `Cslib.Digital.DualRailNetlist.abs_sub_supplyCurrent_le`: the WDDL half adder
+`halfAdder` of `CslibFrontierTests.DualRail` draws its supply current through the filter. Declared,
+as hypotheses: the half adder runs at `100 MHz` (`T = 10 ns`) on a `1 V` rail with every load
+capacitance in `[0.9 fF, 1.1 fF]`; every rising wire draws `C w * V` with the triangular pulse
+`Cslib.Digital.trianglePulse T` of width `T`, height `2 / T` and area `1`; the load current is a
+data-independent, continuous background plus the half adder's current on the input sequence of the
+secret.
+
+* `adderCurrent_sub_le`: on any two input sequences the two supply currents differ by at most
+  `6 * (0.2 fF) * (1 V) * (2 / 10 ns) = 0.24 µA` at every time.
+* `adder_trace_count`: with Gaussian noise of variance at least `(100 µV)²` on one sample of the
+  rail per run, a test with advantage `1/2` needs at least `652428` runs.
 -/
 
 set_option linter.privateModule false
@@ -200,5 +222,163 @@ example {u₀ u₁ : Fin N → ℝ → Fin 1 → ℝ} {x₀ x₁ : Fin N → ℝ
       √(N * d * ((1 / 200 + 33479 / 65536) * I) ^ 2 / (4 * σsq)) :=
   abs_measureReal_pi_gaussianReal_output_sub_le hx₀ hx₁ hu₀ hu₁ h₀
     (fun _ _ _ j' h => absurd (Fin.fin_one_eq_zero j') h) hI 0 lc_l1.1 lc_gain_le hτ hσ hv hA
+
+open Cslib Cslib.Digital CslibFrontierTests.DualRail
+
+/-- The supply current of the half adder over `K` cycles of `10 ns` on a `1 V` rail, with the
+load capacitances `C`, on the input sequence `ab`. -/
+noncomputable def adderCurrent (C : ℕ → ℝ) (K : ℕ) (ab : ℕ → Bool × Bool) : ℝ → ℝ :=
+  halfAdder.netlist.supplyCurrent C 1 (trianglePulse (1 / 10 ^ 8)) (1 / 10 ^ 8) K
+    (fun k => encode (ab k).1 (ab k).2) ![]
+
+/-- **The data-dependent current of the half adder**: with load capacitances in
+`[0.9 fF, 1.1 fF]`, the supply currents on any two input sequences differ by at most
+`0.24 µA = 3 / 12500000 A` at every time. -/
+theorem adderCurrent_sub_le {C : ℕ → ℝ} (hC : ∀ w, 9 / 10 ^ 16 ≤ C w ∧ C w ≤ 11 / 10 ^ 16)
+    (K : ℕ) (ab ab' : ℕ → Bool × Bool) (t : ℝ) :
+    |adderCurrent C K ab t - adderCurrent C K ab' t| ≤ 3 / 12500000 := by
+  have h := DualRailNetlist.abs_sub_supplyCurrent_le halfAdder_isWDDL
+    (fun k _ => halfAdder_inputsValid (ab k).1 (ab k).2) halfAdder_stateValid
+    (fun k _ => halfAdder_inputsValid (ab' k).1 (ab' k).2) halfAdder_stateValid (fun w _ => hC w)
+    zero_le_one
+    (sum_abs_trianglePulse_le (T := 1 / 10 ^ 8) (by norm_num) K t)
+  refine h.trans_eq ?_
+  rw [show halfAdder.pairs.length = 6 from rfl]
+  norm_num
+
+/-- `N` runs of the filter, loaded by the half adder: in run `r`, the load current under secret `b`
+is the background `bg r` plus the half adder's current on the input sequence `ab_b r`, and the
+circuit runs from rest. -/
+structure AdderRuns (N : ℕ) where
+  /-- The load capacitances. -/
+  C : ℕ → ℝ
+  /-- Every load capacitance is in `[0.9 fF, 1.1 fF]`. -/
+  hC : ∀ w, 9 / 10 ^ 16 ≤ C w ∧ C w ≤ 11 / 10 ^ 16
+  /-- The number of cycles. -/
+  K : ℕ
+  /-- The input sequences under secret `0`. -/
+  ab₀ : Fin N → ℕ → Bool × Bool
+  /-- The input sequences under secret `1`. -/
+  ab₁ : Fin N → ℕ → Bool × Bool
+  /-- The background current, the same under both secrets. -/
+  bg : Fin N → ℝ → ℝ
+  /-- The background current is continuous. -/
+  hbg : ∀ r, Continuous (bg r)
+  /-- The node potentials under secret `0`. -/
+  φ₀ : Fin N → ℝ → Fin lcParsed.netlist.nodes → ℝ
+  /-- The node potentials under secret `1`. -/
+  φ₁ : Fin N → ℝ → Fin lcParsed.netlist.nodes → ℝ
+  /-- The branch currents under secret `0`. -/
+  i₀ : Fin N → ℝ → Fin lcParsed.netlist.branches.length → ℝ
+  /-- The branch currents under secret `1`. -/
+  i₁ : Fin N → ℝ → Fin lcParsed.netlist.branches.length → ℝ
+  /-- Under secret `0`, every run is a trajectory of the circuit on `[0, ∞)`. -/
+  h₀ : ∀ r, lcParsed.netlist.IsTrajectoryOn (fun t _ => bg r t + adderCurrent C K (ab₀ r) t)
+    (φ₀ r) (i₀ r) (Ici 0)
+  /-- Under secret `1`, every run is a trajectory of the circuit on `[0, ∞)`. -/
+  h₁ : ∀ r, lcParsed.netlist.IsTrajectoryOn (fun t _ => bg r t + adderCurrent C K (ab₁ r) t)
+    (φ₁ r) (i₁ r) (Ici 0)
+  /-- Under secret `0`, every run starts from rest. -/
+  rest₀ : ∀ r, i₀ r 0 1 = 0 ∧ φ₀ r 0 2 = φ₀ r 0 3
+  /-- Under secret `1`, every run starts from rest. -/
+  rest₁ : ∀ r, i₁ r 0 1 = 0 ∧ φ₁ r 0 2 = φ₁ r 0 3
+
+open Cslib.Electrical Cslib.Electrical.Text Cslib.LinearAlgebra Mathlib.Tactic.Matrix in
+/-- `AdderRuns` has instances, for every `N`: capacitance `1 fF` (inside the box), no cycles
+(`K = 0`, an empty pulse sum), no background, and every run at the operating point of the filter,
+so the trajectory and rest conditions hold for each run. -/
+example (N : ℕ) : Nonempty (AdderRuns N) := by
+  obtain ⟨P, hP, g⟩ := exists_parse_of_checkText lcText_check
+  rw [lcText_parse] at hP
+  cases hP
+  exact ⟨⟨fun _ => 1 / 10 ^ 15, fun _ => by norm_num, 0, fun _ _ => (false, false),
+    fun _ _ => (false, false), fun _ _ => 0, fun _ => continuous_const,
+    fun _ _ j => realOfList _ lcCert.z₀ (Fin.castAdd _ j),
+    fun _ _ j => realOfList _ lcCert.z₀ (Fin.castAdd _ j),
+    fun _ _ b => realOfList _ lcCert.z₀ (Fin.natAdd _ b),
+    fun _ _ b => realOfList _ lcCert.z₀ (Fin.natAdd _ b),
+    fun _ => by convert g.1 using 1; funext t j; simp [adderCurrent],
+    fun _ => by convert g.1 using 1; funext t j; simp [adderCurrent],
+    fun _ => by simp [realOfList, ofList_apply, lcCert],
+    fun _ => by simp [realOfList, ofList_apply, lcCert]⟩⟩
+
+/-- The load currents of `AdderRuns` differ by at most `0.24 µA`: they are load pairs of the
+filter with `I = 3 / 12500000`. -/
+noncomputable def AdderRuns.toLoadPairs {N : ℕ} (R : AdderRuns N) :
+    LoadPairs N (3 / 12500000) where
+  u₀ r t _ := R.bg r t + adderCurrent R.C R.K (R.ab₀ r) t
+  u₁ r t _ := R.bg r t + adderCurrent R.C R.K (R.ab₁ r) t
+  φ₀ := R.φ₀
+  φ₁ := R.φ₁
+  i₀ := R.i₀
+  i₁ := R.i₁
+  hu₀ r := (continuous_pi fun _ => (R.hbg r).add
+    (Netlist.continuous_supplyCurrent _ _ _ (continuous_trianglePulse _) _ _ _ _)).continuousOn
+  hu₁ r := (continuous_pi fun _ => (R.hbg r).add
+    (Netlist.continuous_supplyCurrent _ _ _ (continuous_trianglePulse _) _ _ _ _)).continuousOn
+  hI r t _ := by
+    rw [add_sub_add_left_eq_sub]
+    exact adderCurrent_sub_le R.hC _ _ _ t
+  h₀ := R.h₀
+  h₁ := R.h₁
+  rest₀ := R.rest₀
+  rest₁ := R.rest₁
+
+/-- **The trace count for the half adder behind the filter.** With one sample of the rail per
+run at a time `τ r 0 ≥ 0` and Gaussian noise of variance at least `(100 µV)²`, independent across
+runs, a test with advantage `1/2` needs at least `652428` runs. -/
+theorem adder_trace_count {N : ℕ} (R : AdderRuns N) {τ : Fin N → Fin 1 → ℝ}
+    (hτ : ∀ r k, 0 ≤ τ r k) {v : ℝ≥0} (hv : (1 / 10 ^ 8 : ℝ) ≤ v)
+    {A : Set (Fin N → Fin 1 → ℝ)} (hA : MeasurableSet A)
+    (hadv : (1 / 2 : ℝ) ≤ |(railLaw R.φ₀ τ v).real A - (railLaw R.φ₁ τ v).real A|) :
+    652428 ≤ N := by
+  have h := lc_trace_count R.toLoadPairs hτ (by norm_num) hv hA (by norm_num) hadv
+  have hN : (652427 : ℝ) < N := by norm_num at h; linarith
+  exact_mod_cast hN
+
+/-- The WDDL half adder as a declared dual-rail implementation, at `100 MHz` on a `1 V` rail with
+the triangular pulse of width `10 ns`. -/
+private noncomputable def adderDecl (C : ℕ → ℝ) (K : ℕ) :
+    DeclaredDualRail DualRail.halfAdder.ValidRun :=
+  DualRail.halfAdder.toDeclared DualRail.halfAdder_isWDDL C zero_le_one (trianglePulse (1 / 10 ^ 8))
+    (1 / 10 ^ 8) K (sum_abs_trianglePulse_le (by norm_num) K)
+
+/-- Through `toDeclared`, the half adder's data-dependent current is at most `0.24 µA`, as in
+`adderCurrent_sub_le`. -/
+private example {C : ℕ → ℝ} (hC : ∀ w, 9 / 10 ^ 16 ≤ C w ∧ C w ≤ 11 / 10 ^ 16) (K : ℕ)
+    (r r' : DualRail.halfAdder.ValidRun) (t : ℝ) :
+    |(adderDecl C K).current r t - (adderDecl C K).current r' t| ≤ 3 / 12500000 := by
+  refine ((adderDecl C K).abs_current_sub_le (Cmin := 9 / 10 ^ 16)
+    (Cmax := 11 / 10 ^ 16) (fun j b => ?_) r r' t).trans_eq ?_
+  · cases b
+    · exact hC _
+    · exact hC _
+  · simp only [adderDecl, DualRailNetlist.toDeclared,
+      show DualRail.halfAdder.pairs.length = 6 from rfl]
+    norm_num
+
+/-- Through `toDeclared`, the half adder's supply current as the load current of the LC filter:
+on two runs, from the same filter state, `d` samples of the rail voltage differ by at most
+`d (ε · 0.24 µA)²` in squared Euclidean norm, with the certified gain `ε = 0.005 + 0.51085 Ω`. -/
+private example {C : ℕ → ℝ} (hC : ∀ w, 9 / 10 ^ 16 ≤ C w ∧ C w ≤ 11 / 10 ^ 16) (K : ℕ)
+    {r₀ r₁ : DualRail.halfAdder.ValidRun} {u₀ u₁ : ℝ → Fin 1 → ℝ} {x₀ x₁ : ℝ → Fin 2 → ℝ}
+    (hx₀ : lcG.toSystem.IsSolutionOn u₀ x₀ (Ici 0))
+    (hx₁ : lcG.toSystem.IsSolutionOn u₁ x₁ (Ici 0)) (hu₀ : ContinuousOn u₀ (Ici 0))
+    (hu₁ : ContinuousOn u₁ (Ici 0)) (h₀ : x₀ 0 = x₁ 0)
+    (hR₀ : ∀ s, 0 ≤ s → u₀ s 0 = (adderDecl C K).current r₀ s)
+    (hR₁ : ∀ s, 0 ≤ s → u₁ s 0 = (adderDecl C K).current r₁ s) {d : ℕ} {τ : Fin d → ℝ}
+    (hτ : ∀ k, 0 ≤ τ k) :
+    ∑ k, ((lcG.toSystem.C *ᵥ x₀ (τ k) + lcG.toSystem.D *ᵥ u₀ (τ k)) 0 -
+        (lcG.toSystem.C *ᵥ x₁ (τ k) + lcG.toSystem.D *ᵥ u₁ (τ k)) 0) ^ 2 ≤
+      d * ((1 / 200 + 33479 / 65536) * (3 / 12500000)) ^ 2 := by
+  refine ((adderDecl C K).sum_sq_output_sub_le (Cmin := 9 / 10 ^ 16) (Cmax := 11 / 10 ^ 16)
+    hx₀ hx₁ hu₀ hu₁ h₀ (fun _ _ j' h => absurd (Fin.fin_one_eq_zero j') h) hR₀ hR₁
+    (fun j b => ?_) 0 lc_l1.1 lc_gain_le hτ).trans_eq ?_
+  · cases b
+    · exact hC _
+    · exact hC _
+  · simp only [adderDecl, DualRailNetlist.toDeclared,
+      show DualRail.halfAdder.pairs.length = 6 from rfl]
+    norm_num
 
 end CslibFrontierTests.SupplyFilterTraces

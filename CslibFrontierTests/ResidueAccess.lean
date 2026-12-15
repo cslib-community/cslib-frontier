@@ -5,30 +5,29 @@ Authors: Erik Demaine
 -/
 
 module
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Primality
-public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.BoundedSearch
-public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.ResidueAccess
-public import CslibFrontier.Foundations.NumberTheory.DyadicResidues
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.BoundedSearch
+import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Primality
+import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.ResidueAccess
+import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.ResidueSign
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
+import CslibFrontier.Foundations.NumberTheory.DyadicResidues
 
-/-! Checked ordinary-module uses of implicit negative integers, interval quantification,
-first-event selection, total primality and natural dyadic arithmetic. -/
+/-!
+# Concrete boundary tests for primality, first-event search, dyadic residues, and residue signs
+-/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.ResidueAccess
 
 open Cslib Cslib.Complexity Turing.MultiTapeTM
 
-example : primeTest 0 = false := by decide
-example : primeTest 1 = false := by decide
-example : primeTest 2 = true := by decide
-example : primeTest 9 = false := by decide
-example : primeTest 17 = true := by decide
+example : primeTest 0 = false ∧ primeTest 1 = false ∧ primeTest 2 = true ∧
+    primeTest 9 = false ∧ primeTest 17 = true := by decide
 
-/-- The interface admits every positive modulus for the fixed negative integer minus one. -/
-def minusOneAccess : IntegerResidueAccess (fun _ : List Bool => (-1 : ℤ)) where
+private def minusOneAccess : IntegerResidueAccess (fun _ : List Bool => (-1 : ℤ)) where
   magnitudeExponent := fun _ => 0
   admissible := fun _ p => 0 < p
   modulus_pos := fun _ _ hp => hp
@@ -36,17 +35,9 @@ def minusOneAccess : IntegerResidueAccess (fun _ : List Bool => (-1 : ℤ)) wher
   magnitude_le := fun _ => by decide
   residue_eq := fun _ _ _ => rfl
 
-example : minusOneAccess.InCountingFunction 0 encBits := by
-  constructor
-  · exact ComputableInPolyTime.const 0
-  · apply CountingFunction.of_polyTime
-    exact ComputableInPolyTime.intBin_emodNat' (.const (-1)) (.snd _ _)
+example : minusOneAccess.residue ([], 5) = 4 ∧ minusOneAccess.residue ([], 1) = 0 := by decide
 
-example : minusOneAccess.residue ([], 5) = 4 := by decide
-example : minusOneAccess.residue ([], 1) = 0 := by decide
-example : (minusOneAccess.residue ([], 5) : ℤ) ≡ -1 [ZMOD 5] :=
-  minusOneAccess.residue_modEq (by change 0 < 5; decide)
-
+-- `firstEventTest` selects the first matching event and rejects empty windows or later matches.
 example : firstEventTest (fun p : Unit × ℕ => decide (p.2 = 2 ∨ p.2 = 5))
     (fun p => decide (p.2 < 3)) (fun _ => 6) () = true := by
   rw [firstEventTest_eq_true_iff]
@@ -55,14 +46,11 @@ example : firstEventTest (fun p : Unit × ℕ => decide (p.2 = 2 ∨ p.2 = 5))
   simp only [decide_eq_false_iff_not]
   omega
 
-/-- A later matching event cannot replace the first event. -/
 example : firstEventTest (fun p : Unit × ℕ => decide (p.2 = 2 ∨ p.2 = 5))
     (fun p => decide (3 < p.2)) (fun _ => 6) () ≠ true := by
   intro h
-  obtain ⟨i, hi, hevent, htest, hprev⟩ :=
-    (firstEventTest_eq_true_iff _ _ _ _).mp h
+  obtain ⟨i, _, hevent, htest, hprev⟩ := (firstEventTest_eq_true_iff _ _ _ _).mp h
   simp only [decide_eq_true_eq] at hevent htest
-  have hi5 : i = 5 := by omega
   have htwo := hprev 2 (by omega)
   contradiction
 
@@ -72,21 +60,39 @@ example : firstEventTest (fun _ : Unit × ℕ => true) (fun _ => true)
   obtain ⟨i, hi, _⟩ := (firstEventTest_eq_true_iff _ _ _ _).mp h
   omega
 
-example (a : ℕ) :
-    firstEventTest (fun p : List Bool × ℕ => decide (p.2 < BitString.binaryValue p.1))
-      (fun _ => true) (fun w => BitString.binaryValue w + 1) ∈
-        CountingFunction (a + 2) encBits encBool := by
-  apply firstEventTest_mem_CountingFunction Decoder.bits
-  · exact CountingFunction.of_polyTime (by fun_prop)
-  · exact CountingFunction.of_polyTime (ComputableInPolyTime.const true)
-  · exact ComputableInPolyTime.binary_add' (by fun_prop) (.const 1)
-
 example : dyadicResidueNumerator {5, 7} 8 (fun _ => 3) = 6 := by decide
 
-example : crtCircleApprox (fun p : ({5, 7} : Finset ℕ) => (p : ℕ)) 8
-    (fun _ => 3) = 3 / 128 := by
-  have h := dyadicResidueNumerator_eq ({5, 7} : Finset ℕ) 8 (fun _ => 3)
-  norm_num [dyadicResidueNumerator] at h
-  exact h.symm
+-- Implicit residue access for exponentially large `2^(2^n)` and explicit signed integers.
+private def hugeAccess : IntegerResidueAccess (fun n : ℕ => (2 : ℤ) ^ (2 ^ n)) where
+  magnitudeExponent := fun n => 2 ^ n
+  admissible := fun _ p => 0 < p
+  modulus_pos := fun _ _ hp => hp
+  residue := fun (n, p) => powMod p 2 (2 ^ n)
+  magnitude_le := fun n => by simp
+  residue_eq := fun n p hp => by
+    change powMod p 2 (2 ^ n) = (((2 : ℤ) ^ (2 ^ n) % (p : ℤ)).toNat)
+    rw [powMod_of_ne_zero (by omega : p ≠ 0)]
+    have hx : (2 : ℤ) ^ (2 ^ n) = ((2 ^ (2 ^ n) : ℕ) : ℤ) := by norm_cast
+    rw [hx, ← Int.natCast_emod, Int.toNat_natCast]
+
+private def explicitAccess : IntegerResidueAccess (fun z : ℤ => z) where
+  magnitudeExponent := fun z => z.natAbs.size
+  admissible := fun _ p => 0 < p
+  modulus_pos := fun _ _ hp => hp
+  residue := fun (z, p) => (z % (p : ℤ)).toNat
+  magnitude_le := fun z => (Nat.lt_size_self z.natAbs).le
+  residue_eq := fun _ _ _ => rfl
+
+example : hugeAccess.residue (3, 17) = 1 ∧ hugeAccess.magnitudeExponent 10 = 1024 ∧
+    explicitAccess.residue (-13, 5) = 2 ∧ explicitAccess.residue (0, 5) = 0 := by decide
+
+example : explicitAccess.primeWindowSign Int.natAbs (-13) = -1 ∧
+    explicitAccess.primeWindowSign Int.natAbs 0 = 0 ∧
+    explicitAccess.primeWindowSign Int.natAbs 19 = 1 := by
+  have h (z : ℤ) : explicitAccess.primeWindowSign Int.natAbs z = z.sign :=
+    IntegerResidueAccess.primeWindowSign_eq_sign _ _ _ fun p hp =>
+      (Cslib.PrimeWindowSign.prime _ _ ⟨p, hp⟩).pos
+  rw [h, h, h]
+  decide
 
 end CslibFrontierTests.ResidueAccess

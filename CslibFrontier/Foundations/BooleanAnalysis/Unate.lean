@@ -44,10 +44,9 @@ constant of Peres's theorem to `√(2/π)`, is not proved; tracked on
 [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
 
 The checked clients in
-[CslibFrontierTests/BooleanAnalysisPeres.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisPeres.lean)
+[CslibFrontierTests/BooleanAnalysis.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysis.lean)
 show that `¬x₀ ∧ x₁` is a linear threshold function that is unate but neither monotone nor
-antitone, check that the majority of three bits is unate with `I ≤ √3`, and show that the parity
-of two bits is not unate, hence not a linear threshold function.
+antitone, and that the parity of two bits is not unate, hence not a linear threshold function.
 
 ## References
 

@@ -103,7 +103,7 @@ structure AERedState : Type where
 /-- Two-channel reduction handler implementing the `C = ∅` UC execution on top of
 `SymmetricCipher.aeRealOracle` / `SymmetricCipher.aeIdealOracle`. -/
 @[expose] def aeReductionHandler (n ctB : ℕ) :
-    aeExecWire.Channel × List Bool → StateT AERedState (WordOracleComp Bool) (List Bool)
+    aeExecWire.Channel × List Bool → StateT AERedState (FunctionOracleComp Bool) (List Bool)
   | (.inl (), req), st =>
     let (i, inp) := aePartyPort.queryDecoder.decode req
     if i = 0 then
@@ -156,10 +156,11 @@ structure AERedState : Type where
 
 /-! ### Private polytime, state-encoding, and growth helpers -/
 
-attribute [local fun_prop] computable_lookup_bits computable_insertTableIfAbsent
+attribute [local fun_prop] computable_lookup_bits computableInPolyTime_insertTableIfAbsent
 
 private enc_structure encAERedState : AERedState where
-  pending0 : (encSilentOption encBits), ready1 : (encSilentOption encBits), table : encAETable
+  pending0 : (encSilentOption encBits), ready1 : (encSilentOption encBits),
+  table : encFirstWriteTable
 
 @[local fun_prop] private theorem fp_decodeFixedLenOpt :
     ComputableInPolyTime (fun p : ℕ × List Bool => decodeFixedLenOpt p.1 p.2)

@@ -19,10 +19,10 @@ import tomllib
 
 try:
     from check_progress import run_logged
-    from ci.select_checks import prose_path
+    from ci.select_checks import is_subtree_agents_md, prose_path
 except ModuleNotFoundError:
     from scripts.check_progress import run_logged
-    from scripts.ci.select_checks import prose_path
+    from scripts.ci.select_checks import is_subtree_agents_md, prose_path
 
 
 class FullCheck(Exception):
@@ -34,17 +34,20 @@ ENCODING_RATCHET = (
     [sys.executable, "-B", "scripts/check_encoding_readability.py", "--base", "{base}"])
 PROJECTION_RATCHET = (
     "projection chain ratchet",
-    [sys.executable, "-B", "scripts/check_projection_chains.py", "--base", "{base}"])
+    [sys.executable, "-B", "scripts/frontier_lint.py", "projections", "--base", "{base}"])
 # The per-module ratchets of CI's `source-checks` job, which read only the library sources.
-RATCHETS = (ENCODING_RATCHET, PROJECTION_RATCHET)
+RATCHETS = (ENCODING_RATCHET,)
 
 # Data files that no Lean gate reads, each with the source-only check that does read it. A change
 # to one runs that check (with `{base}`, the merge base) instead of falling back to the full check.
 # Mixed prose edits are handled separately. Changes to the checking tools themselves fall back.
 DATA_CHECKS = {
-    # Each is read only by its ratchet, which needs no build
-    # (`.github/workflows/lean_action_ci.yml`).
+    # Read only by its ratchet, which needs no build (`.github/workflows/lean_action_ci.yml`).
     "scripts/encoding_readability_baseline.json": ENCODING_RATCHET,
+}
+# Data files read by a post-build ratchet (`frontier_lint.py projections`); changes run that check
+# after building instead of falling back to the full check.
+POST_BUILD_DATA_CHECKS = {
     "scripts/projection_chains_baseline.json": PROJECTION_RATCHET,
 }
 
@@ -87,6 +90,7 @@ class Plan:
     restore_files: list[str] = field(default_factory=list)  # affected source paths, not target names
     restore_built: list[str] = field(default_factory=list)  # built aggregates and executable helpers
     deferred: list[str] = field(default_factory=list)  # global test targets left to full CI
+    post_build_checks: list[tuple[str, list[str]]] = field(default_factory=list)  # (label, command)
 
 
 @dataclass
@@ -449,6 +453,106 @@ def _non_default_library_meta(raw: str) -> tuple[dict[str, tuple[str, str]], tup
     return root_dirs, tuple(prefixes)
 
 
+def _standalone_lean_exe_paths(head_raw: str, base_raw: str) -> frozenset[str]:
+    """Return `.lean` root paths of standalone `[[lean_exe]]` targets outside all `[[lean_lib]]` trees.
+
+    A `[[lean_exe]]` whose normalized `srcDir` is distinct from every `[[lean_lib]]`'s `srcDir` and
+    whose root source path does not overlap any `[[lean_lib]]` prefix, root aggregate, or `srcDir`
+    subtree cannot be linted by root `lake lint` (`defaultTargets` only, once every `defaultTargets`
+    entry is verified to be a `[[lean_lib]]`) or imported by any library module. Fails closed to
+    `frozenset()` on malformed configs or any `[[lean_exe]]` in `defaultTargets`.
+    """
+    if not head_raw or not base_raw:
+        return frozenset()
+    configs: list[dict] = []
+    for raw in (head_raw, base_raw):
+        try:
+            config = tomllib.loads(raw)
+        except (ValueError, TypeError):
+            return frozenset()
+        if not isinstance(config, dict) or config.get("srcDir", ".") != ".":
+            return frozenset()
+        configs.append(config)
+    valid_name = re.compile(r"[A-Za-z_][A-Za-z_0-9]*(\.[A-Za-z_][A-Za-z_0-9]*)*")
+    all_defaults: set[str] = set()
+    lib_src_dirs: set[str] = set()
+    lib_prefixes: list[str] = []
+    lib_roots: set[str] = set()
+    for config in configs:
+        defaults = config.get("defaultTargets")
+        if (not isinstance(defaults, list) or not defaults
+                or not all(isinstance(n, str) and n for n in defaults)):
+            return frozenset()
+        default_set = set(defaults)
+        if len(default_set) != len(defaults):
+            return frozenset()
+        all_defaults.update(default_set)
+        libs = config.get("lean_lib", [])
+        if not isinstance(libs, list):
+            return frozenset()
+        lib_names: set[str] = set()
+        for lib in libs:
+            if not isinstance(lib, dict):
+                return frozenset()
+            lib_name = lib.get("name", "")
+            if not isinstance(lib_name, str) or not valid_name.fullmatch(lib_name):
+                return frozenset()
+            lib_names.add(lib_name)
+            src = lib.get("srcDir", ".")
+            if not isinstance(src, str) or PurePosixPath(src).is_absolute() or ".." in PurePosixPath(src).parts:
+                return frozenset()
+            src_norm = PurePosixPath(src).as_posix()
+            lib_src_dirs.add(src_norm)
+            names = [lib_name]
+            for field in ("roots", "globs"):
+                if field not in lib:
+                    continue
+                vals = lib[field]
+                if not isinstance(vals, list):
+                    return frozenset()
+                for item in vals:
+                    if not isinstance(item, str):
+                        return frozenset()
+                    stripped = item.removesuffix(".+").removesuffix(".*")
+                    if not valid_name.fullmatch(stripped):
+                        return frozenset()
+                    names.append(stripped)
+            for name in names:
+                rel = (PurePosixPath(src_norm) / PurePosixPath(*name.split("."))).as_posix().rstrip("/")
+                if rel and rel != ".":
+                    lib_prefixes.append(rel + "/")
+                    lib_roots.add(rel + ".lean")
+        # Require every default target to be a `[[lean_lib]]` so no `[[lean_exe]]` is linted by default.
+        if not default_set.issubset(lib_names):
+            return frozenset()
+    exe_paths: set[str] = set()
+    for config in configs:
+        exes = config.get("lean_exe", [])
+        if not isinstance(exes, list):
+            return frozenset()
+        for exe in exes:
+            if not isinstance(exe, dict):
+                return frozenset()
+            exe_name = exe.get("name", "")
+            if not isinstance(exe_name, str) or not exe_name or exe_name in all_defaults:
+                continue
+            root_mod = exe.get("root", "")
+            if not isinstance(root_mod, str) or not valid_name.fullmatch(root_mod):
+                continue
+            src = exe.get("srcDir", ".")
+            if not isinstance(src, str) or PurePosixPath(src).is_absolute() or ".." in PurePosixPath(src).parts:
+                continue
+            src_norm = PurePosixPath(src).as_posix()
+            if src_norm in lib_src_dirs:
+                continue
+            rel = (PurePosixPath(src_norm) / PurePosixPath(*root_mod.split("."))).with_suffix(".lean").as_posix()
+            if (rel in lib_roots or any(rel.startswith(lp) for lp in lib_prefixes)
+                    or any(rel.startswith(ls + "/") for ls in lib_src_dirs if ls != ".")):
+                continue
+            exe_paths.add(rel)
+    return frozenset(exe_paths)
+
+
 def _head_root_dirs(raw: str, roots: set[str]) -> dict[str, tuple[str, str]]:
     """Map directory prefixes to `(name, srcDir)` for `HEAD` library `roots`."""
     try:
@@ -548,8 +652,11 @@ def lint_unaffected_path(path: str) -> bool:
         return True
     if path.lower().endswith(".lean"):
         return False
+    if path in {"NOTICE", "LICENSE", "CLAUDE.md", ".gitignore", ".gitattributes"}:
+        return True
     return path.startswith((
-        ".github/", "scripts/", "manual/", "roadmap/", "policy/", "results/", "docbuild/",
+        ".github/", ".agents/", "scripts/", "manual/", "roadmap/", "policy/", "results/",
+        "review/", "docbuild/", "tools/", "sources/",
     ))
 
 
@@ -564,8 +671,7 @@ def _recorded_head_parents(root: Path) -> set[str]:
     return parents
 
 
-def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
-              focused: bool = False, lint_only: bool = False) -> Plan:
+def _resolve_merge_base(root: Path, base_ref: str) -> str:
     if git(root, "ls-files", "--unmerged", "-z"):
         raise FullCheck("unresolved merge entries")
     reference = git(root, "rev-parse", "--verify", "--end-of-options", f"{base_ref}^{{commit}}").strip()
@@ -577,22 +683,42 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
         bases = merge_base.stdout.splitlines()
         if len(bases) != 1:
             raise FullCheck("comparison needs exactly one merge base")
-        base = bases[0]
-    elif (merge_base.returncode == 1
-          and git(root, "rev-parse", "--is-shallow-repository").strip() == "true"
-          and reference in _recorded_head_parents(root)):
+        return bases[0]
+    if (merge_base.returncode == 1
+            and git(root, "rev-parse", "--is-shallow-repository").strip() == "true"
+            and reference in _recorded_head_parents(root)):
         # In a shallow `depth=1` CI checkout (`actions/checkout`), `HEAD` and its fetched parent
         # are both grafted in `.git/shallow`, so `git merge-base` returns 1 even though `reference`
         # is literally a direct parent recorded in `HEAD`'s commit header.
-        base = reference
-    else:
-        raise FullCheck(f"Git cannot resolve merge-base safely: {merge_base.stderr.strip()}")
+        return reference
+    raise FullCheck(f"Git cannot resolve merge-base safely: {merge_base.stderr.strip()}")
+
+
+def _git_changed_entries(root: Path, base: str) -> tuple[list[tuple[str, str]], set[str]]:
     fields = git(root, "diff", "--no-ext-diff", "--no-renames", "--name-status", "-z", base, "--").split("\0")
     fields = fields[:-1] if fields[-1] == "" else fields
     if len(fields) % 2:
         raise FullCheck("unexpected Git change-list format")
     changes = list(zip(fields[::2], fields[1::2]))
-    changes += [("A", p) for p in git(root, "ls-files", "--others", "--exclude-standard", "-z").split("\0") if p]
+    untracked = {
+        p for p in git(root, "ls-files", "--others", "--exclude-standard", "-z").split("\0") if p
+    }
+    changes += [("A", p) for p in sorted(untracked)]
+    return changes, untracked
+
+
+def _is_metadata_prose(path: str) -> bool:
+    return (
+        path in {"references.bib", "ROADMAP.md", "AGENTS.md"}
+        or path.startswith("roadmap/")
+        or is_subtree_agents_md(path)
+    )
+
+
+def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
+              focused: bool = False, lint_only: bool = False) -> Plan:
+    base = _resolve_merge_base(root, base_ref)
+    changes, _untracked = _git_changed_entries(root, base)
     # An input file a library needs rebuilds all of that library's modules (`library_inputs`).
     needed_inputs: dict[str, set[str]] = defaultdict(set)
     for library, paths in library_inputs(root).items():
@@ -605,6 +731,7 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
     non_default_prefixes: tuple[str, ...] = ()
     lakefile_lint_safe = False
     changed_non_default_libs: set[str] = set()
+    standalone_exe_paths: frozenset[str] = frozenset()
     if lint_only:
         lake_path = root / "lakefile.toml"
         head_lake = (lake_path.read_text()
@@ -618,6 +745,7 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
         non_default_prefixes = tuple(dict.fromkeys([*h_prefixes, *b_prefixes]))
         if head_lake and base_lake:
             lakefile_lint_safe, changed_non_default_libs = _lakefile_lint_delta(head_lake, base_lake)
+            standalone_exe_paths = _standalone_lean_exe_paths(head_lake, base_lake)
 
     def is_lint_ignored(path: str) -> bool:
         posix = PurePosixPath(path)
@@ -627,6 +755,8 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
             return False
         if path == "lakefile.toml":
             return lakefile_lint_safe
+        if path in standalone_exe_paths:
+            return True
         if lint_unaffected_path(path):
             return True
         return not path.lower().endswith(".lean") and path.startswith(non_default_prefixes)
@@ -646,11 +776,17 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
             raise FullCheck(f"symlinked or missing prose input: {path}")
         if path in lint_ignored and (source.resolve() != root.resolve() / path or not source.is_file()):
             raise FullCheck(f"symlinked or missing non-Lean input: {path}")
-        if (not path.endswith(".lean") and path not in DATA_CHECKS and path not in prose
+        if (not path.endswith(".lean") and path not in DATA_CHECKS
+                and path not in POST_BUILD_DATA_CHECKS and path not in prose
                 and path not in lint_ignored and path not in needed_inputs):
             raise FullCheck(f"non-Lean change: {path}")
+    changed_paths = {p for _, p in changes}
     checks = [(label, [base if part == "{base}" else part for part in command])
-              for path, (label, command) in DATA_CHECKS.items() if path in {p for _, p in changes}]
+              for path, (label, command) in DATA_CHECKS.items() if path in changed_paths]
+    post_build_data_checks = [
+        (label, [base if part == "{base}" else part for part in command])
+        for path, (label, command) in POST_BUILD_DATA_CHECKS.items() if path in changed_paths
+    ]
     if "references.bib" in prose and not lint_only:
         # Removed or edited entries can break existing compiled inventories. Limit the local
         # route to inserting lines, the common case when a paper is cited for the first time.
@@ -661,31 +797,39 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
                        [sys.executable, "-B", "scripts/check_docs.py", "--config-only"]))
     changed_inputs = {path for _, path in changes if path in needed_inputs}
     changes = [(status, path) for status, path in changes
-               if path not in DATA_CHECKS and path not in prose
-               and path not in lint_ignored and path not in changed_inputs]
+               if path not in DATA_CHECKS and path not in POST_BUILD_DATA_CHECKS
+               and path not in prose and path not in lint_ignored and path not in changed_inputs]
     hygiene = sorted(path for status, path in changes
                      if status != "D" and path.startswith(HYGIENE_ROOTS))
-    metadata = any(p in {"references.bib", "ROADMAP.md"} or p.startswith("roadmap/") for p in prose)
+    metadata = any(_is_metadata_prose(p) for p in prose)
     if hygiene or metadata:
         label = "source hygiene and bibliography/roadmap checks" if metadata else "source hygiene (changed files)"
         checks.insert(0, (label,
                           [sys.executable, "-B", "scripts/check_hygiene.py", "--check-simp",
                            *(["--check-metadata"] if metadata else []), "--", *hygiene]))
+    post_build_checks: list[tuple[str, list[str]]] = list(post_build_data_checks)
     if hygiene:
         # CI's changed-file lints that read only sources: a section-level `@[expose]` with no
-        # definition, new tests that only restate signatures, and newly orphaned private
-        # declarations or unused single-tactic imports. The module-doc name lint reads
-        # whole-library build outputs, so it stays in the full check.
+        # definition and new tests that only restate signatures. The module-doc name lint reads
+        # whole-library build outputs, so it stays in the full check; dead-code and projection
+        # checks read compiled `.olean`/`.ilean` outputs of changed files, so they run post-build.
         checks.insert(1, ("changed-file source lints (doc-name lint skipped)",
                           [sys.executable, "-B", "scripts/check_changed_files.py", "--base", base,
                            "--source-only"]))
-        checks.insert(2, ("dead code (changed files)",
-                          [sys.executable, "-B", "scripts/check_dead_code.py", "--base", base]))
+        post_build_checks.append(("dead code (changed files)",
+                                  [sys.executable, "-B", "scripts/frontier_lint.py", "dead-code",
+                                   "--base", base]))
     if any(path.startswith(RATCHET_ROOT) for _, path in changes):
         for label, command in RATCHETS:
             ratchet = (label, [base if part == "{base}" else part for part in command])
             if ratchet not in checks:
                 checks.append(ratchet)
+        proj_ratchet = (
+            PROJECTION_RATCHET[0],
+            [base if part == "{base}" else part for part in PROJECTION_RATCHET[1]],
+        )
+        if proj_ratchet not in post_build_checks:
+            post_build_checks.append(proj_ratchet)
     modules, aggregates, roots = source_modules(root)
     deleted_modules: set[str] = set()
     deleted_root_dirs = {**base_non_default_dirs, **_head_root_dirs(head_lake, roots)} if lint_only else {}
@@ -817,7 +961,8 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
                        | {exe.path for exe in selected_executables}),
                 sorted({modules[module] for module in aggregate_checks}
                        | {exe.source.relative_to(root.resolve()).as_posix()
-                          for exe in selected_executables}), sorted(deferred))
+                          for exe in selected_executables}), sorted(deferred),
+                post_build_checks)
 
 
 def run_check(root: Path, command: list[str], label: str, *, progress: bool = False,
@@ -885,6 +1030,145 @@ def run_lint_only(root: Path, base_ref: str, *,
     return run_lint(root, plan)
 
 
+def _has_fresh_tool(root: Path, binary_rel: str, source_rel: str) -> Path | None:
+    """Return resolved `root / binary_rel` when it exists, is executable, and is >= `source_rel` mtime."""
+    binary = root / binary_rel
+    if not (binary.is_file() and os.access(binary, os.X_OK)):
+        return None
+    src = root / source_rel
+    if src.is_file() and binary.stat().st_mtime < src.stat().st_mtime:
+        return None
+    return binary.resolve()
+
+
+def _outputs_fresh(root: Path, build_dir: Path, lean_paths: list[str], *, need_ilean: bool = False) -> bool:
+    """Whether every path in `lean_paths` has current `.olean` (plus split parts and `.ilean`) under `build_dir`."""
+    if not lean_paths or not build_dir.is_dir():
+        return False
+    suffixes = (".olean", ".ilean") if need_ilean else (".olean",)
+    for rel in lean_paths:
+        src = root / rel
+        if not src.is_file():
+            return False
+        src_mtime = src.stat().st_mtime
+        stem = build_dir / Path(rel)
+        for ext in suffixes:
+            out = stem.with_suffix(ext)
+            if not out.is_file() or out.stat().st_mtime < src_mtime:
+                return False
+        olean = stem.with_suffix(".olean")
+        split_outputs = (
+            olean.with_name(olean.name + ".server"),
+            olean.with_name(olean.name + ".private"),
+        )
+        if any(p.is_file() for p in split_outputs):
+            if any(not p.is_file() or p.stat().st_mtime < src_mtime for p in split_outputs):
+                return False
+    return True
+
+
+def _run_advisory(root: Path, command: list[str], label: str) -> None:
+    """Run an advisory script, echoing any findings directly so notices are visible."""
+    try:
+        proc = subprocess.run(command, cwd=root, capture_output=True, text=True)
+    except OSError as error:
+        print(f"warn  {label}: {error}", flush=True)
+        return
+    if proc.returncode:
+        tail = (proc.stderr or proc.stdout).strip().splitlines()[-10:]
+        print(f"warn  {label} exited {proc.returncode}:\n" + "\n".join(tail), flush=True)
+        return
+    print(f"ok    {label}", flush=True)
+    body = proc.stdout.strip()
+    if body:
+        print(body, flush=True)
+
+
+def run_pre_pr(root: Path, base_ref: str = "origin/main") -> int:
+    """Run fast changed-file hygiene, proof-length, duplication, dead-code, and mk_all checks."""
+    try:
+        base = _resolve_merge_base(root, base_ref)
+        changes, untracked = _git_changed_entries(root, base)
+    except (FullCheck, OSError, ValueError) as error:
+        print(f"Pre-PR check cannot resolve changes: {error}", file=sys.stderr, flush=True)
+        return 1
+
+    any_lean_changed = any(p.endswith(".lean") for _, p in changes)
+    lean_changed = [p for status, p in changes if status != "D" and p.endswith(".lean")]
+    hygiene_paths = sorted(p for p in lean_changed if p.startswith(HYGIENE_ROOTS))
+    frontier_paths = sorted(p for p in lean_changed if p.startswith(RATCHET_ROOT))
+    untracked_frontier = sorted(p for p in untracked if p.startswith(RATCHET_ROOT) and p.endswith(".lean"))
+    metadata = any(_is_metadata_prose(p) for _, p in changes)
+    build_dir = root / ".lake/build/lib/lean"
+    has_packages = (root / ".lake/packages").is_dir()
+    frontier_bin = _has_fresh_tool(root, ".lake/build/bin/frontier_lint", "scripts/FrontierLint.lean")
+    mk_all_bin = _has_fresh_tool(root, ".lake/build/bin/mk_all", "scripts/MkAll.lean")
+
+    print(f"Pre-PR check against merge base {base}; {len(lean_changed)} changed Lean file(s).", flush=True)
+    status = 0
+
+    if hygiene_paths or metadata:
+        hygiene_cmd = [
+            sys.executable, "-B", "scripts/check_hygiene.py", "--check-simp",
+            *(["--check-metadata"] if metadata else []),
+            "--", *hygiene_paths,
+        ]
+        status |= run_check(root, hygiene_cmd, "source hygiene (changed files)")
+    else:
+        print("skip  source hygiene (no changed Lean or metadata files)", flush=True)
+
+    if any_lean_changed:
+        if has_packages and mk_all_bin is not None:
+            status |= run_check(root, ["lake", "env", str(mk_all_bin), "--check"], "mk_all --check")
+        else:
+            print("skip  mk_all --check (.lake/packages or current .lake/build/bin/mk_all missing)", flush=True)
+    else:
+        print("skip  mk_all --check (no changed .lean files)", flush=True)
+
+    if lean_changed:
+        status |= run_check(
+            root,
+            [sys.executable, "-B", "scripts/check_changed_files.py", "--base", base, "--source-only"],
+            "changed-file lints (--source-only)",
+        )
+        if hygiene_paths and frontier_bin is not None and _outputs_fresh(root, build_dir, hygiene_paths, need_ilean=True):
+            status |= run_check(
+                root,
+                [sys.executable, "-B", "scripts/frontier_lint.py", "dead-code", "--base", base],
+                "dead code (changed files)",
+            )
+            _run_advisory(
+                root,
+                [sys.executable, "-B", "scripts/frontier_lint.py", "dead-code", "--pure-imports", "--base", base],
+                "pure-lemma and private imports (advisory)",
+            )
+        else:
+            print("skip  dead code (no changed CslibFrontier/ or CslibFrontierTests/ files with fresh compiled outputs and frontier_lint binary)", flush=True)
+        if untracked_frontier:
+            print(
+                f"note  proof_lengths.py --base omits {len(untracked_frontier)} untracked CslibFrontier/ file(s); "
+                f"stage with `git add -N` to check them: {', '.join(untracked_frontier)}",
+                flush=True,
+            )
+        _run_advisory(
+            root,
+            [sys.executable, "-B", "scripts/proof_lengths.py", "--base", base],
+            "proof lengths and semicolon packing (advisory)",
+        )
+        if has_packages and frontier_paths and _outputs_fresh(root, build_dir, frontier_paths):
+            _run_advisory(
+                root,
+                [sys.executable, "-B", "scripts/parallel_defs.py", "--base", base, "--no-build-check"],
+                "parallel definitions (advisory)",
+            )
+        else:
+            print("skip  parallel definitions (no .lake/packages or changed CslibFrontier/ files with fresh .olean outputs)", flush=True)
+    else:
+        print("skip  changed-file, dead-code, proof-length, and parallel-defs checks (no modified/added .lean files)", flush=True)
+
+    return 1 if status else 0
+
+
 def main(argv: list[str] | None = None, root: Path | None = None) -> int:
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument("--base", default="origin/main", help="comparison ref; use its merge base with HEAD")
@@ -893,6 +1177,9 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
                            f"{NO_FALLBACK_STATUS} instead of running the full check")
     args.add_argument("--focused", action="store_true",
                       help="defer unedited global test leaves to CI and exit 3 on unsupported changes")
+    args.add_argument("--pre-pr", action="store_true",
+                      help="run fast changed-file hygiene, proof-length, duplication, dead-code, and "
+                           "mk_all self-checks before opening a PR (never falls back to full build)")
     args.add_argument("--lint-only", action="store_true",
                       help="run only Batteries declaration linting for the affected library modules, "
                            "falling back to whole-library `lake lint` when unsupported or capped")
@@ -903,12 +1190,16 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
                       help="optional cap above which `--lint-only` falls back to `lake lint` "
                            "(default: unbounded)")
     options = args.parse_args(argv)
+    if options.pre_pr and (options.lint_only or options.focused or options.no_full_fallback):
+        args.error("--pre-pr cannot be combined with --lint-only, --focused, or --no-full-fallback")
     if options.lint_only and options.focused:
         args.error("--lint-only cannot be combined with --focused")
     if ((options.lint_max_targets is not None and options.lint_max_targets < 0)
             or (options.lint_max_modules is not None and options.lint_max_modules < 0)):
         args.error("--lint-max-targets and --lint-max-modules must be non-negative")
     root = root or Path(__file__).resolve().parent.parent
+    if options.pre_pr:
+        return run_pre_pr(root, options.base)
     if options.lint_only:
         return run_lint_only(
             root, options.base,
@@ -964,6 +1255,10 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
     status = run_lint(root, plan)
     if status:
         return status
+    for label, command in plan.post_build_checks:
+        status = run_check(root, command, label)
+        if status:
+            return status
     return run_check(root, ["lake", "exe", "mk_all", "--check"], "mk_all --check")
 
 

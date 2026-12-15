@@ -67,7 +67,7 @@ The source states Siegenthaler's Theorem for `k < n`; with truncated subtraction
 hypothesis `k < n - 1` of Proposition 6.24 is written `k + 1 < Fintype.card ι` and is needed: at
 `k = n - 1` the parity of all coordinates is `k`-resilient and has `𝔽₂`-degree `1`.
 The checked clients in
-[CslibFrontierTests/BooleanAnalysisCorrelationImmunity.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisCorrelationImmunity.lean)
+[CslibFrontierTests/BooleanAnalysis.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysis.lean)
 attain both bounds: `(x₀ ⊕ x₁) ∧ (x₁ ⊕ x₂)`, the case `m = 1` of
 [O'Donnell, Example 6.16][ODonnell2014], is first-order correlation immune, true on a quarter of
 the cube and of `𝔽₂`-degree `2 = 3 - 1`, and `x₀ ⊕ x₁ ⊕ (x₂ ∧ x₃)` is `1`-resilient of
