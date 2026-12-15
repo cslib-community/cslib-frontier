@@ -6,6 +6,7 @@ import CslibFrontierResults.Entries.ODonnellLowDegreePart
 import CslibFrontierResults.Entries.CDCLSimulation
 import CslibFrontierResults.Entries.GabberGalil
 import CslibFrontierResults.Entries.McNaughton
+import CslibFrontierResults.Entries.MatrixMultiplicationSpectrum
 import CslibFrontierResults.Entries.ODonnellKhintchineKahane
 import CslibFrontierResults.Entries.DeltaSigma
 import CslibFrontierResults.Entries.BasisPartitions
@@ -199,6 +200,7 @@ import CslibFrontierResults.Entries.QuantumNayak
 import CslibFrontierResults.Entries.MatchingCut
 import CslibFrontierResults.Entries.StateComplexityStar
 import CslibFrontierResults.Entries.LupanovFormula
+import CslibFrontierResults.Entries.TensorRestriction
 import CslibFrontierResults.Entries.RuzsaTriangle
 import CslibFrontierResults.Entries.KhinchinFlatness
 import CslibFrontierResults.Entries.CombinatoricsCodesQuantum
@@ -233,6 +235,7 @@ import CslibFrontierResults.Entries.Thinning
 import CslibFrontierResults.Entries.CarryChain
 import CslibFrontierResults.Entries.Original
 import CslibFrontierResults.Entries.ClosedSubgroupUnitary
+import CslibFrontierResults.Entries.KabanetsImpagliazzo
 import CslibFrontierResults.Entries.LogCFLUnambiguity
 import CslibFrontierResults.Entries.DirectProductDiscrepancy
 import CslibFrontierResults.Entries.AndrewsConjecture
@@ -318,6 +321,7 @@ import CslibFrontierResults.Entries.StieltjesConcentration
 import CslibFrontierResults.Entries.VisualCrypto
 import CslibFrontierResults.Entries.FregeResLinStabbingPlanes
 import CslibFrontierResults.Entries.DigitalImagesWFA
+import CslibFrontierResults.Entries.TermGraphUnification
 import CslibFrontierResults.Entries.LSHNoiseStability
 import CslibFrontierResults.Entries.MinCCHardness
 import CslibFrontierResults.Entries.PaturiPudlakZaneIsolation
