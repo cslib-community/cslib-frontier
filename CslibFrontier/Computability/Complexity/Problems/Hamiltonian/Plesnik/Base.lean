@@ -63,6 +63,19 @@ inductive Branch (m r n : Nat)
   | spare (positive : Bool)
 deriving DecidableEq, Repr
 
+/-- The signed branch in a variable pair, with the last pair reserved for the spare. -/
+@[expose] def signedVariable (i : Fin (n + 1)) (positive : Bool) : Branch m r n :=
+  Fin.lastCases (.spare positive) (fun v => .variable v positive) i
+
+/-- Signed branches of two different pairs are distinct. -/
+theorem signedVariable_pair_eq {i j : Fin (n + 1)} {p q : Bool}
+    (h : (signedVariable i p : Branch m r n) = signedVariable j q) : i = j := by
+  revert h
+  refine Fin.lastCases ?_ (fun x => ?_) i <;>
+    refine Fin.lastCases ?_ (fun y => ?_) j
+  all_goals simp [signedVariable, Fin.castSucc_inj]
+  tauto
+
 /-- The source vertex of each named branch in the base graph. -/
 @[expose] def vertex : Branch m r n → Vertex m r n
   | .literal j i => atCell m j (ThreeOr.site i)
@@ -182,6 +195,16 @@ theorem vertex_inj {u v : Branch m r n} (eq : vertex u = vertex v) : u = v := by
     | obtain ⟨rfl, e⟩ := cell_inj _ _ _ eq
       first | rfl | cases places _ _ e; rfl | cases signs _ _ e; rfl
     | cases signs _ _ eq; rfl
+
+/-- A branch sourced at a clause vertex is the literal at that clause and local position. -/
+theorem vertex_eq_clause {v : Branch m r n} {c : Fin m} {u : Fin 24}
+    (h : vertex v = atCell m c u) : ∃ i, v = .literal c i ∧ u = ThreeOr.site i := by
+  cases v with
+  | literal j i =>
+    obtain ⟨rfl, hu⟩ := cell_inj m j c h
+    exact ⟨i, rfl, hu.symm⟩
+  | relay _ | «variable» _ _ | spare _ =>
+    exact (cell_ne_tail m c u _ h.symm).elim
 
 /-- Entire graph including all XORs and crossing replacements, for any named
     program of constraints on the clause positions, relays and variable slots. -/
