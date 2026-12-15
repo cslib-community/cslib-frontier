@@ -13,7 +13,6 @@ public import Mathlib.Algebra.Order.Hom.Ring
 public import Mathlib.Data.Fin.Tuple.Basic
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Basic
 import CslibFrontier.Tactic.SumRing
 
 /-!
@@ -194,12 +193,16 @@ theorem SpectralPoint.matrixRank_unit (n : ℕ) :
     matrixRank K (unit K (Fin 2) n) = n := by
   rw [matrixRank_apply, rank_toMatrix_unit]
 
+private theorem wire_eq_unit (F : SpectralPoint K (Fin 2)) (n : ℕ) :
+    F (wire K n 0 1) = F (unit K (Fin 2) n) := by
+  have h : (![0, 1] : Fin 2 → Fin 2) = id := funext (Fin.forall_fin_two.mpr ⟨rfl, rfl⟩)
+  rw [wire, h, F.congr (antisymmRel_push_id _)]
+
 /-- A binary wire has exponent one across the cut and zero when its ends coincide. -/
 theorem SpectralPoint.matrixRank_wireExponent (a b : Fin 2) :
     (matrixRank K).wireExponent a b = if a = b then 0 else 1 := by
   have h : (matrixRank K).wireExponent 0 1 = 1 := by
-    have hid : (![0, 1] : Fin 2 → Fin 2) = id := funext (Fin.forall_fin_two.mpr ⟨rfl, rfl⟩)
-    rw [wireExponent, wire, hid, (matrixRank K).congr (antisymmRel_push_id _), matrixRank_unit]
+    rw [wireExponent, wire_eq_unit, matrixRank_unit]
     exact Real.logb_self_eq_one (by norm_num)
   fin_cases a <;> fin_cases b <;>
     simp [wireExponent_self, (matrixRank K).wireExponent_comm 1 0, h]
@@ -214,9 +217,7 @@ theorem SpectralPoint.apply_two (F : SpectralPoint K (Fin 2)) (t : PartyTensor K
     rw [h]
     exact F.toUpperFunctional.eq_zero (fun x => Fin.elim0 (x 0))
   · rename_i h
-    have hi : (![0, 1] : Fin 2 → Fin 2) = id := funext (Fin.forall_fin_two.mpr ⟨rfl, rfl⟩)
-    refine Eq.trans ?_ (F.apply_wire 0 1 (Nat.pos_of_ne_zero h))
-    rw [wire, hi, F.congr (antisymmRel_push_id _)]
+    rw [← wire_eq_unit, F.apply_wire 0 1 (Nat.pos_of_ne_zero h)]
 
 /-- On two parties the full family of subadditive spectral points is parametrized
 by the unit interval. Its endpoints are support and ordinary matrix rank. -/
