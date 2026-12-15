@@ -1179,44 +1179,104 @@ open scoped ENNReal NNReal
 
 example :
     Game.advantage
-      (cbcCpaGame (fun f : BitString 1 → BitString 1 => f) 2 false
-        (cbcTwoBlockIdBlockAdversary 1))
-      (cbcCpaGame (fun f : BitString 1 → BitString 1 => f) 2 true
-        (cbcTwoBlockIdBlockAdversary 1)) ≤ 2 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 1) ∧
+      (cbcCpaGame (fun f : BitString 4 → BitString 4 => f) 2 false
+        (cbcTwoBlockIdBlockAdversary 4))
+      (cbcCpaGame (fun f : BitString 4 → BitString 4 => f) 2 true
+        (cbcTwoBlockIdBlockAdversary 4)) ≤ 2 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4) ∧
     Game.advantage
-      (cbcCpaGame (fun π : Equiv.Perm (BitString 1) => ⇑π) 2 false
-        (cbcTwoBlockIdBlockAdversary 1))
-      (cbcCpaGame (fun π : Equiv.Perm (BitString 1) => ⇑π) 2 true
-        (cbcTwoBlockIdBlockAdversary 1)) ≤ 4 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 1) :=
-  ⟨cbcRandomFunction_indistinguishableWithin (fun _ => 2) 1 2 cbcTwoBlockIdBlockAdversary
-      (isCostBounded_cbcTwoBlockIdBlockAdversary 0),
-   cbcRandomPermutation_indistinguishableWithin (fun _ => 2) 1 2 cbcTwoBlockIdBlockAdversary
-      (isCostBounded_cbcTwoBlockIdBlockAdversary 0)⟩
+      (cbcCpaGame (fun π : Equiv.Perm (BitString 4) => ⇑π) 2 false
+        (cbcTwoBlockIdBlockAdversary 4))
+      (cbcCpaGame (fun π : Equiv.Perm (BitString 4) => ⇑π) 2 true
+        (cbcTwoBlockIdBlockAdversary 4)) ≤ 4 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4) ∧
+    4 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4) < 1 :=
+  ⟨cbcRandomFunction_indistinguishableWithin (fun _ => 2) 4 2 cbcTwoBlockIdBlockAdversary
+      (isCostBounded_cbcTwoBlockIdBlockAdversary 3),
+   cbcRandomPermutation_indistinguishableWithin (fun _ => 2) 4 2 cbcTwoBlockIdBlockAdversary
+      (isCostBounded_cbcTwoBlockIdBlockAdversary 3),
+   by rw [← NNReal.coe_lt_coe]; norm_num [Nat.choose]⟩
 
 example :
     Game.advantage
-      (cbcCpaGame (fun (_ : Unit) (x : BitString 1) => x) 2 false
-        (cbcTwoBlockIdBlockAdversary 1))
-      (cbcCpaGame (fun (_ : Unit) (x : BitString 1) => x) 2 true
-        (cbcTwoBlockIdBlockAdversary 1)) ≤
-      2 * (1 : ℝ≥0) + 2 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 1) ∧
+      (cbcCpaGame (fun f : BitString 4 → BitString 4 => f) 2 false
+        (cbcTwoBlockIdBlockAdversary 4))
+      (cbcCpaGame (fun f : BitString 4 → BitString 4 => f) 2 true
+        (cbcTwoBlockIdBlockAdversary 4)) ≤
+      2 * (0 : ℝ≥0) + 2 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4) ∧
+    2 * (0 : ℝ≥0) + 2 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4) < 1 := by
+  refine ⟨?_, by rw [← NNReal.coe_lt_coe]; norm_num [Nat.choose]⟩
+  have hall := cbcCpaGame_prf_indistinguishableWithin
+    (Key := fun n => BitString n → BitString n) (fun _ f => f) (fun _ => 2)
+    (εPRF := fun _ _ => 0)
+    (fun _ _ _ _ => by
+      rw [PRF.eval_realExperiment, PRF.eval_idealExperiment, Game.advantage_self])
+  have h1 := hall 4 2 cbcTwoBlockIdBlockAdversary (isCostBounded_cbcTwoBlockIdBlockAdversary 3)
+  have castP : ∀ {i1f i1t : Fintype (BitString 4 → BitString 4)}
+      {h1f h1t : Nonempty (BitString 4 → BitString 4)},
+      (Game.advantage
+          (@cbcCpaGame 4 _ i1f h1f (fun f => f) 2 false (cbcTwoBlockIdBlockAdversary 4))
+          (@cbcCpaGame 4 _ i1t h1t (fun f => f) 2 true (cbcTwoBlockIdBlockAdversary 4)) ≤
+        2 * (0 : ℝ≥0) + 2 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4)) →
+      ∀ {i2f i2t : Fintype (BitString 4 → BitString 4)}
+      {h2f h2t : Nonempty (BitString 4 → BitString 4)},
+      Game.advantage
+          (@cbcCpaGame 4 _ i2f h2f (fun f => f) 2 false (cbcTwoBlockIdBlockAdversary 4))
+          (@cbcCpaGame 4 _ i2t h2t (fun f => f) 2 true (cbcTwoBlockIdBlockAdversary 4)) ≤
+        2 * (0 : ℝ≥0) + 2 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4) := by
+    intro i1f i1t h1f h1t hp i2f i2t h2f h2t
+    cases Subsingleton.elim i1f i2f; cases Subsingleton.elim i1t i2t
+    cases Subsingleton.elim h1f h2f; cases Subsingleton.elim h1t h2t
+    exact hp
+  exact castP h1
+
+example :
     Game.advantage
-      (cbcCpaGame (fun (_ : Unit) => ⇑(Equiv.refl (BitString 1))) 2 false
-        (cbcTwoBlockIdBlockAdversary 1))
-      (cbcCpaGame (fun (_ : Unit) => ⇑(Equiv.refl (BitString 1))) 2 true
-        (cbcTwoBlockIdBlockAdversary 1)) ≤
-      2 * (1 : ℝ≥0) + 4 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 1) :=
-  ⟨cbcCpaGame_prf_indistinguishableWithin (fun _ (_ : Unit) (x : BitString _) => x) (fun _ => 2)
-      (fun _ _ _ _ => Game.advantage_le_one _ _) 1 2 cbcTwoBlockIdBlockAdversary
-      (isCostBounded_cbcTwoBlockIdBlockAdversary 0),
-   cbcCpaGame_prp_indistinguishableWithin (fun _ (_ : Unit) => Equiv.refl (BitString _))
-      (fun _ => 2) (fun _ _ _ _ => Game.advantage_le_one _ _) 1 2 cbcTwoBlockIdBlockAdversary
-      (isCostBounded_cbcTwoBlockIdBlockAdversary 0)⟩
+      (cbcCpaGame (fun π : Equiv.Perm (BitString 4) => ⇑π) 2 false
+        (cbcTwoBlockIdBlockAdversary 4))
+      (cbcCpaGame (fun π : Equiv.Perm (BitString 4) => ⇑π) 2 true
+        (cbcTwoBlockIdBlockAdversary 4)) ≤
+      2 * (0 : ℝ≥0) + 4 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4) ∧
+    2 * (0 : ℝ≥0) + 4 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4) < 1 := by
+  refine ⟨?_, by rw [← NNReal.coe_lt_coe]; norm_num [Nat.choose]⟩
+  have hall := cbcCpaGame_prp_indistinguishableWithin
+    (Key := fun n => Equiv.Perm (BitString n)) (fun _ π => π) (fun _ => 2)
+    (εPRP := fun _ _ => 0)
+    (fun n _ R _ => by
+      rw [PRP.realExperiment, PRF.eval_realExperiment, PRP.eval_idealExperiment]
+      have hpmf : ∀ {a b : Fintype (Equiv.Perm (BitString n))}
+          {ha hb : Nonempty (Equiv.Perm (BitString n))},
+          Game.advantage
+            ((@PMF.uniformOfFintype (Equiv.Perm (BitString n)) a ha).bind fun π =>
+              OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
+                fun x => PMF.pure (π x)) R)
+            ((@PMF.uniformOfFintype (Equiv.Perm (BitString n)) b hb).bind fun π =>
+              OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
+                fun x => PMF.pure (π x)) R) ≤ (0 : ℝ≥0) := by
+        intro a b ha hb
+        cases Subsingleton.elim a b; cases Subsingleton.elim ha hb; rw [Game.advantage_self]
+      exact hpmf)
+  have h2 := hall 4 2 cbcTwoBlockIdBlockAdversary (isCostBounded_cbcTwoBlockIdBlockAdversary 3)
+  have castP : ∀ {i1f i1t : Fintype (Equiv.Perm (BitString 4))}
+      {h1f h1t : Nonempty (Equiv.Perm (BitString 4))},
+      (Game.advantage
+          (@cbcCpaGame 4 _ i1f h1f (fun π => ⇑π) 2 false (cbcTwoBlockIdBlockAdversary 4))
+          (@cbcCpaGame 4 _ i1t h1t (fun π => ⇑π) 2 true (cbcTwoBlockIdBlockAdversary 4)) ≤
+        2 * (0 : ℝ≥0) + 4 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4)) →
+      ∀ {i2f i2t : Fintype (Equiv.Perm (BitString 4))}
+      {h2f h2t : Nonempty (Equiv.Perm (BitString 4))},
+      Game.advantage
+          (@cbcCpaGame 4 _ i2f h2f (fun π => ⇑π) 2 false (cbcTwoBlockIdBlockAdversary 4))
+          (@cbcCpaGame 4 _ i2t h2t (fun π => ⇑π) 2 true (cbcTwoBlockIdBlockAdversary 4)) ≤
+        2 * (0 : ℝ≥0) + 4 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4) := by
+    intro i1f i1t h1f h1t hp i2f i2t h2f h2t
+    cases Subsingleton.elim i1f i2f; cases Subsingleton.elim i1t i2t
+    cases Subsingleton.elim h1f h2f; cases Subsingleton.elim h1t h2t
+    exact hp
+  exact castP h2
 
 example :
     cbcCollisionError (2 * 16) 12 ≤ 2 * (((2 * 16 : ℕ) : ℝ≥0) ^ 2 / (2 : ℝ≥0) ^ 12) ∧
     cbcConcreteError (1 / 8) 2 16 16 < 1 :=
-  ⟨cbcCollisionError_le_two_mul_sq 2 16 12,
+  ⟨cbcCollisionError_le_two_mul_sq (2 * 16) 12,
    cbcConcreteError_lt_one_of_bounds (Q := 2) (L := 16) (w := 16) (by norm_num) (by decide)⟩
 
 example :
@@ -1244,65 +1304,29 @@ example :
         (fun m => blockPairValid (cbcIdBlockCipher.blockLen m))
         (fun m => BitString.sampleList (cbcIdBlockCipher.keyLen m))
         cbcIdBlockCipher.cbcEncrypt cbcTwoBlockIdWordAttack true 1)) ≤
-      cbcConcreteError (1 : ℝ≥0) 1 7 (cbcIdBlockCipher.blockLen 1) ∧
-    (∀ (E : BlockCipher) {εPRP : ℕ → ℕ → ℝ≥0},
-      Game.IndistinguishableWithin
-        (fun A n => ProbComp.eval (E.prpRealGame A n))
-        (fun A n => ProbComp.eval (prpIdealGame E.blockLen A n))
-        Game.WithinQueries εPRP →
-      (∀ Q : ℕ → ℕ, PolynomiallyBounded Q → Negligible (fun n => εPRP n (Q n))) →
-      Negligible (fun n => ((2 : ℝ≥0) ^ E.blockLen n)⁻¹) →
-      Negligible fun n => Game.advantage
-        (ProbComp.eval (symmetricCPAGameOn (fun m => blockPairValid (E.blockLen m))
-          (fun m => BitString.sampleList (E.keyLen m))
-          E.cbcEncrypt (cbcTwoQueryCollisionAttack E) false n))
-        (ProbComp.eval (symmetricCPAGameOn (fun m => blockPairValid (E.blockLen m))
-          (fun m => BitString.sampleList (E.keyLen m))
-          E.cbcEncrypt (cbcTwoQueryCollisionAttack E) true n))) :=
-  ⟨cbcIdBlockCipher.cbcEncrypt_indistinguishableWithin_queries (εPRP := fun _ _ => 1)
-      (fun _ _ _ _ => Game.advantage_le_one _ _) 1 (1, 7) cbcTwoBlockIdWordAttack
-      (cbcWithinQueries_twoBlockIdWordAttack 1),
-   fun E {_εPRP} hPRP hnegPRP hnegBlock =>
-      E.indcpa_cbcEncrypt_of_queryBounded hPRP hnegPRP hnegBlock
-        (cbcTwoQueryCollisionAttack E) (isOraclePPT_cbcTwoQueryCollisionAttack E)⟩
-
-example :
-    Game.advantage
-      (ProbComp.eval (symmetricCPAGameOn
-        (fun m => blockPairValid (cbcIdBlockCipher.blockLen m))
-        (fun m => BitString.sampleList (cbcIdBlockCipher.keyLen m))
-        cbcIdBlockCipher.cbcEncrypt cbcTwoBlockIdWordAttack false 1))
-      (ProbComp.eval (symmetricCPAGameOn
-        (fun m => blockPairValid (cbcIdBlockCipher.blockLen m))
-        (fun m => BitString.sampleList (cbcIdBlockCipher.keyLen m))
-        cbcIdBlockCipher.cbcEncrypt cbcTwoBlockIdWordAttack true 1)) ≤
       cbcConcreteError (1 : ℝ≥0) 1 7 (cbcIdBlockCipher.blockLen 1) :=
-  cbcIdBlockCipher.cbcEncrypt_indistinguishableWithin_of_reduction
-    (Within := Game.WithinQueries) (εPRP := fun _ _ => 1)
-    (fun _ _ _ _ => Game.advantage_le_one _ _)
-    (fun n r => r.1 * (r.2 / cbcIdBlockCipher.blockLen n)) (fun _ r => r)
-    (fun _ _ _ h => h)
-    (fun _ _ _ h =>
-      ⟨cbcIdBlockCipher.isQueryBounded_cbcToPrpDistinguisher _ false h.1 h.2,
-       cbcIdBlockCipher.isQueryBounded_cbcToPrpDistinguisher _ true h.1 h.2⟩)
-    1 (1, 7) cbcTwoBlockIdWordAttack (cbcWithinQueries_twoBlockIdWordAttack 1)
+  cbcIdBlockCipher.cbcEncrypt_indistinguishableWithin_queries (εPRP := fun _ _ => 1)
+    (fun _ _ _ _ => Game.advantage_le_one _ _) 1 (1, 7) cbcTwoBlockIdWordAttack
+    (cbcWithinQueries_twoBlockIdWordAttack 1)
 
 example :
     Game.advantage
       (ProbComp.eval (do
-        let key ← ProbComp.uniform (BitString 1 → BitString 1)
-        ProbOracleComp.run (cbcTwoBlockIdBlockAdversary 1)
+        let key ← ProbComp.uniform (BitString 4 → BitString 4)
+        ProbOracleComp.run (cbcTwoBlockIdBlockAdversary 4)
           (blockModeOracle (cbcEncryptBlocks key) 2 false)))
       (ProbComp.eval (do
-        let key ← ProbComp.uniform (BitString 1 → BitString 1)
-        ProbOracleComp.run (cbcTwoBlockIdBlockAdversary 1)
+        let key ← ProbComp.uniform (BitString 4 → BitString 4)
+        ProbOracleComp.run (cbcTwoBlockIdBlockAdversary 4)
           (blockModeOracle (cbcEncryptBlocks key) 2 true))) ≤
-      2 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 1) + 2 * (0 : ℝ≥0) :=
-  cbcCpaGame_indistinguishableWithin_of_keyCloseTo (fun n (f : BitString n → BitString n) => f)
-    (fun _ => 2) (fun n => ProbComp.uniform (BitString n → BitString n)) (fun _ _ => 0)
-    (cbcRandomFunction_indistinguishableWithin (fun _ => 2))
-    (fun _ _ => by rw [ProbComp.eval_uniform, ENNReal.coe_zero]; exact CloseTo.refl _)
-    1 2 cbcTwoBlockIdBlockAdversary (isCostBounded_cbcTwoBlockIdBlockAdversary 0)
+      2 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4) + 2 * (0 : ℝ≥0) ∧
+    2 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4) + 2 * (0 : ℝ≥0) < 1 :=
+  ⟨cbcCpaGame_indistinguishableWithin_of_keyCloseTo (fun n (f : BitString n → BitString n) => f)
+      (fun _ => 2) (fun n => ProbComp.uniform (BitString n → BitString n)) (fun _ _ => 0)
+      (cbcRandomFunction_indistinguishableWithin (fun _ => 2))
+      (fun _ _ => by rw [ProbComp.eval_uniform, ENNReal.coe_zero]; exact CloseTo.refl _)
+      4 2 cbcTwoBlockIdBlockAdversary (isCostBounded_cbcTwoBlockIdBlockAdversary 3),
+   by rw [← NNReal.coe_lt_coe]; norm_num [Nat.choose]⟩
 
 example :
     Game.advantage
@@ -1322,14 +1346,12 @@ example :
     1 (1, 7) cbcTwoBlockIdWordAttack (cbcWithinQueries_twoBlockIdWordAttack 1)
 
 example :
-    oneBitBlock 0 ≠ 0 ∧
     CBCBlockWithin (fun _ => 2) 1 2 cbcTwoBlockIdBlockAdversary ∧
     Game.advantage
       (cbcCpaGame (fun (_ : Unit) (x : BitString 1) => x) 2 false (cbcTwoBlockIdBlockAdversary 1))
       (cbcCpaGame (fun (_ : Unit) (x : BitString 1) => x) 2 true (cbcTwoBlockIdBlockAdversary 1)) =
       1 :=
-  ⟨oneBitBlock_ne_zero 0, isCostBounded_cbcTwoBlockIdBlockAdversary 0,
-   advantage_cbcCpaGame_id_eq_one 0⟩
+  ⟨isCostBounded_cbcTwoBlockIdBlockAdversary 0, advantage_cbcCpaGame_id_eq_one 0⟩
 
 example :
     ¬ Game.IndistinguishableWithin
@@ -1383,10 +1405,21 @@ example :
           (fun k => BitString.sampleList (cbcIdBlockCipher.keyLen k))
           cbcIdBlockCipher.cbcEncrypt A true m))
         CBCWithinQueries (fun _ _ => 1 / 2)) ∧
-    ∃ T : ℕ → ℕ → ℕ, PolyBounded (fun p : ℕ × ℕ => p.1 + p.2) (Function.uncurry T) :=
+    ∃ T : ℕ → ℕ → ℕ,
+      PolyBounded (fun p : ℕ × ℕ => p.1 + p.2) (Function.uncurry T) ∧
+      ¬ Game.IndistinguishableWithin
+          (fun A m => ProbComp.eval (symmetricCPAGameOn
+            (fun k => blockPairValid (cbcIdBlockCipher.blockLen k))
+            (fun k => BitString.sampleList (cbcIdBlockCipher.keyLen k))
+            cbcIdBlockCipher.cbcEncrypt A false m))
+          (fun A m => ProbComp.eval (symmetricCPAGameOn
+            (fun k => blockPairValid (cbcIdBlockCipher.blockLen k))
+            (fun k => BitString.sampleList (cbcIdBlockCipher.keyLen k))
+            cbcIdBlockCipher.cbcEncrypt A true m))
+          (Game.WithinTimeAndQueries encBool) (fun _ _ => 1 / 2) :=
   ⟨not_cbcEncrypt_withinQueries_idCipher 0 (ε := fun _ _ => 1 / 2) (by norm_num),
-   let ⟨T, hT, _⟩ := not_cbcEncrypt_withinTimeAndQueries_idCipher
-   ⟨T, hT⟩⟩
+   let ⟨T, hT, hnot⟩ := not_cbcEncrypt_withinTimeAndQueries_idCipher
+   ⟨T, hT, hnot 0 (ε := fun _ _ => 1 / 2) (by norm_num)⟩⟩
 
 example :
     IsOraclePPT encBool (cbcTwoQueryCollisionAttack cbcIdBlockCipher) ∧
@@ -1414,11 +1447,23 @@ example :
           (fun k => BitString.sampleList (cbcIdBlockCipher.keyLen k))
           cbcIdBlockCipher.cbcEncrypt A true m))
         CBCWithinQueries (fun _ _ => 1 / 4)) ∧
-    ∃ T : ℕ → ℕ → ℕ, PolyBounded (fun p : ℕ × ℕ => p.1 + p.2) (Function.uncurry T) :=
+    ∃ T : ℕ → ℕ → ℕ,
+      PolyBounded (fun p : ℕ × ℕ => p.1 + p.2) (Function.uncurry T) ∧
+      ¬ Game.IndistinguishableWithin
+          (fun A m => ProbComp.eval (symmetricCPAGameOn
+            (fun k => blockPairValid (cbcIdBlockCipher.blockLen k))
+            (fun k => BitString.sampleList (cbcIdBlockCipher.keyLen k))
+            cbcIdBlockCipher.cbcEncrypt A false m))
+          (fun A m => ProbComp.eval (symmetricCPAGameOn
+            (fun k => blockPairValid (cbcIdBlockCipher.blockLen k))
+            (fun k => BitString.sampleList (cbcIdBlockCipher.keyLen k))
+            cbcIdBlockCipher.cbcEncrypt A true m))
+          (Game.WithinTimeAndQueries encBool) (fun _ _ => 1 / 4) :=
   ⟨not_cbcEncrypt_withinQueries_lt_inv_two_pow cbcIdBlockCipher (n := 1) (by decide)
       (ε := fun _ _ => 1 / 4) (by rw [← NNReal.coe_lt_coe]; simp [cbcIdBlockCipher]; norm_num),
-   let ⟨T, hT, _⟩ := not_cbcEncrypt_withinTimeAndQueries_lt_inv_two_pow cbcIdBlockCipher
-   ⟨T, hT⟩⟩
+   let ⟨T, hT, hnot⟩ := not_cbcEncrypt_withinTimeAndQueries_lt_inv_two_pow cbcIdBlockCipher
+   ⟨T, hT, hnot 1 (ε := fun _ _ => 1 / 4) (by decide)
+      (by rw [← NNReal.coe_lt_coe]; simp [cbcIdBlockCipher]; norm_num)⟩⟩
 
 end CslibFrontierTests.Crypto.CBCModeConcrete
 
