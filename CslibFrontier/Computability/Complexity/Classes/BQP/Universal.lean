@@ -310,7 +310,7 @@ private theorem classicalRun_copyInCodes_inputState_props {N n W S Q : ℕ} (hnW
       rw [hsub, Nat.add_comm (q.val * (W + S + 5)) i.val, Nat.add_mul_mod_self_right,
         Nat.mod_eq_of_lt (by omega : i.val < W + S + 5),
         readBit_inputState_of_le (by simp only [regOff]; omega), Bool.false_xor]
-      exact readBit_inputState_append_left (by omega) (by omega : i.val < N) i.isLt
+      exact readBit_inputState_append_left (by omega) (by unfold copyBase at hcb_N; omega) i.isLt
     · rw [hnotin _ fun _ _ j hj h => by
           have := (regOff_add_eq_inj i.isLt (hj.trans_le hnW) h).2; omega,
         readBit_inputState_of_le (by simp only [regOff]; omega),
