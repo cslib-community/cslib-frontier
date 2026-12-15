@@ -30,6 +30,8 @@ p. 82).
 
 * `Cslib.Crypto.WithinDistinguisherControl`: finite-control `ControlProfile` admissibility predicate
   for `Cslib.Crypto.Distinguisher`.
+* `Cslib.Crypto.WithinDistinguisherControlUpTo`: bounded-length scalar `StageControlBudget`
+  admissibility predicate for `Cslib.Crypto.Distinguisher`.
 * `Cslib.Crypto.postprocessSteps`: step schedule for keeping input around a subroutine call and
   applying a polynomial-time postprocessor.
 * `Cslib.Crypto.oneCallControlSteps`, `Cslib.Crypto.oneCallControlProfile`: step schedule and
@@ -40,6 +42,12 @@ p. 82).
 * `Cslib.Crypto.indistinguishable_of_controlWithin`: recover uniform strict-PPT
   `ComputationallyIndistinguishable` from negligible finite-control `WithinDistinguisherControl`
   bounds.
+* `Cslib.Crypto.withinDistinguisherControlUpTo_mono_maxLen`,
+  `Cslib.Crypto.withinDistinguisherControlUpTo_mono_budget`,
+  `Cslib.Crypto.exists_withinDistinguisherControl_map`,
+  `Cslib.Crypto.exists_withinDistinguisherControl_pairMap`: bounded-length monotonicity and
+  single- and pair-map polynomial preparation lifts for `WithinDistinguisherControl` and
+  `WithinDistinguisherControlUpTo`.
 * `Cslib.Crypto.oneCallControlSteps_le`, `Cslib.Crypto.polynomiallyBounded_oneCallControlProfile`:
   monotonicity and polynomial closure of `oneCallControlSteps` / `oneCallControlProfile`.
 * `Cslib.Crypto.exists_oneCallWrapper_controlTime`: adversary-independent finite-control lift
@@ -108,13 +116,6 @@ private theorem stepEnvelope_le_stepEnvelope {t₁ t₂ : ℕ → ℕ} {m₁ m�
     (ht : ∀ k, t₁ k ≤ t₂ k) (hm : m₁ ≤ m₂) :
     stepEnvelope t₁ m₁ ≤ stepEnvelope t₂ m₂ :=
   stepEnvelope_le fun k hk => (ht k).trans (le_stepEnvelope t₂ (hk.trans hm))
-
-private theorem prepareSteps_le {c d c' d' : ℕ} {t t' : ℕ → ℕ} (hc : c ≤ c') (hd : d ≤ d')
-    (ht : ∀ m, t m ≤ t' m) (m : ℕ) : prepareSteps c d t m ≤ prepareSteps c' d' t' m := by
-  have h₁ : gluePoly c d m ≤ gluePoly c' d' m := gluePoly_mono hc hd le_rfl
-  have h₂ := stepEnvelope_le_stepEnvelope ht h₁
-  simp only [prepareSteps]
-  omega
 
 private theorem postprocessSteps_le {c d c' d' : ℕ} {t t' : ℕ → ℕ} (hc : c ≤ c') (hd : d ≤ d')
     (ht : ∀ m, t m ≤ t' m) (m : ℕ) :
@@ -243,5 +244,102 @@ theorem exists_oneCallWrapper_controlTime {S : Type} {encS : S ↪ List Bool}
   · rintro ⟨m, w⟩
     simp only [id_eq, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure]
     exact congrArg _ (funext fun s => (PMF.bind_pure_comp _ _).symm)
+
+/-- Bounded-length scalar `StageControlBudget` admissibility for word-level distinguishers. -/
+abbrev WithinDistinguisherControlUpTo (maxLen : ℕ → ℕ) (n : ℕ) (b : StageControlBudget)
+    (adversary : Distinguisher) : Prop :=
+  WithinControlProfileUpTo (encProd encUnary encBits) encBool maxLen n b
+    fun x => adversary x.1 x.2
+
+/-- Shrinking the input length cap preserves `WithinDistinguisherControlUpTo`. -/
+theorem withinDistinguisherControlUpTo_mono_maxLen {maxLen₁ maxLen₂ : ℕ → ℕ} {n : ℕ}
+    {b : StageControlBudget} {W : Distinguisher}
+    (h : WithinDistinguisherControlUpTo maxLen₂ n b W) (hle : maxLen₁ n ≤ maxLen₂ n) :
+    WithinDistinguisherControlUpTo maxLen₁ n b W := by
+  obtain ⟨T, hT, hctrl⟩ := h
+  exact ⟨T, fun m hm => hT m (hm.trans hle), hctrl⟩
+
+/-- Enlarging the scalar `StageControlBudget` preserves `WithinDistinguisherControlUpTo`. -/
+theorem withinDistinguisherControlUpTo_mono_budget {maxLen : ℕ → ℕ} {n : ℕ}
+    {b₁ b₂ : StageControlBudget} {W : Distinguisher}
+    (h : WithinDistinguisherControlUpTo maxLen n b₁ W) (hle : b₁.Le b₂) :
+    WithinDistinguisherControlUpTo maxLen n b₂ W := by
+  obtain ⟨T, hT, hctrl⟩ := h
+  exact ⟨T, fun m hm => (hT m hm).trans hle.2.2, hctrl.mono hle.1 hle.2.1 fun _ => le_rfl⟩
+
+/-- Lift finite-control distinguisher admissibility (`WithinDistinguisherControl` and
+`WithinDistinguisherControlUpTo`) across any deterministic polynomial-time word transformation
+`f : ℕ × List Bool → List Bool`, with uniform `(kGlue, sGlue, c, d)` overheads independent of the
+adversary and security parameter. -/
+theorem exists_withinDistinguisherControl_map {f : ℕ × List Bool → List Bool}
+    (hf : ComputableInPolyTime f (encProd encUnary encBits) encBits) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      (∀ n B adversary, WithinDistinguisherControl n B adversary →
+        WithinDistinguisherControl n (prepareControlProfile kGlue sGlue c d B)
+          fun κ w => adversary κ (f (κ, w))) ∧
+      (∀ maxLen n b adversary,
+        WithinDistinguisherControlUpTo (fun k => gluePoly c d (maxLen k)) n b adversary →
+        WithinDistinguisherControlUpTo maxLen n
+          (prepareControlBudget kGlue sGlue c d maxLen b n)
+          fun κ w => adversary κ (f (κ, w))) := by
+  have hprep : ComputableInPolyTime (fun p : ℕ × List Bool => (p.1, f p))
+      (encProd encUnary encBits) (encProd encUnary encBits) :=
+    (ComputableInPolyTime.fst encUnary encBits).prod hf
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hprof, hup⟩ :=
+    exists_withinControlProfile_prepare_upTo
+      (input := encProd encUnary encBits) (target := encProd encUnary encBits)
+      (output := encBool) hprep
+  exact ⟨kGlue, sGlue, c, d, hc, hd,
+    fun n B adversary hW => hprof n B (fun x => adversary x.1 x.2) hW,
+    fun maxLen n b adversary hW => hup maxLen n b (fun x => adversary x.1 x.2) hW⟩
+
+/-- Combine two deterministic polynomial-time word maps `(f₀, f₁)` into a single shared overhead
+tuple `(kGlue, sGlue, c, d)` (`1 ≤ c`, `1 ≤ d`) suitable for symmetric two-message hybrids without
+requiring error monotonicity. -/
+theorem exists_withinDistinguisherControl_pairMap {f₀ f₁ : ℕ × List Bool → List Bool}
+    (hf₀ : ComputableInPolyTime f₀ (encProd encUnary encBits) encBits)
+    (hf₁ : ComputableInPolyTime f₁ (encProd encUnary encBits) encBits) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      (∀ n B adversary, WithinDistinguisherControl n B adversary →
+        WithinDistinguisherControl n (prepareControlProfile kGlue sGlue c d B)
+          (fun κ w => adversary κ (f₀ (κ, w))) ∧
+        WithinDistinguisherControl n (prepareControlProfile kGlue sGlue c d B)
+          (fun κ w => adversary κ (f₁ (κ, w)))) ∧
+      (∀ maxLen n b adversary,
+        WithinDistinguisherControlUpTo (fun k => gluePoly c d (maxLen k)) n b adversary →
+        WithinDistinguisherControlUpTo maxLen n
+          (prepareControlBudget kGlue sGlue c d maxLen b n)
+          (fun κ w => adversary κ (f₀ (κ, w))) ∧
+        WithinDistinguisherControlUpTo maxLen n
+          (prepareControlBudget kGlue sGlue c d maxLen b n)
+          (fun κ w => adversary κ (f₁ (κ, w)))) := by
+  obtain ⟨k₀, s₀, c₀, d₀, hc₀, hd₀, hprof₀, hup₀⟩ := exists_withinDistinguisherControl_map hf₀
+  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hprof₁, hup₁⟩ := exists_withinDistinguisherControl_map hf₁
+  let kG := max k₀ k₁
+  let sG := max s₀ s₁
+  let cG := max c₀ c₁
+  let dG := max d₀ d₁
+  have htar₀ (maxLen : ℕ → ℕ) (n : ℕ) :
+      gluePoly c₀ d₀ (maxLen n) ≤ gluePoly cG dG (maxLen n) :=
+    gluePoly_mono (le_max_left c₀ c₁) (le_max_left d₀ d₁) le_rfl
+  have htar₁ (maxLen : ℕ → ℕ) (n : ℕ) :
+      gluePoly c₁ d₁ (maxLen n) ≤ gluePoly cG dG (maxLen n) :=
+    gluePoly_mono (le_max_right c₀ c₁) (le_max_right d₀ d₁) le_rfl
+  refine ⟨kG, sG, cG, dG, hc₀.trans (le_max_left _ _), hd₀.trans (le_max_left _ _),
+    fun n B adv hW => ⟨?_, ?_⟩, fun maxLen n b adv hW => ⟨?_, ?_⟩⟩
+  · exact (hprof₀ n B adv hW).mono (Nat.add_le_add_left (le_max_left _ _) _)
+      (Nat.add_le_add_left (le_max_left _ _) _)
+      fun _ => prepareSteps_le (le_max_left _ _) (le_max_left _ _) (fun _ => le_rfl) _
+  · exact (hprof₁ n B adv hW).mono (Nat.add_le_add_left (le_max_right _ _) _)
+      (Nat.add_le_add_left (le_max_right _ _) _)
+      fun _ => prepareSteps_le (le_max_right _ _) (le_max_right _ _) (fun _ => le_rfl) _
+  · exact withinDistinguisherControlUpTo_mono_budget
+      (hup₀ maxLen n b adv (withinDistinguisherControlUpTo_mono_maxLen hW (htar₀ maxLen n)))
+      ⟨Nat.add_le_add_left (le_max_left _ _) _, Nat.add_le_add_left (le_max_left _ _) _,
+        prepareSteps_le (le_max_left _ _) (le_max_left _ _) (fun _ => le_rfl) _⟩
+  · exact withinDistinguisherControlUpTo_mono_budget
+      (hup₁ maxLen n b adv (withinDistinguisherControlUpTo_mono_maxLen hW (htar₁ maxLen n)))
+      ⟨Nat.add_le_add_left (le_max_right _ _) _, Nat.add_le_add_left (le_max_right _ _) _,
+        prepareSteps_le (le_max_right _ _) (le_max_right _ _) (fun _ => le_rfl) _⟩
 
 end Cslib.Crypto
