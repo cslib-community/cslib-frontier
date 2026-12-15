@@ -71,9 +71,10 @@ clocked `MultiTapePTM.runOracle` finite-control transfers (`StageControlProfile`
 ## Main results
 
 * `Cslib.Crypto.PKE.advantage_cpaOracleExperiment_eq`,
+  `Cslib.Crypto.Encryption.eval_gameOn_toAdversary_eq_cpaExperiment`,
   `Cslib.Crypto.Encryption.advantage_cpaOracleGameOn_eq_gameOn`,
   `Cslib.Crypto.Encryption.advantage_cpaOracleGameOn_eq_cpaOracleExperiment`: lossless concrete
-  advantage identities.
+  advantage and world-law identities.
 * `Cslib.Crypto.Encryption.eval_cpaOracleGameOn_toWordCPAAdversary`,
   `Cslib.Crypto.Encryption.wordINDCPAOracleOn_implies_indcpaOn`,
   `Cslib.Crypto.Encryption.eval_cpaOracleGameOn_eq_gameOn_toPureAdversary`,
@@ -188,6 +189,24 @@ open Probability Probability.ControlTime _root_.Turing _root_.Turing.MultiTapeTM
 open scoped NNReal
 
 /-! ### 1. Word-Level Exact Advantage Identities and Unbounded Transfer -/
+
+/-- Exact world-by-world `PMF` bridge connecting the certified word-level reduction
+`adversary.toAdversary encrypt` in `gameOn` to `PKE.cpaExperiment` of
+`(adversary.toCPAOracleAdversary n).toTwoStage (PKE.mk (keyGen n) (encrypt n) decrypt)`
+([KatzLindell2020], Proposition 12.3). -/
+theorem eval_gameOn_toAdversary_eq_cpaExperiment
+    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
+    (keyGen : ℕ → ProbComp (List Bool × List Bool))
+    (encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool))
+    (decrypt : List Bool → List Bool → Option (List Bool))
+    (adversary : WordCPAAdversary) (bit : Bool) (n : ℕ) :
+    ProbComp.eval (gameOn valid keyGen encrypt (adversary.toAdversary encrypt) bit n) =
+      ProbComp.eval ((PKE.mk (keyGen n) (encrypt n) decrypt).cpaExperiment (valid n)
+        ((adversary.toCPAOracleAdversary n).toTwoStage
+          (PKE.mk (keyGen n) (encrypt n) decrypt)) bit) := by
+  rw [WordCPAAdversary.eval_gameOn_toAdversary,
+    cpaOracleGameOn_eq_cpaOracleExperiment valid keyGen encrypt decrypt adversary bit n,
+    PKE.cpaOracleExperiment_eq_cpaExperiment]
 
 /-- Exact `0`-loss word-level advantage identity between `cpaOracleGameOn` and
 `gameOn ... (adversary.toAdversary encrypt)`. -/

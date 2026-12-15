@@ -513,6 +513,10 @@ example
         (ProbComp.eval (Encryption.gameOn valid keyGen encrypt (A.toAdversary encrypt) false n))
         (ProbComp.eval
           (Encryption.gameOn valid keyGen encrypt (A.toAdversary encrypt) true n)) ∧
+    ProbComp.eval (Encryption.gameOn valid keyGen encrypt (A.toAdversary encrypt) false n) =
+      ProbComp.eval ((PKE.mk (keyGen n) (encrypt n) decrypt).cpaExperiment (valid n)
+        ((A.toCPAOracleAdversary n).toTwoStage
+          (PKE.mk (keyGen n) (encrypt n) decrypt)) false) ∧
     Game.advantage (ProbComp.eval (Encryption.cpaOracleGameOn valid keyGen encrypt A false n))
         (ProbComp.eval (Encryption.cpaOracleGameOn valid keyGen encrypt A true n)) =
       Experiment.advantage
@@ -541,6 +545,7 @@ example
         (ProbComp.eval (Encryption.cpaOracleGameOn valid keyGen encrypt A true n)) < 1 ∧
     Encryption.INDCPAOn valid Encoding.encBits keyGen encrypt := by
   refine ⟨Encryption.advantage_cpaOracleGameOn_eq_gameOn valid keyGen encrypt A n,
+    Encryption.eval_gameOn_toAdversary_eq_cpaExperiment valid keyGen encrypt decrypt A false n,
     Encryption.advantage_cpaOracleGameOn_eq_cpaOracleExperiment valid keyGen encrypt decrypt A n,
     Encryption.isQueryBounded_toWordCPAAdversary A₀ n [] [] [],
     Encryption.WordAdversary.isPPT_toWordCPAAdversary hA₀,
