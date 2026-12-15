@@ -263,7 +263,7 @@ private theorem fAuthGMWBounded_routed_isReplyBounded (n M : ℕ) [NeZero n] :
       (fun κ Cset => corruptRouter Cset ((fAuthGMWBounded n M).toProtocol κ Cset))
       WordInterface.empty
       (WordInterface.protocol (authGMWPartyPort n) (authGMWNetPort n)) := by
-  refine ⟨fun _ => 2 * n + 11, PolyBounded.const _, fun p q s y _ => ?_⟩
+  refine ⟨fun _ => 3 * n + 12, PolyBounded.const _, fun p q s y _ => ?_⟩
   dsimp only
   rcases q with ⟨i, x⟩ | q'
   · exact (length_authGMWPartyPort_reply_le n y.1).trans (by omega)
@@ -370,7 +370,7 @@ theorem maliciousGMWAuthBoundedProtocol_isReplyBounded (n wIn wOut : ℕ) [NeZer
     Machine.IsReplyBounded (maliciousGMWAuthBoundedProtocol n wIn wOut C)
       WordInterface.empty
       (WordInterface.protocol (sfePartyPort n wIn wOut) (gmwAuthComposeNetPort n)) := by
-  refine ⟨fun _ => max (wOut + 2) (2 * n + 12), PolyBounded.const _, fun p q s y _ => ?_⟩
+  refine ⟨fun _ => max (wOut + 2) (3 * n + 13), PolyBounded.const _, fun p q s y _ => ?_⟩
   dsimp only
   rcases q with ⟨i, x⟩ | qNet
   · exact (length_sfePartyPort_reply_le n wIn wOut y.1).trans (le_max_left _ _)
@@ -379,7 +379,7 @@ theorem maliciousGMWAuthBoundedProtocol_isReplyBounded (n wIn wOut : ℕ) [NeZer
       gmwAuthComposeNetPort, WordPort.sum]
     rcases y.1 with ⟨⟩ | rSub
     · simp [gmwAuthUnitPort, WordPort.ofDecoder]
-    · change (true :: (authGMWNetPort n).reply rSub).length ≤ 2 * n + 12
+    · change (true :: (authGMWNetPort n).reply rSub).length ≤ 3 * n + 13
       rw [List.length_cons]
       exact Nat.succ_le_succ (length_authGMWNetPort_reply_le n rSub)
 
@@ -411,7 +411,7 @@ theorem maliciousGMWAuthSim_isReplyBounded (n wIn wOut : ℕ) [NeZero n]
     Machine.IsReplyBounded (maliciousGMWAuthSim n wIn wOut C)
       (WordInterface.net (gmwAuthIdealNetPort n wIn wOut))
       (WordInterface.net (gmwAuthRealNetPort n wIn wOut)) :=
-  ⟨fun _ => max wOut (2 * n) + 13, PolyBounded.const _, fun _ _ _ y _ =>
+  ⟨fun _ => max wOut (3 * n) + 14, PolyBounded.const _, fun _ _ _ y _ =>
     length_gmwAuthRealNetPort_reply_le n wIn wOut y.1⟩
 
 /-- `maliciousGMWAuthSim n wIn wOut C` is uniform strict PPT over `gmwAuthIdealNetPort n wIn wOut`

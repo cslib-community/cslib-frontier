@@ -156,15 +156,13 @@ private theorem computable_ofGateOp? (M : ℕ) :
   | const _ => rfl
   | not w =>
     by_cases h : w < M <;>
-      simp [authGMWGateOpEquiv, encAuthGMWGateOp_toSum, FinGateOp.ofGateOp?, narrowNat, h]
+      simp [authGMWGateOpEquiv, FinGateOp.ofGateOp?, narrowNat, h]
   | xor w₁ w₂ =>
     by_cases h₁ : w₁ < M <;> by_cases h₂ : w₂ < M <;>
-      simp [authGMWGateOpEquiv, encAuthGMWGateOp_toSum, FinGateOp.ofGateOp?, mkPair, narrowNat,
-        h₁, h₂, Option.map₂]
+      simp [authGMWGateOpEquiv, FinGateOp.ofGateOp?, mkPair, narrowNat, h₁, h₂, Option.map₂]
   | and w₁ w₂ =>
     by_cases h₁ : w₁ < M <;> by_cases h₂ : w₂ < M <;>
-      simp [authGMWGateOpEquiv, encAuthGMWGateOp_toSum, FinGateOp.ofGateOp?, mkPair, narrowNat,
-        h₁, h₂, Option.map₂]
+      simp [authGMWGateOpEquiv, FinGateOp.ofGateOp?, mkPair, narrowNat, h₁, h₂, Option.map₂]
 
 private inductive BoundedAuthInput (n M : ℕ) : Type
   | commitInput (w : Option (Fin M)) (owner : Fin n) (b : Bool)
@@ -337,12 +335,26 @@ private theorem computable_narrowAuthBackQ (n M : ℕ) [NeZero n] :
       (fun p : Option (Fin M) × Fin n => con p.1 p.2)).comp
       ((hnat.comp (ComputableInPolyTime.fst _ _)).prod
         (ComputableInPolyTime.id'.comp (ComputableInPolyTime.snd _ _)))
-  have hsum := ComputableInPolyTime.sumElim (hpair BoundedAuthBackQ.queryWire)
-    (ComputableInPolyTime.sumElim (hopen BoundedAuthBackQ.queryOpen)
-      (ComputableInPolyTime.sumElim (hpair BoundedAuthBackQ.deliverWire)
-        (ComputableInPolyTime.sumElim (hopen BoundedAuthBackQ.deliverOpen)
-          (ComputableInPolyTime.of_finite (encIn := encUnit) (encOut := out) fun _ => .abort))))
-  refine (hsum.comp (ComputableInPolyTime.of_eq (encIn := (authGMWBackPort n).query)
+  let eWireOp :=
+    (authGMWWireOpEquiv n).toEmbedding.trans (encSum (encFinEnum (Fin n)) encAuthGMWGateOp)
+  let eBranch := encSum (encProd encNat eWireOp) (encProd encNat (encFinEnum (Fin n)))
+  have hbranch1 := ComputableInPolyTime.sumElim
+    (hpair BoundedAuthBackQ.queryWire) (hopen BoundedAuthBackQ.queryOpen)
+  have hbranch2 := ComputableInPolyTime.sumElim
+    (hpair BoundedAuthBackQ.deliverWire) (hopen BoundedAuthBackQ.deliverOpen)
+  have hopt : ComputableInPolyTime
+      (Option.elim · BoundedAuthBackQ.abort (Sum.elim
+        (Sum.elim (fun x : ℕ × AuthGMWWireOp n =>
+            BoundedAuthBackQ.queryWire (narrowNat M x.1) (FinWireOp.ofWireOp? M x.2))
+          (fun x : ℕ × Fin n => BoundedAuthBackQ.queryOpen (narrowNat M x.1) x.2))
+        (Sum.elim (fun x : ℕ × AuthGMWWireOp n =>
+            BoundedAuthBackQ.deliverWire (narrowNat M x.1) (FinWireOp.ofWireOp? M x.2))
+          (fun x : ℕ × Fin n => BoundedAuthBackQ.deliverOpen (narrowNat M x.1) x.2))))
+      (encSilentOption (encSum eBranch eBranch)) out :=
+    ComputableInPolyTime.id'.optionElimWithInput
+      (ComputableInPolyTime.const BoundedAuthBackQ.abort)
+      ((ComputableInPolyTime.sumElim hbranch1 hbranch2).comp (ComputableInPolyTime.snd _ _))
+  refine (hopt.comp (ComputableInPolyTime.of_eq (encIn := (authGMWBackPort n).query)
     (f := authGMWBackQEquiv n) fun q => (authGMWBackPort_query_apply n q).symm)).of_enc_eq
     fun q => ?_
   cases q <;> rfl

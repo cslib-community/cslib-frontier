@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Protocol
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMWConcrete
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Tactic.EncLen
 
@@ -20,10 +21,11 @@ import CslibFrontier.Tactic.EncLen
 
 Defines total polynomial-time binary `WordPort` presentations for the ideal SFE functionality
 `fsfe (MPC.circuitFunctionality n wIn wOut C)` (`sfeInputPort`, `sfePartyPort`, `sfeBackPort`,
-`gmwAuthIdealNetPort`), the authenticated committed-wire functionality `fAuthGMW`
-(`authGMWInputPort`, `authGMWPartyPort`, `authGMWBackPort`, `authGMWNetPort`), and the real
-`fAuthGMW`-hybrid network (`gmwAuthRealNetPort`), together with finiteness witnesses and constant
-encoded reply-length bounds for `GMWAuthIdealR n wOut` and `GMWAuthRealR n wOut`.
+`gmwAuthIdealNetPort`) and the real `fAuthGMW`-hybrid network (`authGMWNetPort`, `gmwAuthUnitPort`,
+`gmwAuthRealNetPort`, reusing `authGMWPartyPort`, `authGMWBackPort`, and `authGMWIdealNetPort` from
+`CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMWConcrete`), together with finiteness
+witnesses and constant encoded reply-length bounds for `GMWAuthIdealR n wOut` and
+`GMWAuthRealR n wOut`.
 
 ## Model boundary
 
@@ -33,19 +35,13 @@ equivalence with interactive Turing machine UC ([Canetti2020]) is claimed.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.sfeStatusDecoder`,
-  `Cslib.Crypto.Protocols.UC.authGMWGateOpDecoder`,
-  `Cslib.Crypto.Protocols.UC.authGMWWireOpEquiv`,
-  `Cslib.Crypto.Protocols.UC.authGMWInputEquiv`,
-  `Cslib.Crypto.Protocols.UC.authGMWBackQEquiv`: total decoders and equivalences for
-  `SFEStatus n`, `AuthGMWGateOp`, `AuthGMWWireOp n`, `AuthGMWInput n`, and `AuthGMWBackQ n`.
+* `Cslib.Crypto.Protocols.UC.sfeStatusDecoder`: total decoder for `SFEStatus n`.
 * `Cslib.Crypto.Protocols.UC.sfeInputPort`, `Cslib.Crypto.Protocols.UC.sfePartyPort`,
   `Cslib.Crypto.Protocols.UC.sfeBackPort`, `Cslib.Crypto.Protocols.UC.gmwAuthIdealNetPort`:
   binary word ports for `fsfe (MPC.circuitFunctionality n wIn wOut C)`.
-* `Cslib.Crypto.Protocols.UC.authGMWInputPort`, `Cslib.Crypto.Protocols.UC.authGMWPartyPort`,
-  `Cslib.Crypto.Protocols.UC.authGMWBackPort`, `Cslib.Crypto.Protocols.UC.authGMWNetPort`,
+* `Cslib.Crypto.Protocols.UC.authGMWNetPort`,
   `Cslib.Crypto.Protocols.UC.gmwAuthUnitPort`, `Cslib.Crypto.Protocols.UC.gmwAuthRealNetPort`:
-  binary word ports for `fAuthGMW` and `maliciousGMWAuthProtocol`.
+  binary word ports for `maliciousGMWAuthProtocol` reusing `authGMWIdealNetPort`.
 
 ## Main results
 
@@ -62,9 +58,8 @@ equivalence with interactive Turing machine UC ([Canetti2020]) is claimed.
   `Cslib.Crypto.Protocols.UC.finite_boundedAuthState`: finiteness witnesses for fixed `n, wIn, wOut,
   M`.
 * `Cslib.Crypto.Protocols.UC.length_sfePartyPort_reply_le`,
+  `Cslib.Crypto.Protocols.UC.length_sfeBackPort_reply_le`,
   `Cslib.Crypto.Protocols.UC.length_gmwAuthIdealNetPort_reply_le`,
-  `Cslib.Crypto.Protocols.UC.length_authGMWPartyPort_reply_le`,
-  `Cslib.Crypto.Protocols.UC.length_authGMWBackPort_reply_le`,
   `Cslib.Crypto.Protocols.UC.length_authGMWNetPort_reply_le`,
   `Cslib.Crypto.Protocols.UC.length_gmwAuthRealNetPort_reply_le`: constant reply-length bounds.
 
@@ -110,79 +105,6 @@ private def sfeBackdoorReplyEquiv (n : ℕ) : SFEBackdoorReply n ≃ Option (SFE
     | .ack <=> none
     | .status st <=> some st
 
-/-! ### Decoders and payload equivalences for `fAuthGMW` -/
-
-/-- Binary encoding and total polynomial-time decoder for `AuthGMWGateOp`. -/
-dec_inductive encAuthGMWGateOp authGMWGateOpDecoder authGMWGateOpEquiv : AuthGMWGateOp where
-  | const : Decoder.bool
-  | not : Decoder.nat
-  | xor : Decoder.nat, Decoder.nat
-  | and : Decoder.nat, Decoder.nat
-
-/-- Sum equivalence between `AuthGMWWireOp n` and `Fin n ⊕ AuthGMWGateOp`. -/
-@[expose] def authGMWWireOpEquiv (n : ℕ) : AuthGMWWireOp n ≃ Fin n ⊕ AuthGMWGateOp :=
-  port_equiv% (AuthGMWWireOp n ≃ Fin n ⊕ AuthGMWGateOp)
-    | .input owner <=> .inl owner
-    | .gate op <=> .inr op
-
-/-- Bijective payload representation of `AuthGMWInput n` as a nested sum. -/
-@[expose] def authGMWInputEquiv (n : ℕ) :
-    AuthGMWInput n ≃ (ℕ × Fin n × Bool) ⊕ (ℕ × AuthGMWGateOp) ⊕ (ℕ × Fin n) ⊕ ℕ ⊕ ℕ where
-  toFun
-    | .commitInput w owner b => .inl (w, owner, b)
-    | .gate w op => .inr (.inl (w, op))
-    | .openTo w r => .inr (.inr (.inl (w, r)))
-    | .queryWire w => .inr (.inr (.inr (.inl w)))
-    | .queryOpen w => .inr (.inr (.inr (.inr w)))
-  invFun
-    | .inl (w, owner, b) => .commitInput w owner b
-    | .inr (.inl (w, op)) => .gate w op
-    | .inr (.inr (.inl (w, r))) => .openTo w r
-    | .inr (.inr (.inr (.inl w))) => .queryWire w
-    | .inr (.inr (.inr (.inr w))) => .queryOpen w
-  left_inv x := by cases x <;> rfl
-  right_inv x := by rcases x with ⟨_, _, _⟩ | ⟨_, _⟩ | ⟨_, _⟩ | _ | _ <;> rfl
-
-private def authGMWOutputEquiv : AuthGMWOutput ≃ Option (Option Bool) :=
-  port_equiv% (AuthGMWOutput ≃ Option (Option Bool))
-    | .wireReady <=> none
-    | .aborted <=> some none
-    | .opened b <=> some (some b)
-
-/-- Bijective payload representation of `AuthGMWBackQ n` as a nested sum. -/
-@[expose] def authGMWBackQEquiv (n : ℕ) :
-    AuthGMWBackQ n ≃
-      (ℕ × AuthGMWWireOp n) ⊕ (ℕ × Fin n) ⊕ (ℕ × AuthGMWWireOp n) ⊕ (ℕ × Fin n) ⊕ Unit where
-  toFun
-    | .queryWire w op => .inl (w, op)
-    | .queryOpen w r => .inr (.inl (w, r))
-    | .deliverWire w op => .inr (.inr (.inl (w, op)))
-    | .deliverOpen w r => .inr (.inr (.inr (.inl (w, r))))
-    | .abort => .inr (.inr (.inr (.inr ())))
-  invFun
-    | .inl (w, op) => .queryWire w op
-    | .inr (.inl (w, r)) => .queryOpen w r
-    | .inr (.inr (.inl (w, op))) => .deliverWire w op
-    | .inr (.inr (.inr (.inl (w, r)))) => .deliverOpen w r
-    | .inr (.inr (.inr (.inr ()))) => .abort
-  left_inv x := by cases x <;> rfl
-  right_inv x := by rcases x with ⟨_, _⟩ | ⟨_, _⟩ | ⟨_, _⟩ | ⟨_, _⟩ | ⟨⟩ <;> rfl
-
-private abbrev AuthGMWBackRSum (n : ℕ) : Type :=
-  (BitString n × Bool × Bool) ⊕ (BitString n × Bool × Bool) ⊕ Unit
-
-private def authGMWBackREquiv (n : ℕ) : AuthGMWBackR n ≃ AuthGMWBackRSum n where
-  toFun
-    | .wireStatus voted ready aborted => .inl (voted, ready, aborted)
-    | .openStatus voted opened aborted => .inr (.inl (voted, opened, aborted))
-    | .ack => .inr (.inr ())
-  invFun
-    | .inl (voted, ready, aborted) => .wireStatus voted ready aborted
-    | .inr (.inl (voted, opened, aborted)) => .openStatus voted opened aborted
-    | .inr (.inr ()) => .ack
-  left_inv x := by cases x <;> rfl
-  right_inv x := by rcases x with ⟨_, _, _⟩ | ⟨_, _, _⟩ | ⟨⟩ <;> rfl
-
 /-! ### Certified binary word ports -/
 
 /-- Total binary word port for single-party `SFEInput (BitString wIn)` /
@@ -209,62 +131,12 @@ abbrev gmwAuthIdealNetPort (n wIn wOut : ℕ) [NeZero n] :
     WordPort (GMWAuthIdealQ n wIn) (GMWAuthIdealR n wOut) :=
   WordPort.sum (sfePartyPort n wIn wOut) (sfeBackPort n)
 
-/-- Total binary word port for single-party `AuthGMWInput n` / `AuthGMWOutput` messages, using
-binary `encNat` for wire indices. -/
-def authGMWInputPort (n : ℕ) [NeZero n] :
-    WordPort (AuthGMWInput n) AuthGMWOutput :=
-  let dIn := Decoder.sum
-    (Decoder.pair Decoder.nat (Decoder.pair (WordPort.finDecoder n) Decoder.bool))
-    (Decoder.sum (Decoder.pair Decoder.nat authGMWGateOpDecoder)
-      (Decoder.sum (Decoder.pair Decoder.nat (WordPort.finDecoder n))
-        (Decoder.sum Decoder.nat Decoder.nat)))
-  WordPort.ofEquiv (authGMWInputEquiv n) dIn
-    authGMWOutputEquiv (Decoder.option (Decoder.option Decoder.bool))
-
-/-- Query-encoding formula for `authGMWInputPort n`. -/
-theorem authGMWInputPort_query_apply (n : ℕ) [NeZero n] (x : AuthGMWInput n) :
-    (authGMWInputPort n).query x =
-      encSum (encProd encNat (encProd (encFinEnum (Fin n)) encBool))
-        (encSum (encProd encNat encAuthGMWGateOp)
-          (encSum (encProd encNat (encFinEnum (Fin n))) (encSum encNat encNat)))
-        (authGMWInputEquiv n x) := by
-  rfl
-
-/-- Total binary party word port for `fAuthGMW n` (`[NeZero n]`). -/
-abbrev authGMWPartyPort (n : ℕ) [NeZero n] :
-    WordPort (Fin n × AuthGMWInput n) (Option AuthGMWOutput) :=
-  WordPort.party (authGMWInputPort n)
-
-/-- Total binary backdoor word port for `fAuthGMW n` (`[NeZero n]`). -/
-def authGMWBackPort (n : ℕ) [NeZero n] :
-    WordPort (AuthGMWBackQ n) (AuthGMWBackR n) :=
-  let dWireOp := (Decoder.sum (WordPort.finDecoder n) authGMWGateOpDecoder).mapEquiv
-    (authGMWWireOpEquiv n)
-  let dQ := Decoder.sum (Decoder.pair Decoder.nat dWireOp)
-    (Decoder.sum (Decoder.pair Decoder.nat (WordPort.finDecoder n))
-      (Decoder.sum (Decoder.pair Decoder.nat dWireOp)
-        (Decoder.sum (Decoder.pair Decoder.nat (WordPort.finDecoder n)) Decoder.unit)))
-  let dBranch := Decoder.pair (Decoder.bitString n) (Decoder.pair Decoder.bool Decoder.bool)
-  let dR := Decoder.sum dBranch (Decoder.sum dBranch Decoder.unit)
-  WordPort.ofEquiv (authGMWBackQEquiv n) dQ (authGMWBackREquiv n) dR
-
-/-- Query-encoding formula for `authGMWBackPort n`. -/
-theorem authGMWBackPort_query_apply (n : ℕ) [NeZero n] (q : AuthGMWBackQ n) :
-    (authGMWBackPort n).query q =
-      let eWireOp :=
-        (authGMWWireOpEquiv n).toEmbedding.trans (encSum (encFinEnum (Fin n)) encAuthGMWGateOp)
-      encSum (encProd encNat eWireOp)
-        (encSum (encProd encNat (encFinEnum (Fin n)))
-          (encSum (encProd encNat eWireOp)
-            (encSum (encProd encNat (encFinEnum (Fin n))) encUnit)))
-        (authGMWBackQEquiv n q) := by
-  rfl
-
-/-- Total binary routed-network word port for `fAuthGMW n` (`[NeZero n]`). -/
+/-- Total binary routed-network word port for `fAuthGMW n` (`[NeZero n]`), reusing
+`authGMWIdealNetPort n` from `Functionality.AuthGMWConcrete`. -/
 abbrev authGMWNetPort (n : ℕ) [NeZero n] :
     WordPort (RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
       (RoutedNetR AuthGMWOutput (AuthGMWBackR n)) :=
-  WordPort.sum (authGMWPartyPort n) (authGMWBackPort n)
+  authGMWIdealNetPort n
 
 /-- Total binary word port for `Unit` / `Unit`. -/
 @[expose] def gmwAuthUnitPort : WordPort Unit Unit :=
@@ -316,11 +188,32 @@ theorem finite_gmwAuthIdealR (n wOut : ℕ) : Finite (GMWAuthIdealR n wOut) := b
 
 /-- `AuthGMWOutput` is finite. -/
 theorem finite_authGMWOutput : Finite AuthGMWOutput :=
-  Finite.of_equiv _ authGMWOutputEquiv.symm
+  Finite.of_equiv (Option (Option Bool))
+    { toFun
+        | none => .wireReady
+        | some none => .aborted
+        | some (some b) => .opened b
+      invFun
+        | .wireReady => none
+        | .aborted => some none
+        | .opened b => some (some b)
+      left_inv := fun x => by rcases x with _ | (_ | _) <;> rfl
+      right_inv := fun x => by cases x <;> rfl }
 
 /-- `AuthGMWBackR n` is finite for every fixed `n`. -/
 theorem finite_authGMWBackR (n : ℕ) : Finite (AuthGMWBackR n) :=
-  Finite.of_equiv _ (authGMWBackREquiv n).symm
+  Finite.of_equiv
+    (((Fin n → Bool) × Bool × Bool) ⊕ ((Fin n → Bool) × Bool × Bool) ⊕ Unit)
+    { toFun
+        | .inl (v, rdy, ab) => .wireStatus v rdy ab
+        | .inr (.inl (v, op, ab)) => .openStatus v op ab
+        | .inr (.inr ()) => .ack
+      invFun
+        | .wireStatus v rdy ab => .inl (v, rdy, ab)
+        | .openStatus v op ab => .inr (.inl (v, op, ab))
+        | .ack => .inr (.inr ())
+      left_inv := fun x => by rcases x with ⟨_, _, _⟩ | ⟨_, _, _⟩ | ⟨⟩ <;> rfl
+      right_inv := fun x => by cases x <;> rfl }
 
 /-- `GMWAuthRealR n wOut` is finite for every fixed `n` and `wOut`. -/
 theorem finite_gmwAuthRealR (n wOut : ℕ) : Finite (GMWAuthRealR n wOut) := by
@@ -403,37 +296,16 @@ theorem length_gmwAuthIdealNetPort_reply_le (n wIn wOut : ℕ) [NeZero n]
   · have := length_sfeBackPort_reply_le n rB
     enc_len [gmwAuthIdealNetPort, WordPort.sum]
 
-/-- Constant reply-length upper bound for `authGMWPartyPort n`. -/
-theorem length_authGMWPartyPort_reply_le (n : ℕ) [NeZero n] (r : Option AuthGMWOutput) :
-    ((authGMWPartyPort n).reply r).length ≤ 4 := by
-  rcases r with _ | (_ | _ | _) <;>
-    simp [authGMWPartyPort, WordPort.party, authGMWInputPort, WordPort.ofEquiv,
-      WordPort.ofDecoder, authGMWOutputEquiv]
-
-/-- Constant reply-length upper bound for `authGMWBackPort n`. -/
-theorem length_authGMWBackPort_reply_le (n : ℕ) [NeZero n] (r : AuthGMWBackR n) :
-    ((authGMWBackPort n).reply r).length ≤ 2 * n + 10 := by
-  rcases r with ⟨v, rdy, ab⟩ | ⟨v, op, ab⟩ | ⟨⟩ <;>
-    simp only [authGMWBackPort, WordPort.ofEquiv, WordPort.ofDecoder, authGMWBackREquiv,
-      Function.Embedding.trans_apply, Equiv.coe_toEmbedding, Equiv.coe_fn_mk, encSum_inl,
-      encSum_inr, List.length_cons, length_encProd, length_encBitString_eq, encBool_apply,
-      encUnit_apply, List.length_nil] <;>
-    omega
-
 /-- Constant reply-length upper bound for `authGMWNetPort n`. -/
 theorem length_authGMWNetPort_reply_le (n : ℕ) [NeZero n]
     (r : RoutedNetR AuthGMWOutput (AuthGMWBackR n)) :
-    ((authGMWNetPort n).reply r).length ≤ 2 * n + 11 := by
-  rcases r with rP | rB
-  · have := length_authGMWPartyPort_reply_le n rP
-    enc_len [authGMWNetPort, WordPort.sum]
-  · have := length_authGMWBackPort_reply_le n rB
-    enc_len [authGMWNetPort, WordPort.sum]
+    ((authGMWNetPort n).reply r).length ≤ 3 * n + 12 :=
+  length_authGMWIdealNetPort_reply_le n r
 
 /-- Constant reply-length upper bound for `gmwAuthRealNetPort n wIn wOut`. -/
 theorem length_gmwAuthRealNetPort_reply_le (n wIn wOut : ℕ) [NeZero n]
     (r : GMWAuthRealR n wOut) :
-    ((gmwAuthRealNetPort n wIn wOut).reply r).length ≤ max wOut (2 * n) + 13 := by
+    ((gmwAuthRealNetPort n wIn wOut).reply r).length ≤ max wOut (3 * n) + 14 := by
   rcases r with rP | ⟨⟩ | rSub
   · have := length_sfePartyPort_reply_le n wIn wOut rP
     enc_len [gmwAuthRealNetPort, WordPort.sum]
