@@ -7,6 +7,8 @@ Authors: Peter Rindal
 module
 -- upstream: local-only (test)
 
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.CompLink
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Widths
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Classical
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Link
 import CslibFrontier.Tactic.PolyTime
@@ -429,5 +431,58 @@ example : (bitCaller.link echo.machine ∅).IsQPT WordInterface.empty
   change x ∈ (PMF.pure (([true], s), world)).support at hx
   obtain rfl := (PMF.mem_support_pure_iff _ _).mp hx
   exact Nat.le_refl 1
+
+/-! ### Two bounded relays
+
+Each activation of the outer relay makes one call to the inner relay, which
+passes it to the external oracle. The middle reply has one bit. The caller
+can lend the outer relay a register of size equal to the security parameter.
+-/
+
+private abbrev bitPort : WordPort Bool Bool where
+  query := encBool
+  queryDecoder := Decoder.bool
+  reply := encBool
+  replyDecoder := Decoder.bool
+
+private noncomputable abbrev bitBus : DepWordInterface.BoundedPort
+    (fun _ _ => Fin 0) (fun _ => netSpec Bool Bool) where
+  words := .const (.net bitPort)
+  width := ⟨1, 1, fun _ _ => Polynomial.eval_one.ge,
+    fun _ _ _ => Polynomial.eval_one.ge⟩
+  card _ _ := 0
+  lend _ _ := Equiv.refl _
+
+-- Swapping the two routes changes the physical channel and retains the one-bit reply.
+example :
+    let route := (bitBus.sum bitBus).pull (J := fun _ => Bool ⊕ Bool)
+      (M := fun _ _ => Fin 0) (T := fun _ _ => Bool) (fun _ => Equiv.sumComm _ _)
+      (fun _ q => by cases q <;> exact Equiv.refl _)
+      (fun _ q => by cases q <;> exact Equiv.refl _)
+    route.words.channel 0 (.inl true) = .inr () ∧
+      route.words.reply 0 (.inl true) false = [false] := by
+  exact ⟨rfl, rfl⟩
+
+private abbrev relay (w : ℕ → ℕ) (κ : ℕ) (_ : Finset (Fin 1)) :=
+  QMachine.ofMachine (fun _ => Fin 0) (fun _ => Fin (w κ))
+    (Machine.id (netSpec Bool Bool))
+
+private abbrev pair := fun κ C => (relay id κ C).comp (relay (fun _ => 0) κ C)
+
+example :
+    ∃ (own : ∀ _ : ℕ, WirePos (Empty ⊕ Empty)) (codec : DepQStateCodec pair),
+      IsOraclePPTOn (encHandlerCall (encPPTParam 1) (encFinite Unit) encBits)
+        (encProd encBits encBits)
+        (fun x => qWordHandleDep pair bitBus.words bitBus.words bitBus.lend
+          (cardE := fun κ _ => κ) (fun _ _ => Equiv.refl _) own codec x.1 x.2.1 x.2.2) := by
+  have h := Machine.isPPTFamily_id (n := 1) (.net bitPort)
+  obtain ⟨a⟩ := h.toQ (LI := fun _ _ => Fin 0) bitBus.lend (LE := fun κ _ => Fin κ)
+    (cardE := fun κ _ => κ) (fun _ _ => Equiv.refl _) (by
+      unfold HasLendCard
+      polytime)
+  obtain ⟨b⟩ := h.toQ (LI := fun _ _ => Fin 0) bitBus.lend (LE := fun _ _ => Fin 0)
+    bitBus.lend (ComputableInPolyTime.const 0)
+  exact ⟨_, _, a.handle_comp b bitBus.width.reply.eval
+    (ComputableInPolyTime.unary_eval _) bitBus.width.reply_le⟩
 
 end Cslib.Crypto.Protocols.UC.Quantum
