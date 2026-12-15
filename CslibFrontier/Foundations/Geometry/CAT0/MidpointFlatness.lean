@@ -7,7 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.CAT0.MidpointSystemSmoothing
+public import CslibFrontier.Foundations.Geometry.CAT0.MidpointExtension
+import CslibFrontier.Foundations.Geometry.CAT0.MidpointSystemSmoothing
 public import CslibFrontier.Foundations.Geometry.CAT0.FlatTable
 
 /-!
@@ -21,8 +22,6 @@ minimality gives flatness on every square simultaneously in each finite dimensio
 
 ## Main results
 
-* `MidpointGrid.ae_flatSquare_of_linked` and `MidpointGrid.ae_flatSquare` implement the
-  two equality arguments.
 * `PowerRealizable.exists_flat_linked_grid` gives the finite grids used to extend
   power-realizable tables by a midpoint.
 
@@ -109,10 +108,7 @@ private theorem expected_suffix_sq
   apply integral_congr_ae
   exact Filter.Eventually.of_forall fun t => congrArg (· ^ 2) (fixBlock_leaf u t x y)
 
-omit [Fintype A] in
-local instance gridCompact [Finite A] (n : ℕ) : CompactSpace (M.MidpointGrid d a b n) :=
-  isCompact_iff_compactSpace.mp (isCompact_midpointTermTables M
-    (isCompact_midpointPowerTables M d a b n))
+attribute [local instance] instCompactSpaceMidpointGridOfFinite
 
 private theorem integral_expect {X I : Type*} [MeasurableSpace X] [TopologicalSpace X]
     [BorelSpace X] [CompactSpace X] [Fintype I] (μ : ProbabilityMeasure X)
@@ -192,7 +188,7 @@ private theorem eq_of_expect_eq {I : Type*} [Fintype I] {f g : I → ℝ}
   exact heq.not_lt (Finset.expect_lt_expect (fun k _ => hle k) ⟨i, Finset.mem_univ _, hi⟩)
 
 /-- The square on retained words `x,y` and suffixes `u,v` has zero quadrilateral defect. -/
-@[expose] def FlatSquare {j n : ℕ} (t : M.MidpointGrid d a b (j + n))
+private def FlatSquare {j n : ℕ} (t : M.MidpointGrid d a b (j + n))
     (x y : Fin n → Option A) (u v : Fin j → Option A) : Prop :=
   FlatTable.tableDefect t.val (.of (suffixWord x u)) (.of (suffixWord y u))
     (.of (suffixWord y v)) (.of (suffixWord x v)) = 0
@@ -241,24 +237,20 @@ private theorem flat_of_permuted_slices
   rw [hν, ← avg] at hxy
   exact (meanSq_midpoint (μ (j + n)) _ _ _ _).2 (eq_of_expect_eq (pt x y) hxy u)
 
-private theorem uniform_weights {I : Type*} [Fintype I] [Nonempty I] :
-    (∑ _ : I, (Fintype.card I : ℝ≥0)⁻¹) = 1 := by
-  simp [nsmul_eq_mul, Fintype.card_ne_zero]
-
 omit [Fintype A] in
-private theorem meanSq_uniform_image [Finite A] {I : Type*} [Fintype I] [Nonempty I] {m n : ℕ}
-    (S : I → C(M.MidpointGrid d a b m, M.MidpointGrid d a b n))
+private theorem meanSq_weighted_image [Finite A] {I : Type*} [Fintype I] [Nonempty I] {m n : ℕ}
+    (S : I → M.MidpointGrid d a b m → M.MidpointGrid d a b n) (hS : ∀ i, Measurable (S i))
     (μ : ProbabilityMeasure (M.MidpointGrid d a b m)) (x y : Fin n → Option A) :
-    meanSq (randomImage _ uniform_weights S μ) (.of x) (.of y) =
+    meanSq (weightedImage _ uniform_sum S μ) (.of x) (.of y) =
       𝔼 i, ∫ t, termSq (.of x) (.of y) (S i t) ∂(μ : Measure _) := by
   unfold meanSq
-  rw [integral_randomImage]
+  rw [integral_weightedImage _ _ _ hS]
   simp [Finset.expect, NNRat.smul_def, ← Finset.mul_sum]
 
 /-- In any minimizing system a square with linked extra settings is flat almost surely.
 For each linked pair, the transposition exchanging its two settings couples uniform marginals
 and only averages linked slices. -/
-theorem ae_flatSquare_of_linked
+private theorem ae_flatSquare_of_linked
     {μ : ∀ n, ProbabilityMeasure (M.MidpointGrid d a b n)} (hμ : μ ∈ M.midpointSystems d a b)
     (hmin : ∀ ν ∈ M.midpointSystems d a b, (∀ n, variance (ν n) ≤ variance (μ n)) →
       ∀ n, variance (ν n) = variance (μ n))
@@ -278,11 +270,12 @@ theorem ae_flatSquare_of_linked
     rw [show σ k = k from Equiv.swap_apply_of_ne_of_ne hku hkv]
     exact MidpointLinked.refl _
   let S (n : ℕ) (k) := linkedSuffixAverage (M := M) (d := d) (n := n) k (σ k) (linked k)
-  let ν (n : ℕ) := randomImage _ uniform_weights (S n) (μ (j + n))
+  let ν (n : ℕ) := randomImage _ uniform_sum (S n) (μ (j + n))
   have mem : ν ∈ M.midpointSystems d a b :=
-    linkedAverage_mem_midpointSystems _ uniform_weights id σ linked hμ
+    linkedAverage_mem_midpointSystems _ uniform_sum id σ linked hμ
   have outcome := flat_of_permuted_slices hμ (hmin ν mem) σ (fun n z w => by
-    rw [show ν n = _ from rfl, meanSq_uniform_image]
+    rw [show ν n = weightedImage _ uniform_sum (fun k => ⇑(S n k)) (μ (j + n)) from rfl,
+      meanSq_weighted_image _ (fun k => (S n k).continuous.measurable)]
     apply Finset.expect_congr rfl
     intro k _
     apply integral_congr_ae
@@ -306,7 +299,7 @@ private theorem ae_defect_reindex [Finite A] {μ : ∀ n, ProbabilityMeasure (M.
 /-- The second averaging step preserves all prescribed distances almost surely, even when
 the suffix settings are unlinked. The linked flatness conclusion is applied after interchanging
 the retained block and the extra block. -/
-theorem ae_suffixMidpointTable_mem
+private theorem ae_suffixMidpointTable_mem
     {μ : ∀ n, ProbabilityMeasure (M.MidpointGrid d a b n)} (hμ : μ ∈ M.midpointSystems d a b)
     (hmin : ∀ ν ∈ M.midpointSystems d a b, (∀ n, variance (ν n) ≤ variance (μ n)) →
       ∀ n, variance (ν n) = variance (μ n))
@@ -342,7 +335,7 @@ theorem ae_suffixMidpointTable_mem
     generalize i.cast (Nat.add_comm j n) = k
     refine Fin.addCases (fun z => by simpa using hxy z) (fun z => ?_) k
     simp only [Fin.append_right]
-    cases u z <;> trivial
+    exact MidpointLinked.refl _
   have he := t.property.2.1.2 _ _ linked
   dsimp only at he
   have self (z : Option A) : midpointLinkLength d a b z z = 0 := by
@@ -369,35 +362,9 @@ theorem ae_suffixMidpointTable_mem
   rw [midEq, hf, show t.val (p x u) (p y u) = _ from he, len]
   rfl
 
-omit [Fintype A] in
-/-- The second averaging step only has measurable slice maps, so its integral
-formula uses the event probabilities of the mixture directly. -/
-private theorem meanSq_weighted_image [Finite A] {I : Type*} [Fintype I] [Nonempty I] {m n : ℕ}
-    (S : I → M.MidpointGrid d a b m → M.MidpointGrid d a b n) (hS : ∀ i, Measurable (S i))
-    (μ : ProbabilityMeasure (M.MidpointGrid d a b m)) (x y : Fin n → Option A) :
-    meanSq (weightedImage _ uniform_weights S μ) (.of x) (.of y) =
-      𝔼 i, ∫ t, termSq (.of x) (.of y) (S i t) ∂(μ : Measure _) := by
-  let w := fun _ : I => (Fintype.card I : ℝ≥0)⁻¹
-  have h : (weightedImage w uniform_weights S μ : Measure _) =
-      ∑ i, w i • (μ : Measure _).map (S i) := by
-    ext s hs
-    rw [← ProbabilityMeasure.ennreal_coeFn_eq_coeFn_toMeasure,
-      weightedImage_apply _ _ _ _ (fun i => (hS i).aemeasurable) hs]
-    simp [Measure.map_apply (hS _) hs]
-  let g := termSq (M := M) (d := d) (a := a) (b := b) (.of x) (.of y)
-  unfold meanSq
-  rw [h, integral_finsetSum_measure (s := Finset.univ)
-    (μ := fun i => w i • (μ : Measure _).map (S i)) (fun i _ =>
-    (g.continuous.integrable_of_hasCompactSupport (μ := (μ : Measure _).map (S i))
-      (HasCompactSupport.of_compactSpace _)).smul_measure_nnreal)]
-  simp only [integral_smul_nnreal_measure,
-    integral_map_of_stronglyMeasurable (hS _) g.continuous.stronglyMeasurable,
-    NNReal.smul_def, smul_eq_mul]
-  simp [w, g, Finset.expect, NNRat.smul_def, ← Finset.mul_sum]
-
 /-- The second averaging argument of Lemma 6.4. Every square in a minimizing system is
 flat almost surely. The unlinked slice maps take admissible values on a set of full measure. -/
-theorem ae_flatSquare
+private theorem ae_flatSquare
     {μ : ∀ n, ProbabilityMeasure (M.MidpointGrid d a b n)} (hμ : μ ∈ M.midpointSystems d a b)
     (hmin : ∀ ν ∈ M.midpointSystems d a b, (∀ n, variance (ν n) ≤ variance (μ n)) →
       ∀ n, variance (ν n) = variance (μ n))
@@ -419,9 +386,9 @@ theorem ae_flatSquare
       (S n k t).val = suffixMidpointTable k (σ k) t := by
     filter_upwards [ae_suffixMidpointTable_mem hμ hmin j n k (σ k)] with t ht
     exact congrArg Subtype.val (hR n ⟨_, ht⟩)
-  let ν (n : ℕ) := weightedImage _ uniform_weights (S n) (μ (j + n))
+  let ν (n : ℕ) := weightedImage _ uniform_sum (S n) (μ (j + n))
   have hν : ν ∈ M.midpointSystems d a b :=
-    average_mem_of_ae_suffix _ uniform_weights id σ hμ S hS
+    average_mem_of_ae_suffix _ uniform_sum id σ hμ S hS
   have out := flat_of_permuted_slices hμ (hmin ν hν) σ (fun n z w => by
     rw [show ν n = _ from rfl, meanSq_weighted_image _ (hSm n)]
     apply Finset.expect_congr rfl
