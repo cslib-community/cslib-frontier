@@ -9,18 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.LWR
 public import CslibFrontier.Crypto.Computational.LWR.RoundingBorder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.PolyTime.ZMod.ModulusSwitch
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Computational.LWE.Module.Native
-import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.GameHop
@@ -346,21 +336,19 @@ private theorem roundSampleWord_encodeSample {m d n q p : ℕ} (hq : 0 < q) (hp 
   obtain ⟨⟨i, j⟩, rfl⟩ := finProdFinEquiv.surjective c
   simp [flattenPolyVec_apply, roundPolyVec, ZMod.modulusSwitchResidue_eq_val hq hp]
 
-/-- `roundedDistinguisher` preserves uniform strict PPT. -/
-theorem isPPT_roundedDistinguisher {m d n q p : ℕ → ℕ}
+/-- Binary polynomial-time input-rounding preparation mapping `ModuleLWE.Input` to
+`ModuleLWR.Input`. -/
+theorem computableInPolyTime_roundInput {m d n q p : ℕ → ℕ}
     [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)]
-    (hq : ComputableInPolyTime q encUnary encNat) (hp : ComputableInPolyTime p encUnary encNat)
-    {D : Distinguisher m d n q p} (hD : D.IsPPT) :
-    ModuleLWE.Distinguisher.IsPPT (fun κ => roundedDistinguisher (p κ) (D κ)) := by
-  have hwords : ComputableInPolyTime ModuleLWE.Input.words
-      (ModuleLWE.encInput m d n q) (encProd encUnary encBits) :=
-    ComputableInPolyTime.of_eq fun _ => rfl
-  have hκ : ComputableInPolyTime ModuleLWE.Input.secParam
-      (ModuleLWE.encInput m d n q) encUnary := hwords.fst'
-  have hpair : ComputableInPolyTime (fun x : ModuleLWE.Input m d n q =>
-      ModuleLWE.sampleDecoder.decode (ModuleLWE.encodeSample (x.matrix, x.target)))
-      (ModuleLWE.encInput m d n q) (encProd encBits (encList encNat)) :=
-    (Decoder.computableInPolyTime ModuleLWE.sampleDecoder).comp hwords.snd'
+    (hq : ComputableInPolyTime q encUnary encNat) (hp : ComputableInPolyTime p encUnary encNat) :
+    ComputableInPolyTime
+      (fun x : ModuleLWE.Input m d n q =>
+        (⟨x.secParam, x.matrix, roundPolyVec (p x.secParam) x.target⟩ : Input m d n q p))
+      (ModuleLWE.encInput m d n q) (encInput m d n q p) := by
+  have hκ := ModuleLWE.Input.computableInPolyTime_secParam
+    (ComputableInPolyTime.id' (encIn := ModuleLWE.encInput m d n q))
+  have hpair := ModuleLWE.Input.computableInPolyTime_sampleDecoded
+    (ComputableInPolyTime.id' (encIn := ModuleLWE.encInput m d n q))
   have hround : ComputableInPolyTime (fun x : ModuleLWE.Input m d n q =>
       roundSampleWord (q x.secParam) (p x.secParam) (ModuleLWE.encodeSample (x.matrix, x.target)))
       (ModuleLWE.encInput m d n q) encBits := by
@@ -372,15 +360,20 @@ theorem isPPT_roundedDistinguisher {m d n q p : ℕ → ℕ}
       (x.secParam, roundSampleWord (q x.secParam) (p x.secParam)
         (ModuleLWE.encodeSample (x.matrix, x.target))))
       (ModuleLWE.encInput m d n q) (encProd encUnary encBits) := hκ.prod hround
-  refine IsPPTOn.preprocess hD (ComputableInPolyTime.of_enc_eq (encD := encInput m d n q p)
-    (g := fun x : ModuleLWE.Input m d n q =>
-      (⟨x.secParam, x.matrix, roundPolyVec (p x.secParam) x.target⟩ : Input m d n q p))
-    hprep fun x => ?_)
+  refine ComputableInPolyTime.of_enc_eq hprep fun x => ?_
   simp only [encInput, Function.Embedding.trans_apply, Function.Embedding.coeFn_mk]
   congr 1
   simp only [Input.words, Prod.mk.injEq, true_and]
   exact (roundSampleWord_encodeSample (NeZero.pos (q x.secParam))
     (NeZero.pos (p x.secParam)) x.matrix x.target).symm
+
+/-- `roundedDistinguisher` preserves uniform strict PPT. -/
+theorem isPPT_roundedDistinguisher {m d n q p : ℕ → ℕ}
+    [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)]
+    (hq : ComputableInPolyTime q encUnary encNat) (hp : ComputableInPolyTime p encUnary encNat)
+    {D : Distinguisher m d n q p} (hD : D.IsPPT) :
+    ModuleLWE.Distinguisher.IsPPT (fun κ => roundedDistinguisher (p κ) (D κ)) :=
+  IsPPTOn.preprocess hD (computableInPolyTime_roundInput hq hp)
 
 /-- `borderDistinguisher` is uniform strict PPT when `q, p, B` are binary polynomial-time. -/
 theorem isPPT_borderDistinguisher {m d n q p B : ℕ → ℕ} [∀ κ, NeZero (q κ)]
@@ -388,15 +381,10 @@ theorem isPPT_borderDistinguisher {m d n q p B : ℕ → ℕ} [∀ κ, NeZero (q
     (hB : ComputableInPolyTime B encUnary encNat) :
     ModuleLWE.Distinguisher.IsPPT (m := m) (d := d) (n := n) (q := q)
       (fun κ => borderDistinguisher (p κ) (B κ)) := by
-  have hwords : ComputableInPolyTime ModuleLWE.Input.words
-      (ModuleLWE.encInput m d n q) (encProd encUnary encBits) :=
-    ComputableInPolyTime.of_eq fun _ => rfl
-  have hκ : ComputableInPolyTime ModuleLWE.Input.secParam
-      (ModuleLWE.encInput m d n q) encUnary := hwords.fst'
-  have hpair : ComputableInPolyTime (fun x : ModuleLWE.Input m d n q =>
-      ModuleLWE.sampleDecoder.decode (ModuleLWE.encodeSample (x.matrix, x.target)))
-      (ModuleLWE.encInput m d n q) (encProd encBits (encList encNat)) :=
-    (Decoder.computableInPolyTime ModuleLWE.sampleDecoder).comp hwords.snd'
+  have hκ := ModuleLWE.Input.computableInPolyTime_secParam
+    (ComputableInPolyTime.id' (encIn := ModuleLWE.encInput m d n q))
+  have hpair := ModuleLWE.Input.computableInPolyTime_sampleDecoded
+    (ComputableInPolyTime.id' (encIn := ModuleLWE.encInput m d n q))
   have hword : ComputableInPolyTime (fun x : ModuleLWE.Input m d n q =>
       borderSampleWord (q x.secParam) (p x.secParam) (B x.secParam)
         (ModuleLWE.encodeSample (x.matrix, x.target)))

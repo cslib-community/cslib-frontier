@@ -22,9 +22,22 @@ An efficiently computable injection into the valid query domain of a secure word
 pseudorandomness. The reduction forwards valid queries and rejects malformed requests. Its
 ideal oracle rekeys the memo table, preserving the answers to repeated queries.
 
+## Main definitions
+
+* `Cslib.Crypto.PRF.reduction`: explicit query-translating function-oracle precomposition reduction.
+
 ## Main results
 
+* `Cslib.Crypto.PRF.reduction_apply`, `Cslib.Crypto.PRF.isQueryBounded_reduction`,
+  `Cslib.Crypto.PRF.isOraclePPT_reduction`, `Cslib.Crypto.PRF.ideal_reduction`,
+  `Cslib.Crypto.PRF.real_reduction`: characterizing simulation equation, query-budget
+  preservation, uniform strict oracle-PPT certificate, and ideal/real game identities for
+  `PRF.reduction`.
+* `Cslib.Crypto.PRF.nonemptyBlockWordValid_pad10star`: padding validity into nonempty aligned
+  blocks.
 * `Cslib.Crypto.PseudorandomFunctionOn.precompose_injective`: security over a general word domain.
+* `Cslib.Crypto.PseudorandomFunctionOn.restrict`: domain restriction to an efficiently recognized
+  subdomain.
 * `Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_prefixFreeEncoding`:
   deterministic prefix-free encoding composition.
 * `Cslib.Crypto.PseudorandomFunctionOn.toBitwise`: Theorem 6.10 ([BonehShoup2023], Version 0.6,
@@ -43,11 +56,39 @@ namespace Cslib.Crypto.PRF
 open Probability Turing.MultiTapeTM
 open Cslib.Encoding (encProd)
 
-private def reduction (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool)
+/-- Query-translating function-oracle precomposition reduction: forwards valid requests via
+`encode n` (returning full replies) and answers invalid requests with `[]`. -/
+def reduction (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool)
     (A : OracleDistinguisher) : OracleDistinguisher := fun n aux =>
   ProbOracleComp.simulate (precomposeFunctionOracleQuery (valid n) (encode n) id) (A n aux)
 
-private theorem isOraclePPT_reduction {valid : ℕ → List Bool → Bool}
+/-- Characterizing equation unfolding `PRF.reduction` as guarded query-forwarding simulation. -/
+theorem reduction_apply (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool)
+    (A : OracleDistinguisher) (n : ℕ) (aux : List Bool) :
+    reduction valid encode A n aux =
+      ProbOracleComp.simulate
+        (fun req : Unit × List Bool =>
+          if valid n req.2 then ProbOracleComp.query ((), encode n req.2) else pure [])
+        (A n aux) := by
+  refine congrArg (fun f => ProbOracleComp.simulate f (A n aux)) (funext fun req => ?_)
+  simp only [precomposeFunctionOracleQuery, id_map]
+
+/-- `reduction` preserves every per-call external query bound `q`. -/
+theorem isQueryBounded_reduction (valid : ℕ → List Bool → Bool)
+    (encode : ℕ → List Bool → List Bool) (A : OracleDistinguisher)
+    {n q : ℕ} {aux : List Bool} (hq : (A n aux).IsQueryBounded q) :
+    (reduction valid encode A n aux).IsQueryBounded q := by
+  refine ProbOracleComp.IsQueryBounded.simulate (fun req => ?_) hq
+  unfold precomposeFunctionOracleQuery
+  split
+  · simpa only [OracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff] using
+      ProbOracleComp.IsQueryBounded.query (spec := fun _ : Unit × List Bool => List Bool)
+        ((), encode n req.2)
+  · exact .pure _ 1
+
+/-- Polynomial-time domain checking and encoding certify `reduction` as uniform strict
+`IsOraclePPT`. -/
+theorem isOraclePPT_reduction {valid : ℕ → List Bool → Bool}
     {encode : ℕ → List Bool → List Bool}
     (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
     (hencode : ComputableInPolyTime (fun p => encode p.1 p.2) (encProd encUnary encBits) encBits)
@@ -65,6 +106,26 @@ private theorem isOraclePPT_reduction {valid : ℕ → List Bool → Bool}
     (ComputableInPolyTime.const ()).prod (hencode.comp hInput)
   simpa only [reduction, precomposeFunctionOracleQuery, id_map'] using
     (hA.on.simulate_guardedQueries (hvalid.comp hInput) hEncoded).isOraclePPT
+
+/-- `reduction` preserves the ideal PRF experiment whenever `encode n` is injective on valid
+requests and maps them into `targetValid n`. -/
+theorem ideal_reduction (valid targetValid : ℕ → List Bool → Bool)
+    (encode : ℕ → List Bool → List Bool) (outLen : ℕ → ℕ)
+    (A : OracleDistinguisher) (n : ℕ) (hi : Set.InjOn (encode n) {q | valid n q = true})
+    (ht : ∀ query, valid n query = true → targetValid n (encode n query) = true) :
+    ProbComp.eval (prfIdealGameOn valid outLen A n) =
+      ProbComp.eval (prfIdealGameOn targetValid outLen (reduction valid encode A) n) :=
+  eval_prfIdealGameOn_injective_precomposition hi ht (fun _ _ => rfl) A
+
+/-- `reduction` preserves the real PRF experiment whenever `encode n` maps valid requests into
+`targetValid n`. -/
+theorem real_reduction (valid targetValid : ℕ → List Bool → Bool)
+    (encode : ℕ → List Bool → List Bool) (F : List Bool → List Bool → List Bool)
+    (A : OracleDistinguisher) (n : ℕ)
+    (ht : ∀ query, valid n query = true → targetValid n (encode n query) = true) :
+    ProbComp.eval (prfRealGameOn valid (fun key q => F key (encode key.length q)) A n) =
+      ProbComp.eval (prfRealGameOn targetValid F (reduction valid encode A) n) :=
+  eval_prfRealGameOn_precomposition ht (fun _ _ _ _ => rfl) A
 
 private theorem precompose {Admissible : OracleDistinguisher → Prop}
     {valid guard targetValid : ℕ → List Bool → Bool}
@@ -114,6 +175,18 @@ theorem _root_.Cslib.Crypto.PseudorandomFunctionOn.precompose_injective
   precompose (guard := valid) hF.polyTime hF.length_eq hF.secure hencode (fun _ _ h => h)
     (fun n query h => (ht n query h).trans h.symm) hi
     (fun _ => isOraclePPT_reduction hvalid hencode)
+
+/-- Restricting a secure word PRF to an efficiently recognized subdomain preserves
+pseudorandomness. -/
+theorem _root_.Cslib.Crypto.PseudorandomFunctionOn.restrict
+    {valid targetValid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
+    {F : List Bool → List Bool → List Bool}
+    (hF : PseudorandomFunctionOn targetValid outLen F)
+    (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
+    (hsub : ∀ n query, valid n query = true → targetValid n query = true) :
+    PseudorandomFunctionOn valid outLen F :=
+  hF.precompose_injective (encode := fun _ query => query) hvalid
+    (ComputableInPolyTime.snd encUnary encBits) hsub (fun _ => Function.injective_id.injOn)
 
 /-- Prefix-free precomposition with an efficiently recognized forwarding domain. The guard
 allows all valid source queries. The target domain decides final validity for forwarded queries,
@@ -196,30 +269,35 @@ theorem positiveBlockDomain_spec {width : ℕ → ℕ} {valid : ℕ → List Boo
     (word : List Bool) : Bool :=
   decide (0 < blockWidth n ∧ word.length ≤ blockWidth n * maxBlocks n)
 
-private theorem boundedBlockWordValid_pad10star {blockWidth maxBlocks : ℕ → ℕ} {n : ℕ}
+/-- `BitString.pad10star` maps valid bounded bit words into `nonemptyBlockWordValid` with one
+extra block. -/
+theorem nonemptyBlockWordValid_pad10star {blockWidth maxBlocks : ℕ → ℕ} {n : ℕ}
     {word : List Bool} (hword : boundedBitWordValid blockWidth maxBlocks n word = true) :
-    boundedBlockWordValid blockWidth (fun n => maxBlocks n + 1) n
+    nonemptyBlockWordValid blockWidth (fun n => maxBlocks n + 1) n
       (BitString.pad10star (blockWidth n) word) = true := by
   obtain ⟨hpos, hlen⟩ := of_decide_eq_true hword
-  refine boundedBlockWordValid_spec.mpr ⟨BitString.dvd_length_pad10star hpos word, ?_⟩
-  rw [BitString.length_pad10star hpos]
-  exact Nat.mul_le_mul_right _ (Nat.succ_le_succ (Nat.div_le_of_le_mul hlen))
+  refine nonemptyBlockWordValid_spec.mpr ⟨?_, BitString.dvd_length_pad10star hpos word, ?_⟩
+  · rw [BitString.length_pad10star hpos]
+    exact Nat.mul_pos (Nat.succ_pos _) hpos
+  · rw [BitString.length_pad10star hpos]
+    exact Nat.mul_le_mul_right _ (Nat.succ_le_succ (Nat.div_le_of_le_mul hlen))
 
 /-- Theorem 6.10 ([BonehShoup2023], v0.6, §6.8, printed pp. 239–240) for concatenated bit
-blocks. With positive block width, a secure PRF on aligned words of up to `maxBlocks n + 1`
-blocks yields a secure PRF on arbitrary bit words of length at most `blockWidth n * maxBlocks n`.
-The block width and limit use unary inputs and outputs. At a parameter with zero block width
-the derived game rejects all queries. The encoding uses the delimiter padding from the source. -/
+blocks. With positive block width, a secure PRF on nonempty aligned words of up to
+`maxBlocks n + 1` blocks yields a secure PRF on arbitrary bit words of length at most
+`blockWidth n * maxBlocks n`. The block width and limit use unary inputs and outputs. At a
+parameter with zero block width the derived game rejects all queries. The encoding uses the
+delimiter padding from the source. -/
 theorem _root_.Cslib.Crypto.PseudorandomFunctionOn.toBitwise {blockWidth maxBlocks outLen : ℕ → ℕ}
     {F : List Bool → List Bool → List Bool}
     (hF : PseudorandomFunctionOn
-      (boundedBlockWordValid blockWidth (fun n => maxBlocks n + 1)) outLen F)
+      (nonemptyBlockWordValid blockWidth (fun n => maxBlocks n + 1)) outLen F)
     (hblock : ComputableInPolyTime blockWidth encUnary encUnary)
     (hblocks : ComputableInPolyTime maxBlocks encUnary encUnary) :
     PseudorandomFunctionOn (boundedBitWordValid blockWidth maxBlocks) outLen
       (fun key word => F key (BitString.pad10star (blockWidth key.length) word)) := by
   refine hF.precompose_injective ?_ ?_
-    (fun _ _ hword => boundedBlockWordValid_pad10star hword)
+    (fun _ _ hword => nonemptyBlockWordValid_pad10star hword)
     (fun n => (BitString.pad10star_injective (blockWidth n)).injOn)
   · realize_ppt [boundedBitWordValid]
   · realize_ppt [BitString.pad10star]
