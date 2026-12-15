@@ -143,7 +143,7 @@ theorem exists_withinCDHControl_wordToTypedCDHAdversary (F : DecodablePrimeOrder
   have hpost : ComputableInPolyTime post
       (encProd F.toPrimeOrderGroupFamily.encCDHInput encBits) encBits := by
     polytime [post]
-  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := Encryption.exists_keep_prep_controlTime hprep
+  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := exists_keep_prep_controlTime hprep
   obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := exists_pure_controlTime hpost
   let c := c₁ + c₂
   let d := d₁ + d₂

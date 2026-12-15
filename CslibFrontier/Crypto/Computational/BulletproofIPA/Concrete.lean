@@ -416,7 +416,7 @@ theorem exists_withinIPAStepControl_proverToStepAdversary :
           (F.proverToStepAdversary P) := by
   let EIn := encProd encUnary (encProd F.encDesc encIPAGensWord)
   let EC := encProd EIn (encProd encBits (encProd encIPARoundWord encBits))
-  obtain ⟨kc, sc, cc, dc, _, _, hc⟩ := ControlTime.exists_keep_prep_controlTime
+  obtain ⟨kc, sc, cc, dc, _, _, hc⟩ := ControlTime.exists_keepPrep_controlTime
     (ComputableInPolyTime.of_eq (f := id) (encIn := EIn) fun _ => rfl)
     (ComputableInPolyTime.of_eq (f := id) (encIn := EIn) fun _ => rfl)
   have hsamp : IsPPTOn EC (encRound1ForkState F) (fun z =>
@@ -426,7 +426,7 @@ theorem exists_withinIPAStepControl_proverToStepAdversary :
         OracleComp.replicate 4 (F.sampleNonzeroExp z.1.1 z.1.2.1)) := by
     dsimp only [EC, encRound1ForkState]; realize_ppt
   obtain ⟨ks, ss, cs, ds, _, _, hs⟩ := exists_computesInControlTimeOn_of_isPPTOn hsamp
-  obtain ⟨kr, sr, cr, dr, _, _, hr⟩ := ControlTime.exists_keep_prep_post_controlTime
+  obtain ⟨kr, sr, cr, dr, _, _, hr⟩ := ControlTime.exists_keepPrepPost_controlTime
     (ComputableInPolyTime.of_eq (f := id) (encIn := encRound1ForkState F) fun _ => rfl)
     F.proverToStep_respond_prep F.proverToStep_respond_post
   have hfin : ComputableInPolyTime

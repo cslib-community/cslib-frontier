@@ -158,11 +158,8 @@ theorem twoStageStep1_le {c d c' d' : ℕ} {t t' : ℕ → ℕ} (hc : c ≤ c') 
 /-- Specialize `twoStageStep1` monotonicity to a scalar length cap `M` and step cap `B`. -/
 theorem twoStageStep1_le_const {c d m M B : ℕ} {T : ℕ → ℕ}
     (hm : m ≤ M) (hT : ∀ j ≤ gluePoly c d M, T j ≤ B) :
-    twoStageStep1 c d T m ≤ twoStageStep1 c d (fun _ => B) M := by
-  have hgm := gluePoly_mono_right c d hm
-  have hstep := stepEnvelope_le fun j hj => hT j (hj.trans hgm)
-  simp only [twoStageStep1, stepEnvelope_const]
-  omega
+    twoStageStep1 c d T m ≤ twoStageStep1 c d (fun _ => B) M :=
+  keepPrepSteps_le_const hm hT
 
 theorem twoStageWrapperSteps_le {c d c' d' : ℕ} {t₁ t₂ t₁' t₂' : ℕ → ℕ}
     (hc : c ≤ c') (hd : d ≤ d') (h₁ : ∀ m, t₁ m ≤ t₁' m) (h₂ : ∀ m, t₂ m ≤ t₂' m) (m : ℕ) :
@@ -203,7 +200,7 @@ theorem exists_keep_prep_controlTime {α β : Type} {input : α ↪ List Bool}
       ComputesInControlTimeOn input (encProd input output) (tp + t₀) (sp + s₀)
         (fun a => twoStageStep1 c d T (input a).length)
         (fun a => (fun b => (a, b)) <$> program (prepare a)) :=
-  ControlTime.exists_keep_prep_controlTime
+  ControlTime.exists_keepPrep_controlTime
     (ComputableInPolyTime.of_eq (f := id) (encIn := input) fun _ => rfl) hprep
 
 /-- **Generic finite-control two-stage composition.** For polynomial-time input preparation

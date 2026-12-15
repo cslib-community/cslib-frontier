@@ -48,8 +48,9 @@ cardinalities, and halting step schedules (`#5285`).
   polynomial-time preparation step schedule and lifted `ControlProfile`.
 * `Cslib.Probability.ControlTime.keepPrepSteps`,
   `Cslib.Probability.ControlTime.keepPrepPostSteps`,
-  `Cslib.Probability.ControlTime.keepPrepPostControlProfile`: `keep`-plus-`prepare` (and optional
-  pure `post`) stage step schedules and lifted `ControlProfile`.
+  `Cslib.Probability.ControlTime.keepPrepPostControlProfile`,
+  `Cslib.Probability.ControlTime.keepPrepPostControlBudget`: `keep`-plus-`prepare` (and optional
+  pure `post`) schedules, lifted `ControlProfile`, and lifted scalar `StageControlBudget`.
 * `Cslib.Probability.ControlTime.wrapSteps`,
   `Cslib.Probability.ControlTime.wrapControlProfile`: deterministic preprocessing, target
   retention, and postprocessing step schedule and lifted `ControlProfile`.
@@ -87,13 +88,14 @@ cardinalities, and halting step schedules (`#5285`).
   generic finite-control two-stage `sample`/`prepare` composition lift.
 * `Cslib.Probability.ControlTime.keepPrepSteps_mono`,
   `Cslib.Probability.ControlTime.keepPrepSteps_le`,
-  `Cslib.Probability.ControlTime.gluePoly_add_prepareSteps_le`,
+  `Cslib.Probability.ControlTime.keepPrepSteps_le_const`,
   `Cslib.Probability.ControlTime.polynomiallyBounded_keepPrepSteps`,
   `Cslib.Probability.ControlTime.keepPrepPostSteps_mono`,
   `Cslib.Probability.ControlTime.keepPrepPostSteps_le`,
+  `Cslib.Probability.ControlTime.keepPrepPostSteps_le_const`,
   `Cslib.Probability.ControlTime.polynomiallyBounded_keepPrepPostSteps`,
-  `Cslib.Probability.ControlTime.exists_keep_prep_controlTime`,
-  `Cslib.Probability.ControlTime.exists_keep_prep_post_controlTime`,
+  `Cslib.Probability.ControlTime.exists_keepPrep_controlTime`,
+  `Cslib.Probability.ControlTime.exists_keepPrepPost_controlTime`,
   `Cslib.Probability.ControlTime.exists_withinControlProfile_keepPrepPost`: monotonicity,
   polynomial closure, and generic finite-control `keep`/`prepare`/`post` composition lifts.
 * `Cslib.Probability.ControlTime.polynomiallyBounded_wrapSteps`,
@@ -697,8 +699,17 @@ theorem keepPrepSteps_le {c d c' d' : ℕ} {t t' : ℕ → ℕ} (hc : c ≤ c') 
   simp only [keepPrepSteps]
   omega
 
+/-- Specialize `keepPrepSteps` monotonicity to a scalar length cap `M` and step cap `B`. -/
+theorem keepPrepSteps_le_const {c d m M B : ℕ} {T : ℕ → ℕ}
+    (hm : m ≤ M) (hT : ∀ j ≤ gluePoly c d M, T j ≤ B) :
+    keepPrepSteps c d T m ≤ keepPrepSteps c d (fun _ => B) M := by
+  have hgm := gluePoly_mono_right c d hm
+  have hstep := stepEnvelope_le fun j hj => hT j (hj.trans hgm)
+  simp only [keepPrepSteps, stepEnvelope_const]
+  omega
+
 /-- Combining a `gluePoly` retain step with `prepareSteps` fits within `keepPrepSteps`. -/
-theorem gluePoly_add_prepareSteps_le {c₁ d₁ c₂ d₂ c d m : ℕ} {t : ℕ → ℕ}
+private theorem gluePoly_add_prepareSteps_le {c₁ d₁ c₂ d₂ c d m : ℕ} {t : ℕ → ℕ}
     (hc₁ : c₁ ≤ c) (hd₁ : d₁ ≤ d) (hc₂ : c₂ ≤ c) (hd₂ : d₂ ≤ d) :
     gluePoly c₁ d₁ m + prepareSteps c₂ d₂ t m ≤ keepPrepSteps c d t m := by
   have h₁ := gluePoly_mono hc₁ hd₁ (le_refl m)
@@ -715,7 +726,8 @@ theorem polynomiallyBounded_keepPrepSteps {c d : ℕ} {t : ℕ → ℕ} (ht : Po
     (.const 4)
 
 /-- Step schedule of a `keep`-plus-`prepare` stage followed by a deterministic `gluePoly c d`
-post-processing step. -/
+post-processing step. Generalizes `wrapSteps` (where the retained input equals the preprocessed
+argument) to an independent `keep : α → κ` with a tighter stage-1 schedule. -/
 @[expose] def keepPrepPostSteps (c d : ℕ) (t : ℕ → ℕ) : ℕ → ℕ :=
   seqTime (keepPrepSteps c d t) (gluePoly c d)
 
@@ -726,6 +738,14 @@ with reduction overheads `(kGlue, sGlue, c, d)`. -/
   tapes := B.tapes + kGlue
   states := B.states + sGlue
   profile := keepPrepPostSteps c d B.profile
+
+/-- Scalar finite-control budget lifted across `keep`, deterministic `prepare`, and deterministic
+`post` with reduction overheads `(kGlue, sGlue, c, d)` at input length `m`. -/
+@[expose] def keepPrepPostControlBudget (kGlue sGlue c d : ℕ) (B : StageControlBudget)
+    (m : ℕ) : StageControlBudget where
+  tapes := B.tapes + kGlue
+  states := B.states + sGlue
+  steps := keepPrepPostSteps c d (fun _ => B.steps) m
 
 /-- Monotonicity of `keepPrepPostSteps c d t`. -/
 theorem keepPrepPostSteps_mono (c d : ℕ) (t : ℕ → ℕ) : Monotone (keepPrepPostSteps c d t) :=
@@ -738,6 +758,15 @@ theorem keepPrepPostSteps_le {c d c' d' : ℕ} {t t' : ℕ → ℕ} (hc : c ≤ 
   seqTime_le (keepPrepSteps_le hc hd ht) (fun _ => gluePoly_mono hc hd le_rfl)
     (gluePoly_mono_right c' d') m
 
+/-- Specialize `keepPrepPostSteps` monotonicity to a scalar length cap `M` and step cap `B`. -/
+theorem keepPrepPostSteps_le_const {c d m M B : ℕ} {T : ℕ → ℕ}
+    (hm : m ≤ M) (hT : ∀ j ≤ gluePoly c d M, T j ≤ B) :
+    keepPrepPostSteps c d T m ≤ keepPrepPostSteps c d (fun _ => B) M := by
+  have hpre := keepPrepSteps_le_const hm hT
+  have hpost := gluePoly_mono_right c d hpre
+  simp only [keepPrepPostSteps, seqTime]
+  omega
+
 /-- Polynomial closure of `keepPrepPostSteps`. -/
 theorem polynomiallyBounded_keepPrepPostSteps {c d : ℕ} {t : ℕ → ℕ} (ht : PolynomiallyBounded t) :
     PolynomiallyBounded (keepPrepPostSteps c d t) :=
@@ -748,7 +777,7 @@ theorem polynomiallyBounded_keepPrepPostSteps {c d : ℕ} {t : ℕ → ℕ} (ht 
 `prepare : α → β` are polynomial-time computable, fixed overheads `(t₀, s₀, c, d)` (independent of
 `program` and `T`) lift any `ComputesInControlTimeOn` bound on `program : β → ProbComp γ` to
 `fun a => (fun b => (keep a, b)) <$> program (prepare a)` at step budget `keepPrepSteps c d T`. -/
-theorem exists_keep_prep_controlTime {α κ β : Type}
+theorem exists_keepPrep_controlTime {α κ β : Type}
     {input : α ↪ List Bool} {encK : κ ↪ List Bool} {middle : β ↪ List Bool}
     {keep : α → κ} {prepare : α → β}
     (hkeep : ComputableInPolyTime keep input encK)
@@ -763,27 +792,20 @@ theorem exists_keep_prep_controlTime {α κ β : Type}
   obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := exists_keep_controlTime hkeep
   refine ⟨t₂ + t₁ + 2, s₂ + s₁ + compOverheadStates, c₁ + c₂, d₁ + d₂, by omega, by omega,
     fun {γ} {output} {program} {tp} {sp} {T} hprog => ?_⟩
-  refine (h2 (h1 hprog)).mono (by omega) (by omega) fun a => ?_
-  have h₁_le : gluePoly c₁ d₁ (input a).length ≤ gluePoly (c₁ + c₂) (d₁ + d₂) (input a).length :=
-    gluePoly_mono (Nat.le_add_right c₁ c₂) (Nat.le_add_right d₁ d₂) le_rfl
-  have h₂_le : gluePoly c₂ d₂ (input a).length ≤ gluePoly (c₁ + c₂) (d₁ + d₂) (input a).length :=
-    gluePoly_mono (Nat.le_add_left c₂ c₁) (Nat.le_add_left d₂ d₁) le_rfl
-  have hstep : stepEnvelope T (gluePoly c₁ d₁ (input a).length) ≤
-      stepEnvelope T (gluePoly (c₁ + c₂) (d₁ + d₂) (input a).length) :=
-    stepEnvelope_mono T h₁_le
-  simp only [keepPrepSteps]
-  omega
+  exact (h2 (h1 hprog)).mono (by omega) (by omega) fun _ =>
+    gluePoly_add_prepareSteps_le (Nat.le_add_left c₂ c₁) (Nat.le_add_left d₂ d₁)
+      (Nat.le_add_right c₁ c₂) (Nat.le_add_right d₁ d₂)
 
 /-- **Finite-control `keep`/`prepare`/`post` stage composition.** Composes
-`exists_keep_prep_controlTime` with a polynomial-time pure post-processor `post : κ × γ → δ` at
+`exists_keepPrep_controlTime` with a polynomial-time pure post-processor `post : κ × γ → δ` at
 step budget `keepPrepPostSteps c d T`. -/
-theorem exists_keep_prep_post_controlTime {α κ β : Type}
+theorem exists_keepPrepPost_controlTime {α κ β γ δ : Type}
     {input : α ↪ List Bool} {encK : κ ↪ List Bool} {middle : β ↪ List Bool}
-    {keep : α → κ} {prepare : α → β}
+    {output : γ ↪ List Bool} {final : δ ↪ List Bool}
+    {keep : α → κ} {prepare : α → β} {post : κ × γ → δ}
     (hkeep : ComputableInPolyTime keep input encK)
     (hprep : ComputableInPolyTime prepare input middle)
-    {γ δ : Type} {output : γ ↪ List Bool} {final : δ ↪ List Bool}
-    {post : κ × γ → δ} (hpost : ComputableInPolyTime post (encProd encK output) final) :
+    (hpost : ComputableInPolyTime post (encProd encK output) final) :
     ∃ t₀ s₀ c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ {program : β → ProbComp γ} {tp sp : ℕ} {T : ℕ → ℕ},
         ComputesInControlTimeOn middle output tp sp (fun b => T (middle b).length) program →
@@ -792,7 +814,7 @@ theorem exists_keep_prep_post_controlTime {α κ β : Type}
           (fun a => do
             let b ← program (prepare a)
             return post (keep a, b)) := by
-  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := exists_keep_prep_controlTime hkeep hprep
+  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := exists_keepPrep_controlTime hkeep hprep
   obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := exists_pure_controlTime hpost
   let c := c₁ + c₂
   let d := d₁ + d₂
@@ -823,7 +845,7 @@ theorem exists_withinControlProfile_keepPrepPost {α κ β γ δ : Type}
           (fun a => do
             let b ← program (prepare a)
             return post (keep a, b)) := by
-  obtain ⟨t₀, s₀, c, d, hc, hd, h⟩ := exists_keep_prep_post_controlTime hkeep hprep hpost
+  obtain ⟨t₀, s₀, c, d, hc, hd, h⟩ := exists_keepPrepPost_controlTime hkeep hprep hpost
   exact ⟨t₀, s₀, c, d, hc, hd, fun _ _ _ hP => h hP⟩
 
 /-- Step schedule achieved by preprocessing an input with constants `(c, d)`, keeping the target
