@@ -63,7 +63,7 @@ certificate parameterized by the `Atom.rand` gadget and its `(c, q)` `GeomExec` 
   pluggable `rand` hook, and its deterministic specialization.
 * `Cslib.WordRAM.WordSize.AddressSpace.multiMacroSound`, `compileMultiSubprogSim`: shared
   `CodeMacro.Sound` certificate parameterized by `fRand` and `(c, q)`, and the deterministic
-  `SubprogSim` certificate for `compileMulti` (with entry lemma `compileMultiSubprogSim_rel_entry`).
+  `SubprogSim` certificate for `compileMulti`.
 
 ## Main results
 
@@ -905,24 +905,6 @@ enclosing flat program `p₂`, allowing unreached `Atom.rand` nodes in untaken b
   (multiMacroSound (maxBits := asMaxConstBits code) hpInj baseOf hdrOf unusedOf hw₂ hC le_rfl
     _ False 0 zero_lt_one False.elim).toSubprogSimDet hp₂ (fun _ => asMaxConstBits_op_le_of_mem)
 
-/-- Establish the entry relation of `compileMultiSubprogSim` from `ASMultiSimRel` and any
-`HaltsPeak` derivation for `code.program` starting at `⟨0, x₁⟩`. -/
-theorem compileMultiSubprogSim_rel_entry {isExact : Bool} [DecidableEq ι] {C r k w₁ w₂ pc₂ T : ℕ}
-    {portIdx : ι → Fin k} (hpInj : Function.Injective portIdx) (baseOf : ι → ℕ)
-    (hdrOf : ι → ℕ → ℕ) (unusedOf : Fin k → ℕ) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    {code : AddressSpace.Code σ (wordBasis isExact) r}
-    {p₂ : AddressSpace.Program σ .exact (asMultiRegs r (3 * C) k)}
-    (hp₂ : Cslib.Program.Contains p₂ pc₂
-      ((compileMulti isExact C portIdx baseOf code).assemble pc₂))
-    {x₁ : AddressSpace.Data ι r} {x₂ : AddressSpace.Data ι (asMultiRegs r (3 * C) k)}
-    {post : AddressSpaceStore ι → (ι → ℕ) → Prop}
-    (hdata : ASMultiSimRel r (3 * C) k w₁ w₂ portIdx baseOf hdrOf unusedOf x₁ x₂)
-    (hh : HaltsPeak w₁ code.program ⟨0, x₁⟩ post T) :
-    (compileMultiSubprogSim hpInj baseOf hdrOf unusedOf hw₂ hC hp₂).Rel ⟨0, x₁⟩ ⟨pc₂, x₂⟩ :=
-  ⟨(multiMacroSound (maxBits := asMaxConstBits code) hpInj baseOf hdrOf unusedOf hw₂ hC le_rfl
-    _ False 0 zero_lt_one False.elim).blockRel_entry hdata,
-    T, hh.mono (fun _ _ _ => trivial) le_rfl⟩
-
 /-! ## Structured simulation and synced loops -/
 
 private def Synced {ι : Type*} (r d k w₁ w₂ : ℕ) (portIdx : ι → Fin k) (baseOf : ι → ℕ)
@@ -1418,7 +1400,7 @@ private example :
   let S := compileMultiSubprogSim (C := 2) (w₁ := 5) (w₂ := 3) hinj exBaseOf
     (fun p => (exTgt.addressSpaces p).mem) (fun _ => 0) (by decide) (by decide) hp₂
   refine S.haltsPeak_cont (T_cont := 1)
-    (compileMultiSubprogSim_rel_entry hinj exBaseOf _ _ (by decide) (by decide) hp₂ hdata hh)
+    ⟨CodeMacro.Sound.blockRel_entry _ hdata, _, hh.mono (fun _ _ _ => trivial) le_rfl⟩
     hh (fun _ pk ⟨_, _, hf, ht⟩ p => by
       cases p
       · exact fits_packed_mono (by decide : Fits 3 (0 + packedWords 2 5 3)) hf

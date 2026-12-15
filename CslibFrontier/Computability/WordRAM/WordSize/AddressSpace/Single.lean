@@ -547,18 +547,15 @@ deterministic and randomized execution for `0 < w₂` and `w₁ ≤ w₂`. -/
     exact ((singleMacroSound hpInj baseOf hdrOf unusedOf hw₂ hle).toSubprogSim
       hp₂ (fun _ _ => trivial) (fun _ _ _ => trivial)).exit_step
 
-/-- Establish the entry relation of `compileSingleSubprogSim` from `ASSingleSimRel`. -/
+/-- Establish `ASSingleBlockRel` (the `Rel` field of `compileSingleSubprogSim`) at block entry
+`⟨0, x₁⟩` and `⟨pc₂, x₂⟩` from `ASSingleSimRel`. -/
 theorem compileSingleSubprogSim_rel_entry {isExact : Bool} [DecidableEq ι] {r k w₁ w₂ pc₂ : ℕ}
     {portIdx : ι → Fin k} (hpInj : Function.Injective portIdx) (baseOf : ι → ℕ)
     (hdrOf : ι → ℕ → ℕ) (unusedOf : Fin k → ℕ) (hw₂ : 0 < w₂) (hle : w₁ ≤ w₂)
     {code : AddressSpace.Code σ (wordBasis isExact) r}
-    {p₂ : AddressSpace.Program σ .exact (asSingleRegs r k)}
-    (hp₂ : Cslib.Program.Contains p₂ pc₂
-      ((compileSingle isExact portIdx baseOf code).assemble pc₂))
     {x₁ : AddressSpace.Data ι r} {x₂ : AddressSpace.Data ι (asSingleRegs r k)}
     (hdata : ASSingleSimRel r k w₁ w₂ portIdx baseOf hdrOf unusedOf x₁ x₂) :
-    (compileSingleSubprogSim hpInj baseOf hdrOf unusedOf hw₂ hle hp₂).Rel
-      ⟨0, x₁⟩ ⟨pc₂, x₂⟩ :=
+    ASSingleBlockRel hpInj baseOf hdrOf unusedOf hw₂ hle code pc₂ ⟨0, x₁⟩ ⟨pc₂, x₂⟩ :=
   (singleMacroSound hpInj baseOf hdrOf unusedOf hw₂ hle).blockRel_entry hdata
 
 /-- `compileSingleSubprogSim` lowers every non-faulting `Instr.rand` to a single target

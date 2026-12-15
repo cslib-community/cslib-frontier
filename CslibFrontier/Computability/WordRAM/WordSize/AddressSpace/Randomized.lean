@@ -66,8 +66,7 @@ This module is original library infrastructure and does not formalize a cited th
   reachable non-faulting `Instr.rand` has a power-of-two range `b + 1 = 2 ^ t`.
 * `Cslib.WordRAM.WordSize.AddressSpace.compileMultiRandSubprogSim`,
   `compileMultiRandSubprogSimTwoPow`: `(c, q)` and strict dyadic (`q = 0`) `SubprogSim`
-  certificates for `compileMultiRand` inside any enclosing flat program (with entry lemmas
-  `compileMultiRandSubprogSim_rel_entry` and `compileMultiRandSubprogSimTwoPow_rel_entry`).
+  certificates for `compileMultiRand` inside any enclosing flat program.
 
 ## Main results
 
@@ -527,22 +526,6 @@ and `size_eq`). -/
         fun p addr ha => has ▸ h.hdr_eq p addr ha⟩)).toSubprogSim
     hp₂ (fun _ => asMaxConstBits_op_le_of_mem) (fun _ _ _ => trivial)
 
-/-- Establish the entry relation of `compileMultiRandSubprogSim` from `ASMultiSimRel`. -/
-theorem compileMultiRandSubprogSim_rel_entry {isExact : Bool} [DecidableEq ι]
-    {C a r k w₁ w₂ pc₂ : ℕ} {portIdx : ι → Fin k} (hpInj : Function.Injective portIdx)
-    (baseOf : ι → ℕ) (hdrOf : ι → ℕ → ℕ) (unusedOf : Fin k → ℕ)
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    {code : AddressSpace.Code σ (wordBasis isExact) r}
-    {p₂ : AddressSpace.Program σ .exact (asMultiRegs r (3 * oversampleCap C a) k)}
-    (hp₂ : Contains p₂ pc₂ ((compileMultiRand isExact C a portIdx baseOf code).assemble pc₂))
-    {x₁ : AddressSpace.Data ι r}
-    {x₂ : AddressSpace.Data ι (asMultiRegs r (3 * oversampleCap C a) k)}
-    (hdata : ASMultiSimRel r (3 * oversampleCap C a) k w₁ w₂ portIdx baseOf
-      hdrOf unusedOf x₁ x₂) :
-    (compileMultiRandSubprogSim hpInj baseOf hdrOf unusedOf hw₂ hC hp₂).Rel
-      ⟨0, x₁⟩ ⟨pc₂, x₂⟩ :=
-  CodeMacro.Sound.blockRel_entry _ hdata
-
 /-- Every non-faulting `Instr.rand` reachable from `s` in `p` at CPU width `w` draws from a
 power-of-two range `s'.data.regs src + 1 = 2 ^ t`. -/
 @[expose] def TwoPowRands [DecidableEq ι] {B : Basis} {r : ℕ}
@@ -619,24 +602,6 @@ intersecting `compileMultiRandSubprogSim`'s relation with `TwoPowRands` and disc
   ExitRel := ASMultiSimRel r (3 * oversampleCap C a) k w₁ w₂ portIdx baseOf hdrOf unusedOf
   exit_step := fun ⟨hr, _⟩ hs hok =>
     (compileMultiRandSubprogSim hpInj baseOf hdrOf unusedOf hw₂ hC hp₂).exit_step hr hs hok
-
-/-- Establish the entry relation of `compileMultiRandSubprogSimTwoPow` from `ASMultiSimRel` and
-`TwoPowRands` at `⟨0, x₁⟩`. -/
-theorem compileMultiRandSubprogSimTwoPow_rel_entry {isExact : Bool} [DecidableEq ι]
-    {C a r k w₁ w₂ pc₂ : ℕ} {portIdx : ι → Fin k} (hpInj : Function.Injective portIdx)
-    (baseOf : ι → ℕ) (hdrOf : ι → ℕ → ℕ) (unusedOf : Fin k → ℕ)
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    {code : AddressSpace.Code σ (wordBasis isExact) r}
-    {p₂ : AddressSpace.Program σ .exact (asMultiRegs r (3 * oversampleCap C a) k)}
-    (hp₂ : Contains p₂ pc₂ ((compileMultiRand isExact C a portIdx baseOf code).assemble pc₂))
-    {x₁ : AddressSpace.Data ι r}
-    {x₂ : AddressSpace.Data ι (asMultiRegs r (3 * oversampleCap C a) k)}
-    (hdata : ASMultiSimRel r (3 * oversampleCap C a) k w₁ w₂ portIdx baseOf
-      hdrOf unusedOf x₁ x₂)
-    (htwo : TwoPowRands w₁ code.program ⟨0, x₁⟩) :
-    (compileMultiRandSubprogSimTwoPow hpInj baseOf hdrOf unusedOf hw₂ hC hp₂).Rel
-      ⟨0, x₁⟩ ⟨pc₂, x₂⟩ :=
-  ⟨compileMultiRandSubprogSim_rel_entry hpInj baseOf hdrOf unusedOf hw₂ hC hp₂ hdata, htwo⟩
 
 /-! ## Boundary and non-vacuity witnesses -/
 
@@ -808,9 +773,8 @@ private example :
   let S := exToStepSim (hdr := 9) sub fun h =>
     ⟨h.rel.src_bounded.2, h.rel.tgt_bounded.2, h.rel.src_width (), h.rel.packed (),
       h.hdr_eq () 0 Nat.zero_lt_one⟩
-  have hrel := compileSingleSubprogSim_rel_entry ex_unit_inj (fun _ => 1) (fun _ _ => 9)
-    (fun _ => 0) (by decide) (by decide) hp₂ hdata
-  obtain ⟨μ₂, hex, hrep⟩ := S.execProgramDist_of_decode hrel
+  obtain ⟨μ₂, hex, hrep⟩ := S.execProgramDist_of_decode
+    (compileSingleSubprogSim_rel_entry ex_unit_inj _ _ _ (by decide) (by decide) hdata)
     (exRandStore_exec (by decide : Fits 2 2)) (fun () => by decide)
     (fun _ hs _ he => ex_decode_ok hs he)
   refine ⟨compileSingleSubprogSim_isSingleRand ex_unit_inj _ _ _ (by decide) (by decide) hp₂,
@@ -846,8 +810,7 @@ private theorem ex_multi_common (a : ℕ) {q : ℝ≥0∞} (hq : asMultiRandRetr
   let S := exToStepSim (hdr := 7) sub fun h =>
     ⟨h.rel.src_bounded.2, h.rel.tgt_bounded.2, h.rel.src_width (), h.rel.packed (),
       h.hdr_eq () 0 Nat.zero_lt_one⟩
-  have hrel := compileMultiRandSubprogSim_rel_entry ex_unit_inj (fun _ => 1) (fun _ _ => 7)
-    (fun _ => 0) (by decide) (by decide) hp₂ (exMultiSimRel a)
+  have hrel : sub.Rel _ _ := CodeMacro.Sound.blockRel_entry _ (exMultiSimRel a)
   have hsrc := exRandStore_exec (w := 5) (b := 10) (by decide)
   have hok : S.peakOk (fun _ => 1) := fun () => by decide
   have hpk : ∀ t ≤ 3, ∀ s',
@@ -978,8 +941,7 @@ private example :
   let S := exToStepSim (hdr := 7) sub fun h =>
     ⟨h.rel.src_bounded.2, h.rel.tgt_bounded.2, h.rel.src_width (), h.rel.packed (),
       h.hdr_eq () 0 Nat.zero_lt_one⟩
-  have hrel := compileMultiRandSubprogSimTwoPow_rel_entry ex_unit_inj (fun _ => 1) (fun _ _ => 7)
-    (fun _ => 0) (by decide) (by decide) hp₂ (exMultiSimRel 0) htwo
+  have hrel : sub.Rel _ _ := ⟨CodeMacro.Sound.blockRel_entry _ (exMultiSimRel 0), htwo⟩
   have hsrc := exRandStore_exec (w := 5) (b := 15) (by decide)
   simpa only [show S.c = F from rfl, show S.cHalt = 1 from rfl, show S.q = 0 from rfl,
     zero_mul, add_zero] using S.tail_firstTry 3 hrel (fun t _ s' hs => hsrc.peakLe t _ hs)
@@ -1001,8 +963,7 @@ private example :
   intro _ D _ _ tgt hp₂
   have hz (i : Fin (multiRegs 1 D)) : tgt.regs (asMultiEmbed 1 D 1 i) = 0 :=
     Function.update_of_ne (Fin.castAdd_ne_natAdd i 0) _ _
-  refine compileMultiRandSubprogSim_rel_entry (fun p => p.elim) PEmpty.elim PEmpty.elim
-    (fun _ => 3) (by decide) (by decide) hp₂
+  refine CodeMacro.Sound.blockRel_entry _
     ⟨⟨AddressSpace.Data.bounded_init 0 (fun p => p.elim),
       (AddressSpace.Data.bounded_init 2 (fun p => p.elim)).set (by decide),
       fun p => p.elim, fun p => p.elim, hz _, fun _ _ => (hz _).symm ▸ Nat.two_pow_pos _,
