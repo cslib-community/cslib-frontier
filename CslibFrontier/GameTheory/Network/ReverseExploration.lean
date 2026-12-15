@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Algorithms.Lean.DFS.Basic
 public import CslibFrontier.GameTheory.Network.ReverseReachability
-public import CslibFrontier.Languages.Probabilistic.Oracle.ReadOnce
+public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
+public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Probability.PMF.Coin
+import CslibFrontier.Languages.Probabilistic.Oracle.ReadOnce
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -38,11 +40,11 @@ namespace Cslib.GameTheory.Network
 
 open Cslib.Algorithms.Lean Cslib.Probability Finset
 
-variable {V : Type*} [Fintype V] [DecidableEq V] {G : Digraph V}
+variable {V : Type*} [Fintype V] [DecidableEq V]
 
 variable (incoming : V → List V)
 
-/-- Input slots of the transposed graph. A vertex of indegree zero gets one self-slot
+/-- Input slots of the transposed graph. An empty row gets one self-slot
 whose trial fails with probability one under the original edge law. -/
 @[expose] def rrRow (v : V) : List V :=
   if incoming v = [] then [v] else incoming v
@@ -62,9 +64,10 @@ private example :
       (DFS.dfs (rrAdj incoming ⊥) 2 [true]).finished = [true] := by
   decide
 
-/-- Reverse DFS visits exactly the vertices that can reach the root via live edges. -/
-theorem visited_dfs_rrAdj (hadj : ∀ v w, w ∈ incoming v ↔ G.Adj w v)
-    {H : Digraph V} [DecidableRel H.Adj] (hHG : H ≤ G) (u : V) :
+/-- Reverse DFS visits exactly the vertices that can reach the root via live edges
+when each row contains all live predecessors. Extra slots only give self-steps. -/
+theorem visited_dfs_rrAdj {H : Digraph V} [DecidableRel H.Adj]
+    (hadj : ∀ v w, H.Adj w v → w ∈ incoming v) (u : V) :
     (DFS.dfs (rrAdj incoming H) (Fintype.card V) [u]).visited =
       liveReachableFrom H.reverse u := by
   have h : Relation.ReflTransGen (DFS.Edge (rrAdj incoming H)) =
@@ -76,7 +79,7 @@ theorem visited_dfs_rrAdj (hadj : ∀ v w, w ∈ incoming v ↔ G.Adj w v)
       · exact .single ‹H.Adj z v›
       · exact .refl
     · refine Relation.ReflTransGen.mono fun v w (hw : H.Adj w v) => ?_
-      have hm := (hadj v w).mpr (hHG hw)
+      have hm := hadj v w hw
       rw [DFS.Edge, rrAdj, rrRow, ite_eq_right (List.ne_nil_of_mem hm)]
       exact List.mem_map.mpr ⟨w, hm, ite_eq_left hw⟩
   ext v

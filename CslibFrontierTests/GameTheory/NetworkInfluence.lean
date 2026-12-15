@@ -452,15 +452,17 @@ private theorem target_fails :
 
 -- Even with the target first in the tie order, enough online samples select
 -- the source with probability at least 3/5. The sample size bound rounds 4000 log 15 up to 10833.
-example {J : ℕ} (hJ : 10833 ≤ J) :
+-- The source row may be empty or include the absent reverse edge true → false.
+example (extra : Bool) {J : ℕ} (hJ : 10833 ≤ J) :
     let ic := oneEdgeIC ⟨1, by norm_num⟩
-    let incoming (v : Bool) := if v then [false] else []
+    let incoming (v : Bool) := if v then [false] else if extra then [true] else []
     3 / 5 ≤ ((Cslib.OracleComp.evalWith ic.rrHandler
       (fixedSampleGreedy incoming J 1 [true, false])).toOuterMeasure {{false}}).toReal := by
   intro ic incoming
-  have h := ic.fixedSampleGreedy_approx incoming (by decide) (by decide)
-    (xs := [true, false]) (by decide) (k := 1) (by decide) (by decide) (J := J) (by omega)
-    (ε := 1 / 10) (β := 2 / 5) (by norm_num) (by norm_num) (by norm_num) (by
+  have h := ic.fixedSampleGreedy_approx incoming
+    (by cases extra <;> decide) (by cases extra <;> decide)
+    (xs := [true, false]) (by decide) (k := 1) (by decide) (by decide) (J := J)
+    (ε := 1 / 10) (β := 2 / 5) (by norm_num) (by norm_num) (by
       have hc : (Finset.univ.filter fun S : Finset Bool => S.card ≤ 1).card = 3 := by decide
       rw [hc, Fintype.card_bool]
       norm_num

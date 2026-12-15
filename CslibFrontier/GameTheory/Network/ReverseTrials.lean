@@ -153,8 +153,9 @@ variable {G : Digraph V} (IC : IndependentCascadeModel G)
   sumHandler ProbComp.unifOracle IC.edgeTrial
 
 /-- Online DFS from a private uniform root samples the reverse reachability law exactly.
-The input is an arbitrary ordering of the incoming neighbors without repetitions. -/
-theorem evalWith_rrDraw (hadj : ∀ v w, w ∈ incoming v ↔ G.Adj w v)
+Each row must contain all predecessors without repetitions. Extra candidates have
+activation probability zero and do not change the law. -/
+theorem evalWith_rrDraw (hadj : ∀ v w, G.Adj w v → w ∈ incoming v)
     (hn : ∀ v, (incoming v).Nodup) :
     evalWith IC.rrHandler (rrDraw incoming) = IC.rrLaw := by
   classical
@@ -171,11 +172,12 @@ theorem evalWith_rrDraw (hadj : ∀ v w, w ∈ incoming v ↔ G.Adj w v)
   unfold PMF.map
   congr 1
   funext u
-  exact congrArg PMF.pure (visited_dfs_rrAdj incoming hadj hHG u)
+  exact congrArg PMF.pure
+    (visited_dfs_rrAdj incoming (H := H) (fun v w hw => hadj v w (hHG hw)) u)
 
 /-- Repeating the online search draws a fresh root and fresh edge replies each time.
 The full indexed sample has product law, even when some of the sets coincide. -/
-theorem evalWith_replicateFin_rrDraw (hadj : ∀ v w, w ∈ incoming v ↔ G.Adj w v)
+theorem evalWith_replicateFin_rrDraw (hadj : ∀ v w, G.Adj w v → w ∈ incoming v)
     (hn : ∀ v, (incoming v).Nodup) (J : ℕ) :
     evalWith IC.rrHandler (replicateFin J (rrDraw incoming)) =
       PMF.pi (fun _ : Fin J => IC.rrLaw) := by
