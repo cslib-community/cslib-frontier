@@ -3638,6 +3638,7 @@ public import CslibFrontier.Languages.Electrical.PortWiring.OpenSemantics
 public import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.GarnerCRT
 public import CslibFrontier.Logics.RealArithmetic.Encoding
 public import CslibFrontier.Computability.DecisionTree.NormalForm
+public import CslibFrontier.Probability.InsertionCount
 public import CslibFrontier.Computability.MCSP.FormulaMagnification
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.ReconnectContext
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.Hintikka
