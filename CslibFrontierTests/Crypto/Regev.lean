@@ -512,16 +512,14 @@ example {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
     Homomorphic.GSW.Parameters.computableInPolyTime_width
     (Filter.Eventually.of_forall dualRegev_entropy_margin) hLWE hneg
 
--- Width-zero decryption collapse and `w ≤ 2` noisy margin impossibility.
+-- Width-zero decryption collapse.
 example (pk sk ct : List Bool) :
     DualRegev.decryptSerialized 2 0 sk ct = false ∧
       ProbComp.eval (do
         let c ← DualRegev.encryptSerialized 1 2 0 1 pk true
-        return DualRegev.decryptSerialized 2 0 sk c) = PMF.pure false ∧
-      ¬ 4 * (4 * 1 + 1) < 2 ^ 2 :=
+        return DualRegev.decryptSerialized 2 0 sk c) = PMF.pure false :=
   ⟨DualRegev.decryptSerialized_width_zero 2 sk ct,
-    DualRegev.eval_decrypt_encrypt_true_width_zero 1 2 1 pk sk,
-    DualRegev.no_noisy_margin_of_width_le_two (by norm_num) one_pos⟩
+    DualRegev.eval_decrypt_encrypt_true_width_zero 1 2 1 pk sk⟩
 
 -- Degenerate `n = 0` strict-PPT `advantage = 1` break and asymptotic `INDCPA` refutation.
 example :
@@ -559,24 +557,33 @@ example :
       (η := fun _ => 1) (security := 0) (r := ()) trivial (by norm_num) (by norm_num)
       (by norm_num)⟩
 
--- Noiseless `n = 1` Decision-LWE parity break (including `w = 0`) and noiseless IND-CPA refutation.
+-- Noiseless `n = 1` Decision-LWE parity break (including `w = 0`, `m = 0`) and noiseless IND-CPA
+-- refutation.
 example :
-    IsPPT encBool (DualRegev.lweParityOneDistinguisher (fun _ => 3) (fun _ => 4)) ∧
+    IsPPT encBool (LWE.lweParityOneDistinguisher (fun _ => 3) (fun _ => 4)) ∧
       Game.succProbability (distinguishingGame
         (LWE.realEnsemble (fun _ => 1) (fun _ => 3 + 1) (fun _ => 0)
           (fun _ => LWE.noiseLaw 0 0) 0)
-        (DualRegev.lweParityOneDistinguisher (fun _ => 3) (fun _ => 0) 0)) = 1 ∧
+        (LWE.lweParityOneDistinguisher (fun _ => 3) (fun _ => 0) 0)) = 1 ∧
       1 - (1 : ℝ≥0) / 2 ^ 3 ≤
         Game.advantage
           (distinguishingGame
             (LWE.realEnsemble (fun _ => 1) (fun _ => 3 + 1) (fun _ => 4)
               (fun _ => LWE.noiseLaw 4 0) 0)
-            (DualRegev.lweParityOneDistinguisher (fun _ => 3) (fun _ => 4) 0))
+            (LWE.lweParityOneDistinguisher (fun _ => 3) (fun _ => 4) 0))
           (distinguishingGame
             (LWE.uniformEnsemble (fun _ => 1) (fun _ => 3 + 1) (fun _ => 4) 0)
-            (DualRegev.lweParityOneDistinguisher (fun _ => 3) (fun _ => 4) 0)) ∧
-      ¬ DecisionLWE (fun _ => 1) (fun _ => 3 + 1) (fun _ => 4)
-          (fun _ => LWE.noiseLaw 4 0) ∧
+            (LWE.lweParityOneDistinguisher (fun _ => 3) (fun _ => 4) 0)) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun (D : Crypto.Distinguisher) k => distinguishingGame
+          (LWE.realEnsemble (fun _ => 1) (fun _ => 3 + 1) (fun _ => 4)
+            (fun _ => LWE.noiseLaw 4 0) k) (D k))
+        (fun (D : Crypto.Distinguisher) k => distinguishingGame
+          (LWE.uniformEnsemble (fun _ => 1) (fun _ => 3 + 1) (fun _ => 4) k) (D k))
+        (fun _ (_ : Unit) _ => True)
+        (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      ¬ DecisionLWE (fun _ => 1) (fun _ => 0 + 1) (fun k => k + 1)
+          (fun k => LWE.noiseLaw (k + 1) 0) ∧
       Encryption.advantage (Encryption.game
         (fun _ => DualRegev.keyGenSerialized 1 4 4)
         (fun _ => DualRegev.encryptSerialized 1 4 4 0)
@@ -590,13 +597,16 @@ example :
           (fun _ => DualRegev.encryptSerialized 1 4 4 0) adversary true k))
         (fun _ (_ : Unit) _ => True)
         (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  ⟨DualRegev.isPPT_lweParityOneDistinguisher (by fun_prop) (by fun_prop),
-    DualRegev.succProbability_realEnsemble_lweParityOne (n := fun _ => 1) (m := fun _ => 3)
+  ⟨LWE.isPPT_lweParityOneDistinguisher (by fun_prop) (by fun_prop),
+    LWE.succProbability_realEnsemble_lweParityOne (n := fun _ => 1) (m := fun _ => 3)
       (w := fun _ => 0) (η := fun _ => 0) rfl rfl,
-    DualRegev.advantage_lweParityOne_ge (n := fun _ => 1) (m := fun _ => 3)
+    LWE.advantage_lweParityOne_ge (n := fun _ => 1) (m := fun _ => 3)
       (w := fun _ => 4) (η := fun _ => 0) rfl (by norm_num) rfl,
-    DualRegev.not_decisionLWE_of_noiseless (by fun_prop) (by fun_prop)
-      (Filter.Frequently.of_forall fun _ => ⟨rfl, by norm_num, by norm_num, rfl⟩),
+    LWE.not_decisionLWEWithin_of_noiseless (n := fun _ => 1) (m := fun _ => 3) (w := fun _ => 4)
+      (η := fun _ => 0) (Within := fun _ (_ : Unit) _ => True) (ε := fun _ _ => (1 / 2 : ℝ≥0))
+      (security := 0) (r := ()) trivial rfl (by norm_num) rfl
+      (lt_tsub_iff_left.mpr (by norm_num)),
+    not_decisionLWE_of_noiseless (Filter.Frequently.of_forall fun _ => ⟨rfl, by omega, rfl⟩),
     DualRegev.advantage_game_noiselessLinearCheckAdversary_eq_one (by norm_num) rfl,
     DualRegev.not_indcpaWithin_noiseless (n := fun _ => 1) (m := fun _ => 4) (w := fun _ => 4)
       (η := fun _ => 0) (security := 0) (r := ()) trivial (by norm_num) rfl (by norm_num)⟩
