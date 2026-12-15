@@ -31,6 +31,8 @@ The resulting point is additive precisely when both sides of the cut are occupie
 
 * `antisymmRel_unit_rank`, `le_iff_rank_toMatrix_le`: the diagonal normal form and restriction
   criterion, including rectangular matrices and rank zero.
+* `SpectralPoint.apply_two`, `SpectralPoint.bijective_wireExponent`: the full interval of
+  two-party points, including the endpoints.
 * `matrixRankEquiv`: the order-preserving semiring isomorphism to `ℕ`.
 * `coveredBy_iff_rank_le_sum`: a family covers a tensor exactly when its total rank suffices.
 * `SpectralPoint.matrixRank_pull_isAdditive_iff`: additivity across a cut.
@@ -151,7 +153,7 @@ noncomputable def SpectralPoint.matrixRank (K : Type*) [Field K] : SpectralPoint
     matrixRank K t = t.toMatrix.rank := by rfl
 
 /-- The direct sum of two-party tensors puts the original matrices on the diagonal. -/
-theorem toMatrix_directSum (s t : PartyTensor K (Fin 2)) :
+theorem toMatrix_directSum {K : Type*} [AddZeroClass K] (s t : PartyTensor K (Fin 2)) :
     (s.directSum t).toMatrix = Matrix.fromBlocks s.toMatrix 0 0 t.toMatrix := by
   ext (x | x) (y | y)
   · apply Eq.trans _ (directSum_entry_inl s t ((piFinTwoEquiv _).symm (x, y)))
@@ -201,5 +203,36 @@ theorem SpectralPoint.matrixRank_wireExponent (a b : Fin 2) :
     exact Real.logb_self_eq_one (by norm_num)
   fin_cases a <;> fin_cases b <;>
     simp [wireExponent_self, (matrixRank K).wireExponent_comm 1 0, h]
+
+/-- A two-party spectral point evaluates a matrix of positive rank by raising the rank
+to its wire exponent. At rank zero the value is zero even for the support point. -/
+theorem SpectralPoint.apply_two (F : SpectralPoint K (Fin 2)) (t : PartyTensor K (Fin 2)) :
+    F t = if t.toMatrix.rank = 0 then 0 else (t.toMatrix.rank : ℝ) ^ F.wireExponent 0 1 := by
+  rw [F.congr (antisymmRel_unit_rank t)]
+  split
+  · rename_i h
+    rw [h]
+    exact F.toUpperFunctional.eq_zero (fun x => Fin.elim0 (x 0))
+  · rename_i h
+    have hi : (![0, 1] : Fin 2 → Fin 2) = id := funext (Fin.forall_fin_two.mpr ⟨rfl, rfl⟩)
+    refine Eq.trans ?_ (F.apply_wire 0 1 (Nat.pos_of_ne_zero h))
+    rw [wire, hi, F.congr (antisymmRel_push_id _)]
+
+/-- On two parties the full family of subadditive spectral points is parametrized
+by the unit interval. Its endpoints are support and ordinary matrix rank. -/
+theorem SpectralPoint.bijective_wireExponent (K : Type*) [Field K] :
+    Function.Bijective (fun F : SpectralPoint K (Fin 2) =>
+      (⟨F.wireExponent 0 1, F.wireExponent_nonneg _ _, F.wireExponent_le_one _ _⟩ :
+        Set.Icc (0 : ℝ) 1)) := by
+  constructor
+  · intro F G h
+    have he : F.wireExponent 0 1 = G.wireExponent 0 1 := congrArg Subtype.val h
+    exact ext fun t => by rw [F.apply_two, G.apply_two, he]
+  · rintro ⟨s, h0, h1⟩
+    rcases h0.eq_or_lt with rfl | hs
+    · exact ⟨support K _, Subtype.ext (wireExponent_support 0 1)⟩
+    refine ⟨(matrixRank K).rpow s hs h1, Subtype.ext ?_⟩
+    change ((matrixRank K).rpow s hs h1).wireExponent 0 1 = s
+    simp [wireExponent_rpow, matrixRank_wireExponent]
 
 end Cslib.PartyTensor
