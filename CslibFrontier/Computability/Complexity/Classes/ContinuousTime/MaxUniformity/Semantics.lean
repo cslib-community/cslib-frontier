@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.MaxU
 public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.MaxUniformity.EvalLow
 import CslibFrontier.Computability.Circuit.Boolean.UniformAC0DNF
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Arithmetic
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
 
