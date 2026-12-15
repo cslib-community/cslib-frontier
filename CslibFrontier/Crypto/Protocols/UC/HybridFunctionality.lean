@@ -137,7 +137,7 @@ functionality and then to a machine recovers `IdealFunctionality.toProtocol`. -/
   rfl
 
 /-- Library infrastructure (no cited result), in this library's call-bounded port model (budgets
-bound oracle call counts only; computational polynomial time is open in #6043): closing a bounded
+bound oracle call counts only; computational polynomial time is open in #11047): closing a bounded
 hybrid functionality with a bounded resource gives a bounded protocol. -/
 theorem HybridFunctionality.close_polyBounded {F : HybridFunctionality n In Out BackQ BackR G}
     {R : ℕ → Finset (Fin n) → Machine OracleSpec.empty G} {p q : Polynomial ℕ}
@@ -177,7 +177,7 @@ theorem HybridFunctionality.advantage_close (F : HybridFunctionality n In Out Ba
     (SSP.advantage_comp _ (routeCorrupt C (F.toMachine κ C)) _ _)
 
 /-- Library infrastructure (no cited result), in this library's call-bounded port model (budgets
-bound oracle call counts only; computational polynomial time is open in #6043): call budget for
+bound oracle call counts only; computational polynomial time is open in #11047): call budget for
 the resource-swap reduction program in `HybridFunctionality.advantage_close`. -/
 theorem HybridFunctionality.isQueryBounded_closeReduction
     {F : HybridFunctionality n In Out BackQ BackR G}

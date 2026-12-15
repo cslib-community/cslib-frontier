@@ -93,7 +93,7 @@ after Rabin and Ben-Or, STOC 1989; intermediate building block toward `#5829` an
 
 This module models standalone information-theoretic `(D, I, R)` `ProbComp` games over finite
 fields `F` (with basic signature and consistency-transcript definitions over `[CommRing F]`;
-tracking `#10426`) rather than multi-round authenticated-channel executions, adaptive
+tracking `#5829` and `#10426`) rather than multi-round authenticated-channel executions, adaptive
 sign/check oracle compositions, or UC realization. Single- and batch-vector key generation and
 forging games restrict verification keys to nonzero units `Fˣ`, matching `icGen` and
 `icBatchGen`. Section 3 models a single-auxiliary-pair linear-combination dealer consistency check
