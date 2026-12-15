@@ -25,7 +25,7 @@ Consolidates concrete evaluation and sharpness witnesses for `RabinFactoring`,
    `(4 ^ 2)⁻¹`), and `n = 15` strong-liar lower/upper bounds (`(2 / 15) ^ 2` vs `100⁻¹`), plus
    `randomPrime 0` and `genModulus 16` failure-bound check.
 3. Finite-control reductions, recovery, `(21 : ℝ≥0)⁻¹` trivial floor, weak-modulus refutations
-   on `21 = 3 * 7`, `factorToRabin = 1` tightness, and `N = 65` non-Blum `crtSqrt` sharpness.
+   on `21 = 3 * 7`, and `N = 65` non-Blum `crtSqrt` sharpness.
 -/
 
 namespace CslibFrontierTests.Crypto.RabinFactoring
@@ -185,9 +185,7 @@ example :
       ∀ {ε : ℕ → Probability.ControlTime.ControlProfile → NNReal},
         ε 0 B < (21 : NNReal)⁻¹ →
         ¬ Game.SuccWithin (rabinInversionGame blum21Gen) WithinRabinInversionControl ε) ∧
-    (¬ RabinOneWay blum21Gen) ∧
-    (Game.succProbability (rabinInversionGame blum21Gen
-      (factorToRabin fun _ _ => pure (3, 7)) 0) = 1) := by
+    (¬ RabinOneWay blum21Gen) := by
   let blum21 : BlumDesc := ⟨3, 7, by norm_num, by norm_num, by decide, by decide, by decide⟩
   let blum21Gen : BlumGen := fun _ => PMF.pure blum21
   have hle : ∀ n, ∀ desc ∈ (blum21Gen n).support, desc.modulus ≤ 21 := by
@@ -198,16 +196,10 @@ example :
   have hnonneg : ¬ Negligible fun _ : ℕ => (21 : NNReal)⁻¹ :=
     not_negligible_const (by norm_num)
   obtain ⟨B, hB, hw, href⟩ := not_rabinInversion_succWithin_of_modulus_le
-  refine ⟨succProbability_rabinInversionGame_trivialOne_ge blum21Gen 0 21 (hle 0),
+  exact ⟨succProbability_rabinInversionGame_trivialOne_ge blum21Gen 0 21 (hle 0),
     ⟨B, hB, hw, fun {ε} hε => href blum21Gen 0 21 (hle 0) hε⟩,
     not_rabinOneWay_of_nonnegl_modulus_inv (M := fun _ => 21)
-      (Filter.Eventually.of_forall hle) hnonneg,
-    succProbability_rabinInversionGame_factorToRabin_eq_one blum21Gen (fun _ _ => (3, 7)) 0
-      fun N hN => by
-        rcases (PMF.mem_support_map_iff _ _ _).mp hN with ⟨d, hd, rfl⟩
-        rw [PMF.mem_support_pure_iff] at hd
-        subst hd
-        decide⟩
+      (Filter.Eventually.of_forall hle) hnonneg⟩
 
 example :
     let blum21 : BlumDesc := ⟨3, 7, by norm_num, by norm_num, by decide, by decide, by decide⟩
@@ -228,10 +220,7 @@ example :
       (∀ m, WithinRabinInversionControl m B
         (factorToRabin (fermatFactorLinearAdversary 2 1))) ∧
       ∀ {ε : ℕ → Probability.ControlTime.ControlProfile → NNReal}, ε 0 B < 1 →
-        ¬ Game.SuccWithin (rabinInversionGame blum21Gen) WithinRabinInversionControl ε) ∧
-    (1 ≤ Game.succProbability (rabinInversionGame blum21Gen
-      (factorToRabin (rhoFactorAdversary (fun _ x => x ^ 2 + 2) (fun _ => 0)
-        (fun _ => 2))) 0)) := by
+        ¬ Game.SuccWithin (rabinInversionGame blum21Gen) WithinRabinInversionControl ε) := by
   let blum21 : BlumDesc := ⟨3, 7, by norm_num, by norm_num, by decide, by decide, by decide⟩
   let blum21Gen : BlumGen := fun _ => PMF.pure blum21
   have hmass : (((blum21Gen 0).map BlumDesc.modulus).toOuterMeasure ({21} : Set ℕ)).toNNReal =
@@ -259,25 +248,8 @@ example :
     refine ⟨3, 7, by decide, by decide, by decide, by decide, ?_, by decide⟩
     norm_num
     simpa using Real.one_lt_rpow (by norm_num : (1 : ℝ) < 168) (by norm_num : (0 : ℝ) < 1 / 4)
-  have hrho : ∀ N ∈ ({21} : Set ℕ),
-      HasFloydCycleWitness (fun _ x => x ^ 2 + 2) (fun _ => 0) 2 N := by
-    intro N hN
-    rcases hN with rfl
-    refine ⟨by decide, 3, 0, 2, by decide, by decide, by decide, le_rfl,
-      fun u v huv => ?_, by decide, fun t ht1 ht2 hmod => ?_⟩
-    · have : Fact (0 < 21) := ⟨by decide⟩
-      have hdvd : 3 ∣ 21 := by decide
-      simp only [Nat.ModEq, sq, ZMod.val_add, ZMod.val_mul,
-        show (2 : ZMod 21).val = 2 from rfl] at huv ⊢
-      rw [Nat.mod_mod_of_dvd _ hdvd, Nat.mod_mod_of_dvd _ hdvd,
-        Nat.add_mod (u.val * u.val % 21), Nat.mod_mod_of_dvd _ hdvd, ← Nat.add_mod,
-        Nat.add_mod (v.val * v.val % 21), Nat.mod_mod_of_dvd _ hdvd, ← Nat.add_mod]
-      exact (Nat.ModEq.mul huv huv).add_right 2
-    · interval_cases t <;> revert hmod <;> decide
-  refine ⟨⟨B₁, hB₁, hw₁, fun {ε} hε => href₁ blum21Gen 0 ({21} : Set ℕ) hshare (hmass ▸ hε)⟩,
+  exact ⟨⟨B₁, hB₁, hw₁, fun {ε} hε => href₁ blum21Gen 0 ({21} : Set ℕ) hshare (hmass ▸ hε)⟩,
     ⟨B₂, hB₂, hw₂, fun {ε} hε => href₂ blum21Gen 0 ({21} : Set ℕ) hclose (hmass ▸ hε)⟩,
-    ⟨B₃, hB₃, hw₃, fun {ε} hε => href₃ blum21Gen 0 ({21} : Set ℕ) hlin (hmass ▸ hε)⟩,
-    hmass ▸ succProbability_rabinInversionGame_rho_ge blum21Gen
-      (fun _ x => x ^ 2 + 2) (fun _ => 0) (fun _ => 2) 0 ({21} : Set ℕ) hrho⟩
+    ⟨B₃, hB₃, hw₃, fun {ε} hε => href₃ blum21Gen 0 ({21} : Set ℕ) hlin (hmass ▸ hε)⟩⟩
 
 end CslibFrontierTests.Crypto.RabinFactoring

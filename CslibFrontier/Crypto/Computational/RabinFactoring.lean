@@ -194,9 +194,8 @@ theorem computableInPolyTime_rabinEval {α : Type} {enc : α ↪ List Bool} {N x
     (hN : ComputableInPolyTime N enc encNat) (hx : ComputableInPolyTime x enc encNat) :
     ComputableInPolyTime (fun a => rabinEval (N a) (x a)) enc encNat := by
   unfold rabinEval
-  have hm := @ComputableInPolyTime.binary_mod'
   simp only [pow_two]
-  fun_prop
+  exact ComputableInPolyTime.binary_mod' (by fun_prop) hN
 
 /-- The integer factoring experiment: sample `desc ← gen n`, run `A n N`, and accept when `A`
 returns a nontrivial factorization `1 < a`, `1 < b`, `a * b = N`. -/

@@ -37,17 +37,9 @@ provides the finite-control `ControlTime.ControlProfile` admissibility predicate
 and `exists_withinQRControl_factorToQR` / `modulusFactoring_succWithin_of_qrControlWithin` from
 `CslibFrontier/Crypto/Computational/QuadraticResiduosity/Concrete.lean`),
 concrete `Game.SuccWithin` transfers with universal overhead constants hoisted ahead of
-`gen`/`setup`/`ε`, asymptotic recovery of `FactoringHard` and `RabinOneWay`, an intrinsic
+`gen`/`setup`/`ε`, asymptotic recovery of `FactoringHard` and `RabinOneWay`, a baseline
 `(M : ℝ≥0)⁻¹` Rabin squaring guessing floor (`rabinTrivialOneInverter`), and weak-modulus attacks
-lifted to `BlumGen` and `rabinInversionGame` (no `register_result` entries are added here).
-
-## Caveats and scope
-
-* `succProbability_rabinInversionGame_rho_ge` wraps
-  `CslibFrontier/Crypto/Computational/Factoring/Concrete.lean`'s `rhoFactorAdversary`
-  through `factorToRabin` as a pure `ProbComp` adversary with **no** Turing-machine runtime or
-  `WithinRabinInversionControl` certificate (`#5285`), and quantifies over arbitrary uncertified
-  `step`, `start`, and `B` (so it is a probability inequality, not a finite-control refutation).
+lifted to `BlumGen` and `rabinInversionGame`.
 
 ## Main definitions
 
@@ -71,22 +63,17 @@ lifted to `BlumGen` and `rabinInversionGame` (no `register_result` entries are a
   overhead constants hoisted ahead of `gen`, `setup`, and `ε`.
 * `Cslib.Crypto.succProbability_rabinInversionGame_trivialOne_ge`,
   `Cslib.Crypto.not_rabinInversion_succWithin_of_modulus_le`,
-  `Cslib.Crypto.not_rabinOneWay_of_nonnegl_modulus_inv`: intrinsic `(M : ℝ≥0)⁻¹` guessing floor
+  `Cslib.Crypto.not_rabinOneWay_of_nonnegl_modulus_inv`: baseline `(M : ℝ≥0)⁻¹` guessing floor
   and small-modulus refutations of `rabinInversionGame` and `RabinOneWay`.
 * `Cslib.Crypto.not_rabinControlWithin_of_sharedFactor`,
   `Cslib.Crypto.not_rabinControlWithin_of_closeFactors`,
-  `Cslib.Crypto.not_rabinControlWithin_of_linearCloseFactors`,
-  `Cslib.Crypto.succProbability_rabinInversionGame_rho_ge`: shared-factor, Fermat close-factor,
-  linear-relation, and uncertified Pollard's rho lower bounds and refutations lifted through
-  `factorToRabin`.
-* `Cslib.Crypto.succProbability_rabinInversionGame_factorToRabin_eq_one`: exact `= 1` tightness
-  for `factorToRabin` on supported Blum factorizations.
+  `Cslib.Crypto.not_rabinControlWithin_of_linearCloseFactors`: shared-factor, Fermat
+  close-factor, and linear-relation concrete refutations lifted through `factorToRabin`.
 
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020],
-  Section 9.2.3 and Section 15.5.2 (context only; section titles confirmed from 3rd-edition TOC,
-  numbered items not verified).
+  Section 9.2.3 and Section 15.5.2 (context only).
 * [S. Goldwasser, M. Bellare, *Lecture Notes on Cryptography*][GoldwasserBellare2008],
   Sections 2.3.4–2.3.5, pp. 29–33, and Appendix B.2, p. 252 (for the underlying assumptions).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
@@ -123,10 +110,10 @@ bounds negligible along every polynomially bounded step profile. -/
 theorem factoringHard_of_controlWithin {gen : BlumGen} {ε : ℕ → ControlProfile → ℝ≥0}
     (hFac : Game.SuccWithin (factoringGame gen) WithinModulusFactoringControl ε)
     (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
-    FactoringHard gen := by
-  intro F hF
-  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hF
-  exact negligible_of_le (hneg B hB) fun n => hFac n B F (hw n)
+    FactoringHard gen :=
+  (factoringHard_iff_modulusFactoringHard gen).mpr <|
+    modulusFactoringHard_of_controlWithin
+      (fun n B F hF => factoringGame_eq_modulusFactoringGame gen F n ▸ hFac n B F hF) hneg
 
 /-- Recover asymptotic `RabinOneWay gen` from finite-control `WithinRabinInversionControl` bounds
 negligible along every polynomially bounded step profile. -/
@@ -299,7 +286,7 @@ theorem rabinInversion_succWithin_of_qrControlWithin :
     hc₁, hd₁, hc₂, hd₂, hc₃, hd₃, hc₄, hd₄, hc₅, hd₅, fun {setup} gen hmod ε hQR =>
     hRab gen (hFac gen hmod hQR)⟩
 
-/-! ### 2. Intrinsic guessing floor, weak-modulus breaks, and tightness -/
+/-! ### 2. Baseline guessing floor and weak-modulus breaks -/
 
 /-- Constant `1`-returning uniform strict-PPT Rabin inverter: succeeds whenever the challenge
 equals `1 mod N` (in particular on both `1` and `N - 1 mod N` preimages). -/
@@ -472,41 +459,5 @@ theorem not_rabinControlWithin_of_linearCloseFactors (a b : ℕ) :
   rw [factoringGame_eq_modulusFactoringGame]
   exact succProbability_modulusFactoringGame_fermatFactorLinear_ge_toOuterMeasure
     (fun k => (gen k).map BlumDesc.modulus) a b n S hS
-
-/-- **Pollard's rho Rabin-inversion lower bound (uncertified `ProbComp` inequality):** lifts
-`rhoFactorAdversary step start B` through `factorToRabin` on any weak set `S` satisfying
-`HasFloydCycleWitness step start (B n)`. Carries **no** Turing-machine runtime or
-`WithinRabinInversionControl` certificate (`#5285`, matching
-`CslibFrontier/Crypto/Computational/Factoring/Concrete.lean`) and takes
-arbitrary uncertified `step`, `start`, and `B`. -/
-theorem succProbability_rabinInversionGame_rho_ge (gen : BlumGen)
-    (step : ∀ N : ℕ, ZMod N → ZMod N) (start : ∀ N : ℕ, ZMod N) (B : ℕ → ℕ)
-    (n : ℕ) (S : Set ℕ) (hS : ∀ N ∈ S, HasFloydCycleWitness step start (B n) N) :
-    (((gen n).map BlumDesc.modulus).toOuterMeasure S).toNNReal ≤
-      Game.succProbability
-        (rabinInversionGame gen (factorToRabin (rhoFactorAdversary step start B)) n) := by
-  refine (succProbability_modulusFactoringGame_rho_ge_toOuterMeasure
-    (fun k => (gen k).map BlumDesc.modulus) step start B n S hS).trans ?_
-  rw [← factoringGame_eq_modulusFactoringGame]
-  exact succProbability_factoringGame_le gen _ n
-
-/-- Exact `= 1` tightness for `factorToRabin` whenever a deterministic factoring `solver` succeeds
-on every modulus in the support of `(gen n).map BlumDesc.modulus`. -/
-theorem succProbability_rabinInversionGame_factorToRabin_eq_one
-    (gen : BlumGen) (solver : ℕ → ℕ → ℕ × ℕ) (n : ℕ)
-    (hS : ∀ N ∈ ((gen n).map BlumDesc.modulus).support,
-      1 < (solver n N).1 ∧ 1 < (solver n N).2 ∧ (solver n N).1 * (solver n N).2 = N) :
-    Game.succProbability
-      (rabinInversionGame gen (factorToRabin fun k N => pure (solver k N)) n) = 1 := by
-  refine le_antisymm (Game.succProbability_le_one _) ?_
-  calc (1 : ℝ≥0)
-      = Game.succProbability (modulusFactoringGame (fun k => (gen k).map BlumDesc.modulus)
-          (fun k N => pure (solver k N)) n) :=
-          (succProbability_modulusFactoringGame_pure_eq_one _ solver n hS).symm
-    _ = Game.succProbability (factoringGame gen (fun k N => pure (solver k N)) n) := by
-          rw [factoringGame_eq_modulusFactoringGame]
-    _ ≤ Game.succProbability
-          (rabinInversionGame gen (factorToRabin fun k N => pure (solver k N)) n) :=
-          succProbability_factoringGame_le gen _ n
 
 end Cslib.Crypto
