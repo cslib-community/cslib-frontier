@@ -127,12 +127,18 @@ theorem branchNumber_mod_two (v : Base.Branch m r n) : branchNumber v % 2 = 0 :=
   | spare b => cases b <;> simp only [branchNumber, Bool.false_eq_true, ite_false,
       ite_true] <;> omega
 
+/-- Clause vertices occupy consecutive blocks in station order. -/
+theorem encode_baseClauseVertex (c : Fin m) (u : Fin 24) :
+    ((baseNumbering m r n).encode
+      (Station.atCell (W := Base.Middle r n) m c u)).val = 24 * c.val + u.val := by
+  simp [baseNumbering, encode_line_cell, fin, Nat.mul_comm]
+
 /-- The arithmetic slot labels agree with the typed base numbering. -/
 theorem encode_baseVertex (v : Base.Branch m r n) :
     ((baseNumbering m r n).encode (Base.vertex v)).val = branchNumber v := by
   cases v with
   | literal c i =>
-    simp [baseNumbering, Base.vertex, branchNumber, encode_line_cell, fin, Nat.mul_comm]
+    exact encode_baseClauseVertex c (ThreeOr.site i)
   | relay j =>
     simp [baseNumbering, Base.vertex, branchNumber, encode_line_tail, encode_line_cell,
       fin, Nat.mul_comm]
@@ -145,12 +151,64 @@ theorem encode_baseVertex (v : Base.Branch m r n) :
       simp [baseNumbering, Base.vertex, branchNumber, encode_line_tail, Base.pairSite, sum,
         fin, Nat.mul_comm, Nat.add_assoc]
 
+/-- A literal's basic slot originally leads to the next label in its clause cap. -/
+theorem encode_baseLiteral_bypass (c : Fin m) (i : Fin 3) :
+    let v : Base.Branch m r n := .literal c i
+    let g := Base.base m r n
+    ((baseNumbering m r n).encode (g.dest (Base.vertex v) false)).val =
+      branchNumber v + 1 := by
+  let clause := ThreeOr.clauseStation
+  let mid := Station.line doubleStation (Station.line Base.varPair Base.varPair n) r
+  have valid : ThreeOr.site i ≠ clause.exit :=
+    (by decide : ∀ j, ThreeOr.site j ≠ ThreeOr.clauseStation.exit) i
+  have bypass : (clause.dest (ThreeOr.site i) false).val = (ThreeOr.site i).val + 1 :=
+    (by decide : ∀ j, (ThreeOr.clauseStation.dest (ThreeOr.site j) false).val =
+      (ThreeOr.site j).val + 1) i
+  dsimp only [Base.base, Base.vertex]
+  rw [Station.close_dest_atCell clause mid m c _ _ valid, encode_baseClauseVertex, bypass]
+  exact (Nat.add_assoc ..).symm
+
 /-- Variable and spare branches use the station order, two labels per sign. -/
 theorem branchNumber_signedVariable (i : Fin (n + 1)) (positive : Bool) :
     branchNumber (Base.signedVariable (m := m) (r := r) i positive) =
       24 * m + 2 * r + 2 * (2 * i.val + (!positive).toNat) := by
   refine Fin.lastCases ?_ (fun x => ?_) i <;> cases positive <;>
     simp [Base.signedVariable, branchNumber] <;> omega
+
+private theorem encode_baseMiddle_dest (u v : Base.Middle r n) (slot : Bool)
+    (internal : (Station.line doubleStation (Station.line Base.varPair Base.varPair n) r).dest
+      u slot = v)
+    (notExit : u ≠ (Station.line doubleStation (Station.line Base.varPair Base.varPair n) r).exit) :
+    let tailNum := ((fin 2).sum (fin 2)).line ((fin 2).sum (fin 2)) n
+    let midNum := (fin 2).line tailNum r
+    ((baseNumbering m r n).encode ((Base.base m r n).dest (Station.atTail m u) slot)).val =
+      m * 24 + (midNum.encode v).val := by
+  let mid := Station.line doubleStation (Station.line Base.varPair Base.varPair n) r
+  let host := Station.line ThreeOr.clauseStation mid m
+  let num := baseNumbering m r n
+  obtain ⟨target, nonexit⟩ :=
+    Station.internal_atTail ThreeOr.clauseStation mid m u slot notExit
+  change mid.dest u slot = v at internal
+  change (num.encode (host.close.dest (Station.atTail m u) slot)).val = _
+  rw [show host.close.dest (Station.atTail m u) slot = Station.atTail m v by
+    simp only [Station.close, host, nonexit, ite_false, target, internal]]
+  simp only [num, baseNumbering, encode_line_tail]
+  rfl
+
+/-- Both original slots of a relay lead to the relay's exit label. -/
+theorem encode_baseRelay_dest (i : Fin r) (slot : Bool) :
+    let v : Base.Branch m r n := .relay i
+    let g := Base.base m r n
+    ((baseNumbering m r n).encode (g.dest (Base.vertex v) slot)).val = branchNumber v + 1 := by
+  let tail := Station.line Base.varPair Base.varPair n
+  have inside : (0 : Fin 2) ≠ doubleStation.exit := by decide
+  obtain ⟨step, internal⟩ := Station.internal_atCell doubleStation tail r i 0 slot inside
+  have dest := encode_baseMiddle_dest (m := m) _ _ slot step internal
+  change ((baseNumbering m r n).encode
+    ((Base.base m r n).dest (Station.atTail m (Station.atCell r i 0)) slot)).val = _
+  rw [dest, encode_line_cell]
+  change m * 24 + (i.val * 2 + 1) = 24 * m + 2 * i.val + 1
+  omega
 
 private theorem encode_baseTail_dest (u v : Base.Tail n) (slot : Bool)
     (internal : (Station.line Base.varPair Base.varPair n).dest u slot = v)
@@ -160,19 +218,10 @@ private theorem encode_baseTail_dest (u v : Base.Tail n) (slot : Bool)
       (Station.atTail m (Station.atTail r u)) slot)).val =
       m * 24 + r * 2 + (tailNum.encode v).val := by
   let tail := Station.line Base.varPair Base.varPair n
-  let mid := Station.line doubleStation tail r
-  let host := Station.line ThreeOr.clauseStation mid m
-  let num := baseNumbering m r n
-  obtain ⟨targetMid, nonmid⟩ := Station.internal_atTail doubleStation tail r u slot notExit
-  obtain ⟨targetOuter, nonexit⟩ :=
-    Station.internal_atTail ThreeOr.clauseStation mid m _ slot nonmid
+  obtain ⟨target, nonexit⟩ := Station.internal_atTail doubleStation tail r u slot notExit
   change tail.dest u slot = v at internal
-  change mid.dest (Station.atTail r u) slot = _ at targetMid
-  change (num.encode (host.close.dest (Station.atTail m (Station.atTail r u)) slot)).val = _
-  rw [show host.close.dest (Station.atTail m (Station.atTail r u)) slot =
-      Station.atTail m (Station.atTail r v) by
-    simp only [Station.close, host, nonexit, ite_false, targetOuter, targetMid, internal]]
-  simp only [num, baseNumbering, encode_line_tail]
+  rw [internal] at target
+  rw [encode_baseMiddle_dest (m := m) _ _ slot target nonexit, encode_line_tail]
   change m * 24 + (r * 2 + _) = m * 24 + r * 2 + _
   omega
 
@@ -239,7 +288,7 @@ private theorem variableTail_bridge (i : Fin (n + 1)) (positive : Bool)
     let num := variablePairNumbering.line variablePairNumbering n
     let x := 2 * (2 * i.val + (!positive).toNat)
     ∃ u v, (num.encode u).val = x + 1 ∧ (num.encode v).val = x + 2 ∧
-      tail.dest u false = v ∧ tail.enabled u false = true ∧ u ≠ tail.exit := by
+      tail.dest u false = v ∧ (∀ b, tail.enabled u b = !b) ∧ u ≠ tail.exit := by
   cases positive
   · let j : Fin n := ⟨i.val, next.resolve_right (by decide)⟩
     have eqj : j.val = i.val := rfl
@@ -261,8 +310,9 @@ private theorem variableTail_bridge (i : Fin (n + 1)) (positive : Bool)
         have hi := j.isLt
         omega
     · exact Station.dest_atCell_exit Base.varPair Base.varPair n j false
-    · rw [show u = Station.atCell n j (Sum.inr (1 : Fin 2)) from rfl, Station.enabled_atCell]
-      rfl
+    · intro b
+      rw [show u = Station.atCell n j (Sum.inr (1 : Fin 2)) from rfl, Station.enabled_atCell]
+      cases b <;> rfl
     · exact Station.atCell_ne_line_exit Base.varPair Base.varPair n j _
   · have within : (Sum.inl (1 : Fin 2) : Base.Pair) ≠ Base.varPair.exit := Sum.inl_ne_inr
     have target : Base.varPair.dest (Sum.inl (1 : Fin 2)) false = Sum.inr (0 : Fin 2) := rfl
@@ -276,8 +326,9 @@ private theorem variableTail_bridge (i : Fin (n + 1)) (positive : Bool)
       · rw [encode_line_tail]
         change n * 4 + 2 = 2 * (2 * n + 0) + 2
         omega
-      · rw [Station.enabled_atTail]
-        rfl
+      · intro b
+        rw [Station.enabled_atTail]
+        cases b <;> rfl
     · obtain ⟨hd, hn⟩ := Station.internal_atCell Base.varPair Base.varPair n j _ false within
       rw [target] at hd
       refine ⟨_, _, ?_, ?_, hd, ?_, hn⟩
@@ -287,11 +338,12 @@ private theorem variableTail_bridge (i : Fin (n + 1)) (positive : Bool)
       · rw [encode_line_cell]
         change j.val * 4 + 2 = 2 * (2 * j.val + 0) + 2
         omega
-      · rw [Station.enabled_atCell]
-        rfl
+      · intro b
+        rw [Station.enabled_atCell]
+        cases b <;> rfl
 
 /-- A signed variable station other than the final spare station sends its
-enabled basic exit slot to the next station's entry label. -/
+enabled basic exit slot to the next station's entry label. Its alternate exit slot is disabled. -/
 theorem baseVariableBridge_basic (i : Fin (n + 1)) (positive : Bool)
     (next : i.val < n ∨ positive = true) :
     let num := baseNumbering m r n
@@ -303,8 +355,9 @@ theorem baseVariableBridge_basic (i : Fin (n + 1)) (positive : Bool)
       omega⟩
     let g := Base.base m r n
     g.enabled (num.decode src) false = true ∧
-      (num.encode (g.dest (num.decode src) false)).val = label + 1 := by
-  obtain ⟨u, v, hu, hv, dest, en, nonexit⟩ := variableTail_bridge i positive next
+      (num.encode (g.dest (num.decode src) false)).val = label + 1 ∧
+      g.enabled (num.decode src) true = false := by
+  obtain ⟨u, v, hu, hv, dest, flags, nonexit⟩ := variableTail_bridge i positive next
   let num := baseNumbering m r n
   let old : Base.Vertex m r n := Station.atTail m (Station.atTail r u)
   let label := 24 * m + 2 * r + 2 * (2 * i.val + (!positive).toNat) + 1
@@ -323,19 +376,133 @@ theorem baseVariableBridge_basic (i : Fin (n + 1)) (positive : Bool)
     rw [← indexEq]
     exact num.left old
   change (Base.base m r n).enabled (num.decode ⟨label, _⟩) false = true ∧
-    (num.encode ((Base.base m r n).dest (num.decode ⟨label, _⟩) false)).val = label + 1
+    (num.encode ((Base.base m r n).dest (num.decode ⟨label, _⟩) false)).val = label + 1 ∧
+    (Base.base m r n).enabled (num.decode ⟨label, _⟩) true = false
   rw [decode]
-  refine ⟨?_, ?_⟩
-  · simpa only [Base.base, Station.close, old, Station.enabled_atTail] using en
-  · rw [destLabel]
+  have enabled (b : Bool) : (Base.base m r n).enabled old b = !b := by
+    simpa only [Base.base, Station.close, old, Station.enabled_atTail] using flags b
+  refine ⟨enabled false, ?_, enabled true⟩
+  rw [destLabel]
+  dsimp only [label]
+  omega
+
+/-- A relay's basic exit slot leads to the next numbered station.
+The last relay leads to the variable rail. The alternate exit slot is disabled. -/
+theorem baseRelayBridge_basic (i : Fin r) :
+    let num := baseNumbering m r n
+    let label := 24 * m + 2 * i.val + 1
+    let src : Fin num.size := ⟨label, by
+      change 24 * m + 2 * i.val + 1 < (baseNumbering m r n).size
+      have hi := i.isLt
+      rw [base_size]
+      omega⟩
+    let g := Base.base m r n
+    g.enabled (num.decode src) false = true ∧
+      (num.encode (g.dest (num.decode src) false)).val = label + 1 ∧
+      g.enabled (num.decode src) true = false := by
+  let num := baseNumbering m r n
+  let tail := Station.line Base.varPair Base.varPair n
+  let u : Base.Middle r n := Station.atCell r i doubleStation.exit
+  let v : Base.Middle r n := if h : i.val + 1 < r then
+      Station.atCell r ⟨i.val + 1, h⟩ doubleStation.entry else Station.atTail r tail.entry
+  let old : Base.Vertex m r n := Station.atTail m u
+  let label := 24 * m + 2 * i.val + 1
+  have step := Station.dest_atCell_exit doubleStation tail r i false
+  have nonexit := Station.atCell_ne_line_exit doubleStation tail r i doubleStation.exit
+  have destLabel := encode_baseMiddle_dest (m := m) u v false step nonexit
+  have enc : (num.encode old).val = label := by
+    simp only [num, old, u, baseNumbering, encode_line_tail, encode_line_cell]
+    change m * 24 + (i.val * 2 + 1) = 24 * m + 2 * i.val + 1
+    omega
+  have indexEq : num.encode old = (⟨label, enc ▸ (num.encode old).isLt⟩ : Fin num.size) :=
+    Fin.ext enc
+  have decode : num.decode (⟨label, enc ▸ (num.encode old).isLt⟩ : Fin num.size) = old := by
+    rw [← indexEq]
+    exact num.left old
+  change (Base.base m r n).enabled (num.decode ⟨label, _⟩) false = true ∧
+    (num.encode ((Base.base m r n).dest (num.decode ⟨label, _⟩) false)).val = label + 1 ∧
+    (Base.base m r n).enabled (num.decode ⟨label, _⟩) true = false
+  rw [decode]
+  have flags (s : Bool) : (Base.base m r n).enabled old s = !s := by
+    simp only [old, u, Base.base, Station.close, Station.enabled_atTail, Station.enabled_atCell]
+    cases s <;> rfl
+  refine ⟨flags false, ?_, flags true⟩
+  rw [destLabel]
+  unfold v
+  split
+  · rw [encode_line_cell]
+    change m * 24 + ((i.val + 1) * 2 + 0) = _
     dsimp only [label]
     omega
+  · rw [encode_line_tail]
+    have entry : ((variablePairNumbering.line variablePairNumbering n).encode tail.entry).val =
+        0 := by cases n <;> rfl
+    rw [entry]
+    change m * 24 + (r * 2 + 0) = _
+    have hi := i.isLt
+    dsimp only [label]
+    omega
+
+/-- The basic exit slot of a clause leads to the first label of the next station. -/
+theorem encode_baseClauseExit_dest (i : Fin m) :
+    let u := Station.atCell (W := Base.Middle r n) m i ThreeOr.clauseStation.exit
+    ((baseNumbering m r n).encode ((Base.base m r n).dest u false)).val = 24 * (i.val + 1) := by
+  let midNum := (fin 2).line (variablePairNumbering.line variablePairNumbering n) r
+  let num := (fin 24).line midNum m
+  let tail := Station.line Base.varPair Base.varPair n
+  let mid := Station.line doubleStation tail r
+  let host := Station.line ThreeOr.clauseStation mid m
+  let u : Base.Vertex m r n := Station.atCell m i ThreeOr.clauseStation.exit
+  change (num.encode (host.close.dest u false)).val = _
+  have h := Station.atCell_ne_line_exit ThreeOr.clauseStation mid m i ThreeOr.clauseStation.exit
+  have close : host.close.dest u false = host.dest u false := by
+    change (if u = host.exit then host.entry else host.dest u false) = _
+    exact ite_eq_right h
+  rw [close, show host.dest u false = _ from
+    Station.dest_atCell_exit ThreeOr.clauseStation mid m i false]
+  split
+  · rw [encode_line_cell]
+    change (i.val + 1) * 24 + 0 = _
+    omega
+  · rw [encode_line_tail]
+    have entry : (midNum.encode mid.entry).val = 0 := by
+      cases r <;> cases n <;> rfl
+    rw [entry]
+    change m * 24 + 0 = _
+    have hi := i.isLt
+    omega
+
+/-- The basic exit slot of a clause is enabled and leads to the next clause's entry or, for the
+last clause, to the entry of the remainder of the host. -/
+theorem baseClauseBridge_basic (i : Fin m) :
+    let num := baseNumbering m r n
+    let src : Fin num.size := ⟨24 * i.val + 17, by
+      have hi := i.isLt
+      rw [base_size]
+      omega⟩
+    let g := Base.base m r n
+    g.enabled (num.decode src) false = true ∧
+      (num.encode (g.dest (num.decode src) false)).val = 24 * (i.val + 1) := by
+  let num := baseNumbering m r n
+  let g := Base.base m r n
+  let u : Base.Vertex m r n := Station.atCell m i ThreeOr.clauseStation.exit
+  have label : (num.encode u).val = 24 * i.val + 17 := encode_baseClauseVertex i _
+  have index : num.encode u = (⟨24 * i.val + 17, label ▸ (num.encode u).isLt⟩ : Fin num.size) :=
+    Fin.ext label
+  change g.enabled (num.decode ⟨24 * i.val + 17, _⟩) false = true ∧
+    (num.encode (g.dest (num.decode ⟨24 * i.val + 17, _⟩) false)).val = _
+  rw [← index, num.left]
+  refine ⟨?_, encode_baseClauseExit_dest i⟩
+  dsimp only [g, u, Base.base, Station.close]
+  rw [Station.enabled_atCell]
+  rfl
 
 private theorem encode_base_root (m r n : ℕ) :
     ((baseNumbering m r n).encode (Base.base m r n).root).val = 0 := by
   cases m <;> cases r <;> cases n <;> rfl
 
-/-- The final spare station's basic exit slot closes the host cycle at label zero. -/
+/-- The final spare station's basic exit slot closes the host cycle at label zero.
+Its alternate exit slot is disabled. -/
 theorem baseReturn_basic (m r n : ℕ) :
     let num := baseNumbering m r n
     let src : Fin num.size := ⟨num.size - 1, by
@@ -344,7 +511,8 @@ theorem baseReturn_basic (m r n : ℕ) :
       omega⟩
     let g := Base.base m r n
     g.enabled (num.decode src) false = true ∧
-      (num.encode (g.dest (num.decode src) false)).val = 0 := by
+      (num.encode (g.dest (num.decode src) false)).val = 0 ∧
+      g.enabled (num.decode src) true = false := by
   let num := baseNumbering m r n
   let tail := Station.line Base.varPair Base.varPair n
   let mid := Station.line doubleStation tail r
@@ -363,17 +531,18 @@ theorem baseReturn_basic (m r n : ℕ) :
   have indexEq : num.encode host.exit =
       (⟨num.size - 1, label ▸ (num.encode host.exit).isLt⟩ : Fin num.size) := Fin.ext label
   change host.close.enabled (num.decode ⟨num.size - 1, _⟩) false = true ∧
-    (num.encode (host.close.dest (num.decode ⟨num.size - 1, _⟩) false)).val = 0
+    (num.encode (host.close.dest (num.decode ⟨num.size - 1, _⟩) false)).val = 0 ∧
+    host.close.enabled (num.decode ⟨num.size - 1, _⟩) true = false
   rw [← indexEq, num.left]
-  constructor
-  · change host.enabled host.exit false = true
+  have enabled (b : Bool) : host.enabled host.exit b = !b := by
     rw [exitEq]
     simp only [host, mid, tail, Station.enabled_atTail]
-    rfl
-  · have h : host.close.dest host.exit false = (Base.base m r n).root := by
-      simp only [Base.base, host, mid, tail, Station.close, eq_self, ite_true]
-    rw [h]
-    exact encode_base_root m r n
+    cases b <;> rfl
+  refine ⟨enabled false, ?_, enabled true⟩
+  have h : host.close.dest host.exit false = (Base.base m r n).root := by
+    simp only [Base.base, host, mid, tail, Station.close, eq_self, ite_true]
+  rw [h]
+  exact encode_base_root m r n
 
 /-- Extend a numbering by eight consecutive labels for each expansion. -/
 @[expose] def expandedNumbering {V : Type} (a : Numbering V) : (n : Nat) → Numbering (expanded n V)
