@@ -13,7 +13,6 @@ public import Cslib.Probability.PMF
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Density
 public import Mathlib.Data.Fintype.Card
-public import Mathlib.Data.Set.Card
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
@@ -63,10 +62,8 @@ between problems.
 
 ## Main results
 
-* `Cslib.Streaming.Algorithm.spaceLE_iff_encard_le`,
-  `Cslib.Streaming.Algorithm.spaceLE_of_subset_finset`,
-  `Cslib.Streaming.Algorithm.spaceLE_of_card_le`: counting reachable states (`Set.encard`) bounds
-  and characterizes memory.
+* `Cslib.Streaming.Algorithm.spaceLE_of_subset_finset`,
+  `Cslib.Streaming.Algorithm.spaceLE_of_card_le`: counting reachable states bounds the memory.
 * `Cslib.Streaming.Algorithm.SpaceLE.reduce`, `Cslib.Streaming.Randomized.SpaceLE.map_reduce`,
   `Cslib.Streaming.Randomized.errorProb_map_reduce_le`: reductions keep memory and error.
 * `Cslib.Streaming.Randomized.solves_pure`, `Cslib.Streaming.Randomized.spaceLE_pure`:
@@ -110,17 +107,16 @@ variable {σ α β : Type*} (A : Algorithm σ α β)
 @[expose] def run (s : List α) : β :=
   A.output (A.state s)
 
-@[simp, scoped grind =] theorem stateFrom_nil (q : σ) : A.stateFrom q [] = q := rfl
+@[simp] theorem stateFrom_nil (q : σ) : A.stateFrom q [] = q := rfl
 
-@[simp, scoped grind =] theorem stateFrom_cons (q : σ) (a : α) (s : List α) :
+@[simp] theorem stateFrom_cons (q : σ) (a : α) (s : List α) :
     A.stateFrom q (a :: s) = A.stateFrom (A.update q a) s := rfl
 
-@[scoped grind =] theorem stateFrom_append (q : σ) (s t : List α) :
+theorem stateFrom_append (q : σ) (s t : List α) :
     A.stateFrom q (s ++ t) = A.stateFrom (A.stateFrom q s) t :=
   List.foldl_append
 
-@[scoped grind =] theorem state_append (s t : List α) :
-    A.state (s ++ t) = A.stateFrom (A.state s) t :=
+theorem state_append (s t : List α) : A.state (s ++ t) = A.stateFrom (A.state s) t :=
   A.stateFrom_append _ s t
 
 /-- The memory states reachable on streams of length at most `m`. -/
@@ -140,65 +136,24 @@ reaches on such streams have an injective encoding by `b`-bit strings, that is, 
 @[expose] def SpaceLE (m b : ℕ) : Prop :=
   ∃ enc : σ → BitString b, Set.InjOn enc (A.reachable m)
 
-/-- A set of states has an injective `b`-bit encoding iff its extended cardinality is at most
-`2 ^ b`. -/
-theorem exists_injOn_bitString_iff_encard_le {S : Set σ} {b : ℕ} :
-    (∃ enc : σ → BitString b, Set.InjOn enc S) ↔ S.encard ≤ 2 ^ b := by
-  constructor
-  · rintro ⟨enc, henc⟩
-    calc S.encard = (enc '' S).encard := henc.encard_image.symm
-      _ ≤ (Set.univ : Set (BitString b)).encard := Set.encard_le_encard (Set.subset_univ _)
-      _ = 2 ^ b := by simp [BitString]
-  · intro h
-    have hfin : S.Finite := Set.finite_of_encard_le_coe (k := 2 ^ b) (by push_cast; exact h)
-    classical
-    have hT : hfin.toFinset.card ≤ 2 ^ b := by
-      exact_mod_cast hfin.encard_eq_coe_toFinset_card.symm.trans_le h
-    have hcard : Fintype.card hfin.toFinset ≤ Fintype.card (BitString b) := by
-      simpa only [Fintype.card_coe, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] using hT
-    obtain ⟨e⟩ := Function.Embedding.nonempty_of_card_le hcard
-    refine ⟨fun q => if hq : q ∈ hfin.toFinset then e ⟨q, hq⟩ else fun _ => false,
-      fun q hq q' hq' h => ?_⟩
-    dsimp only at h
-    rw [dite_eq_left (hfin.mem_toFinset.2 hq), dite_eq_left (hfin.mem_toFinset.2 hq')] at h
-    exact congrArg Subtype.val (e.injective h)
-
-/-- `A` uses at most `b` bits of memory on streams of length at most `m` iff at most `2 ^ b`
-states are reachable on such streams. -/
-theorem spaceLE_iff_encard_le {m b : ℕ} :
-    A.SpaceLE m b ↔ (A.reachable m).encard ≤ 2 ^ b :=
-  exists_injOn_bitString_iff_encard_le
-
 variable {A}
 
-/-- An algorithm using at most `b` bits of memory reaches at most `2 ^ b` states. -/
-theorem SpaceLE.encard_le {m b : ℕ} (h : A.SpaceLE m b) :
-    (A.reachable m).encard ≤ 2 ^ b :=
-  A.spaceLE_iff_encard_le.1 h
-
-/-- An algorithm reaching at most `2 ^ b` states uses at most `b` bits of memory. -/
-theorem spaceLE_of_encard_le {m b : ℕ} (h : (A.reachable m).encard ≤ 2 ^ b) :
-    A.SpaceLE m b :=
-  A.spaceLE_iff_encard_le.2 h
-
-/-- An algorithm with a finite bit bound reaches only finitely many states. -/
-theorem SpaceLE.finite_reachable {m b : ℕ} (h : A.SpaceLE m b) :
-    (A.reachable m).Finite :=
-  Set.finite_of_encard_le_coe (k := 2 ^ b) (by push_cast; exact h.encard_le)
-
 theorem SpaceLE.mono {m m' b : ℕ} (h : A.SpaceLE m' b) (hm : m ≤ m') : A.SpaceLE m b :=
-  spaceLE_of_encard_le ((Set.encard_le_encard (A.reachable_mono hm)).trans h.encard_le)
-
-/-- Memory bounds are monotone in the bit budget. -/
-theorem SpaceLE.mono_bits {m b b' : ℕ} (h : A.SpaceLE m b) (hb : b ≤ b') : A.SpaceLE m b' :=
-  spaceLE_of_encard_le (h.encard_le.trans (pow_le_pow_right₀ (by norm_num) hb))
+  let ⟨enc, henc⟩ := h
+  ⟨enc, henc.mono (A.reachable_mono hm)⟩
 
 /-- A set of states contained in a finite set of at most `2 ^ b` states has an injective `b`-bit
 encoding. -/
 theorem exists_injOn_of_subset_finset {S : Set σ} {T : Finset σ} (hST : S ⊆ T) {b : ℕ}
-    (hT : T.card ≤ 2 ^ b) : ∃ enc : σ → BitString b, Set.InjOn enc S :=
-  exists_injOn_bitString_iff_encard_le.2 <|
-    (Set.encard_le_encard hST).trans <| by simpa using ENat.natCast_le_natCast.2 hT
+    (hT : T.card ≤ 2 ^ b) : ∃ enc : σ → BitString b, Set.InjOn enc S := by
+  classical
+  have hcard : Fintype.card T ≤ Fintype.card (BitString b) := by
+    simpa only [Fintype.card_coe, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] using hT
+  obtain ⟨e⟩ := Function.Embedding.nonempty_of_card_le hcard
+  refine ⟨fun q => if hq : q ∈ T then e ⟨q, hq⟩ else fun _ => false, fun q hq q' hq' h => ?_⟩
+  dsimp only at h
+  rw [dite_eq_left (Finset.mem_coe.1 (hST hq)), dite_eq_left (Finset.mem_coe.1 (hST hq'))] at h
+  exact congrArg Subtype.val (e.injective h)
 
 /-- An algorithm whose reachable states lie in a finite set of at most `2 ^ b` states uses at most
 `b` bits of memory. -/
@@ -219,30 +174,24 @@ variable (A) in
   update q a := A.update q (g a)
   output q := d (A.output q)
 
-@[scoped grind =] theorem state_reduce {α' β' : Type*} (p : List α) (g : α' → α) (d : β → β')
-    (s : List α') : (A.reduce p g d).state s = A.state (p ++ s.map g) := by
+theorem state_reduce {α' β' : Type*} (p : List α) (g : α' → α) (d : β → β') (s : List α') :
+    (A.reduce p g d).state s = A.state (p ++ s.map g) := by
   simp only [state, stateFrom, reduce, List.foldl_append, List.foldl_map]
 
-@[scoped grind =] theorem run_reduce {α' β' : Type*} (p : List α) (g : α' → α) (d : β → β')
-    (s : List α') : (A.reduce p g d).run s = d (A.run (p ++ s.map g)) := by
+theorem run_reduce {α' β' : Type*} (p : List α) (g : α' → α) (d : β → β') (s : List α') :
+    (A.reduce p g d).run s = d (A.run (p ++ s.map g)) := by
   rw [run, state_reduce]
   rfl
 
-variable (A) in
-/-- States reachable by `A.reduce p g d` on streams of length at most `m` are reachable by `A` on
-streams of length at most `p.length + m`. -/
-theorem reachable_reduce_subset {α' β' : Type*} (p : List α) (g : α' → α) (d : β → β') (m : ℕ) :
-    (A.reduce p g d).reachable m ⊆ A.reachable (p.length + m) := by
+/-- Reductions keep memory bounds, with the prefix counted in the stream length. -/
+theorem SpaceLE.reduce {α' β' : Type*} {m b : ℕ} (p : List α) (h : A.SpaceLE (p.length + m) b)
+    (g : α' → α) (d : β → β') : (A.reduce p g d).SpaceLE m b := by
+  obtain ⟨enc, henc⟩ := h
+  refine ⟨enc, henc.mono ?_⟩
   rintro _ ⟨s, hs, rfl⟩
   refine ⟨p ++ s.map g, ?_, (state_reduce p g d s).symm⟩
   simp only [List.length_append, List.length_map]
   omega
-
-/-- Reductions keep memory bounds, with the prefix counted in the stream length. -/
-theorem SpaceLE.reduce {α' β' : Type*} {m b : ℕ} (p : List α) (h : A.SpaceLE (p.length + m) b)
-    (g : α' → α) (d : β → β') : (A.reduce p g d).SpaceLE m b :=
-  spaceLE_of_encard_le
-    ((Set.encard_le_encard (A.reachable_reduce_subset p g d m)).trans h.encard_le)
 
 end Algorithm
 
@@ -279,11 +228,6 @@ theorem Solves.mono {μ : Randomized σ α β} {ε ε' : ℝ} {R : List α → �
 theorem SpaceLE.mono {μ : Randomized σ α β} {m m' b : ℕ} (h : μ.SpaceLE m b) (hm : m' ≤ m) :
     μ.SpaceLE m' b :=
   fun A hA => (h A hA).mono hm
-
-/-- Memory bounds for randomized algorithms are monotone in the bit budget. -/
-theorem SpaceLE.mono_bits {μ : Randomized σ α β} {m b b' : ℕ} (h : μ.SpaceLE m b)
-    (hb : b ≤ b') : μ.SpaceLE m b' :=
-  fun A hA => (h A hA).mono_bits hb
 
 /-- A deterministic algorithm that is always correct solves with error zero. -/
 theorem solves_pure (A : Algorithm σ α β) {R : List α → β → Prop} {m : ℕ}

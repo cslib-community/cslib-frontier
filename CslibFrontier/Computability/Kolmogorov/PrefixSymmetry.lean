@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Kolmogorov.ConditionalPartrec
 public import CslibFrontier.Computability.Kolmogorov.LevinCoding
 import CslibFrontier.Foundations.Data.List.Primrec
-import Mathlib.Computability.Primrec.List
 
 /-!
 # Conditional prefix-free complexity and exact symmetry of information

@@ -11,8 +11,6 @@ public import CslibFrontier.Probability.MarkovChain.Basic
 public import Cslib.Probability.StatisticalDistance
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.ENat.Lattice
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.OptimalCoupling
 
 /-!
@@ -58,10 +56,7 @@ from an optimal coupling (`Cslib.Probability.PMF.dist_bind_le_mul`).
   `Cslib.Probability.MarkovChain.IsStationary.distToStationary_le_half_mul_two_mul_pow`:
   two-step and `t`-step `(1 / 2) * (2 * δ) ^ t` contraction for `π`-stationary kernels
   ([ArbitmanNaorSegev2010], Theorem 5.6).
-* `Cslib.Probability.MarkovChain.le_mixingTime_iff`,
-  `Cslib.Probability.MarkovChain.mixingTime_le_natCast_iff`,
-  `Cslib.Probability.MarkovChain.IsStationary.mixingTime_le_iff`: characterization of
-  `t_mix(ε)` via `⨅` and `t_mix(ε) ≤ t ↔ d(t) ≤ ε`.
+* `Cslib.Probability.MarkovChain.IsStationary.mixingTime_le_iff`: `t_mix(ε) ≤ t ↔ d(t) ≤ ε`.
 * `Cslib.Probability.MarkovChain.IsStationary.mixingTime_le_ceil_logb_mul`: (4.34).
 
 ## References
@@ -93,7 +88,7 @@ noncomputable def distPair (P : MarkovChain S) (t : ℕ) : ℝ :=
 
 /-- The mixing time `t_mix(ε) = min {t | d(t) ≤ ε}` ([LevinPeres2017], (4.30)), or `⊤` if
 `d(t) > ε` for every `t`. -/
-@[expose] noncomputable def mixingTime (P : MarkovChain S) (π : PMF S) (ε : ℝ) : ℕ∞ :=
+noncomputable def mixingTime (P : MarkovChain S) (π : PMF S) (ε : ℝ) : ℕ∞ :=
   ⨅ (t : ℕ) (_ : P.distToStationary π t ≤ ε), (t : ℕ∞)
 
 variable (P : MarkovChain S) (π : PMF S)
@@ -109,12 +104,8 @@ theorem distToStationary_le {t : ℕ} {ε : ℝ} (h : ∀ x, dist ((P ^ t) x) π
 theorem distToStationary_nonneg (t : ℕ) : 0 ≤ P.distToStationary π t :=
   Real.iSup_nonneg fun _ => dist_nonneg
 
-scoped grind_pattern distToStationary_nonneg => P.distToStationary π t
-
 theorem distToStationary_le_one (t : ℕ) : P.distToStationary π t ≤ 1 :=
   P.distToStationary_le π (fun _ => dist_le_one _ _) zero_le_one
-
-scoped grind_pattern distToStationary_le_one => P.distToStationary π t
 
 theorem dist_le_distPair (t : ℕ) (x y : S) :
     dist ((P ^ t) x) ((P ^ t) y) ≤ P.distPair t :=
@@ -129,12 +120,8 @@ theorem distPair_le {t : ℕ} {ε : ℝ} (h : ∀ x y, dist ((P ^ t) x) ((P ^ t)
 theorem distPair_nonneg (t : ℕ) : 0 ≤ P.distPair t :=
   Real.iSup_nonneg fun _ => Real.iSup_nonneg fun _ => dist_nonneg
 
-scoped grind_pattern distPair_nonneg => P.distPair t
-
 theorem distPair_le_one (t : ℕ) : P.distPair t ≤ 1 :=
   P.distPair_le (fun _ _ => dist_le_one _ _) zero_le_one
-
-scoped grind_pattern distPair_le_one => P.distPair t
 
 variable {P π}
 

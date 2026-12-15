@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Kolmogorov.ChaitinOmega
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.List.FoldMax
-import Mathlib.Computability.Primrec.List
 
 /-!
 # Algorithmic probability and Levin's coding theorem
