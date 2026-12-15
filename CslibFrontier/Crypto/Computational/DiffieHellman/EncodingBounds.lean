@@ -33,6 +33,8 @@ description length `(F.encDesc d).length`.
   `(F.encode d x).length ≤ F.elemLenBound d`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_elemLenBound`: unary polynomial-time
   certificate for `F.elemLenBound`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.length_smul_encode_le_elemLenBound`: word-level scalar
+  multiples of encoded elements also fit in `F.elemLenBound d`.
 -/
 
 public section
@@ -102,5 +104,12 @@ polynomial time, in unary. -/
   exact (ComputableInPolyTime.const F.exists_length_encode_le.choose).unary_mul'
     ((ComputableInPolyTime.unary_pow F.exists_length_encode_le.choose_spec.choose).comp
       (hlen.unary_add' (.const 1)))
+
+/-- Word-level scalar multiplication of an encoded group element stays within
+`F.elemLenBound desc`. -/
+theorem length_smul_encode_le_elemLenBound (desc : F.Desc) (a : ℕ) (x : F.Carrier desc) :
+    (F.smul (desc, a, F.encode desc x)).length ≤ F.elemLenBound desc := by
+  rw [F.smul_encode]
+  exact F.length_encode_le_elemLenBound desc _
 
 end Cslib.Crypto.PrimeOrderGroupFamily

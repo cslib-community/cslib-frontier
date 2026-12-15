@@ -7,12 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate (Mathlib, Gaussian distributions on lattice quotients)
 
-public import CslibFrontier.Foundations.Analysis.Lattice.QuotientMeasure
 public import CslibFrontier.Foundations.MeasureTheory.Group.QuotientDensity
-public import CslibFrontier.Foundations.Probability.Gaussian.Measure
 public import CslibFrontier.Foundations.Probability.Gaussian.Smoothing
 public import Mathlib.MeasureTheory.Measure.TotalVariation.Basic
 
+import CslibFrontier.Foundations.Analysis.Lattice.QuotientMeasure
+import CslibFrontier.Foundations.Probability.Gaussian.Measure
 import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Map
 
 /-!
@@ -158,21 +158,6 @@ theorem tvDist_gaussian_quotient_le (s : ℝ) (hs : 0 < s) {F : Set E}
     (integrable_toReal_of_lintegral_ne_top hf.aemeasurable (by rw [hlin]; simp))).abs
     (integrable_const _) hbound).trans_eq (by simp)
 
-/-- Shifting the center of the continuous Gaussian density is pushing forward by translation. -/
-private theorem map_add_gaussianWeight_withDensity (s : ℝ) (c : E) :
-    Measure.map (fun x : E ↦ x + c)
-      (volume.withDensity
-        (fun x : E ↦ ENNReal.ofReal (gaussianWeight s x / s ^ finrank ℝ E))) =
-    volume.withDensity
-      (fun x : E ↦ ENNReal.ofReal (gaussianWeight s (x - c) / s ^ finrank ℝ E)) := by
-  ext A hA
-  rw [Measure.map_apply (measurable_add_const c) hA,
-    withDensity_apply _ ((measurable_add_const c) hA), withDensity_apply _ hA,
-    ← lintegral_indicator ((measurable_add_const c) hA), ← lintegral_sub_right_eq_self _ c,
-    ← lintegral_indicator hA]
-  congr 1 with y
-  by_cases hy : y ∈ A <;> simp [hy]
-
 /-- Dual-mass form of [MicciancioRegev2007], Lemma 4.1 (p. 12 of the December 27, 2005 author
 version): for any width `s > 0` and arbitrary center `c : E`, the full-L1 distance
 (`tvDist = 2 * Δ ∈ [0, 2]`) between the shifted continuous Gaussian `D_{s, c}` modulo `L` and
@@ -215,7 +200,8 @@ theorem tvDist_gaussian_shift_quotient_le (s : ℝ) (hs : 0 < s) (c : E) {F : Se
   rw [hshift, ← hU]
   have _ : IsProbabilityMeasure (Measure.map q ν₀) :=
     ⟨by rw [Measure.map_apply hq MeasurableSet.univ, Set.preimage_univ, measure_univ]⟩
-  exact (tvDist_map_le (Measure.map q ν₀) U (measurable_const_add (q c))).trans
+  exact (Cslib.ForMathlib.MeasureTheory.tvDist_map_le (Measure.map q ν₀) U
+    (measurable_const_add (q c))).trans
     (tvDist_gaussian_quotient_le L s hs hF)
 
 /-- Every positive full-L1 error is achieved by all sufficiently large positive Gaussian widths. -/

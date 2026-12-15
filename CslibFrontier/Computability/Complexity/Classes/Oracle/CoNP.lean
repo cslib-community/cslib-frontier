@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Collapse
 import CslibFrontier.Computability.Complexity.Classes.Oracle.ClockedMachine
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.Space.Closure
@@ -172,7 +173,7 @@ private theorem exists_coNP_stage (i : ClockedOracleMachine × Polynomial ℕ)
   set run := fun w : List Bool => i.1.accept (encProd encBits encBits (List.replicate n true, w))
   have hlength {w : List Bool} (hw : w.length = i.2.eval n) :
       (encProd encBits encBits (List.replicate n true, w)).length = 2 * n + 1 + i.2.eval n := by
-    simp [encBits, hw]
+    simp [hw]
   have hrequest {w : List Bool} (hw : w.length = i.2.eval n) :
       ∀ q ∈ OracleComp.queriesWith (languageOracle S) (run w), q.2.length ≤ max n T :=
     fun q hq => by
@@ -230,13 +231,14 @@ theorem exists_unaryLengthLanguage_notMem_coNPWithOracle :
     ∃ B : Set (List Bool), unaryLengthLanguage B ∉ coNPWithOracle B encBits := by
   obtain ⟨b, hb⟩ := exists_forall_of_blocks (Block := fun _ => Set (List Bool)) (fun _ => ∅) _
     exists_coNP_stage
-  refine ⟨{v | v ∈ b v.length}, fun ⟨p, V, hVc, hV⟩ => ?_⟩
+  refine ⟨{v | v ∈ b v.length}, fun h => ?_⟩
+  obtain ⟨p, V, hVc, hV⟩ := mem_NPWithOracle.1 h
   obtain ⟨candidate, hcandidate⟩ := ClockedOracleMachine.exists_interpret_accept_eq hVc
   obtain ⟨n, hn⟩ := hb (candidate, p)
   apply hn
   have hspec := hV (List.replicate n true)
-  simp only [Set.mem_compl_iff, replicate_mem_unaryLengthLanguage, encBits,
-    Function.Embedding.refl_apply, List.length_replicate] at hspec
+  simp only [Set.mem_compl_iff, replicate_mem_unaryLengthLanguage, encBits_apply,
+    List.length_replicate] at hspec
   refine Iff.trans (exists_congr fun w => and_congr_right fun _ => ?_) hspec.symm
   rw [hcandidate (List.replicate n true, w)]
 

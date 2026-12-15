@@ -13,6 +13,7 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Communication.Announce
 import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndepNum
+import CslibFrontier.Foundations.Data.Nat.Clog
 
 /-!
 # Clique versus independent set: Yannakakis' `O(log² n)` protocol
@@ -155,7 +156,7 @@ theorem ecomplexity_clique_indepSet_le [Fintype V] [DecidableEq V] (G : SimpleGr
     ⟨q, fun C hC I hI => hrun (by simpa using Nat.lt_pow_succ_log_self one_lt_two n) C I hC hI
       (subset_univ _), hq.trans ?_⟩
   have hc : Nat.clog 2 (n + 1) ≤ Nat.log 2 n + 1 :=
-    Nat.clog_le_of_le_pow (Nat.lt_pow_succ_log_self one_lt_two n)
+    Nat.clog_two_succ_le_log_succ n
   calc (Nat.log 2 n + 1) * (2 * Nat.clog 2 (n + 1) + 1)
       ≤ (Nat.log 2 n + 1) * (3 * (Nat.log 2 n + 1)) := by gcongr; omega
     _ = 3 * (Nat.log 2 n + 1) ^ 2 := by ring

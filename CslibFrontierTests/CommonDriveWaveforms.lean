@@ -126,7 +126,9 @@ def esrCert : NetlistCert where
     ⟨[[1], [0, 1]], [1, 1]⟩⟩
 
 /-- **The certificate is accepted against the text.** -/
-theorem esrText_check : checkText esrText esrCert = true := by decide +kernel
+theorem esrText_check : checkText esrText esrCert = true := by
+  rw [checkText, esrText_parse]
+  decide +kernel
 
 /-- The rational model of the checked realization of `esrText`: state `(i_L, v_C)`, input the
 load current, output the rail voltage. -/
@@ -880,10 +882,115 @@ noncomputable def esrDiffL1Cert : L1Cert where
   tail := (53773773/1099511627776 : ℚ)
   points := esrDiffL1Pts
 
+private def cdwRowsTake (c : L1Cert) (n : ℕ) : ℕ → List L1Point → L1Sums
+  | 0, _ => ⟨true, 0, 0⟩
+  | k + 1, p :: q :: qs =>
+    match c.stepZ n p q, cdwRowsTake c n k (q :: qs) with
+    | ⟨a, u, l⟩, ⟨a', u', l'⟩ => ⟨a && a', u + u', l + l'⟩
+  | _ + 1, _ => ⟨false, 0, 0⟩
+
+private def cdwSumsBounds (s : L1Sums) (uMin uMax lMin : ℚ) : Bool :=
+  s.ok && decide (uMin ≤ s.up) && decide (s.up ≤ uMax) && decide (lMin ≤ s.low)
+
+private theorem cdwRows_eq_take_drop (c : L1Cert) (n : ℕ) :
+    ∀ (k : ℕ) (qs : List L1Point), k + 1 ≤ qs.length →
+      c.rows n qs =
+        match cdwRowsTake c n k qs, c.rows n (qs.drop k) with
+        | ⟨a, u, l⟩, ⟨a', u', l'⟩ => ⟨a && a', u + u', l + l'⟩
+  | 0, qs, _ => by
+    simp only [cdwRowsTake, List.drop_zero]
+    cases c.rows n qs
+    simp only [Bool.true_and, zero_add]
+  | k + 1, p :: q :: qs, hk => by
+    have hk' : k + 1 ≤ (q :: qs).length := by
+      simp only [List.length_cons] at hk ⊢
+      omega
+    simp only [L1Cert.rows, cdwRowsTake, List.drop_succ_cons]
+    rw [cdwRows_eq_take_drop c n k (q :: qs) hk']
+    cases c.stepZ n p q
+    cases cdwRowsTake c n k (q :: qs)
+    cases c.rows n ((q :: qs).drop k)
+    simp only [Bool.and_assoc, add_assoc]
+  | _ + 1, [], hk => by simp at hk
+  | _ + 1, [_], hk => by simp at hk
+
+private theorem cdwSumsBounds_of_take {c : L1Cert} {n k : ℕ} {qs : List L1Point}
+    {uMin₁ uMax₁ lMin₁ uMin₂ uMax₂ lMin₂ : ℚ} (hk : k + 1 ≤ qs.length)
+    (h₁ : cdwSumsBounds (cdwRowsTake c n k qs) uMin₁ uMax₁ lMin₁ = true)
+    (h₂ : cdwSumsBounds (c.rows n (qs.drop k)) uMin₂ uMax₂ lMin₂ = true) :
+    cdwSumsBounds (c.rows n qs) (uMin₁ + uMin₂) (uMax₁ + uMax₂) (lMin₁ + lMin₂) = true := by
+  rw [cdwRows_eq_take_drop c n k qs hk]
+  rcases hr₁ : cdwRowsTake c n k qs with ⟨a₁, u₁, l₁⟩
+  rcases hr₂ : c.rows n (qs.drop k) with ⟨a₂, u₂, l₂⟩
+  rw [hr₁] at h₁
+  rw [hr₂] at h₂
+  simp only [cdwSumsBounds, Bool.and_eq_true, decide_eq_true_eq] at h₁ h₂ ⊢
+  obtain ⟨⟨⟨ha₁, hu₁⟩, hU₁⟩, hl₁⟩ := h₁
+  obtain ⟨⟨⟨ha₂, hu₂⟩, hU₂⟩, hl₂⟩ := h₂
+  exact ⟨⟨⟨⟨ha₁, ha₂⟩, add_le_add hu₁ hu₂⟩, add_le_add hU₁ hU₂⟩, add_le_add hl₁ hl₂⟩
+
+private theorem esrDiffL1_head :
+    esrDiffL1Cert.decay.check diffG = true ∧ 0 ≤ esrDiffL1Cert.g ∧
+      esrDiffL1Cert.decay.γ ≤ esrDiffL1Cert.g ^ 2 ∧ esrDiffL1Cert.intOk diffG 0 = true ∧
+      L1Cert.headOk diffG 0 esrDiffL1Pts = true := by
+  decide +kernel
+
+private theorem esrDiffL1_c0 :
+    cdwSumsBounds (cdwRowsTake esrDiffL1Cert 4 40 esrDiffL1Pts) (773660 / 10 ^ 8) (773661 / 10 ^ 8)
+      (772912 / 10 ^ 8) = true := by decide +kernel
+private theorem esrDiffL1_c1 :
+    cdwSumsBounds (cdwRowsTake esrDiffL1Cert 4 40 (esrDiffL1Pts.drop 40)) (749220 / 10 ^ 8)
+      (749221 / 10 ^ 8) (748410 / 10 ^ 8) = true := by decide +kernel
+private theorem esrDiffL1_c2 :
+    cdwSumsBounds (cdwRowsTake esrDiffL1Cert 4 40 (esrDiffL1Pts.drop 80)) (404648 / 10 ^ 8)
+      (404649 / 10 ^ 8) (404243 / 10 ^ 8) = true := by decide +kernel
+private theorem esrDiffL1_c3 :
+    cdwSumsBounds (cdwRowsTake esrDiffL1Cert 4 40 (esrDiffL1Pts.drop 120)) (195935 / 10 ^ 8)
+      (195936 / 10 ^ 8) (195828 / 10 ^ 8) = true := by decide +kernel
+private theorem esrDiffL1_c4 :
+    cdwSumsBounds (cdwRowsTake esrDiffL1Cert 4 40 (esrDiffL1Pts.drop 160)) (58470 / 10 ^ 8)
+      (58471 / 10 ^ 8) (58400 / 10 ^ 8) = true := by decide +kernel
+private theorem esrDiffL1_c5 :
+    cdwSumsBounds (cdwRowsTake esrDiffL1Cert 4 40 (esrDiffL1Pts.drop 200)) (20641 / 10 ^ 8)
+      (20642 / 10 ^ 8) (20624 / 10 ^ 8) = true := by decide +kernel
+private theorem esrDiffL1_c6 :
+    cdwSumsBounds (cdwRowsTake esrDiffL1Cert 4 40 (esrDiffL1Pts.drop 240)) (4576 / 10 ^ 8)
+      (4577 / 10 ^ 8) (4569 / 10 ^ 8) = true := by decide +kernel
+private theorem esrDiffL1_c7 :
+    cdwSumsBounds (cdwRowsTake esrDiffL1Cert 4 40 (esrDiffL1Pts.drop 280)) (1735 / 10 ^ 8)
+      (1736 / 10 ^ 8) (1732 / 10 ^ 8) = true := by decide +kernel
+private theorem esrDiffL1_c8 :
+    cdwSumsBounds (esrDiffL1Cert.rows 4 (esrDiffL1Pts.drop 320)) (4900 / 10 ^ 8) (4901 / 10 ^ 8)
+      (10 / 10 ^ 8) = true := by decide +kernel
+
 /-- **The `L¹` certificate is accepted** for `0.022067 ≤ ‖h - h'‖₁ ≤ 0.022139`. -/
 theorem esrDiffL1_check :
     esrDiffL1Cert.check diffG 0 0 (23139/1048576) (11607/524288) = true := by
-  decide +kernel
+  obtain ⟨hd, hg, hγ, hi, hh⟩ := esrDiffL1_head
+  have hpts : esrDiffL1Cert.points = esrDiffL1Pts := rfl
+  simp only [L1Cert.check, hpts, hd, hg, hγ, hi, hh, decide_true, Bool.true_and]
+  have hlen : esrDiffL1Pts.length = 322 := by decide +kernel
+  have h7 := cdwSumsBounds_of_take (by simp [hlen]) esrDiffL1_c7 esrDiffL1_c8
+  have h6 := cdwSumsBounds_of_take (by simp [hlen]) esrDiffL1_c6 h7
+  have h5 := cdwSumsBounds_of_take (by simp [hlen]) esrDiffL1_c5 h6
+  have h4 := cdwSumsBounds_of_take (by simp [hlen]) esrDiffL1_c4 h5
+  have h3 := cdwSumsBounds_of_take (by simp [hlen]) esrDiffL1_c3 h4
+  have h2 := cdwSumsBounds_of_take (by simp [hlen]) esrDiffL1_c2 h3
+  have h1 := cdwSumsBounds_of_take (by simp [hlen]) esrDiffL1_c1 h2
+  have h0 := cdwSumsBounds_of_take (by simp [hlen]) esrDiffL1_c0 h1
+  have hu2 : (773661 / 10 ^ 8 + (749221 / 10 ^ 8 + (404649 / 10 ^ 8 + (195936 / 10 ^ 8 +
+      (58471 / 10 ^ 8 + (20642 / 10 ^ 8 + (4577 / 10 ^ 8 + (1736 / 10 ^ 8 +
+        4901 / 10 ^ 8)))))))) = (2213794 / 10 ^ 8 : ℚ) := by norm_num
+  have hl1 : (772912 / 10 ^ 8 + (748410 / 10 ^ 8 + (404243 / 10 ^ 8 + (195828 / 10 ^ 8 +
+      (58400 / 10 ^ 8 + (20624 / 10 ^ 8 + (4569 / 10 ^ 8 + (1732 / 10 ^ 8 +
+        10 / 10 ^ 8)))))))) = (2206728 / 10 ^ 8 : ℚ) := by norm_num
+  rw [hu2, hl1] at h0
+  rcases hr : esrDiffL1Cert.rows 4 esrDiffL1Pts with ⟨a, u, l⟩
+  rw [hr] at h0
+  simp only [cdwSumsBounds, Bool.and_eq_true, decide_eq_true_eq] at h0
+  simp only [L1Cert.sumsOk, Bool.and_eq_true, decide_eq_true_eq]
+  obtain ⟨⟨⟨ha, _⟩, hU⟩, hl⟩ := h0
+  exact ⟨⟨ha, hU.trans (by norm_num)⟩, le_trans (by norm_num) hl⟩
 
 /-- **The `L¹` distance of the two rail responses.** The difference of the kernel entries of
 `lcG` and `esrG` is integrable on `(0, ∞)` and `0.022067 ≤ ∫₀^∞ |h t - h' t| dt ≤ 0.022139`. -/

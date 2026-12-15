@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomRows.NoOverflow
-import CslibFrontier.Foundations.Data.Finset.KthLargest.Truncation
+import CslibFrontier.Foundations.Data.Finset.KthLargest
 import Mathlib.LinearAlgebra.Matrix.Notation
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum

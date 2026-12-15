@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger and Karn Seth. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Karn Seth. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Karn Seth
 -/
@@ -7,8 +7,12 @@ Authors: Samuel Schlesinger, Karn Seth
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Init
-public import CslibFrontier.Foundations.FieldTheory.Finite.TrinomialWord
+import CslibFrontier.Init
+import CslibFrontier.Foundations.FieldTheory.Finite.FiniteType
+import CslibFrontier.Foundations.FieldTheory.Finite.TrinomialWord
+import Mathlib.RingTheory.Jacobson.Ring
+
+set_option linter.privateModule false
 
 /-!
 # Tests for `CslibFrontier.Foundations.FieldTheory.Finite.TrinomialWord`
@@ -16,8 +20,6 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.TrinomialWord
 Exercises `clmulWord`, `reduceTrinomialWord`, `trinomialMul`, `trinomialHornerWord`, and their
 correctness, width-bound, and polynomial-time certificates on concrete trinomial instances.
 -/
-
-public section
 
 namespace CslibFrontierTests.Foundations.FieldTheory.Finite.TrinomialWord
 
@@ -82,3 +84,16 @@ example :
     ⟨computableInPolyTime_threePow_trinomialStepAux⟩, ⟨computableInPolyTime_bitListToCodes⟩⟩
 
 end CslibFrontierTests.Foundations.FieldTheory.Finite.TrinomialWord
+
+/-! ## Consolidated tests from `FieldTheory/Finite/FiniteType.lean` -/
+
+namespace CslibFrontierTests.Foundations.FieldTheory.Finite.FiniteType
+
+/-! ### No leaked global `IsJacobsonRing ℤ` instance -/
+
+example : True := by
+  fail_if_success
+    have : IsJacobsonRing ℤ := inferInstance
+  trivial
+
+end CslibFrontierTests.Foundations.FieldTheory.Finite.FiniteType

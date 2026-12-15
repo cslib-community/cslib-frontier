@@ -116,16 +116,6 @@ example (replacement original : ProbComp (Bool × Bool)) (observation : Bool) :
     simp only [PMF.bind_const]
     exact PMF.uniformOfFintype_map_equiv Bool.involutive_not.toPerm
 
--- Arbitrary source algorithms with bounded observations obey the same storage bound.
-example (source : ProbComp (List Bool × Bool)) (base : List Bool) (count c d width gap : ℕ)
-    (params : Parameters) (state : State) (evaluate : List Bool → List Bool → Bool)
-    (hwidth : ∀ value ∈ (ProbComp.eval source).support, value.1.length ≤ width)
-    {code : List Bool}
-    (hcode : code ∈ (ProbComp.eval (SequenceLearner.learn evaluate source base count c d width
-      gap params state)).support) :
-    code.length ≤ SavedPrediction.codeBound base.length count c d width + 1 :=
-  SequenceLearner.learn_length_le evaluate source base count c d width gap params state hwidth hcode
-
 -- Natural observations use their supplied encoding, with no decoder premise.
 example : IsPPTOn encBits encBits (fun word =>
     SavedPrediction.sample encUnary word (pure (word.length, false))

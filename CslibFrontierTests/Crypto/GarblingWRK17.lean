@@ -299,7 +299,7 @@ theorem witness_wrk17_gf16 :
     fin_cases o
     exact andXorC_eval x
   · simpa only [hcard, Nat.cast_ofNat] using
-      eval_maliciousGarbler_sound_le andXorC witnessHash P hP G inL x
+      eval_rekeyB_maliciousGarbler_sound_le andXorC witnessHash P hP G inL x
   · have hval : ∀ ΔB : GaloisField 2 4, (1 : GaloisField 2 4) =
         (1 + (if true then ΔB else 0)) + (if true then ΔB else 0) :=
       fun ΔB => by simp [add_assoc, CharTwo.add_self_eq_zero]

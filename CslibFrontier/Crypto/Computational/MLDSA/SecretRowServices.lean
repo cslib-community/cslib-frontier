@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.MLDSA.SecretRowPrediction
 import CslibFrontier.Probability.IID.FirstSome
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import Batteries.Data.Fin.Lemmas
 
 /-!
 # Private expansion rows in the adaptive public-pair signing experiment
@@ -97,9 +96,26 @@ private theorem RowAgreement.digest {s : Level} {v : SecretExpansionViews s} {L 
   apply h.read <;> rw [commitmentInput_length s w hm] <;> cases s <;> decide
 
 /-- Apply the exact recorded prefix writes in chronological order to a second raw oracle. -/
-def TerminalSigningWrite.replay {s : Level} (H : Xofs) (writes : List (TerminalSigningWrite s)) :
-    Xofs :=
+@[expose] def TerminalSigningWrite.replay {s : Level} (H : Xofs)
+    (writes : List (TerminalSigningWrite s)) : Xofs :=
   writes.foldl (fun G w => G.writeCommitment w.address w.digest.toList) H
+
+/-- Replaying an empty write list preserves the oracle state. -/
+@[simp] theorem TerminalSigningWrite.replay_nil {s : Level} (H : Xofs) :
+    TerminalSigningWrite.replay (s := s) H [] = H := rfl
+
+/-- Replaying a list starting with `w` is equivalent to replaying `ws` on the updated oracle. -/
+@[simp] theorem TerminalSigningWrite.replay_cons {s : Level} (H : Xofs)
+    (w : TerminalSigningWrite s) (ws : List (TerminalSigningWrite s)) :
+    TerminalSigningWrite.replay H (w :: ws) =
+      TerminalSigningWrite.replay (H.writeCommitment w.address w.digest.toList) ws := rfl
+
+/-- Replaying the concatenation of two write lists is equivalent to sequential replay. -/
+@[simp] theorem TerminalSigningWrite.replay_append {s : Level} (H : Xofs)
+    (ws1 ws2 : List (TerminalSigningWrite s)) :
+    TerminalSigningWrite.replay H (ws1 ++ ws2) =
+      TerminalSigningWrite.replay (TerminalSigningWrite.replay H ws1) ws2 := by
+  simp only [TerminalSigningWrite.replay, List.foldl_append]
 
 private theorem RowAgreement.replay {s : Level} {v : SecretExpansionViews s} {L R : Xofs}
     (h : RowAgreement v L R) (ws : List (TerminalSigningWrite s)) :
@@ -158,15 +174,6 @@ private theorem draw_eq_map {s : Level} {L R : Xofs} (pair : MLDSA.PublicKey s.p
     simp only [PMF.map_bind, PMF.pure_map]
     exact congrArg (PMF.bind _ ·) (funext fun | none => rfl | some _ => rfl)
 
-private theorem retries_eq_map {α β ι : Type} (p : PMF (Option α)) (f : α → β) (l : List ι) :
-    (l.findSomeM? fun _ => p.map (Option.map f)) =
-      (l.findSomeM? fun _ => p).map (Option.map f) := by
-  have identity := PMF.iid_map_findSome p id l
-  simp only [PMF.map_id, id_eq] at identity
-  rw [← PMF.iid_map_findSome, ← identity, PMF.map_comp]
-  exact congrArg (fun h => (PMF.iid p l.length).map h)
-    (funext fun v => (Fin.map_findSome? v f).symm)
-
 -- Both calls use the same matrix, full pair, and public-key hash, with their own raw streams
 -- and certified write histories. The continuation can observe every write and the full reply.
 private theorem publicCall_congr {s : Level} {v : SecretExpansionViews s} {base₁ base₂ : Xofs}
@@ -186,7 +193,7 @@ private theorem publicCall_congr {s : Level} {v : SecretExpansionViews s} {base�
   simp only [signingCall, bad, ↓reduceIte, PMF.monad_pure_eq_pure, PMF.monad_bind_eq_bind,
     PMF.bind_bind]
   generalize List.range 814 = tries
-  rw [draw_eq_map pair fun d => h.challenge (FixedBytes.length_toList d), retries_eq_map,
+  rw [draw_eq_map pair fun d => h.challenge (FixedBytes.length_toList d), PMF.findSomeM_map_option,
     PMF.bind_map]
   refine congrArg (PMF.bind _ ·) (funext fun
     | none => by
@@ -351,7 +358,8 @@ private theorem hit_of_change (C : QuantumSigningForger) {s : Level} {v : Secret
     hitsExpansionInput s v.keySeed v.secretSeed (Xofs.shake256QueryInput o.2) = true := by
   obtain ⟨ws, addr⟩ := o
   have agree := h.replay ws
-  obtain ⟨x, hx, ne⟩ := Xofs.shake256QueryInput_of_queryTable_ne agree.1 diff
+  obtain ⟨x, hx, ne⟩ := Xofs.shake256QueryInput_of_queryTable_ne
+    (fun y _ => congrArg (fun h => h.read y C.responseBytes) agree.1) diff
   simp only [hx, hitsExpansionInput, Option.any_some, decide_eq_true_eq]
   by_contra! miss
   exact ne (read_eq_of_byteAt_eq fun i _ => agree.2 x miss.1 miss.2 i)

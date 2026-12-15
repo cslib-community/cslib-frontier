@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -387,29 +388,18 @@ variable {C : ℕ → α → Prop} {K : ℕ → Set κ} {h : ℕ}
 /-- The end of the longest run of positions satisfying `P` from `h`, below `n`. -/
 private theorem exists_run_end {P : ℕ → Prop} {h n : ℕ} (hP : P h) (hn : h < n) :
     ∃ r, h ≤ r ∧ r < n ∧ (∀ i, h ≤ i → i ≤ r → P i) ∧ (r + 1 < n → ¬ P (r + 1)) := by
-  classical
-  have hex : ∃ j, h ≤ j ∧ (n ≤ j + 1 ∨ ¬ P (j + 1)) := ⟨n, by omega, .inl (by omega)⟩
-  obtain ⟨hhr, hstop⟩ := Nat.find_spec hex
-  have hmin : ∀ j, h ≤ j → j < Nat.find hex → j + 1 < n ∧ P (j + 1) := fun j hj hjr => by
-    have := Nat.find_min hex hjr
-    push Not at this
-    exact this hj
-  refine ⟨Nat.find hex, hhr, ?_, fun i hi hir => ?_, fun _ => hstop.resolve_left (by omega)⟩
-  · by_contra hrn
-    have := hmin (n - 1) (by omega) (by omega)
-    omega
-  · induction i, hi using Nat.le_induction with
-    | base => exact hP
-    | succ i hhi _ => exact (hmin i hhi (by omega)).2
+  obtain ⟨r, hhr, hrn, hrun, hmax⟩ :=
+    Nat.exists_greatest_between (P := fun r => ∀ i, h ≤ i → i ≤ r → P i)
+      (Nat.le_sub_one_of_lt hn) fun i hi hir => (Nat.le_antisymm hi hir) ▸ hP
+  refine ⟨r, hhr, by omega, hrun, fun hr1 hP1 => hmax (r + 1) (Nat.lt_succ_self r) (by omega)
+    fun i hi hir => (Nat.eq_or_lt_of_le hir).elim (· ▸ hP1) fun hlt => hrun i hi (by omega)⟩
 
 /-- The start of the longest run of positions satisfying `P` up to `r`. -/
 private theorem exists_run_start {P : ℕ → Prop} {a r : ℕ} (ha : ∀ i, a ≤ i → i ≤ r → P i) :
     ∃ m ≤ a, (∀ i, m ≤ i → i ≤ r → P i) ∧ (0 < m → ¬ P (m - 1)) := by
-  classical
-  have hex : ∃ m, ∀ i, m ≤ i → i ≤ r → P i := ⟨a, ha⟩
-  refine ⟨Nat.find hex, Nat.find_min' hex ha, Nat.find_spec hex, fun hm hP => ?_⟩
-  refine Nat.find_min hex (Nat.sub_lt hm one_pos) fun i hi hir => ?_
-  exact (Nat.eq_or_lt_of_le hi).elim (· ▸ hP) fun _ => Nat.find_spec hex i (by omega) hir
+  obtain ⟨m, hma, hrun, hmin⟩ := Nat.exists_least_le (P := fun m => ∀ i, m ≤ i → i ≤ r → P i) ha
+  refine ⟨m, hma, hrun, fun hm hP => hmin (m - 1) (by omega) fun i hi hir =>
+    (Nat.eq_or_lt_of_le hi).elim (· ▸ hP) fun _ => hrun i (by omega) hir⟩
 
 /-- **`PRUNE` collects the last position of the level in `L`** (the source's Claim 3), from any
 start position `l ≤ h` at depth `d` whose run of nodes in `C (2 d)` reaches `h`. -/

@@ -26,7 +26,8 @@ composition `gmwFotProtocol` under `UC.composeMulti`.
 * **Circuit evaluation structure:** follows the textbook presentation of Goldreich–Micali–Wigderson
   circuit evaluation in [Goldreich2004] (§7.3.4, Construction 7.3.9, Proposition 7.3.10,
   Theorem 7.3.11, pp. 645–649; §7.5.2.3, Construction 7.5.10, p. 706; §7.5.2.4, Theorem 7.5.12,
-  p. 707), using the locators recorded in `CslibFrontier/Crypto/Protocols/MPC/CircuitEval.lean` and
+  p. 707; locator not verified), using the locators recorded in
+  `CslibFrontier/Crypto/Protocols/MPC/CircuitEval.lean` and
   `CslibFrontier/Crypto/Protocols/MPC/PolyTime.lean` and citing the textbook presentation rather
   than the 1987 proceedings directly. This module proves only the local wire-sharing algebraic
   identities (`xor_inputShare`, `xor_mulShare_and`, `xor_mulShare_or`); it proves no correctness or
@@ -38,8 +39,9 @@ composition `gmwFotProtocol` under `UC.composeMulti`.
      `{.const, .not, .and, .or}` (`Boolean.signature`) rather than `{XOR, AND}`, handling `.or` via
      `a ∨ b = a ⊕ b ⊕ (a ∧ b)` over GF(2).
   2. **2-OT multiplication gadget and role assignment:** Construction 7.3.7 of [Goldreich2004]
-     (§7.3.3, pp. 643–644) evaluates each two-party AND gate using one 1-out-of-4 OT, formalized in
-     `CslibFrontier/Crypto/Protocols/MPC/SharedMul.lean` (`twoPartyMulProtocol`). To run directly
+     (§7.3.3, pp. 643–644; locator not verified) evaluates each two-party AND gate using one
+     1-out-of-4 OT, formalized in `CslibFrontier/Crypto/Protocols/MPC/SharedMul.lean`
+     (`twoPartyMulProtocol`). To run directly
      against `UC.fot Bool`, each `.and` and `.or` gate here uses **two** 1-out-of-2 bit-OT calls on
      the cross terms `a₀ ∧ b₁` and `a₁ ∧ b₀`, following [BonehShoup2023] (v0.6, Exercises 23.4–23.5,
      pp. 1093–1094). The `.and` branch of `mulShare0` / `mulShare1` is the `q = 2` case of

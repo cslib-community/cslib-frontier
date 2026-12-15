@@ -7,9 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceCountCertificate
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkCorrect
-import CslibFrontier.Computability.PolyTime.BooleanAnalysis.SparsePolyCounter
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkSize
+public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.IncidenceBranching
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceCountCertificate
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkCorrect
+import CslibFrontier.Computability.PolyTime.BooleanAnalysis.SparsePolyCounter.Core
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Envelope

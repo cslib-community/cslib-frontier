@@ -360,7 +360,7 @@ theorem unsatVal_compose_eq (hreal : impl.Realizes T) [Fintype R] [Fintype Q] [N
 /-- Full executable composition preserves satisfiability. -/
 theorem satisfiable_compose_iff (hreal : impl.Realizes T)
     [Fintype R] [Finite Q] [Nonempty R] [Nonempty Q]
-    [Nonempty α] [Nonempty Γ] [BEq Γ] [LawfulBEq Γ]
+    [Nonempty Γ] [BEq Γ] [LawfulBEq Γ]
     (hcomplete : T.IsComplete) {decode : (I → Γ) → α} {δ : ℝ}
     (hsound : T.Sound decode δ) (hδ : 0 < δ) (number : ComposeSlot I P R ≃ Fin width)
     (coins : List R) (queries : List Q) (g : Graph (α → α → Bool))
@@ -402,7 +402,7 @@ theorem unsatVal_composeTabulated_eq (hreal : impl.Realizes T) [Fintype R] [Fint
 /-- Tabulated full composition preserves satisfiability. -/
 theorem satisfiable_composeTabulated_iff (hreal : impl.Realizes T)
     [Fintype R] [Finite Q] [Nonempty R] [Nonempty Q]
-    [Nonempty α] [Nonempty Γ] [BEq Γ] [LawfulBEq Γ]
+    [Nonempty Γ] [BEq Γ] [LawfulBEq Γ]
     (hcomplete : T.IsComplete) {decode : (I → Γ) → α} {δ : ℝ}
     (hsound : T.Sound decode δ) (hδ : 0 < δ) (number : ComposeSlot I P R ≃ Fin width)
     (coins : List R) (queries : List Q) (g : Graph (α → α → Bool))

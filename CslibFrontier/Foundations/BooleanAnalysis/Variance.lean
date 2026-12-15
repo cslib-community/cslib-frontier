@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.Data.Finset.Variance
+import CslibFrontier.Foundations.Data.Hamming
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Linarith
 
@@ -75,6 +76,13 @@ to the constant `false`, whose sign is `1`. -/
 theorem expect_signVal (f : (ι → Bool) → Bool) :
     𝔼 x, signVal (f x) = 1 - 2 * hammingDist f (fun _ => false) / 2 ^ Fintype.card ι := by
   simpa using expect_signVal_mul_signVal f fun _ => false
+
+/-- The relative Hamming distance between two Boolean functions on the cube is the uniform
+expectation of their disagreement indicator. -/
+theorem hammingDist_div_two_pow_eq_expect (f g : (ι → Bool) → Bool) :
+    (hammingDist f g : ℝ) / 2 ^ Fintype.card ι = 𝔼 x, if f x ≠ g x then (1 : ℝ) else 0 := by
+  simpa only [Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat] using
+    hammingDist_div_eq_expect (𝕜 := ℝ) f g
 
 /-- The relative Hamming distances from a Boolean function to the two constants sum to one. -/
 theorem hammingDist_false_div_add_hammingDist_true_div (f : (ι → Bool) → Bool) :

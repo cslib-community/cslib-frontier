@@ -104,7 +104,7 @@ public section
 
 namespace Cslib.Crypto.RLWE.TFHE
 
-open Cslib Cslib.Crypto.RLWE
+open Cslib Cslib.Negacyclic Cslib.Crypto.RLWE
 open scoped BigOperators _root_.Matrix
 
 /-! ### 1. Negacyclic LUT Test Polynomial -/

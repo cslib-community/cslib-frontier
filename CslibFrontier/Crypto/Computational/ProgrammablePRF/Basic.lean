@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.TwoStage
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Probability.BitString.List
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Programmable PRFs and functional programming privacy
@@ -42,7 +43,9 @@ Eurocrypt 2025), stated for uniform strict-PPT adversaries on bit words.
 * `Cslib.Crypto.FunctionFamily.RandomToRandom`: δ-random-to-random families (Definition 4.1), in
   the chosen-member form.
 * `Cslib.Crypto.xorFamily`: the XOR family `f_Δ(v) = v ⊕ Δ` of Definition 4.2, indexed by `Δ`;
-  it preserves length (`xorFamily_preservesLength`) and is `0`-random-to-random.
+  it is a family of PPT functions when `outLen` is computable in polynomial time
+  (`xorFamily_isPPT`), preserves length (`xorFamily_preservesLength`) and is
+  `0`-random-to-random (`xorFamily_randomToRandom`).
 * `Cslib.Crypto.ProgrammablePRF.FunctionalProgPrivate`: functional programming privacy
   (Definition 4.2 and Figure 1) with a total error `ε`; the paper's δ-privacy with respect to a
   δ′-random-to-random family is the case `ε = δ + δ′`. The adversary receives `Prog`'s output,
@@ -272,6 +275,13 @@ end FunctionFamily
 def xorFamily (outLen : ℕ → ℕ) : FunctionFamily (List Bool) where
   apply n Δ v := pure (BitString.listXor (outLen n) [v, Δ])
 
+/-- The XOR family is a family of PPT functions ([GhoshalZhouShiPeng2025], Definition 4.2) when its
+width is computable in polynomial time from the unary security parameter: one strict-PPT machine
+evaluates every member `f_Δ` from its index `Δ`. -/
+theorem xorFamily_isPPT {outLen : ℕ → ℕ} (houtLen : ComputableInPolyTime outLen encUnary encUnary) :
+    (xorFamily outLen).IsPPT encBits := by
+  realize_ppt [FunctionFamily.IsPPT, xorFamily]
+
 /-- Every member of the XOR family returns `outLen n` bits. -/
 theorem xorFamily_preservesLength (outLen : ℕ → ℕ) : (xorFamily outLen).PreservesLength outLen := by
   intro n Δ v _ w hw
@@ -333,13 +343,14 @@ noncomputable def progPrivIdealGame {σ : Type} (P : ProgrammablePRF MasterKey P
   else
     pure false
 
-/-- **The distinguishing bound of functional programming privacy for a given sampler `sim`**:
-every uniform strict-PPT two-stage adversary, which chooses a point and a member of `F` and then
-receives a programmed key, distinguishes `progPrivRealGame` from `progPrivIdealGame sim` with
-advantage at most `ε n` plus a negligible function. It says nothing about the cost of `sim`;
-functional programming privacy (`FunctionalProgPrivate`) also asks `sim` to be strict PPT, so a
-result stated with this predicate for a named simulator claims privacy only together with a
-strict-PPT certificate for that simulator. -/
+/-- **The distinguishing bound of functional programming privacy for a given sampler `sim`**
+([GhoshalZhouShiPeng2025], Definition 4.2 and Figure 1, without the requirement that the
+simulator be PPT): every uniform strict-PPT two-stage adversary, which chooses a point and a
+member of `F` and then receives a programmed key, distinguishes `progPrivRealGame` from
+`progPrivIdealGame sim` with advantage at most `ε n` plus a negligible function. It says nothing
+about the cost of `sim`; functional programming privacy (`FunctionalProgPrivate`) also asks `sim`
+to be strict PPT, so a result stated with this predicate for a named simulator claims privacy
+only together with a strict-PPT certificate for that simulator. -/
 def FunctionalProgPrivateWith (encProgKey : ProgKey ↪ List Bool)
     (P : ProgrammablePRF MasterKey ProgKey) (encIndex : Index ↪ List Bool)
     (F : FunctionFamily Index) (sim : ℕ → ProbComp ProgKey) (ε : ℕ → ℝ≥0) : Prop :=

@@ -100,7 +100,7 @@ variable {α : Type}
 /-- Problems decided by strict oracle-PPT interactive proof verifiers making at most
 `q (enc a).length` queries to the prover on each instance `a`. -/
 @[expose] def IPPolyQueryBounded (enc : α ↪ List Bool) (q : ℕ → ℕ) : Set (Set α) :=
-  {A | ∃ verifier : α → WordOracleComp Unit Bool,
+  {A | ∃ verifier : α → FunctionOracleComp Unit Bool,
     IsOraclePPTOn enc encBool verifier ∧
       (∀ a, (verifier a).IsQueryBounded (q (enc a).length)) ∧
       IsInteractiveProof verifier A (2 / 3) (1 / 3)}
@@ -448,7 +448,7 @@ private theorem after_eq_liftBind_of_outcome_ask {p : WordQueryComp Unit Bool}
 /-- If a machine-realized oracle verifier has query budget `D`, its fixed-coin family has
 `rounds` bounded by `D`. -/
 private theorem isBounded_coinFamily_of_isQueryBounded {k : ℕ} {Control : Type}
-    (MUnit : Turing.MultiTapePTM k Bool Control Unit) {V : WordOracleComp Unit Bool} {t : ℕ}
+    (MUnit : Turing.MultiTapePTM k Bool Control Unit) {V : FunctionOracleComp Unit Bool} {t : ℕ}
     {x : List Bool} {D : ℕ}
     (hbound : V.IsQueryBounded D)
     (hreal : ∀ (State : Type) (oracle : Unit × List Bool → StateT State PMF (List Bool))
@@ -934,7 +934,7 @@ private theorem le_one_div_three_iff_nat {m k : ℕ} :
     ENNReal.natCast_div_le_natCast_div_iff hk three_ne_zero (a := m) (c := 1)
 
 private theorem sim_verifier_bounds {enc : α ↪ List Bool} {A : Set α}
-    {verifier : α → WordOracleComp Unit Bool} {q : ℕ → ℕ}
+    {verifier : α → FunctionOracleComp Unit Bool} {q : ℕ → ℕ}
     (hV : IsOraclePPTOn enc encBool verifier)
     (hq : ∀ a, (verifier a).IsQueryBounded (q (enc a).length))
     (hproof : IsInteractiveProof verifier A (2 / 3) (1 / 3)) :
@@ -1034,7 +1034,7 @@ section SimOracle
 
 private noncomputable def oracleStep (enc : α ↪ List Bool) (g : ℕ → GameShape)
     (msg : α × List Bool × ℕ × List Bool → List Bool)
-    (ac : α × List Bool) (st : SimState) : WordOracleComp Unit SimState :=
+    (ac : α × List Bool) (st : SimState) : FunctionOracleComp Unit SimState :=
   let n := (enc ac.1).length
   let nv := ((g n).getD st.round (.verifier, 0)).2
   let np := ((g n).getD (st.round + 1) (.prover, 0)).2
@@ -1044,7 +1044,7 @@ private noncomputable def oracleStep (enc : α ↪ List Bool) (g : ℕ → GameS
 
 private noncomputable def oracleVerifier (enc : α ↪ List Bool) (g : ℕ → GameShape)
     (ρ q : ℕ → ℕ) (msg : α × List Bool × ℕ × List Bool → List Bool)
-    (dec : α × List Bool × List Bool → Bool) (a : α) : WordOracleComp Unit Bool := do
+    (dec : α × List Bool × List Bool → Bool) (a : α) : FunctionOracleComp Unit Bool := do
   let c ← ProbOracleComp.sample (BitString.sampleList (ρ (enc a).length))
   let st ← OracleComp.iterate (q (enc a).length) (oracleStep enc g msg (a, c)) (SimState.mk 0 [])
   pure (dec (a, c, st.transcript))
@@ -1163,7 +1163,8 @@ private theorem isOraclePPTOn_oracleVerifier {enc : α ↪ List Bool}
         (encSimState_transcript_polyTime (.snd _ _))))).isOraclePPTOn (Operation := Unit)
   exact hsample.bind_with (hiter.1.bind_with hdecPPT)
 
-private theorem acceptProb_sample_uniformList {k : ℕ} (next : List Bool → WordOracleComp Unit Bool)
+private theorem acceptProb_sample_uniformList {k : ℕ}
+    (next : List Bool → FunctionOracleComp Unit Bool)
     (P : Prover Unit) :
     acceptProb (ProbOracleComp.sample (BitString.sampleList k) >>= next) P =
       (2 ^ k : ENNReal)⁻¹ * ∑ c : BitString k, acceptProb (next (List.ofFn c)) P := by

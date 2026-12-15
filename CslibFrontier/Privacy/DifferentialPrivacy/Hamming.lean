@@ -86,15 +86,18 @@ theorem hammingAdjacent_update [DecidableEq ι] (x : ι → X) (i : ι) (a : X) 
   · exact hk (Function.update_of_ne (Ne.symm hne) _ _).symm
   · exact hj (Function.update_of_ne hji _ _).symm
 
+/-- Two Hamming-adjacent datasets agree on every coordinate other than one where they differ. -/
+theorem HammingAdjacent.eq_of_ne {x y : ι → X} (h : HammingAdjacent x y) {i j : ι}
+    (hi : x i ≠ y i) (hji : j ≠ i) : x j = y j :=
+  by_contra fun hj => hji (h hj hi)
+
 /-- A Hamming-adjacent dataset is obtained by changing any row in which it differs. -/
 theorem HammingAdjacent.eq_update [DecidableEq ι] {x y : ι → X} (h : HammingAdjacent x y)
     {i : ι} (hi : x i ≠ y i) : y = Function.update x i (y i) := by
   funext j
   rcases eq_or_ne j i with rfl | hji
   · simp
-  · rw [Function.update_of_ne hji]
-    by_contra hj
-    exact hji (h (Ne.symm hj) hi)
+  · rw [Function.update_of_ne hji, (h.eq_of_ne hi hji).symm]
 
 /-- A pair at Hamming distance at most `k + 1` passes through a dataset at distance at most `k`
 from the first and adjacent to the second. -/
@@ -128,39 +131,25 @@ variable {R : Type v} {ι X : Type*} [Fintype ι] [DecidableEq X] {M : (ι → X
 `(k ε, ∑ i < k, exp (i ε) · δ)`-private for datasets at Hamming distance at most `k`. -/
 theorem hammingDist_le (h : DifferentiallyPrivate HammingAdjacent M ε δ) (k : ℕ) :
     DifferentiallyPrivate (fun x y => hammingDist x y ≤ k) M (k * ε)
-      (∑ i ∈ Finset.range k, ENNReal.ofReal (Real.exp (i * ε)) * δ) := by
-  induction k with
-  | zero =>
-    rintro x y hxy S
-    obtain rfl := hammingDist_eq_zero.mp (Nat.le_zero.mp hxy)
-    simp
-  | succ k ih =>
-    convert ((ih.trans h).mono_adj fun _ _ => exists_hammingDist_le_and_hammingAdjacent) using 1
-    · push_cast
-      ring
-    · rw [Finset.sum_range_succ]
+      (∑ i ∈ Finset.range k, ENNReal.ofReal (Real.exp (i * ε)) * δ) :=
+  h.dist_le (fun _ _ hxy => hammingDist_eq_zero.mp hxy)
+    (fun _ _ _ hxy => exists_hammingDist_le_and_hammingAdjacent hxy) k
 
 /-- Group privacy for pure privacy: an `(ε, 0)`-private mechanism for Hamming adjacency is
 `(k ε, 0)`-private for datasets at Hamming distance at most `k` (the Hamming-distance form of
 [DworkRoth2014, Theorem 2.2]). -/
 theorem hammingDist_le_of_pure (h : DifferentiallyPrivate HammingAdjacent M ε 0) (k : ℕ) :
-    DifferentiallyPrivate (fun x y => hammingDist x y ≤ k) M (k * ε) 0 := by
-  simpa using h.hammingDist_le k
+    DifferentiallyPrivate (fun x y => hammingDist x y ≤ k) M (k * ε) 0 :=
+  h.dist_le_of_pure (fun _ _ hxy => hammingDist_eq_zero.mp hxy)
+    (fun _ _ _ hxy => exists_hammingDist_le_and_hammingAdjacent hxy) k
 
 /-- Group privacy with the additive term `k exp ((k - 1) ε) δ` of the footnote to
 [DworkRoth2014, Theorem 2.2], for `0 ≤ ε`. -/
 theorem hammingDist_le' (h : DifferentiallyPrivate HammingAdjacent M ε δ) (hε : 0 ≤ ε) (k : ℕ) :
     DifferentiallyPrivate (fun x y => hammingDist x y ≤ k) M (k * ε)
-      (k * ENNReal.ofReal (Real.exp ((k - 1 : ℕ) * ε)) * δ) := by
-  refine (h.hammingDist_le k).mono le_rfl ?_
-  calc ∑ i ∈ Finset.range k, ENNReal.ofReal (Real.exp (i * ε)) * δ
-      ≤ ∑ _i ∈ Finset.range k, ENNReal.ofReal (Real.exp ((k - 1 : ℕ) * ε)) * δ := by
-        refine Finset.sum_le_sum fun i hi => ?_
-        have hi' : i ≤ k - 1 := by
-          have := Finset.mem_range.mp hi; omega
-        gcongr
-    _ = k * ENNReal.ofReal (Real.exp ((k - 1 : ℕ) * ε)) * δ := by
-        rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_assoc]
+      (k * ENNReal.ofReal (Real.exp ((k - 1 : ℕ) * ε)) * δ) :=
+  h.dist_le' (fun _ _ hxy => hammingDist_eq_zero.mp hxy)
+    (fun _ _ _ hxy => exists_hammingDist_le_and_hammingAdjacent hxy) hε k
 
 end DifferentiallyPrivate
 
@@ -179,7 +168,7 @@ theorem DifferentiallyPrivate.pi {ι X Y : Type*} [Fintype ι] [Finite Y]
     exact le_mul_of_one_le_left zero_le (ENNReal.one_le_ofReal.mpr (Real.one_le_exp hε))
   obtain ⟨i, hi⟩ := Function.ne_iff.mp hxy'
   have hrest : ∀ j ∈ Finset.univ.erase i, M j (x j) (r j) = M j (y j) (r j) := fun j hj => by
-    rw [Classical.not_not.mp fun hne => Finset.ne_of_mem_erase hj (hxy hne hi)]
+    rw [hxy.eq_of_ne hi (Finset.ne_of_mem_erase hj)]
   rw [← Finset.mul_prod_erase _ _ (Finset.mem_univ i),
     ← Finset.mul_prod_erase _ _ (Finset.mem_univ i), Finset.prod_congr rfl hrest, ← mul_assoc]
   gcongr

@@ -254,10 +254,9 @@ theorem tsum_mul_probeExcess_le {U V w n_max base : ℕ} (hnU : n_max ≤ U)
     (hseed : ∀ θ, (ν.map Prod.fst) θ ≤ 1 * (PMF.uniformOfFintype (QuotHashSeed U n_max)) θ)
     (hsupp : ∀ p ∈ ν.support, Rep U V w n_max base p.1 s_abs p.2) :
     (∑' p,
-      let ((α, β), _) := p
       ν p *
         ((8 * opFactor) *
-          probeExcess n_max (qStage1 U n_max α) (polyStage2 U n_max) β
+          probeExcess n_max (qStage1 U n_max p.1.top) (polyStage2 U n_max) p.1.bot
             (Dictionary.dom s_abs) u : ℕ)) ≤
       (40 * opFactor : ℝ≥0∞) := by
   obtain ⟨p₀, hp₀⟩ := ν.support_nonempty
@@ -270,7 +269,7 @@ theorem tsum_mul_probeExcess_le {U V w n_max base : ℕ} (hnU : n_max ≤ U)
     · exact hb₀.hslot.single_valid hb_z
     · exact hb₀.hslot.multi_total_le (Nat.pos_of_ne_zero hb_z)
   let E (θ : QuotHashSeed U n_max) : ℝ≥0∞ :=
-    (probeExcess n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+    (probeExcess n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
       (Dictionary.dom s_abs) u : ℝ≥0∞)
   calc _ = ∑' p, ν p * ((8 * opFactor : ℝ≥0∞) * E p.1) := tsum_congr fun _ => by push_cast; rfl
     _ = (8 * opFactor : ℝ≥0∞) * ∑' θ, (ν.map Prod.fst) θ * E θ := by
@@ -476,7 +475,7 @@ private theorem impl_step_exec {U V w n_max base : ℕ}
             ((potential U V w n_max base p.1 p.2 : ℝ≥0∞) +
               (273 * opFactor + 284725 : ℝ≥0∞) +
               ((8 * opFactor) *
-                probeExcess n_max (qStage1 U n_max p.1.1) (polyStage2 U n_max) p.1.2
+                probeExcess n_max (qStage1 U n_max p.1.top) (polyStage2 U n_max) p.1.bot
                   (Dictionary.dom s) (opKey o) : ℕ)) := by
       refine Cslib.Probability.PMF.tsum_mul_mono_support ν fun p hp => ?_
       have hspec := Classical.choose_spec (Classical.choose_spec
@@ -491,13 +490,13 @@ private theorem impl_step_exec {U V w n_max base : ℕ}
           ((potential U V w n_max base p.1 p.2 : ℝ≥0∞) +
             (273 * opFactor + 284725 : ℝ≥0∞) +
             ((8 * opFactor) *
-              probeExcess n_max (qStage1 U n_max p.1.1) (polyStage2 U n_max) p.1.2
+              probeExcess n_max (qStage1 U n_max p.1.top) (polyStage2 U n_max) p.1.bot
                 (Dictionary.dom s) (opKey o) : ℕ))) =
           (∑' p, ν p * (potential U V w n_max base p.1 p.2 : ℝ≥0∞)) +
             (273 * opFactor + 284725 : ℝ≥0∞) +
             ∑' p, ν p *
               ((8 * opFactor) *
-                probeExcess n_max (qStage1 U n_max p.1.1) (polyStage2 U n_max) p.1.2
+                probeExcess n_max (qStage1 U n_max p.1.top) (polyStage2 U n_max) p.1.bot
                   (Dictionary.dom s) (opKey o) : ℕ) := by
       simp only [mul_add, tsum_add, Cslib.Probability.PMF.tsum_mul_const]
     have hch_eq :

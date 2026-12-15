@@ -7,7 +7,7 @@ Authors: Jesse Alama
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.Foundations.Data.List.SortedAssoc.Update
+public import CslibFrontier.Foundations.Data.List.SortedAssoc
 
 /-!
 # Sorted association list update examples

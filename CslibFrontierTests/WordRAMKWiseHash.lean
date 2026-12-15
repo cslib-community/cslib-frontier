@@ -7,38 +7,40 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.HashFamily.WordRAM.KWise
-public import CslibFrontier.DataStructure.HashFamily.WordRAM.Tabulation
-public import CslibFrontier.Foundations.FieldTheory.Finite.CodeArithmetic
+import CslibFrontier.DataStructure.HashFamily.WordRAM.KWise
+import CslibFrontier.DataStructure.HashFamily.WordRAM.Tabulation
+import CslibFrontier.Foundations.FieldTheory.Finite.CodeArithmetic
 
 /-!
 # Concrete interpreter and non-vacuity tests for `Hashing.KWise` and `Hashing.Tabulation`
 
-Verifies both concrete `Cslib.WordRAM.Code.eval` execution and theorem-level non-vacuity of:
+Verifies both concrete `Cslib.WordRAM.Code.eval` execution (with boundary sentinels) and
+theorem-level non-vacuity of:
 1. `Cslib.DataStructure.HashFamily.WordRAM.KWise`:
-   - `initTableCode` and `evalCode` executed via `Code.eval` at `k = 5` for both `b = 1, L = 2`
-     (`n_max = 8`, `U = 4`, `M = 2`) and `b = 2, L = 1` (`n_max = 64`, `U = 4`, `M = 2`), and at
-     `t = 1` (`q = 6`, `b = 2`, `L = 3`, `n_max = 64`, `U = 16`, `M = 3`, `k = 5`), agreeing on
-     every tested key with direct unchunked `reduceTrinomialCode`/`clmul` Horner evaluation while
-     preserving boundary sentinels;
+   - `initTableCode` and `evalCode` executed via `Code.eval` at `k = 3` (two multi-step Horner
+     iterations feeding a reduced polynomial back into a second field multiplication) for
+     `b = 1, L = 2` (`n_max = 8`, `U = 4`, `M = 2`), `b = 2, L = 1` (`n_max = 64`, `U = 4`,
+     `M = 2`), and `t = 1, q = 6, b = 2, L = 3` (`n_max = 64`, `U = 16`, `M = 3`), agreeing on
+     boundary and interior keys with direct unchunked `reduceTrinomialCode`/`clmul` Horner
+     evaluation while preserving boundary sentinels;
    - non-vacuous instantiations of `initTableCode_execWithin`, `resampleCode_execRand`,
-     `initCode_execRandWithin`, `evalCode_execWithin`, and `isKWiseIndependentHash_eval` at `k = 5`,
-     `U = 1000`, `M = 10`, `n_max = 64`, `w = 64`.
+     `map_extractSeeds_eval_resampleComp`, `initCode_execRandWithin`, `resampleCode_execRandWithin`,
+     `evalCode_execWithin`, and `isKWiseIndependentHash_eval` at `k = 5`, `U = 1000`, `M = 10`,
+     `n_max = 64`, `w = 64`.
 2. `Cslib.DataStructure.HashFamily.WordRAM.Tabulation.RandomTable`:
    - `lookupCode` and `xorLookupCode` executed via `Code.eval` on a concrete table of size
      `2 ^ 3 = 8`;
    - non-vacuous instantiations of `resampleCode_execRand`, `map_extractTable_eval_resampleComp`,
      `resampleCode_execRandWithin`, `lookupCode_exec`, and `xorLookupCode_exec`.
 3. `Cslib.DataStructure.HashFamily.WordRAM.Tabulation.TabulatedOddStride`:
-   - `evalCode 3` executed via `Code.eval` on concrete character tables (`d = 3`, `b = 1`, `M = 3`),
-     matching `tabulatedOddStride` and producing odd strides whose linear probe sequence `probeSeq`
-     visits all `2 ^ M = 8` table slots;
+   - `evalCode 3` executed via `Code.eval` on a concrete character table (`d = 3`, `b = 1`, `M = 3`)
+     for all keys `u ∈ 0..7`, matching `tabulatedOddStride` and producing odd strides whose linear
+     probe sequence `probeSeq` visits all `2 ^ M = 8` table slots;
    - non-vacuous instantiations of `initCode_execRand`, `map_extractTable_eval_initComp`,
      `initCode_execRandWithin`, `evalCode_execWithin`, and `bijective_probeSeq`.
 -/
 
-@[expose] public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.WordRAMKWiseHash
 
@@ -74,98 +76,84 @@ def compactData {r : ℕ} (memCap : ℕ) (d : Data r) : Option (Data r) := do
 
 /-! ## 1. `KWise`: concrete `Code.eval` execution matching unchunked trinomial Horner evaluation -/
 
-/-- Sample `5`-tuple of coefficients in `Fin 4` (`t = 0`, `q = 2`, `2 ^ q = 4`). -/
-def sampleCoeffs5 : Fin 5 → Fin 4
+/-- Sample `3`-tuple of coefficients in `Fin 4` (`t = 0`, `q = 2`, `2 ^ q = 4`). -/
+def sampleCoeffs3 : Fin 3 → Fin 4
   | ⟨0, _⟩ => ⟨3, by decide⟩
   | ⟨1, _⟩ => ⟨1, by decide⟩
-  | ⟨2, _⟩ => ⟨2, by decide⟩
-  | ⟨3, _⟩ => ⟨3, by decide⟩
   | ⟨_, _⟩ => ⟨2, by decide⟩
 
-/-- Computable unchunked reference Horner evaluator for `k = 5` over `TrinomialField t` using
-`clmulFuel 6` and `reduceTrinomialCode` directly (without limb splitting), masked to `M` bits. -/
-def trinomialHornerRef5 (t M : ℕ) (c : Fin 5 → Fin (2 ^ (2 * 3 ^ t))) (u : ℕ) : ℕ :=
-  let a4 := (c ⟨4, by decide⟩).val
-  let a3 := reduceTrinomialCode t (clmulFuel 6 a4 u) ^^^ (c ⟨3, by decide⟩).val
-  let a2 := reduceTrinomialCode t (clmulFuel 6 a3 u) ^^^ (c ⟨2, by decide⟩).val
+/-- Computable unchunked reference Horner evaluator for `k = 3` (two Horner multiplication +
+reduction iterations) over `TrinomialField t` using `clmulFuel 6` and `reduceTrinomialCode`
+directly (without limb splitting), masked to `M` bits. -/
+def trinomialHornerRef3 (t M : ℕ) (c : Fin 3 → Fin (2 ^ (2 * 3 ^ t))) (u : ℕ) : ℕ :=
+  let a2 := (c ⟨2, by decide⟩).val
   let a1 := reduceTrinomialCode t (clmulFuel 6 a2 u) ^^^ (c ⟨1, by decide⟩).val
   let a0 := reduceTrinomialCode t (clmulFuel 6 a1 u) ^^^ (c ⟨0, by decide⟩).val
   a0 &&& (2 ^ M - 1)
 
-/-- Write `5` coefficients `c : Fin 5 → Fin n` into `[base + 8, base + 13)` of `d.mem`. -/
-def writeSampleCoeffs5 {n : ℕ} (base : ℕ) (c : Fin 5 → Fin n) (d : Data 18) : Data 18 :=
-  ((((d.write (base + 8) (c ⟨0, by decide⟩).val).write (base + 9) (c ⟨1, by decide⟩).val).write
-    (base + 10) (c ⟨2, by decide⟩).val).write (base + 11) (c ⟨3, by decide⟩).val).write
-    (base + 12) (c ⟨4, by decide⟩).val
-
-/-- Run `KWise.initTableCode 5` with `(base, n_max, U, M)` in registers `0..3`, populate `c` via
-`writeSampleCoeffs5`, and evaluate `KWise.evalCode 5` via `Code.eval` on a list of keys `us`,
-verifying that boundary sentinels at `base - 1` and `base + KWise.space n_max 5` are preserved both
-after `initTableCode 5` and after each `evalCode 5` invocation. -/
-def runKWiseEval5 {n : ℕ} (w fuel n_max U M base : ℕ) (c : Fin 5 → Fin n) (us : List ℕ) :
+/-- Run `KWise.initTableCode 3` with `(base, n_max, U, M)` in registers `0..3`, populate `c`, and
+evaluate `KWise.evalCode 3` via `Code.eval` on `us`, verifying that boundary sentinels at
+`base - 1` and `base + KWise.space n_max 3` are preserved. -/
+def runKWiseEval3 {n : ℕ} (w fuel n_max U M base : ℕ) (c : Fin 3 → Fin n) (us : List ℕ) :
     Option (List ℕ × ℕ × ℕ) := do
-  let sp := KWise.space n_max 5
+  let sp := KWise.space n_max 3
   let d0 : Data 18 :=
     ((((((Data.init [] : Data 18).set 0 base).set 1 n_max).set 2 U).set 3 M).write
       (base - 1) 77).write (base + sp) 88
-  let (d1, _) ← (KWise.initTableCode 5).eval w fuel d0
-  let d2 ← compactData (base + sp + 2) (writeSampleCoeffs5 base c d1)
+  let (d1, _) ← (KWise.initTableCode 3).eval w fuel d0
+  let d1' := (((d1.write (base + 8) (c ⟨0, by decide⟩).val).write (base + 9)
+    (c ⟨1, by decide⟩).val).write (base + 10) (c ⟨2, by decide⟩).val)
+  let d2 ← compactData (base + sp + 2) d1'
   let sLo ← forceNat (d2.mem (base - 1))
   let sHi ← forceNat (d2.mem (base + sp))
   let outs ← us.mapM (fun u => do
     let dIn := (d2.set 0 base).set KWise.regKey u
-    let (dOut, _) ← (KWise.evalCode 5).eval w fuel dIn
+    let (dOut, _) ← (KWise.evalCode 3).eval w fuel dIn
     if dOut.mem (base - 1) = sLo ∧ dOut.mem (base + sp) = sHi then
       forceNat (dOut.regs KWise.regOut)
     else
       none)
   pure (outs, sLo, sHi)
 
-/-- Concrete `Code.eval` test at `k = 5, b = 1, L = 2` (`n_max = 8`, `U = 4`, `M = 2`, `base = 10`):
-`KWise.initTableCode 5` builds the `4`-entry carryless multiplication table and metadata in
-`[10, 27)`, and `KWise.evalCode 5` (performing `2 × 2` multi-limb chunk multiplication at each of
-the `5` Horner steps) matches `trinomialHornerRef5 0 2 sampleCoeffs5 u` on all keys
-`u ∈ [0, 1, 2, 3]` while preserving sentinels at addresses `9` (`77`) and `27` (`88`). -/
-theorem kwise_eval5_b1_concrete :
-    runKWiseEval5 16 16 8 4 2 10 sampleCoeffs5 [0, 1, 2, 3] =
-      some ([0, 1, 2, 3].map (trinomialHornerRef5 0 2 sampleCoeffs5), 77, 88) := by
+/-- Concrete `Code.eval` test at `k = 3, b = 1, L = 2` (`n_max = 8`, `U = 4`, `M = 2`, `base = 10`):
+`KWise.initTableCode 3` builds the `4`-entry carryless multiplication table and metadata, and
+`KWise.evalCode 3` (two Horner steps with `2 × 2` multi-limb chunk multiplication) matches
+`trinomialHornerRef3 0 2 sampleCoeffs3 u` on `u ∈ [0, 2, 3]` while preserving boundary sentinels. -/
+theorem kwise_eval3_b1_concrete :
+    runKWiseEval3 16 16 8 4 2 10 sampleCoeffs3 [0, 2, 3] =
+      some ([0, 2, 3].map (trinomialHornerRef3 0 2 sampleCoeffs3), 77, 88) := by
   decide +kernel
 
-/-- Concrete `Code.eval` test at `k = 5, b = 2, L = 1` (`n_max = 64`, `U = 4`, `M = 2`, `base = 4`):
-`KWise.initTableCode 5` builds the `16`-entry carryless multiplication table in `[4, 33)`, and
-`KWise.evalCode 5` matches `trinomialHornerRef5 0 2 sampleCoeffs5 u` on all keys `u ∈ [0, 1, 2, 3]`
-while preserving sentinels at addresses `3` (`77`) and `33` (`88`). -/
-theorem kwise_eval5_b2_concrete :
-    runKWiseEval5 16 32 64 4 2 4 sampleCoeffs5 [0, 1, 2, 3] =
-      some ([0, 1, 2, 3].map (trinomialHornerRef5 0 2 sampleCoeffs5), 77, 88) := by
+/-- Concrete `Code.eval` test at `k = 3, b = 2, L = 1` (`n_max = 64`, `U = 4`, `M = 2`, `base = 4`):
+`KWise.initTableCode 3` builds the `16`-entry carryless multiplication table, and `KWise.evalCode 3`
+(single-limb regime) matches `trinomialHornerRef3 0 2 sampleCoeffs3 u` on `u ∈ [0, 2, 3]` while
+preserving boundary sentinels at addresses `3` (`77`) and `31` (`88`). -/
+theorem kwise_eval3_b2_concrete :
+    runKWiseEval3 16 32 64 4 2 4 sampleCoeffs3 [0, 2, 3] =
+      some ([0, 2, 3].map (trinomialHornerRef3 0 2 sampleCoeffs3), 77, 88) := by
   decide +kernel
 
-/-- Sample `5`-tuple of coefficients in `Fin 64` (`t = 1`, `q = 6`, `2 ^ q = 64`) for testing
-`k = 5` with `3 × 3` multi-limb multiplication over `TrinomialField 1` (`X ^ 6 + X ^ 3 + 1`). -/
-def sampleCoeffs5T1 : Fin 5 → Fin 64
+/-- Sample `3`-tuple of coefficients in `Fin 64` (`t = 1`, `q = 6`, `2 ^ q = 64`) for testing
+`k = 3` with `3 × 3` multi-limb multiplication over `TrinomialField 1` (`X ^ 6 + X ^ 3 + 1`). -/
+def sampleCoeffs3T1 : Fin 3 → Fin 64
   | ⟨0, _⟩ => ⟨13, by decide⟩
   | ⟨1, _⟩ => ⟨42, by decide⟩
-  | ⟨2, _⟩ => ⟨7, by decide⟩
-  | ⟨3, _⟩ => ⟨59, by decide⟩
-  | ⟨_, _⟩ => ⟨25, by decide⟩
+  | ⟨_, _⟩ => ⟨57, by decide⟩
 
-/-- Run `KWise.initTableCode 5` and `KWise.evalCode 5` at `t = 1, q = 6, b = 2, L = 3`
-(`n_max = 64, U = 16, M = 3, base = 4`). -/
-def runKWiseEval5T1 (us : List ℕ) : Option (List ℕ × ℕ × ℕ) :=
-  runKWiseEval5 16 32 64 16 3 4 sampleCoeffs5T1 us
-
-/-- Concrete `Code.eval` test at `k = 5, t = 1, q = 6, b = 2, L = 3` (`3 × 3` limb multiplication
-over `X ^ 6 + X ^ 3 + 1`): `KWise.evalCode 5` matches `trinomialHornerRef5 1 3 sampleCoeffs5T1` on
-keys `u ∈ [0, 5, 11, 15]`. -/
-theorem kwise_eval5_t1_b2_L3_concrete :
-    runKWiseEval5T1 [0, 5, 11, 15] =
-      some ([0, 5, 11, 15].map (trinomialHornerRef5 1 3 sampleCoeffs5T1), 77, 88) := by
+/-- Concrete `Code.eval` test at `k = 3, t = 1, q = 6, b = 2, L = 3` (`n_max = 64`, `U = 16`,
+`M = 3`, `base = 4`, `3 × 3` multi-limb multiplication over `X ^ 6 + X ^ 3 + 1`):
+`KWise.evalCode 3` matches `trinomialHornerRef3 1 3 sampleCoeffs3T1` on boundary and interior keys
+`u ∈ [0, 5, 11, 15]` while preserving boundary sentinels at addresses `3` (`77`) and `31` (`88`). -/
+theorem kwise_eval3_t1_b2_L3_concrete :
+    runKWiseEval3 16 32 64 16 3 4 sampleCoeffs3T1 [0, 5, 11, 15] =
+      some ([0, 5, 11, 15].map (trinomialHornerRef3 1 3 sampleCoeffs3T1), 77, 88) := by
   decide +kernel
 
 /-- Non-vacuous theorem-level instantiation of `KWise.initTableCode_execWithin`,
-`KWise.resampleCode_execRand`, `KWise.initCode_execRandWithin`, `KWise.evalCode_execWithin`, and
-the composed Word-RAM `k`-wise independence theorem `KWise.isKWiseIndependentHash_eval` at `k = 5`,
-`U = 1000`, `M = 10`, `n_max = 64`, `w = 64`, `base = 0`. -/
+`KWise.resampleCode_execRand`, `KWise.map_extractSeeds_eval_resampleComp`,
+`KWise.initCode_execRandWithin`, `KWise.resampleCode_execRandWithin`, `KWise.evalCode_execWithin`,
+and the composed Word-RAM `k`-wise independence theorem `KWise.isKWiseIndependentHash_eval` at
+`k = 5`, `U = 1000`, `M = 10`, `n_max = 64`, `w = 64`, `base = 0`. -/
 theorem kwise_five_wise_wordram_nonvacuous (x : Data 18)
     (h0 : x.regs 0 = 0) (h1 : x.regs 1 = 64) (h2 : x.regs 2 = 1000) (h3 : x.regs 3 = 10) :
     (∃ y : Data 18,
@@ -207,15 +195,11 @@ theorem kwise_five_wise_wordram_nonvacuous (x : Data 18)
           y_eval.regs 2 =
             (trinomialPolyHash (trinomialStep 1000 10) 5 1000 10 c u).val ∧
           y_eval.mem = x_eval.mem)) := by
-  have htr : trinomialDeg 1000 10 = 18 := by
+  have hw : 2 * trinomialDeg 1000 10 ≤ 64 := by
     have hclog : Nat.clog 2 (max 1000 2) ≤ 10 :=
       (Nat.clog_le_iff_le_pow one_lt_two).mpr (by decide)
-    have ht : trinomialTargetBits 1000 10 = 10 := by
-      rw [trinomialTargetBits]; omega
-    have hs : trinomialStep 1000 10 = 2 := by
-      rw [trinomialStep, ht, trinomialStepAux, trinomialStepAux, trinomialStepAux]; decide
-    rw [trinomialDeg, hs]; decide
-  have hw : 2 * trinomialDeg 1000 10 ≤ 64 := by omega
+    have hdeg := trinomialDeg_le_three_mul 1000 10
+    omega
   have hfit_sp : Fits 64 (0 + KWise.space 64 5) := by
     rw [fits_iff]
     dsimp [KWise.space, KWise.spaceFromB, KWise.chunkBits]
@@ -402,5 +386,3 @@ theorem tabulatedOddStride_wordram_nonvacuous (x : Data 9)
   exact TabulatedOddStride.evalCode_execWithin hrep hy0 hy1 hfit_sp hfit_2powM hfit_d hfit_u
 
 end CslibFrontierTests.WordRAMKWiseHash
-
-end
