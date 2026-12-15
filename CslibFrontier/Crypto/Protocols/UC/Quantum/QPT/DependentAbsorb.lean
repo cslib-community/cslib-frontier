@@ -7,8 +7,10 @@ Authors: Peter Rindal
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentLiftCert
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentLift
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentPorts
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.LinkSemantics
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentLiftCert
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Link
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -20,18 +22,21 @@ import CslibFrontier.Tactic.EncLen
 The environment may call either the party port or the adversary. Absorbing the adversary
 runs its native program inside the environment and forwards party requests. The word
 interpreter needs a polynomial-time cap on replies reached by this caller. A global
-bound on adversary replies suffices because the pass-through port re-encodes only the
-prefix read under the import cap.
+bound on adversary replies suffices because the pass-through port reads only a prefix of
+each imported reply. Uniform normalization across security parameters bounds the length
+of that prefix after re-encoding.
 
 ## Main results
 
+* `DepWordInterface.UniformNormalization.exists_reply_take_bound` bounds the encoded length
+  of a normalized reply after the caller reads a bounded prefix.
 * `QMachine.IsDepReplyBounded.liftRight` transports reply bounds across the pass-through port.
 * `DepQEnvironmentOn.IsQPT.absorbAdversary_of_reachable` uses a cap for a particular caller.
-* `DepQEnvironmentOn.IsQPT.absorbAdversary` links the lifted native adversary into the environment
-  with a uniform strict QPT certificate.
+* `DepQEnvironmentOn.IsQPT.absorbAdversary` uses a global polynomial bound on the original
+  adversary's replies to certify the linked environment.
 -/
 
-public noncomputable section
+public section
 
 namespace Cslib.Crypto.Protocols.UC.DepWordInterface
 
@@ -72,7 +77,7 @@ variable {n : ℕ} {O ιL ιR ιE : ℕ → Type}
   {cardE : ∀ κ, ιE κ → ℕ} {lendE : ∀ κ q, LE κ q ≃ Fin (cardE κ q)}
 
 /-- Reply bounds survive the pass-through lift. The added replies are
-bounded by uniform normalization of the same truncated input words. -/
+bounded by uniform normalization of the truncated imported replies. -/
 theorem QMachine.IsDepReplyBounded.liftRight
     (h : QMachine.IsDepReplyBounded M iR iE lendR) (hnorm : iL.UniformNormalization) :
     QMachine.IsDepReplyBounded (machine M L LL) (iL.sum iR) (iL.sum iE)
@@ -95,8 +100,10 @@ theorem QMachine.IsDepReplyBounded.liftRight
 variable [∀ κ, Wires (O κ)]
   {Z : DepQEnvironmentOn (fun κ => Sum.elim (LL κ) (LE κ)) (fun κ => L κ ⊕ₒ E κ)}
 
-/-- A cap computable for this caller suffices to absorb the adversary. It bounds replies
-reached by the caller after adding the pass-through port, for every device and oracle. -/
+/-- For a fixed corruption set `C`, a polynomial-time cap for this caller suffices to
+absorb the adversary. It bounds replies reached after adding the pass-through port, for
+every device and oracle. The port needs uniform normalization and a polynomial-time
+procedure for writing its lending count in unary. -/
 theorem DepQEnvironmentOn.IsQPT.absorbAdversary_of_reachable
     (hZ : Z.IsQPT (iL.sum iE) (lendSum lendL lendE))
     (hnorm : iL.UniformNormalization) (hcard : HasLendCard n iL cardL)
@@ -107,9 +114,9 @@ theorem DepQEnvironmentOn.IsQPT.absorbAdversary_of_reachable
   obtain ⟨cert⟩ := hA
   exact hZ.link_of_reachable ⟨cert.liftRight iL lendL hnorm hcard⟩ C hcap
 
-/-- After absorption the program is the native hosted adversary, lifted past
-the party port. Its certificate uses the original adversary and environment
-programs plus the party port's uniform word operations. -/
+/-- For a fixed corruption set `C`, a strict QPT environment can absorb a strict QPT
+adversary with a global polynomial reply bound. The party port must have uniform
+polynomial-time normalization and a lending count computable in polynomial time in unary. -/
 theorem DepQEnvironmentOn.IsQPT.absorbAdversary
     (hZ : Z.IsQPT (iL.sum iE) (lendSum lendL lendE))
     (hnorm : iL.UniformNormalization) (hcard : HasLendCard n iL cardL)
