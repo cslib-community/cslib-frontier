@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved
+import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved.Concrete
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontierTests.Crypto.CCA
 
@@ -130,5 +131,157 @@ example (st : InterleavedLoopState) :
     encInterleavedLoopState st =
       encProd encBits (encProd encBits (encList encBits)) (st.state, st.lastReply, st.forbidden) :=
   rfl
+
+section Concrete
+
+open scoped NNReal
+
+/-! ### 3. Concrete transfers, `< 1` regimes, `1`-round malleability, & multi-round amplification -/
+
+/-- Quantitative `< 1` regime examples for `interleavedCCAError`. -/
+example (qR : ℕ) :
+    interleavedCCAError qR (1 / ((dyadicSize qR : ℝ≥0) * 2 ^ 3)) ≤ 1 / 2 ^ 3 ∧
+      interleavedCCAError qR (1 / ((dyadicSize qR : ℝ≥0) * 2 ^ 3)) < 1 :=
+  ⟨interleavedCCAError_le_inv_two_pow le_rfl,
+    interleavedCCAError_lt_one_of_two_pow (by decide) le_rfl⟩
+
+/-- Concrete `< 1` bound via `interleavedCCAError_lt_one` at `qR = 2`, `ε = 1 / 20`. -/
+example : interleavedCCAError 2 (1 / 20 : ℝ≥0) < 1 := by
+  refine interleavedCCAError_lt_one ?_
+  have hpos : (0 : ℝ≥0) < dyadicSize 2 := Nat.cast_pos.mpr (dyadicSize_pos 2)
+  have hleN : dyadicSize 2 ≤ 8 := by decide
+  have hle : (dyadicSize 2 : ℝ≥0) ≤ 8 := by exact_mod_cast hleN
+  have hlt : (dyadicSize 2 : ℝ≥0) < 20 := lt_of_le_of_lt hle (by norm_num)
+  exact (one_div_lt_one_div_of_lt hpos hlt).trans_le le_rfl
+
+/-- Concrete `0`-round interleaved indistinguishability (`0` advantage). -/
+example :
+    Game.IndistinguishableWithin
+      (fun adv n =>
+        ProbComp.eval
+          (interleavedCca2GameOn (fun _ _ _ _ => true) encBool constKeyGen bitEchoEncrypt
+            bitEchoDecrypt adv false n))
+      (fun adv n =>
+        ProbComp.eval
+          (interleavedCca2GameOn (fun _ _ _ _ => true) encBool constKeyGen bitEchoEncrypt
+            bitEchoDecrypt adv true n))
+      (fun n (r : ℕ × ℕ) adv => InterleavedWithinQueries n (0, r.1, r.2) adv)
+      (fun _ _ => 0) :=
+  interleavedCca2_zeroRounds_indistinguishableWithin _ _ _ _ _
+
+/-- Bidirectional concrete `CCA2WithinQueries` ↔ `InterleavedWithinQueries` transfers and
+asymptotic `INDCCA2Interleaved` recovery on `(constKeyGen, constEncrypt, constDecrypt)`. -/
+example :
+    (Game.IndistinguishableWithin
+      (fun adv n => ProbComp.eval
+        (interleavedCca2Game encBool constKeyGen constEncrypt constDecrypt adv false n))
+      (fun adv n => ProbComp.eval
+        (interleavedCca2Game encBool constKeyGen constEncrypt constDecrypt adv true n))
+      InterleavedWithinQueries (fun _ _ => 0)) ∧
+    (Game.IndistinguishableWithin
+      (fun adv n => ProbComp.eval
+        (cca2Game encBool constKeyGen constEncrypt constDecrypt adv false n))
+      (fun adv n => ProbComp.eval
+        (cca2Game encBool constKeyGen constEncrypt constDecrypt adv true n))
+      CCA2WithinQueries (fun _ _ => 0)) ∧
+    INDCCA2Interleaved constKeyGen constEncrypt constDecrypt := by
+  have h1cca :
+      Game.IndistinguishableWithin
+        (fun adv n => ProbComp.eval
+          (cca2Game encBool constKeyGen constEncrypt constDecrypt adv false n))
+        (fun adv n => ProbComp.eval
+          (cca2Game encBool constKeyGen constEncrypt constDecrypt adv true n))
+        CCA2WithinQueries (fun _ _ => 0) := by
+    intro n _ adv _
+    simp [cca2Game, cca2GameOn, constEncrypt]
+  have hInter := indcca2InterleavedWithinQueries_of_ppt
+    (keyGen := constKeyGen)
+    ((ComputableInPolyTime.const ([], [])).isPPTOn)
+    (ComputableInPolyTime.const none) h1cca
+  have hInter0 :
+      Game.IndistinguishableWithin
+        (fun adv n => ProbComp.eval
+          (interleavedCca2Game encBool constKeyGen constEncrypt constDecrypt adv false n))
+        (fun adv n => ProbComp.eval
+          (interleavedCca2Game encBool constKeyGen constEncrypt constDecrypt adv true n))
+        InterleavedWithinQueries (fun _ _ => 0) := by
+    intro n r adv hQ
+    have hle := hInter n r adv hQ
+    unfold interleavedCCAError at hle
+    dsimp only at hle
+    rw [mul_zero] at hle
+    exact hle
+  have hBack := indcca2WithinQueries_of_interleavedWithinQueries hInter0
+  have hAsymp : INDCCA2Interleaved constKeyGen constEncrypt constDecrypt := by
+    refine indcca2InterleavedOn_of_withinQueries
+      (by polytime)
+      ((ComputableInPolyTime.const ([], [])).isPPTOn)
+      ((ComputableInPolyTime.const []).isPPTOn)
+      (ComputableInPolyTime.const none)
+      hInter0 (fun _ _ _ _ => by simp [negligible_zero])
+  exact ⟨hInter0, hBack, hAsymp⟩
+
+/-- Concrete `1`-round `(0, 1)`-query malleable break against `bitEchoEncrypt` / `bitEchoDecrypt`
+with exact advantage `1`, refuting concrete `InterleavedWithinQueries` at `(1, 0, 1)`. -/
+example :
+    ¬ Game.IndistinguishableWithin
+      (fun adv n =>
+        ProbComp.eval
+          (interleavedCca2Game encBool constKeyGen bitEchoEncrypt bitEchoDecrypt adv false n))
+      (fun adv n =>
+        ProbComp.eval
+          (interleavedCca2Game encBool constKeyGen bitEchoEncrypt bitEchoDecrypt adv true n))
+      InterleavedWithinQueries (fun _ _ => (9 / 10 : ℝ≥0)) := by
+  have hW :
+      InterleavedWithinQueries 0 (1, 0, 1)
+        (maulAdversary (fun _ _ => false) (fun _ _ => true)
+          (fun _ _ ct => ct ++ [true]) (fun _ _ => [true, true])).toInterleaved :=
+    isQueryBounded_maulAdversary_toInterleaved _ _ _ _
+  refine not_indcca2InterleavedWithin_of_maul (n := 0) (r := (1, 0, 1)) hW (by norm_num) ?_ ?_
+  · intro keys _; rfl
+  · intro bit keys _ ct hct
+    cases bit
+    · have hct' : ct = [false] := by simpa [bitEchoEncrypt] using hct
+      subst hct'
+      simp [bitEchoDecrypt, encBool]
+    · have hct' : ct = [true] := by simpa [bitEchoEncrypt] using hct
+      subst hct'
+      simp [bitEchoDecrypt, encBool]
+
+/-- Concrete multi-round amplification separation on `(leakyKeyGen, leakyBitEncrypt 2, none)`:
+every unbounded `1CCA` adversary has advantage `≤ 1 / 4`, whereas strict-PPT `0`-query `4`-round
+`interleavedMultiLeakAdversary` achieves exact advantage `1 - (1 - 1 / 4) ^ 4 = 175 / 256 > 1 / 2`,
+refuting both `InterleavedWithinQueries` (`ε = 1 / 2`) and asymptotic `INDCCA2Interleaved`. -/
+example :
+    (∀ adv : CCA2Adversary, ∀ n : ℕ,
+      Game.advantage
+        (ProbComp.eval
+          (cca2Game encBool leakyKeyGen (leakyBitEncrypt 2) (fun _ _ _ => none) adv false n))
+        (ProbComp.eval
+          (cca2Game encBool leakyKeyGen (leakyBitEncrypt 2) (fun _ _ _ => none) adv true n)) ≤
+        (1 / 4 : ℝ≥0)) ∧
+    ¬ Game.IndistinguishableWithin
+      (fun adv n => ProbComp.eval
+        (interleavedCca2Game encBool leakyKeyGen (leakyBitEncrypt 2)
+          (fun _ _ _ => none) adv false n))
+      (fun adv n => ProbComp.eval
+        (interleavedCca2Game encBool leakyKeyGen (leakyBitEncrypt 2)
+          (fun _ _ _ => none) adv true n))
+      InterleavedWithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+    ¬ INDCCA2Interleaved leakyKeyGen (leakyBitEncrypt 2) (fun _ _ _ => none) := by
+  refine ⟨fun adv n => ?_, ?_, not_indcca2Interleaved_leakyBitEncrypt_const 2⟩
+  · have hle := advantage_cca2GameOn_leakyBitEncrypt_le 2 (fun _ _ _ _ => true) adv n
+    have h4 : ((2 : ℝ≥0) ^ 2)⁻¹ = (1 / 4 : ℝ≥0) := by norm_num
+    rw [h4] at hle
+    exact hle
+  · have hW : InterleavedWithinQueries 0 (4, 0, 0) (interleavedMultiLeakAdversary (fun _ => 4)) :=
+      isQueryBounded_interleavedMultiLeakAdversary (fun _ => 4)
+    refine not_indcca2InterleavedWithin_leakyBitEncrypt 2 (fun _ => 4) hW ?_
+    have h34 : (1 : ℝ≥0) - ((2 : ℝ≥0) ^ 2)⁻¹ = (3 / 4 : ℝ≥0) :=
+      (eq_tsub_of_add_eq (by norm_num)).symm
+    rw [h34, lt_tsub_iff_right]
+    norm_num
+
+end Concrete
 
 end CslibFrontierTests.Crypto.CCAInterleaved
