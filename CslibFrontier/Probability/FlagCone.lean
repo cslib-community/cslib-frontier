@@ -55,7 +55,7 @@ open Set Finset UniformSpace Cslib.CAT0
 
 namespace Cslib.SubspaceExpr
 
-variable {K J : Type} [Field K] {D : DimCalculus K J}
+variable {K J : Type*} [Field K] {D : DimCalculus K J}
 
 namespace FlagSpace
 
@@ -115,7 +115,7 @@ levels. -/
   EuclideanCone.completion ⟨FlagSpace.zero D, FlagSpace.dilate D,
     fun _ hτ => FlagSpace.dist_dilate_sq hτ⟩
 
-theorem cone_tip : (cone D).tip = base D := rfl
+@[simp] theorem cone_tip : (cone D).tip = base D := rfl
 
 /-- **The pairing at the tip is the pairing of flags.** -/
 theorem pairing_base (x y : FlagCompletion D) : pairing (base D) x y = pair D x y := by
@@ -136,19 +136,10 @@ theorem sum_pair_nonpos {Y : Type*} [MetricSpace Y] [CompleteCAT0Space Y] {ι : 
     (hf : ∀ y z, dist (f y) (f z) = c * dist y z) {o : Y} (ho : f o = base D) (y : ι → Y)
     (hbar : IsBarycenter (fun _ => 1) y o) (Q : FlagCompletion D) :
     ∑ i, pair D Q (f (y i)) ≤ 0 := by
-  have hconv : ∀ x ∈ range f, ∀ v ∈ range f, ∀ m, dist x m = dist x v / 2 →
-      dist m v = dist x v / 2 → m ∈ range f := by
-    rintro _ ⟨a, rfl⟩ _ ⟨b, rfl⟩ m hm1 hm2
-    have hmid := isPointAt_mid a b
-    have hd1 := hmid.dist_left (by norm_num) (by norm_num)
-    have hd2 := hmid.dist_right (by norm_num) (by norm_num)
-    have hP : IsPointAt (f a) (f b) (1 / 2) m := by
-      have hm := isPointAt_mid (f a) (f b)
-      have := hm.eq_of_dist (b' := m) (by rw [hm1]; ring) (by rw [hm2]; ring)
-      exact this ▸ hm
-    refine ⟨mid a b, hP.eq_of_dist ?_ ?_⟩
-    · rw [hf, hf, hd1]; ring
-    · rw [hf, hf, hd2]; ring
+  have hconv : MidConvex (range f) := by
+    rintro _ ⟨a, rfl⟩ _ ⟨b, rfl⟩
+    exact ⟨mid a b, eq_mid_of_dist
+      (by rw [hf, hf, dist_mid_left]; ring) (by rw [hf, hf, dist_mid_right]; ring)⟩
   have hmin : ∀ q ∈ range f, ∑ i, dist (base D) (f (y i)) ^ 2 ≤ ∑ i, dist q (f (y i)) ^ 2 := by
     rintro _ ⟨w, rfl⟩
     have h := hbar w
@@ -159,7 +150,7 @@ theorem sum_pair_nonpos {Y : Type*} [MetricSpace Y] [CompleteCAT0Space Y] {ι : 
       mul_nonneg (sum_nonneg fun _ _ => zero_le_one) (sq_nonneg _)
     linarith
   have hcent := (cone D).centered_of_forall_le (fun i => f (y i))
-    (forall_sum_dist_sq_le_of_midConvex (midConvex_iff_dist.mpr hconv) _
+    (forall_sum_dist_sq_le_of_midConvex hconv _
       (fun i => ⟨y i, rfl⟩) hmin) Q
   simpa only [cone_tip, pairing_base] using hcent
 
