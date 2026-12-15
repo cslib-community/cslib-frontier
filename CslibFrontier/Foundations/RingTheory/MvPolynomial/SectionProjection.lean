@@ -7,7 +7,11 @@ Authors: Vincent Liew
 module
 -- upstream: candidate (Mathlib)
 
-public import CslibFrontier.Foundations.RingTheory.MvPolynomial.AffineSectionDegree
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.HyperplaneFiltration
+public import Mathlib.RingTheory.AlgebraicIndependent.Basic
+public import Mathlib.RingTheory.Ideal.Quotient.Operations
+import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Foundations.RingTheory.MvPolynomial.AffineSectionDegree
 import CslibFrontier.Foundations.RingTheory.MvPolynomial.ImageHeight
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis
@@ -19,6 +23,12 @@ import Mathlib.RingTheory.Ideal.UFD
 Extend an independent subfamily of the chosen linear forms to a transcendence basis.
 One extra form defines a hypersurface in these coordinates. Its equation divides a
 relation using only the original forms, so it uses only those forms as well.
+
+## Main results
+
+* `MvPolynomial.exists_bounded_relation_on_linear_section` gives a nonzero relation
+  of degree at most `(d ^ h) ^ 2` for dependent affine-linear forms on a reduced
+  affine linear section.
 -/
 
 public section
@@ -99,7 +109,7 @@ private theorem relation_of_independent_tail [Finite I] {D r : ℕ} (x : I → B
       exact hi.injective ((hl i).symm.trans ((congrArg v hij).trans (hl j)))
   have he : u ∘ f = y := by
     funext i
-    exact Fin.cases (by simp [f,u]) (fun j => by simpa [f,u] using hl j) i
+    exact Fin.cases (by simp [f, u]) (fun j => by simpa [f, u] using hl j) i
   have hind : AlgebraicIndependent k (fun j : {j : Fin (b + 1) // j ≠ 0} => u j) := by
     let g (i : {j : Fin (b + 1) // j ≠ 0}) := e.symm (i.val.pred i.prop)
     convert hU.1.comp g (fun i j h => Subtype.ext (by
@@ -149,9 +159,11 @@ private theorem exists_relation_of_projection_bounds [Finite I] {D r : ℕ} (x :
       (map_ne_zero_iff _ (rename_injective _ (Fin.succ_injective r))).mpr hp,
       (aeval_rename Fin.succ y P).trans hv, (totalDegree_rename_le _ _).trans hd⟩
 
-/-- Every dependent linear projection on the reduced locus of an affine linear section
-admits a nonzero relation of degree at most (d^h)^2. Each irreducible component supplies
-an equation of degree at most d^h, and at most d^h such components occur. -/
+/-- Suppose `h` is at most the transcendence degree and the filtration ranks at degree
+`N` are bounded by `(N * d + h).choose h`. Every dependent affine-linear projection on the
+reduced locus of an affine linear section admits a nonzero relation of degree at most
+`(d ^ h) ^ 2`. Each of at most `d ^ h` components contributes a factor of degree at most
+`d ^ h`. -/
 theorem exists_bounded_relation_on_linear_section {A : Type*} [CommRing A] [IsDomain A]
     [Algebra k A] [Finite I] (x : I → A)
     (hg : adjoin k (range x) = ⊤) {h d : ℕ} (hh : h ≤ trdeg k A)
@@ -173,8 +185,8 @@ theorem exists_bounded_relation_on_linear_section {A : Type*} [CommRing A] [IsDo
   let π (q : C) := Ideal.Quotient.mkₐ k q.val
   have hcomp (q : C) : ∃ P : MvPolynomial (Fin r) k, P ≠ 0 ∧
       aeval (π q ∘ y) P = 0 ∧ P.totalDegree ≤ d ^ h := by
-    apply exists_relation_of_projection_bounds (π q ∘ x) (quotient_generates x hg q.val) _
-      (π q ∘ y)
+    apply exists_relation_of_projection_bounds (π q ∘ x)
+      (Ideal.Quotient.adjoin_range_mk_comp_eq_top x hg q.val) _ (π q ∘ y)
     · intro i
       rw [← map_evalFiltration]
       exact ⟨y i, hy i, rfl⟩
@@ -201,10 +213,8 @@ theorem exists_bounded_relation_on_linear_section {A : Type*} [CommRing A] [IsDo
   refine ⟨F, Finset.prod_ne_zero_iff.mpr (fun q _ => hne q), ?_, ?_⟩
   · exact (comp_aeval_apply y (Ideal.Quotient.mkₐ k J.radical) F).symm.trans
       (Ideal.Quotient.eq_zero_iff_mem.mpr hvan)
-  · apply (totalDegree_finsetProd Finset.univ P).trans
-    have hsum := Finset.sum_le_sum (s := Finset.univ) fun q _ => hd q
-    simpa only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, pow_two] using
-      hsum.trans (by simpa using
-        Nat.mul_le_mul_right (d ^ h) hc)
+  · refine (totalDegree_finsetProd_le_card_mul (s := Finset.univ) (f := P)
+      (fun q _ => hd q)).trans ?_
+    simpa only [Finset.card_univ, pow_two] using Nat.mul_le_mul_right (d ^ h) hc
 
 end MvPolynomial
