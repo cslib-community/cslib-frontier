@@ -51,8 +51,9 @@ variable {P Q : Type} [Fintype P] [DecidableEq P] [Fintype Q] [DecidableEq Q]
 /-- Extend a spectral point to additional parties moved to the old ones by `σ l` with
 probabilities `θ l`. Each wire exponent is at most the expected exponent after moving
 the parties, and the full spectral point is preserved on the old parties. -/
-theorem SpectralPoint.exists_extend_keep (F : SpectralPoint K P) {m : ℕ} (θ : Fin m → ℝ)
-    (hθ : ∀ l, 0 ≤ θ l) (hθ1 : ∑ l, θ l = 1) (σ : Fin m → Q → P) :
+theorem SpectralPoint.exists_extend_keep (F : SpectralPoint K P) {L : Type} [Fintype L]
+    (θ : L → ℝ)
+    (hθ : ∀ l, 0 ≤ θ l) (hθ1 : ∑ l, θ l = 1) (σ : L → Q → P) :
     ∃ F' : SpectralPoint K (P ⊕ Q),
       (∀ t, F' t ≤ ∏ l, F (push (Sum.elim id (σ l)) t) ^ θ l) ∧
       (∀ a b, F'.wireExponent a b ≤ ∑ l,
@@ -63,7 +64,7 @@ theorem SpectralPoint.exists_extend_keep (F : SpectralPoint K P) {m : ℕ} (θ :
   refine ⟨F', hle, ?_, he⟩
   intro a b
   have h1 := hle (wire K 2 a b)
-  have h2 (l : Fin m) : F (push (Sum.elim id (σ l)) (wire K 2 a b)) =
+  have h2 (l : L) : F (push (Sum.elim id (σ l)) (wire K 2 a b)) =
       2 ^ F.wireExponent (Sum.elim id (σ l) a) (Sum.elim id (σ l) b) := by
     rw [← F.pull_apply, (F.pull _).apply_wire_two, F.pull_wireExponent]
   simp only [h2] at h1

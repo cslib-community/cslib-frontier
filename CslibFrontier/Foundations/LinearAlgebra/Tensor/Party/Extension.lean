@@ -19,7 +19,10 @@ We strengthen Proposition A.7 (prop:extend) of [AnthropicVPVNP2026], module
 `Paper.Extension`, from preserving the value at one prescribed tensor to preserving the
 entire spectral point. As there, taking the infimum of the cost of covers for the weighted
 geometric mean gives an upper functional exact on the old parties. We localize at the
-whole positive image at once before passing to a spectral point.
+whole positive image at once before passing to a spectral point. This localization
+argument is our own. For related interpolation with additive prices see
+[OpenAI2026MatrixExponentNineFourths, build/prices.tex, lines 209–235]. Here we assume
+only multiplicativity and the cover inequality, without a valuation on the field.
 
 ## Main results
 

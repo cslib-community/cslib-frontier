@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.OfWirePrice
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.AdditiveSpectrum
-import CslibFrontier.Foundations.Analysis.SpecificLimits.TensorPower
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Blowup
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Fan
 public import CslibFrontier.Foundations.Geometry.CAT0.Basic
@@ -32,16 +31,18 @@ Proposition C.3 of *VP ≠ VNP over every field* [AnthropicVPVNP2026]. Every pri
 is the pull-back of the metric of a complete CAT(0) space whose metric is a price
 (`exists_completeCAT0Space_of_isPrice`).
 
-The construction uses formal midpoint terms over `V` (`FreeMagma V`, with C1's
-`Separation.MidpointTerm.depth` and `place`) are added depth by depth, each new point placed by
-random points (Proposition A.8) halfway between its two arguments; together the steps form a price
-in which every new point is a midpoint of its pair. After identifying points at distance `0`, the
-completion satisfies the CN inequality by Theorem C.1 (`isPrice_sq_le_of_mid`), since midpoints of
-Cauchy sequences are Cauchy, and its metric is a price as a limit.
+We adjoin formal midpoint terms (`FreeMagma V`) one depth at a time. Proposition A.8
+places the new points halfway between their arguments. The resulting price on terms
+satisfies the CN inequality by Theorem C.1 (`isPrice_sq_le_of_mid`). Midpoints of Cauchy
+sequences are Cauchy, so the completion after identifying points at distance zero is
+CAT(0). Its metric is again a price by passage to the limit.
 
-The additional price constraint is an original strengthening here. Each finite extension
-retains the whole point using `SpectralPoint.exists_extend_keep`. Normalization and an
-ultrafilter pass all nonzero tensor prices to the term space and then to its completion.
+For preservation of prices see [OpenAI2026EuclideanSpectrum, build/prices.tex,
+lines 87–116 and 584–609, build/curvature.tex, lines 172–178]. We start with a single
+spectral point on finitely many parties. It need only satisfy the cover inequality and
+multiplicativity, and its diagonal rate can vanish. Each finite extension retains the
+whole point by simultaneous localization. Normalization and an ultrafilter pass all
+nonzero tensor prices to the term space and then to its completion.
 
 ## Main results
 
@@ -71,7 +72,7 @@ open Cslib.CAT0 Cslib.Circuits.Arithmetic.Separation.MidpointTerm
 variable {V : Type} {w : V → V → ℝ}
 
 /-- An invariant on term distances can retain more than pairwise prices, for instance
-an entire spectral point on the original generators. The extension places each pair at its midpoint. -/
+a spectral point on the generators. The extension places each pair at its midpoint. -/
 private theorem prop_space_midpoints
     (P : (FreeMagma V → FreeMagma V → ℝ) → Prop)
     (start : P fun s t => w (base s) (base t))
@@ -261,7 +262,7 @@ theorem exists_completeCAT0Space_of_isPrice {V : Type} {w : V → V → ℝ} (hw
   rw [UniformSpace.Completion.dist_eq]
   exact hof a b
 
-/-- Original strengthening for a finite spectral point. The complete CAT(0) realization
+/-- For a spectral point on finite nonempty parties the complete CAT(0) realization
 preserves every wire distance and simultaneously realizes the logarithmic prices
 of all tensors with a nonzero entry. -/
 theorem exists_completeCAT0Space_of_spectralPoint [Fintype V] [DecidableEq V] [Nonempty V]
@@ -329,50 +330,41 @@ theorem exists_completeCAT0Space_of_spectralPoint [Fintype V] [DecidableEq V] [N
   intro n
   rw [one_mul, hs n _ _ _ hy, ← SpectralPoint.pull_apply, ht]
 
-/-- **Asymptotic restriction via complete CAT(0) spaces.** A nonzero supply suffices with
-arbitrarily small exponential overhead precisely when every placement in every complete
-CAT(0) spectral space respects the price inequality. Zero demand is allowed. -/
+/-- **Asymptotic restriction via complete CAT(0) spaces.** Arbitrarily small exponential
+overhead suffices precisely when every placement in every complete CAT(0) spectral space
+respects the price inequality. Either tensor may vanish. -/
 theorem pow_le_iff_forall_priceBits_le [Fintype V] [DecidableEq V] [Nonempty V]
-    {s t : PartyTensor K V} (ht : ∃ x, t.entry x ≠ 0) :
+    {s t : PartyTensor K V} :
     (∀ k : ℕ, ∃ C : ℕ, ∀ r : ℕ, s ^ (k * r) ≤ unit K V (C * 2 ^ r) * t ^ (k * r)) ↔
     ∀ (X : Type) [MetricSpace X] [CompleteCAT0Space X] [DecidableEq X]
       (S : SpectralSpace K X) (z : V → X),
       S.toPricedSpace.priceBits z s ≤ S.toPricedSpace.priceBits z t := by
   classical
+  rw [← SpectralPoint.forall_le_iff_pow_le]
   by_cases hs : ∃ x, s.entry x ≠ 0
   · obtain ⟨x, hx⟩ := hs
-    obtain ⟨y, hy⟩ := ht
     have pos (F : SpectralPoint K V) : 0 < F s := one_pos.trans_le (F.toUpperFunctional.one_le hx)
-    have log2 : 0 < Real.log 2 := Real.log_pos one_lt_two
-    simp only [PricedSpace.priceBits, show ∃ x, s.entry x ≠ 0 from ⟨x, hx⟩,
-      show ∃ y, t.entry y ≠ 0 from ⟨y, hy⟩, ite_true, WithBot.coe_le_coe,
-      div_le_div_iff_of_pos_right log2]
-    constructor
-    · intro h X _ _ _ S z
-      let F := S.toPricedSpace.point z
-      refine mul_le_mul_of_nonneg_left (Real.log_le_log (pos F) ?_) (S.toPricedSpace.scale_nonneg z)
-      refine le_of_forall_pow_le_poly_mul_pow (C := 2) 0 fun k => ?_
-      obtain ⟨C, hc⟩ := h k
-      rw [pow_zero, mul_one]
-      refine le_of_forall_pow_le_poly_mul_pow (C := C) 0 fun r => ?_
-      have le := (F.toUpperFunctional.monotone (hc r)).trans
-        ((F.map_mul _ _).le.trans (mul_le_mul_of_nonneg_right
-          (F.toUpperFunctional.le_of_le_unit le_rfl) (F.nonneg _)))
-      simpa [F.map_pow, pow_mul, mul_pow, mul_assoc] using le
-    · intro h
-      refine (AdditiveSpectralPoint.forall_le_iff_pow_le ⟨y, hy⟩).mp fun F => ?_
-      obtain ⟨X, m, c, e, S, z, _, he⟩ :=
-        exists_completeCAT0Space_of_spectralPoint F.toSpectralPoint
-      have le := h X S z
-      rw [he s x hx, he t y hy, Real.log_le_log_iff (pos _)
-        (one_pos.trans_le (F.toSpectralPoint.toUpperFunctional.one_le hy))] at le
-      exact le
+    by_cases ht : ∃ y, t.entry y ≠ 0
+    · obtain ⟨y, hy⟩ := ht
+      simp only [PricedSpace.priceBits, show ∃ x, s.entry x ≠ 0 from ⟨x, hx⟩,
+        show ∃ y, t.entry y ≠ 0 from ⟨y, hy⟩, ite_true, WithBot.coe_le_coe,
+        div_le_div_iff_of_pos_right (Real.log_pos one_lt_two)]
+      constructor
+      · intro h X _ _ _ S z
+        exact mul_le_mul_of_nonneg_left (Real.log_le_log (pos _) (h _))
+          (S.toPricedSpace.scale_nonneg z)
+      · intro h F
+        obtain ⟨X, m, c, e, S, z, _, he⟩ := exists_completeCAT0Space_of_spectralPoint F
+        have le := h X S z
+        rwa [he s x hx, he t y hy, Real.log_le_log_iff (pos _)
+          (one_pos.trans_le (F.toUpperFunctional.one_le hy))] at le
+    · let F := SpectralPoint.support K V
+      obtain ⟨X, m, c, e, S, z, _⟩ := exists_completeCAT0Space_of_spectralPoint F
+      refine iff_of_false (fun h => ?_) (fun h => ?_)
+      · exact (pos F).not_ge ((h F).trans_eq (F.toUpperFunctional.eq_zero (by simpa using ht)))
+      · simpa [PricedSpace.priceBits, show ∃ x, s.entry x ≠ 0 from ⟨x, hx⟩, ht] using h X S z
   · have hz : ∀ x, s.entry x = 0 := by simpa using hs
-    rw [← AdditiveSpectralPoint.forall_le_iff_pow_le ht]
-    exact iff_of_true (fun F => by
-      have h := F.toSpectralPoint.toUpperFunctional.eq_zero hz
-      exact (show F.toSpectralPoint s ≤ F.toSpectralPoint t from
-        h.le.trans (F.toSpectralPoint.nonneg _)))
+    exact iff_of_true (fun F => (F.toUpperFunctional.eq_zero hz).le.trans (F.nonneg _))
       (fun _ _ _ _ S z => by rw [(S.toPricedSpace.priceBits_eq_bot_iff z s).mpr hz]; exact bot_le)
 
 end Space

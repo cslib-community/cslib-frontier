@@ -237,19 +237,22 @@ equates these statements.
 One triangle works for every size. In fact the maximum perimeter is attained at
 `omega K`. The key step in the
 [realization](../../CslibFrontier/Computability/Circuit/Arithmetic/Separation/Curvature/Curvature.lean)
-is to extend the entire spectral point when adjoining midpoints. Localizing on
+uses the price-preserving extension idea in [OpenAI’s Euclidean spectrum paper](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/build/curvature.tex#L172-L178).
+Here each midpoint step extends the entire spectral point. Localizing on
 the positive submonoid of old tensor classes preserves all prices simultaneously,
 including the binary diagonal that fixes normalization. A bare CAT(0) triangle leaves
 the spectral system and the shared-bit rate to be constructed.
 
 The same realization gives a test for asymptotic restriction of arbitrary tensors
-over the field. For nonempty parties and a nonzero supply, compare the two prices in
+over the field. On nonempty parties compare the two prices in
 bits at every placement in every complete CAT(0) spectral space. These inequalities
 are equivalent to restriction of power `k * r` with at most `C * 2 ^ r` copies of
 the supply power, for every `k` with a constant `C` independent of `r`. The forward
 direction realizes each additive spectral point and uses Strassen duality. The
 reverse direction uses the tensor-power argument twice to remove both overheads.
-Zero demand has price minus infinity.
+Either tensor can vanish. The support point detects zero even in the single-party
+case where the additive spectrum is empty. The formulation in bits gives the zero
+tensor price minus infinity.
 
 **Numerical bounds.** [NineQuarters](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/NineQuarters.lean)
 proves `omega K ≤ 9 / 4` over **every field**. It uses

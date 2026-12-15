@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Extension
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Semiring
 import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Asymptotic
+import CslibFrontier.Foundations.Analysis.SpecificLimits.TensorPower
 
 /-!
 # Additive spectral points of party tensors
@@ -40,7 +41,9 @@ instance of the comparison part of Strassen's spectral characterization [Strasse
 from strict comparison: if `t` is nonzero, then
 `F s ≤ F t` at every additive point exactly when for every `k` some constant `C` makes
 `s ^ (k * r)` a restriction of `C * 2 ^ r` copies of `t ^ (k * r)` for every `r`
-(`Cslib.PartyTensor.AdditiveSpectralPoint.forall_le_iff_pow_le`).
+(`Cslib.PartyTensor.AdditiveSpectralPoint.forall_le_iff_pow_le`). Allowing all spectral points
+also covers zero supply, by testing the support point
+(`Cslib.PartyTensor.SpectralPoint.forall_le_iff_pow_le`).
 
 ## Main definitions
 
@@ -259,5 +262,37 @@ theorem exists_le_apply_iff_pow_le_unit {K : Type*} [Field K] {t : PartyTensor K
   exact ⟨fun ⟨F, hF⟩ => ⟨_, F.monotone', hF⟩, fun ⟨f, hf, hF⟩ => ⟨⟨f, hf⟩, hF⟩⟩
 
 end AdditiveSpectralPoint
+
+/-- All spectral points characterize asymptotic restriction, even with zero supply.
+In this original deduction the support point detects zero, which the additive points
+alone need not do on a single party. -/
+theorem SpectralPoint.forall_le_iff_pow_le {K : Type*} [Field K] {s t : PartyTensor K I} :
+    (∀ F : SpectralPoint K I, F s ≤ F t) ↔
+      ∀ k : ℕ, ∃ C : ℕ, ∀ r : ℕ, s ^ (k * r) ≤ unit K I (C * 2 ^ r) * t ^ (k * r) := by
+  constructor
+  · intro h
+    by_cases ht : ∃ x, t.entry x ≠ 0
+    · exact (AdditiveSpectralPoint.forall_le_iff_pow_le ht).mp fun F => h F.toSpectralPoint
+    have hs : ∀ x, s.entry x = 0 := by
+      by_contra! hs
+      exact one_pos.not_ge (by simpa [hs, ht] using h (SpectralPoint.support K I) : (1 : ℝ) ≤ 0)
+    refine fun k => ⟨1, fun r => ?_⟩
+    rw [← toAntisymmetrization_le_toAntisymmetrization_iff, toAntisymmetrization_mul,
+      toAntisymmetrization_pow, toAntisymmetrization_pow, toAntisymmetrization_eq_zero.mpr hs]
+    by_cases hn : k * r = 0
+    · rw [hn, pow_zero, pow_zero, mul_one, toAntisymmetrization_unit]
+      rw [← Nat.cast_one]
+      exact Nat.mono_cast (by simp [Nat.one_le_iff_ne_zero])
+    · rw [zero_pow hn]
+      exact zero_le_antisymmetrization _
+  · intro h F
+    refine le_of_forall_pow_le_poly_mul_pow (C := 2) 0 fun k => ?_
+    obtain ⟨C, hc⟩ := h k
+    rw [pow_zero, mul_one]
+    refine le_of_forall_pow_le_poly_mul_pow (C := C) 0 fun r => ?_
+    have le := (F.toUpperFunctional.monotone (hc r)).trans
+      ((F.map_mul _ _).le.trans (mul_le_mul_of_nonneg_right
+        (F.toUpperFunctional.le_of_le_unit le_rfl) (F.nonneg _)))
+    simpa [F.map_pow, pow_mul, mul_pow, mul_assoc] using le
 
 end Cslib.PartyTensor
