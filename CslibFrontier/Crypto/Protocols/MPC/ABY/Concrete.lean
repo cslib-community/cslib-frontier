@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Protocols.MPC.Composition.Concrete
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 
@@ -649,10 +648,10 @@ theorem negligible_y2aViaB2AComposeSeqBatchOT_sub {spec₂ : ℕ → MultiOracle
     Protocol 2 noOracleSpec [Round.message 0 1 (M × M)] (OTIn M) (fun _ => Unit) (OTOut M) where
   sampleCoins _ := pure ()
   steps := Steps.message (spec := noOracleSpec) (sender := 0) (receiver := 1)
-    (fun st => ((st.1.1, st.1.2) : M × M))
+    (fun ((m0, m1), _) => (m0, m1))
     (Steps.done fun s => match s with
       | 0 => fun _ => ()
-      | 1 => fun p => cond p.1.1 (p.2 rfl).2 (p.2 rfl).1)
+      | 1 => fun ((choice, _), recv) => let (m0, m1) := recv rfl; cond choice m1 m0)
 
 private def leakyOTView {M : Type} (x : (i : Fin 2) → OTIn M i) (i : Fin 2) :
     PartyView (OTIn M) (fun _ => Unit) [Round.message (spec := noOracleSpec) 0 1 (M × M)] i :=
@@ -667,32 +666,22 @@ private theorem realJoint_leakyOTSub (M : Type) (J : Finset (Fin 2))
       PMF.pure (J.restrict (leakyOTView x), otOutputs x) := by
   rw [Protocol.realJoint]
   have hev : (leakyOTSub M).evalWith noOracleWorld x = PMF.pure (leakyOTView x, otOutputs x) := by
-    rw [Protocol.evalWith_eq]
-    have hpi : OracleComp.pi (leakyOTSub M).sampleCoins = pure (fun _ => ()) := by
-      simp [leakyOTSub, OracleComp.pi]
-    rw [hpi, ProbComp.eval_pure, PMF.pure_bind]
+    rw [Protocol.evalWith_eq,
+      show OracleComp.pi (leakyOTSub M).sampleCoins = pure (fun _ => ()) by
+        simp [leakyOTSub, OracleComp.pi], ProbComp.eval_pure, PMF.pure_bind]
     dsimp only [leakyOTSub]
     rw [Steps.evalWith_message, Steps.evalWith_done, PMF.pure_map, PMF.pure_map]
     apply congrArg PMF.pure
-    apply Prod.ext
-    · funext i
-      fin_cases i
-      · refine congrArg
-          (fun a : (Round.message (spec := noOracleSpec) 0 1 (M × M)).Received 0 =>
-            (⟨x 0, (), (a, ())⟩ :
-              PartyView (OTIn M) (fun _ => Unit) [Round.message 0 1 (M × M)] 0)) ?_
-        funext h
-        exact False.elim ((by decide : (0 : Fin 2) ≠ 1) h)
-      · rfl
-    · funext i
-      fin_cases i
-      · rfl
-      · change (leakyOTSub M).outputOfView 1
-            ⟨x 1, (), (Round.deliverMessage ((x 0).1, (x 0).2) 1, ())⟩ =
-          otOutputs x 1
-        dsimp only [leakyOTSub, Protocol.outputOfView, Steps.outputAt, otOutputs]
-        simp only [Round.deliverMessage_apply, Fin.cases_succ]
-        cases (x 1 : Bool) <;> rfl
+    apply Prod.ext <;> funext i <;> fin_cases i
+    · refine congrArg (fun a : (Round.message (spec := noOracleSpec) 0 1 (M × M)).Received 0 =>
+        (⟨x 0, (), (a, ())⟩ : PartyView (OTIn M) (fun _ => Unit)
+          [Round.message (spec := noOracleSpec) 0 1 (M × M)] 0))
+        (funext fun h => False.elim ((by decide : (0 : Fin 2) ≠ 1) h))
+    · rfl
+    · rfl
+    · change cond (x 1 : Bool) (x 0).2 (x 0).1 = otOutputs x 1
+      dsimp only [otOutputs]
+      cases (x 1 : Bool) <;> rfl
   rw [hev, PMF.pure_map]
   rfl
 
@@ -722,27 +711,20 @@ private theorem kernelRun_seqOTSteps_leaky {M : Type} {Out : Fin 2 → Type}
       congrArg (output i (st i)) (funext fun j => j.elim0)))
   | succ k ih =>
     rw [seqOTSteps, kernelRun, realJoint_leakyOTSub, PMF.pure_bind]
-    obtain ⟨v_tail, hkr, hhead⟩ := ih
-      (State := fun s =>
-        State s × (Round.oracle (spec := otSpec M) () (Function.Embedding.refl (Fin 2))).Received s)
-      (fun j s p => query j.succ s p.1)
+    obtain ⟨v_tail, hkr, hhead⟩ := ih (fun j s p => query j.succ s p.1)
       (fun s p ans => output s p.1 (Fin.cons (p.2 s (by rfl)) ans))
       (fun i => (st i, Round.deliverOracle (spec := otSpec M) (op := ())
-        (Function.Embedding.refl (Fin 2))
-        (otOutputs fun s => query 0 s (st s)) i))
+        (Function.Embedding.refl (Fin 2)) (otOutputs fun s => query 0 s (st s)) i))
     have hq0 : (fun s => query 0 s (st ((Function.Embedding.refl (Fin 2)) s))) =
         fun s => query 0 s (st s) := rfl
     dsimp only
     erw [hq0, hkr, PMF.pure_map]
-    refine ⟨_, congrArg PMF.pure (Prod.ext rfl (funext fun i => ?_)), ?_⟩
-    · refine congrArg (output i (st i)) (funext fun j => ?_)
-      cases j using Fin.cases with
-      | zero => rfl
-      | succ j' => rfl
-    · intro k' hk h1 query' hq
-      obtain rfl : k = k' := Nat.succ.inj hk
-      obtain rfl := eq_of_heq hq
-      rfl
+    refine ⟨_, congrArg PMF.pure (Prod.ext rfl (funext fun i =>
+      congrArg (output i (st i)) (funext fun j => Fin.cases rfl (fun _ => rfl) j))), ?_⟩
+    intro k' hk h1 query' hq
+    obtain rfl : k = k' := Nat.succ.inj hk
+    obtain rfl := eq_of_heq hq
+    rfl
 
 /-- Composed `b2yProtocol` using `seqBatchOT` instantiated with `leakyOTSub`. -/
 @[expose] noncomputable def b2yLeakyProtocol (k ℓ : ℕ) :=
@@ -798,10 +780,11 @@ private theorem realJoint_seqBatchOT_leakyOTSub (k : ℕ) (M : Type) (J : Finset
           (seqBatchOTSchedule (k + 1) (BitString ℓ × Bool)))
         (b2ySchedule (k + 1) (BitString ℓ))) i.val) ×
       ((i : Fin 2) → YaoPartyType (k + 1) (BitString ℓ) i) → ProbComp Bool :=
-  fun res =>
-    let v1 := res.1 ⟨1, by simp⟩
-    let leaked := (v1.received.1 rfl).2.1
-    pure (decide (leaked = (res.2 0).key 0 true))
+  fun (views, out) =>
+    let v1 := views ⟨1, by simp⟩
+    let (_, leakedPair) := v1.received.1 rfl
+    let (leaked, _) := leakedPair
+    pure (decide (leaked = (out 0).key 0 true))
 
 private theorem eval_b2yLeakyProtocol_realJoint (k ℓ : ℕ) (J : Finset (Fin 2))
     (x : (i : Fin 2) → BitString (k + 1)) :
@@ -931,6 +914,28 @@ theorem b2y_leakyOT_empty_indistinguishableWithin {Resource : Type*} (k ℓ : �
   dsimp only [semiHonestAdvantage]
   rw [ProbComp.eval_bind, heq, Game.advantage_self]
 
+private def yGarblerSplitEquiv (k ℓ : ℕ) :
+    YGarblerShare (k + 1) (BitString ℓ) ≃
+      BitString ℓ ×
+        (BitString ℓ × (BitString (k + 1) × (Fin k → BitString ℓ × BitString ℓ))) where
+  toFun g := (g.key 0 true, (g.key 0 false, (g.perm,
+    fun j => (g.key j.succ false, g.key j.succ true))))
+  invFun p :=
+    { key j b := match j with
+        | ⟨0, _⟩ => if b then p.1 else p.2.1
+        | ⟨j' + 1, h⟩ => if b then (p.2.2.2 ⟨j', Nat.lt_of_succ_lt_succ h⟩).2
+          else (p.2.2.2 ⟨j', Nat.lt_of_succ_lt_succ h⟩).1
+      perm := p.2.2.1 }
+  left_inv g := by
+    ext j b
+    · cases j using Fin.cases with
+      | zero => cases b <;> rfl
+      | succ j' => cases b <;> rfl
+    · rfl
+  right_inv p := by
+    rcases p with ⟨k01, k00, perm, rest⟩
+    rfl
+
 /-- **Exact `1 - (2 ^ ℓ)⁻¹` inactive-label break (`I = {1}`):** with `leakyOTSub`, every
 simulator `S` for `b2yFunctionality (k + 1) (BitString ℓ)` on coalition `{1}` incurs exact
 advantage `1 - ((2 : ℝ≥0) ^ ℓ)⁻¹` against `b2yLeakyDist k ℓ`. -/
@@ -955,45 +960,26 @@ theorem advantage_b2y_leakyOT_eq (k ℓ : ℕ)
       ((b2yLeakyProtocol k ℓ).realJoint noOracleWorld {1} (b2yLeakyInput k)).bind
           (fun r => ProbComp.eval (b2yLeakyDist k ℓ r)) = PMF.pure true := by
     rw [eval_b2yLeakyProtocol_realJoint, PMF.bind_map]
-    refine (congrArg (ProbComp.eval (ProbComp.uniform (YGarblerShare (k + 1) (BitString ℓ)))).bind
-      (funext fun g => ?_)).trans (PMF.bind_const _ _)
+    refine (congrArg (ProbComp.eval (ProbComp.uniform _)).bind (funext fun g => ?_)).trans
+      (PMF.bind_const _ _)
     dsimp only [Function.comp_apply, b2yLeakyDist]
     rw [ProbComp.eval_pure]
     let qg : (s : Fin 2) → (batchOTSpec (k + 1) (BitString ℓ × Bool)).Query () s :=
       fun s => Fin.cases
         (motive := fun s => (batchOTSpec (k + 1) (BitString ℓ × Bool)).Query () s)
-        (fun j c => b2yBitOffer g j (b2yLeakyInput k 0 j) c)
-        (fun _ => b2yLeakyInput k 1) s
+        (fun j c => b2yBitOffer g j (b2yLeakyInput k 0 j) c) (fun _ => b2yLeakyInput k 1) s
     have hhead := (Classical.choose_spec (realJoint_seqBatchOT_leakyOTSub k (BitString ℓ × Bool)
       (subCoalition (Function.Embedding.refl (Fin 2)) {1}) qg)).2 (by simp)
-    have hrecv :
-        ((pushScheduleReceivedRestrict (Function.Embedding.refl (Fin 2)) {1} _
-          (fun s => (Classical.choose (realJoint_seqBatchOT_leakyOTSub k (BitString ℓ × Bool)
-            (subCoalition (Function.Embedding.refl (Fin 2)) {1}) qg) s).received)
-          ⟨1, by simp⟩).1 (by rfl)) = batchOTQueryAt 0 0 (qg 0) := hhead
-    refine congrArg PMF.pure (decide_eq_true ?_)
-    erw [hrecv]
-    rfl
+    have hleaked :
+        ((Schedule.Received.append (sc₂ := ([] : Schedule 2 noOracleSpec))
+          (pushScheduleReceivedRestrict (Function.Embedding.refl (Fin 2)) {1} _
+            (fun s => (Classical.choose (realJoint_seqBatchOT_leakyOTSub k (BitString ℓ × Bool)
+              (subCoalition (Function.Embedding.refl (Fin 2)) {1}) qg) s).received)
+            ⟨1, by simp⟩) ()).1 (by rfl)).2.1 = g.key 0 true :=
+      (congrArg (fun p : (BitString ℓ × Bool) × (BitString ℓ × Bool) => p.2.1) hhead).trans rfl
+    exact congrArg PMF.pure (decide_eq_true (by convert hleaked; rfl))
   let Rest := BitString ℓ × (BitString (k + 1) × (Fin k → BitString ℓ × BitString ℓ))
-  let e : YGarblerShare (k + 1) (BitString ℓ) ≃ BitString ℓ × Rest :=
-    { toFun g := (g.key 0 true, (g.key 0 false, (g.perm,
-        fun j => (g.key j.succ false, g.key j.succ true))))
-      invFun p :=
-        { key j b := match j with
-            | ⟨0, _⟩ => if b then p.1 else p.2.1
-            | ⟨j' + 1, h⟩ => if b then (p.2.2.2 ⟨j', Nat.lt_of_succ_lt_succ h⟩).2
-              else (p.2.2.2 ⟨j', Nat.lt_of_succ_lt_succ h⟩).1
-          perm := p.2.2.1 }
-      left_inv g := by
-        ext j b
-        · cases j using Fin.cases with
-          | zero => cases b <;> rfl
-          | succ j' => cases b <;> rfl
-        · rfl
-      right_inv p := by
-        rcases p with ⟨k01, k00, perm, rest⟩
-        refine Prod.ext rfl (Prod.ext rfl (Prod.ext rfl (funext fun j => ?_)))
-        rfl }
+  let e := yGarblerSplitEquiv k ℓ
   have hideal :
       Game.succProbability (ProbComp.eval
         (idealJoint (b2yFunctionality (k + 1) (BitString ℓ)) {1} S (b2yLeakyInput k) >>=
@@ -1009,15 +995,13 @@ theorem advantage_b2y_leakyOT_eq (k ℓ : ℕ)
           (({1} : Finset (Fin 2)).restrict fun i =>
             Fin.cases (motive := fun i => YaoPartyType (k + 1) (BitString ℓ) i) (e.symm (0, r))
               (fun _ j => (e.symm (0, r)).label j ((b2yLeakyInput k 0 + b2yLeakyInput k 1) j))
-              i) := by
-      intro k01 r
-      funext i
+              i) := fun _ _ => funext fun i => by
       have hi : i = ⟨1, by simp⟩ := Subtype.ext (Finset.mem_singleton.mp i.property)
       rw [hi]
       funext j
       cases j using Fin.cases with
       | zero => rfl
-      | succ j' => rfl
+      | succ _ => rfl
     have hsplit : PMF.uniformOfFintype (YGarblerShare (k + 1) (BitString ℓ)) =
         (PMF.uniformOfFintype (BitString ℓ)).bind fun k01 =>
           (PMF.uniformOfFintype Rest).map fun r => e.symm (k01, r) := by
@@ -1028,43 +1012,24 @@ theorem advantage_b2y_leakyOT_eq (k ℓ : ℕ)
     simp only [PMF.bind_map]
     rw [PMF.bind_comm]
     refine Game.succProbability_bind_eq_of_support _ fun r _ => ?_
-    have hS_rewrite :
-        ((PMF.uniformOfFintype (BitString ℓ)).bind fun k01 =>
-          (S (({1} : Finset (Fin 2)).restrict (b2yLeakyInput k))
-            (({1} : Finset (Fin 2)).restrict fun i =>
-              Fin.cases (motive := fun i => YaoPartyType (k + 1) (BitString ℓ) i)
-                (e.symm (k01, r)) (fun _ j => (e.symm (k01, r)).label j
-                  ((b2yLeakyInput k 0 + b2yLeakyInput k 1) j)) i)).eval.bind fun v =>
-            ProbComp.eval (b2yLeakyDist k ℓ
-              (v, fun i => Fin.cases (motive := fun i => YaoPartyType (k + 1) (BitString ℓ) i)
-                (e.symm (k01, r)) (fun _ j => (e.symm (k01, r)).label j
-                  ((b2yLeakyInput k 0 + b2yLeakyInput k 1) j)) i))) =
-        ((PMF.uniformOfFintype (BitString ℓ)).bind fun k01 =>
-          (S (({1} : Finset (Fin 2)).restrict (b2yLeakyInput k))
-            (({1} : Finset (Fin 2)).restrict fun i =>
-              Fin.cases (motive := fun i => YaoPartyType (k + 1) (BitString ℓ) i)
-                (e.symm (0, r)) (fun _ j => (e.symm (0, r)).label j
-                  ((b2yLeakyInput k 0 + b2yLeakyInput k 1) j)) i)).eval.bind fun v =>
-            ProbComp.eval (b2yLeakyDist k ℓ
-              (v, fun i => Fin.cases (motive := fun i => YaoPartyType (k + 1) (BitString ℓ) i)
-                (e.symm (k01, r)) (fun _ j => (e.symm (k01, r)).label j
-                  ((b2yLeakyInput k 0 + b2yLeakyInput k 1) j)) i))) := by
-      refine congrArg (PMF.uniformOfFintype (BitString ℓ)).bind (funext fun k01 => ?_)
-      erw [hS_indep k01 r]
-    erw [hS_rewrite]
-    rw [PMF.bind_comm]
-    refine Game.succProbability_bind_eq_of_support _ fun v _ => ?_
-    refine Game.succProbability_eq_iff_apply_true_eq.mpr ?_
+    have hS_rewrite := congrArg (PMF.uniformOfFintype (BitString ℓ)).bind (funext fun k01 =>
+      congrArg (fun a => (S (({1} : Finset (Fin 2)).restrict (b2yLeakyInput k)) a).eval.bind
+        fun v => ProbComp.eval (b2yLeakyDist k ℓ (v, fun i =>
+          Fin.cases (motive := fun i => YaoPartyType (k + 1) (BitString ℓ) i) (e.symm (k01, r))
+            (fun _ j => (e.symm (k01, r)).label j ((b2yLeakyInput k 0 + b2yLeakyInput k 1) j))
+            i))) (hS_indep k01 r))
+    dsimp only at hS_rewrite
+    erw [hS_rewrite, PMF.bind_comm]
+    refine Game.succProbability_bind_eq_of_support _ fun v _ =>
+      Game.succProbability_eq_iff_apply_true_eq.mpr ?_
     have hev :
         ((PMF.uniformOfFintype (BitString ℓ)).bind fun k01 =>
           ProbComp.eval (b2yLeakyDist k ℓ (v, fun i =>
-            Fin.cases (motive := fun i => YaoPartyType (k + 1) (BitString ℓ) i)
-              (e.symm (k01, r)) (fun _ j => (e.symm (k01, r)).label j
-                ((b2yLeakyInput k 0 + b2yLeakyInput k 1) j)) i))) =
-          (PMF.uniformOfFintype (BitString ℓ)).bind (fun k01 =>
+            Fin.cases (motive := fun i => YaoPartyType (k + 1) (BitString ℓ) i) (e.symm (k01, r))
+              (fun _ j => (e.symm (k01, r)).label j ((b2yLeakyInput k 0 + b2yLeakyInput k 1) j))
+              i))) = (PMF.uniformOfFintype (BitString ℓ)).bind (fun k01 =>
             PMF.pure (decide (((v ⟨1, by simp⟩).received.1 rfl).2.1 = k01))) :=
-      congrArg (PMF.uniformOfFintype (BitString ℓ)).bind (funext fun k01 => by
-        exact ProbComp.eval_pure _)
+      congrArg (PMF.uniformOfFintype (BitString ℓ)).bind (funext fun _ => ProbComp.eval_pure _)
     rw [hev, PMF.bind_apply, tsum_eq_single (((v ⟨1, by simp⟩).received.1 rfl).2.1)]
     · simp [PMF.uniformOfFintype_apply, Fintype.card_pi, Fintype.card_bool]
     · intro k01 hk
@@ -1326,6 +1291,29 @@ private theorem map_sum_uniformOfFintype_zmod (k : ℕ) :
     have hcomp : (fun r : Fin (k' + 1) → ZMod (2 ^ (k' + 1)) => ∑ j, r j) = Prod.fst ∘ e := rfl
     rw [hcomp, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv e, PMF.uniformOfFintype_prod_map_fst]
 
+private theorem prob_sum_uniform_zmod_ne_zero (k : ℕ) :
+    ((PMF.uniformOfFintype (Fin k → ZMod (2 ^ k))).bind fun r =>
+      PMF.pure (decide ((∑ j : Fin k, r j) + 0 ≠ 0))) true = 1 - ((2 : ℝ≥0∞) ^ k)⁻¹ := by
+  have hmap :
+      ((PMF.uniformOfFintype (Fin k → ZMod (2 ^ k))).bind fun r =>
+        PMF.pure (decide ((∑ j : Fin k, r j) + 0 ≠ 0))) =
+        (PMF.uniformOfFintype (ZMod (2 ^ k))).map fun z => decide (z ≠ 0) := by
+    simp only [add_zero]
+    rw [show (fun r : Fin k → ZMod (2 ^ k) => PMF.pure (decide (∑ j : Fin k, r j ≠ 0))) =
+        PMF.pure ∘ (fun z => decide (z ≠ 0)) ∘ (fun r : Fin k → ZMod (2 ^ k) => ∑ j, r j)
+        from rfl,
+      PMF.bind_pure_comp, ← PMF.map_comp, map_sum_uniformOfFintype_zmod k]
+  rw [hmap]
+  have hcompl : ((PMF.uniformOfFintype (ZMod (2 ^ k))).map fun z => decide (z ≠ 0)) false =
+      ((2 : ℝ≥0∞) ^ k)⁻¹ := by
+    rw [PMF.map_apply, tsum_eq_single (0 : ZMod (2 ^ k))]
+    · simp [PMF.uniformOfFintype_apply, ZMod.card]
+    · intro z hz; simp [hz]
+  have htot := ((PMF.uniformOfFintype (ZMod (2 ^ k))).map fun z => decide (z ≠ 0)).tsum_coe
+  rw [tsum_bool, add_comm] at htot
+  rw [hcompl] at htot
+  exact ENNReal.eq_sub_of_add_eq (ENNReal.inv_ne_top.mpr (pow_ne_zero k (by norm_num))) htot
+
 /-- **Exact `(a / (b + 1)) * (1 - (2 ^ k)⁻¹)` advantage in `noisyZeroBatchOTWorld`:** on zero
 inputs `fun _ _ => false`, `b2aProtocol k` with `noisyZeroBatchOTWorld k _ a b` produces nonzero-sum
 failure against every simulator `S` with exact advantage
@@ -1357,68 +1345,34 @@ theorem advantage_b2a_noisyZero_eq (k a b : ℕ) (hab : a ≤ b + 1) (I : Finset
         (((b2aProtocol k).realJoint (noisyZeroBatchOTWorld k (ZMod (2 ^ k)) a b) I
           (fun _ _ => false)).bind fun r => ProbComp.eval (b2aNoisyDist k I r)) =
         ((a : ℝ≥0) / (b + 1)) * (1 - ((2 : ℝ≥0) ^ k)⁻¹) := by
-    have h1 : (1 : Fin 2) = Fin.succ 0 := rfl
     rw [Protocol.realJoint, Protocol.evalWith_eq, b2aProtocol, eval_pi_sampleTwoPartyCoins,
       PMF.map_bind, PMF.bind_map, PMF.bind_bind]
     simp only [Steps.evalWith_oracle, Steps.evalWith_done, noisyZeroBatchOTWorld,
       ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, PMF.bind_bind,
-      PMF.pure_bind, Function.comp_apply, Protocol.outputOfView, Steps.outputAt,
-      b2aNoisyDist]
+      PMF.pure_bind, Function.comp_apply, Protocol.outputOfView, Steps.outputAt, b2aNoisyDist]
     dsimp only [Prod.map, Protocol.outputOfView, Steps.outputAt, twoPartyCoinsOf, batchOTAnswer,
       Function.Embedding.refl, Function.Embedding.coeFn_mk, id_eq]
-    rw [PMF.bind_comm]
+    rw [PMF.bind_comm, Game.succProbability, PMF.bind_apply, tsum_bool]
+    simp only [Bool.false_eq_true, ite_false, ite_true,
+      eval_bernoulliNat_true a b hab, eval_bernoulliNat_false a b hab]
     have hfalse : ∀ r : Fin k → ZMod (2 ^ k),
         decide ((∑ j : Fin k, r j) + ∑ m : Fin k, b2aBitOffer k m false (r m) false ≠ 0) =
           false := fun r => decide_eq_false (by
       have hc := b2a_correct k ⟨fun _ => false, fun _ => false⟩ r
       change (∑ j, r j) + ∑ m, b2aBitOffer k m false (r m) false =
         BitString.equivZModPow2 k ((fun _ : Fin k => false) + fun _ => false) at hc
-      have h0 : BitString.equivZModPow2 k ((fun _ : Fin k => false) + fun _ => false) = 0 := by
-        rw [show (fun _ : Fin k => false) = (0 : BitString k) from rfl, zero_add]
-        simp [BitString.equivZModPow2_eq_sum]
-      exact not_not.mpr (hc.trans h0))
-    rw [Game.succProbability, PMF.bind_apply, tsum_bool]
-    simp only [Bool.false_eq_true, ite_false, ite_true,
-      eval_bernoulliNat_true a b hab, eval_bernoulliNat_false a b hab]
+      rw [show (fun _ : Fin k => false) = (0 : BitString k) from rfl, zero_add] at hc
+      exact not_not.mpr (hc.trans (by simp [BitString.equivZModPow2_eq_sum])))
     have hfalse_branch :
         ((PMF.uniformOfFintype (Fin k → ZMod (2 ^ k))).bind fun r =>
           PMF.pure (decide ((∑ j : Fin k, r j) +
             ∑ m : Fin k, b2aBitOffer k m false (r m) false ≠ 0))) true = 0 := by
-      simp only [hfalse, PMF.bind_const, PMF.pure_apply]
-      simp
-    have hsum :
-        ((PMF.uniformOfFintype (Fin k → ZMod (2 ^ k))).bind fun r =>
-          PMF.pure (decide ((∑ j : Fin k, r j) + 0 ≠ 0))) true =
-          1 - ((2 : ℝ≥0∞) ^ k)⁻¹ := by
-      have hmap :
-          ((PMF.uniformOfFintype (Fin k → ZMod (2 ^ k))).bind fun r =>
-            PMF.pure (decide ((∑ j : Fin k, r j) + 0 ≠ 0))) =
-            (PMF.uniformOfFintype (ZMod (2 ^ k))).map fun z => decide (z ≠ 0) := by
-        simp only [add_zero]
-        rw [show (fun r : Fin k → ZMod (2 ^ k) => PMF.pure (decide (∑ j : Fin k, r j ≠ 0))) =
-            PMF.pure ∘ (fun z => decide (z ≠ 0)) ∘ (fun r : Fin k → ZMod (2 ^ k) => ∑ j, r j)
-            from rfl,
-          PMF.bind_pure_comp, ← PMF.map_comp, map_sum_uniformOfFintype_zmod k]
-      rw [hmap]
-      have hcompl :
-          ((PMF.uniformOfFintype (ZMod (2 ^ k))).map fun z => decide (z ≠ 0)) false =
-            ((2 : ℝ≥0∞) ^ k)⁻¹ := by
-        rw [PMF.map_apply, tsum_eq_single (0 : ZMod (2 ^ k))]
-        · simp [PMF.uniformOfFintype_apply, ZMod.card]
-        · intro z hz
-          simp [hz]
-      have htot := ((PMF.uniformOfFintype (ZMod (2 ^ k))).map fun z => decide (z ≠ 0)).tsum_coe
-      rw [tsum_bool, add_comm] at htot
-      have hne : ((PMF.uniformOfFintype (ZMod (2 ^ k))).map fun z => decide (z ≠ 0)) false ≠ ⊤ := by
-        rw [hcompl]
-        exact ENNReal.inv_ne_top.mpr (by positivity)
-      rw [hcompl] at htot hne
-      exact ENNReal.eq_sub_of_add_eq hne htot
+      simp only [hfalse, PMF.bind_const, PMF.pure_apply]; simp
     have htrue_branch :
         ((PMF.uniformOfFintype (Fin k → ZMod (2 ^ k))).bind fun r =>
-          PMF.pure (decide ((∑ j : Fin k, r j) + ∑ x : Fin k, (0 : ZMod (2 ^ k)) ≠ 0))) true =
+          PMF.pure (decide ((∑ j : Fin k, r j) + ∑ _ : Fin k, (0 : ZMod (2 ^ k)) ≠ 0))) true =
           1 - ((2 : ℝ≥0∞) ^ k)⁻¹ := by
-      simpa [Finset.sum_const_zero] using hsum
+      simpa [Finset.sum_const_zero] using prob_sum_uniform_zmod_ne_zero k
     change ((1 - (a : ℝ≥0∞) / (b + 1)) *
         ((PMF.uniformOfFintype (Fin k → ZMod (2 ^ k))).bind fun r =>
           PMF.pure (decide ((∑ j : Fin k, r j) +
@@ -1433,8 +1387,7 @@ theorem advantage_b2a_noisyZero_eq (k a b : ℕ) (hab : a ≤ b + 1) (I : Finset
           (a : ℝ≥0∞) / ((b : ℝ≥0∞) + 1) * (1 - ((2 : ℝ≥0∞) ^ k)⁻¹) := by
       rw [ENNReal.coe_mul, ENNReal.coe_div (by positivity : ((b : ℝ≥0) + 1) ≠ 0),
         ENNReal.coe_sub, ENNReal.coe_inv (by positivity : ((2 : ℝ≥0) ^ k) ≠ 0)]
-      push_cast
-      rfl
+      push_cast; rfl
     rw [← hcast, ENNReal.toNNReal_coe]
   rw [semiHonestAdvantage, hideal, Game.advantage_comm, Game.advantage_pure_false, hreal]
 
