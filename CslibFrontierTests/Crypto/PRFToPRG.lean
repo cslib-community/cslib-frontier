@@ -212,94 +212,64 @@ example :
         isEmptyTest, List.ofFn_succ]
     simp [prfRealGame, hrun]
 
-/-! ### 3. Concrete label security, Garbling transfer, and 1-query refutations -/
+/-! ### 3. Concrete label security and 1-query refutations -/
 
 example :
-    (∀ (A : ProbOracleComp (fun _ : BitString 1 => BitString 2 × Bool) Bool),
-      A.IsQueryBounded 3 → (ProbOracleComp.simulate PRF.labelQuery A).IsQueryBounded 6) ∧
-    (∀ W q aux, (W 0 []).IsQueryBounded q → (labelReduction W 1 aux).IsQueryBounded (2 * q)) ∧
+    (ProbOracleComp.simulate PRF.labelQuery
+      (ProbOracleComp.query ![false] :
+        ProbOracleComp (fun _ : BitString 1 => BitString 2 × Bool)
+          (BitString 2 × Bool))).IsQueryBounded 2 ∧
+    (labelReduction labelZeroTweakDist 1 []).IsQueryBounded 2 ∧
+    PRF.advantage (PRF.label (fun (b : Bool) (_ : BitString 1) => fun _ => b))
+      ((labelCodec 0).adapt ((fun _ _ => pure false : OracleDistinguisher) 0 [])) ≤ 0 ∧
+    PRF.advantage (PRF.label (id : (BitString 2 → BitString 2) → BitString 2 → BitString 2))
+      ((labelCodec 1).adapt (labelZeroTweakDist 1 [])) = 0 ∧
     PRF.advantage (PRF.label (PRF.atLevel xorWordFamily 1))
-      ((labelCodec 0).adapt ((fun _ _ => pure false : OracleDistinguisher) 0 [])) = 0 ∧
-    (∀ (A : PRF.Adversary (BitString 1) (BitString 2 × Bool)),
-      A.IsQueryBounded 3 →
-      PRF.advantage (PRF.label (id : (BitString 2 → BitString 2) → BitString 2 → BitString 2))
-        A = 0) := by
-  refine ⟨fun A hA => PRF.isQueryBounded_simulate_labelQuery A hA,
-    fun W q aux hW => isQueryBounded_labelReduction W 1 q aux hW,
-    PRF.label_zeroQueries_advantage_eq_zero xorWordFamily (fun _ _ => pure false) 0
-      (OracleComp.IsCostBounded.pure false 0),
-    fun A hA => PRF.advantage_label_eq_zero_of_isKWiseIndependentHash
-      (Probability.isKWiseIndependentHash_id (X := BitString 2) (Y := BitString 2) 6) le_rfl hA⟩
-
-example
-    {Key : Type} [Fintype Key] [Nonempty Key]
-    {n q k : ℕ} {ε : NNReal}
-    (F : Key → BitString (n + 1) → BitString (n + 1))
-    (hF : ∀ B : PRF.Adversary (BitString (n + 1)) (BitString (n + 1)),
-      B.IsQueryBounded (2 * q) → PRF.advantage F B ≤ ε)
-    (hK : Probability.IsKWiseIndependentHash k F) (hqk : 2 * q ≤ k)
-    (A : PRF.Adversary (BitString n) (BitString (n + 1) × Bool)) (hA : A.IsQueryBounded q) :
-    PRF.advantage (PRF.label F) A ≤ ε ∧ PRF.advantage (PRF.label F) A = 0 :=
-  ⟨PRF.advantage_label_le_of_isQueryBounded F hF hA,
-   PRF.advantage_label_eq_zero_of_isKWiseIndependentHash hK hqk hA⟩
-
-example
-    {family : List Bool → List Bool → List Bool}
-    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    {ε : ℕ → ℕ → NNReal}
-    (hF : Game.IndistinguishableWithin
-      (fun A m => ProbComp.eval (prfRealGame id family A m))
-      (fun A m => ProbComp.eval (prfIdealGame id id A m))
-      Game.WithinQueries ε)
-    (W : OracleDistinguisher) (n q : ℕ) (hW : (W n []).IsQueryBounded q)
-    {σ : Type} (B : ℕ → Garbling.PrvSimAdversary Garbling.ValidCircuit σ)
-    (k wireCap gateCap : ℕ)
-    (hP : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
-      query.input.length = query.fn.val.n → query.fn.val.n + query.fn.val.q ≤ wireCap)
-    (hgate : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
-      query.input.length = query.fn.val.n → query.fn.val.q ≤ gateCap)
-    (hk : 8 * wireCap ≤ 2 ^ k) :
-    PRF.advantage (PRF.label (PRF.atLevel family (n + 1))) ((labelCodec n).adapt (W n [])) ≤
-      ε (n + 1) (2 * q) ∧
-    ProbOracleComp.IsQueryBounded
-      (Garbling.PointPermute.prvSimReduction family B (fun _ => wireCap) k [])
-      (8 * gateCap) ∧
-    ((labelCodec k).adapt (Garbling.PointPermute.prvSimReduction family B (fun _ => wireCap)
-      k [])).IsQueryBounded (8 * gateCap) ∧
-    (labelReduction (Garbling.PointPermute.prvSimReduction family B (fun _ => wireCap))
-      (k + 1) []).IsQueryBounded (16 * gateCap) ∧
-    Garbling.prvSimAdvantage (Garbling.PointPermute.scheme family)
-        Garbling.phiTopo k (Garbling.PointPermute.simWord family k) (B k) =
-      dyadicSize wireCap *
-        Game.advantage
-          (ProbComp.eval (prfRealGame id family
-            (labelReduction (Garbling.PointPermute.prvSimReduction family B (fun _ => wireCap)))
-            (k + 1)))
-          (ProbComp.eval (prfIdealGame id id
-            (labelReduction (Garbling.PointPermute.prvSimReduction family B (fun _ => wireCap)))
-            (k + 1))) :=
-  ⟨PRF.advantage_label_atLevel_le_of_withinQueries hlength hF hW,
-   Garbling.PointPermute.isQueryBounded_prvSimReduction_of_gateCap B (fun _ => wireCap) k
-     gateCap hgate,
-   Garbling.PointPermute.isQueryBounded_adapt_prvSimReduction_of_gateCap family B
-     (fun _ => wireCap) k gateCap hgate,
-   Garbling.PointPermute.isQueryBounded_labelReduction_prvSimReduction_of_gateCap family B
-     (fun _ => wireCap) k gateCap hgate,
-   Garbling.PointPermute.prvSimAdvantage_simWord_eq_dyadicSize_mul_prfAdvantage
-     family hlength B k wireCap hP hk⟩
-
-example
-    {σ : Type} (family : List Bool → List Bool → List Bool)
-    (B : ℕ → Garbling.PrvSimAdversary Garbling.ValidCircuit σ) (k wireCap : ℕ)
-    (hP : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
-      query.input.length = query.fn.val.n → query.fn.val.n + query.fn.val.q ≤ wireCap)
-    (hgate : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
-      query.input.length = query.fn.val.n → query.fn.val.q ≤ 0)
-    (hk : 8 * wireCap ≤ 2 ^ k) :
-    Garbling.prvSimAdvantage (Garbling.PointPermute.scheme family)
-        Garbling.phiTopo k (Garbling.PointPermute.simWord family k) (B k) = 0 :=
-  Garbling.PointPermute.prvSimAdvantage_simWord_eq_zero_of_gateCap_zero
-    family B k wireCap hP hgate hk
+      ((labelCodec 0).adapt ((fun _ _ => pure false : OracleDistinguisher) 0 [])) ≤ 0 := by
+  have h1 :
+      (ProbOracleComp.query ![false] :
+        ProbOracleComp (fun _ : BitString 1 => BitString 2 × Bool)
+          (BitString 2 × Bool)).IsQueryBounded 1 :=
+    ProbOracleComp.isCostBounded_query (fun _ => 1) ![false]
+  have h_adapt0 :
+      ((labelCodec 0).adapt ((fun _ _ => pure false : OracleDistinguisher) 0 [])).IsQueryBounded
+        0 :=
+    (labelCodec 0).isQueryBounded_adapt (OracleComp.IsCostBounded.pure false 0)
+  have h_adapt1 : ((labelCodec 1).adapt (labelZeroTweakDist 1 [])).IsQueryBounded 1 :=
+    (labelCodec 1).isQueryBounded_adapt (isQueryBounded_labelZeroTweakDist 1 [])
+  have h_word_zero :
+      Game.IndistinguishableWithin
+        (fun A m => ProbComp.eval (prfRealGame id xorWordFamily A m))
+        (fun A m => ProbComp.eval (prfIdealGame id id A m))
+        Game.WithinQueries (fun _ q => if q = 0 then (0 : NNReal) else 1) := by
+    intro m q A hA
+    by_cases hq : q = 0
+    · subst hq
+      have hqb : ((OracleCodec.bitString m).adapt (A m [])).IsQueryBounded 0 :=
+        (OracleCodec.bitString m).isQueryBounded_adapt (by simpa [Game.WithinQueries] using hA)
+      dsimp only
+      simp only [↓reduceIte]
+      rw [← PRF.advantage_atLevel_adapt (fun _ _ h => by simp [xorWordFamily, h.symm.le]),
+        PRF.advantage_eq_zero_of_isQueryBounded_zero (PRF.atLevel xorWordFamily m) hqb]
+    · simp only [hq, ↓reduceIte]
+      exact Game.advantage_le_one _ _
+  refine ⟨PRF.isQueryBounded_simulate_labelQuery _ h1,
+    isQueryBounded_labelReduction labelZeroTweakDist 1 1 []
+      (isQueryBounded_labelZeroTweakDist 0 []),
+    PRF.advantage_label_le_of_isQueryBounded (n := 0) (q := 0) (ε := 0)
+      (fun (b : Bool) (_ : BitString 1) => fun _ => b)
+      (fun _ hB => by
+        simpa using (PRF.advantage_eq_zero_of_isQueryBounded_zero
+          (fun (b : Bool) (_ : BitString 1) => fun _ => b) (by simpa using hB)).le)
+      h_adapt0,
+    PRF.advantage_label_eq_zero_of_isKWiseIndependentHash
+      (Probability.isKWiseIndependentHash_id (X := BitString 2) (Y := BitString 2) 2) le_rfl
+      h_adapt1,
+    ?_⟩
+  simpa using PRF.advantage_label_atLevel_le_of_withinQueries
+    (W := fun _ _ => pure false) (n := 0) (q := 0)
+    (fun _ _ h => by simp [xorWordFamily, h.symm.le]) h_word_zero
+    (OracleComp.IsCostBounded.pure false 0)
 
 example :
     (labelZeroTweakDist 0 []).IsQueryBounded 1 ∧

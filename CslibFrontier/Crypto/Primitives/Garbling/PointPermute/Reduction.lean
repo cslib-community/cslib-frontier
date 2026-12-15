@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Simulator
 public import CslibFrontier.Languages.Probabilistic.UniformNat
+import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.PMFSwap
@@ -788,15 +789,11 @@ theorem isOraclePPT_prvSimReduction {P : ℕ → ℕ}
 
 private theorem isQueryBounded_iterate_replyStep (k c : ℕ) (init : List (List Bool)) :
     ProbOracleComp.IsQueryBounded (OracleComp.iterate c (replyStep k) init) c := by
-  induction c generalizing init with
-  | zero => exact OracleComp.IsCostBounded.pure init 0
-  | succ c ih =>
-    rw [OracleComp.iterate_succ]
-    refine OracleComp.IsCostBounded.bind (n := c) (m := 1) (ih init) fun _ => ?_
+  simpa [Nat.mul_one] using OracleComp.IsCostBounded.iterate (c := 1) (fun _ => by
     unfold replyStep replyStepWord
     exact (OracleComp.isCostBounded_map_iff (cost := Sum.elim (fun _ => 0) (fun _ => 1))
       _ _ 1).mpr ((OracleComp.isCostBounded_map_iff (cost := Sum.elim (fun _ => 0) (fun _ => 1))
-        _ _ 1).mpr (ProbOracleComp.isCostBounded_query (fun _ => 1) _))
+        _ _ 1).mpr (ProbOracleComp.isCostBounded_query (fun _ => 1) _))) c init
 
 /-- If every valid circuit chosen by `(B k).choose ()` has at most `gateCap` gates, then
 `prvSimReduction family B P k []` makes at most `8 * gateCap` label-oracle queries. -/
