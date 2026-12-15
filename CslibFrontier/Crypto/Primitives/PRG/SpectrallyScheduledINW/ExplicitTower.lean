@@ -60,9 +60,9 @@ most `2 * a + 32768 * (L + 5 * R)` (`seedBits_explicitMixingTower_le`), giving a
 * `ShearLazyEdge` has cardinality `16 = 2 ^ 4`, so appending `mixingStepPow L d` edge labels
   multiplies seed cardinality by `2 ^ (4 * mixingStepPow L d)`, preserving the even-exponent
   invariant `card = 2 ^ (2 * m)` needed to reindex `ZMod (2 ^ m) × ZMod (2 ^ m)` onto the previous
-  seed type via explicit computable bit-level equivalences (`BitString.equivZModPow2`,
-  `BitString.blocksEquiv`, and `Fin.appendEquiv`), making `explicitMixingTower` and
-  `instFintypeExplicitMixingSeed` computable without `Fintype.equivOfCardEq`.
+  seed type via explicit computable bit-level equivalences (`lazyShearEdgeEquiv`,
+  `BitString.equivZModPow2`, `BitString.blocksEquiv`, and `Fin.appendEquiv`), making
+  `explicitMixingTower` and `instFintypeExplicitMixingSeed` computable.
 * `explicitLogScale n = Nat.log 2 (n + 1) + 1` is an `abbrev` rather than a `let`-binding in
   theorem statements, keeping the main theorems free of inline `let` expressions while remaining
   definitionally transparent for callers.
@@ -121,25 +121,6 @@ instance instNonemptyExplicitMixingSeed :
   | d, r + 1 =>
       @instNonemptyProd _ _ (instNonemptyExplicitMixingSeed (d + 1) r) inferInstance
 
-/-- Computable equivalence between `ShearLazyEdge` (`16` elements) and `BitString 4`. -/
-private def shearLazyEdgeEquiv : ShearLazyEdge ≃ BitString 4 where
-  toFun
-    | .inl (i, b) => Fin.cons false (Fin.cons b ((equivFin 2).symm i))
-    | .inr (i, b) => Fin.cons true (Fin.cons b ((equivFin 2).symm i))
-  invFun x :=
-    let pair := (equivFin 2 (Fin.tail (Fin.tail x)), x 1)
-    if x 0 then .inr pair else .inl pair
-  left_inv := by
-    rintro (⟨i, b⟩ | ⟨i, b⟩) <;>
-      simp [Fin.cons_zero, Fin.tail_cons]
-  right_inv x := by
-    have h1 : Fin.cons (x 1) (Fin.tail (Fin.tail x)) = Fin.tail x :=
-      Fin.cons_self_tail (Fin.tail x)
-    cases hx0 : x 0 <;>
-      simp only [hx0, Bool.false_eq_true, ↓reduceIte, Equiv.symm_apply_apply, h1]
-    · simpa only [hx0] using Fin.cons_self_tail x
-    · simpa only [hx0] using Fin.cons_self_tail x
-
 /-- Computable equivalence identifying `explicitMixingSeed a L d r` with
 `BitString (2 * explicitMixingHalfExp a L d r)`. -/
 private def explicitMixingSeedEquiv :
@@ -147,7 +128,7 @@ private def explicitMixingSeedEquiv :
   | _, 0 => Equiv.refl _
   | d, r + 1 =>
     ((explicitMixingSeedEquiv (d + 1) r).prodCongr
-      ((Equiv.piCongrRight fun _ => shearLazyEdgeEquiv).trans
+      ((Equiv.piCongrRight fun _ => lazyShearEdgeEquiv.symm).trans
         (blocksEquiv (m := mixingStepPow L d) (k := 4)).symm)).trans <|
       (Fin.appendEquiv _ _).trans <|
         Equiv.arrowCongr (finCongr (by simp only [explicitMixingHalfExp]; omega)) (Equiv.refl Bool)
@@ -409,7 +390,8 @@ theorem explicitMixingTower_logSeed_fools_mixingPermROBP
 /-- `Generator.Secure` formulation of `explicitMixingTower_logSeed_fools_mixingPermROBP`:
 the explicit `O(log n)`-seed tower `explicitMixingTower (c_b * L) L 0 R` (with
 `L = explicitLogScale n`) is `(1 / 6)`-secure against all width-`w ≤ n`,
-`(2 * c_b * L)`-block `(1 / 8)`-mixing permutation ROBPs. -/
+`(2 * c_b * L)`-block `(1 / 8)`-mixing permutation ROBPs (`c_b ≥ 1` gives nonempty blocks;
+at `c_b = 0`, `IsBlockMixing` at `ρ = 1 / 8` holds only for trivial widths `w ≤ 1`). -/
 theorem secure_explicitMixingTower {c_b n R w : ℕ} (hn : 1 ≤ n) (hw : w ≤ n)
     (hRL : explicitLogScale n ≤ 2 ^ (R + 1)) :
     (explicitMixingTower (c_b * explicitLogScale n) (explicitLogScale n) 0 R).bitGenerator.Secure
