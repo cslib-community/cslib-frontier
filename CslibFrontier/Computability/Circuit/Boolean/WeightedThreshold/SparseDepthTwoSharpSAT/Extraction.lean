@@ -656,6 +656,7 @@ theorem eval_extractSparseForm (x : Σ n, Circuit IntThreshold.signature n 1)
     dsimp only [extractSparseForm]
     rw [ite_eq_left hlt, ite_eq_left hlt, ite_eq_left hlt, List.map_nil, List.sum_nil, add_zero]
     dsimp only [rawOutWire]
+    rfl
   · exact eval_extractSparseForm_gate x hd a hlt
 
 @[local fun_prop]
