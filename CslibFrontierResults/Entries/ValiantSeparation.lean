@@ -32,8 +32,10 @@ register_result "flat-network-rate" where
     Cslib.Circuits.Arithmetic.Separation.Flat.networkPolynomial_size_ge_of_sqrt_le,
     Cslib.Circuits.Arithmetic.Separation.Flat.networkPolynomial_approx_size_ge_of_sqrt_le
   ]
-  review := .agentReviewed
-  reviewNote := "Codex source_vp checked the source and statements in #16814, comment 7736284571."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent source check by reviewer-codex-edemaine at \
+    https://github.com/cslib-community/cslib-frontier/pull/16814#issuecomment-7737125017 \
+    (after Codex source_vp in #16814, comment 7736284571). Agent review is not human review."
   scope := "For k ≥ 2 and ℓ ≥ 100√k in the flat case, both exact and approximating circuits \
     satisfy the printed bound with denominator 16. The source Lean auxiliary for \
     approximation uses 14. Variables are padded to k strings per row with diagonal \
@@ -44,18 +46,21 @@ register_result "flat-grid-rate" where
   topic := "algebraic complexity"
   sources := [
     { paper := AnthropicVPVNP2026, theorem := "Theorem E.11",
-      locator := "11b6c7e3c927, p. 37 and §N.2 p. 62" }
+      locator := "11b6c7e3c927, p. 37, §M.2 p. 61 and §N.2 p. 62" }
   ]
   theorems := [
     Cslib.Circuits.Arithmetic.Separation.Flat.size_gt_of_gridComplete,
     Cslib.Circuits.Arithmetic.Separation.Flat.approx_size_gt_of_gridComplete,
     Cslib.Circuits.Arithmetic.Separation.TwoCases.FlatCase.perm_size_gt
   ]
-  review := .agentReviewed
-  reviewNote := "Codex source_vp checked the source and statements in #16814, comment 7736284571."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent source check by reviewer-codex-edemaine at \
+    https://github.com/cslib-community/cslib-frontier/pull/16814#issuecomment-7737125017 \
+    (after Codex source_vp in #16814, comment 7736284571). Agent review is not human review."
   scope := "The threshold is uniform over flat fields and grid-complete families at fixed \
     blow-up. Both circuit models have the printed rate with denominator 1600². The \
-    exact permanent specialization requires characteristic different from two."
+    exact permanent specialization takes blow-up 3 and requires characteristic different \
+    from two."
 
 register_result "grid-complete-separation" where
   title := "Exact size lower bounds and separation from grid completeness"
@@ -69,11 +74,14 @@ register_result "grid-complete-separation" where
     Cslib.Circuits.Arithmetic.GridComplete.not_computedWithin_pow,
     Cslib.Circuits.Arithmetic.GridComplete.VP_ssubset_VNP
   ]
-  review := .agentReviewed
-  reviewNote := "Codex source_vp checked the source and statements in #16814, comment 7736284571."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent source check by reviewer-codex-edemaine at \
+    https://github.com/cslib-community/cslib-frontier/pull/16814#issuecomment-7737125017 \
+    (after Codex source_vp in #16814, comment 7736284571). Agent review is not human review."
   scope := "The paper uses the real permanent. Lean generalizes to grid-complete families over \
-    a field, with constant 1/1600². The separation implication also requires \
-    membership in VNP. For the real permanent the library proves both hypotheses."
+    a field in Lean's lowest universe, with constant 1/1600² and exclusion of m^C for \
+    every natural exponent C. The separation implication also requires membership in \
+    VNP. For the real permanent the library proves both hypotheses."
 
 register_result "real-permanent-rate" where
   title := "Superpolynomial size of the real permanent"
@@ -85,8 +93,11 @@ register_result "real-permanent-rate" where
   theorems := [
     Cslib.Circuits.Arithmetic.permFamily_real_size_gt
   ]
-  review := .agentReviewed
-  reviewNote := "Codex source_vp checked the source and statements in #16814, comment 7736284571."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent source check by reviewer-codex-edemaine at \
+    https://github.com/cslib-community/cslib-frontier/pull/16814#issuecomment-7736434182 \
+    and https://github.com/cslib-community/cslib-frontier/pull/16814#issuecomment-7737125017 \
+    (and source_vp in comment 7736284571). Agent review is not human review."
   scope := "For every sufficiently large m the m by m real permanent requires more than m \
     raised to c times the cube root of log₂ m, for one positive c. This is the exact \
     challenge after the node-count comparison."
@@ -102,8 +113,11 @@ register_result "valiant-all-fields" where
     Cslib.Circuits.Arithmetic.size_gt_of_charP,
     Cslib.Circuits.Arithmetic.VP_ssubset_VNP
   ]
-  review := .agentReviewed
-  reviewNote := "Codex source_vp checked the source and statements in #16814, comment 7736284571."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent source check by reviewer-codex-edemaine at \
+    https://github.com/cslib-community/cslib-frontier/pull/16814#issuecomment-7736434182 \
+    and https://github.com/cslib-community/cslib-frontier/pull/16814#issuecomment-7737125017 \
+    (and source_vp in comment 7736284571). Agent review is not human review."
   scope := "The threshold depends only on the characteristic and the constant is 1/1600². \
     Hamiltonian cycle works in every characteristic, permanent only away from two. The \
     inclusion is strict for polynomial families with polynomially many variables and \
@@ -120,8 +134,11 @@ register_result "valiant-border-all-fields" where
     Cslib.Circuits.Arithmetic.approx_size_gt_of_charP,
     Cslib.Circuits.Arithmetic.not_VNP_subset_VPBar
   ]
-  review := .agentReviewed
-  reviewNote := "Codex source_vp checked the source and statements in #16814, comment 7736284571."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent source check by reviewer-codex-edemaine at \
+    https://github.com/cslib-community/cslib-frontier/pull/16814#issuecomment-7736434182 \
+    and https://github.com/cslib-community/cslib-frontier/pull/16814#issuecomment-7737125017 \
+    (and source_vp in comment 7736284571). Agent review is not human review."
   scope := "Both clauses hold for Laurent-series approximation. At fixed characteristic one \
     threshold works for Hamiltonian cycle and, away from characteristic two, permanent \
     with constant 1/1600². Hamiltonian cycle witnesses noncontainment for every field."
