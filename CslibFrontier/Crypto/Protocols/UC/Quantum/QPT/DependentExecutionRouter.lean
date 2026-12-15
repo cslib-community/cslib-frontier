@@ -303,33 +303,32 @@ def _root_.Cslib.Crypto.Protocols.UC.Quantum.DepQPTCertificate.routeCorrupt
     (cert : DepQPTCertificate M iI iRaw lI (lendSum lP lN))
     (encoding : Encoding iRouted iRaw) :
     DepQPTCertificate (fun k C => (M k C).routeCorrupt C) iI iRouted lI
-      (lendSum lP (lendSum lP lN)) := by
+      (lendSum lP (lendSum lP lN)) :=
   let g := Classical.choose (route_growth iRouted cert encoding)
   have hg := Classical.choose_spec (route_growth iRouted cert encoding)
-  refine
-    { codec := cert.codec
-      own := cert.own
-      init := cert.init
-      handle := (routeWord_ppt iRouted cert encoding).of_eq fun x =>
-        (routeWord_eq iRouted cert x.1 x.2.1 x.2.2).symm
-      normalize := cert.normalize
-      lendCard := route_lendCard iRouted cert encoding
-      growth := g
-      growth_poly := hg.1
-      preserve := ?_
-      elementary := route_elementary cert }
-  intro p req s y hy
-  change (M p.secParam p.corrupted).State at s
-  rw [routeWord_eq iRouted cert] at hy
-  change y ∈ OracleComp.support (routeWord iRouted cert p req _) at hy
-  simp only [routeWord] at hy
-  split at hy
-  · obtain ⟨r, hr, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
-    exact (cert.preserve p (request iRouted iRaw (p, req)) s r hr).trans
-      (Nat.add_le_add_left (hg.2 p req) _)
-  · erw [(cert.codec p.secParam p.corrupted).decode_enc] at hy
-    erw [OracleComp.eq_of_mem_supportWith_pure hy]
-    exact Nat.le_add_right _ _
+  { codec := cert.codec
+    own := cert.own
+    init := cert.init
+    handle := (routeWord_ppt iRouted cert encoding).of_eq fun x =>
+      (routeWord_eq iRouted cert x.1 x.2.1 x.2.2).symm
+    normalize := cert.normalize
+    lendCard := route_lendCard iRouted cert encoding
+    growth := g
+    growth_poly := hg.1
+    preserve := by
+      intro p req s y hy
+      change (M p.secParam p.corrupted).State at s
+      rw [routeWord_eq iRouted cert] at hy
+      change y ∈ OracleComp.support (routeWord iRouted cert p req _) at hy
+      simp only [routeWord] at hy
+      split at hy
+      · obtain ⟨r, hr, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+        exact (cert.preserve p (request iRouted iRaw (p, req)) s r hr).trans
+          (Nat.add_le_add_left (hg.2 p req) _)
+      · erw [(cert.codec p.secParam p.corrupted).decode_enc] at hy
+        erw [OracleComp.eq_of_mem_supportWith_pure hy]
+        exact Nat.le_add_right _ _
+    elementary := route_elementary cert }
 
 end DepRoute
 
