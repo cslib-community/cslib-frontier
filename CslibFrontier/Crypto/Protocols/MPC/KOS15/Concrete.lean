@@ -737,7 +737,7 @@ open Classical in
 /-- Baseline game identical to `kos15MaliciousReceiverGame` except the challenge is fixed to `χ = 0`
 instead of sampled uniformly from `Fin (m n) → F n` (original). -/
 @[expose] noncomputable def kos15ZeroChallengeGame (m κ w : ℕ → ℕ) (F : ℕ → Type)
-    [∀ n, Ring (F n)] [∀ n, DecidableEq (F n)]
+    [∀ n, Ring (F n)]
     (A : ∀ n, KOS15ReceiverAdv (m n) (κ n) (F n)) (n : ℕ) : Game :=
   ProbComp.eval do
     let ⟨T, U, st⟩ ← (A n).commit
@@ -751,7 +751,7 @@ instead of sampled uniformly from `Fin (m n) → F n` (original). -/
 succeeds unconditionally with probability `1` whenever `1 ≤ m n`, `2 * w n ≤ κ n`, and `F n` is
 nontrivial (original). -/
 theorem succProbability_kos15ZeroChallengeGame_cheat_eq_one (m κ w : ℕ → ℕ) (F : ℕ → Type)
-    [∀ n, Ring (F n)] [∀ n, DecidableEq (F n)]
+    [∀ n, Ring (F n)]
     {n : ℕ} [Nontrivial (F n)] (hm : 1 ≤ m n) (hw : 2 * w n ≤ κ n) :
     Game.succProbability
         (kos15ZeroChallengeGame m κ w F (kos15MultiColCheatAdv m κ w F) n) = 1 := by
