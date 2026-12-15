@@ -21,7 +21,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.GetD
 
 /-!
 # Depth-Two Sparse Threshold Normal Form Extraction
@@ -708,12 +707,15 @@ private theorem computableInPolyTime_rawOutWire :
   polytime [rawOutWire]
 
 @[local fun_prop]
+private theorem computableInPolyTime_arity :
+    ComputableInPolyTime (fun x : Σ n, Circuit IntThreshold.signature n 1 => x.1)
+      (encIntThresholdCircuit 1) encUnary :=
+  (Circuit.computableInPolyTime_arity_code (σ := IntThreshold.signature)
+    encIntThresholdOp 1).fst'
+
+@[local fun_prop]
 private theorem computableInPolyTime_rawTopGate :
     ComputableInPolyTime rawTopGate (encIntThresholdCircuit 1) encRawGate := by
-  have _ : ComputableInPolyTime (fun x : Σ n, Circuit IntThreshold.signature n 1 => x.1)
-      (encIntThresholdCircuit 1) encUnary :=
-    (Circuit.computableInPolyTime_arity_code (σ := IntThreshold.signature)
-      encIntThresholdOp 1).fst'
   have hidx : ComputableInPolyTime
       (fun x : Σ n, Circuit IntThreshold.signature n 1 => rawOutWire x - x.1)
       (encIntThresholdCircuit 1) encNat := by
@@ -727,36 +729,28 @@ private theorem computableInPolyTime_extractTopW :
     ComputableInPolyTime
       (fun q : (Σ n, Circuit IntThreshold.signature n 1) × ℕ => extractTopW q.1 q.2)
       (encProd (encIntThresholdCircuit 1) encUnary) encIntBin := by
-  have _ : ComputableInPolyTime (fun x : Σ n, Circuit IntThreshold.signature n 1 => x.1)
-      (encIntThresholdCircuit 1) encUnary :=
-    (Circuit.computableInPolyTime_arity_code (σ := IntThreshold.signature)
-      encIntThresholdOp 1).fst'
   polytime [extractTopW]
 
 /-- Polynomial-time computability of `extractSparseForm` (with unary input arity `x.1` and signed
 binary output weights/biases). -/
 theorem computableInPolyTime_extractSparseForm :
     ComputableInPolyTime extractSparseForm (encIntThresholdCircuit 1) encSparseCircuitForm := by
-  have hfst : ComputableInPolyTime (fun x : Σ n, Circuit IntThreshold.signature n 1 => x.1)
-      (encIntThresholdCircuit 1) encUnary :=
-    (Circuit.computableInPolyTime_arity_code (σ := IntThreshold.signature)
-      encIntThresholdOp 1).fst'
   have hcond : ComputableInPolyTime
       (fun x : Σ n, Circuit IntThreshold.signature n 1 => decide (rawOutWire x < x.1))
       (encIntThresholdCircuit 1) encBool :=
     ComputableInPolyTime.binary_lt' computableInPolyTime_rawOutWire
-      (ComputableInPolyTime.unary_to_binary.comp hfst)
+      (ComputableInPolyTime.unary_to_binary.comp computableInPolyTime_arity)
   have _ : ComputableInPolyTime
       (fun x : Σ n, Circuit IntThreshold.signature n 1 => List.range x.1)
       (encIntThresholdCircuit 1) (encList encNat) :=
-    ComputableInPolyTime.range_binary' hfst
+    ComputableInPolyTime.range_binary' computableInPolyTime_arity
   have _ : ComputableInPolyTime
       (fun x : Σ n, Circuit IntThreshold.signature n 1 => (rawGateList x).zipIdx)
       (encIntThresholdCircuit 1) (encList (encProd encRawGate encUnary)) :=
     (ComputableInPolyTime.zipIdx encRawGate).comp computableInPolyTime_rawGateList
   change ComputableInPolyTime (fun x => extractSparseForm x) _ _
   dsimp only [extractSparseForm]
-  refine encSparseCircuitForm_mk_polyTime hfst
+  refine encSparseCircuitForm_mk_polyTime computableInPolyTime_arity
     (ComputableInPolyTime.ite_decide hcond (by polytime) (by polytime))
     (ComputableInPolyTime.ite_decide hcond (by polytime) (by polytime))
     (ComputableInPolyTime.ite_decide hcond (by polytime) (by polytime [rawGateToBottom]))
