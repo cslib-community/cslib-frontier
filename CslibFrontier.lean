@@ -7920,6 +7920,7 @@ public import CslibFrontier.Computability.Complexity.BkSequencePolyTime
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAG
 public import CslibFrontier.Crypto.Protocols.DHPSI.AdaptiveConcrete
 public import CslibFrontier.Probability.UniversalHash.MultiSample
+public import CslibFrontier.Probability.StatisticalDistance.BindBad
 public import CslibFrontier.Computability.Complexity.Reduction.Nontrivial
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.ZKDistinguisher
 public import CslibFrontier.Algorithms.PlantedClique.Indicator
@@ -16402,6 +16403,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Isol
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.Choices
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctGmOps
 public import CslibFrontier.Probability.RejectionSampling
+public import CslibFrontier.Languages.Probabilistic.Oracle.Lens.Uniform
 public import CslibFrontier.Foundations.Algebra.MvPolynomial.WarrenAndZeroPatterns
 public import CslibFrontier.Computability.Communication.Lifting.Complexity
 public import CslibFrontier.Computability.PolyTime.BitString.InitialTestsSearch

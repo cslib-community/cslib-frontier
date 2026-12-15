@@ -8,12 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSplit
-public import CslibFrontier.Probability.BitString
-public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
-import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimProps
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -172,6 +169,8 @@ theorem hComMul_sim_init_eval (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)
   simp [execMachine, hComMulSim, fHComMul, IdealFunctionality.toProtocol,
     Machine.comp, corruptRouter, liftAdversary, Machine.liftRight]
 
+/-- Initial real-world distribution equals the pushforward of the initial ideal state along
+`mkKernel`. -/
 theorem mkKernel_init {Ω : Type} [Fintype Ω] [Nonempty Ω]
     (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (eff : HComMulSimState → HComMulState → Ω → MulEff) :
@@ -249,14 +248,10 @@ theorem simEval_sample_bind {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} 
     (p : ProbComp α) (k : α → ProbOracleComp HComMulIdealNetSpec β) (sF : HComMulState) :
     simEval cap κ C f (ProbOracleComp.sample p >>= k) sF =
       p.eval.bind fun a => simEval cap κ C f (k a) sF := by
-  dsimp only [simEval, liftNet]
-  erw [Machine.liftRightProgram_map, Machine.runFrom_map, Machine.liftRightProgram_bind,
-    Machine.runFrom_bind, Machine.liftRightProgram_sample, Machine.runFrom_sample,
-    Machine.closeEval_map, Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample]
-  simp only [PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
-  congr 1; funext a
-  erw [Machine.liftRightProgram_map, Machine.runFrom_map, Machine.closeEval_map]
-  simp only [PMF.map_comp, Function.comp_def]
+  dsimp only [simEval]
+  rw [map_bind]
+  erw [closeEval_runFrom_liftNet_sample_bind]
+  simp only [PMF.map_bind]
 
 /-- Evaluated real-world transition for an outer `hComMulHybrid` program against `sub`. -/
 noncomputable abbrev realOuterEval (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
@@ -336,22 +331,15 @@ theorem closeEval_sim_sub1 (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
       simEval cap κ C simSub1Tag (hComMulSimSub1 (cap κ) κ C subQ sS) sF := by
   rw [closeEval_hComMulSim_inr]; rfl
 
-theorem closeEval_sim_outer_p0 (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+/-- Outer network query simulation evaluation via `simEval` for any rewritten simulator branch
+`prog`. -/
+theorem closeEval_sim_outer (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (q : MulNetQ) (sS : HComMulSimState) (sF : HComMulState)
-    (hq : ((hComMulSim cap κ C).handle (.inr (.outer q))).run sS =
-      simOutTag <$> hComMulSimNetP0 (cap κ) κ C q sS) :
+    {prog : ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimState)}
+    (hq : ((hComMulSim cap κ C).handle (.inr (.outer q))).run sS = simOutTag <$> prog) :
     Machine.closeEval (((execMachine (fHComMul cap).toProtocol (hComMulSim cap) κ C).handle
         (.inr (.inr (.outer q)))).run (sS, sF)) =
-      simEval cap κ C simOutTag (hComMulSimNetP0 (cap κ) κ C q sS) sF := by
-  rw [closeEval_hComMulSim_inr, hq]; rfl
-
-theorem closeEval_sim_outer_p1 (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (q : MulNetQ) (sS : HComMulSimState) (sF : HComMulState)
-    (hq : ((hComMulSim cap κ C).handle (.inr (.outer q))).run sS =
-      simOutTag <$> hComMulSimNetP1 (cap κ) κ C q sS) :
-    Machine.closeEval (((execMachine (fHComMul cap).toProtocol (hComMulSim cap) κ C).handle
-        (.inr (.inr (.outer q)))).run (sS, sF)) =
-      simEval cap κ C simOutTag (hComMulSimNetP1 (cap κ) κ C q sS) sF := by
+      simEval cap κ C simOutTag prog sF := by
   rw [closeEval_hComMulSim_inr, hq]; rfl
 
 /-! ### Exact and budgeted kernel step drivers -/
@@ -397,52 +385,8 @@ theorem mkKernel_step_resample_bool {Ω : Type} [Fintype Ω] [Nonempty Ω]
   dsimp only [KernelStepEq, mkKernel]
   rw [hsim]; erw [PMF.pure_bind, PMF.bind_map, PMF.map_comp]
   simp only [Function.comp_def, hreal]
-  exact L.uniform_resample_unifBool fun ω =>
+  exact uniform_resample_unifBool L fun ω =>
     PMF.pure (r, mkRealState (cap κ) κ C s'.1 s'.2 (eff s'.1 s'.2 ω))
-
-/-- Lift an exact `KernelStepEq` with invariant preservation and non-increasing budget to a
-budgeted `CloseTo` kernel step obligation. -/
-theorem closeTo_of_exact {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
-    {Inv : HComMulSimState × HComMulState → Prop}
-    {μ : HComMulSimState × HComMulState → PMF HComMulRealState}
-    {budget : HComMulSimState × HComMulState → ℝ≥0∞}
-    {q : HComMulExecQ} {s : HComMulSimState × HComMulState}
-    {k₁ : HComMulExecSpec q × HComMulRealState → PMF Bool}
-    {k₂ : HComMulExecSpec q × (HComMulSimState × HComMulState) → PMF Bool}
-    (hIH : ∀ r s', Inv s' → CloseTo ((μ s').bind fun t => k₁ (r, t)) (k₂ (r, s')) (budget s'))
-    (hexact : KernelStepEq cap κ C μ q s)
-    (hkeep : ∀ y ∈ (Machine.closeEval
-        (((execMachine (fHComMul cap).toProtocol (hComMulSim cap) κ C).handle q).run s)).support,
-      Inv y.2 ∧ budget y.2 ≤ budget s) :
-    CloseTo
-      ((μ s).bind fun t =>
-        (Machine.closeEval (((hComMulRealEager cap κ C).handle q).run t)).bind k₁)
-      ((Machine.closeEval
-        (((execMachine (fHComMul cap).toProtocol (hComMulSim cap) κ C).handle q).run s)).bind k₂)
-      (budget s) := by
-  erw [← PMF.bind_bind, hexact, PMF.bind_bind]
-  refine CloseTo.bind_right _ fun y hy => ?_
-  erw [PMF.bind_map]
-  obtain ⟨hI, hB⟩ := hkeep y hy
-  exact (hIH y.1 y.2 hI).mono hB
-
-/-- Lift a `uniformList K` bind with a single bad challenge list `bad` into a `CloseTo` step paying
-`(2 : ℝ≥0∞)⁻¹ ^ K`. -/
-theorem closeTo_bind_uniformList_singleton {β : Type*} {K : ℕ} (bad : List Bool)
-    {f g : List Bool → PMF β} {δ ε : ℝ≥0∞} (hbud : (2 : ℝ≥0∞)⁻¹ ^ K + δ ≤ ε)
-    (hgood : ∀ ls ∈ (uniformList K).support, ls ≠ bad → CloseTo (f ls) (g ls) δ) :
-    CloseTo ((uniformList K).bind f) ((uniformList K).bind g) ε := fun E => by
-  have hle := Cslib.Probability.PMF.toOuterMeasure_bind_le_add_of_le
-    (uniformList K) f g E E {bad} δ fun ls hls hne =>
-      hgood ls hls (by simpa using hne) E
-  have hsing : (uniformList K).toOuterMeasure {bad} ≤ (2 : ℝ≥0∞)⁻¹ ^ K := by
-    rw [PMF.toOuterMeasure_apply_singleton, ← ENNReal.inv_pow]
-    simpa only [one_div] using uniformList_apply_le K bad
-  calc ((uniformList K).bind f).toOuterMeasure E
-      ≤ ((uniformList K).bind g).toOuterMeasure E + ((uniformList K).toOuterMeasure {bad} + δ) := by
-        simpa only [add_assoc, add_comm δ] using hle
-    _ ≤ ((uniformList K).bind g).toOuterMeasure E + ε :=
-        add_le_add_right ((add_le_add_left hsing δ).trans hbud) _
 
 /-! ### Universal `sub0` evaluation and kernel step -/
 
@@ -505,15 +449,11 @@ private theorem closeEval_sim_sub0_inr (cap : ℕ → ℕ) (κ : ℕ) (C : Finse
   | hcom b =>
     rcases b with ⟨s, cmd⟩
     cases cmd with
-    | queryCommit id =>
+    | queryCommit id | queryOpen ids =>
       dsimp only; split_ifs
       · rw [simEval_qIdealHComBack_bind simSub0Tag, simEval_pure]
-        simp only [(hcomAnd_stepBackdoor_snd_query sF.hcomAnd).1]
-      · exact simEval_pure simSub0Tag _ _
-    | queryOpen ids =>
-      dsimp only; split_ifs
-      · rw [simEval_qIdealHComBack_bind simSub0Tag, simEval_pure]
-        simp only [(hcomAnd_stepBackdoor_snd_query sF.hcomAnd).2.1]
+        simp only [(hcomAnd_stepBackdoor_snd_query sF.hcomAnd).1,
+          (hcomAnd_stepBackdoor_snd_query sF.hcomAnd).2.1]
       · exact simEval_pure simSub0Tag _ _
     | deliverCommit id | deliverOpen ids =>
       dsimp only; split_ifs
@@ -540,6 +480,7 @@ private theorem closeEval_sim_sub0_inr (cap : ℕ → ℕ) (κ : ℕ) (C : Finse
           simp only [HComMulState.stepBackdoor, ProbComp.eval_pure, PMF.pure_bind, simEval_pure])
       | exact simEval_pure simSub0Tag _ _
 
+/-- Closed evaluation of `sim` on subroutine `0` (`fHComAnd`) matches `simSub0Pure`. -/
 theorem closeEval_sim_sub0 (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (subQ : RoutedNetQ 2 HComAndInput HComAndBackdoor) (sS : HComMulSimState) (sF : HComMulState)
     (hcap : sF.cap = cap κ) :
@@ -553,6 +494,8 @@ theorem closeEval_sim_sub0 (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
   · exact closeEval_sim_sub0_inl cap κ C i x sS sF hcap
   · exact closeEval_sim_sub0_inr cap κ C bq sS sF
 
+/-- Every subroutine-`0` (`fHComAnd`) query preserves `mkKernel` whenever `eff` respects
+`Sub0Frame`. -/
 theorem mkKernel_step_sub0 {Ω : Type} [Fintype Ω] [Nonempty Ω]
     {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     {eff : HComMulSimState → HComMulState → Ω → MulEff}
@@ -618,8 +561,7 @@ structure MulOutAgree (c : ℕ) (C : Finset (Fin 2))
 structure InlFrame (sF sF' : HComMulState) : Prop where
   corruptEq : sF'.corrupt = sF.corrupt
   bitsExtF : ∀ q, OptExt (sF.hcomAnd.hcom.bank q).bits (sF'.hcomAnd.hcom.bank q).bits
-  reqExt : ∀ m q, OptExt (fun _ : Unit => (sF.mulSlots m).req q)
-    (fun _ : Unit => (sF'.mulSlots m).req q)
+  reqExt : ∀ m q sp, (sF.mulSlots m).req q = some sp → (sF'.mulSlots m).req q = some sp
   sharesEq : ∀ m, (sF'.mulSlots m).shares = (sF.mulSlots m).shares
   outComEq : ∀ m, (sF'.mulSlots m).outCommitted = (sF.mulSlots m).outCommitted
   delivEq : ∀ m, (sF'.mulSlots m).delivered = (sF.mulSlots m).delivered
@@ -628,15 +570,16 @@ structure InlFrame (sF sF' : HComMulState) : Prop where
     (sF.mulSlots m).req q = some sp ∨ (m < sF.cap ∧ sp.inBounds sF.cap = true)
 
 private theorem InlFrame.refl (sF : HComMulState) : InlFrame sF sF :=
-  ⟨rfl, fun _ => OptExt.refl _, fun _ _ => OptExt.refl _, fun _ => rfl, fun _ => rfl,
+  ⟨rfl, fun _ => OptExt.refl _, fun _ _ _ h => h, fun _ => rfl, fun _ => rfl,
     fun _ => rfl, fun _ => rfl, fun _ _ _ h => Or.inl h⟩
 
 private theorem InlFrame.of_hcom {sF : HComMulState} {h' : HComAndState}
     (hb : ∀ q, OptExt (sF.hcomAnd.hcom.bank q).bits (h'.hcom.bank q).bits) :
     InlFrame sF { sF with hcomAnd := h' } :=
-  ⟨rfl, hb, fun _ _ => OptExt.refl _, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
+  ⟨rfl, hb, fun _ _ _ h => h, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
     fun _ _ _ h => Or.inl h⟩
 
+/-- An honest party step `sF.stepInput i x` preserves `SplitHComInv` and satisfies `InlFrame`. -/
 theorem inl_step_inv {c extCap : ℕ} {C : Finset (Fin 2)} {hS : HComAndState} {sF : HComMulState}
     (hInv : SplitHComInv c extCap C hS sF.hcomAnd) {i : Fin 2} (hi : i ∉ C) (x : HComMulInput) :
     let sF' := (sF.stepInput i x).2
@@ -678,29 +621,20 @@ theorem inl_step_inv {c extCap : ℕ} {C : Finset (Fin 2)} {hS : HComAndState} {
     · have ⟨⟨hm, hsp⟩, hn⟩ : (mId < sF.cap ∧ sp.inBounds sF.cap = true) ∧
           (sF.mulSlots mId).req i = none := by
         simpa [Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none] using hc
-      refine ⟨hInv, ⟨rfl, fun _ => OptExt.refl _, fun m q _ a ha => ?_,
+      refine ⟨hInv, ⟨rfl, fun _ => OptExt.refl _, fun m q sp' ha => ?_,
         fun m => by by_cases hm' : m = mId <;> simp [HComMulState.setMul, hm'],
         fun m => by by_cases hm' : m = mId <;> simp [HComMulState.setMul, hm'],
         fun m => by by_cases hm' : m = mId <;> simp [HComMulState.setMul, hm'],
         fun m => by by_cases hm' : m = mId <;> simp [HComMulState.setMul, hm'],
         fun m q sp' hs => ?_⟩, fun m q hq => by
           by_cases hm' : m = mId <;> simp [HComMulState.setMul, hm', hq]⟩
-      · by_cases hm' : m = mId
-        · subst hm'
-          simpa [HComMulState.setMul] using OptExt.update_of_none hn sp q a ha
-        · simpa [HComMulState.setMul, hm'] using ha
+      · by_cases hm' : m = mId <;> by_cases hq : q = i <;> simp_all [HComMulState.setMul]
       · dsimp only [HComMulState.setMul] at hs
-        by_cases hm' : m = mId
-        · subst hm'
-          update_simp at hs
-          by_cases hq : q = i
-          · subst hq
-            update_simp at hs
-            exact Or.inr ⟨hm, Option.some.inj hs ▸ hsp⟩
-          · update_simp at hs
-            exact Or.inl hs
-        · update_simp at hs
-          exact Or.inl hs
+        by_cases hm' : m = mId <;> by_cases hq : q = i
+        · subst hm' hq
+          simp only [Function.update_self, Option.some.injEq] at hs
+          exact Or.inr ⟨hm, hs ▸ hsp⟩
+        all_goals simp_all
     · exact ⟨hInv, InlFrame.refl sF, fun _ _ _ => rfl⟩
   | queryMul mId =>
     dsimp only [HComMulState.stepInput]
@@ -753,7 +687,7 @@ private theorem mkReal_inl_honest {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fi
         (if i = 0 then (if (0 : Fin 2) ∈ C then sS.hyb.p0 else mkP0 κ sS.hyb.p0 sF e).bits id
           else (if (1 : Fin 2) ∈ C then sS.hyb.p1 else mkP1 κ sS.hyb.p1 sF e).bits id) =
         (sF.hcomAnd.hcom.bank i).bits id := by
-      rcases h01 with rfl | rfl <;> simp [hi, mkP0, mkP1]
+      rw [← apply_ite (fun g : ℕ → Option Bool => g id), hbits]
     simp only [hcur, HComMulState.stepInput, HComMulState.stepHComAnd,
       (hcomAnd_stepInput_fst_none i _).1, Option.map_none, stepInput_commit_eq, hInv.capF i]
     by_cases hc : (decide (id < cap κ) && ((sF.hcomAnd.hcom.bank i).bits id).isNone) = true
@@ -783,7 +717,7 @@ private theorem mkReal_inl_honest {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fi
         decide_eq_true (hInv.bitsOutF i k ((allCommitted_eq_true_iff _ _).mp hc k hk))
       simp only [hc, ↓reduceIte]
       erw [real_inl_qHComAnd hi]
-      rw [splitHCom_openLin_user_honest _ hi hall hc, stepInput_openLin_eq]
+      rw [splitHCom_openLin_user_honest _ hi hall, stepInput_openLin_eq]
       have hb : ∀ q, ((sF.hcomAnd.setOpened i ids
           (xorBits (sF.hcomAnd.hcom.bank i).bits ids)).hcom.bank q).bits =
           (sF.hcomAnd.hcom.bank q).bits := fun q => by
@@ -829,13 +763,9 @@ private theorem mkReal_inl_honest {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fi
       rfl
     · have hnf : sF.hcomAnd.andHolds i a b d = false := by
         by_contra ht
-        have ht' := Bool.eq_true_of_not_eq_false ht
-        simp only [HComAndState.andHolds, bitsAndHolds] at ht'
-        cases ha' : (sF.hcomAnd.hcom.bank i).bits a <;>
-        cases hb' : (sF.hcomAnd.hcom.bank i).bits b <;>
-        cases hd' : (sF.hcomAnd.hcom.bank i).bits d <;> simp [ha', hb', hd'] at ht'
-        exact hc (by simp [ha', hb', hd', hInv.bitsOutF i a (by simp [ha']),
-          hInv.bitsOutF i b (by simp [hb']), hInv.bitsOutF i d (by simp [hd'])])
+        obtain ⟨_, _, ha, hb, hd⟩ := exists_bits_of_bitsAndHolds (Bool.eq_true_of_not_eq_false ht)
+        exact hc (by simp [ha, hb, hd, hInv.bitsOutF i a (by simp [ha]),
+          hInv.bitsOutF i b (by simp [hb]), hInv.bitsOutF i d (by simp [hd])])
       simp only [hc, Bool.false_eq_true, ↓reduceIte, HComAndState.stepInput, hnf, Bool.and_false]
       exact real_inl_pure _ _ _
   | queryAnd a b d =>
@@ -923,6 +853,8 @@ theorem closeEval_sim_inl (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     erw [closeEval_execMachine_ideal_inl_of_notMem (fHComMul cap) (hComMulSim cap) κ hi x (sS, sF)]
     simp only [fHComMul, StateT.run, ProbComp.eval_pure, PMF.pure_map]; rfl
 
+/-- Every honest/corrupt party-port input query satisfies `KernelStepEq` whenever `eff` respects
+`InlFrame`. -/
 theorem mkKernel_step_inl {Ω : Type} [Fintype Ω] [Nonempty Ω]
     {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     {eff : HComMulSimState → HComMulState → Ω → MulEff}
@@ -1034,7 +966,8 @@ theorem splitOT_input0_corrupt {κ : ℕ} {C : Finset (Fin 2)} (h0 : (0 : Fin 2)
   | choose _ | query =>
     refine Prod.ext rfl (funext fun s => ?_); by_cases hs : s = sid <;> simp [hs, splitOT]
 
-theorem splitOT_query_snd (ot : MulOTSID → FixedLenOTState) (sid : MulOTSID) :
+/-- Receiver `query` input on OT subsession `sid` leaves the multi-session OT state unchanged. -/
+theorem multiOTStepIn_query_snd (ot : MulOTSID → FixedLenOTState) (sid : MulOTSID) :
     (multiOTStepIn 1 ⟨sid, .query⟩ ot).2 = ot := by
   funext s; by_cases hs : s = sid <;>
     simp [multiOTStepIn, fotFixedLenInput, hs]
@@ -1080,29 +1013,6 @@ theorem commitListPure_frame (i : Fin 2) (slotFn : ℕ → ℕ) (bs : List Bool)
       · rw [hteq] at hlt ⊢
         cases hb : ((commitListPure i slotFn bs n h).hcom.bank i).bits (slotFn n) <;>
           simp [hlt, setBit_bank_self, hb]
-
-theorem setOpenedPairLoop_bits_other (linY linA : ℕ → Bool → List ℕ) (es ys as : List Bool) :
-    ∀ (n : ℕ) (h : HComAndState),
-      (∀ q, ((setOpenedPairLoop linY linA es ys as n h).hcom.bank q).bits =
-        (h.hcom.bank q).bits) ∧
-      ((setOpenedPairLoop linY linA es ys as n h).hcom.bank 1) = (h.hcom.bank 1)
-  | 0, _ => ⟨fun _ => rfl, rfl⟩
-  | n + 1, h => by
-    obtain ⟨hb, h1⟩ := setOpenedPairLoop_bits_other linY linA es ys as n h
-    refine ⟨fun q => ?_, ?_⟩
-    · fin_cases q <;> simp [setOpenedPairLoop, HComAndState.setOpened, hb]
-    · simp [setOpenedPairLoop, HComAndState.setOpened, h1]
-
-theorem setOpenedB2Loop_bits_other (c κ mId j : ℕ) (es ys as : List Bool) :
-    ∀ (n : ℕ) (h : HComAndState),
-      (∀ q, ((setOpenedB2Loop c κ mId j es ys as n h).hcom.bank q).bits = (h.hcom.bank q).bits) ∧
-      ((setOpenedB2Loop c κ mId j es ys as n h).hcom.bank 0) = (h.hcom.bank 0)
-  | 0, _ => ⟨fun _ => rfl, rfl⟩
-  | n + 1, h => by
-    obtain ⟨hb, h0⟩ := setOpenedB2Loop_bits_other c κ mId j es ys as n h
-    refine ⟨fun q => ?_, ?_⟩
-    · fin_cases q <;> simp [setOpenedB2Loop, HComAndState.setOpened, hb]
-    · simp [setOpenedB2Loop, HComAndState.setOpened, h0]
 
 theorem setBitsList_frame (i : Fin 2) (slotFn : ℕ → ℕ) (bs : List Bool) :
     ∀ (n : ℕ) (h : HComAndState),

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulLemmas
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimProps
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -297,11 +298,9 @@ theorem proveAndF_honest (h : SplitHComInv c extCap C hS hF) {i : Fin 2} (hi : i
     (idA idB idD : ℕ) : SplitHComInv c extCap C hS (hF.stepInput i (.proveAnd idA idB idD)).2 := by
   dsimp only [HComAndState.stepInput]; split_ifs with hc
   · have hh := (Bool.and_eq_true _ _).mp hc |>.2
-    simp only [HComAndState.andHolds, bitsAndHolds] at hh
-    cases h1 : (hF.hcom.bank i).bits idA <;> cases h2 : (hF.hcom.bank i).bits idB <;>
-      simp [h1, h2] at hh
+    obtain ⟨_, _, ha, hb, _⟩ := exists_bits_of_bitsAndHolds hh
     have hab : idA < c ∧ idB < c :=
-      ⟨h.bitsOutF i idA (by simp [h1]), h.bitsOutF i idB (by simp [h2])⟩
+      ⟨h.bitsOutF i idA (by simp [ha]), h.bitsOutF i idB (by simp [hb])⟩
     have hu := h.updateAnd i idD (stS' := hS.andSlots i idD) (stF' := .pending idA idB) fun _ =>
       ⟨fun _ a b hs => by
         rcases hs with hs | hs <;> cases hs; exact hab, fun hm => (hi hm).elim⟩
@@ -383,11 +382,11 @@ theorem splitHCom_queryOpen_aux {c extCap : ℕ} {C : Finset (Fin 2)} {hS hF : H
   · simp only [splitHCom, hp, ↓reduceIte, splitBank, haux, Bool.false_eq_true, hInv.abortedEq]
 
 theorem splitHCom_pollCommits_aux {c extCap : ℕ} {C : Finset (Fin 2)} {hS hF : HComAndState}
-    (hInv : SplitHComInv c extCap C hS hF) (aux : Fin 2 → ℕ → Bool) (party : Fin 2)
+    (aux : Fin 2 → ℕ → Bool) (party : Fin 2)
     (slotFn : ℕ → ℕ) (n : ℕ) (hge : ∀ k < n, c ≤ slotFn k) :
     pollCommitsPure party slotFn n (splitHCom c extCap C hS hF aux) =
       pollCommitsPure party slotFn n hS := by
-  refine pollCommitsPure_congr (fun k hk => ?_) (splitHCom_aborted_eq_S hInv aux (1 - party))
+  refine pollCommitsPure_congr fun k hk => ?_
   by_cases hp : (1 - party) ∈ C
   · simp only [splitHCom, hp, ↓reduceIte]
   · simp only [splitHCom, hp, ↓reduceIte, splitBank, Nat.not_lt.mpr (hge k hk)]
@@ -525,19 +524,22 @@ theorem splitHCom_setBitsList_of_isSome {c extCap : ℕ} {C : Finset (Fin 2)} {h
       fun k hk => hs k (Nat.lt_succ_of_lt hk)
 
 theorem splitHCom_setOpened_aux {c extCap : ℕ} {C : Finset (Fin 2)} (hS hF : HComAndState)
-    (aux : Fin 2 → ℕ → Bool) {i : Fin 2} (hi : i ∉ C) {ids : List ℕ}
+    (aux : Fin 2 → ℕ → Bool) {i : Fin 2} {ids : List ℕ}
     (haux : ids.all (· < c) = false) (val : Bool) :
     (splitHCom c extCap C hS hF aux).setOpened i ids val =
       splitHCom c extCap C (hS.setOpened i ids val) hF aux := by
   refine hcomAnd_ext (fun q => ?_) rfl
   by_cases hq : q = i
-  · rw [hq]; simp only [HComAndState.setOpened, Function.update_self, splitHCom, hi, ↓reduceIte,
-      splitBank, HComState.mk.injEq, true_and, and_true]
-    exact split_update_right (fun k : List ℕ => k.all (· < c) = true) _ _ (by simp [haux]) _
+  · rw [hq]
+    by_cases hi : i ∈ C
+    · simp only [HComAndState.setOpened, Function.update_self, splitHCom, hi, ↓reduceIte]
+    · simp only [HComAndState.setOpened, Function.update_self, splitHCom, hi, ↓reduceIte,
+        splitBank, HComState.mk.injEq, true_and, and_true]
+      exact split_update_right (fun k : List ℕ => k.all (· < c) = true) _ _ (by simp [haux]) _
   · simp only [HComAndState.setOpened, Function.update_of_ne hq, splitHCom]
 
 theorem splitHCom_setOpenedPairLoop_aux {c extCap : ℕ} {C : Finset (Fin 2)} (hF : HComAndState)
-    (aux : Fin 2 → ℕ → Bool) (h0 : (0 : Fin 2) ∉ C) (linY linA : ℕ → Bool → List ℕ)
+    (aux : Fin 2 → ℕ → Bool) (linY linA : ℕ → Bool → List ℕ)
     (es ys as : List Bool) :
     ∀ (n : ℕ) (hS : HComAndState),
       (∀ k < n, (linY k (es.getD k false)).all (· < c) = false) →
@@ -547,21 +549,21 @@ theorem splitHCom_setOpenedPairLoop_aux {c extCap : ℕ} {C : Finset (Fin 2)} (h
   | 0, _, _, _ => rfl
   | n + 1, hS, hY, hA => by
     dsimp only [setOpenedPairLoop]
-    rw [splitHCom_setOpenedPairLoop_aux hF aux h0 linY linA es ys as n hS
+    rw [splitHCom_setOpenedPairLoop_aux hF aux linY linA es ys as n hS
       (fun k hk => hY k (Nat.lt_succ_of_lt hk)) (fun k hk => hA k (Nat.lt_succ_of_lt hk)),
-      splitHCom_setOpened_aux _ hF aux h0 (hY n (Nat.lt_succ_self n)),
-      splitHCom_setOpened_aux _ hF aux h0 (hA n (Nat.lt_succ_self n))]
+      splitHCom_setOpened_aux _ hF aux (hY n (Nat.lt_succ_self n)),
+      splitHCom_setOpened_aux _ hF aux (hA n (Nat.lt_succ_self n))]
 
 theorem splitHCom_setOpenedB2Loop_aux {c extCap : ℕ} {C : Finset (Fin 2)} (hF : HComAndState)
-    (aux : Fin 2 → ℕ → Bool) (h1 : (1 : Fin 2) ∉ C) (κ mId j : ℕ) (es ys as : List Bool) :
+    (aux : Fin 2 → ℕ → Bool) (κ mId j : ℕ) (es ys as : List Bool) :
     ∀ (n : ℕ) (hS : HComAndState),
       setOpenedB2Loop c κ mId j es ys as n (splitHCom c extCap C hS hF aux) =
         splitHCom c extCap C (setOpenedB2Loop c κ mId j es ys as n hS) hF aux
   | 0, _ => rfl
   | n + 1, hS => by
     dsimp only [setOpenedB2Loop]
-    rw [splitHCom_setOpenedB2Loop_aux hF aux h1 κ mId j es ys as n hS]
-    exact splitHCom_setOpened_aux _ hF aux h1 (linB2_not_user _ _ _ _ _ _ _) _
+    rw [splitHCom_setOpenedB2Loop_aux hF aux κ mId j es ys as n hS]
+    exact splitHCom_setOpened_aux _ hF aux (linB2_not_user _ _ _ _ _ _ _) _
 
 theorem splitHCom_commit_user_honest {c extCap : ℕ} {C : Finset (Fin 2)} {hS hF : HComAndState}
     (hle : c ≤ extCap) (aux : Fin 2 → ℕ → Bool) {i : Fin 2} (hi : i ∉ C)
@@ -1230,23 +1232,22 @@ private theorem splitHCom_sub0_inv_inr {c extCap : ℕ} {C : Finset (Fin 2)} {hS
     by_cases hid : idD < c
     · have h0 := hInv.andSlot s idD hid
       simp only [hid, decide_true, Bool.true_and]
+      refine ⟨?_, Sub0Frame.of_same_bits_open
+        (fun _ => rfl) (fun _ => rfl) (fun _ => by split_ifs <;> rfl)⟩
       cases hs : hS.andSlots s idD with
       | idle | pending _ _ | aborted =>
         have ha := (hs ▸ h0 : AndSlotInv c (s ∈ C) _ _).abort
         simp only [Bool.and_false, Bool.not_false, ↓reduceIte] at ha ⊢
-        exact ⟨hInv.updateAnd s idD fun _ => ha,
-          Sub0Frame.of_same_bits_open (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)⟩
+        exact hInv.updateAnd s idD fun _ => ha
       | verified _ _ =>
         have ha := (hs ▸ h0 : AndSlotInv c (s ∈ C) _ _).abort
         by_cases hm : s ∈ C
         · simp only [decide_eq_true hm, Bool.and_true, Bool.not_true, Bool.false_eq_true,
             ↓reduceIte] at ha ⊢
-          exact ⟨by simpa only [SplitHComInv.setAnd_self] using
-              hInv.updateAnd s idD (stF' := hF.andSlots s idD) fun _ => ha,
-            Sub0Frame.of_same_bits_open (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)⟩
+          simpa only [SplitHComInv.setAnd_self] using
+            hInv.updateAnd s idD (stF' := hF.andSlots s idD) fun _ => ha
         · simp only [decide_eq_false hm, Bool.and_true, Bool.not_false, ↓reduceIte] at ha ⊢
-          exact ⟨hInv.updateAnd s idD fun _ => ha,
-            Sub0Frame.of_same_bits_open (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)⟩
+          exact hInv.updateAnd s idD fun _ => ha
     · simp only [hid, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
       exact ⟨by simpa [SplitHComInv.setAnd_self] using
           hInv.updateAnd s idD (stF' := hF.andSlots s idD) fun h => (hid h).elim,
@@ -1267,26 +1268,32 @@ theorem splitHCom_sub0_inv {c extCap : ℕ} {C : Finset (Fin 2)} {hS hF : HComAn
 
 /-! ### Honest user-port `fHComAnd` commutation and auxiliary list helpers -/
 
+/-- Commutation of honest user `openLin` on `splitHCom` for in-range user IDs. -/
 theorem splitHCom_openLin_user_honest {c extCap : ℕ} {C : Finset (Fin 2)} {hS hF : HComAndState}
     (aux : Fin 2 → ℕ → Bool) {i : Fin 2} (hi : i ∉ C) {ids : List ℕ}
-    (hall : ids.all (· < c) = true) (hcom : (hF.hcom.bank i).allCommitted ids = true) :
+    (hall : ids.all (· < c) = true) :
     ((splitHCom c extCap C hS hF aux).stepInput i (.openLin ids)).2 =
       splitHCom c extCap C hS (hF.stepInput i (.openLin ids)).2 aux := by
   have hmem : ∀ k ∈ ids, k < c := by simpa [List.all_eq_true] using hall
-  have hcR : ((splitHCom c extCap C hS hF aux).hcom.bank i).allCommitted ids = true := by
-    dsimp only [HComState.allCommitted]
-    rwa [allCommitted_congr (b₂ := (hF.hcom.bank i).bits) fun k hk => by
-      rw [splitHCom_bits_user_honest hi (hmem k hk)]]
-  have hxR : xorBits ((splitHCom c extCap C hS hF aux).hcom.bank i).bits ids =
-      xorBits (hF.hcom.bank i).bits ids :=
-    xorBits_congr fun k hk => splitHCom_bits_user_honest hi (hmem k hk)
-  rw [stepInput_openLin_eq_setOpened hcR hxR, stepInput_openLin_eq_setOpened hcom rfl]
-  refine hcomAnd_ext (fun q => ?_) rfl
-  by_cases hq : q = i
-  · rw [hq]; simp only [HComAndState.setOpened, Function.update_self, splitHCom, hi, ↓reduceIte,
-      splitBank, HComState.mk.injEq, true_and, and_true]
-    exact split_update_left (fun l : List ℕ => l.all (· < c) = true) _ _ hall _
-  · simp only [HComAndState.setOpened, Function.update_of_ne hq, splitHCom]
+  have hcEq : ((splitHCom c extCap C hS hF aux).hcom.bank i).allCommitted ids =
+      (hF.hcom.bank i).allCommitted ids :=
+    allCommitted_congr fun k hk =>
+      congrArg Option.isSome (splitHCom_bits_user_honest hi (hmem k hk))
+  by_cases hcom : (hF.hcom.bank i).allCommitted ids = true
+  · have hcR : ((splitHCom c extCap C hS hF aux).hcom.bank i).allCommitted ids = true :=
+      hcEq.trans hcom
+    have hxR : xorBits ((splitHCom c extCap C hS hF aux).hcom.bank i).bits ids =
+        xorBits (hF.hcom.bank i).bits ids :=
+      xorBits_congr fun k hk => splitHCom_bits_user_honest hi (hmem k hk)
+    rw [stepInput_openLin_eq_setOpened hcR hxR, stepInput_openLin_eq_setOpened hcom rfl]
+    refine hcomAnd_ext (fun q => ?_) rfl
+    by_cases hq : q = i
+    · rw [hq]; simp only [HComAndState.setOpened, Function.update_self, splitHCom, hi, ↓reduceIte,
+        splitBank, HComState.mk.injEq, true_and, and_true]
+      exact split_update_left (fun l : List ℕ => l.all (· < c) = true) _ _ hall _
+    · simp only [HComAndState.setOpened, Function.update_of_ne hq, splitHCom]
+  · simp only [stepInput_openLin_eq, hcEq, Bool.eq_false_iff.mpr hcom, Bool.false_eq_true,
+      ↓reduceIte]
 
 theorem splitHCom_queryCommit_user {c extCap : ℕ} {C : Finset (Fin 2)} {hS hF : HComAndState}
     (hInv : SplitHComInv c extCap C hS hF) (aux : Fin 2 → ℕ → Bool) (i : Fin 2)
@@ -1368,7 +1375,8 @@ theorem queryOpen_eq_openedLin_imp {h : HComAndState} {party : Fin 2} {ids ids' 
     simp only [hd, Bool.false_eq_true, ↓reduceIte] at hq
     split_ifs at hq <;> simp [HComOutput.toAnd] at hq
 
-theorem backdoor_queryCommit_eq_iff (h : HComAndState) (sender : Fin 2) (id : ℕ) :
+/-- Boolean check whether `stepBackdoor (.hcom ⟨sender, .queryCommit id⟩)` sees a committed bit. -/
+theorem backdoor_queryCommit_beq_isSome (h : HComAndState) (sender : Fin 2) (id : ℕ) :
     ((h.stepBackdoor (.hcom ⟨sender, .queryCommit id⟩)).1 == some (.committed id)) =
       ((h.hcom.bank sender).bits id).isSome := by
   simp only [HComAndState.stepBackdoor, HCom2State.stepBackdoor, HComState.stepBackdoor]

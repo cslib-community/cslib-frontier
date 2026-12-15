@@ -7,161 +7,53 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimProps
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSim
 public import CslibFrontier.Languages.Probabilistic.Oracle.Lens
-import CslibFrontier.Tactic.UniformRelabel
+import CslibFrontier.Languages.Probabilistic.Oracle.Lens.Uniform
 
 /-!
-# Shared `StateLens` and `HComAndState` Lemmas for `hComMulSim`
+# Shared `HComAndState` and `unifBool` Resampling Lemmas for `hComMulSim`
 
 This module collects the reusable probability and state-transition lemmas shared across the
 both-honest, corrupt-party-`0`, and corrupt-party-`1` simulation proofs for `hComMulProtocol`:
 
-* `Cslib.StateLens` extensions on finite uniform coin spaces (`PMF.uniformOfFintype`):
-  `StateLens.funUpdate`, `StateLens.uniform_bind_set`, coordinate resampling
-  (`StateLens.uniform_resample_unifBool`, `StateLens.uniform_resample_uniformList`), and lazy-coin
-  exposition (`StateLens.uniform_expose_uniformList`, `StateLens.uniform_expose_xor_unifBool`,
-  `StateLens.uniform_expose_xor_uniformList`).
+* `UC`-specific `unifBool` resampling/exposition wrappers over `Cslib.StateLens`
+  (`uniform_resample_unifBool`, `uniform_expose_xor_unifBool`).
 * `xorOther`, `xorOther_update_self`, `xorRange_eq_xor_xorOther`: `xorRange` algebraic helpers.
-* Pure `HComAndState` and loop lemmas (`pollCommitsPure_eq_true_iff`,
-  `openCheckPairPure_eq_setOpenedPairLoop`, `openB2Pure_eq_setOpenedB2Loop`,
-  `verifyB2Pure_eq_verifyB2SimPure`).
+* Pure `HComAndState` and loop lemmas (`pollCommitsPure_congr`, `setOpenedPairLoop_bits_other`,
+  `setOpenedB2Loop_bits_other`, `openCheckPairPure_eq_setOpenedPairLoop`,
+  `openB2Pure_eq_setOpenedB2Loop`, `verifyB2Pure_eq_verifyB2SimPure`).
 * Auxiliary slot decoders (`decodeAuxBit0`, `decodeAuxBit1`) and their round-trip equations.
 -/
 
 public section
 
-namespace Cslib.StateLens
+namespace Cslib.Crypto.Protocols.UC
 
-open Cslib.BitString Cslib.Probability Cslib.Crypto.Protocols.UC
+open Cslib.BitString Cslib.Probability
 open scoped ENNReal
 
-/-! ### `StateLens` resampling and exposition on finite uniform coin spaces -/
-
-/-- Function-update lens focusing on a fixed index `i : ι`. -/
-@[expose] def funUpdate {ι α : Type} [DecidableEq ι] (i : ι) :
-    StateLens (ι → α) α where
-  get f := f i
-  set f a := Function.update f i a
-  get_set f a := Function.update_self i a f
-  set_get f := Function.update_eq_self i f
-  set_set f a b := by simp [Function.update_idem]
-
-/-- Involution swapping the coordinate inside `Ω` with an external value `α`. -/
-private def swapEquiv {Ω α : Type} (L : StateLens Ω α) : (Ω × α) ≃ (Ω × α) where
-  toFun p := (L.set p.1 p.2, L.get p.1)
-  invFun p := (L.set p.1 p.2, L.get p.1)
-  left_inv p := Prod.ext (by dsimp only; rw [L.set_set, L.set_get]) (L.get_set _ _)
-  right_inv p := Prod.ext (by dsimp only; rw [L.set_set, L.set_get]) (L.get_set _ _)
-
-/-- Bijection `b ↦ b ^^ c` on `Bool`. -/
-private theorem bijective_xor_left (c : Bool) : Function.Bijective (fun b : Bool => b ^^ c) :=
-  ⟨fun x y h => by cases c <;> cases x <;> cases y <;> simp_all,
-    fun y => ⟨y ^^ c, by cases c <;> cases y <;> rfl⟩⟩
-
-/-- Pointwise XOR with a fixed mask is a bijection on `ι → Bool`. -/
-private theorem bijective_fun_xor {ι : Type*} (mask : ι → Bool) :
-    Function.Bijective (fun f : ι → Bool => fun i => f i ^^ mask i) :=
-  ⟨fun f g h => funext fun i => (bijective_xor_left (mask i)).1 (congrFun h i),
-    fun g => ⟨fun i => g i ^^ mask i, funext fun i => by
-      dsimp only; cases g i <;> cases mask i <;> rfl⟩⟩
-
-/-- Resampling a uniform coordinate through a lawful lens leaves the uniform distribution on `Ω`
-unchanged. -/
-theorem uniform_bind_set {Ω α β : Type} [Fintype Ω] [Nonempty Ω] [Fintype α] [Nonempty α]
-    (L : StateLens Ω α) (k : Ω → PMF β) :
-    (PMF.uniformOfFintype Ω).bind (fun ω =>
-      (PMF.uniformOfFintype α).bind (fun a => k (L.set ω a))) =
-      (PMF.uniformOfFintype Ω).bind k := by
-  have hprod : (PMF.uniformOfFintype (Ω × α)).bind (fun p => k (L.set p.1 p.2)) =
-      (PMF.uniformOfFintype (Ω × α)).bind (fun p => k p.1) := by
-    relabel_uniform (swapEquiv L)
-  rw [← PMF.uniformOfFintype_prod] at hprod
-  simpa only [PMF.bind_bind, PMF.bind_map, PMF.bind_const, Function.comp_def] using hprod
+/-! ### `unifBool` resampling and lazy-coin exposition along a `StateLens` -/
 
 /-- Resampling a single boolean coordinate with `unifBool.eval`. -/
-theorem uniform_resample_unifBool {Ω β : Type} [Fintype Ω] [Nonempty Ω]
+theorem uniform_resample_unifBool {Ω β : Type*} [Fintype Ω] [Nonempty Ω]
     (L : StateLens Ω Bool) (k : Ω → PMF β) :
     (PMF.uniformOfFintype Ω).bind (fun ω => unifBool.eval.bind (fun b => k (L.set ω b))) =
       (PMF.uniformOfFintype Ω).bind k := by
   rw [eval_unifBool]
   exact L.uniform_bind_set k
 
-/-- Resampling a bit-vector coordinate with `uniformList n`. -/
-theorem uniform_resample_uniformList {Ω β : Type} [Fintype Ω] [Nonempty Ω] {n : ℕ}
-    (L : StateLens Ω (Fin n → Bool)) (k : Ω → PMF β) :
-    (PMF.uniformOfFintype Ω).bind (fun ω =>
-      (uniformList n).bind (fun bs => k (L.set ω fun i => bs.getD i.val false))) =
-      (PMF.uniformOfFintype Ω).bind k := by
-  have hget : ∀ g : Fin n → Bool, (fun i : Fin n => (List.ofFn g).getD i.val false) = g :=
-    fun g => funext fun i => by simp [List.getD_eq_getElem?_getD]
-  simp only [uniformList, PMF.bind_map, Function.comp_def, hget]
-  exact L.uniform_bind_set k
-
-/-- Exposing a bijective function `f` of a hidden coordinate turns deterministic evaluation in the
-real world into independent uniform sampling in the simulator whenever the continuation no longer
-reads that coordinate. -/
-private theorem uniform_expose {Ω α β : Type} [Fintype Ω] [Nonempty Ω]
-    [Fintype α] [Nonempty α]
-    (L : StateLens Ω α) (f : Ω → α) (hf : ∀ ω, Function.Bijective (fun a => f (L.set ω a)))
-    (k : α → Ω → PMF β) (hk : ∀ a ω x, k a (L.set ω x) = k a ω) :
-    (PMF.uniformOfFintype Ω).bind (fun ω => k (f ω) ω) =
-      (PMF.uniformOfFintype α).bind (fun a =>
-        (PMF.uniformOfFintype Ω).bind (fun ω => k a ω)) := by
-  rw [← L.uniform_bind_set (fun ω => k (f ω) ω)]
-  have hinner : ∀ ω, (PMF.uniformOfFintype α).bind (fun a => k (f (L.set ω a)) (L.set ω a)) =
-      (PMF.uniformOfFintype α).bind (fun a => k a ω) := fun ω => by
-    simp_rw [hk]
-    exact PMF.uniformOfFintype_bind_bijective (hf ω) fun _ => rfl
-  simp_rw [hinner]
-  exact PMF.bind_comm _ _ _
-
-/-- Exposing a single boolean coordinate as `unifBool.eval`. -/
-private theorem uniform_expose_unifBool {Ω β : Type} [Fintype Ω] [Nonempty Ω]
-    (L : StateLens Ω Bool) (f : Ω → Bool)
-    (hf : ∀ ω, Function.Bijective (fun b => f (L.set ω b)))
-    (k : Bool → Ω → PMF β) (hk : ∀ b ω x, k b (L.set ω x) = k b ω) :
-    (PMF.uniformOfFintype Ω).bind (fun ω => k (f ω) ω) =
-      unifBool.eval.bind (fun b => (PMF.uniformOfFintype Ω).bind (fun ω => k b ω)) := by
-  rw [eval_unifBool]
-  exact uniform_expose L f hf k hk
-
-/-- Exposing a bit-vector coordinate as `uniformList n`. -/
-theorem uniform_expose_uniformList {Ω β : Type} [Fintype Ω] [Nonempty Ω] {n : ℕ}
-    (L : StateLens Ω (Fin n → Bool)) (f : Ω → (Fin n → Bool))
-    (hf : ∀ ω, Function.Bijective (fun g => f (L.set ω g)))
-    (k : List Bool → Ω → PMF β) (hk : ∀ ls ω x, k ls (L.set ω x) = k ls ω) :
-    (PMF.uniformOfFintype Ω).bind (fun ω => k (List.ofFn (f ω)) ω) =
-      (uniformList n).bind (fun ls => (PMF.uniformOfFintype Ω).bind (fun ω => k ls ω)) := by
-  simp only [uniformList, PMF.bind_map, Function.comp_def]
-  exact uniform_expose L f hf (fun g ω => k (List.ofFn g) ω) (fun g ω x => hk _ ω x)
-
 /-- Exposing a single boolean coordinate XORed with an independent mask as `unifBool.eval`. -/
-theorem uniform_expose_xor_unifBool {Ω β : Type} [Fintype Ω] [Nonempty Ω]
+theorem uniform_expose_xor_unifBool {Ω β : Type*} [Fintype Ω] [Nonempty Ω]
     (L : StateLens Ω Bool) (mask : Ω → Bool) (hmask : ∀ ω x, mask (L.set ω x) = mask ω)
     (k : Bool → Ω → PMF β) (hk : ∀ b ω x, k b (L.set ω x) = k b ω) :
     (PMF.uniformOfFintype Ω).bind (fun ω => k (L.get ω ^^ mask ω) ω) =
-      unifBool.eval.bind (fun b => (PMF.uniformOfFintype Ω).bind fun ω => k b ω) :=
-  uniform_expose_unifBool L (fun ω => L.get ω ^^ mask ω)
-    (fun ω => by simp only [L.get_set, hmask]; exact bijective_xor_left (mask ω)) k hk
-
-/-- Exposing a bit-vector coordinate XORed with an independent mask as `uniformList n`. -/
-theorem uniform_expose_xor_uniformList {Ω β : Type} [Fintype Ω] [Nonempty Ω] {n : ℕ}
-    (L : StateLens Ω (Fin n → Bool)) (mask : Ω → Fin n → Bool)
-    (hmask : ∀ ω x, mask (L.set ω x) = mask ω)
-    (k : List Bool → Ω → PMF β) (hk : ∀ ls ω x, k ls (L.set ω x) = k ls ω) :
-    (PMF.uniformOfFintype Ω).bind (fun ω =>
-        k (List.ofFn fun t => L.get ω t ^^ mask ω t) ω) =
-      (uniformList n).bind (fun ls => (PMF.uniformOfFintype Ω).bind fun ω => k ls ω) :=
-  L.uniform_expose_uniformList (fun ω t => L.get ω t ^^ mask ω t)
-    (fun ω => by simp only [L.get_set, hmask]; exact bijective_fun_xor (mask ω)) k hk
-
-end Cslib.StateLens
-
-namespace Cslib.Crypto.Protocols.UC
-
-open Cslib.BitString Cslib.Probability
-open scoped ENNReal
+      unifBool.eval.bind fun b => (PMF.uniformOfFintype Ω).bind fun ω => k b ω := by
+  rw [eval_unifBool]
+  refine L.uniform_expose (fun ω => L.get ω ^^ mask ω) (fun ω => ?_) k hk
+  refine Function.Involutive.bijective fun a => ?_
+  simp only [L.get_set, hmask]
+  cases a <;> cases mask ω <;> rfl
 
 /-! ### `xorRange` update helper -/
 
@@ -232,24 +124,24 @@ theorem pollCommitsPure_eq_true_iff (party : Fin 2) (slotFn : ℕ → ℕ) (n : 
       · intro hall
         exact hall n (Nat.lt_succ_self n)
 
+/-- `pollCommitsPure` depends only on `comDelivered` at the polled slots, independent of
+`aborted`. -/
 theorem pollCommitsPure_congr {party : Fin 2} {slotFn : ℕ → ℕ} {n : ℕ}
     {h₁ h₂ : HComAndState}
     (hc : ∀ k < n, (h₁.hcom.bank (1 - party)).comDelivered (slotFn k) =
-      (h₂.hcom.bank (1 - party)).comDelivered (slotFn k))
-    (ha : (h₁.hcom.bank (1 - party)).aborted = (h₂.hcom.bank (1 - party)).aborted) :
+      (h₂.hcom.bank (1 - party)).comDelivered (slotFn k)) :
     pollCommitsPure party slotFn n h₁ = pollCommitsPure party slotFn n h₂ := by
-  have hstep : ∀ k < n, (h₁.stepInput party (.queryCommit (slotFn k))).1 =
-      (h₂.stepInput party (.queryCommit (slotFn k))).1 := fun k hk => by
-    simp only [HComAndState.stepInput, HCom2State.stepInput, HComState.stepReceiver,
-      hc k hk, ha]
+  have hbeq (h : HComAndState) (id : ℕ) :
+      ((h.stepInput party (.queryCommit id)).1 == some (.committed id)) =
+        (h.hcom.bank (1 - party)).comDelivered id := by
+    simp only [HComAndState.stepInput, HCom2State.stepInput, HComState.stepReceiver]
+    cases (h.hcom.bank (1 - party)).comDelivered id <;>
+      cases (h.hcom.bank (1 - party)).aborted <;> simp [HComOutput.toAnd]
   induction n with
   | zero => rfl
   | succ n ih =>
-    simp only [pollCommitsPure,
-      ih (fun k hk => hc k (Nat.lt_succ_of_lt hk)) (fun k hk => hstep k (Nat.lt_succ_of_lt hk))]
-    cases pollCommitsPure party slotFn n h₂
-    · rfl
-    · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, hstep n (Nat.lt_succ_self n)]
+    simp only [pollCommitsPure, ih fun k hk => hc k (Nat.lt_succ_of_lt hk),
+      hbeq h₁, hbeq h₂, hc n (Nat.lt_succ_self n)]
 
 theorem stepInput_openLin_eq_setOpened {h : HComAndState} {sender : Fin 2} {ids : List ℕ}
     {val : Bool} (hcom : (h.hcom.bank sender).allCommitted ids = true)
@@ -257,6 +149,31 @@ theorem stepInput_openLin_eq_setOpened {h : HComAndState} {sender : Fin 2} {ids 
     (h.stepInput sender (.openLin ids)).2 = h.setOpened sender ids val := by
   simp only [HComAndState.stepInput, HCom2State.stepInput, HComState.stepSender,
     HComAndState.setOpened, ↓reduceIte, hcom, hxor]
+
+/-- `setOpenedPairLoop` preserves `bits` at both banks and bank `1` entirely. -/
+theorem setOpenedPairLoop_bits_other (linY linA : ℕ → Bool → List ℕ) (es ys as : List Bool) :
+    ∀ (n : ℕ) (h : HComAndState),
+      (∀ q, ((setOpenedPairLoop linY linA es ys as n h).hcom.bank q).bits =
+        (h.hcom.bank q).bits) ∧
+      ((setOpenedPairLoop linY linA es ys as n h).hcom.bank 1) = (h.hcom.bank 1)
+  | 0, _ => ⟨fun _ => rfl, rfl⟩
+  | n + 1, h => by
+    obtain ⟨hb, h1⟩ := setOpenedPairLoop_bits_other linY linA es ys as n h
+    refine ⟨fun q => ?_, ?_⟩
+    · fin_cases q <;> simp [setOpenedPairLoop, HComAndState.setOpened, hb]
+    · simp [setOpenedPairLoop, HComAndState.setOpened, h1]
+
+/-- `setOpenedB2Loop` preserves `bits` at both banks and bank `0` entirely. -/
+theorem setOpenedB2Loop_bits_other (c κ mId j : ℕ) (es ys as : List Bool) :
+    ∀ (n : ℕ) (h : HComAndState),
+      (∀ q, ((setOpenedB2Loop c κ mId j es ys as n h).hcom.bank q).bits = (h.hcom.bank q).bits) ∧
+      ((setOpenedB2Loop c κ mId j es ys as n h).hcom.bank 0) = (h.hcom.bank 0)
+  | 0, _ => ⟨fun _ => rfl, rfl⟩
+  | n + 1, h => by
+    obtain ⟨hb, h0⟩ := setOpenedB2Loop_bits_other c κ mId j es ys as n h
+    refine ⟨fun q => ?_, ?_⟩
+    · fin_cases q <;> simp [setOpenedB2Loop, HComAndState.setOpened, hb]
+    · simp [setOpenedB2Loop, HComAndState.setOpened, h0]
 
 theorem openCheckPairPure_eq_setOpenedPairLoop {linY linA : ℕ → Bool → List ℕ}
     {es ys as : List Bool} {n : ℕ} {h : HComAndState}
@@ -272,29 +189,25 @@ theorem openCheckPairPure_eq_setOpenedPairLoop {linY linA : ℕ → Bool → Lis
       (fun k hk => hcA k (Nat.lt_succ_of_lt hk))
       (fun k hk => hxY k (Nat.lt_succ_of_lt hk))
       (fun k hk => hxA k (Nat.lt_succ_of_lt hk))
-    have hbits : ∀ m, ((setOpenedPairLoop linY linA es ys as m h).hcom.bank 0).bits =
-        (h.hcom.bank 0).bits := fun m => by
-      induction m with
-      | zero => rfl
-      | succ m ihm => simp [setOpenedPairLoop, setOpened_bank_self, ihm]
+    have hbits := (setOpenedPairLoop_bits_other linY linA es ys as n h).1 0
     dsimp only [openCheckPairPure, setOpenedPairLoop]
     rw [hprev]
     have hc1 : ((setOpenedPairLoop linY linA es ys as n h).hcom.bank 0).allCommitted
         (linY n (es.getD n false)) = true := by
-      simp only [HComState.allCommitted, hbits n]; exact hcY n (Nat.lt_succ_self n)
+      simp only [HComState.allCommitted, hbits]; exact hcY n (Nat.lt_succ_self n)
     have hx1 : xorBits ((setOpenedPairLoop linY linA es ys as n h).hcom.bank 0).bits
         (linY n (es.getD n false)) = ys.getD n false := by
-      rw [hbits n]; exact hxY n (Nat.lt_succ_self n)
+      rw [hbits]; exact hxY n (Nat.lt_succ_self n)
     rw [stepInput_openLin_eq_setOpened hc1 hx1]
     have hc2 : (((setOpenedPairLoop linY linA es ys as n h).setOpened 0
         (linY n (es.getD n false)) (ys.getD n false)).hcom.bank 0).allCommitted
         (linA n (es.getD n false)) = true := by
-      simp only [HComState.allCommitted, setOpened_bank_self, hbits n]
+      simp only [HComState.allCommitted, setOpened_bank_self, hbits]
       exact hcA n (Nat.lt_succ_self n)
     have hx2 : xorBits (((setOpenedPairLoop linY linA es ys as n h).setOpened 0
         (linY n (es.getD n false)) (ys.getD n false)).hcom.bank 0).bits
         (linA n (es.getD n false)) = as.getD n false := by
-      simp only [setOpened_bank_self, hbits n]; exact hxA n (Nat.lt_succ_self n)
+      simp only [setOpened_bank_self, hbits]; exact hxA n (Nat.lt_succ_self n)
     exact stepInput_openLin_eq_setOpened hc2 hx2
 
 theorem openB2Pure_eq_setOpenedB2Loop {c κ mId j : ℕ} {es ys as : List Bool} {n : ℕ}
@@ -309,19 +222,15 @@ theorem openB2Pure_eq_setOpenedB2Loop {c κ mId j : ℕ} {es ys as : List Bool} 
   | succ n ih =>
     have hprev := ih (fun k hk => hc k (Nat.lt_succ_of_lt hk))
       (fun k hk => hx k (Nat.lt_succ_of_lt hk))
-    have hbits : ∀ m, ((setOpenedB2Loop c κ mId j es ys as m h).hcom.bank 1).bits =
-        (h.hcom.bank 1).bits := fun m => by
-      induction m with
-      | zero => rfl
-      | succ m ihm => simp [setOpenedB2Loop, setOpened_bank_self, ihm]
+    have hbits := (setOpenedB2Loop_bits_other c κ mId j es ys as n h).1 1
     dsimp only [openB2Pure, setOpenedB2Loop]
     rw [hprev]
     have hc1 : ((setOpenedB2Loop c κ mId j es ys as n h).hcom.bank 1).allCommitted
         (linB2 c κ mId j n (es.getD n false) (ys.getD n false)) = true := by
-      simp only [HComState.allCommitted, hbits n]; exact hc n (Nat.lt_succ_self n)
+      simp only [HComState.allCommitted, hbits]; exact hc n (Nat.lt_succ_self n)
     have hx1 : xorBits ((setOpenedB2Loop c κ mId j es ys as n h).hcom.bank 1).bits
         (linB2 c κ mId j n (es.getD n false) (ys.getD n false)) = as.getD n false := by
-      rw [hbits n]; exact hx n (Nat.lt_succ_self n)
+      rw [hbits]; exact hx n (Nat.lt_succ_self n)
     exact stepInput_openLin_eq_setOpened hc1 hx1
 
 theorem verifyB2Pure_eq_verifyB2SimPure {c κ mId j : ℕ} {R : Bool}
@@ -396,16 +305,6 @@ theorem xorRange_eq_xor_xorOther {K : ℕ} (j₀ : Fin K) (f : Fin K → Bool) :
     if off = 0 then fChoiceC mId j
     else fRecvV mId j (off - 1)
 
-private theorem block_lt_stride {κ j off : ℕ} (hj : j < mulCheckReps κ)
-    (ho : off < 2 * mulOTLen κ) :
-    1 + j * (2 * mulOTLen κ) + off < mulSlotStride κ := by
-  have h1 : j * (2 * mulOTLen κ) + off < mulCheckReps κ * (2 * mulOTLen κ) :=
-    calc j * (2 * mulOTLen κ) + off
-        < j * (2 * mulOTLen κ) + 2 * mulOTLen κ := by omega
-      _ = (j + 1) * (2 * mulOTLen κ) := by ring
-      _ ≤ mulCheckReps κ * (2 * mulOTLen κ) := Nat.mul_le_mul_right _ hj
-  unfold mulSlotStride; omega
-
 private theorem stride_pos (κ : ℕ) : 0 < mulSlotStride κ := by
   unfold mulSlotStride; omega
 
@@ -427,7 +326,8 @@ private theorem slot_block_unpack {κ mId j off : ℕ} (hj : j < mulCheckReps κ
       1 + j * (2 * mulOTLen κ) + off - 1 = j * (2 * mulOTLen κ) + off ∧
       (j * (2 * mulOTLen κ) + off) / (2 * mulOTLen κ) = j ∧
       (j * (2 * mulOTLen κ) + off) % (2 * mulOTLen κ) = off := by
-  have hbl := block_lt_stride hj hoff
+  have hbl : 1 + j * (2 * mulOTLen κ) + off < mulSlotStride κ := by
+    simpa only [Nat.add_assoc] using stride_block_lt hj hoff
   refine ⟨?_, ?_, by omega, ?_, ?_⟩
   · rw [Nat.mul_comm mId, Nat.mul_add_div (stride_pos κ), Nat.div_eq_of_lt hbl, Nat.add_zero]
   · rw [Nat.mul_comm mId, Nat.mul_add_mod, Nat.mod_eq_of_lt hbl]
