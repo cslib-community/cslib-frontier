@@ -14,7 +14,6 @@ import CslibFrontier.Foundations.Combinatorics.FinsetPiCard
 import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPattern
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -423,8 +422,9 @@ theorem succProbability_kos15SelectiveFailureGame_tight (m κ w : ℕ → ℕ) (
   rw [hmap, Game.succProbability_map_eq_toOuterMeasure]
   simp only [decide_eq_true_eq]
   rw [Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_pi_eqOn S (fun _ => false),
-    Fintype.card_bool, hS, ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, ENNReal.toNNReal_natCast,
-    Nat.cast_ofNat, inv_pow]
+    Fintype.card_bool, hS]
+  ennreal_to_nnreal
+  simp only [Nat.cast_ofNat, inv_pow]
 
 end SelectiveFailure
 
@@ -494,7 +494,7 @@ private lemma kos15MaliciousReceiver_support_le {m κ w : ℕ} {F : Type}
             (ProbComp.eval (respond χ)).bind (g χ)) true := by
             rw [← Probability.PMF.uniformOfFintype_prod]
             congr 1
-            simp only [g, hdis, true_and, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+            simp only [g, hdis, true_and, pmf_norm, Function.comp_def]
             pmf_swap
     _ ≤ ((PMF.uniformOfFintype (Fin m → F)).bind fun χ => g χ (yMax χ)) true :=
         Cslib.Probability.PMF.bind_apply_mono_on_support _ true fun χ _ => hyMax χ
@@ -503,7 +503,7 @@ private lemma kos15MaliciousReceiver_support_le {m κ w : ℕ} {F : Type}
             (yMax p.2).1 (yMax p.2).2))) true := by
           rw [← Probability.PMF.uniformOfFintype_prod]
           congr 1
-          simp only [g, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+          simp only [g, pmf_norm, Function.comp_def]
           pmf_swap
     _ = (PMF.uniformOfFintype ((Fin κ → Bool) × (Fin m → F))).toOuterMeasure
           {p | kos15Check p.1 (kos15SenderMatrix p.1 T U) p.2 (yMax p.2).1 (yMax p.2).2} :=
