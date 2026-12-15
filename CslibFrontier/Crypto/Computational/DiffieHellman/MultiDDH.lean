@@ -911,6 +911,8 @@ noncomputable def ddhShiftAndRerandomizeComp (pairCount n : ℕ) (d : F.Desc)
   let pairs ← OracleComp.replicate pairCount (F.ddhFixedURerandomizeComp n d u' v w')
   return (u', pairs)
 
+/-- Sampling one encoded block via `F.ddhShiftAndRerandomizeComp` on a `F.DDHInput` runs in
+uniform strict PPT when `pairCount` is polynomial-time computable in unary. -/
 private theorem isPPTOn_encode_ddhShiftAndRerandomizeComp_ddhInput {pairCount : ℕ → ℕ}
     (hpair : ComputableInPolyTime pairCount encUnary encUnary) :
     IsPPTOn F.encDDHInput (encProd encBits (encList (encProd encBits encBits))) fun x =>
@@ -990,6 +992,40 @@ enc_structure encMultiDDHInput (F : PrimeOrderGroupFamily) : MultiDDHInput F whe
   secParam : encUnary, groupParameters : F.encDesc,
   blocks : (encList (F.encMultiDDHBlock groupParameters)) using
     ((encList (F.encMultiDDHBlock groupParameters)).injective)
+
+/-- Sampling `secretCount` rerandomized Multi-DDH blocks from a `F.DDHInput` runs in uniform
+strict PPT into `F.encMultiDDHInput`. -/
+theorem isPPTOn_sampleMultiDDHInput {secretCount pairCount : ℕ → ℕ}
+    (hsecret : ComputableInPolyTime secretCount encUnary encUnary)
+    (hpair : ComputableInPolyTime pairCount encUnary encUnary) :
+    IsPPTOn F.encDDHInput F.encMultiDDHInput fun x : F.DDHInput => do
+      let blocks ← OracleComp.replicate (secretCount x.secParam)
+        (F.ddhShiftAndRerandomizeComp (pairCount x.secParam) x.secParam x.groupParameters
+          x.leftPublic x.rightPublic x.candidateShared)
+      return ⟨x.secParam, x.groupParameters, blocks⟩ := by
+  let encRaw := encProd encUnary (encProd F.encDesc
+    (encList (encProd encBits (encList (encProd encBits encBits)))))
+  let sampRaw : F.DDHInput →
+      ProbComp (ℕ × F.Desc × List (List Bool × List (List Bool × List Bool))) :=
+    fun x => do
+      let blocks ← OracleComp.replicate (secretCount x.secParam)
+        ((fun (b : F.Carrier x.groupParameters ×
+            List (F.Carrier x.groupParameters × F.Carrier x.groupParameters)) =>
+          (F.encode x.groupParameters b.1, b.2.map fun p =>
+            (F.encode x.groupParameters p.1, F.encode x.groupParameters p.2))) <$>
+          F.ddhShiftAndRerandomizeComp (pairCount x.secParam) x.secParam x.groupParameters
+            x.leftPublic x.rightPublic x.candidateShared)
+      return (x.secParam, x.groupParameters, blocks)
+  have _ := F.isPPTOn_encode_ddhShiftAndRerandomizeComp_ddhInput hpair
+  have hsampRaw : IsPPTOn F.encDDHInput encRaw sampRaw := by
+    realize_ppt [sampRaw]
+  obtain ⟨k, State, hfin, tm, c, d, hrun, _⟩ := IsPPTOn.exists_halting_machine hsampRaw
+  refine ⟨k, State, hfin, tm, c, d, fun x => ?_⟩
+  rw [← hrun x]
+  simp only [sampRaw, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
+    Function.comp_def, OracleComp.replicate_map, ProbComp.eval_map, PMF.bind_map,
+    PMF.pure_map, F.encMultiDDHInput_apply, encRaw, encProd_apply, F.encList_encMultiDDHBlock]
+  rfl
 
 /-- A two-parameter $(n, m)$ Multi-DDH (I) distinguisher over the family ([BonehShoup2023],
 Section 10.11, Exercise 10.11, p. 426): given the security parameter, public group parameters `d`,
