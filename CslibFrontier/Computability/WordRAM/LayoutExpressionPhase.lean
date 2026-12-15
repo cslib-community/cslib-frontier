@@ -7,16 +7,17 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.LayoutExpressionAssignments
-import CslibFrontier.Computability.WordRAM.RegisterCopy
+public import CslibFrontier.Computability.WordRAM.LayoutExpressionBank
+import CslibFrontier.Computability.WordRAM.LayoutExpressionAssignments
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 import Cslib.Foundations.Data.Fin.Tuple
 
 /-!
 # Execute a native phase and retain the successor's compact registers
 
-A static expression bank initializes the called program and saves the successor state.
-After running the program, copy back the successor for the next iteration.
+The assignment compiler reads the original input before overwriting the low registers
+with the successor state. The called program runs in the high registers, so its memory
+changes survive and the successor state is ready for the next iteration.
 
 ## Main results
 
@@ -28,9 +29,9 @@ public section
 
 namespace Cslib.WordRAM.LayoutExpression.Assignments
 
-/-- Run a fixed program on computed arguments and propagate its memory result. Each call may
-start with arbitrary values in the extra registers, including the preceding call's scratch. -/
-theorem phase_for_outputs {α : Type*} {n r : ℕ} (idle : Fin n) {env succ : α → Fin n → ℕ}
+/-- Run a fixed program on computed arguments, retaining its memory result and leaving
+`succ a` in the low registers. The extra registers may have arbitrary initial values. -/
+theorem phase_for_outputs {α : Type*} {n r : ℕ} {env succ : α → Fin n → ℕ}
     {args : α → Fin r → ℕ} (forms : Bank env (fun a => Fin.append (succ a) (args a)))
     (body : Code .exact r) :
     ∃ (extra overhead : ℕ) (p : Code .exact (n + extra)),
@@ -40,33 +41,24 @@ theorem phase_for_outputs {α : Type*} {n r : ℕ} (idle : Fin n) {env succ : α
         ∃ y, ExecWithin w p x y (overhead + t) ∧ y.mem = u.mem ∧
           ∀ i, y.regs (i.castAdd extra) = succ a i := by
   obtain ⟨m, time, emit⟩ := for_outputs env _ forms
-  let extra := m + (n + r)
-  let low : Fin n ↪ Fin (n + extra) := Fin.castAddEmb extra
-  let high : Fin extra ↪ Fin (n + extra) := Fin.natAddEmb n
-  let tmp := (Fin.castAddEmb (n + r) : Fin m ↪ Fin extra).trans high
-  let dst := (Fin.natAddEmb m : Fin (n + r) ↪ Fin extra).trans high
-  let saved := (Fin.castAddEmb r : Fin n ↪ Fin (n + r)).trans dst
+  let extra := max m r
+  let tmp : Fin m ↪ Fin (n + extra) :=
+    Fin.castLEEmb ((le_max_left m r).trans (Nat.le_add_left extra n))
+  let dst : Fin (n + r) ↪ Fin (n + extra) :=
+    Fin.castLEEmb (Nat.add_le_add_left (le_max_right m r) n)
   let call := (Fin.natAddEmb n : Fin r ↪ Fin (n + r)).trans dst
-  obtain ⟨init, go⟩ := emit low tmp dst
-  let copy := copyBank (B := .exact) saved low (low idle)
-  refine ⟨extra, time + (n + 1), .seq init (.seq (body.rename call) copy), ?_⟩
+  obtain ⟨init, go⟩ := emit (Fin.castAdd extra) tmp dst
+  refine ⟨extra, time, .seq init (body.rename call), ?_⟩
   intro a x w u t reads fits execute
-  have fromLow (j : Fin extra) (i : Fin n) : high j ≠ low i := (Fin.castAdd_ne_natAdd i j).symm
-  obtain ⟨z, start, mem, values, _⟩ := go a x w tmp.injective dst.injective
-    reads fits
+  obtain ⟨z, start, mem, values, _⟩ := go a x w tmp.injective dst.injective reads fits
   have view : z.comap call = ⟨args a, x.mem⟩ :=
     Data.ext (funext fun i => (values (i.natAdd n)).trans (Fin.append_right ..)) mem
-  let out := u.extend call z
-  have run : ExecWithin w (body.rename call) z out t := (view.symm ▸ execute).rename call.injective
-  obtain ⟨y, done_, mem', copied, _⟩ := copyBank_exec (B := .exact) saved low (low idle)
-    low.injective (fun _ j => fromLow _ j) w out
-  refine ⟨y, ?_, mem', fun i => (copied i).trans ?_⟩
-  · convert start.seq (run.seq done_) using 1
-    omega
-  · change (u.extend call z).regs (saved i) = _
-    have off (j : Fin r) : call j ≠ saved i :=
-      fun eq => Fin.castAdd_ne_natAdd i j (dst.injective eq.symm)
-    rw [Data.extend_regs_of_forall_ne (f := (call : Fin r → _)) u z (saved i) off]
-    exact (values (i.castAdd r)).trans (Fin.append_left ..)
+  have run : ExecWithin w (body.rename call) z (u.extend call z) t :=
+    (view.symm ▸ execute).rename call.injective
+  refine ⟨_, start.seq run, rfl, fun i => ?_⟩
+  have off (j : Fin r) : call j ≠ i.castAdd extra :=
+    fun eq => Fin.castAdd_ne_natAdd i j (dst.injective eq.symm)
+  exact (Data.extend_regs_of_forall_ne u z _ off).trans
+    ((values (i.castAdd r)).trans (Fin.append_left ..))
 
 end Cslib.WordRAM.LayoutExpression.Assignments
