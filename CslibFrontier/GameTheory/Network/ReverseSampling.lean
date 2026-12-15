@@ -10,7 +10,6 @@ module
 public import CslibFrontier.GameTheory.Network.ReverseReachabilityCost
 import CslibFrontier.GameTheory.Network.ReverseFixedSample
 import CslibFrontier.Probability.Chernoff
-import Mathlib.Probability.ProbabilityMassFunction.Integrals
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -25,6 +24,10 @@ deterministic prefixes of the same sample sequence. The shorter prefix only need
 a lower bound for one fixed optimum. At the longer prefix we need an upper bound
 for every possible output. This avoids conditioning on the stopping time.
 
+Write `B` for the inspection budget (the Lean argument `R`) and `N` for the tape length.
+The entry `ω i` is sample number `i.val + 1`. The prefix consists of the indices whose
+preceding samples cost strictly less than `B`, so its cardinality is the sample count `M`.
+
 ## Main definitions
 
 * `rrPrefix` includes the sample that reaches or exceeds the budget.
@@ -32,9 +35,11 @@ for every possible output. This avoids conditioning on the stopping time.
 
 ## Main results
 
+* `mem_rrPrefix_cons` and `rrCoverage_prefix_cons` describe the effect of one draw.
+* `card_rrSeeds` counts distinct selections for an arbitrary candidate list.
 * `rrSeeds_eq_of_eqOn_prefix` permits arbitrary replacement of the unused suffix.
 * `IndependentCascadeModel.ae_rrPrefix_cost` bounds the excess by one full scan of all rows.
-* `IndependentCascadeModel.measure_rrSeeds_approx` transfers coverage to expected influence.
+* `IndependentCascadeModel.measure_rrSeeds_approx` gives the output size and influence guarantee.
   Our proof controls both endpoint costs and both hit bounds by Bernstein inequalities
   on a single independent sequence. Only then does it specialize to the selected seeds.
 
@@ -99,13 +104,41 @@ theorem rrCoverage_subtype {ι : Type*} (ω : ι → Finset V) (s : Finset ι) (
   rw [rrCoverage_eq_card_filter, ← sum_coe_sort s]
   simp
 
-variable [Fintype V]
+omit [DecidableEq V] in
+/-- Dropping the first draw reduces the remaining budget by its cost. -/
+theorem mem_rrPrefix_cons (cost : Finset V → ℕ) (R : ℕ) (Z : Finset V) (ω : Fin N → Finset V)
+    (i : Fin N) :
+    i.succ ∈ rrPrefix cost R (Fin.cons Z ω) ↔
+      i ∈ rrPrefix cost (R - cost Z) ω := by
+  simp only [rrPrefix, mem_filter, mem_univ, true_and]
+  rw [← sum_ite_mem_eq, ← sum_ite_mem_eq (Iio i), Fin.sum_univ_succ]
+  simp only [mem_Iio, Fin.succ_pos, ↓reduceIte, Fin.cons_zero, Fin.succ_lt_succ_iff, Fin.cons_succ,
+    ← sum_filter]
+  omega
 
-/-- The number of returned seeds is independent of the samples and of all ties. -/
-theorem card_rrSeeds (cost : Finset V → ℕ) (R : ℕ) {k : ℕ} {xs : List V}
-    (hxs : xs.toFinset = univ) (hk : k ≤ Fintype.card V) (ω : Fin N → Finset V) :
-    (rrSeeds cost R k xs ω).card = k :=
-  (submodularGreedy_rrCoverage_spec (fun i : ↥(rrPrefix cost R ω) => ω i) hxs hk).1
+/-- The prefix coverage increases by exactly the first sample's hit indicator,
+then continues with the reduced budget. This includes the overshooting sample. -/
+theorem rrCoverage_prefix_cons (cost : Finset V → ℕ) {R : ℕ} (hR : 0 < R) (Z : Finset V)
+    (ω : Fin N → Finset V) (S : Finset V) :
+    rrCoverage (fun i : ↥(rrPrefix cost R (Fin.cons Z ω)) =>
+      (Fin.cons Z ω : Fin (N + 1) → Finset V) i) S =
+      (if (S ∩ Z).Nonempty then 1 else 0) +
+        rrCoverage (fun i : ↥(rrPrefix cost (R - cost Z) ω) => ω i) S := by
+  have h0 : 0 ∈ rrPrefix cost R (Fin.cons Z ω) := by
+    simp [rrPrefix, show Iio (0 : Fin (N + 1)) = ∅ from Iio_bot, hR]
+  rw [rrCoverage_subtype, rrCoverage_subtype]
+  rw [← sum_ite_mem_eq, ← sum_ite_mem_eq (rrPrefix cost (R - cost Z) ω),
+    Fin.sum_univ_succ]
+  simp [h0, mem_rrPrefix_cons]
+
+/-- The greedy output uses the smaller of the seed budget and the number of distinct
+candidates, independently of the sampled sets and the tie order. -/
+@[simp] theorem card_rrSeeds (cost : Finset V → ℕ) (R k : ℕ) (xs : List V)
+    (ω : Fin N → Finset V) :
+    (rrSeeds cost R k xs ω).card = min k xs.toFinset.card := by
+  rw [rrSeeds, card_submodularGreedy_eq_min]
+
+variable [Fintype V]
 
 omit [DecidableEq V] [Fintype V] in
 private theorem prefix_sandwich (cost : Finset V → ℕ) (R : ℕ) (ω : Fin N → Finset V)
@@ -128,8 +161,8 @@ private theorem prefix_sandwich (cost : Finset V → ℕ) (R : ℕ) (ω : Fin N 
 omit [DecidableEq V] in
 /-- One union bound for the two cost tails, the lower tail of the optimum
 and the upper tails of the possible greedy outputs. -/
-private theorem success_of_cover {Ω : Type*} [MeasurableSpace Ω] [MeasurableSingletonClass Ω]
-    [Finite Ω] {P : Measure Ω} [IsProbabilityMeasure P] {k : ℕ}
+private theorem success_of_cover {Ω : Type*} [MeasurableSpace Ω]
+    {P : Measure Ω} [IsProbabilityMeasure P] {k : ℕ}
     (hn : 2 ≤ Fintype.card V) (hk : 0 < k)
     {b : ℝ} (hb : b ≤ 2 * exp (-(6 * log ((Fintype.card V : ℝ) ^ k))))
     {A B C good : Set Ω} {D : Finset V → Set Ω}
@@ -170,7 +203,8 @@ private theorem success_of_cover {Ω : Type*} [MeasurableSpace Ω] [MeasurableSi
       have hpow : (2 : ℝ) ^ 5 ≤ y ^ 5 := by gcongr
       field_simp
       nlinarith [mul_le_mul_of_nonneg_right hpow hy'.le]
-  rw [measureReal_compl (Set.toFinite good).measurableSet, probReal_univ] at hsum
+  have hwhole := measureReal_union_le (μ := P) good goodᶜ
+  rw [Set.union_compl_self, probReal_univ] at hwhole
   linarith
 
 private theorem cutoffs {N : ℕ} {x η : ℝ} (hx : 0 < x) (he : 0 < η) (he' : η ≤ 1 / 2)
@@ -185,7 +219,7 @@ private theorem cutoffs {N : ℕ} {x η : ℝ} (hx : 0 < x) (he : 0 < η) (he' :
   have hl : (l : ℝ) ≤ (1 - η) * x := Nat.floor_le (mul_nonneg (by linarith) hx.le)
   have hu : (u : ℝ) < (1 + η) * x + 1 := Nat.ceil_lt_add_one (by positivity)
   have hlN : l ≤ N := by exact_mod_cast (show (l : ℝ) ≤ N by linarith)
-  -- If the upper cutoff exceeds the tape, the upper prefix is already the whole tape.
+  -- The comparison lengths are L.card = l and U.card = min N u.
   refine ⟨l, u, ?_⟩
   simp only [Fin.card_filter_val_lt, min_eq_right hlN]
   refine ⟨by linarith [show (1 - η) * x < (l : ℝ) + 1 from Nat.lt_floor_add_one _],
@@ -242,14 +276,14 @@ private theorem compare_hits {cost : Finset V → ℕ} {R k : ℕ} {xs : List V}
     (hxs : xs.toFinset = univ) (hk : k ≤ Fintype.card V)
     {ω : Fin N → Finset V} {L U : Finset (Fin N)}
     (hl : L ⊆ rrPrefix cost R ω) (hu : rrPrefix cost R ω ⊆ U)
-    {T : Finset V} (hT : T.card = k) :
+    {T : Finset V} (hT : T.card ≤ k) :
     (1 - exp (-1)) * (∑ i ∈ L, if (T ∩ ω i).Nonempty then (1 : ℝ) else 0) ≤
       ∑ i ∈ U, if (rrSeeds cost R k xs ω ∩ ω i).Nonempty then (1 : ℝ) else 0 := by
   let s := rrPrefix cost R ω
   let S := rrSeeds cost R k xs ω
   have step : (1 - exp (-1)) * rrCoverage (fun i : ↥s => ω i) T ≤
       rrCoverage (fun i : ↥s => ω i) S :=
-    (submodularGreedy_rrCoverage_spec (fun i : ↥s => ω i) hxs hk).2 T hT.le
+    (submodularGreedy_rrCoverage_spec (fun i : ↥s => ω i) hxs hk).2 T hT
   rw [rrCoverage_subtype, rrCoverage_subtype] at step
   exact le_trans (mul_le_mul_of_nonneg_left
     (sum_le_sum_of_subset_of_nonneg hl (fun _ _ _ => by split <;> norm_num))
@@ -275,43 +309,6 @@ private theorem cost_sandwich {cost : Finset V → ℕ} {R m : ℕ} {ω : Fin N 
       linarith only [h, (abs_lt.mp hU).1, mul_le_mul_of_nonneg_right (hu huN) hμ.le]
     exact_mod_cast (div_le_div_iff_of_pos_right hm).mp hle
 
-private theorem deviation_good {Ω : Type*} [Finite Ω] [MeasurableSpace Ω]
-    [MeasurableSingletonClass Ω] (P : PMF Ω)
-    {μ x η a : ℝ} (hμ : μ ≤ a) (ha : 0 < a) (hx : 0 < x) (he : 0 < η) (he1 : η ≤ 1)
-    (s : Finset (Fin N)) (hs : (s.card : ℝ) ≤ 2 * x) (f : Ω → ℝ)
-    (hf : ∀ z, f z ∈ Set.Icc (0 : ℝ) 1) {p : ℝ} (hp : ∫ z, f z ∂P.toMeasure = p) (hpa : p ≤ a) :
-    (Measure.pi (fun _ : Fin N => P.toMeasure)).real
-      {ω | η * x * a ≤ |(∑ i ∈ s, f (ω i)) - s.card * p|} ≤
-        2 * exp (-(η ^ 2 * x * μ / 5)) := by
-  classical
-  let := Fintype.ofFinite Ω
-  let score (i : Fin N) (z : Ω) := if i ∈ s then f z else 0
-  have hscore (i : Fin N) (z : Ω) : score i z ∈ Set.Icc (0 : ℝ) 1 := by
-    unfold score
-    split
-    · exact hf z
-    · simp
-  have ht : 0 < η * x * a := by positivity
-  have h := Cslib.Probability.PMF.pi_sum_abs_sub_ge_bernstein
-    (fun _ : Fin N => P) score (fun i z _ => hscore i z) ht.le
-  have hp₀ : 0 ≤ p := hp ▸ integral_nonneg fun z => (hf z).1
-  simp only [PMF.integral_eq_sum, smul_eq_mul] at hp
-  have hm (i : Fin N) : (∑ z, (P z).toReal * score i z) = if i ∈ s then p else 0 := by
-    by_cases hi : i ∈ s <;> simp [score, hi, hp]
-  simp only [hm, score, ← sum_filter, filter_mem_eq_inter, univ_inter, sum_const,
-    nsmul_eq_mul] at h
-  rw [← Cslib.Probability.PMF.toMeasure_pi, measureReal_def,
-    PMF.toMeasure_apply_eq_toOuterMeasure_apply _ (Set.toFinite _).measurableSet]
-  refine h.trans (mul_le_mul_of_nonneg_left (exp_le_exp.mpr ?_) zero_le_two)
-  rw [neg_le_neg_iff, le_div_iff₀ (by positivity)]
-  calc
-    _ ≤ η ^ 2 * x * a / 5 * (5 * x * a) := by
-      apply mul_le_mul _ _ (by positivity) (by positivity)
-      · gcongr
-      · nlinarith [mul_le_mul_of_nonneg_left hpa (Nat.cast_nonneg s.card),
-          mul_le_mul_of_nonneg_right hs ha.le, mul_le_mul_of_nonneg_right he1 (mul_pos hx ha).le]
-    _ = _ := by ring
-
 omit [DecidableEq V] [Fintype V] in
 /-- With at least one inspection per sample, the selected prefix reaches the budget
 and overshoots by less than one maximal sample when the budget is positive. -/
@@ -321,12 +318,10 @@ theorem rrPrefix_cost_bounds {cost : Finset V → ℕ} {R m : ℕ} {ω : Fin N �
       R ≤ ∑ i ∈ rrPrefix cost R ω, cost (ω i) ∧
       ∑ i ∈ rrPrefix cost R ω, cost (ω i) < R + m := by
   let s := rrPrefix cost R ω
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · have h0 : 0 < N := hR.trans_le hN
-    apply card_pos.mpr
-    refine ⟨⟨0, h0⟩, mem_filter.mpr ⟨mem_univ _, ?_⟩⟩
-    have he : Iio (⟨0, h0⟩ : Fin N) = ∅ := by ext i; simp [Fin.le_def]
-    simpa [he] using hR
+  have hs : s.Nonempty := by
+    have : NeZero N := ⟨(hR.trans_le hN).ne'⟩
+    exact ⟨⊥, mem_filter.mpr ⟨mem_univ _, by simpa using hR⟩⟩
+  refine ⟨card_pos.mpr hs, ?_, ?_, ?_⟩
   · have sub : s ⊆ univ.filter (fun i : Fin N => i.val < R) := by
       intro i hi
       refine mem_filter.mpr ⟨mem_univ _, lt_of_le_of_lt ?_ (mem_filter.mp hi).2⟩
@@ -342,16 +337,11 @@ theorem rrPrefix_cost_bounds {cost : Finset V → ℕ} {R m : ℕ} {ω : Fin N �
       le_of_not_gt fun hlt => (mem_sdiff.mp hi).2 (mem_filter.mpr ⟨mem_univ _, hlt⟩)
     refine h.trans (sum_le_sum_of_subset fun j hj => by_contra fun hj' => ?_)
     exact (mem_Iio.mp hj).not_ge (hmin j (mem_sdiff.mpr ⟨mem_univ _, hj'⟩))
-  · by_cases hs : s.Nonempty
-    · obtain ⟨i, hi, hmax⟩ := exists_max_image s id hs
-      have hsub : s ⊆ insert i (Iio i) := fun j hj =>
-        mem_insert.mpr (eq_or_lt_of_le (show j ≤ i from hmax j hj) |>.imp_right mem_Iio.mpr)
-      refine (sum_le_sum_of_subset hsub).trans_lt ?_
-      rw [sum_insert (by simp), add_comm]
-      exact add_lt_add_of_lt_of_le (mem_filter.mp hi).2 (hm i)
-    change ∑ i ∈ s, cost (ω i) < R + m
-    rw [not_nonempty_iff_eq_empty.mp hs, sum_empty]
-    omega
+  · obtain ⟨i, hi, hmax⟩ := exists_max_image s id hs
+    have hsub : s ⊆ Iic i := fun j hj => mem_Iic.mpr (hmax j hj)
+    refine (sum_le_sum_of_subset hsub).trans_lt ?_
+    rw [← insert_Iio, sum_insert (by simp), add_comm]
+    exact add_lt_add_of_lt_of_le (mem_filter.mp hi).2 (hm i)
 
 namespace IndependentCascadeModel
 
@@ -375,73 +365,75 @@ theorem ae_rrPrefix_cost {R : ℕ} (hR : 0 < R) (hN : R ≤ N) :
 
 variable [DecidableRel G.Adj]
 
+open Cslib.Probability.PMF in
 private theorem prefix_accuracy {k R : ℕ} {xs : List V} (hxs : xs.toFinset = univ)
     (hn : 2 ≤ Fintype.card V) (hk : 0 < k) (hkn : k ≤ Fintype.card V)
-    {T : Finset V} (hT : T.card = k)
-    (hmax : ∀ S : Finset V, S.card = k → IC.influence S ≤ IC.influence T)
+    {Sopt : Finset V} (hSopt : Sopt.card ≤ k)
+    (hmax : ∀ S : Finset V, S.card ≤ k → IC.influence S ≤ IC.influence Sopt)
     {ε : ℝ} (he : 0 < ε) (he' : ε < 1)
     (hR : 2048 * (rrCost incoming univ : ℝ) * k * ε⁻¹ ^ 2 * log (Fintype.card V) ≤ R)
     (hN : R ≤ N) :
     3 / 5 ≤ (Measure.pi (fun _ : Fin N => IC.rrLaw.toMeasure)).real
-      {ω | (1 - exp (-1) - ε) * IC.influence T ≤
+      {ω | (1 - exp (-1) - ε) * IC.influence Sopt ≤
         IC.influence (rrSeeds (rrCost incoming) R k xs ω)} := by
-  let P := IC.rrLaw.toMeasure
-  let m := rrCost incoming univ
-  let c (Z : Finset V) := (rrCost incoming Z : ℝ) / m
+  let mSlot := rrCost incoming univ
+  let c (Z : Finset V) := (rrCost incoming Z : ℝ) / mSlot
   let p (S : Finset V) := IC.influence S / Fintype.card V
-  let μ := (∫ Z, (rrCost incoming Z : ℝ) ∂P) / m
-  let x := (R : ℝ) / (m * μ)
+  let μCost := (∫ Z, (rrCost incoming Z : ℝ) ∂IC.rrLaw.toMeasure) / mSlot
+  let x := (R : ℝ) / (mSlot * μCost)
   let η := ε / 8
-  have hm : 0 < m := lt_of_lt_of_le (by simpa using Fintype.card_pos) (card_le_rrCost incoming univ)
-  have hm' : (0 : ℝ) < m := by positivity
+  have hm : 0 < mSlot := (card_pos.mpr univ_nonempty).trans_le (card_le_rrCost incoming univ)
+  have hm' : (0 : ℝ) < mSlot := by positivity
   have hc (Z : Finset V) : c Z ∈ Set.Icc (0 : ℝ) 1 :=
     ⟨div_nonneg (by positivity) hm'.le,
       (div_le_one hm').mpr (Nat.cast_le.mpr (rrCost_le_univ incoming Z))⟩
-  have hmean : ∫ Z, c Z ∂P = μ := integral_div _ _
-  obtain ⟨hlow, hhigh⟩ := IC.integral_rrCost_bounds incoming hk hT hmax
-  have hmin : 1 ≤ m * μ := by simpa only [μ, mul_div_cancel₀ _ hm'.ne'] using hlow
-  have hμ : 0 < μ := pos_of_mul_pos_right (zero_lt_one.trans_le hmin) hm'.le
-  have hq : μ ≤ p T := (div_le_iff₀' hm').mpr hhigh
-  have hμ' : μ ≤ 1 := by
-    simpa [hmean] using integral_mono (μ := P) (f := c) (g := fun _ => (1 : ℝ))
+  have hmean : ∫ Z, c Z ∂IC.rrLaw.toMeasure = μCost := integral_div _ _
+  obtain ⟨hlow, hhigh⟩ := IC.integral_rrCost_bounds incoming
+    (T := Sopt) (fun v => hmax {v} (by simpa using Nat.succ_le_of_lt hk))
+  have hmin : 1 ≤ mSlot * μCost := by simpa only [μCost, mul_div_cancel₀ _ hm'.ne'] using hlow
+  have hμ : 0 < μCost := pos_of_mul_pos_right (zero_lt_one.trans_le hmin) hm'.le
+  have hq : μCost ≤ p Sopt := (div_le_iff₀' hm').mpr hhigh
+  have hμ' : μCost ≤ 1 := by
+    simpa [hmean] using integral_mono (μ := IC.rrLaw.toMeasure) (f := c) (g := fun _ => (1 : ℝ))
       Integrable.of_finite Integrable.of_finite (fun Z => (hc Z).2)
   obtain ⟨hbig, hscale⟩ := budget_scale hn hk hm he he' hμ hμ' hR
   have hη : 0 < η := div_pos he (by norm_num)
-  have hη' : η ≤ 1 / 2 := by unfold η; linarith only [he']
+  have hη' : η ≤ 1 / 2 := by linarith only [he', show η = ε / 8 from rfl]
   have hx : 0 < x := pos_of_mul_pos_right (zero_lt_one.trans_le hbig) hη.le
-  have hxR : x ≤ R := div_le_self (Nat.cast_nonneg _) hmin
-  have hxN : x ≤ N := hxR.trans (Nat.cast_le.mpr hN)
-  obtain ⟨l, u, hl, hl', hu, hu'⟩ := cutoffs hx hη hη' hbig hxN
+  obtain ⟨l, u, hl, hl', hu, hu'⟩ := cutoffs hx hη hη' hbig
+    ((div_le_self (Nat.cast_nonneg _) hmin).trans (Nat.cast_le.mpr hN))
   let L := univ.filter fun i : Fin N => i.val < l
   let U := univ.filter fun i : Fin N => i.val < u
   have hL : (L.card : ℝ) ≤ 2 * x := hl'.trans (by nlinarith)
   have hU : (U.card : ℝ) ≤ 2 * x := hu'.trans (by nlinarith)
-  have hη₁ : η ≤ 1 := hη'.trans (by norm_num)
-  have hcost := deviation_good (N := N) IC.rrLaw (le_refl μ) hμ hx hη hη₁
-  have hhit := deviation_good (N := N) IC.rrLaw hq (hμ.trans_le hq) hx hη hη₁
+  have costDev := measure_pi_sum_abs_sub_ge_of_card_le (ι := Fin N)
+    IC.rrLaw (x := x) (a := μCost) hη.le (hη'.trans (by norm_num))
+  have hitDev := measure_pi_sum_abs_sub_ge_of_card_le (ι := Fin N)
+    IC.rrLaw (x := x) (a := p Sopt) hη.le (hη'.trans (by norm_num))
   let hit (S Z : Finset V) := if (S ∩ Z).Nonempty then (1 : ℝ) else 0
-  have hh (S Z : Finset V) : hit S Z ∈ Set.Icc (0 : ℝ) 1 := by grind only [Set.mem_Icc]
-  have hp (S : Finset V) (hS : S.card = k) : p S ≤ p T :=
-    div_le_div_of_nonneg_right (hmax S hS) (Nat.cast_nonneg _)
+  have hh (S Z) (_ : Z ∈ IC.rrLaw.support) : hit S Z ∈ Set.Icc 0 1 := by grind only [Set.mem_Icc]
+  have hp (S : Finset V) (hS : S.card = k) : p S ≤ p Sopt :=
+    div_le_div_of_nonneg_right (hmax S hS.le) (Nat.cast_nonneg _)
   -- Control both costs, the fixed optimum at L and every candidate at U on one tape.
   refine success_of_cover hn hk (by gcongr)
-    (hcost L hL c hc hmean le_rfl) (hcost U hU c hc hmean le_rfl)
-    (hhit L hL (hit T) (hh T) (IC.integral_rrHit T) le_rfl)
-    (fun S hS => hhit U hU (hit S) (hh S) (IC.integral_rrHit S) (hp S hS)) ?_
+    (costDev L hL c (fun Z _ => hc Z) hmean le_rfl)
+    (costDev U hU c (fun Z _ => hc Z) hmean le_rfl)
+    ((hitDev L hL (hit Sopt) (hh Sopt) (IC.integral_rrHit Sopt) le_rfl).trans (by gcongr))
+    (fun S hS =>
+      (hitDev U hU (hit S) (hh S) (IC.integral_rrHit S) (hp S hS)).trans (by gcongr)) ?_
   intro ω hcostL hcostU hopt hcandidates
   simp only [Set.mem_ofPred_eq, not_le] at hcostL hcostU hopt hcandidates
   -- Only now specialize the uniform upper bound to the seeds chosen from this tape.
-  let S := rrSeeds (rrCost incoming) R k xs ω
-  have hS : S.card = k := card_rrSeeds _ _ hxs hkn ω
+  let Sg := rrSeeds (rrCost incoming) R k xs ω
+  have hSg : Sg.card = k := by simp [Sg, hxs, min_eq_left hkn]
   obtain ⟨h₁, h₂⟩ := cost_sandwich (cost := rrCost incoming) (ω := ω) hm' hμ
-    (show x = (R : ℝ) / (m * μ) from rfl) L U hl' hu hcostL hcostU
+    (x := x) rfl L U hl' hu hcostL hcostU
   obtain ⟨hs, hs'⟩ := prefix_sandwich (rrCost incoming) R ω l u h₁ h₂
-  have hgreedy := compare_hits hxs hkn hs hs' hT
-  have hpos : 0 ≤ p S := (integral_nonneg fun Z => (hh S Z).1).trans_eq (IC.integral_rrHit S)
-  have hbound : (1 - exp (-1) - 8 * η) * p T ≤ p S := by
-    apply hit_transfer hx hη (hμ.trans_le hq) (hp S hS) _ _ hgreedy
+  have hpos : 0 ≤ p Sg := div_nonneg ((Nat.cast_nonneg _).trans (IC.card_le_influence _)) (by simp)
+  have hbound : (1 - exp (-1) - 8 * η) * p Sopt ≤ p Sg := by
+    apply hit_transfer hx hη (hμ.trans_le hq) (hp Sg hSg) _ _ (compare_hits hxs hkn hs hs' hSopt)
     · linarith only [(abs_lt.mp hopt).1, mul_le_mul_of_nonneg_right hl (hμ.trans_le hq).le]
-    · exact (sub_le_iff_le_add'.mp (abs_lt.mp (hcandidates S hS)).2.le).trans
+    · exact (sub_le_iff_le_add'.mp (abs_lt.mp (hcandidates Sg hSg)).2.le).trans
         (add_le_add_left (mul_le_mul_of_nonneg_right hu' hpos) _)
   unfold p at hbound
   rw [show 8 * η = ε from mul_div_cancel₀ ε (by norm_num), ← mul_div_assoc] at hbound
@@ -449,47 +441,43 @@ private theorem prefix_accuracy {k R : ℕ} {xs : List V} (hxs : xs.toFinset = u
 
 /-- Statistical step toward Theorem 3.1 of [BorgsBrautbarChayesLucier2016],
 arXiv:1212.0884v5, §3, p. 6. On an independent tape of RR sets with the padded
-inspection budget, greedy succeeds simultaneously against every feasible comparator.
-A tape of length R suffices, even if the upper comparison cutoff exceeds R.
-When k is zero or equals the vertex count the comparison holds deterministically.
+inspection budget, greedy selects `k` seeds and competes with every feasible set simultaneously.
+Any tape length `N ≥ B` suffices. If the upper cutoff exceeds `N`, use all `N` samples.
+When `k` is zero or equals the vertex count the comparison holds deterministically.
 This statement concerns the sample law. The program and its running time are separate. -/
 theorem measure_rrSeeds_approx {k R : ℕ} {xs : List V} (hxs : xs.toFinset = univ)
     (hkn : k ≤ Fintype.card V) {ε : ℝ} (he : 0 < ε)
     (hR : 2048 * (rrCost incoming univ : ℝ) * k * ε⁻¹ ^ 2 * log (Fintype.card V) ≤ R)
     (hN : R ≤ N) :
     3 / 5 ≤ (Measure.pi (fun _ : Fin N => IC.rrLaw.toMeasure)).real
-      {ω | ∀ A : Finset V, A.card ≤ k → (1 - exp (-1) - ε) * IC.influence A ≤
-        IC.influence (rrSeeds (rrCost incoming) R k xs ω)} := by
+      {ω | let Sg := rrSeeds (rrCost incoming) R k xs ω
+           Sg.card = k ∧ ∀ T : Finset V, T.card ≤ k →
+             (1 - exp (-1) - ε) * IC.influence T ≤ IC.influence Sg} := by
+  simp only [card_rrSeeds, hxs, card_univ, min_eq_left hkn, true_and]
   by_cases h : 0 < k ∧ k < Fintype.card V ∧ 0 < 1 - exp (-1) - ε
   · obtain ⟨hk, hlt, ha⟩ := h
     have hn : 2 ≤ Fintype.card V := by omega
     have he' : ε < 1 := by linarith only [ha, exp_pos (-1)]
-    have hku : k ≤ (univ : Finset V).card := by simpa using hkn
-    obtain ⟨T, hT, hmax⟩ := exists_max_image (powersetCard k univ) IC.influence
-      (powersetCard_nonempty.mpr hku)
-    have opt (S : Finset V) (hS : S.card = k) : IC.influence S ≤ IC.influence T :=
-      hmax S (mem_powersetCard.mpr ⟨subset_univ _, hS⟩)
-    refine (IC.prefix_accuracy incoming hxs hn hk hkn (mem_powersetCard.mp hT).2 opt
-      he he' hR hN).trans
+    let F := univ.filter (fun S : Finset V => S.card ≤ k)
+    obtain ⟨Sopt, hSopt, hmax⟩ := exists_max_image F IC.influence ⟨∅, by simp [F]⟩
+    simp only [F, mem_filter, mem_univ, true_and] at hSopt hmax
+    refine (IC.prefix_accuracy incoming hxs hn hk hkn hSopt hmax he he' hR hN).trans
       (measureReal_mono ?_)
-    intro ω hω A hA
-    obtain ⟨S, hAS, -, hS⟩ := exists_subsuperset_card_eq (subset_univ A) hA hku
-    exact (mul_le_mul_of_nonneg_left ((IC.monotone_influence hAS).trans (opt S hS)) ha.le).trans hω
+    exact fun ω hω T hT => (mul_le_mul_of_nonneg_left (hmax T hT) ha.le).trans hω
   refine (show (3 : ℝ) / 5 ≤ 1 by norm_num).trans (probReal_univ.ge.trans (measureReal_mono ?_))
-  intro ω _ A hA
-  let S := rrSeeds (rrCost incoming) R k xs ω
-  have hS : S.card = k := card_rrSeeds _ _ hxs hkn ω
+  intro ω _ T hT
+  let Sg := rrSeeds (rrCost incoming) R k xs ω
   have hnonneg (X : Finset V) := (Nat.cast_nonneg _).trans (IC.card_le_influence X)
   rcases le_or_gt (1 - exp (-1) - ε) 0 with ha | ha
-  · exact (mul_nonpos_of_nonpos_of_nonneg ha (hnonneg A)).trans (hnonneg S)
-  have hsub : A ⊆ S := by
+  · exact (mul_nonpos_of_nonpos_of_nonneg ha (hnonneg T)).trans (hnonneg Sg)
+  have hsub : T ⊆ Sg := by
     by_cases hk : 0 < k
-    · have heq : k = Fintype.card V := le_antisymm hkn (not_lt.mp fun hl => h ⟨hk, hl, ha⟩)
-      rw [S.eq_univ_of_card (hS.trans heq)]
+    · have hn : k = Fintype.card V := le_antisymm hkn (le_of_not_gt fun hl => h ⟨hk, hl, ha⟩)
+      rw [Sg.eq_univ_of_card (by simp [Sg, hxs, hn])]
       exact subset_univ _
-    · rw [card_eq_zero.mp (show A.card = 0 by omega)]
+    · rw [card_eq_zero.mp (show T.card = 0 by omega)]
       exact empty_subset _
-  exact (mul_le_of_le_one_left (hnonneg A) (by linarith [exp_pos (-1)])).trans
+  exact (mul_le_of_le_one_left (hnonneg T) (by linarith [exp_pos (-1)])).trans
     (IC.monotone_influence hsub)
 
 end IndependentCascadeModel

@@ -47,7 +47,8 @@ and `CslibFrontier.GameTheory.Network.ReverseInfluenceSampling`.
 6. **Reverse reachability and coverage** ([BorgsBrautbarChayesLucier2016], §3, p. 6) checks
    singleton hit probabilities, repeated samples and a final zero-gain choice at `k = n`.
    The fixed-sample tests cover selection bias, a seed that fails the approximation bound
-   and the success probability. Budget tests check stopping bias and extra slots.
+   and the success probability. Budget tests check conditional hit probabilities,
+   extra slots, exhausted candidate lists and the effect of repeated samples.
 -/
 
 public section
@@ -534,17 +535,72 @@ example :
   intro cost tape
   exact ⟨by decide, rrSeeds_eq_of_eqOn_prefix (by decide) _ _⟩
 
--- A certain edge false → true gives equally likely root choices. At budget two,
--- stopping after one draw reveals that the first sample hits true.
+-- With the same candidate order, false wins 2 to 1 on three draws and true wins
+-- the tie on the two distinct draws. Repeating a candidate adds no extra seed.
+example :
+    let cost := rrCost (fun _ : Bool => [])
+    let tape : Fin 3 → Finset Bool := ![{false}, {false}, {true}]
+    let pair : Fin 2 → Finset Bool := ![{false}, {true}]
+    rrSeeds cost 3 1 [true, false] tape = {false} ∧
+      rrSeeds cost 2 1 [true, false] pair = {true} ∧
+      (rrSeeds cost 3 2 [true, true] tape).card = 1 := by
+  intro cost tape pair
+  have hu : [true, false].eraseDups = [true, false] := by decide
+  have h : rrPrefix cost 3 tape = Finset.univ := by decide
+  have h' : rrPrefix cost 2 pair = Finset.univ := by decide
+  refine ⟨?_, ?_, by rw [card_rrSeeds]; decide⟩ <;>
+    simp +decide [rrSeeds, h, h', submodularGreedy, submodularGreedyLoop, submodularGreedyStep,
+      scanCandidates, rrCoverage_subtype, hu, tape, pair]
+
+-- With costs 1, 2, 2, budgets 2 and 3 retain the same two draws by overshoot
+-- and exact exhaustion respectively.
 example :
     let incoming (v : Bool) := if v then [false] else []
-    let tape (root : Bool) : Fin 3 → Finset Bool :=
-      ![if root then {false, true} else {false}, {false, true}, {false, true}]
+    let tape : Fin 3 → Finset Bool := ![{false}, {false, true}, {false, true}]
     let kept := rrPrefix (rrCost incoming)
-    kept 0 (tape true) = ∅ ∧ kept 2 (tape true) = {0} ∧
-      kept 2 (tape false) = {0, 1} ∧ kept 3 (tape false) = {0, 1} ∧
-      ∀ root, (kept 2 (tape root)).card = 1 ↔ true ∈ tape root 0 := by
+    kept 0 tape = ∅ ∧ kept 2 tape = {0, 1} ∧ kept 3 tape = {0, 1} := by
   decide
+
+-- On the actual two-draw product law, stopping at the first draw reveals a target hit.
+open MeasureTheory in
+example :
+    let _ : MeasurableSpace (Finset Bool) := ⊤
+    let _ : MeasurableSingletonClass (Finset Bool) := ⟨fun _ => trivial⟩
+    let ic := oneEdgeIC ⟨1, by norm_num⟩
+    let incoming (v : Bool) := if v then [false] else []
+    let P := Measure.pi (fun _ : Fin 2 => ic.rrLaw.toMeasure)
+    let hit := {ω : Fin 2 → Finset Bool | true ∈ ω 0}
+    let stop := {ω : Fin 2 → Finset Bool | (rrPrefix (rrCost incoming) 2 ω).card = 1}
+    P.real hit = 1 / 2 ∧ P.real stop = 1 / 2 ∧ (ProbabilityTheory.cond P stop).real hit = 1 := by
+  intro inst hinst ic incoming P hit stop
+  have prob (v : Bool) : P.real {ω | v ∈ ω 0} = (if v then 1 else 2) / 2 := by
+    let E := {Z : Finset Bool | ({v} ∩ Z).Nonempty}
+    have h := (measurePreserving_eval (fun _ : Fin 2 => ic.rrLaw.toMeasure) 0).measure_preimage
+      (Set.toFinite E).measurableSet.nullMeasurableSet
+    have hE := ic.rrLaw.toMeasure_apply_eq_toOuterMeasure_apply (Set.toFinite E).measurableSet
+    have hprob := congrArg ENNReal.toReal (h.trans hE)
+    simp only [E, ic, oneEdge_rr_hit] at hprob
+    norm_num [P, measureReal_def, Set.preimage, Finset.Nonempty, ic] at hprob ⊢
+    exact hprob
+  have source : ∀ᵐ ω ∂P, false ∈ ω 0 := by
+    rw [ae_iff_prob_eq_one (measurable_of_countable _)]
+    apply (ENNReal.toReal_eq_toReal_iff' (measure_ne_top _ _) ENNReal.one_ne_top).mp
+    rw [← measureReal_def, prob]
+    norm_num
+  have same : stop =ᵐ[P] hit := by
+    filter_upwards [source] with ω hω
+    exact (show ∀ w : Fin 2 → Finset Bool, false ∈ w 0 →
+      ((rrPrefix (rrCost incoming) 2 w).card = 1 ↔ true ∈ w 0) by decide) ω hω
+  have half : P.real hit = 1 / 2 := prob true
+  refine ⟨half, (measureReal_congr same).trans half, ?_⟩
+  have hn : P stop ≠ 0 := by
+    rw [measure_congr same]
+    intro he
+    norm_num [measureReal_def, he] at half
+  have hs : stop =ᵐ[ProbabilityTheory.cond P stop] hit :=
+    (ProbabilityTheory.cond_absolutelyContinuous (μ := P) (s := stop)).ae_le same
+  rw [measureReal_def, ← measure_congr hs,
+    ProbabilityTheory.cond_apply_self hn (measure_ne_top _ _), ENNReal.toReal_one]
 
 -- Vertex 0 appears last in the candidate list. It covers three indices, leaving
 -- only the last sample uncovered, so 1 gains nothing and 2 covers the fourth index.
