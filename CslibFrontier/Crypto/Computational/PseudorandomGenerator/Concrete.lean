@@ -30,36 +30,76 @@ Quantitative finite-control `(t, ε)` security bounds, concrete reductions, asym
 unconditional advantage lower-bound refutations for `PseudorandomGenerator` and its constructions
 in `PseudorandomGenerator/`:
 
-* **Finite-control wrappers & asymptotic recovery (Section 1):** explicit `ControlProfile` bounds
-  for pure postprocessing (`postprocessControlProfile`) and one-call randomized reductions
-  (`oneCallControlProfile`) atop `Probability.ControlTime.prepareControlProfile` and
-  `Encryption.twoStageStep1`, plus `WithinTwoStageNextBitControl` and `WithinControlTimeUpTo`
-  recovery (`prg_indistinguishable_of_controlWithin`,
+* **Finite-control predicates & asymptotic recovery (Section 1):** `WithinTwoStageNextBitControl`
+  over `Encryption.StageControlProfile` alongside `WithinDistinguisherControl` and
+  `oneCallControlProfile` (`CslibFrontier.Crypto.Computational.Control`), `WithinControlTimeUpTo`
+  and `WithinTwoStageNextBitControl` asymptotic recovery (`prg_indistinguishable_of_controlWithin`,
   `prg_indistinguishable_of_withinControlTimeUpTo`,
-  `nextBitExperiment_indistinguishable_of_controlWithin`).
-* **Modular reduction (Section 2, [BonehShoup2023], Ex. 3.2–3.3, pp. 86–87):** finite-control
+  `nextBitExperiment_indistinguishable_of_controlWithin`), and `Encryption.StageControlProfile`
+  lifting (`Encryption.twoStageWrapperControlProfile`, `wordNextBitTwoStageControlProfile`).
+* **Modular reduction (Section 2, [BonehShoup2023], Examples 3.2–3.3, pp. 86–87):** finite-control
   lift of `modDistinguisher` (`exists_withinControlProfile_modDistinguisher`), explicit error
   surface `modWordControlError`, concrete bound `modWord_indistinguishableWithin_of_control`, and
   asymptotic recovery.
-* **Next-bit unpredictability (Section 3, [BonehShoup2023], Thm. 3.3, pp. 64–67):** concrete
-  finite-control equivalence between PRG indistinguishability and both random-index prediction
-  (`NextBitUnpredictableRandomIndex`, factor `2` / `length n`) and two-stage next-bit prediction
-  (`NextBitUnpredictable`, factor `1` / `dyadicSize (length n - 1)`).
-* **Parallel composition (Section 4, [BonehShoup2023], Thm. 3.2, pp. 54–59):** explicit
-  `parallelDistinguisher` wrapping `sequenceTest`, finite-control
-  `ControlProfile` certificate `exists_withinControlProfile_parallelDistinguisher`, and concrete
-  error surface `parallelControlError`.
+* **Next-bit unpredictability (Section 3, [BonehShoup2023], §3.5, Attack Game 3.2, Definition 3.3,
+  and Theorems 3.4 & 3.6, pp. 64–67):** concrete finite-control equivalence between PRG
+  indistinguishability and both random-index prediction (`NextBitUnpredictableRandomIndex`, factor
+  `2` / `length n`) and two-stage next-bit prediction (`NextBitUnpredictable`, factor `1` /
+  `dyadicSize (length n - 1)`), without requiring `0 < length n`.
+* **Parallel composition (Section 4, [BonehShoup2023], §3.4.1, Theorem 3.2, pp. 54–59):** explicit
+  `parallelDistinguisher` wrapping `sequenceTest`, finite-control `ControlProfile` certificate
+  `exists_withinControlProfile_parallelDistinguisher`, and concrete error surface
+  `parallelControlError`.
 * **Concrete breaks & stretch separations (Section 5):** unconditional finite-control refutations
-  for LFSRs (`not_prg_controlWithin_lfsr`, `not_prg_withinControlTimeUpTo_lfsr` at `1 / 2`),
-  trailing zero-bit appending (`padZeroBit` at `1 / 2`, both single-stage and two-stage),
+  for LFSRs (`not_prg_controlWithin_lfsr` at `1 / 2` requiring only `ComputableInPolyTime
+  (PRG.LFSR.wordGenerator taps ℓ)`), trailing zero-bit appending (`padZeroBit` at `1 / 2` under
+  `WithinDistinguisherControl`, `WithinTwoStageNextBitControl`, and `TwoStageControlWithin`),
   modular reduction overflow (`2 ^ L n ≤ m n` via `modOverflowDistinguisher` with exact advantage
   `1 - 2 ^ L n / m n`), and the non-stretching identity `id` vs stretching `constZeroGenerator`
   separation.
 
+## Main definitions
+
+* `Cslib.Crypto.WithinTwoStageNextBitControl`: finite-control admissibility for two-stage
+  next-bit adversaries using `Encryption.StageControlProfile`.
+* `Cslib.Crypto.wordNextBitTwoStageControlProfile`: two-stage `Encryption.StageControlProfile`
+  lifted from a single-stage distinguisher profile.
+* `Cslib.Crypto.parallelDistinguisher`: uniform single-sample parallel PRG reduction.
+* `Cslib.Crypto.modWordControlError`, `Cslib.Crypto.parallelControlError`: concrete error surfaces
+  for modular reduction and parallel PRG composition.
+* `Cslib.Crypto.padZeroBit`, `Cslib.Crypto.lastZeroDistinguisher`, `Cslib.Crypto.lastZeroTwoStage`,
+  `Cslib.Crypto.modOverflowDistinguisher`, `Cslib.Crypto.constZeroGenerator`,
+  `Cslib.Crypto.constZeroDistinguisher`: concrete break and stretch-separation witnesses.
+
+## Main results
+
+* `Cslib.Crypto.prg_indistinguishable_of_controlWithin`,
+  `Cslib.Crypto.prg_indistinguishable_of_withinControlTimeUpTo`,
+  `Cslib.Crypto.nextBitExperiment_indistinguishable_of_controlWithin`: concrete-to-asymptotic
+  recovery theorems.
+* `Cslib.Crypto.modWord_indistinguishableWithin_of_control`,
+  `Cslib.Crypto.modWord_indistinguishable_of_controlWithin`: concrete and asymptotic modular
+  reduction security.
+* `Cslib.Crypto.nextBitPrediction_indistinguishableWithin_of_control`,
+  `Cslib.Crypto.prg_indistinguishableWithin_of_nextBitRandomIndex_control`,
+  `Cslib.Crypto.nextBitExperiment_indistinguishableWithin_of_prg_control`,
+  `Cslib.Crypto.prg_indistinguishableWithin_of_nextBitTwoStage_control`: concrete finite-control
+  next-bit equivalences and asymptotic recoveries.
+* `Cslib.Crypto.parallelGenerator_indistinguishableWithin_of_control`,
+  `Cslib.Crypto.parallelGenerator_indistinguishable_of_controlWithin`: concrete and asymptotic
+  parallel PRG composition.
+* `Cslib.Crypto.not_prg_controlWithin_lfsr`, `Cslib.Crypto.not_prg_controlWithin_padZeroBit`,
+  `Cslib.Crypto.not_nextBitExperiment_twoStageControl_padZeroBit`,
+  `Cslib.Crypto.not_nextBitExperiment_twoStageControlWithin_padZeroBit`,
+  `Cslib.Crypto.advantage_modWord_modOverflowDistinguisher`,
+  `Cslib.Crypto.not_modWord_controlWithin_of_overflow`,
+  `Cslib.Crypto.not_prg_controlWithin_constZeroGenerator`: concrete refutations and sharpness
+  witnesses.
+
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Sections 3.4, 3.6, and 3.11.
+  Sections 3.4, 3.5, 3.8, and 3.11.
 * [O. Goldreich, *Foundations of Cryptography: Volume 1, Basic Tools*][Goldreich1998Fragments],
   Definitions 3.2.2 and 3.3.2.
 -/
@@ -73,75 +113,21 @@ section PublicDefs
 
 public section
 
-/-! ### Section 1: Finite-Control Profiles and Two-Stage Next-Bit Schedules -/
-
-/-- Step schedule achieved by keeping the input around a subroutine with step profile `t` and
-applying a `gluePoly c d` pure postprocessor. -/
-@[expose] def postprocessSteps (c d : ℕ) (t : ℕ → ℕ) : ℕ → ℕ :=
-  seqTime (fun m => gluePoly c d m + stepEnvelope t m) (gluePoly c d)
-
-/-- Finite-control profile lifted across pure polynomial-time postprocessing. -/
-@[expose] def postprocessControlProfile (kGlue sGlue c d : ℕ) (B : ControlProfile) :
-    ControlProfile where
-  tapes := B.tapes + kGlue
-  states := B.states + sGlue
-  profile := postprocessSteps c d B.profile
-
-/-- Step schedule achieved by sampling auxiliary randomness, preprocessing one subroutine call,
-and pure postprocessing. -/
-@[expose] def oneCallControlSteps (c d : ℕ) (t : ℕ → ℕ) : ℕ → ℕ :=
-  samplePrepareSteps c d (postprocessSteps c d (prepareSteps c d t))
-
-/-- Finite-control profile lifted across a one-call randomized reduction wrapper. -/
-@[expose] def oneCallControlProfile (kGlue sGlue c d : ℕ) (B : ControlProfile) :
-    ControlProfile where
-  tapes := B.tapes + kGlue
-  states := B.states + sGlue
-  profile := oneCallControlSteps c d B.profile
-
-/-- Two-stage finite-control profiles for a `TwoStage Unit ℕ (List Bool) Bool σ` next-bit
-adversary. -/
-structure TwoStageNextBitControlProfile where
-  /-- Stage-1 (`choose`) finite-control profile. -/
-  choose : ControlProfile
-  /-- Stage-2 (`guess`) finite-control profile. -/
-  guess : ControlProfile
-
-/-- Predicate asserting that both stage step schedules of `B` are polynomially bounded. -/
-@[expose] def TwoStageNextBitControlProfile.IsPolynomial
-    (B : TwoStageNextBitControlProfile) : Prop :=
-  PolynomiallyBounded B.choose.profile ∧ PolynomiallyBounded B.guess.profile
+/-! ### Section 1: Two-Stage Next-Bit Finite-Control Predicates -/
 
 /-- Finite-control admissibility for a uniform two-stage next-bit adversary under
-`TwoStageNextBitControlProfile`. -/
+`Encryption.StageControlProfile`. -/
 @[expose] def WithinTwoStageNextBitControl {σ : Type} (encσ : σ ↪ List Bool) (n : ℕ)
-    (B : TwoStageNextBitControlProfile) (A : ℕ → TwoStage Unit ℕ (List Bool) Bool σ) : Prop :=
+    (B : Encryption.StageControlProfile) (A : ℕ → TwoStage Unit ℕ (List Bool) Bool σ) : Prop :=
   WithinControlProfile (encProd encUnary encUnit) (encProd encNat encσ) n B.choose
       (fun x => (A x.1).choose x.2) ∧
     WithinControlProfile (encProd encUnary (encProd encσ encBits)) encBool n B.guess
       (fun ⟨m, s, w⟩ => (A m).guess s w)
 
-/-- Step schedule achieved by wrapping a two-stage next-bit adversary (`choose`, `guess`) into a
-single-stage PRG distinguisher with an initial fair-coin sample. -/
-@[expose] def twoStageNextBitSteps (c d : ℕ) (tChoose tGuess : ℕ → ℕ) : ℕ → ℕ :=
-  seqTime
-    (seqTime
-      (seqTime (fun m => 2 * gluePoly c d m) (Encryption.twoStageStep1 c d tChoose))
-      (Encryption.twoStageStep1 c d tGuess))
-    (gluePoly c d)
-
-/-- Finite-control profile achieved by `twoStageNextBitDistinguisher` on a
-`TwoStageNextBitControlProfile` adversary. -/
-@[expose] def twoStageNextBitDistControlProfile (kGlue sGlue c d : ℕ)
-    (B : TwoStageNextBitControlProfile) : ControlProfile where
-  tapes := B.choose.tapes + B.guess.tapes + kGlue
-  states := B.choose.states + B.guess.states + sGlue
-  profile := twoStageNextBitSteps c d B.choose.profile B.guess.profile
-
 /-- Two-stage next-bit finite-control profile produced from a single-stage distinguisher profile `B`
 and a fixed stage-1 profile `chooseProfile`. -/
 @[expose] def wordNextBitTwoStageControlProfile (chooseProfile : ControlProfile)
-    (kGlue sGlue c d : ℕ) (B : ControlProfile) : TwoStageNextBitControlProfile where
+    (kGlue sGlue c d : ℕ) (B : ControlProfile) : Encryption.StageControlProfile where
   choose := chooseProfile
   guess := prepareControlProfile kGlue sGlue c d (oneCallControlProfile kGlue sGlue c d B)
 
@@ -195,165 +181,7 @@ end PublicDefs
 
 public section
 
-/-! ### Polynomial Closure and Internal Control Composition Helpers -/
-
-private theorem stepEnvelope_le_stepEnvelope {t₁ t₂ : ℕ → ℕ} {m₁ m₂ : ℕ}
-    (ht : ∀ k, t₁ k ≤ t₂ k) (hm : m₁ ≤ m₂) :
-    stepEnvelope t₁ m₁ ≤ stepEnvelope t₂ m₂ :=
-  stepEnvelope_le fun k hk => (ht k).trans (le_stepEnvelope t₂ (hk.trans hm))
-
-private theorem prepareSteps_le {c d c' d' : ℕ} {t t' : ℕ → ℕ} (hc : c ≤ c') (hd : d ≤ d')
-    (ht : ∀ m, t m ≤ t' m) (m : ℕ) : prepareSteps c d t m ≤ prepareSteps c' d' t' m := by
-  have h₁ : gluePoly c d m ≤ gluePoly c' d' m := gluePoly_mono hc hd le_rfl
-  have h₂ := stepEnvelope_le_stepEnvelope ht h₁
-  simp only [prepareSteps]
-  omega
-
-theorem postprocessSteps_le {c d c' d' : ℕ} {t t' : ℕ → ℕ} (hc : c ≤ c') (hd : d ≤ d')
-    (ht : ∀ m, t m ≤ t' m) (m : ℕ) :
-    postprocessSteps c d t m ≤ postprocessSteps c' d' t' m := by
-  refine seqTime_le (fun k => ?_) (fun k => gluePoly_mono hc hd le_rfl)
-    (gluePoly_mono_right c' d') m
-  have hg := gluePoly_mono hc hd (le_refl k)
-  have hs := stepEnvelope_le_stepEnvelope ht (le_refl k)
-  omega
-
-theorem polynomiallyBounded_postprocessSteps {c d : ℕ} {t : ℕ → ℕ} (ht : PolynomiallyBounded t) :
-    PolynomiallyBounded (postprocessSteps c d t) :=
-  polynomiallyBounded_seqTime
-    ((polynomiallyBounded_gluePoly c d).add (polynomiallyBounded_stepEnvelope ht))
-    (polynomiallyBounded_gluePoly c d)
-
-theorem samplePrepareSteps_le {c d c' d' : ℕ} {t t' : ℕ → ℕ} (hc : c ≤ c') (hd : d ≤ d')
-    (ht : ∀ m, t m ≤ t' m) (m : ℕ) :
-    samplePrepareSteps c d t m ≤ samplePrepareSteps c' d' t' m := by
-  refine seqTime_le (fun k => Nat.mul_le_mul_left 2 (gluePoly_mono hc hd le_rfl))
-    (fun k => ?_) (fun _ _ h => ?_) m
-  · have hg := gluePoly_mono hc hd (le_refl k)
-    have hs := stepEnvelope_le_stepEnvelope ht hg
-    simp only [prepareSteps]
-    omega
-  · have h₁ := gluePoly_mono_right c' d' h
-    have h₂ := stepEnvelope_mono t' h₁
-    simp only [prepareSteps]
-    omega
-
-theorem oneCallControlSteps_le {c d c' d' : ℕ} {t t' : ℕ → ℕ} (hc : c ≤ c') (hd : d ≤ d')
-    (ht : ∀ m, t m ≤ t' m) (m : ℕ) :
-    oneCallControlSteps c d t m ≤ oneCallControlSteps c' d' t' m :=
-  samplePrepareSteps_le hc hd (fun k => postprocessSteps_le hc hd (prepareSteps_le hc hd ht) k) m
-
-theorem polynomiallyBounded_oneCallControlSteps {c d : ℕ} {t : ℕ → ℕ}
-    (ht : PolynomiallyBounded t) : PolynomiallyBounded (oneCallControlSteps c d t) :=
-  polynomiallyBounded_samplePrepareSteps
-    (polynomiallyBounded_postprocessSteps (polynomiallyBounded_prepareSteps ht))
-
-theorem polynomiallyBounded_oneCallControlProfile {kGlue sGlue c d : ℕ} {B : ControlProfile}
-    (hB : PolynomiallyBounded B.profile) :
-    PolynomiallyBounded (oneCallControlProfile kGlue sGlue c d B).profile :=
-  polynomiallyBounded_oneCallControlSteps hB
-
-theorem polynomiallyBounded_twoStageNextBitSteps {c d : ℕ} {t₁ t₂ : ℕ → ℕ}
-    (h₁ : PolynomiallyBounded t₁) (h₂ : PolynomiallyBounded t₂) :
-    PolynomiallyBounded (twoStageNextBitSteps c d t₁ t₂) :=
-  polynomiallyBounded_seqTime
-    (polynomiallyBounded_seqTime
-      (polynomiallyBounded_seqTime
-        ((PolynomiallyBounded.const 2).mul (polynomiallyBounded_gluePoly c d))
-        (Encryption.polynomiallyBounded_twoStageStep1 h₁))
-      (Encryption.polynomiallyBounded_twoStageStep1 h₂))
-    (polynomiallyBounded_gluePoly c d)
-
-theorem polynomiallyBounded_twoStageNextBitDistControlProfile {kGlue sGlue c d : ℕ}
-    {B : TwoStageNextBitControlProfile} (hB : B.IsPolynomial) :
-    PolynomiallyBounded (twoStageNextBitDistControlProfile kGlue sGlue c d B).profile :=
-  polynomiallyBounded_twoStageNextBitSteps hB.1 hB.2
-
-theorem TwoStageNextBitControlProfile.IsPolynomial.wordNextBitTwoStage
-    {chooseProfile B : ControlProfile} {kGlue sGlue c d : ℕ}
-    (hC : PolynomiallyBounded chooseProfile.profile) (hB : PolynomiallyBounded B.profile) :
-    (wordNextBitTwoStageControlProfile chooseProfile kGlue sGlue c d B).IsPolynomial :=
-  ⟨hC, polynomiallyBounded_prepareSteps (polynomiallyBounded_oneCallControlProfile hB)⟩
-
-private theorem exists_withinControlProfile_postprocess {α β γ : Type}
-    {input : α ↪ List Bool} {output : β ↪ List Bool} {final : γ ↪ List Bool}
-    {post : α × β → γ} (hpost : ComputableInPolyTime post (encProd input output) final) :
-    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      ∀ (n : ℕ) (B : ControlProfile) (program : α → ProbComp β),
-        WithinControlProfile input output n B program →
-        WithinControlProfile input final n (postprocessControlProfile kGlue sGlue c d B)
-          (fun a => (fun b => post (a, b)) <$> program a) := by
-  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ :=
-    exists_keep_controlTime (ComputableInPolyTime.of_eq (f := id) (encIn := input) fun _ => rfl)
-  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := exists_pure_controlTime hpost
-  let c := c₁ + c₂
-  let d := d₁ + d₂
-  refine ⟨t₁ + t₂ + 2, s₁ + s₂ + compOverheadStates, c, d, by omega, by omega,
-    fun n B program hP => ?_⟩
-  have hk : ComputesInControlTimeOn input (encProd input output) (t₁ + B.tapes) (s₁ + B.states)
-      (fun a => gluePoly c d (input a).length + stepEnvelope B.profile (input a).length)
-      (fun a => (fun b => (a, b)) <$> program a) :=
-    (h1 hP).mono le_rfl le_rfl fun a => Nat.add_le_add
-      (gluePoly_mono (Nat.le_add_right c₁ c₂) (Nat.le_add_right d₁ d₂) le_rfl)
-      (le_stepEnvelope B.profile le_rfl)
-  have hp : ComputesInControlTimeOn (encProd input output) final t₂ s₂
-      (fun z => gluePoly c d (encProd input output z).length) (fun z => pure (post z)) :=
-    h2.mono le_rfl le_rfl fun z =>
-      gluePoly_mono (Nat.le_add_left c₂ c₁) (Nat.le_add_left d₂ d₁) le_rfl
-  have hcomb := hk.bind_seqTime (t₁ := fun m => gluePoly c d m + stepEnvelope B.profile m)
-    (gluePoly_mono_right c d) hp
-  refine (hcomb.mono ?_ ?_ fun _ => le_rfl).congr fun a => ?_
-  · dsimp only [postprocessControlProfile]; omega
-  · dsimp only [postprocessControlProfile]; omega
-  simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
-  rw [PMF.bind_map, ← PMF.bind_pure_comp]
-  rfl
-
-private theorem exists_oneCallWrapper_controlTime {S : Type} {encS : S ↪ List Bool}
-    {samp : ℕ × List Bool → ProbComp S}
-    {prep : (ℕ × List Bool) × S → ℕ × List Bool}
-    {post : ((ℕ × List Bool) × S) × Bool → Bool}
-    (hsamp : IsPPTOn (encProd encUnary encBits) encS samp)
-    (hprep : ComputableInPolyTime prep (encProd (encProd encUnary encBits) encS)
-      (encProd encUnary encBits))
-    (hpost : ComputableInPolyTime post
-      (encProd (encProd (encProd encUnary encBits) encS) encBool) encBool) :
-    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      ∀ (n : ℕ) (B : ControlProfile) (adversary : Distinguisher),
-        WithinDistinguisherControl n B adversary →
-        WithinDistinguisherControl n (oneCallControlProfile kGlue sGlue c d B)
-          fun m w => do
-            let s ← samp (m, w)
-            let accept ← adversary (prep ((m, w), s)).1 (prep ((m, w), s)).2
-            return post (((m, w), s), accept) := by
-  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := exists_prepare_controlTime hprep
-  obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := exists_withinControlProfile_postprocess hpost
-  obtain ⟨k₃, s₃, c₃, d₃, hc₃, hd₃, h3⟩ :=
-    exists_withinControlProfile_samplePrepare hsamp
-      (ComputableInPolyTime.of_eq (f := id)
-        (encIn := encProd (encProd encUnary encBits) encS) fun _ => rfl)
-  let c := c₁ + c₂ + c₃
-  let d := d₁ + d₂ + d₃
-  refine ⟨(k₁ + 2) + k₂ + k₃, (s₁ + compOverheadStates) + s₂ + s₃, c, d,
-    by omega, by omega, fun n B adversary hB => ?_⟩
-  have hp1 : WithinControlProfile (encProd (encProd encUnary encBits) encS) encBool n
-      (prepareControlProfile (k₁ + 2) (s₁ + compOverheadStates) c₁ d₁ B)
-      (fun z => adversary (prep z).1 (prep z).2) :=
-    (h1 hB).mono (by dsimp [prepareControlProfile]; omega)
-      (by dsimp [prepareControlProfile]; omega) (fun _ => le_rfl)
-  have hp2 := h2 n _ _ hp1
-  have hp3 := h3 n _ _ hp2
-  refine (hp3.mono ?_ ?_ fun z => ?_).congr ?_
-  · dsimp [oneCallControlProfile, samplePrepareControlProfile, postprocessControlProfile,
-      prepareControlProfile]; omega
-  · dsimp [oneCallControlProfile, samplePrepareControlProfile, postprocessControlProfile,
-      prepareControlProfile]; omega
-  · exact samplePrepareSteps_le (by omega) (by omega)
-      (fun m => postprocessSteps_le (by omega) (by omega)
-        (prepareSteps_le (by omega) (by omega) (fun _ => le_rfl)) m) _
-  · rintro ⟨m, w⟩
-    simp only [id_eq, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure]
-    exact congrArg _ (funext fun s => (PMF.bind_pure_comp _ _).symm)
+/-! ### Asymptotic Recovery from Concrete Bounds -/
 
 /-- Concrete-to-asymptotic recovery for PRGs under `WithinDistinguisherControl`. -/
 theorem prg_indistinguishable_of_controlWithin {generator : List Bool → List Bool}
@@ -391,33 +219,35 @@ theorem prg_indistinguishable_of_withinControlTimeUpTo {generator : List Bool �
   have hind := Game.indistinguishable_of_withinControlTimeUpTo hpoly hconc hneg adversary hadv
   simpa only [eval_prgRealGame, eval_prgIdealGame] using hind
 
-/-- Extract polynomial `TwoStageNextBitControlProfile` bounds from `TwoStage.IsPPT`. -/
+/-- Extract polynomial `Encryption.StageControlProfile` bounds from `TwoStage.IsPPT`. -/
 theorem twoStageNextBit_exists_withinControl_of_isPPT {σ : Type} {encσ : σ ↪ List Bool}
     {A : ℕ → TwoStage Unit ℕ (List Bool) Bool σ}
     (hA : TwoStage.IsPPT encUnit encNat encBits encBool encσ A) :
-    ∃ B : TwoStageNextBitControlProfile, B.IsPolynomial ∧
-      ∀ n, WithinTwoStageNextBitControl encσ n B A := by
+    ∃ B : Encryption.StageControlProfile,
+      PolynomiallyBounded B.choose.profile ∧ PolynomiallyBounded B.guess.profile ∧
+        ∀ n, WithinTwoStageNextBitControl encσ n B A := by
   obtain ⟨B₁, hB₁, hw₁⟩ := exists_withinControlProfile_of_isPPTOn hA.choose
   obtain ⟨B₂, hB₂, hw₂⟩ := exists_withinControlProfile_of_isPPTOn hA.guess
-  exact ⟨⟨B₁, B₂⟩, ⟨hB₁, hB₂⟩, fun n => ⟨hw₁ n, hw₂ n⟩⟩
+  exact ⟨⟨B₁, B₂⟩, hB₁, hB₂, fun n => ⟨hw₁ n, hw₂ n⟩⟩
 
 /-- Concrete-to-asymptotic recovery for `NextBitUnpredictable` from
 `WithinTwoStageNextBitControl`. -/
 theorem nextBitExperiment_indistinguishable_of_controlWithin
     {generator : List Bool → List Bool} {length : ℕ → ℕ}
-    {ε : Type → ℕ → TwoStageNextBitControlProfile → ℝ≥0}
+    {ε : ℕ → Encryption.StageControlProfile → ℝ≥0}
     (hconc : ∀ {σ : Type} (encσ : σ ↪ List Bool),
       Game.IndistinguishableWithin
         (fun (A : ℕ → TwoStage Unit ℕ (List Bool) Bool σ) n =>
           ProbComp.eval (nextBitExperiment generator length (A n) n))
         (fun _ _ => PMF.uniformOfFintype Bool)
-        (WithinTwoStageNextBitControl encσ) (ε σ))
-    (hneg : ∀ {σ : Type} (B : TwoStageNextBitControlProfile), B.IsPolynomial →
-      Negligible fun n => ε σ n B) :
+        (WithinTwoStageNextBitControl encσ) ε)
+    (hneg : ∀ B : Encryption.StageControlProfile,
+      PolynomiallyBounded B.choose.profile → PolynomiallyBounded B.guess.profile →
+      Negligible fun n => ε n B) :
     NextBitUnpredictable generator length := by
   intro σ encσ A hA
-  obtain ⟨B, hpoly, hw⟩ := twoStageNextBit_exists_withinControl_of_isPPT hA
-  exact negligible_of_le (hneg B hpoly) fun n => hconc encσ n B A (hw n)
+  obtain ⟨B, hch, hgu, hw⟩ := twoStageNextBit_exists_withinControl_of_isPPT hA
+  exact negligible_of_le (hneg B hch hgu) fun n => hconc encσ n B A (hw n)
 
 /-! ### Section 2: Concrete Modular Reduction ([BonehShoup2023], Ex. 3.2–3.3, pp. 86–87) -/
 
@@ -477,7 +307,27 @@ theorem modWord_indistinguishable_of_controlWithin
   refine indistinguishable_of_controlWithin hconc fun B hB => ?_
   exact (hneg _ (polynomiallyBounded_prepareSteps hB)).add hmodNeg
 
-/-! ### Section 3: Concrete Next-Bit Prediction Equivalence ([BonehShoup2023], Thm. 3.3) -/
+/-! ### Section 3: Next-Bit Prediction Equivalence ([BonehShoup2023], §3.5, Thms. 3.4 & 3.6) -/
+
+private theorem prg_advantage_eq_zero_of_length_eq_zero
+    {generator : List Bool → List Bool} {length : ℕ → ℕ}
+    (hlen : ∀ word, (generator word).length = length word.length)
+    (adversary : Distinguisher) {n : ℕ} (h0 : length n = 0) :
+    Game.advantage (ProbComp.eval (prgRealGame generator adversary n))
+      (ProbComp.eval (prgIdealGame length adversary n)) = 0 := by
+  have heq : generatorEnsemble generator n = BitString.uniformList (length n) := by
+    rw [h0, generatorEnsemble, BitString.uniformList]
+    have hmap : (BitString.uniformList n).map generator = PMF.pure ([] : List Bool) :=
+      (PMF.map_congr_on_support (BitString.uniformList n) generator (fun _ => ([] : List Bool))
+        fun seed hseed => List.eq_nil_of_length_eq_zero ((hlen seed).trans (by
+          rw [BitString.length_of_mem_support_uniformList hseed, h0]))).trans
+        (PMF.map_const _ _)
+    have hzero : (PMF.uniformOfFintype (Fin 0 → Bool)).map List.ofFn =
+        PMF.pure ([] : List Bool) :=
+      (PMF.map_congr_on_support _ List.ofFn (fun _ => ([] : List Bool)) fun x _ =>
+        List.eq_nil_of_length_eq_zero (by simp)).trans (PMF.map_const _ _)
+    exact hmap.trans hzero.symm
+  rw [eval_prgRealGame, eval_prgIdealGame, heq, Game.advantage_self]
 
 /-- Lift `WithinDistinguisherControl` across `wordNextBitPredictor length` with fixed constants
 `(kGlue, sGlue, c, d)` independent of the adversary and security parameter. -/
@@ -563,10 +413,10 @@ theorem exists_withinControlProfile_nextBitDistinguisher {length : ℕ → ℕ}
       ProbComp.eval_uniform, PMF.bind_const, PMF.bind_pure]
 
 /-- Concrete `WithinDistinguisherControl` bound on random-index next-bit prediction derived from
-concrete PRG indistinguishability (loss factor `2`, [BonehShoup2023], Thm. 3.3). -/
+concrete PRG indistinguishability (loss factor `2`, [BonehShoup2023], §3.5, Thm. 3.4, p. 64). -/
 theorem nextBitPrediction_indistinguishableWithin_of_control
     {generator : List Bool → List Bool} {length : ℕ → ℕ}
-    (hl : ComputableInPolyTime length encUnary encUnary) (hpos : ∀ n, 0 < length n)
+    (hl : ComputableInPolyTime length encUnary encUnary)
     {ε : ℕ → ControlProfile → ℝ≥0}
     (hPRG : Game.IndistinguishableWithin
       (fun adversary n => ProbComp.eval (prgRealGame generator adversary n))
@@ -581,15 +431,18 @@ theorem nextBitPrediction_indistinguishableWithin_of_control
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hlift⟩ :=
     exists_withinControlProfile_nextBitDistinguisher hl
   refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B predictor hB => ?_⟩
-  exact (guessingAdvantage_nextBitPredictionGame_le generator length predictor (hpos n)).trans
-    (mul_le_mul_of_nonneg_left (hPRG n _ _ (hlift n B predictor hB)) (by positivity))
+  by_cases hpos : 0 < length n
+  · exact (guessingAdvantage_nextBitPredictionGame_le generator length predictor hpos).trans
+      (mul_le_mul_of_nonneg_left (hPRG n _ _ (hlift n B predictor hB)) (by positivity))
+  · simp [nextBitPredictionGame, hpos]
 
 /-- Concrete `WithinDistinguisherControl` PRG indistinguishability derived from concrete
-random-index next-bit unpredictability (loss factor `length n`, [BonehShoup2023], Thm. 3.3). -/
+random-index next-bit unpredictability (loss factor `length n`, [BonehShoup2023], §3.5, Thm. 3.6,
+p. 67). -/
 theorem prg_indistinguishableWithin_of_nextBitRandomIndex_control
     {generator : List Bool → List Bool} {length : ℕ → ℕ}
     (hl : ComputableInPolyTime length encUnary encUnary)
-    (hlen : ∀ word, (generator word).length = length word.length) (hpos : ∀ n, 0 < length n)
+    (hlen : ∀ word, (generator word).length = length word.length)
     {ε : ℕ → ControlProfile → ℝ≥0}
     (hPred : Game.IndistinguishableWithin
       (fun predictor n => nextBitPredictionGame generator length predictor n)
@@ -603,18 +456,21 @@ theorem prg_indistinguishableWithin_of_nextBitRandomIndex_control
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hlift⟩ :=
     exists_withinControlProfile_wordNextBitPredictor hl
   refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B adversary hB => ?_⟩
-  have hle := hPred n _ _ (hlift n B adversary hB)
-  rw [show Game.advantage (nextBitPredictionGame generator length
-      (wordNextBitPredictor length adversary) n) (PMF.uniformOfFintype Bool) =
-      Game.guessingAdvantage (nextBitPredictionGame generator length
-      (wordNextBitPredictor length adversary) n) from rfl,
-    guessingAdvantage_nextBitPredictionGame_wordNextBitPredictor hlen adversary (hpos n)] at hle
-  have hlenPos : (0 : ℝ≥0) < length n := Nat.cast_pos.mpr (hpos n)
-  exact ((div_le_iff₀ hlenPos).mp hle).trans_eq (mul_comm _ _)
+  by_cases hpos : 0 < length n
+  · have hle := hPred n _ _ (hlift n B adversary hB)
+    rw [show Game.advantage (nextBitPredictionGame generator length
+        (wordNextBitPredictor length adversary) n) (PMF.uniformOfFintype Bool) =
+        Game.guessingAdvantage (nextBitPredictionGame generator length
+        (wordNextBitPredictor length adversary) n) from rfl,
+      guessingAdvantage_nextBitPredictionGame_wordNextBitPredictor hlen adversary hpos] at hle
+    have hlenPos : (0 : ℝ≥0) < length n := Nat.cast_pos.mpr hpos
+    exact ((div_le_iff₀ hlenPos).mp hle).trans_eq (mul_comm _ _)
+  · rw [prg_advantage_eq_zero_of_length_eq_zero hlen adversary (Nat.eq_zero_of_not_pos hpos)]
+    positivity
 
 /-- Asymptotic recovery of `NextBitUnpredictableRandomIndex` from concrete PRG security. -/
 theorem nextBitRandomIndex_of_controlWithin {generator : List Bool → List Bool} {length : ℕ → ℕ}
-    (hl : ComputableInPolyTime length encUnary encUnary) (hpos : ∀ n, 0 < length n)
+    (hl : ComputableInPolyTime length encUnary encUnary)
     {ε : ℕ → ControlProfile → ℝ≥0}
     (hPRG : Game.IndistinguishableWithin
       (fun adversary n => ProbComp.eval (prgRealGame generator adversary n))
@@ -623,7 +479,7 @@ theorem nextBitRandomIndex_of_controlWithin {generator : List Bool → List Bool
     (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
     NextBitUnpredictableRandomIndex generator length := by
   obtain ⟨kGlue, sGlue, c, d, -, -, hconc⟩ :=
-    nextBitPrediction_indistinguishableWithin_of_control hl hpos hPRG
+    nextBitPrediction_indistinguishableWithin_of_control hl hPRG
   intro predictor hpred
   obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hpred
   have hbound : Negligible fun n => ε n (oneCallControlProfile kGlue sGlue c d B) :=
@@ -645,8 +501,7 @@ theorem prg_of_nextBitRandomIndex_controlWithin {generator : List Bool → List 
     PseudorandomGenerator generator length := by
   have hl : ComputableInPolyTime length encUnary encUnary := PRG.polyTime_length hg hlen
   obtain ⟨kGlue, sGlue, c, d, -, -, hconc⟩ :=
-    prg_indistinguishableWithin_of_nextBitRandomIndex_control hl hlen (fun n => by
-      have := hstretch n; omega) hPred
+    prg_indistinguishableWithin_of_nextBitRandomIndex_control hl hlen hPred
   refine prg_indistinguishable_of_controlWithin hg hlen hstretch hconc fun B hB => ?_
   have hbound : Negligible fun n => ε n (oneCallControlProfile kGlue sGlue c d B) :=
     hneg _ (polynomiallyBounded_oneCallControlProfile hB)
@@ -696,88 +551,140 @@ theorem exists_withinTwoStageNextBitControl_wordNextBitTwoStage {length : ℕ �
   exact (hprepLift hg).mono
     (by dsimp [wordNextBitTwoStageControlProfile, prepareControlProfile]; omega)
     (by dsimp [wordNextBitTwoStageControlProfile, prepareControlProfile]; omega)
-    (fun _ => prepareSteps_le (by omega) (by omega) (fun _ => le_rfl) _)
+    fun m => by
+      have hg₁ : gluePoly c₂ d₂ (encProd encUnary (encProd encUnit encBits) m).length ≤
+          gluePoly c d (encProd encUnary (encProd encUnit encBits) m).length :=
+        gluePoly_mono (Nat.le_add_left c₂ c₁) (Nat.le_add_left d₂ d₁) le_rfl
+      have hs₁ := stepEnvelope_mono (oneCallControlProfile kGlue sGlue c d B).profile hg₁
+      dsimp only [wordNextBitTwoStageControlProfile, prepareControlProfile, prepareSteps]
+      omega
+
+private theorem computesInControlTimeOn_of_enc_eq {A B C D : Type}
+    {encA : A ↪ List Bool} {encB : B ↪ List Bool} {encC : C ↪ List Bool} {encD : D ↪ List Bool}
+    {t s : ℕ} {T : ℕ → ℕ} {progA : A → ProbComp C} {progB : B → ProbComp D}
+    (h : ComputesInControlTimeOn encB encD t s (fun b => T (encB b).length) progB)
+    (mapIn : A → B) (hin : ∀ a, encA a = encB (mapIn a))
+    (hout : ∀ a, PMF.map encC (ProbComp.eval (progA a)) =
+      PMF.map encD (ProbComp.eval (progB (mapIn a)))) :
+    ComputesInControlTimeOn encA encC t s (fun a => T (encA a).length) progA := by
+  rcases h with ⟨k, S, hfin, m, hk, hs, hm⟩
+  refine ⟨k, S, hfin, m, hk, hs, fun a => ?_⟩
+  have ha := hm (mapIn a)
+  dsimp only at ha ⊢
+  rwa [hin a, hout a]
+
+private abbrev nbStage2 {σ : Type} (encσ : σ ↪ List Bool) :=
+  encProd (encProd encUnary encBits) (encProd encNat encσ)
+
+private abbrev nbStage3 {σ : Type} (encσ : σ ↪ List Bool) :=
+  encProd (nbStage2 encσ) encBool
+
+private abbrev nbStage4 :=
+  encProd (encProd (encProd encUnary encBits) (encProd encNat encBool)) encBool
 
 /-- Lift `WithinTwoStageNextBitControl` across `twoStageNextBitDistinguisher length` with fixed
-overheads `(kGlue, sGlue, c, d)` independent of the adversary and security parameter. -/
+overheads `(kGlue, sGlue, c, d)` independent of the adversary, its state type `σ`, and the
+security parameter. -/
 theorem exists_withinDistinguisherControl_twoStageNextBitDistinguisher
-    {σ : Type} {encσ : σ ↪ List Bool} {length : ℕ → ℕ}
-    (hl : ComputableInPolyTime length encUnary encUnary) :
+    {length : ℕ → ℕ} (hl : ComputableInPolyTime length encUnary encUnary) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      ∀ (n : ℕ) (B : TwoStageNextBitControlProfile)
+      ∀ {σ : Type} {encσ : σ ↪ List Bool} (n : ℕ) (B : Encryption.StageControlProfile)
         (adversary : ℕ → TwoStage Unit ℕ (List Bool) Bool σ),
         WithinTwoStageNextBitControl encσ n B adversary →
-        WithinDistinguisherControl n (twoStageNextBitDistControlProfile kGlue sGlue c d B)
+        WithinDistinguisherControl n (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B)
           (twoStageNextBitDistinguisher length adversary) := by
-  let sampCoin : ℕ × List Bool → ProbComp Bool := fun _ => ProbComp.uniform Bool
-  let prepChoose : (ℕ × List Bool) × Bool → ℕ × Unit := fun ⟨p, _⟩ => (p.1, ())
-  let prepGuess : ((ℕ × List Bool) × Bool) × (ℕ × σ) → ℕ × σ × List Bool :=
-    fun ⟨⟨p, _⟩, ⟨i, st⟩⟩ =>
-      let idx := min (length p.1) i
-      if idx < length p.1 then (p.1, st, p.2.take idx) else (p.1, st, [])
-  let post : (((ℕ × List Bool) × Bool) × (ℕ × σ)) × Bool → Bool :=
-    fun ⟨⟨⟨p, coin⟩, ⟨i, _⟩⟩, guess⟩ =>
-      let idx := min (length p.1) i
-      if idx < length p.1 then decide (guess = p.2.getD idx false) else coin
-  have hsamp : IsPPTOn (encProd encUnary encBits) encBool sampCoin := by
-    realize_ppt [sampCoin]
-  have hprep1 : ComputableInPolyTime prepChoose
-      (encProd (encProd encUnary encBits) encBool) (encProd encUnary encUnit) := by
-    realize_ppt [prepChoose]
-  have hprep2 : ComputableInPolyTime prepGuess
-      (encProd (encProd (encProd encUnary encBits) encBool) (encProd encNat encσ))
-      (encProd encUnary (encProd encσ encBits)) := by
-    realize_ppt [prepGuess]
-  have hpost : ComputableInPolyTime post
-      (encProd (encProd (encProd (encProd encUnary encBits) encBool) (encProd encNat encσ))
-        encBool) encBool := by
-    realize_ppt [post]
-  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := exists_keep_ppt_controlTime hsamp
-  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := Encryption.exists_keep_prep_controlTime hprep1
-  obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, h3⟩ := Encryption.exists_keep_prep_controlTime hprep2
-  obtain ⟨t₄, s₄, c₄, d₄, hc₄, hd₄, h4⟩ := exists_pure_controlTime hpost
-  let c := c₁ + c₂ + c₃ + c₄
-  let d := d₁ + d₂ + d₃ + d₄
-  refine ⟨t₄ + t₃ + t₂ + t₁ + 6, s₁ + s₂ + s₃ + s₄ + compOverheadStates + compOverheadStates +
-    compOverheadStates, c, d, by omega, by omega, fun n B adversary ⟨hch, hgu⟩ => ?_⟩
-  have hs1 := h1.mono le_rfl le_rfl fun _ =>
-    Nat.mul_le_mul_left 2 (gluePoly_mono (c' := c) (d' := d) (by omega) (by omega) le_rfl)
-  have hs2 := (h2 hch).mono le_rfl le_rfl fun _ =>
-    Encryption.twoStageStep1_le (c := c₂) (d := d₂) (c' := c) (d' := d) (by omega) (by omega)
-      (fun _ => le_rfl) _
-  have hs12 := hs1.bind_seqTime (t₁ := fun m => 2 * gluePoly c d m)
-    (Encryption.twoStageStep1_mono c d B.choose.profile) hs2
-  have hs3 := (h3 hgu).mono le_rfl le_rfl fun _ =>
-    Encryption.twoStageStep1_le (c := c₃) (d := d₃) (c' := c) (d' := d) (by omega) (by omega)
-      (fun _ => le_rfl) _
-  have hs123 := hs12.bind_seqTime
-    (t₁ := seqTime (fun m => 2 * gluePoly c d m) (Encryption.twoStageStep1 c d B.choose.profile))
-    (Encryption.twoStageStep1_mono c d B.guess.profile) hs3
-  have hs4 := h4.mono le_rfl le_rfl fun _ =>
-    gluePoly_mono (c' := c) (d' := d) (by omega) (by omega) le_rfl
-  have hcomb := hs123.bind_seqTime
-    (t₁ := seqTime
-      (seqTime (fun m => 2 * gluePoly c d m) (Encryption.twoStageStep1 c d B.choose.profile))
-      (Encryption.twoStageStep1 c d B.guess.profile))
-    (gluePoly_mono_right c d) hs4
-  refine (hcomb.mono (by dsimp [twoStageNextBitDistControlProfile]; omega)
-    (by dsimp [twoStageNextBitDistControlProfile]; omega) (fun _ => le_rfl)).congr ?_
+  let prepChoose : ℕ × List Bool → ℕ × Unit := fun p => (p.1, ())
+  let sampCoin : (ℕ × List Bool) × (ℕ × List Bool) → ProbComp Bool :=
+    fun _ => ProbComp.uniform Bool
+  let prepGuessBits : ((ℕ × List Bool) × (ℕ × List Bool)) × Bool → ℕ × List Bool × List Bool :=
+    fun ⟨⟨p, i, st⟩, _⟩ => if min (length p.1) i < length p.1 then
+      (p.1, st, p.2.take (min (length p.1) i)) else (p.1, st, [])
+  let keepS3 : ((ℕ × List Bool) × (ℕ × List Bool)) × Bool → (ℕ × List Bool) × ℕ × Bool :=
+    fun ⟨⟨p, i, _⟩, coin⟩ => (p, i, coin)
+  let post : ((ℕ × List Bool) × ℕ × Bool) × Bool → Bool := fun ⟨⟨p, i, coin⟩, g⟩ =>
+    if min (length p.1) i < length p.1 then decide (g = p.2.getD (min (length p.1) i) false)
+    else coin
+  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := Encryption.exists_keep_prep_controlTime
+    (by realize_ppt [prepChoose] :
+      ComputableInPolyTime prepChoose (encProd encUnary encBits) (encProd encUnary encUnit))
+  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := exists_keep_ppt_controlTime
+    (by realize_ppt [sampCoin] : IsPPTOn (nbStage2 encBits) encBool sampCoin)
+  obtain ⟨t₃p, s₃p, c₃p, d₃p, hc₃p, hd₃p, h3p⟩ := exists_pure_controlTime
+    (by realize_ppt [prepGuessBits] : ComputableInPolyTime prepGuessBits
+      (nbStage3 encBits) (encProd encUnary (encProd encBits encBits)))
+  obtain ⟨t₃k, s₃k, c₃k, d₃k, hc₃k, hd₃k, h3k⟩ := exists_keep_controlTime_of_enc
+    (by realize_ppt [keepS3] : ComputableInPolyTime keepS3 (nbStage3 encBits) (nbStage2 encBool))
+  obtain ⟨t₄, s₄, c₄, d₄, hc₄, hd₄, h4⟩ := exists_pure_controlTime
+    (by realize_ppt [post] : ComputableInPolyTime post nbStage4 encBool)
+  let c := c₁ + c₂ + c₃p + c₃k + c₄
+  let d := d₁ + d₂ + d₃p + d₃k + d₄
+  refine ⟨t₄ + (t₃k + t₃p + 2 + (t₂ + t₁ + 2) + 2) + 2,
+    s₁ + s₂ + compOverheadStates + (s₃k + s₃p + compOverheadStates) + compOverheadStates +
+      s₄ + compOverheadStates, c, d, by omega, by omega,
+    fun {σ} {encσ} n B adversary ⟨hch, hgu⟩ => ?_⟩
+  let prepGuess : ((ℕ × List Bool) × (ℕ × σ)) × Bool → ℕ × σ × List Bool :=
+    fun ⟨⟨p, i, st⟩, _⟩ => if min (length p.1) i < length p.1 then
+      (p.1, st, p.2.take (min (length p.1) i)) else (p.1, st, [])
+  let toB₂ : (ℕ × List Bool) × (ℕ × σ) → (ℕ × List Bool) × (ℕ × List Bool) :=
+    fun ⟨p, i, s⟩ => (p, i, encσ s)
+  let toB₃ : ((ℕ × List Bool) × (ℕ × σ)) × Bool → ((ℕ × List Bool) × (ℕ × List Bool)) × Bool :=
+    fun ⟨z, b⟩ => (toB₂ z, b)
+  have hs1 := (h1 hch).mono le_rfl le_rfl fun _ =>
+    Encryption.twoStageStep1_le (c := c₁) (d := d₁) (c' := c) (d' := d)
+      (by dsimp [c]; omega) (by dsimp [d]; omega) (fun _ => le_rfl) _
+  have hp2 : ComputesInControlTimeOn (nbStage2 encσ) (nbStage3 encσ) t₂ s₂
+      (fun z => 2 * gluePoly c₂ d₂ (nbStage2 encσ z).length)
+      (fun z => (fun b => (z, b)) <$> ProbComp.uniform Bool) :=
+    computesInControlTimeOn_of_enc_eq (T := fun m => 2 * gluePoly c₂ d₂ m) h2 toB₂
+      (fun _ => rfl) fun _ => by simp only [sampCoin, ProbComp.eval_map, PMF.map_comp,
+        Function.comp_def, encProd_apply, toB₂, encBits_apply]
+  have hs2 := hp2.mono le_rfl le_rfl fun _ => Nat.mul_le_mul_left 2 (gluePoly_mono
+    (c := c₂) (d := d₂) (c' := c) (d' := d) (by dsimp [c]; omega) (by dsimp [d]; omega) le_rfl)
+  have hp3 : ComputesInControlTimeOn (nbStage3 encσ) (encProd encUnary (encProd encσ encBits))
+      t₃p s₃p (fun z => gluePoly c₃p d₃p (nbStage3 encσ z).length) (fun z => pure (prepGuess z)) :=
+    computesInControlTimeOn_of_enc_eq (T := fun m => gluePoly c₃p d₃p m) h3p toB₃
+      (fun _ => rfl) fun ⟨⟨p, i, s⟩, _⟩ => by
+        simp only [prepGuess, prepGuessBits, toB₃, toB₂, ProbComp.eval_pure, PMF.pure_map,
+          encProd_apply]
+        split_ifs <;> simp [encBits_apply]
+  have hs3 : ComputesInControlTimeOn (nbStage3 encσ) nbStage4
+      (t₃k + (B.guess.tapes + t₃p + 2)) (s₃k + (s₃p + B.guess.states + compOverheadStates))
+      (fun z => Encryption.twoStageStep1 c d B.guess.profile (nbStage3 encσ z).length)
+      (fun z => (fun g => (keepS3 (toB₃ z), g)) <$>
+        (pure (prepGuess z) >>= fun ⟨m, s, w⟩ => (adversary m).guess s w)) := by
+    refine (h3k (f := toB₃) (fun _ => rfl) (hp3.bind hgu
+      (t₂' := fun z => stepEnvelope B.guess.profile (gluePoly c₃p d₃p (nbStage3 encσ z).length))
+      fun z x hx => by
+        rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hx
+        rw [hx]
+        exact le_stepEnvelope B.guess.profile
+          (hp3.length_le z (by simp [ProbComp.eval_pure])))).mono le_rfl le_rfl fun z => ?_
+    have hg3p := gluePoly_mono (c := c₃p) (d := d₃p) (c' := c) (d' := d)
+      (by dsimp [c]; omega) (by dsimp [d]; omega) (le_refl (nbStage3 encσ z).length)
+    have hg3k := gluePoly_mono (c := c₃k) (d := d₃k) (c' := c) (d' := d)
+      (by dsimp [c]; omega) (by dsimp [d]; omega) (le_refl (nbStage3 encσ z).length)
+    have hst3 := stepEnvelope_mono B.guess.profile hg3p
+    dsimp only [Encryption.twoStageStep1]; omega
+  have hs4 := h4.mono le_rfl le_rfl fun _ => gluePoly_mono (c := c₄) (d := d₄)
+    (c' := c) (d' := d) (by dsimp [c]; omega) (by dsimp [d]; omega) le_rfl
+  have h12 := hs1.bind_seqTime (fun _ _ h => Nat.mul_le_mul_left 2 (gluePoly_mono_right c d h)) hs2
+  have hcomb := (h12.bind_seqTime (Encryption.twoStageStep1_mono c d B.guess.profile)
+    hs3).bind_seqTime (gluePoly_mono_right c d) hs4
+  refine (hcomb.mono (by dsimp [Encryption.twoStageWrapperControlProfile]; omega)
+    (by dsimp [Encryption.twoStageWrapperControlProfile]; omega) fun _ => le_rfl).congr ?_
   rintro ⟨m, word⟩
   rw [eval_twoStageNextBitDistinguisher_eq]
-  simp only [pmf_norm, sampCoin, prepChoose, prepGuess, post, ProbComp.eval_uniform]
-  pmf_hoist (ProbComp.eval ((adversary m).choose ()))
+  simp only [pmf_norm, prepChoose, keepS3, prepGuess, post, toB₃, toB₂, ProbComp.eval_uniform]
   refine congrArg _ (funext fun ⟨i, st⟩ => ?_)
   by_cases hi : i < length m
-  · have hmin : min (length m) i = i := Nat.min_eq_right hi.le
-    simp only [hmin, hi, ↓reduceIte, PMF.bind_const]
+  · simp only [Nat.min_eq_right hi.le, hi, ↓reduceIte, PMF.bind_const]
     exact (PMF.bind_pure_comp _ _).symm
-  · have hmin : min (length m) i = length m := Nat.min_eq_left (Nat.le_of_not_lt hi)
-    simp only [hmin, hi, lt_irrefl, ↓reduceIte, PMF.bind_const, PMF.bind_pure]
+  · simp only [Nat.min_eq_left (Nat.le_of_not_lt hi), hi, lt_irrefl, ↓reduceIte,
+      PMF.bind_const, PMF.bind_pure]
 
 /-- Concrete two-stage next-bit prediction bound derived from concrete `WithinDistinguisherControl`
-PRG indistinguishability (loss factor `1`, [BonehShoup2023], Thm. 3.3). -/
+PRG indistinguishability (loss factor `1`, [BonehShoup2023], §3.5, Thm. 3.4, p. 64). -/
 theorem nextBitExperiment_indistinguishableWithin_of_prg_control
-    {σ : Type} (encσ : σ ↪ List Bool)
     {generator : List Bool → List Bool} {length : ℕ → ℕ}
     (hl : ComputableInPolyTime length encUnary encUnary)
     {ε : ℕ → ControlProfile → ℝ≥0}
@@ -786,15 +693,16 @@ theorem nextBitExperiment_indistinguishableWithin_of_prg_control
       (fun adversary n => ProbComp.eval (prgIdealGame length adversary n))
       WithinDistinguisherControl ε) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      Game.IndistinguishableWithin
-        (fun (A : ℕ → TwoStage Unit ℕ (List Bool) Bool σ) n =>
-          ProbComp.eval (nextBitExperiment generator length (A n) n))
-        (fun _ _ => PMF.uniformOfFintype Bool)
-        (WithinTwoStageNextBitControl encσ)
-        (fun n B => ε n (twoStageNextBitDistControlProfile kGlue sGlue c d B)) := by
+      ∀ {σ : Type} (encσ : σ ↪ List Bool),
+        Game.IndistinguishableWithin
+          (fun (A : ℕ → TwoStage Unit ℕ (List Bool) Bool σ) n =>
+            ProbComp.eval (nextBitExperiment generator length (A n) n))
+          (fun _ _ => PMF.uniformOfFintype Bool)
+          (WithinTwoStageNextBitControl encσ)
+          (fun n B => ε n (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B)) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hlift⟩ :=
-    exists_withinDistinguisherControl_twoStageNextBitDistinguisher (encσ := encσ) hl
-  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A hB => ?_⟩
+    exists_withinDistinguisherControl_twoStageNextBitDistinguisher hl
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun _ n B A hB => ?_⟩
   rw [show Game.advantage (ProbComp.eval (nextBitExperiment generator length (A n) n))
       (PMF.uniformOfFintype Bool) =
       Game.guessingAdvantage (ProbComp.eval (nextBitExperiment generator length (A n) n))
@@ -803,12 +711,13 @@ theorem nextBitExperiment_indistinguishableWithin_of_prg_control
   exact hPRG n _ _ (hlift n B A hB)
 
 /-- Concrete `WithinDistinguisherControl` PRG bound derived from concrete two-stage next-bit
-unpredictability (`WithinTwoStageNextBitControl`, loss `dyadicSize (length n - 1)`). -/
+unpredictability (`WithinTwoStageNextBitControl`, loss `dyadicSize (length n - 1)`,
+[BonehShoup2023], §3.5, Thm. 3.6, p. 67). -/
 theorem prg_indistinguishableWithin_of_nextBitTwoStage_control
     {generator : List Bool → List Bool} {length : ℕ → ℕ}
     (hl : ComputableInPolyTime length encUnary encUnary)
-    (hlen : ∀ word, (generator word).length = length word.length) (hpos : ∀ n, 0 < length n)
-    {ε : ℕ → TwoStageNextBitControlProfile → ℝ≥0}
+    (hlen : ∀ word, (generator word).length = length word.length)
+    {ε : ℕ → Encryption.StageControlProfile → ℝ≥0}
     (hPred : Game.IndistinguishableWithin
       (fun (A : ℕ → TwoStage Unit ℕ (List Bool) Bool Unit) n =>
         ProbComp.eval (nextBitExperiment generator length (A n) n))
@@ -825,15 +734,18 @@ theorem prg_indistinguishableWithin_of_nextBitTwoStage_control
   obtain ⟨chooseProfile, kGlue, sGlue, c, d, hpoly, hc, hd, hlift⟩ :=
     exists_withinTwoStageNextBitControl_wordNextBitTwoStage hl
   refine ⟨chooseProfile, kGlue, sGlue, c, d, hpoly, hc, hd, fun n B adversary hB => ?_⟩
-  have hle := hPred n _ _ (hlift n B adversary hB)
-  rw [show Game.advantage (ProbComp.eval (nextBitExperiment generator length
-        (wordNextBitTwoStage length adversary n) n)) (PMF.uniformOfFintype Bool) =
-      Game.guessingAdvantage (ProbComp.eval (nextBitExperiment generator length
-        (wordNextBitTwoStage length adversary n) n)) from rfl,
-    guessingAdvantage_nextBitExperiment_wordNextBitTwoStage hlen adversary (hpos n)] at hle
-  have hdyPos : (0 : ℝ≥0) < dyadicSize (length n - 1) :=
-    Nat.cast_pos.mpr (Probability.dyadicSize_pos (length n - 1))
-  exact ((div_le_iff₀ hdyPos).mp hle).trans_eq (mul_comm _ _)
+  by_cases hpos : 0 < length n
+  · have hle := hPred n _ _ (hlift n B adversary hB)
+    rw [show Game.advantage (ProbComp.eval (nextBitExperiment generator length
+          (wordNextBitTwoStage length adversary n) n)) (PMF.uniformOfFintype Bool) =
+        Game.guessingAdvantage (ProbComp.eval (nextBitExperiment generator length
+          (wordNextBitTwoStage length adversary n) n)) from rfl,
+      guessingAdvantage_nextBitExperiment_wordNextBitTwoStage hlen adversary hpos] at hle
+    have hdyPos : (0 : ℝ≥0) < dyadicSize (length n - 1) :=
+      Nat.cast_pos.mpr (Probability.dyadicSize_pos (length n - 1))
+    exact ((div_le_iff₀ hdyPos).mp hle).trans_eq (mul_comm _ _)
+  · rw [prg_advantage_eq_zero_of_length_eq_zero hlen adversary (Nat.eq_zero_of_not_pos hpos)]
+    positivity
 
 /-- Asymptotic recovery of `NextBitUnpredictable` from concrete PRG security under
 `WithinDistinguisherControl`. -/
@@ -846,31 +758,29 @@ theorem nextBitTwoStage_of_prg_controlWithin {generator : List Bool → List Boo
       WithinDistinguisherControl ε)
     (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
     NextBitUnpredictable generator length := by
-  intro σ encσ A hA
   obtain ⟨kGlue, sGlue, c, d, -, -, hconc⟩ :=
-    nextBitExperiment_indistinguishableWithin_of_prg_control encσ hl hPRG
-  obtain ⟨B, hpoly, hw⟩ := twoStageNextBit_exists_withinControl_of_isPPT hA
-  exact negligible_of_le
-    (hneg _ (polynomiallyBounded_twoStageNextBitDistControlProfile hpoly))
-    fun n => hconc n B A (hw n)
+    nextBitExperiment_indistinguishableWithin_of_prg_control hl hPRG
+  exact nextBitExperiment_indistinguishable_of_controlWithin hconc fun B hch hgu =>
+    hneg _ (Encryption.polynomiallyBounded_twoStageWrapperSteps hch hgu)
 
 /-- Asymptotic recovery of `PseudorandomGenerator` from concrete two-stage next-bit
 unpredictability (`WithinTwoStageNextBitControl`). -/
 theorem prg_of_nextBitTwoStage_controlWithin {generator : List Bool → List Bool}
     {length : ℕ → ℕ} (hg : ComputableInPolyTime generator encBits encBits)
     (hlen : ∀ word, (generator word).length = length word.length) (hstretch : ∀ n, n < length n)
-    {ε : ℕ → TwoStageNextBitControlProfile → ℝ≥0}
+    {ε : ℕ → Encryption.StageControlProfile → ℝ≥0}
     (hPred : Game.IndistinguishableWithin
       (fun (A : ℕ → TwoStage Unit ℕ (List Bool) Bool Unit) n =>
         ProbComp.eval (nextBitExperiment generator length (A n) n))
       (fun _ _ => PMF.uniformOfFintype Bool)
       (WithinTwoStageNextBitControl encUnit) ε)
-    (hneg : ∀ B : TwoStageNextBitControlProfile, B.IsPolynomial → Negligible fun n => ε n B) :
+    (hneg : ∀ B : Encryption.StageControlProfile,
+      PolynomiallyBounded B.choose.profile → PolynomiallyBounded B.guess.profile →
+      Negligible fun n => ε n B) :
     PseudorandomGenerator generator length := by
   have hl : ComputableInPolyTime length encUnary encUnary := PRG.polyTime_length hg hlen
   obtain ⟨chooseProfile, kGlue, sGlue, c, d, hpoly, -, -, hconc⟩ :=
-    prg_indistinguishableWithin_of_nextBitTwoStage_control hl hlen
-      (fun n => by have := hstretch n; omega) hPred
+    prg_indistinguishableWithin_of_nextBitTwoStage_control hl hlen hPred
   refine prg_indistinguishable_of_controlWithin hg hlen hstretch hconc fun B hB => ?_
   obtain ⟨c₀, d₀, hle⟩ := polynomiallyBounded_iff_le.mp hl.polynomiallyBounded
   have hsub : PolynomiallyBounded (fun n => length n - 1) :=
@@ -879,7 +789,7 @@ theorem prg_of_nextBitTwoStage_controlWithin {generator : List Bool → List Boo
     Probability.dyadicSize_polynomiallyBounded.comp hsub
   have hbound : Negligible fun n =>
       ε n (wordNextBitTwoStageControlProfile chooseProfile kGlue sGlue c d B) :=
-    hneg _ (TwoStageNextBitControlProfile.IsPolynomial.wordNextBitTwoStage hpoly hB)
+    hneg _ hpoly (polynomiallyBounded_prepareSteps (polynomiallyBounded_oneCallControlProfile hB))
   exact hbound.polynomiallyBounded_mul hdy
 
 /-! ### Section 4: Concrete Parallel Composition ([BonehShoup2023], Thm. 3.2, pp. 54–59) -/
@@ -961,19 +871,10 @@ theorem parallelGenerator_indistinguishableWithin_of_control
       ((BitString.uniformList (count n * n)).map (parallelGenerator generator (count n) n))
       (adversary n) =
       ProbComp.eval (OracleComp.replicate (count n) orig >>= fun xs => adversary n xs.flatten) := by
-    have heval : ProbComp.eval
-        (OracleComp.replicate (count n) orig >>= fun xs => pure xs.flatten) =
-        (BitString.uniformList (count n * n)).map (parallelGenerator generator (count n) n) := by
-      rw [ProbComp.eval_bind, ProbComp.eval_replicate_of_uniformList (count n) n _ generator (by
-        simp only [orig, ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure]
-        exact PMF.bind_pure_comp _ _)]
-      simp only [ProbComp.eval_pure]
-      rw [show (fun a : List (List Bool) => PMF.pure a.flatten) = PMF.pure ∘ List.flatten from rfl,
-        PMF.bind_pure_comp, PMF.map_comp]
-      rfl
+    have heval := eval_replicate_sampleList_bind_flatten generator (count n) n
     rw [distinguishingGame_eq_bind, ← heval, ProbComp.eval_bind, PMF.monad_bind_eq_bind,
       PMF.bind_bind]
-    simp only [ProbComp.eval_pure, PMF.pure_bind]
+    simp only [orig, ProbComp.eval_pure, PMF.pure_bind]
     exact (ProbComp.eval_bind _ _).symm
   have hideal : distinguishingGame (BitString.uniformList (count n * length n)) (adversary n) =
       ProbComp.eval (OracleComp.replicate (count n) repl >>= fun xs => adversary n xs.flatten) := by
@@ -1029,22 +930,19 @@ theorem parallelGenerator_indistinguishable_of_controlWithin
 /-! ### Section 5: Concrete Breaks, Strict `< 1` Regime Witnesses, and Stretch Separations -/
 
 /-- `PRG.LFSR.rerunDistinguisher taps ℓ` runs within a single polynomially bounded `ControlProfile`
-across all security parameters whenever `taps` and `ℓ` are unary polynomial-time computable. -/
+across all security parameters whenever `PRG.LFSR.wordGenerator taps ℓ` is polynomial-time
+computable. -/
 theorem exists_withinControlProfile_lfsr_rerunDistinguisher (taps : ℕ → List Bool) (ℓ : ℕ → ℕ)
-    (htaps : ComputableInPolyTime taps encUnary encBits)
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
+    (hg : ComputableInPolyTime (PRG.LFSR.wordGenerator taps ℓ) encBits encBits) :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
       ∀ n, WithinDistinguisherControl n B (PRG.LFSR.rerunDistinguisher taps ℓ) :=
-  exists_withinControlProfile_of_isPPTOn
-    (PRG.LFSR.isPPT_rerunDistinguisher
-      (PRG.LFSR.computableInPolyTime_wordGenerator htaps hℓ)).on
+  exists_withinControlProfile_of_isPPTOn (PRG.LFSR.isPPT_rerunDistinguisher hg).on
 
 /-- Concrete finite-control refutation of LFSR PRG security under `WithinDistinguisherControl`:
 any error surface taking a value strictly below `1 / 2` on the concrete `ControlProfile` of
 `PRG.LFSR.rerunDistinguisher taps ℓ` is unconditionally violated. -/
 theorem not_prg_controlWithin_lfsr (taps : ℕ → List Bool) (ℓ : ℕ → ℕ)
-    (htaps : ComputableInPolyTime taps encUnary encBits)
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
+    (hg : ComputableInPolyTime (PRG.LFSR.wordGenerator taps ℓ) encBits encBits)
     {ε : ℕ → ControlProfile → ℝ≥0}
     (hsmall : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
       ∃ n, n < ℓ n ∧ ε n B < 1 / 2) :
@@ -1053,26 +951,11 @@ theorem not_prg_controlWithin_lfsr (taps : ℕ → List Bool) (ℓ : ℕ → ℕ
         (fun adversary n => ProbComp.eval (prgIdealGame ℓ adversary n))
         WithinDistinguisherControl ε := by
   intro hconc
-  obtain ⟨B, hpoly, hw⟩ := exists_withinControlProfile_lfsr_rerunDistinguisher taps ℓ htaps hℓ
+  obtain ⟨B, hpoly, hw⟩ := exists_withinControlProfile_lfsr_rerunDistinguisher taps ℓ hg
   obtain ⟨n, hn, hlt⟩ := hsmall B hpoly
   have hle := hconc n B (PRG.LFSR.rerunDistinguisher taps ℓ) (hw n)
   rw [PRG.LFSR.advantage_prg_rerunDistinguisher taps hn] at hle
   exact not_lt_of_ge hle hlt
-
-/-- Concrete length-capped scalar finite-control refutation of LFSR PRG security under
-`WithinControlTimeUpTo encBool ℓ`. -/
-theorem not_prg_withinControlTimeUpTo_lfsr (taps : ℕ → List Bool) (ℓ : ℕ → ℕ)
-    (htaps : ComputableInPolyTime taps encUnary encBits)
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
-    {ε : ℕ → StageControlBudget → ℝ≥0}
-    (hsmall : ∀ tapes states : ℕ, ∀ T : ℕ → ℕ, PolynomiallyBounded T →
-      ∃ n, n < ℓ n ∧ ε n ⟨tapes, states, T n⟩ < 1 / 2) :
-    ¬ Game.IndistinguishableWithin
-        (fun adversary n => ProbComp.eval (prgRealGame (PRG.LFSR.wordGenerator taps ℓ) adversary n))
-        (fun adversary n => ProbComp.eval (prgIdealGame ℓ adversary n))
-        (Game.WithinControlTimeUpTo encBool ℓ) ε :=
-  PRG.LFSR.not_indistinguishableWithin_wordGenerator
-    (PRG.LFSR.computableInPolyTime_wordGenerator htaps hℓ) hsmall
 
 /-- `lastZeroDistinguisher` is uniformly strict PPT. -/
 @[program_certificate]
@@ -1162,6 +1045,30 @@ theorem guessingAdvantage_nextBitExperiment_padZeroBit_lastZeroTwoStage (n : ℕ
     NNReal.coe_div, NNReal.coe_ofNat]
   norm_num [abs_of_pos]
 
+/-- Concrete finite-control two-stage refutation of `padZeroBit` under
+`WithinTwoStageNextBitControl encUnit`. -/
+theorem not_nextBitExperiment_twoStageControl_padZeroBit
+    {ε : ℕ → Encryption.StageControlProfile → ℝ≥0}
+    (hsmall : ∀ B : Encryption.StageControlProfile,
+      PolynomiallyBounded B.choose.profile → PolynomiallyBounded B.guess.profile →
+      ∃ n, ε n B < 1 / 2) :
+    ¬ Game.IndistinguishableWithin
+        (fun (A : ℕ → TwoStage Unit ℕ (List Bool) Bool Unit) n =>
+          ProbComp.eval (nextBitExperiment padZeroBit (· + 1) (A n) n))
+        (fun _ _ => PMF.uniformOfFintype Bool)
+        (WithinTwoStageNextBitControl encUnit) ε := by
+  intro hconc
+  obtain ⟨B, hch, hgu, hw⟩ := twoStageNextBit_exists_withinControl_of_isPPT isPPT_lastZeroTwoStage
+  obtain ⟨n, hlt⟩ := hsmall B hch hgu
+  have hle := hconc n B lastZeroTwoStage (hw n)
+  rw [show Game.advantage
+      (ProbComp.eval (nextBitExperiment padZeroBit (· + 1) (lastZeroTwoStage n) n))
+      (PMF.uniformOfFintype Bool) =
+      Game.guessingAdvantage
+      (ProbComp.eval (nextBitExperiment padZeroBit (· + 1) (lastZeroTwoStage n) n)) from rfl,
+    guessingAdvantage_nextBitExperiment_padZeroBit_lastZeroTwoStage n] at hle
+  exact not_lt_of_ge hle hlt
+
 /-- Concrete finite-control two-stage refutation of `padZeroBit` under `TwoStageControlWithin`. -/
 theorem not_nextBitExperiment_twoStageControlWithin_padZeroBit
     {ε : ℕ → TwoStageControlBudget → ℝ≥0}
@@ -1219,53 +1126,29 @@ theorem advantage_modWord_modOverflowDistinguisher (L m : ℕ → ℕ) {n : ℕ}
   have hidealSucc : Game.succProbability
       (distinguishingGame ((PMF.uniformOfFintype (Fin (m n))).map fun i => encNat i.val)
         (modOverflowDistinguisher L n)) = (2 ^ L n : ℝ≥0) / m n := by
-    apply NNReal.eq
     rw [Game.succProbability, distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, PMF.bind_map]
     simp only [modOverflowDistinguisher, ProbComp.eval_pure, Function.comp_def, PMF.bind_apply,
-      tsum_fintype, PMF.uniformOfFintype_apply, Fintype.card_fin, PMF.pure_apply]
-    have hsum : (∑ i : Fin (m n),
-        (if true = decide ((encNat i.val).length ≤ L n) then (1 : ℝ≥0∞) else 0)) =
+      tsum_fintype, PMF.uniformOfFintype_apply, Fintype.card_fin, ← Finset.mul_sum]
+    have hterm (k : ℕ) : (PMF.pure (decide ((encNat k).length ≤ L n))) true =
+        if k < 2 ^ L n then (1 : ℝ≥0∞) else 0 := by
+      rw [PMF.pure_apply]
+      by_cases hk : k < 2 ^ L n
+      · simp only [hk, ↓reduceIte, (hlenIff k).mpr hk, decide_true]
+      · simp only [hk, ↓reduceIte, mt (hlenIff k).mp hk, decide_false, Bool.true_eq_false]
+    have hfilter : Finset.filter (fun k => k < 2 ^ L n) (Finset.range (m n)) =
+        Finset.range (2 ^ L n) := by
+      ext k
+      simp only [Finset.mem_filter, Finset.mem_range]
+      omega
+    have hsum : (∑ i : Fin (m n), (PMF.pure (decide ((encNat i.val).length ≤ L n))) true) =
         (2 ^ L n : ℝ≥0∞) := by
-      have hterm (k : ℕ) :
-          (if true = decide ((encNat k).length ≤ L n) then (1 : ℝ≥0∞) else 0) =
-          if k < 2 ^ L n then 1 else 0 := by
-        by_cases hk : k < 2 ^ L n
-        · have h1 : k.bits.length ≤ L n := by simpa [encNat_apply] using (hlenIff k).mpr hk
-          simp [hk, h1]
-        · have h1 : ¬ k.bits.length ≤ L n := fun h =>
-            hk ((hlenIff k).mp (by simpa [encNat_apply] using h))
-          simp [hk, h1]
-      rw [Fin.sum_univ_eq_sum_range (fun k =>
-        if true = decide ((encNat k).length ≤ L n) then (1 : ℝ≥0∞) else 0) (m n),
-        ← Finset.sum_range_add_sum_Ico _ hle]
-      have hlo : ∑ k ∈ Finset.range (2 ^ L n),
-          (if true = decide ((encNat k).length ≤ L n) then (1 : ℝ≥0∞) else 0) =
-          (2 ^ L n : ℝ≥0∞) := by
-        rw [Finset.sum_congr rfl fun k _ => hterm k]
-        simp [Finset.filter_true_of_mem]
-      have hhi : ∑ k ∈ Finset.Ico (2 ^ L n) (m n),
-          (if true = decide ((encNat k).length ≤ L n) then (1 : ℝ≥0∞) else 0) = 0 := by
-        refine Finset.sum_eq_zero fun k hk => ?_
-        rw [hterm k, ite_eq_right_iff]
-        intro hlt
-        exfalso
-        exact absurd hlt (not_lt_of_ge (Finset.mem_Ico.mp hk).1)
-      rw [hlo, hhi, add_zero]
-    have hmul : (∑ i : Fin (m n), (m n : ℝ≥0∞)⁻¹ *
-        if true = decide ((encNat i.val).length ≤ L n) then (1 : ℝ≥0∞) else 0) =
-        (m n : ℝ≥0∞)⁻¹ * (2 ^ L n : ℝ≥0∞) := by
-      rw [← Finset.mul_sum, hsum]
-    have hcoe : (∑ i : Fin (m n), (m n : ℝ≥0∞)⁻¹ *
-        if true = decide ((encNat i.val).length ≤ L n) then (1 : ℝ≥0∞) else 0).toNNReal =
-        (2 ^ L n : ℝ≥0) / m n := by
-      have heq : (∑ i : Fin (m n), (m n : ℝ≥0∞)⁻¹ *
-          if true = decide ((encNat i.val).length ≤ L n) then (1 : ℝ≥0∞) else 0) =
-          (((2 ^ L n : ℝ≥0) / m n : ℝ≥0) : ℝ≥0∞) := by
-        rw [hmul]
-        ennreal_to_nnreal
-        rw [mul_comm, div_eq_mul_inv]
-      simpa [ENNReal.toNNReal_ofNat] using congrArg ENNReal.toNNReal heq
-    convert congrArg NNReal.toReal hcoe
+      rw [Fin.sum_univ_eq_sum_range
+        (fun k => (PMF.pure (decide ((encNat k).length ≤ L n))) true) (m n)]
+      simp_rw [hterm, ← Finset.sum_filter, hfilter, Finset.sum_const, Finset.card_range,
+        nsmul_eq_mul, mul_one, Nat.cast_pow, Nat.cast_ofNat]
+    rw [hsum]
+    ennreal_to_nnreal
+    rw [mul_comm, div_eq_mul_inv]
   have hleOne : (2 ^ L n : ℝ≥0) / m n ≤ 1 := by
     rw [div_le_one (Nat.cast_pos.mpr (NeZero.pos (m n)))]
     exact_mod_cast hle

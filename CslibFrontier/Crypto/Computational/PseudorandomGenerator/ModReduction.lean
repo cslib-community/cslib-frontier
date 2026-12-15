@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT

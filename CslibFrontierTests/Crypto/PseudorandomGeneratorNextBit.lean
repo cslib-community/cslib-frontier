@@ -382,7 +382,7 @@ example :
         (fun adversary n => ProbComp.eval (prgIdealGame (· + 1) adversary n))
         WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0)) :=
   not_prg_controlWithin_lfsr (fun _ => [true]) (· + 1)
-    (ComputableInPolyTime.const [true]) (by fun_prop)
+    (PRG.LFSR.computableInPolyTime_wordGenerator (ComputableInPolyTime.const [true]) (by fun_prop))
     fun _ _ => ⟨0, Nat.lt_succ_self 0, by norm_num⟩
 
 example :
@@ -391,24 +391,27 @@ example :
           (prgRealGame (PRG.LFSR.wordGenerator (fun _ => [true]) (· + 1)) adversary n))
         (fun adversary n => ProbComp.eval (prgIdealGame (· + 1) adversary n))
         (Game.WithinControlTimeUpTo encBool (· + 1)) (fun _ _ => (1 / 4 : ℝ≥0)) :=
-  not_prg_withinControlTimeUpTo_lfsr (fun _ => [true]) (· + 1)
-    (ComputableInPolyTime.const [true]) (by fun_prop)
+  PRG.LFSR.not_indistinguishableWithin_wordGenerator
+    (PRG.LFSR.computableInPolyTime_wordGenerator (ComputableInPolyTime.const [true]) (by fun_prop))
     fun _ _ _ _ => ⟨0, Nat.lt_succ_self 0, by norm_num⟩
 
 /-- Concrete `padZeroBit` single-stage and two-stage finite-control refutations at
 `1 / 4 < 1 / 2`. -/
-example (n : ℕ) :
-    Game.advantage
-      (ProbComp.eval (prgRealGame padZeroBit lastZeroDistinguisher n))
-      (ProbComp.eval (prgIdealGame (· + 1) lastZeroDistinguisher n)) = 1 / 2 :=
-  advantage_prg_padZeroBit_lastZeroDistinguisher n
-
 example :
     ¬ Game.IndistinguishableWithin
         (fun adversary n => ProbComp.eval (prgRealGame padZeroBit adversary n))
         (fun adversary n => ProbComp.eval (prgIdealGame (· + 1) adversary n))
         WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0)) :=
   not_prg_controlWithin_padZeroBit fun _ _ => ⟨0, by norm_num⟩
+
+example :
+    ¬ Game.IndistinguishableWithin
+        (fun (A : ℕ → TwoStage Unit ℕ (List Bool) Bool Unit) n =>
+          ProbComp.eval (nextBitExperiment padZeroBit (· + 1) (A n) n))
+        (fun _ _ => PMF.uniformOfFintype Bool)
+        (WithinTwoStageNextBitControl encUnit)
+        (fun _ _ => (1 / 4 : ℝ≥0)) :=
+  not_nextBitExperiment_twoStageControl_padZeroBit fun _ _ _ => ⟨0, by norm_num⟩
 
 example :
     ¬ Game.IndistinguishableWithin

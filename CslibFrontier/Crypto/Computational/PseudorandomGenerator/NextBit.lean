@@ -17,7 +17,6 @@ import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Crypto.Primitives.PRG.NextBit
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Tactic.RealizePPT
 
