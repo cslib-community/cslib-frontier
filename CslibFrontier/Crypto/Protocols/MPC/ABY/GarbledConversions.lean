@@ -26,8 +26,8 @@ ripple-carry adder circuits in `CslibFrontier.Crypto.Protocols.MPC.ABY.RippleCir
 
 1. **Garbled-circuit Arithmetic-to-Yao (`a2yProtocol`, step toward Section IV-C, p. 7):** in
    `batchOTWorld k (K × Bool)`, parties convert additive shares `(x₀, x₁) : ZMod (2 ^ k)` to a
-   `YShare k K` by wrapping `yaoShareProtocol` on `rippleAddCircuit k` with `Protocol.mapInput` and
-   `Protocol.mapOutput`.
+   `YShare k K` by wrapping `yaoShareProtocol` on `rippleAddCircuit k` with `Protocol.mapInput`
+   (reusing `YGarblerShare k K` directly as party `0`'s output).
    - Output validity (`a2yProtocol_correct`): every run yields a valid `YShare k K` encoding
      `(BitString.equivZModPow2 k).symm (a.secret)`.
    - Perfect garbler privacy (`idealJoint_a2y_garbler`, `semiHonestAdvantage_a2y_garbler`): exact
@@ -57,11 +57,9 @@ ripple-carry adder circuits in `CslibFrontier.Crypto.Protocols.MPC.ABY.RippleCir
   like `MPC.Yao` and `MPC.Yao.ShareOutput`, all three protocols work in `batchOTWorld k (K × Bool)`
   for fixed `k`, `F`, and `tw` with no `PseudorandomFunction` assumption, asymptotic security
   parameter, OT-extension instantiation, or PPT simulator/reduction certification (tracked in
-  #13261 and #5293); computational evaluator PRF-reduction privacy bounds against `{1}` (and their
-  reduction distinguishers) are split out to follow-up work under #13261 and #5293 while
-  `a2yEvaluatorSim`, `a2bEvaluatorSim`, and `y2aGarbledEvaluatorSim` define the evaluator
-  simulation interfaces. No `register_result` entry is claimed until an asymptotic PPT/PRF family
-  lands.
+  #13261 and #5293); evaluator simulators and computational PRF-reduction privacy bounds against
+  `{1}` are split out to follow-up work under #13261 and #5293. No `register_result` entry is
+  claimed until an asymptotic PPT/PRF family lands.
 * **`Y2B` + garbled-`B2A` (`k`-OT) realization in `y2aGarbledProtocol` vs.
   [DemmlerSchneiderZohner2015] §IV-F (p. 8):** `y2aGarbledProtocol` computes `(-r, x + r)` over
   `y2aAdderCircuit k` (using `k` uniform 5-gate adder stages = `k` AND gates rather than `k - 1`
@@ -75,17 +73,13 @@ ripple-carry adder circuits in `CslibFrontier.Crypto.Protocols.MPC.ABY.RippleCir
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.MPC.ABY.a2yInputEnc`,
-  `Cslib.Crypto.Protocols.MPC.ABY.yaoSharePartyEquiv`,
   `Cslib.Crypto.Protocols.MPC.ABY.a2yFunctionality`, `Cslib.Crypto.Protocols.MPC.ABY.a2yProtocol`,
-  `Cslib.Crypto.Protocols.MPC.ABY.a2yGarblerSim`,
-  `Cslib.Crypto.Protocols.MPC.ABY.a2yEvaluatorSim`: garbled-circuit `A2Y`.
+  `Cslib.Crypto.Protocols.MPC.ABY.a2yGarblerSim`: garbled-circuit `A2Y`.
 * `Cslib.Crypto.Protocols.MPC.ABY.a2bFunctionality`, `Cslib.Crypto.Protocols.MPC.ABY.a2bProtocol`,
-  `Cslib.Crypto.Protocols.MPC.ABY.a2bGarblerSim`,
-  `Cslib.Crypto.Protocols.MPC.ABY.a2bEvaluatorSim`: garbled-circuit `A2B = Y2B ∘ A2Y`.
+  `Cslib.Crypto.Protocols.MPC.ABY.a2bGarblerSim`: garbled-circuit `A2B = Y2B ∘ A2Y`.
 * `Cslib.Crypto.Protocols.MPC.ABY.y2aCircuitIn`,
   `Cslib.Crypto.Protocols.MPC.ABY.y2aGarbledProtocol`,
-  `Cslib.Crypto.Protocols.MPC.ABY.y2aGarbledGarblerSim`,
-  `Cslib.Crypto.Protocols.MPC.ABY.y2aGarbledEvaluatorSim`: `k`-OT garbled-circuit `Y2A` over
+  `Cslib.Crypto.Protocols.MPC.ABY.y2aGarbledGarblerSim`: `k`-OT garbled-circuit `Y2A` over
   `MPC.Yao` realizing `y2aViaB2AFunctionality` (reusing `TwoPartyCoins` from `ABY.Basic`).
 
 ## Main results
@@ -161,17 +155,6 @@ additive share to its `BitString k` input to `rippleAddCircuit k`. -/
   Fin.cases (motive := fun i => YaoIn k k i)
     ((BitString.equivZModPow2 k).symm a) (fun _ => (BitString.equivZModPow2 k).symm a) i
 
-/-- Equivalence between `YaoShareOut k K i` and `YaoPartyType k K i`: converts party `0`'s
-`YaoGarblerOutput k K` to `YGarblerShare k K` and acts as the identity on party `1`. -/
-@[expose] def yaoSharePartyEquiv (k : ℕ) (K : Type) (i : Fin 2) :
-    YaoShareOut k K i ≃ YaoPartyType k K i :=
-  Fin.cases (motive := fun i => YaoShareOut k K i ≃ YaoPartyType k K i)
-    { toFun g := ⟨g.key, g.perm⟩
-      invFun g := ⟨g.key, g.perm⟩
-      left_inv _ := rfl
-      right_inv _ := rfl }
-    (fun _ => Equiv.refl _) i
-
 /-- Ideal randomized `A2Y` functionality ([DemmlerSchneiderZohner2015], Section IV-C, p. 7):
 samples fresh uniform garbler material `g : YGarblerShare k K` for `P₀` and delivers the active
 output labels encoding `(BitString.equivZModPow2 k).symm (x 0 + x 1)` to `P₁`. -/
@@ -184,13 +167,13 @@ output labels encoding `(BitString.equivZModPow2 k).symm (x 0 + x 1)` to `P₁`.
 
 /-- Garbled-circuit ABY `A2Y` protocol ([DemmlerSchneiderZohner2015], Section IV-C, p. 7) in
 `batchOTWorld k (K × Bool)`: runs share-output Yao (`yaoShareProtocol`) on `rippleAddCircuit k`
-with local input bit-decomposition and output packaging. -/
+with local input bit-decomposition. -/
 @[expose] noncomputable def a2yProtocol (k : ℕ) [AddCommGroup K] [Fintype K]
     (F : K → T → K × Bool) (tw : Slot (rippleAddCircuit k).topology → T) :
     Protocol 2 (batchOTSpec k (K × Bool)) (yaoShareSchedule (rippleAddCircuit k) K)
       (fun _ => ZMod (2 ^ k)) (YaoCoins (rippleAddCircuit k) K) (YaoPartyType k K) :=
-  ((yaoShareProtocol (rippleAddCircuit k) (fullInterpretation (k := 2)) F tw).mapInput
-    (a2yInputEnc k)).mapOutput (fun i => yaoSharePartyEquiv k K i)
+  (yaoShareProtocol (rippleAddCircuit k) (fullInterpretation (k := 2)) F tw).mapInput
+    (a2yInputEnc k)
 
 /-- Semi-honest garbler simulator for `a2yProtocol`. -/
 @[expose] noncomputable def a2yGarblerSim (k : ℕ) (K : Type) [Fintype K] [Nonempty K] :
@@ -198,19 +181,7 @@ with local input bit-decomposition and output packaging. -/
       (YaoCoins (rippleAddCircuit k) K) (YaoPartyType k K) {0} :=
   fun xI yI => do
     let v ← yaoShareGarblerSim (rippleAddCircuit k) K
-      (fun i => a2yInputEnc k i.val (xI i))
-      (fun i => (yaoSharePartyEquiv k K i.val).symm (yI i))
-    return fun i => ⟨xI i, (v i).coins, (v i).received⟩
-
-/-- Semi-honest evaluator simulator for `a2yProtocol`. -/
-@[expose] noncomputable def a2yEvaluatorSim (k : ℕ) [AddCommGroup K] [Fintype K]
-    (F : K → T → K × Bool) (tw : Slot (rippleAddCircuit k).topology → T) :
-    CoalitionSimulator (yaoShareSchedule (rippleAddCircuit k) K) (fun _ => ZMod (2 ^ k))
-      (YaoCoins (rippleAddCircuit k) K) (YaoPartyType k K) {1} :=
-  fun xI yI => do
-    let v ← yaoShareEvaluatorSim (rippleAddCircuit k) F tw
-      (fun i => a2yInputEnc k i.val (xI i))
-      (fun i => (yaoSharePartyEquiv k K i.val).symm (yI i))
+      (fun i => a2yInputEnc k i.val (xI i)) yI
     return fun i => ⟨xI i, (v i).coins, (v i).received⟩
 
 private theorem eval_rippleAddCircuit_a2yInput (k : ℕ) (x : Fin 2 → ZMod (2 ^ k)) :
@@ -225,12 +196,10 @@ private theorem eval_rippleAddCircuit_a2yInput (k : ℕ) (x : Fin 2 → ZMod (2 
 private theorem eval_a2yFunctionality (k : ℕ) (K : Type) [Fintype K] [Nonempty K]
     (x : Fin 2 → ZMod (2 ^ k)) :
     ProbComp.eval (a2yFunctionality k K x) =
-      (ProbComp.eval (yaoShareFunctionality (rippleAddCircuit k) (fullInterpretation (k := 2))
-        (fun i => a2yInputEnc k i (x i)))).map fun y i => yaoSharePartyEquiv k K i (y i) := by
-  simp only [a2yFunctionality, yaoShareFunctionality, eval_rippleAddCircuit_a2yInput, pmf_norm,
-    ProbComp.eval_uniform]
-  relabel_uniform (yGarblerShareEquiv k K) with g
-  exact congrArg PMF.pure (funext fun i => by fin_cases i <;> rfl)
+      ProbComp.eval (yaoShareFunctionality (rippleAddCircuit k) (fullInterpretation (k := 2))
+        (fun i => a2yInputEnc k i (x i))) := by
+  simp only [a2yFunctionality, yaoShareFunctionality, eval_rippleAddCircuit_a2yInput]
+  rfl
 
 /-- Correctness of garbled-circuit `A2Y`: every execution of `a2yProtocol` on arithmetic share
 `a : AShare k` outputs a valid `YShare k K` encoding `(BitString.equivZModPow2 k).symm a.secret`. -/
@@ -242,13 +211,12 @@ theorem a2yProtocol_correct (k : ℕ) [AddCommGroup K] [Fintype K]
     (hres : res ∈ ((a2yProtocol k F tw).evalWith (batchOTWorld k (K × Bool))
       (Fin.cases a.share0 (fun _ => a.share1))).support) :
     (⟨res.2 0, res.2 1⟩ : YShare k K).Valid ((BitString.equivZModPow2 k).symm a.secret) := by
-  rw [a2yProtocol, Protocol.evalWith_mapOutput, evalWith_mapInput, PMF.map_comp,
-    PMF.mem_support_map_iff] at hres
+  rw [a2yProtocol, evalWith_mapInput, PMF.mem_support_map_iff] at hres
   obtain ⟨r, hr, rfl⟩ := hres
   have hout := yaoShare_output_of_mem_support (rippleAddCircuit k) (fullInterpretation (k := 2))
     F tw _ hr
   intro j
-  change r.2 1 j = YGarblerShare.label ⟨(r.2 0).key, (r.2 0).perm⟩ j _
+  change r.2 1 j = (r.2 0).label j _
   rw [hout, eval_rippleAddCircuit_a2yInput]
   rfl
 
@@ -267,14 +235,11 @@ theorem idealJoint_a2y_garbler (k : ℕ) [AddCommGroup K] [Fintype K]
         (⟨x i.val, (res.1 i).coins, (res.1 i).received⟩ :
           PartyView (fun _ => ZMod (2 ^ k)) (YaoCoins (rippleAddCircuit k) K)
             (yaoShareSchedule (rippleAddCircuit k) K) i),
-      fun i => yaoSharePartyEquiv k K i (res.2 i)))
+      res.2))
     (idealJoint_yaoShare_garbler (rippleAddCircuit k) (injective_outputs_rippleAddCircuit k)
       (fullInterpretation (k := 2)) F tw (fun i => a2yInputEnc k i (x i)))
-  rw [a2yProtocol, Protocol.realJoint_mapOutput, realJoint_mapInput, PMF.map_comp]
-  dsimp only [Function.comp_def]
-  rw [← h]
-  simp only [idealJoint, a2yGarblerSim, pmf_norm, eval_a2yFunctionality, Finset.restrict_def,
-    Equiv.symm_apply_apply]
+  rw [a2yProtocol, realJoint_mapInput, ← h]
+  simp only [idealJoint, a2yGarblerSim, pmf_norm, eval_a2yFunctionality, Finset.restrict_def]
 
 /-- Corrupted garbler advantage is zero against every distinguisher in `a2yProtocol`. -/
 theorem semiHonestAdvantage_a2y_garbler (k : ℕ) [AddCommGroup K] [Fintype K]
@@ -323,19 +288,6 @@ the garbler's Boolean share `y₀` and delegates to `a2yGarblerSim`. -/
         (fun h => ⟨gKey, yI ⟨0, h⟩⟩)
         (fun j h => absurd (Finset.mem_singleton.mp h) (Fin.succ_ne_zero j))
         i.val i.property
-
-/-- Semi-honest evaluator simulator for `a2bProtocol`: samples fresh uniform active output keys
-paired with the evaluator's output colour bits `y₁` and delegates to `a2yEvaluatorSim`. -/
-@[expose] noncomputable def a2bEvaluatorSim (k : ℕ) [AddCommGroup K] [Fintype K]
-    (F : K → T → K × Bool) (tw : Slot (rippleAddCircuit k).topology → T) :
-    CoalitionSimulator (yaoShareSchedule (rippleAddCircuit k) K) (fun _ => ZMod (2 ^ k))
-      (YaoCoins (rippleAddCircuit k) K) (fun _ => BitString k) {1} :=
-  fun xI yI => do
-    let actKey ← ProbComp.uniform (Fin k → K)
-    a2yEvaluatorSim k F tw xI fun i =>
-      Fin.cases (motive := fun j => j ∈ ({1} : Finset (Fin 2)) → YaoPartyType k K j)
-        (fun h => absurd (Finset.mem_singleton.mp h) (by decide))
-        (fun j h l => (actKey l, yI ⟨j.succ, h⟩ l)) i.val i.property
 
 /-- Correctness of garbled-circuit `A2B`: every execution of `a2bProtocol` on arithmetic share
 `a : AShare k` outputs Boolean shares summing (XORing) to
@@ -471,20 +423,6 @@ garbler coins for `y2aAdderCircuit k`, and constructs `P₀`'s view (receiving n
     let gv := garblerView (y2aAdderCircuit k)
       (Fin.append g.perm ((BitString.equivZModPow2 k).symm r)) c
     return singletonView ⟨g, (r, c), gv.received⟩
-
-/-- Semi-honest evaluator simulator for `y2aGarbledProtocol`: runs `Garbling.simulate` on
-`(BitString.equivZModPow2 k).symm y₁` and packages `P₁`'s view via `evaluatorView`. -/
-@[expose] noncomputable def y2aGarbledEvaluatorSim (k : ℕ) [AddCommGroup K] [Fintype K]
-    (F : K → T → K × Bool) (tw : Slot (y2aAdderCircuit k).topology → T) :
-    CoalitionSimulator (yaoSchedule (y2aAdderCircuit k) K) (YaoPartyType k K)
-      (TwoPartyCoins (ZMod (2 ^ k) × GarblerCoins (y2aAdderCircuit k) K))
-      (fun _ => ZMod (2 ^ k)) {1} :=
-  fun xI yI => do
-    let act := xI ⟨1, Finset.mem_singleton_self 1⟩
-    let V ← Garbling.simulate (y2aAdderCircuit k).topology F tw
-      ((BitString.equivZModPow2 k).symm (yI ⟨1, Finset.mem_singleton_self 1⟩))
-    let ev := evaluatorView (y2aAdderCircuit k) (fun j => (act j).2) V
-    return singletonView ⟨act, (), ev.received⟩
 
 private theorem eval_y2aAdderCircuit_in {k : ℕ} {K : Type}
     (x : (i : Fin 2) → YaoPartyType k K i) (r : ZMod (2 ^ k)) :
