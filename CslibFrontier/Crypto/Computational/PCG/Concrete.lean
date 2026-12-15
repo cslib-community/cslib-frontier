@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Abdulrahman Diaa, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Abdulrahman Diaa, Phillipp Schoppmann
 -/
 
 module
@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Crypto.Computational.PCG
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 import CslibFrontier.Crypto.Negligible.InversePolynomial
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.RealizePPT
 
@@ -40,7 +38,9 @@ exact `= 1` degenerate-PCG refutation witnesses complementing Definitions 10–1
   concrete `WithinDistinguisherControl` bounds.
 * `Cslib.Crypto.PCG.trivial_secureAt_of_controlWithin`: finite-control `PCG.trivial` reduction
   with adversary- and correlation-independent `prepareControlProfile` overheads.
-* `Cslib.Crypto.advantage_emptyPCG_realCorrelation_eq_one`,
+* `Cslib.Crypto.isPPT_emptyPairDist`,
+  `Cslib.Crypto.exists_withinDistinguisherControl_emptyPairDist`,
+  `Cslib.Crypto.advantage_emptyPCG_realCorrelation_eq_one`,
   `Cslib.Crypto.advantage_emptyPCG_realView_false_eq_one`,
   `Cslib.Crypto.advantage_emptyPCG_realView_true_eq_one`,
   `Cslib.Crypto.not_indistinguishableWithin_emptyPCG_correct_of_lt_one`,

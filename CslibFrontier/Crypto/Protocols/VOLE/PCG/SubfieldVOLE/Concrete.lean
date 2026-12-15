@@ -9,12 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Crypto.Protocols.VOLE.PCG.SubfieldVOLE
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
@@ -58,7 +56,7 @@ assumption uses regular weight-`t` noise (Remark 9) rather than `HW_t`.
   `Cslib.Crypto.Protocols.VOLE.not_subfieldVOLEPCG_secureAt_true_of_zeroCol`: uniform PPT /
   finite-control certificates, exact `1 / 2` advantage, concrete `< 1 / 2` refutations over
   arbitrary resource predicates, and asymptotic failure of `subfieldVOLEPCG.SecureAt true` on any
-  zero-column regular code.
+  zero-column regular code (with `0 < C.length n`).
 
 ## References
 
@@ -71,7 +69,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.VOLE
 
-open Cslib.Crypto Cslib.Crypto.Protocols.MPC Probability Probability.ControlTime
+open Cslib.Crypto Probability Probability.ControlTime
 open Turing.MultiTapeTM
 open scoped NNReal
 
@@ -391,7 +389,8 @@ theorem not_indistinguishableWithin_subfieldVOLEPCG_true_zeroCol_of_lt_half
         hlt)
 
 /-- Asymptotic non-vacuity refutation: `subfieldVOLEPCG` fails `PCG.SecureAt true` on any
-efficient regular code whose in-domain columns frequently vanish at coordinate `0`. -/
+efficient regular code whose in-domain columns frequently vanish at coordinate `0` (with
+`0 < C.length n`). -/
 theorem not_subfieldVOLEPCG_secureAt_true_of_zeroCol {generator : List Bool → List Bool}
     (hgen : ComputableInPolyTime generator encBits encBits) {C : RegularCode}
     (hC : C.IsEfficient) (hblockLen : PolynomiallyBounded fun n => 2 ^ C.blockDepth n)
