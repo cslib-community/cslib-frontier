@@ -12,9 +12,6 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.Basic
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Training
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.SequenceLearner
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -363,10 +360,7 @@ theorem isPPT_sequenceBoostingPredictor {evaluate : List Bool → List Bool → 
     IsPPT encBool (sequenceBoostingPredictor evaluate source base count c d width inverseGap
       params) := by
   unfold IsPPT sequenceBoostingPredictor
-  exact SequenceLearner.isPPTOn_predict c d hevaluate (hsource.preprocess (.fst encUnary encBits))
-    (hbase.comp (.fst encUnary encBits)) (.snd encUnary encBits)
-    (hcount.comp (.fst encUnary encBits)) (hwidth.comp (.fst encUnary encBits))
-    (hgap.comp (.fst encUnary encBits)) (hparams.comp (.fst encUnary encBits))
+  fun_prop
 
 /-- Finite-control `ControlProfile` witness for `sequenceBoostingPredictor`. -/
 theorem exists_withinDistinguisherControl_sequenceBoostingPredictor
