@@ -2803,6 +2803,7 @@ public import CslibFrontier.Foundations.Probability.Cauchy
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredDependency
 public import CslibFrontier.Computability.Circuit.Arithmetic.ModularEvaluation
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList.BinomialProduct
+public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.ChainCode
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveRepair
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Concrete
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.Theorem

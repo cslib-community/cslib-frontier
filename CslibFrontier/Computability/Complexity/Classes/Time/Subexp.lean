@@ -78,7 +78,7 @@ private theorem mul_two_pow_le (k e : ℕ) : k * 2 ^ e ≤ 2 ^ (e + k) := calc
   k * 2 ^ e ≤ 2 ^ k * 2 ^ e := Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le
   _ = 2 ^ (e + k) := by rw [← pow_add, add_comm]
 
-private theorem eventually_mul_ceil_rpow_add_le_ceil_rpow
+theorem eventually_mul_ceil_rpow_add_le_ceil_rpow
     {α ε : ℝ} (hαε : α < ε) (hε : 0 < ε) (M K : ℕ) :
     ∀ᶠ n : ℕ in atTop, M * ⌈(n : ℝ) ^ α⌉₊ + K ≤ ⌈(n : ℝ) ^ ε⌉₊ := by
   filter_upwards [tendsto_natCast_atTop_atTop.eventually

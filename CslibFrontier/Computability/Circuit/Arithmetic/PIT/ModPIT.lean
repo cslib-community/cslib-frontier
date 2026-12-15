@@ -10,10 +10,12 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.IntPIT
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Classes.RP
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.Check
 import CslibFrontier.Computability.Circuit.Arithmetic.PIT.CoRP
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.RP.Reduction
+import CslibFrontier.Computability.Complexity.Classes.TruncatedVerifier
 import CslibFrontier.Computability.Complexity.Problems.Primes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
@@ -29,9 +31,10 @@ This module defines encoded *large-prime modular polynomial identity testing*
 `encModPIT '' ModPIT` lie in `coRP` ([Schwartz1980], [Zippel1979], [AKS2004],
 [KabanetsImpagliazzo2004]).
 
-An instance is a pair `(p, ⟨n, c⟩)` of a modulus `p : ℕ` (encoded in binary by `encNat`) and a
-single-output division-free integer arithmetic circuit `c` on `n` inputs (encoded by
-`encIntArithCircuit 1`). It belongs to `ModPIT` when:
+An instance is a `ModPITInstance` pairing a modulus `p : ℕ` (encoded in binary by `encNat`) with
+a single-output division-free integer arithmetic circuit `c` on `n` inputs (encoded by
+`encIntArithCircuit 1`), via `encModPIT` (whose encoded words match
+`encProd encNat (encIntArithCircuit 1)` unchanged). It belongs to `ModPIT` when:
 
 1. `p` is prime (`p.Prime`),
 2. `2 ^ (c.size + 1) ≤ p` (the large-prime threshold), and
@@ -54,7 +57,7 @@ and no repetition or field-extension arithmetic:
 
 On every member of `ModPIT`, every random string yields residue `0` and is rejected. On a
 non-member passing the prime and size checks, Schwartz–Zippel
-(`MvPolynomial.card_filter_eval_eq_zero_piFinset_mul_card_le`) shows that at most half of the grid
+(`MvPolynomial.card_le_two_mul_card_filter_eval_ne_zero`) shows that at most half of the grid
 points are zeros, so at least half of all random strings are accepted.
 
 **Scope note.** `ModPIT` is distinct from `IntPIT` (for instance, the constant-`5` circuit lies in
@@ -65,20 +68,19 @@ claimed here. This module does not import any `Circuit/Arithmetic/Separation/*` 
 
 ## Main definitions
 
-* `Cslib.Circuits.Arithmetic.encModPIT`: binary encoding of `(p, ⟨n, c⟩)` pairs for `ModPIT`.
+* `Cslib.Circuits.Arithmetic.ModPITInstance`: modular identity-testing instance pairing `modulus`
+  and `circuit`.
+* `Cslib.Circuits.Arithmetic.encModPIT`: binary encoding of `ModPITInstance`.
 * `Cslib.Circuits.Arithmetic.ModPIT`: large-prime modular polynomial identity testing over `ZMod p`.
 
 ## Main results
 
 * `Cslib.Circuits.Arithmetic.mem_ModPIT`: unfolding membership in `ModPIT`.
 * `Cslib.Circuits.Arithmetic.mem_ModPIT_iff_forall_eval_zero`: for a prime `p ≥ 2 ^ (c.size + 1)`,
-  `(p, ⟨n, c⟩) ∈ ModPIT` iff `c` evaluates to `0` modulo `p` at every integer point.
+  `{ modulus := p, circuit := ⟨n, c⟩ } ∈ ModPIT` iff `c` evaluates to `0` modulo `p` at every
+  integer point.
 * `Cslib.Circuits.Arithmetic.ModPIT_mem_coRP`: `ModPIT ∈ coRP encModPIT`.
 * `Cslib.Circuits.Arithmetic.image_ModPIT_mem_coRP`: `encModPIT '' ModPIT ∈ coRP encBits`.
-* `Cslib.Circuits.Arithmetic.polyTimeReducible_ModPIT_image`: `ModPIT` reduces in polynomial time
-  to its raw bit-string image `encModPIT '' ModPIT`.
-* `Cslib.Circuits.Arithmetic.ModPIT_mem_P_of_coRP_subset_P`: `coRP encBits ⊆ P encBits` implies
-  `ModPIT ∈ P encModPIT`.
 
 ## References
 
@@ -96,41 +98,41 @@ namespace Cslib.Circuits.Arithmetic
 
 open Cslib.Circuits Cslib.Complexity MvPolynomial Turing.MultiTapeTM ComputableInPolyTime
 
-/-- Binary encoding of a modular identity-testing instance `(p, ⟨n, c⟩)`: the modulus `p` in binary
-(`encNat`), framed before the single-output integer arithmetic circuit (`encIntArithCircuit 1`). -/
-abbrev encModPIT : (ℕ × (Σ n, Circuit (arithSignature ℤ) n 1)) ↪ List Bool :=
-  encProd encNat (encIntArithCircuit 1)
+/-- An instance of large-prime modular polynomial identity testing (`ModPIT`), pairing a modulus
+`modulus : ℕ` with a single-output division-free integer arithmetic circuit `circuit`. -/
+@[ext] public structure ModPITInstance where
+  /-- The candidate prime modulus. -/
+  modulus : ℕ
+  /-- The input arity and single-output integer arithmetic circuit. -/
+  circuit : Σ n, Circuit (arithSignature ℤ) n 1
 
-/-- **Large-prime modular polynomial identity testing (`ModPIT`)**: pairs `(p, ⟨n, c⟩)` where `p`
-is prime, `2 ^ (c.size + 1) ≤ p`, and the formal output polynomial of the division-free integer
-circuit `c` reduces to `0` in `MvPolynomial (Fin n) (ZMod p)`. The threshold `2 ^ (c.size + 1) ≤ p`
-is part of the language so that Schwartz–Zippel samples directly in `ZMod p` without passing to a
-field extension. -/
-@[expose] def ModPIT : Set (ℕ × (Σ n, Circuit (arithSignature ℤ) n 1)) :=
-  {q | match q with
-    | (p, ⟨_, c⟩) =>
-      p.Prime ∧ 2 ^ (c.size + 1) ≤ p ∧
-        MvPolynomial.map (Int.castRingHom (ZMod p)) (c.polynomial 0) = 0}
+/-- Binary encoding of a `ModPITInstance`: `modulus` in binary (`encNat`), framed before `circuit`
+(`encIntArithCircuit 1`). Its encoded words match `encProd encNat (encIntArithCircuit 1)`
+unchanged. -/
+enc_structure encModPIT : ModPITInstance where
+  modulus : encNat,
+  circuit : (encIntArithCircuit 1)
+
+private theorem encModPIT_eq (x : ModPITInstance) :
+    encModPIT x = encProd encNat (encIntArithCircuit 1) (x.modulus, x.circuit) :=
+  rfl
+
+/-- **Large-prime modular polynomial identity testing (`ModPIT`)**: instances whose modulus
+`q.modulus` is prime and satisfies `2 ^ (q.circuit.2.size + 1) ≤ q.modulus`, and whose formal
+output polynomial reduces to `0` in `MvPolynomial (Fin q.circuit.1) (ZMod q.modulus)`. The
+threshold `2 ^ (c.size + 1) ≤ p` is part of the language so that Schwartz–Zippel samples directly
+in `ZMod p` without passing to a field extension. -/
+@[expose] def ModPIT : Set ModPITInstance :=
+  {q | q.modulus.Prime ∧ 2 ^ (q.circuit.2.size + 1) ≤ q.modulus ∧
+    MvPolynomial.map (Int.castRingHom (ZMod q.modulus)) (q.circuit.2.polynomial 0) = 0}
 
 /-- Membership in `ModPIT` unpacks to primality of `p`, the threshold `2 ^ (c.size + 1) ≤ p`, and
 vanishing of `c.polynomial 0` after mapping coefficients to `ZMod p`. -/
 @[simp] theorem mem_ModPIT (p : ℕ) {n : ℕ} (c : Circuit (arithSignature ℤ) n 1) :
-    (p, (⟨n, c⟩ : Σ m, Circuit (arithSignature ℤ) m 1)) ∈ ModPIT ↔
+    ({ modulus := p, circuit := ⟨n, c⟩ } : ModPITInstance) ∈ ModPIT ↔
       p.Prime ∧ 2 ^ (c.size + 1) ≤ p ∧
         MvPolynomial.map (Int.castRingHom (ZMod p)) (c.polynomial 0) = 0 :=
   Iff.rfl
-
-/-- Reducing an integer circuit's output at `x` modulo `p` equals evaluating its reduced polynomial
-at the reduced input vector. -/
-private theorem intCast_eval_eq_eval_map (p : ℕ) {n : ℕ} (c : Circuit (arithSignature ℤ) n 1)
-    (x : Fin n → ℤ) :
-    ((c.eval (arithInterpretation ℤ) x 0 : ℤ) : ZMod p) =
-      MvPolynomial.eval (fun i => (x i : ZMod p))
-        (MvPolynomial.map (Int.castRingHom (ZMod p)) (c.polynomial 0)) := by
-  rw [← Circuit.eval_polynomial, MvPolynomial.eval_map]
-  change Int.castRingHom (ZMod p) (MvPolynomial.eval₂ (RingHom.id ℤ) x (c.polynomial 0)) = _
-  rw [MvPolynomial.hom_eval₂, RingHom.comp_id]
-  rfl
 
 /-- The reduced output polynomial of an integer circuit of `s` gates has total degree at most
 `2 ^ s`. -/
@@ -141,11 +143,11 @@ private theorem totalDegree_map_polynomial_le (p : ℕ) {n : ℕ}
   simpa only [Circuit.size_mapOp] using
     (c.mapOp (ArithOp.map (Int.castRingHom (ZMod p)))).totalDegree_polynomial_le_two_pow 0
 
-/-- For a prime `p` with `2 ^ (c.size + 1) ≤ p`, the pair `(p, ⟨n, c⟩)` lies in `ModPIT` if and
-only if `c` evaluates to `0` modulo `p` at every integer input vector. -/
+/-- For a prime `p` with `2 ^ (c.size + 1) ≤ p`, `{ modulus := p, circuit := ⟨n, c⟩ }` lies in
+`ModPIT` if and only if `c` evaluates to `0` modulo `p` at every integer input vector. -/
 theorem mem_ModPIT_iff_forall_eval_zero {p n : ℕ} (hp : p.Prime)
     (c : Circuit (arithSignature ℤ) n 1) (hs : 2 ^ (c.size + 1) ≤ p) :
-    (p, (⟨n, c⟩ : Σ m, Circuit (arithSignature ℤ) m 1)) ∈ ModPIT ↔
+    ({ modulus := p, circuit := ⟨n, c⟩ } : ModPITInstance) ∈ ModPIT ↔
       ∀ x : Fin n → ℤ, ((c.eval (arithInterpretation ℤ) x 0 : ℤ) : ZMod p) = 0 := by
   have hfact : Fact p.Prime := ⟨hp⟩
   rw [mem_ModPIT, and_iff_right hp, and_iff_right hs]
@@ -170,8 +172,8 @@ theorem mem_ModPIT_iff_forall_eval_zero {p n : ℕ} (hp : p.Prime)
 whenever `p` fails primality or `2 ^ (c.size + 1) ≤ p`, and otherwise samples `n` blocks of
 `c.size + 1` bits and accepts when `c` evaluates to a nonzero residue modulo `p`. -/
 private def modPITVerifier (isPrime : ℕ → Bool) :
-    (ℕ × (Σ n, Circuit (arithSignature ℤ) n 1)) × List Bool → Bool
-  | ((p, ⟨n, c⟩), r) =>
+    ModPITInstance × List Bool → Bool
+  | ({ modulus := p, circuit := ⟨n, c⟩ }, r) =>
     let w := c.code.1.length + 1
     !(isPrime p && decide (2 ^ w ≤ p)) ||
       decide (1 ≤ (intModularOutputs p ((BitString.listRows n w r).map ofBits) c.code).headD 0)
@@ -180,18 +182,16 @@ private theorem computableInPolyTime_modPITVerifier {isPrime : ℕ → Bool}
     (hPrime : ComputableInPolyTime isPrime encNat encBool) :
     ComputableInPolyTime (modPITVerifier isPrime) (encProd encModPIT encBits) encBool := by
   let encIn := encProd encModPIT encBits
-  have hinst : ComputableInPolyTime Prod.fst encIn encModPIT := .fst _ _
-  have hcoins : ComputableInPolyTime Prod.snd encIn encBits := .snd _ _
-  have hp := hinst.fst'
+  have hp : ComputableInPolyTime (fun x : ModPITInstance × List Bool => x.1.modulus)
+      encIn encNat := by polytime
   have hview := (Circuit.computableInPolyTime_arity_code (σ := arithSignature ℤ)
-    (ArithOp.encoding encIntBin) 1).comp hinst.snd'
-  have hn := hview.fst'
-  have hcode := hview.snd'
-  have hw := unary_add' (length_list' hcode.fst') (.const 1)
+    (ArithOp.encoding encIntBin) 1).comp (by polytime :
+      ComputableInPolyTime (fun x : ModPITInstance × List Bool => x.1.circuit) encIn _)
+  have hw := unary_add' (length_list' hview.snd'.fst') (.const 1)
   have hguard := bool_and' (hPrime.comp hp) (binary_le' (binary_pow' (.const 2) hw) hp)
-  have hxs := (ComputableInPolyTime.map bitsToNat).comp (bitsRowsWithInput hn hw hcoins)
+  have hxs := (ComputableInPolyTime.map bitsToNat).comp (bitsRowsWithInput hview.fst' hw (.snd _ _))
   have hout := listHeadDWithInput
-    (computableInPolyTime_intModularOutputs.comp (hp.prod (hxs.prod hcode))) (.const 0)
+    (computableInPolyTime_intModularOutputs.comp (hp.prod (hxs.prod hview.snd'))) (.const 0)
   exact (bool_or' (bool_not.comp hguard) (binary_le' (.const 1) hout)).of_enc_eq
     fun ⟨⟨_, ⟨_, _⟩⟩, _⟩ => rfl
 
@@ -204,7 +204,7 @@ polynomial of `c` is nonzero at the sampled grid point. -/
 private theorem modPITVerifier_eq_true_iff {isPrime : ℕ → Bool}
     {p n : ℕ} (hp : p.Prime) (hpt : isPrime p = true) (c : Circuit (arithSignature ℤ) n 1)
     (hs : 2 ^ (c.size + 1) ≤ p) (r : List Bool) :
-    modPITVerifier isPrime ((p, ⟨n, c⟩), r) = true ↔
+    modPITVerifier isPrime ({ modulus := p, circuit := ⟨n, c⟩ }, r) = true ↔
       MvPolynomial.eval (fun i => ((sampleCoord n (c.size + 1) r i).val : ZMod p))
         (MvPolynomial.map (Int.castRingHom (ZMod p)) (c.polynomial 0)) ≠ 0 := by
   have hne0 : NeZero p := ⟨hp.ne_zero⟩
@@ -234,52 +234,17 @@ private theorem two_pow_le_two_mul_card_nonzeros {p n s : ℕ} (hp : p.Prime)
       MvPolynomial.eval (fun i => ((sampleCoord n (s + 1) (List.ofFn u) i).val : ZMod p))
         P ≠ 0).card := by
   have hfact : Fact p.Prime := ⟨hp⟩
-  set w := s + 1
-  let S : Finset (ZMod p) := (Finset.range (2 ^ w)).image (Nat.cast : ℕ → ZMod p)
-  have hcast_inj : Set.InjOn (Nat.cast : ℕ → ZMod p) (Finset.range (2 ^ w)) := by
-    intro a ha b hb hab
-    have ha' : a < p := (Finset.mem_range.mp ha).trans_le hs
-    have hb' : b < p := (Finset.mem_range.mp hb).trans_le hs
-    simpa only [ZMod.val_natCast_of_lt ha', ZMod.val_natCast_of_lt hb'] using congrArg ZMod.val hab
-  have hScard : S.card = 2 ^ w := by
-    rw [Finset.card_image_of_injOn hcast_inj, Finset.card_range]
-  have hsz := MvPolynomial.card_filter_eval_eq_zero_piFinset_mul_card_le hP hdeg S
-  rw [hScard] at hsz
-  let ex : BitString (n * w) ≃ (Fin n → Fin (2 ^ w)) :=
-    BitString.blocksEquiv.trans (Equiv.piCongrRight fun _ => BitString.equivFin w)
-  let emb : BitString (n * w) → Fin n → ZMod p := fun u i => ((ex u i).val : ZMod p)
-  have hemb (u : BitString (n * w)) :
-      (fun i => ((sampleCoord n w (List.ofFn u) i).val : ZMod p)) = emb u := by
-    funext i
-    simp [sampleCoord, emb, ex, BitString.ofList_ofFn]
-  simp_rw [hemb]
-  have hzero : (Finset.univ.filter fun u : BitString (n * w) =>
-      MvPolynomial.eval (emb u) P = 0).card ≤
-      ((Fintype.piFinset fun _ : Fin n => S).filter fun f =>
-        MvPolynomial.eval f P = 0).card := by
-    refine Finset.card_le_card_of_injOn emb (fun u hu => ?_) (fun u _ v _ huv => ?_)
-    · simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and,
-        Fintype.mem_piFinset, S, Finset.mem_image, Finset.mem_range] at hu ⊢
-      exact ⟨fun i => ⟨(ex u i).val, (ex u i).isLt, rfl⟩, hu⟩
-    · refine ex.injective (funext fun i => Fin.ext ?_)
-      exact hcast_inj (Finset.mem_range.mpr (ex u i).isLt)
-        (Finset.mem_range.mpr (ex v i).isLt) (congrFun huv i)
-  have htot : (Finset.univ.filter fun u : BitString (n * w) =>
-        MvPolynomial.eval (emb u) P = 0).card +
-      (Finset.univ.filter fun u : BitString (n * w) =>
-        MvPolynomial.eval (emb u) P ≠ 0).card = 2 ^ (n * w) := by
-    rw [Finset.card_filter_add_card_filter_not]
-    simp [BitString]
-  have hpow : (2 ^ w) ^ n = 2 ^ (n * w) := by rw [← pow_mul, mul_comm]
-  have hw2 : 2 ^ w = 2 * 2 ^ s := by rw [show w = s + 1 from rfl, pow_succ']
-  have hmul : 2 ^ s * (2 * (Finset.univ.filter fun u : BitString (n * w) =>
-      MvPolynomial.eval (emb u) P = 0).card) ≤ 2 ^ s * 2 ^ (n * w) := by
-    calc 2 ^ s * (2 * _) = _ * 2 ^ w := by rw [hw2]; ring
-      _ ≤ _ * 2 ^ w := Nat.mul_le_mul_right _ hzero
-      _ ≤ 2 ^ s * (2 ^ w) ^ n := hsz
-      _ = 2 ^ s * 2 ^ (n * w) := by rw [hpow]
-  have h2z := Nat.le_of_mul_le_mul_left hmul (Nat.two_pow_pos s)
-  omega
+  let g : Fin (2 ^ (s + 1)) → ZMod p := fun a => (a.val : ZMod p)
+  have hg : Function.Injective g := fun a b hab => Fin.ext <| by
+    simpa only [g, ZMod.val_natCast_of_lt (a.isLt.trans_le hs),
+      ZMod.val_natCast_of_lt (b.isLt.trans_le hs)] using congrArg ZMod.val hab
+  have hsz := MvPolynomial.card_le_two_mul_card_filter_eval_ne_zero hP hg
+    (by rw [Fintype.card_fin, pow_succ']; omega)
+  rw [Fintype.card_fin, ← pow_mul, mul_comm (s + 1) n] at hsz
+  let ex : BitString (n * (s + 1)) ≃ (Fin n → Fin (2 ^ (s + 1))) :=
+    BitString.blocksEquiv.trans (Equiv.piCongrRight fun _ => BitString.equivFin (s + 1))
+  refine hsz.trans_eq (congrArg (2 * ·) (Finset.card_equiv ex.symm fun v => ?_))
+  simp [sampleCoord, g, ex, BitString.ofList_ofFn]
 
 /-- Coin-length bound for `modPITVerifier`: `L * (L + 1)` bits on an encoded instance of length
 `L`. -/
@@ -288,11 +253,11 @@ private noncomputable def modPITCoinPoly : Polynomial ℕ :=
 
 private theorem modPITVerifier_acceptCount_ge {isPrime : ℕ → Bool}
     (hPrime : ∀ m, m.Prime ↔ isPrime m = true)
-    {q : ℕ × (Σ n, Circuit (arithSignature ℤ) n 1)} (hq : q ∉ ModPIT) :
+    {q : ModPITInstance} (hq : q ∉ ModPIT) :
     2 ^ modPITCoinPoly.eval (encModPIT q).length ≤
       2 * acceptCount (modPITVerifier isPrime) q (modPITCoinPoly.eval (encModPIT q).length) := by
   rcases q with ⟨p, ⟨n, c⟩⟩
-  set L := (encModPIT (p, ⟨n, c⟩)).length
+  set L := (encModPIT { modulus := p, circuit := ⟨n, c⟩ }).length
   set M := modPITCoinPoly.eval L
   by_cases hok : p.Prime ∧ 2 ^ (c.size + 1) ≤ p
   · obtain ⟨hp, hs⟩ := hok
@@ -300,46 +265,38 @@ private theorem modPITVerifier_acceptCount_ge {isPrime : ℕ → Bool}
       fun h0 => hq ⟨hp, hs, h0⟩
     set w := c.size + 1
     have hcL : (encIntArithCircuit 1 ⟨n, c⟩).length ≤ L := by
-      dsimp only [L, encModPIT]; enc_len
-    have hn : n ≤ L :=
-      (Circuit.le_length_encCircuit (σ := arithSignature ℤ) (ArithOp.encoding encIntBin)
-        (⟨n, c⟩ : Σ m, Circuit (arithSignature ℤ) m 1)).trans hcL
-    have hsL : c.size ≤ L :=
-      (Circuit.size_le_length_encCircuit (σ := arithSignature ℤ) (ArithOp.encoding encIntBin)
-        (⟨n, c⟩ : Σ m, Circuit (arithSignature ℤ) m 1)).trans hcL
+      dsimp only [L]; rw [encModPIT_eq]; enc_len
     have hk : n * w ≤ M := by
       have hM : M = L * (L + 1) := by simp [M, modPITCoinPoly]
       rw [hM]
-      exact Nat.mul_le_mul hn (Nat.add_le_add_right hsL 1)
+      exact Nat.mul_le_mul
+        ((Circuit.le_length_encCircuit (σ := arithSignature ℤ) (ArithOp.encoding encIntBin)
+          (⟨n, c⟩ : Σ m, Circuit (arithSignature ℤ) m 1)).trans hcL)
+        (Nat.add_le_add_right ((Circuit.size_le_length_encCircuit (σ := arithSignature ℤ)
+          (ArithOp.encoding encIntBin) (⟨n, c⟩ : Σ m, Circuit (arithSignature ℤ) m 1)).trans hcL)
+          1)
     have htake (r : List Bool) :
-        modPITVerifier isPrime ((p, ⟨n, c⟩), r.take (n * w)) =
-          modPITVerifier isPrime ((p, ⟨n, c⟩), r) := by
-      unfold modPITVerifier
-      dsimp only
+        modPITVerifier isPrime ({ modulus := p, circuit := ⟨n, c⟩ }, r.take (n * w)) =
+          modPITVerifier isPrime ({ modulus := p, circuit := ⟨n, c⟩ }, r) := by
+      unfold modPITVerifier; dsimp only
       rw [Circuit.length_code_fst, show c.size + 1 = w from rfl, BitString.listRows_eq_ofFn,
         BitString.listRows_eq_ofFn, BitString.ofList_take]
-    have hacc : acceptCount (modPITVerifier isPrime) (p, ⟨n, c⟩) M =
-        2 ^ (M - n * w) * (Finset.univ.filter fun u : BitString (n * w) =>
-          modPITVerifier isPrime ((p, ⟨n, c⟩), List.ofFn u) = true).card := by
-      unfold acceptCount
-      rw [← BitString.card_filter_take hk fun s =>
-        modPITVerifier isPrime ((p, ⟨n, c⟩), s) = true]
-      exact congrArg Finset.card (Finset.filter_congr fun r _ => by rw [htake])
-    have hcore := two_pow_le_two_mul_card_nonzeros hp hs hP (totalDegree_map_polynomial_le p c)
-    have hcard_eq : (Finset.univ.filter fun u : BitString (n * w) =>
-          modPITVerifier isPrime ((p, ⟨n, c⟩), List.ofFn u) = true).card =
-        (Finset.univ.filter fun u : BitString (n * w) =>
-          MvPolynomial.eval (fun i => ((sampleCoord n w (List.ofFn u) i).val : ZMod p))
-            (MvPolynomial.map (Int.castRingHom (ZMod p)) (c.polynomial 0)) ≠ 0).card :=
-      congrArg Finset.card (Finset.filter_congr fun u _ =>
-        modPITVerifier_eq_true_iff hp ((hPrime p).mp hp) c hs (List.ofFn u))
-    rw [hacc, hcard_eq, ← Nat.pow_sub_mul_pow 2 hk, mul_left_comm]
-    exact Nat.mul_le_mul_left _ hcore
+    have hcore : 2 ^ (n * w) ≤ 2 * (Finset.univ.filter fun u : BitString (n * w) =>
+        modPITVerifier isPrime ({ modulus := p, circuit := ⟨n, c⟩ }, List.ofFn u) = true).card := by
+      have hnz := two_pow_le_two_mul_card_nonzeros hp hs hP (totalDegree_map_polynomial_le p c)
+      rwa [Finset.filter_congr fun u _ =>
+        (modPITVerifier_eq_true_iff hp ((hPrime p).mp hp) c hs (List.ofFn u)).symm] at hnz
+    simpa only [one_mul, acceptCount, htake] using
+      BitString.mul_two_pow_le_mul_card_filter_take (c := 1) (d := 2) hk
+        (fun r => modPITVerifier isPrime ({ modulus := p, circuit := ⟨n, c⟩ }, r) = true)
+        (by simpa only [one_mul] using hcore)
   · have hfalse : (isPrime p && decide (2 ^ (c.size + 1) ≤ p)) = false := by
       rw [Bool.eq_false_iff, ne_eq, Bool.and_eq_true, decide_eq_true_eq, ← hPrime p]
       exact hok
-    have hacc : acceptCount (modPITVerifier isPrime) (p, ⟨n, c⟩) M = 2 ^ M := by
-      have hall (r : List Bool) : modPITVerifier isPrime ((p, ⟨n, c⟩), r) = true := by
+    have hacc : acceptCount (modPITVerifier isPrime)
+        { modulus := p, circuit := ⟨n, c⟩ } M = 2 ^ M := by
+      have hall (r : List Bool) :
+          modPITVerifier isPrime ({ modulus := p, circuit := ⟨n, c⟩ }, r) = true := by
         unfold modPITVerifier
         dsimp only
         rw [Circuit.length_code_fst, hfalse]
@@ -359,7 +316,8 @@ theorem ModPIT_mem_coRP : ModPIT ∈ coRP encModPIT := by
     computableInPolyTime_modPITVerifier hIsPrime,
     fun q => ⟨fun hq => modPITVerifier_acceptCount_ge hPrimeIff hq, fun hq r => ?_⟩⟩
   rcases q with ⟨p, ⟨n, c⟩⟩
-  have hmem : (p, (⟨n, c⟩ : Σ m, Circuit (arithSignature ℤ) m 1)) ∈ ModPIT := by simpa using hq
+  have hmem : ({ modulus := p, circuit := ⟨n, c⟩ } : ModPITInstance) ∈ ModPIT := by
+    simpa using hq
   obtain ⟨hp, hs, h0⟩ := hmem
   rw [← Bool.not_eq_true, modPITVerifier_eq_true_iff hp ((hPrimeIff p).mp hp) c hs, h0, map_zero,
     not_not]
@@ -368,8 +326,9 @@ theorem ModPIT_mem_coRP : ModPIT ∈ coRP encModPIT := by
 
 /-- A fixed non-member of `ModPIT` (modulus `0` is not prime), used as the fallback when decoding
 malformed bit strings. -/
-private def badModPIT : ℕ × (Σ n, Circuit (arithSignature ℤ) n 1) :=
-  (0, ⟨0, Circuit.oneGate (σ := arithSignature ℤ) (ArithOp.const 0) Fin.elim0⟩)
+private def badModPIT : ModPITInstance :=
+  { modulus := 0
+    circuit := ⟨0, Circuit.oneGate (σ := arithSignature ℤ) (ArithOp.const 0) Fin.elim0⟩ }
 
 private theorem badModPIT_notMem : badModPIT ∉ ModPIT :=
   fun h => Nat.not_prime_zero h.1
@@ -382,55 +341,78 @@ private def rawModPITDecoder :
 
 /-- Decode a canonical `encModPIT` word, returning `badModPIT` on any malformed word or invalid
 circuit code. -/
-private def decodeModPITOrBad (w : List Bool) : ℕ × (Σ n, Circuit (arithSignature ℤ) n 1) :=
+private def decodeModPITOrBad (w : List Bool) : ModPITInstance :=
   match rawModPITDecoder.decode w with
   | none => badModPIT
   | some (p, (n, code)) =>
     match Circuit.ofCode (σ := arithSignature ℤ) n 1 code with
-    | some c => (p, ⟨n, c⟩)
+    | some c => { modulus := p, circuit := ⟨n, c⟩ }
     | none => badModPIT
+
+private abbrev RawModPITTuple : Type :=
+  ℕ × (ℕ × (List (ArithOp ℤ × List ℕ) × List ℕ))
+
+private def badRawModPIT : RawModPITTuple :=
+  (0, (0, (Circuit.oneGate (σ := arithSignature ℤ) (n := 0) (ArithOp.const 0) Fin.elim0).code))
 
 private theorem computableInPolyTime_decodeModPITOrBad :
     ComputableInPolyTime decodeModPITOrBad encBits encModPIT := by
   let encRaw := encProd encNat (encProd encUnary encIntArithCode)
-  let badRaw : ℕ × (ℕ × (List (ArithOp ℤ × List ℕ) × List ℕ)) :=
-    (0, (0, (Circuit.oneGate (σ := arithSignature ℤ) (n := 0) (ArithOp.const 0) Fin.elim0).code))
-  have hraw : ComputableInPolyTime Prod.snd (encProd encBits encRaw) encRaw := .snd _ _
-  have hnc := hraw.snd'
-  have hok : ComputableInPolyTime
-      (fun x => decide ((Circuit.ofCode (σ := arithSignature ℤ)
-        (Prod.fst (Prod.snd x.2)) 1 (Prod.snd (Prod.snd x.2))).isSome = true))
-      (encProd encBits encRaw) encBool :=
-    (Arithmetic.computableInPolyTime_isSome_ofCode hnc.fst' (.const 1) hnc.snd').of_enc_eq
-      fun _ => by simp
-  have hstep : ComputableInPolyTime
-      (fun w => (rawModPITDecoder.decode w).elim badRaw fun r =>
-        if (Circuit.ofCode (σ := arithSignature ℤ)
-            (Prod.fst (Prod.snd r)) 1 (Prod.snd (Prod.snd r))).isSome = true
-        then r else badRaw)
-      encBits (encProd encNat (encProd encUnary encIntArithCode)) :=
-    rawModPITDecoder.computable.optionElimWithInput (.const badRaw)
-      (ComputableInPolyTime.ite_decide hok hraw (.const badRaw))
+  let decodeRaw (w : List Bool) : RawModPITTuple :=
+    let r := (rawModPITDecoder.decode w).getD badRawModPIT
+    if (Circuit.ofCode (σ := arithSignature ℤ) r.2.1 1 r.2.2).isSome then r else badRawModPIT
+  have hget :
+      ComputableInPolyTime (fun w => (rawModPITDecoder.decode w).getD badRawModPIT)
+        encBits encRaw :=
+    optionGetDWithInput rawModPITDecoder.computable (.const badRawModPIT)
+  have _ :
+      ComputableInPolyTime
+        (fun w => (Circuit.ofCode (σ := arithSignature ℤ)
+          ((rawModPITDecoder.decode w).getD badRawModPIT).2.1 1
+          ((rawModPITDecoder.decode w).getD badRawModPIT).2.2).isSome)
+        encBits encBool :=
+    (computableInPolyTime_isSome_ofCode (eF := encIntBin)
+      (n := fun r : RawModPITTuple => r.2.1)
+      (m := fun _ => 1)
+      (code := fun r : RawModPITTuple => r.2.2)
+      (by polytime) (by polytime) (by polytime)).comp hget
+  have hstep : ComputableInPolyTime decodeRaw encBits encRaw := by polytime [decodeRaw]
   refine hstep.of_enc_eq fun w => ?_
+  rw [encModPIT_eq]
   cases hd : rawModPITDecoder.decode w with
   | none =>
-    simp [decodeModPITOrBad, hd, badModPIT, badRaw, encModPIT, Circuit.encCircuit_apply]
+    have hdec : decodeRaw w = badRawModPIT := by
+      dsimp only [decodeRaw]
+      rw [hd]
+      simp
+    simp [decodeModPITOrBad, hd, hdec, badModPIT, badRawModPIT, encRaw, Circuit.encCircuit_apply]
   | some r =>
     rcases r with ⟨p, n, code⟩
     cases hof : Circuit.ofCode (σ := arithSignature ℤ) n 1 code with
     | none =>
-      simp [decodeModPITOrBad, hd, hof, badModPIT, badRaw, encModPIT, Circuit.encCircuit_apply]
+      have hdec : decodeRaw w = badRawModPIT := by
+        dsimp only [decodeRaw]
+        rw [hd]
+        simp [hof]
+      simp [decodeModPITOrBad, hd, hof, hdec, badModPIT, badRawModPIT, encRaw,
+        Circuit.encCircuit_apply]
     | some c =>
-      simp [decodeModPITOrBad, hd, hof, encModPIT, Circuit.encCircuit_apply,
+      have hdec : decodeRaw w = (p, n, code) := by
+        dsimp only [decodeRaw]
+        rw [hd]
+        simp [hof]
+      simp [decodeModPITOrBad, hd, hof, hdec, encRaw, Circuit.encCircuit_apply,
         Circuit.code_of_ofCode_eq_some hof]
 
 private theorem polyTimeReducible_image_ModPIT :
     PolyTimeReducible encBits encModPIT (encModPIT '' ModPIT) ModPIT := by
   refine ⟨decodeModPITOrBad, computableInPolyTime_decodeModPITOrBad, fun w => ⟨?_, ?_⟩⟩
   · rintro ⟨⟨p, ⟨n, c⟩⟩, hmem, rfl⟩
-    have hd : rawModPITDecoder.decode (encModPIT (p, ⟨n, c⟩)) = some (p, (n, c.code)) :=
-      (rawModPITDecoder.decode_eq_some_iff _ _).mpr
-        (by simp [encModPIT, Circuit.encCircuit_apply])
+    have hd :
+        rawModPITDecoder.decode (encModPIT { modulus := p, circuit := ⟨n, c⟩ }) =
+          some (p, (n, c.code)) := by
+      rw [encModPIT_eq]
+      exact (rawModPITDecoder.decode_eq_some_iff _ _).mpr (by simp [Circuit.encCircuit_apply])
     rw [decodeModPITOrBad, hd]
     dsimp only
     rw [Circuit.ofCode_code]
@@ -448,28 +430,15 @@ private theorem polyTimeReducible_image_ModPIT :
         exact (badModPIT_notMem hmem).elim
       | some c =>
         simp only [decodeModPITOrBad, hd, hof] at hmem
-        refine ⟨(p, ⟨n, c⟩), hmem, ?_⟩
+        refine ⟨{ modulus := p, circuit := ⟨n, c⟩ }, hmem, ?_⟩
         have hw := (rawModPITDecoder.decode_eq_some_iff w (p, (n, code))).mp hd
-        simpa [encModPIT, Circuit.encCircuit_apply, Circuit.code_of_ofCode_eq_some hof] using hw
+        rw [encModPIT_eq]
+        simpa [Circuit.encCircuit_apply, Circuit.code_of_ofCode_eq_some hof] using hw
 
 /-- **Encoded large-prime modular PIT as a raw bit-string language lies in `coRP encBits`**
 ([Schwartz1980], [Zippel1979], [AKS2004], [KabanetsImpagliazzo2004]), reducing malformed words to a
 fixed non-member with modulus `0` and applying `ModPIT_mem_coRP`. -/
 theorem image_ModPIT_mem_coRP : encModPIT '' ModPIT ∈ coRP encBits :=
   polyTimeReducible_image_ModPIT.mem_coRP ModPIT_mem_coRP
-
-/-- `ModPIT` reduces in polynomial time to its raw bit-string image `encModPIT '' ModPIT` along
-the encoding `encModPIT`. -/
-theorem polyTimeReducible_ModPIT_image :
-    PolyTimeReducible encModPIT encBits ModPIT (encModPIT '' ModPIT) :=
-  ⟨encModPIT, ComputableInPolyTime.of_eq fun _ => rfl,
-    fun _ => encModPIT.injective.mem_set_image.symm⟩
-
-/-- **Derandomizing `coRP` on bit strings places `ModPIT` in `P`**: if
-`coRP encBits ⊆ P encBits` (in particular if `BPP encBits = P encBits`), then large-prime modular
-polynomial identity testing lies in `P encModPIT`. -/
-theorem ModPIT_mem_P_of_coRP_subset_P (h : coRP encBits ⊆ P encBits) :
-    ModPIT ∈ P encModPIT :=
-  polyTimeReducible_ModPIT_image.mem_P (h image_ModPIT_mem_coRP)
 
 end Cslib.Circuits.Arithmetic

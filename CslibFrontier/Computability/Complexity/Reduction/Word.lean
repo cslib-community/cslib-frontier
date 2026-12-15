@@ -24,7 +24,8 @@ the edited problem to the original one.
 * `Cslib.Complexity.polyTimeReducible_take`, `Cslib.Complexity.polyTimeReducible_drop`: keeping or
   dropping the first `N a` bits of the word, for `N` computable in polynomial time in unary.
 * `Cslib.Complexity.polyTimeReducible_append`: appending a second word to the word.
--/
+* `Cslib.Complexity.polyTimeReducible_image`: reducing a problem under an encoding `enc` to its
+  word image `enc '' A`. -/
 
 public section
 
@@ -55,5 +56,12 @@ theorem polyTimeReducible_append (C : Set (α × List Bool)) :
     PolyTimeReducible (encProd (encProd enc encBits) encBits) (encProd enc encBits)
       {((a, s), u) : (α × List Bool) × List Bool | (a, s ++ u) ∈ C} C :=
   ⟨fun x => (x.1.1, x.1.2 ++ x.2), by polytime, fun _ => Iff.rfl⟩
+
+/-- Encoding instances via `enc : α ↪ List Bool` reduces `A` in polynomial time to its
+bit-string image `enc '' A`. -/
+theorem polyTimeReducible_image (enc : α ↪ List Bool) (A : Set α) :
+    PolyTimeReducible enc encBits A (enc '' A) :=
+  ⟨enc, by polytime, fun a =>
+    ⟨fun ha => ⟨a, ha, rfl⟩, fun ⟨a', ha', heq⟩ => enc.injective heq ▸ ha'⟩⟩
 
 end Cslib.Complexity

@@ -281,11 +281,11 @@ private theorem polynomial_intConstCircuit (z : ℤ) :
 `const 5` is in `ModPIT` at `p = 5` (though outside `IntPIT` and outside `ModPIT` at `p = 7`),
 `const 3` is rejected at `p = 3` (`2 ^ 2 = 4 > 3`), and `const 0` is rejected at composite `6`. -/
 example :
-    (5, (⟨0, intConstCircuit 5⟩ : Σ n, Circuit (arithSignature ℤ) n 1)) ∈ ModPIT ∧
+    ({ modulus := 5, circuit := ⟨0, intConstCircuit 5⟩ } : ModPITInstance) ∈ ModPIT ∧
     (⟨0, intConstCircuit 5⟩ : Σ n, Circuit (arithSignature ℤ) n 1) ∉ IntPIT ∧
-    (7, (⟨0, intConstCircuit 5⟩ : Σ n, Circuit (arithSignature ℤ) n 1)) ∉ ModPIT ∧
-    (3, (⟨0, intConstCircuit 3⟩ : Σ n, Circuit (arithSignature ℤ) n 1)) ∉ ModPIT ∧
-    (6, (⟨0, intConstCircuit 0⟩ : Σ n, Circuit (arithSignature ℤ) n 1)) ∉ ModPIT := by
+    ({ modulus := 7, circuit := ⟨0, intConstCircuit 5⟩ } : ModPITInstance) ∉ ModPIT ∧
+    ({ modulus := 3, circuit := ⟨0, intConstCircuit 3⟩ } : ModPITInstance) ∉ ModPIT ∧
+    ({ modulus := 6, circuit := ⟨0, intConstCircuit 0⟩ } : ModPITInstance) ∉ ModPIT := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · refine ⟨by decide, by simp [intConstCircuit], ?_⟩
     rw [polynomial_intConstCircuit, map_C, C_eq_zero]
@@ -305,7 +305,7 @@ example :
 `ModPIT` at `p = 2` via `mem_ModPIT_iff_forall_eval_zero`. -/
 example :
     let w : Circuit (arithSignature ℤ) 1 1 := Circuit.wiring (arithSignature ℤ) id
-    (2, (⟨1, w⟩ : Σ n, Circuit (arithSignature ℤ) n 1)) ∉ ModPIT := by
+    ({ modulus := 2, circuit := ⟨1, w⟩ } : ModPITInstance) ∉ ModPIT := by
   intro w h
   have h1 := (mem_ModPIT_iff_forall_eval_zero (by decide) w (by simp [w])).mp h ![1]
   simp [w, Circuit.eval_wiring] at h1
@@ -320,11 +320,11 @@ example :
             ((Circuit.oneGate (σ := arithSignature ℤ) (.const (-1)) Fin.elim0).append
               (Circuit.wiring (arithSignature ℤ) id))))
     encModPIT '' ModPIT ∈ BPP encBits ∧
-    encModPIT (17, ⟨1, c⟩) ∈ encModPIT '' ModPIT ∧
-    encModPIT (0, ⟨0, intConstCircuit 0⟩) ∉ encModPIT '' ModPIT ∧
+    encModPIT { modulus := 17, circuit := ⟨1, c⟩ } ∈ encModPIT '' ModPIT ∧
+    encModPIT { modulus := 0, circuit := ⟨0, intConstCircuit 0⟩ } ∉ encModPIT '' ModPIT ∧
     ([] : List Bool) ∉ encModPIT '' ModPIT := by
   intro c
-  have hmem : (17, (⟨1, c⟩ : Σ n, Circuit (arithSignature ℤ) n 1)) ∈ ModPIT := by
+  have hmem : ({ modulus := 17, circuit := ⟨1, c⟩ } : ModPITInstance) ∈ ModPIT := by
     refine (mem_ModPIT_iff_forall_eval_zero (by decide) c ?_).mpr fun x => ?_
     · simp [c, Circuit.size_comp, Circuit.size_append]
     · have hev : c.eval (arithInterpretation ℤ) x 0 = x 0 + (-1) * x 0 := by
@@ -341,7 +341,8 @@ example :
     exact Nat.not_prime_zero hq.1
   · rintro ⟨q, -, hnil⟩
     have hlen := congrArg List.length hnil
-    simp only [encModPIT, length_encProd, List.length_nil] at hlen
+    rw [show encModPIT q = encProd encNat (encIntArithCircuit 1) (q.modulus, q.circuit) from rfl,
+      length_encProd, List.length_nil] at hlen
     omega
 
 /-- `reduceIntCircuitMod` preserves gate count and polynomial modulo `5` while bounding the encoded
@@ -351,7 +352,8 @@ example :
     let big := intConstCircuit ((2 : ℤ) ^ 200 + 4)
     (reduceIntCircuitMod 5 big).size = 1 ∧
     (encIntArithCode (reduceIntCircuitMod 5 big).code).length ≤ 74 ∧
-    (5, (⟨0, reduceIntCircuitMod 5 big⟩ : Σ n, Circuit (arithSignature ℤ) n 1)) ∈ ModPIT ∧
+    ({ modulus := 5,
+       circuit := ⟨0, reduceIntCircuitMod 5 big⟩ } : ModPITInstance) ∈ ModPIT ∧
     (⟨0, big⟩ : Σ n, Circuit (arithSignature ℤ) n 1) ∉ IntPIT ∧
     MvPolynomial.map (Int.castRingHom (ZMod 5))
       ((reduceIntCircuitMod 5 (intConstCircuit (-1))).polynomial 0) = C (4 : ZMod 5) := by

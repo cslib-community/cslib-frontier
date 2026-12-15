@@ -18,10 +18,9 @@ public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Counting
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.Basic
-import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.Check
 import CslibFrontier.Computability.Circuit.Arithmetic.EncodingSize
 import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo
-import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.LaplaceCheck
+import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.ChainCode
 import CslibFrontier.Computability.Circuit.Encoding.MapOp
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
@@ -30,15 +29,11 @@ import CslibFrontier.Computability.Complexity.Classes.NP.TruthTable
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
 import CslibFrontier.Computability.Complexity.Classes.Time.Subexp
+import CslibFrontier.Computability.Complexity.Reduction.Word
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryTestBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
-import CslibFrontier.Foundations.Data.Matrix.Permanent
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Rpow
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.NumberTheory.Bertrand
 
@@ -72,7 +67,7 @@ To certify bit `i` of `ZeroOnePermanent A` for an `m`-row Boolean table `A`, giv
    witness has encoded length at most `512 * (m + S + 1) ^ 4`, independent of the original
    constants' bit lengths.
 3. Verify `2 ^ (m * m + 1) ≤ p`, well-formedness of all `m + 1` codes, and bit `i` of candidate
-   `m` evaluated on `A` modulo `p` (`intModularOutputs`), and query `ModPIT` conjunctively on all
+   `m` evaluated on `A` modulo `p` (`ChainCode.chainBit`), and query `ModPIT` conjunctively on all
    `m + 1` Laplace-expansion checks (`laplaceBaseCode`, `laplaceStepCode`). Because
    `forall_polynomial_laplaceCheck_eq_zero_iff` holds over every commutative ring (in particular
    `ZMod p`), membership of all `m + 1` checks in `ModPIT` certifies both primality of `p` and
@@ -80,7 +75,7 @@ To certify bit `i` of `ZeroOnePermanent A` for an `m`-row Boolean table `A`, giv
 4. Plugging the resulting `NP ∩ coNP` and `NSUBEXP ∩ coNSUBEXP` bounds for
    `bitGraph encBoolTable ZeroOnePermanent` into
    `exists_NEXP_notMem_PPoly_of_bitGraph_mem_NSUBEXP` (and combining with `image_ModPIT_mem_coRP`
-   and `polyTimeReducible_ModPIT_image`) yields the unrestricted-constant Kabanets–Impagliazzo
+   and `polyTimeReducible_image`) yields the unrestricted-constant Kabanets–Impagliazzo
    disjunctions under `ModPIT ∈ NSUBEXP`, `ModPIT ∈ NP`, `coRP ⊆ NSUBEXP`, `coRP ⊆ NP`, and
    `BPP = P`.
 
@@ -151,7 +146,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic
 
-open Cslib.Complexity Cslib.Circuits.Boolean MvPolynomial Filter _root_.Turing.MultiTapeTM
+open Cslib.Complexity Cslib.Circuits.Boolean MvPolynomial Filter _root_.Turing.MultiTapeTM ChainCode
 
 universe u
 
@@ -239,12 +234,25 @@ theorem length_encIntArithCode_reduceIntCircuitMod_le {p n m W : ℕ} (hp : 0 < 
 
 /-! ### Modular Laplace-expansion check and 0/1-table evaluation -/
 
-private abbrev IntArithCode := List (ArithOp ℤ × List ℕ) × List ℕ
+/-- Witness for modular permanent verification: a prime modulus `modulus` together with raw
+integer circuit codes `codes` for dimensions `0, …, m`. -/
+private structure ModWitness where
+  modulus : ℕ
+  codes : List IntArithCode
 
-private abbrev ModWitness := ℕ × List IntArithCode
+/-- Binary encoding of `ModWitness`; its encoded words match
+`encProd encNat (encList encIntArithCode)` unchanged. -/
+private enc_structure encModWitness : ModWitness where
+  modulus : encNat,
+  codes : (encList encIntArithCode)
 
-private abbrev encModWitness : ModWitness ↪ List Bool :=
-  encProd encNat (encList encIntArithCode)
+private theorem encModWitness_eq (w : ModWitness) :
+    encModWitness w = encProd encNat (encList encIntArithCode) (w.modulus, w.codes) :=
+  rfl
+
+private example (w : ModWitness) :
+    encModWitness w = encProd encNat (encList encIntArithCode) (w.modulus, w.codes) :=
+  rfl
 
 private abbrev encPermInst : (List (List Bool) × ℕ) ↪ List Bool :=
   encProd encBoolTable encNat
@@ -299,122 +307,16 @@ private theorem size_laplaceCheck_le {m S : ℕ}
       Nat.mul_le_mul hj (by omega)
     omega
 
-/-- Row-major 0/1 entries of an `m`-row Boolean table `A` (missing entries default to `0`). -/
-private def boolTableRowMajor (A : List (List Bool)) : List ℕ :=
-  (List.range (A.length * A.length)).map fun idx =>
-    ((A.getD (idx / A.length) []).getD (idx % A.length) false).toNat
-
-/-- Evaluating a circuit that computes the generic `m × m` permanent modulo `p` on the row-major
-entries of an `m`-row Boolean table `A` recovers `ZeroOnePermanent A` whenever
-`2 ^ (m * m + 1) ≤ p`. -/
-private theorem intModularOutputs_boolTableRowMajor (A : List (List Bool)) {p : ℕ}
-    (hp : 2 ^ (A.length * A.length + 1) ≤ p)
-    {C : Circuit (arithSignature ℤ) (A.length * A.length) 1}
-    (hC : MvPolynomial.map (Int.castRingHom (ZMod p)) (C.polynomial 0) =
-      (genericMatrix (ZMod p) A.length).permanent) :
-    intModularOutputs p (boolTableRowMajor A) C.code = [ZeroOnePermanent A] := by
-  let m := A.length
-  have hp1 : 1 < p := (Nat.one_lt_two_pow (Nat.succ_ne_zero (m * m))).trans_le hp
-  have hne : NeZero p := ⟨by omega⟩
-  let pt : Fin (m * m) → ℤ := fun q =>
-    let ij := finProdFinEquiv.symm q
-    (boolTableMatrix A ij.1 ij.2 : ℕ)
-  have hinputs : boolTableRowMajor A = List.ofFn fun q => ((pt q : ℤ) : ZMod p).val := by
-    refine List.ext_getElem (by simp [boolTableRowMajor, m]) fun idx h₁ _ => ?_
-    have hidx : idx < m * m := by simpa [boolTableRowMajor, m] using h₁
-    have hdiv : idx / m < m := Nat.div_lt_of_lt_mul hidx
-    simp only [boolTableRowMajor, List.getElem_map, List.getElem_range, List.getElem_ofFn, pt, m,
-      boolTableMatrix_apply, finProdFinEquiv_symm_apply, Fin.coe_divNat, Fin.coe_modNat,
-      Int.cast_natCast, Fin.getElem_fin]
-    rw [ZMod.val_natCast_of_lt ((Bool.toNat_le _).trans_lt hp1), List.getD_eq_getElem _ _ hdiv]
-  have heval : ((C.eval (arithInterpretation ℤ) pt 0 : ℤ) : ZMod p) =
-      (ZeroOnePermanent A : ZMod p) := by
-    have hmap : ((C.eval (arithInterpretation ℤ) pt 0 : ℤ) : ZMod p) =
-        MvPolynomial.eval (fun q => (pt q : ZMod p))
-          (MvPolynomial.map (Int.castRingHom (ZMod p)) (C.polynomial 0)) := by
-      rw [← Circuit.eval_polynomial, MvPolynomial.eval_map]
-      change Int.castRingHom (ZMod p) (MvPolynomial.eval₂ (RingHom.id ℤ) pt (C.polynomial 0)) = _
-      rw [MvPolynomial.hom_eval₂, RingHom.comp_id]
-      rfl
-    rw [hmap, hC, RingHom.map_permanent, ZeroOnePermanent, ← Nat.coe_castRingHom,
-      (Nat.castRingHom (ZMod p)).map_permanent]
-    congr 1; ext i j
-    have hpt : pt (finProdFinEquiv (i, j)) = (boolTableMatrix A i j : ℕ) := by
-      dsimp only [pt, m]; rw [Equiv.symm_apply_apply]
-    simp [genericMatrix, hpt]
-  have hperm_lt : ZeroOnePermanent A < p := by
-    have hfac : ZeroOnePermanent A ≤ m.factorial := by
-      rw [zeroOnePermanent_eq_card]
-      exact (Finset.card_filter_le _ _).trans (by simp [Fintype.card_perm, m])
-    have hpow : m.factorial ≤ 2 ^ (m * m) :=
-      (Nat.factorial_le_pow m).trans
-        ((Nat.pow_le_pow_left Nat.lt_two_pow_self.le m).trans_eq (pow_mul _ _ _).symm)
-    exact (hfac.trans hpow).trans_lt
-      ((Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self _)).trans_le hp)
-  rw [hinputs, intModularOutputs_code, List.ofFn_succ, List.ofFn_zero, heval,
-    ZMod.val_natCast_of_lt hperm_lt]
-
-/-! ### Raw candidate chains and polynomial-time modular verification -/
-
-private def modCandidate (codes : List IntArithCode) (k : ℕ) :
-    Option (Circuit (arithSignature ℤ) (k * k) 1) :=
-  Circuit.ofCode (k * k) 1 (codes.getD k ([], []))
-
-private def modChainValid (m : ℕ) (codes : List IntArithCode) : Bool :=
-  (List.range (m + 1)).all fun k => (modCandidate codes k).isSome
-
-private def modFallbackCircuit : Σ n, Circuit (arithSignature ℤ) n 1 :=
-  ⟨0, Circuit.oneGate (σ := arithSignature ℤ) (ArithOp.const 0) Fin.elim0⟩
-
-private def modLaplaceQuery (codes : List IntArithCode) :
-    ℕ → Σ n, Circuit (arithSignature ℤ) n 1
-  | 0 =>
-    match modCandidate codes 0 with
-    | some C => ⟨0 * 0, laplaceBaseCircuit C⟩
-    | none => modFallbackCircuit
-  | k + 1 =>
-    match modCandidate codes k, modCandidate codes (k + 1) with
-    | some C, some C' => ⟨(k + 1) * (k + 1), laplaceStepCircuit k C C'⟩
-    | _, _ => modFallbackCircuit
-
-private def modLaplaceQueryCode (codes : List IntArithCode) (k : ℕ) : ℕ × IntArithCode :=
-  if k = 0 then
-    if (modCandidate codes 0).isSome then (0, laplaceBaseCode 0 (codes.getD 0 ([], [])))
-    else (0, ([(ArithOp.const 0, [])], [0]))
-  else if (modCandidate codes (k - 1)).isSome && (modCandidate codes k).isSome then
-    (k * k, laplaceStepCode (k - 1) (codes.getD (k - 1) ([], [])) (codes.getD k ([], [])))
-  else (0, ([(ArithOp.const 0, [])], [0]))
-
-private theorem enc_modLaplaceQuery (codes : List IntArithCode) (k : ℕ) :
-    encIntArithCircuit 1 (modLaplaceQuery codes k) =
-      encProd encUnary encIntArithCode (modLaplaceQueryCode codes k) := by
-  rw [Circuit.encCircuit_apply]
-  congr 1
-  match k with
-  | 0 =>
-    rw [modLaplaceQuery, modLaplaceQueryCode, ite_eq_left rfl]
-    match h : modCandidate codes 0 with
-    | none => simp [modFallbackCircuit, Circuit.code_oneGate]
-    | some C => simp [code_laplaceBaseCircuit, Circuit.code_of_ofCode_eq_some h]
-  | k + 1 =>
-    rw [modLaplaceQuery, modLaplaceQueryCode, ite_eq_right (Nat.succ_ne_zero k), Nat.add_sub_cancel]
-    match h : modCandidate codes k, h' : modCandidate codes (k + 1) with
-    | some C, some C' =>
-      simp [code_laplaceStepCircuit, Circuit.code_of_ofCode_eq_some h,
-        Circuit.code_of_ofCode_eq_some h']
-    | none, _ | some _, none => simp [modFallbackCircuit, Circuit.code_oneGate]
-
-private def modChainBit (A : List (List Bool)) (i p : ℕ) (codes : List IntArithCode) : Bool :=
-  ((intModularOutputs p (boolTableRowMajor A) (codes.getD A.length ([], []))).headD 0).testBit i
+/-! ### Polynomial-time modular verification -/
 
 private def modGuard (b : Bool) : (List (List Bool) × ℕ) × ModWitness → Bool
-  | ((A, i), (p, codes)) =>
-    decide (2 ^ (A.length * A.length + 1) ≤ p) &&
-      (modChainValid A.length codes && (modChainBit A i p codes == b))
+  | (x, w) =>
+    decide (2 ^ (x.1.length * x.1.length + 1) ≤ w.modulus) &&
+      (chainValid x.1.length w.codes && (chainBit w.modulus x w.codes == b))
 
 private def modChecksHold : Set ((List (List Bool) × ℕ) × ModWitness) :=
-  {y | match y with
-    | ((A, _), (p, codes)) => ∀ k < A.length + 1, (p, modLaplaceQuery codes k) ∈ ModPIT}
+  {y | ∀ k < y.1.1.length + 1,
+    ({ modulus := y.2.modulus, circuit := laplaceQuery y.2.codes k } : ModPITInstance) ∈ ModPIT}
 
 private def modCertified (b : Bool) : Set ((List (List Bool) × ℕ) × ModWitness) :=
   {y | modGuard b y = true ∧ y ∈ modChecksHold}
@@ -423,143 +325,62 @@ section PolyTime
 
 open ComputableInPolyTime
 
-private theorem computableInPolyTime_modLaplaceQuery {γ : Type} {encIn : γ ↪ List Bool}
-    {codes : γ → List IntArithCode} {k : γ → ℕ}
-    (hcodes : ComputableInPolyTime codes encIn (encList encIntArithCode))
-    (hk : ComputableInPolyTime k encIn encUnary) :
-    ComputableInPolyTime (fun a => modLaplaceQuery (codes a) (k a)) encIn
-      (encIntArithCircuit 1) := by
-  have hok {j : γ → ℕ} (hj : ComputableInPolyTime j encIn encUnary) :
-      ComputableInPolyTime (fun a => (modCandidate (codes a) (j a)).isSome) encIn encBool :=
-    computableInPolyTime_isSome_ofCode (unary_mul' hj hj) (const 1)
-      (listGetDWithInput hcodes hj ([], []))
-  have hz : ComputableInPolyTime (fun _ : γ => (0 : ℕ)) encIn encUnary := const 0
-  have hpred : ComputableInPolyTime (fun a => k a - 1) encIn encUnary := by polytime
-  have hbase := computableInPolyTime_laplaceBaseCode (const 0)
-    (listGetDWithInput hcodes hz ([], []))
-  have hstep := computableInPolyTime_laplaceStepCode hpred
-    (listGetDWithInput hcodes hpred ([], [])) (listGetDWithInput hcodes hk ([], []))
-  have hok0 := hok hz
-  have hokp := hok hpred
-  have hokk := hok hk
-  have hraw : ComputableInPolyTime (fun a => modLaplaceQueryCode (codes a) (k a)) encIn
-      (encProd encUnary encIntArithCode) := by
-    polytime [modLaplaceQueryCode]
-  exact hraw.of_enc_eq fun a => enc_modLaplaceQuery (codes a) (k a)
-
-attribute [local fun_prop] binary_mod' binary_div' in
-private theorem computableInPolyTime_boolTableRowMajor :
-    ComputableInPolyTime boolTableRowMajor encBoolTable (encList encNat) := by
-  have hm : ComputableInPolyTime List.length encBoolTable encUnary :=
-    length_list' id'
-  have hentry : ComputableInPolyTime
-      (fun q : List (List Bool) × ℕ =>
-        ((q.1.getD (q.2 / q.1.length) []).getD (q.2 % q.1.length) false).toNat)
-      (encProd encBoolTable encUnary) encNat := by
-    have hrow : ComputableInPolyTime
-        (fun q : List (List Bool) × ℕ => q.1.getD (q.2 / q.1.length) [])
-        (encProd encBoolTable encUnary) (encList encBool) :=
-      listGetD_binary (encA := encList encBool) (encL := encBoolTable)
-        (d := ([] : List Bool)) (.fst _ _) (by polytime)
-    have hbit : ComputableInPolyTime
-        (fun q : List (List Bool) × ℕ =>
-          (q.1.getD (q.2 / q.1.length) []).getD (q.2 % q.1.length) false)
-        (encProd encBoolTable encUnary) encBool :=
-      listGetD_binary (encA := encBool) (encL := encList encBool) (d := false)
-        hrow (by polytime)
-    polytime
-  exact listTabulate (unary_mul' hm hm) hentry
-
 private theorem computableInPolyTime_modGuard (b : Bool) :
     ComputableInPolyTime (modGuard b) (encProd encPermInst encModWitness) encBool := by
   let encIn := encProd encPermInst encModWitness
-  have hinst : ComputableInPolyTime Prod.fst encIn encPermInst := .fst _ _
-  have hwit : ComputableInPolyTime Prod.snd encIn encModWitness := .snd _ _
-  have hA := hinst.fst'
-  have hi := hinst.snd'
-  have hp := hwit.fst'
-  have hcodes := hwit.snd'
-  have hm := length_list' hA
-  have hbound := binary_le' (binary_pow' (const 2) (unary_add' (unary_mul' hm hm) (const 1))) hp
-  have hpairFst : ComputableInPolyTime Prod.fst (encProd encIn encUnary) encIn := .fst _ _
-  have hpairSnd : ComputableInPolyTime Prod.snd (encProd encIn encUnary) encUnary := .snd _ _
-  have hvalidStep : ComputableInPolyTime
-      (fun q : ((List (List Bool) × ℕ) × ModWitness) × ℕ =>
-        (modCandidate (Prod.snd (Prod.snd q.1)) q.2).isSome)
-      (encProd encIn encUnary) encBool :=
-    computableInPolyTime_isSome_ofCode (unary_mul' hpairSnd hpairSnd) (const 1)
-      (listGetDWithInput (hcodes.comp hpairFst) hpairSnd ([], []))
-  have hvalid : ComputableInPolyTime
-      (fun y : (List (List Bool) × ℕ) × ModWitness =>
-        (List.range ((Prod.fst y.1).length + 1)).all fun k =>
-          (modCandidate (Prod.snd y.2) k).isSome)
-      encIn encBool :=
-    allWithInput (range.comp (unary_add' hm (const 1))) hvalidStep
-  have hout := computableInPolyTime_intModularOutputs.comp
-    (hp.prod ((computableInPolyTime_boolTableRowMajor.comp hA).prod
-      (listGetDWithInput hcodes hm ([], []))))
-  have hbit := beq (binary_testBit_binary (listHeadDWithInput hout (const 0)) hi) (const b)
-  exact (bool_and' hbound (bool_and' hvalid hbit)).of_enc_eq fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => rfl
+  have _ := computableInPolyTime_tableMod (encγ := encIn)
+    (A := fun y : (List (List Bool) × ℕ) × ModWitness => y.1.1) (by polytime)
+  have _ := computableInPolyTime_chainValid (encγ := encIn)
+    (m := fun y : (List (List Bool) × ℕ) × ModWitness => y.1.1.length)
+    (codes := fun y => y.2.codes) (by polytime) (by polytime)
+  have _ := computableInPolyTime_chainBit (encγ := encIn)
+    (p := fun y : (List (List Bool) × ℕ) × ModWitness => y.2.modulus)
+    (x := fun y : (List (List Bool) × ℕ) × ModWitness => y.1)
+    (codes := fun y => y.2.codes) (by polytime) (by polytime) (by polytime)
+  polytime [modGuard]
 
 private theorem modChecksHold_ctt :
     PolyTimeCTTReducible (encProd encPermInst encModWitness) encModPIT modChecksHold ModPIT := by
-  let encIn := encProd encPermInst encModWitness
-  have hinst : ComputableInPolyTime Prod.fst encIn encPermInst := .fst _ _
-  have hwit : ComputableInPolyTime Prod.snd encIn encModWitness := .snd _ _
-  have hr := unary_add' (length_list' hinst.fst') (const 1)
-  have hqFst : ComputableInPolyTime Prod.fst (encProd encIn encUnary) encIn := .fst _ _
-  have hqSnd : ComputableInPolyTime Prod.snd (encProd encIn encUnary) encUnary := .snd _ _
-  have hquery := (hwit.fst'.comp hqFst).prod
-    (computableInPolyTime_modLaplaceQuery (hwit.snd'.comp hqFst) hqSnd)
-  exact ⟨_, _, ⟨hr, hquery⟩, fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => Iff.rfl⟩
+  let encQ := encProd (encProd encPermInst encModWitness) encUnary
+  refine ⟨fun y => y.1.1.length + 1,
+    fun q => { modulus := q.1.2.modulus, circuit := laplaceQuery q.1.2.codes q.2 },
+    ⟨by polytime, ?_⟩, fun _ => Iff.rfl⟩
+  have _ := computableInPolyTime_laplaceQuery (encγ := encQ)
+    (k := fun q : ((List (List Bool) × ℕ) × ModWitness) × ℕ => q.2)
+    (codes := fun q => q.1.2.codes) (by polytime) (by polytime)
+  polytime
 
-private def decoderModWitness : Decoder encModWitness :=
-  Decoder.pair Decoder.nat (Decoder.list
-    { decode := fun w => (partialDecoderIntCode.decode w).getD ([], [])
-      decode_enc := fun c => by rw [partialDecoderIntCode.decode_enc]; rfl
-      computable :=
-        (optionGetDWithInput partialDecoderIntCode.computable (const ([], []))).exists_degree })
-
-private abbrev decoderPermInst : Decoder encPermInst :=
-  Decoder.pair (Decoder.list (Decoder.list Decoder.bool)) Decoder.nat
+private def decoderModWitness : Decoder encModWitness where
+  decode w :=
+    let p := (Decoder.nat.pair (Decoder.list decoderIntCode)).decode w
+    { modulus := p.1, codes := p.2 }
+  decode_enc mw := by
+    rw [encModWitness_eq, (Decoder.nat.pair (Decoder.list decoderIntCode)).decode_enc]
+  computable := by
+    obtain ⟨_, _, hd⟩ := (Decoder.nat.pair (Decoder.list decoderIntCode)).computable
+    exact (hd.computableInPolyTime.of_enc_eq fun _ => rfl).exists_degree
 
 end PolyTime
 
 /-! ### Soundness, completeness, and constant-independent witness-length bound -/
-
-private theorem modLaplaceQuery_eq_laplaceCheck {codes : List IntArithCode} {m : ℕ}
-    (C : (k : Fin (m + 1)) → Circuit (arithSignature ℤ) (k * k) 1)
-    (hC : ∀ k : Fin (m + 1), modCandidate codes k = some (C k)) (k : Fin (m + 1)) :
-    modLaplaceQuery codes k = ⟨k * k, laplaceCheck C k⟩ :=
-  Fin.cases
-    (by simp only [Fin.val_zero, modLaplaceQuery, show modCandidate codes 0 = some (C 0) from hC 0,
-      laplaceCheck_zero])
-    (fun j => by
-      simp only [Fin.val_succ, modLaplaceQuery,
-        show modCandidate codes j = some (C j.castSucc) from hC j.castSucc,
-        show modCandidate codes (j + 1) = some (C j.succ) from hC j.succ, laplaceCheck_succ]) k
 
 private theorem modCertified_sound {b : Bool} {x : List (List Bool) × ℕ} {w : ModWitness}
     (h : (x, w) ∈ modCertified b) : (ZeroOnePermanent x.1).testBit x.2 = b := by
   rcases x with ⟨A, i⟩
   rcases w with ⟨p, codes⟩
   obtain ⟨hguard, hchecks⟩ := h
-  simp only [modGuard, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, modChainValid,
-    List.all_eq_true, List.mem_range] at hguard
+  simp only [modGuard, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hguard
   obtain ⟨hp, hvalid, hbit⟩ := hguard
-  let C : (k : Fin (A.length + 1)) → Circuit (arithSignature ℤ) (k * k) 1 :=
-    fun k => (modCandidate codes k).get (hvalid k k.isLt)
-  have hC (k : Fin (A.length + 1)) : modCandidate codes k = some (C k) := (Option.some_get _).symm
+  let C := validatedChainCircuit codes hvalid
   have hzero (k : Fin (A.length + 1)) :
       MvPolynomial.map (Int.castRingHom (ZMod p)) ((laplaceCheck C k).polynomial 0) = 0 := by
     have hk := hchecks k k.isLt
-    rw [modLaplaceQuery_eq_laplaceCheck C hC k, mem_ModPIT] at hk
-    obtain ⟨-, -, h0⟩ := hk
-    exact h0
+    rw [laplaceQuery_eq_laplaceCheck hvalid k, mem_ModPIT] at hk
+    exact hk.2.2
   have hlast := (forall_map_laplaceCheck_eq_zero_iff p C).mp hzero (Fin.last A.length)
-  have hcode : codes.getD A.length ([], []) = (C (Fin.last A.length)).code :=
-    (Circuit.code_of_ofCode_eq_some (hC (Fin.last A.length))).symm
-  rw [modChainBit, hcode, intModularOutputs_boolTableRowMajor A hp hlast, List.headD_cons] at hbit
+  rw [chainBit_eq_testBit_of_map_eq p (A, i) codes (C (Fin.last A.length))
+    (chainCircuit_eq_some_validated hvalid (Fin.last A.length)) hp
+    (hlast.trans (map_permanent_genericMatrix (Int.castRingHom (ZMod p)) _).symm)] at hbit
   exact hbit
 
 /-- Encoded length of `(p, [reduceIntCircuitMod p (c 0), …, reduceIntCircuitMod p (c m)])` for
@@ -568,8 +389,9 @@ private theorem length_encModWitness_le {m S p : ℕ}
     {c : ∀ k, Circuit (arithSignature ℤ) (k * k) 1}
     (hS : ∀ k ≤ m, (c k).size ≤ S) (hp0 : 0 < p)
     (hp_le : p ≤ 2 ^ (m * m + (S + (m + 1) * (S + 2) + 4) + 1 + 1)) :
-    (encModWitness (p, (List.range (m + 1)).map fun k =>
-      (reduceIntCircuitMod p (c k)).code)).length ≤ 512 * (m + S + 1) ^ 4 := by
+    (encModWitness
+      ⟨p, (List.range (m + 1)).map fun k => (reduceIntCircuitMod p (c k)).code⟩).length ≤
+      512 * (m + S + 1) ^ 4 := by
   set T := m + S + 1
   set E := m * m + (S + (m + 1) * (S + 2) + 4) + 1
   have hT1 : 1 ≤ T := by omega
@@ -603,7 +425,7 @@ private theorem length_encModWitness_le {m S p : ℕ}
   have hp_len : (encNat p).length ≤ E + 2 :=
     length_encNat_le_of_lt_two_pow
       (hp_le.trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two (by omega)))
-  rw [encModWitness, length_encProd]
+  rw [encModWitness_eq, length_encProd]
   nlinarith
 
 /-- Completeness with a constant-independent witness-length bound: any chain of integer circuits
@@ -624,32 +446,32 @@ private theorem exists_modWitness {b : Bool} {c : ∀ k, Circuit (arithSignature
   let rC : (k : Fin (m + 1)) → Circuit (arithSignature ℤ) (k * k) 1 :=
     fun k => reduceIntCircuitMod p (c k)
   let codes := (List.range (m + 1)).map fun k => (reduceIntCircuitMod p (c k)).code
-  have hcand (k : Fin (m + 1)) : modCandidate codes k = some (rC k) := by
+  have hcand (k : Fin (m + 1)) : chainCircuit codes k = some (rC k) := by
     have hklt : k.val < codes.length := by simpa [codes] using k.isLt
     have hget : codes[k.val]'hklt = (rC k).code := by
       simp only [codes, List.getElem_map]
       exact congrArg (fun j => (reduceIntCircuitMod p (c j)).code) (List.getElem_range _)
-    rw [modCandidate, List.getD_eq_getElem _ _ hklt, hget, Circuit.ofCode_code]
+    rw [chainCircuit, List.getD_eq_getElem _ _ hklt, hget, Circuit.ofCode_code]
+  have hvalid : chainValid m codes = true :=
+    chainValid_eq_true_iff.mpr fun k hk => by rw [hcand ⟨k, hk⟩]; rfl
+  have hval : validatedChainCircuit codes hvalid = rC :=
+    funext fun k => Option.some.inj
+      ((chainCircuit_eq_some_validated hvalid k).symm.trans (hcand k))
   have hrC_poly (k : Fin (m + 1)) :
       MvPolynomial.map (Int.castRingHom (ZMod p)) ((rC k).polynomial 0) =
         (genericMatrix (ZMod p) k).permanent := by
     rw [map_polynomial_reduceIntCircuitMod, hc k, map_permanent_genericMatrix]
   have hpm : 2 ^ (m * m + 1) ≤ p :=
     (Nat.pow_le_pow_right two_pos (by omega)).trans hp_gt.le
-  refine ⟨(p, codes), ⟨?_, ?_⟩, length_encModWitness_le hS hp.pos hp_le'⟩
-  · simp only [modGuard, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, modChainValid,
-      List.all_eq_true, List.mem_range]
-    refine ⟨hpm, fun k hk => ?_, ?_⟩
-    · have hk' : modCandidate codes k = some (rC ⟨k, hk⟩) := hcand ⟨k, hk⟩
-      rw [hk']; rfl
-    · have hcode : codes.getD m ([], []) = (rC (Fin.last m)).code :=
-        (Circuit.code_of_ofCode_eq_some (hcand (Fin.last m))).symm
-      rw [modChainBit, hcode, intModularOutputs_boolTableRowMajor A hpm (hrC_poly (Fin.last m)),
-        List.headD_cons]
-      exact hx
+  refine ⟨{ modulus := p, codes := codes }, ⟨?_, ?_⟩, length_encModWitness_le hS hp.pos hp_le'⟩
+  · simp only [modGuard, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
+    refine ⟨hpm, hvalid, ?_⟩
+    rw [chainBit_eq_testBit_of_map_eq p (A, i) codes (rC (Fin.last m)) (hcand (Fin.last m)) hpm
+      ((hrC_poly (Fin.last m)).trans
+        (map_permanent_genericMatrix (Int.castRingHom (ZMod p)) _).symm)]
+    exact hx
   · intro k hk
-    rw [show modLaplaceQuery codes k = ⟨k * k, laplaceCheck rC ⟨k, hk⟩⟩ from
-      modLaplaceQuery_eq_laplaceCheck rC hcand ⟨k, hk⟩, mem_ModPIT]
+    rw [laplaceQuery_eq_laplaceCheck hvalid ⟨k, hk⟩, hval, mem_ModPIT]
     have hsz : (laplaceCheck rC ⟨k, hk⟩).size ≤ Schk :=
       size_laplaceCheck_le (fun j => by
         simpa only [rC, size_reduceIntCircuitMod] using hS j (Nat.lt_succ_iff.mp j.isLt)) ⟨k, hk⟩
@@ -699,28 +521,15 @@ permanent lies in `NP encBits`. -/
 theorem bitGraph_zeroOnePermanent_mem_NP_of_ModPIT (hPIT : ModPIT ∈ NP encModPIT)
     (hperm : permFamily ℤ ∈ VP ℤ) :
     bitGraph encBoolTable ZeroOnePermanent ∈ NP encBits :=
-  mem_NP_image decoderPermInst (setOf_testBit_mem_NP_of_ModPIT hPIT hperm true)
+  mem_NP_image decoderBoolTableNat (setOf_testBit_mem_NP_of_ModPIT hPIT hperm true)
 
 /-- **Unrestricted-constant permanent verification, `coNP` side.** Under `ModPIT ∈ NP encModPIT`
 and `permFamily ℤ ∈ VP ℤ`, the bit graph of the 0/1 permanent lies in `coNP encBits`. -/
 theorem bitGraph_zeroOnePermanent_mem_coNP_of_ModPIT (hPIT : ModPIT ∈ NP encModPIT)
     (hperm : permFamily ℤ ∈ VP ℤ) :
-    bitGraph encBoolTable ZeroOnePermanent ∈ coNP encBits := by
-  have hfalse := mem_NP_image decoderPermInst (setOf_testBit_mem_NP_of_ModPIT hPIT hperm false)
-  have hout : (encPermInst '' Set.univ)ᶜ ∈ NP encBits :=
-    P_subset_NP (compl_mem_P (mem_P_image decoderPermInst univ_mem_P))
-  rw [mem_coNP]
-  refine (Set.ext fun w => ?_ : (bitGraph encBoolTable ZeroOnePermanent)ᶜ = _) ▸
-    union_mem_NP hfalse hout
-  change w ∉ encPermInst '' {x | (ZeroOnePermanent x.1).testBit x.2 = true} ↔
-    w ∈ encPermInst '' {x | (ZeroOnePermanent x.1).testBit x.2 = false} ∨
-      w ∉ encPermInst '' Set.univ
-  by_cases hw : ∃ x, encPermInst x = w
-  · obtain ⟨x, rfl⟩ := hw
-    simp only [Set.mem_image, Set.mem_ofPred_eq, Set.mem_univ, true_and,
-      encPermInst.injective.eq_iff, exists_eq_right, exists_eq, not_true_eq_false, or_false,
-      Bool.not_eq_true]
-  · exact ⟨fun _ => Or.inr fun ⟨x, _, hx⟩ => hw ⟨x, hx⟩, fun _ ⟨x, _, hx⟩ => hw ⟨x, hx⟩⟩
+    bitGraph encBoolTable ZeroOnePermanent ∈ coNP encBits :=
+  bitGraph_zeroOnePermanent_mem_coNP_of_false_mem_NP
+    (setOf_testBit_mem_NP_of_ModPIT hPIT hperm false)
 
 /-- **Oracle collapse for the 0/1 permanent (unrestricted `VP ℤ` regime).** If
 `ModPIT ∈ NP encModPIT` and `permFamily ℤ ∈ VP ℤ`, then every problem decided in polynomial time
@@ -748,7 +557,7 @@ permanent lies in `NSUBEXP encBits`. -/
 theorem bitGraph_zeroOnePermanent_mem_NSUBEXP_of_ModPIT_mem_NSUBEXP
     (hPIT : ModPIT ∈ NSUBEXP encModPIT) (hperm : permFamily ℤ ∈ VP ℤ) :
     bitGraph encBoolTable ZeroOnePermanent ∈ NSUBEXP encBits :=
-  mem_NSUBEXP_image decoderPermInst
+  mem_NSUBEXP_image decoderBoolTableNat
     (setOf_testBit_mem_NSUBEXP_of_ModPIT_mem_NSUBEXP hPIT hperm true)
 
 /-- **Unrestricted-constant permanent verification, subexponential `ModPIT` regime (complement
@@ -757,7 +566,7 @@ graph of the 0/1 permanent lies in `NSUBEXP encBits`. -/
 theorem compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_ModPIT_mem_NSUBEXP
     (hPIT : ModPIT ∈ NSUBEXP encModPIT) (hperm : permFamily ℤ ∈ VP ℤ) :
     (bitGraph encBoolTable ZeroOnePermanent)ᶜ ∈ NSUBEXP encBits := by
-  refine compl_image_mem_NSUBEXP decoderPermInst ?_
+  refine compl_image_mem_NSUBEXP decoderBoolTableNat ?_
   convert setOf_testBit_mem_NSUBEXP_of_ModPIT_mem_NSUBEXP hPIT hperm false using 1
   ext x; simp
 
@@ -775,8 +584,7 @@ private theorem setOf_testBit_mem_NSUBEXP_of_hasSubexpSizeCircuits
   obtain ⟨N₀, hN₀⟩ := Filter.eventually_atTop.mp
     (((show PolynomiallyBounded fun n => n + B₀ + 1 by
         fun_prop).eventually_le_two_pow_ceil_rpow (half_pos hδ)).and
-      (tendsto_natCast_atTop_atTop.eventually
-        (Real.eventually_mul_rpow_add_le_rpow (half_lt_self hδ) hδ 4 17)))
+      (eventually_mul_ceil_rpow_add_le_ceil_rpow (half_lt_self hδ) hδ 4 13))
   refine ⟨N₀, fun x hx hbig => ?_⟩
   set n := (encPermInst x).length
   set E := ⌈(n : ℝ) ^ (δ / 2)⌉₊
@@ -798,13 +606,7 @@ private theorem setOf_testBit_mem_NSUBEXP_of_hasSubexpSizeCircuits
     calc 512 * (x.1.length + (B₀ + 2 ^ E) + 1) ^ 4
         ≤ 2 ^ 9 * (2 ^ (E + 1)) ^ 4 := Nat.mul_le_mul (by norm_num) (Nat.pow_le_pow_left hbase 4)
       _ = 2 ^ (4 * E + 13) := by rw [← pow_mul, ← pow_add]; congr 1; omega
-  have hexp' : 4 * E + 13 ≤ ⌈(n : ℝ) ^ δ⌉₊ := by
-    have hceil : (E : ℝ) ≤ (n : ℝ) ^ (δ / 2) + 1 :=
-      (Nat.ceil_lt_add_one (Real.rpow_nonneg n.cast_nonneg _)).le
-    have hcast : ((4 * E + 13 : ℕ) : ℝ) ≤ (⌈(n : ℝ) ^ δ⌉₊ : ℝ) := by
-      cast_linarith [Nat.le_ceil ((n : ℝ) ^ δ)]
-    exact_mod_cast hcast
-  exact ⟨w, hw, hlen.trans (hpow.trans (Nat.pow_le_pow_right two_pos hexp'))⟩
+  exact ⟨w, hw, hlen.trans (hpow.trans (Nat.pow_le_pow_right two_pos hexp))⟩
 
 /-- **Unrestricted-constant permanent verification, subexponential-size regime (positive side).**
 If `ModPIT ∈ NP encModPIT` and `permFamily ℤ` has subexponential-size division-free integer
@@ -813,7 +615,7 @@ lies in `NSUBEXP encBits`. -/
 theorem bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpSizeCircuits
     (hPIT : ModPIT ∈ NP encModPIT) (hperm : (permFamily ℤ).HasSubexpSizeCircuits) :
     bitGraph encBoolTable ZeroOnePermanent ∈ NSUBEXP encBits :=
-  mem_NSUBEXP_image decoderPermInst
+  mem_NSUBEXP_image decoderBoolTableNat
     (setOf_testBit_mem_NSUBEXP_of_hasSubexpSizeCircuits hPIT hperm true)
 
 /-- **Unrestricted-constant permanent verification, subexponential-size regime (complement side).**
@@ -822,16 +624,17 @@ graph of the 0/1 permanent lies in `NSUBEXP encBits`. -/
 theorem compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpSizeCircuits
     (hPIT : ModPIT ∈ NP encModPIT) (hperm : (permFamily ℤ).HasSubexpSizeCircuits) :
     (bitGraph encBoolTable ZeroOnePermanent)ᶜ ∈ NSUBEXP encBits := by
-  refine compl_image_mem_NSUBEXP decoderPermInst ?_
+  refine compl_image_mem_NSUBEXP decoderBoolTableNat ?_
   convert setOf_testBit_mem_NSUBEXP_of_hasSubexpSizeCircuits hPIT hperm false using 1
   ext x; simp
 
 /-! ### Kabanets–Impagliazzo disjunctions for unrestricted-constant `ℤ`-circuits -/
 
 /-- **Kabanets–Impagliazzo for unrestricted `VP ℤ` (`ModPIT ∈ NSUBEXP` regime)**
-([KabanetsImpagliazzo2004], [AroraBarak07]): if large-prime modular PIT lies in `NSUBEXP`, then
-either `NEXP ⊄ P/poly` or `permFamily ℤ ∉ VP ℤ` (no bound on integer constant bit lengths). The
-hypothesis is on `ModPIT`, not `IntPIT`; circuits remain division-free. -/
+([KabanetsImpagliazzo2004], [AroraBarak07], #16470, #891): if large-prime modular PIT lies in
+`NSUBEXP`, then either `NEXP ⊄ P/poly` or `permFamily ℤ ∉ VP ℤ` (no bound on integer constant bit
+lengths). The hypothesis is on `ModPIT`, not `IntPIT`; division gates and integer-matrix permanent
+oracles remain open under #16470/#891. -/
 theorem kabanets_impagliazzo_VP_of_ModPIT_mem_NSUBEXP (hPIT : ModPIT ∈ NSUBEXP encModPIT) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       permFamily ℤ ∉ VP ℤ := by
@@ -842,10 +645,10 @@ theorem kabanets_impagliazzo_VP_of_ModPIT_mem_NSUBEXP (hPIT : ModPIT ∈ NSUBEXP
   · exact Or.inr hperm
 
 /-- **Kabanets–Impagliazzo for subexponential-size `ℤ`-circuits (`ModPIT ∈ NP` regime)**
-([KabanetsImpagliazzo2004], [AroraBarak07]): if large-prime modular PIT lies in `NP`, then either
-`NEXP ⊄ P/poly` or `permFamily ℤ` has no division-free integer arithmetic circuits of
+([KabanetsImpagliazzo2004], [AroraBarak07], #16470, #891): if large-prime modular PIT lies in `NP`,
+then either `NEXP ⊄ P/poly` or `permFamily ℤ` has no division-free integer arithmetic circuits of
 subexponential gate count (with unrestricted integer constants). The hypothesis is on `ModPIT`,
-not `IntPIT`. -/
+not `IntPIT`; division gates and integer-matrix permanent oracles remain open under #16470/#891. -/
 theorem kabanets_impagliazzo_subexp_of_ModPIT_mem_NP (hPIT : ModPIT ∈ NP encModPIT) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℤ).HasSubexpSizeCircuits := by
@@ -856,29 +659,32 @@ theorem kabanets_impagliazzo_subexp_of_ModPIT_mem_NP (hPIT : ModPIT ∈ NP encMo
   · exact Or.inr hperm
 
 /-- **Kabanets–Impagliazzo for unrestricted `VP ℤ` (`coRP ⊆ NSUBEXP` regime)**
-([KabanetsImpagliazzo2004], [AroraBarak07]): if `coRP encBits ⊆ NSUBEXP encBits`, then either
-`NEXP ⊄ P/poly` or `permFamily ℤ ∉ VP ℤ` (division-free integer circuits with unrestricted
-constants). -/
+([KabanetsImpagliazzo2004], [AroraBarak07], #16470, #891): if `coRP encBits ⊆ NSUBEXP encBits`,
+then either `NEXP ⊄ P/poly` or `permFamily ℤ ∉ VP ℤ` (division-free integer circuits with
+unrestricted constants; division gates and integer-matrix permanent oracles remain open under
+#16470/#891). -/
 theorem kabanets_impagliazzo_VP_of_coRP_subset_NSUBEXP (h : coRP encBits ⊆ NSUBEXP encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       permFamily ℤ ∉ VP ℤ :=
   kabanets_impagliazzo_VP_of_ModPIT_mem_NSUBEXP
-    (polyTimeReducible_ModPIT_image.mem_NSUBEXP (h image_ModPIT_mem_coRP))
+    ((polyTimeReducible_image encModPIT ModPIT).mem_NSUBEXP (h image_ModPIT_mem_coRP))
 
 /-- **Kabanets–Impagliazzo for subexponential-size `ℤ`-circuits (`coRP ⊆ NP` regime)**
-([KabanetsImpagliazzo2004], [AroraBarak07]): if `coRP encBits ⊆ NP encBits`, then either
-`NEXP ⊄ P/poly` or `permFamily ℤ` has no division-free integer arithmetic circuits of
-subexponential gate count (with unrestricted integer constants). -/
+([KabanetsImpagliazzo2004], [AroraBarak07], #16470, #891): if `coRP encBits ⊆ NP encBits`, then
+either `NEXP ⊄ P/poly` or `permFamily ℤ` has no division-free integer arithmetic circuits of
+subexponential gate count (with unrestricted integer constants; division gates and integer-matrix
+permanent oracles remain open under #16470/#891). -/
 theorem kabanets_impagliazzo_subexp_of_coRP_subset_NP (h : coRP encBits ⊆ NP encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℤ).HasSubexpSizeCircuits :=
   kabanets_impagliazzo_subexp_of_ModPIT_mem_NP
-    (polyTimeReducible_ModPIT_image.mem_NP (h image_ModPIT_mem_coRP))
+    ((polyTimeReducible_image encModPIT ModPIT).mem_NP (h image_ModPIT_mem_coRP))
 
 /-- **Kabanets–Impagliazzo for subexponential-size `ℤ`-circuits (`BPP = P` corollary)**
-([KabanetsImpagliazzo2004], [AroraBarak07]): if `BPP encBits = P encBits`, then either
-`NEXP ⊄ P/poly` or `permFamily ℤ` has no division-free integer arithmetic circuits of
-subexponential gate count (with unrestricted integer constants). -/
+([KabanetsImpagliazzo2004], [AroraBarak07], #16470, #891): if `BPP encBits = P encBits`, then
+either `NEXP ⊄ P/poly` or `permFamily ℤ` has no division-free integer arithmetic circuits of
+subexponential gate count (with unrestricted integer constants; division gates and integer-matrix
+permanent oracles remain open under #16470/#891). -/
 theorem kabanets_impagliazzo_subexp_of_BPP_eq_P (h : BPP encBits = P encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℤ).HasSubexpSizeCircuits :=
@@ -886,9 +692,10 @@ theorem kabanets_impagliazzo_subexp_of_BPP_eq_P (h : BPP encBits = P encBits) :
     (coRP_subset_BPP.trans (h.subset.trans P_subset_NP))
 
 /-- **Kabanets–Impagliazzo for unrestricted `VP ℤ` (`BPP = P` corollary)**
-([KabanetsImpagliazzo2004], [AroraBarak07]): if `BPP encBits = P encBits`, then either
-`NEXP ⊄ P/poly` or `permFamily ℤ ∉ VP ℤ` (division-free integer circuits with unrestricted
-constants). -/
+([KabanetsImpagliazzo2004], [AroraBarak07], #16470, #891): if `BPP encBits = P encBits`, then
+either `NEXP ⊄ P/poly` or `permFamily ℤ ∉ VP ℤ` (division-free integer circuits with unrestricted
+constants; division gates and integer-matrix permanent oracles remain open under
+#16470/#891). -/
 theorem kabanets_impagliazzo_VP_of_BPP_eq_P (h : BPP encBits = P encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       permFamily ℤ ∉ VP ℤ :=
