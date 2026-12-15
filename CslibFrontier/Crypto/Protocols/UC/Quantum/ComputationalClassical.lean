@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalFixed
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Classical
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Classical participants in computational quantum UC
@@ -78,20 +77,5 @@ theorem close_toQ_iff (X : Protocol n In Out NQ NR) (F : Protocol n In Out NQ' N
     UC.Computational.Close (exec X A C Z) (exec F S C Z) := by
   rw [run_toQ, run_toQ]
   rfl
-
-/-- Restrict admission to corruption sets containing party `i`. The lifted constant-bit
-environment meets the uniform quantum requirement without any admission hypothesis. -/
-private example (i : Fin n)
-    (A : Adversary (Boundary.const party control noLend noLend)
-      (Network.const (fun _ (_ : NQ) => Empty) NR))
-    (C : Corruptions n) :
-    ((Profile.all (RoutedPort.const party control noLend noLend net noLend)).andTester
-      (fun _ D _ => i ∈ D)).Tests A C
-      (fun _ => (show Environment n In Out Q R from fun _ _ => pure true).toQ) ↔ i ∈ C := by
-  rw [Profile.tests_andTester_iff]
-  refine and_iff_right (Profile.tests_all_toQ party control net A C ?_)
-  unfold Environment.IsPPT
-  simp only [ProbOracleComp.lowerWith_pure]
-  realize_ppt
 
 end Cslib.Crypto.Protocols.UC.Quantum.Computational

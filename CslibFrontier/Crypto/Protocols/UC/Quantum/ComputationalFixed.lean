@@ -15,8 +15,17 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.Computational
 
 A fixed port is a constant family of message types. Its wire set can still depend on the
 security parameter. The conversions preserve the initialization law, word interpreter and
-chosen wire order. The two admission equivalences let fixed-port clients use the same
-profiles and witnesses as clients whose messages grow with the security parameter.
+chosen wire order.
+
+## Main definitions
+
+`Boundary.const`, `Network.const` and `RoutedPort.const` present constant message types.
+`Family.const` embeds a fixed-port protocol in such a family.
+
+## Main results
+
+`Profile.eligible_all_const_iff` and `Profile.tests_all_const_iff` recover the original
+strict-QPT conditions for fixed interfaces.
 -/
 
 public noncomputable section
@@ -26,14 +35,6 @@ namespace Cslib.Crypto.Protocols.UC.Quantum
 open Cslib.Quantum DepWordInterface
 
 variable {n : ℕ}
-
-variable {ιE : Type} {E : ιE → Type} {LE : ℕ → ιE → Type} {iE : WordInterface E}
-  {ce : ℕ → ιE → ℕ} {le : ∀ κ q, LE κ q ≃ Fin (ce κ q)}
-
-/-- The environment runs the same word program at each parameter in both interfaces. -/
-theorem DepQEnvironmentOn.isQPT_ofFixed_iff (Z : QEnvironmentOn LE E) :
-    (DepQEnvironmentOn.ofFixed Z).IsQPT (DepWordInterface.const iE) le ↔
-      Z.IsQPT iE le := Iff.rfl
 
 namespace Computational
 
@@ -107,12 +108,10 @@ theorem Profile.eligible_all_const_iff
 /-- On fixed ports the unrestricted profile admits exactly the original QPT environments. -/
 theorem Profile.tests_all_const_iff
     (A : Adversary (Boundary.const party control lendP lendA) (Network.const LN NR))
-    (C : Finset (Fin n)) (Z : QEnvironment n In Out Q R LP LA) :
+    (C : Corruptions n) (Z : QEnvironment n In Out Q R LP LA) :
     (Profile.all (RoutedPort.const party control lendP lendA net lendN)).Tests A C
       (fun _ => Z) ↔ Z.IsQPT (WordInterface.exec party control) (lendSum lendP lendA) :=
-  (Profile.tests_all_iff _ _ _ _).trans
-    (DepQEnvironmentOn.isQPT_ofFixed_iff (iE := WordInterface.exec party control)
-      (le := lendSum lendP lendA) Z)
+  Profile.tests_all_iff _ _ _ _
 
 end Computational
 end Cslib.Crypto.Protocols.UC.Quantum

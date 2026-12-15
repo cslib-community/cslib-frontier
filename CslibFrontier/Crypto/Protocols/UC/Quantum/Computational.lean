@@ -14,9 +14,12 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ImportedCalls
 /-!
 # Computational emulation of quantum UC protocols
 
-The execution is `qExec`. A boundary fixes the party and control ports in both games.
+These are original library definitions for the typed, fixed-party model in #17208.
+Both games run the untruncated `qExec` with common party and control ports.
 The network ports and private registers may differ. Port types may grow with the
-security parameter, while the certificates use one word program for the family.
+security parameter. A certificate requires one word program for the whole family,
+run with the imported reply limit `replyBound`. Each interface has normalizers at each
+parameter. Uniform normalization across parameters needs a separate proof.
 
 As in classical computational UC, a witness must admit the simulator at the target
 and carry each admitted test through the replacement. Extra budgets belong to the
@@ -26,7 +29,7 @@ The default auxiliary input comes from a uniform strict-PPT sampler as in classi
 computational UC. The stronger advice comparison permits arbitrary polynomial-length
 classical words. Both profiles require a uniform QPT implementation of the tester with
 a zero-initialized quantum register. Reachable reply caps for the two links of a closed
-execution are separate hypotheses when certifying the cost of the whole run.
+execution are separate hypotheses when certifying the cost of the whole run (#10521).
 
 ## Main definitions
 
@@ -34,6 +37,11 @@ execution are separate hypotheses when certifying the cost of the whole run.
   `k`, this picks both the initial state and the program of environment `Z k` at `k`.
 * `Profile.Eligible` and `Profile.Tests` require strict QPT even when the profile imposes
   no further restrictions. The profile may restrict the set of tests, even to the empty set.
+* `Profile.bounded` requires `Presentation.ReplyBounded`, `Adversary.Calls` and
+  `Tester.PolyCalls`. `Profile.importBounded` replaces the adversary call budget with
+  `Adversary.ImportedCalls`, excluding private samples and device operations.
+* `WitnessWith` pairs simulator eligibility and test admission with an output comparison.
+  `Witness` uses the uniform strict-PPT sampler comparison.
 * `EmulatesOn` chooses one eligible simulator per eligible adversary before the static
   corruption set, tester and auxiliary-input sampler are chosen. The simulator may use the
   corruption set as an input during execution.
@@ -46,11 +54,9 @@ execution are separate hypotheses when certifying the cost of the whole run.
   on calls to imported machines.
 * `WitnessWith.transport` transfers a witness when the two outer executions agree with
   the two inner executions on one admitted test.
-* `WitnessWith.close_varyingCorruptions` allows the static set to vary with the parameter
-  when a fixed tester is admitted for all sets.
 * `EmulatesOn.trans` uses the first witness to carry each test to the middle profile.
-* `AdviceEmulatesOn.toEmulatesOn` keeps the simulator when restricting the auxiliary inputs
-  to those sampled in uniform strict polynomial time.
+* `WitnessWith.toWitness` keeps the same simulator when restricting advice to uniform
+  strict-PPT samplers. This gives `AdviceEmulatesOn.toEmulatesOn`.
 -/
 
 public noncomputable section
@@ -149,11 +155,14 @@ variable {B N} {N' N'' : Network}
     (T : Adversary B N → Corruptions n → Tester B → Prop) : Profile B N :=
   { p with tester := fun A C Z => p.tester A C Z ∧ T A C Z }
 
-/-- Polynomial length of exported replies under the chosen network encoding. -/
+/-- The exported control replies, encoded by `B.control.words`, have length bounded by one
+polynomial in the encoded `PPTParam` length, uniformly over requests, wire placements and
+all starting states. Imported calls are lowered via `w` with reply limit `p.replyBound`. -/
 @[expose] def Presentation.ReplyBounded (w : RoutedPort B N) (A : Adversary B N) : Prop :=
   QMachine.IsDepReplyBounded (fun k C => A k k C) w.words B.control.words w.lend
 
-/-- Every request, including a device operation or sample, costs one call. -/
+/-- Initialization and each activation separately respect the budget on every path.
+Every request, including a device operation or private sample, costs one call. -/
 @[expose] def Adversary.Calls (A : Adversary B N) (budget : Polynomial ℕ) : Prop :=
   ∀ k C, (A k k C).IsBounded (budget.eval k)
 
@@ -168,15 +177,16 @@ polynomially many calls on every execution path. -/
   ∀ z : ℕ → List Bool, PolynomiallyBounded (fun k => (z k).length) →
     ∃ p : Polynomial ℕ, ∀ k, OracleComp.IsQueryBounded (Z k k (z k)) (p.eval k)
 
-/-- An endpoint with bounded adversary replies and a per-activation clock
-covering all requests. -/
+/-- Bound control replies and all requests during adversary initialization and each
+activation. The tester also satisfies `Tester.PolyCalls`. -/
 @[expose] def Profile.bounded (w : RoutedPort B N) : Profile B N where
   network := w
   adversary A := Presentation.ReplyBounded w A ∧ ∃ p, Adversary.Calls (B := B) (N := N) A p
   tester _ _ Z := Tester.PolyCalls (B := B) Z
 
-/-- An endpoint that counts the adversary's imported calls. The tester retains its
-all-request clock. The uniform program also certifies the adversary's private computation. -/
+/-- Keep the control reply bound and the tester's all-request budget. Count only imported
+calls for the adversary. The separate strict-QPT requirement still covers private samples
+and device operations. -/
 @[expose] def Profile.importBounded (w : RoutedPort B N) : Profile B N where
   network := w
   adversary A := Presentation.ReplyBounded w A ∧
@@ -223,7 +233,7 @@ all-request clock. The uniform program also certifies the adversary's private co
     (A : Adversary B N) (C : Corruptions n) (Z : Tester B) :
     (p.andTester T).Tests A C Z ↔ p.Tests A C Z ∧ T A C Z := and_assoc.symm
 
-/-- An all-request clock bounds the imported subsequence with the same polynomial. -/
+/-- An all-request budget bounds the imported subsequence with the same polynomial. -/
 theorem Profile.Eligible.importBounded {w : RoutedPort B N} {A : Adversary B N}
     (h : (Profile.bounded w).Eligible A) : (Profile.importBounded w).Eligible A := by
   obtain ⟨p, hp⟩ := h.2.2
@@ -261,20 +271,6 @@ variable {p : Profile B N} {t : Profile B N'} {u : Profile B N''}
 theorem WitnessWith.toWitness (h : WitnessWith AdviceClose p t X F A S) :
     Witness p t X F A S :=
   ⟨h.eligible, h.carry, fun C Z hz => (h.close C Z hz).toClose⟩
-
-/-- A single advice witness also covers a choice of static set at each parameter,
-provided the same tester is admitted for each fixed set. The simulator and tester
-receive no program for the schedule. There are only finitely many fixed sets. -/
-theorem WitnessWith.close_varyingCorruptions (w : WitnessWith AdviceClose p t X F A S)
-    (C : ℕ → Corruptions n) (Z : Tester B) (hz : ∀ D, p.Tests A D Z) :
-    AdviceClose (fun k => run X A (C k) Z k) (fun k => run F S (C k) Z k) := by
-  intro z hlen
-  have h (D : Corruptions n) := w.close D Z (hz D) z hlen
-  refine negligible_of_le (Negligible.sum Finset.univ fun D _ => h D) fun k => ?_
-  rw [Finset.sum_apply]
-  exact Finset.single_le_sum (f := fun D =>
-    Game.advantage (run X A D Z k (z k)) (run F S D Z k (z k)))
-    (fun _ _ => zero_le) (Finset.mem_univ (C k))
 
 /-- The second witness is applied to the test admitted by the first. -/
 theorem Witness.trans (h : Witness p t X F A S) (g : Witness t u F G S T) :
@@ -319,7 +315,8 @@ This policy allows nonuniform classical advice. -/
     (F : Family B N') : Prop :=
   ∀ A, p.Eligible A → ∃ S, WitnessWith AdviceClose p t X F A S
 
-/-- Forget the stronger auxiliary-input policy without changing any participant. -/
+/-- Emulation for arbitrary polynomial-length advice implies emulation for uniform samplers.
+Use `WitnessWith.toWitness` to retain a designated simulator. -/
 theorem AdviceEmulatesOn.toEmulatesOn (h : AdviceEmulatesOn p t X F) :
     EmulatesOn p t X F := by
   intro a ha

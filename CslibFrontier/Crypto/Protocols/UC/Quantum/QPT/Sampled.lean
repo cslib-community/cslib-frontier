@@ -16,8 +16,16 @@ import Mathlib.Data.Set.Finite.List
 # Sampled indistinguishability of quantum UC executions
 
 Each execution returns a Boolean output law. A shared auxiliary-input sampler supplies the
-word on which the execution runs. Indistinguishability for all polynomial-length advice
-sequences implies indistinguishability for all uniform strict-PPT samplers.
+word on which the execution runs.
+
+## Main definitions
+
+`Close` compares Boolean laws on auxiliary words drawn by a uniform strict-PPT sampler.
+`AdviceClose` allows any common sequence of polynomial-length words.
+
+## Main result
+
+`AdviceClose.toClose` restricts advice to uniform strict-PPT samplers.
 -/
 
 public section
@@ -42,7 +50,8 @@ abbrev Close (x y : Run) : Prop :=
   ∀ z : ℕ → List Bool, PolynomiallyBounded (fun k => (z k).length) →
     Negligible (fun k => Game.advantage (x k (z k)) (y k (z k)))
 
-/-- At each parameter, the sampled advantage is bounded by the maximum over the sampler's
+/-- Indistinguishability for arbitrary polynomial-length advice implies sampled
+indistinguishability. At each parameter, the advantage is bounded by the maximum over the sampler's
 support. Strict PPT gives a polynomial bound on the lengths of these maximizing words. -/
 theorem AdviceClose.toClose {x y : Run} (h : AdviceClose x y) : Close x y := by
   classical
