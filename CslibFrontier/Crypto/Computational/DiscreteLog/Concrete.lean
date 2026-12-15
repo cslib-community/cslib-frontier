@@ -34,6 +34,8 @@ Explicit zero-guessing attack `PrimeOrderGroupFamily.dlogZeroGuesser` and finite
   outputting `[]` (`0 : ZMod q`).
 * `Cslib.Crypto.PrimeOrderGroupFamily.WithinDiscreteLogControl`: finite-control `ControlProfile`
   admissibility predicate for word-level discrete-logarithm solvers.
+* `Cslib.Crypto.PrimeOrderGroupFamily.findExp`: bounded exhaustive discrete-logarithm search
+  over `0..M`.
 
 ## Main results
 
@@ -42,6 +44,9 @@ Explicit zero-guessing attack `PrimeOrderGroupFamily.dlogZeroGuesser` and finite
   `(M : ℝ≥0)⁻¹` guessing lower bound on `discreteLogGame`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.discreteLog_of_controlWithin`: asymptotic recovery of
   `PrimeOrderGroupFamily.DiscreteLog` from finite-control `WithinDiscreteLogControl` bounds.
+* `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_findExp`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.natCast_findExp_eq`: polynomial-time and `ZMod` correctness
+  lemmas for `findExp`.
 -/
 
 public section
@@ -107,5 +112,53 @@ private example :
     ComputableInPolyTime.snd encUnary (encProd F.encDesc encBits)
   exact exists_withinControlProfile_of_isPPTOn
     (F.computableInPolyTime_add_comp hsnd.fst' hsnd.snd' hsnd.snd').isPPTOn
+
+/-- Bounded exhaustive discrete-logarithm search over `0..M` for encoded group element `w` in
+`F.Carrier d`: returns the largest `k ≤ M` matching `k • g = w` via `F.smul`, or `0` if none
+matches. -/
+@[expose] def findExp (d : F.Desc) (w : List Bool) : ℕ → ℕ
+  | 0 => 0
+  | k + 1 =>
+    if F.smul (d, k + 1, F.encode d (F.generator d)) == w then k + 1
+    else findExp d w k
+
+/-- For any fixed search bound `M`, `F.findExp` is computable in polynomial time in computed
+group parameters `d` and target element word `w`. -/
+@[fun_prop] theorem computableInPolyTime_findExp {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {w : α → List Bool} (M : ℕ)
+    (hd : ComputableInPolyTime d enc F.encDesc) (hw : ComputableInPolyTime w enc encBits) :
+    ComputableInPolyTime (fun a => F.findExp (d a) (w a) M) enc encNat := by
+  induction M with
+  | zero => dsimp only [findExp]; fun_prop
+  | succ k ih =>
+    dsimp only [findExp]
+    have hsmul : ComputableInPolyTime
+        (fun a => F.smul (d a, k + 1, F.encode (d a) (F.generator (d a)))) enc encBits := by
+      fun_prop
+    exact ComputableInPolyTime.ite (hsmul.beq hw) (.const (k + 1)) ih
+
+/-- For any scalar `s : ZMod (F.order d)` with `s.val ≤ k`,
+`F.findExp d (F.encode d (s • F.generator d)) k` recovers `s` in `ZMod (F.order d)`. -/
+theorem natCast_findExp_eq (d : F.Desc) (s : ZMod (F.order d)) :
+    ∀ k : ℕ, s.val ≤ k →
+      (F.findExp d (F.encode d (s • F.generator d)) k : ZMod (F.order d)) = s
+  | 0, hle => by
+    have hs : s = 0 := by rw [← ZMod.natCast_zmod_val s, Nat.le_zero.mp hle, Nat.cast_zero]
+    simp [findExp, hs]
+  | k + 1, hle => by
+    dsimp only [findExp]
+    by_cases hmatch : (F.smul (d, k + 1, F.encode d (F.generator d)) ==
+        F.encode d (s • F.generator d)) = true
+    · simp only [hmatch, ↓reduceIte]
+      have heq : F.encode d (((k + 1 : ℕ) : ZMod (F.order d)) • F.generator d) =
+          F.encode d (s • F.generator d) :=
+        (F.smul_encode d (k + 1) (F.generator d)).symm.trans (beq_iff_eq.mp hmatch)
+      exact F.smul_generator_injective d (F.encode_injective d heq)
+    · simp only [hmatch, Bool.false_eq_true, ↓reduceIte]
+      have hne : s.val ≠ k + 1 := by
+        intro hval
+        apply hmatch
+        rw [beq_iff_eq, F.smul_encode, ← hval, ZMod.natCast_zmod_val]
+      exact natCast_findExp_eq d s k (Nat.lt_succ_iff.mp (lt_of_le_of_ne hle hne))
 
 end Cslib.Crypto.PrimeOrderGroupFamily

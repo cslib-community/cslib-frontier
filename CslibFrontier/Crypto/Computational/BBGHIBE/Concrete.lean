@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
-public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import CslibFrontier.Crypto.Computational.BBGHIBE.Security
 public import CslibFrontier.Crypto.Computational.BGWBroadcastEnc.Concrete
+public import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.InversePolynomial
@@ -21,12 +21,33 @@ import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Concrete security bounds and refutations for word-level BBG '05 HIBE
+# Concrete bounds, finite-control recovery, and refutations for word-level BBG '05 HIBE
 
-This module develops concrete security bounds, finite-control `ControlProfile` lifts,
-concrete-to-asymptotic recovery, and concrete `0`-query refutations for the word-level
-Boneh–Boyen–Goh (`BBG '05`) hierarchical identity-based encryption scheme
-(`CslibFrontier.Crypto.Computational.BBGHIBE.Security`, after [BonehBoyenGoh2005]):
+This module establishes an **unregistered intermediate selective-ID (`IND-sID-CPA`) security step**
+under the library-novel asymmetric assumption `BGWBroadcastEnc.DecisionBDHEHard`
+(`BGWBroadcastEnc.bdheRealGame`/`bdheRandomGame`), together with pointwise advantage bounds,
+existential finite-control `WithinBDHEControl` recovery, and concrete `0`-query refutations for the
+word-level Boneh–Boyen–Goh (`BBG '05`) hierarchical identity-based encryption scheme
+(`CslibFrontier.Crypto.Computational.BBGHIBE.Security`).
+
+## Scope and honest caveats
+
+* This module is **not** the cited `[BonehBoyenGoh2005]` theorem (which proves adaptive-ID security
+  or uses symmetric `ℓ`-BDHE): it packages an intermediate selective-ID reduction step targeting the
+  library-novel asymmetric `BGWBroadcastEnc.DecisionBDHEHard` games (`#5293`, `#5739`). Moreover,
+  the primary EUROCRYPT 2005 PDF was not inspected locally, so no internal section, theorem, or
+  page locators are asserted.
+* `advantage_bbgWordHIBE_le_of_computesOracleInTimeAndQueriesOn` and
+  `advantage_bbgWordHIBE_le_of_computesOracleInTimeOn` are pointwise advantage bounds comparing
+  `bbgWordSelectiveExperiment` to `BGWBroadcastEnc.bdheRealGame`/`bdheRandomGame`; they do **not**
+  bound the runtime or finite-control size of `bbgWordSelectiveToBDHE` (oracle finite-control
+  lifting remains tracked in `#4088` and `#5285`).
+* `exists_withinBDHEControl_bbgWordSelectiveToBDHE` only unpacks asymptotic
+  `isPPT_bbgWordSelectiveToBDHE` existentially rather than computing an explicit
+  adversary-independent `ControlProfile` overhead map from adversary stage resources (`#4088`,
+  `#5285`).
+
+## Contents
 
 1. **Concrete query/time bounds:** `bbgConcreteSlack`, `bbgChooseInputLen`,
    `bbgGuessInputLen`, `advantage_bbgWordHIBE_le_of_queryBounds`,
@@ -34,28 +55,30 @@ Boneh–Boyen–Goh (`BBG '05`) hierarchical identity-based encryption scheme
    `advantage_bbgWordHIBE_le_of_computesOracleInTimeOn` give pointwise selective-to-BDHE
    advantage bounds tracking explicit query counts, hierarchy depth `depth n`, and native
    halting-time schedules (`ComputesOracleInTimeAndQueriesOn` and `ComputesOracleInTimeOn`).
-2. **Finite-control `ControlProfile` reduction & concrete-to-asymptotic recovery:**
-   `exists_withinBDHEControl_bbgWordSelectiveToBDHE` extracts a fixed finite-control
-   `ControlProfile` certifying `BGWBroadcastEnc.WithinBDHEControl` for `bbgWordSelectiveToBDHE`,
-   and `bbgWordHIBE_selective_of_controlWithin` recovers asymptotic `BBGWordSelectiveSecure`
-   from concrete `WithinBDHEControl`-indistinguishability against `bdheRealGame`/`bdheRandomGame`.
+2. **Existential finite-control certificate & concrete-to-asymptotic recovery:**
+   `exists_withinBDHEControl_bbgWordSelectiveToBDHE` existentially unpacks
+   `isPPT_bbgWordSelectiveToBDHE` into a fixed finite-control `ControlProfile` witnessing
+   `BGWBroadcastEnc.WithinBDHEControl` for `bbgWordSelectiveToBDHE`, and
+   `bbgWordHIBE_selective_of_bdheControlWithin` recovers intermediate selective-ID
+   `BBGWordSelectiveSecure` from concrete `WithinBDHEControl`-indistinguishability against
+   `BGWBroadcastEnc.bdheRealGame`/`bdheRandomGame`.
 3. **Concrete and asymptotic `0`-query refutations:**
    * `bbgZeroQueryDLogAdversary` breaks `bbgWordSelectiveExperiment` with exact advantage `1`
      whenever `G₁` generator exponents are decodable on supported group descriptors.
-   * `bbgConstOrderAdversary` specializes that `0`-query attack to any fixed setup descriptor
-     `d` (`ProbComp.eval (gen n) = PMF.pure d`) via bounded brute-force exponent recovery,
+   * `bbgFixedDescAdversary` specializes that `0`-query attack to any fixed setup descriptor
+     `d` (`ProbComp.eval (gen n) = PMF.pure d`) via `PrimeOrderGroupFamily.findExp`,
      refuting concrete and asymptotic security for every fixed prime-order parameter choice.
    * `bbgUnsoundElemAdversary` exhibits a `0`-query break with exact advantage `1` when
      `isElemT` violates `G_T`-membership soundness in a word-level distinguishable way.
 
 ## Main definitions
 
-* `Cslib.Crypto.BBGHIBE.bbgConcreteSlack`: exact `2 * (6 + 2 * depth + 2 * (q₁ + q₂)) / 2 ^ n`
+* `Cslib.Crypto.BBGHIBE.bbgConcreteSlack`: exact `(12 + 4 * depth + 4 * (q₁ + q₂)) / 2 ^ n`
   concrete sampling slack.
 * `Cslib.Crypto.BBGHIBE.bbgChooseInputLen`, `Cslib.Crypto.BBGHIBE.bbgGuessInputLen`: explicit
   stage-1 and stage-2 encoded input-length caps.
 * `Cslib.Crypto.BBGHIBE.bbgZeroQueryDLogAdversary`,
-  `Cslib.Crypto.BBGHIBE.bbgConstOrderAdversary`,
+  `Cslib.Crypto.BBGHIBE.bbgFixedDescAdversary`,
   `Cslib.Crypto.BBGHIBE.bbgUnsoundElemAdversary`: concrete `0`-query selective adversaries.
 
 ## Main results
@@ -65,21 +88,28 @@ Boneh–Boyen–Goh (`BBG '05`) hierarchical identity-based encryption scheme
   `Cslib.Crypto.BBGHIBE.advantage_bbgWordHIBE_le_of_computesOracleInTimeOn`: pointwise
   selective-to-BDHE advantage inequalities.
 * `Cslib.Crypto.BBGHIBE.exists_withinBDHEControl_bbgWordSelectiveToBDHE`,
-  `Cslib.Crypto.BBGHIBE.bbgWordHIBE_selective_of_controlWithin`: finite-control `ControlProfile`
-  certificate and concrete-to-asymptotic recovery.
-* `Cslib.Crypto.BBGHIBE.advantage_bbgZeroQueryDLogAdversary_eq_one`,
+  `Cslib.Crypto.BBGHIBE.bbgWordHIBE_selective_of_bdheControlWithin`: existential finite-control
+  `ControlProfile` certificate and concrete-to-asymptotic recovery.
+* `Cslib.Crypto.BBGHIBE.isQueryBounded_bbgZeroQueryDLogAdversary`,
+  `Cslib.Crypto.BBGHIBE.isPPT_bbgZeroQueryDLogAdversary`,
+  `Cslib.Crypto.BBGHIBE.advantage_bbgZeroQueryDLogAdversary_eq_one`,
   `Cslib.Crypto.BBGHIBE.not_bbgWordSelective_indistinguishableWithin_of_zeroQueryDLog`,
   `Cslib.Crypto.BBGHIBE.not_bbgWordSelective_of_zeroQueryDLog`,
+  `Cslib.Crypto.BBGHIBE.isQueryBounded_bbgFixedDescAdversary`,
+  `Cslib.Crypto.BBGHIBE.isPPT_bbgFixedDescAdversary`,
+  `Cslib.Crypto.BBGHIBE.advantage_bbgFixedDescAdversary_eq_one`,
   `Cslib.Crypto.BBGHIBE.not_bbgWordSelective_indistinguishableWithin_const`,
   `Cslib.Crypto.BBGHIBE.not_bbgWordSelective_const`,
+  `Cslib.Crypto.BBGHIBE.isQueryBounded_bbgUnsoundElemAdversary`,
+  `Cslib.Crypto.BBGHIBE.isPPT_bbgUnsoundElemAdversary`,
   `Cslib.Crypto.BBGHIBE.advantage_bbgUnsoundElemAdversary_eq_one`,
   `Cslib.Crypto.BBGHIBE.not_bbgWordSelective_indistinguishableWithin_of_unsoundElem`,
   `Cslib.Crypto.BBGHIBE.not_bbgWordSelective_of_unsoundElem`.
 
 ## References
 
-* [D. Boneh, X. Boyen, E.-J. Goh, "Hierarchical Identity Based Encryption with Constant Size
-  Ciphertext", EUROCRYPT 2005][BonehBoyenGoh2005], Sections 3–4.
+* [D. Boneh, X. Boyen, and E.-J. Goh, *Hierarchical Identity Based Encryption with Constant Size
+  Ciphertext*][BonehBoyenGoh2005], EUROCRYPT 2005, LNCS 3494, pp. 440–456.
 -/
 
 public section
@@ -154,10 +184,11 @@ security parameter `n` with `1 ≤ depth n`, bounds the selective advantage of `
 `bbgWordSelectiveExperiment` by the sum of the two `BGWBroadcastEnc` BDHE advantages of
 `bbgWordSelectiveToBDHE` plus `bbgConcreteSlack (depth n) Q₁ Q₂ n`. -/
 theorem advantage_bbgWordHIBE_le_of_queryBounds (P : PairingGroupFamily)
-    {depth : ℕ → ℕ} (hdepth_pos : ∀ n, 1 ≤ depth n)
+    {depth : ℕ → ℕ}
     {gen : ℕ → ProbComp P.G₀.Desc} {isElemT : P.G₀.Desc × List Bool → Bool}
     (hTsound : ∀ d w, isElemT (d, w) = true → w ∈ Set.range (P.GT.encode d))
     (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) (n Q₁ Q₂ : ℕ)
+    (hdepth_pos : 1 ≤ depth n)
     (hQ₁ : ∀ d ∈ (ProbComp.eval (gen n)).support,
       ∀ t ∈ (ProbComp.eval (A.target n)).support,
       ∀ msk : BBGMSK P d (depth n),
@@ -196,8 +227,8 @@ theorem advantage_bbgWordHIBE_le_of_queryBounds (P : PairingGroupFamily)
     BGWBroadcastEnc.bdheRandomGame P depth setup (bbgWordSelectiveToBDHE P isElemT A bit) n
   have hW : W false = W true :=
     bdheRandomGame_bbgWordSelectiveToBDHE_false_eq_true P isElemT hTsound A setup n
-  have hfalse := advantage_bbgWord_bdheReal_le P hdepth_pos hTsound A n false Q₁ Q₂ hQ₁ hQ₂
-  have htrue := advantage_bbgWord_bdheReal_le P hdepth_pos hTsound A n true Q₁ Q₂ hQ₁ hQ₂
+  have hfalse := advantage_bbgWord_bdheReal_le P hTsound A n hdepth_pos false Q₁ Q₂ hQ₁ hQ₂
+  have htrue := advantage_bbgWord_bdheReal_le P hTsound A n hdepth_pos true Q₁ Q₂ hQ₁ hQ₂
   rw [← two_mul_bbgHalfSlack_eq (depth n) Q₁ Q₂ n]
   game_trans [R false, W false, W true, R true] using
     [hfalse, le_rfl, hW, le_rfl, htrue]
@@ -209,11 +240,12 @@ given halting time `t₀` for `A.target`, a `ComputesOracleInTimeAndQueriesOn` c
 support of `gen n`, bounds the selective advantage by the two `BDHE` advantages plus
 `bbgConcreteSlack (depth n) (q₁ chooseLen) (q₂ guessLen) n`. -/
 theorem advantage_bbgWordHIBE_le_of_computesOracleInTimeAndQueriesOn (P : PairingGroupFamily)
-    {depth : ℕ → ℕ} (hdepth_pos : ∀ n, 1 ≤ depth n)
+    {depth : ℕ → ℕ}
     {gen : ℕ → ProbComp P.G₀.Desc} {isElemT : P.G₀.Desc × List Bool → Bool}
     (hTsound : ∀ d w, isElemT (d, w) = true → w ∈ Set.range (P.GT.encode d))
     (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) (n LD EL : ℕ)
-    (t₀ q₂ : ℕ → ℕ) (t₁ q₁ : ℕ → ℕ)
+    (hdepth_pos : 1 ≤ depth n)
+    (t₀ t₁ q₁ q₂ : ℕ → ℕ)
     (ht₁ : Monotone t₁) (hq₁ : Monotone q₁) (hq₂ : Monotone q₂)
     (hDesc : ∀ d ∈ (ProbComp.eval (gen n)).support, (P.G₀.encDesc d).length ≤ LD)
     (hE₀ : ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ x : P.G₀.Carrier d,
@@ -258,8 +290,8 @@ theorem advantage_bbgWordHIBE_le_of_computesOracleInTimeAndQueriesOn (P : Pairin
     have hst : t.2.length ≤ t₀ n :=
       (length_le_encProd_right encBits encBits t).trans (hTarget.length_le n ht)
     exact length_bbgChooseInput_le P n (hDesc d hd) (hE₀ d hd) (hE₁ d hd) hst (bbgMPKOf P msk)
-  refine advantage_bbgWordHIBE_le_of_queryBounds P hdepth_pos hTsound A n
-    (q₁ chooseLen) (q₂ guessLen)
+  refine advantage_bbgWordHIBE_le_of_queryBounds P hTsound A n
+    (q₁ chooseLen) (q₂ guessLen) hdepth_pos
     (fun d hd t ht msk =>
       (hChoose.2 (n, t.2, encBBGWordMPK P (bbgWordMPKOfTyped P (bbgMPKOf P msk)))).mono
         (hq₁ (hIn hd ht msk)))
@@ -282,10 +314,11 @@ theorem advantage_bbgWordHIBE_le_of_computesOracleInTimeAndQueriesOn (P : Pairin
 clocks alone**: derives stage-1 and stage-2 query bounds directly from halting step schedules
 `t₁` and `t₂`. -/
 theorem advantage_bbgWordHIBE_le_of_computesOracleInTimeOn (P : PairingGroupFamily)
-    {depth : ℕ → ℕ} (hdepth_pos : ∀ n, 1 ≤ depth n)
+    {depth : ℕ → ℕ}
     {gen : ℕ → ProbComp P.G₀.Desc} {isElemT : P.G₀.Desc × List Bool → Bool}
     (hTsound : ∀ d w, isElemT (d, w) = true → w ∈ Set.range (P.GT.encode d))
     (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) (n LD EL : ℕ)
+    (hdepth_pos : 1 ≤ depth n)
     (t₀ t₁ t₂ : ℕ → ℕ) (ht₁ : Monotone t₁) (ht₂ : Monotone t₂)
     (hDesc : ∀ d ∈ (ProbComp.eval (gen n)).support, (P.G₀.encDesc d).length ≤ LD)
     (hE₀ : ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ x : P.G₀.Carrier d,
@@ -318,16 +351,18 @@ theorem advantage_bbgWordHIBE_le_of_computesOracleInTimeOn (P : PairingGroupFami
           (BGWBroadcastEnc.bdheRandomGame P depth (fun n => ProbComp.eval (gen n))
             (bbgWordSelectiveToBDHE P isElemT A true) n) +
         bbgConcreteSlack (depth n) (t₁ chooseLen) (t₂ guessLen) n :=
-  advantage_bbgWordHIBE_le_of_computesOracleInTimeAndQueriesOn P hdepth_pos hTsound A n LD EL
-    t₀ t₂ t₁ t₁ ht₁ ht₁ ht₂ hDesc hE₀ hE₁ hET hTarget hChoose.computesOracleInTimeAndQueriesOn
+  advantage_bbgWordHIBE_le_of_computesOracleInTimeAndQueriesOn P hTsound A n LD EL hdepth_pos
+    t₀ t₁ t₁ t₂ ht₁ ht₁ ht₂ hDesc hE₀ hE₁ hET hTarget hChoose.computesOracleInTimeAndQueriesOn
     fun st ct _ => hGuess.isQueryBounded (n, st, ct)
 
-/-! ### 3. Finite-control `ControlProfile` reduction and concrete-to-asymptotic recovery -/
+/-! ### 3. Existential finite-control certificate and concrete-to-asymptotic recovery -/
 
-/-- **Finite-control `ControlProfile` certificate for `bbgWordSelectiveToBDHE`**: every
-uniform strict (oracle) PPT selective adversary `A` and polynomial-time `G_T` membership test
-`isElemT` yield a single fixed finite-control machine profile `B` witnessing
-`BGWBroadcastEnc.WithinBDHEControl P n B (bbgWordSelectiveToBDHE P isElemT A bit)` for all `n`. -/
+/-- **Existential finite-control `ControlProfile` certificate for `bbgWordSelectiveToBDHE`**:
+unpacks the asymptotic `isPPT_bbgWordSelectiveToBDHE` certificate existentially into a fixed
+finite-control `ControlProfile` `B` witnessing
+`BGWBroadcastEnc.WithinBDHEControl P n B (bbgWordSelectiveToBDHE P isElemT A bit)` for all `n`
+(it does not compute an explicit adversary-independent `ControlProfile` overhead map from
+adversary stage resources; `#4088`, `#5285`). -/
 theorem exists_withinBDHEControl_bbgWordSelectiveToBDHE (P : PairingGroupFamily)
     {isElemT : P.G₀.Desc × List Bool → Bool}
     (hT : ComputableInPolyTime isElemT (encProd P.G₀.encDesc encBits) encBool)
@@ -336,10 +371,14 @@ theorem exists_withinBDHEControl_bbgWordSelectiveToBDHE (P : PairingGroupFamily)
       ∀ n, BGWBroadcastEnc.WithinBDHEControl P n B (bbgWordSelectiveToBDHE P isElemT A bit) :=
   exists_withinControlProfile_of_isPPTOn (isPPT_bbgWordSelectiveToBDHE P hT hA bit)
 
-/-- **Concrete-to-asymptotic recovery for word-level `BBG '05` HIBE**: concrete
-`BGWBroadcastEnc.WithinBDHEControl`-indistinguishability of `bdheRealGame` and `bdheRandomGame`
-along `depth` with negligible error profiles recovers asymptotic `BBGWordSelectiveSecure`. -/
-theorem bbgWordHIBE_selective_of_controlWithin (P : PairingGroupFamily)
+/-- **Concrete-to-asymptotic recovery for the intermediate selective-ID step under novel
+asymmetric `BGWBroadcastEnc.DecisionBDHEHard`**: this is an unregistered intermediate selective-ID
+(`IND-sID-CPA`) step against the library-novel asymmetric `BGWBroadcastEnc.bdheRealGame`/
+`bdheRandomGame` experiments (not the cited `[BonehBoyenGoh2005]` symmetric `ℓ`-BDHE or
+adaptive-ID theorem; remaining gaps tracked in `#5293` and `#5739`). Concrete
+`BGWBroadcastEnc.WithinBDHEControl`-indistinguishability at schedule `depth` with negligible
+error profiles recovers asymptotic `BBGWordSelectiveSecure`. -/
+theorem bbgWordHIBE_selective_of_bdheControlWithin (P : PairingGroupFamily)
     {depth : ℕ → ℕ} (hdepth_pos : ∀ n, 1 ≤ depth n) (hdepth_poly : PolynomiallyBounded depth)
     {gen : ℕ → ProbComp P.G₀.Desc}
     (hgen : ∃ c k, ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support,
@@ -357,23 +396,16 @@ theorem bbgWordHIBE_selective_of_controlWithin (P : PairingGroupFamily)
     BBGWordSelectiveSecure P depth gen isElemT := by
   intro A hA
   obtain ⟨p, hp, hle⟩ := exists_advantage_bbgWordHIBE_le P hdepth_pos hdepth_poly hgen hTsound hA
-  obtain ⟨B₀, hB₀p, hB₀⟩ := exists_withinBDHEControl_bbgWordSelectiveToBDHE P hT hA false
-  obtain ⟨B₁, hB₁p, hB₁⟩ := exists_withinBDHEControl_bbgWordSelectiveToBDHE P hT hA true
-  have h₀ : Negligible fun n => Game.advantage
+  have hbit (bit : Bool) : Negligible fun n => Game.advantage
       (BGWBroadcastEnc.bdheRealGame P depth (fun n => ProbComp.eval (gen n))
-        (bbgWordSelectiveToBDHE P isElemT A false) n)
+        (bbgWordSelectiveToBDHE P isElemT A bit) n)
       (BGWBroadcastEnc.bdheRandomGame P depth (fun n => ProbComp.eval (gen n))
-        (bbgWordSelectiveToBDHE P isElemT A false) n) :=
-    negligible_of_le (hneg B₀ hB₀p) fun n => hBDHE n B₀ _ (hB₀ n)
-  have h₁ : Negligible fun n => Game.advantage
-      (BGWBroadcastEnc.bdheRealGame P depth (fun n => ProbComp.eval (gen n))
-        (bbgWordSelectiveToBDHE P isElemT A true) n)
-      (BGWBroadcastEnc.bdheRandomGame P depth (fun n => ProbComp.eval (gen n))
-        (bbgWordSelectiveToBDHE P isElemT A true) n) :=
-    negligible_of_le (hneg B₁ hB₁p) fun n => hBDHE n B₁ _ (hB₁ n)
-  have hpNeg : Negligible fun n => (p n : ℝ≥0) / 2 ^ n + (p n : ℝ≥0) / 2 ^ n := by
-    negligible
-  exact negligible_of_le ((h₀.add h₁).add hpNeg) hle
+        (bbgWordSelectiveToBDHE P isElemT A bit) n) := by
+    obtain ⟨B, hBp, hB⟩ := exists_withinBDHEControl_bbgWordSelectiveToBDHE P hT hA bit
+    exact negligible_of_le (hneg B hBp) fun n => hBDHE n B _ (hB n)
+  have h₀ := hbit false
+  have h₁ := hbit true
+  negligible using hle
 
 /-! ### 4. Concrete `0`-query discrete-logarithm, fixed-parameter, and unsound-test refutations -/
 
@@ -404,6 +436,14 @@ empty root identity `[]`, submits `(0, g_T)`, and recomputes `s • e(g₂, u₁
     let maskWord := P.GT.toFamily.smul (d, sHat, pairWord)
     let m₁Word := P.GT.encode d (P.GT.generator d)
     pure (c₂Word == P.GT.toFamily.add (d, maskWord, m₁Word))
+
+/-- `bbgZeroQueryDLogAdversary` makes `0` key-oracle queries in both `choose` and `guess`. -/
+theorem isQueryBounded_bbgZeroQueryDLogAdversary (P : PairingGroupFamily)
+    (decodeDesc : List Bool → P.G₀.Desc) (decodeG1Exp : P.G₀.Desc × List Bool → ℕ)
+    (n : ℕ) (st mpk ct : List Bool) :
+    ((bbgZeroQueryDLogAdversary P decodeDesc decodeG1Exp).choose n st mpk).IsQueryBounded 0 ∧
+      ((bbgZeroQueryDLogAdversary P decodeDesc decodeG1Exp).guess n st ct).IsQueryBounded 0 :=
+  ⟨OracleComp.IsCostBounded.pure _ 0, OracleComp.IsCostBounded.pure _ 0⟩
 
 private theorem isPPTOn_constEmptyTarget :
     IsPPTOn encUnary (encProd encBits encBits)
@@ -646,68 +686,29 @@ theorem not_bbgWordSelective_of_zeroQueryDLog (P : PairingGroupFamily)
         hDesc hExp hm₀ hm₁).symm.le)
     (hsec _ (isPPT_bbgZeroQueryDLogAdversary P hDescPoly hExpPoly))
 
-private def findG1Exp (P : PairingGroupFamily) (d : P.G₀.Desc) (w : List Bool) : ℕ → ℕ
-  | 0 => 0
-  | k + 1 =>
-    if P.G₁.toFamily.smul (d, k + 1, P.G₁.encode d (P.G₁.generator d)) == w then k + 1
-    else findG1Exp P d w k
-
-private theorem computableInPolyTime_findG1Exp (P : PairingGroupFamily) (d : P.G₀.Desc)
-    (M : ℕ) :
-    ComputableInPolyTime (fun p : P.G₀.Desc × List Bool => findG1Exp P d p.2 M)
-      (encProd P.G₀.encDesc encBits) encNat := by
-  induction M with
-  | zero => dsimp only [findG1Exp]; fun_prop
-  | succ k ih =>
-    dsimp only [findG1Exp]
-    have hsmul : ComputableInPolyTime
-        (fun _ : P.G₀.Desc × List Bool =>
-          P.G₁.toFamily.smul (d, k + 1, P.G₁.encode d (P.G₁.generator d)))
-        (encProd P.G₀.encDesc encBits) encBits :=
-      .const _
-    have hw : ComputableInPolyTime (fun p : P.G₀.Desc × List Bool => p.2)
-        (encProd P.G₀.encDesc encBits) encBits := by fun_prop
-    exact ComputableInPolyTime.ite (hsmul.beq hw) (.const (k + 1)) ih
-
-private theorem natCast_findG1Exp_eq (P : PairingGroupFamily) (d : P.G₀.Desc)
-    (s : ZMod (P.G₀.order d)) :
-    ∀ k : ℕ, s.val ≤ k →
-      (findG1Exp P d (P.G₁.encode d (s • P.G₁.generator d)) k : ZMod (P.G₀.order d)) = s
-  | 0, hle => by
-    have hs : s = 0 := by rw [← ZMod.natCast_zmod_val s, Nat.le_zero.mp hle, Nat.cast_zero]
-    simp [findG1Exp, hs]
-  | k + 1, hle => by
-    dsimp only [findG1Exp]
-    by_cases hmatch : (P.G₁.toFamily.smul (d, k + 1, P.G₁.encode d (P.G₁.generator d)) ==
-        P.G₁.encode d (s • P.G₁.generator d)) = true
-    · simp only [hmatch, ↓reduceIte]
-      rw [beq_iff_eq] at hmatch
-      have hsmul := P.G₁.toFamily.smul_encode d (k + 1) (P.G₁.generator d)
-      dsimp only [PrimeOrderGroupFamily.Companion.toFamily] at hsmul
-      have heq : P.G₁.encode d (((k + 1 : ℕ) : ZMod (P.G₀.order d)) • P.G₁.generator d) =
-          P.G₁.encode d (s • P.G₁.generator d) := hsmul.symm.trans hmatch
-      exact P.G₁.toFamily.smul_generator_injective d (P.G₁.toFamily.encode_injective d heq)
-    · simp only [hmatch, Bool.false_eq_true, ↓reduceIte]
-      have hne : s.val ≠ k + 1 := by
-        intro hval
-        apply hmatch
-        rw [beq_iff_eq, P.G₁.toFamily.smul_encode, ← hval, ZMod.natCast_zmod_val]
-      exact natCast_findG1Exp_eq P d s k (Nat.lt_succ_iff.mp (lt_of_le_of_ne hle hne))
-
 /-- Explicit `0`-query selective adversary specialized to a fixed group descriptor `d`:
-recovers the encryption exponent `s` by bounded search over `0..P.G₀.order d`. -/
-noncomputable def bbgConstOrderAdversary (P : PairingGroupFamily) (d : P.G₀.Desc) :
+recovers the encryption exponent `s` via `P.G₁.toFamily.findExp` over `0..P.G₀.order d`. -/
+@[expose] noncomputable def bbgFixedDescAdversary (P : PairingGroupFamily) (d : P.G₀.Desc) :
     Encryption.SelectiveIBEAdversaryOf (List Bool) :=
-  bbgZeroQueryDLogAdversary P (fun _ => d) (fun p => findG1Exp P d p.2 (P.G₀.order d))
+  bbgZeroQueryDLogAdversary P (fun _ => d)
+    (fun p => P.G₁.toFamily.findExp d p.2 (P.G₀.order d))
 
-/-- `bbgConstOrderAdversary P d` is uniform strict (oracle) PPT for every fixed `d`. -/
-theorem isPPT_bbgConstOrderAdversary (P : PairingGroupFamily) (d : P.G₀.Desc) :
-    (bbgConstOrderAdversary P d).IsPPT encBits :=
-  isPPT_bbgZeroQueryDLogAdversary P (.const d) (computableInPolyTime_findG1Exp P d (P.G₀.order d))
+/-- `bbgFixedDescAdversary P d` makes `0` key-oracle queries in both `choose` and `guess`. -/
+theorem isQueryBounded_bbgFixedDescAdversary (P : PairingGroupFamily) (d : P.G₀.Desc)
+    (n : ℕ) (st mpk ct : List Bool) :
+    ((bbgFixedDescAdversary P d).choose n st mpk).IsQueryBounded 0 ∧
+      ((bbgFixedDescAdversary P d).guess n st ct).IsQueryBounded 0 :=
+  isQueryBounded_bbgZeroQueryDLogAdversary P _ _ n st mpk ct
+
+/-- `bbgFixedDescAdversary P d` is uniform strict (oracle) PPT for every fixed `d`. -/
+theorem isPPT_bbgFixedDescAdversary (P : PairingGroupFamily) (d : P.G₀.Desc) :
+    (bbgFixedDescAdversary P d).IsPPT encBits :=
+  isPPT_bbgZeroQueryDLogAdversary P (.const d)
+    (P.G₁.toFamily.computableInPolyTime_findExp (P.G₀.order d) (.const d) (by fun_prop))
 
 /-- Under any fixed descriptor `d` (`ProbComp.eval (gen n) = PMF.pure d`) where `isElemT` accepts
-`0` and `g_T`, `bbgConstOrderAdversary P d` achieves exact advantage `1`. -/
-theorem advantage_bbgConstOrderAdversary_eq_one (P : PairingGroupFamily)
+`0` and `g_T`, `bbgFixedDescAdversary P d` achieves exact advantage `1`. -/
+theorem advantage_bbgFixedDescAdversary_eq_one (P : PairingGroupFamily)
     (depth : ℕ → ℕ) (gen : ℕ → ProbComp P.G₀.Desc)
     (isElemT : P.G₀.Desc × List Bool → Bool) (d : P.G₀.Desc) (n : ℕ)
     (hgen : ProbComp.eval (gen n) = PMF.pure d)
@@ -715,15 +716,16 @@ theorem advantage_bbgConstOrderAdversary_eq_one (P : PairingGroupFamily)
     (hm₁ : isElemT (d, P.GT.encode d (P.GT.generator d)) = true) :
     Game.advantage
       (ProbComp.eval (bbgWordSelectiveExperiment P depth gen isElemT
-        (bbgConstOrderAdversary P d) false n))
+        (bbgFixedDescAdversary P d) false n))
       (ProbComp.eval (bbgWordSelectiveExperiment P depth gen isElemT
-        (bbgConstOrderAdversary P d) true n)) = 1 :=
+        (bbgFixedDescAdversary P d) true n)) = 1 :=
   advantage_bbgZeroQueryDLogAdversary_eq_one P depth gen isElemT _ _ n
     (fun d' hd' => by rw [hgen, PMF.mem_support_pure_iff] at hd'; exact hd'.symm)
     (fun d' hd' s => by
       rw [hgen, PMF.mem_support_pure_iff] at hd'
       rcases hd' with rfl
-      exact natCast_findG1Exp_eq P d' s (P.G₀.order d') (Nat.le_of_lt (ZMod.val_lt s)))
+      exact P.G₁.toFamily.natCast_findExp_eq d' s (P.G₀.order d')
+        (Nat.le_of_lt (ZMod.val_lt s)))
     (fun d' hd' => by
       rw [hgen, PMF.mem_support_pure_iff] at hd'
       rcases hd' with rfl
@@ -733,15 +735,16 @@ theorem advantage_bbgConstOrderAdversary_eq_one (P : PairingGroupFamily)
       rcases hd' with rfl
       exact hm₁)
 
-/-- Any concrete resource predicate `Within` admitting `bbgConstOrderAdversary P d` at `(n, r)`
-cannot satisfy `IndistinguishableWithin` below `1` when `ProbComp.eval (gen n) = PMF.pure d`. -/
+/-- Any concrete resource predicate `Within` admitting `bbgFixedDescAdversary P d` at `(n, r)`
+cannot satisfy `IndistinguishableWithin` below `1` when `ProbComp.eval (gen n) = PMF.pure d` and
+`isElemT` accepts `0` and `g_T`. -/
 theorem not_bbgWordSelective_indistinguishableWithin_const (P : PairingGroupFamily)
     (depth : ℕ → ℕ) (gen : ℕ → ProbComp P.G₀.Desc)
     (isElemT : P.G₀.Desc × List Bool → Bool) (d : P.G₀.Desc)
     {Resource : Type*}
     {Within : ℕ → Resource → Encryption.SelectiveIBEAdversaryOf (List Bool) → Prop}
     {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
-    (hw : Within n r (bbgConstOrderAdversary P d))
+    (hw : Within n r (bbgFixedDescAdversary P d))
     (hgen : ProbComp.eval (gen n) = PMF.pure d)
     (hm₀ : isElemT (d, P.GT.encode d 0) = true)
     (hm₁ : isElemT (d, P.GT.encode d (P.GT.generator d)) = true)
@@ -750,12 +753,12 @@ theorem not_bbgWordSelective_indistinguishableWithin_const (P : PairingGroupFami
         (fun A n => ProbComp.eval (bbgWordSelectiveExperiment P depth gen isElemT A false n))
         (fun A n => ProbComp.eval (bbgWordSelectiveExperiment P depth gen isElemT A true n))
         Within ε :=
-  Game.IndistinguishableWithin.not_of_lt n r (bbgConstOrderAdversary P d) hw (by
-    rwa [advantage_bbgConstOrderAdversary_eq_one P depth gen isElemT d n hgen hm₀ hm₁])
+  Game.IndistinguishableWithin.not_of_lt n r (bbgFixedDescAdversary P d) hw (by
+    rwa [advantage_bbgFixedDescAdversary_eq_one P depth gen isElemT d n hgen hm₀ hm₁])
 
 /-- **Asymptotic fixed-parameter refutation**: for any fixed group descriptor `d` accepted at
-`0` and `g_T`, `BBGWordSelectiveSecure` fails under constant setup `gen` with
-`ProbComp.eval (gen n) = PMF.pure d`. -/
+`0` and `g_T`, `BBGWordSelectiveSecure` fails whenever `ProbComp.eval (gen n) = PMF.pure d`
+holds infinitely often. -/
 theorem not_bbgWordSelective_const (P : PairingGroupFamily)
     (depth : ℕ → ℕ) (gen : ℕ → ProbComp P.G₀.Desc)
     (isElemT : P.G₀.Desc × List Bool → Bool) (d : P.G₀.Desc)
@@ -765,8 +768,8 @@ theorem not_bbgWordSelective_const (P : PairingGroupFamily)
     ¬ BBGWordSelectiveSecure P depth gen isElemT := fun hsec =>
   not_negligible_of_frequently_ge one_ne_zero
     (hgen.mono fun n hn =>
-      (advantage_bbgConstOrderAdversary_eq_one P depth gen isElemT d n hn hm₀ hm₁).symm.le)
-    (hsec _ (isPPT_bbgConstOrderAdversary P d))
+      (advantage_bbgFixedDescAdversary_eq_one P depth gen isElemT d n hn hm₀ hm₁).symm.le)
+    (hsec _ (isPPT_bbgFixedDescAdversary P d))
 
 /-- Explicit `0`-query adversary exploiting an unsound `G_T` membership test `isElemT`: submits
 messages `(m₀ d, m₁ d)` accepted by `isElemT` whose ciphertexts are separated on `ct.c₂` by a
@@ -783,6 +786,14 @@ predicate `pred`. -/
   guess _ descWord ctW :=
     let (_, _, c₂Word) := (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode ctW
     pure (pred (decodeDesc descWord, c₂Word))
+
+/-- `bbgUnsoundElemAdversary` makes `0` key-oracle queries in both `choose` and `guess`. -/
+theorem isQueryBounded_bbgUnsoundElemAdversary (P : PairingGroupFamily)
+    (decodeDesc : List Bool → P.G₀.Desc) (m₀ m₁ : P.G₀.Desc → List Bool)
+    (pred : P.G₀.Desc × List Bool → Bool) (n : ℕ) (st mpk ct : List Bool) :
+    ((bbgUnsoundElemAdversary P decodeDesc m₀ m₁ pred).choose n st mpk).IsQueryBounded 0 ∧
+      ((bbgUnsoundElemAdversary P decodeDesc m₀ m₁ pred).guess n st ct).IsQueryBounded 0 :=
+  ⟨OracleComp.IsCostBounded.pure _ 0, OracleComp.IsCostBounded.pure _ 0⟩
 
 /-- `bbgUnsoundElemAdversary` is uniform strict (oracle) PPT whenever `decodeDesc`, `m₀`, `m₁`,
 and `pred` are `ComputableInPolyTime`. -/
@@ -889,7 +900,10 @@ theorem advantage_bbgUnsoundElemAdversary_eq_one (P : PairingGroupFamily)
       rw [ha1]
   rw [heval false, heval true, Game.advantage_pure_of_ne Bool.false_ne_true]
 
-/-- Concrete selective refutation for an unsound `G_T` membership test `isElemT`. -/
+/-- Any concrete resource predicate `Within` admitting `bbgUnsoundElemAdversary` at `(n, r)`
+(`hw : Within n r (bbgUnsoundElemAdversary P decodeDesc m₀ m₁ pred)`) cannot satisfy selective
+`IndistinguishableWithin` security with concrete error `ε n r < 1` when `isElemT` accepts
+`(m₀ d, m₁ d)` and `pred` separates `P.GT.toFamily.add` ciphertexts on `(gen n).support`. -/
 theorem not_bbgWordSelective_indistinguishableWithin_of_unsoundElem (P : PairingGroupFamily)
     (depth : ℕ → ℕ) (gen : ℕ → ProbComp P.G₀.Desc)
     (isElemT : P.G₀.Desc × List Bool → Bool) (decodeDesc : List Bool → P.G₀.Desc)
@@ -917,7 +931,7 @@ theorem not_bbgWordSelective_indistinguishableWithin_of_unsoundElem (P : Pairing
 
 /-- **Asymptotic selective-ID refutation from an unsound `G_T` membership test `isElemT`**:
 if `isElemT` accepts `(m₀ d, m₁ d)` while `pred` distinguishes `P.GT.toFamily.add` ciphertexts
-infinitely often, `BBGWordSelectiveSecure` fails even under hard `DecisionBDHEHard`. -/
+infinitely often, `BBGWordSelectiveSecure` fails without requiring `DecisionBDHEHard` to fail. -/
 theorem not_bbgWordSelective_of_unsoundElem (P : PairingGroupFamily)
     (depth : ℕ → ℕ) (gen : ℕ → ProbComp P.G₀.Desc)
     (isElemT : P.G₀.Desc × List Bool → Bool)
