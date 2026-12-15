@@ -2106,7 +2106,22 @@ For $n\ge1$, $0\le k\le n$, $\epsilon>0$ and $B\ge2048m_{\rm slot} k\epsilon^{-2
 For $k=0$ or $k=n$, cardinality determines the output.
 For $\epsilon\ge1-1/e$, nonnegativity suffices for the influence comparison.
 This is an original slot-budget approximation step toward [§3, Theorem 3.1, p. 6](https://arxiv.org/pdf/1212.0884v5#page=7).
-The theorem's machine runtime and full graph-size guarantee remain open.
+
+[The Word-RAM implementation](../CslibFrontier/Algorithms/WordRAM/ReverseInfluenceSampling.lean)
+connects the same online law to the clocked program in `risRun_law`.
+For the graph-size bound, each incoming list contains every predecessor exactly once.
+With $m=\max(n,|E|)$, the padded rows have $m_{\rm slot}\le |E|+n\le 2m$ slots.
+For $n\ge2$, $1\le k\le n$ and $0<\epsilon<1/2$, set $B=\lceil4096mk\epsilon^{-2}\log n\rceil$.
+At any word width $w$ with $128B<2^w$, `reverseInfluenceSampling_spec` proves that every supported
+execution returns exactly $k$ seeds in $B<T_{\rm run}\le416B$ instructions and that the same
+output meets the influence guarantee with probability at least $3/5$.
+The constants come from this implementation. It scans all $n$ candidates in each of the $k$
+rounds and charges each deleted sample once through its incidence lists.
+The clock starts with the padded CSR and budget supplied as input.
+The [randomized machine](../CslibFrontier/Computability/WordRAM/Randomized/Bernoulli.lean)
+charges one instruction for a uniform root and one for each independent trial at an indexed
+real bias. The bound excludes CSR construction, budget computation and simulation of these
+random operations from fair bits.
 
 <a id="borodin1977"></a>
 ## borodin1977
