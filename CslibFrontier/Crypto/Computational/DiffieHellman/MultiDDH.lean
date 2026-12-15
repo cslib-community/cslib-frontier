@@ -1019,12 +1019,10 @@ theorem isPPTOn_sampleMultiDDHInput {secretCount pairCount : ℕ → ℕ}
   have _ := F.isPPTOn_encode_ddhShiftAndRerandomizeComp_ddhInput hpair
   have hsampRaw : IsPPTOn F.encDDHInput encRaw sampRaw := by
     realize_ppt [sampRaw]
-  obtain ⟨k, State, hfin, tm, c, d, hrun, _⟩ := IsPPTOn.exists_halting_machine hsampRaw
-  refine ⟨k, State, hfin, tm, c, d, fun x => ?_⟩
-  rw [← hrun x]
-  simp only [sampRaw, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
-    Function.comp_def, OracleComp.replicate_map, ProbComp.eval_map, PMF.bind_map,
-    PMF.pure_map, F.encMultiDDHInput_apply, encRaw, encProd_apply, F.encList_encMultiDDHBlock]
+  refine isPPTOn_iff_encoded.mpr ((isPPTOn_iff_encoded.mp hsampRaw).congr fun x => ?_)
+  simp only [sampRaw, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.map_bind,
+    Function.comp_def, OracleComp.replicate_map, PMF.bind_map, PMF.pure_map,
+    F.encMultiDDHInput_apply, encRaw, encProd_apply, F.encList_encMultiDDHBlock]
   rfl
 
 /-- A two-parameter $(n, m)$ Multi-DDH (I) distinguisher over the family ([BonehShoup2023],
@@ -1113,33 +1111,8 @@ theorem isPPT_multiDDHToDDHDistinguisher {secretCount pairCount : ℕ → ℕ}
     (hpair : ComputableInPolyTime pairCount encUnary encUnary)
     {distinguisher : F.MultiDDHDistinguisher} (hD : distinguisher.IsPPT) :
     (F.multiDDHToDDHDistinguisher secretCount pairCount distinguisher).IsPPT := by
-  obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor F.encMultiDDHInput_apply
-  have _ := F.isPPTOn_encode_ddhShiftAndRerandomizeComp_ddhInput hpair
-  have hprog : IsPPTOn F.encDDHInput encBool (fun x => do
-      let bs ← OracleComp.replicate (secretCount x.secParam)
-        ((fun (b : F.Carrier x.groupParameters ×
-            List (F.Carrier x.groupParameters × F.Carrier x.groupParameters)) =>
-          (F.encode x.groupParameters b.1,
-            b.2.map fun p => (F.encode x.groupParameters p.1, F.encode x.groupParameters p.2))) <$>
-          F.ddhShiftAndRerandomizeComp (pairCount x.secParam) x.secParam x.groupParameters
-            x.leftPublic x.rightPublic x.candidateShared)
-      W (x.secParam, x.groupParameters,
-        encList (encProd encBits (encList (encProd encBits encBits))) bs)) := by
-    realize_ppt
-  refine hprog.congr fun x => ?_
-  have hfun (blocks : List (F.Carrier x.groupParameters ×
-      List (F.Carrier x.groupParameters × F.Carrier x.groupParameters))) :
-      distinguisher x.secParam x.groupParameters blocks =
-        W (x.secParam, x.groupParameters,
-           encList (encProd encBits (encList (encProd encBits encBits)))
-             (blocks.map fun b =>
-               (F.encode x.groupParameters b.1,
-                 b.2.map fun p =>
-                   (F.encode x.groupParameters p.1, F.encode x.groupParameters p.2)))) := by
-    rw [← F.encList_encMultiDDHBlock x.groupParameters blocks]
-    exact hWD ⟨x.secParam, x.groupParameters, blocks⟩
-  unfold multiDDHToDDHDistinguisher
-  simp [OracleComp.replicate_map, bind_map_left, hfun]
+  refine ((F.isPPTOn_sampleMultiDDHInput hsecret hpair).bind hD).congr fun x => ?_
+  simp [multiDDHToDDHDistinguisher, ProbComp.eval_bind]
 
 /-- Replacing `ddhShiftAndRerandomizeComp pairCount n d u v w` by
 `ddhShiftAndRerandomizeLaw d pairCount u v w` changes `Game.advantage` by at most

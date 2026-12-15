@@ -379,7 +379,7 @@ keys and `F.elGamalEncryptProb` for every challenge query. -/
     return false
 
 /-- Deterministic post-choice validation and ciphertext computation for `batchToMultiDDH`. -/
-@[expose] def batchPostChooseDet (users challenges : ℕ → ℕ) (bit : Bool)
+def batchPostChooseDet (users challenges : ℕ → ℕ) (bit : Bool)
     (p : RawBatchPostIn F.toPrimeOrderGroupFamily) : Bool × MultiUserGuessInput :=
   let n := p.raw.secParam
   let d := p.raw.groupParameters
@@ -952,8 +952,8 @@ theorem advantage_multiUserBatchProbGame_le_ddh (d : ℕ → F.Desc) (users chal
     (add_le_add hid le_rfl)
 
 /-- Unconditional tight concrete reduction from executable `ProbComp` batch multi-user ElGamal
-(`multiUserBatchProbGame`) to `MultiDDH`, incurring factor `2` on the `MultiDDH` advantage and
-additive fair-coin sampling error `2 * ((users n + challenges n : ℝ≥0) / 2 ^ n)`. -/
+(`multiUserBatchProbGame`) to `MultiDDH`, incurring the sum of the `false` and `true` `MultiDDH`
+advantages and additive fair-coin sampling error `2 * ((users n + challenges n : ℝ≥0) / 2 ^ n)`. -/
 theorem advantage_multiUserBatchProbGame_le_multiDDH (d : ℕ → F.Desc) (users challenges : ℕ → ℕ)
     (A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily) (n : ℕ) :
     Game.advantage
