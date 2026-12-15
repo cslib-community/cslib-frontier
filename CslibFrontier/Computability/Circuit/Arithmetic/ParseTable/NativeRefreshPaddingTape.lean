@@ -17,6 +17,16 @@ import CslibFrontier.Computability.WordRAM.RegisterFrame
 A fixed native loop loads the register image of the next zero-extension job.
 All source fields and descriptors remain below the immutable cutoff, and the
 padded destinations are allocated in increasing disjoint order.
+
+## Main definitions
+
+* `Request.words` gives the eleven register values stored for a `Request`.
+* `initial` sets up the loop `code` to visit the tape in `ticks` steps or fewer.
+
+## Main results
+
+* `exec` proves zero extension and preservation outside the destination intervals.
+* `ticks_le` bounds the cost in terms of the number and maximum width of the requests.
 -/
 
 public section
@@ -41,7 +51,7 @@ structure Request where
   bits : BitString old
 
 /-- The literal register frame of one request. -/
-def Request.words (q : Request) : Fin 11 → ℕ :=
+@[expose] def Request.words (q : Request) : Fin 11 → ℕ :=
   (NativeRefreshPadding.initial q.src q.dst q.old q.padded (fun _ => 0)).regs
 
 /-- Each job charges the native copy/clear, frame load, decrement and loop control. -/
@@ -82,16 +92,13 @@ def code : Code .exact 15 := .loop (.lt constZero left) visit
   ⟨fun i => Fin.addCases (fun _ : Fin 11 => 0) ![frames, count, 1, 0] i, mem⟩
 
 private theorem bank_ne (i : Fin 11) (j : Fin 15) (above : 11 ≤ j.val) : bank i ≠ j := by
-  intro same
-  have he : i.val = j.val := congrArg Fin.val same
-  have hi := i.isLt
-  omega
+  exact Fin.ne_of_val_ne (Nat.ne_of_lt (i.isLt.trans_le above))
 
 private theorem step_exec {w : ℕ} (q : Request) (x : Data 15)
     (hRow : ∀ j : Fin 11, x.mem (x.regs cursor + j.val) = q.words j)
     (hRoom : Fits w (x.regs cursor + 11)) (hOne : x.regs constOne = 1)
-    (hOneFit : Fits w 1) (hLeft : Fits w (x.regs left)) (hPos : 0 < x.regs left)
-    (hOrder : q.src + q.old ≤ q.dst ∨ q.dst + q.padded ≤ q.src)
+    (hLeft : Fits w (x.regs left)) (hPos : 0 < x.regs left)
+    (hOrder : q.src + q.old ≤ q.dst)
     (hSource : Fits w (q.src + q.old)) (hEnd : Fits w (q.dst + q.padded))
     (hRead : ∀ i : Fin q.old, x.mem (q.src + i.val) = (q.bits i).toNat) :
     ∃ y, ExecWithin w visit x y (7 * q.old + 4 * (q.padded - q.old) + 30) ∧
@@ -109,8 +116,7 @@ private theorem step_exec {w : ℕ} (q : Request) (x : Data 15)
       exact (loaded j).trans (hRow j)
     · exact uMem
   obtain ⟨p, pad, padded, frame⟩ := NativeRefreshPadding.exec_separated q.src q.dst q.bits q.fits
-    x.mem (hOrder.imp_right fun h => Or.inl ((Nat.add_le_add_left q.fits _).trans h))
-      hSource hEnd hOneFit hRead
+    x.mem (Or.inl hOrder) hSource hEnd (hRoom.of_le (by omega)) hRead
   let z := p.extend bank u
   have paddedRun := ExecWithin.rename inj (view.symm ▸ pad)
   have survives (j : Fin 15) (bound : 11 ≤ j.val) (ne : j ≠ cursor) :
@@ -134,7 +140,8 @@ private theorem step_exec {w : ℕ} (q : Request) (x : Data 15)
   · simp only [y, Data.set_regs, Function.update_of_ne (by decide : constOne ≠ left), ho]
   · simp only [y, Data.set_regs, Function.update_of_ne (by decide : constZero ≠ left), hz]
 
-/-- Padding visits exactly the actual requests without touching any gathered source field. -/
+/-- Padding zero-extends each requested field and preserves every cell outside the
+destination intervals. -/
 theorem exec {w : ℕ} (frames cutoff : ℕ) (xs : List Request) (mem : ℕ → ℕ)
     (hPair : xs.Pairwise (fun a b => a.dst + a.padded ≤ b.dst))
     (hFrames : frames + 11 * xs.length ≤ cutoff)
@@ -180,12 +187,11 @@ theorem exec {w : ℕ} (frames cutoff : ℕ) (xs : List Request) (mem : ℕ → 
       have length := List.length_cons (a := q) (as := xs)
       have hCutoff : Fits w cutoff := (fit q List.mem_cons_self).of_le
         ((dst q List.mem_cons_self).trans (Nat.le_add_right _ _))
-      have hOne : Fits w 1 := hCutoff.of_le (by omega)
       have hRoom : Fits w (x.regs cursor + 11) := hCutoff.of_le (by rw [ptr]; omega)
       have leftFit : Fits w (x.regs left) := hCutoff.of_le (by omega)
       have hOrder := (src q List.mem_cons_self).trans (dst q List.mem_cons_self)
       obtain ⟨z, visitRun, zCursor, zLeft, zOne, zZero, padded, frame⟩ :=
-        step_exec q x row hRoom one hOne leftFit pos (Or.inl hOrder)
+        step_exec q x row hRoom one leftFit pos hOrder
           (hCutoff.of_le (src q List.mem_cons_self)) (fit q List.mem_cons_self)
           (read q List.mem_cons_self)
       have unchanged (a : ℕ) (before : a < cutoff) : z.mem a = x.mem a :=
