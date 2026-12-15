@@ -47,6 +47,15 @@ theorem relayId_lookup (F : Formula n) (i : Fin (relayNames F).length) :
   change (relayNames F).idxOf ((relayNames F)[i.val].1, (relayNames F)[i.val].2) = i.val
   rw [Prod.mk.eta, (relayNames_nodup F).idxOf_getElem]
 
+/-- Each numbered relay occupies an outgoing lane of its column. -/
+theorem relayId_exists_lane (F : Formula n) (station : Fin (relayNames F).length) :
+    ∃ (j : Fin (columns F)) (lane : Fin (orderAt F (j.val + 1)).length),
+      relayId F j (orderAt F (j.val + 1))[lane.val] = station := by
+  let key := (relayNames F)[station.val]
+  obtain ⟨i, hi, read⟩ :=
+    List.mem_iff_getElem.mp (mem_orderAt F (key.1.val + 1) key.2)
+  exact ⟨key.1, ⟨i, hi⟩, read ▸ relayId_lookup F station⟩
+
 /-- Relay labels are consecutive within each column, in the column's host traversal order. -/
 private theorem relayId_at_serpent (F : Formula n) (j : Fin (columns F))
     (k : Fin (serpent F j).length) :
