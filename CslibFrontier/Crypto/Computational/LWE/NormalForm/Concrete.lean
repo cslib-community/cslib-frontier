@@ -20,9 +20,10 @@ import CslibFrontier.Tactic.UniformRelabel
 # Concrete finite-control bounds and refutations for normal-form prime LWE
 
 Original concrete-security infrastructure (`#4088`, not registered textbook theorem endpoints of
-[Peikert2016]) building on `Cslib.Crypto.PrimeLWE` (`LWE/NormalForm.lean`),
-`Cslib.Crypto.WithinDistinguisherControl` (`Control.lean`), and `Cslib.Probability.ControlTime`
-(`#5285`):
+[Peikert2016]) building on `Cslib.Crypto.PrimeLWE`
+(`CslibFrontier/Crypto/Computational/LWE/NormalForm.lean`),
+`Cslib.Crypto.WithinDistinguisherControl` (`CslibFrontier/Crypto/Computational/Control.lean`), and
+`Cslib.Probability.ControlTime` (`#5285`):
 
 1. **Finite-control decision and search reductions (`normalControlProfile`,
    `normalDecisionReduction`, `normalSearchReduction`, `decisionNormalForm_controlWithin`,
