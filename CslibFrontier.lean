@@ -6635,6 +6635,7 @@ public import CslibFrontier.Crypto.Computational.NybergRueppelSig.Scheme
 public import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Arithmetic
 public import CslibFrontier.Crypto.Quantum.QROM.MeasureReprogram
 public import CslibFrontier.Computability.Circuit.Boolean.FpFourierSwitching.Restriction
+public import CslibFrontier.Crypto.Protocols.FAEST.QuickSilverD32
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Program
 public import CslibFrontier.Computability.Circuit.Boolean.Equality
 public import CslibFrontier.Computability.Communication.GapHamming.Corruption
