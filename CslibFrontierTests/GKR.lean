@@ -8,6 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Interactive.GKR.CoreProver
+import CslibFrontier.Computability.Interactive.GKR.DSPACE
+import CslibFrontier.Computability.Interactive.GKR.DoublyEfficient
 import CslibFrontier.Computability.Interactive.GKR.MatrixPowerProver
 import CslibFrontier.Computability.Interactive.GKR.WiringSpace
 meta import CslibFrontier.Computability.Interactive.GKR.ConfigEval
@@ -16,10 +18,13 @@ meta import CslibFrontier.Computability.Interactive.GKR.MatrixPowerProver
 meta import CslibFrontier.Computability.Interactive.GKR.TableEvaluation
 meta import CslibFrontier.Computability.Interactive.GKR.Uniform
 meta import CslibFrontier.Computability.Interactive.GKR.WiringEvaluation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Tactic.LogSpace
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
 
@@ -44,6 +49,16 @@ Consolidated `module`-client executable and boundary witnesses for `Cslib.Intera
   `MatrixPower.acceptProb_wordVerifier_honestReply`, and
   `MatrixPower.exists_doublyEfficient_wordVerifier`.
 * Executable and runtime-certified core GKR honest prover witnesses (`CoreProver`).
+* Doubly-efficient `DSPACE` interactive proof witnesses (`GKR/DSPACE.lean`): a non-trivial
+  `DSPACE encBits Nat.size` language discharging `exists_doublyEfficient_of_mem_DSPACE` and
+  `exists_doublyEfficient_of_mem_DSPACE_polyTime` on accepting and rejecting words, plus a
+  `WiringSpace` + `exists_stateless_doublyEfficient_of_computableInSpace_polyTime` integration
+  witness matching the `exists_statelessLineVerifier` interface on `parCircuit`.
+* Self-contained doubly-efficient GKR with internal AKS-verified prime selection and optional
+  `p`-dependent input prefixes (`DoublyEfficient`).
+* End-to-end log-space-uniform doubly-efficient GKR witnesses (`DoublyEfficient`,
+  `exists_doublyEfficientGKR_of_paddedLogSpaceWiring`) on `parCircuit` and `depthCircuit` with
+  `p`-dependent input prefixes.
 -/
 
 set_option linter.privateModule false
@@ -201,6 +216,15 @@ private theorem parLine_correct_iff (n i : ℕ) (hi : i < n + 1) (claim atZero a
 
 private local instance : Fact (7 : ℕ).Prime := ⟨by norm_num⟩
 
+private theorem succ_depth_inSpace :
+    ComputableInSpace (fun n : ℕ => n + 1) encNat encNat fun n => n.size + (n + 1).size := by
+  have hid : ComputableInSpace id encNat encNat (fun n => n.size + (n + 1).size) :=
+    (ComputableInSpace.of_inO (ComputableInDegree.of_eq (f := id) (encIn := encNat)
+      (encMid := encNat) fun _ => rfl).inO_one).mono_le fun n => by
+        rw [length_encNat_eq_size]
+        omega
+  exact ComputableInSpace.budget_natAdd hid (ComputableInSpace.budget_const 1)
+
 example :
     (∃ dec : LineEquation ℕ → Bool,
       ComputableInSpace dec (encLineEquation ℕ encNat) encBool
@@ -219,14 +243,9 @@ example :
         lineSpaceBound encNat parCircuit
           (LineEquation.ofSumcheckEnd parCircuit n i 7 x linePoly) ≤
           K * ((n + 2).log2 + 1) := by
-  have hid : ComputableInSpace id encNat encNat (fun n => n.size + (n + 1).size) :=
-    (ComputableInSpace.of_inO (ComputableInDegree.of_eq (f := id) (encIn := encNat)
-      (encMid := encNat) fun _ => rfl).inO_one).mono_le fun n => by
-        rw [length_encNat_eq_size]
-        omega
   have hdepthS : ComputableInSpace (fun n => (parCircuit n).depth) encNat encNat
       fun n => n.size + ((parCircuit n).depth).size :=
-    (ComputableInSpace.budget_natAdd hid (ComputableInSpace.budget_const 1)).mono_le fun _ => le_rfl
+    succ_depth_inSpace.mono_le fun _ => le_rfl
   have hwidthS : ComputableInSpace (fun p : ℕ × ℕ => (parCircuit p.1).width p.2)
       (encProd encNat encNat) encNat fun p => p.1.size + p.2.size + (parCircuit p.1).width p.2 :=
     (ComputableInSpace.constZero (encIn := encProd encNat encNat) (encB := encNat) 1).mono_le
@@ -1054,4 +1073,601 @@ example :
 
 end CoreProverWitnesses
 
+/-! ### 6. Doubly-efficient interactive proofs for `DSPACE(s)` (after GKR §4.1–§4.2) -/
+
+section DSPACEWitness
+
+private theorem headTrue_mem_DSPACE :
+    {w : List Bool | w.headD false = true} ∈ DSPACE encBits Nat.size := by
+  classical
+  obtain ⟨t, c, ht⟩ := ComputableInLogSpace.bitsHeadD false
+  refine mem_DSPACE_iff.mpr ⟨c, c, t, ?_⟩
+  have hdec : DecidableInTimeAndSpace {w : List Bool | w.headD false = true} encBits t
+      (fun w => c * (Nat.log2 (encBits w).length + 1)) := by
+    have heq : (fun w : List Bool => w.headD false) =
+        Turing.MultiTapeTM.indicator {w : List Bool | w.headD false = true} := by
+      funext w
+      cases w with
+      | nil => simp [Turing.MultiTapeTM.indicator]
+      | cons b _ => cases b <;> simp [Turing.MultiTapeTM.indicator]
+    unfold DecidableInTimeAndSpace
+    rwa [← heq]
+  exact hdec.mono (fun _ => le_rfl) fun w => by
+    have hlog := Nat.log2_le_size (encBits w).length
+    nlinarith
+
+/-- Concrete non-vacuity witness for `exists_doublyEfficient_of_mem_DSPACE` and
+`exists_doublyEfficient_of_mem_DSPACE_polyTime` on `{w | w.headD false = true} ∈ DSPACE Nat.size`,
+checking both accepting (`[true]`) and rejecting (`[false]`, `[]`) inputs. -/
+example :
+    (∃ (V : List Bool → FunctionOracleComp Unit Bool)
+        (answer : List Bool → List Bool → List Bool)
+        (limit : List Bool → ℕ)
+        (tV : List Bool → ℕ) (CV DV DL C D C_tot D_tot : ℕ),
+      ComputesOracleInTimeOn encBits encBool tV V ∧
+      (∀ w, tV w ≤ CV * (w.length + w.length.size + 1) ^ DV) ∧
+      ComputableInO limit encBits encUnary
+        (fun w => (w.length + w.length.size + 1) ^ DL)
+        (fun w => (w.length + w.length.size + 1) ^ DL) ∧
+      (∀ w msg, (answer w msg).length ≤ limit w) ∧
+      ComputableInO (fun p : List Bool × List Bool => answer p.1 p.2)
+        (encProd encBits encBits) encBits
+        (fun p => C * 2 ^ (D * p.1.length.size) * ((encProd encBits encBits p).length + 1) ^ D)
+        (fun p => C * 2 ^ (D * p.1.length.size) * ((encProd encBits encBits p).length + 1) ^ D) ∧
+      (∀ w msg, msg.length ≤ tV w →
+        tV w * (C * 2 ^ (D * w.length.size) * ((encProd encBits encBits (w, msg)).length + 1) ^ D) ≤
+          C_tot * 2 ^ (D_tot * (w.length.size + Nat.log2 (w.length + 2)))) ∧
+      acceptProb (V [true]) (Prover.stateless fun q => answer [true] q.2) = 1 ∧
+      (∀ P : Prover Unit, acceptProb (V [false]) P ≤ 1 / 3) ∧
+      (∀ P : Prover Unit, acceptProb (V []) P ≤ 1 / 3)) ∧
+    (∃ (V : List Bool → FunctionOracleComp Unit Bool)
+        (answer : List Bool → List Bool → List Bool)
+        (limit : List Bool → ℕ),
+      IsOraclePPTOn encBits encBool V ∧
+      ComputableInPolyTime limit encBits encUnary ∧
+      (∀ w msg, (answer w msg).length ≤ limit w) ∧
+      (∃ D : ℕ, ComputableInO (fun p : List Bool × List Bool => answer p.1 p.2)
+        (encProd encBits encBits) encBits
+        (fun p => 2 ^ (D * p.1.length.size) * ((encProd encBits encBits p).length + 1) ^ D)
+        (fun p => 2 ^ (D * p.1.length.size) * ((encProd encBits encBits p).length + 1) ^ D)) ∧
+      acceptProb (V [true]) (Prover.stateless fun q => answer [true] q.2) = 1 ∧
+      (∀ P : Prover Unit, acceptProb (V [false]) P ≤ (1 / 3 : ℝ≥0∞) ^ 3) ∧
+      (∀ P : Prover Unit, acceptProb (V []) P ≤ (1 / 3 : ℝ≥0∞) ^ 2)) := by
+  have hs_pt : ComputableInPolyTime Nat.size encUnary encUnary :=
+    ComputableInPolyTime.binary_size.comp ComputableInPolyTime.unary_to_binary
+  have hr_pt : ComputableInPolyTime (fun w : List Bool => w.length + 2) encBits encUnary :=
+    ComputableInPolyTime.unary_add' ComputableInPolyTime.length_bits (ComputableInPolyTime.const 2)
+  have hs_bigO : ∃ d, ComputableInBigO Nat.size encUnary encUnary
+      (fun n => (n + n.size + 1) ^ d) (fun n => (n + n.size + 1) ^ d) := by
+    obtain ⟨d, hO⟩ := hs_pt.exists_computableInO_pow
+    have hstep (n : ℕ) : ((encUnary n).length + 1) ^ d ≤ 1 * ((n + n.size + 1) ^ d + 1) := by
+      have hp := Nat.pow_le_pow_left (by simp : (encUnary n).length + 1 ≤ n + n.size + 1) d
+      omega
+    exact ⟨d, (hO.mono 1 hstep hstep).computableInBigO⟩
+  obtain ⟨V1, ans1, lim1, tV1, CV1, DV1, DL1, C1, D1, Ctot1, Dtot1,
+      htV1, htV1_le, hlim1O, hlim1, hans1, htot1, hcomp1, hsound1⟩ :=
+    exists_doublyEfficient_of_mem_DSPACE headTrue_mem_DSPACE hs_bigO
+  obtain ⟨V2, ans2, lim2, hPPT2, hlim2_pt, hlim2, hans2, hcomp2, hsound2⟩ :=
+    exists_doublyEfficient_of_mem_DSPACE_polyTime headTrue_mem_DSPACE hs_pt hr_pt
+  refine ⟨⟨V1, ans1, lim1, tV1, CV1, DV1, DL1, C1, D1, Ctot1, Dtot1,
+      htV1, htV1_le, hlim1O, hlim1, hans1, htot1, hcomp1 [true] rfl,
+      hsound1 [false] (by simp), hsound1 [] (by simp)⟩,
+    ⟨V2, ans2, lim2, hPPT2, hlim2_pt, hlim2, hans2, hcomp2 [true] rfl,
+      by simpa using hsound2 [false] (by simp), by simpa using hsound2 [] (by simp)⟩⟩
+
+/-- Integration witness combining `WiringSpace`
+(`exists_computableInSpace_lineEquation_of_unaryWiring` and
+`computableInPolyTime_lineSpaceBound_unary`) with
+`exists_stateless_doublyEfficient_of_computableInSpace_polyTime` at the
+`exists_statelessLineVerifier` amplification schedule `5 + ((parCircuit q.index).depth).size`. -/
+example :
+    ∃ (V : LineEquation ℕ → FunctionOracleComp Unit Bool)
+        (answer : LineEquation ℕ → List Bool → List Bool)
+        (limit : LineEquation ℕ → ℕ),
+      IsOraclePPTOn (encLineEquation ℕ encNat) encBool V ∧
+      ComputableInPolyTime limit (encLineEquation ℕ encNat) encUnary ∧
+      (∀ q msg, (answer q msg).length ≤ limit q) ∧
+      (∃ D : ℕ, ComputableInO (fun p : LineEquation ℕ × List Bool => answer p.1 p.2)
+        (encProd (encLineEquation ℕ encNat) encBits) encBits
+        (fun p => 2 ^ (D * lineSpaceBound encNat parCircuit p.1) *
+          ((encProd (encLineEquation ℕ encNat) encBits p).length + 1) ^ D)
+        (fun p => 2 ^ (D * lineSpaceBound encNat parCircuit p.1) *
+          ((encProd (encLineEquation ℕ encNat) encBits p).length + 1) ^ D)) ∧
+      acceptProb (V ⟨2, 1, 7, [2], [3], [4], 4, 5, 6⟩)
+        (Prover.stateless fun q => answer ⟨2, 1, 7, [2], [3], [4], 4, 5, 6⟩ q.2) = 1 ∧
+      ∀ P : Prover Unit,
+        acceptProb (V ⟨2, 1, 7, [2], [3], [4], 3, 5, 6⟩) P ≤ (1 / 3 : ℝ≥0∞) ^ 7 := by
+  have hdepthS : ComputableInSpace (fun n => (parCircuit n).depth) encNat encNat
+      fun n => n.size + ((parCircuit n).depth).size :=
+    succ_depth_inSpace.mono_le fun _ => le_rfl
+  have hwidthS : ComputableInSpace (fun p : ℕ × ℕ => (parCircuit p.1).width p.2)
+      (encProd encNat encNat) encNat fun p => p.1.size + p.2.size + (parCircuit p.1).width p.2 :=
+    (ComputableInSpace.constZero (encIn := encProd encNat encNat) (encB := encNat) 1).mono_le
+      fun _ => Nat.zero_le _
+  obtain ⟨dec, hspace, hiff⟩ := exists_computableInSpace_lineEquation_of_unaryWiring
+    hdepthS hwidthS parWiring_logSpace parWiring_eq
+  have hdepthP : ComputableInPolyTime (fun n => (parCircuit n).depth) encNat encNat :=
+    ComputableInPolyTime.binary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 1)
+  have hsP : ComputableInPolyTime (lineSpaceBound encNat parCircuit)
+      (encLineEquation ℕ encNat) encUnary :=
+    computableInPolyTime_lineSpaceBound_unary hdepthP (ComputableInPolyTime.const 1)
+  have hrP : ComputableInPolyTime
+      (fun q : LineEquation ℕ => 5 + ((parCircuit q.index).depth).size)
+      (encLineEquation ℕ encNat) encUnary :=
+    ComputableInPolyTime.unary_add' (ComputableInPolyTime.const 5)
+      (ComputableInPolyTime.binary_size.comp
+        (hdepthP.comp (encLineEquation_index_polyTime ℕ encNat ComputableInPolyTime.id')))
+  obtain ⟨V, answer, limit, hPPT, hlimP, hlim, hans, hcomp, hsound⟩ :=
+    exists_stateless_doublyEfficient_of_computableInSpace_polyTime
+      (A := {q : LineEquation ℕ | q.Correct parCircuit})
+      ⟨dec, hspace, fun q => (hiff q).symm⟩ hsP hrP
+  refine ⟨V, answer, limit, hPPT, hlimP, hlim, hans,
+    hcomp _ ((parLine_correct_iff 2 1 (by omega) 4 5 6).mpr (by decide)),
+    fun P => ?_⟩
+  have hbad : ¬ (⟨2, 1, 7, [2], [3], [4], 3, 5, 6⟩ : LineEquation ℕ).Correct parCircuit :=
+    fun h => absurd ((parLine_correct_iff 2 1 (by omega) 3 5 6).mp h) (by decide)
+  have h7 : 5 + ((parCircuit 2).depth).size = 7 := by decide
+  simpa only [h7] using hsound _ hbad P
+
+end DSPACEWitness
+
+/-! ### 7. Doubly-efficient GKR with internal AKS-verified prime selection -/
+
+section DoublyEfficientWitnesses
+
+private def deCircuit (n : ℕ) : LayeredCircuit where
+  depth := n + 1
+  width i := if i = 0 then 1 else 0
+  gate _ _ := .mul
+  left _ _ _ := false
+  right _ _ _ := false
+
+private theorem deWiring_correct (n : ℕ) (g : Gate) (i : ℕ) (_ : i < (deCircuit n).depth)
+    (a : Fin ((deCircuit n).width (i + 1)) → Bool)
+    (b c : Fin ((deCircuit n).width i) → Bool) :
+    depthWiring ⟨n, g, i, List.ofFn a, List.ofFn b, List.ofFn c⟩ =
+      (deCircuit n).isWiring g i a b c := by
+  have bits {k : ℕ} (f : Fin k → Bool) :
+      (List.ofFn f).all (!·) = decide ((fun _ => false) = f) := by
+    apply Bool.eq_iff_iff.mpr
+    rw [List.all_eq_true, decide_eq_true_eq]
+    refine ⟨fun h => funext fun j => ?_, fun h v hv => ?_⟩
+    · have ha := h (f j) (List.mem_ofFn.mpr ⟨j, rfl⟩)
+      cases hb : f j <;> simp_all
+    · subst h
+      obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hv
+      rfl
+  apply Bool.eq_iff_iff.mpr
+  simp only [depthWiring, LayeredCircuit.isWiring, Bool.and_eq_true, decide_eq_true_eq]
+  rw [bits b, bits c]
+  simp only [decide_eq_true_eq]
+  rfl
+
+private def decideDeLine (q : LineEquation ℕ) : Bool :=
+  decide (q.layer < q.index + 1) && decide (0 < q.modulus) &&
+    decide (q.claim % q.modulus =
+      ((if q.layer = 0 then
+          ((1 + q.modulus - q.left.headD 0 % q.modulus) *
+            (1 + q.modulus - q.right.headD 0 % q.modulus)) % q.modulus
+        else 1) * (q.atZero * q.atOne)) % q.modulus)
+
+private theorem decideDeLine_eq_true_iff (q : LineEquation ℕ) :
+    decideDeLine q = true ↔ q.Correct deCircuit := by
+  simp only [decideDeLine, LineEquation.Correct, Bool.and_eq_true, decide_eq_true_eq, and_assoc,
+    LayeredCircuit.combine]
+  by_cases hp : 0 < q.modulus
+  · refine and_congr Iff.rfl (and_congr Iff.rfl ?_)
+    have hadd : MvPolynomial.eval (Sum.elim (vecOfList q.modulus ((deCircuit q.index).width
+        (q.layer + 1)) q.point) (Sum.elim (vecOfList q.modulus ((deCircuit q.index).width q.layer)
+        q.left) (vecOfList q.modulus ((deCircuit q.index).width q.layer) q.right)))
+        (multilinearExtension ((deCircuit q.index).addPred (R := ZMod q.modulus) q.layer)) = 0 := by
+      rw [LayeredCircuit.addPred, (deCircuit q.index).eval_multilinearExtension_wiringPred]
+      simp [deCircuit]
+    have hmul : MvPolynomial.eval (Sum.elim (vecOfList q.modulus ((deCircuit q.index).width
+        (q.layer + 1)) q.point) (Sum.elim (vecOfList q.modulus ((deCircuit q.index).width q.layer)
+        q.left) (vecOfList q.modulus ((deCircuit q.index).width q.layer) q.right)))
+        (multilinearExtension ((deCircuit q.index).multPred (R := ZMod q.modulus) q.layer)) =
+        if q.layer = 0 then
+          (1 - (q.left.headD 0 : ZMod q.modulus)) * (1 - (q.right.headD 0 : ZMod q.modulus))
+        else 1 := by
+      rw [LayeredCircuit.multPred, (deCircuit q.index).eval_multilinearExtension_wiringPred]
+      simp_rw [eval_indicatorPoly_apply]
+      rw [Fintype.sum_eq_single
+        ((fun _ => false) : Fin ((deCircuit q.index).width (q.layer + 1)) → Bool) fun f hf =>
+        absurd (funext fun j => Fin.elim0 j) hf]
+      rcases q with ⟨idx, lay, mod, pt, l, r, cl, z, o⟩
+      cases lay with
+      | zero =>
+        simp only [deCircuit, vecOfList, ite_true, ite_false, Bool.false_eq_true, Fin.val_eq_zero]
+        change ((∏ _ : Fin 0, _) * ∏ _ : Fin 1, (1 - (l.getD 0 0 : ZMod mod))) *
+          ∏ _ : Fin 1, (1 - (r.getD 0 0 : ZMod mod)) = _
+        cases l <;> cases r <;> simp
+      | succ k =>
+        simp only [deCircuit, vecOfList, ite_true, ite_false, Bool.false_eq_true,
+          Nat.add_eq_zero_iff, one_ne_zero, and_false]
+        change ((∏ _ : Fin 0, _) * ∏ _ : Fin 0, _) * ∏ _ : Fin 0, _ = 1
+        simp
+    have hsub (x : ℕ) : ((1 + q.modulus - x % q.modulus : ℕ) : ZMod q.modulus) =
+        1 - (x : ZMod q.modulus) := by
+      have hle : x % q.modulus ≤ 1 + q.modulus := (Nat.mod_lt x hp).le.trans (Nat.le_add_left _ _)
+      rw [Nat.cast_sub hle, Nat.cast_add, Nat.cast_one, ZMod.natCast_self, add_zero,
+        ZMod.natCast_mod]
+    rw [hadd, hmul, zero_mul, zero_add, ← ZMod.natCast_eq_natCast_iff']
+    split_ifs with h0
+    · simp only [Nat.cast_mul, ZMod.natCast_mod, hsub]
+    · simp only [Nat.cast_mul, Nat.cast_one]
+  · simp [hp]
+
+private theorem decideDeLine_polyTime :
+    ComputableInPolyTime decideDeLine (encLineEquation ℕ encNat) encBool := by
+  open ComputableInPolyTime in
+  have hidx := encLineEquation_index_polyTime ℕ encNat id'
+  have hlay := encLineEquation_layer_polyTime ℕ encNat id'
+  have hmod := encLineEquation_modulus_polyTime ℕ encNat id'
+  have hL := (headD (encA := encNat) (encL := encNatList) 0).comp
+    (encLineEquation_left_polyTime ℕ encNat id')
+  have hR := (headD (encA := encNat) (encL := encNatList) 0).comp
+    (encLineEquation_right_polyTime ℕ encNat id')
+  have hcl := encLineEquation_claim_polyTime ℕ encNat id'
+  have hz := encLineEquation_atZero_polyTime ℕ encNat id'
+  have ho := encLineEquation_atOne_polyTime ℕ encNat id'
+  have h1p := binary_add' (const 1) hmod
+  have hfL := binary_sub' h1p (binary_mod' hL hmod)
+  have hfR := binary_sub' h1p (binary_mod' hR hmod)
+  have hfac := ite_decide (decide_eq' hlay (const 0)) (binary_mod' (binary_mul' hfL hfR) hmod)
+    (const 1)
+  have hrhs := binary_mod' (binary_mul' hfac (binary_mul' hz ho)) hmod
+  have h1 := binary_lt' hlay (binary_add' hidx (const 1))
+  have h2 := binary_lt' (const 0) hmod
+  have h3 := decide_eq' (binary_mod' hcl hmod) hrhs
+  exact bool_and.comp ((bool_and.comp (h1.prod h2)).prod h3)
+
+private noncomputable def deLineProver : DelegatedLineProver deCircuit (fun n => n + 2) where
+  verifier q := pure (decideDeLine q)
+  limit _ := 0
+  answer _ _ := []
+  verifier_ppt := by
+    have _ := decideDeLine_polyTime
+    realize_ppt
+  limit_polyTime := ComputableInPolyTime.const 0
+  answer_length_le _ _ := le_rfl
+  complete q hq := by
+    simp [acceptProb, Complexity.Prover.run_pure, (decideDeLine_eq_true_iff q).mpr hq]
+  sound q hq P := by
+    have hf : decideDeLine q = false :=
+      Bool.eq_false_iff.mpr fun h => hq ((decideDeLine_eq_true_iff q).mp h)
+    simp [acceptProb, Complexity.Prover.run_pure, hf]
+  answer_time := by
+    refine ⟨id, PolynomiallyBounded.id, fun _ _ h => h,
+      (ComputableInO.const []).mono_le (fun _ => ?_) (fun _ => ?_)⟩ <;>
+      exact Nat.le_add_left _ _
+
+private theorem deCircuit_correct_iff (p : ℕ) (xs : List ℕ) (n : ℕ) :
+    (⟨n, p, xs, [1]⟩ : Instance ℕ).CorrectOutputFor deCircuit ↔
+      ((xs.headD 0 : ZMod p) ^ (2 ^ (n + 1)) = 1) := by
+  let x := tableFn p ((deCircuit n).width 0) xs
+  have hval (k : ℕ) : (deCircuit n).value x k (fun _ => false) =
+      (xs.headD 0 : ZMod p) ^ (2 ^ k) := by
+    induction k with
+    | zero =>
+      cases xs <;> simp [x, LayeredCircuit.value, tableFn, List.ofFn_const,
+        BitString.binaryValue_replicate_false]
+    | succ k ih =>
+      change (deCircuit n).value x k (fun _ => false) *
+        (deCircuit n).value x k (fun _ => false) = _
+      rw [ih, ← pow_add, ← two_mul, pow_succ']
+  rw [Instance.CorrectOutputFor, funext_iff]
+  constructor
+  · intro h
+    have h0 := h (fun _ => false)
+    rw [LayeredCircuit.output] at h0
+    change tableFn p 0 [1] (fun _ => false) = (deCircuit n).value x (n + 1) (fun _ => false) at h0
+    rw [hval] at h0
+    simpa [tableFn, List.ofFn_const, binaryValue] using h0.symm
+  · intro h a
+    have ha : a = fun _ => false := funext fun j => Fin.elim0 j
+    rw [ha, LayeredCircuit.output]
+    change tableFn p 0 [1] (fun _ => false) = (deCircuit n).value x (n + 1) (fun _ => false)
+    rw [hval]
+    simpa [tableFn, List.ofFn_const, binaryValue] using h.symm
+
+-- Self-contained doubly-efficient GKR on Boolean words (empty prefix): completeness on
+-- `true :: suffix`, soundness `≤ 1 / 3` on `false :: suffix`, verifier time
+-- `(n + depth + 1) * polylog S`, and deterministic prover per-round and total time `poly(S)`.
+example :
+    ∃ (V : List Bool → FunctionOracleComp Unit Bool)
+      (reply : List Bool → Interaction.History → List Bool → List Bool)
+      (vTime : List Bool → ℕ) (Q : ℕ → ℕ)
+      (pTime : List Bool × (Interaction.History × List Bool) → ℕ) (P_tot : ℕ → ℕ),
+      ComputesOracleInTimeOn encBits encBool vTime V ∧
+      PolynomiallyBounded Q ∧ PolynomiallyBounded P_tot ∧
+      (∀ w, vTime w ≤ (w.length + (deCircuit w.length).depth + 1) * Q (w.length + 2).log2) ∧
+      ComputableInO (fun ⟨w, h, msg⟩ => reply w h msg)
+        (Interaction.encReplyInput encBits) encBits pTime pTime ∧
+      (∀ (w : List Bool) (out : Bool × Interaction.History),
+        out ∈ ((Complexity.Prover.ofHistoryFun (reply w)).run (V w) []).support →
+        out.2.length ≤ vTime w ∧
+        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+          P_tot (w.length + 2)) ∧
+      (∀ suffix : List Bool,
+        acceptProb (V (true :: suffix))
+          (Complexity.Prover.ofHistoryFun (reply (true :: suffix))) = 1) ∧
+      (∀ (suffix : List Bool) (P : Complexity.Prover Unit),
+        acceptProb (V (false :: suffix)) P ≤ 1 / 3) := by
+  open ComputableInPolyTime in
+  have hd : ComputableInPolyTime (fun n => (deCircuit n).depth) encNat encNat :=
+    binary_add' id' (const 1)
+  have hw : ComputableInPolyTime (fun q : ℕ × ℕ => (deCircuit q.1).width q.2)
+      (encProd encNat encNat) encUnary :=
+    ite_decide (decide_eq' (snd _ _) (const 0)) (const 1) (const 0)
+  obtain ⟨vTime, Q, pTime, _, P_tot, hV, hQ, hvTime, _, _, hPtot, hPcomp, _, htot, hcomp, hsound⟩ :=
+    exists_doublyEfficientGKR_of_paddedWiring deCircuit hd hw (by intros; simp [deCircuit])
+      depthWiring_space.computableInPolyTime deWiring_correct (const ([] : List ℕ)) (fun n => n + 2)
+      (fun n => by omega) (fun n => by simp [deCircuit])
+      (fun n i _ => by dsimp only [deCircuit]; split_ifs <;> omega) deLineProver
+  refine ⟨primeGKRVerifier deCircuit
+      (LineEquation.withMessages encNat deLineProver.verifier deLineProver.limit) (fun _ => []),
+    primeHistoryReply deCircuit depthWiring deLineProver (fun _ => []),
+    vTime, Q, pTime, P_tot, hV, hQ, hPtot, hvTime, hPcomp, htot,
+    fun suffix => ?_, fun suffix P => ?_⟩
+  · refine hcomp (true :: suffix) ((deCircuit_correct_iff _ _ _).mpr ?_)
+    simp
+  · refine hsound (false :: suffix) (fun p hp _ _ => ?_) P
+    rw [deCircuit_correct_iff]
+    have : Fact p.Prime := ⟨hp⟩
+    simp [zero_pow (Nat.two_pow_pos _).ne']
+
+-- Non-trivial `p`-dependent input prefixes (`[1, p - 1]` complete, `[0, 1, p - 1]` sound).
+example :
+    (∃ (V : List Bool → FunctionOracleComp Unit Bool)
+      (reply : List Bool → Interaction.History → List Bool → List Bool),
+      ∀ w : List Bool, acceptProb (V w) (Complexity.Prover.ofHistoryFun (reply w)) = 1) ∧
+    (∃ (V : List Bool → FunctionOracleComp Unit Bool),
+      ∀ (w : List Bool) (P : Complexity.Prover Unit), acceptProb (V w) P ≤ 1 / 3) := by
+  open ComputableInPolyTime in
+  have hd : ComputableInPolyTime (fun n => (deCircuit n).depth) encNat encNat :=
+    binary_add' id' (const 1)
+  have hw : ComputableInPolyTime (fun q : ℕ × ℕ => (deCircuit q.1).width q.2)
+      (encProd encNat encNat) encUnary :=
+    ite_decide (decide_eq' (snd _ _) (const 0)) (const 1) (const 0)
+  have hpref1 : ComputableInPolyTime (fun p : ℕ => [1, p - 1]) encNat encNatList := by
+    have hsub := binary_sub' id' (const 1)
+    have h1 := (cons encNat).comp (hsub.prod (const []))
+    exact (cons encNat).comp ((const 1).prod h1)
+  have hpref0 : ComputableInPolyTime (fun p : ℕ => [0, 1, p - 1]) encNat encNatList :=
+    (cons encNat).comp ((const 0).prod hpref1)
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hcomp, _⟩ :=
+    exists_doublyEfficientGKR_of_paddedWiring deCircuit hd hw (by intros; simp [deCircuit])
+      depthWiring_space.computableInPolyTime deWiring_correct hpref1 (fun n => n + 2)
+      (fun n => by omega) (fun n => by simp [deCircuit])
+      (fun n i _ => by dsimp only [deCircuit]; split_ifs <;> omega) deLineProver
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsound⟩ :=
+    exists_doublyEfficientGKR_of_paddedWiring deCircuit hd hw (by intros; simp [deCircuit])
+      depthWiring_space.computableInPolyTime deWiring_correct hpref0 (fun n => n + 2)
+      (fun n => by omega) (fun n => by simp [deCircuit])
+      (fun n i _ => by dsimp only [deCircuit]; split_ifs <;> omega) deLineProver
+  refine ⟨⟨_, _, fun w => hcomp w ((deCircuit_correct_iff _ _ _).mpr (by simp))⟩,
+    ⟨_, fun w P => hsound w (fun p hp _ _ => ?_) P⟩⟩
+  rw [deCircuit_correct_iff]
+  have : Fact p.Prime := ⟨hp⟩
+  simp [zero_pow (Nat.two_pow_pos _).ne']
+
+end DoublyEfficientWitnesses
+
+/-! ### 8. End-to-end log-space-uniform doubly-efficient GKR witnesses -/
+
+section DoublyEfficientLogSpaceWitnesses
+
+private theorem parCircuit_value_of_snd_zero (p n v : ℕ) (xs : List ℕ)
+    (h0 : xs[0]?.getD 0 = v) (h1 : xs[1]?.getD 0 = 0) (k : ℕ) (a : Fin 1 → Bool) :
+    (parCircuit n).value (tableFn p 1 xs) k a = if a 0 then 0 else (v : ZMod p) := by
+  induction k generalizing a with
+  | zero =>
+    cases ha : a 0
+    · simp [LayeredCircuit.value, tableFn, List.ofFn_succ, binaryValue, ha, h0]
+    · simp [LayeredCircuit.value, tableFn, List.ofFn_succ, binaryValue, ha, h1]
+  | succ k ih =>
+    have hL := ih fun _ => true
+    have hR := ih a
+    simp only [LayeredCircuit.value, LayeredCircuit.step, parCircuit] at hL hR ⊢
+    cases ha : a 0
+    · simp [ha, hL, hR]
+    · simp [ha, hR]
+
+private theorem parCircuit_value_one_zero (p n : ℕ) (xs : List ℕ)
+    (h0 : xs[0]?.getD 0 = 1) (h1 : xs[1]?.getD 0 = 0) :
+    (⟨n, p, xs, [1]⟩ : Instance ℕ).CorrectOutputFor parCircuit := by
+  change tableFn p 1 [1] = (parCircuit n).value (tableFn p 1 xs) (n + 1)
+  funext a
+  rw [parCircuit_value_of_snd_zero p n 1 xs h0 h1]
+  cases ha : a 0 <;> simp [tableFn, List.ofFn_succ, binaryValue, ha]
+
+private theorem parCircuit_zero_zero_not_correct {p n : ℕ} (hp : p.Prime) (xs : List ℕ)
+    (h0 : xs[0]?.getD 0 = 0) (h1 : xs[1]?.getD 0 = 0) :
+    ¬ (⟨n, p, xs, [1]⟩ : Instance ℕ).CorrectOutputFor parCircuit := by
+  have : Fact p.Prime := ⟨hp⟩
+  intro hcorr
+  have hfalse : tableFn p 1 [1] (fun _ => false) =
+      (parCircuit n).value (tableFn p 1 xs) (n + 1) (fun _ => false) :=
+    congrFun hcorr (fun _ => false)
+  have h10 := hfalse.trans (parCircuit_value_of_snd_zero p n 0 xs h0 h1 (n + 1) fun _ => false)
+  simp [tableFn, List.ofFn_succ, binaryValue] at h10
+
+/-- End-to-end witness for `exists_doublyEfficientGKR_of_paddedLogSpaceWiring` on the mixed
+`add`/`mul` unbounded-depth family `parCircuit` (no hand-built `DelegatedLineProver`), checking
+verifier time, per-round and total prover time, completeness `1` on `[true]` and
+`true :: false :: suffix`, and soundness `≤ 1 / 3` on `[]` and `false :: false :: suffix`. -/
+example :
+    ∃ (V : List Bool → FunctionOracleComp Unit Bool)
+      (reply : List Bool → Interaction.History → List Bool → List Bool)
+      (vTime : List Bool → ℕ) (Q : ℕ → ℕ)
+      (pTime : List Bool × (Interaction.History × List Bool) → ℕ) (P_prov P_tot : ℕ → ℕ),
+      ComputesOracleInTimeOn encBits encBool vTime V ∧
+      PolynomiallyBounded Q ∧ PolynomiallyBounded P_prov ∧ PolynomiallyBounded P_tot ∧
+      (∀ w, vTime w ≤ (w.length + (parCircuit w.length).depth + 1) * Q (w.length + 2).log2) ∧
+      ComputableInO (fun ⟨w, h, msg⟩ => reply w h msg)
+        (Interaction.encReplyInput encBits) encBits pTime pTime ∧
+      (∀ x, pTime x ≤ P_prov (x.1.length + 2 + (Interaction.encReplyInput encBits x).length)) ∧
+      (∀ (w : List Bool) (out : Bool × Interaction.History),
+        out ∈ ((Prover.ofHistoryFun (reply w)).run (V w) []).support →
+        out.2.length ≤ vTime w ∧
+        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+          P_tot (w.length + 2)) ∧
+      acceptProb (V [true]) (Prover.ofHistoryFun (reply [true])) = 1 ∧
+      (∀ suffix : List Bool,
+        acceptProb (V (true :: false :: suffix))
+          (Prover.ofHistoryFun (reply (true :: false :: suffix))) = 1) ∧
+      (∀ P : Prover Unit, acceptProb (V []) P ≤ 1 / 3) ∧
+      (∀ (suffix : List Bool) (P : Prover Unit),
+        acceptProb (V (false :: false :: suffix)) P ≤ 1 / 3) := by
+  have hd : ComputableInPolyTime (fun n => (parCircuit n).depth) encNat encNat :=
+    ComputableInPolyTime.binary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 1)
+  have hwS : ComputableInSpace (fun q : ℕ × ℕ => (parCircuit q.1).width q.2)
+      (encProd encNat encNat) encNat fun q => q.1.size + q.2.size + (parCircuit q.1).width q.2 :=
+    (ComputableInSpace.constZero (encIn := encProd encNat encNat) (encB := encNat) 1).mono_le
+      fun _ => Nat.zero_le _
+  obtain ⟨V, reply, vTime, Q, pTime, P_prov, P_tot, hV, hQ, hvT, hPp, _, hPt, hPc, hpT, htot,
+      hcomp, hsound⟩ :=
+    exists_doublyEfficientGKR_of_paddedLogSpaceWiring parCircuit hd succ_depth_inSpace
+      (ComputableInPolyTime.const 1) hwS (fun _ _ _ => rfl) parWiring_logSpace parWiring_eq
+      (ComputableInPolyTime.const ([] : List ℕ)) (fun n => n + 2)
+      (fun _ => by omega) (fun _ => by simp [parCircuit]) (fun _ _ _ => by simp [parCircuit])
+  exact ⟨V, reply, vTime, Q, pTime, P_prov, P_tot, hV, hQ, hPp, hPt, hvT, hPc, hpT, htot,
+    hcomp [true] (parCircuit_value_one_zero _ _ _ rfl rfl),
+    fun s => hcomp (true :: false :: s) (parCircuit_value_one_zero _ _ _ rfl rfl),
+    hsound [] fun p hp _ _ => parCircuit_zero_zero_not_correct hp _ rfl rfl,
+    fun s => hsound (false :: false :: s) fun p hp _ _ =>
+      parCircuit_zero_zero_not_correct hp _ rfl rfl⟩
+
+private theorem depthCircuit_width_inSpace :
+    ComputableInSpace (fun q : ℕ × ℕ => (depthCircuit q.1).width q.2)
+      (encProd encNat encNat) encNat
+      fun q => q.1.size + q.2.size + (depthCircuit q.1).width q.2 := by
+  have hlog : ComputableInLogSpace (fun q : ℕ × ℕ => if q.2 = 0 then q.1.size else 0)
+      (encProd encNat encNat) encNat := by
+    have hsz : ComputableInLogSpace (fun q : ℕ × ℕ => q.1.size)
+        (encProd encNat encNat) encNat :=
+      (ComputableInLogSpace.unaryToBinary
+        (ComputableInLogSpace.bitsLength.comp'
+          ((ComputableInLogSpace.fst encNat encNat).congr (encOut := encBits) fun _ => rfl))).congr
+        fun q => congrArg encNat (length_encNat_eq_size q.1).symm
+    exact ComputableInLogSpace.ite_decide
+      (ComputableInLogSpace.equal (ComputableInLogSpace.snd encNat encNat) (.const 0))
+      hsz (.const 0)
+  obtain ⟨t, c, ht⟩ := hlog
+  refine ⟨t, 2 * c + 1, ht.mono (fun _ => le_rfl) fun q => ?_, fun q => ?_⟩
+  · have hlen : (encProd encNat encNat q).length.log2 ≤ 2 * q.1.size + q.2.size + 1 :=
+      (Nat.log2_le_self _).trans (by
+        simp only [length_encProd, length_encNat_eq_size]
+        omega)
+    have h1 : (encProd encNat encNat q).length.log2 + 1 ≤
+        2 * (q.1.size + q.2.size + (depthCircuit q.1).width q.2 + 1) := by omega
+    calc c * ((encProd encNat encNat q).length.log2 + 1)
+        ≤ c * (2 * (q.1.size + q.2.size + (depthCircuit q.1).width q.2 + 1)) :=
+          Nat.mul_le_mul_left c h1
+      _ ≤ (2 * c + 1) * (q.1.size + q.2.size + (depthCircuit q.1).width q.2 + 1) := by nlinarith
+  · have hs : (encNat (if q.2 = 0 then q.1.size else 0)).length ≤ q.1.size := by
+      rw [length_encNat_eq_size]
+      split_ifs
+      · exact Nat.size_le_self _
+      · simp
+    have hle : q.1.size ≤ q.1.size + q.2.size + (depthCircuit q.1).width q.2 + 1 := by omega
+    exact (hs.trans hle).trans (Nat.le_mul_of_pos_left _ (by omega))
+
+private theorem depthCircuit_head_correct_iff (p n : ℕ) (xs : List ℕ) :
+    (⟨n, p, xs, [1]⟩ : Instance ℕ).CorrectOutputFor depthCircuit ↔
+      ((xs.headD 0 : ZMod p) ^ (2 ^ (n + 1)) = 1) := by
+  let x := tableFn p ((depthCircuit n).width 0) xs
+  have hval (k : ℕ) : (depthCircuit n).value x k (fun _ => false) =
+      (xs.headD 0 : ZMod p) ^ (2 ^ k) := by
+    induction k with
+    | zero =>
+      cases xs <;> simp [x, LayeredCircuit.value, tableFn, List.ofFn_const,
+        BitString.binaryValue_replicate_false]
+    | succ k ih =>
+      change (depthCircuit n).value x k (fun _ => false) *
+        (depthCircuit n).value x k (fun _ => false) = _
+      rw [ih, ← pow_add, ← two_mul, pow_succ']
+  rw [Instance.CorrectOutputFor, funext_iff]
+  refine ⟨fun h => ?_, fun h a => ?_⟩
+  · have h0 := h (fun _ => false)
+    change tableFn p 0 [1] (fun _ => false) =
+        (depthCircuit n).value x (n + 1) (fun _ => false) at h0
+    rw [hval] at h0
+    simpa [tableFn, List.ofFn_const, binaryValue] using h0.symm
+  · have ha : a = fun _ => false := funext fun j => Fin.elim0 j
+    rw [ha]
+    change tableFn p 0 [1] (fun _ => false) = (depthCircuit n).value x (n + 1) (fun _ => false)
+    rw [hval]
+    simpa [tableFn, List.ofFn_const, binaryValue] using h.symm
+
+/-- Growing-width (`n.size`), unbounded-depth (`n + 1`) witness for
+`exists_doublyEfficientGKR_of_paddedLogSpaceWiring` with non-trivial `p`-dependent input prefixes:
+`[p - 1]` (accepting because `(-1) ^ (2 ^ (n + 1)) = 1` in `ZMod p`) and `[0, 1, p - 1]`
+(matching `arithInput`, rejecting with soundness `≤ 1 / 3` on every word `w`), certifying both
+verifier/prover complexity and completeness/soundness. -/
+example :
+    (∃ (V : List Bool → FunctionOracleComp Unit Bool)
+      (reply : List Bool → Interaction.History → List Bool → List Bool)
+      (vTime : List Bool → ℕ) (Q : ℕ → ℕ)
+      (pTime : List Bool × (Interaction.History × List Bool) → ℕ) (P_prov P_tot : ℕ → ℕ),
+      ComputesOracleInTimeOn encBits encBool vTime V ∧
+      PolynomiallyBounded Q ∧ PolynomiallyBounded P_prov ∧ PolynomiallyBounded P_tot ∧
+      (∀ w, vTime w ≤
+        (w.length + (depthCircuit w.length).depth + 1) * Q (depthSize w.length).log2) ∧
+      ComputableInO (fun ⟨w, h, msg⟩ => reply w h msg)
+        (Interaction.encReplyInput encBits) encBits pTime pTime ∧
+      (∀ x, pTime x ≤
+        P_prov (depthSize x.1.length + (Interaction.encReplyInput encBits x).length)) ∧
+      (∀ (w : List Bool) (out : Bool × Interaction.History),
+        out ∈ ((Prover.ofHistoryFun (reply w)).run (V w) []).support →
+        out.2.length ≤ vTime w ∧
+        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+          P_tot (depthSize w.length)) ∧
+      ∀ w : List Bool, acceptProb (V w) (Prover.ofHistoryFun (reply w)) = 1) ∧
+    (∃ (V : List Bool → FunctionOracleComp Unit Bool) (vTime : List Bool → ℕ) (Q : ℕ → ℕ),
+      ComputesOracleInTimeOn encBits encBool vTime V ∧ PolynomiallyBounded Q ∧
+      (∀ w, vTime w ≤
+        (w.length + (depthCircuit w.length).depth + 1) * Q (depthSize w.length).log2) ∧
+      ∀ (w : List Bool) (P : Prover Unit), acceptProb (V w) P ≤ 1 / 3) := by
+  open ComputableInPolyTime in
+  have hd : ComputableInPolyTime (fun n => (depthCircuit n).depth) encNat encNat :=
+    binary_add' id' (const 1)
+  have hw : ComputableInPolyTime (fun q : ℕ × ℕ => (depthCircuit q.1).width q.2)
+      (encProd encNat encNat) encUnary :=
+    ite_decide (decide_eq' (snd _ _) (const 0)) (binary_size.comp (fst _ _)) (const 0)
+  have hprefNeg : ComputableInPolyTime (fun p : ℕ => [p - 1]) encNat encNatList :=
+    (cons encNat).comp ((binary_sub' id' (const 1)).prod (const []))
+  have hprefArith : ComputableInPolyTime (fun p : ℕ => [0, 1, p - 1]) encNat encNatList :=
+    (cons encNat).comp ((const 0).prod ((cons encNat).comp ((const 1).prod hprefNeg)))
+  have hS1 (n : ℕ) : n ≤ depthSize n := (Nat.le_succ n).trans (Nat.le_add_right _ _)
+  have hS2 (n : ℕ) : (depthCircuit n).depth ≤ depthSize n := Nat.le_add_right _ _
+  have hS3 (n i : ℕ) (_ : i ≤ (depthCircuit n).depth) :
+      2 ^ (depthCircuit n).width i ≤ depthSize n := by
+    dsimp only [depthCircuit, depthSize]
+    split_ifs
+    · exact Nat.le_add_left _ _
+    · exact (show 1 ≤ n + 1 by omega).trans (Nat.le_add_right _ _)
+  obtain ⟨V1, r1, vT1, Q1, pT1, Pp1, Pt1, hV1, hQ1, hvT1, hPp1, _, hPt1, hPc1, hpT1, htot1,
+      hcomp, _⟩ :=
+    exists_doublyEfficientGKR_of_paddedLogSpaceWiring depthCircuit hd succ_depth_inSpace hw
+      depthCircuit_width_inSpace (by intros; simp [depthCircuit]) depthWiring_space
+      depthWiring_correct hprefNeg depthSize hS1 hS2 hS3
+  obtain ⟨V2, _, vT2, Q2, _, _, _, hV2, hQ2, hvT2, _, _, _, _, _, _, _, hsound⟩ :=
+    exists_doublyEfficientGKR_of_paddedLogSpaceWiring depthCircuit hd succ_depth_inSpace hw
+      depthCircuit_width_inSpace (by intros; simp [depthCircuit]) depthWiring_space
+      depthWiring_correct hprefArith depthSize hS1 hS2 hS3
+  refine ⟨⟨V1, r1, vT1, Q1, pT1, Pp1, Pt1, hV1, hQ1, hPp1, hPt1, hvT1, hPc1, hpT1, htot1,
+      fun w => hcomp w ((depthCircuit_head_correct_iff _ _ _).mpr ?_)⟩,
+    ⟨V2, vT2, Q2, hV2, hQ2, hvT2, fun w P => hsound w (fun p hp _ _ => ?_) P⟩⟩
+  · set p := honestPrime depthCircuit w.length
+    have hp : 1 ≤ p := (honestPrime_spec depthCircuit w.length).1.one_le
+    simp only [List.cons_append, List.headD_cons, Nat.cast_sub hp, ZMod.natCast_self,
+      Nat.cast_one, zero_sub]
+    rw [pow_succ' (2 : ℕ), pow_mul, neg_one_sq, one_pow]
+  · rw [depthCircuit_head_correct_iff]
+    have : Fact p.Prime := ⟨hp⟩
+    simp [zero_pow (Nat.two_pow_pos _).ne']
+
+end DoublyEfficientLogSpaceWitnesses
 end CslibFrontierTests.GKR
