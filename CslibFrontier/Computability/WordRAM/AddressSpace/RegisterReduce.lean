@@ -49,7 +49,7 @@ and subtracts `r` from the returned index. Ports other than `t_park` are untouch
   initialization starting from a zero-filled parking bank of any initial frontier).
 * `Cslib.WordRAM.AddressSpace.RegisterReduce.CompileRel`: abstract block-level simulation relation
   backing the `SubprogSim` and `StepSim` certificates (introduced by
-  `compileCodeSubprogSim_rel_entry` and `compileWithClearStepSim_rel_entry`).
+  `compileCodeSubprogSim_rel_entry`).
 * `Cslib.WordRAM.AddressSpace.RegisterReduce.compileCodeSubprogSim`,
   `Cslib.WordRAM.AddressSpace.RegisterReduce.compileWithClearStepSim`,
   `Cslib.WordRAM.AddressSpace.RegisterReduce.compileWithClearWrappedSim`,
@@ -64,22 +64,17 @@ and subtracts `r` from the returned index. Ports other than `t_park` are untouch
   `Cslib.WordRAM.AddressSpace.RegisterReduce.emb_bounded`: unconditional left inverse and
   injectivity plus boundedness transport when `w ≤ (x.addressSpaces t_park).width`.
 * `Cslib.WordRAM.AddressSpace.RegisterReduce.compileCode_size_le`,
-  `Cslib.WordRAM.AddressSpace.RegisterReduce.clearPrefix_size`,
-  `Cslib.WordRAM.AddressSpace.RegisterReduce.compileWithClear_size`,
   `Cslib.WordRAM.AddressSpace.RegisterReduce.growZeroPrefix_size`,
   `Cslib.WordRAM.AddressSpace.RegisterReduce.compileCode_not_readsWidth`,
   `Cslib.WordRAM.AddressSpace.RegisterReduce.clearPrefix_not_readsWidth`,
   `Cslib.WordRAM.AddressSpace.RegisterReduce.compileWithClear_not_readsWidth`,
   `Cslib.WordRAM.AddressSpace.RegisterReduce.growZeroPrefix_not_readsWidth`: assembled-size
-  equations/bounds and CPU word-width independence preservation.
+  bound/equation and CPU word-width independence preservation.
 * `Cslib.WordRAM.AddressSpace.RegisterReduce.clearPrefix_execPeak`,
   `Cslib.WordRAM.AddressSpace.RegisterReduce.growZeroPrefix_init_execPeak`: forward `CodeExecPeak`
   specifications for the prefix-clear epilogue (for all `r ≤ 2 ^ w`) and prefix-grow prologue.
-* `Cslib.WordRAM.AddressSpace.RegisterReduce.compileCodeSubprogSim_isSingleRand`,
-  `Cslib.WordRAM.AddressSpace.RegisterReduce.compileWithClearStepSim_isSingleRand`,
-  `Cslib.WordRAM.AddressSpace.RegisterReduce.compileWithClearWrappedSim_isSingleRand`,
-  `Cslib.WordRAM.AddressSpace.RegisterReduce.prependGrowWrappedSim_isSingleRand`: single-`rand`
-  lowering witnesses enabling `StepSim.compSingleRandLeft` and `WrappedSim.compSingleRandLeft`.
+* `Cslib.WordRAM.AddressSpace.RegisterReduce.compileCodeSubprogSim_isSingleRand`: single-`rand`
+  lowering witness enabling `StepSim.compSingleRandLeft` and `WrappedSim.compSingleRandLeft`.
 -/
 
 public section
@@ -898,7 +893,7 @@ private def reduceSound (w : ℕ) (t_park : ι) (hwp : (σ t_park).canWrite = tr
 
 /-- Abstract block-level simulation relation linking states of `c.program` to states of a flat
 target program containing `(compileCode t_park hwp φ c).assemble pc₂` at `pc₂`. Introduce entry
-pairs with `compileCodeSubprogSim_rel_entry` or `compileWithClearStepSim_rel_entry`. -/
+pairs with `compileCodeSubprogSim_rel_entry`. -/
 def CompileRel (w : ℕ) (t_park : ι) (hwp : (σ t_park).canWrite = true)
     (φ : exactAdditive.Simulates B) (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
     (c : Code σ B r) (pc₂ : ℕ) (s₁ : State ι r) (s₂ : State ι 2) : Prop :=
@@ -935,13 +930,12 @@ target program `p₂` containing `(compileCode t_park hwp φ c).assemble pc₂` 
     exact ((reduceSound w t_park hwp φ hArity).toSubprogSim hp₂
       (fun _ _ => trivial) (fun _ _ _ => trivial)).exit_step
 
-/-- Establish the entry relation of `compileCodeSubprogSim` from `OkState w t_park x`. -/
+/-- Establish `CompileRel` (the entry relation of `compileCodeSubprogSim` and
+`compileWithClearStepSim`) from `OkState w t_park x`. -/
 theorem compileCodeSubprogSim_rel_entry (w : ℕ) (t_park : ι) (hwp : (σ t_park).canWrite = true)
     (φ : exactAdditive.Simulates B) (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
-    {c : Code σ B r} {p₂ : Program σ B 2} {pc₂ : ℕ}
-    (hp₂ : Contains p₂ pc₂ ((compileCode t_park hwp φ c).assemble pc₂))
-    {x : Data ι r} (hok : OkState w t_park x) :
-    (compileCodeSubprogSim w t_park hwp φ hArity hp₂).Rel ⟨0, x⟩ ⟨pc₂, emb t_park x⟩ :=
+    {c : Code σ B r} {pc₂ : ℕ} {x : Data ι r} (hok : OkState w t_park x) :
+    CompileRel w t_park hwp φ hArity c pc₂ ⟨0, x⟩ ⟨pc₂, emb t_park x⟩ :=
   (reduceSound w t_park hwp φ hArity).blockRel_entry ⟨hok, rfl⟩
 
 /-- `compileCodeSubprogSim` lowers every `Instr.rand` to a single target `Instr.rand` of the same
@@ -973,22 +967,6 @@ def clearPrefix (t_park : ι) (hwp : (σ t_park).canWrite = true) : ℕ → Code
 def compileWithClear [DecidableEq ι] (t_park : ι) (hwp : (σ t_park).canWrite = true)
     (φ : exactAdditive.Simulates B) (c : Code σ B r) : Code σ B 2 :=
   .seq (compileCode t_park hwp φ c) (clearPrefix t_park hwp r)
-
-/-- The assembled size of `clearPrefix t_park hwp k` equals `clearCost k`. -/
-theorem clearPrefix_size (t_park : ι) (hwp : (σ t_park).canWrite = true) (k : ℕ) :
-    (clearPrefix (B := B) t_park hwp k).size = clearCost k := by
-  induction k with
-  | zero => rfl
-  | succ _ ih =>
-    simp only [clearPrefix, clearCost, Cslib.Program.Code.size, ih]
-    omega
-
-/-- The assembled size of `compileWithClear` adds `clearCost r` to `compileCode`'s size. -/
-theorem compileWithClear_size [DecidableEq ι] (t_park : ι) (hwp : (σ t_park).canWrite = true)
-    (φ : exactAdditive.Simulates B) (c : Code σ B r) :
-    (compileWithClear t_park hwp φ c).size =
-      (compileCode t_park hwp φ c).size + clearCost r := by
-  simp [compileWithClear, clearPrefix_size]
 
 /-- `clearPrefix` does not read the CPU word width. -/
 theorem clearPrefix_not_readsWidth (t_park : ι) (hwp : (σ t_park).canWrite = true) (k : ℕ) :
@@ -1095,25 +1073,6 @@ before the source bank and all other ports are unchanged. -/
         (S.toStepSim (clearCost r + 1) exitRel
           (fun hex hpk _ => clearPrefix_epilogue hp₂ hhalt hex hpk)).halt_step hrel hs hok }
 
-/-- Establish the entry relation of `compileWithClearStepSim` from `OkState w t_park x`. -/
-theorem compileWithClearStepSim_rel_entry [DecidableEq ι] (w : ℕ) (t_park : ι)
-    (hwp : (σ t_park).canWrite = true) (φ : exactAdditive.Simulates B)
-    (hArity : ∀ f : B.Op, B.Arity f ≤ 2) {c : Code σ B r} {p₂ : Program σ B 2} {pc₂ : ℕ}
-    (hp₂ : Contains p₂ pc₂ ((compileWithClear t_park hwp φ c).assemble pc₂))
-    (hhalt : p₂[pc₂ + (compileWithClear t_park hwp φ c).size]? = some .halt)
-    {x : Data ι r} (hok : OkState w t_park x) :
-    (compileWithClearStepSim w t_park hwp φ hArity hp₂ hhalt).Rel ⟨0, x⟩ ⟨pc₂, emb t_park x⟩ :=
-  compileCodeSubprogSim_rel_entry w t_park hwp φ hArity hp₂.append_left hok
-
-/-- `compileWithClearStepSim` satisfies `StepSimCore.IsSingleRand`. -/
-theorem compileWithClearStepSim_isSingleRand [DecidableEq ι] (w : ℕ) (t_park : ι)
-    (hwp : (σ t_park).canWrite = true) (φ : exactAdditive.Simulates B)
-    (hArity : ∀ f : B.Op, B.Arity f ≤ 2) {c : Code σ B r} {p₂ : Program σ B 2} {pc₂ : ℕ}
-    (hp₂ : Contains p₂ pc₂ ((compileWithClear t_park hwp φ c).assemble pc₂))
-    (hhalt : p₂[pc₂ + (compileWithClear t_park hwp φ c).size]? = some .halt) :
-    (compileWithClearStepSim w t_park hwp φ hArity hp₂ hhalt).IsSingleRand := by
-  exact compileCodeSubprogSim_isSingleRand w t_park hwp φ hArity hp₂.append_left
-
 /-- Zero-prologue `WrappedSim` for `(compileWithClear t_park hwp φ c).program` starting from
 `⟨0, emb t_park x⟩`, with `c = dilation`, `q = 0`, `cPre = 0`, and `cHalt = clearCost r + 1`. -/
 @[expose] def compileWithClearWrappedSim [DecidableEq ι] (w : ℕ) (t_park : ι)
@@ -1125,16 +1084,7 @@ theorem compileWithClearStepSim_isSingleRand [DecidableEq ι] (w : ℕ) (t_park 
   (compileWithClearStepSim w t_park hwp φ hArity
     (p₂ := (compileWithClear t_park hwp φ c).program) (pc₂ := 0)
     ⟨[], [.halt], rfl, rfl⟩ (by simp [Code.program])).toWrappedSim
-    (compileWithClearStepSim_rel_entry w t_park hwp φ hArity _ _ hok)
-
-/-- `compileWithClearWrappedSim`'s underlying `StepSim` satisfies `StepSimCore.IsSingleRand`. -/
-theorem compileWithClearWrappedSim_isSingleRand [DecidableEq ι] (w : ℕ) (t_park : ι)
-    (hwp : (σ t_park).canWrite = true) (φ : exactAdditive.Simulates B)
-    (hArity : ∀ f : B.Op, B.Arity f ≤ 2) (c : Code σ B r) {x : Data ι r}
-    (hok : OkState w t_park x) :
-    (compileWithClearWrappedSim w t_park hwp φ hArity c hok).sim.IsSingleRand :=
-  compileWithClearStepSim_isSingleRand w t_park hwp φ hArity
-    ⟨[], [.halt], rfl, rfl⟩ (by simp)
+    (compileCodeSubprogSim_rel_entry w t_park hwp φ hArity hok)
 
 private def growZeroAux (t_park : ι) (hg : (σ t_park).canGrow = true) : ℕ → Code σ B 2
   | 0 => .skip
@@ -1271,15 +1221,11 @@ private theorem prependGrow_prologue [DecidableEq ι] {w : ℕ} (t_park : ι)
   have hfull : Contains p₂ 0
       ((Code.seq (growZeroPrefix t_park hg r) (compileWithClear t_park hwp φ c)).assemble 0) :=
     ⟨[], [.halt], rfl, rfl⟩
-  have hbody : Contains p₂ (growZeroPrefix (B := B) t_park hg r).size
-      ((compileWithClear t_park hwp φ c).assemble (growZeroPrefix (B := B) t_park hg r).size) := by
-    simpa only [Nat.zero_add] using contains_seq_right hfull
   obtain ⟨_, _, k, hk, _, ⟨rfl, rfl⟩, hdr⟩ :=
     DetReach.of_codeExecPeak (growZeroPrefix_init_execPeak t_park hg hzero hfit) hfull.append_left
   refine ⟨⟨(growZeroPrefix (B := B) t_park hg r).size, emb t_park (Data.init (r := r) st)⟩,
     k, hk, by simpa only [Nat.zero_add, State.init] using hdr, ?_⟩
-  exact compileCodeSubprogSim_rel_entry w t_park hwp φ hArity hbody.append_left
-    ⟨fun _ => fits_zero w, hwid⟩
+  exact compileCodeSubprogSim_rel_entry w t_park hwp φ hArity ⟨fun _ => fits_zero w, hwid⟩
 
 /-- Whole-call `WrappedSim` that allocates `r` zeroed parked slots via `growZeroPrefix` and then
 runs `compileWithClear` from `State.init st`, with `c = dilation`, `q = 0`,
@@ -1306,20 +1252,6 @@ guarded by `0 < r`, matching `growZeroPrefix_init_execPeak`. -/
   pkPre := shiftPeak r t_park (fun t => (st t).frontier)
   prologue := by exact prependGrow_prologue t_park hg φ hArity c st hzero hfit hwid
 
-/-- `prependGrowWrappedSim`'s underlying `StepSim` satisfies `StepSimCore.IsSingleRand`. -/
-theorem prependGrowWrappedSim_isSingleRand [DecidableEq ι] (w : ℕ) (t_park : ι)
-    (hg : (σ t_park).canGrow = true) (φ : exactAdditive.Simulates B)
-    (hArity : ∀ f : B.Op, B.Arity f ≤ 2) (c : Code σ B r) (st : AddressSpaceStore ι)
-    (hzero : 0 < r → ∀ a, (st t_park).mem a = 0)
-    (hfit : 0 < r → Fits w ((st t_park).frontier + r))
-    (hwid : w ≤ (st t_park).width) :
-    (prependGrowWrappedSim w t_park hg φ hArity c st hzero hfit hwid).sim.IsSingleRand :=
-  compileWithClearStepSim_isSingleRand w t_park (AddressSpaceMode.canWrite_of_canGrow hg) φ hArity
-    (by
-      simpa only [Nat.zero_add, List.nil_append, Code.program] using
-        contains_seq_right (pc := 0) ⟨[], [.halt], rfl, rfl⟩)
-    (by simp [Code.program])
-
 /-! ## Examples -/
 
 section Examples
@@ -1340,8 +1272,9 @@ private example :
         ⟨0, emb () (Data.init (r := 0) (exStore 0))⟩
         (fun fin pk => fin = exStore 0 ∧ pk () = 0) 1 := by
   intro c W
-  refine ⟨compileWithClearWrappedSim_isSingleRand 0 () rfl exactAdditiveSimExact
-    arity_le_two_exact c ⟨fun j => j.elim0, le_rfl⟩, ?_⟩
+  refine ⟨compileCodeSubprogSim_isSingleRand 0 () rfl exactAdditiveSimExact arity_le_two_exact
+    (Contains.append_left (p := (compileWithClear () rfl exactAdditiveSimExact c).program)
+      ⟨[], [.halt], rfl, rfl⟩), ?_⟩
   have hsrc : HaltsPeak 0 c.program ⟨0, Data.init (r := 0) (exStore 0)⟩
       (fun fin pk => fin = exStore 0 ∧ pk () = 0) (0 + 1) := .halt rfl ⟨rfl, rfl⟩
   refine (W.haltsPeak hsrc fun _ _ ⟨_, hp⟩ => by simp [W, compileWithClearWrappedSim,
@@ -1388,8 +1321,14 @@ private example :
         (fun fin pk => (fin ()).frontier = 3 ∧ (∀ a < 3, (fin ()).mem a = 0) ∧ pk () ≤ 4)
         (growZeroCost 3 + dilation * 3 + (clearCost 3 + 1)) := by
   intro W
-  refine ⟨prependGrowWrappedSim_isSingleRand 4 () rfl exactAdditiveSimExact
-    arity_le_two_exact exCode (exStore 4) (fun _ _ => rfl) (fun _ => by decide) le_rfl, ?_⟩
+  refine ⟨compileCodeSubprogSim_isSingleRand 4 () rfl exactAdditiveSimExact arity_le_two_exact
+    (by
+      let g : Code exSig .exact 2 := growZeroPrefix () rfl 3
+      let c' := compileWithClear () rfl exactAdditiveSimExact exCode
+      have h : Contains (Code.seq g c').program g.size (c'.assemble g.size) := by
+        simpa only [Nat.zero_add, List.nil_append, Code.program] using
+          contains_seq_right (pc := 0) ⟨[], [.halt], rfl, rfl⟩
+      exact h.append_left), ?_⟩
   have hsrc : CodeExecPeak (σ := exSig) (B := .exact) 4 exCode (Data.init (r := 3) (exStore 4))
       (fun y pk => (y.addressSpaces ()).frontier = 0 ∧ pk () ≤ 1) 3 := by
     refine (CodeExecPeak.grow_seq (by decide : Fits 4 (0 + 1)) (n := 1 + 1) ?_).mono_bound le_rfl

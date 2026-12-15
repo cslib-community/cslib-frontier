@@ -634,8 +634,7 @@ section RegisterReduce
 open Cslib.WordRAM.RegisterReduce
   (exactAdditiveSimExact exactAdditiveSimStandard arity_le_two_exact arity_le_two_standard)
 open Cslib.WordRAM.AddressSpace.RegisterReduce
-  (dilation clearCost clearPrefix clearPrefix_size compileCode_size_le compileWithClear
-    compileWithClear_size growZeroCost growZeroPrefix growZeroPrefix_init_execPeak
+  (dilation clearCost growZeroCost growZeroPrefix growZeroPrefix_init_execPeak
     growZeroPrefix_size emb shiftPeak)
 open Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce
 
@@ -1009,23 +1008,6 @@ example :
       ThreeAddressSpacePort.state rfl (fun h => absurd h (Nat.lt_irrefl 0))
       (fun h => absurd h (Nat.lt_irrefl 0)),
     growZeroPrefix_callStore_execPeak (r := 0) (.empty 0) (fun h => absurd h (Nat.lt_irrefl 0))⟩
-
-example :
-    (clearPrefix (σ := ThreeAddressSpaceSig (.readWrite .full)) (B := .exact)
-      .state rfl 0).size = 0 ∧
-    (clearPrefix (σ := ThreeAddressSpaceSig (.readWrite .full)) (B := .exact)
-      .state rfl 3).size = 6 ∧
-    (compileWithClear .state rfl exactAdditiveSimExact latchCode.initCode).size ≤ 24 := by
-  refine ⟨clearPrefix_size (σ := ThreeAddressSpaceSig (.readWrite .full))
-      ThreeAddressSpacePort.state rfl 0,
-    clearPrefix_size (σ := ThreeAddressSpaceSig (.readWrite .full))
-      ThreeAddressSpacePort.state rfl 3, ?_⟩
-  have hsz := compileWithClear_size (σ := ThreeAddressSpaceSig (.readWrite .full))
-    ThreeAddressSpacePort.state rfl exactAdditiveSimExact latchCode.initCode
-  have h := compileCode_size_le (σ := ThreeAddressSpaceSig (.readWrite .full))
-    ThreeAddressSpacePort.state rfl exactAdditiveSimExact latchCode.initCode
-  simp only [latchCode, Cslib.Program.Code.size, dilation, clearCost] at hsz h
-  exact hsz.trans_le (by omega)
 
 end RegisterReduce
 

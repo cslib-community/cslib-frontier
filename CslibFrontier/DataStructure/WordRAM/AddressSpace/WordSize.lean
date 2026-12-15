@@ -87,7 +87,6 @@ public section
 
 namespace Cslib.DataStructure.WordRAM.AddressSpace.WordSize
 
-open scoped ENNReal
 open Cslib.Program (Contains)
 open Cslib.WordRAM (AddressSpaceSig AddressSpaceStore Basis Cond Fits ResizeMode
   fits_self fits_zero)
@@ -582,26 +581,6 @@ private abbrev CallExitRel (rm : ResizeMode) (w₁ w₂ initFr outLen : ℕ)
     unpackState rm w₁ w₂ initFr (fin₂ .state) = fin₁ .state ∧
     unpackAddressSpace 0 w₁ w₂ outLen (fin₂ .output) = fin₁ .output
 
-private def MultiArmSim {isExact : Bool} {rm : ResizeMode} (readState : Bool)
-    {cap r : ℕ} (w₁ w₂ : ℕ)
-    (c : Code (ThreeAddressSpaceSig (.readWrite rm)) (wordBasis isExact) r)
-    (cMulti : Code (ThreeAddressSpaceSig (.readWrite rm)) .exact (asMultiRegs r (3 * cap) 3))
-    (src : AddressSpaceStore ThreeAddressSpacePort) (cStep : ℕ) (qStep : ℝ≥0∞) : Prop :=
-  ∀ (hdrOf : ThreeAddressSpacePort → ℕ → ℕ) {pc : ℕ}
-    {p : Program (ThreeAddressSpaceSig (.readWrite rm)) .exact (asMultiRegs r (3 * cap) 3)},
-    Contains p pc (cMulti.assemble pc) →
-    ∀ {u : Data ThreeAddressSpacePort (asMultiRegs r (3 * cap) 3)},
-    ASMultiSimRel r (3 * cap) 3 w₁ w₂ portIdx (callBase rm readState)
-      hdrOf (fun _ => 0) (.init src) u →
-    ∃ S : SubprogSim w₁ w₂ c.program p (pc + cMulti.size),
-      S.c ≤ cStep ∧ S.q ≤ qStep ∧ S.cExit = 0 ∧
-      (∀ pk, (∀ t, Fits w₂ (callBase rm readState t + packedWords (pk t) w₁ w₂)) → S.peakOk pk) ∧
-      (∀ pk t, S.peakMap pk t ≤ callBase rm readState t + packedWords (pk t) w₁ w₂) ∧
-      (∀ y₁ y₂, S.ExitRel y₁ y₂ →
-        ASMultiSimRel r (3 * cap) 3 w₁ w₂ portIdx (callBase rm readState)
-          hdrOf (fun _ => 0) y₁ y₂) ∧
-      S.Rel ⟨0, .init src⟩ ⟨pc, u⟩
-
 private theorem detReach_of_exec_eq {rm : ResizeMode} {R w pc T : ℕ}
     {c : Code (ThreeAddressSpaceSig (.readWrite rm)) .exact R}
     {p : Program (ThreeAddressSpaceSig (.readWrite rm)) .exact R}
@@ -613,7 +592,7 @@ private theorem detReach_of_exec_eq {rm : ResizeMode} {R w pc T : ℕ}
   ⟨k, hk, hdr.mono_peak fun t => (hpk t).le⟩
 
 private theorem wrapArm_sim {isExact : Bool} {rm : ResizeMode} {readState : Bool}
-    {r cap R w₁ w₂ initFr pcArm pcEnd cPre₀ cArm : ℕ} {qArm : ℝ≥0∞}
+    {r cap R w₁ w₂ initFr pcArm pcEnd cPre₀ cArm : ℕ}
     (hle : R ≤ adjustRegs r cap) {L : HeaderLayout R}
     {c : Code (ThreeAddressSpaceSig (.readWrite rm)) (wordBasis isExact) r}
     {body : Code (ThreeAddressSpaceSig (.readWrite rm)) .exact R}
@@ -635,14 +614,14 @@ private theorem wrapArm_sim {isExact : Bool} {rm : ResizeMode} {readState : Bool
     (hbody_sim : ∀ {pc : ℕ} {p : Program (ThreeAddressSpaceSig (.readWrite rm)) .exact R},
       Contains p pc (body.assemble pc) →
       ∃ S : SubprogSim w₁ w₂ c.program p (pc + body.size),
-        S.c ≤ cArm ∧ S.q ≤ qArm ∧ S.cExit = 0 ∧ S.peakOk S_peak ∧
+        S.c ≤ cArm ∧ S.q ≤ 0 ∧ S.cExit = 0 ∧ S.peakOk S_peak ∧
         S.peakMap S_peak ≤ pkB ∧
         (∀ y₁ y₂, S.ExitRel y₁ y₂ → ArmExitRel rm readState w₁ w₂ L y₁ y₂) ∧
         S.Rel ⟨0, .init src⟩ ⟨pc, u⟩) :
     ∃ W : WrappedSim w₁ w₂ c.program p₂ (.init src) s₂₀,
       W.sim.c ≤ cArm ∧
       W.cPre + W.sim.cHalt ≤ cPre₀ + ((if readState then 14 else 13) + stateBase rm) + 1 ∧
-      W.sim.q ≤ qArm ∧ W.sim.peakOk S_peak ∧ (W.pkPre ⊔ W.sim.peakMap S_peak) ≤ pkB ∧
+      W.sim.q ≤ 0 ∧ W.sim.peakOk S_peak ∧ (W.pkPre ⊔ W.sim.peakMap S_peak) ≤ pkB ∧
       ∀ fin₁ fin₂, W.sim.ExitRel fin₁ fin₂ →
         CallExitRel rm w₁ w₂ initFr (src .output).frontier fin₁ fin₂ := by
   let f : Fin R → Fin (adjustRegs r cap) := Fin.castLE hle
@@ -752,14 +731,12 @@ private theorem multiArm_rel {rm : ResizeMode} {readState : Bool} {r d w₁ w₂
     fun q hq => (hq (portIdx_mem_range q)).elim, fun _ _ _ => rfl⟩
 
 private theorem wrapFromInit_sim {isExact : Bool} {rm : ResizeMode} {readState : Bool}
-    {cap r w₁ w₂ initFr pc₀ cPre₀ cMultiStep : ℕ} {qMulti : ℝ≥0∞}
-    {S_peak : ThreeAddressSpacePort → ℕ}
+    {C r w₁ w₂ initFr pc₀ cPre₀ : ℕ} {S_peak : ThreeAddressSpacePort → ℕ}
     {c : Code (ThreeAddressSpaceSig (.readWrite rm)) (wordBasis isExact) r}
-    {cMulti : Code (ThreeAddressSpaceSig (.readWrite rm)) .exact (asMultiRegs r (3 * cap) 3)}
-    {p₂ : Program (ThreeAddressSpaceSig (.readWrite rm)) .exact (adjustRegs r cap)}
+    {p₂ : Program (ThreeAddressSpaceSig (.readWrite rm)) .exact (adjustRegs r C)}
     {src tgt : AddressSpaceStore ThreeAddressSpacePort}
-    {s₂₀ : State ThreeAddressSpacePort (adjustRegs r cap)}
-    (hw₂ : 2 ≤ w₂) (hread : readState = false → rm = .full)
+    {s₂₀ : State ThreeAddressSpacePort (adjustRegs r C)}
+    (hw₂ : 2 ≤ w₂) (hC : w₂ < w₁ → w₁ ≤ C * w₂) (hread : readState = false → rm = .full)
     (hp : CallPortsRel rm readState w₁ w₂ src tgt)
     (hh0 : (tgt .input).mem 0 = w₁)
     (hh1 : (tgt .input).mem 1 = (src .input).frontier)
@@ -771,36 +748,38 @@ private theorem wrapFromInit_sim {isExact : Bool} {rm : ResizeMode} {readState :
     (hfitEnd : ∀ t, Fits w₂ (callBase rm readState t + packedWords (S_peak t) w₁ w₂))
     (hp₂ : Contains p₂ pc₀
       ((wrapFromInit rm readState
-        (compileSingle isExact portIdx (callBase rm readState) c) cMulti).assemble pc₀))
+        (compileSingle isExact portIdx (callBase rm readState) c)
+        (compileMulti isExact C portIdx (callBase rm readState) c)).assemble pc₀))
     (hhalt : p₂[pc₀ + (wrapFromInit rm readState
-      (compileSingle isExact portIdx (callBase rm readState) c) cMulti).size]? = some .halt)
+      (compileSingle isExact portIdx (callBase rm readState) c)
+      (compileMulti isExact C portIdx (callBase rm readState) c)).size]? = some .halt)
     (hpre : ∃ k ≤ cPre₀, DetReach w₂ p₂ (fun t => (tgt t).frontier) s₂₀ ⟨pc₀, .init tgt⟩ k)
-    (hMulti : w₂ < w₁ → MultiArmSim readState w₁ w₂ c cMulti src cMultiStep qMulti) :
+    (hhalts : w₂ < w₁ → ∃ (fin : AddressSpaceStore ThreeAddressSpacePort) (T : ℕ),
+      HaltsPeak w₁ c.program ⟨0, .init src⟩ (fun store _ => store = fin) T) :
     ∃ W : WrappedSim w₁ w₂ c.program p₂ (.init src) s₂₀,
-      W.sim.c ≤ (if w₁ ≤ w₂ then asSingleStepFactor else cMultiStep) ∧
+      W.sim.c ≤ adjustStepFactor C w₁ w₂ (asMaxConstBits c) ∧
       W.cPre + W.sim.cHalt ≤ cPre₀ + ((if readState then 14 else 13) + stateBase rm) + 1 ∧
-      W.sim.q ≤ (if w₁ ≤ w₂ then 0 else qMulti) ∧
-      W.sim.peakOk S_peak ∧
+      W.sim.q ≤ 0 ∧ W.sim.peakOk S_peak ∧
       (W.pkPre ⊔ W.sim.peakMap S_peak) ≤
         (fun t => callBase rm readState t + packedWords (S_peak t) w₁ w₂) ∧
       ∀ fin₁ fin₂, W.sim.ExitRel fin₁ fin₂ →
         CallExitRel rm w₁ w₂ initFr (src .output).frontier fin₁ fin₂ := by
   have hw₂_pos : 0 < w₂ := by omega
-  have hinFr : inputBase readState ≤ (tgt .input).frontier :=
-    hp.frontier_eq .input ▸ Nat.le_add_right _ _
+  have hinFr := hp.frontier_eq .input ▸ Nat.le_add_right (inputBase readState) _
   have htgt_le (t : ThreeAddressSpacePort) :=
     (hp.frontier_eq t).le.trans (Nat.add_le_add_left (packedWords_mono (hsrc_le t) le_rfl) _)
   have mkLoad {R : ℕ} (L : HeaderLayout R) := by
     simpa only [hh0, hh1, hh2, hhst] using loadHeaderCode_exec (rm := rm) readState L hw₂
       hp.tgt_bounded hp.tgt_width hinFr fun hr =>
         (hp.frontier_eq .state).symm ▸ (hread hr).symm ▸ Nat.add_pos_left Nat.zero_lt_one _
-  let x1 : Data ThreeAddressSpacePort (adjustRegs r cap) := (Data.init tgt).set (dispReg0 r cap) w₁
-  let x2 := x1.set (dispReg1 r cap) w₂
-  let pos := resetAndRun (le_max_right _ _) (wrapArm rm readState (multiLayout r (3 * cap)) cMulti)
-  let neg := resetAndRun (cap := cap) (le_max_left _ _) (wrapArm rm readState (singleLayout r)
+  let x1 : Data ThreeAddressSpacePort (adjustRegs r C) := (Data.init tgt).set (dispReg0 r C) w₁
+  let x2 := x1.set (dispReg1 r C) w₂
+  let pos := resetAndRun (le_max_right _ _) (wrapArm rm readState (multiLayout r (3 * C))
+    (compileMulti isExact C portIdx (callBase rm readState) c))
+  let neg := resetAndRun (cap := C) (le_max_left _ _) (wrapArm rm readState (singleLayout r)
     (compileSingle isExact portIdx (callBase rm readState) c))
   have hbr : Contains p₂ (pc₀ + 2)
-      ((Code.branch (.lt (dispReg1 r cap) (dispReg0 r cap)) pos neg).assemble (pc₀ + 2)) :=
+      ((Code.branch (.lt (dispReg1 r C) (dispReg0 r C)) pos neg).assemble (pc₀ + 2)) :=
     contains_seq_right (contains_seq_right hp₂)
   obtain ⟨kP, hkP, hdrP⟩ := hpre
   obtain ⟨k0, hk0, hdr0⟩ := detReach_of_exec_eq (CodeExecPeak.load (x := Data.init tgt)
@@ -808,13 +787,12 @@ private theorem wrapFromInit_sim {isExact : Bool} {rm : ResizeMode} {readState :
     (hp.tgt_width .input ▸ (hp.tgt_bounded .input).mem_fits 0)) hp₂.append_left
   simp only [Data.init, hh0] at hdr0
   obtain ⟨k1, hk1, hdr1⟩ := detReach_of_exec_eq (x := x1) (y := x2)
-    (CodeExecPeak.op (o := .addressSpaceWidth (dispReg1 r cap) .input) (Data.put_eq_some.mpr
+    (CodeExecPeak.op (o := .addressSpaceWidth (dispReg1 r C) .input) (Data.put_eq_some.mpr
       ⟨by simpa [x1, Data.set, Data.init, hp.tgt_width .input] using fits_self w₂,
         by simp [x2, x1, Data.set, Data.init, hp.tgt_width .input]⟩) ⟨rfl, fun _ => max_self _⟩)
     (contains_seq_right hp₂).append_left
-  have hcond : (Cond.lt (dispReg1 r cap) (dispReg0 r cap)).Holds ⟨x2.regs, fun _ => 0⟩ ↔ w₂ < w₁ :=
-    by simp [Cond.Holds, x2, x1, Data.set,
-      show dispReg0 r cap ≠ dispReg1 r cap from Fin.ne_of_val_ne Nat.zero_ne_one]
+  have hcond : (Cond.lt (dispReg1 r C) (dispReg0 r C)).Holds ⟨x2.regs, fun _ => 0⟩ ↔ w₂ < w₁ := by
+    simp [Cond.Holds, x2, x1, Data.set, Fin.ext_iff]
   have hhalt' : p₂[pc₀ + 2 + neg.size + pos.size + 2]? = some .halt := by
     convert hhalt using 2
     simp only [wrapFromInit, pos, neg, Cslib.Program.Code.size]
@@ -823,27 +801,28 @@ private theorem wrapFromInit_sim {isExact : Bool} {rm : ResizeMode} {readState :
       ∃ k ≤ cPre₀ + 3, DetReach w₂ p₂ (fun t => (tgt t).frontier) s₂₀ ⟨dst, x2⟩ k :=
     ⟨_, by omega, (hdrP.trans (hdr0.trans hdr1)).trans (.step le_rfl hs (.refl le_rfl))⟩
   by_cases hlt : w₂ < w₁
-  · simp only [Nat.not_le.mpr hlt, ↓reduceIte]
-    obtain ⟨u, hload, hu⟩ := mkLoad (multiLayout r (3 * cap))
+  · simp only [adjustStepFactor, Nat.not_le.mpr hlt, ↓reduceIte]
+    obtain ⟨u, hload, hu⟩ := mkLoad (multiLayout r (3 * C))
     exact wrapArm_sim (le_max_right _ _) hw₂_pos hfix₀ htgt_le (contains_branch_pos hbr)
       (fun _ => ⟨0, Nat.zero_le 1, Nat.add_right_comm _ 2 pos.size ▸ .refl le_rfl⟩) hhalt'
       (hdisp (by simp [step, hbr.head, hcond.mpr hlt])) hload fun hpad =>
-        let ⟨S, hSc, hSq, hSe, hSok, hSpm, hSex, hSr⟩ := hMulti hlt _ hpad (multiArm_rel hp hu)
-        ⟨S, hSc, hSq, hSe, hSok S_peak hfitEnd, hSpm S_peak, fun y₁ y₂ he =>
-          let ⟨hr, hs, _, _⟩ := hSex y₁ y₂ he
-          ⟨⟨hr.src_bounded.2, hr.tgt_bounded.2, hr.src_width, hr.tgt_width, hr.frontier_eq,
-            hr.packed⟩, hr.tgt_bounded, hs.2.2.1, hr.size_eq .state⟩, hSr⟩
-  · have hle : w₁ ≤ w₂ := Nat.not_lt.mp hlt
-    simp only [hle, ↓reduceIte]
+        let ⟨_, T, hh⟩ := hhalts hlt
+        ⟨compileMultiSubprogSim portIdx_injective _ (fun t => (tgt t).mem) (fun _ => 0) hw₂
+            (hC hlt) hpad, le_rfl, le_rfl, rfl, hfitEnd, fun _ => le_rfl,
+          fun _ _ ⟨hr, hs, _, _⟩ => ⟨⟨hr.src_bounded.2, hr.tgt_bounded.2, hr.src_width,
+            hr.tgt_width, hr.frontier_eq, hr.packed⟩, hr.tgt_bounded, hs.2.2.1, hr.size_eq .state⟩,
+          ⟨CodeMacro.Sound.blockRel_entry _ (multiArm_rel hp hu), T,
+            hh.mono (fun _ _ _ => trivial) le_rfl⟩⟩
+  · simp only [adjustStepFactor, Nat.not_lt.mp hlt, ↓reduceIte]
     obtain ⟨u, hload, hu⟩ := mkLoad (singleLayout r)
     exact wrapArm_sim (le_max_left _ _) hw₂_pos hfix₀ htgt_le hbr.cons_tail.append_left
       (fun _ => ⟨1, le_rfl, .step le_rfl (by rw [step, contains_branch_jump hbr]) (.refl le_rfl)⟩)
       hhalt' (hdisp (by simp [step, hbr.head, mt hcond.mp hlt])) hload fun hpad =>
-        ⟨compileSingleSubprogSim portIdx_injective _ (fun t => (tgt t).mem) (fun _ => 0)
-            hw₂_pos hle hpad, le_rfl, le_rfl, rfl, hfitEnd, fun _ => le_rfl,
+        ⟨compileSingleSubprogSim portIdx_injective _ (fun t => (tgt t).mem) (fun _ => 0) hw₂_pos
+            (Nat.not_lt.mp hlt) hpad, le_rfl, le_rfl, rfl, hfitEnd, fun _ => le_rfl,
           fun _ _ ⟨hr, hs, _, _⟩ => ⟨⟨hr.src_bounded.2, hr.tgt_bounded.2, hr.src_width,
             hr.tgt_width, hr.frontier_eq, hr.packed⟩, hr.tgt_bounded, hs.1, hr.size_eq .state⟩,
-          compileSingleSubprogSim_rel_entry portIdx_injective _ _ _ hw₂_pos hle hpad
+          compileSingleSubprogSim_rel_entry portIdx_injective _ _ _ hw₂_pos (Nat.not_lt.mp hlt)
             (singleArm_rel hp hu)⟩
 
 private theorem packedCall_pre {rm : ResizeMode} {readState : Bool}
@@ -907,44 +886,32 @@ private theorem packed_peak_le {rm : ResizeMode} {readState : Bool}
 
 /-! ## `DSSim` certificate and deterministic `StateTransitionImpl` reduction -/
 
-private theorem compileMulti_armSim {isExact : Bool} {rm : ResizeMode} {readState : Bool}
-    {C r w₁ w₂ T : ℕ}
-    {c : Code (ThreeAddressSpaceSig (.readWrite rm)) (wordBasis isExact) r}
-    {src : AddressSpaceStore ThreeAddressSpacePort}
-    {post : AddressSpaceStore ThreeAddressSpacePort → (ThreeAddressSpacePort → ℕ) → Prop}
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hh : HaltsPeak w₁ c.program ⟨0, .init src⟩ post T) :
-    MultiArmSim readState w₁ w₂ c (compileMulti isExact C portIdx (callBase rm readState) c)
-      src (asMultiStepFactor C (asMaxConstBits c)) 0 :=
-  fun hdrOf {_ _} hp {_} hu =>
-    ⟨compileMultiSubprogSim portIdx_injective (callBase rm readState) hdrOf (fun _ => 0)
-        hw₂ hC hp,
-      le_rfl, le_rfl, rfl, fun _ => id, fun _ _ => le_rfl, fun _ _ => id,
-      compileMultiSubprogSim_rel_entry portIdx_injective (callBase rm readState) hdrOf
-        (fun _ => 0) hw₂ hC hp hu hh⟩
-
 private theorem adjust_init_sim {isExact : Bool} {rm : ResizeMode}
-    {cap r w₁ w₂ outW₁ initFr₁ initPk₁ initOutLen₁ cMultiStep : ℕ} {qMulti : ℝ≥0∞}
+    {C r w₁ w₂ outW₁ initFr₁ initPk₁ initOutLen₁ : ℕ}
     {initIn₁ : Cslib.WordRAM.AddressSpace}
     {c : Code (ThreeAddressSpaceSig (.readWrite rm)) (wordBasis isExact) r}
-    {cMulti : Code (ThreeAddressSpaceSig (.readWrite rm)) .exact (asMultiRegs r (3 * cap) 3)}
-    (hle : 2 ≤ adjustRegs r cap) (hw₁_fit : w₂ < w₁ → Fits w₂ w₁)
+    (hC : w₂ < w₁ → w₁ ≤ C * w₂) (hw₁_fit : w₂ < w₁ → Fits w₂ w₁)
     (hinitIn_width : initIn₁.width = w₁) (hout_width : outW₁ = w₁)
     (hinitIn_fit : PackedPortFits (inputBase true) w₁ w₂ initIn₁.frontier)
     (hinitOut_fit : PackedPortFits 0 w₁ w₂ initOutLen₁)
     (hinitIn_b : initIn₁.Bounded) (hfr_le : initFr₁ ≤ initPk₁)
     (hfit₂ : Fits w₂ (stateBase rm + packedWords initPk₁ w₁ w₂)) (hfit₁ : Fits w₁ initPk₁)
-    (hMulti : w₂ < w₁ → MultiArmSim true w₁ w₂ c cMulti
-      (callStore (zeroAddressSpace w₁ initFr₁) initIn₁ w₁ initOutLen₁) cMultiStep qMulti) :
+    (hhalts : w₂ < w₁ → ∃ (fin : AddressSpaceStore ThreeAddressSpacePort) (T : ℕ),
+      HaltsPeak w₁ c.program
+        ⟨0, .init (callStore (zeroAddressSpace w₁ initFr₁) initIn₁ outW₁ initOutLen₁)⟩
+        (fun store _ => store = fin) T) :
     let inp' := packInput true w₁ w₂ initOutLen₁ initFr₁ initIn₁
-    let p₂ := (Code.seq (initStateHeaderCode rm hle)
-      (wrapFromInit rm true (compileSingle isExact portIdx (callBase rm true) c) cMulti)).program
+    let p₂ := (Code.seq (initStateHeaderCode rm (dispReg1 r C).isLt)
+      (wrapFromInit rm true
+        (compileSingle isExact portIdx (callBase rm true) c)
+        (compileMulti isExact C portIdx (callBase rm true) c))).program
     ∃ W : WrappedSim w₁ w₂ c.program p₂
         (.init (callStore (zeroAddressSpace w₁ initFr₁) initIn₁ outW₁ initOutLen₁))
         (.init (callStore (zeroAddressSpace w₂ (packedWords initFr₁ w₁ w₂))
           inp' w₂ (packedWords initOutLen₁ w₁ w₂))),
-      W.sim.c ≤ (if w₁ ≤ w₂ then asSingleStepFactor else cMultiStep) ∧
+      W.sim.c ≤ adjustStepFactor C w₁ w₂ (asMaxConstBits c) ∧
       W.cPre + W.sim.cHalt ≤ adjustCallOverhead rm true + 1 ∧
-      W.sim.q ≤ (if w₁ ≤ w₂ then 0 else qMulti) ∧
+      W.sim.q ≤ 0 ∧
       W.sim.peakOk (threeAddressSpacePeak initPk₁ initIn₁.frontier initOutLen₁) ∧
       (W.pkPre ⊔ W.sim.peakMap (threeAddressSpacePeak initPk₁ initIn₁.frontier initOutLen₁)) ≤
         threeAddressSpacePeak (stateBase rm + packedWords initPk₁ w₁ w₂)
@@ -961,31 +928,33 @@ private theorem adjust_init_sim {isExact : Bool} {rm : ResizeMode}
     (by omega) hw₁_fit (bounded_zeroAddressSpace w₁ initFr₁) rfl hinitIn_b hinitIn_width
     (bounded_zeroAddressSpace w₂ _) rfl rfl (packedMem_zero (by omega) fun _ _ _ => rfl)
     rfl (show Fits w₂ initFr₁ by fits) hinitIn_fit hinitOut_fit hfit₂
-  have hfull : Contains p₂ 0 ((Code.seq (initStateHeaderCode rm hle)
-      (wrapFromInit rm true (compileSingle isExact portIdx (callBase rm true) c) cMulti)).assemble
-      0) := ⟨[], [.halt], rfl, rfl⟩
+  have hfull : Contains p₂ 0 ((Code.seq (initStateHeaderCode rm (dispReg1 r C).isLt)
+      (wrapFromInit rm true
+        (compileSingle isExact portIdx (callBase rm true) c)
+        (compileMulti isExact C portIdx (callBase rm true) c))).assemble 0) :=
+    ⟨[], [.halt], rfl, rfl⟩
   have hpreE := initStateHeaderCode_exec (B := .exact) (w := w₂) (m := packedWords initFr₁ w₁ w₂)
-    rm hle inp' (packedWords initOutLen₁ w₁ w₂) (by fits)
+    rm (dispReg1 r C).isLt inp' (packedWords initOutLen₁ w₁ w₂) (by fits)
   obtain ⟨_, _, k0, hk0, _, ⟨rfl, hp0⟩, hdr0⟩ := DetReach.of_codeExecPeak hpreE hfull.append_left
   obtain ⟨W, hc, hov, hq, hok, hpk, hex⟩ := wrapFromInit_sim (readState := true)
-    (pc₀ := (initStateHeaderCode (B := .exact) rm hle).size) (cPre₀ := 2 * stateBase rm)
-    (by omega) (fun h => nomatch h) hports hh0 hh1 hh2 hhst (fun _ => rfl)
-    (fun t => match t with | .state => hfr_le | .input | .output => le_rfl) hfitEnd
+    (pc₀ := (initStateHeaderCode (B := .exact) rm (dispReg1 r C).isLt).size)
+    (cPre₀ := 2 * stateBase rm) (by omega) hC (fun h => nomatch h) hports hh0 hh1 hh2 hhst
+    (fun _ => rfl) (fun t => match t with | .state => hfr_le | .input | .output => le_rfl) hfitEnd
     (by simpa only [Nat.zero_add] using contains_seq_right hfull)
     (by simp [p₂, Code.program])
     ⟨k0, hk0, by
       rw [Nat.zero_add] at hdr0
-      exact hdr0.mono_peak hp0⟩ hMulti
+      exact hdr0.mono_peak hp0⟩ hhalts
   refine ⟨W, hc, hov.trans ?_, hq, hok, packed_peak_le hpk, hex⟩
   simp only [adjustCallOverhead, ↓reduceIte]
   omega
 
 private theorem adjust_op_sim {isExact : Bool} {rm : ResizeMode}
-    {cap r w₁ w₂ outW₁ initFr₁ outL₁ pk₁ cMultiStep : ℕ} {qMulti : ℝ≥0∞}
+    {C r w₁ w₂ outW₁ initFr₁ outL₁ pk₁ : ℕ}
     {st₂ inp₁ : Cslib.WordRAM.AddressSpace}
     {c : Code (ThreeAddressSpaceSig (.readWrite rm)) (wordBasis isExact) r}
-    {cMulti : Code (ThreeAddressSpaceSig (.readWrite rm)) .exact (asMultiRegs r (3 * cap) 3)}
-    (hw₂ : 2 ≤ w₂) (hw₁_fit : w₂ < w₁ → Fits w₂ w₁) (hout_width : outW₁ = w₁)
+    (hw₂ : 2 ≤ w₂) (hC : w₂ < w₁ → w₁ ≤ C * w₂) (hw₁_fit : w₂ < w₁ → Fits w₂ w₁)
+    (hout_width : outW₁ = w₁)
     (hinv : PackedStateInv rm w₁ w₂ initFr₁ st₂)
     (hstb : (unpackState rm w₁ w₂ initFr₁ st₂).Bounded)
     (hstw : (unpackState rm w₁ w₂ initFr₁ st₂).width = w₁)
@@ -994,17 +963,20 @@ private theorem adjust_op_sim {isExact : Bool} {rm : ResizeMode}
     (hin_fit : PackedPortFits (inputBase (opReadState rm)) w₁ w₂ inp₁.frontier)
     (hout_fit : PackedPortFits 0 w₁ w₂ outL₁)
     (hfit₂ : Fits w₂ (stateBase rm + packedWords pk₁ w₁ w₂))
-    (hMulti : w₂ < w₁ → MultiArmSim (opReadState rm) w₁ w₂ c cMulti
-      (callStore (unpackState rm w₁ w₂ initFr₁ st₂) inp₁ w₁ outL₁) cMultiStep qMulti) :
+    (hhalts : w₂ < w₁ → ∃ (fin : AddressSpaceStore ThreeAddressSpacePort) (T : ℕ),
+      HaltsPeak w₁ c.program
+        ⟨0, .init (callStore (unpackState rm w₁ w₂ initFr₁ st₂) inp₁ outW₁ outL₁)⟩
+        (fun store _ => store = fin) T) :
     let inp' := packInput (opReadState rm) w₁ w₂ outL₁ initFr₁ inp₁
     let p₂ := (wrapFromInit rm (opReadState rm)
-      (compileSingle isExact portIdx (callBase rm (opReadState rm)) c) cMulti).program
+      (compileSingle isExact portIdx (callBase rm (opReadState rm)) c)
+      (compileMulti isExact C portIdx (callBase rm (opReadState rm)) c)).program
     ∃ W : WrappedSim w₁ w₂ c.program p₂
         (.init (callStore (unpackState rm w₁ w₂ initFr₁ st₂) inp₁ outW₁ outL₁))
         (.init (callStore st₂ inp' w₂ (packedWords outL₁ w₁ w₂))),
-      W.sim.c ≤ (if w₁ ≤ w₂ then asSingleStepFactor else cMultiStep) ∧
+      W.sim.c ≤ adjustStepFactor C w₁ w₂ (asMaxConstBits c) ∧
       W.cPre + W.sim.cHalt ≤ adjustCallOverhead rm (opReadState rm) + 1 ∧
-      W.sim.q ≤ (if w₁ ≤ w₂ then 0 else qMulti) ∧
+      W.sim.q ≤ 0 ∧
       W.sim.peakOk (threeAddressSpacePeak pk₁ inp₁.frontier outL₁) ∧
       (W.pkPre ⊔ W.sim.peakMap (threeAddressSpacePeak pk₁ inp₁.frontier outL₁)) ≤
         threeAddressSpacePeak (stateBase rm + packedWords pk₁ w₁ w₂)
@@ -1024,12 +996,12 @@ private theorem adjust_op_sim {isExact : Bool} {rm : ResizeMode}
     (congrArg Cslib.WordRAM.AddressSpace.frontier hinv.2) hst_pack
     (by cases rm <;> rfl) hinv.1 hin_fit hout_fit hfit₂
   obtain ⟨W, hc, hov, hq, hok, hpk, hex⟩ := wrapFromInit_sim (readState := opReadState rm)
-    (pc₀ := 0) (cPre₀ := 0) hw₂ (fun h => by cases rm <;> first | rfl | cases h)
+    (pc₀ := 0) (cPre₀ := 0) hw₂ hC (fun h => by cases rm <;> first | rfl | cases h)
     hports hh0 hh1 hh2 hhst (fun h => by
       subst h
       rfl)
     (fun t => match t with | .state => hfr_le | .input | .output => le_rfl) hfitEnd
-    ⟨[], [.halt], rfl, rfl⟩ (by simp) ⟨0, le_rfl, .refl le_rfl⟩ hMulti
+    ⟨[], [.halt], rfl, rfl⟩ (by simp) ⟨0, le_rfl, .refl le_rfl⟩ hhalts
   refine ⟨W, hc, hov.trans ?_, hq, hok, packed_peak_le hpk, hex⟩
   cases rm <;> simp only [adjustCallOverhead, opReadState, stateBase, Bool.false_eq_true,
     ↓reduceIte] <;> omega
@@ -1095,20 +1067,12 @@ overhead `adjustCallOverhead`. Because `compileMulti` installs a faulting placeh
         HaltsPeak w₁ P.opProg ⟨0, .init (callStore st₁ inp₁ outW₁ outL₁)⟩
           (fun store _ => store = fin) T)
   init_sim hinb hfr hfit₂ hfit₁ := by
-    simpa only [ite_self, adjustDSCode, DSCode.initProg] using
-      adjust_init_sim (dispReg1 r C).isLt hw₁_fit hinitIn_width
-        hout_width hinitIn_fit (hinitOut_fit hfit₂) hinb hfr hfit₂ hfit₁ fun hlt =>
-          let ⟨_, _, hh⟩ := hinit_halts hlt hfit₁
-          compileMulti_armSim (Nat.le_of_lt (two_lt_of_initIn_fit hinitIn_fit)) (hC hlt)
-            (hout_width ▸ hh)
+    exact adjust_init_sim hC hw₁_fit hinitIn_width hout_width hinitIn_fit (hinitOut_fit hfit₂)
+      hinb hfr hfit₂ hfit₁ fun hlt => hinit_halts hlt hfit₁
   op_sim hinv hstb hstw hfr hinb hok hfit₂ _ := by
     obtain ⟨hinw, hin_fit, hout_fit, hhalts⟩ := hok
-    simpa only [ite_self, adjustDSCode, DSCode.opProg] using
-      adjust_op_sim (Nat.le_of_lt (two_lt_of_initIn_fit hinitIn_fit))
-        hw₁_fit hout_width hinv hstb hstw hfr hinb hinw hin_fit hout_fit hfit₂ fun hlt =>
-          let ⟨_, _, hh⟩ := hhalts hlt
-          compileMulti_armSim (Nat.le_of_lt (two_lt_of_initIn_fit hinitIn_fit)) (hC hlt)
-            (hout_width ▸ hh)
+    exact adjust_op_sim (Nat.le_of_lt (two_lt_of_initIn_fit hinitIn_fit)) hC hw₁_fit hout_width
+      hinv hstb hstw hfr hinb hinw hin_fit hout_fit hfit₂ hhalts
 
 /-- Lift a deterministic three-address-space `StateTransitionImpl` at uniform width `w₁` over
 `wordBasis isExact` to width `w₂` over `Basis.exact` using the uniform compiled pair

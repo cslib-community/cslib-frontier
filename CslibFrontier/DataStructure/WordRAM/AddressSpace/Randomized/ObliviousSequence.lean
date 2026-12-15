@@ -558,7 +558,7 @@ private theorem toObliviousSequenceImpl_steps_exec (C : StateTransitionImpl P D 
     (fun htr hvo hr he =>
       let ⟨hb, hw⟩ := C.bounded hr
       ⟨hb, hw, C.encodeOp_bounded _ hvo,
-        he.mono_peak (threeAddressSpacePeak_mono (hpeak _ _ _ htr hvo))⟩)
+        ExecProgramDist.mono_peak he (threeAddressSpacePeak_mono (hpeak _ _ _ htr hvo))⟩)
     (fun {tr o _ _ s' _ _} htr' ⟨hdec, hr'⟩ =>
       let ⟨hb, hw⟩ := C.bounded hr'
       have hs : C.spaceBound s' ≤ seqSpaceBound (tr.ops ++ [o]) := by

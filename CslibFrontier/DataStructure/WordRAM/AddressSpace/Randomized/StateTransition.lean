@@ -61,10 +61,8 @@ independent of `StateTransitionSpec`.
   `Cslib.DataStructure.WordRAM.AddressSpace.embedPeak_state`: single-port `.state` embedding
   lemmas for lifting single-address-space programs onto `callStore` and `threeAddressSpacePeak`.
 * `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.CodeExecStore.of_codeExecDist`,
-  `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.CodeExecStore.of_codeExecPeak`,
-  `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.CodeExecStore.mono_peak`,
   `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.CodeExecStore.mapSimulates`:
-  structured and deterministic lifting, peak weakening, and basis transport.
+  structured lifting and basis transport.
 * `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.StateTransitionImpl`:
   `steps_expected_amortized` and `seq_expected_amortized` provide trajectory-relative
   expected-amortized sequence bounds reusing `SeedCoupled`, bounding post-initialization operation
@@ -148,7 +146,7 @@ namespace CodeExecStore
 variable {resizeMode : ResizeMode} {B B' : Basis} {r w : ℕ}
   {c : Code (ThreeAddressSpaceSig (.readWrite resizeMode)) B r}
   {init : AddressSpaceStore ThreeAddressSpacePort}
-  {peakBound peak₁ peak₂ : ThreeAddressSpacePort → ℕ} {T : ℝ≥0∞}
+  {peakBound : ThreeAddressSpacePort → ℕ} {T : ℝ≥0∞}
   {μ : PMF (AddressSpaceStore ThreeAddressSpacePort)}
 
 /-- Lift a structured `CodeExecDist` derivation whose store marginal equals `μ` into
@@ -158,18 +156,6 @@ theorem of_codeExecDist {μ_data : PMF (Data ThreeAddressSpacePort r)}
     (hmap : μ_data.map Data.addressSpaces = μ) :
     CodeExecStore w c init peakBound T μ :=
   hmap ▸ h.toExecProgramDist
-
-/-- Lift a deterministic `CodeExecPeak` derivation with pinned exit state `y` into `CodeExecStore`.
--/
-theorem of_codeExecPeak {y : Data ThreeAddressSpacePort r} {n : ℕ}
-    (h : CodeExecPeak w c (.init init) (fun z peak => z = y ∧ ∀ p, peak p ≤ peakBound p) n) :
-    CodeExecStore w c init peakBound n (PMF.pure y.addressSpaces) :=
-  of_codeExecDist (.of_codeExecPeak h) (PMF.pure_map Data.addressSpaces y)
-
-/-- Enlarge the pointwise per-port peak-frontier bound in `CodeExecStore`. -/
-theorem mono_peak (h : CodeExecStore w c init peak₁ T μ) (hp : ∀ p, peak₁ p ≤ peak₂ p) :
-    CodeExecStore w c init peak₂ T μ :=
-  ExecProgramDist.mono_peak h hp
 
 /-- Transport `CodeExecStore` along a defined-evaluation basis simulation `φ`. -/
 theorem mapSimulates (φ : B.Simulates B') (h : CodeExecStore w c init peakBound T μ) :
@@ -293,35 +279,6 @@ universe u v z
 variable {resizeMode : ResizeMode} {B : Basis} {r w stateWidth : ℕ}
   {P : DSCode resizeMode B r} {D : StateTransitionSpec.{u, v, z}} {s₀ : D.State}
 
-private theorem haltsPeak_exists_peakFrontierLe
-    {p : Program (ThreeAddressSpaceSig (.readWrite resizeMode)) B r}
-    {s : State ThreeAddressSpacePort r}
-    {post : AddressSpaceStore ThreeAddressSpacePort → (ThreeAddressSpacePort → ℕ) → Prop}
-    {bound : ℕ} (h : HaltsPeak w p s post bound) :
-    ∃ fin pk, post fin pk ∧ PeakFrontierLe w p s pk := by
-  induction h with
-  | halt hpc hp =>
-    refine ⟨_, _, hp, fun t cfg hcfg => ?_⟩
-    cases t with
-    | zero =>
-      rw [evalRand, runRand, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hcfg
-      exact hcfg ▸ fun _ => le_rfl
-    | succ t =>
-      simp only [evalRand, runRand, stepRand, AddressSpace.step, hpc, pure_bind, runRand_halted,
-        ProbComp.eval_pure, PMF.mem_support_pure_iff] at hcfg
-      exact hcfg ▸ fun _ => le_rfl
-  | op hpc heval _ ih =>
-    obtain ⟨fin, pk, hp, hpf⟩ := ih
-    refine ⟨fin, _, hp, fun t => safeWithin_of_pure (fun _ => le_max_left _ _)
-      (by simp [stepRand, AddressSpace.step, hpc, heval])
-      (fun _ _ j _ cfg hc => (hpf j cfg hc).mono fun _ => le_max_right _ _) t le_rfl⟩
-  | @jump s _ _ _ hpc _ ih | @branch s _ _ _ _ hpc _ ih =>
-    obtain ⟨fin, pk, hp, hpf⟩ := ih
-    have hfr := SafeWithin.frontier_le (horizon := 0) fun j _ => hpf j
-    refine ⟨fin, pk, hp, fun t => safeWithin_of_pure (s := s) hfr
-      (by simp [stepRand, AddressSpace.step, hpc])
-      (fun _ _ j _ => hpf j) t le_rfl⟩
-
 private theorem codeExecStore_of_haltsPeak
     {c : Code (ThreeAddressSpaceSig (.readWrite resizeMode)) B r}
     {init fin : AddressSpaceStore ThreeAddressSpacePort}
@@ -329,12 +286,11 @@ private theorem codeExecStore_of_haltsPeak
     (h : HaltsPeak w c.program ⟨0, .init init⟩
       (fun store peak => store = fin ∧ ∀ p, peak p ≤ peakBound p) (n + 1)) :
     Randomized.CodeExecStore w c init peakBound n (PMF.pure fin) := by
-  obtain ⟨_, _, ⟨_, hpk⟩, hpf⟩ := haltsPeak_exists_peakFrontierLe h
   obtain ⟨fin', rfl, hrun⟩ :=
     runRand_eq_pure_halted_iff.mpr (h.mono (fun _ _ hp => hp.1) le_rfl)
   have heval : evalRand w c.program (n + 1) ⟨0, .init init⟩ = PMF.pure (.halt fin') := by
     rw [evalRand, hrun, ProbComp.eval_pure]
-  refine ⟨hpf.mono hpk, ?_, fun store => le_iSup_of_le (n + 1) ?_⟩
+  refine ⟨h.peakFrontierLe fun _ _ hp => hp.2, ?_, fun store => le_iSup_of_le (n + 1) ?_⟩
   · simpa only [Nat.cast_add, Nat.cast_one] using
       expectedTime_le_of_halted (T := n + 1) fun cfg hcfg =>
         ⟨fin', by simpa [heval] using hcfg⟩
