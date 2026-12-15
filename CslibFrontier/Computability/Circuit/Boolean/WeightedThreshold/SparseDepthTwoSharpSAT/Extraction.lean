@@ -655,6 +655,7 @@ theorem eval_extractSparseForm (x : Σ n, Circuit IntThreshold.signature n 1)
       decide_eq_true_eq, decide_eq_true_eq]
     dsimp only [extractSparseForm]
     rw [ite_eq_left hlt, ite_eq_left hlt, ite_eq_left hlt, List.map_nil, List.sum_nil, add_zero]
+    dsimp only [rawOutWire]
   · exact eval_extractSparseForm_gate x hd a hlt
 
 @[local fun_prop]
@@ -674,10 +675,15 @@ private theorem computableInPolyTime_gateToRawGate :
       (fun op : IntThreshold.Op => (List.ofFn op.weight, op.bias))
       encIntThresholdOp (encProd (encList encIntBin) encIntBin) :=
     ComputableInPolyTime.of_eq fun op => (encIntThresholdOp_apply op).symm
-  have _ : ComputableInPolyTime (fun op : IntThreshold.Op => List.ofFn op.weight)
-      encIntThresholdOp (encList encIntBin) := hop.fst'
-  have _ : ComputableInPolyTime (fun op : IntThreshold.Op => op.bias)
-      encIntThresholdOp encIntBin := hop.snd'
+  have hfst : ComputableInPolyTime (fun g : IntThreshold.Op × List ℕ => g.1)
+      (encProd encIntThresholdOp (encList encNat)) encIntThresholdOp :=
+    ComputableInPolyTime.fst encIntThresholdOp (encList encNat)
+  have _ : ComputableInPolyTime (fun g : IntThreshold.Op × List ℕ => List.ofFn g.1.weight)
+      (encProd encIntThresholdOp (encList encNat)) (encList encIntBin) :=
+    hop.fst'.comp hfst
+  have _ : ComputableInPolyTime (fun g : IntThreshold.Op × List ℕ => g.1.bias)
+      (encProd encIntThresholdOp (encList encNat)) encIntBin :=
+    hop.snd'.comp hfst
   polytime
 
 @[local fun_prop]
@@ -734,19 +740,25 @@ theorem computableInPolyTime_extractSparseForm :
       (encIntThresholdCircuit 1) encUnary :=
     (Circuit.computableInPolyTime_arity_code (σ := IntThreshold.signature)
       encIntThresholdOp 1).fst'
-  have hfst_bin : ComputableInPolyTime
-      (fun x : Σ n, Circuit IntThreshold.signature n 1 => x.1)
-      (encIntThresholdCircuit 1) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp hfst
-  have _ : ComputableInPolyTime
+  have hcond : ComputableInPolyTime
       (fun x : Σ n, Circuit IntThreshold.signature n 1 => decide (rawOutWire x < x.1))
       (encIntThresholdCircuit 1) encBool :=
-    ComputableInPolyTime.binary_lt' computableInPolyTime_rawOutWire hfst_bin
+    ComputableInPolyTime.binary_lt' computableInPolyTime_rawOutWire
+      (ComputableInPolyTime.unary_to_binary.comp hfst)
   have _ : ComputableInPolyTime
       (fun x : Σ n, Circuit IntThreshold.signature n 1 => List.range x.1)
       (encIntThresholdCircuit 1) (encList encNat) :=
     ComputableInPolyTime.range_binary' hfst
-  polytime [extractSparseForm, rawGateToBottom]
+  have _ : ComputableInPolyTime
+      (fun x : Σ n, Circuit IntThreshold.signature n 1 => (rawGateList x).zipIdx)
+      (encIntThresholdCircuit 1) (encList (encProd encRawGate encUnary)) :=
+    (ComputableInPolyTime.zipIdx encRawGate).comp computableInPolyTime_rawGateList
+  change ComputableInPolyTime (fun x => extractSparseForm x) _ _
+  dsimp only [extractSparseForm]
+  refine encSparseCircuitForm_mk_polyTime hfst
+    (ComputableInPolyTime.ite_decide hcond (by polytime) (by polytime))
+    (ComputableInPolyTime.ite_decide hcond (by polytime) (by polytime))
+    (ComputableInPolyTime.ite_decide hcond (by polytime) (by polytime [rawGateToBottom]))
 
 private def sampleCancelOp0 : IntThreshold.Op :=
   ⟨2, fun i => if i.val = 0 then 2 else -1, 0⟩
