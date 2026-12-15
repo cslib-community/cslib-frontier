@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.Check
 import CslibFrontier.Computability.Circuit.Arithmetic.IntBitSize
 import CslibFrontier.Computability.Circuit.Arithmetic.IntPIT
+import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo
 import CslibFrontier.Computability.Circuit.Arithmetic.PIT.CoRP
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.LaplaceCheck
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Verification
@@ -14,6 +15,7 @@ import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.Certificate
 import CslibFrontier.Computability.Circuit.Boolean.Tseitin
 import CslibFrontier.Computability.Complexity.Classes.NP.Projection
+import CslibFrontier.Computability.Complexity.Classes.Time.Subexp
 import CslibFrontier.Computability.Complexity.Problems.CircuitSAT
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue
 import CslibFrontier.Computability.MCSP.NP
@@ -29,7 +31,8 @@ restricted-axiom guard for `Circuit.ofCode_code`, and integer arithmetic circuit
 and decoding with constants of unbounded length, `IntPIT` membership, evaluation modulo a runtime
 modulus, a family without circuits of polynomial bit size, Laplace self-reducibility checks
 for permanent circuits and their polynomial-time code builders, permanent bit-graph boundary checks,
-and bounded existential projection in `NP`.
+and bounded existential projection in `NP`, plus subexponential permanent verification and
+`NSUBEXP` closure.
 Also checks the `2 ^ size` formal degree bound and concrete rational `PIT` witnesses.
 -/
 
@@ -653,6 +656,94 @@ example (hPIT : PITInP) (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
   PWithOracle_bitGraph_zeroOnePermanent_subset
     (polyTimeReducible_IntPIT_PIT.mem_NP (P_subset_NP hPIT)) hperm encBits
     (mem_PWithOracle_self _)
+
+-- External client checks for both subexponential verification regimes via
+-- `polyTimeReducible_IntPIT_PIT`: `PIT ∈ NSUBEXP` with polynomial bit-size circuits, and `PITInP`
+-- with subexponential bit-size circuits.
+example (hPIT : PIT ∈ NSUBEXP (encRatArithCircuit 1))
+    (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
+    bitGraph encBoolTable ZeroOnePermanent ∈ NSUBEXP encBits ∧
+      (bitGraph encBoolTable ZeroOnePermanent)ᶜ ∈ NSUBEXP encBits :=
+  let hInt : IntPIT ∈ NSUBEXP (encIntArithCircuit 1) :=
+    polyTimeReducible_IntPIT_PIT.polyTimeCTTReducible.mem_NSUBEXP hPIT
+  ⟨bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP hInt hperm,
+    compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP hInt hperm⟩
+
+example (hPIT : PITInP) (hperm : (permFamily ℤ).HasSubexpBitSizeIntCircuits) :
+    bitGraph encBoolTable ZeroOnePermanent ∈ NSUBEXP encBits ∧
+      (bitGraph encBoolTable ZeroOnePermanent)ᶜ ∈ NSUBEXP encBits :=
+  let hInt : IntPIT ∈ NP (encIntArithCircuit 1) :=
+    polyTimeReducible_IntPIT_PIT.mem_NP (P_subset_NP hPIT)
+  ⟨bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits hInt hperm,
+    compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits hInt hperm⟩
+
+-- Non-vacuous check of `NSUBEXP` witness projection, image, and complement-image closure on
+-- `encBool '' {true}`: `[true]` lies in the image, while `[false]` and the non-canonical word `[]`
+-- lie in its complement.
+example :
+    encBool '' {true} ∈ NSUBEXP encBits ∧
+      (encBool '' {true})ᶜ ∈ NSUBEXP encBits ∧
+      [true] ∈ encBool '' {true} ∧
+      [false] ∈ (encBool '' {true})ᶜ ∧
+      ([] : List Bool) ∈ (encBool '' {true})ᶜ := by
+  have hmem (b : Bool) : ({b} : Set Bool) ∈ NSUBEXP encBool :=
+    mem_NSUBEXP_of_NP_subexp_witness Decoder.bool (B := {p : Bool × Bool | p.1 = b})
+      (P_subset_NP ⟨fun p => decide (p.1 = b),
+        ComputableInPolyTime.decide_eq' (.fst _ _) (.const b), fun p => by simp⟩)
+      (fun _ _ h => h)
+      fun _ _ => ⟨0, fun _ h _ => ⟨b, h, by simp⟩⟩
+  refine ⟨mem_NSUBEXP_image Decoder.bool (hmem true),
+    compl_image_mem_NSUBEXP Decoder.bool
+      (by convert hmem false using 1; ext b; cases b <;> simp),
+    ⟨true, rfl, rfl⟩, ?_, ?_⟩
+  · rintro ⟨b, rfl, hb⟩; cases hb
+  · rintro ⟨b, -, hb⟩; cases hb
+
+-- Non-vacuous check of `image_PIT_mem_coRP`: the bit-string image lies in `coRP encBits` (hence
+-- `BPP encBits`), contains the encoding of the constant-zero rational circuit, excludes the
+-- encoding of the constant-one circuit, and excludes the malformed empty word `[]`.
+example :
+    let c0 : Σ n, Circuit (arithSignature ℚ) n 1 :=
+      ⟨0, Circuit.oneGate (σ := arithSignature ℚ) (.const 0) Fin.elim0⟩
+    let c1 : Σ n, Circuit (arithSignature ℚ) n 1 :=
+      ⟨0, Circuit.oneGate (σ := arithSignature ℚ) (.const 1) Fin.elim0⟩
+    encRatArithCircuit 1 '' PIT ∈ coRP encBits ∧
+      encRatArithCircuit 1 '' PIT ∈ BPP encBits ∧
+      encRatArithCircuit 1 c0 ∈ encRatArithCircuit 1 '' PIT ∧
+      encRatArithCircuit 1 c1 ∉ encRatArithCircuit 1 '' PIT ∧
+      ([] : List Bool) ∉ encRatArithCircuit 1 '' PIT := by
+  intro c0 c1
+  refine ⟨image_PIT_mem_coRP, coRP_subset_BPP image_PIT_mem_coRP,
+    ⟨c0, by simp [c0, Circuit.polynomial, Circuit.eval_oneGate], rfl⟩, ?_, ?_⟩
+  · rintro ⟨p, hp, heq⟩
+    have hp1 : p = c1 := (encRatArithCircuit 1).injective heq
+    subst hp1
+    simp [c1, Circuit.polynomial, Circuit.eval_oneGate] at hp
+  · rintro ⟨p, -, hnil⟩
+    have hlen := congrArg List.length hnil
+    simp only [Circuit.encCircuit_apply, length_encProd, List.length_nil] at hlen
+    omega
+
+-- External client check of the `BPP = P`, `coRP ⊆ P`, `coRP ⊆ NP`, and `coRP ⊆ NSUBEXP`
+-- Kabanets–Impagliazzo corollaries (including `PITInP`, `IntPIT ∈ P`, and both subexponential and
+-- polynomial permanent circuit lower bounds).
+example (hBPP : BPP encBits = P encBits) :
+    PITInP ∧ IntPIT ∈ P (encIntArithCircuit 1) ∧
+      ((∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ Circuits.Boolean.PPoly) ∨
+        ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits) ∧
+      ((∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ Circuits.Boolean.PPoly) ∨
+        ¬ (permFamily ℤ).HasPolyBitSizeIntCircuits) := by
+  have hcoRP : coRP encBits ⊆ P encBits := coRP_subset_BPP.trans hBPP.subset
+  have hPIT : PITInP := PITInP_of_coRP_subset_P hcoRP
+  exact ⟨hPIT, polyTimeReducible_IntPIT_PIT.mem_P hPIT,
+    kabanets_impagliazzo_of_BPP_eq_P hBPP,
+    (kabanets_impagliazzo_of_coRP_subset_NP (hcoRP.trans P_subset_NP)).imp_right fun hnot hp =>
+      hnot hp.subexp⟩
+
+example (hcoRP : coRP encBits ⊆ NSUBEXP encBits) :
+    (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ Circuits.Boolean.PPoly) ∨
+      ¬ (permFamily ℤ).HasPolyBitSizeIntCircuits :=
+  kabanets_impagliazzo_of_coRP_subset_NSUBEXP hcoRP
 
 end PermanentVerification
 

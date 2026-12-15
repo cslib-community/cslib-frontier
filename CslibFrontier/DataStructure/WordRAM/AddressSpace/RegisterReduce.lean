@@ -83,16 +83,14 @@ theorem hasZeroPrefix_prependBank_zero (r : ℕ) (b : WordRAM.AddressSpace) :
 /-- Prepending `r` zeros reconstructs a bank satisfying `HasZeroPrefix r` from `dropBank r b`. -/
 theorem HasZeroPrefix.prependBank_dropBank {r : ℕ} {b : WordRAM.AddressSpace}
     (h : HasZeroPrefix r b) : prependBank (fun _ : Fin r => 0) (dropBank r b) = b := by
-  refine WordRAM.AddressSpace.ext rfl (Nat.sub_add_cancel h.1) (funext fun a => ?_)
-  dsimp only [prependBank, prependMem, dropBank]
-  split_ifs with ha
-  · exact (h.2 a ha).symm
-  · exact congrArg b.mem (Nat.sub_add_cancel (Nat.le_of_not_lt ha))
+  rw [show (fun _ : Fin r => 0) = fun j : Fin r => b.mem j.val from
+    funext fun j => (h.2 j.val j.isLt).symm]
+  exact WordRAM.AddressSpace.prependBank_dropBank h.1
 
 /-- A bank with `HasZeroPrefix r` is bounded whenever `dropBank r b` is bounded. -/
 theorem HasZeroPrefix.bounded {r : ℕ} {b : WordRAM.AddressSpace}
     (h : HasZeroPrefix r b) (hb : (dropBank r b).Bounded) : b.Bounded :=
-  h.prependBank_dropBank ▸ prependBank_bounded (fun _ => fits_zero _) hb
+  h.prependBank_dropBank ▸ hb.prependBank (fun _ => fits_zero _)
 
 /-- Prepending `r` zeros to a zero-filled bank increases its frontier by `r`. -/
 theorem prependBank_zeroAddressSpace (r width frontier : ℕ) :
@@ -125,7 +123,7 @@ theorem shiftPeak_threeAddressSpacePeak (r statePeak inLen outLen : ℕ) :
 `initFrontier + r` zero-filled `callStore` with peaks bounded by its final frontiers. -/
 theorem growZeroPrefix_callStore_execPeak {B : Basis}
     {r w stateWidth initFrontier outWidth initOutLen : ℕ}
-    (initInput : WordRAM.AddressSpace) (hfit : Fits w (initFrontier + r)) :
+    (initInput : WordRAM.AddressSpace) (hfit : 0 < r → Fits w (initFrontier + r)) :
     let st₀ := callStore (zeroAddressSpace stateWidth initFrontier) initInput outWidth initOutLen
     let st₁ :=
       callStore (zeroAddressSpace stateWidth (initFrontier + r)) initInput outWidth initOutLen
@@ -136,7 +134,7 @@ theorem growZeroPrefix_callStore_execPeak {B : Basis}
   have hst : prependStore r st₀ = st₁ := by
     simp only [st₀, st₁, prependStore_callStore, prependBank_zeroAddressSpace]
   refine (growZeroPrefix_init_execPeak (σ := ThreeAddressSpaceSig (.readWrite .full)) (r := r)
-    .state rfl (st := st₀) (fun _ => rfl) hfit).mono (fun _ _ ⟨hu, hp⟩ => ?_) le_rfl
+    .state rfl (st := st₀) (fun _ _ => rfl) hfit).mono (fun _ _ ⟨hu, hp⟩ => ?_) le_rfl
   refine ⟨hu.trans ((emb_init_eq r st₀).trans (congrArg AddressSpace.Data.init hst)), fun p => ?_⟩
   rw [hp, ← hst]
   cases p <;> simp [shiftPeak, prependStore, prependBank]
@@ -270,7 +268,7 @@ initialization time `growZeroCost r + (dilation * C.initTime + clearCost r)`. -/
       obtain ⟨_, _, ⟨_, hpk⟩, hle⟩ := he.init_le_peak.exists_post
       have hfr : C.initFrontier + r ≤ R.initPeak := (hle .state).trans (hpk .state)
       exact ⟨y, CodeExecPeak.seq_eq_le
-        (growZeroPrefix_callStore_execPeak C.initInput (by fits)) he, hrep, hpot⟩ }
+        (growZeroPrefix_callStore_execPeak C.initInput (fun _ => by fits)) he, hrep, hpot⟩ }
 
 end Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce
 
