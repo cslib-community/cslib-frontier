@@ -310,7 +310,6 @@ example :
       tl.view x = tail ∧
       backing.slice 3 (backing.frontier - 3) = AddressSpace.dropBank 3 backing ∧
       tail.slice 5 (tail.frontier - 5) = AddressSpace.dropBank 5 tail ∧
-      (AddressSpace.appendWords tail [44, 55]).slice 0 tail.frontier = tail ∧
       CodeExecPeak 8 (fx.load 0 1) x (fun y _ => y.regs 0 = 22) 3 ∧
       CodeExecPeak 8 (tl.grow 0 rfl) x
         (fun y _ => y.regs 0 = 1 ∧ (tl.view y).toList = [33, 0] ∧
@@ -357,7 +356,6 @@ example :
     fx.load_size_pos 0 1, tl.grow_size_pos 0 rfl, hfxView, htlView,
     AddressSpace.slice_eq_dropBank 3 hback.2,
     AddressSpace.slice_eq_dropBank 5 htail.2,
-    AddressSpace.slice_appendWords_left [44, 55] htail.2,
     hload, hgrow, hlen⟩
 
 /-! ## Concrete resizable three-address-space dynamic stack witness -/
@@ -741,14 +739,14 @@ private theorem concatTest_host_facts :
     by rintro (_ | _) h <;> first | rfl | exact (h rfl).elim,
     dropBank_concatBank concatTestPre concatTestTail⟩
 
--- `compileAdapterCode` over `Basis.exact`: `SubprogSim` at nonzero `pc₂`, `IsSingleRand`,
+-- `adapterMacro` over `Basis.exact`: `SubprogSim` at nonzero `pc₂`, `IsSingleRand`,
 -- `¬ReadsWidth`, and `SubprogSim.compStrictRight` with an upstream `SubprogSim` at `code.size`.
 example :
     let ad : ∀ i, AddressSpaceAdapter singleSig (singleSig i) .exact 4 :=
       fun _ => .passthrough () (.readWrite .full) le_rfl .exact 4
     let rm : Fin 2 → Fin 4 := fun i => ⟨i.val + 1, by omega⟩
     let code : Code singleSig .exact 2 := .seq (.op (.const 1 3)) (.rand 0 1)
-    let lowered := compileAdapterCode ad rm code
+    let lowered := (adapterMacro ad rm).compileCode code
     let p₂ : Program singleSig .exact 4 := [.op (.const 0 0)] ++ lowered.assemble 1 ++ [.halt]
     let x₁ : Data Unit 2 := ⟨![5, 6], fun _ => AddressSpace.ofList 8 [7]⟩
     let x₂ : Data Unit 4 := ⟨![9, 5, 6, 9], fun _ => AddressSpace.ofList 8 [7]⟩
@@ -769,25 +767,27 @@ example :
     ⟨[.op (.const 0 0)], [.halt], rfl, rfl⟩
   have hrel : AdapterRel ad rm x₂ x₁ x₂ :=
     AdapterRel.entry (by decide) (fun _ => rfl) (fun _ => trivial)
-  let S := compileAdapterCodeSubprogSim ad rm x₂ 8 1 le_rfl (fun _ => le_rfl) hv id monotone_id
-    hpm hp₂
+  let MS := adapterMacroSound ad rm x₂ 8 1 le_rfl (fun _ => le_rfl) hv id monotone_id hpm
+  let S := MS.toSubprogSim hp₂ (fun _ _ => trivial) (fun _ _ _ => trivial)
   have hnw : ¬lowered.ReadsWidth :=
-    compileAdapterCode_not_readsWidth rm (fun _ => AddressSpaceAdapter.passthrough_notReadsWidth ..)
+    adapterMacro_compileCode_not_readsWidth rm
+      (fun _ => AddressSpaceAdapter.passthrough_notReadsWidth ..)
       (by simp [code, Code.readsWidth_seq, Code.readsWidth_op, Code.readsWidth_rand, Op.ReadsWidth])
   refine ⟨hnw, S, rfl, rfl, rfl,
-    compileAdapterCode_isSingleRand ad rm x₂ 8 1 le_rfl (fun _ => le_rfl) hv id monotone_id hpm hp₂,
-    compileAdapterCode_rel_entry ad rm x₂ 8 1 le_rfl (fun _ => le_rfl) hv id monotone_id hpm hp₂
-      hrel, fun S₁ => ⟨S₁.compStrictRight S rfl (by simp [Code.program]), rfl,
-        show 1 * S₁.cExit + 0 = S₁.cExit by omega⟩⟩
+    MS.toSubprogSim_isSingleRand hp₂ (fun _ _ => trivial) (fun _ _ _ => trivial)
+      (adapterMacro_singleRand ad rm le_rfl hv hpm),
+    MS.blockRel_entry hrel, fun S₁ => ⟨S₁.compStrictRight S rfl (by simp [Code.program]), rfl,
+      show 1 * S₁.cExit + 0 = S₁.cExit by omega⟩⟩
 
--- `compileAdapterCode_detReach` preserves nonzero caller-populated callee registers on entry and
--- exit, plus unmapped caller registers and unowned cells, through a `tailSlice` over `Basis.exact`.
+-- `adapterMacro_compileCode_detReach` preserves nonzero caller-populated callee registers on entry
+-- and exit, plus unmapped caller registers and unowned cells, through a `tailSlice` over
+-- `Basis.exact`.
 example :
     let ad : ∀ i, AddressSpaceAdapter singleSig (singleSig i) .exact 5 :=
       fun _ => .tailSlice () (.readWrite .full) le_rfl exactAdditiveSimExact 2 3 (by decide)
     let rm : Fin 2 → Fin 5 := fun i => ⟨i.val, by omega⟩
     let code : Code singleSig .exact 2 := .op (.store () rfl 0 1)
-    let lowered := compileAdapterCode ad rm code
+    let lowered := (adapterMacro ad rm).compileCode code
     let x₀ : Data Unit 5 := ⟨![0, 42, 1, 0, 99], fun _ => AddressSpace.ofList 8 [7, 0]⟩
     ∃ y₂ k, k ≤ 3 ∧
       DetReach 8 lowered.program (fun _ => 2) ⟨0, x₀⟩ ⟨lowered.size, y₂⟩ k ∧
@@ -812,7 +812,7 @@ example :
       (fun y pk => y.regs 1 = 42 ∧ (y.addressSpaces ()).mem 0 = 42 ∧ pk () ≤ 1) 1 :=
     .op hev ⟨rfl, by simp [Data.setAddressSpace, t₁], by decide⟩
   obtain ⟨y₁, y₂, pk₁, k, hk, ⟨hy1r, hy1m, hpk⟩, hrel₂, hdr⟩ :=
-    compileAdapterCode_detReach (dilation := 3) (peakMap := fun pk _ => 1 + pk ()) ad rm
+    adapterMacro_compileCode_detReach (dilation := 3) (peakMap := fun pk _ => 1 + pk ()) ad rm
       (by decide) (fun _ => le_rfl) hv (fun _ _ h _ => Nat.add_le_add_left (h ()) 1)
       (fun hr () => by
         have hd := hr.frontier_delta (t := ()) (i := ()) rfl (fun _ h => absurd rfl h)
@@ -836,42 +836,6 @@ example :
       rintro ⟨c, hc⟩
       fin_cases c <;> simp [rm] at hc) (fun _ => show (4 : Fin 5) ≠ 3 by decide),
     hrel₂.frame.unowned_mem_eq () 0 (fun _ _ _ => show ¬(1 ≤ 0) by decide), hmem1⟩
-
--- `compileCallSubprogSim`, `compileCall_isSingleRand`, and `compileCall_prologue_detReach` combine
--- into a `WrappedSim` for a randomized flat callee over `Basis.exact`.
-example :
-    let ad : ∀ i, AddressSpaceAdapter singleSig (singleSig i) .exact 2 :=
-      fun _ => .passthrough () (.readWrite .full) le_rfl .exact 2
-    let rm : Fin 1 → Fin 2 := fun _ => 0
-    let callee : Program singleSig .exact 1 := [.op (.const 0 2), .rand 0 0, .halt]
-    let body := compileCall ad rm callee 0
-    let caller : Program singleSig .exact 2 := body ++ [.halt]
-    let st : AddressSpaceStore Unit := fun _ => AddressSpace.ofList 8 [3]
-    ∃ W : WrappedSim 8 8 callee caller (.init st) (.init st),
-      W.cPre = 1 ∧ W.sim.q = 0 ∧ W.sim.cHalt = 2 ∧ W.sim.IsSingleRand := by
-  intro ad rm callee body caller st
-  have hv : AdaptersValid ad rm (Data.init st).regs :=
-    ⟨fun a b _ => Subsingleton.elim a b, fun _ _ => False.elim, fun _ _ => False.elim,
-      fun _ _ _ => False.elim, fun _ _ h => absurd rfl h⟩
-  have hpm : ∀ {u₁ u₂}, AdapterRel ad rm (Data.init st) u₁ u₂ →
-      (fun t => (u₂.addressSpaces t).frontier) ≤ id (fun i => (u₁.addressSpaces i).frontier) :=
-    fun hr t => (congrArg AddressSpace.frontier (hr.views_eq t)).le
-  have hp : Cslib.Program.Contains caller 0 body := ⟨[], [.halt], rfl, rfl⟩
-  let S := compileCallSubprogSim ad rm (Data.init st) 8 1 le_rfl (fun _ => le_rfl) hv id
-    monotone_id hpm hp
-  let S' := S.toStepSim 1 Eq fun {_ y₂} hex _ hfr =>
-    ⟨y₂.addressSpaces, .halt (by simp [caller, body]) ⟨rfl, hfr⟩,
-      funext fun i => (hex.views_eq i).symm⟩
-  obtain ⟨xMid, hdr, _, hrel⟩ :=
-    compileCall_prologue_detReach (w := 8) ad rm hv (fun _ => trivial) hp
-  let W : WrappedSim 8 8 callee caller (.init st) (.init st) :=
-    { sim := S'
-      cPre := 1
-      pkPre := fun t => (st t).frontier
-      prologue := ⟨⟨1, xMid⟩, 1, le_rfl, hdr, rfl, hrel⟩ }
-  exact ⟨W, rfl, rfl, rfl,
-    compileCall_isSingleRand ad rm (Data.init st) 8 1 le_rfl (fun _ => le_rfl) hv id
-      monotone_id hpm hp⟩
 
 -- `concatCallCode` witness with `.readOnly` prefix and `.readWrite .full` tail over `Basis.exact`
 -- and `r_p = 8 > r_c + 4`: reads `pre[0] = 11`, grows `tail`, and appends `11`.

@@ -55,7 +55,7 @@ This module is original infrastructure for tracking issue `#13293` and stays ind
   `Cslib.WordRAM.AddressSpace.AddressSpaceAdapter.tailSlice`: built-in verbatim, fixed-slice, and
   resizable-tail adapters.
 * `Cslib.WordRAM.AddressSpace.exactAddOp`: simulated exact addition instruction for any basis
-  simulating `exactAdditive` (with `eval_exactAddOp` and `not_readsWidth_exactAddOp`).
+  simulating `exactAdditive` (with `eval_exactAddOp`).
 
 ## Main results
 
@@ -296,10 +296,13 @@ private theorem slice_pop? {bank bank' t' : AddressSpace} {base : ℕ}
       · simp [show ¬ j < bank.frontier - 1 - base by omega,
           show ¬ j < bank.frontier - base by omega, hne]
 
+local macro "mapAddBinOp" φ:term:arg op:term:arg d:term:arg a:term:arg b:term:arg : term =>
+  `((Op.alu (B := exactAdditive) ⟨.bin $op, by decide⟩ $d ![$a, $b]).mapSimulates $φ)
+
 /-- Simulated exact addition instruction `d ← a + b` in any basis simulating `exactAdditive`. -/
 @[expose] def exactAddOp {ι : Type*} {σ : AddressSpaceSig ι} {B : Basis} {r : ℕ}
     (φ : exactAdditive.Simulates B) (d a b : Fin r) : Op σ B r :=
-  (Op.alu (B := exactAdditive) ⟨.bin .add, by decide⟩ d ![a, b]).mapSimulates φ
+  mapAddBinOp φ .add d a b
 
 /-- Evaluate `exactAddOp` when `x.regs a + x.regs b` fits in `w` bits. -/
 theorem eval_exactAddOp {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι} {B : Basis}
@@ -308,15 +311,6 @@ theorem eval_exactAddOp {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι} 
     (exactAddOp (σ := σ) φ d a b).eval w x = some (x.set d (x.regs a + x.regs b)) :=
   Op.eval_mapSimulates_of_some φ <| by
     simp [Op.eval, exactAdditive, Basis.restrict, StandardOp.evalExact, Data.put, hfit]
-
-/-- `exactAddOp` does not read the CPU register width `w`. -/
-theorem not_readsWidth_exactAddOp {ι : Type*} {σ : AddressSpaceSig ι} {B : Basis} {r : ℕ}
-    (φ : exactAdditive.Simulates B) (d a b : Fin r) :
-    ¬(exactAddOp (σ := σ) φ d a b).ReadsWidth :=
-  not_readsWidth_exactAdditive φ ⟨.bin .add, by decide⟩
-
-local macro "mapAddBinOp" φ:term:arg op:term:arg d:term:arg a:term:arg b:term:arg : term =>
-  `((Op.alu (B := exactAdditive) ⟨.bin $op, by decide⟩ $d ![$a, $b]).mapSimulates $φ)
 
 local macro "oobFaultCode" tmp:term:arg target:term:arg : term =>
   `(.seq (.op (.addressSpaceLen $tmp $target)) (.op (.load $tmp $target $tmp)))
@@ -1036,10 +1030,12 @@ theorem fixedSlice_notReadsWidth {ι_p : Type*} [DecidableEq ι_p] {σ_p : Addre
     (hcompat : m ≤ σ_p target) (φ : exactAdditive.Simulates B) (base len tmp : Fin r_p)
     (hbt : base ≠ tmp) (hlt : len ≠ tmp) :
     (fixedSlice target m hm hcompat φ base len tmp hbt hlt).NotReadsWidth where
-  load _ a := by
-    simpa [fixedSlice, Op.ReadsWidth] using not_readsWidth_exactAddOp (σ := σ_p) φ tmp base a
-  store _ a _ := by
-    simpa [fixedSlice, Op.ReadsWidth] using not_readsWidth_exactAddOp (σ := σ_p) φ tmp base a
+  load _ _ := by
+    simpa [fixedSlice, exactAddOp, Op.mapSimulates, Op.ReadsWidth] using
+      not_readsWidth_exactAdditive φ ⟨.bin .add, by decide⟩
+  store _ _ _ := by
+    simpa [fixedSlice, exactAddOp, Op.mapSimulates, Op.ReadsWidth] using
+      not_readsWidth_exactAdditive φ ⟨.bin .add, by decide⟩
   grow _ ht :=
     let ⟨_, hgrow, _⟩ := hm
     nomatch hgrow ht
@@ -1054,10 +1050,12 @@ theorem tailSlice_notReadsWidth {ι_p : Type*} [DecidableEq ι_p] {σ_p : Addres
     {B : Basis} {r_p : ℕ} (target : ι_p) (m : AddressSpaceMode) (hcompat : m ≤ σ_p target)
     (φ : exactAdditive.Simulates B) (base tmp : Fin r_p) (hbt : base ≠ tmp) :
     (tailSlice target m hcompat φ base tmp hbt).NotReadsWidth where
-  load _ a := by
-    simpa [tailSlice, Op.ReadsWidth] using not_readsWidth_exactAddOp (σ := σ_p) φ tmp base a
-  store _ a _ := by
-    simpa [tailSlice, Op.ReadsWidth] using not_readsWidth_exactAddOp (σ := σ_p) φ tmp base a
+  load _ _ := by
+    simpa [tailSlice, exactAddOp, Op.mapSimulates, Op.ReadsWidth] using
+      not_readsWidth_exactAdditive φ ⟨.bin .add, by decide⟩
+  store _ _ _ := by
+    simpa [tailSlice, exactAddOp, Op.mapSimulates, Op.ReadsWidth] using
+      not_readsWidth_exactAdditive φ ⟨.bin .add, by decide⟩
   grow _ _ := by
     simpa [tailSlice, Op.mapSimulates, Op.ReadsWidth] using
       not_readsWidth_exactAdditive φ ⟨.bin .sub, by decide⟩

@@ -79,9 +79,8 @@ This module is original infrastructure for tracking issue `#13293`, consumed by 
   read agreement.
 * `Cslib.WordRAM.AddressSpace.slice_eq_dropBank`,
   `Cslib.WordRAM.AddressSpace.slice_prependBank_of_le`,
-  `Cslib.WordRAM.AddressSpace.slice_prependBank_right`,
-  `Cslib.WordRAM.AddressSpace.slice_appendWords_left`: identities relating `slice` to `dropBank`,
-  `prependBank`, and `appendWords`.
+  `Cslib.WordRAM.AddressSpace.slice_prependBank_right`: identities relating `slice` to `dropBank`
+  and `prependBank`.
 -/
 
 public section
@@ -436,11 +435,6 @@ theorem update_prependMem_add {r : ℕ} (pre : Fin r → ℕ) (mem : ℕ → ℕ
     · rfl
     · rw [Function.update_of_ne (by omega)]
 
-/-- `prependBank` preserves the cell width of the backing address space. -/
-@[simp] theorem prependBank_width {r : ℕ} (pre : Fin r → ℕ) (b : AddressSpace) :
-    (prependBank pre b).width = b.width :=
-  rfl
-
 /-- Dropping the `r`-cell prefix inverts `prependBank`. -/
 @[simp] theorem dropBank_prependBank {r : ℕ} (pre : Fin r → ℕ) (b : AddressSpace) :
     dropBank r (prependBank pre b) = b := by
@@ -569,20 +563,6 @@ theorem slice_prependBank_right {r : ℕ} (pre : Fin r → ℕ) {b : AddressSpac
     exact hzero (a - r) (by omega)
   have hf : (prependBank pre b).frontier - r = b.frontier := Nat.add_sub_cancel _ _
   simpa only [hf] using (slice_eq_dropBank r hz).trans (dropBank_prependBank pre b)
-
-/-- Slicing the prefix `[0, b.frontier)` of `appendWords b xs` recovers `b` when `b` is zero at and
-above its frontier. -/
-theorem slice_appendWords_left {b : AddressSpace} (xs : List ℕ)
-    (hzero : ∀ a, b.frontier ≤ a → b.mem a = 0) :
-    (appendWords b xs).slice 0 b.frontier = b := by
-  refine ext_of_zero_above (fun i hi => ?_) hzero rfl ?_ (fun i hi => ?_)
-  · dsimp only [slice, appendWords] at hi ⊢
-    exact ite_eq_right (by omega)
-  · dsimp only [slice, appendWords]
-    omega
-  · simp only [slice, appendWords, Nat.zero_add] at hi ⊢
-    have hlt : i < b.frontier := by omega
-    simp [hlt, show i < b.frontier + xs.length by omega]
 
 end AddressSpace
 

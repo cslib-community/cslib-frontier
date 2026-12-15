@@ -88,7 +88,7 @@ public section
 namespace Cslib.WordRAM.AddressSpace
 
 open Cslib.Program (Contains)
-open Cslib.WordRAM.RegisterReduce (exactAdditive)
+open Cslib.WordRAM.RegisterReduce (exactAdditive not_readsWidth_exactAdditive)
 
 /-! ## Signature and storage layout -/
 
@@ -367,7 +367,7 @@ theorem concatPrologue_not_readsWidth {ι : Type*} {σ : AddressSpaceSig ι} {B 
     {r_c r_p : ℕ} (tHost : ι) (φ : exactAdditive.Simulates B) (regs : ConcatRegs r_c r_p) :
     ¬(concatPrologue (σ := σ) tHost φ regs).ReadsWidth := by
   simp only [concatPrologue, Code.readsWidth_seq, Code.readsWidth_op, not_or]
-  exact ⟨id, id, not_readsWidth_exactAddOp φ _ _ _⟩
+  exact ⟨id, id, not_readsWidth_exactAdditive φ ⟨.bin .add, by decide⟩⟩
 
 /-- Starting with `x.regs regs.rOne = 0`, `(x.addressSpaces tHost).read? 0 = some L`, and
 `Fits w (1 + L)`, `concatPrologue` finishes in at most `3` steps with exact initial-frontier peaks,
@@ -402,13 +402,13 @@ theorem concatPrologue_execPeak {ι : Type*} [DecidableEq ι] {σ : AddressSpace
     .op hadd ⟨a, b, c, d, e, fun _ => max_self _⟩
 
 /-- Wrap structured callee code over `concatSig σ mPre` with `concatPrologue` and
-`compileAdapterCode` using `concatAdapters`. -/
+`adapterMacro` using `concatAdapters`. -/
 @[expose] def concatCallCode {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι} {B : Basis}
     {r_c r_p : ℕ} (tHost : ι) (mPre : AddressSpaceMode) (hmPre : mPre ≤ .readWrite .fixed)
     (hcompat : mPre ≤ σ tHost) (φ : exactAdditive.Simulates B) (regs : ConcatRegs r_c r_p)
     (code : Code (concatSig σ mPre) B r_c) : Code σ B r_p :=
   .seq (concatPrologue tHost φ regs)
-    (compileAdapterCode (concatAdapters tHost mPre hmPre hcompat φ regs) regs.regMap code)
+    ((adapterMacro (concatAdapters tHost mPre hmPre hcompat φ regs) regs.regMap).compileCode code)
 
 /-- `concatCallCode` preserves `¬ReadsWidth`. -/
 theorem concatCallCode_not_readsWidth {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι}
@@ -419,7 +419,7 @@ theorem concatCallCode_not_readsWidth {ι : Type*} [DecidableEq ι] {σ : Addres
     ¬(concatCallCode tHost mPre hmPre hcompat φ regs code).ReadsWidth := by
   simp only [concatCallCode, Code.readsWidth_seq, not_or]
   exact ⟨concatPrologue_not_readsWidth tHost φ regs,
-    compileAdapterCode_not_readsWidth regs.regMap
+    adapterMacro_compileCode_not_readsWidth regs.regMap
       (concatAdapters_notReadsWidth tHost mPre hmPre hcompat φ regs) hc⟩
 
 /-- Exit-store relation established by `concatCallCodeWrappedSim` on backing port `tHost` with
@@ -476,7 +476,7 @@ private theorem concatPeakMap_mono :
 private theorem concatCallCode_contains_body (code : Code (concatSig σ mPre) B r_c) :
     Contains (concatCallCode tHost mPre hmPre hcompat φ regs code).program
       (concatPrologue (σ := σ) tHost φ regs).size
-      ((compileAdapterCode (concatAdapters tHost mPre hmPre hcompat φ regs) regs.regMap
+      (((adapterMacro (concatAdapters tHost mPre hmPre hcompat φ regs) regs.regMap).compileCode
         code).assemble (concatPrologue (σ := σ) tHost φ regs).size) := by
   have hp : Contains (concatCallCode tHost mPre hmPre hcompat φ regs code).program 0
       ((concatCallCode tHost mPre hmPre hcompat φ regs code).assemble 0) :=
@@ -670,13 +670,14 @@ end ConcatSimHelpers
     fun hr => by
       obtain ⟨h1, hL, hT, _⟩ := set_concat_regs regs (Data.init st₂) L
       exact concatAdapters_frontier_le tHost mPre hmPre hcompat φ regs h1 hL hT hr
+  let MS := adapterMacroSound ad regs.regMap x₀ w 3 (by decide)
+    (concatAdapters_maxSteps tHost mPre hmPre hcompat φ regs) hvalid
+    pkMap (by exact concatPeakMap_mono tHost) hpm
   let S : SubprogSim w w code.program p₂
       ((concatPrologue (σ := σ) tHost φ regs).size +
-        (compileAdapterCode ad regs.regMap code).size) :=
-    compileAdapterCodeSubprogSim ad regs.regMap x₀ w 3 (by decide)
-      (concatAdapters_maxSteps tHost mPre hmPre hcompat φ regs) hvalid
-      pkMap (by exact concatPeakMap_mono tHost) hpm
-      (by exact concatCallCode_contains_body tHost mPre hmPre hcompat φ regs code)
+        ((adapterMacro ad regs.regMap).compileCode code).size) :=
+    MS.toSubprogSim (by exact concatCallCode_contains_body tHost mPre hmPre hcompat φ regs code)
+      (fun _ _ => trivial) (fun _ _ _ => trivial)
   let hhr : ∀ {pk : Option ι → ℕ}, Fits w (1 + L + pk (some tHost)) → S.peakOk pk :=
     fun hok => by
       obtain ⟨h1, hL, hT, _⟩ := set_concat_regs regs (Data.init st₂) L
@@ -684,7 +685,7 @@ end ConcatSimHelpers
   let S' := S.toStepSim 1 (ConcatExitRel tHost mPre L st₂) fun {_ y₂} hex _ hfr => by
     obtain ⟨h1, hL, hT, _⟩ := set_concat_regs regs (Data.init st₂) L
     have hh : p₂[(concatPrologue (σ := σ) tHost φ regs).size +
-        (compileAdapterCode ad regs.regMap code).size]? = some .halt := by
+        ((adapterMacro ad regs.regMap).compileCode code).size]? = some .halt := by
       simp [p₂, Code.program, concatCallCode, ad]
     exact ⟨y₂.addressSpaces, .halt hh ⟨rfl, hfr⟩,
       concatAdapters_exitRel tHost mPre hmPre hcompat φ regs h1 hL hT hhdr hex⟩
@@ -701,10 +702,7 @@ end ConcatSimHelpers
     prologue := by
       obtain ⟨k, hk, hdr, hrel⟩ :=
         concatCallCode_prologue tHost mPre hmPre hcompat φ regs code hhdr hfit hpre htail hother
-      exact ⟨_, k, hk, hdr, compileAdapterCode_rel_entry ad regs.regMap x₀ w 3 (by decide)
-        (concatAdapters_maxSteps tHost mPre hmPre hcompat φ regs) hvalid pkMap
-        (concatPeakMap_mono tHost) hpm
-        (concatCallCode_contains_body tHost mPre hmPre hcompat φ regs code) hrel⟩ }
+      exact ⟨_, k, hk, hdr, MS.blockRel_entry hrel⟩ }
 
 /-- The simulation inside `concatCallCodeWrappedSim` satisfies `StepSimCore.IsSingleRand`. -/
 theorem concatCallCode_isSingleRand {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι}
@@ -721,14 +719,23 @@ theorem concatCallCode_isSingleRand {ι : Type*} [DecidableEq ι] {σ : AddressS
       hother).sim.IsSingleRand := by
   intro _ _ _ _ hrel hpc hfit' hok
   obtain ⟨h1, hL, hT, _⟩ := set_concat_regs regs (Data.init st₂) L
-  exact compileAdapterCode_isSingleRand (concatAdapters tHost mPre hmPre hcompat φ regs)
-    regs.regMap ((((Data.init st₂).set regs.rLen L).set regs.rOne 1).set regs.rTail (1 + L))
-    w 3 (by decide) (concatAdapters_maxSteps tHost mPre hmPre hcompat φ regs)
-    (concatAdapters_valid tHost mPre hmPre hcompat φ regs (by omega))
-    (fun pk t => if t = tHost then 1 + L + pk (some tHost) else pk (some t))
-    (concatPeakMap_mono tHost)
-    (fun hr => concatAdapters_frontier_le tHost mPre hmPre hcompat φ regs h1 hL hT hr)
+  let ad := concatAdapters tHost mPre hmPre hcompat φ regs
+  let x₀ : Data ι r_p := (((Data.init st₂).set regs.rLen L).set regs.rOne 1).set regs.rTail (1 + L)
+  have hvalid : AdaptersValid ad regs.regMap x₀.regs :=
+    concatAdapters_valid tHost mPre hmPre hcompat φ regs
+      ((congrArg₂ (· + ·) h1 hL).trans hT.symm).le
+  have hpm : ∀ {u₁ u₂}, AdapterRel ad regs.regMap x₀ u₁ u₂ →
+      (fun t => (u₂.addressSpaces t).frontier) ≤
+        fun t => if t = tHost then 1 + L + (u₁.addressSpaces (some tHost)).frontier
+          else (u₁.addressSpaces (some t)).frontier :=
+    fun hr => concatAdapters_frontier_le tHost mPre hmPre hcompat φ regs h1 hL hT hr
+  exact (adapterMacroSound ad regs.regMap x₀ w 3 (by decide)
+      (concatAdapters_maxSteps tHost mPre hmPre hcompat φ regs) hvalid
+      (fun pk t => if t = tHost then 1 + L + pk (some tHost) else pk (some t))
+      (concatPeakMap_mono tHost) hpm).toSubprogSim_isSingleRand
     (concatCallCode_contains_body tHost mPre hmPre hcompat φ regs code)
+    (fun _ _ => trivial) (fun _ _ _ => trivial)
+    (adapterMacro_singleRand (dilation := 3) ad regs.regMap (by decide) hvalid hpm)
     hrel hpc hfit' (concatAdapters_headroom tHost mPre hmPre hcompat φ regs h1 hL hT hok)
 
 /-! ## Prefix initialization -/
@@ -749,7 +756,7 @@ def concatInitPrefix {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι} {B 
     fun _ => AddressSpaceAdapter.tailSlice tHost (.readWrite rm) ht φ
       regs.rOne regs.rTmp regs.ne_all.2.2.1
   .seq (.seq reserve (.op (.const regs.rOne 1))) <|
-  .seq (compileAdapterCode tailAd regs.regMap buildPre) <|
+  .seq ((adapterMacro tailAd regs.regMap).compileCode buildPre) <|
   .seq (.op (.store tHost (ht.1 rfl) regs.rTail (regs.regMap rOut))) <|
   .seq (.op (.copy regs.rLen (regs.regMap rOut))) <|
   .seq (.op (exactAddOp φ regs.rTail regs.rOne regs.rLen)) <|
@@ -762,15 +769,15 @@ theorem concatInitPrefix_not_readsWidth {ι : Type*} [DecidableEq ι] {σ : Addr
     {buildPre : Code (fun _ : Unit => .readWrite rm) B r_c} (rOut : Fin r_c)
     (hc : ¬buildPre.ReadsWidth) :
     ¬(concatInitPrefix tHost rm ht φ regs buildPre rOut).ReadsWidth := by
-  have hbody := compileAdapterCode_not_readsWidth
+  have hbody := adapterMacro_compileCode_not_readsWidth
     (adapters := fun _ : Unit => AddressSpaceAdapter.tailSlice (σ_p := σ) tHost (.readWrite rm)
       ht φ regs.rOne regs.rTmp regs.ne_all.2.2.1)
     regs.regMap (fun _ => AddressSpaceAdapter.tailSlice_notReadsWidth ..) hc
   cases rm <;>
     simp only [concatInitPrefix, reduceCtorEq, ↓reduceDIte, Code.readsWidth_seq,
       Code.readsWidth_op, Code.readsWidth_skip, not_or, not_false_eq_true, true_and]
-  · exact ⟨id, hbody, id, id, not_readsWidth_exactAddOp φ _ _ _, id⟩
-  · exact ⟨⟨id, id⟩, hbody, id, id, not_readsWidth_exactAddOp φ _ _ _, id⟩
+  · exact ⟨id, hbody, id, id, not_readsWidth_exactAdditive φ ⟨.bin .add, by decide⟩, id⟩
+  · exact ⟨⟨id, id⟩, hbody, id, id, not_readsWidth_exactAdditive φ ⟨.bin .add, by decide⟩, id⟩
 
 private theorem concatInit_reserve_exec {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι}
     {B : Basis} {r_c r_p w sw initFr L : ℕ} (tHost : ι) (rm : ResizeMode)
@@ -917,7 +924,7 @@ theorem concatInitPrefix_detReach {ι : Type*} [DecidableEq ι] {σ : AddressSpa
     fun pk t => if t = tHost then 1 + pk () else (x.addressSpaces t).frontier
   have hpMid := contains_seq_right hp₂
   obtain ⟨y₁, y₂, pkb, k₂, hk₂, ⟨hy₁h, hy₁r, hpkb⟩, hrel₂, hdr₂⟩ :=
-    compileAdapterCode_detReach (dilation := 3) (peakMap := pkMap) tailAd regs.regMap
+    adapterMacro_compileCode_detReach (dilation := 3) (peakMap := pkMap) tailAd regs.regMap
       (by decide) (fun _ => le_rfl) hvalid
       (fun _ _ hfg t => by by_cases hte : t = tHost <;> simp [pkMap, hte, hfg ()])
       (fun hr t => by
