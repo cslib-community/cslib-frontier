@@ -340,13 +340,13 @@ private noncomputable def sigsOfRaw {F : Type} [Field F] {n t k : ℕ} (evalPt :
     Fin n × Fin n → BatchSignature F (2 * k) :=
   fun (i, j) => ⟨v.poly.eval (evalPt i), (raw (i, j)).masks⟩
 
-private noncomputable def corruptChecksOfRaw {F : Type} [Field F] [DecidableEq F] {n t k : ℕ}
+private noncomputable def corruptChecksOfRaw {F : Type} [Field F] {n t k : ℕ}
     (evalPt : Fin n → F) (H : Finset (Fin n)) (v : HonestDealerForgeView F n t k)
     (raw : Fin n × Fin n → PairICSecret F k) :
     Fin n × Fin n → Option (Fin (2 * k) → CheckVec F) :=
   fun p => if p.2 ∈ H then none else some (mkPairChecks (v.poly.eval (evalPt p.1)) (raw p))
 
-private def effChallengesOf {F : Type} [Field F] [DecidableEq F] {n t k : ℕ}
+private def effChallengesOf {F : Type} [Field F] {n t k : ℕ}
     (H : Finset (Fin n)) (v : HonestDealerForgeView F n t k) (honestD : Challenges n k)
     (sigs : Fin n × Fin n → BatchSignature F (2 * k))
     (cc : Fin n × Fin n → Option (Fin (2 * k) → CheckVec F)) : Challenges n k :=
@@ -365,7 +365,7 @@ private noncomputable def revChecksOf {F : Type} [Field F] {n t k : ℕ} (evalPt
     (D : Challenges n k) : Fin n × Fin n → Fin (2 * k) → Option (CheckVec F) :=
   fun p => CutChoose.revealed (mkPairChecks (v.poly.eval (evalPt p.1)) (raw p)) (D p).val
 
-private noncomputable def honestOutcomeOfView {F : Type} [Field F] [DecidableEq F] {n t k : ℕ}
+private noncomputable def honestOutcomeOfView {F : Type} [Field F] {n t k : ℕ}
     (evalPt : Fin n → F) (H : Finset (Fin n)) (v : HonestDealerForgeView F n t k)
     (honestD : Challenges n k) (raw : Fin n × Fin n → PairICSecret F k) :
     Phase2Outcome F n :=
@@ -375,7 +375,7 @@ private noncomputable def honestOutcomeOfView {F : Type} [Field F] [DecidableEq 
   { requested := v.requested s cc D (revChecksOf evalPt v raw D)
     exposed := fun i => some (v.poly.eval (evalPt i)) }
 
-private noncomputable def honestRevealOfRaw {F : Type} [Field F] [DecidableEq F] {n t k : ℕ}
+private noncomputable def honestRevealOfRaw {F : Type} [Field F] {n t k : ℕ}
     (evalPt : Fin n → F) (H : Finset (Fin n)) (v : HonestDealerForgeView F n t k)
     (honestD : Challenges n k) (raw : Fin n × Fin n → PairICSecret F k) :
     RevealInput F n k :=
@@ -403,7 +403,7 @@ noncomputable def honestDealerDisqualifyGame {F : Type} [Field F] [Fintype F]
         (honestOutcomeOfView evalPt H v honestD raw)
         (honestRevealOfRaw evalPt H v honestD raw)))
 
-private noncomputable def pairForgerOfView {F : Type} [Field F] [DecidableEq F] {n t k : ℕ}
+private noncomputable def pairForgerOfView {F : Type} [Field F] {n t k : ℕ}
     (evalPt : Fin n → F) (H : Finset (Fin n)) (v : HonestDealerForgeView F n t k)
     (honestD : Challenges n k) (raw : Fin n × Fin n → PairICSecret F k) (p0 : Fin n × Fin n) :
     CutChoose.Forger F k where
@@ -453,46 +453,23 @@ private theorem pairForger_le {F : Type} [Field F] [Fintype F] [DecidableEq F]
           (CutChoose.revealed (mkPairChecks val0 mb) (D' p0).val) := by
     funext p
     by_cases hp : p = p0 <;> simp [revChecksOf, hp, val0]
+  let P (m : Fin (2 * k) → F) (chk : Fin (2 * k) → CheckVec F) : Bool :=
+    let ch := (forg.challenge ⟨val0, m⟩).val
+    let f := forg.forge ⟨val0, m⟩ (CutChoose.revealed chk ch)
+    decide (f.val ≠ val0 ∧ CutChoose.RecvAccepts f chk ch)
   simp only [cutChooseForgeGame, icBatchGen, bind_assoc, pure_bind, ProbComp.eval_bind,
     ProbComp.eval_uniform, ProbComp.eval_pure]
   have heq :
       ((PMF.uniformOfFintype (Fin (2 * k) → F)).bind fun m =>
         (PMF.uniformOfFintype (Fin (2 * k) → Fˣ)).bind fun b =>
-          PMF.pure (decide (
-            (forg.forge ⟨val0, m⟩
-              (CutChoose.revealed (fun j => ⟨(b j : F), val0 + m j * (b j : F)⟩)
-                (forg.challenge ⟨val0, m⟩).val)).val ≠ val0 ∧
-            CutChoose.RecvAccepts
-              (forg.forge ⟨val0, m⟩
-                (CutChoose.revealed (fun j => ⟨(b j : F), val0 + m j * (b j : F)⟩)
-                  (forg.challenge ⟨val0, m⟩).val))
-              (fun j => ⟨(b j : F), val0 + m j * (b j : F)⟩)
-              (forg.challenge ⟨val0, m⟩).val))) =
+          PMF.pure (P m fun j => ⟨(b j : F), val0 + m j * (b j : F)⟩)) =
         (PMF.uniformOfFintype (PairICSecret F k)).bind fun mb =>
-          PMF.pure (decide (
-            (forg.forge ⟨val0, mb.masks⟩
-              (CutChoose.revealed (mkPairChecks val0 mb)
-                (forg.challenge ⟨val0, mb.masks⟩).val)).val ≠ val0 ∧
-            CutChoose.RecvAccepts
-              (forg.forge ⟨val0, mb.masks⟩
-                (CutChoose.revealed (mkPairChecks val0 mb)
-                  (forg.challenge ⟨val0, mb.masks⟩).val))
-              (mkPairChecks val0 mb)
-              (forg.challenge ⟨val0, mb.masks⟩).val)) :=
+          PMF.pure (P mb.masks (mkPairChecks val0 mb)) :=
     PMF.uniformOfFintype_bind_bind_equiv (equivPairICSecret F k) fun mb =>
-      PMF.pure (decide (
-        (forg.forge ⟨val0, mb.masks⟩
-          (CutChoose.revealed (mkPairChecks val0 mb)
-            (forg.challenge ⟨val0, mb.masks⟩).val)).val ≠ val0 ∧
-        CutChoose.RecvAccepts
-          (forg.forge ⟨val0, mb.masks⟩
-            (CutChoose.revealed (mkPairChecks val0 mb)
-              (forg.challenge ⟨val0, mb.masks⟩).val))
-          (mkPairChecks val0 mb)
-          (forg.challenge ⟨val0, mb.masks⟩).val))
-  rw [show ((PMF.uniformOfFintype (Fin (2 * k) → F)).bind _ : PMF Bool) true = _ from
-      congrArg (fun p : PMF Bool => p true) heq,
-    PMF.bind_pure_decide_apply_true]
+      PMF.pure (P mb.masks (mkPairChecks val0 mb))
+  rw [congrArg (fun p : PMF Bool => p true) heq]
+  dsimp only [P]
+  rw [PMF.bind_pure_decide_apply_true]
   refine (PMF.uniformOfFintype (PairICSecret F k)).toOuterMeasure.mono fun mb hmb => ?_
   simpa [forg, val0, pairForgerOfView, honestRevealOfRaw, honestDealerOfRaw, mkPairChecks,
     hi, hcc mb, hsigs mb, hrev mb] using And.intro hmb.2 hmb.1
@@ -816,12 +793,10 @@ private theorem halfCheckCorrupt_cheat_iff {F : Type} [Field F] [DecidableEq F] 
         Option.some.injEq] at h0 h1
       rw [heq, ← h1] at h0
       exact zero_ne_one h0
-    · have hinj : Set.InjOn evalPt ({i₀, j₀} : Finset (Fin n)) := by
-        intro a ha b hb hab
+    · exact hndef (not_disqualified_imp_definesSecret hH (fun a ha b hb hab => by
         simp only [Finset.mem_coe, Finset.mem_insert, Finset.mem_singleton] at ha hb
         rcases ha with rfl | rfl <;> rcases hb with rfl | rfl <;>
-          first | rfl | exact (heq hab).elim | exact (heq hab.symm).elim
-      exact hndef (not_disqualified_imp_definesSecret hH hinj hcons
+          first | rfl | exact (heq hab).elim | exact (heq hab.symm).elim) hcons
         ((halfCheckCorruptStrategy F (k := k) i₀ j₀).honestPhase2 D) hp3 hnd)
   · intro hD
     let rev : RevealInput F n k :=
@@ -858,16 +833,17 @@ private theorem halfCheckCorrupt_cheat_iff {F : Type} [Field F] [DecidableEq F] 
       simp only [rev, Polynomial.eval_C, committedPieceVal, committedPiece,
         halfCheckCorruptStrategy, halfCheckDealer, hD, ne_eq, not_true_eq_false, and_false,
         decide_false, Bool.false_eq_true, ↓reduceIte, hne.symm, Option.getD_some] at hp0 h0 h1
-      have hqzero : p - Polynomial.C 1 = 0 := by
-        refine Polynomial.eq_zero_of_natDegree_lt_card_of_eval_eq_zero' (p - Polynomial.C 1)
-          {0, evalPt j₀} (fun x hx => ?_) ?_
-        · simp only [Finset.mem_insert, Finset.mem_singleton] at hx
-          rcases hx with rfl | rfl <;> simp [Polynomial.eval_sub, hp0, h1]
-        · rw [Finset.card_pair heval1.symm]
-          refine lt_of_le_of_lt ((Polynomial.natDegree_sub_le _ _).trans (by simp [hpdeg] :
-            max p.natDegree (Polynomial.C (1 : F)).natDegree ≤ 1)) (by decide)
-      have hpC : p = Polynomial.C 1 := sub_eq_zero.mp hqzero
-      rw [hpC, Polynomial.eval_C] at h0
+      have hqzero : p - Polynomial.C 1 = 0 :=
+        Polynomial.eq_zero_of_natDegree_lt_card_of_eval_eq_zero' (p - Polynomial.C 1)
+          {0, evalPt j₀} (fun x hx => by
+            rcases Finset.mem_insert.mp hx with rfl | hx
+            · simp [hp0]
+            · simp [Finset.mem_singleton.mp hx, h1])
+          (by rw [Finset.card_pair heval1.symm]
+              exact lt_of_le_of_lt ((Polynomial.natDegree_sub_le _ _).trans
+                (by simp [hpdeg] : max p.natDegree (Polynomial.C (1 : F)).natDegree ≤ 1))
+                (by decide))
+      rw [sub_eq_zero.mp hqzero, Polynomial.eval_C] at h0
       exact one_ne_zero h0
 
 /-- Exact single-pair cheating probability `1 / (2 * k).choose k` of `corruptDealerCheatGame` on
@@ -961,16 +937,17 @@ theorem threshold_equivocation_break {F : Type} [CommRing F] [IsDomain F] [Decid
     · intro hdisq
       have hsub : (Finset.univ.filter fun j => revealVote evalPt t d0 D H out0 rev0 j = true) =
           ∅ := by
-        ext j; simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty,
+        ext j
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty,
           iff_false, revealVote, rev0, honestVote, out0, d0]
         split_ifs <;> simp [honestRevealMsg]
       dsimp only [d0, out0] at hsub
-      rw [Disqualified, hsub] at hdisq
-      simp at hdisq
+      simp [Disqualified, hsub] at hdisq
     · intro hdisq
       have hsub : (Finset.univ.filter fun j => revealVote evalPt t d0 D H out0 rev1 j = true) =
           ∅ := by
-        ext j; simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty,
+        ext j
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty,
           iff_false, revealVote, rev1, honestVote, out0, d0]
         split_ifs with hj
         · simp only [decide_eq_true_eq, not_or]
@@ -983,8 +960,7 @@ theorem threshold_equivocation_break {F : Type} [CommRing F] [IsDomain F] [Decid
           · simp [hi] at hi_rest
         · simp
       dsimp only [d0, out0] at hsub
-      rw [Disqualified, hsub] at hdisq
-      simp at hdisq
+      simp [Disqualified, hsub] at hdisq
 
 /-- **`|Hᶜ| ≥ t + 1` corrupt-framing disqualification probability:** when corrupt parties number at
 least `t + 1` and all vote `true` in `v.corruptVote`, an honest dealer in
