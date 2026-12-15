@@ -39,6 +39,11 @@ between `R_S` and `R_L` has transducer gain at most `g`
 `CslibFrontier.Languages.Electrical.LosslessTwoPort` (`G_T ≤ 1` at every frequency), for equal
 terminations DC is a global maximum of the transmission (`Netlist.lowPassLadder_dc_max`).
 
+These theorems are an unregistered milestone step toward cslib-community/cslib-frontier#11877,
+after [Daniels1974] §16.3, which states the DC loss for any lossless low-pass coupling network;
+here the network is this ladder. They are registered as that result by a later change, once a
+non-author has checked them against the book.
+
 ## Main definitions
 
 * `Cslib.Electrical.Netlist.LadderSection`, `Cslib.Electrical.Netlist.ladderBranch`,
@@ -207,9 +212,10 @@ theorem lowPassLadder_dc {V J : Fin 2 → ℂ}
   · rw [h0, h1, rail_potential hφ secs.length le_rfl]
   · simpa [Branch.incidence, ladderPorts] using hg
 
-/-- **Transmission of a terminated ladder at DC.** Driven at its input by a source `E` with
-internal resistance `R_S` and loaded at its output by `R_L`, every DC phasor solution has
-`|E|² = (R_S + R_L)² |J₁|²`: the transducer gain `4 R_S R_L |J₁|² / |E|²` is
+/-- **Transmission of a terminated ladder at DC.** Unregistered step toward #11877, after
+[Daniels1974] §16.3 (DC loss of a lossless low-pass coupling network). Driven at its input by a
+source `E` with internal resistance `R_S` and loaded at its output by `R_L`, every DC phasor
+solution has `|E|² = (R_S + R_L)² |J₁|²`: the transducer gain `4 R_S R_L |J₁|² / |E|²` is
 `4 R_S R_L / (R_S + R_L)²`, which is `1` exactly for equal terminations. -/
 theorem lowPassLadder_norm_sq_dc {V J : Fin 2 → ℂ}
     (h : (lowPassLadder secs).PhasorPortBehavior (ladderPorts secs) 0 V J) {E : ℂ} {RS RL : ℝ}
@@ -228,7 +234,8 @@ and `R_L`: `g (R_S + R_L)² < 4 R_S R_L`. -/
 @[expose] def ladderDCRefutes (RS RL g : ℚ) : Bool :=
   decide (g * (RS + RL) ^ 2 < 4 * RS * RL)
 
-/-- **The equal-termination obstruction, as a negative certificate.** If `ladderDCRefutes` accepts
+/-- **The equal-termination obstruction, as a negative certificate.** Unregistered step toward
+#11877, after [Daniels1974] §16.3 and Ch. 3, p. 41. If `ladderDCRefutes` accepts
 `R_S, R_L, g`, then no DC phasor solution of any ladder `lowPassLadder` (even order, series
 inductor first) between `R_S` and `R_L`, driven by `E ≠ 0`, has transducer gain at most `g`
 (`4 R_S R_L |J₁|² ≤ g |E|²`). For equal terminations the check accepts every `g < 1`: an even-order
