@@ -371,14 +371,15 @@ theorem extractSparseForm_invariants (x : Σ n, Circuit IntThreshold.signature n
     (∀ g ∈ (extractSparseForm x).bottomGates, g.weights.length = x.1) ∧
     ((extractSparseForm x).bottomGates.map gateDeg).sum ≤
       x.2.program.cost IntThreshold.Op.arity := by
-  dsimp only [extractSparseForm, rawGateList, rawOutWire, rawTopGate, extractTopW]
-  set rawGates : List RawGate := x.2.code.1.map fun g =>
-    RawGate.mk (List.ofFn g.1.weight) g.1.bias g.2
-  set outWire := x.2.code.2.getD 0 0
-  by_cases hout : outWire < x.1
-  · simp only [hout, ↓reduceIte, List.length_map, List.length_range, List.not_mem_nil,
+  by_cases hout : rawOutWire x < x.1
+  · dsimp only [extractSparseForm]
+    simp only [hout, ↓reduceIte, List.length_map, List.length_range, List.not_mem_nil,
       IsEmpty.forall_iff, implies_true, List.map_nil, List.sum_nil, Nat.zero_le, and_self]
-  · simp only [hout, ↓reduceIte]
+  · dsimp only [extractSparseForm]
+    simp only [hout, ↓reduceIte]
+    dsimp only [rawGateList, rawTopGate, extractTopW]
+    set rawGates : List RawGate := x.2.code.1.map fun g =>
+      RawGate.mk (List.ofFn g.1.weight) g.1.bias g.2
     refine ⟨trivial, length_aggWeightsForWire _ _, ?_, ?_⟩
     · intro g hg'
       obtain ⟨⟨⟨w, b, ins⟩, idx⟩, _, rfl⟩ := List.mem_map.mp (List.mem_filter.mp hg').1
@@ -626,12 +627,13 @@ private theorem eval_extractSparseForm_gate (x : Σ n, Circuit IntThreshold.sign
     rw [← houtEq]
     simp [Circuit.code]
   have hsumG := eval_extractSparseForm_gate_sum x hd a htopIdx hadd hout_mem
-  have hnle' : ¬ x.2.code.2.getD 0 0 < x.1 := hnle
+  have hnle' : ¬ rawOutWire x < x.1 := hnle
   rw [evalSparseForm_eq_mk (extractSparseForm_n x) a, Bool.eq_iff_iff, decide_eq_true_eq,
     decide_eq_true_eq]
-  dsimp only [extractSparseForm, rawGateList, rawOutWire, rawTopGate, extractTopW]
-  rw [ite_eq_right hnle', ite_eq_right hnle', ite_eq_right hnle',
-    show x.2.code.2.getD 0 0 = outWire from rfl, hrawTop]
+  dsimp only [extractSparseForm]
+  rw [ite_eq_right hnle', ite_eq_right hnle', ite_eq_right hnle']
+  dsimp only [rawGateList, rawOutWire, rawTopGate, extractTopW]
+  rw [show x.2.code.2.getD 0 0 = outWire from rfl, hrawTop]
   dsimp only
   rw [hfinEq, hsumG]
 
@@ -641,16 +643,17 @@ theorem eval_extractSparseForm (x : Σ n, Circuit IntThreshold.signature n 1)
     (hd : x.2.depth ≤ 2) (a : Fin x.1 → Bool) :
     evalSparseForm (extractSparseForm x) (fun i => a (Fin.cast (extractSparseForm_n x) i)) =
       x.2.eval IntThreshold.interpretation a 0 := by
-  by_cases hlt : x.2.code.2.getD 0 0 < x.1
-  · rw [Circuit.eval_eq_getD x.2 IntThreshold.interpretation false a 0,
+  by_cases hlt : rawOutWire x < x.1
+  · have hlt' : x.2.code.2.getD 0 0 < x.1 := hlt
+    rw [Circuit.eval_eq_getD x.2 IntThreshold.interpretation false a 0,
       output_toNat_eq_getD_code x.2]
     set trace := evalCode IntThreshold.interpretation false (List.ofFn a) x.2.code.1
-    have htr : trace.getD (x.2.code.2.getD 0 0) false = a ⟨x.2.code.2.getD 0 0, hlt⟩ :=
-      getD_evalCode_input x.2 a hlt
+    have htr : trace.getD (x.2.code.2.getD 0 0) false = a ⟨x.2.code.2.getD 0 0, hlt'⟩ :=
+      getD_evalCode_input x.2 a hlt'
     rw [evalSparseForm_eq_mk (extractSparseForm_n x) a,
-      ← eval_extractSparseForm_input x.1 _ hlt a trace htr, Bool.eq_iff_iff,
+      ← eval_extractSparseForm_input x.1 _ hlt' a trace htr, Bool.eq_iff_iff,
       decide_eq_true_eq, decide_eq_true_eq]
-    dsimp only [extractSparseForm, rawGateList, rawOutWire, rawTopGate, extractTopW]
+    dsimp only [extractSparseForm]
     rw [ite_eq_left hlt, ite_eq_left hlt, ite_eq_left hlt, List.map_nil, List.sum_nil, add_zero]
   · exact eval_extractSparseForm_gate x hd a hlt
 
@@ -663,8 +666,10 @@ private theorem computableInPolyTime_aggWeightsForWire :
   polytime [aggWeightsForWire]
 
 @[local fun_prop]
-private theorem computableInPolyTime_rawGateList :
-    ComputableInPolyTime rawGateList (encIntThresholdCircuit 1) (encList encRawGate) := by
+private theorem computableInPolyTime_gateToRawGate :
+    ComputableInPolyTime
+      (fun g : IntThreshold.Op × List ℕ => RawGate.mk (List.ofFn g.1.weight) g.1.bias g.2)
+      (encProd encIntThresholdOp (encList encNat)) encRawGate := by
   have hop : ComputableInPolyTime
       (fun op : IntThreshold.Op => (List.ofFn op.weight, op.bias))
       encIntThresholdOp (encProd (encList encIntBin) encIntBin) :=
@@ -673,9 +678,14 @@ private theorem computableInPolyTime_rawGateList :
       encIntThresholdOp (encList encIntBin) := hop.fst'
   have _ : ComputableInPolyTime (fun op : IntThreshold.Op => op.bias)
       encIntThresholdOp encIntBin := hop.snd'
+  polytime
+
+@[local fun_prop]
+private theorem computableInPolyTime_rawGateList :
+    ComputableInPolyTime rawGateList (encIntThresholdCircuit 1) (encList encRawGate) := by
   have _ : ComputableInPolyTime
       (fun x : Σ n, Circuit IntThreshold.signature n 1 => x.2.code.1)
-      (encIntThresholdCircuit 1) (encList (Circuit.encGate encIntThresholdOp)) :=
+      (encIntThresholdCircuit 1) (encList (encProd encIntThresholdOp (encList encNat))) :=
     (Circuit.computableInPolyTime_arity_code (σ := IntThreshold.signature)
       encIntThresholdOp 1).snd'.fst'
   polytime [rawGateList]
@@ -724,6 +734,14 @@ theorem computableInPolyTime_extractSparseForm :
       (encIntThresholdCircuit 1) encUnary :=
     (Circuit.computableInPolyTime_arity_code (σ := IntThreshold.signature)
       encIntThresholdOp 1).fst'
+  have hfst_bin : ComputableInPolyTime
+      (fun x : Σ n, Circuit IntThreshold.signature n 1 => x.1)
+      (encIntThresholdCircuit 1) encNat :=
+    ComputableInPolyTime.unary_to_binary.comp hfst
+  have _ : ComputableInPolyTime
+      (fun x : Σ n, Circuit IntThreshold.signature n 1 => decide (rawOutWire x < x.1))
+      (encIntThresholdCircuit 1) encBool :=
+    ComputableInPolyTime.binary_lt' computableInPolyTime_rawOutWire hfst_bin
   have _ : ComputableInPolyTime
       (fun x : Σ n, Circuit IntThreshold.signature n 1 => List.range x.1)
       (encIntThresholdCircuit 1) (encList encNat) :=
