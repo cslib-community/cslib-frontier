@@ -45,10 +45,6 @@ variable {OA OB ιA ιB : Type} {LA EA : ιA → Type} {LB EB : ιB → Type}
 abbrev Closed (O : Type) {ι : Type} (L E : ι → Type) :=
   QMachine O (fun _ : Empty => Empty) OracleSpec.empty L E
 
-/-- Embed the left private register and the lent wires into a paired activation. -/
-abbrev leftWires (A B L : Type) : A ⊕ L ↪ (A ⊕ B) ⊕ L :=
-  compWires
-
 /-- Embed the right private register and the lent wires into a paired activation. -/
 abbrev rightWires (A B L : Type) : B ⊕ L ↪ (A ⊕ B) ⊕ L :=
   innerWires (Function.Embedding.refl _) Function.Embedding.inr
@@ -64,7 +60,7 @@ call. The other classical state is preserved, including when the handler measure
     return (a, b)
   handle
     | .inl q => fun s => (fun x => (x.1, x.2, s.2)) <$>
-      ProbOracleComp.simulate (wireMap (leftWires OA OB (LA q))) ((A.handle q).run s.1)
+      ProbOracleComp.simulate (wireMap compWires) ((A.handle q).run s.1)
     | .inr q => fun s => (fun x => (x.1, s.1, x.2)) <$>
       ProbOracleComp.simulate (wireMap (rightWires OA OB (LB q))) ((B.handle q).run s.2)
 
@@ -97,7 +93,7 @@ theorem below_deviceAt (B : Closed OB LB EB) (L : Type) {β : Type}
     (b : B.State) :
     (B.below OA (Function.Embedding.refl ((OA ⊕ OB) ⊕ L))).runFrom
         (ProbOracleComp.simulate (deviceAt (Function.Embedding.refl _)) p) b =
-      (fun v => (v, b)) <$> ProbOracleComp.simulate (wireMap (leftWires OA OB L)) p := by
+      (fun v => (v, b)) <$> ProbOracleComp.simulate (wireMap compWires) p := by
   induction p using ProbOracleComp.induction with
   | pure v => simp
   | sample_bind n k ih =>
@@ -185,11 +181,11 @@ theorem keepRight_run [Wires OA] [Wires OB] (A : Closed OA LA EA) (B : Closed OB
     | inl q =>
       refine (swapped (.inr q)).trans ?_
       exact swap_handle ((A.handle q).run a) (fun s => (b, s))
-        (rightWires OB OA (LA q)) (leftWires OA OB (LA q)) (by ext x; cases x <;> rfl)
+        (rightWires OB OA (LA q)) compWires (by ext x; cases x <;> rfl)
     | inr q =>
       refine (swapped (.inl q)).trans ?_
       exact swap_handle ((B.handle q).run b) (fun s => (s, a))
-        (leftWires OB OA (LB q)) (rightWires OA OB (LB q)) (by ext x; cases x <;> rfl)
+        compWires (rightWires OA OB (LB q)) (by ext x; cases x <;> rfl)
 
 /-- Either backend can be replaced independently in an arbitrary caller, also across changes to
 the private register dimensions. Adaptive calls may reuse or overlap their lent wires. -/
