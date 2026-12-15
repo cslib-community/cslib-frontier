@@ -588,6 +588,63 @@ theorem computableInPolyTime_extractLWEQueriesWord {Q d q : ℕ → ℕ}
     polytime
   exact (haRows.prod hbEntries).of_enc_eq fun _ => rfl
 
+/-- Word-level extraction of `(kb, queries)` client view from an encoded `(kb, sample)` pair. -/
+def extractClientViewWord (Q d q : ℕ) (mCoeffs : List ℕ) (word : List Bool) : List Bool :=
+  let pair := (Decoder.pair Decoder.bits Decoder.bits).decode word
+  encProd encBits encBits (pair.1, extractLWEQueriesWord Q d q mCoeffs pair.2)
+
+/-- Polynomial-time computability of `extractClientViewWord` from polynomial-time schedules and
+plaintext coefficient lists. -/
+theorem computableInPolyTime_extractClientViewWord {Q d q : ℕ → ℕ}
+    {mCoeffs : ℕ → List ℕ}
+    (hQ : ComputableInPolyTime Q encUnary encUnary)
+    (hd : ComputableInPolyTime d encUnary encUnary)
+    (hq : ComputableInPolyTime q encUnary encNat)
+    (hm : ComputableInPolyTime mCoeffs encUnary (encList encNat)) :
+    ComputableInPolyTime
+      (fun p : ℕ × List Bool => extractClientViewWord (Q p.1) (d p.1) (q p.1) (mCoeffs p.1) p.2)
+      (encProd encUnary encBits) encBits := by
+  have hextW := computableInPolyTime_extractLWEQueriesWord hQ hd hq hm
+  have hdec := (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime
+  have hpair : ComputableInPolyTime
+      (fun p : ℕ × List Bool => (Decoder.pair Decoder.bits Decoder.bits).decode p.2)
+      (encProd encUnary encBits) (encProd encBits encBits) := by polytime
+  exact (hpair.fst'.prod (hextW.comp ((ComputableInPolyTime.fst encUnary encBits).prod
+    hpair.snd'))).of_enc_eq fun _ => rfl
+
+private theorem extractClientViewWord_encodeBase {m Q q ℓ : ℕ} [NeZero q]
+    (msg : Fin Q → ZMod q) (kb : KeyBundle (2 ^ m) q ℓ)
+    (p : Matrix (Fin Q) (Fin 1) (Fin (2 ^ m) → ZMod q) × (Fin Q → Fin (2 ^ m) → ZMod q)) :
+    extractClientViewWord Q (2 ^ m) q (msgCoeffs msg) (encodeBase (kb, p)) =
+      encodeClientView (kb, extractLWEQueries (Nat.two_pow_pos m).ne' msg p) := by
+  simp only [extractClientViewWord, encodeBase, encodeClientView, Decoder.decode_enc,
+    extractLWEQueriesWord_encodeSample (Nat.two_pow_pos m).ne']
+
+/-- Pushing `circularRealEnsemble` forward along `extractClientViewWord` yields
+`clientViewEnsemble`. -/
+theorem circularRealEnsemble_map_extractClientViewWord (m Q q b ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (secret : (κ : ℕ) → PMF (Fin 1 → Fin (2 ^ m κ) → ZMod (q κ)))
+    (kskError : (κ : ℕ) → PMF (Negacyclic (ZMod (q κ)) (2 ^ m κ)))
+    (queryError : (κ : ℕ) → PMF (Fin (Q κ) → Fin (2 ^ m κ) → ZMod (q κ)))
+    (msg : (κ : ℕ) → Fin (Q κ) → ZMod (q κ)) (κ : ℕ) :
+    (circularRealEnsemble m Q q b ℓ secret kskError queryError κ).map
+        (extractClientViewWord (Q κ) (2 ^ m κ) (q κ) (msgCoeffs (msg κ))) =
+      clientViewEnsemble m Q q b ℓ secret kskError queryError msg κ := by
+  rw [clientViewEnsemble, clientViewLaw_eq_map, circularRealEnsemble, PMF.map_comp, PMF.map_comp]
+  exact congrArg (PMF.map · _) (funext fun x => extractClientViewWord_encodeBase _ x.1 x.2)
+
+/-- Pushing `circularHybridEnsemble` forward along `extractClientViewWord` yields
+`hybridViewEnsemble`. -/
+theorem circularHybridEnsemble_map_extractClientViewWord (m Q q ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (secret : (κ : ℕ) → PMF (Fin 1 → Fin (2 ^ m κ) → ZMod (q κ)))
+    (queryError : (κ : ℕ) → PMF (Fin (Q κ) → Fin (2 ^ m κ) → ZMod (q κ)))
+    (msg : (κ : ℕ) → Fin (Q κ) → ZMod (q κ)) (κ : ℕ) :
+    (circularHybridEnsemble m Q q ℓ secret queryError κ).map
+        (extractClientViewWord (Q κ) (2 ^ m κ) (q κ) (msgCoeffs (msg κ))) =
+      hybridViewEnsemble m Q q ℓ secret queryError msg κ := by
+  rw [hybridViewEnsemble, circularHybridEnsemble, PMF.map_comp]
+  exact congrArg (PMF.map · _) (funext fun x => extractClientViewWord_encodeBase _ x.1 x.2)
+
 /-- Key-decoupling step for InspiRING: under `AutomorphCircularSecure`, `clientViewEnsemble` is
 `ComputationallyIndistinguishable` from `hybridViewEnsemble` (independent uniform key bundle paired
 with real extracted LWE queries). -/
@@ -605,39 +662,18 @@ theorem clientView_indistinguishable_hybrid_of_automorphCircularSecure
     ComputationallyIndistinguishable
       (clientViewEnsemble m Q q b ℓ secret kskError queryError msg)
       (hybridViewEnsemble m Q q ℓ secret queryError msg) := by
-  let extW : ℕ → List Bool → List Bool := fun κ word =>
-    extractLWEQueriesWord (Q κ) (2 ^ m κ) (q κ) (msgCoeffs (msg κ)) word
-  let postBase : ℕ → List Bool → List Bool := fun κ word =>
-    let pair := (Decoder.pair Decoder.bits Decoder.bits).decode word
-    encProd encBits encBits (pair.1, extW κ pair.2)
-  have hextW := @computableInPolyTime_extractLWEQueriesWord Q (fun κ => 2 ^ m κ) q
+  have hpostBase := @computableInPolyTime_extractClientViewWord Q (fun κ => 2 ^ m κ) q
     (fun κ => msgCoeffs (msg κ)) hQ hd hq hmsg
-  have hdec := (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime
-  have hpostBase : ComputableInPolyTime (fun p : ℕ × List Bool => postBase p.1 p.2)
-      (encProd encUnary encBits) encBits := by
-    have hpair : ComputableInPolyTime
-        (fun p : ℕ × List Bool => (Decoder.pair Decoder.bits Decoder.bits).decode p.2)
-        (encProd encUnary encBits) (encProd encBits encBits) := by polytime
-    exact (hpair.fst'.prod (hextW.comp ((ComputableInPolyTime.fst encUnary encBits).prod
-      hpair.snd'))).of_enc_eq fun _ => rfl
-  have hpost_apply (κ : ℕ) (kb : KeyBundle (2 ^ m κ) (q κ) (ℓ κ))
-      (p : Matrix (Fin (Q κ)) (Fin 1) (Fin (2 ^ m κ) → ZMod (q κ)) ×
-        (Fin (Q κ) → Fin (2 ^ m κ) → ZMod (q κ))) :
-      postBase κ (encodeBase (kb, p)) =
-        encodeClientView (kb, extractLWEQueries (Nat.two_pow_pos (m κ)).ne' (msg κ) p) := by
-    simp only [postBase, encodeBase, encodeClientView, extW, Decoder.decode_enc,
-      extractLWEQueriesWord_encodeSample (Nat.two_pow_pos (m κ)).ne']
-  have hmap := hcirc.map (f := postBase) hpostBase
+  have hmap := hcirc.map
+    (f := fun κ => extractClientViewWord (Q κ) (2 ^ m κ) (q κ) (msgCoeffs (msg κ))) hpostBase
   have hL : (fun κ => (circularRealEnsemble m Q q b ℓ secret kskError queryError κ).map
-        (postBase κ)) = clientViewEnsemble m Q q b ℓ secret kskError queryError msg := by
-    funext κ
-    rw [clientViewEnsemble, clientViewLaw_eq_map, circularRealEnsemble, PMF.map_comp, PMF.map_comp]
-    exact congrArg (PMF.map · _) (funext fun x => hpost_apply κ x.1 x.2)
-  have hR : (fun κ => (circularHybridEnsemble m Q q ℓ secret queryError κ).map (postBase κ)) =
-      hybridViewEnsemble m Q q ℓ secret queryError msg := by
-    funext κ
-    rw [hybridViewEnsemble, circularHybridEnsemble, PMF.map_comp]
-    exact congrArg (PMF.map · _) (funext fun x => hpost_apply κ x.1 x.2)
+        (extractClientViewWord (Q κ) (2 ^ m κ) (q κ) (msgCoeffs (msg κ)))) =
+      clientViewEnsemble m Q q b ℓ secret kskError queryError msg :=
+    funext (circularRealEnsemble_map_extractClientViewWord m Q q b ℓ secret kskError queryError msg)
+  have hR : (fun κ => (circularHybridEnsemble m Q q ℓ secret queryError κ).map
+        (extractClientViewWord (Q κ) (2 ^ m κ) (q κ) (msgCoeffs (msg κ)))) =
+      hybridViewEnsemble m Q q ℓ secret queryError msg :=
+    funext (circularHybridEnsemble_map_extractClientViewWord m Q q ℓ secret queryError msg)
   rwa [hL, hR] at hmap
 
 /-- Approximate uniform word-level sampler for `encodeKeyBundle` using `ProbComp.sampleModNat` at

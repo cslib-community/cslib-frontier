@@ -12,7 +12,9 @@ public import CslibFrontier.Crypto.Computational.RLWE.InspiRING
 
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -50,9 +52,8 @@ witnesses (`#4088`, `#5285`).
 
 * `Cslib.Crypto.RLWE.InspiRING.inspiRINGKeyBundleSlack`: statistical sampling slack
   `8 * ℓ * 2 ^ m / 2 ^ κ` from approximate uniform key-bundle sampling.
-* `Cslib.Crypto.RLWE.InspiRING.firstKsk5BodyZeroDist`,
-  `Cslib.Crypto.RLWE.InspiRING.firstQueryBodyZeroDist`: uniform strict-PPT distinguishers
-  inspecting the first `ksk5` body coefficient or first query body coefficient.
+* `Cslib.Crypto.RLWE.InspiRING.firstKsk5BodyZeroDist`: uniform strict-PPT distinguisher inspecting
+  the first `ksk5` body coefficient.
 
 ## Main results
 
@@ -70,8 +71,8 @@ witnesses (`#4088`, `#5285`).
 * `Cslib.Crypto.RLWE.InspiRING.clientView_trivialModulus_indistinguishableWithin`: exact
   zero-advantage concrete indistinguishability at degenerate modulus `q κ = 1`.
 * `Cslib.Crypto.RLWE.InspiRING.isPPT_firstKsk5BodyZeroDist`,
+  `Cslib.Crypto.RLWE.InspiRING.advantage_circularZeroNoise_firstKsk5BodyZeroDist`,
   `Cslib.Crypto.RLWE.InspiRING.exists_withinDistinguisherControl_circularZeroNoise`,
-  `Cslib.Crypto.RLWE.InspiRING.isPPT_firstQueryBodyZeroDist`,
   `Cslib.Crypto.RLWE.InspiRING.exists_withinDistinguisherControl_clientViewZeroNoise`,
   `Cslib.Crypto.RLWE.InspiRING.exists_withinDistinguisherControl_fixedQueries_zeroNoise`: uniform
   finite-control zero-noise sharpness and `Game.IndistinguishableWithin` refutation witnesses.
@@ -131,66 +132,23 @@ theorem clientView_controlWithin_hybrid
           (hybridViewEnsemble m Q q ℓ secret queryError msg κ) (W κ))
         WithinDistinguisherControl
         fun κ B => εCirc κ (prepareControlProfile kC sC cC dC B) := by
-  let extW : ℕ → List Bool → List Bool := fun κ word =>
-    extractLWEQueriesWord (Q κ) (2 ^ m κ) (q κ) (msgCoeffs (msg κ)) word
-  let prep : ℕ × List Bool → ℕ × List Bool := fun p =>
-    let pair := (Decoder.pair Decoder.bits Decoder.bits).decode p.2
-    (p.1, encProd encBits encBits (pair.1, extW p.1 pair.2))
-  have hextW := @computableInPolyTime_extractLWEQueriesWord Q (fun κ => 2 ^ m κ) q
+  have hpostBase := @computableInPolyTime_extractClientViewWord Q (fun κ => 2 ^ m κ) q
     (fun κ => msgCoeffs (msg κ)) hQ hd hq hmsg
-  have hdec := (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime
-  have hprep : ComputableInPolyTime prep (encProd encUnary encBits) (encProd encUnary encBits) := by
-    have hpair : ComputableInPolyTime
-        (fun p : ℕ × List Bool => (Decoder.pair Decoder.bits Decoder.bits).decode p.2)
-        (encProd encUnary encBits) (encProd encBits encBits) := by polytime
-    have hpost : ComputableInPolyTime
-        (fun p : ℕ × List Bool => encProd encBits encBits
-          (((Decoder.pair Decoder.bits Decoder.bits).decode p.2).1,
-           extW p.1 ((Decoder.pair Decoder.bits Decoder.bits).decode p.2).2))
-        (encProd encUnary encBits) encBits :=
-      (hpair.fst'.prod (hextW.comp ((ComputableInPolyTime.fst encUnary encBits).prod
-        hpair.snd'))).of_enc_eq fun _ => rfl
-    exact ((ComputableInPolyTime.fst encUnary encBits).prod hpost).of_enc_eq fun _ => rfl
-  obtain ⟨kC, sC, cC, dC, hcC, hdC, hwrap⟩ := exists_withinControlProfile_prepare hprep
+  obtain ⟨kC, sC, cC, dC, hcC, hdC, hwrap, -⟩ := exists_withinDistinguisherControl_map hpostBase
   refine ⟨kC, sC, cC, dC, hcC, hdC, fun κ B W hW => ?_⟩
-  let W' : Distinguisher := fun κ word => W (prep (κ, word)).1 (prep (κ, word)).2
-  have hW' : WithinDistinguisherControl κ (prepareControlProfile kC sC cC dC B) W' :=
-    hwrap κ B (fun p => W p.1 p.2) hW
-  have hpost_apply (j : ℕ) (kb : KeyBundle (2 ^ m j) (q j) (ℓ j))
-      (p : Matrix (Fin (Q j)) (Fin 1) (Fin (2 ^ m j) → ZMod (q j)) ×
-        (Fin (Q j) → Fin (2 ^ m j) → ZMod (q j))) :
-      (prep (j, encodeBase (kb, p))).2 =
-        encodeClientView (kb, extractLWEQueries (Nat.two_pow_pos (m j)).ne' (msg j) p) := by
-    simp only [prep, encodeBase, encodeClientView, extW, Decoder.decode_enc,
-      extractLWEQueriesWord_encodeSample (Nat.two_pow_pos (m j)).ne']
-  have hL_map :
-      (circularRealEnsemble m Q q b ℓ secret kskError queryError κ).map
-        (fun word => (prep (κ, word)).2) =
-      clientViewEnsemble m Q q b ℓ secret kskError queryError msg κ := by
-    rw [clientViewEnsemble, clientViewLaw_eq_map, circularRealEnsemble, PMF.map_comp, PMF.map_comp]
-    congr 1
-    exact funext fun x => hpost_apply κ x.1 x.2
-  have hR_map :
-      (circularHybridEnsemble m Q q ℓ secret queryError κ).map
-        (fun word => (prep (κ, word)).2) =
-      hybridViewEnsemble m Q q ℓ secret queryError msg κ := by
-    rw [hybridViewEnsemble, circularHybridEnsemble, PMF.map_comp]
-    congr 1
-    exact funext fun x => hpost_apply κ x.1 x.2
-  have hL : distinguishingGame (clientViewEnsemble m Q q b ℓ secret kskError queryError msg κ)
-      (W κ) = distinguishingGame (circularRealEnsemble m Q q b ℓ secret kskError queryError κ)
-        (W' κ) := by
-    rw [← hL_map, distinguishingGame_eq_bind, distinguishingGame_eq_bind]
-    simp only [Bind.bind, PMF.bind_map, Function.comp_def]
-    rfl
-  have hR : distinguishingGame (hybridViewEnsemble m Q q ℓ secret queryError msg κ) (W κ) =
-      distinguishingGame (circularHybridEnsemble m Q q ℓ secret queryError κ) (W' κ) := by
-    rw [← hR_map, distinguishingGame_eq_bind, distinguishingGame_eq_bind]
-    simp only [Bind.bind, PMF.bind_map, Function.comp_def]
-    rfl
+  let W' : Distinguisher := fun j word =>
+    W j (extractClientViewWord (Q j) (2 ^ m j) (q j) (msgCoeffs (msg j)) word)
+  have hmap_game (μ : PMF (List Bool)) :
+      distinguishingGame
+        (μ.map (extractClientViewWord (Q κ) (2 ^ m κ) (q κ) (msgCoeffs (msg κ)))) (W κ) =
+      distinguishingGame μ (W' κ) := by
+    rw [distinguishingGame_eq_bind, distinguishingGame_eq_bind]
+    simp only [Bind.bind, PMF.bind_map, Function.comp_def, W']
   dsimp only
-  rw [hL, hR]
-  exact hCirc κ (prepareControlProfile kC sC cC dC B) W' hW'
+  rw [← circularRealEnsemble_map_extractClientViewWord m Q q b ℓ secret kskError queryError msg κ,
+    ← circularHybridEnsemble_map_extractClientViewWord m Q q ℓ secret queryError msg κ,
+    hmap_game, hmap_game]
+  exact hCirc κ (prepareControlProfile kC sC cC dC B) W' (hwrap κ B W hW)
 
 /-- **Finite-control rank-1 Module-LWE concrete bound**: fixed reduction overheads
 `(kS, sS, cS, dS)` lift any `WithinDistinguisherControl` bound `εMLWE` on rank-1
@@ -536,12 +494,8 @@ theorem clientView_trivialModulus_indistinguishableWithin
     · exact LWEQueries.ext (funext fun _ => funext fun _ => Subsingleton.elim _ _)
         (funext fun _ => Subsingleton.elim _ _)
   have heq : clientViewLaw (b κ) (ℓ κ) (secret κ) (kskError κ) (queryError κ) (msg κ) =
-      uniformViewLaw (m κ) (Q κ) (q κ) (ℓ κ) := by
-    ext x
-    have hL := (clientViewLaw (b κ) (ℓ κ) (secret κ) (kskError κ) (queryError κ) (msg κ)).tsum_coe
-    have hR := (uniformViewLaw (m κ) (Q κ) (q κ) (ℓ κ)).tsum_coe
-    rw [tsum_eq_single x (fun y hy => absurd (Subsingleton.elim y x) hy)] at hL hR
-    exact hL.trans hR.symm
+      uniformViewLaw (m κ) (Q κ) (q κ) (ℓ κ) :=
+    Probability.PMF.eq_of_subsingleton _ _
   simp only [clientViewEnsemble, uniformViewEnsemble, heq, Game.advantage_self, le_rfl]
 
 /-- Uniform strict-PPT distinguisher on `encodeBase` testing whether the first coefficient of the
@@ -612,13 +566,14 @@ private theorem advantage_pure_true_uniform_zmod_zero (q : ℕ) [NeZero q] :
       1 - (q : ℝ≥0)⁻¹ := by
   have h0 : ((PMF.uniformOfFintype (ZMod q)).map fun x => decide (x.val = 0)) true =
       (q : ℝ≥0∞)⁻¹ := by
-    rw [PMF.map_apply, tsum_fintype]
-    rw [Finset.sum_congr rfl (g := fun a : ZMod q => if a = 0 then (q : ℝ≥0∞)⁻¹ else 0)
-      fun a _ => by
-        by_cases ha : a = 0
-        · simp [ha, PMF.uniformOfFintype_apply, ZMod.card]
-        · simp [ha]]
-    simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+    have hfun : (fun x : ZMod q => decide (x.val = 0)) = fun x => decide ((0 : ZMod q) = x) := by
+      funext x
+      exact decide_eq_decide.mpr
+        ⟨fun h => (ZMod.val_injective q (h.trans ZMod.val_zero.symm)).symm,
+         fun h => by rw [← h, ZMod.val_zero]⟩
+    rw [hfun, ← PMF.bind_pure_comp]
+    simpa only [Function.comp_def, ZMod.card] using
+      Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod q)
   rw [Game.advantage_pure_true_left, Game.failProbability_eq]
   have hs : Game.succProbability ((PMF.uniformOfFintype (ZMod q)).map fun x => decide (x.val = 0)) =
       (q : ℝ≥0)⁻¹ := by
@@ -626,25 +581,20 @@ private theorem advantage_pure_true_uniform_zmod_zero (q : ℕ) [NeZero q] :
       (NeZero.ne q)), ENNReal.coe_natCast]
   rw [hs]
 
-/-- **Concrete zero-noise key-decoupling refutation**: there is a single polynomially bounded
-`ControlProfile` `B` (independent of all scheme parameters and `κ`) witnessing advantage
-`1 - (q κ)⁻¹` against `(circularRealEnsemble, circularHybridEnsemble)` under zero secret and KSK
-error whenever `1 ≤ ℓ κ`, refuting `Game.IndistinguishableWithin` for any `ε κ B < 1 - (q κ)⁻¹`.
--/
-theorem exists_withinDistinguisherControl_circularZeroNoise :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ {m Q q b ℓ : ℕ → ℕ} [∀ κ, NeZero (q κ)]
-        (queryError : (κ : ℕ) → PMF (Fin (Q κ) → Fin (2 ^ m κ) → ZMod (q κ)))
-        {ε : ℕ → ControlProfile → ℝ≥0} (κ : ℕ), 1 ≤ ℓ κ → ε κ B < 1 - (q κ : ℝ≥0)⁻¹ →
-        ¬ Game.IndistinguishableWithin
-          (fun W n => distinguishingGame
-            (circularRealEnsemble m Q q b ℓ (fun _ => PMF.pure 0) (fun _ => PMF.pure 0)
-              queryError n) (W n))
-          (fun W n => distinguishingGame
-            (circularHybridEnsemble m Q q ℓ (fun _ => PMF.pure 0) queryError n) (W n))
-          WithinDistinguisherControl ε := by
-  obtain ⟨B, hBpoly, hB⟩ := exists_withinControlProfile_of_isPPTOn isPPT_firstKsk5BodyZeroDist
-  refine ⟨B, hBpoly, fun {m Q q b ℓ} _ queryError {ε} κ hℓ hε => ?_⟩
+/-- **Exact zero-noise key-decoupling distinguishing advantage (`1 - (q κ)⁻¹`)**: under zero
+secret and KSK error, `firstKsk5BodyZeroDist` distinguishes `circularRealEnsemble` from
+`circularHybridEnsemble` with exact advantage `1 - (q κ)⁻¹` whenever `1 ≤ ℓ κ`. -/
+theorem advantage_circularZeroNoise_firstKsk5BodyZeroDist
+    {m Q q b ℓ : ℕ → ℕ} [∀ κ, NeZero (q κ)]
+    (queryError : (κ : ℕ) → PMF (Fin (Q κ) → Fin (2 ^ m κ) → ZMod (q κ)))
+    {κ : ℕ} (hℓ : 1 ≤ ℓ κ) :
+    Game.advantage
+      (distinguishingGame
+        (circularRealEnsemble m Q q b ℓ (fun _ => PMF.pure 0) (fun _ => PMF.pure 0)
+          queryError κ) (firstKsk5BodyZeroDist κ))
+      (distinguishingGame
+        (circularHybridEnsemble m Q q ℓ (fun _ => PMF.pure 0) queryError κ)
+        (firstKsk5BodyZeroDist κ)) = 1 - (q κ : ℝ≥0)⁻¹ := by
   have hreal :
       distinguishingGame
           (circularRealEnsemble m Q q b ℓ (fun _ => PMF.pure 0) (fun _ => PMF.pure 0)
@@ -674,21 +624,37 @@ theorem exists_withinDistinguisherControl_circularZeroNoise :
     unfold circularHybridEnsemble hybridBaseLaw firstKsk5BodyZeroDist
     simp only [pmf_norm, firstKsk5BodyZeroDist_decode hℓ, PMF.bind_const]
     rfl
-  refine Game.IndistinguishableWithin.not_of_lt κ B (fun κ => firstKsk5BodyZeroDist κ) (hB κ) ?_
-  dsimp only
   rw [hreal, hhyb, advantage_pure_true_uniform_zmod_zero (q κ)]
-  exact hε
 
-/-- Uniform strict-PPT distinguisher on `encodeClientView` testing whether the first scalar query
-ciphertext body vanishes. -/
-@[expose] def firstQueryBodyZeroDist : Distinguisher := fun _ word =>
+/-- **Concrete zero-noise key-decoupling refutation**: there is a single polynomially bounded
+`ControlProfile` `B` (independent of all scheme parameters and `κ`) witnessing advantage
+`1 - (q κ)⁻¹` against `(circularRealEnsemble, circularHybridEnsemble)` under zero secret and KSK
+error whenever `1 ≤ ℓ κ`, refuting `Game.IndistinguishableWithin` for any `ε κ B < 1 - (q κ)⁻¹`.
+-/
+theorem exists_withinDistinguisherControl_circularZeroNoise :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ {m Q q b ℓ : ℕ → ℕ} [∀ κ, NeZero (q κ)]
+        (queryError : (κ : ℕ) → PMF (Fin (Q κ) → Fin (2 ^ m κ) → ZMod (q κ)))
+        {ε : ℕ → ControlProfile → ℝ≥0} (κ : ℕ), 1 ≤ ℓ κ → ε κ B < 1 - (q κ : ℝ≥0)⁻¹ →
+        ¬ Game.IndistinguishableWithin
+          (fun W n => distinguishingGame
+            (circularRealEnsemble m Q q b ℓ (fun _ => PMF.pure 0) (fun _ => PMF.pure 0)
+              queryError n) (W n))
+          (fun W n => distinguishingGame
+            (circularHybridEnsemble m Q q ℓ (fun _ => PMF.pure 0) queryError n) (W n))
+          WithinDistinguisherControl ε := by
+  obtain ⟨B, hBpoly, hB⟩ := exists_withinControlProfile_of_isPPTOn isPPT_firstKsk5BodyZeroDist
+  refine ⟨B, hBpoly, fun {m Q q b ℓ} _ queryError {ε} κ hℓ hε => ?_⟩
+  refine Game.IndistinguishableWithin.not_of_lt κ B (fun κ => firstKsk5BodyZeroDist κ) (hB κ) ?_
+  rwa [advantage_circularZeroNoise_firstKsk5BodyZeroDist queryError hℓ]
+
+private def firstQueryBodyZeroDist : Distinguisher := fun _ word =>
   let pair := (Decoder.pair Decoder.bits Decoder.bits).decode word
   let qs := (Decoder.pair (Decoder.list (Decoder.list Decoder.nat))
     (Decoder.list Decoder.nat)).decode pair.2
   pure (decide (qs.2.headD 0 = 0))
 
-/-- `firstQueryBodyZeroDist` is uniformly strict PPT (`IsPPT encBool`). -/
-theorem isPPT_firstQueryBodyZeroDist : IsPPT encBool firstQueryBodyZeroDist := by
+private theorem isPPT_firstQueryBodyZeroDist : IsPPT encBool firstQueryBodyZeroDist := by
   have hdec1 := (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime
   have hdec2 := (Decoder.pair (Decoder.list (Decoder.list Decoder.nat))
     (Decoder.list Decoder.nat)).computableInPolyTime
