@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Computational.Pairing.BGLS.Security
 public import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
@@ -37,8 +36,10 @@ recovery, and attack refutations for Boneh–Gentry–Lynn–Shacham (BGLS) aggr
    `P.G₀.encCoCDHInput P.G₁`, recovers asymptotic `PrimeOrderGroupFamily.CoCDH`, and proves a tight
    `0`-query guessing lower bound `(M : ℝ≥0)⁻¹` (`not_cocdh_succWithin_of_zeroSolver`).
 2. **Concrete generalized KOSK reductions (`bglsKoskConcreteError`):**
-   packages the zero-multiplicative-loss KOSK-to-single-BLS reduction `wordKoskToSingleForger`
-   (`succProbability_wordKoskGame_le_wordEufCmaGame`,
+   packages the concrete KOSK-to-single-BLS reduction
+   `succProbability_wordKoskGame_le_wordEufCmaGame` (from
+   `CslibFrontier.Crypto.Computational.Pairing.BGLS.Security`, unpacked for
+   `ComputesOracleInTime` forgers by
    `exists_wordKoskToSingleForger_reduction_of_computesOracleInTime`), connects it to
    `WithinCoCDHControl` (`succProbability_wordKoskGame_le_of_cocdhControlWithin`) with a single
    saved-coin budget and `ControlProfile` hoisted outside `∀ n`, and recovers asymptotic
@@ -77,8 +78,7 @@ predicate `WithinCoCDHControl` with machine parameters hoisted outside `∀ n`.
 * `Cslib.Crypto.PairingGroupFamily.cocdh_of_controlWithin`,
   `Cslib.Crypto.PairingGroupFamily.not_cocdh_succWithin_of_zeroSolver`: finite-control recovery and
   small-order guessing refutation for co-CDH.
-* `Cslib.Crypto.BGLS.succProbability_wordKoskGame_le_wordEufCmaGame`,
-  `Cslib.Crypto.BGLS.exists_wordKoskToSingleForger_reduction_of_computesOracleInTime`,
+* `Cslib.Crypto.BGLS.exists_wordKoskToSingleForger_reduction_of_computesOracleInTime`,
   `Cslib.Crypto.BGLS.succProbability_wordKoskGame_le_of_cocdhControlWithin`,
   `Cslib.Crypto.BGLS.wordKoskEufCma_of_cocdhControlWithin`,
   `Cslib.Crypto.BGLS.wordKoskEufCma_of_timeAndQueryBounded`: concrete generalized KOSK bounds and
@@ -188,17 +188,14 @@ theorem succProbability_coCdhGame_zeroSolver_eq (P : PairingGroupFamily) (d : P.
     simp only [PrimeOrderGroupFamily.coCdhGame, Game.withSetup, coCdhExperiment, coCdhZeroSolver,
       Cslib.ProbComp.eval_uniform, pmf_norm]
     rw [Probability.PMF.uniformOfFintype_bind_apply, ZMod.card]
-    simp_rw [hinner]
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ (0 : ZMod q)), ite_eq_left rfl,
-      Finset.sum_congr rfl (g := fun _ => (q : ℝ≥0∞)⁻¹) fun x hx =>
-        ite_eq_right (Finset.mem_erase.mp hx).1,
-      Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ,
-      ZMod.card, nsmul_eq_mul, mul_add, mul_one]
-    nth_rw 1 [show (q : ℝ≥0∞)⁻¹ = (q : ℝ≥0∞) * ((q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹) by
-      rw [← mul_assoc, ENNReal.mul_inv_cancel hq_ne hq_top, one_mul]]
-    rw [mul_left_comm (q : ℝ≥0∞)⁻¹, ← add_mul, ← Nat.cast_add,
-      show q + (q - 1) = 2 * q - 1 by omega, div_eq_mul_inv, sq,
-      ENNReal.mul_inv (Or.inl hq_ne) (Or.inl hq_top)]
+    simp only [hinner, Finset.sum_ite, Finset.filter_eq', Finset.filter_ne', Finset.sum_const,
+      Finset.mem_univ, ↓reduceIte, Finset.card_singleton, one_smul, Finset.card_erase_of_mem,
+      Finset.card_univ, ZMod.card, nsmul_eq_mul]
+    rw [show (1 : ℝ≥0∞) = (q : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ from
+        (ENNReal.mul_inv_cancel hq_ne hq_top).symm,
+      ← add_mul, ← Nat.cast_add, show q + (q - 1) = 2 * q - 1 by omega, div_eq_mul_inv, sq,
+      ENNReal.mul_inv (Or.inl hq_ne) (Or.inl hq_top), ← mul_assoc, mul_comm (q : ℝ≥0∞)⁻¹,
+      mul_assoc]
   apply ENNReal.coe_injective
   rw [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), hprob,
     ENNReal.coe_div (by exact_mod_cast pow_ne_zero 2 (P.G₀.prime_order d).ne_zero)]
@@ -283,74 +280,6 @@ saved-coin budget `budget`, security parameter `n`, and co-CDH success probabili
   3 * ((2 * (budget + 1) : ℕ) : ℝ) * (εCoCDH + ((budget + budget + 1 : ℕ) : ℝ) / 2 ^ n) +
     3 / 2 ^ n
 
-/-- Concrete zero-multiplicative-loss KOSK-to-single-BLS reduction for a fixed replay machine
-`(machine, c, e, keyC, keyD)` at parameter `n`: reduces `wordKoskGame` to `wordEufCmaGame` of
-`P.blsNativeROMScheme n (description n)` on `wordKoskToSingleForger` with `2 / 2 ^ n` key-sampling
-slack. -/
-theorem succProbability_wordKoskGame_le_wordEufCmaGame (P : DecodablePairingGroupFamily)
-    (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))]
-    (A : ℕ → List Bool → FunctionOracleComp Bool WordKoskForgery)
-    {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
-    (c e keyC keyD n : ℕ)
-    (hkey : ∀ u : P.G₁.Carrier (description n),
-      (P.G₁.encode (description n) u).length ≤ keyC * (n + 1) ^ keyD)
-    (hreplay : ∀ pk, pk.length ≤ keyC * (n + 1) ^ keyD →
-      ∀ (Store : Type)
-        (handler : (q : List Bool ⊕ List Bool) →
-          StateT Store PMF
-            (ForgerSpec (List Bool) (List Bool) (List Bool) (P.G₀.Carrier (description n)) q)) s,
-        ProbOracleComp.runWith handler
-            (routeWordProgram
-              ⟨P.G₀.encode (description n), P.G₀.encode_injective (description n)⟩ (A n pk)) s =
-          (BitString.uniformList (savedCoinBudget c e keyC keyD n)).bind fun coins =>
-            (OracleComp.interpret handler
-              (decWordKoskForgery.decode <$>
-                OracleComp.interpret
-                  (fun req => wordQuery
-                    ⟨P.G₀.encode (description n), P.G₀.encode_injective (description n)⟩
-                    req.1 req.2)
-                  (savedRawWordReplay machine
-                    (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
-                    c e keyC keyD (n, pk, coins)))).run s) :
-    let replyLimit (m : ℕ) : ℕ := P.G₀.elemLenBound (description m)
-    (Game.succProbability (wordKoskGame P n (description n) (A n)) : ℝ) ≤
-      (Game.succProbability (wordEufCmaGame
-        ⟨P.G₀.encode (description n), P.G₀.encode_injective _⟩
-        (P.blsNativeROMScheme n (description n))
-        (wordKoskToSingleForger P description replyLimit A n)) : ℝ) + 2 / 2 ^ n := by
-  intro replyLimit
-  let d := description n
-  let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
-  let idealBLS := { P.blsNativeROMScheme n d with keyGen := P.G₁.toFamily.schnorrIdealKeyGen d }
-  have h3 := Game.coe_succProbability_le_add_of_advantage_le
-    (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp
-      ((P.G₁.toFamily.closeTo_schnorrSigKeyGen n d).bind_left _ : CloseTo
-        (wordEufCmaGame digestEnc idealBLS (wordKoskToSingleForger P description replyLimit A n))
-        (wordEufCmaGame digestEnc (P.blsNativeROMScheme n d)
-          (wordKoskToSingleForger P description replyLimit A n)) ((1 : ℝ≥0) / 2 ^ n : ℝ≥0))))
-  calc (Game.succProbability (wordKoskGame P n d (A n)) : ℝ)
-      ≤ (Game.succProbability (koskGame P.toPairingGroupFamily d
-          (savedCoinBudget c e keyC keyD n)
-          (savedCoinKoskForger P d machine c e keyC keyD n)) : ℝ) + 1 / 2 ^ n :=
-        succProbability_wordKoskGame_le_koskGame P n d A machine c e keyC keyD hkey
-          (fun pk hpk => hreplay pk hpk)
-    _ ≤ (Game.succProbability (wordEufCmaGame digestEnc idealBLS
-          (wordKoskToSingleForger P description replyLimit A n)) : ℝ) + 1 / 2 ^ n := by
-        dsimp only [idealBLS, d, digestEnc]
-        rw [wordEufCmaGame_wordKoskToSingleForger_eq_typed P description replyLimit A machine c e
-          keyC keyD n (P.G₀.length_encode_le_elemLenBound (description n)) hkey
-          (fun pk hpk => hreplay pk hpk)]
-        exact add_le_add (mod_cast succProbability_koskGame_le_single P.toPairingGroupFamily
-          (description n) (savedCoinBudget c e keyC keyD n)
-          (savedCoinKoskForger P (description n) machine c e keyC keyD n))
-          le_rfl
-    _ ≤ ((Game.succProbability (wordEufCmaGame digestEnc (P.blsNativeROMScheme n d)
-          (wordKoskToSingleForger P description replyLimit A n)) : ℝ) +
-          ((1 : ℝ≥0) / 2 ^ n : ℝ)) + 1 / 2 ^ n := add_le_add h3 le_rfl
-    _ = _ := by
-        push_cast
-        ring
-
 /-- **Unpacked `ComputesOracleInTime` KOSK-to-BLS concrete reduction certificate:** unpacking a
 polynomially bounded `ComputesOracleInTime` word KOSK forger once outside `∀ n` produces the
 uniform `IsOraclePPT` reduced BLS forger `wordKoskToSingleForger` together with the explicit
@@ -382,8 +311,9 @@ theorem exists_wordKoskToSingleForger_reduction_of_computesOracleInTime
     exists_savedRawWordReplay decWordKoskForgery keyC keyD hA
   refine ⟨isOraclePPT_wordKoskToSingleForger P hdesc
       (P.G₀.computableInPolyTime_elemLenBound hdesc) hA,
-    fun n => succProbability_wordKoskGame_le_wordEufCmaGame P description A machine c e keyC keyD n
-      (hkey n) (fun pk hpk => hreplay n pk hpk (P.G₀.Carrier (description n)) _)⟩
+    fun n => succProbability_wordKoskGame_le_wordEufCmaGame P description replyLimit A machine c e
+      keyC keyD n (P.G₀.length_encode_le_elemLenBound (description n)) (hkey n)
+      (fun pk hpk => hreplay n pk hpk (P.G₀.Carrier (description n)) _)⟩
 
 /-- `blsBankedCoCDHAdversary` runs within a single polynomially bounded finite-control
 `ControlProfile` under `WithinCoCDHControl P.toPairingGroupFamily` across all `n`. -/
@@ -440,38 +370,27 @@ theorem succProbability_wordKoskGame_le_of_cocdhControlWithin
   let Aword := savedCoinForger machine digestEnc c e keyC keyD n
   let budget := savedCoinBudget c e keyC keyD n
   let adv := P.blsBankedCoCDHAdversary machine c e keyC keyD
-  have hkosk := succProbability_wordKoskGame_le_wordEufCmaGame P description A machine₁
-    c₁ e₁ keyC keyD n (hkey n) (fun pk hpk => hreplay₁ n pk hpk (P.G₀.Carrier d) _)
-  obtain ⟨hcb, heqGame⟩ := hgame n (P.G₀.Carrier d) digestEnc (P.blsNativeROMScheme n d) rfl
-  let Atyped := P.blsDecodedForger d Aword
-  have hcoron := P.toPairingGroupFamily.succProbability_eufCmaGame_blsTypedROMScheme_le_of_expLaw
-    d Atyped (P.callBounded_blsDecodedForger d hcb)
-    (ProbComp.eval (ProbComp.sampleDyadicCoin budget 1)) (a := (dyadicSize budget : ℝ))
-    (by simp [ProbComp.eval_sampleDyadicCoin_true_toReal,
-      Nat.min_eq_right (dyadicSize_pos budget), one_div])
-    (by exact_mod_cast lt_dyadicSize budget)
-    ((ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d)))
-    (P.G₀.closeTo_uniform_sampleExp n d)
-  rw [← P.coCdhGame_blsBankedCoCDHAdversary_eq description machine c e keyC keyD n,
-    NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow, NNReal.coe_ofNat, mul_one_div] at hcoron
-  have hdy : (dyadicSize budget : ℝ) ≤ (2 * (budget + 1) : ℕ) := by
-    exact_mod_cast dyadicSize_le budget
+  have hkosk := succProbability_wordKoskGame_le_wordEufCmaGame P description
+    (fun m => P.G₀.elemLenBound (description m)) A machine₁ c₁ e₁ keyC keyD n
+    (P.G₀.length_encode_le_elemLenBound d) (hkey n)
+    (fun pk hpk => hreplay₁ n pk hpk (P.G₀.Carrier d) _)
+  obtain ⟨-, heqGame⟩ := hgame n (P.G₀.Carrier d) digestEnc (P.blsNativeROMScheme n d) rfl
   have hε := NNReal.coe_le_coe.mpr (hCoCDH n B adv (hwB n))
   have h0 : (Game.succProbability (wordKoskGame P n d (A n)) : ℝ) ≤
       (Game.succProbability (eufCmaGame (P.blsNativeROMScheme n d) Aword) : ℝ) + 2 / 2 ^ n := by
     simpa [d, digestEnc, heqGame] using hkosk
+  have hbls := P.succProbability_eufCmaGame_blsNativeROMScheme_savedCoin_le_coCdh
+    description machine c e keyC keyD n
   unfold bglsKoskConcreteError
   calc (Game.succProbability (wordKoskGame P n d (A n)) : ℝ)
-      ≤ (2.72 * (dyadicSize budget : ℝ) *
+      ≤ (3 * ((2 * (budget + 1) : ℕ) : ℝ) *
           ((Game.succProbability
             (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m)) adv n) : ℝ) +
             ((budget + budget + 1 : ℕ) : ℝ) / 2 ^ n) + 1 / 2 ^ n) + 2 / 2 ^ n :=
-        h0.trans (add_le_add
-          ((P.succProbability_eufCmaGame_blsNativeROMScheme_le n d Aword).trans
-            (add_le_add hcoron le_rfl)) le_rfl)
+        h0.trans (add_le_add hbls le_rfl)
     _ ≤ (3 * ((2 * (budget + 1) : ℕ) : ℝ) *
           ((εCoCDH n B : ℝ) + ((budget + budget + 1 : ℕ) : ℝ) / 2 ^ n) + 1 / 2 ^ n) +
-          2 / 2 ^ n := by gcongr; norm_num
+          2 / 2 ^ n := by gcongr
     _ = _ := by ring
 
 /-- Recover asymptotic `WordKoskEUFCMA` from concrete `WithinCoCDHControl` bounds negligible
@@ -565,38 +484,9 @@ theorem succProbability_wordDistinctGame_le_coCdh_of_savedReplay
     (Game.succProbability (wordDistinctGame P n (description n) (A n)) : ℝ) ≤
       bglsDistinctConcreteError budget n
         (Game.succProbability
-          (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m)) adv n)) := by
-  intro budget adv
-  let d := description n
-  let coin := ProbComp.eval (ProbComp.sampleDyadicCoin (budget + budget) 1)
-  have hcoron := succProbability_distinctGame_le_of_expLaw P.toPairingGroupFamily d (ψ d)
-    (hψ d) (N := budget) (savedCoinDistinctForger P d machine c e keyC keyD n)
-    (callBounded_savedCoinDistinctForger P d machine c e keyC keyD n) coin
-    (a := (dyadicSize (budget + budget) : ℝ))
-    (by simp [coin, ProbComp.eval_sampleDyadicCoin_true_toReal,
-      Nat.min_eq_right (dyadicSize_pos (budget + budget)), one_div])
-    (by exact_mod_cast (lt_dyadicSize (budget + budget)).le)
-    ((ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d)))
-    (P.G₀.closeTo_uniform_sampleExp n d)
-  rw [← coCdhGame_bglsDistinctBankedCoCDHAdversary_eq P description ψ ψEncoded hψEncoded
-    machine c e keyC keyD n, NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow, NNReal.coe_ofNat,
-    mul_one_div] at hcoron
-  have hdy : (dyadicSize (budget + budget) : ℝ) ≤ (2 * (budget + budget + 1) : ℕ) := by
-    exact_mod_cast dyadicSize_le (budget + budget)
-  unfold bglsDistinctConcreteError
-  calc (Game.succProbability (wordDistinctGame P n d (A n)) : ℝ)
-      ≤ (Game.succProbability (distinctGame P.toPairingGroupFamily d budget
-          (savedCoinDistinctForger P d machine c e keyC keyD n)) : ℝ) + 1 / 2 ^ n :=
-        succProbability_wordDistinctGame_le_distinctGame P n d A machine c e keyC keyD
-          hkey (fun pk hpk => hreplay pk hpk)
-    _ ≤ 2.72 * (dyadicSize (budget + budget) : ℝ) *
-          ((Game.succProbability
-            (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m)) adv n) : ℝ) +
-            ((budget + budget + budget : ℕ) : ℝ) / 2 ^ n) + 1 / 2 ^ n :=
-        add_le_add hcoron le_rfl
-    _ ≤ _ := by
-        gcongr
-        norm_num
+          (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m)) adv n)) :=
+  succProbability_wordDistinctGame_le_coCdh_raw P description ψ hψ ψEncoded hψEncoded A machine c
+    e keyC keyD n hkey hreplay
 
 /-- **Concrete finite-control distinct-message BGLS security from `WithinCoCDHControl`:** any
 concrete finite-control co-CDH bound `εCoCDH` yields, for each `IsOraclePPT` distinct-message
