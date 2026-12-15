@@ -301,6 +301,15 @@ example (m : ℕ → ℕ) :
   push_cast
   norm_num
 
+example (advDec : Distinguisher) (hDec : IsPPT encBool advDec)
+    (advSearch : ℕ → List Bool → ProbComp (List Bool)) (hSearch : IsPPT encBits advSearch) :
+    IsPPT encBool (normalDecisionReduction (fun _ => 2) advDec) ∧
+      IsPPT encBits (normalSearchReduction (fun _ => 2) advSearch) := by
+  have _ : ∀ _ : ℕ, Fact (Nat.Prime 2) := fun _ => ⟨Nat.prime_two⟩
+  have hq : ComputableInPolyTime (fun _ : ℕ => 2) encUnary encNat := by realize_ppt
+  exact ⟨isPPT_normalDecisionReduction (fun _ => 2) hq hDec,
+    isPPT_normalSearchReduction (fun _ => 2) hq hSearch⟩
+
 end ConcreteChecks
 
 end CslibFrontierTests.Crypto.LWENormalSearchToDecisionAndLPN

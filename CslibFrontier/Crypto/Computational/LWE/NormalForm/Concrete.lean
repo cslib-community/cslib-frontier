@@ -26,7 +26,8 @@ Original concrete-security infrastructure (`#4088`, not registered textbook theo
 `Cslib.Probability.ControlTime` (`#5285`):
 
 1. **Finite-control decision and search reductions (`normalControlProfile`,
-   `normalDecisionReduction`, `normalSearchReduction`, `decisionNormalForm_controlWithin`,
+   `normalDecisionReduction`, `normalSearchReduction`, `isPPT_normalDecisionReduction`,
+   `isPPT_normalSearchReduction`, `decisionNormalForm_controlWithin`,
    `searchNormalForm_controlWithin`, `decisionNormalForm_of_controlWithin`,
    `searchNormalForm_of_controlWithin`):**
    lifts arbitrary `WithinDistinguisherControl` and `WithinPrimeSearchControl` adversaries to
@@ -99,6 +100,30 @@ theorem polynomiallyBounded_normalControlProfile (kGlue sGlue c₁ d₁ c₂ d�
   fun κ word =>
     reduceNormalSearch (n := inferredDim word) (m := inferredSamples word) (q := q κ)
       (adversary κ) word
+
+/-- `normalDecisionReduction` is uniform strict PPT whenever `q` is computable in binary
+polynomial time and `adversary` is uniform strict PPT. -/
+theorem isPPT_normalDecisionReduction (q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))]
+    (hq : ComputableInPolyTime q encUnary encNat) {adversary : Distinguisher}
+    (hadversary : IsPPT encBool adversary) :
+    IsPPT encBool (normalDecisionReduction q adversary) := by
+  have _ := computableInPolyTime_inferredDim
+  have _ := computableInPolyTime_inferredSamples
+  have _ := hq
+  exact isPPTOn_reduceNormalDecision (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (by realize_ppt) hadversary
+
+/-- `normalSearchReduction` is uniform strict PPT whenever `q` is computable in binary polynomial
+time and `adversary` is uniform strict PPT. -/
+theorem isPPT_normalSearchReduction (q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))]
+    (hq : ComputableInPolyTime q encUnary encNat)
+    {adversary : ℕ → List Bool → ProbComp (List Bool)} (hadversary : IsPPT encBits adversary) :
+    IsPPT encBits (normalSearchReduction q adversary) := by
+  have _ := computableInPolyTime_inferredDim
+  have _ := computableInPolyTime_inferredSamples
+  have _ := hq
+  exact isPPTOn_reduceNormalSearch (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (by realize_ppt) hadversary
 
 /-- Generic finite-control lift across deterministic input preparation, retaining the original
 input, and deterministic postprocessing. -/
