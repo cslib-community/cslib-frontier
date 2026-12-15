@@ -21,10 +21,10 @@ composition `authGMW2Protocol cap := compose (authGMW2Hybrid cap) (fHComMul (aut
 cap)).toProtocol`, targeting `fAuthGMW 2 cap` in this library's call-bounded, static-corruption,
 pull-based UC port model (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`, adapting
 [Canetti2020], Section 4; budgets count oracle calls and private coin draws only, with unbounded
-local computation, and no implication to polynomial-time ITM UC is claimed). It establishes the
-constant oracle-call budgets (`4` and `11`), polynomial slot capacity closure, and single-step
-closed-evaluation laws (`closeEval_authGMW2Real_*`); full UC realization across all corruption
-regimes and honest-run completeness are developed in sibling modules (see issue #1212).
+local computation, and no implication to polynomial-time ITM UC is claimed). It proves constant
+call budgets (`4`, `11`), polynomial capacity closure, and closed step laws
+(`closeEval_authGMW2Real_*`). The remaining corruption regimes (`C = ∅`, `{0}`, `{1}`), full
+`Realizes`, and honest-run completeness are not proved in the library yet and are tracked by #1212.
 
 ## Protocol overview
 

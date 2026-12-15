@@ -19,7 +19,7 @@ call-bounded, static-corruption, pull-based UC port model (adapting [Canetti2020
 oracle and coin calls are bounded while local computation is unbounded), and establishes exact
 zero-error simulation when both parties are corrupted (`eval_exec_authGMW2_bothCorrupt`). The
 remaining corruption regimes (`C = ∅`, `{0}`, `{1}`), full `Realizes`, and honest-run completeness
-are developed in sibling modules (see issue #1212).
+are not proved in the library yet and are tracked by #1212.
 
 The simulator maintains a shadow per-party control state `party : Fin 2 → AGMWPartyState` and a
 shadow `HComMulState` `hm` matching every public field of the real `fHComMul` state (and the full
@@ -778,11 +778,11 @@ theorem eval_exec_authGMW2_bothCorrupt (cap : ℕ → ℕ) (κ : ℕ) {C : Finse
     (fun sI : AGMWIdealState => sI.1.hm.corrupt = C)
     (fun sI : AGMWIdealState => PMF.pure (st₀, sI.1.hm)) ?_ ?_ ?_ ?_ (Z κ z)
   · intro q ⟨(sS : AGMWSimState), (sF : AuthGMWState 2)⟩ hcor
-    change (PMF.pure (st₀, sS.hm)).bind (fun s₁ : (Fin 2 → AGMWPartyState) × HComMulState =>
+    change (PMF.pure (st₀, sS.hm)).bind (fun s₁ : AGMWRealState =>
       Machine.closeEval (((corruptRouter C (authGMW2Protocol cap κ C)).handle q).run s₁)) =
       (Machine.closeEval (((execMachine (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) κ C).handle
         q).run (sS, sF))).bind fun y : _ × AGMWIdealState =>
-          (PMF.pure (st₀, y.2.1.hm)).map fun s₁ : (Fin 2 → AGMWPartyState) × HComMulState =>
+          (PMF.pure (st₀, y.2.1.hm)).map fun s₁ : AGMWRealState =>
             (y.1, s₁)
     rw [PMF.pure_bind]
     rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q | subQ
