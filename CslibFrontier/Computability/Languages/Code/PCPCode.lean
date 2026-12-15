@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PostCorrespondence.Undecidable
+public import CslibFrontier.Computability.Languages.Code.Hierarchy
 public import Mathlib.InformationTheory.Coding.UniquelyDecodable
 
 /-!
@@ -33,6 +34,11 @@ representation `β(i)¢` of the source (any such encoding works).
   solution.
 * `PCPCode.not_computablePred_isUniquelyDecodable_pcpCode`: hence no computable procedure
   decides, from the instance, whether its language is a code.
+* `PCPCode.isPrefixFree_pcpPrefixLanguage_iff`,
+  `PCPCode.not_computablePred_isPrefixFree_pcpPrefixLanguage`: dropping `#`, the language
+  `K_U ∪ K_V` is a prefix code iff the instance has no solution, so being a prefix code is
+  undecidable as well; reversing the words gives the same for suffix codes (the prefix and
+  suffix parts of Theorem 9.5).
 -/
 
 @[expose] public section
@@ -248,5 +254,68 @@ theorem not_computablePred_isUniquelyDecodable_pcpCode [Primcodable α] {a b : �
   have hs : (fun P : List (Domino α) => ¬IsUniquelyDecodable (pcpCode P)) = Solvable :=
     funext fun P => propext <| by rw [isUniquelyDecodable_pcpCode_iff, not_not]
   exact not_computablePred_solvable hab (hs ▸ h.not)
+
+/-! ### Prefix codes and suffix codes (Theorem 9.5) -/
+
+/-- The language `K_U ∪ K_V` of a PCP instance: `K` without the word `#`. -/
+def pcpPrefixLanguage (P : List (Domino α)) : Set (List (α ⊕ Mark)) :=
+  {w | (∃ is, is ≠ [] ∧ w = topWord P is) ∨ ∃ is, is ≠ [] ∧ w = bottomWord P is}
+
+theorem pcpPrefixLanguage_subset (P : List (Domino α)) : pcpPrefixLanguage P ⊆ pcpCode P :=
+  fun _ hw => Or.inr hw
+
+/-- **[JurgensenKonstantinidis1997, proof of Theorem 9.5]** The language `K_U ∪ K_V` of a PCP
+instance is a prefix code exactly when the instance has no solution. -/
+theorem isPrefixFree_pcpPrefixLanguage_iff (P : List (Domino α)) :
+    IsPrefixFree (pcpPrefixLanguage P) ↔ ¬Solvable P := by
+  constructor
+  · intro hpf hP
+    obtain ⟨is, hne, heq⟩ := (solvable_iff_exists_indices P).mp hP
+    have h := hpf (topWord P is) (Or.inl ⟨is, hne, rfl⟩) (bottomWord P is)
+      (Or.inr ⟨is, hne, rfl⟩) ⟨[.inr .hash], by simp [topWord, bottomWord, body, heq]⟩
+    have := congrArg List.length h
+    simp [topWord, bottomWord, body, heq] at this
+  · rintro hP x hx y hy ⟨t, rfl⟩
+    exact eq_of_append_eq_append hP (pcpPrefixLanguage_subset P hx)
+      (pcpPrefixLanguage_subset P hy) (List.append_nil _).symm
+
+/-- A set of words is suffix-free iff the set of their reversals is prefix-free. -/
+theorem isSuffixFree_image_reverse_iff {β : Type*} (L : Set (List β)) :
+    IsSuffixFree (List.reverse '' L) ↔ IsPrefixFree L := by
+  constructor
+  · intro h x hx y hy hxy
+    exact List.reverse_injective (h _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ (by simpa using hxy))
+  · rintro h _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ hxy
+    rw [h x hx y hy (List.reverse_suffix.mp hxy)]
+
+/-- **[JurgensenKonstantinidis1997, proof of Theorem 9.5]** The reversal of `K_U ∪ K_V` is a
+suffix code exactly when the instance has no solution. -/
+theorem isSuffixFree_reverse_pcpPrefixLanguage_iff (P : List (Domino α)) :
+    IsSuffixFree (List.reverse '' pcpPrefixLanguage P) ↔ ¬Solvable P := by
+  rw [isSuffixFree_image_reverse_iff, isPrefixFree_pcpPrefixLanguage_iff]
+
+private theorem not_computablePred_of_iff [Primcodable α] {a b : α} (hab : a ≠ b)
+    {Q : List (Domino α) → Prop} (hQ : ∀ P, Q P ↔ ¬Solvable P) : ¬ComputablePred Q := by
+  intro h
+  have hs : (fun P : List (Domino α) => ¬Q P) = Solvable :=
+    funext fun P => propext <| by rw [hQ, not_not]
+  exact not_computablePred_solvable hab (hs ▸ h.not)
+
+/-- **[JurgensenKonstantinidis1997, Theorem 9.5, prefix codes]** No computable procedure decides,
+from a PCP instance over an alphabet with two distinct letters, whether `K_U ∪ K_V` is a prefix
+code. -/
+theorem not_computablePred_isPrefixFree_pcpPrefixLanguage [Primcodable α] {a b : α}
+    (hab : a ≠ b) :
+    ¬ComputablePred fun P : List (Domino α) => IsPrefixFree (pcpPrefixLanguage P) :=
+  not_computablePred_of_iff hab isPrefixFree_pcpPrefixLanguage_iff
+
+/-- **[JurgensenKonstantinidis1997, Theorem 9.5, suffix codes]** No computable procedure decides,
+from a PCP instance over an alphabet with two distinct letters, whether the reversal of
+`K_U ∪ K_V` is a suffix code. -/
+theorem not_computablePred_isSuffixFree_reverse_pcpPrefixLanguage [Primcodable α] {a b : α}
+    (hab : a ≠ b) :
+    ¬ComputablePred fun P : List (Domino α) =>
+      IsSuffixFree (List.reverse '' pcpPrefixLanguage P) :=
+  not_computablePred_of_iff hab isSuffixFree_reverse_pcpPrefixLanguage_iff
 
 end Cslib.Language.PCPCode

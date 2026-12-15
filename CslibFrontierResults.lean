@@ -282,6 +282,7 @@ import CslibFrontierResults.Entries.DigitalGoodsBoundsCEPE
 import CslibFrontierResults.Entries.KaltofenFactorBound
 import CslibFrontierResults.Entries.ParityPTF
 import CslibFrontierResults.Entries.CountingContainments
+import CslibFrontierResults.Entries.PCPPrefixSuffixUndecidability
 import CslibFrontierResults.Entries.PPSTSpeedup
 import CslibFrontierResults.Entries.NNFDeterministicPartition
 import CslibFrontierResults.Entries.FGLSS
