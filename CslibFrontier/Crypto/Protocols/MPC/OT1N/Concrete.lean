@@ -17,66 +17,83 @@ public import CslibFrontier.Crypto.Protocols.MPC.OT1N
 public import CslibFrontier.Crypto.Protocols.MPC.RabinOT.ToOT
 public import CslibFrontier.Languages.Probabilistic.Rational
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Negligible.Exp
 import CslibFrontier.Crypto.Protocols.MPC.WorldPerturbation
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete Security, Perturbations, and Separations for 1-out-of-$N$ Oblivious Transfer
 
-This module develops resource-indexed `Game.IndistinguishableWithin` bounds, plain-model
-compilations, and tightness/necessity separations for the Brassard–Crépeau–Robert 1-out-of-`(k + 2)`
-OT reduction `bcrOT1NProtocol k M` (`CslibFrontier/Crypto/Protocols/MPC/OT1N.lean`):
+This module develops resource-indexed `Game.IndistinguishableWithin` bounds, Rabin-OT-hybrid
+and setup-averaged plain-model fair-coin DDH-OT compilations, and tightness/necessity separations
+for the Brassard–Crépeau–Robert 1-out-of-`(k + 2)` OT reduction `bcrOT1NProtocol k M`
+(`CslibFrontier/Crypto/Protocols/MPC/OT1N.lean`):
 
-1. **Oracle-world perturbation and statistical `otSpec` compilation (`M` arbitrary):**
+1. **Oracle-world perturbation and statistical `otSpec` compilation (`M` any finite additive
+   abelian group `[AddCommGroup (M n)] [Fintype (M n)]`):**
    * `bcrOT1N_worldPerturbation_indistinguishableWithin`: substituting any world `W n` within
      per-call `CloseTo` statistical distance `δ n` of `otWorld (M n)` yields concrete
      semi-honest advantage at most `(k n + 1) * δ n` against `ot1NFunctionality (k n + 2) (M n)`
      for every static coalition `I`.
    * `bcrOT1NCompose_indistinguishableWithin_of_statistical`: composing `bcrOT1NProtocol` with any
-     statistically `ε n`-secure single-transfer protocol `Sub n` yields advantage at most
-     `(k n + 1) * ε n` over arbitrary `{Resource, Within}`.
-2. **Plain-model Rabin-OT compilation (`M = Bool`):**
-   * `bcrOT1NRabinOTProtocol`, `bcrOT1NRabinOT_indistinguishableWithin`, and
-     `negligible_bcrOT1NRabinOT_advantage`: replacing each `otSpec Bool` call with
-     `crepeauOTProtocol r` compiles 1-out-of-`(k + 2)` bit OT to `3 * r * (k + 1)` Rabin-OT calls
-     in `rabinOTWorld` with advantage at most `(k + 1) * (2 * exp (-r / 6))`, negligible in `r`.
-3. **Plain-model Fair-Coin DDH-OT compilation (`M = Bool`, `noOracleWorld`):**
+     statistically `ε n`-secure single-transfer protocol `Sub n` for coalition `I` yields
+     advantage at most `(k n + 1) * ε n` over arbitrary `{Resource, Within}`.
+2. **Rabin-OT-hybrid instantiation (`M = Bool`, `rabinOTWorld`):**
+   * `bcrOT1NRabinOTProtocol`, `bcrOT1NRabinOTSim`, `oracleRounds_bcrOT1NRabinOTSchedule`,
+     `bcrOT1NRabinOT_indistinguishableWithin`, and `negligible_bcrOT1NRabinOT_advantage`:
+     replacing each `otSpec Bool` call with `crepeauOTProtocol r` compiles 1-out-of-`(k + 2)` bit
+     OT to `3 * r * (k + 1)` Rabin-OT calls in the ideal memoryless Rabin-OT-hybrid model
+     `rabinOTWorld` with advantage at most `(k + 1) * (2 * exp (-r / 6))` (trivial `≥ 2` at
+     `r = 0`), negligible in `r`.
+3. **Setup-averaged plain-model Fair-Coin DDH-OT compilation (`M = Bool`, `noOracleWorld`):**
    * `bcrOT1NDDHProbProtocol` and `bcrOT1NDDHProbSim`: composes `bcrOT1NProtocol k Bool` with
      `bitOTOfGroupOT (F.generator d)` and `F.ddhOTProbProtocol nSec d` down to `noOracleWorld`.
    * `bcrOT1NDDHProb_of_ddhControlWithin`: concrete finite-control transfer from
-     `F.WithinDDHControl` (`εDDH`) to `WithinOT1NDDHControl` with error
-     `bcrOT1NDDHConcreteBound I k εDDH nSec (samplePrepareControlProfile ...)`, matching
+     `F.WithinDDHControl` (`εDDH`) to `WithinOT1NDDHControl` with error upper bound
+     `bcrOT1NDDHConcreteBound I k εDDH nSec (samplePrepareControlProfile ...)`, matching exact
      `0` at `I = ∅` and `I = Finset.univ`, `(k + 1) * (2 / 2 ^ nSec)` at `I = {0}`, and
      `(k + 1) * εDDH + (k + 1) * (14 / 2 ^ nSec)` at `I = {1}`.
    * `bcrOT1NDDHProb_sender_indistinguishableWithin`, `negligible_bcrOT1NDDHProb_sender`, and
      `bcrOT1NDDHProb_trivialCoalition_indistinguishableWithin`: unconditional `{0}` statistical
      and `{∅, Finset.univ}` `0`-error bounds without `DDH`.
    * `bcrOT1NDDHProb_negligible_of_ddh` and `bcrOT1NDDHProb_negligible_of_ddhControlWithin`:
-     asymptotic plain-model security under `F.DDH setup` and negligible finite-control `DDH`.
+     step-level asymptotic `setupSemiHonestAdvantage` bounds for fixed `k` under `F.DDH setup` and
+     negligible finite-control `DDH`.
 4. **Tightness and necessity separations:**
    * `bcrZeroMaskOT1NProtocol` and `not_bcrZeroMaskOT1N_indistinguishableWithin`: dropping the
-     sender's random masks leaks `m 1` on `idx = 0` (`k ≥ 1`, `[Nontrivial M]`), giving advantage
-     `≥ 1 / 2` against every simulator.
+     sender's random masks (`k + 1 ≥ 1` masks, `k + 2` OT rounds, `N = k + 3` messages) leaks
+     `m 1` on `idx = 0` for any `[AddCommGroup M] [Nontrivial M]`, giving advantage `≥ 1 / 2`
+     against every simulator family.
    * `advantage_bcrOT1N_bitOTOfGroupOT_zero_eq_one` and
      `not_bcrOT1N_bitOTOfGroupOT_zero_indistinguishableWithin`: using zero generator `(0 : G)`
-     gives exact advantage `1` against every simulator and coalition.
-   * `otBiasedWorld` and `advantage_bcrOT1N_otBiasedWorld_eq`: an `otWorld Bool` perturbation of
-     exact `CloseTo` distance `δ ∈ [0, 1]` yields exact advantage `δ`, matching the
-     `(k + 1) * δ` perturbation bound tightly at `k = 0`.
+     gives exact advantage `1` against every coalition and every simulator family.
+   * `otBiasedWorld`, `closeTo_otWorld_otBiasedWorld`, `advantage_bcrOT1N_otBiasedWorld_eq`, and
+     `not_bcrOT1N_otBiasedWorld_indistinguishableWithin_of_lt`: an `otWorld Bool` perturbation of
+     upper-bound `CloseTo` distance `Real.toNNReal δ` (`δ : ℚ`, `0 ≤ δ ≤ 1`) yields exact
+     advantage `Real.toNNReal δ`, matching the `(k + 1) * δ` perturbation bound tightly at
+     `k = 0` and providing a `δ` lower bound for all `k` (without claiming tightness of `k + 1`
+     for `k ≥ 1`).
 
 ## Scope and modeling boundaries
 
-* Results in Sections 1, 2, and 4 quantify over unrestricted `noncomputable` `ProbComp`
-  coalition simulators (`bcrOT1NSim`, `crepeauOTSim`). Section 3's computational bounds apply for
-  fixed `k : ℕ` using finite-state step polynomial-time certificates for `bcrOT1NProtocol k Bool`,
-  yielding `WithinOT1NDDHControl` concrete bounds and `setupSemiHonestAdvantage` negligibility.
+* All four sections quantify over unrestricted `noncomputable` `ProbComp` coalition simulators
+  (`bcrOT1NSim`, `crepeauOTSim`, `bcrOT1NDDHProbSim`), with **no** `IsPPTOn` efficiency witness for
+  simulators. Section 4 refutations universally quantify over all `CoalitionSimulator`s /
+  `ℕ → CoalitionSimulator` sequences, which strengthens those separations.
+* Section 3 proves step-level concrete and asymptotic `setupSemiHonestAdvantage` bounds for a
+  **fixed** `k : ℕ`, a deterministic `ComputableInPolyTime` input family `x`, and an arbitrary
+  (not necessarily efficiently samplable) `setup : ℕ → PMF F.Desc` — not uniform
+  `ProtocolFamily.SemiHonestSecure` or `SemiHonestWithin` (tracked under `#1212`, `#5293`, and
+  `#11047`). Existential glue constants `(kGlue, sGlue, c, dGlue)` are independent of
+  `(nSec, B, D)` and round `j` (and by `exists_withinControlProfile_roundEnvToDDHDistinguisher`
+  also of `setup` and `εDDH`), though non-uniform in `k` (via `ComputableInPolyTime.of_finite`),
+  dependent on `(F, k, I, x)`, and quantified after `(setup, εDDH, hDDH)`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.MPC.bcrOT1NRealGame`, `Cslib.Crypto.Protocols.MPC.bcrOT1NIdealGame`
-* `Cslib.Crypto.Protocols.MPC.bcrOT1NComposeRealGame`,
-  `Cslib.Crypto.Protocols.MPC.bcrOT1NComposeIdealGame`
 * `Cslib.Crypto.Protocols.MPC.bcrOT1NRabinOTProtocol`,
   `Cslib.Crypto.Protocols.MPC.bcrOT1NRabinOTSim`
 * `Cslib.Crypto.Protocols.MPC.bcrOT1NInEnc`, `Cslib.Crypto.Protocols.MPC.bcrOT1NCoinsEnc`,
@@ -87,7 +104,7 @@ OT reduction `bcrOT1NProtocol k M` (`CslibFrontier/Crypto/Protocols/MPC/OT1N.lea
   `Cslib.Crypto.Protocols.MPC.WithinOT1NDDHControl`
 * `Cslib.Crypto.Protocols.MPC.bcrZeroMaskOT1NProtocol`,
   `Cslib.Crypto.Protocols.MPC.bcrZeroMaskTestDist`
-* `Cslib.Crypto.Protocols.MPC.bcrZeroGenInput`, `Cslib.Crypto.Protocols.MPC.bcrZeroGenDist`
+* `Cslib.Crypto.Protocols.MPC.bcrZeroGenInput`, `Cslib.Crypto.Protocols.MPC.bcrOutBitDist`
 * `Cslib.Crypto.Protocols.MPC.otBiasedWorld`
 
 ## Main results
@@ -112,12 +129,21 @@ OT reduction `bcrOT1NProtocol k M` (`CslibFrontier/Crypto/Protocols/MPC/OT1N.lea
 
 ## References
 
+Motivating background references for these unregistered composition and concrete-bound steps (not
+primary-source-checked theorem endpoints; `manual/sources.md` records `BrassardCrepeauRobert1987`
+as paywalled/uninspected and the full published `[Goldreich2004]` volume as not independently
+audited):
+
 * [G. Brassard, C. Crépeau, and J.-M. Robert, *All-or-nothing disclosure of
   secrets*][BrassardCrepeauRobert1987], CRYPTO '86, LNCS 263, 1987.
+* [C. Crépeau, *Equivalence Between Two Flavours of Oblivious Transfers*][Crepeau1988], CRYPTO '87,
+  LNCS 293, Springer, 1988, pp. 350–354 (Rabin-OT-to-`otSpec Bool` background for Section 2).
 * [O. Goldreich, *Foundations of Cryptography, Volume 2: Basic Applications*][Goldreich2004],
-  Cambridge University Press, 2004, Sections 7.3 and 7.5.
+  Cambridge University Press, 2004 (semi-honest sequential composition paradigm).
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023],
-  Section 3.11.
+  Section 3.11 (Attack Game 3.3 and Definition 3.4, p. 82, for computational indistinguishability),
+  Attack Game 10.6 / Definition 10.8 (pp. 410–411, for `DDH`), and Section 23.5.7 (for the
+  fair-coin DDH oblivious transfer in `DDHOT.Simulators`).
 -/
 
 public section
@@ -130,29 +156,6 @@ open Turing.MultiTapeTM Probability.ControlTime
 open scoped ENNReal NNReal
 
 /-! ### 1. Oracle-world perturbation and statistical `otSpec` compilation -/
-
-/-- Real joint distinguishing game for `bcrOT1NProtocol (k n) (M n)` in oracle world `W n`. -/
-@[expose] noncomputable def bcrOT1NRealGame (k : ℕ → ℕ) (M : ℕ → Type)
-    [∀ n, AddCommGroup (M n)] [∀ n, Fintype (M n)] (W : (n : ℕ) → MultiOracleWorld (otSpec (M n)))
-    (I : Finset (Fin 2)) (x : (n : ℕ) → (i : Fin 2) → (ot1NSpec (k n + 2) (M n)).Query () i)
-    (D : (n : ℕ) →
-      ((i : I) → PartyView ((ot1NSpec (k n + 2) (M n)).Query ()) (BCRCoins (k n) (M n))
-        (seqBatchOTSchedule (k n + 1) (M n)) i) ×
-      ((i : Fin 2) → (ot1NSpec (k n + 2) (M n)).Answer () i) → ProbComp Bool)
-    (n : ℕ) : Game :=
-  ((bcrOT1NProtocol (k n) (M n)).realJoint (W n) I (x n)).bind fun r => ProbComp.eval (D n r)
-
-/-- Ideal joint distinguishing game for `ot1NFunctionality (k n + 2) (M n)` with `bcrOT1NSim`. -/
-@[expose] noncomputable def bcrOT1NIdealGame (k : ℕ → ℕ) (M : ℕ → Type)
-    [∀ n, AddCommGroup (M n)] [∀ n, Fintype (M n)] (I : Finset (Fin 2))
-    (x : (n : ℕ) → (i : Fin 2) → (ot1NSpec (k n + 2) (M n)).Query () i)
-    (D : (n : ℕ) →
-      ((i : I) → PartyView ((ot1NSpec (k n + 2) (M n)).Query ()) (BCRCoins (k n) (M n))
-        (seqBatchOTSchedule (k n + 1) (M n)) i) ×
-      ((i : Fin 2) → (ot1NSpec (k n + 2) (M n)).Answer () i) → ProbComp Bool)
-    (n : ℕ) : Game :=
-  (ProbComp.eval (idealJoint (ot1NFunctionality (k n + 2) (M n)) I (bcrOT1NSim (k n) (M n) I)
-    (x n))).bind fun r => ProbComp.eval (D n r)
 
 /-- **Oracle-world perturbation bound for `bcrOT1NProtocol`**: any world `W n` within `δ n`
 statistical distance per OT call induces semi-honest advantage at most `(k n + 1) * δ n`. -/
@@ -167,10 +170,15 @@ theorem bcrOT1N_worldPerturbation_indistinguishableWithin {Resource : Type*} (k 
         ((i : I) → PartyView ((ot1NSpec (k n + 2) (M n)).Query ()) (BCRCoins (k n) (M n))
           (seqBatchOTSchedule (k n + 1) (M n)) i) ×
         ((i : Fin 2) → (ot1NSpec (k n + 2) (M n)).Answer () i) → ProbComp Bool) → Prop) :
-    Game.IndistinguishableWithin (bcrOT1NIdealGame k M I x) (bcrOT1NRealGame k M W I x)
+    Game.IndistinguishableWithin
+      (composeOuterIdealGame (fun n => ot1NFunctionality (k n + 2) (M n)) (fun _ => I)
+        (fun n => bcrOT1NSim (k n) (M n) I) x)
+      (composeOuterRealGame (fun n => bcrOT1NProtocol (k n) (M n)) W (fun _ => I) x)
       Within (fun n _ => ((k n + 1 : ℕ) : ℝ≥0) * δ n) := by
   intro n _ D _
-  rw [bcrOT1NIdealGame, bcrOT1NRealGame, ← ProbComp.eval_bind]
+  rw [composeOuterIdealGame, composeOuterRealGame]
+  change semiHonestAdvantage (bcrOT1NProtocol (k n) (M n)) (W n)
+    (ot1NFunctionality (k n + 2) (M n)) I (bcrOT1NSim (k n) (M n) I) (x n) (D n) ≤ _
   have h0 : semiHonestAdvantage (bcrOT1NProtocol (k n) (M n)) (otWorld (M n))
       (ot1NFunctionality (k n + 2) (M n)) I (bcrOT1NSim (k n) (M n) I) (x n) (D n) = 0 :=
     (perfectSemiHonestPrivate_bcrOT1N (k n) (M n)).semiHonestAdvantage_eq_zero I (x n) (D n)
@@ -180,44 +188,8 @@ theorem bcrOT1N_worldPerturbation_indistinguishableWithin {Resource : Type*} (k 
   rw [h0, zero_add, oracleRounds_seqBatchOTSchedule] at hle
   exact hle
 
-/-- Real joint distinguishing game for `(bcrOT1NProtocol (k n) (M n)).compose fun _ => Sub n`. -/
-@[expose] noncomputable def bcrOT1NComposeRealGame {spec₂ : ℕ → MultiOracleSpec}
-    {sc₂ : (n : ℕ) → Schedule 2 (spec₂ n)} {Coins₂ : (n : ℕ) → Fin 2 → Type}
-    (k : ℕ → ℕ) (M : ℕ → Type) [∀ n, AddCommGroup (M n)] [∀ n, Fintype (M n)]
-    (W₂ : (n : ℕ) → MultiOracleWorld (spec₂ n))
-    (Sub : (n : ℕ) → Protocol 2 (spec₂ n) (sc₂ n) (OTIn (M n)) (Coins₂ n) (OTOut (M n)))
-    (I : Finset (Fin 2)) (x : (n : ℕ) → (i : Fin 2) → (ot1NSpec (k n + 2) (M n)).Query () i)
-    (D : (n : ℕ) →
-      ((i : I) → PartyView ((ot1NSpec (k n + 2) (M n)).Query ())
-        (Schedule.ComposedCoins (fun _ => Coins₂ n) (BCRCoins (k n) (M n))
-          (seqBatchOTSchedule (k n + 1) (M n)))
-        (Schedule.compose (fun _ => sc₂ n) (seqBatchOTSchedule (k n + 1) (M n))) i) ×
-      ((i : Fin 2) → (ot1NSpec (k n + 2) (M n)).Answer () i) → ProbComp Bool)
-    (n : ℕ) : Game :=
-  (((bcrOT1NProtocol (k n) (M n)).compose fun _ => Sub n).realJoint (W₂ n) I (x n)).bind fun r =>
-    ProbComp.eval (D n r)
-
-/-- Ideal joint distinguishing game for `(bcrOT1NProtocol (k n) (M n)).compose fun _ => Sub n`
-with `composeSim`. -/
-@[expose] noncomputable def bcrOT1NComposeIdealGame {spec₂ : ℕ → MultiOracleSpec}
-    {sc₂ : (n : ℕ) → Schedule 2 (spec₂ n)} {Coins₂ : (n : ℕ) → Fin 2 → Type}
-    (k : ℕ → ℕ) (M : ℕ → Type) [∀ n, AddCommGroup (M n)] [∀ n, Fintype (M n)]
-    (S₂ : (n : ℕ) → (J : Finset (Fin 2)) →
-      CoalitionSimulator (sc₂ n) (OTIn (M n)) (Coins₂ n) (OTOut (M n)) J)
-    (I : Finset (Fin 2)) (x : (n : ℕ) → (i : Fin 2) → (ot1NSpec (k n + 2) (M n)).Query () i)
-    (D : (n : ℕ) →
-      ((i : I) → PartyView ((ot1NSpec (k n + 2) (M n)).Query ())
-        (Schedule.ComposedCoins (fun _ => Coins₂ n) (BCRCoins (k n) (M n))
-          (seqBatchOTSchedule (k n + 1) (M n)))
-        (Schedule.compose (fun _ => sc₂ n) (seqBatchOTSchedule (k n + 1) (M n))) i) ×
-      ((i : Fin 2) → (ot1NSpec (k n + 2) (M n)).Answer () i) → ProbComp Bool)
-    (n : ℕ) : Game :=
-  (ProbComp.eval (idealJoint (ot1NFunctionality (k n + 2) (M n)) I
-    (composeSim (bcrOT1NProtocol (k n) (M n)) (bcrOT1NSim (k n) (M n) I) (fun _ => S₂ n))
-    (x n))).bind fun r => ProbComp.eval (D n r)
-
 /-- **Statistical single-transfer substitution for `bcrOT1NProtocol`**: when every test against
-`Sub n` has semi-honest advantage at most `ε n`, substituting `Sub n` yields
+`Sub n` for coalition `I` has semi-honest advantage at most `ε n`, substituting `Sub n` yields
 `Game.IndistinguishableWithin` advantage at most `(k n + 1) * ε n`. -/
 theorem bcrOT1NCompose_indistinguishableWithin_of_statistical {Resource : Type*}
     {spec₂ : ℕ → MultiOracleSpec} {sc₂ : (n : ℕ) → Schedule 2 (spec₂ n)}
@@ -228,8 +200,8 @@ theorem bcrOT1NCompose_indistinguishableWithin_of_statistical {Resource : Type*}
       CoalitionSimulator (sc₂ n) (OTIn (M n)) (Coins₂ n) (OTOut (M n)) J)
     (I : Finset (Fin 2)) (x : (n : ℕ) → (i : Fin 2) → (ot1NSpec (k n + 2) (M n)).Query () i)
     (ε : ℕ → ℝ≥0)
-    (hε : ∀ n J q d,
-      semiHonestAdvantage (Sub n) (W₂ n) (otFunctionality (M n)) J (S₂ n J) q d ≤ ε n)
+    (hε : ∀ n q d,
+      semiHonestAdvantage (Sub n) (W₂ n) (otFunctionality (M n)) I (S₂ n I) q d ≤ ε n)
     (Within : ℕ → Resource →
       ((n : ℕ) →
         ((i : I) → PartyView ((ot1NSpec (k n + 2) (M n)).Query ())
@@ -237,21 +209,42 @@ theorem bcrOT1NCompose_indistinguishableWithin_of_statistical {Resource : Type*}
             (seqBatchOTSchedule (k n + 1) (M n)))
           (Schedule.compose (fun _ => sc₂ n) (seqBatchOTSchedule (k n + 1) (M n))) i) ×
         ((i : Fin 2) → (ot1NSpec (k n + 2) (M n)).Answer () i) → ProbComp Bool) → Prop) :
-    Game.IndistinguishableWithin (bcrOT1NComposeIdealGame k M S₂ I x)
-      (bcrOT1NComposeRealGame k M W₂ Sub I x) Within (fun n _ => ((k n + 1 : ℕ) : ℝ≥0) * ε n) := by
+    Game.IndistinguishableWithin
+      (composeIdealGame (fun n => bcrOT1NProtocol (k n) (M n))
+        (fun n => ot1NFunctionality (k n + 2) (M n)) (fun _ => I)
+        (fun n => bcrOT1NSim (k n) (M n)) (fun n _ => S₂ n) x)
+      (composeRealGame (fun n => bcrOT1NProtocol (k n) (M n)) W₂ (fun n _ => Sub n)
+        (fun _ => I) x)
+      Within (fun n _ => ((k n + 1 : ℕ) : ℝ≥0) * ε n) := by
   intro n _ D _
-  rw [bcrOT1NComposeIdealGame, bcrOT1NComposeRealGame, ← ProbComp.eval_bind]
-  have hle := semiHonestAdvantage_compose_le_add_mul (bcrOT1NProtocol (k n) (M n)) (otWorld (M n))
-    (W₂ n) (ot1NFunctionality (k n + 2) (M n)) I (bcrOT1NSim (k n) (M n) I) (fun _ => Sub n)
-    (fun _ => S₂ n) (ε n) (fun _ J q d => hε n J q d) (x n) (D n)
+  rw [composeIdealGame, composeRealGame]
+  change semiHonestAdvantage ((bcrOT1NProtocol (k n) (M n)).compose fun _ => Sub n) (W₂ n)
+    (ot1NFunctionality (k n + 2) (M n)) I
+    (composeSim (bcrOT1NProtocol (k n) (M n)) (bcrOT1NSim (k n) (M n) I) fun _ => S₂ n)
+    (x n) (D n) ≤ _
+  have hle := semiHonestAdvantage_compose_le_replacementBound (bcrOT1NProtocol (k n) (M n))
+    (otWorld (M n)) (W₂ n) (ot1NFunctionality (k n + 2) (M n)) I (bcrOT1NSim (k n) (M n) I)
+    (fun _ => Sub n) (fun _ => S₂ n) (x n) (D n)
   have h0 : semiHonestAdvantage (bcrOT1NProtocol (k n) (M n)) (otWorld (M n))
       (ot1NFunctionality (k n + 2) (M n)) I (bcrOT1NSim (k n) (M n) I) (x n)
       (composeDistinguisher (bcrOT1NProtocol (k n) (M n)) (fun _ => S₂ n) I (x n) (D n)) = 0 :=
     (perfectSemiHonestPrivate_bcrOT1N (k n) (M n)).semiHonestAdvantage_eq_zero I (x n) _
-  rw [h0, zero_add, oracleRounds_seqBatchOTSchedule] at hle
-  exact hle
+  rw [h0, ENNReal.coe_zero, zero_add] at hle
+  have hrep :
+      (∑' c₁, ProbComp.eval (OracleComp.pi (bcrOT1NProtocol (k n) (M n)).sampleCoins) c₁ *
+        replacementBound (otWorld (M n)) (W₂ n) (fun _ => Sub n) (fun _ => S₂ n) I
+          (bcrOT1NProtocol (k n) (M n)).steps (fun i => (x n i, c₁ i))
+          (fun res => D n (fun i : I =>
+            ⟨x n i.val, (c₁ i.val, (res.1 i).1), (res.1 i).2⟩, res.2))) ≤
+      ((k n + 1 : ℕ) : ℝ≥0∞) * (ε n : ℝ≥0∞) :=
+    PMF.tsum_mul_le_of_forall_le _ fun c₁ =>
+      replacementBound_seqOTSteps_le (W₂ n) (Sub n) (S₂ n) I (ε n : ℝ≥0∞)
+        (fun q d => ENNReal.coe_le_coe.mpr (hε n q d)) (k n + 1) bcrQuery bcrOutput
+        (fun i => (x n i, c₁ i)) _
+  exact ENNReal.coe_le_coe.mp
+    (hle.trans (by simpa [ENNReal.coe_mul, ENNReal.coe_natCast] using hrep))
 
-/-! ### 2. Plain-model Rabin-OT instantiation (`M = Bool`) -/
+/-! ### 2. Rabin-OT-hybrid instantiation (`M = Bool`, `rabinOTWorld`) -/
 
 /-- 1-out-of-`(k + 2)` bit OT compiled to `rabinOTWorld` via `crepeauOTProtocol r`. -/
 @[expose] noncomputable def bcrOT1NRabinOTProtocol (k r : ℕ) :=
@@ -269,8 +262,9 @@ theorem bcrOT1NCompose_indistinguishableWithin_of_statistical {Resource : Type*}
       (fun _ => oracleRounds_crepeauOTSchedule r),
     oracleRounds_seqBatchOTSchedule]
 
-/-- Concrete statistical `Game.IndistinguishableWithin` bound for `bcrOT1NRabinOTProtocol` in
-`rabinOTWorld`: `(k n + 1) * (2 * exp (-r n / 6))` over arbitrary `{Resource, Within}`. -/
+/-- Concrete statistical `Game.IndistinguishableWithin` bound for `bcrOT1NRabinOTProtocol` in the
+ideal Rabin-OT-hybrid model `rabinOTWorld`: `(k n + 1) * (2 * exp (-r n / 6))` over arbitrary
+`{Resource, Within}` (at `r n = 0` the bound is `≥ 2` and holds trivially). -/
 theorem bcrOT1NRabinOT_indistinguishableWithin {Resource : Type*} (k r : ℕ → ℕ)
     (I : Finset (Fin 2))
     (x : (n : ℕ) → (i : Fin 2) → (ot1NSpec (k n + 2) Bool).Query () i)
@@ -283,22 +277,23 @@ theorem bcrOT1NRabinOT_indistinguishableWithin {Resource : Type*} (k r : ℕ →
             (seqBatchOTSchedule (k n + 1) Bool)) i) ×
         ((i : Fin 2) → (ot1NSpec (k n + 2) Bool).Answer () i) → ProbComp Bool) → Prop) :
     Game.IndistinguishableWithin
-      (bcrOT1NComposeIdealGame k (fun _ => Bool) (fun n => crepeauOTSim (r n)) I x)
-      (bcrOT1NComposeRealGame k (fun _ => Bool) (fun _ => rabinOTWorld)
-        (fun n => crepeauOTProtocol (r n)) I x)
+      (composeOuterIdealGame (fun n => ot1NFunctionality (k n + 2) Bool) (fun _ => I)
+        (fun n => bcrOT1NRabinOTSim (k n) (r n) I) x)
+      (composeOuterRealGame (fun n => bcrOT1NRabinOTProtocol (k n) (r n))
+        (fun _ => rabinOTWorld) (fun _ => I) x)
       Within
       (fun n _ => ((k n + 1 : ℕ) : ℝ≥0) * Real.toNNReal (2 * Real.exp (-(r n : ℝ) / 6))) := by
   refine bcrOT1NCompose_indistinguishableWithin_of_statistical k (fun _ => Bool)
     (fun _ => rabinOTWorld) (fun n => crepeauOTProtocol (r n)) (fun n => crepeauOTSim (r n)) I x
-    (fun n => Real.toNNReal (2 * Real.exp (-(r n : ℝ) / 6))) (fun n J q d => ?_) Within
+    (fun n => Real.toNNReal (2 * Real.exp (-(r n : ℝ) / 6))) (fun n q d => ?_) Within
   exact NNReal.coe_le_coe.mp <|
-    (semiHonestAdvantage_crepeauOT_le (r n) J q d).trans_eq
+    (semiHonestAdvantage_crepeauOT_le (r n) I q d).trans_eq
       (Real.coe_toNNReal _ (by positivity)).symm
 
 /-- Asymptotic statistical negligibility in `r` for `bcrOT1NRabinOTProtocol k r` in `rabinOTWorld`,
-for fixed `k` and arbitrary distinguisher family `D`. -/
+for fixed `k` and arbitrary input and distinguisher families `x` and `D`. -/
 theorem negligible_bcrOT1NRabinOT_advantage (k : ℕ) (I : Finset (Fin 2))
-    (x : (i : Fin 2) → (ot1NSpec (k + 2) Bool).Query () i)
+    (x : ℕ → (i : Fin 2) → (ot1NSpec (k + 2) Bool).Query () i)
     (D : (r : ℕ) →
       ((i : I) → PartyView ((ot1NSpec (k + 2) Bool).Query ())
         (Schedule.ComposedCoins (fun _ => CrepeauCoins r) (BCRCoins k Bool)
@@ -307,49 +302,42 @@ theorem negligible_bcrOT1NRabinOT_advantage (k : ℕ) (I : Finset (Fin 2))
       ((i : Fin 2) → (ot1NSpec (k + 2) Bool).Answer () i) → ProbComp Bool) :
     Negligible fun r =>
       semiHonestAdvantage (bcrOT1NRabinOTProtocol k r) rabinOTWorld (ot1NFunctionality (k + 2) Bool)
-        I (bcrOT1NRabinOTSim k r I) x (D r) := by
+        I (bcrOT1NRabinOTSim k r I) (x r) (D r) := by
   have hle : ∀ r,
       semiHonestAdvantage (bcrOT1NRabinOTProtocol k r) rabinOTWorld
-        (ot1NFunctionality (k + 2) Bool) I (bcrOT1NRabinOTSim k r I) x (D r) ≤
-      ((k + 1 : ℕ) : ℝ≥0) * Real.toNNReal (2 * Real.exp (-(r : ℝ) / 6)) := by
-    intro r
-    have hg := bcrOT1NRabinOT_indistinguishableWithin (fun _ => k) (fun m => m) I (fun _ => x)
+        (ot1NFunctionality (k + 2) Bool) I (bcrOT1NRabinOTSim k r I) (x r) (D r) ≤
+      Real.toNNReal ((2 * ((k + 1 : ℕ) : ℝ)) * Real.exp (-(r : ℝ) / 6)) := fun r => by
+    have hg := bcrOT1NRabinOT_indistinguishableWithin (fun _ => k) (fun m => m) I x
       (fun _ (_ : Unit) _ => True) r () D trivial
-    rwa [bcrOT1NComposeIdealGame, bcrOT1NComposeRealGame, ← ProbComp.eval_bind] at hg
-  have hgeo : Negligible fun r : ℕ => (Real.toNNReal (Real.exp (-1 / 6))) ^ r :=
-    negligible_geometric (Real.toNNReal_lt_one.mpr (Real.exp_lt_one_iff.mpr (by norm_num)))
-  have hle' : ∀ r,
-      semiHonestAdvantage (bcrOT1NRabinOTProtocol k r) rabinOTWorld
-        (ot1NFunctionality (k + 2) Bool) I (bcrOT1NRabinOTSim k r I) x (D r) ≤
-      (2 * ((k + 1 : ℕ) : ℝ≥0)) * (Real.toNNReal (Real.exp (-1 / 6))) ^ r := fun r => by
-    refine (hle r).trans_eq ?_
-    rw [← NNReal.coe_inj]
-    push_cast
-    rw [Real.coe_toNNReal _ (by positivity), Real.coe_toNNReal _ (Real.exp_pos _).le]
-    have hr : Real.exp (-(r : ℝ) / 6) = Real.exp (-1 / 6) ^ r := by
-      rw [← Real.exp_natCast_mul]
-      ring_nf
-    rw [hr]
+    dsimp only [composeOuterIdealGame, composeOuterRealGame] at hg
+    change semiHonestAdvantage _ _ _ _ _ _ _ ≤ _ at hg
+    refine hg.trans_eq ?_
+    rw [← NNReal.coe_inj, NNReal.coe_mul, NNReal.coe_natCast,
+      Real.coe_toNNReal _ (by positivity), Real.coe_toNNReal _ (by positivity)]
     ring
-  negligible using hle'
+  have hbound : Negligible fun r : ℕ =>
+      Real.toNNReal ((2 * ((k + 1 : ℕ) : ℝ)) * Real.exp (-(r : ℝ) / 6)) :=
+    negligible_toNNReal_mul_exp_neg_div _ (by norm_num : (0 : ℝ) < 6)
+  negligible using hle
 
 /-! ### 3. Plain-model Fair-Coin DDH-OT compilation (`M = Bool`, `noOracleWorld`) -/
 
-/-- Canonical word encodings for inputs of `bcrOT1NProtocol k Bool`: `Fin (k + 2) → Bool` at sender
-party `0` and `Fin (k + 2)` at receiver party `1`. -/
+/-- Canonical word encodings for inputs of `bcrOT1NProtocol k Bool`: raw unframed
+`encBitString (k + 2)` (`k + 2` bits) at sender party `0` and unary `encFinEnum (Fin (k + 2))`
+(`encUnary idx.val`) at receiver party `1`. -/
 @[expose] def bcrOT1NInEnc (k : ℕ) :
     (i : Fin 2) → (ot1NSpec (k + 2) Bool).Query () i ↪ List Bool :=
   Fin.cases (motive := fun i => (ot1NSpec (k + 2) Bool).Query () i ↪ List Bool)
-    (encFinFn (k + 2) encBool) (fun _ => encFinEnum (Fin (k + 2)))
+    (encBitString (k + 2)) (fun _ => encFinEnum (Fin (k + 2)))
 
-/-- Canonical word encodings for private coins of `bcrOT1NProtocol k Bool`: `Fin k → Bool` at
-sender party `0` and `Unit` at receiver party `1`. -/
+/-- Canonical word encodings for private coins of `bcrOT1NProtocol k Bool`: raw unframed
+`encBitString k` (`k` bits) at sender party `0` and `encUnit` at receiver party `1`. -/
 @[expose] def bcrOT1NCoinsEnc (k : ℕ) : (i : Fin 2) → BCRCoins k Bool i ↪ List Bool :=
   Fin.cases (motive := fun i => BCRCoins k Bool i ↪ List Bool)
-    (encFinFn k encBool) (fun _ => encUnit)
+    (encBitString k) (fun _ => encUnit)
 
-/-- Canonical word encodings for outputs of `bcrOT1NProtocol k Bool`: `Unit` at party `0` and
-`Bool` at party `1`. -/
+/-- Canonical word encodings for outputs of `bcrOT1NProtocol k Bool`: `encUnit` at sender party `0`
+and `encBool` at receiver party `1`. -/
 @[expose] def bcrOT1NOutEnc (k : ℕ) :
     (i : Fin 2) → (ot1NSpec (k + 2) Bool).Answer () i ↪ List Bool :=
   Fin.cases (motive := fun i => (ot1NSpec (k + 2) Bool).Answer () i ↪ List Bool)
@@ -364,13 +352,7 @@ sender party `0` and `Unit` at receiver party `1`. -/
 private theorem isPPTOn_bcrSampleCoins (k : ℕ) (i : Fin 2) :
     IsPPTOn encUnit (bcrOT1NCoinsEnc k i) (fun _ => (bcrOT1NProtocol k Bool).sampleCoins i) := by
   fin_cases i
-  · have hk : IsPPTOn encUnit (encBitString k) (fun _ : Unit => ProbComp.uniform (BitString k)) :=
-      isPPTOn_iff_encoded.mpr (ComputableInPolyTime.const k).uniformBitString
-    refine (hk.map (ComputableInPolyTime.of_finite (encIn := encBitString k)
-      (encOut := bcrOT1NCoinsEnc k 0) (fun f : BitString k => (f : BCRCoins k Bool 0)))).congr
-      fun _ => ?_
-    dsimp only [bcrOT1NProtocol, bcrSampleCoins]
-    exact (ProbComp.eval_map _ _).trans (PMF.map_id _)
+  · exact isPPTOn_iff_encoded.mpr (ComputableInPolyTime.const k).uniformBitString
   · change IsPPTOn encUnit encUnit (fun _ : Unit => pure ())
     realize_ppt
 
@@ -420,7 +402,8 @@ private theorem otBoolStepsPolyTime_seqOTSteps {Out : Fin 2 → Type} (k : ℕ)
       fun _ => bitOTOfGroupOTSim (F.generator d))
     fun _ => F.ddhOTProbSimAll nSec d
 
-/-- Exact coalition-dependent concrete error surface for `bcrOT1NDDHProbProtocol`. -/
+/-- Coalition-dependent concrete error upper-bound surface for `bcrOT1NDDHProbProtocol` (exact `0`
+at `∅` and `Finset.univ`, upper bound otherwise). -/
 @[expose] noncomputable def bcrOT1NDDHConcreteBound (I : Finset (Fin 2)) (k : ℕ)
     (εDDH : ℕ → ControlProfile → ℝ≥0) (nSec : ℕ) (B : ControlProfile) : ℝ≥0 :=
   if I = {1} then
@@ -430,21 +413,18 @@ private theorem otBoolStepsPolyTime_seqOTSteps {Out : Fin 2 → Type} (k : ℕ)
   else
     0
 
-/-- `seqBatchOTSchedule k M` preserves party slots in every oracle round. -/
-theorem allReflOracleRounds_seqBatchOTSchedule (k : ℕ) (M : Type) :
+private theorem allReflOracleRounds_seqBatchOTSchedule (k : ℕ) (M : Type) :
     AllReflOracleRounds (seqBatchOTSchedule k M) :=
   allReflOracleRounds_replicate_refl (spec := otSpec M) k () (Function.Embedding.refl (Fin 2))
     fun _ => rfl
 
-/-- Receiver-corrupted OT rounds of `seqBatchOTSchedule k Bool` against `{1}` have count `k`. -/
-@[simp] theorem receiverOracleRounds_seqBatchOTSchedule_one (k : ℕ) :
+@[simp] private theorem receiverOracleRounds_seqBatchOTSchedule_one (k : ℕ) :
     (receiverOracleRounds ({1} : Finset (Fin 2)) (seqBatchOTSchedule k Bool)).card = k := by
   have h := receiverOracleRounds_of_allReflOracleRounds
     (allReflOracleRounds_seqBatchOTSchedule k Bool) ({1} : Finset (Fin 2))
   simp [h, oracleRounds_seqBatchOTSchedule]
 
-/-- Sender-corrupted OT rounds of `seqBatchOTSchedule k Bool` against `{1}` equal `∅`. -/
-@[simp] theorem senderOracleRounds_seqBatchOTSchedule_one (k : ℕ) :
+@[simp] private theorem senderOracleRounds_seqBatchOTSchedule_one (k : ℕ) :
     senderOracleRounds ({1} : Finset (Fin 2)) (seqBatchOTSchedule k Bool) = ∅ := by
   ext j
   simp only [senderOracleRounds, Finset.mem_filter, Finset.mem_range, Finset.notMem_empty,
@@ -454,28 +434,6 @@ theorem allReflOracleRounds_seqBatchOTSchedule (k : ℕ) (M : Type) :
     ({1} : Finset (Fin 2)) j]
   simp only [hj, ↓reduceIte]
   decide
-
-/-- Receiver-corrupted OT rounds of `seqBatchOTSchedule k Bool` against `{0}` equal `∅`. -/
-@[simp] theorem receiverOracleRounds_seqBatchOTSchedule_zero (k : ℕ) :
-    receiverOracleRounds ({0} : Finset (Fin 2)) (seqBatchOTSchedule k Bool) = ∅ := by
-  rw [receiverOracleRounds_of_allReflOracleRounds (allReflOracleRounds_seqBatchOTSchedule k Bool)
-    ({0} : Finset (Fin 2))]
-  have hne : ({0} : Finset (Fin 2)) ≠ {1} := by decide
-  simp [hne]
-
-/-- Sender-corrupted OT rounds of `seqBatchOTSchedule k Bool` against `{0}` have count `k`. -/
-@[simp] theorem senderOracleRounds_seqBatchOTSchedule_zero (k : ℕ) :
-    (senderOracleRounds ({0} : Finset (Fin 2)) (seqBatchOTSchedule k Bool)).card = k := by
-  have heq : senderOracleRounds ({0} : Finset (Fin 2)) (seqBatchOTSchedule k Bool) =
-      Finset.range k := by
-    ext j
-    simp only [senderOracleRounds, Finset.mem_filter, Finset.mem_range,
-      oracleRounds_seqBatchOTSchedule, and_iff_left_iff_imp]
-    intro hj
-    rw [nthOracleSubCoalition_of_allReflOracleRounds (allReflOracleRounds_seqBatchOTSchedule k Bool)
-      ({0} : Finset (Fin 2)) j]
-    simp [oracleRounds_seqBatchOTSchedule, hj]
-  rw [heq, Finset.card_range]
 
 /-- Finite-control adversary predicate for `bcrOT1NDDHProbProtocol` (`WithinGMWControl`). -/
 abbrev WithinOT1NDDHControl (F : PrimeOrderGroupFamily) (k : ℕ) (I : Finset (Fin 2)) :=
@@ -491,6 +449,38 @@ private theorem bcrOT1N_bitOT_ideal_eq_real (F : PrimeOrderGroupFamily) (k : ℕ
         (otWorld (F.Carrier d)) I x :=
   (perfectSemiHonestPrivate_bcrOT1N k Bool).compose
     (fun _ => perfectSemiHonestPrivate_bitOTOfGroupOT (F.generator_ne_zero d)) I x
+
+private theorem bcrOT1NDDHProb_nonReceiver_le (F : PrimeOrderGroupFamily)
+    (setup : ℕ → PMF F.Desc) (nSec k : ℕ) {I : Finset (Fin 2)} (h1 : I ≠ {1})
+    (x : ℕ → F.Desc → (i : Fin 2) → (ot1NSpec (k + 2) Bool).Query () i)
+    (D : ℕ → (d : F.Desc) →
+      ((i : I) → PartyView ((ot1NSpec (k + 2) Bool).Query ())
+        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+          (Schedule.ComposedCoins (fun _ _ => Unit) (BCRCoins k Bool)
+            (seqBatchOTSchedule (k + 1) Bool))
+          (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d))
+            (seqBatchOTSchedule (k + 1) Bool)))
+        (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
+          (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d))
+            (seqBatchOTSchedule (k + 1) Bool))) i) ×
+      ((i : Fin 2) → (ot1NSpec (k + 2) Bool).Answer () i) → ProbComp Bool) :
+    setupSemiHonestAdvantage (setup nSec) (fun d => bcrOT1NDDHProbProtocol F nSec d k)
+      (fun _ => noOracleWorld) (fun _ => ot1NFunctionality (k + 2) Bool) I
+      (fun d => bcrOT1NDDHProbSim F nSec d k I) (x nSec) (D nSec) ≤
+      if I = {0} then ((k + 1 : ℕ) : ℝ≥0) * (2 / 2 ^ nSec) else 0 := by
+  have hbound := advantage_bind_compose_ddhOTProb_refl_le F setup nSec (k + 1)
+    (fun d => (bcrOT1NProtocol k Bool).compose fun _ => bitOTOfGroupOT (F.generator d))
+    (fun _ => ot1NFunctionality (k + 2) Bool) I
+    (fun d => composeSim (bcrOT1NProtocol k Bool) (bcrOT1NSim k Bool I)
+      fun _ => bitOTOfGroupOTSim (F.generator d))
+    x (fun d _ => bcrOT1N_bitOT_ideal_eq_real F k I d (x nSec d))
+    (fun d => by
+      rw [Schedule.oracleRounds_compose_const _ _ 1 fun _ => oracleRounds_seqBatchOTSchedule 1 _,
+        oracleRounds_seqBatchOTSchedule, one_mul])
+    (fun d => allReflOracleRounds_compose (allReflOracleRounds_seqBatchOTSchedule (k + 1) Bool)
+      fun _ => allReflOracleRounds_seqBatchOTSchedule 1 (F.Carrier d)) D
+  simp only [h1, ↓reduceIte] at hbound
+  exact hbound
 
 /-- **Finite-control concrete DDH transfer for `bcrOT1NDDHProbProtocol`**: lifts any
 `WithinDDHControl F` bound `εDDH` to `WithinOT1NDDHControl F k I` across all four coalitions
@@ -528,22 +518,11 @@ theorem bcrOT1NDDHProb_of_ddhControlWithin {F : PrimeOrderGroupFamily} {setup : 
     simpa [bcrOT1NDDHConcreteBound, bcrOT1NDDHProbProtocol, bcrOT1NDDHProbSim,
       receiverOracleRounds_seqBatchOTSchedule_one, senderOracleRounds_seqBatchOTSchedule_one,
       mul_div_assoc] using hbase nSec B D hD
-  · have hbound := advantage_bind_compose_ddhOTProb_refl_le F setup nSec (k + 1)
-      (fun d => (bcrOT1NProtocol k Bool).compose fun _ => bitOTOfGroupOT (F.generator d))
-      (fun _ => ot1NFunctionality (k + 2) Bool) I
-      (fun d => composeSim (bcrOT1NProtocol k Bool) (bcrOT1NSim k Bool I)
-        fun _ => bitOTOfGroupOTSim (F.generator d))
-      x (fun d _ => bcrOT1N_bitOT_ideal_eq_real F k I d (x nSec d))
-      (fun d => by
-        rw [Schedule.oracleRounds_compose_const _ _ 1 fun _ => oracleRounds_seqBatchOTSchedule 1 _,
-          oracleRounds_seqBatchOTSchedule, one_mul])
-      (fun d => allReflOracleRounds_compose (allReflOracleRounds_seqBatchOTSchedule (k + 1) Bool)
-        fun _ => allReflOracleRounds_seqBatchOTSchedule 1 (F.Carrier d)) D
-    simp only [h1, ↓reduceIte] at hbound
-    change setupSemiHonestAdvantage (setup nSec) (fun d => bcrOT1NDDHProbProtocol F nSec d k)
+  · change setupSemiHonestAdvantage (setup nSec) (fun d => bcrOT1NDDHProbProtocol F nSec d k)
       (fun _ => noOracleWorld) (fun _ => ot1NFunctionality (k + 2) Bool) I
       (fun d => bcrOT1NDDHProbSim F nSec d k I) (x nSec) (D nSec) ≤ _
-    simpa [bcrOT1NDDHConcreteBound, bcrOT1NDDHProbProtocol, bcrOT1NDDHProbSim, h1] using hbound
+    simpa [bcrOT1NDDHConcreteBound, h1] using bcrOT1NDDHProb_nonReceiver_le F setup nSec k h1 x
+      D
 
 /-- **Unconditional corrupted-sender statistical security (`{0}`)** for
 `bcrOT1NDDHProbProtocol`: advantage at most `(k + 1) * (2 / 2 ^ nSec)` against arbitrary
@@ -568,22 +547,8 @@ theorem bcrOT1NDDHProb_sender_indistinguishableWithin {Resource : Type*}
         (fun _ => ot1NFunctionality (k + 2) Bool) x)
       (gmwSetupRealGame setup (fun nSec d => bcrOT1NDDHProbProtocol F nSec d k)
         (fun _ => noOracleWorld) {0} x)
-      Within (fun nSec _ => ((k + 1 : ℕ) : ℝ≥0) * (2 / 2 ^ nSec)) := by
-  intro nSec _ D _
-  have hbound := advantage_bind_compose_ddhOTProb_refl_le F setup nSec (k + 1)
-    (fun d => (bcrOT1NProtocol k Bool).compose fun _ => bitOTOfGroupOT (F.generator d))
-    (fun _ => ot1NFunctionality (k + 2) Bool) {0}
-    (fun d => composeSim (bcrOT1NProtocol k Bool) (bcrOT1NSim k Bool {0})
-      fun _ => bitOTOfGroupOTSim (F.generator d))
-    x (fun d _ => bcrOT1N_bitOT_ideal_eq_real F k {0} d (x nSec d))
-    (fun d => by
-      rw [Schedule.oracleRounds_compose_const _ _ 1 fun _ => oracleRounds_seqBatchOTSchedule 1 _,
-        oracleRounds_seqBatchOTSchedule, one_mul])
-    (fun d => allReflOracleRounds_compose (allReflOracleRounds_seqBatchOTSchedule (k + 1) Bool)
-      fun _ => allReflOracleRounds_seqBatchOTSchedule 1 (F.Carrier d)) D
-  have hne : ({0} : Finset (Fin 2)) ≠ {1} := by decide
-  simp only [hne, ↓reduceIte] at hbound
-  exact hbound
+      Within (fun nSec _ => ((k + 1 : ℕ) : ℝ≥0) * (2 / 2 ^ nSec)) := fun nSec _ D _ =>
+  (bcrOT1NDDHProb_nonReceiver_le F setup nSec k (by decide) x D).trans_eq (by simp)
 
 /-- Asymptotic `{0}` statistical negligibility of `bcrOT1NDDHProbProtocol` in `nSec`. -/
 theorem negligible_bcrOT1NDDHProb_sender (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
@@ -636,25 +601,15 @@ theorem bcrOT1NDDHProb_trivialCoalition_indistinguishableWithin {Resource : Type
         (fun _ => ot1NFunctionality (k + 2) Bool) x)
       (gmwSetupRealGame setup (fun nSec d => bcrOT1NDDHProbProtocol F nSec d k)
         (fun _ => noOracleWorld) I x)
-      Within (fun _ _ => 0) := by
-  intro nSec _ D _
-  have hbound := advantage_bind_compose_ddhOTProb_refl_le F setup nSec (k + 1)
-    (fun d => (bcrOT1NProtocol k Bool).compose fun _ => bitOTOfGroupOT (F.generator d))
-    (fun _ => ot1NFunctionality (k + 2) Bool) I
-    (fun d => composeSim (bcrOT1NProtocol k Bool) (bcrOT1NSim k Bool I)
-      fun _ => bitOTOfGroupOTSim (F.generator d))
-    x (fun d _ => bcrOT1N_bitOT_ideal_eq_real F k I d (x nSec d))
-    (fun d => by
-      rw [Schedule.oracleRounds_compose_const _ _ 1 fun _ => oracleRounds_seqBatchOTSchedule 1 _,
-        oracleRounds_seqBatchOTSchedule, one_mul])
-    (fun d => allReflOracleRounds_compose (allReflOracleRounds_seqBatchOTSchedule (k + 1) Bool)
-      fun _ => allReflOracleRounds_seqBatchOTSchedule 1 (F.Carrier d)) D
-  have hne1 : I ≠ {1} := by rcases hI with rfl | rfl <;> decide
-  have hne0 : I ≠ {0} := by rcases hI with rfl | rfl <;> decide
-  simp only [hne1, hne0, ↓reduceIte] at hbound
-  exact hbound
+      Within (fun _ _ => 0) := fun nSec _ D _ => by
+  rcases hI with rfl | rfl <;>
+    exact (bcrOT1NDDHProb_nonReceiver_le F setup nSec k (by decide) x D).trans_eq
+      (by split_ifs with h <;> [exact absurd h (by decide); rfl])
 
-/-- **Asymptotic plain-model security under `F.DDH setup`**: for fixed `k` and any uniform
+/-- **Step-level asymptotic `setupSemiHonestAdvantage` bound under `F.DDH setup`**: for fixed `k`,
+deterministic `ComputableInPolyTime` input family `x`, arbitrary `setup : ℕ → PMF F.Desc`,
+uncertified `bcrOT1NDDHProbSim` (no `IsPPTOn` simulator certificate; not
+`ProtocolFamily.SemiHonestSecure`; tracked under `#1212`, `#5293`, `#11047`), and any uniform
 strict-PPT distinguisher on `encDDHOTComposedGuessInput`, `bcrOT1NDDHProbProtocol` has
 `Negligible` setup-averaged semi-honest advantage for every static coalition `I`. -/
 theorem bcrOT1NDDHProb_negligible_of_ddh {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
@@ -696,8 +651,9 @@ theorem bcrOT1NDDHProb_negligible_of_ddh {F : PrimeOrderGroupFamily} {setup : �
       fun _ => bitOTOfGroupOTSim (F.generator d))
     hx (fun nSec d => bcrOT1N_bitOT_ideal_eq_real F k I d (x nSec d)) hD
 
-/-- Recover asymptotic security of `bcrOT1NDDHProbProtocol` from concrete `WithinDDHControl`
-bounds that are negligible on every polynomial step schedule. -/
+/-- Recover step-level asymptotic security of `bcrOT1NDDHProbProtocol` from concrete
+`WithinDDHControl` bounds that are negligible on every polynomial step schedule, transferring
+through `bcrOT1NDDHProb_of_ddhControlWithin`. -/
 theorem bcrOT1NDDHProb_negligible_of_ddhControlWithin {F : PrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} {εDDH : ℕ → ControlProfile → ℝ≥0}
     (hDDH : Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
@@ -730,19 +686,47 @@ theorem bcrOT1NDDHProb_negligible_of_ddhControlWithin {F : PrimeOrderGroupFamily
     Negligible fun nSec =>
       setupSemiHonestAdvantage (setup nSec) (fun d => bcrOT1NDDHProbProtocol F nSec d k)
         (fun _ => noOracleWorld) (fun _ => ot1NFunctionality (k + 2) Bool) I
-        (fun d => bcrOT1NDDHProbSim F nSec d k I) (x nSec) (D nSec) :=
-  bcrOT1NDDHProb_negligible_of_ddh (F.ddh_of_controlWithin hDDH hneg) k I hx hD
+        (fun d => bcrOT1NDDHProbSim F nSec d k I) (x nSec) (D nSec) := by
+  obtain ⟨kGlue, sGlue, c, dGlue, _, _, hind⟩ :=
+    bcrOT1NDDHProb_of_ddhControlWithin hDDH k I hx
+  obtain ⟨b, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hD
+  have hle : ∀ nSec,
+      setupSemiHonestAdvantage (setup nSec) (fun d => bcrOT1NDDHProbProtocol F nSec d k)
+        (fun _ => noOracleWorld) (fun _ => ot1NFunctionality (k + 2) Bool) I
+        (fun d => bcrOT1NDDHProbSim F nSec d k I) (x nSec) (D nSec) ≤
+      bcrOT1NDDHConcreteBound I k εDDH nSec (samplePrepareControlProfile kGlue sGlue c dGlue b) :=
+    fun nSec => hind nSec b D (hw nSec)
+  have hboundNeg : Negligible fun nSec =>
+      bcrOT1NDDHConcreteBound I k εDDH nSec
+        (samplePrepareControlProfile kGlue sGlue c dGlue b) := by
+    by_cases h1 : I = {1}
+    · have hDDH' : Negligible fun nSec =>
+          ((k + 1 : ℕ) : ℝ≥0) * εDDH nSec (samplePrepareControlProfile kGlue sGlue c dGlue b) :=
+        (hneg _ (polynomiallyBounded_samplePrepareSteps hb)).const_mul _
+      have hstat : Negligible fun nSec : ℕ => ((k + 1 : ℕ) : ℝ≥0) * (14 / 2 ^ nSec) :=
+        (negligible_inv_two_pow.const_mul (((k + 1 : ℕ) : ℝ≥0) * 14)).congr fun nSec => by
+          rw [div_eq_mul_inv, mul_assoc]
+      have hadd : Negligible fun nSec =>
+          ((k + 1 : ℕ) : ℝ≥0) * εDDH nSec (samplePrepareControlProfile kGlue sGlue c dGlue b) +
+            ((k + 1 : ℕ) : ℝ≥0) * (14 / 2 ^ nSec) := hDDH'.add hstat
+      simpa [bcrOT1NDDHConcreteBound, h1] using hadd
+    · by_cases h0 : I = {0}
+      · have hstat : Negligible fun nSec : ℕ => ((k + 1 : ℕ) : ℝ≥0) * (2 / 2 ^ nSec) :=
+          (negligible_inv_two_pow.const_mul (((k + 1 : ℕ) : ℝ≥0) * 2)).congr fun nSec => by
+            rw [div_eq_mul_inv, mul_assoc]
+        simpa [bcrOT1NDDHConcreteBound, h1, h0] using hstat
+      · simp [bcrOT1NDDHConcreteBound, h1, h0, negligible_zero]
+  negligible using hle
 
 /-! ### 4. Tightness and necessity separations -/
 
 /-- Zero-randomness variant of `bcrOT1NProtocol k M`: the sender uses deterministic `0` masks
 instead of uniform `Fin k → M`. -/
-@[expose] noncomputable def bcrZeroMaskOT1NProtocol (k : ℕ) (M : Type) [AddCommGroup M]
-    [Fintype M] :
+@[expose] def bcrZeroMaskOT1NProtocol (k : ℕ) (M : Type) [AddCommGroup M] :
     Protocol 2 (otSpec M) (seqBatchOTSchedule (k + 1) M) ((ot1NSpec (k + 2) M).Query ())
       (BCRCoins k M) ((ot1NSpec (k + 2) M).Answer ()) where
   sampleCoins i := pure (Fin.cases (motive := BCRCoins k M) (fun _ => (0 : M)) (fun _ => ()) i)
-  steps := (bcrOT1NProtocol k M).steps
+  steps := seqOTSteps (k + 1) bcrQuery bcrOutput
 
 /-- Distinguisher against `{1}` reading the receiver's second OT answer (`round 1`) and testing
 whether it equals `0`. -/
@@ -762,7 +746,7 @@ private def bcrZeroMaskInput {k : ℕ} {M : Type} [Zero M] (v : M) :
   Fin.cases (motive := (ot1NSpec (k + 3) M).Query ())
     (fun j : Fin (k + 3) => if j.val = 1 then v else 0) (fun _ => (0 : Fin (k + 3)))
 
-private theorem realJoint_bcrZeroMaskTestDist {k : ℕ} {M : Type} [AddCommGroup M] [Fintype M]
+private theorem realJoint_bcrZeroMaskTestDist {k : ℕ} {M : Type} [AddCommGroup M]
     [DecidableEq M] (v : M) :
     ((bcrZeroMaskOT1NProtocol (k + 1) M).realJoint (otWorld M) {1}
       (bcrZeroMaskInput v)).bind (fun r => ProbComp.eval (bcrZeroMaskTestDist k M r)) =
@@ -792,12 +776,13 @@ private theorem realJoint_bcrZeroMaskTestDist {k : ℕ} {M : Type} [AddCommGroup
   rw [ProbComp.eval_pure]
   exact congrArg (fun b : M => PMF.pure (decide (b = 0))) hround
 
-/-- **Essentiality of fresh sender randomness (`bcrZeroMaskOT1NProtocol`)**: for `k + 1 ≥ 1` rounds
-and any nontrivial `[AddCommGroup M]`, dropping the sender's random masks allows a single
-`bcrZeroMaskTestDist` test against `{1}` to distinguish `0` from `c ≠ 0` at `idx = 0`, breaking
-ideal simulation against every simulator `S` and every error `< 1 / 2`. -/
+/-- **Essentiality of fresh sender randomness (`bcrZeroMaskOT1NProtocol`)**: for `k + 1 ≥ 1` sender
+masks (`k + 2` OT rounds, `N = k + 3` messages) and any `[AddCommGroup M] [Nontrivial M]`,
+dropping the sender's random masks allows a single `bcrZeroMaskTestDist` test against `{1}` to
+distinguish `0` from `c ≠ 0` at `idx = 0`, breaking ideal simulation against every simulator
+sequence `S` and every error `< 1 / 2`. -/
 theorem not_bcrZeroMaskOT1N_indistinguishableWithin {Resource : Type*} (k : ℕ) (M : Type)
-    [AddCommGroup M] [Fintype M] [DecidableEq M] {c : M} (hc : c ≠ 0)
+    [AddCommGroup M] [Nontrivial M] [DecidableEq M]
     (Within : ℕ → Resource →
       ((n : ℕ) →
         ((i : ({1} : Finset (Fin 2))) →
@@ -806,20 +791,21 @@ theorem not_bcrZeroMaskOT1N_indistinguishableWithin {Resource : Type*} (k : ℕ)
         ((i : Fin 2) → (ot1NSpec (k + 3) M).Answer () i) → ProbComp Bool) → Prop)
     {ε : ℕ → Resource → ℝ≥0} {n₀ : ℕ} {r₀ : Resource}
     (hadm : Within n₀ r₀ (fun _ => bcrZeroMaskTestDist k M)) (hε : ε n₀ r₀ < 1 / 2) :
-    ¬ ∃ (S : CoalitionSimulator (seqBatchOTSchedule (k + 2) M)
+    ¬ ∃ (S : ℕ → CoalitionSimulator (seqBatchOTSchedule (k + 2) M)
         ((ot1NSpec (k + 3) M).Query ()) (BCRCoins (k + 1) M) ((ot1NSpec (k + 3) M).Answer ())
         {1}),
       ∀ x, Game.IndistinguishableWithin
-        (composeOuterIdealGame (fun _ => ot1NFunctionality (k + 3) M) (fun _ => {1}) (fun _ => S)
+        (composeOuterIdealGame (fun _ => ot1NFunctionality (k + 3) M) (fun _ => {1}) S
           (fun _ => x))
         (composeOuterRealGame (fun _ => bcrZeroMaskOT1NProtocol (k + 1) M) (fun _ => otWorld M)
           (fun _ => {1}) (fun _ => x))
         Within ε := by
+  obtain ⟨c, hc⟩ := exists_ne (0 : M)
   rintro ⟨S, hS⟩
   let D : ℕ → _ → ProbComp Bool := fun _ => bcrZeroMaskTestDist k M
   have hideal :
-      idealJoint (ot1NFunctionality (k + 3) M) {1} S (bcrZeroMaskInput (k := k) (0 : M)) =
-        idealJoint (ot1NFunctionality (k + 3) M) {1} S (bcrZeroMaskInput (k := k) c) := by
+      idealJoint (ot1NFunctionality (k + 3) M) {1} (S n₀) (bcrZeroMaskInput (k := k) (0 : M)) =
+        idealJoint (ot1NFunctionality (k + 3) M) {1} (S n₀) (bcrZeroMaskInput (k := k) c) := by
     have hrest : ({1} : Finset (Fin 2)).restrict (bcrZeroMaskInput (k := k) (0 : M)) =
         ({1} : Finset (Fin 2)).restrict (bcrZeroMaskInput (k := k) c) := by
       funext i
@@ -835,12 +821,11 @@ theorem not_bcrZeroMaskOT1N_indistinguishableWithin {Resource : Type*} (k : ℕ)
         rfl
     dsimp only [idealJoint]
     rw [hrest, hout]
-  have hreal0 := realJoint_bcrZeroMaskTestDist (k := k) (0 : M)
-  have hrealc := realJoint_bcrZeroMaskTestDist (k := k) c
   have hadv0 := hS (bcrZeroMaskInput (0 : M)) n₀ r₀ D hadm
   have hadvc := hS (bcrZeroMaskInput c) n₀ r₀ D hadm
   dsimp only [composeOuterIdealGame, composeOuterRealGame] at hadv0 hadvc
   rw [ProbComp.eval_bind] at hadv0 hadvc
+  rw [← hideal] at hadvc
   have htri :
       Game.advantage
         (((bcrZeroMaskOT1NProtocol (k + 1) M).realJoint (otWorld M) {1}
@@ -848,19 +833,9 @@ theorem not_bcrZeroMaskOT1N_indistinguishableWithin {Resource : Type*} (k : ℕ)
         (((bcrZeroMaskOT1NProtocol (k + 1) M).realJoint (otWorld M) {1}
           (bcrZeroMaskInput c)).bind fun r => ProbComp.eval (bcrZeroMaskTestDist k M r)) ≤
       ε n₀ r₀ + ε n₀ r₀ := by
-    refine (Game.advantage_triangle _
-      ((ProbComp.eval (idealJoint (ot1NFunctionality (k + 3) M) {1} S
-        (bcrZeroMaskInput (0 : M)))).bind fun r => ProbComp.eval (bcrZeroMaskTestDist k M r))
-      _).trans (add_le_add ?_ ?_)
-    · dsimp only [Game.advantage] at hadv0 ⊢
-      exact (nnDist_comm _ _).trans_le hadv0
-    · rw [hideal]
-      exact hadvc
-  rw [hreal0, hrealc] at htri
-  have heq1 : Game.advantage (PMF.pure (decide ((0 : M) = 0))) (PMF.pure (decide (c = 0))) = 1 := by
-    simp only [Game.advantage, Game.succProbability, PMF.pure_apply]
-    exact Subtype.ext (by simp [nnDist, NNReal.dist_eq, hc])
-  rw [heq1] at htri
+    game_trans using [hadv0, hadvc]
+  rw [realJoint_bcrZeroMaskTestDist (0 : M), realJoint_bcrZeroMaskTestDist c,
+    Game.advantage_pure_of_ne (by simp [hc])] at htri
   have htriR := NNReal.coe_le_coe.mpr htri
   have hεR : (ε n₀ r₀ : ℝ) < 1 / 2 := by simpa using NNReal.coe_lt_coe.mpr hε
   simp only [NNReal.coe_add, NNReal.coe_one] at htriR
@@ -872,11 +847,10 @@ separations. -/
   Fin.cases (motive := (ot1NSpec (k + 2) Bool).Query ())
     (fun _ => false) (fun _ => (0 : Fin (k + 2)))
 
-/-- Constant-output distinguisher testing whether receiver output bit `r.2 1` is `true`. -/
-@[expose] def bcrZeroGenDist {G : Type} (k : ℕ) (I : Finset (Fin 2)) :
-    ((i : I) → PartyView ((ot1NSpec (k + 2) Bool).Query ())
-      (Schedule.ComposedCoins (fun _ _ => Unit) (BCRCoins k Bool) (seqBatchOTSchedule (k + 1) Bool))
-      (Schedule.compose (fun _ => seqBatchOTSchedule 1 G) (seqBatchOTSchedule (k + 1) Bool)) i) ×
+/-- Output-inspecting distinguisher returning receiver output bit `r.2 1`. -/
+@[expose] def bcrOutBitDist {spec : MultiOracleSpec} {sc : Schedule 2 spec}
+    {Coins : Fin 2 → Type} (k : ℕ) (I : Finset (Fin 2)) :
+    ((i : I) → PartyView ((ot1NSpec (k + 2) Bool).Query ()) Coins sc i) ×
     ((i : Fin 2) → (ot1NSpec (k + 2) Bool).Answer () i) → ProbComp Bool :=
   fun r => pure (r.2 1)
 
@@ -888,10 +862,6 @@ private noncomputable def bitOTZeroIdealSim (G : Type) [Zero G] (J : Finset (Fin
   fun qI _ => pure fun i =>
     ⟨qI i, (), seqOTReceived 1 i.val fun _ =>
       Fin.cases (motive := OTOut G) () (fun _ => (0 : G)) i.val⟩
-
-private abbrev bcrOutBit {k : ℕ} (y : (i : Fin 2) → (ot1NSpec (k + 2) Bool).Answer () i) :
-    Bool :=
-  y 1
 
 private theorem realJoint_bitOTOfGroupOT_zero_eq_idealJoint {G : Type} [Zero G] [DecidableEq G]
     (J : Finset (Fin 2)) (q : (i : Fin 2) → OTIn Bool i) :
@@ -932,190 +902,7 @@ private theorem realJoint_bitOTOfGroupOT_zero_eq_idealJoint {G : Type} [Zero G] 
     PMF.pure_map, Prod.map]
   rfl
 
-private theorem evalWith_seqOTSteps_const {M : Type} {Out : Fin 2 → Type} (k : ℕ)
-    {State : Fin 2 → Type} (query : Fin k → (s : Fin 2) → State s → OTIn M s)
-    (output : (s : Fin 2) → State s → (Fin k → OTOut M s) → Out s)
-    (ansConst : (i : Fin 2) → OTOut M i) (st : (i : Fin 2) → State i) :
-    (seqOTSteps k query output).evalWith (fun _ _ => pure ansConst) st =
-      PMF.pure fun i => seqOTReceived k i fun _ => ansConst i := by
-  induction k generalizing State with
-  | zero => rfl
-  | succ k ih =>
-    rw [seqOTSteps, Steps.evalWith_oracle]
-    simp only [ProbComp.eval_pure, PMF.pure_bind, ih, PMF.pure_map]
-    refine congrArg PMF.pure (funext fun i => Prod.ext (funext fun s => funext fun hs => ?_) rfl)
-    subst hs
-    rfl
-
-private theorem realJoint_bcrZeroGen_snd {G : Type} [Zero G] [DecidableEq G] (k : ℕ)
-    (I : Finset (Fin 2)) :
-    (((bcrOT1NProtocol k Bool).compose fun _ => bitOTOfGroupOT (0 : G)).realJoint
-      (otWorld G) I (bcrZeroGenInput k)).map (fun r => bcrOutBit r.2) = PMF.pure true := by
-  rw [Protocol.realJoint_compose_eq_kernelRun]
-  have hsub :
-      (fun (_ : Unit) (J : Finset (Fin 2)) (q : (s : Fin 2) → OTIn Bool s) =>
-        (bitOTOfGroupOT (0 : G)).realJoint (otWorld G) J q) =
-      fun (_ : Unit) (J : Finset (Fin 2)) (q : (s : Fin 2) → OTIn Bool s) =>
-        ProbComp.eval (idealJoint (bitOTZeroIdealWorld ()) J (bitOTZeroIdealSim G J) q) := by
-    funext _ J q
-    exact realJoint_bitOTOfGroupOT_zero_eq_idealJoint J q
-  rw [hsub, ← Protocol.realJoint_bind_expandSimSteps_eq_kernelRun, PMF.map_bind]
-  have hmc : ∀ {α β : Type} (p : PMF α) (b : β), PMF.map (fun _ => b) p = PMF.pure b :=
-    fun p b => PMF.map_const p b
-  simp_rw [PMF.map_comp, Function.comp_def, hmc]
-  change ((bcrOT1NProtocol k Bool).realJoint bitOTZeroIdealWorld I
-      (bcrZeroGenInput k)).bind (PMF.pure ∘ fun r => bcrOutBit r.2) = PMF.pure true
-  rw [PMF.bind_pure_comp, Protocol.realJoint, Protocol.evalWith_eq, PMF.map_bind, PMF.map_bind]
-  trans ((ProbComp.eval (OracleComp.pi (bcrOT1NProtocol k Bool).sampleCoins)).bind
-      fun _ => PMF.pure true)
-  · refine congrArg _ (funext fun c₁ => ?_)
-    rw [PMF.map_comp, PMF.map_comp]
-    have hev : (bcrOT1NProtocol k Bool).steps.evalWith bitOTZeroIdealWorld
-        (fun i => (bcrZeroGenInput k i, c₁ i)) =
-        PMF.pure fun i => seqOTReceived (k + 1) i fun _ =>
-          Fin.cases (motive := OTOut Bool) () (fun _ => true) i :=
-      evalWith_seqOTSteps_const (k + 1) bcrQuery bcrOutput
-        (Fin.cases (motive := OTOut Bool) () fun _ => true) _
-    rw [hev, PMF.pure_map]
-    refine congrArg PMF.pure ?_
-    change (seqOTSteps (k + 1) bcrQuery bcrOutput).outputAt 1 (bcrZeroGenInput k 1, c₁ 1)
-        (seqOTReceived (k + 1) 1 fun _ =>
-          Fin.cases (motive := OTOut Bool) () (fun _ => true) 1) =
-      true
-    rw [outputAt_seqOTSteps]
-    have h00 : (∑ u : Fin k with u.val <
-        (⟨min (bcrZeroGenInput k 1).val k, by omega⟩ : Fin (k + 1)).val,
-        (true : Bool)) = (0 : Bool) :=
-      Finset.sum_eq_zero fun u hu => False.elim <|
-        Nat.not_lt_zero u.val (Finset.mem_filter.mp hu).2
-    change bcrReceiverOutput (M := Bool) (bcrZeroGenInput k 1) (fun _ => true) = true
-    dsimp only [bcrReceiverOutput]
-    rw [h00, sub_zero]
-  · exact PMF.bind_const _ _
-
-/-- **Necessity of nonzero group generator (`g = 0` break)**: replacing `F.generator d ≠ 0` by
-`(0 : G)` breaks `(bcrOT1NProtocol k Bool).compose fun _ => bitOTOfGroupOT (0 : G)` with exact
-semi-honest advantage `1` against every coalition `I` and every simulator `S`. -/
-theorem advantage_bcrOT1N_bitOTOfGroupOT_zero_eq_one {G : Type} [Zero G] [DecidableEq G] (k : ℕ)
-    (I : Finset (Fin 2))
-    (S : CoalitionSimulator
-      (Schedule.compose (fun _ => seqBatchOTSchedule 1 G) (seqBatchOTSchedule (k + 1) Bool))
-      ((ot1NSpec (k + 2) Bool).Query ())
-      (Schedule.ComposedCoins (fun _ _ => Unit) (BCRCoins k Bool)
-        (seqBatchOTSchedule (k + 1) Bool))
-      ((ot1NSpec (k + 2) Bool).Answer ()) I) :
-    semiHonestAdvantage ((bcrOT1NProtocol k Bool).compose fun _ => bitOTOfGroupOT (0 : G))
-      (otWorld G) (ot1NFunctionality (k + 2) Bool) I S (bcrZeroGenInput k)
-      (bcrZeroGenDist k I) = 1 := by
-  have hideal :
-      ProbComp.eval (idealJoint (ot1NFunctionality (k + 2) Bool) I S (bcrZeroGenInput k) >>=
-          bcrZeroGenDist k I) = PMF.pure false := by
-    rw [ProbComp.eval_bind, eval_idealJoint]
-    simp only [ot1NFunctionality, Functionality.ofDeterministic, ot1NAnswer, bcrZeroGenInput,
-      bcrZeroGenDist, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_map, Function.comp_def,
-      PMF.bind_const]
-    rfl
-  have hreal :
-      (((bcrOT1NProtocol k Bool).compose fun _ => bitOTOfGroupOT (0 : G)).realJoint (otWorld G)
-        I (bcrZeroGenInput k)).bind (fun r => ProbComp.eval (bcrZeroGenDist k I r)) =
-      PMF.pure true := by
-    change (((bcrOT1NProtocol k Bool).compose fun _ => bitOTOfGroupOT (0 : G)).realJoint
-        (otWorld G) I (bcrZeroGenInput k)).bind (PMF.pure ∘ fun r => bcrOutBit r.2) =
-      PMF.pure true
-    rw [PMF.bind_pure_comp, realJoint_bcrZeroGen_snd]
-  rw [semiHonestAdvantage, hideal, hreal, Game.advantage, Game.succProbability,
-    Game.succProbability]
-  simp only [PMF.pure_apply, ↓reduceIte, Bool.true_eq_false, ENNReal.toNNReal_one,
-    ENNReal.toNNReal_zero]
-  exact Subtype.ext (by simp [nnDist, NNReal.dist_eq])
-
-/-- Concrete refutation of `Game.IndistinguishableWithin` below `1` for
-`(bcrOT1NProtocol k Bool).compose fun _ => bitOTOfGroupOT (0 : G)` against every simulator `S`. -/
-theorem not_bcrOT1N_bitOTOfGroupOT_zero_indistinguishableWithin {Resource : Type*} {G : Type}
-    [Zero G] [DecidableEq G] (k : ℕ) (I : Finset (Fin 2))
-    (Within : ℕ → Resource →
-      ((n : ℕ) →
-        ((i : I) → PartyView ((ot1NSpec (k + 2) Bool).Query ())
-          (Schedule.ComposedCoins (fun _ _ => Unit) (BCRCoins k Bool)
-            (seqBatchOTSchedule (k + 1) Bool))
-          (Schedule.compose (fun _ => seqBatchOTSchedule 1 G) (seqBatchOTSchedule (k + 1) Bool))
-          i) ×
-        ((i : Fin 2) → (ot1NSpec (k + 2) Bool).Answer () i) → ProbComp Bool) → Prop)
-    {ε : ℕ → Resource → ℝ≥0} {n₀ : ℕ} {r₀ : Resource}
-    (hadm : Within n₀ r₀ (fun _ => bcrZeroGenDist k I)) (hε : ε n₀ r₀ < 1) :
-    ¬ ∃ (S : CoalitionSimulator
-        (Schedule.compose (fun _ => seqBatchOTSchedule 1 G) (seqBatchOTSchedule (k + 1) Bool))
-        ((ot1NSpec (k + 2) Bool).Query ())
-        (Schedule.ComposedCoins (fun _ _ => Unit) (BCRCoins k Bool)
-          (seqBatchOTSchedule (k + 1) Bool))
-        ((ot1NSpec (k + 2) Bool).Answer ()) I),
-      Game.IndistinguishableWithin
-        (composeOuterIdealGame (fun _ => ot1NFunctionality (k + 2) Bool) (fun _ => I) (fun _ => S)
-          (fun _ => bcrZeroGenInput k))
-        (composeOuterRealGame (fun _ => (bcrOT1NProtocol k Bool).compose fun _ => bitOTOfGroupOT 0)
-          (fun _ => otWorld G) (fun _ => I) (fun _ => bcrZeroGenInput k))
-        Within ε := by
-  rintro ⟨S, hS⟩
-  have hle := hS n₀ r₀ (fun _ => bcrZeroGenDist k I) hadm
-  change semiHonestAdvantage ((bcrOT1NProtocol k Bool).compose fun _ => bitOTOfGroupOT (0 : G))
-    (otWorld G) (ot1NFunctionality (k + 2) Bool) I S (bcrZeroGenInput k)
-    (bcrZeroGenDist k I) ≤ ε n₀ r₀ at hle
-  rw [advantage_bcrOT1N_bitOTOfGroupOT_zero_eq_one] at hle
-  exact not_lt_of_ge hle hε
-
-/-- Biased `otSpec Bool` world flipping the receiver's output bit with clamped rational probability
-`δ` (`ProbComp.bernoulliRat δ`). -/
-@[expose] noncomputable def otBiasedWorld (δ : ℚ) : MultiOracleWorld (otSpec Bool) :=
-  fun _ q => do
-    let flip ← ProbComp.bernoulliRat δ
-    return Fin.cases (motive := OTOut Bool) () fun _ => xor (otOutputs q 1) flip
-
-/-- `otBiasedWorld δ` is within exact `CloseTo` statistical distance `Real.toNNReal δ` of
-`otWorld Bool` whenever `0 ≤ δ ≤ 1`. -/
-theorem closeTo_otWorld_otBiasedWorld {δ : ℚ} (h0 : 0 ≤ δ) (h1 : δ ≤ 1) :
-    ∀ op q, CloseTo (ProbComp.eval (otWorld Bool op q))
-      (ProbComp.eval (otBiasedWorld δ op q)) (Real.toNNReal δ : ℝ≥0∞) := by
-  intro op q
-  obtain rfl := PUnit.ext op ()
-  dsimp only [otWorld, otFunctionality, Functionality.ofDeterministic, otBiasedWorld]
-  rw [ProbComp.eval_pure, ProbComp.eval_bind]
-  simp_rw [ProbComp.eval_pure]
-  change CloseTo (PMF.pure (otOutputs q))
-    ((ProbComp.eval (ProbComp.bernoulliRat δ)).bind
-      (PMF.pure ∘ fun flip =>
-        Fin.cases (motive := OTOut Bool) () fun _ => xor (otOutputs q 1) flip))
-    (Real.toNNReal δ)
-  rw [PMF.bind_pure_comp]
-  refine CloseTo.symm ?_
-  rw [closeTo_pure_iff, PMF.toOuterMeasure_map_apply]
-  have hsub :
-      ((fun flip : Bool =>
-          Fin.cases (motive := OTOut Bool) () fun _ => xor (otOutputs q 1) flip) ⁻¹'
-        {otOutputs q}ᶜ) ⊆ {true} := by
-    intro flip hmem
-    cases flip
-    · exfalso
-      apply hmem
-      funext i
-      fin_cases i
-      · rfl
-      · exact Bool.xor_false _
-    · rfl
-  refine ((ProbComp.eval (ProbComp.bernoulliRat δ)).toOuterMeasure.mono hsub).trans ?_
-  change (ProbComp.eval (ProbComp.bernoulliRat δ)).toOuterMeasure {true} ≤
-    (Real.toNNReal δ : ℝ≥0∞)
-  rw [PMF.toOuterMeasure_apply_singleton, ← ENNReal.ofReal_toReal (PMF.apply_ne_top _ _),
-    ProbComp.toReal_eval_bernoulliRat_true_of_mem_Icc h0 h1]
-  exact le_rfl
-
-/-- Output distinguisher testing `r.2 1` for `bcrOT1NProtocol k Bool` in `otBiasedWorld δ`. -/
-@[expose] def bcrBiasedWorldDist (k : ℕ) (I : Finset (Fin 2)) :
-    ((i : I) → PartyView ((ot1NSpec (k + 2) Bool).Query ()) (BCRCoins k Bool)
-      (seqBatchOTSchedule (k + 1) Bool) i) ×
-    ((i : Fin 2) → (ot1NSpec (k + 2) Bool).Answer () i) → ProbComp Bool :=
-  fun r => pure (r.2 1)
-
-private theorem outputAt_seqOTSteps_pred {k : ℕ} {State Out : Fin 2 → Type}
+private theorem outputAt_seqOTSteps_zeroGen {k : ℕ} {State Out : Fin 2 → Type}
     (P : State 1 → Prop)
     (query : Fin k → (s : Fin 2) → State s → OTIn Bool s)
     (output : (s : Fin 2) → State s → (Fin k → OTOut Bool s) → Out s) (c : Out 1)
@@ -1133,143 +920,257 @@ private theorem outputAt_seqOTSteps_pred {k : ℕ} {State Out : Fin 2 → Type}
       (fun s st' ans => output s st'.1 (Fin.cons (st'.2 s rfl) ans))
       (fun st' ans h => hc st'.1 _ h) (st, a₀) hst rest
 
-private theorem outputAt_oracle_step {m : ℕ} {spec : MultiOracleSpec}
-    {State : Fin m → Type} {Out : Fin m → Type} {op : spec.Op}
-    {parties : Fin (spec.arity op) ↪ Fin m} {sc : Schedule m spec}
-    (query : (s : Fin (spec.arity op)) → State (parties s) → spec.Query op s)
-    (next : Steps
-      (fun i => State i × ((s : Fin (spec.arity op)) → parties s = i → spec.Answer op s))
-      Out sc)
-    (i : Fin m) (st : State i) (r0 : (Round.oracle op parties).Received i)
-    (rest : sc.Received i) :
-    (Steps.oracle query next).outputAt i st (r0, rest) = next.outputAt i (st, r0) rest :=
+private theorem bcrReceiverOutput_zero {k : ℕ} (ans : Fin (k + 1) → Bool) :
+    bcrReceiverOutput (M := Bool) (0 : Fin (k + 2)) ans = ans 0 := by
+  have h00 : (∑ u : Fin k with u.val <
+      (⟨min (0 : Fin (k + 2)).val k, by omega⟩ : Fin (k + 1)).val, ans u.castSucc) = (0 : Bool) :=
+    Finset.sum_eq_zero fun u hu => False.elim (Nat.not_lt_zero u.val (Finset.mem_filter.mp hu).2)
+  dsimp only [bcrReceiverOutput]
+  rw [h00, sub_zero]
   rfl
 
-private theorem seqOTSteps_otBiasedWorld_round0 {k : ℕ} {State : Fin 2 → Type} (δ : ℚ)
-    (query : Fin (k + 1) → (s : Fin 2) → State s → OTIn Bool s)
-    (output : (s : Fin 2) → State s → (Fin (k + 1) → OTOut Bool s) →
-      (ot1NSpec (k + 2) Bool).Answer () s)
-    (st : (i : Fin 2) → State i) (h0 : otOutputs (fun s => query 0 s (st s)) 1 = false)
-    (Q : State 1 → Prop) (hQ : Q (st 1))
-    (hrec : ∀ st' ans, Q st' → output 1 st' ans = ans 0) :
-    ((seqOTSteps (k + 1) query output).evalWith (otBiasedWorld δ) st).map
-      (fun rec => bcrOutBit fun i =>
-        (seqOTSteps (k + 1) query output).outputAt i (st i) (rec i)) =
-      ProbComp.eval (ProbComp.bernoulliRat δ) := by
-  rw [seqOTSteps, Steps.evalWith_oracle]
-  simp only [otBiasedWorld, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
-    PMF.bind_bind]
-  simp_rw [PMF.pure_bind]
-  trans (ProbComp.eval (ProbComp.bernoulliRat δ)).bind (fun flip => PMF.pure flip)
-  · refine congrArg (ProbComp.eval (ProbComp.bernoulliRat δ)).bind (funext fun flip => ?_)
+private abbrev bcrOutBit {k : ℕ} (y : (i : Fin 2) → (ot1NSpec (k + 2) Bool).Answer () i) :
+    Bool :=
+  y 1
+
+private theorem bind_bcrOutBitDist {spec : MultiOracleSpec} {sc : Schedule 2 spec}
+    {Coins : Fin 2 → Type} (k : ℕ) (I : Finset (Fin 2))
+    (p : PMF (((i : I) → PartyView ((ot1NSpec (k + 2) Bool).Query ()) Coins sc i) ×
+      ((i : Fin 2) → (ot1NSpec (k + 2) Bool).Answer () i))) :
+    p.bind (fun r => ProbComp.eval (bcrOutBitDist k I r)) = p.map (fun r => bcrOutBit r.2) := by
+  change p.bind (fun r => PMF.pure (bcrOutBit r.2)) = p.map (fun r => bcrOutBit r.2)
+  exact PMF.bind_pure_comp _ p
+
+private theorem realJoint_bcrOT1N_zeroGen_map_snd (W : MultiOracleWorld (otSpec Bool))
+    (μ : PMF Bool)
+    (hW : ∀ q : (s : Fin 2) → OTIn Bool s, otOutputs q 1 = false →
+      (ProbComp.eval (W () q)).map (fun ans => ans 1) = μ)
+    (k : ℕ) (I : Finset (Fin 2)) :
+    ((bcrOT1NProtocol k Bool).realJoint W I (bcrZeroGenInput k)).map
+      (fun r => bcrOutBit r.2) = μ := by
+  rw [Protocol.realJoint, Protocol.evalWith_eq, PMF.map_bind, PMF.map_bind]
+  trans ((ProbComp.eval (OracleComp.pi (bcrOT1NProtocol k Bool).sampleCoins)).bind fun _ => μ)
+  · refine congrArg _ (funext fun c₁ => ?_)
+    rw [PMF.map_comp, PMF.map_comp]
+    dsimp only [bcrOT1NProtocol, Function.comp_def, Prod.map]
+    rw [seqOTSteps, Steps.evalWith_oracle, PMF.map_bind]
+    have hq0 : otOutputs (fun s => bcrQuery (k := k) 0 s (bcrZeroGenInput k s, c₁ s)) 1 =
+        false := by
+      have hx1 : bcrZeroGenInput k 1 = (0 : Fin (k + 2)) := rfl
+      have hx0 : bcrZeroGenInput k 0 = fun _ : Fin (k + 2) => false := rfl
+      have hpm : bcrPrefixMask (c₁ 0) 0 = (0 : Bool) :=
+        Finset.sum_eq_zero fun u hu => by simp at hu
+      change (if bcrReceiverQuery 0 (bcrZeroGenInput k 1) then
+          (bcrSenderQuery 0 (bcrZeroGenInput k 0) (c₁ 0)).2
+        else (bcrSenderQuery 0 (bcrZeroGenInput k 0) (c₁ 0)).1) = false
+      rw [hx1, hx0]
+      simp [bcrReceiverQuery, bcrSenderQuery, hpm]
+    rw [← hW _ hq0, ← PMF.bind_pure_comp]
+    refine congrArg _ (funext fun ans0 => ?_)
     rw [PMF.map_comp]
-    refine (congrArg (PMF.map · _) (funext fun recTail => ?_)).trans (PMF.map_const _ flip)
-    dsimp only [bcrOutBit, Function.comp_def, Function.const]
-    rw [outputAt_oracle_step]
+    refine (congrArg (PMF.map · _) (funext fun recTail => ?_)).trans (PMF.map_const _ (ans0 1))
+    dsimp only [Function.comp_def, Protocol.outputOfView, Function.const]
     let State' : Fin 2 → Type := fun i =>
-      State i × ((s : Fin 2) → Function.Embedding.refl (Fin 2) s = i → OTOut Bool s)
-    refine outputAt_seqOTSteps_pred (State := State')
-      (fun st' : State' 1 => Q st'.1 ∧ st'.2 1 rfl = flip)
-      (fun j s st' => query j.succ s st'.1)
-      (fun s st' ans => output s st'.1 (Fin.cons (st'.2 s rfl) ans)) flip
-      (fun st' ans ⟨hq, hflip⟩ => by rw [hrec _ _ hq]; simpa [Fin.cons_zero] using hflip)
-      ⟨hQ, ?_⟩ (recTail 1)
-    dsimp only [Round.deliverOracle]
-    change Bool.xor (otOutputs (fun s => query 0 s (st s)) 1) flip = flip
-    simp [h0]
-  · exact PMF.bind_pure _
+      ((ot1NSpec (k + 2) Bool).Query () i × BCRCoins k Bool i) ×
+        ((s : Fin 2) → Function.Embedding.refl (Fin 2) s = i → OTOut Bool s)
+    refine outputAt_seqOTSteps_zeroGen (State := State')
+      (fun st' : State' 1 => st'.1.1 = (0 : Fin (k + 2)) ∧ st'.2 1 rfl = ans0 1)
+      (fun j s st' => bcrQuery j.succ s st'.1)
+      (fun s st' ans => bcrOutput s st'.1 (Fin.cons (st'.2 s rfl) ans)) (ans0 1)
+      (fun st' ans ⟨hq, hans0⟩ => by
+        change bcrReceiverOutput (M := Bool) st'.1.1 (Fin.cons (st'.2 1 rfl) ans) = ans0 1
+        rw [hq, bcrReceiverOutput_zero]
+        exact (Fin.cons_zero _ _).trans hans0)
+      ⟨rfl, rfl⟩ (recTail 1)
+  · exact PMF.bind_const _ _
+
+private theorem idealJoint_bcrZeroGen_false {spec : MultiOracleSpec} {sc : Schedule 2 spec}
+    {Coins : Fin 2 → Type} (k : ℕ) (I : Finset (Fin 2))
+    (S : CoalitionSimulator sc ((ot1NSpec (k + 2) Bool).Query ()) Coins
+      ((ot1NSpec (k + 2) Bool).Answer ()) I) :
+    ProbComp.eval (idealJoint (ot1NFunctionality (k + 2) Bool) I S (bcrZeroGenInput k) >>=
+      bcrOutBitDist k I) = PMF.pure false := by
+  rw [ProbComp.eval_bind, eval_idealJoint]
+  simp only [ot1NFunctionality, Functionality.ofDeterministic, ot1NAnswer, bcrZeroGenInput,
+    bcrOutBitDist, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_map, Function.comp_def,
+    PMF.bind_const]
+  rfl
+
+/-- **Necessity of nonzero group generator (`g = 0` break)**: replacing `F.generator d ≠ 0` by
+`(0 : G)` breaks `(bcrOT1NProtocol k Bool).compose fun _ => bitOTOfGroupOT (0 : G)` with exact
+semi-honest advantage `1` against every coalition `I` and every simulator `S`. -/
+theorem advantage_bcrOT1N_bitOTOfGroupOT_zero_eq_one {G : Type} [Zero G] [DecidableEq G] (k : ℕ)
+    (I : Finset (Fin 2))
+    (S : CoalitionSimulator
+      (Schedule.compose (fun _ => seqBatchOTSchedule 1 G) (seqBatchOTSchedule (k + 1) Bool))
+      ((ot1NSpec (k + 2) Bool).Query ())
+      (Schedule.ComposedCoins (fun _ _ => Unit) (BCRCoins k Bool)
+        (seqBatchOTSchedule (k + 1) Bool))
+      ((ot1NSpec (k + 2) Bool).Answer ()) I) :
+    semiHonestAdvantage ((bcrOT1NProtocol k Bool).compose fun _ => bitOTOfGroupOT (0 : G))
+      (otWorld G) (ot1NFunctionality (k + 2) Bool) I S (bcrZeroGenInput k)
+      (bcrOutBitDist k I) = 1 := by
+  have hreal :
+      (((bcrOT1NProtocol k Bool).compose fun _ => bitOTOfGroupOT (0 : G)).realJoint (otWorld G)
+        I (bcrZeroGenInput k)).bind (fun r => ProbComp.eval (bcrOutBitDist k I r)) =
+      PMF.pure true := by
+    rw [bind_bcrOutBitDist, Protocol.realJoint_compose_eq_kernelRun]
+    have hsub :
+        (fun (_ : Unit) (J : Finset (Fin 2)) (q : (s : Fin 2) → OTIn Bool s) =>
+          (bitOTOfGroupOT (0 : G)).realJoint (otWorld G) J q) =
+        fun (_ : Unit) (J : Finset (Fin 2)) (q : (s : Fin 2) → OTIn Bool s) =>
+          ProbComp.eval (idealJoint (bitOTZeroIdealWorld ()) J (bitOTZeroIdealSim G J) q) := by
+      funext _ J q
+      exact realJoint_bitOTOfGroupOT_zero_eq_idealJoint J q
+    rw [hsub, ← Protocol.realJoint_bind_expandSimSteps_eq_kernelRun, PMF.map_bind]
+    trans (((bcrOT1NProtocol k Bool).realJoint bitOTZeroIdealWorld I (bcrZeroGenInput k)).map
+        (fun r => bcrOutBit r.2))
+    · rw [← PMF.bind_pure_comp]
+      refine congrArg _ (funext fun ⟨v₁, y⟩ => ?_)
+      rw [PMF.map_comp]
+      exact PMF.map_const _ _
+    · exact realJoint_bcrOT1N_zeroGen_map_snd bitOTZeroIdealWorld (PMF.pure true) (fun _ _ => by
+        simp only [bitOTZeroIdealWorld, ProbComp.eval_pure, PMF.pure_map]
+        rfl) k I
+  rw [semiHonestAdvantage, idealJoint_bcrZeroGen_false k I S, hreal]
+  exact Game.advantage_pure_of_ne Bool.false_ne_true
+
+/-- Concrete refutation of `Game.IndistinguishableWithin` below `1` for
+`(bcrOT1NProtocol k Bool).compose fun _ => bitOTOfGroupOT (0 : G)` against every simulator
+sequence `S`. -/
+theorem not_bcrOT1N_bitOTOfGroupOT_zero_indistinguishableWithin {Resource : Type*} {G : Type}
+    [Zero G] [DecidableEq G] (k : ℕ) (I : Finset (Fin 2))
+    (Within : ℕ → Resource →
+      ((n : ℕ) →
+        ((i : I) → PartyView ((ot1NSpec (k + 2) Bool).Query ())
+          (Schedule.ComposedCoins (fun _ _ => Unit) (BCRCoins k Bool)
+            (seqBatchOTSchedule (k + 1) Bool))
+          (Schedule.compose (fun _ => seqBatchOTSchedule 1 G) (seqBatchOTSchedule (k + 1) Bool))
+          i) ×
+        ((i : Fin 2) → (ot1NSpec (k + 2) Bool).Answer () i) → ProbComp Bool) → Prop)
+    {ε : ℕ → Resource → ℝ≥0} {n₀ : ℕ} {r₀ : Resource}
+    (hadm : Within n₀ r₀ (fun _ => bcrOutBitDist k I)) (hε : ε n₀ r₀ < 1) :
+    ¬ ∃ (S : ℕ → CoalitionSimulator
+        (Schedule.compose (fun _ => seqBatchOTSchedule 1 G) (seqBatchOTSchedule (k + 1) Bool))
+        ((ot1NSpec (k + 2) Bool).Query ())
+        (Schedule.ComposedCoins (fun _ _ => Unit) (BCRCoins k Bool)
+          (seqBatchOTSchedule (k + 1) Bool))
+        ((ot1NSpec (k + 2) Bool).Answer ()) I),
+      Game.IndistinguishableWithin
+        (composeOuterIdealGame (fun _ => ot1NFunctionality (k + 2) Bool) (fun _ => I) S
+          (fun _ => bcrZeroGenInput k))
+        (composeOuterRealGame (fun _ => (bcrOT1NProtocol k Bool).compose fun _ => bitOTOfGroupOT 0)
+          (fun _ => otWorld G) (fun _ => I) (fun _ => bcrZeroGenInput k))
+        Within ε := by
+  rintro ⟨S, hS⟩
+  have hle := hS n₀ r₀ (fun _ => bcrOutBitDist k I) hadm
+  dsimp only [composeOuterIdealGame, composeOuterRealGame] at hle
+  change semiHonestAdvantage _ _ _ _ _ _ _ ≤ _ at hle
+  rw [advantage_bcrOT1N_bitOTOfGroupOT_zero_eq_one] at hle
+  exact not_lt_of_ge hle hε
+
+/-- Biased `otSpec Bool` world flipping the receiver's output bit with clamped rational probability
+`δ` (`ProbComp.bernoulliRat δ`). -/
+@[expose] def otBiasedWorld (δ : ℚ) : MultiOracleWorld (otSpec Bool) :=
+  fun _ q => do
+    let flip ← ProbComp.bernoulliRat δ
+    return Fin.cases (motive := OTOut Bool) () fun _ => (otOutputs q 1) ^^ flip
+
+/-- `otBiasedWorld δ` is within upper-bound `CloseTo` statistical distance `Real.toNNReal δ` of
+`otWorld Bool` whenever `0 ≤ δ ≤ 1`. -/
+theorem closeTo_otWorld_otBiasedWorld {δ : ℚ} (h0 : 0 ≤ δ) (h1 : δ ≤ 1) :
+    ∀ op q, CloseTo (ProbComp.eval (otWorld Bool op q))
+      (ProbComp.eval (otBiasedWorld δ op q)) (Real.toNNReal δ : ℝ≥0∞) := by
+  intro op q
+  obtain rfl := PUnit.ext op ()
+  dsimp only [otWorld, otFunctionality, Functionality.ofDeterministic, otBiasedWorld]
+  rw [ProbComp.eval_pure, ProbComp.eval_bind]
+  simp_rw [ProbComp.eval_pure]
+  change CloseTo (PMF.pure (otOutputs q))
+    ((ProbComp.eval (ProbComp.bernoulliRat δ)).bind
+      (PMF.pure ∘ fun flip =>
+        Fin.cases (motive := OTOut Bool) () fun _ => (otOutputs q 1) ^^ flip))
+    (Real.toNNReal δ)
+  rw [PMF.bind_pure_comp]
+  refine CloseTo.symm ?_
+  rw [closeTo_pure_iff, PMF.toOuterMeasure_map_apply]
+  have hsub :
+      ((fun flip : Bool =>
+          Fin.cases (motive := OTOut Bool) () fun _ => (otOutputs q 1) ^^ flip) ⁻¹'
+        {otOutputs q}ᶜ) ⊆ {true} := by
+    intro flip hmem
+    cases flip
+    · exfalso
+      apply hmem
+      funext i
+      fin_cases i
+      · rfl
+      · exact Bool.xor_false _
+    · rfl
+  refine ((ProbComp.eval (ProbComp.bernoulliRat δ)).toOuterMeasure.mono hsub).trans ?_
+  change (ProbComp.eval (ProbComp.bernoulliRat δ)).toOuterMeasure {true} ≤
+    (Real.toNNReal δ : ℝ≥0∞)
+  rw [PMF.toOuterMeasure_apply_singleton, ← ENNReal.ofReal_toReal (PMF.apply_ne_top _ _),
+    ProbComp.toReal_eval_bernoulliRat_true_of_mem_Icc h0 h1]
+  exact le_rfl
 
 /-- **Sharpness of `bcrOT1N_worldPerturbation_indistinguishableWithin`**: in `otBiasedWorld δ`
 (`δ ∈ [0, 1]`), `bcrOT1NProtocol k Bool` has exact distinguishing advantage `Real.toNNReal δ` on
-`bcrZeroGenInput k` and `bcrBiasedWorldDist k I` against every coalition `I` and simulator `S`. -/
+`bcrZeroGenInput k` and `bcrOutBitDist k I` against every coalition `I` and simulator `S`, matching
+the `(k + 1) * δ` perturbation bound tightly at `k = 0` and giving a `δ` lower bound for all `k`
+(without claiming tightness of `k + 1` for `k ≥ 1`). -/
 theorem advantage_bcrOT1N_otBiasedWorld_eq (k : ℕ) (I : Finset (Fin 2))
     (S : CoalitionSimulator (seqBatchOTSchedule (k + 1) Bool) ((ot1NSpec (k + 2) Bool).Query ())
       (BCRCoins k Bool) ((ot1NSpec (k + 2) Bool).Answer ()) I)
     {δ : ℚ} (h0 : 0 ≤ δ) (h1 : δ ≤ 1) :
     semiHonestAdvantage (bcrOT1NProtocol k Bool) (otBiasedWorld δ)
-      (ot1NFunctionality (k + 2) Bool) I S (bcrZeroGenInput k) (bcrBiasedWorldDist k I) =
+      (ot1NFunctionality (k + 2) Bool) I S (bcrZeroGenInput k) (bcrOutBitDist k I) =
       Real.toNNReal δ := by
-  have hideal :
-      ProbComp.eval (idealJoint (ot1NFunctionality (k + 2) Bool) I S (bcrZeroGenInput k) >>=
-          bcrBiasedWorldDist k I) = PMF.pure false := by
-    rw [ProbComp.eval_bind, eval_idealJoint]
-    simp only [ot1NFunctionality, Functionality.ofDeterministic, ot1NAnswer, bcrZeroGenInput,
-      bcrBiasedWorldDist, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_map, Function.comp_def,
-      PMF.bind_const]
-    rfl
   have hreal :
       ((bcrOT1NProtocol k Bool).realJoint (otBiasedWorld δ) I (bcrZeroGenInput k)).bind
-        (fun r => ProbComp.eval (bcrBiasedWorldDist k I r)) =
+        (fun r => ProbComp.eval (bcrOutBitDist k I r)) =
         ProbComp.eval (ProbComp.bernoulliRat δ) := by
-    have hmap :
-        ((bcrOT1NProtocol k Bool).realJoint (otBiasedWorld δ) I (bcrZeroGenInput k)).bind
-          (fun r => ProbComp.eval (bcrBiasedWorldDist k I r)) =
-        ((bcrOT1NProtocol k Bool).realJoint (otBiasedWorld δ) I (bcrZeroGenInput k)).map
-          (fun r => bcrOutBit r.2) := by
-      rw [← PMF.bind_pure_comp]
-      rfl
-    rw [hmap, Protocol.realJoint, Protocol.evalWith_eq, PMF.map_bind, PMF.map_bind]
-    trans ((ProbComp.eval (OracleComp.pi (bcrOT1NProtocol k Bool).sampleCoins)).bind
-        fun _ => ProbComp.eval (ProbComp.bernoulliRat δ))
-    · refine congrArg _ (funext fun c₁ => ?_)
-      rw [PMF.map_comp, PMF.map_comp]
-      dsimp only [Function.comp_def, Prod.map]
-      exact seqOTSteps_otBiasedWorld_round0 δ bcrQuery bcrOutput
-        (fun i => (bcrZeroGenInput k i, c₁ i))
-        (by
-          have hx1 : bcrZeroGenInput k 1 = (0 : Fin (k + 2)) := rfl
-          have hx0 : bcrZeroGenInput k 0 = fun _ : Fin (k + 2) => false := rfl
-          have hpm : bcrPrefixMask (c₁ 0) 0 = (0 : Bool) :=
-            Finset.sum_eq_zero fun u hu => by simp at hu
-          change (if bcrReceiverQuery 0 (bcrZeroGenInput k 1) then
-              (bcrSenderQuery 0 (bcrZeroGenInput k 0) (c₁ 0)).2
-            else (bcrSenderQuery 0 (bcrZeroGenInput k 0) (c₁ 0)).1) = false
-          rw [hx1, hx0]
-          simp [bcrReceiverQuery, bcrSenderQuery, hpm])
-        (fun st' => st'.1 = (0 : Fin (k + 2))) rfl
-        (fun st' (ans : Fin (k + 1) → Bool) hq => by
-          have h00 : (∑ u : Fin k with u.val <
-              (⟨min st'.1.val k, by omega⟩ : Fin (k + 1)).val,
-              ans u.castSucc) = (0 : Bool) :=
-            Finset.sum_eq_zero fun u hu => by simp [hq] at hu
-          change bcrReceiverOutput (M := Bool) st'.1 ans = ans 0
-          dsimp only [bcrReceiverOutput]
-          rw [h00, sub_zero, hq]
-          rfl)
-    · exact PMF.bind_const _ _
-  rw [semiHonestAdvantage, hideal, hreal, Game.advantage, Game.succProbability,
-    Game.succProbability]
-  have hfalse : PMF.pure false true = 0 := (PMF.pure_apply false true).trans (by simp)
-  rw [hfalse, ENNReal.toNNReal_zero]
-  exact Subtype.ext (by
-    simp only [NNReal.nnDist_zero_eq_val, NNReal.val_eq_coe, Game.coe_succProbability,
-      Real.coe_toNNReal', ProbComp.toReal_eval_bernoulliRat_true_of_mem_Icc h0 h1,
-      max_eq_left (Rat.cast_nonneg.mpr h0)])
+    rw [bind_bcrOutBitDist]
+    exact realJoint_bcrOT1N_zeroGen_map_snd (otBiasedWorld δ)
+      (ProbComp.eval (ProbComp.bernoulliRat δ)) (fun q hq1 => by
+        dsimp only [otBiasedWorld]
+        rw [ProbComp.eval_bind, PMF.map_bind]
+        simp only [ProbComp.eval_pure, PMF.pure_map]
+        refine (congrArg (ProbComp.eval (ProbComp.bernoulliRat δ)).bind (funext fun a => ?_)).trans
+          (PMF.bind_pure _)
+        change PMF.pure ((otOutputs q 1 : Bool) ^^ a) = PMF.pure a
+        rw [show (otOutputs q 1 : Bool) = false from hq1, Bool.false_xor]) k I
+  rw [semiHonestAdvantage, idealJoint_bcrZeroGen_false k I S, hreal, Game.advantage_pure_false_left,
+    ← NNReal.coe_inj, Game.coe_succProbability, Real.coe_toNNReal',
+    ProbComp.toReal_eval_bernoulliRat_true_of_mem_Icc h0 h1, max_eq_left (Rat.cast_nonneg.mpr h0)]
 
-/-- Concrete sharpness refutation at `k = 0`: no simulator `S` achieves `otBiasedWorld δ`
-advantage strictly below `Real.toNNReal δ`. -/
-theorem not_bcrOT1N_otBiasedWorld_indistinguishableWithin_of_lt {Resource : Type*}
-    (I : Finset (Fin 2)) {δ : ℚ} (h0 : 0 ≤ δ) (h1 : δ ≤ 1)
+/-- Concrete sharpness refutation for all `k`: no simulator sequence `S` achieves
+`otBiasedWorld δ` advantage strictly below `Real.toNNReal δ`. -/
+theorem not_bcrOT1N_otBiasedWorld_indistinguishableWithin_of_lt {Resource : Type*} (k : ℕ)
+    (I : Finset (Fin 2)) {δ : ℚ} (h1 : δ ≤ 1)
     (Within : ℕ → Resource →
       ((n : ℕ) →
-        ((i : I) → PartyView ((ot1NSpec 2 Bool).Query ()) (BCRCoins 0 Bool)
-          (seqBatchOTSchedule 1 Bool) i) ×
-        ((i : Fin 2) → (ot1NSpec 2 Bool).Answer () i) → ProbComp Bool) → Prop)
+        ((i : I) → PartyView ((ot1NSpec (k + 2) Bool).Query ()) (BCRCoins k Bool)
+          (seqBatchOTSchedule (k + 1) Bool) i) ×
+        ((i : Fin 2) → (ot1NSpec (k + 2) Bool).Answer () i) → ProbComp Bool) → Prop)
     {ε : ℕ → Resource → ℝ≥0} {n₀ : ℕ} {r₀ : Resource}
-    (hadm : Within n₀ r₀ (fun _ => bcrBiasedWorldDist 0 I)) (hε : ε n₀ r₀ < Real.toNNReal δ) :
-    ¬ ∃ (S : CoalitionSimulator (seqBatchOTSchedule 1 Bool) ((ot1NSpec 2 Bool).Query ())
-        (BCRCoins 0 Bool) ((ot1NSpec 2 Bool).Answer ()) I),
+    (hadm : Within n₀ r₀ (fun _ => bcrOutBitDist k I)) (hε : ε n₀ r₀ < Real.toNNReal δ) :
+    ¬ ∃ (S : ℕ → CoalitionSimulator (seqBatchOTSchedule (k + 1) Bool)
+        ((ot1NSpec (k + 2) Bool).Query ()) (BCRCoins k Bool)
+        ((ot1NSpec (k + 2) Bool).Answer ()) I),
       Game.IndistinguishableWithin
-        (composeOuterIdealGame (fun _ => ot1NFunctionality 2 Bool) (fun _ => I) (fun _ => S)
-          (fun _ => bcrZeroGenInput 0))
-        (bcrOT1NRealGame (fun _ => 0) (fun _ => Bool) (fun _ => otBiasedWorld δ) I
-          (fun _ => bcrZeroGenInput 0))
+        (composeOuterIdealGame (fun _ => ot1NFunctionality (k + 2) Bool) (fun _ => I) S
+          (fun _ => bcrZeroGenInput k))
+        (composeOuterRealGame (fun _ => bcrOT1NProtocol k Bool) (fun _ => otBiasedWorld δ)
+          (fun _ => I) (fun _ => bcrZeroGenInput k))
         Within ε := by
+  have h0 : 0 ≤ δ :=
+    (Rat.cast_pos.mp (Real.toNNReal_pos.mp (bot_le.trans_lt hε))).le
   rintro ⟨S, hS⟩
-  have hle := hS n₀ r₀ (fun _ => bcrBiasedWorldDist 0 I) hadm
-  change semiHonestAdvantage (bcrOT1NProtocol 0 Bool) (otBiasedWorld δ) (ot1NFunctionality 2 Bool)
-    I S (bcrZeroGenInput 0) (bcrBiasedWorldDist 0 I) ≤ ε n₀ r₀ at hle
-  rw [advantage_bcrOT1N_otBiasedWorld_eq 0 I S h0 h1] at hle
+  have hle := hS n₀ r₀ (fun _ => bcrOutBitDist k I) hadm
+  dsimp only [composeOuterIdealGame, composeOuterRealGame] at hle
+  change semiHonestAdvantage _ _ _ _ _ _ _ ≤ _ at hle
+  rw [advantage_bcrOT1N_otBiasedWorld_eq k I (S n₀) h0 h1] at hle
   exact not_lt_of_ge hle hε
 
 end Cslib.Crypto.Protocols.MPC
