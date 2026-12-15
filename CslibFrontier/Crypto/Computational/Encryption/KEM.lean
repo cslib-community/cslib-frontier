@@ -38,6 +38,11 @@ the distinguisher are stated on top of this experiment.
 * `Cslib.Crypto.KEM.Correct`: decapsulation recovers every honestly encapsulated key.
 * `Cslib.Crypto.KEM.cpaExperiment`: the chosen-plaintext indistinguishability experiment.
 
+## Main results
+
+* `Cslib.Crypto.KEM.decapsCorrect_zero_of_correct`: any `KEM` satisfying `KEM.Correct` has
+  decapsulation failure probability `0`.
+
 ## References
 
 * [D. Hofheinz, K. Hövelmanns, E. Kiltz, *A Modular Analysis of the Fujisaki–Okamoto
@@ -84,6 +89,19 @@ public key can output, decapsulation of the ciphertext with the secret key retur
 def Correct (E : KEM PK SK CT K) : Prop :=
   ∀ keys ∈ (ProbComp.eval E.keyGen).support,
     ∀ ck ∈ (ProbComp.eval (E.encaps keys.1)).support, E.decaps keys.2 ck.1 = some ck.2
+
+/-- Any `KEM` satisfying `KEM.Correct` has decapsulation failure probability `0`. -/
+theorem decapsCorrect_zero_of_correct (E : KEM PK SK CT K) (hcorr : E.Correct) :
+    (ProbComp.eval do
+      let (pk, sk) ← E.keyGen
+      let (ct, key) ← E.encaps pk
+      return (E.decaps sk ct, some key)).toOuterMeasure {p | p.1 ≠ p.2} ≤ 0 := by
+  rw [nonpos_iff_eq_zero, PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
+  intro p hp hne
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+    PMF.mem_support_pure_iff] at hp
+  rcases hp with ⟨keys, hkeys, ck, hck, rfl⟩
+  exact hne (hcorr keys hkeys ck hck)
 
 /-- The chosen-plaintext indistinguishability experiment of the KEM `E` with random keys drawn
 from `sampleKey`: the attack game of [CramerShoup2003], Section 7.1.2, restricted to adversaries
