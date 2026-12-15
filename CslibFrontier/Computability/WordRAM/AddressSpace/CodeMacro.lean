@@ -7,42 +7,34 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.AddressSpace.Rename
 public import CslibFrontier.Computability.WordRAM.AddressSpace.StepSim
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Macro lowering and register-renaming bridges for address-space simulations
+# Macro-lowering bridges for address-space simulations
 
-This module connects structured and flat `Cslib.WordRAM.AddressSpace` macro-lowering passes and
-injective register renaming to the `(c, q)` step-by-step simulation framework of
+This module connects structured and flat `Cslib.WordRAM.AddressSpace` macro-lowering passes to the
+`(c, q)` step-by-step simulation framework of
 `CslibFrontier.Computability.WordRAM.AddressSpace.StepSim`.
 
-1. **Injective register renaming and non-halt embedding:** `DetReach.rename`, `ReachTree.rename`,
-   `GeomExec.rename`, and `SubprogSim.rename` transport traces and subprogram simulations along an
-   injective register map `f : Fin r₂ → Fin r₃` and any zero-shift embedding agreeing on all
-   non-`halt` instructions, preserving registers outside `Set.range f`. The helper
-   `embed_replicate_halt_assemble` constructs the embedding for a renamed assembled block placed
-   inside an enclosing program by padding earlier addresses with `Instr.halt`.
-2. **Shared macro lowering:** `CodeMacro` bundles per-operation and per-`rand` structured gadgets
-   with a `CondLowering` (`direct` for single-instruction test translation, `gadget` for
-   `pre`/`test`/`post` condition evaluation and cleanup). It lowers both structured `Code`
-   (`CodeMacro.compileCode`) and flat `Program`s (`CodeMacro.compileProg`, redirecting `Instr.halt`
-   to an explicit `exitPc` and mapping out-of-range jump targets to the end of the lowered block).
-   Given a `CodeMacro.Sound` certificate, `CodeMacro.Sound.toSubprogSim`,
-   `CodeMacro.Sound.toSubprogSimDet` (for deterministic halting runs even when `randOk` is `False`
-   and dead `Atom.rand` nodes appear in untaken branches), and `CodeMacro.Sound.toSubprogSimProg`
-   produce `SubprogSim` certificates directly. `CodeMacro.SingleRand` supplies both strict
-   (`q = 0`) `rand_sound` proofs and `StepSimCore.IsSingleRand` witnesses.
+`CodeMacro` bundles per-operation and per-`rand` structured gadgets with a `CondLowering` (`direct`
+for single-instruction test translation, `gadget` for `pre`/`test`/`post` condition evaluation and
+cleanup). It lowers both structured `Code` (`CodeMacro.compileCode`) and flat `Program`s
+(`CodeMacro.compileProg`, redirecting `Instr.halt` to an explicit `exitPc` and mapping out-of-range
+jump targets to the end of the lowered block). Given a `CodeMacro.Sound` certificate,
+`CodeMacro.Sound.toSubprogSim` (requiring `randOk` only when `code.ops` contains `Atom.rand`),
+`CodeMacro.Sound.toSubprogSimDet` (for deterministic halting runs even when `randOk` is `False` and
+dead `Atom.rand` nodes appear in untaken branches), and `CodeMacro.Sound.toSubprogSimProg`
+(requiring `randOk` only when `p₁` contains `Instr.rand`, and `ProgBranchOk` only when `p₁` contains
+`Instr.branch`) produce `SubprogSim` certificates directly. Entry pairs for the abstract relation
+`CodeMacro.Sound.BlockRel` are introduced by `CodeMacro.Sound.blockRel_entry` (from
+`S.dataRel x₁ x₂` alone); `CodeMacro.SingleRand` supplies both strict (`q = 0`) `rand_sound` proofs
+and `StepSimCore.IsSingleRand` witnesses.
 
 All declarations are universe-polymorphic in the address-space index types. This module is original
 library infrastructure; it does not formalize a cited theorem.
 
 ## Main definitions
 
-* `Cslib.WordRAM.AddressSpace.SubprogSim.rename`: transport a `SubprogSim` along an injective
-  register map and non-`halt` program embedding, framing unmapped registers against `env`.
 * `Cslib.WordRAM.AddressSpace.CondLowering`, `Cslib.WordRAM.AddressSpace.CodeMacro`: condition
   lowering mode (`direct` or `gadget`) and structured/flat macro specification.
 * `Cslib.WordRAM.AddressSpace.CodeMacro.compileCode`,
@@ -64,11 +56,6 @@ library infrastructure; it does not formalize a cited theorem.
 
 ## Main results
 
-* `Cslib.WordRAM.AddressSpace.DetReach.rename`, `Cslib.WordRAM.AddressSpace.ReachTree.rename`,
-  `Cslib.WordRAM.AddressSpace.GeomExec.rename`,
-  `Cslib.WordRAM.AddressSpace.SubprogSim.rename_isSingleRand`,
-  `Cslib.WordRAM.AddressSpace.embed_replicate_halt_assemble`: injective register renaming and
-  `halt`-padded block embedding for traces, stopping-time trees, retry loops, and `IsSingleRand`.
 * `Cslib.WordRAM.AddressSpace.CodeMacro.compileCode_map`,
   `Cslib.WordRAM.AddressSpace.CodeMacro.compileCode_not_readsWidth`,
   `Cslib.WordRAM.AddressSpace.CodeMacro.length_compileProg`: atom-map fusion, CPU word-width
@@ -115,216 +102,6 @@ end TraceHelpers
 private theorem frontierOf_sup_mk {ι : Type*} {r : ℕ} (s : State ι r) (pc : ℕ) :
     frontierOf s ⊔ frontierOf (⟨pc, s.data⟩ : State ι r) = frontierOf s :=
   sup_idem _
-
-/-! ## Injective register renaming and non-halt program embedding -/
-
-section Rename
-
-variable {ι : Type*} {σ : AddressSpaceSig ι} {B : Basis} {r₂ r₃ : ℕ}
-  {f : Fin r₂ → Fin r₃} {p₂ : Program σ B r₂} {p₃ : Program σ B r₃}
-
-private theorem step_rename_next [DecidableEq ι] (hf : f.Injective)
-    (hp : ∀ (pc : ℕ) (i : Instr σ B r₂),
-      p₂[pc]? = some i → i ≠ .halt → p₃[pc]? = some (i.rename f))
-    {w : ℕ} {s s' : State ι r₂} (x₀ : Data ι r₃) (hs : step w p₂ s = .next s') :
-    step w p₃ ⟨s.pc, s.data.extend f x₀⟩ = .next ⟨s'.pc, s'.data.extend f x₀⟩ := by
-  rcases hpc : p₂[s.pc]? with _ | (o | tgt | ⟨cd, tgt⟩ | _ | _) <;> simp only [step, hpc] at hs
-  all_goals try contradiction
-  · cases hev : o.eval w s.data with
-    | none => simp [hev] at hs
-    | some y =>
-      simp only [hev, Outcome.next.injEq] at hs
-      subst hs
-      simp only [step, hp s.pc _ hpc (by simp), Instr.rename, Op.eval_rename hf,
-        Data.comap_extend hf, hev, Option.map_some, Data.extend_extend]
-  · cases hs
-    simp [step, hp s.pc _ hpc (by simp), Instr.rename]
-  · cases hs
-    have hcd : (cd.rename f).Holds ⟨(s.data.extend f x₀).regs, fun _ => 0⟩ ↔
-        cd.Holds ⟨s.data.regs, fun _ => 0⟩ :=
-      (Cond.holds_rename cd _).trans (iff_of_eq (congrArg
-        (fun d : Data ι r₂ => cd.Holds ⟨d.regs, fun _ => 0⟩) (Data.comap_extend hf s.data x₀)))
-    simp [step, hp s.pc _ hpc (by simp), Instr.rename, hcd]
-
-/-- Lift a `DetReach` trace along an injective register map `f` and a zero-shift embedding agreeing
-on all non-`halt` instructions, preserving registers outside `Set.range f` via `Data.extend`. -/
-theorem DetReach.rename [DecidableEq ι] (hf : f.Injective)
-    (hp : ∀ (pc : ℕ) (i : Instr σ B r₂),
-      p₂[pc]? = some i → i ≠ .halt → p₃[pc]? = some (i.rename f))
-    {w pc k : ℕ} {pk : ι → ℕ} {x : Data ι r₃} {s' : State ι r₂}
-    (h : DetReach w p₂ pk ⟨pc, x.comap f⟩ s' k) :
-    DetReach w p₃ pk ⟨pc, x⟩ ⟨s'.pc, s'.data.extend f x⟩ k := by
-  have hgo : ∀ {a b : State ι r₂} {n : ℕ}, DetReach w p₂ pk a b n →
-      DetReach w p₃ pk ⟨a.pc, a.data.extend f x⟩ ⟨b.pc, b.data.extend f x⟩ n := by
-    intro a b n hd
-    induction hd with
-    | refl hfr => exact .refl hfr
-    | step hfr hs _ ih => exact .step hfr (step_rename_next hf hp x hs) ih
-  simpa only [Data.extend_comap] using hgo h
-
-/-- Lift a `ReachTree` along an injective register map `f` and a zero-shift embedding agreeing on
-all non-`halt` instructions, preserving exit tags, exact step counts, and registers outside
-`Set.range f`. -/
-theorem ReachTree.rename [DecidableEq ι] (hf : f.Injective)
-    (hp : ∀ (pc : ℕ) (i : Instr σ B r₂),
-      p₂[pc]? = some i → i ≠ .halt → p₃[pc]? = some (i.rename f))
-    {w pc : ℕ} {pk : ι → ℕ} {β : Type*} {x : Data ι r₃} {γ : PMF (ReachExit ι r₂ β)}
-    (h : ReachTree w p₂ pk ⟨pc, x.comap f⟩ γ) :
-    ReachTree w p₃ pk ⟨pc, x⟩
-      (γ.map fun z => ⟨z.tag, ⟨z.state.pc, z.state.data.extend f x⟩, z.steps⟩) := by
-  let liftE (z : ReachExit ι r₂ β) : ReachExit ι r₃ β :=
-    ⟨z.tag, ⟨z.state.pc, z.state.data.extend f x⟩, z.steps⟩
-  have hgo : ∀ {s : State ι r₂} {ν : PMF (ReachExit ι r₂ β)}, ReachTree w p₂ pk s ν →
-      ReachTree w p₃ pk ⟨s.pc, s.data.extend f x⟩ (ν.map liftE) := by
-    intro s ν ht
-    induction ht with
-    | stop b hfr =>
-      rw [PMF.pure_map]
-      exact .stop b hfr
-    | @step s κ hfr hnext _ ih =>
-      rcases stepRand_next_cases w p₂ s with hf' | ⟨fin, _, hsr⟩ | ⟨s', hst, hsr⟩ |
-          ⟨dst, src, hpc, hfit⟩
-      · exact absurd (hnext .fault (by simp [hf'])).choose_spec (by simp)
-      · exact absurd (hnext (.halt fin) (by simp [hsr])).choose_spec (by simp)
-      · have hih := ih s' (by simp [hsr])
-        have hrt := hih.prepend_detReach (s := ⟨s.pc, s.data.extend f x⟩)
-          (detReach_single hfr (step_rename_next hf hp x hst) hih.frontier_le_start)
-        convert hrt using 1
-        simp only [hsr, ProbComp.eval_pure, pmf_norm, liftE, Nat.add_comm 1]
-      · have hpc₃ : p₃[s.pc]? = some (.rand (f dst) (f src)) := hp s.pc _ hpc (by simp)
-        have hreg := Data.extend_regs_apply hf s.data x src
-        have h1 : ReachTree w p₃ pk ⟨s.pc, s.data.extend f x⟩
-            ((ProbComp.unifFin (s.data.regs src)).eval.map fun j =>
-              ⟨j, ⟨s.pc + 1, (s.data.extend f x).set (f dst) j.val⟩, 1⟩) := by
-          have hr := ReachTree.of_rand (s := ⟨s.pc, s.data.extend f x⟩) hfr hpc₃ (hreg.symm ▸ hfit)
-          dsimp only at hr
-          rwa [hreg] at hr
-        have hsr₂ := eval_stepRand_rand (pc := s.pc) (x := s.data) hpc hfit
-        have hrt := h1.bind
-          (κ := fun z => (κ (.next ⟨s.pc + 1, s.data.set dst z.tag.val⟩)).map liftE)
-          fun z hz => by
-            supp_cases hz with ⟨j, _, rfl⟩
-            refine (Data.extend_set hf s.data x dst j.val) ▸
-              ih ⟨s.pc + 1, s.data.set dst j.val⟩ ?_
-            simp only [hsr₂, supp_norm]
-            exact ⟨j, rfl⟩
-        convert hrt using 1
-        simp only [hsr₂, pmf_norm, liftE, Nat.add_comm 1]
-  simpa only [Data.extend_comap, liftE] using hgo h
-
-/-- Lift a `GeomExec` retry loop along an injective register map `f` and a zero-shift embedding
-agreeing on all non-`halt` instructions, preserving `c`, `q`, `pk`, and registers outside
-`Set.range f`. -/
-theorem GeomExec.rename [DecidableEq ι] (hf : f.Injective)
-    (hp : ∀ (pc : ℕ) (i : Instr σ B r₂),
-      p₂[pc]? = some i → i ≠ .halt → p₃[pc]? = some (i.rename f))
-    {w pc c : ℕ} {pk : ι → ℕ} {q : ℝ≥0∞} {α : Type*} {μ : PMF α}
-    {x : Data ι r₃} {post : α → State ι r₂ → Prop}
-    (h : GeomExec w p₂ ⟨pc, x.comap f⟩ pk c q μ post) :
-    GeomExec w p₃ ⟨pc, x⟩ pk c q μ
-      (fun a s₃' => ∃ s₂', post a s₂' ∧ s₃' = ⟨s₂'.pc, s₂'.data.extend f x⟩) := by
-  obtain ⟨I, hs, hround⟩ := h
-  refine ⟨fun u₃ => ∃ u₂, I u₂ ∧ u₃ = ⟨u₂.pc, u₂.data.extend f x⟩,
-    ⟨⟨pc, x.comap f⟩, hs, by simp [Data.extend_comap]⟩, ?_⟩
-  rintro _ ⟨u₂, hu₂, rfl⟩
-  obtain ⟨q_u, γ, hqu, hrt, hsupp, hnone, hsome⟩ := hround u₂ hu₂
-  have hrt₃ := (show ReachTree w p₂ pk ⟨u₂.pc, (u₂.data.extend f x).comap f⟩ γ by
-    rwa [Data.comap_extend hf]).rename hf hp
-  simp only [Data.extend_extend] at hrt₃
-  have htag : (γ.map fun z =>
-      (⟨z.tag, ⟨z.state.pc, z.state.data.extend f x⟩, z.steps⟩ :
-        ReachExit ι r₃ (Option α))).map ReachExit.tag = γ.map ReachExit.tag := by
-    rw [PMF.map_comp]
-    rfl
-  refine ⟨q_u, _, hqu, hrt₃, fun z hz => ?_, htag ▸ hnone, fun a => htag ▸ hsome a⟩
-  supp_cases hz with ⟨y, hy, rfl⟩
-  obtain ⟨h1, h2, h3⟩ := hsupp y hy
-  refine ⟨h1, h2, ?_⟩
-  cases ht : y.tag <;> exact ⟨y.state, by simpa [ht] using h3, rfl⟩
-
-/-- If `p₃` contains `(c.rename f).assemble pc` at `pc`, then the `halt`-padded program
-`List.replicate pc .halt ++ c.assemble pc` contains `c.assemble pc` at `pc` and embeds all of its
-non-`halt` instructions into `p₃` along `Instr.rename f`. -/
-theorem embed_replicate_halt_assemble {c : Code σ B r₂} {pc : ℕ}
-    (hp : Contains p₃ pc ((c.rename f).assemble pc)) :
-    Contains (List.replicate pc .halt ++ c.assemble pc) pc (c.assemble pc) ∧
-      ∀ (k : ℕ) (i : Instr σ B r₂), (List.replicate pc .halt ++ c.assemble pc)[k]? = some i →
-        i ≠ .halt → p₃[k]? = some (i.rename f) := by
-  refine ⟨⟨List.replicate pc .halt, [], by simp, List.length_replicate⟩, fun k i hk hne => ?_⟩
-  by_cases hlt : k < pc
-  · rw [List.getElem?_append_left (by simp [hlt]), List.getElem?_replicate, ite_eq_left hlt] at hk
-    exact (hne (Option.some.inj hk).symm).elim
-  · have hge : pc ≤ k := Nat.le_of_not_lt hlt
-    rw [List.getElem?_append_right (by simp [hge]), List.length_replicate] at hk
-    obtain ⟨pre, post, rfl, hlen⟩ := hp
-    rw [Code.assemble_rename, Program.rename, List.append_assoc,
-      List.getElem?_append_right (by omega), hlen,
-      List.getElem?_append_left (by simpa using (List.getElem?_eq_some_iff.mp hk).1),
-      List.getElem?_map, hk]
-    rfl
-
-end Rename
-
-section SubprogRename
-
-variable {ι₁ ι₂ : Type*} [DecidableEq ι₁] [DecidableEq ι₂]
-  {σ₁ : AddressSpaceSig ι₁} {σ₂ : AddressSpaceSig ι₂} {B₁ B₂ : Basis}
-  {r₁ r₂ r₃ w₁ w₂ exitPc : ℕ}
-  {p₁ : Program σ₁ B₁ r₁} {p₂ : Program σ₂ B₂ r₂} {p₃ : Program σ₂ B₂ r₃}
-  {f : Fin r₂ → Fin r₃}
-
-/-- Transport a `SubprogSim` along an injective register map `f : Fin r₂ → Fin r₃` and a zero-shift
-embedding agreeing on all non-`halt` instructions, framing registers outside `Set.range f` against
-`env`. Preserves `c`, `q`, `cExit`, `peakOk`, and `peakMap` definitionally. -/
-@[expose] def SubprogSim.rename (S : SubprogSim w₁ w₂ p₁ p₂ exitPc) (hf : f.Injective)
-    (hp : ∀ (pc : ℕ) (i : Instr σ₂ B₂ r₂),
-      p₂[pc]? = some i → i ≠ .halt → p₃[pc]? = some (i.rename f))
-    (env : Fin r₃ → ℕ) : SubprogSim w₁ w₂ p₁ p₃ exitPc :=
-  { S with
-    Rel s₁ s₃ := S.Rel s₁ ⟨s₃.pc, s₃.data.comap f⟩ ∧
-      ∀ j, j ∉ Set.range f → s₃.data.regs j = env j
-    frontier_le := fun h => S.frontier_le h.1
-    det_step := fun ⟨hrel, henv⟩ hs hok => by
-      obtain ⟨s₂', k, hk1, hk2, hdr, hrel'⟩ := S.det_step hrel hs hok
-      exact ⟨⟨s₂'.pc, s₂'.data.extend f _⟩, k, hk1, hk2, hdr.rename hf hp,
-        by simpa only [Data.comap_extend hf] using hrel',
-        fun j hj => (Data.extend_regs_of_notMem _ _ hj).trans (henv j hj)⟩
-    rand_step := fun ⟨hrel, henv⟩ hpc hfit hok => by
-      refine ((S.rand_step hrel hpc hfit hok).rename hf hp).mono le_rfl le_rfl ?_
-      rintro _ _ ⟨s₂', hr, rfl⟩
-      exact ⟨by simpa only [Data.comap_extend hf] using hr,
-        fun j hj => (Data.extend_regs_of_notMem _ _ hj).trans (henv j hj)⟩
-    ExitRel y₁ y₃ := S.ExitRel y₁ (y₃.comap f) ∧ ∀ j, j ∉ Set.range f → y₃.regs j = env j
-    exit_step := fun ⟨hrel, henv⟩ hs hok => by
-      obtain ⟨y₂, k, hk, hdr, hex⟩ := S.exit_step hrel hs hok
-      exact ⟨y₂.extend f _, k, hk, hdr.rename hf hp,
-        by simpa only [Data.comap_extend hf] using hex,
-        fun j hj => (Data.extend_regs_of_notMem _ _ hj).trans (henv j hj)⟩ }
-
-/-- `SubprogSim.rename` preserves `StepSimCore.IsSingleRand`. -/
-theorem SubprogSim.rename_isSingleRand (S : SubprogSim w₁ w₂ p₁ p₂ exitPc) (hf : f.Injective)
-    (hp : ∀ (pc : ℕ) (i : Instr σ₂ B₂ r₂),
-      p₂[pc]? = some i → i ≠ .halt → p₃[pc]? = some (i.rename f))
-    (env : Fin r₃ → ℕ) (h : S.IsSingleRand) :
-    (S.rename hf hp env).IsSingleRand := by
-  rintro s₁ s₃ dst src ⟨hrel, henv⟩ hpc hfit hok
-  obtain ⟨s₂a, ka, dst', src', hpre, hpc', hb, hfit', hpost⟩ := h hrel hpc hfit hok
-  have hreg := Data.extend_regs_apply hf s₂a.data s₃.data src'
-  refine ⟨⟨s₂a.pc, s₂a.data.extend f s₃.data⟩, ka, f dst', f src', hpre.rename hf hp,
-    hp s₂a.pc _ hpc' (by simp), hreg.trans hb, hreg.symm ▸ hfit', fun j => ?_⟩
-  obtain ⟨s₂', kb, hkb, hdr, hrel'⟩ := hpost j
-  have hset : ((s₂a.data.extend f s₃.data).set (f dst') j.val).comap f =
-      s₂a.data.set dst' j.val := by
-    rw [← Data.extend_set hf, Data.comap_extend hf]
-  have hdr₃ := (show DetReach w₂ p₂ _
-      ⟨s₂a.pc + 1, ((s₂a.data.extend f s₃.data).set (f dst') j.val).comap f⟩ s₂' kb from
-    hset ▸ hdr).rename hf hp
-  rw [← Data.extend_set hf, Data.extend_extend, Data.extend_set hf] at hdr₃
-  exact ⟨⟨s₂'.pc, s₂'.data.extend f s₃.data⟩, kb, hkb, hdr₃,
-    by simpa only [Data.comap_extend hf] using hrel',
-    fun m hm => (Data.extend_regs_of_notMem _ _ hm).trans (henv m hm)⟩
-
-end SubprogRename
 
 /-! ## Condition lowering and `CodeMacro` -/
 
@@ -591,8 +368,9 @@ inductive CondLowering.Sound {ι₁ : Type u₁} {ι₂ : Type u₂} [DecidableE
           tPost) :
       Sound w₂ dataRel peakOk peakMap c (.gadget pre test post)
 
-/-- Extra single-step budget condition needed by `CodeMacro.Sound.toSubprogSimProg` for the
-trailing jump after each flat-branch arm's `post` gadget; `True` for `CondLowering.direct`. -/
+/-- Extra single-step budget condition needed by `CodeMacro.Sound.toSubprogSimProg` when `p₁`
+contains `Instr.branch`, for the trailing jump after each flat-branch arm's `post` gadget; `True`
+for `CondLowering.direct`. -/
 @[expose] def CondLowering.Sound.ProgBranchOk {ι₁ : Type u₁} {ι₂ : Type u₂} [DecidableEq ι₂]
     {σ₂ : AddressSpaceSig ι₂} {B₂ : Basis} {r₁ r₂ w₂ c : ℕ}
     {dataRel : Data ι₁ r₁ → Data ι₂ r₂ → Prop}
@@ -612,7 +390,8 @@ structure CodeMacro.Sound {ι₁ : Type u₁} {ι₂ : Type u₂} [DecidableEq �
   /-- Admissible source data operations (for example, literal bit-length bounds). -/
   opOk : Op σ₁ B₁ r₁ → Prop
   /-- Gate enabling `rand_sound`; set to `False` for deterministic-only macros with a placeholder
-  `fRand` consumed via `toSubprogSimDet`. -/
+  `fRand` consumed via `toSubprogSimDet` or on `rand`-free programs via `toSubprogSim` and
+  `toSubprogSimProg`. -/
   randOk : Prop
   /-- Admissible source peak-frontier profiles. -/
   peakOk : (ι₁ → ℕ) → Prop
@@ -1102,6 +881,7 @@ private theorem inBlock_at_rand
     (hp₂ : Contains p₂ pc₂ ((G.comp code).assemble pc₂))
     (hrel : G.inBlock code pc₁ pc₂ s₁ s₂) (hr : p₁[s₁.pc]? = some (.rand dst src)) :
     dataRel s₁.data s₂.data ∧ Contains p₂ s₂.pc ((G.fRand dst src).assemble s₂.pc) ∧
+      Atom.rand dst src ∈ code.ops ∧
       ∀ y₁ y₂, dataRel y₁ y₂ →
         G.inOrExit code pc₁ pc₂ ⟨s₁.pc + 1, y₁⟩ ⟨s₂.pc + (G.fRand dst src).size, y₂⟩ := by
   induction code generalizing pc₁ pc₂ with
@@ -1114,43 +894,43 @@ private theorem inBlock_at_rand
       have heq := hp₁.head
       simp only [Atom.toInstr] at heq
       cases Option.some.inj ((h1 ▸ hr).symm.trans heq)
-      exact ⟨hd, h2 ▸ hp₂, fun _ _ hy =>
+      exact ⟨hd, h2 ▸ hp₂, by simp, fun _ _ hy =>
         Or.inr ⟨by simp [h1], by simp [h2, comp, compileCode], hy⟩⟩
   | seq _ c₂ ih₁ ih₂ =>
     rcases hrel with h | h
-    · obtain ⟨hd, hc, hk⟩ := ih₁ hp₁.append_left hp₂.append_left h
-      exact ⟨hd, hc, fun y₁ y₂ hy => (hk y₁ y₂ hy).elim (Or.inl ∘ Or.inl)
+    · obtain ⟨hd, hc, hm, hk⟩ := ih₁ hp₁.append_left hp₂.append_left h
+      exact ⟨hd, hc, by simp [hm], fun y₁ y₂ hy => (hk y₁ y₂ hy).elim (Or.inl ∘ Or.inl)
         (inOrExit_seq_right ∘ inOrExit_entry c₂)⟩
-    · obtain ⟨hd, hc, hk⟩ := ih₂ (contains_seq_right hp₁) (contains_seq_right hp₂) h
-      exact ⟨hd, hc, fun y₁ y₂ hy => inOrExit_seq_right (hk y₁ y₂ hy)⟩
+    · obtain ⟨hd, hc, hm, hk⟩ := ih₂ (contains_seq_right hp₁) (contains_seq_right hp₂) h
+      exact ⟨hd, hc, by simp [hm], fun y₁ y₂ hy => inOrExit_seq_right (hk y₁ y₂ hy)⟩
   | branch _ _ _ ihp ihn =>
     have hbr₂ := contains_seq_right hp₂
     rcases hrel with ⟨h1, _⟩ | h | ⟨h1, _⟩ | h
     · simp [h1, hp₁.head] at hr
-    · obtain ⟨hd, hc, hk⟩ := ihn hp₁.cons_tail.append_left
+    · obtain ⟨hd, hc, hm, hk⟩ := ihn hp₁.cons_tail.append_left
         (contains_seq_right hbr₂.cons_tail.append_left) h
-      exact ⟨hd, hc, fun y₁ y₂ hy => (hk y₁ y₂ hy).elim
+      exact ⟨hd, hc, by simp [hm], fun y₁ y₂ hy => (hk y₁ y₂ hy).elim
         (fun x => Or.inl (Or.inr (Or.inl x))) (fun x => Or.inl (Or.inr (Or.inr (Or.inl x))))⟩
     · simp [h1, contains_branch_jump hp₁] at hr
-    · obtain ⟨hd, hc, hk⟩ := ihp (contains_branch_pos hp₁)
+    · obtain ⟨hd, hc, hm, hk⟩ := ihp (contains_branch_pos hp₁)
         (contains_seq_right (contains_branch_pos hbr₂)) h
-      exact ⟨hd, hc, fun y₁ y₂ hy => inOrExit_branch_pos (hk y₁ y₂ hy)⟩
+      exact ⟨hd, hc, by simp [hm], fun y₁ y₂ hy => inOrExit_branch_pos (hk y₁ y₂ hy)⟩
   | loop _ _ ih =>
     have hlb := contains_seq_right (contains_loop_body (contains_seq_right hp₂).append_left)
     rcases hrel with ⟨h1, _⟩ | ⟨h1, _⟩ | ⟨h1, _⟩ | h | ⟨h1, _⟩
     · simp [h1, hp₁.head] at hr
     · simp [h1, hp₁.head] at hr
     · simp [h1, hp₁.cons_tail.head] at hr
-    · obtain ⟨hd, hc, hk⟩ := ih (contains_loop_body hp₁) hlb.append_left h
-      exact ⟨hd, hc, fun y₁ y₂ hy => Or.inl (Or.inr (Or.inr (Or.inr (hk y₁ y₂ hy))))⟩
+    · obtain ⟨hd, hc, hm, hk⟩ := ih (contains_loop_body hp₁) hlb.append_left h
+      exact ⟨hd, hc, hm, fun y₁ y₂ hy => Or.inl (Or.inr (Or.inr (Or.inr (hk y₁ y₂ hy))))⟩
     · simp [h1, contains_loop_back hp₁] at hr
   | loopUntil _ _ ih =>
     have hlb := contains_seq_right (contains_seq_right hp₂).append_left.cons_tail.append_left
     rcases hrel with ⟨h1, _⟩ | ⟨h1, _⟩ | h | ⟨h1, _⟩
     · simp [h1, hp₁.head] at hr
     · simp [h1, hp₁.head] at hr
-    · obtain ⟨hd, hc, hk⟩ := ih hp₁.cons_tail.append_left hlb.append_left h
-      exact ⟨hd, hc, fun y₁ y₂ hy => Or.inl (Or.inr (Or.inr (hk y₁ y₂ hy)))⟩
+    · obtain ⟨hd, hc, hm, hk⟩ := ih hp₁.cons_tail.append_left hlb.append_left h
+      exact ⟨hd, hc, hm, fun y₁ y₂ hy => Or.inl (Or.inr (Or.inr (hk y₁ y₂ hy)))⟩
     · simp [h1, contains_loopUntil_back hp₁] at hr
 
 end GadgetData
@@ -1261,10 +1041,14 @@ variable {ι₁ : Type u₁} {ι₂ : Type u₂} [DecidableEq ι₁] [DecidableE
 
 /-- Abstract block-level simulation relation linking states of `code.program` to states of a flat
 target program containing `(M.compileCode code).assemble pc₂` at `pc₂`. Used as `Rel` in
-`toSubprogSim` and `toSubprogSimDet`; introduce entry pairs with `toSubprogSim_rel_entry` or
-`toSubprogSimDet_rel_entry`. -/
+`toSubprogSim` and `toSubprogSimDet`; introduce entry pairs with `blockRel_entry`. -/
 def BlockRel (code : Code σ₁ B₁ r₁) (pc₂ : ℕ) (s₁ : State ι₁ r₁) (s₂ : State ι₂ r₂) : Prop :=
   (toGadgetData S).inOrExit code 0 pc₂ s₁ s₂
+
+/-- Establish `BlockRel` at block entry `⟨0, x₁⟩` and `⟨pc₂, x₂⟩` from `S.dataRel x₁ x₂`. -/
+theorem blockRel_entry {x₁ : Data ι₁ r₁} {x₂ : Data ι₂ r₂} (hdata : S.dataRel x₁ x₂) :
+    S.BlockRel code pc₂ ⟨0, x₁⟩ ⟨pc₂, x₂⟩ :=
+  GadgetData.inOrExit_entry code ⟨rfl, rfl, hdata⟩
 
 private theorem contains_comp (hp₂ : Contains p₂ pc₂ ((M.compileCode code).assemble pc₂)) :
     Contains p₂ pc₂ (((toGadgetData S).comp code).assemble pc₂) := by
@@ -1308,6 +1092,7 @@ private theorem blockRel_at_rand (hp₂ : Contains p₂ pc₂ ((M.compileCode co
     {s₁ : State ι₁ r₁} {s₂ : State ι₂ r₂} {dst src : Fin r₁}
     (hrel : S.BlockRel code pc₂ s₁ s₂) (hpc : code.program[s₁.pc]? = some (.rand dst src)) :
     S.dataRel s₁.data s₂.data ∧ Contains p₂ s₂.pc ((M.fRand dst src).assemble s₂.pc) ∧
+      Atom.rand dst src ∈ code.ops ∧
       ∀ y₁ y₂, S.dataRel y₁ y₂ →
         S.BlockRel code pc₂ ⟨s₁.pc + 1, y₁⟩ ⟨s₂.pc + (M.fRand dst src).size, y₂⟩ := by
   rcases hrel with hin | ⟨h1, _, _⟩
@@ -1317,37 +1102,34 @@ private theorem blockRel_at_rand (hp₂ : Contains p₂ pc₂ ((M.compileCode co
   · simp [Code.program, h1] at hpc
 
 /-- Build a `SubprogSim` (with `cExit = 0` and `ExitRel = S.dataRel`) simulating `code.program` by
-any flat target program `p₂` containing `(M.compileCode code).assemble pc₂` at `pc₂`. -/
+any flat target program `p₂` containing `(M.compileCode code).assemble pc₂` at `pc₂`. Requires
+`S.randOk` only when `code.ops` contains `Atom.rand`. -/
 @[expose] def toSubprogSim (hp₂ : Contains p₂ pc₂ ((M.compileCode code).assemble pc₂))
-    (hop : ∀ o, Atom.op o ∈ code.ops → S.opOk o) (hrand : S.randOk) :
+    (hop : ∀ o, Atom.op o ∈ code.ops → S.opOk o)
+    (hrand : ∀ d s, Atom.rand d s ∈ code.ops → S.randOk) :
     SubprogSim w₁ w₂ code.program p₂ (pc₂ + (M.compileCode code).size) :=
   { S with
     Rel := S.BlockRel code pc₂
     frontier_le := by exact S.blockRel_frontier_le
     det_step := by exact S.blockRel_det_step hp₂ hop
     rand_step := fun hrel hpc hfit hok => by
-      obtain ⟨hd, hc, hk⟩ := S.blockRel_at_rand hp₂ hrel hpc
-      refine (S.rand_sound hrand hd hfit hok hc).mono le_rfl le_rfl fun _ s₂' ⟨hpe, hdj⟩ => ?_
+      obtain ⟨hd, hc, hm, hk⟩ := S.blockRel_at_rand hp₂ hrel hpc
+      refine (S.rand_sound (hrand _ _ hm) hd hfit hok hc).mono le_rfl le_rfl
+        fun _ s₂' ⟨hpe, hdj⟩ => ?_
       rw [show s₂' = ⟨_, s₂'.data⟩ from State.ext hpe rfl]
       exact hk _ _ hdj
     cExit := 0
     ExitRel := S.dataRel
     exit_step := fun hrel hs _ => by exact S.blockRel_exit_step hrel hs }
 
-/-- Establish the entry relation of `toSubprogSim` from `S.dataRel x₁ x₂`. -/
-theorem toSubprogSim_rel_entry (hp₂ : Contains p₂ pc₂ ((M.compileCode code).assemble pc₂))
-    (hop : ∀ o, Atom.op o ∈ code.ops → S.opOk o) (hrand : S.randOk)
-    {x₁ : Data ι₁ r₁} {x₂ : Data ι₂ r₂} (hdata : S.dataRel x₁ x₂) :
-    (S.toSubprogSim hp₂ hop hrand).Rel ⟨0, x₁⟩ ⟨pc₂, x₂⟩ :=
-  GadgetData.inOrExit_entry code ⟨rfl, rfl, hdata⟩
-
 /-- `toSubprogSim` satisfies `StepSimCore.IsSingleRand` whenever `M` satisfies `SingleRand`. -/
 theorem toSubprogSim_isSingleRand (hp₂ : Contains p₂ pc₂ ((M.compileCode code).assemble pc₂))
-    (hop : ∀ o, Atom.op o ∈ code.ops → S.opOk o) (hrand : S.randOk)
+    (hop : ∀ o, Atom.op o ∈ code.ops → S.opOk o)
+    (hrand : ∀ d s, Atom.rand d s ∈ code.ops → S.randOk)
     (hsr : M.SingleRand w₁ w₂ S.dataRel S.peakOk S.peakMap S.c) :
     (S.toSubprogSim hp₂ hop hrand).IsSingleRand := by
   intro s₁ s₂ dst src hrel hpc hfit hok
-  obtain ⟨hd, hc, hk⟩ := S.blockRel_at_rand hp₂ hrel hpc
+  obtain ⟨hd, hc, _, hk⟩ := S.blockRel_at_rand hp₂ hrel hpc
   obtain ⟨s₂a, ka, dst', src', hpre, hpc', hb, hfit', hpost⟩ := hsr hd hfit hok hc
   refine ⟨s₂a, ka, dst', src', hpre, hpc', hb, hfit', fun j => ?_⟩
   obtain ⟨y₂, kb, hkb, hdr, hdj⟩ := hpost j
@@ -1379,15 +1161,6 @@ when `code` contains an unreached `Atom.rand` in an untaken branch. -/
     ExitRel := S.dataRel
     exit_step := fun ⟨hrel, _⟩ hs _ => by exact S.blockRel_exit_step hrel hs }
 
-/-- Establish the entry relation of `toSubprogSimDet` from `S.dataRel x₁ x₂` and any `HaltsPeak`
-derivation for `code.program` starting at `⟨0, x₁⟩`. -/
-theorem toSubprogSimDet_rel_entry (hp₂ : Contains p₂ pc₂ ((M.compileCode code).assemble pc₂))
-    (hop : ∀ o, Atom.op o ∈ code.ops → S.opOk o) {x₁ : Data ι₁ r₁} {x₂ : Data ι₂ r₂}
-    {post : AddressSpaceStore ι₁ → (ι₁ → ℕ) → Prop} {T : ℕ}
-    (hdata : S.dataRel x₁ x₂) (hh : HaltsPeak w₁ code.program ⟨0, x₁⟩ post T) :
-    (S.toSubprogSimDet hp₂ hop).Rel ⟨0, x₁⟩ ⟨pc₂, x₂⟩ :=
-  ⟨GadgetData.inOrExit_entry code ⟨rfl, rfl, hdata⟩, T, hh.mono (fun _ _ _ => trivial) le_rfl⟩
-
 end StructuredSim
 
 /-! ## Flat-program simulation -/
@@ -1400,7 +1173,8 @@ variable {ι₁ : Type u₁} {ι₂ : Type u₂} [DecidableEq ι₁] [DecidableE
   {p₁ : Program σ₁ B₁ r₁} {p₂ : Program σ₂ B₂ r₂} {basePc exitPc : ℕ}
 
 private theorem compileProg_det_step (hp₂ : Contains p₂ basePc (M.compileProg basePc exitPc p₁))
-    (hop : ∀ o, Instr.op o ∈ p₁ → S.opOk o) (hbranch : S.condSound.ProgBranchOk)
+    (hop : ∀ o, Instr.op o ∈ p₁ → S.opOk o)
+    (hbranch : ∀ cd tgt, Instr.branch cd tgt ∈ p₁ → S.condSound.ProgBranchOk)
     {s₁ s₁' : State ι₁ r₁} {s₂ : State ι₂ r₂}
     (hrel : s₂.pc = basePc + M.offsetAt p₁ s₁.pc ∧ S.dataRel s₁.data s₂.data)
     (hs : step w₁ p₁ s₁ = .next s₁') (hok : S.peakOk (frontierOf s₁ ⊔ frontierOf s₁')) :
@@ -1437,7 +1211,7 @@ private theorem compileProg_det_step (hp₂ : Contains p₂ basePc (M.compilePro
         toGadgetData (M := ⟨fOp, fRand, .gadget pre test post⟩)
           ⟨dR, oOk, rOk, pOk, pAnti, pMap, pMono, c, c_pos, q, qLt, hfr, oSz, oSnd, rSnd,
             .gadget cr tp tq hle hpre hiff hpost⟩
-      have hbrOk : tp + 1 + tq + 1 ≤ c := hbranch
+      have hbrOk : tp + 1 + tq + 1 ≤ c := hbranch cd tgt (List.mem_of_getElem? hpc)
       have h1 := hslot.append_right
       rw [Code.length_assemble] at h1
       have h3 := h1.cons_tail.append_right
@@ -1458,18 +1232,22 @@ private theorem compileProg_det_step (hp₂ : Contains p₂ basePc (M.compilePro
         omega
 
 /-- Build a `SubprogSim` (with `cExit = 1` and `ExitRel = S.dataRel`) simulating flat program `p₁`
-by any flat target program `p₂` containing `M.compileProg basePc exitPc p₁` at `basePc`. -/
+by any flat target program `p₂` containing `M.compileProg basePc exitPc p₁` at `basePc`. Requires
+`S.randOk` only when `p₁` contains `Instr.rand`, and `S.condSound.ProgBranchOk` only when `p₁`
+contains `Instr.branch`. -/
 @[expose] def toSubprogSimProg (hp₂ : Contains p₂ basePc (M.compileProg basePc exitPc p₁))
-    (hop : ∀ o, Instr.op o ∈ p₁ → S.opOk o) (hrand : S.randOk)
-    (hbranch : S.condSound.ProgBranchOk) : SubprogSim w₁ w₂ p₁ p₂ exitPc :=
+    (hop : ∀ o, Instr.op o ∈ p₁ → S.opOk o)
+    (hrand : ∀ d s, Instr.rand d s ∈ p₁ → S.randOk)
+    (hbranch : ∀ cd tgt, Instr.branch cd tgt ∈ p₁ → S.condSound.ProgBranchOk) :
+    SubprogSim w₁ w₂ p₁ p₂ exitPc :=
   { S with
     Rel s₁ s₂ := s₂.pc = basePc + M.offsetAt p₁ s₁.pc ∧ S.dataRel s₁.data s₂.data
     frontier_le := fun h => S.frontier_le h.2
     det_step := by exact S.compileProg_det_step hp₂ hop hbranch
     rand_step := fun ⟨h2, hr⟩ hpc hfit hok => by
       have hslot := M.contains_compileProg_slot hp₂ hpc
-      refine (S.rand_sound hrand hr hfit hok (h2 ▸ hslot)).mono le_rfl le_rfl
-        fun _ s₂' ⟨hpe, hdj⟩ =>
+      refine (S.rand_sound (hrand _ _ (List.mem_of_getElem? hpc)) hr hfit hok
+        (h2 ▸ hslot)).mono le_rfl le_rfl fun _ s₂' ⟨hpe, hdj⟩ =>
           ⟨by simp [hpe, h2, M.offsetAt_succ hpc, instrWidth, Nat.add_assoc], hdj⟩
     cExit := 1
     ExitRel := S.dataRel
@@ -1479,18 +1257,11 @@ by any flat target program `p₂` containing `M.compileProg basePc exitPc p₁` 
       exact ⟨_, 1, le_rfl,
         detReach_single (S.frontier_le hr) (by simp [step, h2, hslot]) (S.frontier_le hr), hr⟩ }
 
-/-- Establish the entry relation of `toSubprogSimProg` from `S.dataRel x₁ x₂`. -/
-theorem toSubprogSimProg_rel_entry (hp₂ : Contains p₂ basePc (M.compileProg basePc exitPc p₁))
-    (hop : ∀ o, Instr.op o ∈ p₁ → S.opOk o) (hrand : S.randOk)
-    (hbranch : S.condSound.ProgBranchOk)
-    {x₁ : Data ι₁ r₁} {x₂ : Data ι₂ r₂} (hdata : S.dataRel x₁ x₂) :
-    (S.toSubprogSimProg hp₂ hop hrand hbranch).Rel ⟨0, x₁⟩ ⟨basePc, x₂⟩ :=
-  ⟨rfl, hdata⟩
-
 /-- `toSubprogSimProg` satisfies `StepSimCore.IsSingleRand` whenever `M` satisfies `SingleRand`. -/
 theorem toSubprogSimProg_isSingleRand (hp₂ : Contains p₂ basePc (M.compileProg basePc exitPc p₁))
-    (hop : ∀ o, Instr.op o ∈ p₁ → S.opOk o) (hrand : S.randOk)
-    (hbranch : S.condSound.ProgBranchOk)
+    (hop : ∀ o, Instr.op o ∈ p₁ → S.opOk o)
+    (hrand : ∀ d s, Instr.rand d s ∈ p₁ → S.randOk)
+    (hbranch : ∀ cd tgt, Instr.branch cd tgt ∈ p₁ → S.condSound.ProgBranchOk)
     (hsr : M.SingleRand w₁ w₂ S.dataRel S.peakOk S.peakMap S.c) :
     (S.toSubprogSimProg hp₂ hop hrand hbranch).IsSingleRand := by
   rintro s₁ s₂ dst src ⟨h2, hr⟩ hpc hfit hok
@@ -1543,29 +1314,22 @@ private def exDirectSound : exDirectMacro.Sound 4 4 :=
 private example :
     let st : AddressSpaceStore Unit := fun _ => AddressSpace.empty 4
     let code : Code exSig Basis.standard 1 := .seq (.op (.grow 0 () rfl)) (.rand 0 0)
-    let f : Fin 1 → Fin 2 := Fin.castAdd 1
-    let p₃ : Program exSig Basis.standard 2 :=
-      [.jump 2, .jump 2] ++ ((exDirectMacro.compileCode code).rename f).assemble 2 ++ [.halt]
+    let p_code : Program exSig Basis.standard 1 := (exDirectMacro.compileCode code).program
     let p₁ : Program exSig Basis.standard 1 := [.op (.grow 0 () rfl), .halt]
     let p₂ : Program exSig Basis.standard 1 := exDirectMacro.compileProg 0 3 p₁ ++ [.halt]
-    (∃ S₃ : SubprogSim 4 4 code.program p₃ (2 + (exDirectMacro.compileCode code).size),
-      S₃.IsSingleRand ∧ S₃.Rel (.init st) ⟨2, ⟨![0, 7], st⟩⟩) ∧
+    (∃ S₂ : SubprogSim 4 4 code.program p_code (0 + (exDirectMacro.compileCode code).size),
+      S₂.IsSingleRand ∧ S₂.Rel (.init st) (.init st)) ∧
     (∃ Sp : SubprogSim 4 4 p₁ p₂ 3, Sp.IsSingleRand ∧
       HaltsPeak 4 p₂ (.init st) (fun fin pk => (fin ()).frontier = 1 ∧ pk () ≤ 1) 4) := by
-  intro st code f p₃ p₁ p₂
-  obtain ⟨hpad, hemb⟩ := embed_replicate_halt_assemble (p₃ := p₃)
-    ⟨[.jump 2, .jump 2], [.halt], rfl, rfl⟩
-  let S₂ := exDirectSound.toSubprogSim hpad (fun _ _ => trivial) trivial
-  have hS₂_sr : S₂.IsSingleRand :=
-    exDirectSound.toSubprogSim_isSingleRand hpad (fun _ _ => trivial) trivial exDirect_singleRand
-  have hcomap : (⟨![0, 7], st⟩ : Data Unit 2).comap f = Data.init st :=
-    Data.ext (funext fun i => Fin.eq_zero i ▸ rfl) rfl
-  refine ⟨⟨S₂.rename (Fin.castAdd_injective 1 1) hemb ![0, 7],
-    S₂.rename_isSingleRand _ _ _ hS₂_sr,
-    hcomap ▸ exDirectSound.toSubprogSim_rel_entry hpad (fun _ _ => trivial) trivial rfl,
-    fun _ _ => rfl⟩, ?_⟩
+  intro st code p_code p₁ p₂
+  have hpc : Contains p_code 0 ((exDirectMacro.compileCode code).assemble 0) :=
+    ⟨[], [.halt], rfl, rfl⟩
+  let S₂ := exDirectSound.toSubprogSim hpc (fun _ _ => trivial) (fun _ _ _ => trivial)
+  refine ⟨⟨S₂, exDirectSound.toSubprogSim_isSingleRand hpc (fun _ _ => trivial)
+      (fun _ _ _ => trivial) exDirect_singleRand, exDirectSound.blockRel_entry rfl⟩, ?_⟩
   have hp₂ : Contains p₂ 0 (exDirectMacro.compileProg 0 3 p₁) := ⟨[], [.halt], rfl, rfl⟩
-  let Sp := exDirectSound.toSubprogSimProg hp₂ (fun _ _ => trivial) trivial trivial
+  let Sp := exDirectSound.toSubprogSimProg hp₂ (fun _ _ => trivial) (fun _ _ _ => trivial)
+    (fun _ _ _ => trivial)
   have hgrow : (Op.grow (σ := exSig) (B := Basis.standard) (r := 1) 0 () rfl).eval 4
       (Data.init st) =
       some ⟨Function.update (fun _ => 0) 0 0,
@@ -1575,75 +1339,96 @@ private example :
   have hh₁ : HaltsPeak 4 p₁ (.init st)
       (fun fin pk => (fin ()).frontier = 1 ∧ pk () ≤ 1) (1 + 1) :=
     .op rfl hgrow (.halt rfl ⟨by simp, by simp [st, State.init, Data.init, AddressSpace.empty]⟩)
-  refine ⟨Sp, exDirectSound.toSubprogSimProg_isSingleRand hp₂ (fun _ _ => trivial) trivial trivial
-    exDirect_singleRand, Sp.haltsPeak_cont (T_cont := 1)
-      (exDirectSound.toSubprogSimProg_rel_entry hp₂ (fun _ _ => trivial) trivial trivial rfl)
-      hh₁ (fun _ _ _ => trivial) ?_⟩
+  refine ⟨Sp, exDirectSound.toSubprogSimProg_isSingleRand hp₂ (fun _ _ => trivial)
+    (fun _ _ _ => trivial) (fun _ _ _ => trivial) exDirect_singleRand,
+    Sp.haltsPeak_cont (T_cont := 1) ⟨rfl, rfl⟩ hh₁ (fun _ _ _ => trivial) ?_⟩
   rintro _ _ _ _ ⟨hfr, hpk⟩ rfl _ _ hsub
   exact .halt rfl ⟨hfr, max_le (c := 1) ((hsub ()).trans hpk) hfr.le⟩
 
-private def exGadgetMacro (fRand : Fin 2 → Fin 2 → Code exSig Basis.standard 3) :
-    CodeMacro exSig Basis.standard 2 exSig Basis.standard 3 :=
-  ⟨fun o => .op (o.rename Fin.castSucc), fRand, .gadget
+private def exGadgetOpOk : Op exSig Basis.standard 2 → Prop
+  | .const _ _ | .grow _ _ _ => True
+  | _ => False
+
+private def exGadgetOp : Op exSig Basis.standard 2 → Code exSig Basis.standard 3
+  | .const d v => .op (.const d.castSucc v)
+  | .grow d t ht => .op (.grow d.castSucc t ht)
+  | _ => .skip
+
+private def exGadgetMacro : CodeMacro exSig Basis.standard 2 exSig Basis.standard 3 :=
+  ⟨exGadgetOp, fun _ _ => .skip, .gadget
     (fun | .eq i _ | .lt i _ => .op (.copy 2 i.castSucc))
     (fun | .eq _ j => .eq 2 j.castSucc | .lt _ j => .lt 2 j.castSucc)
     (.op (.const 2 0))⟩
 
 private abbrev exGadgetRel (x₁ : Data Unit 2) (x₂ : Data Unit 3) : Prop :=
-  x₂.comap Fin.castSucc = x₁ ∧ x₂.regs 2 = 0
+  (∀ i : Fin 2, x₂.regs i.castSucc = x₁.regs i) ∧ x₂.regs 2 = 0 ∧
+    x₂.addressSpaces = x₁.addressSpaces
 
-private theorem ex_two_notMem : (2 : Fin 3) ∉ Set.range (Fin.castSucc : Fin 2 → Fin 3) := by
-  rintro ⟨i, hi⟩
-  fin_cases i <;> cases hi
+private theorem ex_castSucc_ne_two (i : Fin 2) : i.castSucc ≠ (2 : Fin 3) := by
+  fin_cases i <;> decide
 
-private theorem ex_comap_set_two (x : Data Unit 3) (v : ℕ) :
-    (x.set 2 v).comap Fin.castSucc = x.comap Fin.castSucc :=
-  Data.ext (funext fun k => Function.update_of_ne (fun h => ex_two_notMem ⟨k, h⟩) _ _) rfl
-
-private def exGadgetSound (fRand : Fin 2 → Fin 2 → Code exSig Basis.standard 3) (randOk : Prop)
-    (hrand : randOk → ∀ {dst src x₁ x₂ p₂ pc₂}, exGadgetRel x₁ x₂ → Fits 4 (x₁.regs src) → True →
-      Contains p₂ pc₂ ((fRand dst src).assemble pc₂) →
-      GeomExec 4 p₂ ⟨pc₂, x₂⟩ (fun t => (x₁.addressSpaces t).frontier) 4 0
-        (ProbComp.unifFin (x₁.regs src)).eval
-        (fun j s₂' => s₂'.pc = pc₂ + (fRand dst src).size ∧
-          exGadgetRel (x₁.set dst j.val) s₂'.data)) :
-    (exGadgetMacro fRand).Sound 4 4 :=
-  { dataRel := exGadgetRel, opOk := fun _ => True, randOk := randOk
+private def exGadgetSound (c : ℕ) (hc : 3 ≤ c) : exGadgetMacro.Sound 4 4 :=
+  { dataRel := exGadgetRel, opOk := exGadgetOpOk, randOk := False
     peakOk := fun _ => True, peakOk_anti := fun _ _ => trivial
-    peakMap := id, peakMap_mono := monotone_id, c := 4, c_pos := by decide
+    peakMap := id, peakMap_mono := monotone_id, c := c, c_pos := by omega
     q := 0, q_lt_one := zero_lt_one
-    frontier_le := fun ⟨hc, _⟩ t => by simp [← hc]
-    op_size_pos := fun _ => Nat.succ_pos 0
-    op_sound := fun {o _ y₁ x₂} _ ⟨hc, h2⟩ hev _ => by
-      have hev' : (o.rename Fin.castSucc).eval 4 x₂ = some (y₁.extend Fin.castSucc x₂) := by
-        rw [Op.eval_rename (Fin.castSucc_injective 2), hc, hev, Option.map_some]
-      exact (CodeExecPeak.op hev' ⟨⟨Data.comap_extend (Fin.castSucc_injective 2) _ _,
-        (Data.extend_regs_of_notMem _ _ ex_two_notMem).trans h2⟩,
-        fun t => by simp [← hc]⟩).mono (fun _ _ h => h) (by decide)
-    rand_sound := hrand
+    frontier_le := fun ⟨_, _, has⟩ t => by simp [has]
+    op_size_pos := fun {o} ho => by
+      cases o with
+      | const _ _ | grow _ _ _ => exact Nat.succ_pos 0
+      | _ => exact ho.elim
+    op_sound := fun {o x₁ y₁ x₂} ho ⟨hr, h2, has⟩ hev _ => by
+      have hset (d : Fin 2) (v : ℕ) (as₁ as₂ : AddressSpaceStore Unit) (has' : as₂ = as₁) :
+          exGadgetRel ⟨Function.update x₁.regs d v, as₁⟩
+            ⟨Function.update x₂.regs d.castSucc v, as₂⟩ :=
+        ⟨fun i => by
+          by_cases hi : i = d <;> simp [hi, Fin.castSucc_inj, hr],
+          by simp [(ex_castSucc_ne_two d).symm, h2], has'⟩
+      cases o with
+      | const d v =>
+        obtain ⟨hfit, rfl⟩ := Data.put_eq_some.mp hev
+        dsimp only [exGadgetMacro, exGadgetOp]
+        exact (CodeExecPeak.op (o := Op.const (σ := exSig) (B := Basis.standard) d.castSucc v)
+          (Data.put_eq_some.mpr ⟨hfit, rfl⟩)
+          ⟨hset d v _ _ has, fun t => by simp [Data.set, has]⟩).mono
+          (fun _ _ h => h) (by omega)
+      | grow d t ht =>
+        obtain ⟨hfit, bank, hp, rfl⟩ := Op.eval_grow_eq_some.mp hev
+        dsimp only [exGadgetMacro, exGadgetOp]
+        have hev' : (Op.grow (σ := exSig) (B := Basis.standard) (r := 3) d.castSucc t ht).eval 4
+            x₂ = some ((x₂.setAddressSpace t bank).set d.castSucc (x₁.addressSpaces t).frontier) :=
+          Op.eval_grow_eq_some.mpr ⟨has ▸ hfit, bank, has ▸ hp, by rw [has]⟩
+        exact (CodeExecPeak.op hev'
+          ⟨hset d (x₁.addressSpaces t).frontier
+              (Function.update x₁.addressSpaces t bank) (Function.update x₂.addressSpaces t bank)
+              (congrArg (fun a => Function.update a t bank) has),
+            fun s => by simp [Data.set, Data.setAddressSpace, has]⟩).mono
+          (fun _ _ h => h) (by omega)
+      | _ => exact ho.elim
+    rand_sound := False.elim
     condSound := .gadget
-      (fun cd x₁ x₂ => x₂.comap Fin.castSucc = x₁ ∧
+      (fun cd x₁ x₂ => (∀ i : Fin 2, x₂.regs i.castSucc = x₁.regs i) ∧
+        x₂.addressSpaces = x₁.addressSpaces ∧
         x₂.regs 2 = match cd with | .eq i _ | .lt i _ => x₁.regs i)
-      1 1 (by decide)
-      (fun {cd _ _} ⟨hc, _⟩ _ => by
-        cases cd <;> exact .op rfl ⟨⟨(ex_comap_set_two _ _).trans hc, by simp [Data.set, ← hc]⟩,
-          fun t => by simp [Data.set, ← hc]⟩)
-      (fun {cd _ _} ⟨hc, h2⟩ => by cases cd <;> simp [Cond.Holds, h2, ← hc])
-      (fun ⟨hc, _⟩ _ => .op (Data.put_eq_some.mpr ⟨fits_zero 4, rfl⟩)
-        ⟨⟨(ex_comap_set_two _ _).trans hc, by simp [Data.set]⟩,
-          fun t => by simp [Data.set, ← hc]⟩) }
+      1 1 hc
+      (fun {cd _ _} ⟨hr, _, has⟩ _ => by
+        cases cd <;> exact .op rfl ⟨⟨fun k => by simp [Data.set, ex_castSucc_ne_two k, hr], has,
+          by simp [Data.set, hr]⟩, fun t => by simp [Data.set, has]⟩)
+      (fun {cd _ _} ⟨hr, _, h2⟩ => by cases cd <;> simp [Cond.Holds, h2, hr])
+      (fun ⟨hr, has, _⟩ _ => .op (Data.put_eq_some.mpr ⟨fits_zero 4, rfl⟩)
+        ⟨⟨fun k => by simp [Data.set, ex_castSucc_ne_two k, hr], by simp [Data.set], has⟩,
+          fun t => by simp [Data.set, has]⟩) }
 
 private example :
     let st : AddressSpaceStore Unit := fun _ => AddressSpace.empty 4
-    let M := exGadgetMacro (fun _ _ => .skip)
     let code : Code exSig Basis.standard 2 :=
       .branch (.eq 0 1)
         (.seq (.loop (.lt 0 1) .skip)
           (.seq (.loop (.eq 0 1) (.op (.const 0 1))) (.loopUntil (.lt 1 0) .skip)))
         (.rand 0 0)
-    HaltsPeak 4 (M.compileCode code).program (.init st)
+    HaltsPeak 4 (exGadgetMacro.compileCode code).program (.init st)
       (fun fin pk => fin = st ∧ pk () = 0) (4 * 9 + 0 + 1) := by
-  intro st M code
+  intro st code
   let x₀ : Data Unit 2 := .init st
   let x₁ : Data Unit 2 := x₀.set 0 1
   have h1 : CodeExecPeak (σ := exSig) (B := Basis.standard) 4 (.loop (.lt 0 1) .skip) x₀
@@ -1667,53 +1452,50 @@ private example :
     rintro _ _ ⟨rfl, rfl⟩
     exact h3.mono (fun _ _ ⟨hy, hp⟩ => ⟨hy, funext fun _ => by simp [hp]⟩) le_rfl
   have hh := hc.program_halts
-  let S : M.Sound 4 4 := exGadgetSound (fun _ _ => .skip) False False.elim
-  have hp₂ : Contains (M.compileCode code).program 0 ((M.compileCode code).assemble 0) :=
-    ⟨[], [.halt], rfl, rfl⟩
-  refine (S.toSubprogSimDet hp₂ (fun _ _ => trivial)).haltsPeak_cont (T_cont := 1)
-    (S.toSubprogSimDet_rel_entry hp₂ (fun _ _ => trivial) (x₁ := x₀) (x₂ := .init st) ⟨rfl, rfl⟩ hh)
+  let S := exGadgetSound 4 (by decide)
+  have hop : ∀ o, Atom.op o ∈ code.ops → S.opOk o := fun o ho => by
+    simp only [code, Cslib.Program.Code.ops, List.mem_append, List.mem_cons, List.not_mem_nil,
+      or_false, false_or, Atom.op.injEq, reduceCtorEq] at ho
+    subst ho
+    trivial
+  have hp₂ : Contains (exGadgetMacro.compileCode code).program 0
+      ((exGadgetMacro.compileCode code).assemble 0) := ⟨[], [.halt], rfl, rfl⟩
+  refine (S.toSubprogSimDet hp₂ hop).haltsPeak_cont (T_cont := 1)
+    ⟨S.blockRel_entry (x₁ := x₀) (x₂ := .init st) ⟨fun _ => rfl, rfl, rfl⟩,
+      _, hh.mono (fun _ _ _ => trivial) le_rfl⟩
     hh (fun _ _ _ => trivial) ?_
-  rintro _ y₂ _ _ ⟨_, hfin, rfl, rfl⟩ ⟨hcm, _⟩ _ _ hsub
-  have has : y₂.addressSpaces = st := (congrArg Data.addressSpaces hcm).trans (hfin.symm ▸ rfl)
-  have h0 : (y₂.addressSpaces ()).frontier = 0 := by simp [has, st, AddressSpace.empty]
+  rintro _ y₂ _ _ ⟨_, hfin, rfl, rfl⟩ ⟨_, _, has⟩ _ _ hsub
+  have has' : y₂.addressSpaces = st := has.trans hfin.symm
+  have h0 : (y₂.addressSpaces ()).frontier = 0 := by simp [has', st, AddressSpace.empty]
   exact .halt (by simp [Code.program])
-    ⟨has, Nat.eq_zero_of_le_zero (max_le (c := 0) (hsub ()) h0.le)⟩
+    ⟨has', Nat.eq_zero_of_le_zero (max_le (c := 0) (hsub ()) h0.le)⟩
 
 private example :
     let st : AddressSpaceStore Unit := fun _ => AddressSpace.empty 4
-    let fR : Fin 2 → Fin 2 → Code exSig Basis.standard 3 := fun d s => .rand d.castSucc s.castSucc
-    let M := exGadgetMacro fR
     let p₁ : Program exSig Basis.standard 2 := [.branch (.eq 0 1) 2, .op (.grow 0 () rfl), .halt]
-    let exitPc := (M.compileProg 0 0 p₁).length
-    let p₂ := M.compileProg 0 exitPc p₁ ++ [.halt]
+    let exitPc := (exGadgetMacro.compileProg 0 0 p₁).length
+    let p₂ := exGadgetMacro.compileProg 0 exitPc p₁ ++ [.halt]
     HaltsPeak 4 p₂ (.init st) (fun fin _ => (fin ()).frontier = 0) (4 * 1 + 1 + 1) ∧
     HaltsPeak 4 p₂ ⟨0, ⟨![1, 0, 0], st⟩⟩ (fun fin _ => (fin ()).frontier = 1) (4 * 2 + 1 + 1) := by
-  intro st fR M p₁ exitPc p₂
-  have hsr : M.SingleRand 4 4 exGadgetRel (fun _ => True) id 4 := by
-    rintro d s x₁ x₂ _ pc ⟨hc, h2⟩ hfit _ hp
-    have hreg : x₂.regs s.castSucc = x₁.regs s := congrFun (congrArg Data.regs hc) s
-    have hfr : frontierOf (⟨pc, x₂⟩ : State Unit 3) ≤ fun t => (x₁.addressSpaces t).frontier :=
-      fun t => by simp [frontierOf, ← hc]
-    refine ⟨⟨pc, x₂⟩, 0, d.castSucc, s.castSucc, .refl hfr, hp.head, hreg, hreg.symm ▸ hfit,
-      fun j => ⟨x₂.set d.castSucc j.val, 0, by decide, .refl hfr, ?_,
-        (Function.update_of_ne (fun h => ex_two_notMem ⟨d, h.symm⟩) _ _).trans h2⟩⟩
-    exact Data.ext (funext fun i => by
-      by_cases hi : i = d <;> simp [Data.comap, Data.set, hi, Fin.castSucc_inj, ← hc])
-      (by simp [Data.comap, Data.set, ← hc])
-  let S := exGadgetSound fR True (fun _ => hsr.geomExec)
-  have hp₂ : Contains p₂ 0 (M.compileProg 0 exitPc p₁) := ⟨[], [.halt], rfl, rfl⟩
-  have hbr : S.condSound.ProgBranchOk := show 1 + 1 + 1 + 1 ≤ 4 by decide
-  let sim := S.toSubprogSimProg hp₂ (fun _ _ => trivial) trivial hbr
+  intro st p₁ exitPc p₂
+  let S := exGadgetSound 4 (by decide)
+  have hp₂ : Contains p₂ 0 (exGadgetMacro.compileProg 0 exitPc p₁) := ⟨[], [.halt], rfl, rfl⟩
+  have hop : ∀ o, Instr.op o ∈ p₁ → S.opOk o := fun o ho => by
+    simp only [p₁, List.mem_cons, List.not_mem_nil, or_false, false_or, Instr.op.injEq,
+      reduceCtorEq] at ho
+    subst ho
+    trivial
+  let sim := S.toSubprogSimProg hp₂ hop
+    (fun d s hr => by simp [p₁] at hr) (fun _ _ _ => show 1 + 1 + 1 + 1 ≤ 4 by decide)
   have hhalt₂ : p₂[exitPc]? = some .halt := by simp [p₂, exitPc, CodeMacro.length_compileProg]
   have hrun {x₁ : Data Unit 2} {x₂ : Data Unit 3} {T n : ℕ} (hrel : exGadgetRel x₁ x₂)
       (hh : HaltsPeak 4 p₁ ⟨0, x₁⟩ (fun fin _ => (fin ()).frontier = n) (T + 1)) :
       HaltsPeak 4 p₂ ⟨0, x₂⟩ (fun fin _ => (fin ()).frontier = n) (4 * T + 1 + 1) := by
-    refine sim.haltsPeak_cont (T_cont := 1)
-      (S.toSubprogSimProg_rel_entry hp₂ (fun _ _ => trivial) trivial hbr hrel)
-      hh (fun _ _ _ => trivial) ?_
-    rintro _ _ _ _ hfr ⟨hcm, _⟩ _ _ _
-    exact .halt hhalt₂ ((congrArg (fun u => (u.addressSpaces ()).frontier) hcm).trans hfr)
-  refine ⟨hrun (x₁ := .init st) ⟨rfl, rfl⟩ (.branch rfl (by
+    refine sim.haltsPeak_cont (T_cont := 1) (s₁ := ⟨0, x₁⟩) ⟨rfl, hrel⟩ hh
+      (fun _ _ _ => trivial) ?_
+    rintro _ _ _ _ hfr ⟨_, _, has⟩ _ _ _
+    exact .halt hhalt₂ ((congrArg (fun u => (u ()).frontier) has).trans hfr)
+  refine ⟨hrun (x₁ := .init st) ⟨fun _ => rfl, rfl, rfl⟩ (.branch rfl (by
     simp only [Cond.Holds, Data.init, ↓reduceIte]
     exact .halt rfl rfl)), ?_⟩
   let x₁ : Data Unit 2 := ⟨![1, 0], st⟩
@@ -1722,10 +1504,40 @@ private example :
         Function.update st () ⟨4, 1, Function.update (fun _ => 0) 0 0⟩⟩ := by
     simp [Op.eval, x₁, st, AddressSpace.empty, AddressSpace.push?,
       Data.setAddressSpace, Data.set, Fits]
-  exact hrun (x₁ := x₁) ⟨Data.ext (funext fun i => by fin_cases i <;> rfl) rfl, rfl⟩
+  exact hrun (x₁ := x₁) ⟨fun i => by fin_cases i <;> rfl, rfl, rfl⟩
     (.branch rfl (by
       rw [ite_eq_right (by simp [Cond.Holds, x₁])]
       exact .op rfl hgrow (.halt rfl (by simp))))
+
+private example :
+    let st : AddressSpaceStore Unit := fun _ => AddressSpace.empty 4
+    let code : Code exSig Basis.standard 2 := .loop (.eq 0 0) (.op (.const 0 0))
+    let p₁ : Program exSig Basis.standard 2 := [.op (.const 0 1), .halt]
+    let p_code := (exGadgetMacro.compileCode code).program
+    let p₂ := exGadgetMacro.compileProg 0 (exGadgetMacro.compileProg 0 0 p₁).length p₁
+    ¬ (exGadgetSound 3 le_rfl).condSound.ProgBranchOk ∧
+    (∃ S₁ : SubprogSim 4 4 code.program p_code (0 + (exGadgetMacro.compileCode code).size),
+      S₁.Rel (.init st) (.init st)) ∧
+    (∃ Sp : SubprogSim 4 4 p₁ p₂ (exGadgetMacro.compileProg 0 0 p₁).length,
+      Sp.Rel (.init st) (.init st)) := by
+  intro st code p₁ p_code p₂
+  let S := exGadgetSound 3 le_rfl
+  have hnotBr : ¬ S.condSound.ProgBranchOk := show ¬ 1 + 1 + 1 + 1 ≤ 3 by decide
+  have hopC : ∀ o, Atom.op o ∈ code.ops → S.opOk o := fun o ho => by
+    simp only [code, Cslib.Program.Code.ops, List.mem_cons, List.not_mem_nil, or_false,
+      Atom.op.injEq] at ho
+    subst ho
+    trivial
+  have hopP : ∀ o, Instr.op o ∈ p₁ → S.opOk o := fun o ho => by
+    simp only [p₁, List.mem_cons, List.not_mem_nil, or_false, Instr.op.injEq, reduceCtorEq] at ho
+    subst ho
+    trivial
+  have hrel : exGadgetRel (Data.init st) (Data.init st) := ⟨fun _ => rfl, rfl, rfl⟩
+  exact ⟨hnotBr,
+    ⟨S.toSubprogSim ⟨[], [.halt], rfl, rfl⟩ hopC (fun d s hr => by simp [code] at hr),
+      S.blockRel_entry hrel⟩,
+    ⟨S.toSubprogSimProg ⟨[], [], by simp [p₂], rfl⟩ hopP (fun d s hr => by simp [p₁] at hr)
+      (fun cd tgt hb => by simp [p₁] at hb), ⟨rfl, hrel⟩⟩⟩
 
 end Examples
 
