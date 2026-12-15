@@ -70,4 +70,5 @@ register_result "solid-codes-unique-error-decomposition" where
     error decomposition over any language of nonempty words, and preimages of solid codes \
     under non-erasing morphisms are solid codes. The chapter states Theorem 11.1 for finite \
     and infinite word schemata; only finite words are covered. The second part of Theorem \
-    11.6 (when direct images of solid codes are solid) is not formalized."
+    11.6 (when direct images of solid codes are solid) is the entry \
+    solid-codes-morphic-images."
