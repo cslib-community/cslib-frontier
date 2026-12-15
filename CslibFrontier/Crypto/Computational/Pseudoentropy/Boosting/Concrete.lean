@@ -15,7 +15,6 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -552,52 +551,43 @@ private theorem concrete_dense_mask_at {pair : SamplablePair}
     have hmass (value) (hpos : 0 < Pr[mask value]) :
         1 / (dyadicSize (2 * inverseGap n * dyadicSize (densityBound n)) : ℝ) ≤
           Pr[mask value] := by
-      have hrate : (params n).rateBound = 2 * inverseGap n * dyadicSize (densityBound n) := by
-        simp [hparam, SequenceLearner.parameters]
-      rw [← hrate]
-      exact ProbComp.inv_dyadicSize_le_eval_sampleDyadicCoin (params n).rateBound _ hpos
+      rw [← show (params n).rateBound = 2 * inverseGap n * dyadicSize (densityBound n) by
+        simp [hparam, SequenceLearner.parameters]]
+      exact ProbComp.inv_dyadicSize_le_eval_sampleDyadicCoin _ _ hpos
     have hdense' : (numerator n : ℝ) / dyadicSize (densityBound n) ≤
         Pr[pair.latentSample n >>= mask] := by
-      have hnumEq : (numerator n : ℝ) / dyadicSize (densityBound n) = (params n).delta := by
-        simp [hparam, Parameters.delta, Parameters.denominator, SequenceLearner.parameters]
-      rw [hnumEq, ProbComp.eval_bind, pair.eval_latentSample, bind_apply_toReal]
+      rw [show (numerator n : ℝ) / dyadicSize (densityBound n) = (params n).delta by
+        simp [hparam, Parameters.delta, Parameters.denominator, SequenceLearner.parameters],
+        ProbComp.eval_bind, pair.eval_latentSample, bind_apply_toReal]
       simpa only [mask, SequenceLearner.mask_probability, density, State.margin, State.votes]
         using hdense
     have hle := le_of_not_gt fun hlt => hnone ⟨mask, hdense', hmass, hlt⟩
     simpa only [Game.coe_advantage, Game.coe_succProbability, ProbComp.eval_bind,
       ProbComp.eval_replicate_congr (hsourceEq n) (count n)] using hle
-  have hgamma : (params n).gamma ≤ 1 / (2 * inverseGap n) := by
-    rw [hparam]; exact SequenceLearner.parameters_gamma_le _ _ _ _ _ (hparam ▸ hvalid) hgap
-  have hbound : SavedPrediction.codeBound (encUnary n).length (count n) c d (width n) + 1 ≤
-      (params n).codeBound := by simp [hparam, SequenceLearner.parameters]
   have hpred := failProbability_predictionGame_sequenceBoostingPredictor_le
     pair.latentSample (fun k value => pair.encode k value.1) (fun _ value => value.2)
-    evaluate encUnary count c d width inverseGap params test hvalid hgap hgamma
-    (by simpa only [pair.eval_latentSample] using hwidth) hbound
+    evaluate encUnary count c d width inverseGap params test hvalid hgap
+    (by rw [hparam]; exact SequenceLearner.parameters_gamma_le _ _ _ _ _ (hparam ▸ hvalid) hgap)
+    (by simpa only [pair.eval_latentSample] using hwidth)
+    (by simp [hparam, SequenceLearner.parameters])
     (fun state value hvalue => hrealize state value
       (by simpa only [pair.eval_latentSample] using hvalue))
     (by simpa only [pair.eval_latentSample] using hdistinguish)
-  have hgameEq :
-      ProbComp.eval (predictionGame
+  rw [show ProbComp.eval (predictionGame
+      (fun k => (fun x => (pair.encode k x.1, x.2)) <$> pair.latentSample k)
+      (sequenceBoostingPredictor evaluate
         (fun k => (fun x => (pair.encode k x.1, x.2)) <$> pair.latentSample k)
-        (sequenceBoostingPredictor evaluate
-          (fun k => (fun x => (pair.encode k x.1, x.2)) <$> pair.latentSample k)
-          encUnary count c d width inverseGap params) n) =
+        encUnary count c d width inverseGap params) n) =
       ProbComp.eval (predictionGame pair.sample
         (sequenceBoostingPredictor evaluate
           (fun k => (fun x => (pair.encode k x.1, x.2)) <$> pair.latentSample k)
-          encUnary count c d width inverseGap params) n) := by
-    simp only [predictionGame, predictionExperiment, ProbComp.eval_bind, hsourceEq n]
-  rw [hgameEq] at hpred
-  have hcomp : (Game.succProbability (ProbComp.eval (predictionGame pair.sample
-      (sequenceBoostingPredictor evaluate
-        (fun k => (fun x => (pair.encode k x.1, x.2)) <$> pair.latentSample k)
-        encUnary count c d width inverseGap params) n)) : ℝ) +
-      (Game.failProbability (ProbComp.eval (predictionGame pair.sample
-      (sequenceBoostingPredictor evaluate
-        (fun k => (fun x => (pair.encode k x.1, x.2)) <$> pair.latentSample k)
-        encUnary count c d width inverseGap params) n)) : ℝ) = 1 := by
-    exact_mod_cast Game.succProbability_add_failProbability _
+          encUnary count c d width inverseGap params) n) from by
+    simp only [predictionGame, predictionExperiment, ProbComp.eval_bind, hsourceEq n]] at hpred
+  let g := ProbComp.eval (predictionGame pair.sample (sequenceBoostingPredictor evaluate
+    (fun k => (fun x => (pair.encode k x.1, x.2)) <$> pair.latentSample k)
+    encUnary count c d width inverseGap params) n)
+  have hcomp : (Game.succProbability g : ℝ) + (Game.failProbability g : ℝ) = 1 := by
+    exact_mod_cast Game.succProbability_add_failProbability g
   linarith only [hsucc, hcomp, hpred, hmargin]
 
 /-- **Concrete finite-control dense soft-mask theorem** (without `Eventually` or advice): given
@@ -650,12 +640,11 @@ theorem exists_concrete_dense_mask_of_succWithin {pair : SamplablePair}
   have hwidth : ComputableInPolyTime width encUnary encUnary := by polytime [width]
   have hsize' (n : ℕ) (value : pair.Observation n × Bool)
       (hvalue : value ∈ (pair.joint n).support) : (pair.encode n value.1).length ≤ width n := by
-    have h := hsize n (pair.encode n value.1, value.2)
-      (by simpa only [source, ProbComp.eval_map, pair.eval_latentSample] using
+    have h := hsize n (pair.encode n value.1, value.2) (by
+      simpa only [source, ProbComp.eval_map, pair.eval_latentSample] using
         (PMF.mem_support_map_iff _ _ _).mpr ⟨value, hvalue, rfl⟩)
-    simp only [length_encProd, encBits_apply, encBool_apply, List.length_singleton,
-      encUnary_apply, List.length_replicate] at h
-    dsimp only [width]
+    simp only [length_encProd, encBits_apply, encBool_apply, encUnary_apply,
+      List.length_singleton, List.length_replicate] at h
     lia
   obtain ⟨c, d, evaluate, hevaluate, hrealize⟩ := SequenceLearner.exists_evaluator htest
   let paramsFn : ℕ → Parameters := fun n =>
