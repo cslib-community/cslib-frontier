@@ -11,6 +11,7 @@ import CslibFrontier.Privacy.DifferentialPrivacy.BayesianPrivacy
 import CslibFrontier.Privacy.DifferentialPrivacy.Composition
 import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplace
 import CslibFrontier.Privacy.DifferentialPrivacy.ExponentialMechanism
+import CslibFrontier.Privacy.DifferentialPrivacy.PairwiseClose
 import CslibFrontier.Privacy.DifferentialPrivacy.RandomizedResponse
 import CslibFrontier.Privacy.DifferentialPrivacy.SmallUniverse
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -49,6 +50,39 @@ example (ε : ℝ) {δ : ℝ≥0∞} (hδ : δ < 1) :
   simp only [PMF.toOuterMeasure_pure_apply, Set.mem_singleton_iff, ite_true, Bool.false_eq_true,
     ite_false, mul_zero, zero_add] at this
   exact absurd hδ (not_lt.mpr this)
+
+/-- Conversely, `δ = 1` makes any discrete or probability-measure mechanism trivially private, and
+`MeasureDifferentiallyPrivate` bridges `DifferentiallyPrivate`, `PairwiseClose`, and real-valued
+event inequalities. -/
+example (ε : ℝ) :
+    DifferentiallyPrivate (fun _ _ => True) (fun b : Bool => PMF.pure b) ε 1 ∧
+      MeasureDifferentiallyPrivate (fun _ _ => True)
+        (fun b : Bool => (PMF.pure b).toMeasure) ε 1 ∧
+      PairwiseClose (fun b : Bool => (PMF.pure b).toMeasure) ε 1 := by
+  have hdp : DifferentiallyPrivate (fun _ _ => True) (fun b : Bool => PMF.pure b) ε 1 :=
+    DifferentiallyPrivate.of_one_le le_rfl
+  have hmeas : MeasureDifferentiallyPrivate (fun _ _ => True)
+      (fun b : Bool => (PMF.pure b).toMeasure) ε 1 :=
+    MeasureDifferentiallyPrivate.of_one_le le_rfl
+  have hdp' : DifferentiallyPrivate (fun _ _ => True) (fun b : Bool => PMF.pure b) ε 1 :=
+    measureDifferentiallyPrivate_toMeasure_iff.1 hdp.toMeasure
+  have _ : ((PMF.pure true).toOuterMeasure {true}).toReal ≤
+      Real.exp ε * ((PMF.pure false).toOuterMeasure {true}).toReal + 1 :=
+    hdp'.toReal_le (δ := 1) (by norm_num) trivial {true}
+  have _ : ∀ ⦃x y : Bool⦄, True → ∀ S : Set Bool, MeasurableSet S →
+      ((PMF.pure x).toMeasure S).toReal ≤ Real.exp ε * ((PMF.pure y).toMeasure S).toReal + 1 :=
+    (MeasureDifferentiallyPrivate.iff_toReal_le (M := fun b : Bool => (PMF.pure b).toMeasure)
+      (Adj := fun _ _ => True) (ε := ε) (δ := 1) (by norm_num)).1 (by simpa using hmeas)
+  have _ : MeasureDifferentiallyPrivate (fun _ _ => True)
+      (fun b : Bool => ((PMF.pure b).toMeasure).map not) (ε + 1) 1 :=
+    ((hmeas.map (measurable_of_countable not)).comp id fun _ _ h => h).mono (by linarith) le_rfl
+  have _ : MeasureDifferentiallyPrivate (fun x y : Bool => (if x = y then 0 else 1) ≤ 2)
+      (fun _ : Bool => (PMF.pure true).toMeasure) (2 * 0) 0 :=
+    (DifferentiallyPrivate.of_apply_le (Adj := fun _ _ : Bool => True)
+      (M := fun _ => PMF.pure true) (ε := 0) fun _ _ _ _ => by
+        simp only [Real.exp_zero, ENNReal.ofReal_one, one_mul, le_refl]).toMeasure.dist_le_of_pure
+      (fun _ _ h => by simpa using h) (fun _ x _ _ => ⟨x, by simp, trivial⟩) 2
+  exact ⟨hdp, hmeas, pairwiseClose_iff_measureDifferentiallyPrivate.2 hmeas⟩
 
 /-! ### Randomized response -/
 

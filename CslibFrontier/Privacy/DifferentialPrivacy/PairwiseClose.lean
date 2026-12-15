@@ -78,15 +78,18 @@ in which every pair of secrets is adjacent. -/
 @[expose] def PairwiseClose (P : S → Measure Ω) (ε : ℝ) (δ : ℝ≥0∞) : Prop :=
   ∀ s s' (A : Set Ω), MeasurableSet A → P s A ≤ ENNReal.ofReal (Real.exp ε) * P s' A + δ
 
+/-- Pairwise closeness is measure-level differential privacy with every pair of inputs adjacent. -/
+theorem pairwiseClose_iff_measureDifferentiallyPrivate {P : S → Measure Ω} {ε : ℝ} {δ : ℝ≥0∞} :
+    PairwiseClose P ε δ ↔ MeasureDifferentiallyPrivate (fun _ _ => True) P ε δ := by
+  simp only [PairwiseClose, MeasureDifferentiallyPrivate, forall_const]
+
 /-- On a discrete measurable space, laws given by probability mass functions are pairwise close
 exactly when the mechanism is differentially private with every pair of inputs adjacent. -/
 theorem pairwiseClose_toMeasure_iff {R : Type*} [MeasurableSpace R] [DiscreteMeasurableSpace R]
     {M : S → PMF R} {ε : ℝ} {δ : ℝ≥0∞} :
     PairwiseClose (fun s => (M s).toMeasure) ε δ ↔
-      DifferentiallyPrivate (fun _ _ => True) M ε δ := by
-  simp only [PairwiseClose, DifferentiallyPrivate, forall_const,
-    PMF.toMeasure_apply_eq_toOuterMeasure_apply _ MeasurableSet.of_discrete,
-    MeasurableSet.of_discrete]
+      DifferentiallyPrivate (fun _ _ => True) M ε δ :=
+  pairwiseClose_iff_measureDifferentiallyPrivate.trans measureDifferentiallyPrivate_toMeasure_iff
 
 namespace PairwiseClose
 
