@@ -107,12 +107,6 @@ def gmwCapVal (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) : ℕ :=
   gmwOutBase n wIn C + n * wOut
 
-/-- Unfolding lemma for `gmwCapVal`. -/
-theorem gmwCapVal_eq (n wIn wOut : ℕ)
-    (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
-    gmwCapVal n wIn wOut C = gmwOutBase n wIn C + n * wOut := by
-  dsimp only [gmwCapVal]
-
 /-- Wire-ID capacity function passed to `fAuthGMW` (constant in `κ`). -/
 @[expose] def gmwCap (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) : ℕ → ℕ :=
@@ -192,8 +186,7 @@ def gmwPartyOpenWires (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (i : Fin n) : List ℕ :=
   gmwZeroBarrier n wIn :: (List.finRange wOut).map (gmwOutWire n wIn wOut C i)
 
-/-- List of `(wireId, recipient)` opening pairs across all `n` parties. -/
-def gmwOpenSpec (n wIn wOut : ℕ)
+private def gmwOpenSpec (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) : List (ℕ × Fin n) :=
   (List.finRange n).flatMap fun r => (gmwPartyOpenWires n wIn wOut C r).map (·, r)
 
@@ -835,20 +828,18 @@ theorem evalWireOp_eq_gmwExpectedVal {n wIn wOut : ℕ}
 
 /-! ### Hybrid protocol `maliciousGMWAuthHybrid` and `maliciousGMWAuthProtocol` -/
 
-/-- Input bit assigned to party `i` for wire `w` under local input `x`. -/
-@[expose] def gmwInputBit {n wIn : ℕ} (i : Fin n) (x : BitString wIn) (w : ℕ) : Bool :=
+private def gmwInputBit {n wIn : ℕ} (i : Fin n) (x : BitString wIn) (w : ℕ) : Bool :=
   if h : w < n * wIn then
     if (finProdFinEquiv.symm ⟨w, h⟩).1 = i then x (finProdFinEquiv.symm ⟨w, h⟩).2 else false
   else false
 
-/-- Convert a `(wireId, wireOp)` pair into party `i`'s `AuthGMWInput` command. -/
-@[expose] def gmwWireCmd {n wIn : ℕ} (i : Fin n) (x : BitString wIn) :
+private def gmwWireCmd {n wIn : ℕ} (i : Fin n) (x : BitString wIn) :
     ℕ × AuthGMWWireOp n → AuthGMWInput n
   | (w, .input owner) => .commitInput w owner (gmwInputBit i x w)
   | (w, .gate g) => .gate w g
 
 /-- Full list of `fAuthGMW` input, gate, and open-vote commands issued by party `i` on `x`. -/
-@[expose] def gmwPartyCmds (n wIn wOut : ℕ)
+def gmwPartyCmds (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (i : Fin n) (x : BitString wIn) :
     List (AuthGMWInput n) :=
   (gmwWireSpec n wIn wOut C).map (gmwWireCmd i x) ++

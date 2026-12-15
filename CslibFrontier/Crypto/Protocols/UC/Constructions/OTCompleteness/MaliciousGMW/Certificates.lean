@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.SimStep
 import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict-PPT Certificates for `fAuthGMW`-Hybrid Malicious GMW, `fsfe`, and Simulator
@@ -79,14 +80,7 @@ abbrev gmwAuthComposeNetPort (n : ℕ) [NeZero n] :
       (Unit ⊕ RoutedNetR AuthGMWOutput (AuthGMWBackR n)) :=
   WordPort.sum gmwAuthUnitPort (authGMWNetPort n)
 
-/-! ### Constant bit-length bounds for `encFinite` codecs -/
-
-private noncomputable def maxEncFiniteLen (S : Type) [Finite S] : ℕ :=
-  (Fintype.ofFinite S).elems.sup fun s : S => (encFinite S s).length
-
-private theorem length_encFinite_le {S : Type} [Finite S] (s : S) :
-    (encFinite S s).length ≤ maxEncFiniteLen S :=
-  Finset.le_sup (f := fun s : S => (encFinite S s).length) ((Fintype.ofFinite S).complete s)
+/-! ### Shared finite-state ideal-functionality step certificate -/
 
 private theorem finite_sfeState (n wIn : ℕ) : Finite (SFEState n (BitString wIn)) :=
   Finite.of_equiv ((Fin n → Option (BitString wIn)) × (Fin n → Bool) × Bool)
@@ -95,64 +89,27 @@ private theorem finite_sfeState (n wIn : ℕ) : Finite (SFEState n (BitString wI
       left_inv := fun ⟨_, _, _⟩ => rfl
       right_inv := fun ⟨_, _, _⟩ => rfl }
 
+private theorem wordStep_pure_of_finite_isPPT {Q R S : Type}
+    [Finite Q] [Finite S] [Nonempty S]
+    (port : WordPort Q R) (step : Q → S → R × S) :
+    IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
+      (IdealFunctionality.wordStep port (finiteWordCodec S) fun q s => pure (step q s)) := by
+  let codec := finiteWordCodec S
+  let stepFn : Q × S → List Bool × List Bool := fun qs =>
+    let r := step qs.1 qs.2
+    (port.reply r.1, codec.enc r.2)
+  have hdec : ComputableInPolyTime
+      (fun p : List Bool × List Bool => (port.queryDecoder.decode p.1, codec.decode p.2))
+      (encProd encBits encBits) (encProd port.query codec.enc) := by
+    rw [finiteWordCodec_enc]
+    have _ := port.queryDecoder.computableInPolyTime
+    have _ := computable_finiteWordCodec_decode S
+    realize_ppt
+  exact ((ComputableInPolyTime.of_finite stepFn).comp hdec).isPPTOn.congr fun x => by
+    simp only [IdealFunctionality.wordStep, StateT.run, stepFn]
+    rfl
+
 /-! ### Strict-PPT certificates for `fsfe (MPC.circuitFunctionality n wIn wOut C)` -/
-
-private theorem fsfe_onInput_isPPT (n wIn wOut : ℕ) [NeZero n]
-    [Finite (SFEState n (BitString wIn))] [Nonempty (SFEState n (BitString wIn))]
-    [Finite (SFEInput (BitString wIn))]
-    (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
-    IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
-      (IdealFunctionality.wordStep (sfePartyPort n wIn wOut)
-        (finiteWordCodec (SFEState n (BitString wIn)))
-        (fun q => (fsfe (MPC.circuitFunctionality n wIn wOut C)).onInput q.1 q.2)) := by
-  let codec := finiteWordCodec (SFEState n (BitString wIn))
-  let decFn : List Bool × List Bool →
-      (Fin n × SFEInput (BitString wIn)) × SFEState n (BitString wIn) :=
-    fun p => ((sfePartyPort n wIn wOut).queryDecoder.decode p.1, codec.decode p.2)
-  let stepFn : (Fin n × SFEInput (BitString wIn)) × SFEState n (BitString wIn) →
-      List Bool × List Bool :=
-    fun qs =>
-      let r := SFEState.input (MPC.circuitFunctionality n wIn wOut C) qs.1.1 qs.1.2 qs.2
-      ((sfePartyPort n wIn wOut).reply r.1, codec.enc r.2)
-  have hdec : ComputableInPolyTime decFn (encProd encBits encBits)
-      (encProd (sfePartyPort n wIn wOut).query codec.enc) := by
-    rw [finiteWordCodec_enc]
-    exact ((sfePartyPort n wIn wOut).queryDecoder.computableInPolyTime.comp
-      (ComputableInPolyTime.fst encBits encBits)).prod
-      ((computable_finiteWordCodec_decode _).comp (ComputableInPolyTime.snd encBits encBits))
-  have hstep : ComputableInPolyTime stepFn
-      (encProd (sfePartyPort n wIn wOut).query codec.enc) (encProd encBits encBits) :=
-    ComputableInPolyTime.of_finite stepFn
-  exact (hstep.comp hdec).isPPTOn.congr fun x => by
-    simp only [IdealFunctionality.wordStep, StateT.run, decFn, stepFn]
-    rfl
-
-private theorem fsfe_onBackdoor_isPPT (n wIn : ℕ) [NeZero n]
-    [Finite (SFEState n (BitString wIn))] [Nonempty (SFEState n (BitString wIn))]
-    [Finite (SFEBackdoor n)] :
-    IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
-      (IdealFunctionality.wordStep (sfeBackPort n)
-        (finiteWordCodec (SFEState n (BitString wIn)))
-        (fun q s => pure (SFEState.backdoor q s))) := by
-  let codec := finiteWordCodec (SFEState n (BitString wIn))
-  let decFn : List Bool × List Bool → SFEBackdoor n × SFEState n (BitString wIn) :=
-    fun p => ((sfeBackPort n).queryDecoder.decode p.1, codec.decode p.2)
-  let stepFn : SFEBackdoor n × SFEState n (BitString wIn) → List Bool × List Bool :=
-    fun qs =>
-      let r := SFEState.backdoor qs.1 qs.2
-      ((sfeBackPort n).reply r.1, codec.enc r.2)
-  have hdec : ComputableInPolyTime decFn (encProd encBits encBits)
-      (encProd (sfeBackPort n).query codec.enc) := by
-    rw [finiteWordCodec_enc]
-    exact ((sfeBackPort n).queryDecoder.computableInPolyTime.comp
-      (ComputableInPolyTime.fst encBits encBits)).prod
-      ((computable_finiteWordCodec_decode _).comp (ComputableInPolyTime.snd encBits encBits))
-  have hstep : ComputableInPolyTime stepFn
-      (encProd (sfeBackPort n).query codec.enc) (encProd encBits encBits) :=
-    ComputableInPolyTime.of_finite stepFn
-  exact (hstep.comp hdec).isPPTOn.congr fun x => by
-    simp only [IdealFunctionality.wordStep, StateT.run, decFn, stepFn]
-    rfl
 
 private noncomputable def fsfeCircuitPPTCertificate (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
@@ -165,19 +122,21 @@ private noncomputable def fsfeCircuitPPTCertificate (n wIn wOut : ℕ) [NeZero n
   let codec := finiteWordCodec (SFEState n (BitString wIn))
   { stateCodec := codec
     init := (ComputableInPolyTime.const (codec.enc ({} : SFEState n (BitString wIn)))).isPPTOn
-    onInput := fsfe_onInput_isPPT n wIn wOut C
-    onBackdoor := fsfe_onBackdoor_isPPT n wIn
+    onInput := wordStep_pure_of_finite_isPPT (sfePartyPort n wIn wOut) fun q s =>
+      SFEState.input (MPC.circuitFunctionality n wIn wOut C) q.1 q.2 s
+    onBackdoor := wordStep_pure_of_finite_isPPT (sfeBackPort n) SFEState.backdoor
     normalize := by
       rw [finiteWordCodec_enc (SFEState n (BitString wIn))]
       exact (computable_finiteWordCodec_decode (SFEState n (BitString wIn))).encoding_comp
-    growth := fun _ => maxEncFiniteLen (SFEState n (BitString wIn))
+    growth := fun _ => Nat.card (SFEState n (BitString wIn))
     growth_poly := PolyBounded.const _
     preserve_onInput := fun _ _ _ _ => by
       rw [finiteWordCodec_enc (SFEState n (BitString wIn))]
-      exact (length_encFinite_le (S := SFEState n (BitString wIn)) _).trans (Nat.le_add_left _ _)
+      exact (length_encFinite_lt (α := SFEState n (BitString wIn)) _).le.trans (Nat.le_add_left _ _)
     preserve_onBackdoor := fun _ _ _ _ => by
       rw [finiteWordCodec_enc (SFEState n (BitString wIn))]
-      exact (length_encFinite_le (S := SFEState n (BitString wIn)) _).trans (Nat.le_add_left _ _) }
+      exact (length_encFinite_lt (α := SFEState n (BitString wIn)) _).le.trans
+        (Nat.le_add_left _ _) }
 
 /-- `fsfe (MPC.circuitFunctionality n wIn wOut C)` is uniform strict PPT over
 `sfePartyPort n wIn wOut` and `sfeBackPort n` (`[NeZero n]`). -/
@@ -222,14 +181,14 @@ private noncomputable def fAuthGMWBoundedPPTCertificate (n M : ℕ) [NeZero n] :
     normalize := by
       rw [finiteWordCodec_enc (BoundedAuthState n M)]
       exact (computable_finiteWordCodec_decode (BoundedAuthState n M)).encoding_comp
-    growth := fun _ => maxEncFiniteLen (BoundedAuthState n M)
+    growth := fun _ => Nat.card (BoundedAuthState n M)
     growth_poly := PolyBounded.const _
     preserve_onInput := fun _ _ _ _ => by
       rw [finiteWordCodec_enc (BoundedAuthState n M)]
-      exact (length_encFinite_le (S := BoundedAuthState n M) _).trans (Nat.le_add_left _ _)
+      exact (length_encFinite_lt (α := BoundedAuthState n M) _).le.trans (Nat.le_add_left _ _)
     preserve_onBackdoor := fun _ _ _ _ => by
       rw [finiteWordCodec_enc (BoundedAuthState n M)]
-      exact (length_encFinite_le (S := BoundedAuthState n M) _).trans (Nat.le_add_left _ _) }
+      exact (length_encFinite_lt (α := BoundedAuthState n M) _).le.trans (Nat.le_add_left _ _) }
 
 /-- `fAuthGMWBounded n M` is uniform strict PPT over `authGMWPartyPort n` and
 `authGMWBackPort n` (`[NeZero n]`). -/
@@ -247,43 +206,32 @@ private theorem fAuthGMWBounded_handle_isPPT (n M : ℕ) [NeZero n]
         (fun _ _ => finiteWordCodec (BoundedAuthState n M)) x.1 x.2.1 x.2.2) := by
   let codec := finiteWordCodec (BoundedAuthState n M)
   let iE := WordInterface.protocol (authGMWPartyPort n) (authGMWBackPort n)
-  refine IsOraclePPTOn.finite_cases (tagEncoding := encFinite iE.Channel)
-    (tag := fun x : PPTParam n × (iE.Channel × List Bool) × List Bool => x.2.1.1)
-    (branch := fun ch x => wordHandle (fAuthGMWBounded n M).toProtocol WordInterface.empty iE
-      (fun _ _ => codec) x.1 (ch, x.2.1.2) x.2.2)
-    ((ComputableInPolyTime.fst _ _).comp
-      ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _))) ?_
   have harg : ComputableInPolyTime
       (fun x : PPTParam n × (iE.Channel × List Bool) × List Bool => (x.2.1.2, x.2.2))
       (encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits)
-      (encProd encBits encBits) :=
-    ((ComputableInPolyTime.snd _ _).comp
-      ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _))).prod
-      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))
-  intro ch
-  rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
-  · have hp : IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
-        (IdealFunctionality.wordStep (authGMWPartyPort n) codec fun q =>
-          (fAuthGMWBounded n M).onInput q.1 q.2) := fAuthGMWBounded_onInput_isPPT n M
-    have hcomp := (IsPPTOn.isOraclePPTOn (Operation := Empty) hp).preprocess harg
-    exact hcomp.congr fun x _ _ _ => by
-      have hdec₁ : iE.decodeQuery (.inl ()) x.2.1.2 =
-          .inl ((authGMWPartyPort n).queryDecoder.decode x.2.1.2) := rfl
-      dsimp only [wordHandle, IdealFunctionality.wordStep, IdealFunctionality.toProtocol,
-        StateT.run]
-      rw [hdec₁, ProbOracleComp.lowerWith_sample]
-      erw [ProbOracleComp.runWith_sample]
-  · have hp : IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
+      (encProd encBits encBits) := by realize_ppt [encHandlerCall]
+  let branch : iE.Channel → PPTParam n × (iE.Channel × List Bool) × List Bool →
+      FunctionOracleComp Empty (List Bool × List Bool) := fun c x =>
+    match c with
+    | .inl () => ProbOracleComp.sample
+        (IdealFunctionality.wordStep (authGMWPartyPort n) codec
+          (fun q => (fAuthGMWBounded n M).onInput q.1 q.2) (x.2.1.2, x.2.2))
+    | .inr () => ProbOracleComp.sample
         (IdealFunctionality.wordStep (authGMWBackPort n) codec
-          (fAuthGMWBounded n M).onBackdoor) := fAuthGMWBounded_onBackdoor_isPPT n M
-    have hcomp := (IsPPTOn.isOraclePPTOn (Operation := Empty) hp).preprocess harg
-    exact hcomp.congr fun x _ _ _ => by
-      have hdec₂ : iE.decodeQuery (.inr ()) x.2.1.2 =
-          .inr ((authGMWBackPort n).queryDecoder.decode x.2.1.2) := rfl
-      dsimp only [wordHandle, IdealFunctionality.wordStep, IdealFunctionality.toProtocol,
-        StateT.run]
-      rw [hdec₂, ProbOracleComp.lowerWith_sample]
-      erw [ProbOracleComp.runWith_sample]
+          (fAuthGMWBounded n M).onBackdoor (x.2.1.2, x.2.2))
+  refine (IsOraclePPTOn.finite_cases (Operation := Empty) (Tag := iE.Channel)
+      (tag := fun x : PPTParam n × (iE.Channel × List Bool) × List Bool => x.2.1.1)
+      (branch := branch) (by realize_ppt [encHandlerCall]) ?_).congr
+    fun x _ _ _ => ?_
+  · rintro (⟨⟨⟩⟩ | ⟨⟨⟩⟩)
+    · exact ((fAuthGMWBounded_onInput_isPPT n M).preprocess harg).isOraclePPTOn
+    · exact ((fAuthGMWBounded_onBackdoor_isPPT n M).preprocess harg).isOraclePPTOn
+  · rcases x with ⟨p, ⟨ch, req⟩, state⟩
+    rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;>
+      simp only [branch, IdealFunctionality.wordStep, wordHandle, IdealFunctionality.toProtocol,
+        WordInterface.protocol, WordInterface.sum, WordInterface.net, StateT.run,
+        ProbOracleComp.lowerWith, ProbOracleComp.simulate_sample] <;>
+      rfl
 
 /-- The ideal protocol `(fAuthGMWBounded n M).toProtocol` admits a concrete strict-PPT certificate
 over `authGMWPartyPort n` and `authGMWBackPort n` (`[NeZero n]`). -/
@@ -297,12 +245,12 @@ private noncomputable def fAuthGMWBoundedToProtocolCert (n M : ℕ) [NeZero n] :
     init := (ComputableInPolyTime.const (codec.enc {})).isPPTOn
     handle := fAuthGMWBounded_handle_isPPT n M
     normalize := computable_finiteWordCodec_normalize (BoundedAuthState n M)
-    growth _ _ := maxEncFiniteLen (BoundedAuthState n M)
+    growth _ _ := Nat.card (BoundedAuthState n M)
     growth_poly := PolyBounded.const _
     preserve p req s result h := by
       obtain ⟨y, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp h
       rw [finiteWordCodec_enc (BoundedAuthState n M)]
-      exact (length_encFinite_le (S := BoundedAuthState n M) y.2).trans (Nat.le_add_left _ _) }
+      exact (length_encFinite_lt (α := BoundedAuthState n M) _).le.trans (Nat.le_add_left _ _) }
 
 /-- The ideal protocol `(fAuthGMWBounded n M).toProtocol` is uniform strict PPT over
 `authGMWPartyPort n` and `authGMWBackPort n` (`[NeZero n]`). -/
@@ -334,12 +282,12 @@ private noncomputable def maliciousGMWAuthHybridCert (n wIn wOut : ℕ) [NeZero 
     (ComputableInPolyTime.const ((finiteWordCodec (Fin n → Bool)).enc (fun _ => false))).isPPTOn
   handle := maliciousGMWAuthHybrid_handle_isOraclePPT n wIn wOut C
   normalize := computable_finiteWordCodec_normalize (Fin n → Bool)
-  growth _ _ := maxEncFiniteLen (Fin n → Bool)
+  growth _ _ := Nat.card (Fin n → Bool)
   growth_poly := PolyBounded.const _
   preserve p req s result h := by
     obtain ⟨y, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp h
     rw [finiteWordCodec_enc (Fin n → Bool)]
-    exact (length_encFinite_le (S := Fin n → Bool) y.2).trans (Nat.le_add_left _ _)
+    exact (length_encFinite_lt (α := Fin n → Bool) _).le.trans (Nat.le_add_left _ _)
 
 /-- `maliciousGMWAuthHybrid n wIn wOut C` is uniform strict PPT over `sfePartyPort n wIn wOut`,
 `gmwAuthUnitPort`, and `authGMWPartyPort n` (`[NeZero n]`). -/
@@ -405,15 +353,15 @@ theorem maliciousGMWAuthBoundedProtocol_isPPT (n wIn wOut : ℕ) [NeZero n]
           ((fAuthGMWBounded n (gmwCapVal n wIn wOut C)).toProtocol p.secParam
             p.corrupted)).handle q).run s)) →
       ((certSub.codec p.secParam p.corrupted).enc y.2).length ≤
-        max (maxEncFiniteLen (BoundedAuthState n (gmwCapVal n wIn wOut C)))
+        max (Nat.card (BoundedAuthState n (gmwCapVal n wIn wOut C)))
           ((certSub.codec p.secParam p.corrupted).enc s).length := fun p q s y _ => by
     dsimp only [certSub, PPTCertificate.routeCorrupt, fAuthGMWBoundedToProtocolCert]
     rw [finiteWordCodec_enc (BoundedAuthState n (gmwCapVal n wIn wOut C))]
-    exact (length_encFinite_le (S := BoundedAuthState n (gmwCapVal n wIn wOut C)) y.2).trans
+    exact (length_encFinite_lt (α := BoundedAuthState n (gmwCapVal n wIn wOut C)) _).le.trans
       (le_max_left _ _)
   exact hhybCert.isPPT_comp_of_replyBounded_boundedState certSub
     (fAuthGMWBounded_routed_isReplyBounded n (gmwCapVal n wIn wOut C))
-    (fun _ => maxEncFiniteLen (BoundedAuthState n (gmwCapVal n wIn wOut C)))
+    (fun _ => Nat.card (BoundedAuthState n (gmwCapVal n wIn wOut C)))
     (PolyBounded.const _) hbdSt
 
 /-- Constant reply-length bound for `maliciousGMWAuthBoundedProtocol n wIn wOut C`. -/
@@ -449,12 +397,12 @@ private noncomputable def maliciousGMWAuthSimCert (n wIn wOut : ℕ) [NeZero n]
     init := (ComputableInPolyTime.const ((finiteWordCodec (BoundedAuthState n M)).enc {})).isPPTOn
     handle := maliciousGMWAuthSim_handle_isOraclePPT n wIn wOut C
     normalize := computable_finiteWordCodec_normalize (BoundedAuthState n M)
-    growth _ _ := maxEncFiniteLen (BoundedAuthState n M)
+    growth _ _ := Nat.card (BoundedAuthState n M)
     growth_poly := PolyBounded.const _
     preserve p req s result h := by
       obtain ⟨y, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp h
       rw [finiteWordCodec_enc (BoundedAuthState n M)]
-      exact (length_encFinite_le (S := BoundedAuthState n M) y.2).trans (Nat.le_add_left _ _) }
+      exact (length_encFinite_lt (α := BoundedAuthState n M) _).le.trans (Nat.le_add_left _ _) }
 
 /-- Constant reply-length bound for `maliciousGMWAuthSim n wIn wOut C` (#1212; static-corruption,
 pull-based word model, not ITM UC [Canetti2020]). -/
@@ -493,10 +441,10 @@ theorem isPPT_compSim_maliciousGMWAuthSim (n wIn wOut : ℕ) [NeZero n]
   obtain ⟨certA⟩ := hA
   refine certA.isPPT_comp_of_replyBounded_boundedState (maliciousGMWAuthSimCert n wIn wOut C)
     (maliciousGMWAuthSim_isReplyBounded n wIn wOut C)
-    (fun _ => maxEncFiniteLen (BoundedAuthState n M)) (PolyBounded.const _) fun p q s y _ => ?_
+    (fun _ => Nat.card (BoundedAuthState n M)) (PolyBounded.const _) fun p q s y _ => ?_
   dsimp only [maliciousGMWAuthSimCert]
   rw [finiteWordCodec_enc (BoundedAuthState n M)]
-  exact (length_encFinite_le (S := BoundedAuthState n M) y.2).trans (le_max_left _ _)
+  exact (length_encFinite_lt (α := BoundedAuthState n M) _).le.trans (le_max_left _ _)
 
 end Cslib.Crypto.Protocols.UC
 
