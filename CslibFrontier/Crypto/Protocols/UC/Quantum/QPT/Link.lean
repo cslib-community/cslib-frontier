@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.LinkSemantics
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Predicates
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentWord
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Tactic.RealizePPT
 
