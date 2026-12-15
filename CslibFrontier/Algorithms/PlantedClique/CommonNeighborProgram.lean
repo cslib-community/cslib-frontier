@@ -156,8 +156,8 @@ theorem validatesClique_eq_true_iff (x : RecoveryInput) (candidate : List ℕ) :
   have hraw : x.validatesClique candidate = true ↔
       candidate.length = x.cliqueSize ∧ candidate.Nodup ∧
         (∀ i ∈ candidate, i < x.vertexCount) ∧
-        ∀ i ∈ candidate, ∀ j ∈ candidate, i = j ∨ x.adjacent i j = true := by
-    simp [validatesClique, List.allDistinctPairs, List.all_eq_true, and_assoc]
+        {i | i ∈ candidate}.Pairwise (fun i j => x.adjacent i j = true) := by
+    simp [validatesClique, List.allDistinctPairs_eq_true_iff, List.all_eq_true, and_assoc]
   rw [hraw]
   constructor
   · rintro ⟨hlen, hnodup, hbound, hpairs⟩
@@ -167,19 +167,14 @@ theorem validatesClique_eq_true_iff (x : RecoveryInput) (candidate : List ℕ) :
       Finset.mem_filter, Finset.mem_univ, true_and] using hi
     have hj' : j.val ∈ candidate := by simpa only [vertexSet, Finset.mem_coe,
       Finset.mem_filter, Finset.mem_univ, true_and] using hj
-    rcases hpairs i hi' j hj' with heq | hAdj
-    · exact (hij (Fin.ext heq)).elim
-    · exact hAdj
+    exact hpairs hi' hj' (fun heq => hij (Fin.ext heq))
   · rintro ⟨hnodup, hbound, hclique, hcard⟩
     refine ⟨(card_vertexSet_of_nodup candidate hnodup hbound).symm.trans hcard,
       hnodup, hbound, ?_⟩
-    intro i hi j hj
-    by_cases hij : i = j
-    · exact Or.inl hij
-    · right
-      exact hclique (by simpa [vertexSet] using hi) (by simpa [vertexSet] using hj)
-        (show (⟨i, hbound i hi⟩ : Fin x.vertexCount) ≠ ⟨j, hbound j hj⟩ from
-          fun h => hij (congrArg Fin.val h))
+    intro i hi j hj hij
+    exact hclique (by simpa [vertexSet] using hi) (by simpa [vertexSet] using hj)
+      (show (⟨i, hbound i hi⟩ : Fin x.vertexCount) ≠ ⟨j, hbound j hj⟩ from
+        fun h => hij (congrArg Fin.val h))
 
 /-- Common-neighbor restriction is native polynomial-time for arbitrary encoded seed lists. -/
 @[fun_prop] theorem computableInPolyTime_commonVertices {α : Type} {encIn : α ↪ List Bool}

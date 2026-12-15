@@ -9,27 +9,15 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.ChordalColoring.Basic
-import CslibFrontier.Algorithms.Lean.LexBFS.Basic
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Algorithms.Lean.LexBFS.Chordal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.AllDistinctPairs
 public import CslibFrontier.Computability.Complexity.Problems.ChromaticNumber
 public import CslibFrontier.Computability.Complexity.Classes.P
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Data.List.Enum
 
 /-!
 # Polynomial-time chordal recognition and coloring
@@ -208,29 +196,28 @@ private theorem mem_drop_succ {σ : List ℕ} {i : ℕ} {a : ℕ} :
 
 private theorem peoCheck_eq_true_iff (G : Graph) {σ : List ℕ} (hnd : σ.Nodup) :
     peoCheck G σ = true ↔ IsPerfectEliminationOrder G.toSimpleGraph σ := by
-  simp only [peoCheck, List.allDistinctPairs, laterNeighbors, List.all_eq_true, List.mem_filter,
-    Bool.or_eq_true, decide_eq_true_eq, Graph.adjBool_eq_true_iff, and_imp, Prod.forall,
-    List.mem_zipIdx_iff_getElem?,
-    List.getElem?_eq_some_iff]
+  have hset (i : Fin σ.length) :
+      {v | v ∈ laterNeighbors G σ (σ[i], i)} =
+        {v | ∃ j : Fin σ.length, i < j ∧ σ[j] = v ∧ G.toSimpleGraph.Adj σ[i] v} := by
+    ext v
+    simp only [laterNeighbors, List.mem_filter, Graph.adjBool_eq_true_iff, mem_drop_succ]
+    constructor
+    · rintro ⟨⟨j, hj, hij, hjv⟩, hadj⟩
+      exact ⟨⟨j, hj⟩, hij, hjv, hadj⟩
+    · rintro ⟨j, hij, hjv, hadj⟩
+      exact ⟨⟨j, j.isLt, hij, hjv⟩, hadj⟩
+  simp only [peoCheck, List.all_eq_true, List.forall_mem_zipIdx',
+    List.allDistinctPairs_eq_true_iff]
   constructor
   · intro h
-    apply isPerfectEliminationOrder_iff_fin.mpr
-    refine ⟨hnd, fun i j k hij hik hjk hcj hck => ?_⟩
-    have hj := j.isLt
-    have hk := k.isLt
-    have := h σ[i] i ⟨by omega, rfl⟩ σ[j] (mem_drop_succ.mpr ⟨j, hj, hij, rfl⟩) hcj σ[k]
-      (mem_drop_succ.mpr ⟨k, hk, hik, rfl⟩) hck
-    rcases this with heq | hadj
-    · exact absurd (hnd.getElem_inj_iff.mp heq) (Fin.val_ne_of_ne hjk)
-    · exact hadj
-  · intro h v i ⟨hi, hv⟩ a ha hva b hb hvb
-    obtain ⟨j, hj, hij, rfl⟩ := mem_drop_succ.mp ha
-    obtain ⟨k, hk, hik, rfl⟩ := mem_drop_succ.mp hb
-    rw [← hv] at hva hvb
-    by_cases hjk : j = k
-    · subst hjk
-      exact Or.inl rfl
-    · exact Or.inr (h.adj i j k hj hk hij hik hjk hva hvb)
+    refine ⟨hnd, fun i => ?_⟩
+    rw [← hset i]
+    simpa only [Fin.getElem_fin, Graph.adjBool_eq_true_iff] using h i i.isLt
+  · intro h i hi
+    have hs := hset ⟨i, hi⟩
+    simp only [Fin.getElem_fin] at hs
+    rw [hs]
+    simpa only [Fin.getElem_fin, Graph.adjBool_eq_true_iff] using h.clique ⟨i, hi⟩
 
 /-- Recognize chordality by checking the reversed LexBFS order. -/
 def isChordalDecide (G : Graph) : Bool :=
@@ -504,7 +491,10 @@ theorem computableInPolyTime_isChordalDecide :
 
 theorem computableInPolyTime_chordalKColoringDecide :
     ComputableInPolyTime chordalKColoringDecide encChromaticNumber encBool := by
-  unfold chordalKColoringDecide
+  change ComputableInPolyTime (fun x : ChromaticNumberInstance =>
+    peoCheck x.graph (lexBFSGraph x.graph).reverse &&
+      (colorsOfOrder x.graph (lexBFSGraph x.graph)).all fun e => decide (e.2 < x.colors))
+    encChromaticNumber encBool
   fun_prop
 
 /-- Chordal recognition is in `P`. -/
@@ -515,5 +505,39 @@ theorem chordalGraphs_mem_P : ChordalGraphs ∈ P encGraph :=
 theorem chordalKColoring_mem_P : ChordalKColoring ∈ P encChromaticNumber :=
   mem_P.mpr ⟨chordalKColoringDecide, computableInPolyTime_chordalKColoringDecide,
     mem_chordalKColoring_iff⟩
+
+private def fan : Graph :=
+  ⟨[0, 1, 2, 3, 4], [(0, 1), (0, 2), (0, 3), (0, 4), (1, 2), (2, 3), (3, 4)]⟩
+
+private def square : Graph := ⟨[0, 1, 2, 3], [(0, 1), (1, 2), (2, 3), (3, 0)]⟩
+
+private example : lexBFSGraph fan = [0, 1, 2, 3, 4] := by decide
+
+private example : chordalColorsGraph fan = [(4, 2), (3, 1), (2, 2), (1, 1), (0, 0)] := by decide
+
+private example : isChordalDecide fan = true ∧
+    chordalKColoringDecide ⟨fan, 3⟩ = true ∧
+    chordalKColoringDecide ⟨fan, 2⟩ = false := by decide
+
+-- Colorability does not imply chordality.
+private example : isChordalDecide square = false ∧
+    chordalKColoringDecide ⟨square, 4⟩ = false := by decide
+
+private example : chordalKColoringDecide ⟨⟨[], []⟩, 0⟩ = true ∧
+    chordalKColoringDecide ⟨⟨[7], []⟩, 0⟩ = false ∧
+    chordalKColoringDecide ⟨⟨[7], []⟩, 1⟩ = true := by decide
+
+-- Duplicate vertices, loops, and reversed edges.
+private example : chordalKColoringDecide ⟨⟨[0, 1, 0], [(0, 0), (1, 0)]⟩, 2⟩ = true ∧
+    chordalKColoringDecide ⟨⟨[0, 1, 0], [(0, 0), (1, 0)]⟩, 1⟩ = false := by decide
+
+-- Undeclared endpoints are ignored.
+private example : chordalKColoringDecide ⟨⟨[0, 1], [(0, 8), (8, 1)]⟩, 1⟩ = true := by decide
+
+-- Binary color bounds are not enumerated.
+private example : chordalKColoringDecide ⟨fan, 2 ^ 80⟩ = true := by decide
+
+-- Binary vertex identifiers are not enumerated.
+private example : chordalKColoringDecide ⟨⟨[0, 2 ^ 80], [(0, 2 ^ 80)]⟩, 2⟩ = true := by decide
 
 end Cslib.Algorithms.Lean.ChordalColoring
