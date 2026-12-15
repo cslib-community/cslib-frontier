@@ -9,7 +9,8 @@ module
 
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
-import CslibFrontier.Crypto.Computational.ThresholdElGamal.Security
+import CslibFrontier.Crypto.Computational.ThresholdElGamal.Concrete
+import CslibFrontier.Crypto.Computational.ThresholdRSA.Concrete
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.ThresholdFormula
 import CslibFrontier.Crypto.Protocols.SecretSharing.ThresholdElGamal
@@ -170,6 +171,50 @@ example :
       Protocols.Threshold.extendCorruptList 3 1 [] = [0] ∧
       Protocols.Threshold.extendCorruptList 5 2 [2] = [2, 0] := by
   decide
+
+section Concrete
+
+open Cslib Cslib.Probability Turing.MultiTapeTM
+open scoped NNReal
+
+-- Concrete `< 1` regime (`4 * 2 < 2 ^ 4` and `2 * (1 / 8) + 4 * 2 / 2 ^ 4 < 1`) and fixed-group
+-- `d23` (`order = 11`) `Game.IndistinguishableWithin` refutation at `n = 6`.
+example :
+    ThresholdElGamal.thresholdElGamalIdealSlack 2 4 < 1 ∧
+      ThresholdElGamal.thresholdElGamalConcreteSlack 2 4 < 1 ∧
+      ThresholdElGamal.thresholdElGamalConcreteError ((1 : ℝ≥0) / 8) 2 4 < 1 := by
+  refine ⟨ThresholdElGamal.thresholdElGamalIdealSlack_lt_one (by decide),
+    ThresholdElGamal.thresholdElGamalConcreteSlack_lt_one (by decide), ?_⟩
+  simp only [ThresholdElGamal.thresholdElGamalConcreteError,
+    ThresholdElGamal.thresholdElGamalConcreteSlack]
+  rw [← NNReal.coe_lt_coe]
+  push_cast
+  norm_num
+
+example :
+    ¬ Game.IndistinguishableWithin
+      (fun adversary m => ProbComp.eval (Encryption.game
+        (ThresholdElGamal.thresholdElGamalKeyGenProb schnorrGroups (fun _ => d23)
+          (fun _ => ⟨2, 3⟩) (fun _ => []))
+        (ThresholdElGamal.thresholdElGamalEncryptProb schnorrGroups
+          schnorrGroups.encodeBit (fun _ => d23)) adversary false m))
+      (fun adversary m => ProbComp.eval (Encryption.game
+        (ThresholdElGamal.thresholdElGamalKeyGenProb schnorrGroups (fun _ => d23)
+          (fun _ => ⟨2, 3⟩) (fun _ => []))
+        (ThresholdElGamal.thresholdElGamalEncryptProb schnorrGroups
+          schnorrGroups.encodeBit (fun _ => d23)) adversary true m))
+      (Encryption.WithinStageControl encBool) (fun _ _ => (1 / 32 : ℝ≥0)) := by
+  have hord : schnorrGroups.order d23 = 11 := by decide
+  obtain ⟨B, _, _, adv, hBA, hadv⟩ :=
+    ThresholdElGamal.exists_withinStageControl_const_advantage_ge schnorrGroups d23 ⟨2, 3⟩ []
+  refine Game.IndistinguishableWithin.not_of_lt 6 B adv (hBA 6) ?_
+  have h6 := hadv 6
+  rw [hord, ← NNReal.coe_le_coe] at h6
+  rw [← NNReal.coe_lt_coe]
+  push_cast at h6 ⊢
+  linarith
+
+end Concrete
 
 end CslibFrontierTests.Crypto.ThresholdElGamal
 
@@ -765,6 +810,74 @@ theorem negative_boundary_witnesses :
       ∑ i ∈ S0, lagrangeInt 3 S0 i * share i ≠ 6 * 5 ∧
       extractSig 5 6 wSmall x ≠ x ^ 5 := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+
+section ComputationalConcrete
+
+open Cslib Cslib.Crypto Cslib.Crypto.ThresholdRSA Cslib.Probability
+open scoped NNReal
+
+private def compDesc253 : RSADesc where
+  p := 11
+  q := 23
+  e := 7
+  d := 63
+  hp := by decide
+  hq := by decide
+  hpq := by decide
+  he := by decide
+  hed := by decide
+
+-- Non-vacuous `< 1` regime for `threshConcreteError`: at `parties = 3, threshold = 2,
+-- keyBound = 512, qC = 1, qD = 1, n = 32`, `threshQueryMax = 4207` and `εRSA = 1 / 32768` give
+-- `< 1` (exercising both `qD = 1` and `keyBound ≥ 100` for safe-prime `encRSAPublicKey` lengths).
+example : threshConcreteError 3 2 512 1 1 32 (1 / 32768) < 1 := by
+  refine threshConcreteError_lt_one 3 2 512 1 1 32 (1 / 32768) ?_ ?_
+  · rw [← NNReal.coe_le_coe]
+    push_cast [threshQueryMax, threshForgeInputBound]
+    norm_num
+  · decide
+
+-- Concrete `1 / φ(N)` guessing break and `WithinRSAInversionControl` refutation on `compDesc253`.
+example :
+    Game.succProbability (rsaUnitInversionGame (fun _ => PMF.pure compDesc253)
+      rsaUnitTrivialOneInverter 0) = (220 : ℝ≥0)⁻¹ ∧
+    ∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ¬ Game.SuccWithin (rsaUnitInversionGame (fun _ => PMF.pure compDesc253))
+        WithinRSAInversionControl (fun _ _ => (221 : ℝ≥0)⁻¹) := by
+  refine ⟨?_, ?_⟩
+  · simp only [succProbability_rsaUnitInversionGame_trivialOne, PMF.pure_apply, eq_comm,
+      RSADesc.totient, compDesc253]
+    rw [← NNReal.coe_inj]
+    push_cast
+    norm_num
+  · obtain ⟨B, hB, _, hnot⟩ := not_rsaUnitControlWithin_of_totient_le
+    exact ⟨B, hB, hnot (fun _ => PMF.pure compDesc253) (ε := fun _ _ => (221 : ℝ≥0)⁻¹) 0 220
+      (fun d hd => by
+        simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+        subst hd
+        decide)
+      (by
+        rw [← NNReal.coe_lt_coe]
+        push_cast
+        norm_num)⟩
+
+-- Concrete `1`-query trapdoor break on `compDesc253`: exact `succProbability = 1` and
+-- `Game.SuccWithin` refutation against `IsPPT ∧ 1`-query-bounded forgers below `1 / 2`.
+example :
+    Game.succProbability (staticUnverifiedThreshRSAEufCmaGame (fun _ => PMF.pure compDesc253) 3 2
+      (rsaTrapdoorForger 253 63 8) 0) = 1 ∧
+    ¬ Game.SuccWithin (staticUnverifiedThreshRSAEufCmaGame (fun _ => PMF.pure compDesc253) 3 2)
+      (fun n q (A : ThresholdForger) => A.IsPPT ∧ ∀ input, (A.forge n input).IsQueryBounded q)
+      (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  have hm0 : safePrimeM compDesc253 ≠ 0 := by decide
+  refine ⟨succProbability_rsaTrapdoorForger_pure_eq_one 3 2 8 0 compDesc253 (by decide) hm0
+    (by decide), ?_⟩
+  exact not_threshRSASuccWithin_of_key_mass (fun _ => PMF.pure compDesc253) 3 2 compDesc253
+    0 1 (by decide) hm0
+    ⟨isPPT_rsaTrapdoorForger _ _ _, fun input => isQueryBounded_rsaTrapdoorForger _ _ _ _ input⟩
+    (by simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]; norm_num)
+
+end ComputationalConcrete
 
 end CslibFrontierTests.Crypto.ThresholdRSA
 
