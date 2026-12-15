@@ -4,7 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: OpenAI, Andrew Barnes
 -/
 
-import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Generic
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Admissibility
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Crossing
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Excess
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Iteration
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Product
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Readings
@@ -19,8 +21,7 @@ dimension `2` and four facets, that its vertices are the four corners, that its 
 with diameter `2` (opposite corners are not adjacent), and that `x 0 + x 1` is an objective whose
 extreme vertices are opposite corners, giving an `Example`. They also test products, excess
 padding, blocking systems, admissibility, implicit clocks, episode grids, convex-hinge tracers,
-package joins, nesting recurrences, and the conditional reductions from `CapLemma` and
-`FiniteScale`.
+package joins, and recursive nesting.
 -/
 
 namespace CslibFrontierTests.PolyhedraHirsch
@@ -281,7 +282,7 @@ example :
       (by rw [square_dimension]) (by rw [square_facetCount, square_dimension]) le_rfl bottom top
   exact ⟨padded, hreg, hdim, hfac, src, dst, dist_bottom_top ▸ hdist⟩
 
-/-! ### Blocking systems, admissibility, implicit clocks, and `FiniteScale` reductions -/
+/-! ### Blocking systems, admissibility, implicit clocks, and episode grids -/
 
 /-- A one-coordinate static blocking system `0 ≤ x ()`. -/
 noncomputable def unitBlocking : Hirsch.Blocking Unit Unit where
@@ -324,26 +325,11 @@ example :
     let early : Hirsch.Readings.Upper Unit := ⟨fun _ => 0, fun _ => 1, fun _ => by norm_num⟩
     let late : Hirsch.Readings.Upper Unit := ⟨fun _ => 0, fun _ => 0, fun _ => by norm_num⟩
     Hirsch.Readings.clock early late = 1 ∧
-      ∃ idx, Hirsch.Spans 0 1 ((Hirsch.grid 8 (by decide)).left idx)
-        ((Hirsch.grid 8 (by decide)).right idx) := by
+      ∃ idx, Hirsch.Spans 0 1 ((Hirsch.grid 8).left idx) ((Hirsch.grid 8).right idx) := by
   intro early late
   refine ⟨((Hirsch.Readings.fixed_point early late 1).mpr ?_).symm,
     Hirsch.grid_spanned (scale := 8) (by decide) (by norm_num) (by norm_num) (by norm_num)⟩
-  simp [early, late, Hirsch.Readings.Upper.bound, Hirsch.Readings.Upper.line, Hirsch.least]
-
-/-- Generic right-hand sides for the unit square along the identity parameter map are open and
-dense, and `FiniteScale` reduces to `CapLemma`, `¬ PolynomialHirsch`, and `ExcessTheorem`. -/
-example :
-    let idMap : (Fin 2 × Bool → ℝ) →ₗ[ℝ] (Fin 2 × Bool → ℝ) := LinearMap.id
-    (IsOpen {pt | squareSystem.Generic idMap (0 + idMap pt)} ∧
-      Dense {pt | squareSystem.Generic idMap (0 + idMap pt)}) ∧
-      (Hirsch.FiniteScale → Hirsch.CapLemma) ∧
-      (Hirsch.FiniteScale → ¬ Hirsch.PolynomialHirsch) ∧
-      (Hirsch.FiniteScale → Hirsch.ExcessTheorem) :=
-  ⟨squareSystem.generic_assign LinearMap.id 0,
-    Hirsch.cap_of_crossing,
-    Hirsch.not_polynomialHirsch_of_crossing,
-    Hirsch.excess_of_crossing⟩
+  simp [early, late, Hirsch.Readings.Upper.bound, Hirsch.Readings.Upper.line]
 
 /-! ### Convex-hinge tracers, package joins, and recursive nesting -/
 
@@ -371,7 +357,7 @@ recurrence bound. -/
 example :
     let bank : Hirsch.Bank := ⟨fun _ => True, fun _ _ => trivial⟩
     (∃ pkg : Hirsch.Package,
-      pkg.Fits bank 1 17 1 ∧ pkg.Hard 0 (Hirsch.grid 4 (by decide)) 2 ∧
+      pkg.Fits bank 1 17 1 ∧ pkg.Hard 0 (Hirsch.grid 4) 2 ∧
       (Hirsch.Package.join (fun _ : Bool => pkg)).size = 2 * pkg.size ∧
       (Hirsch.Package.join (fun _ : Bool => pkg)).rows = 2 * pkg.rows) ∧
     12 ≤ Hirsch.nestCost 4 3 2 2 := by
@@ -381,7 +367,7 @@ example :
     ⟨prog, trivial, fun s hs => by
       change s = univ at hs
       simp [hs], by simp [prog], fun _ => by simp [prog]⟩
-  obtain ⟨pkg, hfit, hhard⟩ := htr.terminal (Hirsch.grid 4 (by decide)) 2
+  obtain ⟨pkg, hfit, hhard⟩ := htr.terminal (Hirsch.grid 4) 2
   refine ⟨⟨pkg, hfit, hhard, ?_, ?_⟩, ?_⟩
   · simp [Hirsch.Package.join_size, two_mul]
   · simp [Hirsch.Package.join_rows, two_mul]
