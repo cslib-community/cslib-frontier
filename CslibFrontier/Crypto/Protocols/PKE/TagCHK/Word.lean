@@ -1305,11 +1305,12 @@ theorem isQueryBounded_wordCca2ToForger (T : WordTagPKE) (OTS : WordSignatureSch
     refine ProbOracleComp.isCostBounded_query_map_bind (n := 0) fun _ => ?_
     exact ProbOracleComp.IsQueryBounded.sample _
 
-/-- Concrete pointwise intermediate lemma supporting `word_indcca2`: for every
+/-- Concrete pointwise intermediate lemma supporting the registered asymptotic theorem
+`word_indcca2` (not the cited asymptotic endpoint itself): for every
 `A : Encryption.CCA2Adversary` and security level `n`, the two-world IND-CCA2 distinguishing
-distinguishing advantage of `(wordKeyGen T, wordEncrypt T OTS encodeVK, wordDecrypt T OTS
-encodeVK)` is at most `2` times the sum of `wordCca2ToSelTag`'s selective-tag guessing advantage
-and `wordCca2ToForger`'s one-time strong forgery probability.
+advantage of `(wordKeyGen T, wordEncrypt T OTS encodeVK, wordDecrypt T OTS encodeVK)` is at most
+`2` times the sum of `wordCca2ToSelTag`'s selective-tag guessing advantage and
+`wordCca2ToForger`'s one-time strong forgery probability.
 
 Following the reduction pattern of [CanettiHaleviKatz2004] (Section 3, Theorem 1, originating in
 the selective-ID IBE-to-CCA2 transform) and [Kiltz2006] (Section 4.1, Theorem 1, LNCS 3876,

@@ -38,12 +38,14 @@ malleability and colliding verifiable verification-key tags:
   polynomial-time distinct verifiable signature tweak, a `0`/`1`-query strict oracle-PPT adversary
   built from `Encryption.maulAdversary` recovers the challenge bit with advantage `1`
   (`not_indcca2_word_of_malleableOTS`). This proves a conditional malleability break against
-  `WordSignatureScheme`; it does not exhibit an `EUFCMA`-preserving scheme.
-* **`1`-query `encodeVK`-collision IND-CCA2 break (`vkCollisionCca2Adv`)**: when an attacker can
-  compute an alternative verifying `(vk', sig') := alt n vk ct` with `vk' ≠ vk` and
-  `encodeVK n vk' = encodeVK n vk` (a colliding verifiable tag), a `0`/`1`-query strict oracle-PPT
-  adversary built from `Encryption.maulAdversary` recovers the challenge bit with advantage `1`
-  (`not_indcca2_word_of_vkCollision`).
+  word-level CHK (`Encryption.INDCCA2`); it does not exhibit an `EUFCMA`-preserving
+  `WordSignatureScheme`.
+* **`1`-query `encodeVK`-collision IND-CCA2 break (`vkCollisionCca2Adv`)**: given a deterministic
+  `(vk', sig') := alt n vk ct` with `vk' ≠ vk`, `encodeVK n vk' = encodeVK n vk`, and
+  `OTS.verify vk' ct sig' = true` (strictly stronger than `¬ Function.Injective (encodeVK n)`),
+  a `0`/`1`-query adversary built from `Encryption.maulAdversary` recovers the challenge bit with
+  advantage `1` (`advantage_cca2Game_vkCollisionCca2Adv_eq_one`), and is strict oracle-PPT when
+  `alt` is polynomial-time computable (`not_indcca2_word_of_vkCollision`).
 
 ## Main definitions
 
@@ -242,8 +244,8 @@ theorem advantage_cca2Game_malleableOtsCca2Adv_eq_one (T : WordTagPKE) (OTS : Wo
     hv, Bool.and_self, ↓reduceIte]
   exact hT k hk (encodeVK n kOts.1) bit ct hct
 
-/-- Word-level CHK cannot satisfy `Encryption.INDCCA2` when `OTS` admits a polynomial-time
-computable verifiable signature tweak frequently across `n`. -/
+/-- Word-level CHK cannot satisfy `Encryption.INDCCA2` for a correct `T` when `OTS` admits a
+polynomial-time computable verifiable signature tweak frequently across `n`. -/
 theorem not_indcca2_word_of_malleableOTS (T : WordTagPKE) (OTS : WordSignatureScheme)
     (encodeVK : ℕ → List Bool → List Bool)
     {tweak : ℕ → List Bool → List Bool → List Bool}
@@ -268,10 +270,10 @@ theorem not_indcca2_word_of_malleableOTS (T : WordTagPKE) (OTS : WordSignatureSc
 /-! ### `1`-query IND-CCA2 break from colliding verifiable tags -/
 
 /-- A `0`/`1`-query bit 1CCA adversary exploiting colliding verifiable verification-key tags:
-chooses `(false, true)` with `0` Phase-1 queries, computes `(vk', sig') := alt n vk ct` satisfying
-`vk' ≠ vk`, `encodeVK n vk' = encodeVK n vk`, and `OTS.verify vk' ct sig' = true`, queries
-Phase-2 decryption once on `delimit vk' ++ (delimit ct ++ sig')`, and tests whether the reply
-decodes to `some true`. -/
+chooses `(false, true)` with `0` Phase-1 queries, computes `(vk', sig') := alt n vk ct`
+(intended to satisfy `vk' ≠ vk`, `encodeVK n vk' = encodeVK n vk`, and
+`OTS.verify vk' ct sig' = true`), queries Phase-2 decryption once on
+`delimit vk' ++ (delimit ct ++ sig')`, and tests whether the reply decodes to `some true`. -/
 def vkCollisionCca2Adv
     (alt : ℕ → List Bool → List Bool → List Bool × List Bool) :
     Encryption.CCA2Adversary :=
@@ -333,8 +335,9 @@ theorem advantage_cca2Game_vkCollisionCca2Adv_eq_one (T : WordTagPKE) (OTS : Wor
     hv, Bool.and_self, ↓reduceIte, henc]
   exact hT k hk (encodeVK n kOts.1) bit ct hct
 
-/-- Word-level CHK cannot satisfy `Encryption.INDCCA2` when an attacker can efficiently produce a
-verifying alternative `(vk', sig')` colliding with `encodeVK n vk` frequently across `n`. -/
+/-- Word-level CHK cannot satisfy `Encryption.INDCCA2` for a correct `T` when an attacker can
+efficiently produce a verifying alternative `(vk', sig')` colliding with `encodeVK n vk`
+frequently across `n`. -/
 theorem not_indcca2_word_of_vkCollision (T : WordTagPKE) (OTS : WordSignatureScheme)
     (encodeVK : ℕ → List Bool → List Bool)
     {alt : ℕ → List Bool → List Bool → List Bool × List Bool}

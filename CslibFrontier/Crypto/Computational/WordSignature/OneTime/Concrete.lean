@@ -48,7 +48,7 @@ for `Cslib.Crypto.WordSignatureScheme`:
 ## Main definitions
 
 * `Cslib.Crypto.WordSignatureScheme.tweakOneTimeForger`: `1`-query signature-tweaking word forger.
-* `Cslib.Crypto.WordSignatureScheme.constOneTimeForger`: `0`-query constant-pair word forger.
+* `Cslib.Crypto.WordSignatureScheme.constOneTimeForger`: `0`-query chosen-pair word forger.
 
 ## Main results
 
@@ -272,7 +272,7 @@ theorem not_oneTimeSUFCMA_of_malleable {S : WordSignatureScheme}
       fun keys hkeys sig hsig => ?_)).ge
   exact ⟨hsignBound n keys hkeys (msg n) sig hsig, hn keys hkeys sig hsig⟩
 
-/-! ### `0`-query constant-pair break (`constOneTimeForger`) -/
+/-! ### `0`-query chosen-pair break (`constOneTimeForger`) -/
 
 /-- A `0`-signing-query word forger outputting `(msg n pk, sig n pk)`. -/
 @[expose] def constOneTimeForger (msg sig : ℕ → List Bool → List Bool) : Forger :=

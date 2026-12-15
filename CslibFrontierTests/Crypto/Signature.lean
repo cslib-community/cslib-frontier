@@ -205,28 +205,43 @@ private def malleableWordOTS : WordSignatureScheme where
     simp [h.1]
 
 /-! Non-vacuity and API-usability checks on the trivially insecure schemes `malleableWordOTS` and
-`trivialOTS` (these demonstrate concrete bounds and break witnesses, not two-sided separations). -/
+`trivialOTS` (these demonstrate concrete bounds and break witnesses, not two-sided separations;
+the `ε = 0 < 1` `Game.SuccWithin` check uses a singleton `1`-query replay class rather than
+scheme security). -/
 example :
     let replyBound : ℕ → ℕ := fun _ => 1
     let msg : ℕ → List Bool := fun _ => []
     let tweak : ℕ → List Bool → List Bool → List Bool := fun _ _ sig => [!sig.headD false]
     let f := WordSignatureScheme.tweakOneTimeForger replyBound msg tweak
+    let replay := WordSignatureScheme.tweakOneTimeForger replyBound msg (fun _ _ sig => sig)
     Game.succProbability (ProbComp.eval (malleableWordOTS.eufCmaGame f 0)) ≤
       Game.succProbability (ProbComp.eval (malleableWordOTS.sufOneTimeGame f 0)) ∧
+    Game.WithinAllQueries 0 1 replay ∧
     Game.SuccWithin
       (fun forger n => ProbComp.eval (malleableWordOTS.eufCmaGame forger n))
-      (fun n (_ : Unit) forger => True ∧ Game.WithinAllQueries n 1 forger)
-      (fun _ _ => (1 : ℝ≥0)) := by
-  intro replyBound msg tweak f
+      (fun n (_ : Unit) forger => forger = replay ∧ Game.WithinAllQueries n 1 forger)
+      (fun _ _ => (0 : ℝ≥0)) := by
+  intro replyBound msg tweak f replay
   have h1 : Game.succProbability (ProbComp.eval (malleableWordOTS.eufCmaGame f 0)) ≤
       Game.succProbability (ProbComp.eval (malleableWordOTS.sufOneTimeGame f 0)) :=
     WordSignatureScheme.succProbability_eufCma_le_sufOneTime_of_oneQuery malleableWordOTS f 0
       (WordSignatureScheme.withinAllQueries_tweakOneTimeForger replyBound msg tweak 0)
   have hsuf : Game.SuccWithin
       (fun forger n => ProbComp.eval (malleableWordOTS.sufOneTimeGame forger n))
-      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0)) :=
-    fun _ _ _ _ => Game.succProbability_le_one _
-  exact ⟨h1, WordSignatureScheme.succWithin_eufCma_of_sufOneTime_oneQuery malleableWordOTS hsuf⟩
+      (fun _ (_ : Unit) forger => forger = replay) (fun _ _ => (0 : ℝ≥0)) := by
+    rintro n _ _ rfl
+    have heval :
+        ProbComp.eval (malleableWordOTS.sufOneTimeGame replay n) = PMF.pure false := by
+      unfold WordSignatureScheme.sufOneTimeGame
+      simp only [malleableWordOTS, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, replay,
+        WordSignatureScheme.tweakOneTimeForger, ProbOracleComp.query, OracleComp.interpret_bind,
+        OracleComp.interpret_map, OracleComp.interpret_query, OracleComp.interpret_pure,
+        OracleComp.sumHandler, StateT.run_bind, StateT.run_map, StateT.run_pure]
+      dsimp only [WordSignatureScheme.oneTimeSigningPairOracle, StateT.run]
+      simp [replyBound, pmf_norm, List.contains_eq_mem]
+    simp [heval, Game.succProbability]
+  exact ⟨h1, WordSignatureScheme.withinAllQueries_tweakOneTimeForger replyBound msg _ 0,
+    WordSignatureScheme.succWithin_eufCma_of_sufOneTime_oneQuery malleableWordOTS hsuf⟩
 
 example :
     let replyBound : ℕ → ℕ := fun _ => 1
