@@ -173,18 +173,22 @@ section ConcreteBounds
 
 open scoped NNReal
 
-/-- Typed ideal-function concrete CPA indistinguishability within `BlockModeWithinCost`. -/
-example {ℓ : ℕ} (counter : ∀ n, BitString n → ℕ → BitString n)
-    (hintra : ∀ n iv i j, i < ℓ → j < ℓ → i ≠ j → counter n iv i ≠ counter n iv j)
-    (hiv : ∀ n i, i < ℓ → Function.Injective (fun iv => counter n iv i)) :
+/-- Concrete `ℓ = 4` (`≥ 2`) instantiation of `ctrCpaGame_randomFunction_indistinguishableWithin` on
+`ctrModCounter`, plus a `< 1` evaluation at `n = 6, K = 4`. -/
+example :
     Game.IndistinguishableWithin
       (fun (A : ∀ m, BlockModeAdversary m) n =>
-        ctrCpaGame (counter n) (fun f : BitString n → BitString n => f) ℓ false (A n))
+        ctrCpaGame ctrModCounter (fun f : BitString n → BitString n => f) 4 false (A n))
       (fun (A : ∀ m, BlockModeAdversary m) n =>
-        ctrCpaGame (counter n) (fun f : BitString n → BitString n => f) ℓ true (A n))
-      (BlockModeWithinCost ℓ)
-      (fun n K => 2 * ((K : ℝ≥0) ^ 2 / (2 : ℝ≥0) ^ n)) :=
-  ctrCpaGame_randomFunction_indistinguishableWithin ℓ counter hintra hiv
+        ctrCpaGame ctrModCounter (fun f : BitString n → BitString n => f) 4 true (A n))
+      (BlockModeWithinCost 4)
+      (fun n K => if 4 ≤ 2 ^ n then 2 * ((K : ℝ≥0) ^ 2 / (2 : ℝ≥0) ^ n) else 1) ∧
+      (if 4 ≤ 2 ^ 6 then 2 * ((4 : ℝ≥0) ^ 2 / (2 : ℝ≥0) ^ 6) else 1) < 1 := by
+  refine ⟨ctrCpaGame_randomFunction_indistinguishableWithin 4 (fun _ => ctrModCounter)
+    (fun _ hℓ iv _ _ hi hj hij => ctrModCounter_injOn hℓ iv hi hj hij)
+    (fun _ _ i _ => ctrModCounter_injective_left i), ?_⟩
+  simp only [show 4 ≤ 2 ^ 6 by decide, ↓reduceIte]
+  norm_num
 
 /-- Concrete typed CTR bound against a uniform random function when `ℓ ≤ 2 ^ n`. -/
 example {ℓ : ℕ} :
@@ -197,22 +201,26 @@ example {ℓ : ℕ} :
       (fun n K => if ℓ ≤ 2 ^ n then 2 * ((K : ℝ≥0) ^ 2 / (2 : ℝ≥0) ^ n) else 1) :=
   ctrCpaGame_ctrModCounter_randomFunction_indistinguishableWithin ℓ
 
-/-- Concrete typed CTR bound from a caller-supplied PRF concrete advantage `εPRF`. -/
-example {ℓ : ℕ} (Key : ℕ → Type) [∀ n, Fintype (Key n)] [∀ n, Nonempty (Key n)]
-    (F : ∀ n, Key n → BitString n → BitString n) {εPRF : ℕ → ℕ → ℝ≥0}
-    (hPRF : ∀ n K (B : PRF.Adversary (BitString n) (BitString n)),
-      ProbOracleComp.IsQueryBounded B K → PRF.advantage (F n) B ≤ εPRF n K) :
+/-- Concrete typed CTR bound from the identity PRF (`Key n := BitString n → BitString n`,
+`εPRF = 0`) at `ℓ = 4`. -/
+example :
     Game.IndistinguishableWithin
       (fun (A : ∀ m, BlockModeAdversary m) n =>
-        ctrCpaGame ctrModCounter (F n) ℓ false (A n))
+        ctrCpaGame ctrModCounter (fun f : BitString n → BitString n => f) 4 false (A n))
       (fun (A : ∀ m, BlockModeAdversary m) n =>
-        ctrCpaGame ctrModCounter (F n) ℓ true (A n))
-      (BlockModeWithinCost ℓ)
-      (fun n K => if ℓ ≤ 2 ^ n then 2 * εPRF n K + 2 * ((K : ℝ≥0) ^ 2 / (2 : ℝ≥0) ^ n) else 1) :=
-  ctrCpaGame_ctrModCounter_indistinguishableWithin_of_prf ℓ Key F hPRF
+        ctrCpaGame ctrModCounter (fun f : BitString n → BitString n => f) 4 true (A n))
+      (BlockModeWithinCost 4)
+      (fun n K => if 4 ≤ 2 ^ n then 2 * 0 + 2 * ((K : ℝ≥0) ^ 2 / (2 : ℝ≥0) ^ n) else 1) :=
+  ctrCpaGame_ctrModCounter_indistinguishableWithin_of_prf 4
+    (fun n => BitString n → BitString n) (fun _ => id) (εPRF := fun _ _ => 0)
+    fun _ _ B _ => by
+      change Game.advantage (ProbComp.eval (PRF.realExperiment id B))
+        (ProbComp.eval (PRF.idealExperiment B)) ≤ 0
+      rw [show PRF.realExperiment id B = PRF.idealExperiment B from rfl, Game.advantage_self]
 
-/-- Non-vacuous concrete collision bound `< 1` at `n = 6, Q = 1, L = 4`, monotonicity of
-`CTRWithinQueries`, and negligibility along polynomial schedules. -/
+/-- Non-vacuous typed collision bound `< 1` at `n = 6, K = 4` (word-level `n = 16, Q = 1, L = 50`
+is checked above), monotonicity of `CTRWithinQueries`, and negligibility along polynomial
+schedules. -/
 example : 2 * (((1 : ℕ) : ℝ≥0) * ((4 : ℕ) : ℝ≥0)) ^ 2 / (2 : ℝ≥0) ^ 6 < 1 := by norm_num
 
 example : CTRWithinQueries 16 (2, 100) oneBlockAdversary :=

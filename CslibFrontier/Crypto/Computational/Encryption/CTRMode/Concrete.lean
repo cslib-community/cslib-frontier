@@ -10,9 +10,11 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.CTRMode
 public import CslibFrontier.Crypto.Computational.Encryption.CTRMode.Uniform
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Foundations.Data.BitString.List.ZipWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
@@ -20,19 +22,20 @@ import CslibFrontier.Tactic.PPT
 /-!
 # Concrete Security, Sharpness, and Attacks for Counter Mode
 
-Provides concrete `Game.IndistinguishableWithin` bounds, query-budget predicates, asymptotic
-collision decay, and exact-advantage sharpness / necessity breaks for both typed block-mode CTR
-encryption (`Cslib.Crypto.ctrCpaGame`) and uniform word-level counter mode
-(`Cslib.Crypto.ctrWordEncrypt`):
+Provides concrete `Game.IndistinguishableWithin` bounds (for typed block-mode CTR encryption
+`Cslib.Crypto.ctrCpaGame`), query-budget predicates (`CTRWithinQueries`), asymptotic collision
+decay, and exact-advantage sharpness / necessity breaks for both typed `Cslib.Crypto.ctrCpaGame`
+and uniform word-level counter mode (`Cslib.Crypto.ctrWordEncrypt`):
 
 * **Typed finite-instance `CTRMode` concrete bounds (`BlockModeWithinCost`):**
-  * `ctrCpaGame_randomFunction_indistinguishableWithin`: unconditional `2 * K ^ 2 / 2 ^ n` concrete
-    random-function indistinguishability for any counter schedule satisfying intra-query
-    distinctness and per-offset injectivity.
+  * `ctrCpaGame_randomFunction_indistinguishableWithin`: unconditional concrete
+    random-function indistinguishability (`if ℓ ≤ 2 ^ n then 2 * K ^ 2 / 2 ^ n else 1`) for any
+    counter schedule satisfying intra-query distinctness and per-offset IV injectivity whenever
+    `ℓ ≤ 2 ^ n`.
   * `ctrCpaGame_ctrModCounter_randomFunction_indistinguishableWithin`: unconditional modular
     counter specialization (`if ℓ ≤ 2 ^ n then 2 * K ^ 2 / 2 ^ n else 1`).
-  * `ctrCpaGame_ctrModCounter_indistinguishableWithin_of_prf`: concrete keyed-PRF transfer
-    (`2 * εPRF n K + 2 * K ^ 2 / 2 ^ n` when `ℓ ≤ 2 ^ n`).
+  * `ctrCpaGame_ctrModCounter_indistinguishableWithin_of_prf`: concrete time-unbounded `K`-query
+    keyed-PRF transfer (`2 * εPRF n K + 2 * K ^ 2 / 2 ^ n` when `ℓ ≤ 2 ^ n`).
 * **Word-level `CTRWithinQueries` predicate and asymptotic decay:**
   * `CTRWithinQueries` and `ctrWithinQueries_mono`: query-count and request-length resource class
     for uniform word-level CTR adversaries.
@@ -68,10 +71,6 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
-private theorem pmf_bind_eq_pure_of_support {α β : Type*} (μ : PMF α) (f : α → PMF β)
-    (b : β) (h : ∀ a ∈ μ.support, f a = PMF.pure b) : μ.bind f = PMF.pure b :=
-  (Probability.PMF.bind_congr_on_support μ f (fun _ => PMF.pure b) h).trans (PMF.bind_const μ _)
-
 /-! ### Section 1: Typed Block-Mode Concrete Bounds -/
 
 section TypedBlockModeConcrete
@@ -82,26 +81,30 @@ section TypedBlockModeConcrete
   OracleComp.IsCostBounded (blockModeCost ℓ) (adversary n) K
 
 /-- **Typed random-function CTR concrete bound:** against a uniform random function and any
-counter schedule satisfying intra-query distinctness and per-offset IV injectivity, any adversary
-encrypting at most `K` blocks across queries of at most `ℓ` blocks has advantage at most
-`2 * (K ^ 2 / 2 ^ n)`. -/
+counter schedule satisfying intra-query distinctness and per-offset IV injectivity whenever
+`ℓ ≤ 2 ^ n`, any adversary encrypting at most `K` blocks across queries of at most `ℓ` blocks
+has advantage at most `2 * (K ^ 2 / 2 ^ n)` when `ℓ ≤ 2 ^ n` (and trivially `≤ 1` otherwise). -/
 theorem ctrCpaGame_randomFunction_indistinguishableWithin (ℓ : ℕ)
     (counter : ∀ n, BitString n → ℕ → BitString n)
-    (hintra : ∀ n iv i j, i < ℓ → j < ℓ → i ≠ j → counter n iv i ≠ counter n iv j)
-    (hiv : ∀ n i, i < ℓ → Function.Injective (fun iv => counter n iv i)) :
+    (hintra : ∀ n, ℓ ≤ 2 ^ n →
+      ∀ iv i j, i < ℓ → j < ℓ → i ≠ j → counter n iv i ≠ counter n iv j)
+    (hiv : ∀ n, ℓ ≤ 2 ^ n → ∀ i, i < ℓ → Function.Injective (fun iv => counter n iv i)) :
     Game.IndistinguishableWithin
       (fun (A : ∀ m, BlockModeAdversary m) n =>
         ctrCpaGame (counter n) (fun f : BitString n → BitString n => f) ℓ false (A n))
       (fun (A : ∀ m, BlockModeAdversary m) n =>
         ctrCpaGame (counter n) (fun f : BitString n → BitString n => f) ℓ true (A n))
       (BlockModeWithinCost ℓ)
-      (fun n K => 2 * ((K : ℝ≥0) ^ 2 / (2 : ℝ≥0) ^ n)) := by
+      (fun n K => if ℓ ≤ 2 ^ n then 2 * ((K : ℝ≥0) ^ 2 / (2 : ℝ≥0) ^ n) else 1) := by
   intro n K A hcost
-  rw [← NNReal.coe_le_coe]
-  push_cast
-  exact advantage_ctrCpaGame_randomFunction_le (counter n) ℓ hcost
-    (fun iv _ _ hi hj hij => hintra n iv _ _ hi hj hij)
-    (fun i hi => hiv n i hi)
+  dsimp only
+  split_ifs with hℓ
+  · rw [← NNReal.coe_le_coe]
+    push_cast
+    exact advantage_ctrCpaGame_randomFunction_le (counter n) ℓ hcost
+      (fun iv _ _ hi hj hij => hintra n hℓ iv _ _ hi hj hij)
+      (fun i hi => hiv n hℓ i hi)
+  · exact Game.advantage_le_one _ _
 
 /-- **Typed modular CTR concrete random-function bound:** for `ctrModCounter` and queries of at
 most `ℓ` blocks, any `K`-block adversary has random-function distinguishing advantage at most
@@ -113,18 +116,14 @@ theorem ctrCpaGame_ctrModCounter_randomFunction_indistinguishableWithin (ℓ : �
       (fun (A : ∀ m, BlockModeAdversary m) n =>
         ctrCpaGame ctrModCounter (fun f : BitString n → BitString n => f) ℓ true (A n))
       (BlockModeWithinCost ℓ)
-      (fun n K => if ℓ ≤ 2 ^ n then 2 * ((K : ℝ≥0) ^ 2 / (2 : ℝ≥0) ^ n) else 1) := by
-  intro n K A hcost
-  dsimp only
-  split_ifs with hℓ
-  · rw [← NNReal.coe_le_coe]
-    push_cast
-    exact advantage_ctrCpaGame_ctrModCounter_randomFunction_le hℓ hcost
-  · exact Game.advantage_le_one _ _
+      (fun n K => if ℓ ≤ 2 ^ n then 2 * ((K : ℝ≥0) ^ 2 / (2 : ℝ≥0) ^ n) else 1) :=
+  ctrCpaGame_randomFunction_indistinguishableWithin ℓ (fun _ => ctrModCounter)
+    (fun _ hℓ iv _ _ hi hj hij => ctrModCounter_injOn hℓ iv hi hj hij)
+    (fun _ _ i _ => ctrModCounter_injective_left i)
 
 /-- **Typed modular CTR keyed-PRF concrete transfer:** if `F` is concretely `εPRF`-indistinguishable
-against `K`-query typed PRF distinguishers, then modular CTR mode with `ℓ`-block queries is
-concretely `BlockModeWithinCost ℓ`-indistinguishable with error
+against computationally unbounded (time-unbounded) `K`-query typed PRF distinguishers, then modular
+CTR mode with `ℓ`-block queries is concretely `BlockModeWithinCost ℓ`-indistinguishable with error
 `if ℓ ≤ 2 ^ n then 2 * εPRF n K + 2 * (K ^ 2 / 2 ^ n) else 1`. -/
 theorem ctrCpaGame_ctrModCounter_indistinguishableWithin_of_prf (ℓ : ℕ)
     (Key : ℕ → Type) [∀ n, Fintype (Key n)] [∀ n, Nonempty (Key n)]
@@ -158,7 +157,7 @@ theorem ctrCpaGame_ctrModCounter_indistinguishableWithin_of_prf (ℓ : ℕ)
 
 end TypedBlockModeConcrete
 
-/-! ### Section 2: Word-Level `CTRWithinQueries`, `< 1` Regime, and Collision Decay -/
+/-! ### Section 2: Word-Level `CTRWithinQueries` and Collision Decay -/
 
 section WordLevelConcrete
 
@@ -178,10 +177,8 @@ theorem ctrWithinQueries_mono {n : ℕ} {r₁ r₂ : ℕ × ℕ} {adversary : Or
 /-- Along any polynomially bounded query and request-length schedules `(Q, L)`, the CTR collision
 error `2 * (Q n * L n) ^ 2 / 2 ^ n` is negligible. -/
 theorem negligible_ctr_collision_of_poly {Q L : ℕ → ℕ}
-    (hQ : PolynomiallyBounded Q) (hL : PolynomiallyBounded L) :
+    (_hQ : PolynomiallyBounded Q) (_hL : PolynomiallyBounded L) :
     Negligible fun n => 2 * ((Q n : ℝ≥0) * L n) ^ 2 / (2 : ℝ≥0) ^ n := by
-  have _ : PolynomiallyBounded Q := hQ
-  have _ : PolynomiallyBounded L := hL
   negligible
 
 end WordLevelConcrete
@@ -201,12 +198,6 @@ theorem ctrWordCounter_two_pow (n : ℕ) (iv : List Bool) :
 theorem ctrModCounter_two_pow (n : ℕ) (iv : BitString n) :
     ctrModCounter iv (2 ^ n) = ctrModCounter iv 0 := by
   simp [ctrModCounter, Nat.add_mod_right]
-
-private theorem xor_replicate_false (w : List Bool) :
-    List.zipWith xor w (List.replicate w.length false) = w := by
-  induction w with
-  | nil => rfl
-  | cons b w ih => simp [List.replicate_succ, ih]
 
 private theorem xor_replicate_true_ne {w : List Bool} (hw : 0 < w.length) :
     List.zipWith xor w (List.replicate w.length true) ≠ w := by
@@ -244,8 +235,8 @@ private theorem ctrTypedWrapAround_eval {n : ℕ} {Key : Type} [Fintype Key] [No
     ProbOracleComp.run_pure, blockModeOracle, blockModeSelect, ProbComp.eval_pure,
     List.length_replicate, List.length_append, List.length_singleton, le_refl, and_self,
     ↓reduceIte, PMF.bind_bind, PMF.pure_bind]
-  refine pmf_bind_eq_pure_of_support _ _ _ fun k _ => ?_
-  refine pmf_bind_eq_pure_of_support _ _ _ fun iv _ => ?_
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun k _ => ?_
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun iv _ => ?_
   have hne : (0 : BitString n) ≠ (fun _ => true) := fun h => by
     have := congrFun h ⟨0, hn⟩
     simp at this
@@ -393,12 +384,12 @@ private theorem ctrWrapAround_reply_decide
     rw [List.take_take, Nat.min_eq_left hle2, List.take_zipWith, hks0]
     cases bit
     · simp only [m, Bool.false_eq_true, ↓reduceIte, List.take_replicate, Nat.min_eq_left hle2]
-      rw [hrepF, xor_replicate_false]
+      rw [hrepF, BitString.zipWith_xor_replicate_false_right]
     · have h2p : n ≤ (List.replicate (2 ^ n * n) false).length := by
         simpa using Nat.le_mul_of_pos_left n (Nat.two_pow_pos n)
       simp only [m, ↓reduceIte, List.take_append_of_le_length h2p, List.take_replicate,
         Nat.min_eq_left (Nat.le_mul_of_pos_left n (Nat.two_pow_pos n))]
-      rw [hrepF, xor_replicate_false]
+      rw [hrepF, BitString.zipWith_xor_replicate_false_right]
   have hright : ((List.zipWith xor (ctrWordKeystream family n k iv (2 ^ n + 1)) m).drop
       (2 ^ n * n)).take n =
       List.zipWith xor (family k (ctrWordCounter n iv (2 ^ n))) (List.replicate n bit) := by
@@ -412,7 +403,7 @@ private theorem ctrWrapAround_reply_decide
   rw [hdiv, (ctrWrapAround_slice_eq hivLen).1, (ctrWrapAround_slice_eq hivLen).2,
     hleft, hright, ctrWordCounter_two_pow]
   cases bit
-  · rw [hrepF, xor_replicate_false, List.take_of_length_le hf0.le]
+  · rw [hrepF, BitString.zipWith_xor_replicate_false_right, List.take_of_length_le hf0.le]
     simp
   · have hzipLen : (List.zipWith xor (family k (ctrWordCounter n iv 0))
         (List.replicate n true)).length = n := by simp [hf0]
@@ -438,18 +429,18 @@ private theorem eval_ctrWrapAroundAdversary_eq
   have hvalid : blockPairValid n (List.replicate ((2 ^ n + 1) * n) false)
       (List.replicate (2 ^ n * n) false ++ List.replicate n true) = true := by
     simp [blockPairValid, hm0, hm1]
-  refine pmf_bind_eq_pure_of_support _ _ _ fun k hk => ?_
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun k hk => ?_
   have hkLen : k.length = n := BitString.length_of_mem_support_uniformList hk
   simp only [hvalid, ↓reduceIte, ctrWordEncrypt, ivStreamEncrypt, ivModeEncrypt,
     ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, BitString.eval_sampleList,
     PMF.map_bind, PMF.pure_map]
-  refine pmf_bind_eq_pure_of_support _ _ _ fun iv hiv => ?_
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun iv hiv => ?_
   have hivLen : iv.length = n := BitString.length_of_mem_support_uniformList hiv
   simp only [ctrWrapAround_reply_decide hlen hn hkLen hivLen bit]
 
-/-- **Sharpness of `L ≤ 2 ^ n` in `ctrWordEncrypt`:** for `1 ≤ n` and ANY length-preserving
-function `family`, the 1-query distinguisher `ctrWrapAroundAdversary` achieves exact CPA advantage
-`1`. -/
+/-- **Sharpness of `L ≤ 2 ^ n` blocks in `ctrWordEncrypt`:** for `1 ≤ n` (`2 ^ n + 1` blocks,
+encoded request length `3 * ((2 ^ n + 1) * n) + 1`) and ANY length-preserving function `family`,
+the 1-query distinguisher `ctrWrapAroundAdversary` achieves exact CPA advantage `1`. -/
 theorem advantage_ctrWordCPAGame_ctrWrapAroundAdversary_eq_one
     {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
@@ -577,9 +568,9 @@ private theorem ctrTypedTwoQuery_eval_true {n : ℕ} {Key : Type} [Fintype Key] 
   simp only [ProbComp.eval_bind, ProbOracleComp.run_bind, ProbOracleComp.run_query,
     ProbOracleComp.run_pure, blockModeOracle, blockModeSelect, ProbComp.eval_pure,
     List.length_singleton, le_refl, and_self, ↓reduceIte, PMF.bind_bind, PMF.pure_bind]
-  refine pmf_bind_eq_pure_of_support _ _ _ fun k _ => ?_
-  refine pmf_bind_eq_pure_of_support _ _ _ fun iv₁ _ => ?_
-  refine pmf_bind_eq_pure_of_support _ _ _ fun iv₂ _ => ?_
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun k _ => ?_
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun iv₁ _ => ?_
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun iv₂ _ => ?_
   by_cases h : iv₁ = iv₂
   · subst h
     have hne : (fun _ : Fin n => true) ≠ (0 : BitString n) := fun heq => by
@@ -742,11 +733,11 @@ private theorem eval_ctrTwoQuery_true {family : List Bool → List Bool → List
   simp only [hvalid₁, hvalid₂, ↓reduceIte, ctrWordEncrypt, ivStreamEncrypt, ivModeEncrypt,
     ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, BitString.eval_sampleList,
     PMF.map_bind, PMF.bind_bind, PMF.pure_bind, PMF.pure_map]
-  refine pmf_bind_eq_pure_of_support _ _ _ fun k hk => ?_
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun k hk => ?_
   have hkLen := BitString.length_of_mem_support_uniformList hk
-  refine pmf_bind_eq_pure_of_support _ _ _ fun iv₁ hiv₁ => ?_
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun iv₁ hiv₁ => ?_
   have hiv₁Len := BitString.length_of_mem_support_uniformList hiv₁
-  refine pmf_bind_eq_pure_of_support _ _ _ fun iv₂ hiv₂ => ?_
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun iv₂ hiv₂ => ?_
   have hiv₂Len := BitString.length_of_mem_support_uniformList hiv₂
   rw [ctrWord_oneBlock_take hlen hkLen hiv₁Len true,
     ctrWord_oneBlock_take hlen hkLen hiv₂Len false]
@@ -761,7 +752,7 @@ private theorem eval_ctrTwoQuery_true {family : List Bool → List Bool → List
         List.replicate (family k (ctrWordCounter n iv₁ 0)).length false := by rw [hfLen]
     have hrepT : List.replicate n true =
         List.replicate (family k (ctrWordCounter n iv₁ 0)).length true := by rw [hfLen]
-    rw [hrepF, hrepT, xor_replicate_false] at hbody_eq
+    rw [hrepF, hrepT, BitString.zipWith_xor_replicate_false_right] at hbody_eq
     exact xor_replicate_true_ne (hfLen.symm ▸ hn) hbody_eq
   simp [hne]
 
@@ -866,11 +857,11 @@ private theorem eval_ctrZeroBlockAdversary_eq {n : ℕ} (hn : 1 ≤ n) (bit : Bo
     dropDelimited_delimit_append]
   have hvalid : blockPairValid n (List.replicate n false) (List.replicate n true) = true := by
     simp [blockPairValid]
-  refine pmf_bind_eq_pure_of_support _ _ _ fun k _ => ?_
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun k _ => ?_
   simp only [hvalid, ↓reduceIte, ctrWordEncrypt, ivStreamEncrypt, ivModeEncrypt,
     ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, BitString.eval_sampleList,
     PMF.map_bind, PMF.pure_map]
-  refine pmf_bind_eq_pure_of_support _ _ _ fun iv hiv => ?_
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun iv hiv => ?_
   have hivLen := BitString.length_of_mem_support_uniformList hiv
   have hdiv : (if bit then List.replicate n true else List.replicate n false).length / n = 1 := by
     cases bit <;> simp [Nat.div_self hn]
@@ -957,8 +948,8 @@ private theorem eval_ctrConstCounter_eq {n : ℕ} {Key : Type} [Fintype Key] [No
     ProbOracleComp.run_pure, blockModeOracle, blockModeSelect, ProbComp.eval_pure,
     List.length_cons, List.length_nil, le_refl, and_self, ↓reduceIte, PMF.bind_bind,
     PMF.pure_bind]
-  refine pmf_bind_eq_pure_of_support _ _ _ fun k _ => ?_
-  refine pmf_bind_eq_pure_of_support _ _ _ fun iv _ => ?_
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun k _ => ?_
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun iv _ => ?_
   have hne : (0 : BitString n) ≠ (fun _ => true) := fun h => by
     have := congrFun h ⟨0, hn⟩
     simp at this
