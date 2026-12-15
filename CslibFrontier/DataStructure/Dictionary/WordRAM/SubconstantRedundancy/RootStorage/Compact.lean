@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Base
+import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootBTree.Insert
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Init
@@ -19,15 +20,16 @@ import CslibFrontier.Tactic.WramOmega
 /-!
 # Level-1 Root Storage Forest: Slice Insertion Specification and Lazy Compaction
 
-Extends `CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Base`
-([LiLiangYuZhou2024],
+Intermediate Word-RAM realization step extending
+`CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Base`
+toward `#5349` ([LiLiangYuZhou2024],
 [arXiv:2310.20536v1, Sections 5.2, 5.3, and 5.6](https://arxiv.org/html/2310.20536v1#S5)) with
 level-1 B+-tree slice insertion preservation and the lazy compaction pass:
 
 * `RootStorage.ValidRootSlice.insert_spec`: preserves `ValidRootSlice` across `btreeInsert` when
   `insCount ≤ 2 * P.tableCap 1`.
 * `RootStorage.rootCompactIfFullGenProg`: parameter-free (`¬ReadsWidth`) lazy compaction program
-  that resets the target root B+-tree slice when `readRootInsCount fe mem u₁ = 2 * fe.tableCap1`,
+  that resets the target root B+-tree slice when `readRootInsCount fe mem u₁ ≥ 2 * fe.tableCap1`,
   re-inserts all `count` active keys `(readRootKey fe mem u₁ idx, idx)`, and sets `insCount` to
   `count`.
 * `RootStorage.rootCompactIfFull_framedTriple` and `RootStorage.realizes_rootCompactIfFullGen`:
@@ -219,12 +221,11 @@ private theorem rootMapPrefix_insert_step {fe : RootForestEnv} {mem : ℕ → �
   · rw [Function.update_of_ne hne, rootMapPrefix]
     simp only [beq_false_of_ne hne.symm, Option.or_none]
 
-private def rootCompactStepGenProg : (RootForestEnv × ℕ) × ℕ → Memory.Prog ℕ
+private def rootCompactStepGenProg : (RootForestEnv × ℕ) × ℕ → Memory.Prog Unit
   | ((fe, u₁), idx) => do
     let se ← mkRootSliceEnvGenProg (fe, u₁)
     let k ← readBitsAtGenProg ⟨fe.streamBase, rootKeySlotOff fe u₁ idx, fe.fpBits, fe.w⟩
     btreeInsertGenProg (se, (k, idx))
-    pure (idx + 1)
 
 private def RootCompactStepPre (w : ℕ) : (RootForestEnv × ℕ) × ℕ → Memory.State → Prop
   | ((fe, u₁), idx), s =>
@@ -283,16 +284,10 @@ private theorem rootCompactStep_map_eq {fe : RootForestEnv} {w u₁ count idx : 
       (off + width ≤ rootSliceOff fe u₁ ∨ rootSliceOff fe u₁ + oneSliceBits fe ≤ off) →
       readBitsAt fe.streamBase off width w mem' = readBitsAt fe.streamBase off width w mem) :
     rootMapPrefix fe mem' u₁ (idx + 1) =
-      Function.update (rootMapPrefix fe mem u₁ idx) (readRootKey fe mem u₁ idx) (some idx) := by
-  have hmul : u₁ * oneSliceBits fe + oneSliceBits fe ≤ fe.numRoots * oneSliceBits fe := by
-    stride_omega
-  have hkey_eq : ∀ i < count, readRootKey fe mem' u₁ i = readRootKey fe mem u₁ i := fun i hi => by
-    have hlt_i : u₁ * fe.tableCap1 + i < fe.numRoots * fe.tableCap1 := by stride_omega
-    have hm_i := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := fe.fpBits) hlt_i
-    dsimp only [readRootKey]
-    rw [← hew]
-    exact hdisj _ _ (Or.inr (by wram_omega [hmul, hm_i]))
-  exact (rootMapPrefix_congr fun i hi => hkey_eq i (hi.trans_le hidx)).trans
+      Function.update (rootMapPrefix fe mem u₁ idx) (readRootKey fe mem u₁ idx) (some idx) :=
+  (rootMapPrefix_congr fun i hi =>
+    ((slice_write_frame (V := 0) hew hu hdisj).2.2.1 u₁ hu i
+      ((hi.trans_le hidx).trans_le hc_tc)).1).trans
     (rootMapPrefix_insert_step fun i hi j hj =>
       hinj i (hi.trans_lt hidx) j (hj.trans_lt hidx)).symm
 
@@ -309,8 +304,8 @@ private theorem rootCompactStep_framedTriple {U V n R p_min q_min p_max q_max w 
     let prog := rootCompactStepGenProg ((fe, u₁), idx)
     RootCompactStepPre w ((fe, u₁), idx) s ∧
     Memory.FramedTriple w s prog 2362
-      (Set.Ico fe.streamBase (fe.streamBase + packedWords totalBits 1 w)) fun r t =>
-      r = idx + 1 ∧ Memory.WellFormed w t ∧ t.frontier = s.frontier ∧
+      (Set.Ico fe.streamBase (fe.streamBase + packedWords totalBits 1 w)) fun () t =>
+      Memory.WellFormed w t ∧ t.frontier = s.frontier ∧
       ValidRootSlice (canonicalSchedule h) (idx + 1)
         (extractBTreeSlice (rootSliceEnv fe u₁) fe.nSlice t.mem)
         (rootMapPrefix fe t.mem u₁ (idx + 1)) ∧
@@ -351,7 +346,7 @@ private theorem rootCompactStep_framedTriple {U V n R p_min q_min p_max q_max w 
     (Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge)
     (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) (rootKeyOff_lt hv hu (hidx.trans_le hc_tc)).2)
     hv.frontier_le
-  obtain ⟨_, t, _, hst, hbi_ft, _, hwf_t, hfr_t, hsl_t, _, hdisj_t, _⟩ := hbi.exists_eq
+  obtain ⟨_, t, _, _, hbi_ft, _, hwf_t, hfr_t, hsl_t, _, hdisj_t, _⟩ := hbi.exists_eq
   rw [btreeSliceBits_rootSliceEnv] at hdisj_t
   dsimp only [rootSliceEnv] at hdisj_t
   refine ⟨⟨totalBits, V, hv, hu, hidx.trans_le hc_tc,
@@ -365,26 +360,11 @@ private theorem rootCompactStep_framedTriple {U V n R p_min q_min p_max q_max w 
   refine (hbi_ft.frame_mono fun _ ha => by
       dsimp only [BTreeSliceEnv.writeRegion, rootSliceEnv] at ha
       rw [← hv.w_eq] at ha
-      exact ha).seq (c₂ := 0) Set.Subset.rfl ?_
-  rw [hst]
-  framed_triple
-  refine ⟨rfl, hwf_t, hfr_t, ?_, hdisj_t⟩
+      exact ha).mono le_rfl fun _ t' ⟨_, ht'⟩ => ?_
+  subst ht'
+  refine ⟨hwf_t, hfr_t, ?_, hdisj_t⟩
   rw [rootCompactStep_map_eq hv.w_eq hu hc_tc hidx hinj hdisj_t, hsl_t, hfp_eq, hvl_eq, htm_eq]
   exact (hsl.insert_spec h hins (hfp_eq ▸ hk_lt) (hvl_eq ▸ hidx_vl)).2
-
-private def rootCompactLoopProg : (((RootForestEnv × ℕ) × ℕ) × ℕ) → Memory.Prog ℕ :=
-  fun ((ctx, idx₀), fuel) => iterate rootCompactStepGenProg ctx fuel idx₀
-
-private theorem realizes_rootCompactLoop :
-    Realizes .exact rootCompactLoopProg encode encode
-      (fun w ((ctx, idx₀), fuel) s =>
-        iterationSafe rootCompactStepGenProg RootCompactStepPre w ctx fuel idx₀ s)
-      (fun _ _ => 0) :=
-  Realizes.iterate₀ encode encode realizes_rootCompactStepGen fun ⟨⟨fe, u₁⟩, idx⟩ s => by
-    dsimp only [rootCompactStepGenProg]
-    rw [mkRootSliceEnvGenProg_eq, pure_bind, memoryCost_bind', memoryCost_readBitsAtGenProg,
-      clientState_readBitsAtGenProg]
-    omega
 
 private theorem rootCompactLoop_framedTriple {U V n R p_min q_min p_max q_max w totalBits
     u₁ count : ℕ} {h : ValidRegime U V n R p_min q_min p_max q_max} {fe : RootForestEnv}
@@ -396,10 +376,9 @@ private theorem rootCompactLoop_framedTriple {U V n R p_min q_min p_max q_max w 
       readRootKey fe s.mem u₁ i = readRootKey fe s.mem u₁ j → i = j)
     (hsl : ValidRootSlice (canonicalSchedule h) 0
       (extractBTreeSlice (rootSliceEnv fe u₁) fe.nSlice s.mem) (rootMapPrefix fe s.mem u₁ 0)) :
-    let prog := rootCompactLoopProg (((fe, u₁), 0), count)
-    iterationSafe rootCompactStepGenProg RootCompactStepPre w (fe, u₁) count 0 s ∧
-    Memory.FramedTriple w s prog (2362 * count)
-      (Set.Ico fe.streamBase (fe.streamBase + packedWords totalBits 1 w)) fun _ t =>
+    forRangeSafe rootCompactStepGenProg RootCompactStepPre w (fe, u₁) count s ∧
+    Memory.FramedTriple w s (forRangeProg rootCompactStepGenProg (fe, u₁) count) (2362 * count)
+      (Set.Ico fe.streamBase (fe.streamBase + packedWords totalBits 1 w)) fun () t =>
       Memory.WellFormed w t ∧ t.frontier = s.frontier ∧
       ValidRootSlice (canonicalSchedule h) count
         (extractBTreeSlice (rootSliceEnv fe u₁) fe.nSlice t.mem)
@@ -407,35 +386,27 @@ private theorem rootCompactLoop_framedTriple {U V n R p_min q_min p_max q_max w 
       (∀ off width,
         (off + width ≤ rootSliceOff fe u₁ ∨ rootSliceOff fe u₁ + oneSliceBits fe ≤ off) →
         readBitsAt fe.streamBase off width w t.mem =
-          readBitsAt fe.streamBase off width w s.mem) := by
-  let inv : ℕ → ℕ → Memory.State → Prop := fun k a t =>
-    a = k ∧ Memory.WellFormed w t ∧ t.frontier = s.frontier ∧
-    ValidRootSlice (canonicalSchedule h) k
-      (extractBTreeSlice (rootSliceEnv fe u₁) fe.nSlice t.mem) (rootMapPrefix fe t.mem u₁ k) ∧
-    (∀ off width,
-      (off + width ≤ rootSliceOff fe u₁ ∨ rootSliceOff fe u₁ + oneSliceBits fe ≤ off) →
-      readBitsAt fe.streamBase off width w t.mem = readBitsAt fe.streamBase off width w s.mem)
-  refine Memory.FramedTriple.iterate inv ⟨rfl, hwf, rfl, hsl, fun _ _ _ => rfl⟩
-    (fun k hk a t ⟨ha, hwf_t, hfr_t, hsl_t, hdisj_t⟩ _ => ?_)
-    fun a t ⟨_, hwf_t, hfr_t, hsl_t, hdisj_t⟩ _ => ⟨hwf_t, hfr_t, hsl_t, hdisj_t⟩
-  subst a
-  have hmul : (u₁ + 1) * oneSliceBits fe ≤ fe.numRoots * oneSliceBits fe :=
-    Nat.mul_le_mul_right _ hu
-  rw [Nat.succ_mul] at hmul
-  have hinj_t : ∀ i < count, ∀ j < count,
-      readRootKey fe t.mem u₁ i = readRootKey fe t.mem u₁ j → i = j := fun i hi j hj heq =>
-    have hlt_i : u₁ * fe.tableCap1 + i < fe.numRoots * fe.tableCap1 := by stride_omega
-    have hlt_j : u₁ * fe.tableCap1 + j < fe.numRoots * fe.tableCap1 := by stride_omega
-    have hm_i := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := fe.fpBits) hlt_i
-    have hm_j := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := fe.fpBits) hlt_j
-    have hki := hv.w_eq ▸ hdisj_t _ _ (Or.inr (by wram_omega [hmul, hm_i]))
-    have hkj := hv.w_eq ▸ hdisj_t _ _ (Or.inr (by wram_omega [hmul, hm_j]))
-    hinj i hi j hj (hki.symm.trans (heq.trans hkj))
-  obtain ⟨hpre_k, hft_k⟩ := rootCompactStep_framedTriple (hv.of_frontier hfr_t.ge) hwf_t hfe hu
-    hc_tc hk hinj_t hsl_t
-  refine ⟨hpre_k, hft_k.mono le_rfl fun r t' ⟨hr, hwf', hfr', hsl', hdisj'⟩ =>
-    ⟨hr, hwf', hfr'.trans hfr_t, hsl', fun off width hdis =>
-      (hdisj' off width hdis).trans (hdisj_t off width hdis)⟩⟩
+          readBitsAt fe.streamBase off width w s.mem) :=
+  forRangeProg_framed
+    (fun k t => Memory.WellFormed w t ∧ t.frontier = s.frontier ∧
+      ValidRootSlice (canonicalSchedule h) k
+        (extractBTreeSlice (rootSliceEnv fe u₁) fe.nSlice t.mem) (rootMapPrefix fe t.mem u₁ k) ∧
+      (∀ off width,
+        (off + width ≤ rootSliceOff fe u₁ ∨ rootSliceOff fe u₁ + oneSliceBits fe ≤ off) →
+        readBitsAt fe.streamBase off width w t.mem = readBitsAt fe.streamBase off width w s.mem))
+    ⟨hwf, rfl, hsl, fun _ _ _ => rfl⟩
+    (fun k hk t ⟨hwf_t, hfr_t, hsl_t, hdisj_t⟩ _ => by
+      have hkq := (slice_write_frame (V := 0) hv.w_eq hu hdisj_t).2.2.1 u₁ hu
+      have hinj_t : ∀ i < count, ∀ j < count,
+          readRootKey fe t.mem u₁ i = readRootKey fe t.mem u₁ j → i = j := fun i hi j hj heq =>
+        hinj i hi j hj ((hkq i (hi.trans_le hc_tc)).1.symm.trans
+          (heq.trans (hkq j (hj.trans_le hc_tc)).1))
+      obtain ⟨hpre_k, hft_k⟩ := rootCompactStep_framedTriple (hv.of_frontier hfr_t.ge) hwf_t hfe hu
+        hc_tc hk hinj_t hsl_t
+      exact ⟨hpre_k, hft_k.mono le_rfl fun () t' ⟨hwf', hfr', hsl', hdisj'⟩ =>
+        ⟨hwf', hfr'.trans hfr_t, hsl', fun off width hdis =>
+          (hdisj' off width hdis).trans (hdisj_t off width hdis)⟩⟩)
+    fun _ h _ => h
 
 /-- Parameter-free (`¬ReadsWidth`) lazy root slice-compaction program: resets root `u₁`'s B+-tree
 slice when `insCnt ≥ 2 * tableCap1`, re-inserts all `count` active keys, and resets `insCount` to
@@ -449,7 +420,7 @@ def rootCompactIfFullGenProg : RootForestEnv × ℕ → Memory.Prog ℕ
       let se ← mkRootSliceEnvGenProg (fe, u₁)
       btreeResetGenProg se
       let count ← readRootHdrGenProg (fe, 2 * u₁)
-      let _ ← rootCompactLoopProg (((fe, u₁), 0), count)
+      forRangeProg rootCompactStepGenProg (fe, u₁) count
       writeRootHdrGenProg (fe, (2 * u₁ + 1, count))
       pure count
 
@@ -467,14 +438,14 @@ private structure RootCompactElsePost {U V n R p_min q_min p_max q_max : ℕ} (w
   hrst_ft : Memory.FramedTriple w s (btreeResetGenProg (rootSliceEnv fe u₁)) 8
     (Set.Ico fe.streamBase (fe.streamBase + packedWords totalBits 1 w)) (fun _ t => t = s2)
   hrst_st : (Memory.spec 0).clientState s (btreeResetGenProg (rootSliceEnv fe u₁)) = s2
-  hsafe_lp : iterationSafe rootCompactStepGenProg RootCompactStepPre w (fe, u₁)
-    (readRootCount fe s.mem u₁) 0 s2
+  hsafe_lp : forRangeSafe rootCompactStepGenProg RootCompactStepPre w (fe, u₁)
+    (readRootCount fe s.mem u₁) s2
   hlp_ft : Memory.FramedTriple w s2
-    (rootCompactLoopProg (((fe, u₁), 0), readRootCount fe s.mem u₁))
+    (forRangeProg rootCompactStepGenProg (fe, u₁) (readRootCount fe s.mem u₁))
     (2362 * readRootCount fe s.mem u₁)
     (Set.Ico fe.streamBase (fe.streamBase + packedWords totalBits 1 w)) (fun _ t => t = s3)
   hlp_st : (Memory.spec 0).clientState s2
-    (rootCompactLoopProg (((fe, u₁), 0), readRootCount fe s.mem u₁)) = s3
+    (forRangeProg rootCompactStepGenProg (fe, u₁) (readRootCount fe s.mem u₁)) = s3
   hwh_ft : Memory.FramedTriple w s3
     (writeRootHdrGenProg (fe, (2 * u₁ + 1, readRootCount fe s.mem u₁)))
     4 (Set.Ico fe.streamBase (fe.streamBase + packedWords totalBits 1 w)) (fun _ t => t = s4)
@@ -504,7 +475,7 @@ private structure RootCompactElsePost {U V n R p_min q_min p_max q_max : ℕ} (w
 
 private theorem rootCompactElse_build {U V n R p_min q_min p_max q_max w totalBits u₁ : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {fe : RootForestEnv}
-    {vals : ℕ → ℕ → ℕ} {s s2 s3 s4 : Memory.State}
+    {vals : ℕ → ℕ → ℕ} {s s3 s4 : Memory.State}
     (hv : RootForestEnvValid w totalBits V fe s) (hcore : RootForestCoreRep h fe vals s.mem)
     (hu : u₁ < fe.numRoots) (hc_tc : readRootCount fe s.mem u₁ ≤ fe.tableCap1)
     (hsl3 : ValidRootSlice (canonicalSchedule h) (readRootCount fe s.mem u₁)
@@ -515,12 +486,9 @@ private theorem rootCompactElse_build {U V n R p_min q_min p_max q_max w totalBi
     (hoth4 : ∀ j < 2 * fe.numRoots, j ≠ 2 * u₁ + 1 →
       readBitsAt fe.streamBase (fe.forestBitOff + j * fe.ptrBits) fe.ptrBits w s4.mem =
         readBitsAt fe.streamBase (fe.forestBitOff + j * fe.ptrBits) fe.ptrBits w s3.mem)
-    (hdisj2 : ∀ off width, (off + width ≤ rootSliceOff fe u₁ ∨
-        rootSliceOff fe u₁ + oneSliceBits fe ≤ off) →
-      readBitsAt fe.streamBase off width w s2.mem = readBitsAt fe.streamBase off width w s.mem)
     (hdisj3 : ∀ off width, (off + width ≤ rootSliceOff fe u₁ ∨
         rootSliceOff fe u₁ + oneSliceBits fe ≤ off) →
-      readBitsAt fe.streamBase off width w s3.mem = readBitsAt fe.streamBase off width w s2.mem)
+      readBitsAt fe.streamBase off width w s3.mem = readBitsAt fe.streamBase off width w s.mem)
     (hdisj4 : ∀ off width, (off + width ≤ fe.forestBitOff ∨ rootSlicesOff fe ≤ off) →
       readBitsAt fe.streamBase off width w s4.mem = readBitsAt fe.streamBase off width w s3.mem) :
     RootForestCoreRep h fe vals s4.mem ∧ readRootCount fe s4.mem u₁ = readRootCount fe s.mem u₁ ∧
@@ -535,12 +503,12 @@ private theorem rootCompactElse_build {U V n R p_min q_min p_max q_max w totalBi
     (∀ off width, (off + width ≤ fe.forestBitOff ∨ fe.forestBitOff + rootForestBits fe ≤ off) →
       readBitsAt fe.streamBase off width w s4.mem =
         readBitsAt fe.streamBase off width w s.mem) := by
-  have hsf2 := slice_write_frame (V := V) hv.w_eq hu hdisj2
-  have hsf3 := slice_write_frame (V := V) hv.w_eq hu hdisj3
-  have hhf4 := hdr_write_frame (V := V) hv.w_eq fun off width hlo => hdisj4 off width (Or.inr hlo)
+  obtain ⟨hsf_cnt, hsf_hdr, hsf_kq, hsf_map, hsf_sl, hsf_pool, hsf_pot⟩ :=
+    slice_write_frame (V := V) hv.w_eq hu hdisj3
+  obtain ⟨hhf_sl, hhf_kq, hhf_pool, hhf_pot⟩ :=
+    hdr_write_frame (V := V) hv.w_eq fun off width hlo => hdisj4 off width (Or.inr hlo)
   have hrc : ∀ u < fe.numRoots, readRootCount fe s4.mem u = readRootCount fe s.mem u := fun u hu' =>
-    (hv.w_eq ▸ hoth4 (2 * u) (by omega) (by omega)).trans
-      ((hsf3.2.1 u hu').1.trans (hsf2.2.1 u hu').1)
+    (hv.w_eq ▸ hoth4 (2 * u) (by omega) (by omega)).trans (hsf_hdr u hu').1
   have hcnt : rootCountsOf fe s4.mem = rootCountsOf fe s.mem := funext fun u =>
     if hu' : u < fe.numRoots then by simp only [rootCountsOf, ite_eq_left hu', hrc u hu']
     else by simp only [rootCountsOf, ite_eq_right hu']
@@ -548,25 +516,21 @@ private theorem rootCompactElse_build {U V n R p_min q_min p_max q_max w totalBi
     (hv.w_eq ▸ rfl : readRootInsCount fe s4.mem u₁ = _).trans hins4_u
   have hins_oth : ∀ u < fe.numRoots, u ≠ u₁ →
       readRootInsCount fe s4.mem u = readRootInsCount fe s.mem u := fun u hu' hne =>
-    (hv.w_eq ▸ hoth4 (2 * u + 1) (by omega) (by omega)).trans
-      ((hsf3.2.1 u hu').2.trans (hsf2.2.1 u hu').2)
+    (hv.w_eq ▸ hoth4 (2 * u + 1) (by omega) (by omega)).trans (hsf_hdr u hu').2
   have hkq : ∀ u < fe.numRoots, ∀ i < fe.tableCap1,
       readRootKey fe s4.mem u i = readRootKey fe s.mem u i ∧
       readRootQuot fe s4.mem u i = readRootQuot fe s.mem u i := fun u hu' i hi' =>
-    ⟨((hhf4.2.1 u hu' i).1.trans (hsf3.2.2.1 u hu' i hi').1).trans (hsf2.2.2.1 u hu' i hi').1,
-      ((hhf4.2.1 u hu' i).2.trans (hsf3.2.2.1 u hu' i hi').2).trans (hsf2.2.2.1 u hu' i hi').2⟩
+    ⟨(hhf_kq u hu' i).1.trans (hsf_kq u hu' i hi').1,
+      (hhf_kq u hu' i).2.trans (hsf_kq u hu' i hi').2⟩
   have hmap : ∀ u < fe.numRoots, rootMapOf fe s4.mem u = rootMapOf fe s.mem u := fun u hu' =>
     (congrArg (rootMapPrefix fe s4.mem u) (hrc u hu')).trans
       (rootMapPrefix_congr fun i hi =>
         (hkq u hu' i (hi.trans_le (rootCount_le_tc hcore hu'))).1)
-  have hcnt43 : rootCountsOf fe s4.mem = rootCountsOf fe s3.mem :=
-    hcnt.trans (hsf3.1.trans hsf2.1).symm
+  have hcnt43 : rootCountsOf fe s4.mem = rootCountsOf fe s3.mem := hcnt.trans hsf_cnt.symm
   have hcore4 : RootForestCoreRep h fe vals s4.mem := by
-    refine ⟨hcore.fe_eq, hcnt43 ▸ hhf4.2.2.1 _ _ (hsf3.2.2.2.2.2.1 _ (hsf2.2.2.2.2.2.1 _
-        hcore.pool)),
-      fun u hu' => ?_, fun u hu' i hi =>
-        (hkq u hu' i ((hrc u hu' ▸ hi).trans_le (rootCount_le_tc hcore hu'))).2 ▸
-          hcore.quot_lt u hu' i (hrc u hu' ▸ hi),
+    refine ⟨hcore.fe_eq, hcnt43 ▸ hhf_pool _ _ (hsf_pool _ hcore.pool), fun u hu' => ?_,
+      fun u hu' i hi => (hkq u hu' i ((hrc u hu' ▸ hi).trans_le (rootCount_le_tc hcore hu'))).2 ▸
+        hcore.quot_lt u hu' i (hrc u hu' ▸ hi),
       fun u hu' i hi j hj =>
         (hkq u hu' i ((hrc u hu' ▸ hi).trans_le (rootCount_le_tc hcore hu'))).1 ▸
           (hkq u hu' j ((hrc u hu' ▸ hj).trans_le (rootCount_le_tc hcore hu'))).1 ▸
@@ -577,11 +541,10 @@ private theorem rootCompactElse_build {U V n R p_min q_min p_max q_max w totalBi
     · rcases eq_or_ne u₁ u with rfl | hne
       · have hmp3 : rootMapPrefix fe s3.mem u₁ (readRootCount fe s.mem u₁) =
             rootMapOf fe s.mem u₁ := by
-          rw [← (hsf2.2.1 u₁ hu).1, ← (hsf3.2.1 u₁ hu).1, ← rootMapOf, hsf3.2.2.2.1 u₁ hu]
-          exact hsf2.2.2.2.1 u₁ hu
-        exact (hins_u' ▸ hhf4.1 u₁ hu ▸ hmap u₁ hu ▸ hmp3 ▸ hsl3)
-      · exact (hins_oth u hu' hne.symm ▸ hhf4.1 u hu' ▸ hsf3.2.2.2.2.1 u hu' hne.symm ▸
-          hsf2.2.2.2.2.1 u hu' hne.symm ▸ hmap u hu' ▸ hcore.slice_valid u hu')
+          rw [← (hsf_hdr u₁ hu).1, ← rootMapOf, hsf_map u₁ hu]
+        exact (hins_u' ▸ hhf_sl u₁ hu ▸ hmap u₁ hu ▸ hmp3 ▸ hsl3)
+      · exact (hins_oth u hu' hne.symm ▸ hhf_sl u hu' ▸ hsf_sl u hu' hne.symm ▸
+          hmap u hu' ▸ hcore.slice_valid u hu')
   have hds : ∀ {off width},
       (off + width ≤ fe.forestBitOff ∨ fe.forestBitOff + rootForestBits fe ≤ off) →
       off + width ≤ rootSliceOff fe u₁ ∨ rootSliceOff fe u₁ + oneSliceBits fe ≤ off := fun h =>
@@ -590,10 +553,10 @@ private theorem rootCompactElse_build {U V n R p_min q_min p_max q_max w totalBi
         u₁ * oneSliceBits fe + oneSliceBits fe ≤ fe.numRoots * oneSliceBits fe)]))
   refine ⟨hcore4, hrc u₁ hu, hins_u', hins_oth, hmap, hkq,
     (congrArg (fun c => rootPoolPot (rootPoolEnv fe) c s4.mem) hcnt43).trans
-      ((hhf4.2.2.2 _).trans (hsf3.2.2.2.2.2.2.trans hsf2.2.2.2.2.2.2)),
+      ((hhf_pot _).trans hsf_pot),
     fun off width hd =>
       (hdisj4 off width (hd.elim Or.inl (fun h => Or.inr (by wram_omega [h])))).trans
-        ((hdisj3 off width (hds hd)).trans (hdisj2 off width (hds hd)))⟩
+        (hdisj3 off width (hds hd))⟩
 
 private theorem rootCompactElse_setup {U V n R p_min q_min p_max q_max w totalBits u₁ : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {fe : RootForestEnv}
@@ -632,7 +595,8 @@ private theorem rootCompactElse_setup {U V n R p_min q_min p_max q_max w totalBi
       s2.mem = readRootCount fe s.mem u₁ := by
     change readRootCount fe s2.mem u₁ = readRootCount fe s.mem u₁
     exact (hsf2.2.1 u₁ hu).1
-  have hb := rootCompactElse_build hv hcore hu hc_tc hsl3 hins4_u hoth4 hdisj2 hdisj3 hdisj4
+  have hb := rootCompactElse_build hv hcore hu hc_tc hsl3 hins4_u hoth4
+    (fun off width hd => (hdisj3 off width hd).trans (hdisj2 off width hd)) hdisj4
   exact ⟨s2, s3, s4, (hrst_ft.frame_mono fun _ ha => by
       dsimp only [BTreeSliceEnv.writeRegion, rootSliceEnv] at ha
       rw [← hv.w_eq] at ha
@@ -644,8 +608,16 @@ private theorem rootCompactElse_setup {U V n R p_min q_min p_max q_max w totalBi
 /-- Uniform parameter-free `Realizes .exact` certificate for `rootCompactIfFullGenProg`. -/
 theorem realizes_rootCompactIfFullGen :
     Realizes .exact rootCompactIfFullGenProg encode encode RootCompactIfFullPre (fun _ _ => 0) := by
+  have hlp : Realizes .exact (fun (env, n) => forRangeProg rootCompactStepGenProg env n)
+      encode encode (fun w (env, n) s =>
+        forRangeSafe rootCompactStepGenProg RootCompactStepPre w env n s) (fun _ _ => 0) :=
+    realizes_forRangeProg realizes_rootCompactStepGen fun ⟨(fe, u₁), idx⟩ s => by
+      dsimp only [rootCompactStepGenProg]
+      rw [mkRootSliceEnvGenProg_eq, pure_bind, memoryCost_bind', memoryCost_readBitsAtGenProg,
+        clientState_readBitsAtGenProg]
+      omega
   realize [realizes_readRootHdrGen, realizes_mkRootSliceEnvGen, realizes_btreeResetGen,
-    realizes_rootCompactLoop, realizes_writeRootHdrGen]
+    hlp, realizes_writeRootHdrGen]
   all_goals
     rcases d with ⟨fe, u₁⟩
     obtain ⟨U, V, n, R, p_min, q_min, p_max, q_max, totalBits, vals, hreg, hv, hcore, hu⟩ := h
