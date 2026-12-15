@@ -38,9 +38,9 @@ in both directions and explicit concrete attacks on `lamportScheme`:
    `sigToOwfForgerBody` (`CslibFrontier.Crypto.Computational.OneWayToSignature`) via uniform
    scheme-only overheads `(kGlue, sGlue, c, d)`.
    `succWithin_inversionGame_sigKeyFunction_of_control` (with those overheads hoisted independently
-   of `SigResource`, `budget`, `hlaw`, `SigWithin`, `εS`, `mapRes`, and `hctrl`, falling back to `1`
-   `size < budget m`) transfers concrete `Game.SuccWithin` one-time signature security to concrete
-   `WithinInversionControl` OWF security on `sigKeyFunction`, and
+   of `SigResource`, `budget`, `hlaw`, `SigWithin`, `εS`, `mapRes`, and `hctrl`, falling back to
+   `1` when `size < budget m`) transfers concrete `Game.SuccWithin` one-time signature security
+   to concrete `WithinInversionControl` OWF security on `sigKeyFunction`, and
    `oneWay_sigKeyFunction_of_controlWithin` recovers asymptotic `OneWay` without an extra `hsupp`
    premise.
    *Scope note (`#4088` / `#5285`)*: to avoid trivial vacuity in `hS ∧ hneg`, callers must
@@ -702,8 +702,9 @@ theorem eval_eufCmaGame_lamportTwoQueryForger_eq_one {f : List Bool → List Boo
       List.getElem_map]
     simp [BitString.length_of_mem_support_uniformList hmem])
 
-/-- Unconditional asymptotic separation between `OneTimeEUFCMA` and `EUFCMA`: for **every**
-polynomial-time function `f` (even when `f` is one-way), `lamportScheme f hf` is never `EUFCMA`. -/
+/-- Unconditional `EUFCMA` refutation for `lamportScheme`: for **every** polynomial-time function
+`f` (even when `f` is one-way, in which case `lamportScheme f hf` is `OneTimeEUFCMA`),
+`lamportScheme f hf` is never `EUFCMA`. -/
 theorem not_eufCMA_lamport {f : List Bool → List Bool}
     (hf : ComputableInPolyTime f encBits encBits) : ¬ (lamportScheme f hf).EUFCMA := by
   intro heuf
@@ -761,7 +762,7 @@ queries `0^n` (taking up to `n * (2 * n + 1)` bits) and outputs
     let sig ← List.take (n * (2 * n + 1)) <$> ProbOracleComp.query ((), msg)
     return (msg, sig.take (sig.length - 1) ++ [true])
 
-/-- `lamportMalleableForger` issues `1` external signing query at every `(n, pk)`. -/
+/-- `lamportMalleableForger` issues at most `1` external signing query at every `(n, pk)`. -/
 theorem withinAllQueries_lamportMalleableForger (n : ℕ) :
     Game.WithinAllQueries n 1 lamportMalleableForger :=
   fun _ =>

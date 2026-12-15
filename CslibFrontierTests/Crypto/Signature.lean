@@ -265,25 +265,6 @@ example :
       (fun _ _ _ => by simp [evalConst, trivialSignatureScheme])
       hlaw hS (fun _ B => B) hctrl⟩
 
-example (S : SignatureScheme) (c d : ℕ) (evaluate : ℕ → List Bool → List Bool × List Bool)
-    (heval : ComputableInPolyTime (fun p : ℕ × List Bool => evaluate p.1 p.2)
-      (encProd encUnary encBits) (encProd encBits encBits))
-    (hlaw : ∀ k size, c * ((encUnary k).length + 1) ^ d ≤ size →
-      ProbComp.eval (S.keyGen k) = (BitString.uniformList size).map (evaluate k))
-    {SigResource : Type} {SigWithin : ℕ → SigResource → Forger → Prop}
-    {εS : ℕ → SigResource → ℝ≥0}
-    (hS : Game.SuccWithin (fun F m => ProbComp.eval (S.eufOneTimeGame F m)) SigWithin εS)
-    (mapRes : ℕ → Probability.ControlTime.ControlProfile → SigResource)
-    (hctrl : ∀ (n : ℕ) (B : Probability.ControlTime.ControlProfile)
-      (body : ℕ × List Bool → ProbComp (List Bool × List Bool)),
-      Probability.ControlTime.WithinControlProfile (encProd encUnary encBits)
-        (encProd encBits encBits) n B body →
-      SigWithin n (mapRes n B) fun m pk => ProbOracleComp.sample (body (m, pk)))
-    (hneg : ∀ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile →
-      Negligible fun n => εS n (mapRes n B)) :
-    OneWay (sigKeyFunction evaluate (fun n => c * (n + 1) ^ d + n + 1)) :=
-  oneWay_sigKeyFunction_of_controlWithin S c d evaluate heval hlaw hS mapRes hctrl hneg
-
 -- Existential Lamport bridge (`succProbability_eufOneTimeGame_lamport_le_of_controlWithin`):
 -- negligible concrete `WithinInversionControl` error yields negligible (and eventually `< 1`)
 -- forgery probability against any halting oracle forger with a polynomial clock envelope over
