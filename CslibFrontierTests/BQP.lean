@@ -335,10 +335,10 @@ private theorem sum_fin1_bool (f : (Fin 1 → Bool) → ℝ) :
   simp [e, fin1_eq_const]
 
 private theorem fin1_true_ne_false : (![true] : Fin 1 → Bool) ≠ ![false] :=
-  fun h => Bool.true_ne_false (congrFun h 0)
+  fun h => Bool.noConfusion (congrFun h 0)
 
 private theorem fin1_false_ne_true : (![false] : Fin 1 → Bool) ≠ ![true] :=
-  fun h => Bool.false_ne_true (congrFun h 0)
+  fun h => Bool.noConfusion (congrFun h 0)
 
 private theorem norm_ketMinus : ‖ketMinus‖ = 1 := by
   have hsq : ‖ketMinus‖ ^ 2 = 1 := by
@@ -390,26 +390,31 @@ private theorem mem_accepting_qmaTail (h : 1 + 2 ≤ 5) (b : Bool) (z : Fin 2 �
       (b = false ∧ z = ![true, true]) := by
   let x := glue (blockEmb 1 h) z (inputState 5 [b])
   have hx0 : x ⟨0, by decide⟩ = b := by
+    dsimp only [x]
     rw [glue_blockEmb_apply, dite_eq_right (by decide)]
     rfl
   have hx1 : x ⟨1, by decide⟩ = z 0 := by
+    dsimp only [x]
     rw [glue_blockEmb_apply, dite_eq_left (by decide)]
     rfl
   have hx2 : x ⟨2, by decide⟩ = z 1 := by
+    dsimp only [x]
     rw [glue_blockEmb_apply, dite_eq_left (by decide)]
     rfl
   have hx3 : x ⟨3, by decide⟩ = false := by
+    dsimp only [x]
     rw [glue_blockEmb_apply, dite_eq_right (by decide)]
     rfl
   have hx4 : x ⟨4, by decide⟩ = false := by
+    dsimp only [x]
     rw [glue_blockEmb_apply, dite_eq_right (by decide)]
     rfl
-  rw [mem_accepting (by decide : 0 < 5), ← GateCode.readBit_fin _ ⟨0, by decide⟩]
+  rw [mem_accepting (by decide : 0 < 5), ← readBit_fin _ ⟨0, by decide⟩]
   simp only [qmaTailCodes, GateCode.classicalRun_cons, GateCode.classicalRun_nil,
     GateCode.readBit_classicalStep, List.all_cons, List.all_nil, Bool.and_true, Nat.reduceAdd]
-  rw [GateCode.readBit_of_lt x (by decide : 0 < 5), GateCode.readBit_of_lt x (by decide : 1 < 5),
-    GateCode.readBit_of_lt x (by decide : 2 < 5), GateCode.readBit_of_lt x (by decide : 3 < 5),
-    GateCode.readBit_of_lt x (by decide : 4 < 5), hx0, hx1, hx2, hx3, hx4]
+  rw [readBit_of_lt x (by decide : 0 < 5), readBit_of_lt x (by decide : 1 < 5),
+    readBit_of_lt x (by decide : 2 < 5), readBit_of_lt x (by decide : 3 < 5),
+    readBit_of_lt x (by decide : 4 < 5), hx0, hx1, hx2, hx3, hx4]
   cases b <;> cases h0 : z 0 <;> cases h1 : z 1 <;>
     simp [Fin.ext_iff, Fin.forall_fin_two, h0, h1]
 
@@ -426,24 +431,23 @@ private theorem ofCodes_two_hadamards_ket (a b : Bool) :
   have hof : Circuit.ofCodes 2 [⟨true, 0, []⟩, ⟨true, 1, []⟩] = [g₀, g₁] := by
     simp [Circuit.ofCodes, hg₀, hg₁]
   have hne0 (c₁ : Bool) :
-      Function.update (Function.update ![a, b] ⟨0, by decide⟩ false) ⟨1, by decide⟩ c₁ ≠
-        ![true, true] :=
-    fun h => Bool.false_ne_true (by simpa using congrFun h 0)
+      ![true, true] ≠
+        Function.update (Function.update ![a, b] ⟨0, by decide⟩ false) ⟨1, by decide⟩ c₁ :=
+    fun h => Bool.noConfusion (congrFun h 0)
   have hne1 :
-      Function.update (Function.update ![a, b] ⟨0, by decide⟩ true) ⟨1, by decide⟩ false ≠
-        ![true, true] :=
-    fun h => Bool.false_ne_true (by simpa using congrFun h 1)
+      ![true, true] ≠
+        Function.update (Function.update ![a, b] ⟨0, by decide⟩ true) ⟨1, by decide⟩ false :=
+    fun h => Bool.noConfusion (congrFun h 1)
   have heq :
-      Function.update (Function.update ![a, b] ⟨0, by decide⟩ true) ⟨1, by decide⟩ true =
-        ![true, true] := by
+      ![true, true] =
+        Function.update (Function.update ![a, b] ⟨0, by decide⟩ true) ⟨1, by decide⟩ true := by
     refine funext fun i => ?_
     fin_cases i <;> simp
   rw [hof, Circuit.eval_cons, Circuit.eval_cons, Circuit.eval_nil,
     GateCode.eval_toPlacedGate_hadamard_ket hg₀ (by decide : 0 < 2), Fintype.sum_bool, map_add,
     map_smul, map_smul, GateCode.eval_toPlacedGate_hadamard_ket hg₁ (by decide : 1 < 2),
     GateCode.eval_toPlacedGate_hadamard_ket hg₁ (by decide : 1 < 2)]
-  simp only [Fintype.sum_bool, WithLp.ofLp_add, WithLp.ofLp_smul, Pi.add_apply, Pi.smul_apply,
-    smul_eq_mul, ket_apply, hne0, hne1, heq, ↓reduceIte, mul_zero, add_zero, zero_add, mul_one]
+  simp [Fintype.sum_bool, ket_apply, hne0, hne1, heq]
   cases a <;> cases b <;> simp
 
 private theorem ofCodes_two_hadamards_tensorState (ψ φ : Qubits 1) :
@@ -464,12 +468,10 @@ private theorem ofCodes_two_hadamards_tensorState (ψ φ : Qubits 1) :
     have hz1 : z ∘ Fin.natAdd 1 = ![z 1] := funext fun i => by
       rw [Subsingleton.elim i 0]
       rfl
-    rw [hz0, hz1]
-    rcases h0 : z 0 <;> rcases h1 : z 1 <;>
-      simp [hz, Fin.ext_iff, Fin.forall_fin_two, h0, h1]
-  rw [hexp, map_sum]
-  simp only [map_sum, map_smul, WithLp.ofLp_sum, WithLp.ofLp_smul, Finset.sum_apply,
-    Pi.smul_apply, smul_eq_mul, ofCodes_two_hadamards_ket, Fintype.sum_bool]
+    rw [hz0, hz1, hz]
+    cases z 0 <;> cases z 1 <;> simp [Fin.ext_iff, Fin.forall_fin_two]
+  rw [hexp, Fintype.sum_bool]
+  simp [Fintype.sum_bool, ofCodes_two_hadamards_ket]
   ring
 
 private theorem acceptProb_qmaAdviceVerifier (b : Bool) (ψ φ : Qubits 1) :
@@ -477,8 +479,10 @@ private theorem acceptProb_qmaAdviceVerifier (b : Bool) (ψ φ : Qubits 1) :
       if b then 0 else
         ‖((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (ψ.ofLp ![false] - ψ.ofLp ![true])) *
           ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (φ.ofLp ![false] - φ.ofLp ![true]))‖ ^ 2 := by
-  unfold UniformVerifierFamily.acceptProb UniformVerifierFamily.witnessQubits
-  dsimp only [qmaAdviceVerifier, List.length_singleton]
+  change measureProb (Circuit.eval (Circuit.ofCodes 5
+      ([⟨true, 1, []⟩, ⟨true, 2, []⟩] ++ qmaTailCodes 1))
+      (embedState (blockEmb 1 (by decide : 1 + 2 ≤ 5)) (inputState 5 [b])
+        (tensorState ψ φ))) (accepting 5) = _
   have hshift : ([⟨true, 1, []⟩, ⟨true, 2, []⟩] : List GateCode) =
       ([⟨true, 0, []⟩, ⟨true, 1, []⟩] : List GateCode).map (GateCode.shift 1) := rfl
   have hcl : GateCode.IsClassical 5 (qmaTailCodes 1) := by
@@ -512,12 +516,13 @@ private theorem acceptProb_qmaAdviceVerifier (b : Bool) (ψ φ : Qubits 1) :
 private theorem acceptProb_qmaAdviceVerifier_false_ketMinus :
     qmaAdviceVerifier.acceptProb (encBool false) (tensorState ketMinus ketMinus) = 1 := by
   rw [encBool_apply, acceptProb_qmaAdviceVerifier]
-  simp only [Bool.false_eq_true, ↓reduceIte, ketMinus, WithLp.ofLp_smul, Pi.smul_apply,
-    smul_eq_mul, ket_apply, ↓reduceIte, ite_eq_right fin1_true_ne_false,
-    ite_eq_right fin1_false_ne_true, sub_zero, zero_sub, mul_neg, mul_one, sub_neg_eq_add]
+  simp only [Bool.false_eq_true, ↓reduceIte, ketMinus, WithLp.ofLp_smul, WithLp.ofLp_sub,
+    Pi.smul_apply, Pi.sub_apply, smul_eq_mul, ket_apply, ↓reduceIte,
+    ite_eq_right fin1_true_ne_false, ite_eq_right fin1_false_ne_true, sub_zero, zero_sub,
+    mul_neg, mul_one, sub_neg_eq_add]
   have hsq : (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) *
       ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) + (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)) = 1 := by
-    rw [← two_mul, ← mul_assoc, mul_comm _ (2 : ℂ), mul_assoc, ← Complex.ofReal_mul, inv_mul_inv,
+    rw [← two_mul, ← mul_assoc, mul_comm _ (2 : ℂ), mul_assoc, ← Complex.ofReal_mul, ← mul_inv,
       Real.mul_self_sqrt (by norm_num)]
     norm_num
   rw [hsq, one_mul, norm_one, one_pow]
@@ -538,7 +543,7 @@ theorem firstFalse_mem_QMAQPoly : ({false} : Set Bool) ∈ QMAQPoly encBool := b
 
 /-- No classical basis advice `ket b` reaches completeness `2 / 3` on `false` with any unit
 witness `φ : Qubits 1`. -/
-theorem qmaAdviceVerifier_no_basis_advice :
+private theorem qmaAdviceVerifier_no_basis_advice :
     ¬∃ b : Fin 1 → Bool, ∃ φ : Qubits 1, ‖φ‖ = 1 ∧
       2 / 3 ≤ qmaAdviceVerifier.acceptProb (encBool false) (tensorState (ket b) φ) := by
   rintro ⟨b, φ, hφ, hacc⟩
@@ -582,16 +587,17 @@ theorem qmaAdviceVerifier_no_basis_advice :
 
 /-- Supplying orthogonal quantum advice `ketPlus` forces `qmaAdviceVerifier` to reject `false`
 with probability `0` for every witness `φ : Qubits 1`, confirming register separation. -/
-theorem qmaAdviceVerifier_ketPlus_zero (φ : Qubits 1) :
+private theorem qmaAdviceVerifier_ketPlus_zero (φ : Qubits 1) :
     qmaAdviceVerifier.acceptProb (encBool false) (tensorState ketPlus φ) = 0 := by
   rw [encBool_apply, acceptProb_qmaAdviceVerifier]
   simp [ketPlus, ket_apply, fin1_true_ne_false, fin1_false_ne_true]
 
 /-- `{false} ∈ BQPQPoly encBool` witnessed with coherent quantum advice `ketMinus ⊗ ketMinus`. -/
 theorem firstFalse_mem_BQPQPoly : ({false} : Set Bool) ∈ BQPQPoly encBool := by
-  refine ⟨qmaAdviceVerifier, fun _ => tensorState ketMinus ketMinus,
-    fun _ => by rw [norm_tensorState, norm_ketMinus, mul_one],
+  refine ⟨qmaAdviceVerifier, fun _ => tensorState ketMinus ketMinus, fun _ => ?_,
     fun b => ⟨fun hb => ?_, fun hb => ?_⟩⟩
+  · change ‖tensorState ketMinus ketMinus‖ = 1
+    rw [norm_tensorState, norm_ketMinus, mul_one]
   · subst hb
     rw [acceptProb_qmaAdviceVerifier_false_ketMinus]
     norm_num
