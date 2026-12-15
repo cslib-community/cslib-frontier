@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Abdulrahman Diaa. All rights reserved.
+Copyright (c) 2026 Anthropic, PBC, Abdulrahman Diaa. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Abdulrahman Diaa
+Authors: Anthropic, PBC, Abdulrahman Diaa
 -/
 
 module
@@ -13,9 +13,9 @@ public import Mathlib.Analysis.Matrix.Order
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.GramLeverage
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.IsotropicPosition
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDefCalculus
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -25,37 +25,43 @@ import Mathlib.Tactic.Ring
 /-!
 # Symmetric-Operator Recovery, Flat Directions, and Rank-One Determinant Potential
 
-Mathematical core of the noise-adjustment procedure of [AnthropicLattices2026P04], Section 5.2
-(Algorithm 5.5 and Proposition 5.6, pp. 20–23), formulated abstractly over real symmetric and
-positive-definite matrices:
+Abstract linear-algebraic and matrix-potential steps toward the noise-adjustment procedure of
+[AnthropicLattices2026P04], Section 4 (Lemma 4.9, p. 20) and Section 5.2 (Algorithm 5.5 and
+Proposition 5.6, pp. 20–23), formulated over finite real symmetric and positive-definite matrices
+(the probabilistic Lemma 4.9 expansion and full adaptive LWE reduction live in downstream layers
+tracked in #16720):
 
-1. **First-order PSD expansion and finite-difference operator recovery (§4 Lemma 4.9 uniqueness,
-   Algorithm 5.5 Step 3, Proposition 5.6 Step 1):** for any function `B` on finite real square
-   matrices satisfying `|B Δ - B 0 - tr(Θ Δ)| ≤ C (tr Δ)²` on positive semidefinite `Δ`, the
-   symmetric operator `Θ` is unique (`Matrix.HasFirstOrderExpansion.unique`). Given `2ε`-accurate
-   estimates of `B 0` and `B (δ z zᵀ)` on standard basis vectors `u_i` and sums `u_i + u_j`
-   (`i < j`), the polarization estimator `Matrix.symmEstimator` recovers `Θ` to entrywise error
-   `6 C δ + 6 ε / δ` and Euclidean operator-norm error `|ι| * (6 C δ + 6 ε / δ)`
+1. **First-order PSD expansion and finite-difference operator recovery (steps toward §4 Lemma 4.9,
+   Algorithm 5.5 Step 3, and Proposition 5.6 Step 1):** for any function `B` on finite real square
+   matrices satisfying `|B Δ - B 0 - tr(Θ Δ)| ≤ C (tr Δ)²` on positive semidefinite `Δ`
+   (`Matrix.HasFirstOrderExpansion`), the symmetric operator `Θ` is unique
+   (`Matrix.HasFirstOrderExpansion.unique`). Given `2ε`-accurate estimates of `B 0` and
+   `B (δ z zᵀ)` on standard basis vectors `u_i` and sums `u_i + u_j` (`i < j`), the polarization
+   estimator `Matrix.symmEstimator` recovers `Θ` to entrywise error `6 C δ + 6 ε / δ` and
+   Euclidean operator-norm error `|ι| * (6 C δ + 6 ε / δ)`
    (`Matrix.HasFirstOrderExpansion.opNorm_symmEstimator_sub_le`).
-2. **Spectral definiteness, flat-direction existence, and noise-step drift (Algorithm 5.5 Step 4,
-   Proposition 5.6(a)–(b) Step 1):** operator-norm perturbation transfers `±τ`-definiteness of `Θ̂`
-   to `±(τ - η)`-definiteness of `Θ` (`Matrix.IsSymm.smul_one_le_of_opNorm_sub_le`,
+2. **Spectral definiteness, flat-direction existence, and noise-step drift (steps toward
+   Algorithm 5.5 Step 4 and Proposition 5.6(a)–(b) Step 1):** operator-norm perturbation transfers
+   `±τ`-definiteness of `Θ̂` to `±(τ - η)`-definiteness of `Θ`
+   (`Matrix.IsSymm.smul_one_le_of_opNorm_sub_le`,
    `Matrix.IsSymm.le_neg_smul_one_of_opNorm_sub_le`). Whenever a symmetric matrix `A` is neither
    `τ • 1 ≤ A` nor `A ≤ -(τ • 1)`, there exists a nonzero vector `z` with `|zᵀ A z| ≤ τ ‖z‖²`
    (`Matrix.IsSymm.exists_flat_direction_of_not_definite`), and a scaled rank-one step `c z zᵀ`
    with `c ‖z‖² ≤ ω` changes `B` by at most `(α + η) ω + C ω²`
    (`Matrix.HasFirstOrderExpansion.abs_noiseStep_sub_le`).
-3. **Rank-one Gram determinant potential (Proposition 5.6 Step 3):** conjugated rank-one updates
-   `N + Φ (c z zᵀ) Φᵀ` satisfy the exact determinant formula `Matrix.det_add_rankOne_conj`,
-   `log det` is Loewner-monotone (`Matrix.PosDef.log_det_le_of_le`), each flat-direction update
+3. **Rank-one Gram determinant potential (steps toward Proposition 5.6 Step 3):** conjugated
+   rank-one updates `N + Φ (c z zᵀ) Φᵀ` satisfy the determinant formula
+   `Matrix.det_add_rankOne_conj`, `log det` is Loewner-monotone (`Matrix.PosDef.log_det_le_of_le`
+   in `CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDefCalculus`), each flat-direction update
    with `Φᵀ N⁻¹ Φ ⪰ α I` and `c ‖z‖² ≥ ω / 2` increases `log det` by at least `log (1 + α ω / 2)`
    (and at least `0.4 ω` for `α = 0.99`, `ω ≤ 1 / 10`, `Matrix.PosDef.log_det_rankOne_gain_linear`),
    and telescoping bounds the number of noise additions inside any bounded potential interval
-   (`Matrix.noiseAdditions_count_le`).
+   (`Cslib.NoiseAdjustment.noiseAdditions_count_le`).
 
 ## Main definitions
 
-* `Matrix.HasFirstOrderExpansion`: symmetric first-order trace expansion on PSD perturbations.
+* `Matrix.HasFirstOrderExpansion`: interface capturing a symmetric first-order trace expansion on
+  PSD perturbations.
 * `Matrix.unitSum`: basis vectors `u_i` and pair sums `u_i + u_j` for polarization queries.
 * `Matrix.symmEstimator`: symmetric matrix reconstructed from quadratic evaluations on `unitSum`.
 
@@ -66,20 +72,18 @@ positive-definite matrices:
   specialization, and uniqueness of the symmetric first-order operator `Θ`.
 * `Matrix.unitSum_comm`, `Matrix.dotProduct_unitSum_self_le`, `Matrix.quad_unitSum`,
   `Matrix.isSymm_symmEstimator`, `Matrix.quad_symmEstimator_unitSum`,
-  `Matrix.abs_entry_le_of_quad_unitSum`, `Matrix.abs_entry_le_of_quad_unitSum_of_le`,
-  `Matrix.opNorm_toEuclideanCLM_le_of_abs_entry`, `Matrix.abs_quad_le_of_abs_entry`,
+  `Matrix.abs_entry_le_of_quad_unitSum`, `Matrix.abs_quad_le_of_abs_entry`,
   `Matrix.HasFirstOrderExpansion.opNorm_symmEstimator_sub_le`: coordinate-pair polarization
-  identity, entrywise-to-quadratic bounds, and finite-difference operator-norm recovery.
-* `Matrix.abs_quad_le_opNorm_mul_dotProduct`,
-  `Matrix.IsSymm.smul_one_le_of_opNorm_sub_le`,
+  identity, entrywise-to-quadratic bounds, and finite-difference operator-norm recovery step.
+* `Matrix.IsSymm.smul_one_le_of_opNorm_sub_le`,
   `Matrix.IsSymm.le_neg_smul_one_of_opNorm_sub_le`,
   `Matrix.IsSymm.exists_flat_direction_of_not_definite`,
   `Matrix.HasFirstOrderExpansion.abs_noiseStep_sub_le`: spectral stability, flat-direction
   existence, and noise-step drift bound.
-* `Matrix.det_add_rankOne_conj`, `Matrix.PosDef.log_det_le_of_le`,
-  `Matrix.PosDef.log_det_add_posSemidef_ge`, `Matrix.PosDef.log_det_rankOne_gain`,
-  `Matrix.PosDef.log_det_rankOne_gain_linear`, `Matrix.noiseAdditions_count_le`: rank-one
-  determinant potential gain and telescoping round bound.
+* `Matrix.det_add_rankOne_conj`, `Matrix.PosDef.log_det_add_posSemidef_ge`,
+  `Matrix.PosDef.log_det_rankOne_gain`, `Matrix.PosDef.log_det_rankOne_gain_linear`,
+  `Cslib.NoiseAdjustment.noiseAdditions_count_le`: rank-one determinant potential gain and
+  telescoping round bound.
 
 ## References
 
@@ -98,21 +102,14 @@ namespace Matrix
 
 section FirstOrderRecovery
 
-/-- A function `B` on finite real square matrices admits a first-order expansion with symmetric
-operator `Θ` and quadratic error constant `C` on positive semidefinite perturbations `Δ` when
-`|B Δ - B 0 - tr(Θ Δ)| ≤ C (tr Δ)²` ([AnthropicLattices2026P04], Lemma 4.9, p. 20). -/
+/-- Abstract interface capturing the first-order PSD trace expansion of
+[AnthropicLattices2026P04], Lemma 4.9 (p. 20): a function `B` on finite real square matrices admits
+a symmetric operator `Θ` and quadratic error constant `C` on positive semidefinite perturbations `Δ`
+when `|B Δ - B 0 - tr(Θ Δ)| ≤ C (tr Δ)²`. -/
 @[expose] def HasFirstOrderExpansion {ι : Type*} [Fintype ι] (B : Matrix ι ι ℝ → ℝ)
     (Θ : Matrix ι ι ℝ) (C : ℝ) : Prop :=
   Θ.IsSymm ∧ ∀ Δ : Matrix ι ι ℝ, Δ.PosSemidef →
     |B Δ - B 0 - (Θ * Δ).trace| ≤ C * Δ.trace ^ 2
-
-private theorem posSemidef_smul_vecMulVec {ι : Type*} {c : ℝ} (hc : 0 ≤ c)
-    (z : ι → ℝ) : (c • vecMulVec z z).PosSemidef := by
-  simpa only [star_trivial] using (posSemidef_vecMulVec_self_star z).smul hc
-
-private theorem trace_mul_vecMulVec_eq {ι : Type*} [Fintype ι] (A : Matrix ι ι ℝ) (z : ι → ℝ) :
-    (A * vecMulVec z z).trace = z ⬝ᵥ (A *ᵥ z) := by
-  rw [Matrix.mul_vecMulVec, Matrix.trace_vecMulVec, dotProduct_comm]
 
 private theorem single_dotProduct_mulVec_single {ι : Type*} [Fintype ι] [DecidableEq ι]
     (A : Matrix ι ι ℝ) (i j : ι) :
@@ -138,9 +135,10 @@ theorem HasFirstOrderExpansion.rankOne {ι : Type*} [Fintype ι] {B : Matrix ι 
     {Θ : Matrix ι ι ℝ} {C : ℝ} (h : HasFirstOrderExpansion B Θ C)
     {c : ℝ} (hc : 0 ≤ c) (z : ι → ℝ) :
     |B (c • vecMulVec z z) - B 0 - c * (z ⬝ᵥ (Θ *ᵥ z))| ≤ C * (c * (z ⬝ᵥ z)) ^ 2 := by
-  have h1 := h.2 (c • vecMulVec z z) (posSemidef_smul_vecMulVec hc z)
+  have h1 := h.2 (c • vecMulVec z z)
+    (by simpa only [star_trivial] using (posSemidef_vecMulVec_self_star z).smul hc)
   rwa [Matrix.mul_smul, Matrix.trace_smul, Matrix.trace_smul, smul_eq_mul, smul_eq_mul,
-    trace_mul_vecMulVec_eq, Matrix.trace_vecMulVec] at h1
+    Matrix.trace_mul_vecMulVec_self, Matrix.trace_vecMulVec] at h1
 
 private theorem isSymm_eq_of_quad_eq {ι : Type*} [Fintype ι]
     {A B : Matrix ι ι ℝ} (hA : A.IsSymm) (hB : B.IsSymm)
@@ -156,8 +154,8 @@ private theorem isSymm_eq_of_quad_eq {ι : Type*} [Fintype ι]
   have hBi : B j i = B i j := hB.apply i j
   linarith [hdiag i, hdiag j]
 
-/-- Uniqueness of the symmetric first-order operator `Θ` ([AnthropicLattices2026P04], Section 5,
-p. 20). -/
+/-- Step toward [AnthropicLattices2026P04], Section 5.2 (p. 20): uniqueness of the symmetric
+first-order operator `Θ` assuming `HasFirstOrderExpansion`. -/
 theorem HasFirstOrderExpansion.unique {ι : Type*} [Fintype ι] {B : Matrix ι ι ℝ → ℝ}
     {Θ Θ' : Matrix ι ι ℝ} {C₁ C₂ : ℝ}
     (h₁ : HasFirstOrderExpansion B Θ C₁) (h₂ : HasFirstOrderExpansion B Θ' C₂) :
@@ -200,7 +198,7 @@ theorem unitSum_comm {ι : Type*} [DecidableEq ι] (i j : ι) :
   · simp only [h, Ne.symm h, ↓reduceIte, add_comm]
 
 /-- Reconstruct a symmetric matrix from quadratic evaluations `ψ i j ≈ (unitSum i j)ᵀ Θ
-(unitSum i j)` ([AnthropicLattices2026P04], Algorithm 5.5 Step 3, p. 22). -/
+(unitSum i j)` (abstracting [AnthropicLattices2026P04], Algorithm 5.5 Step 3, p. 22). -/
 @[expose] noncomputable def symmEstimator {ι : Type*} [LinearOrder ι] (ψ : ι → ι → ℝ) :
     Matrix ι ι ℝ :=
   Matrix.of fun i j =>
@@ -271,7 +269,7 @@ theorem abs_entry_le_of_quad_unitSum {ι : Type*} [Fintype ι] [DecidableEq ι] 
 
 /-- Entrywise bound on a symmetric matrix from its upper-triangular quadratic evaluations on
 `unitSum i j` (`i ≤ j`). -/
-theorem abs_entry_le_of_quad_unitSum_of_le {ι : Type*} [Fintype ι] [LinearOrder ι]
+private theorem abs_entry_le_of_quad_unitSum_of_le {ι : Type*} [Fintype ι] [LinearOrder ι]
     {E : Matrix ι ι ℝ} (hE : E.IsSymm) {b : ℝ}
     (h : ∀ i j : ι, i ≤ j → |unitSum i j ⬝ᵥ (E *ᵥ unitSum i j)| ≤ b) (i j : ι) :
     |E i j| ≤ 3 / 2 * b :=
@@ -281,26 +279,10 @@ theorem abs_entry_le_of_quad_unitSum_of_le {ι : Type*} [Fintype ι] [LinearOrde
     · rw [unitSum_comm]
       exact h c a hca) i j
 
-/-- An entrywise bound `|E i j| ≤ b` on a finite real matrix implies Euclidean operator norm at
-most `|ι| * b` (via Schur's test `Matrix.opNorm_toEuclideanCLM_le_sqrt`). -/
-theorem opNorm_toEuclideanCLM_le_of_abs_entry {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {E : Matrix ι ι ℝ} {b : ℝ} (h : ∀ i j : ι, |E i j| ≤ b) :
-    ‖Matrix.toEuclideanCLM (𝕜 := ℝ) E‖ ≤ (Fintype.card ι : ℝ) * b := by
-  rcases isEmpty_or_nonempty ι with hEmpty | ⟨⟨i₀⟩⟩
-  · have hE0 : E = 0 := Subsingleton.elim _ _
-    simp [hE0]
-  · have hb : 0 ≤ b := (abs_nonneg (E i₀ i₀)).trans (h i₀ i₀)
-    have hfb : 0 ≤ (Fintype.card ι : ℝ) * b := by positivity
-    have hrow : ∀ x : ι, ∑ y : ι, |E x y| ≤ (Fintype.card ι : ℝ) * b := fun x =>
-      (Finset.sum_le_sum fun y _ => h x y).trans_eq (by simp)
-    have hcol : ∀ y : ι, ∑ x : ι, |E x y| ≤ (Fintype.card ι : ℝ) * b := fun y =>
-      (Finset.sum_le_sum fun x _ => h x y).trans_eq (by simp)
-    exact (Matrix.opNorm_toEuclideanCLM_le_sqrt E hfb hfb hrow hcol).trans_eq
-      (Real.sqrt_mul_self hfb)
-
-/-- Finite-difference symmetric-operator recovery ([AnthropicLattices2026P04], Proposition 5.6
-Step 1, pp. 22–23): from `2ε`-accurate estimates of `B 0` and `B (δ • unitSum i j (unitSum i j)ᵀ)`
-for `i ≤ j`, `symmEstimator` recovers `Θ` to Euclidean operator-norm error at most
+/-- Abstract finite-difference operator-recovery step toward [AnthropicLattices2026P04],
+Proposition 5.6 Step 1 (pp. 22–23; conditional on `HasFirstOrderExpansion`, leaving #16720 open):
+from `2ε`-accurate estimates of `B 0` and `B (δ • unitSum i j (unitSum i j)ᵀ)` for `i ≤ j`,
+`symmEstimator` recovers `Θ` to Euclidean operator-norm error at most
 `|ι| * (6 * C * δ + 6 * ε / δ)`. -/
 theorem HasFirstOrderExpansion.opNorm_symmEstimator_sub_le {ι : Type*} [Fintype ι] [LinearOrder ι]
     {B : Matrix ι ι ℝ → ℝ} {Θ : Matrix ι ι ℝ} {C δ ε b₀ : ℝ}
@@ -349,27 +331,6 @@ end FirstOrderRecovery
 
 section SpectralAndFlat
 
-private theorem isHermitian_of_isSymm {ι : Type*} {A : Matrix ι ι ℝ} (hA : A.IsSymm) :
-    A.IsHermitian := by
-  rwa [IsHermitian, conjTranspose_eq_transpose_of_trivial]
-
-/-- Quadratic-form bound for a real matrix from its Euclidean operator norm. -/
-theorem abs_quad_le_opNorm_mul_dotProduct {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (E : Matrix ι ι ℝ) (z : ι → ℝ) :
-    |z ⬝ᵥ (E *ᵥ z)| ≤ ‖Matrix.toEuclideanCLM (𝕜 := ℝ) E‖ * (z ⬝ᵥ z) := by
-  let u : EuclideanSpace ℝ ι := WithLp.toLp 2 z
-  have hnorm_sq : ‖u‖ ^ 2 = z ⬝ᵥ z := by
-    rw [EuclideanSpace.real_norm_sq_eq]
-    simp [u, dotProduct, sq]
-  have hinner : inner ℝ u (Matrix.toEuclideanCLM (𝕜 := ℝ) E u) = z ⬝ᵥ (E *ᵥ z) :=
-    Matrix.inner_toEuclideanCLM E u u
-  rw [← hinner, ← hnorm_sq]
-  calc |inner ℝ u (Matrix.toEuclideanCLM (𝕜 := ℝ) E u)|
-      ≤ ‖u‖ * ‖Matrix.toEuclideanCLM (𝕜 := ℝ) E u‖ := abs_real_inner_le_norm _ _
-    _ ≤ ‖u‖ * (‖Matrix.toEuclideanCLM (𝕜 := ℝ) E‖ * ‖u‖) :=
-        mul_le_mul_of_nonneg_left ((Matrix.toEuclideanCLM (𝕜 := ℝ) E).le_opNorm u) (norm_nonneg u)
-    _ = ‖Matrix.toEuclideanCLM (𝕜 := ℝ) E‖ * ‖u‖ ^ 2 := by ring
-
 /-- Entrywise bound to quadratic-form bound: if `|E i j| ≤ b` for all `i, j`, then
 `|z ⬝ᵥ (E *ᵥ z)| ≤ |ι| * b * (z ⬝ᵥ z)`. -/
 theorem abs_quad_le_of_abs_entry {ι : Type*} [Fintype ι]
@@ -380,8 +341,8 @@ theorem abs_quad_le_of_abs_entry {ι : Type*} [Fintype ι]
     (mul_le_mul_of_nonneg_right (opNorm_toEuclideanCLM_le_of_abs_entry h)
       (Finset.sum_nonneg fun _ _ => mul_self_nonneg _))
 
-/-- Lower definiteness transfer under Euclidean operator-norm perturbation
-([AnthropicLattices2026P04], Proposition 5.6(a), p. 22). -/
+/-- Step for [AnthropicLattices2026P04], Proposition 5.6(a) (p. 22): lower definiteness transfer
+under Euclidean operator-norm perturbation. -/
 theorem IsSymm.smul_one_le_of_opNorm_sub_le {ι : Type*} [Fintype ι] [DecidableEq ι]
     {Θhat Θ : Matrix ι ι ℝ} (hΘ : Θ.IsSymm) {τ η : ℝ}
     (herr : ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (Θhat - Θ)‖ ≤ η)
@@ -389,7 +350,8 @@ theorem IsSymm.smul_one_le_of_opNorm_sub_le {ι : Type*} [Fintype ι] [Decidable
     (τ - η) • (1 : Matrix ι ι ℝ) ≤ Θ := by
   rw [Matrix.le_iff] at hdef ⊢
   refine PosSemidef.of_dotProduct_mulVec_nonneg
-    ((isHermitian_of_isSymm hΘ).sub (isHermitian_one.smul (IsSelfAdjoint.all _))) fun z => ?_
+    ((Matrix.isHermitian_iff_isSymm.mpr hΘ).sub (isHermitian_one.smul (IsSelfAdjoint.all _)))
+    fun z => ?_
   have h1 := hdef.dotProduct_mulVec_nonneg z
   have h2 := (abs_le.mp (abs_quad_le_opNorm_mul_dotProduct (Θhat - Θ) z)).2
   have hnn : 0 ≤ z ⬝ᵥ z := Finset.sum_nonneg fun k _ => mul_self_nonneg _
@@ -399,79 +361,45 @@ theorem IsSymm.smul_one_le_of_opNorm_sub_le {ι : Type*} [Fintype ι] [Decidable
     smul_eq_mul] at h1 h3 ⊢
   linarith
 
-/-- Upper definiteness transfer under Euclidean operator-norm perturbation
-([AnthropicLattices2026P04], Proposition 5.6(a), p. 22). -/
+/-- Step for [AnthropicLattices2026P04], Proposition 5.6(a) (p. 22): upper definiteness transfer
+under Euclidean operator-norm perturbation. -/
 theorem IsSymm.le_neg_smul_one_of_opNorm_sub_le {ι : Type*} [Fintype ι] [DecidableEq ι]
     {Θhat Θ : Matrix ι ι ℝ} (hΘ : Θ.IsSymm) {τ η : ℝ}
     (herr : ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (Θhat - Θ)‖ ≤ η)
     (hdef : Θhat ≤ -(τ • (1 : Matrix ι ι ℝ))) :
     Θ ≤ -((τ - η) • (1 : Matrix ι ι ℝ)) := by
-  rw [Matrix.le_iff] at hdef ⊢
-  refine PosSemidef.of_dotProduct_mulVec_nonneg
-    ((isHermitian_one.smul (IsSelfAdjoint.all _)).neg.sub (isHermitian_of_isSymm hΘ)) fun z => ?_
-  have h1 := hdef.dotProduct_mulVec_nonneg z
-  have h2 := (abs_le.mp (abs_quad_le_opNorm_mul_dotProduct (Θhat - Θ) z)).1
-  have hnn : 0 ≤ z ⬝ᵥ z := Finset.sum_nonneg fun k _ => mul_self_nonneg _
-  have h3 : -(η * (z ⬝ᵥ z)) ≤ z ⬝ᵥ ((Θhat - Θ) *ᵥ z) :=
-    (neg_le_neg (mul_le_mul_of_nonneg_right herr hnn)).trans h2
-  simp only [star_trivial, sub_mulVec, neg_mulVec, smul_mulVec, one_mulVec, dotProduct_sub,
-    dotProduct_neg, dotProduct_smul, smul_eq_mul] at h1 h3 ⊢
-  linarith
+  have herr' : ‖Matrix.toEuclideanCLM (𝕜 := ℝ) ((-Θhat) - (-Θ))‖ ≤ η := by
+    have heq : (-Θhat) - (-Θ) = -(Θhat - Θ) := by abel
+    rwa [heq, map_neg, norm_neg]
+  have hdef' : τ • (1 : Matrix ι ι ℝ) ≤ -Θhat := by
+    rw [Matrix.le_iff] at hdef ⊢
+    rwa [show -(τ • (1 : Matrix ι ι ℝ)) - Θhat = -Θhat - τ • (1 : Matrix ι ι ℝ) by abel] at hdef
+  have hres := hΘ.neg.smul_one_le_of_opNorm_sub_le herr' hdef'
+  rw [Matrix.le_iff] at hres ⊢
+  rwa [show -Θ - (τ - η) • (1 : Matrix ι ι ℝ) = -((τ - η) • (1 : Matrix ι ι ℝ)) - Θ by abel]
+    at hres
 
-private theorem eigenvector_dotProduct {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {A : Matrix ι ι ℝ} (hA : A.IsHermitian) (i j : ι) :
-    ((hA.eigenvectorUnitary : Matrix ι ι ℝ) *ᵥ Pi.single i 1) ⬝ᵥ
-      ((hA.eigenvectorUnitary : Matrix ι ι ℝ) *ᵥ Pi.single j 1) =
-      if i = j then 1 else 0 := by
-  let U : Matrix ι ι ℝ := hA.eigenvectorUnitary
-  have hU : Uᴴ * U = 1 := Unitary.coe_star_mul_self hA.eigenvectorUnitary
-  calc (U *ᵥ Pi.single i 1) ⬝ᵥ (U *ᵥ Pi.single j 1)
-      = (Pi.single i 1 ᵥ* Uᵀ) ⬝ᵥ (U *ᵥ Pi.single j 1) := by rw [vecMul_transpose]
-    _ = Pi.single i 1 ⬝ᵥ ((Uᴴ * U) *ᵥ Pi.single j 1) := by
-          rw [← dotProduct_mulVec, mulVec_mulVec, ← conjTranspose_eq_transpose_of_trivial]
-    _ = if i = j then 1 else 0 := by
-          rw [hU, one_mulVec, single_dotProduct, Pi.single_apply, one_mul]
-
-private theorem mulVec_eigenvector {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {A : Matrix ι ι ℝ} (hA : A.IsHermitian) (i : ι) :
-    A *ᵥ ((hA.eigenvectorUnitary : Matrix ι ι ℝ) *ᵥ Pi.single i 1) =
-      hA.eigenvalues i • ((hA.eigenvectorUnitary : Matrix ι ι ℝ) *ᵥ Pi.single i 1) := by
-  let U : Matrix ι ι ℝ := hA.eigenvectorUnitary
-  have hU : Uᴴ * U = 1 := Unitary.coe_star_mul_self hA.eigenvectorUnitary
-  have hspec : A = U * diagonal hA.eigenvalues * Uᴴ := by
-    simpa [U, Unitary.conjStarAlgAut_apply, Function.comp_def, RCLike.ofReal_real_eq_id,
-      Matrix.star_eq_conjTranspose] using hA.spectral_theorem
-  calc A *ᵥ (U *ᵥ Pi.single i 1)
-      = U *ᵥ (diagonal hA.eigenvalues *ᵥ ((Uᴴ * U) *ᵥ Pi.single i 1)) := by
-          conv_lhs => rw [hspec]
-          simp only [Matrix.mul_assoc, mulVec_mulVec]
-    _ = U *ᵥ (hA.eigenvalues i • Pi.single i 1) := by
-          rw [hU, one_mulVec]
-          congr 1
-          ext j
-          by_cases hji : j = i
-          · subst hji
-            simp [mulVec_diagonal]
-          · simp [mulVec_diagonal, hji]
-    _ = hA.eigenvalues i • (U *ᵥ Pi.single i 1) := mulVec_smul ..
-
-/-- Existence of a flat direction when a symmetric matrix is neither `τ`-positive-definite nor
-`τ`-negative-definite ([AnthropicLattices2026P04], Algorithm 5.5 Step 4, p. 22): either an
-eigenvalue lies in `[-τ, τ]` (take its eigenvector) or eigenvalues of both signs exist (take a
-linear combination whose Rayleigh quotient vanishes). -/
+/-- Step for [AnthropicLattices2026P04], Algorithm 5.5 Step 4 (p. 22): existence of a flat
+direction when a symmetric matrix is neither `τ`-positive-definite nor `τ`-negative-definite
+(either an eigenvalue lies in `[-τ, τ]` or eigenvalues of both signs exist, giving a linear
+combination whose Rayleigh quotient vanishes). -/
 theorem IsSymm.exists_flat_direction_of_not_definite {ι : Type*} [Fintype ι] [DecidableEq ι]
     {A : Matrix ι ι ℝ} (hA : A.IsSymm) {τ : ℝ} (hτ : 0 ≤ τ)
     (hnot : ¬(τ • (1 : Matrix ι ι ℝ) ≤ A ∨ A ≤ -(τ • (1 : Matrix ι ι ℝ)))) :
     ∃ z : ι → ℝ, z ≠ 0 ∧ |z ⬝ᵥ (A *ᵥ z)| ≤ τ * (z ⬝ᵥ z) := by
-  have hH : A.IsHermitian := isHermitian_of_isSymm hA
-  let v (i : ι) : ι → ℝ := (hH.eigenvectorUnitary : Matrix ι ι ℝ) *ᵥ Pi.single i 1
+  have hH : A.IsHermitian := Matrix.isHermitian_iff_isSymm.mpr hA
+  let v (i : ι) : ι → ℝ := (hH.eigenvectorBasis i).ofLp
+  have hv_orth (p q : ι) : v p ⬝ᵥ v q = if p = q then 1 else 0 := by
+    have h := orthonormal_iff_ite.mp hH.eigenvectorBasis.orthonormal p q
+    simpa only [v, EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct_comm] using h
+  have hmul (p : ι) : A *ᵥ v p = hH.eigenvalues p • v p := hH.mulVec_eigenvectorBasis p
   by_cases hmid : ∃ i : ι, |hH.eigenvalues i| ≤ τ
   · obtain ⟨i, hi⟩ := hmid
     refine ⟨v i, ?_, ?_⟩
     · intro hz
-      have := eigenvector_dotProduct hH i i
-      simp [v, hz] at this
-    · rw [mulVec_eigenvector hH i, dotProduct_smul, smul_eq_mul, eigenvector_dotProduct hH i i]
+      have := hv_orth i i
+      simp [hz] at this
+    · rw [hmul i, dotProduct_smul, smul_eq_mul, hv_orth i i]
       simpa using hi
   · push Not at hmid
     have hnot_lo : ¬(∀ i : ι, τ ≤ hH.eigenvalues i) := fun hall =>
@@ -496,12 +424,12 @@ theorem IsSymm.exists_flat_direction_of_not_definite {ι : Type*} [Fintype ι] [
     have ha_sq : a ^ 2 = -hH.eigenvalues j := Real.sq_sqrt (by linarith)
     have hb_sq : b ^ 2 = hH.eigenvalues i := Real.sq_sqrt (by linarith)
     have hzz : z ⬝ᵥ z = -hH.eigenvalues j + hH.eigenvalues i := by
-      simp only [z, v, add_dotProduct, dotProduct_add, smul_dotProduct, dotProduct_smul,
-        smul_eq_mul, eigenvector_dotProduct hH, hij, hij.symm, ↓reduceIte]
+      simp only [z, add_dotProduct, dotProduct_add, smul_dotProduct, dotProduct_smul,
+        smul_eq_mul, hv_orth, hij, hij.symm, ↓reduceIte]
       nlinarith [ha_sq, hb_sq]
     have hquad : z ⬝ᵥ (A *ᵥ z) = 0 := by
-      simp only [z, v, mulVec_add, mulVec_smul, mulVec_eigenvector hH, add_dotProduct,
-        dotProduct_add, smul_dotProduct, dotProduct_smul, smul_eq_mul, eigenvector_dotProduct hH,
+      simp only [z, mulVec_add, mulVec_smul, hmul, add_dotProduct,
+        dotProduct_add, smul_dotProduct, dotProduct_smul, smul_eq_mul, hv_orth,
         hij, hij.symm, ↓reduceIte]
       nlinarith [ha_sq, hb_sq]
     refine ⟨z, ?_, ?_⟩
@@ -511,10 +439,9 @@ theorem IsSymm.exists_flat_direction_of_not_definite {ι : Type*} [Fintype ι] [
     · rw [hquad, abs_zero]
       exact mul_nonneg hτ (by linarith)
 
-/-- Per-step function drift under a flat-direction rank-one noise addition
-([AnthropicLattices2026P04], Proposition 5.6 Step 1, p. 23): if `‖Θ̂ - Θ‖ ≤ η`,
-`|zᵀ Θ̂ z| ≤ α ‖z‖²`, and `0 ≤ c ‖z‖² ≤ ω`, then
-`|B (c z zᵀ) - B 0| ≤ (α + η) ω + C ω²`. -/
+/-- Abstract drift step toward [AnthropicLattices2026P04], Proposition 5.6 Step 1 (p. 23;
+conditional on `HasFirstOrderExpansion`): if `‖Θ̂ - Θ‖ ≤ η`, `|zᵀ Θ̂ z| ≤ α ‖z‖²`, and
+`0 ≤ c ‖z‖² ≤ ω`, then `|B (c z zᵀ) - B 0| ≤ (α + η) ω + C ω²`. -/
 theorem HasFirstOrderExpansion.abs_noiseStep_sub_le {ι : Type*} [Fintype ι] [DecidableEq ι]
     {B : Matrix ι ι ℝ → ℝ} {Θ Θhat : Matrix ι ι ℝ}
     {C α η c ω : ℝ} (hB : HasFirstOrderExpansion B Θ C) (hC : 0 ≤ C)
@@ -548,10 +475,10 @@ end SpectralAndFlat
 
 section DeterminantPotential
 
-/-- Conjugated matrix determinant lemma ([AnthropicLattices2026P04], Proposition 5.6 Step 3,
-p. 23): `det(N + Φ (c z zᵀ) Φᵀ) = det(N) (1 + c zᵀ Φᵀ N⁻¹ Φ z)`. -/
-theorem det_add_rankOne_conj {ι : Type*} [Fintype ι] [DecidableEq ι] {N : Matrix ι ι ℝ}
-    (hN : IsUnit N.det) (Φ : Matrix ι ι ℝ) (c : ℝ) (z : ι → ℝ) :
+/-- Conjugated matrix determinant lemma (used in [AnthropicLattices2026P04], Proposition 5.6
+Step 3, p. 23): `det(N + Φ (c z zᵀ) Φᵀ) = det(N) (1 + c zᵀ Φᵀ N⁻¹ Φ z)`. -/
+theorem det_add_rankOne_conj {ι R : Type*} [Fintype ι] [DecidableEq ι] [CommRing R]
+    {N : Matrix ι ι R} (hN : IsUnit N.det) (Φ : Matrix ι ι R) (c : R) (z : ι → R) :
     (N + Φ * (c • vecMulVec z z) * Φᵀ).det =
       N.det * (1 + c * (z ⬝ᵥ ((Φᵀ * N⁻¹ * Φ) *ᵥ z))) := by
   have hconj : Φ * (c • vecMulVec z z) * Φᵀ = c • vecMulVec (Φ *ᵥ z) (Φ *ᵥ z) := by
@@ -564,27 +491,8 @@ theorem det_add_rankOne_conj {ι : Type*} [Fintype ι] [DecidableEq ι] {N : Mat
     _ = z ⬝ᵥ (Φᵀ *ᵥ (N⁻¹ *ᵥ (Φ *ᵥ z))) := (dotProduct_mulVec z Φᵀ _).symm
     _ = z ⬝ᵥ ((Φᵀ * N⁻¹ * Φ) *ᵥ z) := by rw [mulVec_mulVec, mulVec_mulVec, Matrix.mul_assoc]
 
-/-- Loewner monotonicity of `log det` on real positive-definite matrices
-([AnthropicLattices2026P04], Proposition 5.6 Step 3, p. 23: no PSD update decreases `log det`). -/
-theorem PosDef.log_det_le_of_le {ι : Type*} [Fintype ι] [DecidableEq ι] {A B : Matrix ι ι ℝ}
-    (hA : A.PosDef) (hAB : A ≤ B) : Real.log A.det ≤ Real.log B.det := by
-  have hBA : (B - A).PosSemidef := Matrix.le_iff.mp hAB
-  have hB : B.PosDef := by
-    have hEq : B = A + (B - A) := (add_sub_cancel A B).symm
-    rw [hEq]
-    exact hA.add_posSemidef hBA
-  have hrel := hB.log_det_sub_log_det_le_trace hA
-  have htr_nonneg : 0 ≤ (B⁻¹ * (B - A)).trace := hB.inv.posSemidef.trace_mul_nonneg hBA
-  have htr : (B⁻¹ * A).trace ≤ Fintype.card ι := by
-    have h1 : (B⁻¹ * B).trace = Fintype.card ι := by
-      rw [nonsing_inv_mul B hB.det_pos.ne'.isUnit, Matrix.trace_one]
-    have h2 : (B⁻¹ * (B - A)).trace = (B⁻¹ * B).trace - (B⁻¹ * A).trace := by
-      rw [Matrix.mul_sub, Matrix.trace_sub]
-    linarith
-  linarith
-
-/-- Adding any conjugated positive-semidefinite noise matrix `Φ Δ Φᵀ` never decreases `log det N`
-([AnthropicLattices2026P04], Proposition 5.6 Step 3, p. 23). -/
+/-- Step for [AnthropicLattices2026P04], Proposition 5.6 Step 3 (p. 23): adding any conjugated
+positive-semidefinite noise matrix `Φ Δ Φᵀ` never decreases `log det N`. -/
 theorem PosDef.log_det_add_posSemidef_ge {ι : Type*} [Fintype ι] [DecidableEq ι]
     {N Δ : Matrix ι ι ℝ} (hN : N.PosDef) (Φ : Matrix ι ι ℝ) (hΔ : Δ.PosSemidef) :
     Real.log N.det ≤ Real.log (N + Φ * Δ * Φᵀ).det := by
@@ -592,64 +500,52 @@ theorem PosDef.log_det_add_posSemidef_ge {ι : Type*} [Fintype ι] [DecidableEq 
   rw [Matrix.le_iff, add_sub_cancel_left]
   simpa only [conjTranspose_eq_transpose_of_trivial] using hΔ.mul_mul_conjTranspose_same Φ
 
-/-- Logarithmic determinant gain from a rank-one noise addition `N + Φ (c z zᵀ) Φᵀ` under an
-approximate square-root lower bound `α • 1 ≤ Φᵀ N⁻¹ Φ` and scale `ω / 2 ≤ c ‖z‖²`
-([AnthropicLattices2026P04], Proposition 5.6 Step 3, p. 23). -/
+/-- Step for [AnthropicLattices2026P04], Proposition 5.6 Step 3 (p. 23): logarithmic determinant
+gain from a rank-one noise addition `N + Φ (c z zᵀ) Φᵀ` under an approximate square-root lower
+bound `α • 1 ≤ Φᵀ N⁻¹ Φ` and scale `ω / 2 ≤ c ‖z‖²`. -/
 theorem PosDef.log_det_rankOne_gain {ι : Type*} [Fintype ι] [DecidableEq ι]
     {N Φ : Matrix ι ι ℝ} (hN : N.PosDef) {α : ℝ} (hα : 0 ≤ α)
-    (hΦ : α • (1 : Matrix ι ι ℝ) ≤ Φᵀ * N⁻¹ * Φ) {c ω : ℝ} (hc : 0 ≤ c) (hω : 0 ≤ ω)
+    (hΦ : α • (1 : Matrix ι ι ℝ) ≤ Φᵀ * N⁻¹ * Φ) {c ω : ℝ} (hω : 0 ≤ ω)
     {z : ι → ℝ} (hz : ω / 2 ≤ c * (z ⬝ᵥ z)) :
     Real.log N.det + Real.log (1 + α * ω / 2) ≤
       Real.log (N + Φ * (c • vecMulVec z z) * Φᵀ).det := by
-  have hq : α * (z ⬝ᵥ z) ≤ z ⬝ᵥ ((Φᵀ * N⁻¹ * Φ) *ᵥ z) := by
-    have hpsd := (Matrix.le_iff.mp hΦ).dotProduct_mulVec_nonneg z
-    simp only [star_trivial, sub_mulVec, smul_mulVec, one_mulVec, dotProduct_sub, dotProduct_smul,
-      smul_eq_mul] at hpsd
-    linarith
-  have hgain : α * ω / 2 ≤ c * (z ⬝ᵥ ((Φᵀ * N⁻¹ * Φ) *ᵥ z)) := by
-    calc α * ω / 2 = α * (ω / 2) := by ring
-      _ ≤ α * (c * (z ⬝ᵥ z)) := mul_le_mul_of_nonneg_left hz hα
-      _ = c * (α * (z ⬝ᵥ z)) := by ring
-      _ ≤ c * (z ⬝ᵥ ((Φᵀ * N⁻¹ * Φ) *ᵥ z)) := mul_le_mul_of_nonneg_left hq hc
-  rw [det_add_rankOne_conj hN.det_pos.ne'.isUnit,
-    Real.log_mul hN.det_pos.ne' (by linarith [mul_nonneg hα hω])]
-  gcongr
+  have hzz : 0 ≤ z ⬝ᵥ z := Finset.sum_nonneg fun _ _ => mul_self_nonneg _
+  rcases hzz.eq_or_lt with hzz0 | hzz_pos
+  · have hz0 : z = 0 := dotProduct_self_eq_zero.mp hzz0.symm
+    rw [← hzz0, mul_zero] at hz
+    have hω0 : ω = 0 := by linarith
+    subst hz0; subst hω0
+    simp
+  · have hc : 0 ≤ c := nonneg_of_mul_nonneg_left (by linarith) hzz_pos
+    have hq : α * (z ⬝ᵥ z) ≤ z ⬝ᵥ ((Φᵀ * N⁻¹ * Φ) *ᵥ z) := by
+      have hpsd := (Matrix.le_iff.mp hΦ).dotProduct_mulVec_nonneg z
+      simp only [star_trivial, sub_mulVec, smul_mulVec, one_mulVec, dotProduct_sub, dotProduct_smul,
+        smul_eq_mul] at hpsd
+      linarith
+    have hgain : α * ω / 2 ≤ c * (z ⬝ᵥ ((Φᵀ * N⁻¹ * Φ) *ᵥ z)) := by
+      calc α * ω / 2 = α * (ω / 2) := by ring
+        _ ≤ α * (c * (z ⬝ᵥ z)) := mul_le_mul_of_nonneg_left hz hα
+        _ = c * (α * (z ⬝ᵥ z)) := by ring
+        _ ≤ c * (z ⬝ᵥ ((Φᵀ * N⁻¹ * Φ) *ᵥ z)) := mul_le_mul_of_nonneg_left hq hc
+    rw [det_add_rankOne_conj hN.det_pos.ne'.isUnit,
+      Real.log_mul hN.det_pos.ne' (by linarith [mul_nonneg hα hω])]
+    gcongr
 
-/-- Concrete Paper 4 Step 3 linear gain (`0.4 * ω`): when `0.99 • 1 ≤ Φᵀ N⁻¹ Φ`, `0 ≤ ω ≤ 1 / 10`,
-and `ω / 2 ≤ c ‖z‖²`, a single rank-one noise addition increases `log det N` by at least `0.4 * ω`
-([AnthropicLattices2026P04], Proposition 5.6 Step 3, p. 23). -/
+/-- Step for [AnthropicLattices2026P04], Proposition 5.6 Step 3 (p. 23): when
+`0.99 • 1 ≤ Φᵀ N⁻¹ Φ`, `0 ≤ ω ≤ 1 / 10`, and `ω / 2 ≤ c ‖z‖²`, a single rank-one noise addition
+increases `log det N` by at least `0.4 * ω`. -/
 theorem PosDef.log_det_rankOne_gain_linear {ι : Type*} [Fintype ι] [DecidableEq ι]
     {N Φ : Matrix ι ι ℝ} (hN : N.PosDef)
-    (hΦ : (0.99 : ℝ) • (1 : Matrix ι ι ℝ) ≤ Φᵀ * N⁻¹ * Φ) {c ω : ℝ} (hc : 0 ≤ c)
+    (hΦ : (0.99 : ℝ) • (1 : Matrix ι ι ℝ) ≤ Φᵀ * N⁻¹ * Φ) {c ω : ℝ}
     (hω0 : 0 ≤ ω) (hω1 : ω ≤ 1 / 10) {z : ι → ℝ} (hz : ω / 2 ≤ c * (z ⬝ᵥ z)) :
     Real.log N.det + 0.4 * ω ≤ Real.log (N + Φ * (c • vecMulVec z z) * Φᵀ).det := by
-  have hlog := hN.log_det_rankOne_gain (α := 0.99) (by norm_num) hΦ hc hω0 hz
+  have hlog := hN.log_det_rankOne_gain (α := 0.99) (by norm_num) hΦ hω0 hz
   have hpos : 0 < 1 + (0.99 : ℝ) * ω / 2 := by linarith
   have hinv : (1 + (0.99 : ℝ) * ω / 2)⁻¹ ≤ 1 - 0.4 * ω := by
     rw [inv_le_iff_one_le_mul₀ hpos]
     nlinarith
   have hlin : 0.4 * ω ≤ Real.log (1 + (0.99 : ℝ) * ω / 2) := by
     linarith [Real.one_sub_inv_le_log_of_pos hpos]
-  linarith
-
-/-- Potential telescoping bound on the number of noise-addition steps inside a fixed-sublattice
-epoch ([AnthropicLattices2026P04], Proposition 5.6 Step 3, p. 23): if a sequence `φ 0, …, φ T`
-satisfies `L ≤ φ 0`, `φ T ≤ U`, every step is monotone (`φ t ≤ φ (t + 1)`), and each step in a
-set `S ⊆ Finset.range T` gains at least `g`, then `S.card * g ≤ U - L`. -/
-theorem noiseAdditions_count_le {T : ℕ} (φ : ℕ → ℝ) (S : Finset ℕ) (hS : S ⊆ Finset.range T)
-    {L U g : ℝ} (hL : L ≤ φ 0) (hU : φ T ≤ U)
-    (hmono : ∀ t < T, φ t ≤ φ (t + 1))
-    (hgain : ∀ t ∈ S, φ t + g ≤ φ (t + 1)) :
-    (S.card : ℝ) * g ≤ U - L := by
-  have htele : φ T - φ 0 = ∑ t ∈ Finset.range T, (φ (t + 1) - φ t) :=
-    (Finset.sum_range_sub φ T).symm
-  have hstep : ∑ t ∈ S, g ≤ ∑ t ∈ Finset.range T, (φ (t + 1) - φ t) := by
-    calc ∑ t ∈ S, g ≤ ∑ t ∈ S, (φ (t + 1) - φ t) :=
-          Finset.sum_le_sum fun t ht => by linarith [hgain t ht]
-      _ ≤ ∑ t ∈ Finset.range T, (φ (t + 1) - φ t) :=
-          Finset.sum_le_sum_of_subset_of_nonneg hS fun t ht _ =>
-            sub_nonneg.mpr (hmono t (Finset.mem_range.mp ht))
-  rw [Finset.sum_const, nsmul_eq_mul] at hstep
   linarith
 
 end DeterminantPotential
@@ -701,7 +597,7 @@ private example :
     refine ⟨hA, hz, ?_, ?_⟩
     · rw [hquad, hzz]
       norm_num
-    · exact PosDef.one.log_det_rankOne_gain_linear hΦ (by norm_num) (by norm_num) (by norm_num)
+    · exact PosDef.one.log_det_rankOne_gain_linear hΦ (by norm_num) (by norm_num)
         (by
           rw [hzz]
           norm_num)
@@ -711,3 +607,27 @@ private example :
       norm_num [symmEstimator, unitSum, dotProduct, mulVec, Fin.sum_univ_two, Pi.single_apply]
 
 end Matrix
+
+namespace Cslib.NoiseAdjustment
+
+/-- Step for [AnthropicLattices2026P04], Proposition 5.6 Step 3 (p. 23): potential telescoping
+bound on the number of noise-addition steps inside a fixed-sublattice epoch. If a sequence
+`φ 0, …, φ T` satisfies `L ≤ φ 0`, `φ T ≤ U`, every step is monotone (`φ t ≤ φ (t + 1)`), and
+each step in a set `S ⊆ Finset.range T` gains at least `g`, then `S.card * g ≤ U - L`. -/
+theorem noiseAdditions_count_le {T : ℕ} (φ : ℕ → ℝ) (S : Finset ℕ) (hS : S ⊆ Finset.range T)
+    {L U g : ℝ} (hL : L ≤ φ 0) (hU : φ T ≤ U)
+    (hmono : ∀ t < T, φ t ≤ φ (t + 1))
+    (hgain : ∀ t ∈ S, φ t + g ≤ φ (t + 1)) :
+    (S.card : ℝ) * g ≤ U - L := by
+  have htele : φ T - φ 0 = ∑ t ∈ Finset.range T, (φ (t + 1) - φ t) :=
+    (Finset.sum_range_sub φ T).symm
+  have hstep : ∑ t ∈ S, g ≤ ∑ t ∈ Finset.range T, (φ (t + 1) - φ t) := by
+    calc ∑ t ∈ S, g ≤ ∑ t ∈ S, (φ (t + 1) - φ t) :=
+          Finset.sum_le_sum fun t ht => by linarith [hgain t ht]
+      _ ≤ ∑ t ∈ Finset.range T, (φ (t + 1) - φ t) :=
+          Finset.sum_le_sum_of_subset_of_nonneg hS fun t ht _ =>
+            sub_nonneg.mpr (hmono t (Finset.mem_range.mp ht))
+  rw [Finset.sum_const, nsmul_eq_mul] at hstep
+  linarith
+
+end Cslib.NoiseAdjustment
