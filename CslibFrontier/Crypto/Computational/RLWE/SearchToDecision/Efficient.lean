@@ -711,6 +711,7 @@ private theorem pmf_pi_curry {ι₁ ι₂ α : Type*} [Fintype ι₁] [Fintype �
     · exact absurd h hne
     · rfl
 
+/-- Count of `true` outcomes across `N` independent Boolean trial outputs. -/
 def rlweTrueCount {N : ℕ} (x : Fin N → Bool) : ℕ :=
   (Finset.univ.filter fun t => x t = true).card
 

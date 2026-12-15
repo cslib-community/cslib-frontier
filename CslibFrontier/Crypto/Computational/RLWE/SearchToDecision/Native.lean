@@ -90,7 +90,7 @@ theorem computableInPolyTime_decodeRLWEBatchResidues {α : Type} {enc : α ↪ L
 def scalarMulResidues (q c : ℕ) (a : List ℕ) : List ℕ :=
   a.map fun x => c * x % q
 
-theorem scalarMulResidues_polyResidues {d q : ℕ} [NeZero q] (c : ZMod q) (a : Fin d → ZMod q) :
+theorem scalarMulResidues_polyResidues {d q : ℕ} (c : ZMod q) (a : Fin d → ZMod q) :
     scalarMulResidues q c.val (polyResidues a) = polyResidues (c • a) := by
   apply List.ext_getElem (by simp [scalarMulResidues, polyResidues]) fun i hi _ => ?_
   simp [scalarMulResidues, polyResidues, ZMod.val_mul]
@@ -557,6 +557,7 @@ theorem computableInPolyTime_maxCountGuess {α : Type} {enc : α ↪ List Bool}
   unfold maxCountGuess
   realize_ppt
 
+/-- Boolean equality between natural numbers used as a unary-to-binary helper. -/
 def eqUnaryNat (j n : ℕ) : Bool := j == n
 
 @[fun_prop]
