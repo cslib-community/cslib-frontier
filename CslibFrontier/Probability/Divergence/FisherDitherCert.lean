@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.Divergence.FisherBrown
+public import CslibFrontier.Probability.Divergence.FisherHellinger
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpNegSqTable
 import CslibFrontier.Foundations.Probability.Gaussian.Real
+import CslibFrontier.Probability.Divergence.FisherBrown
 import CslibFrontier.Probability.Divergence.FisherMixture
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Data.List.GetD
@@ -39,8 +41,8 @@ check sums `⌊(A Q - B²) 2 ^ q / F⌋` over consecutive cells and compares
 `1 / v - c_lo h³ S / (W 2 ^ (p + q) v²)` with `J_cert`, for a rational `c_lo ≤ 1 / √(2π v)`
 (through `π < 3.1416`).
 
-The trace bound `√(N a² J_cert) / 2` for `N` samples follows from the Fisher-information bound of
-`Probability/Divergence/FisherHellinger`
+The trace bound `√(N a² J_cert) / 2` for `N` samples follows from the trace bound of
+`Probability/Divergence/FisherMixture` for a dithered floor of known Fisher information
 (`Cslib.Probability.DitherFisherCert.abs_measureReal_withDensity_prod_sub_le`).
 
 The method is ours. The cell bounds and the use of Brown's identity are explained in issue #10769.
@@ -54,6 +56,10 @@ The method is ours. The cell bounds and the use of Brown's identity are explaine
 
 ## Main results
 
+* `Cslib.Probability.DitherFisherCert.weight_def`, `Cslib.Probability.DitherFisherCert.offset_def`,
+  `Cslib.Probability.DitherFisherCert.weight_nonneg`,
+  `Cslib.Probability.DitherFisherCert.sum_weight`: the dither law, for clients that compose the
+  bound with other results on dithered floors.
 * `Cslib.Probability.DitherFisherCert.fisherInformation_le`: `J (f) ≤ J_cert`.
 * `Cslib.Probability.DitherFisherCert.abs_measureReal_withDensity_prod_sub_le`: every test on
   `N` dithered samples whose means differ by at most `|a|` has advantage at most
@@ -158,16 +164,20 @@ noncomputable def weight (t : Fin C.levels.length) : ℝ := (C.levels[t].2 : ℝ
 /-- The offset `kₜ h` of level `t`. -/
 noncomputable def offset (t : Fin C.levels.length) : ℝ := (C.levels[t].1 : ℝ) * C.h
 
-/-! ### Bookkeeping -/
+/-- The weight of level `t` unfolds to `aₜ / W`. -/
+theorem weight_def (t : Fin C.levels.length) :
+    C.weight t = (C.levels[t].2 : ℝ) / C.weightSum := by
+  rw [weight]
 
-/-- A sum over the positions of a list is the sum of the mapped list. -/
-private theorem sum_fin_eq_sum_map {α M : Type*} [AddCommMonoid M] (f : α → M) :
-    ∀ l : List α, ∑ t : Fin l.length, f l[t] = (l.map f).sum
-  | [] => by simp
-  | a :: l => by
-    change ∑ t : Fin (l.length + 1), f (a :: l)[t] = _
-    rw [Fin.sum_univ_succ, List.map_cons, List.sum_cons, ← sum_fin_eq_sum_map f l]
-    simp
+/-- The offset of level `t` unfolds to `kₜ h`. -/
+theorem offset_def (t : Fin C.levels.length) : C.offset t = (C.levels[t].1 : ℝ) * C.h := by
+  rw [offset]
+
+/-- The weights are nonnegative. -/
+theorem weight_nonneg (t : Fin C.levels.length) : 0 ≤ C.weight t :=
+  div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)
+
+/-! ### Bookkeeping -/
 
 /-- `sums` computes the four list sums. -/
 private theorem sums_eq (i : ℕ) : ∀ l : List (ℕ × ℕ), C.sums i l =
@@ -200,15 +210,14 @@ private theorem gaussianPDFReal_mem_cell {v : ℝ≥0} (hv : 0 < (v : ℝ)) {h :
       (x - k * h) ^ 2 ≤ ((far i k : ℝ) * h) ^ 2 := by
     unfold far near
     split_ifs with hk
-    · have hk' : (k : ℝ) ≤ i := by exact_mod_cast hk
-      push_cast [Nat.cast_sub hk, Nat.cast_sub (show k ≤ i + 1 by omega)]
-      have h1 : 0 ≤ ((i : ℝ) - k) * h := mul_nonneg (by linarith) hh.le
+    · push_cast [Nat.cast_sub hk, Nat.cast_sub (show k ≤ i + 1 by omega)]
+      have h1 : 0 ≤ ((i : ℝ) - k) * h := mul_nonneg (by cast_linarith [hk]) hh.le
       have h2 : ((i : ℝ) - k) * h ≤ x - k * h := by nlinarith
       have h3 : x - k * h ≤ ((i : ℝ) + 1 - k) * h := by nlinarith
       exact ⟨pow_le_pow_left₀ h1 h2 2, pow_le_pow_left₀ (h1.trans h2) h3 2⟩
-    · have hk' : (i : ℝ) + 1 ≤ k := by exact_mod_cast (by omega : i + 1 ≤ k)
-      push_cast [Nat.cast_sub (show i ≤ k by omega), Nat.cast_sub (show 1 ≤ k - i by omega)]
-      have h1 : 0 ≤ ((k : ℝ) - i - 1) * h := mul_nonneg (by linarith) hh.le
+    · push_cast [Nat.cast_sub (show i ≤ k by omega), Nat.cast_sub (show 1 ≤ k - i by omega)]
+      have h1 : 0 ≤ ((k : ℝ) - i - 1) * h :=
+        mul_nonneg (by cast_linarith [(by omega : i + 1 ≤ k)]) hh.le
       have h2 : ((k : ℝ) - i - 1) * h ≤ k * h - x := by nlinarith
       have h3 : k * h - x ≤ ((k : ℝ) - i) * h := by nlinarith
       have e : (x - k * h) ^ 2 = (k * h - x) ^ 2 := by ring
@@ -246,17 +255,23 @@ private theorem check_spec (hC : C.check = true) :
 /-- A list sum of natural numbers, cast to `ℝ`, is the sum over the positions of the list. -/
 private theorem cast_sum_map (g : ℕ × ℕ → ℕ) (l : List (ℕ × ℕ)) :
     (((l.map g).sum : ℕ) : ℝ) = ∑ t : Fin l.length, (g l[t] : ℝ) := by
-  rw [sum_fin_eq_sum_map (fun e => (g e : ℝ)), Nat.cast_list_sum, List.map_map]
+  rw [Nat.cast_list_sum, List.map_map, ← Fin.sum_univ_fun_getElem]
   rfl
 
-/-- The weights are nonnegative. -/
-private theorem weight_nonneg (t : Fin C.levels.length) : 0 ≤ C.weight t :=
-  div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)
-
-/-- The weights sum to `1`. -/
-private theorem sum_weight (hW : 0 < C.weightSum) : ∑ t, C.weight t = 1 := by
+/-- If the check passes, the weights sum to `1`. -/
+theorem sum_weight (hC : C.check = true) : ∑ t, C.weight t = 1 := by
   simp only [weight, ← Finset.sum_div]
-  rw [← cast_sum_map Prod.snd, ← weightSum, div_self (by exact_mod_cast hW.ne')]
+  rw [← cast_sum_map Prod.snd, ← weightSum,
+    div_self (by exact_mod_cast (check_spec hC).2.2.1.ne')]
+
+/-- If the check passes, the variance and the grid step are positive. -/
+private theorem pos_of_check (hC : C.check = true) {v : ℝ≥0} (hv : (v : ℝ) = C.v) :
+    (0 : ℝ) < v ∧ v ≠ 0 ∧ (0 : ℝ) < C.h := by
+  obtain ⟨hv0, hh0, -⟩ := check_spec hC
+  have hvr : (0 : ℝ) < v := by
+    rw [hv]
+    exact_mod_cast hv0
+  exact ⟨hvr, fun h => by simp [h] at hvr, by exact_mod_cast hh0⟩
 
 /-- `y = h² / (2 v)` in `ℝ`. -/
 private theorem y_cast : ((C.y : ℚ) : ℝ) = (C.h : ℝ) ^ 2 / (2 * (C.v : ℝ)) := by
@@ -312,15 +327,35 @@ private theorem cellValue_le_div (i : ℕ) :
     push_cast
     ring
   have hCSn : B * B ≤ A * Q := by
-    have : ((B * B : ℕ) : ℝ) ≤ ((A * Q : ℕ) : ℝ) := by push_cast; nlinarith
+    have : ((B * B : ℕ) : ℝ) ≤ ((A * Q : ℕ) : ℝ) := by
+      push_cast
+      nlinarith
     exact_mod_cast this
   have e : C.cellValue i = (A * Q - B * B) * 2 ^ C.precision / F := by
-    simp only [cellValue, sums_eq]; rfl
+    simp only [cellValue, sums_eq]
+    rfl
   rw [e]
   refine Nat.cast_div_le.trans (le_of_eq ?_)
   push_cast [Nat.cast_sub hCSn]
   ring
 
+/-- The weighted sums of `Cslib.Probability.le_ditherResidual` for the table values of cell `i`,
+scaled by `2 ^ p`, are the list sums of the check divided by `W 2 ^ p`. -/
+private theorem sum_weight_mul_table (i : ℕ) (hW : (0 : ℝ) < C.weightSum) :
+    ∑ t, C.weight t * (C.low i C.levels[t].1 / 2 ^ C.scale : ℝ) =
+        ((C.levels.map fun e => e.2 * C.low i e.1).sum : ℕ) *
+          (1 / (C.weightSum * 2 ^ C.scale)) ∧
+      ∑ t, C.weight t * (C.low i C.levels[t].1 / 2 ^ C.scale : ℝ) * C.offset t =
+        ((C.levels.map fun e => e.2 * C.low i e.1 * e.1).sum : ℕ) *
+          (C.h / (C.weightSum * 2 ^ C.scale)) ∧
+      ∑ t, C.weight t * (C.low i C.levels[t].1 / 2 ^ C.scale : ℝ) * C.offset t ^ 2 =
+        ((C.levels.map fun e => e.2 * C.low i e.1 * e.1 * e.1).sum : ℕ) *
+          (C.h ^ 2 / (C.weightSum * 2 ^ C.scale)) ∧
+      ∑ t, C.weight t * (C.high i C.levels[t].1 / 2 ^ C.scale : ℝ) =
+        ((C.levels.map fun e => e.2 * C.high i e.1).sum : ℕ) *
+          (1 / (C.weightSum * 2 ^ C.scale)) := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> refine cast_sum_map_mul _ _ _ fun t => ?_ <;>
+    simp only [weight, offset] <;> push_cast <;> field_simp
 
 /-- **One cell.** On `[i h, (i + 1) h]`, the MMSE density is at least
 `h² ⌊(A Q - B²) 2 ^ q / F⌋ / (W 2 ^ p 2 ^ q)` times the Gaussian peak. -/
@@ -329,50 +364,38 @@ private theorem cellValue_le (hC : C.check = true) {v : ℝ≥0} (hv : (v : ℝ)
     (√(2 * π * v))⁻¹ * (C.h : ℝ) ^ 2 * C.cellValue i /
         (C.weightSum * 2 ^ C.scale * 2 ^ C.precision) ≤
       ditherResidual C.weight C.offset v x := by
-  obtain ⟨hv0, hh0, hW, -⟩ := check_spec hC
-  have hvr : (0 : ℝ) < v := by rw [hv]; exact_mod_cast hv0
-  have hv' : v ≠ 0 := by intro h; simp [h] at hvr
-  have hh : (0 : ℝ) < C.h := by exact_mod_cast hh0
-  have hWr : (0 : ℝ) < C.weightSum := by exact_mod_cast hW
+  obtain ⟨hvr, hv', hh⟩ := pos_of_check hC hv
+  have hw0 : ∑ t, C.weight t ≠ 0 := by simp [sum_weight hC]
+  have hWr : (0 : ℝ) < C.weightSum := by exact_mod_cast (check_spec hC).2.2.1
+  obtain ⟨hA, hB, hQ, hF⟩ := C.sum_weight_mul_table i hWr
   set c := (√(2 * π * v))⁻¹ with hc_def
   have hc : 0 < c := by positivity
   set P : ℝ := 2 ^ C.scale
   have hP : 0 < P := by positivity
-  set m : Fin C.levels.length → ℝ := fun t => C.low i C.levels[t].1 / P
-  set u : Fin C.levels.length → ℝ := fun t => C.high i C.levels[t].1 / P
   have hcell (t : Fin C.levels.length) := gaussianPDFReal_mem_cell (k := C.levels[t].1) hvr hh hx
-  have hlo (t : Fin C.levels.length) : c * m t ≤ gaussianPDFReal (C.offset t) v x := by
+  have hlo (t : Fin C.levels.length) :
+      c * (C.low i C.levels[t].1 / P) ≤ gaussianPDFReal (C.offset t) v x := by
     refine le_trans ?_ (hcell t).1
     gcongr
     rw [div_le_iff₀' hP, hv]
     exact low_le hC i _
-  have hhi (t : Fin C.levels.length) : gaussianPDFReal (C.offset t) v x ≤ c * u t := by
+  have hhi (t : Fin C.levels.length) :
+      gaussianPDFReal (C.offset t) v x ≤ c * (C.high i C.levels[t].1 / P) := by
     refine (hcell t).2.trans ?_
     gcongr
     rw [le_div_iff₀' hP, hv]
     exact le_high hC i _
-  have hR := le_ditherResidual weight_nonneg (sum_weight hW) hv' hc
+  have hR := le_ditherResidual C.weight_nonneg hw0 hv' hc
     (fun t => div_nonneg (Nat.cast_nonneg _) hP.le) hlo hhi
   set A := (C.levels.map fun e => e.2 * C.low i e.1).sum
   set B := (C.levels.map fun e => e.2 * C.low i e.1 * e.1).sum
   set Q := (C.levels.map fun e => e.2 * C.low i e.1 * e.1 * e.1).sum
   set F := (C.levels.map fun e => e.2 * C.high i e.1).sum
-  have hWP : (0 : ℝ) < C.weightSum * P := by positivity
-  have hA : ∑ t, C.weight t * m t = (A : ℝ) * (1 / (C.weightSum * P)) :=
-    cast_sum_map_mul _ _ _ fun t => by simp only [weight, m]; push_cast; field_simp
-  have hB : ∑ t, C.weight t * m t * C.offset t = (B : ℝ) * (C.h / (C.weightSum * P)) :=
-    cast_sum_map_mul _ _ _ fun t => by simp only [weight, m, offset]; push_cast; field_simp
-  have hQ : ∑ t, C.weight t * m t * C.offset t ^ 2 =
-      (Q : ℝ) * (C.h ^ 2 / (C.weightSum * P)) :=
-    cast_sum_map_mul _ _ _ fun t => by simp only [weight, m, offset]; push_cast; field_simp
-  have hF : ∑ t, C.weight t * u t = (F : ℝ) * (1 / (C.weightSum * P)) :=
-    cast_sum_map_mul _ _ _ fun t => by simp only [weight, u]; push_cast; field_simp
-  have hU : 0 < ∑ t, C.weight t * u t := by
-    have h1 := sum_gaussianPDFReal_pos (D := C.offset) weight_nonneg (sum_weight hW) hv' x
-    have h2 : ∑ t, C.weight t * gaussianPDFReal (C.offset t) v x ≤ c * ∑ t, C.weight t * u t := by
-      rw [Finset.mul_sum]
-      exact Finset.sum_le_sum fun t _ => by nlinarith [weight_nonneg t, hhi t]
-    exact pos_of_mul_pos_right (h1.trans_le h2) hc.le
+  have hU : 0 < ∑ t, C.weight t * (C.high i C.levels[t].1 / P) := by
+    have h1 := sum_gaussianPDFReal_pos (D := C.offset) C.weight_nonneg hw0 hv' x
+    refine pos_of_mul_pos_right (h1.trans_le ?_) hc.le
+    rw [Finset.mul_sum]
+    exact Finset.sum_le_sum fun t _ => by nlinarith [C.weight_nonneg t, hhi t]
   have hFpos : (0 : ℝ) < F := by
     rw [hF] at hU
     exact pos_of_mul_pos_left hU (by positivity)
@@ -394,19 +417,24 @@ private theorem le_setIntegral (hC : C.check = true) {v : ℝ≥0} (hv : (v : �
         (C.weightSum * 2 ^ C.scale * 2 ^ C.precision) ≤
       ∫ x in Ioc ((C.start : ℝ) * C.h) (((C.start + C.cells : ℕ) : ℝ) * C.h),
         ditherResidual C.weight C.offset v x := by
-  obtain ⟨hv0, hh0, hW, -⟩ := check_spec hC
-  have hvr : (0 : ℝ) < v := by rw [hv]; exact_mod_cast hv0
-  have hv' : v ≠ 0 := by intro h; simp [h] at hvr
-  have hh : (0 : ℝ) < C.h := by exact_mod_cast hh0
-  have hint := (integrable_ditherResidual (D := C.offset) weight_nonneg hv')
+  obtain ⟨-, hv', hh⟩ := pos_of_check hC hv
+  have hint := (integrable_ditherResidual (D := C.offset) C.weight_nonneg hv')
   set a : ℕ → ℝ := fun j => ((C.start + j : ℕ) : ℝ) * C.h
-  rw [← intervalIntegral.integral_of_le (by gcongr; omega)]
+  rw [← intervalIntegral.integral_of_le (by
+    gcongr
+    omega)]
   have e0 : (C.start : ℝ) * C.h = a 0 := by simp [a]
   rw [e0, ← intervalIntegral.sum_integral_adjacent_intervals fun j _ => hint.intervalIntegrable,
     total_eq, Nat.cast_sum, Finset.mul_sum, Finset.sum_div]
   refine Finset.sum_le_sum fun j _ => ?_
-  have hab : a j ≤ a (j + 1) := by simp only [a]; gcongr; omega
-  have hstep : a (j + 1) - a j = C.h := by simp only [a]; push_cast; ring
+  have hab : a j ≤ a (j + 1) := by
+    simp only [a]
+    gcongr
+    omega
+  have hstep : a (j + 1) - a j = C.h := by
+    simp only [a]
+    push_cast
+    ring
   refine le_trans (le_of_eq ?_) (intervalIntegral.integral_mono_on hab intervalIntegrable_const
     hint.intervalIntegrable fun x hx => cellValue_le hC hv (C.start + j) ?_)
   · rw [intervalIntegral.integral_const, hstep, smul_eq_mul]
@@ -419,11 +447,9 @@ private theorem le_setIntegral (hC : C.check = true) {v : ℝ≥0} (hv : (v : �
 theorem fisherInformation_le (hC : C.check = true) {v : ℝ≥0} (hv : (v : ℝ) = C.v) :
     fisherInformation (fun x => ∑ t, C.weight t * gaussianPDFReal (C.offset t) v x) ≤
       C.bound := by
-  obtain ⟨hv0, hh0, hW, -, -, -, hp0, hp, hb⟩ := check_spec hC
-  have hvr : (0 : ℝ) < v := by rw [hv]; exact_mod_cast hv0
-  have hv' : v ≠ 0 := by intro h; simp [h] at hvr
-  have hh : (0 : ℝ) < C.h := by exact_mod_cast hh0
-  refine (fisherInformation_sum_gaussianPDFReal_le_sub weight_nonneg (sum_weight hW) hv'
+  obtain ⟨-, -, -, -, -, -, hp0, hp, hb⟩ := check_spec hC
+  obtain ⟨hvr, hv', hh⟩ := pos_of_check hC hv
+  refine (fisherInformation_sum_gaussianPDFReal_le_sub C.weight_nonneg (sum_weight hC) hv'
     (le_setIntegral hC hv)).trans ?_
   have hpeak : (C.peak : ℝ) ≤ (√(2 * π * v))⁻¹ := by
     have hp0' : (0 : ℝ) ≤ C.peak := by exact_mod_cast hp0
@@ -431,7 +457,10 @@ theorem fisherInformation_le (hC : C.check = true) {v : ℝ≥0} (hv : (v : ℝ)
       have h := (Rat.cast_le (K := ℝ)).mpr hp
       push_cast at h
       exact h
-    have hpi : π < 31416 / 10000 := by have := pi_lt_d4; norm_num at this ⊢; linarith
+    have hpi : π < 31416 / 10000 := by
+      have := pi_lt_d4
+      norm_num at this ⊢
+      linarith
     have hs : 0 < √(2 * π * v) := by positivity
     rw [inv_eq_one_div, le_div_iff₀ hs]
     have hsq : ((C.peak : ℝ) * √(2 * π * v)) ^ 2 ≤ 1 := by
@@ -469,35 +498,172 @@ theorem abs_measureReal_withDensity_prod_sub_le (hC : C.check = true) {v : ℝ�
         (volume.withDensity fun x => ENNReal.ofReal
           (∏ i, ∑ t, C.weight t * gaussianPDFReal (C.offset t) v (x i - m₁ i))).real A| ≤
       √(N * a ^ 2 * C.bound) / 2 := by
-  obtain ⟨hv0, -, hW, -⟩ := check_spec hC
-  have hvr : (0 : ℝ) < v := by rw [hv]; exact_mod_cast hv0
-  have hv' : v ≠ 0 := by intro h; simp [h] at hvr
-  set g := fun x => ∑ t, C.weight t * gaussianPDFReal (C.offset t) v x
-  have hg0 : 0 ≤ g := fun x => Finset.sum_nonneg fun t _ =>
-    mul_nonneg (weight_nonneg t) (gaussianPDFReal_nonneg _ _ _)
-  have hgi : Integrable g :=
-    integrable_finsetSum _ fun t _ => (integrable_gaussianPDFReal _ _).const_mul _
-  have hg1 : ∫ x, g x = 1 := by
-    simp only [g, integral_finsetSum _ fun t _ => (integrable_gaussianPDFReal _ v).const_mul _,
-      integral_const_mul, integral_gaussianPDFReal_eq_one _ hv', mul_one]
-    exact sum_weight hW
-  have hac (a b : ℝ) : AbsolutelyContinuousOnInterval (fun x => √(g x)) a b :=
-    ContDiffOn.absolutelyContinuousOnInterval (ContDiff.contDiffOn (ContDiff.sqrt (by fun_prop)
-      fun x => (sum_gaussianPDFReal_pos weight_nonneg (sum_weight hW) hv' x).ne'))
-  have hJi : Integrable fun x => deriv (fun y => √(g y)) x ^ 2 :=
-    integrable_deriv_sqrt_sum_sq (fun t => weight_nonneg t)
-      (fun _ x => gaussianPDFReal_nonneg _ _ x)
-      (fun _ => (contDiff_gaussianPDFReal (n := 1) _ _).differentiable one_ne_zero)
-      fun _ => integrable_deriv_sqrt_gaussianPDFReal_sq _ hv'
-  refine (Cslib.Probability.abs_measureReal_withDensity_prod_sub_le (f := fun _ => g) (fun _ => hg0)
-    (fun _ => hgi) (fun _ => hg1) (fun _ => hac) (fun _ => hJi) m₀ m₁ hA).trans ?_
   have hJ := fisherInformation_le hC hv
-  have hJ0 := fisherInformation_nonneg g
-  gcongr
-  calc ∑ i, fisherInformation g * (m₀ i - m₁ i) ^ 2 ≤ ∑ _i : Fin N, (C.bound : ℝ) * a ^ 2 :=
-        Finset.sum_le_sum fun i _ => mul_le_mul hJ (hs i) (sq_nonneg _) (hJ0.trans hJ)
-    _ = N * a ^ 2 * C.bound := by simp; ring
+  refine (abs_measureReal_withDensity_prod_sum_gaussianPDFReal_sub_le_of_le
+    C.weight_nonneg (sum_weight hC) (pos_of_check hC hv).2.1 hJ m₀ m₁ hA).trans ?_
+  have hB : (0 : ℝ) ≤ C.bound := (fisherInformation_nonneg _).trans hJ
+  refine div_le_div_of_nonneg_right (Real.sqrt_le_sqrt ?_) zero_le_two
+  calc (C.bound : ℝ) * ∑ i, (m₀ i - m₁ i) ^ 2 ≤ C.bound * ∑ _i : Fin N, a ^ 2 :=
+        mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => hs i) hB
+    _ = N * a ^ 2 * C.bound := by
+      simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+      ring
 
 end DitherFisherCert
+
+/-! ### A four-level dither
+
+The dither takes the levels `0, σ, 2σ, 3σ` with probability `1/4` each, on a Gaussian floor of
+variance `σ² = 1`. The certificate uses the grid `h = σ / 32`, tables of `2 ^ 64 exp (-j² / 2048)`
+out to `6σ`, and 480 cells (the levels sit at grid indices `192, 224, 256, 288`, shifted so that
+every index is a natural number; a shift does not change the Fisher information, but the bound
+is stated for the shifted levels). It certifies `J ≤ 123/250 = 0.492` against a numerical value of
+about `0.470`, where the Gaussian floor alone has `J = 1`. With `100` samples whose means differ
+by at most `1/10`, every test has advantage at most `0.36`, against `0.5` for the floor alone. -/
+
+private def fourLevels : DitherFisherCert where
+  v := 1
+  h := 1 / 32
+  levels :=
+    [(192, 1), (224, 1), (256, 1), (288, 1)]
+  scale := 64
+  terms := 8
+  rLow := 18437739073120195921
+  rHigh := 18437739073120195922
+  lowTable :=
+    [18446744073709551616, 18437739073120195921, 18410750438167364677, 18365857140667721872,
+     18303190372430456777, 18222932906495498102, 18125318208971532142, 18010629307514100214,
+     17879197424118840450, 17731400381472817780, 17567660793594453966, 17388444052887279731,
+     17194256127023017947, 16985641180244903684, 16763179034733388857, 16527482488595491503,
+     16279194507819420709, 16018985310172544814, 15747549359509537414, 15465602289296376640,
+     15173877774344014890, 14873124369783675151, 14564102336206002228, 14247580469632231804,
+     13924332954591997730, 13595136258055494205, 13260766081314726376, 12921994386137867526,
+     12579586510641594427, 12234298389348829976, 11886873890834426608, 11538042285220393637,
+     11188515852577165246, 10838987642030285344, 10490129390075079497, 10142589605277752719,
+     9796991825202155268, 9453933050059230330, 9113982356242584854, 8777679691599935978,
+     8445534853007046487, 8118026645568183637, 7795602221574387807, 7478676596216382129,
+     7167632335980382923, 6862819414659057929, 6564555230992147126, 6273124781116556658,
+     5988780978257821466, 5711745111436483486, 5442207434395954003, 5180327875483675581,
+     4926236858834808692, 4680036226916303292, 4441800254287313427, 4211576742316942405,
+     3989388184569030889, 3775232992612246884, 3569086772137666501, 3370903639460418531,
+     3180617568741461821, 2998143760584493294, 2823380023035408338, 2656208156431533010,
+     2496495334008788752, 2344095470670766331, 2198850572848137123, 2060592062923769608,
+     1929142072262351016, 1804314697457446856, 1685917214988224970, 1573751250057280612,
+     1467613895955209865, 1367298780862236018, 1272597079548127447, 1183298467965088874,
+     1099192019240908752, 1020067040068474104, 945713846950314548, 875924482191024136,
+     810493369934560684, 749217912916266142, 691899030940102510, 638341642399536831,
+     588355090435562221, 541753515567657436, 498356176843508661, 457987723731756303,
+     420478421129839564, 385664329977357661, 353387446055597436, 323495799617496462,
+     295843518530949420, 270290857633754187, 246704196992437541, 224956011731552602,
+     204924816056681178, 186495084035188847, 169557149625638328, 154007088361504222,
+     139746582999237077, 126682775336521889, 114728106295415417, 103800146248492945,
+     93821417445660017, 84719210276260001, 76425394976801571, 68876230270201067,
+     62012170298933817, 55777671092856794, 50120997693535055, 44994032941402104,
+     40352088820632409, 36153721149725797, 32360548303926682, 28937074559064608,
+     25850518555461160, 23070647295378505, 20569616008191850, 18321814144091667,
+     16303717689642725, 14493747936874395, 12872136781633078, 11420798576535673,
+     10123208518831585, 8964287513590456, 7930293417641157, 7008718539334265, 6188193243211687,
+     5458395486760597, 4809966098316643, 4234429590574043, 3724120292769745, 3272113576151498,
+     2872161941538279, 2518635734367413, 2206468251337567, 1931105003353856, 1688456901726551,
+     1474857138247857, 1287021534665477, 1122012142995203, 977203884890129, 850254025748269,
+     739074287244827, 641805410385374, 556793989870728, 482571409435306, 417834716772474,
+     361429285609130, 312333121364524, 269642675562741, 232560042711349, 200381421666441,
+     172486731540621, 148330279946797, 127432388784868, 109371889854548, 93779409304754,
+     80331366302190, 68744617316810, 58771683081319, 50196500590129, 42830647467315,
+     36509990662216, 31091715736157, 26451696996600, 22482172429018, 19089690785932,
+     16193301331320, 13722959621782, 11618125348293, 9826530678870, 8303099747674, 7009001944222,
+     5910823481350, 4979843375839, 4191401473920, 3524347507612, 2960561388578, 2484536045005,
+     2083015094258, 1744678529508, 1459870391238, 1220363103038, 1019153783200, 850288406658,
+     708710192468, 590129036479, 490909202777, 407972836051, 338717165008, 280943538595]
+  highTable :=
+    [18446744073709551616, 18437739073120195922, 18410750438167364682, 18365857140667721883,
+     18303190372430456796, 18222932906495498131, 18125318208971532183, 18010629307514100268,
+     17879197424118840519, 17731400381472817866, 17567660793594454070, 17388444052887279855,
+     17194256127023018092, 16985641180244903852, 16763179034733389049, 16527482488595491719,
+     16279194507819420950, 16018985310172545081, 15747549359509537707, 15465602289296376960,
+     15173877774344015238, 14873124369783675526, 14564102336206002630, 14247580469632232233,
+     13924332954591998186, 13595136258055494688, 13260766081314726885, 12921994386137868060,
+     12579586510641594985, 12234298389348830558, 11886873890834427213, 11538042285220394263,
+     11188515852577165892, 10838987642030286009, 10490129390075080179, 10142589605277753418,
+     9796991825202155982, 9453933050059231057, 9113982356242585593, 8777679691599936727,
+     8445534853007047245, 8118026645568184402, 7795602221574388578, 7478676596216382904,
+     7167632335980383701, 6862819414659058708, 6564555230992147904, 6273124781116557434,
+     5988780978257822239, 5711745111436484254, 5442207434395954765, 5180327875483676336,
+     4926236858834809438, 4680036226916304029, 4441800254287314153, 4211576742316943120,
+     3989388184569031591, 3775232992612247573, 3569086772137667176, 3370903639460419191,
+     3180617568741462465, 2998143760584493922, 2823380023035408949, 2656208156431533604,
+     2496495334008789328, 2344095470670766889, 2198850572848137663, 2060592062923770130,
+     1929142072262351520, 1804314697457447342, 1685917214988225438, 1573751250057281062,
+     1467613895955210297, 1367298780862236432, 1272597079548127844, 1183298467965089254,
+     1099192019240909115, 1020067040068474450, 945713846950314878, 875924482191024451,
+     810493369934560983, 749217912916266426, 691899030940102779, 638341642399537086,
+     588355090435562463, 541753515567657665, 498356176843508877, 457987723731756506,
+     420478421129839755, 385664329977357841, 353387446055597605, 323495799617496621,
+     295843518530949570, 270290857633754328, 246704196992437674, 224956011731552726,
+     204924816056681294, 186495084035188955, 169557149625638429, 154007088361504317,
+     139746582999237166, 126682775336521972, 114728106295415495, 103800146248493018,
+     93821417445660085, 84719210276260064, 76425394976801629, 68876230270201122,
+     62012170298933868, 55777671092856842, 50120997693535100, 44994032941402146,
+     40352088820632448, 36153721149725834, 32360548303926716, 28937074559064640,
+     25850518555461190, 23070647295378533, 20569616008191876, 18321814144091692,
+     16303717689642749, 14493747936874417, 12872136781633099, 11420798576535693,
+     10123208518831604, 8964287513590474, 7930293417641174, 7008718539334281, 6188193243211702,
+     5458395486760612, 4809966098316658, 4234429590574057, 3724120292769758, 3272113576151511,
+     2872161941538292, 2518635734367425, 2206468251337579, 1931105003353867, 1688456901726561,
+     1474857138247867, 1287021534665486, 1122012142995212, 977203884890138, 850254025748278,
+     739074287244836, 641805410385382, 556793989870736, 482571409435314, 417834716772482,
+     361429285609138, 312333121364532, 269642675562749, 232560042711357, 200381421666448,
+     172486731540628, 148330279946804, 127432388784875, 109371889854555, 93779409304761,
+     80331366302197, 68744617316817, 58771683081326, 50196500590135, 42830647467321,
+     36509990662222, 31091715736163, 26451696996606, 22482172429024, 19089690785938,
+     16193301331326, 13722959621788, 11618125348299, 9826530678876, 8303099747680, 7009001944228,
+     5910823481356, 4979843375845, 4191401473926, 3524347507618, 2960561388584, 2484536045011,
+     2083015094264, 1744678529514, 1459870391244, 1220363103044, 1019153783206, 850288406664,
+     708710192474, 590129036485, 490909202783, 407972836057, 338717165014, 280943538601]
+  precision := 32
+  start := 0
+  cells := 480
+  peak := 398941 / 1000000
+  bound := 123 / 250
+
+/-- The four-level certificate passes the kernel check. -/
+private theorem fourLevels_check : fourLevels.check = true := by
+  decide +kernel
+
+/-- The four levels have weight `1/4` each. -/
+private example (t : Fin fourLevels.levels.length) : fourLevels.weight t = 1 / 4 := by
+  rw [DitherFisherCert.weight_def]
+  fin_cases t <;> norm_num [fourLevels, DitherFisherCert.weightSum]
+
+/-- The lowest level sits at `192 / 32 = 6` standard deviations. -/
+private example : fourLevels.offset ⟨0, by decide⟩ = 6 := by
+  rw [DitherFisherCert.offset_def]
+  norm_num [fourLevels]
+
+/-- A bound below the certified value is rejected. -/
+private example : { fourLevels with bound := 49 / 100 }.check = false := by
+  decide +kernel
+
+/-- The four-level dither on the unit floor has Fisher information at most `0.492`. -/
+private example : fisherInformation (fun x => ∑ t, fourLevels.weight t *
+    gaussianPDFReal (fourLevels.offset t) 1 x) ≤ 123 / 250 := by
+  have h := DitherFisherCert.fisherInformation_le fourLevels_check (v := 1)
+    (by simp [show fourLevels.v = 1 from rfl])
+  rwa [show fourLevels.bound = 123 / 250 from rfl, Rat.cast_div, Rat.cast_ofNat,
+    Rat.cast_ofNat] at h
+
+/-- The numbers: `100` samples, means differing by at most `1/10`, advantage at most `0.36`. -/
+private example {m₀ m₁ : Fin 100 → ℝ} (hs : ∀ i, (m₀ i - m₁ i) ^ 2 ≤ (1 / 10) ^ 2)
+    {A : Set (Fin 100 → ℝ)} (hA : MeasurableSet A) :
+    |(volume.withDensity fun x => ENNReal.ofReal (∏ i, ∑ t, fourLevels.weight t *
+          gaussianPDFReal (fourLevels.offset t) 1 (x i - m₀ i))).real A -
+        (volume.withDensity fun x => ENNReal.ofReal (∏ i, ∑ t, fourLevels.weight t *
+          gaussianPDFReal (fourLevels.offset t) 1 (x i - m₁ i))).real A| ≤ 36 / 100 := by
+  refine (DitherFisherCert.abs_measureReal_withDensity_prod_sub_le fourLevels_check (v := 1)
+    (by simp [show fourLevels.v = 1 from rfl]) hs hA).trans ?_
+  have h : √(((100 : ℕ) : ℝ) * (1 / 10) ^ 2 * ((fourLevels.bound : ℚ) : ℝ)) ≤ 72 / 100 := by
+    rw [show fourLevels.bound = 123 / 250 from rfl, Real.sqrt_le_left (by norm_num)]
+    norm_num
+  linarith
 
 end Cslib.Probability
