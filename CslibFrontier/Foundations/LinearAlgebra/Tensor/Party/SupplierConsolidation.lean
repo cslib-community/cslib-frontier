@@ -9,8 +9,9 @@ module
 
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierIsomorphism
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierValue
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierMergePrice
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierZero
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierOrder
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierMergePrice
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierZero
 
 /-!
 # Consolidating exterior suppliers by label
@@ -36,7 +37,7 @@ public section
 open Module
 
 namespace Cslib.PartyTensor
-variable {K E : Type} [Field K] [AddCommGroup E] [Module K E] [FiniteDimensional K E]
+variable {K E : Type*} [Field K] [AddCommGroup E] [Module K E] [FiniteDimensional K E]
 private theorem finite_nonspan {J : Type} [Fintype J] [DecidableEq J] (B : J → Submodule K E)
     (F : SpectralPoint K J) (r : ℝ) (θ : J → ℝ) (hB : ⨆ j, B j ≠ ⊤) :
     finiteSupplierExteriorValue B F r θ = 0 := by
@@ -47,22 +48,18 @@ private theorem finite_nonspan {J : Type} [Fintype J] [DecidableEq J] (B : J →
 omit [FiniteDimensional K E] in
 private theorem iSup_update_sup {J : Type} [DecidableEq J] (j : J) (A : Submodule K E)
     (B : J → Submodule K E) : ⨆ i, Function.update B j (A ⊔ B j) i = A ⊔ ⨆ i, B i := by
-  let D := Function.update B j (A ⊔ B j)
-  have hB (i) : B i ≤ D i := by
-    by_cases he : i = j
-    · subst i
-      simp [D]
-    · simp [D, Function.update_of_ne he]
-  apply le_antisymm
-  · apply iSup_le
-    intro i
-    by_cases he : i = j
-    · subst i
-      simpa only [Function.update_self] using sup_le_sup_left (le_iSup B j) A
-    · simpa only [Function.update_of_ne he] using (le_iSup B i).trans (le_sup_right (a := A))
-  · have hA : A ≤ D j := by simp [D]
-    exact sup_le (hA.trans (le_iSup D j)) (iSup_le (fun i => (hB i).trans (le_iSup D i)))
-
+  refine eq_of_forall_ge_iff fun U => ?_
+  simp only [iSup_le_iff, sup_le_iff]
+  constructor
+  · intro h
+    have hj := h j
+    rw [Function.update_self, sup_le_iff] at hj
+    refine ⟨hj.1, fun i => ?_⟩
+    by_cases hi : i = j
+    · exact hi.symm ▸ hj.2
+    · simpa [hi] using h i
+  · rintro ⟨ha, hb⟩ i
+    by_cases hi : i = j <;> simp [hi, ha, hb]
 
 /-- Absorb an additional supplier at a specified party with the same bias. -/
 theorem finiteSupplierExteriorValue_merge_at {J : Type} [Fintype J] [DecidableEq J]
@@ -173,16 +170,8 @@ private theorem gather {J : Type} [Fintype J] [DecidableEq J] (F : SpectralPoint
   induction n generalizing B with
   | zero =>
     let e := Equiv.emptySum (Fin 0) J
-    have hA : Sum.elim A B = B ∘ e := by
-      funext i
-      rcases i with i | j
-      · exact i.elim0
-      · rfl
-    have hg : Sum.elim g id = id ∘ e := by
-      funext i
-      rcases i with i | j
-      · exact i.elim0
-      · rfl
+    have hA : Sum.elim A B = B ∘ e := funext <| Sum.rec (fun i => i.elim0) (fun _ => rfl)
+    have hg : Sum.elim g id = id ∘ e := funext <| Sum.rec (fun i => i.elim0) (fun _ => rfl)
     rw [hA, hg, placed_reindex e B id F r θ]
     simp [SubspaceExpr.labSum]
   | succ n ih =>
