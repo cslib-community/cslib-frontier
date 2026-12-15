@@ -8,8 +8,10 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.RLWE.SearchToDecision
+import CslibFrontier.Crypto.Computational.RLWE.SearchToDecision.Efficient
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -358,5 +360,108 @@ example :
   have hne := hζ.pow_ne_one_of_pos_of_lt (by norm_num) (by norm_num : 2 < 2 * 2 ^ 1)
   have hbad : ∀ x : ZMod 2, x ^ (2 * 2 ^ 1) = 1 → x ^ 2 = 1 := by decide
   exact hne (hbad ζ hpow)
+
+/-- Direct computable checks for native RLWE residue encodings, root/exponent search, and
+block indexing at `d = 4, q = 17`. -/
+example :
+    let B : Fin 1 → Ciphertext 4 17 :=
+      fun _ => ⟨Negacyclic.ofCoeffs ![1, 2, 3, 4], Negacyclic.ofCoeffs ![5, 6, 7, 8]⟩
+    decodeRLWEBatchResidues 1 4 (encodeRLWEBatch B) =
+      ([[1, 2, 3, 4]], [[5, 6, 7, 8]]) ∧
+    findNegacyclicRoot 4 17 = 2 ∧
+    findGaloisK 4 0 1 = 3 ∧
+    (rlweBlockEquiv 4 17 2 1 (⟨1, by decide⟩, ⟨5, by decide⟩, ⟨1, by decide⟩, ⟨0, by decide⟩)).val =
+      45 := by
+  refine ⟨?_, by decide, by decide, ?_⟩
+  · rw [decodeRLWEBatchResidues_encodeRLWEBatch]
+    decide
+  · rw [rlweBlockEquiv_val]
+    decide
+
+/-- Non-vacuous concrete witness for `rlwe_searchToDecision_word_concrete` at `d = 4` (`m = 2`),
+`q = 17`, `n_samp = 1`, `N = 10 ^ 16`, `width = 128`: the advice-free word-level solver achieves a
+strictly positive (`> 1 / 16`) search success probability against `witnessDist`. -/
+example :
+    let adv : List Bool → ProbComp Bool := fun w =>
+      let p := decodeRLWEBatchResidues 1 (2 ^ 2) w
+      pure (decide (p.1.headD [] = [0, 0, 0, 0] ∧
+        ((p.2.headD []).headD 0 : ZMod 17) ∈ witnessTernarySet))
+    (1 / 16 : ℝ) ≤
+      (Game.succProbability
+        (rlweSearchGame (2 ^ 2) (rlweS2DSamples (2 ^ 2) 17 (10 ^ 16) 1) 17
+          (iidPolyLaw 2 witnessTernaryPMF)
+          (reduceRLWESearchToDecisionWord (2 ^ 2) 17 1 (10 ^ 16) 128 adv)) : ℝ) := by
+  intro adv
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+  have hχ : IsGaloisInvariant (iidPolyLaw 2 witnessTernaryPMF) :=
+    isGaloisInvariant_of_iid_symm witnessTernaryPMF witnessTernaryPMF_symm
+  have hD : ∀ B : Fin 1 → Ciphertext (2 ^ 2) 17,
+      (witnessDist B).eval = (adv (encodeRLWEBatch B)).eval := by
+    intro B
+    have hdec := decodeRLWEBatchResidues_encodeRLWEBatch B
+    have hmask : (polyResidues (B 0).mask.coeffs = [0, 0, 0, 0]) ↔ (B 0).mask = 0 := by
+      constructor
+      · intro h
+        ext i
+        have hi := congrArg (fun l => l.getD i.val 0) h
+        have hv : ((B 0).mask.coeffs i).val = 0 := by
+          fin_cases i <;> simpa [polyResidues] using hi
+        exact ZMod.val_injective 17 (by simpa using hv)
+      · intro h
+        simp [h, polyResidues]
+    have hbody : (((polyResidues (B 0).body.coeffs).headD 0 : ℕ) : ZMod 17) =
+        (B 0).body.coeffs 0 := by
+      simp [polyResidues]
+    simp only [adv, hdec, witnessDist, witnessDistPred, ProbComp.eval_pure]
+    simp only [List.ofFn_succ, Fin.isValue, List.ofFn_zero, List.headD_cons]
+    simp only [hmask, hbody]
+  have hconc := rlwe_searchToDecision_word_concrete (m := 2) (q := 17) (n_samp := 1)
+    (by decide) (iidPolyLaw 2 witnessTernaryPMF) hχ witnessDist adv hD
+    (ε := 1 / 120000) (by norm_num) witnessDist_advantage_ge (10 ^ 16) 128
+  have hexp : Real.exp (-(10 ^ 16 : ℝ) * ((1 / 120000 : ℝ) / (2 ^ 2 : ℝ)) ^ 2 / 2) ≤
+      1 / 5001 := by
+    calc Real.exp (-(10 ^ 16 : ℝ) * ((1 / 120000 : ℝ) / (2 ^ 2 : ℝ)) ^ 2 / 2)
+        ≤ Real.exp (-(5000 : ℝ)) := Real.exp_le_exp.mpr (by norm_num)
+      _ = (Real.exp 5000)⁻¹ := Real.exp_neg 5000
+      _ ≤ (5001 : ℝ)⁻¹ := inv_anti₀ (by norm_num) (by linarith [Real.add_one_le_exp (5000 : ℝ)])
+      _ = 1 / 5001 := (one_div _).symm
+  have htw : (1 : ℝ) / 2 ^ 128 ≤ 1 / 10 ^ 30 := by
+    norm_num
+  nlinarith
+
+/-- Jointly satisfiable instantiation of `isPPT_reduceRLWESearchToDecisionWord`,
+`decisionRLWE_of_searchRLWE`, and `decisionModuleLWE_of_searchRLWE` at constant parameters
+`(d = 4, q = 17, n_samp = 1)`. -/
+example (hsearch : ∀ M,
+    Turing.MultiTapeTM.ComputableInPolyTime M
+      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary →
+    SearchRLWE (fun _ => 2 ^ 2) M (fun _ => 17) (fun _ => iidPolyLaw 2 witnessTernaryPMF)) :
+    Cslib.Probability.IsPPT Turing.MultiTapeTM.encBits (fun _ =>
+      reduceRLWESearchToDecisionWord (2 ^ 2) 17 1 1 8 fun _ => pure false) ∧
+    DecisionRLWE (fun _ => 1) (fun _ => 2 ^ 2) (fun _ => 17)
+      (fun _ => iidPolyLaw 2 witnessTernaryPMF) ∧
+    DecisionModuleLWE (fun _ => 1) (fun _ => 1) (fun _ => 2 ^ 2) (fun _ => 17)
+      (fun _ => (iidPolyLaw 2 witnessTernaryPMF).map Negacyclic.coeffs) := by
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+  have hm : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ => 2 ^ 2)
+      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary := by realize_ppt
+  have hq : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ => 17)
+      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary := by realize_ppt
+  have hn : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ => 1)
+      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary := by realize_ppt
+  have hw : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ => 8)
+      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary := by realize_ppt
+  have hadvDet : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ × List Bool => false)
+      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits)
+      Turing.MultiTapeTM.encBool := by
+    realize_ppt
+  have hadv : Cslib.Probability.IsPPT Turing.MultiTapeTM.encBool
+      (fun (_ : ℕ) (_ : List Bool) => (pure false : ProbComp Bool)) :=
+    hadvDet.isPPTOn.isPPT
+  have hχ : ∀ _ : ℕ, IsGaloisInvariant (iidPolyLaw 2 witnessTernaryPMF) := fun _ =>
+    isGaloisInvariant_of_iid_symm witnessTernaryPMF witnessTernaryPMF_symm
+  refine ⟨isPPT_reduceRLWESearchToDecisionWord hadv hm hq hn hn hw, ?_, ?_⟩
+  · exact decisionRLWE_of_searchRLWE (fun _ => by decide) _ hχ hm hq hn hsearch
+  · exact decisionModuleLWE_of_searchRLWE (fun _ => by decide) _ hχ hm hq hn hsearch
 
 end SearchToDecision
