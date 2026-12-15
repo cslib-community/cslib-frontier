@@ -1602,7 +1602,7 @@ example :
             (fun _ => 1) 23).choose n pks).IsQueryBounded 0 ∧
           ((signcryptSmallOrderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
             (fun _ => 1) 23).guess inp).IsQueryBounded 1) ∧
-      1 - 4 / (23 : ℝ≥0) - 2 / 2 ^ 10 ≤
+      1 - 2 / (23 : ℝ≥0) ≤
         (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
             (fun _ => PMF.pure d47) (fun _ => 1)
             (signcryptSmallOrderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
@@ -1611,7 +1611,7 @@ example :
             (fun _ => PMF.pure d47) (fun _ => 1)
             (signcryptSmallOrderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
               (fun _ => 1) 23) true 10) ∧
-      (10 : ℝ≥0) / 2 ^ 10 + 10 * (23 : ℝ≥0)⁻¹ < 1 - 4 / (23 : ℝ≥0) - 2 / 2 ^ 10 ∧
+      (10 : ℝ≥0) / 2 ^ 10 + 10 * (23 : ℝ≥0)⁻¹ < 1 - 2 / (23 : ℝ≥0) ∧
       ¬ Game.IndistinguishableWithin
           (fun A k => signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
             (fun _ => PMF.pure d47) (fun _ => 1) A false k)
@@ -1625,8 +1625,8 @@ example :
   have hm10 : (1 : ℕ) ≤ (fun _ : ℕ => 1) 10 := le_rfl
   have hmAll : ∀ᶠ n in Filter.atTop, 1 ≤ (fun _ : ℕ => 1) n :=
     Filter.Eventually.of_forall fun _ => le_rfl
-  have hlt : (10 : ℝ≥0) / 2 ^ 10 + 10 * (23 : ℝ≥0)⁻¹ < 1 - 4 / (23 : ℝ≥0) - 2 / 2 ^ 10 :=
-    lt_tsub_iff_right.mpr (lt_tsub_iff_right.mpr (by norm_num))
+  have hlt : (10 : ℝ≥0) / 2 ^ 10 + 10 * (23 : ℝ≥0)⁻¹ < 1 - 2 / (23 : ℝ≥0) :=
+    lt_tsub_iff_right.mpr (by norm_num)
   refine ⟨isPPT_signcryptZeroKeyAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily d23
       (ComputableInPolyTime.const 1),
     isQueryBounded_signcryptZeroKeyAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily d23
@@ -1648,7 +1648,7 @@ example :
     hlt,
     not_signcryptIndistinguishableWithin_of_smallOrder
       schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1 d47 (ComputableInPolyTime.const 1)
-      (M := 23) (by decide) hm10 hlt⟩
+      (M := 23) (n := 10) (by decide) hm10 hlt⟩
 
 example :
     (signcryptInsiderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
