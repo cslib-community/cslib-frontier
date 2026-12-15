@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.FourRussians.Defs
 public import Mathlib.Data.Nat.BitIndices
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Foundations.Data.Nat.Bitwise.SumTree
+import Mathlib.Tactic.FinCases
 
 /-!
 # Concrete Four-Russians BitOp Witnesses and Non-Vacuity Separations
@@ -33,7 +34,8 @@ inversion.
 ## Main results
 
 * `Cslib.WordRAM.FourRussians.popcountBitOp_le`,
-  `Cslib.WordRAM.FourRussians.popcount_mod_add`: range bound and radix-split identities for
+  `Cslib.WordRAM.FourRussians.popcount_mod_add`,
+  `Cslib.WordRAM.FourRussians.popcount_split`: range bound and radix-split identities for
   `popcountBitOp`.
 * `Cslib.WordRAM.FourRussians.popcountBitOp_lookupTableCompatible`,
   `Cslib.WordRAM.FourRussians.popcountBitOp_nonAdaptiveFriendly`: positive compatibility and
@@ -337,7 +339,8 @@ private theorem pcSplitCode_exec {r L w : ℕ} {x : Fin (2 ^ L)}
   exact WP.of_execWithin hy ⟨by omega, fun j => (hyChunks j j.isLt).1,
     fun j => (hyChunks j j.isLt).2⟩
 
-private theorem popcount_split (k x : ℕ) :
+/-- Additive split of `x.bitIndices.length` into its low `k` bits and remaining high bits. -/
+theorem popcount_split (k x : ℕ) :
     (x % 2 ^ k).bitIndices.length + (x / 2 ^ k).bitIndices.length = x.bitIndices.length := by
   have hx : x < 2 ^ x := Nat.lt_two_pow_self
   have hkx : x < 2 ^ (k + x) := hx.trans_le (Nat.pow_le_pow_right two_pos (Nat.le_add_left x k))

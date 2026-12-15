@@ -28,6 +28,12 @@ full-rank `ℤ`-lattice structure, covolumes, and explicit matrix dual bases.
 
 * `ZLattice.innerₗ_nondegenerate`: the real inner product bilinear form is nondegenerate.
 * `ZLattice.ne_bot`: a full-rank `ℤ`-lattice in a nontrivial real normed space is nonzero.
+* `ZLattice.exists_one_le_mul_of_dual`: every nonzero `x ∈ L` satisfies `1 ≤ ‖w i‖ * ‖x‖` for some
+  member of any spanning family `w` in `L*`.
+* `ZLattice.restrictToSpan`, `ZLattice.restrictToSpanHomeomorph`,
+  `ZLattice.discreteTopology_restrictToSpan`, `ZLattice.isZLattice_restrictToSpan`: restricting
+  a discrete `ℤ`-submodule to its real linear span produces a full-rank discrete `ℤ`-lattice
+  homeomorphic to the original submodule.
 * `ZLattice.discreteTopology_dualSubmodule`: the inner-product dual of a full-rank discrete
   lattice is discrete.
 * `ZLattice.isZLattice_dualSubmodule`: the inner-product dual of a full-rank discrete lattice
@@ -71,6 +77,56 @@ theorem innerₗ_nondegenerate {E : Type*} [NormedAddCommGroup E] [InnerProductS
 theorem ne_bot {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [Nontrivial E]
     (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L] : L ≠ ⊥ := fun hbot ↦
   top_ne_bot (by rw [← IsZLattice.span_top (K := ℝ) (L := L), hbot]; simp)
+
+/-- Any nonzero vector `x ∈ L` has nonzero integer inner product with at least one vector of a
+spanning family `w` in `L*`, so `1 ≤ ‖w i‖ * ‖x‖` for some `i`. -/
+theorem exists_one_le_mul_of_dual {E ι : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    {L : Submodule ℤ E} {w : ι → E} (hspan : Submodule.span ℝ (Set.range w) = ⊤)
+    (hmem : ∀ i, w i ∈ LinearMap.BilinForm.dualSubmodule (innerₗ E) L)
+    {x : E} (hx : x ∈ L) (h0 : x ≠ 0) :
+    ∃ i, 1 ≤ ‖w i‖ * ‖x‖ := by
+  by_contra! hshort
+  have horth (i : ι) : w i ∈ (ℝ ∙ x)ᗮ := by
+    obtain ⟨m, hm⟩ := Submodule.mem_one.mp (hmem i x hx)
+    change (m : ℝ) = ⟪w i, x⟫ at hm
+    have hlt : |(m : ℝ)| < 1 := hm ▸ (abs_real_inner_le_norm (w i) x).trans_lt (hshort i)
+    have hm0 : m = 0 := Int.abs_lt_one_iff.mp (by exact_mod_cast hlt)
+    rw [Submodule.mem_orthogonal_singleton_iff_inner_left, ← hm, hm0, Int.cast_zero]
+  have hself : x ∈ (ℝ ∙ x)ᗮ :=
+    Submodule.span_le.mpr (Set.range_subset_iff.mpr horth) (hspan ▸ Submodule.mem_top)
+  exact h0 (inner_self_eq_zero.mp (hself x (Submodule.mem_span_singleton_self x)))
+
+/-- Restrict a `ℤ`-submodule `L` to its real linear span `Submodule.span ℝ (L : Set E)`. -/
+abbrev restrictToSpan {E : Type*} [AddCommGroup E] [Module ℝ E]
+    (L : Submodule ℤ E) : Submodule ℤ (Submodule.span ℝ (L : Set E)) :=
+  L.comap ((Submodule.span ℝ (L : Set E)).subtype.restrictScalars ℤ)
+
+/-- The canonical homeomorphism between `restrictToSpan L` and `L`. -/
+@[expose] def restrictToSpanHomeomorph {E : Type*} [AddCommGroup E] [Module ℝ E]
+    [TopologicalSpace E] (L : Submodule ℤ E) : restrictToSpan L ≃ₜ L where
+  toFun x := ⟨(x.val : E), x.property⟩
+  invFun z := ⟨⟨(z : E), Submodule.subset_span z.property⟩, z.property⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
+  continuous_toFun := (continuous_subtypeVal.comp continuous_subtypeVal).subtype_mk _
+  continuous_invFun := (continuous_subtypeVal.subtype_mk _).subtype_mk _
+
+/-- Restricting a discrete `ℤ`-submodule to its real span preserves discreteness. -/
+theorem discreteTopology_restrictToSpan {E : Type*} [AddCommGroup E] [Module ℝ E]
+    [TopologicalSpace E] (L : Submodule ℤ E) [DiscreteTopology L] :
+    DiscreteTopology (restrictToSpan L) :=
+  (restrictToSpanHomeomorph L).discreteTopology_iff.mpr inferInstance
+
+/-- Every discrete `ℤ`-submodule is a full-rank `ℤ`-lattice in its real linear span. -/
+theorem isZLattice_restrictToSpan {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (L : Submodule ℤ E) [DiscreteTopology (restrictToSpan L)] :
+    IsZLattice ℝ (restrictToSpan L) := by
+  refine ⟨Submodule.map_injective_of_injective (Submodule.span ℝ (L : Set E)).injective_subtype ?_⟩
+  have himg : ((Submodule.span ℝ (L : Set E)).subtype '' (restrictToSpan L : Set _)) =
+      (L : Set E) := by
+    ext y
+    exact ⟨fun ⟨_, hx, h⟩ ↦ h ▸ hx, fun hy ↦ ⟨⟨y, Submodule.subset_span hy⟩, hy, rfl⟩⟩
+  rw [Submodule.map_span, Submodule.map_top, Submodule.range_subtype, himg]
 
 end Basic
 

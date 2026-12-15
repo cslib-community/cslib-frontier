@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Vincent Liew. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Vincent Liew
+Authors: Vincent Liew, Christian Reitwiessner
 -/
 
 module
@@ -38,6 +38,14 @@ theorem highBits_apply_testBit {w x : ℕ} (hx : x < 2 ^ w) (i : Fin w) :
   have h : x ≤ 2 ^ w - 1 := by omega
   rw [Fin.val_mk, min_eq_left h]
 
+/-- Reading the unsigned value of a word back most significant bit first reverses its bits. -/
+theorem highBits_equivFin {w : ℕ} (x : BitString w) :
+    highBits w (equivFin w x) = x ∘ Fin.rev := by
+  funext j
+  rw [highBits_apply_testBit (equivFin w x).isLt, ← equivFin_symm_apply,
+    Equiv.symm_apply_apply]
+  rfl
+
 /-- Read most significant bit first, `highBits w x` has value `x` clamped to `2 ^ w - 1`. -/
 theorem binaryValue_ofFn_highBits (w x : ℕ) :
     binaryValue (List.ofFn (highBits w x)) = min x (2 ^ w - 1) := by
@@ -57,5 +65,11 @@ theorem strictMono_highBits (w : ℕ) :
   rcases List.lt_iff_exists.mp h with ⟨_, hlen⟩ | ⟨p, hi, _, heq, hp⟩
   · simp at hlen
   · exact ⟨⟨p, by simpa using hi⟩, fun q hq => by simpa using heq q hq, by simpa using hp⟩
+
+/-- For words fitting in the chosen width, the big-endian representation reflects equality. -/
+theorem highBits_eq_iff {w u v : ℕ} (hu : u < 2 ^ w) (hv : v < 2 ^ w) :
+    highBits w u = highBits w v ↔ u = v :=
+  ⟨fun h => congrArg Fin.val ((strictMono_highBits w).injective
+    (a₁ := ⟨u, hu⟩) (a₂ := ⟨v, hv⟩) (congrArg toLex h)), fun h => h ▸ rfl⟩
 
 end Cslib.BitString
