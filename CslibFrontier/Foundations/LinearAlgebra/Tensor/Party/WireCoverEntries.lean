@@ -16,7 +16,7 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 A restriction of a wire tensor is a sum over a single shared bit string per supply edge.
 The demand legs keep distinct exterior fields even when two endpoints have the same party.
 
-`incidentLeg` selects a party's supply strings and `sum_wire_entries` contracts the supply.
+A supply string is shared between the two ends, even for a loop.
 `WireEnds` and `wireKernel` describe the two demand fields per edge.
 `binaryWireProduct_coveredBy_iff` is an original characterization of covers by exact local
 table identities.
@@ -30,15 +30,22 @@ open Finset
 
 variable {I E : Type} {K : Type*} [DecidableEq I] [Fintype E] [DecidableEq E] [CommSemiring K]
 
-/-- Supply index at a party when every incident wire carries one shared bit string. -/
-@[expose] def incidentLeg (src dst : E → I) (w : E → ℕ) (p : I)
+/-- The exterior demand fields at one party, including both ends of every incident loop. -/
+abbrev WireEnds (src dst : E → I) (b : E → ℕ) (p : I) :=
+  (e : E) → {j : Fin 2 // ![src e, dst e] j = p} → BitString (b e)
+
+/-- Supply one string per incident edge, using that string at both ends of each loop. -/
+@[expose] def WireEnds.ofIncident (src dst : E → I) (w : E → ℕ) (p : I)
+    (x : (e : {e // src e = p ∨ dst e = p}) → BitString (w e.val)) :
+    WireEnds src dst w p := fun e j => x ⟨e, by
+  have h : p ∈ Set.range (![src e, dst e] : Fin 2 → I) := ⟨j.val, j.property⟩
+  rw [Matrix.range_cons_cons_empty] at h
+  exact Or.imp Eq.symm Eq.symm h⟩
+
+private def incidentLeg (src dst : E → I) (w : E → ℕ) (p : I)
     (x : (e : {e // src e = p ∨ dst e = p}) → BitString (w e.val)) :
     (binaryWireProduct K src dst w).Index p := fun e j =>
-  BitString.equivFin _ (x ⟨e, by
-    obtain ⟨j, hj⟩ := j
-    fin_cases j
-    · exact Or.inl hj
-    · exact Or.inr hj⟩)
+  BitString.equivFin _ (WireEnds.ofIncident src dst w p x e j)
 
 omit [Fintype E] [DecidableEq E] in
 /-- The placed wire is the equality indicator on its two endpoint coordinates. -/
@@ -59,7 +66,7 @@ variable [Fintype I]
 
 /-- Contracting arbitrary local matrices against the binary wires sums only one string per
 edge. Each local factor sees precisely the edges incident at its party. -/
-theorem sum_wire_entries (src dst : E → I) (w : E → ℕ)
+private theorem sum_wire_entries (src dst : E → I) (w : E → ℕ)
     (L : (p : I) → (binaryWireProduct K src dst w).Index p → K) :
     (∑ y, (∏ p, L p (y p)) * (binaryWireProduct K src dst w).entry y) =
       ∑ z : (e : E) → BitString (w e), ∏ p, L p (incidentLeg src dst w p (fun e => z e.val)) := by
@@ -75,10 +82,6 @@ theorem sum_wire_entries (src dst : E → I) (w : E → ℕ)
       symm
       exact Fintype.sum_equiv (Equiv.piCongrRight fun e => BitString.equivFin (w e))
         _ _ fun _ => rfl
-
-/-- The exterior demand fields at one party, including both ends of every incident loop. -/
-abbrev WireEnds (src dst : E → I) (b : E → ℕ) (p : I) :=
-  (e : E) → {j : Fin 2 // ![src e, dst e] j = p} → BitString (b e)
 
 /-- The demand tensor on literal exterior fields: one equality indicator per edge. -/
 @[expose] def wireKernel (src dst : E → I) (b : E → ℕ) (y : (p : I) → WireEnds src dst b p) : K :=

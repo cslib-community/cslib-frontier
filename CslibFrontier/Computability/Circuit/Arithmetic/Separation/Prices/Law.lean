@@ -58,13 +58,6 @@ variable {K : Type} [CommSemiring K] {V : Type} [Fintype V] [DecidableEq V]
 
 variable {E N : Type} [Fintype E] [DecidableEq E] [Fintype N] [DecidableEq N]
 
-omit [Fintype V] [DecidableEq V] in
-private theorem at_of_end {a b p : V} {j : Fin 2} (h : (![a, b] : Fin 2 → V) j = p) : a = p ∨ b =
-    p := by
-  fin_cases j
-  · exact Or.inl h
-  · exact Or.inr h
-
 /-- A sum of restrictions of wires is an identity between functions of bits. -/
 theorem exists_wireId {ι : Type} [Fintype ι] {a b : E → V} {c d : N → V} {n : E → ℕ}
     {len : ι → N → ℕ}
@@ -73,11 +66,10 @@ theorem exists_wireId {ι : Type} [Fintype ι] {a b : E → V} {c d : N → V} {
   classical
   obtain ⟨L, hL⟩ := binaryWireProduct_coveredBy_iff.mp h
   -- WireId gives a demand loop a single external copy. Read it at both ends.
-  let ends (p : V) (x : (e : {e // a e = p ∨ b e = p}) → BitString (n e)) :
-      WireEnds a b n p := fun e j => x ⟨e, at_of_end j.property⟩
-  refine ⟨fun i p x => L i p (ends p x), fun X => ?_⟩
-  simpa only [wireKernel, ends, Finset.prod_ite_zero, mem_univ, forall_const, prod_const_one]
-    using hL (fun p => ends p (X p))
+  refine ⟨fun i p x => L i p (WireEnds.ofIncident a b n p x), fun X => ?_⟩
+  have he := hL (fun p => WireEnds.ofIncident a b n p (X p))
+  rw [wireKernel, Finset.prod_ite_zero] at he
+  simpa only [mem_univ, forall_const, prod_const_one] using! he
 
 end Bits
 

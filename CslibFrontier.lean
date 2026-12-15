@@ -3354,7 +3354,6 @@ public import CslibFrontier.Algorithms.Lean.Simplex.LinearProgram
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyNetwork
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.RotationFromCycles
 public import CslibFrontier.Computability.Distributed.Byzantine.OralMessages
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FiniteWireTables
 public import CslibFrontier.Computability.BranchingProgram.Nondeterministic
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Rename
 public import CslibFrontier.Computability.Complexity.AbiteboulVianu.Unordered.Pullback
@@ -12886,6 +12885,7 @@ public import CslibFrontier.Algorithms.MatrixMultiplication.Strassen.Correctness
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Classification
 public import CslibFrontier.Computability.MCSP.PartialHardness.Seeded
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability.Register
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.FiniteWireTables
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.BorderCover
 public import CslibFrontier.Crypto.Protocols.NybergRueppelSig
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.AllCharacteristics

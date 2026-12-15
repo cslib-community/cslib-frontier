@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SpectralPorts
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FiniteWireTables
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WirePower
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.FiniteWireTables
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WireWidthCover
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WireWidthRounding
 

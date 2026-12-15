@@ -7,7 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WireCoverEntries
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WirePower
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WireCoverEntries
 public import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 public import Mathlib.FieldTheory.Finite.GaloisField
 
