@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Crypto.Computational.Commitment.Basic
 import CslibFrontier.Crypto.Computational.CompositeResiduosity
+import CslibFrontier.Crypto.Computational.CompositeResiduosity.Nonuniform
 import CslibFrontier.Crypto.Computational.DiffieHellman
 import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
 import CslibFrontier.Crypto.Computational.DiffieHellman.GapCDH.Assumption
@@ -16,6 +17,7 @@ import CslibFrontier.Crypto.Computational.PseudorandomFunction
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.CircuitLowerBound
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
 import CslibFrontier.Crypto.Computational.PseudorandomPermutation
+import CslibFrontier.Crypto.Computational.QuadraticResiduosity.Nonuniform
 import CslibFrontier.Crypto.Computational.RabinFactoring
 import CslibFrontier.Crypto.Computational.RSAAttacks
 import CslibFrontier.Crypto.Computational.RSAUnitInversion
@@ -300,12 +302,23 @@ theorem not_quadraticResiduosityHard_const (d : ModulusDesc) :
   simp only [PMF.pure_map] at hmod
   exact not_modulusFactoringHard_const d.prime_p.one_lt d.prime_q.one_lt hmod
 
+/-- `NonuniformQuadraticResiduosityHard` fails for a fixed modulus, since it implies
+`QuadraticResiduosityHard`. -/
+theorem not_nonuniformQuadraticResiduosityHard_const (d : ModulusDesc) :
+    ¬ NonuniformQuadraticResiduosityHard (fun _ => PMF.pure d) :=
+  fun h => not_quadraticResiduosityHard_const d h.toQuadraticResiduosityHard
+
 /-- **`DCR` fails for a fixed balanced modulus**, since it implies factoring hardness. -/
 theorem not_dcr_const (d : BalancedModulus.Desc) : ¬ DCR (fun _ => PMF.pure d) := by
   intro h
   have hmod := h.modulusFactoringHard
   simp only [PMF.pure_map] at hmod
   exact not_modulusFactoringHard_const d.property.prime_fst.one_lt d.property.prime_snd.one_lt hmod
+
+/-- `NonuniformDCR` fails for a fixed balanced modulus, since it implies `DCR`. -/
+theorem not_nonuniformDCR_const (d : BalancedModulus.Desc) :
+    ¬ NonuniformDCR (fun _ => PMF.pure d) :=
+  fun h => not_dcr_const d h.toDCR
 
 /-- **`TotientHard` fails for a fixed RSA descriptor**, since it implies factoring hardness. -/
 theorem not_totientHard_const (desc : RSADesc) : ¬ TotientHard (fun _ => PMF.pure desc) := by
