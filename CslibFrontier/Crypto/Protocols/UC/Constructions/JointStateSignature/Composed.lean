@@ -7,6 +7,8 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.Concrete
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.Converse
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.Realize
 
 /-!
@@ -34,6 +36,22 @@ corruption sets `C : Finset (Fin 2)`.
   `PPTCertificate.isPPT_comp_of_steady_budget`.
 * `Composed.Realize`: `jucSigPlainSource`, `jucSigPlain_emulatesOn_admissible_of_eufcma`, and
   `jucSigPlain_dummy_witness` (with intermediate middle-profile plumbing kept `private`).
+* `Composed.Converse`: `tagForger`, `jucPlainForgerEnv` (`4 * q + 9` UC query bound),
+  `eval_exec_jucSigPlain_jucPlainForgerEnv`, `eval_exec_multiSig_jucPlainForgerEnv`,
+  `advantage_jucSigPlain_jucPlainForgerEnv`, `isPPT_jucPlainForgerEnv`,
+  `jucPlainForgerEnv_protocolCap`, `eufCmaOnTagged_of_jucSigPlain_emulatesOn`, and
+  `isOraclePPT_fixedPairForger`.
+* `Composed.Concrete`: corrupt-signer zero-error concrete bounds (`0 ∈ C`:
+  `jucSigPlain_corrupt_concreteEmulates_ppt`, `jucSigPlain_corrupt_concreteEmulates_runtime`),
+  honest-signer concrete reductions (`advantage_jucSigPlain_eq_sigProtocol`,
+  `advantage_jucSigPlain_le_eufCma`, `advantage_jucSigPlain_withinCalls_le`,
+  `advantage_jucSigPlain_le_sigCutForger`), non-necessity of untagged `S.EUFCMA` for
+  honest-signer-only (`1 ∉ C`) UC security (`not_eufCma_untaggedBypassSig`,
+  `jucSigPlain_honestVerifier_emulatesOn_untaggedBypassSig`), and parameterizable `< 1` and `= 1`
+  UC separations for `dyadicBrokenSig b num` across arbitrary `Within`, `PPTEnvBudget`,
+  `RuntimeBudget`, and `Computational.EmulatesOn` (`not_jucSigPlain_indistinguishableWithin_dyadic`,
+  `not_jucSigPlain_concreteEmulates_ppt_dyadic`, `not_jucSigPlain_concreteEmulates_runtime_dyadic`,
+  `not_jucSigPlain_emulatesOn_dyadic`).
 
 ## Scope, quantifier order, and PPT boundaries
 
