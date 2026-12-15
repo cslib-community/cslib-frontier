@@ -7,10 +7,13 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.OfTuring.OutputTape
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+public import CslibFrontier.Computability.WordRAM.ExactMemoryWindow
+import CslibFrontier.Computability.WordRAM.OfTuring
+import CslibFrontier.Computability.WordRAM.OfTuring.OutputTape
 import CslibFrontier.Computability.WordRAM.ScratchInput
+import Cslib.Foundations.Data.Fin.Tuple
 import CslibFrontier.Tactic.Fits
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
@@ -19,6 +22,17 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 A fixed exact WordRAM block reads the strided symbols until their blank,
 removes the symbol tag and stores their length and bits contiguously.
+
+## Main definitions
+
+* `Cslib.WordRAM.OutputFrame.tapeBank` locates the transducer's registers.
+* `Cslib.WordRAM.OutputFrame.exportBank` locates the exporter's registers, including
+  the destination register `Cslib.WordRAM.OutputFrame.dst`.
+
+## Main results
+
+* `Turing.MultiTapeTM.ComputableInPolyTime.exists_exactWordRAM_outputFrame` runs a
+  polynomial-time transducer and exports its output in a disjoint caller-supplied frame.
 -/
 
 public section
@@ -28,11 +42,11 @@ namespace Cslib.WordRAM.OutputFrame
 open OfTuring ScratchInput
 
 /-- Register holding the first strided symbol address. -/
-abbrev src : Fin 9 := 0
+private abbrev src : Fin 9 := 0
 /-- Register holding the output frame base. -/
 abbrev dst : Fin 9 := 1
 /-- Register holding the stride. -/
-abbrev strideReg : Fin 9 := 2
+private abbrev strideReg : Fin 9 := 2
 /-- Current input address. -/
 private abbrev current : Fin 9 := 3
 /-- Number of bits written so far. -/
@@ -52,13 +66,13 @@ private def body : Code .exact 9 := ram_exact[
   current ← current + strideReg; value ← *current ]
 
 /-- Export every symbol up to the first blank and write the final length. -/
-def program : Code .exact 9 := ram_exact[
+private def program : Code .exact 9 := ram_exact[
   count ← #0; one ← #1; zero ← #0; current ← src; value ← *current;
   while zero < value do [⟪body⟫]; *dst ← count ]
 
-/-- The native export writes the complete length-plus-bits frame. It charges
-eight instructions per output bit and eight additional instructions. -/
-theorem exec {w : ℕ} (x : Data 9) (out : List Bool)
+/-- The native export writes the complete length-plus-bits frame. It takes at most
+eight instructions per output bit plus eight, excluding a final halt. -/
+private theorem exec {w : ℕ} (x : Data 9) (out : List Bool)
     (hsrc : Fits w (x.regs src + x.regs strideReg * out.length))
     (hdst : Fits w (x.regs dst + out.length))
     (hsep : x.regs src + x.regs strideReg * out.length < x.regs dst ∨
@@ -87,10 +101,11 @@ theorem exec {w : ℕ} (x : Data 9) (out : List Bool)
       intro j y hj hy
       have hjn : j = n := by omega
       subst j
+      have ⟨_, _, _, hzero, _, _, hvalue, _⟩ := hy
       have hz : y.regs value = 0 := by
-        rw [hy.2.2.2.2.2.2.1, List.getElem?_eq_none (show out.length ≤ n from le_rfl)]
+        rw [hvalue, List.getElem?_eq_none (show out.length ≤ n from le_rfl)]
         rfl
-      have hc : ¬(Cond.lt zero value).Holds y := by simp [Cond.holds_lt, hy.2.2.2.1, hz]
+      have hc : ¬(Cond.lt zero value).Holds y := by simp [Cond.holds_lt, hzero, hz]
       exact ⟨y, by simpa using ExecWithin.loop_exit hc, hy⟩
     | succ d ih =>
       intro j y hj hy
@@ -98,8 +113,8 @@ theorem exec {w : ℕ} (x : Data 9) (out : List Bool)
       have hjn : j < out.length := by
         change j < n
         omega
+      have hle : s * (j + 1) ≤ s * n := Nat.mul_le_mul_left s hjn
       have outside : S + s * (j + 1) < D ∨ D + n < S + s * (j + 1) := by
-        have hle : s * (j + 1) ≤ s * n := Nat.mul_le_mul_left s hjn
         change S + s * n < D ∨ D + n < S at hsep
         omega
       have hBD : S + s * (j + 1) ≠ D + (j + 1) := by omega
@@ -108,7 +123,7 @@ theorem exec {w : ℕ} (x : Data 9) (out : List Bool)
       have hA : Fits w (D + (j + 1)) := hdst.of_le (Nat.add_le_add_left hjn _)
       have hC : Fits w (j + 1) := hA.of_le (Nat.le_add_left _ _)
       have hS : Fits w (S + s * (j + 1)) :=
-        hsrc.of_le (Nat.add_le_add_left (Nat.mul_le_mul_left s hjn) _)
+        hsrc.of_le (Nat.add_le_add_left hle _)
       have hV : y.regs value = bits j + 1 := by
         rw [hvalue, List.getElem?_eq_getElem hjn]
         simp [bits, List.getElem?_eq_getElem hjn, symCode]
@@ -168,9 +183,9 @@ private theorem prep_spec {r w b n offset stride : ℕ} (x : Data (r + 2 + 9))
       z.regs (exportBank r src) = b + (n + offset) ∧
       z.regs (exportBank r dst) = x.regs (exportBank r dst) ∧
       z.regs (exportBank r strideReg) = stride := by
-  have hOff : Fits w offset := hf.of_le (by omega)
-  have hSum : Fits w (offset + n) := hf.of_le (by omega)
-  have hFull : Fits w (offset + n + b) := hf.of_le (by omega)
+  have hOff : Fits w offset := by fits
+  have hSum : Fits w (offset + n) := by fits
+  have hFull : Fits w (offset + n + b) := by fits
   have hne {i j : Fin 9} (h : i ≠ j) : exportBank r i ≠ exportBank r j :=
     fun he => h (Fin.natAdd_injective 9 (r + 2) he)
   have hCS := hne (by decide : count ≠ src)
@@ -182,9 +197,11 @@ private theorem prep_spec {r w b n offset stride : ℕ} (x : Data (r + 2 + 9))
   wram_exec [prep, hb, hn, hs, hOff, hSum, hFull, hCS, hDS, hDC, hDT, hTS, hTC]
   wram_simp [hb, hCS, hDS, hDC, hDT, hTS, hTC, Nat.add_comm, Nat.add_left_comm]
 
-/-- A polynomial-time transducer physically writes its length-plus-bits frame to a
-fitting output span. Scratch and output occupy disjoint intervals, and all remaining
-caller memory is preserved. Both the transducer and the native export are charged. -/
+/-- A polynomial-time transducer on the exact WordRAM writes a length word followed by the
+output bits. The caller supplies a fitting scratch window of length `L n`, initialized with
+the input and zero padding, and a disjoint fitting output frame. All other memory is preserved.
+Both `L` and the time bound `T` are polynomially bounded. The latter includes the five setup
+instructions, simulation and export, excluding scratch initialization and a final halt. -/
 theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.exists_exactWordRAM_outputFrame
     {α β : Type*} {f : α → β} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
     (h : Turing.MultiTapeTM.ComputableInPolyTime f encIn encOut) :
@@ -205,19 +222,17 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.exists_exactWordRAM_outpu
           ∀ j, (j < b ∨ b + L n ≤ j) → (j < d ∨ d + output.length < j) → y.mem j = x.mem j := by
   obtain ⟨r, offset, stride, transducer, T, S, hs, hT, hS, hnS, hcalc⟩ :=
     h.exists_exactWordRAM_outputTape
-  obtain ⟨P, hP, hlen⟩ := h.polyBounded_length
   let L (n : ℕ) := S n + stride
   let e := exportBank r
   let t := tapeBank r
   let code := (prep offset stride).seq ((transducer.rename t).seq (program.rename e))
-  refine ⟨r, code, fun n => 5 + (T n + (8 * P n + 8)), L, ?_,
+  refine ⟨r, code, fun n => 5 + (T n + (8 * S n + 8)), L, ?_,
     hS.add (.const stride), fun n => (hnS n).trans_le (Nat.le_add_right _ _), ?_⟩
   · exact (PolynomiallyBounded.const 5).add
-      (hT.add (((PolynomiallyBounded.const 8).mul hP).add (.const 8)))
+      (hT.add (((PolynomiallyBounded.const 8).mul hS).add (.const 8)))
   · intro a w x n input output b d hfit hd hsep hx
-    have hlen' : output.length ≤ P n := hlen a
     have hsmall : S n ≤ L n := Nat.le_add_right _ _
-    have hfit' : Fits w (b + S n) := hfit.of_le (Nat.add_le_add_left hsmall b)
+    have hfit' : Fits w (b + S n) := by fits
     have ht : Function.Injective t := Fin.castAdd_injective (r + 2) 9
     have he : Function.Injective e := Fin.natAdd_injective 9 (r + 2)
     have hdisj (i : Fin (r + 2)) (j : Fin 9) : t i ≠ e j := Fin.castAdd_ne_natAdd i j
@@ -228,11 +243,11 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.exists_exactWordRAM_outpu
       fun j hj => hx j (hj.trans_le hsmall)
     obtain ⟨_, _, hend, -, -⟩ := hcalc a w b (x.comap t) hfit'.le rfl htmem
     change n + offset + stride * output.length < S n at hend
+    have hlen : output.length ≤ S n :=
+      (Nat.le_mul_of_pos_left _ hs).trans ((Nat.le_add_left _ _).trans hend.le)
     have hstart : n + offset < S n := by omega
-    have hStartFit : Fits w (b + (n + offset)) :=
-      hfit'.of_le (Nat.add_le_add_left hstart.le b)
-    have hStrideFit : Fits w stride := hfit.of_le
-      ((Nat.le_add_left stride (S n)).trans (Nat.le_add_left (L n) b))
+    have hStartFit : Fits w (b + (n + offset)) := by fits
+    have hStrideFit : Fits w stride := by unfold L at hfit; fits
     obtain ⟨z, hz, hzMem, hzBase, hzSrc, hzDst, hzStride⟩ :=
       prep_spec (b := b) (offset := offset) (stride := stride) x rfl hn0 hStartFit hStrideFit
     obtain ⟨u, hu, ⟨_, huRead, huKeep⟩, huRegs⟩ :=
@@ -266,9 +281,8 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.exists_exactWordRAM_outpu
               simp only [huSrc, huStride, Nat.add_assoc]
               have htMem : (u.comap t).mem = u.mem := rfl
               simpa only [htMem, heMem, Nat.add_assoc] using huRead j hj))
-    have htime : 5 + (T n + (8 * output.length + 8)) ≤ 5 + (T n + (8 * P n + 8)) :=
-      Nat.add_le_add_left (Nat.add_le_add_left
-        (Nat.add_le_add_right (Nat.mul_le_mul_left _ hlen') _) _) _
+    have htime : 5 + (T n + (8 * output.length + 8)) ≤ 5 + (T n + (8 * S n + 8)) := by
+      omega
     refine ⟨v, (hz.seq (hu.seq hv)).mono htime, hread, ?_⟩
     intro j hScratch hDest
     exact (hvKeep j hDest).trans ((huKeep j
