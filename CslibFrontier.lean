@@ -60,6 +60,7 @@ public import CslibFrontier.Foundations.Semantics.LTS.RelSeries
 public import CslibFrontier.Probability.MatrixConcentration.KhintchineKikuchi
 public import CslibFrontier.GameTheory.LoadBalancing.BallsIntoBins
 public import CslibFrontier.Probability.Distinguishing.LogConcaveFloor
+public import CslibFrontier.Probability.Distinguishing.Product
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg.Internal
 public import CslibFrontier.Foundations.Computability.RecursiveInJoin
 public import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
