@@ -51,7 +51,7 @@ of native weighted-threshold circuits.
   `Cslib.DecisionTree.card_allQueries_le_nodeCount`: every input's queries are among the variables
   at the internal nodes, of which there are at most `nodeCount`.
 * `Cslib.DecisionTree.card_biUnion_allQueries_le`: a family of `2 ^ r` trees of depth at most `q`
-  queries at most `2 ^ (q + r)` variables in all (Goldreich, Exercise 9.15).
+  queries at most `2 ^ (q + r)` variables in all.
 * `Cslib.DecisionTree.leafCount_le_sum_choose_rank`: a tree of depth `d` and rank `r` has at most
   `∑ j ≤ r, d.choose j` leaves.
 * `Cslib.DecisionTree.two_pow_rank_le_leafCount`: a tree of rank `r` has at least `2 ^ r` leaves.
@@ -63,8 +63,6 @@ of native weighted-threshold circuits.
 
 ## References
 
-* [O. Goldreich, *Computational Complexity: A Conceptual Perspective*, draft of April 2007,
-  Exercise 9.15][Goldreich2007DraftR5]
 * [*Threshold Circuits as Decision Trees and Finite-State Programs*, Section 2.2 and the
   ordered-tree construction in the proof of Theorem 4.1][ThresholdCircuitRepresentations2026]
 -/
@@ -132,6 +130,14 @@ theorem card_le_two_pow_depth_of_injOn (t : DecisionTree ι β)
   have hinj : Set.InjOn t.eval S := fun x hx y hy hxy => hF hx hy (by rwa [← ht x hx, ← ht y hy])
   rw [← Finset.card_image_of_injOn hinj]
   exact (card_image_eval_le_leafCount t S).trans (leafCount_le_two_pow_depth t)
+
+/-- Relabelling outputs preserves the structural leaf count, including unreachable leaves. -/
+@[simp]
+theorem leafCount_map {γ : Type*} (f : β → γ) (t : DecisionTree ι β) :
+    (t.map f).leafCount = t.leafCount := by
+  induction t with
+  | leaf => rfl
+  | node i left right ihl ihr => simp [map, leafCount, ihl, ihr]
 
 /-- Relabelling queries preserves the structural leaf count, including unreachable leaves. -/
 @[simp]
@@ -211,12 +217,11 @@ theorem card_allQueries_le_nodeCount (t : DecisionTree ι β) :
     exact (Finset.card_insert_le _ _).trans
       (Nat.add_le_add_right ((Finset.card_union_le _ _).trans (Nat.add_le_add ihl ihr)) 1)
 
-/-- **The effective length of adaptive PCP proofs**
-[Goldreich, Exercise 9.15][Goldreich2007DraftR5]: an oracle machine with `r` coins that makes at
-most `q` queries examines, over all its coin sequences and all answers it may receive, at most
-`2 ^ (q + r)` locations of its oracle. On coins `ρ` the machine is the decision tree `T ρ`, of
-depth at most `q`, over the oracle's locations; the locations it may examine are the variables at
-its internal nodes. -/
+/-- A family of `2 ^ r` decision trees of depth at most `q` indexed by `BitString r` contains at
+most `2 ^ (q + r)` distinct queried variables across all internal nodes of all trees. (This is a
+pure decision-tree counting bound, not an oracle-machine theorem; for the adaptive PCP verifier
+effective-length theorem see `Cslib.Complexity.exists_proofLocations_adaptive` in
+`CslibFrontier/Computability/Complexity/Classes/PCP/ProofLocations.lean`.) -/
 theorem card_biUnion_allQueries_le {r q : ℕ}
     (T : BitString r → DecisionTree ι β) (hT : ∀ ρ, (T ρ).depth ≤ q) :
     (Finset.univ.biUnion fun ρ => (T ρ).allQueries).card ≤ 2 ^ (q + r) := by

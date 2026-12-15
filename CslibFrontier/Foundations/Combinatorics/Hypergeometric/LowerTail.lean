@@ -15,9 +15,8 @@ import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Hoeffding
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Exponential Lower-Tail Inequality for Hypergeometric Sampling
@@ -108,28 +107,15 @@ theorem hypergeometric_lower_tail_lt {α : Type*} [Fintype α] [DecidableEq α]
     have hbase_le : 1 - (M : ℝ) / q + (M : ℝ) / q * Real.exp s ≤ 1 - u + u * Real.exp s := by
       nlinarith
     exact pow_le_pow_left₀ hbase_nonneg hbase_le r
-  have hbern : (1 - u + u * Real.exp s) ^ r ≤ Real.exp ((u * s + s ^ 2 / 8) * (r : ℝ)) := by
-    have h1 := Cslib.one_sub_add_mul_exp_le (p := u) (by dsimp only [u]; linarith)
-      (by dsimp only [u]; linarith) s
-    have hbase : 0 ≤ 1 - u + u * Real.exp s := by
-      have := Real.exp_pos s
-      dsimp only [u]
-      nlinarith
-    calc (1 - u + u * Real.exp s) ^ r
-        ≤ (Real.exp (u * s + s ^ 2 / 8)) ^ r := pow_le_pow_left₀ hbase h1 r
-      _ = Real.exp ((u * s + s ^ 2 / 8) * (r : ℝ)) := by rw [← Real.exp_natCast_mul, mul_comm]
-  have hstep : ((bad.card : ℝ) / (q.choose r : ℝ)) * Real.exp (s * ((u + t) * (r : ℝ))) <
-      Real.exp ((u * s + s ^ 2 / 8) * (r : ℝ)) := by
-    calc ((bad.card : ℝ) / (q.choose r : ℝ)) * Real.exp (s * ((u + t) * (r : ℝ)))
-        = ((bad.card : ℝ) * Real.exp (s * ((u + t) * (r : ℝ)))) / (q.choose r : ℝ) := by ring
-      _ < (∑ S₁ ∈ Ω, Real.exp (s * ((S₁ ∩ B).card : ℝ))) / (q.choose r : ℝ) :=
-          div_lt_div_of_pos_right hmarkov hqr_pos
-      _ ≤ (1 - u + u * Real.exp s) ^ r := hmgf
-      _ ≤ Real.exp ((u * s + s ^ 2 / 8) * (r : ℝ)) := hbern
-  have hexp_eq : Real.exp ((u * s + s ^ 2 / 8) * (r : ℝ)) /
-      Real.exp (s * ((u + t) * (r : ℝ))) = Real.exp (-2 * t ^ 2 * (r : ℝ)) := by
-    rw [← Real.exp_sub]; congr 1; dsimp only [s]; ring
-  rw [← hexp_eq, lt_div_iff₀ (Real.exp_pos _)]
-  exact hstep
+  have h1 := Cslib.one_sub_add_mul_exp_le (p := u) (by dsimp only [u]; linarith)
+    (by dsimp only [u]; linarith) s
+  have hbase : 0 < 1 - u + u * Real.exp s := by
+    have := Real.one_le_exp hs_pos.le
+    dsimp only [u]
+    nlinarith
+  have hbad_pos : (0 : ℝ) < bad.card := Nat.cast_pos.2 hbad_ne.card_pos
+  have hsum_pos : 0 < ∑ S₁ ∈ Ω, Real.exp (s * ((S₁ ∩ B).card : ℝ)) :=
+    lt_of_le_of_lt (by positivity) hmarkov
+  real_log [hmarkov, hmgf, h1, s]
 
 end Cslib.Hypergeometric

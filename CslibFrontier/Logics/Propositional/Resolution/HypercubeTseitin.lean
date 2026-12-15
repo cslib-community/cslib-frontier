@@ -261,7 +261,7 @@ theorem connected_hypercubeEnds {d : ℕ} (hd : 1 ≤ d) :
 
 /-- Balanced edge expansion of `Q_d`: `2 ^ d ≤ 3 * minBalancedCut (hypercubeEnds d)` for `d ≥ 1`. -/
 theorem two_pow_le_three_mul_minBalancedCut_hypercubeEnds {d : ℕ} (hd : 1 ≤ d) :
-    2 ^ d ≤ 3 * Multigraph.minBalancedCut (hypercubeEnds d) := by
+    (2 ^ d : ℕ∞) ≤ 3 * Multigraph.minBalancedCut (hypercubeEnds d) := by
   have hV : 2 ≤ Fintype.card (Fin d → Bool) := by
     rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
     exact Nat.le_self_pow (by omega) 2
@@ -272,11 +272,13 @@ theorem two_pow_le_three_mul_minBalancedCut_hypercubeEnds {d : ℕ} (hd : 1 ≤ 
     cases d with | zero => omega | succ d => rw [pow_succ']; rfl
   have h2pos : 0 < 2 ^ d := by positivity
   rw [← hS]
-  by_cases hle : #S ≤ 2 ^ (d - 1)
-  · have hge := card_edgeCut_hypercubeEnds_ge hd (by omega) hle; omega
-  · have hcle : #Sᶜ ≤ 2 ^ (d - 1) := by omega
-    have hge := card_edgeCut_hypercubeEnds_ge hd (by omega) hcle
-    rw [Multigraph.edgeCut_compl] at hge; omega
+  have hnat : 2 ^ d ≤ 3 * #(Multigraph.edgeCut (hypercubeEnds d) S) := by
+    by_cases hle : #S ≤ 2 ^ (d - 1)
+    · have hge := card_edgeCut_hypercubeEnds_ge hd (by omega) hle; omega
+    · have hcle : #Sᶜ ≤ 2 ^ (d - 1) := by omega
+      have hge := card_edgeCut_hypercubeEnds_ge hd (by omega) hcle
+      rw [Multigraph.edgeCut_compl] at hge; omega
+  exact_mod_cast hnat
 
 /-- `H_d` is unsatisfiable for every `d : ℕ`. -/
 theorem hypercubeTseitin_not_satisfiable (d : ℕ) : ¬ (hypercubeTseitin d).Satisfiable := by
@@ -299,9 +301,13 @@ theorem hypercubeTseitin_length_le (d : ℕ) :
 /-- Resolution width lower bound for `H_d`: `2 ^ d ≤ 3 * w` for every `d ≥ 1`. -/
 theorem hypercubeTseitin_width_ge {d w : ℕ} (hd : 1 ≤ d)
     (hw : (hypercubeTseitin d).RefutableInWidth w) : 2 ^ d ≤ 3 * w := by
+  have hV : 2 ≤ Fintype.card (Fin d → Bool) := by
+    rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+    exact Nat.le_self_pow (by omega) 2
   have h1 := two_pow_le_three_mul_minBalancedCut_hypercubeEnds hd
-  have h2 := Tseitin.minBalancedCut_le_of_refutableInWidth (connected_hypercubeEnds hd) hw
-  omega
+  have h2 := Tseitin.minBalancedCut_le_of_refutableInWidth (connected_hypercubeEnds hd) hV hw
+  have h3 := h1.trans (mul_le_mul_right h2 3)
+  exact_mod_cast h3
 
 private lemma eight_mul_add_two_le_two_pow {d : ℕ} (hd : 6 ≤ d) : 8 * (d + 2) ≤ 2 ^ d := by
   induction d, hd using Nat.le_induction with
@@ -318,15 +324,22 @@ every DAG-like Resolution refutation of `hypercubeTseitin d` has at least
 theorem hypercubeTseitin_size_ge {d s : ℕ} (hd : 6 ≤ d)
     (hs : (hypercubeTseitin d).RefutableInSize s) :
     Real.exp ((2 ^ d : ℝ) / (183 * d)) ≤ s := by
-  have hcut := two_pow_le_three_mul_minBalancedCut_hypercubeEnds (by omega : 1 ≤ d)
+  have hV : 2 ≤ Fintype.card (Fin d → Bool) := by
+    rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+    exact Nat.le_self_pow (by omega) 2
+  obtain ⟨S, -, -, hS⟩ := Multigraph.exists_card_edgeCut_eq_minBalancedCut (hypercubeEnds d) hV
+  have hcut : 2 ^ d ≤ 3 * #(Multigraph.edgeCut (hypercubeEnds d) S) := by
+    have := two_pow_le_three_mul_minBalancedCut_hypercubeEnds (by omega : 1 ≤ d)
+    rw [← hS] at this
+    exact_mod_cast this
   have h8 := eight_mul_add_two_le_two_pow hd
-  have hke : d + 2 ≤ Multigraph.minBalancedCut (hypercubeEnds d) := by omega
+  have hke : d + 2 ≤ #(Multigraph.edgeCut (hypercubeEnds d) S) := by omega
   have hN : Fintype.card (HypercubeEdge d) ≤ d * 2 ^ (d - 1) := (card_hypercubeEdge (by omega)).le
-  have hexp := Tseitin.exp_le_of_refutableInSize (connected_hypercubeEnds (by omega))
-    (fun v => (card_incidence_hypercubeEnds d v).le) hN hke hs
+  have hexp := Tseitin.exp_le_of_refutableInSize (connected_hypercubeEnds (by omega)) hV
+    (fun v => (card_incidence_hypercubeEnds d v).le) hN hS.le hke hs
   refine le_trans (Real.exp_le_exp.2 ?_) hexp
   have hdiff : (5 / 24 : ℝ) * (2 ^ d : ℝ) ≤
-      (Multigraph.minBalancedCut (hypercubeEnds d) : ℝ) - d - 2 := by
+      (#(Multigraph.edgeCut (hypercubeEnds d) S) : ℝ) - d - 2 := by
     cast_linarith
   have hpow : (2 : ℝ) ^ d = 2 * (2 : ℝ) ^ (d - 1) := by
     cases d with | zero => omega | succ d => rw [pow_succ']; rfl
@@ -335,7 +348,7 @@ theorem hypercubeTseitin_size_ge {d s : ℕ} (hd : 6 ≤ d)
     push_cast; rw [hpow]; ring
   rw [hden]
   have hsq : ((5 / 24 : ℝ) * (2 ^ d : ℝ)) ^ 2 ≤
-      ((Multigraph.minBalancedCut (hypercubeEnds d) : ℝ) - d - 2) ^ 2 := by
+      ((#(Multigraph.edgeCut (hypercubeEnds d) S) : ℝ) - d - 2) ^ 2 := by
     nlinarith [show (0 : ℝ) ≤ (5 / 24 : ℝ) * (2 ^ d : ℝ) by positivity]
   have h1 : (2 ^ d : ℝ) / (183 * (d : ℝ)) ≤
       ((5 / 24 : ℝ) * (2 ^ d : ℝ)) ^ 2 / (4 * (d : ℝ) * (2 ^ d : ℝ)) := by

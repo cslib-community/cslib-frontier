@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Combinatorics.FunctionalGraph
 import Mathlib.Data.Fintype.Fin
 import Mathlib.Data.Fintype.Option
 import Mathlib.Data.Fintype.Prod
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -691,9 +692,7 @@ private theorem extendElimState_surviving_mono {S : SPP V} (st : ElimState S) {u
   | cons x t ih =>
     refine ⟨fun hx => ?_, ih hagr.2⟩
     have hx' : x ∈ insert u st.settled := Finset.mem_insert_of_mem hx
-    have hx_ne : x ≠ u := fun h => huA (h ▸ hx)
-    have h1 := hagr.1 hx'
-    simpa [Function.update_of_ne hx_ne] using h1
+    update_simp [fun h : x = u => huA (h ▸ hx)] using hagr.1 hx'
 
 private theorem extendElimState_allSuffixesMatch_update {S : SPP V} (st : ElimState S) {u : V}
     {p : List V} (huA : u ∉ st.settled) (r : List V) (hsub : ∀ x ∈ r, x ∈ st.settled)
@@ -702,8 +701,7 @@ private theorem extendElimState_allSuffixesMatch_update {S : SPP V} (st : ElimSt
   induction r with
   | nil => trivial
   | cons a t ih =>
-    have ha_ne : a ≠ u := fun h => huA (h ▸ hsub a List.mem_cons_self)
-    exact ⟨by simpa [Function.update_of_ne ha_ne] using hm.1,
+    exact ⟨by update_simp [fun h : a = u => huA (h ▸ hsub a List.mem_cons_self)] using hm.1,
       ih (fun x hx => hsub x (List.mem_cons_of_mem a hx)) hm.2⟩
 
 private theorem extendElimState_assign_some {S : SPP V} (st : ElimState S) {u : V} {p : List V}
@@ -722,9 +720,8 @@ private theorem extendElimState_assign_some {S : SPP V} (st : ElimState S) {u : 
     rcases List.mem_cons.mp hx with rfl | hxq
     · exact Finset.mem_insert_self _ _
     · exact Finset.mem_insert_of_mem (hsub_w x hxq)
-  · have hv_ne : v ≠ u := fun h => huA (h ▸ hvA)
-    obtain ⟨pv, hpv, hperm_v, hall_v, hsub_v, hmatch_v⟩ := st.assign_some_of_mem v hvA
-    exact ⟨pv, by simpa [Function.update_of_ne hv_ne] using hpv, hperm_v, hall_v,
+  · obtain ⟨pv, hpv, hperm_v, hall_v, hsub_v, hmatch_v⟩ := st.assign_some_of_mem v hvA
+    exact ⟨pv, by update_simp [fun h : v = u => huA (h ▸ hvA)] using hpv, hperm_v, hall_v,
       fun x hx => Finset.mem_insert_of_mem (hsub_v x hx),
       extendElimState_allSuffixesMatch_update st huA pv hsub_v hmatch_v⟩
 
@@ -745,8 +742,7 @@ private theorem extendElimState_optimal {S : SPP V} (st : ElimState S) {u : V} {
   have hp'_old := extendElimState_surviving_mono st hdir.1 v p' hp'
   rcases Finset.mem_insert.mp hv with rfl | hvA
   · simpa using hopt p' hp'_old
-  · have hv_ne : v ≠ u := fun h => hdir.1 (h ▸ hvA)
-    simpa [Function.update_of_ne hv_ne] using st.optimal v hvA hvne p' hp'_old
+  · update_simp [fun h : v = u => hdir.1 (h ▸ hvA)] using st.optimal v hvA hvne p' hp'_old
 
 /-- Adding a node whose best direct candidate dominates all its surviving paths yields a larger
 `ElimState`. -/
@@ -759,8 +755,7 @@ private def extendElimState {S : SPP V} (st : ElimState S) (u : V) (p : List V)
   assign := Function.update st.assign u (some p)
   dest_mem := Finset.mem_insert_of_mem st.dest_mem
   assign_dest := by
-    have hu_ne_dest : u ≠ S.dest := fun h => hdir.1 (h ▸ st.dest_mem)
-    simp [Function.update_of_ne hu_ne_dest.symm, st.assign_dest]
+    update_simp [fun h : u = S.dest => hdir.1 (h ▸ st.dest_mem)] using st.assign_dest
   assign_some_of_mem := extendElimState_assign_some st hdir
   assign_none_of_not_mem := extendElimState_assign_none st
   optimal := extendElimState_optimal st hdir hopt
@@ -1025,8 +1020,7 @@ private theorem run_surviving_init (S : SPP V) (sched : ℕ → V) (t : ℕ) :
           obtain rfl : w = S.dest := Finset.mem_singleton.mp hw
           rw [S.run_dest_eq] at hqw
           simpa [initElimState] using hqw
-    · rw [Function.update_of_ne hv] at hp
-      exact ih v p hp
+    · exact ih v p (by update_simp using hp)
 
 /-- **Griffin–Shepherd–Wilfong safety** ([GriffinShepherdWilfong2002], proved here for the
 asynchronous per-node atomic best-response activation model `SPP.run` of
@@ -1088,8 +1082,7 @@ theorem exists_converges_of_isEmpty_disputeWheel (S : SPP V) (hfree : IsEmpty (D
         dsimp only [st', extendElimState] at hv ⊢
         rcases Finset.mem_insert.mp hv with rfl | hvA
         · simpa using hlock_u t ht
-        · have hv_ne : v ≠ u := fun h => hdir.1 (h ▸ hvA)
-          simpa [Function.update_of_ne hv_ne] using hlock t (by omega) v hvA
+        · update_simp [fun h : v = u => hdir.1 (h ▸ hvA)] using hlock t (by omega) v hvA
       have hpurge : ∀ L, 1 ≤ L → ∃ T_L ≥ T₁, ∀ t ≥ T_L, ∀ v q,
           S.run sched S.initAssignment t v = some q →
           ∀ pref suff, q = pref ++ u :: suff → pref.length < L → u :: suff = p := by
@@ -1161,8 +1154,7 @@ theorem exists_converges_of_isEmpty_disputeWheel (S : SPP V) (hfree : IsEmpty (D
                 simp only [List.length_append, List.length_cons] at h1
                 omega
               simpa using (hT' t ht v q hq pref rest hsplit hpref_lt).symm
-            · have hx_ne : x ≠ u := fun h => hdir.1 (h ▸ hxA)
-              simpa [Function.update_of_ne hx_ne] using hagr.1 hxA
+            · update_simp [fun h : x = u => hdir.1 (h ▸ hxA)] using hagr.1 hxA
         cases q with
         | nil => exact ((S.permitted_isSimplePath v [] hold.1).ne_nil rfl).elim
         | cons a r => exact haux [a] r rfl hold.2.2

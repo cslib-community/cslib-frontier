@@ -11,7 +11,7 @@ import all CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH
 import all CslibFrontier.Crypto.Computational.DiffieHellman.GapCDH.WordKEM
 import all CslibFrontier.Crypto.Computational.ElGamal.MultiUser.Batch
 import all CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved
-import all CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRoutingPPT
+import all CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.AdjacentPRF
 import all CslibFrontier.Crypto.Computational.SIS.Module.ApproximateSampling
 import all CslibFrontier.Crypto.Computational.TreeSignature.ForgerEfficiency
 import all CslibFrontier.Crypto.Primitives.Garbling.BinaryToOneHot.Asymptotic

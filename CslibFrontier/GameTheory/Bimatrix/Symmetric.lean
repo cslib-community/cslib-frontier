@@ -27,8 +27,9 @@ equivalently if `x` is a best response of player 1 to `x`.
 This module establishes:
 
 * **Symmetry bridge and symmetric Nash equilibrium existence for bimatrix games**
-  ([Papadimitriou2007], Example 2.2, pp. 30–31, and Section 2.3.1, p. 34; player-interchangeable
-  specialization of [Nash1951], Theorem 2): `toSymmCostGame` embeds `BimatrixGame M M` into
+  ([Papadimitriou2007], Example 2.2, pp. 30–31, and Section 2.3.1, p. 34; player-exchange
+  symmetry only, distinct from the full game-automorphism invariance of [Nash1951], Theorem 2,
+  p. 289): `toSymmCostGame` embeds `BimatrixGame M M` into
   `CostGame Bool (fun _ => M)` preserving symmetry and symmetric Nash equilibria, so
   `CostGame.IsSymmetric.exists_isSymmetricMixedNash` immediately yields
   `BimatrixGame.IsSymmetric.exists_isSymmetricNash`.
@@ -208,8 +209,9 @@ theorem IsSymmetric.isSymmetricNash_iff_isSymmetricMixedNash (hG : G.IsSymmetric
     deviationCost_toSymmCostGame_false hx.sum_eq_one i, neg_le_neg_iff]
 
 /-- **Symmetric Nash equilibrium existence for bimatrix games** ([Papadimitriou2007], Example 2.2,
-pp. 30–31, and Section 2.3.1, p. 34; two-player specialization of [Nash1951], Theorem 2): every
-finite nonempty symmetric bimatrix game has a symmetric Nash equilibrium. -/
+pp. 30–31, and Section 2.3.1, p. 34; player-exchange symmetry only, not the full game-automorphism
+invariance of [Nash1951], Theorem 2, p. 289): every finite nonempty symmetric bimatrix game has a
+symmetric Nash equilibrium. -/
 theorem IsSymmetric.exists_isSymmetricNash [Nonempty M] (hG : G.IsSymmetric) :
     ∃ x : M → ℝ, G.IsSymmetricNash x := by
   obtain ⟨x, hx⟩ := (isSymmetric_toSymmCostGame_iff.2 hG).exists_isSymmetricMixedNash

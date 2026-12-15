@@ -15,8 +15,8 @@ import CslibFrontier.Computability.Complexity.Classes.Time
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InputLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.AlternatingQueryMachine.Compiler
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Space
-import Mathlib.Data.Nat.Size
 
 /-!
 # The local circuit-value game in alternating logarithmic space, and `AL = P`
@@ -123,24 +123,15 @@ private theorem exists_pow_bound (c₁ c₂ e : ℕ) :
   refine ⟨e + (c₁ + c₂) + 1, by omega, fun n => ?_⟩
   have h₁ : n ^ e ≤ (n + 2) ^ e := Nat.pow_le_pow_left (by omega) e
   have h₂ : 1 ≤ (n + 2) ^ e := Nat.one_le_pow _ _ (by omega)
-  have h₃ : c₁ + c₂ < 2 ^ (c₁ + c₂) := Nat.lt_two_pow_self
-  have h₄ : 2 ^ (c₁ + c₂) ≤ (n + 2) ^ (c₁ + c₂) := Nat.pow_le_pow_left (by omega) _
-  calc c₁ * n ^ e + c₂ ≤ (c₁ + c₂) * (n + 2) ^ e := by nlinarith
-    _ ≤ (n + 2) ^ (c₁ + c₂) * (n + 2) ^ e := Nat.mul_le_mul_right _ (h₃.le.trans h₄)
-    _ ≤ (n + 2) ^ (e + (c₁ + c₂) + 1) := by
-      rw [← pow_add, add_comm (c₁ + c₂) e]
-      exact Nat.pow_le_pow_right (by omega) (by omega)
+  have h₃ : c₁ + c₂ ≤ (n + 2) ^ (c₁ + c₂) :=
+    Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left (by omega) _)
+  have h₄ : (n + 2) ^ (c₁ + c₂) * (n + 2) ^ e ≤ (n + 2) ^ (e + (c₁ + c₂) + 1) := by nat_log
+  nlinarith
 
 /-- The binary length of `(n + 2) ^ D` is at most `(log₂ n + 2) * D`. -/
 private theorem size_pow_le (n : ℕ) {D : ℕ} (hD : D ≠ 0) :
     Nat.size ((n + 2) ^ D) ≤ (Nat.log2 n + 2) * D := by
-  rw [Nat.size_le, pow_mul]
-  refine Nat.pow_lt_pow_left ?_ hD
-  have h := Nat.lt_log2_self (n := n)
-  have hX : 1 ≤ 2 ^ Nat.log2 n := Nat.one_le_two_pow
-  rw [pow_succ] at h
-  rw [pow_succ, pow_succ]
-  omega
+  nat_log
 
 /-- **`P ⊆ AL`** [Chandra, Kozen and Stockmeyer, Section 3][ChandraKozenStockmeyer1981]
 [Sipser, Section 10.3][Sipser2013]: every problem decided in polynomial time is decided by a

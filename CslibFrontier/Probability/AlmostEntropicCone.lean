@@ -405,7 +405,12 @@ private def e1Vec4 (S : Finset (Fin 4)) : ℝ := (e1Nat4 S : ℝ)
 
 private def e2Vec4 (S : Finset (Fin 4)) : ℝ := (e2Nat4 S : ℝ)
 
+private def h0Nat4 (S : Finset (Fin 4)) : ℕ := e1Nat4 S + e2Nat4 S
+
 private def h0Vec4 : Finset (Fin 4) → ℝ := e1Vec4 + e2Vec4
+
+private theorem h0Vec4_eq_nat (S : Finset (Fin 4)) : h0Vec4 S = (h0Nat4 S : ℝ) := by
+  simp [h0Vec4, h0Nat4, e1Vec4, e2Vec4]
 
 private def vVec4 : Finset (Fin 4) → ℝ := vamos4Vec - h0Vec4
 
@@ -550,64 +555,54 @@ private theorem e2Vec4_mem_entropicRegion : e2Vec4 ∈ EntropicRegion 4 := by
 private theorem h0Vec4_mem_entropicRegion : h0Vec4 ∈ EntropicRegion 4 :=
   entropicRegion_add_mem e1Vec4_mem_entropicRegion e2Vec4_mem_entropicRegion
 
-private def vamos4Nat (S : Finset (Fin 4)) : ℕ :=
-  if S = ∅ then 0 else if S.card = 1 then 2
-  else if S.card = 2 then (if S = {0, 1} then 4 else 3) else 4
-
-private theorem vamos4Vec_eq_nat (S : Finset (Fin 4)) : vamos4Vec S = (vamos4Nat S : ℝ) := by
-  unfold vamos4Vec vamos4Nat
-  split_ifs <;> norm_num
-
 private theorem matusFirstExpr_convex_combo {n : ℕ} (hn : 4 ≤ n) (s : ℕ) (t : ℝ) :
     let h0 := lift4Vec hn h0Vec4
     let g := (1 - t) • h0 + t • vamosVec hn
     let e := Fin.castLE hn
     matusFirstExpr s g {e 0} {e 1} {e 2} {e 3} = 1 - ((s : ℝ) + 1) * t := by
   intro h0 g e
-  have hval : ∀ T : Finset (Fin 4), g (T.map ⟨e, Fin.castLE_injective hn⟩) =
+  have hval (T : Finset (Fin 4)) : g (T.map ⟨e, Fin.castLE_injective hn⟩) =
       (1 - t) * h0Vec4 T + t * vamos4Vec T := by
-    intro T
     have hpre : restrict4 hn (T.map ⟨e, Fin.castLE_injective hn⟩) = T := by
       ext j
-      simp only [restrict4, e, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map,
-        Function.Embedding.coeFn_mk, Fin.ext_iff, Fin.val_castLE]
-      exact ⟨fun ⟨a, ha, h⟩ => Fin.ext h ▸ ha, fun hj => ⟨j, hj, rfl⟩⟩
+      simp only [restrict4, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map,
+        Function.Embedding.coeFn_mk]
+      exact ⟨fun ⟨a, ha, h⟩ => Fin.castLE_injective hn h ▸ ha, fun hj => ⟨j, hj, rfl⟩⟩
     change (1 - t) * h0Vec4 (restrict4 hn _) + t * vamos4Vec (restrict4 hn _) = _
     rw [hpre]
-  have hu : ∀ T₁ T₂ : Finset (Fin 4),
-      T₁.map ⟨e, Fin.castLE_injective hn⟩ ∪ T₂.map ⟨e, Fin.castLE_injective hn⟩ =
-        (T₁ ∪ T₂).map ⟨e, Fin.castLE_injective hn⟩ := fun T₁ T₂ => (Finset.map_union _ _).symm
-  have hs : ∀ i : Fin 4, ({e i} : Finset (Fin n)) = ({i} : Finset (Fin 4)).map
-      ⟨e, Fin.castLE_injective hn⟩ := fun i => by simp
-  have h0_eval : ∀ T : Finset (Fin 4), h0Vec4 T = (e1Nat4 T : ℝ) + (e2Nat4 T : ℝ) := fun _ => rfl
-  unfold matusFirstExpr ingletonExpr vecCondMutualInfo vecMutualInfo
-  simp only [hs, hu, hval, h0_eval, vamos4Vec_eq_nat]
-  have hv_vals :
-      vamos4Nat {0} = 2 ∧ vamos4Nat {1} = 2 ∧ vamos4Nat {2} = 2 ∧ vamos4Nat {3} = 2 ∧
-      vamos4Nat ({0} ∪ {1}) = 4 ∧ vamos4Nat ({0} ∪ {2}) = 3 ∧ vamos4Nat ({0} ∪ {3}) = 3 ∧
-      vamos4Nat ({1} ∪ {2}) = 3 ∧ vamos4Nat ({1} ∪ {3}) = 3 ∧ vamos4Nat ({2} ∪ {3}) = 3 ∧
-      vamos4Nat ({2} ∪ {3} ∪ {0}) = 4 ∧ vamos4Nat ({2} ∪ {3} ∪ {1}) = 4 ∧
-      vamos4Nat ({0} ∪ {2} ∪ {3}) = 4 ∧ vamos4Nat ({0} ∪ {3} ∪ {2}) = 4 ∧
-      vamos4Nat ({2} ∪ {0}) = 3 ∧ vamos4Nat ({3} ∪ {0}) = 3 ∧ vamos4Nat ({2} ∪ {1}) = 3 ∧
-      vamos4Nat ({3} ∪ {1}) = 3 ∧ vamos4Nat ({3} ∪ {2}) = 3 := by decide
-  have he1_vals :
-      e1Nat4 {0} = 1 ∧ e1Nat4 {1} = 1 ∧ e1Nat4 {2} = 0 ∧ e1Nat4 {3} = 2 ∧
-      e1Nat4 ({0} ∪ {1}) = 2 ∧ e1Nat4 ({0} ∪ {2}) = 1 ∧ e1Nat4 ({0} ∪ {3}) = 2 ∧
-      e1Nat4 ({1} ∪ {2}) = 1 ∧ e1Nat4 ({1} ∪ {3}) = 2 ∧ e1Nat4 ({2} ∪ {3}) = 2 ∧
-      e1Nat4 ({2} ∪ {3} ∪ {0}) = 2 ∧ e1Nat4 ({2} ∪ {3} ∪ {1}) = 2 ∧
-      e1Nat4 ({0} ∪ {2} ∪ {3}) = 2 ∧ e1Nat4 ({0} ∪ {3} ∪ {2}) = 2 ∧
-      e1Nat4 ({2} ∪ {0}) = 1 ∧ e1Nat4 ({3} ∪ {0}) = 2 ∧ e1Nat4 ({2} ∪ {1}) = 1 ∧
-      e1Nat4 ({3} ∪ {1}) = 2 ∧ e1Nat4 ({3} ∪ {2}) = 2 := by decide
-  have he2_vals :
-      e2Nat4 {0} = 1 ∧ e2Nat4 {1} = 1 ∧ e2Nat4 {2} = 0 ∧ e2Nat4 {3} = 1 ∧
-      e2Nat4 ({0} ∪ {1}) = 2 ∧ e2Nat4 ({0} ∪ {2}) = 1 ∧ e2Nat4 ({0} ∪ {3}) = 2 ∧
-      e2Nat4 ({1} ∪ {2}) = 1 ∧ e2Nat4 ({1} ∪ {3}) = 2 ∧ e2Nat4 ({2} ∪ {3}) = 1 ∧
-      e2Nat4 ({2} ∪ {3} ∪ {0}) = 2 ∧ e2Nat4 ({2} ∪ {3} ∪ {1}) = 2 ∧
-      e2Nat4 ({0} ∪ {2} ∪ {3}) = 2 ∧ e2Nat4 ({0} ∪ {3} ∪ {2}) = 2 ∧
-      e2Nat4 ({2} ∪ {0}) = 1 ∧ e2Nat4 ({3} ∪ {0}) = 2 ∧ e2Nat4 ({2} ∪ {1}) = 1 ∧
-      e2Nat4 ({3} ∪ {1}) = 2 ∧ e2Nat4 ({3} ∪ {2}) = 1 := by decide
-  simp only [hv_vals, he1_vals, he2_vals]
-  norm_num
+  have hlin : matusFirstExpr s g {e 0} {e 1} {e 2} {e 3} =
+      (1 - t) * matusFirstExpr s h0Vec4 {0} {1} {2} {3} +
+        t * matusFirstExpr s vamos4Vec {0} {1} {2} {3} := by
+    have hu (T₁ T₂ : Finset (Fin 4)) :
+        T₁.map ⟨e, Fin.castLE_injective hn⟩ ∪ T₂.map ⟨e, Fin.castLE_injective hn⟩ =
+          (T₁ ∪ T₂).map ⟨e, Fin.castLE_injective hn⟩ := (Finset.map_union _ _).symm
+    have hs (i : Fin 4) : ({e i} : Finset (Fin n)) = ({i} : Finset (Fin 4)).map
+        ⟨e, Fin.castLE_injective hn⟩ := by simp
+    unfold matusFirstExpr ingletonExpr vecCondMutualInfo vecMutualInfo
+    simp only [hs, hu, hval]
+    ring
+  have hcmi (X Y Z : Finset (Fin 4)) (k : ℤ)
+      (h : (h0Nat4 (X ∪ Z) : ℤ) + h0Nat4 (Y ∪ Z) - h0Nat4 Z - h0Nat4 (X ∪ Y ∪ Z) = k) :
+      vecCondMutualInfo h0Vec4 X Y Z = k := by
+    have hcast := congrArg (Int.cast (R := ℝ)) h
+    unfold vecCondMutualInfo
+    simp only [h0Vec4_eq_nat]
+    cast_linarith [hcast]
+  have hm0 : matusFirstExpr s h0Vec4 {0} {1} {2} {3} = 1 := by
+    have hmi : (h0Nat4 {0} : ℤ) + h0Nat4 {1} - h0Nat4 ({0} ∪ {1}) -
+        (h0Nat4 {2} + h0Nat4 {3} - h0Nat4 ({2} ∪ {3})) = 0 := by decide
+    have hmiCast := congrArg (Int.cast (R := ℝ)) hmi
+    have hing : ingletonExpr h0Vec4 {2} {3} {0} {1} = 0 := by
+      unfold ingletonExpr
+      rw [hcmi {2} {3} {0} 0 (by decide), hcmi {2} {3} {1} 0 (by decide)]
+      unfold vecMutualInfo
+      simp only [h0Vec4_eq_nat]
+      cast_linarith [hmiCast]
+    unfold matusFirstExpr
+    rw [hing, hcmi {0} {3} {2} 1 (by decide), hcmi {2} {3} {0} 0 (by decide),
+      hcmi {0} {2} {3} 0 (by decide)]
+    norm_num
+  rw [hlin, hm0, matusFirstExpr_vamos4Vec]
   ring
 
 private theorem convex_combo_not_mem_almostEntropic {n : ℕ} (hn : 4 ≤ n) {t : ℝ} (ht : 0 < t) :
@@ -1054,21 +1049,19 @@ private theorem residual4_zero_of_other {S : Finset (Fin 4)}
       try (rw [show e1Nat4 _ = 2 by decide, show e2Nat4 _ = 2 by decide])
       push_cast
       ring
-  · have hnat : vamos4Nat S = e1Nat4 S + e2Nat4 S := by
+  · have hnat : vamos4Nat S = h0Nat4 S := by
       clear * - hcases
       rcases hcases with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
-    change vamos4Vec S - ((e1Nat4 S : ℝ) + (e2Nat4 S : ℝ)) = 0
-    rw [vamos4Vec_eq_nat, hnat]
-    push_cast
-    ring
+    change vamos4Vec S - h0Vec4 S = 0
+    rw [vamos4Vec_eq_nat, h0Vec4_eq_nat, hnat, sub_self]
 
 private theorem residual4_pair2 {S : Finset (Fin 4)} (hS : S = {0, 2} ∨ S = {1, 2}) :
     vVec4 S = 1 ∧ ∀ p, residual4 p S = p * (Real.binEntropy p / Real.log 2) := by
   constructor
   · rcases hS with rfl | rfl <;>
-      (change vamos4Vec _ - ((e1Nat4 _ : ℝ) + (e2Nat4 _ : ℝ)) = 1
-       rw [vamos4Vec_eq_nat, show vamos4Nat _ = 3 by decide,
-         show e1Nat4 _ = 1 by decide, show e2Nat4 _ = 1 by decide]
+      (change vamos4Vec _ - h0Vec4 _ = 1
+       rw [vamos4Vec_eq_nat, h0Vec4_eq_nat, show vamos4Nat _ = 3 by decide,
+         show h0Nat4 _ = 2 by decide]
        norm_num)
   · intro p
     rcases hS with rfl | rfl <;>
@@ -1083,9 +1076,9 @@ private theorem residual4_pair3 {S : Finset (Fin 4)} (hS : S = {0, 3} ∨ S = {1
     vVec4 S = -1 ∧ ∀ p, residual4 p S = -(p * (Real.binEntropy p / Real.log 2)) := by
   constructor
   · rcases hS with rfl | rfl <;>
-      (change vamos4Vec _ - ((e1Nat4 _ : ℝ) + (e2Nat4 _ : ℝ)) = -1
-       rw [vamos4Vec_eq_nat, show vamos4Nat _ = 3 by decide,
-         show e1Nat4 _ = 2 by decide, show e2Nat4 _ = 2 by decide]
+      (change vamos4Vec _ - h0Vec4 _ = -1
+       rw [vamos4Vec_eq_nat, h0Vec4_eq_nat, show vamos4Nat _ = 3 by decide,
+         show h0Nat4 _ = 4 by decide]
        norm_num)
   · intro p
     rcases hS with rfl | rfl <;>
@@ -1104,9 +1097,9 @@ private theorem tendsto_residual4_div_scale (S : Finset (Fin 4)) :
   by_cases hC : S = {2}
   · subst hC
     rw [show vVec4 {2} = 2 by
-      change vamos4Vec {2} - ((e1Nat4 {2} : ℝ) + (e2Nat4 {2} : ℝ)) = 2
-      rw [vamos4Vec_eq_nat, show vamos4Nat {2} = 2 by decide,
-        show e1Nat4 {2} = 0 by decide, show e2Nat4 {2} = 0 by decide]; norm_num]
+      change vamos4Vec {2} - h0Vec4 {2} = 2
+      rw [vamos4Vec_eq_nat, h0Vec4_eq_nat, show vamos4Nat {2} = 2 by decide,
+        show h0Nat4 {2} = 0 by decide]; norm_num]
     refine tendsto_binEnt_sq_div_scale.congr fun k => congrArg (· / _) ?_
     dsimp only [residual4, bernAndOrEnt, e1Vec4, e2Vec4, Pi.sub_apply, Pi.add_apply,
       Pi.smul_apply, smul_eq_mul]
@@ -1116,9 +1109,9 @@ private theorem tendsto_residual4_div_scale (S : Finset (Fin 4)) :
   · by_cases hD : S = {3}
     · subst hD
       rw [show vVec4 {3} = -1 by
-        change vamos4Vec {3} - ((e1Nat4 {3} : ℝ) + (e2Nat4 {3} : ℝ)) = -1
-        rw [vamos4Vec_eq_nat, show vamos4Nat {3} = 2 by decide,
-          show e1Nat4 {3} = 2 by decide, show e2Nat4 {3} = 1 by decide]; norm_num]
+        change vamos4Vec {3} - h0Vec4 {3} = -1
+        rw [vamos4Vec_eq_nat, h0Vec4_eq_nat, show vamos4Nat {3} = 2 by decide,
+          show h0Nat4 {3} = 3 by decide]; norm_num]
       refine tendsto_rD_div_scale.congr fun k => congrArg (· / _) ?_
       dsimp only [residual4, bernAndOrEnt, e1Vec4, e2Vec4, Pi.sub_apply, Pi.add_apply,
         Pi.smul_apply, smul_eq_mul]

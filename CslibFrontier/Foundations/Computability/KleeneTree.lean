@@ -113,7 +113,8 @@ theorem computablePred_mem_kleeneTree : _root_.ComputablePred (· ∈ kleeneTree
     (_root_.Primrec.eq.comp hf (_root_.Primrec.const b)).computablePred
   have hget := _root_.Primrec.list_getElem? (α := Bool)
   refine (ComputablePred.forall_lt ?_ Computable.list_length).of_eq fun σ => mem_kleeneTree_iff.symm
-  exact ((heq hev (some 0)).imp (heq hget (some true))).and
+  exact Cslib.ForMathlib.ComputablePred.and
+    ((heq hev (some 0)).imp (heq hget (some true)))
     ((heq hev (some 1)).imp (heq hget (some false)))
 
 /-- **No computable path stays in the Kleene tree.** Every computable `x : ℕ → Bool` has a prefix

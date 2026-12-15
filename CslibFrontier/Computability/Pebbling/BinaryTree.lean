@@ -177,7 +177,7 @@ theorem unblocked_completeBinaryTree_empty {h : ℕ} (v : BinaryTreeVertex h) :
 /-- The black pebbling price of a non-leaf vertex at depth `d` of `T_h` is `h - d + 2`. -/
 theorem blackPebblingPrice_completeBinaryTree {h : ℕ} (v : BinaryTreeVertex h)
     (hv : v.path.length < h) :
-    blackPebblingPrice (completeBinaryTree h) v = h - v.path.length + 2 :=
+    blackPebblingPrice (completeBinaryTree h) v = ↑(h - v.path.length + 2) :=
   blackPebblingPrice_eq (blackPebblable_completeBinaryTree v) fun _ hs =>
     (forcesPebbles_completeBinaryTree v hv).le_of_blackPebblable
       (unblocked_completeBinaryTree_empty v) hs
@@ -187,5 +187,6 @@ theorem blackPebblingPrice_completeBinaryTree_root {h : ℕ} (hh : h ≠ 0) :
     blackPebblingPrice (completeBinaryTree h) (BinaryTreeVertex.root h) = h + 2 := by
   rw [blackPebblingPrice_completeBinaryTree _ (by simp; omega), BinaryTreeVertex.root_path,
     List.length_nil, Nat.sub_zero]
+  norm_cast
 
 end Cslib.Pebbling

@@ -31,7 +31,7 @@ ancestor of `origin/main` distinct from the candidate PR checkout, unless `--all
 is explicitly passed for local tests) from the **untrusted candidate PR checkout**:
 
 - All executable helpers (`queue_pr.py`, `proof_lengths.py`, `proof_copies.py`,
-  `check_dead_code.py`, `audit_packet.py`), all Python imports, all rubrics, `policy/*.md`,
+  `audit_packet.py`), all Python imports, all rubrics, `policy/*.md`,
   `AGENTS.md`, `manual/programs-crypto-and-probability/assumptions.md`, and the tactics reference
   (`manual/design-and-assurance/automation.md` and `CslibFrontier/Tactic/`) resolve strictly from
   `--trusted-root` (which must have no uncommitted edits in `scripts/`, `review/`, `policy/`,
@@ -40,9 +40,9 @@ is explicitly passed for local tests) from the **untrusted candidate PR checkout
 - The candidate checkout's `HEAD` is verified to equal the PR's `head_sha` with a clean working tree
   (HEAD mismatches and uncommitted/untracked edits are refused) and is scanned for unsafe symlinks
   (escaping `candidate_tree`, absolute, special-file, `.lean`, or scanned-tree symlinks) before any
-  host-side advisory helper reads files. `parallel_defs.py` is skipped locally so untrusted build
-  outputs are never executed; inspect trusted CI's `lean-advisory-notices` artifact or grep
-  directly.
+  host-side advisory helper reads files. `parallel_defs.py` and `frontier_lint.py` are skipped
+  locally so untrusted build outputs are never executed; inspect trusted CI's `lean-advisory-notices`
+  artifact and `Dead code (changed files)` step or grep directly.
 - Each `claude` subprocess runs with a throwaway `HOME`, an allowlisted environment (excluding
   `GH_TOKEN`, `GITHUB_TOKEN`, `ACTIONS_*`, cloud keys, `OPENAI_API_KEY`, and personal `CLAUDE.md` /
   skills), `--setting-sources user` (loading only the clean throwaway `HOME` scope so untrusted
@@ -69,7 +69,7 @@ JSON schema, and a one-time `CSLIB-VERDICT-<24hex>` anti-forgery marker).
 | Phase | Angle | Rubric | Permitted outcomes | Focus |
 |---|---|---|---|---|
 | Phase 1 | `faithfulness` | [`faithfulness.md`](../../review/rubrics/faithfulness.md) | `approve`, `request_changes`, `block` | Statement-before-prose audit, opened definitions, hypothesis (i)–(iv) classification, crypto assumptions and reduction witnesses, Word-RAM/TM running-time rules (no `TimeM`), adversarial vacuity/boundary checks, `audit_packet.py` checks |
-| Phase 1 | `reuse-and-scope` | [`reuse-and-scope.md`](../../review/rubrics/reuse-and-scope.md) | `approve`, `request_changes`, `block` | Duplication search across Mathlib, CSLib, and `CslibFrontier/` (including `private` lemmas), `proof_copies` and `check_dead_code` notices, single-topic scope, citations (`references.bib`), and `-- upstream:` markers |
+| Phase 1 | `reuse-and-scope` | [`reuse-and-scope.md`](../../review/rubrics/reuse-and-scope.md) | `approve`, `request_changes`, `block` | Duplication search across Mathlib, CSLib, and `CslibFrontier/` (including `private` lemmas), `proof_copies` and CI `lean-advisory-notices` (`parallel_defs`, `frontier_lint`), single-topic scope, citations (`references.bib`), and `-- upstream:` markers |
 | Phase 2 | `proof-and-automation` | [`proof-and-automation.md`](../../review/rubrics/proof-and-automation.md) | `approve`, `request_changes` | `proof_lengths` (>60L Route/Facts/Tactics audit, >100L rationale, file-level deltas), shipped tactics from trusted `automation.md` and `CslibFrontier/Tactic/`, mirrored branches, `def ... := by`, uncommented `change`/`show`, brittle `simpa`/AC-`simp` |
 | Phase 2 | `api-and-generality` | [`api-and-generality.md`](../../review/rubrics/api-and-generality.md) | `approve`, `request_changes` | Callers and public-vs-private visibility, `import all` audit, `@[ext]` free-data test, `@[simp]`/`@[grind]`/`@[fun_prop]` attributes, hypothesis necessity and natural generality, `enc_structure` and compound encodings, dot-notation namespaces, docstrings |
 

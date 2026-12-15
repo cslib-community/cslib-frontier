@@ -29,9 +29,9 @@ example (S : CommitmentScheme Bool) : ¬ (∀ k, S.encodeKey k = []) := by
 example {Key : Type} (S : CommitmentScheme Key) {k₁ k₂ : Key}
     (h : S.encodeKey k₁ = S.encodeKey k₂) :
     S.ValidMessage k₁ = S.ValidMessage k₂ ∧
-      S.commitDist k₁ = S.commitDist k₂ ∧ S.verify k₁ = S.verify k₂ := by
+      (∀ n, S.commitDist n k₁ = S.commitDist n k₂) ∧ S.verify k₁ = S.verify k₂ := by
   cases S.encodeKey.injective h
-  exact ⟨rfl, rfl, rfl⟩
+  exact ⟨rfl, fun _ => rfl, rfl⟩
 
 /-- The XOR verifier from the reported example, with an empty opening. -/
 def xorVerify (k : Bool) (m c o : List Bool) : Bool :=
@@ -50,10 +50,10 @@ example : ¬ ∃ V : List Bool → List Bool → List Bool → List Bool → Boo
 noncomputable def xorScheme : CommitmentScheme Bool where
   encodeKey := ⟨fun k => [k], by intro a b h; simpa using h⟩
   ValidMessage _ m := m.length = 1
-  commitDist k m := PMF.pure ([m.headD false ^^ k], [])
+  commitDist _ k m := PMF.pure ([m.headD false ^^ k], [])
   verify := xorVerify
   validMessage_of_verify _ _ _ _ h := (of_decide_eq_true h).1
-  verify_of_mem_support _ _ co hm hco := by
+  verify_of_mem_support _ _ _ co hm hco := by
     rw [PMF.support_pure, Set.mem_singleton_iff] at hco
     subst co
     simp [xorVerify, hm]
@@ -62,7 +62,7 @@ theorem xorScheme_encodeKey (k : Bool) : xorScheme.encodeKey k = [k] := rfl
 
 /-- Retain the public bit, then XOR it with the commitment to recover the chosen message. -/
 def xorAdversary : Encryption.WordAdversary where
-  choose _ pk := pure (([false], [true]), pk)
+  choose _ pk := pure { msg₀ := [false], msg₁ := [true], state := pk }
   guess _ pk c := pure (c.headD false ^^ pk.headD false)
 
 /-- Recovery is exact at each setup key, so it does not depend on the setup distribution. -/

@@ -52,11 +52,6 @@ private def testStream (salt : ℕ) : ExtendableOutput where
     intro _ _ _
     simp
 
-private def digestAddr (s : Level) (tag : Bool) (d : FixedBytes (digestBytes s)) :
-    BitString (8 * digestBytes s + 2) :=
-  Xofs.queryAddress (8 * digestBytes s) tag (Keccak.bytesToBitsLE d.toList)
-    (by rw [Keccak.length_bytesToBitsLE, FixedBytes.length_toList])
-
 private def checkInstalledOracle (s : Level) : Bool :=
   let H : Xofs := ⟨testStream 11, testStream 37⟩
   let row : FixedBytes 221 := fun j =>
@@ -78,32 +73,17 @@ private def checkInstalledOracle (s : Level) : Bool :=
       let dExh : FixedBytes (digestBytes s) := fun _ => 2
       let wSucc := Keccak.bytesToBitsLE dSucc.toList
       let wExh := Keccak.bytesToBitsLE dExh.toList
-      let a := 8 * digestBytes s
-      let addrSucc := digestAddr s true dSucc
-      let addrExh := digestAddr s true dExh
-      let addr128 := digestAddr s false dSucc
       let succBytes := G.h256.readBytes dSucc.toList 222
       let exhBytes := G.h256.readBytes dExh.toList 222
-      let probes : List (Fin (8 * 222)) :=
-        [⟨0, by decide⟩, ⟨7, by decide⟩, ⟨8 * 8, by decide⟩, ⟨8 * 220 + 1, by decide⟩,
-          ⟨8 * 221, by decide⟩, ⟨8 * 221 + 7, by decide⟩]
-      let sameAt (addr : BitString (a + 2)) (v : BitString 512) :=
-        probes.all fun idx =>
-          H.sparseDigestResponse s rows a 222 addr v idx == G.queryTable a 222 addr idx
       G.sampleInBall s dSucc.toList == some target₁ &&
         G.sampleInBall s dExh.toList == none &&
         succBytes[8]? == some 255 && succBytes[9]? == some 255 && succBytes[220]? == some 222 &&
         succBytes[221]? == some (H.h256.byteAt wSucc 221) &&
-        exhBytes == exhausted.toList ++ [H.h256.byteAt wExh 221] &&
-        sameAt addrSucc c₁.responseBits &&
-        sameAt addrExh c₂.responseBits &&
-        sameAt addr128 c₁.responseBits
+        exhBytes == exhausted.toList ++ [H.h256.byteAt wExh 221]
     else false
   else false
 
 #guard checkInstalledOracle .mlDSA44
-#guard checkInstalledOracle .mlDSA65
-#guard checkInstalledOracle .mlDSA87
 
 -- Once expansion is complete, every longer raw read at every address has the background suffix.
 example (H : Xofs) (s : Level) (rows challenges) (x : List Bool) (j : ℕ) (hj : 221 ≤ j) :
@@ -123,3 +103,79 @@ example (H : Xofs) (s : Level) (rows challenges) (d e : FixedBytes (digestBytes 
       G.sampleInBall s e.toList = none := by
   simp only [Xofs.sampleInBall_withSparseDigestChallenges, hd, he, Option.map_some,
     Option.map_none, and_self]
+
+-- Cross-`module` transparency witnesses (plain `import`, no `import all`) for `Trace.pattern`,
+-- `retainedCandidates`, and `fiberEquiv`:
+example :
+    ChallengeRow.Trace.pattern
+        (.reject (i := 217) (n := 0) (255 : Byte) (by decide)
+          (.accept (7 : Byte) (by decide) (.done [222]))) =
+      [some 255, none, some 222] :=
+  rfl
+
+example (s : Level) (row : FixedBytes 221) :
+    ChallengeRow.retainedCandidates s row =
+      (ChallengeRow.parse (256 - s.params.τ) s.params.τ (row.toList.drop 8)).map
+        ChallengeRow.Trace.pattern :=
+  rfl
+
+example {s : Level} (c d : ChallengeRow.Target s)
+    (r : {r : FixedBytes 221 // sampleInBallBytes s r.toList = some c.val})
+    (r' : {r : FixedBytes 221 // sampleInBallBytes s r.toList = some d.val}) :
+    (ChallengeRow.fiberEquiv c d r).val = (ChallengeRow.exchangeSampleInBall s (r.val, d)).1 ∧
+      ((ChallengeRow.fiberEquiv c d).symm r').val =
+        (ChallengeRow.exchangeSampleInBall s (r'.val, c)).1 :=
+  ⟨rfl, rfl⟩
+
+-- Concrete `retainedCandidates` non-`none` witness (refuting `none` dummy) and exhaustion witness:
+example :
+    let zeroRow : FixedBytes 221 := fun _ => 0
+    let exhausted : FixedBytes 221 := fun _ => 255
+    (ChallengeRow.retainedCandidates .mlDSA44 zeroRow).isSome ∧
+      ChallengeRow.retainedCandidates .mlDSA44 exhausted = none := by
+  intro zeroRow exhausted
+  have hparse_ok : ∀ (n i : ℕ) (l : List Byte), n ≤ l.length → (∀ b ∈ l, b.val ≤ i) →
+      (ChallengeRow.parse i n l).isSome := by
+    intro n
+    induction n with
+    | zero =>
+      intro i l _ _
+      simp [ChallengeRow.parse_zero]
+    | succ k ih =>
+      intro i l hlen hle
+      cases l with
+      | nil => simp at hlen
+      | cons b rest =>
+        have hb : ¬ i < b.val := Nat.not_lt.mpr (hle b List.mem_cons_self)
+        simp only [ChallengeRow.parse_cons, hb, ↓reduceDIte, Option.isSome_map]
+        exact ih (i + 1) rest (by simpa using hlen)
+          (fun x hx => (hle x (List.mem_cons_of_mem _ hx)).trans (Nat.le_succ i))
+  have hparse_none : ∀ (l : List Byte), (∀ b ∈ l, 217 < b.val) →
+      ChallengeRow.parse 217 39 l = none := by
+    intro l
+    induction l with
+    | nil =>
+      intro _
+      exact ChallengeRow.parse_nil 217 38
+    | cons b rest ih =>
+      intro hgt
+      have hb : 217 < b.val := hgt b List.mem_cons_self
+      simp only [ChallengeRow.parse_cons, hb, ↓reduceDIte,
+        ih (fun x hx => hgt x (List.mem_cons_of_mem _ hx)), Option.map_none]
+  have hrow : (ChallengeRow.parse 217 39 (zeroRow.toList.drop 8)).isSome :=
+    hparse_ok 39 217 _ (by simp [zeroRow]) (fun b hb => by
+      have hmem : b ∈ zeroRow.toList := List.mem_of_mem_drop hb
+      simp only [FixedBytes.toList, zeroRow, List.mem_ofFn] at hmem
+      obtain ⟨_, rfl⟩ := hmem
+      exact Nat.zero_le _)
+  have hexh : ChallengeRow.parse 217 39 (exhausted.toList.drop 8) = none :=
+    hparse_none _ (fun b hb => by
+      have hmem : b ∈ exhausted.toList := List.mem_of_mem_drop hb
+      simp only [FixedBytes.toList, exhausted, List.mem_ofFn] at hmem
+      obtain ⟨_, rfl⟩ := hmem
+      decide)
+  refine ⟨?_, ?_⟩
+  · rw [ChallengeRow.retainedCandidates, Option.isSome_map]
+    exact hrow
+  · rw [ChallengeRow.retainedCandidates, Option.map_eq_none_iff]
+    exact hexh

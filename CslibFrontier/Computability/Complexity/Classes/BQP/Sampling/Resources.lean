@@ -40,7 +40,7 @@ variable {α : Type} {enc : α ↪ List Bool}
 private theorem poly_targets {gs : α → List GateCode}
     (hgs : ComputableInPolyTime gs enc (encList encGateCode)) :
     ComputableInPolyTime (fun a => GateCode.targets (gs a)) enc (encList encUnary) := by
-  fun_prop [GateCode.targets, GateCode.target]
+  fun_prop [GateCode.targets]
 
 private theorem poly_restorePositions {S : α → List ℕ} {X bits : α → List Bool}
     (hS : ComputableInPolyTime S enc (encList encUnary))

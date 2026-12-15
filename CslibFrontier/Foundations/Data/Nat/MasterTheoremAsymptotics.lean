@@ -23,10 +23,11 @@ import Mathlib.Analysis.Asymptotics.Lemmas
 This module converts the explicit bounds of `CslibFrontier.Foundations.Data.Nat.MasterTheorem` into
 real powers and Mathlib's `Asymptotics.IsBigO` and `Asymptotics.IsTheta`.
 
-For upper bounds `Nat.DivideConquerBound T a b n₀ T₀ f` with `b ≥ 2` and `n₀ ≥ 1`:
+For upper bounds `Nat.DivideConquerBound T a b n₀ T₀ f` with `b ≥ 2`:
 
 * `a > b ^ d` with `f n = c n ^ d`:
-  `T n ≤ (T₀ + c n₀ ^ d b ^ d / (a - b ^ d)) a n ^ log_b a` for `n ≠ 0`, so `T = O(n ^ log_b a)`.
+  `T n ≤ (T₀ + c n₀ ^ d b ^ d / (a - b ^ d)) a n ^ log_b a` for `n₀ ≥ 1` and `n ≠ 0`, and
+  `T = O(n ^ log_b a)` for any `n₀`.
 * `a = b ^ d` with `f n = c n ^ d`: `T = O(n ^ d log n)`.
 * `a < b ^ d` with `f n = c n ^ d`: `T = O(n ^ d)`.
 * General case 3 (regularity condition): if `f` is monotone, not identically zero, and satisfies
@@ -105,50 +106,63 @@ theorem le_mul_rpow (h : DivideConquerBound T a b n₀ T₀ fun n => c * n ^ d)
 
 /-- **Master theorem, case 1**: if `b ^ d < a`, then `T = O(n ^ log_b a)`. -/
 theorem isBigO_rpow (h : DivideConquerBound T a b n₀ T₀ fun n => c * n ^ d)
-    (hb : 1 < b) (hn₀ : 1 ≤ n₀) (hlt : b ^ d < a) :
+    (hb : 1 < b) (hlt : b ^ d < a) :
     (fun n => (T n : ℝ)) =O[atTop] fun n => (n : ℝ) ^ Real.logb b a := by
-  refine IsBigO.of_bound ((T₀ + c * n₀ ^ d * b ^ d / (a - b ^ d)) * a) ?_
+  obtain ⟨T₁, h₁⟩ := h.exists_mono_threshold (n₁ := max n₀ 1) (le_max_left _ _)
+  refine IsBigO.of_bound ((T₁ + c * (max n₀ 1) ^ d * b ^ d / (a - b ^ d)) * a) ?_
   filter_upwards [eventually_ge_atTop 1] with n hn
   rw [Real.norm_natCast, Real.norm_of_nonneg (by positivity)]
-  exact h.le_mul_rpow hb hn₀ hlt (by omega)
+  exact h₁.le_mul_rpow hb (le_max_right _ _) hlt (by omega)
 
 /-- **Master theorem, case 2**: if `a = b ^ d`, then `T = O(n ^ d log n)`. -/
 theorem isBigO_pow_mul_log (h : DivideConquerBound T a b n₀ T₀ fun n => c * n ^ d)
-    (hb : 1 < b) (hn₀ : 1 ≤ n₀) (had : a = b ^ d) :
+    (hb : 1 < b) (had : a = b ^ d) :
     (fun n => (T n : ℝ)) =O[atTop] fun n => (n : ℝ) ^ d * Real.log n := by
+  obtain ⟨T₁, h₁⟩ := h.exists_mono_threshold (n₁ := max n₀ 1) (le_max_left _ _)
+  set n₁ := max n₀ 1
+  have hn₁ : 1 ≤ n₁ := le_max_right _ _
   have ha : 1 ≤ a := had ▸ Nat.one_le_pow d b (by omega)
   have hb' : (1 : ℝ) < b := by exact_mod_cast hb
   have hlogb : 0 < Real.log b := Real.log_pos hb'
-  refine IsBigO.of_bound ((b : ℝ) ^ d * (T₀ / Real.log b + c * n₀ ^ d * 2 / Real.log b)) ?_
+  refine IsBigO.of_bound ((b : ℝ) ^ d * (T₁ / Real.log b + c * n₁ ^ d * 2 / Real.log b)) ?_
   filter_upwards [eventually_ge_atTop b] with n hn
   have hL : 1 ≤ Real.logb b n := by real_log [Real.logb, show (b : ℝ) ≤ n by exact_mod_cast hn]
   have hlog : 0 ≤ Real.log n := Real.log_natCast_nonneg n
   rw [Real.norm_natCast, Real.norm_of_nonneg (by positivity)]
-  have hmain : (T n : ℝ) ≤ ((b : ℝ) * n) ^ d * (T₀ + c * n₀ ^ d * (clog b n : ℝ)) := by
-    exact_mod_cast h.le_mul_pow_mul_clog ha hb hn₀ had (by omega : n ≠ 0)
-  have hinner : (T₀ : ℝ) + c * n₀ ^ d * (clog b n : ℝ) ≤
-      (T₀ / Real.log b + c * n₀ ^ d * 2 / Real.log b) * Real.log n := by
-    rw [show (T₀ / Real.log b + c * n₀ ^ d * 2 / Real.log b) * Real.log n =
-      T₀ * Real.logb b n + c * n₀ ^ d * (2 * Real.logb b n) by rw [Real.logb]; field_simp]
-    linarith [le_mul_of_one_le_right (Nat.cast_nonneg T₀) hL,
-      mul_le_mul_of_nonneg_left (clog_le_two_mul_logb hb hn) (by positivity : (0 : ℝ) ≤ c * n₀ ^ d)]
+  have hmain : (T n : ℝ) ≤ ((b : ℝ) * n) ^ d * (T₁ + c * n₁ ^ d * (clog b n : ℝ)) := by
+    exact_mod_cast h₁.le_mul_pow_mul_clog ha hb hn₁ had (by omega : n ≠ 0)
+  have hinner : (T₁ : ℝ) + c * n₁ ^ d * (clog b n : ℝ) ≤
+      (T₁ / Real.log b + c * n₁ ^ d * 2 / Real.log b) * Real.log n := by
+    rw [show (T₁ / Real.log b + c * n₁ ^ d * 2 / Real.log b) * Real.log n =
+      T₁ * Real.logb b n + c * n₁ ^ d * (2 * Real.logb b n) by rw [Real.logb]; field_simp]
+    linarith [le_mul_of_one_le_right (Nat.cast_nonneg T₁) hL,
+      mul_le_mul_of_nonneg_left (clog_le_two_mul_logb hb hn) (by positivity : (0 : ℝ) ≤ c * n₁ ^ d)]
   calc (T n : ℝ) ≤ ((b : ℝ) * n) ^ d *
-        ((T₀ / Real.log b + c * n₀ ^ d * 2 / Real.log b) * Real.log n) :=
+        ((T₁ / Real.log b + c * n₁ ^ d * 2 / Real.log b) * Real.log n) :=
       hmain.trans (mul_le_mul_of_nonneg_left hinner (by positivity))
     _ = _ := by rw [mul_pow]; ring
 
 /-- **Master theorem, case 3**: if `a < b ^ d`, then `T = O(n ^ d)`. -/
 theorem isBigO_pow (h : DivideConquerBound T a b n₀ T₀ fun n => c * n ^ d)
-    (ha : 1 ≤ a) (hb : 1 < b) (hn₀ : 1 ≤ n₀) (hlt : a < b ^ d) :
+    (hb : 1 < b) (hlt : a < b ^ d) :
     (fun n => (T n : ℝ)) =O[atTop] fun n => (n : ℝ) ^ d := by
-  set K : ℕ := (b ^ d - a) * T₀ + c * n₀ ^ d * b ^ d
-  have hpos : (0 : ℝ) < ((b ^ d - a : ℕ) : ℝ) := by exact_mod_cast Nat.sub_pos_of_lt hlt
-  refine IsBigO.of_bound ((K : ℝ) * (b : ℝ) ^ d / ((b ^ d - a : ℕ) : ℝ)) ?_
-  filter_upwards [eventually_ge_atTop 1] with n hn
-  rw [Real.norm_natCast, Real.norm_of_nonneg (by positivity), div_mul_eq_mul_div, le_div_iff₀ hpos,
-    mul_assoc]
-  cast_linarith [show (b ^ d - a) * T n ≤ K * (b ^ d * n ^ d) from
-    mul_pow b n d ▸ h.pow_sub_mul_le_mul_pow ha hb hn₀ (by omega : n ≠ 0)]
+  rcases Nat.eq_zero_or_pos a with rfl | ha
+  · refine IsBigO.of_bound (c : ℝ) ?_
+    filter_upwards [eventually_gt_atTop n₀] with n hn
+    rw [Real.norm_natCast, Real.norm_of_nonneg (by positivity)]
+    obtain ⟨S, hS⟩ := h.exists_mono_threshold (n₁ := max n₀ ((n + b - 1) / b)) (le_max_left _ _)
+    exact_mod_cast (h.step n hn S fun r hr => hS.base r (hr.trans (le_max_right _ _))).trans_eq
+      (by simp)
+  · obtain ⟨T₁, h₁⟩ := h.exists_mono_threshold (n₁ := max n₀ 1) (le_max_left _ _)
+    set n₁ := max n₀ 1
+    set K : ℕ := (b ^ d - a) * T₁ + c * n₁ ^ d * b ^ d
+    have hpos : (0 : ℝ) < ((b ^ d - a : ℕ) : ℝ) := by exact_mod_cast Nat.sub_pos_of_lt hlt
+    refine IsBigO.of_bound ((K : ℝ) * (b : ℝ) ^ d / ((b ^ d - a : ℕ) : ℝ)) ?_
+    filter_upwards [eventually_ge_atTop 1] with n hn
+    rw [Real.norm_natCast, Real.norm_of_nonneg (by positivity), div_mul_eq_mul_div,
+      le_div_iff₀ hpos, mul_assoc]
+    cast_linarith [show (b ^ d - a) * T n ≤ K * (b ^ d * n ^ d) from
+      mul_pow b n d ▸ h₁.pow_sub_mul_le_mul_pow ha hb (le_max_right _ _) (by omega : n ≠ 0)]
 
 /-- **Master theorem, case 3 (general regularity condition)**: if `f` is monotone, not identically
 zero, and satisfies `a * f (n / b) ≤ c * f n` for some `c < 1` and all sufficiently large `n`,
@@ -293,7 +307,7 @@ variable {T f : ℕ → ℕ} {a b n₀ Tmin Tmax c d : ℕ}
 theorem isTheta_rpow (h : DivideConquerEq T a b n₀ Tmin Tmax fun n => c * n ^ d)
     (hb : 1 < b) (hnb : b ≤ n₀ + 1) (hTmin : 1 ≤ Tmin) (hlt : b ^ d < a) :
     (fun n => (T n : ℝ)) =Θ[atTop] fun n => (n : ℝ) ^ Real.logb b a :=
-  ⟨h.upper.isBigO_rpow hb (by omega) hlt,
+  ⟨h.upper.isBigO_rpow hb hlt,
     h.lower.rpow_isBigO ((Nat.one_le_pow d b (by omega)).trans hlt.le) hb hnb hTmin⟩
 
 /-- **Master theorem, case 2 (`Θ` form)**: if `a = b ^ d` and `1 ≤ c`, then
@@ -301,7 +315,7 @@ theorem isTheta_rpow (h : DivideConquerEq T a b n₀ Tmin Tmax fun n => c * n ^ 
 theorem isTheta_pow_mul_log (h : DivideConquerEq T a b n₀ Tmin Tmax fun n => c * n ^ d)
     (hb : 1 < b) (hn₀ : 1 ≤ n₀) (hc : 1 ≤ c) (had : a = b ^ d) :
     (fun n => (T n : ℝ)) =Θ[atTop] fun n => (n : ℝ) ^ d * Real.log n :=
-  ⟨h.upper.isBigO_pow_mul_log hb hn₀ had, h.lower.pow_mul_log_isBigO hb hn₀ hc had⟩
+  ⟨h.upper.isBigO_pow_mul_log hb had, h.lower.pow_mul_log_isBigO hb hn₀ hc had⟩
 
 /-- **Master theorem, case 3 (`Θ` form, general regularity condition)**: if `f` is monotone, not
 identically zero, and satisfies `a * f (n / b) ≤ c * f n` for some `c < 1` and all sufficiently

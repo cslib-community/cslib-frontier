@@ -23,9 +23,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Algebra.Order.Ring.Pow
-import Mathlib.Tactic.Linarith
 
 /-!
 # Natural properties against one-sided and self-certifying solvers
@@ -63,6 +63,7 @@ or at all sufficiently large lengths when `A` is hard almost everywhere
 
 **Scope note on constructiveness.** Chapman and Williams state their equivalence with
 constructiveness in uniform `AC⁰` with subpolynomial advice in the truth-table length `N = 2 ^ n`.
+The results here are nonuniform variants, not that theorem, which remains open (#12200).
 Following `NaturalProof.lean`, `AC0` and `PPoly` here are nonuniform `AC⁰` and `P/poly`, so
 `NP_not_subset_PPoly_iff_exists_isNatural_SAT` and
 `NP_not_subset_PPoly_iff_exists_isNatural_PPoly_SAT` capture the nonuniform `AC⁰`-natural and
@@ -92,10 +93,10 @@ almost-everywhere companion uses `NaturalProof.IsUseful` directly.
 * `Cslib.Circuits.Boolean.SAT_mem_PPolyOn_iff_image_mem_PPoly`: `SAT ∈ PPolyOn encCNF` if and only
   if `(encCNF '' SAT : Language Bool) ∈ PPoly`.
 * `Cslib.Circuits.Boolean.NP_not_subset_PPoly_iff_exists_isNatural_SAT`,
-  `Cslib.Circuits.Boolean.NP_not_subset_PPoly_iff_exists_isNatural_PPoly_SAT`: Chapman and
-  Williams's equivalence between `NP ⊄ P/poly` and nonuniform `AC⁰`-natural (or `P/poly`-natural)
-  properties accepting every slice of `encCNF '' SAT` and infinitely-often useful against
-  polynomial-size one-sided `SAT` solvers.
+  `Cslib.Circuits.Boolean.NP_not_subset_PPoly_iff_exists_isNatural_PPoly_SAT`: nonuniform
+  variants, after Chapman and Williams, of their equivalence between `NP ⊄ P/poly` and
+  nonuniform `AC⁰`-natural (or `P/poly`-natural) properties accepting every slice of
+  `encCNF '' SAT` and infinitely-often useful against polynomial-size one-sided `SAT` solvers.
 
 ## References
 
@@ -159,33 +160,21 @@ end NaturalProof
 `(1 + 1 / (8 b)) ^ (16 b) ≤ e ^ 2 < 8`. -/
 private theorem succ_pow_sixteen_le {b : ℕ} (hb : 1 ≤ b) :
     (8 * b + 1) ^ (16 * b) ≤ 8 * (8 * b) ^ (16 * b) := by
-  have hb0 : (0 : ℝ) < 8 * b := by positivity
-  have hstep : ((8 * b + 1 : ℝ) / (8 * b)) ^ (16 * b) ≤ Real.exp 2 := by
-    have h1 : (8 * b + 1 : ℝ) / (8 * b) ≤ Real.exp (1 / (8 * b : ℝ)) := by
-      have hrewrite : (8 * b + 1 : ℝ) / (8 * b) = 1 / (8 * b : ℝ) + 1 := by
-        field_simp
-        ring
-      rw [hrewrite]
-      exact Real.add_one_le_exp _
-    calc ((8 * b + 1 : ℝ) / (8 * b)) ^ (16 * b)
-        ≤ (Real.exp (1 / (8 * b : ℝ))) ^ (16 * b) :=
-          pow_le_pow_left₀ (by positivity) h1 _
-      _ = Real.exp ((16 * b : ℕ) * (1 / (8 * b : ℝ))) := (Real.exp_natCast_mul _ _).symm
-      _ = Real.exp 2 := by
-          congr 1
-          push_cast
-          field_simp
-          ring
-  have hexp2 : Real.exp 2 ≤ (8 : ℝ) := by
-    have he := Real.exp_one_lt_d9
-    have he0 := Real.exp_pos 1
-    have hsq : Real.exp 2 = Real.exp 1 * Real.exp 1 := by
-      rw [← Real.exp_add]
-      norm_num
-    nlinarith
-  have hdiv : ((8 * b + 1 : ℝ) / (8 * b)) ^ (16 * b) ≤ 8 := hstep.trans hexp2
-  rw [div_pow, div_le_iff₀ (pow_pos hb0 _)] at hdiv
-  exact_mod_cast hdiv
+  have hb0 : (0 : ℝ) < b := Nat.cast_pos.2 hb
+  have h1 : (8 * b + 1 : ℝ) / (8 * b) ≤ Real.exp (1 / (8 * b : ℝ)) := by
+    have : (8 * b + 1 : ℝ) / (8 * b) = 1 / (8 * b : ℝ) + 1 := by
+      field_simp
+      ring
+    rw [this]
+    exact Real.add_one_le_exp _
+  have h16 := pow_le_pow_left₀ (by positivity) h1 (16 * b)
+  have h2 : Real.exp 1 ^ 2 ≤ (8 : ℝ) := by nlinarith [Real.exp_one_lt_d9, Real.exp_pos 1]
+  have hmul : ((16 * b : ℕ) : ℝ) * (1 / (8 * (b : ℝ))) = 2 := by
+    push_cast
+    field_simp
+    ring
+  suffices ((8 * b + 1 : ℝ)) ^ (16 * b) ≤ 8 * (8 * b : ℝ) ^ (16 * b) by exact_mod_cast this
+  real_log [h16, h2]
 
 private theorem exists_missed_positive_input {n m : ℕ} {f : BooleanFunction n}
     {F : Finset (BooleanFunction n)} (hF_le : ∀ g ∈ F, ∀ x, g x = true → f x = true)
@@ -911,9 +900,10 @@ private theorem exists_canonical_isNatural_oneSided (A : Language Bool) :
     exact (hex n hne).choose_spec.choose_spec.2.1 (L.slice n)
       (hLs.trans (le_max' (good n) s hs_mem)) (fun _ => slice_imp_of_le hLA)
 
-/-- **One-sided natural-proof equivalence** [ChapmanWilliams2015]: a language `A` lies outside
-`P/poly` if and only if there is a nonuniform `AC⁰`-natural property that is infinitely-often
-useful against `OneSidedPPoly A` and accepts `A.slice n` for every `n`. -/
+/-- **Nonuniform one-sided natural-proof equivalence**, after [ChapmanWilliams2015] and not their
+Theorem 1.1, which asks for uniform `AC⁰` constructiveness (open, #12200): a language `A` lies
+outside `P/poly` if and only if there is a nonuniform `AC⁰`-natural property that is
+infinitely-often useful against `OneSidedPPoly A` and accepts `A.slice n` for every `n`. -/
 theorem notMem_PPoly_iff_exists_isNatural_oneSidedPPoly {A : Language Bool} :
     A ∉ PPoly ↔ ∃ C : ∀ n, Set (BooleanFunction n),
       NaturalProof.IsNatural AC0 C ∧
@@ -1143,8 +1133,9 @@ theorem SAT_mem_PPolyOn_iff_image_mem_PPoly :
     exact ⟨Complexity.encCNF '' Complexity.SAT, hP, fun φ =>
       ⟨fun h => ⟨φ, h, rfl⟩, fun ⟨ψ, hψ, he⟩ => Complexity.encCNF.injective he ▸ hψ⟩⟩
 
-/-- **Chapman–Williams natural-proof characterization of `NP ⊄ P/poly` (`AC⁰`-natural form)**
-[ChapmanWilliams2015]: `NP ⊄ P/poly` holds if and only if there is a nonuniform `AC⁰`-natural
+/-- **Nonuniform natural-proof characterization of `NP ⊄ P/poly` (`AC⁰`-natural form)**, after
+[ChapmanWilliams2015] and not their Theorem 1.1, which asks for uniform `AC⁰` constructiveness
+(open, #12200): `NP ⊄ P/poly` holds if and only if there is a nonuniform `AC⁰`-natural
 property that is infinitely-often useful against polynomial-size one-sided `SAT` solvers
 (`OneSidedPPoly (encCNF '' SAT)`) and accepts `(encCNF '' SAT).slice n` for every `n`. -/
 theorem NP_not_subset_PPoly_iff_exists_isNatural_SAT :
@@ -1157,10 +1148,11 @@ theorem NP_not_subset_PPoly_iff_exists_isNatural_SAT :
   rw [Complexity.NP_subset_PPolyOn_iff_SAT, SAT_mem_PPolyOn_iff_image_mem_PPoly]
   exact notMem_PPoly_iff_exists_isNatural_oneSidedPPoly
 
-/-- **Chapman–Williams natural-proof characterization of `NP ⊄ P/poly` (`P/poly`-natural form)**
-[ChapmanWilliams2015]: `NP ⊄ P/poly` holds if and only if there is a `P/poly`-natural property that
-is infinitely-often useful against `OneSidedPPoly (encCNF '' SAT)` and accepts
-`(encCNF '' SAT).slice n` for every `n`, contrasting directly with
+/-- **Natural-proof characterization of `NP ⊄ P/poly` (`P/poly`-natural form)**, after
+[ChapmanWilliams2015] and not their Theorem 1.1 (see
+`NP_not_subset_PPoly_iff_exists_isNatural_SAT`): `NP ⊄ P/poly` holds if and only if there is a
+`P/poly`-natural property that is infinitely-often useful against `OneSidedPPoly (encCNF '' SAT)`
+and accepts `(encCNF '' SAT).slice n` for every `n`, contrasting directly with
 `not_isUseful_PPoly_of_isNatural`. -/
 theorem NP_not_subset_PPoly_iff_exists_isNatural_PPoly_SAT :
     ¬ (Complexity.NP encBits ⊆ PPolyOn encBits) ↔

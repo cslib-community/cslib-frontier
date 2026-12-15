@@ -430,14 +430,13 @@ private theorem buildInitCode_execWithin {w w₀ n inBase outBase : ℕ}
   have hM_le : min w₀ (Nat.clog 2 (2 * n)) ≤ 4 * n + 1 :=
     Nat.lt_two_pow_self.le.trans (two_pow_topBits_le w₀ n)
   have htop_le : topBits w₀ n ≤ w₀ := topBits_le w₀ n
-  have hfit_4n : Fits w (2 * (2 * n)) := by wram_omega
   refine WP.exists_execWithin ?_
   wram_exec [buildInitCode, hin, hn, hw0, hbase, Nat.shiftLeft_eq, one_mul,
     show 2 * n + n + (2 * n + n) + n + (2 * n + n + (2 * n + n) + n) +
       (2 * n + n + (2 * n + n) + n + (2 * n + n + (2 * n + n) + n)) + 6 =
       spaceBound n by wram_omega,
     show n + n = 2 * n by omega]
-  wram_call (clog2CapCode_execWithin (target := 2 * n) hw₀ hw (Or.inr hfit_4n))
+  wram_call (clog2CapCode_execWithin (target := 2 * n))
     with u ⟨h2m, h2w, h2mem, h2reg⟩
   wram_exec * [h2m, h2w, show min w₀ (Nat.clog 2 (2 * n)) = topBits w₀ n from rfl]
   refine ⟨by omega, by regs_frame, by regs_frame,
@@ -614,7 +613,8 @@ private theorem topLevelPhaseCode_execCodeDist {w w₀ inBase outBase : ℕ}
   have hx0_inv : I (x.set bOk 0) :=
     ⟨by regs_frame, by regs_frame, hx.hframe⟩
   have hinv_step : ∀ z, I z → (Cond.eq bOk bZero).Holds z →
-      ∀ y ∈ (μ_body z).support, LoopStateInv (.eq bOk bZero) I Q y := fun z hz _ y hy => by
+      ∀ y ∈ (μ_body z).support, PMF.LoopStateInv (Cond.eq bOk bZero).Holds I Q y :=
+    fun z hz _ y hy => by
     obtain ⟨hyI, hybit, seed, hsd, hcnt, hok⟩ := h_supp z hz y hy
     rcases hybit with h0' | h1'
     · exact Or.inl ⟨by simp [Cond.Holds, hyI.base.h0, h0'], hyI⟩
@@ -624,19 +624,18 @@ private theorem topLevelPhaseCode_execCodeDist {w w₀ inBase outBase : ℕ}
     (B_body := ((82 * keys.length + 32 : ℕ) : ℝ≥0∞))
     (fun z hz _ => h_dist z hz) (fun _ _ _ => le_rfl) hinv_step (fun z hz _ => h_half z hz)
     (Or.inl ⟨by wram_simp [Cond.Holds, hx.base.h0], hx0_inv⟩)
-  have hq : ∀ u ∈ (loopExitPMF (.eq bOk bZero) μ_body (x.set bOk 0)).support, Q u := fun u hu =>
-    (mem_support_loopExitPMF (by norm_num) (by norm_num) hinv_step (fun z hz _ => h_half z hz)
+  let μ_exit := PMF.loopExit (Cond.eq bOk bZero).Holds μ_body (x.set bOk 0)
+  have hq : ∀ u ∈ μ_exit.support, Q u := fun u hu =>
+    (PMF.mem_support_loopExit (by norm_num) hinv_step (fun z hz _ => h_half z hz)
       (Or.inl ⟨by wram_simp [Cond.Holds, hx.base.h0], hx0_inv⟩) hu).1.2
-  choose! seed hsd hcnt hsq using fun u (hu : u ∈ (loopExitPMF
-      (.eq bOk bZero) μ_body (x.set bOk 0)).support) => (hq u hu).2
-  choose! g hg_exec hg_base hg_2 hg_p1 hg_fr using fun u (hu : u ∈ (loopExitPMF
-      (.eq bOk bZero) μ_body (x.set bOk 0)).support) =>
+  choose! seed hsd hcnt hsq using fun u (hu : u ∈ μ_exit.support) => (hq u hu).2
+  choose! g hg_exec hg_base hg_2 hg_p1 hg_fr using fun u (hu : u ∈ μ_exit.support) =>
     topLevelPhase_post hw₀ hw hfit_in hfit_out hdisj hkeys (hq u hu).1 (hsd u hu) (hcnt u hu)
   have hrest := ExecCodeDist.seq_const hloop
     (μ₂ := fun u => PMF.pure (g u)) (T₂ := fun _ => ((60 * keys.length + 23 : ℕ) : ℝ≥0∞))
     (B₂ := ((60 * keys.length + 23 : ℕ) : ℝ≥0∞))
     (fun u hu => ExecCodeDist.of_execWithin (hg_exec u hu)) (fun _ _ => le_rfl)
-  refine ⟨(loopExitPMF (.eq bOk bZero) μ_body (x.set bOk 0)).bind (fun u => PMF.pure (g u)),
+  refine ⟨μ_exit.bind (fun u => PMF.pure (g u)),
     (hinit.seq_pure hrest).mono (by rw [div_inv_two_eq_two_mul]; push_cast; ring_nf; exact le_rfl),
     fun y hy => by
       supp_cases hy with ⟨u, hu, rfl⟩
@@ -1145,7 +1144,7 @@ private theorem secBucketLoop_execCodeDist {w w₀ outBase relOff sliceBase : �
       Set.InjOn (multiplyShift w₀ M sd) (L.toFinset : Set (Fin (2 ^ w₀))) ∧
       SecSlotsAt M sd L outBase relOff z.mem
   have htrial : ∀ z, Is z → ∃ μ, ExecCodeDist w secTrialCode z μ (21 * 2 ^ M + 10 : ℕ) ∧
-      (∀ y ∈ μ.support, LoopStateInv (.eq bOk bZero) Is Qs y) ∧
+      (∀ y ∈ μ.support, PMF.LoopStateInv (Cond.eq bOk bZero).Holds Is Qs y) ∧
       (2⁻¹ : ℝ≥0∞) ≤ μ.toOuterMeasure {y | ¬(Cond.eq bOk bZero).Holds y} := fun z ⟨hzreg, hzf⟩ => by
     obtain ⟨μ, hdist, hsupp, hhalf⟩ := secTrialCode_execCodeDist hw₀ hw hnd hne hfit_blk hfit_slice
       hdisj hslice (by regs_frame) hzf
@@ -1160,17 +1159,17 @@ private theorem secBucketLoop_execCodeDist {w w₀ outBase relOff sliceBase : �
     · obtain ⟨hinj, hsl⟩ := hyok h1'
       exact Or.inr ⟨by simp [Cond.Holds, hy0, h1'], ⟨hyreg', hyf⟩, sd, hsd, hinj, hsl⟩
   choose! μ_s h_sd h_si h_sh using htrial
-  have hstart_inv : LoopStateInv (.eq bOk bZero) Is Qs u₃ :=
+  have hstart_inv : PMF.LoopStateInv (Cond.eq bOk bZero).Holds Is Qs u₃ :=
     Or.inl ⟨by simp [Cond.Holds, hsec.h0, hok0], fun _ _ _ _ _ _ _ => rfl, hfr0⟩
   have hloop := ExecCodeDist.loop_geometric Is Qs (p_exit := 2⁻¹) (by norm_num) (by norm_num)
     (μ_body := μ_s) (T_body := fun _ => ((21 * 2 ^ M + 10 : ℕ) : ℝ≥0∞))
     (B_body := ((21 * 2 ^ M + 10 : ℕ) : ℝ≥0∞))
     (fun z hz _ => h_sd z hz) (fun _ _ _ => le_rfl) (fun z hz _ => h_si z hz)
     (fun z hz _ => h_sh z hz) hstart_inv
-  refine ⟨loopExitPMF (.eq bOk bZero) μ_s u₃,
+  refine ⟨PMF.loopExit (Cond.eq bOk bZero).Holds μ_s u₃,
     hloop.mono (by rw [div_inv_two_eq_two_mul]; push_cast; ring_nf; exact le_rfl), fun z hz => ?_⟩
   obtain ⟨⟨_, ⟨hzreg, hzf⟩, sd, hsd, hinj, hsl⟩, _⟩ :=
-    mem_support_loopExitPMF (by norm_num) (by norm_num) (fun w hw _ => h_si w hw)
+    PMF.mem_support_loopExit (by norm_num) (fun w hw _ => h_si w hw)
       (fun w hw _ => h_sh w hw) hstart_inv hz
   exact ⟨hzreg, hzf, sd, hsd, hinj, hsl⟩
 
@@ -1233,7 +1232,6 @@ private theorem buildOneBucket_nonempty_prep {w w₀ inBase outBase : ℕ}
   have hfit_b1 : Fits w (bj - 1) := by wram_omega
   have hfit_mul : Fits w (bj * (bj - 1)) := by wram_omega
   have hfit_2m : Fits w (2 * bj * (bj - 1)) := by rw [Nat.mul_assoc]; wram_omega
-  have hfit_4m : Fits w (2 * (2 * bj * (bj - 1))) := by rw [Nat.mul_assoc]; wram_omega
   have hMj_le : secBits w₀ bj ≤ w₀ := secBits_le w₀ bj
   have hMj_lt : min w₀ (Nat.clog 2 (2 * bj * (bj - 1))) ≤ 2 ^ secBits w₀ bj :=
     Nat.lt_two_pow_self.le
@@ -1247,7 +1245,7 @@ private theorem buildOneBucket_nonempty_prep {w w₀ inBase outBase : ℕ}
       (topBucketList keys topSeed (u.regs bJ)).length *
       ((topBucketList keys topSeed (u.regs bJ)).length - 1) = 2 * bj * (bj - 1) by
       dsimp only [bj]; ring]
-  wram_call (clog2CapCode_execWithin (target := 2 * bj * (bj - 1)) hw₀ hw (Or.inr hfit_4m))
+  wram_call (clog2CapCode_execWithin (target := 2 * bj * (bj - 1)))
     with u₂ ⟨h2m, h2w, h2mem, h2reg⟩
   wram_exec * [h2m, h2w,
     show min w₀ (Nat.clog 2 (2 * bj * (bj - 1))) = secBits w₀ bj from rfl]

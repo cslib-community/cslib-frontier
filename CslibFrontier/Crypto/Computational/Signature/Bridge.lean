@@ -19,8 +19,8 @@ experiments of one fixed scheme, played by the word forger with its requests dec
 
 * `SignatureScheme.eufCmaGame` is `eufCmaExperiment` of `S.toScheme n`: the scheme with the same
   algorithms at parameter `n` on the message space of `n`-bit words, which signs a word of another
-  length as `[]`. The word oracle refuses such a query instead; the laws agree because the forgery
-  is an `n`-bit message.
+  length as `[]`. The function oracle refuses such a query instead; the laws agree because the
+  forgery is an `n`-bit message.
 * `WordSignatureScheme.eufCmaGame` is `eufCmaExperiment` of `S.toScheme n`, with no restriction.
 
 The word games keep the list of queried messages, newest first; the typed experiment keeps the log
@@ -50,9 +50,9 @@ open Probability
 open OracleComp (sumHandler)
 
 /-- Running a word forger with renamed requests against a logging signer, and keeping only the
-queries of the log, newest first, is running it against the word oracle whose state is the list of
-queries, whenever each oracle call agrees under that representation. -/
-private theorem eval_runLogWith_rename {Q α : Type} (program : WordOracleComp Unit α)
+queries of the log, newest first, is running it against the function oracle whose state is the list
+of queries, whenever each oracle call agrees under that representation. -/
+private theorem eval_runLogWith_rename {Q α : Type} (program : FunctionOracleComp Unit α)
     (decode : List Bool → Q) (signer : List (Q × List Bool) → Q → Option (ProbComp (List Bool)))
     (oracle : Unit × List Bool → StateT (List Q) ProbComp (List Bool))
     (step : ∀ (request : Unit × List Bool) (log : List (Q × List Bool)),
@@ -95,11 +95,11 @@ theorem Forger.eval_eufCmaExperiment_toTyped
 
 /-- Running a word forger against the logging signer of `S.restrict adm`, and keeping only the
 admissible messages of the log, newest first, is running it against the word signing oracle on
-`adm`. The typed signer answers a query outside `adm` with `[]` and logs it, while the word oracle
-answers `[]` and does not record it. -/
+`adm`. The typed signer answers a query outside `adm` with `[]` and logs it, while the function
+oracle answers `[]` and does not record it. -/
 private theorem eval_runLogWith_restrict
     (S : Signature.Scheme (List Bool) (List Bool) (List Bool) (List Bool)) (adm : List Bool → Bool)
-    {α : Type} (program : WordOracleComp Unit α) (sk : List Bool) :
+    {α : Type} (program : FunctionOracleComp Unit α) (sk : List Bool) :
     (ProbComp.eval (ProbOracleComp.runLogWith (OracleComp.interpret
         (sumHandler (fun k => OracleComp.query
           (spec := probOracleSpec fun _ : List Bool => List Bool) (.inl k))
@@ -120,8 +120,8 @@ private theorem eval_runLogWith_restrict
 /-- The EUF-CMA experiment of a scheme on words restricted to the message space `adm`, played by
 `adversary.toTyped n`, is the word-level game against the signing oracle on `adm`, which also
 requires the forged message to be admissible. The typed signer answers a query outside `adm` with
-`[]` and logs it; the word oracle answers `[]` without recording it. The laws agree because such a
-log entry never names an admissible forgery. -/
+`[]` and logs it; the function oracle answers `[]` without recording it. The laws agree because such
+a log entry never names an admissible forgery. -/
 theorem Forger.eval_eufCmaExperiment_restrict_toTyped
     (S : Signature.Scheme (List Bool) (List Bool) (List Bool) (List Bool)) (adm : List Bool → Bool)
     (adversary : Forger) (n : ℕ) :

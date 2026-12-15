@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.Approximation.FGLSS
 public import CslibFrontier.Computability.Complexity.Problems.Graph
-public import CslibFrontier.Foundations.Data.BitString.Enumeration
+import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.PCP.Approximation.AssignmentConsistency
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -19,7 +19,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantita
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.DropRight
 
 /-!
 # Constructing the FGLSS graph on a native multi-tape machine
@@ -65,7 +64,7 @@ private def assigned (a : α) (word : List Bool × List Bool) : List (ℕ × Boo
   (V.queries (a, word.1)).zip word.2
 
 private def keep (a : α) (word : List Bool × List Bool) : Bool :=
-  V.verdict ((a, word.1), word.2) &&
+  V.verdict ⟨a, word.1, word.2⟩ &&
     SAT.consistentLits (V.assigned a word) (V.assigned a word)
 
 -- The cap makes this stage polynomial in its explicit input. The caller chooses a budget

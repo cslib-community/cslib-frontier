@@ -7,19 +7,8 @@ Authors: Erik Demaine
 -- module: exempt (executable #guard interpreter checks)
 -- upstream: local-only (tests)
 
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.Catalogue
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ChunkCatalogue
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.Chunks
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.Classes
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.InstancePair
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.Instances
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.Parameters
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationBounds
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationInput
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Readback
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ResidueClasses
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.WriteMatrices
-import CslibFrontier.Computability.WordRAM.Compile
 
 set_option linter.hashCommand false
 /-! ## WordRAMExactTriangleChunks -/

@@ -7,15 +7,15 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
+import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 public import CslibFrontier.Foundations.BooleanAnalysis.KahnKalaiLinial
 public import Mathlib.Logic.Function.DependsOn
 import CslibFrontier.Foundations.BooleanAnalysis.Concentration
-import CslibFrontier.Foundations.BooleanAnalysis.Fibers
 import CslibFrontier.Foundations.BooleanAnalysis.HammingFourier
 import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import CslibFrontier.Foundations.Data.Finset.Markov
 import Mathlib.Analysis.Complex.ExponentialBounds
+import CslibFrontier.Foundations.Data.Finset.ExpectResample
 
 /-!
 # Friedgut's junta theorem
@@ -110,10 +110,7 @@ half the weight outside the subsets of `J`. The exercise rounds an `L¹` approxi
 threshold. The deterministic sign suffices here because the average over the other coordinates is
 the conditional mean: on each fiber the sign misses the smaller of the two values, at most half the
 variance on the fiber by Proposition 1.15 (`two_mul_min_le_expect_sub_expect_sq_signVal` in
-`CslibFrontier.Foundations.BooleanAnalysis.Variance`). The checked examples in
-[`CslibFrontierTests/BooleanAnalysisFriedgutConcentration.lean`](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisFriedgutConcentration.lean)
-apply all of these to the dictator on two bits, where the count and the threshold weight bound are
-attained.
+`CslibFrontier.Foundations.BooleanAnalysis.Variance`).
 
 ## References
 
@@ -170,21 +167,15 @@ theorem exists_dependsOn_two_mul_hammingDist_div_le_sum_not_subset_fourierCoeff_
     · simp only [ht, decide_false]
       rw [min_eq_left (by linarith)]
       linarith
-  -- resampling the coordinates outside `J` of a uniform point gives a uniform point
-  have hres (φ : (ι → Bool) → ℝ) : 𝔼 x, 𝔼 z, φ (J.piecewise x z) = 𝔼 x, φ x := by
-    rw [← expect_projectionAverage φ fun i => decide (i ∈ J)]
-    refine expect_congr rfl fun x _ => ?_
-    rw [projectionAverage_eq_expect_piecewise]
-    refine expect_congr rfl fun z _ => congrArg φ (funext fun i => ?_)
-    by_cases hi : i ∈ J <;> simp [hi]
   refine ⟨fun x => decide (h x < 0), fun x y hxy => ?_, ?_⟩
   · simp only [hdep fun i hi => hxy i (mem_coe.2 hi)]
   · have hd := expect_sq_signVal_sub_signVal f fun x => decide (h x < 0)
     rw [← expect_sub_expect_piecewise_sq,
       show (hammingDist f fun x => decide (h x < 0) : ℝ) / 2 ^ Fintype.card ι =
         (𝔼 x, (signVal (f x) - signVal (decide (h x < 0))) ^ 2) / 4 by rw [hd]; ring,
-      ← hres fun x => (signVal (f x) - signVal (decide (h x < 0))) ^ 2,
-      ← hres fun x => (signVal (f x) - h x) ^ 2]
+      ← Fintype.expect_expect_piecewise J fun x =>
+        (signVal (f x) - signVal (decide (h x < 0))) ^ 2,
+      ← Fintype.expect_expect_piecewise J fun x => (signVal (f x) - h x) ^ 2]
     simp only [hJ]
     rw [show 2 * ((𝔼 x, 𝔼 z, (signVal (f (J.piecewise x z)) - signVal (decide (h x < 0))) ^ 2) /
         4) = 𝔼 x, (𝔼 z, (signVal (f (J.piecewise x z)) - signVal (decide (h x < 0))) ^ 2) / 2 by

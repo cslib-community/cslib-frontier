@@ -26,14 +26,14 @@ The information-theoretic authenticated garbling layer of Wang, Ranellucci, and 
   preprocessing (`Preproc`, `Preproc.Valid`, `Preproc.mkHonest`), garbling and evaluation with
   abort (`garble`, `eval` in `WRK17.Protocol`), honest evaluation correctness (`eval_correct`),
   and online output soundness (correctness-with-abort) `≤ 1 / |F|` independent of circuit size
-  and output count (`eval_maliciousGarbler_sound_le` in `WRK17.Soundness`).
+  and output count (`eval_rekeyB_maliciousGarbler_sound_le` in `WRK17.Soundness`).
 * Preprocessing validity (`Preproc.Valid C`), independence of the malicious garbler's message
   `(G, inLabels)` from Evaluator `B`'s uniform global key `ΔB` (modeled via `Preproc.rekeyB`),
   and single-message all-Evaluator input `x : Fin n → Bool` are assumed as preconditions. The
   interactive preprocessing protocol (`Π_Pre` / leaky AND distillation), two-party Garbler-input
   opening, selective-failure / input-privacy resistance against a malicious garbler, computational
   evaluator privacy under circular correlation robustness of `H`, and full UC simulation are not
-  formalized here.
+  formalized here (tracked in #13384, #5293).
 
 ## Main definitions
 
@@ -56,7 +56,7 @@ The information-theoretic authenticated garbling layer of Wang, Ranellucci, and 
 * `Cslib.Crypto.Garbling.WRK17.eval_correct`,
   `Cslib.Crypto.Garbling.WRK17.trace_honest_or_first_flipped_gate`,
   `Cslib.Crypto.Garbling.WRK17.eval_maliciousGarbler_unique_deltaB`,
-  `Cslib.Crypto.Garbling.WRK17.eval_maliciousGarbler_sound_le`: full-circuit correctness and
+  `Cslib.Crypto.Garbling.WRK17.eval_rekeyB_maliciousGarbler_sound_le`: full-circuit correctness and
   information-theoretic online output soundness `≤ 1 / |F|`.
 
 ## References

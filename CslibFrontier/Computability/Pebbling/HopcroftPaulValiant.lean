@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Pebbling.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Set.Card
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Foundations.Relation.TopologicalOrder
 import CslibFrontier.Tactic.FinsetCard
@@ -18,7 +19,6 @@ import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.Deriv
-import Mathlib.Data.Fintype.Prod
 
 /-!
 # Hopcroft–Paul–Valiant universal `O_d(n / log₂ n)` black-pebbling upper bound
@@ -54,9 +54,9 @@ Paul–Tarjan–Celoni (1977) lower bound are outside this module's scope (track
 * `Cslib.Pebbling.blackPebblable_hopcroftPaulValiant_edges`: every vertex of a finite DAG with `m`
   edges and maximum in-degree `≤ d` is black-pebblable with `hpvEdgeBound (2 * d + 10) m` pebbles.
 * `Cslib.Pebbling.blackPebblingPrice_hopcroftPaulValiant`: for `1 ≤ d` and `2 ≤ n`, the black
-  pebbling price of every vertex is at most `d * (2 * d + 10) * n / log₂ n`.
+  pebbling price of every vertex is finite and satisfies `≤ d * (2 * d + 10) * n / log₂ n`.
 * `Cslib.Pebbling.blackPebblingPrice_hopcroftPaulValiant_fanInTwo`: specialization `d = 2` giving
-  `blackPebblingPrice G w ≤ 28 * n / log₂ n`.
+  finiteness and `≤ 28 * n / log₂ n`.
 
 ## References
 
@@ -113,31 +113,10 @@ private lemma hasDerivWithinAt_div_log {a x : ℝ} (ha : 1 < a) (hx : x ∈ inte
     rw [one_mul, mul_inv_cancel₀ hx0]
   exact (hsimp ▸ h).hasDerivWithinAt
 
-private lemma div_log_monoOn :
-    MonotoneOn (fun x : ℝ => x / Real.log x) (Set.Ici 4) := by
-  have hconv : Convex ℝ (Set.Ici (4 : ℝ)) := convex_Ici 4
-  have hlog_pos : ∀ x ∈ Set.Ici (4 : ℝ), 0 < Real.log x := fun x hx =>
-    Real.log_pos (by linarith [Set.mem_Ici.1 hx])
-  have hcont : ContinuousOn (fun x : ℝ => x / Real.log x) (Set.Ici 4) :=
-    continuousOn_id.div (Real.continuousOn_log.mono fun x hx => by
-      have := Set.mem_Ici.1 hx
-      simp only [Set.mem_compl_iff, Set.mem_singleton_iff]
-      linarith)
-      (fun x hx => (hlog_pos x hx).ne')
-  refine monotoneOn_of_hasDerivWithinAt_nonneg hconv hcont
-    (fun x hx => hasDerivWithinAt_div_log (by norm_num) hx) fun x hx => ?_
-  rw [interior_Ici] at hx
-  have hx4 : 4 < x := hx
-  have h1 : 1 < Real.log x := by real_log [show Real.exp 1 < x by linarith [Real.exp_one_lt_three]]
-  exact div_nonneg (by linarith) (sq_nonneg _)
-
 private lemma div_logb_two_monoOn :
-    MonotoneOn (fun x : ℝ => x / Real.logb 2 x) (Set.Ici 4) := by
-  intro x hx y hy hxy
-  dsimp only
-  rw [div_log_eq_div_logb_mul, div_log_eq_div_logb_mul]
-  exact mul_le_mul_of_nonneg_left (div_log_monoOn hx hy hxy)
-    (Real.log_pos one_lt_two).le
+    MonotoneOn (fun x : ℝ => x / Real.logb 2 x) (Set.Ici 4) :=
+  (Real.div_logb_monoOn one_lt_two).mono fun _ hx =>
+    Real.exp_one_lt_three.le.trans (by linarith [Set.mem_Ici.1 hx])
 
 private lemma div_logb_two_concaveOn :
     ConcaveOn ℝ (Set.Ici 8) (fun x : ℝ => x / Real.logb 2 x) := by
@@ -1131,22 +1110,25 @@ theorem blackPebblable_hopcroftPaulValiant_edges
   exact key _ G hG hd rfl w
 
 /-- **Hopcroft–Paul–Valiant theorem** ([HopcroftPaulValiant1977]): on any finite DAG `G` with
-`n ≥ 2` vertices and maximum in-degree at most `d ≥ 1`, every vertex `w` has no-sliding black
-pebbling price at most `d * (2 * d + 10) * n / log₂ n`. -/
+`n ≥ 2` vertices and maximum in-degree at most `d ≥ 1`, every vertex `w` has finite no-sliding
+black pebbling price at most `d * (2 * d + 10) * n / log₂ n`. -/
 theorem blackPebblingPrice_hopcroftPaulValiant
     {V : Type*} [Fintype V] [DecidableEq V] {G : Digraph V}
     (hG : WellFounded G.Adj) {d : ℕ} (hd1 : 1 ≤ d) (hd : ∀ v, {u | G.Adj u v}.ncard ≤ d)
     (hn : 2 ≤ Fintype.card V) (w : V) :
-    (blackPebblingPrice G w : ℝ) ≤
-      (d : ℝ) * (2 * (d : ℝ) + 10) * (Fintype.card V : ℝ) / Real.logb 2 (Fintype.card V) := by
+    blackPebblingPrice G w ≠ ⊤ ∧
+      ((blackPebblingPrice G w).toNat : ℝ) ≤
+        (d : ℝ) * (2 * (d : ℝ) + 10) * (Fintype.card V : ℝ) / Real.logb 2 (Fintype.card V) := by
   set n : ℕ := Fintype.card V
   set m : ℕ := {p : V × V | G.Adj p.1 p.2}.ncard
+  have hle_n : blackPebblingPrice G w ≤ n := blackPebblingPrice_le_fintypeCard hG w
+  refine ⟨ne_top_of_le_ne_top (ENat.natCast_ne_top n) hle_n, ?_⟩
   have hn_pos : (0 : ℝ) < n := by cast_linarith
   have hlogn_pos : 0 < Real.logb 2 n := Real.logb_pos one_lt_two (by cast_linarith)
   have h12 : (12 : ℝ) ≤ (d : ℝ) * (2 * (d : ℝ) + 10) := by cast_nlinarith
   by_cases hn4096 : n ≤ 4096
-  · have hprice : (blackPebblingPrice G w : ℝ) ≤ n := by
-      exact_mod_cast blackPebblingPrice_le_fintypeCard hG w
+  · have hprice : ((blackPebblingPrice G w).toNat : ℝ) ≤ n :=
+      Nat.cast_le.2 (ENat.toNat_le_of_le_natCast hle_n)
     have hlogn_le : Real.logb 2 n ≤ 12 := by
       real_log [Real.logb, show (n : ℝ) ≤ 4096 by exact_mod_cast hn4096]
     refine hprice.trans ?_
@@ -1156,10 +1138,9 @@ theorem blackPebblingPrice_hopcroftPaulValiant
       _ ≤ (d : ℝ) * (2 * (d : ℝ) + 10) * n := by nlinarith
   · have hn_gt : 4096 < n := Nat.not_le.1 hn4096
     have hm_le_dn : m ≤ d * n := ncard_edges_le_mul hd
-    have hprice_m : blackPebblingPrice G w ≤ hpvEdgeBound (2 * d + 10) m :=
-      blackPebblingPrice_le (blackPebblable_hopcroftPaulValiant_edges hG hd w)
-    have hprice_r : (blackPebblingPrice G w : ℝ) ≤ hpvEdgeBound (2 * d + 10) m := by
-      exact_mod_cast hprice_m
+    have hprice_r : ((blackPebblingPrice G w).toNat : ℝ) ≤ hpvEdgeBound (2 * d + 10) m :=
+      Nat.cast_le.2 <| ENat.toNat_le_of_le_natCast <|
+        blackPebblingPrice_le (blackPebblable_hopcroftPaulValiant_edges hG hd w)
     by_cases hm256 : m < 256
     · have hm1 : ((hpvEdgeBound (2 * d + 10) m : ℕ) : ℝ) ≤ 256 := by
         rw [hpvEdgeBound_of_lt hm256]
@@ -1201,14 +1182,15 @@ theorem blackPebblingPrice_hopcroftPaulValiant
       linarith
 
 /-- **Hopcroft–Paul–Valiant fan-in-2 bound** ([HopcroftPaulValiant1977]): every vertex of a finite
-DAG on `n ≥ 2` vertices with maximum in-degree at most `2` has no-sliding black pebbling price
-at most `28 * n / log₂ n`. -/
+DAG on `n ≥ 2` vertices with maximum in-degree at most `2` has finite no-sliding black pebbling
+price at most `28 * n / log₂ n`. -/
 theorem blackPebblingPrice_hopcroftPaulValiant_fanInTwo
     {V : Type*} [Fintype V] [DecidableEq V] {G : Digraph V}
     (hG : WellFounded G.Adj) (hd : ∀ v, {u | G.Adj u v}.ncard ≤ 2)
     (hn : 2 ≤ Fintype.card V) (w : V) :
-    (blackPebblingPrice G w : ℝ) ≤
-      28 * (Fintype.card V : ℝ) / Real.logb 2 (Fintype.card V) := by
+    blackPebblingPrice G w ≠ ⊤ ∧
+      ((blackPebblingPrice G w).toNat : ℝ) ≤
+        28 * (Fintype.card V : ℝ) / Real.logb 2 (Fintype.card V) := by
   have h := blackPebblingPrice_hopcroftPaulValiant hG (by omega) hd hn w
   norm_num at h ⊢
   exact h

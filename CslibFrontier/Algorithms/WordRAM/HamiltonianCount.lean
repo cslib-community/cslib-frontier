@@ -9,39 +9,40 @@ module
 
 public import CslibFrontier.Algorithms.Lean.TSP.HamiltonianCount
 public import CslibFrontier.Computability.WordRAM.Function
-public import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Computability.WordRAM.InputArray
-import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
-import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
-import CslibFrontier.Computability.WordRAM.Realization.ForRange
-import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Computability.WordRAM.Realization.Structure
-import CslibFrontier.DataStructure.StateTransition
+import CslibFrontier.Computability.WordRAM.Notation
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.Data.Matrix.PairChunks
-import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
-import CslibFrontier.Tactic.FinsetCard
-import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Data.Nat.Bitwise
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Ring
 
 /-!
 # Karp–Bax inclusion–exclusion Hamiltonian path counting on the word RAM
 
-Checked standard-basis word-RAM (`Cslib.WordRAM.Basis.standard`) realization of Karp and Bax's
-inclusion–exclusion Hamiltonian-path counter (`CslibFrontier.Algorithms.Lean.TSP.HamiltonianCount`)
-[Karp1982] [Bax1993] ([FominKratsch2010], Section 4.2.2, Theorem 4.5 and Eq. (4.4)), built as a
-`Cslib.DataStructure.Memory.Prog` client certified via `Cslib.Tactic.Realize` (`realize`) and
-lowered along `Realizes.exists_standard_basis_init_program_state_from_words`:
+Checked explicit standard-basis word-RAM (`Cslib.WordRAM.Basis.standard`) implementation of Karp
+and Bax's inclusion–exclusion Hamiltonian-path counter
+(`CslibFrontier.Algorithms.Lean.TSP.HamiltonianCount`) [Karp1982] [Bax1993]
+([FominKratsch2010], Section 4.2.2, Theorem 4.5 and Eq. (4.4)):
 
-* **`program`**: given an `n`-vertex directed graph `I : Instance` encoded as `I.n` followed by
-  the `n × n` row-major adjacency matrix (`0`/`1` words), computes `#(hamPaths I.adj)` in
-  `O((I.n ^ 3 + 1) * 2 ^ I.n)` instructions at every width `w` with `I.FitsWidth w`.
-* **`decideProgram`**: decides `(hamPaths I.adj).Nonempty` (returning `1` or `0`) within the same
-  `O((I.n ^ 3 + 1) * 2 ^ I.n)` instruction bound.
+* **`program`**: explicit computable `20`-register width-blind `Program .standard countRegs` that,
+  given an `n`-vertex directed graph `I : Instance` encoded as `I.n` followed by the `n × n`
+  row-major adjacency matrix (`0`/`1` words), computes `#(hamPaths I.adj)` in at most
+  `countTimeFactor * ((I.n ^ 3 + 1) * 2 ^ I.n)` standard-basis instructions at every width `w`
+  with `I.FitsWidth w`.
+* **`decideProgram`**: explicit computable `20`-register width-blind `Program .standard decideRegs`
+  that decides `(hamPaths I.adj).Nonempty` (returning `1` or `0`) within
+  `decideTimeFactor * ((I.n ^ 3 + 1) * 2 ^ I.n)` instructions.
 
-Subsets `S ⊆ Fin n` are enumerated in place using an `n`-word binary odometer `inMask[0..n-1]`
-and parity bit `maskParity = #S % 2`, allocating `3 * n` working words (`inMask`, `cur`, `next`)
-via `Memory.allocDirty`. Neither program reads the machine word size (`¬ReadsWidth`).
+For `n = 0`, both programs immediately return `1`. For `n ≥ 1`, subsets `S ⊆ Fin n` are enumerated
+by bitmasks `mask ∈ [0, 2 ^ n)`. Using `2 * n` working words (`cur`, `next`) placed immediately
+after the encoded input at `n² + 2`, each mask iteration initializes `cur[u] = [u ∈ S]` and its
+subset parity `#S % 2`, runs `n - 1` rounds of restricted matrix–vector multiplication maintaining
+row addresses and bit powers additively (without using the multiplier instruction), sums `cur` into
+`evenSum` or `oddSum` according to `#S % 2 = n % 2`, and subtracts `evenSum - oddSum` at the end.
+Neither program reads the machine word size (`¬ReadsWidth`).
 
 ## Word-size condition
 
@@ -56,10 +57,16 @@ accumulated walk counts.
 
 * `Cslib.Algorithms.WordRAM.HamiltonianCount.Instance`: directed graph instance and flat
   word-RAM encoding (`Instance.encode`, `Instance.wordBound`, `Instance.FitsWidth`).
-* `Cslib.Algorithms.WordRAM.HamiltonianCount.program`: deterministic width-blind standard-basis
-  Word-RAM program counting Hamiltonian paths.
-* `Cslib.Algorithms.WordRAM.HamiltonianCount.decideProgram`: deterministic width-blind
-  standard-basis Word-RAM program deciding existence of a Hamiltonian path.
+* `Cslib.Algorithms.WordRAM.HamiltonianCount.countRegs`,
+  `Cslib.Algorithms.WordRAM.HamiltonianCount.program`,
+  `Cslib.Algorithms.WordRAM.HamiltonianCount.countTimeFactor`: explicit computable width-blind
+  standard-basis Word-RAM program counting Hamiltonian paths, with its register count and
+  time-bound constant factor.
+* `Cslib.Algorithms.WordRAM.HamiltonianCount.decideRegs`,
+  `Cslib.Algorithms.WordRAM.HamiltonianCount.decideProgram`,
+  `Cslib.Algorithms.WordRAM.HamiltonianCount.decideTimeFactor`: explicit computable width-blind
+  standard-basis Word-RAM program deciding existence of a Hamiltonian path, with its register count
+  and time-bound constant factor.
 
 ## Main results
 
@@ -82,9 +89,7 @@ namespace Cslib.Algorithms.WordRAM.HamiltonianCount
 
 open Cslib.Algorithms.Lean.TSP
 open Cslib.Algorithms.Lean.Yates
-open Cslib.DataStructure
 open Cslib.WordRAM
-open Cslib.WordRAM.Realization
 open Finset
 
 private def finPrefSum {n : ℕ} (f : Fin n → ℕ) (k : ℕ) : ℕ :=
@@ -120,11 +125,6 @@ private theorem finPrefSum_succ {n : ℕ} (f : Fin n → ℕ) {k : ℕ} (hk : k 
   simp only [finPrefSum, hsplit, Finset.sum_add_distrib]
   congr 1
   simp
-
-private theorem totalWalkCount_zero_vertices {n : ℕ} (hn : n = 0)
-    (adj : Fin n → Fin n → Bool) (S : Finset (Fin n)) : totalWalkCount adj S = 1 := by
-  subst hn
-  rfl
 
 private theorem totalWalkCount_succ_vertices {n : ℕ} (hn : 0 < n)
     (adj : Fin n → Fin n → Bool) (S : Finset (Fin n)) :
@@ -174,18 +174,22 @@ theorem inputFits (I : Instance) {w : ℕ} (hfit : I.FitsWidth w) : InputFits w 
     (fun x hx => by simp only [List.mem_singleton] at hx; subst hx; fits)
     (fun _ _ => by split_ifs <;> fits)
 
-private theorem init_mem_adj (I : Instance) (u v : Fin I.n) :
-    (Memory.State.init I.encode).mem (2 + u.val * I.n + v.val) = if I.adj u v then 1 else 0 := by
-  change (Data.init (r := 0) I.encode).mem (2 + u.val * I.n + v.val) = _
+private theorem init_mem_zero {r : ℕ} (I : Instance) :
+    (Data.init I.encode : Data r).mem 0 = I.n * I.n + 1 := by
+  rw [Data.init_mem_zero, length_encode]
+
+private theorem init_mem_n {r : ℕ} (I : Instance) :
+    (Data.init I.encode : Data r).mem 1 = I.n := by
+  rw [Data.init_mem_succ, encode, List.getD_cons_zero]
+
+private theorem init_mem_adj {r : ℕ} (I : Instance) (u v : Fin I.n) :
+    (Data.init I.encode : Data r).mem (2 + u.val * I.n + v.val) = if I.adj u v then 1 else 0 := by
   rw [show (2 : ℕ) + u.val * I.n + v.val =
       [I.n].length + 1 + (u.val * I.n + v.val) by simp [Nat.add_assoc],
     Instance.encode, ← List.singleton_append]
   simp only [List.ofFn_eq_map]
-  exact Data.init_mem_flatMap_finRange [I.n] (fun u' v' => if I.adj u' v' then 1 else 0) u v
-
-private theorem init_frontier (I : Instance) :
-    (Memory.State.init I.encode).frontier = I.n * I.n + 2 := by
-  simp [Memory.State.init, length_encode]
+  exact Data.init_mem_flatMap_finRange (r := r) [I.n] (fun u' v' => if I.adj u' v' then 1 else 0)
+    u v
 
 end Instance
 
@@ -220,56 +224,7 @@ private theorem totalWalkCount_le {n : ℕ} (adj : Fin n → Fin n → Bool) (S 
       _ = (m + 1) ^ (m + 1) := by rw [← pow_succ']
       _ ≤ (m + 2) ^ (m + 1) := Nat.pow_le_pow_left (by omega) _
 
-/-! ## Pure binary odometer and inclusion–exclusion lemmas -/
-
-private theorem card_maskSet_succ_prefix_mod {n k t : ℕ}
-    (h1 : ∀ j < t, k.testBit j = true)
-    (h0 : t = n ∨ (t < n ∧ k.testBit t = false)) :
-    (maskSet n (k + 1)).card % 2 =
-      ((maskSet n k).card + if t = n then n else t + 1) % 2 := by
-  rcases h0 with htn | ⟨htn, h0t⟩
-  · subst htn
-    have hfull : maskSet t k = Finset.univ := by
-      ext u; simp [mem_maskSet, h1 u.val u.isLt]
-    have hempty : maskSet t (k + 1) = ∅ := by
-      ext u
-      simp only [mem_maskSet, Finset.notMem_empty, iff_false]
-      rw [Nat.testBit_add_one_eq_ite_forall]
-      have hall : ∀ j < u.val, k.testBit j = true := fun j hj => h1 j (hj.trans u.isLt)
-      rw [ite_eq_left hall]
-      simp [h1 u.val u.isLt]
-    rw [hempty, hfull, Finset.card_empty, Finset.card_univ, Fintype.card_fin]
-    simp [← two_mul]
-  · have hsplit : (maskSet n (k + 1)).card + t = (maskSet n k).card + 1 := by
-      let tFin : Fin n := ⟨t, htn⟩
-      let S1 : Finset (Fin n) := Finset.Iio tFin
-      have ht_not : tFin ∉ maskSet n k := by simp [mem_maskSet, h0t, tFin]
-      have hS1_sub : S1 ⊆ maskSet n k := fun u hu => by
-        simp only [S1, Finset.mem_Iio, Fin.lt_def, tFin] at hu
-        exact mem_maskSet.2 (h1 u.val hu)
-      have hS1_card : S1.card = t := Fin.card_Iio tFin
-      have hset_eq : maskSet n (k + 1) = insert tFin (maskSet n k \ S1) := by
-        ext u
-        simp only [Finset.mem_insert, Finset.mem_sdiff, mem_maskSet, S1, Finset.mem_Iio,
-          Nat.testBit_add_one_of_lowest h0t h1]
-        rcases lt_trichotomy u.val t with hlt | heq | hgt
-        · have hne : u ≠ tFin := fun h => by
-            have := congrArg Fin.val h; dsimp [tFin] at this; omega
-          have hltF : u < tFin := Fin.lt_def.2 hlt
-          simp [hlt.le, hltF, hne, h1 u.val hlt]
-        · have hu_eq : u = tFin := Fin.ext heq
-          subst hu_eq
-          simp [tFin, h0t]
-        · have hne : u ≠ tFin := fun h => by
-            have := congrArg Fin.val h; dsimp [tFin] at this; omega
-          have hnot : ¬ u < tFin := fun h => by
-            have := Fin.lt_def.1 h; dsimp [tFin] at this; omega
-          simp [hne, hnot, show ¬ u.val ≤ t by omega]
-      finset_card
-    have hif : (if t = n then n else t + 1) = t + 1 := ite_eq_right htn.ne
-    rw [hif]
-    have h2 : (maskSet n (k + 1)).card + 2 * t = (maskSet n k).card + (t + 1) := by omega
-    rw [← h2, Nat.add_mul_mod_self_left]
+/-! ## Pure inclusion–exclusion lemmas -/
 
 private def evenPart (I : Instance) (m : ℕ) : ℕ :=
   ∑ j ∈ Finset.range m,
@@ -278,6 +233,12 @@ private def evenPart (I : Instance) (m : ℕ) : ℕ :=
 private def oddPart (I : Instance) (m : ℕ) : ℕ :=
   ∑ j ∈ Finset.range m,
     if (maskSet I.n j).card % 2 ≠ I.n % 2 then totalWalkCount I.adj (maskSet I.n j) else 0
+
+private theorem evenPart_zero (I : Instance) : evenPart I 0 = 0 := by
+  simp [evenPart]
+
+private theorem oddPart_zero (I : Instance) : oddPart I 0 = 0 := by
+  simp [oddPart]
 
 private theorem evenPart_succ (I : Instance) (k : ℕ) :
     evenPart I (k + 1) = evenPart I k +
@@ -348,29 +309,37 @@ private theorem evenPart_sub_oddPart (I : Instance) :
     simp [maskCard_eq_card_maskSet, subsetWalks_eq]
   rw [hsum_fin, Finset.sum_range]
 
-private theorem oddPart_le_evenPart (I : Instance) :
-    oddPart I (2 ^ I.n) ≤ evenPart I (2 ^ I.n) := by
-  have h := evenPart_sub_oddPart I
-  omega
-
 private theorem evenPart_sub_oddPart_nat (I : Instance) :
     evenPart I (2 ^ I.n) - oddPart I (2 ^ I.n) = #(hamPaths I.adj) := by
   have h := evenPart_sub_oddPart I
   omega
 
+private theorem card_hamPaths_zero (I : Instance) (hn : I.n = 0) : #(hamPaths I.adj) = 1 := by
+  rcases I with ⟨n, adj⟩
+  dsimp only at hn
+  subst hn
+  have h := evenPart_sub_oddPart_nat ⟨0, adj⟩
+  have h0 : maskSet 0 0 = ∅ := Finset.eq_empty_of_isEmpty _
+  rw [← h]
+  simp [evenPart, oddPart, totalWalkCount, Finset.filter_singleton, h0]
+
 /-! ## Word-size envelope arithmetic helpers -/
 
-private theorem sq_add_three_n_add_two_le_wordBound (I : Instance) :
-    I.n * I.n + 2 + 3 * I.n ≤ I.wordBound := by
+private theorem sq_add_two_n_add_two_le_wordBound (I : Instance) :
+    I.n * I.n + 2 + 2 * I.n ≤ I.wordBound := by
   have h1 := Instance.one_le_word_prod I.n
   unfold Instance.wordBound
   nlinarith
 
-/-- Every address of the input and the `3 * I.n`-word workspace, and every small constant, fits a
-word. -/
 private theorem fits_layout {w : ℕ} {I : Instance} (hfit : I.FitsWidth w) :
-    Fits w (I.n * I.n + 2 + 3 * I.n) :=
-  hfit.of_le (sq_add_three_n_add_two_le_wordBound I)
+    Fits w (I.n * I.n + 2 + 2 * I.n) :=
+  hfit.of_le (sq_add_two_n_add_two_le_wordBound I)
+
+private theorem fits_two_pow {w : ℕ} {I : Instance} (hfit : I.FitsWidth w) :
+    Fits w (2 ^ I.n) := by
+  have h1 : 1 ≤ (I.n + 1) ^ I.n := Nat.one_le_pow _ _ (by omega)
+  have h2 : 2 ^ I.n ≤ 2 ^ I.n * (I.n + 1) ^ I.n := Nat.le_mul_of_pos_right _ h1
+  exact hfit.of_le (by unfold Instance.wordBound; omega)
 
 private theorem totalWalkCount_le_wordBound (I : Instance) (S : Finset (Fin I.n)) :
     totalWalkCount I.adj S ≤ I.wordBound := by
@@ -392,941 +361,632 @@ private theorem walkCountFrom_le_wordBound (I : Instance) (S : Finset (Fin I.n))
   unfold Instance.wordBound
   omega
 
-/-! ## Memory client sub-programs and `realize` certificates -/
-
-/-- The adjacency matrix of `I` is stored row-major from address `2`, as in `I.encode`. -/
-private def AdjAt (I : Instance) (s : Memory.State) : Prop :=
-  ∀ x y : Fin I.n, s.mem (2 + x.val * I.n + y.val) = if I.adj x y then 1 else 0
-
-/-- A run that modifies only cells from `I.n * I.n + 2` on keeps the adjacency matrix. -/
-private theorem AdjAt.frame {I : Instance} {S : Set ℕ} {s t : Memory.State} (h : AdjAt I s)
-    (hm : Memory.Modifies S s t) (hfr : I.n * I.n + 2 ≤ s.frontier)
-    (hS : S ⊆ Set.Ici (I.n * I.n + 2)) : AdjAt I t := fun x y => by
-  have hlt : x.val * I.n + y.val < I.n * I.n := Cslib.Matrix.pairIndex_lt (x, y)
-  rw [hm.mem_eq_of_not_mem (by omega) fun ha => absurd (hS ha) (by simp; omega)]
-  exact h x y
-
-/-- Cells `base, …, base + n - 1` hold the vector `vec`. -/
-private def VecAt {n : ℕ} (base : ℕ) (vec : Fin n → ℕ) (s : Memory.State) : Prop :=
-  ∀ u : Fin n, s.mem (base + u.val) = vec u
-
-/-- A run that modifies no cell of the vector keeps it. -/
-private theorem VecAt.frame {n base : ℕ} {vec : Fin n → ℕ} {S : Set ℕ} {s t : Memory.State}
-    (h : VecAt base vec s) (hm : Memory.Modifies S s t) (hfr : base + n ≤ s.frontier)
-    (hS : ∀ u < n, base + u ∉ S) : VecAt base vec t := fun u => by
-  rw [hm.mem_eq_of_not_mem (by omega) (hS u u.isLt)]
-  exact h u
-
--- 1. Inner matrix-vector dot step `stepInnerProg`
-
-private structure StepInnerArgs where
-  n : ℕ
-  u : ℕ
-  curBase : ℕ
-
-private word_enc_structure encStepInnerArgs : StepInnerArgs where
-  n : wordWords, u : wordWords, curBase : wordWords
-
-private instance : WordEncoding StepInnerArgs := ⟨3, encStepInnerArgs⟩
-
-private structure StepInnerState where
-  v : ℕ
-  acc : ℕ
-
-private word_enc_structure encStepInnerState : StepInnerState where
-  v : wordWords, acc : wordWords
-
-private instance : WordEncoding StepInnerState := ⟨2, encStepInnerState⟩
-
-private def stepInnerStep (x : StepInnerArgs × StepInnerState) : Memory.Prog StepInnerState := do
-  let env := Prod.fst x
-  let st := Prod.snd x
-  let a ← Memory.read (2 + env.u * env.n + st.v)
-  if a = 1 then
-    let c ← Memory.read (env.curBase + st.v)
-    pure ⟨st.v + 1, st.acc + c⟩
-  else
-    pure ⟨st.v + 1, st.acc⟩
-
-private abbrev StepInnerSafe (w : ℕ) (x : StepInnerArgs × StepInnerState)
-    (s : Memory.State) : Prop :=
-  let env := Prod.fst x
-  let st := Prod.snd x
-  Fits w 1 ∧ Fits w (2 + env.u * env.n + st.v) ∧ Fits w (env.curBase + st.v) ∧
-    Fits w (st.v + 1) ∧
-    (s.mem (2 + env.u * env.n + st.v) = 1 → Fits w (st.acc + s.mem (env.curBase + st.v)))
-
-private theorem stepInnerStep_realizes :
-    Realizes .exact stepInnerStep (appendWords encStepInnerArgs encStepInnerState)
-      encStepInnerState StepInnerSafe (fun _ _ => 0) := by
-  unfold stepInnerStep
-  realize
-  all_goals
-    obtain ⟨h1, hadj, hcur, hv, hacc⟩ := h
-    first
-    | exact h1
-    | exact hadj
-    | exact hcur
-    | exact hv
-    | exact hacc (by assumption)
-
-private def stepInnerProg (a : StepInnerArgs) : Memory.Prog ℕ :=
-  StepInnerState.acc <$> iterate stepInnerStep a a.n ⟨0, 0⟩
-
-private theorem stepInnerProg_realizes :
-    Realizes .exact stepInnerProg encStepInnerArgs wordWords
-      (fun w a s => iterationSafe stepInnerStep StepInnerSafe w a a.n ⟨0, 0⟩ s)
-      (fun _ _ => 0) := by
-  unfold stepInnerProg
-  realize [stepInnerStep_realizes]
-  exact h
-
-private theorem stepInnerProg_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
-    (u : Fin I.n) (curBase : ℕ) (vec : Fin I.n → ℕ) (s₀ : Memory.State)
-    (hs₀_fr : 2 + I.n * I.n ≤ s₀.frontier) (hcur_fr : curBase + I.n ≤ s₀.frontier)
-    (hcur_fit : Fits w (curBase + I.n)) (hadj_mem : AdjAt I s₀) (hcur_mem : VecAt curBase vec s₀)
-    (hsum_fit : Fits w (∑ v : Fin I.n, if I.adj u v then vec v else 0)) :
-    let env : StepInnerArgs := ⟨I.n, u.val, curBase⟩
-    iterationSafe stepInnerStep StepInnerSafe w env I.n ⟨0, 0⟩ s₀ ∧
-      Memory.FramedTriple w s₀ (stepInnerProg env) (2 * I.n) ∅ fun r t =>
-        r = (∑ v : Fin I.n, if I.adj u v then vec v else 0) ∧ t = s₀ := by
-  dsimp only
-  have hlay := fits_layout hfit
-  let rowFn : Fin I.n → ℕ := fun v => if I.adj u v then vec v else 0
-  refine (Memory.FramedTriple.iterate (body := stepInnerStep) (safe := StepInnerSafe)
-    (c := 2) (S := ∅) (Q := fun st t => st.acc = (∑ v : Fin I.n, rowFn v) ∧ t = s₀)
-    (fun k st t => st = ⟨k, finPrefSum rowFn k⟩ ∧ t = s₀) ⟨by simp [finPrefSum_zero], rfl⟩
-    (fun k hk st t ⟨hst, ht⟩ _ => ?_)
-    fun st t ⟨hst, ht⟩ _ => ⟨by rw [hst, finPrefSum_eq_sum], ht⟩).imp_right
-      (Memory.FramedTriple.map _)
-  subst hst ht
-  have hidx_lt : u.val * I.n + k < I.n * I.n := Cslib.Matrix.pairIndex_lt (u, ⟨k, hk⟩)
-  have hstep := finPrefSum_succ rowFn hk
-  have hle : finPrefSum rowFn (k + 1) ≤ ∑ v : Fin I.n, rowFn v :=
-    finPrefSum_eq_sum rowFn ▸ finPrefSum_mono rowFn hk
-  have hadj : t.mem (2 + u.val * I.n + k) = if I.adj u ⟨k, hk⟩ then 1 else 0 := hadj_mem u ⟨k, hk⟩
-  have hcur : t.mem (curBase + k) = vec ⟨k, hk⟩ := hcur_mem ⟨k, hk⟩
-  refine ⟨⟨by region_omega, by region_omega, by region_omega, by region_omega, fun ha1 => ?_⟩, ?_⟩
-  · dsimp only at ha1 ⊢
-    have hv : I.adj u ⟨k, hk⟩ = true := by by_contra h; simp [hadj, h] at ha1
-    rw [hcur]
-    exact hsum_fit.of_le (by simpa [hstep, rowFn, hv] using hle)
-  unfold stepInnerStep
-  framed_triple
-  all_goals
-    refine ⟨?_, rfl⟩
-    simp_all [rowFn]
-
--- 4. One round of restricted matrix–vector multiplication `stepVecProg`
-
-private structure StepVecArgs where
-  n : ℕ
-  inMaskBase : ℕ
-  curBase : ℕ
-  nextBase : ℕ
-
-private word_enc_structure encStepVecArgs : StepVecArgs where
-  n : wordWords, inMaskBase : wordWords, curBase : wordWords, nextBase : wordWords
-
-private instance : WordEncoding StepVecArgs := ⟨4, encStepVecArgs⟩
-
-private def stepCellBody (x : StepVecArgs × ℕ) : Memory.Prog Unit := do
-  let env := Prod.fst x
-  let u := Prod.snd x
-  let inU ← Memory.read (env.inMaskBase + u)
-  if inU = 1 then
-    let acc ← stepInnerProg ⟨env.n, u, env.curBase⟩
-    Memory.write (env.nextBase + u) acc
-  else
-    Memory.write (env.nextBase + u) 0
-
-private abbrev StepCellSafe (w : ℕ) (x : StepVecArgs × ℕ) (s : Memory.State) : Prop :=
-  let env := Prod.fst x
-  let u := Prod.snd x
-  Fits w 1 ∧ Fits w (env.inMaskBase + u) ∧ Fits w (env.nextBase + u) ∧
-    (s.mem (env.inMaskBase + u) = 1 →
-      Fits w env.n ∧ Fits w u ∧ Fits w env.curBase ∧
-      iterationSafe stepInnerStep StepInnerSafe w ⟨env.n, u, env.curBase⟩ env.n ⟨0, 0⟩ s ∧
-      Fits w ((Memory.spec 0).clientResult s (stepInnerProg ⟨env.n, u, env.curBase⟩)))
-
-private theorem stepCellLoop_realizes :
-    Realizes .exact (fun (env, n) => forRangeProg stepCellBody env n)
-      WordEncoding.encode WordEncoding.encode
-      (fun w (env, n) s => forRangeSafe stepCellBody StepCellSafe w env n s) (fun _ _ => 0) :=
-  realizes_forRangeProg
-    (by
-      unfold stepCellBody
-      realize [stepInnerProg_realizes]
-      all_goals
-        obtain ⟨h1, hin, hnext, hbr⟩ := h
-        first
-        | exact h1 | exact hin | exact hnext
-        | exact (hbr (by assumption)).2.2.2.1)
-    fun _ _ => by rw [stepCellBody, memoryCost_bind']; exact Nat.le_add_right 1 _
-
-private def stepVecProg (a : StepVecArgs) : Memory.Prog Unit := do
-  forRangeProg stepCellBody a a.n
-  Memory.copy a.nextBase a.curBase a.n
-
-private theorem stepVecProg_realizes :
-    Realizes .exact stepVecProg encStepVecArgs WordEncoding.encode
-      (fun w a s =>
-        let s₁ := (Memory.spec 0).clientState s (forRangeProg stepCellBody a a.n)
-        forRangeSafe stepCellBody StepCellSafe w a a.n s ∧
-        a.nextBase + a.n ≤ s₁.frontier ∧ a.curBase + a.n ≤ s₁.frontier)
-      (fun _ _ => 0) := by
-  unfold stepVecProg
-  realize [stepCellLoop_realizes, realizes_copy]
-  all_goals
-    obtain ⟨hiter, hnext, hcur⟩ := h
-    first | exact hiter | exact hnext | exact hcur
-
-private theorem stepVecProg_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
-    (S : Finset (Fin I.n)) (ws : ℕ) (vec : Fin I.n → ℕ) (s₀ : Memory.State)
-    (hws : I.n * I.n + 2 ≤ ws) (hfr : ws + 3 * I.n ≤ s₀.frontier)
-    (hws_fit : Fits w (ws + 3 * I.n)) (hadj : AdjAt I s₀)
-    (hin : VecAt ws (fun u => if u ∈ S then 1 else 0) s₀) (hcur : VecAt (ws + I.n) vec s₀)
-    (hnext_fit : ∀ u : Fin I.n, Fits w (∑ v : Fin I.n, if u ∈ S ∧ I.adj u v then vec v else 0)) :
-    let env : StepVecArgs := ⟨I.n, ws, ws + I.n, ws + 2 * I.n⟩
-    let s₁ := (Memory.spec 0).clientState s₀ (forRangeProg stepCellBody env I.n)
-    (forRangeSafe stepCellBody StepCellSafe w env I.n s₀ ∧
-      (ws + 2 * I.n) + I.n ≤ s₁.frontier ∧ (ws + I.n) + I.n ≤ s₁.frontier) ∧
-      Memory.FramedTriple w s₀ (stepVecProg env) ((2 * I.n + 2) * I.n + 2 * I.n)
-        (Set.Ico (ws + I.n) (ws + 3 * I.n)) fun _ t => t.frontier = s₀.frontier ∧
-          VecAt (ws + I.n) (fun u => ∑ v : Fin I.n, if u ∈ S ∧ I.adj u v then vec v else 0) t := by
-  dsimp only
-  let nextVec : Fin I.n → ℕ := fun u => ∑ v : Fin I.n, if u ∈ S ∧ I.adj u v then vec v else 0
-  let env : StepVecArgs := ⟨I.n, ws, ws + I.n, ws + 2 * I.n⟩
-  obtain ⟨hsafe_it, hit⟩ : forRangeSafe stepCellBody StepCellSafe w env I.n s₀ ∧
-      Memory.FramedTriple w s₀ (forRangeProg stepCellBody env I.n) ((2 * I.n + 2) * I.n)
-        (Set.Ico (ws + 2 * I.n) (ws + 3 * I.n)) fun _ t =>
-          t.frontier = s₀.frontier ∧ VecAt (ws + 2 * I.n) nextVec t := by
-    refine forRangeProg_framed (fun k t => t.frontier = s₀.frontier ∧
-        ∀ u : Fin I.n, u.val < k → t.mem (ws + 2 * I.n + u.val) = nextVec u)
-      ⟨rfl, fun u hu => absurd hu (Nat.not_lt_zero _)⟩
-      (fun k hk t ⟨hfr_k, hdone⟩ hm => ?_)
-      fun t ⟨hfr_k, hdone⟩ _ => ⟨hfr_k, fun u => hdone u u.isLt⟩
-    dsimp only [env]
-    have hfr_t := hm.1
-    have hadj_t := hadj.frame hm (by omega) (by region_omega)
-    have hcur_t := hcur.frame hm (by omega) (by region_omega)
-    let uk : Fin I.n := ⟨k, hk⟩
-    have hin_k : t.mem (ws + k) = if uk ∈ S then 1 else 0 := hin.frame hm (by omega)
-      (by region_omega) uk
-    have hinner (huS : uk ∈ S) := stepInnerProg_spec I hfit uk (ws + I.n) vec t (by omega)
-      (by omega) (by region_omega) hadj_t hcur_t (by simpa [nextVec, huS] using hnext_fit uk)
-    have huS_of (h1 : t.mem (ws + k) = 1) : uk ∈ S := by
-      by_contra h
-      simp [hin_k, h] at h1
-    have hpost (r : ℕ) (hr : r = nextVec uk) : t.frontier = s₀.frontier ∧
-        ∀ u : Fin I.n, u.val < k + 1 →
-          Function.update t.mem (ws + 2 * I.n + k) r (ws + 2 * I.n + u.val) = nextVec u := by
-      refine ⟨hfr_k, fun u hu => ?_⟩
-      rcases Nat.lt_succ_iff_lt_or_eq.1 hu with hu | hu
-      · rw [Function.update_of_ne (by omega), hdone u hu]
-      · obtain rfl : u = uk := Fin.ext hu
-        simp [uk, hr]
-    refine ⟨⟨by region_omega, by region_omega, by region_omega, fun h1 => ?_⟩, ?_⟩
-    · have huS := huS_of h1
-      refine ⟨by region_omega, by region_omega, by region_omega, (hinner huS).1, ?_⟩
-      rw [((framedTriple_iff_realization.mp (hinner huS).2).2.2.2).1]
-      simpa [nextVec, huS] using hnext_fit uk
-    · dsimp only [stepCellBody]
-      refine (Memory.FramedTriple.read_bind (c := max (2 * I.n + 1) 1) (by region_omega)
-        (Memory.FramedTriple.ite_max (fun h1 => ?_) fun h1 => ?_)).mono (by omega) fun _ _ => id
-      · have huS := huS_of h1
-        have hft := (hinner huS).2
-        have hval : Fits w (∑ v : Fin I.n, if I.adj uk v then vec v else 0) := by
-          simpa [nextVec, huS] using hnext_fit uk
-        framed_triple
-        exact hpost _ (by simp [nextVec, huS])
-      · framed_triple
-        exact hpost _ (by simp [nextVec, show uk ∉ S from fun huS => h1 (by simp [hin_k, huS])])
-  obtain ⟨-, -, -, hfr1, hnext1⟩ := framedTriple_iff_realization.mp hit
-  have hcopy := Memory.FramedTriple.copy (w := w)
-    (s := (Memory.spec 0).clientState s₀ (forRangeProg stepCellBody env I.n))
-    (src := ws + 2 * I.n) (dst := ws + I.n) (n := I.n)
-    (Or.inr (by omega)) (by omega) (by omega)
-    (fun i hi => by rw [hnext1 ⟨i, hi⟩]; exact hnext_fit _)
-    (Q := fun _ t => t.frontier = s₀.frontier ∧ VecAt (ws + I.n) nextVec t)
-    ⟨hfr1, fun u => by
-      dsimp only
-      rw [ArrayCopy.copyPrefix_read u.isLt]
-      exact hnext1 u⟩
-  dsimp only [env] at hfr1
-  refine ⟨⟨hsafe_it, by omega, by omega⟩, ?_⟩
-  unfold stepVecProg
-  exact Memory.FramedTriple.seq hit (by region_omega)
-    (hcopy.frame_mono (by region_omega))
-
--- 5. Running `numRounds` matrix–vector rounds `roundsProg`
-
-private structure RoundsArgs where
-  n : ℕ
-  inMaskBase : ℕ
-  curBase : ℕ
-  nextBase : ℕ
-  numRounds : ℕ
-
-private word_enc_structure encRoundsArgs : RoundsArgs where
-  n : wordWords, inMaskBase : wordWords, curBase : wordWords,
-  nextBase : wordWords, numRounds : wordWords
-
-private instance : WordEncoding RoundsArgs := ⟨5, encRoundsArgs⟩
-
-private def roundBody (x : RoundsArgs × ℕ) : Memory.Prog Unit := do
-  let env := Prod.fst x
-  let _ ← Memory.read 0
-  stepVecProg ⟨env.n, env.inMaskBase, env.curBase, env.nextBase⟩
-
-private abbrev RoundBodySafe (w : ℕ) (x : RoundsArgs × ℕ) (s : Memory.State) : Prop :=
-  let env := Prod.fst x
-  let s₁ := (Memory.spec 0).clientState s
-    (forRangeProg stepCellBody ⟨env.n, env.inMaskBase, env.curBase, env.nextBase⟩ env.n)
-  forRangeSafe stepCellBody StepCellSafe w
-      ⟨env.n, env.inMaskBase, env.curBase, env.nextBase⟩ env.n s ∧
-    env.nextBase + env.n ≤ s₁.frontier ∧ env.curBase + env.n ≤ s₁.frontier
-
-private theorem roundLoop_realizes :
-    Realizes .exact (fun (env, n) => forRangeProg roundBody env n)
-      WordEncoding.encode WordEncoding.encode
-      (fun w (env, n) s => forRangeSafe roundBody RoundBodySafe w env n s) (fun _ _ => 0) :=
-  realizes_forRangeProg
-    (by
-      unfold roundBody
-      realize [stepVecProg_realizes]
-      all_goals
-        obtain ⟨hcell, hnext, hcur⟩ := h
-        first | exact hcell | exact hnext | exact hcur)
-    fun _ _ => by rw [roundBody, memoryCost_bind']; exact Nat.le_add_right 1 _
-
-private def roundsProg (a : RoundsArgs) : Memory.Prog Unit :=
-  forRangeProg roundBody a a.numRounds
-
-private theorem roundsProg_realizes :
-    Realizes .exact roundsProg encRoundsArgs WordEncoding.encode
-      (fun w a s => forRangeSafe roundBody RoundBodySafe w a a.numRounds s)
-      (fun _ _ => 0) := by
-  unfold roundsProg
-  realize [roundLoop_realizes]
-  exact h
-
-private theorem roundsProg_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
-    (S : Finset (Fin I.n)) (ws numRounds : ℕ) (hrounds : numRounds ≤ I.n) (s₀ : Memory.State)
-    (hws : I.n * I.n + 2 ≤ ws) (hfr : ws + 3 * I.n ≤ s₀.frontier)
-    (hws_fit : Fits w (ws + 3 * I.n)) (hadj : AdjAt I s₀)
-    (hin : VecAt ws (fun u => if u ∈ S then 1 else 0) s₀)
-    (hcur0 : VecAt (ws + I.n) (walkCountFrom I.adj S 0) s₀) :
-    let env : RoundsArgs := ⟨I.n, ws, ws + I.n, ws + 2 * I.n, numRounds⟩
-    forRangeSafe roundBody RoundBodySafe w env numRounds s₀ ∧
-      Memory.FramedTriple w s₀ (roundsProg env)
-        (((2 * I.n + 2) * I.n + 2 * I.n + 1) * numRounds) (Set.Ico (ws + I.n) (ws + 3 * I.n))
-        fun _ t => t.frontier = s₀.frontier ∧
-          VecAt (ws + I.n) (walkCountFrom I.adj S numRounds) t := by
-  dsimp only
-  refine forRangeProg_framed
-    (fun k t => t.frontier = s₀.frontier ∧ VecAt (ws + I.n) (walkCountFrom I.adj S k) t)
-    ⟨rfl, hcur0⟩ (fun k hk t ⟨hfr_t, hcur⟩ hm => ?_) fun _ h _ => h
-  obtain ⟨hsafe, hsv⟩ := stepVecProg_spec I hfit S ws (walkCountFrom I.adj S k) t hws (by omega)
-    hws_fit (hadj.frame hm (by omega) (by region_omega))
-    (hin.frame hm (by omega) (by region_omega)) hcur
-    fun u => hfit.of_le (walkCountFrom_le_wordBound I S (r := k + 1) (by omega) u)
-  refine ⟨hsafe, ?_⟩
-  dsimp only [roundBody]
-  exact Memory.FramedTriple.read_bind (by omega)
-    (hsv.mono le_rfl fun _ _ ⟨hfr', hcur'⟩ => ⟨hfr'.trans hfr_t, hcur'⟩)
-
--- 6. Summing a length-`len` vector via `arrayFoldProg`
-
-private def sumAddStep (x : (Unit × ℕ) × ℕ) : Memory.Prog ℕ :=
-  pure (x.1.2 + x.2)
-
-private def sumVecProg (base len : ℕ) : Memory.Prog ℕ :=
-  arrayFoldProg sumAddStep () base len 0
-
-private theorem sumVecProg_realizes :
-    Realizes .exact (fun (base, len) => sumVecProg base len)
-      WordEncoding.encode WordEncoding.encode
-      (fun w (base, len) s =>
-        Fits w (base + len) ∧ Fits w (∑ i : Fin len, s.mem (base + i.val)))
-      (fun _ _ => 0) := by
-  have hstep : Realizes .exact sumAddStep WordEncoding.encode WordEncoding.encode
-      (fun w (((), acc), v) _ => Fits w (acc + v)) (fun _ _ => 0) := by
-    unfold sumAddStep
-    realize
-    exact h
-  have hfold := realizes_arrayFoldProg (Env := Unit) (Acc := ℕ)
-    (pre := fun w (((_, base), len), init) s =>
-      init = 0 ∧ Fits w (base + len) ∧ Fits w (∑ i : Fin len, s.mem (base + i.val))) hstep
-    fun w () base len init s _ ⟨hinit, hfit, hsum⟩ => by
-      subst hinit
-      let f : Fin len → ℕ := fun i => s.mem (base + i.val)
-      refine ⟨hfit, fun k acc => acc = finPrefSum f k, (finPrefSum_zero f).symm,
-        fun k hk acc hacc => ?_⟩
-      have hle : finPrefSum f (k + 1) ≤ ∑ i : Fin len, f i :=
-        finPrefSum_eq_sum f ▸ finPrefSum_mono f hk
-      refine ⟨hsum.of_le (by rwa [hacc, ← finPrefSum_succ f hk]), rfl, ?_⟩
-      change acc + f ⟨k, hk⟩ = finPrefSum f (k + 1)
-      rw [hacc, finPrefSum_succ f hk]
-  unfold sumVecProg
-  realize [hfold]
-  · exact h.1
-  · exact h.2
-
--- 7. In-place binary odometer + parity flip `odometerProg`
-
-private structure OdoArgs where
-  base : ℕ
-  len : ℕ
-  parity0 : ℕ
-
-private word_enc_structure encOdoArgs : OdoArgs where
-  base : wordWords, len : wordWords, parity0 : wordWords
-
-private instance : WordEncoding OdoArgs := ⟨3, encOdoArgs⟩
-
-private structure OdoState where
-  i : ℕ
-  carry : ℕ
-  parity : ℕ
-
-private word_enc_structure encOdoState : OdoState where
-  i : wordWords, carry : wordWords, parity : wordWords
-
-private instance : WordEncoding OdoState := ⟨3, encOdoState⟩
-
-private def odoStep (x : OdoArgs × OdoState) : Memory.Prog OdoState := do
-  let env := Prod.fst x
-  let st := Prod.snd x
-  let b ← Memory.read (env.base + st.i)
-  if st.carry = 1 then
-    if b = 1 then
-      Memory.write (env.base + st.i) 0
-      pure ⟨st.i + 1, 1, 1 - st.parity⟩
-    else
-      Memory.write (env.base + st.i) 1
-      pure ⟨st.i + 1, 0, 1 - st.parity⟩
-  else
-    pure ⟨st.i + 1, 0, st.parity⟩
-
-private abbrev OdoStepSafe (w : ℕ) (x : OdoArgs × OdoState) (_ : Memory.State) : Prop :=
-  let env := Prod.fst x
-  let st := Prod.snd x
-  Fits w 1 ∧ Fits w (env.base + st.i) ∧ Fits w (st.i + 1) ∧
-    (st.carry = 1 → st.parity ≤ 1)
-
-private theorem odoStep_realizes :
-    Realizes .exact odoStep (appendWords encOdoArgs encOdoState) encOdoState
-      OdoStepSafe (fun _ _ => 0) := by
-  unfold odoStep
-  realize
-  all_goals
-    obtain ⟨h1, hb, hi, hpar⟩ := h
-    first
-    | exact h1
-    | exact hb
-    | exact hi
-    | exact hpar (by assumption)
-
-private def odometerProg (a : OdoArgs) : Memory.Prog ℕ :=
-  OdoState.parity <$> iterate odoStep a a.len ⟨0, 1, a.parity0⟩
-
-private theorem odometerProg_realizes :
-    Realizes .exact odometerProg encOdoArgs wordWords
-      (fun w a s => Fits w 1 ∧ iterationSafe odoStep OdoStepSafe w a a.len ⟨0, 1, a.parity0⟩ s)
-      (fun _ _ => 0) := by
-  unfold odometerProg
-  realize [odoStep_realizes]
-  all_goals first | exact h.1 | exact h.2
-
-private theorem odometerProg_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
-    (k base : ℕ) (s₀ : Memory.State)
-    (hfr : base + I.n ≤ s₀.frontier) (hbase_fit : Fits w (base + I.n))
-    (hin_mem : VecAt base (fun u : Fin I.n => if k.testBit u.val then 1 else 0) s₀) :
-    let env : OdoArgs := ⟨base, I.n, (maskSet I.n k).card % 2⟩
-    (Fits w 1 ∧ iterationSafe odoStep OdoStepSafe w env I.n ⟨0, 1, (maskSet I.n k).card % 2⟩ s₀) ∧
-      Memory.FramedTriple w s₀ (odometerProg env) (2 * I.n) (Set.Ico base (base + I.n))
-        fun r t => t.frontier = s₀.frontier ∧
-          VecAt base (fun u : Fin I.n => if (k + 1).testBit u.val then 1 else 0) t ∧
-          r = (maskSet I.n (k + 1)).card % 2 := by
-  dsimp only
-  have hlay := fits_layout hfit
-  have h1_fit : Fits w 1 := by fits
-  refine (Memory.FramedTriple.iterate (body := odoStep) (safe := OdoStepSafe) (c := 2)
-    (S := Set.Ico base (base + I.n))
-    (Q := fun st t => t.frontier = s₀.frontier ∧
-      VecAt base (fun u : Fin I.n => if (k + 1).testBit u.val then 1 else 0) t ∧
-      st.parity = (maskSet I.n (k + 1)).card % 2)
-    (fun j st t => st.i = j ∧ t.frontier = s₀.frontier ∧
-      (∀ u : Fin I.n, u.val < j → t.mem (base + u.val) = if (k + 1).testBit u.val then 1 else 0) ∧
-      (∀ u : Fin I.n, j ≤ u.val → t.mem (base + u.val) = if k.testBit u.val then 1 else 0) ∧
-      ((st.carry = 1 ∧ (∀ m < j, k.testBit m = true) ∧ st.parity = ((maskSet I.n k).card + j) % 2) ∨
-        (st.carry = 0 ∧ ∃ z < j, (∀ m < z, k.testBit m = true) ∧ k.testBit z = false ∧
-          st.parity = ((maskSet I.n k).card + (z + 1)) % 2)))
-    ⟨rfl, rfl, fun u hu => absurd hu (Nat.not_lt_zero _), fun u _ => hin_mem u,
-      Or.inl ⟨rfl, fun m hm => absurd hm (Nat.not_lt_zero _), rfl⟩⟩
-    (fun j hj st t ⟨hi, hfr_j, hlo, hhi, hcase⟩ hm => ?_)
-    fun st t ⟨_, hfr_n, hlo, _, hcase⟩ _ => ⟨hfr_n, fun u => hlo u u.isLt, ?_⟩).imp (⟨h1_fit, ·⟩)
-      (Memory.FramedTriple.map _)
-  · have hfr_t := hm.1
-    have hbit_j : t.mem (base + j) = if k.testBit j then 1 else 0 := hhi ⟨j, hj⟩ le_rfl
-    have hbit_succ := Nat.testBit_add_one_eq_ite_forall k j
-    have hupd (v : ℕ) (hv : v = if (k + 1).testBit j then 1 else 0) :
-        (∀ u : Fin I.n, u.val < j + 1 → Function.update t.mem (base + j) v (base + u.val) =
-          if (k + 1).testBit u.val then 1 else 0) ∧
-        (∀ u : Fin I.n, j + 1 ≤ u.val → Function.update t.mem (base + j) v (base + u.val) =
-          if k.testBit u.val then 1 else 0) := by
-      refine ⟨fun u hu => ?_, fun u hu => ?_⟩
-      · rcases Nat.lt_succ_iff_lt_or_eq.1 hu with hu | hu
-        · rw [Function.update_of_ne (by omega), hlo u hu]
-        · rw [hu, Function.update_self, hv]
-      · rw [Function.update_of_ne (by omega), hhi u (by omega)]
-    refine ⟨⟨h1_fit, by region_omega, by region_omega, fun hc => ?_⟩, ?_⟩
-    · dsimp only at hc ⊢
-      rcases hcase with ⟨_, _, hp⟩ | ⟨hc0, _⟩ <;> omega
-    dsimp only [odoStep]
-    rw [hi]
-    framed_triple
-    next hc hb =>
-      obtain ⟨-, hall1, hp⟩ := hcase.resolve_right fun ⟨h0, _⟩ => by omega
-      have hkj : k.testBit j = true := by by_contra h; simp [hbit_j, h] at hb
-      obtain ⟨hl, hh⟩ := hupd 0 (by rw [hbit_succ, ite_eq_left hall1, hkj]; rfl)
-      exact ⟨rfl, hfr_j, hl, hh, Or.inl ⟨rfl, fun m hm =>
-        (Nat.lt_succ_iff_lt_or_eq.1 hm).elim (hall1 m) (· ▸ hkj), by dsimp only; omega⟩⟩
-    next hc hb =>
-      obtain ⟨-, hall1, hp⟩ := hcase.resolve_right fun ⟨h0, _⟩ => by omega
-      have hkj : k.testBit j = false := Bool.eq_false_iff.2 fun h => hb (by simp [hbit_j, h])
-      obtain ⟨hl, hh⟩ := hupd 1 (by rw [hbit_succ, ite_eq_left hall1, hkj]; rfl)
-      exact ⟨rfl, hfr_j, hl, hh,
-        Or.inr ⟨rfl, j, Nat.lt_succ_self j, hall1, hkj, by dsimp only; omega⟩⟩
-    next hc =>
-      obtain ⟨hc0, z, hz, hall1, h0z, hp⟩ := hcase.resolve_left fun ⟨h, _⟩ => hc h
-      have hnot : ¬∀ m < j, k.testBit m = true := fun h => by simp [h z hz] at h0z
-      have hkeep := hupd (t.mem (base + j)) (by
-        rw [hbit_j, hbit_succ]; simp only [hnot, ↓reduceIte])
-      rw [Function.update_eq_self] at hkeep
-      exact ⟨rfl, hfr_j, hkeep.1, hkeep.2, Or.inr ⟨rfl, z, by omega, hall1, h0z, hp⟩⟩
-  · rcases hcase with ⟨_, hall1, hp⟩ | ⟨_, z, hz, hall1, h0z, hp⟩
-    · rw [hp]
-      simpa using (card_maskSet_succ_prefix_mod hall1 (Or.inl rfl)).symm
-    · rw [hp]
-      simpa [hz.ne] using (card_maskSet_succ_prefix_mod hall1 (Or.inr ⟨hz, h0z⟩)).symm
-
--- 8. Full Karp–Bax inclusion–exclusion client `countHamProg` & `decideHamProg`
-
-private structure MaskArgs where
-  n : ℕ
-  ws : ℕ
-  lim : ℕ
-
-private word_enc_structure encMaskArgs : MaskArgs where
-  n : wordWords, ws : wordWords, lim : wordWords
-
-private instance : WordEncoding MaskArgs := ⟨3, encMaskArgs⟩
-
-private structure MaskState where
-  evenSum : ℕ
-  oddSum : ℕ
-  parity : ℕ
-
-private word_enc_structure encMaskState : MaskState where
-  evenSum : wordWords, oddSum : wordWords, parity : wordWords
-
-private instance : WordEncoding MaskState := ⟨3, encMaskState⟩
-
-/-- The number of walks `totalWalkCount I.adj S` for the subset `S` held in `inMask`: copy the
-indicator of `S` into `cur`, run `n - 1` rounds of restricted matrix–vector products, and sum. -/
-private def walksProg (env : MaskArgs) : Memory.Prog ℕ :=
-  if env.n = 0 then
-    pure 1
-  else do
-    let _ ← Memory.copy env.ws (env.ws + env.n) env.n
-    roundsProg ⟨env.n, env.ws, env.ws + env.n, env.ws + 2 * env.n, env.n - 1⟩
-    sumVecProg (env.ws + env.n) env.n
-
-private abbrev WalksSafe (w : ℕ) (env : MaskArgs) (s : Memory.State) : Prop :=
-  let s₁ := (Memory.spec 0).clientState s (Memory.copy env.ws (env.ws + env.n) env.n)
-  let s₂ := (Memory.spec 0).clientState s₁
-    (roundsProg ⟨env.n, env.ws, env.ws + env.n, env.ws + 2 * env.n, env.n - 1⟩)
-  Fits w 1 ∧ (env.n ≠ 0 → Fits w (env.ws + env.n) ∧ Fits w (env.ws + 2 * env.n) ∧
-      env.ws + env.n ≤ s.frontier ∧ (env.ws + env.n) + env.n ≤ s.frontier ∧
-      forRangeSafe roundBody RoundBodySafe w
-        ⟨env.n, env.ws, env.ws + env.n, env.ws + 2 * env.n, env.n - 1⟩ (env.n - 1) s₁ ∧
-      Fits w ((env.ws + env.n) + env.n) ∧
-      Fits w (∑ i : Fin env.n, s₂.mem ((env.ws + env.n) + i.val)))
-
-private theorem walksProg_realizes :
-    Realizes .exact walksProg encMaskArgs wordWords WalksSafe (fun _ _ => 0) := by
-  unfold walksProg
-  realize [realizes_copy, roundsProg_realizes, sumVecProg_realizes]
-  all_goals
-    first
-    | omega
-    | exact h.1
-    | exact (h.2 hc).1
-    | exact (h.2 hc).2.1
-    | exact (h.2 hc).2.2.2.2.1
-    | exact (h.2 hc).2.2.2.2.2.1
-    | exact (h.2 hc).2.2.2.2.2.2
-
-private def maskStep (x : MaskArgs × MaskState) : Memory.Prog MaskState := do
-  let env := Prod.fst x
-  let st := Prod.snd x
-  let _ ← Memory.read 0
-  let walks ← walksProg env
-  let newParity ← odometerProg ⟨env.ws, env.n, st.parity⟩
-  if env.n % 2 = st.parity then
-    pure ⟨st.evenSum + walks, st.oddSum, newParity⟩
-  else
-    pure ⟨st.evenSum, st.oddSum + walks, newParity⟩
-
-private abbrev MaskStepSafe (w : ℕ) (x : MaskArgs × MaskState) (s : Memory.State) : Prop :=
-  let env := Prod.fst x
-  let st := Prod.snd x
-  let walks := (Memory.spec 0).clientResult s (walksProg env)
-  Fits w 2 ∧ WalksSafe w env s ∧
-    iterationSafe odoStep OdoStepSafe w ⟨env.ws, env.n, st.parity⟩ env.n ⟨0, 1, st.parity⟩
-      ((Memory.spec 0).clientState s (walksProg env)) ∧
-    if env.n % 2 = st.parity then Fits w (st.evenSum + walks) else Fits w (st.oddSum + walks)
-
-private theorem maskStep_realizes :
-    Realizes .exact maskStep (appendWords encMaskArgs encMaskState) encMaskState
-      MaskStepSafe (fun _ _ => 0) := by
-  unfold maskStep
-  realize [walksProg_realizes, odometerProg_realizes]
-  all_goals
-    obtain ⟨h2, hwalks, hodo, hsum⟩ := h
-    first
-    | decide
-    | fits
-    | exact hwalks
-    | exact hodo
-    | (simp only [hc, ↓reduceIte] at hsum; exact hsum)
-
-private def maskLoopProg (a : MaskArgs) : Memory.Prog ℕ := do
-  let res ← iterate maskStep a a.lim ⟨0, 0, 0⟩
-  pure (res.evenSum - res.oddSum)
-
-private theorem maskLoopProg_realizes :
-    Realizes .exact maskLoopProg encMaskArgs wordWords
-      (fun w a s =>
-        iterationSafe maskStep MaskStepSafe w a a.lim ⟨0, 0, 0⟩ s ∧
-        let res := (Memory.spec 0).clientResult s (iterate maskStep a a.lim ⟨0, 0, 0⟩)
-        res.oddSum ≤ res.evenSum)
-      (fun _ _ => 0) := by
-  unfold maskLoopProg
-  realize [maskStep_realizes]
-  all_goals first | exact h.1 | exact h.2
-
-private def countHamProg (n : ℕ) : Memory.Prog ℕ := do
-  let ws ← Memory.allocDirty (3 * n)
-  let _ ← fillConstProg ws 0 n
-  let lim ← powProg 2 n
-  maskLoopProg ⟨n, ws, lim⟩
-
-private abbrev CountHamSafe (w : ℕ) (n : ℕ) (s : Memory.State) : Prop :=
-  let ws := s.frontier
-  let s1 := ⟨s.mem, s.frontier + 3 * n⟩
-  let s2 := (Memory.spec 0).clientState s1 (fillConstProg ws 0 n)
-  let lim := (Memory.spec 0).clientResult s2 (powProg 2 n)
-  let s3 := (Memory.spec 0).clientState s2 (powProg 2 n)
-  let res := (Memory.spec 0).clientResult s3 (iterate maskStep ⟨n, ws, lim⟩ lim ⟨0, 0, 0⟩)
-  Fits w (s.frontier + 3 * n) ∧ Fits w 3 ∧ Fits w (3 * n) ∧ Fits w (2 ^ n) ∧
-    iterationSafe maskStep MaskStepSafe w ⟨n, ws, lim⟩ lim ⟨0, 0, 0⟩ s3 ∧
-    res.oddSum ≤ res.evenSum
-
-private theorem countHamProg_realizes :
-    Realizes .exact countHamProg wordWords wordWords CountHamSafe (fun _ _ => 0) := by
-  unfold countHamProg
-  realize [realizes_fillConstProg_of_fits, realizes_powProg, maskLoopProg_realizes]
-  all_goals
-    obtain ⟨hfr, h3, h3n, hpow, hmask, hsub⟩ := h
-    first
-    | fits
-    | exact hmask
-    | exact hsub
-
-private def decideHamProg (n : ℕ) : Memory.Prog ℕ := do
-  let c ← countHamProg n
-  pure (if 0 < c then 1 else 0)
-
-private theorem decideHamProg_realizes :
-    Realizes .exact decideHamProg wordWords wordWords
-      (fun w n s => CountHamSafe w n s ∧ Fits w 1)
-      (fun _ _ => 0) := by
-  unfold decideHamProg
-  realize [countHamProg_realizes]
-  all_goals
-    obtain ⟨hc, h1⟩ := h
-    first | exact hc | exact h1
-
-private theorem walksProg_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
-    (S : Finset (Fin I.n)) (ws lim : ℕ) (s : Memory.State) (hws : I.n * I.n + 2 ≤ ws)
-    (hfr : ws + 3 * I.n ≤ s.frontier) (hws_fit : Fits w (ws + 3 * I.n)) (hadj : AdjAt I s)
-    (hin : VecAt ws (fun u : Fin I.n => if u ∈ S then 1 else 0) s) :
-    WalksSafe w ⟨I.n, ws, lim⟩ s ∧
-      Memory.FramedTriple w s (walksProg ⟨I.n, ws, lim⟩) (10 * I.n ^ 3)
-        (Set.Ico (ws + I.n) (ws + 3 * I.n)) fun r t =>
-          t.frontier = s.frontier ∧ r = totalWalkCount I.adj S := by
-  have hlay := fits_layout hfit
-  unfold walksProg
-  by_cases hn0 : I.n = 0
-  · rw [ite_eq_left hn0]
-    exact ⟨⟨by fits, fun h => absurd hn0 h⟩,
-      Memory.FramedTriple.pure ⟨rfl, (totalWalkCount_zero_vertices hn0 I.adj S).symm⟩⟩
-  rw [ite_eq_right hn0]
-  have hn1 : I.n - 1 ≤ I.n := Nat.sub_le _ _
-  have hcopy := Memory.FramedTriple.copy (w := w) (s := s) (src := ws) (dst := ws + I.n) (n := I.n)
-    (Or.inl le_rfl) (by omega) (by omega)
-    (fun i hi => by rw [hin ⟨i, hi⟩]; dsimp only; split_ifs <;> fits)
-    (Q := fun _ t => t.frontier = s.frontier ∧
-      VecAt (ws + I.n) (walkCountFrom I.adj S 0) t)
-    ⟨rfl, fun u => by
-      dsimp only
-      rw [ArrayCopy.copyPrefix_read u.isLt, hin u]
-      rfl⟩
-  obtain ⟨-, -, hm1, hfr1, hcur1⟩ := framedTriple_iff_realization.mp hcopy
-  obtain ⟨hrs, hrounds⟩ := roundsProg_spec I hfit S ws (I.n - 1) hn1 _ hws (by omega) hws_fit
-    (hadj.frame hm1 (by omega) (by region_omega)) (hin.frame hm1 (by omega) (by region_omega))
-    hcur1
-  obtain ⟨-, -, -, hfr2, hcur2⟩ := framedTriple_iff_realization.mp hrounds
-  have htw := totalWalkCount_succ_vertices (Nat.pos_of_ne_zero hn0) I.adj S
-  have hsum_eq : (∑ i : Fin I.n,
-      ((Memory.spec 0).clientState ((Memory.spec 0).clientState s (Memory.copy ws (ws + I.n) I.n))
-        (roundsProg ⟨I.n, ws, ws + I.n, ws + 2 * I.n, I.n - 1⟩)).mem ((ws + I.n) + i.val)) =
-      totalWalkCount I.adj S := by
-    rw [← htw]
-    exact Finset.sum_congr rfl fun u _ => hcur2 u
-  have hsum := arrayFoldProg_pure_framed (w := w) (f := fun () acc v => acc + v) (env := ())
-    (base := ws + I.n) (len := I.n) (init := 0)
-    (s := (Memory.spec 0).clientState
-      ((Memory.spec 0).clientState s (Memory.copy ws (ws + I.n) I.n))
-      (roundsProg ⟨I.n, ws, ws + I.n, ws + 2 * I.n, I.n - 1⟩)) (by omega)
-  refine ⟨⟨by fits, fun _ => ⟨by region_omega, by region_omega, by
-      dsimp only
-      omega, by
-      dsimp only
-      omega, hrs, by region_omega,
-    hsum_eq ▸ hfit.of_le (totalWalkCount_le_wordBound I S)⟩⟩, ?_⟩
-  have hcost : 2 * I.n + (((2 * I.n + 2) * I.n + 2 * I.n + 1) * (I.n - 1) + I.n) ≤
-      10 * I.n ^ 3 := by
-    have h1 : I.n ≤ I.n ^ 3 := Nat.le_self_pow (by norm_num) _
-    have h2 : I.n ^ 2 ≤ I.n ^ 3 := Nat.pow_le_pow_right (Nat.pos_of_ne_zero hn0) (by norm_num)
-    have h3 := Nat.mul_le_mul_left ((2 * I.n + 2) * I.n + 2 * I.n + 1) hn1
-    nlinarith
-  exact (Memory.FramedTriple.seq hcopy (by region_omega) (Memory.FramedTriple.seq hrounds subset_rfl
-    (hsum.frame_mono (Set.empty_subset _)))).mono hcost fun r t ⟨hr, ht⟩ =>
-      ⟨by rw [ht, hfr2, hfr1], by
-        rw [hr, ← List.sum_eq_foldl, List.sum_ofFn]
-        exact hsum_eq⟩
-
-private theorem maskStep_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
-    (ws lim k : ℕ) (hk : k < 2 ^ I.n) (s : Memory.State)
-    (hws_eq : ws = I.n * I.n + 2)
-    (hs_fr : s.frontier = ws + 3 * I.n)
-    (hadj_s : ∀ x y : Fin I.n,
-      s.mem (2 + x.val * I.n + y.val) = if I.adj x y then 1 else 0)
-    (hin_s : ∀ u : Fin I.n,
-      s.mem (ws + u.val) = if k.testBit u.val then 1 else 0) :
-    let env : MaskArgs := ⟨I.n, ws, lim⟩
-    let st : MaskState := ⟨evenPart I k, oddPart I k, (maskSet I.n k).card % 2⟩
-    MaskStepSafe w (env, st) s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (maskStep (env, st))) ∧
-      memoryCost (maskStep (env, st)) s ≤ 13 * (I.n ^ 3 + 1) ∧
-      ((Memory.spec 0).clientState s (maskStep (env, st))).frontier = s.frontier ∧
-      (∀ x y : Fin I.n,
-        ((Memory.spec 0).clientState s (maskStep (env, st))).mem (2 + x.val * I.n + y.val) =
-          if I.adj x y then 1 else 0) ∧
-      (∀ u : Fin I.n,
-        ((Memory.spec 0).clientState s (maskStep (env, st))).mem (ws + u.val) =
-          if (k + 1).testBit u.val then 1 else 0) ∧
-      (Memory.spec 0).clientResult s (maskStep (env, st)) =
-        ⟨evenPart I (k + 1), oddPart I (k + 1), (maskSet I.n (k + 1)).card % 2⟩ := by
-  dsimp only
-  let S := maskSet I.n k
-  have hws_fit : Fits w (ws + 3 * I.n) := by rw [hws_eq]; exact fits_layout hfit
-  obtain ⟨hwalks_safe, hwalks⟩ := walksProg_spec I hfit S ws lim s (by omega) (by omega) hws_fit
-    hadj_s fun u => by simp [S, hin_s u]
-  obtain ⟨-, -, hm1, hfr1, hres1⟩ := framedTriple_iff_realization.mp hwalks
-  obtain ⟨⟨-, hodo_safe⟩, hodo⟩ := odometerProg_spec I hfit k ws _ (by omega) (by region_omega)
-    (VecAt.frame hin_s hm1 (by omega) (by region_omega))
-  obtain ⟨-, -, -, hfr2, hin2, hpar2⟩ := framedTriple_iff_realization.mp hodo
-  -- The new partial sum is a partial sum of `evenPart` or `oddPart`, so it fits a word.
-  have hpart := part_le_mul I hk
-  have hle_wb : 2 ^ I.n * (I.n + 1) ^ I.n ≤ I.wordBound := by unfold Instance.wordBound; omega
-  have hsum_fit : if I.n % 2 = (maskSet I.n k).card % 2 then
-      Fits w (evenPart I k + (Memory.spec 0).clientResult s (walksProg ⟨I.n, ws, lim⟩))
-    else Fits w (oddPart I k + (Memory.spec 0).clientResult s (walksProg ⟨I.n, ws, lim⟩)) := by
-    rw [hres1]
-    split_ifs with hp
-    · exact hfit.of_le (le_trans (by rw [evenPart_succ, ite_eq_left hp.symm])
-        (hpart.1.trans hle_wb))
-    · exact hfit.of_le (le_trans (by rw [oddPart_succ, ite_eq_left (Ne.symm hp)])
-        (hpart.2.trans hle_wb))
-  have hmask : Memory.FramedTriple w s
-      (maskStep (⟨I.n, ws, lim⟩, ⟨evenPart I k, oddPart I k, (maskSet I.n k).card % 2⟩))
-      (1 + (10 * I.n ^ 3 + 2 * I.n)) (Set.Ico ws (ws + 3 * I.n)) fun r t =>
-        t.frontier = s.frontier ∧
-        VecAt ws (fun u : Fin I.n => if (k + 1).testBit u.val then 1 else 0) t ∧
-        r = ⟨evenPart I (k + 1), oddPart I (k + 1), (maskSet I.n (k + 1)).card % 2⟩ := by
-    dsimp only [maskStep]
-    framed_triple
-    all_goals refine ⟨hfr2.trans hfr1, hin2, ?_⟩
-    next hp =>
-      rw [hres1, hpar2, evenPart_succ, oddPart_succ, ite_eq_left hp.symm,
-        ite_eq_right (not_not.2 hp.symm), add_zero]
-    next hp =>
-      rw [hres1, hpar2, evenPart_succ, oddPart_succ, ite_eq_right (Ne.symm hp),
-        ite_eq_left (Ne.symm hp), add_zero]
-  obtain ⟨hv, hc, hm, hfr', hin', hres'⟩ := framedTriple_iff_realization.mp hmask
-  have hn3 : I.n ≤ I.n ^ 3 := Nat.le_self_pow (by norm_num) _
-  exact ⟨⟨by region_omega, hwalks_safe, hodo_safe, hsum_fit⟩, hv, by omega, hfr',
-    AdjAt.frame hadj_s hm (by omega) (by region_omega), hin', hres'⟩
-
-private theorem countHamProg_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w) :
-    let s₀ := Memory.State.init I.encode
-    CountHamSafe w I.n s₀ ∧
-      (Memory.spec w).ValidHistory s₀ ((Memory.spec w).clientHistory s₀ (countHamProg I.n)) ∧
-      memoryCost (countHamProg I.n) s₀ ≤ 16 * ((I.n ^ 3 + 1) * 2 ^ I.n) ∧
-      (Memory.spec 0).clientResult s₀ (countHamProg I.n) = #(hamPaths I.adj) := by
-  intro s₀
-  let ws := s₀.frontier
-  have hfr0 : ws = I.n * I.n + 2 := I.init_frontier
-  have hws_fit : Fits w (ws + 3 * I.n) := hfr0 ▸ fits_layout hfit
-  let s1 : Memory.State := ⟨s₀.mem, ws + 3 * I.n⟩
-  have hwf0 : Memory.WellFormed w s₀ :=
-    Memory.wellFormed_init (I.inputFits hfit)
-      (by
-        rw [I.length_encode]
-        exact hfit.of_le (by have := sq_add_three_n_add_two_le_wordBound I; omega))
-  have hwf1 : Memory.WellFormed w s1 := ⟨hws_fit, hwf0.mem_fits⟩
-  have hzero := fillConstProg_spec (w := w) (base := ws) (val := 0) (count := I.n) (s := s1)
-    hwf1 (fits_zero w) (by fits) (show ws + I.n ≤ ws + 3 * I.n by omega)
-  obtain ⟨-, -, hm2, hfr2, -, hz2⟩ := framedTriple_iff_realization.mp hzero
-  let s2 := (Memory.spec 0).clientState s1 (fillConstProg ws 0 I.n)
-  have hpow := powProg_spec (w := w) (base := 2) (exp := I.n) (s := s2)
-    (by rw [hfr2]; change 0 < ws + 3 * I.n; omega)
-  obtain ⟨-, -, -, hlim, hs3⟩ := framedTriple_iff_realization.mp hpow
-  have h2n_fit : Fits w (2 ^ I.n) := by
-    unfold Instance.FitsWidth Instance.wordBound at hfit
-    fits [Nat.one_le_pow I.n (I.n + 1) (by omega)]
-  obtain ⟨hms, hloop⟩ : iterationSafe maskStep MaskStepSafe w ⟨I.n, ws, 2 ^ I.n⟩ (2 ^ I.n)
-        ⟨0, 0, 0⟩ s2 ∧
-      Memory.FramedTriple w s2 (iterate maskStep ⟨I.n, ws, 2 ^ I.n⟩ (2 ^ I.n) ⟨0, 0, 0⟩)
-        (13 * (I.n ^ 3 + 1) * 2 ^ I.n) Set.univ fun r _ =>
-          r = ⟨evenPart I (2 ^ I.n), oddPart I (2 ^ I.n), (maskSet I.n (2 ^ I.n)).card % 2⟩ := by
-    refine Memory.FramedTriple.iterate
-      (fun k st t => st = ⟨evenPart I k, oddPart I k, (maskSet I.n k).card % 2⟩ ∧
-        t.frontier = ws + 3 * I.n ∧ AdjAt I t ∧
-        VecAt ws (fun u : Fin I.n => if k.testBit u.val then 1 else 0) t)
-      ⟨?_, hfr2, AdjAt.frame (s := s1) I.init_mem_adj hm2 (by dsimp only [s1]; omega)
-        (by intro a ha; simp only [Set.mem_Ico, Set.mem_Ici] at ha ⊢; omega),
-        fun u => by simpa using hz2 u.val u.isLt⟩
-      (fun k hk st t ⟨hst, hfr_t, hadj_t, hin_t⟩ _ => ?_)
-      fun _ _ h _ => h.1
-    · simp [evenPart, oddPart, show maskSet I.n 0 = ∅ by ext u; simp [mem_maskSet]]
-    subst hst
-    obtain ⟨hsafe, hv, hc, hfr', hadj', hin', hres'⟩ :=
-      maskStep_spec I hfit ws (2 ^ I.n) k hk t hfr0 hfr_t hadj_t hin_t
-    exact ⟨hsafe, framedTriple_iff_realization.mpr ⟨hv, hc,
-      ⟨hfr'.ge, fun _ _ h => absurd trivial h⟩, hres', hfr'.trans hfr_t, hadj', hin'⟩⟩
-  obtain ⟨-, -, -, hres⟩ := framedTriple_iff_realization.mp hloop
-  have hodd_le := oddPart_le_evenPart I
-  have hlin : 1 + (I.n + (I.n + 13 * (I.n ^ 3 + 1) * 2 ^ I.n)) ≤
-      16 * ((I.n ^ 3 + 1) * 2 ^ I.n) := by
-    have h2n : 1 ≤ 2 ^ I.n := Nat.one_le_two_pow
-    have hn3 : I.n ≤ I.n ^ 3 := Nat.le_self_pow (by norm_num) _
-    nlinarith
-  have hcount : Memory.FramedTriple w s₀ (countHamProg I.n) (16 * ((I.n ^ 3 + 1) * 2 ^ I.n))
-      Set.univ fun r _ => r = #(hamPaths I.adj) := by
-    unfold countHamProg maskLoopProg
-    refine Memory.FramedTriple.mono (c := I.n + (I.n + (13 * (I.n ^ 3 + 1) * 2 ^ I.n + 0)) + 1)
-      (Memory.FramedTriple.allocDirty_bind hws_fit (Memory.FramedTriple.seq hzero
-      (Set.subset_univ _) (Memory.FramedTriple.call_eq hpow (Set.empty_subset _)
-        (Memory.FramedTriple.seq hloop subset_rfl (Memory.FramedTriple.pure ?_))))) (by omega)
-      fun _ _ => id
-    rw [hres]
-    exact evenPart_sub_oddPart_nat I
-  obtain ⟨hv, hc, -, hr⟩ := framedTriple_iff_realization.mp hcount
-  refine ⟨⟨hws_fit, by unfold Instance.FitsWidth Instance.wordBound at hfit; fits, by fits,
-    h2n_fit, ?_, ?_⟩, hv, hc, hr⟩
-  · rw [hlim, hs3]
-    exact hms
-  · rw [hlim, hs3, hres]
-    exact hodd_le
-
-/-! ## Uniform standard-basis Word-RAM programs and `O((n³ + 1) · 2^n)` bounds -/
-
-private theorem countProgWitness :
-    ∃ r C pc : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧
-      ∃ frontier : Fin r, ∃ out : Fin 1 → Fin r,
-      ∀ w d words, (∀ j : Fin 1, words.getD j.val 0 = wordWords d j) →
-        1 ≤ words.length → Fits w (words.length + 1) → InputFits w words →
-        CountHamSafe w d (Memory.State.init words) →
-        (Memory.spec w).ValidHistory (Memory.State.init words)
-          ((Memory.spec w).clientHistory (Memory.State.init words) (countHamProg d)) →
-        ∃ y n, Runs w prog (State.init words) ⟨pc, y⟩ n ∧
-          step w prog ⟨pc, y⟩ =
-            .halt (wordWords
-              ((Memory.spec w).clientResult (Memory.State.init words) (countHamProg d)) 0) ∧
-          memoryState frontier y =
-            (Memory.spec w).clientState (Memory.State.init words) (countHamProg d) ∧
-          (∀ j, y.regs (out j) =
-            wordWords ((Memory.spec w).clientResult (Memory.State.init words) (countHamProg d)) j) ∧
-          n + 1 ≤ C * (memoryCost (countHamProg d) (Memory.State.init words) + 0 + 1) + 1 :=
-  countHamProg_realizes.exists_standard_basis_init_program_state_from_words (0 : Fin 1)
-
-private theorem decideProgWitness :
-    ∃ r C pc : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧
-      ∃ frontier : Fin r, ∃ out : Fin 1 → Fin r,
-      ∀ w d words, (∀ j : Fin 1, words.getD j.val 0 = wordWords d j) →
-        1 ≤ words.length → Fits w (words.length + 1) → InputFits w words →
-        (CountHamSafe w d (Memory.State.init words) ∧ Fits w 1) →
-        (Memory.spec w).ValidHistory (Memory.State.init words)
-          ((Memory.spec w).clientHistory (Memory.State.init words) (decideHamProg d)) →
-        ∃ y n, Runs w prog (State.init words) ⟨pc, y⟩ n ∧
-          step w prog ⟨pc, y⟩ =
-            .halt (wordWords
-              ((Memory.spec w).clientResult (Memory.State.init words) (decideHamProg d)) 0) ∧
-          memoryState frontier y =
-            (Memory.spec w).clientState (Memory.State.init words) (decideHamProg d) ∧
-          (∀ j, y.regs (out j) =
-            wordWords
-              ((Memory.spec w).clientResult (Memory.State.init words) (decideHamProg d)) j) ∧
-          n + 1 ≤ C * (memoryCost (decideHamProg d) (Memory.State.init words) + 0 + 1) + 1 :=
-  decideHamProg_realizes.exists_standard_basis_init_program_state_from_words (0 : Fin 1)
+/-! ## Explicit structured Word-RAM programs -/
 
 /-- Number of registers used by `program`. -/
-noncomputable def countRegs : ℕ := countProgWitness.choose
+abbrev countRegs : ℕ := 20
+
+/-- Number of registers used by `decideProgram`. -/
+abbrev decideRegs : ℕ := 20
+
+/-- Constant factor in `computesInTime_program`. -/
+abbrev countTimeFactor : ℕ := 72
+
+/-- Constant factor in `computesInTime_decideProgram`. -/
+abbrev decideTimeFactor : ℕ := 72
+
+attribute [local wram_arith] countTimeFactor decideTimeFactor
+
+private abbrev rZero : Fin countRegs := 0
+private abbrev rOne : Fin countRegs := 1
+private abbrev rN : Fin countRegs := 2
+private abbrev rNMinus1 : Fin countRegs := 3
+private abbrev rNPar : Fin countRegs := 4
+private abbrev rCurBase : Fin countRegs := 5
+private abbrev rNextBase : Fin countRegs := 6
+private abbrev rPowN : Fin countRegs := 7
+private abbrev rMask : Fin countRegs := 8
+private abbrev rEven : Fin countRegs := 9
+private abbrev rOdd : Fin countRegs := 10
+private abbrev rPar : Fin countRegs := 11
+private abbrev rRound : Fin countRegs := 12
+private abbrev rU : Fin countRegs := 13
+private abbrev rBit : Fin countRegs := 14
+private abbrev rRowAddr : Fin countRegs := 15
+private abbrev rV : Fin countRegs := 16
+private abbrev rAcc : Fin countRegs := 17
+private abbrev rTmp0 : Fin countRegs := 18
+private abbrev rTmp1 : Fin countRegs := 19
+
+private def prologueCode : Code .standard countRegs :=
+  ram[ rZero ← #0; rOne ← #1; rN ← *rOne ]
+
+private def setupPosInit : Code .standard countRegs :=
+  ram[
+    rNMinus1 ← rN - rOne;
+    rNPar ← rN &&& rOne;
+    rCurBase ← *rZero;
+    rCurBase ← rCurBase + rOne;
+    rNextBase ← rCurBase + rN;
+    rPowN ← #1;
+    rU ← #0 ]
+
+private def setupPowStep : Code .standard countRegs :=
+  ram[ rPowN ← rPowN + rPowN; rU ← rU + rOne ]
+
+private def setupMaskInit : Code .standard countRegs :=
+  ram[ rMask ← #0; rEven ← #0; rOdd ← #0 ]
+
+private def setupPosCode : Code .standard countRegs :=
+  .seq setupPosInit (.seq (.loop (.lt rU rN) setupPowStep) setupMaskInit)
+
+private def initCurInit : Code .standard countRegs :=
+  ram[ rPar ← #0; rU ← #0; rBit ← #1 ]
+
+private def initCurStep : Code .standard countRegs :=
+  ram[
+    rTmp0 ← rMask &&& rBit;
+    rTmp1 ← rCurBase + rU;
+    if rZero < rTmp0 then [
+      *rTmp1 ← rOne;
+      rPar ← rOne - rPar
+    ] else [
+      *rTmp1 ← rZero
+    ];
+    rBit ← rBit + rBit;
+    rU ← rU + rOne ]
+
+private def initCurCode : Code .standard countRegs :=
+  .seq initCurInit (.loop (.lt rU rN) initCurStep)
+
+private def dotStep : Code .standard countRegs :=
+  ram[
+    rTmp0 ← rRowAddr + rV;
+    rTmp0 ← *rTmp0;
+    if rZero < rTmp0 then [
+      rTmp1 ← rCurBase + rV;
+      rTmp1 ← *rTmp1;
+      rAcc ← rAcc + rTmp1
+    ] else [
+      ⟪.skip⟫
+    ];
+    rV ← rV + rOne ]
+
+private def dotLoopInit : Code .standard countRegs :=
+  ram[ rV ← #0 ]
+
+private def dotLoopCode : Code .standard countRegs :=
+  .seq dotLoopInit (.loop (.lt rV rN) dotStep)
+
+private def stepCellPre : Code .standard countRegs :=
+  ram[ rAcc ← #0; rTmp0 ← rMask &&& rBit ]
+
+private def stepCellPost : Code .standard countRegs :=
+  ram[
+    rTmp0 ← rNextBase + rU;
+    *rTmp0 ← rAcc;
+    rBit ← rBit + rBit;
+    rRowAddr ← rRowAddr + rN;
+    rU ← rU + rOne ]
+
+private def stepCellCode : Code .standard countRegs :=
+  .seq stepCellPre (.seq (.branch (.lt rZero rTmp0) dotLoopCode .skip) stepCellPost)
+
+private def copyStep : Code .standard countRegs :=
+  ram[
+    rTmp0 ← rNextBase + rU;
+    rTmp1 ← *rTmp0;
+    rTmp0 ← rCurBase + rU;
+    *rTmp0 ← rTmp1;
+    rU ← rU + rOne ]
+
+private def roundInitU : Code .standard countRegs :=
+  ram[ rU ← #0; rBit ← #1; rRowAddr ← #2 ]
+
+private def roundInitCopy : Code .standard countRegs :=
+  ram[ rU ← #0 ]
+
+private def roundInc : Code .standard countRegs :=
+  ram[ rRound ← rRound + rOne ]
+
+private def roundStep : Code .standard countRegs :=
+  .seq roundInitU
+    (.seq (.loop (.lt rU rN) stepCellCode)
+      (.seq roundInitCopy (.seq (.loop (.lt rU rN) copyStep) roundInc)))
+
+private def roundsInit : Code .standard countRegs :=
+  ram[ rRound ← #0 ]
+
+private def roundsCode : Code .standard countRegs :=
+  .seq roundsInit (.loop (.lt rRound rNMinus1) roundStep)
+
+private def sumInit : Code .standard countRegs :=
+  ram[ rAcc ← #0; rU ← #0 ]
+
+private def sumStep : Code .standard countRegs :=
+  ram[
+    rTmp0 ← rCurBase + rU;
+    rTmp0 ← *rTmp0;
+    rAcc ← rAcc + rTmp0;
+    rU ← rU + rOne ]
+
+private def sumUpdate : Code .standard countRegs :=
+  ram[
+    if rPar = rNPar then [
+      rEven ← rEven + rAcc
+    ] else [
+      rOdd ← rOdd + rAcc
+    ];
+    rMask ← rMask + rOne ]
+
+private def sumAndUpdateCode : Code .standard countRegs :=
+  .seq sumInit (.seq (.loop (.lt rU rN) sumStep) sumUpdate)
+
+private def maskStep : Code .standard countRegs :=
+  .seq initCurCode (.seq roundsCode sumAndUpdateCode)
+
+private def finalSubCode : Code .standard countRegs :=
+  ram[ rAcc ← rEven - rOdd ]
+
+private def countPosCode : Code .standard countRegs :=
+  .seq setupPosCode (.seq (.loop (.lt rMask rPowN) maskStep) finalSubCode)
+
+private def countCode : Code .standard countRegs :=
+  .seq prologueCode (.branch (.eq rN rZero) (ram[ rAcc ← #1 ]) countPosCode)
+
+private def decidePostCode : Code .standard decideRegs :=
+  .branch (.lt rZero rAcc) (ram[ rAcc ← #1 ]) (ram[ rAcc ← #0 ])
+
+private def decideCode : Code .standard decideRegs :=
+  .seq countCode decidePostCode
 
 /-- Standard-basis width-blind Word-RAM program computing `#(hamPaths I.adj)` in
 `O((I.n ^ 3 + 1) * 2 ^ I.n)` instructions. -/
-noncomputable def program : Program .standard countRegs :=
-  countProgWitness.choose_spec.choose_spec.choose_spec.choose
-
-/-- Constant factor in `computesInTime_program`. -/
-noncomputable def countTimeFactor : ℕ :=
-  17 * countProgWitness.choose_spec.choose + 1
-
-/-- Number of registers used by `decideProgram`. -/
-noncomputable def decideRegs : ℕ := decideProgWitness.choose
+def program : Program .standard countRegs :=
+  countCode.program rAcc
 
 /-- Standard-basis width-blind Word-RAM program deciding `(hamPaths I.adj).Nonempty` (`1` or `0`)
 in `O((I.n ^ 3 + 1) * 2 ^ I.n)` instructions. -/
-noncomputable def decideProgram : Program .standard decideRegs :=
-  decideProgWitness.choose_spec.choose_spec.choose_spec.choose
-
-/-- Constant factor in `computesInTime_decideProgram`. -/
-noncomputable def decideTimeFactor : ℕ :=
-  17 * decideProgWitness.choose_spec.choose + 1
+def decideProgram : Program .standard decideRegs :=
+  decideCode.program rAcc
 
 /-- `program` never reads the machine word size (`¬ReadsWidth`). -/
 theorem not_readsWidth_program : ¬ program.ReadsWidth :=
-  countProgWitness.choose_spec.choose_spec.choose_spec.choose_spec.1
+  Code.not_readsWidth_program (by decide +kernel) rAcc
 
 /-- `decideProgram` never reads the machine word size (`¬ReadsWidth`). -/
 theorem not_readsWidth_decideProgram : ¬ decideProgram.ReadsWidth :=
-  decideProgWitness.choose_spec.choose_spec.choose_spec.choose_spec.1
+  Code.not_readsWidth_program (by decide +kernel) rAcc
+
+/-! ## Symbolic execution and loop invariants -/
+
+private structure FixedRegs (I : Instance) (s : Data countRegs) : Prop where
+  zero : s.regs rZero = 0
+  one : s.regs rOne = 1
+  n_eq : s.regs rN = I.n
+  nMinus1 : s.regs rNMinus1 = I.n - 1
+  nPar : s.regs rNPar = I.n % 2
+  curB : s.regs rCurBase = I.n * I.n + 2
+  nextB : s.regs rNextBase = I.n * I.n + 2 + I.n
+  powN : s.regs rPowN = 2 ^ I.n
+
+private def AdjIntact (I : Instance) (mem : ℕ → ℕ) : Prop :=
+  ∀ u v : Fin I.n, mem (2 + u.val * I.n + v.val) = if I.adj u v then 1 else 0
+
+private theorem AdjIntact.update_of_ge {I : Instance} {mem : ℕ → ℕ} (h : AdjIntact I mem)
+    {a v : ℕ} (ha : I.n * I.n + 2 ≤ a) : AdjIntact I (Function.update mem a v) := fun x y => by
+  have hlt : x.val * I.n + y.val < I.n * I.n := Cslib.Matrix.pairIndex_lt (x, y)
+  rw [Function.update_of_ne (by omega)]
+  exact h x y
+
+private def VecAt {n : ℕ} (base : ℕ) (vec : Fin n → ℕ) (mem : ℕ → ℕ) : Prop :=
+  ∀ u : Fin n, mem (base + u.val) = vec u
+
+private theorem VecAt.update_of_ge {n base : ℕ} {vec : Fin n → ℕ} {mem : ℕ → ℕ}
+    (h : VecAt base vec mem) {a v : ℕ} (ha : base + n ≤ a) :
+    VecAt base vec (Function.update mem a v) := fun u => by
+  rw [Function.update_of_ne (by have := u.isLt; omega)]
+  exact h u
+
+private theorem exec_setupPos {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
+    (s₀ : Data countRegs) (h0 : s₀.regs rZero = 0) (h1 : s₀.regs rOne = 1)
+    (hn : s₀.regs rN = I.n) (hm0 : s₀.mem 0 = I.n * I.n + 1)
+    (hadj : AdjIntact I s₀.mem) :
+    ∃ s, ExecWithin w setupPosCode s₀ s (4 * I.n + 12) ∧
+      FixedRegs I s ∧
+      AdjIntact I s.mem ∧
+      s.regs rMask = 0 ∧ s.regs rEven = 0 ∧ s.regs rOdd = 0 := by
+  have hlay := fits_layout hfit
+  have hpow := fits_two_pow hfit
+  have hmod : I.n &&& 1 = I.n % 2 := Nat.and_one_is_mod I.n
+  wram_exec * [setupPosCode, setupPosInit, h0, h1, hn, hm0, hmod]
+  wram_loop_count
+    (fun k y => y.mem = s₀.mem ∧ y.regs rPowN = 2 ^ k)
+    limit I.n cost 2 [Nat.pow_zero]
+  · intro k hk v m hidx ⟨hm, hp⟩
+    have hp_eq : 2 ^ k + 2 ^ k = 2 ^ (k + 1) := by ring
+    have hp_le : 2 ^ (k + 1) ≤ 2 ^ I.n := Nat.pow_le_pow_right two_pos hk
+    have hp_fit : Fits w (2 ^ (k + 1)) := hpow.of_le hp_le
+    wram_exec * [setupPowStep, hidx, hp, hp_eq]
+    exact ⟨by wram_simp, by wram_simp [hm], by wram_simp⟩
+  · intro v m _ ⟨hm, hp⟩
+    wram_exec * [setupMaskInit]
+    exact ⟨by regs_frame, by wram_simp [hm, hadj], by regs_frame, by regs_frame, by regs_frame⟩
+
+private theorem exec_initCur {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
+    {mask : ℕ} (s : Data countRegs) (hfix : FixedRegs I s) (hadj : AdjIntact I s.mem)
+    (hmask : s.regs rMask = mask) :
+    ∃ z, ExecWithin w initCurCode s z (10 * I.n + 5) ∧
+      AdjIntact I z.mem ∧
+      z.regs rPar = (maskSet I.n mask).card % 2 ∧
+      VecAt (I.n * I.n + 2) (walkCountFrom I.adj (maskSet I.n mask) 0) z.mem := by
+  have hlay := fits_layout hfit
+  have hpow := fits_two_pow hfit
+  let bitInd : Fin I.n → ℕ := fun i => if mask.testBit i.val then 1 else 0
+  wram_exec * [initCurCode, initCurInit]
+  wram_loop_count
+    (fun k y => AdjIntact I y.mem ∧ y.regs rBit = 2 ^ k ∧
+      y.regs rPar = finPrefSum bitInd k % 2 ∧
+      ∀ u : Fin I.n, u.val < k →
+        y.mem (I.n * I.n + 2 + u.val) = if mask.testBit u.val then 1 else 0)
+    limit I.n cost 8 [Nat.pow_zero, finPrefSum_zero]
+  · intro k hk v m hidx ⟨hadj_k, hbit, hpar, hcur⟩
+    have hpow2 : 2 ^ k + 2 ^ k = 2 ^ (k + 1) := by ring
+    have hpow_fit : Fits w (2 ^ (k + 1)) := hpow.of_le (Nat.pow_le_pow_right two_pos hk)
+    have hbit_fit : Fits w (2 ^ k) := hpow.of_le (Nat.pow_le_pow_right two_pos hk.le)
+    have hps := finPrefSum_succ bitInd hk
+    have hupd : ∀ b : ℕ, (b = if mask.testBit k then 1 else 0) →
+        AdjIntact I (Function.update m (I.n * I.n + 2 + k) b) ∧
+        ∀ u : Fin I.n, u.val < k + 1 →
+          Function.update m (I.n * I.n + 2 + k) b (I.n * I.n + 2 + u.val) =
+            if mask.testBit u.val then 1 else 0 := fun b hb =>
+      ⟨hadj_k.update_of_ge (by omega), fun u hu => by
+        rcases Nat.lt_succ_iff_lt_or_eq.1 hu with hlt | heq
+        · rw [Function.update_of_ne (by omega)]
+          exact hcur u hlt
+        · rw [heq, Function.update_self, hb]⟩
+    rcases Bool.eq_false_or_eq_true (mask.testBit k) with htb | htb
+    · have hand : mask &&& 2 ^ k = 2 ^ k := by simp [Nat.and_two_pow, htb]
+      have hpos : 0 < 2 ^ k := Nat.two_pow_pos k
+      have ⟨hadj', hcur'⟩ := hupd 1 (by simp [htb])
+      wram_exec * [initCurStep, hidx, hbit, hpar, hand, hpos, hpow2]
+      refine ⟨by wram_simp, by wram_simp [Data.write_mem, hadj'], by wram_simp, ?_,
+        fun u hu => by wram_simp [Data.write_mem]; exact hcur' u hu⟩
+      wram_simp [hps, bitInd, htb]
+      omega
+    · have hand : mask &&& 2 ^ k = 0 := by simp [Nat.and_two_pow, htb]
+      have ⟨hadj', hcur'⟩ := hupd 0 (by simp [htb])
+      wram_exec * [initCurStep, hidx, hbit, hpar, hand, hpow2]
+      exact ⟨by wram_simp, by wram_simp [Data.write_mem, hadj'], by wram_simp,
+        by wram_simp [hps, bitInd, htb, hpar, Bool.false_eq_true],
+        fun u hu => by wram_simp [Data.write_mem]; exact hcur' u hu⟩
+  · intro v m _ ⟨hadj_n, _, hpar_n, hcur_n⟩
+    have hcard : finPrefSum bitInd I.n = (maskSet I.n mask).card := by
+      simp [finPrefSum_eq_sum, bitInd, maskSet]
+    refine ⟨by omega, hadj_n, by rw [hpar_n, hcard], fun u => ?_⟩
+    simp only [walkCountFrom, mem_maskSet]
+    exact hcur_n u u.isLt
+
+private theorem exec_dotLoop {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
+    (S : Finset (Fin I.n)) {rd : ℕ} (hrd : rd + 1 ≤ I.n) (u : Fin I.n) (huS : u ∈ S)
+    (s : Data countRegs) (hfix : FixedRegs I s) (hadj : AdjIntact I s.mem)
+    (hcur : VecAt (I.n * I.n + 2) (walkCountFrom I.adj S rd) s.mem)
+    (hrow : s.regs rRowAddr = 2 + u.val * I.n) (hacc0 : s.regs rAcc = 0) :
+    ∃ z, ExecWithin w dotLoopCode s z (10 * I.n + 3) ∧
+      z.mem = s.mem ∧
+      z.regs rAcc = walkCountFrom I.adj S (rd + 1) u := by
+  have hlay := fits_layout hfit
+  let rowFn : Fin I.n → ℕ := fun v => if I.adj u v then walkCountFrom I.adj S rd v else 0
+  have hrow_sum : (∑ v : Fin I.n, rowFn v) = walkCountFrom I.adj S (rd + 1) u := by
+    simp [walkCountFrom, rowFn, huS]
+  have hsum_fit : Fits w (∑ v : Fin I.n, rowFn v) :=
+    hrow_sum ▸ hfit.of_le (walkCountFrom_le_wordBound I S hrd u)
+  wram_exec * [dotLoopCode, dotLoopInit]
+  wram_loop_count
+    (fun k y => y.mem = s.mem ∧ y.regs rAcc = finPrefSum rowFn k)
+    limit I.n cost 8 [hacc0, finPrefSum_zero]
+  · intro k hk v m hidx ⟨hm, hacc⟩
+    have hidx_lt : u.val * I.n + k < I.n * I.n := Cslib.Matrix.pairIndex_lt (u, ⟨k, hk⟩)
+    have hstep := finPrefSum_succ rowFn hk
+    have hle : finPrefSum rowFn (k + 1) ≤ ∑ x : Fin I.n, rowFn x :=
+      finPrefSum_eq_sum rowFn ▸ finPrefSum_mono rowFn hk
+    have hm_adj : m (2 + u.val * I.n + k) = if I.adj u ⟨k, hk⟩ then 1 else 0 := by
+      rw [hm]; exact hadj u ⟨k, hk⟩
+    have hm_cur : m (I.n * I.n + 2 + k) = walkCountFrom I.adj S rd ⟨k, hk⟩ := by
+      rw [hm]; exact hcur ⟨k, hk⟩
+    rcases Bool.eq_false_or_eq_true (I.adj u ⟨k, hk⟩) with ha | ha
+    · simp only [ha, ↓reduceIte] at hm_adj
+      have hfit_next : Fits w (finPrefSum rowFn k + walkCountFrom I.adj S rd ⟨k, hk⟩) :=
+        hsum_fit.of_le (by simpa [hstep, rowFn, ha] using hle)
+      wram_exec * [dotStep, hidx, hacc, hm_adj, hm_cur]
+      refine ⟨by wram_simp, by wram_simp [hm], ?_⟩
+      wram_simp [hstep, rowFn, ha]
+    · simp only [ha, Bool.false_eq_true, ↓reduceIte] at hm_adj
+      wram_exec * [dotStep, hidx, hacc, hm_adj]
+      refine ⟨by wram_simp, by wram_simp [hm], ?_⟩
+      wram_simp [hstep, rowFn, ha, hacc, Bool.false_eq_true]
+  · intro v m _ ⟨hm, hacc⟩
+    exact ⟨by omega, hm, by rw [hacc, finPrefSum_eq_sum, hrow_sum]⟩
+
+private theorem exec_stepCell {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
+    {mask rd : ℕ} (hrd : rd + 1 ≤ I.n) {u : ℕ} (hu : u < I.n)
+    (s : Data countRegs) (hfix : FixedRegs I s) (hadj : AdjIntact I s.mem)
+    (hcur : VecAt (I.n * I.n + 2) (walkCountFrom I.adj (maskSet I.n mask) rd) s.mem)
+    (hmask : s.regs rMask = mask) (hu_eq : s.regs rU = u)
+    (hbit : s.regs rBit = 2 ^ u) (hrow : s.regs rRowAddr = 2 + u * I.n) :
+    ∃ z, ExecWithin w stepCellCode s z (10 * I.n + 12) ∧
+      z.mem = Function.update s.mem (I.n * I.n + 2 + I.n + u)
+        (walkCountFrom I.adj (maskSet I.n mask) (rd + 1) ⟨u, hu⟩) ∧
+      z.regs rBit = 2 ^ (u + 1) ∧
+      z.regs rRowAddr = 2 + (u + 1) * I.n ∧
+      z.regs rU = u + 1 := by
+  have hlay := fits_layout hfit
+  have hpow := fits_two_pow hfit
+  have hpow2 : 2 ^ u + 2 ^ u = 2 ^ (u + 1) := by ring
+  have hpow_fit : Fits w (2 ^ (u + 1)) := hpow.of_le (Nat.pow_le_pow_right two_pos hu)
+  have hbit_fit : Fits w (2 ^ u) := hpow.of_le (Nat.pow_le_pow_right two_pos hu.le)
+  have hrow2 : 2 + u * I.n + I.n = 2 + (u + 1) * I.n := by ring
+  have hrow_le : 2 + (u + 1) * I.n ≤ I.n * I.n + 2 := by
+    have hmul : (u + 1) * I.n ≤ I.n * I.n := Nat.mul_le_mul_right I.n hu
+    omega
+  have hrow_fit : Fits w (2 + (u + 1) * I.n) := hlay.of_le (by omega)
+  let S := maskSet I.n mask
+  rcases Bool.eq_false_or_eq_true (mask.testBit u) with htb | htb
+  · have hand : mask &&& 2 ^ u = 2 ^ u := by simp [Nat.and_two_pow, htb]
+    have hpos : 0 < 2 ^ u := Nat.two_pow_pos u
+    have huS : (⟨u, hu⟩ : Fin I.n) ∈ S := mem_maskSet.2 htb
+    refine WP.exists_execWithin ?_
+    unfold stepCellCode
+    wram_exec * [stepCellPre, hmask, hbit, hand, hpos]
+    wram_call (exec_dotLoop I hfit S hrd ⟨u, hu⟩ huS _ (by regs_frame) ..) framed
+      [hadj, hcur, hrow] with v m ⟨hm, hacc⟩
+    wram_exec * [stepCellPost, hu_eq, hbit, hrow, hpow2, hrow2]
+    exact ⟨by wram_simp [Data.write_mem, hm, hacc, S], by wram_simp, by wram_simp, by wram_simp⟩
+  · have hand : mask &&& 2 ^ u = 0 := by simp [Nat.and_two_pow, htb]
+    have hzero : walkCountFrom I.adj S (rd + 1) ⟨u, hu⟩ = 0 := by
+      simp [walkCountFrom, S, mem_maskSet, htb]
+    wram_exec * [stepCellCode, stepCellPre, stepCellPost, hmask, hu_eq, hbit, hrow, hand,
+      hpow2, hrow2]
+    exact ⟨by wram_simp [Data.write_mem, hzero, S], by wram_simp, by wram_simp, by wram_simp⟩
+
+private theorem exec_roundStep {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
+    {mask rd : ℕ} (hrd : rd + 1 ≤ I.n) (s : Data countRegs)
+    (hfix : FixedRegs I s) (hadj : AdjIntact I s.mem)
+    (hcur : VecAt (I.n * I.n + 2) (walkCountFrom I.adj (maskSet I.n mask) rd) s.mem)
+    (hmask : s.regs rMask = mask) (hrd_eq : s.regs rRound = rd) :
+    ∃ z, ExecWithin w roundStep s z (10 * I.n ^ 2 + 21 * I.n + 9) ∧
+      AdjIntact I z.mem ∧
+      VecAt (I.n * I.n + 2) (walkCountFrom I.adj (maskSet I.n mask) (rd + 1)) z.mem ∧
+      z.regs rRound = rd + 1 := by
+  have hlay := fits_layout hfit
+  let S := maskSet I.n mask
+  refine WP.exists_execWithin ?_
+  unfold roundStep
+  wram_exec * [roundInitU]
+  wram_loop_count
+    (fun k y => AdjIntact I y.mem ∧
+      VecAt (I.n * I.n + 2) (walkCountFrom I.adj S rd) y.mem ∧
+      y.regs rBit = 2 ^ k ∧ y.regs rRowAddr = 2 + k * I.n ∧
+      ∀ j : Fin I.n, j.val < k →
+        y.mem (I.n * I.n + 2 + I.n + j.val) = walkCountFrom I.adj S (rd + 1) j)
+    limit I.n cost (10 * I.n + 12) [Nat.pow_zero, Nat.zero_mul]
+  · exact ⟨hadj, hcur⟩
+  · intro k hk v m hidx ⟨hadj_k, hcur_k, hbit_k, hrow_k, hnext_k⟩
+    wram_call (exec_stepCell I hfit (mask := mask) (rd := rd) hrd hk _ (by regs_frame) ..) framed
+      [hadj_k, hcur_k, hmask, hidx, hbit_k, hrow_k] with v' m' ⟨hm', hbit', hrow', hu'⟩
+    refine ⟨le_rfl, hu', hm' ▸ hadj_k.update_of_ge (by omega),
+      hm' ▸ hcur_k.update_of_ge (by omega), hbit', hrow', fun j hj => ?_⟩
+    rw [hm']
+    rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hlt | heq
+    · rw [Function.update_of_ne (by omega)]
+      exact hnext_k j hlt
+    · obtain rfl : j = ⟨k, hk⟩ := Fin.ext heq
+      simp [S]
+  · intro v₁ m₁ _ ⟨hadj₁, _, _, _, hnext₁⟩
+    wram_exec * [roundInitCopy]
+    wram_loop_count
+      (fun k y => AdjIntact I y.mem ∧
+        VecAt (I.n * I.n + 2 + I.n) (walkCountFrom I.adj S (rd + 1)) y.mem ∧
+        ∀ j : Fin I.n, j.val < k →
+          y.mem (I.n * I.n + 2 + j.val) = walkCountFrom I.adj S (rd + 1) j)
+      limit I.n cost 5
+    · exact ⟨hadj₁, fun j => hnext₁ j j.isLt⟩
+    · intro k hk v m hidx ⟨hadj_c, hnext_c, hdone_c⟩
+      have hval : m (I.n * I.n + 2 + I.n + k) = walkCountFrom I.adj S (rd + 1) ⟨k, hk⟩ :=
+        hnext_c ⟨k, hk⟩
+      wram_exec * [copyStep, hidx, hval]
+      refine ⟨by wram_simp, ?_, fun j => ?_, fun j hj => ?_⟩
+      · wram_simp [Data.write_mem]
+        exact hadj_c.update_of_ge (by omega)
+      · wram_simp [Data.write_mem]
+        rw [Function.update_of_ne (by omega)]
+        exact hnext_c j
+      · wram_simp [Data.write_mem]
+        rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hlt | heq
+        · rw [Function.update_of_ne (by omega)]
+          exact hdone_c j hlt
+        · obtain rfl : j = ⟨k, hk⟩ := Fin.ext heq
+          simp
+    · intro v₂ m₂ _ ⟨hadj₂, _, hdone₂⟩
+      wram_exec * [roundInc, hrd_eq]
+      refine ⟨?_, by wram_simp [hadj₂], fun j => by wram_simp [S, hdone₂ j j.isLt], by wram_simp⟩
+      have : I.n * (10 * I.n + 12 + 2) + I.n * (5 + 2) = 10 * I.n ^ 2 + 21 * I.n := by ring
+      omega
+
+private theorem exec_rounds {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
+    (hn : 0 < I.n) {mask : ℕ} (s : Data countRegs)
+    (hfix : FixedRegs I s) (hadj : AdjIntact I s.mem)
+    (hcur : VecAt (I.n * I.n + 2) (walkCountFrom I.adj (maskSet I.n mask) 0) s.mem)
+    (hmask : s.regs rMask = mask) :
+    ∃ z, ExecWithin w roundsCode s z ((I.n - 1) * (10 * I.n ^ 2 + 21 * I.n + 11) + 3) ∧
+      AdjIntact I z.mem ∧
+      VecAt (I.n * I.n + 2) (walkCountFrom I.adj (maskSet I.n mask) (I.n - 1)) z.mem := by
+  refine WP.exists_execWithin ?_
+  unfold roundsCode
+  wram_exec * [roundsInit]
+  wram_loop_count
+    (fun k y => AdjIntact I y.mem ∧
+      VecAt (I.n * I.n + 2) (walkCountFrom I.adj (maskSet I.n mask) k) y.mem)
+    limit (I.n - 1) cost (10 * I.n ^ 2 + 21 * I.n + 9)
+  · exact ⟨hadj, hcur⟩
+  · intro rd hrd v m hidx ⟨hadj_r, hcur_r⟩
+    wram_call (exec_roundStep I hfit (mask := mask) (rd := rd) (by omega) _ (by regs_frame) ..)
+      framed [hadj_r, hcur_r, hmask, hidx] with v' m' ⟨hadj', hcur', hrd'⟩
+    exact ⟨le_rfl, hrd', hadj', hcur'⟩
+  · intro v m _ ⟨hadj_f, hcur_f⟩
+    refine ⟨?_, hadj_f, hcur_f⟩
+    have : 10 * I.n ^ 2 + 21 * I.n + 9 + 2 = 10 * I.n ^ 2 + 21 * I.n + 11 := by omega
+    rw [this]
+
+private theorem exec_sumAndUpdate {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
+    (hn : 0 < I.n) {mask : ℕ} (hmask_lt : mask < 2 ^ I.n) (s : Data countRegs)
+    (hfix : FixedRegs I s) (hadj : AdjIntact I s.mem)
+    (hcur : VecAt (I.n * I.n + 2) (walkCountFrom I.adj (maskSet I.n mask) (I.n - 1)) s.mem)
+    (hmask : s.regs rMask = mask) (hpar : s.regs rPar = (maskSet I.n mask).card % 2)
+    (heven : s.regs rEven = evenPart I mask) (hodd : s.regs rOdd = oddPart I mask) :
+    ∃ z, ExecWithin w sumAndUpdateCode s z (6 * I.n + 8) ∧
+      AdjIntact I z.mem ∧
+      z.regs rMask = mask + 1 ∧
+      z.regs rEven = evenPart I (mask + 1) ∧
+      z.regs rOdd = oddPart I (mask + 1) := by
+  have hlay := fits_layout hfit
+  have hpow := fits_two_pow hfit
+  let S := maskSet I.n mask
+  let f : Fin I.n → ℕ := walkCountFrom I.adj S (I.n - 1)
+  have hsum_eq : (∑ u : Fin I.n, f u) = totalWalkCount I.adj S :=
+    totalWalkCount_succ_vertices hn I.adj S
+  have hsum_fit : Fits w (∑ u : Fin I.n, f u) :=
+    hsum_eq ▸ hfit.of_le (totalWalkCount_le_wordBound I S)
+  have hpart := part_le_mul I hmask_lt
+  have hle_wb : 2 ^ I.n * (I.n + 1) ^ I.n ≤ I.wordBound := by unfold Instance.wordBound; omega
+  wram_exec * [sumAndUpdateCode, sumInit]
+  wram_loop_count
+    (fun k y => y.mem = s.mem ∧ y.regs rAcc = finPrefSum f k)
+    limit I.n cost 4 [finPrefSum_zero]
+  · intro k hk v m hidx ⟨hm, hacc⟩
+    have hm_cur : m (I.n * I.n + 2 + k) = f ⟨k, hk⟩ := by rw [hm]; exact hcur ⟨k, hk⟩
+    have hstep := finPrefSum_succ f hk
+    have hle : finPrefSum f (k + 1) ≤ ∑ u : Fin I.n, f u :=
+      finPrefSum_eq_sum f ▸ finPrefSum_mono f hk
+    have hfit_next : Fits w (finPrefSum f k + f ⟨k, hk⟩) :=
+      hsum_fit.of_le (hstep ▸ hle)
+    wram_exec * [sumStep, hidx, hacc, hm_cur]
+    exact ⟨by wram_simp, by wram_simp [hm], by wram_simp [hstep]⟩
+  · intro v m _ ⟨hm, hacc⟩
+    have hacc_eq : v rAcc = totalWalkCount I.adj S := by
+      rw [hacc, finPrefSum_eq_sum, hsum_eq]
+    have hmask_fit : Fits w (mask + 1) := hpow.of_le hmask_lt
+    by_cases hp : (maskSet I.n mask).card % 2 = I.n % 2
+    · have hev_eq : evenPart I mask + totalWalkCount I.adj S = evenPart I (mask + 1) := by
+        rw [evenPart_succ, ite_eq_left hp]
+      have hodd_eq : oddPart I mask = oddPart I (mask + 1) := by
+        rw [oddPart_succ, ite_eq_right (not_not.2 hp), add_zero]
+      have hev_fit : Fits w (evenPart I mask + totalWalkCount I.adj S) :=
+        hfit.of_le (hev_eq ▸ hpart.1.trans hle_wb)
+      wram_exec * [sumUpdate, hpar, heven, hodd, hmask, hacc_eq, hp]
+      exact ⟨by wram_simp [hm, hadj], by wram_simp, by wram_simp [hev_eq],
+        by wram_simp [hodd, hodd_eq]⟩
+    · have hev_eq : evenPart I mask = evenPart I (mask + 1) := by
+        rw [evenPart_succ, ite_eq_right hp, add_zero]
+      have hodd_eq : oddPart I mask + totalWalkCount I.adj S = oddPart I (mask + 1) := by
+        rw [oddPart_succ, ite_eq_left hp]
+      have hodd_fit : Fits w (oddPart I mask + totalWalkCount I.adj S) :=
+        hfit.of_le (hodd_eq ▸ hpart.2.trans hle_wb)
+      wram_exec * [sumUpdate, hpar, heven, hodd, hmask, hacc_eq, hp]
+      exact ⟨by wram_simp [hm, hadj], by wram_simp, by wram_simp [heven, hev_eq],
+        by wram_simp [hodd_eq]⟩
+
+private theorem exec_maskStep {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
+    (hn : 0 < I.n) {mask : ℕ} (hmask_lt : mask < 2 ^ I.n) (s : Data countRegs)
+    (hfix : FixedRegs I s) (hadj : AdjIntact I s.mem)
+    (hmask : s.regs rMask = mask) (heven : s.regs rEven = evenPart I mask)
+    (hodd : s.regs rOdd = oddPart I mask) :
+    ∃ z, ExecWithin w maskStep s z (58 * I.n ^ 3 + 16) ∧
+      AdjIntact I z.mem ∧
+      z.regs rMask = mask + 1 ∧
+      z.regs rEven = evenPart I (mask + 1) ∧
+      z.regs rOdd = oddPart I (mask + 1) := by
+  refine WP.exists_execWithin ?_
+  unfold maskStep
+  wram_call (exec_initCur I hfit (mask := mask) _ (by regs_frame) ..) framed [hadj, hmask]
+    with v₁ m₁ ⟨hadj₁, hpar₁, hcur₁⟩
+  wram_call (exec_rounds I hfit hn (mask := mask) _ (by regs_frame) ..) framed [hadj₁, hcur₁, hmask]
+    with v₂ m₂ ⟨hadj₂, hcur₂⟩
+  wram_call (exec_sumAndUpdate I hfit hn (mask := mask) hmask_lt _ (by regs_frame) ..) framed
+    [hadj₂, hcur₂, hmask, hpar₁, heven, hodd] with v₃ m₃ ⟨hadj₃, hmask₃, heven₃, hodd₃⟩
+  refine ⟨?_, hadj₃, hmask₃, heven₃, hodd₃⟩
+  have h1 : I.n ≤ I.n ^ 3 := Nat.le_self_pow (by norm_num) _
+  have h2 : I.n ^ 2 ≤ I.n ^ 3 := Nat.pow_le_pow_right hn (by norm_num)
+  have h3 := Nat.mul_le_mul_right (10 * I.n ^ 2 + 21 * I.n + 11) (Nat.sub_le I.n 1)
+  have h4 : I.n * (10 * I.n ^ 2 + 21 * I.n + 11) = 10 * I.n ^ 3 + 21 * I.n ^ 2 + 11 * I.n := by
+    ring
+  nlinarith
+
+private theorem exec_countCode {w : ℕ} (I : Instance) (hfit : I.FitsWidth w) :
+    ∃ z, ExecWithin w countCode (.init I.encode) z
+        (countTimeFactor * ((I.n ^ 3 + 1) * 2 ^ I.n) - 4) ∧
+      z.regs rZero = 0 ∧
+      z.regs rAcc = #(hamPaths I.adj) := by
+  have hlay := fits_layout hfit
+  have hm0 := I.init_mem_zero (r := countRegs)
+  have hmn := I.init_mem_n (r := countRegs)
+  have hadj0 : AdjIntact I (Data.init I.encode : Data countRegs).mem :=
+    fun u v => I.init_mem_adj u v
+  refine WP.exists_execWithin ?_
+  unfold countCode
+  rcases Nat.eq_zero_or_pos I.n with hn0 | hn_pos
+  · wram_exec * [prologueCode, hmn, hn0]
+    exact ⟨by wram_simp, by wram_simp [card_hamPaths_zero I hn0]⟩
+  · have hne : I.n ≠ 0 := hn_pos.ne'
+    wram_exec * [prologueCode, hmn, hne]
+    unfold countPosCode
+    wram_call (exec_setupPos I hfit _ ..) framed [hm0, hadj0]
+      with v₀ m₀ ⟨hfix₀, hadj₀, hmask₀, heven₀, hodd₀⟩
+    wram_loop_count
+      (fun k y => AdjIntact I y.mem ∧ y.regs rEven = evenPart I k ∧ y.regs rOdd = oddPart I k)
+      limit (2 ^ I.n) cost (58 * I.n ^ 3 + 16) [hmask₀, evenPart_zero, oddPart_zero, Nat.zero_le]
+    · exact ⟨hadj₀, heven₀, hodd₀⟩
+    · intro mask hlt v m hidx ⟨hadj_m, hev_m, hodd_m⟩
+      wram_call (exec_maskStep I hfit hn_pos (mask := mask) hlt _ (by regs_frame) ..) framed
+        [hadj_m, hidx, hev_m, hodd_m] with v' m' ⟨hadj', hmask', hev', hodd'⟩
+      exact ⟨le_rfl, hmask', hadj', hev', hodd'⟩
+    · intro v m _ ⟨_, hev_f, hodd_f⟩
+      have hpart := part_le_mul I (m := 2 ^ I.n) le_rfl
+      have hle_wb : 2 ^ I.n * (I.n + 1) ^ I.n ≤ I.wordBound := by unfold Instance.wordBound; omega
+      have hfit_sub : Fits w (evenPart I (2 ^ I.n) - oddPart I (2 ^ I.n)) :=
+        hfit.of_le ((Nat.sub_le _ _).trans (hpart.1.trans hle_wb))
+      wram_exec * [finalSubCode, hev_f, hodd_f]
+      refine ⟨?_, by regs_frame, by wram_simp [evenPart_sub_oddPart_nat]⟩
+      have hn3 : I.n ≤ I.n ^ 3 := Nat.le_self_pow (by norm_num) _
+      have h2n : 2 ≤ 2 ^ I.n := by
+        simpa only [pow_one] using Nat.pow_le_pow_right two_pos hn_pos
+      have hstep_le : 58 * I.n ^ 3 + 18 ≤ 58 * (I.n ^ 3 + 1) := by omega
+      have hmul_le := Nat.mul_le_mul_left (2 ^ I.n) hstep_le
+      have hmain : 1 + (2 ^ I.n * (58 * I.n ^ 3 + 16 + 2) + 2) + (4 * I.n + 12) + 2 + 3 + 4 ≤
+          72 * ((I.n ^ 3 + 1) * 2 ^ I.n) := by
+        nlinarith
+      wram_omega
+
+private theorem exec_decideCode {w : ℕ} (I : Instance) (hfit : I.FitsWidth w) :
+    ∃ z, ExecWithin w decideCode (.init I.encode) z
+        (decideTimeFactor * ((I.n ^ 3 + 1) * 2 ^ I.n) - 1) ∧
+      z.regs rAcc = if (hamPaths I.adj).Nonempty then 1 else 0 := by
+  have hlay := fits_layout hfit
+  have h1_fit : Fits w 1 := by fits
+  have hpos_t : 1 ≤ (I.n ^ 3 + 1) * 2 ^ I.n := Nat.mul_pos (by omega) Nat.one_le_two_pow
+  refine WP.exists_execWithin ?_
+  unfold decideCode
+  wram_call (exec_countCode I hfit) with z ⟨hz0, hzacc⟩
+  by_cases hne : (hamPaths I.adj).Nonempty
+  · have hpos : 0 < #(hamPaths I.adj) := Finset.card_pos.2 hne
+    wram_exec * [decidePostCode, hz0, hzacc, hpos]
+    exact ⟨by wram_omega, by wram_simp [hne]⟩
+  · have hzero : #(hamPaths I.adj) = 0 :=
+      Finset.card_eq_zero.2 (Finset.not_nonempty_iff_eq_empty.1 hne)
+    wram_exec * [decidePostCode, hz0, hzacc, hzero]
+    exact ⟨by wram_omega, by wram_simp [hne]⟩
+
+/-! ## Public running-time theorems -/
 
 /-- Standard-basis `Program.ComputesInTime` certificate for `program`: computes
 `#(hamPaths I.adj)` on `I.encode` in `O((I.n ^ 3 + 1) * 2 ^ I.n)` instructions at every word
@@ -1335,23 +995,14 @@ theorem computesInTime_program :
     program.ComputesInTime (fun _ => Instance.encode)
       (fun I _ => countTimeFactor * ((I.n ^ 3 + 1) * 2 ^ I.n))
       Instance.FitsWidth (fun I => #(hamPaths I.adj)) := by
-  intro I w hfit _
-  obtain ⟨frontier, out, he⟩ :=
-    countProgWitness.choose_spec.choose_spec.choose_spec.choose_spec.2
-  have hspec := countHamProg_spec I hfit
-  obtain ⟨y, steps, hruns, hhalt, _, _, hbound⟩ :=
-    he w I.n I.encode (fun j => Fin.cases rfl (fun k => Fin.elim0 k) j)
-      (by simp) (by rw [I.length_encode]; unfold Instance.FitsWidth at hfit
-                    fits [sq_add_three_n_add_two_le_wordBound I])
-      (I.inputFits hfit) hspec.1 hspec.2.1
-  refine ⟨steps + 1, ⟨⟨_, y⟩, steps, hruns, ?_, rfl⟩, ?_⟩
-  · rw [clientResult_width, hspec.2.2.2] at hhalt
-    exact hhalt
-  · have hm : memoryCost (countHamProg I.n) (Memory.State.init I.encode) ≤
-        16 * ((I.n ^ 3 + 1) * 2 ^ I.n) := hspec.2.2.1
-    have hpos : 1 ≤ (I.n ^ 3 + 1) * 2 ^ I.n := Nat.mul_pos (by omega) Nat.one_le_two_pow
-    dsimp only [countTimeFactor]
-    nlinarith
+  exact (countCode.computesInTime_program rAcc
+    (encode := fun _ => Instance.encode)
+    (time := fun I _ => countTimeFactor * ((I.n ^ 3 + 1) * 2 ^ I.n) - 4)
+    fun I w hfit _ => (exec_countCode I hfit).imp fun _ ⟨he, _, ha⟩ => ⟨he, ha⟩).mono
+    (fun I _ => by
+      have hpos : 1 ≤ (I.n ^ 3 + 1) * 2 ^ I.n := Nat.mul_pos (by omega) Nat.one_le_two_pow
+      wram_omega)
+    (fun _ _ h => h)
 
 /-- Standard-basis `Program.ComputesInTime` certificate for `decideProgram`: decides
 `(hamPaths I.adj).Nonempty` (`1` iff nonempty, `0` otherwise) on `I.encode` in
@@ -1361,33 +1012,13 @@ theorem computesInTime_decideProgram :
     decideProgram.ComputesInTime (fun _ => Instance.encode)
       (fun I _ => decideTimeFactor * ((I.n ^ 3 + 1) * 2 ^ I.n))
       Instance.FitsWidth (fun I => if (hamPaths I.adj).Nonempty then 1 else 0) := by
-  intro I w hfit _
-  obtain ⟨frontier, out, he⟩ :=
-    decideProgWitness.choose_spec.choose_spec.choose_spec.choose_spec.2
-  have hspec := countHamProg_spec I hfit
-  have hvalid_dec : (Memory.spec w).ValidHistory (Memory.State.init I.encode)
-      ((Memory.spec w).clientHistory (Memory.State.init I.encode) (decideHamProg I.n)) :=
-    validHistory_bind_step hspec.2.1 (validHistory_pure w _ _)
-  obtain ⟨y, steps, hruns, hhalt, _, _, hbound⟩ :=
-    he w I.n I.encode (fun j => Fin.cases rfl (fun k => Fin.elim0 k) j)
-      (by simp) (by rw [I.length_encode]; unfold Instance.FitsWidth at hfit
-                    fits [sq_add_three_n_add_two_le_wordBound I])
-      (I.inputFits hfit) ⟨hspec.1, by unfold Instance.FitsWidth Instance.wordBound at hfit; fits⟩
-      hvalid_dec
-  have hres_dec : (Memory.spec w).clientResult (Memory.State.init I.encode) (decideHamProg I.n) =
-      if (hamPaths I.adj).Nonempty then 1 else 0 := by
-    rw [clientResult_width]
-    simp only [decideHamProg, StateTransitionSpec.clientResult_bind,
-      StateTransitionSpec.clientResult_pure, hspec.2.2.2, Finset.card_pos]
-  refine ⟨steps + 1, ⟨⟨_, y⟩, steps, hruns, ?_, rfl⟩, ?_⟩
-  · rw [hres_dec] at hhalt
-    exact hhalt
-  · have hm : memoryCost (decideHamProg I.n) (Memory.State.init I.encode) ≤
-        16 * ((I.n ^ 3 + 1) * 2 ^ I.n) := by
-      simp only [decideHamProg, memoryCost_bind', memoryCost_pure, add_zero]
-      exact hspec.2.2.1
-    have hpos : 1 ≤ (I.n ^ 3 + 1) * 2 ^ I.n := Nat.mul_pos (by omega) Nat.one_le_two_pow
-    dsimp only [decideTimeFactor]
-    nlinarith
+  exact (decideCode.computesInTime_program rAcc
+    (encode := fun _ => Instance.encode)
+    (time := fun I _ => decideTimeFactor * ((I.n ^ 3 + 1) * 2 ^ I.n) - 1)
+    fun I w hfit _ => exec_decideCode I hfit).mono
+    (fun I _ => by
+      have hpos : 1 ≤ (I.n ^ 3 + 1) * 2 ^ I.n := Nat.mul_pos (by omega) Nat.one_le_two_pow
+      wram_omega)
+    (fun _ _ h => h)
 
 end Cslib.Algorithms.WordRAM.HamiltonianCount
