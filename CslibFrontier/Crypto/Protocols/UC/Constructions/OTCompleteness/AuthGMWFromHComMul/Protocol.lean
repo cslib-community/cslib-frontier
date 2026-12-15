@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -18,11 +18,13 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
 This module defines the deterministic two-party hybrid protocol `authGMW2Hybrid cap` and its
 composition `authGMW2Protocol cap := compose (authGMW2Hybrid cap) (fHComMul (authGMW2MulCap
-cap)).toProtocol`, realizing `fAuthGMW 2 cap` with zero distinguishing error in this library's
-call-bounded, static-corruption, pull-based UC port model
-(`CslibFrontier/Crypto/Protocols/UC/Execution.lean`, adapting [Canetti2020], Section 4; budgets
-count oracle calls and private coin draws only, with unbounded local computation, and no
-implication to polynomial-time ITM UC is claimed).
+cap)).toProtocol`, targeting `fAuthGMW 2 cap` in this library's call-bounded, static-corruption,
+pull-based UC port model (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`, adapting
+[Canetti2020], Section 4; budgets count oracle calls and private coin draws only, with unbounded
+local computation, and no implication to polynomial-time ITM UC is claimed). It establishes the
+constant oracle-call budgets (`4` and `11`), polynomial slot capacity closure, and single-step
+closed-evaluation laws (`closeEval_authGMW2Real_*`); full UC realization across all corruption
+regimes and honest-run completeness are developed in sibling modules (see issue #1212).
 
 ## Protocol overview
 
@@ -608,7 +610,7 @@ def agmwNetHandle (c : ℕ) (C : Finset (Fin 2)) (q : AGMWNetQ) (st : Fin 2 → 
       else pure (.ack, st)
   | .abort => pure (.ack, agmwSetAbort C st)
 
-/-- Deterministic two-party `fHComMul`-hybrid protocol realizing `fAuthGMW 2 cap`. -/
+/-- Deterministic two-party `fHComMul`-hybrid protocol targeting `fAuthGMW 2 cap`. -/
 def authGMW2Hybrid (cap : ℕ → ℕ) :
     HybridProtocol 2 (AuthGMWInput 2) AuthGMWOutput AGMWNetQ AGMWNetR
       HComMulInput HComMulOutput := fun κ C => {
@@ -874,21 +876,6 @@ def agmwRealNetStep (c : ℕ) (C : Finset (Fin 2)) (q : AGMWNetQ)
       else (st, hm)
   | .abort => (agmwSetAbort C st, hm)
 
-private theorem runFrom_liftParty_bind_pure {α β : Type} (cap : ℕ → ℕ) (κ : ℕ)
-    (C : Finset (Fin 2)) (p : ProbOracleComp AGMWSubSpec α)
-    (k : α → ProbOracleComp AGMWSubSpec β) (hm hm' : HComMulState) (a : α)
-    (hp : (corruptRouter C ((fHComMul (authGMW2MulCap cap)).toProtocol κ C)).runFrom
-        (liftParty p) hm = pure (a, hm')) :
-    (corruptRouter C ((fHComMul (authGMW2MulCap cap)).toProtocol κ C)).runFrom
-        (liftParty (p >>= k)) hm =
-      (corruptRouter C ((fHComMul (authGMW2MulCap cap)).toProtocol κ C)).runFrom
-        (liftParty (k a)) hm' := by
-  let R := corruptRouter C ((fHComMul (authGMW2MulCap cap)).toProtocol κ C)
-  have h1 : R.runFrom (liftParty (p >>= k)) hm =
-      R.runFrom (liftParty p) hm >>= fun y => R.runFrom (liftParty (k y.1)) y.2 := by
-    rw [liftParty_bind]; exact Machine.runFrom_bind R _ _ hm
-  exact h1.trans (by rw [hp]; rfl)
-
 private theorem runFrom_qAGMWSub_bind {α : Type} (cap : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     {i : Fin 2} (hi : i ∉ C) (x : HComMulInput)
     (k : Option HComMulOutput → ProbOracleComp AGMWSubSpec α) (hm : HComMulState) :
@@ -896,7 +883,7 @@ private theorem runFrom_qAGMWSub_bind {α : Type} (cap : ℕ → ℕ) (κ : ℕ)
         (liftParty (qAGMWSub i x >>= k)) hm =
       (corruptRouter C ((fHComMul (authGMW2MulCap cap)).toProtocol κ C)).runFrom
         (liftParty (k (hm.stepInput i x).1)) (hm.stepInput i x).2 :=
-  runFrom_liftParty_bind_pure cap κ C _ k hm _ _ <| by
+  runFrom_liftParty_bind_of_pure _ k <| by
     change (corruptRouter C ((fHComMul (authGMW2MulCap cap)).toProtocol κ C)).runFrom
       (liftParty (ProbOracleComp.query (spec := AGMWSubSpec) (i, x))) hm = _
     rw [liftParty_query]
@@ -976,8 +963,8 @@ private theorem runFrom_agmwNetHandle (cap : ℕ → ℕ) (κ : ℕ) (C : Finset
       by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
       · rfl
       · exact runFrom_agmwPartyCanFinalize cap κ hi (st i) w op hm
-    refine (runFrom_liftParty_bind_pure cap κ C _ _ hm hm _ (hstep 0)).trans ?_
-    refine (runFrom_liftParty_bind_pure cap κ C _ _ hm hm _ (hstep 1)).trans rfl
+    refine (runFrom_liftParty_bind_of_pure _ _ (hstep 0)).trans ?_
+    refine (runFrom_liftParty_bind_of_pure _ _ (hstep 1)).trans rfl
   | sendOpen w r =>
     dsimp only [agmwNetHandle, agmwRealNetStep]
     by_cases hs : (1 - r) ∈ C <;> simp only [hs, ↓reduceIte]

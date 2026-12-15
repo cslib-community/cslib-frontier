@@ -1,14 +1,14 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.Protocol
-import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 
 /-!
 # Straight-Line Simulator, Step Laws, and Both-Corrupt Security for `authGMW2Protocol`
@@ -16,7 +16,10 @@ import CslibFrontier.Crypto.Protocols.UC.Norm
 This module defines the constant-budget (`≤ 3` calls per activation) straight-line UC simulator
 `authGMW2Sim cap` for `authGMW2Protocol cap` against `fAuthGMW 2 cap` in this library's
 call-bounded, static-corruption, pull-based UC port model (adapting [Canetti2020], Section 4;
-oracle and coin calls are bounded while local computation is unbounded).
+oracle and coin calls are bounded while local computation is unbounded), and establishes exact
+zero-error simulation when both parties are corrupted (`eval_exec_authGMW2_bothCorrupt`). The
+remaining corruption regimes (`C = ∅`, `{0}`, `{1}`), full `Realizes`, and honest-run completeness
+are developed in sibling modules (see issue #1212).
 
 The simulator maintains a shadow per-party control state `party : Fin 2 → AGMWPartyState` and a
 shadow `HComMulState` `hm` matching every public field of the real `fHComMul` state (and the full
@@ -42,17 +45,15 @@ committed-bit bank of every corrupted party):
 * `Cslib.Crypto.Protocols.UC.AGMWSimState`, `AGMWIdealNetSpec`, `agmwSimStepBackdoor`,
   `agmwSetBankOpened`, `agmwSimCommit`, `agmwSimProveAnd`, `agmwCorruptVote`,
   `agmwSimStartWireBody`, `agmwSimNet`, `authGMW2Sim`: straight-line simulator and its helpers.
-* `Cslib.Crypto.Protocols.UC.AGMWRealState`, `AGMWIdealState`, `AGMWBankPubEq`, `AGMWMulPubEq`:
-  shared real/ideal state abbreviations and public-equivalence predicates for `HComMulState`.
+* `Cslib.Crypto.Protocols.UC.AGMWRealState`, `AGMWIdealState`: shared real and ideal state
+  abbreviations.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.authGMW2Sim_isBounded`,
   `Cslib.Crypto.Protocols.UC.authGMW2Sim_polyBounded`: constant call budget `3`.
-* `Cslib.Crypto.Protocols.UC.agmw_eval_run_eq_of_det_rel`: generic deterministic-bisimulation
-  bridge for closed UC machines (used in the corrupted-party regimes).
 * `Cslib.Crypto.Protocols.UC.eval_exec_authGMW2_bothCorrupt`: exact zero-error simulation when
-  `0 ∈ C ∧ 1 ∈ C`.
+  `0 ∈ C ∧ 1 ∈ C` (via `Machine.eval_run_eq_of_kernel` from `KernelIntertwine.lean`).
 
 ## References
 
@@ -699,346 +700,6 @@ theorem closeEval_authGMW2Real_subNet_of_ne_empty (cap : ℕ → ℕ) (κ : ℕ)
     rw [agmw_stepBackdoor_eq_sim_of_ne_empty bq hm hC, ProbComp.eval_pure, PMF.pure_map]
     rfl
 
-private theorem closeEval_runFrom_fst_of_det_rel {ιE α : Type} {E : ιE → Type}
-    (M₁ M₂ : Machine OracleSpec.empty E) (R : M₁.State → M₂.State → Prop)
-    (hstep : ∀ q s₁ s₂, R s₁ s₂ →
-      ∃ r s₁' s₂',
-        Machine.closeEval ((M₁.handle q).run s₁) = PMF.pure (r, s₁') ∧
-        Machine.closeEval ((M₂.handle q).run s₂) = PMF.pure (r, s₂') ∧
-        R s₁' s₂')
-    (prog : ProbOracleComp E α) :
-    ∀ s₁ s₂, R s₁ s₂ →
-      (Machine.closeEval (M₁.runFrom prog s₁)).map Prod.fst =
-        (Machine.closeEval (M₂.runFrom prog s₂)).map Prod.fst := by
-  induction prog using OracleComp.induction with
-  | pure a =>
-    intro s₁ s₂ _
-    change (PMF.pure (a, s₁)).map Prod.fst = (PMF.pure (a, s₂)).map Prod.fst
-    rw [PMF.pure_map, PMF.pure_map]
-  | query_bind q cont ih =>
-    intro s₁ s₂ hR
-    simp only [PFunctor.FreeM.bind_eq_bind, Machine.runFrom_bind, Machine.runFrom_call,
-      Machine.closeEval_bind, PMF.map_bind]
-    rcases q with k | e
-    · simp only [Machine.closeEval_handler_coin M₁, Machine.closeEval_handler_coin M₂,
-        PMF.bind_bind, PMF.pure_bind]
-      exact congrArg _ (funext fun x => ih x s₁ s₂ hR)
-    · obtain ⟨r, s₁', s₂', h1, h2, hR'⟩ := hstep e s₁ s₂ hR
-      change (Machine.closeEval ((M₁.handle e).run s₁)).bind _ =
-        (Machine.closeEval ((M₂.handle e).run s₂)).bind _
-      rw [h1, h2, PMF.pure_bind, PMF.pure_bind]
-      exact ih r s₁' s₂' hR'
-
-/-- Exact output-distribution equality for two closed machines with deterministic initial states
-linked by a deterministic single-step bisimulation relation `R` (used for the corrupted-party
-regimes where `fHComMul` and `authGMW2Sim` are pure). -/
-theorem agmw_eval_run_eq_of_det_rel {ιE α : Type} {E : ιE → Type}
-    (M₁ M₂ : Machine OracleSpec.empty E) (s₁₀ : M₁.State) (s₂₀ : M₂.State)
-    (R : M₁.State → M₂.State → Prop)
-    (hinit₁ : M₁.init.eval = PMF.pure s₁₀)
-    (hinit₂ : M₂.init.eval = PMF.pure s₂₀)
-    (hR0 : R s₁₀ s₂₀)
-    (hstep : ∀ q s₁ s₂, R s₁ s₂ →
-      ∃ r s₁' s₂',
-        Machine.closeEval ((M₁.handle q).run s₁) = PMF.pure (r, s₁') ∧
-        Machine.closeEval ((M₂.handle q).run s₂) = PMF.pure (r, s₂') ∧
-        R s₁' s₂')
-    (prog : ProbOracleComp E α) :
-    (M₁.run prog).eval = (M₂.run prog).eval := by
-  rw [Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval, hinit₁, hinit₂,
-    PMF.pure_bind, PMF.pure_bind]
-  exact closeEval_runFrom_fst_of_det_rel M₁ M₂ R hstep prog s₁₀ s₂₀ hR0
-
-/-! ### Shared `HComMulState` public-equivalence and query lemmas -/
-
-/-- Two directional `HComState` banks agree on all public metadata and commitment occupancy. -/
-structure AGMWBankPubEq (b₁ b₂ : HComState) : Prop where
-  /-- Equal slot capacities. -/
-  cap_eq : b₁.cap = b₂.cap
-  /-- Equal commitment occupancy at every slot. -/
-  bits_isSome : ∀ id, (b₁.bits id).isSome = (b₂.bits id).isSome
-  /-- Equal delivered-commitment flags. -/
-  comDeliv_eq : b₁.comDelivered = b₂.comDelivered
-  /-- Equal opened linear-combination tables. -/
-  opened_eq : b₁.opened = b₂.opened
-  /-- Equal delivered-opening flags. -/
-  openDeliv_eq : b₁.openDelivered = b₂.openDelivered
-  /-- Equal sticky abort flags. -/
-  aborted_eq : b₁.aborted = b₂.aborted
-
-/-- Two `HComMulState`s agree on all public metadata, commitment occupancy, openings, AND slots,
-and multiplication-slot metadata. -/
-structure AGMWMulPubEq (s₁ s₂ : HComMulState) : Prop where
-  /-- Equal static corruption sets. -/
-  corrupt_eq : s₁.corrupt = s₂.corrupt
-  /-- Public equivalence of both directional banks. -/
-  bank_eq : ∀ i, AGMWBankPubEq (agmwBank s₁ i) (agmwBank s₂ i)
-  /-- Equal AND-proof slot tables. -/
-  and_eq : s₁.hcomAnd.andSlots = s₂.hcomAnd.andSlots
-  /-- Equal multiplication requests. -/
-  mul_req : ∀ mId, (s₁.mulSlots mId).req = (s₂.mulSlots mId).req
-  /-- Equal multiplication computed flags. -/
-  mul_isSome : ∀ mId, (s₁.mulSlots mId).shares.isSome = (s₂.mulSlots mId).shares.isSome
-  /-- Equal `outCommitted` flags. -/
-  mul_out : ∀ mId, (s₁.mulSlots mId).outCommitted = (s₂.mulSlots mId).outCommitted
-  /-- Equal `delivered` flags. -/
-  mul_deliv : ∀ mId, (s₁.mulSlots mId).delivered = (s₂.mulSlots mId).delivered
-  /-- Equal `aborted` flags. -/
-  mul_abort : ∀ mId, (s₁.mulSlots mId).aborted = (s₂.mulSlots mId).aborted
-
-theorem AGMWBankPubEq.refl (b : HComState) : AGMWBankPubEq b b :=
-  ⟨rfl, fun _ => rfl, rfl, rfl, rfl, rfl⟩
-
-theorem AGMWBankPubEq.stepBackdoor {b₁ b₂ : HComState} (h : AGMWBankPubEq b₁ b₂)
-    (cmd : HComBackdoor) :
-    (b₁.stepBackdoor cmd).1 = (b₂.stepBackdoor cmd).1 ∧
-      AGMWBankPubEq (b₁.stepBackdoor cmd).2 (b₂.stepBackdoor cmd).2 := by
-  cases cmd with
-  | queryCommit id =>
-    exact ⟨by simp [HComState.stepBackdoor, h.bits_isSome id, h.aborted_eq], h⟩
-  | queryOpen ids =>
-    exact ⟨by simp [HComState.stepBackdoor, h.opened_eq, h.aborted_eq], h⟩
-  | deliverCommit id =>
-    dsimp only [HComState.stepBackdoor]
-    rw [h.aborted_eq, h.bits_isSome id]
-    split_ifs
-    · exact ⟨rfl, h.cap_eq, h.bits_isSome, by dsimp; rw [h.comDeliv_eq], h.opened_eq,
-        h.openDeliv_eq, rfl⟩
-    · exact ⟨rfl, h⟩
-  | deliverOpen ids =>
-    dsimp only [HComState.stepBackdoor]
-    rw [h.aborted_eq, h.opened_eq]
-    split_ifs
-    · exact ⟨rfl, h.cap_eq, h.bits_isSome, h.comDeliv_eq, rfl, by dsimp; rw [h.openDeliv_eq], rfl⟩
-    · exact ⟨rfl, h⟩
-  | abort =>
-    exact ⟨rfl, h.cap_eq, h.bits_isSome, h.comDeliv_eq, h.opened_eq, h.openDeliv_eq, rfl⟩
-
-theorem AGMWMulPubEq.cap_eq {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂) :
-    s₁.cap = s₂.cap := (h.bank_eq 0).cap_eq
-
-theorem AGMWMulPubEq.queryCommit_eq {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂)
-    (i : Fin 2) (id : ℕ) :
-    (s₁.stepInput i (.queryCommit id)).1 = (s₂.stepInput i (.queryCommit id)).1 := by
-  have hb := h.bank_eq (1 - i)
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepReceiver]
-  simp only [agmwBank] at hb
-  rw [h.cap_eq, hb.comDeliv_eq, hb.aborted_eq]
-  split_ifs <;> rfl
-
-theorem AGMWMulPubEq.queryOpen_eq {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂)
-    (i : Fin 2) (ids : List ℕ) :
-    (s₁.stepInput i (.queryOpen ids)).1 = (s₂.stepInput i (.queryOpen ids)).1 := by
-  have hb := h.bank_eq (1 - i)
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepReceiver]
-  simp only [agmwBank] at hb
-  rw [h.cap_eq, hb.openDeliv_eq, hb.opened_eq, hb.aborted_eq]
-  split_ifs <;> rfl
-
-theorem AGMWMulPubEq.queryAnd_eq {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂)
-    (i : Fin 2) (idA idB idD : ℕ) :
-    (s₁.stepInput i (.queryAnd idA idB idD)).1 = (s₂.stepInput i (.queryAnd idA idB idD)).1 := by
-  have hb := h.bank_eq (1 - i)
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput]
-  simp only [agmwBank] at hb
-  rw [h.cap_eq, h.and_eq, hb.aborted_eq]
-  cases s₂.hcomAnd.andSlots (1 - i) idD <;> dsimp only <;> split_ifs <;> rfl
-
-theorem AGMWMulPubEq.checkPeer_eq {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂)
-    (i : Fin 2) (w : ℕ) (op : AuthGMWWireOp 2) :
-    agmwCheckPeerPure i s₁ w op = agmwCheckPeerPure i s₂ w op := by
-  dsimp only [agmwCheckPeerPure]
-  rcases agmwAsAnd op with _ | ⟨w₁, w₂⟩
-  · rcases agmwGateOpen (1 - i) w op with _ | ⟨ids, exp⟩
-    · dsimp only; rw [h.queryCommit_eq]
-    · dsimp only; rw [h.queryOpen_eq]
-  · dsimp only; rw [h.queryAnd_eq, h.queryOpen_eq]
-
-theorem AGMWMulPubEq.extractMulShare_isSome {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂)
-    (i : Fin 2) (mId : ℕ) :
-    (agmwExtractMulShare (s₁.stepInput i (.queryMul mId)).1).isSome =
-      (agmwExtractMulShare (s₂.stepInput i (.queryMul mId)).1).isSome := by
-  dsimp only [HComMulState.stepInput]
-  rw [h.cap_eq, h.mul_deliv mId, h.mul_abort mId]
-  have hs := h.mul_isSome mId
-  by_cases hlt : mId < s₂.cap <;> simp only [hlt, ↓reduceIte]
-  by_cases hd : (s₂.mulSlots mId).delivered i = true <;> simp only [hd, ↓reduceIte]
-  · rcases h1 : (s₁.mulSlots mId).shares with _ | ⟨_, _⟩ <;>
-      rcases h2 : (s₂.mulSlots mId).shares with _ | ⟨_, _⟩ <;>
-      simp_all [agmwExtractMulShare]
-  · by_cases ha : (s₂.mulSlots mId).aborted i = true <;> simp [ha]
-
-theorem agmw_stepInput_commit_eq {hm : HComMulState} {i : Fin 2} {id : ℕ} {b : Bool}
-    (hlt : id < (agmwBank hm i).cap) (hnone : (agmwBank hm i).bits id = none) :
-    (hm.stepInput i (.commit id b)).2 = hm.setBankBit i id b := by
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepSender, HComMulState.setBankBit]
-  simp only [agmwBank] at hlt hnone
-  simp [hlt, hnone]
-
-theorem agmw_stepInput_openLin_eq {hm : HComMulState} {i : Fin 2} {ids : List ℕ}
-    (hall : (agmwBank hm i).allCommitted ids = true) :
-    (hm.stepInput i (.openLin ids)).2 =
-      agmwSetBankOpened hm i ids (xorBits (agmwBank hm i).bits ids) := by
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepSender, agmwSetBankOpened]
-  simp only [agmwBank] at hall ⊢
-  simp [hall]
-
-theorem agmw_stepInput_proveAnd_eq {hm : HComMulState} {i : Fin 2} {idA idB idD : ℕ}
-    (hh : bitsAndHolds (agmwBank hm i).bits idA idB idD = true) :
-    (hm.stepInput i (.proveAnd idA idB idD)).2 = agmwSimProveAnd i idA idB idD hm := by
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HComAndState.andHolds, agmwSimProveAnd]
-  simp only [agmwBank] at hh
-  simp only [hh, Bool.and_true, decide_eq_true_eq]
-  split_ifs <;> rfl
-
-theorem agmw_stepInput_reqMul_eq {hm : HComMulState} {i : Fin 2} {mId : ℕ} {sp : MulSpec}
-    (hmId : mId < hm.cap) (hsp : sp.inBounds hm.cap = true)
-    (hnone : (hm.mulSlots mId).req i = none) :
-    (hm.stepInput i (.reqMul mId sp)).2 =
-      hm.setMul mId
-        { hm.mulSlots mId with req := Function.update (hm.mulSlots mId).req i (some sp) } := by
-  dsimp only [HComMulState.stepInput]
-  simp [hmId, hsp, hnone]
-
-theorem agmw_extractMulShare_some {hm : HComMulState} {i : Fin 2} {mId : ℕ} {b : Bool}
-    (h : agmwExtractMulShare (hm.stepInput i (.queryMul mId)).1 = some b) :
-    mId < hm.cap ∧ (hm.mulSlots mId).delivered i = true ∧
-      ∃ uv, (hm.mulSlots mId).shares = some uv ∧ agmwPickShare i uv = b := by
-  dsimp only [HComMulState.stepInput] at h
-  by_cases hlt : mId < hm.cap
-  · simp only [hlt, ↓reduceIte] at h
-    by_cases hd : (hm.mulSlots mId).delivered i = true
-    · simp only [hd, ↓reduceIte] at h
-      rcases hs : (hm.mulSlots mId).shares with _ | ⟨u, v⟩
-      · simp [hs, agmwExtractMulShare] at h
-      · simp only [hs, agmwExtractMulShare, Option.some.injEq] at h
-        exact ⟨hlt, hd, (u, v), rfl, h⟩
-    · simp only [ite_eq_right hd] at h
-      split_ifs at h <;> simp [agmwExtractMulShare] at h
-  · simp [hlt, agmwExtractMulShare] at h
-
-theorem agmw_extractOpened_some {hm : HComMulState} {i : Fin 2} {ids : List ℕ} {d : Bool}
-    (h : agmwExtractOpened (hm.stepInput i (.queryOpen ids)).1 = some d) :
-    (agmwBank hm (1 - i)).openDelivered ids = true ∧
-      (agmwBank hm (1 - i)).opened ids = some d := by
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepReceiver] at h
-  by_cases hlt : ids.all (· < hm.cap) = true
-  · simp only [hlt, ↓reduceIte] at h
-    by_cases hd : (hm.hcomAnd.hcom.bank (1 - i)).openDelivered ids = true
-    · simp only [hd, ↓reduceIte] at h
-      cases ho : (hm.hcomAnd.hcom.bank (1 - i)).opened ids with
-      | none => simp [ho, agmwExtractOpened] at h
-      | some v =>
-        simp only [ho, Option.map_some, HComOutput.toAnd, HComAndOutput.toMul, agmwExtractOpened,
-          Option.some.injEq] at h
-        exact ⟨hd, by simpa [agmwBank, h] using ho⟩
-    · simp only [ite_eq_right hd] at h
-      split_ifs at h <;> simp [agmwExtractOpened, HComOutput.toAnd, HComAndOutput.toMul] at h
-  · simp [hlt, agmwExtractOpened] at h
-
-theorem agmw_queryCommit_some {hm : HComMulState} {i : Fin 2} {id : ℕ}
-    (h : (hm.stepInput i (.queryCommit id)).1 = some (.committed id)) :
-    (agmwBank hm (1 - i)).comDelivered id = true := by
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepReceiver] at h
-  by_cases hlt : id < hm.cap
-  · simp only [hlt, ↓reduceIte] at h
-    by_cases hd : (hm.hcomAnd.hcom.bank (1 - i)).comDelivered id = true
-    · exact hd
-    · simp only [ite_eq_right hd] at h
-      split_ifs at h <;> simp [HComOutput.toAnd, HComAndOutput.toMul] at h
-  · simp [hlt] at h
-
-theorem agmw_queryAnd_some {hm : HComMulState} {i : Fin 2} {idA idB idD : ℕ}
-    (h : (hm.stepInput i (.queryAnd idA idB idD)).1 =
-      some (.andVerified (1 - i) idA idB idD)) :
-    hm.hcomAnd.andSlots (1 - i) idD = .verified idA idB := by
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput] at h
-  by_cases hlt : (decide (idA < hm.cap) && decide (idB < hm.cap) && decide (idD < hm.cap)) = true
-  · simp only [hlt, ↓reduceIte] at h
-    cases ha : hm.hcomAnd.andSlots (1 - i) idD with
-    | verified a b =>
-      simp only [ha] at h
-      by_cases hab : (decide (a = idA) && decide (b = idB)) = true
-      · obtain ⟨rfl, rfl⟩ := by simpa using hab
-        rfl
-      · simp only [ite_eq_right hab] at h
-        split_ifs at h <;> simp [HComAndOutput.toMul] at h
-    | aborted => simp [ha, HComAndOutput.toMul] at h
-    | idle | pending _ _ =>
-      simp only [ha] at h; split_ifs at h <;> simp [HComAndOutput.toMul] at h
-  · simp [hlt] at h
-
-theorem agmw_fin2_sub_sub (i : Fin 2) : 1 - (1 - i) = i := by fin_cases i <;> rfl
-
-theorem agmw_fin2_sub_ne (i : Fin 2) : 1 - i ≠ i := by fin_cases i <;> decide
-
-theorem agmw_fin2_eq_or_sub (i k : Fin 2) : k = i ∨ k = 1 - i := by
-  fin_cases i <;> fin_cases k <;> simp
-
-theorem agmw_upd_field {α β : Type} {f : Fin 2 → α} {i : Fin 2} {a : α} (g : α → β)
-    (h : g a = g (f i)) (k : Fin 2) : g (Function.update f i a k) = g (f k) := by
-  by_cases hk : k = i <;> simp [hk, h]
-
-theorem agmw_bank_simProveAnd (hm : HComMulState) (i k : Fin 2) (a b d : ℕ) :
-    agmwBank (agmwSimProveAnd i a b d hm) k = agmwBank hm k := by
-  dsimp only [agmwSimProveAnd]; split <;> rfl
-
-theorem agmw_mul_simProveAnd (hm : HComMulState) (i : Fin 2) (a b d : ℕ) :
-    (agmwSimProveAnd i a b d hm).mulSlots = hm.mulSlots := by
-  dsimp only [agmwSimProveAnd]; split <;> rfl
-
-theorem agmw_corrupt_simProveAnd (hm : HComMulState) (i : Fin 2) (a b d : ℕ) :
-    (agmwSimProveAnd i a b d hm).corrupt = hm.corrupt := by
-  dsimp only [agmwSimProveAnd]; split <;> rfl
-
-theorem agmw_hcom_stepBackdoor_bits (b : HComState) (cmd : HComBackdoor) :
-    (b.stepBackdoor cmd).2.bits = b.bits ∧ (b.stepBackdoor cmd).2.cap = b.cap ∧
-      (b.stepBackdoor cmd).2.opened = b.opened := by
-  cases cmd with
-  | deliverCommit _ | deliverOpen _ =>
-    dsimp only [HComState.stepBackdoor]; split_ifs <;> exact ⟨rfl, rfl, rfl⟩
-  | _ => exact ⟨rfl, rfl, rfl⟩
-
-theorem agmw_hcomAnd_stepBackdoor_bits (s : HComAndState) (bq : HComAndBackdoor) (k : Fin 2) :
-    ((s.stepBackdoor bq).2.hcom.bank k).bits = (s.hcom.bank k).bits ∧
-      ((s.stepBackdoor bq).2.hcom.bank k).cap = (s.hcom.bank k).cap ∧
-      ((s.stepBackdoor bq).2.hcom.bank k).opened = (s.hcom.bank k).opened := by
-  cases bq with
-  | hcom q =>
-    dsimp only [HComAndState.stepBackdoor, HCom2State.stepBackdoor]
-    by_cases hk : k = q.sender
-    · subst hk; simpa using agmw_hcom_stepBackdoor_bits (s.hcom.bank q.sender) q.cmd
-    · simp [hk]
-  | queryAnd sender idD =>
-    dsimp only [HComAndState.stepBackdoor]
-    cases s.andSlots sender idD <;> exact ⟨rfl, rfl, rfl⟩
-  | deliverAnd sender idD =>
-    dsimp only [HComAndState.stepBackdoor]
-    cases s.andSlots sender idD <;> dsimp only <;> split_ifs <;> exact ⟨rfl, rfl, rfl⟩
-  | abortAnd sender idD =>
-    dsimp only [HComAndState.stepBackdoor]
-    cases s.andSlots sender idD <;> exact ⟨rfl, rfl, rfl⟩
-
-theorem agmw_localShare_congr {i : Fin 2} {iv : ℕ → Option Bool} {sh₁ sh₂ : ℕ → Bool}
-    {w : ℕ} {op : AuthGMWWireOp 2} (hd : ∀ u ∈ op.deps, sh₁ u = sh₂ u) :
-    agmwLocalShare i iv sh₁ w op = agmwLocalShare i iv sh₂ w op := by
-  cases op with
-  | input _ => rfl
-  | gate g =>
-    cases g with
-    | const _ | and _ _ => rfl
-    | not w₁ => simp [agmwLocalShare, hd w₁ (by simp [AuthGMWWireOp.deps])]
-    | xor w₁ w₂ =>
-      simp [agmwLocalShare, hd w₁ (by simp [AuthGMWWireOp.deps]),
-        hd w₂ (by simp [AuthGMWWireOp.deps])]
-
 /-! ### Both-corrupt exact simulation (`0 ∈ C ∧ 1 ∈ C`) -/
 
 private theorem agmw_mem_of_both {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C)
@@ -1077,48 +738,69 @@ theorem eval_exec_authGMW2_bothCorrupt (cap : ℕ → ℕ) (κ : ℕ) {C : Finse
       (exec (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) C Z κ z).eval := by
   have hall := agmw_mem_of_both h0 h1
   have hne : C ≠ ∅ := Finset.ne_empty_of_mem h0
+  have hS : ∀ q sS, agmwSimNet (cap κ) C q sS = pure sS := fun q sS => by
+    cases q <;> simp [agmwSimNet, hall]
   rw [exec_dummyAdversary, exec]
-  refine agmw_eval_run_eq_of_det_rel
+  refine Machine.eval_run_eq_of_kernel
     (corruptRouter C (authGMW2Protocol cap κ C))
     (execMachine (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) κ C)
-    ((fun _ => {}), HComMulState.init (6 * cap κ + 1) C)
-    (AGMWSimState.init (cap κ) C, { cap := cap κ })
-    (fun (sR : AGMWRealState) (sI : AGMWIdealState) => sR.2 = sI.1.hm ∧ sR.2.corrupt = C)
-    rfl rfl ⟨rfl, rfl⟩ ?_ (Z κ z)
-  intro q (sR : AGMWRealState) (sI : AGMWIdealState)
-  rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q | subQ <;> rcases sR with ⟨st, hm⟩ <;>
-    rcases sI with ⟨sS, sF⟩ <;> rintro ⟨hhm, hcor⟩
-  · refine ⟨none, (st, hm), (sS, sF), ?_, ?_, hhm, hcor⟩
-    · exact (closeEval_authGMW2Real_party cap κ C i x st hm).trans
-        (by simp only [hall i, ↓reduceIte]; rfl)
-    · exact (closeEval_authGMW2Ideal_party cap κ C i x sS sF).trans
-        (by simp only [hall i, ↓reduceIte]; rfl)
-  · exact ⟨.inl none, (st, hm), (sS, sF), closeEval_authGMW2Real_routedParty ..,
-      closeEval_authGMW2Ideal_routedParty .., hhm, hcor⟩
-  · have hR : agmwRealNetStep (cap κ) C q st hm = (st, hm) := by
-      cases q with
-      | finalizeWire _ _ =>
-        simp only [agmwRealNetStep, h0, h1, ↓reduceIte, Bool.and_self, Prod.mk.injEq, and_true]
-        funext i; simp [agmwSetReady, hall i]
-      | abort =>
-        simp only [agmwRealNetStep, Prod.mk.injEq, and_true]
-        funext i; simp [agmwSetAbort, hall i]
-      | _ => simp [agmwRealNetStep, hall]
-    have hS : agmwSimNet (cap κ) C q sS = pure sS := by
-      cases q <;> simp [agmwSimNet, hall]
-    refine ⟨.inr (.inl .ack), (st, hm), (sS, sF), ?_, ?_, hhm, hcor⟩
-    · exact (closeEval_authGMW2Real_net cap κ C q st hm).trans (by rw [hR]; rfl)
-    · exact (closeEval_authGMW2Ideal_net cap κ C q sS sF).trans
-        (by rw [hS, agmwSimRun_pure, PMF.pure_map]; rfl)
-  · dsimp only at hhm hcor
-    subst hhm
-    let res := routedPure C HComMulState.stepInput agmwSimStepBackdoor subQ sS.hm
-    have hcor' : res.2.corrupt = C := by
+    (fun sI : AGMWIdealState => sI.1.hm.corrupt = C)
+    (fun sI : AGMWIdealState => PMF.pure ((fun _ => {}), sI.1.hm))
+    ?_ ?_ ?_ ?_ (Z κ z)
+  · intro q ⟨(sS : AGMWSimState), (sF : AuthGMWState 2)⟩ hcor
+    erw [PMF.pure_bind]
+    rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q | subQ
+    · erw [closeEval_authGMW2Real_party, closeEval_authGMW2Ideal_party]
+      simp only [hall i, ↓reduceIte]
+      erw [PMF.pure_bind, PMF.pure_map]
+      rfl
+    · erw [closeEval_authGMW2Real_routedParty, closeEval_authGMW2Ideal_routedParty,
+        PMF.pure_bind, PMF.pure_map]
+      rfl
+    · have hR : agmwRealNetStep (cap κ) C q (fun _ => {}) sS.hm = ((fun _ => {}), sS.hm) := by
+        cases q with
+        | finalizeWire _ _ =>
+          simp only [agmwRealNetStep, h0, h1, ↓reduceIte, Bool.and_self, Prod.mk.injEq, and_true]
+          funext i; simp [agmwSetReady, hall i]
+        | abort =>
+          simp only [agmwRealNetStep, Prod.mk.injEq, and_true]
+          funext i; simp [agmwSetAbort, hall i]
+        | _ => simp [agmwRealNetStep, hall]
+      erw [closeEval_authGMW2Real_net, closeEval_authGMW2Ideal_net, hR, hS, agmwSimRun_pure,
+        PMF.pure_map, PMF.pure_bind, PMF.pure_map]
+      rfl
+    · have hcor' : sS.hm.corrupt ≠ ∅ := hcor ▸ hne
+      erw [closeEval_authGMW2Real_subNet_of_ne_empty cap κ C subQ _ sS.hm hcor',
+        closeEval_authGMW2Ideal_subNet, PMF.pure_bind, PMF.pure_map]
+      rfl
+  · intro q ⟨(sS : AGMWSimState), (sF : AuthGMWState 2)⟩ hcor y hy
+    rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q | subQ
+    · erw [closeEval_authGMW2Ideal_party] at hy
+      simp only [hall i, ↓reduceIte] at hy
+      erw [PMF.support_pure, Set.mem_singleton_iff] at hy
+      subst hy; exact hcor
+    · erw [closeEval_authGMW2Ideal_routedParty] at hy
+      erw [PMF.support_pure, Set.mem_singleton_iff] at hy
+      subst hy; exact hcor
+    · erw [closeEval_authGMW2Ideal_net, hS, agmwSimRun_pure, PMF.pure_map, PMF.support_pure,
+        Set.mem_singleton_iff] at hy
+      subst hy; exact hcor
+    · erw [closeEval_authGMW2Ideal_subNet, PMF.support_pure, Set.mem_singleton_iff] at hy
+      subst hy
       rcases subQ with ⟨i, x⟩ | bq
-      · simp only [res, routedPure_inl, hall i, ↓reduceIte, agmw_stepInput_corrupt, hcor]
-      · simp only [res, routedPure_inr, agmw_simStepBackdoor_corrupt, hcor]
-    refine ⟨.inr (.inr res.1), (st, res.2), ({ sS with hm := res.2 }, sF), ?_,
-      closeEval_authGMW2Ideal_subNet .., rfl, hcor'⟩
-    exact closeEval_authGMW2Real_subNet_of_ne_empty cap κ C subQ st sS.hm (hcor ▸ hne)
+      · simp only [routedPure_inl, hall i, ↓reduceIte, agmw_stepInput_corrupt]; exact hcor
+      · simp only [routedPure_inr, agmw_simStepBackdoor_corrupt]; exact hcor
+  · simp only [execMachine, authGMW2Protocol, compose, hybridWrap, authGMW2Hybrid, fHComMul,
+      IdealFunctionality.toProtocol, authGMW2MulCap, authGMW2Sim, fAuthGMW, corruptRouter,
+      liftAdversary, Machine.liftRight, Machine.comp, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.pure_bind]
+    rfl
+  · rintro ⟨(sS : AGMWSimState), (sF : AuthGMWState 2)⟩ hs
+    simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, authGMW2Sim, fAuthGMW,
+      IdealFunctionality.toProtocol, corruptRouter, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.pure_bind] at hs
+    erw [PMF.support_pure, Set.mem_singleton_iff] at hs
+    cases hs
+    rfl
 
 end Cslib.Crypto.Protocols.UC
