@@ -107,7 +107,7 @@ namespace FunctionFamily
 
 /-- Concrete resource-indexed random-to-random bound against `TwoStage` adversaries with saved
 state `σ` encoded by `encσ`. -/
-@[expose] def RandomToRandomWithin {Index σ Resource : Type}
+abbrev RandomToRandomWithin {Index σ Resource : Type}
     (F : FunctionFamily Index) (outLen : ℕ → ℕ)
     (Within : ℕ → Resource → (ℕ → TwoStage Unit Index (List Bool) Bool σ) → Prop)
     (ε : ℕ → Resource → ℝ≥0) : Prop :=
@@ -123,7 +123,10 @@ theorem randomToRandom_of_controlWithin {Index : Type} (encIndex : Index ↪ Lis
     (F : FunctionFamily Index) (outLen : ℕ → ℕ) (δ : ℕ → ℝ≥0)
     (ε : ℕ → Encryption.StageControlProfile → ℝ≥0)
     (hconc : ∀ {σ : Type} (encσ : σ ↪ List Bool),
-      F.RandomToRandomWithin outLen (WithinTwoStageControl encUnit encIndex encBits encBool encσ)
+      Game.IndistinguishableWithin
+        (fun adversary n => ProbComp.eval (F.randomToRandomRealGame outLen adversary n))
+        (fun adversary n => ProbComp.eval (randomToRandomIdealGame outLen adversary n))
+        (WithinTwoStageControl encUnit encIndex encBits encBool encσ)
         fun n B => δ n + ε n B)
     (hneg : ∀ B : Encryption.StageControlProfile,
       PolynomiallyBounded B.choose.profile → PolynomiallyBounded B.guess.profile →
@@ -138,7 +141,7 @@ end FunctionFamily
 namespace ProgrammablePRF
 
 /-- Concrete resource-indexed pseudorandomness for a programmable PRF `P`. -/
-@[expose] def PseudorandomWithin {MasterKey ProgKey Resource : Type}
+abbrev PseudorandomWithin {MasterKey ProgKey Resource : Type}
     (P : ProgrammablePRF MasterKey ProgKey)
     (Within : ℕ → Resource → OracleDistinguisher → Prop)
     (ε : ℕ → Resource → ℝ≥0) : Prop :=
@@ -152,7 +155,10 @@ security when the error bound is negligible for all polynomially bounded time an
 schedules. -/
 theorem pseudorandom_of_timeAndQueryBounded {MasterKey ProgKey : Type}
     (P : ProgrammablePRF MasterKey ProgKey) (ε : ℕ → ℕ × ℕ → ℝ≥0)
-    (hconc : P.PseudorandomWithin (Game.WithinTimeAndQueries encBool) ε)
+    (hconc : Game.IndistinguishableWithin
+      (fun adversary n => ProbComp.eval (P.prfRealGame adversary n))
+      (fun adversary n => ProbComp.eval (prfIdealGameOn P.valid P.outLen adversary n))
+      (Game.WithinTimeAndQueries encBool) ε)
     (hneg : ∀ T Q : ℕ → ℕ, PolynomiallyBounded T → PolynomiallyBounded Q →
       Negligible fun n => ε n (T n, Q n)) :
     P.Pseudorandom :=
@@ -160,7 +166,7 @@ theorem pseudorandom_of_timeAndQueryBounded {MasterKey ProgKey : Type}
 
 /-- Concrete resource-indexed functional programming privacy for a fixed simulator `sim` and fixed
 state type `σ`. -/
-@[expose] def FunctionalProgPrivateWithWithin {MasterKey ProgKey Index σ Resource : Type}
+abbrev FunctionalProgPrivateWithWithin {MasterKey ProgKey Index σ Resource : Type}
     (P : ProgrammablePRF MasterKey ProgKey) (F : FunctionFamily Index)
     (sim : ℕ → ProbComp ProgKey)
     (Within : ℕ → Resource → (ℕ → TwoStage Unit (List Bool × Index) (Option ProgKey) Bool σ) →
@@ -178,7 +184,9 @@ theorem functionalProgPrivateWith_of_controlWithin {MasterKey ProgKey Index : Ty
     (encIndex : Index ↪ List Bool) (F : FunctionFamily Index) (sim : ℕ → ProbComp ProgKey)
     (δ : ℕ → ℝ≥0) (ε : ℕ → Encryption.StageControlProfile → ℝ≥0)
     (hconc : ∀ {σ : Type} (encσ : σ ↪ List Bool),
-      P.FunctionalProgPrivateWithWithin F sim
+      Game.IndistinguishableWithin
+        (fun adversary n => ProbComp.eval (P.progPrivRealGame F adversary n))
+        (fun adversary n => ProbComp.eval (P.progPrivIdealGame sim adversary n))
         (WithinTwoStageControl encUnit (encProd encBits encIndex) (encOption encProgKey) encBool
           encσ)
         fun n B => δ n + ε n B)
@@ -198,7 +206,9 @@ theorem functionalProgPrivate_of_controlWithin {MasterKey ProgKey Index : Type}
     (hsim : IsPPTOn encUnary encProgKey sim) (δ : ℕ → ℝ≥0)
     (ε : ℕ → Encryption.StageControlProfile → ℝ≥0)
     (hconc : ∀ {σ : Type} (encσ : σ ↪ List Bool),
-      P.FunctionalProgPrivateWithWithin F sim
+      Game.IndistinguishableWithin
+        (fun adversary n => ProbComp.eval (P.progPrivRealGame F adversary n))
+        (fun adversary n => ProbComp.eval (P.progPrivIdealGame sim adversary n))
         (WithinTwoStageControl encUnit (encProd encBits encIndex) (encOption encProgKey) encBool
           encσ)
         fun n B => δ n + ε n B)
@@ -215,7 +225,9 @@ theorem xorFunctionalProgPrivate_of_controlWithin {MasterKey ProgKey : Type}
     (sim : ℕ → ProbComp ProgKey) (hsim : IsPPTOn encUnary encProgKey sim)
     (δ : ℕ → ℝ≥0) (ε : ℕ → Encryption.StageControlProfile → ℝ≥0)
     (hconc : ∀ {σ : Type} (encσ : σ ↪ List Bool),
-      P.FunctionalProgPrivateWithWithin (xorFamily P.outLen) sim
+      Game.IndistinguishableWithin
+        (fun adversary n => ProbComp.eval (P.progPrivRealGame (xorFamily P.outLen) adversary n))
+        (fun adversary n => ProbComp.eval (P.progPrivIdealGame sim adversary n))
         (WithinTwoStageControl encUnit (encProd encBits encBits) (encOption encProgKey) encBool
           encσ)
         fun n B => δ n + ε n B)
@@ -629,40 +641,20 @@ private theorem card_good_emptyBins_ge (binBits ballBits : ℕ) (occupied : Fins
     2 ^ binBits - 1 - 2 ^ ballBits ≤
       (Finset.univ.filter fun t : Fin (2 ^ binBits) =>
         t.val ≠ specialBin binBits ∧ t.val ∉ occupied).card := by
-  let bad : Finset (Fin (2 ^ binBits)) :=
-    Finset.univ.filter fun t => t.val = specialBin binBits ∨ t.val ∈ occupied
-  have hsub : Finset.univ \ bad ⊆
-      Finset.univ.filter fun t : Fin (2 ^ binBits) =>
-        t.val ≠ specialBin binBits ∧ t.val ∉ occupied := fun t ht => by
-    simp only [Finset.mem_sdiff, Finset.mem_univ, Finset.mem_filter, true_and, not_or, bad] at ht ⊢
-    exact ht
-  have hbad1 : (Finset.univ.filter fun t : Fin (2 ^ binBits) =>
-      t.val = specialBin binBits).card ≤ 1 :=
-    Finset.card_le_one.mpr fun _ ha _ hb => Fin.ext
-      ((Finset.mem_filter.mp ha).2.trans (Finset.mem_filter.mp hb).2.symm)
-  have hbad2 : (Finset.univ.filter fun t : Fin (2 ^ binBits) =>
-      t.val ∈ occupied).card ≤ occupied.card :=
-    Finset.card_le_card_of_injOn Fin.val (fun _ ht => (Finset.mem_filter.mp ht).2)
-      fun _ _ _ _ h => Fin.ext h
-  have hbad_le : bad.card ≤ 1 + 2 ^ ballBits := by
-    have hunion : bad ⊆
-        (Finset.univ.filter fun t : Fin (2 ^ binBits) => t.val = specialBin binBits) ∪
-          (Finset.univ.filter fun t : Fin (2 ^ binBits) => t.val ∈ occupied) := fun t ht => by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union, bad] at ht ⊢
-      exact ht
-    calc bad.card ≤ _ := Finset.card_le_card hunion
-      _ ≤ _ := Finset.card_union_le _ _
-      _ ≤ 1 + occupied.card := add_le_add hbad1 hbad2
-      _ ≤ 1 + 2 ^ ballBits := Nat.add_le_add_left hocc 1
-  calc 2 ^ binBits - 1 - 2 ^ ballBits
-      = (Finset.univ : Finset (Fin (2 ^ binBits))).card - (1 + 2 ^ ballBits) := by
-          rw [Finset.card_fin]; omega
-    _ ≤ (Finset.univ : Finset (Fin (2 ^ binBits))).card - bad.card :=
-          Nat.sub_le_sub_left hbad_le _
-    _ ≤ (Finset.univ \ bad).card := by
-          have := Finset.card_sdiff_add_card_eq_card (Finset.subset_univ bad)
-          omega
-    _ ≤ _ := Finset.card_le_card hsub
+  let s1 := Finset.univ.filter fun t : Fin (2 ^ binBits) => t.val = specialBin binBits
+  let s2 := Finset.univ.filter fun t : Fin (2 ^ binBits) => t.val ∈ occupied
+  have hs1 : s1.card ≤ 1 := Finset.card_le_one.mpr fun _ a _ b =>
+    Fin.ext ((Finset.mem_filter.mp a).2.trans (Finset.mem_filter.mp b).2.symm)
+  have hs2 : s2.card ≤ occupied.card := Finset.card_le_card_of_injOn Fin.val
+    (fun _ ht => (Finset.mem_filter.mp ht).2) fun _ _ _ _ h => Fin.ext h
+  have hcov : 2 ^ binBits ≤
+      (Finset.univ.filter fun t : Fin (2 ^ binBits) =>
+        t.val ≠ specialBin binBits ∧ t.val ∉ occupied).card + (s1.card + s2.card) :=
+    (Finset.card_fin (2 ^ binBits)).symm.le.trans <| (Finset.card_le_card fun t _ => by
+      simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and, s1, s2]
+      tauto).trans ((Finset.card_union_le _ _).trans
+        (Nat.add_le_add_left (Finset.card_union_le s1 s2) _))
+  omega
 
 private theorem emptyBin_inner_ge
     (generator : List Bool → List Bool) (binBits ballBits : ℕ → ℕ)
@@ -676,56 +668,43 @@ private theorem emptyBin_inner_ge
             fun sk => PMF.pure sk.isNone
         else PMF.pure false) true := by
   rw [uniformList_eq_map_binaryWord, PMF.bind_map, PMF.bind_apply, tsum_fintype]
-  let occupied : Finset ℕ :=
-    ((allWords (ballBits n)).map fun ball =>
-      shiftBin (binBits n) (leafBin (binBits n) (eval generator msk.puncturable (padTo n ball)))
-        msk.offset).toFinset
+  let occ : Finset ℕ := ((allWords (ballBits n)).map fun b =>
+    shiftBin (binBits n) (leafBin (binBits n) (eval generator msk.puncturable (padTo n b)))
+      msk.offset).toFinset
   let good : Finset (Fin (2 ^ binBits n)) :=
-    Finset.univ.filter fun t => t.val ≠ specialBin (binBits n) ∧ t.val ∉ occupied
-  have hgood_card := card_good_emptyBins_ge (binBits n) (ballBits n) occupied
+    Finset.univ.filter fun t => t.val ≠ specialBin (binBits n) ∧ t.val ∉ occ
+  have hgood := card_good_emptyBins_ge (binBits n) (ballBits n) occ
     ((List.toFinset_card_le _).trans (by simp [allWords]))
-  have hterm (t : Fin (2 ^ binBits n)) (ht : t ∈ good) :
-      PMF.uniformOfFintype (Fin (2 ^ binBits n)) t *
-        ((if ((BitString.binaryWord (binBits n) t).length == binBits n &&
-            BitString.binaryWord (binBits n) t != List.replicate (binBits n) true) = true then
-          (ProbComp.eval (smallDomainProg generator binBits ballBits n msk
-            (BitString.binaryWord (binBits n) t)
-            (BitString.listXor 1 [smallDomainEval generator binBits ballBits n msk
-              (BitString.binaryWord (binBits n) t), [true]]))).bind fun sk => PMF.pure sk.isNone
-        else PMF.pure false) true) =
-      ((2 ^ binBits n : ℕ) : ℝ≥0∞)⁻¹ := by
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, good] at ht
-    have hne_rep : BitString.binaryWord (binBits n) t ≠ List.replicate (binBits n) true := by
-      intro hrep
-      have hval := congrArg BitString.binaryValue hrep
-      rw [BitString.binaryValue_binaryWord] at hval
-      have hspec := BitString.binaryValue_replicate_true (binBits n)
-      exact ht.1 (by unfold specialBin; omega)
-    have hvalid : ((BitString.binaryWord (binBits n) t).length == binBits n &&
-        BitString.binaryWord (binBits n) t != List.replicate (binBits n) true) = true := by
-      simp [BitString.length_binaryWord t.isLt, hne_rep]
-    have hxor_ne :
-        BitString.listXor 1 [smallDomainEval generator binBits ballBits n msk
-          (BitString.binaryWord (binBits n) t), [true]] ≠
-        smallDomainEval generator binBits ballBits n msk (BitString.binaryWord (binBits n) t) := by
-      simp [smallDomainEval, BitString.listXor]
-    have hempty : ballsInBin generator binBits ballBits n msk.puncturable msk.offset
-        (BitString.binaryValue (BitString.binaryWord (binBits n) t)) = [] := by
-      rw [BitString.binaryValue_binaryWord, List.eq_nil_iff_forall_not_mem]
-      rintro ball hball
-      simp only [ballsInBin, List.mem_filter, decide_eq_true_eq] at hball
-      exact ht.2 (List.mem_toFinset.mpr (List.mem_map.mpr ⟨ball, hball.1, hball.2⟩))
-    simp only [hvalid, ↓reduceIte, smallDomainProg, hxor_ne, punctureInBin, hempty,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, Option.map_none, Option.isNone_none,
-      PMF.pure_apply, mul_one, PMF.uniformOfFintype_apply, Fintype.card_fin]
   calc (((2 ^ binBits n - 1 - 2 ^ ballBits n : ℕ) : ℝ≥0) / 2 ^ binBits n : ℝ≥0∞)
-      = (2 ^ binBits n - 1 - 2 ^ ballBits n : ℕ) * (((2 ^ binBits n : ℕ) : ℝ≥0∞)⁻¹) := by
-          simp only [ENNReal.coe_natCast, div_eq_mul_inv]; norm_cast
-    _ ≤ (good.card : ℝ≥0∞) * (((2 ^ binBits n : ℕ) : ℝ≥0∞)⁻¹) := by gcongr
-    _ = ∑ t ∈ good, PMF.uniformOfFintype (Fin (2 ^ binBits n)) t * _ := by
-          rw [← nsmul_eq_mul, ← Finset.sum_const]
-          exact Finset.sum_congr rfl fun t ht => (hterm t ht).symm
-    _ ≤ _ := Finset.sum_le_univ_sum_of_nonneg fun _ => by simp
+      = (2 ^ binBits n - 1 - 2 ^ ballBits n : ℕ) * ((2 ^ binBits n : ℕ) : ℝ≥0∞)⁻¹ := by
+          simp only [ENNReal.coe_natCast, div_eq_mul_inv, Nat.cast_pow, Nat.cast_ofNat]
+    _ ≤ good.card * ((2 ^ binBits n : ℕ) : ℝ≥0∞)⁻¹ := by gcongr
+    _ = ∑ _ ∈ good, ((2 ^ binBits n : ℕ) : ℝ≥0∞)⁻¹ := by rw [← nsmul_eq_mul, Finset.sum_const]
+    _ ≤ _ := by
+      refine (Finset.sum_le_sum fun t ht => ?_).trans
+        (Finset.sum_le_univ_sum_of_nonneg fun _ => by simp)
+      dsimp only [Function.comp_apply]
+      set w := BitString.binaryWord (binBits n) t
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, good] at ht
+      have hne : w ≠ List.replicate (binBits n) true := fun h => ht.1 <| by
+        have hv := congrArg BitString.binaryValue h
+        rw [BitString.binaryValue_binaryWord] at hv
+        have hspec := BitString.binaryValue_replicate_true (binBits n)
+        unfold specialBin
+        omega
+      have hv : (w.length == binBits n && w != List.replicate (binBits n) true) = true := by
+        simp [w, BitString.length_binaryWord t.isLt, hne]
+      have hxor : BitString.listXor 1 [smallDomainEval generator binBits ballBits n msk w,
+          [true]] ≠ smallDomainEval generator binBits ballBits n msk w := by
+        simp [smallDomainEval, BitString.listXor]
+      have hempty : ballsInBin generator binBits ballBits n msk.puncturable msk.offset
+          (BitString.binaryValue w) = [] := by
+        rw [BitString.binaryValue_binaryWord, List.eq_nil_iff_forall_not_mem]
+        refine fun b hb => ht.2 (List.mem_toFinset.mpr (List.mem_map.mpr ⟨b, ?_⟩))
+        simpa only [ballsInBin, List.mem_filter, decide_eq_true_eq] using hb
+      simp only [hv, ↓reduceIte, smallDomainProg, hxor, punctureInBin, hempty, ProbComp.eval_bind,
+        ProbComp.eval_pure, PMF.pure_bind, Option.map_none, Option.isNone_none, PMF.pure_apply,
+        mul_one, PMF.uniformOfFintype_apply, Fintype.card_fin, le_refl]
 
 /-- Exact pigeonhole lower bound for `smallDomainEmptyBinAdv`: at any `n`, the real privacy game
 outputs `true` with probability at least `((2 ^ binBits n - 1 - 2 ^ ballBits n : ℕ) : ℝ≥0) /
@@ -740,43 +719,32 @@ theorem advantage_smallDomainEmptyBinAdv_ge
           (smallDomainEmptyBinAdv binBits) n))
         (ProbComp.eval ((smallDomainPRF generator binBits ballBits).progPrivIdealGame sim
           (smallDomainEmptyBinAdv binBits) n)) := by
+  let P := smallDomainPRF generator binBits ballBits
   rw [eval_progPrivIdealGame_smallDomainEmptyBinAdv, Game.advantage_pure_false,
     ← NNReal.coe_le_coe, Game.coe_succProbability]
   simp only [ProgrammablePRF.progPrivRealGame, smallDomainEmptyBinAdv, xorFamily,
     ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, PMF.bind_bind, PMF.pure_bind]
-  have hinner (a : List Bool) :
-      ProbComp.eval (if (smallDomainPRF generator binBits ballBits).valid n a = true then do
-        let msk ← (smallDomainPRF generator binBits ballBits).gen n
-        let v ← pure (BitString.listXor ((smallDomainPRF generator binBits ballBits).outLen n)
-          [(smallDomainPRF generator binBits ballBits).eval n msk a, [true]])
-        let sk ← (smallDomainPRF generator binBits ballBits).prog n msk a v
-        pure sk.isNone
-      else pure false) =
-      (ProbComp.eval ((smallDomainPRF generator binBits ballBits).gen n)).bind fun msk =>
+  refine (ENNReal.toNNReal_le_toNNReal ENNReal.coe_ne_top (PMF.apply_ne_top _ _)).2 ?_
+  suffices h : ((((2 ^ binBits n - 1 - 2 ^ ballBits n : ℕ) : ℝ≥0) / 2 ^ binBits n : ℝ≥0) :
+      ℝ≥0∞) ≤
+      ((ProbComp.eval (P.gen n)).bind fun msk => (BitString.uniformList (binBits n)).bind fun a =>
         if (a.length == binBits n && a != List.replicate (binBits n) true) = true then
           (ProbComp.eval (smallDomainProg generator binBits ballBits n msk a
             (BitString.listXor 1 [smallDomainEval generator binBits ballBits n msk a,
               [true]]))).bind fun sk => PMF.pure sk.isNone
-        else PMF.pure false := by
-    by_cases hv : (a.length == binBits n && a != List.replicate (binBits n) true) = true
-    · simp only [smallDomainPRF, hv, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.pure_bind]
-    · simp only [smallDomainPRF, hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
-        PMF.bind_const]
-  rw [(congrArg (BitString.uniformList (binBits n)).bind (funext hinner)).trans
-    (PMF.bind_comm _ _ _)]
-  refine (ENNReal.toNNReal_le_toNNReal ENNReal.coe_ne_top (PMF.apply_ne_top _ _)).2 ?_
-  rw [PMF.bind_apply, ENNReal.coe_div (by positivity)]
-  calc (((2 ^ binBits n - 1 - 2 ^ ballBits n : ℕ) : ℝ≥0) : ℝ≥0∞) /
-        ((2 ^ binBits n : ℝ≥0) : ℝ≥0∞)
-      = ∑' msk : SmallDomainKey,
-          ProbComp.eval ((smallDomainPRF generator binBits ballBits).gen n) msk *
-            ((((2 ^ binBits n - 1 - 2 ^ ballBits n : ℕ) : ℝ≥0) : ℝ≥0∞) /
-              ((2 ^ binBits n : ℝ≥0) : ℝ≥0∞)) := by
-          rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-    _ ≤ _ := tsum_le_tsum fun msk => mul_le_mul_of_nonneg_left
-          (by simpa [ENNReal.coe_natCast] using emptyBin_inner_ge generator binBits ballBits n msk)
-          zero_le
+        else PMF.pure false) true by
+    refine h.trans_eq (DFunLike.congr_fun ((PMF.bind_comm _ _ _).trans
+      (congrArg (BitString.uniformList (binBits n)).bind (funext fun a => by
+        by_cases hv : (a.length == binBits n && a != List.replicate (binBits n) true) = true
+        · simp only [P, smallDomainPRF, hv, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
+            PMF.pure_bind]
+        · simp only [P, smallDomainPRF, hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
+            PMF.bind_const]))) true)
+  rw [PMF.bind_apply]
+  refine le_trans ?_ (tsum_le_tsum fun msk => mul_le_mul_of_nonneg_left
+    (emptyBin_inner_ge generator binBits ballBits n msk) zero_le)
+  rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, ENNReal.coe_div (by positivity)]
+  norm_cast
 
 private theorem half_le_emptyBin_ratio {binBits ballBits : ℕ} (hle : ballBits + 2 ≤ binBits) :
     (2⁻¹ : ℝ≥0) ≤ ((2 ^ binBits - 1 - 2 ^ ballBits : ℕ) : ℝ≥0) / 2 ^ binBits := by
