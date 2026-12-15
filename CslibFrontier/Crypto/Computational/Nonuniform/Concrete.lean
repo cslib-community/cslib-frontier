@@ -38,8 +38,9 @@ separation/sharpness witnesses:
 * **Random-to-random reductions (`NonuniformRandomToRandomWithin`,
   `NonuniformRandomToRandomTypedWithin`):** concrete finite-control transfers from per-member
   advised random-to-random security to two-stage `TwoStageControlWithin` distinguishers
-  (`twoStage_randomToRandom_word_succWithin`, `twoStage_randomToRandom_typed_succWithin`), and full
-  asymptotic recovery of `FunctionFamily.NonuniformRandomToRandom.randomToRandom`.
+  (`twoStage_randomToRandom_word_indistinguishableWithin`,
+  `twoStage_randomToRandom_typed_indistinguishableWithin`), and full asymptotic recovery of
+  `FunctionFamily.NonuniformRandomToRandom.randomToRandom`.
 * **Auxiliary-input GMW (`AdvicePRGWithin`):** finite-control transfer from concrete nonuniform PRG
   bounds to `AdvicePRGWithin` (`advicePRGWithin_encBits_of_nonuniformPRGWithin`,
   `advicePRGWithin_of_nonuniformPRGWithWithin`) and recovery of `GMW.AdvicePRG` and
@@ -76,7 +77,7 @@ separation/sharpness witnesses:
 * `Cslib.Crypto.nonuniformlyIndistinguishable_of_within`,
   `Cslib.Crypto.nonuniformOneWay_of_controlWithin`,
   `Cslib.Crypto.nonuniformPRG_of_controlWithin`: concrete-to-asymptotic recovery.
-* `Cslib.Crypto.FunctionFamily.twoStage_randomToRandom_word_succWithin`,
+* `Cslib.Crypto.FunctionFamily.twoStage_randomToRandom_word_indistinguishableWithin`,
   `Cslib.Crypto.FunctionFamily.randomToRandom_of_nonuniformWithin`: concrete `RandomToRandom`
   transfers and asymptotic recovery.
 * `Cslib.Crypto.advicePRGWithin_encBits_of_nonuniformPRGWithin`,
@@ -137,15 +138,6 @@ theorem not_withinAdviceControlWith_zero_states {γ β : Type} {encAdvice : γ �
     {program : (ℕ × γ) × List Bool → ProbComp β} :
     ¬ WithinAdviceControlWith encAdvice output n ⟨tapes, 0, profile⟩ program :=
   not_computesInControlTimeOn_zero_states
-
-/-- Every uniform strict-PPT program on `encAdvisedInputWith encAdvice` admits a fixed
-`ControlProfile` with polynomially bounded step profile. -/
-theorem exists_withinAdviceControlWith_of_isPPTOn {γ β : Type} {encAdvice : γ ↪ List Bool}
-    {output : β ↪ List Bool} {program : (ℕ × γ) × List Bool → ProbComp β}
-    (h : IsPPTOn (encAdvisedInputWith encAdvice) output program) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n, WithinAdviceControlWith encAdvice output n B program :=
-  exists_withinControlProfile_of_isPPTOn h
 
 /-- Every uniform strict-PPT word-advice program admits a fixed `ControlProfile` with
 polynomially bounded step profile. -/
@@ -478,8 +470,18 @@ theorem nonuniformlyIndistinguishableWithin_map_param {X Y : ℕ → PMF (List B
       (hmap htest)
 
 /-- Concrete fixed-advice one-way inversion bound against `WithinAdviceControl encBits`, matching
-[Goldreich1998Fragments], Definition 2.2.1, p. 29, and Definition 2.2.6, p. 36, with explicit
-success bounds `ε n B` against finite-control advised inverters. -/
+[Goldreich1998Fragments], Definition 2.2.1, p. 29, and Definition 2.2.6, p. 36, with the following
+material deviations:
+1. It fixes a single advice family `advice` (not a notion of the source on its own; empty advice
+   recovers `OneWay` / Definition 2.2.1, while quantifying over all polynomially bounded families
+   recovers Definition 2.2.6; an advice family longer than every polynomial extends the inverter's
+   clock beyond the source's polynomial bounds).
+2. It uses uniform finite-control advised Turing machines (`WithinAdviceControl encBits`) in place
+   of polynomial-size circuit families (or uniform PPT algorithms at empty advice).
+3. It accepts an arbitrary caller-supplied error surface `ε n B`, matching the asymptotic notion
+   only when `ε` is negligible for all polynomially bounded `ControlProfile`s
+   (`inversionHardWithAdvice_of_controlWithin`, `oneWay_of_inversionHardWithAdviceWithin_nil`);
+   under a cited headline, review checks the advice family and error schedule supplied. -/
 @[expose] def InversionHardWithAdviceWithin (f : List Bool → List Bool) (advice : ℕ → List Bool)
     (ε : ℕ → ControlProfile → ℝ≥0) : Prop :=
   Game.SuccWithin
@@ -489,7 +491,13 @@ success bounds `ε n B` against finite-control advised inverters. -/
 
 /-- Concrete bounded-advice one-wayness ([Goldreich1998Fragments], Definition 2.2.6, p. 36):
 deterministic polynomial-time evaluation plus finite-control inversion hardness across all advice
-lengths `aLen` and profiles `B`. -/
+lengths `aLen` and profiles `B`. Material deviations from Definition 2.2.6:
+1. Uniform finite-control advised Turing machines (`WithinAdviceControl encBits`) reading advice
+   words of length at most `aLen` replace families of polynomial-size circuits (recovering
+   `NonuniformOneWay` via `nonuniformOneWay_of_controlWithin`).
+2. The error surface `ε n aLen B` is caller-supplied and arbitrary, matching Definition 2.2.6 only
+   when `ε n (aLen n) B` is negligible for all polynomially bounded `aLen` and `B.profile`; under a
+   cited headline, review checks the error schedule `ε` supplied. -/
 @[expose] def NonuniformOneWayWithin (f : List Bool → List Bool)
     (ε : ℕ → ℕ → ControlProfile → ℝ≥0) : Prop :=
   ComputableInPolyTime f encBits encBits ∧
@@ -539,7 +547,14 @@ theorem nonuniformOneWay_of_controlWithin {f : List Bool → List Bool}
     h.2 n (advice n).length B (advice n) le_rfl adversary (hctrl n)
 
 /-- Concrete nonuniform pseudorandom generator security against finite-control advised tests
-([Goldreich1998Fragments], Definition 3.3.2, p. 85, and Chapter 3, Exercise 8, p. 121). -/
+([Goldreich1998Fragments], Definition 3.3.2, p. 85, and Chapter 3, Exercise 8, p. 121). Material
+deviations from the source:
+1. Uniform finite-control advised Turing machines (`WithinAdviceControl encBits`) reading advice
+   words of length at most `aLen` replace polynomial-size circuit tests (recovering `NonuniformPRG`
+   via `nonuniformPRG_of_controlWithin`).
+2. The distinguishing bound `ε n aLen B` is caller-supplied and arbitrary, matching Definition 3.3.2
+   only when `ε n (aLen n) B` is negligible for all polynomially bounded `aLen` and `B.profile`;
+   under a cited headline, review checks the error schedule `ε` supplied. -/
 @[expose] def NonuniformPRGWithin (generator : List Bool → List Bool) (length : ℕ → ℕ)
     (ε : ℕ → ℕ → ControlProfile → ℝ≥0) : Prop :=
   ComputableInPolyTime generator encBits encBits ∧
@@ -565,7 +580,19 @@ variable {Index : Type}
 
 /-- Concrete per-member random-to-random security ([GhoshalZhouShiPeng2025], Definition 4.1, printed
 p. 11 (PDF p. 14), with Definition 3.1, printed pp. 8–9 (PDF pp. 11–12)) against finite-control
-tests reading typed advice `adv : σ` under `encσ : σ ↪ List Bool`. -/
+tests reading typed advice `adv : σ` under `encσ : σ ↪ List Bool`. Material deviations:
+1. Uniform finite-control advised Turing machines (`WithinAdviceControlWith encσ encBool`) reading
+   typed advice `(encσ adv).length ≤ advLen` and index bound `(encIndex idx).length ≤ idxLen`
+   replace non-uniform PPT distinguishers, with the test's step budget clocking the entire input
+   including `n`, advice, and sample (inherited from `NonuniformRandomToRandom`, stronger than
+   `poly(n)` on superpolynomial samples).
+2. Both `δ : ℕ → ℝ≥0` and `err : ℕ → ℕ → ℕ → ControlProfile → ℝ≥0` are arbitrary caller-supplied
+   functions checked against the absolute two-world advantage at every `n` (where Definition 4.1
+   uses `δ ∈ [0, 1)` and Definition 3.1 bounds the one-sided difference); under a cited headline,
+   review checks `δ` and `err`.
+3. Inherited from `FunctionFamily.NonuniformRandomToRandom`: members may be randomized, need not
+   preserve `outLen` (`FunctionFamily.PreservesLength` is separate), and `F` need not be efficient
+   (`FunctionFamily.IsPPT` is separate). -/
 @[expose] def NonuniformRandomToRandomTypedWithin (encIndex : Index ↪ List Bool)
     (F : FunctionFamily Index) (outLen : ℕ → ℕ) (δ : ℕ → ℝ≥0) {σ : Type}
     (encσ : σ ↪ List Bool) (err : ℕ → ℕ → ℕ → ControlProfile → ℝ≥0) : Prop :=
@@ -583,7 +610,11 @@ tests reading typed advice `adv : σ` under `encσ : σ ↪ List Bool`. -/
 /-- Concrete per-member random-to-random security ([GhoshalZhouShiPeng2025], Definition 4.1, printed
 p. 11 (PDF p. 14), with Definition 3.1, printed pp. 8–9 (PDF pp. 11–12)) against finite-control
 tests reading word advice `adv` with `adv.length ≤ advLen` and index encodings with
-`(encIndex idx).length ≤ idxLen`. -/
+`(encIndex idx).length ≤ idxLen`. This is `NonuniformRandomToRandomTypedWithin` at `encσ = encBits`
+and carries the same deviations: finite-control word-advice Turing machines with whole-input clock
+instead of non-uniform PPT distinguishers, arbitrary caller-supplied `err` and `δ` against absolute
+advantage at every `n`, and possibly randomized non-length-preserving members without
+`FunctionFamily.IsPPT`. -/
 @[expose] def NonuniformRandomToRandomWithin (encIndex : Index ↪ List Bool)
     (F : FunctionFamily Index) (outLen : ℕ → ℕ) (δ : ℕ → ℝ≥0)
     (err : ℕ → ℕ → ℕ → ControlProfile → ℝ≥0) : Prop :=
@@ -595,17 +626,13 @@ after deterministic input preparation `(t₀, s₀, c₀, d₀)`. -/
     ControlProfile :=
   prepareControlProfile t₀ s₀ c₀ d₀ ⟨budget.tapes, budget.states, budget.eval⟩
 
-/-- Output-length bound on `encIndex i` and `encσ s` for every stage-1 pair `(i, s)` supported by a
-`StageControlWithin` first stage at budget `b : StageControlBudget`. -/
-@[expose] def twoStageChooseLenBound (b : StageControlBudget) : ℕ :=
-  b.steps
-
 /-- Concrete two-stage random-to-random error surface combining `δ n`, per-member advised error at
-budget `twoStageChooseLenBound` / `polyPrepControlProfile`, and the mixing slack `2⁻ⁿ`. -/
+stage-1 step bound `budget.choose.steps` and prepared stage-2 profile
+`polyPrepControlProfile t₀ s₀ c₀ d₀ budget.guess`, and the mixing slack `2⁻ⁿ`. -/
 @[expose] noncomputable def randomToRandomConcreteError (δ : ℕ → ℝ≥0)
     (err : ℕ → ℕ → ℕ → ControlProfile → ℝ≥0) (t₀ s₀ c₀ d₀ : ℕ) (n : ℕ)
     (budget : TwoStageControlBudget) : ℝ≥0 :=
-  δ n + err n (twoStageChooseLenBound budget.choose) (twoStageChooseLenBound budget.choose)
+  δ n + err n budget.choose.steps budget.choose.steps
     (polyPrepControlProfile t₀ s₀ c₀ d₀ budget.guess) + ((2 : ℝ≥0) ^ n)⁻¹
 
 private theorem twoStage_choose_support_lengths {σ : Type} {encIndex : Index ↪ List Bool}
@@ -614,12 +641,10 @@ private theorem twoStage_choose_support_lengths {σ : Type} {encIndex : Index �
     (hc₁ : StageControlWithin encUnit (encProd encIndex encσ) (fun _ _ => True) n b
       (fun k i => (A k).choose i))
     {p : Index × σ} (hp : p ∈ (ProbComp.eval ((A n).choose ())).support) :
-    (encIndex p.1).length ≤ twoStageChooseLenBound b ∧
-      (encσ p.2).length ≤ twoStageChooseLenBound b := by
+    (encIndex p.1).length ≤ b.steps ∧ (encσ p.2).length ≤ b.steps := by
   obtain ⟨T₀, hT₀, hctrl⟩ := hc₁
   have hle := (hctrl.length_le (n, ()) hp).trans (hT₀ () trivial)
   have hpair := length_encProd encIndex encσ p
-  dsimp only [twoStageChooseLenBound]
   omega
 
 /-- Fixed finite-control overhead for re-associating a stage-2 typed-advice guess procedure from
@@ -646,7 +671,7 @@ theorem exists_twoStage_guess_prepOverhead {σ : Type} (encσ : σ ↪ List Bool
 
 /-- Concrete finite-control reduction from `TwoStageControlWithin` (arbitrary typed state `σ`) to
 typed-advice `NonuniformRandomToRandomTypedWithin`. -/
-theorem twoStage_randomToRandom_typed_succWithin {encIndex : Index ↪ List Bool}
+theorem twoStage_randomToRandom_typed_indistinguishableWithin {encIndex : Index ↪ List Bool}
     {F : FunctionFamily Index} {outLen : ℕ → ℕ} {δ : ℕ → ℝ≥0} {σ : Type}
     (encσ : σ ↪ List Bool) {err : ℕ → ℕ → ℕ → ControlProfile → ℝ≥0}
     (h : F.NonuniformRandomToRandomTypedWithin encIndex outLen δ encσ err) :
@@ -663,14 +688,14 @@ theorem twoStage_randomToRandom_typed_succWithin {encIndex : Index ↪ List Bool
       (by positivity)
   obtain ⟨hidx, hadv⟩ := twoStage_choose_support_lengths hc₁ hp
   exact hmix.trans (add_le_add
-    (h n (twoStageChooseLenBound budget.choose) (twoStageChooseLenBound budget.choose)
+    (h n budget.choose.steps budget.choose.steps
       (polyPrepControlProfile t₀ s₀ c₀ d₀ budget.guess) p.1 hidx p.2 hadv
       (fun ((k, s), y) => (A k).guess s y) (hguess n budget.guess A h₂))
     le_rfl)
 
 /-- Concrete finite-control reduction from `TwoStageControlWithin` (word state `σ = List Bool`) to
 word-advice `NonuniformRandomToRandomWithin`. -/
-theorem twoStage_randomToRandom_word_succWithin {encIndex : Index ↪ List Bool}
+theorem twoStage_randomToRandom_word_indistinguishableWithin {encIndex : Index ↪ List Bool}
     {F : FunctionFamily Index} {outLen : ℕ → ℕ} {δ : ℕ → ℝ≥0}
     {err : ℕ → ℕ → ℕ → ControlProfile → ℝ≥0}
     (h : F.NonuniformRandomToRandomWithin encIndex outLen δ err) :
@@ -680,7 +705,7 @@ theorem twoStage_randomToRandom_word_succWithin {encIndex : Index ↪ List Bool}
         (fun A n => ProbComp.eval (randomToRandomIdealGame outLen A n))
         (TwoStageControlWithin encUnit encIndex encBits encBool encBits)
         (randomToRandomConcreteError δ err t₀ s₀ c₀ d₀) :=
-  twoStage_randomToRandom_typed_succWithin encBits h
+  twoStage_randomToRandom_typed_indistinguishableWithin encBits h
 
 /-- Recover asymptotic `NonuniformRandomToRandom` from concrete `NonuniformRandomToRandomWithin`
 when `err n (idxLen n) (advLen n) B` is negligible along polynomially bounded length schedules and
@@ -836,9 +861,10 @@ theorem advicePRG_of_advicePRGWithin {α : Type} {enc : α ↪ List Bool}
     fun n => h.2.2 n (enc (a n)).length (w n).length (z n).length B
       (a n) le_rfl (w n) (z n) le_rfl le_rfl test (hctrl n)
 
-/-- Concrete-to-asymptotic step toward the Goldreich–Micali–Wigderson theorem (resting on concrete
-`AdvicePRGWithin`, novel to this library): recovers `ZKProof.AuxiliaryInputZeroKnowledge` and
-`(1 / 3) ^ (n + 1)` soundness for `PseudorandomGenerator.zkProofThreeSAT`. -/
+/-- A concrete-to-asymptotic step toward the Goldreich–Micali–Wigderson theorem, not that theorem:
+it rests on concrete `AdvicePRGWithin`, novel to this library, and recovers
+`ZKProof.AuxiliaryInputZeroKnowledge` and `(1 / 3) ^ (n + 1)` soundness for
+`PseudorandomGenerator.zkProofThreeSAT`. -/
 theorem auxiliaryInputZK_zkProofThreeSAT_of_advicePRGWithin
     {generator : List Bool → List Bool} {length : ℕ → ℕ}
     {err : ℕ → ℕ → ℕ → ℕ → ControlProfile → ℝ≥0}
@@ -936,48 +962,16 @@ theorem advantage_adviceEqDistinguisher_pure_uniformList (target : List Bool) (n
     simp [adviceEqDistinguisher, distinguishingGame_eq_bind]
   have hideal : distinguishingGame (BitString.uniformList target.length)
       (fun w => adviceEqDistinguisher ((n, target), w)) =
-      (PMF.uniformOfFintype (BitString target.length)).map
-        fun bs => decide (target = List.ofFn bs) := by
-    simp only [adviceEqDistinguisher, distinguishingGame_eq_bind, BitString.uniformList,
-      PMF.monad_bind_eq_bind, PMF.bind_map, ProbComp.eval_pure, Function.comp_def]
-    rw [show (fun x => PMF.pure (target == List.ofFn x)) =
-        PMF.pure ∘ (fun x => target == List.ofFn x) from rfl, PMF.bind_pure_comp]
-    congr 1
-    funext bs
-    exact Bool.eq_iff_iff.mpr (by simp only [beq_iff_eq, decide_eq_true_eq])
-  have hp_real : Game.succProbability (PMF.pure true) = 1 := by simp [Game.succProbability]
-  have hp_ideal : Game.succProbability ((PMF.uniformOfFintype (BitString target.length)).map
-      fun bs => decide (target = List.ofFn bs)) = ((2 : ℝ≥0) ^ target.length)⁻¹ := by
-    let bs₀ : BitString target.length := BitString.ofList target.length target
-    have hbs₀ : List.ofFn bs₀ = target := BitString.ofFn_ofList rfl
-    have heq : (PMF.uniformOfFintype (BitString target.length)).map
-        (fun bs => decide (target = List.ofFn bs)) =
-        (PMF.uniformOfFintype (BitString target.length)).map (fun bs => decide (bs = bs₀)) := by
-      congr 1
-      funext bs
-      have h1 : (target = List.ofFn bs) ↔ (bs = bs₀) :=
-        ⟨fun h => List.ofFn_inj.mp (hbs₀.trans h).symm, fun h => h ▸ hbs₀.symm⟩
-      exact decide_eq_decide.mpr h1
-    rw [heq, Game.succProbability, PMF.map_apply, tsum_fintype]
-    have hite : (∑ a : BitString target.length,
-        @ite ℝ≥0∞ (true = decide (a = bs₀)) (Classical.propDecidable _)
-          ((PMF.uniformOfFintype (BitString target.length)) a) 0) =
-        (PMF.uniformOfFintype (BitString target.length)) bs₀ := by
-      refine (Finset.sum_eq_single bs₀ (fun b _ hne => ?_)
-        (fun h => (h (Finset.mem_univ _)).elim)).trans ?_
-      · simp [hne]
-      · simp
-    rw [hite, PMF.uniformOfFintype_apply, BitString.card]
-    ennreal_to_nnreal
-    push_cast
-    rfl
-  have hle : ((2 : ℝ≥0) ^ target.length)⁻¹ ≤ 1 := by
-    have hpow : (1 : ℝ≥0) ≤ (2 : ℝ≥0) ^ target.length := by exact_mod_cast Nat.one_le_two_pow
-    exact inv_le_one_of_one_le₀ hpow
-  rw [← NNReal.coe_inj, Game.coe_advantage, hreal, hideal, hp_real, hp_ideal,
-    abs_of_nonneg (sub_nonneg.mpr (NNReal.coe_le_coe.mpr hle))]
-  push_cast [NNReal.coe_sub hle]
-  rfl
+      (BitString.uniformList target.length).map (fun w => target == w) := by
+    simp only [adviceEqDistinguisher, distinguishingGame_eq_bind]
+    exact PMF.bind_pure_comp (fun w => target == w) (BitString.uniformList target.length)
+  have hsucc :
+      Game.succProbability ((BitString.uniformList target.length).map (fun w => target == w)) =
+        ((2 : ℝ≥0) ^ target.length)⁻¹ := by
+    rw [Game.succProbability, PMF.map_apply,
+      tsum_eq_single target fun w hw => by simp [Ne.symm hw]]
+    simp [BitString.uniformList_apply, ENNReal.toNNReal_ofNat]
+  rw [hreal, hideal, Game.advantage_pure_true_left, Game.failProbability_eq, hsucc]
 
 /-- Concrete refutation of `NonuniformlyIndistinguishableWithin` using `adviceEqDistinguisher`
 below `1 - 2 ^ (-m)`, separating arbitrary-target distinguishing with `m`-bit advice (`1 - 2⁻ᵐ`)
@@ -1086,6 +1080,11 @@ theorem exists_withinControlProfile_gmwHeadDistinguisher {α : Type} (enc : α �
         (gmwHeadDistinguisher (α := α)) :=
   exists_withinControlProfile_of_isPPTOn (isPPTOn_gmwHeadDistinguisher enc)
 
+private theorem advantage_pure_false_uniformBool :
+    Game.advantage (PMF.pure false) (PMF.uniformOfFintype Bool) = 1 / 2 := by
+  rw [← NNReal.coe_inj, Game.coe_advantage]
+  norm_num [Game.succProbability, ENNReal.toNNReal_ofNat]
+
 /-- Concrete refutation of `AdvicePRGWithin` for `false :: ·` whenever `err` falls strictly below
 `1 / 2` on `gmwHeadDistinguisher`'s `ControlProfile`. -/
 theorem not_advicePRGWithin_cons_false {α : Type} (enc : α ↪ List Bool) (a : α)
@@ -1108,11 +1107,7 @@ theorem not_advicePRGWithin_cons_false {α : Type} (enc : α ↪ List Bool) (a :
     rw [ProbComp.eval_bind, BitString.eval_sampleList, BitString.uniformList_succ]
     simp [gmwHeadDistinguisher, ProbComp.eval_pure, PMF.bind_bind, PMF.bind_map,
       Function.comp_def, PMF.bind_const, PMF.bind_pure]
-  rw [hreal, hideal] at hbound
-  have hadv : Game.advantage (PMF.pure false) (PMF.uniformOfFintype Bool) = 1 / 2 := by
-    rw [← NNReal.coe_inj, Game.coe_advantage]
-    norm_num [Game.succProbability, ENNReal.toNNReal_ofNat]
-  rw [hadv] at hbound
+  rw [hreal, hideal, advantage_pure_false_uniformBool] at hbound
   exact not_lt_of_ge hbound hlt
 
 /-- Concrete refutation of `NonuniformRandomToRandomWithin` for the constant-zero function family
@@ -1153,11 +1148,7 @@ theorem not_nonuniformPRGWithin_cons_false {ε : ℕ → ℕ → ControlProfile 
       (fun w => fixedHeadDistinguisher ((n, []), w)) = PMF.uniformOfFintype Bool := by
     rw [BitString.uniformList_succ]
     simp [fixedHeadDistinguisher, distinguishingGame_eq_bind, PMF.bind_map, Function.comp_def]
-  rw [hev, hideal] at hbound
-  have hadv : Game.advantage (PMF.pure false) (PMF.uniformOfFintype Bool) = 1 / 2 := by
-    rw [← NNReal.coe_inj, Game.coe_advantage]
-    norm_num [Game.succProbability, ENNReal.toNNReal_ofNat]
-  rw [hadv] at hbound
+  rw [hev, hideal, advantage_pure_false_uniformBool] at hbound
   exact not_lt_of_ge hbound hlt
 
 end Cslib.Crypto
