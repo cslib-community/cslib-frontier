@@ -14,13 +14,14 @@ public import CslibFrontier.Crypto.Protocols.MPC.Composition.Concrete
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.UniformGuess
+import CslibFrontier.Crypto.Protocols.MPC.BatchOT.Concrete
+import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalitionConcrete
 import CslibFrontier.Crypto.Protocols.MPC.WorldPerturbation
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -32,14 +33,14 @@ share-conversion protocols and ideal-oracle `Y2A` additive-masking step of
 `y2aViaB2AProtocol`, and `y2aIdealAdderProtocol`, rather than a new endpoint for
 [DemmlerSchneiderZohner2015] or [Goldreich2004] Theorem 7.5.7): concrete
 `Game.IndistinguishableWithin` bounds, statistical world-perturbation (`CloseTo`) transfers,
-sequential single-OT composition via `seqBatchOT`, asymptotic `Negligible` recovery, and sharp
-channel-separation and protocol-failure witnesses:
+sequential single-OT composition via `seqBatchOT`, and sharp channel-separation and
+protocol-failure witnesses:
 
 1. **Hybrid-model concrete security and world perturbations:**
-   * `y2b_indistinguishableWithin`, `b2y_indistinguishableWithin`, `b2a_indistinguishableWithin`,
-     `y2aViaB2A_indistinguishableWithin`, and `y2aIdealAdder_indistinguishableWithin`: exact
-     `0`-error `Game.IndistinguishableWithin` privacy in each protocol's native hybrid oracle world
-     over arbitrary `{Resource, Within}`.
+   * Interface `0`-error lifts `y2b_indistinguishableWithin`, `b2y_indistinguishableWithin`,
+     `b2a_indistinguishableWithin`, `y2aViaB2A_indistinguishableWithin`, and
+     `y2aIdealAdder_indistinguishableWithin` restate `.semiHonestAdvantage_eq_zero` as
+     `Game.IndistinguishableWithin` over arbitrary `{Resource, Within}`.
    * World-perturbation bounds: applies `semiHonestAdvantage_le_add_mul_of_oracleCloseTo`
      (`MPC.WorldPerturbation`) and `.semiHonestAdvantage_eq_zero` to obtain
      `b2y_worldPerturbed_indistinguishableWithin`, `b2a_worldPerturbed_indistinguishableWithin`,
@@ -54,19 +55,21 @@ channel-separation and protocol-failure witnesses:
      ideal single-OT world `otWorld`.
    * `b2yComposeSeqBatchOT_indistinguishableWithin_of_statistical`,
      `b2aComposeSeqBatchOT_indistinguishableWithin_of_statistical`,
-     `y2aViaB2AComposeSeqBatchOT_indistinguishableWithin_of_statistical`: concrete
-     `(k n : ℝ≥0) * εOT n` advantage bounds against any single-OT subprotocol `Sub n` achieving
-     statistical (unbounded-distinguisher) single-OT privacy `εOT n` at fixed coalition `I`,
-     along with pointwise `Negligible` recovery (`negligible_b2yComposeSeqBatchOT_of_statistical`,
-     `negligible_b2aComposeSeqBatchOT_of_statistical`,
-     `negligible_y2aViaB2AComposeSeqBatchOT_of_statistical`) under `PolynomiallyBounded k`.
+     `y2aViaB2AComposeSeqBatchOT_indistinguishableWithin_of_statistical`: instantiate
+     `composeSeqBatchOT_indistinguishableWithin_of_statistical`
+     (`CslibFrontier/Crypto/Protocols/MPC/BatchOT/Concrete.lean`) to obtain concrete
+     `(k n : ℝ≥0) * εOT n` bounds against any single-OT subprotocol `Sub n` achieving statistical
+     (unbounded-distinguisher) single-OT privacy `εOT n` at fixed coalition `I` (general pointwise
+     `Negligible` recovery lives in `negligible_composeSeqBatchOT_of_statistical` in
+     `CslibFrontier/Crypto/Protocols/MPC/BatchOT/Concrete.lean`).
 3. **Sharpness and structural separations:**
    * `leakyOTSub`: single-OT subprotocol leaking the sender's `(false, true)` offer pair to party
-     `1`. At `I = ∅` it remains `0`-error indistinguishable in `b2yProtocol`
-     (`b2y_leakyOT_empty_indistinguishableWithin`), whereas at `I = {1}` on the zero input
-     `(0, 0)` every simulator incurs exact advantage `1 - ((2 : ℝ≥0) ^ ℓ)⁻¹` against
-     `b2yLeakyDist k ℓ` by recovering wire `0`'s inactive `true`-branch label `g.key 0 true`
-     (giving `0` advantage at `ℓ = 0`; `advantage_b2y_leakyOT_eq`).
+     `1`. At `I = ∅` it remains `0`-error indistinguishable in `b2yProtocol` for **every**
+     single-OT simulator family `S₂` (`b2y_leakyOT_empty_indistinguishableWithin`), whereas at
+     `I = {1}` on the zero input `(0, 0)` every simulator incurs exact advantage
+     `1 - ((2 : ℝ≥0) ^ ℓ)⁻¹` against `b2yLeakyDist k ℓ` by recovering wire `0`'s inactive
+     `true`-branch label `g.key 0 true` (giving `0` advantage at `ℓ = 0`;
+     `advantage_b2y_leakyOT_eq`).
    * `unmaskedB2AProtocol`: `B2A` variant omitting additive share masks (`r = 0`) that preserves
      exact additive-sum reconstruction (`0` correctness error, `evalWith_unmaskedB2AProtocol`)
      while breaking output-share uniformity / joint simulation of the randomized `b2aFunctionality`,
@@ -78,9 +81,9 @@ channel-separation and protocol-failure witnesses:
      `batchOTWorld` (`closeTo_batchOTWorld_noisyZero`) and for `a ≤ b + 1` causing `b2aProtocol`
      advantage `((a : ℝ≥0) / (b + 1)) * (1 - ((2 : ℝ≥0) ^ k)⁻¹)` against `b2aNoisyDist k I` on
      `fun _ _ => false` (`advantage_b2a_noisyZero_eq`).
-   * `flipYShareBit0`: flipping party `1`'s active colour bit at wire `0` violates `YShare.Valid`
-     and forces `y2bProtocol`'s output sum `res.2 0 + res.2 1` to fail `= secret` with probability
-     `1` (`y2b_flipYShareBit0_error`).
+   * Boundary witness `flipYShareBit0` / `y2b_flipYShareBit0_error`: flipping party `1`'s active
+     colour bit at wire `0` violates `YShare.Valid` and forces `y2bProtocol`'s output sum
+     `res.2 0 + res.2 1` to fail `= secret` with probability `1`.
 
 ## Scope and gaps
 
@@ -105,11 +108,6 @@ channel-separation and protocol-failure witnesses:
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.ABY.y2b_indistinguishableWithin`,
-  `Cslib.Crypto.Protocols.MPC.ABY.b2y_indistinguishableWithin`,
-  `Cslib.Crypto.Protocols.MPC.ABY.b2a_indistinguishableWithin`,
-  `Cslib.Crypto.Protocols.MPC.ABY.y2aViaB2A_indistinguishableWithin`,
-  `Cslib.Crypto.Protocols.MPC.ABY.y2aIdealAdder_indistinguishableWithin`
 * `Cslib.Crypto.Protocols.MPC.ABY.b2y_worldPerturbed_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.ABY.b2a_worldPerturbed_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.ABY.y2aViaB2A_worldPerturbed_indistinguishableWithin`,
@@ -120,16 +118,12 @@ channel-separation and protocol-failure witnesses:
 * `Cslib.Crypto.Protocols.MPC.ABY.b2yComposeSeqBatchOT_indistinguishableWithin_of_statistical`,
   `Cslib.Crypto.Protocols.MPC.ABY.b2aComposeSeqBatchOT_indistinguishableWithin_of_statistical`,
   `Cslib.Crypto.Protocols.MPC.ABY.y2aViaB2AComposeSeqBatchOT_indistinguishableWithin_of_statistical`
-* `Cslib.Crypto.Protocols.MPC.ABY.negligible_b2yComposeSeqBatchOT_of_statistical`,
-  `Cslib.Crypto.Protocols.MPC.ABY.negligible_b2aComposeSeqBatchOT_of_statistical`,
-  `Cslib.Crypto.Protocols.MPC.ABY.negligible_y2aViaB2AComposeSeqBatchOT_of_statistical`
 * `Cslib.Crypto.Protocols.MPC.ABY.b2y_leakyOT_empty_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.ABY.advantage_b2y_leakyOT_eq`,
   `Cslib.Crypto.Protocols.MPC.ABY.evalWith_unmaskedB2AProtocol`,
   `Cslib.Crypto.Protocols.MPC.ABY.advantage_unmaskedB2A_eq`,
   `Cslib.Crypto.Protocols.MPC.ABY.closeTo_batchOTWorld_noisyZero`,
-  `Cslib.Crypto.Protocols.MPC.ABY.advantage_b2a_noisyZero_eq`,
-  `Cslib.Crypto.Protocols.MPC.ABY.y2b_flipYShareBit0_error`
+  `Cslib.Crypto.Protocols.MPC.ABY.advantage_b2a_noisyZero_eq`
 
 ## References
 
@@ -328,7 +322,7 @@ theorem y2aIdealAdder_worldPerturbed_indistinguishableWithin {Resource : Type*} 
     I (x n) (D n)
   exact hle.trans_eq (by simp [y2aIdealAdderSchedule, Schedule.oracleRounds, h0])
 
-/-! ### 2. Sequential single-OT instantiation (`seqBatchOT`) and asymptotic recovery -/
+/-! ### 2. Sequential single-OT instantiation (`seqBatchOT`) -/
 
 /-- Ideal `0`-error composition of `b2yProtocol` with `seqBatchOT` in `otWorld`. -/
 theorem b2yComposeSeqBatchOT_indistinguishableWithin {Resource : Type*} (k : ℕ → ℕ) (L : ℕ → Type)
@@ -402,113 +396,6 @@ theorem y2aViaB2AComposeSeqBatchOT_indistinguishableWithin {Resource : Type*} (k
     (y2aViaB2A_indistinguishableWithin k L I x (fun _ _ _ => True))
     (fun _ _ => ()) (fun _ _ _ _ => trivial)
 
-private theorem composeSeqBatchOT_sub_advantage_le
-    {spec₂ : MultiOracleSpec} {sc₂ : Schedule 2 spec₂} {In Coins₁ Coins₂ Out : Fin 2 → Type}
-    (k : ℕ) (M : Type)
-    (P : Protocol 2 (batchOTSpec k M)
-      [Round.oracle (spec := batchOTSpec k M) () (Function.Embedding.refl (Fin 2))]
-      In Coins₁ Out)
-    (W₂ : MultiOracleWorld spec₂) (f : Functionality 2 In Out)
-    (S₁ : (J : Finset (Fin 2)) →
-      CoalitionSimulator
-        [Round.oracle (spec := batchOTSpec k M) () (Function.Embedding.refl (Fin 2))]
-        In Coins₁ Out J)
-    (hP : PerfectSemiHonestPrivate P (batchOTWorld k M) f S₁)
-    (Sub : Protocol 2 spec₂ sc₂ (OTIn M) Coins₂ (OTOut M))
-    (S₂ : (J : Finset (Fin 2)) → CoalitionSimulator sc₂ (OTIn M) Coins₂ (OTOut M) J)
-    (I : Finset (Fin 2)) (εOT : ℝ≥0)
-    (hSub : ∀ q d, semiHonestAdvantage Sub W₂ (otFunctionality M) I (S₂ I) q d ≤ εOT)
-    (x : (i : Fin 2) → In i)
-    (D : ((i : I) → PartyView In
-        (Schedule.ComposedCoins (fun _ => Schedule.ComposedCoins (fun _ => Coins₂) (fun _ => Unit)
-          (seqBatchOTSchedule k M)) Coins₁
-          [Round.oracle (spec := batchOTSpec k M) () (Function.Embedding.refl (Fin 2))])
-        (Schedule.compose (fun _ => Schedule.compose (fun _ => sc₂) (seqBatchOTSchedule k M))
-          [Round.oracle (spec := batchOTSpec k M) () (Function.Embedding.refl (Fin 2))]) i) ×
-      ((i : Fin 2) → Out i) → ProbComp Bool) :
-    semiHonestAdvantage
-        (P.compose fun _ => (seqBatchOT k M).compose fun _ => Sub) W₂ f I
-        (composeSim P (S₁ I) fun _ J =>
-          composeSim (seqBatchOT k M) (seqBatchOTSim k M J) (fun _ => S₂))
-        x D ≤ (k : ℝ≥0) * εOT := by
-  rw [← ENNReal.coe_le_coe, ENNReal.coe_mul, ENNReal.coe_natCast]
-  refine (semiHonestAdvantage_compose_le_replacementBound P (batchOTWorld k M) W₂
-    f I (S₁ I) _ _ x D).trans ?_
-  rw [hP.semiHonestAdvantage_eq_zero I x _, ENNReal.coe_zero, zero_add]
-  have hsteps : ∀ (c₁ : (i : Fin 2) → Coins₁ i)
-      (D' : ((i : I) → Schedule.SubCoins
-          (fun _ => Schedule.ComposedCoins (fun _ => Coins₂) (fun _ => Unit)
-            (seqBatchOTSchedule k M))
-          [Round.oracle (spec := batchOTSpec k M) () (Function.Embedding.refl (Fin 2))] i.val ×
-        Schedule.Received (Schedule.compose (fun _ => Schedule.compose (fun _ => sc₂)
-          (seqBatchOTSchedule k M))
-          [Round.oracle (spec := batchOTSpec k M) () (Function.Embedding.refl (Fin 2))]) i.val) ×
-        ((i : Fin 2) → Out i) → ProbComp Bool),
-      replacementBound (batchOTWorld k M) W₂
-        (fun _ => (seqBatchOT k M).compose fun _ => Sub)
-        (fun _ J => composeSim (seqBatchOT k M) (seqBatchOTSim k M J) (fun _ => S₂))
-        I P.steps (fun i => (x i, c₁ i)) D' ≤ (k : ℝ≥0∞) * εOT := by
-    have hmul : ∀ (J : Finset (Fin 2)) (_hJ : J = I)
-        (q : (i : Fin 2) → (batchOTSpec k M).Query () i)
-        (d : ((i : J) → PartyView ((batchOTSpec k M).Query ())
-            (Schedule.ComposedCoins (fun _ => Coins₂) (fun _ => Unit)
-              (seqBatchOTSchedule k M))
-            (Schedule.compose (fun _ => sc₂) (seqBatchOTSchedule k M)) i) ×
-          ((i : Fin 2) → (batchOTSpec k M).Answer () i) → ProbComp Bool),
-        (semiHonestAdvantage ((seqBatchOT k M).compose fun _ => Sub) W₂
-          (batchOTFunctionality k M) J
-          (composeSim (seqBatchOT k M) (seqBatchOTSim k M J) (fun _ => S₂))
-          q d : ℝ≥0∞) ≤ (k : ℝ≥0∞) * εOT := by
-      rintro J rfl q d
-      exact semiHonestAdvantage_seqBatchOT_compose_le_mul k M W₂ Sub S₂ J
-        εOT (fun q' d' => ENNReal.coe_le_coe.mpr (hSub q' d')) q d
-    intro c₁ D'
-    match P.steps with
-    | .oracle query (.done output) =>
-      rw [replacementBound.eq_def]
-      dsimp only
-      simp_rw [replacementBound.eq_def]
-      simp only [mul_zero, tsum_zero, add_zero]
-      have hbw : batchOTWorld k M () = batchOTFunctionality k M := funext fun _ => rfl
-      rw [hbw]
-      exact hmul _ (subCoalition_refl I) _ _
-  calc ∑' c₁, ProbComp.eval (OracleComp.pi P.sampleCoins) c₁ *
-        replacementBound (batchOTWorld k M) W₂ _ _ I P.steps _ _
-      ≤ ∑' c₁, ProbComp.eval (OracleComp.pi P.sampleCoins) c₁ * ((k : ℝ≥0∞) * εOT) :=
-        tsum_le_tsum fun c₁ => mul_le_mul' le_rfl (hsteps c₁ _)
-    _ = (k : ℝ≥0∞) * εOT := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-
-private theorem composeSeqBatchOT_sub_indistinguishableWithin
-    {Resource : Type*} {spec₂ : ℕ → MultiOracleSpec}
-    {sc₂ : (n : ℕ) → Schedule 2 (spec₂ n)} {In Coins₁ Coins₂ Out : ℕ → Fin 2 → Type}
-    (k : ℕ → ℕ) (M : ℕ → Type)
-    (P : (n : ℕ) → Protocol 2 (batchOTSpec (k n) (M n))
-      [Round.oracle (spec := batchOTSpec (k n) (M n)) () (Function.Embedding.refl (Fin 2))]
-      (In n) (Coins₁ n) (Out n))
-    (W₂ : (n : ℕ) → MultiOracleWorld (spec₂ n))
-    (f : (n : ℕ) → Functionality 2 (In n) (Out n))
-    (S₁ : (n : ℕ) → (J : Finset (Fin 2)) →
-      CoalitionSimulator
-        [Round.oracle (spec := batchOTSpec (k n) (M n)) () (Function.Embedding.refl (Fin 2))]
-        (In n) (Coins₁ n) (Out n) J)
-    (hP : ∀ n, PerfectSemiHonestPrivate (P n) (batchOTWorld (k n) (M n)) (f n) (S₁ n))
-    (Sub : (n : ℕ) → Protocol 2 (spec₂ n) (sc₂ n) (OTIn (M n)) (Coins₂ n) (OTOut (M n)))
-    (S₂ : (n : ℕ) → (J : Finset (Fin 2)) →
-      CoalitionSimulator (sc₂ n) (OTIn (M n)) (Coins₂ n) (OTOut (M n)) J)
-    (I : Finset (Fin 2)) (x : (n : ℕ) → (i : Fin 2) → In n i) (εOT : ℕ → ℝ≥0)
-    (hSub : ∀ n q d,
-      semiHonestAdvantage (Sub n) (W₂ n) (otFunctionality (M n)) I (S₂ n I) q d ≤ εOT n)
-    (Within : ℕ → Resource → _ → Prop) :
-    Game.IndistinguishableWithin
-      (composeIdealGame P f (fun _ => I) S₁
-        (fun n _ J => composeSim (seqBatchOT (k n) (M n)) (seqBatchOTSim (k n) (M n) J)
-          (fun _ => S₂ n)) x)
-      (composeRealGame P W₂ (fun n _ => (seqBatchOT (k n) (M n)).compose fun _ => Sub n)
-        (fun _ => I) x)
-      Within (fun n _ => (k n : ℝ≥0) * εOT n) := fun n _ D _ =>
-  composeSeqBatchOT_sub_advantage_le (k n) (M n) (P n) (W₂ n) (f n) (S₁ n) (hP n) (Sub n)
-    (S₂ n) I (εOT n) (hSub n) (x n) (D n)
-
 /-- Concrete `(k n : ℝ≥0) * εOT n` semi-honest bound for `b2yProtocol` composed over sequential
 copies of any single-OT subprotocol `Sub n` achieving *statistical* (unbounded-distinguisher)
 privacy `εOT n` at the fixed coalition `I` (with uncertified `ProbComp` simulator `S₂`). -/
@@ -534,7 +421,7 @@ theorem b2yComposeSeqBatchOT_indistinguishableWithin_of_statistical {Resource : 
       (composeRealGame (fun n => b2yProtocol (k n) (L n)) W₂
         (fun n _ => (seqBatchOT (k n) (L n × Bool)).compose fun _ => Sub n) (fun _ => I) x)
       Within (fun n _ => (k n : ℝ≥0) * εOT n) :=
-  composeSeqBatchOT_sub_indistinguishableWithin k (fun n => L n × Bool)
+  composeSeqBatchOT_indistinguishableWithin_of_statistical k (fun n => L n × Bool)
     (fun n => b2yProtocol (k n) (L n)) W₂ (fun n => b2yFunctionality (k n) (L n))
     (fun n => b2ySim (k n) (L n)) (fun n => perfectSemiHonestPrivate_b2y (k n) (L n))
     Sub S₂ I x εOT hSub Within
@@ -565,7 +452,7 @@ theorem b2aComposeSeqBatchOT_indistinguishableWithin_of_statistical {Resource : 
         (fun n _ => (seqBatchOT (k n) (ZMod (2 ^ k n))).compose fun _ => Sub n)
         (fun _ => I) x)
       Within (fun n _ => (k n : ℝ≥0) * εOT n) :=
-  composeSeqBatchOT_sub_indistinguishableWithin k (fun n => ZMod (2 ^ k n))
+  composeSeqBatchOT_indistinguishableWithin_of_statistical k (fun n => ZMod (2 ^ k n))
     (fun n => b2aProtocol (k n)) W₂ (fun n => b2aFunctionality (k n))
     (fun n => b2aSim (k n)) (fun n => perfectSemiHonestPrivate_b2a (k n))
     Sub S₂ I x εOT hSub Within
@@ -599,108 +486,10 @@ theorem y2aViaB2AComposeSeqBatchOT_indistinguishableWithin_of_statistical {Resou
         (fun n _ => (seqBatchOT (k n) (ZMod (2 ^ k n))).compose fun _ => Sub n)
         (fun _ => I) x)
       Within (fun n _ => (k n : ℝ≥0) * εOT n) :=
-  composeSeqBatchOT_sub_indistinguishableWithin k (fun n => ZMod (2 ^ k n))
+  composeSeqBatchOT_indistinguishableWithin_of_statistical k (fun n => ZMod (2 ^ k n))
     (fun n => y2aViaB2AProtocol (k n) (L n)) W₂ (fun n => y2aViaB2AFunctionality (k n) (L n))
     (fun n => y2aViaB2ASim (k n) (L n)) (fun n => perfectSemiHonestPrivate_y2aViaB2A (k n) (L n))
     Sub S₂ I x εOT hSub Within
-
-/-- Asymptotic recovery from *statistical* single-OT privacy: under `PolynomiallyBounded k`,
-`Negligible εOT`, and statistical (unbounded-distinguisher) single-OT privacy `hSub` at `I` for an
-uncertified `ProbComp` simulator `S₂`, `b2yProtocol` over `seqBatchOT` and `Sub` has pointwise
-`Negligible` `semiHonestAdvantage` (without PPT certification of `S₂` / distinguishers, i.e., not
-computational `SemiHonestSecure`). -/
-theorem negligible_b2yComposeSeqBatchOT_of_statistical {spec₂ : ℕ → MultiOracleSpec}
-    {sc₂ : (n : ℕ) → Schedule 2 (spec₂ n)} {Coins₂ : (n : ℕ) → Fin 2 → Type}
-    (k : ℕ → ℕ) (L : ℕ → Type) [∀ n, Fintype (L n)] [∀ n, Nonempty (L n)]
-    (W₂ : (n : ℕ) → MultiOracleWorld (spec₂ n))
-    (Sub : (n : ℕ) → Protocol 2 (spec₂ n) (sc₂ n) (OTIn (L n × Bool)) (Coins₂ n)
-      (OTOut (L n × Bool)))
-    (S₂ : (n : ℕ) → (J : Finset (Fin 2)) →
-      CoalitionSimulator (sc₂ n) (OTIn (L n × Bool)) (Coins₂ n) (OTOut (L n × Bool)) J)
-    (I : Finset (Fin 2)) (x : (n : ℕ) → (i : Fin 2) → BitString (k n)) (εOT : ℕ → ℝ≥0)
-    (hk : PolynomiallyBounded k) (hε : Negligible εOT)
-    (hSub : ∀ n q d,
-      semiHonestAdvantage (Sub n) (W₂ n) (otFunctionality (L n × Bool)) I (S₂ n I) q d ≤ εOT n)
-    (D : (n : ℕ) → _) :
-    Negligible fun n =>
-      semiHonestAdvantage
-        ((b2yProtocol (k n) (L n)).compose fun _ =>
-          (seqBatchOT (k n) (L n × Bool)).compose fun _ => Sub n)
-        (W₂ n) (b2yFunctionality (k n) (L n)) I
-        (composeSim (b2yProtocol (k n) (L n)) (b2ySim (k n) (L n) I) fun _ J =>
-          composeSim (seqBatchOT (k n) (L n × Bool)) (seqBatchOTSim (k n) (L n × Bool) J)
-            (fun _ => S₂ n))
-        (x n) (D n) := by
-  have hbound : ∀ n, semiHonestAdvantage _ _ _ _ _ (x n) (D n) ≤ (k n : ℝ≥0) * εOT n := fun n =>
-    b2yComposeSeqBatchOT_indistinguishableWithin_of_statistical k L W₂ Sub S₂ I x εOT hSub
-      (fun _ (_ : Unit) _ => True) n () D trivial
-  negligible using hbound
-
-/-- Asymptotic recovery from *statistical* single-OT privacy: under `PolynomiallyBounded k`,
-`Negligible εOT`, and statistical (unbounded-distinguisher) single-OT privacy `hSub` at `I` for an
-uncertified `ProbComp` simulator `S₂`, `b2aProtocol` over `seqBatchOT` and `Sub` has pointwise
-`Negligible` `semiHonestAdvantage` (without PPT certification of `S₂` / distinguishers, i.e., not
-computational `SemiHonestSecure`). -/
-theorem negligible_b2aComposeSeqBatchOT_of_statistical {spec₂ : ℕ → MultiOracleSpec}
-    {sc₂ : (n : ℕ) → Schedule 2 (spec₂ n)} {Coins₂ : (n : ℕ) → Fin 2 → Type}
-    (k : ℕ → ℕ) (W₂ : (n : ℕ) → MultiOracleWorld (spec₂ n))
-    (Sub : (n : ℕ) → Protocol 2 (spec₂ n) (sc₂ n) (OTIn (ZMod (2 ^ k n))) (Coins₂ n)
-      (OTOut (ZMod (2 ^ k n))))
-    (S₂ : (n : ℕ) → (J : Finset (Fin 2)) →
-      CoalitionSimulator (sc₂ n) (OTIn (ZMod (2 ^ k n))) (Coins₂ n)
-        (OTOut (ZMod (2 ^ k n))) J)
-    (I : Finset (Fin 2)) (x : (n : ℕ) → (i : Fin 2) → BitString (k n)) (εOT : ℕ → ℝ≥0)
-    (hk : PolynomiallyBounded k) (hε : Negligible εOT)
-    (hSub : ∀ n q d,
-      semiHonestAdvantage (Sub n) (W₂ n) (otFunctionality (ZMod (2 ^ k n))) I (S₂ n I) q d ≤
-        εOT n)
-    (D : (n : ℕ) → _) :
-    Negligible fun n =>
-      semiHonestAdvantage
-        ((b2aProtocol (k n)).compose fun _ =>
-          (seqBatchOT (k n) (ZMod (2 ^ k n))).compose fun _ => Sub n)
-        (W₂ n) (b2aFunctionality (k n)) I
-        (composeSim (b2aProtocol (k n)) (b2aSim (k n) I) fun _ J =>
-          composeSim (seqBatchOT (k n) (ZMod (2 ^ k n))) (seqBatchOTSim (k n) (ZMod (2 ^ k n)) J)
-            (fun _ => S₂ n))
-        (x n) (D n) := by
-  have hbound : ∀ n, semiHonestAdvantage _ _ _ _ _ (x n) (D n) ≤ (k n : ℝ≥0) * εOT n := fun n =>
-    b2aComposeSeqBatchOT_indistinguishableWithin_of_statistical k W₂ Sub S₂ I x εOT hSub
-      (fun _ (_ : Unit) _ => True) n () D trivial
-  negligible using hbound
-
-/-- Asymptotic recovery from *statistical* single-OT privacy: under `PolynomiallyBounded k`,
-`Negligible εOT`, and statistical (unbounded-distinguisher) single-OT privacy `hSub` at `I` for an
-uncertified `ProbComp` simulator `S₂`, `y2aViaB2AProtocol` over `seqBatchOT` and `Sub` has pointwise
-`Negligible` `semiHonestAdvantage` (without PPT certification of `S₂` / distinguishers, i.e., not
-computational `SemiHonestSecure`). -/
-theorem negligible_y2aViaB2AComposeSeqBatchOT_of_statistical {spec₂ : ℕ → MultiOracleSpec}
-    {sc₂ : (n : ℕ) → Schedule 2 (spec₂ n)} {Coins₂ : (n : ℕ) → Fin 2 → Type}
-    (k : ℕ → ℕ) (L : ℕ → Type) (W₂ : (n : ℕ) → MultiOracleWorld (spec₂ n))
-    (Sub : (n : ℕ) → Protocol 2 (spec₂ n) (sc₂ n) (OTIn (ZMod (2 ^ k n))) (Coins₂ n)
-      (OTOut (ZMod (2 ^ k n))))
-    (S₂ : (n : ℕ) → (J : Finset (Fin 2)) →
-      CoalitionSimulator (sc₂ n) (OTIn (ZMod (2 ^ k n))) (Coins₂ n)
-        (OTOut (ZMod (2 ^ k n))) J)
-    (I : Finset (Fin 2)) (x : (n : ℕ) → (i : Fin 2) → YaoPartyType (k n) (L n) i)
-    (εOT : ℕ → ℝ≥0) (hk : PolynomiallyBounded k) (hε : Negligible εOT)
-    (hSub : ∀ n q d,
-      semiHonestAdvantage (Sub n) (W₂ n) (otFunctionality (ZMod (2 ^ k n))) I (S₂ n I) q d ≤
-        εOT n)
-    (D : (n : ℕ) → _) :
-    Negligible fun n =>
-      semiHonestAdvantage
-        ((y2aViaB2AProtocol (k n) (L n)).compose fun _ =>
-          (seqBatchOT (k n) (ZMod (2 ^ k n))).compose fun _ => Sub n)
-        (W₂ n) (y2aViaB2AFunctionality (k n) (L n)) I
-        (composeSim (y2aViaB2AProtocol (k n) (L n)) (y2aViaB2ASim (k n) (L n) I) fun _ J =>
-          composeSim (seqBatchOT (k n) (ZMod (2 ^ k n))) (seqBatchOTSim (k n) (ZMod (2 ^ k n)) J)
-            (fun _ => S₂ n))
-        (x n) (D n) := by
-  have hbound : ∀ n, semiHonestAdvantage _ _ _ _ _ (x n) (D n) ≤ (k n : ℝ≥0) * εOT n := fun n =>
-    y2aViaB2AComposeSeqBatchOT_indistinguishableWithin_of_statistical k L W₂ Sub S₂ I x εOT hSub
-      (fun _ (_ : Unit) _ => True) n () D trivial
-  negligible using hbound
 
 /-! ### 3. Sharpness and structural separations -/
 
@@ -758,34 +547,25 @@ private theorem kernelRun_seqOTSteps_leaky {M : Type} {Out : Fin 2 → Type}
       kernelRun (fun _ J' q => (leakyOTSub M).realJoint noOracleWorld J' q) J
           (seqOTSteps k query output) st =
         PMF.pure (v, fun i => output i (st i) fun j =>
-          otOutputs (fun s => query j s (st s)) i) ∧
-      (∀ (k' : ℕ) (hk : k = k' + 1) (h1 : (1 : Fin 2) ∈ J)
-        (query' : Fin (k' + 1) → (s : Fin 2) → State s → OTIn M s)
-        (_hq : HEq query query'),
-        let r := hk ▸ (v ⟨1, h1⟩).2
-        (r.1 (by rfl)) = query' 0 0 (st 0)) := by
+          otOutputs (fun s => query j s (st s)) i) := by
   induction k generalizing State with
   | zero =>
-    refine ⟨fun _ => ((), ()), ?_, fun k' hk => by cases hk⟩
+    refine ⟨fun _ => ((), ()), ?_⟩
     rw [seqOTSteps, kernelRun]
     exact congrArg PMF.pure (Prod.ext rfl (funext fun i =>
       congrArg (output i (st i)) (funext fun j => j.elim0)))
   | succ k ih =>
     rw [seqOTSteps, kernelRun, realJoint_leakyOTSub, PMF.pure_bind]
-    obtain ⟨v_tail, hkr, hhead⟩ :=
+    obtain ⟨v_tail, hkr⟩ :=
       ih (State := fun i => State i ×
         (Round.oracle (spec := otSpec M) () (Function.Embedding.refl (Fin 2))).Received i)
       (fun j s p => query j.succ s p.1)
       (fun s p ans => output s p.1 (Fin.cons (p.2 s (by rfl)) ans))
       (fun i => (st i, Round.deliverOracle (spec := otSpec M) (op := ())
         (Function.Embedding.refl (Fin 2)) (otOutputs fun s => query 0 s (st s)) i))
-    refine ⟨_, Eq.trans (congrArg (PMF.map _) hkr) (Eq.trans (PMF.pure_map _ _)
+    exact ⟨_, Eq.trans (congrArg (PMF.map _) hkr) (Eq.trans (PMF.pure_map _ _)
       (congrArg PMF.pure (Prod.ext rfl (funext fun i => congrArg (output i (st i))
-        (funext fun j => Fin.cases rfl (fun _ => rfl) j))))), ?_⟩
-    intro k' hk h1 query' hq
-    obtain rfl : k = k' := Nat.succ.inj hk
-    obtain rfl := eq_of_heq hq
-    rfl
+        (funext fun j => Fin.cases rfl (fun _ => rfl) j)))))⟩
 
 /-- Composed `b2yProtocol (k + 1) (BitString ℓ)` using `seqBatchOT` instantiated with
 `leakyOTSub`; taking `k + 1` ensures at least one wire (`0`) exists to leak. -/
@@ -818,15 +598,25 @@ private theorem realJoint_seqBatchOT_leakyOTSub (k : ℕ) (M : Type) (J : Finset
       ((seqBatchOT (k + 1) M).compose fun _ => leakyOTSub M).realJoint noOracleWorld J q =
         PMF.pure (v, batchOTAnswer q) ∧
       (∀ h1 : (1 : Fin 2) ∈ J, ((v ⟨1, h1⟩).received.1 (by rfl)) = batchOTQueryAt 0 0 (q 0)) := by
-  rw [Protocol.realJoint_compose_eq_kernelRun, seqBatchOT, ProbComp.eval_pi_pure, PMF.pure_bind]
-  obtain ⟨v, hkr, hhead⟩ := kernelRun_seqOTSteps_leaky (k + 1)
-    (fun j s (st : (batchOTSpec (k + 1) M).Query () s × Unit) => batchOTQueryAt j s st.1)
-    (fun s _ ans => batchOTAnswerOfRounds s ans) J (fun i => (q i, ()))
-  rw [hkr, PMF.pure_map]
-  refine ⟨_, congrArg PMF.pure (Prod.ext rfl (funext fun i => ?_)), ?_⟩
-  · simp only [otOutputs_batchOTQueryAt, batchOTAnswerOfRounds_batchOTRoundAnswers]
-  · intro h1
-    exact hhead k rfl h1 _ HEq.rfl
+  rw [Protocol.realJoint_compose_eq_kernelRun, seqBatchOT, ProbComp.eval_pi_pure, PMF.pure_bind,
+    seqOTSteps, kernelRun, realJoint_leakyOTSub, PMF.pure_bind]
+  obtain ⟨v_tail, hkr⟩ := kernelRun_seqOTSteps_leaky k
+    (State := fun i => ((batchOTSpec (k + 1) M).Query () i × Unit) ×
+      (Round.oracle (spec := otSpec M) () (Function.Embedding.refl (Fin 2))).Received i)
+    (fun j s p => batchOTQueryAt j.succ s p.1.1)
+    (fun s p ans => batchOTAnswerOfRounds s (Fin.cons (p.2 s (by rfl)) ans)) J
+    (fun i => ((q i, ()), Round.deliverOracle (spec := otSpec M) (op := ())
+      (Function.Embedding.refl (Fin 2)) (otOutputs fun s => batchOTQueryAt 0 s (q s)) i))
+  refine ⟨_, Eq.trans (congrArg (PMF.map _) (congrArg (PMF.map _) hkr))
+    (Eq.trans (congrArg (PMF.map _) (PMF.pure_map _ _)) (Eq.trans (PMF.pure_map _ _)
+      (congrArg PMF.pure (Prod.ext rfl (funext fun i => ?_))))), fun _ => rfl⟩
+  change batchOTAnswerOfRounds i (Fin.cons (otOutputs (fun s => batchOTQueryAt 0 s (q s)) i)
+    fun j : Fin k => otOutputs (fun s => batchOTQueryAt j.succ s (q s)) i) = batchOTAnswer q i
+  rw [show (Fin.cons (otOutputs (fun s => batchOTQueryAt 0 s (q s)) i)
+        fun j : Fin k => otOutputs (fun s => batchOTQueryAt j.succ s (q s)) i) =
+      fun j : Fin (k + 1) => otOutputs (fun s => batchOTQueryAt j s (q s)) i from
+    funext fun j => Fin.cases rfl (fun _ => rfl) j]
+  simp only [otOutputs_batchOTQueryAt, batchOTAnswerOfRounds_batchOTRoundAnswers]
 
 /-- Corrupted-receiver distinguisher extracting the leaked `true`-branch wire label key from round
 `0` of `leakyOTSub` and comparing it to the real garbler's `true`-branch key
@@ -890,62 +680,36 @@ private theorem eval_b2yLeakyProtocol_realJoint (k ℓ : ℕ) (J : Finset (Fin 2
   · exact funext fun j => b2y_correct ⟨x 0, x 1⟩ g j
 
 /-- Against coalition `∅`, `b2yLeakyProtocol` remains exact `0`-error indistinguishable from
-`b2yFunctionality` over arbitrary `{Resource, Within}`, establishing a sharp `{1}` vs `∅` channel
-separation. -/
+`b2yFunctionality` for **every** single-OT simulator family `S₂` and over arbitrary
+`{Resource, Within}`, establishing a sharp `{1}` vs `∅` channel separation. -/
 theorem b2y_leakyOT_empty_indistinguishableWithin {Resource : Type*} (k ℓ : ℕ)
+    (S₂ : (n : ℕ) → (J : Finset (Fin 2)) →
+      CoalitionSimulator
+        [Round.message (spec := noOracleSpec) 0 1 ((BitString ℓ × Bool) × BitString ℓ × Bool)]
+        (OTIn (BitString ℓ × Bool)) (fun _ => Unit) (OTOut (BitString ℓ × Bool)) J)
     (x : ℕ → (i : Fin 2) → BitString (k + 1))
     (Within : ℕ → Resource → _ → Prop) :
     Game.IndistinguishableWithin
       (composeIdealGame (fun _ => b2yProtocol (k + 1) (BitString ℓ))
         (fun _ => b2yFunctionality (k + 1) (BitString ℓ)) (fun _ => ∅)
         (fun _ J => b2ySim (k + 1) (BitString ℓ) J)
-        (fun _ _ J => composeSim (seqBatchOT (k + 1) (BitString ℓ × Bool))
-          (seqBatchOTSim (k + 1) (BitString ℓ × Bool) J)
-          (fun _ (J' : Finset (Fin 2)) =>
-            (fun q _ => pure fun i =>
-              ⟨q i, (),
-                (match i.val with
-                | 0 => fun h => False.elim ((Fin.zero_ne_one : (0 : Fin 2) ≠ 1) h)
-                | 1 => fun _ => ((fun _ => false, false), (fun _ => false, false)), ())⟩ :
-              CoalitionSimulator
-                [Round.message (spec := noOracleSpec) 0 1
-                  ((BitString ℓ × Bool) × BitString ℓ × Bool)]
-                (OTIn (BitString ℓ × Bool)) (fun _ => Unit)
-                (OTOut (BitString ℓ × Bool)) J'))) x)
+        (fun n _ J => composeSim (seqBatchOT (k + 1) (BitString ℓ × Bool))
+          (seqBatchOTSim (k + 1) (BitString ℓ × Bool) J) (fun _ => S₂ n)) x)
       (composeRealGame (fun _ => b2yProtocol (k + 1) (BitString ℓ)) (fun _ => noOracleWorld)
         (fun _ _ => (seqBatchOT (k + 1) (BitString ℓ × Bool)).compose fun _ =>
           leakyOTSub (BitString ℓ × Bool))
         (fun _ => ∅) x)
       Within (fun _ _ => 0) := by
-  let S₂ : (J' : Finset (Fin 2)) →
-      CoalitionSimulator
-        [Round.message (spec := noOracleSpec) 0 1 ((BitString ℓ × Bool) × BitString ℓ × Bool)]
-        (OTIn (BitString ℓ × Bool)) (fun _ => Unit) (OTOut (BitString ℓ × Bool)) J' :=
-    fun _ q _ => pure fun i =>
-      ⟨q i, (),
-        (match i.val with
-        | 0 => fun h => False.elim ((Fin.zero_ne_one : (0 : Fin 2) ≠ 1) h)
-        | 1 => fun _ => ((fun _ => false, false), (fun _ => false, false)), ())⟩
   have h := b2yComposeSeqBatchOT_indistinguishableWithin_of_statistical
     (Coins₂ := fun _ _ => Unit)
     (fun _ => k + 1) (fun _ => BitString ℓ) (fun _ => noOracleWorld)
-    (fun _ => leakyOTSub (BitString ℓ × Bool)) (fun _ => S₂)
-    ∅ x (fun _ => 0) (fun _ q d => by
-      rw [semiHonestAdvantage, ProbComp.eval_bind, realJoint_leakyOTSub, eval_idealJoint,
-        otFunctionality, Functionality.ofDeterministic, ProbComp.eval_pure, PMF.pure_bind,
-        ProbComp.eval_pure, PMF.pure_bind]
-      have heq :
-          (fun i : (∅ : Finset (Fin 2)) =>
-            (⟨(∅ : Finset (Fin 2)).restrict q i, (),
-              (match i.val with
-              | 0 => fun h => False.elim ((Fin.zero_ne_one : (0 : Fin 2) ≠ 1) h)
-              | 1 => fun _ => ((fun _ => false, false), (fun _ => false, false)), ())⟩ :
-                PartyView (OTIn (BitString ℓ × Bool)) (fun _ => Unit)
-                  [Round.message (spec := noOracleSpec) 0 1
-                    ((BitString ℓ × Bool) × BitString ℓ × Bool)] i.val)) =
-            (∅ : Finset (Fin 2)).restrict (leakyOTView q) :=
-        funext fun i => (Finset.notMem_empty i.val i.property).elim
-      rw [heq, PMF.pure_map, PMF.pure_bind, Game.advantage_self])
+    (fun _ => leakyOTSub (BitString ℓ × Bool)) S₂
+    ∅ x (fun _ => 0) (fun n q d => by
+      rw [semiHonestAdvantage, ProbComp.eval_bind,
+        ProtocolFamily.realJoint_empty_eq_map_outputs (leakyOTSub (BitString ℓ × Bool)),
+        ProtocolFamily.idealJoint_empty_eq_map_outputs (otFunctionality (BitString ℓ × Bool)),
+        realJoint_leakyOTSub, PMF.pure_map, otFunctionality, Functionality.ofDeterministic,
+        ProbComp.eval_pure, Game.advantage_self])
     Within
   exact fun n r D hW => (h n r D hW).trans_eq (mul_zero _)
 

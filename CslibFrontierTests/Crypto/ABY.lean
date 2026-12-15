@@ -33,8 +33,9 @@ Concrete evaluations and non-vacuity boundary witnesses for `Cslib.Crypto.Protoc
    non-vacuous `example` witnesses for
    `b2yComposeSeqBatchOT_indistinguishableWithin_of_statistical` (via `mappedOT`),
    `b2a_worldPerturbed_indistinguishableWithin` paired with `closeTo_batchOTWorld_noisyZero`,
-   exact breaks `advantage_b2y_leakyOT_eq`, `advantage_unmaskedB2A_eq` (with concrete
-   `Game.IndistinguishableWithin.not_of_lt` refutations), and `advantage_b2a_noisyZero_eq`.
+   `b2y_leakyOT_empty_indistinguishableWithin`, exact breaks `advantage_b2y_leakyOT_eq`,
+   `advantage_unmaskedB2A_eq` (with concrete `Game.IndistinguishableWithin.not_of_lt` refutations),
+   `advantage_b2a_noisyZero_eq`, and `y2b_flipYShareBit0_error`.
 -/
 
 namespace CslibFrontierTests.Crypto.ABY
@@ -138,9 +139,21 @@ section NegativeAndBoundary
 secret. -/
 theorem badYShare_not_valid :
     ¬ badYShare.Valid x11Bits ∧ badYShare.secret ≠ x11Bits := by
+  have hbad : badYShare = flipYShareBit0 (a2y witnessAShare witnessGarbler) := by
+    dsimp only [badYShare, flipYShareBit0]
+    congr 1
+    funext j
+    by_cases hj : j = 0
+    · subst hj
+      rfl
+    · simp [hj]
+  have hy : (a2y witnessAShare witnessGarbler).Valid x11Bits := by
+    have hx : (BitString.equivZModPow2 4).symm witnessAShare.secret = x11Bits := by
+      ext j
+      fin_cases j <;> decide
+    exact hx ▸ a2y_correct witnessAShare witnessGarbler
   have hneq : badYShare.secret 0 ≠ x11Bits 0 := by decide
-  refine ⟨fun hv => hneq (congrFun (badYShare.secret_of_valid hv) 0),
-    fun heq => hneq (congrFun heq 0)⟩
+  exact ⟨hbad ▸ (y2b_flipYShareBit0_error x11Bits _ hy).1, fun heq => hneq (congrFun heq 0)⟩
 
 /-- Boundary `k = 0` (`ZMod 1`) concrete support execution of `b2aProtocol 0`: outputs sum to
 `0 : ZMod 1`. -/
@@ -340,6 +353,38 @@ example :
   rw [NNReal.coe_mul, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)]
   push_cast
   norm_num
+
+example (S₂ : (n : ℕ) → (J : Finset (Fin 2)) →
+      CoalitionSimulator
+        [Round.message (spec := noOracleSpec) 0 1 ((BitString 2 × Bool) × BitString 2 × Bool)]
+        (OTIn (BitString 2 × Bool)) (fun _ => Unit) (OTOut (BitString 2 × Bool)) J)
+    (x : ℕ → (i : Fin 2) → BitString 2) :
+    Game.IndistinguishableWithin
+      (composeIdealGame (fun _ => b2yProtocol 2 (BitString 2))
+        (fun _ => b2yFunctionality 2 (BitString 2)) (fun _ => ∅)
+        (fun _ J => b2ySim 2 (BitString 2) J)
+        (fun n _ J => composeSim (seqBatchOT 2 (BitString 2 × Bool))
+          (seqBatchOTSim 2 (BitString 2 × Bool) J) (fun _ => S₂ n)) x)
+      (composeRealGame (fun _ => b2yProtocol 2 (BitString 2)) (fun _ => noOracleWorld)
+        (fun _ _ => (seqBatchOT 2 (BitString 2 × Bool)).compose fun _ =>
+          leakyOTSub (BitString 2 × Bool))
+        (fun _ => ∅) x)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+  b2y_leakyOT_empty_indistinguishableWithin 1 2 S₂ x (fun _ _ _ => True)
+
+example :
+    ((y2bProtocol 4 (ZMod 16)).evalWith noOracleWorld
+        (Fin.cases (motive := fun i => YaoPartyType 4 (ZMod 16) i)
+          (flipYShareBit0 (a2y witnessAShare witnessGarbler)).garbler
+          (fun _ => (flipYShareBit0 (a2y witnessAShare witnessGarbler)).active))).map
+        (fun res => decide (res.2 0 + res.2 1 = x11Bits)) =
+      PMF.pure false := by
+  have hy : (a2y witnessAShare witnessGarbler).Valid x11Bits := by
+    have hx : (BitString.equivZModPow2 4).symm witnessAShare.secret = x11Bits := by
+      ext j
+      fin_cases j <;> decide
+    exact hx ▸ a2y_correct witnessAShare witnessGarbler
+  exact (y2b_flipYShareBit0_error x11Bits _ hy).2
 
 end ConcreteSecurityAndSeparations
 
