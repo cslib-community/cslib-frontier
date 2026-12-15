@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Crypto.Computational.LWE.QaryLattice
 public import CslibFrontier.Crypto.Computational.Lattice.DualAttack
 public import CslibFrontier.Crypto.Computational.SIS.Ell2
 public import CslibFrontier.Crypto.Game
@@ -31,14 +32,14 @@ p. 27), the scaling step `x = q d` of the proof of Corollary 5.2 (§12, pp. 47�
 guessing-game and averaging steps of the proof of Corollary 12.1(a)–(b) (§12, pp. 48–49), and the
 leftover-hash bound of Remark 12.3 (p. 49).
 
-* **The `q`-ary lattice and its dual (§5.1, p. 27; §12, pp. 47–48):** `qarySpanLattice q A` is
-  the full-rank discrete `ℤ`-lattice `Λ_q(A) = A ℤ^n + q ℤ^m ⊂ ℝ^m`
-  (`discreteTopology_qarySpanLattice`, `isZLattice_qarySpanLattice`). Its inner-product dual is
-  `q⁻¹ Λ^⊥(Aᵀ)` (`mem_dualSubmodule_qarySpanLattice`), so nonzero dual vectors of norm `≤ r`
-  correspond via scaling by `q` to `SIS.IsEll2Solution (Aᵀ.map Int.cast) (q * r)`
-  (`exists_isEll2Solution_of_mem_dualSubmodule`, `mem_dualSubmodule_of_isEll2Solution`). Via
-  `dualTestMod_advantage`, every `ℓ₂`-SIS solution yields a dual-attack distinguisher on
-  `ℝ^m ⧸ Λ_q(A)` with advantage `exp(-π (s / q)² ‖z‖²) / 2 ≥ exp(-π (s β / q)²) / 2`
+* **The `q`-ary lattice and its dual (§5.1, p. 27; §12, pp. 47–48):** using
+  `Cslib.Crypto.LWE.qSpanLattice` (`CslibFrontier.Crypto.Computational.LWE.QaryLattice`) and its
+  duality characterization `Cslib.Crypto.LWE.dualSubmodule_qSpanLattice`, nonzero dual vectors of
+  norm `≤ r` in `(qSpanLattice A)* = q⁻¹ Λ^⊥(A)` correspond via scaling by `q` to
+  `SIS.IsEll2Solution A (q * r)` (`exists_isEll2Solution_of_mem_dualSubmodule`,
+  `mem_dualSubmodule_of_isEll2Solution`). Via `dualTestMod_advantage`, every `ℓ₂`-SIS solution
+  yields a dual-attack distinguisher on `ℝ^m ⧸ LWE.qSpanLattice A` with advantage
+  `exp(-π (s / q)² ‖z‖²) / 2 ≥ exp(-π (s β / q)²) / 2`
   (`dualTestMod_advantage_of_isEll2Solution`). A norm bound `β` excludes every nonzero vector of
   `q ℤ^m` if and only if `β < q` (`excludes_qMultiple_iff`).
 * **Arbitrary-modulus Regev reduction and conditional averaging (§12, pp. 48–49):**
@@ -54,21 +55,17 @@ leftover-hash bound of Remark 12.3 (p. 49).
 
 ## Main definitions
 
-* `Cslib.Crypto.qarySpanLattice`: the `q`-ary lattice `Λ_q(A) = A ℤ^n + q ℤ^m ⊂ ℝ^m`.
 * `Cslib.Crypto.regevEncryptMod`: single-bit Regev encryption at arbitrary positive modulus `q`.
 * `Cslib.Crypto.hashErr`: the leftover-hash term `√(q^{n + 1} / 2^m)`.
 * `Cslib.Crypto.regevGuessingTest`: guessing-game LWE distinguisher from a Regev distinguisher.
 
 ## Main results
 
-* `Cslib.Crypto.discreteTopology_qarySpanLattice`, `Cslib.Crypto.isZLattice_qarySpanLattice`:
-  `qarySpanLattice q A` is a full-rank discrete `ℤ`-lattice for `q ≠ 0`.
-* `Cslib.Crypto.mem_dualSubmodule_qarySpanLattice`: `(Λ_q(A))* = q⁻¹ Λ^⊥(Aᵀ)`.
 * `Cslib.Crypto.exists_isEll2Solution_of_mem_dualSubmodule`,
   `Cslib.Crypto.mem_dualSubmodule_of_isEll2Solution`: scaling correspondence between short nonzero
-  dual vectors of `Λ_q(A)` and `SIS.IsEll2Solution`.
+  dual vectors of `LWE.qSpanLattice A` and `SIS.IsEll2Solution A`.
 * `Cslib.Crypto.dualTestMod_advantage_of_isEll2Solution`: lower bound `exp(-π (s β / q)²) / 2` on
-  the dual-attack advantage on `Λ_q(A)` induced by an `ℓ₂`-SIS solution of norm `≤ β`.
+  the dual-attack advantage on `LWE.qSpanLattice A` induced by an `ℓ₂`-SIS solution of norm `≤ β`.
 * `Cslib.Crypto.excludes_qMultiple_iff`, `Cslib.Crypto.not_qMultiple_of_isEll2Solution_lt`:
   exact threshold `β < q` excluding trivial vectors in `q ℤ^m \ {0}`.
 * `Cslib.Crypto.dist_uniform_regevEncryptMod_le`, `Cslib.Crypto.hashErr_le`,
@@ -112,224 +109,88 @@ open scoped _root_.Matrix ENNReal NNReal RealInnerProductSpace
 
 section QaryDual
 
-/-- The `q`-ary lattice `Λ_q(A) = A ℤ^n + q ℤ^m ⊂ ℝ^m` ([AnthropicLattices2026P03], §5.1, p. 27,
-and §12, p. 47, proof of Corollary 5.2). -/
-noncomputable def qarySpanLattice {m n : ℕ} (q : ℕ) (A : Matrix (Fin m) (Fin n) ℤ) :
-    Submodule ℤ (EuclideanSpace ℝ (Fin m)) :=
-  LinearMap.range
-    ({ toFun := fun p : (Fin n → ℤ) × (Fin m → ℤ) =>
-         WithLp.toLp 2 (fun i => (((A *ᵥ p.1 + (q : ℤ) • p.2) i : ℤ) : ℝ))
-       map_add' := fun p₁ p₂ => by
-         ext i
-         simp only [Prod.fst_add, Prod.snd_add, Matrix.mulVec_add, smul_add, Pi.add_apply,
-           Int.cast_add, PiLp.add_apply]
-         ring
-       map_smul' := fun (c : ℤ) p => by
-         ext i
-         rw [Prod.smul_fst, Prod.smul_snd, Matrix.mulVec_smul]
-         simp only [RingHom.id_apply, PiLp.smul_apply, Pi.add_apply, Pi.smul_apply]
-         simp only [zsmul_eq_mul, Int.cast_id, Int.cast_add, Int.cast_mul]
-         ring } : ((Fin n → ℤ) × (Fin m → ℤ)) →ₗ[ℤ] EuclideanSpace ℝ (Fin m))
-
-/-- Membership in `qarySpanLattice q A`: vectors of the form `A s + q t` with `s ∈ ℤ^n, t ∈ ℤ^m`. -/
-theorem mem_qarySpanLattice {m n : ℕ} (q : ℕ) (A : Matrix (Fin m) (Fin n) ℤ)
-    {v : EuclideanSpace ℝ (Fin m)} :
-    v ∈ qarySpanLattice q A ↔
-      ∃ (s : Fin n → ℤ) (t : Fin m → ℤ),
-        v = WithLp.toLp 2 (fun i => (((A *ᵥ s + (q : ℤ) • t) i : ℤ) : ℝ)) := by
-  simp only [qarySpanLattice, LinearMap.mem_range, LinearMap.coe_mk, AddHom.coe_mk, Prod.exists,
-    eq_comm]
-
-/-- Every `q`-ary lattice `Λ_q(A)` is a discrete subgroup of `ℝ^m`. -/
-instance discreteTopology_qarySpanLattice {m n : ℕ} (q : ℕ) (A : Matrix (Fin m) (Fin n) ℤ) :
-    DiscreteTopology (qarySpanLattice q A) := by
-  let Z : Submodule ℤ (EuclideanSpace ℝ (Fin m)) :=
-    Submodule.span ℤ (Set.range (EuclideanSpace.basisFun (Fin m) ℝ).toBasis)
-  have hle : qarySpanLattice q A ≤ Z := by
-    intro v hv
-    obtain ⟨s, t, rfl⟩ := (mem_qarySpanLattice q A).mp hv
-    have hsum :
-        WithLp.toLp 2 (fun i : Fin m => (((A *ᵥ s + (q : ℤ) • t) i : ℤ) : ℝ)) =
-          ∑ i : Fin m, (A *ᵥ s + (q : ℤ) • t) i •
-            (EuclideanSpace.basisFun (Fin m) ℝ).toBasis i := by
-      ext i
-      simp [EuclideanSpace.basisFun_apply, zsmul_eq_mul, Pi.single_apply]
-    rw [hsum]
-    exact Submodule.sum_mem _ fun i _ =>
-      Submodule.smul_mem _ _ (Submodule.subset_span ⟨i, rfl⟩)
-  exact DiscreteTopology.of_continuous_injective (f := Submodule.inclusion hle)
-    (continuous_induced_rng.mpr continuous_subtypeVal)
-    (Submodule.inclusion_injective hle)
-
-/-- For `q ≠ 0`, `qarySpanLattice q A` spans `ℝ^m` and is therefore a full-rank `ℤ`-lattice. -/
-instance isZLattice_qarySpanLattice {m n q : ℕ} [NeZero q] (A : Matrix (Fin m) (Fin n) ℤ) :
-    IsZLattice ℝ (qarySpanLattice q A) := by
-  refine ⟨Submodule.eq_top_iff'.mpr fun x => ?_⟩
-  have hq : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q)
-  have hbasis (i : Fin m) :
-      (EuclideanSpace.basisFun (Fin m) ℝ i : EuclideanSpace ℝ (Fin m)) ∈
-        Submodule.span ℝ (qarySpanLattice q A : Set (EuclideanSpace ℝ (Fin m))) := by
-    have hmem : (q : ℝ) • (EuclideanSpace.basisFun (Fin m) ℝ i : EuclideanSpace ℝ (Fin m)) ∈
-        qarySpanLattice q A := by
-      refine (mem_qarySpanLattice q A).mpr ⟨0, Pi.single i 1, ?_⟩
-      ext j
-      simp [EuclideanSpace.basisFun_apply, Pi.single_apply]
-    have hsmul := Submodule.smul_mem _ ((q : ℝ)⁻¹) (Submodule.subset_span hmem)
-    rwa [inv_smul_smul₀ hq] at hsmul
-  have hx : x = ∑ i : Fin m, x i • EuclideanSpace.basisFun (Fin m) ℝ i := by
-    ext i
-    simp [EuclideanSpace.basisFun_apply, Pi.single_apply]
-  rw [hx]
-  exact Submodule.sum_mem _ fun i _ => Submodule.smul_mem _ _ (hbasis i)
-
-/-- The inner-product dual of `Λ_q(A) = A ℤ^n + q ℤ^m` is `q⁻¹ Λ^⊥(Aᵀ)`
-([AnthropicLattices2026P03], §5.1, p. 27, stated before Corollary 5.2). -/
-theorem mem_dualSubmodule_qarySpanLattice {m n q : ℕ} [NeZero q]
-    (A : Matrix (Fin m) (Fin n) ℤ) (w : EuclideanSpace ℝ (Fin m)) :
-    w ∈ LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin m)))
-          (qarySpanLattice q A) ↔
-      ∃ z : Fin m → ℤ, InKernelLattice (Aᵀ.map (Int.cast : ℤ → ZMod q)) z ∧
-        ∀ i, w i = (z i : ℝ) / q := by
-  have hq : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q)
-  rw [LinearMap.BilinForm.mem_dualSubmodule]
-  constructor
-  · intro hw
-    have hcoord (i : Fin m) : ∃ zi : ℤ, (zi : ℝ) = (q : ℝ) * w i := by
-      obtain ⟨zi, hzi⟩ := Submodule.mem_one.mp
-        (hw _ ((mem_qarySpanLattice q A).mpr ⟨0, Pi.single i 1, rfl⟩))
-      exact ⟨zi, hzi.trans (by simp [PiLp.inner_apply, Pi.single_apply, mul_comm])⟩
-    choose z hz using hcoord
-    refine ⟨z, ?_, fun i => (eq_div_iff hq).mpr (by rw [mul_comm, ← hz i])⟩
-    ext j
-    obtain ⟨kj, hkj⟩ := Submodule.mem_one.mp
-      (hw _ ((mem_qarySpanLattice q A).mpr ⟨Pi.single j 1, 0, rfl⟩))
-    have hinner : ((Aᵀ *ᵥ z) j : ℝ) = (q : ℝ) * (kj : ℝ) := by
-      calc ((Aᵀ *ᵥ z) j : ℝ)
-          = (q : ℝ) * ∑ i : Fin m, (A i j : ℝ) * w i := by
-              rw [Finset.mul_sum]
-              simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply, Int.cast_sum,
-                Int.cast_mul, hz]
-              exact Finset.sum_congr rfl fun i _ => by ring
-        _ = (q : ℝ) * (kj : ℝ) := by
-              congr 1
-              simpa [PiLp.inner_apply, Matrix.mulVec, dotProduct, Pi.single_apply] using hkj.symm
-    have hdvd : (q : ℤ) ∣ (Aᵀ *ᵥ z) j := ⟨kj, by exact_mod_cast hinner⟩
-    have hzero : (((Aᵀ *ᵥ z) j : ℤ) : ZMod q) = 0 :=
-      (ZMod.intCast_zmod_eq_zero_iff_dvd ((Aᵀ *ᵥ z) j) q).mpr hdvd
-    simpa [Matrix.mulVec, dotProduct] using hzero
-  · rintro ⟨z, hker, hw⟩ v hv
-    obtain ⟨s, t, rfl⟩ := (mem_qarySpanLattice q A).mp hv
-    have hdvd (j : Fin n) : (q : ℤ) ∣ (Aᵀ *ᵥ z) j := by
-      have hj : (((Aᵀ *ᵥ z) j : ℤ) : ZMod q) = 0 := by
-        simpa [InKernelLattice, Matrix.mulVec, dotProduct] using congrFun hker j
-      exact (ZMod.intCast_zmod_eq_zero_iff_dvd _ _).mp hj
-    choose u hu using hdvd
-    refine Submodule.mem_one.mpr ⟨∑ j : Fin n, u j * s j + ∑ i : Fin m, z i * t i, ?_⟩
-    have hswap : ∑ i : Fin m, ((A *ᵥ s) i : ℝ) * (z i : ℝ) =
-        (q : ℝ) * ∑ j : Fin n, (u j : ℝ) * (s j : ℝ) := by
-      calc ∑ i : Fin m, ((A *ᵥ s) i : ℝ) * (z i : ℝ)
-          = ∑ j : Fin n, ((Aᵀ *ᵥ z) j : ℝ) * (s j : ℝ) := by
-              simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply, Int.cast_sum,
-                Int.cast_mul, Finset.sum_mul]
-              rw [Finset.sum_comm]
-              exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
-        _ = (q : ℝ) * ∑ j : Fin n, (u j : ℝ) * (s j : ℝ) := by
-              rw [Finset.mul_sum]
-              exact Finset.sum_congr rfl fun j _ => by
-                rw [hu j]
-                push_cast
-                ring
-    simp only [innerₗ_apply_apply, PiLp.inner_apply, hw, Pi.add_apply, zsmul_eq_mul, Int.cast_add,
-      Int.cast_natCast, mul_div_assoc', add_mul, Finset.sum_add_distrib, ← Finset.sum_div,
-      RCLike.inner_apply, conj_trivial]
-    rw [add_div, hswap, mul_div_cancel_left₀ _ hq, Finset.sum_div]
-    simp only [eq_intCast, Int.cast_add, Int.cast_sum, Int.cast_mul]
-    congr 1
-    exact Finset.sum_congr rfl fun i _ => by
-      simp only [Pi.mul_apply, Pi.natCast_apply, Int.cast_mul, Int.cast_natCast]
-      field_simp
-
-/-- Scaling a nonzero short dual vector `w ∈ (Λ_q(A))*` of norm `≤ r` by `q` yields an
-`ℓ₂`-SIS solution for `Aᵀ mod q` of norm `≤ q * r`: the deterministic step `x = q d` of the proof
-of Corollary 5.2 ([AnthropicLattices2026P03], §5.1, p. 27, and §12, p. 48). -/
+/-- Scaling a nonzero short dual vector `w ∈ (LWE.qSpanLattice A)*` of norm `≤ r` by `q` yields an
+`ℓ₂`-SIS solution for `A` of norm `≤ q * r`: the deterministic step `x = q d` of the proof of
+Corollary 5.2 ([AnthropicLattices2026P03], §5.1, p. 27, and §12, p. 48). -/
 theorem exists_isEll2Solution_of_mem_dualSubmodule {m n q : ℕ} [NeZero q]
-    {A : Matrix (Fin m) (Fin n) ℤ} {r : ℝ} {w : EuclideanSpace ℝ (Fin m)}
+    {A : Matrix (Fin n) (Fin m) (ZMod q)} {r : ℝ} {w : EuclideanSpace ℝ (Fin m)}
     (hw : w ∈ LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin m)))
-      (qarySpanLattice q A))
+      (LWE.qSpanLattice A))
     (hne : w ≠ 0) (hnorm : ‖w‖ ≤ r) :
     ∃ z : Fin m → ℤ, (∀ i, (z i : ℝ) = (q : ℝ) * w i) ∧
-      SIS.IsEll2Solution (Aᵀ.map (Int.cast : ℤ → ZMod q)) ((q : ℝ) * r) z := by
+      SIS.IsEll2Solution A ((q : ℝ) * r) z := by
   have hq : (0 : ℝ) < q := Nat.cast_pos.mpr (NeZero.pos q)
-  obtain ⟨z, hker, hcoord⟩ := (mem_dualSubmodule_qarySpanLattice A w).mp hw
-  have hzw : WithLp.toLp 2 (fun i => (z i : ℝ)) = (q : ℝ) • w := by
-    ext i
-    simp [hcoord i, mul_div_cancel₀ _ hq.ne']
-  refine ⟨z, fun i => by rw [hcoord i, mul_div_cancel₀ _ hq.ne'], ?_, ?_, hker⟩
+  rw [LWE.dualSubmodule_qSpanLattice A, Submodule.mem_smul_pointwise_iff_exists] at hw
+  obtain ⟨v, hv, rfl⟩ := hw
+  obtain ⟨z, hker, rfl⟩ := LWE.mem_kernelLattice.mp hv
+  have hcoord (i : Fin m) : (z i : ℝ) = (q : ℝ) * ((q : ℝ)⁻¹ • LWE.intVec z) i := by
+    simp [mul_inv_cancel_left₀ hq.ne']
+  refine ⟨z, hcoord, ?_, ?_, hker⟩
   · intro hz
     apply hne
-    ext i
-    simp [hcoord i, hz]
-  · rw [hzw, norm_smul, Real.norm_of_nonneg hq.le]
+    simp [hz, LWE.intVec_zero]
+  · have hzw : WithLp.toLp 2 (fun i => (z i : ℝ)) =
+        (q : ℝ) • ((q : ℝ)⁻¹ • LWE.intVec z) := by
+      rw [smul_inv_smul₀ hq.ne']
+      rfl
+    rw [hzw, norm_smul, Real.norm_of_nonneg hq.le]
     exact mul_le_mul_of_nonneg_left hnorm hq.le
 
-/-- Conversely, every `ℓ₂`-SIS solution `z` for `Aᵀ mod q` of norm `≤ β` gives a nonzero dual
-vector `q⁻¹ • z ∈ (Λ_q(A))*` of norm `≤ β / q` ([AnthropicLattices2026P03], §5.1, p. 27). -/
+/-- Conversely, every `ℓ₂`-SIS solution `z` for `A` of norm `≤ β` gives a nonzero dual vector
+`q⁻¹ • z ∈ (LWE.qSpanLattice A)*` of norm `≤ β / q` ([AnthropicLattices2026P03], §5.1, p. 27). -/
 theorem mem_dualSubmodule_of_isEll2Solution {m n q : ℕ} [NeZero q]
-    {A : Matrix (Fin m) (Fin n) ℤ} {β : ℝ} {z : Fin m → ℤ}
-    (hz : SIS.IsEll2Solution (Aᵀ.map (Int.cast : ℤ → ZMod q)) β z) :
-    let w : EuclideanSpace ℝ (Fin m) := (q : ℝ)⁻¹ • WithLp.toLp 2 (fun i => (z i : ℝ))
+    {A : Matrix (Fin n) (Fin m) (ZMod q)} {β : ℝ} {z : Fin m → ℤ}
+    (hz : SIS.IsEll2Solution A β z) :
+    let w : EuclideanSpace ℝ (Fin m) := (q : ℝ)⁻¹ • LWE.intVec z
     w ∈ LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin m)))
-      (qarySpanLattice q A) ∧ w ≠ 0 ∧ ‖w‖ ≤ β / q := by
+      (LWE.qSpanLattice A) ∧ w ≠ 0 ∧ ‖w‖ ≤ β / q := by
   have hq : (0 : ℝ) < q := Nat.cast_pos.mpr (NeZero.pos q)
-  refine ⟨(mem_dualSubmodule_qarySpanLattice A _).mpr ⟨z, hz.2.2, fun i => by
-      simp [div_eq_inv_mul]⟩, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
+  · rw [LWE.dualSubmodule_qSpanLattice A]
+    exact Submodule.smul_mem_pointwise_smul _ _ _ (LWE.mem_kernelLattice.mpr ⟨z, hz.2.2, rfl⟩)
   · intro h0
     apply hz.1
-    funext i
-    have hi := congrArg (fun v : EuclideanSpace ℝ (Fin m) => v i) h0
-    simp only [PiLp.smul_apply, smul_eq_mul, PiLp.zero_apply, mul_eq_zero, inv_eq_zero,
-      hq.ne', false_or] at hi
-    exact_mod_cast hi
+    have h0' : LWE.intVec z = 0 := by
+      simpa [hq.ne'] using congrArg ((q : ℝ) • ·) h0
+    exact LWE.intVec_injective (h0'.trans LWE.intVec_zero.symm)
   · rw [norm_smul, Real.norm_of_nonneg (inv_nonneg.mpr hq.le), div_eq_inv_mul]
     exact mul_le_mul_of_nonneg_left hz.2.1 (inv_nonneg.mpr hq.le)
 
-/-- Bridge to `DualAttack`: any `ℓ₂`-SIS solution `z` of norm `≤ β` for `Aᵀ mod q` gives a
-dual-attack distinguisher `dualTestMod` on `ℝ^m ⧸ Λ_q(A)` whose advantage at Gaussian width `s` is
+/-- Bridge to `DualAttack`: any `ℓ₂`-SIS solution `z` of norm `≤ β` for `A` gives a dual-attack
+distinguisher `dualTestMod` on `ℝ^m ⧸ LWE.qSpanLattice A` whose advantage at Gaussian width `s` is
 at least `exp(-π (s * β / q)²) / 2` ([AnthropicLattices2026P03], §5.1). -/
 theorem dualTestMod_advantage_of_isEll2Solution {m n q : ℕ} [NeZero q]
-    {A : Matrix (Fin m) (Fin n) ℤ} {β : ℝ} {z : Fin m → ℤ}
-    (hz : SIS.IsEll2Solution (Aᵀ.map (Int.cast : ℤ → ZMod q)) β z)
+    {A : Matrix (Fin n) (Fin m) (ZMod q)} {β : ℝ} {z : Fin m → ℤ}
+    (hz : SIS.IsEll2Solution A β z)
     {F : Set (EuclideanSpace ℝ (Fin m))}
-    (hF : IsAddFundamentalDomain (qarySpanLattice q A).toAddSubgroup.op F volume)
+    (hF : IsAddFundamentalDomain (LWE.qSpanLattice A).toAddSubgroup.op F volume)
     (s : ℝ) (hs : 0 < s) :
     let d : LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin m)))
-        (qarySpanLattice q A) :=
-      ⟨(q : ℝ)⁻¹ • WithLp.toLp 2 (fun i => (z i : ℝ)),
-        (mem_dualSubmodule_of_isEll2Solution hz).1⟩
+        (LWE.qSpanLattice A) :=
+      ⟨(q : ℝ)⁻¹ • LWE.intVec z, (mem_dualSubmodule_of_isEll2Solution hz).1⟩
     Real.exp (-Real.pi * (s * β / q) ^ 2) / 2 ≤
-      ∫ y, dualTestMod (qarySpanLattice q A) d y
+      ∫ y, dualTestMod (LWE.qSpanLattice A) d y
         ∂(Measure.map (QuotientAddGroup.mk :
             EuclideanSpace ℝ (Fin m) →
-              EuclideanSpace ℝ (Fin m) ⧸ (qarySpanLattice q A).toAddSubgroup)
+              EuclideanSpace ℝ (Fin m) ⧸ (LWE.qSpanLattice A).toAddSubgroup)
           (volume.withDensity (fun x : EuclideanSpace ℝ (Fin m) =>
             ENNReal.ofReal
               (gaussianWeight s x / s ^ finrank ℝ (EuclideanSpace ℝ (Fin m)))))) -
-      ∫ y, dualTestMod (qarySpanLattice q A) d y
-        ∂((ENNReal.ofReal (ZLattice.covolume (qarySpanLattice q A)))⁻¹ •
+      ∫ y, dualTestMod (LWE.qSpanLattice A) d y
+        ∂((ENNReal.ofReal (ZLattice.covolume (LWE.qSpanLattice A)))⁻¹ •
           Measure.map (QuotientAddGroup.mk :
               EuclideanSpace ℝ (Fin m) →
-                EuclideanSpace ℝ (Fin m) ⧸ (qarySpanLattice q A).toAddSubgroup)
+                EuclideanSpace ℝ (Fin m) ⧸ (LWE.qSpanLattice A).toAddSubgroup)
             (volume.restrict F)) := by
   obtain ⟨hmem, hne, hnorm⟩ := mem_dualSubmodule_of_isEll2Solution hz
   dsimp only
-  rw [dualTestMod_advantage (qarySpanLattice q A) ⟨_, hmem⟩ hne hF s hs]
-  have hsq : s ^ 2 * ‖((q : ℝ)⁻¹ • WithLp.toLp 2 (fun i => (z i : ℝ)))‖ ^ 2 ≤
-      (s * β / q) ^ 2 := by
-    have hmul : s * ‖((q : ℝ)⁻¹ • WithLp.toLp 2 (fun i => (z i : ℝ)))‖ ≤ s * β / q := by
+  rw [dualTestMod_advantage (LWE.qSpanLattice A) ⟨_, hmem⟩ hne hF s hs]
+  have hsq : s ^ 2 * ‖((q : ℝ)⁻¹ • LWE.intVec z)‖ ^ 2 ≤ (s * β / q) ^ 2 := by
+    have hmul : s * ‖((q : ℝ)⁻¹ • LWE.intVec z)‖ ≤ s * β / q := by
       rw [mul_div_assoc]
       exact mul_le_mul_of_nonneg_left hnorm hs.le
-    calc s ^ 2 * ‖((q : ℝ)⁻¹ • WithLp.toLp 2 (fun i => (z i : ℝ)))‖ ^ 2
-        = (s * ‖((q : ℝ)⁻¹ • WithLp.toLp 2 (fun i => (z i : ℝ)))‖) ^ 2 := (mul_pow _ _ 2).symm
+    calc s ^ 2 * ‖((q : ℝ)⁻¹ • LWE.intVec z)‖ ^ 2
+        = (s * ‖((q : ℝ)⁻¹ • LWE.intVec z)‖) ^ 2 := (mul_pow _ _ 2).symm
       _ ≤ (s * β / q) ^ 2 := pow_le_pow_left₀ (by positivity) hmul 2
   exact div_le_div_of_nonneg_right
     (Real.exp_le_exp.mpr (by nlinarith [Real.pi_pos, hsq])) two_pos.le
@@ -351,19 +212,12 @@ theorem excludes_qMultiple_iff {m q : ℕ} (hm : 1 ≤ m) {β : ℝ} :
       Finset.sum_eq_single ⟨0, hm⟩ (fun i _ hi => by simp [hi]) (by simp)]
     simp [Real.sqrt_sq (Nat.cast_nonneg q)]
   · intro h y hy
-    obtain ⟨i, hi⟩ := Function.ne_iff.mp hy
-    have hone : (1 : ℝ) ≤ (y i : ℝ) ^ 2 := by
-      exact_mod_cast (one_le_sq_iff_one_le_abs _).mpr (Int.one_le_abs hi)
-    refine h.trans_le ?_
-    rw [EuclideanSpace.norm_eq]
-    refine Real.le_sqrt_of_sq_le ?_
-    calc (q : ℝ) ^ 2
-        ≤ ‖((q * y i : ℤ) : ℝ)‖ ^ 2 := by
-          rw [Real.norm_eq_abs, sq_abs]
-          cast_nlinarith [sq_nonneg (q : ℝ)]
-      _ ≤ ∑ j : Fin m, ‖((q * y j : ℤ) : ℝ)‖ ^ 2 :=
-          Finset.single_le_sum (f := fun j : Fin m => ‖((q * y j : ℤ) : ℝ)‖ ^ 2)
-            (fun _ _ => sq_nonneg _) (Finset.mem_univ i)
+    have heq : WithLp.toLp 2 (fun i => ((q * y i : ℤ) : ℝ)) =
+        (q : ℝ) • LWE.intVec y := by
+      ext i
+      simp
+    rw [heq, norm_smul, Real.norm_of_nonneg (Nat.cast_nonneg q)]
+    exact h.trans_le (le_mul_of_one_le_right (Nat.cast_nonneg q) (LWE.one_le_norm_intVec hy))
 
 /-- Whenever `β < q`, no `ℓ₂`-SIS solution of norm `≤ β` is a multiple of `q`. -/
 theorem not_qMultiple_of_isEll2Solution_lt {m n q : ℕ} {A : Matrix (Fin n) (Fin m) (ZMod q)}
@@ -459,7 +313,8 @@ theorem dist_uniform_regevEncryptMod_le {n m : ℕ} (q : ℕ) [NeZero q] (μ : B
 
 /-- Exponential leftover-hash decay: `hashErr n m q ≤ q^{-t (n + 1) / 2}` whenever
 `m ≥ (1 + t) (n + 1) log₂ q` (the bound `ε ≤ q^{-t n / 2}` of [AnthropicLattices2026P03],
-Remark 12.3, p. 49, for `t ≥ 0`). -/
+Remark 12.3, p. 49, for `t ≥ 0`). The mathematical statement assumes `q ≥ 1`; at `q = 0`, both sides
+hold via Lean's totalized `Real.logb 2 0 = 0` and `(0 : ℝ) ^ (-t * (n + 1) / 2) ≥ 0`. -/
 theorem hashErr_le {n m q : ℕ} {t : ℝ} (hm : (1 + t) * (n + 1) * Real.logb 2 q ≤ m) :
     hashErr n m q ≤ (q : ℝ) ^ (-t * (n + 1) / 2) := by
   rcases Nat.eq_zero_or_pos q with rfl | hq
@@ -508,8 +363,9 @@ theorem hashErr_le_one_div_pow {n m q c : ℕ} {t : ℝ} (hn : 1 ≤ n) (hq : n 
   cast_linarith
 
 /-- Guessing-game reduction from Regev ciphertext distinguishing to public-key (decision-LWE)
-distinguishing: encrypt a uniform bit `μ` under `pk` and output `acc ^^ μ` (the classical circuit
-of the proof of Corollary 12.1(b), [AnthropicLattices2026P03], §12, p. 49). -/
+distinguishing: encrypt a uniform bit `μ` under `pk` and output `acc ^^ μ` (the `Game`-level
+distribution of the classical circuit of the proof of Corollary 12.1(b),
+[AnthropicLattices2026P03], §12, p. 49). -/
 @[expose] noncomputable def regevGuessingTest {n m : ℕ} (q : ℕ)
     (acc : Matrix (Fin m) (Fin (n + 1)) (ZMod q) × (Fin (n + 1) → ZMod q) → Game)
     (pk : Matrix (Fin m) (Fin (n + 1)) (ZMod q)) : Game :=
@@ -562,9 +418,10 @@ theorem advantage_regevEncryptMod_le {n m : ℕ} (q : ℕ) [NeZero q]
 advantage at least `2 * δ + hashErr n m q` between Regev encryptions of `false` and `true` under a
 key law `(A, ν A)` with uniform `A ∈ ℤ_q^{m × n}`, then with probability at least `δ / 2` over
 `A`, `regevGuessingTest` distinguishes `(A, ν A)` from `(A, uniform)` with advantage at least
-`δ / 2`. This is the classical guessing-game and averaging step of the proof of
-Corollary 12.1(a)–(b) ([AnthropicLattices2026P03], §12, pp. 48–49), with the threshold
-`2 δ + ε` in place of the source's `2 δ + 2 ε`. -/
+`δ / 2`, where `join` packages `(A, b)` into the `(n + 1)`-column public matrix (for example,
+`LWE.augmentedMatrixEquiv` for `[b | A]`). This is the classical guessing-game and averaging
+step of the proof of Corollary 12.1(a)–(b) ([AnthropicLattices2026P03], §12, pp. 48–49), with the
+threshold `2 δ + ε` in place of the source's `2 δ + 2 ε`. -/
 theorem half_le_prob_regevGuessing_advantage {n m : ℕ} (q : ℕ) [NeZero q] {δ : ℝ}
     (ν : Matrix (Fin m) (Fin n) (ZMod q) → PMF (Fin m → ZMod q))
     (acc : Matrix (Fin m) (Fin (n + 1)) (ZMod q) × (Fin (n + 1) → ZMod q) → Game)
@@ -609,19 +466,19 @@ end RegevReduction
 
 section Examples
 
-/-- Concrete `2 × 1` `q`-ary lattice at `q = 5`, `A = [1, 2]ᵀ`: `z = (2, -1)` is a nontrivial
-`ℓ₂`-SIS solution of norm `√5 < 5`, and `w = (2 / 5, -1 / 5)` lies in `(Λ_5(A))*` with norm
-`1 / √5`. -/
+/-- Concrete `1 × 2` `q`-ary lattice at `q = 5`, `A = [1, 2]`: `z = (2, -1)` is a nontrivial
+`ℓ₂`-SIS solution of norm `√5 < 5`, and `w = (2 / 5, -1 / 5)` lies in `(LWE.qSpanLattice A)*` with
+norm `1 / √5`. -/
 private example :
-    let A : Matrix (Fin 2) (Fin 1) ℤ := ![![1], ![2]]
+    let A : Matrix (Fin 1) (Fin 2) (ZMod 5) := !![1, 2]
     let z : Fin 2 → ℤ := ![2, -1]
-    SIS.IsEll2Solution (Aᵀ.map (Int.cast : ℤ → ZMod 5)) (Real.sqrt 5) z ∧
+    SIS.IsEll2Solution A (Real.sqrt 5) z ∧
       (¬∃ y : Fin 2 → ℤ, z = (5 : ℤ) • y) ∧
-      ((5 : ℝ)⁻¹ • WithLp.toLp 2 (fun i => (z i : ℝ))) ∈
+      ((5 : ℝ)⁻¹ • LWE.intVec z) ∈
         LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin 2)))
-          (qarySpanLattice 5 A) := by
+          (LWE.qSpanLattice A) := by
   intro A z
-  have hsol : SIS.IsEll2Solution (Aᵀ.map (Int.cast : ℤ → ZMod 5)) (Real.sqrt 5) z := by
+  have hsol : SIS.IsEll2Solution A (Real.sqrt 5) z := by
     refine ⟨fun h0 => by simpa [z] using congrFun h0 0, ?_, ?_⟩
     · rw [EuclideanSpace.norm_eq]
       refine Real.sqrt_le_sqrt ?_
@@ -629,7 +486,7 @@ private example :
       norm_num
     · ext j
       fin_cases j
-      change (Aᵀ.map (Int.cast : ℤ → ZMod 5) *ᵥ (Int.cast ∘ z)) 0 = 0
+      change (A *ᵥ (Int.cast ∘ z)) 0 = 0
       decide
   have hlt : Real.sqrt 5 < (5 : ℕ) := by
     rw [Real.sqrt_lt' (by norm_num)]

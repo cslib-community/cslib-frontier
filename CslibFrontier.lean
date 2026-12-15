@@ -12028,6 +12028,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.CountingCSP
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Dilworth
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT.Levin
 public import CslibFrontier.Computability.Complexity.Classes.CeqP.Time
+public import CslibFrontier.Crypto.Computational.LWE.QaryLattice
 public import CslibFrontier.Crypto.Protocols.MasseyOmura
 public import CslibFrontier.Computability.LocallyDecodable.LinearTwoQueryGKST
 public import CslibFrontier.Computability.Complexity.Fagin.Tableau
