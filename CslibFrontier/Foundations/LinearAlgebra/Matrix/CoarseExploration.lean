@@ -400,7 +400,7 @@ theorem HasFirstOrderExpansion.flatStep_bounds {ι : Type*} [Fintype ι] [Decida
             gcongr
       _ = 2.35 * ω * τ := by ring
   have hinv := (hΦ.inv_conj_bounds hN).1
-  have hgain := hN.log_det_rankOne_gain_linear hinv hc_pos.le hω0.le hω1 hcz_lo.le
+  have hgain := hN.log_det_rankOne_gain_linear hinv hω0.le hω1 hcz_lo.le
   exact ⟨hc_pos, hcz_lo, hcz_hi, hdrift, hgain⟩
 
 end SingleStep
