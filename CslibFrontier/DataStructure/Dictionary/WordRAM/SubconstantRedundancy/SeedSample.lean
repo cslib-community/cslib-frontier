@@ -178,9 +178,6 @@ private structure NodeTrialCtx (P : TreeSchedule) where
     (Set.Ico streamBase (streamBase + packedWords totalBits 1 w))
   hdisj_tri_rs : Disjoint rs.keysReg (triScratchSet w (mkIdTriParams P (j + 1) w streamBase
     nodeBitOff clmulBase scratchBase n_clmul))
-  hdisj_rt_rs : j + 1 < P.depth → Disjoint rs.keysReg (routerScratchSet w (mkRouterEvalParams P
-    (j + 1) w streamBase (nodeBitOff + FeistelPerm.idCompressorSeedBits (P.idBits (j + 1))
-      (P.idCompRightUniv (j + 1))) clmulBase scratchBase n_clmul))
   hrp : j + 1 < P.depth → rp = mkRouterEvalParams P (j + 1) w streamBase
     (nodeBitOff + FeistelPerm.idCompressorSeedBits (P.idBits (j + 1))
       (P.idCompRightUniv (j + 1))) clmulBase scratchBase n_clmul
@@ -235,18 +232,11 @@ private theorem nodeTrial_mem_chk_sub {P : TreeSchedule} (c : NodeTrialCtx P) {a
     · exact h.elim (fun h => hna (Or.inr (ite_eq_left hlt ▸ h))) (fun h => hna (Or.inl (Or.inr h)))
     · exact h
 
-private theorem nodeTrial_seed_eq {P : TreeSchedule} {j : ℕ} (hlt : j + 1 < P.depth) :
-    P.nodeHashSeedBits (j + 1) =
-      FeistelPerm.idCompressorSeedBits (P.idBits (j + 1)) (P.idCompRightUniv (j + 1)) +
-        P.routerSeedBits (j + 1) := by
-  dsimp only [TreeSchedule.nodeHashSeedBits]
-  rw [ite_eq_right (Nat.succ_ne_zero j), ite_eq_left hlt, Nat.add_comm]
-
 private theorem nodeTrial_rt_bd {P : TreeSchedule} {j nodeBitOff totalBits : ℕ}
     (hseed_bd : nodeBitOff + P.nodeHashSeedBits (j + 1) ≤ totalBits) (hlt : j + 1 < P.depth) :
     nodeBitOff + FeistelPerm.idCompressorSeedBits (P.idBits (j + 1))
       (P.idCompRightUniv (j + 1)) + P.routerSeedBits (j + 1) ≤ totalBits := by
-  have hse := nodeTrial_seed_eq hlt
+  have hse := nodeHashSeedBits_succ_lt_eq P hlt
   omega
 
 private theorem nodeTrial_items_at {P : TreeSchedule} (c : NodeTrialCtx P)
@@ -294,15 +284,36 @@ private theorem nodeTrial_mkValid {P : TreeSchedule} (c : NodeTrialCtx P) {s₁ 
     NodeSeedCheckValid P (c.j + 1) c.w c.totalBits c.nodeBitOff c.clmulBase c.scratchBase
       c.n_clmul c.env s₁ :=
   ⟨rfl, Nat.succ_pos _, c.hℓ, hs1_rdy, c.hrs_kb, c.hdisj_cl_rs, c.hdisj_st_rs, c.hdisj_tri_rs,
-    fun hlt => show Disjoint c.rs.keysReg (routerScratchSet c.w c.rp) from
-      (c.hrp hlt).symm ▸ c.hdisj_rt_rs hlt,
+    fun hlt => by
+      dsimp only [NodeTrialCtx.env]
+      rw [c.hrp hlt]
+      by_cases hdt : P.usesDoubleTabRouter (c.j + 1)
+      · dsimp only [routerScratchSet, mkRouterEvalParams]
+        rw [ite_eq_left (ite_eq_left hdt)]
+        exact Set.disjoint_right.mpr fun _ h => False.elim h
+      · dsimp only [routerScratchSet, mkRouterEvalParams]
+        rw [ite_eq_right ((ite_eq_right hdt).symm ▸ zero_ne_one)]
+        have ht := routerTrinomialStep_le_idComp P (by omega : 1 ≤ c.j + 1) hlt
+        have hc : effChunkBits c.n_clmul (trinomialStep (P.routerRightUniv (c.j + 1))
+            (P.branchBits (c.j + 1))) ≤ effChunkBits c.n_clmul
+            (trinomialStep (P.idCompRightUniv (c.j + 1)) (P.idBits (c.j + 1))) := by
+          dsimp only [effChunkBits, effLimbExp]
+          exact Nat.pow_le_pow_right (by decide)
+            (Nat.le_min.mpr ⟨Nat.min_le_left _ _, (Nat.min_le_right _ _).trans ht⟩)
+        have hl : effHalfLimbs c.n_clmul (trinomialStep (P.routerRightUniv (c.j + 1))
+            (P.branchBits (c.j + 1))) ≤ effHalfLimbs c.n_clmul
+            (trinomialStep (P.idCompRightUniv (c.j + 1)) (P.idBits (c.j + 1))) := by
+          dsimp only [effHalfLimbs, effLimbExp]
+          exact Nat.pow_le_pow_right (by decide) (by omega)
+        exact c.hdisj_tri_rs.mono_right (Set.Ico_subset_Ico_right
+          (Nat.add_le_add_left (packedWords_mono (Nat.mul_le_mul_left 6 hl) hc) _)),
     fun _ => c.hdisj_st_cl, rfl, rfl, c.hxr_w, Nat.le_trans (Nat.le_add_right _ _) c.hxr_le,
     c.hitems_bd, fun i hi => (hitems_rep ⟨i, hi⟩).2 ▸ (items ⟨i, hi⟩).2.isLt, rfl, c.hseed_bd,
     hrs_val1, c.hrs_cov, c.hrp, fun hlt => ⟨rfl, c.hcb1 hlt, c.hcbw hlt, hs1_rdy.hfit_tb,
       show c.cntBitOff + (if c.j + 1 < P.depth then 2 ^ P.branchBits (c.j + 1) else 0) *
         c.cntBits ≤ c.totalBits from (ite_eq_left hlt).symm ▸ c.hcnt_bd hlt, hs1_rdy.hfr_st⟩,
     fun _ => rfl, fun hlt => ite_eq_left hlt, c.hlen_cb, fun hlt =>
-      have hse := nodeTrial_seed_eq hlt
+      have hse := nodeHashSeedBits_succ_lt_eq P hlt
       let idB := FeistelPerm.idCompressorSeedBits (P.idBits (c.j + 1)) (P.idCompRightUniv (c.j + 1))
       (c.hdisj_seed_cnt hlt).elim
         (fun h1 => Or.inl (show c.nodeBitOff + idB + P.routerSeedBits (c.j + 1) ≤ c.cntBitOff from
@@ -496,9 +507,6 @@ theorem exists_sampleNodeSeed_code :
             Disjoint rs.workReg (Set.Ico streamBase (streamBase + packedWords totalBits 1 w)) →
             Disjoint rs.keysReg (triScratchSet w (mkIdTriParams P (j + 1) w streamBase nodeBitOff
               clmulBase scratchBase n_clmul)) →
-            (j + 1 < P.depth → Disjoint rs.keysReg (routerScratchSet w (mkRouterEvalParams P (j + 1)
-              w streamBase (nodeBitOff + FeistelPerm.idCompressorSeedBits (P.idBits (j + 1))
-                (P.idCompRightUniv (j + 1))) clmulBase scratchBase n_clmul))) →
             (j + 1 < P.depth → rp = mkRouterEvalParams P (j + 1) w streamBase
               (nodeBitOff + FeistelPerm.idCompressorSeedBits (P.idBits (j + 1))
                 (P.idCompRightUniv (j + 1))) clmulBase scratchBase n_clmul) →
@@ -583,7 +591,7 @@ theorem exists_sampleNodeSeed_code :
   intro P hcr w totalBits streamBase nodeBitOff clmulBase scratchBase n_clmul
     itemsBitOff itemStride xRRelOff xRBits cntBitOff cntBits len j rs rp
     hℓ hdisj_st_cl hseed_bd hxr_w hxl_le hxr_le hitems_bd hdisj_seed_it
-    hrs_len hrs_kb hrs_cov hdisj_cl_rs hdisj_st_rs hdisj_tri_rs hdisj_rt_rs hrp
+    hrs_len hrs_kb hrs_cov hdisj_cl_rs hdisj_st_rs hdisj_tri_rs hrp
     hcbw hcnt_bd hdisj_seed_cnt hdisj_items_cnt hlen_cb hlo hhi items hinj x hx_b
     s₀ cnt env S_mem sb budget d S_prim hrs_val hin hsr₀ hitems_x
   subst hrs_len
@@ -595,25 +603,23 @@ theorem exists_sampleNodeSeed_code :
     ⟨w, totalBits, streamBase, nodeBitOff, clmulBase, scratchBase, n_clmul, itemsBitOff,
       itemStride, xRRelOff, xRBits, cntBitOff, cntBits, j, rs, rp, hℓ, hdisj_st_cl, hseed_bd,
       hxr_w, hxl_le, hxr_le, hitems_bd, hdisj_seed_it, hrs_kb, hrs_cov, hdisj_cl_rs, hdisj_st_rs,
-      hdisj_tri_rs, hdisj_rt_rs, hrp, hcb1, hcbw, hcnt_bd, hdisj_seed_cnt, hdisj_items_cnt,
-      hlen_cb⟩
+      hdisj_tri_rs, hrp, hcb1, hcbw, hcnt_bd, hdisj_seed_cnt, hdisj_items_cnt, hlen_cb⟩
   have hcl_le_w : clmulChunkBits n_clmul ≤ w :=
     (Nat.le_mul_of_pos_left _ (by decide : 0 < 2)).trans_lt hsr₀.h2bTri_lt |>.le
   have hbud_eq : nodeSeedTrialBudget env = budget :=
     nodeSeedTrialBudget_eq rfl rfl hrp fun hlt => ite_eq_left hlt
   obtain ⟨hE, μ, hex_loop, hlaw_loop, hsup_loop⟩ := seedSample_rejectionLoop
     (TrialPre := TrialNodeSeedPre) (CheckPre := CheckNodeSeedPre) hcr hℓ
-    emitT frontier oneReg src tmp hdisj htf hsf hof hso hto d env x hx_b hin rfl
+    emitT frontier oneReg src tmp hdisj (htf _) hof hso hto d env x hx_b hin rfl
     (fun _ h1 h2 => ⟨h1, fun a s₁ hs => ⟨(h2 a s₁ hs).1, hbud_eq.symm ▸ (h2 a s₁ hs).2⟩⟩)
     (fun x' hxb hin' hpre' hdv => by
       have hlaw := hrun w d x' hxb hin' hpre' hdv
       dsimp only [d] at hlaw
       rwa [hbud_eq] at hlaw)
-    (Nat.zero_lt_of_lt hsr₀.h2bTri_lt) hseed_bd hsr₀.hfit_tb hsr₀.hfr_st
+    hseed_bd (hsr₀.hfit_tb.of_le hseed_bd) hsr₀.hfr_st
     (fun _ => (effChunkBits_le_clmulChunkBits _ _).trans hcl_le_w)
-    (fun _ _ => (effChunkBits_le_clmulChunkBits _ _).trans hcl_le_w)
-    (fun hlt hdt => ⟨(hsr₀.dt_charBits_lt_w (nodeTrial_rt_bd hseed_bd hlt) hdt).le,
-      (hsr₀.branchBits_lt hlt).le⟩)
+    (fun h0 _ => absurd h0 (Nat.succ_ne_zero j))
+    (fun hlt _ => (hsr₀.branchBits_lt hlt).le)
     S_prim (hcard_S ▸ hlo) (hcard_S ▸ hhi) (ctx.MemInv frontier x)
     ⟨hsr₀, fun _ _ _ => rfl, fun _ _ _ _ _ _ => rfl⟩
     (fun sz hwfz ⟨hsrz, hlowz, hbitsz⟩ hfrz a s₁ hs₁ => by

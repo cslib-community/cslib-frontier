@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Randomized.RejectionLoop
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RouterEvalProg
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsCoordSpec
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg.Cost
@@ -59,6 +60,7 @@ Section 5.5, Algorithm 4, `arXiv:2310.20536v1`, PDF p. 34 / printed p. 33). Prov
   `checkBucketRangeLoop_spec`: `Realizes .exact` and framed execution specs for the bucket loops.
 * `seedSample_rejectionLoop`: generic `rejectionLoopCode` lifting for `sampleBitsLoop` +
   deterministic `IsGoodNodeSeed` checker pairs.
+* `routerTrinomialStep_le_idComp`: child-router trinomial step bound at `1 ≤ ℓ < P.depth`.
 
 ## References
 
@@ -565,6 +567,40 @@ private example : ∃ (e : BucketCntEnv) (s₀ s₁ : Memory.State),
 
 /-! ## Section 3: Shared Rejection-Sampler Trial Lifting -/
 
+private theorem trinomialStepAux_mono {B₁ B₂ : ℕ} (h : B₁ ≤ B₂) :
+    trinomialStepAux B₁ ≤ trinomialStepAux B₂ := by
+  by_cases h1 : B₁ ≤ 2
+  · rw [trinomialStepAux, ite_eq_left h1]
+    exact Nat.zero_le _
+  · by_contra hgt
+    obtain ⟨_, hlt₁⟩ := two_mul_three_pow_pred_lt_of_two_lt (not_le.mp h1)
+    have hle := Nat.le_sub_one_of_lt (not_le.mp hgt)
+    have hbd := (le_two_mul_three_pow_trinomialStepAux B₂).trans
+      (Nat.mul_le_mul_left 2 (Nat.pow_le_pow_right (by decide) hle))
+    omega
+
+/-- For every positive non-leaf level `1 ≤ ℓ < P.depth`, the child-router trinomial field
+exponent is at most the level ID-compressor trinomial field exponent. -/
+theorem routerTrinomialStep_le_idComp (P : TreeSchedule) {ℓ : ℕ}
+    (h1 : 1 ≤ ℓ) (hlt : ℓ < P.depth) :
+    trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ) ≤
+      trinomialStep (P.idCompRightUniv ℓ) (P.idBits ℓ) := by
+  have hs_pos : 1 ≤ P.branchBits ℓ := P.branchBits_pos ℓ hlt
+  have hs_le : P.branchBits ℓ ≤ P.idBits ℓ := by
+    have := P.idBits_step_le ℓ h1 hlt
+    omega
+  have hu_le : max (P.routerRightUniv ℓ) 2 ≤ 2 ^ P.idBits ℓ := by
+    dsimp only [TreeSchedule.routerRightUniv]
+    rw [ite_eq_right (Nat.ne_of_gt h1)]
+    exact max_le (Nat.pow_le_pow_right (by decide) (Nat.sub_le _ _))
+      (Nat.le_self_pow (by omega) 2)
+  have htarget : trinomialTargetBits (P.routerRightUniv ℓ) (P.branchBits ℓ) ≤
+      trinomialTargetBits (P.idCompRightUniv ℓ) (P.idBits ℓ) := by
+    dsimp only [trinomialTargetBits]
+    exact (max_le ((Nat.clog_le_iff_le_pow (by decide)).mpr hu_le) (by omega)).trans
+      ((le_max_left _ 1).trans (le_max_right _ _))
+  exact trinomialStepAux_mono htarget
+
 private theorem seedSample_run_eq {CEnv : Type} (checkProg : CEnv → Memory.Prog ℕ)
     {w seedBitOff seedBits : ℕ} (env : CEnv) (sb : SampleBitEnv) (sz : Memory.State) :
     ((Memory.spec w).toRandomized.withCoins.run
@@ -637,7 +673,7 @@ private theorem seedSample_hstep {P : TreeSchedule} {ℓ : ℕ} {D CEnv : Type} 
       (Fin (1 + n + 1) → Fin r) → Code .exact r)
     (frontier oneReg : Fin r) (src : Fin (WordEncoding.width D) → Fin r)
     (tmp : Fin (1 + n + 1) → Fin r)
-    (hsf : ∀ i, src i ≠ frontier) (hso : ∀ i, src i ≠ oneReg)
+    (hso : ∀ i, src i ≠ oneReg)
     (hdisj : ∀ i j', src i ≠ tmp j') (hof : oneReg ≠ frontier) (hto : ∀ j', tmp j' ≠ oneReg)
     (d : D) (env : CEnv) (x z : Data r) (hzb : z.Bounded w)
     (hin : x.regs ∘ src = WordEncoding.encode d)
@@ -665,7 +701,7 @@ private theorem seedSample_hstep {P : TreeSchedule} {ℓ : ℕ} {D CEnv : Type} 
         (((Memory.spec w).toRandomized.withCoins.run (trialProg d)
           (memoryState frontier x')).map fun (a, s') => (WordEncoding.encode a, s')))
     (hseed_bd : seedBitOff + P.nodeHashSeedBits ℓ ≤ totalBits)
-    (hfit_tb : Fits w totalBits)
+    (hfit_tb : Fits w (seedBitOff + P.nodeHashSeedBits ℓ))
     (hfr_st : streamBase + packedWords totalBits 1 w ≤ x.regs frontier)
     (hcl_id : ℓ ≠ 0 → effChunkBits n_clmul (trinomialStep (P.idCompRightUniv ℓ)
       (P.idBits ℓ)) ≤ w)
@@ -719,9 +755,11 @@ private theorem seedSample_hstep {P : TreeSchedule} {ℓ : ℕ} {D CEnv : Type} 
   have hsb_sup := sampleBitsLoop_support (w := w) (env := sb) rfl (P.nodeHashSeedBits ℓ)
     seedBitOff sz (wellFormed_memoryState hzb) hseed_bd hfr_sz
   have hlaw_z := htrial_law z hzb
-    (funext fun i =>
-      (hregz (src i) (hsf i) (hso i) fun j' h => (hdisj i j') h.symm).trans (congrFun hin i))
-    (htrial_pre sz ⟨totalBits, rfl, hseed_bd, hfit_tb.of_le hseed_bd, hfr_sz⟩
+    (funext fun i => by
+      by_cases hi : src i = frontier
+      · exact (hi ▸ hfrz).trans (congrFun hin i)
+      · exact (hregz (src i) hi (hso i) fun j' h => (hdisj i j') h.symm).trans (congrFun hin i))
+    (htrial_pre sz ⟨totalBits, rfl, hseed_bd, hfit_tb, hfr_sz⟩
       fun a s₁ hs => ⟨(hstep_sup a s₁ hs).1, (hstep_sup a s₁ hs).2.2.1⟩)
     (htrial_eq ▸ StateTransitionSpec.DemonicValid.bind (sampleBitsLoopGenProg_apply .. ▸ hsb_sup.1)
       fun a s₁ _ hrun₁ => by
@@ -772,8 +810,8 @@ theorem seedSample_rejectionLoop {P : TreeSchedule} (hcr : P.ConcentrationReady)
       (Fin (1 + n + 1) → Fin r) → Code .exact r)
     (frontier oneReg : Fin r) (src : Fin (WordEncoding.width D) → Fin r)
     (tmp : Fin (1 + n + 1) → Fin r)
-    (hdisj : ∀ i j', src i ≠ tmp j') (htf : ∀ j', tmp j' ≠ frontier)
-    (hsf : ∀ i, src i ≠ frontier) (hof : oneReg ≠ frontier) (hso : ∀ i, src i ≠ oneReg)
+    (hdisj : ∀ i j', src i ≠ tmp j') (htf : tmp (Fin.castAdd (n + 1) 0) ≠ frontier)
+    (hof : oneReg ≠ frontier) (hso : ∀ i, src i ≠ oneReg)
     (hto : ∀ j', tmp j' ≠ oneReg)
     (d : D) (env : CEnv) (x : Data r) (hx_b : x.Bounded w)
     (hin : x.regs ∘ src = WordEncoding.encode d)
@@ -800,17 +838,14 @@ theorem seedSample_rejectionLoop {P : TreeSchedule} (hcr : P.ConcentrationReady)
         (fun y => (fun i : Fin 1 => y.regs (tmp (Fin.castAdd (n + 1) i)), memoryState frontier y))
         (((Memory.spec w).toRandomized.withCoins.run (trialProg d)
           (memoryState frontier x')).map fun (a, s') => (WordEncoding.encode a, s')))
-    (hw_pos : 0 < w)
     (hseed_bd : seedBitOff + P.nodeHashSeedBits ℓ ≤ totalBits)
-    (hfit_tb : Fits w totalBits)
+    (hfit_tb : Fits w (seedBitOff + P.nodeHashSeedBits ℓ))
     (hfr_st : streamBase + packedWords totalBits 1 w ≤ x.regs frontier)
     (hcl_id : ℓ ≠ 0 → effChunkBits n_clmul (trinomialStep (P.idCompRightUniv ℓ)
       (P.idBits ℓ)) ≤ w)
-    (hcl_rt : ℓ < P.depth → ¬P.usesDoubleTabRouter ℓ →
-      effChunkBits n_clmul (trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ)) ≤ w)
-    (hb_dt : ℓ < P.depth → P.usesDoubleTabRouter ℓ →
-      FeistelPerm.childRouterCharBits (FeistelPerm.childRouterChars P.epsInv)
-        (P.routerRightUniv ℓ) ≤ w ∧ P.branchBits ℓ ≤ w)
+    (hcl_rt : ℓ = 0 → ¬P.usesDoubleTabRouter 0 →
+      effChunkBits n_clmul (trinomialStep (P.routerRightUniv 0) (P.branchBits 0)) ≤ w)
+    (hb_dt : ℓ < P.depth → P.usesDoubleTabRouter ℓ → P.branchBits ℓ ≤ w)
     (S_prim : Finset (P.PrimId ℓ)) (hlo : P.nLow ℓ ≤ #S_prim) (hhi : #S_prim ≤ P.nHigh ℓ)
     (MemInv : Memory.State → Prop) (hmem_init : MemInv (memoryState frontier x))
     (hstep_sup : ∀ s₀ : Memory.State, Memory.WellFormed w s₀ → MemInv s₀ →
@@ -855,7 +890,7 @@ theorem seedSample_rejectionLoop {P : TreeSchedule} (hcr : P.ConcentrationReady)
     MemInv (memoryState frontier z')
   have hfr_init : ((x.set flagReg 0).set oneReg 1).regs frontier = x.regs frontier := by
     rw [Data.set_regs, Function.update_of_ne hof.symm, Data.set_regs,
-      Function.update_of_ne (htf _).symm]
+      Function.update_of_ne htf.symm]
   have hinit_I : Inv ((x.set flagReg 0).set oneReg 1) :=
     ⟨hfr_init, fun i _ hio htmp' => by
       rw [Data.set_regs, Function.update_of_ne hio, Data.set_regs,
@@ -863,11 +898,38 @@ theorem seedSample_rejectionLoop {P : TreeSchedule} (hcr : P.ConcentrationReady)
      (Memory.State.ext rfl hfr_init :
        memoryState frontier ((x.set flagReg 0).set oneReg 1) = memoryState frontier x) ▸
        hmem_init⟩
+  have hw_pos : 0 < w := pos_of_packedWords_le (wellFormed_memoryState hx_b) hfr_st
+  have hcl_rt' : ℓ < P.depth → ¬P.usesDoubleTabRouter ℓ →
+      effChunkBits n_clmul (trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ)) ≤ w := by
+    intro hlt hnt
+    rcases eq_or_ne ℓ 0 with rfl | h0
+    · exact hcl_rt rfl hnt
+    · dsimp only [effChunkBits, effLimbExp]
+      have hstep := routerTrinomialStep_le_idComp P (Nat.pos_of_ne_zero h0) hlt
+      exact (Nat.pow_le_pow_right (by decide)
+        (Nat.le_min.mpr ⟨Nat.min_le_left _ _, (Nat.min_le_right _ _).trans hstep⟩)).trans
+        (hcl_id h0)
+  have hb_dt' : ℓ < P.depth → P.usesDoubleTabRouter ℓ →
+      FeistelPerm.childRouterCharBits (FeistelPerm.childRouterChars P.epsInv)
+        (P.routerRightUniv ℓ) ≤ w ∧ P.branchBits ℓ ≤ w := by
+    intro hlt hdt
+    obtain ⟨_, hcd1, hcd_le, _⟩ := DfsCoordSpec.routerSeedBits_dt_bounds P hdt
+    have hrt_le : P.routerSeedBits ℓ ≤ P.nodeHashSeedBits ℓ := by
+      rcases ℓ with _ | j
+      · exact le_rfl
+      · rw [nodeHashSeedBits_succ_lt_eq P hlt]
+        exact Nat.le_add_left _ _
+    have hcb_lt : FeistelPerm.childRouterCharBits (FeistelPerm.childRouterChars P.epsInv)
+        (P.routerRightUniv ℓ) < w :=
+      (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp
+        ((Nat.le_mul_of_pos_left (2 ^ _) hcd1).trans_lt
+          (hfit_tb.of_le (hcd_le.trans (hrt_le.trans (Nat.le_add_left _ _)))))
+    exact ⟨hcb_lt.le, hb_dt hlt hdt⟩
   obtain ⟨μ, hex_loop, hlaw_loop, hsup_loop⟩ := execCodeDist_rejectionLoop (hto _) hw_pos hE
     (fun z hzb ⟨hfrz, hregz, hmz⟩ _ hz_one => by
-      obtain ⟨ν, hex, hobs, hsup⟩ := seedSample_hstep emitT frontier oneReg src tmp hsf hso hdisj
+      obtain ⟨ν, hex, hobs, hsup⟩ := seedSample_hstep emitT frontier oneReg src tmp hso hdisj
         hof hto d env x z hzb hin htrial_eq htrial_pre htrial_law hseed_bd hfit_tb hfr_st hcl_id
-        hcl_rt hb_dt S_prim MemInv hfrz hregz hz_one
+        hcl_rt' hb_dt' S_prim MemInv hfrz hregz hz_one
         (hstep_sup (memoryState frontier z) (wellFormed_memoryState hzb) hmz hfrz)
       exact ⟨ν, hex.mapSimulates .exactStandard, hobs, hsup⟩)
     hp_half hx_b hinit_I

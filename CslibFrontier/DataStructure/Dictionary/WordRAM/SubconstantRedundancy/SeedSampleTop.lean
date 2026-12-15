@@ -915,7 +915,7 @@ theorem exists_sampleTopRouterRange_code :
       readBitsAt streamBase off width w s.mem = readBitsAt streamBase off width w x.mem)
   obtain ⟨hE, μ, hex_loop, hlaw_loop, hsup_loop⟩ := seedSample_rejectionLoop
     (TrialPre := TrialTopRouterRangePre) (CheckPre := CheckTopRouterRangePre) hcr (Nat.zero_le _)
-    emitT frontier oneReg src tmp hdisj htf hsf hof hso hto d env x hx_b hin rfl
+    emitT frontier oneReg src tmp hdisj (htf _) hof hso hto d env x hx_b hin rfl
     (fun _ h1 h2 => ⟨h1, fun a s₁ hs => by
       refine ⟨(h2 a s₁ hs).1, ?_⟩
       dsimp only [topRouterTrialBudget, env]
@@ -925,12 +925,11 @@ theorem exists_sampleTopRouterRange_code :
       have hlaw := hrun w d x' hxb hin' hpre' hdv
       dsimp only [d, env, topRouterTrialBudget] at hlaw
       rwa [routerRoundCost_eq_bound] at hlaw)
-    (Nat.zero_lt_of_lt hsr₀.h2bTri_lt) hseed_bd hsr₀.hfit_tb hsr₀.hfr_st
+    hseed_bd (hsr₀.hfit_tb.of_le hseed_bd) hsr₀.hfr_st
     (fun h => absurd rfl h)
     (fun _ _ => (effChunkBits_le_clmulChunkBits _ _).trans
       ((Nat.le_mul_of_pos_left _ (by decide : 0 < 2)).trans_lt hsr₀.h2bTri_lt |>.le))
-    (fun _ hdt => ⟨(hsr₀.dt_charBits_lt_w hseed_bd hdt).le,
-      (hsr₀.branchBits_lt (lt_of_lt_of_le (by decide) P.two_le_depth)).le⟩)
+    (fun _ _ => (hsr₀.branchBits_lt (lt_of_lt_of_le (by decide) P.two_le_depth)).le)
     S_prim (hcard_S ▸ hlo) (hcard_S ▸ hhi) MemInv ⟨hsr₀, fun _ _ => rfl, fun _ _ _ _ _ _ => rfl⟩
     (fun _ hwfz ⟨hsrz, hlowz, hbitsz⟩ hfrz a s₁ hs₁ => by
       obtain ⟨hp, hv, hm, hs2_fr, hs2_rdy, hs2_01, hs2_iff, hs2_same, hs2_low, hs2_bits⟩ :=
