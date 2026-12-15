@@ -13,7 +13,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Tactic.CircuitBound
 import CslibFrontier.Tactic.LogSpace
 
@@ -221,7 +221,7 @@ private theorem computableInLogSpace_dnfNeg :
     have hbin : ComputableInLogSpace (fun p : ℕ × ℕ => p.2) (encProd encUnary encUnary) encNat :=
       ComputableInLogSpace.unaryToBinary (by logspace)
     logspace
-  exact (ComputableInLogSpace.map_range .unary (ComputableInLogSpace.id (encIn := encUnary))
+  exact (ComputableInLogSpace.map_range (ComputableInLogSpace.id (encIn := encUnary))
     hrow).congr_fun fun _ => List.ext_getElem (by simp) fun _ _ _ => by simp
 
 private theorem computableInLogSpace_dnfOrRow (M : ℕ → ℕ)
@@ -231,7 +231,7 @@ private theorem computableInLogSpace_dnfOrRow (M : ℕ → ℕ)
       encUnary (encList (Circuit.encGate Unbounded.encOp)) := by
   have horWires : ComputableInLogSpace (fun N => List.ofFn fun j : Fin (M N) => N + N + j.val)
       encUnary (encList encNat) :=
-    (ComputableInLogSpace.map_range .unary hM (ComputableInLogSpace.unaryToBinary (by
+    (ComputableInLogSpace.map_range hM (ComputableInLogSpace.unaryToBinary (by
       have h : ComputableInLogSpace (fun p : ℕ × ℕ => p.1 + p.1 + p.2)
           (encProd encUnary encUnary) encUnary := by logspace
       exact h))).congr_fun fun N => List.ext_getElem (by simp) fun j hj₁ _ => by
@@ -298,7 +298,7 @@ theorem mem_LogspaceUniformAC_zero_of_dnf_range (L : Language Bool) (M : ℕ →
       (fun N => List.ofFn fun j : Fin (M N) =>
         Unbounded.dnfClauseRow (act' N j N) (lits' N j N))
       encUnary (encList (Circuit.encGate Unbounded.encOp)) :=
-    (ComputableInLogSpace.map_range .unary hM hcode).congr_fun fun N =>
+    (ComputableInLogSpace.map_range hM hcode).congr_fun fun N =>
       List.ext_getElem (by simp) fun j hj₁ hj₂ => by
         have hj : j < M N := by simpa using hj₁
         simp [act', lits', Unbounded.dnfClauseRow]
@@ -563,7 +563,7 @@ theorem mem_LogspaceUniformAC_zero_unaryQuery (P : ℕ → ℕ → Bool)
       (encProd (encProd encUnary encUnary) encUnary) encNat :=
     ComputableInLogSpace.unaryToBinary (ComputableInLogSpace.ite (by logspace)
       (by logspace) (by logspace))
-  have hwires := ComputableInLogSpace.map_range (.pair .unary .unary)
+  have hwires := ComputableInLogSpace.map_range
     (ComputableInLogSpace.fst encUnary encUnary) hbody
   refine (ComputableInLogSpace.ite hcond (ComputableInLogSpace.pair hop hwires)
     (ComputableInLogSpace.const (Unbounded.Op.or 0, ([] : List ℕ)))).congr_fun fun p => ?_

@@ -11,7 +11,7 @@ import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuit
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace.TreeReduction
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace.UniformLowerBound
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import Mathlib.Data.Fin.VecNotation
 
 /-!
@@ -115,7 +115,7 @@ example :
       (ComputableInLogSpace.unaryMul (ComputableInLogSpace.const 3) ComputableInLogSpace.id)
       (ComputableInLogSpace.const 3)).congr fun _ => rfl
   have hWires : ComputableInLogSpace (fun n : ℕ => List.range n) encUnary (encList encNat) :=
-    (ComputableInLogSpace.map_range .unary ComputableInLogSpace.id
+    (ComputableInLogSpace.map_range ComputableInLogSpace.id
       (ComputableInLogSpace.unaryToBinary (ComputableInLogSpace.snd encUnary encUnary))).congr
       fun n => by simp only [List.map_id']
   have hgen : Circuit.IsLogspaceUniform Unbounded.encExtOp C :=

@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.UniformDepth
 import CslibFrontier.Computability.Circuit.Boolean.UniformFanIn
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Routines
 import CslibFrontier.Computability.Complexity.Problems.STCON.Reduction
@@ -314,7 +314,7 @@ private theorem acceptanceCircuit_uniform :
     (vertices_logspace (k := k) D) (rounds_logspace (k := k) D) hw
   have hneg : ComputableInLogSpace (fun n => List.ofFn fun i : Fin n =>
       (Unbounded.Op.not, [i.val])) encUnary (encList gates) := by
-    apply (map_range .unary ComputableInLogSpace.id (pair (const Unbounded.Op.not)
+    apply (map_range ComputableInLogSpace.id (pair (const Unbounded.Op.not)
       (listCons (unaryToBinary (snd encUnary encUnary)) (const [])))).congr_fun
     intro n
     rw [List.map_range_eq_ofFn]

@@ -14,7 +14,7 @@ import CslibFrontier.Computability.Circuit.Boolean.UniformAC0DNF
 import CslibFrontier.Computability.Circuit.CastLE
 import CslibFrontier.Computability.Circuit.Encoding.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Tactic.LogSpace
 
 /-!
@@ -211,7 +211,7 @@ private theorem computableInLogSpace_maxFieldExprTokens :
     unfold maxFieldTokPair
     logspace
   have hbody := (ComputableInLogSpace.listFlatten encExprToken).comp'
-    (ComputableInLogSpace.map_range (.pair .unary .unary)
+    (ComputableInLogSpace.map_range
       (ComputableInLogSpace.fst encUnary encUnary) hpair)
   exact ComputableInLogSpace.listAppend hpref hbody
 
@@ -240,7 +240,7 @@ theorem maxField_uniform :
         (fun m : ℕ => (List.range m).map fun i =>
           maxFieldTokPrefix m i ++ ((List.range m).map maxFieldTokPair).flatten)
         encUnary (encList (encList encExprToken)) :=
-      ComputableInLogSpace.map_range .unary (ComputableInLogSpace.id (encIn := encUnary))
+      ComputableInLogSpace.map_range (ComputableInLogSpace.id (encIn := encUnary))
         computableInLogSpace_maxFieldExprTokens
     have hpre := ComputableInLogSpace.delimit.comp (ComputableInLogSpace.id (encIn := encUnary))
     exact (ComputableInLogSpace.bitsAppend (ComputableInLogSpace.bitsAppend hpre hpre)
@@ -363,7 +363,7 @@ private theorem decode_dnf_clause_logspace (active : ℕ → ℕ → Bool)
         (encProd encUnary encUnary) encUnary by
       have h := computableInLogSpace_decodeClauseLen
       logspace).congr fun _ => rfl
-  have hwires := ComputableInLogSpace.map_range (.pair .unary .unary)
+  have hwires := ComputableInLogSpace.map_range
     computableInLogSpace_decodeClauseLen computableInLogSpace_decodeClauseLitWire
   refine (ComputableInLogSpace.ite hact (ComputableInLogSpace.pair hop hwires)
     (ComputableInLogSpace.const (Unbounded.Op.or 0, ([] : List ℕ)))).congr_fun fun p => ?_

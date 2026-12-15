@@ -15,7 +15,7 @@ import CslibFrontier.Computability.Circuit.Boolean.DLOGTIMEUniformNC.Basic
 import CslibFrontier.Computability.Circuit.Boolean.DLOGTIMEUniformNC.LogSpaceCert
 import CslibFrontier.Computability.Circuit.Encoding.MapOp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Tactic.LogSpace
 
 /-!
@@ -128,7 +128,7 @@ private theorem computableInLogSpace_mapOpFamily {σ₁ σ₂ : Signature} (φ :
   have hmapped : ComputableInLogSpace
       (fun n => (C n).code.1.map fun g => (φ g.1, g.2))
       encUnary (encList (Circuit.encGate encOp₂)) := by
-    refine (ComputableInLogSpace.map_range .unary hlen hgate2).congr_fun fun n => ?_
+    refine (ComputableInLogSpace.map_range hlen hgate2).congr_fun fun n => ?_
     refine List.ext_getElem (by simp) fun i hi _ => ?_
     have hi' : i < (C n).code.1.length := by simpa using hi
     simp [List.getElem?_eq_getElem hi']
