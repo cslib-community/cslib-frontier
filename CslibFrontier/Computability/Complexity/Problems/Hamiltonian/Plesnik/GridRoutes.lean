@@ -1593,7 +1593,7 @@ theorem clauseSource_draws_arc (F : Formula n) (c : Fin F.length) (u : Fin 24) {
       route.head? = (gridVertexPositions F)[24 * c.val + u.val]? ∧
       route.getLast? = (gridVertexPositions F)[y]? := by
   rcases mem_directedGraph_clause_source_cases F c u edge with
-    ⟨v, arc, dest⟩ | ⟨rfl, rfl⟩ | ⟨literal, before, op, after, port, rfl, plan, tag, dest⟩
+    ⟨v, arc, dest⟩ | ⟨rfl, rfl⟩ | ⟨literal, rfl, dest⟩
   · have mem : (u.val, v.val) ∈ ThreeOr.capGraph.edges := by
       rw [ThreeOr.capGraph_edges]
       exact List.mem_flatMap.mpr ⟨u, List.mem_finRange _, List.mem_map.mpr ⟨v, arc, rfl⟩⟩
@@ -1617,21 +1617,10 @@ theorem clauseSource_draws_arc (F : Formula n) (c : Fin F.length) (u : Fin 24) {
       rw [index] at start finish
       rw [last]
       exact ⟨_, (clauseTurn_valid _).1, (clauseTurn_valid _).2, start.symm, finish.symm⟩
-  · let j : Fin (columns F) := ⟨0, by rw [columns_eq]; omega⟩
-    have hc := c.isLt
-    have hl := literal.isLt
-    let row : Fin (3 * F.length) := ⟨3 * c.val + literal.val, by omega⟩
-    obtain ⟨i, lane, align⟩ := columnLane_exists F j row
-    obtain ⟨p, _, orthogonal, simple, _, internal, _, start, finish, number⟩ :=
-      clauseArm_draws_arc F j rfl i lane c literal align false
-    have once := routedProgram_literal_port_count_le_one F c literal
-    rw [← tag, plan] at once
-    have keep := patch_port_avoids_of_unique before after op port once
-    have label := numbered_base_port_dest F before after op plan port
-      (fun q h => keep q (List.mem_append_right _ h))
-    dsimp only at label
-    rw [tag, ← dest] at label
-    have same : internal = y := (number rfl).symm.trans label
+  · obtain ⟨j, i, lane, first, align⟩ := clauseLane_exists F c literal
+    obtain ⟨_, _, orthogonal, simple, _, internal, _, start, finish, number⟩ :=
+      clauseArm_draws_arc F j first i lane c literal align false
+    have same : internal = y := (number rfl).symm.trans dest
     refine ⟨_, orthogonal, simple, ?_, ?_⟩
     · simpa only [Bool.toNat_false, Nat.add_zero, Bool.false_eq_true, ite_false] using start.symm
     · simpa only [Bool.false_eq_true, ite_false, ← same] using finish.symm
@@ -1763,12 +1752,10 @@ private example (literal : Fin 3) (exit : Bool) :
         (exit = false → ∃ route : Route, IsSimple route ∧
           route.head? = (gridVertexPositions connectorFixture)[pin]? ∧
           route.getLast? = (gridVertexPositions connectorFixture)[internal]?) := by
-  let j : Fin (columns connectorFixture) := ⟨0, by rw [columns_eq]; omega⟩
   let c : Fin connectorFixture.length := ⟨0, by decide⟩
-  have bound : literal.val < 3 * connectorFixture.length := literal.isLt
-  obtain ⟨i, lane, align⟩ := columnLane_exists connectorFixture j ⟨literal.val, bound⟩
+  obtain ⟨j, i, lane, first, align⟩ := clauseLane_exists connectorFixture c literal
   obtain ⟨_, _, _, _, _, internal, arc, _, _, _⟩ :=
-    clauseArm_draws_arc connectorFixture j rfl i lane c literal (by simpa [c] using align) exit
+    clauseArm_draws_arc connectorFixture j first i lane c literal align exit
   refine ⟨internal, by simpa [c] using arc, ?_⟩
   intro entry
   subst exit
