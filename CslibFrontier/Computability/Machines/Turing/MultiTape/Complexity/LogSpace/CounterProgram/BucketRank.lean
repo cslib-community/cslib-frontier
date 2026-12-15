@@ -337,7 +337,8 @@ theorem width_cons_le {a p : ℕ} (r : List ℕ) (h : a < 2 ^ p) :
 
 theorem width_le_of_lt {r : List ℕ} {M W : ℕ} (hW : 7 * (2 * M + 1) ≤ W) (hl : r.length ≤ 7)
     (h : ∀ v ∈ r, v < 2 ^ M) : width r ≤ W :=
-  (width_le_of_lt_two_pow h).trans ((Nat.mul_le_mul_right _ hl).trans hW)
+  ((length_encList_le encNat r fun v hv => length_encNat_le_of_lt_two_pow (h v hv)).trans
+    (Nat.mul_le_mul_right _ hl)).trans hW
 
 theorem width_glob_le {J G h j : ℕ} {σ : List ℕ} (hG : 4 * J + 6 + width σ ≤ G)
     (hh : h ≤ 2 ^ J) (hj : j ≤ J) : width (h :: j :: σ) ≤ G := by
