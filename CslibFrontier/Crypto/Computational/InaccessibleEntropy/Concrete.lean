@@ -15,12 +15,9 @@ public import CslibFrontier.Crypto.Computational.TargetCollisionResistant.Concre
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.ReplaceRow
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -36,8 +33,8 @@ sharpness witnesses across the
 ## Cost models and scope
 
 * **Finite-control recovery (`..._of_controlWithin`):** Bridges finite-control
-  `ControlTime.WithinControlProfile` bounds (`WithinWordAdversaryControl`, reusing
-  `WithinTargetCollisionControl` from
+  `ControlTime.WithinControlProfile` bounds (reusing `WithinSecondPreimageControl`,
+  `WithinInversionControl`, and `WithinTargetCollisionControl` from
   `CslibFrontier/Crypto/Computational/SecondPreimageResistant/Concrete.lean`) back to uniform
   strict-PPT asymptotic security for `accessibleEscapeGame`, `InaccessibleEntropyFamily`,
   `randomCollisionGame`, `ShrinkingCollisionGrid`, and (via
@@ -50,11 +47,11 @@ sharpness witnesses across the
   (`succProbability_targetCollisionGame_rompelHash_le`).
 * **Explicit finite-control transfers (`..._controlWithin`):** Realizes
   `sanitizeWordCollisionFinder`, `repEscapeInverter`, `shrunkHashEscapeInverter`,
-  `repShrunkHashEscapeInverter`, `rompelBaseInverter`, and `uowhfTreeAdversary` (`rompelHash` to
-  `rompelCompression`) inside fixed additive `(kGlue, sGlue, c, d)` `wordReductionControlProfile`
-  overheads independent of the adversary and security parameter, deriving `Game.SuccWithin`
-  transfers without caller-supplied constructed-reduction premises. For `rompelCompressionInverter`,
-  whose `ShoupComposition` stages encapsulate a private decoder,
+  `repShrunkHashEscapeInverter`, `rompelBaseInverter`, and `uowhfTreeAdversary` (`C.treeHash` to
+  `C`) inside fixed additive `(kGlue, sGlue, c, d)` `wordReductionControlProfile` overheads
+  independent of the adversary and security parameter, deriving `Game.SuccWithin` transfers without
+  caller-supplied constructed-reduction premises. For `rompelCompressionInverter`, whose
+  `ShoupComposition` stages encapsulate a private decoder,
   `succProbability_targetCollisionGame_rompelCompression_le` and
   `succProbability_targetCollisionGame_rompelHash_le` state the unconditional per-adversary
   concrete inequalities directly.
@@ -67,17 +64,14 @@ sharpness witnesses across the
 
 ## Main definitions
 
-* `Cslib.Crypto.WithinWordAdversaryControl`: finite-control `ControlProfile` predicate for
-  word-level adversaries (reusing `WithinTargetCollisionControl` from
-  `CslibFrontier/Crypto/Computational/SecondPreimageResistant/Concrete.lean` for two-stage
-  `TargetCollisionFinder`s).
 * `Cslib.Crypto.wordReductionSteps`,
   `Cslib.Crypto.wordReductionControlProfile`: finite-control `sample`/`prepare`/post-processing
   step schedule and profile transformation.
 * `Cslib.Crypto.repShrunkHashEscapeInverter`, `Cslib.Crypto.rompelHashInverter`: explicit composed
   reduction adversaries for `repEvalWord` + `shrunkHashEvalWord` and `rompelHash`.
-* `Cslib.Crypto.flipHeadWordAdversary`, `Cslib.Crypto.pairCollisionInverter`: uniform strict-PPT
-  sharpness adversaries.
+* `Cslib.Crypto.pairCollisionInverter`: uniform strict-PPT sharpness adversary (reusing
+  `flipHeadBitFinder` from
+  `CslibFrontier/Crypto/Computational/SecondPreimageResistant/Concrete.lean`).
 
 ## Main results
 
@@ -97,16 +91,14 @@ sharpness witnesses across the
   `Cslib.Crypto.succWithin_repShrunkHash_randomCollision_controlWithin`,
   `Cslib.Crypto.succWithin_ampShrunkHash_randomCollision_controlWithin`,
   `Cslib.Crypto.succWithin_accessibleEscapeGame_rompelBase_controlWithin`,
-  `Cslib.Crypto.succWithin_targetCollisionGame_rompelHash_of_compression_controlWithin`:
+  `Cslib.Crypto.succWithin_targetCollisionGame_treeHash_of_compression_controlWithin`:
   self-contained finite-control `Game.SuccWithin` transfers without constructed-reduction
   premises.
 * `Cslib.Crypto.succProbability_accessibleEscapeGame_flipHead_eq_one`,
-  `Cslib.Crypto.succProbability_accessibleEscapeGame_singleton_const_eq_one`,
+  `Cslib.Crypto.succProbability_accessibleEscapeGame_singleton_flipHead_eq_one`,
   `Cslib.Crypto.succProbability_accessibleEscapeGame_fullFiber_eq_zero`,
   `Cslib.Crypto.succProbability_randomCollisionGame_pair_ge`,
-  `Cslib.Crypto.succProbability_randomCollisionGame_flipHead_eq_one`,
-  `Cslib.Crypto.succProbability_targetCollisionGame_rompelHash_overflow_eq_one`,
-  `Cslib.Crypto.succProbability_targetCollisionGame_rompelHash_fixedOverflow_eq_one`: sharp
+  `Cslib.Crypto.succProbability_randomCollisionGame_flipHead_eq_one`: sharp
   concrete lower and upper bounds.
 
 ## References
@@ -127,16 +119,10 @@ open scoped BigOperators ENNReal NNReal
 
 section FiniteControlRecovery
 
-/-! ### Finite-control predicates and concrete-to-asymptotic recovery -/
-
-/-- A word-level adversary `A : ℕ → List Bool → ProbComp (List Bool)` runs within finite-control
-profile `B` (`B.tapes`, `B.states`, `B.profile`) on `encProd encUnary encBits (n, zWord)`. -/
-abbrev WithinWordAdversaryControl (n : ℕ) (B : ControlProfile)
-    (A : ℕ → List Bool → ProbComp (List Bool)) : Prop :=
-  WithinControlProfile (encProd encUnary encBits) encBits n B fun p => A p.1 p.2
+/-! ### Finite-control concrete-to-asymptotic recovery -/
 
 /-- Recover uniform strict-PPT `accessibleEscapeGame` negligibility from finite-control
-`WithinWordAdversaryControl` bounds whose error surface is negligible for every polynomially
+`WithinSecondPreimageControl` bounds whose error surface is negligible for every polynomially
 bounded step profile. -/
 theorem negligible_accessibleEscapeGame_of_controlWithin
     {evalWord : ℕ → List Bool → List Bool} {inLen : ℕ → ℕ}
@@ -144,7 +130,7 @@ theorem negligible_accessibleEscapeGame_of_controlWithin
     {ε : ℕ → ControlProfile → ℝ≥0}
     (hconc : Game.SuccWithin
       (fun A n => ProbComp.eval (accessibleEscapeGame evalWord inLen accSet A n))
-      WithinWordAdversaryControl ε)
+      WithinSecondPreimageControl ε)
     (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
     ∀ A : ℕ → List Bool → ProbComp (List Bool), IsPPT encBits A →
       Negligible fun n =>
@@ -154,8 +140,8 @@ theorem negligible_accessibleEscapeGame_of_controlWithin
   exact negligible_of_le (hneg b hb) fun n => hconc n b A (hw n)
 
 /-- Construct an `InaccessibleEntropyFamily` from uniform polynomial-time parameters, an eventual
-`1 / denom n` entropy gap, and concrete `WithinWordAdversaryControl` escape bounds. -/
-def inaccessibleEntropyFamilyOfControlWithin
+`1 / denom n` entropy gap, and concrete `WithinSecondPreimageControl` escape bounds. -/
+@[expose] def inaccessibleEntropyFamilyOfControlWithin
     (inLen outLen denom : ℕ → ℕ) (evalWord : ℕ → List Bool → List Bool)
     (accSet : (n : ℕ) → BitString (inLen n) → Finset (BitString (inLen n)))
     (hin : ComputableInPolyTime inLen encUnary encUnary)
@@ -178,7 +164,7 @@ def inaccessibleEntropyFamilyOfControlWithin
     {ε : ℕ → ControlProfile → ℝ≥0}
     (hconc : Game.SuccWithin
       (fun A n => ProbComp.eval (accessibleEscapeGame evalWord inLen accSet A n))
-      WithinWordAdversaryControl ε)
+      WithinSecondPreimageControl ε)
     (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
     InaccessibleEntropyFamily where
   inLen := inLen
@@ -198,14 +184,14 @@ def inaccessibleEntropyFamilyOfControlWithin
   escape_negligible := negligible_accessibleEscapeGame_of_controlWithin hconc hneg
 
 /-- Recover uniform strict-PPT `randomCollisionGame` negligibility from finite-control
-`WithinWordAdversaryControl` bounds whose error surface is negligible for every polynomially
+`WithinSecondPreimageControl` bounds whose error surface is negligible for every polynomially
 bounded step profile. -/
 theorem negligible_randomCollisionGame_of_controlWithin
     {evalWord : ℕ → List Bool → List Bool} {inLen : ℕ → ℕ}
     {ε : ℕ → ControlProfile → ℝ≥0}
     (hconc : Game.SuccWithin
       (fun A n => ProbComp.eval (randomCollisionGame evalWord inLen A n))
-      WithinWordAdversaryControl ε)
+      WithinSecondPreimageControl ε)
     (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
     ∀ A : ℕ → List Bool → ProbComp (List Bool), IsPPT encBits A →
       Negligible fun n =>
@@ -217,8 +203,8 @@ theorem negligible_randomCollisionGame_of_controlWithin
 /-- Construct a `ShrinkingCollisionGrid` when every finite-control profile `B` with a
 polynomially bounded step schedule admits an in-range candidate sequence `goodIdx` satisfying a
 negligible `Game.SuccWithin` bound on `randomCollisionGame` against all
-`WithinWordAdversaryControl · B` adversaries. -/
-def shrinkingCollisionGridOfControlWithin
+`WithinSecondPreimageControl · B` adversaries. -/
+@[expose] def shrinkingCollisionGridOfControlWithin
     (inLen outLen shrinkLen gridCount : ℕ → ℕ)
     (evalGrid : ℕ → ℕ → List Bool → List Bool)
     (hin : ComputableInPolyTime inLen encUnary encUnary)
@@ -236,7 +222,7 @@ def shrinkingCollisionGridOfControlWithin
       ∃ goodIdx : ℕ → ℕ, ∃ ε : ℕ → ℝ≥0,
         (∀ n, goodIdx n < gridCount n) ∧
         Negligible ε ∧
-        ∀ n A, WithinWordAdversaryControl n B A →
+        ∀ n A, WithinSecondPreimageControl n B A →
           Game.succProbability (ProbComp.eval
             (randomCollisionGame (fun k => evalGrid k (goodIdx k)) inLen A n)) ≤ ε n) :
     ShrinkingCollisionGrid where
@@ -424,98 +410,6 @@ theorem succProbability_repShrunkHash_randomCollision_le
             (add_le_add htail_ent (le_of_eq (by dsimp only [n₁]; push_cast; rfl)))
             hpow2_nonneg)
 
-private theorem ampConcrete_gap_and_hw₀_ne
-    (F : AdversaryInaccessibleEntropyFamily)
-    (accSet : (n : ℕ) → BitString (F.inLen n) → Finset (BitString (F.inLen n))) {n : ℕ}
-    (hgap : accessibleSetExpectation (accSet n) ≤
-      PMF.conditionalEntropy ((PMF.uniformOfFintype (BitString (F.inLen n))).map fun z =>
-        (wordToFinMap (F.inLen n) (F.outLen n) (F.evalWord n) z, z)) - 1 / (F.denom n : ℝ)) :
-    F.inLen n ≠ 0 ∧
-      6 * (ampSlack F n : ℝ) ≤
-        (ampReps F n : ℝ) *
-          (PMF.conditionalEntropy ((PMF.uniformOfFintype (BitString (F.inLen n))).map fun z =>
-            (wordToFinMap (F.inLen n) (F.outLen n) (F.evalWord n) z, z)) -
-            accessibleSetExpectation (accSet n)) ∧
-      -2 * (ampSlack F n : ℝ) ^ 2 / ((ampReps F n : ℝ) * (F.inLen n : ℝ) ^ 2) ≤ -(n : ℝ) := by
-  let t := ampReps F n
-  let w₀ := F.inLen n
-  let Δ := ampSlack F n
-  let k₀ := PMF.conditionalEntropy ((PMF.uniformOfFintype (BitString w₀)).map fun z =>
-    (wordToFinMap w₀ (F.outLen n) (F.evalWord n) z, z))
-  have hD_pos : (0 : ℝ) < F.denom n := Nat.cast_pos.2 (F.denom_pos n)
-  have hw₀_ne : w₀ ≠ 0 := fun h0 => by
-    have hk : k₀ ≤ (w₀ : ℝ) :=
-      (PMF.conditionalEntropy_le_log_card _).trans_eq (by simp [Real.logb_pow])
-    linarith [accessibleSetExpectation_nonneg (accSet n), hgap, div_pos zero_lt_one hD_pos,
-      (Nat.cast_eq_zero (R := ℝ)).mpr h0]
-  have hgap_scaled : 6 * (Δ : ℝ) ≤ (t : ℝ) * (k₀ - accessibleSetExpectation (accSet n)) := by
-    have hmul : 6 * (Δ : ℝ) = (t : ℝ) * (1 / (F.denom n : ℝ)) := by
-      simp only [t, Δ, ampReps, Nat.cast_mul, Nat.cast_ofNat]
-      field_simp [hD_pos.ne']
-    exact hmul.le.trans (mul_le_mul_of_nonneg_left (by linarith [hgap]) (Nat.cast_nonneg t))
-  exact ⟨hw₀_ne, hgap_scaled, amp_hoeffding_exponent_le F (Nat.pos_of_ne_zero hw₀_ne)⟩
-
-private theorem ampConcrete_tails_sum_le
-    (F : AdversaryInaccessibleEntropyFamily)
-    (accSet : (n : ℕ) → BitString (F.inLen n) → Finset (BitString (F.inLen n))) {n : ℕ}
-    (hgap_scaled : 6 * (ampSlack F n : ℝ) ≤
-      (ampReps F n : ℝ) *
-        (PMF.conditionalEntropy ((PMF.uniformOfFintype (BitString (F.inLen n))).map fun z =>
-          (wordToFinMap (F.inLen n) (F.outLen n) (F.evalWord n) z, z)) -
-          accessibleSetExpectation (accSet n)))
-    (hhoeff : -2 * (ampSlack F n : ℝ) ^ 2 /
-      ((ampReps F n : ℝ) * (F.inLen n : ℝ) ^ 2) ≤ -(n : ℝ)) :
-    Real.exp (-2 * (ampSlack F n : ℝ) ^ 2 / ((ampReps F n : ℝ) * (F.inLen n : ℝ) ^ 2)) +
-      (2 : ℝ) ^ ((ampReps F n : ℝ) * accessibleSetExpectation (accSet n) + (ampSlack F n : ℝ) -
-        (min (ampConcreteGoodIdx F accSet n * ampSlack F n) (ampReps F n * F.inLen n) : ℝ)) +
-      (2 : ℝ) ^ ampShrinkLen n *
-        (Real.exp (-2 * (ampSlack F n : ℝ) ^ 2 /
-            ((ampReps F n : ℝ) * (F.inLen n : ℝ) ^ 2)) +
-          (2 : ℝ) ^ ((min (ampConcreteGoodIdx F accSet n * ampSlack F n)
-              (ampReps F n * F.inLen n) : ℝ) -
-            ((ampReps F n : ℝ) * PMF.conditionalEntropy
-                ((PMF.uniformOfFintype (BitString (F.inLen n))).map fun z =>
-                  (wordToFinMap (F.inLen n) (F.outLen n) (F.evalWord n) z, z)) -
-              (ampSlack F n : ℝ)))) ≤
-      (4 * (n : ℝ) + 6) * (1 / 2 : ℝ) ^ n := by
-  let t := ampReps F n; let w₀ := F.inLen n; let Δ := ampSlack F n
-  let a₀ := accessibleSetExpectation (accSet n)
-  let k₀ := PMF.conditionalEntropy ((PMF.uniformOfFintype (BitString w₀)).map fun z =>
-    (wordToFinMap w₀ (F.outLen n) (F.evalWord n) z, z))
-  have hk₀_le : k₀ ≤ (w₀ : ℝ) :=
-    (PMF.conditionalEntropy_le_log_card _).trans_eq (by simp [Real.logb_pow])
-  have hΔ_pos : (0 : ℝ) < Δ := Nat.cast_pos.2 (lt_of_lt_of_le (by omega) (le_ampSlack F n))
-  let qFloor := Nat.floor (((t : ℝ) * a₀) / (Δ : ℝ))
-  have hfloor_le : (qFloor : ℝ) * (Δ : ℝ) ≤ (t : ℝ) * a₀ :=
-    (le_div_iff₀ hΔ_pos).mp (Nat.floor_le (div_nonneg (mul_nonneg (Nat.cast_nonneg _)
-      (accessibleSetExpectation_nonneg _)) hΔ_pos.le))
-  have hlt_floor_succ : (t : ℝ) * a₀ < ((qFloor : ℝ) + 1) * (Δ : ℝ) :=
-    (div_lt_iff₀ hΔ_pos).mp (Nat.lt_floor_add_one _)
-  let j₀ : ℕ := ampConcreteGoodIdx F accSet n * Δ
-  have hj₀_real : (j₀ : ℝ) = ((qFloor : ℝ) + 3) * (Δ : ℝ) := by
-    simp only [j₀, ampConcreteGoodIdx, t, a₀, Δ, qFloor]; push_cast; ring
-  have hmin_eq : (min j₀ (t * w₀) : ℝ) = (j₀ : ℝ) := min_eq_left <| by
-    have hmul := mul_sub (t : ℝ) k₀ a₀; cast_nlinarith [hk₀_le, hgap_scaled]
-  have htail := Real.exp_le_half_pow n hhoeff
-  have hpow_in : (2 : ℝ) ^ ((t : ℝ) * a₀ + (Δ : ℝ) - (min j₀ (t * w₀) : ℝ)) ≤ (1 / 2 : ℝ) ^ n :=
-    Real.two_rpow_le_half_pow n (by rw [hmin_eq]; cast_linarith [le_ampSlack F n])
-  have hpow_out :
-      (2 : ℝ) ^ ((min j₀ (t * w₀) : ℝ) - ((t : ℝ) * k₀ - (Δ : ℝ))) ≤ (1 / 2 : ℝ) ^ n := by
-    have hmul := mul_sub (t : ℝ) k₀ a₀
-    exact Real.two_rpow_le_half_pow n
-      (by rw [hmin_eq]; cast_linarith [le_ampSlack F n, hgap_scaled])
-  have hout_term :
-      (2 : ℝ) ^ ampShrinkLen n *
-        (Real.exp (-2 * (Δ : ℝ) ^ 2 / ((t : ℝ) * (w₀ : ℝ) ^ 2)) +
-          (2 : ℝ) ^ ((min j₀ (t * w₀) : ℝ) - ((t : ℝ) * k₀ - (Δ : ℝ)))) ≤
-        4 * ((n : ℝ) + 1) * (1 / 2 : ℝ) ^ n := by
-    have h2s : (2 : ℝ) ^ ampShrinkLen n ≤ 2 * (n + 1) := by exact_mod_cast two_pow_ampShrinkLen_le n
-    exact (mul_le_mul h2s (add_le_add htail hpow_out) (by positivity) (by positivity)).trans_eq
-      (by ring)
-  dsimp only [t, w₀, j₀, Δ, a₀, k₀] at htail hpow_in hout_term
-  simp only [Nat.cast_mul] at hpow_in hout_term
-  linarith [htail, hpow_in, hout_term]
-
 /-- **Unconditional concrete HHRVW gap-amplification inequality** (`[HHRVW2020]`, Section 5.1.5,
 STEPS 1–3, pp. 30–31): at any security parameter `n` where `accSet n` witnesses the
 `1 / F.denom n` entropy gap, `randomCollisionGame` on candidate `ampConcreteGoodIdx F accSet` has
@@ -538,39 +432,8 @@ theorem succProbability_ampShrunkHash_randomCollision_le
         Game.succProbability (ProbComp.eval
           (accessibleEscapeGame F.evalWord F.inLen accSet
             (repShrunkHashEscapeInverter (ampReps F) F.inLen F.outLen ampShrinkLen B) n)) +
-      ((4 * n + 6 : ℕ) : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n := by
-  obtain ⟨hw₀_ne, hgap_scaled, hhoeff⟩ := ampConcrete_gap_and_hw₀_ne F accSet hgap
-  have hs_le : ampShrinkLen n ≤ inputHashInLen (ampReps F n * F.inLen n) := by
-    have h1 : 1 ≤ 6 * F.denom n * F.inLen n := by
-      nlinarith [F.denom_pos n, Nat.pos_of_ne_zero hw₀_ne]
-    have h2 : ampSlack F n ≤ ampReps F n * F.inLen n :=
-      (Nat.le_mul_of_pos_left _ h1).trans_eq (by dsimp only [ampReps]; ring)
-    have := le_ampSlack F n; have := ampShrinkLen_le n
-    unfold inputHashInLen; omega
-  have hcomp := succProbability_repShrunkHash_randomCollision_le (ampReps F) F.inLen F.outLen
-    (fun k => ampConcreteGoodIdx F accSet k * ampSlack F k) ampShrinkLen F.evalWord accSet B n
-    (ampReps_pos F n) (Nat.pos_of_ne_zero hw₀_ne) hs_le hself
-    (fun u hu => F.length_evalWord n u hu)
-    (A_max := (ampReps F n : ℝ) * accessibleSetExpectation (accSet n) + (ampSlack F n : ℝ))
-    (K_min := (ampReps F n : ℝ) * PMF.conditionalEntropy
-      ((PMF.uniformOfFintype (BitString (F.inLen n))).map fun z =>
-        (wordToFinMap (F.inLen n) (F.outLen n) (F.evalWord n) z, z)) - (ampSlack F n : ℝ))
-    (Nat.cast_nonneg _) le_rfl le_rfl
-  have htail_sum := ampConcrete_tails_sum_le F accSet hgap_scaled hhoeff
-  have hn_eq : ampRepInLen F n = ampReps F n * F.inLen n := ite_eq_right hw₀_ne
-  have hm_eq : ampRepOutLen F n = ampReps F n * F.outLen n := ite_eq_right hw₀_ne
-  have he_eq : ampRepEvalWord F n = repEvalWord (ampReps F n) (F.inLen n) (F.evalWord n) :=
-    funext fun _ => ite_eq_right hw₀_ne
-  rw [← NNReal.coe_le_coe]
-  simp only [randomCollisionGame, hn_eq, hm_eq, he_eq]
-  dsimp only [randomCollisionGame] at hcomp; simp only [Nat.cast_mul] at hcomp
-  calc
-    (Game.succProbability (ProbComp.eval _) : ℝ) ≤ _ := hcomp
-    _ ≤ (dyadicSize (ampReps F n) : ℝ) * (Game.succProbability (ProbComp.eval
-            (accessibleEscapeGame F.evalWord F.inLen accSet
-              (repShrunkHashEscapeInverter (ampReps F) F.inLen F.outLen ampShrinkLen B) n)) :
-            ℝ) + (4 * (n : ℝ) + 6) * (1 / 2 : ℝ) ^ n := by linarith [htail_sum]
-    _ = _ := by push_cast; ring
+      ((4 * n + 6 : ℕ) : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n :=
+  amp_randomCollisionGame_succProbability_le F accSet hself hgap B
 
 end UnconditionalComposition
 
@@ -647,7 +510,7 @@ private theorem exists_wordReduction_controlTime
   · dsimp only [wordReductionControlProfile]; omega
   simp only [pmf_norm, Function.comp_def]
 
-private theorem exists_withinWordAdversaryControl_reduction
+private theorem exists_withinSecondPreimageControl_reduction
     {β : Type} {encS : β ↪ List Bool}
     {samp : ℕ × List Bool → ProbComp β}
     {prep : (ℕ × List Bool) × β → ℕ × List Bool}
@@ -665,14 +528,14 @@ private theorem exists_withinWordAdversaryControl_reduction
           post (((n, zWord), s), r))) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ (n : ℕ) (B : ControlProfile) (A : ℕ → List Bool → ProbComp (List Bool)),
-        WithinWordAdversaryControl n B A →
-        WithinWordAdversaryControl n (wordReductionControlProfile kGlue sGlue c d B) (inv A) := by
+        WithinSecondPreimageControl n B A →
+        WithinSecondPreimageControl n (wordReductionControlProfile kGlue sGlue c d B) (inv A) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hred⟩ := exists_wordReduction_controlTime hsamp hprep hpost
   refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A hA => ?_⟩
   exact (hred n B (fun p => A p.1 p.2) hA).congr fun p => (hinv A p.1 p.2).symm
 
 /-- Explicit finite-control lift for `sanitizeWordCollisionFinder`: fixed overheads `(kGlue, sGlue,
-c, d)` lift every `WithinWordAdversaryControl` adversary cleanly without constructed-reduction
+c, d)` lift every `WithinSecondPreimageControl` adversary cleanly without constructed-reduction
 premises. -/
 theorem exists_withinControlProfile_sanitizeWordCollisionFinder {inLen : ℕ → ℕ}
     {evalWord : ℕ → List Bool → List Bool}
@@ -681,8 +544,8 @@ theorem exists_withinControlProfile_sanitizeWordCollisionFinder {inLen : ℕ →
       (encProd encUnary encBits) encBits) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ (n : ℕ) (B : ControlProfile) (A : ℕ → List Bool → ProbComp (List Bool)),
-        WithinWordAdversaryControl n B A →
-        WithinWordAdversaryControl n (wordReductionControlProfile kGlue sGlue c d B)
+        WithinSecondPreimageControl n B A →
+        WithinSecondPreimageControl n (wordReductionControlProfile kGlue sGlue c d B)
           (sanitizeWordCollisionFinder inLen evalWord A) := by
   have hsamp : IsPPTOn (encProd encUnary encBits) encBool fun _ => pure false := by
     realize_ppt
@@ -699,12 +562,12 @@ theorem exists_withinControlProfile_sanitizeWordCollisionFinder {inLen : ℕ →
         pure (if q.2.length == inLen q.1.1.1 && evalWord q.1.1.1 q.2 == evalWord q.1.1.1 q.1.1.2
           then q.2 else q.1.1.2) :=
     (ComputableInPolyTime.ite hcond (by fun_prop) (by fun_prop)).isPPTOn
-  exact exists_withinWordAdversaryControl_reduction hsamp hprep hpost fun A n zWord => by
+  exact exists_withinSecondPreimageControl_reduction hsamp hprep hpost fun A n zWord => by
     simp only [sanitizeWordCollisionFinder, pmf_norm]
 
 /-- **Self-contained finite-control sanitization transfer**: any `Game.SuccWithin` bound holding
 against finite-control word collision finders (`IsWordCollisionFinder`) lifts unconditionally to all
-`WithinWordAdversaryControl` adversaries with fixed `(kGlue, sGlue, c, d)` overheads. -/
+`WithinSecondPreimageControl` adversaries with fixed `(kGlue, sGlue, c, d)` overheads. -/
 theorem succWithin_accessibleEscapeGame_sanitize_controlWithin
     {inLen : ℕ → ℕ} {evalWord : ℕ → List Bool → List Bool}
     {accSet : (n : ℕ) → BitString (inLen n) → Finset (BitString (inLen n))}
@@ -712,32 +575,47 @@ theorem succWithin_accessibleEscapeGame_sanitize_controlWithin
     (hinLen : ComputableInPolyTime inLen encUnary encUnary)
     (heval : ComputableInPolyTime (fun p : ℕ × List Bool => evalWord p.1 p.2)
       (encProd encUnary encBits) encBits)
-    (hself : ∀ n z, z ∈ accSet n z)
     (hSan : ∀ n B A, IsWordCollisionFinder inLen evalWord A →
-      WithinWordAdversaryControl n B A →
+      WithinSecondPreimageControl n B A →
       Game.succProbability (ProbComp.eval (accessibleEscapeGame evalWord inLen accSet A n)) ≤
         ε n B) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       Game.SuccWithin (fun A n => ProbComp.eval (accessibleEscapeGame evalWord inLen accSet A n))
-        WithinWordAdversaryControl
+        WithinSecondPreimageControl
         fun n B => ε n (wordReductionControlProfile kGlue sGlue c d B) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ :=
     exists_withinControlProfile_sanitizeWordCollisionFinder hinLen heval
   refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A hA => ?_⟩
   dsimp only
-  rw [← accessibleEscapeGame_sanitizeWordCollisionFinder evalWord inLen accSet A n (hself n)]
-  exact hSan n _ _ (isWordCollisionFinder_sanitizeWordCollisionFinder inLen evalWord A)
-    (hmap n B A hA)
+  have hle : Game.succProbability (ProbComp.eval (accessibleEscapeGame evalWord inLen accSet A n)) ≤
+      Game.succProbability (ProbComp.eval
+        (accessibleEscapeGame evalWord inLen accSet
+          (sanitizeWordCollisionFinder inLen evalWord A) n)) := by
+    refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
+    simp only [accessibleEscapeGame, sanitizeWordCollisionFinder, ProbComp.eval_bind,
+      ProbComp.eval_pure, bind_assoc, pure_bind]
+    refine PMF.bind_apply_mono_on_support _ true fun zWord _ =>
+      PMF.bind_apply_mono_on_support _ true fun raw _ => ?_
+    split_ifs with h
+    · exact le_rfl
+    · simp only [Bool.and_eq_true, beq_iff_eq] at h
+      have hfalse : decide (raw.length = inLen n ∧ evalWord n raw = evalWord n zWord ∧
+          BitString.ofList (inLen n) raw ∉ accSet n (BitString.ofList (inLen n) zWord)) = false :=
+        decide_eq_false (by tauto)
+      simp only [hfalse, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
+  exact hle.trans (hSan n _ _ (isWordCollisionFinder_sanitizeWordCollisionFinder inLen evalWord A)
+    (hmap n B A hA))
 
 /-- Explicit finite-control lift for `repEscapeInverter`: fixed overheads `(kGlue, sGlue, c, d)`
-lift every `WithinWordAdversaryControl` adversary cleanly without constructed-reduction premises. -/
+lift every `WithinSecondPreimageControl` adversary cleanly without constructed-reduction
+premises. -/
 theorem exists_withinControlProfile_repEscapeInverter {t inLen₀ : ℕ → ℕ}
     (ht : ComputableInPolyTime t encUnary encUnary)
     (hin₀ : ComputableInPolyTime inLen₀ encUnary encUnary) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ (n : ℕ) (B : ControlProfile) (A : ℕ → List Bool → ProbComp (List Bool)),
-        WithinWordAdversaryControl n B A →
-        WithinWordAdversaryControl n (wordReductionControlProfile kGlue sGlue c d B)
+        WithinSecondPreimageControl n B A →
+        WithinSecondPreimageControl n (wordReductionControlProfile kGlue sGlue c d B)
           (repEscapeInverter t inLen₀ A) := by
   have hsamp : IsPPTOn (encProd encUnary encBits) (encProd encUnary encBits)
       fun p : ℕ × List Bool => do
@@ -752,15 +630,15 @@ theorem exists_withinControlProfile_repEscapeInverter {t inLen₀ : ℕ → ℕ}
           (z.1.2.take (inLen₀ z.1.1)) z.2.2))
       (encProd (encProd encUnary encBits) (encProd encUnary encBits))
       (encProd encUnary encBits) := by realize_ppt
-  exact exists_withinWordAdversaryControl_reduction hsamp hprep
+  exact exists_withinSecondPreimageControl_reduction hsamp hprep
     (post := fun q => pure (BitString.listRow (inLen₀ q.1.1.1) q.1.2.1 q.2))
     (by realize_ppt) fun A n zWord => by
       simp only [repEscapeInverter, pmf_norm]
 
 /-- **Self-contained finite-control parallel-repetition transfer** (`[HHRVW2020]`, Lemma 5.3(ii)):
 lifts a single-copy `accessibleEscapeGame` `Game.SuccWithin` bound under
-`WithinWordAdversaryControl` to `t`-fold parallel repetition with loss `dyadicSize (t n)` and fixed
-`(kGlue, sGlue, c, d)` overheads. -/
+`WithinSecondPreimageControl` to `t`-fold parallel repetition with loss `dyadicSize (t n)` and
+fixed `(kGlue, sGlue, c, d)` overheads. -/
 theorem succWithin_accessibleEscapeGame_rep_controlWithin
     {t inLen₀ outLen₀ : ℕ → ℕ}
     (ht : ComputableInPolyTime t encUnary encUnary)
@@ -771,7 +649,7 @@ theorem succWithin_accessibleEscapeGame_rep_controlWithin
     {ε : ℕ → ControlProfile → ℝ≥0}
     (hSingle : Game.SuccWithin
       (fun A n => ProbComp.eval (accessibleEscapeGame evalWord₀ inLen₀ L₀ A n))
-      WithinWordAdversaryControl ε) :
+      WithinSecondPreimageControl ε) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       Game.SuccWithin
         (fun A n => ProbComp.eval
@@ -779,7 +657,7 @@ theorem succWithin_accessibleEscapeGame_rep_controlWithin
             (fun k => repEvalWord (t k) (inLen₀ k) (evalWord₀ k))
             (fun k => t k * inLen₀ k)
             (fun k => repBitAccessibleSet (t k) (inLen₀ k) (L₀ k)) A n))
-        WithinWordAdversaryControl
+        WithinSecondPreimageControl
         fun n B =>
           (dyadicSize (t n) : ℝ≥0) * ε n (wordReductionControlProfile kGlue sGlue c d B) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ :=
@@ -791,7 +669,7 @@ theorem succWithin_accessibleEscapeGame_rep_controlWithin
   exact_mod_cast hreal.trans (mul_le_mul_of_nonneg_left hbound (Nat.cast_nonneg _))
 
 /-- Explicit finite-control lift for `shrunkHashEscapeInverter`: fixed overheads `(kGlue, sGlue,
-c, d)` lift every `WithinWordAdversaryControl` adversary cleanly without constructed-reduction
+c, d)` lift every `WithinSecondPreimageControl` adversary cleanly without constructed-reduction
 premises. -/
 theorem exists_withinControlProfile_shrunkHashEscapeInverter {n₁ m₁ s : ℕ → ℕ}
     (hn₁ : ComputableInPolyTime n₁ encUnary encUnary)
@@ -799,8 +677,8 @@ theorem exists_withinControlProfile_shrunkHashEscapeInverter {n₁ m₁ s : ℕ 
     (hs : ComputableInPolyTime s encUnary encUnary) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ (n : ℕ) (B : ControlProfile) (A : ℕ → List Bool → ProbComp (List Bool)),
-        WithinWordAdversaryControl n B A →
-        WithinWordAdversaryControl n (wordReductionControlProfile kGlue sGlue c d B)
+        WithinSecondPreimageControl n B A →
+        WithinSecondPreimageControl n (wordReductionControlProfile kGlue sGlue c d B)
           (shrunkHashEscapeInverter n₁ m₁ s A) := by
   have hsamp : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       fun p : ℕ × List Bool => do
@@ -819,12 +697,12 @@ theorem exists_withinControlProfile_shrunkHashEscapeInverter {n₁ m₁ s : ℕ 
       (encProd (encProd (encProd encUnary encBits) (encProd encBits encBits)) encBits) encBits
       fun q => pure (q.2.take (n₁ q.1.1.1)) := by
     realize_ppt
-  exact exists_withinWordAdversaryControl_reduction hsamp hprep hpost fun A n zWord => by
+  exact exists_withinSecondPreimageControl_reduction hsamp hprep hpost fun A n zWord => by
     simp only [shrunkHashEscapeInverter, pmf_norm]
 
 /-- **Self-contained finite-control shrunk-hash transfer** (`[HHRVW2020]`, Lemmas 5.4–5.5):
-transfers an `accessibleEscapeGame` `Game.SuccWithin` bound under `WithinWordAdversaryControl` to
-`randomCollisionGame` on `shrunkHashEvalWord` with fixed `(kGlue, sGlue, c, d)` overheads. -/
+transfers an `accessibleEscapeGame` `Game.SuccWithin` bound under `WithinSecondPreimageControl`
+to `randomCollisionGame` on `shrunkHashEvalWord` with fixed `(kGlue, sGlue, c, d)` overheads. -/
 theorem succWithin_randomCollisionGame_shrunkHash_controlWithin
     {n₁ m₁ j s : ℕ → ℕ}
     (hn₁ : ComputableInPolyTime n₁ encUnary encUnary)
@@ -838,14 +716,14 @@ theorem succWithin_randomCollisionGame_shrunkHash_controlWithin
     {ε : ℕ → ControlProfile → ℝ≥0}
     (hEsc : Game.SuccWithin
       (fun A n => ProbComp.eval (accessibleEscapeGame evalWord₁ n₁ L₁ A n))
-      WithinWordAdversaryControl ε) :
+      WithinSecondPreimageControl ε) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       Game.SuccWithin
         (fun B n => ProbComp.eval
           (randomCollisionGame
             (fun k => shrunkHashEvalWord (n₁ k) (m₁ k) (evalWord₁ k) (j k) (s k))
             (fun k => shrunkHashInLen (n₁ k) (m₁ k) (s k)) B n))
-        WithinWordAdversaryControl
+        WithinSecondPreimageControl
         fun n B =>
           ε n (wordReductionControlProfile kGlue sGlue c d B) +
             Real.toNNReal (
@@ -903,8 +781,8 @@ theorem exists_withinControlProfile_repShrunkHashEscapeInverter
     (hs : ComputableInPolyTime s encUnary encUnary) :
     ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
       ∀ (n : ℕ) (B : ControlProfile) (A : ℕ → List Bool → ProbComp (List Bool)),
-        WithinWordAdversaryControl n B A →
-        WithinWordAdversaryControl n
+        WithinSecondPreimageControl n B A →
+        WithinSecondPreimageControl n
           (wordReductionControlProfile k₂ s₂ c₂ d₂ (wordReductionControlProfile k₁ s₁ c₁ d₁ B))
           (repShrunkHashEscapeInverter t inLen₀ outLen₀ s A) := by
   have hmul₁ : ComputableInPolyTime (fun k => t k * inLen₀ k) encUnary encUnary := by
@@ -919,7 +797,7 @@ theorem exists_withinControlProfile_repShrunkHashEscapeInverter
     hR n _ _ (hS n B A hA)⟩
 
 /-- **Self-contained finite-control composed repeated+shrunk transfer**: transfers a single-copy
-`accessibleEscapeGame` `Game.SuccWithin` bound under `WithinWordAdversaryControl` directly to
+`accessibleEscapeGame` `Game.SuccWithin` bound under `WithinSecondPreimageControl` directly to
 `randomCollisionGame` on `shrunkHashEvalWord` over `repEvalWord`, with fixed control overheads and
 additive Hoeffding + universal-hash tails. -/
 theorem succWithin_repShrunkHash_randomCollision_controlWithin
@@ -942,7 +820,7 @@ theorem succWithin_repShrunkHash_randomCollision_controlWithin
     {ε : ℕ → ControlProfile → ℝ≥0}
     (hEsc : Game.SuccWithin
       (fun A n => ProbComp.eval (accessibleEscapeGame evalWord₀ inLen₀ L₀ A n))
-      WithinWordAdversaryControl ε) :
+      WithinSecondPreimageControl ε) :
     ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
       Game.SuccWithin
         (fun B n => ProbComp.eval
@@ -950,7 +828,7 @@ theorem succWithin_repShrunkHash_randomCollision_controlWithin
             (fun k => shrunkHashEvalWord (t k * inLen₀ k) (t k * outLen₀ k)
               (repEvalWord (t k) (inLen₀ k) (evalWord₀ k)) (j k) (s k))
             (fun k => shrunkHashInLen (t k * inLen₀ k) (t k * outLen₀ k) (s k)) B n))
-        WithinWordAdversaryControl
+        WithinSecondPreimageControl
         fun n B =>
           (dyadicSize (t n) : ℝ≥0) *
             ε n (wordReductionControlProfile k₂ s₂ c₂ d₂
@@ -994,7 +872,7 @@ theorem succWithin_repShrunkHash_randomCollision_controlWithin
 
 /-- **Self-contained finite-control HHRVW gap-amplification transfer** (`[HHRVW2020]`, Theorem 5.1,
 STEPS 1–3, pp. 30–31): transfers a single-copy `accessibleEscapeGame` `Game.SuccWithin` bound under
-`WithinWordAdversaryControl` to candidate `ampConcreteGoodIdx F accSet` with loss
+`WithinSecondPreimageControl` to candidate `ampConcreteGoodIdx F accSet` with loss
 `dyadicSize (ampReps F n)` and explicit exponential error `((4 * n + 6 : ℕ) : ℝ≥0) * (1 / 2) ^ n`
 above the gap threshold `N₀`. -/
 theorem succWithin_ampShrunkHash_randomCollision_controlWithin
@@ -1007,7 +885,7 @@ theorem succWithin_ampShrunkHash_randomCollision_controlWithin
     {ε : ℕ → ControlProfile → ℝ≥0}
     (hEsc : Game.SuccWithin
       (fun A n => ProbComp.eval (accessibleEscapeGame F.evalWord F.inLen accSet A n))
-      WithinWordAdversaryControl ε) :
+      WithinSecondPreimageControl ε) :
     ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
       Game.SuccWithin
         (fun B n => ProbComp.eval
@@ -1017,7 +895,7 @@ theorem succWithin_ampShrunkHash_randomCollision_controlWithin
               (ampShrinkLen k))
             (fun k => shrunkHashInLen (ampRepInLen F k) (ampRepOutLen F k) (ampShrinkLen k))
             B n))
-        WithinWordAdversaryControl
+        WithinSecondPreimageControl
         fun n B =>
           if n < N₀ then 1
           else
@@ -1039,15 +917,16 @@ theorem succWithin_ampShrunkHash_randomCollision_controlWithin
       (mul_le_mul_of_nonneg_left (hEsc n _ _ (hmap n B A hA)) zero_le) le_rfl)
 
 /-- Explicit finite-control lift for `rompelBaseInverter`: fixed overheads `(kGlue, sGlue, c, d)`
-lift every `WithinWordAdversaryControl` adversary cleanly without constructed-reduction premises. -/
+lift every `WithinInversionControl` adversary cleanly to `WithinSecondPreimageControl` without
+constructed-reduction premises. -/
 theorem exists_withinControlProfile_rompelBaseInverter {g : List Bool → List Bool}
     {outLen : ℕ → ℕ}
     (hg : ComputableInPolyTime g encBits encBits)
     (houtLen : ComputableInPolyTime outLen encUnary encUnary) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ (n : ℕ) (B : ControlProfile) (A : ℕ → List Bool → ProbComp (List Bool)),
-        WithinWordAdversaryControl n B A →
-        WithinWordAdversaryControl n (wordReductionControlProfile kGlue sGlue c d B)
+        WithinInversionControl n B A →
+        WithinSecondPreimageControl n (wordReductionControlProfile kGlue sGlue c d B)
           (rompelBaseInverter g outLen A) := by
   have hsamp : IsPPTOn (encProd encUnary encBits) (encProd encBits (encProd encBits encBits))
       fun p : ℕ × List Bool => do
@@ -1070,13 +949,14 @@ theorem exists_withinControlProfile_rompelBaseInverter {g : List Bool → List B
         (encProd encBits (encProd encBits encBits))) encBits) encBits
       fun q => pure (q.2.take q.1.1.1) := by
     realize_ppt
-  exact exists_withinWordAdversaryControl_reduction hsamp hprep hpost fun A n zWord => by
+  exact exists_withinSecondPreimageControl_reduction hsamp hprep hpost fun A n zWord => by
     simp only [rompelBaseInverter, pmf_norm]
 
 /-- **Self-contained finite-control OWF-to-inaccessible-entropy transfer** (`[HHRVW2020]`,
 Claim 4.6, pp. 21–22): lifts a `Game.SuccWithin` bound on `inversionGame g` under
-`WithinWordAdversaryControl` to `accessibleEscapeGame` on `rompelBaseEvalWord g outLen` with loss
-`4 * (n + 1) ^ c₀` and fixed `(kGlue, sGlue, c, d)` overheads. -/
+`WithinInversionControl` to `accessibleEscapeGame` on `rompelBaseEvalWord g outLen` under
+`WithinSecondPreimageControl` with loss `4 * (n + 1) ^ c₀` and fixed `(kGlue, sGlue, c, d)`
+overheads. -/
 theorem succWithin_accessibleEscapeGame_rompelBase_controlWithin
     {c₀ : ℕ} {g : List Bool → List Bool} {outLen : ℕ → ℕ}
     (hg : ComputableInPolyTime g encBits encBits)
@@ -1084,13 +964,13 @@ theorem succWithin_accessibleEscapeGame_rompelBase_controlWithin
     (hlen : ∀ n w, w.length = n → (g w).length = outLen n)
     {ε : ℕ → ControlProfile → ℝ≥0}
     (hInv : Game.SuccWithin (fun A n => ProbComp.eval (inversionGame g A n))
-      WithinWordAdversaryControl ε) :
+      WithinInversionControl ε) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       Game.SuccWithin
         (fun A n => ProbComp.eval
           (accessibleEscapeGame (rompelBaseEvalWord g outLen)
             (fun k => rompelBaseInLen k (outLen k)) (rompelAccessibleSet c₀ g outLen) A n))
-        WithinWordAdversaryControl
+        WithinSecondPreimageControl
         fun n B => ((4 * (n + 1) ^ c₀ : ℕ) : ℝ≥0) *
           ε n (wordReductionControlProfile kGlue sGlue c d B) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ :=
@@ -1170,30 +1050,29 @@ theorem exists_withinTargetCollisionControl_uowhfTreeAdversary
   · simp only [uowhfTreeAdversary, pmf_norm]
   · simp only [uowhfTreeAdversary, pmf_norm]
 
-/-- **Self-contained finite-control tree-UOWHF transfer (`rompelHash` to `rompelCompression`)**:
+/-- **Self-contained finite-control tree-UOWHF transfer (`C.treeHash` to `C`)**:
 inside the `< 2 ^ n` capacity regime of the target adversary's `WithinTargetCollisionControl`
 stage profiles (`B.1.profile n ≤ maxBlocks n < 2 ^ n` and stage-2 step envelope `< 2 ^ n`),
-a `Game.SuccWithin` bound on `rompelCompression G` lifts unconditionally to `rompelHash G` with
-multiplicative loss `dyadicSize ((n + 1) * maxBlocks n)` and fixed overheads (falling back to the
-trivial `1` probability bound outside the `< 2 ^ n` tree capacity). -/
-theorem succWithin_targetCollisionGame_rompelHash_of_compression_controlWithin
-    (G : ShrinkingCollisionGrid) {maxBlocks : ℕ → ℕ}
+a `Game.SuccWithin` bound on `C` lifts unconditionally to `C.treeHash` with multiplicative loss
+`dyadicSize ((n + 1) * maxBlocks n)` and fixed overheads (falling back to the trivial `1`
+probability bound outside the `< 2 ^ n` tree capacity). Applies directly to
+`rompelHash G = (rompelCompression G).treeHash`. -/
+theorem succWithin_targetCollisionGame_treeHash_of_compression_controlWithin
+    (C : KeyedCompressionFamily) {maxBlocks : ℕ → ℕ}
     (hmax : ComputableInPolyTime maxBlocks encUnary encUnary)
     {ε : ℕ → ControlProfile × ControlProfile → ℝ≥0}
     (hComp : Game.SuccWithin
-      (fun A n => ProbComp.eval
-        (targetCollisionGame (rompelCompression G).keyLen (rompelCompression G).eval
-          (rompelCompression G).validInput A n))
+      (fun A n => ProbComp.eval (targetCollisionGame C.keyLen C.eval C.validInput A n))
       WithinTargetCollisionControl ε) :
     ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
       Game.SuccWithin
         (fun A n => ProbComp.eval
-          (targetCollisionGame (rompelHash G).keyLen (rompelHash G).eval (fun _ _ => true) A n))
+          (targetCollisionGame C.treeHash.keyLen C.treeHash.eval (fun _ _ => true) A n))
         WithinTargetCollisionControl
         fun n B =>
           if 1 ≤ maxBlocks n ∧ maxBlocks n < 2 ^ n ∧ B.1.profile n ≤ maxBlocks n ∧
               stepEnvelope B.2.profile
-                (2 * n + 2 * maxBlocks n + (n + 1) * (rompelCompression G).keyLen n + 4) < 2 ^ n
+                (2 * n + 2 * maxBlocks n + (n + 1) * C.keyLen n + 2) < 2 ^ n
             then
               (dyadicSize ((n + 1) * maxBlocks n) : ℝ≥0) *
                 ε n (wordReductionControlProfile k₁ s₁ c₁ d₁ B.1,
@@ -1201,8 +1080,7 @@ theorem succWithin_targetCollisionGame_rompelHash_of_compression_controlWithin
             else 1 := by
   obtain ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, hmap⟩ :=
     exists_withinTargetCollisionControl_uowhfTreeAdversary
-      (rompelCompression G).polyTime (rompelCompression G).keyLen_polyTime
-      (rompelCompression G).blockLen_polyTime hmax
+      C.polyTime C.keyLen_polyTime C.blockLen_polyTime hmax
   refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, fun n B A hB => ?_⟩
   dsimp only
   split_ifs with hreg
@@ -1210,7 +1088,7 @@ theorem succWithin_targetCollisionGame_rompelHash_of_compression_controlWithin
     dsimp only [WithinTargetCollisionControl] at hB'
     obtain ⟨hB₁, hB₂⟩ := hB'
     obtain ⟨hB_pos, hmax_lt, hprof1, hprof2⟩ := hreg
-    have hM_ge : n ≤ (rompelCompression G).blockLen n := le_rompelBlockLen G n
+    have hM_ge : n ≤ C.blockLen n := C.le_blockLen n
     have hm₀_bound : ∀ choice ∈ (ProbComp.eval (A.choose n)).support,
         choice.1.length ≤ maxBlocks n ∧ choice.1.length < 2 ^ n := by
       intro choice hchoice
@@ -1220,7 +1098,7 @@ theorem succWithin_targetCollisionGame_rompelHash_of_compression_controlWithin
       have hle : choice.1.length ≤ maxBlocks n := by omega
       exact ⟨hle, hle.trans_lt hmax_lt⟩
     have hm₁_bound : ∀ choice ∈ (ProbComp.eval (A.choose n)).support,
-        ∀ K ∈ (BitString.uniformList ((n + 1) * (rompelCompression G).keyLen n)).support,
+        ∀ K ∈ (BitString.uniformList ((n + 1) * C.keyLen n)).support,
         ∀ m₁ ∈ (ProbComp.eval (A.find n choice.2 K)).support,
         m₁.length < 2 ^ n := by
       intro choice hchoice K hK m₁ hm₁
@@ -1228,20 +1106,20 @@ theorem succWithin_targetCollisionGame_rompelHash_of_compression_controlWithin
       simp only [length_encProd, encBits_apply, encUnary_apply,
         List.length_replicate] at hlen₁
       have hst : choice.2.length ≤ maxBlocks n := by omega
-      have hK_len : K.length = (n + 1) * (rompelCompression G).keyLen n :=
+      have hK_len : K.length = (n + 1) * C.keyLen n :=
         BitString.length_of_mem_support_uniformList hK
       have hlen₂ := hB₂.length_le (n, choice.2, K) hm₁
       simp only [length_encProd, encBits_apply, encUnary_apply,
         List.length_replicate, hK_len] at hlen₂
       have hinp :
-          2 * n + 1 + (2 * choice.2.length + 1 + (n + 1) * (rompelCompression G).keyLen n) ≤
-            2 * n + 2 * maxBlocks n + (n + 1) * (rompelCompression G).keyLen n + 4 := by
+          2 * n + 1 + (2 * choice.2.length + 1 + (n + 1) * C.keyLen n) ≤
+            2 * n + 2 * maxBlocks n + (n + 1) * C.keyLen n + 2 := by
         omega
       exact (hlen₂.trans (le_stepEnvelope B.2.profile hinp)).trans_lt hprof2
     have htree := succProbability_targetCollisionGame_uowhfTreeHash_le
-      (h := (rompelCompression G).eval) (keyLen := (rompelCompression G).keyLen)
-      (blockLen := (rompelCompression G).blockLen) (maxBlocks := maxBlocks)
-      A n hM_ge hB_pos (fun k x hk hx => (rompelCompression G).length_eq n k x hk hx)
+      (h := C.eval) (keyLen := C.keyLen)
+      (blockLen := C.blockLen) (maxBlocks := maxBlocks)
+      A n hM_ge hB_pos (fun k x hk hx => C.length_eq n k x hk hx)
       hm₀_bound hm₁_bound
     have hcomp := hComp n _ _ (hmap n B A hB)
     exact htree.trans (mul_le_mul_of_nonneg_left hcomp zero_le)
@@ -1253,17 +1131,8 @@ section SharpnessAndRefutations
 
 /-! ### Sharpness witnesses and unconditional lower/upper bounds -/
 
-/-- Shared uniform adversary flipping the leading bit of every input word (`flipHeadBit`). -/
-@[expose]
-def flipHeadWordAdversary : ℕ → List Bool → ProbComp (List Bool) :=
-  fun _ z => pure (flipHeadBit z)
-
-/-- `flipHeadWordAdversary` is uniform strict PPT on `encBits`. -/
-theorem isPPT_flipHeadWordAdversary : IsPPT encBits flipHeadWordAdversary := by
-  realize_ppt [flipHeadWordAdversary]
-
 /-- Whenever `1 ≤ inLen n` and every `z : BitString (inLen n)` has `flipHeadBit (List.ofFn z)`
-colliding outside `accSet n z`, `flipHeadWordAdversary` escapes with exact probability `1`.
+colliding outside `accSet n z`, `flipHeadBitFinder` escapes with exact probability `1`.
 Combine with `Game.SuccWithin.not_of_lt` to refute any admitting `(Within, ε)` with `ε n r < 1`. -/
 theorem succProbability_accessibleEscapeGame_flipHead_eq_one
     (evalWord : ℕ → List Bool → List Bool) (inLen : ℕ → ℕ)
@@ -1274,8 +1143,8 @@ theorem succProbability_accessibleEscapeGame_flipHead_eq_one
     (hnotMem : ∀ z : BitString (inLen n),
       BitString.ofList (inLen n) (flipHeadBit (List.ofFn z)) ∉ accSet n z) :
     Game.succProbability (ProbComp.eval
-      (accessibleEscapeGame evalWord inLen accSet flipHeadWordAdversary n)) = 1 := by
-  simp only [accessibleEscapeGame, flipHeadWordAdversary, ProbComp.eval_bind, ProbComp.eval_pure,
+      (accessibleEscapeGame evalWord inLen accSet flipHeadBitFinder n)) = 1 := by
+  simp only [accessibleEscapeGame, flipHeadBitFinder, ProbComp.eval_bind, ProbComp.eval_pure,
     pure_bind, BitString.eval_sampleList]
   refine Game.succProbability_bind_eq_of_support _ fun zWord hz => ?_
   have hzLen : zWord.length = inLen n := BitString.length_of_mem_support_uniformList hz
@@ -1293,15 +1162,15 @@ theorem succProbability_accessibleEscapeGame_flipHead_eq_one
     (congrArg PMF.pure (decide_eq_true ⟨hlen', hcol', hnotMem'⟩))
 
 /-- Unconditional singleton-set sharpness: when `1 ≤ inLen n`, `accSet n z = {z}`, and `evalWord n`
-merely preserves collisions under flipping the leading bit, `flipHeadWordAdversary` escapes
-`accSet` with probability `1`. -/
-theorem succProbability_accessibleEscapeGame_singleton_const_eq_one
+merely preserves collisions under flipping the leading bit, `flipHeadBitFinder` escapes `accSet`
+with probability `1`. -/
+theorem succProbability_accessibleEscapeGame_singleton_flipHead_eq_one
     (evalWord : ℕ → List Bool → List Bool) (inLen : ℕ → ℕ)
     {n : ℕ} (hin : 1 ≤ inLen n)
     (hcol : ∀ w : List Bool, w.length = inLen n → evalWord n (flipHeadBit w) = evalWord n w) :
     Game.succProbability (ProbComp.eval
       (accessibleEscapeGame evalWord inLen (fun _ z => ({z} : Finset (BitString (inLen _))))
-        flipHeadWordAdversary n)) = 1 := by
+        flipHeadBitFinder n)) = 1 := by
   refine succProbability_accessibleEscapeGame_flipHead_eq_one evalWord inLen _ hin
     (fun z => hcol (List.ofFn z) List.length_ofFn) fun z => ?_
   rw [mem_singleton]
@@ -1343,8 +1212,9 @@ theorem succProbability_accessibleEscapeGame_fullFiber_eq_zero
     simp only [wordToFinMap, BitString.ofFn_ofList hzLen]
   rw [hf1, hf2, heval]
 
-/-- Pair-swapping uniform adversary for `randomCollisionGame`: maps `z₀` to `z₁` and every other
-word to `z₀`. -/
+/-- Pair-swapping adversary for `randomCollisionGame`: maps `z₀` to `z₁` and every other word to
+`z₀`. Uniform in `n` for each fixed pair `(z₀, z₁)`, whose bits are stored in the machine's finite
+control. -/
 @[expose]
 def pairCollisionInverter (z₀ z₁ : List Bool) : ℕ → List Bool → ProbComp (List Bool) :=
   fun _ z => pure (if z == z₀ then z₁ else z₀)
@@ -1370,47 +1240,32 @@ theorem succProbability_randomCollisionGame_pair_ge
   have hxne : x₀ ≠ x₁ := fun h => hne <| by
     have h2 := congrArg (List.ofFn : S → List Bool) h
     simpa only [x₀, x₁, BitString.ofFn_ofList hz₀, BitString.ofFn_ofList hz₁] using h2
+  let out (x : S) : List Bool := if List.ofFn x == z₀ then z₁ else z₀
+  let win (x : S) : Bool := decide
+    ((out x).length = inLen n ∧ out x ≠ List.ofFn x ∧
+      evalWord n (out x) = evalWord n (List.ofFn x))
   have heval_eq :
       ProbComp.eval (randomCollisionGame evalWord inLen (pairCollisionInverter z₀ z₁) n) =
-        (PMF.uniformOfFintype S).bind fun x =>
-          PMF.pure (decide ((if (List.ofFn x == z₀) then z₁ else z₀).length = inLen n ∧
-            (if (List.ofFn x == z₀) then z₁ else z₀) ≠ List.ofFn x ∧
-            evalWord n (if (List.ofFn x == z₀) then z₁ else z₀) =
-              evalWord n (List.ofFn x))) := by
+        (PMF.uniformOfFintype S).bind fun x => PMF.pure (win x) := by
     have hmap : BitString.uniformList (inLen n) =
         (PMF.uniformOfFintype S).map (List.ofFn : S → List Bool) := rfl
     simp only [randomCollisionGame, pairCollisionInverter, ProbComp.eval_bind, ProbComp.eval_pure,
       pure_bind, BitString.eval_sampleList, hmap, PMF.bind_map, Function.comp_def]
     rfl
   rw [heval_eq, Game.succProbability_uniform]
-  have hx₀_true :
-      decide ((if List.ofFn x₀ == z₀ then z₁ else z₀).length = inLen n ∧
-        (if List.ofFn x₀ == z₀ then z₁ else z₀) ≠ List.ofFn x₀ ∧
-        evalWord n (if List.ofFn x₀ == z₀ then z₁ else z₀) = evalWord n (List.ofFn x₀)) = true := by
-    have hof₀ : List.ofFn x₀ = z₀ := BitString.ofFn_ofList hz₀
-    simp only [hof₀, beq_self_eq_true, ↓reduceIte, hz₁, hcol.symm]
+  have hx₀_true : win x₀ = true := by
+    dsimp only [win, out, x₀]
+    simp only [BitString.ofFn_ofList hz₀, beq_self_eq_true, ↓reduceIte, hz₁, hcol.symm]
     exact decide_eq_true ⟨trivial, hne.symm, trivial⟩
-  have hx₁_true :
-      decide ((if List.ofFn x₁ == z₀ then z₁ else z₀).length = inLen n ∧
-        (if List.ofFn x₁ == z₀ then z₁ else z₀) ≠ List.ofFn x₁ ∧
-        evalWord n (if List.ofFn x₁ == z₀ then z₁ else z₀) = evalWord n (List.ofFn x₁)) = true := by
-    have hof₁ : List.ofFn x₁ = z₁ := BitString.ofFn_ofList hz₁
-    simp only [hof₁, beq_false_of_ne hne.symm, Bool.false_eq_true, ↓reduceIte, hz₀, hcol]
+  have hx₁_true : win x₁ = true := by
+    dsimp only [win, out, x₁]
+    simp only [BitString.ofFn_ofList hz₁, beq_false_of_ne hne.symm, Bool.false_eq_true,
+      ↓reduceIte, hz₀, hcol]
     exact decide_eq_true ⟨trivial, hne, trivial⟩
   have hsum :
-      (2 : ℝ≥0) ≤ ∑ a : S,
-        if decide ((if List.ofFn a == z₀ then z₁ else z₀).length = inLen n ∧
-            (if List.ofFn a == z₀ then z₁ else z₀) ≠ List.ofFn a ∧
-            evalWord n (if List.ofFn a == z₀ then z₁ else z₀) =
-              evalWord n (List.ofFn a)) = true
-          then (1 : ℝ≥0) else 0 := by
+      (2 : ℝ≥0) ≤ ∑ a : S, if win a = true then (1 : ℝ≥0) else 0 := by
     have hpair := Finset.add_le_sum (s := Finset.univ)
-      (f := fun a : S =>
-        if decide ((if List.ofFn a == z₀ then z₁ else z₀).length = inLen n ∧
-            (if List.ofFn a == z₀ then z₁ else z₀) ≠ List.ofFn a ∧
-            evalWord n (if List.ofFn a == z₀ then z₁ else z₀) =
-              evalWord n (List.ofFn a)) = true
-          then (1 : ℝ≥0) else 0)
+      (f := fun a : S => if win a = true then (1 : ℝ≥0) else 0)
       (fun _ _ => zero_le) (Finset.mem_univ x₀) (Finset.mem_univ x₁) hxne
     rw [hx₀_true, hx₁_true] at hpair
     simpa only [↓reduceIte, one_add_one_eq_two] using hpair
@@ -1423,16 +1278,15 @@ theorem succProbability_randomCollisionGame_pair_ge
   exact div_le_div_of_nonneg_right hsum zero_le
 
 /-- Whenever `1 ≤ inLen n` and `evalWord n` is invariant under flipping the leading bit on
-`(inLen n)`-bit words, `flipHeadWordAdversary` wins `randomCollisionGame` with exact
-probability `1`. Combine with `Game.SuccWithin.not_of_lt` to refute any admitting `(Within, ε)` with
-`ε n r < 1`. -/
+`(inLen n)`-bit words, `flipHeadBitFinder` wins `randomCollisionGame` with exact probability `1`.
+Combine with `Game.SuccWithin.not_of_lt` to refute any admitting `(Within, ε)` with `ε n r < 1`. -/
 theorem succProbability_randomCollisionGame_flipHead_eq_one
     (evalWord : ℕ → List Bool → List Bool) (inLen : ℕ → ℕ)
     {n : ℕ} (hin : 1 ≤ inLen n)
     (hcol : ∀ w : List Bool, w.length = inLen n → evalWord n (flipHeadBit w) = evalWord n w) :
     Game.succProbability (ProbComp.eval
-      (randomCollisionGame evalWord inLen flipHeadWordAdversary n)) = 1 := by
-  simp only [randomCollisionGame, flipHeadWordAdversary, ProbComp.eval_bind, ProbComp.eval_pure,
+      (randomCollisionGame evalWord inLen flipHeadBitFinder n)) = 1 := by
+  simp only [randomCollisionGame, flipHeadBitFinder, ProbComp.eval_bind, ProbComp.eval_pure,
     pure_bind, BitString.eval_sampleList]
   refine Game.succProbability_bind_eq_of_support _ fun xWord hx => ?_
   have hxLen : xWord.length = inLen n := BitString.length_of_mem_support_uniformList hx
