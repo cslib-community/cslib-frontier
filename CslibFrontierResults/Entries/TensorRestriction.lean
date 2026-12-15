@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Curvature
+import CslibFrontier.Foundations.Algebra.Covering.Gauge
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Duality
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Extension
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Semiring
@@ -57,6 +58,22 @@ register_result "spectral-wire-exponents" where
   review := .agentReviewed
   reviewNote := "Codex reviewer review_programs checked the pinned Anthropic paper, p. 19, \
     and the Lean formalization at anthropics/formal-math 11b6c7e in review of #17312."
+
+register_result "multiplicative-upper-functional" where
+  title := "Multiplicative minorant preserving all respected comparisons"
+  topic := "algebraic complexity"
+  sources := [
+    { paper := AnthropicVPVNP2026, theorem := "Proposition A.5 (monoid form)",
+      locator := "Paper/Gauges.lean, prop_gauge_monoid, lines 367–369 at 11b6c7e" }
+  ]
+  theorems := [Cslib.Covering.IsUpperFunctional.exists_map_mul]
+  review := .agentReviewed
+  reviewNote := "Independent Codex reviewer formal_cat checked the monoid statement \
+    against the pinned Lean source in #17330."
+  scope := "On a commutative monoid with a covering relation, every upper functional \
+    dominates a multiplicative one preserving all comparisons with nonnegative factor \
+    valid after arbitrary multiplication. The tensor form specializes this to mutual \
+    restriction classes."
 
 register_result "spectral-point-below-upper-functional" where
   title := "A multiplicative spectral point preserving all respected comparisons"

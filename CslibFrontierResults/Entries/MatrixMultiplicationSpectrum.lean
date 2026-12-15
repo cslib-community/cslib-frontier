@@ -30,6 +30,24 @@ register_result "matrix-multiplication-rank-exponent" where
     The proof uses block recursion in one direction and extracts rank from formal circuits \
     in arbitrarily large formats in the other."
 
+register_result "matrix-multiplication-finite-perimeter" where
+  title := "Three wire prices are bounded by the price of the rank label"
+  topic := "algebraic complexity"
+  sources := [
+    { paper := OpenAI2026MatrixExponentNineFourths, theorem := "Three wires and a shared label",
+      locator := "24 November 2026, §1.3, p. 3, displayed inequality above Figure 1" }
+  ]
+  theorems := [Cslib.PartyTensor.SpectralPoint.perimeter_mul_logb_le_of_rank_mm]
+  review := .agentReviewed
+  reviewNote := "Independent Codex reviewer formal_cat checked the displayed inequality \
+    at 3344da5 against the Lean statement in #17330."
+  scope := "For positive n and a rank decomposition with r terms, the perimeter times \
+    log₂ n is at most the three-way unit exponent times log₂ r. The paper starts with \
+    normalized additive points over a field. AdditiveSpectralPoint.toSpectralPoint \
+    includes them in the cover-subadditive class used here. Lean allows any nontrivial \
+    commutative ring and any three sites, possibly coincident. This finite comparison \
+    concerns tensor rank and is independent of the circuit model."
+
 register_result "matrix-multiplication-maximum-perimeter" where
   title := "The maximum perimeter of an additive spectral point is the square exponent"
   topic := "algebraic complexity"
