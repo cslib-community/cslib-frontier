@@ -354,7 +354,9 @@ theorem amp_randomCollisionGame_succProbability_le
       ((4 * n + 6 : ℕ) : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n := by
   let n₁True (k : ℕ) : ℕ := ampReps F k * F.inLen k
   let m₁True (k : ℕ) : ℕ := ampReps F k * F.outLen k
-  let w₀ := F.inLen n; let t := ampReps F n; let Δ := ampSlack F n
+  let w₀ := F.inLen n
+  let t := ampReps F n
+  let Δ := ampSlack F n
   let a₀ := accessibleSetExpectation (accSet n)
   let k₀ := PMF.conditionalEntropy ((PMF.uniformOfFintype (BitString w₀)).map fun z =>
     (wordToFinMap w₀ (F.outLen n) (F.evalWord n) z, z))
@@ -370,7 +372,8 @@ theorem amp_randomCollisionGame_succProbability_le
     funext fun _ => ite_eq_right hw₀_ne_zero
   have hs_le : ampShrinkLen n ≤ inputHashInLen (n₁True n) :=
     hn₁_eq ▸ Nat.le_of_add_left_le (add_ampShrinkLen_le_inputHashInLen F n)
-  let A_max : ℝ := (t : ℝ) * a₀ + (Δ : ℝ); let K_min : ℝ := (t : ℝ) * k₀ - (Δ : ℝ)
+  let A_max : ℝ := (t : ℝ) * a₀ + (Δ : ℝ)
+  let K_min : ℝ := (t : ℝ) * k₀ - (Δ : ℝ)
   have hcoll := shrunkHash_randomCollision_le n₁True m₁True
     (fun k => ampConcreteGoodIdx F accSet k * ampSlack F k) ampShrinkLen
     (fun k => repEvalWord (ampReps F k) (F.inLen k) (F.evalWord k))
@@ -394,7 +397,8 @@ theorem amp_randomCollisionGame_succProbability_le
   have hj₀_real : (j₀ : ℝ) = ((qFloor : ℝ) + 3) * (Δ : ℝ) := by
     simp only [j₀, ampConcreteGoodIdx, t, a₀, Δ, qFloor]; push_cast; ring
   have hmin_eq : (min j₀ (n₁True n) : ℝ) = (j₀ : ℝ) := min_eq_left <| by
-    dsimp only [n₁True]; cast_nlinarith [hk₀_le]
+    dsimp only [n₁True]
+    cast_nlinarith [hk₀_le]
   have hhoeff_exp := amp_hoeffding_exponent_le F (Nat.pos_of_ne_zero hw₀_ne_zero)
   have htail_acc := (repBitAccessibleSet_logb_card_ge_prob t w₀ (ampReps_pos F n)
     (Nat.pos_of_ne_zero hw₀_ne_zero) (accSet n) hself hΔ_pos.le).trans

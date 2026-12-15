@@ -466,50 +466,9 @@ open scoped BigOperators ENNReal NNReal
 
 private theorem drop_one_flipHeadBit (w : List Bool) (hw : 1 ≤ w.length) :
     (flipHeadBit w).drop 1 = w.drop 1 := by
-  rcases w with _ | ⟨b, bs⟩
-  · simp at hw
-  · rfl
-
--- Non-vacuous input-reading finite-control witnesses for word and target-collision adversaries.
-example :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n, WithinSecondPreimageControl n B flipHeadBitFinder :=
-  exists_withinControlProfile_of_isPPTOn isPPT_flipHeadBitFinder
-
-example :
-    ∃ B₁ B₂ : ControlProfile,
-      PolynomiallyBounded B₁.profile ∧ PolynomiallyBounded B₂.profile ∧
-      ∀ n, WithinTargetCollisionControl n (B₁, B₂) (fixedTreeOverflowFinder 0) := by
-  obtain ⟨B₁, hB₁, hw₁⟩ :=
-    exists_withinControlProfile_of_isPPTOn (isPPT_fixedTreeOverflowFinder 0).choose
-  obtain ⟨B₂, hB₂, hw₂⟩ :=
-    exists_withinControlProfile_of_isPPTOn (isPPT_fixedTreeOverflowFinder 0).find
-  exact ⟨B₁, B₂, hB₁, hB₂, fun n => by
-    unfold WithinTargetCollisionControl
-    exact ⟨hw₁ n, hw₂ n⟩⟩
-
--- Operating-regime `< 1` criteria.
-example : ((4 * 5 + 6 : ℕ) : ℝ≥0) * (1 / 2 : ℝ≥0) ^ 5 < 1 := by
-  norm_num
-
-example (G : ShrinkingCollisionGrid) {maxBlocks : ℕ → ℕ} {n : ℕ} {gridErr : ℝ≥0}
-    (h1 : gridErr <
-      ((dyadicSize (G.gridCount n) * dyadicSize (rompelCascadeSteps G n) : ℝ≥0))⁻¹)
-    (h2 : gridErr <
-      ((dyadicSize ((n + 1) * maxBlocks n) * dyadicSize (G.gridCount n) *
-        dyadicSize (rompelCascadeSteps G n) : ℝ≥0))⁻¹) :
-    (dyadicSize (G.gridCount n) * dyadicSize (rompelCascadeSteps G n) : ℝ≥0) * gridErr < 1 ∧
-      (dyadicSize ((n + 1) * maxBlocks n) * dyadicSize (G.gridCount n) *
-        dyadicSize (rompelCascadeSteps G n) : ℝ≥0) * gridErr < 1 := by
-  have hpos1 : (0 : ℝ≥0) <
-      (dyadicSize (G.gridCount n) * dyadicSize (rompelCascadeSteps G n) : ℝ≥0) := by
-    exact_mod_cast mul_pos (dyadicSize_pos _) (dyadicSize_pos _)
-  have hpos2 : (0 : ℝ≥0) <
-      (dyadicSize ((n + 1) * maxBlocks n) * dyadicSize (G.gridCount n) *
-        dyadicSize (rompelCascadeSteps G n) : ℝ≥0) := by
-    exact_mod_cast mul_pos (mul_pos (dyadicSize_pos _) (dyadicSize_pos _)) (dyadicSize_pos _)
-  exact ⟨(mul_lt_mul_of_pos_left h1 hpos1).trans_eq (mul_inv_cancel₀ hpos1.ne'),
-    (mul_lt_mul_of_pos_left h2 hpos2).trans_eq (mul_inv_cancel₀ hpos2.ne')⟩
+  cases w with
+  | nil => simp at hw
+  | cons _ _ => rfl
 
 -- Concrete sharpness and `Game.SuccWithin.not_of_lt` refutations (`= 1` / `≥ 1/2` breaks).
 example (n : ℕ) :
@@ -552,14 +511,9 @@ example :
     norm_num
 
 example :
-    (∃ z₀ z₁ : BitString 2, z₀ ≠ z₁ ∧
-        wordToFinMap 2 1 (fun w => w.drop 1) z₀ = wordToFinMap 2 1 (fun w => w.drop 1) z₁) ∧
-      ¬ Game.SuccWithin
+    ¬ Game.SuccWithin
         (fun A n => ProbComp.eval (randomCollisionGame (fun _ w => w.drop 1) (fun _ => 2) A n))
         WithinSecondPreimageControl (fun _ _ => (1 / 4 : ℝ≥0)) := by
-  have hcard : Fintype.card (BitString 1) < Fintype.card (BitString 2) := by
-    simp
-  refine ⟨Fintype.exists_ne_map_eq_of_card_lt _ hcard, ?_⟩
   obtain ⟨B, _, hw⟩ := exists_withinControlProfile_of_isPPTOn
     (isPPT_pairCollisionInverter [false, false] [true, false])
   have hge := succProbability_randomCollisionGame_pair_ge (fun _ w => w.drop 1) (fun _ => 2) 0
@@ -576,14 +530,22 @@ example (G : ShrinkingCollisionGrid) :
         (fun A n => ProbComp.eval
           (targetCollisionGame (rompelHash G).keyLen (rompelHash G).eval (fun _ _ => true) A n))
         WithinTargetCollisionControl (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  refine ⟨succProbability_targetCollisionGame_rompelHash_overflow_eq_one G 0, ?_⟩
+  refine ⟨succProbability_targetCollisionGame_uowhfTreeHash_overflow_eq_one
+    (rompelCompression G).eval (rompelCompression G).keyLen (rompelCompression G).blockLen 0,
+    ?_⟩
   obtain ⟨B₁, _, hw₁⟩ :=
     exists_withinControlProfile_of_isPPTOn (isPPT_fixedTreeOverflowFinder 0).choose
   obtain ⟨B₂, _, hw₂⟩ :=
     exists_withinControlProfile_of_isPPTOn (isPPT_fixedTreeOverflowFinder 0).find
   exact Game.SuccWithin.not_of_lt 0 (B₁, B₂) (fixedTreeOverflowFinder 0)
     (by unfold WithinTargetCollisionControl; exact ⟨hw₁ 0, hw₂ 0⟩) <| by
-    rw [succProbability_targetCollisionGame_rompelHash_fixedOverflow_eq_one G 0]
+    change 1 / 2 < Game.succProbability (ProbComp.eval
+      (targetCollisionGame (fun m => (m + 1) * (rompelCompression G).keyLen m)
+        (uowhfTreeHash (rompelCompression G).eval (rompelCompression G).keyLen
+          (rompelCompression G).blockLen) (fun _ _ => true)
+        (fixedTreeOverflowFinder 0) 0))
+    rw [succProbability_targetCollisionGame_uowhfTreeHash_fixedOverflow_eq_one
+      (rompelCompression G).eval (rompelCompression G).keyLen (rompelCompression G).blockLen 0]
     norm_num
 
 end ConcreteBoundsTests

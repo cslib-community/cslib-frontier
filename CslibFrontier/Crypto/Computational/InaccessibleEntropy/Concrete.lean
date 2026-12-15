@@ -7,11 +7,11 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 public import CslibFrontier.Crypto.Computational.FlipHeadBit
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.TargetCollision
 public import CslibFrontier.Crypto.Computational.SecondPreimageResistant.Concrete
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant.Concrete
+public import CslibFrontier.Crypto.Computational.TargetCollisionResistant.ControlConcrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.ReplaceRow
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Hybrid
@@ -42,31 +42,37 @@ sharpness witnesses across the
   `targetCollisionResistantOn_of_controlWithin`) `TargetCollisionResistantOn`.
 * **Unconditional composition and amplification inequalities (`succProbability_..._le`):**
   Derives explicit per-adversary concrete inequalities for parallel-repeated hash shrinkage
-  (`succProbability_repShrunkHash_randomCollision_le`), HHRVW STEPS 1–3 gap amplification
-  (`succProbability_ampShrunkHash_randomCollision_le`), and `rompelHash`
-  (`succProbability_targetCollisionGame_rompelHash_le`).
+  (`succProbability_repShrunkHash_randomCollision_le`) and `rompelHash`
+  (`succProbability_targetCollisionGame_rompelHash_le`), alongside
+  `amp_randomCollisionGame_succProbability_le` in
+  `CslibFrontier/Crypto/Computational/InaccessibleEntropy/Amplify.lean`.
 * **Explicit finite-control transfers (`..._controlWithin`):** Realizes
   `sanitizeWordCollisionFinder`, `repEscapeInverter`, `shrunkHashEscapeInverter`,
-  `repShrunkHashEscapeInverter`, `rompelBaseInverter`, and `uowhfTreeAdversary` (`C.treeHash` to
-  `C`) inside fixed additive `(kGlue, sGlue, c, d)` `wordReductionControlProfile` overheads
-  independent of the adversary and security parameter, deriving `Game.SuccWithin` transfers without
-  caller-supplied constructed-reduction premises. For `rompelCompressionInverter`, whose
-  `ShoupComposition` stages encapsulate a private decoder,
-  `succProbability_targetCollisionGame_rompelCompression_le` and
+  `repShrunkHashEscapeInverter`, and `rompelBaseInverter` inside fixed additive
+  `(kGlue, sGlue, c, d)` `wordReductionControlProfile` overheads (from
+  `CslibFrontier/Computability/Probabilistic/ControlTime/WordReduction.lean`) independent of the
+  adversary and security parameter, deriving `Game.SuccWithin` transfers without caller-supplied
+  constructed-reduction premises. (The matching `uowhfTreeAdversary` / `C.treeHash` transfer lives
+  in `CslibFrontier/Crypto/Computational/TargetCollisionResistant/ControlConcrete.lean`.) For
+  `rompelCompressionInverter` (`#4088`), whose `ShoupComposition` stages encapsulate a private
+  decoder, `succProbability_targetCollisionGame_rompelCompression_le` and
   `succProbability_targetCollisionGame_rompelHash_le` state the unconditional per-adversary
   concrete inequalities directly.
 * **Sharpness:** States unconditional sharpness counterexamples (minimal-accessible escape,
   zero-gap full-fiber
-  non-escapability, finite-domain pigeonhole colliding pairs, leading-bit collisions, and
-  `> 2 ^ n` tree-capacity overflow on `rompelHash`). Combine the `= 1` / `≥ ε` bounds directly
-  with `Game.SuccWithin.not_of_lt` in `CslibFrontier/Crypto/Game/Concrete.lean` to refute any
-  incompatible concrete security claim.
+  non-escapability, finite-domain pigeonhole colliding pairs, and leading-bit collisions). Combine
+  the `= 1` / `≥ ε` bounds directly with `Game.SuccWithin.not_of_lt` in
+  `CslibFrontier/Crypto/Game/Concrete.lean` to refute any incompatible concrete security claim (and
+  combine with `succProbability_targetCollisionGame_uowhfTreeHash_*overflow_eq_one` for the
+  `> 2 ^ n` tree-capacity overflow on `rompelHash`).
 
 ## Main definitions
 
-* `Cslib.Crypto.wordReductionSteps`,
-  `Cslib.Crypto.wordReductionControlProfile`: finite-control `sample`/`prepare`/post-processing
-  step schedule and profile transformation.
+* `Cslib.Crypto.inaccessibleEntropyFamilyOfControlWithin`,
+  `Cslib.Crypto.shrinkingCollisionGridOfControlWithin`: finite-control concrete-to-asymptotic
+  recovery constructors (reusing `targetCollisionResistantOn_of_controlWithin` from
+  `CslibFrontier/Crypto/Computational/SecondPreimageResistant/Concrete.lean` for
+  `TargetCollisionResistantOn`).
 * `Cslib.Crypto.repShrunkHashEscapeInverter`, `Cslib.Crypto.rompelHashInverter`: explicit composed
   reduction adversaries for `repEvalWord` + `shrunkHashEvalWord` and `rompelHash`.
 * `Cslib.Crypto.pairCollisionInverter`: uniform strict-PPT sharpness adversary (reusing
@@ -76,22 +82,16 @@ sharpness witnesses across the
 ## Main results
 
 * `Cslib.Crypto.negligible_accessibleEscapeGame_of_controlWithin`,
-  `Cslib.Crypto.inaccessibleEntropyFamilyOfControlWithin`,
-  `Cslib.Crypto.negligible_randomCollisionGame_of_controlWithin`,
-  `Cslib.Crypto.shrinkingCollisionGridOfControlWithin`: finite-control concrete-to-asymptotic
-  recovery bridges (reusing `targetCollisionResistantOn_of_controlWithin` from
-  `CslibFrontier/Crypto/Computational/SecondPreimageResistant/Concrete.lean` for
-  `TargetCollisionResistantOn`).
+  `Cslib.Crypto.negligible_randomCollisionGame_of_controlWithin`: finite-control
+  concrete-to-asymptotic recovery theorems.
 * `Cslib.Crypto.succProbability_targetCollisionGame_rompelHash_le`,
-  `Cslib.Crypto.succProbability_repShrunkHash_randomCollision_le`,
-  `Cslib.Crypto.succProbability_ampShrunkHash_randomCollision_le`: unconditional concrete bounds.
+  `Cslib.Crypto.succProbability_repShrunkHash_randomCollision_le`: unconditional concrete bounds.
 * `Cslib.Crypto.succWithin_accessibleEscapeGame_sanitize_controlWithin`,
   `Cslib.Crypto.succWithin_accessibleEscapeGame_rep_controlWithin`,
   `Cslib.Crypto.succWithin_randomCollisionGame_shrunkHash_controlWithin`,
   `Cslib.Crypto.succWithin_repShrunkHash_randomCollision_controlWithin`,
   `Cslib.Crypto.succWithin_ampShrunkHash_randomCollision_controlWithin`,
-  `Cslib.Crypto.succWithin_accessibleEscapeGame_rompelBase_controlWithin`,
-  `Cslib.Crypto.succWithin_targetCollisionGame_treeHash_of_compression_controlWithin`:
+  `Cslib.Crypto.succWithin_accessibleEscapeGame_rompelBase_controlWithin`:
   self-contained finite-control `Game.SuccWithin` transfers without constructed-reduction
   premises.
 * `Cslib.Crypto.succProbability_accessibleEscapeGame_flipHead_eq_one`,
@@ -145,7 +145,6 @@ theorem negligible_accessibleEscapeGame_of_controlWithin
     (inLen outLen denom : ℕ → ℕ) (evalWord : ℕ → List Bool → List Bool)
     (accSet : (n : ℕ) → BitString (inLen n) → Finset (BitString (inLen n)))
     (hin : ComputableInPolyTime inLen encUnary encUnary)
-    (hout : ComputableInPolyTime outLen encUnary encUnary)
     (hdenom : ComputableInPolyTime denom encUnary encUnary)
     (hdenomPos : ∀ n, 1 ≤ denom n)
     (heval : ComputableInPolyTime (fun p : ℕ × List Bool => evalWord p.1 p.2)
@@ -173,7 +172,10 @@ theorem negligible_accessibleEscapeGame_of_controlWithin
   evalWord := evalWord
   accSet := accSet
   polyTime_inLen := hin
-  polyTime_outLen := hout
+  polyTime_outLen := by
+    rw [show outLen = fun n => (evalWord n (List.replicate (inLen n) false)).length from
+      funext fun n => (hlen n _ (List.length_replicate)).symm]
+    realize_ppt
   polyTime_denom := hdenom
   denom_pos := hdenomPos
   polyTime_evalWord := heval
@@ -207,13 +209,10 @@ negligible `Game.SuccWithin` bound on `randomCollisionGame` against all
 @[expose] def shrinkingCollisionGridOfControlWithin
     (inLen outLen shrinkLen gridCount : ℕ → ℕ)
     (evalGrid : ℕ → ℕ → List Bool → List Bool)
-    (hin : ComputableInPolyTime inLen encUnary encUnary)
-    (hout : ComputableInPolyTime outLen encUnary encUnary)
     (hshrink : ComputableInPolyTime shrinkLen encUnary encUnary)
     (hgrid : ComputableInPolyTime gridCount encUnary encUnary)
     (heval : ComputableInPolyTime (fun ⟨n, q, raw⟩ => evalGrid n q raw)
       (encProd encUnary (encProd encUnary encBits)) encBits)
-    (hgridPos : ∀ n, 1 ≤ gridCount n)
     (hshrinkPos : ∀ n, 1 ≤ shrinkLen n)
     (hleOut : ∀ n, n + 1 ≤ outLen n)
     (haddShrink : ∀ n, outLen n + shrinkLen n = inLen n)
@@ -225,26 +224,35 @@ negligible `Game.SuccWithin` bound on `randomCollisionGame` against all
         ∀ n A, WithinSecondPreimageControl n B A →
           Game.succProbability (ProbComp.eval
             (randomCollisionGame (fun k => evalGrid k (goodIdx k)) inLen A n)) ≤ ε n) :
-    ShrinkingCollisionGrid where
-  inLen := inLen
-  outLen := outLen
-  shrinkLen := shrinkLen
-  gridCount := gridCount
-  evalGrid := evalGrid
-  polyTime_inLen := hin
-  polyTime_outLen := hout
-  polyTime_shrinkLen := hshrink
-  polyTime_gridCount := hgrid
-  polyTime_evalGrid := heval
-  gridCount_pos := hgridPos
-  shrinkLen_pos := hshrinkPos
-  le_outLen := hleOut
-  outLen_add_shrink := haddShrink
-  length_evalGrid := hlen
-  exists_good_candidate A hA := by
-    obtain ⟨b, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hA
-    obtain ⟨goodIdx, ε, hlt, hneg, hbound⟩ := hgood b hb
-    exact ⟨goodIdx, hlt, negligible_of_le hneg fun n => hbound n A (hw n)⟩
+    ShrinkingCollisionGrid :=
+  let hout : ComputableInPolyTime outLen encUnary encUnary := by
+    rw [show outLen = fun n => (evalGrid n 0 []).length from
+      funext fun n => (hlen n 0 []).symm]
+    realize_ppt
+  { inLen := inLen
+    outLen := outLen
+    shrinkLen := shrinkLen
+    gridCount := gridCount
+    evalGrid := evalGrid
+    polyTime_inLen := by
+      rw [show inLen = fun n => outLen n + shrinkLen n from
+        funext fun n => (haddShrink n).symm]
+      fun_prop
+    polyTime_outLen := hout
+    polyTime_shrinkLen := hshrink
+    polyTime_gridCount := hgrid
+    polyTime_evalGrid := heval
+    gridCount_pos := fun n => by
+      obtain ⟨_, _, hlt, _⟩ := hgood ⟨0, 0, fun _ => 0⟩ (.const 0)
+      exact Nat.lt_of_le_of_lt (Nat.zero_le _) (hlt n)
+    shrinkLen_pos := hshrinkPos
+    le_outLen := hleOut
+    outLen_add_shrink := haddShrink
+    length_evalGrid := hlen
+    exists_good_candidate A hA := by
+      obtain ⟨b, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hA
+      obtain ⟨goodIdx, ε, hlt, hneg, hbound⟩ := hgood b hb
+      exact ⟨goodIdx, hlt, negligible_of_le hneg fun n => hbound n A (hw n)⟩ }
 
 end FiniteControlRecovery
 
@@ -410,105 +418,11 @@ theorem succProbability_repShrunkHash_randomCollision_le
             (add_le_add htail_ent (le_of_eq (by dsimp only [n₁]; push_cast; rfl)))
             hpow2_nonneg)
 
-/-- **Unconditional concrete HHRVW gap-amplification inequality** (`[HHRVW2020]`, Section 5.1.5,
-STEPS 1–3, pp. 30–31): at any security parameter `n` where `accSet n` witnesses the
-`1 / F.denom n` entropy gap, `randomCollisionGame` on candidate `ampConcreteGoodIdx F accSet` has
-success probability at most `dyadicSize (ampReps F n)` times the single-copy escape probability of
-`repShrunkHashEscapeInverter` plus `((4 * n + 6 : ℕ) : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n`. -/
-theorem succProbability_ampShrunkHash_randomCollision_le
-    (F : AdversaryInaccessibleEntropyFamily)
-    (accSet : (n : ℕ) → BitString (F.inLen n) → Finset (BitString (F.inLen n)))
-    {n : ℕ} (hself : ∀ z, z ∈ accSet n z)
-    (hgap : accessibleSetExpectation (accSet n) ≤
-      PMF.conditionalEntropy ((PMF.uniformOfFintype (BitString (F.inLen n))).map fun z =>
-        (wordToFinMap (F.inLen n) (F.outLen n) (F.evalWord n) z, z)) - 1 / (F.denom n : ℝ))
-    (B : ℕ → List Bool → ProbComp (List Bool)) :
-    Game.succProbability (ProbComp.eval
-      (randomCollisionGame
-        (fun k => shrunkHashEvalWord (ampRepInLen F k) (ampRepOutLen F k)
-          (ampRepEvalWord F k) (ampConcreteGoodIdx F accSet k * ampSlack F k) (ampShrinkLen k))
-        (fun k => shrunkHashInLen (ampRepInLen F k) (ampRepOutLen F k) (ampShrinkLen k)) B n)) ≤
-      (dyadicSize (ampReps F n) : ℝ≥0) *
-        Game.succProbability (ProbComp.eval
-          (accessibleEscapeGame F.evalWord F.inLen accSet
-            (repShrunkHashEscapeInverter (ampReps F) F.inLen F.outLen ampShrinkLen B) n)) +
-      ((4 * n + 6 : ℕ) : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n :=
-  amp_randomCollisionGame_succProbability_le F accSet hself hgap B
-
 end UnconditionalComposition
 
 section FiniteControlTransfers
 
 /-! ### Explicit finite-control `WithinControlProfile` transfers -/
-
-/-- Explicit step schedule achieved by a `sample`/`prepare`/post-processing word reduction with
-polynomial glue constants `(c, d)` wrapping an adversary profile `t`. -/
-@[expose] def wordReductionSteps (c d : ℕ) (t : ℕ → ℕ) : ℕ → ℕ :=
-  seqTime (seqTime (fun m => 2 * gluePoly c d m) (Encryption.twoStageStep1 c d t)) (gluePoly c d)
-
-/-- Finite-control profile lifted across `sample`/`prepare`/post-processing reduction overheads
-`(kGlue, sGlue, c, d)`. -/
-@[expose] def wordReductionControlProfile (kGlue sGlue c d : ℕ) (B : ControlProfile) :
-    ControlProfile where
-  tapes := B.tapes + kGlue
-  states := B.states + sGlue
-  profile := wordReductionSteps c d B.profile
-
-/-- Polynomial closure of `wordReductionSteps`. -/
-theorem polynomiallyBounded_wordReductionSteps {c d : ℕ} {t : ℕ → ℕ}
-    (ht : PolynomiallyBounded t) : PolynomiallyBounded (wordReductionSteps c d t) := by
-  have hg := polynomiallyBounded_gluePoly c d
-  exact polynomiallyBounded_seqTime
-    (polynomiallyBounded_seqTime ((PolynomiallyBounded.const 2).mul hg)
-      (Encryption.polynomiallyBounded_twoStageStep1 ht)) hg
-
-private theorem exists_wordReduction_controlTime
-    {α β γ δ ζ : Type}
-    {encX : α ↪ List Bool} {encS : β ↪ List Bool}
-    {encMid : γ ↪ List Bool} {encOut : δ ↪ List Bool} {encFinal : ζ ↪ List Bool}
-    {samp : α → ProbComp β} {prep : α × β → γ} {post : (α × β) × δ → ProbComp ζ}
-    (hsamp : IsPPTOn encX encS samp)
-    (hprep : ComputableInPolyTime prep (encProd encX encS) encMid)
-    (hpost : IsPPTOn (encProd (encProd encX encS) encOut) encFinal post) :
-    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      ∀ (n : ℕ) (B : ControlProfile) (program : γ → ProbComp δ),
-        WithinControlProfile encMid encOut n B program →
-        WithinControlProfile encX encFinal n (wordReductionControlProfile kGlue sGlue c d B)
-          (fun a => do
-            let s ← samp a
-            let r ← program (prep (a, s))
-            post ((a, s), r)) := by
-  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, hfirst₀⟩ := exists_keep_ppt_controlTime hsamp
-  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := Encryption.exists_keep_prep_controlTime hprep
-  obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, h3⟩ := exists_computesInControlTimeOn_of_isPPTOn hpost
-  let c := c₁ + c₂ + c₃
-  let d := d₁ + d₂ + d₃
-  refine ⟨t₃ + t₂ + t₁ + 4, s₁ + s₂ + s₃ + compOverheadStates + compOverheadStates,
-    c, d, by omega, by omega, fun n B program hB => ?_⟩
-  have hfirst : ComputesInControlTimeOn encX (encProd encX encS) t₁ s₁
-      (fun a => 2 * gluePoly c d (encX a).length)
-      (fun a => (fun s => (a, s)) <$> samp a) :=
-    hfirst₀.mono le_rfl le_rfl fun _ =>
-      Nat.mul_le_mul_left 2
-        (gluePoly_mono (Nat.le_add_right c₁ c₂ |>.trans (Nat.le_add_right _ c₃))
-          (Nat.le_add_right d₁ d₂ |>.trans (Nat.le_add_right _ d₃)) le_rfl)
-  have hsecond : ComputesInControlTimeOn (encProd encX encS)
-      (encProd (encProd encX encS) encOut) (B.tapes + t₂) (B.states + s₂)
-      (fun z => Encryption.twoStageStep1 c d B.profile (encProd encX encS z).length)
-      (fun z => (fun r => (z, r)) <$> program (prep z)) :=
-    (h2 hB).mono le_rfl le_rfl fun _ =>
-      Encryption.twoStageStep1_le (by omega) (by omega) (fun _ => le_rfl) _
-  have h12 := hfirst.bind_seqTime (t₁ := fun m => 2 * gluePoly c d m)
-    (Encryption.twoStageStep1_mono c d B.profile) hsecond
-  have hthird : ComputesInControlTimeOn (encProd (encProd encX encS) encOut) encFinal t₃ s₃
-      (fun z => gluePoly c d (encProd (encProd encX encS) encOut z).length) post :=
-    h3.mono le_rfl le_rfl fun _ =>
-      gluePoly_mono (show c₃ ≤ c by omega) (show d₃ ≤ d by omega) le_rfl
-  have hcomb := h12.bind_seqTime (gluePoly_mono_right c d) hthird
-  refine (hcomb.mono ?_ ?_ fun _ => le_rfl).congr fun a => ?_
-  · dsimp only [wordReductionControlProfile]; omega
-  · dsimp only [wordReductionControlProfile]; omega
-  simp only [pmf_norm, Function.comp_def]
 
 private theorem exists_withinSecondPreimageControl_reduction
     {β : Type} {encS : β ↪ List Bool}
@@ -742,31 +656,25 @@ theorem succWithin_randomCollisionGame_shrunkHash_controlWithin
     (hsCap n) (hlen₁ n) (A_max n) (K_min n)
   have hesc := NNReal.coe_le_coe.mpr
     (hEsc n _ (shrunkHashEscapeInverter n₁ m₁ s A) (hmap n B A hA))
+  let tailReal : ℝ :=
+    ((PMF.uniformOfFintype (BitString (n₁ n))).toOuterMeasure
+      {z | A_max n ≤ Real.logb 2 #(L₁ n z)}).toReal +
+    (2 : ℝ) ^ (A_max n - (min (j n) (n₁ n) : ℝ)) +
+    (2 : ℝ) ^ (s n) *
+      (((PMF.uniformOfFintype (BitString (n₁ n))).toOuterMeasure
+        {z | realSampleEntropy (wordToFinMap (n₁ n) (m₁ n) (evalWord₁ n)) z ≤
+          K_min n}).toReal +
+        (2 : ℝ) ^ ((min (j n) (n₁ n) : ℝ) - K_min n))
   have hreal :
       (Game.succProbability (ProbComp.eval
         (randomCollisionGame
           (fun k => shrunkHashEvalWord (n₁ k) (m₁ k) (evalWord₁ k) (j k) (s k))
           (fun k => shrunkHashInLen (n₁ k) (m₁ k) (s k)) A n)) : ℝ) ≤
       (ε n (wordReductionControlProfile kGlue sGlue c d B) : ℝ) +
-        (Real.toNNReal (
-          ((PMF.uniformOfFintype (BitString (n₁ n))).toOuterMeasure
-            {z | A_max n ≤ Real.logb 2 #(L₁ n z)}).toReal +
-          (2 : ℝ) ^ (A_max n - (min (j n) (n₁ n) : ℝ)) +
-          (2 : ℝ) ^ (s n) *
-            (((PMF.uniformOfFintype (BitString (n₁ n))).toOuterMeasure
-              {z | realSampleEntropy (wordToFinMap (n₁ n) (m₁ n) (evalWord₁ n)) z ≤
-                K_min n}).toReal +
-              (2 : ℝ) ^ ((min (j n) (n₁ n) : ℝ) - K_min n))) : ℝ) := by
-    have htail_le := Real.le_coe_toNNReal (
-      ((PMF.uniformOfFintype (BitString (n₁ n))).toOuterMeasure
-        {z | A_max n ≤ Real.logb 2 #(L₁ n z)}).toReal +
-      (2 : ℝ) ^ (A_max n - (min (j n) (n₁ n) : ℝ)) +
-      (2 : ℝ) ^ (s n) *
-        (((PMF.uniformOfFintype (BitString (n₁ n))).toOuterMeasure
-          {z | realSampleEntropy (wordToFinMap (n₁ n) (m₁ n) (evalWord₁ n)) z ≤
-            K_min n}).toReal +
-          (2 : ℝ) ^ ((min (j n) (n₁ n) : ℝ) - K_min n)))
+        (Real.toNNReal tailReal : ℝ) := by
+    have htail_le := Real.le_coe_toNNReal tailReal
     linarith [hshrunk, hesc, htail_le]
+  dsimp only [tailReal] at hreal
   exact_mod_cast hreal
 
 /-- Explicit finite-control lift for `repShrunkHashEscapeInverter`: composes
@@ -785,10 +693,8 @@ theorem exists_withinControlProfile_repShrunkHashEscapeInverter
         WithinSecondPreimageControl n
           (wordReductionControlProfile k₂ s₂ c₂ d₂ (wordReductionControlProfile k₁ s₁ c₁ d₁ B))
           (repShrunkHashEscapeInverter t inLen₀ outLen₀ s A) := by
-  have hmul₁ : ComputableInPolyTime (fun k => t k * inLen₀ k) encUnary encUnary := by
-    have := ht; have := hin₀; realize_ppt
-  have hmul₂ : ComputableInPolyTime (fun k => t k * outLen₀ k) encUnary encUnary := by
-    have := ht; have := hout₀; realize_ppt
+  have hmul₁ : ComputableInPolyTime (fun k => t k * inLen₀ k) encUnary encUnary := by fun_prop
+  have hmul₂ : ComputableInPolyTime (fun k => t k * outLen₀ k) encUnary encUnary := by fun_prop
   obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hS⟩ :=
     exists_withinControlProfile_shrunkHashEscapeInverter hmul₁ hmul₂ hs
   obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hR⟩ :=
@@ -845,6 +751,12 @@ theorem succWithin_repShrunkHash_randomCollision_controlWithin
   have hcomp := succProbability_repShrunkHash_randomCollision_le t inLen₀ outLen₀ j s evalWord₀ L₀
     A n (htPos n) (hinPos n) (hsCap n) (hself n) (hlen₀ n) (hΔ n) (hA_max n) (hK_min n)
   have hesc := NNReal.coe_le_coe.mpr (hEsc n _ _ (hmap n B A hA))
+  let tailReal : ℝ :=
+    Real.exp (-2 * Δ n ^ 2 / ((t n : ℝ) * (inLen₀ n : ℝ) ^ 2)) +
+    (2 : ℝ) ^ (A_max n - (min (j n) (t n * inLen₀ n) : ℝ)) +
+    (2 : ℝ) ^ (s n) *
+      (Real.exp (-2 * Δ n ^ 2 / ((t n : ℝ) * (inLen₀ n : ℝ) ^ 2)) +
+        (2 : ℝ) ^ ((min (j n) (t n * inLen₀ n) : ℝ) - K_min n))
   have hreal :
       (Game.succProbability (ProbComp.eval
         (randomCollisionGame
@@ -854,31 +766,22 @@ theorem succWithin_repShrunkHash_randomCollision_controlWithin
       (dyadicSize (t n) : ℝ) *
         (ε n (wordReductionControlProfile k₂ s₂ c₂ d₂
           (wordReductionControlProfile k₁ s₁ c₁ d₁ B)) : ℝ) +
-      (Real.toNNReal (
-        Real.exp (-2 * Δ n ^ 2 / ((t n : ℝ) * (inLen₀ n : ℝ) ^ 2)) +
-        (2 : ℝ) ^ (A_max n - (min (j n) (t n * inLen₀ n) : ℝ)) +
-        (2 : ℝ) ^ (s n) *
-          (Real.exp (-2 * Δ n ^ 2 / ((t n : ℝ) * (inLen₀ n : ℝ) ^ 2)) +
-            (2 : ℝ) ^ ((min (j n) (t n * inLen₀ n) : ℝ) - K_min n))) : ℝ) := by
+      (Real.toNNReal tailReal : ℝ) := by
     have hmul := mul_le_mul_of_nonneg_left hesc (Nat.cast_nonneg (dyadicSize (t n)))
-    have htail := Real.le_coe_toNNReal (
-      Real.exp (-2 * Δ n ^ 2 / ((t n : ℝ) * (inLen₀ n : ℝ) ^ 2)) +
-      (2 : ℝ) ^ (A_max n - (min (j n) (t n * inLen₀ n) : ℝ)) +
-      (2 : ℝ) ^ (s n) *
-        (Real.exp (-2 * Δ n ^ 2 / ((t n : ℝ) * (inLen₀ n : ℝ) ^ 2)) +
-          (2 : ℝ) ^ ((min (j n) (t n * inLen₀ n) : ℝ) - K_min n)))
+    have htail := Real.le_coe_toNNReal tailReal
     linarith [hcomp, hmul, htail]
+  dsimp only [tailReal] at hreal
   exact_mod_cast hreal
 
 /-- **Self-contained finite-control HHRVW gap-amplification transfer** (`[HHRVW2020]`, Theorem 5.1,
 STEPS 1–3, pp. 30–31): transfers a single-copy `accessibleEscapeGame` `Game.SuccWithin` bound under
 `WithinSecondPreimageControl` to candidate `ampConcreteGoodIdx F accSet` with loss
 `dyadicSize (ampReps F n)` and explicit exponential error `((4 * n + 6 : ℕ) : ℝ≥0) * (1 / 2) ^ n`
-above the gap threshold `N₀`. -/
+for all `n ≥ N₀` (above the gap threshold `N₀`). -/
 theorem succWithin_ampShrunkHash_randomCollision_controlWithin
     (F : AdversaryInaccessibleEntropyFamily)
     (accSet : (n : ℕ) → BitString (F.inLen n) → Finset (BitString (F.inLen n)))
-    (hself : ∀ n z, z ∈ accSet n z) {N₀ : ℕ}
+    {N₀ : ℕ} (hself : ∀ n, N₀ ≤ n → ∀ z, z ∈ accSet n z)
     (hgap : ∀ n ≥ N₀, accessibleSetExpectation (accSet n) ≤
       PMF.conditionalEntropy ((PMF.uniformOfFintype (BitString (F.inLen n))).map fun z =>
         (wordToFinMap (F.inLen n) (F.outLen n) (F.evalWord n) z, z)) - 1 / (F.denom n : ℝ))
@@ -911,13 +814,13 @@ theorem succWithin_ampShrunkHash_randomCollision_controlWithin
   dsimp only
   split_ifs with hlt
   · exact Game.succProbability_le_one _
-  · have hamp := succProbability_ampShrunkHash_randomCollision_le F accSet (hself n)
-      (hgap n (not_lt.mp hlt)) A
+  · have hamp := amp_randomCollisionGame_succProbability_le F accSet
+      (hself n (not_lt.mp hlt)) (hgap n (not_lt.mp hlt)) A
     exact hamp.trans (add_le_add
       (mul_le_mul_of_nonneg_left (hEsc n _ _ (hmap n B A hA)) zero_le) le_rfl)
 
 /-- Explicit finite-control lift for `rompelBaseInverter`: fixed overheads `(kGlue, sGlue, c, d)`
-lift every `WithinInversionControl` adversary cleanly to `WithinSecondPreimageControl` without
+lift every `WithinSecondPreimageControl` adversary cleanly to `WithinInversionControl` without
 constructed-reduction premises. -/
 theorem exists_withinControlProfile_rompelBaseInverter {g : List Bool → List Bool}
     {outLen : ℕ → ℕ}
@@ -925,8 +828,8 @@ theorem exists_withinControlProfile_rompelBaseInverter {g : List Bool → List B
     (houtLen : ComputableInPolyTime outLen encUnary encUnary) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ (n : ℕ) (B : ControlProfile) (A : ℕ → List Bool → ProbComp (List Bool)),
-        WithinInversionControl n B A →
-        WithinSecondPreimageControl n (wordReductionControlProfile kGlue sGlue c d B)
+        WithinSecondPreimageControl n B A →
+        WithinInversionControl n (wordReductionControlProfile kGlue sGlue c d B)
           (rompelBaseInverter g outLen A) := by
   have hsamp : IsPPTOn (encProd encUnary encBits) (encProd encBits (encProd encBits encBits))
       fun p : ℕ × List Bool => do
@@ -960,7 +863,6 @@ overheads. -/
 theorem succWithin_accessibleEscapeGame_rompelBase_controlWithin
     {c₀ : ℕ} {g : List Bool → List Bool} {outLen : ℕ → ℕ}
     (hg : ComputableInPolyTime g encBits encBits)
-    (houtLen : ComputableInPolyTime outLen encUnary encUnary)
     (hlen : ∀ n w, w.length = n → (g w).length = outLen n)
     {ε : ℕ → ControlProfile → ℝ≥0}
     (hInv : Game.SuccWithin (fun A n => ProbComp.eval (inversionGame g A n))
@@ -973,6 +875,10 @@ theorem succWithin_accessibleEscapeGame_rompelBase_controlWithin
         WithinSecondPreimageControl
         fun n B => ((4 * (n + 1) ^ c₀ : ℕ) : ℝ≥0) *
           ε n (wordReductionControlProfile kGlue sGlue c d B) := by
+  have houtLen : ComputableInPolyTime outLen encUnary encUnary := by
+    rw [show outLen = fun n => (g (List.replicate n false)).length from
+      funext fun n => (hlen n _ (List.length_replicate)).symm]
+    realize_ppt
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ :=
     exists_withinControlProfile_rompelBaseInverter hg houtLen
   refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A hA => ?_⟩
@@ -984,146 +890,6 @@ theorem succWithin_accessibleEscapeGame_rompelBase_controlWithin
     rfl
   rw [hloss] at hreal
   exact_mod_cast hreal.trans (mul_le_mul_of_nonneg_left hinv (by positivity))
-
-/-- Explicit paired finite-control lift for `uowhfTreeAdversary`: fixed reduction overheads
-`(k₁, s₁, c₁, d₁)` (for `choose`) and `(k₂, s₂, c₂, d₂)` (for `find`) lift any
-`WithinTargetCollisionControl` adversary cleanly without constructed-reduction premises. -/
-theorem exists_withinTargetCollisionControl_uowhfTreeAdversary
-    {h : ℕ → List Bool → List Bool → List Bool} {keyLen blockLen maxBlocks : ℕ → ℕ}
-    (hh : ComputableInPolyTime (fun ⟨n, k, x⟩ => h n k x) (encKeyedInput encBits) encBits)
-    (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
-    (hblockLen : ComputableInPolyTime blockLen encUnary encUnary)
-    (hmaxBlocks : ComputableInPolyTime maxBlocks encUnary encUnary) :
-    ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
-      ∀ (n : ℕ) (B : ControlProfile × ControlProfile) (adversary : TargetCollisionFinder),
-        WithinTargetCollisionControl n B adversary →
-        WithinTargetCollisionControl n
-          (wordReductionControlProfile k₁ s₁ c₁ d₁ B.1,
-            wordReductionControlProfile k₂ s₂ c₂ d₂ B.2)
-          (uowhfTreeAdversary h keyLen blockLen maxBlocks adversary) := by
-  have _ := uowhfTreeStateDecoder.computableInPolyTime
-  have hsamp₁ : IsPPTOn encUnary encUnary fun n => sampleDyadicIndex ((n + 1) * maxBlocks n) :=
-    isPPTOn_sampleDyadicIndex (by fun_prop)
-  have hprep₁ : ComputableInPolyTime (fun z : ℕ × ℕ => z.1)
-      (encProd encUnary encUnary) encUnary := by
-    fun_prop
-  have hpost₁ : IsPPTOn
-      (encProd (encProd encUnary encUnary) (encProd encBits encBits))
-      (encProd encBits encBits) fun q => do
-        let active := decide (q.1.2 < (q.1.1 + 1) * maxBlocks q.1.1)
-        let i := if active then q.1.2 / maxBlocks q.1.1 else 0
-        let j := if active then q.1.2 % maxBlocks q.1.1 else 0
-        let front ← BitString.sampleList (i * keyLen q.1.1)
-        let x₀ := uowhfCandidateInput h q.1.1 (keyLen q.1.1) (blockLen q.1.1) i j front q.2.1
-        return (x₀, encUowhfTreeState ⟨active, i, j, front, q.2.2⟩) := by
-    realize_ppt
-  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hchooseRed⟩ :=
-    exists_wordReduction_controlTime hsamp₁ hprep₁ hpost₁
-  have hsamp₂ : IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
-      fun p : ℕ × List Bool × List Bool =>
-        BitString.sampleList ((p.1 - min p.1 (uowhfTreeStateDecoder.decode p.2.1).level) *
-          keyLen p.1) := by
-    realize_ppt
-  have hprep₂ : ComputableInPolyTime
-      (fun z : (ℕ × List Bool × List Bool) × List Bool =>
-        let s := uowhfTreeStateDecoder.decode z.1.2.1
-        (z.1.1, s.state, s.front ++ z.1.2.2 ++ z.2))
-      (encProd (encProd encUnary (encProd encBits encBits)) encBits)
-      (encProd encUnary (encProd encBits encBits)) := by
-    realize_ppt
-  have hpost₂ : IsPPTOn
-      (encProd (encProd (encProd encUnary (encProd encBits encBits)) encBits) encBits) encBits
-      fun q =>
-        let s := uowhfTreeStateDecoder.decode q.1.1.2.1
-        pure (if s.active then
-          uowhfCandidateInput h q.1.1.1 (keyLen q.1.1.1) (blockLen q.1.1.1)
-            (min q.1.1.1 s.level) s.block s.front q.2
-          else []) := by
-    realize_ppt
-  obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hfindRed⟩ :=
-    exists_wordReduction_controlTime hsamp₂ hprep₂ hpost₂
-  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, fun n B A hB => ?_⟩
-  dsimp only [WithinTargetCollisionControl] at hB ⊢
-  rcases hB with ⟨hB₁, hB₂⟩
-  refine ⟨(hchooseRed n B.1 A.choose hB₁).congr fun m => ?_,
-    (hfindRed n B.2 (fun p => A.find p.1 p.2.1 p.2.2) hB₂).congr fun p => ?_⟩
-  · simp only [uowhfTreeAdversary, pmf_norm]
-  · simp only [uowhfTreeAdversary, pmf_norm]
-
-/-- **Self-contained finite-control tree-UOWHF transfer (`C.treeHash` to `C`)**:
-inside the `< 2 ^ n` capacity regime of the target adversary's `WithinTargetCollisionControl`
-stage profiles (`B.1.profile n ≤ maxBlocks n < 2 ^ n` and stage-2 step envelope `< 2 ^ n`),
-a `Game.SuccWithin` bound on `C` lifts unconditionally to `C.treeHash` with multiplicative loss
-`dyadicSize ((n + 1) * maxBlocks n)` and fixed overheads (falling back to the trivial `1`
-probability bound outside the `< 2 ^ n` tree capacity). Applies directly to
-`rompelHash G = (rompelCompression G).treeHash`. -/
-theorem succWithin_targetCollisionGame_treeHash_of_compression_controlWithin
-    (C : KeyedCompressionFamily) {maxBlocks : ℕ → ℕ}
-    (hmax : ComputableInPolyTime maxBlocks encUnary encUnary)
-    {ε : ℕ → ControlProfile × ControlProfile → ℝ≥0}
-    (hComp : Game.SuccWithin
-      (fun A n => ProbComp.eval (targetCollisionGame C.keyLen C.eval C.validInput A n))
-      WithinTargetCollisionControl ε) :
-    ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
-      Game.SuccWithin
-        (fun A n => ProbComp.eval
-          (targetCollisionGame C.treeHash.keyLen C.treeHash.eval (fun _ _ => true) A n))
-        WithinTargetCollisionControl
-        fun n B =>
-          if 1 ≤ maxBlocks n ∧ maxBlocks n < 2 ^ n ∧ B.1.profile n ≤ maxBlocks n ∧
-              stepEnvelope B.2.profile
-                (2 * n + 2 * maxBlocks n + (n + 1) * C.keyLen n + 2) < 2 ^ n
-            then
-              (dyadicSize ((n + 1) * maxBlocks n) : ℝ≥0) *
-                ε n (wordReductionControlProfile k₁ s₁ c₁ d₁ B.1,
-                  wordReductionControlProfile k₂ s₂ c₂ d₂ B.2)
-            else 1 := by
-  obtain ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, hmap⟩ :=
-    exists_withinTargetCollisionControl_uowhfTreeAdversary
-      C.polyTime C.keyLen_polyTime C.blockLen_polyTime hmax
-  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, fun n B A hB => ?_⟩
-  dsimp only
-  split_ifs with hreg
-  · have hB' := hB
-    dsimp only [WithinTargetCollisionControl] at hB'
-    obtain ⟨hB₁, hB₂⟩ := hB'
-    obtain ⟨hB_pos, hmax_lt, hprof1, hprof2⟩ := hreg
-    have hM_ge : n ≤ C.blockLen n := C.le_blockLen n
-    have hm₀_bound : ∀ choice ∈ (ProbComp.eval (A.choose n)).support,
-        choice.1.length ≤ maxBlocks n ∧ choice.1.length < 2 ^ n := by
-      intro choice hchoice
-      have hlen := hB₁.length_le n hchoice
-      simp only [length_encProd, encBits_apply, encUnary_apply,
-        List.length_replicate] at hlen
-      have hle : choice.1.length ≤ maxBlocks n := by omega
-      exact ⟨hle, hle.trans_lt hmax_lt⟩
-    have hm₁_bound : ∀ choice ∈ (ProbComp.eval (A.choose n)).support,
-        ∀ K ∈ (BitString.uniformList ((n + 1) * C.keyLen n)).support,
-        ∀ m₁ ∈ (ProbComp.eval (A.find n choice.2 K)).support,
-        m₁.length < 2 ^ n := by
-      intro choice hchoice K hK m₁ hm₁
-      have hlen₁ := hB₁.length_le n hchoice
-      simp only [length_encProd, encBits_apply, encUnary_apply,
-        List.length_replicate] at hlen₁
-      have hst : choice.2.length ≤ maxBlocks n := by omega
-      have hK_len : K.length = (n + 1) * C.keyLen n :=
-        BitString.length_of_mem_support_uniformList hK
-      have hlen₂ := hB₂.length_le (n, choice.2, K) hm₁
-      simp only [length_encProd, encBits_apply, encUnary_apply,
-        List.length_replicate, hK_len] at hlen₂
-      have hinp :
-          2 * n + 1 + (2 * choice.2.length + 1 + (n + 1) * C.keyLen n) ≤
-            2 * n + 2 * maxBlocks n + (n + 1) * C.keyLen n + 2 := by
-        omega
-      exact (hlen₂.trans (le_stepEnvelope B.2.profile hinp)).trans_lt hprof2
-    have htree := succProbability_targetCollisionGame_uowhfTreeHash_le
-      (h := C.eval) (keyLen := C.keyLen)
-      (blockLen := C.blockLen) (maxBlocks := maxBlocks)
-      A n hM_ge hB_pos (fun k x hk hx => C.length_eq n k x hk hx)
-      hm₀_bound hm₁_bound
-    have hcomp := hComp n _ _ (hmap n B A hB)
-    exact htree.trans (mul_le_mul_of_nonneg_left hcomp zero_le)
-  · exact Game.succProbability_le_one _
 
 end FiniteControlTransfers
 
@@ -1295,30 +1061,6 @@ theorem succProbability_randomCollisionGame_flipHead_eq_one
     (length_flipHeadBit_of_ne_nil hneNil).trans hxLen
   exact Game.succProbability_eq_one_iff.mpr
     (congrArg PMF.pure (decide_eq_true ⟨hlen', flipHeadBit_ne_self xWord, hcol xWord hxLen⟩))
-
-/-- **Tree-capacity overflow sharpness on `rompelHash G`**: `treeOverflowFinder` breaks
-`rompelHash G` with probability `1` at every security parameter `n : ℕ` (beyond the `< 2 ^ n`
-tree-leaf capacity). Combine with `Game.SuccWithin.not_of_lt` to refute any admitting `(Within, ε)`
-with `ε n r < 1`. -/
-theorem succProbability_targetCollisionGame_rompelHash_overflow_eq_one
-    (G : ShrinkingCollisionGrid) (n : ℕ) :
-    Game.succProbability (ProbComp.eval
-      (targetCollisionGame (rompelHash G).keyLen (rompelHash G).eval (fun _ _ => true)
-        treeOverflowFinder n)) = 1 :=
-  succProbability_targetCollisionGame_uowhfTreeHash_overflow_eq_one
-    (rompelCompression G).eval (rompelCompression G).keyLen (rompelCompression G).blockLen n
-
-/-- **Fixed-parameter uniform strict-PPT overflow sharpness on `rompelHash G`**: for any fixed
-`n₀ : ℕ`, the uniform strict-PPT `fixedTreeOverflowFinder n₀` breaks `rompelHash G` at `n = n₀`
-with probability `1`. Combine with `Game.SuccWithin.not_of_lt` to refute any admitting
-`(Within, ε)` with `ε n₀ r < 1`. -/
-theorem succProbability_targetCollisionGame_rompelHash_fixedOverflow_eq_one
-    (G : ShrinkingCollisionGrid) (n₀ : ℕ) :
-    Game.succProbability (ProbComp.eval
-      (targetCollisionGame (rompelHash G).keyLen (rompelHash G).eval (fun _ _ => true)
-        (fixedTreeOverflowFinder n₀) n₀)) = 1 :=
-  succProbability_targetCollisionGame_uowhfTreeHash_fixedOverflow_eq_one
-    (rompelCompression G).eval (rompelCompression G).keyLen (rompelCompression G).blockLen n₀
 
 end SharpnessAndRefutations
 
