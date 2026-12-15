@@ -25,28 +25,37 @@ import Mathlib.Tactic.Positivity
 # Unconditional Statistical Simulation for 1-Round Threshold BFV and BGV Decryption
 
 Formalizes unconditional statistical simulation of 1-round threshold partial decryption with
-polynomial noise smudging (zero computational assumptions), covering both:
+polynomial noise smudging (zero computational assumptions), covering both single-ciphertext (`dist`)
+and fixed-`Q` shared-key multi-ciphertext (`CloseTo`) transcripts under:
 
-1. **Additive `n`-of-`n` secret sharing** (`AdditiveView`, `additiveReal`, `additiveSim`,
-   `bfvAdditiveReal`, `bfvAdditiveSim`, `bgvAdditiveReal`, `bgvAdditiveSim`,
+1. **Additive `n`-of-`n` secret sharing**: single-ciphertext (`AdditiveView`, `additiveReal`,
+   `additiveSim`, `bfvAdditiveReal`, `bfvAdditiveSim`, `bgvAdditiveReal`, `bgvAdditiveSim`,
    `partialDecrypt_sim_dist_le`, `bfv_partialDecrypt_sim_dist_le`,
-   `bgv_partialDecrypt_sim_dist_le`): for any proper corrupt coalition `C ≠ Finset.univ`, real and
-   simulated transcripts (given only `(ct, target_pub, s_C)`) satisfy
-   `dist ≤ (d * B_e : ℝ) / (2 * B_sm + 1)`.
-2. **General monotone access structures via `replicatedAccessScheme`** (`ReplicatedView`,
-   `replicatedReal`, `replicatedSim`, `bfvReplicatedReal`, `bfvReplicatedSim`, `bgvReplicatedReal`,
-   `bgvReplicatedSim`, `replicated_partialDecrypt_sim_dist_le`,
-   `bfv_replicated_partialDecrypt_sim_dist_le`, `bgv_replicated_partialDecrypt_sim_dist_le`): for
-   any monotone access structure `A` (`¬ A.authorized ∅`), any authorized decrypting coalition `S`,
-   and any unauthorized corrupt coalition `C`, real and simulated transcripts satisfy
-   `dist ≤ (d * B_e : ℝ) / (2 * B_sm + 1)`.
+   `bgv_partialDecrypt_sim_dist_le`) and shared-key `Q`-ciphertext (`MultiAdditiveView`,
+   `multiAdditiveReal`, `multiAdditiveSim`, `partialDecrypt_multi_closeTo`, with canonical honest
+   pivot `canonicalHonest`, `canonicalHonest_mem_sdiff`). For any proper corrupt coalition
+   `C ≠ Finset.univ`, real and simulated transcripts (given only `(cts, targets, s_C)`) satisfy
+   `CloseTo` within `∑ k, ENNReal.ofReal ((d * B_e k : ℝ) / (2 * B_sm + 1))` (and `dist` at most
+   `(d * B_e : ℝ) / (2 * B_sm + 1)` for a single ciphertext).
+2. **General monotone access structures via `replicatedAccessScheme`**: single-ciphertext
+   (`ReplicatedView`, `replicatedReal`, `replicatedSim`, `bfvReplicatedReal`, `bfvReplicatedSim`,
+   `bgvReplicatedReal`, `bgvReplicatedSim`, `replicated_partialDecrypt_sim_dist_le`,
+   `bfv_replicated_partialDecrypt_sim_dist_le`, `bgv_replicated_partialDecrypt_sim_dist_le`) and
+   shared-key `Q`-ciphertext (`MultiReplicatedView`, `multiReplicatedReal`, `multiReplicatedSim`,
+   `replicated_partialDecrypt_multi_closeTo`, with pivot/effective-share definitions
+   `canonicalHiddenSet`, `replicatedCanonicalHonest`, `replicatedCanonicalHonest_mem_sdiff`,
+   `replicatedEff`, `replicatedEff_replicateView_corrupt_eq`). For any monotone access structure
+   `A` (`¬ A.authorized ∅`), authorized decrypting coalition `S`, and unauthorized corrupt
+   coalition `C`, real and simulated transcripts satisfy the same `CloseTo` and `dist` bounds.
 
 ## Scope and modeling boundaries
 
-* Models single-ciphertext, 1-round static passive (honest-but-curious) partial-decryption
-  transcripts given a fixed ciphertext `ct` whose phase equals `target_pub + castPoly (scale • e)`
-  with `‖e‖_∞ ≤ B_e`; distributed key generation and multi-ciphertext / adaptive-corruption
-  composition are outside scope.
+* Models single-ciphertext and fixed-`Q` shared-key multi-ciphertext 1-round static passive
+  (honest-but-curious) partial-decryption transcripts given fixed ciphertexts `cts` whose phases
+  equal `targets k + castPoly (scale • errs k)` with `‖errs k‖_∞ ≤ B_e k` under one secret sharing
+  and fresh independent smudging polynomials per decryption. The simulators (`additiveSim`,
+  `multiAdditiveSim`, `replicatedSim`, `multiReplicatedSim`) are `noncomputable` ideal `PMF`s with
+  no PPT efficiency witness; adaptive corruption and distributed key generation are outside scope.
 * Primary paper PDFs were not locally inspected for internal theorem or section locators; no
   `CslibFrontierResults/` entries are claimed.
 
@@ -205,6 +214,12 @@ private theorem pivot_multiPartialDecrypt_closeTo {Party α β V : Type*} [Decid
     pivot_singleRow_closeTo S C hhstar scale s (cts k) (targets k) (errs k)
       (hphase k) (he k) (eff a b)).map (visOf a, ·)
 
+private theorem map_fst_piFin_one {α β : Type*} (a : α) (μ : PMF β) :
+    ((PMF.piFin fun _ : Fin 1 => μ).map (a, ·)).map (fun p => (p.1, p.2 0)) = μ.map (a, ·) := by
+  rw [_root_.PMF.map_comp,
+    show (fun p : α × (Fin 1 → β) => (p.1, p.2 0)) ∘ (a, ·) = (a, ·) ∘ (fun f => f 0) from rfl,
+    ← _root_.PMF.map_comp, PMF.piFin_map_eval]
+
 end PivotCore
 
 /-! ### Part A: Additive `n`-of-`n` Threshold Partial-Decryption Simulation -/
@@ -293,6 +308,43 @@ noncomputable def additiveSim {d q n : ℕ} [NeZero q]
     (C : Finset (Fin n)) (hC : C ≠ Finset.univ) : PMF (AdditiveView d q C) :=
   additiveSim (t : ℤ) B_sm ct (castPoly (centerLiftPoly m)) C hC
 
+/-- Adversary transcript space for `Q`-ciphertext shared-key additive `n`-of-`n` threshold
+decryption: corrupt shares `(s_i)_{i ∈ C}` paired with `Q` honest partial-decryption tuples. -/
+abbrev MultiAdditiveView (d q Q : ℕ) {n : ℕ} (C : Finset (Fin n)) : Type :=
+  ((i : C) → Negacyclic (ZMod q) d) × (Fin Q → (i : ↥(Finset.univ \ C)) → Negacyclic (ZMod q) d)
+
+/-- Real `Q`-ciphertext shared-key additive `n`-of-`n` partial-decryption transcript: one uniform
+additive secret sharing `shares` of `s` is reused across all `Q` ciphertexts with fresh independent
+smudging polynomials per decryption. -/
+@[expose] noncomputable def multiAdditiveReal {d q n Q : ℕ} [NeZero q]
+    (scale : ℤ) (B_sm : ℕ) (s : Negacyclic (ZMod q) d)
+    (cts : Fin Q → Ciphertext d q) (C : Finset (Fin n)) : PMF (MultiAdditiveView d q Q C) :=
+  (ProbComp.eval (ProbComp.sampleAdditiveShares n s)).bind fun shares =>
+    (PMF.piFin fun k : Fin Q =>
+      (piFintype fun _ : ↥(Finset.univ \ C) => polyUniformPMF d B_sm).map fun e_sm i =>
+        partialScaled scale (cts k) (shares i.val) (e_sm i)).map (fun i : C => shares i.val, ·)
+
+/-- Simulated `Q`-ciphertext shared-key additive `n`-of-`n` partial-decryption transcript given
+only `(cts, targets)`: samples corrupt shares `s_C` and non-pivot honest shares `s_rem` once, then
+simulates all `Q` honest partial-decryption tuples consistently with fresh smudging noise. -/
+@[expose] noncomputable def multiAdditiveSim {d q n Q : ℕ} [NeZero q]
+    (scale : ℤ) (B_sm : ℕ) (cts : Fin Q → Ciphertext d q)
+    (targets : Fin Q → Negacyclic (ZMod q) d)
+    (C : Finset (Fin n)) (hC : C ≠ Finset.univ) : PMF (MultiAdditiveView d q Q C) :=
+  let hstar := canonicalHonest C hC
+  (PMF.uniformOfFintype ((i : C) → Negacyclic (ZMod q) d)).bind fun s_C =>
+    (PMF.uniformOfFintype ((i : ↥((Finset.univ \ C).erase hstar)) → Negacyclic (ZMod q) d)).bind
+      fun s_rem =>
+        (PMF.piFin fun k : Fin Q =>
+          (piFintype fun _ : ↥(Finset.univ \ C) => polyUniformPMF d B_sm).map fun e_sm i =>
+            if hi : i.val = hstar then
+              (cts k).body - targets k - (∑ j : C, (cts k).mask * s_C j) -
+                (∑ j : ↥((Finset.univ \ C).erase hstar), (cts k).mask * s_rem j) +
+                castPoly (scale • e_sm i)
+            else
+              partialScaled scale (cts k)
+                (s_rem ⟨i.val, Finset.mem_erase.mpr ⟨hi, i.property⟩⟩) (e_sm i)).map (s_C, ·)
+
 /-- Simulated additive effective shares assigning `s_C` on `C`, `0` on `hstar`, and `s_rem`
 outside. -/
 private def additiveEff {G : Type*} [Zero G] {n : ℕ} (C : Finset (Fin n)) (hstar : Fin n)
@@ -301,7 +353,9 @@ private def additiveEff {G : Type*} [Zero G] {n : ℕ} (C : Finset (Fin n)) (hst
   else if h : i = hstar then 0
   else s_rem ⟨i, Finset.mem_erase.mpr ⟨h, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hi⟩⟩⟩
 
-/-- Shared `Q`-ciphertext additive `n`-of-`n` partial-decryption `CloseTo` simulation bound. -/
+/-- Shared `Q`-ciphertext additive `n`-of-`n` partial-decryption `CloseTo` simulation bound:
+reusing one additive secret sharing across `Q` ciphertexts with error bounds `B_e k` incurs
+`CloseTo` distance at most `∑ k : Fin Q, ENNReal.ofReal ((d * B_e k : ℝ) / (2 * B_sm + 1))`. -/
 theorem partialDecrypt_multi_closeTo {d q n Q B_sm : ℕ} [NeZero q]
     (scale : ℤ) (s : Negacyclic (ZMod q) d)
     (cts : Fin Q → Ciphertext d q) (targets : Fin Q → Negacyclic (ZMod q) d)
@@ -309,24 +363,8 @@ theorem partialDecrypt_multi_closeTo {d q n Q B_sm : ℕ} [NeZero q]
     (hphase : ∀ k : Fin Q, (cts k).phase s = targets k + castPoly (scale • errs k))
     (he : ∀ k : Fin Q, ∀ j : Fin d, |(errs k).coeffs j| ≤ (B_e k : ℤ))
     (C : Finset (Fin n)) (hC : C ≠ Finset.univ) :
-    let hstar := canonicalHonest C hC
-    CloseTo
-      ((ProbComp.eval (ProbComp.sampleAdditiveShares n s)).bind fun shares =>
-        (PMF.piFin fun k : Fin Q =>
-          (piFintype fun _ : ↥(Finset.univ \ C) => polyUniformPMF d B_sm).map fun e_sm i =>
-            partialScaled scale (cts k) (shares i.val) (e_sm i)).map (fun i : C => shares i.val, ·))
-      ((PMF.uniformOfFintype ((i : C) → Negacyclic (ZMod q) d)).bind fun s_C =>
-        (PMF.uniformOfFintype ((i : ↥((Finset.univ \ C).erase hstar)) → Negacyclic (ZMod q) d)).bind
-          fun s_rem =>
-            (PMF.piFin fun k : Fin Q =>
-              (piFintype fun _ : ↥(Finset.univ \ C) => polyUniformPMF d B_sm).map fun e_sm i =>
-                if hi : i.val = hstar then
-                  (cts k).body - targets k - (∑ j : C, (cts k).mask * s_C j) -
-                    (∑ j : ↥((Finset.univ \ C).erase hstar), (cts k).mask * s_rem j) +
-                    castPoly (scale • e_sm i)
-                else
-                  partialScaled scale (cts k)
-                    (s_rem ⟨i.val, Finset.mem_erase.mpr ⟨hi, i.property⟩⟩) (e_sm i)).map (s_C, ·))
+    CloseTo (multiAdditiveReal scale B_sm s cts C)
+      (multiAdditiveSim scale B_sm cts targets C hC)
       (∑ k : Fin Q, ENNReal.ofReal (((d : ℝ) * (B_e k : ℝ)) / (2 * (B_sm : ℝ) + 1))) := by
   classical
   have : NeZero n := ⟨fun h => by subst h; exact hC (Finset.eq_univ_of_forall fun i => i.elim0)⟩
@@ -345,7 +383,8 @@ theorem partialDecrypt_multi_closeTo {d q n Q B_sm : ℕ} [NeZero q]
         simp [eff, additiveEff, eqv, splitEraseEquiv, hjC, (Finset.mem_erase.mp hj).1]
   refine pivot_multiPartialDecrypt_closeTo Finset.univ C hhstar scale s cts targets errs B_e
     hphase he (PMF.uniformOfFintype _) (fun _ => PMF.uniformOfFintype _) id eff _ _ ?_ ?_
-  · rw [ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase hstar s]
+  · unfold multiAdditiveReal
+    rw [ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase hstar s]
     relabel_uniform ← eqv with p
     rcases p with ⟨s_C, s_rem⟩
     refine congrArg₂ _root_.PMF.map ?_ (congrArg PMF.piFin (funext fun k =>
@@ -358,7 +397,8 @@ theorem partialDecrypt_multi_closeTo {d q n Q B_sm : ℕ} [NeZero q]
       · simp [hih, ProbComp.completeSharesErase, heff_sum]
       · simp [hih, ProbComp.completeSharesErase, eff, additiveEff, eqv, splitEraseEquiv,
           (Finset.mem_sdiff.mp hi).2]
-  · refine congrArg _ (funext fun s_C => congrArg _ (funext fun s_rem =>
+  · dsimp only [multiAdditiveSim]
+    refine congrArg _ (funext fun s_C => congrArg _ (funext fun s_rem =>
       congrArg (_root_.PMF.map (s_C, ·)) (congrArg PMF.piFin (funext fun k =>
         congrArg (_root_.PMF.map · _) (funext fun e_sm => funext fun ⟨i, hi⟩ => ?_)))))
     by_cases hih : i = hstar
@@ -397,31 +437,16 @@ theorem partialDecrypt_sim_dist_le {d q n B_e B_sm : ℕ} [NeZero q]
   have hmap := (partialDecrypt_multi_closeTo (B_sm := B_sm) scale s (fun _ : Fin 1 => ct)
     (fun _ => target_pub) (fun _ => e) (fun _ => B_e) (fun _ => hphase) (fun _ => he) C hC).map
       (fun p => (p.1, p.2 0))
-  simp only [Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton, _root_.PMF.map_bind,
-    _root_.PMF.map_comp, Function.comp_def] at hmap
-  have hreal : additiveReal scale B_sm s ct C =
-      (ProbComp.eval (ProbComp.sampleAdditiveShares n s)).bind fun shares =>
-        ((PMF.piFin fun _ : Fin 1 => (piFintype fun _ : ↥(Finset.univ \ C) =>
-          polyUniformPMF d B_sm).map fun e_sm i => partialScaled scale ct (shares i.val)
-            (e_sm i)).map fun f => f 0).map (fun i : C => shares i.val, ·) := by
-    simp only [additiveReal, PMF.piFin_map_eval, _root_.PMF.map_comp]; rfl
-  have hsim : additiveSim scale B_sm ct target_pub C hC =
-      (PMF.uniformOfFintype ((i : C) → Negacyclic (ZMod q) d)).bind fun s_C =>
-        (PMF.uniformOfFintype ((i : ↥((Finset.univ \ C).erase (canonicalHonest C hC))) →
-          Negacyclic (ZMod q) d)).bind fun s_rem =>
-            ((PMF.piFin fun _ : Fin 1 => (piFintype fun _ : ↥(Finset.univ \ C) =>
-              polyUniformPMF d B_sm).map fun e_sm i =>
-                if hi : i.val = canonicalHonest C hC then
-                  ct.body - target_pub - (∑ j : C, ct.mask * s_C j) -
-                    (∑ j : ↥((Finset.univ \ C).erase (canonicalHonest C hC)), ct.mask * s_rem j) +
-                    castPoly (scale • e_sm i)
-                else
-                  partialScaled scale ct
-                    (s_rem ⟨i.val, Finset.mem_erase.mpr ⟨hi, i.property⟩⟩) (e_sm i)).map
-              fun f => f 0).map (s_C, ·) := by
-    simp only [additiveSim, additiveSimOfCorrupt, PMF.piFin_map_eval, _root_.PMF.map_bind,
-      _root_.PMF.map_comp]
-  simpa only [hreal, hsim, _root_.PMF.map_bind, _root_.PMF.map_comp, Function.comp_def] using hmap
+  have hreal : (multiAdditiveReal scale B_sm s (fun _ : Fin 1 => ct) C).map
+      (fun p => (p.1, p.2 0)) = additiveReal scale B_sm s ct C := by
+    simp only [multiAdditiveReal, additiveReal, _root_.PMF.map_bind, map_fst_piFin_one]
+    simp only [_root_.PMF.map_comp]
+    rfl
+  have hsim : (multiAdditiveSim scale B_sm (fun _ : Fin 1 => ct) (fun _ => target_pub) C hC).map
+      (fun p => (p.1, p.2 0)) = additiveSim scale B_sm ct target_pub C hC := by
+    simp only [multiAdditiveSim, additiveSim, additiveSimOfCorrupt, _root_.PMF.map_bind,
+      map_fst_piFin_one]
+  simpa only [Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton, hreal, hsim] using hmap
 
 /-- Threshold BFV additive `n`-of-`n` simulation: for any proper corrupt coalition
 `C ≠ Finset.univ`, real and simulated BFV partial decryptions have statistical distance
@@ -720,7 +745,54 @@ theorem replicatedEff_replicateView_corrupt_eq {G : Type*} [AddCommGroup G]
     simp [hown, replicatedVal, hvis]
   · simp [hown]
 
-/-- Shared `Q`-ciphertext replicated-SS partial-decryption `CloseTo` simulation bound. -/
+/-- Adversary transcript space for `Q`-ciphertext shared-key replicated-SS threshold decryption:
+`C`'s replicated shares paired with `Q` honest partial-decryption tuples over `S \ C`. -/
+abbrev MultiReplicatedView (A : AccessStructure Party) [DecidablePred A.authorized]
+    (d q Q : ℕ) (S C : Finset Party) : Type _ :=
+  ((i : C) → ReplicatedShare A (Negacyclic (ZMod q) d) i.val) ×
+    (Fin Q → (i : ↥(S \ C)) → Negacyclic (ZMod q) d)
+
+/-- Real `Q`-ciphertext shared-key replicated-SS partial-decryption transcript: one replicated
+sharing of `s` under `replicatedAccessScheme` is reused across all `Q` ciphertexts with fresh
+independent smudging polynomials per decryption. -/
+@[expose] noncomputable def multiReplicatedReal {d q Q : ℕ} [NeZero q]
+    (A : AccessStructure Party) [DecidablePred A.authorized] (hempty : ¬ A.authorized ∅)
+    (S : Finset Party) (hS : A.authorized S) (scale : ℤ) (B_sm : ℕ)
+    (s : Negacyclic (ZMod q) d) (cts : Fin Q → Ciphertext d q) (C : Finset Party) :
+    PMF (MultiReplicatedView A d q Q S C) :=
+  (PMF.uniformOfFintype (ReplicatedKey A (Negacyclic (ZMod q) d))).bind fun r =>
+    (PMF.piFin fun k : Fin Q =>
+      (piFintype fun _ : ↥(S \ C) => polyUniformPMF d B_sm).map fun e_sm i =>
+        partialScaled scale (cts k)
+          (replicatedEffectiveShare A S hS i.val
+            ((replicatedAccessScheme A (Negacyclic (ZMod q) d) hempty).share r s i.val))
+          (e_sm i)).map
+      (fun i : C => (replicatedAccessScheme A (Negacyclic (ZMod q) d) hempty).share r s i.val, ·)
+
+/-- Simulated `Q`-ciphertext shared-key replicated-SS partial-decryption transcript given only
+`(cts, targets)`: samples `C`'s visible shares and the remaining hidden shares outside
+`canonicalHiddenSet A C hC` once, then simulates all `Q` honest partial-decryption tuples. -/
+@[expose] noncomputable def multiReplicatedSim {d q Q : ℕ} [NeZero q]
+    (A : AccessStructure Party) [DecidablePred A.authorized]
+    (S : Finset Party) (hS : A.authorized S) (scale : ℤ) (B_sm : ℕ)
+    (cts : Fin Q → Ciphertext d q) (targets : Fin Q → Negacyclic (ZMod q) d)
+    (C : Finset Party) (hC : ¬ A.authorized C) : PMF (MultiReplicatedView A d q Q S C) :=
+  let Tstar := canonicalHiddenSet A C hC
+  let hstar := replicatedCanonicalHonest A S hS C hC
+  (PMF.uniformOfFintype ((T : visibleShares A C) → Negacyclic (ZMod q) d)).bind fun vis =>
+    (PMF.uniformOfFintype ((T : ↥((hiddenShares A C).erase Tstar)) → Negacyclic (ZMod q) d)).bind
+      fun hid_rem =>
+        let eff := replicatedEff A S hS C hC vis hid_rem
+        (PMF.piFin fun k : Fin Q =>
+          (piFintype fun _ : ↥(S \ C) => polyUniformPMF d B_sm).map fun e_sm i =>
+            if i.val = hstar then
+              (cts k).body - targets k - (∑ j ∈ S.erase hstar, (cts k).mask * eff j) +
+                castPoly (scale • e_sm i)
+            else partialScaled scale (cts k) (eff i.val) (e_sm i)).map (replicateView A C vis, ·)
+
+/-- Shared `Q`-ciphertext replicated-SS partial-decryption `CloseTo` simulation bound: reusing one
+replicated sharing across `Q` ciphertexts with error bounds `B_e k` incurs `CloseTo` distance at
+most `∑ k : Fin Q, ENNReal.ofReal ((d * B_e k : ℝ) / (2 * B_sm + 1))`. -/
 theorem replicated_partialDecrypt_multi_closeTo {d q Q B_sm : ℕ} [NeZero q]
     (A : AccessStructure Party) [DecidablePred A.authorized] (hempty : ¬ A.authorized ∅)
     (S : Finset Party) (hS : A.authorized S) (scale : ℤ)
@@ -730,29 +802,8 @@ theorem replicated_partialDecrypt_multi_closeTo {d q Q B_sm : ℕ} [NeZero q]
     (hphase : ∀ k : Fin Q, (cts k).phase s = targets k + castPoly (scale • errs k))
     (he : ∀ k : Fin Q, ∀ j : Fin d, |(errs k).coeffs j| ≤ (B_e k : ℤ))
     (C : Finset Party) (hC : ¬ A.authorized C) :
-    let Tstar := canonicalHiddenSet A C hC
-    let hstar := replicatedCanonicalHonest A S hS C hC
-    CloseTo
-      ((PMF.uniformOfFintype (ReplicatedKey A (Negacyclic (ZMod q) d))).bind fun r =>
-        (PMF.piFin fun k : Fin Q =>
-          (piFintype fun _ : ↥(S \ C) => polyUniformPMF d B_sm).map fun e_sm i =>
-            partialScaled scale (cts k)
-              (replicatedEffectiveShare A S hS i.val
-                ((replicatedAccessScheme A (Negacyclic (ZMod q) d) hempty).share r s i.val))
-              (e_sm i)).map
-          (fun i : C =>
-            (replicatedAccessScheme A (Negacyclic (ZMod q) d) hempty).share r s i.val, ·))
-      ((PMF.uniformOfFintype ((T : visibleShares A C) → Negacyclic (ZMod q) d)).bind fun vis =>
-        (PMF.uniformOfFintype
-          ((T : ↥((hiddenShares A C).erase Tstar)) → Negacyclic (ZMod q) d)).bind fun hid_rem =>
-            let eff := replicatedEff A S hS C hC vis hid_rem
-            (PMF.piFin fun k : Fin Q =>
-              (piFintype fun _ : ↥(S \ C) => polyUniformPMF d B_sm).map fun e_sm i =>
-                if i.val = hstar then
-                  (cts k).body - targets k - (∑ j ∈ S.erase hstar, (cts k).mask * eff j) +
-                    castPoly (scale • e_sm i)
-                else partialScaled scale (cts k) (eff i.val) (e_sm i)).map
-              (replicateView A C vis, ·))
+    CloseTo (multiReplicatedReal A hempty S hS scale B_sm s cts C)
+      (multiReplicatedSim A S hS scale B_sm cts targets C hC)
       (∑ k : Fin Q, ENNReal.ofReal (((d : ℝ) * (B_e k : ℝ)) / (2 * (B_sm : ℝ) + 1))) := by
   let Rq := Negacyclic (ZMod q) d
   let Tstar := canonicalHiddenSet A C hC
@@ -762,21 +813,15 @@ theorem replicated_partialDecrypt_multi_closeTo {d q Q B_sm : ℕ} [NeZero q]
   let eff := replicatedEff (G := Rq) A S hS C hC
   refine pivot_multiPartialDecrypt_closeTo S C hhstar scale s cts targets errs B_e hphase he
     (PMF.uniformOfFintype _) (fun _ => PMF.uniformOfFintype _) (replicateView A C) eff _ _ ?_ rfl
-  have hreal_map :
-      ((PMF.uniformOfFintype (ReplicatedKey A Rq)).bind fun r =>
-        (PMF.piFin fun k : Fin Q =>
-          (piFintype fun _ : ↥(S \ C) => polyUniformPMF d B_sm).map fun e_sm i =>
-            partialScaled scale (cts k)
-              (replicatedEffectiveShare A S hS i.val
-                ((replicatedAccessScheme A Rq hempty).share r s i.val)) (e_sm i)).map
-          (fun i : C => (replicatedAccessScheme A Rq hempty).share r s i.val, ·)) =
+  have hreal_map : multiReplicatedReal A hempty S hS scale B_sm s cts C =
       ((PMF.uniformOfFintype (ReplicatedKey A Rq)).map (fun r => replicatedAllShares A r s)).bind
         fun shares => (PMF.piFin fun k : Fin Q => (piFintype fun _ : ↥(S \ C) =>
           polyUniformPMF d B_sm).map fun e_sm i => partialScaled scale (cts k)
           (replicatedEffectiveShare A S hS i.val (replicatedShareOfAdditive A shares i.val))
           (e_sm i)).map (fun i : C => replicatedShareOfAdditive A shares i.val, ·) := by
-    simp only [replicatedAccessScheme, replicatedShare_eq_ofAdditive, _root_.PMF.bind_map,
-      Function.comp_def]; rfl
+    simp only [multiReplicatedReal, replicatedAccessScheme, replicatedShare_eq_ofAdditive,
+      _root_.PMF.bind_map, Function.comp_def]
+    rfl
   rw [hreal_map, replicatedAllShares_uniform_eq A hempty C hC s, _root_.PMF.bind_bind]
   refine congrArg _ (funext fun vis => ?_)
   rw [_root_.PMF.bind_map]
@@ -835,36 +880,17 @@ theorem replicated_partialDecrypt_sim_dist_le {d q B_e B_sm : ℕ} [NeZero q]
   have hmap := (replicated_partialDecrypt_multi_closeTo (B_sm := B_sm) A hempty S hS scale s
     (fun _ : Fin 1 => ct) (fun _ => target_pub) (fun _ => e) (fun _ => B_e) (fun _ => hphase)
     (fun _ => he) C hC).map (fun p => (p.1, p.2 0))
-  simp only [Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton, _root_.PMF.map_bind,
-    _root_.PMF.map_comp, Function.comp_def] at hmap
-  have hreal : replicatedReal A hempty S hS scale B_sm s ct C =
-      (PMF.uniformOfFintype (ReplicatedKey A (Negacyclic (ZMod q) d))).bind fun r =>
-        ((PMF.piFin fun _ : Fin 1 => (piFintype fun _ : ↥(S \ C) =>
-          polyUniformPMF d B_sm).map fun e_sm i =>
-            partialScaled scale ct
-              (replicatedEffectiveShare A S hS i.val
-                ((replicatedAccessScheme A (Negacyclic (ZMod q) d) hempty).share r s i.val))
-              (e_sm i)).map fun f => f 0).map
-          (fun i : C => (replicatedAccessScheme A (Negacyclic (ZMod q) d) hempty).share r s i.val,
-            ·) := by
-    simp only [replicatedReal, PMF.piFin_map_eval, _root_.PMF.map_comp]; rfl
-  have hsim : replicatedSim A S hS scale B_sm ct target_pub C hC =
-      (PMF.uniformOfFintype ((T : visibleShares A C) → Negacyclic (ZMod q) d)).bind fun vis =>
-        (PMF.uniformOfFintype ((T : ↥((hiddenShares A C).erase (canonicalHiddenSet A C hC))) →
-          Negacyclic (ZMod q) d)).bind fun hid_rem =>
-            let eff := replicatedEff A S hS C hC vis hid_rem
-            ((PMF.piFin fun _ : Fin 1 => (piFintype fun _ : ↥(S \ C) =>
-              polyUniformPMF d B_sm).map fun e_sm i =>
-                if i.val = replicatedCanonicalHonest A S hS C hC then
-                  ct.body - target_pub - (∑ j ∈ S.erase (replicatedCanonicalHonest A S hS C hC),
-                    ct.mask * eff j) + castPoly (scale • e_sm i)
-                else partialScaled scale ct (eff i.val) (e_sm i)).map fun f => f 0).map
-              (replicateView A C vis, ·) := by
+  have hreal : (multiReplicatedReal A hempty S hS scale B_sm s (fun _ : Fin 1 => ct) C).map
+      (fun p => (p.1, p.2 0)) = replicatedReal A hempty S hS scale B_sm s ct C := by
+    simp only [multiReplicatedReal, replicatedReal, _root_.PMF.map_bind, map_fst_piFin_one]
+    simp only [_root_.PMF.map_comp]
+    rfl
+  have hsim : (multiReplicatedSim A S hS scale B_sm (fun _ : Fin 1 => ct) (fun _ => target_pub)
+      C hC).map (fun p => (p.1, p.2 0)) = replicatedSim A S hS scale B_sm ct target_pub C hC := by
     rw [replicatedSim, _root_.PMF.bind_map]
-    refine congrArg _ (funext fun vis => ?_)
-    simp only [Function.comp_apply, replicatedSimOfCorrupt, extractVisibleShares_replicateView,
-      PMF.piFin_map_eval, _root_.PMF.map_bind, _root_.PMF.map_comp]
-  simpa only [hreal, hsim, _root_.PMF.map_bind, _root_.PMF.map_comp, Function.comp_def] using hmap
+    simp only [multiReplicatedSim, replicatedSimOfCorrupt, Function.comp_def,
+      extractVisibleShares_replicateView, _root_.PMF.map_bind, map_fst_piFin_one]
+  simpa only [Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton, hreal, hsim] using hmap
 
 /-- Threshold BFV general access structure simulation: statistical distance
 `≤ (d * B_e : ℝ) / (2 * B_sm + 1)` against any unauthorized coalition `C`. -/

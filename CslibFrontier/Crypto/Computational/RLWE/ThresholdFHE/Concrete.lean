@@ -369,13 +369,13 @@ theorem bgvThreshold_halfStep_decrypt_ne {d t B_v B_sm : ℕ} [NeZero d]
 
 /-- Exact `= 1` threshold BFV decoding failure under single-step plaintext overflow
 `e_shift = Δ • (Negacyclic.ofCoeffs fun _ => 1)`: when `t ∣ q`, `1 < t`, `0 < d`, and
-`2 * (t * (0 + S.card * B_sm) + (q % t) * (t - 1)) < q` holds, `bfvThresholdDecodeErrorGame`
-outputs failure with probability `1`. -/
+`2 * (t * (S.card * B_sm)) < q` holds, `bfvThresholdDecodeErrorGame` outputs failure with
+probability `1`. -/
 theorem succProbability_bfvThresholdDecodeErrorGame_shift_eq_one {d t q B_sm : ℕ}
     [NeZero d] {ι : Type*} [DecidableEq ι] (S : Finset ι) (ht : 1 < t) (htq : t ∣ q)
     (s : Negacyclic (ZMod q) d) (s_share : ι → Negacyclic (ZMod q) d)
     (hs : ∑ i ∈ S, s_share i = s) (a : Negacyclic (ZMod q) d) (m : Negacyclic (ZMod t) d)
-    (hmargin : 2 * (t * (0 + S.card * B_sm) + (q % t) * (t - 1)) < q) :
+    (hmargin : 2 * (t * (S.card * B_sm)) < q) :
     let e_shift : Negacyclic ℤ d := (BFV.delta q t : ℤ) • Negacyclic.ofCoeffs fun _ => (1 : ℤ)
     (bfvThresholdDecodeErrorGame S B_sm s s_share a (PMF.pure e_shift) m).succProbability = 1 := by
   have : NeZero t := ⟨by omega⟩
@@ -418,9 +418,10 @@ theorem succProbability_bfvThresholdDecodeErrorGame_shift_eq_one {d t q B_sm : �
         |(if h : i ∈ S then e_sm ⟨i, h⟩ else 0).coeffs k| ≤ (B_sm : ℤ) := fun i hi k => by
       simp only [hi, ↓reduceDIte]
       exact (mem_support_polyUniformPMF d B_sm _).mp (mem_support_piFintype_coord hsm ⟨i, hi⟩) k
-    have hdec := bfv_decrypt_correct_of_sum S s s_share hs (BFV.encrypt t s a e_shift m)
-      (m + oneT) 0 (fun i => if h : i ∈ S then e_sm ⟨i, h⟩ else 0) hphase (fun _ => by simp)
-      hsm' hmargin
+    have hdec := bfv_decrypt_correct_of_sum (B_e := 0) S s s_share hs
+      (BFV.encrypt t s a e_shift m) (m + oneT) 0 (fun i => if h : i ∈ S then e_sm ⟨i, h⟩ else 0)
+      hphase (fun _ => by simp) hsm'
+      (by simpa only [zero_add, Nat.mod_eq_zero_of_dvd htq, zero_mul, add_zero] using hmargin)
     have hne : m + oneT ≠ m := by
       intro h
       have h0 := congrArg (fun p : Negacyclic (ZMod t) d => p.coeffs ⟨0, NeZero.pos d⟩) h
@@ -770,77 +771,79 @@ theorem isPPT_corruptShareShiftDistinguisher {count q prec : ℕ → ℕ}
   exact ControlTime.isPPTOn_of_withinControlProfile
     (ControlTime.polynomiallyBounded_samplePrepareSteps hB) (hctrl 0 B W (hBW 0))
 
-private theorem corruptShareCt_real_vs_uniform_hop {d q n prec : ℕ} [NeZero q]
-    (secret error : PMF (Fin 1 → Fin d → ZMod q))
-    (m_q : Negacyclic (ZMod q) d) (C : Finset (Fin n)) (hC : C ≠ Finset.univ)
-    (W : List Bool → ProbComp Bool)
-    (W_red : List Bool → ProbComp Bool)
-    (hWred : W_red = fun sampleWord => do
-      let res ← approxResidues (C.card * d) q prec
-      W (encProd (encList encNat) encBits (res, shiftWord q (coeffResidues m_q) sampleWord))) :
-    let Pair := Matrix (Fin 1) (Fin 1) (Fin d → ZMod q) × (Fin 1 → Fin d → ZMod q)
+private theorem corruptShareCt_real_vs_uniform_hop (d q n prec : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
+    (m_q : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
+    (C : (κ : ℕ) → Finset (Fin (n κ))) (hC : ∀ κ, C κ ≠ Finset.univ)
+    (W : Distinguisher) (κ : ℕ) :
+    let W_red := corruptShareShiftDistinguisher (fun j => (C j).card * d j) q prec
+      (fun j => coeffResidues (m_q j)) W κ
+    let Pair := Matrix (Fin 1) (Fin 1) (Fin (d κ) → ZMod (q κ)) ×
+      (Fin 1 → Fin (d κ) → ZMod (q κ))
     let approxView : PMF (List Bool) :=
-      (ProbComp.eval (approxResidues (C.card * d) q prec)).bind fun res =>
+      (ProbComp.eval (approxResidues ((C κ).card * d κ) (q κ) (prec κ))).bind fun res =>
         (PMF.uniformOfFintype Pair).map fun p =>
           encProd (encList encNat) encBits (res, ModuleLWE.encodeSample p)
     Game.advantage
-        (distinguishingGame
-          ((corruptShareCtLaw (polyLaw secret) (polyLaw error) m_q C).map fun p =>
-            encodeCorruptShareAndCt C p.1 p.2) W)
-        (distinguishingGame approxView W) ≤
+        (distinguishingGame (corruptShareCtEnsemble d q n secret error m_q C κ) (W κ))
+        (distinguishingGame approxView (W κ)) ≤
       Game.advantage
-        (distinguishingGame ((ModuleLWE.sampleLaw secret error).map ModuleLWE.encodeSample) W_red)
-        (distinguishingGame ((PMF.uniformOfFintype Pair).map ModuleLWE.encodeSample) W_red) +
-      (1 / 2 : ℝ≥0) ^ prec := by
-  intro Pair approxView
+        (distinguishingGame
+          (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error κ) W_red)
+        (distinguishingGame
+          (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ) W_red) +
+      (1 / 2 : ℝ≥0) ^ prec κ := by
+  intro W_red Pair approxView
   let approxReal : PMF (List Bool) :=
-    (ProbComp.eval (approxResidues (C.card * d) q prec)).bind fun res =>
-      (shiftCtLaw (polyLaw secret) (polyLaw error) m_q).map fun ct =>
+    (ProbComp.eval (approxResidues ((C κ).card * d κ) (q κ) (prec κ))).bind fun res =>
+      (shiftCtLaw (polyLaw (secret κ)) (polyLaw (error κ)) (m_q κ)).map fun ct =>
         encProd (encList encNat) encBits (res, encodeCiphertext ct)
-  have hreal_eq :
-      (corruptShareCtLaw (polyLaw secret) (polyLaw error) m_q C).map
-          (fun p => encodeCorruptShareAndCt C p.1 p.2) =
-        ((PMF.uniformOfFintype (Fin (C.card * d) → ZMod q)).map fun v =>
-          List.ofFn fun i => (v i).val).bind fun res =>
-            (shiftCtLaw (polyLaw secret) (polyLaw error) m_q).map fun ct =>
-              encProd (encList encNat) encBits (res, encodeCiphertext ct) := by
-    rw [corruptShareCtLaw_eq_prod _ _ m_q C hC, PMF.map_bind]
-    relabel_uniform (coalitionSharesEquiv C) with v
+  have hreal_eq : corruptShareCtEnsemble d q n secret error m_q C κ =
+      ((PMF.uniformOfFintype (Fin ((C κ).card * d κ) → ZMod (q κ))).map fun v =>
+        List.ofFn fun i => (v i).val).bind fun res =>
+          (shiftCtLaw (polyLaw (secret κ)) (polyLaw (error κ)) (m_q κ)).map fun ct =>
+            encProd (encList encNat) encBits (res, encodeCiphertext ct) := by
+    unfold corruptShareCtEnsemble
+    rw [corruptShareCtLaw_eq_prod _ _ (m_q κ) (C κ) (hC κ), PMF.map_bind]
+    relabel_uniform (coalitionSharesEquiv (C κ)) with v
   have hhop1 : Game.advantage
-      (distinguishingGame
-        ((corruptShareCtLaw (polyLaw secret) (polyLaw error) m_q C).map fun p =>
-          encodeCorruptShareAndCt C p.1 p.2) W)
-      (distinguishingGame approxReal W) ≤
-      (1 / 2 : ℝ≥0) ^ prec := by
+      (distinguishingGame (corruptShareCtEnsemble d q n secret error m_q C κ) (W κ))
+      (distinguishingGame approxReal (W κ)) ≤
+      (1 / 2 : ℝ≥0) ^ prec κ := by
     rw [hreal_eq]
     exact Game.advantage_bind_le_of_closeTo
-      ((closeTo_uniformResidues_approxResidues (C.card * d) q prec).bind_left _) _
-  have hreal_red : distinguishingGame approxReal W =
-      distinguishingGame ((ModuleLWE.sampleLaw secret error).map ModuleLWE.encodeSample) W_red := by
-    rw [hWred]
-    unfold distinguishingGame Game.withSetup approxReal
+      ((closeTo_uniformResidues_approxResidues ((C κ).card * d κ) (q κ) (prec κ)).bind_left _) _
+  have hreal_red : distinguishingGame approxReal (W κ) =
+      distinguishingGame
+        (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error κ) W_red := by
+    unfold distinguishingGame Game.withSetup approxReal W_red corruptShareShiftDistinguisher
+      ModuleLWE.realEnsemble
     rw [shiftCtLaw_eq_moduleLWE_map]
     simp only [pmf_norm, PMF.bind_map, Function.comp_def]
     pmf_swap
-    rw [shiftWord_encodeSample m_q _]
+    rw [shiftWord_encodeSample (m_q κ) _]
     rfl
-  have hunif_red : distinguishingGame approxView W =
-      distinguishingGame ((PMF.uniformOfFintype Pair).map ModuleLWE.encodeSample) W_red := by
-    rw [hWred]
-    unfold distinguishingGame Game.withSetup approxView
+  have hunif_red : distinguishingGame approxView (W κ) =
+      distinguishingGame
+        (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ) W_red := by
+    unfold distinguishingGame Game.withSetup approxView W_red corruptShareShiftDistinguisher
+      ModuleLWE.uniformEnsemble
     conv_lhs =>
       arg 1; arg 2; ext res
-      rw [← uniform_map_shiftSample m_q]
+      rw [← uniform_map_shiftSample (m_q κ)]
     simp only [pmf_norm, PMF.bind_map, Function.comp_def]
     pmf_swap
-    rw [shiftWord_encodeSample m_q _]
-  have hhop2 : Game.advantage (distinguishingGame approxReal W) (distinguishingGame approxView W) ≤
+    rw [shiftWord_encodeSample (m_q κ) _]
+  have hhop2 : Game.advantage (distinguishingGame approxReal (W κ))
+      (distinguishingGame approxView (W κ)) ≤
       Game.advantage
-        (distinguishingGame ((ModuleLWE.sampleLaw secret error).map ModuleLWE.encodeSample) W_red)
-        (distinguishingGame ((PMF.uniformOfFintype Pair).map ModuleLWE.encodeSample) W_red) := by
+        (distinguishingGame
+          (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error κ) W_red)
+        (distinguishingGame
+          (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ) W_red) := by
     rw [hreal_red, hunif_red]
   rw [add_comm]
-  game_trans [distinguishingGame approxReal W] using [hhop1, hhop2]
+  game_trans [distinguishingGame approxReal (W κ)] using [hhop1, hhop2]
 
 /-- **Asymptotic single-ciphertext threshold confidentiality from rank-1 `DecisionModuleLWEWith`**:
 in the standard model, for single-ciphertext (one-time), fixed-two-message `(m₀, m₁)`,
@@ -882,17 +885,10 @@ theorem corruptShareCt_indistinguishable_of_moduleLWEWith (d q n : ℕ → ℕ) 
         (1 / 2 : ℝ≥0) ^ κ) := by
     negligible
   refine negligible_of_le hsum fun κ => ?_
-  have h0 := corruptShareCt_real_vs_uniform_hop (prec := κ) (secret κ) (error κ) (m₀ κ)
-    (C κ) (hC κ) (W κ) (W₀ κ) rfl
-  have h1 := corruptShareCt_real_vs_uniform_hop (prec := κ) (secret κ) (error κ) (m₁ κ)
-    (C κ) (hC κ) (W κ) (W₁ κ) rfl
-  have hreal0 : ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error κ =
-      (ModuleLWE.sampleLaw (secret κ) (error κ)).map ModuleLWE.encodeSample := rfl
-  have hunif0 : ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ =
-      (PMF.uniformOfFintype _).map ModuleLWE.encodeSample := rfl
-  rw [hreal0, hunif0]
-  unfold corruptShareCtEnsemble
+  have h0 := corruptShareCt_real_vs_uniform_hop d q n id secret error m₀ C hC W κ
+  have h1 := corruptShareCt_real_vs_uniform_hop d q n id secret error m₁ C hC W κ
   game_trans using [h0, h1]
+  exact le_rfl
 
 /-- **Concrete finite-control `(t, ε)` threshold confidentiality transfer from rank-1 `ModuleLWE`**:
 in the standard model, for single-ciphertext (one-time), fixed-two-message `(m₀, m₁)`,
@@ -953,10 +949,10 @@ theorem corruptShareCt_controlWithin_of_moduleLWE (d q n prec : ℕ → ℕ) [�
     (le_max_left _ _) (le_max_left _ _) (hctrl₀ κ B W hW))
   have hB₁ := hLWE κ _ _ (hmono k₁ s₁ c₁ d₁ (le_max_right _ _) (le_max_right _ _)
     (le_max_right _ _) (le_max_right _ _) (hctrl₁ κ B W hW))
-  have h0 := (corruptShareCt_real_vs_uniform_hop (prec := prec κ) (secret κ) (error κ) (m₀ κ)
-    (C κ) (hC κ) (W κ) _ rfl).trans (add_le_add hB₀ le_rfl)
-  have h1 := (corruptShareCt_real_vs_uniform_hop (prec := prec κ) (secret κ) (error κ) (m₁ κ)
-    (C κ) (hC κ) (W κ) _ rfl).trans (add_le_add hB₁ le_rfl)
+  have h0 := (corruptShareCt_real_vs_uniform_hop d q n prec secret error m₀ C hC W κ).trans
+    (add_le_add hB₀ le_rfl)
+  have h1 := (corruptShareCt_real_vs_uniform_hop d q n prec secret error m₁ C hC W κ).trans
+    (add_le_add hB₁ le_rfl)
   have htri : Game.advantage
       (distinguishingGame (corruptShareCtEnsemble d q n secret error m₀ C κ) (W κ))
       (distinguishingGame (corruptShareCtEnsemble d q n secret error m₁ C κ) (W κ)) ≤
@@ -964,7 +960,6 @@ theorem corruptShareCt_controlWithin_of_moduleLWE (d q n prec : ℕ → ℕ) [�
         (1 / 2 : ℝ≥0) ^ prec κ) +
       (ε κ (ControlTime.samplePrepareControlProfile kGlue sGlue c dGlue B) +
         (1 / 2 : ℝ≥0) ^ prec κ) := by
-    unfold corruptShareCtEnsemble
     game_trans using [h0, h1]
   exact htri.trans_eq (by ring)
 
@@ -1037,55 +1032,6 @@ theorem isPPT_zeroSmudgingWordDistinguisher : IsPPT encBool zeroSmudgingWordDist
     ComputableInPolyTime.allWith htest (ComputableInPolyTime.const ()) hrow
   exact hdet.isPPTOn
 
-private theorem zeroSmudging_firstRowAllZero_eq_pure {d q n : ℕ} [NeZero q]
-    (scale : ℤ) (s : Negacyclic (ZMod q) d)
-    (target_pub : Negacyclic (ZMod q) d) (e : Negacyclic ℤ d)
-    (hne : castPoly (q := q) (scale • e) ≠ 0)
-    (C : Finset (Fin n)) (hC : C ≠ Finset.univ) :
-    let cts : Fin 1 → Ciphertext d q := fun _ => ⟨0, target_pub + castPoly (scale • e)⟩
-    let pred : MultiAdditiveView d q 1 C → Bool := fun v =>
-      decide (∀ i : ↥(Finset.univ \ C), ∀ k : Fin d, (v.2 0 i).coeffs k = 0)
-    (multiAdditiveReal scale 0 s cts C).map pred = PMF.pure true ∧
-      (multiAdditiveSim scale 0 cts (fun _ => target_pub) C hC).map pred = PMF.pure false := by
-  intro cts pred
-  have hzero : ∀ e_sm : ↥(Finset.univ \ C) → Negacyclic ℤ d,
-      e_sm ∈ (piFintype fun _ : ↥(Finset.univ \ C) => polyUniformPMF d 0).support →
-      e_sm = fun _ => 0 := by
-    intro e_sm hsm
-    funext i; ext k
-    exact abs_nonpos_iff.mp ((mem_support_polyUniformPMF d 0 _).mp
-      (mem_support_piFintype_coord hsm i) k)
-  refine ⟨?_, ?_⟩
-  · unfold multiAdditiveReal
-    simp only [pmf_norm]
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun _ _ =>
-      Probability.PMF.bind_eq_pure_of_forall_mem_support fun f hf => ?_
-    rw [PMF.mem_support_piFin_iff] at hf
-    have hsup := hf 0
-    rw [_root_.PMF.mem_support_map_iff] at hsup
-    obtain ⟨e_sm, he_sm, heq⟩ := hsup
-    have h0 := hzero e_sm he_sm
-    refine congrArg PMF.pure (decide_eq_true_eq.mpr fun i k => ?_)
-    have hk := congrArg (fun g : ↥(Finset.univ \ C) → Negacyclic (ZMod q) d => g i) heq.symm
-    simp only [h0, cts, partialScaled, zero_mul, zero_add] at hk
-    simp [hk]
-  · unfold multiAdditiveSim
-    simp only [pmf_norm]
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun _ _ =>
-      Probability.PMF.bind_eq_pure_of_forall_mem_support fun _ _ =>
-      Probability.PMF.bind_eq_pure_of_forall_mem_support fun f hf => ?_
-    rw [PMF.mem_support_piFin_iff] at hf
-    have hsup := hf 0
-    rw [_root_.PMF.mem_support_map_iff] at hsup
-    obtain ⟨e_sm, he_sm, heq⟩ := hsup
-    have h0 := hzero e_sm he_sm
-    refine congrArg PMF.pure (decide_eq_false fun hall => hne (Negacyclic.ext (funext fun k => ?_)))
-    have hk := hall ⟨canonicalHonest C hC, canonicalHonest_mem_sdiff C hC⟩ k
-    have hzk := congrArg (fun g : ↥(Finset.univ \ C) → Negacyclic (ZMod q) d =>
-      (g ⟨canonicalHonest C hC, canonicalHonest_mem_sdiff C hC⟩).coeffs k) heq.symm
-    simp only [h0, cts, smul_zero, map_zero, add_zero, ↓reduceDIte] at hzk
-    simpa [hzk] using hk
-
 /-- Exact `Game.advantage = 1` of `zeroSmudgingWordDistinguisher` at `Q = 1, B_sm = 0`,
 `ct = ⟨0, target_pub + castPoly (scale • e)⟩` whenever `castPoly (scale • e) ≠ 0`, for any
 party count `n κ`, any proper corrupt coalition `C κ ≠ Finset.univ`, and any secret `s κ`. -/
@@ -1106,8 +1052,9 @@ theorem advantage_zeroSmudgingWordDistinguisher_eq_one (d q n : ℕ → ℕ) [�
             (fun j _ => target_pub j) C hC κ)
           (zeroSmudgingWordDistinguisher κ)) = 1 := by
   intro cts
-  let pred : MultiAdditiveView (d κ) (q κ) 1 (C κ) → Bool := fun v =>
-    decide (∀ i : ↥(Finset.univ \ C κ), ∀ k : Fin (d κ), (v.2 0 i).coeffs k = 0)
+  let rowPred : (↥(Finset.univ \ C κ) → Negacyclic (ZMod (q κ)) (d κ)) → Bool := fun row =>
+    decide (∀ i : ↥(Finset.univ \ C κ), ∀ k : Fin (d κ), (row i).coeffs k = 0)
+  let pred : MultiAdditiveView (d κ) (q κ) 1 (C κ) → Bool := fun v => rowPred (v.2 0)
   have hdist (D : PMF (MultiAdditiveView (d κ) (q κ) 1 (C κ))) :
       distinguishingGame (D.map (encodeMultiAdditiveView (C κ)))
           (zeroSmudgingWordDistinguisher κ) =
@@ -1122,18 +1069,42 @@ theorem advantage_zeroSmudgingWordDistinguisher_eq_one (d q n : ℕ → ℕ) [�
     rw [List.all_eq_true, decide_eq_true_eq]
     constructor
     · intro hall i k
-      have hmem : ((coalitionSharesEquiv (Finset.univ \ C κ) (v.2 0))
-          ((coalitionResidueEquiv (Finset.univ \ C κ)).symm (i, k))).val ∈
-          encCoalitionResidues (Finset.univ \ C κ) (v.2 0) :=
-        List.mem_ofFn.mpr ⟨_, rfl⟩
-      have h0 := decide_eq_true_eq.mp (hall _ hmem)
+      have h0 := decide_eq_true_eq.mp (hall _ (List.mem_ofFn.mpr
+        ⟨(coalitionResidueEquiv (Finset.univ \ C κ)).symm (i, k), rfl⟩))
       simp only [coalitionSharesEquiv, Equiv.coe_fn_mk, Equiv.apply_symm_apply] at h0
       exact (ZMod.val_eq_zero _).mp h0
     · intro hall x hx
       obtain ⟨idx, rfl⟩ := List.mem_ofFn.mp hx
       simp [coalitionSharesEquiv, hall]
-  obtain ⟨hreal, hsim⟩ := zeroSmudging_firstRowAllZero_eq_pure
-    (scale κ) (s κ) (target_pub κ) (e κ) hne (C κ) (hC κ)
+  have hproj (a : (i : C κ) → Negacyclic (ZMod (q κ)) (d κ))
+      (μ : Fin 1 → PMF (↥(Finset.univ \ C κ) → Negacyclic (ZMod (q κ)) (d κ))) :
+      ((PMF.piFin μ).map (a, ·)).map pred = (μ 0).map rowPred := by
+    rw [PMF.map_comp, show pred ∘ (a, ·) = rowPred ∘ (fun f => f 0) from rfl,
+      ← PMF.map_comp, PMF.piFin_map_eval]
+  have hreal : (multiAdditiveReal (scale κ) 0 (s κ) (cts κ) (C κ)).map pred = PMF.pure true := by
+    unfold multiAdditiveReal
+    rw [PMF.map_bind]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun _ _ => ?_
+    rw [hproj, PMF.map_comp, ← PMF.bind_pure_comp]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun e_sm hsm =>
+      congrArg PMF.pure (decide_eq_true_eq.mpr fun i k => ?_)
+    have h0 : e_sm i = 0 := Negacyclic.ext (funext fun j => abs_nonpos_iff.mp
+      ((mem_support_polyUniformPMF (d κ) 0 _).mp (mem_support_piFintype_coord hsm i) j))
+    simp [cts, partialScaled, h0]
+  have hsim : (multiAdditiveSim (scale κ) 0 (cts κ) (fun _ => target_pub κ) (C κ) (hC κ)).map
+      pred = PMF.pure false := by
+    unfold multiAdditiveSim
+    simp only [PMF.map_bind]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun _ _ =>
+      Probability.PMF.bind_eq_pure_of_forall_mem_support fun _ _ => ?_
+    rw [hproj, PMF.map_comp, ← PMF.bind_pure_comp]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun e_sm hsm =>
+      congrArg PMF.pure (decide_eq_false fun hall => hne (Negacyclic.ext (funext fun k => ?_)))
+    have h0 : e_sm ⟨canonicalHonest (C κ) (hC κ), canonicalHonest_mem_sdiff (C κ) (hC κ)⟩ = 0 :=
+      Negacyclic.ext (funext fun j => abs_nonpos_iff.mp
+        ((mem_support_polyUniformPMF (d κ) 0 _).mp (mem_support_piFintype_coord hsm _) j))
+    simpa [cts, h0] using
+      hall ⟨canonicalHonest (C κ) (hC κ), canonicalHonest_mem_sdiff (C κ) (hC κ)⟩ k
   dsimp only [multiAdditiveRealEnsemble, multiAdditiveSimEnsemble]
   rw [hdist, hdist, hreal, hsim]
   simp [Game.advantage, Game.succProbability]

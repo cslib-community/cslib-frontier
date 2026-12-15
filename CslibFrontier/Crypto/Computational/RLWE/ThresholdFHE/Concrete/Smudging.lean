@@ -21,36 +21,28 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Concrete Smudging, Multi-Ciphertext Composition, and Tightness for Threshold RLWE FHE
+# Concrete Smudging, Uniform Multi-Ciphertext Bounds, and Tightness for Threshold RLWE FHE
 
 Provides concrete `ℝ≥0` polynomial noise-smudging bounds (`smudgingError`), exact `< 1` regime
-criteria (`mul_smudgingError_lt_one_iff`), shared-key `Q`-ciphertext `CloseTo` simulation bounds
-for additive and replicated secret sharing, 1D exact smudging tightness, and `B_sm = 0` exact
-`Game.advantage = 1` sharpness witnesses.
+criteria (`mul_smudgingError_lt_one_iff`), uniform `Q`-ciphertext `smudgingError` simulation
+corollaries over the shared-key transcript laws in
+`CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Simulation`, 1D exact smudging tightness, and
+`B_sm = 0` exact `Game.advantage = 1` sharpness witnesses.
 
 ## Main definitions
 
 * `Cslib.Crypto.RLWE.ThresholdFHE.smudgingError`: concrete `ℝ≥0` polynomial smudging error
   `(d * B_e) / (2 * B_sm + 1)`.
-* `Cslib.Crypto.RLWE.ThresholdFHE.MultiAdditiveView`,
-  `Cslib.Crypto.RLWE.ThresholdFHE.multiAdditiveReal`,
-  `Cslib.Crypto.RLWE.ThresholdFHE.multiAdditiveSim`: `Q`-ciphertext shared-key additive
-  `n`-of-`n` partial-decryption transcript distributions.
-* `Cslib.Crypto.RLWE.ThresholdFHE.MultiReplicatedView`,
-  `Cslib.Crypto.RLWE.ThresholdFHE.multiReplicatedReal`,
-  `Cslib.Crypto.RLWE.ThresholdFHE.multiReplicatedSim`: `Q`-ciphertext shared-key
-  replicated-SS partial-decryption transcript distributions.
 
 ## Main results
 
 * `Cslib.Crypto.RLWE.ThresholdFHE.coe_smudgingError`,
   `Cslib.Crypto.RLWE.ThresholdFHE.mul_smudgingError_lt_one_iff`: real cast and exact `< 1`
   composition criterion `Q * (d * B_e) < 2 * B_sm + 1`.
-* `Cslib.Crypto.RLWE.ThresholdFHE.multiAdditive_closeTo_sum`,
-  `Cslib.Crypto.RLWE.ThresholdFHE.multiAdditive_closeTo`,
-  `Cslib.Crypto.RLWE.ThresholdFHE.multiReplicated_closeTo_sum`,
-  `Cslib.Crypto.RLWE.ThresholdFHE.multiReplicated_closeTo`: `Q`-ciphertext shared-key
-  simulation bounds for additive and general monotone replicated secret sharing.
+* `Cslib.Crypto.RLWE.ThresholdFHE.multiAdditive_closeTo`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.multiReplicated_closeTo`: uniform `Q * smudgingError d B_e B_sm`
+  corollaries of `partialDecrypt_multi_closeTo` and `replicated_partialDecrypt_multi_closeTo` from
+  `CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Simulation`.
 * `Cslib.Crypto.RLWE.ThresholdFHE.polySmudging_advantage_eq_of_le`,
   `Cslib.Crypto.RLWE.ThresholdFHE.polySmudging_advantage_eq_one_of_ge`,
   `Cslib.Crypto.RLWE.ThresholdFHE.multiAdditive_zeroSmudging_advantage_eq_one`,
@@ -60,12 +52,14 @@ for additive and replicated secret sharing, 1D exact smudging tightness, and `B_
 ## Scope
 
 Covers static, non-adaptive, passive (honest-but-curious) transcripts for fixed ciphertexts `cts`,
-authorized coalition `S`, and unauthorized coalition `C`. `multiAdditiveSim` and
-`multiReplicatedSim` are `noncomputable` ideal `PMF` simulators with no PPT efficiency witness.
-`smudgingError`, multi-ciphertext `CloseTo` composition, and the tightness / `B_sm = 0` witnesses
-are original formalization infrastructure building on the cited papers; primary PDFs were not
-locally inspected for internal theorem or section locators, and no `CslibFrontierResults/` entries
-are claimed.
+authorized coalition `S`, and unauthorized coalition `C`. The underlying `Q`-ciphertext transcript
+laws (`multiAdditiveReal`, `multiAdditiveSim`, `multiReplicatedReal`, `multiReplicatedSim`) and
+heterogeneous sum bounds (`partialDecrypt_multi_closeTo`, `replicated_partialDecrypt_multi_closeTo`)
+live in `CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Simulation`, where the ideal
+simulators are `noncomputable` `PMF`s with no PPT efficiency witness. `smudgingError`, the uniform
+`smudgingError` corollaries, and the tightness / `B_sm = 0` witnesses are original formalization
+infrastructure building on the cited papers; primary PDFs were not locally inspected for internal
+theorem or section locators, and no `CslibFrontierResults/` entries are claimed.
 
 ## References
 
@@ -110,61 +104,7 @@ theorem mul_smudgingError_lt_one_iff (Q d B_e B_sm : ℕ) :
   have hden : (0 : ℝ≥0) < ((2 * B_sm + 1 : ℕ) : ℝ≥0) := by positivity
   rw [smudgingError, ← mul_div_assoc, div_lt_one hden, ← Nat.cast_mul, Nat.cast_lt]
 
-/-! #### Multi-Ciphertext (`Q`-Query) Shared-Key Threshold Simulation -/
-
-/-- Adversary transcript space for `Q`-ciphertext shared-key additive `n`-of-`n` threshold
-decryption: corrupt shares `(s_i)_{i ∈ C}` paired with `Q` honest partial-decryption tuples. -/
-abbrev MultiAdditiveView (d q Q : ℕ) {n : ℕ} (C : Finset (Fin n)) : Type :=
-  ((i : C) → Negacyclic (ZMod q) d) × (Fin Q → (i : ↥(Finset.univ \ C)) → Negacyclic (ZMod q) d)
-
-/-- Real `Q`-ciphertext shared-key additive `n`-of-`n` partial-decryption transcript: one uniform
-additive secret sharing `shares` of `s` is reused across all `Q` ciphertexts with fresh independent
-smudging polynomials per decryption. -/
-@[expose] noncomputable def multiAdditiveReal {d q n Q : ℕ} [NeZero q]
-    (scale : ℤ) (B_sm : ℕ) (s : Negacyclic (ZMod q) d)
-    (cts : Fin Q → Ciphertext d q) (C : Finset (Fin n)) : PMF (MultiAdditiveView d q Q C) :=
-  (ProbComp.eval (ProbComp.sampleAdditiveShares n s)).bind fun shares =>
-    (PMF.piFin fun k : Fin Q =>
-      (piFintype fun _ : ↥(Finset.univ \ C) => polyUniformPMF d B_sm).map fun e_sm i =>
-        partialScaled scale (cts k) (shares i.val) (e_sm i)).map (fun i : C => shares i.val, ·)
-
-/-- Simulated `Q`-ciphertext shared-key additive `n`-of-`n` partial-decryption transcript given
-only `(cts, targets)`: samples corrupt shares `s_C` and non-pivot honest shares `s_rem` once, then
-simulates all `Q` honest partial-decryption tuples consistently with fresh smudging noise. -/
-@[expose] noncomputable def multiAdditiveSim {d q n Q : ℕ} [NeZero q]
-    (scale : ℤ) (B_sm : ℕ) (cts : Fin Q → Ciphertext d q)
-    (targets : Fin Q → Negacyclic (ZMod q) d)
-    (C : Finset (Fin n)) (hC : C ≠ Finset.univ) : PMF (MultiAdditiveView d q Q C) :=
-  let hstar := canonicalHonest C hC
-  (PMF.uniformOfFintype ((i : C) → Negacyclic (ZMod q) d)).bind fun s_C =>
-    (PMF.uniformOfFintype ((i : ↥((Finset.univ \ C).erase hstar)) → Negacyclic (ZMod q) d)).bind
-      fun s_rem =>
-        (PMF.piFin fun k : Fin Q =>
-          (piFintype fun _ : ↥(Finset.univ \ C) => polyUniformPMF d B_sm).map fun e_sm i =>
-            if hi : i.val = hstar then
-              (cts k).body - targets k - (∑ j : C, (cts k).mask * s_C j) -
-                (∑ j : ↥((Finset.univ \ C).erase hstar), (cts k).mask * s_rem j) +
-                castPoly (scale • e_sm i)
-            else
-              partialScaled scale (cts k)
-                (s_rem ⟨i.val, Finset.mem_erase.mpr ⟨hi, i.property⟩⟩) (e_sm i)).map (s_C, ·)
-
-/-- Heterogeneous `Q`-ciphertext shared-key additive simulation: reusing one additive secret sharing
-across `Q` ciphertexts with error bounds `B_e k` incurs `CloseTo` distance at most
-`∑ k : Fin Q, smudgingError d (B_e k) B_sm`. -/
-theorem multiAdditive_closeTo_sum {d q n Q B_sm : ℕ} [NeZero q]
-    (scale : ℤ) (s : Negacyclic (ZMod q) d)
-    (cts : Fin Q → Ciphertext d q) (targets : Fin Q → Negacyclic (ZMod q) d)
-    (errs : Fin Q → Negacyclic ℤ d) (B_e : Fin Q → ℕ)
-    (hphase : ∀ k : Fin Q, (cts k).phase s = targets k + castPoly (scale • errs k))
-    (he : ∀ k : Fin Q, ∀ j : Fin d, |(errs k).coeffs j| ≤ (B_e k : ℤ))
-    (C : Finset (Fin n)) (hC : C ≠ Finset.univ) :
-    CloseTo (multiAdditiveReal scale B_sm s cts C)
-      (multiAdditiveSim scale B_sm cts targets C hC)
-      (∑ k : Fin Q, (smudgingError d (B_e k) B_sm : ℝ≥0∞)) := by
-  refine (partialDecrypt_multi_closeTo (B_sm := B_sm) scale s cts targets errs B_e hphase he
-    C hC).mono (le_of_eq (Finset.sum_congr rfl fun k _ => ?_))
-  rw [← coe_smudgingError, ENNReal.ofReal_coe_nnreal]
+/-! #### Uniform Multi-Ciphertext (`Q`-Query) `smudgingError` Corollaries -/
 
 /-- Uniform `Q`-ciphertext shared-key additive simulation: `CloseTo` distance is at most
 `Q * smudgingError d B_e B_sm`. -/
@@ -178,81 +118,15 @@ theorem multiAdditive_closeTo {d q n Q B_e B_sm : ℕ} [NeZero q]
     CloseTo (multiAdditiveReal scale B_sm s cts C)
       (multiAdditiveSim scale B_sm cts targets C hC)
       (((Q : ℝ≥0) * smudgingError d B_e B_sm : ℝ≥0) : ℝ≥0∞) := by
-  simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-    ENNReal.coe_mul, ENNReal.coe_natCast] using
-    multiAdditive_closeTo_sum scale s cts targets errs (fun _ => B_e) hphase he C hC
-
-section MultiReplicated
-
-variable {Party : Type*} [Fintype Party] [DecidableEq Party]
-
-/-- Adversary transcript space for `Q`-ciphertext shared-key replicated-SS threshold decryption:
-`C`'s replicated shares paired with `Q` honest partial-decryption tuples over `S \ C`. -/
-abbrev MultiReplicatedView (A : AccessStructure Party) [DecidablePred A.authorized]
-    (d q Q : ℕ) (S C : Finset Party) : Type _ :=
-  ((i : C) → ReplicatedShare A (Negacyclic (ZMod q) d) i.val) ×
-    (Fin Q → (i : ↥(S \ C)) → Negacyclic (ZMod q) d)
-
-/-- Real `Q`-ciphertext shared-key replicated-SS partial-decryption transcript: one replicated
-sharing of `s` under `replicatedAccessScheme` is reused across all `Q` ciphertexts with fresh
-independent smudging polynomials per decryption. -/
-@[expose] noncomputable def multiReplicatedReal {d q Q : ℕ} [NeZero q]
-    (A : AccessStructure Party) [DecidablePred A.authorized] (hempty : ¬ A.authorized ∅)
-    (S : Finset Party) (hS : A.authorized S) (scale : ℤ) (B_sm : ℕ)
-    (s : Negacyclic (ZMod q) d) (cts : Fin Q → Ciphertext d q) (C : Finset Party) :
-    PMF (MultiReplicatedView A d q Q S C) :=
-  (PMF.uniformOfFintype (ReplicatedKey A (Negacyclic (ZMod q) d))).bind fun r =>
-    (PMF.piFin fun k : Fin Q =>
-      (piFintype fun _ : ↥(S \ C) => polyUniformPMF d B_sm).map fun e_sm i =>
-        partialScaled scale (cts k)
-          (replicatedEffectiveShare A S hS i.val
-            ((replicatedAccessScheme A (Negacyclic (ZMod q) d) hempty).share r s i.val))
-          (e_sm i)).map
-      (fun i : C => (replicatedAccessScheme A (Negacyclic (ZMod q) d) hempty).share r s i.val, ·)
-
-/-- Simulated `Q`-ciphertext shared-key replicated-SS partial-decryption transcript given only
-`(cts, targets)`: samples `C`'s visible shares and the remaining hidden shares outside
-`canonicalHiddenSet A C hC` once, then simulates all `Q` honest partial-decryption tuples. -/
-@[expose] noncomputable def multiReplicatedSim {d q Q : ℕ} [NeZero q]
-    (A : AccessStructure Party) [DecidablePred A.authorized]
-    (S : Finset Party) (hS : A.authorized S) (scale : ℤ) (B_sm : ℕ)
-    (cts : Fin Q → Ciphertext d q) (targets : Fin Q → Negacyclic (ZMod q) d)
-    (C : Finset Party) (hC : ¬ A.authorized C) : PMF (MultiReplicatedView A d q Q S C) :=
-  let Tstar := canonicalHiddenSet A C hC
-  let hstar := replicatedCanonicalHonest A S hS C hC
-  (PMF.uniformOfFintype ((T : visibleShares A C) → Negacyclic (ZMod q) d)).bind fun vis =>
-    (PMF.uniformOfFintype ((T : ↥((hiddenShares A C).erase Tstar)) → Negacyclic (ZMod q) d)).bind
-      fun hid_rem =>
-        let eff := replicatedEff A S hS C hC vis hid_rem
-        (PMF.piFin fun k : Fin Q =>
-          (piFintype fun _ : ↥(S \ C) => polyUniformPMF d B_sm).map fun e_sm i =>
-            if i.val = hstar then
-              (cts k).body - targets k - (∑ j ∈ S.erase hstar, (cts k).mask * eff j) +
-                castPoly (scale • e_sm i)
-            else partialScaled scale (cts k) (eff i.val) (e_sm i)).map (replicateView A C vis, ·)
-
-/-- Heterogeneous `Q`-ciphertext shared-key simulation for arbitrary monotone access structures
-under `replicatedAccessScheme`: `CloseTo` distance is at most
-`∑ k : Fin Q, smudgingError d (B_e k) B_sm`. -/
-theorem multiReplicated_closeTo_sum {d q Q B_sm : ℕ} [NeZero q]
-    (A : AccessStructure Party) [DecidablePred A.authorized] (hempty : ¬ A.authorized ∅)
-    (S : Finset Party) (hS : A.authorized S) (scale : ℤ)
-    (s : Negacyclic (ZMod q) d)
-    (cts : Fin Q → Ciphertext d q) (targets : Fin Q → Negacyclic (ZMod q) d)
-    (errs : Fin Q → Negacyclic ℤ d) (B_e : Fin Q → ℕ)
-    (hphase : ∀ k : Fin Q, (cts k).phase s = targets k + castPoly (scale • errs k))
-    (he : ∀ k : Fin Q, ∀ j : Fin d, |(errs k).coeffs j| ≤ (B_e k : ℤ))
-    (C : Finset Party) (hC : ¬ A.authorized C) :
-    CloseTo (multiReplicatedReal A hempty S hS scale B_sm s cts C)
-      (multiReplicatedSim A S hS scale B_sm cts targets C hC)
-      (∑ k : Fin Q, (smudgingError d (B_e k) B_sm : ℝ≥0∞)) := by
-  refine (replicated_partialDecrypt_multi_closeTo (B_sm := B_sm) A hempty S hS scale s cts targets
-    errs B_e hphase he C hC).mono (le_of_eq (Finset.sum_congr rfl fun k _ => ?_))
-  rw [← coe_smudgingError, ENNReal.ofReal_coe_nnreal]
+  refine (partialDecrypt_multi_closeTo (B_sm := B_sm) scale s cts targets errs (fun _ => B_e)
+    hphase he C hC).mono (le_of_eq ?_)
+  simp only [← coe_smudgingError, ENNReal.ofReal_coe_nnreal, Finset.sum_const, Finset.card_univ,
+    Fintype.card_fin, nsmul_eq_mul, ENNReal.coe_mul, ENNReal.coe_natCast]
 
 /-- Uniform `Q`-ciphertext shared-key replicated-SS simulation: `CloseTo` distance is at most
 `Q * smudgingError d B_e B_sm`. -/
-theorem multiReplicated_closeTo {d q Q B_e B_sm : ℕ} [NeZero q]
+theorem multiReplicated_closeTo {Party : Type*} [Fintype Party] [DecidableEq Party]
+    {d q Q B_e B_sm : ℕ} [NeZero q]
     (A : AccessStructure Party) [DecidablePred A.authorized] (hempty : ¬ A.authorized ∅)
     (S : Finset Party) (hS : A.authorized S) (scale : ℤ)
     (s : Negacyclic (ZMod q) d)
@@ -264,11 +138,10 @@ theorem multiReplicated_closeTo {d q Q B_e B_sm : ℕ} [NeZero q]
     CloseTo (multiReplicatedReal A hempty S hS scale B_sm s cts C)
       (multiReplicatedSim A S hS scale B_sm cts targets C hC)
       (((Q : ℝ≥0) * smudgingError d B_e B_sm : ℝ≥0) : ℝ≥0∞) := by
-  simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-    ENNReal.coe_mul, ENNReal.coe_natCast] using
-    multiReplicated_closeTo_sum A hempty S hS scale s cts targets errs (fun _ => B_e) hphase he C hC
-
-end MultiReplicated
+  refine (replicated_partialDecrypt_multi_closeTo (B_sm := B_sm) A hempty S hS scale s cts targets
+    errs (fun _ => B_e) hphase he C hC).mono (le_of_eq ?_)
+  simp only [← coe_smudgingError, ENNReal.ofReal_coe_nnreal, Finset.sum_const, Finset.card_univ,
+    Fintype.card_fin, nsmul_eq_mul, ENNReal.coe_mul, ENNReal.coe_natCast]
 
 /-! #### Exact 1D Smudging Tightness and `≥ 1` Regime Break -/
 
