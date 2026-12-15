@@ -317,6 +317,123 @@ prefix, then divide. -/
 @[expose] def earlyBody (pl ck d : ℕ) (sq : Bool) : Stmt :=
   .seq (earlySetup pl ck) <| .seq (scanLoop pl d d hornerStep) (earlyFinish pl ck sq)
 
+/-- The run of `earlySetup`. -/
+private theorem earlySetup_runs {pl ck J B t j N : ℕ} {g : List ℕ} (hR : RoomB W G pl J B g)
+    (hF : ∀ i ≤ J, ∀ f' : Frame, (∀ u ∈ f'.regs, u < 2 ^ B) → Fits W G (write g pl i, f'.regs))
+    (hck : ∀ i, (write g pl i).getD ck 0 = t) (hB : 2 * J + 24 ≤ B) (hJB : 2 * J + 23 < 2 ^ B)
+    (hM1 : 2 ^ (recipCutoff t + 1) < 2 ^ B) (hM5 : 16 * 2 ^ (recipCutoff t + 1) < 2 ^ B)
+    (hj : j ≤ J) (ht : t + 16 ≤ J) :
+    P.Runs w W G (earlySetup pl ck) (write g pl j, []) N
+      (write g pl 0, { zeroFrame with
+        T := recipCutoff t + 1, M := 16 * 2 ^ (recipCutoff t + 1), aux := j }.regs) := by
+  have hK7 : recipCutoff t = t / 2 + 7 := rfl
+  have h0 : 0 < 2 ^ (recipCutoff t + 1) := Nat.two_pow_pos _
+  refine .seq (runs_assign_eq (hR j hj [] (by simp) (by simp))
+    (hF j hj zeroFrame (by simp [zeroFrame, Frame.regs])) rfl) ?_
+  refine .seq (runs_load_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]))
+    (hF j hj { zeroFrame with r0 := t } (by simp [zeroFrame, Frame.regs]; omega))
+    (by simp [-List.getD_eq_getElem?_getD, zeroFrame, hck])) ?_
+  refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
+    (hF j hj { zeroFrame with r0 := t, e := recipCutoff t + 1 }
+      (by simp [zeroFrame, Frame.regs]; omega))
+    (by simp [-List.getD_eq_getElem?_getD, zeroFrame, hK7])) ?_
+  refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
+    (hF j hj { zeroFrame with r0 := t, e := recipCutoff t + 1, M := 1 }
+      (by simp [zeroFrame, Frame.regs]; omega))
+    (by simp [-List.getD_eq_getElem?_getD, zeroFrame])) ?_
+  refine .seq (runs_of_start_eq (dblLoop_M_runs (f := { zeroFrame with r0 := t })
+    (n := recipCutoff t + 1) (hF j hj) (by simp [zeroFrame, Frame.regs]; omega) hM1
+    (by omega)) rfl) ?_
+  refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
+    (hF j hj { zeroFrame with r0 := t, M := 16 * 2 ^ (recipCutoff t + 1) }
+      (by simp [zeroFrame, Frame.regs]; omega))
+    (by simp [-List.getD_eq_getElem?_getD, zeroFrame])) ?_
+  refine .seq (runs_load_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
+    (hF j hj { zeroFrame with r0 := t, M := 16 * 2 ^ (recipCutoff t + 1), aux := j }
+      (by simp [zeroFrame, Frame.regs]; omega))
+    (by simp [-List.getD_eq_getElem?_getD, zeroFrame])) ?_
+  refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
+    (hF j hj { zeroFrame with
+      r0 := t, T := recipCutoff t + 1, M := 16 * 2 ^ (recipCutoff t + 1), aux := j }
+      (by simp [zeroFrame, Frame.regs]; omega))
+    (by simp [-List.getD_eq_getElem?_getD, zeroFrame, hK7])) ?_
+  refine .seq (runs_store_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
+    (hF 0 (by omega) _ (by simp [zeroFrame, Frame.regs]; omega))
+    (by simp [-List.getD_eq_getElem?_getD, zeroFrame, write_write])) ?_
+  exact runs_assign_eq (hF 0 (by omega) _ (by simp [zeroFrame, Frame.regs]; omega))
+    (hF 0 (by omega) _ (by simp [zeroFrame, Frame.regs]; omega))
+    (by simp [-List.getD_eq_getElem?_getD, zeroFrame])
+
+/-- The run of `earlyFinish` from the Horner value `Q` of the early scan. -/
+private theorem earlyFinish_runs {pl ck J B t j K Q I M0 e c₁ c₂ N : ℕ} (sq : Bool)
+    {g : List ℕ}
+    (hF : ∀ i ≤ J, ∀ f' : Frame, (∀ u ∈ f'.regs, u < 2 ^ B) → Fits W G (write g pl i, f'.regs))
+    (hck : ∀ i, (write g pl i).getD ck 0 = t) (hj : j ≤ J) (hB : 2 * J + 24 ≤ B)
+    (hJB : 2 * J + 23 < 2 ^ B)
+    (hKJ : K + 1 ≤ J) (hK7 : K = t / 2 + 7) (hM0 : M0 = 16 * 2 ^ (K + 1)) (hM5 : M0 < 2 ^ B)
+    (hQ : Q < M0) (hI : I < M0) (hIe : I = Q + 6 - 6 * 2 ^ (K + 1))
+    (hIp : I ^ coeffPow sq < 2 ^ B) (he : e = j - 1 + coeffPow sq * K - 6) (heB : 2 ^ e < 2 ^ B)
+    (hc₁ : c₁ = coeffRes sq (I ^ coeffPow sq) (1 * 2 ^ e * (1 + (1 - (1 - j)))))
+    (hc₂ : c₂ = coeffRes sq (I ^ coeffPow sq) (1 * 2 ^ e)) :
+    P.Runs w W G (earlyFinish pl ck sq)
+      (write g pl (K + 1), { zeroFrame with m := Q, M := M0, aux := j }.regs) N
+      (write g pl j, { zeroFrame with
+        r0 := decodeCode c₁ c₂ j, c1 := c₁, c2 := c₂, m := 1 * 2 ^ e, e := 0, A := I, M := M0,
+        P := I ^ coeffPow sq, aux := j }.regs) := by
+  have hen : e < 2 ^ B := lt_of_lt_of_le Nat.lt_two_pow_self heB.le
+  have hc₁' : c₁ < 16 := hc₁ ▸ coeffRes_lt _ _ _
+  have hc₂' : c₂ < 16 := hc₂ ▸ coeffRes_lt _ _ _
+  have hdec := decodeCode_lt c₁ c₂ j
+  have h0 : 0 < 2 ^ (K + 1) := Nat.two_pow_pos _
+  refine .seq (runs_store_eq (hF (K + 1) (by omega) _ (by simp [zeroFrame, Frame.regs]; omega))
+    (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
+    (by simp [-List.getD_eq_getElem?_getD, write_write])) ?_
+  refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
+    (hF j hj { zeroFrame with m := Q, A := I, M := M0, aux := j }
+      (by simp [zeroFrame, Frame.regs]; omega))
+    (by simp [-List.getD_eq_getElem?_getD, zeroFrame, hIe, hM0])) ?_
+  refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
+    (hF j hj { zeroFrame with m := Q, A := I, M := M0, P := I ^ coeffPow sq, aux := j }
+      (by simp [zeroFrame, Frame.regs]; omega))
+    (by simp [-List.getD_eq_getElem?_getD, zeroFrame])) ?_
+  refine .seq (runs_load_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
+    (hF j hj { zeroFrame with
+      r0 := t, m := Q, A := I, M := M0, P := I ^ coeffPow sq, aux := j }
+      (by simp [zeroFrame, Frame.regs]; omega))
+    (by simp [-List.getD_eq_getElem?_getD, zeroFrame, hck])) ?_
+  refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
+    (hF j hj { zeroFrame with
+      r0 := t, m := Q, e := e, A := I, M := M0, P := I ^ coeffPow sq, aux := j }
+      (by simp [zeroFrame, Frame.regs]; omega))
+    (by simp [-List.getD_eq_getElem?_getD, zeroFrame, he, hK7])) ?_
+  refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
+    (hF j hj { zeroFrame with
+      r0 := t, m := 1, e := e, A := I, M := M0, P := I ^ coeffPow sq, aux := j }
+      (by simp [zeroFrame, Frame.regs]; omega))
+    (by simp [-List.getD_eq_getElem?_getD, zeroFrame])) ?_
+  refine .seq (runs_of_start_eq (dblLoop_m_runs (f := { zeroFrame with
+      r0 := t, A := I, M := M0, P := I ^ coeffPow sq, aux := j }) (v := 1) (n := e) (hF j hj)
+    (by simp [zeroFrame, Frame.regs]; omega) (by omega) hen) rfl) ?_
+  refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
+    (hF j hj { zeroFrame with
+      r0 := t, c1 := c₁, m := 1 * 2 ^ e, A := I, M := M0, P := I ^ coeffPow sq, aux := j }
+      (by simp [zeroFrame, Frame.regs]; omega))
+    (by simp [-List.getD_eq_getElem?_getD, zeroFrame, hc₁])) ?_
+  refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
+    (hF j hj { zeroFrame with
+      r0 := t, c1 := c₁, c2 := c₂, m := 1 * 2 ^ e, A := I, M := M0, P := I ^ coeffPow sq,
+      aux := j }
+      (by simp [zeroFrame, Frame.regs]; omega))
+    (by simp [-List.getD_eq_getElem?_getD, zeroFrame, hc₂])) ?_
+  refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
+    (hF j hj { zeroFrame with
+      r0 := j, c1 := c₁, c2 := c₂, m := 1 * 2 ^ e, A := I, M := M0, P := I ^ coeffPow sq,
+      aux := j }
+      (by simp [zeroFrame, Frame.regs]; omega))
+    (by simp [-List.getD_eq_getElem?_getD, zeroFrame])) ?_
+  exact runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
+    (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega)) rfl
+
 /-- **The early coefficients** `recipAlpha` and `recipBeta` of the reciprocal as digit
 procedures: with the clock `t` in the global register `ck`, the body `earlyBody` answers the
 digits of `ratStream (earlyCoeff sq x t)`. It asks the operand at the places up to
@@ -348,46 +465,9 @@ theorem earlyBody_digitProc {p pl ck d J D b B t : ℕ} (sq : Bool) {Ok : List �
     rw [this]
     exact Nat.pow_lt_pow_right (by norm_num) (by omega)
   have h0 : 0 < 2 ^ (recipCutoff t + 1) := Nat.two_pow_pos _
-  -- the setup
-  have hsetup : P.Runs w W G (earlySetup pl ck) (write g pl j, [])
-      (D * j + (b + (D + 4) * recipCutoff t + D + 64))
-      (write g pl 0, { zeroFrame with
-        T := recipCutoff t + 1, M := 16 * 2 ^ (recipCutoff t + 1), aux := j }.regs) := by
-    refine .seq (runs_assign_eq (hR j hj [] (by simp) (by simp))
-      (hF j hj zeroFrame (by simp [zeroFrame, Frame.regs])) rfl) ?_
-    refine .seq (runs_load_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]))
-      (hF j hj { zeroFrame with r0 := t } (by simp [zeroFrame, Frame.regs]; omega))
-      (by simp [-List.getD_eq_getElem?_getD, zeroFrame, hck])) ?_
-    refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
-      (hF j hj { zeroFrame with r0 := t, e := recipCutoff t + 1 }
-        (by simp [zeroFrame, Frame.regs]; omega))
-      (by simp [-List.getD_eq_getElem?_getD, zeroFrame, hK7])) ?_
-    refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
-      (hF j hj { zeroFrame with r0 := t, e := recipCutoff t + 1, M := 1 }
-        (by simp [zeroFrame, Frame.regs]; omega))
-      (by simp [-List.getD_eq_getElem?_getD, zeroFrame])) ?_
-    refine .seq (runs_of_start_eq (dblLoop_M_runs (f := { zeroFrame with r0 := t })
-      (n := recipCutoff t + 1) (hF j hj) (by simp [zeroFrame, Frame.regs]; omega) hM1
-      (by omega)) rfl) ?_
-    refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
-      (hF j hj { zeroFrame with r0 := t, M := 16 * 2 ^ (recipCutoff t + 1) }
-        (by simp [zeroFrame, Frame.regs]; omega))
-      (by simp [-List.getD_eq_getElem?_getD, zeroFrame])) ?_
-    refine .seq (runs_load_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
-      (hF j hj { zeroFrame with r0 := t, M := 16 * 2 ^ (recipCutoff t + 1), aux := j }
-        (by simp [zeroFrame, Frame.regs]; omega))
-      (by simp [-List.getD_eq_getElem?_getD, zeroFrame])) ?_
-    refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
-      (hF j hj { zeroFrame with
-        r0 := t, T := recipCutoff t + 1, M := 16 * 2 ^ (recipCutoff t + 1), aux := j }
-        (by simp [zeroFrame, Frame.regs]; omega))
-      (by simp [-List.getD_eq_getElem?_getD, zeroFrame, hK7])) ?_
-    refine .seq (runs_store_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
-      (hF 0 (by omega) _ (by simp [zeroFrame, Frame.regs]; omega))
-      (by simp [-List.getD_eq_getElem?_getD, zeroFrame, write_write])) ?_
-    exact runs_assign_eq (hF 0 (by omega) _ (by simp [zeroFrame, Frame.regs]; omega))
-      (hF 0 (by omega) _ (by simp [zeroFrame, Frame.regs]; omega))
-      (by simp [-List.getD_eq_getElem?_getD, zeroFrame])
+  have hsetup := earlySetup_runs (P := P) (w := w)
+    (N := D * j + (b + (D + 4) * recipCutoff t + D + 64))
+    hR hF hck hB hJB hM1 hM5 hj ht
   -- the scan
   obtain ⟨K, hK⟩ : ∃ K, K = recipCutoff t := ⟨_, rfl⟩
   rw [← hK] at hsetup hM1 hM5 h0 hK7 ⊢
@@ -451,67 +531,11 @@ theorem earlyBody_digitProc {p pl ck d J D b B t : ℕ} (sq : Bool) {Ok : List �
   have hpK : coeffPow sq * K ≤ 2 * K := Nat.mul_le_mul_right _ hp1.2
   have hpK' : K ≤ coeffPow sq * K := Nat.le_mul_of_pos_left _ hp1.1
   have heB : 2 ^ e < 2 ^ B := Nat.pow_lt_pow_right (by norm_num) (by omega)
-  have hen : e < 2 ^ B := lt_of_lt_of_le Nat.lt_two_pow_self heB.le
   obtain ⟨c₁, hc₁⟩ : ∃ c, c = coeffRes sq (I ^ coeffPow sq)
       (1 * 2 ^ e * (1 + (1 - (1 - j)))) := ⟨_, rfl⟩
   obtain ⟨c₂, hc₂⟩ : ∃ c, c = coeffRes sq (I ^ coeffPow sq) (1 * 2 ^ e) := ⟨_, rfl⟩
-  have hc₁' : c₁ < 16 := hc₁ ▸ coeffRes_lt _ _ _
-  have hc₂' : c₂ < 16 := hc₂ ▸ coeffRes_lt _ _ _
-  have hdec := decodeCode_lt c₁ c₂ j
-  have hfin : P.Runs w W G (earlyFinish pl ck sq)
-      (write g pl (K + 1), { zeroFrame with m := Q, M := M0, aux := j }.regs)
-      (D * j + (b + (D + 4) * K + D + 64))
-      (write g pl j, { zeroFrame with
-        r0 := decodeCode c₁ c₂ j, c1 := c₁, c2 := c₂, m := 1 * 2 ^ e, e := 0, A := I, M := M0,
-        P := I ^ coeffPow sq, aux := j }.regs) := by
-    refine .seq (runs_store_eq (hF (K + 1) (by omega) _ (by simp [zeroFrame, Frame.regs]; omega))
-      (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
-      (by simp [-List.getD_eq_getElem?_getD, write_write])) ?_
-    refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
-      (hF j hj { zeroFrame with m := Q, A := I, M := M0, aux := j }
-        (by simp [zeroFrame, Frame.regs]; omega))
-      (by simp [-List.getD_eq_getElem?_getD, zeroFrame, hIe, hM0])) ?_
-    refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
-      (hF j hj { zeroFrame with m := Q, A := I, M := M0, P := I ^ coeffPow sq, aux := j }
-        (by simp [zeroFrame, Frame.regs]; omega))
-      (by simp [-List.getD_eq_getElem?_getD, zeroFrame])) ?_
-    refine .seq (runs_load_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
-      (hF j hj { zeroFrame with
-        r0 := t, m := Q, A := I, M := M0, P := I ^ coeffPow sq, aux := j }
-        (by simp [zeroFrame, Frame.regs]; omega))
-      (by simp [-List.getD_eq_getElem?_getD, zeroFrame, hck])) ?_
-    refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
-      (hF j hj { zeroFrame with
-        r0 := t, m := Q, e := e, A := I, M := M0, P := I ^ coeffPow sq, aux := j }
-        (by simp [zeroFrame, Frame.regs]; omega))
-      (by simp [-List.getD_eq_getElem?_getD, zeroFrame, he, hK7])) ?_
-    refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
-      (hF j hj { zeroFrame with
-        r0 := t, m := 1, e := e, A := I, M := M0, P := I ^ coeffPow sq, aux := j }
-        (by simp [zeroFrame, Frame.regs]; omega))
-      (by simp [-List.getD_eq_getElem?_getD, zeroFrame])) ?_
-    refine .seq (runs_of_start_eq (dblLoop_m_runs (f := { zeroFrame with
-        r0 := t, A := I, M := M0, P := I ^ coeffPow sq, aux := j }) (v := 1) (n := e) (hF j hj)
-      (by simp [zeroFrame, Frame.regs]; omega) (by omega) hen) rfl) ?_
-    refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
-      (hF j hj { zeroFrame with
-        r0 := t, c1 := c₁, m := 1 * 2 ^ e, A := I, M := M0, P := I ^ coeffPow sq, aux := j }
-        (by simp [zeroFrame, Frame.regs]; omega))
-      (by simp [-List.getD_eq_getElem?_getD, zeroFrame, hc₁])) ?_
-    refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
-      (hF j hj { zeroFrame with
-        r0 := t, c1 := c₁, c2 := c₂, m := 1 * 2 ^ e, A := I, M := M0, P := I ^ coeffPow sq,
-        aux := j }
-        (by simp [zeroFrame, Frame.regs]; omega))
-      (by simp [-List.getD_eq_getElem?_getD, zeroFrame, hc₂])) ?_
-    refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
-      (hF j hj { zeroFrame with
-        r0 := j, c1 := c₁, c2 := c₂, m := 1 * 2 ^ e, A := I, M := M0, P := I ^ coeffPow sq,
-        aux := j }
-        (by simp [zeroFrame, Frame.regs]; omega))
-      (by simp [-List.getD_eq_getElem?_getD, zeroFrame])) ?_
-    exact runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
-      (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega)) rfl
+  have hfin := earlyFinish_runs (P := P) (w := w) (N := D * j + (b + (D + 4) * K + D + 64)) sq
+    hF hck hj hB hJB (by omega) hK7 hM0 hM5 (by omega) (by omega) hIe hIp he heB hc₁ hc₂
   refine ⟨_, .seq (runs_of_end_eq hsetup rfl) (.seq (runs_of_end_eq hscan rfl) hfin), rfl, ?_⟩
   simp only [Frame.getD_regs_0]
   have hxs := hx g hg
@@ -534,6 +558,5 @@ theorem earlyBody_digitProc {p pl ck d J D b B t : ℕ} (sq : Bool) {Ok : List �
         show j + coeffPow sq * K - 6 = (j - 1 + coeffPow sq * K - 6) + 1 by omega, pow_succ]
       ring
   · rw [hc₂, he, one_mul]
-
 
 end Turing.CounterProgram.WithCalls.Digits
