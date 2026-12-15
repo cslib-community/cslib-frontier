@@ -893,7 +893,7 @@ private abbrev encAOSWalkStepIn (F : PrimeOrderGroupFamily) :
     (encProd (encList encBits) (encProd encBits (encList encBits)))))
     (encProd encUnary encBits)
 
-@[fun_prop] theorem isOraclePPTOn_aosWalkStep :
+@[fun_prop] private theorem isOraclePPTOn_aosWalkStep :
     IsOraclePPTOn
       (encProd (encProd F.encDesc (encProd encUnary
         (encProd (encList encBits) (encProd encBits (encList encBits)))))
@@ -1001,7 +1001,7 @@ noncomputable def aosRingSign (n : ℕ) (d : F.Desc) (w : ℕ) (ring : List (Lis
     return encAOSRingSigWord ⟨c0, resps⟩
 
 /-- Finish packaging a word-level AOS signature. -/
-def aosFinishSig (d : F.Desc) (π : ℕ) (sk : List Bool) (r : ℕ)
+private def aosFinishSig (d : F.Desc) (π : ℕ) (sk : List Bool) (r : ℕ)
     (resps0 : List (List Bool)) (c0 cPi : List Bool) : List Bool :=
   let sPi := F.schnorrRespondBits (d, sk, (r % F.order d).bits, cPi)
   encAOSRingSigWord ⟨c0, resps0.zipIdx.map fun (s, i) => if i == π then sPi else s⟩

@@ -672,7 +672,8 @@ theorem cdsForkCoord_find {d : F.Desc} {m width : ℕ} [NeZero m]
   have hlt2 : ofBits (List.ofFn h2) < F.order d :=
     lt_of_lt_of_le (by simpa [List.length_ofFn] using ofBits_lt_two_pow (List.ofFn h2)) hwOrd
   have hneOfBits : ofBits (List.ofFn h1) ≠ ofBits (List.ofFn h2) := fun heq => hne (by
-    have := congrArg (toBitString width) heq; simpa [toBitString_ofBits] using this)
+    exact (Cslib.BitString.equivFin width).injective
+      (Fin.ext (by simpa only [ofBits_ofFn] using heq)))
   have hneSum : ch1 ≠ ch2 := fun heq => hneOfBits (by
     have h1eq := hsum1
     rw [heq, hsum2, Nat.mod_eq_of_lt hlt1, Nat.mod_eq_of_lt hlt2] at h1eq
@@ -777,77 +778,42 @@ end CDSExtract
 
 section SharedHelpers
 
-/-- Commutation between `List.lookup` and mapping the second projection. -/
-theorem list_lookup_map_snd {α β γ : Type} [BEq α] (f : β → γ) (k : α) (l : List (α × β)) :
-    (l.map fun p => (p.1, f p.2)).lookup k = (l.lookup k).map f := by
-  induction l with
-  | nil => rfl
-  | cons hd tl ih =>
-    simp only [List.map_cons, List.lookup]
-    split
-    · rfl
-    · exact ih
-
-
-/-- Statistical distance preservation when mapping states across `ProbOracleComp.runWith`. -/
-theorem closeTo_runWith_map_state {σ₁ σ₂ α : Type}
-    (step₁ : Bool × List Bool → σ₁ → PMF (List Bool × σ₁))
-    (step₂ : Bool × List Bool → σ₂ → PMF (List Bool × σ₂))
-    (f : σ₁ → σ₂) (ε : ℝ≥0)
-    (hstep : ∀ q s, CloseTo ((step₁ q s).map fun (r, s') => (r, f s')) (step₂ q (f s)) ε)
-    {Q : ℕ} (prog : FunctionOracleComp Bool α)
-    (hQ : ProbOracleComp.IsQueryBounded prog Q) (s : σ₁) :
-    CloseTo
-      ((ProbOracleComp.runWith step₁ prog s).map fun (a, s') => (a, f s'))
-      (ProbOracleComp.runWith step₂ prog (f s))
-      ((Q : ℝ≥0) * ε) := by
-  induction hQ generalizing s with
-  | pure a n =>
-    simp only [ProbOracleComp.runWith_pure, PMF.pure_map]
-    exact fun _ => le_add_of_nonneg_right bot_le
-  | liftBind q cont m hcont ih =>
-    cases q with
-    | inl c =>
-      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind, PMF.map_bind]
-      have hcoin : ((ProbOracleComp.runWith step₁ (OracleComp.query (Sum.inl c)) s).map
-            fun (r, s') => (r, f s')) =
-          ProbOracleComp.runWith step₂ (OracleComp.query (Sum.inl c)) (f s) := by
-        simp [ProbOracleComp.runWith_eq_run_interpret, sumHandler, PMF.map_bind, PMF.pure_map]
-      rw [← hcoin, PMF.bind_map]
-      simpa only [Sum.elim_inl, add_zero] using CloseTo.bind_right _ fun p _ => ih p.1 p.2
-    | inr req =>
-      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind, PMF.map_bind]
-      have hq1 : ProbOracleComp.runWith step₁ (OracleComp.query (Sum.inr req)) s = step₁ req s := by
-        simp only [ProbOracleComp.runWith_eq_run_interpret, OracleComp.interpret_query, sumHandler,
-          StateT.run]
-      have hq2 : ProbOracleComp.runWith step₂ (OracleComp.query (Sum.inr req)) (f s) =
-          step₂ req (f s) := by
-        simp only [ProbOracleComp.runWith_eq_run_interpret, OracleComp.interpret_query, sumHandler,
-          StateT.run]
-      rw [hq1, hq2]
-      have h1 : CloseTo
-          ((step₁ req s).bind fun p =>
-            (ProbOracleComp.runWith step₁ (cont p.1) p.2).map fun (a, s') => (a, f s'))
-          ((step₁ req s).bind fun p =>
-            ProbOracleComp.runWith step₂ (cont p.1) (f p.2))
-          ((m : ℝ≥0) * ε) :=
-        CloseTo.bind_right _ fun p _ => ih p.1 p.2
-      have h2 : CloseTo
-          ((step₁ req s).bind fun p =>
-            ProbOracleComp.runWith step₂ (cont p.1) (f p.2))
-          ((step₂ req (f s)).bind fun p =>
-            ProbOracleComp.runWith step₂ (cont p.1) p.2)
-          ε := by
-        have hm' : ((step₁ req s).bind fun p =>
-              ProbOracleComp.runWith step₂ (cont p.1) (f p.2)) =
-            ((step₁ req s).map fun (r, s') => (r, f s')).bind
-              (fun p => ProbOracleComp.runWith step₂ (cont p.1) p.2) := by
-          rw [PMF.bind_map]; rfl
-        rw [hm']
-        exact CloseTo.bind_left (hstep req s) _
-      simpa [Sum.elim_inr, Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm] using
-        h1.trans h2
-
+/-- Combined invariant, RO key order, and query-length certificate for `savedWordReplay` run under
+`ringForkOracleStep` with fixed oracle answers. -/
+theorem savedWordReplay_runWithAnswers_inv_props (F : PrimeOrderGroupFamily) {k : ℕ}
+    {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
+    (c e keyC keyD : ℕ) (w : ℕ → ℕ) (isAOS : Bool) (n : ℕ) (d : F.Desc)
+    (ringW : List (List Bool)) (items : List RingSimRaw) (coins : List Bool)
+    (ans : Fin (savedCoinBudget c e keyC keyD n) → BitString (w n))
+    {out : List Bool × List Bool} {st : RingForkState} {qs : List (List Bool)}
+    (hrw : OracleComp.runWithAnswers (fun _ : Fin (w n) => false)
+      ((OracleComp.interpret (ringForkOracleStep F d ringW (w n) isAOS items)
+        (ROMSignature.savedWordReplay machine
+          (fun op word => OracleComp.query (spec := ROMSignature.RawWordSpec) (op, word))
+          c e keyC keyD (n, encProd F.encDesc (encList encBits) (d, ringW), coins))).run
+        ringForkInitState) (List.ofFn ans) = ((out, st), qs)) :
+    RingForkInv ringW (List.ofFn ans) (fun _ => false) st ∧
+      st.roKeys.reverse = qs ∧
+      qs.length ≤ savedCoinBudget c e keyC keyD n := by
+  let raw := ROMSignature.savedWordReplay machine
+    (fun op word => OracleComp.query (spec := ROMSignature.RawWordSpec) (op, word))
+    c e keyC keyD (n, encProd F.encDesc (encList encBits) (d, ringW), coins)
+  have hraw := ROMSignature.isQueryBounded_savedWordReplay machine
+    (fun op word => OracleComp.query (spec := ROMSignature.RawWordSpec) (op, word))
+    (fun op word => OracleComp.IsCostBounded.query (op, word))
+    c e keyC keyD n (encProd F.encDesc (encList encBits) (d, ringW)) coins
+  have hinv := runWithAnswers_ringForkOracleStep_inv F isAOS d ringW items (List.ofFn ans)
+    (fun _ => false) hraw ringForkInitState
+    (ringForkInv_init ringW (List.ofFn ans) (fun _ => false))
+  have hro := roKeys_reverse_eq_queries F d ringW (w n) isAOS items (List.ofFn ans)
+    (fun _ => false) raw ringForkInitState
+  have hlen := (isQueryBounded_ringForkOracleStep F d ringW (w n) isAOS items hraw
+    ringForkInitState).length_runWithAnswers_le (fun _ => false) (List.ofFn ans)
+  dsimp only [raw] at hro
+  rw [show (List.ofFn ans).drop ringForkInitState.count = List.ofFn ans from rfl] at hinv hro
+  rw [hrw] at hinv hro hlen
+  simp only [ringForkInitState, List.reverse_nil, List.nil_append] at hro
+  exact ⟨hinv, hro, hlen⟩
 
 end SharedHelpers
 

@@ -10,30 +10,27 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.AOSRingSig.ForkingRunner
 import CslibFrontier.Foundations.Control.Monad.StateT
-public import CslibFrontier.Computability.Probabilistic.BoundedUniform
+import CslibFrontier.Computability.Probabilistic.BoundedUniform
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
 
 /-!
 # Two-Pass Word-Level Forking Adversary and Pre-Fork Bridge Lemmas
 
-This module defines the uniform two-pass discrete-log forking adversary (`ringForkAdversary`,
-`ringForkProgram`) and the pre-forking online equivalence lemmas consumed by
-`AOSRingSig.Forking`.
+This module defines the uniform two-pass discrete-log forking adversary (`ringForkAdversary`),
+two-pass key runner (`ringForkFromKey`), and pre-forking online equivalence lemmas consumed
+privately by `AOSRingSig.Forking`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.AOSRingSig.sampleRingSimRaw`,
-  `Cslib.Crypto.Protocols.AOSRingSig.embedDLWord`,
-  `Cslib.Crypto.Protocols.AOSRingSig.ringForkKeySetup`,
-  `Cslib.Crypto.Protocols.AOSRingSig.ringForkBanksSample`: setup and randomness samplers.
-* `Cslib.Crypto.Protocols.AOSRingSig.ringForkPass1`,
-  `Cslib.Crypto.Protocols.AOSRingSig.ringForkAdversary`,
-  `Cslib.Crypto.Protocols.AOSRingSig.ringForkProgram`: two-pass forking reduction wrapper.
+* `Cslib.Crypto.Protocols.AOSRingSig.ringForkAdversary`,
+  `Cslib.Crypto.Protocols.AOSRingSig.ringForkFromKey`: two-pass discrete-log forking reduction
+  and key-parameterized two-pass runner.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.AOSRingSig
 
@@ -56,14 +53,6 @@ variable (F : PrimeOrderGroupFamily)
 /-- Canonical encoding of a prime-order group descriptor paired with an encoded public-key ring. -/
 abbrev encGroupRing : F.Desc × List (List Bool) ↪ List Bool :=
   encProd F.encDesc (encList encBits)
-
-/-- Sample pre-generated randomness (`hs`, `cs`, `ss`) for one simulated ring signing query. -/
-noncomputable def sampleRingSimRaw (n : ℕ) (d : F.Desc) (m width : ℕ) :
-    ProbComp RingSimRaw := do
-  let hs ← OracleComp.replicate m (BitString.sampleList width)
-  let cs ← OracleComp.replicate m (F.sampleExp n d)
-  let ss ← OracleComp.replicate m (F.sampleExp n d)
-  return ⟨hs, cs, ss⟩
 
 private lemma isPPTOn_sampleRingSimRaw :
     IsPPTOn (encProd encUnary (encProd F.encDesc (encProd encUnary encUnary))) encRingSimRaw
@@ -91,9 +80,7 @@ private lemma isPPTOn_sampleRingSimRaw :
   unfold sampleRingSimRaw
   exact (IsPPTOn.bind_pair hhs (IsPPTOn.bind_pair hcs hmap)).congr fun _ => rfl
 
-/-- Word-level embedding of discrete-log challenge `yWord` at index `jStar` inside a ring of size
-`m`. -/
-def embedDLWord (d : F.Desc) (m : ℕ) (yWord : List Bool) (jStar : ℕ)
+private def embedDLWord (d : F.Desc) (m : ℕ) (yWord : List Bool) (jStar : ℕ)
     (skWords : List ℕ) : List (List Bool) :=
   (List.range m).map fun i =>
     if i == jStar then yWord
@@ -163,9 +150,7 @@ private lemma embedDLWord_eq_embedDL (d : F.Desc) {m : ℕ} (y : F.Carrier d) (j
     simp only [hij, beq_iff_eq, ↓reduceIte, hget]
     rw [ite_eq_right_iff.mpr (fun h => absurd h hne), F.smul_encode, ZMod.natCast_zmod_val]
 
-/-- Key setup for the shared discrete-log forking reduction, embedding challenge `yWord` at a
-uniformly sampled ring position. -/
-noncomputable def ringForkKeySetup (n m : ℕ) (d : F.Desc) (yWord : List Bool) :
+private noncomputable def ringForkKeySetup (n m : ℕ) (d : F.Desc) (yWord : List Bool) :
     ProbComp (List (List Bool)) := do
   let jOpt ← ProbComp.sampleUniformInterval m (n + 1)
   let skWords ← OracleComp.replicate m (F.sampleExp n d)
@@ -201,9 +186,7 @@ private lemma isPPTOn_ringForkKeySetup {ringSize : ℕ → ℕ}
   unfold ringForkKeySetup
   exact IsPPTOn.congr (IsPPTOn.bind_pair hj (IsPPTOn.map_pair hsk hemb)) fun _ => rfl
 
-/-- Sample simulation randomness, saved adversary coins, and fresh RO answer bank for the shared
-forking reduction. -/
-noncomputable def ringForkBanksSample (c e keyC keyD : ℕ) (w ringSize : ℕ → ℕ)
+private noncomputable def ringForkBanksSample (c e keyC keyD : ℕ) (w ringSize : ℕ → ℕ)
     (isAOS : Bool) (n : ℕ) (d : F.Desc) (ringW : List (List Bool)) :
     ProbComp RingForkCallerData := do
   let m := ringSize n
@@ -267,20 +250,6 @@ private lemma isPPTOn_ringForkBanksSample (c e keyC keyD : ℕ) {w ringSize : �
   exact IsPPTOn.congr (IsPPTOn.bind_pair hit
     (IsPPTOn.bind_pair hcoins (IsPPTOn.map_pair hans1 hfin))) fun _ => rfl
 
-/-- Sample auxiliary random coordinates `(k, t)` via exact dyadic sampling when `isAOS` is
-true, or `(0, 0)` deterministically otherwise. -/
-noncomputable def ringForkAuxSample (m Q : ℕ) (isAOS : Bool) : ProbComp (ℕ × ℕ) :=
-  if isAOS then do
-    let k ← ProbComp.sampleDyadicIndex (m - 1)
-    let t ← ProbComp.sampleDyadicIndex (max Q 1 - 1)
-    return (k, t)
-  else
-    return (0, 0)
-
-/-- Online coordinate-guess normalization factor (`4 * m * max Q 1` for AOS, `1` for CDS). -/
-def ringForkAuxFactor (isAOS : Bool) (m Q : ℕ) : ℕ :=
-  if isAOS then 4 * m * max Q 1 else 1
-
 private lemma isPPTOn_ringForkAuxSample (isAOS : Bool) :
     IsPPTOn (encProd encUnary encUnary) (encProd encUnary encUnary)
       (fun p : ℕ × ℕ => ringForkAuxSample p.1 p.2 isAOS) := by
@@ -310,52 +279,7 @@ private lemma isPPTOn_ringForkAuxSample (isAOS : Bool) :
     unfold ringForkAuxSample
     exact IsPPTOn.congr (IsPPTOn.bind_pair hk (IsPPTOn.map_pair ht hpair)) fun _ => rfl
 
-lemma ringForkAuxSample_true_apply_ge {m Q : ℕ} (hm : 0 < m) (k : Fin m)
-    (t : Fin (max Q 1)) :
-    (4 * m * max Q 1 : ENNReal)⁻¹ ≤
-      (ProbComp.eval (ringForkAuxSample m Q true)) (k.val, t.val) := by
-  have hkLt : k.val < dyadicSize (m - 1) :=
-    Nat.lt_of_le_of_lt (Nat.le_sub_one_of_lt k.isLt) (lt_dyadicSize _)
-  have htLt : t.val < dyadicSize (max Q 1 - 1) :=
-    Nat.lt_of_le_of_lt (Nat.le_sub_one_of_lt t.isLt) (lt_dyadicSize _)
-  have hdm : dyadicSize (m - 1) ≤ 2 * m := by
-    simpa [Nat.sub_add_cancel hm] using dyadicSize_le (m - 1)
-  have hdq : dyadicSize (max Q 1 - 1) ≤ 2 * max Q 1 := by
-    have hqPos : 0 < max Q 1 := lt_of_lt_of_le Nat.zero_lt_one (le_max_right Q 1)
-    simpa [Nat.sub_add_cancel hqPos] using dyadicSize_le (max Q 1 - 1)
-  have hev : ∀ b (x : ℕ) (hx : x < dyadicSize b),
-      (ProbComp.eval (ProbComp.sampleDyadicIndex b)) x = (dyadicSize b : ENNReal)⁻¹ :=
-    fun b x hx => by
-      rw [ProbComp.eval_sampleDyadicIndex]
-      simpa [PMF.uniformOfFintype_apply] using
-        PMF.map_apply_of_injective (p := PMF.uniformOfFintype (Fin (dyadicSize b)))
-          Fin.val_injective ⟨x, hx⟩
-  have hmInv : (2 * m : ENNReal)⁻¹ ≤
-      (ProbComp.eval (ProbComp.sampleDyadicIndex (m - 1))) k.val := by
-    rw [hev (m - 1) k.val hkLt]
-    exact ENNReal.inv_le_inv.mpr (by exact_mod_cast hdm)
-  have hqInv : (2 * max Q 1 : ENNReal)⁻¹ ≤
-      (ProbComp.eval (ProbComp.sampleDyadicIndex (max Q 1 - 1))) t.val := by
-    rw [hev (max Q 1 - 1) t.val htLt]
-    exact ENNReal.inv_le_inv.mpr (by exact_mod_cast hdq)
-  have hprod : (4 * m * max Q 1 : ENNReal)⁻¹ =
-      (2 * m : ENNReal)⁻¹ * (2 * max Q 1 : ENNReal)⁻¹ := by
-    rw [← ENNReal.mul_inv (a := (2 * m : ENNReal)) (b := (2 * max Q 1 : ENNReal))
-      (Or.inr (ENNReal.mul_ne_top (by norm_num) (ENNReal.natCast_ne_top _)))
-      (Or.inl (ENNReal.mul_ne_top (by norm_num) (ENNReal.natCast_ne_top _)))]
-    congr 1; ring
-  rw [hprod]
-  simp only [ringForkAuxSample, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure]
-  rw [PMF.bind_apply]
-  refine le_trans ?_ (le_tsum _ k.val)
-  rw [PMF.bind_apply]
-  refine le_trans ?_ (mul_le_mul_of_nonneg_left (le_tsum _ t.val) bot_le)
-  simp only [PMF.pure_apply, ↓reduceIte, mul_one]
-  exact mul_le_mul' hmInv hqInv
-
-/-- First pass of the shared ring-signature forking reduction, returning caller data, auxiliary
-sampled coordinates, and pass-1 transcript. -/
-noncomputable def ringForkPass1 {k : ℕ} {Control : Type}
+private noncomputable def ringForkPass1 {k : ℕ} {Control : Type}
     (machine : Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (w ringSize : ℕ → ℕ) (isAOS : Bool) (n : ℕ) (input : F.Desc × List Bool) :
     ProbComp ((RingForkCallerData × (ℕ × ℕ)) × ((List Bool × List Bool) × RingForkState)) := do
@@ -557,70 +481,6 @@ open PrimeOrderGroupFamily Turing.MultiTapeTM Cslib.Probability Cslib.Crypto.Pro
 
 variable (F : PrimeOrderGroupFamily)
 
-/-- Single-step RO/signing oracle kernel over an explicit bitstring RO cache for forking coin
-factorization. -/
-noncomputable def ringForkStepSampleExp (isAOS : Bool) (d : F.Desc)
-    (n width : ℕ) (ringW : List (List Bool)) (q : Bool × List Bool) :
-    StateT (List (List Bool × List Bool) × List (List Bool)) PMF
-      (ROMSignature.RawWordSpec q) :=
-  fun st =>
-  if q.1 then
-    match st.1.lookup q.2 with
-    | some ans => PMF.pure (ans, st)
-    | none => (PMF.uniformOfFintype (BitString width)).map fun wAns =>
-        let ans := List.ofFn wAns
-        (ans, ((q.2, ans) :: st.1, st.2))
-  else
-    let sq := decoderRingSignQuery.decode q.2
-    if (encRingSignQuery sq == q.2) && (sq.signer < ringW.length) then
-      (ProbComp.eval (sampleRingSimRaw F n d ringW.length width)).map fun raw =>
-        let res := if isAOS then aosSimBuild F d ringW width sq.signer sq.msg raw
-          else cdsSimBuild F d ringW width sq.signer sq.msg raw
-        (res.2, (res.1 ++ st.1, sq.msg :: st.2))
-    else
-      PMF.pure ([], st)
-
-lemma isQueryBounded_ringForkOracleStep {α : Type} (d : F.Desc)
-    (ringW : List (List Bool)) (width : ℕ) (isAOS : Bool) (items : List RingSimRaw)
-    {prog : OracleComp ROMSignature.RawWordSpec α} {k : ℕ} (hk : prog.IsQueryBounded k)
-    (st : RingForkState) :
-    ((OracleComp.interpret (ringForkOracleStep F d ringW width isAOS items) prog).run
-      st).IsQueryBounded k := by
-  induction hk generalizing st with
-  | pure a n => exact OracleComp.IsCostBounded.pure _ n
-  | liftBind q cont n _ ih =>
-    rcases q with ⟨op, word⟩
-    rw [OracleComp.run_interpret_bind, OracleComp.run_interpret_query]
-    cases op with
-    | true =>
-      dsimp only [ringForkOracleStep, StateT.run]
-      simp only [↓reduceIte]
-      cases st.table.lookup word with
-      | some ans =>
-        simp only [pure_bind]
-        exact (ih ans st).mono (Nat.le_succ n)
-      | none =>
-        simp only [bind_assoc, pure_bind]
-        have hbd := (OracleComp.IsCostBounded.query (cost := fun _ => 1) word).bind (m := n)
-          fun wAns => ih (List.ofFn wAns)
-            { st with
-              table := (word, List.ofFn wAns) :: st.table
-              roKeys := word :: st.roKeys
-              count := st.count + 1 }
-        exact hbd.mono (by omega)
-    | false =>
-      dsimp only [ringForkOracleStep, StateT.run]
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      by_cases hact : ((encRingSignQuery (decoderRingSignQuery.decode word) == word) &&
-          ((decoderRingSignQuery.decode word).signer < ringW.length)) = true
-      · simp only [hact, ↓reduceIte, pure_bind]
-        exact (ih _ _).mono (Nat.le_succ n)
-      · have hactF : ((encRingSignQuery (decoderRingSignQuery.decode word) == word) &&
-            ((decoderRingSignQuery.decode word).signer < ringW.length)) = false :=
-          Bool.eq_false_iff.mpr hact
-        simp only [hactF, Bool.false_eq_true, ↓reduceIte, pure_bind]
-        exact (ih [] st).mono (Nat.le_succ n)
-
 private lemma ringFork_banks_equiv_online_sign {α : Type} (isAOS : Bool) (d : F.Desc)
     (n width Q : ℕ) (ringW : List (List Bool)) (word : List Bool)
     (cont : List Bool → OracleComp ROMSignature.RawWordSpec α) (k : ℕ)
@@ -659,7 +519,7 @@ private lemma ringFork_banks_equiv_online_sign {α : Type} (isAOS : Bool) (d : F
     simp only [hact, ↓reduceIte, interp_norm, Cslib.StateT.pure_apply, PMF.monad_pure_eq_pure,
       PMF.monad_bind_eq_bind, PMF.pure_bind]
     rw [hsub, OracleComp.replicate_succ, ProbComp.eval_bind]
-    simp only [ProbComp.eval_map, PMF.map_bind, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    simp only [ProbComp.eval_map, pmf_norm, Function.comp_def]
     refine congrArg (PMF.bind _) (funext fun raw => ?_)
     have hget : ∀ tail, (prefixItems ++ raw :: tail).getD st.used default = raw := fun tail => by
       simp [List.getD, hpref]
@@ -719,12 +579,8 @@ private lemma ringFork_banks_equiv_online {α : Type} (isAOS : Bool) (d : F.Desc
         exact ih ans prefixItems st hpref (by omega) cnt
       | none =>
         simp only [interp_norm, Cslib.StateT.bind_apply, Cslib.StateT.pure_apply,
-          OracleComp.countingUniform,
-          PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, PMF.bind_map,
-          PMF.bind_bind, Function.comp_def]
-        rw [PMF.bind_comm]
-        simp only [PMF.pure_bind]
-        refine congrArg (PMF.bind _) (funext fun wAns => ?_)
+          OracleComp.countingUniform, pmf_norm, Function.comp_def]
+        pmf_swap with wAns
         let st' : RingForkState :=
           { st with
             table := (word, List.ofFn wAns) :: st.table
@@ -732,25 +588,6 @@ private lemma ringFork_banks_equiv_online {α : Type} (isAOS : Bool) (d : F.Desc
             count := st.count + 1 }
         rw [← PMF.map_bind]
         exact ih (List.ofFn wAns) prefixItems st' hpref (by dsimp only [st']; omega) (cnt + 1)
-
-/-- Forking-lemma wrapper running the PTM forger via `savedWordReplay` over raw `BitString (w n)`
-RO answers and returning `(idxFn (...), forgerOut, st)`. -/
-noncomputable def ringForkProgram {k : ℕ} {Control : Type}
-    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
-    (w : ℕ → ℕ) (isAOS : Bool)
-    (idxFn : F.Desc × List (List Bool) × ℕ × (ℕ × ℕ) ×
-      ((List Bool × List Bool) × RingForkState) → Option ℕ)
-    (n : ℕ) (s : F.Desc × List (List Bool) × List RingSimRaw × List Bool × (ℕ × ℕ)) :
-    OracleComp (fun _ : List Bool => BitString (w n))
-      (Option ℕ × ((List Bool × List Bool) × RingForkState)) := do
-  let (d, ringW, items, coins, aux) := s
-  let inputWord := encProd F.encDesc (encList encBits) (d, ringW)
-  let raw := ROMSignature.savedWordReplay machine
-    (fun op word => OracleComp.query (spec := ROMSignature.RawWordSpec) (op, word))
-    c e keyC keyD (n, inputWord, coins)
-  let out ← (OracleComp.interpret
-    (ringForkOracleStep F d ringW (w n) isAOS items) raw).run ringForkInitState
-  return (idxFn (d, ringW, w n, aux, out), out)
 
 /-- Query-count bound on `ringForkProgram` executions. -/
 theorem isQueryBounded_ringForkProgram {k : ℕ} {Control : Type}
@@ -770,7 +607,7 @@ theorem isQueryBounded_ringForkProgram {k : ℕ} {Control : Type}
     ringForkInitState
   exact (hinterp.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
-/-- Characterization of `ProbOracleComp.runWith` on `ringForkProgram`. -/
+/-- Characterization of `OracleComp.runWithAnswers` on `ringForkProgram`. -/
 theorem runWithAnswers_ringForkProgram_eq {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (w : ℕ → ℕ) (isAOS : Bool)
@@ -933,7 +770,8 @@ private lemma ringFork_banks_equiv_online_finish_inner {k : ℕ} {Control : Type
   exact mul_le_mul_of_nonneg_left
     (by dsimp only [Q, raw, defaultAns]; exact hfin ans) bot_le
 
-/-- Distribution equality between banked and online signing replays. -/
+/-- Upper bound relating banked `ringForkProgram` finish probability against online
+`OracleComp.runWithAnswers` finish probability. -/
 theorem ringFork_banks_equiv_online_finish {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (w : ℕ → ℕ) (isAOS : Bool)
@@ -992,7 +830,7 @@ theorem ringFork_banks_equiv_online_finish {k : ℕ} {Control : Type}
           (fun op word => OracleComp.IsCostBounded.query (op, word)) c e keyC keyD n
           (encProd F.encDesc (encList encBits) (d, ringW)) coins)
         [] ringForkInitState rfl (by simp [ringForkInitState]) 0).symm
-  simp only [heq ([]), List.nil_append, PMF.bind_const, PMF.bind_map, PMF.bind_bind]
+  simp only [heq ([]), List.nil_append, PMF.bind_const, pmf_norm]
   rw [PMF.bind_comm]
   have htsum : (2 ^ w n : ENNReal)⁻¹ = ∑' items : List RingSimRaw,
       (ProbComp.eval (OracleComp.replicate Q (sampleRingSimRaw F n d ringW.length (w n)))) items *
@@ -1071,7 +909,8 @@ private lemma ringForkKeySetup_embedDL_closeTo (n m : ℕ) (d : F.Desc) (y : F.C
   simp only [List.map_ofFn, Function.comp_def]
   exact embedDLWord_eq_embedDL F d y jStar skRest
 
-/-- Single-pass key-parameterized forking runner. -/
+/-- Two-pass key-parameterized forking runner executing `ringForkRun` twice with spliced RO
+answers at `j1` before calling `extractFn`. -/
 noncomputable def ringForkFromKey {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (w ringSize : ℕ → ℕ) (isAOS : Bool)
@@ -1108,7 +947,7 @@ private lemma eval_ringForkAdversary_eq_keySetup {k : ℕ} {Control : Type}
   simp only [ringForkAdversary, ringForkPass1, ringForkFromKey, ringForkBanksSample,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, bind_assoc]
 
-/-- Evaluation equation connecting `ringForkAdversary` with `ringForkFromKey`. -/
+/-- Explicit two-pass `PMF.bind` expansion of `ProbComp.eval` on `ringForkFromKey`. -/
 theorem eval_ringForkFromKey_eq {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (w ringSize : ℕ → ℕ) (isAOS : Bool)
@@ -1145,7 +984,7 @@ theorem eval_ringForkFromKey_eq {k : ℕ} {Control : Type}
     congrArg (PMF.bind _) (funext fun items => congrArg (PMF.bind _) (funext fun coins => ?_)))
   simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, List.map_ofFn]
   refine congrArg (PMF.bind _) (funext fun h1 => ?_)
-  rw [PMF.bind_comm]
+  pmf_swap
 
 private lemma ringFork_idealDL_step1 {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
@@ -1260,7 +1099,7 @@ private lemma ringFork_idealDL_step2 {k : ℕ} {Control : Type}
     rw [← mul_assoc, mul_comm (1 / 2 : ENNReal), mul_assoc]
     exact mul_le_mul_of_nonneg_left
       (le_trans (mul_le_mul_of_nonneg_right hhalf bot_le)
-        (le_bind_sampleUniformInterval (fun idx =>
+        (ProbComp.le_bind_sampleUniformInterval (fun idx =>
           (ProbComp.eval (OracleComp.replicate m (F.sampleExp n d))).bind fun skWords =>
             (ProbComp.eval (ringForkFromKey F machine c e keyC keyD w ringSize isAOS idxFn
               extractFn n d (embedDLWord F d m (F.encode d (α • F.generator d)) idx
@@ -1274,7 +1113,8 @@ private lemma ringFork_idealDL_step2 {k : ℕ} {Control : Type}
           (ringForkAdversary F machine c e keyC keyD w ringSize isAOS idxFn extractFn) n) := by
         rw [Game.coe_succProbability_ennreal]
 
-/-- Success-probability bound against the ideal `PrimeOrderGroupFamily.DiscreteLog` game. -/
+/-- Bounds ideal-key-embedded `ringForkFromKey` success probability by `2 * succProbability` of
+`ringForkAdversary` plus `m * (1 / 2 ^ n)`. -/
 theorem ringFork_idealDL_le_dl {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (w ringSize : ℕ → ℕ) (isAOS : Bool)
@@ -1301,8 +1141,7 @@ theorem ringFork_idealDL_le_dl {k : ℕ} {Control : Type}
     (add_le_add (ringFork_idealDL_step2 F machine c e keyC keyD w ringSize isAOS idxFn
       extractFn setup n hm) le_rfl)
 
-/-- Execution characterization of `ringForkRun` under explicit RO answer arrays. -/
-theorem ringFork_runWithAnswers_eval {k : ℕ} {Control : Type}
+private theorem ringFork_runWithAnswers_eval {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (w : ℕ → ℕ) (isAOS : Bool) (n : ℕ) (d : F.Desc) (ringW : List (List Bool))
     (items : List RingSimRaw) (coins : List Bool)
@@ -1333,7 +1172,8 @@ theorem ringFork_runWithAnswers_eval {k : ℕ} {Control : Type}
   rw [hp]
   exact congrArg PMF.pure (by simpa [defaultAns, raw, encGroupRing] using hout)
 
-/-- Deterministic tape-level evaluation identity for `ringForkFromKey`. -/
+/-- Deterministic tape-level evaluation identity for the two `ringForkRun` passes and fork index
+`j1 = j.val` from `Forking.onTapes`. -/
 theorem ringFork_onTapes_fromKey_eval {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (w _ringSize : ℕ → ℕ) (isAOS : Bool)

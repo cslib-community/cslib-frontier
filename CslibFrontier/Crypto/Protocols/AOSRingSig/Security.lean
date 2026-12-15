@@ -9,10 +9,16 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.AOSRingSig.CDSSecurity
-public import CslibFrontier.Crypto.Protocols.AOSRingSig.AOSExtract
+import CslibFrontier.Crypto.Protocols.AOSRingSig.AOSAnonymityCore
+import CslibFrontier.Crypto.Protocols.AOSRingSig.AOSExtract
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.NatCast
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -45,22 +51,27 @@ claimed against `[CramerDamgardSchoenmakers1994]` or Abe–Ohkubo–Suzuki.
 
 ## Main definitions
 
+Re-exported publicly from `CslibFrontier.Crypto.Protocols.AOSRingSig.CDSAnonymity`:
+
 * `Cslib.Crypto.Protocols.AOSRingSig.ringEufCmaGame`,
   `Cslib.Crypto.Protocols.AOSRingSig.RingEUFCMA`: word-level ROM existential unforgeability game
   and asymptotic security predicate.
 * `Cslib.Crypto.Protocols.AOSRingSig.ringAnonGame`,
   `Cslib.Crypto.Protocols.AOSRingSig.RingAnonymous`: word-level full-key-exposure ROM signer
   anonymity game and asymptotic indistinguishability predicate.
-* `Cslib.Crypto.Protocols.AOSRingSig.cdsForkingAdversary`,
-  `Cslib.Crypto.Protocols.AOSRingSig.aosForkingAdversary`: explicit strict-PPT discrete-logarithm
-  forking reductions.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.AOSRingSig.DiscreteLog.cdsRingEufCma`: CDS-style ring signature ROM
-  EUF-CMA under `PrimeOrderGroupFamily.DiscreteLog`.
+Defined in this module:
+
 * `Cslib.Crypto.Protocols.AOSRingSig.DiscreteLog.aosRingEufCma`: homogeneous Schnorr AOS ring
   signature ROM EUF-CMA under `PrimeOrderGroupFamily.DiscreteLog`.
+
+Re-exported publicly from `CslibFrontier.Crypto.Protocols.AOSRingSig.CDSSecurity` and
+`CslibFrontier.Crypto.Protocols.AOSRingSig.Anonymity`:
+
+* `Cslib.Crypto.Protocols.AOSRingSig.DiscreteLog.cdsRingEufCma`: CDS-style ring signature ROM
+  EUF-CMA under `PrimeOrderGroupFamily.DiscreteLog`.
 * `Cslib.Crypto.Protocols.AOSRingSig.cdsRingAnonymous`: CDS-style word-ROM signer anonymity.
 * `Cslib.Crypto.Protocols.AOSRingSig.aosRingAnonymous`: homogeneous Schnorr AOS word-ROM signer
   anonymity.
@@ -127,8 +138,8 @@ private lemma aosEufIdealKernel_map_fst_sign_valid (d : F.Desc) (w : ℕ)
       F.schnorrCommitBits (d, r.val.bits)⟩) with _ | ans0
   · have hlk' : (toAOSTbl w cache).val.1 (encRingHashInput ⟨ringW,
         (decoderRingSignQuery.decode word).msg, F.schnorrCommitBits (d, r.val.bits)⟩) = none := hlk
-    simp only [aosQueryFlag, hlk', PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.bind_bind, PMF.pure_bind, PMF.bind_map, Function.comp_def, Prod.map_apply, id_eq]
+    simp only [aosQueryFlag, hlk', pmf_norm, PMF.bind_map, Function.comp_def, Prod.map_apply,
+      id_eq]
     refine congrArg (PMF.bind _) (funext fun ans0 => ?_)
     have hc := congrArg (PMF.map fLog) (aosIdealTblKernel_map_fst_cont F d w ringW q.msg resps0
       q.signer mkSig ans0 ((encRingHashInput ⟨ringW, q.msg, F.schnorrCommitBits (d, r.val.bits)⟩,
@@ -327,7 +338,7 @@ private lemma aosEufIdeal_eq_sim_valid {d : F.Desc} {w m : ℕ} [NeZero m]
     Equiv.piCongrLeft' (fun _ => ZMod (F.order d)) (finCongr hlen)
   have hssCast : PMF.uniformOfFintype (Fin ringW.length → ZMod (F.order d)) =
       (PMF.uniformOfFintype (Fin m → ZMod (F.order d))).map eSS.symm :=
-    (uniformOfFintype_map_equiv eSS.symm).symm
+    (Cslib.Probability.PMF.uniformOfFintype_map_equiv eSS.symm).symm
   have hofFn : ∀ ss : Fin m → ZMod (F.order d),
       (List.ofFn fun i : Fin ringW.length => (eSS.symm ss i).val.bits) =
         List.ofFn fun i : Fin m => (ss i).val.bits := fun ss =>
@@ -508,8 +519,10 @@ private lemma aosEufSimTbl_bad_run_le {d : F.Desc} {w m Q : ℕ} [NeZero m]
     (fun req => if req.1 then 0 else m) (fun req => if req.1 then 1 else 0)
     (fun s => s.1.1.val.2.card) (F.order d : ENNReal)⁻¹
     (aosEufSimTbl_bad_step_le F ringW ringElems) (aosEufSimTbl_hgrow F ringW ringElems)
-    (isCostBounded_scale_elim hQ m _ (fun q => by cases q.1 <;> simp))
-    (by simpa [mul_one] using isCostBounded_scale_elim hQ 1 _ (fun q => by cases q.1 <;> simp))
+    (hQ.mul_of_le (c := m) fun q => by
+      rcases q with _ | ⟨_ | _, _⟩ <;> simp)
+    (by simpa only [Nat.mul_one] using (hQ.mul_of_le (c := 1) fun q => by
+      rcases q with _ | ⟨_ | _, _⟩ <;> simp))
     (s := ((toAOSTbl w [], []), false)) (by simp [OracleComp.FlagBad])
   simpa [toAOSTbl] using hle
 
@@ -528,13 +541,19 @@ private lemma aosEufIdeal_to_simTbl {n : ℕ} {d : F.Desc} {w m Q : ℕ} [NeZero
           prog (toAOSTbl w [], []))
       (((Q * m * Q + (Q * m).choose 2 : ℕ) : ℝ≥0) * (1 / F.order d : ℝ≥0)) := by
   intro ringW skWords
-  have hm := runWith_map_snd
-    (ringEufCmaStep F (fun _ => aosRingSignIdeal F) n d w ringW skWords)
-    (fun req st => (aosEufIdealKernel F d w ringW skWords req st).map (Prod.map id Prod.fst))
-    (fun s => (toAOSTbl w s.1, s.2))
-    (fun req s => aosEufIdealKernel_map_fst F n d w ringW skWords req s) hQ ([], [])
-  rw [← ProbOracleComp.runWith_withBadFlag_map_fst (aosEufIdealKernel F d w ringW skWords)
-      _ (fun _ _ => rfl) prog (toAOSTbl w [], []) false] at hm
+  have hm : (ProbOracleComp.runWith
+        (ringEufCmaStep F (fun _ => aosRingSignIdeal F) n d w ringW skWords)
+        prog ([], [])).map (Prod.map id fun s => (toAOSTbl w s.1, s.2)) =
+      (ProbOracleComp.runWith (OracleComp.withBadFlag (aosEufIdealKernel F d w ringW skWords))
+        prog ((toAOSTbl w [], []), false)).map (Prod.map id Prod.fst) := by
+    have hm0 := ProbOracleComp.runWith_map_state
+      (ringEufCmaStep F (fun _ => aosRingSignIdeal F) n d w ringW skWords)
+      (fun req st => (aosEufIdealKernel F d w ringW skWords req st).map (Prod.map id Prod.fst))
+      (fun s => (toAOSTbl w s.1, s.2))
+      (fun req s => aosEufIdealKernel_map_fst F n d w ringW skWords req s) prog ([], [])
+    rw [← ProbOracleComp.runWith_withBadFlag_map_fst (aosEufIdealKernel F d w ringW skWords)
+      _ (fun _ _ => rfl) prog (toAOSTbl w [], []) false] at hm0
+    exact hm0
   have hR : ProbOracleComp.runWith
         (fun req st => (aosEufSimTblKernel F d w ringW ring req st).map (Prod.map id Prod.fst))
         prog (toAOSTbl w [], []) =
@@ -973,9 +992,9 @@ private lemma aosSimPoint_eq_aosSimPt {d : F.Desc} {w m : ℕ} [NeZero m]
     simp [raw, i.isLt, Nat.mod_eq_of_lt (ZMod.val_lt _)]
   have hpkGet : ringW[i.val]?.getD [] = F.encode d (ring i) := by
     simp [ringW, i.isLt]
-  have hcEq : ((ofBits (takeBitsNat w (raw.hs[(i.val + m - 1) % m]?.getD [])) : ℕ) :
+  have hcEq : ((ofBits ((raw.hs[(i.val + m - 1) % m]?.getD []).take w) : ℕ) :
       ZMod (F.order d)) = aosSimChallengeIn F d hs i := by
-    rw [hhGet, takeBitsNat_eq, List.take_of_length_le (by simp : (List.ofFn _).length ≤ w)]
+    rw [hhGet, List.take_of_length_le (by simp : (List.ofFn _).length ≤ w)]
     simp [aosSimChallengeIn]
   dsimp only [aosSimPoint, aosSimPt]
   rw [hlen, show (signer + offset) % m = i.val from rfl, hsGet, hpkGet, F.smul_encode,
@@ -1011,7 +1030,7 @@ private lemma aosEufSimCache_step_lhs {d : F.Desc} {w m : ℕ} [NeZero m]
   refine congrArg (PMF.bind _) (funext fun ss => ?_)
   simp only [← PMF.bind_pure_comp, Function.comp_def]
   refine congrArg (PMF.bind _) (funext fun hs => congrArg PMF.pure ?_)
-  simp only [aosSimBuild, cdsSimResps, hlen, takeBitsNat_eq,
+  simp only [aosSimBuild, cdsSimResps, hlen,
     List.take_of_length_le (by simp : (List.ofFn (hs _)).length ≤ w), List.getD,
     List.getElem?_ofFn, Nat.sub_lt (NeZero.pos m) Nat.zero_lt_one, ↓reduceDIte,
     Option.getD_some, Prod.map_apply, id_eq, castSt]
@@ -1071,10 +1090,6 @@ private lemma aosEufSimCache_step_rhs {n : ℕ} {d : F.Desc} {w m : ℕ}
   simp only [sampleRingSimRaw, hlen, ProbComp.eval_bind, ProbComp.eval_pure,
     ProbComp.eval_replicate_sampleList, PMF.map_bind, PMF.bind_map, PMF.pure_map,
     Function.comp_def]
-  conv_rhs =>
-    simp only [← PMF.bind_pure_comp, Function.comp_def]
-    rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun hs => ?_)
   have hmod : ∀ (hs' : Fin m → BitString w) (cs ss : List ℕ),
       aosSimBuild F d ringW w (decoderRingSignQuery.decode word).signer
         (decoderRingSignQuery.decode word).msg ⟨List.map List.ofFn (List.ofFn hs'), cs, ss⟩ =
@@ -1090,7 +1105,9 @@ private lemma aosEufSimCache_step_rhs {n : ℕ} {d : F.Desc} {w m : ℕ}
       fun k => by simp only [List.getD_eq_getElem?_getD, hget]
     simp only [aosSimBuild, cdsSimResps, aosSimPoint, List.map_ofFn,
       Function.comp_def, hget, hgetD]
-  simp_rw [hmod, PMF.bind_const]; rfl
+  simp only [← PMF.bind_pure_comp, Function.comp_def]
+  simp_rw [hmod, PMF.bind_const]
+  pmf_swap
 
 private lemma aosEufSimCache_step_closeTo_forkSampleExp {n : ℕ} {d : F.Desc} {w m : ℕ} [NeZero m]
     (ring : Fin m → F.Carrier d) (req : Bool × List Bool)
@@ -1109,7 +1126,7 @@ private lemma aosEufSimCache_step_closeTo_forkSampleExp {n : ℕ} {d : F.Desc} {
   | true =>
     dsimp only [castSt]
     simp only [aosEufSimCacheKernel, ringForkStepSampleExp, ↓reduceIte, memoize,
-      list_lookup_map_snd]
+      List.lookup_map_snd]
     cases hlk : st.1.lookup word with
     | none =>
       dsimp only
@@ -1164,12 +1181,13 @@ private lemma aosEufSimCache_closeTo_forkSampleExp {n : ℕ} {d : F.Desc} {w m Q
       (ProbOracleComp.runWith (fun q s => ringForkStepSampleExp F true d n w ringW q s)
         prog ([], []))
       ((Q : ℝ≥0) * ((m : ℝ≥0) * (1 / 2 ^ n : ℝ≥0))) := by
-  exact closeTo_runWith_map_state
-    (aosEufSimCacheKernel F d w (List.ofFn fun i => F.encode d (ring i)) ring)
-    (fun q s => ringForkStepSampleExp F true d n w (List.ofFn fun i => F.encode d (ring i)) q s)
-    (fun s => (s.1.map fun p => (p.1, List.ofFn p.2), s.2))
-    ((m : ℝ≥0) * (1 / 2 ^ n : ℝ≥0))
-    (fun req st => aosEufSimCache_step_closeTo_forkSampleExp F ring req st) prog hQ ([], [])
+  simpa only [Prod.map_def, id_eq, List.map_nil, ENNReal.coe_mul, ENNReal.coe_natCast] using
+    ProbOracleComp.closeTo_runWith_map_of_isQueryBounded
+      (aosEufSimCacheKernel F d w (List.ofFn fun i => F.encode d (ring i)) ring)
+      (fun q s => ringForkStepSampleExp F true d n w (List.ofFn fun i => F.encode d (ring i)) q s)
+      (fun s => (s.1.map fun p => (p.1, List.ofFn p.2), s.2))
+      (((m : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) : ENNReal)
+      (fun req st => aosEufSimCache_step_closeTo_forkSampleExp F ring req st) hQ ([], [])
 
 private noncomputable def aosWalkTbl (d : F.Desc) (w : ℕ) (ringW : List (List Bool))
     (msg : List Bool) (resps : List (List Bool)) :
@@ -1202,8 +1220,7 @@ private lemma wordCacheRunWith_aosWalkStep_eq_aosWalkTbl (d : F.Desc) (w : ℕ)
     · have hlk' : (toAOSTbl w cache).val.1 (encRingHashInput ⟨ringW, msg,
           F.schnorrRecoverCommitBits (d, ringW.getD start [], c0, resps.getD start [])⟩) =
           none := hlk
-      simp only [hlk', PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_comp,
-        PMF.bind_map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, Prod.map_apply, id_eq]
+      simp only [hlk', pmf_norm, PMF.pure_bind, Prod.map_apply, id_eq]
       refine congrArg (PMF.bind _) (funext fun ans => ?_)
       rw [List.take_of_length_le (by simp : (List.ofFn ans).length ≤ w), ← toAOSTbl_cons]
       exact ih (start + 1) (List.ofFn ans) _
@@ -1264,24 +1281,11 @@ private noncomputable def aosEufErr (Q m n w0 : ℕ) : ℝ≥0 :=
 private lemma negligible_aosEufErr {w Q m : ℕ → ℕ} (hw : ∀ n, n ≤ w n)
     (hQ : PolynomiallyBounded Q) (hm : PolynomiallyBounded m) :
     Negligible (fun n => aosEufErr (Q n) (m n) n (w n)) := by
-  have hpow : Negligible (fun n => (1 / 2 ^ n : ℝ≥0)) := by
-    simpa [one_div, inv_pow] using negligible_geometric (show (1 / 2 : ℝ≥0) < 1 by norm_num)
   have hpowW : Negligible (fun n => (1 / 2 ^ w n : ℝ≥0)) :=
-    negligible_of_le hpow fun n => one_div_le_one_div_of_le (by positivity)
+    negligible_of_le (by negligible) fun n => one_div_le_one_div_of_le (by positivity)
       (by exact_mod_cast Nat.pow_le_pow_right (by omega) (hw n))
-  have hch : ∀ f : ℕ → ℕ, PolynomiallyBounded f →
-      PolynomiallyBounded (fun n => (f n).choose 2) := fun f hf =>
-    (hf.mul hf).mono (Filter.Eventually.of_forall fun n => by
-      simpa [Nat.choose_two_right] using
-        (Nat.div_le_self (f n * (f n - 1)) 2).trans (Nat.mul_le_mul_left (f n) (Nat.sub_le _ _)))
-  have hqm : PolynomiallyBounded (fun n => Q n * m n) := hQ.mul hm
-  have h1 := negligible_poly_mul (hQ.mul (hm.add (PolynomiallyBounded.const 1))) hpow
-  have h2 := negligible_poly_mul ((hqm.mul hQ).add (hch _ hqm)) hpowW
-  have h3 := negligible_poly_mul (hQ.mul ((hm.mul hqm).add (hch _ hm))) hpowW
-  have h4 := negligible_poly_mul hqm hpow
-  have h5 := negligible_poly_mul (hm.mul (hqm.add hm)) hpowW
-  convert ((((h1.add h2).add h3).add h4).add h5) using 1
-  ext n; simp [aosEufErr, mul_assoc]
+  dsimp only [aosEufErr]
+  negligible
 
 private lemma aosEuf_simCache_finish_le_check {d : F.Desc} {w m Q : ℕ} [NeZero m]
     (ring : Fin m → F.Carrier d) (sks : Fin m → ZMod (F.order d))
@@ -1430,7 +1434,7 @@ theorem DiscreteLog.aosRingEufCma (F : PrimeOrderGroupFamily)
     (fun machine c e keyC keyD n _ d _ ringW items coins aux h1 h2 j rw1 rw2
         ⟨ring, hring⟩ hon => by
       subst hring
-      obtain ⟨-, hlt, -⟩ := aosFork_onTapes_prep F machine c e keyC keyD w n d _ items coins aux
+      have hlt := aosFork_onTapes_lt F machine c e keyC keyD w n d _ items coins aux
         h1 h2 j rw1 rw2 hon
       have hlt' : aux.1 < ringSize n := by simpa using hlt
       dsimp only [aosForkCoord]

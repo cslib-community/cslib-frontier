@@ -46,6 +46,8 @@ for homogeneous Schnorr fixed rings). `RingAnonQuery` encodes fixed-ring challen
 
 ## Main definitions
 
+Re-exported publicly from `CslibFrontier.Crypto.Protocols.AOSRingSig.SchemeCore`:
+
 * `Cslib.Crypto.Protocols.AOSRingSig.CDSRingSigWord`,
   `Cslib.Crypto.Protocols.AOSRingSig.encCDSRingSigWord`,
   `Cslib.Crypto.Protocols.AOSRingSig.decoderCDSRingSigWord`: canonical CDS signature codec.
@@ -61,12 +63,26 @@ for homogeneous Schnorr fixed rings). `RingAnonQuery` encodes fixed-ring challen
 * `Cslib.Crypto.Protocols.AOSRingSig.cdsRingSign`,
   `Cslib.Crypto.Protocols.AOSRingSig.cdsRingVerify`,
   `Cslib.Crypto.Protocols.AOSRingSig.aosRingSign`,
-  `Cslib.Crypto.Protocols.AOSRingSig.aosRingVerify`: word-level signing and verification.
+  `Cslib.Crypto.Protocols.AOSRingSig.aosRingVerify`: word-level signing and verification
+  (with uniform PPT certificates `isPPTOn_ringKeyGen`, `isOraclePPTOn_cdsRingSign`,
+  `isOraclePPTOn_cdsRingVerify`, `isOraclePPTOn_aosRingSign`, and `isOraclePPTOn_aosRingVerify`).
+
+Defined in this module:
+
+* `Cslib.Crypto.Protocols.AOSRingSig.cdsTypedHash`,
+  `Cslib.Crypto.Protocols.AOSRingSig.aosTypedHash`,
+  `Cslib.Crypto.Protocols.AOSRingSig.tableOracle`: typed-to-word hash bridges and deterministic
+  RO table handler.
 
 ## Main results
 
+Re-exported publicly from `CslibFrontier.Crypto.Protocols.AOSRingSig.SchemeCore`:
+
 * `Cslib.Crypto.Protocols.AOSRingSig.closeTo_ringKeyGen`: total-variation closeness of `ringKeyGen`
   to `ringIdealKeyGen`.
+
+Defined in this module:
+
 * `Cslib.Crypto.Protocols.AOSRingSig.cdsRingVerify_cdsRingSign_evalWith`: deterministic RO
   completeness of `cdsRingSign` / `cdsRingVerify`.
 * `Cslib.Crypto.Protocols.AOSRingSig.aosRingVerify_aosSign_evalWith`: deterministic RO
@@ -591,7 +607,7 @@ theorem cdsRingVerify_cdsRingSign_evalWith {n : ℕ} {d : F.Desc} {w m : ℕ} [N
       (r : ZMod (F.order d)) cSim sSim⟩
 
 /-- Deterministic single-step transition of `aosWalkStep` against an oracle function `ro`. -/
-def aosWalkPureStep (d : F.Desc) (w : ℕ) (ro : List Bool → List Bool)
+private def aosWalkPureStep (d : F.Desc) (w : ℕ) (ro : List Bool → List Bool)
     (ring : List (List Bool)) (msg : List Bool) (resps : List (List Bool))
     (st : ℕ × List Bool) : ℕ × List Bool :=
   (st.1 + 1, List.take w (ro (encRingHashInput ⟨ring, msg,

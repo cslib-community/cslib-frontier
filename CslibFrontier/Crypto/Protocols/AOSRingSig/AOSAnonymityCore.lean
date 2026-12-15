@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.AOSRingSig.CDSAnonymity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Probability.Product
 
 /-!
 # Table-State Simulator Helpers for AOS Ring Signer Anonymity
@@ -176,41 +179,6 @@ private lemma aosWalkPtsDet_bad_absorb {w : ℕ} (fs : List (List Bool → List 
     | nil => rfl
     | cons h hs => exact ih hs (List.ofFn h) _
 
-lemma uniformOfFintype_map_equiv {α β : Type*} [Fintype α] [Fintype β]
-    [Nonempty α] [Nonempty β] (e : α ≃ β) :
-    (PMF.uniformOfFintype α).map e = PMF.uniformOfFintype β := by
-  ext b
-  rw [PMF.map_apply, PMF.uniformOfFintype_apply, tsum_eq_single (e.symm b)
-    (fun a ha => by
-      split_ifs with h
-      · exact absurd (e.eq_symm_apply.mpr h.symm) ha
-      · rfl)]
-  simp [PMF.uniformOfFintype_apply, Fintype.card_congr e]
-
-private lemma uniformOfFintype_fin_succ {α : Type*} [Fintype α] [Nonempty α] (k : ℕ) :
-    PMF.uniformOfFintype (Fin (k + 1) → α) =
-      (PMF.uniformOfFintype α).bind fun a =>
-        (PMF.uniformOfFintype (Fin k → α)).map fun f => Fin.cons a f := by
-  ext f
-  rw [PMF.bind_apply, PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin]
-  have hsingle : (∑' a : α, PMF.uniformOfFintype α a *
-      (PMF.uniformOfFintype (Fin k → α)).map (Fin.cons a) f) =
-      PMF.uniformOfFintype α (f 0) *
-        (PMF.uniformOfFintype (Fin k → α)).map (Fin.cons (f 0)) f := by
-    refine tsum_eq_single (f 0) fun a ha => ?_
-    have h0 : (PMF.uniformOfFintype (Fin k → α)).map (Fin.cons a) f = 0 := by
-      rw [PMF.apply_eq_zero_iff, PMF.mem_support_map_iff]; rintro ⟨g, -, hg⟩
-      exact ha (by simpa using congrFun hg 0)
-    simp [h0]
-  rw [hsingle, PMF.map_apply, tsum_eq_single (Fin.tail f) (fun g hg => by
-    have hne : f ≠ Fin.cons (f 0) g := fun h => hg (by
-      ext i; exact (by simpa using congrFun h i.succ : f i.succ = g i).symm)
-    simp [hne])]
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin, Fin.cons_self_tail,
-    ite_true, pow_succ']
-  rw [Nat.cast_mul, ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-    (Or.inl (ENNReal.natCast_ne_top _))]
-
 private lemma aosWalkPtsFlag_eq_det_good {w : ℕ} (fs : List (List Bool → List Bool))
     (c : List Bool) (st : AOSTblState w × Bool) (cOut : List Bool) (stOut : AOSTblState w) :
     aosWalkPtsFlag w fs c st (cOut, stOut, false) =
@@ -236,7 +204,8 @@ private lemma aosWalkPtsFlag_eq_det_good {w : ℕ} (fs : List (List Bool → Lis
           rw [hhs] at hbad; exact Bool.false_ne_true hbad
         exact hL.trans hR.symm
       · have hnone : st0.val.1 (f c) = none := by cases h : st0.val.1 (f c) <;> simp_all
-        simp only [List.length_cons, uniformOfFintype_fin_succ, PMF.map_bind, PMF.map_comp,
+        rw [List.length_cons, ← Probability.PMF.pi_uniformOfFintype, Probability.PMF.pi_fin_succ]
+        simp only [Probability.PMF.pi_uniformOfFintype, PMF.map_bind, PMF.map_comp,
           Function.comp_def, aosWalkPtsFlag, aosQueryFlag, hnone, PMF.bind_map]
         rw [PMF.bind_apply]; conv_rhs => rw [PMF.bind_apply]
         refine tsum_congr fun h => congrArg (_ * ·) ?_
@@ -315,7 +284,7 @@ private lemma aosWalkPtsFlag_bind_eq_det_good_nil {w : ℕ} {α : Type}
         simp only [List.getElem_ofFn, e0, Equiv.piCongrLeft'_apply]
         exact congrArg hs (Fin.ext rfl)
     dsimp only [Function.comp_def]; rw [hfn]
-  rw [hmap, ← PMF.map_comp, ← PMF.map_comp, uniformOfFintype_map_equiv e0]
+  rw [hmap, ← PMF.map_comp, ← PMF.map_comp, Probability.PMF.uniformOfFintype_map_equiv e0]
   have hLmap2 : ((aosWalkPtsFlag w fs₂ c st).map fun (c2, st2) => (g c c2 st2.1, st2)) =
       (aosWalkPtsFlag w fs₂ c st).map fun r2 => (g c r2.1 r2.2.1, r2.2) := rfl
   rw [hLmap2, PMF.map_apply, PMF.map_apply]
@@ -435,9 +404,10 @@ private lemma aosWalkPtsFlag_bind_eq_det_good {w : ℕ} {α : Type}
             simp only [List.getElem_ofFn, e1, Equiv.piCongrLeft'_apply, List.getElem_cons_succ]
             rw [← Fin.cons_succ (α := fun _ => BitString w) h gs ⟨k, hk⟩]
             exact congrArg (Fin.cons h gs) (Fin.ext (by simp))
-        rw [← uniformOfFintype_map_equiv e1, PMF.map_comp, uniformOfFintype_fin_succ]
-        simp only [PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def, aosWalkPtsFlag,
-          aosQueryFlag, hnone, PMF.bind_bind]
+        rw [← Probability.PMF.uniformOfFintype_map_equiv e1, PMF.map_comp,
+          ← Probability.PMF.pi_uniformOfFintype, Probability.PMF.pi_fin_succ]
+        simp only [Probability.PMF.pi_uniformOfFintype, pmf_norm, PMF.map_bind, PMF.map_comp,
+          Function.comp_def, aosWalkPtsFlag, aosQueryFlag, hnone]
         rw [PMF.bind_apply]; conv_rhs => rw [PMF.bind_apply]
         refine tsum_congr fun h => congrArg (_ * ·) ?_
         rw [ih (List.ofFn h) (aosTblInsert st0 (f c) h, false), PMF.map_apply]
@@ -667,13 +637,13 @@ private lemma aosIdealTblKernel_map_fst_sign_valid (d : F.Desc) (w : ℕ)
       F.schnorrCommitBits (d, r.val.bits)⟩) with _ | ans0
   · have hlk' : (toAOSTbl w cache).val.1 (encRingHashInput ⟨ringW,
         (decoderRingAnonQuery.decode word).msg, F.schnorrCommitBits (d, r.val.bits)⟩) = none := hlk
-    simp only [aosQueryFlag, hlk', PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.bind_bind, PMF.pure_bind, PMF.bind_map, Function.comp_def, Prod.map_apply, id_eq]
+    simp only [aosQueryFlag, hlk', pmf_norm, Function.comp_def, Prod.map_apply, id_eq]
     refine congrArg (PMF.bind _) (funext fun ans0 => ?_)
     rw [← toAOSTbl_cons, List.take_of_length_le (by simp : (List.ofFn ans0).length ≤ w)]
-    exact aosIdealTblKernel_map_fst_cont F d w ringW q.msg resps0 πVal mkSig ans0
-      ((encRingHashInput ⟨ringW, q.msg, F.schnorrCommitBits (d, r.val.bits)⟩, ans0) :: cache)
-      false
+    simpa only [wordCacheRunWith, memoize, pmf_norm, Function.comp_def, Prod.map_apply, id_eq] using
+      aosIdealTblKernel_map_fst_cont F d w ringW q.msg resps0 πVal mkSig ans0
+        ((encRingHashInput ⟨ringW, q.msg, F.schnorrCommitBits (d, r.val.bits)⟩, ans0) :: cache)
+        false
   · have hlk' : (toAOSTbl w cache).val.1 (encRingHashInput ⟨ringW,
         (decoderRingAnonQuery.decode word).msg, F.schnorrCommitBits (d, r.val.bits)⟩) =
         some ans0 := hlk
@@ -1497,7 +1467,7 @@ private lemma aosIdealTblKernel_eq_sim_rot {d : F.Desc} {w m : ℕ}
     List.ext_getElem (by simp only [List.length_ofFn, hlenWalk]; omega) fun i hi _ => by
       simp only [List.getElem_ofFn, eF, Equiv.piCongrLeft'_apply, Equiv.symm_trans_apply,
         Equiv.symm_symm, finCongr_symm]; rfl
-  rw [← uniformOfFintype_map_equiv eF, PMF.map_comp, pmf_map_apply_tsum]
+  rw [← Probability.PMF.uniformOfFintype_map_equiv eF, PMF.map_comp, pmf_map_apply_tsum]
   simp only [Function.comp_def]
   refine tsum_congr fun hs => congrArg (uHS hs * ·) ?_
   refine ite_congr ?_ (fun _ => rfl) (fun _ => rfl)
@@ -1720,7 +1690,7 @@ private lemma aosIdealTblKernel_eq_sim_valid {d : F.Desc} {w m : ℕ} [NeZero m]
     Equiv.piCongrLeft' (fun _ => ZMod (F.order d)) (finCongr hlen)
   have hssCast : PMF.uniformOfFintype (Fin ringW.length → ZMod (F.order d)) =
       (PMF.uniformOfFintype (Fin m → ZMod (F.order d))).map eSS.symm :=
-    (uniformOfFintype_map_equiv eSS.symm).symm
+    (Probability.PMF.uniformOfFintype_map_equiv eSS.symm).symm
   have hcond' : ((encRingAnonQuery q == word) && (q.i0 < ringW.length) &&
       (q.i1 < ringW.length)) = true := hlen ▸ hcond
   rw [ite_eq_left_of_eq_true _ _ (eq_true hcond')]
@@ -1760,6 +1730,168 @@ theorem aosIdealTblKernel_eq_sim_good {d : F.Desc} {w m : ℕ} [NeZero m]
         ((decoderRingAnonQuery.decode word).i1 < m)) = true
     · exact aosIdealTblKernel_eq_sim_valid F ringElems sks hkeys b word st aOut stOut hcond
     · simp only [aosIdealTblKernel, aosSimTblKernel, Bool.false_eq_true, ↓reduceIte, hlen, hcond]
+
+
+private lemma uniform_pi_toOuterMeasure_le_inv {α β : Type*} [Fintype α] [Fintype β]
+    [Nonempty β] [DecidableEq α] (i : α) (P : (α → β) → Prop)
+    (hinj : ∀ f₁ f₂ : α → β, P f₁ → P f₂ →
+      Function.update f₁ i (Classical.arbitrary β) =
+        Function.update f₂ i (Classical.arbitrary β) → f₁ = f₂) :
+    (PMF.uniformOfFintype (α → β)).toOuterMeasure {f | P f} ≤ (Fintype.card β : ENNReal)⁻¹ := by
+  classical
+  let b₀ : β := Classical.arbitrary β
+  let S₀ : Finset (α → β) := Finset.univ.filter fun f => f i = b₀
+  have heq : (β × {f : α → β // f ∈ S₀}) ≃ (α → β) :=
+    { toFun := fun ⟨b, f, _⟩ => Function.update f i b
+      invFun := fun f => (f i, ⟨Function.update f i b₀, by simp [S₀]⟩)
+      left_inv := fun ⟨b, f, hf⟩ => Prod.ext (by simp) (Subtype.ext (by
+        have hfi : f i = b₀ := (Finset.mem_filter.mp hf).2
+        ext j; by_cases hj : j = i <;> simp [hj, hfi]))
+      right_inv := fun f => by ext j; by_cases hj : j = i <;> simp [hj] }
+  have hcardEq : Fintype.card (α → β) = Fintype.card β * S₀.card := by
+    simpa [Fintype.card_prod, Fintype.card_coe] using (Fintype.card_congr heq).symm
+  have hcardLe : (Finset.univ.filter P).card ≤ S₀.card :=
+    Finset.card_le_card_of_injOn (fun f => Function.update f i b₀)
+      (fun f _ => by simp [S₀])
+      (fun f₁ h₁ f₂ h₂ h => hinj f₁ f₂ (Finset.mem_filter.mp h₁).2 (Finset.mem_filter.mp h₂).2 h)
+  have hS0pos : 0 < S₀.card := Finset.card_pos.mpr ⟨fun _ => b₀, by simp [S₀]⟩
+  rw [PMF.toOuterMeasure_apply]
+  have hsum : (∑' f : α → β, ({f : α → β | P f}.indicator (PMF.uniformOfFintype (α → β))) f) =
+      ((Finset.univ.filter P).card : ENNReal) * (Fintype.card (α → β) : ENNReal)⁻¹ := by
+    rw [tsum_fintype]
+    simp only [Set.indicator_apply, Set.mem_ofPred_eq, PMF.uniformOfFintype_apply]
+    simp [Finset.sum_ite, nsmul_eq_mul]
+  rw [hsum, hcardEq, Nat.cast_mul,
+    ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
+      (Or.inr (Nat.cast_ne_zero.mpr hS0pos.ne'))]
+  calc
+    ((Finset.univ.filter P).card : ENNReal) *
+        ((Fintype.card β : ENNReal)⁻¹ * (S₀.card : ENNReal)⁻¹)
+      = ((Fintype.card β : ENNReal)⁻¹) *
+          (((Finset.univ.filter P).card : ENNReal) * (S₀.card : ENNReal)⁻¹) := by ring
+    _ ≤ (Fintype.card β : ENNReal)⁻¹ * 1 := by
+        refine mul_le_mul_of_nonneg_left ?_ bot_le
+        rw [ENNReal.mul_inv_le_iff (Nat.cast_ne_zero.mpr hS0pos.ne') (ENNReal.natCast_ne_top _)]
+        simpa using (Nat.cast_le (α := ENNReal)).mpr hcardLe
+    _ = (Fintype.card β : ENNReal)⁻¹ := mul_one _
+
+private lemma aosSimPt_coord_inj {d : F.Desc} {w m : ℕ} [NeZero m]
+    (ringW : List (List Bool)) (ringElems : Fin m → F.Carrier d) (msg : List Bool)
+    (hs : Fin m → BitString w) (i : Fin m) {ss₁ ss₂ : Fin m → ZMod (F.order d)}
+    (h : aosSimPt F d ringW ringElems msg hs ss₁ i =
+      aosSimPt F d ringW ringElems msg hs ss₂ i) : ss₁ i = ss₂ i := by
+  have h1 := congrArg RingHashInput.point (encRingHashInput.injective h)
+  have h2 := F.encode_injective d h1
+  exact F.smul_generator_injective d (sub_left_injective h2)
+
+private lemma aosSimTbl_bad_per_hs_pairs {d : F.Desc} {w m : ℕ} [NeZero m]
+    (ringW : List (List Bool)) (ringElems : Fin m → F.Carrier d) (msg : List Bool)
+    (hs : Fin m → BitString w) :
+    (PMF.uniformOfFintype (Fin m → ZMod (F.order d))).toOuterMeasure
+        {ss | ∃ i ∈ Finset.univ, ∃ j ∈ Finset.univ, i ≠ j ∧
+          aosSimPt F d ringW ringElems msg hs ss i =
+            aosSimPt F d ringW ringElems msg hs ss j} ≤
+      (m.choose 2 : ℕ) * (F.order d : ENNReal)⁻¹ := by
+  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  simpa using PMF.toOuterMeasure_exists_pair_le
+    (PMF.uniformOfFintype (Fin m → ZMod (F.order d))) (Finset.univ : Finset (Fin m))
+    (fun ss i j => aosSimPt F d ringW ringElems msg hs ss i =
+      aosSimPt F d ringW ringElems msg hs ss j)
+    (fun _ _ _ h => h.symm) fun i _ j _ hne =>
+      (uniform_pi_toOuterMeasure_le_inv i
+        (fun ss => aosSimPt F d ringW ringElems msg hs ss i =
+          aosSimPt F d ringW ringElems msg hs ss j) fun ss₁ ss₂ h₁ h₂ hup => by
+          have hj : ss₁ j = ss₂ j := by simpa [hne.symm] using congrFun hup j
+          have hptj : aosSimPt F d ringW ringElems msg hs ss₁ j =
+              aosSimPt F d ringW ringElems msg hs ss₂ j := by simp [aosSimPt, hj]
+          have hi : ss₁ i = ss₂ i :=
+            aosSimPt_coord_inj F ringW ringElems msg hs i ((h₁.trans hptj).trans h₂.symm)
+          ext k; by_cases hk : k = i
+          · subst hk; exact hi
+          · exact by simpa [hk] using congrFun hup k).trans_eq (by simp [ZMod.card])
+
+/-- Per-challenge-vector bad-event upper bound for the AOS simulated RO table kernel. -/
+lemma aosSimTbl_bad_per_hs {d : F.Desc} {w m : ℕ} [NeZero m]
+    (ringW : List (List Bool)) (ringElems : Fin m → F.Carrier d) (msg : List Bool)
+    (st0 : AOSTblState w) (hs : Fin m → BitString w) :
+    (PMF.uniformOfFintype (Fin m → ZMod (F.order d))).toOuterMeasure
+        {ss | aosSimBad st0 (aosSimPt F d ringW ringElems msg hs ss) = true} ≤
+      (m * st0.val.2.card + m.choose 2 : ℕ) * (F.order d : ENNReal)⁻¹ := by
+  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  let uSS := PMF.uniformOfFintype (Fin m → ZMod (F.order d))
+  have hsub : {ss | aosSimBad st0 (aosSimPt F d ringW ringElems msg hs ss) = true} ⊆
+      (⋃ i : Fin m, {ss | aosSimPt F d ringW ringElems msg hs ss i ∈ st0.val.2.toList}) ∪
+        {ss | ∃ i ∈ Finset.univ, ∃ j ∈ Finset.univ, i ≠ j ∧
+          aosSimPt F d ringW ringElems msg hs ss i =
+            aosSimPt F d ringW ringElems msg hs ss j} := by
+    intro ss hss
+    simp only [aosSimBad, Bool.or_eq_true, decide_eq_true_eq, Set.mem_ofPred_eq] at hss
+    rcases hss with ⟨i, hi⟩ | ⟨i, j, hne, heq⟩
+    · exact Or.inl (Set.mem_iUnion.mpr ⟨i, Finset.mem_toList.mpr (st0.property _ hi)⟩)
+    · exact Or.inr ⟨i, Finset.mem_univ _, j, Finset.mem_univ _, hne, heq⟩
+  have hpoint : ∀ (i : Fin m) (pt : List Bool),
+      uSS.toOuterMeasure {ss | aosSimPt F d ringW ringElems msg hs ss i = pt} ≤
+        (F.order d : ENNReal)⁻¹ := fun i pt =>
+    (uniform_pi_toOuterMeasure_le_inv i (fun ss => aosSimPt F d ringW ringElems msg hs ss i = pt)
+      fun ss₁ ss₂ h₁ h₂ hup => by
+        ext k; by_cases hk : k = i
+        · subst hk; exact aosSimPt_coord_inj F ringW ringElems msg hs k (h₁.trans h₂.symm)
+        · exact by simpa [hk] using congrFun hup k).trans_eq (by simp [ZMod.card])
+  have h1 : uSS.toOuterMeasure
+      (⋃ i : Fin m, {ss | aosSimPt F d ringW ringElems msg hs ss i ∈ st0.val.2.toList}) ≤
+      (m * st0.val.2.card : ℕ) * (F.order d : ENNReal)⁻¹ := by
+    refine (MeasureTheory.measure_iUnion_le _).trans ?_
+    rw [tsum_fintype]
+    calc ∑ i : Fin m, uSS.toOuterMeasure
+          {ss | aosSimPt F d ringW ringElems msg hs ss i ∈ st0.val.2.toList}
+        ≤ ∑ _i : Fin m, (st0.val.2.toList.length : ENNReal) * (F.order d : ENNReal)⁻¹ :=
+          Finset.sum_le_sum fun i _ => PMF.toOuterMeasure_mem_list_le uSS _ (hpoint i) _
+      _ = (m * st0.val.2.card : ℕ) * (F.order d : ENNReal)⁻¹ := by
+          simp [Finset.sum_const, nsmul_eq_mul, mul_assoc]
+  calc uSS.toOuterMeasure _
+      ≤ uSS.toOuterMeasure
+          ((⋃ i : Fin m, {ss | aosSimPt F d ringW ringElems msg hs ss i ∈ st0.val.2.toList}) ∪
+            {ss | ∃ i ∈ Finset.univ, ∃ j ∈ Finset.univ, i ≠ j ∧
+              aosSimPt F d ringW ringElems msg hs ss i =
+                aosSimPt F d ringW ringElems msg hs ss j}) := uSS.toOuterMeasure.mono hsub
+    _ ≤ _ + _ := MeasureTheory.measure_union_le _ _
+    _ ≤ (m * st0.val.2.card : ℕ) * (F.order d : ENNReal)⁻¹ +
+          (m.choose 2 : ℕ) * (F.order d : ENNReal)⁻¹ :=
+        add_le_add h1 (aosSimTbl_bad_per_hs_pairs F ringW ringElems msg hs)
+    _ = (m * st0.val.2.card + m.choose 2 : ℕ) * (F.order d : ENNReal)⁻¹ := by
+        rw [← add_mul, Nat.cast_add]
+
+/-- Averaged bad-event upper bound over `(ss, hs)` for the AOS simulated RO table kernel. -/
+lemma aosSimTbl_bad_bind_true_le {d : F.Desc} {w m : ℕ} [NeZero m]
+    (ringW : List (List Bool)) (ringElems : Fin m → F.Carrier d)
+    (msg : List Bool) (st0 : AOSTblState w) :
+    ((PMF.uniformOfFintype (Fin m → ZMod (F.order d))).bind fun ss =>
+      (PMF.uniformOfFintype (Fin m → BitString w)).map fun hs =>
+        aosSimBad st0 (aosSimPt F d ringW ringElems msg hs ss)) true ≤
+      (m * st0.val.2.card + m.choose 2 : ℕ) * (F.order d : ENNReal)⁻¹ := by
+  let uHS := PMF.uniformOfFintype (Fin m → BitString w)
+  simp_rw [← PMF.bind_pure_comp, Function.comp_def]
+  rw [PMF.bind_comm]
+  simp only [PMF.bind_apply]
+  have hsum : (∑' hs : Fin m → BitString w, uHS hs *
+      (∑' ss : Fin m → ZMod (F.order d),
+        PMF.uniformOfFintype (Fin m → ZMod (F.order d)) ss *
+          PMF.pure (aosSimBad st0 (aosSimPt F d ringW ringElems msg hs ss)) true)) =
+      ∑' hs : Fin m → BitString w, uHS hs *
+        (PMF.uniformOfFintype (Fin m → ZMod (F.order d))).toOuterMeasure
+          {ss | aosSimBad st0 (aosSimPt F d ringW ringElems msg hs ss) = true} := by
+    refine tsum_congr fun hs => congrArg (uHS hs * ·) ?_
+    rw [PMF.toOuterMeasure_apply]
+    refine tsum_congr fun ss => ?_
+    by_cases h : aosSimBad st0 (aosSimPt F d ringW ringElems msg hs ss) = true <;>
+      simp [PMF.pure_apply, h]
+  rw [hsum]
+  calc ∑' hs, uHS hs * _
+      ≤ ∑' hs, uHS hs * ((m * st0.val.2.card + m.choose 2 : ℕ) * (F.order d : ENNReal)⁻¹) :=
+        tsum_le_tsum fun hs => mul_le_mul_of_nonneg_left
+          (aosSimTbl_bad_per_hs F ringW ringElems msg st0 hs) bot_le
+    _ = (m * st0.val.2.card + m.choose 2 : ℕ) * (F.order d : ENNReal)⁻¹ := by
+        rw [ENNReal.tsum_mul_right, uHS.tsum_coe, one_mul]
 
 
 end AOSSimulator

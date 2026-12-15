@@ -7,37 +7,31 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Protocols.AOSRingSig.Security
-public import CslibFrontier.Crypto.Protocols.AOSRingSig.Anonymity
-public import CslibFrontier.Crypto.Protocols.AOSRingSig.Scheme
-public import CslibFrontier.Crypto.Computational.DiscreteLog
-public import CslibFrontier.Languages.Probabilistic.Basic
-public import CslibFrontier.Computability.Probabilistic.Parameter
-public import CslibFrontierTests.Crypto.PrimeFieldGroups
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Crypto.Protocols.AOSRingSig.Security
+import CslibFrontier.Crypto.Protocols.AOSRingSig.Anonymity
+import CslibFrontier.Crypto.Protocols.AOSRingSig.Scheme
+import CslibFrontierTests.Crypto.PrimeFieldGroups
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Negligible.InversePolynomial
-import CslibFrontier.Languages.Probabilistic.Repeat
 
 /-!
-# Concrete, Instantiation, and Nonvacuity Tests for Word-ROM AOS Ring Signatures
+# Public-API Boundary and Nonvacuity Tests for Word-ROM AOS Ring Signatures
 
-Tests the word-level CDS-style and homogeneous Schnorr AOS ring-signature security modules
+Tests the word-level CDS-style and homogeneous Schnorr AOS ring-signature public interfaces
 (`CslibFrontier.Crypto.Protocols.AOSRingSig.Security`):
 
-1. **Concrete `d7` / `d23` checks:** positive verification and two-transcript witness extraction on
-   `cdsVerifyCheck`, `cdsForkIdx`, `cdsForkCoord`, `cdsForkExtract`, `aosVerifyCheck`,
-   `aosForkIdx`, `aosForkCoord`, and `aosForkExtract`, plus signed-message log rejection.
-2. **Concrete-parameter asymptotic instantiations:** specializes `DiscreteLog.cdsRingEufCma` and
-   `DiscreteLog.aosRingEufCma` to concrete `w n := n + 2` and `ringSize _ := 2`, discharging
-   the polynomial-time, positivity, and width side conditions directly.
-3. **Fixed-group nonvacuity witnesses (`not_cdsRingEufCma_const` and
+1. **Concrete `d7` / `d23` public boundary checks:** positive verification (`cdsVerifyPrecheck`,
+   `cdsRingVerify`, `aosRingVerify`), malformed wire encodings, non-canonical scalars, out-of-range
+   signer/challenge indices (`cdsRingSign`, `aosRingSign`, `ringEufCmaStep`, `ringAnonStep`), and
+   logged-message rejection.
+2. **Fixed-group nonvacuity witnesses (`not_cdsRingEufCma_const` and
    `not_aosRingEufCma_const`):** explicit 1-RO-query strict oracle-PPT forgers breaking `RingEUFCMA`
    over the fixed group `d7` in `primeFields`, demonstrating that
    `PrimeOrderGroupFamily.DiscreteLog` is load-bearing in both EUF-CMA theorems.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.AOSRingSigSecurity
 
@@ -53,29 +47,29 @@ open Turing.MultiTapeTM
 open scoped NNReal
 
 /-- Fixed `p = 7` group descriptor in `primeFields`. -/
-abbrev d7 : PrimeDesc := ⟨7, by decide⟩
+private abbrev d7 : PrimeDesc := ⟨7, by decide⟩
 
 /-- Fixed `p = 23` group descriptor in `primeFields`. -/
-abbrev d23 : PrimeDesc := ⟨23, by decide⟩
+private abbrev d23 : PrimeDesc := ⟨23, by decide⟩
 
 /-- Test 2-member ring over `d7` with public keys `3 • 1` and `5 • 1`. -/
-noncomputable def testRing7 : List (List Bool) :=
+private noncomputable def testRing7 : List (List Bool) :=
   [primeFields.encode d7 (3 : ZMod (primeFields.order d7)),
    primeFields.encode d7 (5 : ZMod (primeFields.order d7))]
 
 /-- Test 2-member ring over `d23` with public keys `6 • 1` and `11 • 1`. -/
-noncomputable def testRing23 : List (List Bool) :=
+private noncomputable def testRing23 : List (List Bool) :=
   [primeFields.encode d23 (6 : ZMod (primeFields.order d23)),
    primeFields.encode d23 (11 : ZMod (primeFields.order d23))]
 
 /-- Commitment hash input for the `d7` concrete CDS ring-signature check. -/
-noncomputable def cdsCommitPt7 : List Bool :=
+private noncomputable def cdsCommitPt7 : List Bool :=
   encRingHashInput ⟨testRing7, [true], encList encBits
     [primeFields.schnorrCommitBits (d7, (2 : ℕ).bits),
      primeFields.schnorrCommitBits (d7, (1 : ℕ).bits)]⟩
 
 /-- Valid `d7` CDS ring signature with variable challenge branch `chal0 % 4`. -/
-noncomputable def cdsSig7 (chal0 : ℕ) : List Bool :=
+private noncomputable def cdsSig7 (chal0 : ℕ) : List Bool :=
   let c0 := (chal0 % 4).bits
   let c1 := ((7 + 3 - chal0 % 4) % 7).bits
   let s0 := ((2 + (chal0 % 4) * 3) % 7).bits
@@ -83,16 +77,6 @@ noncomputable def cdsSig7 (chal0 : ℕ) : List Bool :=
   let t0 := primeFields.schnorrRecoverCommitBits (d7, testRing7.getD 0 [], c0, s0)
   let t1 := primeFields.schnorrRecoverCommitBits (d7, testRing7.getD 1 [], c1, s1)
   encCDSRingSigWord ⟨[t0, t1], [c0, c1], [s0, s1]⟩
-
-/-- Concrete `d7` CDS transcript output paired with a minimal single-entry RO table. -/
-noncomputable def cdsOut7 (chal0 : ℕ) : (List Bool × List Bool) × RingForkState :=
-  let st : RingForkState :=
-    { table := [(cdsCommitPt7, (3 : ℕ).bits)]
-      roKeys := [cdsCommitPt7]
-      log := []
-      count := 1
-      used := 0 }
-  (([true], cdsSig7 chal0), st)
 
 private theorem zmod_val_one_bits (p : ℕ) :
     (ZMod.val (1 : ZMod p)).bits = (1 % p).bits := by
@@ -126,9 +110,17 @@ private theorem primeSMul_d7_bits (a k : ℕ) :
     primeSMul (d7, a, (k % 7).bits) = (a * k % 7).bits :=
   primeFields_smul_bits d7 a k
 
+private theorem primeSMul_d7_lt (a k : ℕ) (hk : k < 7) :
+    primeSMul (d7, a, k.bits) = (a * k % 7).bits := by
+  simpa [Nat.mod_eq_of_lt hk] using primeSMul_d7_bits a k
+
 private theorem primeAdd_d7_bits (a b : ℕ) :
     primeAdd (d7, (a % 7).bits, (b % 7).bits) = ((a + b) % 7).bits :=
   primeFields_add_bits d7 a b
+
+private theorem primeAdd_d7_lt (a b : ℕ) (ha : a < 7) (hb : b < 7) :
+    primeAdd (d7, a.bits, b.bits) = ((a + b) % 7).bits := by
+  simpa [Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb] using primeAdd_d7_bits a b
 
 private theorem primeSMul_d7_one (a : ℕ) :
     primeSMul (d7, a, [true]) = (a % 7).bits := by
@@ -139,104 +131,203 @@ private theorem primeSMul_d23_bits (a k : ℕ) :
     primeSMul (d23, a, (k % 23).bits) = (a * k % 23).bits :=
   primeFields_smul_bits d23 a k
 
+private theorem primeSMul_d23_lt (a k : ℕ) (hk : k < 23) :
+    primeSMul (d23, a, k.bits) = (a * k % 23).bits := by
+  simpa [Nat.mod_eq_of_lt hk] using primeSMul_d23_bits a k
+
 private theorem primeAdd_d23_bits (a b : ℕ) :
     primeAdd (d23, (a % 23).bits, (b % 23).bits) = ((a + b) % 23).bits :=
   primeFields_add_bits d23 a b
 
-/-- Concrete `d7` CDS verification, fresh-message log rejection, and two-transcript witness
-extraction test. -/
-theorem cds_concrete_fork_checks :
-    let out1 := cdsOut7 1
-    let out2 := cdsOut7 2
-    cdsVerifyCheck primeFields d7 testRing7 2 out1.2 [true] out1.1.2 = true ∧
-    cdsVerifyCheck primeFields d7 testRing7 2
-      { out1.2 with log := [[true]] } [true] out1.1.2 = false ∧
-    cdsForkIdx primeFields d7 testRing7 2 out1 = some 0 ∧
-    cdsForkCoord testRing7 2 out1 out2 = some ⟨0, by decide⟩ ∧
-    cdsForkExtract primeFields d7 testRing7 2 out1 out2 =
-      primeFields.encScalar d7 (3 : ZMod (primeFields.order d7)) := by
-  simp only [cdsOut7, cdsSig7, cdsCommitPt7, testRing7, cdsVerifyCheck, cdsVerifyPrecheck,
-    cdsForkIdx, cdsForkCoord, cdsForkExtract, decoderCDSRingSigWord.decode_enc,
-    PrimeOrderGroupFamily.encodeSchnorrVerify, PrimeOrderGroupFamily.schnorrRecoverCommitBits,
-    PrimeOrderGroupFamily.schnorrCommitBits, PrimeOrderGroupFamily.encScalar,
-    Function.Embedding.coeFn_mk, encNat_apply, List.zip_cons_cons, List.zip_nil_right,
-    List.all_cons, List.all_nil, List.getD_cons_zero, List.getD_cons_succ,
-    zmod_val_3_7, zmod_val_5_7, zmod_val_one_bits, primeSMul_d7_bits, primeAdd_d7_bits]
-  decide
+private theorem primeAdd_d23_lt (a b : ℕ) (ha : a < 23) (hb : b < 23) :
+    primeAdd (d23, a.bits, b.bits) = ((a + b) % 23).bits := by
+  simpa [Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb] using primeAdd_d23_bits a b
+
+/-- Concrete `d7` CDS precheck, `cdsRingVerify` acceptance, malformed/non-canonical rejection,
+fresh-message log tracking in `ringEufCmaStep`, and out-of-range signer rejection. -/
+private theorem cds_public_boundary_checks :
+    let hAns : BitString 2 := fun _ => true
+    let cache := [(cdsCommitPt7, hAns)]
+    let badSig := encCDSRingSigWord ⟨[testRing7.getD 0 [], testRing7.getD 1 []],
+      [[true, true, true], [true]], [[true], [true]]⟩
+    (cdsVerifyPrecheck primeFields d7 testRing7 (cdsSig7 1)).1 = true ∧
+    wordCacheRunWith 2 (cdsRingVerify primeFields d7 2 testRing7 [true] (cdsSig7 1)) cache =
+      PMF.pure (true, cache) ∧
+    (cdsVerifyPrecheck primeFields d7 testRing7 []).1 = false ∧
+    wordCacheRunWith 2 (cdsRingVerify primeFields d7 2 testRing7 [true] []) [] =
+      PMF.pure (false, []) ∧
+    (cdsVerifyPrecheck primeFields d7 testRing7 badSig).1 = false ∧
+    wordCacheRunWith 2 (cdsRingVerify primeFields d7 2 testRing7 [true] badSig) [] =
+      PMF.pure (false, []) ∧
+    cdsRingSign primeFields 0 d7 2 testRing7 2 [true] [true] = pure [] ∧
+    ringEufCmaStep primeFields (cdsRingSign primeFields) 0 d7 2 testRing7 [[true], [true]]
+      (false, encRingSignQuery ⟨2, [true]⟩) ([], []) = PMF.pure ([], ([], [])) ∧
+    ((ringEufCmaStep primeFields (cdsRingSign primeFields) 0 d7 2 testRing7 [[true], [true]]
+        (false, encRingSignQuery ⟨0, [true]⟩) ([], [])).bind fun (_, st) =>
+      (wordCacheRunWith 2 (cdsRingVerify primeFields d7 2 testRing7 [true] (cdsSig7 1)) st.1).bind
+        fun (ok, _) => PMF.pure (ok && !st.2.contains [true])) = PMF.pure false := by
+  intro hAns cache badSig
+  have hsig7 : cdsSig7 1 =
+      encCDSRingSigWord ⟨
+        [primeFields.schnorrCommitBits (d7, (2 : ℕ).bits),
+         primeFields.schnorrCommitBits (d7, (1 : ℕ).bits)],
+        [(1 : ℕ).bits, (2 : ℕ).bits],
+        [(5 : ℕ).bits, (4 : ℕ).bits]⟩ := by
+    simp (disch := decide) only [cdsSig7, testRing7, PrimeOrderGroupFamily.schnorrRecoverCommitBits,
+      PrimeOrderGroupFamily.schnorrCommitBits, zmod_val_3_7, zmod_val_5_7, zmod_val_one_bits,
+      List.getD_cons_zero, List.getD_cons_succ, ofBits_bits, Nat.reduceMod, Nat.reduceAdd,
+      Nat.reduceMul, Nat.reduceSub, primeSMul_d7_lt, primeAdd_d7_lt]
+  have hcan1 : isCanonicalScalar (primeFields.order d7) (1 : ℕ).bits = true := by
+    simp only [isCanonicalScalar, ofBits_bits, Nat.reduceMod, beq_self_eq_true]
+  have hcan2 : isCanonicalScalar (primeFields.order d7) (2 : ℕ).bits = true := by
+    simp only [isCanonicalScalar, ofBits_bits, Nat.reduceMod, beq_self_eq_true]
+  have hcan4 : isCanonicalScalar (primeFields.order d7) (4 : ℕ).bits = true := by
+    simp only [isCanonicalScalar, ofBits_bits, Nat.reduceMod, beq_self_eq_true]
+  have hcan5 : isCanonicalScalar (primeFields.order d7) (5 : ℕ).bits = true := by
+    simp only [isCanonicalScalar, ofBits_bits, Nat.reduceMod, beq_self_eq_true]
+  have hpre : cdsVerifyPrecheck primeFields d7 testRing7 (cdsSig7 1) =
+      (true,
+        [primeFields.schnorrCommitBits (d7, (2 : ℕ).bits),
+         primeFields.schnorrCommitBits (d7, (1 : ℕ).bits)],
+        [(1 : ℕ).bits, (2 : ℕ).bits]) := by
+    rw [hsig7]
+    simp (disch := decide) only [cdsVerifyPrecheck, decoderCDSRingSigWord.decode_enc,
+      beq_self_eq_true, testRing7, List.isEmpty_cons, Bool.not_false,
+      List.length_cons, List.length_nil, List.zip_cons_cons, List.zip_nil_right,
+      List.all_cons, List.all_nil, hcan1, hcan2, hcan4, hcan5, Bool.and_true,
+      PrimeOrderGroupFamily.encodeSchnorrVerify, PrimeOrderGroupFamily.schnorrRecoverCommitBits,
+      PrimeOrderGroupFamily.schnorrCommitBits, zmod_val_3_7, zmod_val_5_7, zmod_val_one_bits,
+      ofBits_bits, Nat.reduceMod, Nat.reduceAdd, Nat.reduceMul, Nat.reduceSub,
+      primeSMul_d7_lt, primeAdd_d7_lt]
+  have hmalf : (cdsVerifyPrecheck primeFields d7 testRing7 []).1 = false := by
+    simp [cdsVerifyPrecheck, testRing7, decoderCDSRingSigWord, Decoder.map, Decoder.pair,
+      Decoder.list, Decoder.bits]
+  have hbadc : isCanonicalScalar (primeFields.order d7) [true, true, true] = false := by
+    rw [isCanonicalScalar]; decide
+  have hnoncan : (cdsVerifyPrecheck primeFields d7 testRing7 badSig).1 = false := by
+    simp only [badSig, testRing7, cdsVerifyPrecheck, decoderCDSRingSigWord.decode_enc,
+      beq_self_eq_true, Bool.true_and, List.isEmpty_cons, Bool.not_false, List.length_cons,
+      List.length_nil, List.getD_cons_zero, List.getD_cons_succ, List.zip_cons_cons,
+      List.zip_nil_right, List.all_cons, hbadc, Bool.false_and, Bool.and_false]
+  refine ⟨by rw [hpre], ?_, hmalf, ?_, hnoncan, ?_, ?_, ?_, ?_⟩
+  · have hsum : sumMod 7 [(1 : ℕ).bits, (2 : ℕ).bits] = ofBits [hAns 0, hAns 1] % 7 := by
+      decide
+    have htake2 : List.take 2 (List.ofFn hAns) = [hAns 0, hAns 1] := rfl
+    simp only [cdsRingVerify, hpre, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+      wordCacheRunWith, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, memoize,
+      show encRingHashInput ⟨testRing7, [true], encList encBits
+        [primeFields.schnorrCommitBits (d7, (2 : ℕ).bits),
+         primeFields.schnorrCommitBits (d7, (1 : ℕ).bits)]⟩ = cdsCommitPt7 from rfl,
+      List.lookup_cons, beq_self_eq_true, ↓reduceIte,
+      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind, PMF.pure_map,
+      Prod.map_apply, id_eq, htake2, hsum, decide_true, cache]
+  · simp [cdsRingVerify, hmalf, wordCacheRunWith]
+  · simp [cdsRingVerify, hnoncan, wordCacheRunWith]
+  · simp [cdsRingSign, testRing7]
+  · simp only [ringEufCmaStep, Bool.false_eq_true, ↓reduceIte, decoderRingSignQuery.decode_enc,
+      beq_self_eq_true, Bool.true_and, testRing7, List.length_cons, List.length_nil, Nat.reduceAdd,
+      Nat.lt_irrefl, decide_false, ↓reduceIte]
+  · simp only [ringEufCmaStep, Bool.false_eq_true, ↓reduceIte, decoderRingSignQuery.decode_enc,
+      beq_self_eq_true, Bool.true_and, testRing7, List.length_cons, List.length_nil, Nat.reduceAdd,
+      Nat.zero_lt_succ, decide_true, ↓reduceIte, PMF.bind_map, Function.comp_def,
+      List.contains_cons, Bool.true_or, Bool.not_true, Bool.and_false, PMF.bind_const]
 
 /-- First RO hash point for the `d23` concrete AOS ring-signature check. -/
-noncomputable def aosPt (c0 s0 : List Bool) : List Bool :=
+private noncomputable def aosPt (c0 s0 : List Bool) : List Bool :=
   encRingHashInput ⟨testRing23, [false],
     primeFields.schnorrRecoverCommitBits (d23, testRing23.getD 0 [], c0, s0)⟩
 
-/-- Minimal two-entry RO table and state for the `d23` concrete AOS ring-signature check. -/
-noncomputable def aosState23 (c0 s0 s1 h0 : List Bool) : RingForkState :=
-  let pt0 := aosPt c0 s0
-  let pt1 := encRingHashInput ⟨testRing23, [false],
-    primeFields.schnorrRecoverCommitBits (d23, testRing23.getD 1 [], h0, s1)⟩
-  { table := [(pt0, h0), (pt1, c0)]
-    roKeys := [pt0, pt1]
-    log := []
-    count := 2
-    used := 0 }
-
-/-- Concrete `d23` AOS forged-chain transcript parameterized by `(h0b, h1b, s0v, s1v)`. -/
-noncomputable def aosForkedOut23 (h0b h1b : List Bool) (s0v s1v : ℕ) :
-    (List Bool × List Bool) × RingForkState :=
-  let c0 := h1b
-  let s0 := (s0v % 23).bits
-  let s1 := (s1v % 23).bits
-  let sig := encAOSRingSigWord ⟨c0, [s0, s1]⟩
-  (([false], sig), aosState23 c0 s0 s1 h0b)
-
-/-- Concrete `d23` AOS cyclic-chain verification, fresh-message log rejection, and two-transcript
-witness extraction test. -/
-theorem aos_concrete_fork_checks :
-    let hA : List Bool := [true, false, false, false]
-    let hB : List Bool := [false, true, false, false]
-    let outA := aosForkedOut23 hA hB 1 ((3 + ofBits hA * 11) % 23)
-    let outB := aosForkedOut23 hB hB 1 ((3 + ofBits hB * 11) % 23)
-    aosVerifyCheck primeFields d23 testRing23 4 outA.2 [false] outA.1.2 = true ∧
-    aosVerifyCheck primeFields d23 testRing23 4
-      { outA.2 with log := [[false]] } [false] outA.1.2 = false ∧
-    aosForkIdx primeFields d23 testRing23 4 (1, 0) outA = some 1 ∧
-    aosForkCoord testRing23 2 (1, 0) outA outB = some ⟨1, by decide⟩ ∧
-    aosForkExtract primeFields d23 testRing23 4 (1, 0) outA outB =
-      primeFields.encScalar d23 (11 : ZMod (primeFields.order d23)) := by
-  have h10 : ((1 : ℕ) == 0) = false := rfl
-  simp only [aosForkedOut23, aosState23, aosPt, testRing23, aosVerifyCheck,
-    aosVerifyPrecheckWord, aosTableStep, aosWalkAt, aosPointAt, aosForkIdx, aosForkCoord,
-    aosForkExtract, decoderAOSRingSigWord.decode_enc,
-    PrimeOrderGroupFamily.schnorrRecoverCommitBits, PrimeOrderGroupFamily.encScalar,
-    Function.Embedding.coeFn_mk, encNat_apply, h10, Bool.false_eq_true, ↓reduceIte, Nat.sub_self,
-    List.length_cons, List.length_nil, zero_add, List.range_succ, List.range_zero,
-    List.foldl_append, List.foldl_cons, List.foldl_nil, List.getD_cons_zero, List.getD_cons_succ,
-    zmod_val_6_23, zmod_val_11_23, zmod_val_one_bits, primeSMul_d23_bits, primeAdd_d23_bits]
-  decide
-
-/-- Concrete-parameter instantiation of CDS-style ring-signature EUF-CMA with width `w n = n + 2`
-and ring size `ringSize n = 2` for any group family satisfying `DiscreteLog`. -/
-theorem cdsRingEufCma_widthPlusTwo_ringTwo (F : PrimeOrderGroupFamily)
-    {setup : ℕ → ProbComp F.Desc} (hsetup : IsPPT F.encDesc (fun n _ => setup n))
-    (hDL : F.DiscreteLog (fun n => (setup n).eval))
-    (hwq : ∀ n, ∀ d ∈ (setup n).eval.support, 2 ^ (n + 2) ≤ F.order d) :
-    RingEUFCMA F (cdsRingSign F) (cdsRingVerify F) setup (fun n => n + 2) (fun _ => 2) := by
-  refine DiscreteLog.cdsRingEufCma F hsetup hDL (w := fun n => n + 2) (ringSize := fun _ => 2)
-    ?_ ?_ (fun _ => by omega) (fun _ => by omega) hwq
-  · exact ComputableInPolyTime.unary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 2)
-  · exact ComputableInPolyTime.const 2
-
-/-- Concrete-parameter instantiation of homogeneous Schnorr AOS ring-signature EUF-CMA with
-width `w n = n + 2` and ring size `ringSize n = 2` for any group family satisfying `DiscreteLog`. -/
-theorem aosRingEufCma_widthPlusTwo_ringTwo (F : PrimeOrderGroupFamily)
-    {setup : ℕ → ProbComp F.Desc} (hsetup : IsPPT F.encDesc (fun n _ => setup n))
-    (hDL : F.DiscreteLog (fun n => (setup n).eval))
-    (hwq : ∀ n, ∀ d ∈ (setup n).eval.support, 2 ^ (n + 2) ≤ F.order d) :
-    RingEUFCMA F (aosRingSign F) (aosRingVerify F) setup (fun n => n + 2) (fun _ => 2) := by
-  refine DiscreteLog.aosRingEufCma F hsetup hDL (w := fun n => n + 2) (ringSize := fun _ => 2)
-    ?_ ?_ (fun _ => by omega) (fun _ => by omega) hwq
-  · exact ComputableInPolyTime.unary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 2)
-  · exact ComputableInPolyTime.const 2
+/-- Concrete `d23` AOS `aosRingVerify` acceptance, malformed/non-canonical rejection, and
+out-of-range signer/challenge index rejection in `aosRingSign` and `ringAnonStep`. -/
+private theorem aos_public_boundary_checks :
+    let hA : BitString 4 := fun i => decide (i.val = 0)
+    let hB : BitString 4 := fun i => decide (i.val = 1)
+    let s0 := (1 : ℕ).bits
+    let s1 := ((3 + ofBits (List.ofFn hA) * 11) % 23).bits
+    let sig := encAOSRingSigWord ⟨List.ofFn hB, [s0, s1]⟩
+    let pt0 := aosPt (List.ofFn hB) s0
+    let pt1 := encRingHashInput ⟨testRing23, [false],
+      primeFields.schnorrRecoverCommitBits (d23, testRing23.getD 1 [], List.ofFn hA, s1)⟩
+    let cache := [(pt0, hA), (pt1, hB)]
+    let badSig := encAOSRingSigWord ⟨List.ofFn hB, [[true, true, true, true, true], s1]⟩
+    wordCacheRunWith 4 (aosRingVerify primeFields d23 4 testRing23 [false] sig) cache =
+      PMF.pure (true, cache) ∧
+    wordCacheRunWith 4 (aosRingVerify primeFields d23 4 testRing23 [false] []) [] =
+      PMF.pure (false, []) ∧
+    wordCacheRunWith 4 (aosRingVerify primeFields d23 4 testRing23 [false] badSig) [] =
+      PMF.pure (false, []) ∧
+    aosRingSign primeFields 0 d23 4 testRing23 2 [false] [false] = pure [] ∧
+    ringAnonStep primeFields (aosRingSign primeFields) 0 d23 4 testRing23 [[true], [true]] false
+      (false, encRingAnonQuery ⟨0, 2, [false]⟩) [] = PMF.pure ([], []) := by
+  intro hA hB s0 s1 sig pt0 pt1 cache badSig
+  have hOfA_bits : List.ofFn hA = [true, false, false, false] := by decide
+  have hOfB_bits : List.ofFn hB = [false, true, false, false] := by decide
+  have hOfA_val : ofBits (List.ofFn hA) = 1 := by rw [hOfA_bits]; decide
+  have hOfB_val : ofBits (List.ofFn hB) = 2 := by rw [hOfB_bits]; decide
+  have hs1v : s1 = (14 : ℕ).bits := by simp only [s1, hOfA_val]
+  have hnePt : (pt1 == pt0) = false := by
+    have hneq : pt1 ≠ pt0 := fun heq => by
+      have hp := congrArg RingHashInput.point (encRingHashInput.injective heq)
+      simp (disch := decide) only [testRing23, PrimeOrderGroupFamily.schnorrRecoverCommitBits,
+        hOfA_val, hOfB_val, s0, hs1v, List.getD_cons_zero, List.getD_cons_succ, zmod_val_6_23,
+        zmod_val_11_23, zmod_val_one_bits, ofBits_bits, Nat.reduceMod, Nat.reduceSub,
+        primeSMul_d23_lt, primeAdd_d23_lt] at hp
+      revert hp; decide
+    exact beq_false_of_ne hneq
+  have hbm : (wordCacheRunWith 4 (aosRingVerify primeFields d23 4 testRing23 [false] []) [] =
+      PMF.pure (false, [])) := by
+    simp [aosRingVerify, decoderAOSRingSigWord, Decoder.map, Decoder.pair, Decoder.list,
+      Decoder.bits, testRing23, wordCacheRunWith]
+  have hnc : (wordCacheRunWith 4 (aosRingVerify primeFields d23 4 testRing23 [false] badSig) [] =
+      PMF.pure (false, [])) := by
+    have hbad23 :
+        isCanonicalScalar (primeFields.order d23) [true, true, true, true, true] = false := by
+      rw [isCanonicalScalar]; decide
+    have hpre : ((encAOSRingSigWord (decoderAOSRingSigWord.decode badSig) == badSig) &&
+        !testRing23.isEmpty && ((decoderAOSRingSigWord.decode badSig).resps.length ==
+          testRing23.length) &&
+        ((decoderAOSRingSigWord.decode badSig).c0.length == 4) &&
+        (decoderAOSRingSigWord.decode badSig).resps.all
+          (fun s => isCanonicalScalar (primeFields.order d23) s)) = false := by
+      simp only [badSig, testRing23, decoderAOSRingSigWord.decode_enc, beq_self_eq_true,
+        Bool.true_and, List.isEmpty_cons, Bool.not_false, List.length_cons, List.length_nil,
+        Nat.reduceAdd, List.length_ofFn, List.all_cons, hbad23, Bool.false_and, Bool.and_false]
+    simp only [aosRingVerify, hpre, Bool.not_false, ↓reduceIte, wordCacheRunWith,
+      ProbOracleComp.runWith_pure]
+  refine ⟨?_, hbm, hnc, ?_, ?_⟩
+  · have hs0c : isCanonicalScalar (primeFields.order d23) s0 = true := by
+      simp only [s0, isCanonicalScalar, ofBits_bits, Nat.reduceMod, beq_self_eq_true]
+    have hs1c : isCanonicalScalar (primeFields.order d23) s1 = true := by
+      simp only [hs1v, isCanonicalScalar, ofBits_bits, Nat.reduceMod, beq_self_eq_true]
+    have hpre : ((encAOSRingSigWord (decoderAOSRingSigWord.decode sig) == sig) &&
+        !testRing23.isEmpty && ((decoderAOSRingSigWord.decode sig).resps.length ==
+          testRing23.length) &&
+        ((decoderAOSRingSigWord.decode sig).c0.length == 4) &&
+        (decoderAOSRingSigWord.decode sig).resps.all
+          (fun s => isCanonicalScalar (primeFields.order d23) s)) = true := by
+      simp only [sig, testRing23, decoderAOSRingSigWord.decode_enc, beq_self_eq_true,
+        List.isEmpty_cons, Bool.not_false, List.length_cons, List.length_nil,
+        Nat.reduceAdd, List.length_ofFn, List.all_cons, List.all_nil, hs0c, hs1c, Bool.and_self]
+    have hlen : testRing23.length = 2 := by simp [testRing23]
+    simp only [aosRingVerify, hpre, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    simp only [hlen, sig,
+      decoderAOSRingSigWord.decode_enc, OracleComp.iterate_succ_bind, OracleComp.iterate_zero,
+      aosWalkStep, wordCacheRunWith, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, memoize,
+      Prod.map_apply, id_eq, List.getD_cons_zero, List.getD_cons_succ, List.take_of_length_le,
+      List.length_ofFn, le_refl, Nat.reduceAdd, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+      PMF.pure_bind, PMF.pure_map,
+      show encRingHashInput ⟨testRing23, [false], primeFields.schnorrRecoverCommitBits
+        (d23, testRing23.getD 0 [], List.ofFn hB, s0)⟩ = pt0 from rfl,
+      show encRingHashInput ⟨testRing23, [false], primeFields.schnorrRecoverCommitBits
+        (d23, testRing23.getD 1 [], List.ofFn hA, s1)⟩ = pt1 from rfl,
+      List.lookup_cons, beq_self_eq_true, hnePt, decide_true,
+      cache]
+  · simp [aosRingSign, testRing23]
+  · simp only [ringAnonStep, Bool.false_eq_true, ↓reduceIte, decoderRingAnonQuery.decode_enc,
+      beq_self_eq_true, Bool.true_and, testRing23, List.length_cons, List.length_nil, Nat.reduceAdd,
+      Nat.lt_irrefl, decide_false, Bool.and_false, ↓reduceIte]
 
 private noncomputable def constRingForger (pt : List Bool) (mkSig : List Bool → List Bool)
     (_ : ℕ) (_ : List Bool) : FunctionOracleComp Bool (List Bool × List Bool) := do
@@ -380,9 +471,12 @@ private def cdsConstMkSig (hBits : List Bool) : List Bool :=
   encCDSRingSigWord ⟨[[]], [c], [c]⟩
 
 private theorem computableInPolyTime_constChal :
-    ComputableInPolyTime (fun h => takeBitsNat 2 h) encBits encBits :=
-  computableInPolyTime_takeBitsNat.comp
-    ((ComputableInPolyTime.const 2).prod ComputableInPolyTime.id')
+    ComputableInPolyTime (fun h : List Bool => h.take 2) encBits encBits := by
+  have hlen : ComputableInPolyTime (fun h : List Bool => h.length) encBits encUnary :=
+    ComputableInPolyTime.length_bits
+  have hmin := ComputableInPolyTime.bitsTakeWithInput ComputableInPolyTime.id'
+    (ComputableInPolyTime.binary_min_unary' hlen (ComputableInPolyTime.const 2))
+  exact hmin.of_enc_eq fun h => congrArg encBits (by simp only [List.take_eq_take_iff]; omega)
 
 private theorem computableInPolyTime_constResp :
     ComputableInPolyTime (fun h => (ofBits h % 7).bits) encBits encBits :=
@@ -440,7 +534,7 @@ private theorem wordCacheRunWith_cdsConstMkSig (wAns : BitString 2) :
 
 /-- Sharp fixed-group nonvacuity witness: over constant `d7` in `primeFields`, the CDS-style ring
 signature scheme fails `RingEUFCMA` against a 1-RO-query strict oracle-PPT forger. -/
-theorem not_cdsRingEufCma_const :
+private theorem not_cdsRingEufCma_const :
     ¬ RingEUFCMA primeFields (cdsRingSign primeFields) (cdsRingVerify primeFields)
         (fun _ => pure d7) (fun _ => 2) (fun _ => 1) :=
   not_ringEufCma_const_of_forger (cdsRingSign primeFields) (cdsRingVerify primeFields)
@@ -450,14 +544,14 @@ private def aosConstPt : List Bool :=
   encRingHashInput ⟨[[true]], [], primeFields.schnorrCommitBits (d7, [])⟩
 
 private def aosConstMkSig (hBits : List Bool) : List Bool :=
-  encAOSRingSigWord ⟨takeBitsNat 2 hBits, [(ofBits hBits % 7).bits]⟩
+  encAOSRingSigWord ⟨hBits.take 2, [(ofBits hBits % 7).bits]⟩
 
 private theorem computableInPolyTime_aosConstMkSig :
     ComputableInPolyTime aosConstMkSig encBits encBits := by
   have hc := computableInPolyTime_constChal
   have hs := computableInPolyTime_constResp
   have hword : ComputableInPolyTime
-      (fun h => AOSRingSigWord.mk (takeBitsNat 2 h) [(ofBits h % 7).bits])
+      (fun h => AOSRingSigWord.mk (h.take 2) [(ofBits h % 7).bits])
       encBits encAOSRingSigWord := by
     have _ := hc; have _ := hs; fun_prop
   exact ComputableInPolyTime.encoding_comp hword
@@ -470,11 +564,11 @@ private theorem wordCacheRunWith_aosConstMkSig (wAns : BitString 2) :
     simp [List.ofFn_succ]
   have hdec : ∀ b0 b1 : Bool,
       isCanonicalScalar (primeFields.order d7) ((ofBits [b0, b1] % 7).bits) = true ∧
-      (takeBitsNat 2 [b0, b1]).length = 2 ∧
+      (([b0, b1] : List Bool).take 2).length = 2 ∧
       primeFields.schnorrRecoverCommitBits
-        (d7, [true], takeBitsNat 2 [b0, b1], (ofBits [b0, b1] % 7).bits) =
+        (d7, [true], ([b0, b1] : List Bool).take 2, (ofBits [b0, b1] % 7).bits) =
         primeFields.schnorrCommitBits (d7, []) ∧
-      takeBitsNat 2 [b0, b1] = [b0, b1] := by
+      ([b0, b1] : List Bool).take 2 = [b0, b1] := by
     simp only [PrimeOrderGroupFamily.schnorrRecoverCommitBits,
       PrimeOrderGroupFamily.schnorrCommitBits, zmod_val_one_bits,
       primeSMul_d7_bits, primeSMul_d7_one, primeAdd_d7_bits]
@@ -490,13 +584,12 @@ private theorem wordCacheRunWith_aosConstMkSig (wAns : BitString 2) :
     Bool.and_true, hcan, Bool.not_true, Bool.false_eq_true, ↓reduceIte, OracleComp.iterate,
     pure_bind, aosWalkStep, bind_pure_comp, List.getD_cons_zero, hrec, wordCacheRunWith,
     ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, memoize_of_some _ _ _ _ hlk,
-    PMF.monad_pure_eq_pure, PMF.pure_map, Prod.map_apply, id_eq, hfn, List.take_succ_cons,
-    List.take_zero, hc0, decide_true]
+    PMF.monad_pure_eq_pure, PMF.pure_map, Prod.map_apply, id_eq, hfn, hc0, decide_true]
 
 /-- Sharp fixed-group nonvacuity witness: over constant `d7` in `primeFields`, the homogeneous
 Schnorr AOS ring signature scheme fails `RingEUFCMA` against a 1-RO-query strict oracle-PPT
 forger. -/
-theorem not_aosRingEufCma_const :
+private theorem not_aosRingEufCma_const :
     ¬ RingEUFCMA primeFields (aosRingSign primeFields) (aosRingVerify primeFields)
         (fun _ => pure d7) (fun _ => 2) (fun _ => 1) :=
   not_ringEufCma_const_of_forger (aosRingSign primeFields) (aosRingVerify primeFields)

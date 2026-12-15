@@ -9,23 +9,26 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.AOSRingSig.ForkingRunner
-public import CslibFrontier.Crypto.Protocols.AOSRingSig.ForkingAdversary
-public import CslibFrontier.Computability.Probabilistic.BoundedUniform
+import CslibFrontier.Crypto.Protocols.AOSRingSig.ForkingAdversary
+import CslibFrontier.Computability.Probabilistic.BoundedUniform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Shared Word-Level Forking Reduction Runner and Discrete-Logarithm Bridge
+# Shared Word-Level Forking Reduction Bridge
 
-This module provides the shared executable signing simulator (`RingForkRunner`), strict-PPT
-forking adversary (`RingForkAdversary`), and discrete-logarithm reduction bridge
-(`RingForkBridge`) instantiated by both CDS-style and homogeneous Schnorr AOS fixed-ring EUF-CMA
-proofs.
+This module re-exports the shared executable signing simulator (`RingForkRunner`) and proves the
+discrete-logarithm reduction bridge (`ringEufCma_of_discreteLog_bridge`) instantiated by both
+CDS-style and homogeneous Schnorr AOS fixed-ring EUF-CMA proofs, keeping the internal two-pass
+adversary construction (`AOSRingSig.ForkingAdversary`) private.
 
 ## Scope
 
@@ -35,21 +38,28 @@ hybrid bounds to `AOSRingSig.Security`.
 
 ## Main definitions
 
+Re-exported publicly from `CslibFrontier.Crypto.Protocols.AOSRingSig.ForkingRunner`:
+
 * `Cslib.Crypto.Protocols.AOSRingSig.RingForkState`: state of the deterministic forkable oracle
   runner (`table`, `roKeys`, `log`, `count`, `used`).
 * `Cslib.Crypto.Protocols.AOSRingSig.ringForkStepPure`,
-  `Cslib.Crypto.Protocols.AOSRingSig.ringForkRun`: polynomial-time oracle simulation step and
-  full replay runner.
-* `Cslib.Crypto.Protocols.AOSRingSig.ringForkAdversary`,
-  `Cslib.Crypto.Protocols.AOSRingSig.ringForkProgram`: uniform strict-PPT two-pass discrete-log
-  forking adversary and raw `BitString` forking wrapper.
+  `Cslib.Crypto.Protocols.AOSRingSig.ringForkRun`,
+  `Cslib.Crypto.Protocols.AOSRingSig.ringForkProgram`: polynomial-time oracle simulation step,
+  full replay runner, and raw `BitString` forking wrapper.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.AOSRingSig.isPPTOn_ringForkRun`: uniform strict-PPT certificate for
-  `ringForkRun`.
+Defined in this module:
+
+* `Cslib.Crypto.Protocols.AOSRingSig.forking_onTapes_ringForkProgram_props`: deterministic
+  two-pass transcript properties under `Forking.onTapes`.
 * `Cslib.Crypto.Protocols.AOSRingSig.ringEufCma_of_discreteLog_bridge`: shared reduction from
   fixed-ring word-ROM `RingEUFCMA` to `PrimeOrderGroupFamily.DiscreteLog`.
+
+Re-exported publicly from `CslibFrontier.Crypto.Protocols.AOSRingSig.ForkingRunner`:
+
+* `Cslib.Crypto.Protocols.AOSRingSig.isPPTOn_ringForkRun`: uniform strict-PPT certificate for
+  `ringForkRun`.
 -/
 
 public section
@@ -349,22 +359,10 @@ private lemma ringFork_fork_at_desc_le {k : ℕ} {Control : Type}
                 (aux, r)).map fun p =>
           (p.2.bind fun q => coordFn keys.1 m p.1 q.2.1.1.2 q.2.2.1.2).isSome)) true := by
     simpa only [forkD, PMF.map_bind, PMF.map_comp, Function.comp_def] using h1
-  have hreal :
-      (((ringIdealKeyGen F d m).bind fun keys => (forkD keys.1).map Option.isSome) true).toReal ≤
-        ((m : ENNReal) * ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-          (PMF.uniformOfFintype (Fin m)).bind fun jStar =>
-            (PMF.uniformOfFintype (Fin m → ZMod (F.order d))).bind fun skRest =>
-              let ringW := embedDL F (α • F.generator d) jStar skRest
-              (ProbComp.eval (ringForkFromKey F machine c e keyC keyD w ringSize isAOS idxFn
-                extractFn n d ringW)).map fun guess =>
-                decide ((ofBits guess : ZMod (F.order d)) = α)) true).toReal := by
-    have h1r := ENNReal.toReal_mono (PMF.apply_ne_top _ _) h1'
-    have h3r := ENNReal.toReal_mono (PMF.apply_ne_top _ _) h3
-    rw [ENNReal.toReal_mul, ENNReal.toReal_natCast]
-    exact (div_le_iff₀' hmPos).mp
-      ((div_le_div_of_nonneg_right h1r (by positivity)).trans (h2.le.trans h3r))
-  exact (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _)
-    (ENNReal.mul_ne_top hmTop (PMF.apply_ne_top _ _))).mp hreal
+  dsimp only at h3
+  ennreal_to_real at h1' h3 ⊢
+  exact (div_le_iff₀' hmPos).mp
+    ((div_le_div_of_nonneg_right h1' (by positivity)).trans (h2.le.trans h3))
 
 private lemma ringFork_fork_le_idealDL {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
@@ -437,8 +435,7 @@ private lemma ringFork_fork_le_idealDL {k : ℕ} {Control : Type}
                   (OracleComp.forkingAlgorithm (fun _ => false) Q
                     (ringForkProgram F machine c e keyC keyD w isAOS idxFn n))).map
             Option.isSome) true := by
-    simp only [first, Forking.fork, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.bind_bind, PMF.bind_map, PMF.pure_bind, PMF.map_bind, Function.comp_def]
+    simp only [first, Forking.fork, pmf_norm, Function.comp_def]
   rw [hLHS, PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
   refine tsum_le_tsum fun d => ?_
   by_cases hd : d ∈ (ProbComp.eval (setup n)).support
@@ -581,21 +578,6 @@ lemma forking_onTapes_ringForkProgram_props {k : ℕ} {Control : Type}
         List.getElem?_eq_getElem h1rw, hq2⟩, htake⟩
       · simpa [runWithAnswers_ringForkProgram_eq, ← hr1] using hj1
       · simpa [runWithAnswers_ringForkProgram_eq, ← hr2] using hj2
-
-lemma uniform_ofBits_mod_eq_le (q w : ℕ) (hwq : 2 ^ w ≤ q) (target : ℕ) :
-    ((PMF.uniformOfFintype (BitString w)).map fun h =>
-      decide (target == ofBits (List.ofFn h) % q)) true ≤ (2 ^ w : ENNReal)⁻¹ := by
-  rw [PMF.map, Function.comp_def]
-  refine (PMF.uniformOfFintype_bind_pure_apply_true_le fun h₁ h1 h₂ h2 => ?_).trans_eq
-    (by simp [Fintype.card_pi])
-  simp only [Set.mem_ofPred_eq, decide_eq_true_eq, beq_iff_eq] at h1 h2
-  have hmodEq : ofBits (List.ofFn h₁) % q = ofBits (List.ofFn h₂) % q := h1.symm.trans h2
-  have hlt₁ : ofBits (List.ofFn h₁) < q :=
-    (ofBits_lt_two_pow (List.ofFn h₁)).trans_le (by simpa [List.length_ofFn] using hwq)
-  have hlt₂ : ofBits (List.ofFn h₂) < q :=
-    (ofBits_lt_two_pow (List.ofFn h₂)).trans_le (by simpa [List.length_ofFn] using hwq)
-  rw [Nat.mod_eq_of_lt hlt₁, Nat.mod_eq_of_lt hlt₂] at hmodEq
-  simpa [toBitString_ofBits] using congrArg (toBitString w) hmodEq
 
 private lemma ringEuf_singleKey_coins_le (isAOS : Bool)
     (signAlg : ℕ → F.Desc → ℕ → List (List Bool) → ℕ → List Bool → List Bool →
@@ -778,9 +760,28 @@ private lemma ringEuf_singleKey_bind_le (isAOS : Bool)
   simp only [mul_add, tsum_add, mul_left_comm (BitString.uniformList Q _),
     ENNReal.tsum_mul_left, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
   refine add_le_add (mul_le_mul_of_nonneg_left (le_of_eq ?_) bot_le) le_rfl
-  rw [← PMF.bind_apply, PMF.bind_comm]
-  refine congrArg (fun μ => μ true) (congrArg (PMF.bind _) (funext fun aux => ?_))
-  exact PMF.bind_comm _ _ _
+  rw [← PMF.bind_apply]
+  refine congrArg (fun μ : PMF Bool => μ true) ?_
+  calc ((BitString.uniformList Q).bind fun coins =>
+      (ProbComp.eval (ringForkAuxSample m Q isAOS)).bind fun aux =>
+        (ProbComp.eval (OracleComp.replicate Q (sampleRingSimRaw F n d m (w n)))).bind
+          fun items =>
+          ((OracleComp.interpret OracleComp.countingUniform
+              (ringForkProgram F machine c e keyC keyD w isAOS idxFn n
+                (d, keys.1, items, coins, aux))).run 0).bind fun run =>
+            PMF.pure (OracleComp.validIndex Q run.2
+              (OracleComp.forkNamedPosition run)).isSome) =
+      ((ProbComp.eval (ringForkAuxSample m Q isAOS)).bind fun aux =>
+        (BitString.uniformList Q).bind fun coins =>
+          (ProbComp.eval (OracleComp.replicate Q (sampleRingSimRaw F n d m (w n)))).bind
+            fun items =>
+            ((OracleComp.interpret OracleComp.countingUniform
+                (ringForkProgram F machine c e keyC keyD w isAOS idxFn n
+                  (d, keys.1, items, coins, aux))).run 0).bind fun run =>
+              PMF.pure (OracleComp.validIndex Q run.2
+                (OracleComp.forkNamedPosition run)).isSome) := by pmf_swap
+    _ = _ := by
+        refine congrArg (PMF.bind _) (funext fun aux => ?_); pmf_swap
 
 private lemma ringIdealKeyGen_zero_sk_le (d : F.Desc) (m : ℕ) :
     (ringIdealKeyGen F d m).toOuterMeasure {keys | F.encScalar d 0 ∈ keys.2} ≤
@@ -816,27 +817,21 @@ private lemma ringIdealKeyGen_zero_sk_le (d : F.Desc) (m : ℕ) :
       rw [PMF.toOuterMeasure_apply, PMF.map_apply]
       refine tsum_congr fun f => ?_
       by_cases h : f i = 0 <;> simp [h, eq_comm]
-    rw [hmMap, ← uniformOfFintype_map_equiv e, PMF.map_comp, PMF.map_apply]
-    simp only [Function.comp_def, e, Equiv.coe_fn_mk, ↓reduceDIte]
-    rw [tsum_fintype, Fintype.sum_prod_type]
-    have hsum : ∀ x : ZMod (F.order d),
-        (∑ y : {j : Fin m // j ≠ i} → ZMod (F.order d),
-          if 0 = x then
-            (PMF.uniformOfFintype
-              (ZMod (F.order d) × ({j : Fin m // j ≠ i} → ZMod (F.order d)))) (x, y)
-          else 0) = if 0 = x then (F.order d : ENNReal)⁻¹ else 0 := fun x => by
-      by_cases hx : x = 0
-      · simp only [hx, ↓reduceIte, PMF.uniformOfFintype_apply, Fintype.card_prod,
-          Fintype.card_fun, ZMod.card, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-          Nat.cast_mul,
-          ENNReal.mul_inv (Or.inr (ENNReal.natCast_ne_top _)) (Or.inl (ENNReal.natCast_ne_top _))]
-        rw [mul_comm (F.order d : ENNReal)⁻¹, ← mul_assoc,
-          ENNReal.mul_inv_cancel
-            (Nat.cast_ne_zero.mpr (pow_ne_zero _ (F.prime_order d).ne_zero))
-            (ENNReal.natCast_ne_top _), one_mul]
-      · simp [hx, eq_comm]
-    rw [Finset.sum_congr rfl fun x _ => hsum x]
-    simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
+    have hre : (PMF.uniformOfFintype (Fin m → ZMod (F.order d))).map (fun f => f i) =
+        (PMF.uniformOfFintype
+          (ZMod (F.order d) × ({j : Fin m // j ≠ i} → ZMod (F.order d)))).map
+            (fun p => p.1) := by
+      relabel_uniform e.symm
+    rw [hmMap, hre, PMF.map_apply, tsum_fintype, Fintype.sum_prod_type]
+    dsimp only
+    rw [Fintype.sum_eq_single (0 : ZMod (F.order d)) (fun x hx => by simp [hx, eq_comm])]
+    simp only [↓reduceIte, PMF.uniformOfFintype_apply, Fintype.card_prod, Fintype.card_fun,
+      ZMod.card, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, Nat.cast_mul,
+      ENNReal.mul_inv (Or.inr (ENNReal.natCast_ne_top _)) (Or.inl (ENNReal.natCast_ne_top _))]
+    rw [mul_comm (F.order d : ENNReal)⁻¹, ← mul_assoc,
+      ENNReal.mul_inv_cancel
+        (Nat.cast_ne_zero.mpr (pow_ne_zero _ (F.prime_order d).ne_zero))
+        (ENNReal.natCast_ne_top _), one_mul]
   rw [hrep, PMF.toOuterMeasure_map_apply]
   refine (PMF.toOuterMeasure_mono _ (Set.inter_subset_left.trans hsub)).trans
     ((MeasureTheory.measure_iUnion_le _).trans ?_)
@@ -1080,7 +1075,7 @@ private lemma ringEuf_fixedN_acc_le (isAOS : Bool)
                   (algProg (d, keys.1, items, coins, aux))).run 0).bind fun run =>
                 PMF.pure (OracleComp.validIndex Q run.2
                   (OracleComp.forkNamedPosition run)).isSome := by
-    simp only [first, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    simp only [first, pmf_norm, Function.comp_def]
   have hforkAcc : ((setup n).eval.bind fun d => (ringIdealKeyGen F d m).bind (winWord d)) true ≤
       (ringForkAuxFactor isAOS m Q : ENNReal) * (first.bind fun s =>
         ((OracleComp.interpret OracleComp.countingUniform (algProg s)).run 0).bind fun run =>
@@ -1249,11 +1244,11 @@ private lemma ringEuf_fixedN_le (isAOS : Bool)
   have hL : (K : ℝ) * ((K : ENNReal)⁻¹ *
       (ringEufCmaGame F signAlg verifyAlg setup w ringSize adv n) true).toReal =
       ((ringEufCmaGame F signAlg verifyAlg setup w ringSize adv n) true).toReal := by
-    rw [ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast, ← mul_assoc,
-      mul_inv_cancel₀ (Nat.cast_ne_zero.mpr hKpos.ne'), one_mul]
+    ennreal_to_real
+    rw [← mul_assoc, mul_inv_cancel₀ (Nat.cast_ne_zero.mpr hKpos.ne'), one_mul]
   have hR : (K : ℝ) * ((K : ENNReal)⁻¹ * (ε : ENNReal)).toReal = (ε : ℝ) := by
-    rw [ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast, ENNReal.coe_toReal,
-      ← mul_assoc, mul_inv_cancel₀ (Nat.cast_ne_zero.mpr hKpos.ne'), one_mul]
+    ennreal_to_real
+    rw [← mul_assoc, mul_inv_cancel₀ (Nat.cast_ne_zero.mpr hKpos.ne'), one_mul]
   have hcard : (Fintype.card (BitString (w n)) : ℝ) = (2 ^ w n : ℝ) := by simp [Fintype.card_pi]
   have hsuccReal : succ.toReal =
       (m : ℝ) * (2 * (dlProb : ℝ) + (m : ℝ) * (1 / 2 ^ n : ℝ)) := by
@@ -1262,11 +1257,6 @@ private lemma ringEuf_fixedN_le (isAOS : Bool)
   simpa [Q, ε, hcard, hsuccReal, mul_add, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_natCast,
     NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat, NNReal.coe_div, NNReal.coe_one,
     one_div] using hmul
-
-lemma negligible_poly_mul {p : ℕ → ℕ} {ε : ℕ → ℝ≥0}
-    (hp : PolynomiallyBounded p) (hε : Negligible ε) :
-    Negligible (fun n => (p n : ℝ≥0) * ε n) := by
-  simpa only [mul_comm] using hε.polynomiallyBounded_mul hp
 
 private lemma ringEufCma_ub_negligible {Q m w : ℕ → ℕ} {dlProb : ℕ → ℝ≥0}
     {err : ℕ → ℕ → ℕ → ℕ → ℝ≥0} (isAOS : Bool)
@@ -1290,12 +1280,7 @@ private lemma ringEufCma_ub_negligible {Q m w : ℕ → ℕ} {dlProb : ℕ → �
           (hqPoly.add (PolynomiallyBounded.const 1))).mono_of_le fun n => ?_
       have hmax : max (Q n) 1 ≤ Q n + 1 := max_le (Nat.le_succ _) (Nat.le_add_left _ _)
       simpa [ringForkAuxFactor, mul_assoc] using Nat.mul_le_mul_left (4 * m n) hmax
-  have hqPow := negligible_poly_mul hqPoly hpow
-  have hrPow := negligible_poly_mul hmPoly hpow
-  have hdl2 := (hdlNeg.const_mul 2).add hrPow
-  have hrad := negligible_poly_mul hqPoly (negligible_poly_mul hmPoly hdl2)
-  have hmain := negligible_poly_mul hKPoly (hqPow.add hrad.sqrt)
-  exact hmain.add (((hrPow.add herrNeg).add hpow).add hrPow)
+  negligible
 
 /-- Shared discrete-logarithm reduction bridge proving fixed-ring word-ROM `RingEUFCMA` for either
 CDS-style (`isAOS = false`) or homogeneous Schnorr AOS (`isAOS = true`) ring signatures from an

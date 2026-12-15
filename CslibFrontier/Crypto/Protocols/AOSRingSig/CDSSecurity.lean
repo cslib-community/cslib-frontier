@@ -8,10 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Protocols.AOSRingSig.CDSExtract
+public import CslibFrontier.Crypto.Protocols.AOSRingSig.Anonymity
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Crypto.Protocols.AOSRingSig.CDSExtract
+import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
+import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -20,19 +28,13 @@ import CslibFrontier.Tactic.PPT
 This module proves fixed-ring word-ROM `RingEUFCMA` unforgeability for `cdsRingSign` /
 `cdsRingVerify` under `PrimeOrderGroupFamily.DiscreteLog`.
 
-## Main definitions
-
-* `Cslib.Crypto.Protocols.AOSRingSig.cdsForkingAdversary`: strict-PPT CDS forking reduction.
-
 ## Main results
 
-* `Cslib.Crypto.Protocols.AOSRingSig.isPPTOn_cdsForkingAdversary`: efficiency witness for
-  `cdsForkingAdversary`.
 * `Cslib.Crypto.Protocols.AOSRingSig.DiscreteLog.cdsRingEufCma`: CDS-style ring signature
   fixed-ring word-ROM EUF-CMA security.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.AOSRingSig
 
@@ -122,7 +124,7 @@ private lemma cdsEufStep_eq_lazy_active (n : ℕ) (d : F.Desc) (w : ℕ)
           (cdsEufActive ringW.length) (fun _ _ log => PMF.pure ([], log))
           (cdsAnonSamplePre F d ringW.length) (cdsEufPoint F d ringW)
           (cdsEufFinish F d w ringW skWords))
-        (ROMSignature.wordQuery (ofFnEmb w) false req) state := by
+        (ROMSignature.wordQuery (encBitString w) false req) state := by
   have hact' := hact
   simp only [cdsEufActive, Bool.and_eq_true, decide_eq_true_eq] at hact'
   have hlt : (decoderRingSignQuery.decode req).signer < ringW.length := hact'.2
@@ -142,8 +144,7 @@ private lemma cdsEufStep_eq_lazy_active (n : ℕ) (d : F.Desc) (w : ℕ)
   simp only [ROMSignature.wordQuery, RandomOracle.lazyProgramHandler, hact, dite_true,
     OracleComp.interpret_query, cdsAnonSamplePre, cdsEufPoint, cdsEufFinish]
   rw [← Probability.PMF.uniformOfFintype_prod, ← Probability.PMF.uniformOfFintype_prod]
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.bind_map,
-    Function.comp_def]
+  simp only [pmf_norm, Function.comp_def]
   refine congrArg (PMF.bind _) (funext fun r => congrArg (PMF.bind _) (funext fun cs =>
     congrArg (PMF.bind _) (funext fun ss => ?_)))
   simp only [memoize]
@@ -159,7 +160,7 @@ private lemma cdsEufStep_eq_lazy {α : Type} (n : ℕ) (d : F.Desc) (w : ℕ)
           (cdsEufActive ringW.length) (fun _ _ log => PMF.pure ([], log))
           (cdsAnonSamplePre F d ringW.length) (cdsEufPoint F d ringW)
           (cdsEufFinish F d w ringW skWords))
-        (ROMSignature.routeWordProgram (ofFnEmb w) prog) state := by
+        (ROMSignature.routeWordProgram (encBitString w) prog) state := by
   have hstep : ∀ (q : Bool × List Bool) (s : List (List Bool × BitString w) × List (List Bool)),
       ringEufCmaStep F (fun _ => cdsRingSignIdeal F) n d w ringW skWords q s =
         OracleComp.interpret
@@ -167,16 +168,16 @@ private lemma cdsEufStep_eq_lazy {α : Type} (n : ℕ) (d : F.Desc) (w : ℕ)
             (cdsEufActive ringW.length) (fun _ _ log => PMF.pure ([], log))
             (cdsAnonSamplePre F d ringW.length) (cdsEufPoint F d ringW)
             (cdsEufFinish F d w ringW skWords))
-          (ROMSignature.wordQuery (ofFnEmb w) q.1 q.2) s := by
+          (ROMSignature.wordQuery (encBitString w) q.1 q.2) s := by
     rintro ⟨op, req⟩ s
     cases op with
     | true =>
       dsimp only [ringEufCmaStep, ROMSignature.wordQuery]
       rw [ite_eq_left_iff.mpr (fun h => absurd rfl h), OracleComp.interpret_map,
         OracleComp.interpret_query]
-      change PMF.map _ _ = StateT.run (⇑(ofFnEmb w) <$> _) s
+      change PMF.map _ _ = StateT.run (⇑(encBitString w) <$> _) s
       rw [StateT.run_map]
-      simp only [RandomOracle.lazyProgramHandler, ofFnEmb, Function.Embedding.coeFn_mk,
+      simp only [RandomOracle.lazyProgramHandler, encBitString_apply,
         StateT.run, PMF.monad_map_eq_map, PMF.map_comp, Function.comp_def]
     | false =>
       by_cases hact : cdsEufActive ringW.length req = true
@@ -239,7 +240,7 @@ private lemma cdsSimCommits_shift_eq {d : F.Desc} {w m : ℕ}
     simp [hkm, kf]
   simp only [cdsSimCommits, cdsCommitList, raw, List.getElem_map, List.getElem_zipIdx,
     List.getElem_ofFn, zero_add, hget]
-  simp only [takeBitsNat_eq, List.getD, List.getElem?_cons_zero, Option.getD_some,
+  simp only [List.getD, List.getElem?_cons_zero, Option.getD_some,
     List.take_of_length_le (by simp : (List.ofFn h).length ≤ w)]
   have hsub : ∀ a : ZMod (F.order d),
       (((F.order d - a.val % F.order d) % F.order d : ℕ) : ZMod (F.order d)) = -a := fun a => by
@@ -285,7 +286,7 @@ private lemma cdsSimBuild_shift_eq {d : F.Desc} {w m : ℕ}
   dsimp only [cdsSimBuild, cdsFinishSig]
   rw [hcom]
   congr 1; congr 1
-  · simp only [cdsSimChals, raw, ringW, takeBitsNat_eq, List.getD, List.getElem?_cons_zero,
+  · simp only [cdsSimChals, raw, ringW, List.getD, List.getElem?_cons_zero,
       Option.getD_some, List.take_of_length_le (by simp : (List.ofFn h).length ≤ w)]
     refine List.ext_getElem (by simp) fun k hk _ => ?_
     have hkm : k < m := by simpa using hk
@@ -378,12 +379,10 @@ private lemma cdsEufOverwrite_eq_simIdeal {d : F.Desc} {w m : ℕ}
       simp only [RandomOracle.overwriteProgramHandler, cdsSimStepIdeal, hact, dite_true, ↓reduceIte,
         cdsAnonSamplePre, cdsEufPoint, cdsEufFinish, PMF.monad_bind_eq_bind,
         PMF.monad_pure_eq_pure]
-      conv_lhs => rw [PMF.bind_comm]
-      refine congrArg (PMF.bind _) (funext fun h => ?_)
+      pmf_swap with h
       rw [← Probability.PMF.uniformOfFintype_prod]
-      simp only [PMF.bind_bind, PMF.bind_map, ← Probability.PMF.uniformOfFintype_prod]
-      rw [PMF.bind_comm]
-      refine congrArg (PMF.bind _) (funext fun cs => ?_)
+      simp only [pmf_norm, ← Probability.PMF.uniformOfFintype_prod]
+      pmf_swap with cs
       let cSum : ZMod (F.order d) := ∑ i : Fin m', if i = π then 0 else cs i
       let cPi : ZMod (F.order d) := (ofBits (List.ofFn h) : ZMod (F.order d)) - cSum
       conv_rhs =>
@@ -486,7 +485,7 @@ private lemma cdsSimStepIdeal_closeTo_sampleExp_active_lhs (d : F.Desc) (w : ℕ
     (ringW : List (List Bool)) (req : List Bool) (hact : cdsEufActive ringW.length req = true)
     (st : List (List Bool × BitString w) × List (List Bool)) :
     ((OracleComp.interpret (cdsSimStepIdeal F d w ringW)
-        (ROMSignature.wordQuery (ofFnEmb w) false req) st).map
+        (ROMSignature.wordQuery (encBitString w) false req) st).map
       fun (a, c, l) => (a, (c.map fun p => (p.1, List.ofFn p.2), l))) =
     (PMF.uniformOfFintype (BitString w)).bind (fun h =>
       ((PMF.uniformOfFintype (Fin ringW.length → ZMod (F.order d))).map
@@ -503,7 +502,7 @@ private lemma cdsSimStepIdeal_closeTo_sampleExp_active_lhs (d : F.Desc) (w : ℕ
   refine congrArg (PMF.bind _) (funext fun h => congrArg (PMF.bind _) (funext fun cs => ?_))
   dsimp only [PMF.map, Function.comp_def]
   refine congrArg (PMF.bind _) (funext fun ss => congrArg PMF.pure ?_)
-  simp only [cdsSimBuild, takeBitsNat_eq, List.getD, List.getElem?_cons_zero, Option.getD_some,
+  simp only [cdsSimBuild, List.getD, List.getElem?_cons_zero, Option.getD_some,
     List.take_of_length_le (by simp : (List.ofFn (_ : BitString w)).length ≤ w),
     List.singleton_append]
   rfl
@@ -552,7 +551,7 @@ private lemma cdsSimStepIdeal_closeTo_sampleExp_active (n : ℕ) (d : F.Desc) (w
     (st : List (List Bool × BitString w) × List (List Bool)) :
     CloseTo
       ((OracleComp.interpret (cdsSimStepIdeal F d w ringW)
-          (ROMSignature.wordQuery (ofFnEmb w) false req) st).map
+          (ROMSignature.wordQuery (encBitString w) false req) st).map
         fun (a, c, l) => (a, (c.map fun p => (p.1, List.ofFn p.2), l)))
       (ringForkStepSampleExp F false d n w ringW (false, req)
         (st.1.map fun p => (p.1, List.ofFn p.2), st.2))
@@ -590,7 +589,7 @@ private lemma cdsSimStepIdeal_closeTo_sampleExp (n : ℕ) (d : F.Desc) (w : ℕ)
     (st : List (List Bool × BitString w) × List (List Bool)) :
     CloseTo
       ((OracleComp.interpret (cdsSimStepIdeal F d w ringW)
-          (ROMSignature.wordQuery (ofFnEmb w) q.1 q.2) st).map
+          (ROMSignature.wordQuery (encBitString w) q.1 q.2) st).map
         fun (a, c, l) => (a, (c.map fun p => (p.1, List.ofFn p.2), l)))
       (ringForkStepSampleExp F false d n w ringW q
         (st.1.map fun p => (p.1, List.ofFn p.2), st.2))
@@ -599,11 +598,11 @@ private lemma cdsSimStepIdeal_closeTo_sampleExp (n : ℕ) (d : F.Desc) (w : ℕ)
   cases op with
   | true =>
     simp only [ROMSignature.wordQuery, OracleComp.interpret_map, OracleComp.interpret_query,
-      ringForkStepSampleExp, ↓reduceIte, list_lookup_map_snd]
-    have hst := StateT.run_map (ofFnEmb w) (cdsSimStepIdeal F d w ringW (Sum.inr req)) st
+      ringForkStepSampleExp, ↓reduceIte, List.lookup_map_snd]
+    have hst := StateT.run_map (encBitString w) (cdsSimStepIdeal F d w ringW (Sum.inr req)) st
     dsimp only [StateT.run] at hst
     rw [hst]
-    simp only [cdsSimStepIdeal, memoize, ofFnEmb, Function.Embedding.coeFn_mk,
+    simp only [cdsSimStepIdeal, memoize, encBitString_apply,
       PMF.monad_map_eq_map, PMF.map_comp, Function.comp_def]
     cases st.1.lookup req with
     | some ans =>
@@ -633,22 +632,22 @@ private lemma cdsEuf_lazy_closeTo_overwrite {d : F.Desc} (w : ℕ)
           (cdsEufActive ringW.length) (fun _ _ log => PMF.pure ([], log))
           (cdsAnonSamplePre F d ringW.length) (cdsEufPoint F d ringW)
           (cdsEufFinish F d w ringW skWords))
-        (ROMSignature.routeWordProgram (ofFnEmb w) prog) ([], []))
+        (ROMSignature.routeWordProgram (encBitString w) prog) ([], []))
       (ProbOracleComp.runWith
         (RandomOracle.overwriteProgramHandler (PMF.uniformOfFintype (BitString w))
           (cdsEufActive ringW.length) (fun _ _ log => PMF.pure ([], log))
           (cdsAnonSamplePre F d ringW.length) (cdsEufPoint F d ringW)
           (cdsEufFinish F d w ringW skWords))
-        (ROMSignature.routeWordProgram (ofFnEmb w) prog) ([], []))
+        (ROMSignature.routeWordProgram (encBitString w) prog) ([], []))
       (((Q * Q + Q.choose 2 : ℕ) : ℝ≥0) * (1 / F.order d : ℝ≥0)) := by
-  obtain ⟨hqS, hqH⟩ := isCostBounded_routeWord (ofFnEmb w) hQ
+  obtain ⟨hqS, hqH⟩ := ROMSignature.isCostBounded_routeWord (encBitString w) hQ
   have hclose := RandomOracle.closeTo_runWith_lazyProgramHandler_overwriteProgramHandler_choose_two
     (PMF.uniformOfFintype (BitString w)) (cdsEufActive ringW.length)
     (fun _ _ log => PMF.pure ([], log)) (cdsAnonSamplePre F d ringW.length)
     (cdsEufPoint F d ringW) (cdsEufFinish F d w ringW skWords)
     (δ := (1 / F.order d : ℝ≥0))
     (fun req hact y => by
-      have h := pmf_map_inj_on_fst_le
+      have h := Cslib.Probability.PMF.uniformOfFintype_bind_map_le_inv
         (PMF.uniformOfFintype ((Fin ringW.length → ZMod (F.order d)) ×
           (Fin ringW.length → ZMod (F.order d))))
         (fun r p => cdsEufPoint F d ringW req (r, p.1, p.2))
@@ -695,7 +694,7 @@ private lemma cdsVerify_wordCacheRunWith_eq_finishTable (d : F.Desc) (w : ℕ)
   · have hnot : (!(cdsVerifyPrecheck F d ringW sigWord).1) = false := by simp [hpre]
     simp only [hnot, Bool.false_eq_true, ↓reduceIte, Bool.false_or, ProbOracleComp.runWith_bind,
       ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-      PMF.bind_bind, PMF.bind_map, list_lookup_map_snd, memoize]
+      pmf_norm, List.lookup_map_snd, memoize]
     by_cases hmem : signed.contains msg = true
     · simp only [hmem, ↓reduceIte, Bool.not_true, Bool.and_false, PMF.bind_const]
     · have hmemF : signed.contains msg = false := Bool.eq_false_iff.mpr hmem
@@ -706,23 +705,13 @@ private lemma cdsVerify_wordCacheRunWith_eq_finishTable (d : F.Desc) (w : ℕ)
       | some ans =>
         simp [PMF.pure_bind, List.take_of_length_le (by simp : (List.ofFn ans).length ≤ w)]
       | none =>
-        simp only [Option.map_none, Prod.map_apply, id_eq, PMF.monad_bind_eq_bind,
-          PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.map, Function.comp_def,
+        simp only [Option.map_none, Prod.map_apply, id_eq, pmf_norm, PMF.pure_bind, PMF.map,
+          Function.comp_def,
           List.take_of_length_le (by simp : (List.ofFn (_ : BitString w)).length ≤ w)]
         rfl
   · have hpreF : (cdsVerifyPrecheck F d ringW sigWord).1 = false :=
       Bool.eq_false_iff.mpr hpre
     simp [hpreF, ProbOracleComp.runWith_pure]
-
-/-- Discrete-log reduction adversary for the CDS-style ring signature EUF-CMA game, wrapping
-`ringForkAdversary` with the CDS fork-index selector and secret-key extractor. -/
-noncomputable def cdsForkingAdversary {k : ℕ} {Control : Type}
-    (machine : Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
-    (w ringSize : ℕ → ℕ) (n : ℕ) (input : F.Desc × List Bool) : ProbComp (List Bool) :=
-  ringForkAdversary F machine c e keyC keyD w ringSize false
-    (fun (d, ringW, width, _aux, out) => cdsForkIdx F d ringW width out)
-    (fun (d, ringW, width, _aux, out1, out2) => cdsForkExtract F d ringW width out1 out2)
-    n input
 
 private lemma computableInPolyTime_cdsDropIdx :
     ComputableInPolyTime
@@ -786,17 +775,6 @@ private lemma computableInPolyTime_cdsForkExtractAux :
   ((computableInPolyTime_cdsForkExtract F).comp (computableInPolyTime_cdsDropExt F)).of_enc_eq
     fun _ => rfl
 
-/-- Strict-PPT complexity certificate for `cdsForkingAdversary`. -/
-theorem isPPTOn_cdsForkingAdversary {k : ℕ} {Control : Type} [Finite Control]
-    (machine : Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
-    {w ringSize : ℕ → ℕ} (hwComp : ComputableInPolyTime w encUnary encUnary)
-    (hringComp : ComputableInPolyTime ringSize encUnary encUnary) :
-    IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
-      (fun p => cdsForkingAdversary F machine c e keyC keyD w ringSize p.1 p.2) := by
-  unfold cdsForkingAdversary
-  exact isPPTOn_ringForkAdversary F machine c e keyC keyD hwComp hringComp false
-    (computableInPolyTime_cdsForkIdxAux F) (computableInPolyTime_cdsForkExtractAux F)
-
 private lemma cdsEufStep_real_closeTo_ideal {n : ℕ} {d : F.Desc} {w m Q : ℕ}
     (ringW skWords : List (List Bool)) (hring : ∀ pk ∈ ringW, ∃ x : F.Carrier d, pk = F.encode d x)
     (hlen : ringW.length = m)
@@ -808,7 +786,7 @@ private lemma cdsEufStep_real_closeTo_ideal {n : ℕ} {d : F.Desc} {w m Q : ℕ}
         prog ([], []))
       ((Q : ℝ≥0) * (((2 * m + 1 : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0))) := by
   subst hlen
-  exact closeTo_runWith_of_probQueryBounded _ _
+  exact ProbOracleComp.closeTo_runWith_of_isQueryBounded
     (fun q s => cdsEufReal_to_ideal_step F n w ringW skWords hring q s) hQ ([], [])
 
 
@@ -837,30 +815,30 @@ private lemma cdsEuf_ideal_replay_closeTo {n : ℕ} {d : F.Desc} {w m Q : ℕ} [
   have hsk : ∀ i : Fin m, skWords.getD i.val [] = F.encScalar d (sks i) := fun i => by
     simp [skWords, List.getD_eq_getElem?_getD]
   have h2 := cdsEufOverwrite_eq_simIdeal F ring skWords sks hkeys hsk
-    (ROMSignature.routeWordProgram (ofFnEmb w) prog) ([], [])
+    (ROMSignature.routeWordProgram (encBitString w) prog) ([], [])
   have hlen : ringW.length = m := by simp [ringW]
   have hm : 0 < ringW.length := by rw [hlen]; exact Nat.pos_of_ne_zero (NeZero.ne m)
   let simStep : Bool × List Bool → List (List Bool × BitString w) × List (List Bool) →
       PMF (List Bool × List (List Bool × BitString w) × List (List Bool)) :=
     fun q st => OracleComp.interpret (cdsSimStepIdeal F d w ringW)
-      (ROMSignature.wordQuery (ofFnEmb w) q.1 q.2) st
+      (ROMSignature.wordQuery (encBitString w) q.1 q.2) st
   have hstep : ∀ q st, CloseTo ((simStep q st).map fun (r, s') => (r, castSt s'))
       (ringForkStepSampleExp F false d n w ringW q (castSt st))
       (((2 * ringW.length : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0)) := fun q st => by
     have hs := cdsSimStepIdeal_closeTo_sampleExp F n d w ringW hm q st
     rw [← ENNReal.coe_mul] at hs
     exact hs
-  have h3 := closeTo_runWith_map_state simStep
+  have h3 := ProbOracleComp.closeTo_runWith_map_of_isQueryBounded simStep
     (fun q s => ringForkStepSampleExp F false d n w ringW q s)
-    castSt (((2 * ringW.length : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0)) hstep prog hQ ([], [])
+    castSt (((2 * ringW.length : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0)) hstep hQ ([], [])
   have hroute : ProbOracleComp.runWith (cdsSimStepIdeal F d w ringW)
-      (ROMSignature.routeWordProgram (ofFnEmb w) prog) ([], []) =
+      (ROMSignature.routeWordProgram (encBitString w) prog) ([], []) =
       ProbOracleComp.runWith simStep prog ([], []) :=
-    ROMSignature.run_interpret_routeWordProgram (ofFnEmb w) prog (cdsSimStepIdeal F d w ringW)
+    ROMSignature.run_interpret_routeWordProgram (encBitString w) prog (cdsSimStepIdeal F d w ringW)
       ([], [])
   have h3' : CloseTo
       ((ProbOracleComp.runWith (cdsSimStepIdeal F d w ringW)
-          (ROMSignature.routeWordProgram (ofFnEmb w) prog) ([], [])).map
+          (ROMSignature.routeWordProgram (encBitString w) prog) ([], [])).map
         fun (a, s) => (a, castSt s))
       (ProbOracleComp.runWith (fun q s => ringForkStepSampleExp F false d n w ringW q s)
         prog ([], []))
@@ -927,28 +905,12 @@ private noncomputable def cdsEufErr (Q m n w0 : ℕ) : ℝ≥0 :=
 private lemma negligible_cdsEufErr {w Q m : ℕ → ℕ} (hw : ∀ n, n ≤ w n)
     (hQ : PolynomiallyBounded Q) (hm : PolynomiallyBounded m) :
     Negligible (fun n => cdsEufErr (Q n) (m n) n (w n)) := by
-  have hpow : Negligible (fun n => (1 / 2 ^ n : ℝ≥0)) := by
-    simpa [one_div, inv_pow] using negligible_geometric (show (1 / 2 : ℝ≥0) < 1 by norm_num)
   have hpowW : Negligible (fun n => (1 / 2 ^ w n : ℝ≥0)) :=
-    negligible_of_le hpow fun n => one_div_le_one_div_of_le (by positivity)
+    negligible_of_le (by negligible) fun n => one_div_le_one_div_of_le (by positivity)
       (by exact_mod_cast Nat.pow_le_pow_right (by omega) (hw n))
-  have hch : PolynomiallyBounded (fun n => (Q n).choose 2) :=
-    (hQ.mul hQ).mono (Filter.Eventually.of_forall fun n => by
-      simpa [Nat.choose_two_right] using
-        (Nat.div_le_self (Q n * (Q n - 1)) 2).trans (Nat.mul_le_mul_left (Q n) (Nat.sub_le _ _)))
-  have h1 : Negligible (fun n =>
-      (Q n : ℝ≥0) * (((2 * m n + 1 : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0))) := by
-    simpa only [Nat.cast_mul, mul_assoc] using
-      negligible_poly_mul
-        (hQ.mul (((PolynomiallyBounded.const 2).mul hm).add (PolynomiallyBounded.const 1))) hpow
-  have h2 : Negligible (fun n => ((Q n * Q n + (Q n).choose 2 : ℕ) : ℝ≥0) * (1 / 2 ^ w n : ℝ≥0)) :=
-    negligible_poly_mul ((hQ.mul hQ).add hch) hpowW
-  have h3 : Negligible (fun n => (Q n : ℝ≥0) * (((2 * m n : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0))) := by
-    simpa only [Nat.cast_mul, mul_assoc] using
-      negligible_poly_mul (hQ.mul ((PolynomiallyBounded.const 2).mul hm)) hpow
-  have h4 : Negligible (fun n => (2 ^ w n : ℝ≥0)⁻¹) := by
-    simpa [one_div] using hpowW
-  exact ((h1.add h2).add h3).add h4
+  have hpowW' : Negligible (fun n => (2 ^ w n : ℝ≥0)⁻¹) := by simpa [one_div] using hpowW
+  dsimp only [cdsEufErr]
+  negligible
 
 private noncomputable def cdsCheckFinish (d : F.Desc) (ringW : List (List Bool)) (w : ℕ)
     (st : List (List Bool × List Bool) × List (List Bool)) (msg sig : List Bool) : PMF Bool :=
@@ -960,6 +922,30 @@ private lemma cdsVerifyCheck_ignore_extra (d : F.Desc) (ringW : List (List Bool)
     cdsVerifyCheck F d ringW w
         { table := st.table, roKeys := [], log := st.log, count := 0, used := 0 } msg sig =
       cdsVerifyCheck F d ringW w st msg sig := rfl
+
+private lemma uniform_ofBits_mod_eq_le (q w : ℕ) (hq : 2 ^ w ≤ q) (x : ℕ) :
+    ((PMF.uniformOfFintype (BitString w)).map fun h : BitString w =>
+      decide (x == ofBits (List.ofFn h) % q)) true ≤ (2 ^ w : ENNReal)⁻¹ := by
+  classical
+  have hinj : Function.Injective (fun h : BitString w => ofBits (List.ofFn h) % q) := by
+    intro h1 h2 heq
+    have hlt1 : ofBits (List.ofFn h1) < q :=
+      (ofBits_lt_two_pow (List.ofFn h1)).trans_le (by simpa [List.length_ofFn] using hq)
+    have hlt2 : ofBits (List.ofFn h2) < q :=
+      (ofBits_lt_two_pow (List.ofFn h2)).trans_le (by simpa [List.length_ofFn] using hq)
+    have hmodEq : ofBits (List.ofFn h1) = ofBits (List.ofFn h2) := by
+      simpa [Nat.mod_eq_of_lt hlt1, Nat.mod_eq_of_lt hlt2] using heq
+    exact (Cslib.BitString.equivFin w).injective
+      (Fin.ext (by simpa only [ofBits_ofFn] using hmodEq))
+  rw [PMF.map_apply]
+  by_cases hex : ∃ a : BitString w, x = ofBits (List.ofFn a) % q
+  · obtain ⟨a, ha⟩ := hex
+    rw [tsum_eq_single a fun b hb => by
+      have hne : x ≠ ofBits (List.ofFn b) % q := fun he => hb (hinj (ha.symm.trans he).symm)
+      simp [hne]]
+    simp [ha, PMF.uniformOfFintype_apply]
+  · simp only [not_exists] at hex
+    simp [hex]
 
 private lemma cdsEuf_finishTable_le_check (d : F.Desc) (w : ℕ) (hwq : 2 ^ w ≤ F.order d)
     (ringW : List (List Bool)) (st : List (List Bool × List Bool) × List (List Bool))
@@ -1001,24 +987,16 @@ private lemma cdsCheckFinish_online_le {k : ℕ} {Control : Type}
   dsimp only [cdsCheckFinish]
   rw [cdsVerifyCheck_ignore_extra]
   by_cases hchk : cdsVerifyCheck F d ringW (w n) rw.1.2 rw.1.1.1 rw.1.1.2 = true
-  · have hraw := ROMSignature.isQueryBounded_savedWordReplay machine
-      (fun op word => OracleComp.query (spec := ROMSignature.RawWordSpec) (op, word))
-      (fun op word => OracleComp.IsCostBounded.query (op, word))
-      c e keyC keyD n (encProd F.encDesc (encList encBits) (d, ringW)) coins
-    have hinv : RingForkInv ringW (List.ofFn ans) (fun _ : Fin (w n) => false) rw.1.2 := by
-      simpa [rw, raw, ringForkInitState] using
-        runWithAnswers_ringForkOracleStep_inv F false d ringW items (List.ofFn ans)
-          (fun _ : Fin (w n) => false) hraw ringForkInitState
-          (ringForkInv_init ringW (List.ofFn ans) (fun _ : Fin (w n) => false))
+  · obtain ⟨hinv, hro, hlenLe⟩ := savedWordReplay_runWithAnswers_inv_props F machine c e keyC keyD w
+      false n d ringW items coins ans
+      (rfl : OracleComp.runWithAnswers (fun _ : Fin (w n) => false)
+        ((OracleComp.interpret (ringForkOracleStep F d ringW (w n) false items) raw).run
+          ringForkInitState) (List.ofFn ans) = ((rw.1.1, rw.1.2), rw.2))
+    change RingForkInv ringW (List.ofFn ans) (fun _ : Fin (w n) => false) rw.1.2 at hinv
+    change rw.1.2.roKeys.reverse = rw.2 at hro
     obtain ⟨j, hj, hidx, _, _⟩ := cdsForkIdx_eq_some F hinv hchk
-    have hro : rw.1.2.roKeys.reverse = rw.2 := by
-      simpa [rw, raw, ringForkInitState] using
-        roKeys_reverse_eq_queries F d ringW (w n) false items (List.ofFn ans)
-          (fun _ : Fin (w n) => false) raw ringForkInitState
     have hjRw : j < rw.2.length := hro ▸ hj
-    have hq : j < Q := hjRw.trans_le
-      ((isQueryBounded_ringForkOracleStep F d ringW (w n) false items hraw
-        ringForkInitState).length_runWithAnswers_le (fun _ => false) (List.ofFn ans))
+    have hq : j < Q := hjRw.trans_le hlenLe
     simp [PMF.pure_apply, hchk, hidx, OracleComp.validIndex, hjRw, hq]
   · simp [PMF.pure_apply, hchk]
 

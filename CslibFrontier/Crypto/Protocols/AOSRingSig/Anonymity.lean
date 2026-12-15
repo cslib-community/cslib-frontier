@@ -9,18 +9,23 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.AOSRingSig.CDSAnonymity
-public import CslibFrontier.Crypto.Protocols.AOSRingSig.AOSAnonymityCore
+import CslibFrontier.Crypto.Protocols.AOSRingSig.AOSAnonymityCore
+import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 
 /-!
 # Word-Level ROM Games and Signer Anonymity of CDS-Style and AOS Ring Signatures
 
-This module defines the word-level ROM EUF-CMA (`RingEUFCMA`) and adaptive full-key-exposure
-signer anonymity (`RingAnonymous`) security games for `cdsRingSign`/`cdsRingVerify` and
-`aosRingSign`/`aosRingVerify`, together with shared ideal-signing / game helpers and unconditional
-adaptive signer anonymity proofs (`cdsRingAnonymous` and `aosRingAnonymous`).
+This module publicly re-exports the word-level ROM EUF-CMA (`RingEUFCMA`) and adaptive
+full-key-exposure signer anonymity (`RingAnonymous`) games together with `cdsRingAnonymous` from
+`CslibFrontier.Crypto.Protocols.AOSRingSig.CDSAnonymity`, and proves unconditional adaptive signer
+anonymity for homogeneous Schnorr AOS ring signatures (`aosRingAnonymous`), using internal
+table-simulator helpers imported privately from
+`CslibFrontier.Crypto.Protocols.AOSRingSig.AOSAnonymityCore`.
 
 ## Scope
 
@@ -32,16 +37,27 @@ Abe–Ohkubo–Suzuki, ASIACRYPT 2002, and Bender–Katz–Morselli 2006).
 
 ## Main definitions
 
+Re-exported publicly from `CslibFrontier.Crypto.Protocols.AOSRingSig.CDSAnonymity`:
+
 * `Cslib.Crypto.Protocols.AOSRingSig.ringEufCmaGame`,
   `Cslib.Crypto.Protocols.AOSRingSig.RingEUFCMA`: word-level ROM existential unforgeability game
   and asymptotic security predicate.
 * `Cslib.Crypto.Protocols.AOSRingSig.ringAnonGame`,
   `Cslib.Crypto.Protocols.AOSRingSig.RingAnonymous`: word-level full-key-exposure ROM signer
   anonymity game and asymptotic indistinguishability predicate.
+* `Cslib.Crypto.Protocols.AOSRingSig.embedDL`,
+  `Cslib.Crypto.Protocols.AOSRingSig.cdsRingSignIdeal`,
+  `Cslib.Crypto.Protocols.AOSRingSig.aosRingSignIdeal`: discrete-logarithm ring embedding and
+  ideal signing distributions.
 
 ## Main results
 
+Re-exported publicly from `CslibFrontier.Crypto.Protocols.AOSRingSig.CDSAnonymity`:
+
 * `Cslib.Crypto.Protocols.AOSRingSig.cdsRingAnonymous`: CDS-style word-ROM signer anonymity.
+
+Defined in this module:
+
 * `Cslib.Crypto.Protocols.AOSRingSig.aosRingAnonymous`: homogeneous Schnorr AOS word-ROM signer
   anonymity.
 -/
@@ -63,134 +79,6 @@ section AOSSimulator
 
 variable (F : PrimeOrderGroupFamily)
 
-private lemma uniform_pi_toOuterMeasure_le_inv {α β : Type*} [Fintype α] [Fintype β]
-    [Nonempty β] [DecidableEq α] (i : α) (P : (α → β) → Prop)
-    (hinj : ∀ f₁ f₂ : α → β, P f₁ → P f₂ →
-      Function.update f₁ i (Classical.arbitrary β) =
-        Function.update f₂ i (Classical.arbitrary β) → f₁ = f₂) :
-    (PMF.uniformOfFintype (α → β)).toOuterMeasure {f | P f} ≤ (Fintype.card β : ENNReal)⁻¹ := by
-  classical
-  let b₀ : β := Classical.arbitrary β
-  let S₀ : Finset (α → β) := Finset.univ.filter fun f => f i = b₀
-  have heq : (β × {f : α → β // f ∈ S₀}) ≃ (α → β) :=
-    { toFun := fun ⟨b, f, _⟩ => Function.update f i b
-      invFun := fun f => (f i, ⟨Function.update f i b₀, by simp [S₀]⟩)
-      left_inv := fun ⟨b, f, hf⟩ => Prod.ext (by simp) (Subtype.ext (by
-        have hfi : f i = b₀ := (Finset.mem_filter.mp hf).2
-        ext j; by_cases hj : j = i <;> simp [hj, hfi]))
-      right_inv := fun f => by ext j; by_cases hj : j = i <;> simp [hj] }
-  have hcardEq : Fintype.card (α → β) = Fintype.card β * S₀.card := by
-    simpa [Fintype.card_prod, Fintype.card_coe] using (Fintype.card_congr heq).symm
-  have hcardLe : (Finset.univ.filter P).card ≤ S₀.card :=
-    Finset.card_le_card_of_injOn (fun f => Function.update f i b₀)
-      (fun f _ => by simp [S₀])
-      (fun f₁ h₁ f₂ h₂ h => hinj f₁ f₂ (Finset.mem_filter.mp h₁).2 (Finset.mem_filter.mp h₂).2 h)
-  have hS0pos : 0 < S₀.card := Finset.card_pos.mpr ⟨fun _ => b₀, by simp [S₀]⟩
-  rw [PMF.toOuterMeasure_apply]
-  have hsum : (∑' f : α → β, ({f : α → β | P f}.indicator (PMF.uniformOfFintype (α → β))) f) =
-      ((Finset.univ.filter P).card : ENNReal) * (Fintype.card (α → β) : ENNReal)⁻¹ := by
-    rw [tsum_fintype]
-    simp only [Set.indicator_apply, Set.mem_ofPred_eq, PMF.uniformOfFintype_apply]
-    simp [Finset.sum_ite, nsmul_eq_mul]
-  rw [hsum, hcardEq, Nat.cast_mul,
-    ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-      (Or.inr (Nat.cast_ne_zero.mpr hS0pos.ne'))]
-  calc
-    ((Finset.univ.filter P).card : ENNReal) *
-        ((Fintype.card β : ENNReal)⁻¹ * (S₀.card : ENNReal)⁻¹)
-      = ((Fintype.card β : ENNReal)⁻¹) *
-          (((Finset.univ.filter P).card : ENNReal) * (S₀.card : ENNReal)⁻¹) := by ring
-    _ ≤ (Fintype.card β : ENNReal)⁻¹ * 1 := by
-        refine mul_le_mul_of_nonneg_left ?_ bot_le
-        rw [ENNReal.mul_inv_le_iff (Nat.cast_ne_zero.mpr hS0pos.ne') (ENNReal.natCast_ne_top _)]
-        simpa using (Nat.cast_le (α := ENNReal)).mpr hcardLe
-    _ = (Fintype.card β : ENNReal)⁻¹ := mul_one _
-
-private lemma aosSimPt_coord_inj {d : F.Desc} {w m : ℕ} [NeZero m]
-    (ringW : List (List Bool)) (ringElems : Fin m → F.Carrier d) (msg : List Bool)
-    (hs : Fin m → BitString w) (i : Fin m) {ss₁ ss₂ : Fin m → ZMod (F.order d)}
-    (h : aosSimPt F d ringW ringElems msg hs ss₁ i =
-      aosSimPt F d ringW ringElems msg hs ss₂ i) : ss₁ i = ss₂ i := by
-  have h1 := congrArg RingHashInput.point (encRingHashInput.injective h)
-  have h2 := F.encode_injective d h1
-  exact F.smul_generator_injective d (sub_left_injective h2)
-
-private lemma aosSimTbl_bad_per_hs_pairs {d : F.Desc} {w m : ℕ} [NeZero m]
-    (ringW : List (List Bool)) (ringElems : Fin m → F.Carrier d) (msg : List Bool)
-    (hs : Fin m → BitString w) :
-    (PMF.uniformOfFintype (Fin m → ZMod (F.order d))).toOuterMeasure
-        {ss | ∃ i ∈ Finset.univ, ∃ j ∈ Finset.univ, i ≠ j ∧
-          aosSimPt F d ringW ringElems msg hs ss i =
-            aosSimPt F d ringW ringElems msg hs ss j} ≤
-      (m.choose 2 : ℕ) * (F.order d : ENNReal)⁻¹ := by
-  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-  simpa using PMF.toOuterMeasure_exists_pair_le
-    (PMF.uniformOfFintype (Fin m → ZMod (F.order d))) (Finset.univ : Finset (Fin m))
-    (fun ss i j => aosSimPt F d ringW ringElems msg hs ss i =
-      aosSimPt F d ringW ringElems msg hs ss j)
-    (fun _ _ _ h => h.symm) fun i _ j _ hne =>
-      (uniform_pi_toOuterMeasure_le_inv i
-        (fun ss => aosSimPt F d ringW ringElems msg hs ss i =
-          aosSimPt F d ringW ringElems msg hs ss j) fun ss₁ ss₂ h₁ h₂ hup => by
-          have hj : ss₁ j = ss₂ j := by simpa [hne.symm] using congrFun hup j
-          have hptj : aosSimPt F d ringW ringElems msg hs ss₁ j =
-              aosSimPt F d ringW ringElems msg hs ss₂ j := by simp [aosSimPt, hj]
-          have hi : ss₁ i = ss₂ i :=
-            aosSimPt_coord_inj F ringW ringElems msg hs i ((h₁.trans hptj).trans h₂.symm)
-          ext k; by_cases hk : k = i
-          · subst hk; exact hi
-          · exact by simpa [hk] using congrFun hup k).trans_eq (by simp [ZMod.card])
-
-lemma aosSimTbl_bad_per_hs {d : F.Desc} {w m : ℕ} [NeZero m]
-    (ringW : List (List Bool)) (ringElems : Fin m → F.Carrier d) (msg : List Bool)
-    (st0 : AOSTblState w) (hs : Fin m → BitString w) :
-    (PMF.uniformOfFintype (Fin m → ZMod (F.order d))).toOuterMeasure
-        {ss | aosSimBad st0 (aosSimPt F d ringW ringElems msg hs ss) = true} ≤
-      (m * st0.val.2.card + m.choose 2 : ℕ) * (F.order d : ENNReal)⁻¹ := by
-  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-  let uSS := PMF.uniformOfFintype (Fin m → ZMod (F.order d))
-  have hsub : {ss | aosSimBad st0 (aosSimPt F d ringW ringElems msg hs ss) = true} ⊆
-      (⋃ i : Fin m, {ss | aosSimPt F d ringW ringElems msg hs ss i ∈ st0.val.2.toList}) ∪
-        {ss | ∃ i ∈ Finset.univ, ∃ j ∈ Finset.univ, i ≠ j ∧
-          aosSimPt F d ringW ringElems msg hs ss i =
-            aosSimPt F d ringW ringElems msg hs ss j} := by
-    intro ss hss
-    simp only [aosSimBad, Bool.or_eq_true, decide_eq_true_eq, Set.mem_ofPred_eq] at hss
-    rcases hss with ⟨i, hi⟩ | ⟨i, j, hne, heq⟩
-    · exact Or.inl (Set.mem_iUnion.mpr ⟨i, Finset.mem_toList.mpr (st0.property _ hi)⟩)
-    · exact Or.inr ⟨i, Finset.mem_univ _, j, Finset.mem_univ _, hne, heq⟩
-  have hpoint : ∀ (i : Fin m) (pt : List Bool),
-      uSS.toOuterMeasure {ss | aosSimPt F d ringW ringElems msg hs ss i = pt} ≤
-        (F.order d : ENNReal)⁻¹ := fun i pt =>
-    (uniform_pi_toOuterMeasure_le_inv i (fun ss => aosSimPt F d ringW ringElems msg hs ss i = pt)
-      fun ss₁ ss₂ h₁ h₂ hup => by
-        ext k; by_cases hk : k = i
-        · subst hk; exact aosSimPt_coord_inj F ringW ringElems msg hs k (h₁.trans h₂.symm)
-        · exact by simpa [hk] using congrFun hup k).trans_eq (by simp [ZMod.card])
-  have h1 : uSS.toOuterMeasure
-      (⋃ i : Fin m, {ss | aosSimPt F d ringW ringElems msg hs ss i ∈ st0.val.2.toList}) ≤
-      (m * st0.val.2.card : ℕ) * (F.order d : ENNReal)⁻¹ := by
-    refine (MeasureTheory.measure_iUnion_le _).trans ?_
-    rw [tsum_fintype]
-    calc ∑ i : Fin m, uSS.toOuterMeasure
-          {ss | aosSimPt F d ringW ringElems msg hs ss i ∈ st0.val.2.toList}
-        ≤ ∑ _i : Fin m, (st0.val.2.toList.length : ENNReal) * (F.order d : ENNReal)⁻¹ :=
-          Finset.sum_le_sum fun i _ => PMF.toOuterMeasure_mem_list_le uSS _ (hpoint i) _
-      _ = (m * st0.val.2.card : ℕ) * (F.order d : ENNReal)⁻¹ := by
-          simp [Finset.sum_const, nsmul_eq_mul, mul_assoc]
-  calc uSS.toOuterMeasure _
-      ≤ uSS.toOuterMeasure
-          ((⋃ i : Fin m, {ss | aosSimPt F d ringW ringElems msg hs ss i ∈ st0.val.2.toList}) ∪
-            {ss | ∃ i ∈ Finset.univ, ∃ j ∈ Finset.univ, i ≠ j ∧
-              aosSimPt F d ringW ringElems msg hs ss i =
-                aosSimPt F d ringW ringElems msg hs ss j}) := uSS.toOuterMeasure.mono hsub
-    _ ≤ _ + _ := MeasureTheory.measure_union_le _ _
-    _ ≤ (m * st0.val.2.card : ℕ) * (F.order d : ENNReal)⁻¹ +
-          (m.choose 2 : ℕ) * (F.order d : ENNReal)⁻¹ :=
-        add_le_add h1 (aosSimTbl_bad_per_hs_pairs F ringW ringElems msg hs)
-    _ = (m * st0.val.2.card + m.choose 2 : ℕ) * (F.order d : ENNReal)⁻¹ := by
-        rw [← add_mul, Nat.cast_add]
-
 private lemma aosSimTbl_bad_step_true {d : F.Desc} {w m : ℕ} [NeZero m]
     (ringW : List (List Bool)) (ringElems : Fin m → F.Carrier d)
     (word : List Bool) (st0 : AOSTblState w) :
@@ -205,37 +93,6 @@ private lemma aosSimTbl_bad_step_true {d : F.Desc} {w m : ℕ} [NeZero m]
       PMF.apply_eq_zero_iff, OracleComp.withBadFlag, aosSimTblKernel, PMF.mem_support_map_iff]
     rintro ⟨⟨_, _, _⟩, hx1, -, _, hfl⟩
     cases hlk : st0.val.1 word <;> simp_all
-
-lemma aosSimTbl_bad_bind_true_le {d : F.Desc} {w m : ℕ} [NeZero m]
-    (ringW : List (List Bool)) (ringElems : Fin m → F.Carrier d)
-    (msg : List Bool) (st0 : AOSTblState w) :
-    ((PMF.uniformOfFintype (Fin m → ZMod (F.order d))).bind fun ss =>
-      (PMF.uniformOfFintype (Fin m → BitString w)).map fun hs =>
-        aosSimBad st0 (aosSimPt F d ringW ringElems msg hs ss)) true ≤
-      (m * st0.val.2.card + m.choose 2 : ℕ) * (F.order d : ENNReal)⁻¹ := by
-  let uHS := PMF.uniformOfFintype (Fin m → BitString w)
-  simp_rw [← PMF.bind_pure_comp, Function.comp_def]
-  rw [PMF.bind_comm]
-  simp only [PMF.bind_apply]
-  have hsum : (∑' hs : Fin m → BitString w, uHS hs *
-      (∑' ss : Fin m → ZMod (F.order d),
-        PMF.uniformOfFintype (Fin m → ZMod (F.order d)) ss *
-          PMF.pure (aosSimBad st0 (aosSimPt F d ringW ringElems msg hs ss)) true)) =
-      ∑' hs : Fin m → BitString w, uHS hs *
-        (PMF.uniformOfFintype (Fin m → ZMod (F.order d))).toOuterMeasure
-          {ss | aosSimBad st0 (aosSimPt F d ringW ringElems msg hs ss) = true} := by
-    refine tsum_congr fun hs => congrArg (uHS hs * ·) ?_
-    rw [PMF.toOuterMeasure_apply]
-    refine tsum_congr fun ss => ?_
-    by_cases h : aosSimBad st0 (aosSimPt F d ringW ringElems msg hs ss) = true <;>
-      simp [PMF.pure_apply, h]
-  rw [hsum]
-  calc ∑' hs, uHS hs * _
-      ≤ ∑' hs, uHS hs * ((m * st0.val.2.card + m.choose 2 : ℕ) * (F.order d : ENNReal)⁻¹) :=
-        tsum_le_tsum fun hs => mul_le_mul_of_nonneg_left
-          (aosSimTbl_bad_per_hs F ringW ringElems msg st0 hs) bot_le
-    _ = (m * st0.val.2.card + m.choose 2 : ℕ) * (F.order d : ENNReal)⁻¹ := by
-        rw [ENNReal.tsum_mul_right, uHS.tsum_coe, one_mul]
 
 private lemma aosSimTbl_bad_step_false_valid {d : F.Desc} {w m : ℕ} [NeZero m]
     (ringW : List (List Bool)) (ringElems : Fin m → F.Carrier d)
@@ -293,43 +150,6 @@ private lemma aosSimTbl_bad_step_le {d : F.Desc} {w m : ℕ} [NeZero m]
         · simp [hx]
       rw [hz]; exact bot_le
 
-lemma isCostBounded_scale_elim {ι : Type} {spec : ι → Type} {α : Type}
-    {prog : ProbOracleComp spec α} {B : ℕ} (hb : ProbOracleComp.IsQueryBounded prog B)
-    (c : ℕ) (cost : ι → ℕ) (hc : ∀ q, cost q ≤ c) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost) prog (B * c) := by
-  have hmul : ∀ {n : ℕ} {p : ProbOracleComp spec α},
-      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1)) p n →
-      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => c)) p (n * c) := by
-    intro n p hp
-    induction hp with
-    | pure a n => exact OracleComp.IsCostBounded.pure a _
-    | liftBind q cont n hcont ih =>
-      cases q with
-      | inl s => simpa using OracleComp.IsCostBounded.liftBind (Sum.inl s) cont (n * c) ih
-      | inr q => simpa [add_mul] using OracleComp.IsCostBounded.liftBind (Sum.inr q) cont (n * c) ih
-  exact (hmul hb).of_le fun q => by cases q <;> simp [hc]
-
-lemma runWith_map_snd {Query : Type} {spec : Query → Type} {σ₁ σ₂ α : Type}
-    (h₁ : (q : Query) → StateT σ₁ PMF (spec q))
-    (h₂ : (q : Query) → StateT σ₂ PMF (spec q))
-    (f : σ₁ → σ₂) (hf : ∀ q s, (h₁ q s).map (Prod.map id f) = h₂ q (f s))
-    {prog : ProbOracleComp spec α} {B : ℕ} (hb : ProbOracleComp.IsQueryBounded prog B) (s : σ₁) :
-    (ProbOracleComp.runWith h₁ prog s).map (Prod.map id f) =
-      ProbOracleComp.runWith h₂ prog (f s) := by
-  rw [ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_eq_run_interpret]
-  induction hb generalizing s with
-  | pure a _ => simp
-  | liftBind q _ _ _ ih =>
-    simp only [OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
-      OracleComp.sumHandler, Probability.PMF.monad_bind_eq_bind, PMF.map_bind]
-    rcases q with k | q
-    · dsimp only [StateT.lift]
-      simp only [Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure,
-        PMF.bind_bind, PMF.pure_bind]
-      exact congrArg (PMF.bind (ProbComp.unifOracle k)) (funext fun r => ih r s)
-    · dsimp only; rw [← hf q s, PMF.bind_map]
-      exact congrArg (PMF.bind _) (funext fun p => ih p.1 p.2)
-
 private lemma aosAnon_real_to_ideal {n : ℕ} {d : F.Desc} {w m B : ℕ}
     (dist : (List (List Bool) × List (List Bool)) → FunctionOracleComp Bool Bool)
     (hb : ∀ keys, ProbOracleComp.IsQueryBounded (dist keys) B) :
@@ -361,8 +181,11 @@ private lemma aosAnon_real_to_ideal {n : ℕ} {d : F.Desc} {w m B : ℕ}
         simpa [hlen] using closeTo_wordCacheRunWith_aosRingSign F n d w keys.1 _ _ _ s
       · simp only [hq, Bool.false_eq_true, ↓reduceIte]
         exact (CloseTo.refl _).mono bot_le
-  exact Game.advantage_bind_le_of_closeTo
-    (closeTo_runWith_of_probQueryBounded _ _ hstep (hb keys) []) _
+  have hc := ProbOracleComp.closeTo_runWith_of_isQueryBounded
+    (o₁ := ringAnonStep F (aosRingSign F) n d w keys.1 keys.2 b)
+    (o₂ := ringAnonStep F (fun _ => aosRingSignIdeal F) n d w keys.1 keys.2 b)
+    hstep (hb keys) []
+  exact Game.advantage_bind_le_of_closeTo (by simpa [ENNReal.coe_mul] using hc) _
 
 private lemma aosAnon_sim_eq_uniform {d : F.Desc} {w m : ℕ} [NeZero m]
     (ringW : List (List Bool)) (ringElems : Fin m → F.Carrier d)
@@ -379,11 +202,11 @@ private lemma aosAnon_sim_eq_uniform {d : F.Desc} {w m : ℕ} [NeZero m]
       (ProbOracleComp.runWith
         (fun req st => (aosSimTblKernel F d w ringW ringElems req st).map (Prod.map id Prod.fst))
         prog (toAOSTbl w [])).bind fun (g, _) => PMF.pure (decide (g = b))) =
-      (PMF.uniformOfFintype Bool).bind fun b => ν.map fun g => decide (g = b) := by
+      (PMF.uniformOfFintype Bool).bind fun b => ν.map fun g => (g == b) := by
     refine congrArg (PMF.bind _) (funext fun b => ?_)
-    simp [ν, ← PMF.bind_pure_comp, Function.comp_def, PMF.bind_bind]
+    simp [ν, ← PMF.bind_pure_comp, Function.comp_def, PMF.bind_bind, Bool.beq_eq_decide_eq]
   rw [hinner]
-  exact pmf_bind_uniform_decide_eq_uniform ν
+  exact Game.uniform_bool_bind_map_beq_const ν
 
 private lemma aosSimTbl_bad_run_le {d : F.Desc} {w m B : ℕ} [NeZero m]
     (ringW : List (List Bool)) (ringElems : Fin m → F.Carrier d)
@@ -409,8 +232,7 @@ private lemma aosSimTbl_bad_run_le {d : F.Desc} {w m B : ℕ} [NeZero m]
       cases hlk : st0.val.1 word <;> simp only [hlk, PMF.mem_support_pure_iff,
         PMF.mem_support_map_iff, Prod.mk.injEq] at hx1
       · rcases hx1 with ⟨ans, -, rfl, rfl, _⟩
-        simp only [↓reduceIte, add_zero]
-        exact aosTblInsert_card_le st0 word ans
+        simpa only [↓reduceIte, add_zero] using aosTblInsert_card_le st0 word ans
       · rcases hx1 with ⟨-, rfl, -⟩; simp only [↓reduceIte, add_zero]; omega
     | false =>
       simp only [OracleComp.withBadFlag, aosSimTblKernel, Bool.false_eq_true, ↓reduceIte,
@@ -423,34 +245,32 @@ private lemma aosSimTbl_bad_run_le {d : F.Desc} {w m B : ℕ} [NeZero m]
           ((decoderRingAnonQuery.decode word).i1 < ringW.length)) = true
       · simp only [hcond, ↓reduceIte, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hx1
         rcases hx1 with ⟨ss, _, hs, _, _, rfl, _⟩
+        let pts := aosSimPt F d ringW ringElems (decoderRingAnonQuery.decode word).msg hs ss
         have hfold : ∀ (l : List (Fin m)) (s : AOSTblState w),
-            (l.foldl (fun acc i => aosTblInsert acc
-              (aosSimPt F d ringW ringElems (decoderRingAnonQuery.decode word).msg hs ss i)
-              (hs i)) s).val.2.card ≤ s.val.2.card + l.length := fun l s => by
+            (l.foldl (fun acc i => aosTblInsert acc (pts i) (hs i)) s).val.2.card ≤
+              s.val.2.card + l.length := fun l s => by
           induction l generalizing s with
           | nil => simp
           | cons i is ih =>
-            have hadd := Nat.add_le_add_right
-              (aosTblInsert_card_le s
-                (aosSimPt F d ringW ringElems (decoderRingAnonQuery.decode word).msg hs ss i)
-                (hs i)) is.length
             exact (ih _).trans (by
-              simpa [List.length_cons, Nat.add_assoc, Nat.add_comm 1 is.length] using hadd)
-        simpa [Bool.false_eq_true, ↓reduceIte, add_zero] using
+              simpa [Nat.add_assoc, Nat.add_comm 1] using
+                Nat.add_le_add_right (aosTblInsert_card_le s (pts i) (hs i)) is.length)
+        simpa [pts, Bool.false_eq_true, ↓reduceIte, add_zero] using
           (hfold (List.finRange m) st0).trans (by simp)
       · simp only [hcond, Bool.false_eq_true, ↓reduceIte, PMF.mem_support_pure_iff,
           Prod.mk.injEq] at hx1
         rcases hx1 with ⟨-, rfl, -⟩; simp only [Bool.false_eq_true, ↓reduceIte, add_zero]; omega
-  have hle := ProbOracleComp.toOuterMeasure_bad_choose_two_cost_le
+  simpa [toAOSTbl] using ProbOracleComp.toOuterMeasure_bad_choose_two_cost_le
     (handler := OracleComp.withBadFlag (aosSimTblKernel F d w ringW ringElems))
     (bad := fun x : AOSTblState w × Bool => OracleComp.FlagBad x)
     (fun req => if req.1 then 0 else m) (fun req => if req.1 then 1 else 0)
     (fun s => s.1.val.2.card) (F.order d : ENNReal)⁻¹
     (aosSimTbl_bad_step_le F ringW ringElems) hgrow
-    (isCostBounded_scale_elim hb m _ (fun q => by cases q.1 <;> simp))
-    (by simpa [mul_one] using isCostBounded_scale_elim hb 1 _ (fun q => by cases q.1 <;> simp))
+    (hb.mul_of_le (c := m) (fun q => by
+      cases q with | inl _ => simp | inr r => by_cases h : r.1 <;> simp [h]))
+    (by simpa only [Nat.mul_one] using hb.mul_of_le (c := 1) (fun q => by
+      cases q with | inl _ => simp | inr r => by_cases h : r.1 <;> simp [h]))
     (s := (toAOSTbl w [], false)) (by simp [OracleComp.FlagBad])
-  simpa [toAOSTbl] using hle
 
 private lemma aosAnon_ideal_to_sim_key_bit {n : ℕ} {d : F.Desc} {w m B : ℕ} [NeZero m]
     (ringElems : Fin m → F.Carrier d) (sks : Fin m → ZMod (F.order d))
@@ -478,7 +298,7 @@ private lemma aosAnon_ideal_to_sim_key_bit {n : ℕ} {d : F.Desc} {w m B : ℕ} 
           (List.ofFn fun i => F.encode d (ringElems i))
           (List.ofFn fun i => F.encScalar d (sks i)) b))
         prog (toAOSTbl w [], false)).bind fun (g, _) => PMF.pure (decide (g = b)) := by
-    have hm := runWith_map_snd
+    have hm := ProbOracleComp.runWith_map_state
       (ringAnonStep F (fun _ => aosRingSignIdeal F) n d w
         (List.ofFn fun i => F.encode d (ringElems i))
         (List.ofFn fun i => F.encScalar d (sks i)) b)
@@ -487,7 +307,7 @@ private lemma aosAnon_ideal_to_sim_key_bit {n : ℕ} {d : F.Desc} {w m B : ℕ} 
         (List.ofFn fun i => F.encScalar d (sks i)) b req st).map (Prod.map id Prod.fst))
       (toAOSTbl w) (aosIdealTblKernel_map_fst F n d w
         (List.ofFn fun i => F.encode d (ringElems i))
-        (List.ofFn fun i => F.encScalar d (sks i)) b) hb []
+        (List.ofFn fun i => F.encScalar d (sks i)) b) prog []
     rw [← ProbOracleComp.runWith_withBadFlag_map_fst
       (aosIdealTblKernel F d w (List.ofFn fun i => F.encode d (ringElems i))
         (List.ofFn fun i => F.encScalar d (sks i)) b)
@@ -583,30 +403,21 @@ private lemma aosAnonGame_bound_of_bounded {n : ℕ} {d : F.Desc} {w m B : ℕ} 
       (m : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) +
         (B : ℝ≥0) * (((m + 1 : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0)) +
         ((B * m * B + (B * m).choose 2 : ℕ) : ℝ≥0) * (1 / F.order d : ℝ≥0) := by
-  let g0 : Game := (ProbComp.eval (ringKeyGen F n d m)).bind fun keys =>
-    (PMF.uniformOfFintype Bool).bind fun b =>
-      (ProbOracleComp.runWith (ringAnonStep F (aosRingSign F) n d w keys.1 keys.2 b)
-        (dist keys) []).bind fun (g, _) => PMF.pure (decide (g = b))
-  let g1 : Game := (ringIdealKeyGen F d m).bind fun keys =>
-    (PMF.uniformOfFintype Bool).bind fun b =>
-      (ProbOracleComp.runWith (ringAnonStep F (aosRingSign F) n d w keys.1 keys.2 b)
-        (dist keys) []).bind fun (g, _) => PMF.pure (decide (g = b))
-  let g2 : Game := (ringIdealKeyGen F d m).bind fun keys =>
-    (PMF.uniformOfFintype Bool).bind fun b =>
-      (ProbOracleComp.runWith
-        (ringAnonStep F (fun _ => aosRingSignIdeal F) n d w keys.1 keys.2 b)
-        (dist keys) []).bind fun (g, _) => PMF.pure (decide (g = b))
-  have h1 : Game.advantage g0 g1 ≤ (m : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) :=
-    Game.closeTo_iff_advantage_le.mp
-      (Game.closeTo_iff_advantage_le.mpr
-        (Game.advantage_bind_le_of_closeTo (closeTo_ringKeyGen F n d m) _)).symm
-  have hc1 := Game.closeTo_iff_advantage_le.mpr h1
-  have hc2 := Game.closeTo_iff_advantage_le.mpr
-    (aosAnon_real_to_ideal F (n := n) (d := d) (w := w) (m := m) dist hb)
-  have hc3 := Game.closeTo_iff_advantage_le.mpr
-    (aosAnon_ideal_to_sim F (n := n) (d := d) (w := w) (m := m) dist hb)
-  simpa only [g0, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, add_assoc] using
-    Game.closeTo_iff_advantage_le.mp ((hc1.trans hc2).trans hc3)
+  have h1 := advantage_ringAnonStep_ringKeyGen_ideal F (n := n) (d := d) (w := w) (m := m)
+    (aosRingSign F) dist
+  have h2 := aosAnon_real_to_ideal F (n := n) (d := d) (w := w) (m := m) dist hb
+  have h3 := aosAnon_ideal_to_sim F (n := n) (d := d) (w := w) (m := m) dist hb
+  have htri : Game.advantage
+      ((ProbComp.eval (ringKeyGen F n d m)).bind fun keys =>
+        (PMF.uniformOfFintype Bool).bind fun b =>
+          (ProbOracleComp.runWith (ringAnonStep F (aosRingSign F) n d w keys.1 keys.2 b)
+            (dist keys) []).bind fun (g, _) => PMF.pure (decide (g = b)))
+      (PMF.uniformOfFintype Bool) ≤
+      (m : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) +
+        ((B : ℝ≥0) * (((m + 1 : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0)) +
+          ((B * m * B + (B * m).choose 2 : ℕ) : ℝ≥0) * (1 / F.order d : ℝ≥0)) := by
+    game_trans using [h1, h2, h3]
+  simpa only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, add_assoc] using htri
 
 private lemma aosAnon_replay_bound {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)

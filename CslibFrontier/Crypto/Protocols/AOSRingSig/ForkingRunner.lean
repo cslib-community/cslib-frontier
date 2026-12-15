@@ -22,18 +22,28 @@ import CslibFrontier.Tactic.PPT
 # Executable Word-Level Forking Simulation Runner for Ring Signatures
 
 This module provides the deterministic forkable oracle runner (`RingForkState`,
-`ringForkStepPure`, `ringForkRun`) and uniform strict-PPT certificate `isPPTOn_ringForkRun`.
+`ringForkStepPure`, `ringForkRun`), raw `BitString` forking wrapper (`ringForkProgram`), shared
+simulation samplers (`sampleRingSimRaw`, `ringForkAuxSample`, `ringForkStepSampleExp`), and uniform
+strict-PPT certificate `isPPTOn_ringForkRun`.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.AOSRingSig.RingForkBanks`,
   `Cslib.Crypto.Protocols.AOSRingSig.RingForkState`: simulator banks and runner state.
 * `Cslib.Crypto.Protocols.AOSRingSig.ringForkStepPure`,
-  `Cslib.Crypto.Protocols.AOSRingSig.ringForkRun`: deterministic oracle step and runner.
+  `Cslib.Crypto.Protocols.AOSRingSig.ringForkRun`,
+  `Cslib.Crypto.Protocols.AOSRingSig.ringForkProgram`: deterministic oracle step, runner, and
+  raw `BitString` forking wrapper.
+* `Cslib.Crypto.Protocols.AOSRingSig.sampleRingSimRaw`,
+  `Cslib.Crypto.Protocols.AOSRingSig.ringForkAuxSample`,
+  `Cslib.Crypto.Protocols.AOSRingSig.ringForkAuxFactor`,
+  `Cslib.Crypto.Protocols.AOSRingSig.ringForkStepSampleExp`: shared signing/coordinate samplers.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.AOSRingSig.isPPTOn_ringForkRun`: uniform strict-PPT certificate.
+* `Cslib.Crypto.Protocols.AOSRingSig.exists_poly_length_groupRing`: polynomial length bound for
+  group and ring inputs.
 -/
 
 @[expose] public section
@@ -57,24 +67,17 @@ private lemma length_delimit_le_of_le (a b : List Bool) (k : ℕ) (h : a.length 
     (delimit a).length ≤ (delimit b).length + 2 * k := by
   enc_len
 
-/-- Truncates `bs` to its first `min bs.length width` bits. -/
-def takeBitsNat (width : ℕ) (bs : List Bool) : List Bool :=
-  bs.take (min bs.length width)
-
-lemma takeBitsNat_eq (width : ℕ) (bs : List Bool) :
-    takeBitsNat width bs = bs.take width := by
-  simp only [takeBitsNat, List.take_eq_take_iff]
-  omega
-
 @[fun_prop]
-theorem computableInPolyTime_takeBitsNat :
-    ComputableInPolyTime (fun p : ℕ × List Bool => takeBitsNat p.1 p.2)
+theorem computableInPolyTime_bitsTake :
+    ComputableInPolyTime (fun p : ℕ × List Bool => p.2.take p.1)
       (encProd encNat encBits) encBits := by
   have hlen : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.length)
       (encProd encNat encBits) encUnary :=
     ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd _ _)
-  exact ComputableInPolyTime.bitsTakeWithInput (by fun_prop)
+  have hmin := ComputableInPolyTime.bitsTakeWithInput (by fun_prop :
+      ComputableInPolyTime (fun p : ℕ × List Bool => p.2) (encProd encNat encBits) encBits)
     (ComputableInPolyTime.binary_min_unary' hlen (ComputableInPolyTime.fst _ _))
+  exact hmin.of_enc_eq fun p => congrArg encBits (by simp only [List.take_eq_take_iff]; omega)
 
 /-- Pre-sampled random scalars for one simulated signing query (`hs`, `cs`, `ss`). -/
 structure RingSimRaw where
@@ -155,11 +158,11 @@ private theorem computableInPolyTime_cdsSimH {γ : Type} {encIn : γ ↪ List Bo
     {width : γ → ℕ} {raw : γ → RingSimRaw}
     (hw : ComputableInPolyTime width encIn encNat)
     (hraw : ComputableInPolyTime raw encIn encRingSimRaw) :
-    ComputableInPolyTime (fun a => takeBitsNat (width a) ((raw a).hs.getD 0 []))
+    ComputableInPolyTime (fun a => ((raw a).hs.getD 0 []).take (width a))
       encIn encBits := by
   have hhs : ComputableInPolyTime (fun a => (raw a).hs.getD 0 []) encIn encBits :=
     ComputableInPolyTime.listGetDWithInput (by fun_prop) (ComputableInPolyTime.const 0) []
-  exact (computableInPolyTime_takeBitsNat).comp (hw.prod hhs)
+  exact (computableInPolyTime_bitsTake).comp (hw.prod hhs)
 
 private theorem computableInPolyTime_cdsSimCPi {γ : Type} {encIn : γ ↪ List Bool}
     {q width signer : γ → ℕ} {raw : γ → RingSimRaw}
@@ -168,11 +171,11 @@ private theorem computableInPolyTime_cdsSimCPi {γ : Type} {encIn : γ ↪ List 
     (hsig : ComputableInPolyTime signer encIn encNat)
     (hraw : ComputableInPolyTime raw encIn encRingSimRaw) :
     ComputableInPolyTime (fun a =>
-        (ofBits (takeBitsNat (width a) ((raw a).hs.getD 0 [])) + q a -
+        (ofBits (((raw a).hs.getD 0 []).take (width a)) + q a -
           cdsOtherSum (q a) (signer a) (raw a).cs % q a) % q a)
       encIn encNat := by
   have hof : ComputableInPolyTime
-      (fun a => ofBits (takeBitsNat (width a) ((raw a).hs.getD 0 []))) encIn encNat :=
+      (fun a => ofBits (((raw a).hs.getD 0 []).take (width a))) encIn encNat :=
     ComputableInPolyTime.bitsToNat.comp (computableInPolyTime_cdsSimH hw hraw)
   have hoth : ComputableInPolyTime (fun a => cdsOtherSum (q a) (signer a) (raw a).cs % q a)
       encIn encNat :=
@@ -186,7 +189,7 @@ def cdsSimCommits (d : F.Desc) (ringW : List (List Bool)) (width signer : ℕ)
     (raw : RingSimRaw) : List (List Bool) :=
   let q := F.order d
   let gW := F.encode d (F.generator d)
-  let hBits := takeBitsNat width (raw.hs.getD 0 [])
+  let hBits := (raw.hs.getD 0 []).take width
   let cPi := (ofBits hBits + q - cdsOtherSum q signer raw.cs % q) % q
   ringW.zipIdx.map fun (pk, i) =>
     let s := raw.ss.getD i 0 % q
@@ -197,7 +200,7 @@ def cdsSimCommits (d : F.Desc) (ringW : List (List Bool)) (width signer : ℕ)
 def cdsSimChals (d : F.Desc) (ringW : List (List Bool)) (width signer : ℕ)
     (raw : RingSimRaw) : List (List Bool) :=
   let q := F.order d
-  let hBits := takeBitsNat width (raw.hs.getD 0 [])
+  let hBits := (raw.hs.getD 0 []).take width
   let cPi := (ofBits hBits + q - cdsOtherSum q signer raw.cs % q) % q
   ringW.zipIdx.map fun (_, i) => (if i == signer then cPi else raw.cs.getD i 0 % q).bits
 
@@ -321,7 +324,7 @@ private theorem computableInPolyTime_cdsSimResps {γ : Type} {encIn : γ ↪ Lis
 /-- Executable deterministic simulator for a single CDS signing query using zero secret keys. -/
 def cdsSimBuild (d : F.Desc) (ringW : List (List Bool)) (width signer : ℕ)
     (msg : List Bool) (raw : RingSimRaw) : List (List Bool × List Bool) × List Bool :=
-  let hBits := takeBitsNat width (raw.hs.getD 0 [])
+  let hBits := (raw.hs.getD 0 []).take width
   let commits := cdsSimCommits F d ringW width signer raw
   let chals := cdsSimChals F d ringW width signer raw
   let resps := cdsSimResps F d ringW raw
@@ -361,7 +364,7 @@ def aosSimPoint (d : F.Desc) (ringW : List (List Bool)) (width signer : ℕ)
   let q := F.order d
   let gW := F.encode d (F.generator d)
   let i := (signer + offset) % m
-  let c := ofBits (takeBitsNat width (raw.hs[(i + m - 1) % m]?.getD [])) % q
+  let c := ofBits ((raw.hs[(i + m - 1) % m]?.getD []).take width) % q
   let s := raw.ss[i]?.getD 0 % q
   let pk := ringW[i]?.getD []
   F.add (d, F.smul (d, s, gW), F.smul (d, (q - c % q) % q, pk))
@@ -399,7 +402,7 @@ private theorem computableInPolyTime_aosSimPoint :
       (encAOSPointInput F) (encList encNat) := by fun_prop
   have hwL : ComputableInPolyTime (fun p : AOSPointInput F => p.1.2.2.1)
       (encAOSPointInput F) encNat := by fun_prop
-  have hhs_prev := computableInPolyTime_takeBitsNat.comp
+  have hhs_prev := computableInPolyTime_bitsTake.comp
     (hwL.prod (ComputableInPolyTime.optionGetDWithInput
       (ComputableInPolyTime.listGetElem?_binary_with hhsL hiprev)
       (ComputableInPolyTime.const [])))
@@ -420,12 +423,12 @@ private theorem computableInPolyTime_aosSimPoint :
 def aosSimBuild (d : F.Desc) (ringW : List (List Bool)) (width signer : ℕ)
     (msg : List Bool) (raw : RingSimRaw) : List (List Bool × List Bool) × List Bool :=
   let m := ringW.length
-  let c0 := takeBitsNat width (raw.hs[m - 1]?.getD [])
+  let c0 := (raw.hs[m - 1]?.getD []).take width
   let resps := cdsSimResps F d ringW raw
   let updates := ringW.zipIdx.reverse.map fun (_, offset) =>
     let e := aosSimPoint F d ringW width signer raw offset
     let i := (signer + offset) % m
-    (encRingHashInput ⟨ringW, msg, e⟩, takeBitsNat width (raw.hs[i]?.getD []))
+    (encRingHashInput ⟨ringW, msg, e⟩, (raw.hs[i]?.getD []).take width)
   (updates, encAOSRingSigWord ⟨c0, resps⟩)
 
 private theorem computableInPolyTime_aosSimUpdates :
@@ -434,7 +437,7 @@ private theorem computableInPolyTime_aosSimUpdates :
       let e := aosSimPoint F a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2.2 offset
       let i := (a.2.2.2.1 + offset) % m
       (encRingHashInput ⟨a.2.1, a.2.2.2.2.1, e⟩,
-        takeBitsNat a.2.2.1 (a.2.2.2.2.2.hs[i]?.getD [])))
+        (a.2.2.2.2.2.hs[i]?.getD []).take a.2.2.1))
       (encCDSSimInput F) (encList (encProd encBits encBits)) := by
   let encCtx := encProd (encCDSSimInput F) (encProd encBits encUnary)
   have hrev : ComputableInPolyTime (fun a : CDSSimInput F => a.2.1.zipIdx.reverse)
@@ -456,7 +459,7 @@ private theorem computableInPolyTime_aosSimUpdates :
       encCtx (encList encBits) := by fun_prop
   have hwL : ComputableInPolyTime (fun p : CDSSimInput F × List Bool × ℕ => p.1.2.2.1)
       encCtx encNat := by fun_prop
-  have hhs_i := computableInPolyTime_takeBitsNat.comp
+  have hhs_i := computableInPolyTime_bitsTake.comp
     (hwL.prod (ComputableInPolyTime.optionGetDWithInput
       (ComputableInPolyTime.listGetElem?_binary_with hhsL hi) (ComputableInPolyTime.const [])))
   have hptIn : ComputableInPolyTime (fun p : CDSSimInput F × List Bool × ℕ =>
@@ -485,7 +488,7 @@ private theorem computableInPolyTime_aosSimBuild :
     (by fun_prop : ComputableInPolyTime (fun a : CDSSimInput F => a.2.1)
       (encCDSSimInput F) (encList encBits))
   have hc0 : ComputableInPolyTime (fun a : CDSSimInput F =>
-      takeBitsNat a.2.2.1 (a.2.2.2.2.2.hs[a.2.1.length - 1]?.getD []))
+      (a.2.2.2.2.2.hs[a.2.1.length - 1]?.getD []).take a.2.2.1)
       (encCDSSimInput F) encBits := by
     have hidx := ComputableInPolyTime.binary_sub' hm0 (ComputableInPolyTime.const 1)
     have hhsA : ComputableInPolyTime (fun a : CDSSimInput F => a.2.2.2.2.2.hs)
@@ -495,10 +498,10 @@ private theorem computableInPolyTime_aosSimBuild :
       (ComputableInPolyTime.const [])
     have hwA : ComputableInPolyTime (fun a : CDSSimInput F => a.2.2.1)
         (encCDSSimInput F) encNat := by fun_prop
-    exact computableInPolyTime_takeBitsNat.comp (hwA.prod hget)
+    exact computableInPolyTime_bitsTake.comp (hwA.prod hget)
   have hword : ComputableInPolyTime (fun a : CDSSimInput F =>
       AOSRingSigWord.mk
-        (takeBitsNat a.2.2.1 (a.2.2.2.2.2.hs[a.2.1.length - 1]?.getD []))
+        ((a.2.2.2.2.2.hs[a.2.1.length - 1]?.getD []).take a.2.2.1)
         (cdsSimResps F a.1 a.2.1 a.2.2.2.2.2))
       (encCDSSimInput F) encAOSRingSigWord := by fun_prop
   have hsig := ComputableInPolyTime.encoding_comp hword
@@ -510,7 +513,7 @@ def ringForkStepPure (d : F.Desc) (banks : RingForkBanks) (req : Bool × List Bo
     (st : RingForkState) : List Bool × RingForkState :=
   if req.1 then
     (st.table.lookup req.2).elim
-      (let ans := takeBitsNat banks.width (banks.answers.getD st.count [])
+      (let ans := (banks.answers.getD st.count []).take banks.width
        (ans, { st with
          table := (req.2, ans) :: st.table
          roKeys := req.2 :: st.roKeys
@@ -540,7 +543,7 @@ private abbrev encForkStepInput : ForkStepInput F ↪ List Bool :=
 private theorem computableInPolyTime_ringForkStepRO :
     ComputableInPolyTime (fun p : ForkStepInput F =>
       (p.2.2.table.lookup p.2.1.2).elim
-        (let ans := takeBitsNat p.1.2.width (p.1.2.answers.getD p.2.2.count [])
+        (let ans := (p.1.2.answers.getD p.2.2.count []).take p.1.2.width
          (ans, { p.2.2 with
            table := (p.2.1.2, ans) :: p.2.2.table
            roKeys := p.2.1.2 :: p.2.2.roKeys
@@ -556,10 +559,10 @@ private theorem computableInPolyTime_ringForkStepRO :
       (encForkStepInput F) (encList encBits) := by fun_prop
   have hcnt : ComputableInPolyTime (fun p : ForkStepInput F => p.2.2.count)
       (encForkStepInput F) encUnary := by fun_prop
-  have hans := computableInPolyTime_takeBitsNat.comp
+  have hans := computableInPolyTime_bitsTake.comp
     (hw.prod (ComputableInPolyTime.listGetDWithInput hansL hcnt []))
   have hmiss : ComputableInPolyTime (fun p : ForkStepInput F =>
-      let ans := takeBitsNat p.1.2.width (p.1.2.answers.getD p.2.2.count [])
+      let ans := (p.1.2.answers.getD p.2.2.count []).take p.1.2.width
       (ans, { p.2.2 with
         table := (p.2.1.2, ans) :: p.2.2.table
         roKeys := p.2.1.2 :: p.2.2.roKeys
@@ -760,7 +763,7 @@ private lemma list_getD_length_le_encList {α : Type} (enc : α ↪ List Bool)
     simp only [Option.getD_some]
     omega
 
-private lemma mem_table_takeBitsNat_le (d : F.Desc) (ringW : List (List Bool))
+private lemma mem_table_take_le (d : F.Desc) (ringW : List (List Bool))
     (width signer : ℕ) (msg : List Bool) (raw : RingSimRaw) (isAOS : Bool)
     {e : List Bool × List Bool}
     (he : e ∈ (if isAOS then aosSimBuild F d ringW width signer msg raw
@@ -771,8 +774,7 @@ private lemma mem_table_takeBitsNat_le (d : F.Desc) (ringW : List (List Bool))
     simp only [Bool.false_eq_true, ↓reduceIte, cdsSimBuild, List.mem_singleton] at he
     subst he
     dsimp only
-    have h1 : (takeBitsNat width (raw.hs.getD 0 [])).length ≤ (raw.hs.getD 0 []).length := by
-      simp [takeBitsNat_eq]
+    have h1 : ((raw.hs.getD 0 []).take width).length ≤ (raw.hs.getD 0 []).length := by simp
     have h2 := list_getD_length_le_encList encBits raw.hs 0 []
     simp only [encBits_apply, List.length_nil, add_zero] at h2
     have hhs : (encList encBits raw.hs).length ≤ (encRingSimRaw raw).length := by
@@ -782,15 +784,15 @@ private lemma mem_table_takeBitsNat_le (d : F.Desc) (ringW : List (List Bool))
     simp only [↓reduceIte, aosSimBuild, List.mem_map] at he
     rcases he with ⟨⟨_, offset⟩, _, hEq⟩
     let idx := (signer + offset) % ringW.length
-    have h1 : (takeBitsNat width (raw.hs[idx]?.getD [])).length ≤
-        (raw.hs[idx]?.getD []).length := by simp [takeBitsNat_eq]
+    have h1 : ((raw.hs[idx]?.getD []).take width).length ≤ (raw.hs[idx]?.getD []).length := by
+      simp
     have h2 : (raw.hs[idx]?.getD []).length ≤ (encList encBits raw.hs).length := by
       have hg := list_getD_length_le_encList encBits raw.hs idx []
       rw [List.getD_eq_getElem?_getD] at hg
       simpa only [encBits_apply, List.length_nil, add_zero] using hg
     have hhs : (encList encBits raw.hs).length ≤ (encRingSimRaw raw).length := by
       enc_len [encRingSimRaw_apply]
-    have hrw : e.2 = takeBitsNat width (raw.hs[idx]?.getD []) := congrArg Prod.snd hEq.symm
+    have hrw : e.2 = (raw.hs[idx]?.getD []).take width := congrArg Prod.snd hEq.symm
     rw [hrw]
     omega
 
@@ -817,8 +819,8 @@ private lemma ringForkStep_preserves_ro (caller : F.Desc × RingForkCallerData)
   | none =>
     simp only [Option.elim_none]
     let rawAns := caller.2.banks.answers.getD st.count []
-    let ans := takeBitsNat caller.2.banks.width rawAns
-    have hans1 : ans.length ≤ rawAns.length := by simp [ans, takeBitsNat_eq]
+    let ans := rawAns.take caller.2.banks.width
+    have hans1 : ans.length ≤ rawAns.length := by simp [ans]
     have hans2 := list_getD_length_le_encList encBits caller.2.banks.answers st.count []
     simp only [encBits_apply, List.length_nil, add_zero] at hans2
     have hans3 : ans.length ≤ (encRingForkBanks caller.2.banks).length := by
@@ -850,7 +852,7 @@ private lemma ringForkStep_sign_table_inv (caller : F.Desc × RingForkCallerData
   intro raw simOut e he
   simp only [List.mem_append] at he
   rcases he with he | he
-  · have hval := mem_table_takeBitsNat_le F caller.1 caller.2.banks.ringW
+  · have hval := mem_table_take_le F caller.1 caller.2.banks.ringW
       caller.2.banks.width q.signer q.msg raw caller.2.banks.isAOS he
     cases hget : caller.2.banks.items[st.used]? with
     | none =>
@@ -860,18 +862,20 @@ private lemma ringForkStep_sign_table_inv (caller : F.Desc × RingForkCallerData
       cases hA : caller.2.banks.isAOS with
       | false =>
         simp only [hA, Bool.false_eq_true, ↓reduceIte, cdsSimBuild, List.mem_singleton] at he
-        have hrw : e.2 = takeBitsNat caller.2.banks.width ((default : RingSimRaw).hs.getD 0 []) :=
+        have hrw : e.2 =
+            ((default : RingSimRaw).hs.getD 0 []).take caller.2.banks.width :=
           congrArg Prod.snd he
         have hdhs : (default : RingSimRaw).hs = [] := rfl
-        simp [hrw, takeBitsNat_eq, hdhs]
+        simp [hrw, hdhs]
       | true =>
         simp only [hA, ↓reduceIte, aosSimBuild, List.mem_map] at he
         rcases he with ⟨⟨_, offset⟩, _, hEq⟩
-        have hrw : e.2 = takeBitsNat caller.2.banks.width ((default : RingSimRaw).hs[
-            (q.signer + offset) % caller.2.banks.ringW.length]?.getD []) :=
+        have hrw : e.2 = ((default : RingSimRaw).hs[
+            (q.signer + offset) % caller.2.banks.ringW.length]?.getD []).take
+              caller.2.banks.width :=
           congrArg Prod.snd hEq.symm
         have hdhs : (default : RingSimRaw).hs = [] := rfl
-        simp [hrw, takeBitsNat_eq, hdhs]
+        simp [hrw, hdhs]
     | some r =>
       have hr1 := length_le_encList_of_mem encRingSimRaw (List.mem_of_getElem? hget)
       have hr2 : raw = r := by simp [raw, List.getD_eq_getElem?_getD, hget]
@@ -1136,8 +1140,8 @@ private lemma runWithAnswers_ringForkStepPure_ro_none {α : Type} (d : F.Desc)
   have hget : (answers.map List.ofFn).getD st.count [] = List.ofFn a0 := by
     rw [List.getD_eq_getElem?_getD, List.getElem?_map, ha0]
     rfl
-  have htake : takeBitsNat width (List.ofFn a0) = List.ofFn a0 := by
-    rw [takeBitsNat_eq, List.take_of_length_le (by simp)]
+  have htake : (List.ofFn a0).take width = List.ofFn a0 :=
+    List.take_of_length_le (by simp)
   let st' : RingForkState :=
     { st with
       table := (word, List.ofFn a0) :: st.table
@@ -1168,7 +1172,8 @@ private lemma runWithAnswers_ringForkStepPure_ro_none {α : Type} (d : F.Desc)
       hdrop, hdrop1, hrun, st', List.length_cons, List.reverse_cons, List.append_assoc,
       List.singleton_append] using ⟨by omega, by omega, hro⟩
 
-/-- Equivalence between running `ringForkStepPure` and `ringForkRun` step updates. -/
+/-- Relates `OracleComp.runWithAnswers` of `ringForkOracleStep` with `ProbComp.eval` of
+`ringForkProbHandler` over the same answer list. -/
 theorem runWithAnswers_ringForkStepPure_eq {α : Type} (d : F.Desc)
     (ringW : List (List Bool)) (width : ℕ) (isAOS : Bool) (items : List RingSimRaw)
     (answers : List (BitString width)) (defaultAns : BitString width)
@@ -1240,49 +1245,163 @@ theorem runWithAnswers_ringForkStepPure_eq {α : Type} (d : F.Desc)
         exact runWithAnswers_ringForkStepPure_ro_none F d ringW width isAOS items answers
           defaultAns word cont st hlk (by omega) ih (by omega)
 
+/-- Sample pre-generated randomness (`hs`, `cs`, `ss`) for one simulated ring signing query. -/
+noncomputable def sampleRingSimRaw (n : ℕ) (d : F.Desc) (m width : ℕ) :
+    ProbComp RingSimRaw := do
+  let hs ← OracleComp.replicate m (BitString.sampleList width)
+  let cs ← OracleComp.replicate m (F.sampleExp n d)
+  let ss ← OracleComp.replicate m (F.sampleExp n d)
+  return ⟨hs, cs, ss⟩
+
+/-- Single-step RO/signing oracle kernel over an explicit bitstring RO cache for forking coin
+factorization. -/
+noncomputable def ringForkStepSampleExp (isAOS : Bool) (d : F.Desc)
+    (n width : ℕ) (ringW : List (List Bool)) (q : Bool × List Bool) :
+    StateT (List (List Bool × List Bool) × List (List Bool)) PMF
+      (ROMSignature.RawWordSpec q) :=
+  fun st =>
+  if q.1 then
+    match st.1.lookup q.2 with
+    | some ans => PMF.pure (ans, st)
+    | none => (PMF.uniformOfFintype (BitString width)).map fun wAns =>
+        let ans := List.ofFn wAns
+        (ans, ((q.2, ans) :: st.1, st.2))
+  else
+    let sq := decoderRingSignQuery.decode q.2
+    if (encRingSignQuery sq == q.2) && (sq.signer < ringW.length) then
+      (ProbComp.eval (sampleRingSimRaw F n d ringW.length width)).map fun raw =>
+        let res := if isAOS then aosSimBuild F d ringW width sq.signer sq.msg raw
+          else cdsSimBuild F d ringW width sq.signer sq.msg raw
+        (res.2, (res.1 ++ st.1, sq.msg :: st.2))
+    else
+      PMF.pure ([], st)
+
+lemma isQueryBounded_ringForkOracleStep {α : Type} (d : F.Desc)
+    (ringW : List (List Bool)) (width : ℕ) (isAOS : Bool) (items : List RingSimRaw)
+    {prog : OracleComp ROMSignature.RawWordSpec α} {k : ℕ} (hk : prog.IsQueryBounded k)
+    (st : RingForkState) :
+    ((OracleComp.interpret (ringForkOracleStep F d ringW width isAOS items) prog).run
+      st).IsQueryBounded k := by
+  induction hk generalizing st with
+  | pure a n => exact OracleComp.IsCostBounded.pure _ n
+  | liftBind q cont n _ ih =>
+    rcases q with ⟨op, word⟩
+    rw [OracleComp.run_interpret_bind, OracleComp.run_interpret_query]
+    cases op with
+    | true =>
+      dsimp only [ringForkOracleStep, StateT.run]
+      simp only [↓reduceIte]
+      cases st.table.lookup word with
+      | some ans =>
+        simp only [pure_bind]
+        exact (ih ans st).mono (Nat.le_succ n)
+      | none =>
+        simp only [bind_assoc, pure_bind]
+        have hbd := (OracleComp.IsCostBounded.query (cost := fun _ => 1) word).bind (m := n)
+          fun wAns => ih (List.ofFn wAns)
+            { st with
+              table := (word, List.ofFn wAns) :: st.table
+              roKeys := word :: st.roKeys
+              count := st.count + 1 }
+        exact hbd.mono (by omega)
+    | false =>
+      dsimp only [ringForkOracleStep, StateT.run]
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      by_cases hact : ((encRingSignQuery (decoderRingSignQuery.decode word) == word) &&
+          ((decoderRingSignQuery.decode word).signer < ringW.length)) = true
+      · simp only [hact, ↓reduceIte, pure_bind]
+        exact (ih _ _).mono (Nat.le_succ n)
+      · have hactF : ((encRingSignQuery (decoderRingSignQuery.decode word) == word) &&
+            ((decoderRingSignQuery.decode word).signer < ringW.length)) = false :=
+          Bool.eq_false_iff.mpr hact
+        simp only [hactF, Bool.false_eq_true, ↓reduceIte, pure_bind]
+        exact (ih [] st).mono (Nat.le_succ n)
+
+/-- Forking-lemma wrapper running the PTM forger via `savedWordReplay` over raw `BitString (w n)`
+RO answers and returning `(idxFn (...), forgerOut, st)`. -/
+noncomputable def ringForkProgram {k : ℕ} {Control : Type}
+    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
+    (w : ℕ → ℕ) (isAOS : Bool)
+    (idxFn : F.Desc × List (List Bool) × ℕ × (ℕ × ℕ) ×
+      ((List Bool × List Bool) × RingForkState) → Option ℕ)
+    (n : ℕ) (s : F.Desc × List (List Bool) × List RingSimRaw × List Bool × (ℕ × ℕ)) :
+    OracleComp (fun _ : List Bool => BitString (w n))
+      (Option ℕ × ((List Bool × List Bool) × RingForkState)) := do
+  let (d, ringW, items, coins, aux) := s
+  let inputWord := encProd F.encDesc (encList encBits) (d, ringW)
+  let raw := ROMSignature.savedWordReplay machine
+    (fun op word => OracleComp.query (spec := ROMSignature.RawWordSpec) (op, word))
+    c e keyC keyD (n, inputWord, coins)
+  let out ← (OracleComp.interpret
+    (ringForkOracleStep F d ringW (w n) isAOS items) raw).run ringForkInitState
+  return (idxFn (d, ringW, w n, aux, out), out)
+
 end RingForkRunner
+
+section RingForkAux
+
+/-- Sample auxiliary random coordinates `(k, t)` via exact dyadic sampling when `isAOS` is
+true, or `(0, 0)` deterministically otherwise. -/
+noncomputable def ringForkAuxSample (m Q : ℕ) (isAOS : Bool) : ProbComp (ℕ × ℕ) :=
+  if isAOS then do
+    let k ← ProbComp.sampleDyadicIndex (m - 1)
+    let t ← ProbComp.sampleDyadicIndex (max Q 1 - 1)
+    return (k, t)
+  else
+    return (0, 0)
+
+/-- Online coordinate-guess normalization factor (`4 * m * max Q 1` for AOS, `1` for CDS). -/
+def ringForkAuxFactor (isAOS : Bool) (m Q : ℕ) : ℕ :=
+  if isAOS then 4 * m * max Q 1 else 1
+
+lemma ringForkAuxSample_true_apply_ge {m Q : ℕ} (hm : 0 < m) (k : Fin m)
+    (t : Fin (max Q 1)) :
+    (4 * m * max Q 1 : ENNReal)⁻¹ ≤
+      (ProbComp.eval (ringForkAuxSample m Q true)) (k.val, t.val) := by
+  have hkLt : k.val < dyadicSize (m - 1) :=
+    Nat.lt_of_le_of_lt (Nat.le_sub_one_of_lt k.isLt) (lt_dyadicSize _)
+  have htLt : t.val < dyadicSize (max Q 1 - 1) :=
+    Nat.lt_of_le_of_lt (Nat.le_sub_one_of_lt t.isLt) (lt_dyadicSize _)
+  have hdm : dyadicSize (m - 1) ≤ 2 * m := by
+    simpa [Nat.sub_add_cancel hm] using dyadicSize_le (m - 1)
+  have hdq : dyadicSize (max Q 1 - 1) ≤ 2 * max Q 1 := by
+    have hqPos : 0 < max Q 1 := lt_of_lt_of_le Nat.zero_lt_one (le_max_right Q 1)
+    simpa [Nat.sub_add_cancel hqPos] using dyadicSize_le (max Q 1 - 1)
+  have hev : ∀ b (x : ℕ) (hx : x < dyadicSize b),
+      (ProbComp.eval (ProbComp.sampleDyadicIndex b)) x = (dyadicSize b : ENNReal)⁻¹ :=
+    fun b x hx => by
+      rw [ProbComp.eval_sampleDyadicIndex]
+      simpa [PMF.uniformOfFintype_apply] using
+        PMF.map_apply_of_injective (p := PMF.uniformOfFintype (Fin (dyadicSize b)))
+          Fin.val_injective ⟨x, hx⟩
+  have hmInv : (2 * m : ENNReal)⁻¹ ≤
+      (ProbComp.eval (ProbComp.sampleDyadicIndex (m - 1))) k.val := by
+    rw [hev (m - 1) k.val hkLt]
+    exact ENNReal.inv_le_inv.mpr (by exact_mod_cast hdm)
+  have hqInv : (2 * max Q 1 : ENNReal)⁻¹ ≤
+      (ProbComp.eval (ProbComp.sampleDyadicIndex (max Q 1 - 1))) t.val := by
+    rw [hev (max Q 1 - 1) t.val htLt]
+    exact ENNReal.inv_le_inv.mpr (by exact_mod_cast hdq)
+  have hprod : (4 * m * max Q 1 : ENNReal)⁻¹ =
+      (2 * m : ENNReal)⁻¹ * (2 * max Q 1 : ENNReal)⁻¹ := by
+    rw [← ENNReal.mul_inv (a := (2 * m : ENNReal)) (b := (2 * max Q 1 : ENNReal))
+      (Or.inr (ENNReal.mul_ne_top (by norm_num) (ENNReal.natCast_ne_top _)))
+      (Or.inl (ENNReal.mul_ne_top (by norm_num) (ENNReal.natCast_ne_top _)))]
+    congr 1; ring
+  rw [hprod]
+  simp only [ringForkAuxSample, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure]
+  rw [PMF.bind_apply]
+  refine le_trans ?_ (le_tsum _ k.val)
+  rw [PMF.bind_apply]
+  refine le_trans ?_ (mul_le_mul_of_nonneg_left (le_tsum _ t.val) bot_le)
+  simp only [PMF.pure_apply, ↓reduceIte, mul_one]
+  exact mul_le_mul' hmInv hqInv
+
+end RingForkAux
 
 section RingForkAdversary
 
 open PrimeOrderGroupFamily Turing.MultiTapeTM Cslib.Probability Cslib.Crypto.Protocols.ROMSignature
-
-/-- Probabilistic lower bound after binding a uniform sample on an interval. -/
-theorem le_bind_sampleUniformInterval {m a : ℕ} [NeZero m]
-    (test : ℕ → PMF Bool) :
-    ENNReal.ofReal (1 - (1 / 2 : ℝ) ^ a) *
-        ((PMF.uniformOfFintype (Fin m)).bind (fun j => test j.val)) true ≤
-      ((ProbComp.sampleUniformInterval m a).eval.bind
-        (fun opt => test (opt.getD 0))) true := by
-  have hm : 0 < m := Nat.pos_of_ne_zero (NeZero.ne m)
-  have hnonneg : (0 : ℝ) ≤ 1 - (1 / 2 : ℝ) ^ a := by
-    have : (1 / 2 : ℝ) ^ a ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
-    linarith
-  rw [PMF.bind_apply, PMF.bind_apply, tsum_fintype, Finset.mul_sum]
-  calc
-    ∑ j : Fin m, ENNReal.ofReal (1 - (1 / 2 : ℝ) ^ a) *
-        ((PMF.uniformOfFintype (Fin m)) j * test j.val true)
-      = ∑ j : Fin m, ENNReal.ofReal ((1 - (1 / 2 : ℝ) ^ a) / m) * test j.val true := by
-        refine Finset.sum_congr rfl fun j _ => ?_
-        rw [PMF.uniformOfFintype_apply, Fintype.card_fin, ← mul_assoc,
-          ENNReal.ofReal_div_of_pos (Nat.cast_pos.mpr hm), ENNReal.ofReal_natCast]
-        simp only [div_eq_mul_inv]
-    _ ≤ ∑ j : Fin m, (ProbComp.sampleUniformInterval m a).eval (some j.val) *
-          test j.val true := by
-        refine Finset.sum_le_sum fun j _ => ?_
-        gcongr
-        exact ProbComp.le_eval_sampleUniformInterval_some hm a j.isLt
-    _ ≤ ∑' opt : Option ℕ, (ProbComp.sampleUniformInterval m a).eval opt *
-          test (opt.getD 0) true := by
-        let f : Fin m ↪ Option ℕ :=
-          ⟨fun j => some j.val, fun _ _ h => Fin.ext (Option.some.inj h)⟩
-        have hmap : ∑ j : Fin m, (ProbComp.sampleUniformInterval m a).eval (some j.val) *
-              test j.val true =
-            ∑ opt ∈ Finset.univ.map f, (ProbComp.sampleUniformInterval m a).eval opt *
-              test (opt.getD 0) true := by
-          rw [Finset.sum_map]
-          rfl
-        rw [hmap]
-        exact sum_le_tsum _
 
 private lemma bits_eq_bodd_cons_div2 {n : ℕ} (hn : 0 < n) :
     n.bits = n.bodd :: (n / 2).bits := by

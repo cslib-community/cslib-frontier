@@ -46,6 +46,8 @@ bounds over nonempty finite types into `ℝ≥0∞` expectation and outer-measur
 * `Cslib.Probability.PMF.mem_ofFn_iid_uniformOfFintype_le`,
   `Cslib.Probability.PMF.one_le_map_true_add_of_not_mem_ofFn_iid`: union bound `m / |α|` on a fixed
   element appearing among `m` i.i.d. uniform draws and its avoidance corollary.
+* `Cslib.Probability.PMF.uniformOfFintype_bind_map_le_inv`: pointwise upper bound
+  `(Fintype.card α : ℝ≥0∞)⁻¹` when `f a b` is injective in `a : α` for every `b : β`.
 -/
 
 public section
@@ -196,5 +198,40 @@ theorem one_le_map_true_add_of_not_mem_ofFn_iid {α : Type*} [Fintype α] [Nonem
       · exact Or.inl (hP f hm)
   rw [PMF.map_const, PMF.pure_apply_self] at hsub
   exact hsub.trans (add_le_add le_rfl (mem_ofFn_iid_uniformOfFintype_le a m))
+
+/-- If `f a b` is injective in its uniform first coordinate `a : α` for every fixed `b : β`,
+then any outcome `y : γ` occurs under `(PMF.uniformOfFintype α).bind fun a => μ.map fun b => f a b`
+with probability at most `(Fintype.card α : ℝ≥0∞)⁻¹`. -/
+theorem uniformOfFintype_bind_map_le_inv {α β γ : Type*} [Fintype α] [Nonempty α]
+    (μ : PMF β) (f : α → β → γ)
+    (hinj : ∀ b a₁ a₂, f a₁ b = f a₂ b → a₁ = a₂) (y : γ) :
+    ((PMF.uniformOfFintype α).bind fun a => μ.map fun b => f a b) y ≤
+      (Fintype.card α : ℝ≥0∞)⁻¹ := by
+  classical
+  simp_rw [← _root_.PMF.bind_pure_comp, Function.comp_def]
+  rw [_root_.PMF.bind_comm]
+  simp only [_root_.PMF.bind_apply, _root_.PMF.pure_apply]
+  have hrow : ∀ b, (∑' a : α, (PMF.uniformOfFintype α) a * if y = f a b then (1 : ℝ≥0∞) else 0) ≤
+      (Fintype.card α : ℝ≥0∞)⁻¹ := by
+    intro b
+    rw [tsum_fintype]
+    by_cases hex : ∃ a₀ : α, y = f a₀ b
+    · obtain ⟨a₀, ha₀⟩ := hex
+      rw [Finset.sum_eq_single a₀]
+      · simp [ha₀, PMF.uniformOfFintype_apply]
+      · intro a _ hne
+        have hneq : y ≠ f a b := fun h => hne (hinj b a₀ a (ha₀.symm.trans h)).symm
+        simp [hneq]
+      · intro hnot
+        exact absurd (Finset.mem_univ a₀) hnot
+    · simp only [not_exists] at hex
+      have h0 : ∀ a : α, (if y = f a b then (Fintype.card α : ℝ≥0∞)⁻¹ else 0) = 0 :=
+        fun a => ite_eq_right_iff.mpr fun h => absurd h (hex a)
+      simp [PMF.uniformOfFintype_apply, h0]
+  have hsum : (∑' b : β, μ b *
+      ∑' a : α, (PMF.uniformOfFintype α) a * if y = f a b then (1 : ℝ≥0∞) else 0) ≤
+      ∑' b : β, μ b * (Fintype.card α : ℝ≥0∞)⁻¹ :=
+    tsum_le_tsum fun b => mul_le_mul_right (hrow b) _
+  exact hsum.trans_eq (by rw [ENNReal.tsum_mul_right, _root_.PMF.tsum_coe, one_mul])
 
 end Cslib.Probability.PMF

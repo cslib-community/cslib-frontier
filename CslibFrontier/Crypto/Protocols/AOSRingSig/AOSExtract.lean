@@ -8,11 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Crypto.Protocols.AOSRingSig.AOSAnonymityCore
 public import CslibFrontier.Crypto.Protocols.AOSRingSig.CDSExtract
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Iteration.Add
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PPT
 
@@ -20,28 +23,29 @@ import CslibFrontier.Tactic.PPT
 # AOS Cyclic-Chain Fork Extraction and Verification Simulation Setup
 
 This module provides the AOS verification/fork-extraction functions (`aosVerifyPrecheckWord`,
-`aosVerifyCheck`, `aosForkIdx`, `aosForkExtract`, `aosForkCoord`, `aosForkingAdversary`),
-transcript extraction correctness, and online-check reduction setup for `AOSRingSig.Security`.
+`aosForkIdx`, `aosForkExtract`, `aosForkCoord`, `aosCheckFinish`, `aosVerifyFinishTable`,
+`aosEufIdealKernel`), transcript extraction correctness, and online-check reduction setup for
+`AOSRingSig.Security`.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.AOSRingSig.aosVerifyPrecheckWord`,
-  `Cslib.Crypto.Protocols.AOSRingSig.aosTableStep`,
-  `Cslib.Crypto.Protocols.AOSRingSig.aosWalkAt`,
-  `Cslib.Crypto.Protocols.AOSRingSig.aosPointAt`,
-  `Cslib.Crypto.Protocols.AOSRingSig.aosVerifyCheck`,
   `Cslib.Crypto.Protocols.AOSRingSig.aosForkIdx`,
   `Cslib.Crypto.Protocols.AOSRingSig.aosForkExtract`,
-  `Cslib.Crypto.Protocols.AOSRingSig.aosForkCoord`: AOS verification and extraction helpers.
-* `Cslib.Crypto.Protocols.AOSRingSig.aosForkingAdversary`: strict-PPT AOS forking reduction.
+  `Cslib.Crypto.Protocols.AOSRingSig.aosForkCoord`: AOS verification precheck and extraction
+  helpers.
+* `Cslib.Crypto.Protocols.AOSRingSig.aosCheckFinish`,
+  `Cslib.Crypto.Protocols.AOSRingSig.aosVerifyFinishTable`,
+  `Cslib.Crypto.Protocols.AOSRingSig.aosEufIdealKernel`: finish checks and ideal EUF-CMA oracle
+  kernel.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.AOSRingSig.isPPTOn_aosForkingAdversary`: efficiency witness for
-  `aosForkingAdversary`.
+* `Cslib.Crypto.Protocols.AOSRingSig.aosEuf_finishTable_le_check`: upper bound from
+  `aosVerifyFinishTable` to `aosCheckFinish`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.AOSRingSig
 
@@ -63,7 +67,7 @@ variable (F : PrimeOrderGroupFamily)
 section AOSForkFns
 
 /-- Canonical structural and scalar precheck for an encoded AOS ring signature. -/
-def aosVerifyPrecheckWord (d : F.Desc) (ringW : List (List Bool)) (width : ℕ)
+@[expose] def aosVerifyPrecheckWord (d : F.Desc) (ringW : List (List Bool)) (width : ℕ)
     (sigWord : List Bool) : Bool :=
   let sig := decoderAOSRingSigWord.decode sigWord
   (encAOSRingSigWord sig == sigWord) && !ringW.isEmpty &&
@@ -71,25 +75,25 @@ def aosVerifyPrecheckWord (d : F.Desc) (ringW : List (List Bool)) (width : ℕ)
     (sig.resps.all fun s => isCanonicalScalar (F.order d) s)
 
 /-- One cyclic-chain verification step over an explicit RO table `table`. -/
-def aosTableStep (d : F.Desc) (width : ℕ) (ringW : List (List Bool))
+private def aosTableStep (d : F.Desc) (width : ℕ) (ringW : List (List Bool))
     (msg : List Bool) (resps : List (List Bool)) (table : List (List Bool × List Bool))
     (st : Bool × List Bool) (i : ℕ) : Bool × List Bool :=
   let point := encRingHashInput ⟨ringW, msg,
     F.schnorrRecoverCommitBits (d, ringW.getD i [], st.2, resps.getD i [])⟩
   let lk := table.lookup point
   let hWord := lk.getD []
-  (st.1 && lk.isSome && (hWord.length == width), takeBitsNat width hWord)
+  (st.1 && lk.isSome && (hWord.length == width), hWord.take width)
 
 /-- Evaluates the first `k` cyclic-chain steps over `table`, tracking validity and the entering
 challenge word. -/
-def aosWalkAt (d : F.Desc) (width : ℕ) (ringW : List (List Bool))
+private def aosWalkAt (d : F.Desc) (width : ℕ) (ringW : List (List Bool))
     (table : List (List Bool × List Bool)) (msg sigWord : List Bool) (k : ℕ) :
     Bool × List Bool :=
   let sig := decoderAOSRingSigWord.decode sigWord
   (List.range k).foldl (aosTableStep F d width ringW msg sig.resps table) (true, sig.c0)
 
 /-- The `k`-th RO hash input along the AOS cyclic verification chain. -/
-def aosPointAt (d : F.Desc) (width : ℕ) (ringW : List (List Bool))
+private def aosPointAt (d : F.Desc) (width : ℕ) (ringW : List (List Bool))
     (table : List (List Bool × List Bool)) (msg sigWord : List Bool) (k : ℕ) : List Bool :=
   let sig := decoderAOSRingSigWord.decode sigWord
   let st := aosWalkAt F d width ringW table msg sigWord k
@@ -97,7 +101,7 @@ def aosPointAt (d : F.Desc) (width : ℕ) (ringW : List (List Bool))
     F.schnorrRecoverCommitBits (d, ringW.getD k [], st.2, sig.resps.getD k [])⟩
 
 /-- Verifies a forged AOS signature against the recorded RO table and signed-message log. -/
-def aosVerifyCheck (d : F.Desc) (ringW : List (List Bool)) (width : ℕ)
+private def aosVerifyCheck (d : F.Desc) (ringW : List (List Bool)) (width : ℕ)
     (st : RingForkState) (msg sigWord : List Bool) : Bool :=
   let sig := decoderAOSRingSigWord.decode sigWord
   let fin := aosWalkAt F d width ringW st.table msg sigWord ringW.length
@@ -137,18 +141,9 @@ def aosForkExtract (d : F.Desc) (ringW : List (List Bool)) (width : ℕ) (aux : 
     (ofBits c2) (ofBits (sig2.resps.getD aux.1 []))).bits
 
 /-- Recovers the target ring coordinate `Fin m` from the sampled auxiliary index `aux.1`. -/
-def aosForkCoord (_ringW : List (List Bool)) (m : ℕ) (aux : ℕ × ℕ)
+@[expose] def aosForkCoord (_ringW : List (List Bool)) (m : ℕ) (aux : ℕ × ℕ)
     (_out1 _out2 : (List Bool × List Bool) × RingForkState) : Option (Fin m) :=
   if hm : aux.1 < m then some ⟨aux.1, hm⟩ else none
-
-/-- Discrete-log reduction adversary for the homogeneous Schnorr AOS ring signature EUF-CMA game. -/
-noncomputable def aosForkingAdversary {k : ℕ} {Control : Type}
-    (machine : Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
-    (w ringSize : ℕ → ℕ) (n : ℕ) (input : F.Desc × List Bool) : ProbComp (List Bool) :=
-  ringForkAdversary F machine c e keyC keyD w ringSize true
-    (fun (d, ringW, width, aux, out) => aosForkIdx F d ringW width aux out)
-    (fun (d, ringW, width, aux, out1, out2) => aosForkExtract F d ringW width aux out1 out2)
-    n input
 
 private abbrev AOSWalkIn (F : PrimeOrderGroupFamily) :=
   F.Desc × ℕ × List (List Bool) × List (List Bool × List Bool) × List Bool × List Bool × ℕ
@@ -244,7 +239,7 @@ private lemma computableInPolyTime_aosTableStep :
     ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.length_bits.comp hhWord)
   have hw : ComputableInPolyTime (fun p => p.1.1.2.1) encIn encNat := by
     have _ := hp1; fun_prop
-  have htake := computableInPolyTime_takeBitsNat.comp (hw.prod hhWord)
+  have htake := computableInPolyTime_bitsTake.comp (hw.prod hhWord)
   have hsome : ComputableInPolyTime
       (fun p => (p.1.1.2.2.2.2.2.lookup (encRingHashInput ⟨p.1.1.2.2.1, p.1.1.2.2.2.1,
         F.schnorrRecoverCommitBits (p.1.1.1, p.1.1.2.2.1.getD p.2 [], p.1.2.2,
@@ -263,8 +258,8 @@ private lemma aosTableStep_len_le {d : F.Desc} {width : ℕ} {ringW : List (List
   dsimp only [aosTableStep]
   let pt := encRingHashInput ⟨ringW, msg,
     F.schnorrRecoverCommitBits (d, ringW.getD i [], st.2, resps.getD i [])⟩
-  have ht : (takeBitsNat width ((table.lookup pt).getD [])).length ≤
-      ((table.lookup pt).getD []).length := by simp [takeBitsNat_eq]
+  have ht : (((table.lookup pt).getD []).take width).length ≤
+      ((table.lookup pt).getD []).length := by simp [List.length_take]
   refine ht.trans ?_
   cases hlk : table.lookup pt with
   | none => simp
@@ -564,16 +559,7 @@ theorem computableInPolyTime_aosForkExtract :
   exact (ComputableInPolyTime.of_eq (f := Nat.bits) (encIn := encNat) (encOut := encBits)
     (fun _ => rfl)).comp (computableInPolyTime_extractNat hd hc1 hz1 hc2 hz2)
 
-/-- Strict-PPT complexity certificate for `aosForkingAdversary`. -/
-theorem isPPTOn_aosForkingAdversary {k : ℕ} {Control : Type} [Finite Control]
-    (machine : Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
-    {w ringSize : ℕ → ℕ} (hwComp : ComputableInPolyTime w encUnary encUnary)
-    (hringComp : ComputableInPolyTime ringSize encUnary encUnary) :
-    IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
-      (fun p => aosForkingAdversary F machine c e keyC keyD w ringSize p.1 p.2) := by
-  unfold aosForkingAdversary
-  exact isPPTOn_ringForkAdversary F machine c e keyC keyD hwComp hringComp true
-    (computableInPolyTime_aosForkIdx F) (computableInPolyTime_aosForkExtract F)
+
 
 end AOSForkFns
 
@@ -732,10 +718,11 @@ private lemma aosWalkAt_enter_eq_of_lookup {d : F.Desc} {ringW : List (List Bool
   have hstep : (aosWalkAt F d width ringW st.table msg sigWord (predK + 1)).2 = List.ofFn ans := by
     rw [aosWalkAt_succ]
     dsimp only [aosTableStep]
-    change takeBitsNat width ((st.table.lookup
-        (aosPointAt F d width ringW st.table msg sigWord predK)).getD []) = List.ofFn ans
+    change ((st.table.lookup
+        (aosPointAt F d width ringW st.table msg sigWord predK)).getD []).take width =
+      List.ofFn ans
     rw [hlk]
-    simp [takeBitsNat_eq, List.length_ofFn]
+    simp [List.take_of_length_le, List.length_ofFn]
   by_cases hk0 : k = 0
   · subst hk0
     have hpred : predK + 1 = ringW.length := by
@@ -759,7 +746,7 @@ private lemma nodup_getD_eq_idx {α : Type} [Inhabited α] {l : List α} (hn : l
   exact (hn.getElem_inj_iff (i := i) (j := j) (hi := hi) (hj := hj)).mp hElem
 
 /-- Tape-level precondition lemma for AOS transcript extraction. -/
-theorem aosFork_onTapes_prep {k : ℕ} {Control : Type}
+private lemma aosFork_onTapes_prep {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (w : ℕ → ℕ) (n : ℕ) (d : F.Desc) (ringW : List (List Bool))
     (items : List RingSimRaw) (coins : List Bool) (aux : ℕ × ℕ)
@@ -829,6 +816,23 @@ theorem aosFork_onTapes_prep {k : ℕ} {Control : Type}
   have hrec := congrArg RingHashInput.point (encRingHashInput.injective hptK)
   exact ⟨hne, hk, hc1, hc2, by simpa [aosPointAt, hc1, hc2] using hrec⟩
 
+/-- Tape-level index-range precondition for AOS transcript extraction. -/
+theorem aosFork_onTapes_lt {k : ℕ} {Control : Type}
+    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
+    (w : ℕ → ℕ) (n : ℕ) (d : F.Desc) (ringW : List (List Bool))
+    (items : List RingSimRaw) (coins : List Bool) (aux : ℕ × ℕ)
+    (h1 h2 : Fin (savedCoinBudget c e keyC keyD n) → BitString (w n))
+    (j : Fin (savedCoinBudget c e keyC keyD n))
+    (rw1 rw2 : (Option ℕ × ((List Bool × List Bool) × RingForkState)) × List (List Bool))
+    (hon : Forking.onTapes (OracleComp.forkingAlgorithm (fun _ : Fin (w n) => false)
+      (savedCoinBudget c e keyC keyD n)
+      (ringForkProgram F machine c e keyC keyD w true
+        (fun p => let (d, ringW, width, aux, out) := p; aosForkIdx F d ringW width aux out) n))
+      (d, ringW, items, coins, aux) h1 h2 = some (j, rw1, rw2)) :
+    aux.1 < ringW.length :=
+  (aosFork_onTapes_prep F machine c e keyC keyD w n d ringW items coins aux h1 h2 j rw1 rw2
+    hon).2.1
+
 private lemma aosFork_extract_eq_aux {d : F.Desc} [Fact (F.order d).Prime]
     {α : ZMod (F.order d)} {c1 z1 c2 z2 : ℕ} (hne : (c1 : ZMod (F.order d)) ≠ c2)
     (hrec : ((z1 : ZMod (F.order d)) • F.generator d -
@@ -887,8 +891,9 @@ theorem aosFork_extract_eq {k : ℕ} {Control : Type}
     lt_of_lt_of_le (by simpa [List.length_ofFn] using ofBits_lt_two_pow (List.ofFn (h1 j))) hwOrd
   have hlt2 : ofBits (List.ofFn (h2 j)) < F.order d :=
     lt_of_lt_of_le (by simpa [List.length_ofFn] using ofBits_lt_two_pow (List.ofFn (h2 j))) hwOrd
-  have hneN : ofBits (List.ofFn (h1 j)) ≠ ofBits (List.ofFn (h2 j)) := fun heq => hne (by
-    have := congrArg (toBitString (w n)) heq; simpa [toBitString_ofBits] using this)
+  have hneN : ofBits (List.ofFn (h1 j)) ≠ ofBits (List.ofFn (h2 j)) := fun heq =>
+    hne ((Cslib.BitString.equivFin (w n)).injective
+      (Fin.ext (by simpa only [ofBits_ofFn] using heq)))
   have hneZ : (ofBits (List.ofFn (h1 j)) : ZMod (F.order d)) ≠
       (ofBits (List.ofFn (h2 j)) : ZMod (F.order d)) := by
     intro hze
@@ -948,25 +953,17 @@ theorem aosCheckFinish_online_le {k : ℕ} {Control : Type}
   dsimp only [aosCheckFinish]
   rw [aosVerifyCheck_ignore_extra]
   by_cases hchk : aosVerifyCheck F d ringW (w n) rw.1.2 rw.1.1.1 rw.1.1.2 = true
-  · have hraw := ROMSignature.isQueryBounded_savedWordReplay machine
-      (fun op word => OracleComp.query (spec := ROMSignature.RawWordSpec) (op, word))
-      (fun op word => OracleComp.IsCostBounded.query (op, word))
-      c e keyC keyD n (encProd F.encDesc (encList encBits) (d, ringW)) coins
-    have hinv : RingForkInv ringW (List.ofFn ans) (fun _ : Fin (w n) => false) rw.1.2 := by
-      simpa [rw, raw, ringForkInitState] using
-        runWithAnswers_ringForkOracleStep_inv F true d ringW items (List.ofFn ans)
-          (fun _ : Fin (w n) => false) hraw ringForkInitState
-          (ringForkInv_init ringW (List.ofFn ans) (fun _ : Fin (w n) => false))
+  · obtain ⟨hinv, hro, hlenLe⟩ := savedWordReplay_runWithAnswers_inv_props F machine c e keyC keyD w
+      true n d ringW items coins ans
+      (rfl : OracleComp.runWithAnswers (fun _ : Fin (w n) => false)
+        ((OracleComp.interpret (ringForkOracleStep F d ringW (w n) true items) raw).run
+          ringForkInitState) (List.ofFn ans) = ((rw.1.1, rw.1.2), rw.2))
+    change RingForkInv ringW (List.ofFn ans) (fun _ : Fin (w n) => false) rw.1.2 at hinv
+    change rw.1.2.roKeys.reverse = rw.2 at hro
+    change rw.2.length ≤ Q at hlenLe
     obtain ⟨kStar, tStar, jStar, hkLt, htLt, hidx⟩ := aosForkIdx_exists_aux F hinv hchk
     obtain ⟨-, _, htj, _, hj, _, _⟩ := aosForkIdx_eq_some F hidx
-    have hro : rw.1.2.roKeys.reverse = rw.2 := by
-      simpa [rw, raw, ringForkInitState] using
-        roKeys_reverse_eq_queries F d ringW (w n) true items (List.ofFn ans)
-          (fun _ : Fin (w n) => false) raw ringForkInitState
     have hjRw : jStar < rw.2.length := hro ▸ by simpa using hj
-    have hlenLe : rw.2.length ≤ Q :=
-      (isQueryBounded_ringForkOracleStep F d ringW (w n) true items hraw
-        ringForkInitState).length_runWithAnswers_le (fun _ => false) (List.ofFn ans)
     have hq : jStar < Q := hjRw.trans_le hlenLe
     have hroLen : rw.1.2.roKeys.length ≤ Q := by simpa [← hro] using hlenLe
     have htQ : tStar < max Q 1 := lt_of_lt_of_le (htLt.trans_le hroLen) (le_max_left Q 1)
@@ -1021,8 +1018,8 @@ private lemma aosStepPt_inj_of_skNz {d : F.Desc} {w m : ℕ} [Fact (F.order d).P
   have hN : ofBits (List.ofFn a₁) = ofBits (List.ofFn a₂) := by
     simpa [ZMod.val_natCast, Nat.mod_eq_of_lt hlt₁, Nat.mod_eq_of_lt hlt₂] using
       congrArg ZMod.val hZ
-  have hB := congrArg (toBitString w) hN
-  simpa [toBitString_ofBits] using hB
+  exact (Cslib.BitString.equivFin w).injective
+    (Fin.ext (by simpa only [ofBits_ofFn] using hN))
 
 private lemma sum_uniform_ite_elem_le {w : ℕ} (l : List (List Bool)) {f : BitString w → List Bool}
     (hf : Function.Injective f) :
@@ -1181,7 +1178,7 @@ private lemma aosWalkStep_miss_le {d : F.Desc} {w m : ℕ} [Fact (F.order d).Pri
       (by omega) cStart cache hmiss (fun c1 ca1 => ih (start + 1) (by omega) c1 ca1)
 
 /-- Word-cache verification finish check for AOS EUF-CMA security. -/
-noncomputable def aosVerifyFinishTable (d : F.Desc) (ringW : List (List Bool)) (w : ℕ)
+@[expose] noncomputable def aosVerifyFinishTable (d : F.Desc) (ringW : List (List Bool)) (w : ℕ)
     (st : List (List Bool × BitString w) × List (List Bool)) (msg sig : List Bool) : PMF Bool :=
   (wordCacheRunWith w (aosRingVerify F d w ringW msg sig) st.1).map fun (ok, _) =>
     decide (ok = true ∧ msg ∉ st.2)
@@ -1215,11 +1212,11 @@ private lemma aosWalk_wordCache_match_step {d : F.Desc} {w m : ℕ} [Fact (F.ord
   | some ans =>
     left
     have hlkT : table.lookup ptI = some (List.ofFn ans) := by
-      dsimp only [table]; rw [list_lookup_map_snd, hlk]; rfl
+      dsimp only [table]; rw [List.lookup_map_snd, hlk]; rfl
     have hwalk : aosWalkAt F d w ringW table msg sigWord (i + 1) = (true, List.ofFn ans) := by
       rw [aosWalkAt_succ]; dsimp only [aosTableStep]
       dsimp only [ptI, aosStepPt, cI] at hlkT
-      rw [htrue, hlkT]; simp [takeBitsNat_eq, List.length_ofFn]
+      rw [htrue, hlkT]; simp [List.take_of_length_le, List.length_ofFn]
     refine ⟨?_, by simp [hwalk]⟩
     rw [OracleComp.iterate_succ]
     simp only [wordCacheRunWith, ProbOracleComp.runWith_bind] at hrun ⊢
@@ -1235,7 +1232,7 @@ private lemma aosWalk_wordCache_match_step {d : F.Desc} {w m : ℕ} [Fact (F.ord
   | none =>
     right
     have hlkT : table.lookup ptI = none := by
-      dsimp only [table]; rw [list_lookup_map_snd, hlk]; rfl
+      dsimp only [table]; rw [List.lookup_map_snd, hlk]; rfl
     have hfalseI : (aosWalkAt F d w ringW table msg sigWord (i + 1)).1 = false := by
       rw [aosWalkAt_succ]; dsimp only [aosTableStep]
       dsimp only [ptI, aosStepPt, cI] at hlkT
@@ -1340,7 +1337,7 @@ theorem aosEufStep_real_closeTo_ideal {n : ℕ} {d : F.Desc} {w m Q : ℕ}
       (ProbOracleComp.runWith (ringEufCmaStep F (fun _ => aosRingSignIdeal F) n d w ringW skWords)
         prog ([], []))
       ((Q : ℝ≥0) * (((m + 1 : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0))) := by
-  refine closeTo_runWith_of_probQueryBounded _ _ (fun ⟨op, req⟩ st => ?_) hQ ([], [])
+  refine ProbOracleComp.closeTo_runWith_of_isQueryBounded (fun ⟨op, req⟩ st => ?_) hQ ([], [])
   cases op with
   | true => exact (CloseTo.refl _).mono bot_le
   | false =>
@@ -1355,7 +1352,7 @@ theorem aosEufStep_real_closeTo_ideal {n : ℕ} {d : F.Desc} {w m Q : ℕ}
     · exact (CloseTo.refl _).mono bot_le
 
 /-- Ideal AOS EUF-CMA signing oracle kernel tracking bad collisions. -/
-noncomputable def aosEufIdealKernel (d : F.Desc) (w : ℕ)
+@[expose] noncomputable def aosEufIdealKernel (d : F.Desc) (w : ℕ)
     (ringW skWords : List (List Bool)) (req : Bool × List Bool)
     (st : AOSTblState w × List (List Bool)) :
     PMF (List Bool × (AOSTblState w × List (List Bool)) × Bool) :=
