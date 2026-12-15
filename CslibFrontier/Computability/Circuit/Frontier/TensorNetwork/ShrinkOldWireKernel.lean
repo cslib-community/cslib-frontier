@@ -35,7 +35,7 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.Geometry
 
 open SixPartyLayout PortRefresh
 
-variable {X T L : Type} {d : ℕ} (G : Geometry X T L d) [AddGroup T]
+variable {X T L : Type*} {d : ℕ} (G : Geometry X T L d) [AddGroup T]
 
 /-- Number of thick–thick wires in one physical bundle. -/
 abbrev quarter (d : ℕ) := 2 ^ (2 * d + 1) * d / 4
