@@ -119,6 +119,7 @@ import CslibFrontierResults.Entries.BoundedSimultaneousMessages
 import CslibFrontierResults.Entries.EzraGarbuzFourAgents
 import CslibFrontierResults.Entries.SpernerSimplex
 import CslibFrontierResults.Entries.Crown
+import CslibFrontierResults.Entries.DensityOperations
 import CslibFrontierResults.Entries.HadamardRigidity
 import CslibFrontierResults.Entries.ODonnellLargeCoefficient
 import CslibFrontierResults.Entries.HasseBound
