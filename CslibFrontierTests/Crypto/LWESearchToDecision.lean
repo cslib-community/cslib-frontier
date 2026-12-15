@@ -496,6 +496,8 @@ example :
       (distinguishingGame
         (uniformEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) 0)
         (primeZeroNoiseRangeDist (fun _ => 1) (fun _ => 2) (fun _ => 2) 0)) ∧
+    decodeZModRows 2 (encMatrix 2 2 2 (Matrix.of ![![(0 : ZMod 2), 1], ![1, 1]])) =
+      [[0, 1], [1, 1]] ∧
     IsPPT encBool primeZeroNoiseFixedDist ∧
     Game.advantage
       (distinguishingGame
@@ -551,8 +553,14 @@ example :
       (primeDecisionLWE_of_primeSearchLWE_controlWithin (fun _ => 1) (fun _ => 2) (fun _ => 2)
         (fun _ => PMF.pure 0) (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 2)
         (ComputableInPolyTime.const 2) hsearch)
-  exact ⟨hhalf.trans hrange, isPPT_primeZeroNoiseFixedDist, advantage_primeZeroNoiseFixedDist_eq 0,
-    by linarith, ⟨B1, hB1, hdec 0 (by norm_num)⟩, ⟨B2, hB2, hsrch 0 (by norm_num)⟩, hno_search⟩
+  have hdec_rows :
+      decodeZModRows 2 (encMatrix 2 2 2 (Matrix.of ![![(0 : ZMod 2), 1], ![1, 1]])) =
+        [[0, 1], [1, 1]] := by
+    simp only [decodeZModRows_encMatrix, List.ofFn_succ, List.ofFn_zero]
+    decide
+  exact ⟨hhalf.trans hrange, hdec_rows, isPPT_primeZeroNoiseFixedDist,
+    advantage_primeZeroNoiseFixedDist_eq 0, by linarith, ⟨B1, hB1, hdec 0 (by norm_num)⟩,
+    ⟨B2, hB2, hsrch 0 (by norm_num)⟩, hno_search⟩
 
 end ConcreteTests
 
