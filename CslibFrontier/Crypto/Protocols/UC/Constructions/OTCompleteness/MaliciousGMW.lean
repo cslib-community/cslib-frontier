@@ -25,8 +25,13 @@ exact zero-error call-bounded UC realization of `fsfe (MPC.circuitFunctionality 
 honest-run completeness, concrete circuit witnesses, and uniform strict-PPT word-port emulation
 and `Protocol.IsPPT` certificates (`Ports`, `SimStep`, `Certificates`, `Realize`).
 
-The OT-hybrid realization of `fAuthGMW` remains open under `#1212`. No equivalence with
-polynomial-time ITM UC ([Canetti2020]) is claimed.
+The OT-hybrid realization of `fAuthGMW` and `κ`-indexed / growing-circuit-family uniformity
+remain open under `#1212`. Here strict-PPT uniformity holds in `(κ, replyBound, Cset, req, state)`
+(and `(1^κ, z)` for closed executions) for *fixed* `(n, wIn, wOut, C)` and fixed `M` (not
+uniformly or `poly(n, wIn, wOut, |C|, M)` across growing circuits, as the `encFinite`/`of_finite`
+witnesses scale with `Nat.card _`), and `Protocol.IsPPT` is proved for the capacity-matched
+`maliciousGMWAuthBoundedProtocol` (rather than `maliciousGMWAuthProtocol` directly). No equivalence
+with polynomial-time ITM UC ([Canetti2020]) is claimed.
 
 ## Submodules
 

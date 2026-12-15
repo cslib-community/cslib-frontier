@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.BitString
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
-public import CslibFrontier.Crypto.Protocols.UC.Computational
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.BitString
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Protocol
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMWConcrete
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
@@ -35,7 +33,6 @@ equivalence with interactive Turing machine UC ([Canetti2020]) is claimed.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.sfeStatusDecoder`: total decoder for `SFEStatus n`.
 * `Cslib.Crypto.Protocols.UC.sfeInputPort`, `Cslib.Crypto.Protocols.UC.sfePartyPort`,
   `Cslib.Crypto.Protocols.UC.sfeBackPort`, `Cslib.Crypto.Protocols.UC.gmwAuthIdealNetPort`:
   binary word ports for `fsfe (MPC.circuitFunctionality n wIn wOut C)`.
@@ -46,19 +43,16 @@ equivalence with interactive Turing machine UC ([Canetti2020]) is claimed.
 
 * `Cslib.Crypto.Protocols.UC.finite_sfeInput`, `Cslib.Crypto.Protocols.UC.finite_sfeOutput`,
   `Cslib.Crypto.Protocols.UC.finite_sfeBackdoor`,
-  `Cslib.Crypto.Protocols.UC.finite_sfeBackdoorReply`,
-  `Cslib.Crypto.Protocols.UC.finite_gmwAuthIdealQ`,
   `Cslib.Crypto.Protocols.UC.finite_gmwAuthIdealR`,
   `Cslib.Crypto.Protocols.UC.finite_authGMWOutput`,
-  `Cslib.Crypto.Protocols.UC.finite_authGMWBackR`,
   `Cslib.Crypto.Protocols.UC.finite_gmwAuthRealR`,
   `Cslib.Crypto.Protocols.UC.finite_finGateOp`,
   `Cslib.Crypto.Protocols.UC.finite_finWireOp`,
-  `Cslib.Crypto.Protocols.UC.finite_boundedAuthState`: finiteness witnesses for fixed `n, wIn, wOut,
-  M`.
+  `Cslib.Crypto.Protocols.UC.finite_boundedAuthState`,
+  `Cslib.Crypto.Protocols.UC.nonempty_boundedAuthState`: finiteness and nonemptiness witnesses
+  for fixed `n, wIn, wOut, M`.
 * `Cslib.Crypto.Protocols.UC.length_sfePartyPort_reply_le`,
   `Cslib.Crypto.Protocols.UC.length_sfeBackPort_reply_le`,
-  `Cslib.Crypto.Protocols.UC.length_gmwAuthIdealNetPort_reply_le`,
   `Cslib.Crypto.Protocols.UC.length_gmwAuthRealNetPort_reply_le`: constant reply-length bounds.
 
 ## References
@@ -95,7 +89,7 @@ private def sfeBackdoorEquiv (n : ℕ) : SFEBackdoor n ≃ Option (Option (Fin n
     | .deliver i <=> some (some i)
 
 /-- Binary encoding and total polynomial-time decoder for `SFEStatus n`. -/
-dec_structure encSFEStatus sfeStatusDecoder (n : ℕ) : SFEStatus n where
+private dec_structure encSFEStatus sfeStatusDecoder (n : ℕ) : SFEStatus n where
   submitted : (Decoder.bitString n), delivered : (Decoder.bitString n), aborted : Decoder.bool
 
 private def sfeBackdoorReplyEquiv (n : ℕ) : SFEBackdoorReply n ≃ Option (SFEStatus n) :=
@@ -153,7 +147,7 @@ theorem finite_sfeBackdoor (n : ℕ) : Finite (SFEBackdoor n) :=
   Finite.of_equiv _ (sfeBackdoorEquiv n).symm
 
 /-- `SFEStatus n` is finite for every fixed `n`. -/
-theorem finite_sfeStatus (n : ℕ) : Finite (SFEStatus n) :=
+private theorem finite_sfeStatus (n : ℕ) : Finite (SFEStatus n) :=
   Finite.of_equiv ((Fin n → Bool) × (Fin n → Bool) × Bool)
     { toFun := fun (s, d, a) => ⟨s, d, a⟩
       invFun := fun st => (st.submitted, st.delivered, st.aborted)
@@ -161,15 +155,9 @@ theorem finite_sfeStatus (n : ℕ) : Finite (SFEStatus n) :=
       right_inv := fun ⟨_, _, _⟩ => rfl }
 
 /-- `SFEBackdoorReply n` is finite for every fixed `n`. -/
-theorem finite_sfeBackdoorReply (n : ℕ) : Finite (SFEBackdoorReply n) := by
+private theorem finite_sfeBackdoorReply (n : ℕ) : Finite (SFEBackdoorReply n) := by
   have := finite_sfeStatus n
   exact Finite.of_equiv _ (sfeBackdoorReplyEquiv n).symm
-
-/-- `GMWAuthIdealQ n wIn` is finite for every fixed `n` and `wIn`. -/
-theorem finite_gmwAuthIdealQ (n wIn : ℕ) : Finite (GMWAuthIdealQ n wIn) := by
-  have := finite_sfeInput wIn
-  have := finite_sfeBackdoor n
-  infer_instance
 
 /-- `GMWAuthIdealR n wOut` is finite for every fixed `n` and `wOut`. -/
 theorem finite_gmwAuthIdealR (n wOut : ℕ) : Finite (GMWAuthIdealR n wOut) := by
@@ -192,7 +180,7 @@ theorem finite_authGMWOutput : Finite AuthGMWOutput :=
       right_inv := fun x => by cases x <;> rfl }
 
 /-- `AuthGMWBackR n` is finite for every fixed `n`. -/
-theorem finite_authGMWBackR (n : ℕ) : Finite (AuthGMWBackR n) :=
+private theorem finite_authGMWBackR (n : ℕ) : Finite (AuthGMWBackR n) :=
   Finite.of_equiv
     (((Fin n → Bool) × Bool × Bool) ⊕ ((Fin n → Bool) × Bool × Bool) ⊕ Unit)
     { toFun
@@ -254,6 +242,9 @@ theorem finite_boundedAuthState (n M : ℕ) : Finite (BoundedAuthState n M) := b
       left_inv := fun ⟨_, _, _, _, _, _⟩ => rfl
       right_inv := fun ⟨_, _, _, _, _, _⟩ => rfl }
 
+/-- `BoundedAuthState n M` is nonempty for every `n` and `M`. -/
+theorem nonempty_boundedAuthState (n M : ℕ) : Nonempty (BoundedAuthState n M) := ⟨{}⟩
+
 /-! ### Constant encoded reply-length bounds -/
 
 /-- Constant reply-length upper bound for `sfePartyPort n wIn wOut`. -/
@@ -272,16 +263,6 @@ theorem length_sfeBackPort_reply_le (n : ℕ) [NeZero n] (r : SFEBackdoorReply n
   | status st =>
     simp [sfeBackPort, WordPort.ofEquiv, WordPort.ofDecoder, sfeBackdoorReplyEquiv]
     omega
-
-/-- Constant reply-length upper bound for `gmwAuthIdealNetPort n wIn wOut`. -/
-theorem length_gmwAuthIdealNetPort_reply_le (n wIn wOut : ℕ) [NeZero n]
-    (r : GMWAuthIdealR n wOut) :
-    ((gmwAuthIdealNetPort n wIn wOut).reply r).length ≤ max wOut (4 * n) + 9 := by
-  rcases r with rP | rB
-  · have := length_sfePartyPort_reply_le n wIn wOut rP
-    enc_len [gmwAuthIdealNetPort, WordPort.sum]
-  · have := length_sfeBackPort_reply_le n rB
-    enc_len [gmwAuthIdealNetPort, WordPort.sum]
 
 /-- Constant reply-length upper bound for `gmwAuthRealNetPort n wIn wOut`. -/
 theorem length_gmwAuthRealNetPort_reply_le (n wIn wOut : ℕ) [NeZero n]

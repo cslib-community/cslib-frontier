@@ -7,8 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Certificates
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Simulation
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Simulation
+import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 
 /-!
@@ -125,43 +127,21 @@ theorem exec_maliciousGMWAuthBounded_eq (n wIn wOut : ℕ)
     (corruptRouter Cset ((fAuthGMW n (gmwCap n wIn wOut C)).toProtocol κ Cset))
     (corruptRouter Cset ((fAuthGMWBounded n (gmwCapVal n wIn wOut C)).toProtocol κ Cset))
     BoundedAuthState.toAuthState hSubR
-  let hProtoR := handle_corruptRouter_map_state Cset
-    (maliciousGMWAuthProtocol n wIn wOut C κ Cset)
-    (maliciousGMWAuthBoundedProtocol n wIn wOut C κ Cset)
-    (Prod.map _root_.id BoundedAuthState.toAuthState) hProto
-  let hExec := Machine.comp_handle_map_state (liftAdversary (A κ Cset))
-    (corruptRouter Cset (maliciousGMWAuthProtocol n wIn wOut C κ Cset))
-    (corruptRouter Cset (maliciousGMWAuthBoundedProtocol n wIn wOut C κ Cset))
-    (Prod.map _root_.id BoundedAuthState.toAuthState) hProtoR
-  let f : (execMachine (maliciousGMWAuthBoundedProtocol n wIn wOut C) A κ Cset).State →
-      (execMachine (maliciousGMWAuthProtocol n wIn wOut C) A κ Cset).State :=
-    Prod.map _root_.id (Prod.map _root_.id BoundedAuthState.toAuthState)
-  symm
-  dsimp only [exec, Machine.run, Machine.link]
-  simp only [Machine.closeProgram_bind, Machine.closeProgram_sample, Machine.closeProgram_map]
-  have hinit : (execMachine (maliciousGMWAuthProtocol n wIn wOut C) A κ Cset).init =
-      f <$> (execMachine (maliciousGMWAuthBoundedProtocol n wIn wOut C) A κ Cset).init := by
-    dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-      maliciousGMWAuthProtocol, maliciousGMWAuthBoundedProtocol, compose, hybridWrap,
+  let f : (maliciousGMWAuthBoundedProtocol n wIn wOut C κ Cset).State →
+      (maliciousGMWAuthProtocol n wIn wOut C κ Cset).State :=
+    Prod.map _root_.id BoundedAuthState.toAuthState
+  have hinit : (maliciousGMWAuthProtocol n wIn wOut C κ Cset).init =
+      f <$> (maliciousGMWAuthBoundedProtocol n wIn wOut C κ Cset).init := by
+    simp [maliciousGMWAuthProtocol, maliciousGMWAuthBoundedProtocol, compose, hybridWrap,
       hybridWrapWith, maliciousGMWAuthHybrid, fAuthGMW, fAuthGMWBounded,
-      IdealFunctionality.toProtocol, f]
-    simp only [pure_bind, gmwCap, map_bind, map_pure]
-    refine bind_congr fun sA => ?_
-    exact congrArg pure (by simp only [Prod.map_apply, id_eq,
-      BoundedAuthState.toAuthState_empty])
-  rw [hinit, ← bind_pure_comp, bind_assoc]
-  simp only [pure_bind]
-  refine congrArg (Bind.bind _) (funext fun s => ?_)
-  rw [Machine.runFrom_map_state (execMachine (maliciousGMWAuthProtocol n wIn wOut C) A κ Cset)
-    (execMachine (maliciousGMWAuthBoundedProtocol n wIn wOut C) A κ Cset) f hExec (Z κ z) s,
-    Machine.closeProgram_map, ← bind_pure_comp (f := Prod.map _root_.id f),
-    ← bind_pure_comp (f := Prod.fst), bind_assoc]
-  simp only [pure_bind, Prod.map_fst, id_eq]
-  exact bind_pure_comp Prod.fst _
+      IdealFunctionality.toProtocol, corruptRouter, Machine.comp, f, gmwCap,
+      BoundedAuthState.toAuthState_empty]
+  exact exec_eq_of_protocol_map_state (maliciousGMWAuthBoundedProtocol n wIn wOut C)
+    (maliciousGMWAuthProtocol n wIn wOut C) A Cset Z κ z f hinit hProto
 
 /-- Exact distributional equality between `exec (maliciousGMWAuthProtocol ...)` with any adversary
 `A` and `exec (fsfe ...).toProtocol` with `compSim (maliciousGMWAuthSim ...) A`. -/
-theorem eval_exec_maliciousGMWAuth_compSim_eq (n wIn wOut : ℕ)
+private theorem eval_exec_maliciousGMWAuth_compSim_eq (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut))
     {AdvQ AdvR : Type}
     (A : ExecAdversary n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
@@ -180,7 +160,7 @@ theorem eval_exec_maliciousGMWAuth_compSim_eq (n wIn wOut : ℕ)
 
 /-- Exact distributional equality between `exec (maliciousGMWAuthBoundedProtocol ...)` with any
 adversary `A` and `exec (fsfe ...).toProtocol` with `compSim (maliciousGMWAuthSim ...) A`. -/
-theorem eval_exec_maliciousGMWAuthBounded_compSim_eq (n wIn wOut : ℕ)
+private theorem eval_exec_maliciousGMWAuthBounded_compSim_eq (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut))
     {AdvQ AdvR : Type}
     (A : ExecAdversary n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
@@ -346,7 +326,9 @@ theorem maliciousGMWAuth_execCut_witness (n wIn wOut : ℕ) [NeZero n]
       (absorbAdversary Cset (compSim (maliciousGMWAuthSim n wIn wOut C) A) Z) Cset
       (fsfe_circuitFunctionality_isReplyBounded n wIn wOut C).routeCorrupt⟩
 
-/-- `ExecCap`-hardened `Computational.EmulatesOn` for `maliciousGMWAuthProtocol n wIn wOut C`. -/
+/-- `ExecCap`-hardened `Computational.EmulatesOn` for `maliciousGMWAuthProtocol n wIn wOut C` from
+`maliciousGMWAuthExecCutSource` (which restricts the source adversary to
+`Machine.IsReplyBounded`). -/
 theorem maliciousGMWAuth_emulatesOn_execCut (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut))
     {AdvQ AdvR : Type} (ctl : WordPort AdvQ AdvR) :
@@ -396,13 +378,9 @@ theorem isPPT_real_exec_maliciousGMWAuth (n wIn wOut : ℕ) [NeZero n]
     IsPPT encBool (fun κ z => exec (maliciousGMWAuthProtocol n wIn wOut C) A Cset Z κ z) := by
   have hBounded : IsPPT encBool (fun κ z =>
       exec (maliciousGMWAuthBoundedProtocol n wIn wOut C) A Cset Z κ z) :=
-    isPPT_exec_of_reachable (WordPort.computable_partyIndex (sfeInputPort wIn wOut))
-      (maliciousGMWAuthBoundedProtocol_isPPT n wIn wOut C) hA.1 hZ.1 Cset
-      (Computational.ReplyCap.of_global Z Cset
-        (Machine.IsReplyBounded.liftRight (iL := WordInterface.net (sfePartyPort n wIn wOut))
-          hA.2))
-      (Computational.ReplyCap.of_global _ Cset
-        (maliciousGMWAuthBoundedProtocol_isReplyBounded n wIn wOut C).routeCorrupt)
+    isPPT_exec (WordPort.computable_partyIndex (sfeInputPort wIn wOut))
+      (maliciousGMWAuthBoundedProtocol_isPPT n wIn wOut C)
+      (maliciousGMWAuthBoundedProtocol_isReplyBounded n wIn wOut C) hA.1 hA.2 hZ.1 Cset
   exact hBounded.congr fun κ z =>
     congrArg ProbComp.eval (exec_maliciousGMWAuthBounded_eq n wIn wOut C A Cset Z κ z)
 

@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Ports
-public import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
+import CslibFrontier.Crypto.Protocols.UC.WordInterface.Finite
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -22,7 +23,10 @@ certificates used by `Certificates.lean` for `fAuthGMWBounded`, `maliciousGMWAut
 ## Model boundary
 
 All constructions belong to this library's static-corruption, fixed-rank (`n ≥ 1`, `[NeZero n]`),
-pull-based, uniform strict-PPT word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`). No
+pull-based, uniform strict-PPT word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`) for
+*fixed* `(n, wIn, wOut, C)` and fixed `M`. Strict-PPT uniformity holds in `(κ, replyBound, Cset,
+req, state)` at fixed `(n, wIn, wOut, C, M)` — not uniformly or `poly(n, wIn, wOut, |C|, M)` across
+growing circuit families, as the `encFinite`/`of_finite` witnesses scale with `Nat.card _`. No
 equivalence with interactive Turing machine UC ([Canetti2020]) is claimed.
 
 ## Main definitions
@@ -58,13 +62,9 @@ namespace Cslib.Crypto.Protocols.UC
 open Turing.MultiTapeTM Cslib.Probability Cslib.Circuits
 
 attribute [local instance]
-  finite_sfeInput finite_sfeStatus finite_authGMWOutput
-  finite_gmwAuthIdealR finite_gmwAuthRealR finite_boundedAuthState
+  finite_sfeInput finite_authGMWOutput
+  finite_gmwAuthIdealR finite_gmwAuthRealR finite_boundedAuthState nonempty_boundedAuthState
   finite_finGateOp finite_finWireOp
-
-private theorem nonempty_boundedAuthState (n M : ℕ) : Nonempty (BoundedAuthState n M) := ⟨{}⟩
-
-attribute [local instance] nonempty_boundedAuthState
 
 /-! ### Bounded wire-index and query projections -/
 
@@ -264,8 +264,7 @@ private theorem computable_narrowAuthInput (n M : ℕ) [NeZero n] :
       (encProd encNat encFinPair) out :=
     (ComputableInPolyTime.of_finite (encIn := encIn1) (encOut := out)
       (fun p : Option (Fin M) × Fin n × Bool => BoundedAuthInput.commitInput p.1 p.2.1 p.2.2)).comp
-      ((hnat.comp (ComputableInPolyTime.fst _ _)).prod
-        (ComputableInPolyTime.id'.comp (ComputableInPolyTime.snd _ _)))
+      ((hnat.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _))
   have hc2 : ComputableInPolyTime
       (fun x : ℕ × AuthGMWGateOp =>
         BoundedAuthInput.gate (narrowNat M x.1) (FinGateOp.ofGateOp? M x.2))
@@ -280,8 +279,7 @@ private theorem computable_narrowAuthInput (n M : ℕ) [NeZero n] :
         (encIn := encProd (encFinite (Option (Fin M))) (encFinEnum (Fin n)))
         (encOut := out)
       (fun p : Option (Fin M) × Fin n => BoundedAuthInput.openTo p.1 p.2)).comp
-      ((hnat.comp (ComputableInPolyTime.fst _ _)).prod
-        (ComputableInPolyTime.id'.comp (ComputableInPolyTime.snd _ _)))
+      ((hnat.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _))
   have hc4 : ComputableInPolyTime
       (fun w : ℕ => BoundedAuthInput.queryWire (n := n) (narrowNat M w))
       encNat out := (ComputableInPolyTime.of_finite (encOut := out) _).comp hnat
@@ -333,8 +331,7 @@ private theorem computable_narrowAuthBackQ (n M : ℕ) [NeZero n] :
         (encIn := encProd (encFinite (Option (Fin M))) (encFinEnum (Fin n)))
         (encOut := out)
       (fun p : Option (Fin M) × Fin n => con p.1 p.2)).comp
-      ((hnat.comp (ComputableInPolyTime.fst _ _)).prod
-        (ComputableInPolyTime.id'.comp (ComputableInPolyTime.snd _ _)))
+      ((hnat.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _))
   let eWireOp :=
     (authGMWWireOpEquiv n).toEmbedding.trans (encSum (encFinEnum (Fin n)) encAuthGMWGateOp)
   let eBranch := encSum (encProd encNat eWireOp) (encProd encNat (encFinEnum (Fin n)))
@@ -376,7 +373,7 @@ private theorem computable_narrowRealQ (n wIn wOut M : ℕ) [NeZero n] :
       (authGMWPartyPort n).query out :=
     (ComputableInPolyTime.of_finite (encIn := encSubP) (encOut := out)
       (fun q : Fin n × BoundedAuthInput n M => Sum.inr (.inr (.inl q)))).comp
-      ((ComputableInPolyTime.id'.comp (ComputableInPolyTime.fst _ _)).prod
+      ((ComputableInPolyTime.fst _ _).prod
         ((computable_narrowAuthInput n M).comp (ComputableInPolyTime.snd _ _)))
   have hsubB : ComputableInPolyTime
       (fun bq : AuthGMWBackQ n =>
@@ -597,8 +594,10 @@ private theorem wordStep_pure_of_narrow_isPPT {Q R S QT : Type}
       encBits encQT)
     (heq : ∀ (q : Q) (s : S), step q s = step (unnarrowQ (narrowQ q)) s) :
     IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
-      (IdealFunctionality.wordStep port (finiteWordCodec S) fun q s => pure (step q s)) := by
-  let codec := finiteWordCodec S
+      (IdealFunctionality.wordStep port (WordCodec.ofDecoder (Decoder.finite S))
+        fun q s => pure (step q s)) := by
+  let dec := Decoder.finite S
+  let codec := WordCodec.ofDecoder dec
   let fn : QT × S → List Bool × List Bool := fun (qt, s) =>
     let res := step (unnarrowQ qt) s
     (port.reply res.1, codec.enc res.2)
@@ -609,7 +608,7 @@ private theorem wordStep_pure_of_narrow_isPPT {Q R S QT : Type}
         fn (narrowQ (port.queryDecoder.decode p.1), codec.decode p.2))
       (encProd encBits encBits) (encProd encBits encBits) :=
     hfn.comp ((hnarrow.comp (ComputableInPolyTime.fst _ _)).prod
-      ((computable_finiteWordCodec_decode S).comp (ComputableInPolyTime.snd _ _)))
+      (dec.computableInPolyTime.comp (ComputableInPolyTime.snd _ _)))
   refine hcomp.isPPTOn.congr fun p => ?_
   dsimp only [IdealFunctionality.wordStep, StateT.run, fn]
   rw [map_pure, ProbComp.eval_pure]
@@ -618,12 +617,11 @@ private theorem wordStep_pure_of_narrow_isPPT {Q R S QT : Type}
 
 /-- Word-level `onInput` step of `fAuthGMWBounded n M` is uniform strict PPT. -/
 theorem fAuthGMWBounded_onInput_isPPT (n M : ℕ) [NeZero n] :
-    let codec := @finiteWordCodec (BoundedAuthState n M) (finite_boundedAuthState n M) ⟨{}⟩
+    let codec := WordCodec.ofDecoder (Decoder.finite (BoundedAuthState n M))
     IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
       (IdealFunctionality.wordStep (authGMWPartyPort n) codec
         fun q => (fAuthGMWBounded n M).onInput q.1 q.2) := by
   intro codec
-  have : Nonempty (BoundedAuthState n M) := ⟨{}⟩
   dsimp only [codec, fAuthGMWBounded]
   exact wordStep_pure_of_narrow_isPPT (S := BoundedAuthState n M) (authGMWPartyPort n)
     (fun q => (q.1, narrowAuthInput n M q.2)) (fun q => (q.1, unnarrowInput q.2))
@@ -639,11 +637,10 @@ theorem fAuthGMWBounded_onInput_isPPT (n M : ℕ) [NeZero n] :
 
 /-- Word-level `onBackdoor` step of `fAuthGMWBounded n M` is uniform strict PPT. -/
 theorem fAuthGMWBounded_onBackdoor_isPPT (n M : ℕ) [NeZero n] :
-    let codec := @finiteWordCodec (BoundedAuthState n M) (finite_boundedAuthState n M) ⟨{}⟩
+    let codec := WordCodec.ofDecoder (Decoder.finite (BoundedAuthState n M))
     IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
       (IdealFunctionality.wordStep (authGMWBackPort n) codec (fAuthGMWBounded n M).onBackdoor) := by
   intro codec
-  have : Nonempty (BoundedAuthState n M) := ⟨{}⟩
   dsimp only [codec, fAuthGMWBounded]
   exact wordStep_pure_of_narrow_isPPT (S := BoundedAuthState n M) (authGMWBackPort n)
     (narrowAuthBackQ n M) unnarrowBackQ
@@ -704,10 +701,34 @@ private theorem noCoins_pollOpenList {n : ℕ} (i : Fin n) (ws : List ℕ) :
         rcases r with _ | (_ | _ | _) <;> rcases res with _ | (_ | _) <;>
           exact OracleComp.QueriesSatisfy.pure _
 
+private theorem wordHandle_isOraclePPT_of_noCoins {n : ℕ} {Chan Tag NQ NR St : Type}
+    {AR : Tag → Type} [Finite Chan] [Finite Tag] [Finite NR] [∀ p, Finite (AR p)]
+    [Finite St] [Nonempty St]
+    {encTag : Tag ↪ List Bool} (subPort : WordPort NQ NR) (outReply : ∀ p, AR p → List Bool)
+    (tag : PPTParam n × (Chan × List Bool) × List Bool → Tag)
+    (htag : ComputableInPolyTime tag
+      (encHandlerCall (encPPTParam n) (encFinite Chan) encBits) encTag)
+    (prog : (p : Tag) → ProbOracleComp (netSpec NQ NR) (AR p × St))
+    (hno : ∀ p, OracleComp.QueriesSatisfy (NoCoins (Q := NQ)) (prog p)) :
+    IsOraclePPTOn
+      (encHandlerCall (encPPTParam n) (encFinite Chan) encBits) (encProd encBits encBits)
+      fun x => (fun res : AR (tag x) × St =>
+          (outReply (tag x) res.1, encFinite St res.2)) <$>
+        ProbOracleComp.lowerWith (WordInterface.net subPort) x.1.replyBound (prog (tag x)) :=
+  let encH := encHandlerCall (encPPTParam n) (encFinite Chan) encBits
+  (IsOraclePPTOn.finite_cases (tag := tag) htag fun p =>
+    ((isOraclePPTOn_lowerWith_of_noCoins subPort
+        (out := encFinite (AR p × St)) (prog p) (hno p)).map
+      (ComputableInPolyTime.of_finite (encOut := encProd encBits encBits)
+        fun res => (outReply p res.1, encFinite St res.2))).preprocess
+      (input := encH) (prepare := fun x => x.1.replyBound)
+      (by realize_ppt [encH, encHandlerCall])).congr fun _ _ _ _ => rfl
+
 /-- Lowered word-level handler step of `maliciousGMWAuthHybrid` is uniform strict oracle PPT. -/
 theorem maliciousGMWAuthHybrid_handle_isOraclePPT (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
-    let codec := fun (_ : ℕ) (_ : Finset (Fin n)) => finiteWordCodec (Fin n → Bool)
+    let codec := fun (_ : ℕ) (_ : Finset (Fin n)) =>
+      WordCodec.ofDecoder (Decoder.finite (Fin n → Bool))
     let iI := WordInterface.net (authGMWPartyPort n)
     let iE := WordInterface.protocol (sfePartyPort n wIn wOut) gmwAuthUnitPort
     IsOraclePPTOn
@@ -715,76 +736,45 @@ theorem maliciousGMWAuthHybrid_handle_isOraclePPT (n wIn wOut : ℕ) [NeZero n]
       (encProd encBits encBits)
       (fun x => wordHandle (maliciousGMWAuthHybrid n wIn wOut C) iI iE codec x.1 x.2.1 x.2.2) := by
   intro codec iI iE
-  have _ : Finite (SFEInput (BitString wIn)) := finite_sfeInput wIn
-  have _ : Finite (SFEOutput (BitString wOut)) := finite_sfeOutput wOut
-  let decSt := (finiteWordCodec (Fin n → Bool)).decode
-  let encSt := (finiteWordCodec (Fin n → Bool)).enc
+  let decSt := (Decoder.finite (Fin n → Bool)).decode
   let encH := encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits
   let encQ := encFinite ((Fin n × SFEInput (BitString wIn)) ⊕ Unit)
   let tag : PPTParam n × (iE.Channel × List Bool) × List Bool →
-      Finset (Fin n) × ((Fin n × SFEInput (BitString wIn)) ⊕ Unit) × (Fin n → Bool) :=
-    fun x => (x.1.corrupted, iE.decodeQuery x.2.1.1 x.2.1.2, decSt x.2.2)
+      ((Fin n × SFEInput (BitString wIn)) ⊕ Unit) × (Fin n → Bool) :=
+    fun x => (iE.decodeQuery x.2.1.1 x.2.1.2, decSt x.2.2)
   have hdecQ : ComputableInPolyTime
       (fun x : PPTParam n × (iE.Channel × List Bool) × List Bool => iE.decodeQuery x.2.1.1 x.2.1.2)
       encH encQ :=
-    (ComputableInPolyTime.finite_cases (tagEncoding := encFinite iE.Channel) (output := encQ)
-      (tag := fun x : PPTParam n × (iE.Channel × List Bool) × List Bool => x.2.1.1)
-      (branch := fun ch x => match ch with
-        | .inl () => Sum.inl ((sfePartyPort n wIn wOut).queryDecoder.decode x.2.1.2)
-        | .inr () => Sum.inr ())
-      (by realize_ppt [encH, encHandlerCall]) fun ch => by
-        rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
-        · have _ := (sfePartyPort n wIn wOut).queryDecoder.computableInPolyTime
-          realize_ppt [encH, encHandlerCall]
-        · exact ComputableInPolyTime.const (Sum.inr ())).of_enc_eq fun x => by
-        rcases x.2.1.1 with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;> rfl
-  have htag : ComputableInPolyTime tag encH
-      (encProd (encFinite (Finset (Fin n))) (encProd encQ (encFinite (Fin n → Bool)))) := by
-    have hcor : ComputableInPolyTime
-        (fun x : PPTParam n × (iE.Channel × List Bool) × List Bool => x.1.corrupted)
-        encH (encFinite (Finset (Fin n))) := by realize_ppt [encH, encHandlerCall]
-    have hdecSt : ComputableInPolyTime
-        (fun x : PPTParam n × (iE.Channel × List Bool) × List Bool => decSt x.2.2)
-        encH (encFinite (Fin n → Bool)) :=
-      (computable_finiteWordCodec_decode (Fin n → Bool)).comp
-        ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))
-    exact hcor.prod (hdecQ.prod hdecSt)
-  refine (IsOraclePPTOn.finite_cases
-    (branch := fun (p : Finset (Fin n) × ((Fin n × SFEInput (BitString wIn)) ⊕ Unit) ×
-          (Fin n → Bool))
-        (x : PPTParam n × (iE.Channel × List Bool) × List Bool) =>
-      (fun res => (iE.reply p.2.1 res.1, encSt res.2)) <$>
-        ProbOracleComp.lowerWith iI x.1.replyBound
-          (((maliciousGMWAuthHybrid n wIn wOut C 0 p.1).handle p.2.1).run p.2.2))
-    htag fun ⟨Cset, q, st⟩ => ?_).congr fun x _ _ _ => rfl
-  rcases q with ⟨i, x⟩ | ⟨⟩
-  · have hno : OracleComp.QueriesSatisfy (NoCoins (Q := Fin n × AuthGMWInput n))
-        (((maliciousGMWAuthHybrid n wIn wOut C 0 Cset).handle (.inl (i, x))).run st) := by
-      cases x with
+    (WordInterface.computable_fixedDecodeQuery iE).comp (by realize_ppt [encH, encHandlerCall])
+  have htag : ComputableInPolyTime tag encH (encProd encQ (encFinite (Fin n → Bool))) :=
+    hdecQ.prod ((Decoder.finite (Fin n → Bool)).computableInPolyTime.comp
+      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _)))
+  have hno : ∀ p : ((Fin n × SFEInput (BitString wIn)) ⊕ Unit) × (Fin n → Bool),
+      OracleComp.QueriesSatisfy (NoCoins (Q := Fin n × AuthGMWInput n))
+        (((maliciousGMWAuthHybrid n wIn wOut C 0 ∅).handle p.1).run p.2) := by
+    rintro ⟨q, st⟩
+    rcases q with ⟨i, x⟩ | ⟨⟩
+    · cases x with
       | input v =>
         dsimp only [maliciousGMWAuthHybrid, StateT.run]
-        split_ifs
-        · exact OracleComp.QueriesSatisfy.pure _
-        · exact (noCoins_sendAuthCmds i _).bind fun _ => OracleComp.QueriesSatisfy.pure _
+        split_ifs <;> [exact OracleComp.QueriesSatisfy.pure _;
+          exact (noCoins_sendAuthCmds i _).bind fun _ => OracleComp.QueriesSatisfy.pure _]
       | query =>
         dsimp only [maliciousGMWAuthHybrid, StateT.run]
         exact (noCoins_pollOpenList i _).bind fun res => by
           cases res <;> exact OracleComp.QueriesSatisfy.pure _
-    exact ((isOraclePPTOn_lowerWith_of_noCoins (authGMWPartyPort n)
-        (out := encFinite (Option (SFEOutput (BitString wOut)) × (Fin n → Bool))) _ hno).map
-      (ComputableInPolyTime.of_finite (encOut := encProd encBits encBits)
-        fun res => (iE.reply (.inl (i, x)) res.1, encSt res.2))).preprocess
-      (input := encH) (prepare := fun x => x.1.replyBound)
-      (by realize_ppt [encH, encHandlerCall])
-  · have hno : OracleComp.QueriesSatisfy (NoCoins (Q := Fin n × AuthGMWInput n))
-        (((maliciousGMWAuthHybrid n wIn wOut C 0 Cset).handle (.inr ())).run st) :=
-      OracleComp.QueriesSatisfy.pure _
-    exact ((isOraclePPTOn_lowerWith_of_noCoins (authGMWPartyPort n)
-        (out := encFinite (Unit × (Fin n → Bool))) _ hno).map
-      (ComputableInPolyTime.of_finite (encOut := encProd encBits encBits)
-        fun res => (iE.reply (.inr ()) res.1, encSt res.2))).preprocess
-      (input := encH) (prepare := fun x => x.1.replyBound)
-      (by realize_ppt [encH, encHandlerCall])
+    · exact OracleComp.QueriesSatisfy.pure _
+  let AR : ((Fin n × SFEInput (BitString wIn)) ⊕ Unit) × (Fin n → Bool) → Type :=
+    fun p => protocolSpec n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut)) Unit Unit p.1
+  have hfinAR : ∀ p, Finite (AR p) := by
+    have := finite_sfeOutput wOut
+    rintro ⟨_ | _, _⟩ <;> dsimp [AR, protocolSpec] <;> infer_instance
+  exact (wordHandle_isOraclePPT_of_noCoins (AR := AR) (St := Fin n → Bool) (authGMWPartyPort n)
+    (fun p r => iE.reply p.1 r) tag htag
+    (fun p => ((maliciousGMWAuthHybrid n wIn wOut C 0 ∅).handle p.1).run p.2) hno).congr
+    fun _ _ _ _ => by
+      dsimp only [tag, wordHandle, codec, iE, WordCodec.ofDecoder]
+      rfl
 
 /-! ### Lowered word-step PPT certificate for `maliciousGMWAuthSim` -/
 
@@ -814,18 +804,12 @@ private theorem maliciousGMWAuthSim_handle_unnarrow_eq (n wIn wOut : ℕ)
       (gmwSimSyncHonest C Cset st.submitted b.toAuthState).cap = M := fun _ => rfl
   dsimp only [maliciousGMWAuthSim, StateT.run]
   split_ifs with huniv
-  · rcases q with _ | ⟨⟨⟩ | ⟨⟨i, x⟩ | bq⟩⟩
-    · rfl
-    · rfl
+  · rcases q with _ | ⟨⟨⟩ | ⟨⟨i, x⟩ | bq⟩⟩ <;> try rfl
     · dsimp only [narrowRealQ, unnarrowRealQ]
-      rw [onInput_unnarrow_eq (a := b.toAuthState) rfl]
-      rfl
+      rw [onInput_unnarrow_eq (a := b.toAuthState) rfl]; rfl
     · dsimp only [narrowRealQ, unnarrowRealQ]
-      rw [onBackdoor_unnarrow_eq (a := b.toAuthState) rfl]
-      rfl
-  · rcases q with _ | ⟨⟨⟩ | ⟨⟨i, x⟩ | bq⟩⟩
-    · rfl
-    · rfl
+      rw [onBackdoor_unnarrow_eq (a := b.toAuthState) rfl]; rfl
+  · rcases q with _ | ⟨⟨⟩ | ⟨⟨i, x⟩ | bq⟩⟩ <;> try rfl
     · dsimp only [narrowRealQ, unnarrowRealQ]
       split_ifs with hi
       · congr 1; funext st
@@ -846,35 +830,18 @@ private theorem maliciousGMWAuthSim_handle_unnarrow_eq (n wIn wOut : ℕ)
         dsimp only [narrowAuthBackQ, unnarrowBackQ]
         let a₁ := gmwSimSyncHonest C Cset st.submitted b.toAuthState
         by_cases hw : w < M
-        · have hwl : w < gmwCapVal n wIn wOut C := hw
-          simp [evalNarrowNat_of_lt hwl]
-        · have hwl : ¬ w < gmwCapVal n wIn wOut C := hw
-          have hw' : ¬ evalNarrowNat (narrowNat M w) < M := (narrowNat_lt_iff M w).not.mpr hw
-          have hwl' : ¬ evalNarrowNat (narrowNat M w) < gmwCapVal n wIn wOut C := hw'
+        · simp [evalNarrowNat_of_lt (by exact hw : w < gmwCapVal n wIn wOut C)]
+        · have hw' : ¬ evalNarrowNat (narrowNat M w) < M := (narrowNat_lt_iff M w).not.mpr hw
+          have hbk (u : ℕ) (hu : ¬ u < M) : (a₁.onBackdoor (.deliverOpen u r)).2 = a₁ := by
+            dsimp only [AuthGMWState.onBackdoor]
+            rw [hsync_cap st]
+            simp [hu]
+          have hop (u : ℕ) (hu : ¬ u < M) : a₁.opened u r = false := by
+            dsimp only [a₁, gmwSimSyncHonest, BoundedAuthState.toAuthState]
+            simp [show ¬ u < gmwCapVal n wIn wOut C from hu]
           have hstep := onBackdoor_unnarrow_eq (hsync_cap st) (.deliverOpen w r)
           dsimp only [narrowAuthBackQ, unnarrowBackQ] at hstep
-          have hop1 : a₁.opened w r = false := by
-            dsimp only [a₁, gmwSimSyncHonest, BoundedAuthState.toAuthState]
-            simp [hwl]
-          have hop1' : a₁.opened (evalNarrowNat (narrowNat M w)) r = false := by
-            dsimp only [a₁, gmwSimSyncHonest, BoundedAuthState.toAuthState]
-            simp [hwl']
-          have hbk1 : (a₁.onBackdoor (.deliverOpen w r)).2 = a₁ := by
-            dsimp only [AuthGMWState.onBackdoor]
-            rw [hsync_cap st]
-            simp [hw]
-          have hbk2 : (a₁.onBackdoor (.deliverOpen (evalNarrowNat (narrowNat M w)) r)).2 = a₁ := by
-            dsimp only [AuthGMWState.onBackdoor]
-            rw [hsync_cap st]
-            simp [hw']
-          have hop2 : (a₁.onBackdoor (.deliverOpen w r)).2.opened w r = false := by
-            rw [hbk1]; exact hop1
-          have hop2' : (a₁.onBackdoor (.deliverOpen (evalNarrowNat (narrowNat M w)) r)).2.opened
-              (evalNarrowNat (narrowNat M w)) r = false := by
-            rw [hbk2]; exact hop1'
-          dsimp only [a₁, M] at hop1 hop1' hop2 hop2' hstep
-          rw [hop1, hop1', hop2, hop2']
-          simp [hstep]
+          rw [hbk w hw, hbk _ hw', hop w hw, hop _ hw']
       | _ =>
         dsimp only
         rw [← onBackdoor_unnarrow_eq (hsync_cap st)]
@@ -894,9 +861,7 @@ private theorem noCoins_gmwSimFlushCorruptAux {n wIn wOut : ℕ} (Cset : Finset 
   | nil => exact OracleComp.QueriesSatisfy.pure _
   | cons _ _ ih =>
     dsimp only [gmwSimFlushCorruptAux]
-    split_ifs
-    · exact (OracleComp.QueriesSatisfy.query trivial).bind fun _ => ih
-    · exact ih
+    split_ifs <;> [exact (OracleComp.QueriesSatisfy.query trivial).bind fun _ => ih; exact ih]
 
 private theorem noCoins_gmwSimCorruptOpenReply {n wIn wOut : ℕ}
     (C : Circuit Boolean.signature (n * wIn) (n * wOut))
@@ -904,18 +869,48 @@ private theorem noCoins_gmwSimCorruptOpenReply {n wIn wOut : ℕ}
     OracleComp.QueriesSatisfy (NoCoins (Q := GMWAuthIdealQ n wIn))
       (gmwSimCorruptOpenReply (n := n) (wIn := wIn) (wOut := wOut) C a i w) := by
   dsimp only [gmwSimCorruptOpenReply]
+  split_ifs <;> try exact OracleComp.QueriesSatisfy.pure _
+  exact (OracleComp.QueriesSatisfy.query trivial).bind fun r => by
+    rcases r with (_ | ⟨_ | _⟩) | _ <;> exact OracleComp.QueriesSatisfy.pure _
+
+private theorem noCoins_maliciousGMWAuthSim_handle {n wIn wOut : ℕ}
+    (C : Circuit Boolean.signature (n * wIn) (n * wOut))
+    (Cset : Finset (Fin n)) (qt : GMWRealQTag n wIn (gmwCapVal n wIn wOut C))
+    (b : BoundedAuthState n (gmwCapVal n wIn wOut C)) :
+    OracleComp.QueriesSatisfy (NoCoins (Q := GMWAuthIdealQ n wIn))
+      (((maliciousGMWAuthSim n wIn wOut C 0 Cset).handle (unnarrowRealQ qt)).run b) := by
+  dsimp only [maliciousGMWAuthSim, StateT.run]
   split_ifs
-  · exact OracleComp.QueriesSatisfy.pure _
-  · exact (OracleComp.QueriesSatisfy.query trivial).bind fun r => by
-      rcases r with (_ | ⟨_ | _⟩) | _ <;> exact OracleComp.QueriesSatisfy.pure _
-  all_goals exact OracleComp.QueriesSatisfy.pure _
+  · rcases qt with _ | ⟨⟨⟩ | ⟨⟨_, _⟩ | _⟩⟩ <;> exact OracleComp.QueriesSatisfy.pure _
+  · rcases qt with _ | ⟨⟨⟩ | ⟨⟨i, xi⟩ | qb⟩⟩ <;> try exact OracleComp.QueriesSatisfy.pure _
+    · dsimp only [unnarrowRealQ]
+      split_ifs <;> try exact OracleComp.QueriesSatisfy.pure _
+      refine noCoins_gmwPollSFEStatus.bind fun _ => ?_
+      cases xi <;> try exact OracleComp.QueriesSatisfy.pure _
+      exact (noCoins_gmwSimCorruptOpenReply C _ _ _).bind fun _ =>
+        OracleComp.QueriesSatisfy.pure _
+    · dsimp only [unnarrowRealQ]
+      refine noCoins_gmwPollSFEStatus.bind fun _ => ?_
+      cases qb with
+      | abort => exact (OracleComp.QueriesSatisfy.query trivial).bind fun _ =>
+          OracleComp.QueriesSatisfy.pure _
+      | deliverOpen _ _ =>
+        refine OracleComp.QueriesSatisfy.bind ?_ fun _ => OracleComp.QueriesSatisfy.pure _
+        dsimp only [unnarrowBackQ, gmwSimFlushCorrupt]
+        split_ifs
+        · exact (noCoins_gmwSimFlushCorruptAux Cset _ _).bind fun _ =>
+            (OracleComp.QueriesSatisfy.query trivial).bind fun _ => OracleComp.QueriesSatisfy.pure _
+        · exact (noCoins_gmwSimFlushCorruptAux Cset _ _).bind fun _ =>
+            OracleComp.QueriesSatisfy.pure _
+        · exact OracleComp.QueriesSatisfy.pure _
+      | _ => exact OracleComp.QueriesSatisfy.pure _
 
 /-- Lowered word-level handler step of `maliciousGMWAuthSim` is uniform strict oracle PPT. -/
 theorem maliciousGMWAuthSim_handle_isOraclePPT (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
     let M := gmwCapVal n wIn wOut C
     let codec := fun (_ : ℕ) (_ : Finset (Fin n)) =>
-      @finiteWordCodec (BoundedAuthState n M) (finite_boundedAuthState n M) ⟨{}⟩
+      WordCodec.ofDecoder (Decoder.finite (BoundedAuthState n M))
     let iI := WordInterface.net (gmwAuthIdealNetPort n wIn wOut)
     let iE := WordInterface.net (gmwAuthRealNetPort n wIn wOut)
     IsOraclePPTOn
@@ -923,82 +918,36 @@ theorem maliciousGMWAuthSim_handle_isOraclePPT (n wIn wOut : ℕ) [NeZero n]
       (encProd encBits encBits)
       (fun x => wordHandle (maliciousGMWAuthSim n wIn wOut C) iI iE codec x.1 x.2.1 x.2.2) := by
   intro M codec iI iE
-  have : Nonempty (BoundedAuthState n M) := ⟨{}⟩
   let realPort := gmwAuthRealNetPort n wIn wOut
-  let codec' := finiteWordCodec (BoundedAuthState n M)
+  let decSt := Decoder.finite (BoundedAuthState n M)
   let encH := encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits
   let tag : PPTParam n × (iE.Channel × List Bool) × List Bool →
       Finset (Fin n) × GMWRealQTag n wIn M × BoundedAuthState n M :=
     fun x => (x.1.corrupted, narrowRealQ n wIn M (realPort.queryDecoder.decode x.2.1.2),
-      codec'.decode x.2.2)
-  have htag : ComputableInPolyTime tag encH
-      (encProd (encFinite (Finset (Fin n)))
-        (encProd (encFinite (GMWRealQTag n wIn M)) (encFinite (BoundedAuthState n M)))) := by
-    have hdecQ : ComputableInPolyTime
-        (fun x : PPTParam n × (iE.Channel × List Bool) × List Bool =>
-          narrowRealQ n wIn M (realPort.queryDecoder.decode x.2.1.2))
-        encH (encFinite (GMWRealQTag n wIn M)) :=
-      (computable_narrowRealQ n wIn wOut M).comp
-        ((ComputableInPolyTime.snd _ _).comp
-          ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)))
-    have hdecSt : ComputableInPolyTime
-        (fun x : PPTParam n × (iE.Channel × List Bool) × List Bool => codec'.decode x.2.2)
-        encH (encFinite (BoundedAuthState n M)) :=
-      (computable_finiteWordCodec_decode (BoundedAuthState n M)).comp
-        ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))
-    have hcor : ComputableInPolyTime
-        (fun x : PPTParam n × (iE.Channel × List Bool) × List Bool => x.1.corrupted)
-        encH (encFinite (Finset (Fin n))) := by realize_ppt [encH, encHandlerCall]
-    exact hcor.prod (hdecQ.prod hdecSt)
-  refine (IsOraclePPTOn.finite_cases
-    (branch := fun (p : Finset (Fin n) × GMWRealQTag n wIn M × BoundedAuthState n M)
-        (x : PPTParam n × (iE.Channel × List Bool) × List Bool) =>
-      (fun res => (realPort.reply res.1, codec'.enc res.2)) <$>
-        ProbOracleComp.lowerWith iI x.1.replyBound
-          (((maliciousGMWAuthSim n wIn wOut C 0 p.1).handle (unnarrowRealQ p.2.1)).run p.2.2))
-    htag fun ⟨Cset, qt, b⟩ => ?_).congr fun x _ _ _ => by
-      dsimp only [tag, wordHandle, codec, codec', iE, WordInterface.net, realPort]
+      decSt.decode x.2.2)
+  have hdecQ : ComputableInPolyTime
+      (fun x : PPTParam n × (iE.Channel × List Bool) × List Bool =>
+        narrowRealQ n wIn M (realPort.queryDecoder.decode x.2.1.2))
+      encH (encFinite (GMWRealQTag n wIn M)) :=
+    (computable_narrowRealQ n wIn wOut M).comp
+      ((ComputableInPolyTime.snd _ _).comp
+        ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)))
+  have hdecSt : ComputableInPolyTime
+      (fun x : PPTParam n × (iE.Channel × List Bool) × List Bool => decSt.decode x.2.2)
+      encH (encFinite (BoundedAuthState n M)) :=
+    decSt.computableInPolyTime.comp
+      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))
+  have hcor : ComputableInPolyTime
+      (fun x : PPTParam n × (iE.Channel × List Bool) × List Bool => x.1.corrupted)
+      encH (encFinite (Finset (Fin n))) := by realize_ppt [encH, encHandlerCall]
+  refine (wordHandle_isOraclePPT_of_noCoins (gmwAuthIdealNetPort n wIn wOut)
+    (fun _ => realPort.reply) tag (hcor.prod (hdecQ.prod hdecSt))
+    (fun p => ((maliciousGMWAuthSim n wIn wOut C 0 p.1).handle
+      (unnarrowRealQ p.2.1)).run p.2.2)
+    fun ⟨Cset, qt, b⟩ => noCoins_maliciousGMWAuthSim_handle C Cset qt b).congr
+    fun x _ _ _ => by
+      dsimp only [tag, wordHandle, codec, iE, WordInterface.net, realPort, WordCodec.ofDecoder]
       rw [← maliciousGMWAuthSim_handle_unnarrow_eq]
       rfl
-  have hno : OracleComp.QueriesSatisfy (NoCoins (Q := GMWAuthIdealQ n wIn))
-      (((maliciousGMWAuthSim n wIn wOut C 0 Cset).handle (unnarrowRealQ qt)).run b) := by
-    dsimp only [maliciousGMWAuthSim, StateT.run]
-    split_ifs
-    · rcases qt with _ | ⟨⟨⟩ | ⟨⟨_, _⟩ | _⟩⟩ <;> exact OracleComp.QueriesSatisfy.pure _
-    · rcases qt with _ | ⟨⟨⟩ | ⟨⟨i, xi⟩ | qb⟩⟩
-      · exact OracleComp.QueriesSatisfy.pure _
-      · exact OracleComp.QueriesSatisfy.pure _
-      · dsimp only [unnarrowRealQ]
-        split_ifs
-        · refine noCoins_gmwPollSFEStatus.bind fun _ => ?_
-          cases xi with
-          | queryOpen _ =>
-            exact (noCoins_gmwSimCorruptOpenReply C _ _ _).bind fun _ =>
-              OracleComp.QueriesSatisfy.pure _
-          | _ => exact OracleComp.QueriesSatisfy.pure _
-        · exact OracleComp.QueriesSatisfy.pure _
-      · dsimp only [unnarrowRealQ]
-        refine noCoins_gmwPollSFEStatus.bind fun _ => ?_
-        cases qb with
-        | abort =>
-          exact (OracleComp.QueriesSatisfy.query trivial).bind fun _ =>
-            OracleComp.QueriesSatisfy.pure _
-        | deliverOpen _ _ =>
-          refine OracleComp.QueriesSatisfy.bind ?_ fun _ => OracleComp.QueriesSatisfy.pure _
-          dsimp only [unnarrowBackQ, gmwSimFlushCorrupt]
-          split_ifs
-          · refine (noCoins_gmwSimFlushCorruptAux Cset _ _).bind fun _ => ?_
-            exact (OracleComp.QueriesSatisfy.query trivial).bind fun _ =>
-              OracleComp.QueriesSatisfy.pure _
-          · exact (noCoins_gmwSimFlushCorruptAux Cset _ _).bind fun _ =>
-              OracleComp.QueriesSatisfy.pure _
-          · exact OracleComp.QueriesSatisfy.pure _
-        | _ => exact OracleComp.QueriesSatisfy.pure _
-  exact ((isOraclePPTOn_lowerWith_of_noCoins (gmwAuthIdealNetPort n wIn wOut)
-      (out := encFinite (GMWAuthRealR n wOut × BoundedAuthState n M)) _ hno).map
-    (ComputableInPolyTime.of_finite (encOut := encProd encBits encBits)
-      fun res => (realPort.reply res.1, codec'.enc res.2))).preprocess
-    (input := encH) (prepare := fun x => x.1.replyBound)
-    (by realize_ppt [encH, encHandlerCall])
 
 end Cslib.Crypto.Protocols.UC

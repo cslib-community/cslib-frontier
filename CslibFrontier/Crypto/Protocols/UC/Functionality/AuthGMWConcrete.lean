@@ -94,9 +94,7 @@ Results live in the static-corruption, fixed-`n`-party, pull-only UC execution m
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.authGMWInputPort_query_apply`,
-  `Cslib.Crypto.Protocols.UC.authGMWBackPort_query_apply`,
-  `Cslib.Crypto.Protocols.UC.length_authGMWPartyPort_reply_le`,
+* `Cslib.Crypto.Protocols.UC.length_authGMWPartyPort_reply_le`,
   `Cslib.Crypto.Protocols.UC.length_authGMWBackPort_reply_le`,
   `Cslib.Crypto.Protocols.UC.length_authGMWIdealNetPort_reply_le`,
   `Cslib.Crypto.Protocols.UC.execReplyBoundedOn_fAuthGMW_of_control`,
@@ -146,7 +144,10 @@ section WordPorts
     | .xor w₁ w₂ <=> .inr (.inr (.inl (w₁, w₂)))
     | .and w₁ w₂ <=> .inr (.inr (.inr (w₁, w₂)))
 
-/-- Binary prefix-free encoding for `AuthGMWGateOp`. -/
+/-- Binary encoding for `AuthGMWGateOp`: leading `encSum` tag bits (`false` for `const`,
+`true :: false` for `not`, `true :: true :: false` for `xor`, `true :: true :: true` for `and`),
+little-endian binary `encNat` wire indices, and `encProd` framing on only the first operand of
+`xor`/`and` (not prefix-free across unframed trailing `encNat` operands). -/
 abbrev encAuthGMWGateOp : AuthGMWGateOp ↪ List Bool :=
   authGMWGateOpEquiv.toEmbedding.trans
     (encSum encBool (encSum encNat (encSum (encProd encNat encNat) (encProd encNat encNat))))
