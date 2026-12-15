@@ -34,6 +34,7 @@ import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
 import CslibFrontier.Computability.Complexity.Classes.Time.Subexp
 import CslibFrontier.Computability.Complexity.Problems.Primes
+import CslibFrontier.Computability.Complexity.Reduction.BitHard
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryTestBit
@@ -43,9 +44,9 @@ import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.Matrix.Permanent
 import CslibFrontier.Foundations.Data.Matrix.Permanent.Line
+import CslibFrontier.Foundations.Data.MvPolynomial.AffineLine
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
-import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Rpow
 import CslibFrontier.Foundations.Data.Nat.Totient
 import CslibFrontier.Foundations.NumberTheory.PrimeDensity
@@ -55,18 +56,19 @@ import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Field.ZMod
 
 /-!
-# Kabanets–Impagliazzo lower bounds for rational arithmetic circuits with division
+# Encoded-bit-size rational-division steps toward Kabanets–Impagliazzo
 
-This module extends the Kabanets–Impagliazzo theorem
-(`CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo`) from division-free integer
-circuits to **rational arithmetic circuits with division** of polynomial or subexponential encoded
-bit size (`PolynomialFamily.HasPolyBitSizeRatDivCircuits`,
-`PolynomialFamily.HasSubexpBitSizeRatDivCircuits`, #16470, #891), following
-[KabanetsImpagliazzo2004], [Strassen1973b], and the 2007-01-08 web draft [AroraBarak07].
+This module provides intermediate steps, after [KabanetsImpagliazzo2004], [Strassen1973b], and the
+2007-01-08 web draft [AroraBarak07], and not the full cited Kabanets–Impagliazzo theorem (the full
+objective remains open under #16470 and #891). It extends
+`CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo` from division-free integer
+circuits to division-valid **rational arithmetic circuits with division** of polynomial or
+subexponential encoded bit size (`PolynomialFamily.HasPolyBitSizeRatDivCircuits`,
+`PolynomialFamily.HasSubexpBitSizeRatDivCircuits`).
 
 ## Avoiding exponential constant-bit-length blowup
 
-Applying Strassen's division elimination directly over `ℚ` introduces the scalar `D(a)⁻¹`, whose
+Applying division elimination directly over `ℚ` introduces the scalar `D(a)⁻¹`, whose
 bit length can be exponential in the circuit size `s` (since `D` may have degree `2 ^ s`). We avoid
 that blowup via **cleared-denominator Laplace verification with affine-line recovery** (directly
 from `IntPIT`, without needing modular PIT):
@@ -102,10 +104,8 @@ from `IntPIT`, without needing modular PIT):
 * **Division validity and 0/1 permanent oracle (#16470, #891).** Every division gate of a circuit
   (including any unreachable gate) must have a formally nonzero denominator
   (`Circuit.IsDivisionValid`). The verification theorems target
-  `bitGraph encBoolTable ZeroOnePermanent`; the integer-matrix permanent oracle and cross-file
-  consolidation with
-  `CslibFrontier/Computability/Circuit/Arithmetic/Permanent/Verification.lean` remain open under
-  #16470 / #891.
+  `bitGraph encBoolTable ZeroOnePermanent`; the rational-division integer-matrix permanent oracle
+  and word-returning `PWithFunctionOracle` bridges remain open under #16470 and #891.
 * **Independence from `Separation/*`.** This module does not import any
   `Circuit/Arithmetic/Separation/*` module (directly or transitively).
 
@@ -120,37 +120,38 @@ from `IntPIT`, without needing modular PIT):
 
 * `Cslib.Circuits.Arithmetic.PolynomialFamily.HasPolyBitSizeRatDivCircuits.subexp`,
   `Cslib.Circuits.Arithmetic.PolynomialFamily.HasPolyBitSizeRatDivCircuits.mem_VP`: inclusion in
-  subexponential bit size and (under a polynomial degree bound, via Strassen) in `VP ℚ`.
+  subexponential bit size and (under a polynomial degree bound, via `VPDiv_eq_VP`) in `VP ℚ`.
 * `Cslib.Circuits.Arithmetic.PolynomialFamily.HasPolyBitSizeIntCircuits.toRatDiv`,
   `Cslib.Circuits.Arithmetic.PolynomialFamily.HasSubexpBitSizeIntCircuits.toRatDiv`: division-free
   integer circuits embed into rational circuits with division (factor-`3` encoding length).
 * `Cslib.Circuits.Arithmetic.bitGraph_zeroOnePermanent_mem_NP_of_ratDiv`,
   `Cslib.Circuits.Arithmetic.bitGraph_zeroOnePermanent_mem_coNP_of_ratDiv`,
-  `Cslib.Circuits.Arithmetic.PWithOracle_bitGraph_zeroOnePermanent_subset_of_ratDiv`: `NP ∩ coNP`
-  permanent verification and oracle collapse under `IntPIT ∈ NP` and
+  `Cslib.Circuits.Arithmetic.PWithOracle_bitGraph_zeroOnePermanent_subset_of_ratDiv`: intermediate
+  `NP ∩ coNP` 0/1 permanent verification and oracle-collapse steps under `IntPIT ∈ NP` and
   `(permFamily ℚ).HasPolyBitSizeRatDivCircuits`.
 * `Cslib.Circuits.Arithmetic.bitGraph_zeroOnePermanent_mem_NSUBEXP_of_ratDiv_IntPIT_NSUBEXP`,
   `Cslib.Circuits.Arithmetic.compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_ratDiv_IntPIT_NSUBEXP`,
   `Cslib.Circuits.Arithmetic.bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpRatDiv`,
   `Cslib.Circuits.Arithmetic.compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpRatDiv`:
-  subexponential permanent verification regimes.
+  intermediate subexponential 0/1 permanent verification steps (encoded-bit-size model).
 * `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_ratDiv_of_IntPIT_mem_NSUBEXP`,
   `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_ratDiv_of_PIT_mem_NSUBEXP`,
-  `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_ratDiv_of_coRP_subset_NSUBEXP`: disjunctions
-  yielding `NEXP ⊄ P/poly ∨ ¬ (permFamily ℚ).HasPolyBitSizeRatDivCircuits`.
+  `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_ratDiv_of_coRP_subset_NSUBEXP`: intermediate
+  encoded-bit-size disjunction steps yielding
+  `NEXP ⊄ P/poly ∨ ¬ (permFamily ℚ).HasPolyBitSizeRatDivCircuits`.
 * `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_ratDiv_of_IntPIT_mem_NP`,
   `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_ratDiv_of_PIT_mem_NP`,
   `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_ratDiv_of_PITInP`,
   `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_ratDiv_of_coRP_subset_NP`,
-  `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_ratDiv_of_BPP_eq_P`: disjunctions yielding
+  `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_ratDiv_of_BPP_eq_P`: intermediate
+  encoded-bit-size disjunction steps yielding
   `NEXP ⊄ P/poly ∨ ¬ (permFamily ℚ).HasSubexpBitSizeRatDivCircuits`.
 
 ## References
 
 * [V. Kabanets, R. Impagliazzo, *Derandomizing Polynomial Identity Tests Means Proving Circuit
-  Lower Bounds*][KabanetsImpagliazzo2004] (locator not verified against primary PDF)
-* [V. Strassen, *Vermeidung von Divisionen*][Strassen1973b] (locator not verified against primary
-  PDF)
+  Lower Bounds*][KabanetsImpagliazzo2004]
+* [V. Strassen, *Vermeidung von Divisionen*][Strassen1973b]
 * [M. Agrawal, N. Kayal, N. Saxena, *PRIMES is in P*][AKS2004]
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, draft of
   2007-01-08][AroraBarak07]
@@ -256,9 +257,10 @@ theorem HasPolyBitSizeRatDivCircuits.subexp {f : PolynomialFamily ℚ}
   let ⟨c, hb, hv, hp⟩ := h
   ⟨c, fun _ hε => hb.eventually_le_two_pow_ceil_rpow hε, hv, hp⟩
 
-/-- By Strassen's division elimination (`VPDiv_eq_VP`), a family of polynomial bit size with
-division and polynomially bounded total degree lies in `VP ℚ` (the eliminated circuit preserves
-polynomial gate count, not necessarily polynomial constant bit length). -/
+/-- By `VPDiv_eq_VP` (an infinite-field division-elimination step after [Strassen1973b]), a family
+of polynomial encoded bit size with division and polynomially bounded total degree lies in `VP ℚ`
+(the eliminated circuit preserves polynomial gate count, not necessarily polynomial constant bit
+length). -/
 theorem HasPolyBitSizeRatDivCircuits.mem_VP {f : PolynomialFamily ℚ}
     (h : f.HasPolyBitSizeRatDivCircuits)
     (hdeg : PolynomiallyBounded fun n => (f.poly n).totalDegree) : f ∈ VP ℚ := by
@@ -320,7 +322,7 @@ end PolynomialFamily
 
 end Arithmetic
 
-/-! ### Integer evaluation bound, good-prime existence, and modular Strassen elimination -/
+/-! ### Integer evaluation bound and good-prime existence -/
 
 section GoodPrime
 
@@ -1063,10 +1065,9 @@ private theorem cpt_ratGuard {isPrime : ℕ → Bool}
   have hnzIn := hm.prod hpairs
   have hulen := (encoding_length encBits).comp hu
   have hqlen := (unary_eval qNz).comp ((encoding_length encNzInst).comp hnzIn)
-  have _ := hvalid
-  have _ := hulen.decide_eq' hqlen
-  have _ := hvNz.comp (hnzIn.prod hu)
-  have _ := cpt_lineCheck hPrime b hA hi htop.fst' htop.snd' hp hdir hts hcoeffs
+  have hlenEq := hulen.decide_eq' hqlen
+  have hv := hvNz.comp (hnzIn.prod hu)
+  have hlc := cpt_lineCheck hPrime b hA hi htop.fst' htop.snd' hp hdir hts hcoeffs
   polytime [ratGuard]
 
 private def decoderRatWitness : Decoder encRatWitness :=
@@ -1286,26 +1287,13 @@ private theorem exists_affine_nonroot_nodes {p n deg m : ℕ} [Fact p.Prime]
     ∃ ts : List ℕ, ts.length = m + 1 ∧ (∀ t ∈ ts, t < p) ∧
       (∀ r < m, ts.getD r 0 < ts.getD (r + 1) 0) ∧
       ∀ r < m + 1, MvPolynomial.eval (fun q => u q + (ts.getD r 0 : ZMod p) * v q) Dp ≠ 0 := by
-  let linePt : Fin n → Polynomial (ZMod p) := fun q =>
-    Polynomial.C (u q) + Polynomial.X * Polynomial.C (v q)
-  let qPoly : Polynomial (ZMod p) := (MvPolynomial.shift linePt Dp).coeff 0
-  have hq_eval (t : ZMod p) : qPoly.eval t = MvPolynomial.eval (fun q => u q + t * v q) Dp := by
-    have ha : qPoly = MvPolynomial.aeval linePt Dp := by
-      rw [show qPoly = (MvPolynomial.shift linePt Dp).coeff 0 from rfl,
-        ← MvPolynomial.shift_map linePt Dp, MvPolynomial.coeff_zero_shift,
-        MvPolynomial.eval_map, MvPolynomial.aeval_def]
-    rw [ha, ← Polynomial.coe_aeval_eq_eval, ← AlgHom.comp_apply, MvPolynomial.comp_aeval,
-      MvPolynomial.aeval_eq_eval]
-    exact congrArg (fun f => MvPolynomial.eval f Dp) (funext fun q => by
-      dsimp only [linePt]
-      rw [map_add, map_mul, Polynomial.aeval_C, Polynomial.aeval_C, Polynomial.aeval_X]; rfl)
+  let qPoly : Polynomial (ZMod p) := Dp.restrictAffineLine u v
+  have hq_eval (t : ZMod p) :
+      qPoly.eval t = MvPolynomial.eval (fun q => u q + t * v q) Dp :=
+    MvPolynomial.eval_restrictAffineLine Dp u v t
   have hq_ne : qPoly ≠ 0 := fun h0 => h1 (by simpa [h0] using (hq_eval 1).symm)
-  have hlp : ∀ q, (linePt q).natDegree ≤ 1 := fun q =>
-    (Polynomial.natDegree_add_le _ _).trans (max_le (by simp)
-      (Polynomial.natDegree_mul_le.trans (by simp)))
-  have hq_deg : qPoly.natDegree ≤ deg := by
-    simpa only [mul_one] using (MvPolynomial.natDegree_coeff_shift_le linePt Dp hlp 0).trans
-      (Nat.mul_le_mul_right 1 hdeg)
+  have hq_deg : qPoly.natDegree ≤ deg :=
+    (MvPolynomial.natDegree_restrictAffineLine_le Dp u v).trans hdeg
   obtain ⟨ts, hlen, hlt, hinc, hne⟩ := exists_nonroot_nodes hq_ne hq_deg hgrid
   exact ⟨ts, hlen, hlt, hinc, fun r hr => by simpa only [hq_eval] using hne r hr⟩
 
@@ -1579,17 +1567,24 @@ private theorem setOf_testBit_mem_NP_of_ratDiv
   rw [hP]
   exact mem_NP_setOf_exists_mem decoderRatWitness hcert P
 
-/-- **Permanent verification with division, `NP` side.** If `IntPIT ∈ NP` and `permFamily ℚ` has
-division-valid rational arithmetic circuits with division of polynomial encoded bit size, then
-`bitGraph encBoolTable ZeroOnePermanent ∈ NP encBits`. -/
+/-- Intermediate step, a step of [KabanetsImpagliazzo2004] and [AroraBarak07], and not the cited
+result itself (`NP` side): if `IntPIT ∈ NP` and `permFamily ℚ` has division-valid rational
+arithmetic circuits with division of polynomial encoded bit size (`HasPolyBitSizeRatDivCircuits`,
+charging `encRatDivArithCircuit 1`), then `bitGraph encBoolTable ZeroOnePermanent ∈ NP encBits`.
+Unrestricted-constant `VPDiv ℚ` and the rational-division integer-matrix and word-returning
+`PWithFunctionOracle` permanent oracle bridges remain open (#16470, #891). -/
 theorem bitGraph_zeroOnePermanent_mem_NP_of_ratDiv
     (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
     (hperm : (permFamily ℚ).HasPolyBitSizeRatDivCircuits) :
     bitGraph encBoolTable ZeroOnePermanent ∈ NP encBits :=
   mem_NP_image decoderPermInst (setOf_testBit_mem_NP_of_ratDiv hPIT hperm true)
 
-/-- **Permanent verification with division, `coNP` side.** Under the same hypotheses,
-`bitGraph encBoolTable ZeroOnePermanent ∈ coNP encBits`. -/
+/-- Intermediate step, a step of [KabanetsImpagliazzo2004] and [AroraBarak07], and not the cited
+result itself (`coNP` side): if `IntPIT ∈ NP` and `permFamily ℚ` has division-valid rational
+arithmetic circuits with division of polynomial encoded bit size (`HasPolyBitSizeRatDivCircuits`,
+charging `encRatDivArithCircuit 1`), then `bitGraph encBoolTable ZeroOnePermanent ∈ coNP encBits`.
+Unrestricted-constant `VPDiv ℚ` and the rational-division integer-matrix and word-returning
+`PWithFunctionOracle` permanent oracle bridges remain open (#16470, #891). -/
 theorem bitGraph_zeroOnePermanent_mem_coNP_of_ratDiv
     (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
     (hperm : (permFamily ℚ).HasPolyBitSizeRatDivCircuits) :
@@ -1610,9 +1605,13 @@ theorem bitGraph_zeroOnePermanent_mem_coNP_of_ratDiv
       Bool.not_eq_true]
   · exact ⟨fun _ => Or.inr fun ⟨x, _, hx⟩ => hw ⟨x, hx⟩, fun _ ⟨x, _, hx⟩ => hw ⟨x, hx⟩⟩
 
-/-- **Oracle collapse for the 0/1 permanent (rational circuits with division).** If `IntPIT ∈ NP`
-and `permFamily ℚ` has polynomial bit-size division-valid rational circuits with division, then
-`P` with oracle `bitGraph encBoolTable ZeroOnePermanent` lies in `NP ∩ coNP`. -/
+/-- Intermediate step, a step of [KabanetsImpagliazzo2004] and [AroraBarak07], and not the cited
+result itself (0/1 permanent oracle collapse): if `IntPIT ∈ NP` and `permFamily ℚ` has
+division-valid rational arithmetic circuits with division of polynomial encoded bit size
+(`HasPolyBitSizeRatDivCircuits`, charging `encRatDivArithCircuit 1`), then `P` with oracle
+`bitGraph encBoolTable ZeroOnePermanent` lies in `NP ∩ coNP`. Unrestricted-constant `VPDiv ℚ` and
+the rational-division integer-matrix and word-returning `PWithFunctionOracle` permanent oracle
+bridges remain open (#16470, #891). -/
 theorem PWithOracle_bitGraph_zeroOnePermanent_subset_of_ratDiv
     (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
     (hperm : (permFamily ℚ).HasPolyBitSizeRatDivCircuits) {α : Type} (enc : α ↪ List Bool) :
@@ -1633,14 +1632,26 @@ private theorem setOf_testBit_mem_NSUBEXP_of_ratDiv_NSUBEXP
   rw [hP]
   exact mem_NSUBEXP_setOf_exists_mem decoderRatWitness hcert P
 
-/-- **Permanent verification with division, subexponential `IntPIT` regime (positive side).** -/
+/-- Intermediate step, a step of [KabanetsImpagliazzo2004] and [AroraBarak07], and not the cited
+result itself (subexponential `IntPIT` regime, positive side): if `IntPIT ∈ NSUBEXP` and
+`permFamily ℚ` has division-valid rational arithmetic circuits with division of polynomial encoded
+bit size (`HasPolyBitSizeRatDivCircuits`, charging `encRatDivArithCircuit 1`), then
+`bitGraph encBoolTable ZeroOnePermanent ∈ NSUBEXP encBits`. Unrestricted-constant `VPDiv ℚ` and the
+rational-division integer-matrix and word-returning `PWithFunctionOracle` permanent oracle bridges
+remain open (#16470, #891). -/
 theorem bitGraph_zeroOnePermanent_mem_NSUBEXP_of_ratDiv_IntPIT_NSUBEXP
     (hPIT : IntPIT ∈ NSUBEXP (encIntArithCircuit 1))
     (hperm : (permFamily ℚ).HasPolyBitSizeRatDivCircuits) :
     bitGraph encBoolTable ZeroOnePermanent ∈ NSUBEXP encBits :=
   mem_NSUBEXP_image decoderPermInst (setOf_testBit_mem_NSUBEXP_of_ratDiv_NSUBEXP hPIT hperm true)
 
-/-- **Permanent verification with division, subexponential `IntPIT` regime (complement side).** -/
+/-- Intermediate step, a step of [KabanetsImpagliazzo2004] and [AroraBarak07], and not the cited
+result itself (subexponential `IntPIT` regime, complement side): if `IntPIT ∈ NSUBEXP` and
+`permFamily ℚ` has division-valid rational arithmetic circuits with division of polynomial encoded
+bit size (`HasPolyBitSizeRatDivCircuits`, charging `encRatDivArithCircuit 1`), then
+`(bitGraph encBoolTable ZeroOnePermanent)ᶜ ∈ NSUBEXP encBits`. Unrestricted-constant `VPDiv ℚ` and
+the rational-division integer-matrix and word-returning `PWithFunctionOracle` permanent oracle
+bridges remain open (#16470, #891). -/
 theorem compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_ratDiv_IntPIT_NSUBEXP
     (hPIT : IntPIT ∈ NSUBEXP (encIntArithCircuit 1))
     (hperm : (permFamily ℚ).HasPolyBitSizeRatDivCircuits) :
@@ -1703,14 +1714,26 @@ private theorem setOf_testBit_mem_NSUBEXP_of_hasSubexpRatDiv
     exact_mod_cast hcast
   exact ⟨w, hw, hlen.trans (hpow.trans (Nat.pow_le_pow_right two_pos hexp'))⟩
 
-/-- **Permanent verification with division, subexponential-circuit regime (positive side).** -/
+/-- Intermediate step, a step of [KabanetsImpagliazzo2004] and [AroraBarak07], and not the cited
+result itself (subexponential encoded-bit-size regime, positive side): if `IntPIT ∈ NP` and
+`permFamily ℚ` has division-valid rational arithmetic circuits with division of subexponential
+encoded bit size (`HasSubexpBitSizeRatDivCircuits`, charging `encRatDivArithCircuit 1`), then
+`bitGraph encBoolTable ZeroOnePermanent ∈ NSUBEXP encBits`. Unrestricted-constant `VPDiv ℚ` and the
+rational-division integer-matrix and word-returning `PWithFunctionOracle` permanent oracle bridges
+remain open (#16470, #891). -/
 theorem bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpRatDiv
     (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
     (hperm : (permFamily ℚ).HasSubexpBitSizeRatDivCircuits) :
     bitGraph encBoolTable ZeroOnePermanent ∈ NSUBEXP encBits :=
   mem_NSUBEXP_image decoderPermInst (setOf_testBit_mem_NSUBEXP_of_hasSubexpRatDiv hPIT hperm true)
 
-/-- **Permanent verification with division, subexponential-circuit regime (complement side).** -/
+/-- Intermediate step, a step of [KabanetsImpagliazzo2004] and [AroraBarak07], and not the cited
+result itself (subexponential encoded-bit-size regime, complement side): if `IntPIT ∈ NP` and
+`permFamily ℚ` has division-valid rational arithmetic circuits with division of subexponential
+encoded bit size (`HasSubexpBitSizeRatDivCircuits`, charging `encRatDivArithCircuit 1`), then
+`(bitGraph encBoolTable ZeroOnePermanent)ᶜ ∈ NSUBEXP encBits`. Unrestricted-constant `VPDiv ℚ` and
+the rational-division integer-matrix and word-returning `PWithFunctionOracle` permanent oracle
+bridges remain open (#16470, #891). -/
 theorem compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpRatDiv
     (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
     (hperm : (permFamily ℚ).HasSubexpBitSizeRatDivCircuits) :
@@ -1721,15 +1744,14 @@ theorem compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpRatDiv
 
 end Verification
 
-/-! ### Kabanets–Impagliazzo disjunctions for rational circuits with division -/
+/-! ### Encoded-bit-size disjunction steps for rational circuits with division -/
 
-/-- **Restricted-model Kabanets–Impagliazzo for rational circuits with division
-(`IntPIT ∈ NSUBEXP` regime)** ([KabanetsImpagliazzo2004], [AroraBarak07]; kept distinct from
-unchecked [AroraBarak09], pending `register_result` and primary-PDF locator verification under
-`#16470` / `#891`): if `IntPIT ∈ NSUBEXP`, then either `NEXP ⊄ P/poly` or `(permFamily ℚ)` has no
-division-valid rational arithmetic circuits of polynomial encoded bit size
-(`HasPolyBitSizeRatDivCircuits`, using `encRatDivArithCircuit 1`; unrestricted-constant
-`VPDiv ℚ` and integer-matrix permanent oracle bridges remain open under `#16470` / `#891`). -/
+/-- Intermediate step, after [KabanetsImpagliazzo2004] and [AroraBarak07], and not the cited
+Kabanets–Impagliazzo theorem (`IntPIT ∈ NSUBEXP` regime): if `IntPIT ∈ NSUBEXP`, then either
+`NEXP ⊄ P/poly` or `permFamily ℚ` has no division-valid rational arithmetic circuits with division
+of polynomial encoded bit size (`HasPolyBitSizeRatDivCircuits`, charging `encRatDivArithCircuit 1`).
+Unrestricted-constant `VPDiv ℚ` and the rational-division integer-matrix and word-returning
+`PWithFunctionOracle` permanent oracle bridges remain open (#16470, #891). -/
 theorem kabanets_impagliazzo_ratDiv_of_IntPIT_mem_NSUBEXP
     (hPIT : IntPIT ∈ NSUBEXP (encIntArithCircuit 1)) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
@@ -1740,12 +1762,11 @@ theorem kabanets_impagliazzo_ratDiv_of_IntPIT_mem_NSUBEXP
       (compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_ratDiv_IntPIT_NSUBEXP hPIT hperm))
   · exact Or.inr hperm
 
-/-- **Restricted-model Kabanets–Impagliazzo for rational circuits with division
-(`PIT ∈ NSUBEXP` regime)** ([KabanetsImpagliazzo2004], [AroraBarak07]; pending `register_result`
-and primary-PDF locator verification under `#16470` / `#891`): if division-free `PIT ∈ NSUBEXP`,
-then either `NEXP ⊄ P/poly` or `(permFamily ℚ)` has no polynomial encoded bit-size
-rational-division circuits (`HasPolyBitSizeRatDivCircuits`, leaving unrestricted-constant
-`VPDiv ℚ` open). -/
+/-- Intermediate step, after [KabanetsImpagliazzo2004] and [AroraBarak07], and not the cited
+Kabanets–Impagliazzo theorem (`PIT ∈ NSUBEXP` regime): if division-free `PIT ∈ NSUBEXP`, then
+either `NEXP ⊄ P/poly` or `permFamily ℚ` has no division-valid rational arithmetic circuits with
+division of polynomial encoded bit size (`HasPolyBitSizeRatDivCircuits`, charging
+`encRatDivArithCircuit 1`). Unrestricted-constant `VPDiv ℚ` remains open (#16470, #891). -/
 theorem kabanets_impagliazzo_ratDiv_of_PIT_mem_NSUBEXP
     (hPIT : PIT ∈ NSUBEXP (encRatArithCircuit 1)) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
@@ -1753,12 +1774,11 @@ theorem kabanets_impagliazzo_ratDiv_of_PIT_mem_NSUBEXP
   kabanets_impagliazzo_ratDiv_of_IntPIT_mem_NSUBEXP
     (polyTimeReducible_IntPIT_PIT.mem_NSUBEXP hPIT)
 
-/-- **Restricted-model Kabanets–Impagliazzo for rational circuits with division
-(`coRP ⊆ NSUBEXP` regime)** ([KabanetsImpagliazzo2004], [AroraBarak07]; pending `register_result`
-and primary-PDF locator verification under `#16470` / `#891`): if `coRP` on raw bit strings lies
-in `NSUBEXP`, then either `NEXP ⊄ P/poly` or `(permFamily ℚ)` has no polynomial encoded bit-size
-rational-division circuits (`HasPolyBitSizeRatDivCircuits`, leaving unrestricted-constant
-`VPDiv ℚ` open). -/
+/-- Intermediate step, after [KabanetsImpagliazzo2004] and [AroraBarak07], and not the cited
+Kabanets–Impagliazzo theorem (`coRP ⊆ NSUBEXP` regime): if `coRP` on raw bit strings lies in
+`NSUBEXP`, then either `NEXP ⊄ P/poly` or `permFamily ℚ` has no division-valid rational arithmetic
+circuits with division of polynomial encoded bit size (`HasPolyBitSizeRatDivCircuits`, charging
+`encRatDivArithCircuit 1`). Unrestricted-constant `VPDiv ℚ` remains open (#16470, #891). -/
 theorem kabanets_impagliazzo_ratDiv_of_coRP_subset_NSUBEXP
     (h : coRP encBits ⊆ NSUBEXP encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
@@ -1766,12 +1786,11 @@ theorem kabanets_impagliazzo_ratDiv_of_coRP_subset_NSUBEXP
   kabanets_impagliazzo_ratDiv_of_PIT_mem_NSUBEXP
     ((polyTimeReducible_image (encRatArithCircuit 1) PIT).mem_NSUBEXP (h image_PIT_mem_coRP))
 
-/-- **Restricted-model Kabanets–Impagliazzo for rational circuits with division
-(`IntPIT ∈ NP` regime)** ([KabanetsImpagliazzo2004], [AroraBarak07]; kept distinct from unchecked
-[AroraBarak09], pending `register_result` and primary-PDF locator verification under `#16470` /
-`#891`): if `IntPIT ∈ NP`, then either `NEXP ⊄ P/poly` or `(permFamily ℚ)` has no division-valid
-rational arithmetic circuits of subexponential encoded bit size
-(`HasSubexpBitSizeRatDivCircuits`, leaving unrestricted-constant `VPDiv ℚ` open). -/
+/-- Intermediate step, after [KabanetsImpagliazzo2004] and [AroraBarak07], and not the cited
+Kabanets–Impagliazzo theorem (`IntPIT ∈ NP` regime): if `IntPIT ∈ NP`, then either `NEXP ⊄ P/poly`
+or `permFamily ℚ` has no division-valid rational arithmetic circuits with division of
+subexponential encoded bit size (`HasSubexpBitSizeRatDivCircuits`, charging
+`encRatDivArithCircuit 1`). Unrestricted-constant `VPDiv ℚ` remains open (#16470, #891). -/
 theorem kabanets_impagliazzo_ratDiv_of_IntPIT_mem_NP
     (hPIT : IntPIT ∈ NP (encIntArithCircuit 1)) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
@@ -1782,45 +1801,45 @@ theorem kabanets_impagliazzo_ratDiv_of_IntPIT_mem_NP
       (compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpRatDiv hPIT hperm))
   · exact Or.inr hperm
 
-/-- **Restricted-model Kabanets–Impagliazzo for rational circuits with division
-(`PIT ∈ NP` regime)** ([KabanetsImpagliazzo2004], [AroraBarak07]; pending `register_result` and
-primary-PDF locator verification under `#16470` / `#891`): if division-free `PIT ∈ NP`, then either
-`NEXP ⊄ P/poly` or `(permFamily ℚ)` has no subexponential encoded bit-size rational-division
-circuits (`HasSubexpBitSizeRatDivCircuits`, leaving unrestricted-constant `VPDiv ℚ` open). -/
+/-- Intermediate step, after [KabanetsImpagliazzo2004] and [AroraBarak07], and not the cited
+Kabanets–Impagliazzo theorem (`PIT ∈ NP` regime): if division-free `PIT ∈ NP`, then either
+`NEXP ⊄ P/poly` or `permFamily ℚ` has no division-valid rational arithmetic circuits with division
+of subexponential encoded bit size (`HasSubexpBitSizeRatDivCircuits`, charging
+`encRatDivArithCircuit 1`). Unrestricted-constant `VPDiv ℚ` remains open (#16470, #891). -/
 theorem kabanets_impagliazzo_ratDiv_of_PIT_mem_NP
     (hPIT : PIT ∈ NP (encRatArithCircuit 1)) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℚ).HasSubexpBitSizeRatDivCircuits :=
   kabanets_impagliazzo_ratDiv_of_IntPIT_mem_NP (polyTimeReducible_IntPIT_PIT.mem_NP hPIT)
 
-/-- **Restricted-model Kabanets–Impagliazzo for rational circuits with division (`PITInP` regime)**
-([KabanetsImpagliazzo2004], [AroraBarak07]; pending `register_result` and primary-PDF locator
-verification under `#16470` / `#891`): if division-free `PIT ∈ P`, then either `NEXP ⊄ P/poly` or
-`(permFamily ℚ)` has no subexponential encoded bit-size rational-division circuits
-(`HasSubexpBitSizeRatDivCircuits`, leaving unrestricted-constant `VPDiv ℚ` open). -/
+/-- Intermediate step, after [KabanetsImpagliazzo2004] and [AroraBarak07], and not the cited
+Kabanets–Impagliazzo theorem (`PITInP` regime): if division-free `PIT ∈ P`, then either
+`NEXP ⊄ P/poly` or `permFamily ℚ` has no division-valid rational arithmetic circuits with division
+of subexponential encoded bit size (`HasSubexpBitSizeRatDivCircuits`, charging
+`encRatDivArithCircuit 1`). Unrestricted-constant `VPDiv ℚ` remains open (#16470, #891). -/
 theorem kabanets_impagliazzo_ratDiv_of_PITInP (hPIT : PITInP) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℚ).HasSubexpBitSizeRatDivCircuits :=
   kabanets_impagliazzo_ratDiv_of_PIT_mem_NP (P_subset_NP hPIT)
 
-/-- **Restricted-model Kabanets–Impagliazzo for rational circuits with division (`coRP ⊆ NP`
-regime)** ([KabanetsImpagliazzo2004], [AroraBarak07]; pending `register_result` and primary-PDF
-locator verification under `#16470` / `#891`): if `coRP` on raw bit strings lies in `NP`, then
-either `NEXP ⊄ P/poly` or `(permFamily ℚ)` has no subexponential encoded bit-size
-rational-division circuits (`HasSubexpBitSizeRatDivCircuits`, leaving unrestricted-constant
-`VPDiv ℚ` open). -/
+/-- Intermediate step, after [KabanetsImpagliazzo2004] and [AroraBarak07], and not the cited
+Kabanets–Impagliazzo theorem (`coRP ⊆ NP` regime): if `coRP` on raw bit strings lies in `NP`, then
+either `NEXP ⊄ P/poly` or `permFamily ℚ` has no division-valid rational arithmetic circuits with
+division of subexponential encoded bit size (`HasSubexpBitSizeRatDivCircuits`, charging
+`encRatDivArithCircuit 1`). Unrestricted-constant `VPDiv ℚ` remains open (#16470, #891). -/
 theorem kabanets_impagliazzo_ratDiv_of_coRP_subset_NP (h : coRP encBits ⊆ NP encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℚ).HasSubexpBitSizeRatDivCircuits :=
   kabanets_impagliazzo_ratDiv_of_PIT_mem_NP
     ((polyTimeReducible_image (encRatArithCircuit 1) PIT).mem_NP (h image_PIT_mem_coRP))
 
-/-- **Restricted-model Kabanets–Impagliazzo for rational circuits with division (`BPP = P`
-corollary)** ([KabanetsImpagliazzo2004], [AroraBarak07]; kept distinct from unchecked
-[AroraBarak09], pending `register_result` and primary-PDF locator verification under `#16470` /
-`#891`): if `BPP encBits = P encBits`, then either `NEXP ⊄ P/poly` or `(permFamily ℚ)` has no
-subexponential encoded bit-size rational-division circuits (`HasSubexpBitSizeRatDivCircuits`,
-leaving unrestricted-constant `VPDiv ℚ` and integer-matrix permanent oracle bridges open). -/
+/-- Intermediate step, after [KabanetsImpagliazzo2004] and [AroraBarak07], and not the cited
+Kabanets–Impagliazzo theorem (`BPP = P` regime): if `BPP encBits = P encBits`, then either
+`NEXP ⊄ P/poly` or `permFamily ℚ` has no division-valid rational arithmetic circuits with division
+of subexponential encoded bit size (`HasSubexpBitSizeRatDivCircuits`, charging
+`encRatDivArithCircuit 1`). Unrestricted-constant `VPDiv ℚ` and the rational-division
+integer-matrix and word-returning `PWithFunctionOracle` permanent oracle bridges remain open
+(#16470, #891). -/
 theorem kabanets_impagliazzo_ratDiv_of_BPP_eq_P (h : BPP encBits = P encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℚ).HasSubexpBitSizeRatDivCircuits :=

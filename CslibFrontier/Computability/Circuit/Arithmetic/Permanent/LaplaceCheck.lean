@@ -59,8 +59,7 @@ All results are original library infrastructure; no cited theorem is formalized 
   and column `j`.
 * `Cslib.Circuits.Arithmetic.subCircuit`, `Cslib.Circuits.Arithmetic.subCode`: shared-input
   circuit difference and its raw code.
-* `Cslib.Circuits.Arithmetic.minorWire`, `Cslib.Circuits.Arithmetic.minorCode`: row-`0`, column-`j`
-  minor wire routing and raw-code wrapper.
+* `Cslib.Circuits.Arithmetic.minorCode`: row-`0`, column-`j` minor raw-code wrapper.
 * `Cslib.Circuits.Arithmetic.laplaceBaseCircuit`, `Cslib.Circuits.Arithmetic.laplaceStepCircuit`,
   `Cslib.Circuits.Arithmetic.laplaceCheck`: the check circuits.
 * `Cslib.Circuits.Arithmetic.laplaceBaseCode`, `Cslib.Circuits.Arithmetic.laplaceStepCode`: their
@@ -69,8 +68,8 @@ All results are original library infrastructure; no cited theorem is formalized 
 ## Main results
 
 * `Cslib.Circuits.Arithmetic.minorIndex_finProdFinEquiv`,
-  `Cslib.Circuits.Arithmetic.minorIndex_injective`, `Cslib.Circuits.Arithmetic.val_minorIndex`:
-  coordinate action, injectivity, and wire-index formula for `minorIndex`.
+  `Cslib.Circuits.Arithmetic.minorIndex_injective`: coordinate action and injectivity of
+  `minorIndex`.
 * `Cslib.Circuits.Arithmetic.polynomial_subCircuit`, `Cslib.Circuits.Arithmetic.code_subCircuit`,
   `Cslib.Circuits.Arithmetic.computableInPolyTime_subCode`: polynomial, code, and polytime laws
   for `subCircuit` / `subCode`.
@@ -166,7 +165,7 @@ private theorem append_one {U : Type*} (u v : Fin 1 → U) : Fin.append u v 1 = 
 
 /-- The difference `A - B` of two single-output arithmetic circuits on shared inputs, computed as
 `A + (-1) * B` with three gates. -/
-@[expose] def subCircuit (A B : Circuit (arithSignature R) n 1) : Circuit (arithSignature R) n 1 :=
+def subCircuit (A B : Circuit (arithSignature R) n 1) : Circuit (arithSignature R) n 1 :=
   (Circuit.oneGate (σ := arithSignature R) ArithOp.add _root_.id).comp
     (A.append ((Circuit.oneGate (σ := arithSignature R) ArithOp.mul _root_.id).comp
       ((Circuit.oneGate (σ := arithSignature R) (ArithOp.const (-1)) Fin.elim0).append B)))
@@ -182,7 +181,7 @@ private theorem size_subCircuit (A B : Circuit (arithSignature R) n 1) :
 
 /-- The raw code of `subCircuit`: on `n` shared inputs, the code `a`, then the constant `-1`, the
 code `b`, their product and the final sum. -/
-@[expose] def subCode (n : ℕ) (a b : List (ArithOp R × List ℕ) × List ℕ) :
+def subCode (n : ℕ) (a b : List (ArithOp R × List ℕ) × List ℕ) :
     List (ArithOp R × List ℕ) × List ℕ :=
   Circuit.compCode n ([(ArithOp.add, [0, 1])], [2])
     (Circuit.appendCode n a (Circuit.compCode n ([(ArithOp.mul, [0, 1])], [2])
@@ -345,18 +344,18 @@ section Codes
 variable {R : Type u} [CommRing R] {n k : ℕ}
 
 /-- The wire number of `minorIndex k j p` among the `(k + 1) * (k + 1)` inputs. -/
-@[expose] def minorWire (k j p : ℕ) : ℕ :=
+private def minorWire (k j p : ℕ) : ℕ :=
   (if p % k < j then p % k else p % k + 1) + (k + 1) * (p / k + 1)
 
 /-- `minorWire` computes the wire number of `minorIndex`. -/
-theorem val_minorIndex (k : ℕ) (j : Fin (k + 1)) (p : Fin (k * k)) :
+private theorem val_minorIndex (k : ℕ) (j : Fin (k + 1)) (p : Fin (k * k)) :
     (minorIndex k j p).val = minorWire k j.val p.val := by
   simp only [minorIndex, minorWire, finProdFinEquiv_apply_val, finProdFinEquiv_symm_apply,
     Fin.val_succ, Fin.coe_divNat, Fin.coe_modNat, Fin.succAbove, Fin.lt_def, Fin.val_castSucc]
   split_ifs <;> simp
 
 /-- The raw code composing `c` after the `k × k` minor wire routing for row `0` and column `j`. -/
-@[expose] def minorCode (k j : ℕ) (c : List (ArithOp R × List ℕ) × List ℕ) :
+def minorCode (k j : ℕ) (c : List (ArithOp R × List ℕ) × List ℕ) :
     List (ArithOp R × List ℕ) × List ℕ :=
   Circuit.compCode ((k + 1) * (k + 1)) c ([], (List.range (k * k)).map (minorWire k j))
 

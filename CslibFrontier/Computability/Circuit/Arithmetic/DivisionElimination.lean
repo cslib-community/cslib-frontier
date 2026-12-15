@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
 public import CslibFrontier.Computability.Circuit.Arithmetic.Encoding
+public import CslibFrontier.Computability.Circuit.Arithmetic.VP
+public import CslibFrontier.Computability.Circuit.MapOp
 public import Mathlib.RingTheory.Localization.FractionRing
 public import Mathlib.RingTheory.MvPolynomial.Basic
 import CslibFrontier.Computability.Circuit.Arithmetic.EncodingSize
@@ -22,13 +23,15 @@ import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Ring
 
 /-!
-# Arithmetic circuits with division and Strassen's division elimination
+# Arithmetic circuits with division and single-output division-elimination steps
 
 This module defines commutative arithmetic circuits with binary division gates
 (`Cslib.Circuits.ArithDivOp`, `Cslib.Circuits.arithDivSignature`), their formal rational-function
 semantics in `FractionRing (MvPolynomial (Fin n) F)`, their binary encoding
-(`Cslib.Circuits.ArithDivOp.encoding`, `Cslib.Circuits.encRatDivArithCircuit`), the class
-`Cslib.Circuits.Arithmetic.VPDiv`, and **Strassen's division elimination** ([Strassen1973b]):
+(`Cslib.Circuits.ArithDivOp.encoding`, `Cslib.Circuits.encRatDivArithCircuit`), and the class
+`Cslib.Circuits.Arithmetic.VPDiv`, together with intermediate single-output, total-gate
+division-elimination steps after [Strassen1973b] (not the full cited multi-output, nonscalar-cost
+result of [Strassen1973b], and keeping #16470 and #891 open):
 
 1. **Numerator–denominator (single-division) simulation** (`Circuit.exists_numDen`,
    `Circuit.exists_intNumDen_of_ratDiv`). Every division-valid circuit `c` of `s` gates over a
@@ -38,7 +41,7 @@ semantics in `FractionRing (MvPolynomial (Fin n) F)`, their binary encoding
    integer circuits `N, D` of size at most `4 * s + 1`, degree at most `2 ^ s`, and encoded code
    length at most `512 * (L + 1) ^ 2` where `L = (encRatDivArithCircuit 1 ⟨n, c⟩).length` (no
    exponential constant-bit-length blowup).
-2. **Strassen's division elimination** (`Circuit.exists_divFree_of_numDen_eval_ne_zero`,
+2. **Single-output division-elimination steps** (`Circuit.exists_divFree_of_numDen_eval_ne_zero`,
    `Circuit.exists_divFree_of_finset`, `Circuit.exists_divFree_of_fintype`,
    `Circuit.exists_divFree_of_infinite`). Suppose `c : Circuit (arithDivSignature F) n 1` is
    division-valid and computes a polynomial `P : MvPolynomial (Fin n) F` of total degree at most
@@ -50,15 +53,16 @@ semantics in `FractionRing (MvPolynomial (Fin n) F)`, their binary encoding
      constant term `D(a) ≠ 0`;
    * apply simultaneous homogenization (`Circuit.exists_homogeneousComponents`) to obtain the
      homogeneous components of degrees `0, …, d` of `N(X + a')` and `D(X + a')`;
-   * recover the homogeneous components `q_0, …, q_d` of `P(X + a')` by triangular
+   * recover and sum the homogeneous components `q_0, …, q_d` of `P(X + a')` by triangular
      back-substitution `q_e = D(a)⁻¹ * (N_e - ∑_{j < e} D_{e - j} * q_j)` (synthesized in
-     `≤ 7 * (d + 1) ^ 2` gates, valid in every characteristic and for `d = 0` and `n = 0`), sum
-     them, and shift back by `-a'`.
+     `≤ 7 * (d + 1) ^ 2` gates, valid in every characteristic and for `d = 0` and `n = 0`), and
+     shift back by `-a'`.
    The resulting division-free circuit `c' : Circuit (arithSignature F) n 1` computes `P` formally
    and has gate count at most `76 * (c.size + 1) * (d + 1) ^ 2` — `O((s + 1) * (d + 1) ^ 2)`,
    independent of the ambient number of variables `n`.
-3. **Collapse of `VPDiv` to `VP`** (`VPDiv_eq_VP`): over every infinite field `F` (in particular
-   every field of characteristic zero, such as `ℚ`), `VPDiv F = VP F`.
+3. **Infinite-field `VPDiv = VP` step** (`VPDiv_eq_VP`): over every infinite field `F` (in
+   particular every field of characteristic zero, such as `ℚ`), `VPDiv F = VP F`. Finite-field
+   `VPDiv F = VP F` is outside this theorem.
 
 ## Conventions and scope
 
@@ -69,7 +73,12 @@ semantics in `FractionRing (MvPolynomial (Fin n) F)`, their binary encoding
   `FractionRing (MvPolynomial (Fin n) F)`, so semantics never depend on Mathlib's totalized
   `x / 0 = 0`. A formally nonzero denominator may still vanish at individual points of `F ^ n`
   (including the origin).
-* Strassen's elimination introduces the scalar constant `D(a)⁻¹ ∈ F` (and the shift coordinates
+* **Single-output, total-gate, and field-size scope.** `Circuit.exists_numDen`,
+  `Circuit.exists_intNumDen_of_ratDiv`, and `Circuit.exists_divFree_*` treat single-output (`m = 1`)
+  circuits and bound total gate count (`O((s + 1) * (d + 1) ^ 2)`, counting constants, additions,
+  and multiplications as unit-cost gates), rather than multi-output or nonscalar-cost elimination.
+  `VPDiv_eq_VP` assumes `[Infinite F]`; finite-field `VPDiv F = VP F` is not proved here.
+* This elimination step introduces the scalar constant `D(a)⁻¹ ∈ F` (and the shift coordinates
   `a i`), so over `ℚ` it preserves polynomial *gate count* (`VPDiv ℚ = VP ℚ`), not necessarily
   polynomial *bit length* of constants (`D(a)` can have exponentially many bits in `c.size`). For
   bit-size-preserving applications over `ℚ`, use `Circuit.exists_intNumDen_of_ratDiv` (which keeps
@@ -109,17 +118,16 @@ semantics in `FractionRing (MvPolynomial (Fin n) F)`, their binary encoding
   single `(N, D)` pair and a non-root `a` of `D`, of size `≤ (19 * nd.size + 24) * (d + 1) ^ 2`.
 * `Cslib.Circuits.Circuit.exists_divFree_of_finset`,
   `Cslib.Circuits.Circuit.exists_divFree_of_fintype`,
-  `Cslib.Circuits.Circuit.exists_divFree_of_infinite`: Strassen's division elimination with gate
-  count `≤ 76 * (c.size + 1) * (d + 1) ^ 2` (independent of `n`).
-* `Cslib.Circuits.Arithmetic.VPDiv_eq_VP`: `VPDiv F = VP F` over every infinite field `F`.
+  `Cslib.Circuits.Circuit.exists_divFree_of_infinite`: single-output (`m = 1`), total-gate
+  division-elimination steps after [Strassen1973b], with gate count
+  `≤ 76 * (c.size + 1) * (d + 1) ^ 2` (independent of `n`).
+* `Cslib.Circuits.Arithmetic.VPDiv_eq_VP`: intermediate step after [Strassen1973b] giving
+  `VPDiv F = VP F` over every infinite field `F` (`[Infinite F]`).
 
 ## References
 
-* [V. Strassen, *Vermeidung von Divisionen*][Strassen1973b] (locator not verified against primary
-  PDF; explicit constant factors here count constants, additions, and multiplications as unit-cost
-  gates)
-* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, draft of
-  2007-01-08][AroraBarak07]
+* [V. Strassen, *Vermeidung von Divisionen*][Strassen1973b] (explicit constant factors here count
+  constants, additions, and multiplications as unit-cost gates)
 -/
 
 public section
@@ -750,7 +758,7 @@ theorem Circuit.exists_intNumDen_of_ratDiv {n : ℕ}
 
 end NumDen
 
-/-! ### Sparse shifting, triangular back-substitution, and Strassen's division elimination -/
+/-! ### Sparse shifting, triangular back-substitution, and division-elimination steps -/
 
 section Strassen
 
@@ -816,8 +824,8 @@ private theorem backSubVal_eq {A : Type*} [CommRing A] {d e : ℕ} (he : e ≤ d
           v (finProdFinEquiv (1, ⟨e - j.val, by omega⟩)) * backSubVal d u v j.val) := by
   rw [backSubVal, dite_eq_left he]
 
-/-- When `N = P * D` and `u * D.coeff 0 = 1`, `backSubVal` recovers `homogeneousComponent e P`
-for every `e ≤ d`. -/
+/-- When `N = P * D` and `D.coeff 0 ≠ 0`, `backSubVal` evaluated with `C (D.coeff 0)⁻¹` recovers
+`homogeneousComponent e P` for every `e ≤ d`. -/
 private theorem backSubVal_eq_homogeneousComponent {F : Type u} [Field F] {n d : ℕ}
     {N D P : MvPolynomial (Fin n) F} (hN : N = P * D) (hD0 : D.coeff 0 ≠ 0)
     (v : Fin (2 * (d + 1)) → MvPolynomial (Fin n) F)
@@ -944,11 +952,13 @@ private theorem exists_backSubCircuit {F : Type u} [Field F] {n : ℕ} (d : ℕ)
   obtain ⟨bs, hbs, hsz⟩ := hall.exists_circuit
   exact ⟨bs, hsz, fun v => congrFun (hbs v) 0⟩
 
-/-- **Strassen's division elimination from a single `(N, D)` pair and a non-root `a` of `D`**
-([Strassen1973b]): if `nd` computes `(N, D)` with `N = P * D`, `P.totalDegree ≤ d`, and
-`eval a D ≠ 0` over any field `F`, then `P` is computed by a division-free circuit of size at most
-`(19 * nd.size + 24) * (d + 1) ^ 2` (independent of `n` and valid in every characteristic, including
-`d = 0` and `n = 0`). -/
+/-- Intermediate helper, after [Strassen1973b], and not the cited division-elimination theorem
+itself: single-output (`m = 1`), total-gate elimination from a single `(N, D)` pair and a non-root
+`a` of `D`. If `nd` computes `(N, D)` with `N = P * D`, `P.totalDegree ≤ d`, and `eval a D ≠ 0`
+over any field `F`, then `P` is computed by a division-free circuit of total gate count at most
+`(19 * nd.size + 24) * (d + 1) ^ 2` (counting constants, additions, and multiplications rather than
+nonscalar cost; independent of `n` and valid in every characteristic, including `d = 0` and
+`n = 0`). -/
 theorem Circuit.exists_divFree_of_numDen_eval_ne_zero {F : Type u} [Field F] {n d : ℕ}
     (nd : Circuit (arithSignature F) n 2) {P : MvPolynomial (Fin n) F}
     (hN : nd.polynomial 0 = P * nd.polynomial 1) (hd : P.totalDegree ≤ d)
@@ -1005,11 +1015,13 @@ theorem Circuit.exists_divFree_of_numDen_eval_ne_zero {F : Type u} [Field F] {n 
       funext i; dsimp only [a']; split_ifs <;> simp
     rw [hneg, MvPolynomial.shift_neg_shift]
 
-/-- **Strassen's division elimination (explicit finite-set form)** ([Strassen1973b]): over any field
-`F` admitting a finite subset `S` with `2 ^ c.size < S.card`, every division-valid circuit
+/-- Intermediate step, after [Strassen1973b], and not the cited division-elimination theorem
+itself: single-output (`m = 1`), total-gate elimination over any field `F` admitting a finite
+subset `S` with `2 ^ c.size < S.card`. Every division-valid circuit
 `c : Circuit (arithDivSignature F) n 1` computing a polynomial `P` of total degree at most `d` has
-an equivalent division-free circuit of size at most `76 * (c.size + 1) * (d + 1) ^ 2` (independent
-of `n`, including `d = 0` and `n = 0`). -/
+an equivalent division-free circuit of total gate count at most `76 * (c.size + 1) * (d + 1) ^ 2`
+(counting constants, additions, and multiplications rather than multi-output or nonscalar cost;
+independent of `n`, including `d = 0` and `n = 0`). -/
 theorem Circuit.exists_divFree_of_finset {F : Type u} [Field F] {n d : ℕ}
     (c : Circuit (arithDivSignature F) n 1) (hv : c.IsDivisionValid)
     {P : MvPolynomial (Fin n) F}
@@ -1033,8 +1045,10 @@ theorem Circuit.exists_divFree_of_finset {F : Type u} [Field F] {n d : ℕ}
   obtain ⟨c', hc'_sz, hc'⟩ := nd.exists_divFree_of_numDen_eval_ne_zero hN hd ha
   exact ⟨c', hc'_sz.trans (Nat.mul_le_mul_right _ (by omega)), hc'⟩
 
-/-- **Strassen's division elimination over a sufficiently large finite field** ([Strassen1973b]):
-specialization of `Circuit.exists_divFree_of_finset` to `S = Finset.univ`. -/
+/-- Intermediate step, after [Strassen1973b], and not the cited division-elimination theorem
+itself: single-output (`m = 1`), total-gate specialization of `Circuit.exists_divFree_of_finset` to
+`S = Finset.univ` over a finite field `F` with `2 ^ c.size < Fintype.card F` (not a multi-output or
+nonscalar-cost bound). -/
 theorem Circuit.exists_divFree_of_fintype {F : Type u} [Field F] [Fintype F] {n d : ℕ}
     (c : Circuit (arithDivSignature F) n 1) (hv : c.IsDivisionValid)
     {P : MvPolynomial (Fin n) F}
@@ -1045,10 +1059,13 @@ theorem Circuit.exists_divFree_of_fintype {F : Type u} [Field F] [Fintype F] {n 
       c'.size ≤ 76 * (c.size + 1) * (d + 1) ^ 2 ∧ c'.polynomial 0 = P :=
   c.exists_divFree_of_finset hv hP hd (S := Finset.univ) (by simpa using hcard)
 
-/-- **Strassen's division elimination over an infinite field** ([Strassen1973b]): over any infinite
-field `F` (including every characteristic-zero field), every division-valid circuit `c` computing a
-polynomial `P` of total degree at most `d` has an equivalent division-free circuit of size at most
-`76 * (c.size + 1) * (d + 1) ^ 2`. -/
+/-- Intermediate step, after [Strassen1973b], and not the cited division-elimination theorem
+itself: single-output (`m = 1`), total-gate elimination over any infinite field `F` (`[Infinite F]`,
+including every characteristic-zero field). Every division-valid single-output circuit `c`
+computing a polynomial `P` of total degree at most `d` has an equivalent division-free circuit of
+total gate count at most `76 * (c.size + 1) * (d + 1) ^ 2` (counting constants, additions, and
+multiplications rather than multi-output or nonscalar cost; independent of `n`, including `d = 0`
+and `n = 0`). -/
 theorem Circuit.exists_divFree_of_infinite {F : Type u} [Field F] [Infinite F] {n d : ℕ}
     (c : Circuit (arithDivSignature F) n 1) (hv : c.IsDivisionValid)
     {P : MvPolynomial (Fin n) F}
@@ -1077,8 +1094,10 @@ polynomial-size division-valid arithmetic circuits with division (with unrestric
       algebraMap (MvPolynomial (Fin (f.vars n)) F)
         (FractionRing (MvPolynomial (Fin (f.vars n)) F)) (f.poly n)}
 
-/-- **Division does not enlarge `VP` over an infinite field** ([Strassen1973b]):
-`VPDiv F = VP F` for every infinite field `F` (in particular every field of characteristic zero). -/
+/-- Intermediate step, after [Strassen1973b], and not the cited division-elimination theorem
+itself: `VPDiv F = VP F` for every infinite field `F` (`[Infinite F]`, in particular every field of
+characteristic zero), using single-output (`m = 1`), total-gate, division-valid circuits with
+unrestricted constants from `F`. Finite-field `VPDiv F = VP F` is outside this theorem. -/
 theorem VPDiv_eq_VP (F : Type u) [Field F] [Infinite F] : VPDiv F = VP F := by
   ext f
   constructor
