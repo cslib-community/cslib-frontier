@@ -280,7 +280,9 @@ private lemma foldl_parity_eq_sum_zmod2 (xs : List ℕ) (init : Bool) :
   | cons x xs ih =>
     rw [List.foldl_cons, ih, bool_xor_eq_add_zmod2, List.map_cons, List.sum_cons, add_assoc]
 
-private lemma foldl_parity_ofFn_zmod (d q : ℕ) [NeZero q] (h2 : 2 ∣ q)
+/-- Folded bit-parity of the `.val` residue list of `v : Fin d → ZMod q` equals
+`(evalMod2 q d h2 (Negacyclic.ofCoeffs v)).val`. -/
+lemma foldl_parity_ofFn_zmod (d q : ℕ) [NeZero q] (h2 : 2 ∣ q)
     (v : Fin d → ZMod q) :
     ((List.ofFn fun i : Fin d => (v i).val).foldl
         (fun acc x => xor acc ((Nat.bits x).headD false)) false).toNat =

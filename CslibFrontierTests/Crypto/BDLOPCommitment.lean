@@ -594,50 +594,67 @@ example :
   exact (Turing.MultiTapeTM.ComputableInPolyTime.const
     (encodeBDLOPBindingOutput zeroOut)).isPPTOn
 
-/-- Concrete `< 1` BDLOP binding regime check (`bdlopBinding_lt_one_of_bounds`). -/
-example (n_b l k_s d q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
-    (𝒜 : BDLOPBindingAdversary n_b l k_s d q)
-    (hdim : l 0 * k_s 0 * d 0 ≤ 4)
-    (hsis : Game.succProbability (ProbComp.eval (ModuleSIS.hermiteExperiment (2 * d 0 * 1 * 1)
-      (bdlopBindingToHermiteSIS n_b l k_s d q (fun _ => 20) 𝒜 0))) ≤ (1 / 4 : NNReal)) :
-    Game.succProbability (ProbComp.eval (bdlopBindingExperiment 1 1 (𝒜 0))) < 1 := by
-  have h1 : (((l 0 * k_s 0 * d 0 : ℕ) : NNReal) / 2 ^ 20) ≤ (4 : NNReal) / 2 ^ 20 :=
-    div_le_div_of_nonneg_right (by exact_mod_cast hdim) (by positivity)
-  have hlt : (1 / 4 : NNReal) + (4 : NNReal) / 2 ^ 20 < 1 := by norm_num
-  exact bdlopBinding_lt_one_of_bounds (β_f := fun _ => 1) (β_r := fun _ => 1)
-    (prec := fun _ => 20) (fun _ => inferInstance) 𝒜 0 hsis h1 hlt
+/-- Concrete `< 1` finite-control BDLOP binding and hiding regime instantiations via
+`bdlopBindingControlWithin_of_hermiteSIS` and `bdlopHidingControlWithin_uniform_of_moduleLWE`. -/
+example
+    (hSIS : Game.SuccWithin
+      (fun (S : (bdlopSISParams (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+          (fun _ => 7) (fun _ => 1) (fun _ => 1) (fun _ => inferInstance)).HermiteSolver)
+        κ => ProbComp.eval (ModuleSIS.hermiteExperiment (2 * 1 * 1 * 1) (S κ)))
+      (WithinHermiteModuleSISControl (bdlopSISParams (fun _ => 1) (fun _ => 1) (fun _ => 1)
+        (fun _ => 1) (fun _ => 7) (fun _ => 1) (fun _ => 1) (fun _ => inferInstance)))
+      (fun _ _ => (1 / 4 : NNReal))) :
+    ∃ _ov : BDLOPBindingControlOverhead,
+      ∀ (B : Probability.ControlTime.ControlProfile)
+        (𝒜 : BDLOPBindingAdversary (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+          (fun _ => 7)),
+        WithinBDLOPBindingControl (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+          (fun _ => 7) 0 B 𝒜 →
+        Game.succProbability (ProbComp.eval (bdlopBindingExperiment 1 1 (𝒜 0))) < 1 := by
+  obtain ⟨ov, hconc⟩ := bdlopBindingControlWithin_of_hermiteSIS (fun _ => 1) (fun _ => 1)
+    (fun _ => 1) (fun _ => 1) (fun _ => 7) (fun _ => 1) (fun _ => 1) (fun _ => 20)
+    (fun _ => inferInstance)
+    (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+    (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+    (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+    (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+    (Turing.MultiTapeTM.ComputableInPolyTime.const 7)
+    (Turing.MultiTapeTM.ComputableInPolyTime.const 20) hSIS
+  refine ⟨ov, fun B 𝒜 h𝒜 => (hconc 0 B 𝒜 h𝒜).trans_lt ?_⟩
+  norm_num
 
-/-- Concrete `< 1` BDLOP uniform & message-pair hiding checks (`bdlopHiding_lt_one_of_bounds` and
-`bdlopHiding_pair_lt_one_of_bounds`). -/
+/-- Concrete `< 1` finite-control BDLOP hiding regime instantiation via
+`bdlopHidingControlWithin_uniform_of_moduleLWE`. -/
 example
     (r₁Law : (κ : ℕ) → PMF (Fin 1 → Fin 1 → ZMod 65537))
     (r₂Law : (κ : ℕ) → PMF (Fin 1 → Fin 1 → ZMod 65537))
     (r₃Law : (κ : ℕ) → PMF (Fin 1 → Fin 1 → ZMod 65537))
-    (W : Distinguisher)
-    (h₀ : ModuleLWE.advantage (r₃Law 20) (bdlopCombineError (r₁Law 20) (r₂Law 20))
-      (bdlopHidingWordDistinguisher (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
-        (fun _ => 65537)
-        (fun _ => polyVecResidues (0 : Fin 1 → Fin 1 → ZMod 65537)) W 20) ≤
-      (1 / 4 : NNReal))
-    (h₁ : ModuleLWE.advantage (r₃Law 20) (bdlopCombineError (r₁Law 20) (r₂Law 20))
-      (bdlopHidingWordDistinguisher (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
-        (fun _ => 65537)
-        (fun _ => polyVecResidues (fun _ _ => (1 : ZMod 65537) : Fin 1 → Fin 1 → ZMod 65537))
-        W 20) ≤
-      (1 / 4 : NNReal)) :
-    Game.advantage
-        (distinguishingGame (bdlopHidingEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1)
-          (fun _ => 1) (fun _ => 65537) r₁Law r₂Law r₃Law 0 20) (W 20))
-        (distinguishingGame (bdlopUniformEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1)
-          (fun _ => 1) (fun _ => 65537) 20) (W 20)) < 1 ∧
-      Game.advantage
-        (distinguishingGame (bdlopHidingEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1)
-          (fun _ => 1) (fun _ => 65537) r₁Law r₂Law r₃Law 0 20) (W 20))
-        (distinguishingGame (bdlopHidingEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1)
-          (fun _ => 1) (fun _ => 65537) r₁Law r₂Law r₃Law (fun _ _ _ => 1) 20) (W 20)) < 1 :=
-  ⟨bdlopHiding_lt_one_of_bounds r₁Law r₂Law r₃Law 0 20 W h₀ (by norm_num),
-    bdlopHiding_pair_lt_one_of_bounds r₁Law r₂Law r₃Law 0 (fun _ _ _ => 1) 20 W h₀ h₁
-      (by norm_num)⟩
+    (hlwe : Game.IndistinguishableWithin
+      (fun (D : ModuleLWE.Distinguisher (fun _ => 1 + 1) (fun _ => 1) (fun _ => 1)
+          (fun _ => 65537)) κ =>
+        ModuleLWE.realGame (r₃Law κ) (bdlopCombineError (r₁Law κ) (r₂Law κ)) (D κ))
+      (fun D κ => ModuleLWE.randomGame (D κ))
+      (WithinModuleLWEControl (fun _ => 1 + 1) (fun _ => 1) (fun _ => 1) (fun _ => 65537))
+      (fun _ _ => (1 / 4 : NNReal))) :
+    ∃ _kGlue _sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+      ∀ (B : Probability.ControlTime.ControlProfile) (W : Distinguisher),
+        WithinDistinguisherControl 20 B W →
+        Game.advantage
+          (distinguishingGame (bdlopHidingEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1)
+            (fun _ => 1) (fun _ => 65537) r₁Law r₂Law r₃Law 0 20) (W 20))
+          (distinguishingGame (bdlopUniformEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1)
+            (fun _ => 1) (fun _ => 65537) 20) (W 20)) < 1 := by
+  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hconc⟩ :=
+    bdlopHidingControlWithin_uniform_of_moduleLWE (fun _ => 1) (fun _ => 1) (fun _ => 1)
+      (fun _ => 1) (fun _ => 65537) r₁Law r₂Law r₃Law 0
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 65537)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const ([[0]] : List (List ℕ))) hlwe
+  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun B W hW => (hconc 20 B W hW).trans_lt ?_⟩
+  norm_num
 
 /-- Probability-`1` systematic-key BDLOP binding breaks: both `n_b = 1, β_r = q / 2 = 3`
 (at `q = 7`) and degenerate `n_b = 0, β_r = 1`. -/
@@ -671,21 +688,22 @@ example :
 /-- Degenerate-randomness hiding breaks (`1 - 1 / 65537` vs uniform and `1` message-pair break)
 plus concrete `1 / 4` even-modulus unmasked-commitment hiding break (`k_s = 1, q = 4, r₂ = 0`). -/
 example
+    (r₁Law0 : (κ : ℕ) → PMF (Fin 1 → Fin 1 → ZMod 65537))
     (r₁Law : (κ : ℕ) → PMF (Fin 1 → Fin 2 → ZMod 4))
     (r₃Law : (κ : ℕ) → PMF (Fin 1 → Fin 2 → ZMod 4)) :
     Game.advantage
         (distinguishingGame (bdlopHidingEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1)
-          (fun _ => 1) (fun _ => 65537) (fun _ => PMF.pure 0) (fun _ => PMF.pure 0)
+          (fun _ => 1) (fun _ => 65537) r₁Law0 (fun _ => PMF.pure 0)
           (fun _ => PMF.pure 0) 0 0) (bdlopT2ZeroDistinguisher 0))
         (distinguishingGame (bdlopUniformEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1)
           (fun _ => 1) (fun _ => 65537) 0) (bdlopT2ZeroDistinguisher 0)) =
       1 - (65537 : NNReal)⁻¹ ∧
     Game.advantage
         (distinguishingGame (bdlopHidingEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 0)
-          (fun _ => 1) (fun _ => 65537) (fun _ => PMF.pure 0) (fun _ => PMF.pure 0)
+          (fun _ => 1) (fun _ => 65537) r₁Law0 (fun _ => PMF.pure 0)
           (fun _ => PMF.pure 0) 0 0) (bdlopT2ZeroDistinguisher 0))
         (distinguishingGame (bdlopHidingEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 0)
-          (fun _ => 1) (fun _ => 65537) (fun _ => PMF.pure 0) (fun _ => PMF.pure 0)
+          (fun _ => 1) (fun _ => 65537) r₁Law0 (fun _ => PMF.pure 0)
           (fun _ => PMF.pure 0) (fun _ _ _ => 1) 0) (bdlopT2ZeroDistinguisher 0)) = 1 ∧
     Game.advantage
         (distinguishingGame (bdlopHidingEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1)
@@ -695,11 +713,11 @@ example
           (fun _ => 2) (fun _ => 4) 0)
           (bdlopParityAtOneDistinguisher (fun _ => 1) (fun _ => 1) (fun _ => 2) 0)) = 1 / 4 :=
   ⟨advantage_bdlopT2ZeroDistinguisher_eq (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
-      (fun _ => 65537) (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) 0 0
-      Nat.zero_lt_one Nat.zero_lt_one (by omega) rfl rfl (Or.inr rfl) rfl,
+      (fun _ => 65537) r₁Law0 (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) 0 0
+      Nat.zero_lt_one Nat.zero_lt_one rfl (Or.inr rfl) rfl,
     advantage_bdlopT2ZeroDistinguisher_pair_eq_one (fun _ => 1) (fun _ => 1) (fun _ => 0)
-      (fun _ => 1) (fun _ => 65537) (fun _ => PMF.pure 0) (fun _ => PMF.pure 0)
-      (fun _ => PMF.pure 0) 0 (fun _ _ _ => 1) 0 Nat.zero_lt_one Nat.zero_lt_one rfl rfl
+      (fun _ => 1) (fun _ => 65537) r₁Law0 (fun _ => PMF.pure 0)
+      (fun _ => PMF.pure 0) 0 (fun _ _ _ => 1) 0 Nat.zero_lt_one Nat.zero_lt_one rfl
       (Or.inl rfl) rfl (by have : Fact (1 < 65537) := ⟨by omega⟩; exact one_ne_zero),
     advantage_bdlopParityAtOneDistinguisher_eq_quarter (fun _ => 1) (fun _ => 1) (fun _ => 2)
       (fun _ => 4) r₁Law r₃Law 0 Nat.zero_lt_one (by omega) (by omega)⟩
@@ -715,7 +733,7 @@ example {W : Distinguisher} (hW : Cslib.Probability.IsPPT Turing.MultiTapeTM.enc
       (fun _ => 65537) (fun _ => [[0]]) W).IsPPT ∧
     (bdlopSystematicKeyBindingAdversary (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
       (fun _ => 65537)).IsPPT :=
-  ⟨exists_withinControlProfile_bdlopT2Zero,
+  ⟨Probability.ControlTime.exists_withinControlProfile_of_isPPTOn isPPT_bdlopT2ZeroDistinguisher,
     isPPT_bdlopParityAtOneDistinguisher (fun _ => 1) (fun _ => 1) (fun _ => 2)
       (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
       (Turing.MultiTapeTM.ComputableInPolyTime.const 1)

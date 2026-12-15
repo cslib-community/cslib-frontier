@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.Commitment.BDLOP.Basic
 public import CslibFrontier.Crypto.Computational.LWE.Module
-public import CslibFrontier.Languages.Probabilistic.Repeat
-public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
 import CslibFrontier.Crypto.Computational.Commitment.BDLOP.Binding
@@ -420,9 +418,7 @@ private def bdlopHidingA12Residues (nb ks dd qq : ℕ)
     addResidues qq ((A_top.getD i []).getD c [])
       (negacyclicInnerResidues dd qq (A₁₁_res.getD i []) (A_bot.map fun row => row.getD c []))
 
-/-- Word-level BDLOP hiding simulator turning an encoded Module-LWE sample word `sw` and
-sampled auxiliary block `A₁₁_res` into an encoded `(key, com)` pair. -/
-noncomputable def bdlopHidingBuildWord
+private noncomputable def bdlopHidingBuildWord
     (nb ll ks dd qq : ℕ) (mRes : List (List ℕ)) (A₁₁_res : List (List (List ℕ)))
     (sw : List Bool) : List Bool :=
   let expand := Classical.choose exists_computableInPolyTime_encodeModuleMatrix
@@ -461,9 +457,8 @@ private theorem computableInPolyTime_bdlopHidingA12Residues {α : Type} {encIn :
         (A₁₁_res x)) encIn (encList (encList (encList encNat))) := by
   realize_ppt [bdlopHidingA12Residues]
 
-/-- Polynomial-time computability of `bdlopHidingBuildWord`. -/
 @[fun_prop]
-theorem computableInPolyTime_bdlopHidingBuildWord {α : Type} {encIn : α ↪ List Bool}
+private theorem computableInPolyTime_bdlopHidingBuildWord {α : Type} {encIn : α ↪ List Bool}
     {nb ll ks dd qq : α → ℕ} {mRes : α → List (List ℕ)} {A₁₁_res : α → List (List (List ℕ))}
     {sw : α → List Bool}
     (hnb : ComputableInPolyTime nb encIn encUnary)
@@ -472,7 +467,7 @@ theorem computableInPolyTime_bdlopHidingBuildWord {α : Type} {encIn : α ↪ Li
     (hdd : ComputableInPolyTime dd encIn encUnary)
     (hqq : ComputableInPolyTime qq encIn encNat)
     (hm : ComputableInPolyTime mRes encIn encPolyVecRes)
-    (h11 : ComputableInPolyTime A₁₁_res encIn encPolyMatrixRes)
+    (h11 : ComputableInPolyTime A₁₁_res encIn (encList (encList (encList encNat))))
     (hsw : ComputableInPolyTime sw encIn encBits) :
     ComputableInPolyTime
       (fun x => bdlopHidingBuildWord (nb x) (ll x) (ks x) (dd x) (qq x) (mRes x)
@@ -484,7 +479,7 @@ theorem computableInPolyTime_bdlopHidingBuildWord {α : Type} {encIn : α ↪ Li
 
 /-- Randomized PPT word processor embedding an encoded Module-LWE sample `sw` into an encoded
 systematic BDLOP `(key, com)` sample by sampling `A₁₁` via `sampleModNat`. -/
-@[expose] noncomputable def bdlopHidingWordProc
+noncomputable def bdlopHidingWordProc
     (n_b l k_s d q : ℕ → ℕ) (mRes : ℕ → List (List ℕ))
     (κ : ℕ) (sw : List Bool) : ProbComp (List Bool) := do
   let A₁₁_res ← OracleComp.replicate (n_b κ) (OracleComp.replicate (l κ)
