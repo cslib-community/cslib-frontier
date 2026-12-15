@@ -269,8 +269,7 @@ private theorem exists_mix (F : SpectralPoint K V) (a b m : A → V) :
     (fun _ => by norm_num) (by norm_num) ![a, b]
   refine ⟨F', fun p q => ?_, ?_, fun x y => (hd x y).trans_eq ?_, ?_⟩
   · rw [← F'.pull_wireExponent, he]
-  · rw [← he, SpectralPoint.unitExponent, SpectralPoint.unitExponent, SpectralPoint.pull_apply,
-      F'.congr (antisymmRel_push_push Sum.inl m _)]
+  · rw [← F'.pull_unitExponent, he]
   · simp [Fin.sum_univ_two]; ring
   · have h := hle (push Sum.inr (unit K A 2))
     rw [F'.apply_push_unit_two] at h
