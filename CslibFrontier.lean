@@ -60,7 +60,6 @@ public import CslibFrontier.Foundations.Semantics.LTS.RelSeries
 public import CslibFrontier.Probability.MatrixConcentration.KhintchineKikuchi
 public import CslibFrontier.GameTheory.LoadBalancing.BallsIntoBins
 public import CslibFrontier.Probability.Distinguishing.LogConcaveFloor
-public import CslibFrontier.Probability.Distinguishing.Product
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg.Internal
 public import CslibFrontier.Foundations.Computability.RecursiveInJoin
 public import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
@@ -9208,6 +9207,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.IntBitSize
 public import CslibFrontier.DataStructure.BTree.Insert
 public import CslibFrontier.Algorithms.WordRAM.Auction.Solve
 public import CslibFrontier.Foundations.Analysis.DiscreteChebyshev.GridsAndRodrigues
+public import CslibFrontier.Probability.Distinguishing.Product
 public import CslibFrontier.Foundations.Algebra.EngelLieCartan.Cartan
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.OnlineToBatch
 public import CslibFrontier.Computability.Communication.MultiplexorHalfDuplexXORKRW.UrXorLowerBound
