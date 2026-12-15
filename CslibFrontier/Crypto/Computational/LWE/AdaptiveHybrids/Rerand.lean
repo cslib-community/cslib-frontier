@@ -66,7 +66,7 @@ mixing the blocks `a_i` and adding a linear combination to `b`.
   primitive sublattice extend to `Λ` with equal fiber size (Section 3.1).
 * `Cslib.Crypto.LWE.AdaptiveHybrids.bind_sampleGiven_map_actSample`: periodicity under block
   shears `T = 1 + Zᵀ` transfers via an element `E ∈ BlockUnitri k n q` on any measure supported on
-  integer non-top coordinates (Lemma 3.3).
+  integer non-top coordinates (algebraic/distributional core of Lemma 3.3).
 
 ## References
 
