@@ -58,7 +58,10 @@ from an optimal coupling (`Cslib.Probability.PMF.dist_bind_le_mul`).
   `Cslib.Probability.MarkovChain.IsStationary.distToStationary_le_half_mul_two_mul_pow`:
   two-step and `t`-step `(1 / 2) * (2 * δ) ^ t` contraction for `π`-stationary kernels
   ([ArbitmanNaorSegev2010], Theorem 5.6).
-* `Cslib.Probability.MarkovChain.IsStationary.mixingTime_le_iff`: `t_mix(ε) ≤ t ↔ d(t) ≤ ε`.
+* `Cslib.Probability.MarkovChain.le_mixingTime_iff`,
+  `Cslib.Probability.MarkovChain.mixingTime_le_natCast_iff`,
+  `Cslib.Probability.MarkovChain.IsStationary.mixingTime_le_iff`: characterization of
+  `t_mix(ε)` via `⨅` and `t_mix(ε) ≤ t ↔ d(t) ≤ ε`.
 * `Cslib.Probability.MarkovChain.IsStationary.mixingTime_le_ceil_logb_mul`: (4.34).
 
 ## References
@@ -90,9 +93,8 @@ noncomputable def distPair (P : MarkovChain S) (t : ℕ) : ℝ :=
 
 /-- The mixing time `t_mix(ε) = min {t | d(t) ≤ ε}` ([LevinPeres2017], (4.30)), or `⊤` if
 `d(t) > ε` for every `t`. -/
-noncomputable def mixingTime (P : MarkovChain S) (π : PMF S) (ε : ℝ) : ℕ∞ :=
-  open Classical in
-  if h : ∃ t, P.distToStationary π t ≤ ε then (Nat.find h : ℕ∞) else ⊤
+@[expose] noncomputable def mixingTime (P : MarkovChain S) (π : PMF S) (ε : ℝ) : ℕ∞ :=
+  ⨅ (t : ℕ) (_ : P.distToStationary π t ≤ ε), (t : ℕ∞)
 
 variable (P : MarkovChain S) (π : PMF S)
 
@@ -107,8 +109,12 @@ theorem distToStationary_le {t : ℕ} {ε : ℝ} (h : ∀ x, dist ((P ^ t) x) π
 theorem distToStationary_nonneg (t : ℕ) : 0 ≤ P.distToStationary π t :=
   Real.iSup_nonneg fun _ => dist_nonneg
 
+scoped grind_pattern distToStationary_nonneg => P.distToStationary π t
+
 theorem distToStationary_le_one (t : ℕ) : P.distToStationary π t ≤ 1 :=
   P.distToStationary_le π (fun _ => dist_le_one _ _) zero_le_one
+
+scoped grind_pattern distToStationary_le_one => P.distToStationary π t
 
 theorem dist_le_distPair (t : ℕ) (x y : S) :
     dist ((P ^ t) x) ((P ^ t) y) ≤ P.distPair t :=
@@ -123,8 +129,12 @@ theorem distPair_le {t : ℕ} {ε : ℝ} (h : ∀ x y, dist ((P ^ t) x) ((P ^ t)
 theorem distPair_nonneg (t : ℕ) : 0 ≤ P.distPair t :=
   Real.iSup_nonneg fun _ => Real.iSup_nonneg fun _ => dist_nonneg
 
+scoped grind_pattern distPair_nonneg => P.distPair t
+
 theorem distPair_le_one (t : ℕ) : P.distPair t ≤ 1 :=
   P.distPair_le (fun _ _ => dist_le_one _ _) zero_le_one
+
+scoped grind_pattern distPair_le_one => P.distPair t
 
 variable {P π}
 
@@ -253,37 +263,53 @@ theorem IsStationary.distToStationary_le_half_mul_two_mul_pow (hπ : P.IsStation
   simpa using dist_prod_ofFn_le ht (fun _ => P) (fun _ => hπ)
     (fun _ y => by simpa using P.dist_le_distToStationary π 1 y) x
 
+/-- Lower bounds on the mixing time: `d ≤ t_mix(ε)` iff every time step `t` with
+`d(t) ≤ ε` satisfies `d ≤ t`. -/
+theorem le_mixingTime_iff {ε : ℝ} {d : ℕ∞} :
+    d ≤ P.mixingTime π ε ↔ ∀ t : ℕ, P.distToStationary π t ≤ ε → d ≤ t := by
+  simp only [mixingTime, le_iInf_iff]
+
+/-- The mixing time is below `r` iff some time step `t < r` satisfies `d(t) ≤ ε`. -/
+theorem mixingTime_lt_iff {ε : ℝ} {r : ℕ∞} :
+    P.mixingTime π ε < r ↔ ∃ t : ℕ, (t : ℕ∞) < r ∧ P.distToStationary π t ≤ ε := by
+  simp only [mixingTime, iInf_lt_iff, exists_prop, and_comm]
+
+/-- The mixing time is below `k` iff some time step `t < k` satisfies `d(t) ≤ ε`. -/
+theorem mixingTime_lt_natCast_iff {ε : ℝ} {k : ℕ} :
+    P.mixingTime π ε < k ↔ ∃ t : ℕ, t < k ∧ P.distToStationary π t ≤ ε := by
+  simp [mixingTime_lt_iff]
+
+/-- The mixing time is at most `k` iff some time step `t ≤ k` satisfies `d(t) ≤ ε`. -/
+theorem mixingTime_le_natCast_iff {ε : ℝ} {k : ℕ} :
+    P.mixingTime π ε ≤ k ↔ ∃ t : ℕ, t ≤ k ∧ P.distToStationary π t ≤ ε := by
+  rw [← ENat.lt_add_one_iff (ENat.natCast_ne_top k), ← Nat.cast_succ,
+    P.mixingTime_lt_natCast_iff]
+  simp
+
 theorem mixingTime_eq_top_iff (ε : ℝ) :
     P.mixingTime π ε = ⊤ ↔ ∀ t, ε < P.distToStationary π t := by
-  classical
-  unfold mixingTime
-  split_ifs with h
-  · simpa [not_forall] using h
-  · simpa using h
+  simp [mixingTime, not_le]
 
 theorem mixingTime_le_of_distToStationary_le {ε : ℝ} {t : ℕ}
-    (h : P.distToStationary π t ≤ ε) : P.mixingTime π ε ≤ t := by
-  classical
-  unfold mixingTime
-  split_ifs with hex
-  · exact ENat.natCast_le_natCast.mpr (Nat.find_min' _ h)
-  · exact absurd ⟨t, h⟩ hex
+    (h : P.distToStationary π t ≤ ε) : P.mixingTime π ε ≤ t :=
+  iInf₂_le t h
+
+/-- Larger error thresholds give smaller mixing times. -/
+theorem mixingTime_antitone : Antitone (P.mixingTime π) :=
+  fun _ _ h => le_mixingTime_iff.2 fun _ ht => P.mixingTime_le_of_distToStationary_le (ht.trans h)
 
 theorem distToStationary_le_of_mixingTime_eq {ε : ℝ} {t : ℕ} (h : P.mixingTime π ε = t) :
     P.distToStationary π t ≤ ε := by
-  classical
-  unfold mixingTime at h
-  split_ifs at h with hex
-  · exact ENat.natCast_inj.mp h ▸ Nat.find_spec hex
-  · exact absurd h (ENat.top_ne_natCast t)
+  obtain ⟨s, hst, hs⟩ := P.mixingTime_le_natCast_iff.mp h.le
+  have hts : t ≤ s := ENat.natCast_le_natCast.mp (h ▸ P.mixingTime_le_of_distToStationary_le hs)
+  exact le_antisymm hst hts ▸ hs
 
 /-- For stationary `π`, the chain is `ε`-mixed after `t` steps exactly when `t_mix(ε) ≤ t`. -/
 theorem IsStationary.mixingTime_le_iff (hπ : P.IsStationary π) (ε : ℝ) (t : ℕ) :
     P.mixingTime π ε ≤ t ↔ P.distToStationary π t ≤ ε := by
-  refine ⟨fun h => ?_, P.mixingTime_le_of_distToStationary_le⟩
-  obtain ⟨s, hs⟩ := ENat.ne_top_iff_exists.mp (ne_top_of_le_ne_top (ENat.natCast_ne_top t) h)
-  exact (hπ.antitone_distToStationary (ENat.natCast_le_natCast.mp (hs ▸ h))).trans
-    (P.distToStationary_le_of_mixingTime_eq hs.symm)
+  rw [P.mixingTime_le_natCast_iff]
+  exact ⟨fun ⟨s, hst, hs⟩ => (hπ.antitone_distToStationary hst).trans hs,
+    fun h => ⟨t, le_rfl, h⟩⟩
 
 /-- `t_mix(ε) ≤ ⌈log₂ ε⁻¹⌉ t_mix(1/4)` for stationary `π` and `0 < ε`
 ([LevinPeres2017], (4.34)). -/
