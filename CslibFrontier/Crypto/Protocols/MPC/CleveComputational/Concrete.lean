@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Protocols.MPC.CleveMultiparty
 public import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -462,7 +461,10 @@ theorem MultiBitSelectionScheme.isCoalitionSecure_of_controlWithin {m t : ℕ}
 
 private theorem polynomiallyBounded_cleveAdviceBound (S : BitSelectionScheme) (hPPT : S.IsPPT) :
     PolynomiallyBounded (cleveAdviceBound S) := by
-  have hr : PolynomiallyBounded S.rounds := hPPT.rounds_poly.polynomiallyBounded
+  have hr : PolynomiallyBounded S.rounds := by
+    obtain ⟨c, d, hcd⟩ := hPPT.rounds_poly.polyBounded_length.exists_le
+    exact PolynomiallyBounded.of_forall_le c d fun n => by
+      simpa only [encUnary_apply, List.length_replicate] using hcd n
   have ht : PolynomiallyBounded (cleveAdviceTarget S) :=
     hr.mono (Filter.Eventually.of_forall fun n => by
       dsimp only [cleveAdviceTarget]; split_ifs <;> omega)
@@ -693,10 +695,9 @@ theorem agreeProb_eq_of_rounds_eq_zero (S : BitSelectionScheme) {n : ℕ}
   have hagree : S.agreeProb n =
       ((μA true) * (μB true) + (μA false) * (μB false)).toReal := by
     rw [BitSelectionScheme.agreeProb, honestRun_eq_prod_of_rounds_eq_zero S hzero, agree_prod_bool]
-  rw [hagree, hA, hB,
-    ENNReal.toReal_add (ENNReal.mul_ne_top (μA.apply_ne_top _) (μB.apply_ne_top _))
-      (ENNReal.mul_ne_top (μA.apply_ne_top _) (μB.apply_ne_top _)),
-    ENNReal.toReal_mul, ENNReal.toReal_mul, toReal_false_eq_one_sub, toReal_false_eq_one_sub]
+  rw [hagree, hA, hB]
+  ennreal_to_real
+  rw [toReal_false_eq_one_sub, toReal_false_eq_one_sub]
 
 /-- Centered independent-product identity for `S.rounds n = 0`:
 `S.agreeProb n - 1 / 2 = 2 * (S.honestOutAProb n - 1 / 2) * (S.honestOutBProb n - 1 / 2)`. -/
@@ -707,23 +708,13 @@ theorem agreeProb_sub_half_eq_of_rounds_eq_zero (S : BitSelectionScheme) {n : �
   rw [agreeProb_eq_of_rounds_eq_zero S hzero]
   ring
 
-private theorem zero_round_marginal_tradeoff {pA pB : ℝ} (_hpA0 : 0 ≤ pA) (_hpA1 : pA ≤ 1)
-    (hpB0 : 0 ≤ pB) (hpB1 : pB ≤ 1) :
+private theorem zero_round_marginal_tradeoff {pA pB : ℝ} (hpB0 : 0 ≤ pB) (hpB1 : pB ≤ 1) :
     pA ≤ 1 - (pA * pB + (1 - pA) * (1 - pB)) ∨ pA * pB + (1 - pA) * (1 - pB) ≤ pA := by
-  set agree := pA * pB + (1 - pA) * (1 - pB)
-  rcases le_or_gt agree (1 / 2) with hhalf | hhalf
-  · rcases le_or_gt pA (1 / 2) with hp | hp
-    · exact Or.inl (by linarith)
-    · exact Or.inr (by linarith)
-  · rcases le_or_gt pA (1 / 2) with hp | hp
-    · have hle : agree ≤ 1 - pA := by
-        have : (1 - 2 * pA) * pB ≥ 0 := mul_nonneg (by linarith) hpB0
-        linarith
-      exact Or.inl (by linarith)
-    · have hle : agree ≤ pA := by
-        have : (2 * pA - 1) * (1 - pB) ≥ 0 := mul_nonneg (by linarith) (by linarith)
-        linarith
-      exact Or.inr hle
+  rcases le_or_gt pA (1 / 2) with hp | hp
+  · have : 0 ≤ (1 - 2 * pA) * pB := mul_nonneg (by linarith) hpB0
+    exact Or.inl (by linarith)
+  · have : 0 ≤ (2 * pA - 1) * (1 - pB) := mul_nonneg (by linarith) (by linarith)
+    exact Or.inr (by linarith)
 
 /-- **Computational zero-round trade-off** (analogue of `cleve_zero_round_bound`): whenever
 `S.rounds n = 0`, BOTH honest output marginals satisfy `p_i ≤ 1 - S.agreeProb n ∨ S.agreeProb n ≤
@@ -741,8 +732,8 @@ theorem cleve_twoParty_zero_round_tradeoff (S : BitSelectionScheme) {n : ℕ}
     rw [honestOutBProb_eq_of_rounds_eq_zero S hzero]
     exact (ENNReal.toReal_mono ENNReal.one_ne_top (PMF.coe_le_one _ _)).trans_eq ENNReal.toReal_one
   rw [agreeProb_eq_of_rounds_eq_zero S hzero]
-  refine ⟨zero_round_marginal_tradeoff hpA0 hpA1 hpB0 hpB1, ?_⟩
-  simpa only [mul_comm] using zero_round_marginal_tradeoff hpB0 hpB1 hpA0 hpA1
+  refine ⟨zero_round_marginal_tradeoff hpB0 hpB1, ?_⟩
+  simpa only [mul_comm] using zero_round_marginal_tradeoff (pA := S.honestOutBProb n) hpA0 hpA1
 
 /-- At `S.rounds n = 0`, BOTH honest party marginals simultaneously have distance at least
 `S.agreeProb n - 1 / 2 - |p - 1 / 2|` from any reference probability `p : ℝ`. -/
