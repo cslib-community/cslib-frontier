@@ -786,14 +786,13 @@ Cited in [DualAttack.lean](../CslibFrontier/Crypto/Computational/Lattice/DualAtt
 <a id="anthropicvpvnp2026"></a>
 ## anthropicvpvnp2026
 
-Anthropic. *VP ≠ VNP over every field*, 23 November 2026, bibliography key `AnthropicVPVNP2026`.
-The AI-authored [paper](https://github.com/anthropics/formal-math/blob/11b6c7e3c927df2658f513b6b68ea7f8929c62c5/vp-vnp/paper.pdf)
-and [Lean development](https://github.com/anthropics/formal-math/blob/11b6c7e3c927df2658f513b6b68ea7f8929c62c5/vp-vnp/Paper/Tensors.lean)
-are pinned at `11b6c7e`. Definition A.1 and Lemma A.2 (p. 19, `lem_exponents`) give the
-unit power law, wire pseudometric and tree bound over fields.
-[WireExponent](../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/WireExponent.lean)
-extends those statements to commutative semirings. The inventory entry covers these
-statements only. The paper's separation claim is outside its scope.
+Anthropic.
+*VP ≠ VNP over every field*, 23 November 2026, bibliography key `AnthropicVPVNP2026`.
+The AI-authored [paper](https://github.com/anthropics/formal-math/blob/11b6c7e3c927df2658f513b6b68ea7f8929c62c5/vp-vnp/paper.pdf) and [Lean development](https://github.com/anthropics/formal-math/blob/11b6c7e3c927df2658f513b6b68ea7f8929c62c5/vp-vnp/Paper/Tensors.lean) are pinned at `11b6c7e`.
+Definition A.1 and Lemma A.2 (p. 19, `lem_exponents`) give the unit power law, wire pseudometric and tree bound over fields.
+[WireExponent](../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/WireExponent.lean) extends those statements to commutative semirings.
+The inventory entry covers these statements only.
+The paper's separation claim is outside its scope.
 
 <a id="apostolicobreslauergalil95"></a>
 ## apostolicobreslauergalil95
