@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.CheckerPinBits
 public import CslibFrontier.Computability.WordRAM.Trace.PackedAddress
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.Call
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Native literal pin writing at the physical checker word addresses
@@ -64,11 +65,9 @@ theorem pinAddress_fits (w base n head count : ℕ) (v : Fin count)
   have hs : head + 12 * (v.val % cap) + 9 ≤ n := by
     dsimp [cap] at *
     omega
-  have hq' := Nat.mul_le_mul_right n (Nat.succ_le_of_lt hq)
   apply hf.of_le
   change base + q * n + (head + 12 * (v.val % cap) + 0) + 9 ≤ base + (count ⌈/⌉ cap) * n
-  rw [Nat.succ_mul] at hq'
-  omega
+  stride_omega
 
 private abbrev addrBank : Fin 10 ↪ Fin 31 := Fin.castAddEmb 21
 private abbrev emitBank : Fin 18 ↪ Fin 31 :=
@@ -131,8 +130,8 @@ private theorem locate_exec (w : ℕ) (x : Data 31) (base n processor slot : ℕ
     (hs : x.regs (addrBank AddressReg.slot) = slot)
     (hf : Fits w (base + processor * n + slot)) :
     Exec w locate x (locateData x base n processor slot) 3 := by
-  have h₀ := hf.of_le (show processor * n ≤ base + processor * n + slot by omega)
-  have h₁ := hf.of_le (show base + processor * n ≤ base + processor * n + slot by omega)
+  have h₀ : Fits w (processor * n) := by fits
+  have h₁ : Fits w (base + processor * n) := by fits
   refine WP.Exact.exec ?_
   wram_exec [locate, hb, hn, hp, hs, hf, h₀, h₁]
   rfl
@@ -154,7 +153,7 @@ private theorem locate_comap (x : Data 31) (k : Kind) (base n processor slot : �
 /-- One fixed native program writes each literal pin in the actual flat physical checker
 slots and changes no address outside the record's first nine fields. -/
 theorem packedVertexCode_exec (w : ℕ) (k : Kind) (base n head vertex : ℕ) (m : ℕ → ℕ)
-    (hn : 24 ≤ n) (hh : 2 * (head + 1) ≤ n) (hw : Fits w n) (hv : Fits w vertex)
+    (hn : 24 ≤ n) (hh : 2 * (head + 1) ≤ n) (hw : Fits w n)
     (hmask : Fits w 255) (hf : Fits w (pinAddress base n head vertex 0 + 9)) :
     ∃ result, ExecWithin w packedVertexCode (packedVertexInitial k base n head vertex m) result
       88 ∧ result.mem (pinAddress base n head vertex 0) = 1 ∧
@@ -162,6 +161,11 @@ theorem packedVertexCode_exec (w : ℕ) (k : Kind) (base n head vertex : ℕ) (m
         (vertexTable k.test j).toNat) ∧
       ∀ a, a < pinAddress base n head vertex 0 ∨ pinAddress base n head vertex 0 + 9 ≤ a →
         result.mem a = m a := by
+  have hv : Fits w vertex := by
+    have hmul := Nat.mul_le_mul_right (vertex / (n / 24)) (Nat.div_le_self n 24)
+    apply hf.of_le
+    change vertex ≤ base + (vertex / (n / 24)) * n + (head + 12 * (vertex % (n / 24)) + 0) + 9
+    stride_omega
   let x := packedVertexInitial k base n head vertex m
   let q := (address n head vertex 0).1
   let s := (address n head vertex 0).2
