@@ -449,6 +449,33 @@ words, and the table of the empty word and the receiver's output bits. -/
     encPi encBits fun i : Fin 2 =>
       Fin.cases (motive := fun _ => List Bool) [] (fun _ => bitsZipWith4 chosenBit r p.1 p.2 r) i)
 
+/-- Encoding a corrupted-receiver guessing input built from `(k, state, t, w, X, r)` agrees
+with `encGuessInputFields` of `reductionGuessWords`. -/
+theorem encGuessInput_reductionGuessWords {k : ℕ} (t : Fin (m k) → BitString k)
+    (w : BitString (m k)) (X : Fin (m k) → Bool → Bool) (r : BitString (m k))
+    (state : List Bool) :
+    let Y : Fin (m k) → Bool → Bool :=
+      fun j b => X j b ^^ if b = r j then hash (List.ofFn (t j)) else w j
+    encGuessInput (iknpEncoding hash m)
+        ⟨k, (), state, singletonView (iknpReceiverView r t Y),
+          batchOTAnswer (Fin.cases (motive := fun i => (batchOTSpec (m k) Bool).Query () i)
+            X (fun _ => r))⟩ =
+      encGuessInputFields (iknpEncoding hash m)
+        (reductionGuessWords hash k (List.ofFn fun j => List.ofFn (t j)) (List.ofFn w)
+          (List.ofFn fun j => X j false, List.ofFn fun j => X j true) (List.ofFn r) state) := by
+  let E := iknpEncoding hash m
+  refine Eq.trans (encGuessInput_apply E _) (congrArg (encGuessInputFields E) ?_)
+  simp only [reductionGuessWords, List.map_ofFn, Function.comp_def, bitsZipWith4_ofFn]
+  refine Prod.ext rfl (Prod.ext rfl (Prod.ext rfl (Prod.ext ?_ ?_)))
+  · refine Eq.trans (E.view.encCoalition_singleton k () 1 _) ?_
+    rfl
+  · simp only [E, PartyEncoding.encAll, Function.Embedding.coeFn_mk, encDPi_apply]
+    refine congrArg _ (funext fun i => Fin.cases rfl (fun j => ?_) i)
+    obtain rfl := Fin.fin_one_eq_zero j
+    refine congrArg List.ofFn (funext fun l => ?_)
+    change X l (r l) = chosenBit (r l) (X l false) (X l true) (r l)
+    cases r l <;> rfl
+
 /-- `reductionGuessWords` of computed parts is computed in polynomial time. -/
 theorem reductionGuessWords_polyTime (hh : ComputableInPolyTime hash encBits encBool)
     {γ : Type} {enc : γ ↪ List Bool} {k : γ → ℕ} {t : γ → List (List Bool)}
@@ -494,24 +521,10 @@ theorem isPPT_iknpReceiverToCR (hh : ComputableInPolyTime hash encBits encBool)
       xs = fun i => Fin.cases (motive := fun i => (batchOTSpec (m x.level) Bool).Query () i) X
         (fun _ => r) i :=
     ⟨xs 0, xs 1, funext fun i => Fin.cases rfl (fun j => Fin.cases rfl (fun k => k.elim0) j) i⟩
-  refine congrArg ProbComp.eval (Eq.trans (congrArg W ?_) (hWeq ⟨x.level, (), state, _, _⟩).symm)
-  have hp : E.input.rep x.level () 0
-      (Fin.cases (motive := fun i => (batchOTSpec (m x.level) Bool).Query () i) X (fun _ => r) 0) =
-        (List.ofFn fun j => X j false, List.ofFn fun j => X j true) := rfl
-  have hr : E.input.rep x.level () 1
-      (Fin.cases (motive := fun i => (batchOTSpec (m x.level) Bool).Query () i) X (fun _ => r) 1) =
-        List.ofFn r := rfl
-  simp only [reductionGuessWords, hp, hr, List.map_ofFn, Function.comp_def,
-    bitsZipWith4_ofFn]
-  refine Prod.ext rfl (Prod.ext rfl (Prod.ext rfl (Prod.ext ?_ ?_)))
-  · refine Eq.trans ?_ (E.view.encCoalition_singleton x.level () 1 _).symm
-    rfl
-  · simp only [PartyEncoding.encAll, Function.Embedding.coeFn_mk, encDPi_apply]
-    refine congrArg _ (funext fun i => Fin.cases rfl (fun j => ?_) i)
-    obtain rfl := Fin.fin_one_eq_zero j
-    refine congrArg List.ofFn (funext fun j => ?_)
-    change (if r j then X j true else X j false) = X j (r j)
-    cases r j <;> rfl
+  refine congrArg ProbComp.eval (Eq.trans (congrArg W ((encGuessInputFields E).injective ?_))
+    (hWeq ⟨x.level, (), state, _, _⟩).symm)
+  exact (encGuessInput_reductionGuessWords hash m x.inputs x.outputs X r state).symm.trans
+    (encGuessInput_apply E _)
 
 end Cslib.Crypto.Protocols.MPC
 

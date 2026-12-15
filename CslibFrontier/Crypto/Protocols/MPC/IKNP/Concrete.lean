@@ -17,9 +17,8 @@ import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalitionConcrete
 import CslibFrontier.Crypto.Protocols.MPC.WorldPerturbation
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -585,40 +584,19 @@ private theorem iknpPrepGuess_polyTime (hash : List Bool → Bool) (m : ℕ → 
         ((ComputableInPolyTime.fst _ _).comp (.snd _ _))))
       ((ComputableInPolyTime.snd _ _).comp (.snd _ _))
   refine hwords.of_enc_eq fun z => ?_
-  refine Eq.trans (encGuessInput_apply E (iknpPrepGuess hash m z))
-    (congrArg (encGuessInputFields E) ?_)
   have hp : ∀ ws, pad (List.ofFn fun j => List.ofFn (z.1.inputs j)).length ws =
       List.ofFn (BitString.ofList (m z.1.level) ws) := fun ws => by
     dsimp only [pad]
     rw [List.length_ofFn, BitString.ofFn_ofList_eq_take]
-  refine Prod.ext rfl (Prod.ext rfl (Prod.ext rfl (Prod.ext ?_ ?_)))
-  · refine Eq.trans (E.view.encCoalition_singleton z.1.level () 1 _) ?_
-    dsimp only [prepWords, reductionGuessWords, iknpPrepGuess, singletonView, iknpReceiverViewWords,
-      iknpReceiverView]
-    rw [hp (z.2.1 1), hp (z.2.1 0).1, hp (z.2.1 0).2, List.map_ofFn]
-    refine congrArg (encPi encBits) (funext fun _ => congrArg encIKNPReceiverViewWords ?_)
-    change IKNPReceiverViewWords.mk _ _ _ _ = _
-    congr 1 <;> refine ((bitsZipWith4_ofFn (redMask _) _ _ _ _).trans
-      (congrArg List.ofFn (funext fun j => ?_))).symm <;>
-      simp only [redMask, BitString.ofList] <;> rfl
-  · change encPi encBits (fun i => E.output.enc i (E.output.rep (iknpPrepGuess hash m z).secParam
-        (iknpPrepGuess hash m z).desc i ((iknpPrepGuess hash m z).outputs i))) = _
-    dsimp only [prepWords, reductionGuessWords]
-    refine congrArg (encPi encBits) (funext fun i => Fin.cases rfl (fun k => ?_) i)
-    obtain rfl := Fin.fin_one_eq_zero k
-    change encBits (List.ofFn ((iknpPrepGuess hash m z).outputs (Fin.succ 0))) = _
-    rw [Fin.cases_succ, hp (z.2.1 1), hp (z.2.1 0).1, hp (z.2.1 0).2]
-    refine congrArg encBits (((bitsZipWith4_ofFn chosenBit _ _ _ _).trans
-      (congrArg List.ofFn (funext fun j => ?_))).symm)
-    have hbit : ∀ b x0 x1 : Bool,
-        chosenBit b x0 x1 b = (if b then x1 else x0) := by decide
-    change chosenBit (BitString.ofList (m z.1.level) (z.2.1 1) j)
-        (BitString.ofList (m z.1.level) (z.2.1 0).1 j)
-        (BitString.ofList (m z.1.level) (z.2.1 0).2 j)
-        (BitString.ofList (m z.1.level) (z.2.1 1) j) =
-      (if BitString.ofList (m z.1.level) (z.2.1 1) j then BitString.ofList (m z.1.level) (z.2.1 0).2
-      else BitString.ofList (m z.1.level) (z.2.1 0).1) j
-    cases BitString.ofList (m z.1.level) (z.2.1 1) j <;> exact hbit _ _ _
+  have heq := encGuessInput_reductionGuessWords hash m z.1.inputs z.1.outputs
+    (fun j b => (if b then BitString.ofList (m z.1.level) (z.2.1 0).2
+      else BitString.ofList (m z.1.level) (z.2.1 0).1) j)
+    (BitString.ofList (m z.1.level) (z.2.1 1)) z.2.2
+  dsimp only at heq
+  refine heq.trans (congrArg (encGuessInputFields E) ?_)
+  dsimp only [prepWords]
+  rw [hp (z.2.1 1), hp (z.2.1 0).1, hp (z.2.1 0).2]
+  rfl
 
 /-- Polynomial-preserving step schedule achieved by lifting a two-stage `WithinIKNPControl`
 environment through `iknpReceiverToCR` with reduction constants `(c, d)`. -/
@@ -704,45 +682,24 @@ theorem exists_withinControlProfile_iknpReceiverToCR (hash : List Bool → Bool)
     ControlTime.exists_keep_controlTime (@ComputableInPolyTime.id' _ (CorrelationRobust.encInput m))
   obtain ⟨k₃, s₃, c₃, d₃, -, -, hstage2⟩ :=
     ControlTime.exists_prepare_controlTime (iknpPrepGuess_polyTime hash m hh)
-  let c := c₁ + c₂ + c₃
-  let d := d₁ + d₂ + d₃
+  let c := c₁ + c₂ + c₃; let d := d₁ + d₂ + d₃
   refine ⟨k₁ + k₂ + k₃ + 6,
     s₁ + s₂ + s₃ + ControlTime.compOverheadStates + ControlTime.compOverheadStates +
       ControlTime.compOverheadStates,
     c, d, by omega, by omega, fun n B Z hZ => ?_⟩
-  let t1 : ℕ → ℕ := fun len =>
-    ControlTime.gluePoly c d len + ControlTime.prepareSteps c d B.profile len
-  have h1 : ComputesInControlTimeOn (CorrelationRobust.encInput m)
-      (encProd (CorrelationRobust.encInput m) (encProd (encDPi E.input.enc) encBits))
-      (k₂ + (B.tapes + k₁ + 2)) (s₂ + (s₁ + B.states + ControlTime.compOverheadStates))
-      (fun a => t1 (CorrelationRobust.encInput m a).length)
-      (fun a => (fun b => (a, b)) <$>
-        ((fun c => ((fun i => E.input.rep a.level () i (c.inputs i)), c.state)) <$>
-          Z.choose a.level ())) :=
-    (hkeep (hstage1 hZ.1)).mono le_rfl le_rfl fun x =>
-      Nat.add_le_add
-        (ControlTime.gluePoly_mono (by dsimp only [c]; omega) (by dsimp only [d]; omega) le_rfl)
-        (ControlTime.prepareSteps_le (by dsimp only [c]; omega) (by dsimp only [d]; omega)
-          (fun _ => le_rfl) _)
-  have h2 : ComputesInControlTimeOn
-      (encProd (CorrelationRobust.encInput m) (encProd (encDPi E.input.enc) encBits))
-      encBool (B.tapes + k₃ + 2) (s₃ + B.states + ControlTime.compOverheadStates)
-      (fun y => ControlTime.prepareSteps c d B.profile
-        (encProd (CorrelationRobust.encInput m) (encProd (encDPi E.input.enc) encBits) y).length)
-      (fun y =>
-        let g := iknpPrepGuess hash m y
-        Z.guess g.secParam g.desc g.state (g.views, g.outputs)) :=
-    (hstage2 hZ.2).mono le_rfl le_rfl fun _ =>
-      ControlTime.prepareSteps_le (by omega) (by omega) (fun _ => le_rfl) _
-  have hcomb := h1.bind_seqTime (ControlTime.prepareSteps_mono c d B.profile) h2
-  refine (hcomb.mono ?_ ?_ fun _ => le_rfl).congr fun x => ?_
-  · dsimp only [iknpCRControlProfile]; omega
-  · dsimp only [iknpCRControlProfile]; omega
-  · dsimp only [E, iknpEncoding]
-    rw [ProbComp.eval_bind]
-    nth_rw 1 [ProbComp.eval_map]
-    rw [PMF.bind_map]
-    exact eval_iknpReceiverToCR_eq hash m Z x
+  have h1 := (hkeep (hstage1 hZ.1)).mono le_rfl le_rfl fun _ =>
+    Nat.add_le_add (ControlTime.gluePoly_mono (c' := c) (d' := d) (by omega) (by omega) le_rfl)
+      (ControlTime.prepareSteps_le (c₂ := c) (d₂ := d) (by omega) (by omega) (fun _ => le_rfl) _)
+  have h2 := (hstage2 hZ.2).mono le_rfl le_rfl fun _ =>
+    ControlTime.prepareSteps_le (c₂ := c) (d₂ := d) (by omega) (by omega) (fun _ => le_rfl) _
+  have hcomb := h1.bind_seqTime
+    (t₁ := fun k => ControlTime.gluePoly c d k + ControlTime.prepareSteps c d B.profile k)
+    (ControlTime.prepareSteps_mono c d B.profile) h2
+  refine (hcomb.mono (by dsimp only [iknpCRControlProfile]; omega)
+    (by dsimp only [iknpCRControlProfile]; omega) fun _ => le_rfl).congr fun x => ?_
+  dsimp only [E, iknpEncoding]
+  rw [ProbComp.eval_bind]; nth_rw 1 [ProbComp.eval_map]; rw [PMF.bind_map]
+  exact eval_iknpReceiverToCR_eq hash m Z x
 
 /-- **Finite-control concrete receiver privacy for `iknpFamily hash m`** without caller-supplied
 reduction premises: fixed reduction constants `(kGlue, sGlue, c, d)` transfer any concrete
@@ -1335,12 +1292,11 @@ theorem semiHonestAdvantage_iknpZeroSeed_ge_half {κ m : ℕ}
         (batchOTFunctionality (m + 1) Bool) {1} S (x true) (iknpZeroSeedDist H) := by
     rw [← Game.advantage_pure_of_ne Bool.false_ne_true,
       ← eval_iknpZeroSeed_realJoint H r false, ← eval_iknpZeroSeed_realJoint H r true]
-    refine (Game.advantage_triangle _
-      (ProbComp.eval (idealJoint (batchOTFunctionality (m + 1) Bool) {1} S (x false) >>=
-        iknpZeroSeedDist H)) _).trans ?_
-    simp only [semiHonestAdvantage]
-    rw [hideal]
-    nth_rw 1 [Game.advantage_comm]
+    game_trans [ProbComp.eval
+      (idealJoint (batchOTFunctionality (m + 1) Bool) {1} S (x false) >>= iknpZeroSeedDist H)]
+    · rw [Game.advantage_comm]
+    · exact le_rfl
+    · simp only [semiHonestAdvantage, hideal]; exact le_rfl
   by_contra hnone
   push Not at hnone
   have hlt :

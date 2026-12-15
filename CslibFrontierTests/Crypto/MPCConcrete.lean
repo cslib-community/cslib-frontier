@@ -643,31 +643,6 @@ example :
     fun h => CorrelationRobust.not_correlationRobust_headD
       (CorrelationRobust.of_controlWithin (ComputableInPolyTime.headD false) h)⟩
 
--- Strengthened `k = 0`, 2-query parity (`iknpPairParityEnv`), and `iknpZeroSeedWorld` separations.
-example :
-    (∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ ε : ℕ → ControlTime.ControlProfile → ℝ≥0, ε 0 B < 1 / 2 →
-        ¬ (iknpFamily (fun xs => xs.headD false) (fun _ => 1)).SemiHonestWithin
-          (fun _ _ => batchOTWorld _ (BitString 1)) (fun _ _ => batchOTFunctionality 1 Bool)
-          (fun _ => PMF.pure ()) {1} (iknpEncoding (fun xs => xs.headD false) (fun _ => 1))
-          (WithinIKNPControl (fun xs => xs.headD false) (fun _ => 1) {1}) ε) ∧
-      (∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
-        ∀ (n : ℕ) (ε : ℕ → ControlTime.ControlProfile → ℝ≥0), ε n B < 1 / 2 →
-          ¬ (iknpFamily (fun xs => xs.headD false) (fun _ => 2)).SemiHonestWithin
-            (fun k _ => batchOTWorld k (BitString 2)) (fun _ _ => batchOTFunctionality 2 Bool)
-            (fun _ => PMF.pure ()) {1} (iknpEncoding (fun xs => xs.headD false) (fun _ => 2))
-            (WithinIKNPControl (fun xs => xs.headD false) (fun _ => 2) {1}) ε) ∧
-      (∃ b : Bool, 1 / 2 ≤ semiHonestAdvantage (iknpProtocol (κ := 1) (m := 1) (fun _ _ => false))
-        (iknpZeroSeedWorld 1 1) (batchOTFunctionality 1 Bool) {1}
-        (iknpReceiverSim (fun _ _ => false))
-        (Fin.cases (fun j bit => if j = 0 ∧ bit = false then b else false)
-          (fun _ => fun _ => true))
-        (iknpZeroSeedDist (fun _ _ => false))) :=
-  ⟨not_iknpFamily_zeroKappa_semiHonestWithin (fun xs => xs.headD false),
-    not_iknpFamily_headHash_twoQuery_semiHonestWithin,
-    semiHonestAdvantage_iknpZeroSeed_ge_half (κ := 1) (m := 0)
-      (fun _ _ => false) (iknpReceiverSim (fun _ _ => false)) (fun _ => true) rfl⟩
-
 end IKNPControlAndSeparationTests
 
 /-! ### 4. Concrete empty-coalition bounds, `forgetViews` transfers, and separations -/

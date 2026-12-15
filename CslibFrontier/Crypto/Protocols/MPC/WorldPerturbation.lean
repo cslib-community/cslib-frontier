@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 public import CslibFrontier.Crypto.Protocols.MPC.Asymptotic
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridGame
-import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Oracle-World Perturbation Bounds for `m`-Party MPC Protocols
@@ -87,29 +87,28 @@ theorem semiHonestAdvantage_le_add_mul_of_oracleCloseTo {m : ℕ} {spec : MultiO
   semiHonestAdvantage_le_add_of_closeTo proto W₁ W₂ f I S x D
     (by simpa [ENNReal.coe_mul] using closeTo_evalWith_of_oracle proto W₁ W₂ δ hW x)
 
-/-- Replacing a `ProtocolFamily` oracle world `W₁` by a `δ n`-close world `W₂` perturbs
-`P.realGame` by at most `r * δ n` in `Game.advantage` when every `(P.sc n d).oracleRounds ≤ r`. -/
+/-- Replacing a `ProtocolFamily` oracle world `W₁` by a `δ`-close world `W₂` perturbs
+`P.realGame` by at most `r * δ` in `Game.advantage` when every `(P.sc n d).oracleRounds ≤ r`. -/
 theorem ProtocolFamily.realGame_advantage_le_add_mul_of_oracleCloseTo {m : ℕ}
     (P : ProtocolFamily m) (W₁ W₂ : WorldFamily P) (setup : ℕ → PMF P.Desc)
     (I : Finset (Fin m)) (Z : Environment P I) (n r : ℕ)
-    (hr : ∀ d, (P.sc n d).oracleRounds ≤ r) {δ : ℕ → ℝ≥0}
+    (hr : ∀ d, (P.sc n d).oracleRounds ≤ r) {δ : ℝ≥0}
     (hW : ∀ d op q,
-      CloseTo (ProbComp.eval (W₁ n d op q)) (ProbComp.eval (W₂ n d op q)) (δ n : ℝ≥0∞)) :
+      CloseTo (ProbComp.eval (W₁ n d op q)) (ProbComp.eval (W₂ n d op q)) (δ : ℝ≥0∞)) :
     Game.advantage (P.realGame W₁ setup I Z n) (P.realGame W₂ setup I Z n) ≤
-      (r : ℝ≥0) * δ n := by
+      (r : ℝ≥0) * δ := by
   simp only [ProtocolFamily.realGame, Protocol.realJoint, PMF.monad_bind_eq_bind]
-  refine NNReal.coe_le_coe.mp (Game.advantage_bind_le _ _ _ fun d => ?_)
-  refine Game.advantage_bind_le _ _ _ (ε := ((r : ℝ≥0) * δ n : ℝ)) fun c => ?_
+  peel_binds d c
   have hct : CloseTo
       (PMF.map (Prod.map I.restrict id) ((P.protocol n d).evalWith (W₁ n d) c.inputs))
       (PMF.map (Prod.map I.restrict id) ((P.protocol n d).evalWith (W₂ n d) c.inputs))
-      (((r : ℝ≥0) * δ n : ℝ≥0) : ℝ≥0∞) := by
-    have hround : (((P.sc n d).oracleRounds : ℝ≥0∞) * (δ n : ℝ≥0∞)) ≤
-        (((r : ℝ≥0) * δ n : ℝ≥0) : ℝ≥0∞) := by
+      (((r : ℝ≥0) * δ : ℝ≥0) : ℝ≥0∞) := by
+    have hround : (((P.sc n d).oracleRounds : ℝ≥0∞) * (δ : ℝ≥0∞)) ≤
+        (((r : ℝ≥0) * δ : ℝ≥0) : ℝ≥0∞) := by
       rw [ENNReal.coe_mul, ENNReal.coe_natCast]
       gcongr
       exact hr d
-    exact ((closeTo_evalWith_of_oracle (P.protocol n d) (W₁ n d) (W₂ n d) (δ n : ℝ≥0∞)
+    exact ((closeTo_evalWith_of_oracle (P.protocol n d) (W₁ n d) (W₂ n d) (δ : ℝ≥0∞)
       (hW d) c.inputs).map (Prod.map I.restrict id)).mono hround
   exact Game.advantage_bind_le_of_closeTo hct fun res => ProbComp.eval (Z.guess n d c.state res)
 
@@ -127,10 +126,9 @@ theorem ProtocolFamily.SemiHonestWithin.of_oracleCloseTo {m : ℕ} {Resource : T
     P.SemiHonestWithin W₂ f setup I E Within (fun n res => ε n res + (r n : ℝ≥0) * δ n) := by
   obtain ⟨S, hS, hind⟩ := h
   refine ⟨S, hS, fun n res Z hZ => ?_⟩
-  refine (Game.advantage_triangle _ (P.realGame W₁ setup I Z n) _).trans ?_
-  rw [add_comm]
-  exact add_le_add (hind n res Z hZ)
-    (ProtocolFamily.realGame_advantage_le_add_mul_of_oracleCloseTo P W₂ W₁ setup I Z n (r n)
-      (hr n) fun d op q => (hW n d op q).symm)
+  game_trans using [
+    ProtocolFamily.realGame_advantage_le_add_mul_of_oracleCloseTo P W₂ W₁ setup I Z n (r n)
+      (hr n) fun d op q => (hW n d op q).symm,
+    hind n res Z hZ]
 
 end Cslib.Crypto.Protocols.MPC
