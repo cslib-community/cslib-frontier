@@ -37,11 +37,12 @@ sharpness witnesses across the
 
 * **Finite-control recovery (`..._of_controlWithin`):** Bridges finite-control
   `ControlTime.WithinControlProfile` bounds (`WithinWordAdversaryControl`, reusing
-  `WithinTargetCollisionControl` from `SecondPreimageResistant/Concrete.lean`) back to uniform
+  `WithinTargetCollisionControl` from
+  `CslibFrontier/Crypto/Computational/SecondPreimageResistant/Concrete.lean`) back to uniform
   strict-PPT asymptotic security for `accessibleEscapeGame`, `InaccessibleEntropyFamily`,
   `randomCollisionGame`, `ShrinkingCollisionGrid`, and (via
-  `SecondPreimageResistant/Concrete.lean`'s `targetCollisionResistantOn_of_controlWithin`)
-  `TargetCollisionResistantOn`.
+  `CslibFrontier/Crypto/Computational/SecondPreimageResistant/Concrete.lean`'s
+  `targetCollisionResistantOn_of_controlWithin`) `TargetCollisionResistantOn`.
 * **Unconditional composition and amplification inequalities (`succProbability_..._le`):**
   Derives explicit per-adversary concrete inequalities for parallel-repeated hash shrinkage
   (`succProbability_repShrunkHash_randomCollision_le`), HHRVW STEPS 1–3 gap amplification
@@ -68,7 +69,8 @@ sharpness witnesses across the
 
 * `Cslib.Crypto.WithinWordAdversaryControl`: finite-control `ControlProfile` predicate for
   word-level adversaries (reusing `WithinTargetCollisionControl` from
-  `SecondPreimageResistant/Concrete.lean` for two-stage `TargetCollisionFinder`s).
+  `CslibFrontier/Crypto/Computational/SecondPreimageResistant/Concrete.lean` for two-stage
+  `TargetCollisionFinder`s).
 * `Cslib.Crypto.wordReductionSteps`,
   `Cslib.Crypto.wordReductionControlProfile`: finite-control `sample`/`prepare`/post-processing
   step schedule and profile transformation.
@@ -84,7 +86,8 @@ sharpness witnesses across the
   `Cslib.Crypto.negligible_randomCollisionGame_of_controlWithin`,
   `Cslib.Crypto.shrinkingCollisionGridOfControlWithin`: finite-control concrete-to-asymptotic
   recovery bridges (reusing `targetCollisionResistantOn_of_controlWithin` from
-  `SecondPreimageResistant/Concrete.lean` for `TargetCollisionResistantOn`).
+  `CslibFrontier/Crypto/Computational/SecondPreimageResistant/Concrete.lean` for
+  `TargetCollisionResistantOn`).
 * `Cslib.Crypto.succProbability_targetCollisionGame_rompelHash_le`,
   `Cslib.Crypto.succProbability_repShrunkHash_randomCollision_le`,
   `Cslib.Crypto.succProbability_ampShrunkHash_randomCollision_le`: unconditional concrete bounds.
