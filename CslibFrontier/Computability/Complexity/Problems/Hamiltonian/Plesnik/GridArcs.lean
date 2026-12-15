@@ -509,11 +509,7 @@ theorem numbered_prefix_port_dest (F : Formula n) (before : List (Patch (Name F)
   let v : Tag (Base.Vertex F.length (relayNames F).length n) := (Base.vertex t.1, t.2)
   have keep (q : Patch (Name F)) (hq : q ∈ before) : v ∉ (q.map Base.vertex).ports :=
     fun h => first q hq ((q.mem_ports_map_iff (fun _ _ e => Base.vertex_inj e) t).mp h)
-  have dest := Numbering.program_old_dest_of_not_replaced g Base.vertex a before v keep
-  let out := patchProgram g Base.vertex before
-  let num := Numbering.program g Base.vertex a before
-  change ((num.renumber out.graph).dest (num.encode (out.original v.1)) v.2).val = _ at dest
-  simpa only [Numbering.renumber, num.left] using dest
+  exact Numbering.program_old_dest_of_not_replaced g Base.vertex a before v keep
 
 /-- If no earlier patch uses the port, the first tile's exit reaches the destination
 of the original skeleton slot. -/
@@ -593,12 +589,7 @@ theorem numbered_base_unpatched_dest (F : Formula n)
       (a.encode (g.dest t.1 t.2)).val := by
   let g := Base.base F.length (relayNames F).length n
   let a := Numbering.baseNumbering F.length (relayNames F).length n
-  let num := numbering F
-  let out := routedGraph F
-  have dest := Numbering.program_old_dest_of_not_replaced g Base.vertex a (routedProgram F)
-    t unchanged
-  change ((num.renumber out.graph).dest (num.encode (out.original t.1)) t.2).val = _ at dest
-  simpa only [Numbering.renumber, num.left] using dest
+  exact Numbering.program_old_dest_of_not_replaced g Base.vertex a (routedProgram F) t unchanged
 
 /-- A base arc at a slot unused by the routed patches retains both original endpoint labels. -/
 theorem mem_directedGraph_unpatched_slot (F : Formula n)

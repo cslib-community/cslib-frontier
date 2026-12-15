@@ -459,9 +459,9 @@ private theorem gridVertexPositions_patch_internal (F : Formula n)
     (by simpa only [item] using offset.isLt)
   simpa only [pre, item] using h
 
-/-- An internal template arc draws the corresponding numbered arc of the placed tile,
-with the support of its listed route and with its endpoints in directed order. -/
-theorem tileInternalRoute_draws_arc (F : Formula n)
+/-- The oriented template route for an internal arc starts and ends at the grid positions
+of the two numbered internal vertices. -/
+private theorem tileInternalRoute_endpoints (F : Formula n)
     (before after : List (PlacedPatch (Name F))) (tile : PlacedPatch (Name F))
     (plan : placedPatches F = before ++ tile :: after)
     (u v : Fin (Numbering.added tile.instruction))
@@ -2140,7 +2140,7 @@ theorem columnTileSource_draws_arc (F : Formula n) (j : Fin (columns F))
   rw [placedPatches_instructions, List.map_append, List.map_cons] at program
   obtain ⟨v, rfl, internal⟩ | ⟨port, rfl, rfl⟩ :=
     mem_directedGraph_tile_source_cases F _ _ tile.instruction program u edge
-  · obtain ⟨arc, start, finish⟩ := tileInternalRoute_draws_arc F before after tile plan u v internal
+  · obtain ⟨arc, start, finish⟩ := tileInternalRoute_endpoints F before after tile plan u v internal
     exact ⟨arc.route, arc.orthogonal, arc.simple, start, finish⟩
   · exact columnTileExit_draws_arc F j i before after plan port
 
