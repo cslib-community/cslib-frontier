@@ -64,8 +64,8 @@ Bayes–Nash equilibria (`IsBayesNash`, including Bayesian incentive-compatible 
    `Vickrey.IsBayesNash.integral_profit_le_ironed_sellerReserve`):
    unconditional irregular Myerson optimal auctions for general feasible sets, single-item
    auctions, and arbitrary real seller reservation values `v₀`, with deterministic optimal
-   allocations (`Vickrey.singleItemFeasible`) optimal across all single-item mechanisms (which may randomize
-   their allocations in the probability simplex `Vickrey.singleItemSimplex`,
+   allocations (`Vickrey.singleItemFeasible`) optimal across all single-item mechanisms (which may
+   randomize their allocations in the probability simplex `Vickrey.singleItemSimplex`,
    `{y | (∀ i, 0 ≤ y i) ∧ ∑ i, y i ≤ 1}`), both for pure-strategy Bayes–Nash equilibria
    `β : ι → ℝ → ℝ` (in particular all BIC direct mechanisms) and for DSIC mechanisms.
 
