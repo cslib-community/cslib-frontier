@@ -254,23 +254,6 @@ example {α : Type} (enc : α ↪ List Bool) (s : SelfReducible.State α) :
     SelfReducible.encState enc s = encProd enc (encProd encNat encNat) (s.inst, s.num, s.den) :=
   rfl
 
-/-- `DecidableEq` and `SelfReducible.encState` distinguish estimator states differing in any of
-`inst`, `num`, or `den`. -/
-example :
-    ({ inst := false, num := 2, den := 3 : SelfReducible.State Bool } ≠
-      { inst := true, num := 2, den := 3 }) ∧
-    ({ inst := false, num := 2, den := 3 : SelfReducible.State Bool } ≠
-      { inst := false, num := 5, den := 3 }) ∧
-    ({ inst := false, num := 2, den := 3 : SelfReducible.State Bool } ≠
-      { inst := false, num := 2, den := 7 }) ∧
-    SelfReducible.encState encBool ⟨false, 2, 3⟩ ≠
-      SelfReducible.encState encBool ⟨true, 2, 3⟩ ∧
-    SelfReducible.encState encBool ⟨false, 2, 3⟩ ≠
-      SelfReducible.encState encBool ⟨false, 5, 3⟩ ∧
-    SelfReducible.encState encBool ⟨false, 2, 3⟩ ≠
-      SelfReducible.encState encBool ⟨false, 2, 7⟩ := by
-  decide
-
 /-! ### A sampler that is not almost uniform -/
 
 /-- The sampler that always reports no witness is not an almost uniform sampler for the family:

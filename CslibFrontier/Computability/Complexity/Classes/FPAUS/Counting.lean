@@ -103,15 +103,13 @@ theorem startsWith_eq_true_iff (b : Bool) (o : Option (List Bool)) :
 
 /-- The estimator state: the current reduced instance, and the numerator and denominator of the
 running ratio. -/
-@[ext]
 structure State (α : Type) where
   /-- Current reduced instance `y`. -/
   inst : α
-  /-- Binary numerator `num` of the running ratio. -/
+  /-- Numerator `num` of the running ratio. -/
   num : ℕ
-  /-- Binary denominator `den` of the running ratio. -/
+  /-- Denominator `den` of the running ratio. -/
   den : ℕ
-  deriving DecidableEq
 
 /-- Encoding of `SelfReducible.State α` matching `encProd enc (encProd encNat encNat)`: the current
 reduced instance framed before the binary numerator and denominator. -/

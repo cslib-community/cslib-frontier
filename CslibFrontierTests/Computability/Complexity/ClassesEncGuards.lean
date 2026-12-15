@@ -96,7 +96,7 @@ namespace CslibFrontierTests.FPAUSFprasEnc
 open Cslib.Complexity.SelfReducible Turing.MultiTapeTM
 
 example {α : Type} (enc : α ↪ List Bool) (x : α) (p t : ℕ) :
-    encInput α enc ⟨x, p, t⟩ = encProd enc (encProd encUnary encUnary) (x, p, t) := rfl
+    encInput enc ⟨x, p, t⟩ = encProd enc (encProd encUnary encUnary) (x, p, t) := rfl
 
 end CslibFrontierTests.FPAUSFprasEnc
 
