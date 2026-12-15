@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Base
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -73,10 +74,6 @@ open Finset
 
 /-! ## Section 1: Congruence and Domain-Cardinality Laws -/
 
-private theorem mul_add_lt {u m idx c : ℕ} (hu : u < m) (hidx : idx < c) :
-    u * c + idx < m * c :=
-  Nat.mul_comm u c ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu hidx
-
 private theorem rootCount_le_tc {U V n R p_min q_min p_max q_max : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {fe : RootForestEnv}
     {vals : ℕ → ℕ → ℕ} {mem : ℕ → ℕ} {u : ℕ}
@@ -91,9 +88,8 @@ private theorem rootHdr_read_congr {fe : RootForestEnv} {mem mem' : ℕ → ℕ}
         readBitsAt fe.streamBase off width fe.w mem) :
     readBitsAt fe.streamBase (fe.forestBitOff + hidx * fe.ptrBits) fe.ptrBits fe.w mem' =
       readBitsAt fe.streamBase (fe.forestBitOff + hidx * fe.ptrBits) fe.ptrBits fe.w mem := by
-  have hm : hidx * fe.ptrBits + fe.ptrBits ≤ (2 * fe.numRoots) * fe.ptrBits :=
-    Nat.succ_mul _ _ ▸ Nat.mul_le_mul_right _ hhidx
-  exact hhdr _ fe.ptrBits (Nat.le_add_right _ _) (by wram_omega)
+  have hm : hidx * fe.ptrBits + fe.ptrBits ≤ 2 * fe.numRoots * fe.ptrBits := by stride_omega
+  exact hhdr _ fe.ptrBits (Nat.le_add_right _ _) (by wram_omega [hm])
 
 private theorem rootInsCount_congr {fe : RootForestEnv} {mem mem' : ℕ → ℕ} {u₁ : ℕ}
     (hu : u₁ < fe.numRoots)
@@ -112,9 +108,9 @@ private theorem rootArr_read_congr {fe : RootForestEnv} {mem mem' : ℕ → ℕ}
     readBitsAt fe.streamBase (arrOff + (u₁ * fe.tableCap1 + idx) * slotBits) slotBits fe.w mem' =
       readBitsAt fe.streamBase
         (arrOff + (u₁ * fe.tableCap1 + idx) * slotBits) slotBits fe.w mem := by
+  have hlin : u₁ * fe.tableCap1 + idx < fe.numRoots * fe.tableCap1 := by stride_omega
   have hm : (u₁ * fe.tableCap1 + idx) * slotBits + slotBits ≤
-      fe.numRoots * fe.tableCap1 * slotBits :=
-    Nat.succ_mul _ _ ▸ Nat.mul_le_mul_right _ (mul_add_lt hu hidx)
+      fe.numRoots * fe.tableCap1 * slotBits := by stride_omega
   exact hcongr _ slotBits (Nat.le_add_right _ _) (by omega)
 
 private theorem rootKey_read_congr {fe : RootForestEnv} {mem mem' : ℕ → ℕ} {u₁ idx : ℕ}
@@ -145,9 +141,8 @@ private theorem rootSlice_congr {fe : RootForestEnv} {mem mem' : ℕ → ℕ} {u
         readBitsAt fe.streamBase off width fe.w mem) :
     extractBTreeSlice (rootSliceEnv fe u₁) fe.nSlice mem' =
       extractBTreeSlice (rootSliceEnv fe u₁) fe.nSlice mem := by
-  have hmul : (u₁ + 1) * oneSliceBits fe ≤ fe.numRoots * oneSliceBits fe :=
-    Nat.mul_le_mul_right _ hu
-  rw [Nat.succ_mul] at hmul
+  have hmul : u₁ * oneSliceBits fe + oneSliceBits fe ≤ fe.numRoots * oneSliceBits fe := by
+    stride_omega
   refine extractBTreeSlice_congr fun off width hlo hhi => ?_
   rw [btreeSliceBits_rootSliceEnv] at hhi
   dsimp only [rootSliceEnv, rootSliceOff] at hlo hhi
@@ -163,14 +158,12 @@ private theorem rootPool_mem_congr {V : ℕ} {fe : RootForestEnv} {counts : ℕ 
   have hdf_eq := poolDirFields_rootPoolEnv hK1
   refine hpool.congr (fun idx hidx => ?_) (fun p hp => ?_)
   · rw [hdf_eq] at hidx
-    have hm : (idx + 1) * fe.ptrBits ≤ rootPoolDirFieldsOf fe * fe.ptrBits :=
-      Nat.mul_le_mul_right _ hidx
-    rw [Nat.succ_mul] at hm
+    have hm : idx * fe.ptrBits + fe.ptrBits ≤ rootPoolDirFieldsOf fe * fe.ptrBits := by
+      stride_omega
     dsimp only [readDirField, rootPoolEnv]
     exact heq _ _ (by wram_omega) (by wram_omega)
   · dsimp only [rootPoolEnv] at hp
-    have hm : (p + 1) * fe.valBits ≤ fe.poolCap * fe.valBits := Nat.mul_le_mul_right _ hp
-    rw [Nat.succ_mul] at hm
+    have hm : p * fe.valBits + fe.valBits ≤ fe.poolCap * fe.valBits := by stride_omega
     dsimp only [readPoolSlot, rootPoolEnv]
     exact heq _ _ (by wram_omega) (by wram_omega)
 
@@ -203,8 +196,8 @@ private theorem rootForestPot_eq_of_hdr_dir {fe : RootForestEnv} {mem mem' : ℕ
     have hfidx : dirSlabCntIdx u < rootPoolDirFieldsOf fe := by
       dsimp only [dirSlabCntIdx, dirSlabCntOff, rootPoolDirFieldsOf]
       omega
-    have hm := Nat.mul_le_mul_right fe.ptrBits hfidx
-    rw [Nat.succ_mul] at hm
+    have hm : dirSlabCntIdx u * fe.ptrBits + fe.ptrBits ≤
+        rootPoolDirFieldsOf fe * fe.ptrBits := by stride_omega
     dsimp only [dirSlabCntIdx, dirSlabCntOff] at hm ⊢
     rw [show readDirField (rootPoolEnv fe) mem' (2 + u) =
         readDirField (rootPoolEnv fe) mem (2 + u) from by
@@ -533,10 +526,9 @@ private theorem rootQuotSlotOff_lt_totalBits {w totalBits V u₁ idx : ℕ} {fe 
     (hidx : idx < fe.tableCap1) :
     rootQuotSlotOff fe u₁ idx + fe.quot1Bits < totalBits ∧
     rootQuotSlotOff fe u₁ idx + fe.quot1Bits ≤ rootPoolOff fe := by
-  have hmq : (u₁ * fe.tableCap1 + idx + 1) * fe.quot1Bits ≤
-      fe.numRoots * fe.tableCap1 * fe.quot1Bits :=
-    Nat.mul_le_mul_right _ (mul_add_lt hu hidx)
-  rw [Nat.succ_mul] at hmq
+  have hui : u₁ * fe.tableCap1 + idx < fe.numRoots * fe.tableCap1 := by stride_omega
+  have hmq : (u₁ * fe.tableCap1 + idx) * fe.quot1Bits + fe.quot1Bits ≤
+      fe.numRoots * fe.tableCap1 * fe.quot1Bits := by stride_omega
   have htot := hv.forestEnd_lt_totalBits
   exact ⟨by wram_omega [hmq], by wram_omega [hmq]⟩
 
@@ -557,10 +549,9 @@ private theorem rootQuot_bitAccess_facts {w totalBits V u₁ idx : ℕ} {fe : Ro
   rcases hv.w_eq with rfl
   have hslot_w : rootQuotSlotOff fe u₁ idx < 2 ^ fe.w :=
     (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hq_lt).trans_le hv.totalBits_le_pow
+  have hui_lt : u₁ * fe.tableCap1 + idx < fe.numRoots * fe.tableCap1 := by stride_omega
   have hmq : (u₁ * fe.tableCap1 + idx) * fe.quot1Bits ≤
-      fe.numRoots * fe.tableCap1 * fe.quot1Bits :=
-    Nat.mul_le_mul_right _ (mul_add_lt hu hidx).le
-  have hui_lt : u₁ * fe.tableCap1 + idx < fe.numRoots * fe.tableCap1 := mul_add_lt hu hidx
+      fe.numRoots * fe.tableCap1 * fe.quot1Bits := by stride_omega
   have hw_pos : 0 < fe.w := Nat.lt_of_lt_of_le (by decide) hv.w_ge
   refine ⟨⟨totalBits, rfl, hw_pos, hv.quot1Bits_le,
       Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hq_lt, hv.frontier_le⟩,
@@ -655,32 +646,13 @@ private theorem writeRootQuot_framedTriple {w totalBits V u₁ idx q : ℕ} {fe 
   subst ht
   refine ⟨hwf.writeBitsAt hv.quot1Bits_le q, rfl, readBitsAt_writeBitsAt_self _ _ _ _ _ hq,
     fun u' hu' idx' hidx' hne => ?_, fun off width hdisj => ?_⟩
-  · rcases Nat.eq_zero_or_pos fe.quot1Bits with hq0 | hq_pos
-    · have hlt0 : ∀ m, readBitsAt fe.streamBase (rootQuotSlotOff fe u' idx') 0 fe.w m = 0 :=
-        fun m => Nat.lt_one_iff.mp (Nat.pow_zero 2 ▸
-          readBitsAt_lt fe.streamBase (rootQuotSlotOff fe u' idx') 0 fe.w m)
-      dsimp only [readRootQuot]
-      rw [hq0, hlt0, hlt0]
-    · dsimp only [readRootQuot]
-      apply readBitsAt_writeBitsAt_of_disjoint hw_pos
-      have hlin_ne : u' * fe.tableCap1 + idx' ≠ u₁ * fe.tableCap1 + idx := by
-        intro heq
-        by_cases hu_eq : u' = u₁
-        · subst hu_eq
-          exact hne ⟨rfl, by omega⟩
-        · rcases lt_or_gt_of_ne hu_eq with hlt' | hgt'
-          · have := mul_add_lt hlt' hidx'
-            omega
-          · have := mul_add_lt hgt' hidx
-            omega
-      dsimp only [rootQuotSlotOff]
-      rcases lt_or_gt_of_ne hlin_ne with hlt' | hgt'
-      · have h1 := Nat.mul_le_mul_right fe.quot1Bits hlt'
-        rw [Nat.succ_mul] at h1
-        exact Or.inr (by omega)
-      · have h1 := Nat.mul_le_mul_right fe.quot1Bits hgt'
-        rw [Nat.succ_mul] at h1
-        exact Or.inl (by omega)
+  · dsimp only [readRootQuot, rootQuotSlotOff]
+    have hlin_ne : u' * fe.tableCap1 + idx' ≠ u₁ * fe.tableCap1 + idx := by
+      by_cases hu_eq : u' = u₁
+      · subst hu_eq
+        omega
+      · stride_omega
+    exact readBitsAt_writeBitsAt_of_disjoint hw_pos (by stride_omega) _ _
   · dsimp only [rootQuotSlotOff] at hdisj ⊢
     refine readBitsAt_writeBitsAt_of_disjoint hw_pos ?_ _ _
     have := hlt.2
@@ -804,6 +776,48 @@ theorem rootQueryGenProg_framedTriple {U V n R p_min q_min p_max q_max w totalBi
       obtain ⟨hq_eq, hv_eq⟩ := Prod.mk.inj (Option.some.inj hq_map)
       rw [hres.2, ← hq_eq, ← hv_eq]
 
+private theorem rootLookup_realize_facts {U V n R p_min q_min p_max q_max totalBits u₁ k : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max} {fe : RootForestEnv}
+    {vals : ℕ → ℕ → ℕ} {s : Memory.State}
+    (hv : RootForestEnvValid fe.w totalBits V fe s)
+    (hcore : RootForestCoreRep h fe vals s.mem) (hu : u₁ < fe.numRoots) (hk : k < 2 ^ fe.fpBits) :
+    BTreeEnvValid fe.w totalBits fe.nSlice (rootSliceEnv fe u₁) s ∧
+    BTreeSliceRep (rootSliceEnv fe u₁) fe.nSlice
+      (extractBTreeSlice (rootSliceEnv fe u₁) fe.nSlice s.mem) (rootMapOf fe s.mem u₁) ∧
+    (Memory.spec 0).clientState s (btreeLookupGenProg (rootSliceEnv fe u₁, k)) = s ∧
+    (Memory.spec 0).clientResult s (btreeLookupGenProg (rootSliceEnv fe u₁, k)) =
+      (match rootMapOf fe s.mem u₁ k with | some idx => (1, idx) | none => (0, 0)) ∧
+    k < 2 ^ fe.w ∧
+    (1 : ℕ) < 2 ^ fe.w ∧
+    readRootCount fe s.mem u₁ ≤ fe.tableCap1 := by
+  obtain ⟨_, _, _, _, _, _, hfp_lt, _, _⟩ := rootForestEnvValid_arith hv
+  obtain ⟨hv_se, hbrep⟩ := rootSlice_btree_ready hv hcore hu
+  obtain ⟨res_lk, t_lk, hlk_res, hlk_st, _, _, ht_lk, hlk_post⟩ :=
+    (btreeLookupGenProg_framedTriple hv_se hbrep hk).exists_eq
+  rw [clientResult_width] at hlk_res
+  rw [clientState_width, ht_lk] at hlk_st
+  have h1_w : (1 : ℕ) < 2 ^ fe.w :=
+    Nat.one_lt_two_pow (Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge).ne'
+  exact ⟨hv_se, hbrep, hlk_st, hlk_res.trans hlk_post, hk.trans hfp_lt, h1_w,
+    rootCount_le_tc hcore hu⟩
+
+private theorem rootLookup_realize_hit {U V n R p_min q_min p_max q_max u₁ k : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max} {fe : RootForestEnv}
+    {vals : ℕ → ℕ → ℕ} {s : Memory.State}
+    (hcore : RootForestCoreRep h fe vals s.mem) (hu : u₁ < fe.numRoots)
+    (hlk_res : (Memory.spec 0).clientResult s (btreeLookupGenProg (rootSliceEnv fe u₁, k)) =
+      match rootMapOf fe s.mem u₁ k with | some idx => (1, idx) | none => (0, 0))
+    (hc : ((Memory.spec 0).clientResult s (btreeLookupGenProg (rootSliceEnv fe u₁, k))).1 = 1) :
+    ∃ idx, rootMapOf fe s.mem u₁ k = some idx ∧
+      (Memory.spec 0).clientResult s (btreeLookupGenProg (rootSliceEnv fe u₁, k)) = (1, idx) ∧
+      idx < rootCountsOf fe s.mem u₁ ∧ idx < fe.tableCap1 := by
+  rcases hmap : rootMapOf fe s.mem u₁ k with _ | idx <;> rw [hmap] at hlk_res
+  · rw [hlk_res] at hc
+    cases hc
+  · obtain ⟨hidx_cnt, _⟩ := (rootMapPrefix_eq_some_iff (hcore.key_inj u₁ hu)).mp hmap
+    exact ⟨idx, rfl, hlk_res, lt_rootCountsOf hu hidx_cnt,
+      hidx_cnt.trans_le (rootCount_le_tc hcore hu)⟩
+
 /-- Uniform parameter-free `Realizes .exact` certificate for `rootQueryGenProg`. -/
 theorem realizes_rootQueryGen :
     Realizes .exact rootQueryGenProg encode encode RootPointOpPre (fun _ _ => 0) := by
@@ -812,49 +826,37 @@ theorem realizes_rootQueryGen :
   all_goals
     rcases d with ⟨fe, ⟨u₁, k⟩⟩
     obtain ⟨U, V, n, R, p_min, q_min, p_max, q_max, totalBits, vals, hreg, hv, hcore, hu, hk⟩ := h
-    obtain ⟨_, _, _, _, _, _, hfp_lt, _, hval_le⟩ := rootForestEnvValid_arith hv
+    obtain ⟨_, _, _, _, _, _, _, _, hval_le⟩ := rootForestEnvValid_arith hv
     rcases hv.w_eq with rfl
-    obtain ⟨hv_se, hbrep⟩ := rootSlice_btree_ready hv hcore hu
-    obtain ⟨res_lk, t_lk, hlk_res, hlk_st, _, _, ht_lk, hlk_post⟩ :=
-      (btreeLookupGenProg_framedTriple hv_se hbrep hk).exists_eq
-    rw [clientResult_width] at hlk_res
-    rw [clientState_width, ht_lk] at hlk_st
-    have hc_tc := rootCount_le_tc hcore hu
+    obtain ⟨hv_se, hbrep, hlk_st, hlk_res, hk_w, h1_w, _⟩ :=
+      rootLookup_realize_facts hv hcore hu hk
     have h0_w : (0 : ℕ) < 2 ^ fe.w := Nat.two_pow_pos fe.w
-    have h1_w : (1 : ℕ) < 2 ^ fe.w :=
-      Nat.one_lt_two_pow (Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge).ne'
-    have hk_w : k < 2 ^ fe.w := hk.trans hfp_lt
     try rw [clientResult_mkRootSliceEnvGenProg] at *
     try rw [clientState_mkRootSliceEnvGenProg] at *
     try rw [clientResult_mkRootPoolEnvGenProg] at *
     try rw [clientState_mkRootPoolEnvGenProg] at *
     try rw [clientState_readRootQuotGenProg] at *
-    try rw [hlk_res]
-    try rw [hlk_res] at hc
-    try rw [hlk_st]
+    rw [hlk_st] at *
   all_goals first
     | assumption
     | omega
+    | (rw [hlk_res]
+       rcases rootMapOf fe s.mem u₁ k with _ | _ <;> omega)
     | exact ⟨totalBits, V, hv, hu⟩
     | exact ⟨totalBits, fe.nSlice, rootMapOf fe s.mem u₁, hv_se, hbrep, hk⟩
-    | (rcases hmap : rootMapOf fe s.mem u₁ k with _ | idx <;> rw [hmap] at hlk_post
-       · rw [hlk_post] at hc
-         dsimp only at hc
-         omega
-       · try rw [hlk_post]
-         obtain ⟨hidx_cnt, _⟩ := (rootMapPrefix_eq_some_iff (hcore.key_inj u₁ hu)).mp hmap
-         have hidx_rc : idx < rootCountsOf fe s.mem u₁ := lt_rootCountsOf hu hidx_cnt
-         have hq_w : readRootQuot fe s.mem u₁ idx < 2 ^ fe.w :=
-           (readBitsAt_lt _ _ _ _ _).trans_le (Nat.pow_le_pow_right Nat.two_pos hv.quot1Bits_le)
-         have hv_w : vals u₁ idx < 2 ^ fe.w :=
-           ((hcore.pool.root_bounds u₁ hu).2.2.2 idx hidx_rc).trans_le
-             (hval_le.trans (Nat.pow_le_pow_right Nat.two_pos hv.valBits_le))
-         first
-         | omega
-         | exact ⟨totalBits, V, hv, hu, hidx_cnt.trans_le hc_tc⟩
-         | exact ⟨totalBits, V, hv⟩
-         | exact ⟨totalBits, V, rootCountsOf fe s.mem, vals, hv.pool, hv.frontier_le, hcore.pool,
-             hu, hidx_rc⟩)
+    | (obtain ⟨idx, _, hres1, hidx_rc, hidx_tc⟩ := rootLookup_realize_hit hcore hu hlk_res hc
+       have hq_w : readRootQuot fe s.mem u₁ idx < 2 ^ fe.w :=
+         (readBitsAt_lt _ _ _ _ _).trans_le (Nat.pow_le_pow_right Nat.two_pos hv.quot1Bits_le)
+       have hv_w : vals u₁ idx < 2 ^ fe.w :=
+         ((hcore.pool.root_bounds u₁ hu).2.2.2 idx hidx_rc).trans_le
+           (hval_le.trans (Nat.pow_le_pow_right Nat.two_pos hv.valBits_le))
+       rw [hres1] at *
+       first
+       | omega
+       | exact ⟨totalBits, V, hv, hu, hidx_tc⟩
+       | exact ⟨totalBits, V, hv⟩
+       | exact ⟨totalBits, V, rootCountsOf fe s.mem, vals, hv.pool, hv.frontier_le, hcore.pool,
+           hu, hidx_rc⟩)
 
 /-- Worst-case `O(1)` in-place payload overwrite at `(args.rootIdx, args.key)` (no-op if not
 present), leaving `rootForestPot` unchanged. -/
@@ -888,7 +890,7 @@ private theorem rootOverwrite_hit_rep {U V n R p_min q_min p_max q_max idx : ℕ
       Fin ((canonicalSchedule h).numNodes 1) →
         StorageTable ((canonicalSchedule h).idBits 1) ((canonicalSchedule h).tableCap 1)
           ((canonicalSchedule h).quotUniv 1) (canonicalSchedule h).valBound}
-    {mem₀ mem₁ mem₂ : ℕ → ℕ} (hcore : RootForestCoreRep h fe vals mem₀)
+    {mem₀ mem₂ : ℕ → ℕ} (hcore : RootForestCoreRep h fe vals mem₀)
     (hq_tbl : ∀ (u' : Fin ((canonicalSchedule h).numNodes 1))
       (k' : Fin (2 ^ (canonicalSchedule h).idBits 1)),
       ((rootsTbl u').query k').map (fun qv => (qv.1.val, qv.2.val)) =
@@ -897,34 +899,30 @@ private theorem rootOverwrite_hit_rep {U V n R p_min q_min p_max q_max idx : ℕ
     (u₁ : Fin ((canonicalSchedule h).numNodes 1)) (k : Fin (2 ^ (canonicalSchedule h).idBits 1))
     (qv : Fin ((canonicalSchedule h).quotUniv 1) × Fin (canonicalSchedule h).valBound)
     (hk_in : k ∈ (rootsTbl u₁).tableMeta.dom) (hmap : rootMapOf fe mem₀ u₁.val k.val = some idx)
-    (hcnt2 : rootCountsOf fe mem₂ = rootCountsOf fe mem₀)
     (hpre : ∀ off width, off + width ≤ rootQuotArrOff fe →
       readBitsAt fe.streamBase off width fe.w mem₂ = readBitsAt fe.streamBase off width fe.w mem₀)
-    (hq21 : ∀ u' < fe.numRoots, ∀ idx' < fe.tableCap1,
-      readRootQuot fe mem₂ u' idx' = readRootQuot fe mem₁ u' idx')
-    (hq_self : readRootQuot fe mem₁ u₁.val idx = qv.1.val)
+    (hq_self : readRootQuot fe mem₂ u₁.val idx = qv.1.val)
     (hq_other : ∀ u' < fe.numRoots, ∀ idx' < fe.tableCap1, ¬(u' = u₁.val ∧ idx' = idx) →
-      readRootQuot fe mem₁ u' idx' = readRootQuot fe mem₀ u' idx')
+      readRootQuot fe mem₂ u' idx' = readRootQuot fe mem₀ u' idx')
     (hpool2 : RootPoolRep V (rootPoolEnv fe) (rootCountsOf fe mem₀)
       (Function.update vals u₁.val (Function.update (vals u₁.val) idx qv.2.val)) mem₂) :
     RootStorageRep h fe (Function.update rootsTbl u₁ ((rootsTbl u₁).overwrite k qv hk_in))
       mem₂ := by
   have hu : u₁.val < fe.numRoots := hcore.fe_eq ▸ u₁.isLt
   have hkey := fun off width (_ : rootKeyArrOff fe ≤ off) hhi => hpre off width hhi
+  have hcnt2 : rootCountsOf fe mem₂ = rootCountsOf fe mem₀ :=
+    rootCountsOf_congr fun off width _ _ => hpre off width (by wram_omega)
   have hcnt_eq : ∀ u' < fe.numRoots, readRootCount fe mem₂ u' = readRootCount fe mem₀ u' :=
     fun u' hu' => by simpa only [rootCountsOf, ite_eq_left hu'] using congrFun hcnt2 u'
-  have hq_old : ∀ {u' idx'}, u' < fe.numRoots → idx' < fe.tableCap1 →
-      ¬(u' = u₁.val ∧ idx' = idx) →
-      readRootQuot fe mem₂ u' idx' = readRootQuot fe mem₀ u' idx' := fun hu' hidx' hne =>
-    (hq21 _ hu' _ hidx').trans (hq_other _ hu' _ hidx' hne)
   have hcore2 := rootForestCoreRep_of_congr_quot hcore (hcnt2 ▸ hpool2) hcnt_eq
     (fun off width _ hhi => hpre off width (by wram_omega))
     (fun off width _ hhi => hpre off width (by wram_omega)) hkey fun u' hu' idx' hidx' => by
     have hidx_tc' := (hcnt_eq u' hu' ▸ hidx').trans_le (rootCount_le_tc hcore hu')
     by_cases hsame : u' = u₁.val ∧ idx' = idx
     · rcases hsame with ⟨rfl, rfl⟩
-      exact ((hq21 _ hu _ hidx_tc').trans hq_self).symm ▸ qv.1.isLt
-    · exact (hq_old hu' hidx_tc' hsame).symm ▸ hcore.quot_lt u' hu' idx' (hcnt_eq u' hu' ▸ hidx')
+      exact hq_self.symm ▸ qv.1.isLt
+    · exact (hq_other _ hu' _ hidx_tc' hsame).symm ▸
+        hcore.quot_lt u' hu' idx' (hcnt_eq u' hu' ▸ hidx')
   have hidx_fn : ∀ {u' k' i : ℕ}, u' < fe.numRoots → rootMapOf fe mem₀ u' k' = some i →
       i < fe.tableCap1 := fun hu' hm' =>
     ((rootMapPrefix_eq_some_iff (hcore.key_inj _ hu')).mp hm').1.trans_le
@@ -938,55 +936,21 @@ private theorem rootOverwrite_hit_rep {U V n R p_min q_min p_max q_max idx : ℕ
     by_cases hk_eq : k' = k
     · subst hk_eq
       rw [Function.update_self, hmap, Option.map_some, Option.map_some, Function.update_self,
-        Function.update_self, hq21 _ hu _ (hidx_fn hu hmap), hq_self]
+        Function.update_self, hq_self]
     · rw [Function.update_of_ne hk_eq, hq_tbl u' k']
       rcases hm' : rootMapOf fe mem₀ u'.val k'.val with _ | idx'
       · rfl
       · have hne : idx' ≠ idx := fun heq => hk_eq (Fin.ext
           (((rootMapPrefix_eq_some_iff (hcore.key_inj u'.val hu)).mp (heq ▸ hm')).2.symm.trans
             ((rootMapPrefix_eq_some_iff (hcore.key_inj u'.val hu)).mp hmap).2))
-        rw [Option.map_some, Option.map_some, hq_old hu (hidx_fn hu hm') (fun h => hne h.2),
+        rw [Option.map_some, Option.map_some, hq_other _ hu _ (hidx_fn hu hm') (fun h => hne h.2),
           Function.update_self, Function.update_of_ne hne]
   · rw [Function.update_of_ne hu_eq, hq_tbl u' k']
     rcases hm' : rootMapOf fe mem₀ u'.val k'.val with _ | idx'
     · rfl
     · rw [Option.map_some, Option.map_some,
-        hq_old hu' (hidx_fn hu' hm') (fun h => Fin.val_ne_of_ne hu_eq h.1),
+        hq_other _ hu' _ (hidx_fn hu' hm') (fun h => Fin.val_ne_of_ne hu_eq h.1),
         Function.update_of_ne (Fin.val_ne_of_ne hu_eq)]
-
-private theorem rootOverwrite_hit_pot {fe : RootForestEnv} {mem₀ mem₁ mem₂ : ℕ → ℕ} {w : ℕ}
-    (hcore_qu : ∀ off width,
-      (off + width ≤ rootQuotArrOff fe ∨ rootPoolOff fe ≤ off) →
-      readBitsAt fe.streamBase off width w mem₁ = readBitsAt fe.streamBase off width w mem₀)
-    (hcore_pv : ∀ off width,
-      (off + width ≤ rootPoolValOff fe ∨ rootPoolValOff fe + poolValBits (rootPoolEnv fe) ≤ off) →
-      readBitsAt fe.streamBase off width w mem₂ = readBitsAt fe.streamBase off width w mem₁)
-    (hw_eq : w = fe.w) :
-    rootForestPot fe mem₂ = rootForestPot fe mem₀ := by
-  subst hw_eq
-  exact rootForestPot_eq_of_hdr_dir
-    (fun off width _ _ => (hcore_pv off width (Or.inl (by wram_omega))).trans
-      (hcore_qu off width (Or.inl (by wram_omega))))
-    (fun off width hlo hhi => (hcore_pv off width (Or.inl hhi)).trans
-      (hcore_qu off width (Or.inr hlo)))
-
-private theorem rootOverwrite_hit_disjoint {fe : RootForestEnv} {mem₀ mem₁ mem₂ : ℕ → ℕ} {w : ℕ}
-    (hcore_qu : ∀ off width,
-      (off + width ≤ rootQuotArrOff fe ∨ rootPoolOff fe ≤ off) →
-      readBitsAt fe.streamBase off width w mem₁ = readBitsAt fe.streamBase off width w mem₀)
-    (hcore_pv : ∀ off width,
-      (off + width ≤ rootPoolValOff fe ∨ rootPoolValOff fe + poolValBits (rootPoolEnv fe) ≤ off) →
-      readBitsAt fe.streamBase off width w mem₂ = readBitsAt fe.streamBase off width w mem₁)
-    {off width : ℕ}
-    (hdis : off + width ≤ fe.forestBitOff ∨ fe.forestBitOff + rootForestBits fe ≤ off) :
-    readBitsAt fe.streamBase off width w mem₂ = readBitsAt fe.streamBase off width w mem₀ := by
-  have h1 := hcore_qu off width (hdis.elim (fun _ => Or.inl (by wram_omega))
-    (fun _ => Or.inr (by wram_omega)))
-  have h2 := hcore_pv off width (hdis.elim (fun _ => Or.inl (by wram_omega))
-    (fun _ => Or.inr (by
-      dsimp only [poolValBits, rootPoolEnv]
-      wram_omega)))
-  exact h2.trans h1
 
 /-- `Memory.FramedTriple` specification for `rootOverwriteGenProg` (`cost ≤ 274`), updating
 `rootsTbl u₁` via `StorageTable.overwrite` when `k ∈ (rootsTbl u₁).tableMeta.dom` while
@@ -1017,6 +981,7 @@ theorem rootOverwriteGenProg_framedTriple {U V n R p_min q_min p_max q_max w tot
   intro tbl'
   dsimp only [tbl']
   obtain ⟨vals, hcore, hq_tbl⟩ := hrep
+  rcases hv.w_eq with rfl
   have hu : u₁.val < fe.numRoots := hcore.fe_eq ▸ u₁.isLt
   have hk : k.val < 2 ^ fe.fpBits := hcore.fe_eq ▸ k.isLt
   have hq_lt : qv.1.val < 2 ^ fe.quot1Bits := congrArg RootForestEnv.quot1Bits hcore.fe_eq ▸
@@ -1029,46 +994,49 @@ theorem rootOverwriteGenProg_framedTriple {U V n R p_min q_min p_max q_max w tot
   rw [pure_bind]
   refine (hlk_eq.seq (c₂ := 12) (Set.empty_subset _) ?_).mono (by omega) fun _ _ h => h
   rw [hlk_res, hlk_st, hlk_post.1]
-  have hlk_val := hlk_post.2
   rcases hmap : rootMapOf fe s.mem u₁.val k.val with _ | idx
-  · rw [hmap] at hlk_val
-    rw [hlk_val, ite_eq_right (by decide : (0 : ℕ) ≠ 1)]
+  · rw [hmap] at hlk_post
+    rw [hlk_post.2, ite_eq_right (by decide : (0 : ℕ) ≠ 1)]
     framed_triple
     rw [dite_eq_right ((mem_dom_iff_isSome_rootMapOf (hq_tbl u₁ k)).not.mpr
       (hmap ▸ Bool.false_ne_true)), Function.update_eq_self]
     exact ⟨hwf, rfl, rfl, ⟨vals, hcore, hq_tbl⟩, fun _ _ _ => rfl⟩
   · have hk_in : k ∈ (rootsTbl u₁).tableMeta.dom :=
       (mem_dom_iff_isSome_rootMapOf (hq_tbl u₁ k)).mpr (hmap ▸ rfl)
-    rw [hmap] at hlk_val
-    rw [hlk_val, ite_eq_left rfl, dite_eq_left hk_in]
+    rw [hmap] at hlk_post
+    rw [hlk_post.2, ite_eq_left rfl, dite_eq_left hk_in]
     obtain ⟨hidx_cnt, _⟩ := (rootMapPrefix_eq_some_iff (hcore.key_inj u₁.val hu)).mp hmap
-    have hidx_rc : idx < rootCountsOf fe s.mem u₁.val := lt_rootCountsOf hu hidx_cnt
+    have hidx_tc := hidx_cnt.trans_le (rootCount_le_tc hcore hu)
     obtain ⟨_, s1, _, hs1_st, hwq_eq, _, hwf1, hfr1, hq_self, hq_other, hdis1⟩ :=
-      (writeRootQuot_framedTriple hv hwf hu
-        (hidx_cnt.trans_le (rootCount_le_tc hcore hu)) hq_lt).exists_eq
+      (writeRootQuot_framedTriple hv hwf hu hidx_tc hq_lt).exists_eq
     have hpool1 : RootPoolRep V (rootPoolEnv fe) (rootCountsOf fe s.mem) vals s1.mem :=
-      rootPool_mem_congr hv.slabSize_ge hcore.pool fun off width hlo _ =>
-        hv.w_eq ▸ hdis1 off width (Or.inr hlo)
+      rootPool_mem_congr hv.slabSize_ge hcore.pool fun _ _ h _ => hdis1 _ _ (Or.inr h)
     have hpwv := (poolWriteVal_framedTriple (hv.of_frontier hfr1.ge).pool hwf1
-      (hv.frontier_le.trans hfr1.ge) hpool1 hu hidx_rc hv_lt).wellFormed hwf1
+      (hv.frontier_le.trans hfr1.ge) hpool1 hu (lt_rootCountsOf hu hidx_cnt) hv_lt).wellFormed hwf1
     refine (hwq_eq.seq (c₂ := 8) Set.Subset.rfl ?_).mono (by omega) fun _ _ h => h
     rw [hs1_st, pure_bind]
     refine hpwv.mono le_rfl fun _ t ⟨⟨hfr2, hpool2, hdis2⟩, hwf2⟩ => ?_
-    have hdis2_q : ∀ off width, off + width ≤ rootPoolOff fe →
-        readBitsAt fe.streamBase off width fe.w t.mem =
-          readBitsAt fe.streamBase off width fe.w s1.mem := fun off width hhi =>
-      hv.w_eq ▸ hdis2 off width (Or.inl (show off + width ≤ rootPoolValOff fe from by wram_omega))
+    dsimp only [rootPoolEnv] at hdis2
     have hpre : ∀ off width, off + width ≤ rootQuotArrOff fe →
         readBitsAt fe.streamBase off width fe.w t.mem =
           readBitsAt fe.streamBase off width fe.w s.mem := fun off width hhi =>
-      (hdis2_q off width (by wram_omega)).trans (hv.w_eq ▸ hdis1 off width (Or.inl hhi))
-    exact ⟨hwf2, hfr2.trans hfr1, rootOverwrite_hit_pot hdis1 hdis2 hv.w_eq,
-      rootOverwrite_hit_rep hcore hq_tbl u₁ k qv hk_in hmap
-        (rootCountsOf_congr fun off width _ _ => hpre off width (by wram_omega)) hpre
-        (fun u' hu' idx' hidx' =>
-          rootQuot_read_congr hu' hidx' fun off width _ => hdis2_q off width)
-        hq_self hq_other hpool2,
-      fun _ _ hdis => rootOverwrite_hit_disjoint hdis1 hdis2 hdis⟩
+      (hdis2 off width (Or.inl (by wram_omega))).trans (hdis1 off width (Or.inl hhi))
+    have hq21 : ∀ u' < fe.numRoots, ∀ idx' < fe.tableCap1,
+        readRootQuot fe t.mem u' idx' = readRootQuot fe s1.mem u' idx' := fun u' hu' idx' hidx' =>
+      rootQuot_read_congr hu' hidx' fun off width _ _ => hdis2 off width (Or.inl (by wram_omega))
+    refine ⟨hwf2, hfr2.trans hfr1, rootForestPot_eq_of_hdr_dir
+        (fun off width _ hhi => hpre off width (by wram_omega))
+        (fun off width hlo hhi =>
+          (hdis2 off width (Or.inl hhi)).trans (hdis1 off width (Or.inr hlo))),
+      rootOverwrite_hit_rep hcore hq_tbl u₁ k qv hk_in hmap hpre
+        ((hq21 _ hu _ hidx_tc).trans hq_self)
+        (fun u' hu' idx' hidx' hne =>
+          (hq21 u' hu' idx' hidx').trans (hq_other u' hu' idx' hidx' hne))
+        hpool2,
+      fun _ _ hd => (hdis2 _ _ (hd.elim (fun _ => Or.inl (by wram_omega)) fun _ => Or.inr (by
+          dsimp only [poolValBits, rootPoolEnv]
+          wram_omega))).trans
+        (hdis1 _ _ (hd.elim (fun _ => Or.inl (by wram_omega)) (fun _ => Or.inr (by wram_omega))))⟩
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `rootOverwriteGenProg`. -/
 theorem realizes_rootOverwriteGen :
@@ -1079,17 +1047,10 @@ theorem realizes_rootOverwriteGen :
     rcases d with ⟨fe, args⟩
     obtain ⟨U, V, n, R, p_min, q_min, p_max, q_max, totalBits, vals, hreg, hv, hcore, hu, hk,
       hq_lt, hv_lt⟩ := h
-    obtain ⟨_, _, _, _, _, _, hfp_lt, _, hval_le⟩ := rootForestEnvValid_arith hv
+    obtain ⟨_, _, _, _, _, _, _, _, hval_le⟩ := rootForestEnvValid_arith hv
     rcases hv.w_eq with rfl
-    obtain ⟨hv_se, hbrep⟩ := rootSlice_btree_ready hv hcore hu
-    obtain ⟨res_lk, t_lk, hlk_res, hlk_st, _, _, ht_lk, hlk_post⟩ :=
-      (btreeLookupGenProg_framedTriple hv_se hbrep hk).exists_eq
-    rw [clientResult_width] at hlk_res
-    rw [clientState_width, ht_lk] at hlk_st
-    have hc_tc := rootCount_le_tc hcore hu
-    have h1_w : (1 : ℕ) < 2 ^ fe.w :=
-      Nat.one_lt_two_pow (Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge).ne'
-    have hk_w : args.key < 2 ^ fe.w := hk.trans hfp_lt
+    obtain ⟨hv_se, hbrep, hlk_st, hlk_res, hk_w, h1_w, hc_tc⟩ :=
+      rootLookup_realize_facts hv hcore hu hk
     have hq_w : args.quot < 2 ^ fe.w :=
       hq_lt.trans_le (Nat.pow_le_pow_right Nat.two_pos hv.quot1Bits_le)
     have hv_w : args.val < 2 ^ fe.w :=
@@ -1098,37 +1059,30 @@ theorem realizes_rootOverwriteGen :
     try rw [clientState_mkRootSliceEnvGenProg] at *
     try rw [clientResult_mkRootPoolEnvGenProg] at *
     try rw [clientState_mkRootPoolEnvGenProg] at *
-    try rw [hlk_res]
-    try rw [hlk_res] at hc
-    try rw [hlk_st]
+    rw [hlk_st] at *
   all_goals first
     | assumption
     | omega
+    | (rw [hlk_res]
+       rcases rootMapOf fe s.mem args.rootIdx args.key with _ | _ <;> omega)
     | exact ⟨totalBits, V, hv, hu⟩
     | exact ⟨totalBits, fe.nSlice, rootMapOf fe s.mem args.rootIdx, hv_se, hbrep, hk⟩
-    | (rcases hmap : rootMapOf fe s.mem args.rootIdx args.key with _ | idx <;>
-         rw [hmap] at hlk_post
-       · rw [hlk_post] at hc
-         dsimp only at hc
-         omega
-       · rw [hlk_post]
-         obtain ⟨hidx_cnt, _⟩ :=
-           (rootMapPrefix_eq_some_iff (hcore.key_inj args.rootIdx hu)).mp hmap
-         have hidx_rc : idx < rootCountsOf fe s.mem args.rootIdx := lt_rootCountsOf hu hidx_cnt
-         have hpool1 : RootPoolRep V (rootPoolEnv fe) (rootCountsOf fe s.mem) vals
-             (writeBitsAt fe.streamBase (rootQuotSlotOff fe args.rootIdx idx) fe.quot1Bits fe.w
-               s.mem args.quot) :=
-           rootPool_mem_congr hv.slabSize_ge hcore.pool fun off width hlo _ =>
-             readBitsAt_writeBitsAt_of_disjoint (Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge)
-               (Or.inl ((rootQuotSlotOff_lt_totalBits hv hu
-                 (hidx_cnt.trans_le hc_tc)).2.trans hlo)) s.mem args.quot
-         try rw [clientState_writeRootQuotGenProg]
-         first
-         | omega
-         | exact ⟨totalBits, V, hv, hu, hidx_cnt.trans_le hc_tc, hq_lt⟩
-         | exact ⟨totalBits, V, hv.of_frontier le_rfl⟩
-         | exact ⟨totalBits, V, rootCountsOf fe s.mem, vals, hv.pool, hv.frontier_le, hpool1,
-             hu, hidx_rc, hv_lt⟩)
+    | (obtain ⟨idx, _, hres1, hidx_rc, hidx_tc⟩ :=
+         rootLookup_realize_hit hcore hu hlk_res hc
+       have hpool1 : RootPoolRep V (rootPoolEnv fe) (rootCountsOf fe s.mem) vals
+           (writeBitsAt fe.streamBase (rootQuotSlotOff fe args.rootIdx idx) fe.quot1Bits fe.w
+             s.mem args.quot) :=
+         rootPool_mem_congr hv.slabSize_ge hcore.pool fun off width hlo _ =>
+           readBitsAt_writeBitsAt_of_disjoint (Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge)
+             (Or.inl ((rootQuotSlotOff_lt_totalBits hv hu hidx_tc).2.trans hlo)) s.mem args.quot
+       try rw [clientState_writeRootQuotGenProg] at *
+       rw [hres1] at *
+       first
+       | omega
+       | exact ⟨totalBits, V, hv, hu, hidx_tc, hq_lt⟩
+       | exact ⟨totalBits, V, hv.of_frontier le_rfl⟩
+       | exact ⟨totalBits, V, rootCountsOf fe s.mem, vals, hv.pool, hv.frontier_le, hpool1,
+           hu, hidx_rc, hv_lt⟩)
 
 /-! ## Section 4: Closed Non-Vacuity Witness -/
 
