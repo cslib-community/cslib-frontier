@@ -197,7 +197,8 @@ noncomputable def cpaOracleGameOn (valid : ℕ → List Bool → List Bool → L
     return false
 
 /-- Security against chosen-plaintext attacks with admissibility predicate `valid`, against
-every uniform strict oracle PPT adversary. -/
+every uniform strict oracle PPT adversary ([KatzLindell2020], Definition 3.21 and Section 12.2.1,
+Definition 12.2, pp. 405–406, replacing the equal-length rule by `valid`). -/
 @[expose]
 def WordINDCPAOracleOn (valid : ℕ → List Bool → List Bool → List Bool → Bool)
     (keyGen : ℕ → ProbComp (List Bool × List Bool))
