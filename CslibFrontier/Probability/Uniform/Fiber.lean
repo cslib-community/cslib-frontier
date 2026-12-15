@@ -27,6 +27,8 @@ and `k` is uniform in the kernel. The argument is a bijective change of variable
 
 * `Cslib.Probability.PMF.uniformOfFintype_map_shifted_section`: exact joint law of the
   shifted target and solution for an arbitrary section of a finite-group homomorphism.
+* `Cslib.Probability.PMF.uniformOfFintype_map_shifted_section_snd`: marginal uniformity on the
+  fiber `{g : G // f g = y}` for an arbitrary section.
 * `Cslib.Probability.PMF.uniformOfFintype_map_shifted_section_restrict`: partial-target affine-fiber
   uniformity on `{g : G // ∀ i ∈ Q, f g i = vals i}` when coordinates on `Q : Finset ι` are fixed
   and coordinates outside `Q` are uniform.

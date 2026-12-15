@@ -13,61 +13,82 @@ import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Field.ZMod -- shake: keep
 
 /-!
-# OKVS-Based Oblivious Programmable PRF in the Ideal-OPRF Hybrid Model
+# Programmed-Query OKVS-Based OPPRF Table Layer in the Ideal-OPRF Hybrid Model
 
-This module formalizes an oblivious programmable pseudorandom function (OPPRF) built from a seeded
-fallible linear OKVS (`Cslib.Crypto.OKVS.SeededLinearOKVS`) in the ideal-OPRF hybrid model,
-motivated by the OKVS-based OPPRF constructions of [GarimellaPinkasRosulekTrieuYanai2021] and
-[RindalSchoppmann2021]. This is an original formalization; no correspondence to a numbered
-statement of the cited papers is claimed.
+This module formalizes the static, programmed-query OKVS-encoded table layer of an oblivious
+programmable pseudorandom function (OPPRF) built from a seeded fallible linear OKVS
+(`Cslib.Crypto.OKVS.SeededLinearOKVS`) in the ideal-OPRF hybrid model, motivated by the OKVS/OPRF
+literature ([GarimellaPinkasRosulekTrieuYanai2021], [RindalSchoppmann2021]). This is an original
+formalization; no correspondence to a numbered statement of the cited papers is claimed.
 
 Given a seeded linear OKVS `O : SeededLinearOKVS K R Seed n m`, injective programmed keys
-`keys : Fin n → K`, multi-column payloads `vals : Fin n → Fin C → R`, a fixed receiver query subset
-`Q : Finset (Fin n)`, and the receiver's ideal-OPRF evaluations `padQ : Q → Fin C → R` on `Q`:
+`keys : Fin n → K`, multi-column payloads `vals : Fin n → Fin C → R`, a fixed static subset of
+programmed receiver queries `Q : Finset (Fin n)`, and fixed ideal-OPRF evaluations
+`padQ : Q → Fin C → R` on `Q`:
 
-1. The ideal-OPRF-hybrid experiment draws `seed ← O.seedDist`, a uniform coset mask
+1. The ideal-OPRF-hybrid table experiment draws `seed ← O.seedDist`, a uniform coset mask
    `r : Fin C → Fin m → R`, and independent uniform unqueried OPRF pads
    `u : Fin C → {i : Fin n // i ∉ Q} → R`, then encodes the masked targets
    `vals i c + padQ ⟨i, hi⟩ c` (on `Q`) and `vals i c + u c ⟨i, hi⟩` (off `Q`) into a `C`-column
-   table via `O.cosetEncodeMat` (`idealOPRFTableDist`).
+   table via `O.cosetEncodeMat` (`idealOPRFTableDist`), returning `(seed, table)` (aborting with
+   `none` on encoder failure rather than retrying seeds). This models a consistent ideal OPRF only
+   when `Function.Injective keys`.
 2. On any queried key `k` with OPRF pad `pad : Fin C → R`, the receiver recovers
    `decode (T c) k - pad c` (`opprfEval`).
 
 ## Relation to `Cslib.Crypto.ProgrammablePRF` and scope
 
 `Cslib.Crypto.ProgrammablePRF` formalizes key-punctured/programmable PRFs for a single evaluator.
-This module formalizes the two-party ideal-OPRF-hybrid table construction where a sender programs
-`n` key-payload pairs into a seeded OKVS table and a semi-honest receiver learns only its queried
-subset `Q`.
+This module formalizes the two-party ideal-OPRF-hybrid table layer where a sender programs `n`
+key-payload pairs into a seeded OKVS table and a semi-honest receiver evaluates on a static subset
+`Q` of programmed keys.
 
-* **Ideal-OPRF hybrid model:** OPRF evaluations on `Qᶜ` are modeled as independent uniform ring
-  elements rather than instantiated from VOLE or a random oracle.
-* **Semi-honest sender privacy (`idealOPRFTableDist_sender_privacy_closeTo_sim`):** For fixed
-  injective `keys` and query set `Q`, the simulated receiver-view law `idealOPRFReceiverSim` is
-  parameterized by an arbitrary index type `ι` of queried `(keysQ i, targetQ i)` pairs (receiving
-  neither `Q` nor any unqueried key `keys i` or unqueried payload `vals i` for `i ∉ Q`), and is
-  `O.failBound`-close in total variation to `idealOPRFTableDist`.
-* **Out of scope:** Evaluations on unprogrammed keys (`k ∉ Set.range keys`), the sender's view /
-  receiver privacy in an interactive OPRF instantiation, and multi-column equivalence with
-  `Cslib.Crypto.OKVS.encodeDist` (single-vector equivalence is in
+* **Ideal-OPRF hybrid model (deliberate model boundaries):**
+  - OPRF evaluations on `Qᶜ` are modeled as independent uniform ring elements rather than
+    instantiated from VOLE or a random oracle (valid as a consistent OPRF only under
+    `Function.Injective keys`).
+  - Queries are static and restricted to programmed keys (`Q : Finset (Fin n)`), conditioned on
+    fixed `padQ`, emitting only `(seed, table)` (not the joint `(pad_Y, seed, table)` view of a
+    mixed query set `Y`).
+  - On encoder failure, the experiment aborts with `(seed, none)` rather than resampling seeds;
+    `CslibFrontier/Crypto/Primitives/OKVS/Seeded.lean` likewise provides abstract seeded linear
+    OKVS instances without a compact-seed/random-support peeling failure bound.
+* **Information-theoretic static programmed-query sender privacy
+  (`idealOPRFTableDist_programmed_sender_privacy_closeTo_sim`):** For fixed injective `keys`,
+  static programmed-query subset `Q`, and fixed `padQ`, `idealOPRFTableDist` is `O.failBound`-close
+  in total variation to the `noncomputable` information-theoretic simulator law
+  `idealOPRFReceiverSim` (no efficiency claim), which takes `keys |_ Q` and `(vals + padQ) |_ Q`
+  indexed by `ι := ↥Q` (hence receives `|Q|` and `keys '' Q`, hiding only `Q`'s sender-side index
+  positions inside `Fin n` and the unqueried pairs `(keys i, vals i)` for `i ∉ Q`, not membership
+  in `Set.range keys` for mixed query sets).
+* **Out of scope (deliberate boundaries of this table layer):** Full mixed-query OPPRF sender
+  privacy simulating `(pad_Y, seed, table)` from `(Y, out_Y)` without learning `Y ∩ Set.range keys`,
+  evaluations and output uniformity on unprogrammed keys (`k ∉ Set.range keys`), adaptive queries,
+  simulator efficiency, the sender's view / receiver privacy in an interactive OPRF instantiation,
+  and multi-column equivalence with `Cslib.Crypto.OKVS.encodeDist` (single-vector equivalence is in
   `CslibFrontier/Crypto/Primitives/OKVS/Seeded.lean`).
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.OPPRF.idealOPRFTableDist`, `Cslib.Crypto.Protocols.OPPRF.opprfEval`:
-  exposed multi-column ideal-OPRF-hybrid OKVS-OPPRF table distribution and receiver evaluation.
-* `Cslib.Crypto.Protocols.OPPRF.idealOPRFReceiverSim`: exposed simulated receiver-view law (`PMF`)
-  in the ideal-OPRF hybrid model taking only an arbitrary finite index type `ι`, queried keys
-  `keysQ : ι → K`, and masked queried targets `targetQ : ι → Fin C → R`.
+  exposed multi-column ideal-OPRF-hybrid programmed-query OKVS-OPPRF table distribution (over
+  `(seed, table)` given fixed `Q` and `padQ`) and receiver evaluation.
+* `Cslib.Crypto.Protocols.OPPRF.idealOPRFReceiverSim`: exposed `noncomputable`
+  information-theoretic simulated `(seed, table)` law (`PMF`, no efficiency claim) taking an
+  arbitrary finite index type `ι`, queried programmed keys `keysQ : ι → K`, and masked queried
+  targets `targetQ : ι → Fin C → R`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.OPPRF.idealOPRFTableDist_eval_correct_le`: in the ideal-OPRF hybrid
   model, every queried programmed key `i ∈ Q` decodes to its exact payload `vals i`, except with
   probability at most `O.failBound`.
-* `Cslib.Crypto.Protocols.OPPRF.idealOPRFTableDist_sender_privacy_closeTo_sim`: semi-honest sender
-  privacy in the ideal-OPRF hybrid model — `idealOPRFTableDist` is `O.failBound`-close in total
-  variation to `idealOPRFReceiverSim`, hiding both unqueried keys and unqueried payloads.
+* `Cslib.Crypto.Protocols.OPPRF.idealOPRFTableDist_programmed_sender_privacy_closeTo_sim`:
+  information-theoretic static programmed-query sender privacy conditional on fixed `padQ` in the
+  ideal-OPRF hybrid model — `idealOPRFTableDist` is `O.failBound`-close in total variation to the
+  `noncomputable` simulator `idealOPRFReceiverSim` on `(keys |_ Q, (vals + padQ) |_ Q)`, hiding
+  `Q`'s index positions in `Fin n` and all unqueried `(keys i, vals i)` (not `|Q|`, `keys '' Q`,
+  or membership in `Set.range keys` for mixed query sets).
 * `Cslib.Crypto.Protocols.OPPRF.idealOPRFTableDist_unqueried_closeTo_uniform`: multi-column
   unqueried obliviousness (`Q = ∅`) in the ideal-OPRF hybrid model — `idealOPRFTableDist` is
   `O.failBound`-close in total variation to `(seed, some T)` with independent uniform
@@ -109,12 +130,13 @@ variable {K R Seed : Type*} [Ring R] [Fintype R] {n m C : ℕ}
   table.map fun T c => (O.okvsOfSeed seed).decode (T c) k - pad c
 
 open Classical in
-/-- Simulated receiver-view law (`PMF`) for semi-honest sender privacy of the multi-column
-OKVS-OPPRF in the ideal-OPRF hybrid model: takes only an arbitrary finite index type `ι`, the
-queried keys `keysQ : ι → K`, and the masked queried targets `targetQ : ι → Fin C → R`
-(independent of `Q` and all unqueried keys and payloads). Draws `seed ← O.seedDist` and samples
-uniformly from the affine coset matching `targetQ` on `keysQ` whenever that coset is nonempty
-(returning `none` otherwise). -/
+/-- `noncomputable` information-theoretic simulated `(seed, table)` law (`PMF`, no efficiency
+claim) for static programmed-query sender privacy conditional on fixed `padQ` in the ideal-OPRF
+hybrid model: takes an arbitrary finite index type `ι`, the queried programmed keys `keysQ : ι → K`,
+and the masked queried targets `targetQ : ι → Fin C → R` (so it receives `|ι|` and the queried keys,
+while remaining independent of the sender-side index positions of `Q` inside `Fin n` and of all
+unqueried `(keys i, vals i)`). Draws `seed ← O.seedDist` and classically samples uniformly from
+the affine coset matching `targetQ` on `keysQ` when nonempty (`none` otherwise). -/
 @[expose] noncomputable def idealOPRFReceiverSim {ι : Type*} [Fintype ι]
     (O : SeededLinearOKVS K R Seed n m) (keysQ : ι → K) (targetQ : ι → Fin C → R) :
     PMF (Seed × Option (Fin C → Fin m → R)) :=
@@ -153,18 +175,22 @@ theorem idealOPRFTableDist_eval_correct_le (O : SeededLinearOKVS K R Seed n m) (
   simp only [vs, hiQ, ↓reduceDIte] at hdec
   rw [hdec, add_sub_cancel_right]
 
-open Classical in
-/-- **Semi-honest sender privacy in the ideal-OPRF hybrid model:** for fixed injective `keys` and
-query set `Q`, `idealOPRFTableDist` is `O.failBound`-close in total variation (`CloseTo`) to
-`idealOPRFReceiverSim`, which receives only the queried keys `keys |_ Q` and the masked queried
-targets `(vals + padQ) |_ Q` (hiding `Q` and all unqueried keys and payloads). -/
-theorem idealOPRFTableDist_sender_privacy_closeTo_sim (O : SeededLinearOKVS K R Seed n m)
+/-- **Information-theoretic static programmed-query sender privacy conditional on fixed `padQ` in
+the ideal-OPRF hybrid model:** for fixed injective `keys`, static programmed-query subset `Q`, and
+fixed `padQ`, `idealOPRFTableDist` (emitting `(seed, table)`) is `O.failBound`-close in total
+variation (`CloseTo`) to the `noncomputable` simulator law `idealOPRFReceiverSim` (no efficiency
+claim) evaluated on `keys |_ Q` and `(vals + padQ) |_ Q` (hiding `Q`'s index positions in `Fin n`
+and all unqueried `(keys i, vals i)`, not `|Q|`, `keys '' Q`, or membership in `Set.range keys`
+for mixed query sets). -/
+theorem idealOPRFTableDist_programmed_sender_privacy_closeTo_sim
+    (O : SeededLinearOKVS K R Seed n m)
     (keys : Fin n → K) (vals : Fin n → Fin C → R) (Q : Finset (Fin n))
     (padQ : Q → Fin C → R) (hinj : Function.Injective keys) :
     CloseTo
       (idealOPRFTableDist O keys vals Q padQ)
       (idealOPRFReceiverSim O (fun i : Q => keys i.val) (fun i c => vals i.val c + padQ i c))
       O.failBound := by
+  classical
   unfold idealOPRFTableDist idealOPRFReceiverSim
   rw [← add_zero O.failBound]
   refine O.closeTo_seedDist_bind_le_failBound keys hinj _ _ 0 fun seed hok => ?_
@@ -214,7 +240,6 @@ theorem idealOPRFTableDist_sender_privacy_closeTo_sim (O : SeededLinearOKVS K R 
   rw [heq]
   exact CloseTo.refl _
 
-open Classical in
 /-- **Multi-column unqueried obliviousness (`Q = ∅`) in the ideal-OPRF hybrid model:** when the
 receiver queries no programmed keys, `idealOPRFTableDist` is `O.failBound`-close in total variation
 to `(seed, some T)` with independent uniform `T : Fin C → Fin m → R`. -/
@@ -226,6 +251,7 @@ theorem idealOPRFTableDist_unqueried_closeTo_uniform (O : SeededLinearOKVS K R S
       (O.seedDist.bind fun seed =>
         (PMF.uniformOfFintype (Fin C → Fin m → R)).map fun T => (seed, some T))
       O.failBound := by
+  classical
   have hsim : idealOPRFReceiverSim O (fun i : (∅ : Finset (Fin n)) => keys i.val)
       (fun i c => vals i.val c + padQ i c) =
       O.seedDist.bind fun seed =>
@@ -242,7 +268,7 @@ theorem idealOPRFTableDist_unqueried_closeTo_uniform (O : SeededLinearOKVS K R S
     simp only [hne, ↓reduceDIte]
     relabel_uniform eAll
   rw [← hsim]
-  exact idealOPRFTableDist_sender_privacy_closeTo_sim O keys vals ∅ padQ hinj
+  exact idealOPRFTableDist_programmed_sender_privacy_closeTo_sim O keys vals ∅ padQ hinj
 
 end MultiColumn
 
@@ -271,6 +297,9 @@ private example :
         (idealOPRFTableDist OS keys vals Q padQ).toOuterMeasure
             {p | ∃ i : Q, opprfEval OS p.1 p.2 (padQ i) (keys i.val) ≠ some (vals i.val)} ≤
           (2 : ℝ≥0∞) / 5 ∧
+        CloseTo (idealOPRFTableDist OS keys vals Q padQ)
+          (idealOPRFReceiverSim OS (fun i : Q => keys i.val) (fun i c => vals i.val c + padQ i c))
+          ((2 : ℝ≥0∞) / 5) ∧
         CloseTo (idealOPRFTableDist OV keys vals Q padQ)
           (idealOPRFReceiverSim OV (fun i : Q => keys i.val) (fun i c => vals i.val c + padQ i c))
           0 := by
@@ -321,10 +350,12 @@ private example :
           simp [sparseOKVS, hashSet, keys, LinearOKVS.rowMatrix, Matrix.mulVec, dotProduct,
             Fin.sum_univ_three, ZMod.val_zero, ZMod.val_one]⟩
     simp only [hs, ↓reduceIte, Option.isSome_some]
-  refine ⟨hcard, hlt, hnone, hsome, ?_,
-    idealOPRFTableDist_sender_privacy_closeTo_sim OV keys vals Q padQ hinj⟩
-  have hcorr := idealOPRFTableDist_eval_correct_le OS keys vals Q padQ hinj
-  simpa [OS, SeededLinearOKVS.ofSparse, SeededLinearOKVS.ofFailBound, ZMod.card] using hcorr
+  refine ⟨hcard, hlt, hnone, hsome, ?_, ?_,
+    idealOPRFTableDist_programmed_sender_privacy_closeTo_sim OV keys vals Q padQ hinj⟩
+  · have hcorr := idealOPRFTableDist_eval_correct_le OS keys vals Q padQ hinj
+    simpa [OS, SeededLinearOKVS.ofSparse, SeededLinearOKVS.ofFailBound, ZMod.card] using hcorr
+  · have hpriv := idealOPRFTableDist_programmed_sender_privacy_closeTo_sim OS keys vals Q padQ hinj
+    simpa [OS, SeededLinearOKVS.ofSparse, SeededLinearOKVS.ofFailBound, ZMod.card] using hpriv
 
 end Witness
 

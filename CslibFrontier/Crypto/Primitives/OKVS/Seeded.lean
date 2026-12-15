@@ -80,7 +80,7 @@ public section
 namespace Cslib.Crypto.OKVS
 
 open Cslib.Probability Matrix
-open scoped BigOperators ENNReal
+open scoped ENNReal
 
 /-- Abstract seeded, value-independent fallible linear OKVS of load `n` and store size `m` over
 ring `R` and key space `K`, layered atop `Cslib.Crypto.OKVS.LinearOKVS`. -/
