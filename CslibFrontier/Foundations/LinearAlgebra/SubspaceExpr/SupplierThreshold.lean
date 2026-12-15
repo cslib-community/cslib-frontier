@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.DimOfRank
-public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierSubmodFamily
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierValue
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierSubmodFamily
 import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierRank
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.LinearAlgebra.Matrix.ToLin
@@ -17,6 +18,9 @@ import Mathlib.LinearAlgebra.Dimension.Constructions
 
 /-!
 # The threshold rank of a supplier value
+
+An `AdditiveSupplierValue` adds binary direct sums of spanning families. The finite sum
+law follows by induction on the index type, with the empty case forced by homogeneity.
 
 **[OpenAI2026HamiltonianPermanent, Lemma 9.1].** For an additive supplier value, the rank takes
 values in `[0, dim E]`, adds on direct sums, is unchanged on merging equal labels or adding unused
@@ -35,6 +39,7 @@ dimension calculus of subspace expressions for every additive supplier value.
 
 ## Main results
 
+* `Cslib.SubspaceExpr.AdditiveSupplierValue.val_pi` derives finite additivity.
 * `Cslib.SubspaceExpr.AdditiveSupplierValue.rank_pi` handles finite products.
 * `Cslib.SubspaceExpr.AdditiveSupplierValue.toDimCalculus` gives the resulting calculus.
 
@@ -50,41 +55,32 @@ open Set Filter Topology Module
 
 namespace Cslib.SubspaceExpr
 
-variable {K : Type} [Field K]
+universe u v
 
-/-- Grouping the suppliers by label commutes with linear images. -/
-theorem labSum_map {E E' σ Λ : Type} [AddCommGroup E] [Module K E]
-    [AddCommGroup E'] [Module K E']
-    (f : E →ₗ[K] E') (A : σ → Submodule K E) (lab : σ → Λ) (ℓ : Λ) :
-    labSum (fun s => (A s).map f) lab ℓ = (labSum A lab ℓ).map f := by
-  simp only [labSum, Submodule.map_iSup]
+variable {K : Type*} [Field K]
 
 /-- A supplier value whose evaluations add on direct sums, as required by the
 block-diagonal law for threshold rank. -/
-structure AdditiveSupplierValue (K : Type) [Field K] {Y : Type} [TopologicalSpace Y]
-    (C : SiteCone Y) extends SupplierValue.{0, 0} K C where
+structure AdditiveSupplierValue (K : Type*) [Field K] {Y : Type*} [TopologicalSpace Y]
+    (C : SiteCone Y) extends SupplierValue.{u, v} K C where
   /-- Direct sums of two spaces with their suppliers add values. -/
-  val_prod : ∀ {E₁ E₂ : Type} [AddCommGroup E₁] [Module K E₁] [FiniteDimensional K E₁]
-    [AddCommGroup E₂] [Module K E₂] [FiniteDimensional K E₂] {σ₁ σ₂ : Type} [Fintype σ₁]
+  val_prod : ∀ {E₁ E₂ : Type u} [AddCommGroup E₁] [Module K E₁] [FiniteDimensional K E₁]
+    [AddCommGroup E₂] [Module K E₂] [FiniteDimensional K E₂] {σ₁ σ₂ : Type v} [Fintype σ₁]
     [Fintype σ₂] (A₁ : σ₁ → Submodule K E₁) (A₂ : σ₂ → Submodule K E₂) (lab₁ : σ₁ → Y × ℝ)
     (lab₂ : σ₂ → Y × ℝ), ⨆ s, A₁ s = ⊤ → ⨆ s, A₂ s = ⊤ →
       val (Sum.elim (fun s => (A₁ s).map (LinearMap.inl K E₁ E₂))
         (fun s => (A₂ s).map (LinearMap.inr K E₁ E₂))) (Sum.elim lab₁ lab₂) =
         val A₁ lab₁ + val A₂ lab₂
-  /-- Finite direct sums of spaces with their suppliers add values. -/
-  val_pi : ∀ {ι : Type} [Fintype ι] [DecidableEq ι] {E : ι → Type} [∀ i, AddCommGroup (E i)]
-    [∀ i, Module K (E i)] [∀ i, FiniteDimensional K (E i)] {σ : ι → Type} [∀ i, Fintype (σ i)]
-    (A : ∀ i, σ i → Submodule K (E i)) (lab : ∀ i, σ i → Y × ℝ), (∀ i, ⨆ s, A i s = ⊤) →
-      val (fun x : Σ i, σ i => (A x.1 x.2).map (LinearMap.single K E x.1))
-        (fun x => lab x.1 x.2) = ∑ i, val (A i) (lab i)
 
 namespace AdditiveSupplierValue
 
+section
+
 open SupplierValue
 
-variable {Y : Type} [TopologicalSpace Y] {C : SiteCone Y} (V : AdditiveSupplierValue K C)
-variable {E : Type} [AddCommGroup E] [Module K E] [FiniteDimensional K E]
-variable {σ : Type} [Fintype σ]
+variable {Y : Type*} [TopologicalSpace Y] {C : SiteCone Y} (V : AdditiveSupplierValue.{u, v} K C)
+variable {E : Type u} [AddCommGroup E] [Module K E] [FiniteDimensional K E]
+variable {σ : Type v} [Fintype σ]
 
 private theorem rightDeriv_add {f g : ℝ → ℝ} (hf : ConvexOn ℝ univ f) (hg : ConvexOn ℝ univ g) :
     derivWithin (f + g) (Ioi 0) 0 = derivWithin f (Ioi 0) 0 + derivWithin g (Ioi 0) 0 :=
@@ -93,8 +89,8 @@ private theorem rightDeriv_add {f g : ℝ → ℝ} (hf : ConvexOn ℝ univ f) (h
     (uniqueDiffWithinAt_Ioi 0)
 
 /-- **The threshold rank adds on direct sums.** -/
-theorem rank_prod {E₂ : Type} [AddCommGroup E₂] [Module K E₂] [FiniteDimensional K E₂]
-    {σ₂ : Type} [Fintype σ₂] (A₁ : σ → Submodule K E) (A₂ : σ₂ → Submodule K E₂)
+theorem rank_prod {E₂ : Type u} [AddCommGroup E₂] [Module K E₂] [FiniteDimensional K E₂]
+    {σ₂ : Type v} [Fintype σ₂] (A₁ : σ → Submodule K E) (A₂ : σ₂ → Submodule K E₂)
     (lab₁ : σ → Y × ℝ) (lab₂ : σ₂ → Y × ℝ) :
     V.rank (Sum.elim (fun s => (A₁ s).map (LinearMap.inl K E E₂))
       (fun s => (A₂ s).map (LinearMap.inr K E E₂))) (Sum.elim lab₁ lab₂) =
@@ -142,24 +138,27 @@ theorem rank_restrict (P : Submodule K E) (hA : ∀ s, A s ≤ P) :
   simp only [hmap]
   rw [V.rank_congr (fun s => ((A s).comap P.subtype).map (LinearMap.inl K P Q)) lab
     (Sum.elim (fun s => ((A s).comap P.subtype).map (LinearMap.inl K P Q))
-      (fun e : Empty => (⊥ : Submodule K Q).map (LinearMap.inr K P Q))) (Sum.elim lab Empty.elim)
+      (fun e : PEmpty.{v+1} => (⊥ : Submodule K Q).map (LinearMap.inr K P Q)))
+      (Sum.elim lab PEmpty.elim)
     fun ℓ => by
       rw [labSum_sumElim]
-      have : labSum (fun e : Empty => (⊥ : Submodule K Q).map (LinearMap.inr K P Q))
-          (Empty.elim : Empty → Y × ℝ) ℓ = ⊥ := by simp [labSum]
+      have : labSum (fun e : PEmpty.{v+1} => (⊥ : Submodule K Q).map (LinearMap.inr K P Q))
+          (PEmpty.elim : PEmpty.{v+1} → Y × ℝ) ℓ = ⊥ := by simp [labSum]
       rw [this, sup_bot_eq],
-    V.rank_prod, V.rank_empty (σ := Empty), add_zero]
+    V.rank_prod, V.rank_empty (σ := PEmpty.{v+1}), add_zero]
 
+/-- Suppliers supported in a subspace have rank bounded by its dimension. -/
 theorem rank_le_finrank_of_le (P : Submodule K E) (hA : ∀ s, A s ≤ P) :
     V.rank A lab ≤ finrank K P := by
   rw [V.rank_restrict A lab P hA]
   exact V.rank_le _ _
 
-/-- **The tip calculation**: suppliers all labeled `(0, 1)` have rank the dimension of their sum
-[OpenAI2026HamiltonianPermanent, Section 9.1]. -/
-theorem rank_tip : V.rank A (fun _ => (C.tip, 1)) = finrank K ↥(⨆ s, A s) := by
+/-- **The tip calculation**: suppliers at the tip with a common positive bias have rank equal
+to the dimension of their sum [OpenAI2026HamiltonianPermanent, Section 9.1]. -/
+theorem rank_tip {b : ℝ} (hb : 0 < b) :
+    V.rank A (fun _ => (C.tip, b)) = finrank K ↥(⨆ s, A s) := by
   rw [V.rank_restrict A _ (⨆ s, A s) fun s => le_iSup A s]
-  refine V.rank_tip_of_spans _ zero_lt_one ?_
+  refine V.rank_tip_of_spans _ hb ?_
   refine Submodule.map_injective_of_injective (⨆ s, A s).injective_subtype ?_
   rw [Submodule.map_iSup, Submodule.map_top, Submodule.range_subtype]
   exact iSup_congr fun s => Submodule.map_comap_eq_of_le
@@ -169,26 +168,101 @@ end
 
 /-! ### Finite direct sums -/
 
-omit [TopologicalSpace Y] in
-theorem labSum_sigma {ι : Type} {τ : ι → Type} {E' : Type} [AddCommGroup E'] [Module K E']
-    (B : ∀ i, τ i → Submodule K E') (l : ∀ i, τ i → Y × ℝ) (ℓ : Y × ℝ) :
+private theorem labSum_sigma {ι E' Λ : Type*} {τ : ι → Type*} [AddCommGroup E'] [Module K E']
+    (B : ∀ i, τ i → Submodule K E') (l : ∀ i, τ i → Λ) (ℓ : Λ) :
     labSum (fun x : Σ i, τ i => B x.1 x.2) (fun x => l x.1 x.2) ℓ = ⨆ i, labSum (B i) (l i) ℓ := by
   simp only [labSum, iSup_sigma]
 
+private theorem single_span {ι : Type*} [Finite ι] [DecidableEq ι] {M : ι → Type*}
+    [∀ i, AddCommGroup (M i)] [∀ i, Module K (M i)] {τ : ι → Type*}
+    (A : ∀ i, τ i → Submodule K (M i)) (h : ∀ i, ⨆ s, A i s = ⊤) :
+    (⨆ x : Sigma τ, (A x.1 x.2).map (LinearMap.single K M x.1)) = ⊤ := by
+  rw [iSup_sigma, ← LinearMap.iSup_range_single K M]
+  refine iSup_congr fun i => ?_
+  change (⨆ j, (A i j).map (LinearMap.single K M i)) = _
+  rw [← Submodule.map_iSup, h, Submodule.map_top]
+
+-- mono-type: Small index keeps the product and sum in the original supplier universes.
+/-- Binary additivity extends to finite direct sums of spanning supplier families. -/
+theorem val_pi {ι : Type} [fin : Fintype ι] [dec : DecidableEq ι] {M : ι → Type u}
+    [∀ i, AddCommGroup (M i)] [∀ i, Module K (M i)] [∀ i, FiniteDimensional K (M i)]
+    {τ : ι → Type v} [∀ i, Fintype (τ i)] (A : ∀ i, τ i → Submodule K (M i))
+    (lab : ∀ i, τ i → Y × ℝ) (h : ∀ i, ⨆ s, A i s = ⊤) :
+    V.val (fun x : Sigma τ => (A x.1 x.2).map (LinearMap.single K M x.1))
+      (fun x => lab x.1 x.2) = ∑ i, V.val (A i) (lab i) := by
+  classical
+  revert dec M τ
+  apply @Fintype.induction_empty_option _ _ _ _ ι fin
+  · -- Reindex the coordinate inclusions by transporting along the given equivalence.
+    intro α β _ e ih _ M _ _ _ τ _ A lab h
+    let : Fintype α := Fintype.ofEquiv β e.symm
+    let u := LinearEquiv.piCongrLeft K M e
+    let B (x : Σ i, τ (e i)) :=
+      (A (e x.1) x.2).map (LinearMap.single K (fun i => M (e i)) x.1)
+    rw [← e.sum_comp (fun i => V.val (A i) (lab i)),
+      ← ih (fun i => A (e i)) (fun i => lab (e i)) (fun i => h (e i)),
+      ← V.val_map u B]
+    refine V.val_congr _ _ _ _ fun ℓ => ?_
+    simp only [labSum, iSup_sigma, B, ← Submodule.map_comp]
+    rw [← e.surjective.iSup_comp]
+    refine iSup_congr fun i => iSup_congr fun j => iSup_congr fun _ =>
+      congrArg (A (e i) j).map ?_
+    ext v t
+    obtain ⟨t, rfl⟩ := e.surjective t
+    change Pi.single (e i) v (e t) = (Equiv.piCongrLeft M e (Pi.single i v)) (e t)
+    rw [Equiv.piCongrLeft_apply_apply]
+    by_cases ht : t = i
+    · subst t
+      simp
+    · rw [Pi.single_eq_of_ne ht, Pi.single_eq_of_ne (fun he => ht (e.injective he))]
+  · intro _ M _ _ _ τ _ A lab h
+    let B (x : Sigma τ) := (A x.1 x.2).map (LinearMap.single K M x.1)
+    let l (x : Sigma τ) := lab x.1 x.2
+    have hv := V.val_dilate B l (single_span A h) 2 zero_lt_two
+    have hl : (fun s => (C.dil 2 (l s).1, 2 * (l s).2)) = l := Subsingleton.elim _ _
+    rw [hl] at hv
+    rw [Finset.sum_of_isEmpty]
+    change V.val B l = 0
+    linarith only [hv]
+  · -- Split off the coordinate at none and apply binary additivity.
+    intro α _ ih _ M _ _ _ τ _ A lab h
+    let N := fun i : α => M (some i)
+    let B (x : Σ i, τ (some i)) := (A (some x.1) x.2).map (LinearMap.single K N x.1)
+    let l (x : Σ i, τ (some i)) := lab (some x.1) x.2
+    let u := LinearEquiv.piOptionEquivProd (M := M) K
+    rw [Fintype.sum_option, ← ih (fun i => A (some i)) (fun i => lab (some i))
+      (fun i => h (some i)), ← V.val_prod (A none) B (lab none) l (h none)
+        (single_span _ (fun i => h (some i))), ← V.val_map u]
+    refine V.val_congr _ _ _ _ fun ℓ => ?_
+    rw [labSum_sumElim]
+    simp only [labSum, iSup_sigma, iSup_option, B, l, ← Submodule.map_comp]
+    congr 1
+    · refine iSup_congr fun j => iSup_congr fun _ => congrArg (A none j).map ?_
+      ext v <;> simp [u, LinearEquiv.piOptionEquivProd, Equiv.piOptionEquivProd]
+    · refine iSup_congr fun i => iSup_congr fun j => iSup_congr fun _ =>
+        congrArg (A (some i) j).map ?_
+      ext v t
+      · simp [u, LinearEquiv.piOptionEquivProd, Equiv.piOptionEquivProd]
+      · change Pi.single (M := M) (some i) v (some t) = Pi.single (M := N) i v t
+        by_cases ht : t = i
+        · subst t
+          simp
+        · rw [Pi.single_eq_of_ne (fun he => ht (Option.some.inj he)), Pi.single_eq_of_ne ht]
+
+-- mono-type: Small index keeps the product and sum in the original supplier universes.
 /-- The rooted value adds on a finite direct sum, with the same root bias on each summand. -/
-theorem rootVal_pi {ι : Type} [Fintype ι] [DecidableEq ι] {Eᵢ : ι → Type}
+theorem rootVal_pi {ι : Type} [Fintype ι] [DecidableEq ι] {Eᵢ : ι → Type u}
     [∀ i, AddCommGroup (Eᵢ i)]
-    [∀ i, Module K (Eᵢ i)] [∀ i, FiniteDimensional K (Eᵢ i)] {τ : ι → Type}
+    [∀ i, Module K (Eᵢ i)] [∀ i, FiniteDimensional K (Eᵢ i)] {τ : ι → Type v}
     [∀ i, Fintype (τ i)] (A : ∀ i, τ i → Submodule K (Eᵢ i)) (lab : ∀ i, τ i → Y × ℝ) (s : ℝ) :
     V.rootVal (fun x : Σ i, τ i => (A x.1 x.2).map (LinearMap.single K Eᵢ x.1))
       (fun x => lab x.1 x.2) s = ∑ i, V.rootVal (A i) (lab i) s := by
-  rw [rootVal]
   simp only [rootVal]
-  rw [← V.val_pi (fun i => Sum.elim (A i) fun _ : Unit => (⊤ : Submodule K (Eᵢ i)))
+  rw [← V.val_pi (fun i => Sum.elim (A i) fun _ : PUnit.{v+1} => (⊤ : Submodule K (Eᵢ i)))
     (fun i => Sum.elim (lab i) fun _ => (C.tip, s)) fun i => iSup_root (A i)]
   refine V.val_congr _ _ _ _ fun ℓ => ?_
   rw [labSum_sumElim, labSum_sigma (fun i (x : τ i) => (A i x).map (LinearMap.single K Eᵢ i)),
-    labSum_sigma (fun i (x : τ i ⊕ Unit) => ((Sum.elim (A i) fun _ : Unit => ⊤) x).map
+    labSum_sigma (fun i (x : τ i ⊕ PUnit.{v+1}) => ((Sum.elim (A i) fun _ : PUnit.{v+1} => ⊤) x).map
       (LinearMap.single K Eᵢ i)) (fun i => Sum.elim (lab i) fun _ => (C.tip, s))]
   simp only [labSum_map]
   by_cases hℓ : (C.tip, s) = ℓ
@@ -197,9 +271,10 @@ theorem rootVal_pi {ι : Type} [Fintype ι] [DecidableEq ι] {Eᵢ : ι → Type
     rw [LinearMap.iSup_range_single]
   · simp only [labSum_sumElim, labSum_unit_of_ne _ hℓ, sup_bot_eq]
 
+-- mono-type: Small index keeps the product and sum in the original supplier universes.
 /-- **The threshold rank adds on finite direct sums.** -/
-theorem rank_pi {ι : Type} [Fintype ι] [DecidableEq ι] {Eᵢ : ι → Type} [∀ i, AddCommGroup (Eᵢ i)]
-    [∀ i, Module K (Eᵢ i)] [∀ i, FiniteDimensional K (Eᵢ i)] {τ : ι → Type}
+theorem rank_pi {ι : Type} [Fintype ι] [DecidableEq ι] {Eᵢ : ι → Type u} [∀ i, AddCommGroup (Eᵢ i)]
+    [∀ i, Module K (Eᵢ i)] [∀ i, FiniteDimensional K (Eᵢ i)] {τ : ι → Type v}
     [∀ i, Fintype (τ i)] (A : ∀ i, τ i → Submodule K (Eᵢ i)) (lab : ∀ i, τ i → Y × ℝ) :
     V.rank (fun x : Σ i, τ i => (A x.1 x.2).map (LinearMap.single K Eᵢ x.1))
       (fun x => lab x.1 x.2) = ∑ i, V.rank (A i) (lab i) := by
@@ -215,21 +290,29 @@ theorem rank_pi {ι : Type} [Fintype ι] [DecidableEq ι] {Eᵢ : ι → Type} [
   push_cast
   rfl
 
+end
+
 /-! ### Labeled matrices -/
+
+variable {Y : Type*} [TopologicalSpace Y] {C : SiteCone Y}
 
 /-- The unrestricted label `none` is read as `(0, 1)`. -/
 @[expose] def labOf (C : SiteCone Y) (o : Option (Y × ℝ)) : Y × ℝ := o.getD (C.tip, 1)
 
 /-- The suppliers of the columns of a matrix. -/
-@[expose] def colSub {e τ : Type} (B : Matrix e τ K) (s : τ) : Submodule K (e → K) :=
+@[expose] def colSub {e τ : Type*} (B : Matrix e τ K) (s : τ) : Submodule K (e → K) :=
   K ∙ fun r => B r s
 
+variable {K : Type u} [Field K] (V : AdditiveSupplierValue.{u, 0} K C)
+
+-- mono-type: ThresholdRank.rank takes small finite indices.
 /-- The threshold rank of a labeled matrix, one supplier per column. -/
 @[expose] noncomputable def matRank {e τ : Type} [Fintype e] [Fintype τ]
     (lab : τ → Option (Y × ℝ)) (B : Matrix e τ K) : ℝ :=
   V.rank (colSub B) fun s => labOf C (lab s)
 
-theorem labSum_colSub {e τ : Type} (lab : τ → Option (Y × ℝ)) (B : Matrix e τ K) (ℓ : Y × ℝ) :
+private theorem labSum_colSub {K e τ : Type*} [Field K]
+    (lab : τ → Option (Y × ℝ)) (B : Matrix e τ K) (ℓ : Y × ℝ) :
     labSum (colSub B) (fun s => labOf C (lab s)) ℓ =
       ⨆ (j : Option (Y × ℝ)) (_ : labOf C j = ℓ), spanOf lab B j := by
   refine le_antisymm (iSup₂_le fun s hs => le_iSup₂_of_le (lab s) hs ?_)
@@ -242,7 +325,7 @@ theorem labSum_colSub {e τ : Type} (lab : τ → Option (Y × ℝ)) (B : Matrix
     simp only [hs, hj] at h
     exact h (Submodule.mem_span_singleton_self _)
 
-theorem matRank_mono {e τ τ' : Type} [Fintype e] [Fintype τ] [Fintype τ']
+private theorem matRank_mono {e τ τ' : Type} [Fintype e] [Fintype τ] [Fintype τ']
     (lab : τ → Option (Y × ℝ)) (B : Matrix e τ K) (lab' : τ' → Option (Y × ℝ))
     (B' : Matrix e τ' K) (h : ∀ j, spanOf lab B j ≤ spanOf lab' B' j) :
     V.matRank lab B ≤ V.matRank lab' B' :=
@@ -250,13 +333,13 @@ theorem matRank_mono {e τ τ' : Type} [Fintype e] [Fintype τ] [Fintype τ']
     rw [labSum_colSub, labSum_colSub]
     exact iSup₂_mono fun j _ => h j
 
-theorem colSub_map {e e' τ : Type} (B : Matrix e τ K) (B' : Matrix e' τ K)
+private theorem colSub_map {K e e' τ : Type*} [Field K] (B : Matrix e τ K) (B' : Matrix e' τ K)
     (φ : (e → K) →ₗ[K] (e' → K))
     (h : ∀ s, φ (fun r => B r s) = fun r => B' r s) (s : τ) :
     (colSub B s).map φ = colSub B' s := by
   rw [colSub, colSub, Submodule.map_span, Set.image_singleton, h]
 
-theorem matRank_reindex {e e' τ : Type} [Fintype e] [Fintype e'] [Fintype τ] (ρ : e' ≃ e)
+private theorem matRank_reindex {e e' τ : Type} [Fintype e] [Fintype e'] [Fintype τ] (ρ : e' ≃ e)
     (lab : τ → Option (Y × ℝ)) (B : Matrix e τ K) :
     V.matRank lab (B.submatrix ρ id) = V.matRank lab B := by
   rw [matRank, matRank, ← V.rank_map (colSub B) _ (LinearEquiv.funCongrLeft K K ρ)]
@@ -265,8 +348,8 @@ theorem matRank_reindex {e e' τ : Type} [Fintype e] [Fintype e'] [Fintype τ] (
   exact (colSub_map B (B.submatrix ρ id) (LinearEquiv.funCongrLeft K K ρ).toLinearMap
     (fun s => rfl) s).symm
 
-theorem matRank_mul {e τ : Type} [Fintype e] [DecidableEq e] [Fintype τ] (G G' : Matrix e e K)
-    (hG : G' * G = 1) (lab : τ → Option (Y × ℝ)) (B : Matrix e τ K) :
+private theorem matRank_mul {e τ : Type} [Fintype e] [DecidableEq e] [Fintype τ]
+    (G G' : Matrix e e K) (hG : G' * G = 1) (lab : τ → Option (Y × ℝ)) (B : Matrix e τ K) :
     V.matRank lab (G * B) = V.matRank lab B := by
   have hG' : G * G' = 1 := mul_eq_one_comm.mp hG
   let φ : (e → K) ≃ₗ[K] (e → K) := LinearEquiv.ofLinearMap (f := Matrix.mulVecLin G)
@@ -280,7 +363,7 @@ theorem matRank_mul {e τ : Type} [Fintype e] [DecidableEq e] [Fintype τ] (G G'
   funext r
   simp [φ, Matrix.mulVec, dotProduct, Matrix.mul_apply]
 
-theorem matRank_none {e τ : Type} [Fintype e] [Fintype τ] (lab : τ → Option (Y × ℝ))
+private theorem matRank_none {e τ : Type} [Fintype e] [Fintype τ] (lab : τ → Option (Y × ℝ))
     (B : Matrix e τ K) (h : ∀ s, lab s = none) :
     V.matRank lab B = finrank K (spanOf lab B none) := by
   have hlab : (fun s => labOf C (lab s)) = fun _ => (C.tip, 1) := funext fun s => by
@@ -290,14 +373,14 @@ theorem matRank_none {e τ : Type} [Fintype e] [Fintype τ] (lab : τ → Option
       Set.range fun s r => B r s from Set.ext fun x => by simp [h, eq_comm],
       Submodule.span_range_eq_iSup]
     rfl
-  rw [matRank, hlab, V.rank_tip, hspan]
+  rw [matRank, hlab, V.rank_tip _ zero_lt_one, hspan]
 
-theorem matRank_le_none {e τ : Type} [Fintype e] [Fintype τ] (lab : τ → Option (Y × ℝ))
+private theorem matRank_le_none {e τ : Type} [Fintype e] [Fintype τ] (lab : τ → Option (Y × ℝ))
     (B : Matrix e τ K) (h : ∀ s, (fun r => B r s) ∈ spanOf lab B none) :
     V.matRank lab B ≤ finrank K (spanOf lab B none) :=
   V.rank_le_finrank_of_le _ _ _ fun s => (Submodule.span_singleton_le_iff_mem _ _).mpr (h s)
 
-theorem matRank_submod {e τ τ' υ : Type} [Fintype e] [Fintype τ] [Fintype τ'] [Fintype υ]
+private theorem matRank_submod {e τ τ' υ : Type} [Fintype e] [Fintype τ] [Fintype τ'] [Fintype υ]
     (lab : τ → Option (Y × ℝ)) (B : Matrix e τ K) (lab' : τ' → Option (Y × ℝ))
     (B' : Matrix e τ' K) (labC : υ → Option (Y × ℝ)) (Cm : Matrix e υ K)
     (h : ∀ j, spanOf lab B j ≤ spanOf lab' B' j) :
@@ -315,7 +398,7 @@ theorem matRank_submod {e τ τ' υ : Type} [Fintype e] [Fintype τ] [Fintype τ
     rw [labSum_colSub, labSum_colSub]
     exact iSup₂_mono fun j _ => h j) _ _
 
-theorem matRank_blockDiagonal {ι : Type} [Fintype ι] [DecidableEq ι] {e τ : ι → Type}
+private theorem matRank_blockDiagonal {ι : Type} [Fintype ι] [DecidableEq ι] {e τ : ι → Type}
     [∀ i, Fintype (e i)] [∀ i, Fintype (τ i)] (lab : ∀ i, τ i → Option (Y × ℝ))
     (B : ∀ i, Matrix (e i) (τ i) K) :
     V.matRank (fun x : Σ i, τ i => lab x.1 x.2) (Matrix.blockDiagonal' B) =
@@ -339,13 +422,13 @@ theorem matRank_blockDiagonal {ι : Type} [Fintype ι] [DecidableEq ι] {e τ : 
 labeled matrices with the unrestricted label read as `(0, 1)`. -/
 @[expose] noncomputable def toThresholdRank : ThresholdRank K (Y × ℝ) where
   rank lab B := V.matRank lab B
-  rank_mono lab B lab' B' h := V.matRank_mono lab B lab' B' h
-  rank_reindex ρ lab B := V.matRank_reindex ρ lab B
-  rank_mul G G' hG lab B := V.matRank_mul G G' hG lab B
-  rank_blockDiagonal lab B := V.matRank_blockDiagonal lab B
-  rank_none lab B h := V.matRank_none lab B h
-  rank_le_none lab B h := V.matRank_le_none lab B h
-  rank_submod lab B lab' B' labC Cm h := V.matRank_submod lab B lab' B' labC Cm h
+  rank_mono lab B lab' B' h := by exact V.matRank_mono lab B lab' B' h
+  rank_reindex ρ lab B := by exact V.matRank_reindex ρ lab B
+  rank_mul G G' hG lab B := by exact V.matRank_mul G G' hG lab B
+  rank_blockDiagonal lab B := by exact V.matRank_blockDiagonal lab B
+  rank_none lab B h := by exact V.matRank_none lab B h
+  rank_le_none lab B h := by exact V.matRank_le_none lab B h
+  rank_submod lab B lab' B' labC Cm h := by exact V.matRank_submod lab B lab' B' labC Cm h
 
 /-- **The dimension calculus of a supplier value** [OpenAI2026HamiltonianPermanent,
 Proposition 9.2], from its threshold rank (Lemma 9.1). -/
