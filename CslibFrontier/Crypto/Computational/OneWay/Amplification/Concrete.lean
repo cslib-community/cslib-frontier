@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.OneWay.Amplification
 public import CslibFrontier.Crypto.Computational.OneWay.Concrete
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Computability.Probabilistic.CoinTape
+import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
@@ -104,15 +105,6 @@ open scoped NNReal
 
 /-! ### 1. Per-adversary finite-control amplification steps and asymptotic recovery -/
 
-private theorem computableInPolyTime_outLen {f : List Bool → List Bool} {outLen : ℕ → ℕ}
-    (hf : ComputableInPolyTime f encBits encBits)
-    (hlen : ∀ x, (f x).length = outLen x.length) :
-    ComputableInPolyTime outLen encUnary encUnary := by
-  have heq : outLen = (fun l => l.length) ∘ f ∘ fun n => List.replicate n false :=
-    funext fun n => by simpa using (hlen (List.replicate n false)).symm
-  rw [heq]
-  exact ComputableInPolyTime.length_bits.comp (hf.comp (ComputableInPolyTime.bitsReplicate false))
-
 private theorem reindex_parallelCore_certs {f : List Bool → List Bool} {q : ℕ → ℕ}
     (hf : ComputableInPolyTime f encBits encBits)
     (hq_pt : ComputableInPolyTime q encUnary encUnary) (hq_pos : ∀ n, 0 < q (n + 1)) :
@@ -148,7 +140,7 @@ theorem exists_controlProfile_amplificationInverter {f : List Bool → List Bool
             (fun n => (2 * q (n + 1) * (n + 1)) * (n + 1))
             (parallelCore (fun n => 2 * q (n + 1) * (n + 1)) (fun n => n + 1) f) A n)) : ℝ) ≤
           (1 / 2 : ℝ) ^ (n + 1) + 1 / (2 * (p n : ℝ)) := by
-  have houtLen := computableInPolyTime_outLen hf hlen
+  have houtLen := PRG.polyTime_length hf hlen
   obtain ⟨cA, dA, evalA, hevalA, _, hlawA⟩ := hA.on.exists_total_seeded_evaluator
   let inv := amplificationTrialInverter q p outLen f cA dA evalA
   have hinv_ppt : IsPPT encBits inv :=
@@ -233,7 +225,7 @@ theorem oneWay_reindex_parallelCore_of_controlWithin {f : List Bool → List Boo
     OneWay (OneWayReindex.reindex
       (fun n => (2 * q.eval (n + 1) * (n + 1)) * (n + 1))
       (parallelCore (fun n => 2 * q.eval (n + 1) * (n + 1)) (fun n => n + 1) f)) := by
-  have houtLen := computableInPolyTime_outLen hf hlen
+  have houtLen := PRG.polyTime_length hf hlen
   obtain ⟨hm_pt, hm_ge, hcore_pt⟩ := reindex_parallelCore_certs hf
     (q := fun n => q.eval n) (by fun_prop) fun n => hq_pos (n + 1)
   have hweakAt : WeakOneWayAt f (fun N => 1 / ((q.eval N : ℕ) : ℝ)) :=
