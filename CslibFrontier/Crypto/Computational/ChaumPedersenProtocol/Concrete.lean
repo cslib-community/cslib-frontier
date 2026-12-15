@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
 import CslibFrontier.Crypto.Computational.LinearSigmaProtocol.Concrete
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.Concrete
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -294,32 +295,16 @@ theorem le_succProbability_acceptanceGame_chaumPedersenZeroProver
   let encP := F.chaumPedersenEncoding.parallelRepetition fun j => k j.1
   let Ppar := fun j => (F.chaumPedersenProbFamily j).parallelRepetition (k j.1)
   have hwin : AcceptsWord Ppar encP i (u, v, w)
-      ((F.chaumPedersenEncoding.parallelRepetition fun i => k i.1).commitment i fun j =>
-        (-c₀ i j • v, -c₀ i j • w))
-      (c₀ i) ((F.chaumPedersenEncoding.parallelRepetition fun i => k i.1).response i 0) := by
+      (encP.commitment i fun j => (-c₀ i j • v, -c₀ i j • w))
+      (c₀ i) (encP.response i 0) := by
     refine ⟨_, _, rfl, rfl, parallelRepetition_accepts_iff.mpr fun j => ?_⟩
-    simp only [Accepts, chaumPedersenProbFamily, linearProbFamily, decide_eq_true_eq,
-      LinearMap.prod_apply, Pi.zero_apply, Function.Embedding.refl_apply]
+    simp only [chaumPedersenProbFamily, linearProbFamily_accepts_iff]
     ext <;> simp
-  have hcard :
-      (1 / (F.order i.2 : ℝ≥0∞)) ^ (k i.1) =
-        (PMF.uniformOfFintype (Fin (k i.1) → ZMod (F.order i.2))) (c₀ i) := by
-    simp [PMF.uniformOfFintype_apply, Fintype.card_fin, ZMod.card, one_div, ENNReal.inv_pow]
-  have hle :
-      (1 / (F.order i.2 : ℝ≥0∞)) ^ (k i.1) ≤
-        (acceptanceGame Ppar encP (F.chaumPedersenZeroProver k c₀) i (u, v, w)
-          (PMF.uniformOfFintype (Fin (k i.1) → ZMod (F.order i.2)))) true := by
-    rw [hcard, acceptanceGame,
-      show encP.statement i (u, v, w) = F.chaumPedersenEncoding.statement i (u, v, w) from rfl,
-      chaumPedersenZeroProver_commit_eq]
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ProbComp.eval_pure, PMF.pure_bind]
-    rw [PMF.bind_apply]
-    refine le_trans ?_ (le_tsum _ (c₀ i))
-    rw [chaumPedersenZeroProver_respond_eq, ProbComp.eval_pure, PMF.pure_bind, PMF.pure_apply]
-    rw [decide_eq_true hwin]
-    simp
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal]
-  simpa [one_div, ENNReal.inv_pow] using hle
+  simpa only [Fintype.card_fun, Fintype.card_fin, ZMod.card, Nat.cast_pow, one_div, inv_pow] using
+    inv_card_le_succProbability_acceptanceGame_of_word (P := Ppar) (enc := encP)
+      (F.chaumPedersenZeroProver k c₀)
+      (F.chaumPedersenZeroProver_commit_eq k c₀ i u v w)
+      (F.chaumPedersenZeroProver_respond_eq k c₀ i _ _) hwin
 
 /-- Non-vacuity tightness refutation: for `ε n₀ r₀ < (1 / F.order (d n₀)) ^ (k n₀)` where
 `chaumPedersenZeroProver` is within `Within n₀ r₀`, `Game.SuccWithin` fails for `k`-fold

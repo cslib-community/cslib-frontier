@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.SchnorrProofOfKnowledge
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.Concrete
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -145,12 +146,23 @@ theorem inv_le_succProbability_schnorrPoKGame_zeroGuess (setup : ℕ → PMF F.D
       AcceptsWord F.schnorrFamily F.schnorrEncoding (n, d) (α • F.generator d)
         (F.encode d (F.generator d)) 0 (encNat 1) :=
     ⟨F.generator d, 1, rfl, F.encScalar_one d, by simp [schnorrFamily, schnorr_accepts_iff]⟩
-  simp only [acceptanceGame, schnorrZeroGuessProver, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_apply]
-  refine le_trans ?_ (le_tsum _ (0 : ZMod (F.order d)))
-  simp only [decide_eq_true hacc0, PMF.pure_apply_self, mul_one,
-    PMF.uniformOfFintype_apply, ZMod.card]
-  exact ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hM d hd))
+  have hword :
+      (F.order d : ℝ≥0)⁻¹ ≤
+        Game.succProbability
+          (acceptanceGame F.schnorrFamily F.schnorrEncoding F.schnorrZeroGuessProver (n, d)
+            (α • F.generator d) (PMF.uniformOfFintype (ZMod (F.order d)))) := by
+    simpa only [ZMod.card] using
+      inv_card_le_succProbability_acceptanceGame_of_word (P := F.schnorrFamily)
+        (enc := F.schnorrEncoding) F.schnorrZeroGuessProver (i := (n, d))
+        (y := α • F.generator d) (c₀ := (0 : ZMod (F.order d)))
+        (show F.schnorrZeroGuessProver.commit (n, d)
+            (F.schnorrEncoding.statement (n, d) (α • F.generator d)) =
+          pure (F.encode d (F.generator d), []) from rfl)
+        (show F.schnorrZeroGuessProver.respond (n, d) []
+            (F.schnorrEncoding.challenge (n, d) 0) = pure (encNat 1) from rfl) hacc0
+  refine (ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hM d hd))).trans ?_
+  simpa [ENNReal.coe_inv (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero)] using
+    (ENNReal.coe_le_coe.mpr hword).trans_eq (Game.coe_succProbability_ennreal _)
 
 /-- Deterministic zero-nonce witness-knowing prover for Schnorr's protocol given witness family
 `α₀` (committing deterministically to `0`). -/
