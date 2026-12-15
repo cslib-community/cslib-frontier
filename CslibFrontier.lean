@@ -1452,6 +1452,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Exe
 public import CslibFrontier.Crypto.Protocols.MPC.ProductRelation.AuthenticatedTriple
 public import CslibFrontier.Computability.TreeEval.Reader.Defs
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Encoding
+public import CslibFrontier.Crypto.Protocols.FAEST.ExtendedGrinding
 public import CslibFrontier.Crypto.Primitives.PRG.UnknownOrderROBP
 public import CslibFrontier.Algorithms.Reachability.BreadthFirst
 public import CslibFrontier.Foundations.Data.Matrix.TotallyRegular
@@ -6635,7 +6636,6 @@ public import CslibFrontier.Crypto.Computational.NybergRueppelSig.Scheme
 public import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Arithmetic
 public import CslibFrontier.Crypto.Quantum.QROM.MeasureReprogram
 public import CslibFrontier.Computability.Circuit.Boolean.FpFourierSwitching.Restriction
-public import CslibFrontier.Crypto.Protocols.FAEST.QuickSilverD32
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Program
 public import CslibFrontier.Computability.Circuit.Boolean.Equality
 public import CslibFrontier.Computability.Communication.GapHamming.Corruption
