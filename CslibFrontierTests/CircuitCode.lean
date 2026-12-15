@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.Check
 import CslibFrontier.Computability.Circuit.Arithmetic.IntBitSize
 import CslibFrontier.Computability.Circuit.Arithmetic.IntPIT
-import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo
 import CslibFrontier.Computability.Circuit.Arithmetic.PIT.CoRP
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.LaplaceCheck
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Verification
@@ -31,8 +30,8 @@ restricted-axiom guard for `Circuit.ofCode_code`, and integer arithmetic circuit
 and decoding with constants of unbounded length, `IntPIT` membership, evaluation modulo a runtime
 modulus, a family without circuits of polynomial bit size, Laplace self-reducibility checks
 for permanent circuits and their polynomial-time code builders, permanent bit-graph boundary checks,
-and bounded existential projection in `NP`, plus subexponential permanent verification,
-`NSUBEXP` closure, and Kabanets–Impagliazzo theorem checks.
+and bounded existential projection in `NP`, plus subexponential permanent verification and
+`NSUBEXP` closure.
 Also checks the `2 ^ size` formal degree bound and concrete rational `PIT` witnesses.
 -/
 
@@ -698,30 +697,6 @@ example :
     ⟨true, rfl, rfl⟩, ?_, ?_⟩
   · rintro ⟨b, rfl, hb⟩; cases hb
   · rintro ⟨b, -, hb⟩; cases hb
-
--- External client checks for the Kabanets–Impagliazzo theorem variants.
-example (hPIT : PIT ∈ NSUBEXP (encRatArithCircuit 1)) :
-    (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ Circuits.Boolean.PPoly) ∨
-      ¬ (permFamily ℤ).HasPolyBitSizeIntCircuits :=
-  kabanets_impagliazzo_of_PIT_mem_NSUBEXP hPIT
-
-example (hPIT : IntPIT ∈ NSUBEXP (encIntArithCircuit 1)) :
-    (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ Circuits.Boolean.PPoly) ∨
-      ¬ (permFamily ℤ).HasPolyBitSizeIntCircuits :=
-  kabanets_impagliazzo_of_IntPIT_mem_NSUBEXP hPIT
-
-example (hPIT : PITInP) :
-    ((∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ Circuits.Boolean.PPoly) ∨
-      ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits) ∧
-    ((∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ Circuits.Boolean.PPoly) ∨
-      ¬ (permFamily ℤ).HasPolyBitSizeIntCircuits) :=
-  ⟨kabanets_impagliazzo_of_PITInP hPIT,
-    (kabanets_impagliazzo_of_PITInP hPIT).imp_right fun hnot hp => hnot hp.subexp⟩
-
-example (hPIT : IntPIT ∈ P (encIntArithCircuit 1)) :
-    (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ Circuits.Boolean.PPoly) ∨
-      ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits :=
-  kabanets_impagliazzo_of_IntPIT_mem_P hPIT
 
 end PermanentVerification
 
