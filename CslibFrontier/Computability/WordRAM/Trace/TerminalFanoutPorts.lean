@@ -25,7 +25,7 @@ The residual upstream table therefore enumerates precisely the unmatched third p
 
 ## Main results
 
-* `terminalFanoutPorts_bit` recovers each wire bit at its terminal port.
+* `unmatched_third_port_iff` identifies the surviving third ports of the raw sweep.
 * `packed_unmatched_third_port_iff` characterizes the unmatched third ports after packing.
 -/
 
@@ -148,6 +148,7 @@ theorem terminalFanoutPorts_bit (L : Layout) (m : ℕ → ℕ) (bits : ℕ → B
   junctions_copy L m bits hp hj w.val L.count (Nat.le_refl _)
 
 /-- The terminal table's unmatched ports in the native checker rectangle's numbering. -/
+@[expose]
 def packedTerminalFanoutPorts (L : Layout) (m : ℕ → ℕ) (program : Desc) (n : ℕ)
     (hn : 24 ≤ n) (hh : 2 * ((delimit (eDesc program)).length + 1) ≤ n) :
     Fin L.wireCount ↪ Fin ((L.wireCount + L.count) ⌈/⌉ (n / 24)) × Fin n :=
