@@ -149,7 +149,7 @@ register_result "permanent-border-determinantal-rate" where
   topic := "algebraic complexity"
   sources := [
     { paper := AnthropicVPVNP2026, theorem := "Remark N.6",
-      locator := "11b6c7e3c927, p. 64, Definition N.1 and Theorem N.5, Appendix Q, Table 3" }
+      locator := "11b6c7e3c927, N.5–6 p. 64, N.1 p. 62, Appendix Q Table 3 p. 67" }
   ]
   theorems := [Cslib.Circuits.Arithmetic.borderDeterminant_size_gt_of_charP]
   review := .agentReviewed
