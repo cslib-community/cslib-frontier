@@ -104,14 +104,12 @@ private theorem evalL_8_a3_some (B : ℕ) (q : MaxTCQuery) (hq : q.bound? = some
         simp only [pEqB, h4.1, h4.2.1, h4.2.2, hne, and_false, decide_false, Bool.false_and]
       · rw [ite_eq_right (fun h => h4 h.2)]
     exact evalGate_false (layer8 (some B)) x q hlhs (by
-      dsimp only [layer8]
+      dsimp only [layer8, opOr, opAnd]
+      rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide),
+        ite_eq_left (by decide)]
       simp only [decide_eq_true_eq]
-      split_ifs with hb hbc hcN hlen
-      · exact absurd ⟨hb, hbc, hcN, hlen⟩ hcond
-      · rfl
-      · rfl
-      · rfl
-      · rfl)
+      split_ifs with hb hbc hcN hlen <;>
+        first | rfl | exact absurd ⟨by omega, hbc, hcN, hlen⟩ hcond)
 
 private theorem evalL_8_a3 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 8 N x 3 b c d = Unbounded.extInterpretation majority ((getLayer q 8).2.op N 3 b c d)
@@ -337,7 +335,7 @@ private theorem evalL_10_a3_some_pos (B : ℕ) (q : MaxTCQuery) (hq : q.bound? =
       rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide),
         ite_eq_left (by decide)]
       simp only [decide_eq_true_eq]
-      split_ifs <;> first | rfl | omega
+      split_ifs <;> rfl
 
 private theorem evalL_10_a3_some (B : ℕ) (q : MaxTCQuery) (hq : q.bound? = some B)
     {N b c d : ℕ} (x : BitString N) :

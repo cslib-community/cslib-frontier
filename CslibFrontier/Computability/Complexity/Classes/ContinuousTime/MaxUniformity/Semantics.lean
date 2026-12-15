@@ -969,7 +969,7 @@ private theorem pLeB_eq_size_iff (B : ℕ) {N k : ℕ} (x : BitString N) (a : Ma
             (Nat.pow_le_pow_right (by omega) (by omega))),
           Nat.testBit_eq_false_of_lt ((Nat.lt_size_self _).trans_le
             (Nat.pow_le_pow_right (by omega) (by omega)))]
-    · simp [← Nat.add_assoc, hxb.2.2.2 j (by omega), h]
+    · simp [hxb.2.2.2 j (by omega), h]
   have hltb : (∃ d < B.size, pLtBAt B x (2 * k + start1 a.entries t.val)
       (2 * k + end1 a.entries t.val) d = true) ↔ a.entries[t.val].natAbs < B := by
     rw [Nat.lt_iff_exists_testBit]
