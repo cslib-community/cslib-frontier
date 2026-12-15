@@ -16,8 +16,6 @@ import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Probability.Collision
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.StatisticalDistance.UniformMod
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
