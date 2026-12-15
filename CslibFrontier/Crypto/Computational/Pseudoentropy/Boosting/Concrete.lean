@@ -11,60 +11,55 @@ public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Basic
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Training
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.SequenceLearner
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.Inversion
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Concrete security bounds, finite-control dense masks, and sharpness for boosting
+# Concrete Security Bounds and Refutations for Boosting
 
-Provides parameter-explicit concrete prediction-error bounds, `< δ / 2` operating-regime
-criteria, finite-control (`ControlTime.ControlProfile`) predictor realizations, concrete
-dense-model / soft-mask existence without asymptotic filters (`∀ᶠ`), asymptotic
-`SamplablePair.HasGap` recovery, and concrete sharpness/break witnesses for
+Provides **original** parameter-explicit `ℝ≥0` concrete prediction-error surfaces, uniform
+strict-PPT boosted-predictor certificates, an existential finite-control
+(`ControlTime.ControlProfile`) weak-learner failure contrapositive, and
+`WithinDistinguisherControl` prediction-success refutations built atop
 `CslibFrontier/Crypto/Computational/Pseudoentropy/Boosting/Training.lean` and
-`CslibFrontier/Crypto/Computational/Pseudoentropy/SequenceLearner.lean`.
+`CslibFrontier/Crypto/Computational/Pseudoentropy/SequenceLearner.lean` (the general
+`SamplablePair` concrete soft-mask and `HasGap` bridges live in
+`CslibFrontier/Crypto/Computational/Pseudoentropy/Concrete.lean`):
+
+* **Existential `ControlProfile` boundary (`#4088`, `#5285`):** `weakLearner_fails_of_succWithin`
+  extracts its `ControlProfile` `B` existentially from `IsPPTOn` (via
+  `exists_withinControlProfile_of_isPPTOn`) without proving an explicit `ControlProfile →
+  ControlProfile` overhead map; `B` depends on `(evaluate, source, learn, params)` and is
+  quantified before `{εSucc}`.
+* **References scope:** `[Holenstein2005]` and `[Holenstein2006]` are cited solely for the
+  underlying boosting loop and parameter budget; the concrete `ℝ≥0` error surfaces, existential
+  `ControlProfile` extraction, and refutations here are original.
 
 ## Main definitions
 
 * `Cslib.Crypto.Pseudoentropy.Boosting.boostingConcreteError`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.sequenceBoostingConcreteError`: explicit `ℝ≥0` concrete
+  `Cslib.Crypto.Pseudoentropy.Boosting.sequenceBoostingConcreteError`: original `ℝ≥0` concrete
   error surfaces for `Boosting.train` / `Boosting.predict` and `SequenceLearner.predict`.
-* `Cslib.Crypto.Pseudoentropy.Boosting.boostingTrainedPredictor`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.sequenceBoostingPredictor`: word-level `Distinguisher`
-  wrappers realizing boosted training and prediction.
+* `Cslib.Crypto.Pseudoentropy.Boosting.boostingTrainedPredictor`: word-level `Distinguisher`
+  realizing boosted training and prediction.
 * `Cslib.Crypto.Pseudoentropy.Boosting.fairBitSource`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.headEvaluate`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.constZeroLearner`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.deterministicTrueSource`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.constTruePredictor`: uniform sharpness witnesses.
+  `Cslib.Crypto.Pseudoentropy.Boosting.deterministicTrueSource`: uniform-bit and
+  deterministic-`true` sources for `WithinDistinguisherControl` tightness refutations.
 
 ## Main results
 
-* `Cslib.Crypto.Pseudoentropy.Boosting.coe_boostingConcreteError`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.boostingConcreteError_lt_half_delta`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.boostingConcreteError_zero_lt_half_delta`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.coe_sequenceBoostingConcreteError`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.sequenceBoostingConcreteError_lt_half_delta`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.sequenceBoostingConcreteError_lt_half_delta_of_nat`: exact
-  real-valued identities and `< δ / 2` concrete regime certificates.
 * `Cslib.Crypto.Pseudoentropy.Boosting.isPPT_boostingTrainedPredictor`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.exists_withinDistinguisherControl_boostingTrainedPredictor`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.failProbability_predictionGame_boostingTrainedPredictor_le`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.isPPT_sequenceBoostingPredictor`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.exists_withinDistinguisherControl_sequenceBoostingPredictor`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.failProbability_predictionGame_sequenceBoostingPredictor_le`:
-  finite-control `ControlProfile` certificates and concrete game-error bounds.
-* `Cslib.Crypto.Pseudoentropy.Boosting.weakLearner_fails_of_succWithin`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.exists_concrete_dense_mask_of_succWithin`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.hasGap_of_succWithin_predictionGame`: self-contained
-  finite-control dense-mask transfer (at every qualifying `n`) and asymptotic `SamplablePair.HasGap`
-  recovery.
-* `Cslib.Crypto.Pseudoentropy.Boosting.not_succWithin_boostingError_fairBitSource`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.not_goodPredictor_constZeroLearner_fairBitSource`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.not_succWithin_predictionGame_deterministicTrue`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.one_lt_boostingConcreteError_of_confidence_zero`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.eval_testMajority_zero_density_eq_false`: concrete
-  parameter and weak-learner edge sharpness witnesses.
+  `Cslib.Crypto.Pseudoentropy.Boosting.failProbability_predictionGame_boostingTrainedPredictor_le`:
+  uniform strict-PPT certificate and `ℝ≥0` concrete `predictionGame` error bound for
+  `boostingTrainedPredictor`.
+* `Cslib.Crypto.Pseudoentropy.Boosting.weakLearner_fails_of_succWithin`: existential
+  finite-control weak-learner failure contrapositive (`B` quantified before `{εSucc}`).
+* `Cslib.Crypto.Pseudoentropy.Boosting.succProbability_predictionGame_fairBitSource`,
+  `Cslib.Crypto.Pseudoentropy.Boosting.not_succWithin_predictionGame_fairBitSource`,
+  `Cslib.Crypto.Pseudoentropy.Boosting.not_succWithin_predictionGame_deterministicTrue`:
+  `WithinDistinguisherControl` prediction-game refutations (`< 1 / 2` and `< 1`).
 
 ## References
 
@@ -83,23 +78,12 @@ open scoped NNReal
 section BoostingErrorBudgets
 
 /-- Explicit nonnegative concrete prediction-error surface for `Boosting.train` and
-`Boosting.predict` with parameters `params` and weak-learner failure probability `error`. -/
+`Boosting.predict` with parameters `params` and weak-learner failure probability `error`
+(original). -/
 @[expose] noncomputable def boostingConcreteError (params : Parameters) (error : ℝ) : ℝ≥0 :=
   Real.toNNReal (params.delta / 2 - 1 / params.predictionInverseTolerance +
     params.clock * (2 * (1 / 2 : ℝ) ^ params.confidence + error) +
     (dyadicSize params.predictionGridBound + 1) * (1 / 2 : ℝ) ^ params.confidence)
-
-private theorem boostingConcreteError_inner_nonneg {params : Parameters} (hparams : params.Valid)
-    {error : ℝ} (herror : 0 ≤ error) :
-    0 ≤ params.delta / 2 - 1 / params.predictionInverseTolerance +
-      params.clock * (2 * (1 / 2 : ℝ) ^ params.confidence + error) +
-      (dyadicSize params.predictionGridBound + 1) * (1 / 2 : ℝ) ^ params.confidence := by
-  have hdelta := hparams.delta_pos
-  have hmaj := hparams.majority_error_le
-  have hpos : 0 ≤ params.clock * (2 * (1 / 2 : ℝ) ^ params.confidence + error) +
-      (dyadicSize params.predictionGridBound + 1) * (1 / 2 : ℝ) ^ params.confidence := by
-    positivity
-  linarith
 
 /-- Real-valued identity for `boostingConcreteError` under valid parameters and nonnegative
 learner error. -/
@@ -108,47 +92,17 @@ theorem coe_boostingConcreteError {params : Parameters} (hparams : params.Valid)
     (boostingConcreteError params error : ℝ) =
       params.delta / 2 - 1 / params.predictionInverseTolerance +
         params.clock * (2 * (1 / 2 : ℝ) ^ params.confidence + error) +
-        (dyadicSize params.predictionGridBound + 1) * (1 / 2 : ℝ) ^ params.confidence :=
-  Real.coe_toNNReal _ (boostingConcreteError_inner_nonneg hparams herror)
-
-/-- Concrete `< δ / 2` regime criterion for `boostingConcreteError`: when the sampling and learner
-error terms are strictly smaller than `1 / params.predictionInverseTolerance`, the boosted error
-beats `params.delta / 2`. -/
-theorem boostingConcreteError_lt_half_delta {params : Parameters} (hparams : params.Valid)
-    {error : ℝ} (herror : 0 ≤ error)
-    (hregime : params.clock * (2 * (1 / 2 : ℝ) ^ params.confidence + error) +
-      (dyadicSize params.predictionGridBound + 1) * (1 / 2 : ℝ) ^ params.confidence <
-        1 / params.predictionInverseTolerance) :
-    (boostingConcreteError params error : ℝ) < params.delta / 2 := by
-  rw [coe_boostingConcreteError hparams herror]
+        (dyadicSize params.predictionGridBound + 1) * (1 / 2 : ℝ) ^ params.confidence := by
+  refine Real.coe_toNNReal _ ?_
+  have hdelta := hparams.delta_pos
+  have hmaj := hparams.majority_error_le
+  have hpos : 0 ≤ params.clock * (2 * (1 / 2 : ℝ) ^ params.confidence + error) +
+      (dyadicSize params.predictionGridBound + 1) * (1 / 2 : ℝ) ^ params.confidence := by
+    positivity
   linarith
 
-private theorem confidence_threshold_mul_pow_lt {N T conf : ℕ}
-    (hT : 0 < T) (hbound : N * T < 2 ^ conf) :
-    (N : ℝ) * (1 / 2 : ℝ) ^ conf < 1 / (T : ℝ) := by
-  have hTreal : (0 : ℝ) < T := Nat.cast_pos.mpr hT
-  have h2 : (0 : ℝ) < (2 : ℝ) ^ conf := by positivity
-  have hlt : (N : ℝ) * T < (2 : ℝ) ^ conf := by exact_mod_cast hbound
-  rw [one_div, inv_pow, ← div_eq_mul_inv, div_lt_div_iff₀ h2 hTreal]
-  linarith only [hlt]
-
-/-- Purely natural-number confidence threshold ensuring `boostingConcreteError params 0 < δ / 2`. -/
-theorem boostingConcreteError_zero_lt_half_delta {params : Parameters} (hparams : params.Valid)
-    (hconf : (2 * params.clock + dyadicSize params.predictionGridBound + 1) *
-      params.predictionInverseTolerance < 2 ^ params.confidence) :
-    (boostingConcreteError params 0 : ℝ) < params.delta / 2 := by
-  refine boostingConcreteError_lt_half_delta hparams le_rfl ?_
-  have hsum : params.clock * (2 * (1 / 2 : ℝ) ^ params.confidence + 0) +
-      (dyadicSize params.predictionGridBound + 1) * (1 / 2 : ℝ) ^ params.confidence =
-      ((2 * params.clock + dyadicSize params.predictionGridBound + 1 : ℕ) : ℝ) *
-        (1 / 2 : ℝ) ^ params.confidence := by
-    push_cast
-    ring
-  rw [hsum]
-  exact confidence_threshold_mul_pow_lt params.predictionInverseTolerance_pos hconf
-
 /-- Explicit nonnegative concrete prediction-error surface for `SequenceLearner.predict` using
-`SequenceLearner.failureBound`. -/
+`SequenceLearner.failureBound` (original). -/
 @[expose] noncomputable def sequenceBoostingConcreteError (params : Parameters) (inverseGap : ℕ) :
     ℝ≥0 :=
   Real.toNNReal (params.delta / 2 - 1 / params.predictionInverseTolerance +
@@ -166,35 +120,12 @@ theorem coe_sequenceBoostingConcreteError {params : Parameters} (hparams : param
   have hfail : (0 : ℝ) ≤ SequenceLearner.failureBound params inverseGap := NNReal.coe_nonneg _
   linarith
 
-/-- Concrete `< δ / 2` regime criterion for `sequenceBoostingConcreteError`. -/
-theorem sequenceBoostingConcreteError_lt_half_delta {params : Parameters} (hparams : params.Valid)
-    {inverseGap : ℕ}
-    (hfail : (SequenceLearner.failureBound params inverseGap : ℝ) <
-      1 / params.predictionInverseTolerance) :
-    (sequenceBoostingConcreteError params inverseGap : ℝ) < params.delta / 2 := by
-  rw [coe_sequenceBoostingConcreteError hparams inverseGap]
-  linarith
-
-/-- Natural-number confidence threshold ensuring `sequenceBoostingConcreteError < δ / 2`. -/
-theorem sequenceBoostingConcreteError_lt_half_delta_of_nat {params : Parameters}
-    (hparams : params.Valid) {inverseGap : ℕ}
-    (hconf : (params.clock * ((params.confidence + 1) * (4 * inverseGap) ^ 2 + 3) +
-        dyadicSize params.predictionGridBound + 1) * params.predictionInverseTolerance <
-      2 ^ params.confidence) :
-    (sequenceBoostingConcreteError params inverseGap : ℝ) < params.delta / 2 := by
-  have hfail : (SequenceLearner.failureBound params inverseGap : ℝ) <
-      1 / params.predictionInverseTolerance := by
-    simpa only [SequenceLearner.failureBound, NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_pow,
-      NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat] using
-      confidence_threshold_mul_pow_lt params.predictionInverseTolerance_pos hconf
-  exact sequenceBoostingConcreteError_lt_half_delta hparams hfail
-
 end BoostingErrorBudgets
 
 section BoostingConcreteGames
 
 /-- Word-level `Distinguisher` running `Boosting.train` followed by `Boosting.predict`. -/
-@[expose] noncomputable def boostingTrainedPredictor (evaluate : List Bool → List Bool → Bool)
+noncomputable def boostingTrainedPredictor (evaluate : List Bool → List Bool → Bool)
     (source : ℕ → ProbComp (List Bool × Bool)) (learn : ℕ → State → ProbComp (List Bool))
     (params : ℕ → Parameters) : Distinguisher := fun n observation => do
   let model ← train evaluate (source n) (learn n) (params n)
@@ -213,28 +144,13 @@ theorem isPPT_boostingTrainedPredictor {evaluate : List Bool → List Bool → B
   unfold IsPPT boostingTrainedPredictor
   fun_prop
 
-/-- Finite-control `ControlProfile` witness for `boostingTrainedPredictor`. -/
-theorem exists_withinDistinguisherControl_boostingTrainedPredictor
-    {evaluate : List Bool → List Bool → Bool} {source : ℕ → ProbComp (List Bool × Bool)}
-    {learn : ℕ → State → ProbComp (List Bool)} {params : ℕ → Parameters}
-    (hevaluate : ComputableInPolyTime (fun pair => evaluate pair.1 pair.2)
-      (encProd encBits encBits) encBool)
-    (hsource : IsPPTOn encUnary (encProd encBits encBool) source)
-    (hlearn : IsPPTOn (encProd encUnary State.encoding) encBits (fun p => learn p.1 p.2))
-    (hparams : ComputableInPolyTime params encUnary Parameters.encoding) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n, WithinDistinguisherControl n B
-        (boostingTrainedPredictor evaluate source learn params) := by
-  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn
-    (isPPT_boostingTrainedPredictor hevaluate hsource hlearn hparams).on
-  exact ⟨B, hB, fun n => hw n⟩
-
-/-- Concrete prediction-error bound for `boostingTrainedPredictor` in `predictionGame`. -/
+/-- Concrete `ℝ≥0` prediction-error bound for `boostingTrainedPredictor` in `predictionGame`
+(original; nonnegativity of `error` is derived from `hlearn` at `State.initial`). -/
 theorem failProbability_predictionGame_boostingTrainedPredictor_le {α : ℕ → Type}
     (source : ∀ n, ProbComp (α n)) (observe : ∀ n, α n → List Bool)
     (truth : ∀ n, α n → Bool) (evaluate : List Bool → List Bool → Bool)
     (learn : ℕ → State → ProbComp (List Bool)) (params : ℕ → Parameters) {n : ℕ}
-    [Fintype (α n)] (hparams : (params n).Valid) {error : ℝ} (herror : 0 ≤ error)
+    [Fintype (α n)] (hparams : (params n).Valid) {error : ℝ}
     (hlearn : ∀ state : State,
       (params n).delta ≤ density (ProbComp.eval (source n)) (params n).rate
         (fun x => state.margin (fun code x => evaluate code (observe n x)) (truth n) x -
@@ -243,11 +159,18 @@ theorem failProbability_predictionGame_boostingTrainedPredictor_le {α : ℕ →
         {code | ¬ State.GoodPredictor (ProbComp.eval (source n))
           (fun code x => evaluate code (observe n x)) (truth n) (params n) state code}).toReal ≤
         error) :
-    (Game.failProbability (ProbComp.eval (predictionGame
+    Game.failProbability (ProbComp.eval (predictionGame
       (fun k => (fun x => (observe k x, truth k x)) <$> source k)
       (boostingTrainedPredictor evaluate
-        (fun k => (fun x => (observe k x, truth k x)) <$> source k) learn params) n)) : ℝ) ≤
+        (fun k => (fun x => (observe k x, truth k x)) <$> source k) learn params) n)) ≤
       boostingConcreteError (params n) error := by
+  have hinit : (params n).delta ≤ density (ProbComp.eval (source n)) (params n).rate
+      (fun x => State.initial.margin (fun code x => evaluate code (observe n x)) (truth n) x -
+        State.initial.threshold) := by
+    simp only [State.margin_initial, show State.initial.threshold = 0 from rfl, Nat.cast_zero,
+      sub_zero, density_zero]
+    exact hparams.delta_le_one
+  have herror : 0 ≤ error := ENNReal.toReal_nonneg.trans (hlearn State.initial hinit)
   have h := train_predict_error (source n) (observe n) (truth n) evaluate (learn n)
     (params n) hparams herror hlearn
   have hlaw : ProbComp.eval (predictionGame
@@ -261,145 +184,15 @@ theorem failProbability_predictionGame_boostingTrainedPredictor_le {α : ℕ →
         (fun answer => answer == truth n x) <$>
           predict evaluate (params n).predictionGridBound model (observe n x)) := by
     simp only [pmf_norm, predictionGame, predictionExperiment, boostingTrainedPredictor, PMF.map]
-  rw [Game.coe_failProbability, hlaw]
+  rw [← NNReal.coe_le_coe, Game.coe_failProbability, hlaw]
   exact h.trans (Real.le_coe_toNNReal _)
 
-/-- Concrete prediction success lower bound for `boostingTrainedPredictor`. -/
-theorem one_sub_boostingConcreteError_le_succProbability_predictionGame {α : ℕ → Type}
-    (source : ∀ n, ProbComp (α n)) (observe : ∀ n, α n → List Bool)
-    (truth : ∀ n, α n → Bool) (evaluate : List Bool → List Bool → Bool)
-    (learn : ℕ → State → ProbComp (List Bool)) (params : ℕ → Parameters) {n : ℕ}
-    [Fintype (α n)] (hparams : (params n).Valid) {error : ℝ} (herror : 0 ≤ error)
-    (hlearn : ∀ state : State,
-      (params n).delta ≤ density (ProbComp.eval (source n)) (params n).rate
-        (fun x => state.margin (fun code x => evaluate code (observe n x)) (truth n) x -
-          state.threshold) →
-      ((ProbComp.eval (learn n state)).toOuterMeasure
-        {code | ¬ State.GoodPredictor (ProbComp.eval (source n))
-          (fun code x => evaluate code (observe n x)) (truth n) (params n) state code}).toReal ≤
-        error) :
-    1 - (boostingConcreteError (params n) error : ℝ) ≤
-      Game.succProbability (ProbComp.eval (predictionGame
-        (fun k => (fun x => (observe k x, truth k x)) <$> source k)
-        (boostingTrainedPredictor evaluate
-          (fun k => (fun x => (observe k x, truth k x)) <$> source k) learn params) n)) := by
-  let g := ProbComp.eval (predictionGame
-    (fun k => (fun x => (observe k x, truth k x)) <$> source k)
-    (boostingTrainedPredictor evaluate
-      (fun k => (fun x => (observe k x, truth k x)) <$> source k) learn params) n)
-  have hfail : (Game.failProbability g : ℝ) ≤ boostingConcreteError (params n) error :=
-    failProbability_predictionGame_boostingTrainedPredictor_le source observe truth
-      evaluate learn params hparams herror hlearn
-  have hcompR : (Game.succProbability g : ℝ) + (Game.failProbability g : ℝ) = 1 := by
-    exact_mod_cast Game.succProbability_add_failProbability g
-  linarith only [hfail, hcompR]
-
-/-- Word-level `Distinguisher` wrapping `SequenceLearner.predict`. -/
-@[expose] noncomputable def sequenceBoostingPredictor (evaluate : List Bool → List Bool → Bool)
-    (source : ℕ → ProbComp (List Bool × Bool)) (base : ℕ → List Bool) (count : ℕ → ℕ)
-    (c d : ℕ) (width inverseGap : ℕ → ℕ) (params : ℕ → Parameters) : Distinguisher :=
-  fun n observation => SequenceLearner.predict evaluate (source n) (base n) (count n) c d
-    (width n) (inverseGap n) (params n) observation
-
-/-- Uniform strict-PPT certificate for `sequenceBoostingPredictor`. -/
-theorem isPPT_sequenceBoostingPredictor {evaluate : List Bool → List Bool → Bool}
-    {source : ℕ → ProbComp (List Bool × Bool)} {base : ℕ → List Bool}
-    {count width inverseGap : ℕ → ℕ} (c d : ℕ) {params : ℕ → Parameters}
-    (hevaluate : ComputableInPolyTime (fun pair => evaluate pair.1 pair.2)
-      (encProd encBits encBits) encBool)
-    (hsource : IsPPTOn encUnary (encProd encBits encBool) source)
-    (hbase : ComputableInPolyTime base encUnary encBits)
-    (hcount : ComputableInPolyTime count encUnary encUnary)
-    (hwidth : ComputableInPolyTime width encUnary encUnary)
-    (hgap : ComputableInPolyTime inverseGap encUnary encUnary)
-    (hparams : ComputableInPolyTime params encUnary Parameters.encoding) :
-    IsPPT encBool (sequenceBoostingPredictor evaluate source base count c d width inverseGap
-      params) := by
-  unfold IsPPT sequenceBoostingPredictor
-  fun_prop
-
-/-- Finite-control `ControlProfile` witness for `sequenceBoostingPredictor`. -/
-theorem exists_withinDistinguisherControl_sequenceBoostingPredictor
-    {evaluate : List Bool → List Bool → Bool} {source : ℕ → ProbComp (List Bool × Bool)}
-    {base : ℕ → List Bool} {count width inverseGap : ℕ → ℕ} (c d : ℕ) {params : ℕ → Parameters}
-    (hevaluate : ComputableInPolyTime (fun pair => evaluate pair.1 pair.2)
-      (encProd encBits encBits) encBool)
-    (hsource : IsPPTOn encUnary (encProd encBits encBool) source)
-    (hbase : ComputableInPolyTime base encUnary encBits)
-    (hcount : ComputableInPolyTime count encUnary encUnary)
-    (hwidth : ComputableInPolyTime width encUnary encUnary)
-    (hgap : ComputableInPolyTime inverseGap encUnary encUnary)
-    (hparams : ComputableInPolyTime params encUnary Parameters.encoding) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n, WithinDistinguisherControl n B
-        (sequenceBoostingPredictor evaluate source base count c d width inverseGap params) := by
-  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn
-    (isPPT_sequenceBoostingPredictor c d hevaluate hsource hbase hcount hwidth hgap hparams).on
-  exact ⟨B, hB, fun n => hw n⟩
-
-/-- Concrete prediction-error bound for `sequenceBoostingPredictor` in `predictionGame`. -/
-theorem failProbability_predictionGame_sequenceBoostingPredictor_le {α : ℕ → Type}
-    (source : ∀ n, ProbComp (α n)) (observe : ∀ n, α n → List Bool)
-    (truth : ∀ n, α n → Bool) (evaluate : List Bool → List Bool → Bool) (base : ℕ → List Bool)
-    (count : ℕ → ℕ) (c d : ℕ) (width inverseGap : ℕ → ℕ) (params : ℕ → Parameters)
-    (test : ℕ → List (List Bool × Bool) → ProbComp Bool) {n : ℕ} [Fintype (α n)]
-    (hparams : (params n).Valid) (hgap : 0 < inverseGap n)
-    (hgamma : (params n).gamma ≤ 1 / (2 * inverseGap n))
-    (hwidth : ∀ value ∈ (ProbComp.eval (source n)).support,
-      (observe n value).length ≤ width n)
-    (hbound : SavedPrediction.codeBound (base n).length (count n) c d (width n) + 1 ≤
-      (params n).codeBound)
-    (hrealize : ∀ state value, value ∈ (ProbComp.eval (source n)).support →
-      ProbComp.eval ((fun code => evaluate code (observe n value)) <$>
-        SequenceLearner.candidates (signedPredict evaluate)
-          ((fun x => (observe n x, truth n x)) <$> source n)
-          (base n) (count n) c d (width n) (params n) state) =
-        ProbComp.eval (maskedSequencePredictor (source n) (observe n) (truth n)
-          (fun x => SequenceLearner.mask (signedPredict evaluate) (params n) state
-            (observe n x, truth n x))
-          (count n) (test n) (observe n value)))
-    (hdistinguish : ∀ state : State,
-      (params n).delta ≤ density (ProbComp.eval (source n)) (params n).rate
-        (fun x => state.margin (fun code x => signedPredict evaluate code (observe n x))
-          (truth n) x - state.threshold) →
-      (dyadicSize (count n) : ℝ) / inverseGap n ≤
-        |Pr[OracleComp.replicate (count n) ((fun x => (observe n x, truth n x)) <$> source n)
-            >>= test n] -
-          Pr[OracleComp.replicate (count n) (maskedSample (source n) (observe n) (truth n)
-            (fun x => SequenceLearner.mask (signedPredict evaluate) (params n) state
-              (observe n x, truth n x))) >>= test n]|) :
-    (Game.failProbability (ProbComp.eval (predictionGame
-      (fun k => (fun x => (observe k x, truth k x)) <$> source k)
-      (sequenceBoostingPredictor evaluate
-        (fun k => (fun x => (observe k x, truth k x)) <$> source k)
-        base count c d width inverseGap params) n)) : ℝ) ≤
-      sequenceBoostingConcreteError (params n) (inverseGap n) := by
-  have h := SequenceLearner.predict_error (source n) (observe n) (truth n) evaluate (base n)
-    (count n) c d (width n) (inverseGap n) (params n) (test n) hparams hgap hgamma hwidth
-    hbound hrealize hdistinguish
-  have hlaw : ProbComp.eval (predictionGame
-      (fun k => (fun x => (observe k x, truth k x)) <$> source k)
-      (sequenceBoostingPredictor evaluate
-        (fun k => (fun x => (observe k x, truth k x)) <$> source k)
-        base count c d width inverseGap params) n) =
-      ProbComp.eval (do
-        let x ← source n
-        (fun answer => answer == truth n x) <$> SequenceLearner.predict evaluate
-          ((fun x => (observe n x, truth n x)) <$> source n)
-          (base n) (count n) c d (width n) (inverseGap n) (params n) (observe n x)) := by
-    simp only [pmf_norm, predictionGame, predictionExperiment, sequenceBoostingPredictor]
-    rfl
-  rw [Game.coe_failProbability, hlaw]
-  exact h.trans (Real.le_coe_toNNReal _)
-
-end BoostingConcreteGames
-
-section FiniteControlDenseMask
-
-/-- Concrete weak-learner failure witness from a finite-control prediction bound: there exists a
-fixed finite-control profile `B` (independent of `n`) such that whenever `boostingConcreteError`
-lies strictly below `1 - εSucc n B`, the weak learner `learn n` cannot meet its correlation
-contract with failure at most `error` on every `δ`-dense state. -/
+/-- **Existential finite-control weak-learner failure contrapositive (original; `#4088`, `#5285`):**
+extracts a fixed finite-control profile `B` (`PolynomiallyBounded B.profile`) from `IsPPTOn` via
+`exists_withinControlProfile_of_isPPTOn` (no explicit `ControlProfile → ControlProfile` overhead
+map), quantified ahead of `{εSucc}`: for any `Game.SuccWithin ... WithinDistinguisherControl εSucc`
+bound, whenever `boostingConcreteError` lies strictly below `1 - εSucc n B`, `learn n` cannot meet
+its correlation contract with failure at most `error` on every `δ`-dense state. -/
 theorem weakLearner_fails_of_succWithin {α : ℕ → Type} [∀ n, Fintype (α n)]
     (source : ∀ n, ProbComp (α n)) (observe : ∀ n, α n → List Bool) (truth : ∀ n, α n → Bool)
     (evaluate : List Bool → List Bool → Bool) (learn : ℕ → State → ProbComp (List Bool))
@@ -409,362 +202,88 @@ theorem weakLearner_fails_of_succWithin {α : ℕ → Type} [∀ n, Fintype (α 
     (hsource : IsPPTOn encUnary (encProd encBits encBool)
       (fun k => (fun x => (observe k x, truth k x)) <$> source k))
     (hlearn : IsPPTOn (encProd encUnary State.encoding) encBits (fun p => learn p.1 p.2))
-    (hparams : ComputableInPolyTime params encUnary Parameters.encoding)
-    {εSucc : ℕ → ControlProfile → ℝ≥0}
-    (hsucc : Game.SuccWithin
-      (fun A m => ProbComp.eval
-        (predictionGame (fun k => (fun x => (observe k x, truth k x)) <$> source k) A m))
-      WithinDistinguisherControl εSucc) :
+    (hparams : ComputableInPolyTime params encUnary Parameters.encoding) :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n, (params n).Valid → ∀ {error : ℝ}, 0 ≤ error →
-        (boostingConcreteError (params n) error : ℝ) < 1 - (εSucc n B : ℝ) →
-        ∃ state : State,
-          (params n).delta ≤ density (ProbComp.eval (source n)) (params n).rate
-            (fun x => state.margin (fun code x => evaluate code (observe n x)) (truth n) x -
-              state.threshold) ∧
-          error < ((ProbComp.eval (learn n state)).toOuterMeasure
-            {code | ¬ State.GoodPredictor (ProbComp.eval (source n))
-              (fun code x => evaluate code (observe n x))
-              (truth n) (params n) state code}).toReal := by
-  obtain ⟨B, hB, hw⟩ := exists_withinDistinguisherControl_boostingTrainedPredictor
-    hevaluate hsource hlearn hparams
-  refine ⟨B, hB, fun n hvalid error herror hlt => ?_⟩
+      ∀ {εSucc : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin
+          (fun A m => ProbComp.eval
+            (predictionGame (fun k => (fun x => (observe k x, truth k x)) <$> source k) A m))
+          WithinDistinguisherControl εSucc →
+        ∀ n, (params n).Valid → ∀ {error : ℝ},
+          (boostingConcreteError (params n) error : ℝ) < 1 - (εSucc n B : ℝ) →
+          ∃ state : State,
+            (params n).delta ≤ density (ProbComp.eval (source n)) (params n).rate
+              (fun x => state.margin (fun code x => evaluate code (observe n x)) (truth n) x -
+                state.threshold) ∧
+            error < ((ProbComp.eval (learn n state)).toOuterMeasure
+              {code | ¬ State.GoodPredictor (ProbComp.eval (source n))
+                (fun code x => evaluate code (observe n x))
+                (truth n) (params n) state code}).toReal := by
+  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn
+    (isPPT_boostingTrainedPredictor hevaluate hsource hlearn hparams).on
+  refine ⟨B, hB, fun {εSucc} hsucc n hvalid {error} hlt => ?_⟩
   by_contra hnone
   push Not at hnone
-  have hup : (Game.succProbability (ProbComp.eval (predictionGame
-      (fun k => (fun x => (observe k x, truth k x)) <$> source k)
-      (boostingTrainedPredictor evaluate
-        (fun k => (fun x => (observe k x, truth k x)) <$> source k) learn params) n)) : ℝ) ≤
-      εSucc n B :=
-    NNReal.coe_le_coe.mpr (hsucc n B _ (hw n))
-  have hlow := one_sub_boostingConcreteError_le_succProbability_predictionGame source observe truth
-    evaluate learn params hvalid herror hnone
-  have hle : 1 - (boostingConcreteError (params n) error : ℝ) ≤ εSucc n B := hlow.trans hup
-  linarith only [hle, hlt]
+  have hup := hsucc n B _ (hw n)
+  have hfail := failProbability_predictionGame_boostingTrainedPredictor_le source observe truth
+    evaluate learn params hvalid hnone
+  have hlow := Game.one_sub_le_succProbability_of_failProbability_le hfail
+  have hsum : (1 : ℝ) ≤ εSucc n B + boostingConcreteError (params n) error := by
+    exact_mod_cast tsub_le_iff_right.mp (hlow.trans hup)
+  linarith only [hsum, hlt]
 
-private theorem concrete_dense_mask_at {pair : SamplablePair}
-    {test : ℕ → List (List Bool × Bool) → ProbComp Bool}
-    {c d : ℕ} {evaluate : List Bool → List Bool → Bool}
-    {width count numerator densityBound inverseGap : ℕ → ℕ}
-    {params : ℕ → Parameters}
-    {B : ControlProfile} {εSucc : ℕ → ControlProfile → ℝ≥0} {n : ℕ}
-    (hsourceEq : ∀ k, ProbComp.eval
-      ((fun x => (pair.encode k x.1, x.2)) <$> pair.latentSample k) =
-        ProbComp.eval (pair.sample k))
-    (hwidth : ∀ value ∈ (pair.joint n).support, (pair.encode n value.1).length ≤ width n)
-    (hrealize : ∀ state (value : pair.Observation n × Bool), value ∈ (pair.joint n).support →
-      ProbComp.eval ((fun code => evaluate code (pair.encode n value.1)) <$>
-        SequenceLearner.candidates (signedPredict evaluate)
-          ((fun x => (pair.encode n x.1, x.2)) <$> pair.latentSample n)
-          (encUnary n) (count n) c d (width n) (params n) state) =
-        ProbComp.eval (maskedSequencePredictor (pair.latentSample n)
-          (fun value => pair.encode n value.1) Prod.snd
-          (fun value => SequenceLearner.mask (signedPredict evaluate) (params n) state
-            (pair.encode n value.1, value.2))
-          (count n) (test n) (pair.encode n value.1)))
-    (hparam : params n = SequenceLearner.parameters n (numerator n) (densityBound n)
-      (inverseGap n) (SavedPrediction.codeBound (encUnary n).length (count n) c d (width n) + 1))
-    (hvalid : (params n).Valid) (hgap : 0 < inverseGap n)
-    (hmargin : (sequenceBoostingConcreteError (params n) (inverseGap n) : ℝ) <
-      1 - (εSucc n B : ℝ))
-    (hsucc : (Game.succProbability (ProbComp.eval (predictionGame pair.sample
-      (sequenceBoostingPredictor evaluate
-        (fun k => (fun x => (pair.encode k x.1, x.2)) <$> pair.latentSample k)
-        encUnary count c d width inverseGap params) n)) : ℝ) ≤ εSucc n B) :
-    ∃ mask : pair.Observation n × Bool → ProbComp Bool,
-      (numerator n : ℝ) / dyadicSize (densityBound n) ≤ Pr[pair.latentSample n >>= mask] ∧
-      (∀ value, 0 < Pr[mask value] →
-        1 / (dyadicSize (2 * inverseGap n * dyadicSize (densityBound n)) : ℝ) ≤
-          Pr[mask value]) ∧
-      (Game.advantage
-        (ProbComp.eval (OracleComp.replicate (count n) (pair.sample n) >>= test n))
-        (ProbComp.eval (OracleComp.replicate (count n) (maskedSample (pair.latentSample n)
-          (fun value => pair.encode n value.1) Prod.snd mask) >>= test n)) : ℝ) <
-        (dyadicSize (count n) : ℝ) / inverseGap n := by
-  let := Fintype.ofFinite (pair.Observation n)
-  by_contra hnone
-  have hdistinguish (state : State)
-      (hdense : (params n).delta ≤ density (pair.joint n) (params n).rate
-        (fun value => state.margin (fun code value =>
-          signedPredict evaluate code (pair.encode n value.1)) Prod.snd value -
-            state.threshold)) :
-      (dyadicSize (count n) : ℝ) / inverseGap n ≤
-        |Pr[OracleComp.replicate (count n)
-            ((fun x => (pair.encode n x.1, x.2)) <$> pair.latentSample n) >>= test n] -
-          Pr[OracleComp.replicate (count n) (maskedSample (pair.latentSample n)
-            (fun value => pair.encode n value.1) Prod.snd (fun value =>
-              SequenceLearner.mask (signedPredict evaluate) (params n) state
-                (pair.encode n value.1, value.2))) >>= test n]| := by
-    let mask : pair.Observation n × Bool → ProbComp Bool := fun value =>
-      SequenceLearner.mask (signedPredict evaluate) (params n) state
-        (pair.encode n value.1, value.2)
-    have hmass (value) (hpos : 0 < Pr[mask value]) :
-        1 / (dyadicSize (2 * inverseGap n * dyadicSize (densityBound n)) : ℝ) ≤
-          Pr[mask value] := by
-      rw [← show (params n).rateBound = 2 * inverseGap n * dyadicSize (densityBound n) by
-        simp [hparam, SequenceLearner.parameters]]
-      exact ProbComp.inv_dyadicSize_le_eval_sampleDyadicCoin _ _ hpos
-    have hdense' : (numerator n : ℝ) / dyadicSize (densityBound n) ≤
-        Pr[pair.latentSample n >>= mask] := by
-      rw [show (numerator n : ℝ) / dyadicSize (densityBound n) = (params n).delta by
-        simp [hparam, Parameters.delta, Parameters.denominator, SequenceLearner.parameters],
-        ProbComp.eval_bind, pair.eval_latentSample, bind_apply_toReal]
-      simpa only [mask, SequenceLearner.mask_probability, density, State.margin, State.votes]
-        using hdense
-    have hle := le_of_not_gt fun hlt => hnone ⟨mask, hdense', hmass, hlt⟩
-    simpa only [Game.coe_advantage, Game.coe_succProbability, ProbComp.eval_bind,
-      ProbComp.eval_replicate_congr (hsourceEq n) (count n)] using hle
-  have hpred := failProbability_predictionGame_sequenceBoostingPredictor_le
-    pair.latentSample (fun k value => pair.encode k value.1) (fun _ value => value.2)
-    evaluate encUnary count c d width inverseGap params test hvalid hgap
-    (by rw [hparam]; exact SequenceLearner.parameters_gamma_le _ _ _ _ _ (hparam ▸ hvalid) hgap)
-    (by simpa only [pair.eval_latentSample] using hwidth)
-    (by simp [hparam, SequenceLearner.parameters])
-    (fun state value hvalue => hrealize state value
-      (by simpa only [pair.eval_latentSample] using hvalue))
-    (by simpa only [pair.eval_latentSample] using hdistinguish)
-  rw [show ProbComp.eval (predictionGame
-      (fun k => (fun x => (pair.encode k x.1, x.2)) <$> pair.latentSample k)
-      (sequenceBoostingPredictor evaluate
-        (fun k => (fun x => (pair.encode k x.1, x.2)) <$> pair.latentSample k)
-        encUnary count c d width inverseGap params) n) =
-      ProbComp.eval (predictionGame pair.sample
-        (sequenceBoostingPredictor evaluate
-          (fun k => (fun x => (pair.encode k x.1, x.2)) <$> pair.latentSample k)
-          encUnary count c d width inverseGap params) n) from by
-    simp only [predictionGame, predictionExperiment, ProbComp.eval_bind, hsourceEq n]] at hpred
-  let g := ProbComp.eval (predictionGame pair.sample (sequenceBoostingPredictor evaluate
-    (fun k => (fun x => (pair.encode k x.1, x.2)) <$> pair.latentSample k)
-    encUnary count c d width inverseGap params) n)
-  have hcomp : (Game.succProbability g : ℝ) + (Game.failProbability g : ℝ) = 1 := by
-    exact_mod_cast Game.succProbability_add_failProbability g
-  linarith only [hsucc, hcomp, hpred, hmargin]
+end BoostingConcreteGames
 
-/-- **Concrete finite-control dense soft-mask theorem** (without `Eventually` or advice): given
-any `SamplablePair`, any strict-PPT sequence test `test`, and polytime `(count, numerator,
-densityBound, inverseGap)`, there exists a fixed finite-control profile `B` (`PolynomiallyBounded
-B.profile`) such that at every `n` where `numerator n` is a valid density and
-`sequenceBoostingConcreteError` beats `1 - εSucc n B`, `pair` admits a `δ`-dense soft mask with
-explicit pointwise probability floor and sequence distinguishing advantage `< dyadicSize (count n) /
-inverseGap n` (where `dyadicSize k ≤ 2 * (k + 1)`). -/
-theorem exists_concrete_dense_mask_of_succWithin {pair : SamplablePair}
-    (test : ℕ → List (List Bool × Bool) → ProbComp Bool)
-    (htest : IsPPTOn (encProd encUnary encLabeledSamples) encBool
-      (fun input => test input.1 input.2))
-    {count numerator densityBound inverseGap : ℕ → ℕ}
-    (hcount : ComputableInPolyTime count encUnary encUnary)
-    (hnumerator : ComputableInPolyTime numerator encUnary encUnary)
-    (hdensity : ComputableInPolyTime densityBound encUnary encUnary)
-    (hinverseGap : ComputableInPolyTime inverseGap encUnary encUnary)
-    (hgap : ∀ n, 0 < inverseGap n)
-    {εSucc : ℕ → ControlProfile → ℝ≥0}
-    (hsucc : Game.SuccWithin
-      (fun A m => ProbComp.eval (predictionGame pair.sample A m))
-      WithinDistinguisherControl εSucc) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n, 0 < numerator n → numerator n ≤ dyadicSize (densityBound n) →
-        let params := SequenceLearner.parameters n (numerator n) (densityBound n) (inverseGap n) 0
-        (sequenceBoostingConcreteError params (inverseGap n) : ℝ) < 1 - (εSucc n B : ℝ) →
-        ∃ mask : pair.Observation n × Bool → ProbComp Bool,
-          (numerator n : ℝ) / dyadicSize (densityBound n) ≤
-            Pr[pair.latentSample n >>= mask] ∧
-          (∀ value, 0 < Pr[mask value] →
-            1 / (dyadicSize (2 * inverseGap n * dyadicSize (densityBound n)) : ℝ) ≤
-              Pr[mask value]) ∧
-          (Game.advantage
-            (ProbComp.eval (OracleComp.replicate (count n) (pair.sample n) >>= test n))
-            (ProbComp.eval (OracleComp.replicate (count n) (maskedSample (pair.latentSample n)
-              (fun value => pair.encode n value.1) Prod.snd mask) >>= test n)) : ℝ) <
-            (dyadicSize (count n) : ℝ) / inverseGap n := by
-  let source : ℕ → ProbComp (List Bool × Bool) := fun n =>
-    (fun value : pair.Observation n × Bool => (pair.encode n value.1, value.2)) <$>
-      pair.latentSample n
-  have hsourceEq (k : ℕ) : ProbComp.eval (source k) = ProbComp.eval (pair.sample k) := by
-    simp only [source, ProbComp.eval_map, pair.eval_latentSample, pair.eval_sample]
-  have hsource : IsPPTOn encUnary (encProd encBits encBool) source :=
-    pair.efficient.congr fun k => (hsourceEq k).symm
-  obtain ⟨sizeCoeff, sizeDegree, hsize⟩ := hsource.length_le
-  let width : ℕ → ℕ := fun n => sizeCoeff * (n + 1) ^ sizeDegree
-  have hwidth : ComputableInPolyTime width encUnary encUnary := by polytime [width]
-  have hsize' (n : ℕ) (value : pair.Observation n × Bool)
-      (hvalue : value ∈ (pair.joint n).support) : (pair.encode n value.1).length ≤ width n := by
-    have h := hsize n (pair.encode n value.1, value.2) (by
-      simpa only [source, ProbComp.eval_map, pair.eval_latentSample] using
-        (PMF.mem_support_map_iff _ _ _).mpr ⟨value, hvalue, rfl⟩)
-    simp only [length_encProd, encBits_apply, encBool_apply, encUnary_apply,
-      List.length_singleton, List.length_replicate] at h
-    lia
-  obtain ⟨c, d, evaluate, hevaluate, hrealize⟩ := SequenceLearner.exists_evaluator htest
-  let paramsFn : ℕ → Parameters := fun n =>
-    SequenceLearner.parameters n (numerator n) (densityBound n) (inverseGap n)
-      (SavedPrediction.codeBound (encUnary n).length (count n) c d (width n) + 1)
-  have hparams : ComputableInPolyTime paramsFn encUnary Parameters.encoding :=
-    SequenceLearner.isPolyTime_parameters (by polytime) hnumerator hdensity hinverseGap
-      ((SavedPrediction.isPolyTime_codeBound c d
-        (ComputableInPolyTime.encoding_length encUnary) hcount hwidth).unary_add' (.const 1))
-  have hbase : ComputableInPolyTime encUnary encUnary encBits := by polytime
-  obtain ⟨B, hB, hw⟩ := exists_withinDistinguisherControl_sequenceBoostingPredictor c d
-    hevaluate hsource hbase hcount hwidth hinverseGap hparams
-  refine ⟨B, hB, fun n hnum hnumBound hmargin => ?_⟩
-  have hup : (Game.succProbability (ProbComp.eval (predictionGame pair.sample
-      (sequenceBoostingPredictor evaluate source encUnary count c d width inverseGap paramsFn)
-      n)) : ℝ) ≤ εSucc n B := NNReal.coe_le_coe.mpr (hsucc n B _ (hw n))
-  dsimp only [source] at hup
-  exact concrete_dense_mask_at hsourceEq (hsize' n)
-    (fun state value hvalue => hrealize n (pair.latentSample n)
-      (fun value => pair.encode n value.1) Prod.snd (count n) (width n) (paramsFn n) state
-      (pair.encode n value.1) (hsize' n value hvalue))
-    rfl ⟨hnum, hnumBound⟩ (hgap n) hmargin hup
+section TightnessRefutations
 
-open Filter in
-/-- Asymptotic recovery: concrete finite-control prediction success bounds `Game.SuccWithin` on
-`predictionGame pair.sample` recover `SamplablePair.HasGap`. -/
-theorem hasGap_of_succWithin_predictionGame {pair : SamplablePair} {gap : ℕ → ℝ}
-    {εSucc : ℕ → ControlProfile → ℝ≥0}
-    (hsucc : Game.SuccWithin (fun A n => ProbComp.eval (predictionGame pair.sample A n))
-      WithinDistinguisherControl εSucc)
-    (heventually : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
-      ∀ᶠ n in atTop, 2 * (εSucc n B : ℝ) - 1 ≤
-        1 - PMF.conditionalEntropy (pair.joint n) - gap n) :
-    pair.HasGap gap := by
-  rw [SamplablePair.hasGap_iff_hasGapWithAdvice_nil, SamplablePair.hasGapWithAdvice_iff_word]
-  intro adversary hadversary
-  let wordAdv : Distinguisher := fun n word => adversary ((n, []), word)
-  have hwordPPT : IsPPT encBool wordAdv :=
-    hadversary.preprocess (input := encProd encUnary encBits)
-      (prepare := fun p : ℕ × List Bool => ((p.1, []), p.2)) (by polytime)
-  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hwordPPT.on
-  filter_upwards [heventually B hB] with n hn
-  have hup : (Game.succProbability (ProbComp.eval (predictionGame pair.sample wordAdv n)) : ℝ) ≤
-      εSucc n B := NNReal.coe_le_coe.mpr (hsucc n B wordAdv (hw n))
-  rw [Game.coe_succProbability] at hup
-  linarith only [hup, hn]
-
-end FiniteControlDenseMask
-
-section BoostingSharpness
-
-/-- Uniform hidden-bit source with empty public observation, used as a zero-edge boosting
-counterexample. -/
+/-- Uniform hidden-bit source with empty public observation (original). -/
 @[expose] noncomputable def fairBitSource (_ : ℕ) : ProbComp (List Bool × Bool) :=
   (fun b => ([], b)) <$> ProbComp.uniform Bool
 
-/-- Deterministic evaluator returning the leading orientation/prediction bit of a stored code. -/
-@[expose] def headEvaluate (code _ : List Bool) : Bool := code.headD false
-
-/-- Constant weak learner emitting a trivial zero-correlation predictor description `[false]`. -/
-@[expose] def constZeroLearner (_ : ℕ) (_ : State) : ProbComp (List Bool) := pure [false]
-
-/-- Deterministic constant-`true` source with empty public observation. -/
+/-- Deterministic constant-`true` source with empty public observation (original). -/
 @[expose] def deterministicTrueSource (_ : ℕ) : ProbComp (List Bool × Bool) := pure ([], true)
 
-/-- Uniform strict-PPT predictor returning `true` on every observation. -/
-@[expose] def constTruePredictor : Distinguisher := fun _ _ => pure true
+private def constTruePredictor : Distinguisher := fun _ _ => pure true
 
-/-- `fairBitSource` is uniformly strict PPT. -/
-theorem isPPT_fairBitSource : IsPPTOn encUnary (encProd encBits encBool) fairBitSource := by
-  unfold fairBitSource
-  realize_ppt
-
-/-- `headEvaluate` is deterministic polynomial time. -/
-theorem isPolyTime_headEvaluate :
-    ComputableInPolyTime (fun pair : List Bool × List Bool => headEvaluate pair.1 pair.2)
-      (encProd encBits encBits) encBool := by
-  unfold headEvaluate
-  fun_prop
-
-/-- `constZeroLearner` is uniformly strict PPT. -/
-theorem isPPT_constZeroLearner :
-    IsPPTOn (encProd encUnary State.encoding) encBits (fun p => constZeroLearner p.1 p.2) := by
-  unfold constZeroLearner
-  realize_ppt
-
-/-- `constTruePredictor` is uniformly strict PPT. -/
-theorem isPPT_constTruePredictor : IsPPT encBool constTruePredictor := by
+private theorem isPPT_constTruePredictor : IsPPT encBool constTruePredictor := by
   unfold IsPPT constTruePredictor
   realize_ppt
 
-/-- Every predictor has exact success probability `1 / 2` on `fairBitSource`. -/
+/-- Every predictor has exact success probability `1 / 2` on `fairBitSource` (original). -/
 theorem succProbability_predictionGame_fairBitSource (A : Distinguisher) (n : ℕ) :
     Game.succProbability (ProbComp.eval (predictionGame fairBitSource A n)) = 1 / 2 := by
-  have hbit (guess : Bool) :
-      (ProbComp.eval (ProbComp.uniform Bool)).bind (fun b => PMF.pure (guess == b)) =
-        ProbComp.eval (ProbComp.uniform Bool) := by
-    ext x
-    cases guess <;> cases x <;>
-      simp [PMF.bind_apply, ProbComp.eval_uniform, PMF.uniformOfFintype_apply]
   have hgame : ProbComp.eval (predictionGame fairBitSource A n) =
       ProbComp.eval (ProbComp.uniform Bool) := by
-    simp only [pmf_norm, predictionGame, predictionExperiment, fairBitSource]
-    rw [PMF.bind_comm]
-    simp only [hbit, PMF.bind_const]
+    simp only [predictionGame, ProbComp.eval_predictionExperiment, fairBitSource, ProbComp.eval_map,
+      ProbComp.eval_uniform]
+    exact predictionExperiment_uniform_bit [] _
   rw [hgame, Game.succProbability, ProbComp.eval_uniform, PMF.uniformOfFintype_apply]
   simp [Fintype.card_bool, ENNReal.toNNReal_ofNat, one_div]
 
-/-- Every predictor has exact error probability `1 / 2` on `fairBitSource`. -/
-theorem failProbability_predictionGame_fairBitSource (A : Distinguisher) (n : ℕ) :
-    Game.failProbability (ProbComp.eval (predictionGame fairBitSource A n)) = 1 / 2 := by
-  have hhalf : (1 / 2 : ℝ≥0) ≤ 1 := by norm_num
-  rw [Game.failProbability_eq, succProbability_predictionGame_fairBitSource]
-  exact NNReal.coe_injective (by rw [NNReal.coe_sub hhalf]; norm_num)
+/-- Finite-control prediction tightness on `fairBitSource` (original): there exists a
+polynomially bounded `ControlProfile` `B` refuting any `Game.SuccWithin` prediction-success bound
+`ε n B < 1 / 2` under `WithinDistinguisherControl`. -/
+theorem not_succWithin_predictionGame_fairBitSource :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ {ε : ℕ → ControlProfile → ℝ≥0} (n : ℕ), ε n B < 1 / 2 →
+        ¬ Game.SuccWithin (fun A m => ProbComp.eval (predictionGame fairBitSource A m))
+          WithinDistinguisherControl ε := by
+  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn isPPT_constTruePredictor.on
+  refine ⟨B, hB, fun {ε} n hε => ?_⟩
+  refine Game.SuccWithin.not_of_lt n B constTruePredictor (hw n) ?_
+  rwa [succProbability_predictionGame_fairBitSource]
 
-/-- Zero-edge boosting refutation: when the source bit is fair and independent of the observation,
-any `Resource`/`Within` class admitting `boostingTrainedPredictor headEvaluate fairBitSource
-constZeroLearner params` refutes every concrete error bound `ε n r₀ < 1 / 2`. -/
-theorem not_succWithin_boostingError_fairBitSource {Resource : Type*}
-    (params : ℕ → Parameters)
-    (Within : ℕ → Resource → Distinguisher → Prop) (ε : ℕ → Resource → ℝ≥0)
-    {n : ℕ} {r₀ : Resource}
-    (hWithin : Within n r₀
-      (boostingTrainedPredictor headEvaluate fairBitSource constZeroLearner params))
-    (hε : ε n r₀ < 1 / 2) :
-    ¬ Game.SuccWithin
-        (fun A m => (ProbComp.eval (predictionGame fairBitSource A m)).map Bool.not) Within ε := by
-  refine Game.SuccWithin.not_of_lt n r₀
-    (boostingTrainedPredictor headEvaluate fairBitSource constZeroLearner params) hWithin ?_
-  rw [Game.succProbability_not, failProbability_predictionGame_fairBitSource]
-  exact hε
-
-/-- Why boosting cannot beat `1 / 2` on `fairBitSource`: for every valid parameter choice,
-`constZeroLearner`'s output `[false]` violates `State.GoodPredictor` at `State.initial` (weighted
-correlation is `0 < params.gamma`). -/
-theorem not_goodPredictor_constZeroLearner_fairBitSource {params : Parameters}
-    (hparams : params.Valid) :
-    ¬ State.GoodPredictor (ProbComp.eval (ProbComp.uniform Bool))
-        (fun code _ => signedPredict headEvaluate code ([] : List Bool)) (fun b => b)
-        params State.initial [false] := by
-  intro hgood
-  have hden : density (ProbComp.eval (ProbComp.uniform Bool)) params.rate
-      (fun x => State.initial.margin
-        (fun code _ => signedPredict headEvaluate code ([] : List Bool))
-        (fun b => b) x - State.initial.threshold) = 1 := by
-    simp only [State.margin_initial, show State.initial.threshold = 0 from rfl, Nat.cast_zero,
-      sub_zero, density_zero]
-  have hcorr : ∑ b : Bool, (ProbComp.eval (ProbComp.uniform Bool) b).toReal *
-      (weight params.rate
-        (State.initial.margin
-          (fun code _ => signedPredict headEvaluate code ([] : List Bool))
-          (fun b => b) b - State.initial.threshold) *
-        signedVote
-          (signedPredict headEvaluate ([false].take params.codeBound) ([] : List Bool)) b) =
-      0 := by
-    have hvote :
-        signedPredict headEvaluate ([false].take params.codeBound) ([] : List Bool) = false := by
-      cases params.codeBound <;> simp [signedPredict, headEvaluate]
-    simp [State.margin, State.initial, weight, hvote, ProbComp.eval_uniform,
-      PMF.uniformOfFintype_apply, signedVote]
-  have hpos := hparams.gamma_pos
-  simp only [State.GoodPredictor, hden, mul_one, hcorr] at hgood
-  linarith only [hpos, hgood]
-
-/-- Deterministic-source prediction sharpness: `constTruePredictor` succeeds with exact
-probability `1` on `deterministicTrueSource`, refuting any `Game.SuccWithin` bound `< 1`. -/
-theorem not_succWithin_predictionGame_deterministicTrue {Resource : Type*}
-    (Within : ℕ → Resource → Distinguisher → Prop) (ε : ℕ → Resource → ℝ≥0)
-    {n : ℕ} {r₀ : Resource} (hWithin : Within n r₀ constTruePredictor) (hε : ε n r₀ < 1) :
-    ¬ Game.SuccWithin
-        (fun A m => ProbComp.eval (predictionGame deterministicTrueSource A m)) Within ε := by
-  refine Game.SuccWithin.not_of_lt n r₀ constTruePredictor hWithin ?_
+/-- Finite-control prediction refutation on `deterministicTrueSource` (original): there exists a
+polynomially bounded `ControlProfile` `B` refuting any `Game.SuccWithin` prediction-success bound
+`ε n B < 1` under `WithinDistinguisherControl`. -/
+theorem not_succWithin_predictionGame_deterministicTrue :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ {ε : ℕ → ControlProfile → ℝ≥0} (n : ℕ), ε n B < 1 →
+        ¬ Game.SuccWithin (fun A m => ProbComp.eval (predictionGame deterministicTrueSource A m))
+          WithinDistinguisherControl ε := by
+  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn isPPT_constTruePredictor.on
+  refine ⟨B, hB, fun {ε} n hε => ?_⟩
+  refine Game.SuccWithin.not_of_lt n B constTruePredictor (hw n) ?_
   have hgame : ProbComp.eval (predictionGame deterministicTrueSource constTruePredictor n) =
       PMF.pure true := by
     simp [pmf_norm, predictionGame, predictionExperiment, deterministicTrueSource,
@@ -772,39 +291,7 @@ theorem not_succWithin_predictionGame_deterministicTrue {Resource : Type*}
   simpa only [hgame, Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
     using hε
 
-/-- Insufficient confidence (`confidence = 0`) drives the concrete error bound
-`boostingConcreteError` above `1`, making the bound vacuous. -/
-theorem one_lt_boostingConcreteError_of_confidence_zero {params : Parameters}
-    (hparams : params.Valid) (hconf : params.confidence = 0) {error : ℝ} (herror : 0 ≤ error) :
-    1 < boostingConcreteError params error := by
-  rw [← NNReal.coe_lt_coe, coe_boostingConcreteError hparams herror, NNReal.coe_one, hconf]
-  have hmaj := hparams.majority_error_le
-  have hdelta := hparams.delta_pos
-  have hclock_nat : 4 ≤ params.clock := by
-    dsimp only [Parameters.clock]
-    have hprod : 1 ≤ params.inverseRate ^ 2 * params.denominator ^ 3 :=
-      Nat.mul_pos (pow_pos params.inverseRate_pos 2) (pow_pos params.denominator_pos 3)
-    nlinarith
-  have hclock : (4 : ℝ) ≤ params.clock := by exact_mod_cast hclock_nat
-  have hgrid : (1 : ℝ) ≤ dyadicSize params.predictionGridBound := by
-    exact_mod_cast dyadicSize_pos params.predictionGridBound
-  have hmul : (8 : ℝ) ≤ params.clock * (2 + error) := by
-    nlinarith only [hclock, herror]
-  rw [one_div] at hmaj
-  norm_num
-  linarith only [hmaj, hdelta, hgrid, hmul]
-
-/-- Zero target density numerator (`¬ params.Valid`) causes `testMajority` to never stop
-(`PMF.pure false`) regardless of the predictor's accuracy. -/
-theorem eval_testMajority_zero_density_eq_false (confidence inverseTolerance densityDenominator : ℕ)
-    (trial : ProbComp Bool) :
-    ProbComp.eval (testMajority confidence inverseTolerance 0 densityDenominator trial) =
-      PMF.pure false := by
-  rw [testMajority, OracleComp.testProbabilityLT, ProbComp.eval_map]
-  simp only [mul_zero, Nat.not_lt_zero, decide_false]
-  exact PMF.map_const _ _
-
-end BoostingSharpness
+end TightnessRefutations
 
 end Cslib.Crypto.Pseudoentropy.Boosting
 
