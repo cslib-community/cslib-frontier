@@ -29,12 +29,10 @@ integer-error form of the algebraic core of the proof of Theorem C of [Anthropic
 Section 19.1, which uses a short kernel family as the trapdoor of the inversion algorithm that the
 paper attributes to Peikert (2009), Section 4.2.3.
 
-Real linear independence of the rows, as provided by a solution of `SIVP_γ` on the embedded
-kernel lattice, gives the nonsingularity hypothesis (`det_ne_zero_of_linearIndependent`). The
-failure event is contained in the union of the wrap-around events `q ≤ 2 |⟨z_j, e⟩|`, so for any
-error law the failure probability is at most the sum of the per-row wrap-around probabilities
-(`kernelInversion_failure_le_sum`). The coordinate box bound turns this into a single error-norm
-tail (`kernelInversion_failure_le_coord`).
+The failure event is contained in the union of the wrap-around events `q ≤ 2 |⟨z_j, e⟩|`, so for
+any error law the failure probability is at most the sum of the per-row wrap-around probabilities
+(`kernelInversion_failure_le_sum` for integer errors, `kernelInversion_failure_le_sum_zmod` for
+errors drawn over `ZMod q`).
 
 ## Scope
 
@@ -43,9 +41,11 @@ tail (`kernelInversion_failure_le_coord`).
   instantiation, the `2 ^ (-N / 8)` bound on random matrices of Lemma 19.1 of
   [AnthropicLattices2026P03], and the efficiency of the inversion map are later layers of the
   integration tracked in #16720.
-* **Model**: errors are integers and samples live in `ZMod q`, as in `Cslib.Crypto.LWE`.
-  [AnthropicLattices2026P03] works on the torus with truncated samples. The torus form reduces to
-  this one after scaling by `q` and absorbing the truncation error into `e`.
+* **Model**: errors are integers (or `ZMod q` centered representatives) and samples live in
+  `ZMod q`, as in `Cslib.Crypto.LWE`. This is a deviation from [AnthropicLattices2026P03], which
+  works on the real torus `ℝ / ℤ` with real-valued errors `e' = e - u` from truncated samples;
+  transferring between the torus model (where scaling by `q` introduces a rounding term) and this
+  integer-error model is not proved in this module and is tracked in #16720.
 * `kernelInversion` is noncomputable: it reads off the secret with `Function.invFun`. Solving the
   linear system modulo `q` efficiently is not part of this module.
 
@@ -60,17 +60,13 @@ tail (`kernelInversion_failure_le_coord`).
 * `Cslib.Crypto.LWE.dotProduct_sample_eq`: kernel vectors annihilate the secret part of a sample.
 * `Cslib.Crypto.LWE.kernelResidue_sample_eq`, `Cslib.Crypto.LWE.kernelErrorEstimate_sample_eq`:
   exact recovery of each `⟨z_j, e⟩` and of `e` when no inner product wraps around.
-* `Cslib.Crypto.LWE.kernelInversion_sample_eq`,
-  `Cslib.Crypto.LWE.kernelInversion_sample_eq_of_abs_le`: exact recovery of the secret, under the
-  inner-product condition and under a coordinate bound on `e`.
+* `Cslib.Crypto.LWE.kernelInversion_sample_eq`: exact recovery of the secret under the
+  inner-product condition.
+* `Cslib.Crypto.LWE.kernelInversion_failure_le_sum`: union bound on the failure probability for an
+  arbitrary integer error law.
 * `Cslib.Crypto.LWE.kernelInversion_sample_eq_zmod`,
   `Cslib.Crypto.LWE.kernelInversion_failure_le_sum_zmod`: the same for errors over `ZMod q`, as
   drawn by the error law of `Cslib.Crypto.LWE.realGame`.
-* `Cslib.Crypto.LWE.det_ne_zero_of_linearIndependent`: real linear independence of the rows
-  gives a nonsingular kernel matrix.
-* `Cslib.Crypto.LWE.kernelInversion_failure_le_sum`,
-  `Cslib.Crypto.LWE.kernelInversion_failure_le_coord`: union bounds on the failure probability
-  for an arbitrary error law.
 
 ## References
 
@@ -154,37 +150,6 @@ theorem kernelInversion_sample_eq [NeZero q] {A : Matrix (Fin N) (Fin k) (ZMod q
   rw [kernelInversion, kernelErrorEstimate_sample_eq hZ hdet s e hsmall, add_sub_cancel_right]
   exact Function.leftInverse_invFun hA s
 
-/-- `|⟨z, e⟩| ≤ (∑ i, |z i|) * B` when every coordinate of `e` is at most `B` in absolute
-value. -/
-private theorem abs_dotProduct_le_of_abs_le {z e : Fin N → ℤ} {B : ℤ} (he : ∀ i, |e i| ≤ B) :
-    |z ⬝ᵥ e| ≤ (∑ i, |z i|) * B := by
-  rw [Finset.sum_mul]
-  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun i _ => ?_)
-  rw [abs_mul]
-  exact mul_le_mul_of_nonneg_left (he i) (abs_nonneg _)
-
-/-- Secret recovery under a coordinate bound `|e i| ≤ B`, when `2 (∑ i, |Z j i|) B < q` for every
-row `j`. -/
-theorem kernelInversion_sample_eq_of_abs_le [NeZero q] {A : Matrix (Fin N) (Fin k) (ZMod q)}
-    (hA : Function.Injective A.mulVec) {Z : Matrix (Fin N) (Fin N) ℤ}
-    (hZ : ∀ j, InKernelLattice Aᵀ (Z j)) (hdet : Z.det ≠ 0) {B : ℤ}
-    (hB : ∀ j, 2 * ((∑ i, |Z j i|) * B) < q) (s : Fin k → ZMod q) (e : Fin N → ℤ)
-    (he : ∀ i, |e i| ≤ B) :
-    kernelInversion A Z (A *ᵥ s + fun i => (e i : ZMod q)) = s :=
-  kernelInversion_sample_eq hA hZ hdet s e fun j =>
-    lt_of_le_of_lt (by linarith [abs_dotProduct_le_of_abs_le (z := Z j) he]) (hB j)
-
-/-- Real linear independence of the rows of an integer matrix, as provided by a solution of
-`SIVP_γ` consisting of embedded integer vectors, makes the matrix nonsingular. -/
-theorem det_ne_zero_of_linearIndependent {Z : Matrix (Fin N) (Fin N) ℤ}
-    (hZ : LinearIndependent ℝ fun j i => (Z j i : ℝ)) : Z.det ≠ 0 := by
-  have hunit : IsUnit (Z.map (Int.cast : ℤ → ℝ)) :=
-    linearIndependent_row_iff_isUnit.mp hZ
-  have hdet := (isUnit_iff_isUnit_det _).mp hunit
-  rw [isUnit_iff_ne_zero, show (Z.map (Int.cast : ℤ → ℝ)).det = ((Z.det : ℤ) : ℝ) from
-    ((Int.castRingHom ℝ).map_det Z).symm] at hdet
-  exact_mod_cast hdet
-
 /-- Union bound: for any law `μ` of the error vector, the inversion algorithm fails on
 `A s + e` with probability at most the sum over the rows `j` of the probabilities that
 `⟨Z j, e⟩` wraps around modulo `q`. -/
@@ -199,21 +164,6 @@ theorem kernelInversion_failure_le_sum [NeZero q] {A : Matrix (Fin N) (Fin k) (Z
   by_contra hnot
   simp only [Set.mem_iUnion, Set.mem_ofPred_eq, not_exists, not_le] at hnot
   exact he (kernelInversion_sample_eq hA hZ hdet s e hnot)
-
-/-- Coordinate tail: if `2 (∑ i, |Z j i|) B < q` for every row, the inversion algorithm fails
-only when some error coordinate exceeds `B`, so its failure probability is at most the sum of the
-coordinate tails. -/
-theorem kernelInversion_failure_le_coord [NeZero q] {A : Matrix (Fin N) (Fin k) (ZMod q)}
-    (hA : Function.Injective A.mulVec) {Z : Matrix (Fin N) (Fin N) ℤ}
-    (hZ : ∀ j, InKernelLattice Aᵀ (Z j)) (hdet : Z.det ≠ 0) {B : ℤ}
-    (hB : ∀ j, 2 * ((∑ i, |Z j i|) * B) < q) (s : Fin k → ZMod q) (μ : PMF (Fin N → ℤ)) :
-    μ.toOuterMeasure {e | kernelInversion A Z (A *ᵥ s + fun i => (e i : ZMod q)) ≠ s} ≤
-      ∑ i, μ.toOuterMeasure {e | B < |e i|} := by
-  refine (MeasureTheory.measure_mono fun e he => ?_).trans
-    (MeasureTheory.measure_iUnion_fintype_le μ.toOuterMeasure _)
-  by_contra hnot
-  simp only [Set.mem_iUnion, Set.mem_ofPred_eq, not_exists, not_lt] at hnot
-  exact he (kernelInversion_sample_eq_of_abs_le hA hZ hdet hB s e hnot)
 
 /-- Secret recovery for an error vector over `ZMod q`, as drawn by an error law of
 `Cslib.Crypto.LWE.realGame`: the condition is on the centered representatives of the errors. -/
