@@ -20,7 +20,7 @@ import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Exp
 import CslibFrontier.Crypto.Protocols.MPC.WorldPerturbation
-import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
@@ -129,10 +129,7 @@ for the Brassard–Crépeau–Robert 1-out-of-`(k + 2)` OT reduction `bcrOT1NPro
 
 ## References
 
-Motivating background references for these unregistered composition and concrete-bound steps (not
-primary-source-checked theorem endpoints; `manual/sources.md` records `BrassardCrepeauRobert1987`
-as paywalled/uninspected and the full published `[Goldreich2004]` volume as not independently
-audited):
+Background references; no theorem here is presented as a cited result:
 
 * [G. Brassard, C. Crépeau, and J.-M. Robert, *All-or-nothing disclosure of
   secrets*][BrassardCrepeauRobert1987], CRYPTO '86, LNCS 263, 1987.
@@ -356,12 +353,6 @@ private theorem isPPTOn_bcrSampleCoins (k : ℕ) (i : Fin 2) :
   · change IsPPTOn encUnit encUnit (fun _ : Unit => pure ())
     realize_ppt
 
-private theorem finite_otOutBool (a : Fin 2) : Finite (OTOut Bool a) := by
-  rcases a with ⟨_ | _ | a, ha⟩
-  · exact inferInstanceAs (Finite Unit)
-  · exact inferInstanceAs (Finite Bool)
-  · omega
-
 private theorem finite_bcrState (k : ℕ) (i : Fin 2) :
     Finite ((ot1NSpec (k + 2) Bool).Query () i × BCRCoins k Bool i) := by
   rcases i with ⟨_ | _ | i, hi⟩
@@ -369,23 +360,6 @@ private theorem finite_bcrState (k : ℕ) (i : Fin 2) :
   · exact inferInstanceAs (Finite (Fin (k + 2) × Unit))
   · omega
 
-private theorem otBoolStepsPolyTime_seqOTSteps {Out : Fin 2 → Type} (k : ℕ)
-    {State : Fin 2 → Type} (hfin : ∀ i, Finite (State i))
-    (encState : (i : Fin 2) → State i ↪ List Bool) (encOut : (i : Fin 2) → Out i ↪ List Bool)
-    (query : Fin k → (s : Fin 2) → State s → OTIn Bool s)
-    (output : (s : Fin 2) → State s → (Fin k → OTOut Bool s) → Out s) :
-    OTBoolStepsPolyTime encState encOut
-      (Schedule.OuterMessageEncodings.ofReplicateOracle (spec := otSpec Bool) ()
-        (Function.Embedding.refl (Fin 2)) k)
-      (seqOTSteps k query output) := by
-  induction k generalizing State with
-  | zero => exact fun i => ComputableInPolyTime.of_finite _
-  | succ k ih =>
-    refine ⟨fun s => ComputableInPolyTime.of_finite _, ?_⟩
-    refine ih (fun i => ?_) _ _ _
-    have : Finite (State i) := hfin i
-    have : ∀ a, Finite (OTOut Bool a) := finite_otOutBool
-    exact inferInstance
 
 /-- Plain-model fair-coin DDH compilation of `bcrOT1NProtocol k Bool` over `PrimeOrderGroupFamily`
 `F`. -/
@@ -426,14 +400,10 @@ private theorem allReflOracleRounds_seqBatchOTSchedule (k : ℕ) (M : Type) :
 
 @[simp] private theorem senderOracleRounds_seqBatchOTSchedule_one (k : ℕ) :
     senderOracleRounds ({1} : Finset (Fin 2)) (seqBatchOTSchedule k Bool) = ∅ := by
-  ext j
-  simp only [senderOracleRounds, Finset.mem_filter, Finset.mem_range, Finset.notMem_empty,
-    iff_false, not_and]
-  intro hj
-  rw [nthOracleSubCoalition_of_allReflOracleRounds (allReflOracleRounds_seqBatchOTSchedule k Bool)
-    ({1} : Finset (Fin 2)) j]
-  simp only [hj, ↓reduceIte]
-  decide
+  have h := senderOracleRounds_of_allReflOracleRounds
+    (allReflOracleRounds_seqBatchOTSchedule k Bool) ({1} : Finset (Fin 2))
+  have hne : ({1} : Finset (Fin 2)) ≠ {0} := by decide
+  simp [h, hne]
 
 /-- Finite-control adversary predicate for `bcrOT1NDDHProbProtocol` (`WithinGMWControl`). -/
 abbrev WithinOT1NDDHControl (F : PrimeOrderGroupFamily) (k : ℕ) (I : Finset (Fin 2)) :=
@@ -506,8 +476,8 @@ theorem bcrOT1NDDHProb_of_ddhControlWithin {F : PrimeOrderGroupFamily} {setup : 
     gmwDDHOTProb_compose_of_ddhControlWithin hDDH (bcrOT1NProtocol k Bool) (bcrOT1NInEnc k)
       (bcrOT1NCoinsEnc k) (bcrOT1NOutEnc k) (bcrOT1NOuterMsgEnc k)
       (isPPTOn_bcrSampleCoins k)
-      (otBoolStepsPolyTime_seqOTSteps (k + 1) (finite_bcrState k) _ (bcrOT1NOutEnc k)
-        bcrQuery bcrOutput)
+      (otBoolStepsPolyTime_of_finite _ (bcrOT1NOutEnc k) (bcrOT1NOuterMsgEnc k)
+        _ (finite_bcrState k) (finiteMessages_seqBatchOTSchedule (k + 1) Bool))
       (ot1NFunctionality (k + 2) Bool) I
       (fun d => composeSim (bcrOT1NProtocol k Bool) (bcrOT1NSim k Bool I)
         fun _ => bitOTOfGroupOTSim (F.generator d))
@@ -644,8 +614,8 @@ theorem bcrOT1NDDHProb_negligible_of_ddh {F : PrimeOrderGroupFamily} {setup : �
   exact DDH.negligible_setupSemiHonestAdvantage_compose_bitOT_ddhOTProb hDDH
     (bcrOT1NProtocol k Bool) (bcrOT1NInEnc k) (bcrOT1NCoinsEnc k) (bcrOT1NOutEnc k)
     (bcrOT1NOuterMsgEnc k) (isPPTOn_bcrSampleCoins k)
-    (otBoolStepsPolyTime_seqOTSteps (k + 1) (finite_bcrState k) _ (bcrOT1NOutEnc k)
-      bcrQuery bcrOutput)
+    (otBoolStepsPolyTime_of_finite _ (bcrOT1NOutEnc k) (bcrOT1NOuterMsgEnc k)
+      _ (finite_bcrState k) (finiteMessages_seqBatchOTSchedule (k + 1) Bool))
     (ot1NFunctionality (k + 2) Bool) I
     (fun d => composeSim (bcrOT1NProtocol k Bool) (bcrOT1NSim k Bool I)
       fun _ => bitOTOfGroupOTSim (F.generator d))
@@ -792,25 +762,15 @@ theorem not_bcrZeroMaskOT1N_indistinguishableWithin {Resource : Type*} (k : ℕ)
         rfl
     dsimp only [idealJoint]
     rw [hrest, hout]
-  have hadv0 := hS (bcrZeroMaskInput (0 : M)) n₀ r₀ D hadm
-  have hadvc := hS (bcrZeroMaskInput c) n₀ r₀ D hadm
-  dsimp only [composeOuterIdealGame, composeOuterRealGame] at hadv0 hadvc
-  rw [ProbComp.eval_bind] at hadv0 hadvc
-  rw [← hideal] at hadvc
-  have htri :
-      Game.advantage
-        (((bcrZeroMaskOT1NProtocol (k + 1) M).realJoint (otWorld M) {1}
-          (bcrZeroMaskInput (0 : M))).bind fun r => ProbComp.eval (bcrZeroMaskTestDist k M r))
-        (((bcrZeroMaskOT1NProtocol (k + 1) M).realJoint (otWorld M) {1}
-          (bcrZeroMaskInput c)).bind fun r => ProbComp.eval (bcrZeroMaskTestDist k M r)) ≤
-      ε n₀ r₀ + ε n₀ r₀ := by
-    game_trans using [hadv0, hadvc]
-  rw [realJoint_bcrZeroMaskTestDist (0 : M), realJoint_bcrZeroMaskTestDist c,
-    Game.advantage_pure_of_ne (by simp [hc])] at htri
-  have htriR := NNReal.coe_le_coe.mpr htri
-  have hεR : (ε n₀ r₀ : ℝ) < 1 / 2 := by simpa using NNReal.coe_lt_coe.mpr hε
-  simp only [NNReal.coe_add, NNReal.coe_one] at htriR
-  linarith
+  refine Game.IndistinguishableWithin.not_of_agreeing_ideal_lt n₀ r₀ D hadm ?_ ?_
+    ⟨hS (bcrZeroMaskInput (0 : M)), hS (bcrZeroMaskInput c)⟩
+  · dsimp only [composeOuterIdealGame, D]
+    rw [hideal]
+  · dsimp only [composeOuterRealGame, D]
+    rw [realJoint_bcrZeroMaskTestDist (0 : M), realJoint_bcrZeroMaskTestDist c,
+      Game.advantage_pure_of_ne (by simp [hc])]
+    have hεR : (ε n₀ r₀ : ℝ) < 1 / 2 := by simpa using NNReal.coe_lt_coe.mpr hε
+    exact NNReal.coe_lt_coe.mp (by push_cast; linarith)
 
 /-- Constant test input `(m := fun _ => false, idx := 0)` for wrong-generator and biased-OT
 separations. -/
@@ -838,37 +798,7 @@ private theorem realJoint_bitOTOfGroupOT_zero_eq_idealJoint {G : Type} [Zero G] 
     (J : Finset (Fin 2)) (q : (i : Fin 2) → OTIn Bool i) :
     (bitOTOfGroupOT (0 : G)).realJoint (otWorld G) J q =
       ProbComp.eval (idealJoint (bitOTZeroIdealWorld ()) J (bitOTZeroIdealSim G J) q) := by
-  have hb : ∀ b : Bool, bitToGroup (0 : G) b = 0 := fun b => by cases b <;> rfl
-  have hout : otOutputs (fun s => Fin.cases (motive := fun s => OTIn Bool s × Unit → OTIn G s)
-      (fun ⟨(m₀, m₁), _⟩ => (bitToGroup (0 : G) m₀, bitToGroup (0 : G) m₁))
-      (fun _ ⟨b, _⟩ => b) s (q s, ())) 1 = (0 : G) := by
-    let b : Bool := q 1
-    change (if b then bitToGroup (0 : G) (q 0).2 else bitToGroup (0 : G) (q 0).1) = 0
-    cases b <;> simp [hb]
-  have heval : (bitOTOfGroupOT (0 : G)).evalWith (otWorld G) q =
-      PMF.pure
-        (fun i => ⟨q i, (), seqOTReceived 1 i fun _ =>
-          Fin.cases (motive := OTOut G) () (fun _ => (0 : G)) i⟩,
-          Fin.cases (motive := OTOut Bool) () fun _ => true) := by
-    rw [Protocol.evalWith_eq, bitOTOfGroupOT, mappedOT, ProbComp.eval_pi_pure, PMF.pure_bind,
-      evalWith_seqOTSteps, PMF.pure_map]
-    refine congrArg PMF.pure (Prod.ext (funext fun i => ?_) (funext fun i => ?_))
-    · simp only [PartyView.mk.injEq, true_and]
-      congr 1
-      funext j
-      fin_cases j
-      fin_cases i
-      · rfl
-      · exact hout
-    · dsimp only [Protocol.outputOfView]
-      rw [outputAt_seqOTSteps]
-      fin_cases i
-      · rfl
-      · let b : Bool := q 1
-        change groupToBit (0 : G)
-          (if b then bitToGroup (0 : G) (q 0).2 else bitToGroup (0 : G) (q 0).1) = true
-        cases b <;> simp [hb, groupToBit]
-  rw [Protocol.realJoint, heval, PMF.pure_map, eval_idealJoint]
+  rw [Protocol.realJoint, evalWith_bitOTOfGroupOT_zero (G := G) q, PMF.pure_map, eval_idealJoint]
   simp only [bitOTZeroIdealWorld, bitOTZeroIdealSim, ProbComp.eval_pure, PMF.pure_bind,
     PMF.pure_map, Prod.map]
   rfl
@@ -1034,11 +964,10 @@ theorem not_bcrOT1N_bitOTOfGroupOT_zero_indistinguishableWithin {Resource : Type
           (fun _ => otWorld G) (fun _ => I) (fun _ => bcrZeroGenInput k))
         Within ε := by
   rintro ⟨S, hS⟩
-  have hle := hS n₀ r₀ (fun _ => bcrOutBitDist k I) hadm
-  dsimp only [composeOuterIdealGame, composeOuterRealGame] at hle
-  change semiHonestAdvantage _ _ _ _ _ _ _ ≤ _ at hle
-  rw [advantage_bcrOT1N_bitOTOfGroupOT_zero_eq_one] at hle
-  exact not_lt_of_ge hle hε
+  refine Game.IndistinguishableWithin.not_of_lt n₀ r₀ (fun _ => bcrOutBitDist k I) hadm ?_ hS
+  dsimp only [composeOuterIdealGame, composeOuterRealGame]
+  change ε n₀ r₀ < semiHonestAdvantage _ _ _ _ _ _ _
+  rwa [advantage_bcrOT1N_bitOTOfGroupOT_zero_eq_one]
 
 /-- Biased `otSpec Bool` world flipping the receiver's output bit with clamped rational probability
 `δ` (`ProbComp.bernoulliRat δ`). -/
@@ -1118,7 +1047,7 @@ theorem advantage_bcrOT1N_otBiasedWorld_eq (k : ℕ) (I : Finset (Fin 2))
     ProbComp.toReal_eval_bernoulliRat_true,
     min_eq_left (max_le (by exact_mod_cast h1) zero_le_one)]
 
-/-- Concrete sharpness refutation for all `k`: no simulator sequence `S` achieves
+/-- Concrete lower-bound refutation for all `k`: no simulator sequence `S` achieves
 `otBiasedWorld δ` advantage strictly below `Real.toNNReal δ`. -/
 theorem not_bcrOT1N_otBiasedWorld_indistinguishableWithin_of_lt {Resource : Type*} (k : ℕ)
     (I : Finset (Fin 2)) {δ : ℚ} (h1 : δ ≤ 1)
@@ -1139,10 +1068,9 @@ theorem not_bcrOT1N_otBiasedWorld_indistinguishableWithin_of_lt {Resource : Type
           (fun _ => I) (fun _ => bcrZeroGenInput k))
         Within ε := by
   rintro ⟨S, hS⟩
-  have hle := hS n₀ r₀ (fun _ => bcrOutBitDist k I) hadm
-  dsimp only [composeOuterIdealGame, composeOuterRealGame] at hle
-  change semiHonestAdvantage _ _ _ _ _ _ _ ≤ _ at hle
-  rw [advantage_bcrOT1N_otBiasedWorld_eq k I (S n₀) h1] at hle
-  exact not_lt_of_ge hle hε
+  refine Game.IndistinguishableWithin.not_of_lt n₀ r₀ (fun _ => bcrOutBitDist k I) hadm ?_ hS
+  dsimp only [composeOuterIdealGame, composeOuterRealGame]
+  change ε n₀ r₀ < semiHonestAdvantage _ _ _ _ _ _ _
+  rwa [advantage_bcrOT1N_otBiasedWorld_eq k I (S n₀) h1]
 
 end Cslib.Crypto.Protocols.MPC

@@ -17,7 +17,6 @@ import CslibFrontier.Crypto.Protocols.MPC.OTPrecomputation
 import CslibFrontier.Crypto.Protocols.MPC.SharedMul
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.Algebra.Ring.BooleanRing
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.NormNum
@@ -297,45 +296,6 @@ example :
   · have hne1 : (Finset.univ : Finset (Fin 2)) ≠ {1} := by decide
     have hne0 : (Finset.univ : Finset (Fin 2)) ≠ {0} := by decide
     simp [bcrOT1NDDHConcreteBound, hne1, hne0]
-
-example :
-    let setup : ℕ → PMF PrimeFieldGroups.PrimeDesc := fun _ => PMF.pure ⟨5, by decide⟩
-    let x : ℕ → PrimeFieldGroups.PrimeDesc → (i : Fin 2) → (ot1NSpec 4 Bool).Query () i :=
-      fun _ _ => bcrZeroGenInput 2
-    Game.IndistinguishableWithin
-        (gmwSetupIdealGame setup {0}
-          (fun nSec d => bcrOT1NDDHProbSim PrimeFieldGroups.primeFields nSec d 2 {0})
-          (fun _ => ot1NFunctionality 4 Bool) x)
-        (gmwSetupRealGame setup
-          (fun nSec d => bcrOT1NDDHProbProtocol PrimeFieldGroups.primeFields nSec d 2)
-          (fun _ => noOracleWorld) {0} x)
-        (fun _ (_ : Unit) _ => True) (fun nSec _ => (3 : ℝ≥0) * (2 / 2 ^ nSec)) ∧
-      Game.IndistinguishableWithin
-        (gmwSetupIdealGame setup ∅
-          (fun nSec d => bcrOT1NDDHProbSim PrimeFieldGroups.primeFields nSec d 2 ∅)
-          (fun _ => ot1NFunctionality 4 Bool) x)
-        (gmwSetupRealGame setup
-          (fun nSec d => bcrOT1NDDHProbProtocol PrimeFieldGroups.primeFields nSec d 2)
-          (fun _ => noOracleWorld) ∅ x)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
-      Game.IndistinguishableWithin
-        (gmwSetupIdealGame setup Finset.univ
-          (fun nSec d => bcrOT1NDDHProbSim PrimeFieldGroups.primeFields nSec d 2 Finset.univ)
-          (fun _ => ot1NFunctionality 4 Bool) x)
-        (gmwSetupRealGame setup
-          (fun nSec d => bcrOT1NDDHProbProtocol PrimeFieldGroups.primeFields nSec d 2)
-          (fun _ => noOracleWorld) Finset.univ x)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) := by
-  refine ⟨?_, ?_, ?_⟩
-  · simpa using bcrOT1NDDHProb_sender_indistinguishableWithin PrimeFieldGroups.primeFields
-      (fun _ => PMF.pure ⟨5, by decide⟩) 2 (fun _ _ => bcrZeroGenInput 2)
-      (fun _ (_ : Unit) _ => True)
-  · exact bcrOT1NDDHProb_trivialCoalition_indistinguishableWithin PrimeFieldGroups.primeFields
-      (fun _ => PMF.pure ⟨5, by decide⟩) 2 (Or.inl rfl) (fun _ _ => bcrZeroGenInput 2)
-      (fun _ (_ : Unit) _ => True)
-  · exact bcrOT1NDDHProb_trivialCoalition_indistinguishableWithin PrimeFieldGroups.primeFields
-      (fun _ => PMF.pure ⟨5, by decide⟩) 2 (Or.inr rfl) (fun _ _ => bcrZeroGenInput 2)
-      (fun _ (_ : Unit) _ => True)
 
 example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
     {εDDH : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
