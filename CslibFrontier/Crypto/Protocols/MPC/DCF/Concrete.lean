@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Crypto.Protocols.MPC.DCF.Privacy
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -48,8 +49,8 @@ across both the depth-`0` (`lam < m`) prefix regime and `d ≥ 1` key generation
     `1 - 2 ^ (-lam)`.
   - `dcf_singleKey_statistical_advantage_ge` /
     `not_dcf_singleKey_statisticallyIndistinguishableWithin`: for *every* deterministic generator
-    `G : List Bool → List Bool` (even a true PRG) and every `d ≥ 1`, an unbounded distinguisher
-    achieves advantage at least
+    `G : List Bool → List Bool` (even a true PRG) and every depth `d + 1` (for `d : ℕ`), an
+    unbounded distinguisher achieves advantage at least
     `1 - 2 ^ (-(d * lam + (d + 1) * m + 2 * d + m + 2)) ≥ 3 / 4`, refuting statistical
     `IndistinguishableWithin` bounds and showing that finite-control / computational restrictions on
     `Within` are strictly necessary.
@@ -153,10 +154,7 @@ private theorem withinDistinguisherControl_samplePrepare_mono
   · dsimp only [samplePrepareControlProfile]; omega
   · dsimp only [samplePrepareControlProfile]; omega
   · refine seqTime_le (fun _ => Nat.mul_le_mul_left 2 (gluePoly_mono hc hd le_rfl))
-      (fun u => by
-        have hg := gluePoly_mono hc hd (le_refl u)
-        have he := stepEnvelope_mono B.profile hg
-        simp only [prepareSteps]; omega)
+      (prepareSteps_le hc hd fun _ => le_rfl)
       (prepareSteps_mono c₂ d₂ B.profile) ((encProd encUnary encBits) x).length
 
 private theorem exists_withinDistinguisherControl_bind_isPPT
@@ -311,11 +309,11 @@ private theorem prg_adv_le_of_within {G : List Bool → List Bool} {m : ℕ}
       εPRG lam B := by
   simpa only [eval_prgRealGame, eval_prgIdealGame] using hPRG lam B D' hD'
 
-/-- **Concrete `WithinDistinguisherControl` single-key DCF security (`O(d · ε_PRG)`):**
+/-- **Concrete `WithinDistinguisherControl` single-key DCF security (fixed-`(d, m)`, `d * εPRG`):**
 from any concrete PRG bound `(WithinDistinguisherControl, εPRG)` on `G`, there exist fixed
-`samplePrepareControlProfile` overheads `(kGlue, sGlue, c, p)` bounding the real-vs-ideal
-single-key DCF distinguishing advantage by `d * εPRG lam (samplePrepareControlProfile ... B)`
-plus `1` only in the corner `d = 0 ∧ lam < m`. -/
+`samplePrepareControlProfile` overheads `(kGlue, sGlue, c, p)` (depending on the fixed `(d, m)`)
+bounding the real-vs-ideal single-key DCF distinguishing advantage by
+`d * εPRG lam (samplePrepareControlProfile ... B)` plus `1` only in the corner `d = 0 ∧ lam < m`. -/
 theorem dcf_singleKey_indistinguishableWithin {G : List Bool → List Bool}
     (hG : ComputableInPolyTime G encBits encBits) {m d : ℕ} (b : Bool)
     (α : BitString d) (β_lt β_eq : ZMod (2 ^ m)) {εPRG : ℕ → ControlProfile → ℝ≥0}
@@ -398,9 +396,10 @@ theorem dcf_keys_indistinguishableWithin {G : List Bool → List Bool}
     rw [hone]
     exact (Game.advantage_le_one _ _).trans (le_add_of_nonneg_left zero_le)
 
-/-- **Concrete `WithinDistinguisherControl` single-key DIF security (`2 * d` hops):**
-from any concrete PRG bound `(WithinDistinguisherControl, εPRG)` on `G`, bounds real-vs-ideal
-single-key DIF distinguishing advantage by `2 * d * εPRG` (plus `1` only when `d = 0 ∧ lam < m`).
+/-- **Concrete `WithinDistinguisherControl` single-key DIF security (fixed-`(d, m)`, `2 * d`
+hops):** from any concrete PRG bound `(WithinDistinguisherControl, εPRG)` on `G`, bounds
+real-vs-ideal single-key DIF distinguishing advantage by `2 * d * εPRG` (plus `1` only when
+`d = 0 ∧ lam < m`), with overheads `(kGlue, sGlue, c, p)` depending on the fixed target parameters.
 -/
 theorem dif_singleKey_indistinguishableWithin {G : List Bool → List Bool}
     (hG : ComputableInPolyTime G encBits encBits) {m d : ℕ} (party : Bool)
@@ -656,15 +655,14 @@ private theorem succProbability_uniformList_eq {n : ℕ} (target : List Bool)
       (2 : ℝ≥0)⁻¹ ^ n := by
   have hprob : ((uniformList n).bind fun r => PMF.pure (decide (r = target))) true =
       ((2 : ENNReal) ^ n)⁻¹ := by
-    rw [PMF.bind_apply, tsum_eq_single target]
-    · simp [uniformList_apply, hlen]
-    · intro r hr
-      simp [hr]
+    rw [PMF.bind_pure_decide_eq_apply_true', uniformList_apply]
+    simp [hlen]
   rw [inv_pow]
   ennreal_to_nnreal [Game.succProbability, hprob]
 
 /-- At `d = 0, lam = 0`, `dcfDepthZeroDistinguisher` achieves exact advantage `1 - (2 : ℝ≥0)⁻¹ ^ m`
-against every generator `G`, proving the `if d = 0 ∧ lam < m` boundary is sharp whenever `m ≥ 1`. -/
+against every generator `G`, proving the `if d = 0 ∧ lam < m` term cannot be dropped to `0` when
+`m ≥ 1` (and approaches `1` as `m` grows). -/
 theorem dcf_singleKey_depthZero_advantage_eq (G : List Bool → List Bool) (m : ℕ) (b : Bool)
     (α : BitString 0) (β_lt β_eq : ZMod (2 ^ m)) :
     Game.advantage
@@ -860,7 +858,7 @@ private noncomputable def dcfRealKeyOfSeeds (G : List Bool → List Bool) (lam m
     encodeDCFKey m (if b then ⟨s₁, true, cws, cwOut⟩ else ⟨s₀, false, cws, cwOut⟩)
 
 /-- Unbounded image-support distinguisher for depth `d + 1` and generator `G`: tests whether `w`
-lies in the `2 ^ (2 * lam)`-element support of `dcfRealKeyOfSeeds`. -/
+lies in the (at most `2 ^ (2 * lam)`-element) `(2 * lam)`-seed image of `dcfGenAuxZMod`. -/
 noncomputable def dcfSupportDistinguisher (G : List Bool → List Bool) (m d : ℕ)
     (b : Bool) (α : BitString (d + 1)) (β_lt β_eq : ZMod (2 ^ m)) : Distinguisher :=
   fun lam w => pure (decide (w ∈ Finset.univ.image

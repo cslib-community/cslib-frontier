@@ -25,7 +25,7 @@ Concrete evaluations and negative boundary witnesses for:
 3. DCF (`<` and `≤`) and DIF over `ZMod 7` and `ZMod 8` (top endpoint `b = 111`, empty `a > b`,
    singleton `a = b`, depth `d = 0`, and exact wire lengths `35` / `70`).
 4. Concrete DPF/PIR exact boundaries, parameter regimes, and separations.
-5. Concrete DCF/DIF polynomial-time bounds, asymptotic recovery, and separations.
+5. Concrete DCF/DIF polynomial-time bounds, non-CI / finite-control separations, and `< 1` regimes.
 -/
 
 set_option linter.privateModule false
@@ -322,7 +322,7 @@ section DCFConcreteSecurity
 open Probability.ControlTime Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### 4. Concrete DCF/DIF polynomial-time bounds, recovery, and separations -/
+/-! ### 4. Concrete DCF/DIF polynomial-time bounds, non-CI separations, and `< 1` regimes -/
 
 -- Sharp `d = 0, lam = 0, m = 2` boundary (`advantage = 3 / 4`, refuting `0` under finite control).
 example (G : List Bool → List Bool) :
@@ -381,7 +381,8 @@ example (G : List Bool → List Bool) :
         rw [← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
         norm_num)
 
--- Explicit non-trivial `< 1` regime check (`d = 2, m = 1, lam = 5`, bound `4 * 2 * εPRG < 1`).
+-- Direct arithmetic regime check (`4 * 2 * (1 / 16) < 1`) and non-vacuous `< 1` regime for
+-- `dif_keys_indistinguishableWithin` at `d = 2, m = 1` under negligible finite-control PRG error.
 example {G : List Bool → List Bool} (hG : ComputableInPolyTime G encBits encBits)
     (b : Bool) (a₀ b₀ a₁ b₁ : BitString 2) (β₀ β₁ : ZMod (2 ^ 1))
     {εPRG : ℕ → ControlProfile → ℝ≥0}
@@ -389,8 +390,9 @@ example {G : List Bool → List Bool} (hG : ComputableInPolyTime G encBits encBi
       (fun A n => ProbComp.eval (prgRealGame G A n))
       (fun A n => ProbComp.eval (prgIdealGame (fun n => 2 * n + 2 * 1 + 2) A n))
       WithinDistinguisherControl εPRG)
-    (B : ControlProfile) (hreg : ∀ k s c p : ℕ,
-      εPRG 5 (samplePrepareControlProfile k s c p B) ≤ 1 / 16) :
+    (hneg : ∀ B' : ControlProfile, PolynomiallyBounded B'.profile → Negligible fun n => εPRG n B')
+    (B : ControlProfile) (hB : PolynomiallyBounded B.profile) :
+    ((4 * 2 : ℝ≥0) * (1 / 16) + (if (2 : ℕ) = 0 ∧ (5 : ℕ) < 1 then 1 else 0) < 1) ∧
     ∃ k s c p : ℕ, 1 ≤ c ∧ 1 ≤ p ∧
       Game.IndistinguishableWithin
         (difSingleKeyRealGame G 1 2 b a₀ b₀ β₀)
@@ -398,16 +400,25 @@ example {G : List Bool → List Bool} (hG : ComputableInPolyTime G encBits encBi
         WithinDistinguisherControl
         (fun lam B' => (4 * 2 : ℝ≥0) * εPRG lam (samplePrepareControlProfile k s c p B') +
           if 2 = 0 ∧ lam < 1 then 1 else 0) ∧
-      (4 * 2 : ℝ≥0) * εPRG 5 (samplePrepareControlProfile k s c p B) +
-        (if 2 = 0 ∧ 5 < 1 then 1 else 0) < 1 := by
+      ∃ lam : ℕ, 1 ≤ lam ∧
+        (4 * 2 : ℝ≥0) * εPRG lam (samplePrepareControlProfile k s c p B) +
+          (if 2 = 0 ∧ lam < 1 then 1 else 0) < 1 := by
   obtain ⟨k, s, c, p, hc, hp, hconc⟩ :=
     dif_keys_indistinguishableWithin hG b a₀ b₀ a₁ b₁ β₀ β₁ hPRG
-  refine ⟨k, s, c, p, hc, hp, ?_, ?_⟩
+  refine ⟨by norm_num, k, s, c, p, hc, hp, ?_, ?_⟩
   · simpa only [Nat.cast_ofNat] using hconc
-  · have h0 : (if (2 : ℕ) = 0 ∧ (5 : ℕ) < 1 then (1 : ℝ≥0) else 0) = 0 :=
-      ite_eq_right (by omega)
-    rw [h0, add_zero]
-    exact lt_of_le_of_lt (mul_le_mul_of_nonneg_left (hreg k s c p) (by positivity)) (by norm_num)
+  · have hmul : Negligible fun lam =>
+        (4 * 2 : ℝ≥0) * εPRG lam (samplePrepareControlProfile k s c p B) := by
+      have hε := hneg (samplePrepareControlProfile k s c p B)
+        (polynomiallyBounded_samplePrepareSteps hB)
+      exact hε.const_mul (4 * 2 : ℝ≥0)
+    obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp ((hmul 0).eventually_lt_const zero_lt_one)
+    refine ⟨max N 1, le_max_right N 1, ?_⟩
+    simpa only [Nat.cast_ofNat] using by
+      have h0 : (if (2 : ℕ) = 0 ∧ max N 1 < 1 then (1 : ℝ≥0) else 0) = 0 :=
+        ite_eq_right (by omega)
+      rw [h0, add_zero]
+      simpa [pow_zero, one_mul] using hN (max N 1) (le_max_left N 1)
 
 end DCFConcreteSecurity
 
