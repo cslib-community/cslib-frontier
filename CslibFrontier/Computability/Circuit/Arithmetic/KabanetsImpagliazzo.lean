@@ -381,6 +381,9 @@ private theorem mem_coRP_image_of_partialDecoder {α : Type} {enc : α ↪ List 
     have ha : a ∉ Aᶜ := by simpa using haA
     simpa [W, D.decode_enc] using (hspec a).2 ha r
 
+/-- **Encoded division-free rational PIT as a raw bit-string language lies in `coRP encBits`**
+([KabanetsImpagliazzo2004], [AroraBarak07]), via `PIT_mem_coRP` and a strict polynomial-time partial
+decoder for `encRatArithCircuit 1`. -/
 theorem image_PIT_mem_coRP : encRatArithCircuit 1 '' PIT ∈ coRP encBits :=
   mem_coRP_image_of_partialDecoder partialDecoderRatArithCircuit PIT_mem_coRP
 

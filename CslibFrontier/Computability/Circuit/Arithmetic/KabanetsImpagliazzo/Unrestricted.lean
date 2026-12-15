@@ -250,10 +250,6 @@ private theorem encModWitness_eq (w : ModWitness) :
     encModWitness w = encProd encNat (encList encIntArithCode) (w.modulus, w.codes) :=
   rfl
 
-private example (w : ModWitness) :
-    encModWitness w = encProd encNat (encList encIntArithCode) (w.modulus, w.codes) :=
-  rfl
-
 private abbrev encPermInst : (List (List Bool) × ℕ) ↪ List Bool :=
   encProd encBoolTable encNat
 
