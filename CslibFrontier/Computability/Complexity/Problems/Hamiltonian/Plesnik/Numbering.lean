@@ -127,12 +127,18 @@ theorem branchNumber_mod_two (v : Base.Branch m r n) : branchNumber v % 2 = 0 :=
   | spare b => cases b <;> simp only [branchNumber, Bool.false_eq_true, ite_false,
       ite_true] <;> omega
 
+/-- Clause vertices occupy consecutive blocks in station order. -/
+theorem encode_baseClauseVertex (c : Fin m) (u : Fin 24) :
+    ((baseNumbering m r n).encode
+      (Station.atCell (W := Base.Middle r n) m c u)).val = 24 * c.val + u.val := by
+  simp [baseNumbering, encode_line_cell, fin, Nat.mul_comm]
+
 /-- The arithmetic slot labels agree with the typed base numbering. -/
 theorem encode_baseVertex (v : Base.Branch m r n) :
     ((baseNumbering m r n).encode (Base.vertex v)).val = branchNumber v := by
   cases v with
   | literal c i =>
-    simp [baseNumbering, Base.vertex, branchNumber, encode_line_cell, fin, Nat.mul_comm]
+    exact encode_baseClauseVertex c (ThreeOr.site i)
   | relay j =>
     simp [baseNumbering, Base.vertex, branchNumber, encode_line_tail, encode_line_cell,
       fin, Nat.mul_comm]
@@ -144,6 +150,23 @@ theorem encode_baseVertex (v : Base.Branch m r n) :
     cases positive <;>
       simp [baseNumbering, Base.vertex, branchNumber, encode_line_tail, Base.pairSite, sum,
         fin, Nat.mul_comm, Nat.add_assoc]
+
+/-- A literal's basic slot originally leads to the next label in its clause cap. -/
+theorem encode_baseLiteral_bypass (c : Fin m) (i : Fin 3) :
+    let v : Base.Branch m r n := .literal c i
+    let g := Base.base m r n
+    ((baseNumbering m r n).encode (g.dest (Base.vertex v) false)).val =
+      branchNumber v + 1 := by
+  let clause := ThreeOr.clauseStation
+  let mid := Station.line doubleStation (Station.line Base.varPair Base.varPair n) r
+  have valid : ThreeOr.site i ≠ clause.exit :=
+    (by decide : ∀ j, ThreeOr.site j ≠ ThreeOr.clauseStation.exit) i
+  have bypass : (clause.dest (ThreeOr.site i) false).val = (ThreeOr.site i).val + 1 :=
+    (by decide : ∀ j, (ThreeOr.clauseStation.dest (ThreeOr.site j) false).val =
+      (ThreeOr.site j).val + 1) i
+  dsimp only [Base.base, Base.vertex]
+  rw [Station.close_dest_atCell clause mid m c _ _ valid, encode_baseClauseVertex, bypass]
+  exact (Nat.add_assoc ..).symm
 
 /-- Variable and spare branches use the station order, two labels per sign. -/
 theorem branchNumber_signedVariable (i : Fin (n + 1)) (positive : Bool) :
@@ -171,6 +194,21 @@ private theorem encode_baseMiddle_dest (u v : Base.Middle r n) (slot : Bool)
     simp only [Station.close, host, nonexit, ite_false, target, internal]]
   simp only [num, baseNumbering, encode_line_tail]
   rfl
+
+/-- Both original slots of a relay lead to the relay's exit label. -/
+theorem encode_baseRelay_dest (i : Fin r) (slot : Bool) :
+    let v : Base.Branch m r n := .relay i
+    let g := Base.base m r n
+    ((baseNumbering m r n).encode (g.dest (Base.vertex v) slot)).val = branchNumber v + 1 := by
+  let tail := Station.line Base.varPair Base.varPair n
+  have inside : (0 : Fin 2) ≠ doubleStation.exit := by decide
+  obtain ⟨step, internal⟩ := Station.internal_atCell doubleStation tail r i 0 slot inside
+  have dest := encode_baseMiddle_dest (m := m) _ _ slot step internal
+  change ((baseNumbering m r n).encode
+    ((Base.base m r n).dest (Station.atTail m (Station.atCell r i 0)) slot)).val = _
+  rw [dest, encode_line_cell]
+  change m * 24 + (i.val * 2 + 1) = 24 * m + 2 * i.val + 1
+  omega
 
 private theorem encode_baseTail_dest (u v : Base.Tail n) (slot : Bool)
     (internal : (Station.line Base.varPair Base.varPair n).dest u slot = v)
