@@ -67,7 +67,7 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsCoordSpec
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RouterEvalProg
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SeedSampleBase
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.TrinomialEvalProg
-open Cslib.Probability Finset
+open Cslib.Tactic Cslib.Probability Finset
 
 /-! ## Section 1: Parameters, Validity, and Programs -/
 
@@ -743,8 +743,6 @@ private noncomputable abbrev bucketLoadCard (P : TreeSchedule)
   #((Finset.range k).filter fun i =>
     routerBucketAt P h1 w streamBase rtSeedBitOff n_clmul keysBase hsL m i = b)
 
-private theorem stride_lt_le {x y s : ℕ} (h : x < y) : x * s + s ≤ y * s := by stride_omega
-
 private theorem innerRouterCntStep_ft {P : TreeSchedule} {ℓ w totalBits rtSeedBitOff clmulBase
     scratchBase n_clmul k : ℕ} {e : NodeSeedCheckEnv} {s₀ s : Memory.State}
     (hv : InnerCntValid P ℓ w totalBits rtSeedBitOff clmulBase scratchBase n_clmul e s)
@@ -816,14 +814,14 @@ private theorem innerRouterCntStep_ft {P : TreeSchedule} {ℓ w totalBits rtSeed
       · rw [ite_eq_right (Ne.symm hjb), readBitsAt_writeBitsAt_of_disjoint hw_pos (Or.symm
           ((lt_or_gt_of_ne hjb).imp
             (fun hj => (Nat.add_assoc _ _ _).le.trans
-              (Nat.add_le_add_left (stride_lt_le (s := e.cnt.cntBits) hj) _))
+              (Nat.add_le_add_left (StrideOmega.mul_add_le_of_lt (s := e.cnt.cntBits) hj) _))
             (fun hj => (Nat.add_assoc _ _ _).le.trans
-              (Nat.add_le_add_left (stride_lt_le (s := e.cnt.cntBits) hj) _)))),
+              (Nat.add_le_add_left (StrideOmega.mul_add_le_of_lt (s := e.cnt.cntBits) hj) _)))),
           readBitsAt_congr hw_pos (hcnt_bd j hj).1 hst₁]
         exact hcnt j hj
     · rw [readBitsAt_writeBitsAt_of_disjoint hw_pos (hob.elim (fun _ => Or.inr (by omega))
         (fun h => Or.inl ((Nat.add_assoc _ _ _).le.trans
-          ((Nat.add_le_add_left (stride_lt_le (hnb ▸ hb_lt)) _).trans h)))),
+          ((Nat.add_le_add_left (StrideOmega.mul_add_le_of_lt (hnb ▸ hb_lt)) _).trans h)))),
         readBitsAt_congr hw_pos hoff hst₁]
       exact hout off width hoff hob
 
