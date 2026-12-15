@@ -6365,6 +6365,7 @@ public import CslibFrontier.Foundations.Geometry.Polygonal.Germs
 public import CslibFrontier.GameTheory.Extensive.SequenceFormLP
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 public import CslibFrontier.GameTheory.InterdomainRouting.StablePaths
+public import CslibFrontier.Foundations.Data.BitString.List.AppendXor
 public import CslibFrontier.Foundations.Quantum.Algebra.SequentialCopy
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Majority
 public import CslibFrontier.Foundations.Order.BooleanSubalgebra
