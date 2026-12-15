@@ -12,6 +12,8 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.MiniArraySlice
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.BitSlice
 import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg.Init
+import CslibFrontier.Foundations.Data.List.GetD
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.Realize
 import Mathlib.Tactic.Ring
 
@@ -175,23 +177,6 @@ theorem vbaSlabBits_lt_two_pow_ell {vp : VBAParams} (hell65 : 65 ≤ vp.ell)
   have hpow65 := Nat.pow_le_pow_right Nat.two_pos hell65
   have : 4096 ≤ 2 ^ 65 := by decide
   omega
-
-/-- Quotient `k / cap` is strictly below `⌈cnt / cap⌉` whenever `k < cnt` and `0 < cap`. -/
-theorem div_lt_ceil_div {k cnt cap : ℕ} (hcap : 0 < cap) (hk : k < cnt) :
-    k / cap < (cnt + cap - 1) / cap := by
-  have hd := Nat.div_add_mod (cnt + cap - 1) cap
-  have hm := Nat.mod_lt (cnt + cap - 1) hcap
-  exact Nat.div_lt_of_lt_mul (by omega)
-
-/-- `L.getD i d` belongs to `L` whenever `i < L.length`. -/
-theorem getD_mem_of_lt {L : List ℕ} {i d : ℕ} (hi : i < L.length) : L.getD i d ∈ L := by
-  simp only [List.getD, List.getElem?_eq_getElem hi, Option.getD_some, List.getElem_mem]
-
-/-- `List.getD` is injective on indices below `L.length` when `L.Nodup`. -/
-theorem getD_inj_of_nodup {L : List ℕ} (hnd : L.Nodup) {i j d : ℕ}
-    (hi : i < L.length) (hj : j < L.length) (heq : L.getD i d = L.getD j d) : i = j := by
-  simpa only [List.getD, List.getElem?_eq_getElem hi, List.getElem?_eq_getElem hj,
-    Option.getD_some, List.Nodup.getElem_inj_iff hnd] using heq
 
 section EnvArith
 
@@ -465,7 +450,8 @@ private theorem congr_mem_fwd {vp : VBAParams} {arr : ℕ → MiniArray ℕ vp.G
   set locP := (vbaScDir vp m₁ (fc * vbaScPerCubby vp + locSc) / 2 ^ vp.ell) % vbaPLocal vp.ell
   have hlp_mem : locP ∈ (Finset.Icc 1 (vbaCMax vp.frp.b)).biUnion
       (fun c => (locPagesOf fc c).toFinset) := hlp_eq ▸ Finset.mem_biUnion.mpr ⟨c, hc_in,
-    List.mem_toFinset.mpr (getD_mem_of_lt (hlen_c.symm ▸ div_lt_ceil_div hcap_pos hk_lt))⟩
+    List.mem_toFinset.mpr
+      (List.getD_mem 0 (hlen_c.symm ▸ Nat.div_lt_add_sub_one_div hk_lt hcap_pos))⟩
   rw [hrp2 fc hfc locP (hpoolL.mem_lt hlp_mem)]
   refine ⟨hc1, hcM, hc_lb, k, hk_lt, hlp_eq, hsl_eq, hh_eq, ?_⟩
   rw [hsl_eq, vbaReadPageSlice_congr henv.w_pos hmeta (hactG_lt _ (hact_inG locP hlp_mem))
@@ -505,8 +491,9 @@ private theorem congr_mem_cubby {vp : VBAParams} {m₁ m₂ : ℕ → ℕ} {locP
   set cap := vbaPageBits vp.ell / vbaSlabBits vp.ell c
   set lp := (locPagesOf fc c).getD (k / cap) 0
   have hlp_mem : lp ∈ (Finset.Icc 1 (vbaCMax vp.frp.b)).biUnion
-      (fun c => (locPagesOf fc c).toFinset) := Finset.mem_biUnion.mpr
-    ⟨c, hc, List.mem_toFinset.mpr (getD_mem_of_lt (hlen.symm ▸ div_lt_ceil_div hcap_pos hk))⟩
+      (fun c => (locPagesOf fc c).toFinset) := Finset.mem_biUnion.mpr ⟨c, hc,
+    List.mem_toFinset.mpr
+      (List.getD_mem 0 (hlen.symm ▸ Nat.div_lt_add_sub_one_div hk hcap_pos))⟩
   obtain ⟨hown_lt, hsc_eq⟩ := hown k hk
   rw [hrp2 fc hfc lp (hpoolL.mem_lt hlp_mem), vbaReadPageSlice_congr henv.w_pos hmeta
     (hactG_lt _ (hact_inG lp hlp_mem)) (vbaSlabBits_le_w henv hcM)
@@ -709,16 +696,6 @@ private theorem readBitSlicePre_vbaRead {w : ℕ} {vp : VBAParams} {s s' sAddr :
   exact ⟨hw, rfl, hwi, (pageSliceBitOff_eq_mod hw (vbaPageBits vp.ell)
     (vp.instIdx * vp.maxPages + gOff) bitOff).symm ▸ Nat.mod_lt _ hw, by omega⟩
 
-private theorem vbaReadWords_sc_bounds {w : ℕ} {vp : VBAParams} (_henv : VBAEnv w vp)
-    {sc h : ℕ} (hsc : sc < vbaNumSc vp) :
-    sc / (2 ^ (6 * vp.ell) / vp.G) < vp.numCubbies ∧
-      ((h >>> vp.ell) &&& (vbaPLocal vp.ell - 1)) < vbaPLocal vp.ell ∧
-      ((h >>> (5 * vp.ell)) &&& (vbaPageBits vp.ell - 1)) < vbaPageBits vp.ell :=
-  ⟨Nat.div_lt_of_lt_mul (Nat.mul_comm .. ▸ hsc),
-    Nat.and_two_pow_sub_one_eq_mod (h >>> vp.ell) (4 * vp.ell) ▸ Nat.mod_lt _ (Nat.two_pow_pos _),
-    Nat.and_two_pow_sub_one_eq_mod (h >>> (5 * vp.ell)) (3 * vp.ell) ▸ Nat.mod_lt _
-      (Nat.two_pow_pos _)⟩
-
 private theorem vbaReadWords_gIdx_lt_w {w : ℕ} {vp : VBAParams} (henv : VBAEnv w vp)
     {fc lp : ℕ} (hfc : fc < vp.numCubbies) (hlp : lp < vbaPLocal vp.ell) :
     fc * vbaPLocal vp.ell + lp < 2 ^ vp.frp.w :=
@@ -759,7 +736,8 @@ theorem realizesBounded_vbaReadSubChunkWordsGen :
       have hsc_lt : sc < vbaNumSc vp := by
         dsimp only [vbaNumSc, vbaScPerCubby]
         omega
-    try have hscb := vbaReadWords_sc_bounds henv hsc_lt (h := 0)
+    try have hfc_lt : sc / (2 ^ (6 * vp.ell) / vp.G) < vp.numCubbies :=
+      Nat.div_lt_of_lt_mul (Nat.mul_comm .. ▸ hsc_lt)
     have ⟨h8e, h64b⟩ : 8 * vp.ell ≤ vp.frp.w ∧ 64 * vp.frp.b ≤ vp.frp.w := ⟨by omega, by omega⟩
     have hfit_rp1 : Fits vp.frp.w
         (vp.frp.base + vp.offAux + packedWords (vbaNumSc vp) (8 * vp.ell) vp.frp.w) :=
@@ -771,8 +749,8 @@ theorem realizesBounded_vbaReadSubChunkWordsGen :
     | exact hvns_lt
     | exact ⟨vbaNumSc vp, trivial, hw, h8e, hsc_lt, hfit_rp1⟩
     | exact ⟨vp.numCubbies * vbaPLocal vp.ell, trivial, hw, h64b,
-        vbaPageGOff_idx_lt hscb.1 (Nat.and_two_pow_sub_one_lt _ _), hfit_rp2⟩
-    | exact vbaReadWords_gIdx_lt_w henv hscb.1 (Nat.and_two_pow_sub_one_lt _ _)
+        vbaPageGOff_idx_lt hfc_lt (Nat.and_two_pow_sub_one_lt _ _), hfit_rp2⟩
+    | exact vbaReadWords_gIdx_lt_w henv hfc_lt (Nat.and_two_pow_sub_one_lt _ _)
     | exact vbaSlotInP_mul_le henv (by omega) (Nat.and_two_pow_sub_one_lt _ _)
     | exact (Nat.le_add_right _ _).trans_lt
         (vbaSlotInP_mul_le henv (by omega) (Nat.and_two_pow_sub_one_lt _ _))
@@ -876,7 +854,7 @@ theorem framedTriple_vbaReadSubChunkWordsGen {w : ℕ} {vp : VBAParams} {s : Mem
     have hcls := (hcub (sc / vbaScPerCubby vp) hfc_lt).2.2.2.2.2.2 c hc_in
     have hlp_mem := (Finset.mem_biUnion (t := fun c =>
         (locPagesOf (sc / vbaScPerCubby vp) c).toFinset)).mpr ⟨c, hc_in, List.mem_toFinset.mpr
-      (getD_mem_of_lt (d := 0) (hcls.2.2.2.2.2.1.symm ▸ div_lt_ceil_div hcls.1 hk_lt))⟩
+      (List.getD_mem 0 (hcls.2.2.2.2.2.1.symm ▸ Nat.div_lt_add_sub_one_div hk_lt hcls.1))⟩
     rw [← hlp_eq] at hlp_mem
     dsimp only [vbaScPerCubby] at hscPerC hfc_lt
     simp only [hc0, show c ≤ vp.frp.b / 16 + 1 from hcM, Nat.shiftRight_eq_div_pow,
@@ -1041,13 +1019,13 @@ theorem vbaOwnerFn_inj_and_mod {vp : VBAParams} {mem : ℕ → ℕ}
   have hpack_eq := (hown k₁ hp₁.2).2.symm.trans ((congrArg (fun x => vbaScDir vp mem
     (fc * vbaScPerCubby vp + x)) heq).trans (hown k₂ hp₂.2).2)
   have hc1_lt := (Finset.mem_Icc.mp hp₁.1).2.trans_lt hcMax_lt_ell
-  have hk1_div := hlen_c.symm ▸ div_lt_ceil_div hcap_pos hp₁.2
-  have hk2_div := hlen_c.symm ▸ div_lt_ceil_div hcap_pos hp₂.2
+  have hk1_div := hlen_c.symm ▸ Nat.div_lt_add_sub_one_div hp₁.2 hcap_pos
+  have hk2_div := hlen_c.symm ▸ Nat.div_lt_add_sub_one_div hp₂.2 hcap_pos
   obtain ⟨hl1, hs1⟩ := vbaScDir_unpack_eq hc1_lt
-    (hactL_lt c₁ hp₁.1 _ (getD_mem_of_lt hk1_div)) (sl := k₁ % cap)
+    (hactL_lt c₁ hp₁.1 _ (List.getD_mem 0 hk1_div)) (sl := k₁ % cap)
   obtain ⟨hl2, hs2⟩ := vbaScDir_unpack_eq hc1_lt
-    (hactL_lt c₁ hp₁.1 _ (getD_mem_of_lt hk2_div)) (sl := k₂ % cap)
-  have hq_eq := getD_inj_of_nodup hnd hk1_div hk2_div
+    (hactL_lt c₁ hp₁.1 _ (List.getD_mem 0 hk2_div)) (sl := k₂ % cap)
+  have hq_eq := List.getD_inj_of_nodup hnd 0 hk1_div hk2_div
     (hl1.symm.trans ((congrArg (· / 2 ^ vp.ell % vbaPLocal vp.ell) hpack_eq).trans hl2))
   have hs_eq := hs1.symm.trans ((congrArg (· / 2 ^ (5 * vp.ell)) hpack_eq).trans hs2)
   exact Sigma.ext rfl (heq_of_eq ((Nat.div_add_mod k₁ cap).symm.trans ((congrArg (cap * · + _)
@@ -1258,9 +1236,6 @@ theorem vbaActiveGlob_bound {vp : VBAParams} {arr : ℕ → MiniArray ℕ vp.G} 
 
 /-! ## Section 5: Non-Vacuity Example -/
 
-private theorem pow_add_pow (n : ℕ) : 2 ^ n + 2 ^ n = 2 ^ (n + 1) :=
-  (Nat.mul_two (2 ^ n)).symm.trans (Nat.pow_succ 2 n).symm
-
 private theorem packedWords_le_pow2 {N k w a c m : ℕ} (hw : 2 ≤ w) (hN : N ≤ 2 ^ a)
     (hk : k ≤ 2 ^ c) (hac : 1 ≤ a + c) (hle : a + c + 1 ≤ m) :
     packedWords N k w ≤ 2 ^ m := by
@@ -1272,18 +1247,20 @@ private theorem packedWords_le_pow2 {N k w a c m : ℕ} (hw : 2 ≤ w) (hN : N �
       exact Nat.add_le_add_right (Nat.div_le_of_le_mul (Nat.sub_le_iff_le_add.mpr (by nlinarith))) 2
   exact hpw.trans ((Nat.add_le_add_right ((Nat.mul_le_mul hN hk).trans_eq
     (Nat.pow_add 2 a c).symm) 2).trans (((Nat.add_le_add_left (Nat.le_trans (by decide : 2 ≤ 2 ^ 1)
-    (Nat.pow_le_pow_right Nat.two_pos hac)) _).trans_eq (pow_add_pow (a + c))).trans
+    (Nat.pow_le_pow_right Nat.two_pos hac)) _).trans_eq
+    ((Nat.mul_two _).symm.trans (Nat.pow_succ 2 (a + c)).symm)).trans
     (Nat.pow_le_pow_right Nat.two_pos hle)))
 
 private theorem add_two_pow_lt_big {w a b c m : ℕ} (ha : a ≤ 2 ^ m) (hb : b ≤ 3 * 2 ^ m)
     (hc : c ≤ 2 ^ (m + 2)) (hw : m + 4 ≤ w) : a + b + c < 2 ^ w :=
   (((Nat.add_le_add (Nat.add_le_add ha hb) hc).trans_eq (congrArg (· + 2 ^ (m + 2)) ((show
     2 ^ m + 3 * 2 ^ m = 2 ^ m * 2 ^ 2 by ring).trans (Nat.pow_add 2 m 2).symm))).trans_eq
-    (pow_add_pow (m + 2))).trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two (by omega))
+    ((Nat.mul_two _).symm.trans (Nat.pow_succ 2 (m + 2)).symm)).trans_lt
+    (Nat.pow_lt_pow_right Nat.one_lt_two (by omega))
 
 private theorem vba_witness_s0_fit {b powB powBH rExp regW offPop ell w : ℕ} (hb : b = 4162)
     (hpowB : powB = 2 ^ b) (hpowBH : powBH = 2 ^ (b / 2)) (hrExp : rExp = 402)
-    (hreg : regW = 2 ^ rExp) (_hell : ell = 65) (hw : w = 266369)
+    (hreg : regW = 2 ^ rExp) (hw : w = 266369)
     (hpg_le : 64 + (vbaPageBits ell / w + 3) ≤ 2 ^ rExp)
     (hoff : offPop = 64 + 3 * regW + (vbaPageBits ell / w + 2) + 1)
     (hb_lt : b ≤ 2 ^ 13) (hpw : ∀ {k b' : ℕ}, k ≤ 2 ^ 30 → b' ≤ b →
@@ -1351,15 +1328,16 @@ private theorem vba_witness {b powB powBH rExp regW ell w k389 k390 : ℕ} (hb :
   have hb_lt : b ≤ 2 ^ 13 := hb ▸ by decide
   have hpg_le : 64 + (vbaPageBits ell / w + 3) ≤ 2 ^ rExp := (by omega : 64 + (vbaPageBits ell / w +
     3) ≤ vbaPageBits ell / w + 67).trans ((Nat.add_le_add (Nat.div_le_self _ w) ((by decide :
-    67 ≤ 2 ^ 7).trans (Nat.pow_le_pow_right Nat.two_pos (by omega)))).trans ((pow_add_pow
-    (3 * ell)).le.trans (Nat.pow_le_pow_right Nat.two_pos (by omega))))
+    67 ≤ 2 ^ 7).trans (Nat.pow_le_pow_right Nat.two_pos (by omega)))).trans
+    ((((Nat.mul_two (2 ^ (3 * ell))).symm.trans (Nat.pow_succ 2 (3 * ell)).symm)).le.trans
+      (Nat.pow_le_pow_right Nat.two_pos (by omega))))
   have hv0 : frp.Valid (offPop + p1 + p2 + p3) := by
     refine ⟨?_, ?_, ?_, hpowB, hpowBH, ?_, ?_, ?_, Or.inl ?_, Or.inl ?_, Or.inl ?_⟩
     all_goals dsimp only [frp]
     all_goals omega
   obtain ⟨_, t, _, _, _, hmod, hpost⟩ := (framedTriple_initFRTablesGen frp
     ⟨fun _ => 0, offPop + p1 + p2 + p3⟩ ⟨vba_witness_s0_fit (w := w) hb hpowB hpowBH hrExp hreg
-      hell hw hpg_le rfl hb_lt (fun hk hb' => packedWords_le_pow2 (by omega) ((Nat.mul_le_mul
+      hw hpg_le rfl hb_lt (fun hk hb' => packedWords_le_pow2 (by omega) ((Nat.mul_le_mul
         (Nat.pow_le_pow_right Nat.two_pos hb') hk).trans_eq (Nat.pow_add 2 b 30).symm) hb_lt
         (by omega) (by omega)), fun _ => Nat.two_pow_pos _⟩ hv0).exists_eq
   have hfr_eq := hpost.frontier_eq
