@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.AOSRingSig.ForkingRunner
 import CslibFrontier.Foundations.Control.Monad.StateT
-import CslibFrontier.Computability.Probabilistic.BoundedUniform
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Tactic.PMFSwap
@@ -770,8 +769,10 @@ private lemma ringFork_banks_equiv_online_finish_inner {k : ℕ} {Control : Type
   exact mul_le_mul_of_nonneg_left
     (by dsimp only [Q, raw, defaultAns]; exact hfin ans) bot_le
 
-/-- Upper bound relating banked `ringForkProgram` finish probability against online
-`OracleComp.runWithAnswers` finish probability. -/
+/-- Upper-bounds the online `ringForkStepSampleExp` `finish` acceptance probability by
+`ringForkAuxFactor` times the banked `ringForkProgram` `OracleComp.validIndex` probability (under
+`OracleComp.countingUniform`) plus `(2 ^ w n)⁻¹`, given a per-tape `OracleComp.runWithAnswers`
+bound `hfin`. -/
 theorem ringFork_banks_equiv_online_finish {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (w : ℕ → ℕ) (isAOS : Bool)

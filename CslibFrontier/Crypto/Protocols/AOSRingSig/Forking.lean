@@ -10,12 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.AOSRingSig.ForkingRunner
 import CslibFrontier.Crypto.Protocols.AOSRingSig.ForkingAdversary
-import CslibFrontier.Computability.Probabilistic.BoundedUniform
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap

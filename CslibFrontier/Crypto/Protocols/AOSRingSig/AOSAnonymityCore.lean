@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.AOSRingSig.CDSAnonymity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Union
-import CslibFrontier.Probability.Product
 
 /-!
 # Table-State Simulator Helpers for AOS Ring Signer Anonymity

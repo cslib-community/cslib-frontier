@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.AOSRingSig.CDSSecurity
-import CslibFrontier.Crypto.Protocols.AOSRingSig.AOSAnonymityCore
 import CslibFrontier.Crypto.Protocols.AOSRingSig.AOSExtract
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
