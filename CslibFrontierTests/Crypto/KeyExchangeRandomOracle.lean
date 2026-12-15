@@ -15,6 +15,7 @@ public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.Oracle
 public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.TwoTurnAttack
 
 import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.Concrete
+import CslibFrontier.Crypto.Negligible.Dyadic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
@@ -481,14 +482,10 @@ theorem concrete_eveTruncatedOracleComp_truncates (H : Fin 4 → Fin 2) (T : Fin
     · intro b hb
       simp [PMF.pure_apply, hb]
 
-end CslibFrontierTests.Crypto.KeyExchangeRandomOracle
-
 section MerkleConcreteTests
 
 open Cslib Cslib.Crypto Cslib.Crypto.KeyExchange.RandomOracle
 open scoped NNReal
-
-private instance : DecidableEq (Fin 64) := inferInstance
 
 example :
     1 / 2 ≤ (merklePuzzles 4 2 (by omega) (Fin 64)).agreementProb ∧
@@ -496,23 +493,44 @@ example :
           (merkleRealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 1 (Fin 64)))
           (merkleIdealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 1 (Fin 64))) ≤
         (1 : ℝ≥0) / 4 ∧
-      Game.advantage
+      (1 - (merklePuzzles 4 2 (by omega) (Fin 64)).agreementProb) +
+        (Game.advantage
           (merkleRealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 1 (Fin 64)))
-          (merkleIdealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 1 (Fin 64))) < 1 := by
-  have hreg := merklePuzzles_concrete_regime (N := 4) (q := 2) (t := 1) (by omega) (by norm_num)
-    (Digest := Fin 64) (by norm_num) (by norm_num) (merkleKeyPrefixEve 4 2 1 (Fin 64))
-    (isQueryBounded_merkleKeyPrefixEve 4 2 1 (Fin 64))
-  have hlt := merklePuzzles_error_lt_one (N := 4) (q := 2) (t := 1) (by omega) (by norm_num)
-    (Digest := Fin 64) (by norm_num) (by norm_num) (merkleKeyPrefixEve 4 2 1 (Fin 64))
-    (isQueryBounded_merkleKeyPrefixEve 4 2 1 (Fin 64))
-  exact ⟨hreg.1, by simpa using hreg.2.1, hlt.2⟩
+          (merkleIdealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 1 (Fin 64))) : ℝ) <
+        1 := by
+  have hhalf : 1 / 2 ≤ (merklePuzzles 4 2 (by omega) (Fin 64)).agreementProb :=
+    merklePuzzles_agreement_ge_half (N := 4) (q := 2) (by omega) (by norm_num)
+      (Digest := Fin 64) (by norm_num)
+  have hag := merklePuzzles_agreement_ge (N := 4) (q := 2) (by omega) (Digest := Fin 64)
+  have hadv := merklePuzzles_eav_ror_le_nnreal (N := 4) (q := 2) (by omega) (Digest := Fin 64)
+    (merkleKeyPrefixEve 4 2 1 (Fin 64)) 1 (isQueryBounded_merkleKeyPrefixEve 4 2 1 (Fin 64))
+  have hadvR : (Game.advantage
+      (merkleRealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 1 (Fin 64)))
+      (merkleIdealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 1 (Fin 64))) : ℝ) ≤
+      (1 : ℝ) / 4 := by
+    exact_mod_cast hadv
+  refine ⟨hhalf, by simpa using hadv, ?_⟩
+  norm_num at hag
+  linarith
 
 example :
-    Game.advantage
+    (merkleRealGame 2 1 (by omega) Bool (merkleKeyPrefixEve 2 1 1 Bool) true).toReal = 3 / 4 ∧
+      (merkleIdealGame 2 1 (by omega) Bool (merkleKeyPrefixEve 2 1 1 Bool) true).toReal = 1 / 2 ∧
+      Game.advantage
         (merkleRealGame 2 1 (by omega) Bool (merkleKeyPrefixEve 2 1 1 Bool))
         (merkleIdealGame 2 1 (by omega) Bool (merkleKeyPrefixEve 2 1 1 Bool)) = 1 / 4 := by
-  rw [merklePuzzles_advantage_merkleKeyPrefixEve (by omega), ← NNReal.coe_inj]
-  norm_num
+  have hreal : (merkleRealGame 2 1 (by omega) Bool
+      (merkleKeyPrefixEve 2 1 1 Bool) true).toReal = 3 / 4 := by
+    rw [merkleRealGame_merkleKeyPrefixEve_prob (by omega)]; norm_num
+  have hideal : (merkleIdealGame 2 1 (by omega) Bool
+      (merkleKeyPrefixEve 2 1 1 Bool) true).toReal = 1 / 2 := by
+    rw [merkleIdealGame_merkleKeyPrefixEve_prob (by omega)]; norm_num
+  have hadv : Game.advantage
+      (merkleRealGame 2 1 (by omega) Bool (merkleKeyPrefixEve 2 1 1 Bool))
+      (merkleIdealGame 2 1 (by omega) Bool (merkleKeyPrefixEve 2 1 1 Bool)) = 1 / 4 := by
+    rw [merklePuzzles_advantage_merkleKeyPrefixEve (by omega), ← NNReal.coe_inj]
+    norm_num
+  exact ⟨hreal, hideal, hadv⟩
 
 example :
     (2 : ℝ≥0) / (2 * 8) ≤
@@ -523,135 +541,141 @@ example :
     (by norm_num) (by norm_num)
 
 example :
+    Game.IndistinguishableWithin
+      (fun eve n => merkleRealGame 4 2 (by omega) (Fin 64) (eve n))
+      (fun eve n => merkleIdealGame 4 2 (by omega) (Fin 64) (eve n))
+      (WithinMerkleQueries (fun _ => 4) (fun _ => 2) (fun _ => Fin 64))
+      (fun _ t => (t : ℝ≥0) / 4) ∧
+    WithinMerkleQueries (fun _ => 4) (fun _ => 2) (fun _ => Fin 64) 0 1
+      (fun _ => merkleKeyPrefixEve 4 2 1 (Fin 64)) ∧
+    ¬ Game.IndistinguishableWithin
+        (fun eve n => merkleRealGame 4 2 (by omega) (Fin 64) (eve n))
+        (fun eve n => merkleIdealGame 4 2 (by omega) (Fin 64) (eve n))
+        (WithinMerkleQueries (fun _ => 4) (fun _ => 2) (fun _ => Fin 64))
+        (fun _ _ => (1 : ℝ≥0) / 8) ∧
     (15 : ℝ≥0) / 16 ≤
       Game.advantage
         (merkleRealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 4 (Fin 64)))
         (merkleIdealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 4 (Fin 64))) ∧
-      ¬ Game.IndistinguishableWithin
-          (fun eve n => merkleRealGame 4 2 (by omega) (Fin 64) (eve n))
-          (fun eve n => merkleIdealGame 4 2 (by omega) (Fin 64) (eve n))
-          (WithinMerkleQueries (fun _ => 4) (fun _ => 2) (fun _ => Fin 64))
-          (fun _ _ => (7 : ℝ≥0) / 8) := by
-  refine ⟨merklePuzzles_quad_break_advantage_ge (N := 4) (q := 2) (by omega) (by norm_num)
-    (Digest := Fin 64) (by norm_num), ?_⟩
-  exact not_merklePuzzles_eav_ror_quad_break (fun _ => 4) (fun _ => 2) (fun _ => by omega)
-    (fun _ => Fin 64) (ε := fun _ _ => (7 : ℝ≥0) / 8) 0 (by norm_num) (by norm_num) (by norm_num)
-
-example :
-    let P := merklePuzzles 4 2 (by omega) (Fin 64)
-    let δ := (1 / 4 : ℝ) / (2 * ((3 * 2 + 1 : ℕ) : ℝ))
-    let Q_max := 64 * (3 * 2 + 1) ^ 2
-    let μ := ROMKeyAgreement.fullPrefixLaw P P.rounds le_rfl
-    let prTruncEve := ∑ x : (Fin 4 × Bool → Fin 64) × (Fin P.rounds → MerkleMsg 2 (Fin 64)) ×
-        ROMKeyAgreement.PartyRun P false P.rounds le_rfl ×
-        ROMKeyAgreement.PartyRun P true P.rounds le_rfl,
-      let (H, T, _, vB) := x
-      (μ x).toReal *
-        ∑ E' : ROCache (Fin 4 × Bool) (Fin 64),
-          (((ProbComp.eval ((ROMKeyAgreement.eveTruncatedOracleComp P
-              (ROMKeyAgreement.heavyQueryPick P δ) T Q_max).runLog
-            fun q' => pure (H q'))).map Prod.fst) E').toReal *
-            ROMKeyAgreement.alicePosteriorKeyProb P E' T (P.bobKey vB.lastState (List.ofFn T))
-    (∀ T, (ROMKeyAgreement.eveTruncatedOracleComp P (ROMKeyAgreement.heavyQueryPick P δ) T
-        Q_max).IsQueryBounded Q_max) ∧
-      (1 / 4 : ℝ) ≤ prTruncEve :=
-  merklePuzzles_heavyQuery_half_regime (N := 4) (q := 2) (by omega) (by norm_num)
-    (Digest := Fin 64) (by norm_num)
-
-example :
-    let P := merklePuzzles 4 2 (by omega) (Fin 64)
-    let μ := ROMKeyAgreement.fullPrefixLaw P P.rounds le_rfl
-    (∑ x, let (H, T, _, _) := x
-      (μ x).toReal * ((roCacheDom
-        (ROMKeyAgreement.bmHeavyQueryEve P (1 / 4) H T).1).card : ℝ)) ≤
-      2 * ((3 * 2 + 1 : ℕ) : ℝ) / (1 / 4) :=
-  merklePuzzles_bmHeavyQueryEve_expected_queries_le (N := 4) (q := 2) (by omega)
-    (Digest := Fin 64) (1 / 4) (by norm_num)
-
-example :
-    (1 - (merklePuzzles 4 2 (by omega) (Fin 64)).agreementProb) +
-        (Game.advantage
-          (merkleRealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 1 (Fin 64)))
-          (merkleIdealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 1 (Fin 64))) : ℝ) <
-        1 ∧
-      Game.advantage
-          (merkleRealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 1 (Fin 64)))
-          (merkleIdealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 1 (Fin 64))) ≤
-        (1 : ℝ≥0) / 4 ∧
-      (merkleRealGame 2 1 (by omega) Bool (merkleKeyPrefixEve 2 1 1 Bool) true).toReal = 3 / 4 ∧
-      (merkleIdealGame 2 1 (by omega) Bool (merkleKeyPrefixEve 2 1 1 Bool) true).toReal = 1 / 2 ∧
-      Game.IndistinguishableWithin
+    ¬ Game.IndistinguishableWithin
         (fun eve n => merkleRealGame 4 2 (by omega) (Fin 64) (eve n))
         (fun eve n => merkleIdealGame 4 2 (by omega) (Fin 64) (eve n))
         (WithinMerkleQueries (fun _ => 4) (fun _ => 2) (fun _ => Fin 64))
-        (fun _ t => (t : ℝ≥0) / 4) ∧
-      WithinMerkleQueries (fun _ => 4) (fun _ => 2) (fun _ => Fin 64) 0 1
-        (fun _ => merkleKeyPrefixEve 4 2 1 (Fin 64)) ∧
-      ¬ Game.IndistinguishableWithin
-        (fun eve n => merkleRealGame 4 2 (by omega) (Fin 64) (eve n))
-        (fun eve n => merkleIdealGame 4 2 (by omega) (Fin 64) (eve n))
-        (WithinMerkleQueries (fun _ => 4) (fun _ => 2) (fun _ => Fin 64))
-        (fun _ _ => (1 : ℝ≥0) / 8) := by
-  have hcomb := merklePuzzles_combined_error_lt_one (N := 4) (q := 2) (t := 1) (by omega)
-    (Digest := Fin 64) (by norm_num) (merkleKeyPrefixEve 4 2 1 (Fin 64))
-    (isQueryBounded_merkleKeyPrefixEve 4 2 1 (Fin 64))
-  have hadv := merklePuzzles_eav_ror_le_nnreal (N := 4) (q := 2) (by omega) (Digest := Fin 64)
-    (merkleKeyPrefixEve 4 2 1 (Fin 64)) 1 (isQueryBounded_merkleKeyPrefixEve 4 2 1 (Fin 64))
-  have hreal : (merkleRealGame 2 1 (by omega) Bool
-      (merkleKeyPrefixEve 2 1 1 Bool) true).toReal = 3 / 4 := by
-    rw [merkleRealGame_merkleKeyPrefixEve_prob (by omega)]; norm_num
-  have hideal : (merkleIdealGame 2 1 (by omega) Bool
-      (merkleKeyPrefixEve 2 1 1 Bool) true).toReal = 1 / 2 := by
-    rw [merkleIdealGame_merkleKeyPrefixEve_prob (by omega)]; norm_num
-  have hw := merklePuzzles_eav_ror_within (fun _ => 4) (fun _ => 2) (fun _ => by omega)
-    (fun _ => Fin 64)
-  have hwm := withinMerkleQueries_merkleKeyPrefixEve (fun _ => 4) (fun _ => 2) (fun _ => 1)
-    (fun _ => Fin 64) 0
-  have hnot := not_merklePuzzles_eav_ror_within_of_lt (fun _ => 4) (fun _ => 2) (fun _ => by omega)
-    (fun _ => Fin 64) (ε := fun _ _ => (1 : ℝ≥0) / 8) 0 1
-    (by rw [Fintype.card_fin, min_eq_left (by decide), pow_one, ← NNReal.coe_lt_coe,
-          NNReal.coe_mul, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
-        norm_num)
-  exact ⟨hcomb, by simpa using hadv, hreal, hideal, hw, hwm, hnot⟩
-
-example :
-    (∀ Admissible,
-      (∀ eve, Admissible eve → ∃ T : ℕ → ℕ, PolynomiallyBounded T ∧
-        ∀ᶠ n in Filter.atTop,
-          WithinMerkleQueries (fun n => 2 ^ n) (fun _ => 1) (fun _ => Bool) n (T n) eve) →
-      Game.Indistinguishable
-        (fun eve n => merkleRealGame (2 ^ n) 1 Nat.one_le_two_pow Bool (eve n))
-        (fun eve n => merkleIdealGame (2 ^ n) 1 Nat.one_le_two_pow Bool (eve n)) Admissible) ∧
-    (∀ (N q : ℕ → ℕ) [∀ n, NeZero (q n)] (hle : ∀ n, q n ≤ N n),
-      (∀ T : ℕ → ℕ, PolynomiallyBounded T → Negligible fun n => (T n : ℝ≥0) / (N n : ℝ≥0)) →
-      ∀ Admissible,
-      (∀ eve, Admissible eve → ∃ T : ℕ → ℕ, PolynomiallyBounded T ∧
-        ∀ᶠ n in Filter.atTop, WithinMerkleQueries N q (fun _ => Bool) n (T n) eve) →
-      Game.Indistinguishable
-        (fun eve n => merkleRealGame (N n) (q n) (hle n) Bool (eve n))
-        (fun eve n => merkleIdealGame (N n) (q n) (hle n) Bool (eve n)) Admissible) :=
-  ⟨fun _ hsched => merklePuzzles_eav_indistinguishable_dyadic (fun n => 2 ^ n) (fun _ => 1)
-    (fun _ => Nat.one_le_two_pow) (fun _ => le_rfl) (fun _ => Bool) hsched,
-   fun N q _ hle hneg _ hsched =>
-    merklePuzzles_eav_indistinguishable_of_negligible N q hle (fun _ => Bool) hsched hneg⟩
+        (fun _ _ => (7 : ℝ≥0) / 8) := by
+  refine ⟨merklePuzzles_eav_ror_within (fun _ => 4) (fun _ => 2) (fun _ => by omega)
+      (fun _ => Fin 64),
+    withinMerkleQueries_merkleKeyPrefixEve (fun _ => 4) (fun _ => 2) (fun _ => 1)
+      (fun _ => Fin 64) 0,
+    not_merklePuzzles_eav_ror_within_of_lt (fun _ => 4) (fun _ => 2) (fun _ => by omega)
+      (fun _ => Fin 64) (ε := fun _ _ => (1 : ℝ≥0) / 8) 0 1
+      (by rw [Fintype.card_fin, min_eq_left (by decide), pow_one, ← NNReal.coe_lt_coe,
+            NNReal.coe_mul, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+          norm_num),
+    merklePuzzles_quad_break_advantage_ge (N := 4) (q := 2) (by omega) (by norm_num)
+      (Digest := Fin 64) (by norm_num),
+    not_merklePuzzles_eav_ror_quad_break (fun _ => 4) (fun _ => 2) (fun _ => by omega)
+      (fun _ => Fin 64) (ε := fun _ _ => (7 : ℝ≥0) / 8) 0 (by norm_num) (by norm_num)
+      (by norm_num)⟩
 
 example :
     (merklePuzzles 4 2 (by omega) (Fin 64)).totalBudget = 7 ∧
-      PolynomiallyBounded (fun n =>
-        4 * (merklePuzzles 4 2 (by omega) (Fin 64)).totalBudget ^ 2 * (4 : ℕ) ^ 2) := by
-  have hbud := merklePuzzles_totalBudget (N := 4) (q := 2) (by omega) (Fin 64)
+    (let P := merklePuzzles 4 2 (by omega) (Fin 64)
+      let δ := (1 / 4 : ℝ) / (2 * ((3 * 2 + 1 : ℕ) : ℝ))
+      let Q_max := 64 * (3 * 2 + 1) ^ 2
+      let μ := ROMKeyAgreement.fullPrefixLaw P P.rounds le_rfl
+      let prTruncEve := ∑ x : (Fin 4 × Bool → Fin 64) × (Fin P.rounds → MerkleMsg 2 (Fin 64)) ×
+          ROMKeyAgreement.PartyRun P false P.rounds le_rfl ×
+          ROMKeyAgreement.PartyRun P true P.rounds le_rfl,
+        let (H, T, _, vB) := x
+        (μ x).toReal *
+          ∑ E' : ROCache (Fin 4 × Bool) (Fin 64),
+            (((ProbComp.eval ((ROMKeyAgreement.eveTruncatedOracleComp P
+                (ROMKeyAgreement.heavyQueryPick P δ) T Q_max).runLog
+              fun q' => pure (H q'))).map Prod.fst) E').toReal *
+              ROMKeyAgreement.alicePosteriorKeyProb P E' T (P.bobKey vB.lastState (List.ofFn T))
+      (∀ T, (ROMKeyAgreement.eveTruncatedOracleComp P (ROMKeyAgreement.heavyQueryPick P δ) T
+          Q_max).IsQueryBounded Q_max) ∧
+        (1 / 4 : ℝ) ≤ prTruncEve) := by
   have htr := merklePuzzles_heavyQuery_truncated_attack (N := 4) (q := 2) (by omega)
     (Digest := Fin 64) (1 / 4) (by norm_num)
-  have hpoly := twoTurn_polyQuery_attack
-    (fun _ => merklePuzzles 4 2 (by omega) (Fin 64))
-    (fun _ => merklePuzzles_rounds 4 2 (by omega) (Fin 64))
-    (fun _ => merklePuzzles_speaker_zero 4 2 (by omega) (Fin 64))
-    (fun _ => merklePuzzles_speaker_one 4 2 (by omega) (Fin 64))
-    (fun _ => by rw [merklePuzzles_totalBudget]; omega)
-    (by simp only [merklePuzzles_totalBudget]; exact PolynomiallyBounded.const _)
-    (fun _ => 4) (fun _ => by decide) (PolynomiallyBounded.const 4)
-  refine ⟨by norm_num [hbud], ?_⟩
-  have _ := htr.2
-  exact hpoly.1
+  have hhalf := merklePuzzles_heavyQuery_half_regime (N := 4) (q := 2) (by omega) (by norm_num)
+    (Digest := Fin 64) (by norm_num)
+  have hag := merklePuzzles_agreement_ge_half (N := 4) (q := 2) (by omega) (by norm_num)
+    (Digest := Fin 64) (by norm_num)
+  refine ⟨merklePuzzles_totalBudget (N := 4) (q := 2) (by omega) (Fin 64), hhalf.1, ?_⟩
+  have hceil : Nat.ceil (4 * ((3 * 2 + 1 : ℕ) : ℝ) ^ 2 / (1 / 4 : ℝ) ^ 2) =
+      64 * (3 * 2 + 1) ^ 2 := by norm_num
+  have hpr := htr.2
+  rw [hceil] at hpr
+  linarith
+
+example :
+    Game.Indistinguishable
+      (fun eve n => merkleRealGame (2 ^ n) 1 Nat.one_le_two_pow Bool (eve n))
+      (fun eve n => merkleIdealGame (2 ^ n) 1 Nat.one_le_two_pow Bool (eve n))
+      (fun eve => ∃ T : ℕ → ℕ, PolynomiallyBounded T ∧
+        ∀ᶠ n in Filter.atTop,
+          WithinMerkleQueries (fun n => 2 ^ n) (fun _ => 1) (fun _ => Bool) n (T n) eve) ∧
+    Game.Indistinguishable
+      (fun eve n => merkleRealGame (2 ^ (n + 1)) (n + 1) (Nat.le_of_lt Nat.lt_two_pow_self) Bool
+        (eve n))
+      (fun eve n => merkleIdealGame (2 ^ (n + 1)) (n + 1) (Nat.le_of_lt Nat.lt_two_pow_self) Bool
+        (eve n))
+      (fun eve => ∃ T : ℕ → ℕ, PolynomiallyBounded T ∧
+        ∀ᶠ n in Filter.atTop,
+          WithinMerkleQueries (fun n => 2 ^ (n + 1)) (fun n => n + 1) (fun _ => Bool) n (T n)
+            eve) := by
+  refine ⟨merklePuzzles_eav_indistinguishable_dyadic (fun n => 2 ^ n) (fun _ => 1)
+      (fun _ => Nat.one_le_two_pow) (fun _ => le_rfl) (fun _ => Bool) (fun _ h => h),
+    merklePuzzles_eav_indistinguishable_of_negligible (fun n => 2 ^ (n + 1)) (fun n => n + 1)
+      (fun _ => Nat.le_of_lt Nat.lt_two_pow_self) (fun _ => Bool) (fun _ h => h) ?_⟩
+  intro T hT
+  refine negligible_of_le (Cslib.PolynomiallyBounded.negligible_div_two_pow hT) fun n => ?_
+  have h2pos : (0 : ℝ≥0) < (2 : ℝ≥0) ^ n := pow_pos (by positivity) n
+  have hleN : (2 : ℝ≥0) ^ n ≤ ((2 ^ (n + 1) : ℕ) : ℝ≥0) := by
+    exact_mod_cast Nat.pow_le_pow_right (by decide) (Nat.le_succ n)
+  exact div_le_div_of_nonneg_left (Nat.cast_nonneg _) h2pos hleN
+
+example :
+    let P : (n : ℕ) →
+        ROMKeyAgreement (Fin ((n + 1) ^ 2) × Bool) (Fin (16 * (n + 1) ^ 2))
+          (MerkleMsg (n + 1) (Fin (16 * (n + 1) ^ 2))) (Fin (16 * (n + 1) ^ 2)) :=
+      fun n => merklePuzzles ((n + 1) ^ 2) (n + 1) (Nat.le_self_pow (by decide) _)
+        (Fin (16 * (n + 1) ^ 2))
+    PolynomiallyBounded (fun n => 4 * (P n).totalBudget ^ 2 * (n + 4) ^ 2) ∧
+      (let δ := ((4 : ℕ) : ℝ)⁻¹ / (2 * (((P 0).totalBudget : ℕ) : ℝ))
+      let Q0 := 4 * (P 0).totalBudget ^ 2 * (4 : ℕ) ^ 2
+      let μ := ROMKeyAgreement.fullPrefixLaw (P 0) (P 0).rounds le_rfl
+      let prTruncEve := ∑ x : (Fin 1 × Bool → Fin 16) ×
+          (Fin (P 0).rounds → MerkleMsg 1 (Fin 16)) ×
+          ROMKeyAgreement.PartyRun (P 0) false (P 0).rounds le_rfl ×
+          ROMKeyAgreement.PartyRun (P 0) true (P 0).rounds le_rfl,
+        let (H, T, _, vB) := x
+        (μ x).toReal *
+          ∑ E' : ROCache (Fin 1 × Bool) (Fin 16),
+            (((ProbComp.eval ((ROMKeyAgreement.eveTruncatedOracleComp (P 0)
+                (ROMKeyAgreement.heavyQueryPick (P 0) δ) T Q0).runLog
+              fun q' => pure (H q'))).map Prod.fst) E').toReal *
+              ROMKeyAgreement.alicePosteriorKeyProb (P 0) E' T
+                ((P 0).bobKey vB.lastState (List.ofFn T))
+      (P 0).agreementProb - ((4 : ℕ) : ℝ)⁻¹ ≤ prTruncEve) := by
+  let P : (n : ℕ) →
+      ROMKeyAgreement (Fin ((n + 1) ^ 2) × Bool) (Fin (16 * (n + 1) ^ 2))
+        (MerkleMsg (n + 1) (Fin (16 * (n + 1) ^ 2))) (Fin (16 * (n + 1) ^ 2)) :=
+    fun n => merklePuzzles ((n + 1) ^ 2) (n + 1) (Nat.le_self_pow (by decide) _)
+      (Fin (16 * (n + 1) ^ 2))
+  have hbud : ∀ n, (P n).totalBudget = 3 * (n + 1) + 1 :=
+    fun n => merklePuzzles_totalBudget (Nat.le_self_pow (by decide) _) (Fin (16 * (n + 1) ^ 2))
+  have hpoly := twoTurn_polyQuery_attack P
+    (fun n => merklePuzzles_rounds ((n + 1) ^ 2) (n + 1) _ _)
+    (fun n => merklePuzzles_speaker_zero ((n + 1) ^ 2) (n + 1) _ _)
+    (fun n => merklePuzzles_speaker_one ((n + 1) ^ 2) (n + 1) _ _)
+    (fun n => by rw [hbud n]; omega)
+    (by simp only [hbud]; exact ((PolynomiallyBounded.const 3).mul
+      (PolynomiallyBounded.id.add (.const 1))).add (.const 1))
+    (fun n => n + 4) (fun _ => by omega) (PolynomiallyBounded.id.add (.const 4))
+  exact ⟨hpoly.1, (hpoly.2 0).2⟩
 
 end MerkleConcreteTests
+
+end CslibFrontierTests.Crypto.KeyExchangeRandomOracle

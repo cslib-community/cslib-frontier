@@ -246,6 +246,14 @@ noncomputable def merklePuzzles (N q : ℕ) [NeZero q] (hle : q ≤ N)
   erw [Fin.sum_univ_two]
   simp
 
+/-- Total query budget of `merklePuzzles N q hle Digest` equals `3 * q + 1`. -/
+@[simp] theorem merklePuzzles_totalBudget {N q : ℕ} [NeZero q] (hle : q ≤ N)
+    (Digest : Type) [DecidableEq Digest] [Nonempty Digest] :
+    (merklePuzzles N q hle Digest).totalBudget = 3 * q + 1 := by
+  have hsum := ROMKeyAgreement.partyBudget_add (merklePuzzles N q hle Digest)
+  rw [merklePuzzles_partyBudget_false, merklePuzzles_partyBudget_true] at hsum
+  omega
+
 /-- Alice's state space in `merklePuzzles` is finite. -/
 noncomputable instance (N q : ℕ) [NeZero q] (hle : q ≤ N) (Digest : Type) [Fintype Digest]
     [DecidableEq Digest] [Nonempty Digest] : Fintype (merklePuzzles N q hle Digest).StateA :=
@@ -740,6 +748,14 @@ theorem merkleIdealGame_eq_raw {N q : ℕ} [NeZero q] (hle : q ≤ N)
     (fun H T _ _ => (PMF.uniformOfFintype Digest).bind fun kRand =>
       ProbComp.eval ((eve T kRand).run fun q' => pure (H q')))
 
+private def permSampleTriEquiv (N q : ℕ) (Digest : Type) (π : Equiv.Perm (Fin N)) :
+    ((Fin q ↪ Fin N) × (Fin q → Fin N) × (Fin N → Digest)) ≃
+      ((Fin q ↪ Fin N) × (Fin q → Fin N) × (Fin N → Digest)) where
+  toFun | (a, b, hTag) => (a.trans π.symm.toEmbedding, π.symm ∘ b, hTag ∘ π)
+  invFun | (a, b, hTag) => (a.trans π.toEmbedding, π ∘ b, hTag ∘ π.symm)
+  left_inv | (_, _, _) => by ext <;> simp [Function.comp_def]
+  right_inv | (_, _, _) => by ext <;> simp [Function.comp_def]
+
 private def permSampleEquiv (N q : ℕ) (Digest : Type) (π : Equiv.Perm (Fin N)) :
     ((Fin q ↪ Fin N) × (Fin q → Fin N) × (Fin N → Digest) × (Fin N → Digest)) ≃
       ((Fin q ↪ Fin N) × (Fin q → Fin N) × (Fin N → Digest) × (Fin N → Digest)) where
@@ -754,27 +770,25 @@ theorem targetIdx_lt_prob_eq {N q : ℕ} [NeZero q] (hle : q ≤ N)
     {Digest : Type} [Fintype Digest] [DecidableEq Digest] [Nonempty Digest] (m : ℕ) :
     let _ : Nonempty (Fin q ↪ Fin N) := ⟨Fin.castLEEmb hle⟩
     let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
-    (PMF.uniformOfFintype
-        ((Fin q ↪ Fin N) × (Fin q → Fin N) × (Fin N → Digest) × (Fin N → Digest))).toOuterMeasure
-        {p | let (a, b, hTag, _) := p; (targetIdx hTag a b).val < m} =
+    (PMF.uniformOfFintype ((Fin q ↪ Fin N) × (Fin q → Fin N) × (Fin N → Digest))).toOuterMeasure
+        {p | let (a, b, hTag) := p; (targetIdx hTag a b).val < m} =
       ((min m N : ℕ) : ℝ≥0∞) / (N : ℝ≥0∞) := by
   classical
   dsimp only
   let _ : Nonempty (Fin q ↪ Fin N) := ⟨Fin.castLEEmb hle⟩
   let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
-  let μ := PMF.uniformOfFintype
-    ((Fin q ↪ Fin N) × (Fin q → Fin N) × (Fin N → Digest) × (Fin N → Digest))
-  let μT : PMF (Fin N) := μ.map fun (a, b, hTag, _) => targetIdx hTag a b
+  let μ := PMF.uniformOfFintype ((Fin q ↪ Fin N) × (Fin q → Fin N) × (Fin N → Digest))
+  let μT : PMF (Fin N) := μ.map fun (a, b, hTag) => targetIdx hTag a b
   have hpoint (x : Fin N) : μT x = μT ⟨0, NeZero.pos N⟩ := by
     let π := Equiv.swap x ⟨0, NeZero.pos N⟩
-    have hmap : μ.map (permSampleEquiv N q Digest π) = μ :=
-      Cslib.Probability.PMF.uniformOfFintype_map_equiv (permSampleEquiv N q Digest π)
-    have hm : μT x = ((μ.map (permSampleEquiv N q Digest π)).map
-        fun (a, b, hTag, _) => targetIdx hTag a b) x := by
+    have hmap : μ.map (permSampleTriEquiv N q Digest π) = μ :=
+      Cslib.Probability.PMF.uniformOfFintype_map_equiv (permSampleTriEquiv N q Digest π)
+    have hm : μT x = ((μ.map (permSampleTriEquiv N q Digest π)).map
+        fun (a, b, hTag) => targetIdx hTag a b) x := by
       rw [hmap]
     rw [hm, PMF.map_comp, PMF.map_apply, PMF.map_apply]
-    refine tsum_congr fun ⟨a, b, hTag, hKey⟩ => ?_
-    simp only [Function.comp_def, permSampleEquiv, Equiv.coe_fn_mk]
+    refine tsum_congr fun ⟨a, b, hTag⟩ => ?_
+    simp only [Function.comp_def, permSampleTriEquiv, Equiv.coe_fn_mk]
     have hiff : (x = targetIdx (fun y => hTag (π y)) (a.trans π.symm.toEmbedding)
         (fun y => π.symm (b y))) ↔ (⟨0, NeZero.pos N⟩ = targetIdx hTag a b) := by
       have hp : targetIdx (hTag ∘ π) (a.trans π.symm.toEmbedding) (π.symm ∘ b) =
@@ -797,7 +811,7 @@ theorem targetIdx_lt_prob_eq {N q : ℕ} [NeZero q] (hle : q ≤ N)
         = (N : ℝ≥0∞)⁻¹ * ((N : ℝ≥0∞) * μT ⟨0, NeZero.pos N⟩) := by
           rw [← mul_assoc, ENNReal.inv_mul_cancel hN0 (ENNReal.natCast_ne_top N), one_mul]
       _ = (N : ℝ≥0∞)⁻¹ := by rw [hsum, mul_one]
-  rw [show μ.toOuterMeasure {p | let (a, b, hTag, _) := p; (targetIdx hTag a b).val < m} =
+  rw [show μ.toOuterMeasure {p | let (a, b, hTag) := p; (targetIdx hTag a b).val < m} =
       μT.toOuterMeasure {x : Fin N | x.val < m} from by
         rw [PMF.toOuterMeasure_map_apply]; rfl,
     PMF.toOuterMeasure_apply_fintype]

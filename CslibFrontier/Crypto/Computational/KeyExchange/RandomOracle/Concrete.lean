@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.MerklePuzzles
 public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.TwoTurnAttack
-public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.BMState
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Crypto.Negligible.Dyadic
@@ -41,10 +40,6 @@ witnesses, and `O(q^2)` quadratic break refutations.
 
 * `Cslib.Crypto.KeyExchange.RandomOracle.merklePuzzles_eav_ror_within`: concrete
   `Game.IndistinguishableWithin` ROR bound `(t : ℝ≥0) / (N n : ℝ≥0)` under `WithinMerkleQueries`.
-* `Cslib.Crypto.KeyExchange.RandomOracle.merklePuzzles_concrete_regime`,
-  `Cslib.Crypto.KeyExchange.RandomOracle.merklePuzzles_error_lt_one`, and
-  `Cslib.Crypto.KeyExchange.RandomOracle.merklePuzzles_combined_error_lt_one`: non-trivial `< 1`
-  concrete parameter regimes combining agreement and ROR security.
 * `Cslib.Crypto.KeyExchange.RandomOracle.merklePuzzles_eav_indistinguishable_of_negligible` and
   `Cslib.Crypto.KeyExchange.RandomOracle.merklePuzzles_eav_indistinguishable_dyadic`: asymptotic
   `Game.Indistinguishable` recovery via `Game.IndistinguishableWithin.indistinguishable` and
@@ -57,8 +52,7 @@ witnesses, and `O(q^2)` quadratic break refutations.
   identity, `t / (2 * N)` rate sharpness, `15 / 16` quadratic `q^2`-query break, and
   `Game.IndistinguishableWithin.not_of_lt` refutations.
 * `Cslib.Crypto.KeyExchange.RandomOracle.merklePuzzles_heavyQuery_truncated_attack`,
-  `Cslib.Crypto.KeyExchange.RandomOracle.merklePuzzles_heavyQuery_half_regime`,
-  `Cslib.Crypto.KeyExchange.RandomOracle.merklePuzzles_bmHeavyQueryEve_expected_queries_le`, and
+  `Cslib.Crypto.KeyExchange.RandomOracle.merklePuzzles_heavyQuery_half_regime`, and
   `Cslib.Crypto.KeyExchange.RandomOracle.twoTurn_polyQuery_attack`: concrete two-turn
   Barak–Mahmoody `O(q^2 / ε^2)` query-tradeoff and polynomial-query attack instantiations.
 
@@ -114,65 +108,6 @@ theorem merklePuzzles_eav_ror_within (N q : ℕ → ℕ) [∀ n, NeZero (q n)] (
       (WithinMerkleQueries N q Digest) (fun n t => (t : ℝ≥0) / (N n : ℝ≥0)) :=
   fun n t _eve ht => merklePuzzles_eav_ror_le_nnreal (hle n) _ t ht
 
-/-- Concrete `≤ 1 / 2` correctness-and-security regime for `merklePuzzles`: when `N ≤ q ^ 2`,
-`16 * q ^ 2 ≤ |Digest|`, and `2 * t ≤ N`, honest agreement is at least `1 / 2` and every
-`t`-query eavesdropper has ROR distinguishing advantage at most `t / N ≤ 1 / 2`. -/
-theorem merklePuzzles_concrete_regime {N q t : ℕ} [NeZero q] (hle : q ≤ N) (hsq : N ≤ q ^ 2)
-    {Digest : Type} [Fintype Digest] [DecidableEq Digest] [Nonempty Digest]
-    (hdig : 16 * q ^ 2 ≤ Fintype.card Digest) (ht_half : 2 * t ≤ N)
-    (eve : List (MerkleMsg q Digest) → Digest →
-      ProbOracleComp (ROSpec (Fin N × Bool) Digest) Bool)
-    (ht : ∀ T k, (eve T k).IsQueryBounded t) :
-    1 / 2 ≤ (merklePuzzles N q hle Digest).agreementProb ∧
-      Game.advantage (merkleRealGame N q hle Digest eve)
-          (merkleIdealGame N q hle Digest eve) ≤ (t : ℝ≥0) / (N : ℝ≥0) ∧
-      (t : ℝ≥0) / (N : ℝ≥0) ≤ 1 / 2 := by
-  have hNpos : (0 : ℝ) < N := Nat.cast_pos.mpr (lt_of_lt_of_le (NeZero.pos q) hle)
-  have hhalf : (t : ℝ≥0) / (N : ℝ≥0) ≤ 1 / 2 := by
-    rw [← NNReal.coe_le_coe, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_natCast,
-      NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat, div_le_div_iff₀ hNpos (by norm_num)]
-    exact_mod_cast (by linarith : t * 2 ≤ 1 * N)
-  exact ⟨merklePuzzles_agreement_ge_half hle hsq hdig,
-    merklePuzzles_eav_ror_le_nnreal hle eve t ht, hhalf⟩
-
-/-- Concrete `< 1` regime for `merklePuzzles`: for any `t < N` under the `1 / 2`-agreement
-thresholds `N ≤ q ^ 2` and `16 * q ^ 2 ≤ |Digest|`, honest agreement is at least `1 / 2` and
-every `t`-query eavesdropper has ROR advantage strictly below `1`. -/
-theorem merklePuzzles_error_lt_one {N q t : ℕ} [NeZero q] (hle : q ≤ N) (hsq : N ≤ q ^ 2)
-    {Digest : Type} [Fintype Digest] [DecidableEq Digest] [Nonempty Digest]
-    (hdig : 16 * q ^ 2 ≤ Fintype.card Digest) (htN : t < N)
-    (eve : List (MerkleMsg q Digest) → Digest →
-      ProbOracleComp (ROSpec (Fin N × Bool) Digest) Bool)
-    (ht : ∀ T k, (eve T k).IsQueryBounded t) :
-    1 / 2 ≤ (merklePuzzles N q hle Digest).agreementProb ∧
-      Game.advantage (merkleRealGame N q hle Digest eve)
-          (merkleIdealGame N q hle Digest eve) < 1 := by
-  have hNpos : (0 : ℝ) < N := Nat.cast_pos.mpr (lt_of_lt_of_le (NeZero.pos q) hle)
-  have hlt1 : (t : ℝ≥0) / (N : ℝ≥0) < 1 := by
-    rw [← NNReal.coe_lt_coe, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_natCast,
-      NNReal.coe_one, div_lt_one hNpos]
-    exact_mod_cast htN
-  exact ⟨merklePuzzles_agreement_ge_half hle hsq hdig,
-    lt_of_le_of_lt (merklePuzzles_eav_ror_le_nnreal hle eve t ht) hlt1⟩
-
-/-- Combined correctness-and-security `< 1` criterion for general `merklePuzzles` parameters:
-whenever the explicit error sum is below `1`, agreement failure plus ROR distinguishing error
-is strictly below `1`. -/
-theorem merklePuzzles_combined_error_lt_one {N q t : ℕ} [NeZero q] (hle : q ≤ N)
-    {Digest : Type} [Fintype Digest] [DecidableEq Digest] [Nonempty Digest]
-    (herr : (1 - (q : ℝ) / N) ^ q + 2 * (q : ℝ) ^ 2 / Fintype.card Digest + (t : ℝ) / N < 1)
-    (eve : List (MerkleMsg q Digest) → Digest →
-      ProbOracleComp (ROSpec (Fin N × Bool) Digest) Bool)
-    (ht : ∀ T k, (eve T k).IsQueryBounded t) :
-    (1 - (merklePuzzles N q hle Digest).agreementProb) +
-        (Game.advantage (merkleRealGame N q hle Digest eve)
-          (merkleIdealGame N q hle Digest eve) : ℝ) < 1 := by
-  have hag := merklePuzzles_agreement_ge hle (Digest := Digest)
-  have hadv : (Game.advantage (merkleRealGame N q hle Digest eve)
-      (merkleIdealGame N q hle Digest eve) : ℝ) ≤ (t : ℝ) / N := by
-    exact_mod_cast merklePuzzles_eav_ror_le_nnreal hle eve t ht
-  linarith
-
 /-- **Asymptotic recovery:** concrete `WithinMerkleQueries` security yields asymptotic
 `Game.Indistinguishable` security for any admissible family whose query schedules make
 `(T n : ℝ≥0) / (N n : ℝ≥0)` negligible. -/
@@ -193,9 +128,10 @@ theorem merklePuzzles_eav_indistinguishable_of_negligible (N q : ℕ → ℕ) [�
   (merklePuzzles_eav_ror_within N q hle Digest).indistinguishable
     PolynomiallyBounded hsched hneg
 
-/-- **Dyadic asymptotic specialization:** when `2 ^ n ≤ N n`, every polynomially query-bounded
-eavesdropper family has negligible distinguishing advantage between `merkleRealGame` and
-`merkleIdealGame`. -/
+/-- **Dyadic asymptotic specialization:** when `2 ^ n ≤ N n` (corresponding to `q n ≥ 2 ^ (n / 2)`
+in the `N n ≤ q n ^ 2` agreement regime, consistent with Barak–Mahmoody), every polynomially
+query-bounded eavesdropper family has negligible distinguishing advantage between `merkleRealGame`
+and `merkleIdealGame`. -/
 theorem merklePuzzles_eav_indistinguishable_dyadic (N q : ℕ → ℕ) [∀ n, NeZero (q n)]
     (hle : ∀ n, q n ≤ N n) (hdyad : ∀ n, 2 ^ n ≤ N n) (Digest : ℕ → Type)
     [∀ n, Fintype (Digest n)] [∀ n, DecidableEq (Digest n)] [∀ n, Nonempty (Digest n)]
@@ -372,35 +308,6 @@ private theorem real_inner_merkleKeyPrefixEve {N q t : ℕ} [NeZero q]
     rw [heq]
     exact prob_prefix_hit_const_eq (min_le_right t N) kRand
 
-private theorem toOuterMeasure_targetIdx_lt_tri {N q : ℕ} [NeZero q] (hle : q ≤ N)
-    {Digest : Type} [Fintype Digest] [DecidableEq Digest] [Nonempty Digest] (m : ℕ) :
-    let _ : Nonempty (Fin q ↪ Fin N) := ⟨Fin.castLEEmb hle⟩
-    let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
-    (PMF.uniformOfFintype ((Fin q ↪ Fin N) × (Fin q → Fin N) × (Fin N → Digest))).toOuterMeasure
-        {x | (targetIdx x.2.2 x.1 x.2.1).val < m} =
-      ((min m N : ℕ) : ℝ≥0∞) / (N : ℝ≥0∞) := by
-  let _ : Nonempty (Fin q ↪ Fin N) := ⟨Fin.castLEEmb hle⟩
-  let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
-  let μ3 := PMF.uniformOfFintype ((Fin q ↪ Fin N) × (Fin q → Fin N) × (Fin N → Digest))
-  let μ4 := PMF.uniformOfFintype
-    ((Fin q ↪ Fin N) × (Fin q → Fin N) × (Fin N → Digest) × (Fin N → Digest))
-  rw [← targetIdx_lt_prob_eq hle (Digest := Digest) m]
-  have hprod : μ4 = μ3.bind fun x =>
-      (PMF.uniformOfFintype (Fin N → Digest)).map fun hKey => (x.1, x.2.1, x.2.2, hKey) := by
-    simp only [μ4, μ3, ← Cslib.Probability.PMF.uniformOfFintype_prod, pmf_norm, PMF.map_bind,
-      PMF.map_comp, Function.comp_def]
-  change μ3.toOuterMeasure _ = μ4.toOuterMeasure _
-  rw [hprod, PMF.toOuterMeasure_bind_apply]
-  simp_rw [PMF.toOuterMeasure_map_apply]
-  rw [tsum_fintype, PMF.toOuterMeasure_apply_fintype]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  by_cases hx : (targetIdx x.2.2 x.1 x.2.1).val < m
-  · rw [Set.indicator_of_mem (by exact hx),
-      (PMF.toOuterMeasure_apply_eq_one_iff _ _).mpr fun _ _ => hx, mul_one]
-  · rw [Set.indicator_of_notMem (by exact hx),
-      (PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr (Set.disjoint_left.mpr fun _ _ h => hx h),
-      mul_zero]
-
 /-- Exact `true`-output probability of `merkleKeyPrefixEve` in the real Merkle-Puzzles ROR game. -/
 theorem merkleRealGame_merkleKeyPrefixEve_prob {N q t : ℕ} [NeZero q] (hle : q ≤ N)
     {Digest : Type} [Fintype Digest] [DecidableEq Digest] [Nonempty Digest] :
@@ -418,7 +325,8 @@ theorem merkleRealGame_merkleKeyPrefixEve_prob {N q t : ℕ} [NeZero q] (hle : q
   have hμ3 : ∑ x, μ3 x = 1 := by simpa only [tsum_fintype] using μ3.tsum_coe
   have hreal_sum :
       merkleRealGame N q hle Digest (merkleKeyPrefixEve N q t Digest) true =
-        pHit + qMiss * μ3.toOuterMeasure {x | (targetIdx x.2.2 x.1 x.2.1).val < m} := by
+        pHit + qMiss *
+          μ3.toOuterMeasure {p | let (a, b, hTag) := p; (targetIdx hTag a b).val < m} := by
     rw [merkleRealGame_eq_raw]
     simp only [eval_run_merkleKeyPrefixEve, splitOracleEquiv, Equiv.coe_fn_symm_mk, ↓reduceIte]
     have hsplit : ((PMF.uniformOfFintype (Fin q ↪ Fin N)).bind fun a =>
@@ -450,7 +358,7 @@ theorem merkleRealGame_merkleKeyPrefixEve_prob {N q t : ℕ} [NeZero q] (hle : q
     rw [PMF.toOuterMeasure_apply_fintype, Finset.mul_sum]
     refine Finset.sum_congr rfl fun x _ => ?_
     simp only [Set.indicator_apply, Set.mem_ofPred_eq]; split_ifs <;> ring
-  rw [hreal_sum, toOuterMeasure_targetIdx_lt_tri hle m, min_eq_left (min_le_right t N)]
+  rw [hreal_sum, targetIdx_lt_prob_eq hle (Digest := Digest) m, min_eq_left (min_le_right t N)]
   have hN0 : (N : ℝ≥0∞) ≠ 0 := by exact_mod_cast NeZero.ne N
   have hD1 : (Fintype.card Digest : ℝ≥0∞)⁻¹ ≤ 1 :=
     ENNReal.inv_le_one.mpr (by exact_mod_cast Fintype.card_pos)
@@ -585,7 +493,7 @@ theorem not_merklePuzzles_eav_ror_within_of_lt (N q : ℕ → ℕ) [∀ n, NeZer
         (WithinMerkleQueries N q Digest) ε :=
   Game.IndistinguishableWithin.not_of_lt n t
     (fun k => merkleKeyPrefixEve (N k) (q k) t (Digest k))
-    (fun T k => isQueryBounded_merkleKeyPrefixEve (N n) (q n) t (Digest n) T k)
+    (withinMerkleQueries_merkleKeyPrefixEve N q (fun _ => t) Digest n)
     (hlt.trans_eq (merklePuzzles_advantage_merkleKeyPrefixEve (hle n)).symm)
 
 /-- Concrete refutation of sub-constant ROR security at `q n ^ 2` queries: whenever
@@ -607,15 +515,6 @@ theorem not_merklePuzzles_eav_ror_quad_break (N q : ℕ → ℕ) [∀ n, NeZero 
     (lt_of_lt_of_le hlt (merklePuzzles_quad_break_advantage_ge (hle n) hsq hdig))
 
 /-! ### Concrete Barak–Mahmoody Two-Turn Query-Tradeoff Instantiations -/
-
-/-- Total query budget of `merklePuzzles N q hle Digest` equals `3 * q + 1`. -/
-@[simp]
-theorem merklePuzzles_totalBudget {N q : ℕ} [NeZero q] (hle : q ≤ N)
-    (Digest : Type) [DecidableEq Digest] [Nonempty Digest] :
-    (merklePuzzles N q hle Digest).totalBudget = 3 * q + 1 := by
-  have hsum := ROMKeyAgreement.partyBudget_add (merklePuzzles N q hle Digest)
-  rw [merklePuzzles_partyBudget_false, merklePuzzles_partyBudget_true] at hsum
-  omega
 
 /-- Concrete `O(q^2 / ε^2)` Barak–Mahmoody truncated heavy-query attack instantiated on
 `merklePuzzles`: at additive slack `ε > 0`, Eve's truncated `Nat.ceil (4 * (3 * q + 1)^2 / ε^2)`-
@@ -640,7 +539,7 @@ theorem merklePuzzles_heavyQuery_truncated_attack {N q : ℕ} [NeZero q] (hle : 
             ROMKeyAgreement.alicePosteriorKeyProb P E' T (P.bobKey vB.lastState (List.ofFn T))
     (∀ T, (ROMKeyAgreement.eveTruncatedOracleComp P (ROMKeyAgreement.heavyQueryPick P δ) T
         Q_max).IsQueryBounded Q_max) ∧
-      prTruncEve ≥ P.agreementProb - ε := by
+      P.agreementProb - ε ≤ prTruncEve := by
   have hbud : (merklePuzzles N q hle Digest).totalBudget = 3 * q + 1 :=
     merklePuzzles_totalBudget hle Digest
   simpa only [hbud] using ROMKeyAgreement.heavyQueryEve_twoTurn_truncated_attack
@@ -680,20 +579,6 @@ theorem merklePuzzles_heavyQuery_half_regime {N q : ℕ} [NeZero q] (hle : q ≤
   rw [hceil] at hb hpr
   exact ⟨hb, by linarith [merklePuzzles_agreement_ge_half hle hsq hdig]⟩
 
-/-- Expected-query bound for Barak–Mahmoody's stateful heavy-query learner `bmHeavyQueryEve`
-instantiated on `merklePuzzles`: expected query cache size is at most `2 * (3 * q + 1) / δ`. -/
-theorem merklePuzzles_bmHeavyQueryEve_expected_queries_le {N q : ℕ} [NeZero q] (hle : q ≤ N)
-    {Digest : Type} [Fintype Digest] [DecidableEq Digest] [Nonempty Digest]
-    (δ : ℝ) (hδ : 0 < δ) :
-    let P := merklePuzzles N q hle Digest
-    let μ := ROMKeyAgreement.fullPrefixLaw P P.rounds le_rfl
-    (∑ x, let (H, T, _, _) := x
-      (μ x).toReal * ((roCacheDom
-        (ROMKeyAgreement.bmHeavyQueryEve P δ H T).1).card : ℝ)) ≤
-      2 * ((3 * q + 1 : ℕ) : ℝ) / δ := by
-  simpa only [merklePuzzles_totalBudget hle Digest] using
-    ROMKeyAgreement.bmHeavyQueryEve_expected_queries_le (merklePuzzles N q hle Digest) δ hδ
-
 /-- **Asymptotic Barak–Mahmoody two-turn query impossibility:** any two-turn `ROMKeyAgreement`
 family with polynomially bounded `totalBudget` admits a polynomially query-bounded (`4 * B^2 * d^2`)
 truncated heavy-query adversary recovering the key with probability at least
@@ -729,7 +614,7 @@ theorem twoTurn_polyQuery_attack
                   ((P n).bobKey vB.lastState (List.ofFn T))
         (∀ T, (ROMKeyAgreement.eveTruncatedOracleComp (P n)
             (ROMKeyAgreement.heavyQueryPick (P n) δ) T (Q n)).IsQueryBounded (Q n)) ∧
-          prTruncEve ≥ (P n).agreementProb - (d n : ℝ)⁻¹ := by
+          (P n).agreementProb - (d n : ℝ)⁻¹ ≤ prTruncEve := by
   refine ⟨(((PolynomiallyBounded.const 4).mul (hpolyB.pow 2)).mul (hpolyd.pow 2)), fun n => ?_⟩
   have hε : (0 : ℝ) < (d n : ℝ)⁻¹ := inv_pos.mpr (Nat.cast_pos.mpr (hd_pos n))
   have hceil : Nat.ceil (4 * ((P n).totalBudget : ℝ) ^ 2 / ((d n : ℝ)⁻¹) ^ 2) =
