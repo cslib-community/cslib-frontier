@@ -21,8 +21,8 @@ The completed copy-chain port table determines the routing switches, and its
 source column selects exactly the routes needed by occupied input pins. These
 wires run from layer zero to layer `m - 1`, leaving the last layer for gates.
 The clause compiler also checks that the designated original wire is true on
-that last layer. The wire query, gate-row lookup, and evaluation at a raw word
-have native runtime certificates. Certifying clause emission remains under #8457.
+that last layer. The wire query, gate evaluation, and local polarity emission
+have native runtime certificates. Full encoded clause-list assembly remains under #8457.
 
 ## Main definitions
 

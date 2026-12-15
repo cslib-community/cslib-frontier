@@ -31,7 +31,8 @@ they extend to an assignment that stays constant on each wired route and equals 
 two successor colors. The vertex color is the output, and the zero-successor and one-successor
 colors are the inputs, in that order. `WrappedDeBruijnCopyChainPlacement` constructs these
 constraints from a copy-chain circuit and compiles them to local clauses with a designated
-true output. Native runtime certification and the gap reduction remain under #8457.
+true output. Local polarity emission has a native runtime certificate. Full encoded list
+assembly and the gap reduction remain under #8457.
 
 ## Main definitions
 
@@ -428,21 +429,22 @@ theorem eval_wrappedDeBruijnWireGateClauses_iff {k m : ℕ}
         rfl⟩⟩
     exact (exists_eq_not_iff_ne colors colors).mp (h v clause hmem rfl) rfl
   · intro h v clause hmem hanchor
-    simp only [wrappedDeBruijnWireGateClauses, wrappedDeBruijnClausePolarities, List.map_map,
-      Function.comp_def] at hmem
     obtain ⟨u, hu, hcl⟩ := List.mem_flatMap.mp hmem
-    obtain ⟨colors, hcolors, rfl⟩ := List.mem_map.mp hcl
+    obtain ⟨polarity, hpolarity, rfl⟩ := List.mem_map.mp hcl
     change u = v at hanchor
     subst u
-    apply (exists_eq_not_iff_ne _ colors).mpr
+    let forbidden : BitString 3 := fun i => !polarity i
+    have hcomplement : (fun i => !forbidden i) = polarity := funext fun i => Bool.not_not _
+    have hreject : wireGateAcceptsBool (wire v) (gate v) forbidden = false :=
+      (mem_wrappedDeBruijnClausePolarities_iff _ forbidden).mp (hcomplement.symm ▸ hpolarity)
+    change ∃ i, _ = polarity i
+    rw [← hcomplement, exists_eq_not_iff_ne]
     intro hsame
     have hpass : wireGateAcceptsBool (wire v) (gate v)
           ![color v, color (wrappedDeBruijnSuccessor 0 v), color (wrappedDeBruijnSuccessor 1 v)] =
         true := (wrappedDeBruijnLocalAccepts_iff wire gate v _).mpr (h v hu)
-    have hpass' : wireGateAcceptsBool (wire v) (gate v) colors = true :=
-      (congrArg (wireGateAcceptsBool (wire v) (gate v)) hsame).symm.trans hpass
-    have hreject := (List.mem_filter.mp hcolors).2
-    simp [hpass'] at hreject
+    rw [hsame, hreject] at hpass
+    exact Bool.false_ne_true hpass
 
 /-- Compile the listed wires and gates, then require the designated vertex to be true. -/
 def wrappedDeBruijnWireGateClausesWithOutput {k m : ℕ}
