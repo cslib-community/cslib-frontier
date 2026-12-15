@@ -7,8 +7,8 @@ Authors: Peter Rindal
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.CompLink
-import CslibFrontier.Crypto.Protocols.UC.PPT.Link
+import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalComposition
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Reply
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Classical
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalClassical
@@ -19,8 +19,9 @@ import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentLiftCert
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Wrappers
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.HybridWrap
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Finite
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Execution
 import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
-import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ImportedCalls
 import CslibFrontierTests.Crypto.UCPPT
 
 /-!
@@ -459,10 +460,13 @@ private abbrev attacker : Adversary boundaryBit networkBit :=
   fun _ => { Reg := fun _ => Empty
              machine := fun k _ => QMachine.ofMachine (routeWire k) (routeWire k) (Machine.id _) }
 
-private theorem attacker_eligible : (Profile.bounded w).Eligible attacker := by
+private theorem attacker_eligible_for {card : ℕ → RoutedNetQ 1 Bool Bool → ℕ}
+    (lend : ∀ k q, routeWire k q ≃ Fin (card k q)) :
+    (Profile.bounded (B := boundaryBit) (N := networkBit)
+      ⟨.const (.net routedBit), card, lend⟩).Eligible attacker := by
   obtain ⟨r, hr⟩ := (Set.finite_range (fun x => (routedBit.reply x).length)).bddAbove
   have hp := (Machine.isPPTFamily_id (n := 1) (.net routedBit)).toQ
-    order order (ComputableInPolyTime.const 0)
+    lend order (ComputableInPolyTime.const 0)
   refine ⟨hp, ⟨fun _ => r, PolyBounded.const r, ?_⟩, 1, ?_⟩
   · intro p q pos s x _
     exact hr (Set.mem_range_self x.1)
@@ -471,6 +475,9 @@ private theorem attacker_eligible : (Profile.bounded w).Eligible attacker := by
     exact (QMachine.isBounded_ofMachine (LI := routeWire k) (LE := routeWire k)
       (Machine.id _) 1).mpr
       (Machine.isBounded_id _)
+
+private theorem attacker_eligible : (Profile.bounded w).Eligible attacker :=
+  attacker_eligible_for order
 
 private noncomputable abbrev reader : Tester boundaryBit :=
   fun _ => { Reg := fun _ => Empty
@@ -550,6 +557,107 @@ example (C : Corruptions 2) :
     (Profile.tests_execCut_iff _ _ _ _ _).mpr ⟨hZ.1, cap⟩,
     (Profile.tests_withAdversaryCap_iff _ _ _ _).mpr ⟨hZ, cap.1⟩,
     Computational.isQPT_run_of_reachable (.const _) hF hA.1 hZ.1 cap⟩
+
+/-! ### A closed execution with a device measurement
+
+The tester asks the forwarding adversary to call the network or the routed party,
+depending on the first input bit. The network measures the protocol's private qubit.
+The routed party returns a bit only if it is corrupted. We check that the input changes
+the program, then certify the law after reassociation.
+-/
+
+open DepWordInterface
+
+private abbrev bitResponder (_ : Corruptions 1) :
+    QMachine (Fin 1) (fun _ : Empty => Empty) OracleSpec.empty
+      (Sum.elim (fun _ => Empty) (fun _ => Empty)) (protocolSpec 1 Bool Bool Bool Bool) where
+  State := Unit
+  init := pure ()
+  handle
+    | .inl (_, b) => fun s => pure (some b, s)
+    | .inr b => fun s => (fun x : Fin 1 → Bool => (x 0 ^^ b, s)) <$>
+        ProbOracleComp.query
+          (spec := QPorts (Fin 1 ⊕ Empty) (fun _ : Empty => Empty) OracleSpec.empty)
+          (.inl ⟨1, Function.Embedding.inl, .measure⟩)
+
+private abbrev bitProtocol :
+    QProtocol 1 Bool Bool Bool Bool (fun _ => Fin 1) (fun _ _ => Empty) wire :=
+  fun _ => bitResponder
+
+private theorem bitProtocol_isQPT :
+    bitProtocol.IsQPT partyBit bitPort noLend noLend := by
+  let _ : ∀ i, Finite (OracleSpec.empty i) := fun i => i.elim
+  let _ : ∀ C, Finite (bitResponder C).State := fun _ => inferInstanceAs (Finite Unit)
+  refine ⟨fixedFiniteQPTCertificate bitResponder WordInterface.empty
+    (WordInterface.protocol partyBit bitPort) (cardI := fun _ => 0)
+    (fun i => i.elim) (lendSum noLend noLend 0) Fin.valEmbedding ?_ ?_ ?_⟩
+  · intro C
+    exact OracleComp.QueriesSatisfy.pure _
+  all_goals
+    rintro C (⟨_, b⟩ | b) s
+    · exact OracleComp.QueriesSatisfy.pure _
+    · exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
+        ⟨trivial, fun _ => OracleComp.QueriesSatisfy.pure _⟩
+
+private abbrev routeRequest (b : Bool) : RoutedNetQ 1 Bool Bool :=
+  if b then .inl (0, b) else .inr b
+
+private abbrev readAnswer : RoutedNetR Bool Bool → Bool :=
+  Sum.elim (fun r => r.getD false) id
+
+example (k : ℕ) :
+    (((bitProtocol k ∅).routeCorrupt ∅).handle (.inr (routeRequest true))).run () =
+      pure (.inl none, ()) := by
+  rfl
+
+example (k : ℕ) :
+    (((bitProtocol k {0}).routeCorrupt {0}).handle (.inr (routeRequest true))).run () =
+      pure (.inl (some true), ()) := by
+  rfl
+
+private noncomputable abbrev askNetwork :
+    QEnvironment 1 Bool Bool (RoutedNetQ 1 Bool Bool) (RoutedNetR Bool Bool)
+      (fun _ _ => Empty) routeWire where
+  Reg _ := Empty
+  init _ _ := basis fun _ => false
+  prog k z := readAnswer <$>
+    ProbOracleComp.query (spec := QPorts Empty (Sum.elim (fun _ => Empty) (routeWire k))
+      (execSpec 1 Bool Bool (RoutedNetQ 1 Bool Bool) (RoutedNetR Bool Bool)))
+      (.inr ⟨.inr (routeRequest (z.headD false)), Function.Embedding.ofIsEmpty⟩)
+
+example (k : ℕ) : askNetwork k [true] ≠ askNetwork k [false] := by
+  intro h
+  cases h
+
+example (C : Corruptions 1) :
+    let Z := qAbsorbAdversary C (attacker 0) askNetwork
+    Quantum.IsQPT encBool (fun k z =>
+      ((bitProtocol k C).routeCorrupt C).run (Z k z) (Z.init k z)) := by
+  simp only [← qExec_eq_run_qAbsorbAdversary]
+  have hZ : askNetwork.IsQPT (WordInterface.exec partyBit routedBit)
+      (lendSum noLend order) := by
+    refine ⟨fun _ => Function.Embedding.ofIsEmpty, ?_, ?_, fun _ _ => rfl⟩
+    · have hq := IsOraclePPTOn.query_take (.inr (.inr ()) : DeviceOperation ⊕ (Unit ⊕ Unit))
+        ((ComputableInPolyTime.of_finite (encIn := encBool) (encOut := encBits)
+          (fun b => encProd encBits (encList encUnary) (routedBit.query (routeRequest b), []))).comp
+            (g := fun e : EnvParam => e.aux.headD false) (by polytime))
+        (limit := EnvParam.replyBound) (by polytime)
+      exact hq.map ((ComputableInPolyTime.of_finite (encIn := routedBit.reply) (encOut := encBool)
+        readAnswer).comp routedBit.replyDecoder.computableInPolyTime)
+    · intro k z
+      exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
+        ⟨trivial, fun _ => OracleComp.QueriesSatisfy.pure _⟩
+  have hA := attacker_eligible_for (lendSum noLend noLend)
+  refine isQPT_exec (A := attacker 0) (adv := routedBit) (lendA := order)
+    (WordPort.computable_partyIndex bitPort) bitProtocol_isQPT ?_
+    hA.1 hA.2.1 hZ C
+  refine ⟨fun _ => 2, PolyBounded.const 2, ?_⟩
+  rintro p (q | q) pos s ⟨r, s'⟩ _
+  · change Option Bool at r
+    cases r
+    · exact Nat.zero_le _
+    · exact Nat.le_refl _
+  · exact Nat.le_succ 1
 
 end Computational
 
@@ -767,8 +875,8 @@ private abbrev activationRelay (w : ℕ → ℕ) (κ : ℕ) (_ : Finset (Fin 1))
 private abbrev relays := fun κ C =>
   (activationRelay id κ C).comp (activationRelay (fun _ => 0) κ C)
 
-private theorem relay_reply_bound :
-    QMachine.IsReplyBounded (activationRelay (fun _ => 0)) (.net msgPort) (.net msgPort)
+private theorem relay_reply_bound (w : ℕ → ℕ) :
+    QMachine.IsReplyBounded (activationRelay w) (.net msgPort) (.net msgPort)
       (cardI := fun _ _ => 0) (fun _ _ => Equiv.refl _) := by
   obtain ⟨bound, hpoly, fits⟩ := Machine.isReplyBounded_id (n := 1) (.net msgPort)
   refine ⟨bound, hpoly, fun p q pos s x hx => ?_⟩
@@ -779,13 +887,10 @@ private theorem relay_reply_bound :
   rw [qLowerWith_simulate_liftC] at hx
   exact ProbOracleComp.support_simulate_subset _ _ hx
 
-example :
-    ∃ (own : ∀ _ : ℕ, WirePos (Empty ⊕ Empty)) (codec : DepQStateCodec relays),
-      IsOraclePPTOn (encHandlerCall (encPPTParam 1) (encFinite Unit) encBits)
-        (encProd encBits encBits)
-        (fun x => qWordHandleDep relays (.const (.net msgPort)) (.const (.net msgPort))
-          (cardI := fun _ _ => 0) (fun _ _ => Equiv.refl _)
-          (cardE := fun κ _ => κ) (fun _ _ => Equiv.refl _) own codec x.1 x.2.1 x.2.2) := by
+-- The relays leave their state unchanged, so a threshold of zero suffices.
+example : QMachine.IsQPTFamily relays (.net msgPort) (.net msgPort)
+    (cardI := fun _ _ => 0) (fun _ _ => Equiv.refl _)
+    (cardE := fun κ _ => κ) (fun _ _ => Equiv.refl _) := by
   have h := Machine.isPPTFamily_id (n := 1) (.net msgPort)
   obtain ⟨a⟩ := h.toQ (LI := fun _ _ => Fin 0) (fun _ _ => Equiv.refl _)
     (LE := fun κ _ => Fin κ)
@@ -794,6 +899,49 @@ example :
       polytime)
   obtain ⟨b⟩ := h.toQ (LI := fun _ _ => Fin 0) (fun _ _ => Equiv.refl _)
     (LE := fun _ _ => Fin 0) (fun _ _ => Equiv.refl _) (ComputableInPolyTime.const 0)
-  exact ⟨_, _, a.handle_comp b relay_reply_bound⟩
+  refine ⟨a.compOfBoundedState b (relay_reply_bound _) (fun _ => 0) (PolyBounded.const 0) ?_⟩
+  intro p _ _ s y _
+  exact le_max_right 0 ((b.codec p.secParam p.corrupted).enc s).length
+
+-- Supported replies stay bounded even though the middle port carries arbitrary words.
+example : QMachine.IsReplyBounded relays (.net msgPort) (.net msgPort)
+    (cardI := fun _ _ => 0) (fun _ _ => Equiv.refl _) :=
+  (relay_reply_bound id).comp (relay_reply_bound (fun _ => 0))
+
+/-! ### Attaching a one-call controller
+
+Use the one-party forwarding adversary as a controller on the same routed network.
+The controller has an imported-call budget of one and fails budget zero.
+The pair itself still has bounded growth and its two state words use the product codec.
+-/
+
+namespace Computational
+
+private abbrev controller : Controller boundaryBit networkBit networkBit (fun _ _ => Empty) :=
+  fun k => (attacker k).machine
+
+example : ¬ ImportedBound (controller 0 0 ∅) 0 := by
+  intro h
+  exact Nat.not_succ_le_zero 0 (OracleComp.IsCostBounded.liftBind_iff.mp (h (.inr true) ())).1
+
+example :
+    (Profile.importBounded w).Eligible
+      (Adversary.attach (B := boundaryBit) (N := networkBit) (N' := networkBit)
+        attacker controller) ∧
+    ∃ (m : DepQPTCertificate (fun k C => controller k k C) w.words w.words w.lend w.lend)
+      (pair : DepQPTCertificate (fun k C => (controller k k C).comp (controller k k C))
+        w.words w.words w.lend w.lend),
+      pair.BoundedGrowth ∧ pair.codec = DepQStateCodec.comp m.codec m.codec := by
+  obtain ⟨q, hq⟩ := (Set.finite_range (fun x => (routedBit.query x).length)).bddAbove
+  obtain ⟨m⟩ := attacker_eligible.1
+  have hg := AsymComp.bounded_request_growth m (Polynomial.C q)
+    (fun _ x => by rw [Polynomial.eval_C]; exact hq (Set.mem_range_self x))
+  obtain ⟨p, hp⟩ := attacker_eligible.importBounded.2.2
+  have hr := attacker_eligible.2.1
+  exact ⟨Profile.Eligible.attach (A := attacker) (w := w) (w' := w)
+    attacker_eligible.importBounded controller hr ⟨m, hg⟩ p hp, m, _,
+    hg.compOfImportedBound hr hg p hp, m.compOfImportedBound_codec m hr hg p hp⟩
+
+end Computational
 
 end Cslib.Crypto.Protocols.UC.Quantum
