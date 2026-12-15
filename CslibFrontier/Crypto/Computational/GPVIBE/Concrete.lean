@@ -885,15 +885,6 @@ theorem gpvIBE_advantage_le_of_lweControlWithin {n m w η q₁ q₂ : ℕ → �
   exact gpvIBE_advantage_le_of_lweAdvantage_closeTo (T κ) (D κ) (D_prog κ) _ (hq κ)
     (hkey κ) (hpre κ) (hsyn κ) (hD_close κ) hlwe
 
-private theorem polynomiallyBounded_of_computableInPolyTime_unary {f : ℕ → ℕ}
-    (hf : ComputableInPolyTime f encUnary encUnary) : PolynomiallyBounded f := by
-  obtain ⟨c, d, hle⟩ := hf.polyBounded_length.exists_le
-  refine (polynomiallyBounded_iff_le).mpr ⟨c, d, fun κ => ?_⟩
-  have h1 := hle κ
-  have hlen1 : (encUnary κ).length = κ := by enc_len
-  have hlen2 : (encUnary (f κ)).length = f κ := by enc_len
-  simpa only [hlen1, hlen2] using h1
-
 private theorem gpvChoose_stateLen_le {n m w c₁ d₁ : ℕ}
     {choose : ℕ → List Bool → FunctionOracleComp Bool (GPVIBEChallenge (List Bool))}
     {t₁ : ℕ → ℕ → ℕ}
@@ -1033,13 +1024,12 @@ theorem gpvIBE_negligible_of_decisionLWE {n m w η : ℕ → ℕ} {Trapdoor : Ty
   obtain ⟨c₁, d₁, hc₁⟩ := ht₁_poly.exists_le
   let q₁ : ℕ → ℕ := fun κ => c₁ * (κ + m κ * n κ * w κ + 1) ^ d₁
   have hq₁_comp : ComputableInPolyTime q₁ encUnary encUnary := by unfold q₁; fun_prop
-  have hq₁_poly : PolynomiallyBounded q₁ :=
-    polynomiallyBounded_of_computableInPolyTime_unary hq₁_comp
+  have hq₁_poly : PolynomiallyBounded q₁ := hq₁_comp.polynomiallyBounded
   obtain ⟨c₂, d₂, hc₂⟩ := hadv.2.query_bounds
   let q₂ : ℕ → ℕ := fun κ => c₂ * (2 * κ + 2 * q₁ κ + (m κ + 1) * w κ + 4) ^ d₂
-  have hn_pb := polynomiallyBounded_of_computableInPolyTime_unary hn
-  have hm_pb := polynomiallyBounded_of_computableInPolyTime_unary hm
-  have hw_pb := polynomiallyBounded_of_computableInPolyTime_unary hw
+  have hn_pb := hn.polynomiallyBounded
+  have hm_pb := hm.polynomiallyBounded
+  have hw_pb := hw.polynomiallyBounded
   have hq₂_poly : PolynomiallyBounded q₂ := by unfold q₂; fun_prop
   have hchoose_qb (κ : ℕ) (A : _root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))) :
       (adv.choose κ (Cslib.Matrix.toBinary A)).IsQueryBounded (q₁ κ) :=

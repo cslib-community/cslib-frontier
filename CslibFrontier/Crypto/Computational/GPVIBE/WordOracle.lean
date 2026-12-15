@@ -25,6 +25,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
@@ -476,21 +477,6 @@ private theorem length_encGPVWordSimState (s : GPVWordSimState) :
         2 := by
   enc_len [encGPVWordSimState_apply]
 
-private theorem mem_of_lookup_eq_some {K V : Type} [BEq K] [LawfulBEq K] {l : List (K × V)}
-    {k : K} {v : V} (h : l.lookup k = some v) : (k, v) ∈ l := by
-  induction l with
-  | nil => simp at h
-  | cons hd tl ih =>
-    rcases hd with ⟨k', v'⟩
-    simp only [List.lookup_cons] at h
-    by_cases hbeq : k == k'
-    · simp only [hbeq, Option.some.injEq] at h
-      obtain rfl : k = k' := beq_iff_eq.mp hbeq
-      rw [h]
-      exact List.mem_cons_self
-    · simp only [hbeq] at h
-      exact List.mem_cons_of_mem _ (ih h)
-
 private theorem length_encList_encIntBin_range_getD_le (m : ℕ) (zs : List ℤ) :
     (encList encIntBin ((List.range m).map fun i => zs.getD i 0)).length ≤
       m * (2 * (encList encIntBin zs).length + 3) := by
@@ -592,7 +578,7 @@ private theorem gpvWordSimOracle_lookup_hit {n m w preBound : ℕ}
       res.1.length ≤ gpvWordOracleBound n w preBound req.2 ∧
       (encGPVWordSimState res.2).length ≤
         (encGPVWordSimState state).length + gpvWordOracleBound n w preBound req.2 := by
-  have ⟨hu, ho⟩ := hinv (req.2, (uWord, opt)) (mem_of_lookup_eq_some hlk)
+  have ⟨hu, ho⟩ := hinv (req.2, (uWord, opt)) (List.mem_of_lookup_eq_some hlk)
   dsimp only at hu ho
   cases opt <;> simp only [Option.elim_some, Option.elim_none, ProbComp.eval_pure,
       PMF.support_pure, Set.mem_singleton_iff] at hres <;> subst hres
