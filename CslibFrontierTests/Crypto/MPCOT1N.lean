@@ -7,15 +7,20 @@ Authors: Abdulrahman Diaa, Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Crypto.Protocols.MPC.GMW.FixedDDH
 import CslibFrontier.Crypto.Protocols.MPC.OT1N
+import CslibFrontier.Crypto.Protocols.MPC.OT1N.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.OTCombiner
 import CslibFrontier.Crypto.Protocols.MPC.OTMultiplication
 import CslibFrontier.Crypto.Protocols.MPC.OTPrecomputation
 import CslibFrontier.Crypto.Protocols.MPC.SharedMul
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.Algebra.Ring.BooleanRing
 import Mathlib.Data.ZMod.Basic
+import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for OT-based MPC building blocks
@@ -27,6 +32,8 @@ Concrete evaluations and negative boundary witnesses for:
 4. OT-based multiplication (`otBitWidth`, truncated-width failure, Gilboa identity over primes and
    composite `ZMod 8`).
 5. Fixed-group DDH-GMW concrete `receiverOracleRounds` counts (`9`, `27`, and empty coalition).
+6. Concrete perturbation, Rabin-OT, plain-model DDH-OT compilation, and sharpness/necessity
+   separations for `bcrOT1NProtocol`.
 -/
 
 set_option linter.privateModule false
@@ -194,5 +201,283 @@ example :
     (receiverOracleRounds ∅ (gmwGroupOTSchedule (ZMod 5) 2 1 1 twoPartyAndCircuit)) = ∅ ∧
     (receiverOracleRounds {1} (gmwGroupOTSchedule (ZMod 5) 2 (1 + 1) 1
       (twoPartyMaskCircuit.comp (xorPreludeCircuit 2 1 1)))).card = 27 := by decide
+
+/-! ### 6. Concrete perturbation, Rabin-OT, DDH-OT compilation, and separations -/
+
+open scoped NNReal ENNReal
+
+example :
+    let W : ℕ → MultiOracleWorld (otSpec Bool) := fun _ => otBiasedWorld (1 / 16)
+    let x : ℕ → (i : Fin 2) → (ot1NSpec 4 Bool).Query () i := fun _ => bcrZeroGenInput 2
+    let D : ℕ → ((i : ({1} : Finset (Fin 2))) → PartyView ((ot1NSpec 4 Bool).Query ())
+        (BCRCoins 2 Bool) (seqBatchOTSchedule 3 Bool) i) ×
+        ((i : Fin 2) → (ot1NSpec 4 Bool).Answer () i) → ProbComp Bool :=
+      fun _ => bcrBiasedWorldDist 2 {1}
+    Game.advantage
+        (bcrOT1NIdealGame (fun _ => 2) (fun _ => Bool) {1} x D 0)
+        (bcrOT1NRealGame (fun _ => 2) (fun _ => Bool) W {1} x D 0) ≤
+      3 * Real.toNNReal ((1 / 16 : ℚ) : ℝ) ∧
+      ((3 * Real.toNNReal ((1 / 16 : ℚ) : ℝ) : ℝ≥0) : ℝ) < 1 := by
+  intro W x D
+  refine ⟨?_, ?_⟩
+  · have h := bcrOT1N_worldPerturbation_indistinguishableWithin (fun _ => 2) (fun _ => Bool) W
+      (fun _ => Real.toNNReal ((1 / 16 : ℚ) : ℝ))
+      (fun _ => closeTo_otWorld_otBiasedWorld (by norm_num) (by norm_num))
+      {1} x (fun _ (_ : Unit) _ => True)
+    exact h 0 () D trivial
+  · rw [NNReal.coe_mul, Real.coe_toNNReal _ (by norm_num)]
+    norm_num
+
+example :
+    (Schedule.compose (fun _ => crepeauOTSchedule 18)
+        (seqBatchOTSchedule (2 + 1) Bool)).oracleRounds = 162 ∧
+      let x : ℕ → (i : Fin 2) → (ot1NSpec 4 Bool).Query () i := fun _ => bcrZeroGenInput 2
+      let D : (n : ℕ) → ((i : ({1} : Finset (Fin 2))) → PartyView ((ot1NSpec 4 Bool).Query ())
+          (Schedule.ComposedCoins (fun _ => CrepeauCoins 18) (BCRCoins 2 Bool)
+            (seqBatchOTSchedule 3 Bool))
+          (Schedule.compose (fun _ => crepeauOTSchedule 18)
+            (seqBatchOTSchedule 3 Bool)) i) ×
+          ((i : Fin 2) → (ot1NSpec 4 Bool).Answer () i) → ProbComp Bool :=
+        fun _ r => pure (r.2 1)
+      Game.advantage
+          (bcrOT1NComposeIdealGame (fun _ => 2) (fun _ => Bool)
+            (fun _ => crepeauOTSim 18) {1} x D 0)
+          (bcrOT1NComposeRealGame (fun _ => 2) (fun _ => Bool) (fun _ => rabinOTWorld)
+            (fun _ => crepeauOTProtocol 18) {1} x D 0) ≤
+        3 * Real.toNNReal (2 * Real.exp (-(18 : ℝ) / 6)) ∧
+      ((3 * Real.toNNReal (2 * Real.exp (-(18 : ℝ) / 6)) : ℝ≥0) : ℝ) < 1 := by
+  refine ⟨?_, ?_, ?_⟩
+  · simp [oracleRounds_bcrOT1NRabinOTSchedule]
+  · exact bcrOT1NRabinOT_indistinguishableWithin (fun _ => 2) (fun _ => 18) {1}
+      (fun _ => bcrZeroGenInput 2) (fun _ (_ : Unit) _ => True) 0 ()
+      (fun _ r => pure (r.2 1)) trivial
+  · have hexp1 : (2 : ℝ) < Real.exp 1 := by
+      have h := Real.add_one_lt_exp (by norm_num : (1 : ℝ) ≠ 0)
+      linarith
+    have hexp3 : (8 : ℝ) < Real.exp 3 := by
+      have hpow : (2 : ℝ) ^ 3 < (Real.exp 1) ^ 3 := by gcongr
+      have h3 : Real.exp (3 : ℝ) = (Real.exp 1) ^ 3 := by
+        rw [← Real.exp_natCast_mul]
+        norm_num
+      linarith
+    have hpos : 0 < Real.exp 3 := Real.exp_pos 3
+    rw [NNReal.coe_mul, NNReal.coe_ofNat, Real.coe_toNNReal _ (by positivity)]
+    have hneg : -(18 : ℝ) / 6 = -3 := by norm_num
+    rw [hneg, Real.exp_neg]
+    have hlt : 6 * (Real.exp 3)⁻¹ < 6 * (8 : ℝ)⁻¹ := by
+      gcongr
+    linarith
+
+example :
+    Negligible fun r =>
+      semiHonestAdvantage (bcrOT1NRabinOTProtocol 2 r) rabinOTWorld (ot1NFunctionality 4 Bool)
+        {1} (bcrOT1NRabinOTSim 2 r {1}) (bcrZeroGenInput 2) (fun r => pure (r.2 1)) :=
+  negligible_bcrOT1NRabinOT_advantage 2 {1} (bcrZeroGenInput 2) (fun _ r => pure (r.2 1))
+
+example :
+    Game.IndistinguishableWithin
+      (bcrOT1NComposeIdealGame (fun _ => 2) (fun _ => Bool)
+        (fun _ => bitOTOfGroupOTSim (1 : ZMod 5)) {1} (fun _ => bcrZeroGenInput 2))
+      (bcrOT1NComposeRealGame (fun _ => 2) (fun _ => Bool) (fun _ => otWorld (ZMod 5))
+        (fun _ => bitOTOfGroupOT (1 : ZMod 5)) {1} (fun _ => bcrZeroGenInput 2))
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) := by
+  have h := bcrOT1NCompose_indistinguishableWithin_of_statistical (fun _ => 2) (fun _ => Bool)
+    (fun _ => otWorld (ZMod 5)) (fun _ => bitOTOfGroupOT (1 : ZMod 5))
+    (fun _ => bitOTOfGroupOTSim (1 : ZMod 5)) {1} (fun _ => bcrZeroGenInput 2) (fun _ => 0)
+    (fun _ J q d =>
+      (perfectSemiHonestPrivate_bitOTOfGroupOT
+        (by decide : (1 : ZMod 5) ≠ 0)).semiHonestAdvantage_eq_zero J q d |>.le)
+    (fun _ (_ : Unit) _ => True)
+  simpa using h
+
+example :
+    let εDDH : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0 := fun n _ => 2 / 2 ^ n
+    let B : Probability.ControlTime.ControlProfile := ⟨1, 1, fun n => n⟩
+    ((bcrOT1NDDHConcreteBound {1} 2 εDDH 8 B : ℝ≥0) : ℝ) < 1 / 4 ∧
+      ((bcrOT1NDDHConcreteBound {0} 2 εDDH 4 B : ℝ≥0) : ℝ) < 1 / 2 ∧
+      bcrOT1NDDHConcreteBound ∅ 2 εDDH 0 B = 0 ∧
+      bcrOT1NDDHConcreteBound Finset.univ 2 εDDH 0 B = 0 := by
+  intro εDDH B
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · norm_num [bcrOT1NDDHConcreteBound]
+  · norm_num [bcrOT1NDDHConcreteBound]
+  · have hne1 : (∅ : Finset (Fin 2)) ≠ {1} := by decide
+    have hne0 : (∅ : Finset (Fin 2)) ≠ {0} := by decide
+    simp [bcrOT1NDDHConcreteBound, hne1, hne0]
+  · have hne1 : (Finset.univ : Finset (Fin 2)) ≠ {1} := by decide
+    have hne0 : (Finset.univ : Finset (Fin 2)) ≠ {0} := by decide
+    simp [bcrOT1NDDHConcreteBound, hne1, hne0]
+
+example :
+    let setup : ℕ → PMF PrimeFieldGroups.PrimeDesc := fun _ => PMF.pure ⟨5, by decide⟩
+    let x : ℕ → PrimeFieldGroups.PrimeDesc → (i : Fin 2) → (ot1NSpec 4 Bool).Query () i :=
+      fun _ _ => bcrZeroGenInput 2
+    Game.IndistinguishableWithin
+        (gmwSetupIdealGame setup {0}
+          (fun nSec d => bcrOT1NDDHProbSim PrimeFieldGroups.primeFields nSec d 2 {0})
+          (fun _ => ot1NFunctionality 4 Bool) x)
+        (gmwSetupRealGame setup
+          (fun nSec d => bcrOT1NDDHProbProtocol PrimeFieldGroups.primeFields nSec d 2)
+          (fun _ => noOracleWorld) {0} x)
+        (fun _ (_ : Unit) _ => True) (fun nSec _ => (3 : ℝ≥0) * (2 / 2 ^ nSec)) ∧
+      ((3 * (2 / 2 ^ 4 : ℝ≥0) : ℝ≥0) : ℝ) < 1 / 2 ∧
+      Negligible (fun nSec =>
+        setupSemiHonestAdvantage (setup nSec)
+          (fun d => bcrOT1NDDHProbProtocol PrimeFieldGroups.primeFields nSec d 2)
+          (fun _ => noOracleWorld) (fun _ => ot1NFunctionality 4 Bool) {0}
+          (fun d => bcrOT1NDDHProbSim PrimeFieldGroups.primeFields nSec d 2 {0})
+          (x nSec) (fun _ r => pure (r.2 1))) ∧
+      Game.IndistinguishableWithin
+        (gmwSetupIdealGame setup ∅
+          (fun nSec d => bcrOT1NDDHProbSim PrimeFieldGroups.primeFields nSec d 2 ∅)
+          (fun _ => ot1NFunctionality 4 Bool) x)
+        (gmwSetupRealGame setup
+          (fun nSec d => bcrOT1NDDHProbProtocol PrimeFieldGroups.primeFields nSec d 2)
+          (fun _ => noOracleWorld) ∅ x)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
+      Game.IndistinguishableWithin
+        (gmwSetupIdealGame setup Finset.univ
+          (fun nSec d => bcrOT1NDDHProbSim PrimeFieldGroups.primeFields nSec d 2 Finset.univ)
+          (fun _ => ot1NFunctionality 4 Bool) x)
+        (gmwSetupRealGame setup
+          (fun nSec d => bcrOT1NDDHProbProtocol PrimeFieldGroups.primeFields nSec d 2)
+          (fun _ => noOracleWorld) Finset.univ x)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · simpa using bcrOT1NDDHProb_sender_indistinguishableWithin PrimeFieldGroups.primeFields
+      (fun _ => PMF.pure ⟨5, by decide⟩) 2 (fun _ _ => bcrZeroGenInput 2)
+      (fun _ (_ : Unit) _ => True)
+  · norm_num
+  · exact negligible_bcrOT1NDDHProb_sender PrimeFieldGroups.primeFields
+      (fun _ => PMF.pure ⟨5, by decide⟩) 2 (fun _ _ => bcrZeroGenInput 2)
+      (fun _ _ r => pure (r.2 1))
+  · exact bcrOT1NDDHProb_trivialCoalition_indistinguishableWithin PrimeFieldGroups.primeFields
+      (fun _ => PMF.pure ⟨5, by decide⟩) 2 (Or.inl rfl) (fun _ _ => bcrZeroGenInput 2)
+      (fun _ (_ : Unit) _ => True)
+  · exact bcrOT1NDDHProb_trivialCoalition_indistinguishableWithin PrimeFieldGroups.primeFields
+      (fun _ => PMF.pure ⟨5, by decide⟩) 2 (Or.inr rfl) (fun _ _ => bcrZeroGenInput 2)
+      (fun _ (_ : Unit) _ => True)
+
+example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
+    {εDDH : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hDDH : Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
+      F.WithinDDHControl εDDH)
+    (hneg : ∀ b : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded b.profile → Negligible fun n => εDDH n b) :
+    (∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+      Game.IndistinguishableWithin
+        (gmwSetupIdealGame setup {1} (fun nSec d => bcrOT1NDDHProbSim F nSec d 2 {1})
+          (fun _ => ot1NFunctionality 4 Bool) (fun _ _ => bcrZeroGenInput 2))
+        (gmwSetupRealGame setup (fun nSec d => bcrOT1NDDHProbProtocol F nSec d 2)
+          (fun _ => noOracleWorld) {1} (fun _ _ => bcrZeroGenInput 2))
+        (WithinOT1NDDHControl F 2 {1})
+        (fun nSec B => bcrOT1NDDHConcreteBound {1} 2 εDDH nSec
+          (Probability.ControlTime.samplePrepareControlProfile kGlue sGlue c dGlue B))) ∧
+    Negligible (fun nSec =>
+      setupSemiHonestAdvantage (setup nSec) (fun d => bcrOT1NDDHProbProtocol F nSec d 2)
+        (fun _ => noOracleWorld) (fun _ => ot1NFunctionality 4 Bool) {1}
+        (fun d => bcrOT1NDDHProbSim F nSec d 2 {1}) (fun _ => bcrZeroGenInput 2)
+        (fun _ r => pure (r.2 1))) ∧
+    (F.DDH setup → Negligible fun nSec =>
+      setupSemiHonestAdvantage (setup nSec) (fun d => bcrOT1NDDHProbProtocol F nSec d 2)
+        (fun _ => noOracleWorld) (fun _ => ot1NFunctionality 4 Bool) {1}
+        (fun d => bcrOT1NDDHProbSim F nSec d 2 {1}) (fun _ => bcrZeroGenInput 2)
+        (fun _ r => pure (r.2 1))) := by
+  have hx : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun _ : ℕ × F.Desc => bcrZeroGenInput 2)
+      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary F.encDesc)
+      (Turing.MultiTapeTM.encDPi (bcrOT1NInEnc 2)) :=
+    Turing.MultiTapeTM.ComputableInPolyTime.const _
+  have hout := (encDDHOTComposedGuessInput_outputs_polyTime (F := F) (fun _ => bcrOT1NInEnc 2)
+    (fun _ => encUnitComposedCoins (sc₀ := seqBatchOTSchedule 3 Bool) (bcrOT1NCoinsEnc 2))
+    (fun _ => bcrOT1NOutEnc 2)
+    (fun d => Schedule.OuterMessageEncodings.compose
+      (sc₂ := fun _ => seqBatchOTSchedule 1 (F.Carrier d)) (fun _ => ())
+      (seqBatchOTSchedule 3 Bool) (bcrOT1NOuterMsgEnc 2))
+    {1} .id').of_enc_eq (encD := Turing.MultiTapeTM.encDPi (bcrOT1NOutEnc 2))
+    (g := fun y => y.outputs) fun _ => rfl
+  have _ : Turing.MultiTapeTM.ComputableInPolyTime (fun y => y.outputs 1)
+      (encDDHOTComposedGuessInput (F := F) (fun _ => bcrOT1NInEnc 2)
+        (fun _ => encUnitComposedCoins (sc₀ := seqBatchOTSchedule 3 Bool) (bcrOT1NCoinsEnc 2))
+        (fun _ => bcrOT1NOutEnc 2)
+        (fun d => Schedule.OuterMessageEncodings.compose
+          (sc₂ := fun _ => seqBatchOTSchedule 1 (F.Carrier d)) (fun _ => ())
+          (seqBatchOTSchedule 3 Bool) (bcrOT1NOuterMsgEnc 2))
+        {1})
+      Turing.MultiTapeTM.encBool :=
+    (Turing.MultiTapeTM.ComputableInPolyTime.dpi_apply (bcrOT1NOutEnc 2) 1).comp hout
+  have hD : IsPPTOn
+      (encDDHOTComposedGuessInput (F := F) (fun _ => bcrOT1NInEnc 2)
+        (fun _ => encUnitComposedCoins (sc₀ := seqBatchOTSchedule 3 Bool) (bcrOT1NCoinsEnc 2))
+        (fun _ => bcrOT1NOutEnc 2)
+        (fun d => Schedule.OuterMessageEncodings.compose
+          (sc₂ := fun _ => seqBatchOTSchedule 1 (F.Carrier d)) (fun _ => ())
+          (seqBatchOTSchedule 3 Bool) (bcrOT1NOuterMsgEnc 2))
+        {1})
+      Turing.MultiTapeTM.encBool (fun y => pure (y.outputs 1)) := by
+    realize_ppt
+  refine ⟨bcrOT1NDDHProb_of_ddhControlWithin hDDH 2 {1} hx,
+    bcrOT1NDDHProb_negligible_of_ddhControlWithin hDDH hneg 2 {1} hx hD,
+    fun h => bcrOT1NDDHProb_negligible_of_ddh h 2 {1} hx hD⟩
+
+example :
+    ¬ Game.IndistinguishableWithin
+        (PrimeFieldGroups.primeFields.ddhRealGame fun _ => PMF.pure ⟨5, by decide⟩)
+        (PrimeFieldGroups.primeFields.ddhRandomGame fun _ => PMF.pure ⟨5, by decide⟩)
+        PrimeFieldGroups.primeFields.WithinDDHControl (fun _ _ => (1 / 6 : ℝ≥0)) :=
+  not_ddhControlWithin_pure PrimeFieldGroups.primeFields ⟨5, by decide⟩
+    fun _ _ => ⟨0, by norm_num⟩
+
+example :
+    ¬ ∃ (S : CoalitionSimulator (seqBatchOTSchedule 3 (ZMod 2))
+        ((ot1NSpec 4 (ZMod 2)).Query ()) (BCRCoins 2 (ZMod 2))
+        ((ot1NSpec 4 (ZMod 2)).Answer ()) {1}),
+      ∀ x, Game.IndistinguishableWithin
+        (composeOuterIdealGame (fun _ => ot1NFunctionality 4 (ZMod 2)) (fun _ => {1})
+          (fun _ => S) (fun _ => x))
+        (composeOuterRealGame (fun _ => bcrZeroMaskOT1NProtocol 2 (ZMod 2))
+          (fun _ => otWorld (ZMod 2)) (fun _ => {1}) (fun _ => x))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 4 : ℝ≥0)) :=
+  not_bcrZeroMaskOT1N_indistinguishableWithin 1 (ZMod 2) (by decide : (1 : ZMod 2) ≠ 0)
+    (fun _ (_ : Unit) _ => True) (ε := fun _ _ => (1 / 4 : ℝ≥0)) (n₀ := 0) (r₀ := ())
+    trivial (by norm_num)
+
+example :
+    (∀ S, semiHonestAdvantage
+      ((bcrOT1NProtocol 2 Bool).compose fun _ => bitOTOfGroupOT (0 : ZMod 5))
+      (otWorld (ZMod 5)) (ot1NFunctionality 4 Bool) {1} S (bcrZeroGenInput 2)
+      (bcrZeroGenDist 2 {1}) = 1) ∧
+    ¬ ∃ (S : CoalitionSimulator
+        (Schedule.compose (fun _ => seqBatchOTSchedule 1 (ZMod 5)) (seqBatchOTSchedule 3 Bool))
+        ((ot1NSpec 4 Bool).Query ())
+        (Schedule.ComposedCoins (fun _ _ => Unit) (BCRCoins 2 Bool) (seqBatchOTSchedule 3 Bool))
+        ((ot1NSpec 4 Bool).Answer ()) {1}),
+      Game.IndistinguishableWithin
+        (composeOuterIdealGame (fun _ => ot1NFunctionality 4 Bool) (fun _ => {1})
+          (fun _ => S) (fun _ => bcrZeroGenInput 2))
+        (composeOuterRealGame (fun _ => (bcrOT1NProtocol 2 Bool).compose fun _ => bitOTOfGroupOT 0)
+          (fun _ => otWorld (ZMod 5)) (fun _ => {1}) (fun _ => bcrZeroGenInput 2))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  ⟨fun S => advantage_bcrOT1N_bitOTOfGroupOT_zero_eq_one 2 {1} S,
+    not_bcrOT1N_bitOTOfGroupOT_zero_indistinguishableWithin 2 {1}
+      (fun _ (_ : Unit) _ => True) (ε := fun _ _ => (1 / 2 : ℝ≥0)) (n₀ := 0) (r₀ := ())
+      trivial (by norm_num)⟩
+
+example :
+    (∀ S, semiHonestAdvantage (bcrOT1NProtocol 0 Bool) (otBiasedWorld (1 / 4))
+      (ot1NFunctionality 2 Bool) {1} S (bcrZeroGenInput 0)
+      (bcrBiasedWorldDist 0 {1}) = Real.toNNReal ((1 / 4 : ℚ) : ℝ)) ∧
+    ¬ ∃ (S : CoalitionSimulator (seqBatchOTSchedule 1 Bool) ((ot1NSpec 2 Bool).Query ())
+        (BCRCoins 0 Bool) ((ot1NSpec 2 Bool).Answer ()) {1}),
+      Game.IndistinguishableWithin
+        (composeOuterIdealGame (fun _ => ot1NFunctionality 2 Bool) (fun _ => {1})
+          (fun _ => S) (fun _ => bcrZeroGenInput 0))
+        (bcrOT1NRealGame (fun _ => 0) (fun _ => Bool) (fun _ => otBiasedWorld (1 / 4)) {1}
+          (fun _ => bcrZeroGenInput 0))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 8 : ℝ≥0)) :=
+  ⟨fun S => advantage_bcrOT1N_otBiasedWorld_eq 0 {1} S (by norm_num) (by norm_num),
+    not_bcrOT1N_otBiasedWorld_indistinguishableWithin_of_lt {1} (by norm_num) (by norm_num)
+      (fun _ (_ : Unit) _ => True) (ε := fun _ _ => (1 / 8 : ℝ≥0)) (n₀ := 0) (r₀ := ())
+      trivial (by rw [← NNReal.coe_lt_coe, Real.coe_toNNReal _ (by norm_num)]; norm_num)⟩
 
 end CslibFrontierTests.Crypto.MPCOT1N
