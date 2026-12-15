@@ -7,7 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.MarkovChain.LampPlacement
+public import CslibFrontier.Probability.MarkovChain.PortObstruction
+import CslibFrontier.Probability.MarkovChain.LampPlacement
 public import CslibFrontier.Probability.MarkovChain.PaddedWalk
 public import CslibFrontier.Probability.MarkovChain.PairLaw
 import CslibFrontier.Probability.MarkovChain.ObservableEntropy
@@ -103,18 +104,19 @@ private theorem padded_label_bound {ι : Type*} {X : ι → Type*} [∀ i, Metri
     rw [mul_div_assoc, ← h α ν, ← h ν α] at key
     simpa only [Fintype.sum_prod_type] using key
 
-/-- **Placing the lamps** [OpenAI2026HamiltonianPermanent, Lemma 7.3], with the entropy-rate
-hypothesis on the labels. -/
-theorem exists_lampPlacement_of_rate {ι : Type*} [Nonempty ι] {X : ι → Type}
+/-- **Placing the lamps** [OpenAI2026HamiltonianPermanent, Lemma 7.3], with a label
+entropy-rate bound. For more than one reference state a single edge suffices. The size
+hypothesis uses the same factor as the separation bound. -/
+theorem exists_lampPlacement_of_rate {ι : Type*} [Nonempty ι] {X : ι → Type*}
     [∀ i, MetricSpace (X i)]
     [∀ i, CompleteCAT0Space (X i)] [∀ i, Nonempty (X i)] (hno : ¬RotationMap.HasPorts X)
     (hscale : ∀ i (c : ℝ), 0 < c → ∃ j, ∃ e : X i → X j, ∀ a b, dist (e a) (e b) = c * dist a b)
     (hprod : ∀ i j, ∃ k, ∃ e : X i × X j → X k,
       ∀ p q, dist (e p) (e q) ^ 2 = dist p.1 q.1 ^ 2 + dist p.2 q.2 ^ 2)
-    {W G Lab : Type} [Fintype W] [Fintype G] [Nonempty G] [Finite Lab] (ref : G → W)
+    {W Lab : Type} {G : Type*} [Fintype W] [Fintype G] [Nonempty G] [Finite Lab] (ref : G → W)
     (Adj : W → W → Prop) (c : W → W → ℝ)
     {S : ℝ} (hsymm : ∀ u v, Adj u v → Adj v u) (hcs : ∀ u v, Adj u v → c u v = c v u)
-    (hconn : ∀ u v, Relation.ReflTransGen Adj u v)
+    (hedge : 1 < Fintype.card G → ∃ a b, Adj a b)
     (hc : ∀ u v, Adj u v → 1 ≤ c u v ∧ c u v ≤ S)
     (lab : W → Lab) (hlab : Function.Injective (lab ∘ ref)) {C₀ M₀ : ℝ} (hC₀ : 0 ≤ C₀)
     (hrate : ∀ (α : PMF (W × W)), (∀ u v, α (u, v) = α (v, u)) →
@@ -122,7 +124,7 @@ theorem exists_lampPlacement_of_rate {ι : Type*} [Nonempty ι] {X : ι → Type
         blockEntropy ((pad α (referencePairs ref)).map Prod.fst)
           (conditionalSnd (pad α (referencePairs ref))) lab m ≤
           C₀ * (1 + ∑ p, (α p).toReal * c p.1 p.2) * m + M₀)
-    (hN : 48 * 10 ^ 13 * (1 + 2 * C₀) * S ≤ logb 2 (Fintype.card G)) :
+    (hN : 16 * 10 ^ 13 * (1 + 2 * C₀) * S ≤ logb 2 (Fintype.card G)) :
     ∃ (k : ι) (z : W → X k), (∀ u v, Adj u v → dist (z u) (z v) ^ 2 ≤ c u v) ∧
       logb 2 (Fintype.card G) / (16 * 10 ^ 13 * (1 + 2 * C₀)) * (Fintype.card G : ℝ) ^ 2 ≤
         ∑ g, ∑ g', dist (z (ref g)) (z (ref g')) ^ 2 := by
@@ -138,24 +140,17 @@ theorem exists_lampPlacement_of_rate {ι : Type*} [Nonempty ι] {X : ι → Type
     exact mul_nonpos_of_nonpos_of_nonneg (div_nonpos_of_nonpos_of_nonneg hL
       (mul_nonneg (by norm_num) (by linarith)))
       (sq_nonneg _)
-  -- Two reference states, and an edge.
+  -- A nontrivial reference set supplies an edge.
   have hcard : 1 < Fintype.card G := by
     by_contra h
-    have : Fintype.card G = 1 := by have := Fintype.card_pos (α := G); omega
+    have : Fintype.card G = 1 := by
+      have := Fintype.card_pos (α := G)
+      omega
     simp [L, this] at hL
-  obtain ⟨g₁, g₂, hg⟩ := Fintype.exists_pair_of_one_lt_card hcard
-  have hedge : ∃ a b, Adj a b := by
-    rcases (hconn (ref g₁) (ref g₂)).cases_head with h | ⟨b, hab, -⟩
-    · exact absurd (hlab (congrArg lab h)) hg
-    · exact ⟨_, _, hab⟩
   let B := L / (16 * 10 ^ 13 * (1 + 2 * C₀))
-  have hS : 1 ≤ S := by
-    obtain ⟨u, v, h⟩ := hedge
-    exact (hc u v h).1.trans (hc u v h).2
   have hB : S ≤ B := by
     unfold B L
-    rw [le_div_iff₀ (by positivity)]
-    nlinarith [mul_nonneg hC₀ (zero_le_one.trans hS)]
+    rwa [le_div_iff₀ (by positivity), mul_comm S]
   by_contra! h
   have hb (i) (z : W → X i) (hz : ∀ u v, Adj u v → dist (z u) (z v) ^ 2 ≤ c u v) :
       ∑ p, (referencePairs ref p).toReal * dist (z p.1) (z p.2) ^ 2 ≤ B := by
@@ -163,7 +158,7 @@ theorem exists_lampPlacement_of_rate {ι : Type*} [Nonempty ι] {X : ι → Type
       ← sum_div, div_div, ← sq]
     exact (div_le_iff₀ (by positivity)).mpr (h i z hz).le
   obtain ⟨α, hα, hsupp, h1, h2, hcomp⟩ := exists_placement_edgeLaw hscale hprod
-    (referencePairs ref) hedge hsymm c hcs hc hb
+    (referencePairs ref) (hedge hcard) hsymm c hcs hc hb
   let E := ∑ p, (α p).toReal * c p.1 p.2
   have hE : 0 < E := zero_lt_one.trans_le h1
   have hβ : 1 ≤ B / E := (one_le_div hE).mpr (h2.trans hB)
