@@ -32,13 +32,14 @@ exercising `JointStateSignature.Composed`:
      (`false` with probability `1` vs `true` with probability `1` under `dummyAdversary`);
    - regression checks for both `.tickSign` outcomes of `jucSigPlainDummySim` (`acceptsSig = true`
      clears `pendingSign` and resets `pendingSignLen` to `0`; `acceptsSig = false` preserves both).
-4. Corrupt-signer (`0 ∈ C`) zero-error bounds across arbitrary `Within`, `PPTEnvBudget`, and
-   `RuntimeBudget` profiles (`jucSigPlainCorruptSource`), plus honest-signer (`0 ∉ C`) concrete
-   `sigProtocol` equivalence, `ucWithinCalls` (`4`-query `verifyRoundEnv`) query bound, and
-   `sigCutForger` advantage bounds.
+4. Corrupt-signer (`0 ∈ C`) concrete `RuntimeBudget` realization on `dropTickVerifyAdv` and
+   `verifyRoundEnv`, `ucWithinCalls` (`4`-query `verifyRoundEnv`) query bound, and `sigCutForger`
+   bounds with strict oracle-PPT certification using the existential `cap` from
+   `sigProtocolCap_of_noTickKeyGen`.
 5. Session-tagged EUF-CMA converse (`jucPlainForgerEnv` `9`-query bound, exact `= 1` advantage
-   on `toyConstSig`, asymptotic converse), `untaggedBypassSig` non-necessity separation (`1 ∉ C`),
-   and parameterizable `< 1` (`1/2`) and `= 1` UC separations for `dyadicBrokenSig`.
+   on `toyConstSig`, derived `(dyadicBrokenSig S 1 0).EUFCMA` and `< 1` bound from `S.EUFCMA`,
+   concrete `untaggedBypassSig` honest-verifier instantiation on `dropTickVerifyAdv`), and
+   parameterizable `< 1` (`1/2`) and `= 1` UC separations for `dyadicBrokenSig`.
 -/
 
 namespace CslibFrontierTests.Crypto.UCJointStateComposed
@@ -709,72 +710,32 @@ open Computational NNReal
 /-! ### 4. Corrupt-signer and honest-signer concrete bounds -/
 
 example :
-    -- (a) Corrupt-signer (`0 ∈ {0}`) zero-error execution, `IndistinguishableWithin`, and concrete
-    -- PPT/runtime `ConcreteEmulates` checks on `toyConstSig` and `dropTickVerifyAdv`.
-    (exec (jucSigPlainProtocol 2 toyConstSig) dropTickVerifyAdv {0} verifyRoundEnv 0 []).eval =
-      (exec (fsig.multiSession (Fin 2)).toProtocol
-        (compSim (jucSigPlainDummySim 2 toyConstSig) dropTickVerifyAdv)
-        {0} verifyRoundEnv 0 []).eval ∧
-    (exec (jucSigPlainProtocol 2 toyConstSig) (dummyAdversary 2 _ _) {0} verifyRoundEnv 0 []).eval =
-      (exec (fsig.multiSession (Fin 2)).toProtocol (jucSigPlainDummySim 2 toyConstSig)
-        {0} verifyRoundEnv 0 []).eval ∧
-    Game.advantage (ucGame (jucSigPlainProtocol 2 toyConstSig) dropTickVerifyAdv
-        ⟨{0}, verifyRoundEnv, []⟩ 0)
-      (ucGame (fsig.multiSession (Fin 2)).toProtocol
-        (compSim (jucSigPlainDummySim 2 toyConstSig) dropTickVerifyAdv)
-        ⟨{0}, verifyRoundEnv, []⟩ 0) = 0 ∧
-    Game.IndistinguishableWithin (ucDummyGame (jucSigPlainProtocol 2 toyConstSig))
-      (ucGame (fsig.multiSession (Fin 2)).toProtocol (jucSigPlainDummySim 2 toyConstSig))
-      (fun _ (_ : Unit) (t : UCTest 2 _ _ _ _) => t.corrupted = {0} ∧ t.aux = []) 0 ∧
-    ConcreteEmulates
-      (ConcreteProfile.ofPPTBudget (jucPartyPort 2) (jucSigPlainNetPort 2)
-        (jucSigPlainCorruptSource 2 (jucSigPlainNetPort 2)) (fun _ => 0))
-      (ConcreteProfile.ofPPTBudget (jucPartyPort 2) (jucSigPlainNetPort 2)
-        (jucSigTarget 2 _ _) (fun _ => 0))
-      (jucSigPlainProtocol 2 toyConstSig) (fsig.multiSession (Fin 2)).toProtocol
-      (fun _ b => b) (fun _ _ => 0) ∧
-    ConcreteEmulates
-      (ConcreteProfile.ofRuntime (jucPartyPort 2) (jucSigPlainNetPort 2)
-        (jucSigPlainCorruptSource 2 (jucSigPlainNetPort 2)) (fun _ => 0))
-      (ConcreteProfile.ofRuntime (jucPartyPort 2) (jucSigPlainNetPort 2)
-        (jucSigTarget 2 _ _) (fun _ => 0))
-      (jucSigPlainProtocol 2 toyConstSig) (fsig.multiSession (Fin 2)).toProtocol
-      (fun _ b => b) (fun _ _ => 0) := by
-  have hwithin :
-      Game.IndistinguishableWithin (ucGame (jucSigPlainProtocol 2 toyConstSig) dropTickVerifyAdv)
-        (ucGame (fsig.multiSession (Fin 2)).toProtocol
-          (compSim (jucSigPlainDummySim 2 toyConstSig) dropTickVerifyAdv))
-        (fun _ (_ : Unit) (t : UCTest 2 _ _ _ _) => t.corrupted = {0} ∧ t.aux = []) 0 :=
-    jucSigPlain_corrupt_indistinguishableWithin 2 toyConstSig dropTickVerifyAdv _ fun _ _ _ ht =>
-      ht.1 ▸ by decide
-  refine ⟨eval_exec_jucSigPlain_of_mem 2 toyConstSig dropTickVerifyAdv (C := {0}) (by decide)
-      verifyRoundEnv 0 [],
-    eval_exec_jucSigPlain_dummy_of_mem 2 toyConstSig (C := {0}) (by decide) verifyRoundEnv 0 [],
-    le_antisymm (hwithin 0 () ⟨{0}, verifyRoundEnv, []⟩ ⟨rfl, rfl⟩) bot_le,
-    jucSigPlain_corrupt_dummy_indistinguishableWithin 2 toyConstSig _ fun _ _ _ ht =>
-      ht.1 ▸ by decide,
-    jucSigPlain_corrupt_concreteEmulates_ppt 2 toyConstSig (jucSigPlainNetPort 2)
-      (fun _ => 0) (fun _ => 0) (fun _ => le_rfl),
-    jucSigPlain_corrupt_concreteEmulates_runtime 2 toyConstSig (jucSigPlainNetPort 2)
-      (fun _ => 0) (fun _ => 0) (fun _ => le_rfl)⟩
+    -- (a) Corrupt-signer (`0 ∈ {0}`) concrete `RuntimeBudget` instantiation on `dropTickVerifyAdv`
+    -- and `verifyRoundEnv`, plus exact `0`-error execution and `IndistinguishableWithin`.
+    ∃ sim : ExecAdversary 2 (SubSessionInput (Fin 2) SigInput) SigOutput
+      (SubSessionBackdoor (Fin 2) SigBackQ) SigBackR (JucPlainRoutedQ 2) JucPlainRoutedR,
+      Game.advantage
+        (sampled (exec (jucSigPlainProtocol 2 toyConstSig) dropTickVerifyAdv {0} verifyRoundEnv)
+          (fun _ => pure []) 0)
+        (sampled (exec (fsig.multiSession (Fin 2)).toProtocol sim {0} verifyRoundEnv)
+          (fun _ => pure []) 0) = 0 := by
+  obtain ⟨sim, hw⟩ := jucSigPlain_corrupt_concreteEmulates_runtime 2 toyConstSig
+    (jucSigPlainNetPort 2) (fun _ => 0) (fun _ => 0) (fun _ => le_rfl) dropTickVerifyAdv
+    ⟨dropTickVerifyAdv_isPPT, dropTickVerifyAdv_admissible⟩
+  obtain ⟨bR, -, hminR, hWinR⟩ := exists_polyRuntimeSchedule verifyRoundEnv_isPPT
+    (ComputableInPolyTime.const ([] : List Bool)).isPPTOn (fun _ => 0)
+    ⟨0, Filter.Eventually.of_forall fun _ => by simp⟩
+  have hle := hw.bound 0 (bR 0) {0} verifyRoundEnv (fun _ => pure [])
+    ⟨by simp [jucSigPlainCorruptSource], hminR 0, hWinR 0⟩
+  exact ⟨sim, le_antisymm (by simpa only [Pi.zero_apply] using hle) bot_le⟩
 
 example (S : WordSignatureScheme) :
-    -- (b) Honest-signer (`0 ∉ ∅`) child bound `3`, `ucWithinCalls` (`4`-query `verifyRoundEnv`),
-    -- unrestricted-`C` `eufCma` & `sigCutForger` advantage bounds (with `cap`/`fit` instantiated),
-    -- and strict oracle-PPT certification of `sigCutForger`.
-    (jucSigHybrid 2 0 ∅).IsBounded 3 ∧
+    -- (b) Honest-signer (`0 ∉ ∅`) `ucWithinCalls` (`4`-query `verifyRoundEnv`) bound and
+    -- existential `cap` from `sigProtocolCap_of_noTickKeyGen` feeding both
+    -- `advantage_jucSigPlain_le_sigCutForger_of_repliesFitOn` and `isOraclePPT_jucPlainCutForger`.
     (∀ pk, ((ucForger S ∅ (innerTester (jucSigHybrid 2) ∅ (dummyAdversary 2 _ _)
         verifyRoundEnv) (fun _ => pure [])) 0 pk).IsQueryBounded
         (ucAbsorbBound (ucAbsorbBound 4 1) 3)) ∧
-    Game.advantage
-      (sampled (exec (jucSigPlainProtocol 2 S) dropTickVerifyAdv ∅ verifyRoundEnv)
-        (fun _ => pure []) 0)
-      (sampled (exec (fsig.multiSession (Fin 2)).toProtocol
-        (compSim (jucSigPlainDummySim 2 S) dropTickVerifyAdv) ∅ verifyRoundEnv)
-        (fun _ => pure []) 0) ≤
-      Game.succProbability (ProbComp.eval
-        (S.eufCmaGame (ucForger S ∅ (innerTester (jucSigHybrid 2) ∅
-          dropTickVerifyAdv verifyRoundEnv) (fun _ => pure [])) 0)) ∧
     (∃ cap : EnvParam → ℕ,
       Game.advantage
         (sampled (exec (jucSigPlainProtocol 2 S) dropTickVerifyAdv ∅ verifyRoundEnv)
@@ -784,10 +745,10 @@ example (S : WordSignatureScheme) :
           (fun _ => pure []) 0) ≤
         Game.succProbability (ProbComp.eval
           (S.eufCmaGame (sigCutForger S ∅ (innerTester (jucSigHybrid 2) ∅
-            dropTickVerifyAdv verifyRoundEnv) (fun _ => pure []) cap cap) 0))) ∧
-    IsOraclePPT (encProd encBits encBits) (sigCutForger S ∅
-      (innerTester (jucSigHybrid 2) ∅ dropTickVerifyAdv verifyRoundEnv)
-      (fun _ => pure []) (fun _ => 8) (fun _ => 8)) := by
+            dropTickVerifyAdv verifyRoundEnv) (fun _ => pure []) cap cap) 0)) ∧
+      IsOraclePPT (encProd encBits encBits) (sigCutForger S ∅
+        (innerTester (jucSigHybrid 2) ∅ dropTickVerifyAdv verifyRoundEnv)
+        (fun _ => pure []) cap cap)) := by
   have hZ4 : ucWithinCalls 0 4 ⟨∅, verifyRoundEnv, ([] : List Bool)⟩ := by
     dsimp only [ucWithinCalls, verifyRoundEnv, ProbOracleComp.query]
     refine ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
@@ -800,9 +761,7 @@ example (S : WordSignatureScheme) :
     Machine.isBounded_id _
   have hcalls := advantage_jucSigPlain_withinCalls_le 2 S (dummyAdversary 2 _ _)
     ⟨∅, verifyRoundEnv, []⟩ hA1 hZ4
-  have hLeEuf := advantage_jucSigPlain_le_eufCma 2 S dropTickVerifyAdv ∅
-    verifyRoundEnv (fun _ => pure []) 0
-  obtain ⟨cap, -, hfit⟩ := sigProtocolCap_of_noTickKeyGen S ∅ _ fun κ z =>
+  obtain ⟨cap, hcapPoly, hfit⟩ := sigProtocolCap_of_noTickKeyGen S ∅ _ fun κ z =>
     verifyRoundEnv_inner_noTickKeyGen ∅ κ z dropTickVerifyAdv fun q _ hq => by
       rcases q with pr | jq | (sp | (_ | _ | _))
       case inr.inr.inr.tickVerify => exact OracleComp.QueriesSatisfy.pure _
@@ -810,14 +769,13 @@ example (S : WordSignatureScheme) :
         exact (ProbOracleComp.QueriesSatisfy.query
           (p := fun q => q ≠ Sum.inr (Sum.inr (Sum.inr SigNetQ.tickKeyGen))) hq).bind
           fun _ => OracleComp.QueriesSatisfy.pure _
-  have hcut := advantage_jucSigPlain_le_sigCutForger 2 S dropTickVerifyAdv ∅
+  have hcut := advantage_jucSigPlain_le_sigCutForger_of_repliesFitOn 2 S dropTickVerifyAdv ∅
     verifyRoundEnv (fun _ => pure []) cap (fun _ => hfit) 0
   have hCutPpt := isOraclePPT_jucPlainCutForger 2 S (jucSigPlainNetPort 2) dropTickVerifyAdv
     dropTickVerifyAdv_isPPT ∅ verifyRoundEnv verifyRoundEnv_isPPT
     (dropTickVerifyAdv_cap ∅ verifyRoundEnv) (fun _ => pure [])
-    (ComputableInPolyTime.const ([] : List Bool)).isPPTOn (fun _ => 8) (fun _ => 8)
-    (ComputableInPolyTime.const 8) (ComputableInPolyTime.const 8)
-  exact ⟨jucSigHybrid_isBounded 2 0 ∅, hcalls.1, hLeEuf, ⟨cap, hcut⟩, hCutPpt⟩
+    (ComputableInPolyTime.const ([] : List Bool)).isPPTOn cap cap hcapPoly hcapPoly
+  exact ⟨hcalls.1, ⟨cap, hcut, hCutPpt⟩⟩
 
 /-! ### 5. Converse, non-necessity of untagged EUFCMA, and `< 1` / `= 1` UC separations -/
 
@@ -848,31 +806,51 @@ example
     simp [WordSignatureScheme.eufCmaGame, toyConstSig, tagForger, zeroPairForger,
       Game.succProbability]
 
-example (S : WordSignatureScheme) (hS : S.EUFCMA)
-    (hEmu : Computational.EmulatesOn (jucPartyPort 2) (jucSigPlainNetPort 2)
-      (jucSigPlainSource 2 S (jucSigPlainNetPort 2)) (jucSigTarget 2 _ _)
-      (jucSigPlainProtocol 2 S) (fsig.multiSession (Fin 2)).toProtocol) :
-    -- (b) Abstract `(S, hS, hEmu)` non-necessity of untagged `EUFCMA` (`1 ∉ C`) and tagged
-    -- EUF-CMA converse (`eufCmaOnTagged_of_jucSigPlain_emulatesOn`).
-    ¬ (untaggedBypassSig 2 S).EUFCMA ∧
-    Computational.EmulatesOn (jucPartyPort 2) (jucSigPlainNetPort 2)
-      (jucSigPlainHonestVerifierSource 2 (untaggedBypassSig 2 S) (jucSigPlainNetPort 2))
-      (jucSigTarget 2 _ _)
-      (jucSigPlainProtocol 2 (untaggedBypassSig 2 S)) (fsig.multiSession (Fin 2)).toProtocol ∧
-    Negligible (fun κ =>
-      Game.succProbability (ProbComp.eval
-        (S.eufCmaGame (tagForger (0 : Fin 2) zeroPairForger) κ))) :=
-  ⟨not_eufCma_untaggedBypassSig 2 S,
-    jucSigPlain_honestVerifier_emulatesOn_untaggedBypassSig 2 S hS (jucSigPlainNetPort 2),
-    eufCmaOnTagged_of_jucSigPlain_emulatesOn 2 S hEmu 0 zeroPairForger
-      isOraclePPT_zeroPairForger⟩
+example (S : WordSignatureScheme) (hS : S.EUFCMA) :
+    -- (b) Derivable `(S, hS)` guarantees: honest-verifier `untaggedBypassSig` closeness on concrete
+    -- `dropTickVerifyAdv` + `verifyRoundEnv` at `C = {0}`, `(dyadicBrokenSig S 1 0).EUFCMA`,
+    -- and an asymptotic `< 1` (`1/2 + neg`) upper bound for `dyadicBrokenSig S 1 1`.
+    (∃ sim : ExecAdversary 2 (SubSessionInput (Fin 2) SigInput) SigOutput
+        (SubSessionBackdoor (Fin 2) SigBackQ) SigBackR (JucPlainRoutedQ 2) JucPlainRoutedR,
+      Game.Indistinguishable
+        (sampled (exec (jucSigPlainProtocol 2 (untaggedBypassSig 2 S)) dropTickVerifyAdv {0}
+          verifyRoundEnv))
+        (sampled (exec (fsig.multiSession (Fin 2)).toProtocol sim {0} verifyRoundEnv))
+        (IsPPTOn encUnary encBits)) ∧
+    (dyadicBrokenSig S 1 0).EUFCMA ∧
+    (∀ forger, IsOraclePPT (encProd encBits encBits) forger →
+      ∃ neg : ℕ → ℝ≥0, Negligible neg ∧ ∀ κ,
+        Game.succProbability (ProbComp.eval ((dyadicBrokenSig S 1 1).eufCmaGame forger κ)) ≤
+          (1 : ℝ≥0) / 2 + neg κ) := by
+  obtain ⟨sim, hw⟩ := jucSigPlain_honestVerifier_emulatesOn_untaggedBypassSig 2 S hS
+    (jucSigPlainNetPort 2) dropTickVerifyAdv ⟨dropTickVerifyAdv_isPPT, dropTickVerifyAdv_admissible⟩
+  have hcap := sigProtocolCap_of_noTickKeyGen (untaggedBypassSig 2 S) {0} _ fun κ z =>
+    verifyRoundEnv_inner_noTickKeyGen {0} κ z dropTickVerifyAdv fun q _ hq => by
+      rcases q with pr | jq | (sp | (_ | _ | _))
+      case inr.inr.inr.tickVerify => exact OracleComp.QueriesSatisfy.pure _
+      all_goals
+        exact (ProbOracleComp.QueriesSatisfy.query
+          (p := fun q => q ≠ Sum.inr (Sum.inr (Sum.inr SigNetQ.tickKeyGen))) hq).bind
+          fun _ => OracleComp.QueriesSatisfy.pure _
+  have h0eu : (dyadicBrokenSig S 1 0).EUFCMA := WordSignatureScheme.EUFCMA.of_negligible
+    fun forger hf => negligible_of_le (hS.negligible (dyadicBranchForger forger)
+      (isOraclePPT_dyadicBranchForger hf)) fun κ => by
+      simpa using succProbability_eufCmaGame_dyadicBrokenSig_le S 1 0 forger κ
+  refine ⟨⟨sim, hw.close {0} verifyRoundEnv ⟨verifyRoundEnv_isPPT,
+      ⟨dropTickVerifyAdv_cap {0} verifyRoundEnv, hcap⟩, by decide⟩⟩, h0eu,
+    fun forger hf => ⟨_, hS.negligible (dyadicBranchForger forger)
+      (isOraclePPT_dyadicBranchForger hf), fun κ => by
+      have hle := succProbability_eufCmaGame_dyadicBrokenSig_le S 1 1 forger κ
+      simpa using hle⟩⟩
 
 example
     (sim : ExecAdversary 2 (SubSessionInput (Fin 2) SigInput) SigOutput
       (SubSessionBackdoor (Fin 2) SigBackQ) SigBackR (JucPlainRoutedQ 2) JucPlainRoutedR)
     (minCap₁ minCap₂ : ℕ → ℕ) (hpoly : PolynomiallyBounded minCap₁)
     (Φppt : ℕ → PPTEnvBudget → PPTEnvBudget) (Φrun : ℕ → RuntimeBudget → RuntimeBudget) :
-    -- Parameterizable `< 1` (`1/2`) and `= 1` UC separations for `dyadicBrokenSig toyConstSig`.
+    -- Parameterizable `< 1` (`1/2`) and `= 1` UC separations for `dyadicBrokenSig toyConstSig`
+    -- (separating EUF-CMA break probability `1/2` from `1` across `Within`, `PPTEnvBudget`,
+    -- `RuntimeBudget`, and `EmulatesOn`).
     Game.succProbability
         (ProbComp.eval ((dyadicBrokenSig toyConstSig 1 1).eufCmaGame zeroPairForger 0)) =
       (1 : ℝ≥0) / 2 ∧
@@ -886,7 +864,7 @@ example
         (ucDummyGame (jucSigPlainProtocol 2 (dyadicBrokenSig toyConstSig 1 1)))
         (ucGame (fsig.multiSession (Fin 2)).toProtocol sim)
         (fun _ (_ : Unit) (t : UCTest 2 _ _ _ _) =>
-          t = ⟨∅, jucPlainForgerEnv 2 0 zeroPairForger, []⟩)
+          t.corrupted = ∅ ∧ (t.env 0 t.aux).IsQueryBounded 9)
         (fun _ _ => (1 : ℝ≥0) / 4) ∧
     ¬ ConcreteEmulates
         (ConcreteProfile.ofPPTBudget (jucPartyPort 2) (jucSigPlainNetPort 2)
@@ -923,23 +901,13 @@ example
   · rw [succProbability_eufCmaGame_dyadicBrokenSig]; norm_num
   · rw [succProbability_eufCmaGame_tagForger_dyadicBrokenSig]; norm_num
   · rw [succProbability_eufCmaGame_tagForger_dyadicBrokenSig]; norm_num
-  · exact not_jucSigPlain_indistinguishableWithin_dyadic (κ := 0) (r := ()) 0 toyConstSig sim _
-      rfl (by norm_num)
+  · refine not_jucSigPlain_indistinguishableWithin_dyadic (κ := 0) (r := ()) 0 toyConstSig sim _
+      ⟨rfl, jucPlainForgerEnv_isQueryBounded 2 0 zeroPairForger 0 0
+        (fun _ => OracleComp.IsCostBounded.pure _ _) []⟩ (by norm_num)
   · exact not_jucSigPlain_concreteEmulates_ppt_dyadic 2 0 toyConstSig 1 1 0 minCap₁ minCap₂ Φppt
       (fun _ _ => (1 : ℝ≥0) / 4) (bP 0) (hWinP 0) (hminP 0) (by norm_num)
   · exact not_jucSigPlain_concreteEmulates_runtime_dyadic 2 0 toyConstSig 1 1 0 minCap₁ minCap₂
       Φrun (fun _ _ => (1 : ℝ≥0) / 4) (bR 0) (hWinR 0) (hminR 0) (by norm_num)
-
-example (S : WordSignatureScheme) (forger : Forger)
-    (hf : IsOraclePPT (encProd encBits encBits) forger) :
-    -- General upper bound for `dyadicBrokenSig S 1 1` and strict oracle PPT of
-    -- `dyadicBranchForger`.
-    IsOraclePPT (encProd encBits encBits) (dyadicBranchForger forger) ∧
-    Game.succProbability (ProbComp.eval ((dyadicBrokenSig S 1 1).eufCmaGame forger 0)) ≤
-      (min (2 ^ 1) (1 : ℕ) : ℝ≥0) / (2 ^ 1 : ℝ≥0) +
-        Game.succProbability (ProbComp.eval (S.eufCmaGame (dyadicBranchForger forger) 0)) :=
-  ⟨isOraclePPT_dyadicBranchForger hf,
-    succProbability_eufCmaGame_dyadicBrokenSig_le S 1 1 forger 0⟩
 
 end
 

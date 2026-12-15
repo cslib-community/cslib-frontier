@@ -7,9 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.ConcreteCallProfile
+public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.Realize
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ForgerCertificate
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
@@ -72,7 +71,7 @@ cross-session tagged EUF-CMA where signing queries span `j' ≠ j`.
 * [R. Canetti and T. Rabin, *Universal Composition with Joint State*][CanettiRabin2003], CRYPTO
   2003, LNCS 2729.
 * [R. Canetti, *Universally Composable Signature, Certification, and Authentication*][Canetti2004],
-  CSFW 2004.
+  Cryptology ePrint Archive 2003/239, August 15, 2004 revision (preliminary version in CSFW 2004).
 * [R. Canetti, *Universally Composable Security*][Canetti2020], J. ACM 67(5), 2020.
 -/
 
@@ -123,6 +122,15 @@ private def jucPlainForgerSignHandler (m : ℕ) (j : Fin m) :
     let sig := match sigReply with | some (.signature s) => s | _ => []
     return (sig, req.2 :: log)
 
+private def jucPlainForgerVerifyStep (m : ℕ) (j : Fin m) (pk msg sig : List Bool) :
+    ProbOracleComp (execSpec 2 (SubSessionInput (Fin m) SigInput) SigOutput
+      (JucPlainRoutedQ m) JucPlainRoutedR) Bool := do
+  let _ ← queryParty 1 ⟨j, .verify pk msg sig⟩
+  let _ ← queryAdv (.inr (.inl (.submit 1 j)))
+  let _ ← queryAdv (.inr (.inr (.inr .tickVerify)))
+  let verReply ← queryParty 1 ⟨j, .pollVerify⟩
+  return match verReply with | some (.verified ok) => ok | _ => false
+
 /-- Forging environment for `jucSigPlainProtocol m S` targeting session `j : Fin m`: runs
 session-`j` key generation (`5` UC queries), runs `forger` answering signing queries via session
 `j` (`4` UC queries per query), and checks whether `forger` outputs a fresh forgery on session `j`
@@ -143,12 +151,7 @@ def jucPlainForgerEnv (m : ℕ) (j : Fin m) (forger : Forger) :
         (jucPlainForgerSignHandler m j))
       (forger κ pk)).run []
     if log.contains msg then return false
-    else
-      let _ ← queryParty 1 ⟨j, .verify pk msg sig⟩
-      let _ ← queryAdv (.inr (.inl (.submit 1 j)))
-      let _ ← queryAdv (.inr (.inr (.inr .tickVerify)))
-      let verReply ← queryParty 1 ⟨j, .pollVerify⟩
-      return match verReply with | some (.verified ok) => ok | _ => false
+    else jucPlainForgerVerifyStep m j pk msg sig
   | _ => return false
 
 /-- `4 * q + 9` UC query upper bound for `jucPlainForgerEnv m j forger`: key generation uses `5`
@@ -588,7 +591,7 @@ private theorem runWith_jucPlainForgerSignHandler (m : ℕ) (j : Fin m)
   have hsp := congrArg (fun d : PMF (Option SigOutput × PlainRealState m) =>
     d.bind fun x => PMF.pure ((match x.1 with | some (.signature s) => s | _ => [],
       req.2 :: log), x.2)) (plainRealStep_signPhase j S κ pk sk req.2 so)
-  simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def] at hsp
+  simp only [pmf_norm] at hsp
   simp only [jucPlainForgerSignHandler, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure]
   erw [hsp]
@@ -650,13 +653,8 @@ private theorem eval_exec_jucSigPlain_signLoop (m : ℕ) (j : Fin m) (S : WordSi
           (jucPlainForgerSignHandler m j))
         (forger κ pk)).run []) (stClean none)).bind (fun out =>
       (if out.1.2.contains out.1.1.1 then PMF.pure (false, out.2)
-       else ProbOracleComp.runWith (plainRealStep m S κ) (do
-         let _ ← queryParty 1 ⟨j, .verify pk out.1.1.1 out.1.1.2⟩
-         let _ ← queryAdv (.inr (.inl (.submit 1 j)))
-         let _ ← queryAdv (.inr (.inr (.inr .tickVerify)))
-         let verReply ← queryParty 1 ⟨j, .pollVerify⟩
-         return match verReply with | some (.verified ok) => ok | _ => false) out.2).map
-        Prod.fst) =
+       else ProbOracleComp.runWith (plainRealStep m S κ)
+         (jucPlainForgerVerifyStep m j pk out.1.1.1 out.1.1.2) out.2).map Prod.fst) =
       (ProbOracleComp.runWith
           (fun (q : Unit × List Bool) l => (S.signingOracle sk ((), tagSession j q.2) l).eval)
           (forger κ pk) []).bind fun out =>
@@ -682,7 +680,8 @@ private theorem eval_exec_jucSigPlain_signLoop (m : ℕ) (j : Fin m) (S : WordSi
   rw [htagCont]
   cases hmem : log.contains msg
   · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure]
+      jucPlainForgerVerifyStep, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+      ProbOracleComp.runWith_pure]
     dsimp only [stClean]
     rw [← plainRealStep_verifyPhase j S κ pk sk msg sig so, PMF.map_bind]
     simp only [PMF.map_bind, PMF.pure_map]
@@ -727,12 +726,8 @@ theorem eval_exec_jucSigPlain_jucPlainForgerEnv (m : ℕ) (j : Fin m) (S : WordS
             (jucPlainForgerSignHandler m j))
           (forger κ pk)).run []) stClean).bind fun out =>
         if out.1.2.contains out.1.1.1 then PMF.pure (false, out.2)
-        else ProbOracleComp.runWith (plainRealStep m S κ) (do
-          let _ ← queryParty 1 ⟨j, .verify pk out.1.1.1 out.1.1.2⟩
-          let _ ← queryAdv (.inr (.inl (.submit 1 j)))
-          let _ ← queryAdv (.inr (.inr (.inr .tickVerify)))
-          let verReply ← queryParty 1 ⟨j, .pollVerify⟩
-          return match verReply with | some (.verified ok) => ok | _ => false) out.2 := by
+        else ProbOracleComp.runWith (plainRealStep m S κ)
+          (jucPlainForgerVerifyStep m j pk out.1.1.1 out.1.1.2) out.2 := by
     dsimp only [jucPlainForgerEnv]
     rw [← bind_assoc, ← bind_assoc, ← bind_assoc, ← bind_assoc, ProbOracleComp.runWith_bind]
     conv_lhs =>
@@ -741,7 +736,7 @@ theorem eval_exec_jucSigPlain_jucPlainForgerEnv (m : ℕ) (j : Fin m) (S : WordS
         ProbOracleComp.runWith_query, PMF.bind_bind]
       rw [plainRealStep_keyPhase]
     rw [PMF.pure_bind, ← jucCleanSig_none m j pk, ProbOracleComp.runWith_bind]
-    dsimp only [stClean]
+    dsimp only [stClean, jucPlainForgerVerifyStep]
     refine congrArg (PMF.bind _) (funext fun out => ?_)
     split_ifs
     · simp [ProbOracleComp.runWith_pure]
@@ -947,39 +942,27 @@ private theorem multiSig_verifyPhase_false (m : ℕ) (j : Fin m)
     (sj0 : SigState) (hc0 : st0.2.corrupted = ∅) (hsj0 : st0.2.sessions j = some sj0)
     (hvk0 : sj0.vk = some pk) (hlog0 : IdealLogInv l0 sj0) (stEnd : _)
     (hmem : l0.contains m0 = false) :
-    (true, stEnd) ∉ (ProbOracleComp.runWith (idealMultiEnvStep m sim κ) (do
-      let _ ← queryParty 1 ⟨j, .verify pk m0 s0'⟩
-      let _ ← queryAdv (.inr (.inl (.submit 1 j)))
-      let _ ← queryAdv (.inr (.inr (.inr .tickVerify)))
-      let verReply ← queryParty 1 ⟨j, .pollVerify⟩
-      return match verReply with | some (.verified ok) => ok | _ => false) st0).support := by
+    (true, stEnd) ∉ (ProbOracleComp.runWith (idealMultiEnvStep m sim κ)
+      (jucPlainForgerVerifyStep m j pk m0 s0') st0).support := by
   intro hver
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+  simp only [jucPlainForgerVerifyStep, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
     ProbOracleComp.runWith_pure] at hver
   rw [idealMultiEnvStep_inl m sim κ 1 ⟨j, .verify pk m0 s0'⟩ st0 hc0] at hver
   dsimp only at hver
   rw [hsj0] at hver
   dsimp only [Option.getD] at hver
   erw [PMF.pure_bind] at hver
-  supp_cases hver with ⟨⟨_, st5⟩, h5, hver⟩
-  rcases hver with ⟨⟨_, st6⟩, h6, ⟨verReply, stEnd'⟩, h7, hvr, rfl⟩
+  supp_cases hver with ⟨⟨_, st5⟩, h5, ⟨_, st6⟩, h6, ⟨verReply, stEnd'⟩, h7, hvr, rfl⟩
   obtain ⟨hcs0, hpend0, hpairs0, hvp0⟩ := hlog0
-  have hnotmem : m0 ∉ l0 := fun hm => by
-    rw [List.contains_iff_mem.mpr hm] at hmem
-    cases hmem
-  have hns0 : hasSignedMsg sj0.signedPairs m0 = false := by
-    rw [Bool.eq_false_iff]
-    intro h
+  have hnotmem : m0 ∉ l0 := fun hm => Bool.noConfusion (hmem ▸ List.contains_iff_mem.mpr hm)
+  have hns0 : hasSignedMsg sj0.signedPairs m0 = false := Bool.eq_false_iff.mpr fun h => by
     obtain ⟨p, hp, he⟩ := List.any_eq_true.mp h
     exact hnotmem (beq_iff_eq.mp he ▸ hpairs0 p hp)
   let fsVerify : SigState := (fsigOnInput 1 (.verify pk m0 s0') sj0).2
-  have hfsVerify : fsVerify =
-      { sj0 with pendingVerify := some (pk, m0, s0'), verifyOut := none } := by
+  have hpre5 : IdealVerifyInv pk m0 fsVerify := by
     simp only [fsVerify, fsigOnInput, SigSlots.onInput, show (1 : Fin 2) ≠ 0 by decide,
       ↓reduceIte, SigSlots.onVerifier, hvp0, Option.isNone_none]
-  have hpre5 : IdealVerifyInv pk m0 fsVerify := by
-    rw [hfsVerify]
-    refine ⟨hcs0, hvk0, hns0, (fun hm => hnotmem (hpend0 m0 hm)), ?_, by simp⟩
+    refine ⟨hcs0, hvk0, hns0, fun hm => hnotmem (hpend0 m0 hm), ?_, by simp⟩
     intro pk' m' s' he
     simp only [Option.some.injEq, Prod.mk.injEq] at he
     exact ⟨he.1.symm, he.2.1.symm⟩
@@ -1004,12 +987,11 @@ private theorem multiSig_verifyPhase_false (m : ℕ) (j : Fin m)
   dsimp only [Option.getD] at hok
   simp only [fsigOnInput, SigSlots.onInput, show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte,
     SigSlots.onVerifier] at hok
-  rcases hres : s6.verifyOut with _ | (_ | _)
-  · rw [hres] at hok
-    cases hok
-  · rw [hres] at hok
-    cases hok
-  · exact hmv6.2.2.2.2.2 hres
+  cases hres : s6.verifyOut with
+  | none => simp [hres] at hok
+  | some ok =>
+    cases ok <;> simp [hres] at hok
+    exact hmv6.2.2.2.2.2 hres
 
 private def jucPlainForgerVerify (m : ℕ) (j : Fin m) (forger : Forger) (κ : ℕ)
     (pk : List Bool) : ProbOracleComp (execSpec 2 (SubSessionInput (Fin m) SigInput) SigOutput
@@ -1018,12 +1000,7 @@ private def jucPlainForgerVerify (m : ℕ) (j : Fin m) (forger : Forger) (κ : �
     (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
     (jucPlainForgerSignHandler m j)) (forger κ pk)).run []
   if out.2.contains out.1.1 then return false
-  else
-    let _ ← queryParty 1 ⟨j, .verify pk out.1.1 out.1.2⟩
-    let _ ← queryAdv (.inr (.inl (.submit 1 j)))
-    let _ ← queryAdv (.inr (.inr (.inr .tickVerify)))
-    let verReply ← queryParty 1 ⟨j, .pollVerify⟩
-    return match verReply with | some (.verified ok) => ok | _ => false
+  else jucPlainForgerVerifyStep m j pk out.1.1 out.1.2
 
 private theorem multiSig_keyPhase_step {m : ℕ} (j : Fin m)
     (sim : ExecAdversary 2 (SubSessionInput (Fin m) SigInput) SigOutput
@@ -1062,22 +1039,16 @@ private theorem multiSig_keyPhase_step {m : ℕ} (j : Fin m)
     rfl
   supp_cases hsupp [hstep1] with ⟨⟨_, st2⟩, h2, ⟨_, st3⟩, h3, ⟨_, st4⟩, h4, hsupp⟩
   let Plog : Option SigState → Prop := fun opt => ∀ s, opt = some s → IdealLogInv [] s
-  have hnoneLog : Plog none → Plog (some { signerCorrupt := false }) := by
-    intro _ _ h
-    cases h
-    simp [IdealLogInv]
-  have hbackLog : ∀ q s, Plog (some s) → Plog (some (fsigOnBackdoor q s).2) := by
-    intro q s hs _ hs'
-    cases hs'
-    exact idealLogInv_onBackdoor [] q s (hs s rfl)
+  have hnoneLog : Plog none → Plog (some { signerCorrupt := false }) := fun _ _ h => by
+    cases h; simp [IdealLogInv]
+  have hbackLog : ∀ q s, Plog (some s) → Plog (some (fsigOnBackdoor q s).2) := fun q s hs _ h => by
+    cases h; exact idealLogInv_onBackdoor [] q s (hs s rfl)
   have hlogInit : IdealLogInv [] sKey := by
     simp [sKey, IdealLogInv, fsigOnInput, SigSlots.onInput, SigSlots.onSigner]
   have ⟨hc2, hlog2⟩ := idealMultiEnvStep_inr_preserves m j Plog hnoneLog hbackLog sim κ _ _ rfl
     (fun _ hs => by
-      dsimp only [st1, fsInit] at hs
-      erw [Function.update_self] at hs
-      cases hs
-      exact hlogInit) h2
+      dsimp only [st1, fsInit] at hs; erw [Function.update_self] at hs; cases hs; exact hlogInit)
+    h2
   have ⟨hc3, hlog3⟩ := idealMultiEnvStep_inr_preserves m j Plog hnoneLog hbackLog
     sim κ _ st2 hc2 hlog2 h3
   have ⟨hc4, hlog4⟩ := idealMultiEnvStep_inr_preserves m j Plog hnoneLog hbackLog
@@ -1110,18 +1081,8 @@ private theorem multiSig_keyPhase_false {m : ℕ} (j : Fin m)
   let fsPoll := st4b.sessions j |>.getD { signerCorrupt := false }
   have hlogPoll : IdealLogInv [] fsPoll := by
     rcases hopt : st4b.sessions j with _ | s4
-    · have hfp : fsPoll = { signerCorrupt := false } := by
-        dsimp only [fsPoll]
-        erw [hopt]
-        rfl
-      rw [hfp]
-      simp [IdealLogInv]
-    · have hfp : fsPoll = s4 := by
-        dsimp only [fsPoll]
-        erw [hopt]
-        rfl
-      rw [hfp]
-      exact hlog4 s4 hopt
+    · simp [fsPoll, hopt, IdealLogInv, Option.getD]
+    · simpa [fsPoll, hopt, Option.getD] using hlog4 s4 hopt
   have hvkEq : (fsigOnInput 0 .pollKey fsPoll).1 = fsPoll.vk.map SigOutput.key := by
     simp [fsigOnInput, SigSlots.onInput, SigSlots.onSigner]
   dsimp only at hsupp
@@ -1138,8 +1099,8 @@ private theorem multiSig_keyPhase_false {m : ℕ} (j : Fin m)
       (st4a, { st4b with sessions := upd })
     refine ⟨pk, fsPoll, st4', hc4, Function.update_self .., ?_, ?_, hsupp⟩
     · simpa [fsigOnInput, SigSlots.onInput, SigSlots.onSigner] using hvk1
-    · obtain ⟨h1, h2, h3, h4⟩ := hlogPoll
-      exact ⟨h1, fun _ hm => h2 _ hm, fun _ hp => h3 _ hp, h4⟩
+    · exact ⟨hlogPoll.1, fun _ hm => hlogPoll.2.1 _ hm, fun _ hp => hlogPoll.2.2.1 _ hp,
+        hlogPoll.2.2.2⟩
 
 end ConverseIdeal
 
@@ -1352,7 +1313,6 @@ private theorem isOraclePPTOn_envJucPost (m : ℕ) [NeZero m] (j : Fin m) :
   let EIn := encProd (encProd encEnvParam encBits)
     (encProd (encProd encBits encBits) (encList encBits))
   have hverQ := computable_jucVerifyQuery m j
-  have hverGet := computable_jucReplyGetVer m
   have hlim : ComputableInPolyTime
       (fun p : (EnvParam × List Bool) × (List Bool × List Bool) × List (List Bool) =>
         p.1.1.replyBound) EIn encUnary := by
@@ -1401,7 +1361,6 @@ theorem isPPT_jucPlainForgerEnv (m : ℕ) [NeZero m] (j : Fin m) {forger : Forge
   have hp1 := isOraclePPTOn_jucPartyConst m _ hlim (0, ⟨j, .keyGen⟩)
   have hn1 := isOraclePPTOn_jucNetConst m _ hlim (.inr (.inl (.key j)))
   have hn2 := isOraclePPTOn_jucNetConst m _ hlim (.inr (.inr (.inr .tickKeyGen)))
-  have hn3 := isOraclePPTOn_jucNetConst m _ hlim (.inr (.inl (.key j)))
   have hp2 := isOraclePPTOn_jucPartyConst m _ hlim (0, ⟨j, .pollKey⟩)
   have hword : IsOraclePPTOn encEnvParam encBool (envJucWord m j forger) := by
     realize_ppt [envJucWord]
@@ -1420,7 +1379,7 @@ theorem isPPT_jucPlainForgerEnv (m : ℕ) [NeZero m] (j : Fin m) {forger : Forge
       Function.comp_def, ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure, hql, hqn,
       bind_assoc]
     congr 1
-  simp only [jucPlainForgerEnv, ProbOracleComp.lowerWith_bind, hqn]
+  simp only [jucPlainForgerEnv, jucPlainForgerVerifyStep, ProbOracleComp.lowerWith_bind, hqn]
   refine bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ =>
     bind_congr fun kr => ?_
   rcases kr with _ | (pk | _ | _)
@@ -1433,22 +1392,6 @@ theorem isPPT_jucPlainForgerEnv (m : ℕ) [NeZero m] (j : Fin m) {forger : Forge
   · rfl
 
 section ConverseReplyFit
-
-private theorem rf_pure {α State : Type} {S : WordSignatureScheme} {κ b cap : ℕ}
-    {oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool)}
-    {sO : State} {q : (Fin 2 × SigInput) ⊕ RoutedNetQ 2 SigInput SigNetQ} {s0 s1 : _}
-    {r : execSpec 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigNetQ)
-        (RoutedNetR SigOutput Unit) q}
-    {k : execSpec 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigNetQ)
-        (RoutedNetR SigOutput Unit) q → ProbOracleComp _ α}
-    (hEq : ((corruptRouter ∅ (sigProtocol S κ ∅)).handle q).run s0 = Pure.pure (r, s1))
-    (hr : ((WordInterface.exec sigPartyPort sigRealNetPort).reply q r).length ≤ cap)
-    (hk : RepliesFitOn (corruptRouter ∅ (sigProtocol S κ ∅)) WordInterface.empty
-      (WordInterface.exec sigPartyPort sigRealNetPort) b cap oracle (k r) s1 sO) :
-    RepliesFitOn (corruptRouter ∅ (sigProtocol S κ ∅))
-      WordInterface.empty (WordInterface.exec sigPartyPort sigRealNetPort) b cap oracle
-      (ProbOracleComp.query q >>= k) s0 sO :=
-  RepliesFitOn.query_of_run_eq_pure q s0 s1 hEq hr hk
 
 private theorem sigStep_tickSign_support (S : WordSignatureScheme) (κ b : ℕ)
     (pk sk msg : List Bool) {r s'}
@@ -1470,13 +1413,61 @@ private abbrev JucHybridSpec (m : ℕ) :=
       (JucNetQ m ⊕ RoutedNetQ 2 SigInput SigNetQ))
     (RoutedNetR SigOutput (Unit ⊕ RoutedNetR SigOutput Unit))
 
-private theorem runFrom_juc_bind {m κ : ℕ} {α β : Type}
-    (p : ProbOracleComp (JucHybridSpec m) α) (k : α → ProbOracleComp (JucHybridSpec m) β)
-    (s : JucState m) :
-    (routeCorrupt ∅ (hybridWrap (jucSigHybrid m κ ∅))).runFrom (p >>= k) s =
-      (routeCorrupt ∅ (hybridWrap (jucSigHybrid m κ ∅))).runFrom p s >>= fun x : α × JucState m =>
-        (routeCorrupt ∅ (hybridWrap (jucSigHybrid m κ ∅))).runFrom (k x.1) x.2 :=
-  Machine.runFrom_bind (routeCorrupt ∅ (hybridWrap (jucSigHybrid m κ ∅))) p k s
+private theorem rf_juc_party {α β State : Type} {m κ b cap : ℕ} {S : WordSignatureScheme}
+    {oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool)}
+    {sO : State} (i : Fin 2) (req : SubSessionInput (Fin m) SigInput) (js : JucState m)
+    (sl : SigSlots) (pk sk : List Bool) (reg : Bool)
+    (rest : Option SigOutput → ProbOracleComp (JucHybridSpec m) α)
+    (cont : α × JucState m → ProbOracleComp _ β)
+    (hcap : (sigPartyPort.reply (sl.onInput (if reg then some pk else none) i
+      (sigPoll i)).1).length ≤ cap)
+    (hk : let r := sl.onInput (if reg then some pk else none) i (sigPoll i)
+      let p := js.onParty r.1 i req
+      RepliesFitOn (corruptRouter ∅ (sigProtocol S κ ∅)) WordInterface.empty
+        (WordInterface.exec sigPartyPort sigRealNetPort) b cap oracle
+        ((routeCorrupt ∅ (hybridWrap (jucSigHybrid m κ ∅))).runFrom (rest p.1) p.2 >>= cont)
+        (r.2, (pk, sk), reg) sO) :
+    RepliesFitOn (corruptRouter ∅ (sigProtocol S κ ∅)) WordInterface.empty
+      (WordInterface.exec sigPartyPort sigRealNetPort) b cap oracle
+      ((routeCorrupt ∅ (hybridWrap (jucSigHybrid m κ ∅))).runFrom
+        (queryParty i req >>= rest) js >>= cont) (sl, (pk, sk), reg) sO := by
+  erw [Machine.runFrom_bind, Machine.runFrom_query, jucHybrid_handle_party, bind_assoc]
+  refine RepliesFitOn.query_of_run_eq_pure _ _ _ (sigStep_party S sl pk sk reg i (sigPoll i))
+    hcap ?_
+  exact hk
+
+private theorem rf_juc_submit {α β State : Type} {m κ b cap : ℕ} {S : WordSignatureScheme}
+    {oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool)}
+    {sO : State} (i : Fin 2) (j : Fin m) (js : JucState m)
+    (sl : SigSlots) (pk sk : List Bool) (reg : Bool) (x : SigInput)
+    (rest : JucPlainRoutedR → ProbOracleComp (JucHybridSpec m) α)
+    (cont : α × JucState m → ProbOracleComp _ β)
+    (hnext : ((js.side i).collect (sl.onInput (if reg then some pk else none) i
+      (sigPoll i)).1).next i j = some x)
+    (hpollCap : (sigPartyPort.reply (sl.onInput (if reg then some pk else none) i
+      (sigPoll i)).1).length ≤ cap)
+    (hxCap : (sigPartyPort.reply ((sl.onInput (if reg then some pk else none) i
+      (sigPoll i)).2.onInput (if reg then some pk else none) i x).1).length ≤ cap)
+    (hk : let r0 := sl.onInput (if reg then some pk else none) i (sigPoll i)
+      let r1 := r0.2.onInput (if reg then some pk else none) i x
+      let sd' := { (js.side i).collect r0.1 with active := some j }
+      RepliesFitOn (corruptRouter ∅ (sigProtocol S κ ∅)) WordInterface.empty
+        (WordInterface.exec sigPartyPort sigRealNetPort) b cap oracle
+        ((routeCorrupt ∅ (hybridWrap (jucSigHybrid m κ ∅))).runFrom (rest (.inr (.inl ())))
+          { js with side := Function.update js.side i sd' } >>= cont)
+        (r1.2, (pk, sk), reg) sO) :
+    RepliesFitOn (corruptRouter ∅ (sigProtocol S κ ∅)) WordInterface.empty
+      (WordInterface.exec sigPartyPort sigRealNetPort) b cap oracle
+      ((routeCorrupt ∅ (hybridWrap (jucSigHybrid m κ ∅))).runFrom
+        (queryAdv (.inr (.inl (.submit i j))) >>= rest) js >>= cont)
+      (sl, (pk, sk), reg) sO := by
+  erw [Machine.runFrom_bind, Machine.runFrom_query, jucHybrid_handle_submit, bind_assoc]
+  refine RepliesFitOn.query_of_run_eq_pure _ _ _ (sigStep_party S sl pk sk reg i (sigPoll i))
+    hpollCap ?_
+  simp only [PFunctor.FreeM.bind_eq_bind, pure_bind, hnext]
+  erw [bind_assoc]
+  refine RepliesFitOn.query_of_run_eq_pure _ _ _ (sigStep_party S _ pk sk reg i x) hxCap ?_
+  exact hk
 
 private theorem repliesFitOn_juc_sign_step {β State : Type} (m : ℕ) (j : Fin m)
     (S : WordSignatureScheme) (κ b cap L : ℕ) (pk sk msg : List Bool)
@@ -1506,59 +1497,46 @@ private theorem repliesFitOn_juc_sign_step {β State : Type} (m : ℕ) (j : Fin 
   have hsoCap : (sigPartyPort.reply (so.map SigOutput.signature)).length ≤ cap := by
     cases so with | none => exact hnone | some s' => exact hsigReplyCap s' (hso s' rfl)
   simp only [jucPlainForgerSignHandler, bind_assoc, pure_bind]
-  erw [runFrom_juc_bind, Machine.runFrom_query, jucHybrid_handle_party, bind_assoc]
-  refine rf_pure (sigStep_party S { sigOut := so } pk sk true 0 (sigPoll 0)) hsoCap ?_
+  refine rf_juc_party 0 ⟨j, .sign msg⟩ _ { sigOut := so } pk sk true _ _ hsoCap ?_
   dsimp only
-  let js0 := jucCleanSig m j pk so
-  let js1 := (js0.onParty (so.map SigOutput.signature) 0 ⟨j, .sign msg⟩).2
-  have hc1 : (js1.side 0).collect (so.map SigOutput.signature) = js1.side 0 := by
-    cases so <;> simp [js1, js0, jucCleanSig, JucState.onParty, JucSide.collect]
-  have hnext : (js1.side 0).next 0 j = some (.sign (tagSession j msg)) := by
-    cases so <;> simp [js1, js0, jucCleanSig, JucSide.next, JucState.onParty, JucSide.collect,
-      SigSlots.onInput, SigSlots.onSigner, SigSlots.unanswered, tagInput]
-  let js2 : JucState m :=
-    { js1 with side := Function.update js1.side 0 { js1.side 0 with active := some j } }
-  dsimp only [js0, js1] at hc1 hnext
-  simp only [sigPoll, SigSlots.onInput, SigSlots.onSigner]
-  erw [runFrom_juc_bind, Machine.runFrom_query, jucHybrid_handle_submit, bind_assoc]
-  refine rf_pure (sigStep_party S { sigOut := so } pk sk true 0 (sigPoll 0)) hsoCap ?_
-  dsimp only
-  simp only [PFunctor.FreeM.bind_eq_bind]
-  erw [pure_bind]
-  simp only [sigPoll, ↓reduceIte, SigSlots.onInput, SigSlots.onSigner, hc1, hnext]
-  erw [bind_assoc]
-  refine rf_pure (sigStep_party S { sigOut := so } pk sk true 0 (.sign (tagSession j msg))) hnone ?_
-  simp only [SigSlots.onInput, SigSlots.onSigner, Option.isSome_some, Option.isNone_none,
-    Bool.true_and, ↓reduceIte]
-  erw [pure_bind, runFrom_juc_bind, Machine.runFrom_query, jucHybrid_handle_tick, bind_assoc]
+  let js1 := ((jucCleanSig m j pk so).onParty (so.map SigOutput.signature) 0 ⟨j, .sign msg⟩).2
+  refine rf_juc_submit 0 j js1 { sigOut := so } pk sk true (.sign (tagSession j msg)) _ _
+    (by cases so <;> simp [js1, jucCleanSig, JucSide.next, JucState.onParty, JucSide.collect,
+      SigSlots.onInput, SigSlots.onSigner, SigSlots.unanswered, tagInput, sigPoll]) hsoCap
+    (by simpa [sigPoll, SigSlots.onInput, SigSlots.onSigner] using hnone) ?_
+  simp only [sigPoll, SigSlots.onInput, SigSlots.onSigner, Option.isSome_some,
+    Option.isNone_none, Bool.true_and, ↓reduceIte]
+  erw [Machine.runFrom_bind, Machine.runFrom_query, jucHybrid_handle_tick, bind_assoc]
   refine RepliesFitOn.query
-    (q := (Sum.inr (Sum.inr SigNetQ.tickSign) :
-      (Fin 2 × SigInput) ⊕ RoutedNetQ 2 SigInput SigNetQ))
-    (fun ⟨⟨r, s'⟩, _⟩ hx => ?_) fun ⟨⟨r, s'⟩, sO'⟩ hx => ?_
-  · obtain ⟨sig, _, rfl, rfl⟩ := sigStep_tickSign_support S κ b pk sk (tagSession j msg)
-      (ProbOracleComp.mem_support_of_mem oracle hx)
-    exact (by decide : (sigRealNetPort.reply (.inr ())).length ≤ 8).trans hbound.2
-  · have hsOEq : sO' = sO := by
-      have hx' := hx
-      rw [runWith_lowerWith_empty, PMF.mem_support_map_iff] at hx'
-      obtain ⟨_, -, heq⟩ := hx'
-      exact (Prod.mk.inj heq).2.symm
-    subst hsOEq
-    obtain ⟨sig, hsig, rfl, rfl⟩ := sigStep_tickSign_support S κ b pk sk (tagSession j msg)
-      (ProbOracleComp.mem_support_of_mem oracle hx)
-    dsimp only
-    simp only [PFunctor.FreeM.bind_eq_bind]
-    erw [pure_bind, runFrom_juc_bind, Machine.runFrom_query, jucHybrid_handle_party, bind_assoc]
-    refine rf_pure (sigStep_party S { sigOut := some sig } pk sk true 0 (sigPoll 0))
-      (hsigReplyCap sig (hsigLen sig hsig)) ?_
-    have hpoll : js2.onParty (some (.signature sig)) 0 ⟨j, .pollSign⟩ =
-        (some (.signature sig), jucCleanSig m j pk (some sig)) := by
-      dsimp only [js2, js1, js0, jucCleanSig, JucState.onParty, JucSide.collect,
-        SigSlots.onInput, SigSlots.onSigner, SigSlots.deliver]
-      cases so <;> simp [↓reduceIte, Function.update_self, Function.update_idem]
-    simp only [sigPoll, ↓reduceIte, Option.map, SigSlots.onInput, SigSlots.onSigner]
-    erw [hpoll, Machine.runFrom_pure, pure_bind]
-    exact hk sig hsig
+    (q := (.inr (.inr .tickSign) : (Fin 2 × SigInput) ⊕ RoutedNetQ 2 SigInput SigNetQ))
+    (fun ⟨⟨r, s'⟩, _⟩ hx => by
+      obtain ⟨sig, _, rfl, rfl⟩ := sigStep_tickSign_support S κ b pk sk (tagSession j msg)
+        (ProbOracleComp.mem_support_of_mem oracle hx)
+      exact (by decide : (sigRealNetPort.reply (.inr ())).length ≤ 8).trans hbound.2)
+    fun ⟨⟨r, s'⟩, sO'⟩ hx => by
+      have hsO : sO' = sO := by
+        have hx' := hx
+        rw [runWith_lowerWith_empty, PMF.mem_support_map_iff] at hx'
+        obtain ⟨_, -, hEq⟩ := hx'
+        exact (Prod.mk.inj hEq).2.symm
+      subst hsO
+      obtain ⟨sig, hsig, rfl, rfl⟩ := sigStep_tickSign_support S κ b pk sk (tagSession j msg)
+        (ProbOracleComp.mem_support_of_mem oracle hx)
+      dsimp only
+      simp only [PFunctor.FreeM.bind_eq_bind, pure_bind]
+      refine rf_juc_party 0 ⟨j, .pollSign⟩ _ { sigOut := some sig } pk sk true _ _
+        (hsigReplyCap sig (hsigLen sig hsig)) ?_
+      let sd : JucSide m :=
+        { slots := ((js1.side 0).collect (so.map SigOutput.signature)).slots, active := some j }
+      let js2 : JucState m := { js1 with side := Function.update js1.side 0 sd }
+      have hpoll : js2.onParty (some (.signature sig)) 0 ⟨j, .pollSign⟩ =
+          (some (.signature sig), jucCleanSig m j pk (some sig)) := by
+        dsimp only [js2, sd, js1, jucCleanSig, JucState.onParty, JucSide.collect, SigSlots.onInput,
+          SigSlots.onSigner, SigSlots.deliver]
+        cases so <;> simp [↓reduceIte, Function.update_self, Function.update_idem]
+      simp only [sigPoll, ↓reduceIte, Option.map, SigSlots.onInput, SigSlots.onSigner]
+      erw [hpoll, Machine.runFrom_pure, pure_bind]
+      exact hk sig hsig
 
 private theorem repliesFitOn_juc_forger_loop {α β State : Type} (m : ℕ) (j : Fin m)
     (S : WordSignatureScheme) (κ b cap M L : ℕ) (pk sk : List Bool)
@@ -1627,54 +1605,76 @@ private theorem jucPlainForgerEnv_capVerifyPhase {State : Type} (m : ℕ) (j : F
     RepliesFitOn (corruptRouter ∅ (sigProtocol S κ ∅))
       WordInterface.empty (WordInterface.exec sigPartyPort sigRealNetPort) b cap oracle
       ((routeCorrupt ∅ (hybridWrap (jucSigHybrid m κ ∅))).runFrom (if out.2.contains out.1.1 then
-        pure false else
-        queryParty 1 ⟨j, .verify pk out.1.1 out.1.2⟩ >>= fun _ =>
-        queryAdv (.inr (.inl (.submit 1 j))) >>= fun _ =>
-        queryAdv (.inr (.inr (.inr .tickVerify))) >>= fun _ =>
-        queryParty 1 ⟨j, .pollVerify⟩ >>= fun verReply =>
-        pure (match verReply with | some (.verified ok) => ok | _ => false))
+        pure false else jucPlainForgerVerifyStep m j pk out.1.1 out.1.2)
         (jucCleanSig m j pk so) >>= fun x => pure x.1) ({ sigOut := so }, (pk, sk), true) sO := by
   have hnone : (sigPartyPort.reply none).length ≤ cap := (by decide : _ ≤ 8).trans h8
   have hunit : (sigRealNetPort.reply (.inr ())).length ≤ cap := (by decide : _ ≤ 8).trans h8
   have hverCap : ∀ vb : Bool, (sigPartyPort.reply (some (.verified vb))).length ≤ cap :=
     fun vb => (by cases vb <;> decide : _ ≤ 8).trans h8
   cases out.2.contains out.1.1
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    erw [runFrom_juc_bind, Machine.runFrom_query, jucHybrid_handle_party, bind_assoc]
-    refine rf_pure (sigStep_party S { sigOut := so } pk sk true 1 (sigPoll 1)) hnone ?_
+  · simp only [Bool.false_eq_true, ↓reduceIte, jucPlainForgerVerifyStep]
+    refine rf_juc_party 1 ⟨j, .verify pk out.1.1 out.1.2⟩ _ { sigOut := so } pk sk true _ _
+      hnone ?_
     dsimp only
-    let jv1 := ((jucCleanSig m j pk so).onParty none 1 ⟨j, .verify pk out.1.1 out.1.2⟩).2
-    have hvn : (jv1.side 1).next 1 j = some (.verify pk (tagSession j out.1.1) out.1.2) := by
-      simp [jv1, jucCleanSig, JucSide.next, JucState.onParty, JucSide.collect, SigSlots.onInput,
-        SigSlots.onVerifier, SigSlots.unanswered, tagInput]
-    dsimp only [jv1] at hvn
-    simp only [sigPoll, SigSlots.onInput, SigSlots.onVerifier]
-    erw [runFrom_juc_bind, Machine.runFrom_query, jucHybrid_handle_submit, bind_assoc]
-    refine rf_pure (sigStep_party S { sigOut := so } pk sk true 1 (sigPoll 1)) hnone ?_
-    dsimp only
-    simp only [PFunctor.FreeM.bind_eq_bind]
-    erw [pure_bind]
+    refine rf_juc_submit 1 j _ { sigOut := so } pk sk true
+      (.verify pk (tagSession j out.1.1) out.1.2) _ _
+      (by simp [jucCleanSig, JucSide.next, JucState.onParty, JucSide.collect, SigSlots.onInput,
+        SigSlots.onVerifier, SigSlots.unanswered, tagInput, sigPoll]) hnone
+      (by simpa [sigPoll, SigSlots.onInput, SigSlots.onVerifier] using hnone) ?_
     simp only [sigPoll, (by decide : (1 : Fin 2) ≠ 0), ↓reduceIte, Option.map, SigSlots.onInput,
-      SigSlots.onVerifier, JucSide.collect, hvn]
-    erw [bind_assoc]
-    refine rf_pure
-      (sigStep_party S { sigOut := so } pk sk true 1
-        (.verify pk (tagSession j out.1.1) out.1.2)) hnone ?_
-    simp only [SigSlots.onInput, SigSlots.onVerifier, Option.isNone_none, ↓reduceIte]
-    erw [pure_bind, runFrom_juc_bind, Machine.runFrom_query, jucHybrid_handle_tick, bind_assoc]
-    refine rf_pure (sigStep_tickVerify S pk sk pk (tagSession j out.1.1) out.1.2 so) hunit ?_
-    dsimp only
-    erw [runFrom_juc_bind, Machine.runFrom_query, jucHybrid_handle_party, bind_assoc]
-    refine rf_pure
-      (sigStep_party S { sigOut := so, verifyOut := some (S.verify pk (tagSession j out.1.1)
-        out.1.2) } pk sk true 1 (sigPoll 1)) (hverCap _) ?_
-    dsimp only
+      SigSlots.onVerifier, Option.isNone_none]
+    erw [Machine.runFrom_bind, Machine.runFrom_query, jucHybrid_handle_tick, bind_assoc]
+    refine RepliesFitOn.query_of_run_eq_pure _ _ _
+      (sigStep_tickVerify S pk sk pk (tagSession j out.1.1) out.1.2 so) hunit ?_
+    refine rf_juc_party 1 ⟨j, .pollVerify⟩ _ { sigOut := so, verifyOut := some (S.verify pk
+      (tagSession j out.1.1) out.1.2) } pk sk true _ _ (hverCap _) ?_
     simp only [sigPoll, SigSlots.onInput, SigSlots.onVerifier]
     erw [Machine.runFrom_pure, pure_bind]
     exact RepliesFitOn.pure _ _ _
   · simp only [↓reduceIte]
     erw [Machine.runFrom_pure, pure_bind]
     exact RepliesFitOn.pure false _ _
+
+private theorem rf_juc_key {State : Type} {m κ b cap : ℕ} {S : WordSignatureScheme}
+    {oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool)}
+    {sO : State} (j : Fin m) (js : JucState m) (pk sk : List Bool) (reg : Bool)
+    (rest : JucPlainRoutedR → ProbOracleComp (JucHybridSpec m) Bool)
+    (hjs : ((js.side 0).slots j).keyGenPending = true)
+    (hnone : (sigPartyPort.reply none).length ≤ cap)
+    (hresCap : (sigPartyPort.reply (if reg then some (.key pk) else none)).length ≤ cap)
+    (hk : RepliesFitOn (corruptRouter ∅ (sigProtocol S κ ∅)) WordInterface.empty
+      (WordInterface.exec sigPartyPort sigRealNetPort) b cap oracle
+      ((routeCorrupt ∅ (hybridWrap (jucSigHybrid m κ ∅))).runFrom (rest (.inr (.inl ())))
+        (js.fetchKey none j (if reg then some pk else none)) >>= fun x => pure x.1)
+      ({ keyGenPending := !reg }, (pk, sk), reg) sO) :
+    RepliesFitOn (corruptRouter ∅ (sigProtocol S κ ∅)) WordInterface.empty
+      (WordInterface.exec sigPartyPort sigRealNetPort) b cap oracle
+      ((routeCorrupt ∅ (hybridWrap (jucSigHybrid m κ ∅))).runFrom
+        (queryAdv (.inr (.inl (.key j))) >>= rest) js >>= fun x => pure x.1)
+      ({}, (pk, sk), reg) sO := by
+  erw [Machine.runFrom_bind, Machine.runFrom_query, jucHybrid_handle_key, bind_assoc]
+  refine RepliesFitOn.query_of_run_eq_pure _ _ _ (sigStep_party S {} pk sk reg 0 (sigPoll 0))
+    hnone ?_
+  cases reg
+  · simp only [PFunctor.FreeM.bind_eq_bind, pure_bind, sigPoll, ↓reduceIte, Option.map,
+      SigSlots.onInput, SigSlots.onSigner, JucSide.collect, hjs]
+    refine RepliesFitOn.query_of_run_eq_pure _ _ _ (sigStep_party S {} pk sk false 0 .keyGen)
+      hnone ?_
+    refine RepliesFitOn.query_of_run_eq_pure _ _ _
+      (sigStep_party S { keyGenPending := true } pk sk false 0 .pollKey) hnone ?_
+    simp only [Bool.not_false] at hk
+    simp only [Bool.false_eq_true, ↓reduceIte, Option.map, sigKeyOf, SigSlots.onInput,
+      SigSlots.onSigner]
+    exact hk
+  · simp only [PFunctor.FreeM.bind_eq_bind, pure_bind, sigPoll, ↓reduceIte, Option.map,
+      SigSlots.onInput, SigSlots.onSigner, JucSide.collect, hjs]
+    refine RepliesFitOn.query_of_run_eq_pure _ _ _ (sigStep_party S {} pk sk true 0 .keyGen)
+      hnone ?_
+    refine RepliesFitOn.query_of_run_eq_pure _ _ _ (sigStep_party S {} pk sk true 0 .pollKey)
+      hresCap ?_
+    simp only [Bool.not_true] at hk
+    simp only [↓reduceIte, Option.map, sigKeyOf, SigSlots.onInput, SigSlots.onSigner]
+    exact hk
 
 private theorem jucPlainForgerEnv_capKeyPhase {State : Type} (m : ℕ) (j : Fin m)
     (S : WordSignatureScheme) (κ b cap : ℕ) (pk sk : List Bool)
@@ -1695,50 +1695,35 @@ private theorem jucPlainForgerEnv_capKeyPhase {State : Type} (m : ℕ) (j : Fin 
         fun x => pure x.1) ({}, (pk, sk), false) sO := by
   have hnone : (sigPartyPort.reply none).length ≤ cap := (by decide : _ ≤ 8).trans h8
   have hunit : (sigRealNetPort.reply (.inr ())).length ≤ cap := (by decide : _ ≤ 8).trans h8
-  erw [runFrom_juc_bind, Machine.runFrom_query, jucHybrid_handle_party, bind_assoc]
-  refine rf_pure (sigStep_party S {} pk sk false 0 (sigPoll 0)) hnone ?_
+  refine rf_juc_party 0 ⟨j, .keyGen⟩ _ {} pk sk false _ _ hnone ?_
   dsimp only
+  simp only [sigPoll, SigSlots.onInput, SigSlots.onSigner]
   let js1 := (({} : JucState m).onParty none 0 ⟨j, .keyGen⟩).2
   have hjs1 : ((js1.side 0).slots j).keyGenPending = true := by
     simp [js1, JucState.onParty, JucSide.collect, SigSlots.onInput, SigSlots.onSigner]
-  dsimp only [js1] at hjs1
-  simp only [sigPoll, SigSlots.onInput, SigSlots.onSigner]
-  erw [runFrom_juc_bind, Machine.runFrom_query, jucHybrid_handle_key, bind_assoc]
-  refine rf_pure (sigStep_party S {} pk sk false 0 (sigPoll 0)) hnone ?_
-  dsimp only
-  simp only [PFunctor.FreeM.bind_eq_bind]
-  erw [pure_bind]
-  simp only [sigPoll, ↓reduceIte, Option.map, SigSlots.onInput, SigSlots.onSigner, JucSide.collect,
-    hjs1]
-  erw [bind_assoc]
-  refine rf_pure (sigStep_party S {} pk sk false 0 .keyGen) hnone ?_
-  erw [bind_assoc]
-  refine rf_pure (sigStep_party S { keyGenPending := true } pk sk false 0 .pollKey) hnone ?_
+  refine rf_juc_key j js1 pk sk false _ hjs1 hnone hnone ?_
   let js2 := js1.fetchKey none j none
-  have hjs2 : ((js2.side 0).slots j).keyGenPending = true := by
-    simpa [js2, JucState.fetchKey, JucSide.collect] using hjs1
-  erw [pure_bind, runFrom_juc_bind, Machine.runFrom_query, jucHybrid_handle_tick, bind_assoc]
-  refine rf_pure (sigStep_tickKeyGen S pk sk) hunit ?_
-  dsimp only
-  erw [runFrom_juc_bind, Machine.runFrom_query, jucHybrid_handle_key, bind_assoc]
-  refine rf_pure (sigStep_party S {} pk sk true 0 (sigPoll 0)) hnone ?_
-  dsimp only
-  simp only [PFunctor.FreeM.bind_eq_bind]
-  erw [pure_bind]
-  dsimp only [js2, js1] at hjs2
-  simp only [sigPoll, Bool.false_eq_true, ↓reduceIte, Option.map, SigSlots.onInput,
-    SigSlots.onSigner, JucSide.collect, show sigKeyOf none = none from rfl, hjs2]
-  erw [bind_assoc]
-  refine rf_pure (sigStep_party S {} pk sk true 0 .keyGen) hnone ?_
-  erw [bind_assoc]
-  refine rf_pure (sigStep_party S {} pk sk true 0 .pollKey) hpkCap ?_
-  have hclean : js2.fetchKey none j (some pk) = jucCleanKey m j pk := by
+  change RepliesFitOn (corruptRouter ∅ (sigProtocol S κ ∅)) WordInterface.empty
+    (WordInterface.exec sigPartyPort sigRealNetPort) b cap oracle
+    ((routeCorrupt ∅ (hybridWrap (jucSigHybrid m κ ∅))).runFrom
+      (queryAdv (.inr (.inr (.inr .tickKeyGen))) >>= fun _ =>
+        queryAdv (.inr (.inl (.key j))) >>= fun _ =>
+        queryParty 0 ⟨j, .pollKey⟩ >>= rest) js2 >>= fun x => pure x.1)
+    ({ keyGenPending := true }, (pk, sk), false) sO
+  erw [Machine.runFrom_bind, Machine.runFrom_query, jucHybrid_handle_tick, bind_assoc]
+  refine RepliesFitOn.query_of_run_eq_pure _ _ _ (sigStep_tickKeyGen S pk sk) hunit ?_
+  change RepliesFitOn (corruptRouter ∅ (sigProtocol S κ ∅)) WordInterface.empty
+    (WordInterface.exec sigPartyPort sigRealNetPort) b cap oracle
+    ((routeCorrupt ∅ (hybridWrap (jucSigHybrid m κ ∅))).runFrom
+      (queryAdv (.inr (.inl (.key j))) >>= fun _ =>
+        queryParty 0 ⟨j, .pollKey⟩ >>= rest) js2 >>= fun x => pure x.1)
+    ({}, (pk, sk), true) sO
+  refine rf_juc_key j js2 pk sk true _
+    (by simpa [js2, JucState.fetchKey, JucSide.collect] using hjs1) hnone hpkCap ?_
+  simp only [↓reduceIte, show js2.fetchKey none j (some pk) = jucCleanKey m j pk by
     simp [js2, js1, JucState.fetchKey, JucState.onParty, JucSide.collect, SigSlots.onInput,
-      SigSlots.onSigner, jucCleanKey, Function.update_idem, Function.update_eq_self]
-  simp only [sigKeyOf]
-  erw [hclean, pure_bind]
-  erw [runFrom_juc_bind, Machine.runFrom_query, jucHybrid_handle_party, bind_assoc]
-  refine rf_pure (sigStep_party S {} pk sk true 0 (sigPoll 0)) hnone ?_
+      SigSlots.onSigner, jucCleanKey, Function.update_idem, Function.update_eq_self]]
+  refine rf_juc_party 0 ⟨j, .pollKey⟩ _ {} pk sk true _ _ hnone ?_
   have hpollOut : ((jucCleanKey m j pk).onParty none 0 ⟨j, .pollKey⟩) =
       (some (.key pk), jucCleanKey m j pk) := by
     simp [JucState.onParty, JucSide.collect, jucCleanKey, SigSlots.onInput, SigSlots.onSigner]
@@ -1758,13 +1743,13 @@ theorem jucPlainForgerEnv_protocolCap (m : ℕ) (j : Fin m) (S : WordSignatureSc
         (jucPlainForgerEnv m j forger)) := by
   dsimp only [Computational.innerTester]
   rw [absorbAdversary_dummy]
-  obtain ⟨ck, dk, hkeyLen⟩ := S.keyGen_ppt.length_le
   obtain ⟨cq, dq, hqBound⟩ := hforger.query_bounds
   obtain ⟨cs, ds, hsigLen⟩ := S.sign_ppt.length_le
-  let K : ℕ → ℕ := fun κ => ck * (κ + 1) ^ dk
+  let K := JucPlainInternal.keyBound S
   let M : ℕ → ℕ := fun κ => cq * (κ + K κ + 2) ^ dq
   let L : ℕ → ℕ := fun κ => cs * (2 * K κ + (m + M κ) + 2) ^ ds
   let cap : EnvParam → ℕ := fun e => K e.secParam + L e.secParam + 8
+  have hkb := JucPlainInternal.computable_keyBound S
   refine ⟨cap, by dsimp only [cap, L, M, K]; realize_ppt, fun e State oracle sO s0 hs0 => ?_⟩
   have hinitEq : ((corruptRouter ∅ (sigProtocol S e.secParam ∅)).init.eval :
       PMF (SigSlots × (List Bool × List Bool) × Bool)) =
@@ -1773,11 +1758,10 @@ theorem jucPlainForgerEnv_protocolCap (m : ℕ) (j : Fin m) (S : WordSignatureSc
       sigHybrid, sigResource, Machine.comp]
     rfl
   supp_cases hs0 [hinitEq] with ⟨⟨pk, sk⟩, hkeys, rfl⟩
-  have hpksk := hkeyLen e.secParam (pk, sk) hkeys
-  simp only [encUnary_apply, List.length_replicate, length_encProd, encBits_apply] at hpksk
+  have ⟨hpk, hsk⟩ := JucPlainInternal.keyGen_le_keyBound S hkeys
   have hsat : (forger e.secParam pk).QueriesSatisfy fun req => req.2.length ≤ M e.secParam :=
-    (hqBound e.secParam pk).2.mono fun _ hlen =>
-      hlen.trans (Nat.mul_le_mul_left cq (Nat.pow_le_pow_left (by dsimp only [K]; omega) dq))
+    (hqBound e.secParam pk).2.mono fun _ hlen => hlen.trans
+      (Nat.mul_le_mul_left cq (Nat.pow_le_pow_left (by dsimp only [K] at hpk ⊢; omega) dq))
   have hsigCap : ∀ msg, msg.length ≤ M e.secParam →
       ∀ sig ∈ (S.sign sk (tagSession j msg)).eval.support, sig.length ≤ L e.secParam := by
     intro msg hmsg sig hsig
@@ -1785,14 +1769,12 @@ theorem jucPlainForgerEnv_protocolCap (m : ℕ) (j : Fin m) (S : WordSignatureSc
     simp only [length_encProd, encBits_apply, tagSession, List.length_append, List.length_replicate,
       List.length_cons] at hs
     exact hs.trans (Nat.mul_le_mul_left cs
-      (Nat.pow_le_pow_left (by have := j.isLt; dsimp only [K]; omega) ds))
-  have h8 : 8 ≤ cap e := by
-    dsimp only [cap]
-    omega
+      (Nat.pow_le_pow_left (by have := j.isLt; dsimp only [K] at hsk ⊢; omega) ds))
+  have h8 : 8 ≤ cap e := Nat.le_add_left 8 _
   have hpkCap : (sigPartyPort.reply (some (.key pk))).length ≤ cap e :=
     (show (sigPartyPort.reply (some (.key pk))).length ≤ pk.length + 4 by
       simp [sigPartyPort, sigIOPort, WordPort.party, WordPort.ofDecoder, encSigOutputPayload,
-        encSigOutput_toSum, encSum, encBits]).trans (by dsimp only [cap, K] at hpksk ⊢; omega)
+        encSigOutput_toSum, encSum, encBits]).trans (by dsimp only [cap, K] at hpk ⊢; omega)
   dsimp only [absorbHybrid, Machine.link, jucPlainForgerEnv]
   erw [show (ProbOracleComp.sample _ : ProbOracleComp _ (JucState m)) = pure {} from rfl]
   simp only [map_eq_bind_pure_comp]
@@ -1805,12 +1787,7 @@ theorem jucPlainForgerEnv_protocolCap (m : ℕ) (j : Fin m) (S : WordSignatureSc
     (forger e.secParam pk) hsat
     (fun out js => (routeCorrupt ∅ (hybridWrap (jucSigHybrid m e.secParam ∅))).runFrom
       (if out.2.contains out.1.1 then pure false else
-        queryParty 1 ⟨j, .verify pk out.1.1 out.1.2⟩ >>= fun _ =>
-        queryAdv (.inr (.inl (.submit 1 j))) >>= fun _ =>
-        queryAdv (.inr (.inr (.inr .tickVerify))) >>= fun _ =>
-        queryParty 1 ⟨j, .pollVerify⟩ >>= fun verReply =>
-        pure (match verReply with | some (.verified ok) => ok | _ => false)) js >>= fun y =>
-      pure y.1)
+        jucPlainForgerVerifyStep m j pk out.1.1 out.1.2) js >>= fun y => pure y.1)
     (fun out so _ => jucPlainForgerEnv_capVerifyPhase m j S e.secParam e.replyBound (cap e) pk sk
       oracle sO h8 out so) [] none (fun _ h => by cases h)
 

@@ -7,10 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.ConcreteCallProfile
+public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.Converse
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.Realize
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ForgerComparison
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ForgerCertificate
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
@@ -19,19 +19,18 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Codec
 import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.SimulatorCert
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Concrete
-import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ForgerComparison
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.UniformNat
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Concrete UC security, non-necessity of untagged `EUFCMA`, and separations for
-`jucSigPlainProtocol`
+# Concrete UC security and separations for `jucSigPlainProtocol`
 
 Library infrastructure and concrete UC theorems (original formalization in this library's word-port
 UC model, not cited ITM-UC theorems) establishing corrupted-signer security, child EUF-CMA
@@ -65,6 +64,8 @@ sealed). On `untaggedBypassSig m S`, honest-verifier emulation holds only for `1
   profile.
 * `Cslib.Crypto.Protocols.UC.dyadicBrokenSig`: broken signature scheme parameterized by a base
   scheme `S` and dyadic break fraction `(min (2 ^ b) num : ℝ≥0) / (2 ^ b : ℝ≥0)`.
+* `Cslib.Crypto.Protocols.UC.dyadicBranchForger`: forger wrapper targeting the `false`-branch base
+  scheme `S` inside `dyadicBrokenSig S b num`.
 
 ## Main results
 
@@ -91,8 +92,9 @@ sealed). On `untaggedBypassSig m S`, honest-verifier emulation holds only for `1
   signing-query-count bounds `ucAbsorbBound (ucAbsorbBound qZ qA) 3` for all corruption sets `C`
   (`0 ∈ C` yields advantage `0`).
 * `Cslib.Crypto.Protocols.UC.isOraclePPT_jucPlainCutForger`,
-  `Cslib.Crypto.Protocols.UC.advantage_jucSigPlain_le_sigCutForger`: strict-PPT `sigCutForger`
-  advantage bound across all `C`, requiring child `RepliesFitOn` only in the `0 ∉ C` branch.
+  `Cslib.Crypto.Protocols.UC.advantage_jucSigPlain_le_sigCutForger_of_repliesFitOn`: conditional
+  strict-PPT `sigCutForger` reduction helper across all `C`, requiring a child `RepliesFitOn`
+  certificate only in the `0 ∉ C` branch.
 
 ### 3. Non-necessity of untagged `EUFCMA`
 * `Cslib.Crypto.Protocols.UC.isOraclePPT_zeroPairForger`,
@@ -110,22 +112,24 @@ sealed). On `untaggedBypassSig m S`, honest-verifier emulation holds only for `1
   `Cslib.Crypto.Protocols.UC.succProbability_eufCmaGame_dyadicBrokenSig_le`: `zeroPairForger`
   achieves exact probability `(min (2 ^ b) num : ℝ≥0) / (2 ^ b : ℝ≥0)`, while every uniform
   oracle-PPT forger is upper-bounded by `(min (2 ^ b) num : ℝ≥0) / (2 ^ b : ℝ≥0)` plus the
-  base scheme's `S.eufCmaGame` success probability (yielding genuine `< 1` asymptotic forging
-  probability when `S.EUFCMA` holds and `0 < num < 2 ^ b`).
+  base scheme's `S.eufCmaGame` success probability (yielding an asymptotic forging upper bound
+  strictly below `1` when `S.EUFCMA` holds and `0 < num < 2 ^ b`).
 * `Cslib.Crypto.Protocols.UC.not_jucSigPlain_indistinguishableWithin_dyadic`,
   `Cslib.Crypto.Protocols.UC.not_jucSigPlain_concreteWitness_ppt_dyadic`,
   `Cslib.Crypto.Protocols.UC.not_jucSigPlain_concreteEmulates_ppt_dyadic`,
   `Cslib.Crypto.Protocols.UC.not_jucSigPlain_concreteEmulates_runtime_dyadic`,
   `Cslib.Crypto.Protocols.UC.not_jucSigPlain_emulatesOn_dyadic`: refutations of
-  `Game.IndistinguishableWithin`, statistical `PPTEnvBudget` (`WithinPPTEnv`) and `RuntimeBudget`
-  (`WithinRuntime`) realizations, and `Computational.EmulatesOn` for every simulator.
+  `Game.IndistinguishableWithin`, statistical `PPTEnvBudget` (`WithinPPTEnv`, covering `queries`,
+  `reqLen`, `replyCap`, `auxLen`) realizations, finite-control PTM `RuntimeBudget` (`WithinRuntime`,
+  covering `env`, `sampler`, `replyCap`, `auxLen`) realizations, and `Computational.EmulatesOn` for
+  every simulator.
 
 ## References
 
 * [R. Canetti and T. Rabin, *Universal Composition with Joint State*][CanettiRabin2003], CRYPTO
   2003, LNCS 2729.
 * [R. Canetti, *Universally Composable Signature, Certification, and Authentication*][Canetti2004],
-  CSFW 2004.
+  Cryptology ePrint Archive 2003/239, August 15, 2004 revision (preliminary version in CSFW 2004).
 * [R. Canetti, *Universally Composable Security*][Canetti2020], J. ACM 67(5), 2020.
 -/
 
@@ -162,6 +166,14 @@ theorem eval_exec_jucSigPlain_of_mem (m : ℕ) (S : WordSignatureScheme) {Q R : 
   rw [← exec_compSim (φ := jucSigProtocol m)]
   rw [exec_eq_exec_dummy (jucSigProtocol m), eval_exec_jucSig_eq, ← exec_compSim]
   exact (JucPlainInternal.eval_exec_compSim_plainDummySim_eq m S A C Z κ z).symm
+
+private theorem sampled_eval_eq (P₁ P₂ : Run) (draw : Sampler) (κ : ℕ)
+    (heq : ∀ z, (P₁ κ z).eval = (P₂ κ z).eval) :
+    sampled P₁ draw κ = sampled P₂ draw κ := by
+  unfold sampled
+  congr 1
+  funext z
+  exact heq z
 
 /-- Dummy-adversary specialization of `eval_exec_jucSigPlain_of_mem`: when `0 ∈ C`,
 `jucSigPlainProtocol m S` with `dummyAdversary` matches `fsig.multiSession (Fin m)` with
@@ -235,14 +247,10 @@ theorem jucSigPlain_corrupt_concreteWitness_ppt (m : ℕ) [NeZero m] (S : WordSi
   refine ⟨⟨JucPlainInternal.isPPT_compSim_plainDummySim m S hA.2, trivial⟩,
     fun κ b C Z draw h => ⟨trivial, (hmin κ).trans h.2.1, h.2.2⟩,
     fun κ b C Z draw h => ?_⟩
-  have hs : sampled (exec (jucSigPlainProtocol m S) A C Z) draw κ =
-      sampled (exec (fsig.multiSession (Fin m)).toProtocol
-        (compSim (jucSigPlainDummySim m S) A) C Z) draw κ := by
-    unfold sampled
-    congr 1
-    funext z
-    exact eval_exec_jucSigPlain_of_mem m S A h.1 Z κ z
-  rw [hs, Game.advantage_self]
+  rw [sampled_eval_eq (exec (jucSigPlainProtocol m S) A C Z)
+      (exec (fsig.multiSession (Fin m)).toProtocol (compSim (jucSigPlainDummySim m S) A) C Z)
+      draw κ (fun z => eval_exec_jucSigPlain_of_mem m S A h.1 Z κ z),
+    Game.advantage_self]
 
 /-- Zero-error `PPTEnvBudget`-indexed `ConcreteEmulates` for `jucSigPlainProtocol m S` on
 `jucSigPlainCorruptSource m control`, requiring no `S.EUFCMA`. -/
@@ -454,7 +462,8 @@ theorem isOraclePPT_jucPlainCutForger (m : ℕ) [NeZero m] (S : WordSignatureSch
 child `RepliesFitOn` certificate `fit` at cut `cap` for `innerTester (jucSigHybrid m) C A Z`
 yields a distinguishing advantage bound against `S.eufCmaGame` with `sigCutForger` (for `0 ∈ C`,
 the advantage is `0` unconditionally without needing `fit`). -/
-theorem advantage_jucSigPlain_le_sigCutForger (m : ℕ) (S : WordSignatureScheme) {Q R : Type}
+theorem advantage_jucSigPlain_le_sigCutForger_of_repliesFitOn (m : ℕ) (S : WordSignatureScheme)
+    {Q R : Type}
     (A : ExecAdversary 2 (SubSessionInput (Fin m) SigInput) SigOutput
       (JucNetQ m ⊕ RoutedNetQ 2 SigInput SigNetQ) (Unit ⊕ RoutedNetR SigOutput Unit) Q R)
     (C : Finset (Fin 2))
@@ -477,14 +486,10 @@ theorem advantage_jucSigPlain_le_sigCutForger (m : ℕ) (S : WordSignatureScheme
           (S.eufCmaGame
             (sigCutForger S C (innerTester (jucSigHybrid m) C A Z) draw cap cap) κ)) := by
   by_cases h0 : (0 : Fin 2) ∈ C
-  · have heq : sampled (exec (jucSigPlainProtocol m S) A C Z) draw κ =
-        sampled (exec (fsig.multiSession (Fin m)).toProtocol
-          (compSim (jucSigPlainDummySim m S) A) C Z) draw κ := by
-      unfold sampled
-      congr 1
-      funext z
-      exact eval_exec_jucSigPlain_of_mem m S A h0 Z κ z
-    rw [heq, Game.advantage_self]
+  · rw [sampled_eval_eq (exec (jucSigPlainProtocol m S) A C Z)
+        (exec (fsig.multiSession (Fin m)).toProtocol (compSim (jucSigPlainDummySim m S) A) C Z)
+        draw κ (fun z => eval_exec_jucSigPlain_of_mem m S A h0 Z κ z),
+      Game.advantage_self]
     exact bot_le
   · refine (advantage_jucSigPlain_le_eufCma m S A C Z draw κ).trans ?_
     rw [eval_eufCmaGame_sigCutForger S C _ draw cap (fit h0) κ]
@@ -503,7 +508,7 @@ theorem isOraclePPT_zeroPairForger : IsOraclePPT (encProd encBits encBits) zeroP
 /-- Scheme modifying `S` so that verification accepts every word lacking a valid session tag
 (`(untagSession (m := m) msg).isNone`), while behaving identically to `S` on every tagged
 word `tagSession j msg`. -/
-@[expose] def untaggedBypassSig (m : ℕ) (S : WordSignatureScheme) : WordSignatureScheme where
+def untaggedBypassSig (m : ℕ) (S : WordSignatureScheme) : WordSignatureScheme where
   keyGen := S.keyGen
   sign := S.sign
   verify pk msg sig := (untagSession (m := m) msg).isNone || S.verify pk msg sig
@@ -608,7 +613,7 @@ private theorem jucHybrid_handle_taggedChildQ {m κ : ℕ} (C : Finset (Fin 2))
     (q : (Fin 2 × SubSessionInput (Fin m) SigInput) ⊕ JucPlainRoutedQ m) (js : JucState m) :
     (((routeCorrupt C (hybridWrap (NR := RoutedNetR SigOutput Unit)
         (jucSigHybrid m κ C))).handle q).run js).QueriesSatisfy (TaggedChildQ m) := by
-  rcases q with ⟨i, req⟩ | (⟨i, req⟩ | (⟨j⟩ | ⟨i, j⟩) | (⟨i, sreq⟩ | tk))
+  rcases q with ⟨i, req⟩ | (⟨i, req⟩ | (⟨j⟩ | ⟨i, j⟩) | qadv)
   · by_cases hi : i ∈ C
     · simp only [routeCorrupt, hi, ↓reduceIte]
       exact OracleComp.QueriesSatisfy.pure _
@@ -658,14 +663,11 @@ private theorem jucHybrid_handle_taggedChildQ {m κ : ℕ} (C : Finset (Fin 2))
       · have hi0 : i = 0 := by fin_cases i <;> simp_all
         subst hi0
         simp [TaggedChildQ]
-  · simp only [routeCorrupt, routeNet, hybridWrap, jucSigHybrid, queryAdv,
-      map_eq_bind_pure_comp]
-    exact (ProbOracleComp.QueriesSatisfy.query (by simp [TaggedChildQ])).bind fun _ =>
-      OracleComp.QueriesSatisfy.pure _
-  · simp only [routeCorrupt, routeNet, hybridWrap, jucSigHybrid, queryAdv,
-      map_eq_bind_pure_comp]
-    exact (ProbOracleComp.QueriesSatisfy.query (by simp [TaggedChildQ])).bind fun _ =>
-      OracleComp.QueriesSatisfy.pure _
+  · rcases qadv with ⟨i, sreq⟩ | tk <;>
+      simp only [routeCorrupt, routeNet, hybridWrap, jucSigHybrid, queryAdv,
+        map_eq_bind_pure_comp] <;>
+      exact (ProbOracleComp.QueriesSatisfy.query (by simp [TaggedChildQ])).bind fun _ =>
+        OracleComp.QueriesSatisfy.pure _
 
 private theorem innerTester_queriesSatisfy_taggedChildQ {m : ℕ} (C : Finset (Fin 2))
     {Q R : Type}
@@ -700,10 +702,9 @@ private theorem innerTester_queriesSatisfy_taggedChildQ {m : ℕ} (C : Finset (F
   exact hrun _ js
 
 private theorem sigProtocol_handle_untaggedBypass_eq {m κ : ℕ} (S : WordSignatureScheme)
-    (C : Finset (Fin 2)) (_h1 : (1 : Fin 2) ∉ C)
-    (q : (Fin 2 × SigInput) ⊕ RoutedNetQ 2 SigInput SigNetQ)
+    (C : Finset (Fin 2)) (q : (Fin 2 × SigInput) ⊕ RoutedNetQ 2 SigInput SigNetQ)
     (st : SigSlots × (List Bool × List Bool) × Bool)
-    (hq : TaggedChildQ m q) (hst : TaggedPendingVerify m st) :
+    (_hq : TaggedChildQ m q) (hst : TaggedPendingVerify m st) :
     ((corruptRouter C (sigProtocol (untaggedBypassSig m S) κ C)).handle q).run st =
       ((corruptRouter C (sigProtocol S κ C)).handle q).run st := by
   rcases st with ⟨sl, keys, reg⟩
@@ -727,179 +728,119 @@ private theorem sigProtocol_handle_untaggedBypass_eq {m κ : ℕ} (S : WordSigna
         HybridFunctionality.toMachine, sigHybrid, sigResource, Machine.comp, StateT.run_map]
       dsimp only [StateT.run]
       cases sl.keyGenPending
-      · simp [Machine.runFrom_pure, Equiv.prodAssoc]
+      · simp only [Equiv.prodAssoc]
         rfl
-      · simp [Machine.runFrom_map, Machine.runFrom_query, Equiv.prodAssoc, StateT.run]
+      · simp only [Equiv.prodAssoc, map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
         rfl
     · simp only [corruptRouter, routeNet, sigProtocol, HybridFunctionality.close,
         HybridFunctionality.toMachine, sigHybrid, sigResource, Machine.comp, StateT.run_map]
       dsimp only [StateT.run]
       cases sl.pendingSign
-      · simp [Machine.runFrom_pure, Equiv.prodAssoc]
+      · simp only [Equiv.prodAssoc]
         rfl
-      · simp [Machine.runFrom_map, Machine.runFrom_query, Equiv.prodAssoc, StateT.run,
-          untaggedBypassSig]
+      · simp only [Equiv.prodAssoc, untaggedBypassSig, map_eq_bind_pure_comp, bind_assoc,
+          pure_bind, Function.comp_def]
         rfl
     · simp only [corruptRouter, routeNet, sigProtocol, HybridFunctionality.close,
         HybridFunctionality.toMachine, sigHybrid, sigResource, Machine.comp, StateT.run_map]
       dsimp only [StateT.run]
       cases hpv : sl.pendingVerify with
       | none =>
-        simp [Machine.runFrom_pure, Equiv.prodAssoc]
+        simp only [Equiv.prodAssoc]
         rfl
       | some v =>
         rcases v with ⟨pk', w', sig'⟩
         have hnone : (untagSession (m := m) w').isNone = false := by
           have hs := hst pk' w' sig' hpv
           cases hu : untagSession (m := m) w' <;> simp_all
-        simp [Machine.runFrom_query, Equiv.prodAssoc, StateT.run, untaggedBypassSig, hnone]
+        simp only [Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
+          Equiv.prodAssoc, StateT.run, untaggedBypassSig, hnone, map_eq_bind_pure_comp,
+          pure_bind, Function.comp_def]
         rfl
+
+private theorem sigRes_getKey_preserves_tv {m κ : ℕ} {β : Type}
+    (S : WordSignatureScheme) (sl : SigSlots) (pk sk : List Bool) (reg : Bool)
+    (i : Fin 2) (inp : SigInput)
+    (e : (Option SigOutput × SigSlots) × ((List Bool × List Bool) × Bool) →
+      β × (SigSlots × (List Bool × List Bool) × Bool))
+    (he_snd : ∀ p, (e p).2 = (p.1.2, p.2))
+    (htv : TaggedPendingVerify m
+      ((sl.onInput (if reg then some pk else none) i inp).2, (pk, sk), reg)) :
+    ∀ x ∈ (Machine.closeEval (e <$> (sigResource S κ).runFrom
+        (ProbOracleComp.query SigResQ.getKey >>= fun vk => pure (sl.onInput vk i inp))
+        ((pk, sk), reg))).support, TaggedPendingVerify m x.2 := by
+  intro x hx
+  simp only [sigResource, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
+    StateT.run, pure_bind, map_pure, Machine.closeEval_pure, PMF.mem_support_pure_iff] at hx
+  exact ((congrArg Prod.snd hx).trans (he_snd _)) ▸ htv
 
 private theorem sigProtocol_handle_preserves_tv {m κ : ℕ} (S : WordSignatureScheme)
     (C : Finset (Fin 2)) (h1 : (1 : Fin 2) ∉ C)
     (q : (Fin 2 × SigInput) ⊕ RoutedNetQ 2 SigInput SigNetQ)
     (st : SigSlots × (List Bool × List Bool) × Bool)
     (hq : TaggedChildQ m q) (hst : TaggedPendingVerify m st) :
-    (∀ x ∈ (Machine.closeEval (((corruptRouter C (sigProtocol S κ C)).handle q).run st)).support,
-      TaggedPendingVerify m x.2) ∧
-    (∀ b, ∀ x ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b
-        (((corruptRouter C (sigProtocol S κ C)).handle q).run st)),
-      TaggedPendingVerify m x.2) := by
-  rcases st with ⟨sl, keys, reg⟩
-  have honly : ∀ (r : execSpec 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigNetQ)
-        (RoutedNetR SigOutput Unit) q) (st' : SigSlots × (List Bool × List Bool) × Bool),
-      ((corruptRouter C (sigProtocol S κ C)).handle q).run (sl, keys, reg) = pure (r, st') →
-      TaggedPendingVerify m st' →
-      (∀ x ∈ (Machine.closeEval (pure (r, st'))).support, TaggedPendingVerify m x.2) ∧
-      (∀ b, ∀ x ∈ OracleComp.support
-          (ProbOracleComp.lowerWith WordInterface.empty b (pure (r, st'))),
-        TaggedPendingVerify m x.2) := by
-    intro r st' _ htv
-    refine ⟨fun x hx => ?_, fun b x hx => ?_⟩
-    · erw [Machine.closeEval_pure, PMF.mem_support_pure_iff] at hx
-      exact (Prod.mk.inj hx).2 ▸ htv
-    · erw [ProbOracleComp.lowerWith_pure] at hx
-      exact (Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hx)).2 ▸ htv
+    ∀ x ∈ (Machine.closeEval (((corruptRouter C (sigProtocol S κ C)).handle q).run st)).support,
+      TaggedPendingVerify m x.2 := by
+  rcases st with ⟨sl, ⟨pk, sk⟩, reg⟩
+  have hpure : ∀ {α : Type} {p : ProbOracleComp OracleSpec.empty (α × _)} {r : α} {st'},
+      p = pure (r, st') → TaggedPendingVerify m st' →
+      ∀ x ∈ (Machine.closeEval p).support, TaggedPendingVerify m x.2 := fun hp htv x hx =>
+    (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp (Machine.closeEval_pure _ ▸ hp ▸ hx))).2 ▸ htv
+  simp only [corruptRouter, routeNet, sigProtocol, HybridFunctionality.close,
+    HybridFunctionality.toMachine, sigHybrid, sigResource, Machine.comp]
   rcases q with ⟨i, inp⟩ | (⟨i, inp⟩ | tk)
   · by_cases hi : i ∈ C
-    · have hpure : ((corruptRouter C (sigProtocol S κ C)).handle (.inl (i, inp))).run
-          (sl, keys, reg) = pure (none, (sl, keys, reg)) := by
-        simp [corruptRouter, sigProtocol, hi]
-        rfl
-      erw [hpure]
-      exact honly _ _ hpure hst
-    · have hpure : ((corruptRouter C (sigProtocol S κ C)).handle (.inl (i, inp))).run
-          (sl, keys, reg) = pure ((sl.onInput (if reg then some keys.1 else none) i inp).1,
-            ((sl.onInput (if reg then some keys.1 else none) i inp).2, keys, reg)) := by
-        simp [corruptRouter, sigProtocol, HybridFunctionality.close, HybridFunctionality.toMachine,
-          sigHybrid, sigResource, Machine.comp, hi, Machine.runFrom_query, Equiv.prodAssoc,
-          StateT.run]
-        rfl
-      erw [hpure]
-      refine honly _ _ hpure (sigSlots_onInput_preserves_tv sl _ i inp hst fun hi1 => ?_)
-      subst hi1
-      exact fun pk w sig he => by subst he; simpa [TaggedChildQ] using hq
+    · exact hpure (r := none)
+        (congrFun (congrArg StateT.run (ite_eq_left_of_eq_true _ _ (eq_true hi))) _) hst
+    · simp only [hi, ↓reduceIte, StateT.run]
+      exact sigRes_getKey_preserves_tv S sl pk sk reg i inp _ (fun _ => rfl)
+        (sigSlots_onInput_preserves_tv sl _ i inp hst fun hi1 pk' w sig he => by
+          simpa [TaggedChildQ, hi1, he] using hq)
   · by_cases hi : i ∈ C
-    · have hne1 : i ≠ 1 := fun h => h1 (h ▸ hi)
-      have hpure : ((corruptRouter C (sigProtocol S κ C)).handle (.inr (.inl (i, inp)))).run
-          (sl, keys, reg) = pure (.inl (sl.onInput (if reg then some keys.1 else none) i inp).1,
-            ((sl.onInput (if reg then some keys.1 else none) i inp).2, keys, reg)) := by
-        simp [corruptRouter, routeNet, sigProtocol, HybridFunctionality.close,
-          HybridFunctionality.toMachine, sigHybrid, sigResource, Machine.comp, hi,
-          Machine.runFrom_query, Equiv.prodAssoc, StateT.run]
-        rfl
-      erw [hpure]
-      exact honly _ _ hpure
-        (sigSlots_onInput_preserves_tv sl _ i inp hst fun hi1 => absurd hi1 hne1)
-    · have hpure : ((corruptRouter C (sigProtocol S κ C)).handle (.inr (.inl (i, inp)))).run
-          (sl, keys, reg) = pure (.inl none, (sl, keys, reg)) := by
-        simp [corruptRouter, routeNet, sigProtocol, hi]
-        rfl
-      erw [hpure]
-      exact honly _ _ hpure hst
-  · rcases tk with _ | _ | _
-    · have hpure : ((corruptRouter C (sigProtocol S κ C)).handle (.inr (.inr .tickKeyGen))).run
-          (sl, keys, reg) = pure (.inr (), (if sl.keyGenPending && !reg then
-            { sl with keyGenPending := false } else sl, keys, reg || sl.keyGenPending)) := by
-        simp only [corruptRouter, routeNet, sigProtocol, HybridFunctionality.close,
-          HybridFunctionality.toMachine, sigHybrid, sigResource, Machine.comp, StateT.run_map]
-        dsimp only [StateT.run]
-        cases sl.keyGenPending <;> cases reg <;>
-          simp [Machine.runFrom_map, Machine.runFrom_query, Machine.runFrom_pure,
-            Equiv.prodAssoc, StateT.run] <;> rfl
-      erw [hpure]
-      refine honly _ _ hpure fun pk w sig he => ?_
-      split_ifs at he <;> exact hst pk w sig he
-    · cases hps : sl.pendingSign with
-      | none =>
-        have hpure : ((corruptRouter C (sigProtocol S κ C)).handle (.inr (.inr .tickSign))).run
-            (sl, keys, reg) = pure (.inr (), (sl, keys, reg)) := by
-          simp only [corruptRouter, routeNet, sigProtocol, HybridFunctionality.close,
-            HybridFunctionality.toMachine, sigHybrid, sigResource, Machine.comp, StateT.run_map]
-          dsimp only [StateT.run]
-          simp [hps, Machine.runFrom_pure, Equiv.prodAssoc]
-          rfl
-        erw [hpure]
-        exact honly _ _ hpure hst
-      | some msg =>
-        cases hr : reg
-        · subst hr
-          have hpure : ((corruptRouter C (sigProtocol S κ C)).handle (.inr (.inr .tickSign))).run
-              (sl, keys, false) = pure (.inr (), (sl, keys, false)) := by
-            simp only [corruptRouter, routeNet, sigProtocol, HybridFunctionality.close,
-              HybridFunctionality.toMachine, sigHybrid, sigResource, Machine.comp, StateT.run_map]
-            dsimp only [StateT.run]
-            simp [hps, Machine.runFrom_map, Machine.runFrom_query, Equiv.prodAssoc, StateT.run]
-            rfl
-          erw [hpure]
-          exact honly _ _ hpure hst
-        · have hts : ((corruptRouter C (sigProtocol S κ C)).handle (.inr (.inr .tickSign))).run
-              (sl, keys, true) = ProbOracleComp.sample (S.sign keys.2 msg) >>= fun sig =>
-                pure (.inr (), ({ sl with pendingSign := none, sigOut := some sig },
-                  keys, true)) := by
-            simp only [corruptRouter, routeNet, sigProtocol, HybridFunctionality.close,
-              HybridFunctionality.toMachine, sigHybrid, sigResource, Machine.comp, StateT.run_map]
-            dsimp only [StateT.run]
-            simp only [hps, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
-              Equiv.prodAssoc, StateT.run, ↓reduceIte, map_eq_bind_pure_comp, bind_assoc, pure_bind,
-              Function.comp_def]
-            rfl
-          erw [hts]
-          refine ⟨fun x hx => ?_, fun b x hx => ?_⟩
-          · erw [Machine.closeEval_bind, Machine.closeEval_sample, PMF.mem_support_bind_iff] at hx
-            obtain ⟨sig, -, hx⟩ := hx
-            erw [Machine.closeEval_pure, PMF.mem_support_pure_iff] at hx
-            rw [(Prod.mk.inj hx).2]
-            exact hst
-          · erw [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample] at hx
-            obtain ⟨sig, -, hpur⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
-            erw [ProbOracleComp.lowerWith_pure] at hpur
-            obtain ⟨_, right⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hpur)
-            rw [right]
-            exact hst
-    · cases hpv : sl.pendingVerify with
-      | none =>
-        have hpure : ((corruptRouter C (sigProtocol S κ C)).handle (.inr (.inr .tickVerify))).run
-            (sl, keys, reg) = pure (.inr (), (sl, keys, reg)) := by
-          simp only [corruptRouter, routeNet, sigProtocol, HybridFunctionality.close,
-            HybridFunctionality.toMachine, sigHybrid, sigResource, Machine.comp, StateT.run_map]
-          dsimp only [StateT.run]
-          simp [hpv, Machine.runFrom_pure, Equiv.prodAssoc]
-          rfl
-        erw [hpure]
-        exact honly _ _ hpure hst
-      | some v =>
-        rcases v with ⟨pk', w', sig'⟩
-        have hpure : ((corruptRouter C (sigProtocol S κ C)).handle (.inr (.inr .tickVerify))).run
-            (sl, keys, reg) = pure (.inr (), ({ sl with
-              pendingVerify := none, verifyOut := some (S.verify pk' w' sig') }, keys, reg)) := by
-          simp only [corruptRouter, routeNet, sigProtocol, HybridFunctionality.close,
-            HybridFunctionality.toMachine, sigHybrid, sigResource, Machine.comp, StateT.run_map]
-          dsimp only [StateT.run]
-          simp [hpv, Machine.runFrom_map, Machine.runFrom_query, Equiv.prodAssoc, StateT.run]
-          rfl
-        erw [hpure]
-        exact honly _ _ hpure fun _ _ _ h => by cases h
+    · simp only [hi, ↓reduceIte, StateT.run_map]
+      dsimp only [StateT.run]
+      rw [Functor.map_map]
+      exact sigRes_getKey_preserves_tv S sl pk sk reg i inp _ (fun _ => rfl)
+        (sigSlots_onInput_preserves_tv sl _ i inp hst fun hi1 =>
+          absurd hi1 fun h => h1 (h ▸ hi))
+    · exact hpure (r := .inl none)
+        (congrFun (congrArg StateT.run (ite_eq_right_of_eq_false _ _ (eq_false hi))) _) hst
+  · simp only [StateT.run_map]
+    dsimp only [StateT.run]
+    rcases tk with _ | _ | _
+    · cases hkg : sl.keyGenPending
+      · exact hpure (r := .inr ()) (by
+          simp only [hkg, Bool.false_eq_true, ↓reduceIte, Machine.runFrom_pure, map_pure]
+          rfl) hst
+      · refine hpure (r := .inr ()) (by
+          simp only [hkg, ↓reduceIte, Machine.runFrom_bind, Machine.runFrom_query,
+            Machine.runFrom_pure, StateT.run, map_eq_bind_pure_comp, pure_bind, Function.comp_def]
+          rfl) (by split_ifs <;> exact hst)
+    · cases hps : sl.pendingSign
+      · exact hpure (r := .inr ()) (by
+          simp only [hps, Machine.runFrom_pure, map_pure]
+          rfl) hst
+      · cases hr : reg
+        · exact hpure (r := .inr ()) (by
+            simp only [hps, hr, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
+              StateT.run, Bool.false_eq_true, ↓reduceIte, pure_bind, map_pure]
+            rfl) hst
+        · intro x hx
+          simp only [hps, ↓reduceIte, Machine.runFrom_bind, Machine.runFrom_query,
+            Machine.runFrom_pure, StateT.run, map_eq_bind_pure_comp, bind_assoc, pure_bind,
+            Function.comp_def] at hx
+          erw [Machine.closeEval_bind, Machine.closeEval_sample, PMF.mem_support_bind_iff] at hx
+          obtain ⟨sig, -, hx⟩ := hx
+          erw [Machine.closeEval_pure, PMF.mem_support_pure_iff] at hx
+          exact (Prod.mk.inj hx).2 ▸ hst
+    · rcases hpv : sl.pendingVerify with _ | ⟨pk', w', sig'⟩
+      · exact hpure (r := .inr ()) (by
+          simp only [hpv, Machine.runFrom_pure, map_pure]
+          rfl) hst
+      · refine hpure (r := .inr ()) (by
+          simp only [hpv, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
+            StateT.run, map_eq_bind_pure_comp, pure_bind, Function.comp_def]
+          rfl) fun _ _ _ h => by cases h
 
 private theorem sigProtocol_init_taggedPendingVerify {m : ℕ} (S : WordSignatureScheme)
     (C : Finset (Fin 2)) (κ : ℕ) :
@@ -949,9 +890,7 @@ private theorem repliesFitOn_of_machine_handle_eq
     (Q : ιE → Prop) (Inv : St → Prop)
     (heq : ∀ q s0, Q q → Inv s0 → (handle₁ q).run s0 = (handle₂ q).run s0)
     (hinv : ∀ q s0, Q q → Inv s0 →
-      ∀ x ∈ OracleComp.support
-          (ProbOracleComp.lowerWith WordInterface.empty b ((handle₂ q).run s0)),
-        Inv x.2)
+      ∀ x ∈ (Machine.closeEval ((handle₂ q).run s0)).support, Inv x.2)
     {prog : ProbOracleComp E α} (hprog : prog.QueriesSatisfy Q) {s0 : St} (hs0 : Inv s0)
     {sO : State}
     (hfit : RepliesFitOn ⟨St, init₁, handle₁⟩ WordInterface.empty iE b cap oracle prog s0 sO) :
@@ -970,12 +909,12 @@ private theorem repliesFitOn_of_machine_handle_eq
       refine RepliesFitOn.query (fun x hx => ?_) (fun x hx => ?_)
       · rw [← hq] at hx
         exact hfits x hx
-      · have hmem : x.1 ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b
-            ((handle₂ q).run s0)) :=
-          ProbOracleComp.mem_support_of_mem oracle hx
-        have hinvx := hinv q s0 hprog.1 hs0 x.1 hmem
+      · have hx' := hx
+        rw [runWith_lowerWith_empty, PMF.mem_support_map_iff] at hx'
+        obtain ⟨⟨y, s'⟩, hy, hxy⟩ := hx'
+        have hs' : x.1.2 = s' := congrArg (fun p => p.1.2) hxy.symm
         rw [← hq] at hx
-        exact ih x.1.1 (hprog.2 x.1.1) hinvx (hnext x hx)
+        exact ih x.1.1 (hprog.2 x.1.1) (hs' ▸ hinv q s0 hprog.1 hs0 (y, s') hy) (hnext x hx)
 
 private theorem repliesFitOn_sigProtocol_transport_untaggedBypass {m κ b cap : ℕ}
     (S : WordSignatureScheme) (C : Finset (Fin 2)) (h1 : (1 : Fin 2) ∉ C) {α State : Type}
@@ -992,8 +931,8 @@ private theorem repliesFitOn_sigProtocol_transport_untaggedBypass {m κ b cap : 
       WordInterface.empty (WordInterface.exec sigPartyPort sigRealNetPort) b cap oracle
       prog s0 sO :=
   repliesFitOn_of_machine_handle_eq oracle (TaggedChildQ m) (TaggedPendingVerify m)
-    (fun q s0 hq hs => sigProtocol_handle_untaggedBypass_eq S C h1 q s0 hq hs)
-    (fun q s0 hq hs => (sigProtocol_handle_preserves_tv S C h1 q s0 hq hs).2 b)
+    (fun q s0 hq hs => sigProtocol_handle_untaggedBypass_eq S C q s0 hq hs)
+    (fun q s0 hq hs => sigProtocol_handle_preserves_tv S C h1 q s0 hq hs)
     hprog hs0 hfit
 
 end UntaggedEq
@@ -1038,13 +977,13 @@ theorem eval_exec_jucSigPlain_untaggedBypassSig_eq (m : ℕ) (S : WordSignatureS
   have hsim := ProbOracleComp.runWith_map_fst_simulation_of_queries stepU stepS PMF.pure
     (TaggedChildQ m) (TaggedPendingVerify m)
     (fun q s hq hs a s' hmem => by
-      have heq := sigProtocol_handle_untaggedBypass_eq (κ := κ) S C h1 q s hq hs
+      have heq := sigProtocol_handle_untaggedBypass_eq (κ := κ) S C q s hq hs
       dsimp only [stepU] at hmem
       rw [heq] at hmem
-      exact (sigProtocol_handle_preserves_tv S C h1 q s hq hs).1 _ hmem)
+      exact sigProtocol_handle_preserves_tv S C h1 q s hq hs _ hmem)
     (fun q s hq hs => by
       dsimp only [stepU, stepS]
-      erw [sigProtocol_handle_untaggedBypass_eq (κ := κ) S C h1 q s hq hs, hpure _ _,
+      erw [sigProtocol_handle_untaggedBypass_eq (κ := κ) S C q s hq hs, hpure _ _,
         PMF.pure_bind]
       rfl)
     (innerTester (jucSigHybrid m) C A Z κ z) st
@@ -1074,39 +1013,26 @@ theorem jucSigPlain_honestVerifier_emulatesOn_untaggedBypassSig (m : ℕ) [NeZer
       (jucSigPlainProtocol m (untaggedBypassSig m S)) (fsig.multiSession (Fin m)).toProtocol := by
   intro A hA
   obtain ⟨sim, hw⟩ := jucSigPlain_emulatesOn_admissible_of_eufcma m S hS control A hA
-  have hcarry : ∀ C Z,
+  have hfit_sub : ∀ C Z,
       (jucSigPlainHonestVerifierSource m (untaggedBypassSig m S) control).Tests
         (jucPartyPort m) control A C Z →
-      (jucSigTarget m Q R).Tests (jucPartyPort m) control sim C Z := by
+      (jucSigPlainSource m S control).Tests (jucPartyPort m) control A C Z := by
     intro C Z hZ
-    refine hw.carry C Z ⟨hZ.1, hZ.2.1.1, ?_⟩
     obtain ⟨cap, hcap, hfit⟩ := hZ.2.1.2
-    refine ⟨cap, hcap, fun e State oracle sO s0 hs0 => ?_⟩
-    exact repliesFitOn_sigProtocol_transport_untaggedBypass S C hZ.2.2 oracle _
-      (innerTester_queriesSatisfy_taggedChildQ C A Z e.secParam e.aux)
-      s0 (sigProtocol_init_taggedPendingVerify S C e.secParam s0 hs0) sO
-      (hfit e State oracle sO s0 hs0)
-  refine ⟨sim, hw.eligible, hcarry, fun C Z hZ => ?_⟩
-  refine Game.Indistinguishable.trans
-    (Close.of_eval_eq (y := exec (jucSigPlainProtocol m S) A C Z) ?_) ?_
-  · intro κ z
-    exact eval_exec_jucSigPlain_untaggedBypassSig_eq m S A hZ.2.2 Z κ z
-  · exact hw.close C Z ⟨hZ.1, hZ.2.1.1, by
-      obtain ⟨cap, hcap, hfit⟩ := hZ.2.1.2
-      refine ⟨cap, hcap, fun e State oracle sO s0 hs0 => ?_⟩
-      exact repliesFitOn_sigProtocol_transport_untaggedBypass S C hZ.2.2 oracle _
+    exact ⟨hZ.1, hZ.2.1.1, cap, hcap, fun e State oracle sO s0 hs0 =>
+      repliesFitOn_sigProtocol_transport_untaggedBypass S C hZ.2.2 oracle _
         (innerTester_queriesSatisfy_taggedChildQ C A Z e.secParam e.aux)
         s0 (sigProtocol_init_taggedPendingVerify S C e.secParam s0 hs0) sO
         (hfit e State oracle sO s0 hs0)⟩
+  refine ⟨sim, hw.eligible, fun C Z hZ => hw.carry C Z (hfit_sub C Z hZ), fun C Z hZ => ?_⟩
+  refine Game.Indistinguishable.trans
+    (Close.of_eval_eq (y := exec (jucSigPlainProtocol m S) A C Z) fun κ z =>
+      eval_exec_jucSigPlain_untaggedBypassSig_eq m S A hZ.2.2 Z κ z)
+    (hw.close C Z (hfit_sub C Z hZ))
 
 /-! ### 4. Parameterized `< 1` and `= 1` UC separations (`dyadicBrokenSig`) -/
 
 section DyadicPPT
-
-private theorem computable_bitsTail :
-    ComputableInPolyTime (List.tail : List Bool → List Bool) encBits encBits :=
-  ComputableInPolyTime.listToBits.comp
-    ((ComputableInPolyTime.listTail encBool).comp ComputableInPolyTime.bitsToList)
 
 private theorem computable_dyadicAccept (num : ℕ) :
     ComputableInPolyTime
@@ -1125,8 +1051,8 @@ via `BitString.sampleList b` and branches on `< num`: the `true` branch leaks tr
 `([true], [true])` accepting any signature, while the `false` branch delegates to
 `(false :: pkS, false :: skS)` from `S`, signing with `true :: sigS`. For any `S`, `zeroPairForger`
 succeeds with exact probability `(min (2 ^ b) num : ℝ≥0) / (2 ^ b : ℝ≥0)`; whenever `S.EUFCMA` holds
-and `0 < num < 2 ^ b`, every uniform oracle-PPT forger fails asymptotically with probability
-bounded strictly away from `1` (`≤ min (2 ^ b) num / 2 ^ b + neg(κ)`). -/
+and `0 < num < 2 ^ b`, every uniform oracle-PPT forger succeeds asymptotically with probability
+bounded strictly below `1` (`≤ (min (2 ^ b) num : ℝ≥0) / (2 ^ b : ℝ≥0) + neg(κ)`). -/
 noncomputable def dyadicBrokenSig (S : WordSignatureScheme) (b num : ℕ) :
     WordSignatureScheme where
   keyGen κ := do
@@ -1152,11 +1078,11 @@ noncomputable def dyadicBrokenSig (S : WordSignatureScheme) (b num : ℕ) :
     have hS := S.keyGen_ppt
     realize_ppt
   sign_ppt := by
-    have htail := computable_bitsTail
+    have htail := ComputableInPolyTime.bitsTail
     have hS := S.sign_ppt
     realize_ppt
   verify_polyTime := by
-    have htail := computable_bitsTail
+    have htail := ComputableInPolyTime.bitsTail
     have hver := S.verify_polyTime
     realize_ppt
   verify_sign n pk sk hkeys msg sig hsig := by
@@ -1175,6 +1101,19 @@ noncomputable def dyadicBrokenSig (S : WordSignatureScheme) (b num : ℕ) :
         PMF.mem_support_map_iff, List.tail_cons, List.singleton_append] at hsig
       obtain ⟨sigS, hsS, rfl⟩ := hsig
       simp [S.verify_sign n pkS skS hkS msg sigS hsS]
+
+private theorem dyadicAccept_eval_true (b num : ℕ) :
+    ((BitString.uniformList b).map
+      (fun xs => decide (BitString.boundedBinaryValue num xs < num))) true =
+      ((min (2 ^ b) num : ℕ) : ENNReal) / (2 ^ b : ℕ) := by
+  have hcomp : (BitString.uniformList b).map
+        (fun xs => decide (BitString.boundedBinaryValue num xs < num)) =
+      ((BitString.uniformList b).map (BitString.boundedBinaryValue num)).map
+        (fun v => decide (v < num)) := by
+    rw [PMF.map_comp]
+    rfl
+  rw [hcomp, BitString.uniformList_boundedBinaryValue num b, PMF.map_comp]
+  simpa [Function.comp_def, min_lt_iff] using uniformFin_decide_lt (2 ^ b) num
 
 /-- Exact `0`-query EUF-CMA success probability of `dyadicBrokenSig S b num` against
 `zeroPairForger`: equals `(min (2 ^ b) num : ℝ≥0) / (2 ^ b : ℝ≥0)` for every base scheme `S`. -/
@@ -1200,24 +1139,10 @@ theorem succProbability_eufCmaGame_dyadicBrokenSig (S : WordSignatureScheme) (b 
         List.contains_nil, Bool.not_false, Bool.true_and]
       erw [PMF.bind_const]
       simp [decide_eq_false hfl]
-  have htrue : ((BitString.uniformList b).map
-      (fun xs => decide (BitString.boundedBinaryValue num xs < num))) true =
-      ((min (2 ^ b) num : ℕ) : ENNReal) / (2 ^ b : ℕ) := by
-    have hcomp : (BitString.uniformList b).map
-          (fun xs => decide (BitString.boundedBinaryValue num xs < num)) =
-        ((BitString.uniformList b).map (BitString.boundedBinaryValue num)).map
-          (fun v => decide (v < num)) := by
-      rw [PMF.map_comp]
-      rfl
-    rw [hcomp, BitString.uniformList_boundedBinaryValue num b, PMF.map_comp]
-    have heq : ((fun v => decide (v < num)) ∘ fun i : Fin (2 ^ b) => min num i.val) =
-        fun i : Fin (2 ^ b) => decide (i.val < num) := by
-      funext i
-      simp [min_lt_iff]
-    rw [heq]
-    exact uniformFin_decide_lt (2 ^ b) num
-  simp [Game.succProbability, hev, htrue, ENNReal.toNNReal_div, ENNReal.toNNReal_natCast,
-    ENNReal.toNNReal_ofNat]
+  have htrue := dyadicAccept_eval_true b num
+  rw [← hev] at htrue
+  ennreal_to_nnreal [Game.succProbability] at htrue
+  simpa [Nat.cast_min] using htrue
 
 /-- Exact `0`-query EUF-CMA success probability of `dyadicBrokenSig S b num` against
 `tagForger j zeroPairForger`. -/
@@ -1236,7 +1161,7 @@ theorem succProbability_eufCmaGame_tagForger_dyadicBrokenSig {m : ℕ} (j : Fin 
 /-- Forger wrapper targeting the `false`-branch base scheme `S` inside `dyadicBrokenSig S b num`:
 prepends `false` to the input verification key, prepends `true` to each signing-oracle reply, and
 strips the leading tag bit from the candidate signature. -/
-@[expose] def dyadicBranchForger (forger : Forger) : Forger :=
+def dyadicBranchForger (forger : Forger) : Forger :=
   fun κ pkS => do
     let out ← ProbOracleComp.simulate
       (fun req : Unit × List Bool =>
@@ -1250,12 +1175,9 @@ theorem isOraclePPT_dyadicBranchForger {forger : Forger}
     (hf : IsOraclePPT (encProd encBits encBits) forger) :
     IsOraclePPT (encProd encBits encBits) (dyadicBranchForger forger) := by
   obtain ⟨hfinite, k, Control, hfiniteC, machine, c, d, hrealize⟩ := hf.on
-  let _ := hfinite
-  let _ := hfiniteC
   let input := encProd encUnary encBits
   let prepare : ℕ × List Bool → ℕ × List Bool := fun p => (p.1, [false] ++ p.2)
-  let fuel0 (b : ℕ × List Bool) : ℕ := c * ((input b).length + 1) ^ d
-  let fuel (a : ℕ × List Bool) : ℕ := fuel0 (prepare a)
+  let fuel (a : ℕ × List Bool) : ℕ := c * ((input (prepare a)).length + 1) ^ d
   let handler : Unit × List Bool → FunctionOracleComp Unit (List Bool) := fun req =>
     (fun s => ([true] ++ s : List Bool)) <$>
       ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) req
@@ -1266,9 +1188,11 @@ theorem isOraclePPT_dyadicBranchForger {forger : Forger}
   have hpre : ComputableInPolyTime prepare input input := by
     dsimp only [prepare, input]
     realize_ppt
-  have hfuel0 : ComputableInPolyTime fuel0 input encUnary := by
-    polytime [fuel0]
-  have hfuel : ComputableInPolyTime fuel input encUnary := hfuel0.comp hpre
+  have hfuel : ComputableInPolyTime fuel input encUnary := by
+    have hfuel0 :
+        ComputableInPolyTime (fun x => c * ((input x).length + 1) ^ d) input encUnary := by
+      polytime
+    exact hfuel0.comp hpre
   have hq : IsOraclePPTOn (encStatelessHandlerCall input encUnit) encBits
       (fun p : (ℕ × List Bool) × Unit × List Bool =>
         List.take (fuel p.1) <$>
@@ -1277,201 +1201,104 @@ theorem isOraclePPT_dyadicBranchForger {forger : Forger}
       ((ComputableInPolyTime.snd encUnit encBits).comp
         (ComputableInPolyTime.snd input (encProd encUnit encBits)))
       (hfuel.comp (ComputableInPolyTime.fst input (encProd encUnit encBits)))
-  have hhandler : IsOraclePPTOn (encStatelessHandlerCall input encUnit) encBits
-      (fun p => capped p.1 p.2) :=
-    hq.map (output := encBits) (f := fun s => ([true] ++ s : List Bool)) (by realize_ppt)
   have hsim := (IsOraclePPTOn.of_machine (input := input) machine c d).isOraclePPTOn_simulate
-    (operationEncoding := encUnit) (handler := capped) (prepare := prepare) hpre hhandler
-  have huncapped : IsOraclePPTOn input (encProd encBits encBits)
-      (fun a => ProbOracleComp.simulate handler (forger a.1 ([false] ++ a.2))) := by
-    refine IsOraclePPTOn.iff_encoded.mpr (hsim.congr fun a State oracle s => ?_)
+    (operationEncoding := encUnit) (handler := capped) (prepare := prepare) hpre
+    (hq.map (output := encBits) (f := fun s => ([true] ++ s : List Bool)) (by realize_ppt))
+  have huncapped :
+      IsOraclePPTOn input (encProd encBits encBits)
+        (fun a => ProbOracleComp.simulate handler (forger a.1 ([false] ++ a.2))) := by
+    refine IsOraclePPTOn.iff_encoded.mpr
+      (hsim.congr fun a State oracle s => ?_)
     change ProbOracleComp.runWith oracle
       (ProbOracleComp.simulate (capped a) (machine.runOracle (fuel a) (input (prepare a)))) s =
       ProbOracleComp.runWith oracle
         ((encProd encBits encBits) <$>
-          ProbOracleComp.simulate handler (forger a.1 ([false] ++ a.2)))
-        s
-    have htake : ∀ (n : ℕ) (xs : List Bool),
-        List.take n ([true] ++ List.take n xs) = List.take n ([true] ++ xs) := fun n xs => by
-      cases n with
-      | zero => rfl
-      | succ m => simp [List.take_take]
+          ProbOracleComp.simulate handler (forger a.1 ([false] ++ a.2))) s
     have hstep : ProbOracleComp.simulate (capped a)
           (machine.runOracle (fuel a) (input (prepare a))) =
         ProbOracleComp.simulate handler (machine.runOracle (fuel a) (input (prepare a))) := by
-      conv_lhs =>
-        rw [machine.runOracle_eq_simulate_take (fuel a) (input (prepare a)),
-          ProbOracleComp.simulate_simulate]
-      conv_rhs =>
-        rw [machine.runOracle_eq_simulate_take (fuel a) (input (prepare a)),
-          ProbOracleComp.simulate_simulate]
-      congr 1
-      funext req
+      rw [machine.runOracle_eq_simulate_take, ProbOracleComp.simulate_simulate,
+        ProbOracleComp.simulate_simulate]
+      congr 1 with req
       simp only [capped, handler, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
         Functor.map_map]
-      congr 1
-      funext reply
-      exact htake (fuel a) reply
+      congr 1 with reply
+      cases fuel a <;> simp [List.take_take]
     rw [hstep, ProbOracleComp.runWith_simulate, ← hrealize (prepare a) State _ s,
       ← ProbOracleComp.runWith_simulate, ProbOracleComp.simulate_map]
-  have htail := computable_bitsTail
-  have hmap := huncapped.map (output := encProd encBits encBits)
-    (f := fun out => (out.1, out.2.tail)) (by realize_ppt)
-  exact IsOraclePPTOn.isOraclePPT (hmap.of_eq fun _ => by
-    simp only [dyadicBranchForger, handler, map_eq_bind_pure_comp]
-    rfl)
+  have htail := ComputableInPolyTime.bitsTail
+  exact IsOraclePPTOn.isOraclePPT
+    ((huncapped.map (output := encProd encBits encBits) (f := fun out => (out.1, out.2.tail))
+      (by realize_ppt)).of_eq fun _ => by
+      simp only [dyadicBranchForger, handler, map_eq_bind_pure_comp]
+      rfl)
 
 /-- **General EUF-CMA upper bound for `dyadicBrokenSig S b num`:** for every `S` and every
 forger `forger`, forging probability against `dyadicBrokenSig S b num` is bounded by
 `(min (2 ^ b) num : ℝ≥0) / (2 ^ b : ℝ≥0)` plus the forging probability against `S` itself. When
-`S.EUFCMA` holds and `0 < num < 2 ^ b`, every uniform oracle-PPT forger fails asymptotically with
-probability strictly less than `1`. -/
+`S.EUFCMA` holds and `0 < num < 2 ^ b`, every uniform oracle-PPT forger succeeds with probability
+asymptotically bounded strictly below `1`. -/
 theorem succProbability_eufCmaGame_dyadicBrokenSig_le (S : WordSignatureScheme) (b num : ℕ)
     (forger : Forger) (κ : ℕ) :
     Game.succProbability (ProbComp.eval ((dyadicBrokenSig S b num).eufCmaGame forger κ)) ≤
       (min (2 ^ b) num : ℝ≥0) / (2 ^ b : ℝ≥0) +
         Game.succProbability (ProbComp.eval (S.eufCmaGame (dyadicBranchForger forger) κ)) := by
-  have hfalse : ∀ xs, BitString.boundedBinaryValue num xs ≥ num →
+  have hfalse :
       ProbComp.eval (do
         let keys ← S.keyGen κ
+        let keys' := ([false] ++ keys.1, [false] ++ keys.2)
         let out ← (OracleComp.interpret (OracleComp.sumHandler
           (fun k => StateT.lift (ProbComp.unifFin k))
-          ((dyadicBrokenSig S b num).signingOracle ([false] ++ keys.2)))
-          (forger κ ([false] ++ keys.1))).run []
-        return !out.2.contains out.1.1 &&
-          (([false] ++ keys.1 == [true]) ||
-            ((([false] ++ keys.1)[0]? == some false) && (out.1.2[0]? == some true) &&
-              S.verify ([false] ++ keys.1).tail out.1.1 out.1.2.tail))) true ≤
-      ProbComp.eval (S.eufCmaGame (dyadicBranchForger forger) κ) true := by
-    intro _ _
+          ((dyadicBrokenSig S b num).signingOracle keys'.2))
+          (forger κ keys'.1)).run []
+        match out.1 with
+        | (msg, sig) =>
+          pure (!out.2.contains msg && (dyadicBrokenSig S b num).verify keys'.1 msg sig))
+        true ≤ ProbComp.eval (S.eufCmaGame (dyadicBranchForger forger) κ) true := by
     simp only [WordSignatureScheme.eufCmaGame, dyadicBranchForger, ProbComp.eval_bind,
-      ProbComp.eval_pure]
-    rw [PMF.bind_apply]
-    conv_rhs => rw [PMF.bind_apply]
-    refine tsum_le_tsum fun ⟨pkS, skS⟩ => by
-      dsimp only
-      refine mul_le_mul_of_nonneg_left ?_ bot_le
-      rw [ProbOracleComp.eval_run_interpret_eq_runWith,
-        ProbOracleComp.eval_run_interpret_eq_runWith,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_simulate]
-      have hsimEq : ProbOracleComp.runWith
-          (fun q st => ((dyadicBrokenSig S b num).signingOracle ([false] ++ skS) q st).eval)
-          (forger κ ([false] ++ pkS)) [] =
-          ProbOracleComp.runWith
-            (fun q => ProbOracleComp.runWith (fun q st => (S.signingOracle skS q st).eval)
-              ((fun s => ([true] ++ s : List Bool)) <$> ProbOracleComp.query q))
-            (forger κ ([false] ++ pkS)) [] := by
-        congr 1 with q st
-        simp only [WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf,
-          SignatureScheme.signingOracleOn, dyadicBrokenSig, List.singleton_append,
-          List.getElem?_cons_zero, beq_self_eq_true, ↓reduceIte, List.tail_cons, ProbComp.eval_bind,
-          ProbComp.eval_pure, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-          ProbComp.eval_map, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply,
-          Prod.map_apply, id_eq]
-      rw [hsimEq, PMF.bind_bind]
-      simp only [ProbOracleComp.runWith_pure, PMF.pure_bind]
-      rw [PMF.bind_apply]
-      conv_rhs => rw [PMF.bind_apply]
-      refine tsum_le_tsum fun ⟨⟨msg, sig⟩, log⟩ => by
-        dsimp only
-        refine mul_le_mul_of_nonneg_left ?_ bot_le
-        simp only [PMF.pure_apply, List.singleton_append, List.getElem?_cons_zero, List.tail_cons]
-        have hne : (false :: pkS == [true]) = false := beq_false_of_ne (by simp)
-        rw [hne]
-        cases log.contains msg <;> cases sig[0]? == some true <;>
-          cases S.verify pkS msg sig.tail <;> simp
-  have hdyadic : ((BitString.uniformList b).map
-      (fun xs => decide (BitString.boundedBinaryValue num xs < num))) true =
-      ((min (2 ^ b) num : ℕ) : ENNReal) / (2 ^ b : ℕ) := by
-    have hcomp : (BitString.uniformList b).map
-          (fun xs => decide (BitString.boundedBinaryValue num xs < num)) =
-        ((BitString.uniformList b).map (BitString.boundedBinaryValue num)).map
-          (fun v => decide (v < num)) := by
-      rw [PMF.map_comp]
-      rfl
-    rw [hcomp, BitString.uniformList_boundedBinaryValue num b, PMF.map_comp]
-    have heq : ((fun v => decide (v < num)) ∘ fun i : Fin (2 ^ b) => min num i.val) =
-        fun i : Fin (2 ^ b) => decide (i.val < num) := by
-      funext i
-      simp [min_lt_iff]
-    rw [heq]
-    exact uniformFin_decide_lt (2 ^ b) num
+      ProbComp.eval_pure, ProbOracleComp.eval_run_interpret_eq_runWith,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_pure]
+    refine Probability.PMF.bind_apply_mono_on_support _ true fun ⟨pkS, skS⟩ _ => ?_
+    have hsimEq : ProbOracleComp.runWith
+        (fun q st => ((dyadicBrokenSig S b num).signingOracle ([false] ++ skS) q st).eval)
+        (forger κ ([false] ++ pkS)) [] =
+        ProbOracleComp.runWith
+          (fun q => ProbOracleComp.runWith (fun q st => (S.signingOracle skS q st).eval)
+            ((fun s => ([true] ++ s : List Bool)) <$> ProbOracleComp.query q))
+          (forger κ ([false] ++ pkS)) [] := by
+      congr 1 with q st
+      simp [WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf,
+        SignatureScheme.signingOracleOn, dyadicBrokenSig, PMF.map]
+    rw [hsimEq]
+    simp only [PMF.bind_bind, PMF.pure_bind]
+    refine Probability.PMF.bind_apply_mono_on_support _ true fun ⟨⟨msg, sig⟩, log⟩ _ => ?_
+    have hne : (false :: pkS == [true]) = false := beq_false_of_ne (by simp)
+    simp only [PMF.pure_apply, dyadicBrokenSig, List.singleton_append, List.getElem?_cons_zero,
+      List.tail_cons, hne, Bool.false_or, beq_self_eq_true, Bool.true_and]
+    cases log.contains msg <;> cases sig[0]? == some true <;>
+      cases S.verify pkS msg sig.tail <;> simp
   have hmain : ProbComp.eval ((dyadicBrokenSig S b num).eufCmaGame forger κ) true ≤
       ((min (2 ^ b) num : ℕ) : ENNReal) / (2 ^ b : ℕ) +
         ProbComp.eval (S.eufCmaGame (dyadicBranchForger forger) κ) true := by
-    have hkeyGen : (dyadicBrokenSig S b num).keyGen κ = (do
-        let xs ← BitString.sampleList b
+    rw [WordSignatureScheme.eufCmaGame]
+    have hkg : (dyadicBrokenSig S b num).keyGen κ = (BitString.sampleList b >>= fun xs =>
         if decide (BitString.boundedBinaryValue num xs < num) then pure ([true], [true])
-        else do
-          let keys ← S.keyGen κ
-          pure ([false] ++ keys.1, [false] ++ keys.2)) := rfl
-    have hver : ∀ pk msg sig, (dyadicBrokenSig S b num).verify pk msg sig =
-        (pk == [true] ||
-          ((pk[0]? == some false) && (sig[0]? == some true) &&
-            S.verify pk.tail msg sig.tail)) :=
-      fun _ _ _ => rfl
-    conv_lhs =>
-      rw [WordSignatureScheme.eufCmaGame]
-      simp only [hkeyGen, hver, bind_assoc]
-      rw [ProbComp.eval_bind, BitString.eval_sampleList, PMF.bind_apply]
-    rw [← hdyadic]
-    let accept := fun xs : List Bool => BitString.boundedBinaryValue num xs < num
-    have hmap : ((BitString.uniformList b).map
-        (fun xs => decide (BitString.boundedBinaryValue num xs < num))) true =
-        ∑' xs, if accept xs then BitString.uniformList b xs else 0 := by
-      rw [PMF.map_apply]
-      refine tsum_congr fun xs => ?_
-      by_cases hfl : BitString.boundedBinaryValue num xs < num
-      · simp [accept, hfl]
-      · simp [accept, hfl]
-    rw [hmap]
-    calc
-      ∑' xs, BitString.uniformList b xs *
-          (ProbComp.eval ((if decide (BitString.boundedBinaryValue num xs < num) then
-              pure ([true], [true])
-            else do
-              let keys ← S.keyGen κ
-              return ([false] ++ keys.1, [false] ++ keys.2)) >>= fun keys => do
-            let out ← (OracleComp.interpret
-              (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-                ((dyadicBrokenSig S b num).signingOracle keys.2))
-              (forger κ keys.1)).run []
-            return !out.2.contains out.1.1 &&
-              ((keys.1 == [true]) ||
-                ((keys.1[0]? == some false) && (out.1.2[0]? == some true) &&
-                  S.verify keys.1.tail out.1.1 out.1.2.tail))) true)
-          ≤ ∑' xs, ((if accept xs then BitString.uniformList b xs else 0) +
-              BitString.uniformList b xs *
-                ProbComp.eval (S.eufCmaGame (dyadicBranchForger forger) κ) true) := by
-            refine tsum_le_tsum fun xs => ?_
-            by_cases hfl : BitString.boundedBinaryValue num xs < num
-            · simp only [accept, hfl, ↓reduceIte]
-              exact (mul_le_mul_of_nonneg_left (PMF.coe_le_one _ _) bot_le).trans
-                (by simp)
-            · simp only [accept, hfl, decide_false, Bool.false_eq_true, ↓reduceIte, zero_add]
-              refine mul_le_mul_of_nonneg_left ?_ bot_le
-              simpa only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
-                PMF.pure_bind] using hfalse xs (Nat.le_of_not_lt hfl)
-      _ = (∑' xs, if accept xs then BitString.uniformList b xs else 0) +
-            ∑' xs, BitString.uniformList b xs *
-              ProbComp.eval (S.eufCmaGame (dyadicBranchForger forger) κ) true :=
-          tsum_add
-      _ ≤ (∑' xs, if accept xs then BitString.uniformList b xs else 0) +
-            ProbComp.eval (S.eufCmaGame (dyadicBranchForger forger) κ) true := by
-          rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  calc
-    Game.succProbability (ProbComp.eval ((dyadicBrokenSig S b num).eufCmaGame forger κ))
-        = (ProbComp.eval ((dyadicBrokenSig S b num).eufCmaGame forger κ) true).toNNReal := rfl
-    _ ≤ (((min (2 ^ b) num : ℕ) : ENNReal) / (2 ^ b : ℕ) +
-          ProbComp.eval (S.eufCmaGame (dyadicBranchForger forger) κ) true).toNNReal :=
-        ENNReal.toNNReal_mono (ENNReal.add_ne_top.mpr ⟨ENNReal.div_ne_top (by simp) (by positivity),
-          PMF.apply_ne_top _ _⟩) hmain
-    _ = (min (2 ^ b) num : ℝ≥0) / (2 ^ b : ℝ≥0) +
-          Game.succProbability (ProbComp.eval (S.eufCmaGame (dyadicBranchForger forger) κ)) := by
-        rw [ENNReal.toNNReal_add (ENNReal.div_ne_top (by simp) (by positivity))
-          (PMF.apply_ne_top _ _)]
-        simp [Game.succProbability, ENNReal.toNNReal_div, ENNReal.toNNReal_pow,
-          ENNReal.toNNReal_ofNat]
+        else S.keyGen κ >>= fun keys => pure ([false] ++ keys.1, [false] ++ keys.2)) := rfl
+    rw [hkg, bind_assoc, ProbComp.eval_bind, BitString.eval_sampleList]
+    refine (Probability.PMF.bind_apply_le_add_on_support (BitString.uniformList b)
+      (g₁ := fun xs => PMF.pure (decide (BitString.boundedBinaryValue num xs < num)))
+      (g₂ := fun _ => ProbComp.eval (S.eufCmaGame (dyadicBranchForger forger) κ)) true
+      fun xs _ => ?_).trans_eq ?_
+    · by_cases hfl : BitString.boundedBinaryValue num xs < num
+      · simp only [hfl, decide_true, ↓reduceIte, PMF.pure_apply]
+        exact (PMF.coe_le_one _ _).trans le_self_add
+      · simpa only [hfl, decide_false, Bool.false_eq_true, ↓reduceIte, bind_assoc, pure_bind,
+          PMF.pure_apply, Bool.true_eq_false, zero_add] using hfalse
+    · congr 1
+      · exact dyadicAccept_eval_true b num
+      · simp [PMF.bind_const]
+  ennreal_to_nnreal [Game.succProbability] at hmain
+  simpa [Nat.cast_min] using hmain
 
 private theorem dyadic_dummy_eligible_and_fit (m : ℕ) [NeZero m] (j : Fin m)
     (S : WordSignatureScheme) (b num : ℕ) :
@@ -1527,7 +1354,7 @@ theorem not_jucSigPlain_indistinguishableWithin_dyadic {m b num κ : ℕ} (j : F
 
 /-- Statistical `PPTEnvBudget` separation for `dyadicBrokenSig S b num` against a concrete
 designated simulator (`ConcreteWitness` refutation), for any `b, num, κ, budget` whose
-`WithinPPTEnv` budget (covering `queries`, `reqLen`, and `replyCap`) admits
+`WithinPPTEnv` budget (covering `queries`, `reqLen`, `replyCap`, and `auxLen`) admits
 `jucPlainForgerEnv m j zeroPairForger` with `ε κ budget < (min (2 ^ b) num : ℝ≥0) / 2 ^ b`. -/
 theorem not_jucSigPlain_concreteWitness_ppt_dyadic (m : ℕ) [NeZero m] (j : Fin m)
     (S : WordSignatureScheme) (b num κ : ℕ) (minCap₁ minCap₂ : ℕ → ℕ)
@@ -1557,7 +1384,7 @@ theorem not_jucSigPlain_concreteWitness_ppt_dyadic (m : ℕ) [NeZero m] (j : Fin
 no simulator achieves error `< (min (2 ^ b) num : ℝ≥0) / (2 ^ b : ℝ≥0)` at `κ` against
 `jucSigPlainProtocol m (dyadicBrokenSig S b num)` whenever `budget` accommodates
 `jucPlainForgerEnv m j zeroPairForger` (`minCap₁ κ ≤ budget.replyCap` and `WithinPPTEnv` holds
-for `queries ≥ 9`, `replyCap`, and `reqLen`). -/
+for `queries ≥ 9`, `reqLen`, `replyCap`, and `auxLen`). -/
 theorem not_jucSigPlain_concreteEmulates_ppt_dyadic (m : ℕ) [NeZero m] (j : Fin m)
     (S : WordSignatureScheme) (b num κ : ℕ) (minCap₁ minCap₂ : ℕ → ℕ)
     (Φ : ℕ → PPTEnvBudget → PPTEnvBudget) (ε : ℕ → PPTEnvBudget → ℝ≥0)
@@ -1579,10 +1406,10 @@ theorem not_jucSigPlain_concreteEmulates_ppt_dyadic (m : ℕ) [NeZero m] (j : Fi
   exact not_jucSigPlain_concreteWitness_ppt_dyadic m j S b num κ minCap₁ minCap₂
     sim Φ ε budget hWithin hmin hlt hw
 
-/-- **Parameterized `< 1` and `= 1` statistical `RuntimeBudget` separation:** no simulator
+/-- **Parameterized `< 1` and `= 1` finite-control `RuntimeBudget` separation:** no simulator
 achieves error `< (min (2 ^ b) num : ℝ≥0) / (2 ^ b : ℝ≥0)` at `(κ, budget)` against
-`jucSigPlainProtocol m (dyadicBrokenSig S b num)` whenever `WithinRuntime` holds (covering
-`queries`, `reqLen`, `replyCap`, and runtime steps). -/
+`jucSigPlainProtocol m (dyadicBrokenSig S b num)` whenever `WithinRuntime` holds (covering the
+finite-control PTM budgets `env` and `sampler`, `replyCap`, and `auxLen`). -/
 theorem not_jucSigPlain_concreteEmulates_runtime_dyadic (m : ℕ) [NeZero m] (j : Fin m)
     (S : WordSignatureScheme) (b num κ : ℕ) (minCap₁ minCap₂ : ℕ → ℕ)
     (Φ : ℕ → RuntimeBudget → RuntimeBudget) (ε : ℕ → RuntimeBudget → ℝ≥0)

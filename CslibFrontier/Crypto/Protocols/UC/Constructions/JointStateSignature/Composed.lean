@@ -46,7 +46,7 @@ corruption sets `C : Finset (Fin 2)`.
   honest-signer and unrestricted-`C` concrete reductions (`jucSigHybrid_isBounded`,
   `isQueryBounded_ucForger_innerTester`, `advantage_jucSigPlain_le_eufCma`,
   `advantage_jucSigPlain_withinCalls_le`, `isOraclePPT_jucPlainCutForger`,
-  `advantage_jucSigPlain_le_sigCutForger`), non-necessity of untagged `S.EUFCMA` for
+  `advantage_jucSigPlain_le_sigCutForger_of_repliesFitOn`), non-necessity of untagged `S.EUFCMA` for
   honest-verifier (`1 ∉ C`, not covering `C = {1}`) UC security (`not_eufCma_untaggedBypassSig`,
   `jucSigPlain_honestVerifier_emulatesOn_untaggedBypassSig`), and parameterizable `< 1` and `= 1`
   UC separations for `dyadicBrokenSig S b num` across arbitrary `Within`, `PPTEnvBudget`,

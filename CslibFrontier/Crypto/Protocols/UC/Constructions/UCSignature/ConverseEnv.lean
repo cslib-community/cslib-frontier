@@ -138,7 +138,7 @@ private abbrev envTickCall (limit : ℕ) (t : SigNetQ) :
   | _ => false
 
 /-- Sum-encoded decomposition of `sigPartyPort.reply` for PPT computability proofs. -/
-theorem computable_replySum :
+private theorem computable_replySum :
     ComputableInPolyTime (fun o : Option SigOutput => sigOutputEquiv (o.getD (.verified false)))
       sigPartyPort.reply (encSum encBits (encSum encBits encBool)) :=
   (ComputableInPolyTime.of_eq (f := (sigOutputEquiv : SigOutput → _)) fun _ => rfl).comp
