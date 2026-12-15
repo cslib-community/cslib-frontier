@@ -37,8 +37,7 @@ mechanism (tracking issue `#5285`); for uniform strict-PPT computational securit
 ## Main results
 
 * `negligible_randomNonceSharpBound`: negligibility of `randomNonceSharpBound` along polynomially
-  bounded query schedules when `|N n| > 0`, `|Y n| > 0`, and `1 / |N n|`, `1 / |Y n|`, `εDuf`
-  are negligible.
+  bounded query schedules when `1 / |N n|`, `1 / |Y n|`, and `εDuf` are negligible.
 * `succWithin_oneTimeGame`, `succWithin_nonceStrongGame`,
   `succWithin_randomNonceStrongGame_sharp`: concrete `Game.SuccWithin` bounds for one-time and
   ideal deterministic-nonce / randomized-nonce Carter–Wegman MACs.
@@ -70,10 +69,8 @@ open scoped NNReal ENNReal
   ((Q.choose 2 : ℕ) : ℝ≥0) / (cardN : ℝ≥0) + max εDuf (cardY : ℝ≥0)⁻¹
 
 /-- Negligibility of `randomNonceSharpBound` along any polynomially bounded query schedule `Q`
-for a growing family with strictly positive nonce and tag space sizes and negligible `1 / |N n|`,
-`1 / |Y n|`, and `εDuf n`. -/
+for a growing family with negligible `1 / |N n|`, `1 / |Y n|`, and `εDuf n`. -/
 theorem negligible_randomNonceSharpBound {cardN cardY Q : ℕ → ℕ} {εDuf : ℕ → ℝ≥0}
-    (_hNpos : ∀ n, 0 < cardN n) (_hYpos : ∀ n, 0 < cardY n)
     (hQ : PolynomiallyBounded Q)
     (hN : Negligible fun n => (cardN n : ℝ≥0)⁻¹)
     (hY : Negligible fun n => (cardY n : ℝ≥0)⁻¹)
@@ -193,8 +190,7 @@ theorem indistinguishable_randomNonceStrongGame_of_negligible {K M N Y : ℕ →
       (succWithin_randomNonceStrongGame_sharp seed hash hh)).indistinguishable
     PolynomiallyBounded
     (fun _ h => h)
-    (fun _ hQ => negligible_randomNonceSharpBound
-      (fun _ => Fintype.card_pos) (fun _ => Fintype.card_pos) hQ hN hY hε)
+    (fun _ hQ => negligible_randomNonceSharpBound hQ hN hY hε)
 
 /-- 1-query difference-forgery witness for `oneTimeGame`: queries `m₀`, receives `t`, and outputs
 `(m₁, d + t)`. -/

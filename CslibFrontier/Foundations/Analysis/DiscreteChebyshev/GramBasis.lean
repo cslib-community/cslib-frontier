@@ -91,7 +91,7 @@ private theorem sq_gramNormFactor (n d : ℕ) :
         ((2 * d + 1 : ℝ) * (n : ℝ) * ((n - d - 1).factorial : ℝ) * (d.factorial : ℝ) ^ 2) := by
   rw [gramNormFactor, Real.sq_sqrt (by positivity)]
 
-theorem gramNormFactor_pos {n d : ℕ} (hn : 1 ≤ n) (_hd : d < n) : 0 < gramNormFactor n d := by
+theorem gramNormFactor_pos {n d : ℕ} (hn : 1 ≤ n) : 0 < gramNormFactor n d := by
   unfold gramNormFactor
   refine Real.sqrt_pos.2 ?_
   have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 hn
@@ -147,7 +147,7 @@ theorem gramInner_gramPoly {n i j : ℕ} (hn : 1 ≤ n) (hi : i < n) (hj : j < n
       sum_ring [gramPoly_eval_dinPoint hn]
     rw [heval, sum_rodriguesJ_sq hn hi]
     have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 hn
-    have hpos : 0 < gramNormFactor n i := gramNormFactor_pos hn hi
+    have hpos : 0 < gramNormFactor n i := gramNormFactor_pos hn
     rw [inv_pow, sq_gramNormFactor]
     have hnum_ne : ((n + i).factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
     have hden1 : (2 * (i : ℝ) + 1) ≠ 0 := by positivity
@@ -175,7 +175,7 @@ theorem gramPoly_natDegree_and_leadingCoeff {n d : ℕ} (hn : 1 ≤ n) (hd : d <
       ((rodriguesJ n d).comp (C ((n : ℝ) / 2) * X + C (((n : ℝ) - 1) / 2))).leadingCoeff =
         ((2 * d).factorial : ℝ) / ((d.factorial : ℝ) ^ 3) * ((n : ℝ) / 2) ^ d := by
     rw [leadingCoeff_comp (by rw [hlin_deg]; exact one_ne_zero), hdegR, hleadR, hlin_lead]
-  have hnorm_ne : (gramNormFactor n d)⁻¹ ≠ 0 := inv_ne_zero (gramNormFactor_pos hn hd).ne'
+  have hnorm_ne : (gramNormFactor n d)⁻¹ ≠ 0 := inv_ne_zero (gramNormFactor_pos hn).ne'
   refine ⟨?_, ?_⟩
   · rw [gramPoly, natDegree_C_mul hnorm_ne, hcomp_deg]
   · rw [gramPoly, leadingCoeff_mul, leadingCoeff_C, hcomp_lead]
@@ -227,8 +227,8 @@ theorem leadingCoeff_gramPoly_succ_div {n d : ℕ} (hn : 1 ≤ n) (hd : d + 1 < 
   obtain ⟨_, hl1⟩ := gramPoly_natDegree_and_leadingCoeff hn hd
   rw [hl0, hl1]
   have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 hn
-  have hpos0 := gramNormFactor_pos hn (Nat.lt_of_succ_lt hd)
-  have hpos1 := gramNormFactor_pos hn hd
+  have hpos0 := gramNormFactor_pos (d := d) hn
+  have hpos1 := gramNormFactor_pos (d := d + 1) hn
   have halph := gramAlpha_pos hd
   refine (sq_eq_sq₀ (by positivity) (by positivity)).1 ?_
   simp only [mul_pow, div_pow, inv_pow, sq_gramNormFactor, sq_gramAlpha hd]
@@ -293,7 +293,7 @@ theorem gramInner_sum_right {ι : Type*} (n : ℕ) (p : ℝ[X]) (s : Finset ι)
 private theorem gramPoly_leadingCoeff_ne_zero {n d : ℕ} (hn : 1 ≤ n) (hd : d < n) :
     (gramPoly n d).leadingCoeff ≠ 0 := by
   rw [(gramPoly_natDegree_and_leadingCoeff hn hd).2]
-  have hnorm := gramNormFactor_pos hn hd
+  have hnorm := gramNormFactor_pos (d := d) hn
   have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 hn
   positivity
 
