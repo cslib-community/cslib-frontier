@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Lattice.DualAttack
-public import CslibFrontier.Foundations.Analysis.Lattice.Dual
+public import Mathlib.Analysis.InnerProductSpace.PiL2
 
 import CslibFrontier.Foundations.Analysis.Lattice.MinkowskiHlawka
 import CslibFrontier.Foundations.Analysis.Lattice.QuotientMeasure
@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.StirlingLower
 import CslibFrontier.Foundations.Probability.Gaussian.Standard
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
+import Mathlib.MeasureTheory.Measure.Lebesgue.VolumeOfBalls
 
 /-!
 # Tightness of the dual-vector norm bound for distinguishing Gaussian noise modulo a lattice

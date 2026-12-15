@@ -8,10 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Analysis.Lattice.Dual
-public import Mathlib.MeasureTheory.Measure.Lebesgue.VolumeOfBalls
+public import Mathlib.Algebra.Module.ZLattice.Covolume
+public import Mathlib.Analysis.InnerProductSpace.PiL2
+public import Mathlib.MeasureTheory.Measure.Haar.InnerProductSpace
 
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Algebra.Field.ZMod
+import Mathlib.MeasureTheory.Measure.Lebesgue.VolumeOfBalls
 
 /-!
 # The Minkowski–Hlawka theorem via prime-index lattices
@@ -114,28 +117,10 @@ private theorem card_zmod_hyperplane_le {k p : ℕ} [Fact p.Prime] (x : Fin (k +
         x 0 = ∑ i : Fin (k + 1), a i * x i.succ) = ∅ :=
       Finset.filter_eq_empty_iff.mpr fun a _ ↦ by simp [htail, hx0]
     simp [hemp]
-  · push Not at htail
-    obtain ⟨i₀, hi₀⟩ := htail
-    let drop : (Fin (k + 1) → ZMod p) → ({i : Fin (k + 1) // i ≠ i₀} → ZMod p) :=
-      fun a i ↦ a i.val
-    have hinj : Set.InjOn drop (Finset.univ.filter fun a : Fin (k + 1) → ZMod p ↦
-        x 0 = ∑ i : Fin (k + 1), a i * x i.succ) := by
-      intro a ha b hb hab
-      simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and] at ha hb
-      have hne (i : Fin (k + 1)) (hi : i ≠ i₀) : a i = b i := congrFun hab ⟨i, hi⟩
-      funext i
-      rcases eq_or_ne i i₀ with rfl | hi
-      · rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i)] at ha hb
-        have herase : ∑ j ∈ Finset.univ.erase i, a j * x j.succ =
-            ∑ j ∈ Finset.univ.erase i, b j * x j.succ :=
-          Finset.sum_congr rfl fun j hj ↦ by rw [hne j (Finset.ne_of_mem_erase hj)]
-        exact mul_right_cancel₀ hi₀ (by linear_combination -ha + hb - herase)
-      · exact hne i hi
-    calc (Finset.univ.filter fun a : Fin (k + 1) → ZMod p ↦
-            x 0 = ∑ i : Fin (k + 1), a i * x i.succ).card
-        ≤ (Finset.univ : Finset ({i : Fin (k + 1) // i ≠ i₀} → ZMod p)).card :=
-          Finset.card_le_card_of_injOn drop (fun _ _ ↦ Finset.mem_univ _) hinj
-      _ = p ^ k := by simp [Fintype.card_subtype_compl, ZMod.card]
+  · have hv : (fun i : Fin (k + 1) ↦ x i.succ) ≠ 0 := fun h ↦ htail fun i ↦ congrFun h i
+    have hcard := Finset.card_filter_dotProduct_eq hv (x 0)
+    simp only [dotProduct, Fintype.card_fin, ZMod.card, Nat.add_sub_cancel] at hcard
+    simpa only [eq_comm] using hcard.le
 
 /-- Prime-hyperplane avoidance: if `S ⊂ ℤ^(k + 2)` is negation-symmetric, has fewer than `2p`
 elements, and contains no `p`-divisible vector, then some hyperplane
