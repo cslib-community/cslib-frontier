@@ -12,12 +12,16 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.IntBitSize
 public import CslibFrontier.Computability.Circuit.Arithmetic.IntPIT
 public import CslibFrontier.Computability.Circuit.Arithmetic.PIT
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
+public import CslibFrontier.Computability.Complexity.Classes.BPP
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.InfinitelyOften
 public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Counting
 public import CslibFrontier.Computability.Complexity.Classes.P
+public import CslibFrontier.Computability.Complexity.Classes.RP
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.Basic
+import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.Check
+import CslibFrontier.Computability.Circuit.Arithmetic.PIT.CoRP
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Verification
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PH
 import CslibFrontier.Computability.Complexity.Classes.BPP.PermanentCollapse
@@ -28,13 +32,19 @@ import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.SubexpLowness
 import CslibFrontier.Computability.Complexity.Classes.Time.Subexp
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The Kabanets–Impagliazzo derandomization-implies-circuit-lower-bounds theorem
 
-This module proves the Kabanets–Impagliazzo theorem (#16469, #891) [KabanetsImpagliazzo2004],
-[AroraBarak09], combining the complexity-theoretic collapse engine with permanent circuit
-verification (`CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Verification`):
+This module proves the Kabanets–Impagliazzo theorem (#16469, #16470, #891)
+[KabanetsImpagliazzo2004], [AroraBarak07], [AroraBarak09], combining the complexity-theoretic
+collapse engine with permanent circuit verification
+(`CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Verification`) and randomized
+polynomial identity testing (`CslibFrontier.Computability.Circuit.Arithmetic.PIT.CoRP`):
 
 1. Combining `NEXP ⊆ P/poly ⇒ NEXP = MA` (`Cslib.Complexity.NEXP_eq_MA_of_NEXP_subset_PPoly`),
    `MA ⊆ Σ₂ᵖ ⊆ PH` (`Cslib.Complexity.MA_subset_SigmaP_two`,
@@ -56,6 +66,15 @@ verification (`CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Verifica
      `kabanets_impagliazzo_of_IntPIT_mem_P`, `kabanets_impagliazzo_of_PITInP`), and in particular
      none of polynomial bit size (`HasPolyBitSizeIntCircuits.subexp`, equivalently polynomial size
      with constants `{0, 1, -1}` via `hasPolyBitSizeIntCircuits_iff_signType`).
+4. Pairing `PIT_mem_coRP` with a strict polynomial-time `PartialDecoder` for `encRatArithCircuit 1`
+   places the bit-string image `encRatArithCircuit 1 '' PIT` in `coRP encBits`
+   (`image_PIT_mem_coRP`). Pulling class containment back along `encRatArithCircuit 1` yields:
+   * `coRP encBits ⊆ P encBits` implies `PITInP` (`PITInP_of_coRP_subset_P`);
+   * `coRP encBits ⊆ NSUBEXP encBits` implies `NEXP ⊄ P/poly` or
+     `¬ (permFamily ℤ).HasPolyBitSizeIntCircuits` (`kabanets_impagliazzo_of_coRP_subset_NSUBEXP`);
+   * `coRP encBits ⊆ NP encBits`—and in particular `BPP encBits = P encBits`—implies
+     `NEXP ⊄ P/poly` or `¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits`
+     (`kabanets_impagliazzo_of_coRP_subset_NP`, `kabanets_impagliazzo_of_BPP_eq_P`).
 
 This module does not import any `Circuit/Arithmetic/Separation/*` module.
 
@@ -74,11 +93,23 @@ This module does not import any `Circuit/Arithmetic/Separation/*` module.
   `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_of_PITInP`: `IntPIT ∈ NP`, `PIT ∈ NP`,
   `IntPIT ∈ P`, or `PITInP` implies `NEXP ⊄ P/poly` or
   `¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits`.
+* `Cslib.Circuits.Arithmetic.image_PIT_mem_coRP`: `encRatArithCircuit 1 '' PIT ∈ coRP encBits`.
+* `Cslib.Circuits.Arithmetic.PITInP_of_coRP_subset_P`: `coRP encBits ⊆ P encBits` implies
+  `PITInP`.
+* `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_of_coRP_subset_NSUBEXP`:
+  `coRP encBits ⊆ NSUBEXP encBits` implies `NEXP ⊄ P/poly` or
+  `¬ (permFamily ℤ).HasPolyBitSizeIntCircuits`.
+* `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_of_coRP_subset_NP` and
+  `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_of_BPP_eq_P`: `coRP encBits ⊆ NP encBits` (in
+  particular `BPP encBits = P encBits`) implies `NEXP ⊄ P/poly` or
+  `¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits`.
 
 ## References
 
 * [V. Kabanets, R. Impagliazzo, *Derandomizing polynomial identity tests means proving circuit
   lower bounds*][KabanetsImpagliazzo2004]
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, draft of
+  2007-01-08][AroraBarak07]
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 -/
 
@@ -190,5 +221,185 @@ theorem kabanets_impagliazzo_of_PITInP (hPIT : PITInP) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits :=
   kabanets_impagliazzo_of_PIT_mem_NP (P_subset_NP hPIT)
+
+/-! ### Bit-string encoding transfer and `BPP = P` lower-bound corollaries -/
+
+/-- Strict polynomial-time partial decoder for canonical rational encodings (`encRat`). -/
+private def partialDecoderRat : PartialDecoder encRat :=
+  let raw := PartialDecoder.pair (.ofDecoder Decoder.intBin) (.ofDecoder Decoder.nat)
+  PartialDecoder.checked
+    (fun w => (raw.decode w).map fun p => Rat.divInt p.1 (p.2 : ℤ))
+    (fun q => by
+      have hraw : raw.decode (encRat q) = some (q.num, q.den) := raw.decode_enc (q.num, q.den)
+      rw [hraw, Option.map_some, Rat.num_divInt_den])
+    (raw.computable.optionMapWithInput
+      (ComputableInPolyTime.rat_divInt' (by polytime) (by polytime)))
+
+/-- Strict polynomial-time partial decoder for tagged rational arithmetic operations. -/
+private def partialDecoderRatArithOp : PartialDecoder (ArithOp.encoding encRat) where
+  decode word :=
+    ((PartialDecoder.sum (.ofDecoder Decoder.bool) partialDecoderRat).decode word).map
+      ArithOp.equivSum.symm
+  decode_eq_some_iff word op := by
+    rw [Option.map_eq_some_iff]
+    constructor
+    · rintro ⟨tag, htag, rfl⟩
+      simpa [ArithOp.encoding] using (PartialDecoder.decode_eq_some_iff _ _ _).mp htag
+    · intro h
+      exact ⟨ArithOp.equivSum op, (PartialDecoder.decode_eq_some_iff _ _ _).mpr h, by simp⟩
+  computable :=
+    (PartialDecoder.sum (.ofDecoder Decoder.bool) partialDecoderRat).computable.of_enc_eq
+      fun word => by
+        cases (PartialDecoder.sum (.ofDecoder Decoder.bool) partialDecoderRat).decode word <;>
+          simp [ArithOp.encoding]
+
+/-- Strict partial decoder for `(n, code)` pairs of raw rational arithmetic circuits. -/
+private def rawRatArithCodeDecoder :
+    PartialDecoder (encProd encUnary (Circuit.encCode (ArithOp.encoding encRat))) :=
+  PartialDecoder.pair (.ofDecoder Decoder.unary)
+    (Circuit.partialDecoderCode partialDecoderRatArithOp)
+
+/-- Candidate strict decoder for `encRatArithCircuit 1`. -/
+private def decodeRatArithCircuit (w : List Bool) :
+    Option (Σ n, Circuit (arithSignature ℚ) n 1) :=
+  (rawRatArithCodeDecoder.decode w).bind fun p =>
+    (Circuit.ofCode (σ := arithSignature ℚ) p.1 1 p.2).map fun c => ⟨p.1, c⟩
+
+private theorem decodeRatArithCircuit_eq_some_iff (w : List Bool)
+    (p : Σ n, Circuit (arithSignature ℚ) n 1) :
+    decodeRatArithCircuit w = some p ↔ encRatArithCircuit 1 p = w := by
+  rcases p with ⟨n, c⟩
+  constructor
+  · intro h
+    rw [decodeRatArithCircuit, Option.bind_eq_some_iff] at h
+    obtain ⟨⟨n', code⟩, hraw, hof⟩ := h
+    rw [Option.map_eq_some_iff] at hof
+    obtain ⟨c', hc', heq⟩ := hof
+    cases heq
+    have hcode : c'.code = code := Circuit.code_of_ofCode_eq_some hc'
+    simpa [Circuit.encCircuit_apply, hcode] using
+      (rawRatArithCodeDecoder.decode_eq_some_iff w (n', code)).mp hraw
+  · intro h
+    have hraw : rawRatArithCodeDecoder.decode w = some (n, c.code) :=
+      (rawRatArithCodeDecoder.decode_eq_some_iff w (n, c.code)).mpr
+        (by simpa [Circuit.encCircuit_apply] using h)
+    simp [decodeRatArithCircuit, hraw, Circuit.ofCode_code]
+
+private theorem computableInPolyTime_decodeRatArithCircuit :
+    ComputableInPolyTime decodeRatArithCircuit encBits
+      (encSilentOption (encRatArithCircuit 1)) := by
+  have hcheck : ComputableInPolyTime
+      (fun x : List Bool × (ℕ × (List (ArithOp ℚ × List ℕ) × List ℕ)) =>
+        decide ((Circuit.ofCode (σ := arithSignature ℚ) x.2.1 1 x.2.2).isSome = true))
+      (encProd encBits (encProd encUnary (Circuit.encCode (ArithOp.encoding encRat))))
+      encBool :=
+    (Arithmetic.computableInPolyTime_isSome_ofCode (F := ℚ) (eF := encRat)
+      (n := fun x : List Bool × (ℕ × (List (ArithOp ℚ × List ℕ) × List ℕ)) => x.2.1)
+      (m := fun _ => 1)
+      (code := fun x => x.2.2)
+      (by polytime) (by polytime) (by polytime)).of_enc_eq fun _ => by simp
+  have hfilt : ComputableInPolyTime
+      (fun w => (rawRatArithCodeDecoder.decode w).elim none fun p =>
+        if (Circuit.ofCode (σ := arithSignature ℚ) p.1 1 p.2).isSome = true then some p
+        else none)
+      encBits
+      (encSilentOption (encProd encUnary (Circuit.encCode (ArithOp.encoding encRat)))) :=
+    rawRatArithCodeDecoder.computable.optionElimWithInput (by polytime)
+      (ComputableInPolyTime.ite_decide hcheck (by polytime) (by polytime))
+  exact hfilt.of_enc_eq fun w => by
+    cases hraw : rawRatArithCodeDecoder.decode w with
+    | none => simp [decodeRatArithCircuit, hraw]
+    | some p =>
+      cases hof : Circuit.ofCode (σ := arithSignature ℚ) p.1 1 p.2 with
+      | none => simp [decodeRatArithCircuit, hraw, hof]
+      | some c =>
+        have hcode : c.code = p.2 := Circuit.code_of_ofCode_eq_some hof
+        simp [decodeRatArithCircuit, hraw, hof, encSilentOption_some, Circuit.encCircuit_apply,
+          hcode]
+
+/-- Strict polynomial-time partial decoder for encoded single-output rational arithmetic circuits
+(`encRatArithCircuit 1`), combining raw code decoding with `Circuit.ofCode` well-formedness. -/
+private def partialDecoderRatArithCircuit : PartialDecoder (encRatArithCircuit 1) where
+  decode := decodeRatArithCircuit
+  decode_eq_some_iff := decodeRatArithCircuit_eq_some_iff
+  computable := computableInPolyTime_decodeRatArithCircuit
+
+/-- Pushing a `coRP` problem forward to raw bit strings via a strict partial decoder: words outside
+the encoding image are accepted immediately as witnesses of the complement. -/
+private theorem mem_coRP_image_of_partialDecoder {α : Type} {enc : α ↪ List Bool}
+    (D : PartialDecoder enc) {A : Set α} (hA : A ∈ coRP enc) :
+    enc '' A ∈ coRP encBits := by
+  obtain ⟨p, V, hV, hspec⟩ := mem_RP.mp hA
+  let W : List Bool × List Bool → Bool := fun x =>
+    (D.decode x.1).elim true fun a => V (a, x.2)
+  have hW : ComputableInPolyTime W (encProd encBits encBits) encBool := by
+    have _ := D.computable
+    have _ := hV
+    polytime [W]
+  refine mem_RP.mpr ⟨p, W, hW, fun w => ⟨fun hw => ?_, fun hw r => ?_⟩⟩
+  · cases hdec : D.decode w with
+    | none =>
+      have hacc : acceptCount W w (p.eval w.length) = 2 ^ p.eval w.length := by
+        simp [acceptCount, W, hdec]
+      rw [encBits_apply, hacc]
+      omega
+    | some a =>
+      have haw : enc a = w := (D.decode_eq_some_iff w a).mp hdec
+      have ha : a ∈ Aᶜ := fun haA => hw ⟨a, haA, haw⟩
+      have hacc : acceptCount W w (p.eval w.length) = acceptCount V a (p.eval (enc a).length) := by
+        subst haw
+        simp [acceptCount, W, hdec]
+      rw [encBits_apply, hacc, ← haw]
+      exact (hspec a).1 ha
+  · obtain ⟨a, haA, rfl⟩ : w ∈ enc '' A := by simpa using hw
+    have ha : a ∉ Aᶜ := by simpa using haA
+    simpa [W, D.decode_enc] using (hspec a).2 ha r
+
+/-- Every encoded problem reduces in polynomial time to its bit-string image along `enc`. -/
+private theorem polyTimeReducible_image {α : Type} (enc : α ↪ List Bool) (A : Set α) :
+    PolyTimeReducible enc encBits A (enc '' A) :=
+  ⟨enc, ComputableInPolyTime.of_eq fun _ => rfl, fun _ => enc.injective.mem_set_image.symm⟩
+
+/-- **Encoded rational PIT as a raw bit-string language lies in `coRP encBits`**
+[KabanetsImpagliazzo2004], [AroraBarak07], via `PIT_mem_coRP` and a strict polynomial-time partial
+decoder for `encRatArithCircuit 1`. -/
+theorem image_PIT_mem_coRP : encRatArithCircuit 1 '' PIT ∈ coRP encBits :=
+  mem_coRP_image_of_partialDecoder partialDecoderRatArithCircuit PIT_mem_coRP
+
+/-- **Derandomizing `coRP` on bit strings places `PIT` in `P`** [KabanetsImpagliazzo2004],
+[AroraBarak07]: if `coRP encBits ⊆ P encBits` (in particular if `BPP encBits = P encBits`), then
+rational polynomial identity testing lies in `P`. -/
+theorem PITInP_of_coRP_subset_P (h : coRP encBits ⊆ P encBits) : PITInP :=
+  (polyTimeReducible_image (encRatArithCircuit 1) PIT).mem_P (h image_PIT_mem_coRP)
+
+/-- **Kabanets–Impagliazzo theorem (`coRP ⊆ NSUBEXP` regime)** [KabanetsImpagliazzo2004]:
+if `coRP` on raw bit strings is contained in `NSUBEXP` (in particular if `BPP ⊆ NSUBEXP`), then
+either `NEXP` is not contained in `P/poly` or the generic integer permanent family has no integer
+arithmetic circuits of polynomial bit size. -/
+theorem kabanets_impagliazzo_of_coRP_subset_NSUBEXP (h : coRP encBits ⊆ NSUBEXP encBits) :
+    (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
+      ¬ (permFamily ℤ).HasPolyBitSizeIntCircuits :=
+  kabanets_impagliazzo_of_PIT_mem_NSUBEXP
+    ((polyTimeReducible_image (encRatArithCircuit 1) PIT).mem_NSUBEXP (h image_PIT_mem_coRP))
+
+/-- **Kabanets–Impagliazzo theorem (`coRP ⊆ NP` regime)** [KabanetsImpagliazzo2004]:
+if `coRP` on raw bit strings is contained in `NP` (in particular if `BPP ⊆ NP` or `BPP = P`), then
+either `NEXP` is not contained in `P/poly` or the generic integer permanent family has no integer
+arithmetic circuits of subexponential bit size. -/
+theorem kabanets_impagliazzo_of_coRP_subset_NP (h : coRP encBits ⊆ NP encBits) :
+    (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
+      ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits :=
+  kabanets_impagliazzo_of_PIT_mem_NP
+    ((polyTimeReducible_image (encRatArithCircuit 1) PIT).mem_NP (h image_PIT_mem_coRP))
+
+/-- **Kabanets–Impagliazzo theorem (`BPP = P` corollary)** [KabanetsImpagliazzo2004],
+[AroraBarak07], [AroraBarak09]: if `BPP = P` on raw bit strings, then either `NEXP` is not
+contained in `P/poly` or the generic integer permanent family has no integer arithmetic circuits of
+subexponential bit size (and in particular none of polynomial bit size). -/
+theorem kabanets_impagliazzo_of_BPP_eq_P (h : BPP encBits = P encBits) :
+    (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
+      ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits :=
+  kabanets_impagliazzo_of_PITInP
+    (PITInP_of_coRP_subset_P (coRP_subset_BPP.trans h.subset))
 
 end Cslib.Circuits.Arithmetic
