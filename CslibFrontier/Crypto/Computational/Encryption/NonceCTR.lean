@@ -89,8 +89,8 @@ and differ only in the nonce-to-initial-counter map `toIV`:
 * `Cslib.Crypto.nonceCTRValid`, `Cslib.Crypto.nonceCTRValidNonce`: whole-block message-pair
   predicate (`blocks ≤ 2 ^ (n - nonceLen n)`) and `nonceLen n`-bit nonce predicate.
 * `Cslib.Crypto.nonceCTRHandler`, `Cslib.Crypto.nonceCTRSimView`, `Cslib.Crypto.nonceCTRToPRF`:
-  stateful CPA word-oracle handler, fixed-bit simulated view, and single-distinguisher PRF wrapper
-  adapting the Theorem 5.3 reduction to Theorem 5.6.
+  stateful CPA function-oracle handler, fixed-bit simulated view, and single-distinguisher PRF
+  wrapper adapting the Theorem 5.3 reduction to Theorem 5.6.
 * `Cslib.Crypto.unscaledNonceCTRAdversary`: concrete 2-query counter-overlap distinguisher.
 
 ## Main results
@@ -314,9 +314,10 @@ private theorem computableInPolyTime_nonceCTRValid {nonceLen : ℕ → ℕ}
 
 /-! ### The PRF reduction for Theorem 5.6 -/
 
-/-- Stateful CPA word-oracle handler for the Theorem 5.6 reduction under fixed challenge bit `b`:
-decodes a unit-AD CPA query, enforces `nonceCTRValid`, `nonceCTRValidNonce`, and nonce freshness,
-and masks the selected message with `ctrKeystreamQueries` against the external PRF oracle. -/
+/-- Stateful CPA function-oracle handler for the Theorem 5.6 reduction under fixed challenge bit
+`b`: decodes a unit-AD CPA query, enforces `nonceCTRValid`, `nonceCTRValidNonce`, and nonce
+freshness, and masks the selected message with `ctrKeystreamQueries` against the external PRF
+oracle. -/
 @[expose]
 def nonceCTRHandler (nonceLen : ℕ → ℕ) (n : ℕ) (b : Bool)
     (request : Unit × List Bool) :
@@ -928,11 +929,6 @@ theorem isQueryBounded_unscaledNonceCTRAdversary (n : ℕ) (aux : List Bool) :
   ProbOracleComp.isCostBounded_query_map_bind fun _ =>
     ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
 
-private theorem zipWith_xor_replicate_true_ne :
-    ∀ w : List Bool, w ≠ [] → List.zipWith Bool.xor (List.replicate w.length true) w ≠ w
-  | [], h => (h rfl).elim
-  | b :: _, _ => by cases b <;> simp [List.replicate_succ]
-
 /-- At every parameter `n ≥ 1`, `unscaledNonceCTRAdversary` achieves CPA advantage `1` against
 `unscaledNonceCTRCipher family n` for any length-preserving `family` on whole-block message
 pairs. -/
@@ -1029,7 +1025,7 @@ theorem advantage_cpaExperiment_unscaledNonceCTRAdversary
       have hxorLen : (List.zipWith Bool.xor (List.replicate n true) (y 1)).length = n := by
         simp [hyLen]
       have hneBlock : List.zipWith Bool.xor (List.replicate n true) (y 1) ≠ y 1 :=
-        hyLen 1 ▸ zipWith_xor_replicate_true_ne (y 1)
+        hyLen 1 ▸ BitString.zipWith_xor_replicate_true_ne_left (y 1)
           (List.ne_nil_of_length_pos ((hyLen 1).symm ▸ hn))
       dsimp only [MessagePair.select, cond]
       rw [hct1True, hrTake _ _ hxorLen (hyLen 2), List.take_left' hxorLen,
