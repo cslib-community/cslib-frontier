@@ -155,15 +155,6 @@ example :
     scalarModDecoder 7 [false] = none := by
   decide
 
-/-- Canonical message-vector codec accepts valid `2`-element vectors modulo `7` and rejects
-out-of-range and wrong-length encodings. -/
-example :
-    isMsgVector 7 2 (encList encNat [3, 6]) = true ∧
-    isMsgVector 7 2 (encList encNat [3, 7]) = false ∧
-    isMsgVector 7 2 (encList encNat [3]) = false := by
-  simp only [isMsgVector, natListDecoder.decode_enc]
-  decide
-
 /-! ### Nonvacuity of `PSAssumptionHard` -/
 
 /-- `PSAssumptionHard` fails for every fixed pairing group description `d`: the zero-query

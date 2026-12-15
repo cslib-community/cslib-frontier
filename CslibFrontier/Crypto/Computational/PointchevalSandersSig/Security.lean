@@ -711,10 +711,7 @@ private theorem closeTo_signingOracle_psIdealFunctionOracle (P : DecodablePairin
       rw [isMsgVector_eq_isSome_decodeMsgVector, hdec]
       rfl
     have hmDec := natListDecoder_decode_of_decodeMsgVector_eq_some hdec
-    have hall : (List.ofFn fun i : Fin r => (m i).val).all (· < P.G₀.order d) = true := by
-      simp only [List.all_eq_true, List.mem_ofFn, decide_eq_true_eq]
-      rintro _ ⟨i, rfl⟩
-      exact ZMod.val_lt (m i)
+    have hall := list_ofFn_zmodVal_all_lt m
     have hexp : (x.val + PrimeOrderGroupFamily.dotProductNat (P.G₀.order d)
         (List.ofFn fun i => (m i).val) (List.ofFn fun i => (y i).val)) % P.G₀.order d =
         (x + ∑ i : Fin r, m i * y i).val := by
@@ -914,10 +911,7 @@ private theorem psReductionHandler_step_pre (P : PairingGroupFamily) (d : P.G₀
         (List.ofFn fun i => (c i).val) = (∑ i : Fin r, c i * m i).val := by
     rw [PrimeOrderGroupFamily.dotProductNat_ofFn_val]
     exact congrArg ZMod.val (Finset.sum_congr rfl fun i _ => mul_comm _ _)
-  have hall : (List.ofFn fun i : Fin r => (m i).val).all (· < P.G₀.order d) = true := by
-    simp only [List.all_eq_true, List.mem_ofFn, decide_eq_true_eq]
-    rintro _ ⟨i, rfl⟩
-    exact ZMod.val_lt (m i)
+  have hall := list_ofFn_zmodVal_all_lt m
   refine ⟨natListDecoder_decode_of_decodeMsgVector_eq_some hdec, hall, ?_, hdot β⟩
   rw [hdot α]
   exact scalarModDecoder_encNat _
