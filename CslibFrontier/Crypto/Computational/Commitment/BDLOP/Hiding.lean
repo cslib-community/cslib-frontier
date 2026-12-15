@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Commitment.BDLOP.Basic
 public import CslibFrontier.Crypto.Computational.LWE.Module
+public import CslibFrontier.Crypto.Computational.SIS.Native
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
 import CslibFrontier.Crypto.Computational.Commitment.BDLOP.Binding
@@ -493,7 +494,7 @@ theorem isPPT_bdlopHidingWordProc (n_b l k_s d q : ℕ → ℕ) (mRes : ℕ → 
     (hks : ComputableInPolyTime k_s encUnary encUnary)
     (hd : ComputableInPolyTime d encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
-    (hm : ComputableInPolyTime mRes encUnary (encList (encList encNat))) :
+    (hm : ComputableInPolyTime mRes encUnary encPolyVecResidues) :
     IsPPT encBits (bdlopHidingWordProc n_b l k_s d q mRes) := by
   have hfst : ComputableInPolyTime (fun x : ℕ × List Bool => x.1)
       (encProd encUnary encBits) encUnary := ComputableInPolyTime.fst encUnary encBits
@@ -875,7 +876,7 @@ theorem bdlop_hiding_indistinguishable_uniform
     (hd : ComputableInPolyTime d encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
     (hm : ComputableInPolyTime (fun κ => List.ofFn fun j => List.ofFn fun i => (m κ j i).val)
-      encUnary (encList (encList encNat)))
+      encUnary encPolyVecResidues)
     (hMLWE : DecisionModuleLWEWith (fun κ => n_b κ + l κ) k_s d q r₃Law
       (fun κ => bdlopCombineError (r₁Law κ) (r₂Law κ))) :
     ComputationallyIndistinguishable (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m)
@@ -900,9 +901,9 @@ theorem bdlop_hiding_indistinguishable
     (hd : ComputableInPolyTime d encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
     (hm₀ : ComputableInPolyTime (fun κ => List.ofFn fun j => List.ofFn fun i => (m₀ κ j i).val)
-      encUnary (encList (encList encNat)))
+      encUnary encPolyVecResidues)
     (hm₁ : ComputableInPolyTime (fun κ => List.ofFn fun j => List.ofFn fun i => (m₁ κ j i).val)
-      encUnary (encList (encList encNat)))
+      encUnary encPolyVecResidues)
     (hMLWE : DecisionModuleLWEWith (fun κ => n_b κ + l κ) k_s d q r₃Law
       (fun κ => bdlopCombineError (r₁Law κ) (r₂Law κ))) :
     ComputationallyIndistinguishable (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m₀)
