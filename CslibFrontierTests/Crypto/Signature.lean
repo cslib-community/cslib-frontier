@@ -241,6 +241,8 @@ example (S : SignatureScheme) (c d : ℕ) (evaluate : ℕ → List Bool → List
   let forger := sigToOwfForger trivialSignatureScheme evalConst sched invId
   have hq0 : Game.WithinAllQueries 0 0 forger :=
     withinAllQueries_sigToOwfForger trivialSignatureScheme evalConst sched invId 0
+  have _ : IsOraclePPT (encProd encBits encBits) forger :=
+    isOraclePPT_sigToOwfForger trivialSignatureScheme hevalConst hsched hinvId
   have heq0 := eval_eufCmaGame_eq_eufOneTimeGame_of_zeroQueries trivialSignatureScheme hq0
   have _ : sigToOwfForger trivialSignatureScheme evalConst sched invId = forger := rfl
   have _ : Game.succProbability

@@ -39,11 +39,13 @@ boundary refutations for Lamport's one-time signature scheme `lamportScheme`:
    recover `OneWay` from concrete error surfaces negligible along every polynomially bounded
    profile.
 2. **Concrete `SignatureScheme → OneWay` reduction (`sigKeyFunction`, `sigToOwfForgerBody`,
-   `sigToOwfForger`)**: exposes the reindexed key-generation function and zero-query forger
-   construction from `SignatureScheme.OneTimeEUFCMA.exists_oneWay`, establishes zero signing queries
-   (`WithinAllQueries n 0`), equality between `S.eufCmaGame` and `S.eufOneTimeGame` on zero-query
-   forgers (`eval_eufCmaGame_eq_eufOneTimeGame_of_zeroQueries`), the pointwise concrete loss bound
-   `succProbability_inversionGame_sigKeyFunction_le`, adversary-independent finite-control overhead
+   `sigToOwfForger`, `isOraclePPT_sigToOwfForger`)**: exposes the reindexed key-generation
+   function and zero-query forger construction from `SignatureScheme.OneTimeEUFCMA.exists_oneWay`,
+   establishes zero signing queries (`WithinAllQueries n 0`) and strict oracle PPT efficiency
+   (`isOraclePPT_sigToOwfForger`), equality between `S.eufCmaGame` and `S.eufOneTimeGame`
+   on zero-query forgers (`eval_eufCmaGame_eq_eufOneTimeGame_of_zeroQueries`), the pointwise
+   concrete loss bound `succProbability_inversionGame_sigKeyFunction_le`, adversary-independent
+   finite-control overhead
    `exists_controlProfile_sigToOwfForgerBody`, and concrete/asymptotic `Game.SuccWithin` transfers
    (`succWithin_inversionGame_sigKeyFunction_of_control`, `oneWay_sigKeyFunction_of_controlWithin`).
 3. **Concrete machine-backed Lamport reduction (`lamportClockedInverter`)**: for any
@@ -145,6 +147,21 @@ theorem withinAllQueries_sigToOwfForger (S : SignatureScheme)
     (adversary : Inverter) (n : ℕ) :
     Game.WithinAllQueries n 0 (sigToOwfForger S evaluate schedule adversary) :=
   fun _ => ProbOracleComp.IsQueryBounded.sample _
+
+/-- `sigToOwfForger` is uniformly strict oracle PPT whenever `evaluate`, `schedule`, and
+`adversary` are polynomial time. -/
+theorem isOraclePPT_sigToOwfForger (S : SignatureScheme)
+    {evaluate : ℕ → List Bool → List Bool × List Bool}
+    (heval : ComputableInPolyTime (fun p : ℕ × List Bool => evaluate p.1 p.2)
+      (encProd encUnary encBits) (encProd encBits encBits))
+    {schedule : ℕ → ℕ} (hsched : ComputableInPolyTime schedule encUnary encUnary)
+    {adversary : Inverter} (hadversary : IsPPT encBits adversary) :
+    IsOraclePPT (encProd encBits encBits) (sigToOwfForger S evaluate schedule adversary) := by
+  have _ := GeneratorReindex.isPolyTime_parameter hsched ComputableInPolyTime.length_bits
+  have hbody : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
+      (fun p : ℕ × List Bool => sigToOwfForgerBody S evaluate schedule adversary p.1 p.2) := by
+    realize_ppt [sigToOwfForgerBody]
+  exact hbody.isOraclePPTOn.isOraclePPT
 
 private theorem eval_run_interpret_signing_eq_of_zeroQueries (S : SignatureScheme) {α : Type}
     (n : ℕ) (sk : List Bool) (prog : FunctionOracleComp Unit α) (s : List (List Bool))
