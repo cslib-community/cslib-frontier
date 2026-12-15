@@ -14,13 +14,13 @@ public import Mathlib.Data.Nat.Log
 public import Mathlib.MeasureTheory.Measure.TotalVariation.Defs
 import CslibFrontier.Foundations.MeasureTheory.Function.Round
 import CslibFrontier.Foundations.MeasureTheory.Measure.ProdMap
+import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Integral
 import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Map
 import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Prod
 import CslibFrontier.Foundations.Probability.Gaussian.DistanceAndSubspace
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.Product.Reindex
-import Mathlib.MeasureTheory.Integral.Layercake
 import Mathlib.MeasureTheory.Integral.Pi
 import Mathlib.Probability.ProductMeasure
 
@@ -86,7 +86,7 @@ public section
 namespace Cslib.Crypto.LWE.AdaptiveHybrids
 
 open MeasureTheory ProbabilityTheory Matrix Real Cslib.Probability
-open Cslib.ForMathlib.MeasureTheory (tvDist_map_le abs_measureReal_sub_le_tvDist_div_two)
+open Cslib.ForMathlib.MeasureTheory (tvDist_map_le abs_integral_sub_le_tvDist_div_two)
 open scoped ENNReal NNReal unitInterval BigOperators
 
 private instance instDiscreteMeasurableSpaceZModD (q : ℕ) : DiscreteMeasurableSpace (ZMod q) :=
@@ -102,34 +102,6 @@ private instance instDiscreteMeasurableSpaceMatrixD {m n α : Type*} [Finite m] 
     DiscreteMeasurableSpace (Matrix m n α) := by
   have : Countable (Matrix m n α) := inferInstanceAs <| Countable (m → n → α)
   exact ⟨fun s => (Set.to_countable s).measurableSet⟩
-
-/-- Expectations of `[0, 1]`-valued measurable functions differ by at most `tvDist μ ν / 2`. -/
-private theorem abs_integral_sub_le_tvDist_div_two {α : Type*} [MeasurableSpace α]
-    (μ ν : Measure α) [IsProbabilityMeasure μ] [IsProbabilityMeasure ν]
-    {f : α → ℝ} (hf : Measurable f) (h0 : ∀ x, 0 ≤ f x) (h1 : ∀ x, f x ≤ 1) :
-    |∫ x, f x ∂μ - ∫ x, f x ∂ν| ≤ tvDist μ ν / 2 := by
-  have hint (ρ : Measure α) [IsProbabilityMeasure ρ] : Integrable f ρ :=
-    Integrable.of_mem_Icc 0 1 hf.aemeasurable (ae_of_all _ fun x => ⟨h0 x, h1 x⟩)
-  have hIoc (ρ : Measure α) [IsProbabilityMeasure ρ] :
-      IntegrableOn (fun t => ρ.real {a | t ≤ f a}) (Set.Ioc 0 1) := by
-    refine Measure.integrableOn_of_bounded (M := 1) (by simp)
-      (Antitone.measurable fun s t hst =>
-        measureReal_mono fun a ha => hst.trans ha).aestronglyMeasurable
-      (ae_of_all _ fun t => ?_)
-    rw [Real.norm_of_nonneg measureReal_nonneg]
-    exact measureReal_le_one
-  rw [(hint μ).integral_eq_integral_Ioc_meas_le (ae_of_all _ h0) (ae_of_all _ h1),
-    (hint ν).integral_eq_integral_Ioc_meas_le (ae_of_all _ h0) (ae_of_all _ h1),
-    ← integral_sub (hIoc μ) (hIoc ν)]
-  calc |∫ t in Set.Ioc 0 1, (μ.real {a | t ≤ f a} - ν.real {a | t ≤ f a})|
-      ≤ ∫ t in Set.Ioc 0 1, |μ.real {a | t ≤ f a} - ν.real {a | t ≤ f a}| :=
-        abs_integral_le_integral_abs
-    _ ≤ ∫ _ in Set.Ioc (0 : ℝ) 1, tvDist μ ν / 2 :=
-        integral_mono ((hIoc μ).sub (hIoc ν)).abs (integrableOn_const (by simp)) fun t =>
-          abs_measureReal_sub_le_tvDist_div_two μ ν {a | t ≤ f a}
-    _ = tvDist μ ν / 2 := by
-        rw [setIntegral_const, smul_eq_mul, Real.volume_real_Ioc_of_le zero_le_one, sub_zero,
-          one_mul]
 
 /-! ### Gaussian total variation, convolution, and noise addition -/
 
@@ -340,10 +312,6 @@ abbrev Place : Type := Fin (P.cs + 1) × Fin P.rs × Fin P.m
 /-- Oracle call index slots: `r_*` calls for each noise level `some c` and `r_*` uniform calls
 (`none`). -/
 abbrev Call : Type := Option (Fin (P.cs + 1)) × Fin P.rs
-
-/-- The oracle has advantage at least `1 / p` at noise width `α q`. -/
-@[expose] def HasAdvantage (O : StatelessOracle P.Query) : Prop :=
-  1 / (P.p : ℝ) ≤ O.advantage (P.α * P.q)
 
 /-- Empirical acceptance fraction `μ̂_c` (or `μ̂_u` for `none`) over `r_*` oracle answers. -/
 @[expose] noncomputable def frac (β : P.Call → Bool) (c : Option (Fin (P.cs + 1))) : ℝ :=
@@ -689,9 +657,8 @@ theorem abs_acceptProb_sub_le (O : StatelessOracle P.Query)
     |P.acceptProb O R - P.acceptProb O R'| ≤ P.ms * (tvDist R R' / 2) := by
   calc |P.acceptProb O R - P.acceptProb O R'|
       ≤ tvDist (Measure.pi fun _ : P.Place => R) (Measure.pi fun _ : P.Place => R') / 2 :=
-        abs_integral_sub_le_tvDist_div_two _ _ (P.measurable_distinguishProb O)
-          (fun ϱ => (P.distinguishProb_mem_Icc O ϱ).1)
-          (fun ϱ => (P.distinguishProb_mem_Icc O ϱ).2)
+        (abs_integral_sub_le_tvDist_div_two _ _ (P.measurable_distinguishProb O)
+          (P.distinguishProb_mem_Icc O)).trans_eq (by ring)
     _ ≤ (∑ _ : P.Place, tvDist R R') / 2 :=
         div_le_div_of_nonneg_right (tvDist_pi_le _ _) zero_le_two
     _ = P.ms * (tvDist R R' / 2) := by
@@ -845,7 +812,8 @@ theorem acceptProb_uniformSample_le (O : StatelessOracle P.Query) :
 /-- Completeness of the unknown-noise-rate distinguisher on `topHybrid k n q Ω` for any bounded
 unknown squared width `0 ≤ Ω ≤ (α q)²`: whenever the oracle has advantage at least `1 / p`, the
 distinguisher accepts with probability at least `7 / 8` (Paper 4, Lemma 3.6, second assertion). -/
-theorem le_acceptProb_topHybrid {O : StatelessOracle P.Query} (hO : P.HasAdvantage O)
+theorem le_acceptProb_topHybrid {O : StatelessOracle P.Query}
+    (hO : 1 / (P.p : ℝ) ≤ O.advantage (P.α * P.q))
     {Ω : ℝ} (h0 : 0 ≤ Ω) (hΩ : Ω ≤ (P.α * P.q) ^ 2) :
     7 / 8 ≤ P.acceptProb O (topHybrid P.k P.n P.q Ω) := by
   have hw : 0 < P.α * P.q := mul_pos P.α_pos (Nat.cast_pos.2 (NeZero.pos P.q))
@@ -855,7 +823,8 @@ theorem le_acceptProb_topHybrid {O : StatelessOracle P.Query} (hO : P.HasAdvanta
         ∫ x, O.pr x ∂roundedLWE (Fin P.k × Fin P.n) P.m P.q
           √(Ω + (P.α * P.q * √(c.val / P.cs)) ^ 2)| ≤ 1 / (4 * P.p : ℝ) := by
     rw [abs_sub_comm]
-    exact (abs_integral_sub_le_tvDist_div_two _ _ .of_discrete O.nonneg O.le_one).trans
+    exact ((abs_integral_sub_le_tvDist_div_two _ _ .of_discrete fun x =>
+      ⟨O.nonneg x, O.le_one x⟩).trans_eq (by ring)).trans
       (P.tvDist_lwe_window hw hlo hhi)
   let μ (i : Option (Fin (P.cs + 1))) : ℝ := ∫ x, O.pr x ∂P.queries (topHybrid P.k P.n P.q Ω) i
   have hdiff : 3 / (4 * P.p : ℝ) ≤ |μ (some c) - μ none| := by
