@@ -19,6 +19,8 @@ import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Probability.BitString.ZModPow2
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.RealizePPT
@@ -642,14 +644,6 @@ private theorem binaryValue_cons_replicate_false (k : ℕ) :
       ring
   simp [Cslib.BitString.binaryValue, List.foldl_cons, hfold]
 
-private theorem foldr_bit_true_cons_replicate_false (k : ℕ) :
-    (true :: List.replicate k false).foldr Nat.bit 0 = 1 := by
-  have hfold (n : ℕ) : (List.replicate n false).foldr Nat.bit 0 = 0 := by
-    induction n with
-    | zero => rfl
-    | succ n ih => simp [List.replicate_succ, ih, Nat.bit]
-  simp [List.foldr_cons, hfold, Nat.bit]
-
 private theorem binaryEntry_zero_foldr_eq {w : ℕ} {u : List Bool} (hw : w ≤ u.length) :
     Cslib.Matrix.binaryEntry 0 w u 0 0 = (u.take w).foldr Nat.bit 0 := by
   simp [Cslib.Matrix.binaryEntry, Cslib.BitString.listRow, List.take_append_of_le_length hw]
@@ -722,77 +716,39 @@ private theorem genTrapTagOneWordDist_uniform_le {n mbar w : ℕ → ℕ} (κ : 
           (genTrapTagOneWordDist w κ)) ≤
       ((2 : ℝ≥0) ^ w κ)⁻¹ := by
   have : Fact (1 < 2 ^ w κ) := ⟨one_lt_pow₀ (by norm_num) hw0.ne'⟩
-  let L := n κ * (mbar κ + n κ * w κ) * w κ
-  have hwL : w κ ≤ L := by
-    have hmul : 1 ≤ n κ * (mbar κ + n κ * w κ) :=
-      Nat.mul_pos hn0 (Nat.add_pos_right _ (Nat.mul_pos hn0 hw0))
-    simpa [L, one_mul] using Nat.mul_le_mul_right (w κ) hmul
-  have bind_congr_support {α β : Type} (p : PMF α) (f g : α → PMF β)
-      (h : ∀ x ∈ p.support, f x = g x) : p.bind f = p.bind g := by
-    ext y
-    simp only [PMF.bind_apply]
-    refine tsum_congr fun x => ?_
-    by_cases hx : x ∈ p.support
-    · rw [h x hx]
-    · simp [show p x = 0 from not_not.mp hx]
-  have hrev : (BitString.uniformList L).map List.reverse = BitString.uniformList L :=
-    BitString.uniformList_map_of_bijective List.reverse List.reverse_involutive.bijective
-      (fun _ => by simp) L
   have hlaw :
-      distinguishingGame (BitString.uniformList L) (genTrapTagOneWordDist w κ) =
-        (BitString.uniformList (w κ)).bind fun s =>
-          PMF.pure (decide (s = (Cslib.BitString.binaryWord (w κ) 1).reverse)) := by
-    rw [distinguishingGame_eq_bind]
-    change (BitString.uniformList L).bind
-      (fun word => ProbComp.eval (genTrapTagOneWordDist w κ word)) = _
-    have h1 :
-        (BitString.uniformList L).bind
-            (fun word => ProbComp.eval (genTrapTagOneWordDist w κ word)) =
-          (BitString.uniformList L).bind fun u =>
-            PMF.pure (Cslib.Matrix.binaryEntry 0 (w κ) u 0 0 == 1) := by
-      conv_rhs => rw [← hrev]
+      distinguishingGame (BitString.uniformList (n κ * (mbar κ + n κ * w κ) * w κ))
+          (genTrapTagOneWordDist w κ) =
+        (PMF.uniformOfFintype (ZMod (2 ^ w κ))).bind fun x => PMF.pure (decide (x = 1)) := by
+    let L := n κ * (mbar κ + n κ * w κ) * w κ
+    have hwL : w κ ≤ L := by
+      simpa [L, one_mul] using
+        Nat.mul_le_mul_right (w κ) (Nat.mul_pos hn0 (Nat.add_pos_right _ (Nat.mul_pos hn0 hw0)))
+    have hrev : (BitString.uniformList L).map List.reverse = BitString.uniformList L :=
+      BitString.uniformList_map_of_bijective List.reverse List.reverse_involutive.bijective
+        (fun _ => by simp) L
+    trans ((BitString.uniformList L).map (List.take (w κ))).bind fun s =>
+        PMF.pure (decide (s.foldr Nat.bit 0 = 1))
+    · rw [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind]
+      conv_lhs => rw [← hrev, PMF.bind_map]
       rw [PMF.bind_map]
-      rfl
-    have h2 :
-        (BitString.uniformList L).bind (fun u =>
-            PMF.pure (Cslib.Matrix.binaryEntry 0 (w κ) u 0 0 == 1)) =
-          (BitString.uniformList L).bind fun u =>
-            PMF.pure (decide ((u.take (w κ)).foldr Nat.bit 0 = 1)) := by
-      refine bind_congr_support _ _ _ fun u hu => ?_
-      have hlen : u.length = L := BitString.length_of_mem_support_uniformList hu
-      rw [binaryEntry_zero_foldr_eq (hlen ▸ hwL)]
+      refine Probability.PMF.bind_congr_on_support _ _ _ fun u hu => ?_
+      dsimp only [Function.comp_def, genTrapTagOneWordDist]
+      rw [List.reverse_reverse,
+        binaryEntry_zero_foldr_eq (BitString.length_of_mem_support_uniformList hu ▸ hwL)]
       exact congrArg PMF.pure (Bool.eq_iff_iff.mpr (by simp))
-    have h3 :
-        (BitString.uniformList L).bind (fun u =>
-            PMF.pure (decide ((u.take (w κ)).foldr Nat.bit 0 = 1))) =
-          (BitString.uniformList (w κ)).bind fun s =>
-            PMF.pure (decide (s.foldr Nat.bit 0 = 1)) := by
-      rw [← BitString.uniformList_take hwL, PMF.bind_map]
-      rfl
-    rw [h1, h2, h3]
-    refine bind_congr_support _ _ _ fun s hs => ?_
-    have hslen : s.length = w κ := BitString.length_of_mem_support_uniformList hs
-    have hblen : (Cslib.BitString.binaryWord (w κ) 1).length = w κ :=
-      Cslib.BitString.length_binaryWord (Fact.out : 1 < 2 ^ w κ)
-    refine congrArg PMF.pure (decide_eq_decide.mpr ?_)
-    have hval : s.foldr Nat.bit 0 = Cslib.BitString.binaryValue s.reverse := by
-      simp [Cslib.BitString.binaryValue, List.foldl_reverse, ← Nat.bit_val]
-    rw [hval]
-    constructor
-    · intro h
-      have hinj := Cslib.BitString.binaryValue_injective_of_length_eq
-        (u := s.reverse) (v := Cslib.BitString.binaryWord (w κ) 1)
-        (by rw [List.length_reverse, hslen, hblen])
-        (by rw [h, Cslib.BitString.binaryValue_binaryWord])
-      rw [← hinj, List.reverse_reverse]
-    · intro h
-      rw [h, List.reverse_reverse, Cslib.BitString.binaryValue_binaryWord]
+    · rw [BitString.uniformList_take hwL, ← BitString.uniformOfFintype_map_lowBits (w κ),
+        PMF.bind_map]
+      refine Probability.PMF.bind_congr_on_support _ _ _ fun x _ => congrArg PMF.pure ?_
+      dsimp only [Function.comp_def]
+      rw [show (BitString.lowBits (w κ) x.val).foldr Nat.bit 0 = x.val from
+        Nat.foldr_bit_testBit (Nat.size_le.2 x.val_lt)]
+      exact decide_eq_decide.mpr
+        ⟨fun h => by rw [← ZMod.natCast_zmod_val x, h, Nat.cast_one],
+         fun h => by subst h; exact ZMod.val_one (2 ^ w κ)⟩
   rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, hlaw,
-    PMF.bind_pure_decide_eq_apply_true', BitString.uniformList_apply]
-  have hrlen : (Cslib.BitString.binaryWord (w κ) 1).reverse.length = w κ := by
-    rw [List.length_reverse]
-    exact Cslib.BitString.length_binaryWord (Fact.out : 1 < 2 ^ w κ)
-  simp [hrlen]
+    Probability.PMF.bind_pure_decide_eq_apply_true', PMF.uniformOfFintype_apply, ZMod.card]
+  simp
 
 /-- Explicit `1 - (2 ^ w κ)⁻¹` distinguishing advantage lower bound for `genTrapTagOneWordDist w`
 against `genTrap (n κ) (mbar κ) (w κ) (η κ) 1` when `η κ = 0 ∨ mbar κ = 0` and `1 ≤ n κ` (bound
@@ -811,32 +767,22 @@ theorem one_sub_le_advantage_genTrapTagOneWordDist {n mbar w η : ℕ → ℕ} (
         (distinguishingGame (genTrapPublicWordLaw (n κ) (mbar κ) (w κ) (η κ) 1)
           (genTrapTagOneWordDist w κ)) = 1 := by
       refine Game.succProbability_eq_one_iff.mpr ?_
-      rw [distinguishingGame_eq_bind]
-      refine PMF.bind_eq_pure_of_forall_mem_support fun word hword => ?_
-      rw [genTrapPublicWordLaw, PMF.mem_support_map_iff] at hword
-      rcases hword with ⟨out, hout, rfl⟩
+      rw [distinguishingGame_eq_bind, genTrapPublicWordLaw, PMF.monad_bind_eq_bind, PMF.bind_map]
+      refine PMF.bind_eq_pure_of_forall_mem_support fun out hout => ?_
       obtain ⟨Abar, R, hR, hEq⟩ := mem_genTrap_support hout
       obtain ⟨hlen, hlast⟩ := genTrap_lastBlock_reverse_eq hn hw hzero Abar R hR
-      let cols := mbar κ + n κ * w κ
-      let k := (n κ * cols - 1) * w κ
       have htake_rev :
           (trapdoorPublicWord (taggedMatrix (w κ) Abar R 1)).reverse.take (w κ) =
             true :: List.replicate (w κ - 1) false := by
-        have hlen' : ((trapdoorPublicWord (taggedMatrix (w κ) Abar R 1)).drop k).reverse.length =
-            w κ := by
-          rw [hlast]
-          simp [Nat.sub_add_cancel hw]
-        have hsplit : trapdoorPublicWord (taggedMatrix (w κ) Abar R 1) =
-            (trapdoorPublicWord (taggedMatrix (w κ) Abar R 1)).take k ++
-              (trapdoorPublicWord (taggedMatrix (w κ) Abar R 1)).drop k :=
-          (List.take_append_drop k _).symm
-        conv_lhs => rw [hsplit, List.reverse_append, List.take_append_of_le_length hlen'.ge]
-        rw [List.take_of_length_le hlen'.le, hlast]
+        conv_lhs =>
+          rw [← List.take_append_drop ((n κ * (mbar κ + n κ * w κ) - 1) * w κ)
+            (trapdoorPublicWord _), List.reverse_append, hlast]
+        rw [List.take_append_of_le_length (by simp [Nat.sub_add_cancel hw]),
+          List.take_of_length_le (by simp [Nat.sub_add_cancel hw])]
       have hbin : Cslib.Matrix.binaryEntry 0 (w κ)
           (trapdoorPublicWord (taggedMatrix (w κ) Abar R 1)).reverse 0 0 = 1 := by
-        rw [binaryEntry_zero_foldr_eq
-            (by rw [List.length_reverse, hlen]; exact Nat.le_add_left _ _),
-          htake_rev, foldr_bit_true_cons_replicate_false]
+        rw [binaryEntry_zero_foldr_eq (by simp [hlen]), htake_rev]
+        simp [Nat.foldr_bit_replicate_false, Nat.bit]
       simp [genTrapTagOneWordDist, hEq, hbin]
     exact Game.tsub_le_advantage_of_le hreal.ge (genTrapTagOneWordDist_uniform_le κ hn hw)
 
