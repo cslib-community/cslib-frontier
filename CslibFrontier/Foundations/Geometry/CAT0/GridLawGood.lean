@@ -200,7 +200,7 @@ most `Mq` (`q > 2`). If `h / 4 > C₀ E₀ + κ + Mq / R^{q-2}`, then for every 
 every `N` there is a good grid at precision `δ` with `N` good coordinates whose profiles at the
 origin are bounded by `R` and have variance at least `C₀` times their energy plus `κ`. -/
 theorem exists_goodGrid (w : A → A → ℝ) (hw : ∀ a b, 0 ≤ w a b) {C₀ κ R q h C E₀ Mq : ℝ}
-    (hC₀ : 0 ≤ C₀) (hκ : 0 ≤ κ) (hR : 0 < R) (hq : 2 < q) (hC : 0 ≤ C) (hh : 0 < h)
+    (hC₀ : 0 ≤ C₀) (hκ : 0 ≤ κ) (hR : 0 < R) (hq : 2 < q)
     (hp : C₀ * E₀ + κ + Mq / R ^ (q - 2) < h / 4)
     (init : ∀ l n : ℕ, ∃ (ι : Type u) (_ : Fintype ι) (_ : DecidableEq ι) (L : GridLaw M ι A),
       (∀ ω, l + n ≤ (L.act ω).card) ∧ l * h ≤ L.V l ∧ L.V 1 ≤ C ∧
@@ -209,6 +209,19 @@ theorem exists_goodGrid (w : A → A → ℝ) (hw : ∀ a b, 0 ≤ w a b) {C₀ 
     Nonempty (GridExtract.GoodGrid.{u, _} M A {d | (∀ a b, 0 ≤ d a b) ∧
       BadProf w C₀ κ R d} δ N) := by
   classical
+  obtain ⟨hC, hh⟩ : 0 ≤ C ∧ 0 < h := by
+    obtain ⟨_, _, _, L, _, _, hV, hE, hM⟩ := init 1 0
+    have hE' : 0 ≤ E₀ := le_trans (L.E_nonneg fun _ =>
+      expect_nonneg fun _ _ => expect_nonneg fun _ _ =>
+        sum_nonneg fun a _ => sum_nonneg fun b _ =>
+          mul_nonneg (hw a b) (sq_nonneg _)) hE
+    have hM' : 0 ≤ Mq := le_trans (L.E_nonneg fun _ =>
+      expect_nonneg fun _ _ => expect_nonneg fun _ _ =>
+        sum_nonneg fun _ _ => sum_nonneg fun _ _ =>
+          Real.rpow_nonneg dist_nonneg q) hM
+    exact ⟨(L.V_nonneg 1).trans hV, by
+      have : 0 < h / 4 := lt_of_le_of_lt (by positivity) hp
+      linarith⟩
   set p₀ := (h / 4 - C₀ * E₀ - κ - Mq / R ^ (q - 2)) / R ^ 2 with hp₀
   have hp₀pos : 0 < p₀ := div_pos (by linarith) (by positivity)
   set cA := (Fintype.card A : ℝ)
