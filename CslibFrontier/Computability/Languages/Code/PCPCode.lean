@@ -39,6 +39,12 @@ representation `β(i)¢` of the source (any such encoding works).
   `K_U ∪ K_V` is a prefix code iff the instance has no solution, so being a prefix code is
   undecidable as well; reversing the words gives the same for suffix codes (the prefix and
   suffix parts of Theorem 9.5).
+* `PCPCode.isInfixFree_pcpInfixLanguage_iff`, `PCPCode.isBiprefix_pcpInfixLanguage_iff`,
+  `PCPCode.isPrefixFree_or_isSuffixFree_pcpInfixLanguage_iff`: the language
+  `⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣` is an infix code, a bifix code, and a prefix or suffix code
+  (a `4`-ps-code) iff the instance has no solution, so these properties are undecidable too
+  (the infix, bifix and `4`-ps parts of Theorem 9.5, with an end-marker construction in place
+  of the source's).
 -/
 
 @[expose] public section
@@ -47,12 +53,15 @@ namespace Cslib.Language.PCPCode
 
 open Cslib.PostCorrespondence InformationTheory
 
-/-- The fresh marker letters `0`, `¢`, `$` and `#` of the construction. -/
+/-- The fresh marker letters `0`, `¢`, `$` and `#` of the construction, and the end markers
+`⊢`, `⊣` used for bifix and infix codes. -/
 inductive Mark
   | zero
   | cent
   | dollar
   | hash
+  | left
+  | right
   deriving DecidableEq
 
 variable {α : Type*}
@@ -317,5 +326,96 @@ theorem not_computablePred_isSuffixFree_reverse_pcpPrefixLanguage [Primcodable �
     ¬ComputablePred fun P : List (Domino α) =>
       IsSuffixFree (List.reverse '' pcpPrefixLanguage P) :=
   not_computablePred_of_iff hab isSuffixFree_reverse_pcpPrefixLanguage_iff
+
+/-! ### Bifix codes, `4`-ps-codes and infix codes (Theorem 9.5) -/
+
+theorem end_markers_notMem {P : List (Domino α)} {w : List (α ⊕ Mark)}
+    (hw : w ∈ pcpPrefixLanguage P) : .inr .left ∉ w ∧ .inr .right ∉ w := by
+  rcases hw with ⟨is, -, rfl⟩ | ⟨is, -, rfl⟩ <;>
+    simp [topWord, bottomWord, body, indexBlock, idx, List.mem_replicate]
+
+/-- The language `⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣`: the words of `K_U ∪ K_V` behind a start marker,
+and their reversals before an end marker. -/
+def pcpInfixLanguage (P : List (Domino α)) : Set (List (α ⊕ Mark)) :=
+  (fun w => .inr .left :: w) '' pcpPrefixLanguage P ∪
+    (fun w => (.inr .right :: w).reverse) '' pcpPrefixLanguage P
+
+private theorem prefix_of_cons_infix_cons {m : α ⊕ Mark} {a b : List (α ⊕ Mark)} (hb : m ∉ b)
+    (h : (m :: a) <:+: (m :: b)) : a <+: b := by
+  obtain ⟨s, t, h⟩ := h
+  rcases s with _ | ⟨c, s⟩
+  · exact ⟨t, by simpa using h⟩
+  · simp only [List.cons_append, List.cons.injEq] at h
+    exact absurd (h.2 ▸ by simp) hb
+
+theorem isInfixFree_pcpInfixLanguage {P : List (Domino α)} (hP : ¬Solvable P) :
+    IsInfixFree (pcpInfixLanguage P) := by
+  have hpf := (isPrefixFree_pcpPrefixLanguage_iff P).mpr hP
+  rintro _ (⟨a, ha, rfl⟩ | ⟨a, ha, rfl⟩) _ (⟨b, hb, rfl⟩ | ⟨b, hb, rfl⟩) hxy
+  · rw [hpf a ha b hb (prefix_of_cons_infix_cons (end_markers_notMem hb).1 hxy)]
+  · exact absurd (hxy.subset List.mem_cons_self) (by simpa using (end_markers_notMem hb).1)
+  · exact absurd (hxy.subset (by simp : (.inr .right : α ⊕ Mark) ∈ (.inr .right :: a).reverse))
+      (by simpa using (end_markers_notMem hb).2)
+  · rw [hpf a ha b hb (prefix_of_cons_infix_cons (end_markers_notMem hb).2
+      (by simpa using hxy.reverse))]
+
+theorem not_isPrefixFree_and_not_isSuffixFree_pcpInfixLanguage {P : List (Domino α)}
+    (hP : Solvable P) :
+    ¬IsPrefixFree (pcpInfixLanguage P) ∧ ¬IsSuffixFree (pcpInfixLanguage P) := by
+  obtain ⟨is, hne, heq⟩ := (solvable_iff_exists_indices P).mp hP
+  have ht : topWord P is ∈ pcpPrefixLanguage P := Or.inl ⟨is, hne, rfl⟩
+  have hb : bottomWord P is ∈ pcpPrefixLanguage P := Or.inr ⟨is, hne, rfl⟩
+  have hpre : topWord P is <+: bottomWord P is :=
+    ⟨[.inr .hash], by simp [topWord, bottomWord, body, heq]⟩
+  have hne' : topWord P is ≠ bottomWord P is := fun h => by
+    have := congrArg List.length h
+    simp [topWord, bottomWord, body, heq] at this
+  refine ⟨fun h => hne' ?_, fun h => hne' ?_⟩
+  · simpa using h _ (Or.inl ⟨_, ht, rfl⟩) _ (Or.inl ⟨_, hb, rfl⟩)
+      (List.prefix_cons_inj _ |>.mpr hpre)
+  · simpa using h _ (Or.inr ⟨_, ht, rfl⟩) _ (Or.inr ⟨_, hb, rfl⟩)
+      (List.reverse_suffix.mpr (List.prefix_cons_inj _ |>.mpr hpre))
+
+/-- **[JurgensenKonstantinidis1997, Theorem 9.5, infix codes]** `⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣`
+is an infix code iff the instance has no solution. -/
+theorem isInfixFree_pcpInfixLanguage_iff (P : List (Domino α)) :
+    IsInfixFree (pcpInfixLanguage P) ↔ ¬Solvable P :=
+  ⟨fun h hP => (not_isPrefixFree_and_not_isSuffixFree_pcpInfixLanguage hP).1
+    fun x hx y hy hxy => h x hx y hy hxy.isInfix, isInfixFree_pcpInfixLanguage⟩
+
+/-- **[JurgensenKonstantinidis1997, Theorem 9.5, bifix codes]** `⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣`
+is a bifix code iff the instance has no solution. -/
+theorem isBiprefix_pcpInfixLanguage_iff (P : List (Domino α)) :
+    IsBiprefix (pcpInfixLanguage P) ↔ ¬Solvable P :=
+  ⟨fun h hP => (not_isPrefixFree_and_not_isSuffixFree_pcpInfixLanguage hP).1 h.1,
+    fun hP => ⟨fun x hx y hy hxy => isInfixFree_pcpInfixLanguage hP x hx y hy hxy.isInfix,
+      fun x hx y hy hxy => isInfixFree_pcpInfixLanguage hP x hx y hy hxy.isInfix⟩⟩
+
+/-- **[JurgensenKonstantinidis1997, Theorem 9.5, `4`-ps-codes]** `⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣`
+is a prefix code or a suffix code (that is, a `4`-ps-code) iff the instance has no solution. -/
+theorem isPrefixFree_or_isSuffixFree_pcpInfixLanguage_iff (P : List (Domino α)) :
+    IsPrefixFree (pcpInfixLanguage P) ∨ IsSuffixFree (pcpInfixLanguage P) ↔ ¬Solvable P :=
+  ⟨fun h hP => (not_isPrefixFree_and_not_isSuffixFree_pcpInfixLanguage hP).elim
+    fun h₁ h₂ => h.elim h₁ h₂, fun hP => Or.inl ((isBiprefix_pcpInfixLanguage_iff P).mpr hP).1⟩
+
+/-- **[JurgensenKonstantinidis1997, Theorem 9.5]** Being an infix code is undecidable. -/
+theorem not_computablePred_isInfixFree_pcpInfixLanguage [Primcodable α] {a b : α}
+    (hab : a ≠ b) :
+    ¬ComputablePred fun P : List (Domino α) => IsInfixFree (pcpInfixLanguage P) :=
+  not_computablePred_of_iff hab isInfixFree_pcpInfixLanguage_iff
+
+/-- **[JurgensenKonstantinidis1997, Theorem 9.5]** Being a bifix code is undecidable. -/
+theorem not_computablePred_isBiprefix_pcpInfixLanguage [Primcodable α] {a b : α}
+    (hab : a ≠ b) :
+    ¬ComputablePred fun P : List (Domino α) => IsBiprefix (pcpInfixLanguage P) :=
+  not_computablePred_of_iff hab isBiprefix_pcpInfixLanguage_iff
+
+/-- **[JurgensenKonstantinidis1997, Theorem 9.5]** Being a `4`-ps-code, that is, a prefix code or
+a suffix code, is undecidable. -/
+theorem not_computablePred_isPrefixFree_or_isSuffixFree_pcpInfixLanguage [Primcodable α]
+    {a b : α} (hab : a ≠ b) :
+    ¬ComputablePred fun P : List (Domino α) =>
+      IsPrefixFree (pcpInfixLanguage P) ∨ IsSuffixFree (pcpInfixLanguage P) :=
+  not_computablePred_of_iff hab isPrefixFree_or_isSuffixFree_pcpInfixLanguage_iff
 
 end Cslib.Language.PCPCode
