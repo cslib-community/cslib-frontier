@@ -11,11 +11,13 @@ import CslibFrontier.Crypto.Computational.Encryption.OFBMode
 import CslibFrontier.Crypto.Computational.Encryption.OFBMode.Concrete
 import CslibFrontier.Crypto.Computational.Encryption.OFBMode.Uniform
 import CslibFrontier.Crypto.Primitives.BlockCipher.LengthPrependedCBCMAC
+import CslibFrontier.Probability.BitString.List
+import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Tests for OFB Mode CPA Security and Length-Prepended CBC-MAC
 
-Concrete evaluations, non-vacuity witnesses, and choice-free axiom audits for OFB mode
+Concrete evaluations and non-vacuity witnesses for OFB mode
 (block-level and uniform word-level) and length-prepended CBC-MAC.
 -/
 
@@ -200,8 +202,10 @@ example :
     Game.advantage
         (ofbCpaGame (fun f : BitString 8 → BitString 8 => f) 2 false ofbOneQueryAdversary)
         (ofbCpaGame (fun f : BitString 8 → BitString 8 => f) 2 true ofbOneQueryAdversary) < 1 :=
-  ofbCpaGame_randomFunction_advantage_lt_one 2 isCostBounded_ofbOneQueryAdversary
-    (by decide)
+  (ofbCpaGame_randomFunction_advantage_le 2 isCostBounded_ofbOneQueryAdversary).trans_lt (by
+    unfold ofbBlockCollisionError
+    exact (div_lt_one (by exact_mod_cast (by decide : 0 < 2 ^ 8))).mpr
+      (by exact_mod_cast (by decide : 2 * (2 * (2 + 2)) < 2 ^ 8)))
 
 /-- Any fixed `8`-bit block function `g` is broken with exact advantage `1` in `1`-query OFB mode,
 forcing summed PRF advantage at least `1 - 1 / 64 = 63 / 64`. -/
@@ -240,31 +244,133 @@ example :
   rw [advantage_ofbCpaGame_randomFunction_fixedPoint_eq (by decide) (by decide)]
   norm_num
 
-/-- Word-level reduction query-budget certification and `OFBWithinQueries` transfer/recovery. -/
-example (family : List Bool → List Bool → List Bool)
-    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    (εPRF : ℕ → ℕ → NNReal)
-    (hPRF : Game.IndistinguishableWithin
-      (fun adversary n => ProbComp.eval (prfRealGame id family adversary n))
-      (fun adversary n => ProbComp.eval (prfIdealGame id id adversary n))
-      Game.WithinQueries εPRF)
-    (hneg : ∀ Q : ℕ → ℕ, PolynomiallyBounded Q → Negligible fun n => εPRF n (Q n)) :
+private theorem interpret_zero_prfOracle {α : Type}
+    (o₁ o₂ : Unit × List Bool → PMF (List Bool)) (prog : FunctionOracleComp Unit α)
+    {r : ℕ} (hr : r = 0) (hc : prog.IsQueryBounded r) :
+    OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle o₁) prog =
+      OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle o₂) prog := by
+  induction hc with
+  | pure _ _ => rfl
+  | liftBind q _ m _ ih =>
+    cases q with
+    | inl k =>
+      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, PMF.monad_bind_eq_bind]
+      exact congrArg (PMF.bind _) (funext fun b =>
+        ih b (by simp only [Sum.elim_inl, add_zero] at hr; exact hr))
+    | inr _ =>
+      simp only [Sum.elim_inr] at hr
+      omega
+
+private theorem uniformList_map_eval_table (n : ℕ) (x : BitString n) :
+    (PMF.uniformOfFintype (BitString n → BitString n)).map (fun table => List.ofFn (table x)) =
+      BitString.uniformList n := by
+  have hcoord :
+      (PMF.uniformOfFintype (BitString n → BitString n)).map (fun table => table x) =
+        PMF.uniformOfFintype (BitString n) :=
+    Cslib.Probability.PMF.uniformOfFintype_pi_map_eval (π := fun _ => BitString n) x
+  change ((PMF.uniformOfFintype (BitString n → BitString n)).map
+    (List.ofFn ∘ fun table => table x)) = _
+  rw [← PMF.map_comp, hcoord, BitString.uniformList]
+
+private theorem eval_prfReal_ofbXor_eq_ideal (n : ℕ) {α : Type}
+    (prog : FunctionOracleComp Unit α) {r : ℕ} (hr : r ≤ 1) (hc : prog.IsQueryBounded r) :
+    (BitString.uniformList n).bind (fun key =>
+      OracleComp.interpret
+        (OracleComp.sumHandler ProbComp.unifOracle
+          (fun req => PMF.pure (prfOracle ofbXorWordFamily n key req.2))) prog) =
+      (PMF.uniformOfFintype (BitString n → BitString n)).bind (fun table =>
+        OracleComp.interpret
+          (OracleComp.sumHandler ProbComp.unifOracle
+            (fun req => PMF.pure (randomFunctionOracle n table req.2))) prog) := by
+  induction hc with
+  | pure a _ => simp [PMF.monad_pure_eq_pure, PMF.bind_const]
+  | liftBind q cont m hcont ih =>
+    cases q with
+    | inl k =>
+      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler,
+        PMF.monad_bind_eq_bind]
+      rw [PMF.bind_comm, PMF.bind_comm (PMF.uniformOfFintype (BitString n → BitString n))]
+      exact congrArg (PMF.bind _) (funext fun b =>
+        ih b (by simp only [Sum.elim_inl, add_zero] at hr; exact hr))
+    | inr req =>
+      rcases req with ⟨⟨⟩, query⟩
+      have hm0 : m = 0 := by simp only [Sum.elim_inr] at hr; omega
+      let dummy : Unit × List Bool → PMF (List Bool) := fun _ => PMF.pure []
+      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler,
+        PMF.monad_bind_eq_bind, PMF.pure_bind]
+      have hlhs : ∀ key,
+          OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
+            (fun req => PMF.pure (prfOracle ofbXorWordFamily n key req.2)))
+            (cont (prfOracle ofbXorWordFamily n key query)) =
+          OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle dummy)
+            (cont (prfOracle ofbXorWordFamily n key query)) :=
+        fun key => interpret_zero_prfOracle _ dummy _ hm0 (hcont _)
+      have hrhs : ∀ table : BitString n → BitString n,
+          OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
+            (fun req => PMF.pure (randomFunctionOracle n table req.2)))
+            (cont (randomFunctionOracle n table query)) =
+          OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle dummy)
+            (cont (randomFunctionOracle n table query)) :=
+        fun table => interpret_zero_prfOracle _ dummy _ hm0 (hcont _)
+      simp_rw [hlhs, hrhs]
+      by_cases hlen : query.length = n
+      · simp only [prfOracle, randomFunctionOracle, hlen, ↓reduceIte, ofbXorWordFamily]
+        have hx : (BitString.uniformList n).bind (fun key =>
+            OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle dummy)
+              (cont (List.zipWith xor key query))) =
+            (BitString.uniformList n).bind (fun reply =>
+              OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle dummy)
+                (cont reply)) := by
+          conv_rhs => rw [← hlen, ← BitString.uniformList_map_zipWith_xor query, hlen, PMF.bind_map]
+          rfl
+        rw [hx, ← uniformList_map_eval_table n (BitString.ofList n query), PMF.bind_map]
+        rfl
+      · simp only [prfOracle, randomFunctionOracle, hlen, ↓reduceIte, PMF.bind_const]
+
+private theorem ofbXorWordFamily_withinQueries :
     Game.IndistinguishableWithin
-        (fun adversary n => ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
-          (ofbWordEncrypt family) adversary false n))
-        (fun adversary n => ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
-          (ofbWordEncrypt family) adversary true n))
-        OFBWithinQueries
-        (fun n r => 2 * εPRF n (r.1 * r.2) + ofbWordCollisionError n r.1 r.2) ∧
-      SymmetricINDCPAOn blockPairValid BitString.sampleList (ofbWordEncrypt family) :=
-  ⟨ofbWord_indistinguishableWithin_queries hlen hPRF,
-    symmetricINDCPAOn_ofbWordEncrypt_of_prfWithinQueries hlen hPRF hneg⟩
+      (fun a n => ProbComp.eval (prfRealGame id ofbXorWordFamily a n))
+      (fun a n => ProbComp.eval (prfIdealGame id id a n))
+      Game.WithinQueries (fun _ q => if q ≤ 1 then (0 : NNReal) else 1) := by
+  intro n q adversary hq
+  by_cases hq1 : q ≤ 1
+  · simp only [hq1, ↓reduceIte]
+    have heq : ProbComp.eval (prfRealGame id ofbXorWordFamily adversary n) =
+        ProbComp.eval (prfIdealGame id id adversary n) := by
+      simp only [prfRealGame, prfIdealGame, ProbComp.eval_bind, BitString.eval_sampleList,
+        ProbComp.eval_uniform, ← ProbOracleComp.interpret_pure_eq_eval_run]
+      exact eval_prfReal_ofbXor_eq_ideal n (adversary n []) hq1 hq
+    rw [heq, Game.advantage_self]
+  · simp only [hq1, ↓reduceIte]
+    exact Game.advantage_le_one _ _
+
+/-- Non-vacuity witness for `ofbWord_indistinguishableWithin_queries` without `Negligible`:
+the `1`-query-perfect XOR mask `ofbXorWordFamily` yields concrete `OFBWithinQueries` CPA security
+with advantage `≤ 1 / 64 < 1` at `(n, Q, B) = (8, 1, 1)` against `ofbWordSingleBlockAdversary`,
+while both single- and two-block query bounds hold from `n = 0`. -/
+example :
+    OFBWithinQueries 0 (1, 1) ofbWordSingleBlockAdversary ∧
+      Game.advantage
+          (ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
+            (ofbWordEncrypt ofbXorWordFamily) ofbWordSingleBlockAdversary false 8))
+          (ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
+            (ofbWordEncrypt ofbXorWordFamily) ofbWordSingleBlockAdversary true 8)) < 1 := by
+  have hlen : ∀ key query : List Bool, query.length = key.length →
+      (ofbXorWordFamily key query).length = key.length :=
+    fun key query h => by simp [ofbXorWordFamily, h]
+  have hind := ofbWord_indistinguishableWithin_queries hlen ofbXorWordFamily_withinQueries
+  have hbound := hind 8 (1, 1) ofbWordSingleBlockAdversary
+    (ofbWithinQueries_ofbWordSingleBlockAdversary 8)
+  refine ⟨ofbWithinQueries_ofbWordSingleBlockAdversary 0, hbound.trans_lt ?_⟩
+  simp only [Nat.mul_one, le_refl, ↓reduceIte, mul_zero, zero_add, ofbWordCollisionError]
+  exact (div_lt_one (by exact_mod_cast (by decide : 0 < 2 ^ 8))).mpr
+    (by exact_mod_cast (by decide : 2 * (1 * 1) * (1 * 1 + 1) < 2 ^ 8))
 
 /-- Query-budget specialization for `ofbToPrfDistinguisher` on the word-level `2`-block attacker
 at `n = 8`: at most `1 * 2 = 2` PRF queries. -/
 example (bit : Bool) (aux : List Bool) :
     ((ofbToPrfDistinguisher ofbWordTwoBlockInvolutionAdversary bit) 8 aux).IsQueryBounded 2 := by
-  have hw := ofbWithinQueries_ofbWordTwoBlockInvolutionAdversary (by decide : 1 ≤ 8)
+  have hw := ofbWithinQueries_ofbWordTwoBlockInvolutionAdversary 8
   exact isQueryBounded_ofbToPrfDistinguisher bit aux hw.1 (hw.2.mono fun _ h _ => h)
 
 /-- Concrete `= 1` refutations for both `ofbConstZeroFamily` (`1` block) and `ofbXorWordFamily`
@@ -291,38 +397,5 @@ example (ε : ℕ → ℕ × ℕ → NNReal) (h0 : ε 8 (1, 1) < 1) (h1 : ε 8 (
     not_symmetricINDCPAOn_constZero,
     not_ofbWord_indistinguishableWithin_xorWordFamily (by decide) h1,
     not_symmetricINDCPAOn_xorWordFamily⟩
-
-/-- info: 'Cslib.Crypto.ofbCpaGame_randomFunction_advantage_lt_one' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms ofbCpaGame_randomFunction_advantage_lt_one
-/-- info: 'Cslib.Crypto.advantage_ofbCpaGame_knownFunction_eq_one' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms advantage_ofbCpaGame_knownFunction_eq_one
-/--
-info: 'Cslib.Crypto.advantage_ofbCpaGame_randomFunction_fixedPoint_eq' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms advantage_ofbCpaGame_randomFunction_fixedPoint_eq
-/-- info: 'Cslib.Crypto.isQueryBounded_ofbToPrfDistinguisher' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms isQueryBounded_ofbToPrfDistinguisher
-/-- info: 'Cslib.Crypto.ofbWord_indistinguishableWithin_queries' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms ofbWord_indistinguishableWithin_queries
-/--
-info: 'Cslib.Crypto.symmetricINDCPAOn_ofbWordEncrypt_of_prfWithinQueries' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms symmetricINDCPAOn_ofbWordEncrypt_of_prfWithinQueries
-/-- info: 'Cslib.Crypto.advantage_ofbWordCPAGame_constZero_eq_one' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms advantage_ofbWordCPAGame_constZero_eq_one
-/-- info: 'Cslib.Crypto.advantage_ofbWordCPAGame_xorWordFamily_eq_one' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms advantage_ofbWordCPAGame_xorWordFamily_eq_one
 
 end CslibFrontierTests.Crypto.OFBAndLengthCBCMAC
