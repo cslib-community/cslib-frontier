@@ -36,10 +36,11 @@ the guessing bounds built on it consume, through the order-2 conversion
 **No field-size factor.** Since `r ↦ x - r` is a bijection, the mean density `f̄` drops out of
 `p_x - p_{x'} = |G|⁻¹ ∑ r, (f r - f̄)(g (x - r) - g (x' - r))`, and the Cauchy–Schwarz inequality
 over the mask gives `(p_x - p_{x'})² ≤ 4 V_f V_g` with the share variances
-`V_f = |G|⁻¹ ∑ r, (f r - f̄)²` (`Cslib.Probability.sq_maskDensity_sub_le`). Over `(ZMod 2)^n`
-(and finite abelian groups via character theory), Parseval's identity identifies `V_f` with the sum
-of the squared nonconstant Walsh–Fourier coefficients of `r ↦ f r`, so this is the Fourier bound
-written without characters or commutativity; `|G|` never appears. Given a positive lower bound
+`V_f = |G|⁻¹ ∑ r, (f r - f̄)²` (`Cslib.Probability.sq_maskDensity_sub_le`). Over `(ZMod 2)^n`,
+Parseval's identity identifies `V_f` with the sum of the squared nonconstant Walsh–Fourier
+coefficients of `r ↦ f r` (over a finite abelian group, with the sum of the squared moduli of its
+nonconstant Fourier coefficients), so this is the Fourier bound written without characters or
+commutativity; `|G|` never appears. Given a positive lower bound
 `F ⊗ H ≤ p_{x'}`, the second moment of the density of `x` with respect to that of `x'` is then at
 most `1 + 4 (∫ V_f / F)(∫ V_g / H)` (`Cslib.Probability.integral_sq_div_maskDensity_le`).
 
@@ -108,15 +109,16 @@ so the leakage pair `(y, z)` has density `|G|⁻¹ ∑ r, f r y · g (x - r) z`.
 
 omit [AddGroup G] in
 /-- **The share variance** `|G|⁻¹ ∑ r, (f r y - f̄ y)²` of the leakage densities over a uniform
-share, where `f̄ = |G|⁻¹ ∑ r, f r` is their mean. Over `(ZMod 2)^n` (and finite abelian groups),
-Parseval's identity identifies this with the sum of the squares of the nonconstant Walsh–Fourier
-coefficients of `r ↦ f r y`. -/
-@[expose] noncomputable def shareVariance [Nonempty G] (f : G → X → ℝ) (y : X) : ℝ :=
+share, where `f̄ = |G|⁻¹ ∑ r, f r` is their mean. Over `(ZMod 2)^n`, Parseval's identity
+identifies this with the sum of the squares of the nonconstant Walsh–Fourier coefficients of
+`r ↦ f r y` (over a finite abelian group, of the squared moduli of the nonconstant Fourier
+coefficients). For empty `G` it is `0`, by the convention `0⁻¹ = 0`. -/
+@[expose] noncomputable def shareVariance (f : G → X → ℝ) (y : X) : ℝ :=
   (Fintype.card G : ℝ)⁻¹ * ∑ r, (f r y - (Fintype.card G : ℝ)⁻¹ * ∑ s, f s y) ^ 2
 
 omit [AddGroup G] in
 /-- The share variance is nonnegative. -/
-theorem shareVariance_nonneg [Nonempty G] (f : G → X → ℝ) (y : X) : 0 ≤ shareVariance f y :=
+theorem shareVariance_nonneg (f : G → X → ℝ) (y : X) : 0 ≤ shareVariance f y :=
   mul_nonneg (by positivity) (Finset.sum_nonneg fun _ _ => sq_nonneg _)
 
 /-- **The difference of two masked densities** is bounded by the share variances:
@@ -162,12 +164,13 @@ theorem integrable_maskDensity (hf : ∀ r, Integrable (f r) ρ₁) (hg : ∀ r,
     (x : G) : Integrable (maskDensity f g x) (ρ₁.prod ρ₂) :=
   (integrable_finsetSum _ fun r _ => (hf r).mul_prod (hg (x - r))).const_mul _
 
-/-- The masked density has integral `1` when the share densities do. -/
-theorem integral_maskDensity (hf : ∀ r, Integrable (f r) ρ₁) (hg : ∀ r, Integrable (g r) ρ₂)
-    (hf1 : ∀ r, ∫ y, f r y ∂ρ₁ = 1) (hg1 : ∀ r, ∫ z, g r z ∂ρ₂ = 1) (x : G) :
-    ∫ z, maskDensity f g x z ∂(ρ₁.prod ρ₂) = 1 := by
+/-- The masked density has integral `1` when the share densities do (integrability follows, since
+a nonintegrable function has Bochner integral `0`). -/
+theorem integral_maskDensity (hf1 : ∀ r, ∫ y, f r y ∂ρ₁ = 1) (hg1 : ∀ r, ∫ z, g r z ∂ρ₂ = 1)
+    (x : G) : ∫ z, maskDensity f g x z ∂(ρ₁.prod ρ₂) = 1 := by
   simp only [maskDensity]
-  rw [integral_const_mul, integral_finsetSum _ fun r _ => (hf r).mul_prod (hg (x - r))]
+  rw [integral_const_mul, integral_finsetSum _ fun r _ =>
+    (integrable_of_integral_eq_one (hf1 r)).mul_prod (integrable_of_integral_eq_one (hg1 (x - r)))]
   simp only [integral_prod_mul, hf1, hg1, mul_one, Finset.sum_const, Finset.card_univ,
     nsmul_eq_mul]
   exact inv_mul_cancel₀ (by simp)
@@ -184,8 +187,7 @@ moment of the density of `x` with respect to that of `x'` is at most
 `1 + 4 (∫ V_f / F) (∫ V_g / H)`, with the share variances `V_f`, `V_g` of `shareVariance`: the
 chi-square divergence is at most the product of the two shares' terms, with no factor depending on
 the size of `G`. -/
-theorem integral_sq_div_maskDensity_le (hf : ∀ r, Integrable (f r) ρ₁)
-    (hg : ∀ r, Integrable (g r) ρ₂)
+theorem integral_sq_div_maskDensity_le
     (hf1 : ∀ r, ∫ y, f r y ∂ρ₁ = 1) (hg1 : ∀ r, ∫ z, g r z ∂ρ₂ = 1) {F : X → ℝ} {H : Y → ℝ}
     (hF : ∀ y, 0 < F y) (hH : ∀ z, 0 < H z)
     (hFi : Integrable (fun y => shareVariance f y / F y) ρ₁)
@@ -194,6 +196,8 @@ theorem integral_sq_div_maskDensity_le (hf : ∀ r, Integrable (f r) ρ₁)
     Integrable (fun z => maskDensity f g x z ^ 2 / maskDensity f g x' z) (ρ₁.prod ρ₂) ∧
       ∫ z, maskDensity f g x z ^ 2 / maskDensity f g x' z ∂(ρ₁.prod ρ₂) ≤
         1 + 4 * (∫ y, shareVariance f y / F y ∂ρ₁) * ∫ z, shareVariance g z / H z ∂ρ₂ := by
+  have hf (r : G) := integrable_of_integral_eq_one (hf1 r)
+  have hg (r : G) := integrable_of_integral_eq_one (hg1 r)
   set p := maskDensity f g x
   set q := maskDensity f g x'
   have hp := integrable_maskDensity (ρ₁ := ρ₁) (ρ₂ := ρ₂) hf hg x
@@ -229,8 +233,8 @@ theorem integral_sq_div_maskDensity_le (hf : ∀ r, Integrable (f r) ρ₁)
       4 * (shareVariance f z.1 / F z.1 * (shareVariance g z.2 / H z.2)))
       ((hFi.mul_prod hHi).const_mul 4) (hp.const_mul 2), integral_const_mul,
     integral_const_mul, integral_prod_mul (fun y => shareVariance f y / F y)
-      (fun z => shareVariance g z / H z), integral_maskDensity hf hg hf1 hg1,
-    integral_maskDensity hf hg hf1 hg1]
+      (fun z => shareVariance g z / H z), integral_maskDensity hf1 hg1,
+    integral_maskDensity hf1 hg1]
   ring
 
 end Abstract
@@ -452,7 +456,6 @@ private theorem integral_sq_div_maskDensity_gaussProd_le (ℓ₁ ℓ₂ : G → 
   obtain ⟨hi₁, hI₁⟩ := integral_shareVariance_gaussProd_le ℓ₁ hw h₁
   obtain ⟨hi₂, hI₂⟩ := integral_shareVariance_gaussProd_le ℓ₂ hw h₂
   obtain ⟨hI, hle⟩ := integral_sq_div_maskDensity_le (ρ₁ := volume) (ρ₂ := volume)
-    (fun _ => integrable_gaussProd _ _) (fun _ => integrable_gaussProd _ _)
     (fun _ => integral_gaussProd _ hw) (fun _ => integral_gaussProd _ hw)
     (fun y => mul_pos (exp_pos _) (gaussProd_pos _ hw y))
     (fun z => mul_pos (exp_pos _) (gaussProd_pos _ hw z)) hi₁ hi₂ (x := x) (x' := x')
@@ -660,7 +663,6 @@ theorem pairwiseClose_pi_gaussianMixture_mask (μ : Measure G) [IsProbabilityMea
 
 end Gaussian
 
-
 /-! ### A witness: a masked bit -/
 
 /-- The uniform law of the mask on `ZMod 2`. -/
@@ -677,11 +679,11 @@ private theorem bitMaskLaw_real (r : ZMod 2) :
     simp [bitMaskLaw, measureReal_def, Set.indicator, h01, h01.symm]
 
 /-- The leakage of a share in a one-sample trace: its value. -/
-private def bitLeak {N : ℕ} (_ : Fin N) (b : ZMod 2) : Fin 1 → ℝ :=
+private def bitLeak (b : ZMod 2) : Fin 1 → ℝ :=
   fun _ => if b = 0 then 0 else 1
 
-private theorem bitLeak_dev {N : ℕ} (j : Fin N) (r : ZMod 2) :
-    ∑ k, (bitLeak j r k - (Fintype.card (ZMod 2) : ℝ)⁻¹ * ∑ s, bitLeak j s k) ^ 2 ≤
+private theorem bitLeak_dev (r : ZMod 2) :
+    ∑ k, (bitLeak r k - (Fintype.card (ZMod 2) : ℝ)⁻¹ * ∑ s, bitLeak s k) ^ 2 ≤
       (1 / 2) ^ 2 := by
   rw [show (Finset.univ : Finset (ZMod 2)) = {0, 1} from rfl]
   have h10 : (1 : ZMod 2) ≠ 0 := by decide
@@ -692,13 +694,13 @@ witnesses satisfiability of the hypotheses of `pairwiseClose_pi_gaussianMixture_
 for each share (informally, the resulting per-trace cost is below `1/9000`, against `1/100`
 unmasked; only the instantiation is checked in Lean here). -/
 private example {N : ℕ} {v : ℝ≥0} (hv : (100 : ℝ) ≤ v) {δ : ℝ} (hδ : 0 < δ) :
-    Cslib.Privacy.PairwiseClose (fun x : ZMod 2 => Measure.pi fun j : Fin N =>
-        gaussianMixture bitMaskLaw (fun r => bitLeak j r + bitLeak j (x - r)) v)
+    Cslib.Privacy.PairwiseClose (fun x : ZMod 2 => Measure.pi fun _ : Fin N =>
+        gaussianMixture bitMaskLaw (fun r => bitLeak r + bitLeak (x - r)) v)
       (N * (4 * (Real.exp ((1 / 2) ^ 2 / 100) * (Real.exp (2 * (1 / 2) ^ 2 / 100) - 1)) *
         (Real.exp ((1 / 2) ^ 2 / 100) * (Real.exp (2 * (1 / 2) ^ 2 / 100) - 1))) +
         Real.log (1 / δ))
       (ENNReal.ofReal δ) :=
-  pairwiseClose_pi_gaussianMixture_mask bitMaskLaw bitMaskLaw_real (by norm_num) hv bitLeak_dev
-    bitLeak_dev hδ
+  pairwiseClose_pi_gaussianMixture_mask bitMaskLaw bitMaskLaw_real (by norm_num) hv
+    (fun _ => bitLeak_dev) (fun _ => bitLeak_dev) hδ
 
 end Cslib.Probability
