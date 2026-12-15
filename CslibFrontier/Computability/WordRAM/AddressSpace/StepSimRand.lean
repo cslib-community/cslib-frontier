@@ -37,8 +37,6 @@ This module is original library infrastructure; it does not formalize a cited th
 ## Main definitions
 
 * `Cslib.WordRAM.AddressSpace.StepSimCore.expFactor`: expected-time dilation factor `c / (1 - q)`.
-* `Cslib.WordRAM.AddressSpace.expectedRandsWithin`: universe-polymorphic expected number of
-  `Instr.rand` instructions fetched during the first `T` steps.
 
 ## Main results
 
@@ -55,13 +53,12 @@ This module is original library infrastructure; it does not formalize a cited th
   `Cslib.WordRAM.AddressSpace.WrappedSim.solvesRandAt`: limiting halting-mass, exact-distribution,
   and `Program.SolvesRandAt` transfer.
 * `Cslib.WordRAM.AddressSpace.StepSim.tail_firstTry`,
-  `Cslib.WordRAM.AddressSpace.StepSim.tail_firstTry_le_mul`,
   `Cslib.WordRAM.AddressSpace.StepSim.tail_mgf`,
   `Cslib.WordRAM.AddressSpace.StepSim.tail_exp`,
   `Cslib.WordRAM.AddressSpace.StepSim.tail_of_q_le_half`,
   `Cslib.WordRAM.AddressSpace.StepSim.tail_two_mul`,
-  `Cslib.WordRAM.AddressSpace.WrappedSim.tail_firstTry`,
-  `Cslib.WordRAM.AddressSpace.WrappedSim.tail_mgf`: joint time-and-output tail bounds.
+  `Cslib.WordRAM.AddressSpace.WrappedSim.tail_le`: joint time-and-output tail bounds and
+  prologue horizon shifting.
 -/
 
 public section
@@ -130,16 +127,6 @@ private theorem mem_of_iSup_haltedIn_eq_one {w t₀ : ℕ} {p : Program σ B r} 
   by_contra fun hnot => not_mem_support_of_iSup_haltedIn_eq_one h1
     (fun k => runRand_halted w p k fin) (fun ⟨_, hst, heq⟩ => hnot (Outcome.halt.inj heq ▸ hst))
     hmem
-
-private theorem toOuterMeasure_evalRand_succ_rand {w t : ℕ} {p : Program σ B r} {s : State ι r}
-    {dst src : Fin r} (hpc : p[s.pc]? = some (.rand dst src)) (hfit : Fits w (s.data.regs src))
-    (E : Set (Outcome ι r)) :
-    (evalRand w p (t + 1) s).toOuterMeasure E =
-      ∑' j : Fin (s.data.regs src + 1), (ProbComp.unifFin (s.data.regs src)).eval j *
-        (evalRand w p t ⟨s.pc + 1, s.data.set dst j.val⟩).toOuterMeasure E := by
-  have hsr : (stepRand w p (.next s)).eval = _ := eval_stepRand_rand hpc hfit
-  rw [evalRand, runRand, ProbComp.eval_bind, hsr, PMF.toOuterMeasure_bind_apply, tsum_map_mul]
-  rfl
 
 private theorem haltsPeak_evalRand_eq {w k N : ℕ} {p : Program σ B r} {P : (ι → ℕ) → Prop}
     {s : State ι r} {fin : AddressSpaceStore ι}
@@ -769,66 +756,9 @@ end WrappedRandTransfers
 
 /-! ## Joint time-and-output tail bounds -/
 
-/-- Expected number of `Instr.rand` instructions fetched during the first `T` steps of `p` from `s`
-at CPU width `w`. -/
-@[expose] noncomputable def expectedRandsWithin {ι : Type*} [DecidableEq ι]
-    {σ : AddressSpaceSig ι} {B : Basis} {r : ℕ}
-    (w : ℕ) (p : Program σ B r) (T : ℕ) (s : State ι r) : ℝ≥0∞ :=
-  ∑ t ∈ Finset.range T, (evalRand w p t s).toOuterMeasure
-    {cfg | ∃ s' dst src, cfg = .next s' ∧ p[s'.pc]? = some (.rand dst src)}
-
 section TailHelpers
 
 variable {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι} {B : Basis} {r : ℕ}
-
-/-- At most `T` `Instr.rand` instructions are fetched in expectation within `T` steps. -/
-theorem expectedRandsWithin_le (w : ℕ) (p : Program σ B r) (T : ℕ) (s : State ι r) :
-    expectedRandsWithin w p T s ≤ T :=
-  (Finset.sum_le_sum fun _ _ => toOuterMeasure_le_one _ _).trans_eq (by simp)
-
-private theorem expectedRandsWithin_succ_of_next {w T : ℕ} {p : Program σ B r} {s s' : State ι r}
-    (hs : step w p s = .next s') (hsr : stepRand w p (.next s) = pure (.next s')) :
-    expectedRandsWithin w p (T + 1) s = expectedRandsWithin w p T s' := by
-  let R : Set (Outcome ι r) :=
-    {cfg | ∃ u dst src, cfg = .next u ∧ p[u.pc]? = some (.rand dst src)}
-  have hnot : Outcome.next s ∉ R := by
-    rintro ⟨u, _, _, hu, hpc⟩
-    cases hu
-    simp [step, hpc] at hs
-  have h0 : (evalRand w p 0 s).toOuterMeasure R = 0 := by
-    simp [evalRand, runRand, PMF.toOuterMeasure_pure_apply, hnot]
-  rw [expectedRandsWithin, Finset.sum_range_succ']
-  change (∑ t ∈ Finset.range T, (evalRand w p (t + 1) s).toOuterMeasure R) +
-    (evalRand w p 0 s).toOuterMeasure R = _
-  rw [h0, add_zero, expectedRandsWithin]
-  exact Finset.sum_congr rfl fun t _ => by simp [R, evalRand, runRand, hsr]
-
-private theorem expectedRandsWithin_succ_of_rand {w T : ℕ} {p : Program σ B r} {s : State ι r}
-    {dst src : Fin r} (hpc : p[s.pc]? = some (.rand dst src)) (hfit : Fits w (s.data.regs src)) :
-    expectedRandsWithin w p (T + 1) s =
-      1 + ∑' j : Fin (s.data.regs src + 1), (ProbComp.unifFin (s.data.regs src)).eval j *
-        expectedRandsWithin w p T ⟨s.pc + 1, s.data.set dst j.val⟩ := by
-  let R : Set (Outcome ι r) :=
-    {cfg | ∃ u d sr, cfg = .next u ∧ p[u.pc]? = some (.rand d sr)}
-  have h0 : (evalRand w p 0 s).toOuterMeasure R = 1 := by
-    simp [evalRand, runRand, PMF.toOuterMeasure_pure_apply,
-      show Outcome.next s ∈ R from ⟨s, dst, src, rfl, hpc⟩]
-  rw [expectedRandsWithin, Finset.sum_range_succ', add_comm]
-  change (evalRand w p 0 s).toOuterMeasure R +
-    ∑ t ∈ Finset.range T, (evalRand w p (t + 1) s).toOuterMeasure R = _
-  rw [h0]
-  simp_rw [toOuterMeasure_evalRand_succ_rand hpc hfit]
-  rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
-  simp only [expectedRandsWithin, Finset.mul_sum, R]
-
-private theorem evalRand_haltedIn_compl_anti {w t₁ t₂ : ℕ} {p : Program σ B r}
-    {s : State ι r} {E : Set (AddressSpaceStore ι)} (ht : t₁ ≤ t₂) :
-    (evalRand w p t₂ s).toOuterMeasure (Outcome.haltedIn E)ᶜ ≤
-      (evalRand w p t₁ s).toOuterMeasure (Outcome.haltedIn E)ᶜ := by
-  refine (ENNReal.add_le_add_iff_left
-    (toOuterMeasure_ne_top (evalRand w p t₁ s) (Outcome.haltedIn E))).mp ?_
-  exact (add_le_add (evalRand_haltedIn_mono w p s E ht) le_rfl).trans_eq
-    ((toOuterMeasure_add_compl_ennreal _ _).trans (toOuterMeasure_add_compl_ennreal _ _).symm)
 
 private theorem ReachTree.toOuterMeasure_le {β : Type*} {w : ℕ} {p : Program σ B r} {pk : ι → ℕ}
     {s : State ι r} {γ : PMF (ReachExit ι r β)}
@@ -876,35 +806,29 @@ private theorem mgf_round_le {q q_u lam : ℝ≥0∞} (hqu : q_u ≤ q) (hq : q 
     q_u * (((1 - q) / (1 - q * lam)) ^ (T + 1) / lam ^ m) +
       (1 - q_u) * (((1 - q) / (1 - q * lam)) ^ T / lam ^ (m + 1)) ≤
       ((1 - q) / (1 - q * lam)) ^ (T + 1) / lam ^ (m + 1) := by
-  set ρ : ℝ≥0∞ := (1 - q) / (1 - q * lam)
+  have hqt : q ≠ ⊤ := hq.ne_top
+  have hqut : q_u ≠ ⊤ := (hqu.trans_lt hq).ne_top
   have hd0 : 1 - q * lam ≠ 0 := (tsub_pos_of_lt hql).ne'
-  have hdt : 1 - q * lam ≠ ⊤ := ENNReal.sub_ne_top ENNReal.one_ne_top
   have hlam0 : lam ≠ 0 := (zero_lt_one.trans_le h1).ne'
-  have hcoef : (1 - q_u) + q_u * lam * ρ ≤ ρ := by
-    rw [show ρ = (1 - q) / (1 - q * lam) from rfl,
-      ENNReal.le_div_iff_mul_le (Or.inl hd0) (Or.inl hdt), add_mul, mul_assoc,
-      ENNReal.div_mul_cancel hd0 hdt]
-    have hqu1 : q_u ≤ 1 := hqu.trans hq.le
-    have hql1 : q * lam ≤ 1 := hql.le
-    have hq1 : q ≤ 1 := hq.le
-    have hqut : q_u ≠ ⊤ := (hqu.trans_lt hq).ne_top
-    have hqt : q ≠ ⊤ := hq.ne_top
-    ennreal_to_real at hqu h1 ⊢
+  have hqu1 : q_u ≤ 1 := hqu.trans hq.le
+  have hq1 : q ≤ 1 := hq.le
+  have hql1 : q * lam ≤ 1 := hql.le
+  ennreal_to_real at hqu hq h1 hql ⊢
+  set ρ : ℝ := (1 - q.toReal) / (1 - q.toReal * lam.toReal)
+  have hcoef : q_u.toReal * ρ + (1 - q_u.toReal) / lam.toReal ≤ ρ / lam.toReal := by
+    rw [show ρ = (1 - q.toReal) / (1 - q.toReal * lam.toReal) from rfl]
+    field_simp [show (0 : ℝ) < 1 - q.toReal * lam.toReal by linarith,
+      show (0 : ℝ) < lam.toReal by linarith]
     nlinarith
-  have hshift : ρ ^ (T + 1) / lam ^ m = lam * ρ * (ρ ^ T / lam ^ (m + 1)) := by
-    rw [div_eq_mul_inv, div_eq_mul_inv, pow_succ' ρ, pow_succ' lam,
-      ENNReal.mul_inv (Or.inl hlam0) (Or.inl htop)]
-    calc ρ * ρ ^ T * (lam ^ m)⁻¹
-        = (lam * lam⁻¹) * (ρ * ρ ^ T * (lam ^ m)⁻¹) := by
-          rw [ENNReal.mul_inv_cancel hlam0 htop, one_mul]
-      _ = lam * ρ * (ρ ^ T * (lam⁻¹ * (lam ^ m)⁻¹)) := by ring
-  calc q_u * (ρ ^ (T + 1) / lam ^ m) + (1 - q_u) * (ρ ^ T / lam ^ (m + 1))
-      = ((1 - q_u) + q_u * lam * ρ) * (ρ ^ T / lam ^ (m + 1)) := by
-        rw [hshift]
-        ring
-    _ ≤ ρ * (ρ ^ T / lam ^ (m + 1)) := mul_le_mul_left hcoef _
-    _ = ρ ^ (T + 1) / lam ^ (m + 1) := by
-        rw [div_eq_mul_inv, div_eq_mul_inv, ← mul_assoc, ← pow_succ']
+  have hbase : 0 ≤ ρ ^ T / lam.toReal ^ m :=
+    div_nonneg (pow_nonneg (div_nonneg (by linarith) (by linarith)) T) (by positivity)
+  have hmul := mul_le_mul_of_nonneg_right hcoef hbase
+  rw [pow_succ ρ, pow_succ lam.toReal]
+  linarith [show q_u.toReal * (ρ ^ T * ρ / lam.toReal ^ m) +
+      (1 - q_u.toReal) * (ρ ^ T / (lam.toReal ^ m * lam.toReal)) =
+      (q_u.toReal * ρ + (1 - q_u.toReal) / lam.toReal) * (ρ ^ T / lam.toReal ^ m) by ring,
+    show ρ / lam.toReal * (ρ ^ T / lam.toReal ^ m) =
+      ρ ^ T * ρ / (lam.toReal ^ m * lam.toReal) by ring]
 
 end TailHelpers
 
@@ -958,8 +882,7 @@ private theorem tail_succ_step (S : StepSim w₁ w₂ p₁ p₂) {T M N : ℕ} {
     (hpk : ∀ t ≤ T + 1, ∀ u, Outcome.next u ∈ (evalRand w₁ p₁ t s₁).support → frontierOf u ≤ pk₁)
     (hok : S.peakOk pk₁) (hE : ∀ st₁ ∈ E₁, ∀ st₂, S.ExitRel st₁ st₂ → st₂ ∈ E₂)
     (hN : S.c + M ≤ N) (hM : S.cHalt ≤ M)
-    (hdet : ∀ s₁' s₂', step w₁ p₁ s₁ = .next s₁' → stepRand w₁ p₁ (.next s₁) = pure (.next s₁') →
-      S.Rel s₁' s₂' →
+    (hdet : ∀ s₁' s₂', step w₁ p₁ s₁ = .next s₁' → S.Rel s₁' s₂' →
       (∀ t ≤ T, ∀ u, Outcome.next u ∈ (evalRand w₁ p₁ t s₁').support → frontierOf u ≤ pk₁) →
       (evalRand w₂ p₂ M s₂').toOuterMeasure (Outcome.haltedIn E₂)ᶜ ≤
         (evalRand w₁ p₁ (T + 1) s₁').toOuterMeasure (Outcome.haltedIn E₁)ᶜ + err)
@@ -979,9 +902,10 @@ private theorem tail_succ_step (S : StepSim w₁ w₂ p₁ p₂) {T M N : ℕ} {
       fun t ht u hu => hpk (t + 1) (Nat.succ_le_succ ht) u (mem_evalRand_succ (by simp [hsr]) hu)
     have hsup := sup_le hfr₁ (hpk' 0 (Nat.zero_le _) s₁' (mem_evalRand_zero w₁ p₁ s₁'))
     obtain ⟨s₂', k, _, hk, hdr, hrel'⟩ := S.det_step hrel hs (S.peakOk_anti hsup hok)
-    refine (evalRand_haltedIn_compl_anti (t₁ := k + M) (by omega)).trans ?_
+    refine (evalRand_haltedIn_compl_anti w₂ p₂ s₂ E₂ (a := k + M) (by omega)).trans ?_
+    dsimp only
     rw [hdr.evalRand_add]
-    simpa [evalRand, runRand, hsr] using hdet s₁' s₂' hs hsr hrel' hpk'
+    simpa [evalRand, runRand, hsr] using hdet s₁' s₂' hs hrel' hpk'
   · exact hrand dst src hpc hfit hfr₁
 
 /-- First-try joint time-and-output tail bound, sensitive to `expectedRandsWithin`. Only reachable
@@ -999,8 +923,8 @@ theorem StepSim.tail_firstTry (S : StepSim w₁ w₂ p₁ p₂) (T : ℕ) (hrel 
   | succ T ih =>
     have hmul : S.c * (T + 1) = S.c * T + S.c := Nat.mul_succ _ _
     refine tail_succ_step S (M := S.c * T + S.cHalt) hrel hpk hok hE (by omega) (by omega)
-      (fun _ _ hs hsr hr' hp' => by
-        rw [expectedRandsWithin_succ_of_next hs hsr]
+      (fun _ _ hs hr' hp' => by
+        rw [expectedRandsWithin_succ_of_next hs]
         exact ih hr' hp') fun dst src hpc hfit hfr₁ => ?_
     obtain ⟨_, hs₂, hround⟩ := S.rand_step hrel hpc hfit (S.peakOk_anti hfr₁ hok)
     obtain ⟨q_u, γ, hqu, hrt, hsupp, hnone, hsome⟩ := hround s₂ hs₂
@@ -1015,7 +939,8 @@ theorem StepSim.tail_firstTry (S : StepSim w₁ w₂ p₁ p₂) (T : ℕ) (hrel 
       cases ht : z.tag with
       | none => exact toOuterMeasure_le_one _ _
       | some j =>
-        exact (evalRand_haltedIn_compl_anti (t₁ := S.c * T + S.cHalt) (by omega)).trans
+        exact (evalRand_haltedIn_compl_anti w₂ p₂ z.state E₂
+            (a := S.c * T + S.cHalt) (by omega)).trans
           (ih (by simpa [ht] using htag) fun t ht' u hu => hpk (t + 1) (Nat.succ_le_succ ht') u
             (mem_evalRand_succ (mem_eval_stepRand_rand hpc hfit j) hu))
     · have hfsum : (∑' j, (ProbComp.unifFin (s₁.data.regs src)).eval j * f j) =
@@ -1028,49 +953,42 @@ theorem StepSim.tail_firstTry (S : StepSim w₁ w₂ p₁ p₂) (T : ℕ) (hrel 
       exact (add_le_add hqu (mul_le_mul_left tsub_le_self _)).trans_eq
         (by rw [one_mul, mul_add, mul_one, add_left_comm])
 
-/-- Zero-slack joint time-and-output tail transfer for strict (`S.q = 0`) simulations. -/
-theorem StepSim.tail_strict (S : StepSim w₁ w₂ p₁ p₂) (hq : S.q = 0) (T : ℕ) (hrel : S.Rel s₁ s₂)
+private theorem tail_le_of_q_zero (S : StepSim w₁ w₂ p₁ p₂) (hq : S.q = 0) (T r : ℕ)
+    (hrel : S.Rel s₁ s₂)
     (hpk : ∀ t ≤ T, ∀ s', Outcome.next s' ∈ (evalRand w₁ p₁ t s₁).support → frontierOf s' ≤ pk₁)
     (hok : S.peakOk pk₁) (hE : ∀ st₁ ∈ E₁, ∀ st₂, S.ExitRel st₁ st₂ → st₂ ∈ E₂) :
-    (evalRand w₂ p₂ (S.c * T + S.cHalt) s₂).toOuterMeasure (Outcome.haltedIn E₂)ᶜ ≤
+    (evalRand w₂ p₂ (S.c * (T + r) + S.cHalt) s₂).toOuterMeasure (Outcome.haltedIn E₂)ᶜ ≤
       (evalRand w₁ p₁ (T + 1) s₁).toOuterMeasure (Outcome.haltedIn E₁)ᶜ := by
+  refine (evalRand_haltedIn_compl_anti w₂ p₂ s₂ E₂
+    (Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.le_add_right T r)) _)).trans ?_
   simpa [hq] using S.tail_firstTry T hrel hpk hok hE
 
-/-- First-try joint time-and-output tail bound replacing `expectedRandsWithin` with `T`. -/
-theorem StepSim.tail_firstTry_le_mul (S : StepSim w₁ w₂ p₁ p₂) (T : ℕ) (hrel : S.Rel s₁ s₂)
-    (hpk : ∀ t ≤ T, ∀ s', Outcome.next s' ∈ (evalRand w₁ p₁ t s₁).support → frontierOf s' ≤ pk₁)
-    (hok : S.peakOk pk₁) (hE : ∀ st₁ ∈ E₁, ∀ st₂, S.ExitRel st₁ st₂ → st₂ ∈ E₂) :
-    (evalRand w₂ p₂ (S.c * T + S.cHalt) s₂).toOuterMeasure (Outcome.haltedIn E₂)ᶜ ≤
-      (evalRand w₁ p₁ (T + 1) s₁).toOuterMeasure (Outcome.haltedIn E₁)ᶜ + (T : ℝ≥0∞) * S.q :=
-  (S.tail_firstTry T hrel hpk hok hE).trans <| add_le_add le_rfl <| by
-    rw [mul_comm]
-    exact mul_le_mul_left (expectedRandsWithin_le w₁ p₁ T s₁) S.q
-
 /-- Moment-generating-function joint time-and-output tail bound for any `StepSim`, any retry slack
-`r : ℕ`, and any `1 ≤ lam < ⊤` with `S.q * lam < 1`. -/
+`r : ℕ`, and any `1 ≤ lam` with `S.q * lam < 1`. -/
 theorem StepSim.tail_mgf (S : StepSim w₁ w₂ p₁ p₂) (T r : ℕ) {lam : ℝ≥0∞}
-    (h1 : 1 ≤ lam) (htop : lam ≠ ⊤) (hql : S.q * lam < 1) (hrel : S.Rel s₁ s₂)
+    (h1 : 1 ≤ lam) (hql : S.q * lam < 1) (hrel : S.Rel s₁ s₂)
     (hpk : ∀ t ≤ T, ∀ s', Outcome.next s' ∈ (evalRand w₁ p₁ t s₁).support → frontierOf s' ≤ pk₁)
     (hok : S.peakOk pk₁) (hE : ∀ st₁ ∈ E₁, ∀ st₂, S.ExitRel st₁ st₂ → st₂ ∈ E₂) :
     (evalRand w₂ p₂ (S.c * (T + r) + S.cHalt) s₂).toOuterMeasure (Outcome.haltedIn E₂)ᶜ ≤
       (evalRand w₁ p₁ (T + 1) s₁).toOuterMeasure (Outcome.haltedIn E₁)ᶜ +
         ((1 - S.q) / (1 - S.q * lam)) ^ T / lam ^ (r + 1) := by
+  by_cases hq0 : S.q = 0
+  · exact (tail_le_of_q_zero S hq0 T r hrel hpk hok hE).trans le_self_add
+  have htop : lam ≠ ⊤ := fun ht => by simp [ht, hq0] at hql
   set ρ : ℝ≥0∞ := (1 - S.q) / (1 - S.q * lam)
-  have hρ1 : 1 ≤ ρ := by
-    rw [show ρ = (1 - S.q) / (1 - S.q * lam) from rfl,
-      ENNReal.le_div_iff_mul_le (Or.inl (tsub_pos_of_lt hql).ne')
-        (Or.inl (ENNReal.sub_ne_top ENNReal.one_ne_top)), one_mul]
-    exact tsub_le_tsub_left (by simpa using mul_le_mul_right h1 S.q) 1
+  have hρ1 : 1 ≤ ρ := (ENNReal.le_div_iff_mul_le (Or.inl (tsub_pos_of_lt hql).ne')
+    (Or.inl (by finiteness))).mpr ((one_mul _).trans_le
+      (tsub_le_tsub_left (by simpa using mul_le_mul_right h1 S.q) 1))
   induction T generalizing r s₁ s₂ with
   | zero =>
     exact (tail_zero_le S hrel (S.peakOk_anti (hpk 0 le_rfl s₁ (mem_evalRand_zero _ _ _)) hok)
       (by omega) hE).trans le_self_add
   | succ T ihT =>
     have hmul (m : ℕ) : S.c * (T + 1 + m) = S.c * (T + m) + S.c := by
-      rw [show T + 1 + m = (T + m) + 1 by omega, Nat.mul_succ]
+      rw [Nat.add_right_comm, Nat.mul_succ]
     have hmr := hmul r
     refine tail_succ_step S (M := S.c * (T + r) + S.cHalt) hrel hpk hok hE (by omega) (by omega)
-      (fun _ _ _ _ hr' hp' => (ihT r hr' hp').trans (add_le_add le_rfl
+      (fun _ _ _ hr' hp' => (ihT r hr' hp').trans (add_le_add le_rfl
         (ENNReal.div_le_div_right (pow_le_pow_right₀ hρ1 (Nat.le_succ T)) _)))
       fun dst src hpc hfit hfr₁ => ?_
     obtain ⟨I, hs₂, hround⟩ := S.rand_step hrel hpc hfit (S.peakOk_anti hfr₁ hok)
@@ -1091,8 +1009,8 @@ theorem StepSim.tail_mgf (S : StepSim w₁ w₂ p₁ p₂) (T r : ℕ) {lam : �
         (f := fun j => (evalRand w₁ p₁ (T + 1) (nxt j)).toOuterMeasure (Outcome.haltedIn E₁)ᶜ +
           ρ ^ T / lam ^ (m + 1)) hrt hnone hsome (by omega) fun z hz => ?_).trans ?_
       · obtain ⟨_, hzc, htag⟩ := hsupp z hz
-        refine ⟨hzc, (evalRand_haltedIn_compl_anti (t₁ := S.c * (T + m) + S.cHalt)
-          (by omega)).trans ?_⟩
+        refine ⟨hzc, (evalRand_haltedIn_compl_anti w₂ p₂ z.state E₂
+          (a := S.c * (T + m) + S.cHalt) (by omega)).trans ?_⟩
         cases ht : z.tag with
         | none =>
           cases m with
@@ -1107,13 +1025,8 @@ theorem StepSim.tail_mgf (S : StepSim w₁ w₂ p₁ p₂) (T r : ℕ) {lam : �
             hpk (t + 1) (Nat.succ_le_succ ht') v
               (mem_evalRand_succ (mem_eval_stepRand_rand hpc hfit j) hv)
       · simp only [nxt, mul_add, tsum_add, hbad, tsum_mul_const]
-        calc q_u * B₁ + q_u * (ρ ^ (T + 1) / lam ^ m) +
-              ((1 - q_u) * B₁ + (1 - q_u) * (ρ ^ T / lam ^ (m + 1)))
-            = (q_u + (1 - q_u)) * B₁ +
-              (q_u * (ρ ^ (T + 1) / lam ^ m) + (1 - q_u) * (ρ ^ T / lam ^ (m + 1))) := by ring
-          _ ≤ B₁ + ρ ^ (T + 1) / lam ^ (m + 1) :=
-              add_le_add (by rw [add_tsub_cancel_of_le (hqu.trans S.q_lt_one.le), one_mul])
-                (mgf_round_le hqu S.q_lt_one h1 htop hql T m)
+        rw [add_add_add_comm, ← add_mul, add_tsub_cancel_of_le (hqu.trans S.q_lt_one.le), one_mul]
+        exact add_le_add le_rfl (mgf_round_le hqu S.q_lt_one h1 htop hql T m)
 
 /-- Closed-form exponential tail bound valid for every `S.q < 1` (instantiating `tail_mgf` at
 `lam = (1 + S.q) / (2 * S.q)` when `S.q ≠ 0`). -/
@@ -1124,36 +1037,34 @@ theorem StepSim.tail_exp (S : StepSim w₁ w₂ p₁ p₂) (T r : ℕ) (hrel : S
       (evalRand w₁ p₁ (T + 1) s₁).toOuterMeasure (Outcome.haltedIn E₁)ᶜ +
         (2 : ℝ≥0∞) ^ T * (2 * S.q / (1 + S.q)) ^ (r + 1) := by
   by_cases hq0 : S.q = 0
-  · refine (evalRand_haltedIn_compl_anti (t₁ := S.c * T + S.cHalt)
-      (Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.le_add_right T r)) _)).trans ?_
-    exact (S.tail_strict hq0 T hrel hpk hok hE).trans le_self_add
+  · exact (tail_le_of_q_zero S hq0 T r hrel hpk hok hE).trans le_self_add
   · have hq := S.q_lt_one
-    have h20 : (2 : ℝ≥0∞) ≠ 0 := by norm_num
-    have h2t : (2 : ℝ≥0∞) ≠ ⊤ := by norm_num
-    have h2q0 : 2 * S.q ≠ 0 := mul_ne_zero h20 hq0
-    have h2qt : 2 * S.q ≠ ⊤ := ENNReal.mul_ne_top h2t hq.ne_top
-    have h1qt : 1 + S.q ≠ ⊤ := ENNReal.add_ne_top.mpr ⟨ENNReal.one_ne_top, hq.ne_top⟩
+    have hqt : S.q ≠ ⊤ := hq.ne_top
+    have hq1 : S.q ≤ 1 := hq.le
+    have hqpos : 0 < S.q.toReal := ENNReal.toReal_pos hq0 hqt
+    have h2q0 : 2 * S.q ≠ 0 := mul_ne_zero (by norm_num) hq0
     let lam : ℝ≥0∞ := (1 + S.q) / (2 * S.q)
-    have h1 : 1 ≤ lam := by
-      rw [show lam = (1 + S.q) / (2 * S.q) from rfl,
-        ENNReal.le_div_iff_mul_le (Or.inl h2q0) (Or.inl h2qt), one_mul, two_mul]
-      exact add_le_add hq.le le_rfl
-    have htop : lam ≠ ⊤ := ENNReal.div_ne_top h1qt h2q0
-    have hql_eq : S.q * lam = (1 + S.q) / 2 := by
+    have hlamr : lam.toReal = (1 + S.q.toReal) / (2 * S.q.toReal) := by
       dsimp only [lam]
-      rw [← mul_div_assoc, mul_comm S.q, ENNReal.mul_div_mul_right _ _ hq0 hq.ne_top]
+      ennreal_to_real
+    have h1 : 1 ≤ lam := by
+      ennreal_to_real at hq ⊢
+      rw [one_le_div (by positivity)]
+      linarith
     have hql : S.q * lam < 1 := by
-      rw [hql_eq, ENNReal.div_lt_iff (Or.inl h20) (Or.inl h2t), one_mul, ← one_add_one_eq_two]
-      exact ENNReal.add_lt_add_left ENNReal.one_ne_top hq
+      ennreal_to_real at hq ⊢
+      rw [hlamr, mul_div_assoc', div_lt_one (by positivity)]
+      nlinarith
+    have hql1 : S.q * lam ≤ 1 := hql.le
+    have hd0 : 1 - S.q * lam ≠ 0 := (tsub_pos_of_lt hql).ne'
     have hρ : (1 - S.q) / (1 - S.q * lam) = 2 := by
-      have h2m : 2 * (1 - S.q * lam) = 1 - S.q := by
-        rw [hql_eq, ENNReal.mul_sub (fun _ _ => h2t), mul_one,
-          ENNReal.mul_div_cancel h20 h2t, ← one_add_one_eq_two,
-          ← tsub_tsub, ENNReal.add_sub_cancel_left ENNReal.one_ne_top]
-      rw [← h2m, ENNReal.mul_div_cancel_right (tsub_pos_of_lt hql).ne'
-        (ENNReal.sub_ne_top ENNReal.one_ne_top)]
-    refine (S.tail_mgf T r h1 htop hql hrel hpk hok hE).trans_eq ?_
-    rw [hρ, div_eq_mul_inv, ENNReal.inv_pow, ENNReal.inv_div (Or.inl h2qt) (Or.inl h2q0)]
+      ennreal_to_real at hql ⊢
+      rw [div_eq_iff (by linarith), hlamr]
+      field_simp
+      ring
+    refine (S.tail_mgf T r h1 hql hrel hpk hok hE).trans_eq ?_
+    rw [hρ, div_eq_mul_inv, ENNReal.inv_pow,
+      ENNReal.inv_div (Or.inl (by finiteness)) (Or.inl h2q0)]
 
 /-- Closed-form exponential tail bound for `S.q ≤ 1 / 2` (taking `r = 2 * T + k` in `tail_exp`). -/
 theorem StepSim.tail_of_q_le_half (S : StepSim w₁ w₂ p₁ p₂) (hq : S.q ≤ 1 / 2) (T k : ℕ)
@@ -1193,65 +1104,43 @@ theorem StepSim.tail_two_mul (S : StepSim w₁ w₂ p₁ p₂) (T k : ℕ)
       (evalRand w₁ p₁ (T + 1) s₁).toOuterMeasure (Outcome.haltedIn E₁)ᶜ +
         (2 * S.q) ^ (k + 1) := by
   by_cases hq0 : S.q = 0
-  · refine (evalRand_haltedIn_compl_anti (t₁ := S.c * T + S.cHalt)
-      (Nat.add_le_add_right (Nat.mul_le_mul_left _ (by omega)) _)).trans ?_
-    exact (S.tail_strict hq0 T hrel hpk hok hE).trans le_self_add
+  · rw [show 2 * T + k = T + (T + k) by omega]
+    exact (tail_le_of_q_zero S hq0 T (T + k) hrel hpk hok hE).trans le_self_add
   · by_cases hqh : 2 * S.q ≤ 1
-    · have h20 : (2 : ℝ≥0∞) ≠ 0 := by norm_num
-      have h2t : (2 : ℝ≥0∞) ≠ ⊤ := by norm_num
-      have hqt : S.q ≠ ⊤ := S.q_lt_one.ne_top
-      have hq1 : S.q ≤ 1 := S.q_lt_one.le
+    · have hqt : S.q ≠ ⊤ := S.q_lt_one.ne_top
+      have hqpos : 0 < S.q.toReal := ENNReal.toReal_pos hq0 hqt
+      have h2q0 : 2 * S.q ≠ 0 := mul_ne_zero (by norm_num) hq0
       let lam : ℝ≥0∞ := (2 * S.q)⁻¹
       have h1 : 1 ≤ lam := ENNReal.one_le_inv.mpr hqh
-      have htop : lam ≠ ⊤ := ENNReal.inv_ne_top.mpr (mul_ne_zero h20 hq0)
-      have hql_eq : S.q * lam = 1 / 2 := by
+      have hql : S.q * lam = 1 / 2 := by
         dsimp only [lam]
-        rw [ENNReal.mul_inv (Or.inl h20) (Or.inl h2t), mul_left_comm,
-          ENNReal.mul_inv_cancel hq0 hqt, mul_one, one_div]
-      have hql : S.q * lam < 1 := by
-        rw [hql_eq, ENNReal.div_lt_iff (Or.inl h20) (Or.inl h2t)]
+        ennreal_to_real
+        field_simp
+      have hlt : S.q * lam < 1 := by
+        rw [hql]
+        ennreal_to_real
         norm_num
-      have hρ : (1 - S.q) / (1 - S.q * lam) = 2 * (1 - S.q) := by
-        rw [hql_eq, one_div, ENNReal.one_sub_inv_two, div_eq_mul_inv, inv_inv, mul_comm]
-      have h4q : 2 * (1 - S.q) * (2 * S.q) ≤ 1 := by
+      have h4q : (1 - S.q) / (1 - S.q * lam) * (2 * S.q) ≤ 1 := by
+        rw [hql, one_div, ENNReal.one_sub_inv_two, div_eq_mul_inv, inv_inv]
+        have hq1 : S.q ≤ 1 := S.q_lt_one.le
         ennreal_to_real
         nlinarith [sq_nonneg (2 * S.q.toReal - 1)]
       rw [show 2 * T + k = T + (T + k) by omega]
-      refine (S.tail_mgf T (T + k) h1 htop hql hrel hpk hok hE).trans (add_le_add le_rfl ?_)
-      rw [hρ, div_eq_mul_inv, ENNReal.inv_pow, inv_inv, show T + k + 1 = T + (k + 1) by omega,
+      refine (S.tail_mgf T (T + k) h1 hlt hrel hpk hok hE).trans (add_le_add le_rfl ?_)
+      rw [div_eq_mul_inv, ENNReal.inv_pow, inv_inv, show T + k + 1 = T + (k + 1) by omega,
         pow_add, ← mul_assoc, ← mul_pow]
       exact (mul_le_mul_left (pow_le_pow_left' h4q T) _).trans_eq (by rw [one_pow, one_mul])
     · exact (toOuterMeasure_le_one _ _).trans
         ((one_le_pow₀ (le_of_not_ge hqh)).trans le_add_self)
 
-/-- Prologue-shifted first-try tail bound for `WrappedSim`. -/
-theorem WrappedSim.tail_firstTry (W : WrappedSim w₁ w₂ p₁ p₂ s₁ s₂₀) (T : ℕ)
-    (hpk : ∀ t ≤ T, ∀ s', Outcome.next s' ∈ (evalRand w₁ p₁ t s₁).support → frontierOf s' ≤ pk₁)
-    (hok : W.sim.peakOk pk₁) (hE : ∀ st₁ ∈ E₁, ∀ st₂, W.sim.ExitRel st₁ st₂ → st₂ ∈ E₂) :
-    (evalRand w₂ p₂ (W.cPre + W.sim.c * T + W.sim.cHalt) s₂₀).toOuterMeasure
-        (Outcome.haltedIn E₂)ᶜ ≤
-      (evalRand w₁ p₁ (T + 1) s₁).toOuterMeasure (Outcome.haltedIn E₁)ᶜ +
-        W.sim.q * expectedRandsWithin w₁ p₁ T s₁ := by
-  obtain ⟨_, k, hk, hdr, hrel⟩ := W.prologue
-  refine (evalRand_haltedIn_compl_anti (t₁ := k + (W.sim.c * T + W.sim.cHalt))
-    (by omega)).trans ?_
-  rw [hdr.evalRand_add]
-  exact W.sim.tail_firstTry T hrel hpk hok hE
-
-/-- Prologue-shifted MGF tail bound for `WrappedSim`. -/
-theorem WrappedSim.tail_mgf (W : WrappedSim w₁ w₂ p₁ p₂ s₁ s₂₀) (T r : ℕ) {lam : ℝ≥0∞}
-    (h1 : 1 ≤ lam) (htop : lam ≠ ⊤) (hql : W.sim.q * lam < 1)
-    (hpk : ∀ t ≤ T, ∀ s', Outcome.next s' ∈ (evalRand w₁ p₁ t s₁).support → frontierOf s' ≤ pk₁)
-    (hok : W.sim.peakOk pk₁) (hE : ∀ st₁ ∈ E₁, ∀ st₂, W.sim.ExitRel st₁ st₂ → st₂ ∈ E₂) :
-    (evalRand w₂ p₂ (W.cPre + W.sim.c * (T + r) + W.sim.cHalt) s₂₀).toOuterMeasure
-        (Outcome.haltedIn E₂)ᶜ ≤
-      (evalRand w₁ p₁ (T + 1) s₁).toOuterMeasure (Outcome.haltedIn E₁)ᶜ +
-        ((1 - W.sim.q) / (1 - W.sim.q * lam)) ^ T / lam ^ (r + 1) := by
-  obtain ⟨_, k, hk, hdr, hrel⟩ := W.prologue
-  refine (evalRand_haltedIn_compl_anti (t₁ := k + (W.sim.c * (T + r) + W.sim.cHalt))
-    (by omega)).trans ?_
-  rw [hdr.evalRand_add]
-  exact W.sim.tail_mgf T r h1 htop hql hrel hpk hok hE
+/-- Shift a finite-horizon tail bound on `W.sim` across the deterministic prologue of `W`. -/
+theorem WrappedSim.tail_le (W : WrappedSim w₁ w₂ p₁ p₂ s₁ s₂₀) (N : ℕ) {b : ℝ≥0∞}
+    (htail : ∀ s₂, W.sim.Rel s₁ s₂ →
+      (evalRand w₂ p₂ N s₂).toOuterMeasure (Outcome.haltedIn E₂)ᶜ ≤ b) :
+    (evalRand w₂ p₂ (W.cPre + N) s₂₀).toOuterMeasure (Outcome.haltedIn E₂)ᶜ ≤ b := by
+  obtain ⟨s₂, k, hk, hdr, hrel⟩ := W.prologue
+  refine (evalRand_haltedIn_compl_anti w₂ p₂ s₂₀ E₂ (Nat.add_le_add_right hk N)).trans ?_
+  simpa only [hdr.evalRand_add] using htail s₂ hrel
 
 end TailBounds
 
@@ -1396,7 +1285,7 @@ private example :
       fun st => le_iSup_of_le 3 (by by_cases h : st = st₁ <;> simp [hev3, PMF.pure_apply, h])⟩
   obtain ⟨μ₂, hex₂, hrep⟩ := (exPadSim 4 p).execProgramDist_of_decode (decode := id)
     (exitInv := fun _ => True) rfl hex trivial fun _ _ _ h => ⟨h.symm, trivial⟩
-  have htail := (exPadSim 4 p).tail_strict rfl 2 (E₁ := {st₁}) (E₂ := {st₁}) rfl
+  have htail := (exPadSim 4 p).tail_firstTry 2 (E₁ := {st₁}) (E₂ := {st₁}) rfl
     (fun t _ _ hc => hpk t _ hc) trivial fun _ ha _ h => h ▸ ha
   have hsol : p.SolvesRandAt 4 spec (fun _ => 3) :=
     ExecProgramDist.toSolvesRandAt fun st _ hpre =>
@@ -1404,7 +1293,7 @@ private example :
   refine ⟨exPadSim_isSingleRand 4 p,
     ⟨μ₂, hex₂.mono (by norm_num [StepSimCore.expFactor, exPadSim]), hrep⟩,
     nonpos_iff_eq_zero.mp (htail.trans_eq
-      (by simp [hev3, PMF.toOuterMeasure_pure_apply, Outcome.haltedIn])),
+      (by simp [exPadSim, hev3, PMF.toOuterMeasure_pure_apply, Outcome.haltedIn])),
     WrappedSim.solvesRandAt hsol fun st hb hpre =>
       ⟨st, (exPadSim 4 p).toWrappedSim rfl, fun _ => 1, hb, hpre, hpre ▸ hpk, trivial,
         by norm_num [StepSim.toWrappedSim, StepSimCore.expFactor, exPadSim],
@@ -1593,7 +1482,7 @@ private theorem exRejSrc_spec :
     exact hnh ⟨exStoreOf j, trivial, rfl⟩
   have hrands : expectedRandsWithin 4 exRejSrc 3 (.init exSt0) = 1 := by
     rw [expectedRandsWithin_succ_of_next (s' := ⟨1, d1⟩)
-        (by simp [step, exRejSrc, d1, State.init, Op.eval, Data.put, Fits]) h0,
+        (by simp [step, exRejSrc, d1, State.init, Op.eval, Data.put, Fits]),
       expectedRandsWithin_succ_of_rand (dst := 0) (src := 1) rfl (by simp [d1, Data.set, Fits])]
     have hz (j : Fin (d1.regs 1 + 1)) :
         expectedRandsWithin 4 exRejSrc 1 ⟨1 + 1, d1.set 0 j.val⟩ = 0 := by
@@ -1654,9 +1543,10 @@ private example :
     (exRejSim.expectedTime_le_of_add_one hrel (fun t _ hc => hex.peakLe t _ hc) trivial
       hex.expectedTime_le).trans htime,
     ⟨μ₂, hex₂.mono htime, h13⟩,
-    by simpa [exRejSim, hbad, hrands] using exRejSim.tail_firstTry 3 hrel hpk trivial hE,
+    (exRejSim.toWrappedSim hrel).tail_le 13 fun _ hr => by
+      simpa [exRejSim, hbad, hrands] using exRejSim.tail_firstTry 3 hr hpk trivial hE,
     by simpa [exRejSim, hbad] using
-      exRejSim.tail_mgf 3 4 (lam := 2) (by norm_num) (by norm_num) hq2 hrel hpk trivial hE,
+      exRejSim.tail_mgf 3 4 (lam := 2) (by norm_num) hq2 hrel hpk trivial hE,
     by simpa [exRejSim, hbad] using exRejSim.tail_of_q_le_half hqhalf 3 1 hrel hpk trivial hE,
     by simpa [exRejSim, hbad] using exRejSim.tail_two_mul 3 2 hrel hpk trivial hE⟩
 
