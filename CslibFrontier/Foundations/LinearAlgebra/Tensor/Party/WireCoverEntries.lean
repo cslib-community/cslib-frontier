@@ -18,7 +18,8 @@ The demand legs keep distinct exterior fields even when two endpoints have the s
 
 `incidentLeg` selects a party's supply strings and `sum_wire_entries` contracts the supply.
 `WireEnds` and `wireKernel` describe the two demand fields per edge.
-`exists_entries_of_width_cover` writes the kernel as a sum of products of local tables.
+`binaryWireProduct_coveredBy_iff` is an original characterization of covers by exact local
+table identities.
 -/
 
 public section
@@ -83,22 +84,20 @@ abbrev WireEnds (src dst : E → I) (b : E → ℕ) (p : I) :=
 @[expose] def wireKernel (src dst : E → I) (b : E → ℕ) (y : (p : I) → WireEnds src dst b p) : K :=
   ∏ e, if y (src e) e ⟨0, rfl⟩ = y (dst e) e ⟨1, rfl⟩ then 1 else 0
 
-/-- A cover indexed by any finite type between binary wire products yields tables on
-explicit exterior and incident bit strings, including zero-width wires and self-loops. -/
-theorem exists_entries_of_width_cover {S : Type} [Fintype S] [DecidableEq S]
-    {κ : Type} [Fintype κ]
-    (src dst : E → I) (a z : S → I) (b : E → ℕ) (w : κ → S → ℕ)
-    (h : (binaryWireProduct K src dst b).CoveredBy (fun k => binaryWireProduct K a z (w k))) :
+/-- A finite family of binary wire products covers the demand exactly when local tables
+realize its kernel. A supply loop carries one shared string, while a demand loop tests
+two independent exterior strings. Widths can be zero on either side. -/
+theorem binaryWireProduct_coveredBy_iff {S : Type} [Fintype S] [DecidableEq S]
+    {κ : Type} [Fintype κ] {src dst : E → I} {a z : S → I} {b : E → ℕ} {w : κ → S → ℕ} :
+    (binaryWireProduct K src dst b).CoveredBy (fun k => binaryWireProduct K a z (w k)) ↔
     ∃ L : (k : κ) → (p : I) → WireEnds src dst b p →
         ((e : {e // a e = p ∨ z e = p}) → BitString (w k e.val)) → K,
       ∀ x, wireKernel src dst b x =
         ∑ k, ∑ y : (e : S) → BitString (w k e), ∏ p, L k p (x p) (fun e => y e.val) := by
   classical
-  let leg (p : I) (x : WireEnds src dst b p) : (binaryWireProduct K src dst b).Index p :=
-    fun e j => BitString.equivFin _ (x e j)
-  obtain ⟨M, hm⟩ := h
-  refine ⟨fun k p x y => (M k).matrix p (leg p x) (incidentLeg _ _ _ p y), fun x => ?_⟩
-  have hker : wireKernel src dst b x =
+  let leg (p : I) : WireEnds src dst b p ≃ (binaryWireProduct K src dst b).Index p :=
+    Equiv.piCongrRight fun e => Equiv.arrowCongr (Equiv.refl _) (BitString.equivFin (b e))
+  have hker (x) : wireKernel (K := K) src dst b x =
       (binaryWireProduct K src dst b).entry (fun p => leg p (x p)) := by
     apply prod_congr rfl
     intro e _
@@ -106,7 +105,42 @@ theorem exists_entries_of_width_cover {S : Type} [Fintype S] [DecidableEq S]
     change _ = (if BitString.equivFin (b e) (x (src e) e ⟨0, rfl⟩) =
         BitString.equivFin (b e) (x (dst e) e ⟨1, rfl⟩) then (1 : K) else 0)
     simp
-  rw [hker, hm]
-  exact sum_congr rfl fun k _ => sum_wire_entries _ _ (w k) (fun p => (M k).matrix p (leg p (x p)))
+  constructor
+  · rintro ⟨M, hm⟩
+    refine ⟨fun k p x y => (M k).matrix p (leg p x) (incidentLeg _ _ _ p y), fun x => ?_⟩
+    rw [hker, hm]
+    exact sum_congr rfl fun k _ =>
+      sum_wire_entries _ _ (w k) (fun p => (M k).matrix p (leg p (x p)))
+  · rintro ⟨L, hL⟩
+    -- Either end reads the shared string on the diagonal supporting a supply loop.
+    let read (k : κ) (p : I) (y : (binaryWireProduct K a z (w k)).Index p)
+        (e : {e // a e = p ∨ z e = p}) : BitString (w k e.val) :=
+      (BitString.equivFin _).symm (y e.val
+        (if h : a e.val = p then ⟨0, h⟩ else ⟨1, e.property.resolve_left h⟩))
+    have hread (k p y) : read k p (incidentLeg a z (w k) p y) = y :=
+      funext fun e => (BitString.equivFin _).symm_apply_apply (y e)
+    refine ⟨fun k => ⟨fun p => Matrix.of fun x y => L k p ((leg p).symm x) (read k p y)⟩,
+      fun u => ?_⟩
+    obtain ⟨x, rfl⟩ := (Equiv.piCongrRight leg).surjective u
+    refine (hker x).symm.trans ((hL x).trans (sum_congr rfl fun k _ => ?_))
+    symm
+    refine (sum_wire_entries a z (w k)
+      (fun p y => L k p ((leg p).symm (leg p (x p))) (read k p y))).trans ?_
+    simp only [Equiv.symm_apply_apply, hread]
+
+-- Two exterior ends of a loop must agree. Selecting one shared supply label keeps the
+-- identity valid even in characteristic two and when either loop has width zero.
+private example (b w : ℕ) :
+    (binaryWireProduct K (id : Unit → Unit) id (fun _ => b)).CoveredBy
+      (fun _ : Unit => binaryWireProduct _ id id (fun _ => w)) := by
+  classical
+  refine binaryWireProduct_coveredBy_iff.mpr ⟨fun _ _ x y =>
+    if y ⟨(), Or.inl rfl⟩ = 0 then
+      (if x () ⟨0, rfl⟩ = x () ⟨1, rfl⟩ then 1 else 0) else 0, fun x => ?_⟩
+  simp only [Fintype.sum_unique, Fintype.prod_unique]
+  rw [sum_eq_single (0 : Unit → BitString w)]
+  · simp [wireKernel]
+  · exact fun y _ hy => ite_eq_right fun h => hy (funext fun _ => h)
+  · simp
 
 end Cslib.PartyTensor
