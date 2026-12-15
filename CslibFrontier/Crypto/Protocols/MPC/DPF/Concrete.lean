@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.DPF
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -44,7 +45,7 @@ resource-indexed `Game.IndistinguishableWithin` bounds, constructed-reduction-fr
      `treeDPF_sampled_indistinguishableWithin`, `treeDPF_pir_indistinguishableWithin`, and
      `treeDPF_pir_queryPrivacy_indistinguishableWithin`: constructed-reduction-free concrete
      `WithinDistinguisherControl` bounds scaling by `dyadicSize (depth κ)` (or
-     `2 * dyadicSize (depth κ)` for two-target privacy), plus asymptotic recovery
+     two `dyadicSize (depth κ) * εPRG ...` terms for two-target privacy), plus asymptotic recovery
      (`*_of_controlWithin`).
 3. **Compression lower bound and degenerate-PRG separations (`constZeroGenerator`):**
    - `dpfKeyImageDist` (`advantage_treeDPFKeyWord_dpfKeyImageDist_ge`,
@@ -720,8 +721,9 @@ theorem advantage_treeDPFKeyWord_dpfKeyImageDist_ge
         (dpfKeyImageDist generator b depth α β κ)) := by
   have hreal : distinguishingGame (ProbComp.eval (treeDPFKeyWord generator b α β κ))
       (dpfKeyImageDist generator b depth α β κ) = PMF.pure true := by
-    rw [distinguishingGame_eq_bind, eval_treeDPFKeyWord generator hlen b α β κ (depth κ) hα hβ]
-    simp only [treeDPFKeyProg, treeDPF, ProbComp.eval_uniform, dpfKeyImageDist, pmf_norm]
+    rw [distinguishingGame_eq_bind, eval_treeDPFKeyWord generator hlen b α β κ (depth κ) hα hβ,
+      PMF.monad_bind_eq_bind, PMF.bind_map, eval_treeDPFKeyProg]
+    simp only [treeDPF, ProbComp.eval_uniform, dpfKeyImageDist, pmf_norm]
     refine (PMF.bind_congr_on_support _ _ _ fun s₀ _ =>
       (PMF.bind_congr_on_support _ _ _ fun s₁ _ => ?_).trans (PMF.bind_const _ _)).trans
       (PMF.bind_const _ _)
@@ -797,151 +799,71 @@ theorem isPPT_zeroPRGSeedCWZeroDist : IsPPT encBool zeroPRGSeedCWZeroDist := by
 theorem isPPT_zeroPRGCtrlBitDist : IsPPT encBool zeroPRGCtrlBitDist := by
   realize_ppt [zeroPRGCtrlBitDist]
 
-private theorem wordPRG_constZeroGenerator (κ : ℕ) (s : BitString κ) :
-    wordPRG constZeroGenerator κ s = ((0, false), (0, false)) := by
-  have hof_fun : BitString.ofList (2 * κ + 2) (constZeroGenerator (List.ofFn s)) =
-      fun _ => false := by
-    ext i
-    simp [BitString.ofList, constZeroGenerator, List.getD_eq_getElem?_getD, i.isLt]
-  have hprg_apply : wordPRG constZeroGenerator κ s =
-      (prgOutEquiv κ).toFun (fun _ => false) := by
-    change (prgOutEquiv κ).toFun (BitString.ofList (2 * κ + 2)
-      (constZeroGenerator (List.ofFn s))) = _
-    rw [hof_fun]
-  rw [hprg_apply]
-  dsimp only [prgOutEquiv]
-  rw [List.ofFn_const]
-  refine Prod.ext (Prod.ext ?_ ?_) (Prod.ext ?_ ?_)
-  · ext i
-    simp only [BitString.ofList, List.getD_eq_getElem?_getD, List.getElem?_take,
-      List.getElem?_replicate, i.isLt, show i.val < 2 * κ + 2 by omega, ↓reduceIte,
-      Option.getD_some]
-    rfl
-  · simp [List.getD_eq_getElem?_getD, show κ < 2 * κ + 2 by omega]
-  · ext i
-    simp [BitString.ofList, List.getD_eq_getElem?_getD,
-      show i.val < min κ (2 * κ + 1 - κ) by omega]
-    rfl
-  · simp [List.getD_eq_getElem?_getD, show 2 * κ + 1 < 2 * κ + 2 by omega]
-
-private theorem dpfGenCW_constZeroGenerator (κ : ℕ) (s₀ s₁ : BitString κ) (keep : Bool) :
-    dpfGenCW (wordPRG constZeroGenerator κ) s₀ s₁ keep =
-      { seedCW := 0, ctrlL := !keep, ctrlR := keep } := by
-  simp only [dpfGenCW, dpfCWFromOut, wordPRG_constZeroGenerator]
-  cases keep <;> simp
-
-private theorem dpfGenTail_cws_zero {κ d : ℕ} (hd : 1 ≤ d)
-    (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × BitString κ × Bool))
-    (conv : BitString κ → BitString κ) (s₀ s₁ : BitString κ) (b₀ b₁ : Bool)
-    (α : BitString d) (β : BitString κ) :
-    (dpfGenTail prg conv ⟨s₀, b₀⟩ ⟨s₁, b₁⟩ α β).1 ⟨0, hd⟩ =
-      dpfGenCW prg s₀ s₁ (α ⟨0, hd⟩) := by
-  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : d ≠ 0)
-  rfl
-
-private theorem flatten_ofFn_succ_eq {α : Type*} {d : ℕ} (hd : 1 ≤ d)
-    (f : Fin d → List α) :
-    (List.ofFn f).flatten =
-      f ⟨0, hd⟩ ++ (List.ofFn fun i : Fin (d - 1) => f ⟨i.val + 1, by omega⟩).flatten := by
-  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : d ≠ 0)
-  simp only [List.ofFn_succ, List.flatten_cons]
-  rfl
-
-private theorem constZeroGenerator_key_slices {b : Bool} {depth : ℕ → ℕ} {α β : ℕ → List Bool}
-    {κ : ℕ} (hd : 1 ≤ depth κ) (hα : (α κ).length = depth κ) (hβ : (β κ).length = κ)
-    {key : List Bool}
+private theorem constZeroGenerator_key_slices {b : Bool} {α β : ℕ → List Bool} {κ : ℕ}
+    (hα : 1 ≤ (α κ).length) {key : List Bool}
     (hmem : key ∈ (ProbComp.eval (treeDPFKeyWord constZeroGenerator b α β κ)).support) :
     2 * κ ≤ key.length ∧ (key.drop κ).take κ = List.replicate κ false ∧
       key.getD (2 * κ + 1) false = (α κ).getD 0 false := by
-  rw [eval_treeDPFKeyWord constZeroGenerator length_constZeroGenerator b α β κ (depth κ) hα hβ,
-    PMF.mem_support_map_iff] at hmem
-  obtain ⟨k, hk, rfl⟩ := hmem
-  dsimp only [treeDPFKeyProg, treeDPF] at hk
-  supp_cases hk with ⟨p, ⟨s₀, s₁, rfl⟩, hk_eq⟩
-  have hcw0 : k.cws ⟨0, hd⟩ =
-      { seedCW := 0, ctrlL := !((α κ).getD 0 false), ctrlR := (α κ).getD 0 false } := by
-    have hfst : k.cws = (dpfGenTail (wordPRG constZeroGenerator κ) id ⟨s₀, false⟩ ⟨s₁, true⟩
-        (BitString.ofList (depth κ) (α κ)) (BitString.ofList κ (β κ))).fst := by
-      cases b <;> simp [hk_eq, treeDPFGenOfSeeds]
-    have hα0 : BitString.ofList (depth κ) (α κ) ⟨0, hd⟩ = (α κ).getD 0 false := by
-      simp [BitString.ofList, List.getD_eq_getElem?_getD]
-    rw [hfst, dpfGenTail_cws_zero hd, hα0]
-    exact dpfGenCW_constZeroGenerator κ s₀ s₁ ((α κ).getD 0 false)
-  have hflat := flatten_ofFn_succ_eq hd (fun i : Fin (depth κ) => encodeDPFCW (k.cws i))
-  have hcw_enc : encodeDPFCW (k.cws ⟨0, hd⟩) =
-      List.replicate κ false ++ [!((α κ).getD 0 false), (α κ).getD 0 false] := by
-    rw [hcw0, encodeDPFCW]
-    have hzero : List.ofFn (0 : BitString κ) = List.replicate κ false := by
+  obtain ⟨sB, sO, rest, rfl⟩ := mem_support_treeDPFKeyWord_level0_prefix constZeroGenerator
+    length_constZeroGenerator b α β κ hα hmem
+  have hprg (s : BitString κ) : wordPRG constZeroGenerator κ s = ((0, false), (0, false)) := by
+    have h0 : BitString.ofList (2 * κ + 2) (constZeroGenerator (List.ofFn s)) =
+        (prgOutEquiv κ).symm ((0, false), (0, false)) := by
+      dsimp [prgOutEquiv, constZeroGenerator]
       rw [show (0 : BitString κ) = fun _ => false from rfl, List.ofFn_const]
-    rw [hzero]
-  have hlen : (encodeDPFTreeKey k).length = κ + depth κ * (κ + 2) + κ :=
-    length_encodeDPFTreeKey k
-  have h2k : 2 * κ ≤ (encodeDPFTreeKey k).length := by
-    rw [hlen]
-    have hle : κ ≤ depth κ * (κ + 2) :=
-      Nat.le_trans (Nat.le_add_right κ 2) (Nat.le_mul_of_pos_left (κ + 2) hd)
-    omega
-  refine ⟨h2k, ?_, ?_⟩
-  · rw [encodeDPFTreeKey, List.append_assoc, List.drop_left' (by simp), hflat, hcw_enc,
-      List.append_assoc, List.append_assoc, List.take_left' (by simp)]
-  · rw [encodeDPFTreeKey, List.append_assoc, List.getD_eq_getElem?_getD,
-      List.getElem?_append_right (by simp; omega), List.length_ofFn, hflat, hcw_enc,
-      List.append_assoc, List.append_assoc,
+      congr 1
+      rw [List.length_ofFn, show 2 * κ + 2 = κ + 1 + (κ + 1) by omega]
+      simp only [List.replicate_add, List.replicate_one, List.append_assoc, List.cons_append]
+    exact (congrArg (prgOutEquiv κ) h0).trans ((prgOutEquiv κ).apply_symm_apply _)
+  have hcw : dpfGenCW (wordPRG constZeroGenerator κ) sB sO ((α κ).getD 0 false) =
+      { seedCW := 0, ctrlL := !((α κ).getD 0 false), ctrlR := (α κ).getD 0 false } := by
+    simp only [dpfGenCW, dpfCWFromOut, hprg]
+    cases (α κ).getD 0 false <;> simp
+  have hcw_enc : encodeDPFCW (dpfGenCW (wordPRG constZeroGenerator κ) sB sO
+      ((α κ).getD 0 false)) =
+      List.replicate κ false ++ [!((α κ).getD 0 false), (α κ).getD 0 false] := by
+    rw [hcw, encodeDPFCW, show (0 : BitString κ) = fun _ => false from rfl, List.ofFn_const]
+  rw [hcw_enc]
+  refine ⟨by simp; omega, ?_, ?_⟩
+  · rw [List.append_assoc, List.drop_left' (by simp), List.append_assoc,
+      List.take_left' (by simp)]
+  · rw [List.append_assoc, List.getD_eq_getElem?_getD,
+      List.getElem?_append_right (by simp; omega), List.length_ofFn, List.append_assoc,
       List.getElem?_append_right (by simp [List.length_replicate]; omega)]
     simp [show 2 * κ + 1 - κ - κ = 1 by omega]
 
 private theorem eval_uniformList_zeroPRGSeedCWZeroDist {d κ : ℕ} (hd : 1 ≤ d) :
     Game.succProbability (distinguishingGame (BitString.uniformList (κ + d * (κ + 2) + κ))
         (zeroPRGSeedCWZeroDist κ)) = ((2 : ℝ≥0)⁻¹) ^ κ := by
-  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : d ≠ 0)
-  let rest := (m.succ - 1) * (κ + 2) + 2 + κ
-  have hsplit : κ + m.succ * (κ + 2) + κ = κ + (κ + rest) := by
-    dsimp only [rest]; simp [Nat.succ_mul]; omega
-  rw [hsplit, BitString.uniformList_add, BitString.uniformList_add, distinguishingGame_eq_bind]
-  simp only [zeroPRGSeedCWZeroDist, BitString.uniformList, pmf_norm]
-  have hlen_ok : ∀ s₁ s₂ : BitString κ, ∀ r : BitString rest,
-      2 * κ ≤ (List.ofFn s₁ ++ (List.ofFn s₂ ++ List.ofFn r)).length := fun s₁ s₂ r => by
-    simp; omega
-  have hslice : ∀ s₁ s₂ : BitString κ, ∀ r : BitString rest,
-      (((List.ofFn s₁ ++ (List.ofFn s₂ ++ List.ofFn r)).drop κ).take κ = List.replicate κ false) ↔
-        s₂ = 0 := by
-    intro s₁ s₂ r
-    rw [List.drop_left' (by simp), List.take_left' (by simp)]
-    refine ⟨fun h => ?_, fun h => ?_⟩
-    · ext i
-      change s₂ i = false
-      simpa [List.getD_eq_getElem?_getD, i.isLt] using
-        congrArg (fun l : List Bool => l.getD i.val false) h
-    · subst h
-      rw [show (0 : BitString κ) = fun _ => false from rfl, List.ofFn_const]
+  have hle : κ ≤ d * (κ + 2) + κ :=
+    le_trans (Nat.le_trans (Nat.le_add_right κ 2) (Nat.le_mul_of_pos_left (κ + 2) hd))
+      (Nat.le_add_right _ κ)
+  have hslice : (BitString.uniformList (κ + d * (κ + 2) + κ)).map
+      (fun w => (w.drop κ).take κ) = BitString.uniformList κ := by
+    rw [add_assoc, show (fun w : List Bool => (w.drop κ).take κ) =
+      List.take κ ∘ List.drop κ from rfl, ← PMF.map_comp, BitString.uniformList_drop,
+      BitString.uniformList_take hle]
+  have hdist : distinguishingGame (BitString.uniformList (κ + d * (κ + 2) + κ))
+      (zeroPRGSeedCWZeroDist κ) =
+      (BitString.uniformList κ).map (fun s => decide (s = List.replicate κ false)) := by
+    rw [distinguishingGame_eq_bind, ← hslice, PMF.map_comp, PMF.map, PMF.monad_bind_eq_bind]
+    refine PMF.bind_congr_on_support _ _ _ fun w hw => ?_
+    have hwlen := BitString.length_of_mem_support_uniformList hw
+    have h2k : 2 * κ ≤ w.length := by rw [hwlen]; omega
+    simp [zeroPRGSeedCWZeroDist, h2k]
   rw [Game.succProbability]
   apply ENNReal.coe_injective
-  rw [ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), PMF.bind_apply]
-  have hinner (s₁ : BitString κ) :
-      ((PMF.uniformOfFintype (BitString κ)).bind fun s₂ =>
-        (PMF.uniformOfFintype (BitString rest)).bind fun r =>
-          PMF.pure (decide (2 * κ ≤ (List.ofFn s₁ ++ (List.ofFn s₂ ++ List.ofFn r)).length) &&
-            decide (((List.ofFn s₁ ++ (List.ofFn s₂ ++ List.ofFn r)).drop κ).take κ =
-              List.replicate κ false))) true = ((2 : ℝ≥0∞) ^ κ)⁻¹ := by
-    have hconst : (fun s₂ : BitString κ => (PMF.uniformOfFintype (BitString rest)).bind fun r =>
-        PMF.pure (decide (2 * κ ≤ (List.ofFn s₁ ++ (List.ofFn s₂ ++ List.ofFn r)).length) &&
-          decide (((List.ofFn s₁ ++ (List.ofFn s₂ ++ List.ofFn r)).drop κ).take κ =
-            List.replicate κ false))) =
-        fun s₂ => PMF.pure (decide (s₂ = 0)) := by
-      funext s₂
-      refine (PMF.bind_congr_on_support _ _ _ fun r _ => ?_).trans (PMF.bind_const _ _)
-      simp only [decide_eq_true (hlen_ok s₁ s₂ r), hslice s₁ s₂ r]; rfl
-    rw [hconst, PMF.bind_apply]
-    simp [PMF.uniformOfFintype_apply]
-  simp_rw [hinner]
-  rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  simp [ENNReal.coe_pow, ENNReal.coe_inv]
+  rw [ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), hdist, PMF.map_apply,
+    tsum_eq_single (List.replicate κ false)]
+  · simp [BitString.uniformList_apply, ENNReal.coe_pow, ENNReal.coe_inv]
+  · intro s hs
+    simp [hs]
 
 /-- **Concrete degenerate-PRG advantage lower bound for `treeDPFKeyWord`**: under
 `constZeroGenerator`, the uniform strict-PPT distinguisher `zeroPRGSeedCWZeroDist` achieves
-advantage `1 - (2 : ℝ≥0)⁻¹ ^ κ` whenever `1 ≤ depth κ`. -/
+advantage `1 - (2 : ℝ≥0)⁻¹ ^ κ` whenever `1 ≤ depth κ` and `(α κ).length = depth κ`. -/
 theorem advantage_treeDPFKeyWord_zeroPRG_ge (b : Bool) {depth : ℕ → ℕ} {α β : ℕ → List Bool}
-    {κ : ℕ} (hd : 1 ≤ depth κ) (hα : (α κ).length = depth κ) (hβ : (β κ).length = κ) :
+    {κ : ℕ} (hd : 1 ≤ depth κ) (hα : (α κ).length = depth κ) :
     1 - ((2 : ℝ≥0)⁻¹) ^ κ ≤ Game.advantage
       (distinguishingGame (ProbComp.eval (treeDPFKeyWord constZeroGenerator b α β κ))
         (zeroPRGSeedCWZeroDist κ))
@@ -951,19 +873,19 @@ theorem advantage_treeDPFKeyWord_zeroPRG_ge (b : Bool) {depth : ℕ → ℕ} {α
       (zeroPRGSeedCWZeroDist κ) = PMF.pure true := by
     rw [distinguishingGame_eq_bind]
     refine (PMF.bind_congr_on_support _ _ _ fun key hmem => ?_).trans (PMF.bind_const _ _)
-    obtain ⟨hlen_k, hslice_k, _⟩ := constZeroGenerator_key_slices hd hα hβ hmem
+    obtain ⟨hlen_k, hslice_k, _⟩ := constZeroGenerator_key_slices (hα ▸ hd) hmem
     simp [zeroPRGSeedCWZeroDist, hlen_k, hslice_k]
   rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq,
     eval_uniformList_zeroPRGSeedCWZeroDist hd]
 
 /-- **Concrete degenerate-PRG refutation for `treeDPFKeyWord`**: no `Game.IndistinguishableWithin`
 bound `ε κ r < 1 - (2 : ℝ≥0)⁻¹ ^ κ` can hold against `Within` admitting `zeroPRGSeedCWZeroDist`
-when `1 ≤ depth κ`. -/
+when `1 ≤ depth κ` and `(α κ).length = depth κ`. -/
 theorem not_treeDPF_word_indistinguishableWithin_zeroPRG {Resource : Type*} (b : Bool)
     {depth : ℕ → ℕ} {α β : ℕ → List Bool}
     {Within : ℕ → Resource → Distinguisher → Prop} {ε : ℕ → Resource → ℝ≥0}
     (κ : ℕ) (r : Resource) (hd : 1 ≤ depth κ) (hα : (α κ).length = depth κ)
-    (hβ : (β κ).length = κ) (hadmit : Within κ r zeroPRGSeedCWZeroDist)
+    (hadmit : Within κ r zeroPRGSeedCWZeroDist)
     (hε : ε κ r < 1 - ((2 : ℝ≥0)⁻¹) ^ κ) :
     ¬ Game.IndistinguishableWithin
         (fun D m => distinguishingGame
@@ -971,14 +893,14 @@ theorem not_treeDPF_word_indistinguishableWithin_zeroPRG {Resource : Type*} (b :
         (fun D m => distinguishingGame (BitString.uniformList (m + depth m * (m + 2) + m)) (D m))
         Within ε :=
   Game.IndistinguishableWithin.not_of_lt κ r zeroPRGSeedCWZeroDist hadmit
-    (lt_of_lt_of_le hε (advantage_treeDPFKeyWord_zeroPRG_ge b hd hα hβ))
+    (lt_of_lt_of_le hε (advantage_treeDPFKeyWord_zeroPRG_ge b hd hα))
 
 /-- **Asymptotic degenerate-PRG refutation for `treeDPFKeyWord`**: `treeDPFKeyWord` instantiated
 with `constZeroGenerator` is not computationally indistinguishable from uniform whenever
-`∀ κ, 1 ≤ depth κ`. -/
+`∀ κ, 1 ≤ depth κ` and `∀ κ, (α κ).length = depth κ`. -/
 theorem not_computationallyIndistinguishable_treeDPF_zeroPRG (b : Bool)
     {depth : ℕ → ℕ} {α β : ℕ → List Bool} (hd : ∀ κ, 1 ≤ depth κ)
-    (hα : ∀ κ, (α κ).length = depth κ) (hβ : ∀ κ, (β κ).length = κ) :
+    (hα : ∀ κ, (α κ).length = depth κ) :
     ¬ ComputationallyIndistinguishable
         (fun κ => ProbComp.eval (treeDPFKeyWord constZeroGenerator b α β κ))
         (fun κ => BitString.uniformList (κ + depth κ * (κ + 2) + κ)) := by
@@ -988,22 +910,20 @@ theorem not_computationallyIndistinguishable_treeDPF_zeroPRG (b : Bool)
   have hhalf : (1 / 2 : ℝ≥0) = 1 - 1 / 2 := NNReal.coe_injective (by norm_num)
   negligible eventually
     Filter.eventually_atTop.mpr ⟨1, fun κ hκ => by
-      have hge := advantage_treeDPFKeyWord_zeroPRG_ge b (hd κ) (hα κ) (hβ κ)
+      have hge := advantage_treeDPFKeyWord_zeroPRG_ge b (β := β) (hd κ) (hα κ)
       have hpow : ((2 : ℝ≥0)⁻¹) ^ κ ≤ 1 / 2 := by
         simpa [one_div] using pow_le_pow_of_le_one (a := (2 : ℝ≥0)⁻¹) (by positivity)
           (by norm_num) hκ
       exact le_trans hhalf.le ((tsub_le_tsub_left hpow 1).trans hge)⟩
 
 /-- **Exact `1` target-leakage break on `treeDPFKeyWord` under `constZeroGenerator`**: whenever
-`1 ≤ depth κ`, `(α₀ κ).getD 0 false = false`, and `(α₁ κ).getD 0 false = true`, the uniform
-strict-PPT distinguisher `zeroPRGCtrlBitDist` separates `α₀` and `α₁` with advantage `1`, refuting
-concrete `Game.IndistinguishableWithin` below `1`. -/
+`1 ≤ (α₀ κ).length`, `(α₀ κ).getD 0 false = false`, and `(α₁ κ).getD 0 false = true`, the
+uniform strict-PPT distinguisher `zeroPRGCtrlBitDist` separates `α₀` and `α₁` with advantage `1`,
+refuting concrete `Game.IndistinguishableWithin` below `1`. -/
 theorem not_treeDPF_word_targetPrivacy_zeroPRG {Resource : Type*} (b : Bool)
-    {depth : ℕ → ℕ} {α₀ β₀ α₁ β₁ : ℕ → List Bool}
+    {α₀ β₀ α₁ β₁ : ℕ → List Bool}
     {Within : ℕ → Resource → Distinguisher → Prop} {ε : ℕ → Resource → ℝ≥0}
-    (κ : ℕ) (r : Resource) (hd : 1 ≤ depth κ)
-    (hα₀ : (α₀ κ).length = depth κ) (hβ₀ : (β₀ κ).length = κ)
-    (hα₁ : (α₁ κ).length = depth κ) (hβ₁ : (β₁ κ).length = κ)
+    (κ : ℕ) (r : Resource) (hα₀ : 1 ≤ (α₀ κ).length)
     (hbit₀ : (α₀ κ).getD 0 false = false) (hbit₁ : (α₁ κ).getD 0 false = true)
     (hadmit : Within κ r zeroPRGCtrlBitDist) (hε : ε κ r < 1) :
     ¬ Game.IndistinguishableWithin
@@ -1012,17 +932,21 @@ theorem not_treeDPF_word_targetPrivacy_zeroPRG {Resource : Type*} (b : Bool)
         (fun D m => distinguishingGame
           (ProbComp.eval (treeDPFKeyWord constZeroGenerator b α₁ β₁ m)) (D m))
         Within ε := by
+  have hα₁ : 1 ≤ (α₁ κ).length := by
+    by_contra hlt
+    have hnil : α₁ κ = [] := List.length_eq_zero_iff.mp (by omega)
+    simp [hnil] at hbit₁
   have hg₀ : distinguishingGame (ProbComp.eval (treeDPFKeyWord constZeroGenerator b α₀ β₀ κ))
       (zeroPRGCtrlBitDist κ) = PMF.pure false := by
     rw [distinguishingGame_eq_bind]
     refine (PMF.bind_congr_on_support _ _ _ fun key hmem => ?_).trans (PMF.bind_const _ _)
-    obtain ⟨_, _, hbit⟩ := constZeroGenerator_key_slices hd hα₀ hβ₀ hmem
+    obtain ⟨_, _, hbit⟩ := constZeroGenerator_key_slices hα₀ hmem
     rw [zeroPRGCtrlBitDist, ProbComp.eval_pure, hbit, hbit₀]
   have hg₁ : distinguishingGame (ProbComp.eval (treeDPFKeyWord constZeroGenerator b α₁ β₁ κ))
       (zeroPRGCtrlBitDist κ) = PMF.pure true := by
     rw [distinguishingGame_eq_bind]
     refine (PMF.bind_congr_on_support _ _ _ fun key hmem => ?_).trans (PMF.bind_const _ _)
-    obtain ⟨_, _, hbit⟩ := constZeroGenerator_key_slices hd hα₁ hβ₁ hmem
+    obtain ⟨_, _, hbit⟩ := constZeroGenerator_key_slices hα₁ hmem
     rw [zeroPRGCtrlBitDist, ProbComp.eval_pure, hbit, hbit₁]
   have hlt : ε κ r < Game.advantage (PMF.pure false) (PMF.pure true) := by
     simpa [Game.succProbability] using hε
@@ -1040,10 +964,8 @@ private theorem constZeroGenerator_pir_key_slices {b : Bool} {depth : ℕ → �
       List.replicate (κ + 1) false ∧
     (key.take (κ + 1 + depth κ * (κ + 3) + 1)).getD (2 * (κ + 1) + 1) false =
       (α κ).getD 0 false := by
-  obtain ⟨hlen_k, hslice_k, hbit_k⟩ := constZeroGenerator_key_slices (b := b)
-    (depth := fun j => depth (j - 1)) (α := fun j => α (j - 1))
-    (β := fun j => if j = 0 then [] else true :: List.replicate (j - 1) false) (κ := κ + 1)
-    (by simpa using hd) (by simp [hα]) (by simp) hmem
+  obtain ⟨hlen_k, hslice_k, hbit_k⟩ := constZeroGenerator_key_slices
+    (α := fun j => α (j - 1)) (κ := κ + 1) (by simpa [hα] using hd) hmem
   have hsum : κ + 1 + 2 = κ + 3 := by omega
   have hle_mul : κ + 1 ≤ depth κ * (κ + 3) :=
     Nat.le_trans (by omega) (Nat.le_mul_of_pos_left (κ + 3) hd)
