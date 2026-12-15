@@ -23,10 +23,11 @@ import Mathlib.Data.List.GetD
 Programming correctness of the construction of Figure 7 of Ghoshal, Zhou, Shi and Peng
 [GhoshalZhouShiPeng2025] (`Cslib.Crypto.ProgrammablePRF.parallel`): if the one-bit scheme is
 correct, so is the construction, for every polynomially bounded number of output bits. This is
-the correctness claim of Theorem 5.3, one component of the theorem and not the theorem itself.
-Privacy under the chosen-member random-to-random hypothesis, another step toward it, is in
-`CslibFrontier.Crypto.Computational.ProgrammablePRF.ParallelPrivacy`, whose module docstring says
-what stays open in #12289.
+the correctness claim of Theorem 5.3. Its privacy claim,
+`parallel_functionalProgPrivate_of_nonuniformRandomToRandom`, is in
+`CslibFrontier.Crypto.Computational.ProgrammablePRF.ParallelPrivacy`, whose module docstring lists
+the theorem's deviations. The results entry `parallel-pprf` registers the privacy claim and
+lists correctness among its corollaries.
 
 ## Main results
 
@@ -263,35 +264,24 @@ theorem eval_replicate_bind_zip_targets {α β γ : Type} (c : ProbComp α) (L :
   rw [zip_eq_map_zip_range keys (T keys) f (hTlen.trans hlen.symm) hTget, hlen, List.mapM_map]
   rfl
 
-/-- **Programming correctness of Figure 7**, the correctness claim of Theorem 5.3 of
-[GhoshalZhouShiPeng2025]. This is one component of Theorem 5.3, not the theorem, which stays open
-in #12289 (`parallel_generalFunctionalProgPrivate`). If the one-bit scheme `P` satisfies
-programming correctness, so does `parallel P outLen` for every polynomially bounded number of
-output bits.
-
-Lengths and error: the valid points are those of `P` and there are `outLen n` output bits,
-polynomially many by hypothesis. The construction fails at most with probability
-`outLen n · 2 ν n` for the correctness error `ν` of `P`, counting a copy's `⊥`; this is negligible,
-hence below one for all large `n`. -/
-theorem parallel_programmingCorrect (outLen : ℕ → ℕ) (hbit : ∀ n, P.outLen n = 1)
-    (hcorrect : P.ProgrammingCorrect) (houtLen : PolynomiallyBounded outLen) :
-    (P.parallel outLen).ProgrammingCorrect := by
+/-- **Pointwise concrete programming-correctness bound for `parallel P outLen`:** if both
+single-bit correctness games of `P` at `(n, x)` fail with probability at most `ν`, then
+`(P.parallel outLen).correctnessGame n x v` fails with probability at most `outLen n * (2 * ν)`. -/
+theorem failProbability_parallel_correctnessGame_le (outLen : ℕ → ℕ)
+    {n : ℕ} {x v : List Bool} (hv : v.length = outLen n) {ν : ℝ≥0}
+    (hcor : ∀ b : Bool, Game.failProbability (ProbComp.eval (P.correctnessGame n x [b])) ≤ ν) :
+    Game.failProbability (ProbComp.eval ((P.parallel outLen).correctnessGame n x v)) ≤
+      (outLen n : ℝ≥0) * (2 * ν) := by
   classical
-  obtain ⟨ν, hν, hbound⟩ := hcorrect
-  refine ⟨fun n => (outLen n : ℝ≥0) * (2 * ν n), by negligible, fun n x v hx hv => ?_⟩
-  have hv' : v.length = outLen n := hv
   rw [Game.failProbability_le_iff_apply_false_le]
   simp only [correctnessGame, parallel, pmf_norm]
   rw [PMF.bind_comm]
-  refine Probability.PMF.bind_apply_le_on_support _ fun pad hpad => ?_
-  have hpadlen : pad.length = outLen n :=
-    BitString.length_of_mem_support_uniformList (by simpa using hpad)
+  refine Probability.PMF.bind_apply_le_on_support _ fun pad _ => ?_
   set T := BitString.listXor (outLen n) [v, pad] with hT
   rw [eval_replicate_bind_zip_targets (P.gen n) (outLen n) (fun _ => T) (fun _ k => T.getD k false)
     (fun _ _ => ⟨by simp [T], fun _ _ => rfl⟩)]
   refine (Probability.PMF.map_apply_le_toOuterMeasure _ _ _ fun pairs hsupp hbad => ?_).trans
-    ((toOuterMeasure_mapM_progCopy_le P (fun b => hbound n x [b] hx (by simp [hbit]))
-      (outLen n) fun k _ => T.getD k false).trans
+    ((toOuterMeasure_mapM_progCopy_le P hcor (outLen n) fun k _ => T.getD k false).trans
       (by push_cast; exact le_rfl))
   rintro ⟨keys, hkeys, hpx, hpx'⟩
   have hlen : pairs.length = outLen n := by
@@ -303,10 +293,28 @@ theorem parallel_programmingCorrect (outLen : ℕ → ℕ) (hbit : ∀ n, P.outL
   refine of_decide_eq_false hbad ⟨?_, fun x' hx' hne => ?_⟩
   · change BitString.listXor (outLen n) [pevalBits P n x keys, pad] = v
     rw [hpx, hTk, hT, BitString.listXor_pair_comm, BitString.listXor_pair_comm _ v,
-      BitString.listXor_pair_self_left_of_length _ hv']
+      BitString.listXor_pair_self_left_of_length _ hv]
   · change BitString.listXor (outLen n) [pevalBits P n x' keys, pad] =
       BitString.listXor (outLen n) [evalBits P n x' (pairs.map Prod.fst), pad]
     rw [hpx' x' hx' hne]
+
+/-- **Programming correctness of Figure 7**, the correctness claim of Theorem 5.3 of
+[GhoshalZhouShiPeng2025]; its privacy claim is
+`parallel_functionalProgPrivate_of_nonuniformRandomToRandom`. If the one-bit scheme `P` satisfies
+programming correctness, so does `parallel P outLen` for every polynomially bounded number of
+output bits.
+
+Lengths and error: the valid points are those of `P` and there are `outLen n` output bits,
+polynomially many by hypothesis. The construction fails at most with probability
+`outLen n · 2 ν n` for the correctness error `ν` of `P`, counting a copy's `⊥`; this is negligible,
+hence below one for all large `n`. -/
+theorem parallel_programmingCorrect (outLen : ℕ → ℕ) (hbit : ∀ n, P.outLen n = 1)
+    (hcorrect : P.ProgrammingCorrect) (houtLen : PolynomiallyBounded outLen) :
+    (P.parallel outLen).ProgrammingCorrect := by
+  obtain ⟨ν, hν, hbound⟩ := hcorrect
+  exact ⟨fun n => (outLen n : ℝ≥0) * (2 * ν n), by negligible, fun n x v hx hv =>
+    failProbability_parallel_correctnessGame_le P outLen hv fun b =>
+      hbound n x [b] hx (by simp [hbit])⟩
 
 end ProgrammablePRF
 

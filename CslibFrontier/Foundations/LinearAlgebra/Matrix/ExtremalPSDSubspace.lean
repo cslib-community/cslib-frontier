@@ -8,21 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDefCalculus
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.InnerProductSpace.PiL2
 import Mathlib.Analysis.Matrix.Order
 import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.Analysis.Matrix.Spectrum
-import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Extremal Subspace Compression and Log-Determinant Minimization for Integer PSD Matrices
@@ -47,15 +43,15 @@ and develops the spectral/Abel-summation KKT machinery needed for `ExtremalPSDKk
   with minimal `d' = finrank ℝ W(S)` satisfying `SubspaceGap B S`.
 * `Cslib.Matrix.exists_orthonormal_compression`: constructs an orthonormal basis `Q` of `W(S)`
   and verifies `B'_e ⪰ 0`, `B'_e ≠ 0` (`e ∈ S`), and `∑_{e ∈ S} B'_e ≻ 0`.
-* `Cslib.Matrix.hasDerivAt_log_det_add_smul`, `Cslib.Matrix.abel_sum_identity`: log-determinant
-  derivative and Abel summation identity used in `ExtremalPSDKkt` and `ExtremalPSDBalance`.
+* `Cslib.Matrix.abel_sum_identity`: Abel summation identity used in `ExtremalPSDKkt` and
+  `ExtremalPSDBalance`.
 -/
 
 public section
 
 namespace Cslib.Matrix
 
-open _root_.Matrix Finset Filter Topology
+open _root_.Matrix Finset
 open scoped BigOperators Matrix RealInnerProductSpace
 
 section ExtremalSubspace
@@ -195,27 +191,7 @@ theorem abs_entry_le_trace_of_posSemidef {n : ℕ} {X : Matrix (Fin n) (Fin n) �
     (hX : X.PosSemidef) (i j : Fin n) :
     |X i j| ≤ X.trace := by
   have hd : ∀ k : Fin n, 0 ≤ X k k := fun k => by simpa using hX.diag_nonneg
-  have hsymm : X j i = X i j := by simpa using congrFun (congrFun hX.1.eq i) j
-  have hq (t : ℝ) : 0 ≤ X i i * t ^ 2 + 2 * X i j * t + X j j := by
-    have h0 := hX.dotProduct_mulVec_nonneg (t • Pi.single i 1 + Pi.single j 1)
-    have hp (a b : Fin n) : Pi.single a (1 : ℝ) ⬝ᵥ (X *ᵥ Pi.single b 1) = X a b := by
-      rw [Matrix.mulVec_single_one, single_dotProduct, one_mul, col_apply]
-    simp only [star_trivial, mulVec_add, mulVec_smul, dotProduct_add, add_dotProduct,
-      smul_dotProduct, dotProduct_smul, smul_eq_mul, hp, hsymm] at h0
-    linarith
-  have hsq : (X i j) ^ 2 ≤ X i i * X j j := by
-    by_cases hii : X i i = 0
-    · by_cases hij : X i j = 0
-      · simp [hii, hij]
-      · have h0 := hq (-(X j j + 1) / (2 * X i j))
-        rw [hii, zero_mul, zero_add] at h0
-        have h2 : 2 * X i j * (-(X j j + 1) / (2 * X i j)) = -(X j j + 1) := by field_simp [hij]
-        linarith
-    · have h0 := hq (-X i j / X i i)
-      have hpos : 0 < X i i := lt_of_le_of_ne (hd i) (Ne.symm hii)
-      have := mul_le_mul_of_nonneg_left h0 hpos.le
-      field_simp [hii] at this
-      linarith
+  have hsq : (X i j) ^ 2 ≤ X i i * X j j := hX.sq_le_diag_mul_diag i j
   have hij_le : |X i j| ≤ (X i i + X j j) / 2 := by
     rw [abs_le]
     have h1 : (X i i + X j j) ^ 2 - 4 * (X i j) ^ 2 ≥ 0 := by nlinarith [sq_nonneg (X i i - X j j)]
@@ -231,75 +207,6 @@ theorem abs_entry_le_trace_of_posSemidef {n : ℕ} {X : Matrix (Fin n) (Fin n) �
       have htr0 : 0 ≤ X.trace := Finset.sum_nonneg fun k _ => hd k
       linarith
   linarith
-
-private theorem hasDerivAt_det_one_add_smul {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
-    HasDerivAt (fun t : ℝ => (1 + t • A).det) A.trace 0 := by
-  let term : Equiv.Perm (Fin n) → ℝ → ℝ := fun σ t =>
-    ((Equiv.Perm.sign σ : ℤ) : ℝ) *
-      ∏ i : Fin n, ((1 : Matrix (Fin n) (Fin n) ℝ) (σ i) i + t * A (σ i) i)
-  have hdet (t : ℝ) : (1 + t • A).det = ∑ σ : Equiv.Perm (Fin n), term σ t := by
-    rw [Matrix.det_apply]
-    refine Finset.sum_congr rfl fun σ _ => ?_
-    simp [term, Units.smul_def, Matrix.add_apply, Matrix.smul_apply, smul_eq_mul]
-  have hderiv_id : HasDerivAt (term 1) A.trace 0 := by
-    have hprod : term 1 = fun t => ∏ i : Fin n, (1 + t * A i i) := by
-      funext t; simp [term, Equiv.Perm.sign_one, Matrix.one_apply]
-    rw [hprod]
-    have h := HasDerivAt.fun_finsetProd (u := Finset.univ) (f := fun i t => 1 + t * A i i)
-      (f' := fun i => A i i) (x := (0 : ℝ)) fun i _ =>
-      ((hasDerivAt_const (0 : ℝ) (1 : ℝ)).fun_add
-        ((hasDerivAt_id (0 : ℝ)).mul_const (A i i))).congr_deriv (by ring)
-    simpa [Matrix.trace] using h
-  have hderiv_ne (σ : Equiv.Perm (Fin n)) (hσ : σ ≠ 1) : HasDerivAt (term σ) 0 0 := by
-    obtain ⟨i₁, hi₁⟩ : ∃ i₁ : Fin n, σ i₁ ≠ i₁ := by
-      by_contra hall; push Not at hall; exact hσ (Equiv.Perm.ext hall)
-    let p : Fin n → ℝ → ℝ := fun i t => (1 : Matrix (Fin n) (Fin n) ℝ) (σ i) i + t * A (σ i) i
-    have hprod := HasDerivAt.fun_finsetProd (u := Finset.univ) (f := p)
-      (f' := fun i => A (σ i) i) (x := (0 : ℝ)) fun i _ =>
-      ((hasDerivAt_const (0 : ℝ) _).fun_add ((hasDerivAt_id (0 : ℝ)).mul_const _)).congr_deriv
-        (by ring)
-    have hp1 : p i₁ 0 = 0 := by simp [p, Matrix.one_apply, hi₁]
-    have hp2 : p (σ i₁) 0 = 0 := by
-      simp [p, Matrix.one_apply, show σ (σ i₁) ≠ σ i₁ from fun h => hi₁ (σ.injective h)]
-    have hzero : ∑ i : Fin n, (∏ j ∈ Finset.univ.erase i, p j 0) * A (σ i) i = 0 := by
-      refine Finset.sum_eq_zero fun i _ => ?_
-      rw [mul_eq_zero]; left
-      by_cases hi : i = i₁
-      · exact Finset.prod_eq_zero (mem_erase.mpr ⟨hi ▸ hi₁, mem_univ _⟩) hp2
-      · exact Finset.prod_eq_zero (mem_erase.mpr ⟨Ne.symm hi, mem_univ _⟩) hp1
-    exact (hprod.const_mul ((Equiv.Perm.sign σ : ℤ) : ℝ)).congr_deriv
-      (by simp only [smul_eq_mul, hzero, mul_zero])
-  have hrest : HasDerivAt (fun t => ∑ σ ∈ Finset.univ.erase (1 : Equiv.Perm (Fin n)), term σ t)
-      0 0 := by
-    have h := HasDerivAt.sum (u := Finset.univ.erase (1 : Equiv.Perm (Fin n)))
-      (fun σ hσ => hderiv_ne σ (Finset.mem_erase.mp hσ).1)
-    have h1 : HasDerivAt (∑ σ ∈ Finset.univ.erase (1 : Equiv.Perm (Fin n)), term σ) 0 0 := by
-      simpa only [Finset.sum_const_zero] using h
-    exact h1.congr_of_eventuallyEq (Eventually.of_forall fun t => (Finset.sum_apply t _ term).symm)
-  have hsum := hderiv_id.fun_add hrest
-  rw [add_zero] at hsum
-  refine hsum.congr_of_eventuallyEq (Eventually.of_forall fun t => ?_)
-  dsimp only
-  rw [hdet t, ← Finset.add_sum_erase Finset.univ (fun σ => term σ t) (Finset.mem_univ 1)]
-
-theorem hasDerivAt_log_det_add_smul {n : ℕ} {X H : Matrix (Fin n) (Fin n) ℝ}
-    (hX : X.PosDef) :
-    HasDerivAt (fun t : ℝ => Real.log (X + t • H).det) (X⁻¹ * H).trace 0 := by
-  let A : Matrix (Fin n) (Fin n) ℝ := X⁻¹ * H
-  have hdet_mul (t : ℝ) : (X + t • H).det = X.det * (1 + t • A).det := by
-    have heq : X + t • H = X * (1 + t • A) := by
-      rw [mul_add, mul_one, Matrix.mul_smul, ← Matrix.mul_assoc,
-        Matrix.mul_nonsing_inv X (isUnit_iff_ne_zero.mpr hX.det_pos.ne'), one_mul]
-    rw [heq, Matrix.det_mul]
-  have hlog1 : HasDerivAt (fun t : ℝ => Real.log (1 + t • A).det) A.trace 0 := by
-    simpa [div_one] using (hasDerivAt_det_one_add_smul A).log (by simp)
-  have hlogX := (hasDerivAt_const 0 (Real.log X.det)).fun_add hlog1
-  rw [zero_add] at hlogX
-  refine hlogX.congr_of_eventuallyEq ?_
-  have hcont : Continuous fun t : ℝ => (1 + t • A).det := by fun_prop
-  filter_upwards [hcont.continuousAt.eventually
-    (lt_mem_nhds (by simp : (0 : ℝ) < (1 + (0 : ℝ) • A).det))] with t ht
-  rw [hdet_mul t, Real.log_mul hX.det_pos.ne' ht.ne']
 
 theorem sum_range_sub_fin {d' : ℕ} (b : Fin d' → ℝ) (k : Fin d') :
     b k - b ⟨0, Nat.pos_of_ne_zero (Fin.pos k).ne'⟩ =

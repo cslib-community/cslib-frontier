@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 public import CslibFrontier.Foundations.Data.BitString.Sign
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GramLeverage
 public import Mathlib.Analysis.Matrix.Order
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
@@ -20,7 +21,6 @@ import Mathlib.Topology.Algebra.Monoid
 import Mathlib.Topology.Semicontinuity.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -40,9 +40,8 @@ Dually, for each distribution `μ ∈ StdSimplex ℝ X`, `quadSpecCorr Φ f μ` 
 
 ## Main definitions
 
-* `Cslib.QuadPTF.gramMatrix`: feature Gram matrix `G_μ = ∑ x, μ(x) Φ(x) Φ(x)ᵀ`.
 * `Cslib.QuadPTF.signedCorrMatrix`: signed correlation matrix
-  `M_{f,μ} = ∑ x, μ(x) signVal (f x) Φ(x) Φ(x)ᵀ`.
+  `M_{f,μ} = Matrix.gramMatrix Φ (fun x => μ.weights x * signVal (f x))`.
 * `Cslib.QuadPTF.QuadPTFCert`: explicit PSD certificate `(P, Q)` achieving margin positivity and
   energy-to-margin ratio at most `ρ`.
 * `Cslib.QuadPTF.HasQuadPTF`: existence of a quadratic PTF certificate for `f` over `Φ`.
@@ -76,15 +75,10 @@ section Definitions
 
 variable {X : Type*} {d : ℕ}
 
-/-- Feature Gram matrix `G_μ = ∑ x, μ(x) Φ(x) Φ(x)ᵀ`. -/
-@[expose] noncomputable def gramMatrix [Fintype X] (Φ : X → (Fin d → ℝ)) (μ : StdSimplex ℝ X) :
-    Matrix (Fin d) (Fin d) ℝ :=
-  ∑ x : X, μ.weights x • vecMulVec (Φ x) (Φ x)
-
 /-- Signed correlation matrix `M_{f,μ} = ∑ x, μ(x) signVal (f x) Φ(x) Φ(x)ᵀ`. -/
 @[expose] noncomputable def signedCorrMatrix [Fintype X] (Φ : X → (Fin d → ℝ)) (f : X → Bool)
     (μ : StdSimplex ℝ X) : Matrix (Fin d) (Fin d) ℝ :=
-  ∑ x : X, (μ.weights x * signVal (f x)) • vecMulVec (Φ x) (Φ x)
+  Matrix.gramMatrix Φ (fun x => μ.weights x * signVal (f x))
 
 /-- An arbitrary-rank quadratic PTF certificate `(P, Q)` (`B = P + Q`, `M = P - Q`) achieving
 energy-to-margin ratio at most `ρ` for `f` over feature map `Φ`. -/
@@ -111,8 +105,8 @@ structure QuadPTFCert (Φ : X → (Fin d → ℝ)) (f : X → Bool) (ρ : ℝ) w
 @[expose] noncomputable def quadSpecCorr [Fintype X] (Φ : X → (Fin d → ℝ)) (f : X → Bool)
     (μ : StdSimplex ℝ X) : ℝ :=
   sInf {γ : ℝ | 0 ≤ γ ∧
-    -(γ • gramMatrix Φ μ) ≤ signedCorrMatrix Φ f μ ∧
-    signedCorrMatrix Φ f μ ≤ γ • gramMatrix Φ μ}
+    -(γ • Matrix.gramMatrix Φ μ.weights) ≤ signedCorrMatrix Φ f μ ∧
+    signedCorrMatrix Φ f μ ≤ γ • Matrix.gramMatrix Φ μ.weights}
 
 /-- Minimax generalized spectral correlation `λ*_Φ(f) = inf_{μ ∈ Δ(X)} λ_Φ(f, μ)`. -/
 @[expose] noncomputable def minQuadSpecCorr [Fintype X] (Φ : X → (Fin d → ℝ)) (f : X → Bool) :
@@ -137,43 +131,23 @@ private theorem posSemidef_vecMulVec_self {d : ℕ} (v : Fin d → ℝ) :
     (vecMulVec v v).PosSemidef := by
   simpa using Matrix.posSemidef_vecMulVec_self_star v
 
-private theorem gramMatrix_posSemidef (Φ : X → (Fin d → ℝ)) (μ : StdSimplex ℝ X) :
-    (gramMatrix Φ μ).PosSemidef :=
-  Matrix.posSemidef_sum univ fun x _ => (posSemidef_vecMulVec_self (Φ x)).smul (μ.nonneg x)
-
 private theorem gramMatrix_add_sub_signedCorr_posSemidef (Φ : X → (Fin d → ℝ)) (f : X → Bool)
     (μ : StdSimplex ℝ X) :
-    (gramMatrix Φ μ + signedCorrMatrix Φ f μ).PosSemidef ∧
-      (gramMatrix Φ μ - signedCorrMatrix Φ f μ).PosSemidef := by
-  have h1 : gramMatrix Φ μ + signedCorrMatrix Φ f μ =
-      ∑ x : X, (μ.weights x * (1 + signVal (f x))) • vecMulVec (Φ x) (Φ x) := by
-    simp only [gramMatrix, signedCorrMatrix, ← sum_add_distrib, ← add_smul]
-    exact sum_congr rfl fun x _ => by congr 1; ring
-  have h2 : gramMatrix Φ μ - signedCorrMatrix Φ f μ =
-      ∑ x : X, (μ.weights x * (1 - signVal (f x))) • vecMulVec (Φ x) (Φ x) := by
-    simp only [gramMatrix, signedCorrMatrix, ← sum_sub_distrib, ← sub_smul]
-    exact sum_congr rfl fun x _ => by congr 1; ring
-  refine ⟨h1 ▸ Matrix.posSemidef_sum univ fun x _ => ?_,
-      h2 ▸ Matrix.posSemidef_sum univ fun x _ => ?_⟩
-  · have hnn : 0 ≤ μ.weights x * (1 + signVal (f x)) :=
-      mul_nonneg (μ.nonneg x) (by cases f x <;> norm_num)
-    exact (posSemidef_vecMulVec_self (Φ x)).smul hnn
-  · have hnn : 0 ≤ μ.weights x * (1 - signVal (f x)) :=
-      mul_nonneg (μ.nonneg x) (by cases f x <;> norm_num)
-    exact (posSemidef_vecMulVec_self (Φ x)).smul hnn
-
-private theorem trace_mul_gramMatrix {Φ : X → (Fin d → ℝ)} {μ : StdSimplex ℝ X}
-    (A : Matrix (Fin d) (Fin d) ℝ) :
-    (A * gramMatrix Φ μ).trace = ∑ x : X, μ.weights x * (Φ x ⬝ᵥ (A *ᵥ Φ x)) := by
-  simp only [gramMatrix, Matrix.mul_sum, Matrix.trace_sum, Matrix.mul_smul, Matrix.trace_smul,
-    smul_eq_mul, Matrix.mul_vecMulVec, Matrix.trace_vecMulVec, dotProduct_comm (Φ _)]
-
-private theorem trace_mul_signedCorrMatrix {Φ : X → (Fin d → ℝ)} {f : X → Bool}
-    {μ : StdSimplex ℝ X} (A : Matrix (Fin d) (Fin d) ℝ) :
-    (A * signedCorrMatrix Φ f μ).trace =
-      ∑ x : X, μ.weights x * signVal (f x) * (Φ x ⬝ᵥ (A *ᵥ Φ x)) := by
-  simp only [signedCorrMatrix, Matrix.mul_sum, Matrix.trace_sum, Matrix.mul_smul, Matrix.trace_smul,
-    smul_eq_mul, Matrix.mul_vecMulVec, Matrix.trace_vecMulVec, dotProduct_comm (Φ _), mul_assoc]
+    (Matrix.gramMatrix Φ μ.weights + signedCorrMatrix Φ f μ).PosSemidef ∧
+      (Matrix.gramMatrix Φ μ.weights - signedCorrMatrix Φ f μ).PosSemidef := by
+  have h1 : Matrix.gramMatrix Φ μ.weights + signedCorrMatrix Φ f μ =
+      Matrix.gramMatrix Φ (fun x => μ.weights x * (1 + signVal (f x))) := by
+    rw [signedCorrMatrix, ← Matrix.gramMatrix_add]
+    congr 1; funext x; simp only [Pi.add_apply]; ring
+  have h2 : Matrix.gramMatrix Φ μ.weights - signedCorrMatrix Φ f μ =
+      Matrix.gramMatrix Φ (fun x => μ.weights x * (1 - signVal (f x))) := by
+    rw [signedCorrMatrix, sub_eq_add_neg, ← neg_one_smul ℝ, ← Matrix.gramMatrix_smul,
+      ← Matrix.gramMatrix_add]
+    congr 1; funext x; simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]; ring
+  refine ⟨h1 ▸ Matrix.gramMatrix_posSemidef Φ fun x =>
+      mul_nonneg (μ.nonneg x) (by cases f x <;> norm_num),
+    h2 ▸ Matrix.gramMatrix_posSemidef Φ fun x =>
+      mul_nonneg (μ.nonneg x) (by cases f x <;> norm_num)⟩
 
 private theorem isClosed_posSemidef_pair (d : ℕ) :
     IsClosed {p : Matrix (Fin d) (Fin d) ℝ × Matrix (Fin d) (Fin d) ℝ |
@@ -181,15 +155,16 @@ private theorem isClosed_posSemidef_pair (d : ℕ) :
   (isClosed_setOfPred_posSemidef.preimage continuous_fst).inter
     (isClosed_setOfPred_posSemidef.preimage continuous_snd)
 
-private theorem continuous_gramMatrix (Φ : X → (Fin d → ℝ)) : Continuous (gramMatrix Φ) :=
-  continuous_finsetSum univ fun x _ => ((continuous_apply x).comp
-    (StdSimplex.isEmbedding_toFun_comp_weights ℝ X).continuous).smul continuous_const
+private theorem continuous_gramMatrix_simplex (Φ : X → (Fin d → ℝ)) :
+    Continuous (fun μ : StdSimplex ℝ X => Matrix.gramMatrix Φ μ.weights) :=
+  (Matrix.continuous_gramMatrix Φ).comp
+    (StdSimplex.isEmbedding_toFun_comp_weights ℝ X).continuous
 
 private theorem continuous_signedCorrMatrix (Φ : X → (Fin d → ℝ)) (f : X → Bool) :
     Continuous (signedCorrMatrix Φ f) :=
-  continuous_finsetSum univ fun x _ => (((continuous_apply x).comp
-    (StdSimplex.isEmbedding_toFun_comp_weights ℝ X).continuous).mul continuous_const).smul
-    continuous_const
+  (Matrix.continuous_gramMatrix Φ).comp
+    (continuous_pi fun x => ((continuous_apply x).comp
+      (StdSimplex.isEmbedding_toFun_comp_weights ℝ X).continuous).mul continuous_const)
 
 end Helpers
 
@@ -256,14 +231,14 @@ variable {X : Type*} [Fintype X] {d : ℕ}
 private theorem loewner_bound_set_closed (Φ : X → (Fin d → ℝ)) (f : X → Bool)
     (μ : StdSimplex ℝ X) :
     IsClosed {γ : ℝ | 0 ≤ γ ∧
-      -(γ • gramMatrix Φ μ) ≤ signedCorrMatrix Φ f μ ∧
-      signedCorrMatrix Φ f μ ≤ γ • gramMatrix Φ μ} := by
+      -(γ • Matrix.gramMatrix Φ μ.weights) ≤ signedCorrMatrix Φ f μ ∧
+      signedCorrMatrix Φ f μ ≤ γ • Matrix.gramMatrix Φ μ.weights} := by
   have heq : {γ : ℝ | 0 ≤ γ ∧
-      -(γ • gramMatrix Φ μ) ≤ signedCorrMatrix Φ f μ ∧
-      signedCorrMatrix Φ f μ ≤ γ • gramMatrix Φ μ} =
+      -(γ • Matrix.gramMatrix Φ μ.weights) ≤ signedCorrMatrix Φ f μ ∧
+      signedCorrMatrix Φ f μ ≤ γ • Matrix.gramMatrix Φ μ.weights} =
       Set.Ici 0 ∩
-        ((fun γ : ℝ => (γ • gramMatrix Φ μ + signedCorrMatrix Φ f μ,
-          γ • gramMatrix Φ μ - signedCorrMatrix Φ f μ)) ⁻¹'
+        ((fun γ : ℝ => (γ • Matrix.gramMatrix Φ μ.weights + signedCorrMatrix Φ f μ,
+          γ • Matrix.gramMatrix Φ μ.weights - signedCorrMatrix Φ f μ)) ⁻¹'
           {p | p.1.PosSemidef ∧ p.2.PosSemidef}) := by
     ext γ
     simp only [Set.mem_ofPred_eq, Set.mem_inter_iff, Set.mem_Ici, Set.mem_preimage, Matrix.le_iff,
@@ -275,8 +250,8 @@ private theorem loewner_bound_set_closed (Φ : X → (Fin d → ℝ)) (f : X →
 
 private theorem one_mem_loewner_set (Φ : X → (Fin d → ℝ)) (f : X → Bool) (μ : StdSimplex ℝ X) :
     (1 : ℝ) ∈ {γ : ℝ | 0 ≤ γ ∧
-      -(γ • gramMatrix Φ μ) ≤ signedCorrMatrix Φ f μ ∧
-      signedCorrMatrix Φ f μ ≤ γ • gramMatrix Φ μ} := by
+      -(γ • Matrix.gramMatrix Φ μ.weights) ≤ signedCorrMatrix Φ f μ ∧
+      signedCorrMatrix Φ f μ ≤ γ • Matrix.gramMatrix Φ μ.weights} := by
   obtain ⟨hp, hm⟩ := gramMatrix_add_sub_signedCorr_posSemidef Φ f μ
   exact ⟨zero_le_one, by rw [Matrix.le_iff, one_smul, sub_neg_eq_add, add_comm]; exact hp,
     by rw [Matrix.le_iff, one_smul]; exact hm⟩
@@ -290,14 +265,14 @@ theorem quadSpecCorr_mem_Icc (Φ : X → (Fin d → ℝ)) (f : X → Bool) (μ :
 /-- The infimum defining `quadSpecCorr Φ f μ` is attained at `γ = quadSpecCorr Φ f μ`. -/
 theorem quadSpecCorr_attained (Φ : X → (Fin d → ℝ)) (f : X → Bool) (μ : StdSimplex ℝ X) :
     0 ≤ quadSpecCorr Φ f μ ∧
-      -(quadSpecCorr Φ f μ • gramMatrix Φ μ) ≤ signedCorrMatrix Φ f μ ∧
-      signedCorrMatrix Φ f μ ≤ quadSpecCorr Φ f μ • gramMatrix Φ μ :=
+      -(quadSpecCorr Φ f μ • Matrix.gramMatrix Φ μ.weights) ≤ signedCorrMatrix Φ f μ ∧
+      signedCorrMatrix Φ f μ ≤ quadSpecCorr Φ f μ • Matrix.gramMatrix Φ μ.weights :=
   (loewner_bound_set_closed Φ f μ).csInf_mem ⟨1, one_mem_loewner_set Φ f μ⟩ ⟨0, fun _ h => h.1⟩
 
 /-- Upper bound criterion for `quadSpecCorr Φ f μ`. -/
 theorem quadSpecCorr_le_of_loewner {Φ : X → (Fin d → ℝ)} {f : X → Bool} {μ : StdSimplex ℝ X}
-    {γ : ℝ} (hγ : 0 ≤ γ) (hlo : -(γ • gramMatrix Φ μ) ≤ signedCorrMatrix Φ f μ)
-    (hhi : signedCorrMatrix Φ f μ ≤ γ • gramMatrix Φ μ) :
+    {γ : ℝ} (hγ : 0 ≤ γ) (hlo : -(γ • Matrix.gramMatrix Φ μ.weights) ≤ signedCorrMatrix Φ f μ)
+    (hhi : signedCorrMatrix Φ f μ ≤ γ • Matrix.gramMatrix Φ μ.weights) :
     quadSpecCorr Φ f μ ≤ γ :=
   csInf_le ⟨0, fun _ h => h.1⟩ ⟨hγ, hlo, hhi⟩
 
@@ -305,29 +280,33 @@ private theorem isClosed_quadSpecCorr_sublevel (Φ : X → (Fin d → ℝ)) (f :
     IsClosed {ν : StdSimplex ℝ X | quadSpecCorr Φ f ν ≤ γ} := by
   by_cases hγ0 : 0 ≤ γ
   · have heq : {ν : StdSimplex ℝ X | quadSpecCorr Φ f ν ≤ γ} =
-        (fun ν : StdSimplex ℝ X => (γ • gramMatrix Φ ν + signedCorrMatrix Φ f ν,
-          γ • gramMatrix Φ ν - signedCorrMatrix Φ f ν)) ⁻¹'
+        (fun ν : StdSimplex ℝ X => (γ • Matrix.gramMatrix Φ ν.weights + signedCorrMatrix Φ f ν,
+          γ • Matrix.gramMatrix Φ ν.weights - signedCorrMatrix Φ f ν)) ⁻¹'
           {p | p.1.PosSemidef ∧ p.2.PosSemidef} := by
       ext ν
       simp only [Set.mem_ofPred_eq, Set.mem_preimage]
       constructor
       · intro hle
         have ⟨_, hlo, hhi⟩ := quadSpecCorr_attained Φ f ν
-        have hsub : ((γ - quadSpecCorr Φ f ν) • gramMatrix Φ ν).PosSemidef :=
-          (gramMatrix_posSemidef Φ ν).smul (sub_nonneg.mpr hle)
-        have hdiff : (γ - quadSpecCorr Φ f ν) • gramMatrix Φ ν =
-            γ • gramMatrix Φ ν - quadSpecCorr Φ f ν • gramMatrix Φ ν := sub_smul _ _ _
-        have h1 : (quadSpecCorr Φ f ν • gramMatrix Φ ν + signedCorrMatrix Φ f ν).PosSemidef := by
+        have hsub : ((γ - quadSpecCorr Φ f ν) • Matrix.gramMatrix Φ ν.weights).PosSemidef :=
+          (Matrix.gramMatrix_posSemidef Φ ν.nonneg).smul (sub_nonneg.mpr hle)
+        have hdiff : (γ - quadSpecCorr Φ f ν) • Matrix.gramMatrix Φ ν.weights =
+            γ • Matrix.gramMatrix Φ ν.weights -
+              quadSpecCorr Φ f ν • Matrix.gramMatrix Φ ν.weights := sub_smul _ _ _
+        have h1 : (quadSpecCorr Φ f ν • Matrix.gramMatrix Φ ν.weights +
+            signedCorrMatrix Φ f ν).PosSemidef := by
           rw [add_comm, ← sub_neg_eq_add]
           exact Matrix.le_iff.mp hlo
         have hlo' := h1.add (hdiff ▸ hsub)
-        rw [show quadSpecCorr Φ f ν • gramMatrix Φ ν + signedCorrMatrix Φ f ν +
-          (γ • gramMatrix Φ ν - quadSpecCorr Φ f ν • gramMatrix Φ ν) =
-          γ • gramMatrix Φ ν + signedCorrMatrix Φ f ν by abel] at hlo'
+        rw [show quadSpecCorr Φ f ν • Matrix.gramMatrix Φ ν.weights + signedCorrMatrix Φ f ν +
+          (γ • Matrix.gramMatrix Φ ν.weights -
+            quadSpecCorr Φ f ν • Matrix.gramMatrix Φ ν.weights) =
+          γ • Matrix.gramMatrix Φ ν.weights + signedCorrMatrix Φ f ν by abel] at hlo'
         have hhi' := (Matrix.le_iff.mp hhi).add (hdiff ▸ hsub)
-        rw [show quadSpecCorr Φ f ν • gramMatrix Φ ν - signedCorrMatrix Φ f ν +
-          (γ • gramMatrix Φ ν - quadSpecCorr Φ f ν • gramMatrix Φ ν) =
-          γ • gramMatrix Φ ν - signedCorrMatrix Φ f ν by abel] at hhi'
+        rw [show quadSpecCorr Φ f ν • Matrix.gramMatrix Φ ν.weights - signedCorrMatrix Φ f ν +
+          (γ • Matrix.gramMatrix Φ ν.weights -
+            quadSpecCorr Φ f ν • Matrix.gramMatrix Φ ν.weights) =
+          γ • Matrix.gramMatrix Φ ν.weights - signedCorrMatrix Φ f ν by abel] at hhi'
         exact ⟨hlo', hhi'⟩
       · intro ⟨hp, hm⟩
         refine quadSpecCorr_le_of_loewner hγ0 ?_ ?_
@@ -335,9 +314,9 @@ private theorem isClosed_quadSpecCorr_sublevel (Φ : X → (Fin d → ℝ)) (f :
         · rw [Matrix.le_iff]; exact hm
     rw [heq]
     exact (isClosed_posSemidef_pair d).preimage
-      (Continuous.prodMk (((continuous_gramMatrix Φ).const_smul γ).add
+      (Continuous.prodMk (((continuous_gramMatrix_simplex Φ).const_smul γ).add
         (continuous_signedCorrMatrix Φ f))
-        (((continuous_gramMatrix Φ).const_smul γ).sub (continuous_signedCorrMatrix Φ f)))
+        (((continuous_gramMatrix_simplex Φ).const_smul γ).sub (continuous_signedCorrMatrix Φ f)))
   · have hemt : {ν : StdSimplex ℝ X | quadSpecCorr Φ f ν ≤ γ} = ∅ := by
       ext ν
       simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_le]
@@ -378,8 +357,8 @@ private theorem stdSimplex_exists_pos (μ : StdSimplex ℝ X) : ∃ x : X, 0 < �
 
 private theorem trace_energy_pos_of_cert {Φ : X → (Fin d → ℝ)} {f : X → Bool}
     {ρ : ℝ} (cert : QuadPTFCert Φ f ρ) (μ : StdSimplex ℝ X) :
-    0 < ((cert.P + cert.Q) * gramMatrix Φ μ).trace := by
-  rw [trace_mul_gramMatrix]
+    0 < ((cert.P + cert.Q) * Matrix.gramMatrix Φ μ.weights).trace := by
+  rw [Matrix.trace_mul_gramMatrix]
   obtain ⟨x₀, hx₀⟩ := stdSimplex_exists_pos μ
   refine sum_pos' (fun x _ => mul_nonneg (μ.nonneg x) (by
       simpa using (cert.posSemidef_P.add cert.posSemidef_Q).dotProduct_mulVec_nonneg (Φ x)))
@@ -394,20 +373,20 @@ theorem weak_duality_quadPTF {Φ : X → (Fin d → ℝ)} {f : X → Bool} {ρ :
   have : Nonempty X := ⟨(stdSimplex_exists_pos μ).choose⟩
   set γ := quadSpecCorr Φ f μ
   obtain ⟨_, hlo, hhi⟩ := quadSpecCorr_attained Φ f μ
-  have htrP : 0 ≤ (cert.P * (γ • gramMatrix Φ μ - signedCorrMatrix Φ f μ)).trace :=
+  have htrP : 0 ≤ (cert.P * (γ • Matrix.gramMatrix Φ μ.weights - signedCorrMatrix Φ f μ)).trace :=
     cert.posSemidef_P.trace_mul_nonneg (Matrix.le_iff.mp hhi)
-  have htrQ : 0 ≤ (cert.Q * (γ • gramMatrix Φ μ + signedCorrMatrix Φ f μ)).trace :=
+  have htrQ : 0 ≤ (cert.Q * (γ • Matrix.gramMatrix Φ μ.weights + signedCorrMatrix Φ f μ)).trace :=
     cert.posSemidef_Q.trace_mul_nonneg (by
       rw [add_comm, ← sub_neg_eq_add]; exact Matrix.le_iff.mp hlo)
   have hcomb : ((cert.P - cert.Q) * signedCorrMatrix Φ f μ).trace ≤
-      γ * ((cert.P + cert.Q) * gramMatrix Φ μ).trace := by
+      γ * ((cert.P + cert.Q) * Matrix.gramMatrix Φ μ.weights).trace := by
     simp only [Matrix.mul_sub, Matrix.mul_add, Matrix.mul_smul, Matrix.sub_mul, Matrix.add_mul,
       Matrix.trace_sub, Matrix.trace_add, Matrix.trace_smul, smul_eq_mul] at htrP htrQ ⊢
     linarith
   have hB_pos := trace_energy_pos_of_cert cert μ
-  have hratio_avg : ((cert.P + cert.Q) * gramMatrix Φ μ).trace ≤
+  have hratio_avg : ((cert.P + cert.Q) * Matrix.gramMatrix Φ μ.weights).trace ≤
       ρ * ((cert.P - cert.Q) * signedCorrMatrix Φ f μ).trace := by
-    rw [trace_mul_gramMatrix, trace_mul_signedCorrMatrix, Finset.mul_sum]
+    rw [signedCorrMatrix, Matrix.trace_mul_gramMatrix, Matrix.trace_mul_gramMatrix, Finset.mul_sum]
     refine sum_le_sum fun x _ => ?_
     calc μ.weights x * (Φ x ⬝ᵥ ((cert.P + cert.Q) *ᵥ Φ x))
         ≤ μ.weights x * (ρ * (signVal (f x) * (Φ x ⬝ᵥ ((cert.P - cert.Q) *ᵥ Φ x)))) :=
@@ -421,8 +400,8 @@ theorem weak_duality_quadPTF {Φ : X → (Fin d → ℝ)} {f : X → Bool} {ρ :
 private noncomputable def conePolytope (Φ : X → (Fin d → ℝ)) (f : X → Bool)
     (γ : ℝ) : Set (Matrix (Fin d) (Fin d) ℝ × Matrix (Fin d) (Fin d) ℝ) :=
   (fun μ : StdSimplex ℝ X =>
-    (γ • gramMatrix Φ μ - signedCorrMatrix Φ f μ,
-     γ • gramMatrix Φ μ + signedCorrMatrix Φ f μ)) '' Set.univ
+    (γ • Matrix.gramMatrix Φ μ.weights - signedCorrMatrix Φ f μ,
+     γ • Matrix.gramMatrix Φ μ.weights + signedCorrMatrix Φ f μ)) '' Set.univ
 
 private theorem convex_conePolytope (Φ : X → (Fin d → ℝ)) (f : X → Bool) (γ : ℝ) :
     Convex ℝ (conePolytope Φ f γ) := by
@@ -434,22 +413,26 @@ private theorem convex_conePolytope (Φ : X → (Fin d → ℝ)) (f : X → Bool
       · sum_ring
       · simp [hab])
   refine ⟨μ, Set.mem_univ μ, ?_⟩
-  have hG : gramMatrix Φ μ = a • gramMatrix Φ μ₁ + b • gramMatrix Φ μ₂ := by
-    dsimp only [gramMatrix, μ]
-    simp only [StdSimplex.weights_ofFintype, smul_sum, smul_smul, ← sum_add_distrib, ← add_smul]
+  have hG : Matrix.gramMatrix Φ μ.weights =
+      a • Matrix.gramMatrix Φ μ₁.weights + b • Matrix.gramMatrix Φ μ₂.weights := by
+    rw [← Matrix.gramMatrix_smul, ← Matrix.gramMatrix_smul, ← Matrix.gramMatrix_add]
+    congr 1
   have hM : signedCorrMatrix Φ f μ =
       a • signedCorrMatrix Φ f μ₁ + b • signedCorrMatrix Φ f μ₂ := by
-    dsimp only [signedCorrMatrix, μ]
-    simp only [StdSimplex.weights_ofFintype, smul_sum, smul_smul, ← sum_add_distrib, ← add_smul]
-    exact sum_congr rfl fun x _ => by congr 1; ring
+    rw [signedCorrMatrix, signedCorrMatrix, signedCorrMatrix, ← Matrix.gramMatrix_smul,
+      ← Matrix.gramMatrix_smul, ← Matrix.gramMatrix_add]
+    congr 1
+    funext x
+    simp only [μ, StdSimplex.weights_ofFintype, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+    ring
   ext i j <;> simp only [Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd, hG, hM,
     Matrix.add_apply, Matrix.sub_apply, Matrix.smul_apply, smul_eq_mul] <;> ring
 
 private theorem isCompact_conePolytope (Φ : X → (Fin d → ℝ)) (f : X → Bool) (γ : ℝ) :
     IsCompact (conePolytope Φ f γ) :=
   isCompact_univ.image
-    ((((continuous_gramMatrix Φ).const_smul γ).sub (continuous_signedCorrMatrix Φ f)).prodMk
-      (((continuous_gramMatrix Φ).const_smul γ).add (continuous_signedCorrMatrix Φ f)))
+    ((((continuous_gramMatrix_simplex Φ).const_smul γ).sub (continuous_signedCorrMatrix Φ f)).prodMk
+      (((continuous_gramMatrix_simplex Φ).const_smul γ).add (continuous_signedCorrMatrix Φ f)))
 
 private theorem convex_posSemidef_pair (d : ℕ) :
     Convex ℝ {p : Matrix (Fin d) (Fin d) ℝ × Matrix (Fin d) (Fin d) ℝ |
@@ -502,7 +485,7 @@ private theorem posSemidef_of_trace_nonneg {d : ℕ} {P : Matrix (Fin d) (Fin d)
     (hH : P.IsHermitian) (h : ∀ v : Fin d → ℝ, 0 ≤ (P * vecMulVec v v).trace) :
     P.PosSemidef := by
   refine Matrix.PosSemidef.of_dotProduct_mulVec_nonneg hH fun v => ?_
-  simpa [Matrix.mul_vecMulVec, Matrix.trace_vecMulVec, dotProduct_comm] using h v
+  simpa [Matrix.trace_mul_vecMulVec_self] using h v
 
 private theorem symmetrize_isHermitian {d : ℕ} (A : Matrix (Fin d) (Fin d) ℝ) :
     ((1 / 2 : ℝ) • (A + Aᵀ)).IsHermitian := by
@@ -522,7 +505,7 @@ private theorem exists_separating_psd_pair [Nonempty X] (Φ : X → (Fin d → �
   have hdisj : Disjoint (conePolytope Φ f γ) K := by
     rw [Set.disjoint_left]
     rintro _ ⟨μ, -, rfl⟩ ⟨h1, h2⟩
-    have hlo : -(γ • gramMatrix Φ μ) ≤ signedCorrMatrix Φ f μ := by
+    have hlo : -(γ • Matrix.gramMatrix Φ μ.weights) ≤ signedCorrMatrix Φ f μ := by
       rw [Matrix.le_iff, sub_neg_eq_add, add_comm]; exact h2
     have hle := quadSpecCorr_le_of_loewner hγ_pos.le hlo (Matrix.le_iff.mpr h1)
     obtain ⟨-, hmin, -⟩ := exists_isMin_quadSpecCorr Φ f
@@ -567,25 +550,22 @@ theorem strong_duality_quadPTF [Nonempty X] (Φ : X → (Fin d → ℝ)) (f : X 
     intro x
     let μx : StdSimplex ℝ X := StdSimplex.ofFintype (fun y => if y = x then 1 else 0)
       (fun y => by split_ifs <;> norm_num) (by simp)
-    have hG : gramMatrix Φ μx = vecMulVec (Φ x) (Φ x) := by simp [gramMatrix, μx]
+    have hG : Matrix.gramMatrix Φ μx.weights = vecMulVec (Φ x) (Φ x) := by
+      simp [Matrix.gramMatrix, μx]
     have hM : signedCorrMatrix Φ f μx = signVal (f x) • vecMulVec (Φ x) (Φ x) := by
-      simp [signedCorrMatrix, μx]
+      simp [signedCorrMatrix, Matrix.gramMatrix, μx]
     have hvecH := (posSemidef_vecMulVec_self (Φ x)).isHermitian
-    have h1H : (γ • gramMatrix Φ μx - signedCorrMatrix Φ f μx).IsHermitian := by
+    have h1H : (γ • Matrix.gramMatrix Φ μx.weights - signedCorrMatrix Φ f μx).IsHermitian := by
       rw [hG, hM, ← sub_smul]
       exact hvecH.smul (IsSelfAdjoint.all _)
-    have h2H : (γ • gramMatrix Φ μx + signedCorrMatrix Φ f μx).IsHermitian := by
+    have h2H : (γ • Matrix.gramMatrix Φ μx.weights + signedCorrMatrix Φ f μx).IsHermitian := by
       rw [hG, hM, ← add_smul]
       exact hvecH.smul (IsSelfAdjoint.all _)
     have hLu := hsep _ _ ⟨μx, Set.mem_univ μx, rfl⟩ h1H h2H
     rw [hG, hM] at hLu
-    have htrP : (P * vecMulVec (Φ x) (Φ x)).trace = Φ x ⬝ᵥ (P *ᵥ Φ x) := by
-      rw [Matrix.mul_vecMulVec, Matrix.trace_vecMulVec, dotProduct_comm]
-    have htrQ : (Q * vecMulVec (Φ x) (Φ x)).trace = Φ x ⬝ᵥ (Q *ᵥ Φ x) := by
-      rw [Matrix.mul_vecMulVec, Matrix.trace_vecMulVec, dotProduct_comm]
     simp only [Matrix.mul_sub, Matrix.mul_add, Matrix.mul_smul, Matrix.trace_sub, Matrix.trace_add,
-      Matrix.trace_smul, smul_eq_mul, htrP, htrQ, Matrix.add_mulVec, Matrix.sub_mulVec,
-      dotProduct_add, dotProduct_sub] at hLu ⊢
+      Matrix.trace_smul, smul_eq_mul, Matrix.trace_mul_vecMulVec_self, Matrix.add_mulVec,
+      Matrix.sub_mulVec, dotProduct_add, dotProduct_sub] at hLu ⊢
     linarith
   refine ⟨⟨P, Q, hP, hQ, fun x => ?_, fun x => ?_⟩⟩
   · have hBnn : 0 ≤ Φ x ⬝ᵥ ((P + Q) *ᵥ Φ x) := by

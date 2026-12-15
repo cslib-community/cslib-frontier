@@ -11,13 +11,12 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 public import CslibFrontier.Crypto.Protocols.OT.CorrelatedBound.DealClient
 public import CslibFrontier.Crypto.Protocols.OT.Tetrahedral
-import CslibFrontier.Languages.Probabilistic.Vector
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Concrete Semi-Honest Correlated-Source OT Bounds and Sharpness
@@ -61,6 +60,19 @@ explicit `1`-ROT tightness via `Cslib.Crypto.Protocols.OT.Tetrahedral`, and an e
   `Cslib.Crypto.Protocols.OT.advantage_deal211LeakTwoROT_eq_half`,
   `Cslib.Crypto.Protocols.OT.not_deal211LeakTwoROT_indistinguishableWithin_lt`: exact `idealROT 2`
   output correctness and advantage-`1 / 2` separation against every setup simulator.
+
+## Implementation notes
+
+* Concrete security games wrap `MPC.Protocol` with setup into `Game.IndistinguishableWithin`, using
+  the classical point-equality distinguisher `eqViewDistinguisher` to convert zero-error concrete
+  indistinguishability on `{0}` and `{1}` back to exact `PMF` equality for
+  `rot_le_mutualInfo` / `chosenOT_le_mutualInfo`.
+* `deal211ROTProto` wraps the deterministic `Tetrahedral` lookup tables with zero private coins;
+  `deal211ROTSim` samples uniformly from the size-6 `Fin 24` output fibers so exact privacy follows
+  directly from `Tetrahedral.alice_privacy` and `Tetrahedral.bob_privacy`.
+* `deal211LeakTwoROTProto` runs `Tetrahedral` on slot 0 and leaks Alice's slot-1 pair to Bob;
+  `leakTwoROTDistinguisher` obtains advantage `1 / 2` against every setup simulator via the
+  unselected-bit reparameterization `idealROT_eq_reparam`.
 -/
 
 public section
@@ -74,10 +86,11 @@ open scoped ENNReal NNReal
 
 section SemiHonestGames
 
+variable {X In Coins Out : ℕ → Fin 2 → Type} {sc : ℕ → Schedule 2 noOracleSpec}
+
 /-- Real-world distinguishing game for a correlated-setup two-party protocol `proto n` against
 static coalition `I n` on functionality inputs `x n` and distinguisher `D n`. -/
-@[expose] noncomputable def corrSemiHonestRealGame {X In Coins Out : ℕ → Fin 2 → Type}
-    {sc : ℕ → Schedule 2 noOracleSpec}
+@[expose] noncomputable def corrSemiHonestRealGame
     (proto : ∀ n, Protocol 2 noOracleSpec (sc n) (In n) (Coins n) (Out n))
     (setup : ∀ n, ((i : Fin 2) → X n i) → PMF ((i : Fin 2) → In n i))
     (I : ℕ → Finset (Fin 2)) (x : ∀ n (i : Fin 2), X n i)
@@ -88,8 +101,7 @@ static coalition `I n` on functionality inputs `x n` and distinguisher `D n`. -/
 
 /-- Ideal-world distinguishing game for functionality `f n` and setup simulator `S n (I n)` against
 coalition `I n` on functionality inputs `x n` and distinguisher `D n`. -/
-@[expose] noncomputable def corrSemiHonestIdealGame {X In Coins Out : ℕ → Fin 2 → Type}
-    {sc : ℕ → Schedule 2 noOracleSpec}
+@[expose] noncomputable def corrSemiHonestIdealGame
     (f : ∀ n, Functionality 2 (X n) (Out n))
     (S : ∀ n (I : Finset (Fin 2)), SetupSimulator (sc n) (X n) (In n) (Coins n) (Out n) I)
     (I : ℕ → Finset (Fin 2)) (x : ∀ n (i : Fin 2), X n i)
@@ -101,8 +113,7 @@ coalition `I n` on functionality inputs `x n` and distinguisher `D n`. -/
 
 /-- Perfect proper-coalition privacy with a setup at `n` gives zero distinguishing advantage
 between `corrSemiHonestRealGame` and `corrSemiHonestIdealGame` for every distinguisher. -/
-theorem advantage_corrSemiHonest_eq_zero_of_perfect {X In Coins Out : ℕ → Fin 2 → Type}
-    {sc : ℕ → Schedule 2 noOracleSpec}
+theorem advantage_corrSemiHonest_eq_zero_of_perfect
     (proto : ∀ n, Protocol 2 noOracleSpec (sc n) (In n) (Coins n) (Out n))
     (setup : ∀ n, ((i : Fin 2) → X n i) → PMF ((i : Fin 2) → In n i))
     (f : ∀ n, Functionality 2 (X n) (Out n))
@@ -124,8 +135,7 @@ theorem advantage_corrSemiHonest_eq_zero_of_perfect {X In Coins Out : ℕ → Fi
 
 /-- Perfect proper-coalition privacy with a setup yields a zero-error `Game.IndistinguishableWithin`
 guarantee uniformly over any adversary resource predicate `Within`. -/
-theorem corrSemiHonest_indistinguishableWithin_of_perfect {X In Coins Out : ℕ → Fin 2 → Type}
-    {sc : ℕ → Schedule 2 noOracleSpec} {Resource : Type*}
+theorem corrSemiHonest_indistinguishableWithin_of_perfect {Resource : Type*}
     (proto : ∀ n, Protocol 2 noOracleSpec (sc n) (In n) (Coins n) (Out n))
     (setup : ∀ n, ((i : Fin 2) → X n i) → PMF ((i : Fin 2) → In n i))
     (f : ∀ n, Functionality 2 (X n) (Out n))
@@ -254,11 +264,17 @@ private theorem eq_of_singletonGames_zero_eqView {X In Coins Out : Fin 2 → Typ
       (hAll J hJ)
   by_cases h0 : (0 : Fin 2) ∈ I <;> by_cases h1 : (1 : Fin 2) ∈ I
   · exact absurd (Finset.eq_univ_iff_forall.mpr fun j => by fin_cases j <;> assumption) hI
-  · obtain rfl : I = {0} := by ext j; fin_cases j <;> simp [h0, h1]
+  · obtain rfl : I = {0} := by
+      ext j
+      fin_cases j <;> simp [h0, h1]
     exact hsing {0} (Or.inl rfl)
-  · obtain rfl : I = {1} := by ext j; fin_cases j <;> simp [h0, h1]
+  · obtain rfl : I = {1} := by
+      ext j
+      fin_cases j <;> simp [h0, h1]
     exact hsing {1} (Or.inr rfl)
-  · obtain rfl : I = ∅ := by ext j; fin_cases j <;> simp [h0, h1]
+  · obtain rfl : I = ∅ := by
+      ext j
+      fin_cases j <;> simp [h0, h1]
     exact eq_empty_of_eq_singleton_zero proto setup f S x (hsing {0} (Or.inl rfl))
 
 /-- Concrete zero-error game impossibility for `k`-ROT over correlated source `source` when
@@ -420,8 +436,9 @@ private theorem deal211_eq_map_shuffle :
     intro e
     obtain ⟨k, hk⟩ := Tetrahedral.shuffle_complete e e.injective
     exact ⟨k, Equiv.ext (congrFun hk)⟩
-  rw [deal211, ← uniformOfFintype_map_equiv (Equiv.ofBijective perm ⟨hinj, hsurj⟩), PMF.map_comp]
-  rfl
+  rw [deal211]
+  symm
+  relabel_uniform (Equiv.ofBijective perm ⟨hinj, hsurj⟩)
 
 private def defaultAliceRecv : deal211ROTSc.Received 0 :=
   (fun h => absurd h (by decide), ())
@@ -521,9 +538,11 @@ private theorem idealROT_apply (k : ℕ) (y : (i : Fin 2) → Fin k → Bool × 
         Fintype.card_bool, Fintype.card_fin]
       rw [← mul_pow]
       norm_num
-    · funext i; fin_cases i
+    · funext i
+      fin_cases i
       · rfl
-      · funext j; exact (hy j).symm
+      · funext j
+        exact (hy j).symm
     · intro sc _ heq
       exact Prod.ext (congrArg (fun f : (i : Fin 2) → Fin k → Bool × Bool => f 0) heq)
         (funext fun j => congrArg (fun f : (i : Fin 2) → Fin k → Bool × Bool => (f 1 j).1) heq)
@@ -533,46 +552,35 @@ private theorem idealROT_apply (k : ℕ) (y : (i : Fin 2) → Fin k → Bool × 
       congrArg (fun f : (i : Fin 2) → Fin k → Bool × Bool => f 1 j) heq
     rw [← h1, h0]
 
-private theorem realCorrelated_deal211ROTProto_map_snd :
-    (realCorrelated deal211ROTProto deal211).map Prod.snd = idealROT 1 := by
-  classical
-  rw [realCorrelated_deal211ROTProto, PMF.map_comp]
-  dsimp only [Function.comp_def]
-  ext out
-  rw [PMF.uniformOfFintype_map_apply, Nat.card_eq_fintype_card, Fintype.card_subtype,
-    Fintype.card_fin, Nat.cast_ofNat, div_eq_mul_inv, mul_comm, idealROT_apply 1]
-  split_ifs with hout
-  · have hfilter : (Finset.univ.filter fun k : Fin 24 => shuffleOut k = out) =
-        Finset.univ.filter fun k : Fin 24 =>
-          Tetrahedral.senderOutput k = out 0 0 ∧
-            (Tetrahedral.receiverOutput k).1 = (out 1 0).1 := by
-      ext k
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      constructor
-      · intro h
-        exact ⟨congrArg (fun f : (i : Fin 2) → Fin 1 → Bool × Bool => f 0 0) h,
-          congrArg (fun f : (i : Fin 2) → Fin 1 → Bool × Bool => (f 1 0).1) h⟩
-      · rintro ⟨hs, hc⟩
-        funext i
-        fin_cases i
-        · funext j; obtain rfl : j = 0 := Fin.eq_zero j; exact hs
-        · funext j; obtain rfl : j = 0 := Fin.eq_zero j
-          exact Prod.ext hc ((Tetrahedral.correctness k).trans
-            (by rw [hs, hc]; exact congrArg Prod.snd (hout 0).symm))
-    rw [hfilter, Tetrahedral.uniform_output (out 0 0) (out 1 0).1]
-    rw [show (24 : ℝ≥0∞) = 8 * 3 by norm_num,
-      ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)),
-      mul_assoc, Nat.cast_ofNat, ENNReal.inv_mul_cancel (by norm_num) (by norm_num), mul_one,
-      pow_one, Nat.cast_ofNat]
-  · have hempty : (Finset.univ.filter fun k : Fin 24 => shuffleOut k = out) = ∅ := by
-      rw [Finset.filter_eq_empty_iff]
-      intro k _ hk
-      apply hout
-      intro j
+private theorem fin24_fiber_nonempty {P : Fin 24 → Prop} [DecidablePred P]
+    (hcard : (Finset.univ.filter P).card = 6) : Nonempty {k : Fin 24 // P k} := by
+  obtain ⟨k, hk⟩ := Finset.card_pos.mp (by omega : 0 < (Finset.univ.filter P).card)
+  exact ⟨⟨k, (Finset.mem_filter.mp hk).2⟩⟩
+
+private theorem shuffleOut_eq_iff (k : Fin 24) (out : (i : Fin 2) → Fin 1 → Bool × Bool) :
+    shuffleOut k = out ↔
+      Tetrahedral.senderOutput k = out 0 0 ∧ Tetrahedral.receiverOutput k = out 1 0 := by
+  constructor
+  · intro h
+    exact ⟨congrArg (fun f : (i : Fin 2) → Fin 1 → Bool × Bool => f 0 0) h,
+      congrArg (fun f : (i : Fin 2) → Fin 1 → Bool × Bool => f 1 0) h⟩
+  · rintro ⟨hs, hr⟩
+    funext i
+    fin_cases i
+    · funext j
       obtain rfl : j = 0 := Fin.eq_zero j
-      rw [← hk]
-      exact Prod.ext rfl (Tetrahedral.correctness k)
-    rw [hempty, Finset.card_empty, Nat.cast_zero, mul_zero]
+      exact hs
+    · funext j
+      obtain rfl : j = 0 := Fin.eq_zero j
+      exact hr
+
+private theorem receiverOutput_eq_of_sender_choice (k : Fin 24) {s r : Bool × Bool}
+    (hr : r = (r.1, otSelect s r.1))
+    (hs : Tetrahedral.senderOutput k = s) (hc : (Tetrahedral.receiverOutput k).1 = r.1) :
+    Tetrahedral.receiverOutput k = r :=
+  Prod.ext hc ((Tetrahedral.correctness k).trans (by
+    rw [hs, hc]
+    exact congrArg Prod.snd hr.symm))
 
 private theorem idealROT_one_fiber_sim_eq_real {α : Type} [DecidableEq α]
     (V : Fin 24 → α) (key : ((i : Fin 2) → Fin 1 → Bool × Bool) → Fin 24 → Prop)
@@ -594,7 +602,8 @@ private theorem idealROT_one_fiber_sim_eq_real {α : Type} [DecidableEq α]
     Fintype.card_subtype, hcard out, Nat.cast_ofNat, div_eq_mul_inv, mul_comm _ (6 : ℝ≥0∞)⁻¹,
     idealROT_apply 1]
   split_ifs with hout
-  · have hsub : (Finset.univ.filter fun k : {k : Fin 24 // key out k} => V k.val = v).card =
+  · -- Supported ideal outputs: rewrite subtype filter card and match `1 / (8 * 6) * 2 = 1 / 24`.
+    have hsub : (Finset.univ.filter fun k : {k : Fin 24 // key out k} => V k.val = v).card =
         (Finset.univ.filter fun k : Fin 24 => key out k ∧ V k = v).card :=
       Finset.card_bij (fun k _ => k.val)
         (fun k hk => Finset.mem_filter.mpr
@@ -604,20 +613,14 @@ private theorem idealROT_one_fiber_sim_eq_real {α : Type} [DecidableEq α]
           ⟨⟨k, hk1⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hk2⟩, rfl⟩)
     have hprod : (Finset.univ.filter fun k : Fin 24 => (V k, shuffleOut k) = (v, out)) =
         Finset.univ.filter fun k : Fin 24 => V k = v ∧ shuffleOut k = out := by
-      ext k; simp only [Finset.mem_filter, Finset.mem_univ, true_and, Prod.ext_iff]
+      ext k
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Prod.ext_iff]
     rw [hsub, hprod, ← hpriv v out (hout 0), Nat.cast_mul, Nat.cast_ofNat, pow_one,
       Nat.cast_ofNat]
-    have hinv : (6 : ℝ≥0∞)⁻¹ * 2 = (3 : ℝ≥0∞)⁻¹ := by
-      rw [show (6 : ℝ≥0∞) = 3 * 2 by norm_num,
-        ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)),
-        mul_assoc, ENNReal.inv_mul_cancel (by norm_num) (by norm_num), mul_one]
-    have h24 : (8 : ℝ≥0∞)⁻¹ * (3 : ℝ≥0∞)⁻¹ = (24 : ℝ≥0∞)⁻¹ := by
-      rw [← ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num))]
-      norm_num
-    rw [mul_comm (2 : ℝ≥0∞) _, ← mul_assoc, mul_assoc (8 : ℝ≥0∞)⁻¹ (6 : ℝ≥0∞)⁻¹ _,
-      mul_comm ((Finset.univ.filter _).card : ℝ≥0∞) (2 : ℝ≥0∞), ← mul_assoc (6 : ℝ≥0∞)⁻¹ 2 _,
-      hinv, ← mul_assoc (8 : ℝ≥0∞)⁻¹ (3 : ℝ≥0∞)⁻¹ _, h24, mul_comm]
-  · rw [zero_mul]
+    ennreal_to_real
+    ring
+  · -- Unsupported outputs have probability 0 on both sides by `Tetrahedral.correctness`.
+    rw [zero_mul]
     have hempty : (Finset.univ.filter fun k : Fin 24 => (V k, shuffleOut k) = (v, out)) = ∅ := by
       rw [Finset.filter_eq_empty_iff]
       intro k _ hk
@@ -641,10 +644,12 @@ private theorem fin24_privacy_of_view {View : Type} [DecidableEq View]
   · obtain ⟨k₀, hk0⟩ := hex
     have h1 : (Finset.univ.filter fun k : Fin 24 => P k) =
         Finset.univ.filter fun k : Fin 24 => view k = view k₀ := by
-      ext k; simp only [Finset.mem_filter, Finset.mem_univ, true_and, hview k₀ hk0 k]
+      ext k
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, hview k₀ hk0 k]
     have h2 : (Finset.univ.filter fun k : Fin 24 => P k ∧ Q k) =
         Finset.univ.filter fun k : Fin 24 => view k = view k₀ ∧ Q k := by
-      ext k; simp only [Finset.mem_filter, Finset.mem_univ, true_and, hview k₀ hk0 k]
+      ext k
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, hview k₀ hk0 k]
     rw [h1, h2]
     exact hpriv (view k₀)
   · have h1 : (Finset.univ.filter fun k : Fin 24 => P k) = ∅ :=
@@ -675,6 +680,19 @@ private theorem idealJoint_deal211ROTSim_singleton
   rw [eval_idealJoint, eval_rotFunctionality, realCorrelated_deal211ROTProto, PMF.map_comp, hsim]
   exact idealROT_one_fiber_sim_eq_real (fun k => I.restrict (shuffleViews k)) key hcard hpriv
 
+private theorem deal211ROTSim_singleton_map {i₀ : Fin 2}
+    {key : Fin 24 → Prop} [DecidablePred key] [Nonempty {k : Fin 24 // key k}]
+    (y : (i : Fin 2) → Fin 1 → Bool × Bool)
+    (v : {k : Fin 24 // key k} →
+      PartyView (Fin.cases (Fin 4 × Fin 4) (fun _ => Fin 4)) Deal211ROTCoins deal211ROTSc i₀)
+    (hv : ∀ k, v k = shuffleViews k.val i₀) :
+    ((PMF.uniformOfFintype {k : Fin 24 // key k}).bind fun k =>
+        PMF.pure (singletonView (v k))).map (·, y) =
+      ((PMF.uniformOfFintype {k : Fin 24 // key k}).map
+        fun k => ({i₀} : Finset (Fin 2)).restrict (shuffleViews k.val)).map (·, y) := by
+  simp_rw [restrict_singleton, hv]
+  rfl
+
 open Classical in
 private theorem idealJoint_deal211ROTSim_zero_filter
     (v₀ : (i : ({0} : Finset (Fin 2))) →
@@ -688,21 +706,9 @@ private theorem idealJoint_deal211ROTSim_zero_filter
         ({0} : Finset (Fin 2)).restrict (shuffleViews k) = v₀) ∧
       (Tetrahedral.receiverOutput k).1 = (out 1 0).1 := by
   ext k
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  constructor
-  · rintro ⟨hv, ho⟩
-    exact ⟨⟨congrArg (fun f : (i : Fin 2) → Fin 1 → Bool × Bool => f 0 0) ho, hv⟩,
-      congrArg (fun f : (i : Fin 2) → Fin 1 → Bool × Bool => (f 1 0).1) ho⟩
-  · rintro ⟨⟨hs, hv⟩, hc⟩
-    refine ⟨hv, funext fun i => ?_⟩
-    fin_cases i
-    · funext j
-      obtain rfl : j = 0 := Fin.eq_zero j
-      exact hs
-    · funext j
-      obtain rfl : j = 0 := Fin.eq_zero j
-      exact Prod.ext hc
-        ((Tetrahedral.correctness k).trans (by rw [hs, hc]; exact congrArg Prod.snd hout.symm))
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, shuffleOut_eq_iff]
+  exact ⟨fun ⟨hv, hs, hr⟩ => ⟨⟨hs, hv⟩, congrArg Prod.fst hr⟩,
+    fun ⟨⟨hs, hv⟩, hc⟩ => ⟨hv, hs, receiverOutput_eq_of_sender_choice k hout hs hc⟩⟩
 
 private theorem idealJoint_deal211ROTSim_zero_agree
     (v₀ : (i : ({0} : Finset (Fin 2))) →
@@ -733,19 +739,13 @@ private theorem idealJoint_deal211ROTSim_zero :
       (realCorrelated deal211ROTProto deal211).map
         (Prod.map ({0} : Finset (Fin 2)).restrict id) := by
   have : ∀ s : Bool × Bool, Nonempty {k : Fin 24 // Tetrahedral.senderOutput k = s} :=
-    fun s => ⟨⟨_, ((by decide :
-      ∀ s : Bool × Bool, ∃ k : Fin 24, Tetrahedral.senderOutput k = s) s).choose_spec⟩⟩
+    fun s => fin24_fiber_nonempty (card_senderOutput_eq s)
   refine idealJoint_deal211ROTSim_singleton {0} (fun y k => Tetrahedral.senderOutput k = y 0 0)
     (fun y => card_senderOutput_eq (y 0 0))
     (funext fun y => by
       dsimp only [deal211ROTSim]
       simp only [↓reduceDIte, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform]
-      rw [← PMF.bind_pure_comp]
-      refine congrArg (PMF.map (·, y))
-        (congrArg (fun fn => (PMF.uniformOfFintype _).map fn)
-          (funext fun k => funext fun ⟨i, hi⟩ => ?_))
-      obtain rfl := Finset.mem_singleton.mp hi
-      rfl)
+      exact deal211ROTSim_singleton_map y _ fun _ => rfl)
     (fun v₀ out hout => ?_)
   rw [idealJoint_deal211ROTSim_zero_filter v₀ out hout]
   refine fin24_privacy_of_view Tetrahedral.aliceView
@@ -771,36 +771,15 @@ private theorem idealJoint_deal211ROTSim_one_filter
       otSelect (Tetrahedral.senderOutput k) (!(Tetrahedral.receiverOutput k).1) =
         otSelect (out 0 0) (!(out 1 0).1) := by
   ext k
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, shuffleOut_eq_iff]
   constructor
-  · rintro ⟨hv, ho⟩
-    have hs : Tetrahedral.senderOutput k = out 0 0 :=
-      congrArg (fun f : (i : Fin 2) → Fin 1 → Bool × Bool => f 0 0) ho
-    have hr : Tetrahedral.receiverOutput k = out 1 0 :=
-      congrArg (fun f : (i : Fin 2) → Fin 1 → Bool × Bool => f 1 0) ho
+  · rintro ⟨hv, hs, hr⟩
     exact ⟨⟨hr, hv⟩, by rw [hs, hr]⟩
   · rintro ⟨⟨hr, hv⟩, hunsel⟩
-    refine ⟨hv, funext fun i => ?_⟩
-    fin_cases i
-    · funext j
-      obtain rfl : j = 0 := Fin.eq_zero j
-      have hsel : otSelect (Tetrahedral.senderOutput k) (out 1 0).1 =
-          otSelect (out 0 0) (out 1 0).1 := by
-        have hc := Tetrahedral.correctness k
-        rw [hr] at hc
-        rw [← hc, hout]
-      have hunsel' : otSelect (Tetrahedral.senderOutput k) (!(out 1 0).1) =
-          otSelect (out 0 0) (!(out 1 0).1) := by
-        simpa only [hr] using hunsel
-      rcases hks : Tetrahedral.senderOutput k with ⟨ka, kb⟩
-      rcases hos : out 0 0 with ⟨oa, ob⟩
-      cases hc1 : (out 1 0).1 <;> cases ka <;> cases kb <;> cases oa <;> cases ob <;>
-        simp only [hc1, hks, hos, otSelect, Bool.not_true, Bool.not_false,
-          ↓reduceIte] at hsel hunsel' <;>
-        first | contradiction | exact hks.trans hos.symm
-    · funext j
-      obtain rfl : j = 0 := Fin.eq_zero j
-      exact hr
+    refine ⟨hv, pair_eq_of_otSelect_eq (out 1 0).1 ?_ (by simpa only [hr] using hunsel), hr⟩
+    have hc := Tetrahedral.correctness k
+    rw [hr] at hc
+    rw [← hc, hout]
 
 private theorem idealJoint_deal211ROTSim_one_agree
     (v₁ : (i : ({1} : Finset (Fin 2))) →
@@ -814,29 +793,14 @@ private theorem idealJoint_deal211ROTSim_one_agree
     have hin := congrArg (fun f => (f ⟨1, Finset.mem_singleton_self 1⟩).input) hv'
     have hmsg := congrArg (fun f => (f ⟨1, Finset.mem_singleton_self 1⟩).received.1 rfl) hv'
     dsimp only [Finset.restrict, shuffleViews] at hin hmsg
-    have hrec : Tetrahedral.receiverOutput k = Tetrahedral.receiverOutput k₀ := by
-      simp only [Tetrahedral.receiverOutput, hin, hmsg]
-    have hcard1 : (Tetrahedral.bobView k).card = (Tetrahedral.bobView k₀).card := hin
-    have hann :
-        (Tetrahedral.bobView k).announcement = (Tetrahedral.bobView k₀).announcement := hmsg
-    have hcho : (Tetrahedral.bobView k).selection = (Tetrahedral.bobView k₀).selection :=
-      congrArg Prod.fst hrec
-    have hbit : (Tetrahedral.bobView k).received = (Tetrahedral.bobView k₀).received :=
-      congrArg Prod.snd hrec
-    cases hb1 : Tetrahedral.bobView k
-    cases hb2 : Tetrahedral.bobView k₀
-    simp only [hb1, hb2] at hcard1 hann hcho hbit
-    simp only [hcard1, hann, hcho, hbit]
+    simp only [Tetrahedral.bobView, Tetrahedral.receiverOutput, hin, hmsg]
   · intro hb
     rw [← hk0v]
     funext ⟨i, hi⟩
     obtain rfl := Finset.mem_singleton.mp hi
-    have hin : (shuffleViews k 1).input = (shuffleViews k₀ 1).input :=
-      congrArg Tetrahedral.BobView.card hb
-    have hmsg : (shuffleViews k 1).received = (shuffleViews k₀ 1).received := by
-      refine Prod.ext (Round.received_message_ext fun _ =>
-        congrArg Tetrahedral.BobView.announcement hb) rfl
-    exact PartyView.ext hin rfl hmsg
+    exact PartyView.ext (congrArg Tetrahedral.BobView.card hb) rfl
+      (Prod.ext (Round.received_message_ext fun _ =>
+        congrArg Tetrahedral.BobView.announcement hb) rfl)
 
 open Classical in
 private theorem idealJoint_deal211ROTSim_one :
@@ -844,20 +808,14 @@ private theorem idealJoint_deal211ROTSim_one :
       (realCorrelated deal211ROTProto deal211).map
         (Prod.map ({1} : Finset (Fin 2)).restrict id) := by
   have : ∀ r : Bool × Bool, Nonempty {k : Fin 24 // Tetrahedral.receiverOutput k = r} :=
-    fun r => ⟨⟨_, ((by decide :
-      ∀ r : Bool × Bool, ∃ k : Fin 24, Tetrahedral.receiverOutput k = r) r).choose_spec⟩⟩
+    fun r => fin24_fiber_nonempty (card_receiverOutput_eq r)
   have h10 : ({1} : Finset (Fin 2)) ≠ {0} := by decide
   refine idealJoint_deal211ROTSim_singleton {1} (fun y k => Tetrahedral.receiverOutput k = y 1 0)
     (fun y => card_receiverOutput_eq (y 1 0))
     (funext fun y => by
       dsimp only [deal211ROTSim]
       simp only [h10, ↓reduceDIte, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform]
-      rw [← PMF.bind_pure_comp]
-      refine congrArg (PMF.map (·, y))
-        (congrArg (fun fn => (PMF.uniformOfFintype _).map fn)
-          (funext fun k => funext fun ⟨i, hi⟩ => ?_))
-      obtain rfl := Finset.mem_singleton.mp hi
-      rfl)
+      exact deal211ROTSim_singleton_map y _ fun _ => rfl)
     (fun v₁ out hout => ?_)
   rw [idealJoint_deal211ROTSim_one_filter v₁ out hout]
   refine fin24_privacy_of_view Tetrahedral.bobView
@@ -882,22 +840,15 @@ theorem perfectSemiHonestPrivate_deal211ROTProto :
       (fun _ => dealSource deal211) (rotFunctionality 1) deal211ROTSim := by
   intro I hI x
   obtain rfl : x = fun _ => () := Subsingleton.elim _ _
-  have hI_cases : I = ∅ ∨ I = {0} ∨ I = {1} := by revert I hI; decide
+  have hI_cases : I = ∅ ∨ I = {0} ∨ I = {1} := by
+    revert I hI
+    decide
+  have h0 := idealJoint_deal211ROTSim_zero.trans
+    (dealSource_bind_realJoint deal211ROTProto deal211 {0}).symm
   rcases hI_cases with rfl | rfl | rfl
-  · refine Eq.trans ?_ (dealSource_bind_realJoint deal211ROTProto deal211 ∅).symm
-    rw [eval_idealJoint, eval_rotFunctionality, ← realCorrelated_deal211ROTProto_map_snd,
-      PMF.bind_map]
-    dsimp only [deal211ROTSim]
-    split_ifs with h0 h1
-    · exfalso; revert h0; decide
-    · exfalso; revert h1; decide
-    · simp only [ProbComp.eval_pure, PMF.pure_map]
-      congr 1 with ω : 1
-      dsimp only [Function.comp_def]
-      refine congrArg PMF.pure (Prod.ext (funext fun ⟨i, hi⟩ => ?_) rfl)
-      exact False.elim (Finset.notMem_empty i hi)
-  · exact idealJoint_deal211ROTSim_zero.trans
-      (dealSource_bind_realJoint deal211ROTProto deal211 {0}).symm
+  · exact eq_empty_of_eq_singleton_zero deal211ROTProto (fun _ => dealSource deal211)
+      (rotFunctionality 1) deal211ROTSim (fun _ => ()) h0
+  · exact h0
   · exact idealJoint_deal211ROTSim_one.trans
       (dealSource_bind_realJoint deal211ROTProto deal211 {1}).symm
 
@@ -984,23 +935,24 @@ private def mkLeakBobView (b : Fin 4) (ch1 : Bool) (m0 : Fin 3) (c1 : Bool × Bo
       Deal211LeakTwoROTCoins deal211LeakTwoROTSc 1 :=
   ⟨b, ch1, (fun _ => m0, (fun _ => c1, ()))⟩
 
+private def leakTwoROTOut (k : Fin 24) (coins : ∀ i : Fin 2, Deal211LeakTwoROTCoins i) :
+    (i : Fin 2) → Fin 2 → Bool × Bool :=
+  pairVec
+    (fun j => match j with
+      | ⟨0, _⟩ => Tetrahedral.senderOutput k
+      | ⟨1, _⟩ => coins 0)
+    (fun j => match j with
+      | ⟨0, _⟩ => Tetrahedral.receiverOutput k
+      | ⟨1, _⟩ => (coins 1, otSelect (coins 0) (coins 1)))
+
 private theorem realCorrelated_deal211LeakTwoROTProto_eq :
     realCorrelated deal211LeakTwoROTProto deal211 =
       (PMF.uniformOfFintype (Fin 24)).bind fun k =>
         (PMF.uniformOfFintype (∀ i : Fin 2, Deal211LeakTwoROTCoins i)).map fun coins =>
-          let views : (i : Fin 2) →
-              PartyView (Fin.cases (Fin 4 × Fin 4) (fun _ => Fin 4))
-                Deal211LeakTwoROTCoins deal211LeakTwoROTSc i :=
-            pairVec (mkLeakAliceView (Tetrahedral.shuffle k 0, Tetrahedral.shuffle k 1) (coins 0))
-              (mkLeakBobView (Tetrahedral.shuffle k 2) (coins 1) (Tetrahedral.message k) (coins 0))
-          let out : (i : Fin 2) → Fin 2 → Bool × Bool :=
-            pairVec (fun j => match j with
-                | ⟨0, _⟩ => Tetrahedral.senderOutput k
-                | ⟨1, _⟩ => coins 0)
-              (fun j => match j with
-                | ⟨0, _⟩ => Tetrahedral.receiverOutput k
-                | ⟨1, _⟩ => (coins 1, otSelect (coins 0) (coins 1)))
-          (views, out) := by
+          (pairVec
+              (mkLeakAliceView (Tetrahedral.shuffle k 0, Tetrahedral.shuffle k 1) (coins 0))
+              (mkLeakBobView (Tetrahedral.shuffle k 2) (coins 1) (Tetrahedral.message k) (coins 0)),
+            leakTwoROTOut k coins) := by
   rw [realCorrelated_deal211_eq]
   congr 1 with k : 1
   have hpi : ProbComp.eval (OracleComp.pi deal211LeakTwoROTProto.sampleCoins) =
@@ -1022,13 +974,7 @@ private theorem realCorrelated_deal211LeakTwoROTProto_eq :
 
 private theorem deal211LeakTwoROTProto_coin_marginal (k : Fin 24)
     (out : (i : Fin 2) → Fin 2 → Bool × Bool) :
-    ((PMF.uniformOfFintype (∀ i : Fin 2, Deal211LeakTwoROTCoins i)).map fun coins =>
-      pairVec (fun j : Fin 2 => match j with
-          | ⟨0, _⟩ => Tetrahedral.senderOutput k
-          | ⟨1, _⟩ => coins 0)
-        (fun j : Fin 2 => match j with
-          | ⟨0, _⟩ => Tetrahedral.receiverOutput k
-          | ⟨1, _⟩ => (coins 1, otSelect (coins 0) (coins 1)))) out =
+    ((PMF.uniformOfFintype (∀ i : Fin 2, Deal211LeakTwoROTCoins i)).map (leakTwoROTOut k)) out =
     if Tetrahedral.senderOutput k = out 0 0 ∧ Tetrahedral.receiverOutput k = out 1 0 ∧
         out 1 1 = ((out 1 1).1, otSelect (out 0 1) (out 1 1).1) then (8 : ℝ≥0∞)⁻¹ else 0 := by
   split_ifs with h
@@ -1037,13 +983,15 @@ private theorem deal211LeakTwoROTProto_coin_marginal (k : Fin 24)
       | ⟨0, _⟩ => out 0 1
       | ⟨1, _⟩ => (out 1 1).1
     rw [map_apply_eq_of_unique _ (a₀ := c₀) (by
-        funext i j; fin_cases i <;> fin_cases j <;> dsimp only [pairVec, c₀]
+        funext i j
+        fin_cases i <;> fin_cases j <;> dsimp only [leakTwoROTOut, pairVec, c₀]
         · exact hs
         · rfl
         · exact hr
         · exact hout1.symm)
       fun c _ heq => by
-        funext i; fin_cases i
+        funext i
+        fin_cases i
         · exact congrArg (fun f : (i : Fin 2) → Fin 2 → Bool × Bool => f 0 1) heq
         · exact congrArg (fun f : (i : Fin 2) → Fin 2 → Bool × Bool => (f 1 1).1) heq]
     simp only [PMF.uniformOfFintype_apply, Fintype.card_pi, Fin.prod_univ_two,
@@ -1069,7 +1017,8 @@ theorem deal211LeakTwoROTProto_correct :
   simp_rw [deal211LeakTwoROTProto_coin_marginal, PMF.uniformOfFintype_apply,
     Fintype.card_fin, Nat.cast_ofNat]
   split_ifs with hout
-  · have hout0 := hout 0
+  · -- Supported `idealROT 2` outputs: 3 matching shuffles contribute `3 / (24 * 8) = 1 / 64`.
+    have hout0 := hout 0
     have hout1 := hout 1
     have hsum : (∑ k : Fin 24, ((24 : ℝ≥0∞)⁻¹ *
         if Tetrahedral.senderOutput k = out 0 0 ∧ Tetrahedral.receiverOutput k = out 1 0 ∧
@@ -1083,29 +1032,33 @@ theorem deal211LeakTwoROTProto_correct :
         ext k
         simp only [Finset.mem_filter, Finset.mem_univ, true_and]
         exact ⟨fun ⟨hs, hr, _⟩ => ⟨hs, congrArg Prod.fst hr⟩,
-          fun ⟨hs, hc⟩ => ⟨hs, Prod.ext hc
-            ((Tetrahedral.correctness k).trans
-              (by rw [hs, hc]; exact congrArg Prod.snd hout0.symm)), hout1⟩⟩)
+          fun ⟨hs, hc⟩ => ⟨hs, receiverOutput_eq_of_sender_choice k hout0 hs hc, hout1⟩⟩)
         fun _ _ => rfl
-    rw [hsum, Finset.sum_const, Tetrahedral.uniform_output (out 0 0) (out 1 0).1, nsmul_eq_mul,
-      Nat.cast_ofNat]
-    rw [show (24 : ℝ≥0∞) = 3 * 8 by norm_num,
-      ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)),
-      ← mul_assoc, ← mul_assoc, ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_mul,
-      ← ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num))]
+    rw [hsum, Finset.sum_const, Tetrahedral.uniform_output (out 0 0) (out 1 0).1, nsmul_eq_mul]
+    ennreal_to_real
     norm_num
-  · refine Finset.sum_eq_zero fun k _ => by
+  · -- Inconsistent outputs get zero weight from every shuffle.
+    refine Finset.sum_eq_zero fun k _ => by
       by_cases hk : Tetrahedral.senderOutput k = out 0 0 ∧ Tetrahedral.receiverOutput k = out 1 0 ∧
           out 1 1 = ((out 1 1).1, otSelect (out 0 1) (out 1 1).1)
       · exfalso
+        obtain ⟨hs, hr, hout1⟩ := hk
         apply hout
         intro j
         fin_cases j
         · have hc := Tetrahedral.correctness k
-          rw [hk.1, hk.2.1] at hc
+          rw [hs, hr] at hc
           exact Prod.ext rfl hc
-        · exact hk.2.2
+        · exact hout1
       · simp [hk]
+
+/-- Extract Bob's leaked round-2 slot-1 bit-pair from his singleton coalition view. -/
+private def leakBobSlot1Msg
+    (v₁ : (i : ({1} : Finset (Fin 2))) →
+      PartyView (Fin.cases (Fin 4 × Fin 4) (fun _ => Fin 4))
+        Deal211LeakTwoROTCoins deal211LeakTwoROTSc i.val) : Bool × Bool :=
+  let (_, r1, _) := (v₁ ⟨1, Finset.mem_singleton_self 1⟩).received
+  r1 rfl
 
 /-- Explicit distinguisher against corrupt Bob (`{1}`) testing whether his leaked slot-1 bit-pair
 agrees with Alice's unselected slot-1 bit `otSelect (out 0 1) (!(out 1 1).1)`. -/
@@ -1126,15 +1079,10 @@ private theorem eval_corrSemiHonestRealGame_deal211LeakTwoROT :
   calc _ = (PMF.uniformOfFintype (Fin 24)).bind fun _ =>
         (PMF.uniformOfFintype (∀ i : Fin 2, Deal211LeakTwoROTCoins i)).bind fun _ =>
           PMF.pure true := by
-        congr 1 with k : 1; congr 1 with coins : 1
-        simp [leakTwoROTDistinguisher, pairVec, mkLeakBobView]
+        congr 1 with k : 1
+        congr 1 with coins : 1
+        simp [leakTwoROTDistinguisher, leakTwoROTOut, pairVec, mkLeakBobView]
     _ = PMF.pure true := by simp [PMF.bind_const]
-
-private def boolEqEquiv (target : Bool) : Bool ≃ Bool where
-  toFun b := decide (target = b)
-  invFun b := if target then b else !b
-  left_inv b := by cases target <;> cases b <;> rfl
-  right_inv b := by cases target <;> cases b <;> rfl
 
 private theorem eval_corrSemiHonestIdealGame_deal211LeakTwoROT_drop
     (S : ℕ → (I : Finset (Fin 2)) → SetupSimulator deal211LeakTwoROTSc (fun _ => Unit)
@@ -1146,25 +1094,26 @@ private theorem eval_corrSemiHonestIdealGame_deal211LeakTwoROT_drop
           (pairVec (F := fun _ => Fin 2 → Bool × Bool) (fun _ => (false, false)) rb)))).bind
             fun v₁ =>
         (PMF.uniformOfFintype (Fin 2 → Bool)).map fun ub =>
-          decide (otSelect ((v₁ ⟨1, Finset.mem_singleton_self 1⟩).received.2.1 rfl) (!(rb 1).1) =
-            ub 1)) =
+          decide (otSelect (leakBobSlot1Msg v₁) (!(rb 1).1) = ub 1)) =
       PMF.uniformOfFintype Bool := by
   calc _ = (PMF.uniformOfFintype (Fin 2 → Bool × Bool)).bind (fun rb =>
         (ProbComp.eval (S 0 {1} (fun _ => ())
           (({1} : Finset (Fin 2)).restrict
             (pairVec (F := fun _ => Fin 2 → Bool × Bool) (fun _ => (false, false)) rb)))).bind
               fun _ => PMF.uniformOfFintype Bool) := by
-        congr 1 with rb : 1; congr 1 with v₁ : 1
-        let target :=
-          otSelect ((v₁ ⟨1, Finset.mem_singleton_self 1⟩).received.2.1 rfl) (!(rb 1).1)
-        have hproj : (PMF.uniformOfFintype (Fin 2 → Bool)).map (fun ub => ub 1) =
-            PMF.uniformOfFintype Bool := by
-          rw [← pi_uniformOfFintype (ι := Fin 2) (α := fun _ => Bool)]
-          exact pi_map_eval (fun _ => PMF.uniformOfFintype Bool) 1
-        rw [show (fun ub : Fin 2 → Bool => decide (target = ub 1)) =
-            (fun b => decide (target = b)) ∘ (fun ub : Fin 2 → Bool => ub 1) from rfl,
-          ← PMF.map_comp, hproj]
-        exact uniformOfFintype_map_equiv (boolEqEquiv target)
+        congr 1 with rb : 1
+        congr 1 with v₁ : 1
+        let target := otSelect (leakBobSlot1Msg v₁) (!(rb 1).1)
+        calc (PMF.uniformOfFintype (Fin 2 → Bool)).map (fun ub => decide (target = ub 1))
+            = ((PMF.uniformOfFintype (Fin 2 → Bool)).map (fun ub => ub 1)).map
+                (fun b => decide (target = b)) := by
+                rw [PMF.map_comp]
+                rfl
+          _ = (PMF.uniformOfFintype Bool).map (fun b => decide (target = b)) := by
+                rw [uniformOfFintype_pi_map_eval (1 : Fin 2)]
+          _ = PMF.uniformOfFintype Bool := by
+                ext b
+                cases target <;> cases b <;> simp [PMF.map_apply, PMF.uniformOfFintype_apply]
     _ = PMF.uniformOfFintype Bool := by simp [PMF.bind_const]
 
 private theorem eval_corrSemiHonestIdealGame_deal211LeakTwoROT
@@ -1191,12 +1140,10 @@ private theorem eval_corrSemiHonestIdealGame_deal211LeakTwoROT
     rfl
   simp only [hres]
   pmf_swap with v₁ ub
-  dsimp only [leakTwoROTDistinguisher, ProbComp.eval_pure, Function.comp_def]
-  change PMF.pure (decide (otSelect ((v₁ ⟨1, Finset.mem_singleton_self 1⟩).received.2.1 rfl)
-      (!(rb 1).1) =
+  dsimp only [leakTwoROTDistinguisher, leakBobSlot1Msg, ProbComp.eval_pure, Function.comp_def]
+  change PMF.pure (decide (otSelect (leakBobSlot1Msg v₁) (!(rb 1).1) =
     otSelect (if (rb 1).1 then (ub 1, (rb 1).2) else ((rb 1).2, ub 1)) (!(rb 1).1))) =
-    PMF.pure (decide (otSelect ((v₁ ⟨1, Finset.mem_singleton_self 1⟩).received.2.1 rfl)
-      (!(rb 1).1) = ub 1))
+    PMF.pure (decide (otSelect (leakBobSlot1Msg v₁) (!(rb 1).1) = ub 1))
   congr 2
   cases (rb 1).1 <;> rfl
 

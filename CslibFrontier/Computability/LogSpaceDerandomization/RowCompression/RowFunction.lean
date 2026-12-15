@@ -8,12 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.FalseOverflow
-public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Reference
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.SaturatedRoot
-public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Stationary
+import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Stationary
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.BoundedCap
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.PreloadedIteration
-import CslibFrontier.Foundations.Data.Finset.KthLargest
 
 /-!
 # Sharp comparison for a general row function
@@ -238,8 +236,8 @@ private theorem stationary_bound {scale : ℝ} (hs : 0 < scale) (hmargin : scale
 /-- Zero-increment continuation preserves the actual normalized decoder. -/
 private theorem continuation_preserved {ι : Type*} (s : Finset ι) (n : ℕ → ℕ)
     (Δ : ℕ → ι → Fin 2 → ℝ) (raw truth : ι → Fin 2 → ℝ)
-    {scale δ : ℝ} (hs : 0 < scale) (hmargin : scale ≤ η₀)
-    (hδ : 0 < δ) (hδs : δ ≤ scale) (m j r : ℕ) (hr : j + r ≤ m)
+    {scale δ : ℝ} (hmargin : scale ≤ η₀)
+    (hδs : δ ≤ scale) (m j r : ℕ) (hr : j + r ≤ m)
     (hno : ∀ i < j, stepThreshold s n (fun _ => K) (dyadicFloor δ m) Δ ⟨0, raw⟩ i ≤
       dyadicFloor δ m i)
     (hfirst : ∀ y ∈ s, 0 ≤ truth y 0) (hsecond : ∀ y ∈ s, |truth y 1| ≤ scale / 2)
@@ -247,19 +245,11 @@ private theorem continuation_preserved {ι : Type*} (s : Finset ι) (n : ℕ →
     let b := stationaryState s n (fun _ => K) (dyadicFloor δ m) Δ ⟨0, raw⟩ truth j
     let c := stationaryContinuation s n K (dyadicFloor δ m) Δ ⟨0, raw⟩ truth j r
     H (c.row y 0) (c.row y 1) (firstRank s K c.defaultValue c.row) =
-      H (b.row y 0) (b.row y 1) (firstRank s K b.defaultValue b.row) := by
-  have hb (y : ι) (ν : Fin 2) := abs_stationaryState_row_sub_le_dyadic
-    (s := s) (n := n) (K := fun _ => K) (Δ := Δ) (a := ⟨0, raw⟩) (truth := truth)
-    hδ.le m j (by omega) hno y ν
-  exact reference_iterate_output_eq (H := H) hs.le hK
-    (fun y hy => by linarith [(abs_le.mp (hb y 0)).1, hfirst y hy])
-    (fun y hy => abs_le.mpr ⟨by linarith [(abs_le.mp (hb y 1)).1, (abs_le.mp (hsecond y hy)).1],
-      by linarith [(abs_le.mp (hb y 1)).2, (abs_le.mp (hsecond y hy)).2]⟩)
-    (hmargin.trans_lt h.flat_lt) h.margin
-    (fun _ _ _ hx => h.entry_zero hx) (fun _ _ _ hq => h.gate_zero hq)
-    (fun _ _ _ _ hq hq' => h.gate_flat (hq.2.trans hmargin) (hq'.2.trans hmargin)) r
-    (fun i hi => hn (j + i) (Nat.le_add_right _ _) (by omega))
-    (fun i _ => by linarith [dyadicFloor_le_scale_div hδ.le m (j + i)]) y hy
+      H (b.row y 0) (b.row y 1) (firstRank s K b.defaultValue b.row) :=
+  stationaryContinuation_output_eq_dyadic_of_le (H := H) hδs hK m j r hr hno hfirst hsecond hn
+    (hmargin.trans_lt h.flat_lt) h.margin (fun _ _ _ hx => h.entry_zero hx)
+    (fun _ _ _ hq => h.gate_zero hq)
+    (fun _ _ _ _ hq hq' => h.gate_flat (hq.2.trans hmargin) (hq'.2.trans hmargin)) y hy
 
 /-- Cap-free actual relative comparison at fixed shape. The bounded initial default is
 necessary for the sentinel coupling; it is supplied by actual stationary preloss. -/
@@ -457,7 +447,7 @@ private theorem firstOverflow_truth_bound {scale : ℝ} (hs : 0 < scale) (hmargi
   have hp := hpre s n Δ raw truth m j hj.le hover.1 ε (fun i hi => hε i (hi.trans hj)) herrpre y hy
   have href : stateRootError H s K c ⟨0, truth⟩ y =
       stateRootError H s K b ⟨0, truth⟩ y :=
-    congrArg (· ^ (4⁻¹ : ℝ) - _) (h.continuation_preserved hK s n Δ raw truth hs hmargin hδ hδs m j
+    congrArg (· ^ (4⁻¹ : ℝ) - _) (h.continuation_preserved hK s n Δ raw truth hmargin hδs m j
       (m - j) (by omega) hover.1 hfirst hsecond hn y hy)
   calc
     _ ≤ |stateRootError H s K a c y| + |stateRootError H s K c

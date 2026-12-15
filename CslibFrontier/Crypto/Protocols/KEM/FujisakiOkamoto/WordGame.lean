@@ -24,7 +24,7 @@ Definition 2.4 / Figure 4, with random oracles `G` and `H`:
    the challenge ciphertext `c*` and the real key `k₀*`;
 3. draw an independent uniform key `k₁*` of length `keyLen n`;
 4. give the adversary the challenge word `Encryption.encKEMChallenge (pk, k_b*, c*)` and the
-   oracles `G`, `H` and decapsulation (`WordPKE.ccaWordOracle`), sharing the random oracles of
+   oracles `G`, `H` and decapsulation (`WordPKE.ccaFunctionOracle`), sharing the random oracles of
    step 2.
 
 Decapsulation runs the KEM's native decapsulation against the same random oracles, and refuses
@@ -37,8 +37,8 @@ Decapsulation runs the KEM's native decapsulation against the same random oracle
 to uniform words of length `coinLen n`. `H` is a random function from the canonical encodings
 `encHQuery (false, m, c)` with `m` of length `msgLen n` and `c` of length at most `ctLen n`
 (`WordPKE.isHQuery`) to uniform words of length `keyLen n`. A request outside these domains gets
-the empty word and leaves the oracle unchanged (`WordPKE.roWordOracle`). The honest algorithms only
-query inside the domains, except that encapsulation queries `H` at a ciphertext longer than
+the empty word and leaves the oracle unchanged (`WordPKE.roFunctionOracle`). The honest algorithms
+only query inside the domains, except that encapsulation queries `H` at a ciphertext longer than
 `ctLen n` when the PKE family produces one.
 
 **Advantage.** `WordPKE.ROMINDCCA` and `WordPKE.ROMINDCCABot` ask that the two sides `b = false`
@@ -52,10 +52,10 @@ derive them from IND-CPA security of the PKE family.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.roWordOracle`,
+* `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.roFunctionOracle`,
   `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.withRO`: the lazily sampled random oracles
   `G` and `H` of the game, and a word program run against them.
-* `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.ccaWordOracle`: the adversary's oracles.
+* `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.ccaFunctionOracle`: the adversary's oracles.
 * `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.romIndCcaExperimentWord`: the experiment, and
   its instances `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.romIndCcaGameWord` (`FO-notbot`)
   and `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.romIndCcaBotGameWord` (`FO^⊥`).
@@ -83,7 +83,7 @@ variable (P : WordPKE) (keyLen : ℕ → ℕ)
 `G` maps a message of length `msgLen n` to a uniform word of length `coinLen n`, and `H` maps a
 request satisfying `isHQuery` to a uniform word of length `keyLen n`. Any other request gets the
 empty word and leaves the caches unchanged. -/
-noncomputable def roWordOracle (n : ℕ) (request : RO × List Bool) :
+noncomputable def roFunctionOracle (n : ℕ) (request : RO × List Bool) :
     StateT (ROCache (List Bool) (List Bool) (List Bool) (List Bool)) ProbComp (List Bool) :=
   fun st => match request with
   | (.G, m) =>
@@ -98,23 +98,24 @@ noncomputable def roWordOracle (n : ℕ) (request : RO × List Bool) :
 
 /-- Run a word program over the oracles `G` and `H` against the game's random oracles, keeping
 their caches. -/
-noncomputable def withRO (n : ℕ) {α : Type} (program : WordOracleComp RO α) :
+noncomputable def withRO (n : ℕ) {α : Type} (program : FunctionOracleComp RO α) :
     StateT (ROCache (List Bool) (List Bool) (List Bool) (List Bool)) ProbComp α :=
   OracleComp.interpret
-    (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k)) (P.roWordOracle keyLen n))
+    (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
+        (P.roFunctionOracle keyLen n))
     program
 
 /-- The oracles of the adversary in a word ROM IND-CCA game with decapsulation program `decaps`:
 `G` and `H` are the game's random oracles, and decapsulation runs `decaps` against them, encoding
 its answer with `encSilentOption encBits`. Decapsulation of the challenge ciphertext `cStar` is
 refused with the empty word. -/
-noncomputable def ccaWordOracle (n : ℕ)
-    (decaps : List Bool → WordOracleComp RO (Option (List Bool))) (cStar : List Bool)
+noncomputable def ccaFunctionOracle (n : ℕ)
+    (decaps : List Bool → FunctionOracleComp RO (Option (List Bool))) (cStar : List Bool)
     (request : CCAOp × List Bool) :
     StateT (ROCache (List Bool) (List Bool) (List Bool) (List Bool)) ProbComp (List Bool) :=
   match request with
-  | (.G, m) => P.roWordOracle keyLen n (.G, m)
-  | (.H, w) => P.roWordOracle keyLen n (.H, w)
+  | (.G, m) => P.roFunctionOracle keyLen n (.G, m)
+  | (.H, w) => P.roFunctionOracle keyLen n (.H, w)
   | (.decaps, c) =>
     if c = cStar then pure []
     else encSilentOption encBits <$> P.withRO keyLen n (decaps c)
@@ -124,24 +125,24 @@ decapsulation `decaps n pk dk`, at parameter `n` with challenge bit `b`
 ([HofheinzHoevelmannsKiltz2017], ePrint 2017/604 (2 Nov 2021), §2.2, Def. 2.4 / Fig. 4, with
 random oracles `G` and `H`). The challenge `(c*, k₀*)` is `encaps` against fresh lazy random
 oracles; `k₁*` is uniform of length `keyLen n`; and the adversary `A` receives
-`encKEMChallenge (pk, k_b*, c*)` with the oracles `ccaWordOracle`, sharing the random oracles of
+`encKEMChallenge (pk, k_b*, c*)` with the oracles `ccaFunctionOracle`, sharing the random oracles of
 the challenge. It is the word counterpart of `Scheme.romIndCcaExperiment`. -/
 noncomputable def romIndCcaExperimentWord {DK : Type} (keyGen : ℕ → ProbComp (List Bool × DK))
-    (decaps : ℕ → List Bool → DK → List Bool → WordOracleComp RO (Option (List Bool)))
-    (A : ℕ → List Bool → WordOracleComp CCAOp Bool) (b : Bool) (n : ℕ) : ProbComp Bool := do
+    (decaps : ℕ → List Bool → DK → List Bool → FunctionOracleComp RO (Option (List Bool)))
+    (A : ℕ → List Bool → FunctionOracleComp CCAOp Bool) (b : Bool) (n : ℕ) : ProbComp Bool := do
   let (pk, dk) ← keyGen n
   let ((cStar, kReal), st) ← (P.withRO keyLen n (P.encaps keyLen n pk)).run {}
   let kRand ← BitString.sampleList (keyLen n)
   let (guess, _) ← (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-      (P.ccaWordOracle keyLen n (decaps n pk dk) cStar))
+      (P.ccaFunctionOracle keyLen n (decaps n pk dk) cStar))
     (A n (Encryption.encKEMChallenge (pk, if b then kRand else kReal, cStar)))).run st
   return guess
 
 /-- **The word ROM IND-CCA game** for `FO-notbot` at parameter `n` with challenge bit `b`:
 `romIndCcaExperimentWord` with key generation `keyGenNotBot` and decapsulation `decapsNotBot`
 ([HofheinzHoevelmannsKiltz2017], ePrint 2017/604 (2 Nov 2021), §3.2.2, Fig. 12). -/
-noncomputable def romIndCcaGameWord (A : ℕ → List Bool → WordOracleComp CCAOp Bool) (b : Bool)
+noncomputable def romIndCcaGameWord (A : ℕ → List Bool → FunctionOracleComp CCAOp Bool) (b : Bool)
     (n : ℕ) : ProbComp Bool :=
   P.romIndCcaExperimentWord keyLen (P.keyGenNotBot keyLen)
     (fun n _ dk c => P.decapsNotBot keyLen n dk c) A b n
@@ -150,7 +151,7 @@ noncomputable def romIndCcaGameWord (A : ℕ → List Bool → WordOracleComp CC
 `romIndCcaExperimentWord` with the key generation `keyGen` of `P` and the explicit-rejection
 decapsulation `decapsBot` ([HofheinzHoevelmannsKiltz2017], ePrint 2017/604 (2 Nov 2021), §3.3,
 Fig. 18). -/
-noncomputable def romIndCcaBotGameWord (A : ℕ → List Bool → WordOracleComp CCAOp Bool)
+noncomputable def romIndCcaBotGameWord (A : ℕ → List Bool → FunctionOracleComp CCAOp Bool)
     (b : Bool) (n : ℕ) : ProbComp Bool :=
   P.romIndCcaExperimentWord keyLen P.keyGen (fun n pk sk c => P.decapsBot keyLen n pk sk c) A b n
 

@@ -8,23 +8,22 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.MaskingJoint
 public import CslibFrontier.Privacy.DifferentialPrivacy.PairwiseClose
-public import CslibFrontier.Foundations.Probability.Gaussian.PiDensity
 public import CslibFrontier.Probability.ShiftMixture
 public import Mathlib.MeasureTheory.Integral.Prod
+import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
+import CslibFrontier.Foundations.Probability.Gaussian.PiDensity
+import CslibFrontier.Probability.MaskingJoint
 import CslibFrontier.Privacy.DifferentialPrivacy.Gaussian
-import CslibFrontier.Foundations.MeasureTheory.Integral.Pi
-import CslibFrontier.Tactic.RealLog
-import Mathlib.Data.ZMod.Basic
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 
 /-!
 # Two-share masking over a finite group: a Rényi order-2 bound
 
 Over a finite additive group `G` (a bit: `ZMod 2`; a byte: `Fin 8 → ZMod 2`), a secret `x` is
-split into the shares `(r, x - r)` with a mask `r` that is uniform and drawn afresh for every trace.
+split into the shares `(r, x - r)` (reconstructing `(x - r) + r = x`) with a mask `r` that is
+uniform and drawn afresh for every trace.
 Share 1 with value `b` leaks with density `f b`, share 2 with density `g b`, independently given
 the shares, so a trace has the density `p_x = |G|⁻¹ ∑ r, f r ⊗ g (x - r)`
 (`Cslib.Probability.maskDensity`). This file bounds the Rényi divergence of order 2 between the
@@ -36,9 +35,11 @@ the guessing bounds built on it consume, through the order-2 conversion
 **No field-size factor.** Since `r ↦ x - r` is a bijection, the mean density `f̄` drops out of
 `p_x - p_{x'} = |G|⁻¹ ∑ r, (f r - f̄)(g (x - r) - g (x' - r))`, and the Cauchy–Schwarz inequality
 over the mask gives `(p_x - p_{x'})² ≤ 4 V_f V_g` with the share variances
-`V_f = |G|⁻¹ ∑ r, (f r - f̄)²` (`Cslib.Probability.sq_maskDensity_sub_le`). By Parseval's identity
-`V_f` is the sum of the squared nonconstant Walsh–Fourier coefficients of `r ↦ f r`, so this is the
-Fourier bound written without characters; `|G|` never appears. Given a positive lower bound
+`V_f = |G|⁻¹ ∑ r, (f r - f̄)²` (`Cslib.Probability.sq_maskDensity_sub_le`). Over `(ZMod 2)^n`,
+Parseval's identity identifies `V_f` with the sum of the squared nonconstant Walsh–Fourier
+coefficients of `r ↦ f r` (over a finite abelian group, with the sum of the squared moduli of its
+nonconstant Fourier coefficients), so this is the Fourier bound written without characters or
+commutativity; `|G|` never appears. Given a positive lower bound
 `F ⊗ H ≤ p_{x'}`, the second moment of the density of `x` with respect to that of `x'` is then at
 most `1 + 4 (∫ V_f / F)(∫ V_g / H)` (`Cslib.Probability.integral_sq_div_maskDensity_le`). Both
 are the group case of `Probability/MaskingJoint`, which needs only that each share's law does not
@@ -101,16 +102,18 @@ section Abstract
 variable {X Y : Type*}
 
 /-- **The leakage density of a masked secret.** Over a finite additive group `G`, the secret `x`
-is split into the shares `(r, x - r)` with `r` uniform. Share 1 with value `b` leaks with density
-`f b`, share 2 with value `b` with density `g b`, independently, so the leakage pair `(y, z)` has
-density `|G|⁻¹ ∑ r, f r y · g (x - r) z`. -/
+is split into the shares `(r, x - r)` (reconstructing `(x - r) + r = x`) with `r` uniform. Share 1
+with value `b` leaks with density `f b`, share 2 with value `b` with density `g b`, independently,
+so the leakage pair `(y, z)` has density `|G|⁻¹ ∑ r, f r y · g (x - r) z`. -/
 @[expose] noncomputable def maskDensity (f : G → X → ℝ) (g : G → Y → ℝ) (x : G) (z : X × Y) : ℝ :=
   (Fintype.card G : ℝ)⁻¹ * ∑ r, f r z.1 * g (x - r) z.2
 
 omit [AddGroup G] in
 /-- **The share variance** `|G|⁻¹ ∑ r, (f r y - f̄ y)²` of the leakage densities over a uniform
-share, where `f̄ = |G|⁻¹ ∑ r, f r` is their mean. By Parseval's identity it is the sum of the
-squares of the nonconstant Walsh–Fourier coefficients of `r ↦ f r y`. -/
+share, where `f̄ = |G|⁻¹ ∑ r, f r` is their mean. Over `(ZMod 2)^n`, Parseval's identity
+identifies this with the sum of the squares of the nonconstant Walsh–Fourier coefficients of
+`r ↦ f r y` (over a finite abelian group, of the squared moduli of the nonconstant Fourier
+coefficients). For empty `G` it is `0`, by the convention `0⁻¹ = 0`. -/
 @[expose] noncomputable def shareVariance (f : G → X → ℝ) (y : X) : ℝ :=
   (Fintype.card G : ℝ)⁻¹ * ∑ r, (f r y - (Fintype.card G : ℝ)⁻¹ * ∑ s, f s y) ^ 2
 
@@ -172,12 +175,13 @@ theorem integrable_maskDensity (hf : ∀ r, Integrable (f r) ρ₁) (hg : ∀ r,
     (x : G) : Integrable (maskDensity f g x) (ρ₁.prod ρ₂) :=
   (integrable_finsetSum _ fun r _ => (hf r).mul_prod (hg (x - r))).const_mul _
 
-/-- The masked density has integral `1` when the share densities do. -/
-theorem integral_maskDensity (hf : ∀ r, Integrable (f r) ρ₁) (hg : ∀ r, Integrable (g r) ρ₂)
-    (hf1 : ∀ r, ∫ y, f r y ∂ρ₁ = 1) (hg1 : ∀ r, ∫ z, g r z ∂ρ₂ = 1) (x : G) :
-    ∫ z, maskDensity f g x z ∂(ρ₁.prod ρ₂) = 1 := by
+/-- The masked density has integral `1` when the share densities do (integrability follows, since
+a nonintegrable function has Bochner integral `0`). -/
+theorem integral_maskDensity (hf1 : ∀ r, ∫ y, f r y ∂ρ₁ = 1) (hg1 : ∀ r, ∫ z, g r z ∂ρ₂ = 1)
+    (x : G) : ∫ z, maskDensity f g x z ∂(ρ₁.prod ρ₂) = 1 := by
   simp only [maskDensity]
-  rw [integral_const_mul, integral_finsetSum _ fun r _ => (hf r).mul_prod (hg (x - r))]
+  rw [integral_const_mul, integral_finsetSum _ fun r _ =>
+    (integrable_of_integral_eq_one (hf1 r)).mul_prod (integrable_of_integral_eq_one (hg1 (x - r)))]
   simp only [integral_prod_mul, hf1, hg1, mul_one, Finset.sum_const, Finset.card_univ,
     nsmul_eq_mul]
   exact inv_mul_cancel₀ (by simp)
@@ -194,8 +198,7 @@ moment of the density of `x` with respect to that of `x'` is at most
 `1 + 4 (∫ V_f / F) (∫ V_g / H)`, with the share variances `V_f`, `V_g` of `shareVariance`: the
 chi-square divergence is at most the product of the two shares' terms, with no factor depending on
 the size of `G`. -/
-theorem integral_sq_div_maskDensity_le (hf : ∀ r, Integrable (f r) ρ₁)
-    (hg : ∀ r, Integrable (g r) ρ₂)
+theorem integral_sq_div_maskDensity_le
     (hf1 : ∀ r, ∫ y, f r y ∂ρ₁ = 1) (hg1 : ∀ r, ∫ z, g r z ∂ρ₂ = 1) {F : X → ℝ} {H : Y → ℝ}
     (hF : ∀ y, 0 < F y) (hH : ∀ z, 0 < H z)
     (hFi : Integrable (fun y => shareVariance f y / F y) ρ₁)
@@ -204,6 +207,8 @@ theorem integral_sq_div_maskDensity_le (hf : ∀ r, Integrable (f r) ρ₁)
     Integrable (fun z => maskDensity f g x z ^ 2 / maskDensity f g x' z) (ρ₁.prod ρ₂) ∧
       ∫ z, maskDensity f g x z ^ 2 / maskDensity f g x' z ∂(ρ₁.prod ρ₂) ≤
         1 + 4 * (∫ y, shareVariance f y / F y ∂ρ₁) * ∫ z, shareVariance g z / H z ∂ρ₂ := by
+  have hf (r : G) := integrable_of_integral_eq_one (hf1 r)
+  have hg (r : G) := integrable_of_integral_eq_one (hg1 r)
   have hu : ∑ _r : G, (Fintype.card G : ℝ)⁻¹ = 1 := by
     rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_inv_cancel₀ (by simp)]
   simp only [shareVariance_eq, maskDensity_eq] at hFi hHi hlow ⊢
@@ -218,29 +223,6 @@ end Abstract
 section Gaussian
 
 variable {d : ℕ}
-
-/-- `φ_a φ_b / φ_c = exp ((a - c)(b - c) / w) · φ_{a + b - c}` for Gaussian densities of variance
-`w`, by completing the square. -/
-private theorem gaussianPDFReal_mul_div (a b c : ℝ) {w : ℝ≥0} (hw : w ≠ 0) (x : ℝ) :
-    gaussianPDFReal a w x * gaussianPDFReal b w x / gaussianPDFReal c w x =
-      exp ((a - c) * (b - c) / w) * gaussianPDFReal (a + b - c) w x := by
-  have hw' : (0 : ℝ) < w := by positivity
-  have hpi : 0 < Real.pi := Real.pi_pos
-  simp only [gaussianPDFReal]
-  real_log
-
-/-- The vector form of `gaussianPDFReal_mul_div`. -/
-theorem gaussProd_mul_div (a b c : Fin d → ℝ) {w : ℝ≥0} (hw : w ≠ 0) (y : Fin d → ℝ) :
-    gaussProd a w y * gaussProd b w y / gaussProd c w y =
-      exp ((∑ k, (a k - c k) * (b k - c k)) / w) * gaussProd (a + b - c) w y := by
-  simp only [gaussProd, ← Finset.prod_mul_distrib, ← Finset.prod_div_distrib,
-    gaussianPDFReal_mul_div _ _ _ hw, Finset.sum_div, exp_sum, Pi.add_apply, Pi.sub_apply]
-
-/-- `∫ φ_a φ_b / φ_c = exp (⟨a - c, b - c⟩ / w)` for Gaussian vector densities of variance `w`. -/
-theorem integral_gaussProd_mul_div (a b c : Fin d → ℝ) {w : ℝ≥0} (hw : w ≠ 0) :
-    ∫ y, gaussProd a w y * gaussProd b w y / gaussProd c w y =
-      exp ((∑ k, (a k - c k) * (b k - c k)) / w) := by
-  simp only [gaussProd_mul_div a b c hw, integral_const_mul, integral_gaussProd _ hw, mul_one]
 
 /-- The mean of the leakage vectors `ℓ r` over a uniform share. -/
 private noncomputable def meanLeak (ℓ : G → Fin d → ℝ) (k : Fin d) : ℝ :=
@@ -271,13 +253,6 @@ private theorem mean_sum_sq_sub (ℓ : G → Fin d → ℝ) (y : Fin d → ℝ) 
   rw [hcomm, leakVar, hcomm, ← Finset.sum_add_distrib]
   exact Finset.sum_congr rfl fun k _ => mean_sq_sub (fun r => ℓ r k) (y k)
 
-/-- A Gaussian vector density in exponential form. -/
-theorem gaussProd_eq (m : Fin d → ℝ) (w : ℝ≥0) (y : Fin d → ℝ) :
-    gaussProd m w y = (√(2 * π * w))⁻¹ ^ d * exp (-(∑ k, (y k - m k) ^ 2) / (2 * w)) := by
-  simp only [gaussProd, gaussianPDFReal, Finset.prod_mul_distrib, Finset.prod_const,
-    Finset.card_univ, Fintype.card_fin, ← exp_sum, neg_div, Finset.sum_neg_distrib,
-    Finset.sum_div]
-
 /-- **The geometric-mean lower bound.** By Jensen's inequality for `exp`, the masked density of
 Gaussian shares of variance `w` is at least the product of the Gaussians at the mean leakages,
 damped by `exp (-(V₁ + V₂) / (2 w))`. -/
@@ -303,9 +278,9 @@ private theorem le_maskDensity_gaussProd (ℓ₁ ℓ₂ : G → Fin d → ℝ) (
     ring
   have hrhs : maskDensity (fun r => gaussProd (ℓ₁ r) w) (fun r => gaussProd (ℓ₂ r) w) x z =
       K ^ 2 * (c * ∑ r, exp (u r)) := by
-    simp only [maskDensity, gaussProd_eq, u, exp_add, Finset.mul_sum]
+    simp only [maskDensity, gaussProd_eq, Fintype.card_fin, u, exp_add, Finset.mul_sum]
     exact Finset.sum_congr rfl fun r _ => by ring
-  rw [hrhs, gaussProd_eq, gaussProd_eq]
+  rw [hrhs, gaussProd_eq, gaussProd_eq, Fintype.card_fin]
   calc exp (-(leakVar ℓ₁ + leakVar ℓ₂) / (2 * w)) *
         (K * exp (-(∑ k, (z.1 k - meanLeak ℓ₁ k) ^ 2) / (2 * w))) *
         (K * exp (-(∑ k, (z.2 k - meanLeak ℓ₂ k) ^ 2) / (2 * w)))
@@ -315,11 +290,6 @@ private theorem le_maskDensity_gaussProd (ℓ₁ ℓ₂ : G → Fin d → ℝ) (
           exp_add, exp_add]
         ring
     _ ≤ K ^ 2 * (c * ∑ r, exp (u r)) := mul_le_mul_of_nonneg_left hJ (by positivity)
-
-/-- Gaussian vector densities are positive. -/
-theorem gaussProd_pos (m : Fin d → ℝ) {w : ℝ≥0} (hw : w ≠ 0) (y : Fin d → ℝ) :
-    0 < gaussProd m w y :=
-  Finset.prod_pos fun _ _ => gaussianPDFReal_pos _ _ _ hw
 
 /-- The share variance is at most the mean square distance to any positive `φ`, so
 `V_f / (exp (-L) φ) ≤ exp L · |G|⁻¹ ∑ r, (f r² / φ - 2 f r + φ)`. -/
@@ -431,7 +401,6 @@ private theorem integral_sq_div_maskDensity_gaussProd_le (ℓ₁ ℓ₂ : G → 
   obtain ⟨hi₁, hI₁⟩ := integral_shareVariance_gaussProd_le ℓ₁ hw h₁
   obtain ⟨hi₂, hI₂⟩ := integral_shareVariance_gaussProd_le ℓ₂ hw h₂
   obtain ⟨hI, hle⟩ := integral_sq_div_maskDensity_le (ρ₁ := volume) (ρ₂ := volume)
-    (fun _ => integrable_gaussProd _ _) (fun _ => integrable_gaussProd _ _)
     (fun _ => integral_gaussProd _ hw) (fun _ => integral_gaussProd _ hw)
     (fun y => mul_pos (exp_pos _) (gaussProd_pos _ hw y))
     (fun z => mul_pos (exp_pos _) (gaussProd_pos _ hw z)) hi₁ hi₂ (x := x) (x' := x')
@@ -529,59 +498,6 @@ private theorem shareTerm_le {A σsq : ℝ} {w : ℝ≥0} (hσ : 0 < σsq) (hw2 
   have h0 : 0 ≤ exp (A ^ 2 / w) - 1 := by linarith [one_le_exp (div_nonneg (sq_nonneg A) hw.le)]
   exact mul_le_mul (exp_le_exp.2 h1) (by linarith [exp_le_exp.2 h2]) h0 (exp_pos _).le
 
-/-- `∏ q' · (∏ p / ∏ q')² = ∏ (p² / q')` in `ℝ≥0∞`, for `q' > 0`. -/
-theorem ofReal_prod_mul_ofReal_div_sq {N : ℕ} {p q : Fin N → ℝ} (hp : ∀ j, 0 ≤ p j)
-    (hq : ∀ j, 0 < q j) :
-    ENNReal.ofReal (∏ j, q j) * ENNReal.ofReal ((∏ j, p j) / ∏ j, q j) ^ 2 =
-      ∏ j, ENNReal.ofReal (p j ^ 2 / q j) := by
-  have hpos : 0 < ∏ j, q j := Finset.prod_pos fun j _ => hq j
-  rw [← ENNReal.ofReal_prod_of_nonneg fun j _ => div_nonneg (sq_nonneg _) (hq j).le,
-    ← ENNReal.ofReal_pow (div_nonneg (Finset.prod_nonneg fun j _ => hp j) hpos.le),
-    ← ENNReal.ofReal_mul hpos.le]
-  congr 1
-  rw [Finset.prod_div_distrib, Finset.prod_pow]
-  field_simp [hpos.ne']
-
-/-- **Product laws from per-observation Rényi order-2 moments.** Let `N` observations be
-independent with positive densities `q j` (secret `x`) and `q' j` (secret `x'`) with respect to a
-σ-finite `ρ`. If every `∫ (q j)² / q' j ≤ exp c`, then for every set `B` and `0 < δ` the product
-laws satisfy `P B ≤ exp (N c + log (1 / δ)) · P' B + δ`
-(`Cslib.Privacy.measure_le_of_lintegral_sq_le`). -/
-theorem withDensity_pi_le_of_lintegral_sq_div_le {Z : Type*} [MeasurableSpace Z]
-    {ρ : Measure Z} [SigmaFinite ρ] {N : ℕ} {q q' : Fin N → Z → ℝ} (hq : ∀ j z, 0 < q j z)
-    (hq' : ∀ j z, 0 < q' j z) (hqm : ∀ j, Measurable (q j)) (hqm' : ∀ j, Measurable (q' j))
-    {c : ℝ} (hc : ∀ j, ∫⁻ z, ENNReal.ofReal (q j z ^ 2 / q' j z) ∂ρ ≤ ENNReal.ofReal (exp c))
-    {δ : ℝ} (hδ : 0 < δ) (B : Set (Fin N → Z)) :
-    ((Measure.pi fun _ => ρ).withDensity fun y => ENNReal.ofReal (∏ j, q j (y j))) B ≤
-      ENNReal.ofReal (exp (N * c + log (1 / δ))) *
-        ((Measure.pi fun _ => ρ).withDensity fun y => ENNReal.ofReal (∏ j, q' j (y j))) B +
-      ENNReal.ofReal δ := by
-  have hPm : Measurable fun y : Fin N → Z => ENNReal.ofReal (∏ j, q' j (y j)) :=
-    (Finset.measurable_prod _ fun j _ => (hqm' j).comp (measurable_pi_apply j)).ennreal_ofReal
-  have hhm : Measurable fun y : Fin N → Z =>
-      ENNReal.ofReal ((∏ j, q j (y j)) / ∏ j, q' j (y j)) :=
-    ((Finset.measurable_prod _ fun j _ => (hqm j).comp (measurable_pi_apply j)).div
-      (Finset.measurable_prod _ fun j _ => (hqm' j).comp (measurable_pi_apply j))).ennreal_ofReal
-  have hpos (y : Fin N → Z) : 0 < ∏ j, q' j (y j) := Finset.prod_pos fun j _ => hq' j (y j)
-  refine Cslib.Privacy.measure_le_of_lintegral_sq_le (f := fun y =>
-    ENNReal.ofReal ((∏ j, q j (y j)) / ∏ j, q' j (y j))) ?_ ?_ hδ
-  · rw [← withDensity_mul _ hPm hhm]
-    congr 1
-    funext y
-    rw [Pi.mul_apply, ← ENNReal.ofReal_mul (hpos y).le, mul_div_cancel₀ _ (hpos y).ne']
-  rw [lintegral_withDensity_eq_lintegral_mul _ hPm (hhm.pow_const 2)]
-  have hpt (y : Fin N → Z) :=
-    ofReal_prod_mul_ofReal_div_sq (fun j => (hq j (y j)).le) fun j => hq' j (y j)
-  simp only [Pi.mul_apply]
-  rw [lintegral_congr hpt, lintegral_fintype_prod_eq_prod
-    (f := fun j z => ENNReal.ofReal (q j z ^ 2 / q' j z)) fun j =>
-    (((hqm j).pow_const 2).div (hqm' j)).ennreal_ofReal]
-  calc ∏ j, ∫⁻ z, ENNReal.ofReal (q j z ^ 2 / q' j z) ∂ρ
-      ≤ ∏ _j : Fin N, ENNReal.ofReal (exp c) := Finset.prod_le_prod fun j _ => hc j
-    _ = ENNReal.ofReal (exp (N * c)) := by
-        rw [Finset.prod_const, Finset.card_univ, Fintype.card_fin,
-          ← ENNReal.ofReal_pow (exp_pos _).le, ← exp_natCast_mul]
-
 omit [MeasurableSpace G] [MeasurableSingletonClass G] in
 /-- One masked trace (noise `w ≥ σsq / 2` per share) has Rényi order-2 moment at most
 `exp (4 β₁ β₂)`, `βᵢ = exp (Aᵢ² / σsq) (exp (2 Aᵢ² / σsq) - 1)`. -/
@@ -607,12 +523,13 @@ private theorem lintegral_ofReal_sq_div_maskDensity_le (ℓ₁ ℓ₂ : G → Fi
   nlinarith [mul_le_mul hb₁ hb₂ h0₂ (h0₁.trans hb₁)]
 
 /-- **Masked Gaussian traces are pairwise close (Rényi order 2).** Over a finite additive group
-`G`, the secret `x` is split into the shares `(r, x - r)` with a fresh uniform mask `r` (law `μ`)
-in every trace. In trace `j` of `N`, sample `k` is `ℓ₁ j r k + ℓ₂ j (x - r) k` plus Gaussian noise
-of variance `v ≥ σsq > 0`, independent across samples and traces. If every leakage vector of share
-`i` is within `Aᵢ` (in Euclidean norm) of its mean over a uniform share, then for every `0 < δ`
-the record laws of all secrets are `(N c + log (1 / δ), δ)`-pairwise close, with
-`c = 4 β₁ β₂` and `βᵢ = exp (Aᵢ² / σsq) (exp (2 Aᵢ² / σsq) - 1)`. For small `Aᵢ² / σsq`,
+`G`, the secret `x` is split into the shares `(r, x - r)` (reconstructing `(x - r) + r = x`) with a
+fresh uniform mask `r` (law `μ`) in every trace. In trace `j` of `N`, sample `k` is
+`ℓ₁ j r k + ℓ₂ j (x - r) k` plus Gaussian noise of variance `v ≥ σsq > 0`, independent across
+samples and traces. If every leakage vector of share `i` is within `Aᵢ` (in Euclidean norm) of its
+mean over a uniform share, then for every `0 < δ` the record laws of all secrets are
+`(N c + log (1 / δ), δ)`-pairwise close, with `c = 4 β₁ β₂` and
+`βᵢ = exp (Aᵢ² / σsq) (exp (2 Aᵢ² / σsq) - 1)`. For small `Aᵢ² / σsq`,
 `c ≈ 16 A₁² A₂² / σsq²`; a bit with leakages `ℓ 0`, `ℓ 1` at distance `a` has `A = a / 2`, so
 `c ≈ a₁² a₂² / σsq²`, where the unmasked trace of `pairwiseClose_pi_gaussianReal` costs `a² / σsq`.
 No factor depends on the size of `G`. -/
@@ -646,12 +563,11 @@ theorem pairwiseClose_pi_gaussianMixture_mask (μ : Measure G) [IsProbabilityMea
   rw [hvw, pi_gaussianMixture_mask_eq_map μ hμ ℓ₁ ℓ₂ hw x,
     pi_gaussianMixture_mask_eq_map μ hμ ℓ₁ ℓ₂ hw x', Measure.map_apply hmap hA,
     Measure.map_apply hmap hA]
-  exact withDensity_pi_le_of_lintegral_sq_div_le (q := q x) (q' := q x') (hq0 x) (hq0 x')
-    (hqm x) (hqm x') (fun j => lintegral_ofReal_sq_div_maskDensity_le (ℓ₁ j) (ℓ₂ j) hσ hw2
-      (h₁ j) (h₂ j) x x') hδ _
+  simpa only [Fintype.card_fin] using Cslib.Privacy.withDensity_pi_le_of_lintegral_sq_div_le
+    (q := q x) (q' := q x') (fun j z => (hq0 x j z).le) (hq0 x') (hqm x) (hqm x')
+    (fun j => lintegral_ofReal_sq_div_maskDensity_le (ℓ₁ j) (ℓ₂ j) hσ hw2 (h₁ j) (h₂ j) x x') hδ _
 
 end Gaussian
-
 
 /-! ### A witness: a masked bit -/
 
@@ -662,37 +578,35 @@ private noncomputable def bitMaskLaw : Measure (ZMod 2) :=
 private instance : IsProbabilityMeasure bitMaskLaw :=
   ⟨by simp [bitMaskLaw, ← two_mul, ENNReal.mul_inv_cancel]⟩
 
-private theorem zmod_two_cases (r : ZMod 2) : r = 0 ∨ r = 1 := by
-  revert r; decide
-
 private theorem bitMaskLaw_real (r : ZMod 2) :
     bitMaskLaw.real {r} = (Fintype.card (ZMod 2) : ℝ)⁻¹ := by
   have h01 : (0 : ZMod 2) ≠ 1 := by decide
-  rcases zmod_two_cases r with rfl | rfl <;>
+  rcases ZMod.eq_zero_or_one r with rfl | rfl <;>
     simp [bitMaskLaw, measureReal_def, Set.indicator, h01, h01.symm]
 
 /-- The leakage of a share in a one-sample trace: its value. -/
-private def bitLeak {N : ℕ} (_ : Fin N) (b : ZMod 2) : Fin 1 → ℝ :=
+private def bitLeak (b : ZMod 2) : Fin 1 → ℝ :=
   fun _ => if b = 0 then 0 else 1
 
-private theorem bitLeak_dev {N : ℕ} (j : Fin N) (r : ZMod 2) :
-    ∑ k, (bitLeak j r k - (Fintype.card (ZMod 2) : ℝ)⁻¹ * ∑ s, bitLeak j s k) ^ 2 ≤
+private theorem bitLeak_dev (r : ZMod 2) :
+    ∑ k, (bitLeak r k - (Fintype.card (ZMod 2) : ℝ)⁻¹ * ∑ s, bitLeak s k) ^ 2 ≤
       (1 / 2) ^ 2 := by
   rw [show (Finset.univ : Finset (ZMod 2)) = {0, 1} from rfl]
   have h10 : (1 : ZMod 2) ≠ 0 := by decide
-  rcases zmod_two_cases r with rfl | rfl <;> norm_num [bitLeak, h10]
+  rcases ZMod.eq_zero_or_one r with rfl | rfl <;> norm_num [bitLeak, h10]
 
-/-- Both shares of a bit leak their values into one sample with noise of variance `100`: the
-hypotheses are satisfiable, with `A = 1/2` for each share (cost per trace below `1/9000`, against
-`1/100` unmasked). -/
+/-- Both shares of a bit leak their values into one sample with noise of variance `100`: this
+witnesses satisfiability of the hypotheses of `pairwiseClose_pi_gaussianMixture_mask` with `A = 1/2`
+for each share (informally, the resulting per-trace cost is below `1/9000`, against `1/100`
+unmasked; only the instantiation is checked in Lean here). -/
 private example {N : ℕ} {v : ℝ≥0} (hv : (100 : ℝ) ≤ v) {δ : ℝ} (hδ : 0 < δ) :
-    Cslib.Privacy.PairwiseClose (fun x : ZMod 2 => Measure.pi fun j : Fin N =>
-        gaussianMixture bitMaskLaw (fun r => bitLeak j r + bitLeak j (x - r)) v)
+    Cslib.Privacy.PairwiseClose (fun x : ZMod 2 => Measure.pi fun _ : Fin N =>
+        gaussianMixture bitMaskLaw (fun r => bitLeak r + bitLeak (x - r)) v)
       (N * (4 * (Real.exp ((1 / 2) ^ 2 / 100) * (Real.exp (2 * (1 / 2) ^ 2 / 100) - 1)) *
         (Real.exp ((1 / 2) ^ 2 / 100) * (Real.exp (2 * (1 / 2) ^ 2 / 100) - 1))) +
         Real.log (1 / δ))
       (ENNReal.ofReal δ) :=
-  pairwiseClose_pi_gaussianMixture_mask bitMaskLaw bitMaskLaw_real (by norm_num) hv bitLeak_dev
-    bitLeak_dev hδ
+  pairwiseClose_pi_gaussianMixture_mask bitMaskLaw bitMaskLaw_real (by norm_num) hv
+    (fun _ => bitLeak_dev) (fun _ => bitLeak_dev) hδ
 
 end Cslib.Probability

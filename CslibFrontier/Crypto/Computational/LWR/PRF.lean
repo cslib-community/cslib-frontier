@@ -10,25 +10,14 @@ module
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.GGM.Security
 public import CslibFrontier.Crypto.Computational.LWR
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.ZMod.ModulusSwitch
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Computational.LWE.Module.Native
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.BitString.ZModPow2
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -63,7 +52,7 @@ endpoints):
 
 ## Main definitions
 
-* `Cslib.Crypto.LWRRomAdversary`, `Cslib.Crypto.lwrRomWordOracle`,
+* `Cslib.Crypto.LWRRomAdversary`, `Cslib.Crypto.lwrRomFunctionOracle`,
   `Cslib.Crypto.lwrRomWordRealGame`, `Cslib.Crypto.lwrRomWordIdealGame`: word-level two-oracle
   (`H` on `false`, `O` on `true`) random-oracle PRF games for `F_s(x) = ⌊(p/q) · ⟨H(x), s⟩⌉`.
 * `Cslib.Crypto.lwrRomWordDistinguisher`: uniform strict PPT `Q`-sample Module-LWR (`n = 1`)
@@ -105,7 +94,7 @@ endpoints):
   inspected locally (ePrint anti-bot gate), so internal BLMR '13 theorem/page locators remain
   unverified.
 * For the ROM PRF, queries are fixed-width `inLen κ`-bit words with `encList encNat` /
-  `encNat` wire encodings (`lwrRomWordOracle`), rejecting malformed words with `[]`.
+  `encNat` wire encodings (`lwrRomFunctionOracle`), rejecting malformed words with `[]`.
 
 ## References
 
@@ -180,12 +169,12 @@ section ROMPRF
 
 /-- Adaptive word-level adversary with a unary security parameter, auxiliary word, and two channels:
 `false` queries the random oracle `H(x)` and `true` queries the keyed/ideal oracle `O(x)`. -/
-abbrev LWRRomAdversary : Type := ℕ → List Bool → WordOracleComp Bool Bool
+abbrev LWRRomAdversary : Type := ℕ → List Bool → FunctionOracleComp Bool Bool
 
 /-- Word-level two-oracle interface for `H : BitString inLen → Fin d → ZMod q` (on channel `false`)
 and `O : BitString inLen → ZMod p` (on channel `true`). Valid queries are `inLen`-bit words;
 malformed queries receive `[]`. -/
-@[expose] def lwrRomWordOracle (inLen d q p : ℕ) (H : BitString inLen → Fin d → ZMod q)
+@[expose] def lwrRomFunctionOracle (inLen d q p : ℕ) (H : BitString inLen → Fin d → ZMod q)
     (O : BitString inLen → ZMod p) : Bool × List Bool → List Bool
   | (false, x) =>
     if x.length = inLen then
@@ -201,7 +190,7 @@ malformed queries receive `[]`. -/
   (secretLaw κ).bind fun s =>
     (PMF.uniformOfFintype (BitString (inLen κ) → Fin (d κ) → ZMod (q κ))).bind fun H =>
       ProbComp.eval ((A κ []).run fun req =>
-        pure (lwrRomWordOracle (inLen κ) (d κ) (q κ) (p κ) H
+        pure (lwrRomFunctionOracle (inLen κ) (d κ) (q κ) (p κ) H
           (fun x => ZMod.modulusSwitch (p κ) (H x ⬝ᵥ s)) req))
 
 /-- Ideal ROM PRF game: independent uniform random oracle `H` and uniform random function `F`
@@ -211,7 +200,7 @@ malformed queries receive `[]`. -/
   (PMF.uniformOfFintype (BitString (inLen κ) → Fin (d κ) → ZMod (q κ))).bind fun H =>
     (PMF.uniformOfFintype (BitString (inLen κ) → ZMod (p κ))).bind fun F =>
       ProbComp.eval ((A κ []).run fun req =>
-        pure (lwrRomWordOracle (inLen κ) (d κ) (q κ) (p κ) H F req))
+        pure (lwrRomFunctionOracle (inLen κ) (d κ) (q κ) (p κ) H F req))
 
 private def lwrRomWordCacheStep (inLen : ℕ) (rows : List (List ℕ)) (flat : List ℕ)
     (req : Bool × List Bool) (cache : List (List Bool × ℕ)) :
@@ -282,8 +271,7 @@ private theorem lwrRomWordDistinguisher_entry_le
       · simp only [hslot, ↓reduceIte]
         refine Or.inr ⟨(req.2, cache.length), rfl, ?_⟩
         have hflat := length_flat_le_encInput x
-        enc_len [encProd, encBits, encUnary_apply, Function.Embedding.coeFn_mk,
-          Function.Embedding.coe_refl, id_eq]
+        enc_len
       · simp [hslot]
     · simp
   · simp [hlen]
@@ -496,7 +484,7 @@ private theorem lwrCacheStep_none {inLen Q d q p : ℕ}
     (lwrSamplesVec samples) op cache.length hkt)
 
 private theorem lwrRomWordCache_eq_lazy {inLen Q d q p : ℕ} [NeZero q] [NeZero p]
-    (dist : PMF ((Fin d → ZMod q) × ZMod p)) {prog : WordOracleComp Bool Bool} {rem : ℕ}
+    (dist : PMF ((Fin d → ZMod q) × ZMod p)) {prog : FunctionOracleComp Bool Bool} {rem : ℕ}
     (hrem : prog.IsQueryBounded rem) :
     ∀ (cache : List (List Bool × ℕ)) (pre : Fin Q → (Fin d → ZMod q) × ZMod p),
       cache.length + rem ≤ Q →
@@ -523,7 +511,7 @@ private theorem lwrRomWordCache_eq_lazy {inLen Q d q p : ℕ} [NeZero q] [NeZero
       exact ih r cache pre (by simp at hk; omega) hinv
     | inr request =>
       rcases request with ⟨op, req⟩
-      have hq : (OracleComp.query (Sum.inr (op, req)) : WordOracleComp Bool (List Bool)) =
+      have hq : (OracleComp.query (Sum.inr (op, req)) : FunctionOracleComp Bool (List Bool)) =
           ProbOracleComp.query (op, req) := rfl
       rw [hq]
       conv_lhs =>
@@ -590,7 +578,7 @@ private theorem lwrRomWordPRF_eq_lwr_core {Q d q p inLen : ℕ} [NeZero q] [NeZe
         (A κ [])).run [])) =
     (PMF.pi fun _ : BitString inLen => dist).bind (fun table =>
       ProbComp.eval ((A κ []).run fun req =>
-        pure (lwrRomWordOracle inLen d q p
+        pure (lwrRomFunctionOracle inLen d q p
           (fun x => (table x).1) (fun x => (table x).2) req))) := by
   have hcache := lwrRomWordCache_eq_lazy (inLen := inLen) (Q := Q) dist hQ []
     (fun _ => ((0 : Fin d → ZMod q), (0 : ZMod p))) (by simp) (fun _ _ h => by simp at h)
@@ -619,12 +607,12 @@ private theorem lwrRomWordPRF_eq_lwr_core {Q d q p inLen : ℕ} [NeZero q] [NeZe
   rw [hlhs, hcache, ← RandomOracle.interpret_prob_eq_lazy (fun _ : BitString inLen => dist)
     (ProbOracleComp.simulate (lwrWordQuery inLen d q p) (A κ []))]
   refine congrArg (PMF.bind _) (funext fun table => ?_)
-  have hpure : (fun req => pure (lwrRomWordOracle inLen d q p
+  have hpure : (fun req => pure (lwrRomFunctionOracle inLen d q p
       (fun x => (table x).1) (fun x => (table x).2) req) :
         Bool × List Bool → ProbComp (List Bool)) =
       fun req => (lwrWordQuery inLen d q p req).run fun x => pure (table x) := by
     funext ⟨op, x⟩
-    dsimp only [lwrRomWordOracle, lwrWordQuery, lwrReply]
+    dsimp only [lwrRomFunctionOracle, lwrWordQuery, lwrReply]
     cases op <;> by_cases hx : x.length = inLen <;>
       simp [hx, ProbOracleComp.run_map, ProbOracleComp.run_query, lwrReply]
   rw [hpure, ← ProbOracleComp.run_simulate, ProbOracleComp.eval_run]
@@ -811,6 +799,10 @@ section GGMPRF
     (A : (κ : ℕ) → Matrix (Fin (m κ)) (Fin κ) (ZMod (q κ))) (seed : List Bool) : List Bool :=
   lwrPackModPow2Vec (wp seed.length) (lwrPRGVec m q wp A seed)
 
+/-- Binary encoding of nested natural-number matrix rows `List (List ℕ)` (a framed list of framed
+rows, each entry encoded in binary) used by `lwrPRG`. -/
+abbrev encLWRMatrix : List (List ℕ) ↪ List Bool := encList (encList encNat)
+
 /-- Output distribution of the algebraic LWR PRG on a uniform binary seed in `{0, 1}^κ`. -/
 @[expose] noncomputable def lwrPRGOutputDist (m q wp : ℕ → ℕ)
     (A : (κ : ℕ) → Matrix (Fin (m κ)) (Fin κ) (ZMod (q κ))) (κ : ℕ) :
@@ -890,7 +882,7 @@ private theorem lwrPRG_eq_lwrPRGWord {m q wp : ℕ → ℕ} [∀ κ, NeZero (q �
 
 private theorem computableInPolyTime_lwrPRGWord {q wp : ℕ → ℕ} {rows : ℕ → List (List ℕ)}
     (hq : ComputableInPolyTime q encUnary encNat) (hwp : ComputableInPolyTime wp encUnary encUnary)
-    (hrows : ComputableInPolyTime rows encUnary (encList (encList encNat))) :
+    (hrows : ComputableInPolyTime rows encUnary encLWRMatrix) :
     ComputableInPolyTime (lwrPRGWord q wp rows) encBits encBits := by
   let E := encProd encBits (encList encNat)
   have hmask : ComputableInPolyTime (fun p : ℕ × Bool => if p.2 then p.1 else 0)
@@ -917,7 +909,7 @@ theorem computableInPolyTime_lwrPRG {m q wp : ℕ → ℕ} [∀ κ, NeZero (q κ
     (hq : ComputableInPolyTime q encUnary encNat) (hwp : ComputableInPolyTime wp encUnary encUnary)
     (hA : ComputableInPolyTime
       (fun κ => List.ofFn fun i : Fin (m κ) => List.ofFn fun j : Fin κ => (A κ i j).val)
-      encUnary (encList (encList encNat))) :
+      encUnary encLWRMatrix) :
     ComputableInPolyTime (lwrPRG m q wp A) encBits encBits :=
   (computableInPolyTime_lwrPRGWord hq hwp hA).of_enc_eq fun seed =>
     congrArg encBits (lwrPRG_eq_lwrPRGWord A seed)
@@ -938,6 +930,31 @@ without fixing `A` and taking binary secrets, and plausibility holds for well-ch
     (fun κ => (PMF.uniformOfFintype (Fin (m κ) → ZMod (2 ^ wp κ))).map fun v =>
       encList encNat (List.ofFn fun i => (v i).val))
 
+/-- Word-level bit-packing map turning an `encList encNat`-encoded residue vector into packed
+`BitString.lowBits (wp κ)` bit strings. -/
+@[expose] def lwrPackWord (wp : ℕ → ℕ) (κ : ℕ) (w : List Bool) : List Bool :=
+  ((Decoder.list Decoder.nat).decode w).flatMap (BitString.lowBits (wp κ))
+
+/-- Evaluating `lwrPackWord wp` is polynomial-time computable when `wp` is unary polynomial-time. -/
+theorem computableInPolyTime_lwrPackWord {wp : ℕ → ℕ}
+    (hwp : ComputableInPolyTime wp encUnary encUnary) :
+    ComputableInPolyTime (fun p : ℕ × List Bool => lwrPackWord wp p.1 p.2)
+      (encProd encUnary encBits) encBits := by
+  have _ := hwp
+  realize_ppt [lwrPackWord]
+
+/-- Pushing an encoded residue-vector distribution through `lwrPackWord wp κ` yields the
+bit-packed pushforward under `lwrPackModPow2Vec (wp κ)`. -/
+theorem map_lwrPackWord_encodeVec {m : ℕ} (wp : ℕ → ℕ) (κ : ℕ)
+    (μ : PMF (Fin m → ZMod (2 ^ wp κ))) :
+    (μ.map fun v => encList encNat (List.ofFn fun i => (v i).val)).map (lwrPackWord wp κ) =
+      μ.map (lwrPackModPow2Vec (wp κ)) := by
+  rw [PMF.map_comp]
+  refine congrArg (PMF.map · μ) (funext fun v => ?_)
+  simp only [Function.comp_apply, lwrPackWord, Decoder.decode_enc, lwrPackModPow2Vec,
+    List.flatten_eq_flatMap, List.ofFn_eq_map, List.flatMap_map]
+  rfl
+
 /-- Fixed-matrix binary-secret LWR GGM instantiation step under `FixedMatrixBinaryLWR`: whenever
 `m * wp = 2κ`, `q, wp, A` are polynomial-time computable, and `FixedMatrixBinaryLWR m q wp A`
 holds, instantiating the GGM construction ([GGM1986]) with `lwrPRG` (patterned on
@@ -949,25 +966,12 @@ theorem lwrGGM_pseudorandomFunction_of_fixedMatrixBinaryLWR
     (hmwp : ∀ κ, m κ * wp κ = 2 * κ)
     (hA : ComputableInPolyTime
       (fun κ => List.ofFn fun i : Fin (m κ) => List.ofFn fun j : Fin κ => (A κ i j).val)
-      encUnary (encList (encList encNat)))
+      encUnary encLWRMatrix)
     (hprg : FixedMatrixBinaryLWR m q wp A) :
     PseudorandomFunction (GGM.eval (lwrPRG m q wp A)) := by
-  let pack (κ : ℕ) (w : List Bool) : List Bool :=
-    ((Decoder.list Decoder.nat).decode w).flatMap (BitString.lowBits (wp κ))
-  have hpack : ComputableInPolyTime (fun p : ℕ × List Bool => pack p.1 p.2)
-      (encProd encUnary encBits) encBits := by
-    have _ := hwp
-    realize_ppt [pack]
-  have hmap (κ : ℕ) (μ : PMF (Fin (m κ) → ZMod (2 ^ wp κ))) :
-      (μ.map fun v => encList encNat (List.ofFn fun i => (v i).val)).map (pack κ) =
-        μ.map (lwrPackModPow2Vec (wp κ)) := by
-    rw [PMF.map_comp]
-    refine congrArg (PMF.map · μ) (funext fun v => ?_)
-    simp only [Function.comp_apply, pack, Decoder.decode_enc, lwrPackModPow2Vec,
-      List.flatten_eq_flatMap, List.ofFn_eq_map, List.flatMap_map]
-    rfl
-  have hind := hprg.map (f := pack) hpack
-  simp only [hmap, ← generatorEnsemble_lwrPRG, map_lwrPackModPow2Vec_uniform, hmwp] at hind
+  have hind := hprg.map (f := lwrPackWord wp) (computableInPolyTime_lwrPackWord hwp)
+  simp only [map_lwrPackWord_encodeVec, ← generatorEnsemble_lwrPRG,
+    map_lwrPackModPow2Vec_uniform, hmwp] at hind
   exact GGM.pseudorandomFunction_of_indistinguishable
     (computableInPolyTime_lwrPRG A hq hwp hA) (length_lwrPRG A hmwp) hind
 

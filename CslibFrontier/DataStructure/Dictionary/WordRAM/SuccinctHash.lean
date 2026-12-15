@@ -312,7 +312,7 @@ theorem tsum_uniform_probeExcess_reducedPolyHash_le_five {U n_max : ℕ} (hnU : 
     (S : Finset (Fin U)) (u : Fin U) (hS : #(S.erase u) ≤ n_max) :
     (∑' θ : QuotHashSeed U n_max,
       (PMF.uniformOfFintype (QuotHashSeed U n_max)) θ *
-        (probeExcess n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2 S u : ℝ≥0∞)) ≤ 5 := by
+        (probeExcess n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot S u : ℝ≥0∞)) ≤ 5 := by
   classical
   let S_Q : Finset (Fin (2 ^ quotientBits U n_max)) :=
     (insert u (S.erase u)).image (quotientFin U n_max)
@@ -352,9 +352,13 @@ theorem tsum_uniform_probeExcess_reducedPolyHash_le_five {U n_max : ℕ} (hnU : 
         _ = (2 * 2 ^ (qBits U n_max - 1)) * 2 ^ (3 * hashB n_max) := by ring
     simpa [ReducedTopSeed] using
       Nat.le_of_mul_le_mul_right hmul (Nat.two_pow_pos (3 * hashB n_max))
-  simpa using tsum_uniform_probeExcess_twoStage_le
+  have hle := tsum_uniform_probeExcess_twoStage_le
     (qOf := qStage1 U n_max) (H := polyStage2 U n_max) (C_bad := 2)
     (isKWiseIndependentHash_polyStage2 U n_max) S u hS G hG hbad
+  rw [← Equiv.tsum_eq ReducedPolySeed.equivProd] at hle
+  simpa only [ReducedPolySeed.equivProd, Equiv.coe_fn_mk,
+    PMF.uniformOfFintype_apply, Fintype.card_congr ReducedPolySeed.equivProd] using
+    hle.trans_eq (by norm_num)
 
 /-! ## Section 3: `bucketMapOfState`, `DictStateInv`, and probe-excess cardinality bounds -/
 
@@ -387,16 +391,16 @@ theorem mOfSeed_lt (U n_max : ℕ) (θ : QuotHashSeed U n_max) (q : ℕ) :
 
 theorem evalQuotHash_keyQuotient_eq (U n_max : ℕ) (θ : QuotHashSeed U n_max) (u : Fin U) :
     evalQuotHash U n_max θ (keyQuotient (bucketBits n_max) u.val) =
-      polyStage2 U n_max θ.2 (qStage1 U n_max θ.1 u) :=
+      polyStage2 U n_max θ.bot (qStage1 U n_max θ.top u) :=
   rfl
 
 theorem feistelBucketHash_val_eq_hValOfSeed (U n_max : ℕ) (θ : QuotHashSeed U n_max) (u : Fin U) :
-    (feistelBucketHash n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2 u).val =
+    (feistelBucketHash n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot u).val =
       feistelBucket (bucketBits n_max) (hValOfSeed U n_max θ) u.val := by
   rw [feistelBucketHash_val_eq_feistelBucket]; rfl
 
 theorem feistelLocalMicro_val_eq_mOfSeed (U n_max : ℕ) (θ : QuotHashSeed U n_max) (u : Fin U) :
-    (feistelLocalMicro n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2 u).val =
+    (feistelLocalMicro n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot u).val =
       mOfSeed U n_max θ (keyQuotient (bucketBits n_max) u.val) := by
   dsimp only [feistelLocalMicro, mOfSeed, hValOfSeed]
   rw [Nat.shiftRight_eq_div_pow, evalQuotHash_keyQuotient_eq]
@@ -494,13 +498,13 @@ theorem chain_and_overflow_le_probeExcess {U V w₀ n_max base : ℕ}
     let m := mOfSeed U n_max θ q
     let gm := gmAt base U V w₀ n_max (hashSpace U w₀ n_max) s.mem
     (L b m).length ≤
-      1 + microCollCount n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+      1 + microCollCount n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
         (Dictionary.dom s_abs) u ∧
     bCount n_max gm b - effBucketCap n_max ≤
-      1 + bucketOvfCount n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+      1 + bucketOvfCount n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
         (Dictionary.dom s_abs) u ∧
     8 * (L b m).length + 6 * (bCount n_max gm b - effBucketCap n_max) ≤
-      14 + 8 * probeExcess n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+      14 + 8 * probeExcess n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
         (Dictionary.dom s_abs) u := by
   classical
   intro h1 b q m gm
@@ -526,8 +530,8 @@ theorem chain_and_overflow_le_probeExcess {U V w₀ n_max base : ℕ}
     if hj : j < bCount n_max gm b then ⟨uVal j, (hslot_key j hj).1⟩ else u
   have hkeyAt_props : ∀ j (hj : j < bCount n_max gm b),
       keyAt j ∈ Dictionary.dom s_abs ∧
-      feistelBucketHash n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2 (keyAt j) =
-        feistelBucketHash n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2 u ∧
+      feistelBucketHash n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot (keyAt j) =
+        feistelBucketHash n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot u ∧
       keyQuotient (bucketBits n_max) (keyAt j).val = qSlot j := by
     intro j hj
     obtain ⟨hu_j, hdom, hb_j, hq_j⟩ := hslot_key j hj
@@ -541,10 +545,10 @@ theorem chain_and_overflow_le_probeExcess {U V w₀ n_max base : ℕ}
       ((heq ▸ (hkeyAt_props j₁ hj₁).2.2).symm.trans (hkeyAt_props j₂ hj₂).2.2)
   -- Bound 1: micro-chain length
   have hlen : (L b m).length ≤
-      1 + microCollCount n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+      1 + microCollCount n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
         (Dictionary.dom s_abs) u := by
     rw [← List.toFinset_card_of_nodup (hinv.hchains.1 b hb m hm).nodup]
-    refine card_microSlots_le (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+    refine card_microSlots_le (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
       (Dictionary.dom s_abs) u (L b m).toFinset keyAt ?_ ?_
     · intro j₁ hj₁ j₂ hj₂ heq
       exact hkeyAt_inj j₁ (((hinv.hchain_mem b hb m hm j₁).mp (List.mem_toFinset.mp hj₁)).1) j₂
@@ -552,13 +556,13 @@ theorem chain_and_overflow_le_probeExcess {U V w₀ n_max base : ℕ}
     · intro j hj
       obtain ⟨hj_lt, _, hm_j⟩ := (hinv.hchain_mem b hb m hm j).mp (List.mem_toFinset.mp hj)
       obtain ⟨hdom, hb_eq, hq_eq⟩ := hkeyAt_props j hj_lt
-      refine ⟨hdom, (feistelMicroHash_eq_iff n_max _ _ θ.2 (keyAt j) u).mpr ⟨hb_eq, Fin.ext ?_⟩⟩
+      refine ⟨hdom, (feistelMicroHash_eq_iff n_max _ _ θ.bot (keyAt j) u).mpr ⟨hb_eq, Fin.ext ?_⟩⟩
       simpa only [feistelLocalMicro_val_eq_mOfSeed, hq_eq] using hm_j
   -- Bound 2: bucket overflow
   have hovf : bCount n_max gm b - effBucketCap n_max ≤
-      1 + bucketOvfCount n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+      1 + bucketOvfCount n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
         (Dictionary.dom s_abs) u := by
-    refine bucketOverflow_le (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+    refine bucketOverflow_le (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
       (Dictionary.dom s_abs) u (fun j : Fin (bCount n_max gm b) => keyAt j.val) ?_ ?_
     · exact fun j₁ j₂ heq => Fin.ext (hkeyAt_inj j₁.val j₁.isLt j₂.val j₂.isLt heq)
     · exact fun j => ⟨(hkeyAt_props j.val j.isLt).1, (hkeyAt_props j.val j.isLt).2.1⟩
@@ -620,22 +624,20 @@ theorem and_mask_xor_eq_feistelBucket (b u h_q : ℕ) :
 /-- Helper lemma: `Fits w (bucketBits n_max)` and `Fits w (2 ^ bucketBits n_max - 1)` from
 `DictEnvGen`. -/
 theorem fits_bucketBits_and_mask {U V w₀ n_max h_space w base : ℕ}
-    (henv : DictEnvGen w (mkDictParams U V w₀ n_max h_space) base) (hw : 0 < w₀) (hnU : n_max ≤ U)
-    (hU : U < 2 ^ w₀) :
+    (henv : DictEnvGen w (mkDictParams U V w₀ n_max h_space) base) :
     Fits w (bucketBits n_max) ∧ Fits w (2 ^ bucketBits n_max - 1) := by
   have h2b_le : 2 ^ bucketBits n_max ≤ max n_max 1 :=
     (Nat.pow_le_pow_right two_pos (bucketBits_le_totalMicroBits n_max)).trans
       (totalMicroBuckets_le n_max)
   have hfit_2b : Fits w (2 ^ bucketBits n_max) :=
-    fits_of_le_max_n_one henv hw hnU hU h2b_le
+    fits_of_le_max_n_one henv h2b_le
   exact ⟨hfit_2b.of_le (le_of_lt Nat.lt_two_pow_self), hfit_2b.of_le (Nat.sub_le _ _)⟩
 
 private theorem fits_and_mask_xor {U V w₀ n_max h_space w base : ℕ}
-    (henv : DictEnvGen w (mkDictParams U V w₀ n_max h_space) base) (hw : 0 < w₀) (hnU : n_max ≤ U)
-    (hU : U < 2 ^ w₀) (h_q u : ℕ) :
+    (henv : DictEnvGen w (mkDictParams U V w₀ n_max h_space) base) (h_q u : ℕ) :
     Fits w ((h_q &&& (2 ^ bucketBits n_max - 1)) ^^^ (u &&& (2 ^ bucketBits n_max - 1))) := by
   rw [and_mask_xor_eq_feistelBucket]
-  exact (fits_bucketBits_and_mask henv hw hnU hU).2.of_le
+  exact (fits_bucketBits_and_mask henv).2.of_le
     (Nat.le_sub_one_of_lt (feistelBucket_lt (bucketBits n_max) (fun _ => h_q) u))
 
 /-- Input arguments `(base, key, hashVal)` for Feistel-dispatched query and delete preparation. -/
@@ -727,17 +729,6 @@ theorem queryWithHashGenProg_mk (U V w₀ n_max : ℕ) (d : HashKeyArgs) :
       queryWithHashProg U V w₀ n_max d := by
   rfl
 
-/-- Precondition for `queryWithHashProg` in `Realizes`. -/
-@[expose]
-def QueryWithHashPre (U V w₀ n_max w : ℕ) (d : HashKeyArgs) (s : Memory.State) : Prop :=
-  let b := (d.hashVal &&& (2 ^ bucketBits n_max - 1)) ^^^ (d.key &&& (2 ^ bucketBits n_max - 1))
-  let q := d.key >>> bucketBits n_max
-  let m := d.hashVal >>> bucketBits n_max
-  DictParamsWf U V w₀ n_max ∧
-  d.key < U ∧
-  d.hashVal < 2 ^ totalMicroBits n_max ∧
-  SearchMicroChainPre U V w₀ n_max (hashSpace U w₀ n_max) w (((d.base, b), q), m) s
-
 /-- Parameter-free precondition for `queryWithHashGenProg` in `Realizes`. -/
 @[expose]
 def QueryWithHashGenPre (w : ℕ) (d : DictParams × HashKeyArgs) (s : Memory.State) : Prop :=
@@ -748,6 +739,11 @@ def QueryWithHashGenPre (w : ℕ) (d : DictParams × HashKeyArgs) (s : Memory.St
   d.2.key < dpU d.1 ∧
   d.2.hashVal < 2 ^ totalMicroBits (dpNMax d.1) ∧
   SearchMicroChainGenPre w (d.1, (((d.2.base, b), q), m)) s
+
+/-- Precondition for `queryWithHashProg` in `Realizes`. -/
+@[expose]
+def QueryWithHashPre (U V w₀ n_max w : ℕ) (d : HashKeyArgs) (s : Memory.State) : Prop :=
+  QueryWithHashGenPre w (mkDictParams U V w₀ n_max (hashSpace U w₀ n_max), d) s
 
 @[simp]
 theorem queryWithHashGenPre_mk (U V w₀ n_max w : ℕ) (d : HashKeyArgs) (s : Memory.State) :
@@ -765,10 +761,10 @@ theorem realizes_queryWithHashGen :
   all_goals (
     rcases d with ⟨dp, d⟩
     obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.2.2.2.1
-    simpDictParamsWith [queryWithHashGenPre_mk, QueryWithHashPre,
-      searchMicroChainGenPre_mk, SearchMicroChainPre, queryBodyGenProg_mk]
+    simpDictParamsWith [QueryWithHashGenPre,
+      searchMicroChainGenPre_mk, queryBodyGenProg_mk]
   )
-  · exact fits_and_mask_xor h.2.2.2.1 hw hnU hU d.hashVal d.key
+  · exact fits_and_mask_xor h.2.2.2.env d.hashVal d.key
   · exact h.2.2.2
 
 section
@@ -780,6 +776,8 @@ theorem validProg_queryWithHash {U V w n_max : ℕ}
     (hpre : QueryWithHashPre U V w n_max w d s) :
     ValidProg w (dictFrontier U V w n_max (hashSpace U w n_max) d.base) s
       (queryWithHashProg U V w n_max d) := by
+  simp only [QueryWithHashPre, QueryWithHashGenPre, succinct_param_simps,
+    searchMicroChainGenPre_mk] at hpre
   simp only [queryWithHashProg, queryWithHashGenProg, succinct_param_simps, pure_bind,
     queryBodyGenProg_mk]
   exact validProg_queryBody hpre.1.1 hpre.2.2.2
@@ -809,17 +807,6 @@ theorem insertWithHashGenProg_mk (U V w₀ n_max : ℕ) (d : HashInsertArgs) :
       insertWithHashProg U V w₀ n_max d := by
   rfl
 
-/-- Precondition for `insertWithHashProg` in `Realizes`. -/
-@[expose]
-def InsertWithHashPre (U V w₀ n_max w : ℕ) (d : HashInsertArgs) (s : Memory.State) : Prop :=
-  let b := (d.hashVal &&& (2 ^ bucketBits n_max - 1)) ^^^ (d.key &&& (2 ^ bucketBits n_max - 1))
-  let q := d.key >>> bucketBits n_max
-  let m := d.hashVal >>> bucketBits n_max
-  DictParamsWf U V w₀ n_max ∧
-  d.key < U ∧
-  d.hashVal < 2 ^ totalMicroBits n_max ∧
-  InsertBodyPre U V w₀ n_max (hashSpace U w₀ n_max) w ((((d.base, b), q), d.val), m) s
-
 /-- Parameter-free precondition for `insertWithHashGenProg` in `Realizes`. -/
 @[expose]
 def InsertWithHashGenPre (w : ℕ) (d : DictParams × HashInsertArgs) (s : Memory.State) : Prop :=
@@ -830,6 +817,11 @@ def InsertWithHashGenPre (w : ℕ) (d : DictParams × HashInsertArgs) (s : Memor
   d.2.key < dpU d.1 ∧
   d.2.hashVal < 2 ^ totalMicroBits (dpNMax d.1) ∧
   InsertBodyGenPre w (d.1, ((((d.2.base, b), q), d.2.val), m)) s
+
+/-- Precondition for `insertWithHashProg` in `Realizes`. -/
+@[expose]
+def InsertWithHashPre (U V w₀ n_max w : ℕ) (d : HashInsertArgs) (s : Memory.State) : Prop :=
+  InsertWithHashGenPre w (mkDictParams U V w₀ n_max (hashSpace U w₀ n_max), d) s
 
 @[simp]
 theorem insertWithHashGenPre_mk (U V w₀ n_max w : ℕ) (d : HashInsertArgs) (s : Memory.State) :
@@ -846,11 +838,11 @@ theorem realizes_insertWithHashGen :
   realize [realizes_insertBodyGen]
   all_goals (
     rcases d with ⟨dp, d⟩
-    obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.2.2.2.1.1
-    simpDictParamsWith [insertWithHashGenPre_mk, InsertWithHashPre,
-      insertBodyGenPre_mk, InsertBodyPre, SearchMicroChainPre, insertBodyGenProg_mk]
+    obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.2.2.2.1
+    simpDictParamsWith [InsertWithHashGenPre,
+      insertBodyGenPre_mk, InsertBodyPre, insertBodyGenProg_mk]
   )
-  · exact fits_and_mask_xor h.2.2.2.1.1 hw hnU hU d.hashVal d.key
+  · exact fits_and_mask_xor h.2.2.2.1.env d.hashVal d.key
   · exact h.2.2.2
 
 section
@@ -862,6 +854,8 @@ theorem validProg_insertWithHash {U V w n_max : ℕ}
     (hpre : InsertWithHashPre U V w n_max w d s) :
     ValidProg w (dictFrontier U V w n_max (hashSpace U w n_max) d.base) s
       (insertWithHashProg U V w n_max d) := by
+  simp only [InsertWithHashPre, InsertWithHashGenPre, succinct_param_simps,
+    insertBodyGenPre_mk] at hpre
   simp only [insertWithHashProg, insertWithHashGenProg, succinct_param_simps, pure_bind,
     insertBodyGenProg_mk]
   exact validProg_insertBody hpre.1.1 hpre.1.2.1 hpre.1.2.2.1 hpre.1.2.2.2 hpre.2.2.2
@@ -905,10 +899,10 @@ theorem realizes_deletePrepWithHashGen :
   all_goals (
     rcases d with ⟨dp, d⟩
     obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.2.2.2.1
-    simpDictParamsWith [queryWithHashGenPre_mk, QueryWithHashPre,
-      searchMicroChainGenPre_mk, SearchMicroChainPre, deletePrepGenProg_mk]
+    simpDictParamsWith [QueryWithHashGenPre,
+      searchMicroChainGenPre_mk, deletePrepGenProg_mk]
   )
-  · exact fits_and_mask_xor h.2.2.2.1 hw hnU hU d.hashVal d.key
+  · exact fits_and_mask_xor h.2.2.2.env d.hashVal d.key
   · exact h.2.2.2
 
 section
@@ -920,6 +914,8 @@ theorem validProg_deletePrepWithHash {U V w n_max : ℕ}
     (hpre : QueryWithHashPre U V w n_max w d s) :
     ValidProg w (dictFrontier U V w n_max (hashSpace U w n_max) d.base) s
       (deletePrepWithHashProg U V w n_max d) := by
+  simp only [QueryWithHashPre, QueryWithHashGenPre, succinct_param_simps,
+    searchMicroChainGenPre_mk] at hpre
   simp only [deletePrepWithHashProg, deletePrepWithHashGenProg, succinct_param_simps, pure_bind,
     deletePrepGenProg_mk]
   exact validProg_deletePrep hpre.1.1 hpre.2.2.2
@@ -957,20 +953,6 @@ theorem deleteFinishWithHashGenProg_mk (U V w₀ n_max : ℕ)
       deleteFinishWithHashProg U V w₀ n_max d := by
   rfl
 
-/-- Precondition for `deleteFinishWithHashProg` in `Realizes`. -/
-@[expose]
-def DeleteFinishWithHashPre (U V w₀ n_max w : ℕ)
-    (d : DeleteFinishHashArgs) (s : Memory.State) : Prop :=
-  let b := (d.hashVal &&& (2 ^ bucketBits n_max - 1)) ^^^ (d.key &&& (2 ^ bucketBits n_max - 1))
-  let m := d.hashVal >>> bucketBits n_max
-  let m_last := d.lastHashVal >>> bucketBits n_max
-  DictParamsWf U V w₀ n_max ∧
-  d.hashVal < 2 ^ totalMicroBits n_max ∧
-  d.lastHashVal < 2 ^ totalMicroBits n_max ∧
-  DeleteFinishPre U V w₀ n_max (hashSpace U w₀ n_max) w
-    { base := d.base, bucket := b, found := d.found, idx := d.delIdx,
-      phys := d.delPhys, micro := m, microLast := m_last } s
-
 /-- Parameter-free precondition for `deleteFinishWithHashGenProg` in `Realizes`. -/
 @[expose]
 def DeleteFinishWithHashGenPre (w : ℕ)
@@ -985,6 +967,12 @@ def DeleteFinishWithHashGenPre (w : ℕ)
     (d.1,
       { base := d.2.base, bucket := b, found := d.2.found, idx := d.2.delIdx,
         phys := d.2.delPhys, micro := m, microLast := m_last }) s
+
+/-- Precondition for `deleteFinishWithHashProg` in `Realizes`. -/
+@[expose]
+def DeleteFinishWithHashPre (U V w₀ n_max w : ℕ)
+    (d : DeleteFinishHashArgs) (s : Memory.State) : Prop :=
+  DeleteFinishWithHashGenPre w (mkDictParams U V w₀ n_max (hashSpace U w₀ n_max), d) s
 
 @[simp]
 theorem deleteFinishWithHashGenPre_mk (U V w₀ n_max w : ℕ)
@@ -1003,10 +991,10 @@ theorem realizes_deleteFinishWithHashGen :
   all_goals (
     rcases d with ⟨dp, d⟩
     obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.2.2.2.1
-    simpDictParamsWith [deleteFinishWithHashGenPre_mk, DeleteFinishWithHashPre,
-      deleteFinishGenPre_mk, DeleteFinishPre, DeleteFoundPre, deleteFinishGenProg_mk]
+    simpDictParamsWith [DeleteFinishWithHashGenPre,
+      deleteFinishGenPre_mk, DeleteFinishPre, deleteFinishGenProg_mk]
   )
-  · exact fits_and_mask_xor h.2.2.2.1 hw hnU hU d.hashVal d.key
+  · exact fits_and_mask_xor h.2.2.2.1 d.hashVal d.key
   · exact h.2.2.2
 
 section
@@ -1018,6 +1006,8 @@ theorem validProg_deleteFinishWithHash {U V w n_max : ℕ}
     (hpre : DeleteFinishWithHashPre U V w n_max w d s) :
     ValidProg w (dictFrontier U V w n_max (hashSpace U w n_max) d.base) s
       (deleteFinishWithHashProg U V w n_max d) := by
+  simp only [DeleteFinishWithHashPre, DeleteFinishWithHashGenPre, succinct_param_simps,
+    deleteFinishGenPre_mk] at hpre
   simp only [deleteFinishWithHashProg, deleteFinishWithHashGenProg, succinct_param_simps,
     pure_bind, deleteFinishGenProg_mk]
   exact validProg_deleteFinish hpre.2.2.2
@@ -1053,10 +1043,10 @@ private theorem dispatch_spec {U V w₀ n_max w base : ℕ}
   have hb_eq := and_mask_xor_eq_feistelBucket (bucketBits n_max) u.val h_q
   have hb_lt := feistelBucket_lt (bucketBits n_max) (hValOfSeed U n_max θ) u.val
   have hm_lt := mOfSeed_lt U n_max θ q
-  refine ⟨hb_eq, Nat.shiftRight_eq_div_pow u.val (bucketBits n_max), rfl, hb_lt, hm_lt, hwf,
-    u.isLt, hValOfSeed_lt U n_max θ _, ?_⟩
-  dsimp only
-  exact hb_eq.symm ▸ hb_inv.searchMicroChainPre henv hb_lt hm_lt
+  refine ⟨hb_eq, Nat.shiftRight_eq_div_pow u.val (bucketBits n_max), rfl, hb_lt, hm_lt, ?_⟩
+  simp only [QueryWithHashPre, QueryWithHashGenPre, succinct_param_simps, searchMicroChainGenPre_mk]
+  exact ⟨hwf, u.isLt, hValOfSeed_lt U n_max θ _,
+    hb_eq.symm ▸ hb_inv.searchMicroChainPre henv hb_lt hm_lt⟩
 
 /-- Dictionary-level specification of `queryWithHashProg`: establishes `QueryWithHashPre`, leaves
 `s` unchanged, returns `s_abs u`, and uses at most `26 + 8 * probeExcess` memory cost. -/
@@ -1072,7 +1062,7 @@ theorem queryWithHashProg_dict_spec {U V w₀ n_max w base : ℕ}
     (Memory.spec 0).clientState s prog = s ∧
     (Memory.spec 0).clientResult s prog = s_abs u ∧
     memoryCost prog s ≤
-      26 + 8 * probeExcess n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+      26 + 8 * probeExcess n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
         (Dictionary.dom s_abs) u := by
   intro h_q d prog
   obtain ⟨L, hb_inv⟩ := hinv.hbucket
@@ -1113,7 +1103,7 @@ theorem insertWithHashProg_dict_spec {U V w₀ n_max w base : ℕ}
     DictStateInv U V w₀ n_max base θ (Function.update s_abs u (some v)) s' ∧
     memoryCost prog s + 66 * slotPotential n_max gm' ≤
       66 * slotPotential n_max gm₀ + 184 +
-        8 * probeExcess n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+        8 * probeExcess n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
           (Dictionary.dom s_abs) u := by
   intro h_q d prog s' gm₀ gm'
   obtain ⟨L, hb_inv⟩ := hinv.hbucket
@@ -1121,12 +1111,17 @@ theorem insertWithHashProg_dict_spec {U V w₀ n_max w base : ℕ}
   let b := feistelBucket (bucketBits n_max) h1 u.val
   let q := keyQuotient (bucketBits n_max) u.val
   let m := mOfSeed U n_max θ q
-  obtain ⟨hb_eq, hq_eq, hm_eq, hb_lt, hm_lt, -, hu, hh_q, hsearch⟩ :=
+  obtain ⟨hb_eq, hq_eq, hm_eq, hb_lt, hm_lt, hqpre⟩ :=
     dispatch_spec (w := w) hwf henv θ hinv u
+  simp only [QueryWithHashPre, QueryWithHashGenPre, succinct_param_simps,
+    searchMicroChainGenPre_mk] at hqpre
+  obtain ⟨-, hu, hh_q, hsearch⟩ := hqpre
   have hq_lt : q < 2 ^ quotientBits U n_max := keyQuotient_lt_two_pow_quotientBits hwf.2.1 u.isLt
   have hv_lt : v < 2 ^ valBits V := hval.2.trans_le (Nat.le_pow_clog (by decide) V)
-  have hpre : InsertWithHashPre U V w₀ n_max w d s :=
-    ⟨hwf, hu, hh_q, hsearch, hq_eq.trans_lt hq_lt, hv_lt⟩
+  have hpre : InsertWithHashPre U V w₀ n_max w d s := by
+    simp only [InsertWithHashPre, InsertWithHashGenPre, succinct_param_simps,
+      insertBodyGenPre_mk, InsertBodyPre]
+    exact ⟨hwf, hu, hh_q, hsearch, hq_eq.trans_lt hq_lt, hv_lt⟩
   have hprog_eq : prog =
       insertBodyProg U V w₀ n_max (hashSpace U w₀ n_max) ((((base, b), q), v), m) := by
     simp only [prog, d, h_q, b, q, m, h1, insertWithHashProg, insertWithHashGenProg,
@@ -1179,7 +1174,7 @@ theorem deleteWithHashProg_dict_spec {U V w₀ n_max w base : ℕ}
       DictStateInv U V w₀ n_max base θ (Function.update s_abs u none) s' ∧
       memoryCost prog_prep s + memoryCost prog_fin s + 66 * slotPotential n_max gm' ≤
         66 * slotPotential n_max gm₀ + 270 +
-          8 * probeExcess n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
+          8 * probeExcess n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot
             (Dictionary.dom s_abs) u := by
   intro h_q d_prep prog_prep
   obtain ⟨L, hb_inv⟩ := hinv.hbucket
@@ -1208,8 +1203,10 @@ theorem deleteWithHashProg_dict_spec {U V w₀ n_max w base : ℕ}
     simp only [succinct_param_simps, pure_bind, deleteFinishGenProg_mk]
     rw [hb_eq, hm_eq]; rfl
   rw [bucketMapOfState_update hwf.2.1 h1 s_abs u none] at hinv'
-  have hpre_fin : DeleteFinishWithHashPre U V w₀ n_max w d_fin s :=
-    ⟨hwf, hValOfSeed_lt U n_max θ q, hValOfSeed_lt U n_max θ q_last, by
+  have hpre_fin : DeleteFinishWithHashPre U V w₀ n_max w d_fin s := by
+    simp only [DeleteFinishWithHashPre, DeleteFinishWithHashGenPre, succinct_param_simps,
+      deleteFinishGenPre_mk]
+    exact ⟨hwf, hValOfSeed_lt U n_max θ q, hValOfSeed_lt U n_max θ q_last, by
       dsimp only [d_fin]
       rwa [hb_eq, hm_eq]⟩
   have hB_eq : bucketMapOfState U n_max h1 s_abs b q = s_abs u :=

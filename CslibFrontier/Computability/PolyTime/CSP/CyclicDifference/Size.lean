@@ -48,7 +48,7 @@ theorem whiteScope_nonempty (cert : Graph.RotationCertificate) (edge : ℕ)
     (hedge : edge < F.occurrences.length) : 0 < (whiteScope F cert edge).length := by
   refine List.length_pos_iff.mpr (List.ne_nil_of_mem (a := edge) (List.mem_filter.mpr ?_))
   refine ⟨List.mem_range.mpr hedge, List.any_eq_true.mpr ⟨0, List.mem_range.mpr (by omega), ?_⟩⟩
-  simp only [walk, Function.iterate_zero, id_eq, decide_true]
+  simp only [PermutationTable.walk, Function.iterate_zero, id_eq, decide_true]
 
 /-- Every emitted white face has a genuine nonempty boundary, including raw certificates. -/
 theorem whiteScopes_nonempty (cert : Graph.RotationCertificate) :

@@ -26,20 +26,24 @@ register_result "kplayer-xor-commuting-embedding-step" where
         §4 p. 14" }
   ]
   theorems := [
+    Cslib.PCP.GeneralizedXORGame.no_commutingEmbedding_blr_of_value_lt_one
+  ]
+  corollaries := [
     Cslib.PCP.GeneralizedXORGame.powValue_le_powValue_blr,
-    Cslib.PCP.GeneralizedXORGame.no_commutingEmbedding_blr_of_value_lt_one,
     Cslib.PCP.GeneralizedXORGame.exists_orderedContradiction_of_no_commutingEmbedding
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author audit by reviewer-t1-1c-shard6 on 2026-12-11. Checked \
     opened definitions (GeneralizedXORGame, CommutingEmbedding, OrderedContradiction, blr) and \
-    all 3 registered theorems in KPlayerXOR/CommutingEmbedding.lean against open-access \
+    all 3 registered theorems across KPlayerXOR/CommutingEmbedding.lean and \
+    KPlayerXOR/CommutingEmbedding/{OrderedContradiction,BLR}.lean against open-access \
     BravermanMinzer2026 arXiv:2610.30455v1 (https://arxiv.org/pdf/2610.30455v1.pdf, SHA-256 \
     a4654cf7f8396906, pp. 7–10 & 14); accepted algebraic generalization from Hilbert-space \
     unitaries (Def. 1.6) to invertible complex linear operators; agent review is not human review."
   scope := "Intermediate step toward parallel repetition for k-player XOR games over prime fields \
     𝔽_p (BravermanMinzer2026, using Defs. 1.6 & 2.1–2.2), not yet the assembled \
-    parallel-repetition decay theorem. Formalizes the k → 2k BLR-trick game transformation \
+    parallel-repetition decay theorem, which remains open (#12075). Formalizes the k → 2k \
+    BLR-trick game transformation \
     Φ ↦ Φ.blr, repetition monotonicity Φ.powValue n ≤ Φ.blr.powValue n, the absence of complex \
     commuting-operator embeddings for Φ.blr whenever Φ.value < 1, and the passage from no \
     commuting embedding to a finite-length free-group OrderedContradiction via an induced \
@@ -58,22 +62,24 @@ register_result "kplayer-xor-gluing-decay-step" where
       locator := "arXiv:2610.30455v1 (2026-10-21), §3.1 pp. 10–11 (Lem. 3.1 p. 11), §3.3 p. 13" }
   ]
   theorems := [
-    Cslib.PCP.GeneralizedXORGame.norm_tensorBias_sq_le_glue,
     Cslib.PCP.GeneralizedXORGame.exists_tensorBias_decay_of_orderedContradiction
   ]
   corollaries := [
+    Cslib.PCP.GeneralizedXORGame.norm_tensorBias_sq_le_glue,
     Cslib.PCP.GeneralizedXORGame.mem_support_glue_iff,
     Cslib.PCP.GeneralizedXORGame.norm_tensorBias_le_of_isEmpty
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author audit by reviewer-t1-1c-shard6 on 2026-12-11. Checked \
-    opened definitions (GeneralizedXORGame, glue, tensorBias, OrderedContradiction), both primary \
-    theorems, and both corollaries in KPlayerXOR/Gluing.lean against open-access \
+    opened definitions (GeneralizedXORGame, glue, tensorBias, OrderedContradiction) and all 4 \
+    registered theorems across KPlayerXOR/Gluing.lean and KPlayerXOR/Gluing/Operation.lean (with \
+    KPlayerXOR/Gluing/ReadingSequence.lean used internally) against open-access \
     BravermanMinzer2026 arXiv:2610.30455v1 (https://arxiv.org/pdf/2610.30455v1.pdf, SHA-256 \
     a4654cf7f8396906, §3.1 pp. 10–11 & §3.3 p. 13; §3.2 Def. 3.2 & Lems. 3.3–3.4 pp. 11–13 \
     used internally); agent review is not human review."
   scope := "Intermediate step toward parallel repetition for k-player XOR games over prime fields \
-    𝔽_p (BravermanMinzer2026), not yet the assembled parallel-repetition decay theorem. Defines \
+    𝔽_p (BravermanMinzer2026), not yet the assembled parallel-repetition decay theorem, which \
+    remains open (#12075). Defines \
     the gluing operation Φ ↦ Φ.glue I on 2(k - |I|) players, proves the tensorized Cauchy–Schwarz \
     inequality ‖Φ.tensorBias a F‖ ^ 2 ≤ ‖(Φ.glue I).tensorBias a (glueStrat I F)‖, and proves via \
     well-founded induction on lexicographic reading sequences (BravermanMinzer2026 §3.2 Def. 3.2 \

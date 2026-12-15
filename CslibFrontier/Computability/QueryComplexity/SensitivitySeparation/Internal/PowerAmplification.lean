@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Iterates
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Basic
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.GCongr
 
@@ -38,11 +39,7 @@ block sensitivity tends to infinity.
 
 public section
 
-namespace Cslib.QueryComplexity.SensitivitySeparation
-
-noncomputable section
-
-namespace Internal
+namespace Cslib.QueryComplexity.SensitivitySeparation.Internal
 
 /-- If `1 < A` and `A ^ 2 < B`, then `2 < Real.log B / Real.log A`. -/
 theorem log_exponent_gt_two {A B : ℝ} (hA : 1 < A) (hB : A ^ 2 < B) :
@@ -113,8 +110,4 @@ theorem power_amplification {I : Type} [Fintype I]
       exact_mod_cast blockSensitivityAt_le_blockSensitivity (iterateFin f m) (fun _ => false)
     real_log [hs' m, hb' m, hbs]
 
-end Internal
-
-end
-
-end Cslib.QueryComplexity.SensitivitySeparation
+end Cslib.QueryComplexity.SensitivitySeparation.Internal

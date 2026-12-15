@@ -10,6 +10,7 @@ module
 import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
+import CslibFrontier.Crypto.Computational.LinearSigmaProtocol.Concrete
 import CslibFrontier.Crypto.Computational.ModulusGeneration.Concrete
 import CslibFrontier.Crypto.Computational.SchnorrProofOfKnowledge.Concrete
 import CslibFrontier.Crypto.Game.Hybrid
@@ -47,7 +48,7 @@ section SchnorrPoKTests
 open Cslib.Crypto.PrimeOrderGroupFamily
 
 private def d23 : SchnorrGroup.Desc :=
-  ⟨(23, 11, 2), ⟨by decide, by decide, by decide, by decide, by decide⟩⟩
+  ⟨23, 11, 2, by decide, by decide, by decide, by decide, by decide⟩
 
 private local instance : AddCommGroup (schnorrGroups.Carrier d23) := schnorrGroups.addCommGroup d23
 private local instance : Module (ZMod (schnorrGroups.order d23)) (schnorrGroups.Carrier d23) :=
@@ -462,7 +463,7 @@ example :
 /-! ### 2. Concrete Chaum–Pedersen in `schnorrGroups` (`d23`, order `11` mod `23`) -/
 
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by decide, by decide, by decide, by decide, by decide⟩⟩
+  ⟨23, 11, 2, by decide, by decide, by decide, by decide, by decide⟩
 
 private noncomputable def d23BadTriple :
     schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23 :=
@@ -604,6 +605,40 @@ example :
     (fun _ => 2) (fun _ => d23) (fun _ => d23BadTriple) (fun _ _ => 1)
     (n₀ := 0) (r₀ := ()) rfl (by rw [d23_order_eq]; exact half_lt_self (by positivity))
 
+/-- External-`module` transparency check: `chaumPedersenZeroProver` unfolds definitionally
+through ordinary public imports (no `import all`). -/
+example (k : ℕ → ℕ)
+    (c₀ : ∀ i : ℕ × schnorrGroups.Desc, Fin (k i.1) → ZMod (schnorrGroups.order i.2))
+    (i : ℕ × schnorrGroups.Desc) (yWord sWord cWord : List Bool) :
+    (schnorrGroups.chaumPedersenZeroProver k c₀).commit i yWord =
+      (let vWord := undelimit (dropDelimited yWord)
+       let wWord := dropDelimited (dropDelimited yWord)
+       let ts := (List.range (k i.1)).map fun j =>
+         let e := schnorrGroups.order i.2 - if h : j < k i.1 then (c₀ i ⟨j, h⟩).val else 0
+         encProd encBits encBits
+           (schnorrGroups.smul (i.2, e, vWord), schnorrGroups.smul (i.2, e, wWord))
+       pure (encList encBits ts, [])) ∧
+    (schnorrGroups.chaumPedersenZeroProver k c₀).respond i sWord cWord =
+      pure (encList encBits (List.replicate (k i.1) (encNat 0))) :=
+  ⟨rfl, rfl⟩
+
+/-- External `module` callers can also inspect `chaumPedersenZeroProver`'s encoded commitment and
+response directly via `chaumPedersenZeroProver_commit_eq` and `chaumPedersenZeroProver_respond_eq`:
+with `c₀ = 0`, the prover commits to the encoded group-identity pair `(0, 0)` on every coordinate
+and responds `0` regardless of state and challenge words. -/
+example (k : ℕ → ℕ) (i : ℕ × schnorrGroups.Desc)
+    (u v w : schnorrGroups.Carrier i.2) (sWord cWord : List Bool) :
+    (schnorrGroups.chaumPedersenZeroProver k (fun _ _ => 0)).commit i
+        (schnorrGroups.chaumPedersenEncoding.statement i (u, v, w)) =
+      pure ((schnorrGroups.chaumPedersenEncoding.parallelRepetition fun i => k i.1).commitment i
+        (fun _ => (0, 0)), []) ∧
+    (schnorrGroups.chaumPedersenZeroProver k (fun _ _ => 0)).respond i sWord cWord =
+      pure
+        ((schnorrGroups.chaumPedersenEncoding.parallelRepetition fun i => k i.1).response i 0) := by
+  refine ⟨?_, schnorrGroups.chaumPedersenZeroProver_respond_eq k (fun _ _ => 0) i sWord cWord⟩
+  simpa only [neg_zero, zero_smul] using
+    schnorrGroups.chaumPedersenZeroProver_commit_eq k (fun _ _ => 0) i u v w
+
 private noncomputable def d23StmtMix (_ : ℕ) :
     PMF (schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23) :=
   (PMF.uniformOfFintype Bool).map fun b => if b then d23GoodTriple else d23BadTriple
@@ -676,7 +711,7 @@ namespace CslibFrontierTests.Crypto.ConcreteSigmaEfficient
 private def parityRel (_ : Unit) (x : Bool × Bool) (y : Bool) : Prop :=
   xor x.1 x.2 = y
 
-private def parityEnc :
+def parityEnc :
     Encoding Unit (fun _ => Bool) (fun _ => Bool) (fun _ => Bool) (fun _ => Bool × Bool) where
   index := encUnit
   statement := fun _ => encBool
@@ -687,7 +722,7 @@ private def parityEnc :
 private def parityEncW : ∀ _ : Unit, (Bool × Bool) ↪ List Bool :=
   fun _ => encProd encBool encBool
 
-private noncomputable def paritySigma :
+noncomputable def paritySigma :
     ∀ _ : Unit, SigmaProtocol (Bool × Bool) Bool Bool Bool (Bool × Bool)
   | () =>
       { State := Bool × Bool
@@ -701,7 +736,7 @@ private noncomputable def paritySigma :
 
 private def x₀ : ∀ _ : Unit, Bool × Bool := fun _ => (true, false)
 private def x₁ : ∀ _ : Unit, Bool × Bool := fun _ => (false, true)
-private def y₀ : ∀ _ : Unit, Bool := fun _ => true
+def y₀ : ∀ _ : Unit, Bool := fun _ => true
 
 private theorem rel_x₀ : parityRel () (x₀ ()) (y₀ ()) := rfl
 private theorem rel_x₁ : parityRel () (x₁ ()) (y₀ ()) := rfl
@@ -745,7 +780,7 @@ private theorem verifierRealizedBy_parityVerWord :
   cases y <;> cases t <;> cases c <;> cases z1 <;> cases z2 <;>
     simp [parityVerWord, parityEnc, paritySigma]
 
-private noncomputable def parityWordSim :
+noncomputable def parityWordSim :
     Unit × List Bool × List Bool → ProbComp (List Bool × List Bool) :=
   fun input => do
     let z₁ ← ProbComp.uniform Bool
@@ -932,7 +967,7 @@ example :
     PolyBounded.of_forall_le cg dg fun _ => le_rfl⟩,
     fun _ => ⟨hcompC.mono hlec, hcompG.mono hleg⟩⟩
 
-private noncomputable def paritySampleChallenge : Unit → ProbComp Bool :=
+noncomputable def paritySampleChallenge : Unit → ProbComp Bool :=
   fun _ => ProbComp.uniform Bool
 
 private noncomputable def parityConstChallenge : Unit → ProbComp Bool :=
@@ -964,7 +999,7 @@ private theorem paritySimulate_accepts_unique :
   cases htz
   cases c₀ <;> cases c <;> cases z₁ <;> cases z₂ <;> simp [paritySigma, Accepts, y₀]
 
-private theorem parity_wordAcceptanceGame_eq (n : ℕ) :
+theorem parity_wordAcceptanceGame_eq (n : ℕ) :
     Game.succProbability
       (wordAcceptanceGame paritySigma parityEnc () (y₀ ())
         (wordGuessingProver parityEnc paritySampleChallenge parityWordSim) n) = 1 / 2 := by
@@ -977,18 +1012,15 @@ private theorem parity_wordAcceptanceGame_eq (n : ℕ) :
   simpa [Fintype.card_bool] using h
 
 /-- Exact `1 / 2` acceptance sharpness and strict PPT certification for the parity
-word-guessing prover. -/
+word-guessing prover on `paritySigma` and `parityEnc`. -/
 theorem parity_wordGuessing_sharpness_witness :
-    ∃ (P : ∀ _ : Unit, SigmaProtocol (Bool × Bool) Bool Bool Bool (Bool × Bool))
-      (enc : Encoding Unit (fun _ => Bool) (fun _ => Bool) (fun _ => Bool) (fun _ => Bool × Bool))
-      (sampleChallenge : Unit → ProbComp Bool)
-      (wordSim : Unit × List Bool × List Bool → ProbComp (List Bool × List Bool)),
-      MaliciousProver.IsPPT enc.index (wordGuessingProver enc sampleChallenge wordSim) ∧
+    MaliciousProver.IsPPT parityEnc.index
+        (wordGuessingProver parityEnc paritySampleChallenge parityWordSim) ∧
       ∀ n, Game.succProbability
-        (wordAcceptanceGame P enc () true (wordGuessingProver enc sampleChallenge wordSim) n) =
+        (wordAcceptanceGame paritySigma parityEnc () (y₀ ())
+          (wordGuessingProver parityEnc paritySampleChallenge parityWordSim) n) =
           1 / 2 :=
-  ⟨paritySigma, parityEnc, paritySampleChallenge, parityWordSim,
-    isPPT_parityGuessingProver, parity_wordAcceptanceGame_eq⟩
+  ⟨isPPT_parityGuessingProver, parity_wordAcceptanceGame_eq⟩
 
 -- Exact `1 / 2` sharpness and PPT certification also hold for a deterministic challenge sampler.
 example (n : ℕ) :
@@ -1328,3 +1360,196 @@ private theorem lyub_simulation_indistinguishable_one :
 end CslibFrontierTests.Crypto.ConcreteLyubashevsky
 
 end ConcreteLyubashevskySection
+
+/-! ## ConcreteLinearSigma -/
+
+section ConcreteLinearSigmaSection
+
+namespace CslibFrontierTests.Crypto.ConcreteLinearSigma
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.SigmaProtocol
+  Cslib.Probability
+open scoped ENNReal NNReal
+
+private noncomputable def linSetup : ℕ → PMF schnorrGroups.Desc :=
+  fun _ => PMF.pure ConcreteSigmaZK.d23
+
+private noncomputable def cpLinMap (j : ℕ × schnorrGroups.Desc)
+    (s : schnorrGroups.Carrier j.2 × schnorrGroups.Carrier j.2 × schnorrGroups.Carrier j.2) :
+    ZMod (schnorrGroups.order j.2) →ₗ[ZMod (schnorrGroups.order j.2)]
+      schnorrGroups.Carrier j.2 × schnorrGroups.Carrier j.2 :=
+  (LinearMap.toSpanSingleton (ZMod (schnorrGroups.order j.2)) (schnorrGroups.Carrier j.2)
+      (schnorrGroups.generator j.2)).prod
+    (LinearMap.toSpanSingleton (ZMod (schnorrGroups.order j.2)) (schnorrGroups.Carrier j.2) s.1)
+
+private noncomputable def cpBadTriple (d : schnorrGroups.Desc) :
+    schnorrGroups.Carrier d × schnorrGroups.Carrier d × schnorrGroups.Carrier d :=
+  ((2 : ZMod (schnorrGroups.order d)) • schnorrGroups.generator d,
+   (3 : ZMod (schnorrGroups.order d)) • schnorrGroups.generator d,
+   (1 : ZMod (schnorrGroups.order d)) • schnorrGroups.generator d)
+
+private lemma cpBadTriple_d23 :
+    cpBadTriple ConcreteSigmaZK.d23 = ConcreteSigmaZK.d23BadTriple :=
+  rfl
+
+private lemma cpLinMap_target_ne_zero :
+    (ConcreteSigmaZK.d23BadTriple.2 :
+      schnorrGroups.Carrier ConcreteSigmaZK.d23 ×
+        schnorrGroups.Carrier ConcreteSigmaZK.d23) ≠ 0 := by
+  intro h
+  have h1 : (1 : ZMod (schnorrGroups.order ConcreteSigmaZK.d23)) •
+      schnorrGroups.generator ConcreteSigmaZK.d23 = 0 := by
+    simpa [ConcreteSigmaZK.d23BadTriple] using congrArg Prod.snd h
+  exact (schnorrGroups.generator_ne_zero ConcreteSigmaZK.d23) (by simpa using h1)
+
+/-- Concrete Attack Game 20.4 SHVZK transfers (`chvzkRealGame` vs `chvzkSimGame`) for `k`-fold
+parallel-repeated (`k = 2`) and `AND`-composed fair-coin `linearProbFamily` on `schnorrGroups` at
+`ConcreteSigmaZK.d23`, plus concrete `< 1` non-vacuity at `n = 4`. -/
+example {σ : Type}
+    (Within₂ : ℕ → Unit →
+      CHVZKAdversary (ℕ × schnorrGroups.Desc) (fun i => ZMod (schnorrGroups.order i.2))
+        (fun i => schnorrGroups.Carrier i.2)
+        (fun i => Fin 2 → schnorrGroups.Carrier i.2)
+        (fun i => Fin 2 → ZMod (schnorrGroups.order i.2))
+        (fun i => Fin 2 → ZMod (schnorrGroups.order i.2)) σ → Prop)
+    (Within₃ : ℕ → Unit →
+      CHVZKAdversary (ℕ × schnorrGroups.Desc)
+        (fun i => ZMod (schnorrGroups.order i.2) × ZMod (schnorrGroups.order i.2))
+        (fun i => schnorrGroups.Carrier i.2 × schnorrGroups.Carrier i.2)
+        (fun i => schnorrGroups.Carrier i.2 × schnorrGroups.Carrier i.2)
+        (fun i => ZMod (schnorrGroups.order i.2))
+        (fun i => ZMod (schnorrGroups.order i.2) × ZMod (schnorrGroups.order i.2)) σ → Prop) :
+    Game.IndistinguishableWithin
+        (chvzkRealGame
+          (fun i => (schnorrGroups.schnorrProbFamily i).parallelRepetition 2)
+          (fun (i : ℕ × schnorrGroups.Desc) x y => x • schnorrGroups.generator i.2 = y)
+          (fun n => (linSetup n).map (n, ·)))
+        (chvzkSimGame
+          (fun (i : ℕ × schnorrGroups.Desc) x y => x • schnorrGroups.generator i.2 = y)
+          (fun n => (linSetup n).map (n, ·))
+          (parallelSimulator schnorrGroups.schnorrSimulator fun _ => 2))
+        Within₂ (fun n _ => (2 : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n + (2 : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n) ∧
+      Game.IndistinguishableWithin
+        (chvzkRealGame
+          (fun i =>
+            (schnorrGroups.schnorrProbFamily i).andProof (schnorrGroups.schnorrProbFamily i))
+          (fun (i : ℕ × schnorrGroups.Desc) x y => x.1 • schnorrGroups.generator i.2 = y.1 ∧
+            x.2 • schnorrGroups.generator i.2 = y.2)
+          (fun n => (linSetup n).map (n, ·)))
+        (chvzkSimGame
+          (fun (i : ℕ × schnorrGroups.Desc) x y => x.1 • schnorrGroups.generator i.2 = y.1 ∧
+            x.2 • schnorrGroups.generator i.2 = y.2)
+          (fun n => (linSetup n).map (n, ·))
+          (andSimulator schnorrGroups.schnorrSimulator schnorrGroups.schnorrSimulator))
+        Within₃
+        (fun n _ => 2 * (1 / 2 : ℝ≥0) ^ n + ((1 / 2 : ℝ≥0) ^ n + (1 / 2 : ℝ≥0) ^ n)) ∧
+      ((2 : ℝ≥0) * (1 / 2 : ℝ≥0) ^ 4 + (2 : ℝ≥0) * (1 / 2 : ℝ≥0) ^ 4 < 1) := by
+  have hS : ∀ (i : ℕ × schnorrGroups.Desc),
+      (linear (fun _ => LinearMap.toSpanSingleton (ZMod (schnorrGroups.order i.2))
+        (schnorrGroups.Carrier i.2) (schnorrGroups.generator i.2))
+        id (Function.Embedding.refl _)).SpecialHVZK
+        (fun x y => x • schnorrGroups.generator i.2 = y)
+        (linearSimulate (fun _ => LinearMap.toSpanSingleton (ZMod (schnorrGroups.order i.2))
+          (schnorrGroups.Carrier i.2) (schnorrGroups.generator i.2))
+          id (Function.Embedding.refl _)) :=
+    fun _ => schnorrGroups.efficientSpecialHVZK_schnorr_ideal.specialHVZK _
+  have hδ : ∀ n (_ : Unit), ∀ d ∈ (linSetup n).support,
+      ((1 / 2 ^ (n, d).1 : ℝ≥0∞)) ≤ (((1 / 2 : ℝ≥0) ^ n : ℝ≥0) : ℝ≥0∞) := by
+    intro n _ d _
+    simp
+  refine ⟨?_, ?_, by norm_num⟩
+  · exact schnorrGroups.indistinguishableWithin_chvzkGame_linearProbFamily_parallelRepetition
+      linSetup (fun _ => 2) (fun _ => 2) hS schnorrGroups.simulatorRealizedBy_schnorrSimulator
+      (fun _ _ _ => le_rfl) hδ
+  · exact schnorrGroups.indistinguishableWithin_chvzkGame_linearProbFamily_andProof
+      linSetup hS hS schnorrGroups.simulatorRealizedBy_schnorrSimulator
+      schnorrGroups.simulatorRealizedBy_schnorrSimulator hδ hδ
+
+/-- Concrete zero-response challenge-guessing `soundGame` equality, `(1 / 11) ^ 2` parallel
+`acceptanceGame` lower bound, and `Game.SuccWithin.not_of_lt` refutations for
+`linearProbFamily` on `(p, q, g) = (23, 11, 2)` (`ConcreteSigmaZK.d23BadTriple`). -/
+example :
+    Game.succProbability
+      ((schnorrGroups.linearProbFamily cpLinMap (fun _ => Prod.snd)
+        (fun _ => Function.Embedding.refl _) (0, ConcreteSigmaZK.d23)).soundGame
+        ConcreteSigmaZK.d23BadTriple
+        ((schnorrGroups.linearProbFamily cpLinMap (fun _ => Prod.snd)
+          (fun _ => Function.Embedding.refl _) (0, ConcreteSigmaZK.d23)).interactiveFixedProver
+          (-((1 : ZMod (schnorrGroups.order (0, ConcreteSigmaZK.d23).2)) •
+            ConcreteSigmaZK.d23BadTriple.2)) 0) 0) =
+      (11 : ℝ≥0)⁻¹ ∧
+    ¬ Game.SuccWithin
+        (fun A n => (schnorrGroups.linearProbFamily cpLinMap (fun _ => Prod.snd)
+          (fun _ => Function.Embedding.refl _) (0, ConcreteSigmaZK.d23)).soundGame
+          ConcreteSigmaZK.d23BadTriple A n)
+        (fun _ (_ : Unit) A => A =
+          (schnorrGroups.linearProbFamily cpLinMap (fun _ => Prod.snd)
+            (fun _ => Function.Embedding.refl _) (0, ConcreteSigmaZK.d23)).interactiveFixedProver
+            (-((1 : ZMod (schnorrGroups.order (0, ConcreteSigmaZK.d23).2)) •
+              ConcreteSigmaZK.d23BadTriple.2)) 0)
+        (fun _ _ => (12 : ℝ≥0)⁻¹) ∧
+    ((11 : ℝ≥0)⁻¹) ^ 2 ≤
+      Game.succProbability
+        (acceptanceGame
+          (fun i => (schnorrGroups.linearProbFamily cpLinMap (fun _ => Prod.snd)
+            (fun _ => Function.Embedding.refl _) i).parallelRepetition 2)
+          (schnorrGroups.chaumPedersenEncoding.parallelRepetition fun _ => 2)
+          (constantProver (schnorrGroups.chaumPedersenEncoding.parallelRepetition fun _ => 2)
+            (fun (i : ℕ × schnorrGroups.Desc) _ =>
+              -((1 : ZMod (schnorrGroups.order i.2)) • (cpBadTriple i.2).2))
+            (fun _ _ => 0))
+          (0, ConcreteSigmaZK.d23) ConcreteSigmaZK.d23BadTriple (PMF.uniformOfFintype _)) ∧
+    ¬ Game.SuccWithin
+        (fun A n => acceptanceGame
+          (fun i => (schnorrGroups.linearProbFamily cpLinMap (fun _ => Prod.snd)
+            (fun _ => Function.Embedding.refl _) i).parallelRepetition 2)
+          (schnorrGroups.chaumPedersenEncoding.parallelRepetition fun _ => 2) A
+          (n, ConcreteSigmaZK.d23) ConcreteSigmaZK.d23BadTriple (PMF.uniformOfFintype _))
+        (fun _ (_ : Unit) A => A =
+          constantProver (schnorrGroups.chaumPedersenEncoding.parallelRepetition fun _ => 2)
+            (fun (i : ℕ × schnorrGroups.Desc) _ =>
+              -((1 : ZMod (schnorrGroups.order i.2)) • (cpBadTriple i.2).2))
+            (fun _ _ => 0))
+        (fun _ _ => (122 : ℝ≥0)⁻¹) := by
+  have hcard : Fintype.card (ZMod (schnorrGroups.order (0, ConcreteSigmaZK.d23).2)) = 11 := by
+    rw [ZMod.card, ConcreteSigmaZK.d23_order_eq]
+  have hsound_eq :
+      Game.succProbability
+        ((schnorrGroups.linearProbFamily cpLinMap (fun _ => Prod.snd)
+          (fun _ => Function.Embedding.refl _) (0, ConcreteSigmaZK.d23)).soundGame
+          ConcreteSigmaZK.d23BadTriple
+          ((schnorrGroups.linearProbFamily cpLinMap (fun _ => Prod.snd)
+            (fun _ => Function.Embedding.refl _) (0, ConcreteSigmaZK.d23)).interactiveFixedProver
+            (-((1 : ZMod (schnorrGroups.order (0, ConcreteSigmaZK.d23).2)) •
+              ConcreteSigmaZK.d23BadTriple.2)) 0) 0) =
+        (11 : ℝ≥0)⁻¹ := by
+    simpa only [hcard, Nat.cast_ofNat, Function.Embedding.refl_apply] using
+      schnorrGroups.succProbability_soundGame_linearProbFamily_zeroGuess cpLinMap
+        (fun _ => Prod.snd) (fun _ => Function.Embedding.refl _) (0, ConcreteSigmaZK.d23)
+        cpLinMap_target_ne_zero 1 0
+  have hpar_le :
+      ((11 : ℝ≥0)⁻¹) ^ 2 ≤
+        Game.succProbability
+          (acceptanceGame
+            (fun i => (schnorrGroups.linearProbFamily cpLinMap (fun _ => Prod.snd)
+              (fun _ => Function.Embedding.refl _) i).parallelRepetition 2)
+            (schnorrGroups.chaumPedersenEncoding.parallelRepetition fun _ => 2)
+            (constantProver (schnorrGroups.chaumPedersenEncoding.parallelRepetition fun _ => 2)
+              (fun (i : ℕ × schnorrGroups.Desc) _ =>
+                -((1 : ZMod (schnorrGroups.order i.2)) • (cpBadTriple i.2).2))
+              (fun _ _ => 0))
+            (0, ConcreteSigmaZK.d23) ConcreteSigmaZK.d23BadTriple (PMF.uniformOfFintype _)) := by
+    simpa only [hcard, Nat.cast_ofNat, Function.Embedding.refl_apply, cpBadTriple_d23] using
+      schnorrGroups.inv_card_pow_le_acceptanceGame_linearProbFamily_zeroGuess cpLinMap
+        (fun _ => Prod.snd) (fun _ => Function.Embedding.refl _)
+        schnorrGroups.chaumPedersenEncoding (fun _ => 2)
+        (fun i => cpBadTriple i.2) (fun _ _ => 1) (0, ConcreteSigmaZK.d23)
+  refine ⟨hsound_eq, ?_, hpar_le, ?_⟩
+  · exact Game.SuccWithin.not_of_lt 0 () _ rfl
+      (lt_of_lt_of_eq (by norm_num) hsound_eq.symm)
+  · exact Game.SuccWithin.not_of_lt 0 () _ rfl
+      (lt_of_lt_of_le (by norm_num) hpar_le)
+
+end CslibFrontierTests.Crypto.ConcreteLinearSigma
+
+end ConcreteLinearSigmaSection

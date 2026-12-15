@@ -43,8 +43,9 @@ theorems over `ℕ`, `ℕ∞`, and `ℤ`, stated directly on Mathlib's `Matroid`
    weighted Rado transversal potential duality** ([Rado1942]; [Ore1955]; [Frank1981];
    [Schrijver2003]): `rado_partial_transversal_minmax`, `rado_transversal_iff`,
    `rado_weighted_transversal_duality`.
-3. **Nash-Williams–Tutte edge-disjoint spanning-tree packing `iff` and Tutte–Nash-Williams
-   `2k`-edge-connected theorem** ([NashWilliams1961]; [Tutte1961]; [Edmonds1965Lehman]):
+3. **Simple-graph case of the Nash-Williams–Tutte edge-disjoint spanning-tree packing `iff` and
+   Tutte–Nash-Williams `2k`-edge-connected theorem** ([NashWilliams1961]; [Tutte1961];
+   [Edmonds1965Lehman]; the multigraph statement is open in #12271):
    `nash_williams_spanning_tree_packing_iff`, `tutte_nash_williams_of_two_mul_edgeCut_le`,
    `spanning_tree_packing_completeGraph_iff`.
 4. **Nash-Williams exact graph arboricity `iff` and closed-form evaluations**
@@ -89,8 +90,8 @@ theorems over `ℕ`, `ℕ∞`, and `ℤ`, stated directly on Mathlib's `Matroid`
 * `Cslib.Combinatorics.MatroidDuality.nash_williams_spanning_tree_packing_iff`,
   `Cslib.Combinatorics.MatroidDuality.tutte_nash_williams_of_two_mul_edgeCut_le`,
   `Cslib.Combinatorics.MatroidDuality.spanning_tree_packing_completeGraph_iff`:
-  Nash-Williams–Tutte (1961) tree-packing theorem, `2k`-edge-connected corollary, and `K_n`
-  packing threshold `k ≤ n / 2`.
+  simple-graph case of the Nash-Williams–Tutte (1961) tree-packing theorem, `2k`-edge-connected
+  corollary, and `K_n` packing threshold `k ≤ n / 2`.
 * `Cslib.Combinatorics.MatroidDuality.nash_williams_arboricity_iff`,
   `Cslib.Combinatorics.MatroidDuality.graphArboricity_le_iff`,
   `Cslib.Combinatorics.MatroidDuality.graphArboricity_completeGraph`,
@@ -1876,8 +1877,9 @@ private theorem sum_card_parts_sub_one {V : Type u} [Fintype V] [DecidableEq V]
           rw [Finset.sum_add_distrib, Finset.sum_const, smul_eq_mul, mul_one]
   omega
 
-/-- **Nash-Williams–Tutte Edge-Disjoint Spanning-Tree Packing Theorem** ([NashWilliams1961];
-[Tutte1961]; [Edmonds1965Lehman]): a finite nonempty simple graph `G` contains `k` pairwise
+/-- **Simple-graph case of the Nash-Williams–Tutte Edge-Disjoint Spanning-Tree Packing Theorem**
+([NashWilliams1961]; [Tutte1961]; [Edmonds1965Lehman]); the source theorem allows multigraphs,
+whose statement is open (#12271): a finite nonempty simple graph `G` contains `k` pairwise
 edge-disjoint spanning trees if and only if every vertex partition
 `P : Finpartition (Finset.univ : Finset V)` has at least `k * (P.parts.card - 1)` crossing edges
 in `G`. -/
@@ -1915,8 +1917,8 @@ theorem nash_williams_spanning_tree_packing_iff {V : Type u} [Fintype V] [Decida
           refine ⟨fun i => SimpleGraph.fromEdgeSet (B i),
             fun i => ⟨SimpleGraph.fromEdgeSet_le_of_subset (hB i).1, (hB i).2⟩, fun i j hij => ?_⟩
           dsimp only
-          rw [SimpleGraph.edgeSet_fromEdgeSet_of_subset (hB i).1,
-            SimpleGraph.edgeSet_fromEdgeSet_of_subset (hB j).1]
+          rw [Cslib.ForMathlib.SimpleGraph.edgeSet_fromEdgeSet_of_subset (hB i).1,
+            Cslib.ForMathlib.SimpleGraph.edgeSet_fromEdgeSet_of_subset (hB j).1]
           exact hDisjB hij
       rw [htree_iff_bases, exists_disjoint_isBase_iff G.cycleMatroid (Set.toFinite _),
         G.cycleMatroid_ground, heRank]
@@ -2022,8 +2024,9 @@ theorem nash_williams_spanning_tree_packing_iff {V : Type u} [Fintype V] [Decida
           Nat.mul_pos (Nat.succ_pos k') (by omega)
         omega
 
-/-- **Tutte–Nash-Williams `2k`-Edge-Connected Theorem** ([NashWilliams1961]; [Tutte1961]): if every
-proper nonempty vertex subset `S ⊂ V` has at least `2 * k` boundary edges
+/-- **Simple-graph case of the Tutte–Nash-Williams `2k`-Edge-Connected Theorem**
+([NashWilliams1961]; [Tutte1961]; the multigraph statement is open in #12271): if every proper
+nonempty vertex subset `S ⊂ V` has at least `2 * k` boundary edges
 `{e ∈ G.edgeFinset | ∃ u ∈ S, ∃ w ∈ Sᶜ, e = s(u, w)}`, then `G` contains `k` pairwise
 edge-disjoint spanning trees. -/
 theorem tutte_nash_williams_of_two_mul_edgeCut_le {V : Type u} [Fintype V] [DecidableEq V]
@@ -2290,11 +2293,12 @@ theorem nash_williams_arboricity_iff {V : Type u} [Fintype V] [DecidableEq V]
       refine ⟨fun i => SimpleGraph.fromEdgeSet (I i : Set (Sym2 V)),
         fun i => ⟨SimpleGraph.fromEdgeSet_le_of_subset (hI i).1, (hI i).2⟩, fun i j hij => ?_, ?_⟩
       · dsimp only
-        rw [SimpleGraph.edgeSet_fromEdgeSet_of_subset (hI i).1,
-          SimpleGraph.edgeSet_fromEdgeSet_of_subset (hI j).1]
+        rw [Cslib.ForMathlib.SimpleGraph.edgeSet_fromEdgeSet_of_subset (hI i).1,
+          Cslib.ForMathlib.SimpleGraph.edgeSet_fromEdgeSet_of_subset (hI j).1]
         exact Finset.disjoint_coe.mpr (hDisjI hij)
       · ext z
-        simp only [Set.mem_iUnion, SimpleGraph.edgeSet_fromEdgeSet_of_subset (hI _).1,
+        simp only [Set.mem_iUnion,
+          Cslib.ForMathlib.SimpleGraph.edgeSet_fromEdgeSet_of_subset (hI _).1,
           Finset.mem_coe, ← SimpleGraph.mem_edgeFinset, ← hUnionI, Finset.mem_biUnion,
           Finset.mem_univ, true_and]
   rw [hforest_iff_mat, exists_partition_indep_const_iff G.cycleMatroid k G.edgeFinset]

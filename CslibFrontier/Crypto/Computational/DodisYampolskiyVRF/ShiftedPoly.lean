@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import Mathlib.Algebra.Field.ZMod
-import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
+public import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.RealizePPT
 
@@ -30,6 +30,10 @@ using `Cslib.Crypto.PrimeOrderGroupFamily.polyMulLinear`.
 ## Main results
 
 - `Cslib.Crypto.DodisYampolskiyVRF.length_shiftedLinearPoly_le`
+- `Cslib.Crypto.DodisYampolskiyVRF.length_shiftedLinearPoly_le_of_lt`
+- `Cslib.Crypto.DodisYampolskiyVRF.length_shiftedLinearPoly_some_le_of_lt`
+- `Cslib.Crypto.DodisYampolskiyVRF.ofCoeffList_shiftedLinearPoly`
+- `Cslib.Crypto.DodisYampolskiyVRF.evalCoeffList_shiftedLinearPoly_aux`
 - `Cslib.Crypto.DodisYampolskiyVRF.evalCoeffList_shiftedLinearPoly_none`
 - `Cslib.Crypto.DodisYampolskiyVRF.evalCoeffList_shiftedLinearPoly_some`
 - `Cslib.Crypto.DodisYampolskiyVRF.computableInPolyTime_shiftedLinearPoly`
@@ -43,14 +47,24 @@ namespace Cslib.Crypto.DodisYampolskiyVRF
 
 open Cslib.Crypto.PrimeOrderGroupFamily
 
-private def shiftedRoots (q bound xGuess : ℕ) (skipSecond : Option ℕ) : List ℕ :=
+namespace Detail
+
+/-- Linear root shifts `(j - xGuess) mod q` for `j < bound` excluding `xGuess` and
+`skipSecond`. -/
+@[expose]
+def shiftedRoots (q bound xGuess : ℕ) (skipSecond : Option ℕ) : List ℕ :=
   ((List.range bound).filter fun j =>
     decide (j ≠ xGuess) && match skipSecond with
       | none => true
       | some x => decide (j ≠ x)).map fun j => (j + q - xGuess % q) % q
 
+end Detail
+
+open Detail
+
 /-- Builds the coefficient list modulo `q` of
 `∏_{j < bound, j ≠ xGuess, j ∉ skipSecond} (X + j - xGuess)`. -/
+@[expose]
 def shiftedLinearPoly (q bound xGuess : ℕ) (skipSecond : Option ℕ) : List ℕ :=
   (shiftedRoots q bound xGuess skipSecond).foldl
     (fun acc c => polyMulLinear q c acc) [1 % q]
@@ -70,9 +84,44 @@ theorem length_shiftedLinearPoly_le (q bound xGuess : ℕ) (skipSecond : Option 
   have hr := length_shiftedRoots_le q bound xGuess skipSecond
   omega
 
-private lemma list_prod_range_filter {q : ℕ} (bound : ℕ) (p : ℕ → Bool) (g : ℕ → ZMod q) :
+private lemma length_shiftedLinearPoly_le_of_roots_lt {q bound xGuess : ℕ}
+    {skipSecond : Option ℕ} (hr : (shiftedRoots q bound xGuess skipSecond).length < bound) :
+    (shiftedLinearPoly q bound xGuess skipSecond).length ≤ bound := by
+  unfold shiftedLinearPoly
+  have h := length_foldl_polyMulLinear_le q (shiftedRoots q bound xGuess skipSecond) [1 % q]
+  simp only [List.length_singleton] at h
+  omega
+
+private lemma length_filter_range_lt_of_false {bound x : ℕ} (hx : x < bound) (p : ℕ → Bool)
+    (hp : p x = false) :
+    ((List.range bound).filter p).length < bound := by
+  simpa [List.length_range] using
+    List.length_filter_lt_length_iff_exists.mpr ⟨x, List.mem_range.mpr hx, by simp [hp]⟩
+
+/-- When `xGuess < bound`, `xGuess` is omitted from the linear factors so `shiftedLinearPoly` has
+length at most `bound`. -/
+theorem length_shiftedLinearPoly_le_of_lt (q : ℕ) {bound xGuess : ℕ} (hx : xGuess < bound)
+    (skipSecond : Option ℕ) :
+    (shiftedLinearPoly q bound xGuess skipSecond).length ≤ bound :=
+  length_shiftedLinearPoly_le_of_roots_lt <| by
+    unfold shiftedRoots
+    rw [List.length_map]
+    exact length_filter_range_lt_of_false hx _ (by simp)
+
+/-- When `x < bound`, `x` is omitted from the linear factors so
+`shiftedLinearPoly q bound xGuess (some x)` has length at most `bound` regardless of `xGuess`. -/
+theorem length_shiftedLinearPoly_some_le_of_lt (q : ℕ) {bound x : ℕ} (xGuess : ℕ)
+    (hx : x < bound) :
+    (shiftedLinearPoly q bound xGuess (some x)).length ≤ bound :=
+  length_shiftedLinearPoly_le_of_roots_lt <| by
+    unfold shiftedRoots
+    rw [List.length_map]
+    exact length_filter_range_lt_of_false hx _ (by simp)
+
+private lemma list_prod_range_filter {M : Type*} [CommMonoid M] (bound : ℕ) (p : ℕ → Bool)
+    (g : ℕ → M) :
     (((List.range bound).filter p).map g).prod =
-      ∏ j ∈ Finset.univ.filter (fun j : Fin bound => p j.val), g j.val := by
+      ∏ j ∈ Finset.univ.filter (fun j : Fin bound => p j.val = true), g j.val := by
   rw [← List.map_coe_finRange_eq_range, List.filter_map, List.map_map]
   have hnodup : ((List.finRange bound).filter (p ∘ Fin.val)).Nodup :=
     (List.nodup_finRange bound).filter _
@@ -81,7 +130,34 @@ private lemma list_prod_range_filter {q : ℕ} (bound : ℕ) (p : ℕ → Bool) 
   ext j
   simp
 
-private lemma evalCoeffList_shiftedLinearPoly_aux {q : ℕ} [NeZero q] (bound xGuess : ℕ)
+/-- The polynomial represented by `shiftedLinearPoly q bound xGuess skipSecond` over `ZMod q`
+equals the product of linear factors `X + (j - xGuess)` over all `j < bound` with `j ≠ xGuess` and
+`j ∉ skipSecond`. -/
+theorem ofCoeffList_shiftedLinearPoly {q : ℕ} [NeZero q] (bound xGuess : ℕ)
+    (skipSecond : Option ℕ) :
+    Polynomial.ofCoeffList
+        ((shiftedLinearPoly q bound xGuess skipSecond).map (Nat.cast : ℕ → ZMod q)) =
+      ∏ j ∈ Finset.univ.filter (fun j : Fin bound =>
+        (decide (j.val ≠ xGuess) && match skipSecond with
+          | none => true
+          | some x => decide (j.val ≠ x)) = true),
+        (Polynomial.X + Polynomial.C ((j.val : ZMod q) - (xGuess : ZMod q))) := by
+  unfold shiftedLinearPoly shiftedRoots
+  rw [ofCoeffList_foldl_polyMulLinear]
+  have hinit : Polynomial.ofCoeffList (([1 % q] : List ℕ).map (Nat.cast : ℕ → ZMod q)) = 1 := by
+    simp [Polynomial.ofCoeffList_cons, ZMod.natCast_mod]
+  rw [hinit, mul_one, List.map_map]
+  have hfn : ((fun c : ℕ => Polynomial.X + Polynomial.C (c : ZMod q)) ∘
+      fun j : ℕ => (j + q - xGuess % q) % q) =
+      fun j : ℕ => Polynomial.X + Polynomial.C ((j : ZMod q) - (xGuess : ZMod q)) := by
+    ext j
+    dsimp only [Function.comp_apply]
+    rw [ZMod.natCast_add_sub_mod_eq_sub]
+  rw [hfn, list_prod_range_filter]
+
+/-- Evaluating `shiftedLinearPoly q bound xGuess skipSecond` at `α : ZMod q` equals the product
+of `α + j - xGuess` over filtered `j < bound`. -/
+theorem evalCoeffList_shiftedLinearPoly_aux {q : ℕ} [NeZero q] (bound xGuess : ℕ)
     (skipSecond : Option ℕ) (α : ZMod q) :
     Polynomial.evalCoeffList α
       ((shiftedLinearPoly q bound xGuess skipSecond).map Nat.cast) =
@@ -90,18 +166,9 @@ private lemma evalCoeffList_shiftedLinearPoly_aux {q : ℕ} [NeZero q] (bound xG
         | none => true
         | some x => decide (j.val ≠ x)) = true),
       (α + ((j.val : ZMod q) - (xGuess : ZMod q))) := by
-  unfold shiftedLinearPoly shiftedRoots
-  rw [evalCoeffList_foldl_polyMulLinear]
-  have hinit : Polynomial.evalCoeffList α (([1 % q] : List ℕ).map Nat.cast) = 1 := by
-    simp [Polynomial.evalCoeffList_cons, Polynomial.evalCoeffList_nil, ZMod.natCast_mod]
-  rw [hinit, mul_one, List.map_map]
-  have hfn : ((fun c : ℕ => α + (c : ZMod q)) ∘
-      fun j : ℕ => (j + q - xGuess % q) % q) =
-      fun j : ℕ => α + ((j : ZMod q) - (xGuess : ZMod q)) := by
-    ext j
-    dsimp only [Function.comp_apply]
-    rw [ZMod.natCast_add_sub_mod_eq_sub]
-  rw [hfn, list_prod_range_filter]
+  rw [← Polynomial.eval_ofCoeffList, ofCoeffList_shiftedLinearPoly, Polynomial.eval_prod]
+  refine Finset.prod_congr rfl fun j _ => ?_
+  simp
 
 /-- Evaluating `shiftedLinearPoly q bound xGuess none` at `α : ZMod q` yields the product of
 `α + j - xGuess` over all `j < bound` with `j ≠ xGuess`. -/

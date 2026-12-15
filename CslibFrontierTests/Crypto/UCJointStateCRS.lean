@@ -71,7 +71,7 @@ open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Pr
 /-! ### Concrete Schnorr group `d23` (order `11` in `(ZMod 23)ˣ`, generator `2`) -/
 
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 private def constD23 : ℕ → schnorrGroups.Desc := fun _ => d23
 
@@ -1032,5 +1032,38 @@ private theorem jucCRS_not_indistinguishableWithin_quarter (F : PrimeOrderGroupF
   exact not_le_of_gt hadv hle
 
 end ConcreteBounds
+
+-- Cross-module definitional unfolding check for `evalMultiFcomSimProg` without `import all`.
+example :
+    let fSt : MultiSessionState 2 (Fin 2) CommitmentState :=
+      { secParam := 0, corrupted := ∅, sessions := fun _ => some (.active true { opened := true }) }
+    JointStateCRSInternal.evalMultiFcomSimProg 0 ∅
+        (queryNet (.inr ⟨(0 : Fin 2), .query⟩)) fSt =
+      PMF.pure (.inr (some (.opened true)), fSt) := by
+  intro fSt
+  dsimp only [JointStateCRSInternal.evalMultiFcomSimProg]
+  erw [closeEval_ideal_queryNet_inr]
+  simp [fSt, IdealFunctionality.multiSession, lazySessionStep, fcom, fcomVal, StateT.run,
+    ValComState.stepBackdoor, ValComState.backdoorView]
+  rfl
+
+-- Regression test for unconstrained `s ≥ sc.rand + qOrd` in `jucIdealSlotNet`:
+-- for `qOrd = 11`, `sc.rand = 2`, `b = true`, and `s = 17`, modular subtraction gives `7`
+-- (`(2 + 11 - 17 % 11) % 11 = 7`), rather than truncating to `0`.
+example :
+    let scMsg : CRSCommitMsg := { c₁ := [], c₂ := [] }
+    let sl : JucCRSSimSlot :=
+      { simCommit := some { msg := scMsg, rand := 2 }, recState := .committed none,
+        extracted := none }
+    let cs : CommitmentState := .active true { opened := true }
+    JointStateCRSInternal.jucIdealSlotNet schnorrGroups d23 ∅
+        (PMF.pure (0 : ZMod (schnorrGroups.order d23))) 3 17 .readOpen sl cs =
+      PMF.pure (.openMsg (some { bit := true, rand := 7 }), none, some cs) ∧
+    JointStateCRSInternal.jucIdealSlotNet schnorrGroups d23 ∅
+        (PMF.pure (0 : ZMod (schnorrGroups.order d23))) 3 17
+        (.deliverOpen { bit := true, rand := 7 }) sl cs =
+      PMF.pure (.ack, some { sl with recState := .opened },
+        some (cs.stepBackdoor .deliverOpen).2) := by
+  simp [JointStateCRSInternal.jucIdealSlotNet, order_d23]
 
 end CslibFrontierTests.Crypto.UCJointStateCRS

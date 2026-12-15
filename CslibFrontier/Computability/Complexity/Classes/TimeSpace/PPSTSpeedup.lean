@@ -22,9 +22,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pol
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Fin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Tape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Window
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
@@ -454,25 +454,6 @@ private theorem localIntervalStepData_shift_iff {k : ℕ} {State : Type}
 
 private instance : Nonempty OutputSummary := ⟨.empty⟩
 
-private noncomputable def decoderFinite (α : Type) [Finite α] [Nonempty α] :
-    Decoder (encFinite α) :=
-  letI : Fintype α := Fintype.ofFinite α
-  { decode := fun w =>
-      (Fintype.equivFin α).symm ⟨w.length % Fintype.card α, Nat.mod_lt _ Fintype.card_pos⟩
-    decode_enc := fun a => by
-      change (Fintype.equivFin α).symm
-        ⟨(encUnary ((Fintype.equivFin α a).val)).length % Fintype.card α, _⟩ = a
-      simp only [encUnary_apply, List.length_replicate,
-        Nat.mod_eq_of_lt (Fintype.equivFin α a).isLt, Fin.eta, Equiv.symm_apply_apply]
-    computable := by
-      have hmod : ComputableInPolyTime
-          (fun w : List Bool => (⟨w.length % Fintype.card α, Nat.mod_lt _ Fintype.card_pos⟩ :
-            Fin (Fintype.card α))) encBits (encFinite (Fin (Fintype.card α))) :=
-        (ComputableInPolyTime.unary_finMod Fintype.card_pos
-          (encFinite (Fin (Fintype.card α)))).comp ComputableInPolyTime.length_bits
-      exact ((ComputableInPolyTime.of_finite (encIn := encFinite (Fin (Fintype.card α)))
-        (encOut := encFinite α) (Fintype.equivFin α).symm).comp hmod).exists_degree }
-
 private noncomputable def decoderPi {Index Value : Type} [Fintype Index] {enc : Value ↪ List Bool}
     (D : Decoder enc) : Decoder (encPi (Index := Index) enc) where
   decode w i := D.decode ((frames w).getD (Fintype.equivFin Index i).val [])
@@ -508,16 +489,12 @@ end
 
 private noncomputable def decoderEpochView (k : ℕ) (State : Type) [Finite State] :
     Decoder (encEpochView (k := k) (State := State)) :=
-  let DctrlProd : Decoder
-      (encProd (encFinite (Option State)) (encProd (encPi encUnary) (encFinite OutputSummary))) :=
-    Decoder.pair (decoderFinite (Option State))
-      (Decoder.pair (decoderPi Decoder.unary) (decoderFinite OutputSummary))
   let Dctrl : Decoder (encControlData (k := k) (State := State)) :=
-    { decode := DctrlProd.decode
-      decode_enc := fun c => by rw [encControlData_apply]; exact DctrlProd.decode_enc c
-      computable :=
-        let ⟨d, e, h⟩ := DctrlProd.computable
-        ⟨d, e, h.of_enc_eq fun w => encControlData_apply (DctrlProd.decode w)⟩ }
+    Decoder.map
+      (Decoder.pair (Decoder.finite (Option State))
+        (Decoder.pair (decoderPi Decoder.unary) (Decoder.finite OutputSummary)))
+      (fun p => ⟨p.1, p.2.1, p.2.2⟩) (fun c => (c.state, (c.offsets, c.track)))
+      (fun _ => rfl) (fun _ => rfl)
   let Dwin : Decoder (encPi (Index := Fin k) (encList (encOption encBool))) :=
     decoderPi (Decoder.list (Decoder.option Decoder.bool))
   Decoder.map (Decoder.pair Dctrl Dwin) (fun p => ⟨p.1, p.2⟩) (fun v => (v.ctrl, v.win))
@@ -525,17 +502,17 @@ private noncomputable def decoderEpochView (k : ℕ) (State : Type) [Finite Stat
 
 private lemma length_encEpochView_le {k : ℕ} {State : Type} [Finite State]
     (b : ℕ) (v : EpochView k State)
-    (hoff : ∀ head, v.ctrl.2.1 head ≤ b)
+    (hoff : ∀ head, v.ctrl.offsets head ≤ b)
     (hwin : ∀ h, (v.win h).length ≤ 3 * b) :
     (encEpochView v).length ≤
       (4 * Nat.card (Option State) + 40 * (k + 1) + 20) * (b + 1) := by
-  have hst : (encFinite (Option State) v.ctrl.1).length < Nat.card (Option State) :=
+  have hst : (encFinite (Option State) v.ctrl.state).length < Nat.card (Option State) :=
     length_encFinite_lt _
-  have htr : (encFinite OutputSummary v.ctrl.2.2).length < Nat.card OutputSummary :=
+  have htr : (encFinite OutputSummary v.ctrl.track).length < Nat.card OutputSummary :=
     length_encFinite_lt _
   have hcard_tr : Nat.card OutputSummary = 3 := by rw [Nat.card_eq_fintype_card]; rfl
-  have hoff_len : (encPi encUnary v.ctrl.2.1).length ≤ (k + 1) * (2 * b + 1) := by
-    have h := length_encPi_le encUnary v.ctrl.2.1 (bound := b) fun head => by
+  have hoff_len : (encPi encUnary v.ctrl.offsets).length ≤ (k + 1) * (2 * b + 1) := by
+    have h := length_encPi_le encUnary v.ctrl.offsets (bound := b) fun head => by
       simpa only [encUnary_apply, List.length_replicate] using hoff head
     simpa only [Fintype.card_option, Fintype.card_fin] using h
   have hctrl_len : (encControlData v.ctrl).length ≤
@@ -855,11 +832,11 @@ private def MoveVec.zero (k : ℕ) : MoveVec k := fun _ => 0
 private instance (k : ℕ) : Nonempty (MoveVec k) := ⟨MoveVec.zero k⟩
 
 private noncomputable def decodeMoveVec (k : ℕ) : List Bool → MoveVec k :=
-  (decoderFinite (MoveVec k)).decode
+  (Decoder.finite (MoveVec k)).decode
 
 private lemma decodeMoveVec_enc (k : ℕ) (m : MoveVec k) :
     decodeMoveVec k (encFinite (MoveVec k) m) = m :=
-  (decoderFinite (MoveVec k)).decode_enc m
+  (Decoder.finite (MoveVec k)).decode_enc m
 
 private structure ScanPosState (k : ℕ) where
   cur : ℕ
@@ -1060,7 +1037,7 @@ private lemma scanPosAt_inO (k : ℕ) :
     have hsm := encScanPosState_savedMove_polyTime k hfst
     have hm : ComputableInPolyTime (fun p : ScanPosState k × List Bool => decodeMoveVec k p.2)
         (encProd (encScanPosState k) encBits) (encFinite (MoveVec k)) :=
-      (decoderFinite (MoveVec k)).computableInPolyTime.comp (ComputableInPolyTime.snd _ _)
+      (Decoder.finite (MoveVec k)).computableInPolyTime.comp (ComputableInPolyTime.snd _ _)
     have heq := ComputableInPolyTime.decide_eq' hcur htgt
     exact encScanPosState_mk_polyTime k (by polytime) htgt
       (ComputableInPolyTime.pi fun head =>
@@ -1384,7 +1361,7 @@ private lemma scanPrevStep_polyTime (k : ℕ) :
   have hprev := encScanPrevState_prev_polyTime k hfst
   have hm : ComputableInPolyTime (fun p : ScanPrevState k × List Bool => decodeMoveVec k p.2)
       (encProd (encScanPrevState k) encBits) (encFinite (MoveVec k)) :=
-    (decoderFinite (MoveVec k)).computableInPolyTime.comp (by polytime)
+    (Decoder.finite (MoveVec k)).computableInPolyTime.comp (by polytime)
   have hport_fn : ComputableInPolyTime portOfDiff encIntBin (encFinite (Fin 3)) := by
     polytime [portOfDiff]
   have _ := ComputableInPolyTime.binary_lt' hcur htgt
@@ -1603,17 +1580,14 @@ end
 
 private noncomputable def checkAcceptRaw (k : ℕ) (State : Type) [Finite State]
     (raw : List Bool) : Bool :=
-  decide ((decoderEpochView k State).decode raw |>.ctrl.2.2 = OutputSummary.accept)
+  decide (((decoderEpochView k State).decode raw).ctrl.track = OutputSummary.accept)
 
 private lemma computableInPolyTime_checkAcceptRaw (k : ℕ) (State : Type) [Finite State] :
-    ComputableInPolyTime (checkAcceptRaw k State) encBits encBool := by
-  have hdec := (decoderEpochView k State).computableInPolyTime
-  have _ : ComputableInPolyTime
-      (fun raw : List Bool => ((decoderEpochView k State).decode raw).ctrl)
-      encBits (encProd (encFinite (Option State))
-        (encProd (encPi encUnary) (encFinite OutputSummary))) :=
-    (encEpochView_ctrl_polyTime hdec).of_enc_eq fun raw => (encControlData_apply _).symm
-  polytime [checkAcceptRaw]
+    ComputableInPolyTime (checkAcceptRaw k State) encBits encBool :=
+  ComputableInPolyTime.decide_eq'
+    (encControlData_track_polyTime
+      (encEpochView_ctrl_polyTime (decoderEpochView k State).computableInPolyTime))
+    (.const OutputSummary.accept)
 
 private noncomputable def checkLocalEpoch {k : ℕ} {State : Type} [Finite State]
     [DecidableEq State] (M : MultiTapeTM k Bool State) (B : LocalEpochBundle k) : Bool :=
@@ -1625,7 +1599,7 @@ private noncomputable def checkLocalEpoch {k : ℕ} {State : Type} [Finite State
     let D := decoderEpochView k State
     let uView := D.decode B.uRaw
     let cIn : ControlData k State :=
-      if B.u = 0 then (some M.q₀, fun _ => 0, .empty)
+      if B.u = 0 then ⟨some M.q₀, fun _ => 0, .empty⟩
       else (D.decode (B.ctrlPredOpt.getD [])).ctrl
     let slot (h : Fin k) (d : Fin 3) : List (Option Bool) :=
       match B.prev (h, d) with
@@ -1682,13 +1656,13 @@ private lemma computableInPolyTime_checkLocalEpoch {k : ℕ} {State : Type} [Fin
         eB encIntBin).of_enc_eq fun B => by simp [min_def]) none
   have hcIn : ComputableInPolyTime
       (fun B : LocalEpochBundle k =>
-        if B.u = 0 then ((some M.q₀, fun _ => 0, .empty) : ControlData k State)
+        if B.u = 0 then (⟨some M.q₀, fun _ => 0, .empty⟩ : ControlData k State)
         else ((decoderEpochView k State).decode (B.ctrlPredOpt.getD [])).ctrl)
       eB encControlData := by
     have _ := encEpochView_ctrl_polyTime (hdec.comp (by polytime : ComputableInPolyTime
       (fun B : LocalEpochBundle k => B.ctrlPredOpt.getD []) eB encBits))
     polytime
-  have hID := IntervalData.computableInPolyTime_mk hxWin hb hJshift hδ hcIn
+  have hID := encIntervalData_mk_polyTime hxWin hb hJshift hδ hcIn
     (ComputableInPolyTime.pi fun h =>
       ComputableInPolyTime.listAppend'
         (ComputableInPolyTime.listAppend' (hslot h 0) (hslot h 1)) (hslot h 2))
@@ -3029,22 +3003,22 @@ private lemma workWindow_eq_of_prevProviders {k b q : ℕ} {State : Type}
 
 private lemma inputHead_shift_bounds {k b : ℕ} {State : Type} [NeZero b]
     (hb_pos : 0 < b) {x : List Bool} (cfg : Cfg k Bool State x) :
-    (-1 : ℤ) ≤ (b : ℤ) * cfg.blockIndex b none + (controlData (cfg.blockControl b)).2.1 none ∧
-    (b : ℤ) * cfg.blockIndex b none + (controlData (cfg.blockControl b)).2.1 none ≤ x.length ∧
+    (-1 : ℤ) ≤ (b : ℤ) * cfg.blockIndex b none + (controlData (cfg.blockControl b)).offsets none ∧
+    (b : ℤ) * cfg.blockIndex b none + (controlData (cfg.blockControl b)).offsets none ≤ x.length ∧
     extractXWin (x, b, cfg.blockIndex b none) =
       (x.drop ((b : ℤ) * (cfg.blockIndex b none - 1)).toNat).take (3 * b) := by
-  have hcoord : (b : ℤ) * cfg.blockIndex b none + ((cfg.blockControl b).2.1 none).val =
+  have hcoord : (b : ℤ) * cfg.blockIndex b none + ((cfg.blockControl b).offsets none).val =
       cfg.headPos none := by
     simp only [Cfg.blockIndex, Cfg.blockControl, ZMod.val_intCast]
     exact Int.mul_ediv_add_emod _ _
   have hlo : (-1 : ℤ) ≤ (b : ℤ) * cfg.blockIndex b none +
-      (controlData (cfg.blockControl b)).2.1 none := by
-    change (-1 : ℤ) ≤ (b : ℤ) * cfg.blockIndex b none + ((cfg.blockControl b).2.1 none).val
+      (controlData (cfg.blockControl b)).offsets none := by
+    change (-1 : ℤ) ≤ (b : ℤ) * cfg.blockIndex b none + ((cfg.blockControl b).offsets none).val
     rw [hcoord, Cfg.headPos_none]
     omega
   have hhi : (b : ℤ) * cfg.blockIndex b none +
-      (controlData (cfg.blockControl b)).2.1 none ≤ x.length := by
-    change (b : ℤ) * cfg.blockIndex b none + ((cfg.blockControl b).2.1 none).val ≤ x.length
+      (controlData (cfg.blockControl b)).offsets none ≤ x.length := by
+    change (b : ℤ) * cfg.blockIndex b none + ((cfg.blockControl b).offsets none).val ≤ x.length
     rw [hcoord, Cfg.headPos_none]
     have := cfg.inputPos.isLt
     omega
@@ -3054,7 +3028,7 @@ private lemma inputHead_shift_bounds {k b : ℕ} {State : Type} [NeZero b]
     · rw [Int.toNat_of_nonpos (mul_nonpos_of_nonneg_of_nonpos (by omega) (by omega))]
       exact Nat.zero_le _
     · have hmul : (b : ℤ) * (cfg.blockIndex b none - 1) ≤
-          (b : ℤ) * cfg.blockIndex b none + (controlData (cfg.blockControl b)).2.1 none := by
+          (b : ℤ) * cfg.blockIndex b none + (controlData (cfg.blockControl b)).offsets none := by
         nlinarith
       omega
   simp only [extractXWin, Nat.min_eq_left (by omega :
@@ -3137,7 +3111,7 @@ private lemma checkLocalEpoch_sound {k b q : ℕ} {State : Type}
   rw [decide_eq_true_eq] at hcheck
   obtain ⟨hsched_lt, hcIn_eq⟩ :
       (∀ j : Fin q, j.val < u.val → P.schedule b q coinsAll (Cfg.init M.q₀ x) j = σ j) ∧
-      (if u.val = 0 then ((some M.q₀, fun _ => 0, .empty) : ControlData k State)
+      (if u.val = 0 then (⟨some M.q₀, fun _ => 0, .empty⟩ : ControlData k State)
         else (D.decode (ctrlOpt.getD [])).ctrl) = controlData ((trueRun u.val).blockControl b) := by
     by_cases hu0 : u.val = 0
     · refine ⟨fun j hj => by omega, ?_⟩
@@ -3173,8 +3147,8 @@ private lemma checkLocalEpoch_sound {k b q : ℕ} {State : Type}
   rw [hJ_true] at hstep_full
   have hhead_eq (head : Option (Fin k)) :
       P.schedule b q coinsAll (Cfg.init M.q₀ x) u head = σ u head ∧
-      (D.decode outRaw).ctrl.2.1 head =
-        (controlData ((trueRun (u.val + 1)).blockControl b)).2.1 head := by
+      (D.decode outRaw).ctrl.offsets head =
+        (controlData ((trueRun (u.val + 1)).blockControl b)).offsets head := by
     obtain ⟨h1_lt, h1_eq⟩ := hstep_full.2.2.1 head
     obtain ⟨h2_lt, h2_eq⟩ := htrue_local.2.2.1 head
     exact signType_eq_of_block_eq h1_lt h2_lt (h1_eq.symm.trans h2_eq)
@@ -3183,9 +3157,9 @@ private lemma checkLocalEpoch_sound {k b q : ℕ} {State : Type}
     · exact hsched_lt j hlt
     · exact (Fin.ext heq : j = u) ▸ funext fun head => (hhead_eq head).1
   · exact congrArg₂ EpochView.mk
-      (Prod.ext (hstep_full.1.symm.trans htrue_local.1)
-        (Prod.ext (funext fun head => (hhead_eq head).2)
-          (hstep_full.2.1.symm.trans htrue_local.2.1)))
+      (ControlData.ext (hstep_full.1.symm.trans htrue_local.1)
+        (funext fun head => (hhead_eq head).2)
+        (hstep_full.2.1.symm.trans htrue_local.2.1))
       (funext fun h => hJ_true ▸ (hstep_full.2.2.2 h).symm.trans (htrue_local.2.2.2 h))
 
 private lemma checkLocalEpoch_complete {k b q : ℕ} {State : Type}
@@ -3226,7 +3200,7 @@ private lemma checkLocalEpoch_complete {k b q : ℕ} {State : Type}
   unfold checkLocalEpoch
   simp only [show b ≠ 0 from Nat.ne_of_gt hb_pos, ↓reduceIte, hctrl_some, hallW,
     Bool.not_true, Bool.false_eq_true, decide_eq_true_eq]
-  have hcIn_eq : (if u.val = 0 then ((some M.q₀, fun _ => 0, .empty) : ControlData k State)
+  have hcIn_eq : (if u.val = 0 then (⟨some M.q₀, fun _ => 0, .empty⟩ : ControlData k State)
       else (D.decode (ctrlOpt.getD [])).ctrl) = controlData ((trueRun u.val).blockControl b) := by
     rw [hctrl_eq]
     by_cases hu0 : u.val = 0
@@ -3500,7 +3474,7 @@ private theorem ppstVerifier_sound {k : ℕ} {State : Type} [Finite State] [Deci
   obtain ⟨-, hviewLast⟩ := hOuter (q - 1) (by omega) posLast hfl
   have htrack : OutputSummary.ofList (trueRun q).output = OutputSummary.accept := by
     rw [checkAcceptRaw, decide_eq_true_eq] at haccl
-    change (D.decode (fetchAt JViews posLast)).ctrl.2.2 = OutputSummary.accept at haccl
+    change (D.decode (fetchAt JViews posLast)).ctrl.track = OutputSummary.accept at haccl
     rw [hviewLast] at haccl
     simpa only [trueView, controlData, Cfg.blockControl, show q - 1 + 1 = q by omega] using haccl
   have hout_true : (trueRun q).output = [true] := OutputSummary.ofList_eq_accept_iff.mp htrack

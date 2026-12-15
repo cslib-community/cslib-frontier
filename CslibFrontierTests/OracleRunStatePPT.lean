@@ -32,7 +32,7 @@ open Cslib Cslib.Probability Turing Turing.MultiTapeTM
 
 /-! ### `isPPTOn_runState` clients -/
 
-private noncomputable def requestHead (_ : List Bool) : WordOracleComp Unit (List Bool) :=
+private noncomputable def requestHead (_ : List Bool) : FunctionOracleComp Unit (List Bool) :=
   List.take 1 <$> ProbOracleComp.query ((), [])
 
 private theorem requestHead_isOraclePPTOn : IsOraclePPTOn encBits encBits requestHead := by
@@ -77,10 +77,11 @@ example : IsPPTOn (encProd encUnary encBits) (encProd encBits encBool)
 
 /-! ### Bounded-state, `run`, and empty-oracle wrappers -/
 
-private noncomputable def twoQueries : ℕ → List Bool → WordOracleComp Unit Bool := fun n aux => do
-  let a ← List.take n <$> ProbOracleComp.query ((), aux)
-  let b ← List.take n <$> ProbOracleComp.query ((), a)
-  return (a == b)
+private noncomputable def twoQueries : ℕ → List Bool → FunctionOracleComp Unit Bool :=
+    fun n aux => do
+      let a ← List.take n <$> ProbOracleComp.query ((), aux)
+      let b ← List.take n <$> ProbOracleComp.query ((), a)
+      return (a == b)
 
 private theorem isOraclePPT_twoQueries : IsOraclePPT encBool twoQueries := by ppt [twoQueries]
 
@@ -117,7 +118,7 @@ example :
 /-! ### Open stateful substitution with state-dependent replies and separation witness -/
 
 private noncomputable def echoHandler (_ : ℕ) (request : Unit × List Bool) (state : List Bool) :
-    WordOracleComp Unit (List Bool × List Bool) := do
+    FunctionOracleComp Unit (List Bool × List Bool) := do
   let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
   let ext ← List.take request.2.length <$> ProbOracleComp.query ((), request.2)
   return (state ++ state, state ++ (b :: ext))
@@ -182,7 +183,7 @@ private theorem echoHandler_preserve {k n : ℕ} (request : Unit × List Bool) (
   have htake := List.length_take_le request.2.length reply
   exact ⟨by omega, by omega⟩
 
-private noncomputable def echoClient (m : ℕ) : WordOracleComp Unit (List Bool) :=
+private noncomputable def echoClient (m : ℕ) : FunctionOracleComp Unit (List Bool) :=
   OracleComp.iterate m (fun _ => List.take 1 <$> ProbOracleComp.query ((), [true])) []
 
 private theorem echoClient_isOraclePPTOn : IsOraclePPTOn encUnary encBits echoClient := by
@@ -193,7 +194,7 @@ private theorem echoClient_isOraclePPTOn : IsOraclePPTOn encUnary encBits echoCl
   simp only [encBits_apply]
   exact (List.length_take_le _ _).trans (Nat.le_add_left _ _)
 
-private noncomputable def echoRun (n : ℕ) : WordOracleComp Unit (List Bool × List Bool) :=
+private noncomputable def echoRun (n : ℕ) : FunctionOracleComp Unit (List Bool × List Bool) :=
   (OracleComp.interpret
     (OracleComp.sumHandler
       (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
@@ -235,7 +236,7 @@ example :
   rw [← PMF.uniformOfFintype_prod Bool Bool]
   simp [pmf_norm]
 
-private noncomputable def varEchoClient (n : ℕ) : WordOracleComp Unit (List Bool) :=
+private noncomputable def varEchoClient (n : ℕ) : FunctionOracleComp Unit (List Bool) :=
   OracleComp.iterate n (fun _ => List.take 1 <$> ProbOracleComp.query ((), List.replicate n true))
     []
 

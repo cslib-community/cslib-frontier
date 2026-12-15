@@ -533,7 +533,7 @@ private theorem pageUnpermPhase2_swap_clean_framed {L : PageArenaLayout} {s : Me
   have h2_w : Fits L.w 2 := fits_of_lt_tail hvL (by
     have := hvL.hpgB
     omega)
-  refine ((pageSwapPhysProg_framedTriple hwf hvL hfr hp1_lt hp2_lt
+  refine ((pageSwapPhysProg_framedTriple hwf hvL hfr
     Set.subset_union_right).call (c₂ := 3) Set.Subset.rfl
     fun _ t₁ ⟨_, hwft1, ht1⟩ _ => ?_).mono (by decide) fun _ _ h => h
   have hfrt1 : t₁.frontier = s.frontier := by
@@ -686,7 +686,7 @@ private theorem pageUnpermPhase2Prog_framed {L : PageArenaLayout} {s : Memory.St
       · exact (hi.phase2_pos hp2 (Nat.pos_of_ne_zero hco)).1
     obtain ⟨hcvp_lt, _, _, _, hcvp_div, _⟩ :=
       pageUnpermPhase2_slotBounds hvL hi.valid hps hti hvp_lt (off := 0) hB
-    have hrpo := pageReadPageOfProg_framedTriple hvL hfr true (vp := u.cleanVp) hcvp_lt
+    have hrpo := pageReadPageOfProg_framedTriple hvL hfr true (vp := u.cleanVp)
     rw [show (if true = true then 1 else 0) = 1 from rfl] at hrpo
     rw [ite_eq_right hdone, ite_eq_left ⟨hcvp_lt, hcvp_div⟩]
     refine (hrpo.call (c₂ := 54) (Set.empty_subset _) fun _ t₀ ⟨hpcur, ht0⟩ _ => ?_).mono

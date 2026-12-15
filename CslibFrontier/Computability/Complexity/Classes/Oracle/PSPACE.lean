@@ -146,7 +146,7 @@ theorem ComputableInPolySpaceWithOracle.comp_embedding {A : Set (List Bool)}
   obtain ⟨c, d, hS_le⟩ := hS.exists_le
   refine ⟨k, State, hfin, machine, fun a => S (enc a),
     PolyBounded.of_forall_le c d (fun a => hS_le (enc a)), fun a => ?_⟩
-  simpa only [encBits, Function.Embedding.refl_apply] using hrun (enc a)
+  simpa only [encBits_apply] using hrun (enc a)
 
 /-! ### Unrelativized lower bound and `PSPACE`-oracle upper bound -/
 
@@ -227,8 +227,8 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolySpace.computableInPolySpaceWit
       have hle : MultiTapeNTM.RunPath.spaceUsedByTape p.toRunPath tape ≤ s (input a).length :=
         (Finset.single_le_sum (f := fun i => MultiTapeNTM.RunPath.spaceUsedByTape p.toRunPath i)
           (fun _ _ => Nat.zero_le _) (Finset.mem_univ tape)).trans hp_sp
-      obtain ⟨hhead, hcells⟩ := MultiTapeNTM.RunPath.natAbs_lt_spaceUsedByTape p.toRunPath
-        (fun i z => by rw [p.head_eq]; rfl) (fun i => by rw [p.head_eq]; rfl) tape
+      obtain ⟨hhead, hcells⟩ := MultiTapeNTM.RunPath.natAbs_lt_spaceUsedByTape p.toRunPath tape
+        (fun z => by rw [p.head_eq]; rfl) (by rw [p.head_eq]; rfl)
       have hlast : p.last = tm.runFrom (tm.initCfg (input a)) m :=
         MultiTapeTM.computationPath_last_eq_runFrom p
       rw [hlast] at hhead hcells

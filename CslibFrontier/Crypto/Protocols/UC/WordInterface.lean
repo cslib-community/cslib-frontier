@@ -17,7 +17,6 @@ public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
@@ -29,10 +28,11 @@ import CslibFrontier.Tactic.PolyTime
 
 Library infrastructure toward #6043 and #8377 (no cited result): typed UC machines and environments
 communicate over indexed query-reply specifications `E : ι → Type` (`partySpec`, `netSpec`,
-`protocolSpec`, `execSpec`), whereas `WordOracleComp` and `IsOraclePPTOn` execute on finite channel
-tags carrying `List Bool` payloads. This module supplies the lowering from typed `ProbOracleComp`
-programs to `WordOracleComp` programs over finitely many channels, together with the dual encoded
-oracle, canonical-request normalizer, and strict oracle PPT preservation certificates.
+`protocolSpec`, `execSpec`), whereas `FunctionOracleComp` and `IsOraclePPTOn` execute on finite
+channel tags carrying `List Bool` payloads. This module supplies the lowering from typed
+`ProbOracleComp` programs to `FunctionOracleComp` programs over finitely many channels, together
+with the dual encoded oracle, canonical-request normalizer, and strict oracle PPT preservation
+certificates.
 
 ## Modelling decisions and restrictions
 
@@ -42,18 +42,18 @@ oracle, canonical-request normalizer, and strict oracle PPT preservation certifi
 * **Relation to `Cslib.OracleCodec` and off-image requests.** `WordInterface.toOracleCodec` builds
   a partial `OracleCodec I.Channel ι E` whose `decodeQuery` recognizes valid
   `(I.channel q, I.request q)` requests. `WordInterface.encodeOracle` normalizes each incoming word
-  with `I.requestNormalize` and delegates to `I.toOracleCodec.wordOracle`; by
+  with `I.requestNormalize` and delegates to `I.toOracleCodec.functionOracle`; by
   `I.request_decodeQuery`, the normalized pair is the encoded query of `I.decodeQuery cw.1 cw.2`,
   so off-image requests still call `oracle` once (`WordInterface.encodeOracle_apply`), while
-  canonical requests agree directly with `I.toOracleCodec.wordOracle`
-  (`WordInterface.encodeOracle_eq_wordOracle`). Conversely, `WordInterface.normalizeRequests`
+  canonical requests agree directly with `I.toOracleCodec.functionOracle`
+  (`WordInterface.encodeOracle_eq_functionOracle`). Conversely, `WordInterface.normalizeRequests`
   rewrites every query `(c, w)` of an arbitrary word program to `(c, I.requestNormalize c w)`, so
   interacting with `I.encodeOracle oracle` has the exact same joint output and oracle-state law as
-  running the canonicalized program against `I.toOracleCodec.wordOracle` (which leaves oracle state
-  unchanged on off-image requests)
-  (`WordInterface.runWith_encodeOracle_eq_wordOracle_normalizeRequests`), while preserving strict
-  oracle PPT (`WordInterface.isOraclePPTOn_normalizeRequests`) without extra reply-length bounds.
-  Total request/reply decoders and the finite `Channel` normalization certificates
+  running the canonicalized program against `I.toOracleCodec.functionOracle` (which leaves oracle
+  state unchanged on off-image requests)
+  (`WordInterface.runWith_encodeOracle_eq_functionOracle_normalizeRequests`), while preserving
+  strict oracle PPT (`WordInterface.isOraclePPTOn_normalizeRequests`) without extra reply-length
+  bounds. Total request/reply decoders and the finite `Channel` normalization certificates
   (`replyNormalize`, `requestNormalize`) are needed so a word machine can normalize arbitrary
   incoming or outgoing words in polynomial time.
 * **Nonempty party rank (`n ≥ 1`, `[NeZero n]`).** `n ≥ 1` is intrinsic to any total party
@@ -87,19 +87,21 @@ oracle, canonical-request normalizer, and strict oracle PPT preservation certifi
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.WordInterface.computable_sum_channel_word`: polynomial-time closure of
+  disjoint-sum channel-tagged word maps.
 * `Cslib.Crypto.Protocols.UC.WordInterface.encodeOracle_apply`: stateful evaluation of
-  `encodeOracle` via `toOracleCodec.wordOracle` at the normalized request.
-* `Cslib.Crypto.Protocols.UC.WordInterface.encodeOracle_eq_wordOracle`: agreement with
-  `toOracleCodec.wordOracle` on encoded requests.
+  `encodeOracle` via `toOracleCodec.functionOracle` at the normalized request.
+* `Cslib.Crypto.Protocols.UC.WordInterface.encodeOracle_eq_functionOracle`: agreement with
+  `toOracleCodec.functionOracle` on encoded requests.
 * `Cslib.Crypto.Protocols.UC.WordInterface.encodeOracle_sum`: encoded sum-interface routing.
 * `Cslib.Crypto.Protocols.UC.WordInterface.runWith_lowerQuery`,
-  `Cslib.ProbOracleComp.runWith_lowerWith`, and `Cslib.ProbOracleComp.lowerWith_*`: lowered
-  execution agrees with typed execution when every supported reply fits within `limit` bits, and
-  structural `lowerWith` distribution equations over `pure`, `sample`, `bind`, `Option.elim`, and
-  `ite`.
+  `Cslib.ProbOracleComp.runWith_lowerWith_of_inv`, `Cslib.ProbOracleComp.runWith_lowerWith`, and
+  `Cslib.ProbOracleComp.lowerWith_*`: lowered execution agrees with typed execution when every
+  supported reply preserves an invariant and fits within `limit` bits, and structural `lowerWith`
+  distribution equations over `pure`, `sample`, `bind`, `Option.elim`, and `ite`.
 * `Cslib.ProbOracleComp.support_lowerWith_subset`,
   `Cslib.ProbOracleComp.runWith_lowerWith_eq_map_closeEval_runFrom`: lowering does not enlarge the
-  set of possible results, and a lowered program run against a word oracle agrees with the typed
+  set of possible results, and a lowered program run against a function oracle agrees with the typed
   program run against a closed machine once every single lowered query does.
 * `Cslib.Crypto.Protocols.UC.WordPort.finDecoder`, `.party`, `.computable_partyIndex`: total
   modulo-`n` decoder for `Fin n`, party-port presentation, and polynomial-time party-index decoding.
@@ -107,10 +109,10 @@ oracle, canonical-request normalizer, and strict oracle PPT preservation certifi
   `Cslib.Crypto.Protocols.UC.WordInterface.isOraclePPTOn_lowerWith_decodeQuery`: lowered, re-encoded
   queries (and decoded `(channel, word)` queries) are uniform strict oracle PPT when their channel,
   request/word, and reply bound are polynomial time.
-* `Cslib.Crypto.Protocols.UC.WordInterface.runWith_encodeOracle_eq_wordOracle_normalizeRequests`:
-  running any word program against `I.encodeOracle oracle` has the same joint output and state law
-  as running `I.normalizeRequests program` against `I.toOracleCodec.wordOracle oracle` (which leaves
-  oracle state unchanged on off-image requests).
+* `Cslib.Crypto.Protocols.UC.WordInterface.runWith_encodeOracle_eq_functionOracle_normalizeRequests`
+  says that running any word program against `I.encodeOracle oracle` has the same joint output and
+  state law as running `I.normalizeRequests program` against `I.toOracleCodec.functionOracle oracle`
+  (which leaves oracle state unchanged on off-image requests).
 * `Cslib.Crypto.Protocols.UC.WordInterface.queriesSatisfy_normalizeRequests`,
   `Cslib.Crypto.Protocols.UC.WordInterface.normalizeRequests_idempotent`, and
   `Cslib.Crypto.Protocols.UC.WordInterface.normalizeRequests_lowerWith`: normalized programs issue
@@ -226,8 +228,10 @@ def net {Q R : Type} (port : WordPort Q R) : WordInterface (netSpec Q R) where
     have _ := port.queryDecoder.computableInPolyTime
     polytime
 
-/-- Shared channel-tagged word normalization for disjoint sums of interfaces. -/
-private theorem computable_sum_channel_word
+/-- Library infrastructure (no cited result): a channel-tagged word map `Sum.elim f₁ f₂` over a
+disjoint sum of finite channel types `C₁ ⊕ C₂` is computable in polynomial time when each branch
+is. -/
+theorem computable_sum_channel_word
     {C₁ C₂ : Type} [Finite C₁] [Finite C₂]
     {f₁ : C₁ → List Bool → List Bool} {f₂ : C₂ → List Bool → List Bool}
     (hf₁ : ComputableInPolyTime (fun p : C₁ × List Bool => f₁ p.1 p.2)
@@ -316,20 +320,21 @@ def toOracleCodec {ι : Type} {E : ι → Type} (I : WordInterface E) :
   encodeReply := I.reply
 
 /-- Library infrastructure (no cited result): present a typed stateful oracle on `I.Channel` by
-routing through `I.toOracleCodec.wordOracle` at the `I.requestNormalize`-normalized request.
-Unlike calling `I.toOracleCodec.wordOracle` directly (which answers off-image requests with `[]`
+routing through `I.toOracleCodec.functionOracle` at the `I.requestNormalize`-normalized request.
+Unlike calling `I.toOracleCodec.functionOracle` directly (which answers off-image requests with `[]`
 without querying `oracle`), `encodeOracle` normalizes every request to
 `I.toOracleCodec.encodeQuery (I.decodeQuery cw.1 cw.2)` via `I.request_decodeQuery` and calls
-`oracle` once (`encodeOracle_apply`); both agree on encoded requests (`encodeOracle_eq_wordOracle`).
+`oracle` once (`encodeOracle_apply`); both agree on encoded requests
+(`encodeOracle_eq_functionOracle`).
 -/
 noncomputable def encodeOracle {ι : Type} {E : ι → Type} {σ : Type}
     (I : WordInterface E) (oracle : (q : ι) → StateT σ PMF (E q)) :
     I.Channel × List Bool → StateT σ PMF (List Bool) :=
-  fun cw => I.toOracleCodec.wordOracle oracle (cw.1, I.requestNormalize cw.1 cw.2)
+  fun cw => I.toOracleCodec.functionOracle oracle (cw.1, I.requestNormalize cw.1 cw.2)
 
 /-- Library infrastructure (no cited result): stateful equation for `I.encodeOracle oracle` on any
 `(c, w)` and state `s`, obtained by normalizing `(c, w)` via `I.request_decodeQuery` and applying
-`OracleCodec.wordOracle_encodeQuery`. -/
+`OracleCodec.functionOracle_encodeQuery`. -/
 theorem encodeOracle_apply {ι : Type} {E : ι → Type} {σ : Type}
     (I : WordInterface E) (oracle : (q : ι) → StateT σ PMF (E q))
     (c : I.Channel) (w : List Bool) (s : σ) :
@@ -338,7 +343,7 @@ theorem encodeOracle_apply {ι : Type} {E : ι → Type} {σ : Type}
   have hreq : (c, I.requestNormalize c w) = I.toOracleCodec.encodeQuery (I.decodeQuery c w) :=
     Prod.ext (I.request_decodeQuery c w).1.symm (I.request_decodeQuery c w).2.symm
   dsimp only [encodeOracle]
-  rw [hreq, OracleCodec.wordOracle_encodeQuery]
+  rw [hreq, OracleCodec.functionOracle_encodeQuery]
   rfl
 
 /-- Library infrastructure (no cited result): `I.requestNormalize` fixes every canonical request
@@ -362,13 +367,13 @@ and word. -/
 
 /-- Library infrastructure (no cited result): on every canonical query request
 `(I.channel q, I.request q)`, the total channel-encoded oracle agrees with
-`I.toOracleCodec.wordOracle`. Off-image requests differ: `encodeOracle` normalizes the request via
-`I.requestNormalize` before delegating to `I.toOracleCodec.wordOracle` and therefore still calls
-`oracle` on `I.decodeQuery`, whereas `OracleCodec.wordOracle` directly returns `[]`. -/
-theorem encodeOracle_eq_wordOracle {ι : Type} {E : ι → Type} {σ : Type}
+`I.toOracleCodec.functionOracle`. Off-image requests differ: `encodeOracle` normalizes the request
+via `I.requestNormalize` before delegating to `I.toOracleCodec.functionOracle` and therefore still
+calls `oracle` on `I.decodeQuery`, whereas `OracleCodec.functionOracle` directly returns `[]`. -/
+theorem encodeOracle_eq_functionOracle {ι : Type} {E : ι → Type} {σ : Type}
     (I : WordInterface E) (oracle : (q : ι) → StateT σ PMF (E q)) (q : ι) :
     I.encodeOracle oracle (I.channel q, I.request q) =
-      I.toOracleCodec.wordOracle oracle (I.channel q, I.request q) := by
+      I.toOracleCodec.functionOracle oracle (I.channel q, I.request q) := by
   dsimp only [encodeOracle]
   rw [I.requestNormalize_request]
 
@@ -388,16 +393,24 @@ theorem encodeOracle_sum {ι₁ ι₂ : Type} {E₁ : ι₁ → Type} {E₂ : ι
 /-- Library infrastructure: lower a single typed query to its channel request with reply
 truncation to `limit` bits and decoding. -/
 def lowerQuery {ι : Type} {E : ι → Type} (I : WordInterface E) (limit : ℕ) (q : ι) :
-    WordOracleComp I.Channel (E q) :=
+    FunctionOracleComp I.Channel (E q) :=
   I.decodeReply q <$> (List.take limit <$> ProbOracleComp.query (I.channel q, I.request q))
 
-/-- Library infrastructure: running a single lowered query against `I.encodeOracle oracle` agrees
-with running `oracle` when every supported reply fits in `limit` bits. -/
-theorem runWith_lowerQuery {ι : Type} {E : ι → Type} {σ : Type}
+/-- The function oracle can supply the encoding of any reply that fits the prefix.
+This applies to both ordinary requests and requests that carry lent wire positions. -/
+theorem mem_support_decodeReply_query {ι Ch : Type} {E : ι → Type} (I : WordInterface E)
+    (q : ι) (r : E q) {limit : ℕ} (hr : (I.reply q r).length ≤ limit) (req : Ch × List Bool) :
+    r ∈ OracleComp.support (I.decodeReply q <$> (List.take limit <$>
+      ProbOracleComp.query (spec := fun _ : Ch × List Bool => List Bool) req)) := by
+  refine OracleComp.mem_supportWith_map_iff.mpr ⟨I.reply q r,
+    OracleComp.mem_supportWith_map_iff.mpr ⟨I.reply q r, ?_, List.take_of_length_le hr⟩,
+    I.decodeReply_reply q r⟩
+  simp [ProbOracleComp.query]
+
+private theorem runWith_lowerQuery_at {ι : Type} {E : ι → Type} {σ : Type}
     (I : WordInterface E) {limit : ℕ}
-    (oracle : (q : ι) → StateT σ PMF (E q))
-    (hfit : ∀ q s, ∀ x ∈ (oracle q s).support, (I.reply q x.1).length ≤ limit)
-    (q : ι) (s : σ) :
+    (oracle : (q : ι) → StateT σ PMF (E q)) (q : ι) (s : σ)
+    (hfit : ∀ x ∈ (oracle q s).support, (I.reply q x.1).length ≤ limit) :
     ProbOracleComp.runWith (I.encodeOracle oracle) (I.lowerQuery limit q) s =
       oracle q s := by
   rw [lowerQuery, ProbOracleComp.runWith_map, ProbOracleComp.runWith_map,
@@ -408,7 +421,18 @@ theorem runWith_lowerQuery {ι : Type} {E : ι → Type} {σ : Type}
   simp only [PMF.map_comp, Function.comp_def]
   exact (Probability.PMF.map_congr_on_support (oracle q s)
     (fun x : E q × σ => (I.decodeReply q (List.take limit (I.reply q x.1)), x.2)) id fun x hx => by
-      rw [List.take_of_length_le (hfit q s x hx), I.decodeReply_reply]; rfl).trans (PMF.map_id _)
+      rw [List.take_of_length_le (hfit x hx), I.decodeReply_reply]; rfl).trans (PMF.map_id _)
+
+/-- Library infrastructure: running a single lowered query against `I.encodeOracle oracle` agrees
+with running `oracle` when every supported reply fits in `limit` bits. -/
+theorem runWith_lowerQuery {ι : Type} {E : ι → Type} {σ : Type}
+    (I : WordInterface E) {limit : ℕ}
+    (oracle : (q : ι) → StateT σ PMF (E q))
+    (hfit : ∀ q s, ∀ x ∈ (oracle q s).support, (I.reply q x.1).length ≤ limit)
+    (q : ι) (s : σ) :
+    ProbOracleComp.runWith (I.encodeOracle oracle) (I.lowerQuery limit q) s =
+      oracle q s :=
+  I.runWith_lowerQuery_at oracle q s (hfit q s)
 
 end WordInterface
 
@@ -470,8 +494,29 @@ word program over `I.Channel` via `ProbOracleComp.simulate (I.lowerQuery limit)`
 samples private and truncating each word reply to `limit` bits before decoding. -/
 def lowerWith {ι : Type} {E : ι → Type} {α : Type}
     (I : WordInterface E) (limit : ℕ) (program : ProbOracleComp E α) :
-    WordOracleComp I.Channel α :=
+    FunctionOracleComp I.Channel α :=
   simulate (I.lowerQuery limit) program
+
+/-- Library infrastructure (no cited result): a typed program lowered with reply bound `limit` has
+the joint law of the typed program against every typed stateful oracle whose supported replies
+preserve invariant `inv` and encode within `limit` bits. -/
+theorem runWith_lowerWith_of_inv {ι : Type} {E : ι → Type} {α σ : Type} (I : WordInterface E)
+    {limit : ℕ} (oracle : (q : ι) → StateT σ PMF (E q)) (inv : σ → Prop)
+    (hstep : ∀ q s, inv s → ∀ x ∈ (oracle q s).support, (I.reply q x.1).length ≤ limit ∧ inv x.2)
+    (program : ProbOracleComp E α) (s : σ) (hs : inv s) :
+    runWith (I.encodeOracle oracle) (program.lowerWith I limit) s =
+      runWith oracle program s := by
+  rw [lowerWith, runWith_simulate]
+  have h := runWith_map_state_of_invariant oracle
+    (fun q => runWith (I.encodeOracle oracle) (I.lowerQuery limit q))
+    id inv (fun q s hs a s' hm => (hstep q s hs (a, s') hm).2)
+    (fun q s hs => by
+      dsimp only [id_eq]
+      rw [I.runWith_lowerQuery_at oracle q s (fun x hx => (hstep q s hs x hx).1),
+        show (fun x : E q × σ => match x with | (a, s') => (a, s')) = id by funext ⟨_, _⟩; rfl,
+        PMF.map_id])
+    program s hs
+  simpa only [id_eq, Prod.mk.eta, show (fun x : α × σ => x) = id from rfl, PMF.map_id] using h.symm
 
 /-- Library infrastructure (no cited result): a typed program lowered with reply bound `limit` has
 the joint law of the typed program against every typed stateful oracle whose encoded replies fit in
@@ -481,11 +526,9 @@ theorem runWith_lowerWith {ι : Type} {E : ι → Type} {α : Type} (I : WordInt
     (hfit : ∀ q s, ∀ x ∈ (oracle q s).support, (I.reply q x.1).length ≤ limit)
     (program : ProbOracleComp E α) (s : σ) :
     runWith (I.encodeOracle oracle) (program.lowerWith I limit) s =
-      runWith oracle program s := by
-  rw [lowerWith, runWith_simulate]
-  congr 1
-  funext q t
-  exact I.runWith_lowerQuery oracle hfit q t
+      runWith oracle program s :=
+  runWith_lowerWith_of_inv I oracle (fun _ => True)
+    (fun q s _ x hx => ⟨hfit q s x hx, trivial⟩) program s trivial
 
 /-- Library infrastructure (no cited result): lowering preserves deterministic `pure` outputs. -/
 @[simp] theorem lowerWith_pure {ι α : Type} {E : ι → Type} (I : WordInterface E)
@@ -525,13 +568,12 @@ composition. -/
 its set of possible results. -/
 theorem support_lowerWith_subset {ι : Type} {E : ι → Type} {α : Type}
     (I : WordInterface E) (limit : ℕ) (prog : ProbOracleComp E α) :
-    OracleComp.support (ProbOracleComp.lowerWith I limit prog) ⊆ OracleComp.support prog := by
-  rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate, OracleComp.support,
-    OracleComp.supportWith_substitute]
-  exact OracleComp.supportWith_mono (fun _ => Set.subset_univ _) prog
+    OracleComp.support (ProbOracleComp.lowerWith I limit prog) ⊆ OracleComp.support prog :=
+  support_simulate_subset _ prog
 
-/-- Running a lowered program against a word oracle on `σ` agrees with running it against a closed
-machine `M`, mapped through `toState : M.State → σ`, once every single lowered query agrees. -/
+/-- Running a lowered program against a function oracle on `σ` agrees with running it against a
+closed machine `M`, mapped through `toState : M.State → σ`, once every single lowered query
+agrees. -/
 theorem runWith_lowerWith_eq_map_closeEval_runFrom {ι α σ : Type} {E : ι → Type}
     (I : WordInterface E) (limit : ℕ)
     (oracle : I.Channel × List Bool → StateT σ PMF (List Bool))
@@ -596,7 +638,7 @@ theorem isOraclePPTOn_lowerWith_decodeQuery {ι α : Type} {E : ι → Type}
 `(c, I.requestNormalize c w)`, preserving private coin draws and returning oracle replies
 verbatim. -/
 def normalizeRequests {ι α : Type} {E : ι → Type} (I : WordInterface E)
-    (program : WordOracleComp I.Channel α) : WordOracleComp I.Channel α :=
+    (program : FunctionOracleComp I.Channel α) : FunctionOracleComp I.Channel α :=
   ProbOracleComp.simulate
     (fun cw => ProbOracleComp.query (cw.1, I.requestNormalize cw.1 cw.2)) program
 
@@ -606,14 +648,14 @@ def normalizeRequests {ι α : Type} {E : ι → Type} (I : WordInterface E)
 
 /-- Request normalization distributes over bind. -/
 @[simp] theorem normalizeRequests_bind {ι α β : Type} {E : ι → Type} (I : WordInterface E)
-    (program : WordOracleComp I.Channel α) (next : α → WordOracleComp I.Channel β) :
+    (program : FunctionOracleComp I.Channel α) (next : α → FunctionOracleComp I.Channel β) :
     I.normalizeRequests (program >>= next) =
       (I.normalizeRequests program >>= fun a => I.normalizeRequests (next a)) :=
   ProbOracleComp.simulate_bind _ _ _
 
 /-- Request normalization commutes with mapping. -/
 @[simp] theorem normalizeRequests_map {ι α β : Type} {E : ι → Type} (I : WordInterface E)
-    (f : α → β) (program : WordOracleComp I.Channel α) :
+    (f : α → β) (program : FunctionOracleComp I.Channel α) :
     I.normalizeRequests (f <$> program) = f <$> I.normalizeRequests program :=
   ProbOracleComp.simulate_map _ _ _
 
@@ -632,13 +674,13 @@ def normalizeRequests {ι α : Type} {E : ι → Type} (I : WordInterface E)
 
 /-- Interacting with the total normalized oracle `I.encodeOracle oracle` produces the exact same
 joint output and oracle-state distribution as running `I.normalizeRequests program` against
-`I.toOracleCodec.wordOracle oracle` (which leaves oracle state unchanged on off-image requests),
+`I.toOracleCodec.functionOracle oracle` (which leaves oracle state unchanged on off-image requests),
 for every word program (including off-image queries). -/
-theorem runWith_encodeOracle_eq_wordOracle_normalizeRequests {ι α σ : Type} {E : ι → Type}
+theorem runWith_encodeOracle_eq_functionOracle_normalizeRequests {ι α σ : Type} {E : ι → Type}
     (I : WordInterface E) (oracle : (q : ι) → StateT σ PMF (E q))
-    (program : WordOracleComp I.Channel α) (s : σ) :
+    (program : FunctionOracleComp I.Channel α) (s : σ) :
     ProbOracleComp.runWith (I.encodeOracle oracle) program s =
-      ProbOracleComp.runWith (I.toOracleCodec.wordOracle oracle)
+      ProbOracleComp.runWith (I.toOracleCodec.functionOracle oracle)
         (I.normalizeRequests program) s := by
   rw [normalizeRequests, ProbOracleComp.runWith_simulate]
   congr 1
@@ -651,15 +693,15 @@ running the typed adaptation `I.toOracleCodec.adapt (I.normalizeRequests program
 `oracle`. -/
 theorem runWith_encodeOracle_eq_adapt_normalizeRequests {ι α σ : Type} {E : ι → Type}
     (I : WordInterface E) (oracle : (q : ι) → StateT σ PMF (E q))
-    (program : WordOracleComp I.Channel α) (s : σ) :
+    (program : FunctionOracleComp I.Channel α) (s : σ) :
     ProbOracleComp.runWith (I.encodeOracle oracle) program s =
       ProbOracleComp.runWith oracle (I.toOracleCodec.adapt (I.normalizeRequests program)) s := by
-  rw [I.runWith_encodeOracle_eq_wordOracle_normalizeRequests, I.toOracleCodec.runWith_adapt]
+  rw [I.runWith_encodeOracle_eq_functionOracle_normalizeRequests, I.toOracleCodec.runWith_adapt]
 
 /-- Every external query issued by `I.normalizeRequests program` is a canonical
 `(I.channel q, I.request q)` pair. -/
 theorem queriesSatisfy_normalizeRequests {ι α : Type} {E : ι → Type}
-    (I : WordInterface E) (program : WordOracleComp I.Channel α) :
+    (I : WordInterface E) (program : FunctionOracleComp I.Channel α) :
     (I.normalizeRequests program).QueriesSatisfy
       (fun cw => ∃ q : ι, cw = (I.channel q, I.request q)) := by
   refine ProbOracleComp.queriesSatisfy_simulate (fun cw => ?_) program
@@ -671,7 +713,7 @@ theorem queriesSatisfy_normalizeRequests {ι α : Type} {E : ι → Type}
 /-- Any word program whose queries are already canonical is fixed identically by
 `I.normalizeRequests`. -/
 theorem normalizeRequests_eq_self {ι α : Type} {E : ι → Type}
-    (I : WordInterface E) {program : WordOracleComp I.Channel α}
+    (I : WordInterface E) {program : FunctionOracleComp I.Channel α}
     (h : program.QueriesSatisfy (fun cw => ∃ q : ι, cw = (I.channel q, I.request q))) :
     I.normalizeRequests program = program := by
   rw [normalizeRequests, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
@@ -686,7 +728,7 @@ theorem normalizeRequests_eq_self {ι α : Type} {E : ι → Type}
 
 /-- Canonical-request normalization is idempotent. -/
 @[simp] theorem normalizeRequests_idempotent {ι α : Type} {E : ι → Type}
-    (I : WordInterface E) (program : WordOracleComp I.Channel α) :
+    (I : WordInterface E) (program : FunctionOracleComp I.Channel α) :
     I.normalizeRequests (I.normalizeRequests program) = I.normalizeRequests program :=
   I.normalizeRequests_eq_self (I.queriesSatisfy_normalizeRequests program)
 
@@ -707,22 +749,22 @@ theorem queriesSatisfy_lowerWith {ι α : Type} {E : ι → Type}
   I.normalizeRequests_eq_self (I.queriesSatisfy_lowerWith limit program)
 
 /-- For any word program whose queries are all canonical, `I.encodeOracle oracle` and
-`I.toOracleCodec.wordOracle oracle` induce the same joint output and oracle-state law. -/
-theorem runWith_encodeOracle_eq_wordOracle_of_queriesSatisfy {ι α σ : Type} {E : ι → Type}
+`I.toOracleCodec.functionOracle oracle` induce the same joint output and oracle-state law. -/
+theorem runWith_encodeOracle_eq_functionOracle_of_queriesSatisfy {ι α σ : Type} {E : ι → Type}
     (I : WordInterface E) (oracle : (q : ι) → StateT σ PMF (E q))
-    {program : WordOracleComp I.Channel α}
+    {program : FunctionOracleComp I.Channel α}
     (h : program.QueriesSatisfy (fun cw => ∃ q : ι, cw = (I.channel q, I.request q)))
     (s : σ) :
     ProbOracleComp.runWith (I.encodeOracle oracle) program s =
-      ProbOracleComp.runWith (I.toOracleCodec.wordOracle oracle) program s := by
-  rw [I.runWith_encodeOracle_eq_wordOracle_normalizeRequests, I.normalizeRequests_eq_self h]
+      ProbOracleComp.runWith (I.toOracleCodec.functionOracle oracle) program s := by
+  rw [I.runWith_encodeOracle_eq_functionOracle_normalizeRequests, I.normalizeRequests_eq_self h]
 
 /-- Canonical-request normalization preserves cost budgets when every normalized request costs at
 most the original request and private sample costs `coinCost` are preserved. -/
 theorem isCostBounded_normalizeRequests {ι α : Type} {E : ι → Type} (I : WordInterface E)
     {coinCost : ℕ → ℕ} {cost cost' : I.Channel × List Bool → ℕ}
     (hcost : ∀ cw, cost' (cw.1, I.requestNormalize cw.1 cw.2) ≤ cost cw)
-    {program : WordOracleComp I.Channel α} {n : ℕ}
+    {program : FunctionOracleComp I.Channel α} {n : ℕ}
     (h : OracleComp.IsCostBounded (Sum.elim coinCost cost) program n) :
     OracleComp.IsCostBounded (Sum.elim coinCost cost') (I.normalizeRequests program) n :=
   ProbOracleComp.isCostBounded_simulate
@@ -731,10 +773,19 @@ theorem isCostBounded_normalizeRequests {ι α : Type} {E : ι → Type} (I : Wo
 
 /-- Canonical-request normalization preserves external query budgets. -/
 theorem isQueryBounded_normalizeRequests {ι α : Type} {E : ι → Type}
-    (I : WordInterface E) {program : WordOracleComp I.Channel α} {n : ℕ}
+    (I : WordInterface E) {program : FunctionOracleComp I.Channel α} {n : ℕ}
     (h : program.IsQueryBounded n) :
     (I.normalizeRequests program).IsQueryBounded n :=
   I.isCostBounded_normalizeRequests (fun _ => le_rfl) h
+
+/-- Lowering a typed program to words preserves external query budgets. -/
+theorem isQueryBounded_lowerWith {ι α : Type} {E : ι → Type}
+    (I : WordInterface E) (limit : ℕ) {program : ProbOracleComp E α} {n : ℕ}
+    (h : program.IsQueryBounded n) :
+    (program.lowerWith I limit).IsQueryBounded n := by
+  refine ProbOracleComp.IsQueryBounded.simulate (fun q => ?_) h
+  simp only [lowerQuery, OracleComp.isCostBounded_map_iff]
+  exact ProbOracleComp.IsQueryBounded.query _
 
 /-- Canonical-request normalization preserves uniform strict oracle PPT for arbitrary word
 adversaries, with no extra reply-length assumption: a polynomial-time realizing machine running for
@@ -743,7 +794,7 @@ adversaries, with no extra reply-length assumption: a polynomial-time realizing 
 reply bits realizes `I.normalizeRequests` identically against every stateful external oracle. -/
 theorem isOraclePPTOn_normalizeRequests {ι α β : Type} {E : ι → Type}
     (I : WordInterface E) {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {program : α → WordOracleComp I.Channel β}
+    {program : α → FunctionOracleComp I.Channel β}
     (hprogram : IsOraclePPTOn input output program) :
     IsOraclePPTOn input output (fun a => I.normalizeRequests (program a)) := by
   have _ := I.computable_requestNormalize

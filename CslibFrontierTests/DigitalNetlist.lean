@@ -336,7 +336,7 @@ theorem lfsrPoly_primitive : Irreducible (polyOfCode lfsrPoly) ∧
 theorem lfsr_minimalPeriod {x : BitString 7} (hx : x ≠ 0) :
     Function.minimalPeriod (lfsr.step 0) x = 127 := by
   have h := lfsr.minimalPeriod_step_of_primitive (by decide +kernel) (by decide +kernel)
-    (by rw [lfsr_stateMatrix_companion]; exact aeval_companion lfsrPoly_log2 (by decide))
+    (by rw [lfsr_stateMatrix_companion]; exact aeval_companion lfsrPoly_log2)
     lfsrPoly_primitive hx
   rwa [lfsrPoly_log2] at h
 
@@ -378,7 +378,7 @@ theorem galois_minimalPeriod {x : BitString 7} (hx : x ≠ 0) :
     Function.minimalPeriod (galois.step 0) x = 127 := by
   have h := galois.minimalPeriod_step_of_primitive (by decide +kernel) (by decide +kernel)
     (by rw [galois_stateMatrix_companion]
-        exact aeval_companion_transpose lfsrPoly_log2 (by decide))
+        exact aeval_companion_transpose lfsrPoly_log2)
     lfsrPoly_primitive hx
   rwa [lfsrPoly_log2] at h
 
@@ -439,7 +439,7 @@ theorem shortPoly_orderOf : orderOf (AdjoinRoot.root (polyOfCode shortPoly)) = 9
 theorem shortLfsr_isPeriodicPt (x : BitString 7) :
     Function.IsPeriodicPt (shortLfsr.step 0) 93 x :=
   shortLfsr.isPeriodicPt_step (by decide +kernel) (by decide +kernel)
-    (by rw [shortLfsr_stateMatrix_companion]; exact aeval_companion (by decide +kernel) (by decide))
+    (by rw [shortLfsr_stateMatrix_companion]; exact aeval_companion (by decide +kernel))
     (by rw [← shortPoly_orderOf]; exact pow_orderOf_eq_one _) x
 
 /-- The unit state has period exactly `93`. -/
