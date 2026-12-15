@@ -7,6 +7,7 @@ Authors: D-Diaa
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Computational.PCG.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.VOLE.PCG.SubfieldVOLE.Concrete
 import CslibFrontier.Tactic.RealizePPT
@@ -18,6 +19,9 @@ import CslibFrontier.Tactic.RealizePPT
    uniform bit strings with advantage `1 / 2`.
 2. Concrete efficiency check `zeroCode_isEfficient` and joint side-condition check
    `subfieldVOLE_secureAt_false_instantiation` for `subfieldVOLEPCG_secureAt_false`.
+3. Concrete finite-control checks (`ConcreteControlChecks`): closed `PCG.Concrete` positive and
+   `emptyPCG` refutation checks, non-trivial `< 1` parameter-regime bounds, and closed
+   zero-column refutation checks.
 -/
 
 set_option linter.privateModule false
@@ -110,58 +114,57 @@ end SideConditions
 
 section ConcreteControlChecks
 
--- Positive finite-control `ReverseSampleableCorrelation.ofExact`, `PCG.trivial` /
--- `subfieldVOLECorrelation`, `PCG.isSecure_of_controlWithin`, and postprocessing transfer checks.
-example {Resource : Type*} (C₀ : CorrelationGenerator)
-    (rsample : Bool → ℕ → List Bool → ProbComp (List Bool))
-    (hPPT : ∀ known, IsPPTOn (encProd encUnary encBits) encBits fun p => rsample known p.1 p.2)
-    (hexact : ∀ (known : Bool) (n : ℕ),
-      ProbComp.eval (do
-        let (r0, r1) ← C₀.sample n
-        if known then
-          let r0' ← rsample true n r1
-          return (r0', r1)
-        else
-          let r1' ← rsample false n r0
-          return (r0, r1')) = ProbComp.eval (C₀.sample n))
-    (Within : ℕ → Resource → Distinguisher → Prop) (known : Bool)
-    {M : ℕ → ℕ} (hM : ComputableInPolyTime M encUnary encUnary)
-    {C : ReverseSampleableCorrelation} (G : PCG C)
-    {εC : ℕ → ControlProfile → ℝ≥0} {εS : Bool → ℕ → ControlProfile → ℝ≥0}
-    (hC : Game.IndistinguishableWithin
-      (fun D n => distinguishingGame (G.realCorrelation n) (D n))
-      (fun D n => distinguishingGame (C.dist n) (D n)) WithinDistinguisherControl εC)
-    (hnegC : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => εC n B)
-    (hS : ∀ corrupt, Game.IndistinguishableWithin
-      (fun D n => distinguishingGame (G.realView corrupt n) (D n))
-      (fun D n => distinguishingGame (G.idealView corrupt n) (D n))
-      WithinDistinguisherControl (εS corrupt))
-    (hnegS : ∀ corrupt (B : ControlProfile),
-      PolynomiallyBounded B.profile → Negligible fun n => εS corrupt n B)
-    {proc : ℕ → List Bool → ProbComp (List Bool)}
-    (hproc : IsPPTOn (encProd encUnary encBits) encBits fun p => proc p.1 p.2) :
-    Game.IndistinguishableWithin
+-- Closed concrete checks for `ReverseSampleableCorrelation.ofExact_indistinguishableWithin`,
+-- `subfieldVOLECorrelation_indistinguishableWithin`, `PCG.trivial_secureAt_of_controlWithin`, and
+-- `PCG.isSecure_of_controlWithin`.
+example :
+    let copyCorr : CorrelationGenerator :=
+      { sample := fun _ => do
+          let b ← BitString.sampleList 1
+          return (b, b)
+        isPPT := by realize_ppt }
+    let rsample : Bool → ℕ → List Bool → ProbComp (List Bool) := fun _ _ w => pure w
+    let hPPT : ∀ known, IsPPTOn (encProd encUnary encBits) encBits
+        fun p => rsample known p.1 p.2 := fun _ => by realize_ppt
+    let hexact : ∀ (known : Bool) (n : ℕ),
+        ProbComp.eval (do
+          let (r0, r1) ← copyCorr.sample n
+          if known then
+            let r0' ← rsample true n r1
+            return (r0', r1)
+          else
+            let r1' ← rsample false n r0
+            return (r0, r1')) = ProbComp.eval (copyCorr.sample n) := fun known _ => by
+      cases known <;>
+        simp only [copyCorr, rsample, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
+          ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+    let hM : ComputableInPolyTime (fun _ : ℕ => 1) encUnary encUnary := by realize_ppt
+    let C := subfieldVOLECorrelation (fun _ => 1) hM
+    (∀ known, Game.IndistinguishableWithin
         (fun D n => distinguishingGame
-          ((ReverseSampleableCorrelation.ofExact C₀ rsample hPPT hexact).rsampleDist known n)
+          ((ReverseSampleableCorrelation.ofExact copyCorr rsample hPPT hexact).rsampleDist known n)
           (D n))
-        (fun D n => distinguishingGame (C₀.dist n) (D n)) Within (fun _ _ => 0) ∧
-      (PCG.trivial (subfieldVOLECorrelation M hM)).IsSecure ∧ G.IsSecure ∧
-        ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-          Game.IndistinguishableWithin
-            (fun D n => distinguishingGame
-              ((G.realView false n).bind (ProbComp.eval ∘ proc n)) (D n))
-            (fun D n => distinguishingGame
-              ((G.idealView false n).bind (ProbComp.eval ∘ proc n)) (D n))
-            WithinDistinguisherControl
-            fun n B => εS false n (samplePrepareControlProfile kGlue sGlue c d B) := by
-  refine ⟨ReverseSampleableCorrelation.ofExact_indistinguishableWithin C₀ rsample hPPT hexact
-      Within known, ?_, PCG.isSecure_of_controlWithin G hC hnegC hS hnegS,
-    PCG.postprocess_realView_indistinguishableWithin G (hS false) hproc⟩
-  exact PCG.trivial_isSecure_of_controlWithin (subfieldVOLECorrelation M hM)
-    (subfieldVOLECorrelation_indistinguishableWithin M hM WithinDistinguisherControl false)
-    (fun _ _ => negligible_zero)
-    (subfieldVOLECorrelation_indistinguishableWithin M hM WithinDistinguisherControl true)
-    (fun _ _ => negligible_zero)
+        (fun D n => distinguishingGame (copyCorr.dist n) (D n))
+        WithinDistinguisherControl (fun _ _ => 0)) ∧
+      (∀ corrupt : Bool,
+        Game.IndistinguishableWithin
+          (fun D n => distinguishingGame ((PCG.trivial C).realView corrupt n) (D n))
+          (fun D n => distinguishingGame ((PCG.trivial C).idealView corrupt n) (D n))
+          WithinDistinguisherControl (fun _ _ => (0 : ℝ≥0))) ∧
+      (PCG.trivial C).IsSecure := by
+  intro copyCorr rsample hPPT hexact hM C
+  obtain ⟨_, _, _, _, _, _, htriv⟩ := PCG.trivial_secureAt_of_controlWithin
+  have hS := htriv C
+    (subfieldVOLECorrelation_indistinguishableWithin _ hM WithinDistinguisherControl false)
+    (subfieldVOLECorrelation_indistinguishableWithin _ hM WithinDistinguisherControl true)
+  refine ⟨fun known => ReverseSampleableCorrelation.ofExact_indistinguishableWithin copyCorr
+      rsample hPPT hexact WithinDistinguisherControl known,
+    fun corrupt => ?_, ?_⟩
+  · simpa only [ite_self] using hS corrupt
+  · refine PCG.isSecure_of_controlWithin (PCG.trivial C)
+      (fun _ _ _ _ => by dsimp only; exact (Game.advantage_self _).le)
+      (fun _ _ => negligible_zero) hS fun corrupt _ _ => ?_
+    cases corrupt <;> simp [negligible_zero]
 
 -- Exact `= 1` advantage, concrete `< 1` `WithinDistinguisherControl` refutation, and asymptotic
 -- refutation for `PCG.emptyPCG` on `subfieldVOLECorrelation`.
@@ -193,7 +196,7 @@ example :
     not_indistinguishableWithin_emptyPCG_correct_of_lt_one hM WithinDistinguisherControl
       (fun _ _ => (1 / 2 : ℝ≥0)) (by decide) (hB₀ 1) (by norm_num),
     fun corrupt => ?_,
-    not_isSecure_emptyPCG hM (Filter.Eventually.of_forall fun _ => le_rfl)⟩
+    not_isSecure_emptyPCG hM (Filter.Eventually.of_forall fun _ => le_rfl).frequently⟩
   cases corrupt
   · exact not_indistinguishableWithin_emptyPCG_secureAt_of_lt_one hM false
       WithinDistinguisherControl (fun _ _ => (1 / 2 : ℝ≥0)) (by decide) (hB₁ 1) (by norm_num)
@@ -202,8 +205,7 @@ example :
 
 -- Non-trivial `< 1` concrete parameter-regime bound on
 -- `subfieldVOLEPCG_secureAt_false_controlWithin` instantiated on `zeroCode` with general `εPRG`
--- bounded only at `(n₀, lifted B)`, plus concrete `subfieldVOLEPCG_secureAt_true_controlWithin`
--- and `subfieldVOLEPCG_secure_of_controlWithin`.
+-- bounded only at `(n₀, lifted B)`.
 example {generator : List Bool → List Bool}
     (hgen : ComputableInPolyTime generator encBits encBits)
     (hlen : ∀ w, (generator w).length = 2 * w.length + 2)
@@ -212,19 +214,17 @@ example {generator : List Bool → List Bool}
       (fun D n => distinguishingGame (generatorEnsemble generator n) (D n))
       (fun D n => distinguishingGame (BitString.uniformList (2 * n + 2)) (D n))
       WithinDistinguisherControl εPRG) :
-    ∃ kR sR cR dR kI sI cI dI : ℕ, 1 ≤ cR ∧ 1 ≤ dR ∧ 1 ≤ cI ∧ 1 ≤ dI ∧
+    ∃ kPRG sPRG cPRG dPRG : ℕ, 1 ≤ cPRG ∧ 1 ≤ dPRG ∧
       ∀ n₀ B D, WithinDistinguisherControl n₀ B D →
-        εPRG n₀ (guardedSampleControlProfile kR sR cR dR B) ≤ 1 / 16 →
-        εPRG n₀ (guardedSampleControlProfile kI sI cI dI B) ≤ 1 / 16 →
+        εPRG n₀ (oneCallControlProfile kPRG sPRG cPRG dPRG B) ≤ 1 / 16 →
         Game.advantage
             (distinguishingGame ((subfieldVOLEPCG hgen zeroCode_isEfficient
               zeroCode_blockLen).realView false n₀) (D n₀))
             (distinguishingGame ((subfieldVOLEPCG hgen zeroCode_isEfficient
               zeroCode_blockLen).idealView false n₀) (D n₀)) < 1 := by
-  obtain ⟨kR, sR, cR, dR, kI, sI, cI, dI, hcR, hdR, hcI, hdI, hsec⟩ :=
+  obtain ⟨kPRG, sPRG, cPRG, dPRG, hcPRG, hdPRG, hsec⟩ :=
     subfieldVOLEPCG_secureAt_false_controlWithin hgen hlen zeroCode_isEfficient zeroCode_blockLen
-      hPRG
-  refine ⟨kR, sR, cR, dR, kI, sI, cI, dI, hcR, hdR, hcI, hdI, fun n₀ B D hD hR hI => ?_⟩
+  refine ⟨kPRG, sPRG, cPRG, dPRG, hcPRG, hdPRG, fun n₀ B D hD hPRGBound => ?_⟩
   have hb : dyadicSize (zeroCode.blocks n₀) = 2 := by simp [zeroCode, dyadicSize]
   have hd : dyadicSize (zeroCode.blockDepth n₀) = 2 := by simp [zeroCode, dyadicSize]
   calc
@@ -233,49 +233,17 @@ example {generator : List Bool → List Bool}
           false n₀) (D n₀))
         (distinguishingGame ((subfieldVOLEPCG hgen zeroCode_isEfficient zeroCode_blockLen).idealView
           false n₀) (D n₀))
-    _ ≤ (dyadicSize (zeroCode.blocks n₀) : ℝ≥0) * (dyadicSize (zeroCode.blockDepth n₀) : ℝ≥0) *
-          (εPRG n₀ (guardedSampleControlProfile kR sR cR dR B) +
-           εPRG n₀ (guardedSampleControlProfile kI sI cI dI B)) := hsec n₀ B D hD
-    _ ≤ (2 : ℝ≥0) * 2 * ((1 / 16 : ℝ≥0) + 1 / 16) := by
+    _ ≤ 2 * (dyadicSize (zeroCode.blocks n₀) : ℝ≥0) * (dyadicSize (zeroCode.blockDepth n₀) : ℝ≥0) *
+          εPRG n₀ (oneCallControlProfile kPRG sPRG cPRG dPRG B) := hsec hPRG n₀ B D hD
+    _ ≤ 2 * (2 : ℝ≥0) * 2 * (1 / 16 : ℝ≥0) := by
       rw [hb, hd, Nat.cast_ofNat]
       gcongr
     _ < 1 := by norm_num
 
-example {generator : List Bool → List Bool}
-    (hgen : ComputableInPolyTime generator encBits encBits)
-    (hlen : ∀ w, (generator w).length = 2 * w.length + 2)
-    {C : RegularCode} (hC : C.IsEfficient)
-    (hblockLen : PolynomiallyBounded fun n => 2 ^ C.blockDepth n)
-    {εPRG εLPN : ℕ → ControlProfile → ℝ≥0}
-    (hPRG : Game.IndistinguishableWithin
-      (fun D n => distinguishingGame (generatorEnsemble generator n) (D n))
-      (fun D n => distinguishingGame (BitString.uniformList (2 * n + 2)) (D n))
-      WithinDistinguisherControl εPRG)
-    (hnegPRG : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => εPRG n B)
-    (hLPN : Game.IndistinguishableWithin
-      (fun D n => distinguishingGame (ProbComp.eval (C.syndromeSample n)) (D n))
-      (fun D n => distinguishingGame (BitString.uniformList (C.length n)) (D n))
-      WithinDistinguisherControl εLPN)
-    (hnegLPN : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => εLPN n B) :
-    (subfieldVOLEPCG hgen hC hblockLen).Secure ∧
-      ∃ kR sR cR dR kI sI cI dI kL sL cL dL : ℕ,
-        1 ≤ cR ∧ 1 ≤ dR ∧ 1 ≤ cI ∧ 1 ≤ dI ∧ 1 ≤ cL ∧ 1 ≤ dL ∧
-          Game.IndistinguishableWithin
-            (fun D n => distinguishingGame ((subfieldVOLEPCG hgen hC hblockLen).realView true n)
-              (D n))
-            (fun D n => distinguishingGame ((subfieldVOLEPCG hgen hC hblockLen).idealView true n)
-              (D n))
-            WithinDistinguisherControl
-            fun n B =>
-              (dyadicSize (C.blocks n) : ℝ≥0) * (dyadicSize (C.blockDepth n) : ℝ≥0) *
-                (εPRG n (guardedSampleControlProfile kR sR cR dR B) +
-                 εPRG n (guardedSampleControlProfile kI sI cI dI B)) +
-              εLPN n (samplePrepareControlProfile kL sL cL dL B) :=
-  ⟨subfieldVOLEPCG_secure_of_controlWithin hgen hlen hC hblockLen hPRG hnegPRG hLPN hnegLPN,
-   subfieldVOLEPCG_secureAt_true_controlWithin hgen hlen hC hblockLen hPRG hLPN⟩
-
--- Concrete `< 1` numerical parameter regime check for corrupted receiver (`σ = true`) bounds
--- with general `εPRG`, `εLPN` bounded only at `(n₀, lifted B)`.
+-- Non-degenerate concrete `< 1` parameter-regime bound on
+-- `subfieldVOLEPCG_secureAt_true_controlWithin` covering compressing regular codes (`t ≤ 7`,
+-- block depth `≤ 3`, e.g. `4` blocks of depth `3` and syndrome length `8 < 32`), with general
+-- `εPRG`, `εLPN` bounded only at `(n₀, lifted B)`.
 example {generator : List Bool → List Bool}
     (hgen : ComputableInPolyTime generator encBits encBits)
     (hlen : ∀ w, (generator w).length = 2 * w.length + 2)
@@ -290,41 +258,41 @@ example {generator : List Bool → List Bool}
       (fun D n => distinguishingGame (ProbComp.eval (C.syndromeSample n)) (D n))
       (fun D n => distinguishingGame (BitString.uniformList (C.length n)) (D n))
       WithinDistinguisherControl εLPN) :
-    ∃ kR sR cR dR kI sI cI dI kL sL cL dL : ℕ,
-      1 ≤ cR ∧ 1 ≤ dR ∧ 1 ≤ cI ∧ 1 ≤ dI ∧ 1 ≤ cL ∧ 1 ≤ dL ∧
-      ∀ n₀, C.blocks n₀ ≤ 1 → C.blockDepth n₀ ≤ 1 → ∀ B D,
+    ∃ kPRG sPRG cPRG dPRG kLPN sLPN cLPN dLPN : ℕ,
+      1 ≤ cPRG ∧ 1 ≤ dPRG ∧ 1 ≤ cLPN ∧ 1 ≤ dLPN ∧
+      ∀ n₀, C.blocks n₀ ≤ 7 → C.blockDepth n₀ ≤ 3 → ∀ B D,
         WithinDistinguisherControl n₀ B D →
-        εPRG n₀ (guardedSampleControlProfile kR sR cR dR B) ≤ 1 / 64 →
-        εPRG n₀ (guardedSampleControlProfile kI sI cI dI B) ≤ 1 / 64 →
-        εLPN n₀ (samplePrepareControlProfile kL sL cL dL B) ≤ 1 / 4 →
+        εPRG n₀ (oneCallControlProfile kPRG sPRG cPRG dPRG B) ≤ 1 / 512 →
+        εLPN n₀ (samplePrepareControlProfile kLPN sLPN cLPN dLPN B) ≤ 1 / 4 →
         Game.advantage
             (distinguishingGame ((subfieldVOLEPCG hgen hC hblockLen).realView true n₀) (D n₀))
             (distinguishingGame ((subfieldVOLEPCG hgen hC hblockLen).idealView true n₀)
               (D n₀)) < 1 := by
-  obtain ⟨kR, sR, cR, dR, kI, sI, cI, dI, kL, sL, cL, dL, hcR, hdR, hcI, hdI, hcL, hdL, hsec⟩ :=
-    subfieldVOLEPCG_secureAt_true_controlWithin hgen hlen hC hblockLen hPRG hLPN
-  refine ⟨kR, sR, cR, dR, kI, sI, cI, dI, kL, sL, cL, dL, hcR, hdR, hcI, hdI, hcL, hdL,
-    fun n₀ hb hd B D hD hR hI hL => ?_⟩
-  have hdyb : (dyadicSize (C.blocks n₀) : ℝ≥0) ≤ 4 := by
+  obtain ⟨kPRG, sPRG, cPRG, dPRG, kLPN, sLPN, cLPN, dLPN, hcPRG, hdPRG, hcLPN, hdLPN, hsec⟩ :=
+    subfieldVOLEPCG_secureAt_true_controlWithin hgen hlen hC hblockLen
+  refine ⟨kPRG, sPRG, cPRG, dPRG, kLPN, sLPN, cLPN, dLPN, hcPRG, hdPRG, hcLPN, hdLPN,
+    fun n₀ hb hd B D hD hPRGBound hLPNBound => ?_⟩
+  have hdyb : (dyadicSize (C.blocks n₀) : ℝ≥0) ≤ 16 := by
     exact_mod_cast (dyadicSize_le (C.blocks n₀)).trans (by omega)
-  have hdyd : (dyadicSize (C.blockDepth n₀) : ℝ≥0) ≤ 4 := by
+  have hdyd : (dyadicSize (C.blockDepth n₀) : ℝ≥0) ≤ 8 := by
     exact_mod_cast (dyadicSize_le (C.blockDepth n₀)).trans (by omega)
   calc
     Game.advantage
         (distinguishingGame ((subfieldVOLEPCG hgen hC hblockLen).realView true n₀) (D n₀))
         (distinguishingGame ((subfieldVOLEPCG hgen hC hblockLen).idealView true n₀) (D n₀))
-    _ ≤ (dyadicSize (C.blocks n₀) : ℝ≥0) * (dyadicSize (C.blockDepth n₀) : ℝ≥0) *
-          (εPRG n₀ (guardedSampleControlProfile kR sR cR dR B) +
-           εPRG n₀ (guardedSampleControlProfile kI sI cI dI B)) +
-          εLPN n₀ (samplePrepareControlProfile kL sL cL dL B) := hsec n₀ B D hD
-    _ ≤ 4 * 4 * ((1 / 64 : ℝ≥0) + 1 / 64) + 1 / 4 := by
+    _ ≤ 2 * (dyadicSize (C.blocks n₀) : ℝ≥0) * (dyadicSize (C.blockDepth n₀) : ℝ≥0) *
+          εPRG n₀ (oneCallControlProfile kPRG sPRG cPRG dPRG B) +
+          εLPN n₀ (samplePrepareControlProfile kLPN sLPN cLPN dLPN B) := by
+        simpa using hsec hPRG hLPN n₀ B D hD
+    _ ≤ 2 * (16 : ℝ≥0) * 8 * (1 / 512 : ℝ≥0) + 1 / 4 := by
       gcongr
     _ < 1 := by norm_num
 
--- Exact `= 1 / 2` advantage, concrete `< 1 / 2` `WithinDistinguisherControl` refutation, and
--- asymptotic refutation for `subfieldVOLEPCG.SecureAt true` on `zeroCode`.
-example {generator : List Bool → List Bool}
-    (hgen : ComputableInPolyTime generator encBits encBits) :
+-- Closed exact `= 1 / 2` advantage, concrete `< 1 / 2` `WithinDistinguisherControl` refutation,
+-- and asymptotic refutation for `subfieldVOLEPCG.SecureAt true` on `zeroCode`.
+example :
+    let generator : List Bool → List Bool := fun w => w ++ w ++ [false, false]
+    let hgen : ComputableInPolyTime generator encBits encBits := by realize_ppt
     Game.advantage
         (distinguishingGame ((subfieldVOLEPCG hgen zeroCode_isEfficient zeroCode_blockLen).realView
           true 0) (svoleFirstSyndromeBitDist 0))
@@ -337,16 +305,19 @@ example {generator : List Bool → List Bool}
             ((subfieldVOLEPCG hgen zeroCode_isEfficient zeroCode_blockLen).idealView true n) (D n))
           WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0))) ∧
       ¬ (subfieldVOLEPCG hgen zeroCode_isEfficient zeroCode_blockLen).SecureAt true := by
+  let generator : List Bool → List Bool := fun w => w ++ w ++ [false, false]
+  have hgen : ComputableInPolyTime generator encBits encBits := by realize_ppt
   obtain ⟨B, _, hB⟩ := exists_withinDistinguisherControl_svoleFirstSyndromeBitDist
   have hlen0 : 0 < zeroCode.length 0 := by decide
-  have hcol0 : ∀ j x, (zeroCode.column 0 j x).getD 0 false = false := fun _ _ => rfl
+  have hcol0 : ∀ j < zeroCode.blocks 0, ∀ x : List Bool, x.length = zeroCode.blockDepth 0 →
+      (zeroCode.column 0 j x).getD 0 false = false := fun _ _ _ _ => rfl
   refine ⟨advantage_subfieldVOLEPCG_true_zeroCol_eq_half hgen zeroCode_isEfficient zeroCode_blockLen
       hlen0 hcol0,
     not_indistinguishableWithin_subfieldVOLEPCG_true_zeroCol_of_lt_half hgen zeroCode_isEfficient
       zeroCode_blockLen WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0)) hlen0 hcol0
       (hB 0) (by norm_num),
     not_subfieldVOLEPCG_secureAt_true_of_zeroCol hgen zeroCode_isEfficient zeroCode_blockLen
-      (Filter.Eventually.of_forall fun _ => ⟨Nat.zero_lt_one, fun _ _ => rfl⟩).frequently⟩
+      (Filter.Eventually.of_forall fun _ => ⟨Nat.zero_lt_one, fun _ _ _ _ => rfl⟩).frequently⟩
 
 end ConcreteControlChecks
 

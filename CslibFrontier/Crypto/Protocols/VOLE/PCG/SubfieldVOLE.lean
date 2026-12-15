@@ -26,9 +26,10 @@ Definitions 10–12 of [BoyleCouteauGilboaIshaiKohlScholl2019]) for `G_sVOLE` ov
 polynomial-time expansion (`svoleExpandWord`), and Definition 12 `PCG.Secure` for both parties.
 
 * **Corrupted sender (`σ = false`, `subfieldVOLEPCG_secureAt_false`):** replaces the `t` real
-  sender DPF keys by uniform keys via `ComputationallyIndistinguishable.bind_replicate_bind`
-  (decoupling `k₀` from `Δ`), swaps in a fresh uniform `Δ'`, and switches back to real `k₀` —
-  filling the two-hop reduction omitted in the sketch on p. 25 of the paper.
+  sender DPF keys by uniform blocks via the single-key PRG hybrid reduction `svolePRGReduction`
+  (`subfieldVOLEPCG_realView_false_advantage_le`, decoupling `k₀` from `Δ`), swaps in a fresh
+  uniform `Δ'`, and switches back to real `k₀` — filling the two-hop reduction omitted in the
+  sketch on p. 25 of the paper.
 * **Corrupted receiver (`σ = true`, `subfieldVOLEPCG_secureAt_true`):** replaces the `t` real
   receiver DPF keys by uniform keys while keeping `Δ` revealed in `k₁`, replaces `u = e · H` by
   uniform bits via `C.DualLPN`, and switches back to real receiver keys in `k₁`.
@@ -46,14 +47,39 @@ Tracked under `#13167` and `#5293`: `subfieldVOLEPCG_secure` proves the Security
   `Cslib.Crypto.Protocols.VOLE.svoleExpandWord`, `Cslib.Crypto.Protocols.VOLE.subfieldVOLEPCG`:
   word-level `G_sVOLE` seed generation, compression, expansion, and `PCG` bundle with uniform
   random `Δ`.
+* `Cslib.Crypto.Protocols.VOLE.encSVOLEProcInput`: framed product encoding for hybrid process
+  callbacks taking `(n, Δ, blocks)`.
+* `Cslib.Crypto.Protocols.VOLE.svolePRGReduction`,
+  `Cslib.Crypto.Protocols.VOLE.svolePRGChallenge`: single-key word-level PRG reduction
+  distinguisher and guarded challenge sampler across `C.blocks n` blocks.
+* `Cslib.Crypto.Protocols.VOLE.svoleFalseRealProc`,
+  `Cslib.Crypto.Protocols.VOLE.svoleFalseIdealProc`,
+  `Cslib.Crypto.Protocols.VOLE.svoleTrueRealProc`,
+  `Cslib.Crypto.Protocols.VOLE.svoleTrueIdealProc`,
+  `Cslib.Crypto.Protocols.VOLE.svoleTrueLPNPost`: explicit PPT view-postprocessing callbacks for
+  the corrupted-sender and corrupted-receiver hybrid reductions.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.VOLE.svoleCompressWord_eq_pcgCompress`,
   `Cslib.Crypto.Protocols.VOLE.eval_svoleGenWord`,
   `Cslib.Crypto.Protocols.VOLE.svoleExpandWord_of_seeds`,
-  `Cslib.Crypto.Protocols.VOLE.svoleExpandWord_valid_of_mem_support`: word-to-typed bridges and
-  exact word-level VOLE relation on every supported seed of `svoleGenWord`.
+  `Cslib.Crypto.Protocols.VOLE.svoleExpandWord_valid_of_mem_support`,
+  `Cslib.Crypto.Protocols.VOLE.svoleExpandWord_false_take_length`: word-to-typed bridges, exact
+  word-level VOLE relation on every supported seed of `svoleGenWord`, and sender syndrome-prefix
+  characterization.
+* `Cslib.Crypto.Protocols.VOLE.eval_svolePRGReduction_eq`,
+  `Cslib.Crypto.Protocols.VOLE.isPPTOn_svolePRGChallenge`,
+  `Cslib.Crypto.Protocols.VOLE.isPPT_svolePRGReduction`,
+  `Cslib.Crypto.Protocols.VOLE.isPPTOn_svoleFalseRealProc`,
+  `Cslib.Crypto.Protocols.VOLE.isPPTOn_svoleFalseIdealProc`,
+  `Cslib.Crypto.Protocols.VOLE.isPPTOn_svoleTrueRealProc`,
+  `Cslib.Crypto.Protocols.VOLE.isPPTOn_svoleTrueIdealProc`,
+  `Cslib.Crypto.Protocols.VOLE.isPPTOn_svoleTrueLPNPost`: reduction evaluation equivalence and
+  uniform strict-PPT certificates for the PRG and `DualLPN` reduction components.
+* `Cslib.Crypto.Protocols.VOLE.subfieldVOLEPCG_realView_false_advantage_le`,
+  `Cslib.Crypto.Protocols.VOLE.subfieldVOLEPCG_realView_true_advantage_le`: explicit concrete
+  advantage bounds backing `subfieldVOLEPCG_secureAt_false` and `subfieldVOLEPCG_secureAt_true`.
 * `Cslib.Crypto.Protocols.VOLE.subfieldVOLEPCG_secureAt_false`,
   `Cslib.Crypto.Protocols.VOLE.subfieldVOLEPCG_secureAt_true`,
   `Cslib.Crypto.Protocols.VOLE.subfieldVOLEPCG_secure`: Definition 12 PCG security steps toward
@@ -187,17 +213,23 @@ theorem svoleExpandWord_polyTime {generator : List Bool → List Bool}
   cases σ <;> realize_ppt [svoleExpandWord, svoleKeyLen]
 
 /-- Prefix characterization of sender expansion: the first `C.length n` bits of
-`svoleExpandWord generator C false n k0` are the regular syndrome `C.syndrome n pts` of the
-parsed block point words `pts`. -/
+`svoleExpandWord generator C false n k0` are the regular syndrome `C.syndrome n pts` of parsed
+block point words `pts` with `pts.length = C.blocks n` and uniform point length `C.blockDepth n`. -/
 theorem svoleExpandWord_false_take_length (generator : List Bool → List Bool)
     (C : RegularCode) (n : ℕ) (k0 : List Bool) :
-    ∃ pts : List (List Bool),
+    ∃ pts : List (List Bool), pts.length = C.blocks n ∧
+      (∀ x ∈ pts, x.length = C.blockDepth n) ∧
       (svoleExpandWord generator C false n k0).take (C.length n) = C.syndrome n pts := by
   let L := svoleKeyLen C n
   let blocks := BitString.listRows (C.blocks n) (L + C.blockDepth n) k0
-  refine ⟨blocks.map (·.drop L), ?_⟩
-  simp only [svoleExpandWord, Bool.false_eq_true, ↓reduceIte]
-  exact List.take_left' (by simp [RegularCode.syndrome])
+  refine ⟨blocks.map (·.drop L), ?_, ?_, ?_⟩
+  · simp [blocks, BitString.length_listRows]
+  · intro x hx
+    rcases List.mem_map.mp hx with ⟨row, hrow, rfl⟩
+    have hlen : row.length = L + C.blockDepth n := BitString.length_of_mem_listRows hrow
+    simp [List.length_drop, hlen]
+  · simp only [svoleExpandWord, Bool.false_eq_true, ↓reduceIte]
+    exact List.take_left' (by simp [RegularCode.syndrome])
 
 /-- Subfield-VOLE PCG ([BoyleCouteauGilboaIshaiKohlScholl2019], Fig. 3) packaged as a
 `PCG (subfieldVOLECorrelation C.length hC.length)`. -/
@@ -434,8 +466,7 @@ private def svoleBlockPost (C : RegularCode) (k : ℕ) (w : List Bool) : List Bo
 private theorem svoleBlockPost_polyTime {C : RegularCode} (hC : C.IsEfficient) :
     ComputableInPolyTime (fun p : ℕ × List Bool => svoleBlockPost C p.1 p.2)
       (encProd encUnary encBits) encBits := by
-  have _ := hC.blocks
-  have _ := hC.blockDepth
+  have hd := hC.blockDepth
   realize_ppt [svoleBlockPost, svoleKeyLen]
 
 private theorem eval_svoleSingleBlock_eq_sampled (generator : List Bool → List Bool)
@@ -523,8 +554,9 @@ private theorem eval_svoleSequenceRed_eq (generator : List Bool → List Bool) (
   split_ifs <;> simp [ProbComp.eval_bind, ProbComp.eval_pure, Function.comp_def]
 
 /-- Framed binary product encoding `encProd encUnary (encProd encBits (encList encBits))` for
-`SubfieldVOLE` hybrid process callbacks taking `(n, delta, blocks)`, where `n` is unary-encoded
-(`encUnary`) and `delta` / `blocks` are framed via `encBits` / `encList encBits`. -/
+`SubfieldVOLE` hybrid process callbacks taking `(n, delta, blocks)`, where `encProd` frames `n`
+against `(delta, blocks)` while the trailing `encList encBits` is not additionally framed by
+`encProd`. -/
 abbrev encSVOLEProcInput : (ℕ × List Bool × List (List Bool)) ↪ List Bool :=
   encProd encUnary (encProd encBits (encList encBits))
 
@@ -533,10 +565,8 @@ private theorem isPPTOn_svoleSingleBlock {generator : List Bool → List Bool}
     (hC : C.IsEfficient) (b : Bool) :
     IsPPTOn (encProd encUnary encBits) encBits
       fun p => svoleSingleBlock generator C b p.1 p.2 := by
-  let dec := Decoder.pair Decoder.bits Decoder.bits
-  have _ := dec.computableInPolyTime
-  have _ := isPPTOn_dpfGenPairWord hgen
-  have _ := hC.blockDepth
+  have hgenPair := isPPTOn_dpfGenPairWord hgen
+  have hd := hC.blockDepth
   realize_ppt [svoleSingleBlock]
 
 private theorem isPPTOn_svoleIdealBlock {C : RegularCode} (hC : C.IsEfficient) :
@@ -556,8 +586,8 @@ private theorem isPPTOn_svoleSequenceChallenge {generator : List Bool → List B
   have _ := isPPTOn_svoleIdealBlock hC
   realize_ppt [svoleSequenceChallenge]
 
-/-- Word-level PRG distinguisher induced by replacing `svoleSingleBlock` with `svoleIdealBlock`
-across `C.blocks n` blocks before applying `process`. -/
+/-- Word-level PRG distinguisher induced by replacing real sender/receiver block keys with uniform
+block keys across `C.blocks n` blocks before applying `process`. -/
 noncomputable def svolePRGReduction (generator : List Bool → List Bool) (C : RegularCode)
     (b : Bool) (process : ℕ → List Bool → List (List Bool) → ProbComp (List Bool))
     (D : Distinguisher) : Distinguisher :=
@@ -566,7 +596,7 @@ noncomputable def svolePRGReduction (generator : List Bool → List Bool) (C : R
     fun n w => svoleSequenceRed generator C b process D n (svoleBlockPost C n w)
 
 /-- Guarded challenge sampler induced by `svolePRGReduction`: runs `treeDPFSampledWordChallenge`,
-postprocesses via `svoleBlockPost`, and executes one random sequence-hybrid splice returning
+extracts the split block view, and executes one random sequence-hybrid splice returning
 `(true, (n, out))` on valid hops or `(false, (n, []))` otherwise. -/
 noncomputable def svolePRGChallenge (generator : List Bool → List Bool) (C : RegularCode)
     (b : Bool) (process : ℕ → List Bool → List (List Bool) → ProbComp (List Bool))
@@ -817,19 +847,8 @@ theorem subfieldVOLEPCG_realView_false_advantage_le {generator : List Bool → L
       PMF.bind_bind, PMF.pure_bind]
     exact eval_svoleRun_singleBlock generator hlen C false n (svoleFalseIdealProc generator C) _
       fun _ _ _ _ _ _ => by simp [svoleFalseIdealProc, svoleFalseView, PMF.map, Function.comp_def]
-  have hstep2 : Game.advantage
-      (distinguishingGame
-        (svoleRun C (svoleSingleBlock generator C false) (svoleFalseIdealProc generator C) n) (D n))
-      (distinguishingGame
-        (svoleRun C (fun n _ => svoleIdealBlock C n) (svoleFalseRealProc generator C) n) (D n)) =
-      (dyadicSize (C.blocks n) : ℝ≥0) * (dyadicSize (C.blockDepth n) : ℝ≥0) *
-        Game.advantage
-          (distinguishingGame (generatorEnsemble generator n)
-            (svolePRGReduction generator C false (svoleFalseIdealProc generator C) D n))
-          (distinguishingGame (BitString.uniformList (2 * n + 2))
-            (svolePRGReduction generator C false (svoleFalseIdealProc generator C) D n)) := by
-    rw [hmid]
-    exact svoleReplicate_advantage_eq hlen C false (svoleFalseIdealProc generator C) D n
+  have hstep2 := svoleReplicate_advantage_eq hlen C false (svoleFalseIdealProc generator C) D n
+  rw [← hmid, Game.advantage_comm] at hstep2
   rw [← hL, ← hR, mul_add]
   game_trans
     [distinguishingGame
@@ -837,11 +856,6 @@ theorem subfieldVOLEPCG_realView_false_advantage_le {generator : List Bool → L
     using
       [le_of_eq (svoleReplicate_advantage_eq hlen C false (svoleFalseRealProc generator C) D n),
        le_of_eq hstep2]
-
-private theorem svoleDyadicBounds_polyTime {C : RegularCode} (hC : C.IsEfficient) :
-    ComputableInPolyTime (fun n => dyadicSize (C.blocks n)) encUnary encUnary ∧
-      ComputableInPolyTime (fun n => dyadicSize (C.blockDepth n)) encUnary encUnary :=
-  ⟨by have _ := hC.blocks; polytime, by have _ := hC.blockDepth; polytime⟩
 
 /-- Corrupted-sender (`σ = false`) step toward [BoyleCouteauGilboaIshaiKohlScholl2019],
 Theorem 24 (Security half only, not the full cited result; `#13167`, `#5293`). The sender's seed
@@ -857,7 +871,10 @@ theorem subfieldVOLEPCG_secureAt_false {generator : List Bool → List Bool}
     (isPPTOn_svoleFalseRealProc hprg.polyTime hC hblockLen) hD)
   have h2 := hprg.indistinguishable _ (isPPT_svolePRGReduction hprg.polyTime hC false
     (isPPTOn_svoleFalseIdealProc hprg.polyTime hC hblockLen) hD)
-  have ⟨_, _⟩ := svoleDyadicBounds_polyTime hC
+  have hdy₁ : PolynomiallyBounded fun n => dyadicSize (C.blocks n) :=
+    dyadicSize_polynomiallyBounded.comp hC.blocks.polynomiallyBounded
+  have hdy₂ : PolynomiallyBounded fun n => dyadicSize (C.blockDepth n) :=
+    dyadicSize_polynomiallyBounded.comp hC.blockDepth.polynomiallyBounded
   negligible using fun n => subfieldVOLEPCG_realView_false_advantage_le hprg.polyTime hprg.length_eq
     hC hblockLen D n
 
@@ -1078,7 +1095,10 @@ theorem subfieldVOLEPCG_secureAt_true {generator : List Bool → List Bool}
     have _ := isPPTOn_svoleTrueLPNPost hprg.polyTime hC hblockLen
     have _ := hD.on
     exact hLPN (fun n w => svoleTrueLPNPost generator C n w >>= D n) (by realize_ppt)
-  have ⟨_, _⟩ := svoleDyadicBounds_polyTime hC
+  have hdy₁ : PolynomiallyBounded fun n => dyadicSize (C.blocks n) :=
+    dyadicSize_polynomiallyBounded.comp hC.blocks.polynomiallyBounded
+  have hdy₂ : PolynomiallyBounded fun n => dyadicSize (C.blockDepth n) :=
+    dyadicSize_polynomiallyBounded.comp hC.blockDepth.polynomiallyBounded
   negligible using fun n => subfieldVOLEPCG_realView_true_advantage_le hprg.polyTime hprg.length_eq
     hC hblockLen D n
 
