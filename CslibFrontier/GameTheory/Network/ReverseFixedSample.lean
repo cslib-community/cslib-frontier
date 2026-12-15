@@ -25,7 +25,14 @@ The original analysis below uses a fixed number of independent draws. A union
 bound over all feasible sets controls the error for the data-dependent greedy
 solution. The optimum is used only in the proof, where it is at least the seed budget.
 
+## Main definitions
+
+* `fixedSampleGreedy` runs greedy coverage after a fixed number of online searches.
+
 ## Main results
+
+* `IndependentCascadeModel.card_le_influence` bounds influence below by the seed count.
+* `IndependentCascadeModel.measure_fixedSampleGreedy_approx` treats the independent sample law.
 
 * `IndependentCascadeModel.measure_rrCoverage_deviation` bounds both tails for a fixed sample size.
 * `IndependentCascadeModel.measure_rrCoverage_uniform` controls all candidates on the same RR draws.
@@ -43,7 +50,7 @@ variable {V : Type*} [Fintype V] [DecidableEq V] [Nonempty V]
   {G : Digraph V} (IC : IndependentCascadeModel G) [DecidableRel G.Adj]
 
 /-- The mean hit indicator under the single-sample law, for use in concentration bounds. -/
-private theorem integral_rrHit (S : Finset V) :
+theorem integral_rrHit (S : Finset V) :
     (∫ R, (if (S ∩ R).Nonempty then (1 : ℝ) else 0) ∂IC.rrLaw.toMeasure) =
       IC.influence S / Fintype.card V := by
   have hn : (Fintype.card V : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Network.InfluenceMaximization
 import CslibFrontier.GameTheory.Network.ReverseFixedSample
+import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FinCases
@@ -22,7 +23,7 @@ import Mathlib.Tactic.Ring
 The first five groups exercise `CslibFrontier.GameTheory.Network.InfluenceModels`
 and `CslibFrontier.GameTheory.Network.InfluenceMaximization` ([Kleinberg2007], Sections 24.3–24.4,
 pp. 618–627). The sixth group covers `CslibFrontier.GameTheory.Network.ReverseReachability`
-and `CslibFrontier.GameTheory.Network.ReverseFixedSample`.
+and `CslibFrontier.GameTheory.Network.ReverseInfluenceSampling`.
 
 1. **Strict Separation of Theorem 24.6 over Theorem 24.4** ([Kleinberg2007], Section 24.4, p. 626):
    on the 3-vertex V-digraph `0 → 2 ← 1` (`veeDigraph`), the equal-weight `LinearThresholdModel`
@@ -46,7 +47,7 @@ and `CslibFrontier.GameTheory.Network.ReverseFixedSample`.
 6. **Reverse reachability and coverage** ([BorgsBrautbarChayesLucier2016], §3, p. 6) checks
    singleton hit probabilities, repeated samples and a final zero-gain choice at `k = n`.
    The fixed-sample tests cover selection bias, a seed that fails the approximation bound
-   and the success probability.
+   and the success probability. Budget tests check stopping bias and extra slots.
 -/
 
 public section
@@ -450,6 +451,16 @@ private theorem target_fails :
   norm_num
   linarith [Real.exp_neg_one_lt_d9]
 
+private theorem source_of_approx :
+    let ic := oneEdgeIC ⟨1, by norm_num⟩
+    {S : Finset Bool | S.card = 1 ∧ ∀ A : Finset Bool, A.card ≤ 1 →
+      (1 - Real.exp (-1) - 1 / 10) * ic.influence A ≤ ic.influence S} ⊆ {{false}} := by
+  intro ic S hS
+  obtain ⟨v, rfl⟩ := Finset.card_eq_one.mp hS.1
+  cases v
+  · rfl
+  · exact (target_fails.not_ge (hS.2 {false} (by decide))).elim
+
 -- Even with the target first in the tie order, enough online samples select
 -- the source with probability at least 3/5. The sample size bound rounds 4000 log 15 up to 10833.
 -- The source row may be empty or include the absent reverse edge true → false.
@@ -470,12 +481,70 @@ example (extra : Bool) {J : ℕ} (hJ : 10833 ≤ J) :
       have hj : (10833 : ℝ) ≤ J := by exact_mod_cast hJ
       linarith [Real.log_three_lt_d9, Real.log_five_lt_d9])
   rw [show (3 : ℝ) / 5 = 1 - 2 / 5 by norm_num]
+  exact h.trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ source_of_approx)
+
+-- A second candidate in the target row is a nonedge. It increases the charge even
+-- though the search law stays the same. With ε = 1/10, round 614400 log 2 up.
+example {R : ℕ} (hR : 425870 ≤ R) :
+    let ic := oneEdgeIC ⟨1, by norm_num⟩
+    let incoming (v : Bool) := if v then [false, true] else []
+    3 / 5 ≤ ((Cslib.OracleComp.evalWith ic.rrHandler
+      (reverseInfluenceSampling incoming R 1 [true, false])).toOuterMeasure {{false}}).toReal := by
+  intro ic incoming
+  have h := ic.reverseInfluenceSampling_approx incoming (by decide) (by decide)
+    (xs := [true, false]) (by decide) (k := 1) (by decide) (R := R)
+    (ε := 1 / 10) (by norm_num) (by
+      rw [show rrCost incoming Finset.univ = 3 by decide, Fintype.card_bool]
+      norm_num
+      have hr : (425870 : ℝ) ≤ R := by exact_mod_cast hR
+      linarith [Real.log_two_lt_d9])
+  exact h.trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ source_of_approx)
+
+-- Both zero seeds and log 1 allow a zero budget. The order still determines a full
+-- selection on the singleton graph even though the sampler draws nothing.
+example {G : Digraph Unit} [DecidableRel G.Adj] (ic : IndependentCascadeModel G) :
+    3 / 5 ≤ ((Cslib.OracleComp.evalWith ic.rrHandler
+      (reverseInfluenceSampling (fun _ => [()]) 0 1 [()])).toOuterMeasure
+        {Finset.univ}).toReal := by
+  have h := ic.reverseInfluenceSampling_approx (fun _ => [()])
+    (by intro v w _; simp) (by simp) (xs := [()]) (by decide) (k := 1) (by decide)
+    (ε := 1 / 2) (by norm_num) (R := 0) (by simp)
   refine h.trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
   intro S hS
-  obtain ⟨v, rfl⟩ := Finset.card_eq_one.mp hS.1
-  cases v
-  · rfl
-  · exact (target_fails.not_ge (hS.2 {false} (by decide))).elim
+  exact S.eq_univ_of_card (by simpa using hS.1)
+
+example :
+    let ic := oneEdgeIC ⟨1, by norm_num⟩
+    let incoming (v : Bool) := if v then [false] else []
+    3 / 5 ≤ ((Cslib.OracleComp.evalWith ic.rrHandler
+      (reverseInfluenceSampling incoming 0 0 [true, false])).toOuterMeasure {∅}).toReal := by
+  intro ic incoming
+  have h := ic.reverseInfluenceSampling_approx incoming (by decide) (by decide)
+    (xs := [true, false]) (by decide) (k := 0) (by decide)
+    (ε := 1) (by norm_num) (R := 0) (by simp)
+  exact h.trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _
+    (fun _ hS => Finset.card_eq_zero.mp hS.1))
+
+-- Two identical draws occupy two slots. Changing the unused third draw has no effect.
+example :
+    let cost := rrCost (fun _ : Bool => [])
+    let tape (v : Bool) : Fin 3 → Finset Bool := ![{false}, {false}, {v}]
+    rrPrefix cost 2 (tape true) = {0, 1} ∧
+      rrSeeds cost 2 1 [true, false] (tape true) = rrSeeds cost 2 1 [true, false] (tape false) := by
+  intro cost tape
+  exact ⟨by decide, rrSeeds_eq_of_eqOn_prefix (by decide) _ _⟩
+
+-- A certain edge false → true gives equally likely root choices. At budget two,
+-- stopping after one draw reveals that the first sample hits true.
+example :
+    let incoming (v : Bool) := if v then [false] else []
+    let tape (root : Bool) : Fin 3 → Finset Bool :=
+      ![if root then {false, true} else {false}, {false, true}, {false, true}]
+    let kept := rrPrefix (rrCost incoming)
+    kept 0 (tape true) = ∅ ∧ kept 2 (tape true) = {0} ∧
+      kept 2 (tape false) = {0, 1} ∧ kept 3 (tape false) = {0, 1} ∧
+      ∀ root, (kept 2 (tape root)).card = 1 ↔ true ∈ tape root 0 := by
+  decide
 
 -- Vertex 0 appears last in the candidate list. It covers three indices, leaving
 -- only the last sample uncovered, so 1 gains nothing and 2 covers the fourth index.
