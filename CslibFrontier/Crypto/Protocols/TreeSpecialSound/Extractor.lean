@@ -33,8 +33,9 @@ compatibility relation in a follow-up layer.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.TreeSpecialSound.InteractiveProver`, `.run`: stateful multi-round
-  public-coin interactive prover and its execution law.
+* `Cslib.Crypto.Protocols.TreeSpecialSound.InteractiveProver`, `.run`, `.runOnChals`,
+  `Cslib.Crypto.Protocols.TreeSpecialSound.allChalsUniform`: stateful multi-round public-coin
+  interactive prover, its execution law, fixed-challenge execution, and uniform challenge law.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtract`, `.maxExtractRuns`: recursive
   without-replacement multi-round tree-finder and its hard leaf-call ceiling `∏ |Chal_i|`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.summary`, `.detScan`, `.detExtract`: deterministic
@@ -44,6 +45,8 @@ compatibility relation in a follow-up layer.
 
 ## Main results
 
+* `InteractiveProver.run_eq_allChalsUniform_bind_runOnChals`: factoring `P.run` into uniform
+  challenges followed by `P.runOnChals`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtract_done`, `.treeExtract_zero`: `@[simp]`
   base-case and zero-branching equations for opaque `treeExtract`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtract_sound`: every returned `TranscriptTree`
@@ -53,7 +56,8 @@ compatibility relation in a follow-up layer.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtract_round_map_eq_detExtract`: exact single-round
   presampling coupling between `treeExtract` (projected via `(isSome, cost)`) and `detExtract`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.scanChallenges_mem_cs`,
-  `.scanChallenges_map_fst_congr`: output-membership and cost-independence of `scanChallenges`.
+  `.scanChallenges_map_fst_congr`, `.scanChallenges_one_map_firstKey`: output-membership,
+  cost-independence, and single-hit `List.find?` coupling of `scanChallenges`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.uniform_tailPerm_bind`: sampling a uniform head `c₀`
   followed by a uniform `TailPerm C c₀` equals sampling a uniform bijection `Fin |C| ≃ C`.
 
@@ -91,6 +95,44 @@ inductive InteractiveProver (Resp : Type) : List RoundSpec → Type 1 where
     let c ← PMF.uniformOfFintype hd.Chal
     let (ms, cs, r) ← (next st c).run
     return ((msg, ms), (c, cs), r)
+
+/-- Independent uniform distribution over all round challenges `AllChals rs`. -/
+@[expose] noncomputable def allChalsUniform : (rs : List RoundSpec) → PMF (AllChals rs)
+  | [] => PMF.pure PUnit.unit
+  | hd :: tl =>
+    (PMF.uniformOfFintype hd.Chal).bind fun c => (allChalsUniform tl).map fun cs => (c, cs)
+
+/-- Execute a multi-round public-coin prover on a fixed challenge tuple `AllChals rs`, returning
+the conditional distribution over prover messages and final response `(AllMsgs rs × Resp)`. -/
+@[expose] noncomputable def InteractiveProver.runOnChals {Resp : Type} :
+    {rs : List RoundSpec} → InteractiveProver Resp rs → AllChals rs → PMF (AllMsgs rs × Resp)
+  | [], .done resp, _ => resp.map fun r => (PUnit.unit, r)
+  | _ :: _, .step _ first next, (c, cs) =>
+    first.bind fun (m, st) => ((next st c).runOnChals cs).map fun (ms, r) => ((m, ms), r)
+
+/-- `InteractiveProver.run` equals sampling uniform challenges `cs ← allChalsUniform rs` and
+running `P.runOnChals cs`. -/
+theorem InteractiveProver.run_eq_allChalsUniform_bind_runOnChals {Resp : Type} :
+    {rs : List RoundSpec} → (P : InteractiveProver Resp rs) →
+      P.run = (allChalsUniform rs).bind fun cs =>
+        (P.runOnChals cs).map fun (ms, r) => (ms, cs, r)
+  | [], .done resp => by
+    change resp.map (fun r => (PUnit.unit, PUnit.unit, r)) =
+      (PMF.pure PUnit.unit).bind fun cs =>
+        (resp.map fun r => (PUnit.unit, r)).map fun (ms, r) => (ms, cs, r)
+    rw [PMF.pure_bind, PMF.map_comp]
+    rfl
+  | hd :: tl, .step _ first next => by
+    have ih (st c) := run_eq_allChalsUniform_bind_runOnChals (next st c)
+    change (first.bind fun p => (PMF.uniformOfFintype hd.Chal).bind fun c =>
+        (next p.2 c).run.bind fun q => PMF.pure ((p.1, q.1), (c, q.2.1), q.2.2)) =
+      ((PMF.uniformOfFintype hd.Chal).bind fun c =>
+        (allChalsUniform tl).map fun cs => (c, cs)).bind fun ccs =>
+          (first.bind fun p => ((next p.2 ccs.1).runOnChals ccs.2).map
+            fun mr => ((p.1, mr.1), mr.2)).map fun mr => (mr.1, ccs, mr.2)
+    simp_rw [ih]
+    simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+    pmf_swap
 
 /-! ## 2. Without-Replacement Tree-Finder (`treeExtract`) -/
 
@@ -647,6 +689,53 @@ theorem scanChallenges_map_eq_detScan {C : Type} {α : Type*} [Fintype C]
       refine congrArg _ (funext fun ω => ?_)
       by_cases hω : (ω c).1 <;>
         simp only [Function.comp_def, detScan, hω, Bool.false_eq_true, ↓reduceIte]
+
+/-- Couples the first-hit challenge of `scanChallenges 1` (starting from an empty accumulator) to
+`List.find?` on presampled independent Boolean success indicators. -/
+theorem scanChallenges_one_map_firstKey {C : Type} {α : Type*} [Fintype C]
+    (sub : C → PMF (Option α × ℕ)) :
+    ∀ (cs : List C) (cost : ℕ) (hCsNodup : cs.Nodup),
+      (scanChallenges 1 sub 1 cs [] cost rfl List.nodup_nil hCsNodup
+          (fun _ _ h => by cases h)).map
+          (fun o => o.1.map fun l => (l.val[0]'(by rw [l.property.1]; decide)).1) =
+        (Probability.PMF.pi fun c => (sub c).map fun o => o.1.isSome).map
+          fun ω => cs.find? ω
+  | [], _, _ => by
+    simp only [scanChallenges, PMF.pure_map, Option.map_none, List.find?_nil]
+    exact (PMF.map_const _ _).symm
+  | c :: cs', cost, hCsNodup => by
+    classical
+    have ⟨hcNot, hCs'⟩ := List.nodup_cons.mp hCsNodup
+    let pB : C → PMF Bool := fun x => (sub x).map fun o => o.1.isSome
+    have hfind_upd : ∀ (ω : C → Bool) (v : Bool),
+        cs'.find? (Function.update ω c v) = cs'.find? ω := fun ω v => by
+      clear hCs' hCsNodup
+      induction cs' with
+      | nil => rfl
+      | cons x xs ih =>
+        have hne : x ≠ c := fun h => hcNot (h ▸ List.mem_cons_self)
+        simp only [List.find?_cons, Function.update_of_ne hne,
+          ih (fun h => hcNot (List.mem_cons_of_mem x h))]
+    simp only [scanChallenges, Probability.PMF.monad_bind_eq_bind, PMF.map_bind]
+    trans (sub c).bind fun p =>
+        (Probability.PMF.pi pB).map fun ω => if p.1.isSome then some c else cs'.find? ω
+    · refine congrArg (PMF.bind (sub c)) (funext fun ⟨r, dc⟩ => ?_)
+      cases r with
+      | none =>
+        simpa only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] using
+          scanChallenges_one_map_firstKey sub cs' (cost + dc) hCs'
+      | some _ =>
+        simp only [PMF.pure_map, Option.map_some, List.getElem_cons_zero,
+          Option.isSome_some, ↓reduceIte]
+        exact (PMF.map_const _ _).symm
+    · refine (show _ = (pB c).bind fun b =>
+          (Probability.PMF.pi pB).map fun ω => if b then some c else cs'.find? ω from
+        (PMF.bind_map _ _ _).symm).trans ?_
+      rw [bind_pi_map_of_unused pB c
+        (fun b ω => if b then some c else cs'.find? ω)
+        (fun b ω v' => by cases b <;> simp only [↓reduceIte, Bool.false_eq_true, hfind_upd])]
+      refine congrArg (PMF.map · _) (funext fun ω => ?_)
+      cases hω : ω c <;> simp [hω]
 
 /-- Couples probing the head challenge `π 0` followed by `detScan` on `(List.ofFn π).tail` to
 `detExtract` on presampled summaries `ω ← PMF.pi pSub`. -/
