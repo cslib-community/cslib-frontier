@@ -290,8 +290,6 @@ private theorem computableInPolyTime_kzgZeroTauAttacker (P : PairingGroupFamily)
         PairingGroupFamily.EvalEquivocation.encode x.2.desc
           ⟨0, 1, 0, 0, 1, P.G₀.generator x.2.desc⟩)
       (encProd encUnary (encQSDHInput P)) PairingGroupFamily.encEvalEquivocationWord := by
-  have hd : ComputableInPolyTime (fun x : ℕ × QSDHInput P => x.2.desc)
-      (encProd encUnary (encQSDHInput P)) P.G₀.encDesc := by fun_prop
   have h0 : ComputableInPolyTime (fun x : ℕ × QSDHInput P => P.G₀.encode x.2.desc 0)
       (encProd encUnary (encQSDHInput P)) encBits := by
     have hs : ComputableInPolyTime (fun x : ℕ × QSDHInput P =>

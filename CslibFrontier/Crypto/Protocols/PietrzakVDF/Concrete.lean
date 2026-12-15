@@ -22,16 +22,14 @@ This module lifts the algebraic halving-fork theorems of
 asymptotic `Cslib.Crypto.Game.Indistinguishable` soundness guarantees over arbitrary group
 families `G : ℕ → Type`:
 
-1. **Interactive `k`-round halving protocol & low-order games
-   (`VdfProver`, `vdfSoundnessGame`, `vdfLowOrderGame`):** models adaptive probabilistic provers
-   interacting over `k n` halving rounds with `Fin (M n)` challenges, alongside concrete
-   nontrivial `< M n`-order element finding.
+1. **Interactive `k`-round halving protocol (`VdfProver`, `vdfSoundnessGame`):** models adaptive
+   probabilistic provers interacting over `k n` halving rounds with `Fin (M n)` challenges.
 2. **Low-order-free soundness (`succProbability_vdfSoundnessGame_le_of_noSmallOrder`,
    `vdfProtocol_indistinguishable_of_noLowOrder`):** proves that when `G n` has no nontrivial
    element of order `< M n`, any cheating `k n`-round prover succeeds with probability at most
    `k n / M n`, yielding unconditional asymptotic soundness whenever `k n / M n` is negligible
-   (single-pass fork extraction and word-level `IsPPT` certification over concrete group
-   encodings are deferred to `#5293`).
+   (the concrete low-order hardness experiment, single-pass fork extraction, and word-level
+   `IsPPT` certification over concrete group encodings are deferred to `#5293`).
 3. **Order-`2` non-vacuity refutations (`vdfOrderTwoProver`, `succProbability_vdfOrderTwoProver_ge`,
    `not_vdfProtocol_indistinguishable_orderTwo`):** exhibits an explicit `1 / 2` order-`2` attack
    for arbitrary even challenge spaces `M n` whenever `G n` has an element `ω n` of exact order
@@ -41,11 +39,8 @@ families `G : ℕ → Type`:
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.PietrzakVDF.VdfProver`: adaptive stateful `k`-round halving prover.
-* `Cslib.Crypto.Protocols.PietrzakVDF.VdfLowOrderAdversary`: adversary searching for a nontrivial
-  group element of positive order `< M n`.
 * `Cslib.Crypto.Protocols.PietrzakVDF.vdfSoundnessGame`: interactive `k`-round cheating-prover
   soundness experiment.
-* `Cslib.Crypto.Protocols.PietrzakVDF.vdfLowOrderGame`: concrete low-order hardness experiment.
 * `Cslib.Crypto.Protocols.PietrzakVDF.NoSmallOrder`: group-wide small-order-free predicate
   (equivalently, every non-identity element satisfies `BatchVerify.NoSmallOrder M`).
 
@@ -103,23 +98,6 @@ false instance (`¬ isHonestInstance (k n) inst`) and convinces the verifier in 
   let ⟨s, inst⟩ ← prover.init n
   let ok ← runVdfRounds (M n) (prover.step n) (k n) s inst
   return ok && decide (¬ isHonestInstance (k n) inst)
-
-/-- Output of a low-order adversary in `G n`: a pair `(u, e)` aiming for `u ≠ 1`, `0 < e < M n`,
-and `u ^ e = 1`. -/
-abbrev VdfLowOrderAdversary (G : ℕ → Type) : Type :=
-  (n : ℕ) → PMF (G n × ℕ)
-
-/-- Predicate checking whether `(u, e)` is a nontrivial element of positive order dividing
-`e < M`. -/
-@[expose] def isLowOrderWitness {G : Type*} [CommGroup G] (M : ℕ) (u : G) (e : ℕ) : Prop :=
-  u ≠ 1 ∧ 0 < e ∧ e < M ∧ u ^ e = 1
-
-open Classical in
-/-- Concrete low-order hardness game over group family `G` and exponent bound `M`. -/
-@[expose] noncomputable def vdfLowOrderGame (G : ℕ → Type) [∀ n, CommGroup (G n)]
-    (M : ℕ → ℕ) (adversary : VdfLowOrderAdversary G) (n : ℕ) : Game := do
-  let ⟨u, e⟩ ← adversary n
-  return decide (isLowOrderWitness (M n) u e)
 
 /-- Group `G` has no nontrivial element of positive order strictly less than `M` (equivalently,
 every `u ≠ 1` satisfies `Cslib.Crypto.Protocols.BatchVerify.NoSmallOrder M u`). -/
@@ -190,18 +168,6 @@ private theorem runVdfRounds_succProbability_le_of_noSmallOrder {G S : Type} [Co
       exact_mod_cast (Nat.add_le_add_right
         (honestFoldSet_card_le_one_of_noSmallOrder inst p.1 hNo hDis) m).trans_eq (Nat.add_comm 1 m)
     exact div_le_div_of_nonneg_right hnum hMp.le
-
-/-- When `G n` has no nontrivial `< M n`-order elements, `vdfLowOrderGame` always returns
-`false`. -/
-theorem vdfLowOrderGame_eq_pure_false_of_noSmallOrder (G : ℕ → Type) [∀ n, CommGroup (G n)]
-    (M : ℕ → ℕ) (adv : VdfLowOrderAdversary G) {n : ℕ} (hNo : NoSmallOrder (G n) (M n)) :
-    vdfLowOrderGame G M adv n = PMF.pure false := by
-  classical
-  have hfalse : ∀ q : G n × ℕ, ¬ isLowOrderWitness (M n) q.1 q.2 :=
-    fun q ⟨hu, hp, hl, hpow⟩ => hu (hNo q.1 q.2 hp hl hpow)
-  simp only [vdfLowOrderGame, monad_bind_eq_bind, monad_pure_eq_pure]
-  conv_lhs => arg 2; ext q; rw [decide_eq_false (hfalse q)]
-  exact PMF.bind_const _ _
 
 /-- **Low-order-free soundness:** when `G n` has no nontrivial `< M n`-order elements, every
 adaptive `k n`-round prover cheating on `vdfSoundnessGame` succeeds with probability at most

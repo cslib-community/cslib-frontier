@@ -148,22 +148,14 @@ private theorem noSmallOrder_multiplicative_zmod (p : ℕ) [Fact (Nat.Prime p)] 
   exact Multiplicative.toAdd.injective ((mul_eq_zero.mp hmul).resolve_left hne)
 
 /-- Concrete prime-order Pietrzak VDF soundness on `Multiplicative (ZMod 11)` over `k = 2` rounds
-and `M = 11`: every prover wins `vdfSoundnessGame` with probability at most `2 / 11`, and any
-low-order adversary wins `vdfLowOrderGame` with probability `0`. -/
+and `M = 11`: every prover wins `vdfSoundnessGame` with probability at most `2 / 11`. -/
 private theorem vdf_multiplicative_zmod11_concrete
-    (prover : VdfProver (fun _ => Multiplicative (ZMod 11)) (fun _ => 2))
-    (adv : VdfLowOrderAdversary (fun _ => Multiplicative (ZMod 11))) (n : ℕ) :
+    (prover : VdfProver (fun _ => Multiplicative (ZMod 11)) (fun _ => 2)) (n : ℕ) :
     Game.succProbability (vdfSoundnessGame (fun _ => Multiplicative (ZMod 11))
-        (fun _ => 2) (fun _ => 11) prover n) ≤ (2 : ℝ≥0) / 11 ∧
-      Game.succProbability (vdfLowOrderGame (fun _ => Multiplicative (ZMod 11))
-        (fun _ => 11) adv n) = 0 := by
-  refine ⟨?_, ?_⟩
-  · simpa using succProbability_vdfSoundnessGame_le_of_noSmallOrder
-      (fun _ => Multiplicative (ZMod 11)) (fun _ => 2) (fun _ => 11)
-      prover n (noSmallOrder_multiplicative_zmod 11)
-  · rw [vdfLowOrderGame_eq_pure_false_of_noSmallOrder (fun _ => Multiplicative (ZMod 11))
-      (fun _ => 11) adv (noSmallOrder_multiplicative_zmod 11), Game.succProbability]
-    simp
+        (fun _ => 2) (fun _ => 11) prover n) ≤ (2 : ℝ≥0) / 11 := by
+  simpa using succProbability_vdfSoundnessGame_le_of_noSmallOrder
+    (fun _ => Multiplicative (ZMod 11)) (fun _ => 2) (fun _ => 11)
+    prover n (noSmallOrder_multiplicative_zmod 11)
 
 /-- Genuine order-`2` non-vacuity refutations in `(ZMod 7)ˣ` for exponentially growing even
 challenge space `M n = 2 ^ (n + 1)`: `-1` has exact order `2`, giving probability `≥ 1 / 2` for
