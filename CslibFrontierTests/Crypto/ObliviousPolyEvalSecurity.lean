@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Security
 public import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Concrete
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.NormNum.Prime
 

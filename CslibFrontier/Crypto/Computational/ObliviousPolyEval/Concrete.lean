@@ -366,13 +366,14 @@ theorem exists_withinControlProfile_opeExpToDDHDistinguisher (F : PrimeOrderGrou
     realize_ppt
   have hsamp : IsPPTOn F.encDDHInput encOPEExpPreData (opeExpSampPre F dR m) :=
     hprog.congr fun x => by simp [opeExpSampPre, OracleComp.replicate_map, bind_map_left]
-  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := Encryption.exists_keep_prep_controlTime
-    (prepare := fun x : F.DDHInput => (x.secParam, x.groupParameters)) (by realize_ppt)
-  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := exists_keep_ppt_controlTime
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hwrap⟩ := Encryption.exists_twoStageGenericWrapper_controlTime
+    (encX := F.encDDHInput) (encΓ := encOPEExpPreData) (encOut := encBool)
+    (encChooseIn := encProd encUnary F.encDesc) (encChooseOut := encOPEExpSenderChoice)
+    (encGuessIn := encOPEExpSenderGuessIn F) (encGuessOut := encBool)
+    (prepChoose := fun x : F.DDHInput => (x.secParam, x.groupParameters)) (by realize_ppt)
     (hsamp.preprocess (input := encProd F.encDDHInput encOPEExpSenderChoice)
       (prepare := Prod.fst) (by fun_prop))
-  obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, h3⟩ := Encryption.exists_keep_prep_controlTime
-    (prepare := fun w : (F.DDHInput × OPEExpSenderChoice) × OPEExpPreData =>
+    (prepGuess := fun w : (F.DDHInput × OPEExpSenderChoice) × OPEExpPreData =>
       ({ secParam := w.1.1.secParam,
          desc := w.1.1.groupParameters,
          state := w.1.2.state,
@@ -380,32 +381,13 @@ theorem exists_withinControlProfile_opeExpToDDHDistinguisher (F : PrimeOrderGrou
          ctPairs := opeExpEmbedDDHPairs F w.1.1.groupParameters w.1.2 w.2.rTail
            w.2.tChosen w.2.ddhWords } : OPEExpSenderGuessIn F))
     (by realize_ppt)
-  obtain ⟨t₄, s₄, c₄, d₄, hc₄, hd₄, h4⟩ := exists_pure_controlTime
-    (f := fun w : ((F.DDHInput × OPEExpSenderChoice) × OPEExpPreData) × Bool =>
+    (post := fun w : ((F.DDHInput × OPEExpSenderChoice) × OPEExpPreData) × Bool =>
       OPEExpValid (dP w.1.1.1.secParam) (k w.1.1.1.secParam) (m w.1.1.1.secParam) w.1.1.2 && w.2)
     (by realize_ppt)
-  let c := c₁ + c₂ + c₃ + c₄
-  let d := d₁ + d₂ + d₃ + d₄
-  refine ⟨t₄ + (t₃ + (t₂ + t₁ + 2) + 2) + 2,
-    s₁ + s₂ + compOverheadStates + s₃ + compOverheadStates + s₄ + compOverheadStates,
-    c, d, by omega, by omega, fun n B A ⟨hchoose, hguess⟩ => ?_⟩
-  have hs1 := (h1 hchoose).mono le_rfl le_rfl fun _ =>
-    Encryption.twoStageStep1_le (c' := c) (d' := d) (by omega) (by omega) (fun _ => le_rfl) _
-  have hs2 := h2.mono le_rfl le_rfl fun _ =>
-    Nat.mul_le_mul_left 2 (gluePoly_mono (c' := c) (d' := d) (by omega) (by omega) le_rfl)
-  have hs12 := hs1.bind_seqTime
-    (fun _ _ h => Nat.mul_le_mul_left 2 (gluePoly_mono_right c d h)) hs2
-  have hs3 := (h3 hguess).mono le_rfl le_rfl fun _ =>
-    Encryption.twoStageStep1_le (c' := c) (d' := d) (by omega) (by omega) (fun _ => le_rfl) _
-  have hs123 := hs12.bind_seqTime (Encryption.twoStageStep1_mono c d B.guess.profile) hs3
-  have hs4 := h4.mono le_rfl le_rfl fun _ =>
-    gluePoly_mono (c' := c) (d' := d) (by omega) (by omega) le_rfl
-  refine ((hs123.bind_seqTime (gluePoly_mono_right c d) hs4).mono
-    (by dsimp only [Encryption.twoStageWrapperControlProfile]; omega)
-    (by dsimp only [Encryption.twoStageWrapperControlProfile]; omega)
-    fun _ => le_rfl).congr fun x => ?_
-  rw [eval_opeExpToDDHDistinguisher_eq]
-  simp [pmf_norm]
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A ⟨hchoose, hguess⟩ => ?_⟩
+  exact (hwrap n (fun p => A.choose p.1 p.2)
+    (fun x => A.guess x.secParam x.desc x.state x.senderKey x.ctPairs)
+    B hchoose hguess).congr fun x => (eval_opeExpToDDHDistinguisher_eq F dP k dR m A x).symm
 
 /-- **Concrete plain-model exponent-domain OPE sender privacy (general setup):** under
 finite-control DDH security `PrimeOrderGroupFamily.WithinDDHControl`,
