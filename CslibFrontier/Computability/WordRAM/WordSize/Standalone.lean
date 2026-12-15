@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile
 public import CslibFrontier.Computability.WordRAM.Resizable.Rename
 public import CslibFrontier.Computability.WordRAM.MapOp
+import CslibFrontier.Computability.WordRAM.WordSize.BitStreamResizable
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Tactic.FinIndex
@@ -531,7 +532,7 @@ theorem compileProgram_executesBounded {isExact : Bool} {C r base S w₁ w₂ v 
           cases hc.head.symm.trans ho⟩, hra, fun _ _ => rfl⟩
       | branch cond t =>
         cases hn
-        obtain ⟨tu, ⟨m, hm, hex⟩, hru, hmu, h1, hiff⟩ :=
+        obtain ⟨tu, ⟨m, hm, hex⟩, hru, hmu, h1, _, hiff⟩ :=
           compileCondMulti_execBounded (L := L) (by omega) cond hra
         have hbr : cp[off a.pc + (compileCondMulti r d cond).size]? =
             some (.branch (.eq (multiCondReg r d) (multiOneReg r d)) (off t)) := by
@@ -734,12 +735,12 @@ theorem packedRMem_spec {r base w₁ w₂ : ℕ} (hw₂ : 0 < w₂) {bgMem : ℕ
       (∀ a < base, packedRMem base w₁ w₂ bgMem src a = bgMem a) ∧
       ∀ a, base + packedWords src.frontier w₁ w₂ ≤ a → packedRMem base w₁ w₂ bgMem src a = 0 := by
   let bg := fun k => if k < base then bgMem k else 0
-  obtain ⟨hp, hf, hout⟩ := packMemPrefix_spec (base := base) (bgMem := bg) hw₂ src.frontier le_rfl
-    hsrc
+  obtain ⟨hp, hf, hout⟩ := packMemPrefix_spec (base := base) (w₁ := w₁) (srcMem := src.mem)
+    (bgMem := bg) hw₂ src.frontier le_rfl
   have hp' : PackedMem base src.frontier w₁ w₂
       (fun i => if i < src.frontier then src.mem i else 0)
       (packedRMem base w₁ w₂ bgMem src) :=
-    hp.congr hw₂ fun a _ hhi => by simp [packedRMem, bg, hhi]
+    (hp hsrc).congr hw₂ fun a _ hhi => by simp [packedRMem, bg, hhi]
   refine ⟨packedMem_congr_src hp' fun i hi => by simp [hi],
     fun hbg a => by
       have hbg' : ∀ k, k < base ∨ base + packedWords src.frontier w₁ w₂ ≤ k → Fits w₂ (bg k) :=
@@ -1785,7 +1786,7 @@ theorem rMultiCondClean_exec {r d base w₁ w₂ Lp : ℕ} (hw₂ : 1 ≤ w₂) 
       fun v => RMultiRel r d base w₁ w₂ x v ∧ v.mem = u.mem ∧
         v.regs (Fin.castAdd 1 (multiOneReg r d)) = 1 ∧
         v.regs (Fin.castAdd 1 (multiCondReg r d)) = cVal ∧ RMultiWorkZero r d v := by
-  obtain ⟨v, hv, hrv, hvm, hv1, hviff⟩ :=
+  obtain ⟨v, hv, hrv, hvm, hv1, _, hviff⟩ :=
     compileCondMulti_execBounded (L := 0) hw₂ t hru.data_rel
   obtain ⟨hlift, hvb, hvd, hvsz⟩ :=
     rMulti_lift_execBounded hru.tgt_bounded hfp (Nat.zero_le _) hv hrv
