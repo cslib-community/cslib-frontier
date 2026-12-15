@@ -44,7 +44,9 @@ masks fresh, the current inputs are pairwise close with the same cost
 **Scope.** The input sharings are fresh and uniform (the multiplier stand-alone). In the S-box the
 inputs come from earlier stages and the randomness is partly reused across S-box instances; that
 composition is a separate step. The functional correctness of the gadgets (the output shares sum to
-`x y` in characteristic `2`) is not restated here. The statements and proofs are ours.
+`x y` in characteristic `2`) is not restated here. The statements and proofs are ours. Inline
+`private example`s at the end check the views over `GF(2)` in the kernel and instantiate the
+DOM-independent bound for leakage with values in `[0, 1]`.
 
 ## Main definitions
 
@@ -125,6 +127,7 @@ theorem viewLaw_marginal [Fintype U] [DecidableEq U] {V : S → Ω → Fin m →
   rw [sum_measureReal_viewLaw_mul V s fun x => h (x i), sum_marginal_mul]
   simp only [he, e.sum_comp fun ω => h (g ω)]
 
+omit [Nonempty Ω] in
 /-- A point of positive mass under the view law is a view. -/
 private theorem exists_eq_of_viewLaw_ne_zero {V : S → Ω → Fin m → U} {s : S} {x : Fin m → U}
     (hx : viewLaw V s {x} ≠ 0) : ∃ ω, V s ω = x := by
@@ -171,17 +174,17 @@ theorem pairwiseClose_pi_gaussianMixture_gadget [Fintype U] {n : ℕ}
     have hr (i : Fin (n + 1)) : V s ω i ∈ Set.range (g i) := by
       obtain ⟨e, he⟩ := hV s i
       exact ⟨e ω, (he ω).symm⟩
-    simp only [ℓ', hr, if_true]
+    simp only [ℓ', hr, ite_true]
   have hA' (j : Fin N) (i : Fin (n + 1)) (u : U) :
       ∑ k, (ℓ' j i u k - (Fintype.card Ω : ℝ)⁻¹ * ∑ ω, ℓ' j i (g i ω) k) ^ 2 ≤ A i ^ 2 := by
     have hg (ω : Ω) : ℓ' j i (g i ω) = ℓ j i (g i ω) := by
-      simp only [ℓ', Set.mem_range_self, if_true]
+      simp only [ℓ', Set.mem_range_self, ite_true]
     simp only [hg]
     by_cases hu : u ∈ Set.range (g i)
     · obtain ⟨ω₀, rfl⟩ := hu
       rw [hg]
       exact hA j i ω₀
-    · simp only [ℓ', hu, if_false, sub_self]
+    · simp only [ℓ', hu, ite_false, sub_self]
       simpa using sq_nonneg (A i)
   simp only [hmix]
   exact pairwiseClose_pi_gaussianMixture_components (U := fun _ => U) (viewLaw V)
