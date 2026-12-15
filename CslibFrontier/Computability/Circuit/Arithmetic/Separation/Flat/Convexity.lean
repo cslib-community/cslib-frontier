@@ -265,11 +265,12 @@ private theorem exists_mix (F : SpectralPoint K V) (a b m : A → V) :
       (∀ x y, F'.wireExponent x y ≤ (F.wireExponent (Sum.elim id a x) (Sum.elim id a y) +
         F.wireExponent (Sum.elim id b x) (Sum.elim id b y)) / 2) ∧
       F'.unitExponent Sum.inr ≤ (F.unitExponent a + F.unitExponent b) / 2 := by
-  obtain ⟨F', hle, hd, he, hC⟩ := F.exists_extend_keep (fun _ : Fin 2 => (1 / 2 : ℝ))
-    (fun _ => by norm_num) (by norm_num) ![a, b] (push m (unit K A 2))
-    (lt_of_lt_of_le one_pos (F.toUpperFunctional.one_le_unit m (by norm_num)))
-  refine ⟨F', he, ?_, fun x y => (hd x y).trans_eq ?_, ?_⟩
-  · simp only [SpectralPoint.unitExponent, ← F'.congr (antisymmRel_push_push Sum.inl m _), hC]
+  obtain ⟨F', hle, hd, he⟩ := F.exists_extend_keep (fun _ : Fin 2 => (1 / 2 : ℝ))
+    (fun _ => by norm_num) (by norm_num) ![a, b]
+  refine ⟨F', fun p q => ?_, ?_, fun x y => (hd x y).trans_eq ?_, ?_⟩
+  · rw [← F'.pull_wireExponent, he]
+  · rw [← he, SpectralPoint.unitExponent, SpectralPoint.unitExponent, SpectralPoint.pull_apply,
+      F'.congr (antisymmRel_push_push Sum.inl m _)]
   · simp [Fin.sum_univ_two]; ring
   · have h := hle (push Sum.inr (unit K A 2))
     rw [F'.apply_push_unit_two] at h

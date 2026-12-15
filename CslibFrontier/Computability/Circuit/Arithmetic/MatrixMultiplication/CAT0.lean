@@ -18,8 +18,8 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Curva
 
 This is an original deduction from the maximum perimeter formula and the price-preserving
 realization of a finite spectral point. Pairwise distances give the perimeter, but alone
-they do not specify the shared-label rate used to normalize it. We preserve the price of
-the binary diagonal in addition to all wire distances.
+they do not specify the shared-label rate used to normalize it. The simultaneous realization
+preserves in particular the price of the binary diagonal.
 
 The spaces carry a compatible spectral system over the given field. The theorem makes
 no assertion about arbitrary CAT(0) metrics or the numerical value of the exponent.
@@ -45,7 +45,7 @@ theorem isGreatest_cat0_perimeter (K : Type) [Field K] :
       exact one_ne_zero
     obtain ⟨X, m, hX, e, S, z, hd, hp⟩ :=
       Separation.Curvature.exists_completeCAT0Space_of_spectralPoint F.toSpectralPoint
-        (unit K (Fin 3) 2) h
+    specialize hp _ _ h
     refine ⟨X, m, hX, e, S, z, ?_, by simpa only [hd] using hF⟩
     rw [S.price_unit_two, F.toSpectralPoint_apply, F.map_unit] at hp
     apply mul_right_cancel₀ (Real.log_pos (by norm_num : (1 : ℝ) < 2)).ne'

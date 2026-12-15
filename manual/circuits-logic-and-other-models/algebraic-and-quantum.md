@@ -237,10 +237,19 @@ equates these statements.
 One triangle works for every size. In fact the maximum perimeter is attained at
 `omega K`. The key step in the
 [realization](../../CslibFrontier/Computability/Circuit/Arithmetic/Separation/Curvature/Curvature.lean)
-is to keep the price of one prescribed nonzero tensor when adjoining midpoints.
-Taking the binary diagonal preserves the normalization. The space may depend on
-the tensor. Merely specifying a triangle of that perimeter in a CAT(0) space leaves
+is to extend the entire spectral point when adjoining midpoints. Localizing on
+the positive submonoid of old tensor classes preserves all prices simultaneously,
+including the binary diagonal that fixes normalization. A bare CAT(0) triangle leaves
 the spectral system and the shared-bit rate to be constructed.
+
+The same realization gives a test for asymptotic restriction of arbitrary tensors
+over the field. For nonempty parties and a nonzero supply, compare the two prices in
+bits at every placement in every complete CAT(0) spectral space. These inequalities
+are equivalent to restriction of power `k * r` with at most `C * 2 ^ r` copies of
+the supply power, for every `k` with a constant `C` independent of `r`. The forward
+direction realizes each additive spectral point and uses Strassen duality. The
+reverse direction uses the tensor-power argument twice to remove both overheads.
+Zero demand has price minus infinity.
 
 **Numerical bounds.** [NineQuarters](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/NineQuarters.lean)
 proves `omega K ≤ 9 / 4` over **every field**. It uses
