@@ -376,8 +376,13 @@ theorem IsUpperFunctional.exists_map_mul {p₀ : M → ℝ} (h₀ : IsUpperFunct
   · -- by minimality `p_f = p`, hence `p(tf) = p(t) p(f)`
     have hpow := prop_gauge_radius_pow hp hrad f
     obtain ⟨q, hq, hqle, hqk, hqkeep⟩ := hp.exists_localize (Submonoid.powers f)
-      (by rintro _ ⟨n, rfl⟩; rw [hpow]; exact pow_pos hf n)
-      (by rintro _ ⟨n, rfl⟩ _ ⟨m, rfl⟩; rw [← pow_add, hpow, hpow, hpow, pow_add])
+      (by
+        rintro _ ⟨n, rfl⟩
+        rw [hpow]
+        exact pow_pos hf n)
+      (by
+        rintro _ ⟨n, rfl⟩ _ ⟨m, rfl⟩
+        rw [← pow_add, hpow, hpow, hpow, pow_add])
     have hqp := hmin q hq (fun x y c hc hk => hqkeep x y c hc (hkeep x y c hc hk)) hqle
     have h1 := hqk f (Submonoid.mem_powers f) s
     rwa [hqp, hqp, mul_one, inv_mul_eq_div, le_div_iff₀ hf] at h1

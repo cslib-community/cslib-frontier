@@ -186,15 +186,19 @@ theorem exists_extend (ι : I → I') (π : L → I' → I) (hπ : ∀ l i, π l
   have val (A) : p.lift (f A) = F A := (p.lift_toAntisymmetrization _).trans (pA A)
   let S : Submonoid (Antisymmetrization (PartyTensor K I') (· ≤ ·)) :=
     { carrier := {x | ∃ A, 0 < F A ∧ f A = x}
-      one_mem' := ⟨1, by rw [F.map_one]; exact one_pos,
+      one_mem' := ⟨1, one_pos.trans_eq F.map_one.symm,
         ((toAntisymmetrization_eq _ _ _).2 (antisymmRel_push_one ι)).trans
           toAntisymmetrization_one⟩
       mul_mem' := by
         rintro _ _ ⟨A, hA, rfl⟩ ⟨B, hB, rfl⟩
         exact ⟨A * B, (mul_pos hA hB).trans_eq (F.map_mul A B).symm, mul A B⟩ }
   obtain ⟨q, hq, hle, hk, -⟩ := p.isUpperFunctional_lift.exists_localize S
-    (by rintro _ ⟨A, hA, rfl⟩; rwa [val])
-    (by rintro _ ⟨A, _, rfl⟩ _ ⟨B, _, rfl⟩; rw [← mul, val, val, val, F.map_mul])
+    (by
+      rintro _ ⟨A, hA, rfl⟩
+      rwa [val])
+    (by
+      rintro _ ⟨A, _, rfl⟩ _ ⟨B, _, rfl⟩
+      rw [← mul, val, val, val, F.map_mul])
   obtain ⟨G, hG, keep⟩ := (UpperFunctional.ofIsUpperFunctional hq).exists_spectralPoint_le
   have le (t) : G t ≤ p t := by
     refine (hG t).trans ?_
@@ -203,7 +207,7 @@ theorem exists_extend (ι : I → I') (π : L → I' → I) (hπ : ∀ l i, π l
   refine ⟨G, fun t => (le t).trans (pf t), ext fun A => le_antisymm
     ((le _).trans_eq (pA A)) ?_⟩
   rcases (F.nonneg A).eq_or_lt with h | h
-  · rw [← h]; exact G.nonneg _
+  · exact h.ge.trans (G.nonneg _)
   have hkeep := hk (f A) ⟨A, h, rfl⟩
   rw [val] at hkeep
   have lower := keep 1 (push ι A) (F A)⁻¹ (by positivity) (fun t => by

@@ -16,34 +16,30 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Fan
 public import CslibFrontier.Foundations.Geometry.CAT0.Basic
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.MidpointTerm
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Random
-import Mathlib.Topology.MetricSpace.Completion
-import Mathlib.Algebra.Order.Ring.Star
-import Mathlib.Algebra.Order.Star.Real
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
+import CslibFrontier.Foundations.Geometry.CAT0.Completion
 import Mathlib.Tactic.Ring
 
 /-!
 # Complete CAT(0) extension with all tensor prices
 
-The extension clause of [OpenAI2026EuclideanSpectrum, build/curvature.tex,
-lines 172–178] preserves every price on the original sites. Our map preserves
-distances and prices of nonzero tensors at every finite placement, so also the
-extended prices in bits (the zero array always has price minus infinity).
+The extension clause of [OpenAI2026EuclideanSpectrum, Theorem 4.3, p. 21] preserves
+all prices on the original sites. Our map preserves distances and prices in bits
+at every finite placement. A zero array always has price minus infinity.
 This applies to pseudometrics before identifying sites at distance zero.
-The theorem that every complete geodesic spectral space is CAT(0) is distinct.
+The first clause follows from the CN inequality for prices. Only the existence of
+metric midpoints is required, as supplied by geodesicity.
 
 The proof here uses finite sets of sites and finite depths of formal midpoint terms
 (`FreeMagma V`). We adjoin each layer by simultaneous localization, preserving the
 entire spectral point on the old parties. A single ultrafilter takes both limits.
 Finite normalization handles zero rates. The resulting price on terms satisfies the
 CN inequality by Theorem C.1 of [AnthropicVPVNP2026] (`isPrice_sq_le_of_mid`).
-Midpoints of Cauchy sequences are Cauchy, so the completion after identifying points
-at distance zero is CAT(0). The price transport bound preserves prices there as well.
+The joint Lipschitz bound for CN midpoints gives a complete CAT(0) space via
+`CompleteCAT0Space.completion`. The transport bound preserves prices there as well.
 
 ## Main results
 
+* `completeCAT0Space_of_isPrice_of_midpoints`: curvature from the wire distances.
 * `exists_completeCAT0Space_of_spectralSpace`: extend a compatible price system.
 * `exists_completeCAT0Space_of_isPrice`: Proposition C.3.
 * `exists_completeCAT0Space_of_spectralPoint`: also preserve every nonzero tensor price.
@@ -54,7 +50,7 @@ at distance zero is CAT(0). The price transport bound preserves prices there as 
 
 * [Anthropic, *VP ≠ VNP over every field*, paper and Lean formalization][AnthropicVPVNP2026],
   Proposition C.3 of the paper; module `Paper.Curvature` (`prop_space`)
-* [OpenAI2026EuclideanSpectrum], build/prices.tex, lines 87–116 and 584–609,
+* [OpenAI2026EuclideanSpectrum], build/prices.tex, lines 87–116 and 584–607,
   and build/curvature.tex, lines 172–178, at 3344da5
 -/
 
@@ -109,76 +105,6 @@ private theorem finite_terms {A : Type} [Fintype A] [DecidableEq A] (F : Spectra
       Sum.map_inl, Sum.map_inr, Prod.map_apply, old]
     exact ⟨h1.trans_eq (by ring), h2.trans_eq (by ring)⟩
 
-/-- Midpoints of Cauchy sequences are Cauchy by (CN) itself: if a n → x and b n → v, and m n
-satisfies (CN) for a n and b n,
-then (m n) is a Cauchy sequence. -/
-private theorem prop_space_cauchy {X : Type*} [MetricSpace X] {a b m : ℕ → X} {x v : X}
-    (ha : Tendsto a atTop (𝓝 x))
-    (hb : Tendsto b atTop (𝓝 v))
-    (hm : ∀ n z,
-        dist z (m n) ^ 2 ≤ (dist z (a n) ^ 2 + dist z (b n) ^ 2) / 2 - dist (a n) (b n) ^ 2 / 4) :
-    CauchySeq m := by
-  have hmid (n) : dist (a n) (m n) ≤ dist (a n) (b n) / 2 ∧
-      dist (b n) (m n) ≤ dist (a n) (b n) / 2 := by
-    have h1 := hm n (a n)
-    have h2 := hm n (b n)
-    rw [dist_self] at h1 h2
-    rw [dist_comm (b n) (a n)] at h2
-    exact ⟨(abs_le_of_sq_le_sq' (by nlinarith) (by positivity)).2,
-      (abs_le_of_sq_le_sq' (by nlinarith) (by positivity)).2⟩
-  rw [Metric.cauchySeq_iff]
-  intro ε hε
-  set R := dist x v + 1
-  have hR0 : 0 < R := by positivity
-  set δ := min 1 (ε ^ 2 / (2 * (2 * R + 4)))
-  have hδ0 : 0 < δ := by positivity
-  obtain ⟨N₁, hN₁⟩ := Metric.cauchySeq_iff.1 ha.cauchySeq (δ / 2) (by positivity)
-  obtain ⟨N₂, hN₂⟩ := Metric.cauchySeq_iff.1 hb.cauchySeq (δ / 2) (by positivity)
-  obtain ⟨N₃, hN₃⟩ := eventually_atTop.1 ((ha.dist hb).eventually (gt_mem_nhds (lt_add_one _)))
-  refine ⟨max N₁ (max N₂ N₃), fun l hl k hk => ?_⟩
-  have e1 := hN₁ l ((le_max_left _ _).trans hl) k ((le_max_left _ _).trans hk)
-  have e2 := hN₂ l (((le_max_left _ _).trans (le_max_right _ _)).trans hl) k
-    (((le_max_left _ _).trans (le_max_right _ _)).trans hk)
-  have e3 := hN₃ k (((le_max_right _ _).trans (le_max_right _ _)).trans hk)
-  set e := dist (a l) (a k) + dist (b l) (b k)
-  have he0 : 0 ≤ e := by positivity
-  have hed : e < δ := by linarith
-  have t2 := dist_triangle4 (a l) (a k) (b k) (b l)
-  rw [dist_comm (b k) (b l)] at t2
-  have d1 : dist (m l) (a k) ≤ dist (a k) (b k) / 2 + 2 * e := by
-    linarith [dist_triangle_left (m l) (a k) (a l), (hmid l).1, dist_nonneg (x := b l) (y := b k)]
-  have d2 : dist (m l) (b k) ≤ dist (a k) (b k) / 2 + 2 * e := by
-    linarith [dist_triangle_left (m l) (b k) (b l), (hmid l).2, dist_nonneg (x := a l) (y := a k)]
-  have d6 : dist (m l) (m k) ^ 2 ≤ (2 * R + 4) * e := by
-    nlinarith [hm k (m l), pow_le_pow_left₀ dist_nonneg d1 2, pow_le_pow_left₀ dist_nonneg d2 2,
-      hed.le.trans (min_le_left _ _), mul_le_mul_of_nonneg_right e3.le he0]
-  have e4 := (lt_div_iff₀ (by positivity)).1 (hed.trans_le (min_le_right _ _))
-  exact lt_of_pow_lt_pow_left₀ 2 hε.le (d6.trans_lt (by nlinarith [sq_pos_of_pos hε]))
-
-/-- The completion satisfies (CN): a complete metric space is CAT(0) if any two points x, v of a
-dense subset S have a
-point m for which (CN) holds at all z in S. -/
-private theorem prop_space_completion {X : Type*} [MetricSpace X] [CompleteSpace X] {S : Set X}
-    (hS : Dense S)
-    (h : ∀ x ∈ S, ∀ v ∈ S, ∃ m, ∀ z ∈ S,
-      dist z m ^ 2 ≤ (dist z x ^ 2 + dist z v ^ 2) / 2 - dist x v ^ 2 / 4) :
-    CompleteCAT0Space X := by
-  have h' (x) (hx : x ∈ S) (v) (hv : v ∈ S) : ∃ m, ∀ z,
-      dist z m ^ 2 ≤ (dist z x ^ 2 + dist z v ^ 2) / 2 - dist x v ^ 2 / 4 := by
-    obtain ⟨m, hm⟩ := h x hx v hv
-    have hc : IsClosed {z | dist z m ^ 2 ≤ (dist z x ^ 2 + dist z v ^ 2) / 2 - dist x v ^ 2 / 4} :=
-      isClosed_le (by fun_prop) (by fun_prop)
-    exact ⟨m, fun z => hc.closure_subset_iff.2 hm (hS z)⟩
-  refine { exists_mid := fun x v => ?_ }
-  obtain ⟨a, haS, ha⟩ := mem_closure_iff_seq_limit.1 (hS x)
-  obtain ⟨b, hbS, hb⟩ := mem_closure_iff_seq_limit.1 (hS v)
-  choose m hm using fun n => h' (a n) (haS n) (b n) (hbS n)
-  obtain ⟨p, hp⟩ := cauchySeq_tendsto_of_complete (prop_space_cauchy ha hb hm)
-  refine ⟨p, fun z => ?_⟩
-  exact (le_of_tendsto_of_tendsto' ((tendsto_const_nhds.dist hp).pow 2)
-    (((((tendsto_const_nhds.dist ha).pow 2).add ((tendsto_const_nhds.dist hb).pow 2)).div_const
-      2).sub (((ha.dist hb).pow 2).div_const 4)) fun n => hm n z).trans_eq (by ring)
-
 /-- Preserve all nonzero tensor prices on passage to the completion. -/
 private theorem spectral_completion {T : Type} [PseudoMetricSpace T] [DecidableEq T]
     [DecidableEq (UniformSpace.Completion T)] (S : SpectralSpace K T) :
@@ -214,22 +140,23 @@ private theorem spectral_completion {T : Type} [PseudoMetricSpace T] [DecidableE
   rw [Real.dist_eq]
   exact S.toPricedSpace.transport _ _ A hy
 
-/-- Complete the term model using its named midpoints. -/
-private theorem complete_terms {d : FreeMagma V → FreeMagma V → ℝ} (hd : IsPrice K d)
-    (hmid : ∀ s t, d s (s * t) ≤ d s t / 2 ∧ d t (s * t) ≤ d s t / 2) :
-    letI : PseudoMetricSpace (FreeMagma V) :=
-      { dist := d, dist_self := hd.self, dist_comm := hd.symm, dist_triangle := hd.triangle }
-    CompleteCAT0Space (UniformSpace.Completion (FreeMagma V)) := by
-  let : PseudoMetricSpace (FreeMagma V) :=
-    { dist := d, dist_self := hd.self, dist_comm := hd.symm, dist_triangle := hd.triangle }
-  have hdd : ∀ s t : FreeMagma V, dist s t = d s t := fun _ _ => rfl
-  refine prop_space_completion UniformSpace.Completion.denseRange_coe ?_
-  rintro _ ⟨s, rfl⟩ _ ⟨t, rfl⟩
-  refine ⟨(((s * t) : FreeMagma V) : UniformSpace.Completion (FreeMagma V)), ?_⟩
-  rintro _ ⟨z, rfl⟩
-  simp only [UniformSpace.Completion.dist_eq, hdd]
-  exact (isPrice_sq_le_of_mid hd s t (s * t) z (D := d s t / 2)
-    (hmid s t).1 (hmid s t).2 (by ring)).trans_eq (by ring)
+/-- Metric midpoints in a wire pseudometric give CN midpoints. -/
+private theorem cn_midpoints [PseudoMetricSpace V] (hw : IsPrice K (dist : V → V → ℝ))
+    (hm : ∀ x y : V, ∃ m, dist x m ≤ dist x y / 2 ∧ dist y m ≤ dist x y / 2) :
+    ∀ x y : V, ∃ m, IsPointAt x y (1 / 2) m := by
+  intro x y
+  obtain ⟨m, hx, hy⟩ := hm x y
+  exact ⟨m, fun z => (isPrice_sq_le_of_mid hw x y m z hx hy (by ring)).trans_eq (by ring)⟩
+
+/-- A complete metric space whose distances are prices and which admits metric
+midpoints is CAT(0). This proves the first clause of
+[OpenAI2026EuclideanSpectrum, Theorem 4.3, p. 21]. A geodesic provides the midpoint
+and a spectral system provides `IsPrice` by exact calibration of its wires. -/
+theorem completeCAT0Space_of_isPrice_of_midpoints [MetricSpace V] [CompleteSpace V]
+    (hw : IsPrice K (dist : V → V → ℝ))
+    (hm : ∀ x y : V, ∃ m, dist x m ≤ dist x y / 2 ∧ dist y m ≤ dist x y / 2) :
+    CompleteCAT0Space V where
+  exists_mid := cn_midpoints hw hm
 
 /-- Passing to the limit requires only eventual midpoint identities and convergence on
 the generators. The triangle inequality bounds every fixed term from a base generator. -/
@@ -273,19 +200,18 @@ private theorem term_limit {ι : Type} (U : Ultrafilter ι)
 /-- A spectral system, with arbitrarily many sites, extends to a complete CAT(0)
 spectral space preserving the prices of every finite placement. The map preserves all
 distances, so is injective when the original distance is a metric. This gives the
-extension clause of the Curvature theorem of [OpenAI2026EuclideanSpectrum]. -/
+extension clause of [OpenAI2026EuclideanSpectrum, Theorem 4.3, p. 21]. -/
 theorem exists_completeCAT0Space_of_spectralSpace [m : PseudoMetricSpace V] [DecidableEq V]
     (P : SpectralSpace K V) :
     ∃ (X : Type) (_ : MetricSpace X) (_ : CompleteCAT0Space X) (_ : DecidableEq X)
       (S : SpectralSpace K X) (f : V → X), (∀ a b, dist (f a) (f b) = dist a b) ∧
-      ∀ {I : Type} [Fintype I] [DecidableEq I] (π : I → V) (T : PartyTensor K I)
-        (y : ∀ i, T.Index i), T.entry y ≠ 0 →
-        S.toPricedSpace.price (f ∘ π) T = P.toPricedSpace.price π T := by
+      ∀ {I : Type} [Fintype I] [DecidableEq I] (π : I → V) (T : PartyTensor K I),
+        S.toPricedSpace.priceBits (f ∘ π) T = P.toPricedSpace.priceBits π T := by
   classical
   rcases isEmpty_or_nonempty V with empty | hv
   · let : MetricSpace V := { m with eq_of_dist_eq_zero := fun {x} => isEmptyElim x }
     have : CompleteCAT0Space V := { exists_mid := fun x => isEmptyElim x }
-    exact ⟨V, _, this, _, P, id, fun _ _ => rfl, fun _ _ _ _ => rfl⟩
+    exact ⟨V, _, this, _, P, id, fun _ _ => rfl, fun _ _ => rfl⟩
   -- Approximate simultaneously in the finite support and in the midpoint depth.
   obtain ⟨o⟩ := hv
   let J := Finset V × ℕ
@@ -327,20 +253,28 @@ theorem exists_completeCAT0Space_of_spectralSpace [m : PseudoMetricSpace V] [Dec
   obtain ⟨Q, _, hQ⟩ := SpectralSpace.exists_of_rescaled_family (E := FreeMagma V)
     S U z r hlim
   obtain ⟨R, hR⟩ := spectral_completion Q
-  refine ⟨_, inferInstance, complete_terms hd hmid, _, R, fun v => ↑(FreeMagma.of v),
+  have hc := CompleteCAT0Space.completion (X := FreeMagma V)
+    (cn_midpoints hd (fun s t => ⟨s * t, hmid s t⟩))
+  refine ⟨_, inferInstance, hc, _, R, fun v => ↑(FreeMagma.of v),
     fun a b => ?_, ?_⟩
   · rw [UniformSpace.Completion.dist_eq]
     exact ho a b
-  intro I _ _ π T y hy
-  refine (hR (FreeMagma.of ∘ π) T y hy).trans ?_
-  refine tendsto_nhds_unique (hQ _ T y hy) (tendsto_const_nhds.congr' ?_)
-  apply Ultrafilter.of_le _
-  filter_upwards [eventually_ge_atTop ((univ.image π, 0) : J)] with i hi
-  have hv : v i ∘ (u i ∘ π) = π :=
-    funext fun x => hu i _ (hi.1 (mem_image_of_mem π (mem_univ x)))
-  have hj' : z i ∘ (FreeMagma.of ∘ π) = j i ∘ (u i ∘ π) := funext fun x => hz i (π x)
-  rw [hs i _ _ _ hy, hj', ← (G i).pull_apply, ← (G i).pull_comp, hj]
-  exact ((P.toPricedSpace.price_push (v i) (u i ∘ π) T).trans (by rw [hv])).symm
+  intro I _ _ π T
+  simp only [PricedSpace.priceBits]
+  split
+  case isFalse => rfl
+  next h =>
+    obtain ⟨y, hy⟩ := h
+    refine congrArg (fun p : ℝ => (↑(p / Real.log 2) : WithBot ℝ)) ?_
+    refine (hR (FreeMagma.of ∘ π) T y hy).trans ?_
+    refine tendsto_nhds_unique (hQ _ T y hy) (tendsto_const_nhds.congr' ?_)
+    apply Ultrafilter.of_le _
+    filter_upwards [eventually_ge_atTop ((univ.image π, 0) : J)] with i hi
+    have hv : v i ∘ (u i ∘ π) = π :=
+      funext fun x => hu i _ (hi.1 (mem_image_of_mem π (mem_univ x)))
+    have hj' : z i ∘ (FreeMagma.of ∘ π) = j i ∘ (u i ∘ π) := funext fun x => hz i (π x)
+    rw [hs i _ _ _ hy, hj', ← (G i).pull_apply, ← (G i).pull_comp, hj]
+    exact ((P.toPricedSpace.price_push (v i) (u i ∘ π) T).trans (by rw [hv])).symm
 
 /-- **Paper: Proposition C.3.** Every price `w` on a set `V` is the pull-back of the metric of a
 price space: a complete CAT(0) space whose metric is a price. -/
@@ -369,8 +303,10 @@ theorem exists_completeCAT0Space_of_spectralPoint [Fintype V] [DecidableEq V] [N
   obtain ⟨P, hp⟩ := SpectralSpace.exists_of_wireExponent F
   obtain ⟨X, m, h, e, S, f, hf, he⟩ := exists_completeCAT0Space_of_spectralSpace P
   refine ⟨X, m, h, e, S, f, hf, fun T y hy => ?_⟩
-  exact (he id T y hy).trans ((hp id T y hy).trans
-    (congrArg Real.log (F.congr (antisymmRel_push_id T))))
+  have h := he id T
+  simpa only [PricedSpace.priceBits, ite_eq_left (show ∃ x, T.entry x ≠ 0 from ⟨y, hy⟩),
+    Function.comp_id, WithBot.coe_eq_coe, div_left_inj₀ (Real.log_pos one_lt_two).ne',
+    hp id T y hy, F.congr (antisymmRel_push_id T)] using h
 
 /-- **Asymptotic restriction via complete CAT(0) spaces.** Arbitrarily small exponential
 overhead suffices precisely when every placement in every complete CAT(0) spectral space

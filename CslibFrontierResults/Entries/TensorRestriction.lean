@@ -108,3 +108,27 @@ register_result "complete-cat0-price-realization" where
     CAT(0) metric space whose distances are prices over the same field. The map recovers \
     the given distances and can identify points at zero distance. As in the source Lean \
     development the field is arbitrary, extending the printed real case."
+
+register_result "curvature-of-spectral-spaces" where
+  title := "Curvature and price-preserving completion of spectral spaces"
+  topic := "algebraic complexity"
+  sources := [
+    { paper := OpenAI2026EuclideanSpectrum, theorem := "Theorem 4.3 (Curvature)",
+      locator := "24 November 2026, pp. 21–22. Spectral points and placement in §§2.1–2.2, \
+        pp. 7–9. Revision 3344da5, build/curvature.tex, lines 176–178." }
+  ]
+  theorems := [
+    Cslib.Circuits.Arithmetic.Separation.Curvature.completeCAT0Space_of_isPrice_of_midpoints,
+    Cslib.Circuits.Arithmetic.Separation.Curvature.exists_completeCAT0Space_of_spectralSpace
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent Codex agent extension_audit compared the two clauses, \
+    normalization, compatibility and CN definitions against the pinned PDF and TeX \
+    sources on 2026-12-14 for #17309."
+  scope := "Over any field. A complete metric price space with midpoints satisfies the \
+    CN inequality. For the first clause exact wires give the price condition and a \
+    geodesic supplies the midpoint. For the second, a single complete CAT(0) spectral \
+    space preserves all distances and all finite placements, with zero tensors priced \
+    at minus infinity. The map is injective on metric inputs. On pseudometric inputs it \
+    identifies points at zero distance. Positive-rate charts are additive by \
+    SpectralSpace.point_isAdditive. The source uses base-two logarithms as in priceBits."
