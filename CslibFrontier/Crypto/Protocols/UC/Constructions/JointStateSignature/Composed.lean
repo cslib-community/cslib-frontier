@@ -39,17 +39,20 @@ corruption sets `C : Finset (Fin 2)`.
 * `Composed.Converse`: `tagForger`, `jucPlainForgerEnv` (`4 * q + 9` UC query bound),
   `eval_exec_jucSigPlain_jucPlainForgerEnv`, `eval_exec_multiSig_jucPlainForgerEnv`,
   `advantage_jucSigPlain_jucPlainForgerEnv`, `isPPT_jucPlainForgerEnv`,
-  `jucPlainForgerEnv_protocolCap`, `eufCmaOnTagged_of_jucSigPlain_emulatesOn`, and
-  `isOraclePPT_fixedPairForger`.
-* `Composed.Concrete`: corrupt-signer zero-error concrete bounds (`0 ∈ C`:
+  `jucPlainForgerEnv_protocolCap`, and `eufCmaOnTagged_of_jucSigPlain_emulatesOn` (per-session
+  tagged EUF-CMA necessity).
+* `Composed.Concrete`: `zeroPairForger`, corrupt-signer zero-error concrete bounds (`0 ∈ C`:
   `jucSigPlain_corrupt_concreteEmulates_ppt`, `jucSigPlain_corrupt_concreteEmulates_runtime`),
-  honest-signer concrete reductions (`advantage_jucSigPlain_eq_sigProtocol`,
-  `advantage_jucSigPlain_le_eufCma`, `advantage_jucSigPlain_withinCalls_le`,
+  honest-signer and unrestricted-`C` concrete reductions (`jucSigHybrid_isBounded`,
+  `isQueryBounded_ucForger_innerTester`, `advantage_jucSigPlain_le_eufCma`,
+  `advantage_jucSigPlain_withinCalls_le`, `isOraclePPT_jucPlainCutForger`,
   `advantage_jucSigPlain_le_sigCutForger`), non-necessity of untagged `S.EUFCMA` for
-  honest-signer-only (`1 ∉ C`) UC security (`not_eufCma_untaggedBypassSig`,
+  honest-verifier (`1 ∉ C`, not covering `C = {1}`) UC security (`not_eufCma_untaggedBypassSig`,
   `jucSigPlain_honestVerifier_emulatesOn_untaggedBypassSig`), and parameterizable `< 1` and `= 1`
-  UC separations for `dyadicBrokenSig b num` across arbitrary `Within`, `PPTEnvBudget`,
-  `RuntimeBudget`, and `Computational.EmulatesOn` (`not_jucSigPlain_indistinguishableWithin_dyadic`,
+  UC separations for `dyadicBrokenSig S b num` across arbitrary `Within`, `PPTEnvBudget`,
+  `RuntimeBudget`, and `Computational.EmulatesOn` (`succProbability_eufCmaGame_dyadicBrokenSig_le`,
+  `not_jucSigPlain_indistinguishableWithin_dyadic`,
+  `not_jucSigPlain_concreteWitness_ppt_dyadic`,
   `not_jucSigPlain_concreteEmulates_ppt_dyadic`, `not_jucSigPlain_concreteEmulates_runtime_dyadic`,
   `not_jucSigPlain_emulatesOn_dyadic`).
 
