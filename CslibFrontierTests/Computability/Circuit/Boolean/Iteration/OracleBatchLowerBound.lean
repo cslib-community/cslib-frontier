@@ -28,7 +28,7 @@ namespace CslibFrontierTests.Computability.Circuit.Boolean.Iteration.OracleBatch
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean.Iteration
 
 /-- A 1-query adaptive oracle tree inverting any permutation of `Fin 2` on any 1-tuple. -/
-@[expose] def invPerm2Tree (B : Fin 1 ↪ Fin 2) : QueryTree 2 (Fin 1 → Fin 2) 1 :=
+@[expose] def invPerm2Tree (B : Fin 1 ↪ Fin 2) : QueryTree (Fin 2) (Fin 2) (Fin 1 → Fin 2) 1 :=
   .query 0 fun y => .ret fun _ => if y = B 0 then 0 else 1
 
 /-- `invPerm2Tree` correctly inverts every permutation of `Fin 2` on every 1-tuple. -/
@@ -57,6 +57,16 @@ theorem invPerm2Tree_eval_queries_weaken :
   · simp only [QueryTree.eval_weaken]
     decide
 
+/-- Round-trip bridge check between Boolean `QueryTree` and `DecisionTree`. -/
+theorem boolean_queryTree_decisionTree_bridge (x : Fin 2 → Bool) :
+    let d : DecisionTree (Fin 2) Bool := .node 0 (.leaf false) (.node 1 (.leaf false) (.leaf true))
+    (QueryTree.ofDecisionTree d).toDecisionTree = d ∧
+      (QueryTree.ofDecisionTree d).eval x = d.eval x ∧
+      (QueryTree.ofDecisionTree d).queries x = d.queries x ∧
+      (QueryTree.ofDecisionTree d).toDecisionTree.depth ≤ d.depth :=
+  ⟨QueryTree.toDecisionTree_ofDecisionTree _, QueryTree.eval_ofDecisionTree _ x,
+    QueryTree.queries_ofDecisionTree _ x, QueryTree.depth_toDecisionTree_le _⟩
+
 /-- Finite multi-batch compression bound instantiated on `invPerm2Tree`. -/
 theorem finite_lower_bound_witness :
     Real.logb 2 ((2 * 1).factorial : ℝ) - ((2 * 1 : ℕ) : ℝ) * (1 + (Nat.clog 2 1 : ℝ)) -
@@ -71,7 +81,7 @@ theorem finite_lower_bound_witness :
 left-hand side: at `N = 11, k = 1, r = 10, Q = 0`, `log₂(10!) - 10 > 11`, forcing `11 ≤ S`. -/
 theorem finite_lower_bound_nontrivial_advice {S : ℕ}
     (advice : Equiv.Perm (Fin 11) → BitString S)
-    (alg : BitString S → (Fin 1 ↪ Fin 11) → QueryTree 11 (Fin 1 → Fin 11) 0)
+    (alg : BitString S → (Fin 1 ↪ Fin 11) → QueryTree (Fin 11) (Fin 11) (Fin 1 → Fin 11) 0)
     (halg : ∀ π B j, (alg (advice π) B).eval π j = π.symm (B j)) :
     11 ≤ S := by
   have h := oracle_batch_inversion_finite_lower_bound (N := 11) (k := 1) (r := 10) (S := S) (Q := 0)
