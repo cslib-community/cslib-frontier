@@ -6593,6 +6593,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Hop1
 public import CslibFrontier.DataStructure.FusionTree.Routing
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealStableBarrier
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.CSR
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Label.Concrete
 public import CslibFrontier.Foundations.Combinatorics.Expander.Existence
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.StagePatterns
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Prepare
@@ -9079,6 +9080,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Native
 public import CslibFrontier.DataStructure.WordRAM.FourRussians.ResizableReloc
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCallProfile
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Wrappers
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SC.Main
 public import CslibFrontier.Foundations.Algebra.BigOperators.Selection
 public import CslibFrontier.Probability.IID.Marked
@@ -14302,6 +14304,7 @@ public import CslibFrontier.Computability.PCP.BinaryTernaryConstraint
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.ParameterBounds
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.TreeJunction
 public import CslibFrontier.Probability.Freivalds.SmallBias
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.CompLink
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.DomainInterpretation
 public import CslibFrontier.Computability.Machines.RISCV.RV64I.Encoding
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyDemand
@@ -15687,6 +15690,7 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.CompileCuttingPla
 public import CslibFrontier.Crypto.Computational.OneWay.CondEPPRG
 public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Formula
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.HybridWrap
 public import CslibFrontier.Crypto.Protocols.MPC.OTCombiner.Sender
 public import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.LpNorm
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Trie
