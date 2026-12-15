@@ -79,7 +79,9 @@ with no new `CslibFrontierResults` registry entry):
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.BitSelectionScheme.corruptAGame`,
   `.BitSelectionScheme.corruptBGame`, `.BitSelectionScheme.agreeProb`,
   `.BitSelectionScheme.honestOutAProb`, `.BitSelectionScheme.honestOutBProb`,
-  `.MultiBitSelectionScheme.agreeProb`: game-level concrete views and agreement probabilities.
+  `.MultiBitSelectionScheme.agreeProb`, `.MultiBitSelectionScheme.coalitionCorruptAGame`,
+  `.MultiBitSelectionScheme.coalitionCorruptBGame`: game-level concrete views and agreement
+  probabilities.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.cleveAdviceBound`: exact encoded advice length
   sufficient for Cleve's two-party fail-stop strategies.
 
@@ -94,9 +96,9 @@ with no new `CslibFrontierResults` registry entry):
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.cleve_twoParty_advantage_coin_lower_bound`,
   `.cleve_multiparty_partition_coin_lower_bound`: concrete `Game.advantage ... (coin p)` lower
   bounds.
-* `Cslib.Crypto.Protocols.MPC.CleveLowerBound.cleve_twoParty_rounds_lower_bound_of_bias_le`,
-  `.cleve_twoParty_rounds_lower_bound`, `.cleve_multiparty_steps_lower_bound`: conditional bias-to-
-  round helper and `S.IsPPT` / `M.IsPPT` round-count and step-count lower bounds.
+* `Cslib.Crypto.Protocols.MPC.CleveLowerBound.cleve_twoParty_rounds_lower_bound`,
+  `.cleve_multiparty_steps_lower_bound`: `S.IsPPT` / `M.IsPPT` round-count and step-count lower
+  bounds.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.agreeProb_eq_of_rounds_eq_zero`,
   `.cleve_twoParty_zero_round_tradeoff`, `.cleve_twoParty_zero_round_honest_bias`,
   `.biasAgainst_cleveFaulty_zero_rounds`, `.zero_rounds_indistinguishableWithin_of_honest_coin`:
