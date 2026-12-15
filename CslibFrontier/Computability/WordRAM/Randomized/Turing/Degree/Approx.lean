@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Randomized.Turing.Degree.FiniteCfg
 public import CslibFrontier.Crypto.Game.CloseTo
+public import CslibFrontier.Languages.Probabilistic.Dyadic
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
@@ -58,8 +59,7 @@ private theorem runRand_eq_iterate_stepRand (w : ℕ) (p : Program B r) (T : ℕ
     exact congrArg (stepRand w p cfg >>= ·) (funext ih)
 
 /-- A `unifFin n` range `[0, n]` is dyadic when `n + 1 = 2 ^ k`. -/
-@[expose] def IsDyadicBound (n : ℕ) : Prop :=
-  ∃ k, n + 1 = 2 ^ k
+abbrev IsDyadicBound (n : ℕ) : Prop := IsDyadicDraw n
 
 @[simp]
 theorem isDyadicBound_zero : IsDyadicBound 0 :=

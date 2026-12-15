@@ -75,4 +75,12 @@ def DepQPTCertificate.dispatch
       exact (a C).preserve p r s y hy
     elementary := fun k C q s => (a C).elementary k C q s }
 
+/-- Dispatch keeps the common placement of all branches. -/
+@[simp] theorem DepQPTCertificate.dispatch_own
+    (B : Finset (Fin n) → (k : ℕ) → QMachine (O k) (LI k) (I k) (LE k) (E k))
+    (a : ∀ C, DepQPTCertificate (fun k (_ : Finset (Fin n)) => B C k) iI iE li le)
+    (pos : ∀ k, WirePos (O k)) (hp : ∀ C, (a C).own = pos) :
+    (DepQPTCertificate.dispatch B a pos hp).own = pos := by
+  rfl
+
 end Cslib.Crypto.Protocols.UC.Quantum

@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Lowering
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.FiniteBase
+public import CslibFrontier.Languages.Probabilistic.Dyadic
+import CslibFrontier.Computability.Probabilistic.Sampling.Dyadic
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Closed
-import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.FiniteTypes
+import CslibFrontier.Crypto.Protocols.UC.WordInterface.Finite
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -26,6 +27,22 @@ public noncomputable section
 namespace Cslib.Crypto.Protocols.UC.Quantum
 
 open Cslib Cslib.Probability Cslib.Quantum Turing.MultiTapeTM ComputableInPolyTime
+
+/-- Replies to single gates and measurements are finite for each arity. Imported replies
+are finite by hypothesis. -/
+private instance instFiniteQPorts {O ι : Type} {LI I : ι → Type}
+    [∀ i, Finite (I i)] (q : QOp O ⊕ (Σ i, LI i ↪ O)) : Finite (QPorts O LI I q) := by
+  rcases q with ⟨k, _, gate⟩ | ⟨q, _⟩
+  · cases gate
+    · exact inferInstanceAs (Finite Unit)
+    · exact inferInstanceAs (Finite (Fin k → Bool))
+  · exact inferInstanceAs (Finite (I q))
+
+private instance instFiniteProbOracleReply {ι : Type*} {S : ι → Type} [∀ i, Finite (S i)]
+    (q : ℕ ⊕ ι) : Finite (probOracleSpec S q) := by
+  cases q with
+  | inl n => exact inferInstanceAs (Finite (Fin (n + 1)))
+  | inr q => exact inferInstanceAs (Finite (S q))
 
 section Lower
 
@@ -52,7 +69,7 @@ private theorem isOraclePPTOn_fixedQuery (hlimit : ComputableInPolyTime limit in
   · exact (IsOraclePPTOn.query_take (Operation := DeviceOperation ⊕ iI.Channel)
       (.inr (iI.channel i)) (const (encProd encBits (encList encUnary)
         (iI.request i, lentPositions pos (lend i) e))) hlimit).map
-      (computable_fixedDecodeReply iI i)
+      (iI.computable_fixedDecodeReply i)
 
 /-- A fixed typed activation tree with finite imported replies, dyadic draws and elementary gates
 has a native strict oracle-PPT certificate. The imported reply bound may be computed at run time.

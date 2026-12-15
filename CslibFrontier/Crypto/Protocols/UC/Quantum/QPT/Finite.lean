@@ -8,10 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Certificate
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.FiniteBase
+public import CslibFrontier.Languages.Probabilistic.Dyadic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
+import CslibFrontier.Computability.Probabilistic.Sampling.Dyadic
+import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.FiniteLower
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Dispatch
-import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.FiniteTypes
+import CslibFrontier.Crypto.Protocols.UC.WordInterface.Finite
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -31,27 +34,26 @@ open Cslib Cslib.Probability Cslib.Quantum Turing.MultiTapeTM ComputableInPolyTi
 section Certificate
 
 variable {n : ℕ} {O ιI ιE : Type} {LI I : ιI → Type} {LE E : ιE → Type}
-  [Finite ιE] [∀ i, Finite (I i)] [∀ q, Finite (E q)]
+  [Finite ιE] [∀ i, Finite (I i)]
   (M : Finset (Fin n) → QMachine O LI I LE E) [∀ C, Finite (M C).State]
   (iI : WordInterface I) (iE : WordInterface E)
   {cardI : ιI → ℕ} (lendI : ∀ i, LI i ≃ Fin (cardI i))
   {cardE : ιE → ℕ} (lendE : ∀ q, LE q ≃ Fin (cardE q)) (own : WirePos O)
 
-omit [Finite ιE] [∀ i, Finite (I i)] [∀ q, Finite (E q)] [∀ C, Finite (M C).State] in
+omit [Finite ιE] [∀ i, Finite (I i)] [∀ C, Finite (M C).State] in
 private theorem stateNonempty (C : Finset (Fin n)) : Nonempty (M C).State :=
   let ⟨s, _⟩ := (M C).init.eval.support_nonempty
   ⟨s⟩
 
 private def controllerCodec (C : Finset (Fin n)) : WordCodec (M C).State :=
   let _ := stateNonempty M C
-  let dec := fixedFiniteDecoder (M C).State
-  ⟨encFinite _, dec.decode, dec.decode_enc⟩
+  WordCodec.ofDecoder (Decoder.finite (M C).State)
 
-omit [Finite ιE] [∀ i, Finite (I i)] [∀ q, Finite (E q)] in
+omit [Finite ιE] [∀ i, Finite (I i)] in
 private theorem controllerDecode (C : Finset (Fin n)) :
     ComputableInPolyTime (controllerCodec M C).decode encBits (encFinite (M C).State) :=
   let _ := stateNonempty M C
-  (fixedFiniteDecoder (M C).State).computableInPolyTime
+  (Decoder.finite (M C).State).computableInPolyTime
 
 private abbrev HandlerData (n : ℕ) (Ch : Type) := PPTParam n × (Ch × List Bool) × List Bool
 
@@ -77,7 +79,7 @@ private theorem controllerBranch_isOraclePPTOn
       (fun x : PPTParam n × (iE.Channel × List Bool) × List Bool =>
         (iE.decodeQuery x.2.1.1 x.2.1.2, (controllerCodec M C).decode x.2.2))
       input (encProd (encFinite ιE) (encFinite (M C).State)) := by
-    have hq := computable_fixedDecodeQuery iE
+    have hq := iE.computable_fixedDecodeQuery
     have hs := controllerDecode M C
     dsimp only [input, HandlerInput, encHandlerCall]
     polytime
@@ -95,11 +97,12 @@ private theorem controllerBranch_isOraclePPTOn
         qLowerWith iI lendI (WirePos.frame own (cardE r.1) (lendE r.1)) x.1.replyBound
           (((M C).handle r.1).run r.2)) htag ?_
   rintro ⟨q, s⟩
-  have hact := isOraclePPTOn_fixedLower (output := encFinite (E q × (M C).State))
+  have hact := isOraclePPTOn_fixedLower
+    (output := encProd (iE.reply q) (encFinite (M C).State))
     iI lendI (WirePos.frame own (cardE q) (lendE q)) hlimit (((M C).handle q).run s)
     (hD C q s) (hE C q s)
-  exact hact.map (of_finite fun out : E q × (M C).State =>
-    (iE.reply q out.1, (controllerCodec M C).enc out.2))
+  exact hact.map (f := fun out => (iE.reply q out.1, (controllerCodec M C).enc out.2))
+    (ComputableInPolyTime.of_eq (encOut := encProd encBits encBits) fun _ => rfl)
 
 private def branchCertificate
     (hinit : ∀ C, OracleComp.QueriesSatisfy IsDyadicDraw (M C).init)
@@ -113,8 +116,10 @@ private def branchCertificate
   init := isPPTOn_iff_encoded.mp
     (isPPTOn_fixedDyadic (encPPTParam n) (encFinite (M C).State) (M C).init (hinit C))
   handle := controllerBranch_isOraclePPTOn M iI iE lendI lendE own hD hE C
-  normalize := ((controllerDecode M C).comp (snd _ _)).encoding_comp
-  lendCard := (of_finite cardE).comp ((computable_fixedDecodeQuery iE).comp (snd _ _))
+  normalize :=
+    let _ := stateNonempty M C
+    WordCodec.computable_normalize_ofDecoder (Decoder.finite (M C).State)
+  lendCard := (of_finite cardE).comp ((iE.computable_fixedDecodeQuery).comp (snd _ _))
   growth := fun _ _ => Nat.card (M C).State
   growth_poly := .const _
   preserve := by
@@ -126,8 +131,9 @@ private def branchCertificate
 
 /-- The controller for each corruption set is fixed independently of the security parameter.
 The imported reply length cap is part of the runtime input. Private draws must have dyadic
-size and each unitary must be elementary. Each activation is a fixed tree with finite response
-types. The strict clock can depend on these trees and the sizes of the finite types. -/
+size and each unitary must be elementary. Each activation is a fixed tree with finite imported
+replies. Exported replies may range over an infinite type because each leaf fixes its own result.
+The strict clock can depend on the trees and the sizes of the finite types. -/
 def fixedFiniteQPTCertificate
     (hinit : ∀ C, OracleComp.QueriesSatisfy IsDyadicDraw (M C).init)
     (hD : ∀ C q s, AreDyadicDraws (((M C).handle q).run s))
@@ -136,30 +142,42 @@ def fixedFiniteQPTCertificate
   DepQPTCertificate.dispatch (fun C _ => M C)
     (branchCertificate M iI iE lendI lendE own hinit hD hE) (fun _ => own) (fun _ => rfl)
 
+/-- The fixed controller uses the stated register layout at every security parameter. -/
+@[simp] theorem fixedFiniteQPTCertificate_own
+    (hinit : ∀ C, OracleComp.QueriesSatisfy IsDyadicDraw (M C).init)
+    (hD : ∀ C q s, AreDyadicDraws (((M C).handle q).run s))
+    (hE : ∀ C q s, OracleComp.QueriesSatisfy IsElementaryReq (((M C).handle q).run s)) :
+    (fixedFiniteQPTCertificate M iI iE lendI lendE own hinit hD hE).own = fun _ => own := by
+  unfold fixedFiniteQPTCertificate
+  exact DepQPTCertificate.dispatch_own ..
+
 end Certificate
 
 -- Two corruption branches share one qubit. Start with a fair bit. On each activation
 -- measure the wire, then combine the readout with the bit and the corruption flag.
 private def readout (C : Finset (Fin 1)) :
     QMachine (Fin 1) (fun _ : Empty => Empty) OracleSpec.empty
-      (fun _ : Unit => Fin 0) (netSpec Unit Bool) where
+      (fun _ : Unit => Fin 0) (netSpec Unit (List Bool)) where
   State := Fin 2
   init := ProbComp.unifFin 1
   handle _ s :=
-    (fun x : Fin 1 → Bool => (x 0 ^^ decide (s = 1) ^^ decide (0 ∈ C), s)) <$>
+    (fun x : Fin 1 → Bool => ([x 0 ^^ decide (s = 1) ^^ decide (0 ∈ C)], s)) <$>
       ProbOracleComp.query
         (spec := QPorts (Fin 1 ⊕ Fin 0) (fun _ : Empty => Empty) OracleSpec.empty)
         (.inl ⟨1, Function.Embedding.inl, .measure⟩)
 
 private example :
-    QMachine.IsQPTFamily (fun (_ : ℕ) C => readout C) WordInterface.empty
-      (WordInterface.net (fixedFiniteWordPort Unit Bool)) (cardI := fun _ _ => 0)
-      (fun _ i => i.elim) (fun _ _ => Equiv.refl (Fin 0)) := by
+    ∃ cert : QPTCertificate (fun (_ : ℕ) C => readout C) WordInterface.empty
+      (WordInterface.net (WordPort.ofDecoder Decoder.unit Decoder.bits))
+      (cardI := fun _ _ => 0)
+      (fun _ i => i.elim) (fun _ _ => Equiv.refl (Fin 0)),
+      cert.own = fun _ => ⟨Fin.val, Fin.val_injective⟩ := by
   let _ : ∀ i, Finite (OracleSpec.empty i) := fun i => i.elim
   let _ : ∀ C, Finite (readout C).State := fun _ => inferInstanceAs (Finite (Fin 2))
   refine ⟨fixedFiniteQPTCertificate readout WordInterface.empty
-    (WordInterface.net (fixedFiniteWordPort Unit Bool)) (cardI := fun _ => 0)
-    (fun i => i.elim) (fun _ => Equiv.refl (Fin 0)) ⟨Fin.val, Fin.val_injective⟩ ?_ ?_ ?_⟩
+    (WordInterface.net (WordPort.ofDecoder Decoder.unit Decoder.bits)) (cardI := fun _ => 0)
+    (fun i => i.elim) (fun _ => Equiv.refl (Fin 0)) ⟨Fin.val, Fin.val_injective⟩ ?_ ?_ ?_,
+    fixedFiniteQPTCertificate_own ..⟩
   · intro C
     exact OracleComp.QueriesSatisfy.query (q := 1) ⟨1, rfl⟩
   all_goals
