@@ -7,11 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.BitString
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Protocol
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMWConcrete
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.BitString
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -22,7 +21,7 @@ Defines total polynomial-time binary `WordPort` presentations for the ideal SFE 
 `gmwAuthIdealNetPort`) and the real `fAuthGMW`-hybrid network (`gmwAuthUnitPort`,
 `gmwAuthRealNetPort`, reusing `authGMWPartyPort`, `authGMWBackPort`, and `authGMWIdealNetPort` from
 `CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMWConcrete`), together with finiteness
-witnesses and constant encoded reply-length bounds for `GMWAuthIdealR n wOut` and
+witnesses and constant encoded reply-length bounds for `sfePartyPort`, `sfeBackPort`, and
 `GMWAuthRealR n wOut`.
 
 ## Model boundary

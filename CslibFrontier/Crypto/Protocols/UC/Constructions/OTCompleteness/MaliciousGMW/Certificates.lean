@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.SimStep
 import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict-PPT Certificates for `fAuthGMW`-Hybrid Malicious GMW, `fsfe`, and Simulator

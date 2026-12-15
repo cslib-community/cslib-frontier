@@ -838,8 +838,6 @@ private theorem maliciousGMWAuthSim_handle_unnarrow_eq (n wIn wOut : ℕ)
           have hop (u : ℕ) (hu : ¬ u < M) : a₁.opened u r = false := by
             dsimp only [a₁, gmwSimSyncHonest, BoundedAuthState.toAuthState]
             simp [show ¬ u < gmwCapVal n wIn wOut C from hu]
-          have hstep := onBackdoor_unnarrow_eq (hsync_cap st) (.deliverOpen w r)
-          dsimp only [narrowAuthBackQ, unnarrowBackQ] at hstep
           rw [hbk w hw, hbk _ hw', hop w hw, hop _ hw']
       | _ =>
         dsimp only
