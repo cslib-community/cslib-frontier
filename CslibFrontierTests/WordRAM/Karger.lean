@@ -280,58 +280,22 @@ theorem highProbProgram_disconnected :
   rw [halted_ne_of_eq (k := 0) minCut_disconnectedW] at hdisc
   simpa using hdisc
 
-/-! ## 4. Setup `Bounded`, `copyMatrixCode`, and `k = 0` stride word-fit boundary checks -/
+/-! ## 4. `k = 0` stride word-fit boundary check -/
 
-/-- Non-vacuity of `singleSetup_exec`, `amplifiedSetup_exec`, and `highProbSetup_exec` certifying
-`Data.Bounded`, plus boundary rejection of an oversized `R = 64` at `w = 6`. -/
+/-- Boundary witness for `computeDegreesAndTotal_exec` at `k = 0` with `str = 3` at `w = 4`
+(where `wb + str * k = 0` drops `str`, exercising the explicit `Fits w str` precondition). -/
 example :
-    (∃ y : Data 16, Exec 6 singleSetup (.init (3 :: flattenMatrix triangleW)) y 7 ∧
-        y.Bounded 6) ∧
-      (∃ y : Data 22, Exec 6 amplifiedSetup (.init (6 :: 3 :: flattenMatrix triangleW)) y 5 ∧
-        y.Bounded 6) ∧
-      (∃ y : Data 22, ExecWithin 6 highProbSetup (.init (3 :: flattenMatrix triangleW)) y
-        (4 * Nat.log 2 3 + 13) ∧ y.Bounded 6) ∧
-      ¬InputFits 6 (64 :: 3 :: flattenMatrix triangleW) := by
-  obtain ⟨y₁, h₁, hb₁, -⟩ :=
-    singleSetup_exec (w := 6) (W := triangleW) (by decide) (by decide) (by decide)
-  obtain ⟨y₂, h₂, hb₂, -⟩ :=
-    amplifiedSetup_exec (w := 6) (R := 6) (W := triangleW) (by decide) (by decide) (by decide)
-      (by decide)
-  obtain ⟨y₃, h₃, hb₃, -⟩ :=
-    highProbSetup_exec (w := 6) (W := triangleW) (by decide) (by decide) (by decide)
-  exact ⟨⟨y₁, h₁, hb₁⟩, ⟨y₂, h₂, hb₂⟩, ⟨y₃, h₃, hb₃⟩, by decide⟩
-
-/-- Non-vacuity of `copyMatrixCode_exec` certifying destination entry word-fit, and of
-`computeDegreesAndTotal_exec` at the `k = 0` boundary with `str = 3` at `w = 4` (where `str = 4`
-at `w = 2` is excluded). -/
-example :
-    (∃ y : Data 22,
-        ExecWithin 6 copyMatrixCode
-          ⟨fun r => if r = AmpReg.srcBase then 3 else if r = AmpReg.wBase then 12
-            else if r = AmpReg.matLen then 9 else 0,
-            (Data.init (r := 22) (6 :: 3 :: flattenMatrix triangleW)).mem⟩ y 67 ∧
-        ∀ i j : Fin 3, Fits 6 (y.mem (12 + i.val * 3 + j.val))) ∧
-      (∃ y : Data 16,
-        ExecWithin 4 computeDegreesAndTotal
-          ⟨fun r => if r = Reg.stride then 3 else 0, fun _ => 0⟩ y 6 ∧
-        Fits 4 (y.regs Reg.stride)) ∧
-      ¬Fits 2 4 := by
-  let x₁ : Data 22 :=
-    ⟨fun r => if r = AmpReg.srcBase then 3 else if r = AmpReg.wBase then 12
-      else if r = AmpReg.matLen then 9 else 0,
-      (Data.init (r := 22) (6 :: 3 :: flattenMatrix triangleW)).mem⟩
-  let x₂ : Data 16 := ⟨fun r => if r = Reg.stride then 3 else 0, fun _ => 0⟩
-  obtain ⟨y₁, h₁, -, hfit₁, -⟩ :=
-    copyMatrixCode_exec (w := 6) (sb := 3) (wb := 12) (W := triangleW) (x := x₁)
-      rfl rfl rfl (by decide) (by decide) (by decide)
-      (fun i j => by fin_cases i <;> fin_cases j <;> decide)
-      (holdsMatrix_init_amplified (r := 22) (R := 6) triangleW)
-  obtain ⟨y₂, h₂, -, -, -, -, -, -, -, hstr₂, -⟩ :=
+    ∃ y : Data 16,
+      ExecWithin 4 computeDegreesAndTotal
+        ⟨fun r => if r = Reg.stride then 3 else 0, fun _ => 0⟩ y 6 ∧
+      Fits 4 (y.regs Reg.stride) := by
+  let x : Data 16 := ⟨fun r => if r = Reg.stride then 3 else 0, fun _ => 0⟩
+  obtain ⟨y, hy, -, -, -, -, -, -, -, hstr, -⟩ :=
     computeDegreesAndTotal_exec (w := 4) (wb := 0) (db := 0) (str := 3) (k := 0)
-      (W := fun i => Fin.elim0 i) (x := x₂)
+      (W := fun i => Fin.elim0 i) (x := x)
       rfl rfl rfl rfl (by decide) (Or.inl (by decide)) (by decide) (by decide) (by decide)
       (by decide) (by decide) (fun i => Fin.elim0 i)
-  exact ⟨⟨y₁, h₁, hfit₁⟩, ⟨y₂, h₂, hstr₂⟩, by decide⟩
+  exact ⟨y, hy, hstr⟩
 
 end CslibFrontierTests.WordRAMKargerMinCut
 

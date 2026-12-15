@@ -991,7 +991,7 @@ theorem vScan_exec {w wb db str k r_val : ℕ} {W : Fin k → Fin k → ℕ}
 /-! #### Execution of `phaseADegrees`, `phaseAPtrs`, and `mergeLoop` -/
 
 /-- Deterministic execution of `phaseADegrees` updating `totS`, `W[u, v]`, `D[u]`, and `D[v]`,
-requiring `Fits w (wb + str * (m + 1))` and certifying that the written matrix address
+requiring `Fits w (wb + u.val * str + v.val)` and certifying that the written matrix address
 `wb + u.val * str + v.val` fits in `w` bits. -/
 theorem phaseADegrees_exec {w wb db str m : ℕ}
     {W : Fin (m + 1) → Fin (m + 1) → ℕ} {u v : Fin (m + 1)} {x : Data 16}
@@ -1003,7 +1003,7 @@ theorem phaseADegrees_exec {w wb db str m : ℕ}
     (huReg : x.regs uReg = u.val) (hvReg : x.regs vReg = v.val)
     (ha2 : x.regs addr2 = wb + u.val * str + v.val) (hv1 : x.regs val1 = W u v)
     (hstr : m + 1 ≤ str) (hdisj : wb + str * (m + 1) ≤ db ∨ db + (m + 1) ≤ wb)
-    (hwEnd : Fits w (wb + str * (m + 1)))
+    (ha2Fit : Fits w (wb + u.val * str + v.val))
     (hdEnd : Fits w (db + (m + 1))) (htot : Fits w (totalDoubledWeight W))
     (hws : HoldsWorkspace x.mem wb db str W) :
     ∃ y, ExecWithin w phaseADegrees x y 12 ∧
@@ -1036,7 +1036,7 @@ theorem phaseADegrees_exec {w wb db str m : ℕ}
   wram_exec * [phaseADegrees,
     h0, htotS, hv1, ha2, hdBase, huReg, hvReg, hdu_ne, hdv_ne, hdu_mem, hdv_mem,
     hS2_eq, hdu_new_eq]
-  refine ⟨?_, hwEnd.of_le (matAddr_lt_end hstr u v).le, ?_, ?_,
+  refine ⟨?_, ha2Fit, ?_, ?_,
     by wram_simp [h0], by wram_simp [h1], by wram_simp [hwBase], by wram_simp [hdBase],
     by wram_simp [hstride], by wram_simp [hactiveK], by wram_simp, by wram_simp,
     by wram_simp [huReg], by wram_simp [hvReg]⟩
@@ -1323,7 +1323,8 @@ theorem postRandStep_exec {w wb db str m t r_val : ℕ}
     hstr hwEnd hdEnd htot (hm1 ▸ hws.1))
     with y2 ⟨hm2, h2_0, h2_1, h2_wb, h2_db, h2_str, h2_k, h2_t, h2_tot, h2_u, h2_v, h2_a2, h2_v1⟩
   wram_call (phaseADegrees_exec hW huv h2_0 h2_1 h2_wb h2_db h2_str h2_k h2_tot h2_u h2_v
-    h2_a2 h2_v1 hstr hdisj hwEnd hdEnd htot (hm2.trans hm1 ▸ hws))
+    h2_a2 h2_v1 hstr hdisj (hwEnd.of_le (matAddr_lt_end hstr u v).le) hdEnd htot
+    (hm2.trans hm1 ▸ hws))
     with y3 ⟨hmod3, _, h3_deg, h3_mat, h3_0, h3_1, h3_wb, h3_db, h3_str, h3_k, h3_t, h3_tot,
       h3_u, h3_v⟩
   wram_call (phaseAPtrs_exec hW ⟨h3_0, h3_1, h3_wb, h3_db, h3_str, h3_k, by regs_frame⟩

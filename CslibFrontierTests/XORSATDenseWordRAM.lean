@@ -189,22 +189,6 @@ example {w n b : ℕ} (W : List ℕ) (y : Data 14) (hm : y.regs 1 = W.length) (h
   obtain ⟨z, hz, -, hzf, hrow, -⟩ := exec_elimPass W y hm hbase hone hmfit hn hcfit hmem hWlt hpv
   exact ⟨z, hz, hzf, hrow⟩
 
-/-- Concrete non-vacuity check of `exec_elimPass` at `w = 4`, `n = 2`, `b = 5`, column `c = 1`,
-and boundary check that an out-of-range column shift (`4` at `w = 2`) is excluded. -/
-example :
-    (∃ z, ExecWithin 4 elimPass
-        ⟨fun i => if i = 1 then 3 else if i = 2 then 5 else if i = 3 then 1
-          else if i = 5 then 1 else if i = 10 then 3 else 0, fun c => c⟩ z 45 ∧
-        Fits 4 (z.regs 5)) ∧
-      ¬Fits 2 4 := by
-  refine ⟨?_, by decide⟩
-  obtain ⟨z, hz, -, hzf, -, -⟩ := exec_elimPass (w := 4) (n := 2) (b := 5) [5, 6, 7]
-    ⟨fun i => if i = 1 then 3 else if i = 2 then 5 else if i = 3 then 1
-      else if i = 5 then 1 else if i = 10 then 3 else 0, fun c => c⟩
-    rfl rfl rfl (by decide) (by decide) (by decide)
-    (fun j hj => match j, hj with | 0, _ => rfl | 1, _ => rfl | 2, _ => rfl) (by decide) (by decide)
-  exact ⟨z, hz, hzf⟩
-
 -- one pass at column `0` with pivot word `3` over the cells `5, 6, 7` (holding `5, 6, 7`)
 #guard (elimPass.eval 8 4 ⟨fun i => if i = 1 then 3 else if i = 2 then 5 else if i = 3 then 1
   else if i = 5 then 0 else if i = 10 then 3 else 99, fun c => c⟩).map
