@@ -7,9 +7,19 @@ Authors: Peter Rindal
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Predicates
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.CompLink
+import CslibFrontier.Crypto.Protocols.UC.PPT.Link
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Classical
+import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalClassical
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Link
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentAbsorb
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentLiftCert
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Wrappers
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.HybridWrap
 import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ImportedCalls
 import CslibFrontierTests.Crypto.UCPPT
 
 /-!
@@ -55,21 +65,25 @@ noncomputable abbrev hadamardFunc :
 
 /-- The forwarding party's ports: the device of the one wire it is lent (it has none of its own),
 and the subroutine's party port, which lends one wire. -/
-abbrev FwdPorts :=
-  QPorts (Empty ⊕ Fin 1) (fun _ : Fin 1 × Unit => Fin 1) (partySpec 1 Unit Unit)
+abbrev FwdPorts (In Out : Type) :=
+  QPorts (Empty ⊕ Fin 1) (fun _ : Fin 1 × In => Fin 1) (partySpec 1 In Out)
 
 /-- A hybrid protocol whose party port lends one wire: the party answers its input by calling the
 subroutine's party port with the same input, re-lending the wire. It has no register; its network
 port does nothing. -/
-abbrev forwarder : QHybridProtocol 1 Unit Unit Unit Unit Unit Unit (fun _ => Empty)
+abbrev forwarderOn (In Out : Type) :
+    QHybridProtocol 1 In Out Unit Unit In Out (fun _ => Empty)
     (fun _ _ => Fin 1) (fun _ _ => Fin 1) (fun _ _ => Empty) :=
   fun _ _ =>
     { State := Unit
       init := pure ()
       handle
         | .inl p => fun s => (fun r => (r, s)) <$>
-            ProbOracleComp.query (spec := FwdPorts) (.inr ⟨p, Function.Embedding.inr⟩)
+            ProbOracleComp.query (spec := FwdPorts In Out) (.inr ⟨p, Function.Embedding.inr⟩)
         | .inr () => fun s => pure ((), s) }
+
+/-- The one-wire forwarder used with the Hadamard subroutine. -/
+abbrev forwarder := forwarderOn Unit Unit
 
 /-- The protocol: the forwarder with the Hadamard functionality as its subroutine. -/
 noncomputable abbrev fwdProtocol := QProtocol.compose forwarder hadamardFunc
@@ -163,6 +177,45 @@ theorem partyLend_law (κ : ℕ) (z : List Bool) :
   simp only [measure_basis, PMF.pure_bind, PMF.pure_map]
   rfl
 
+/-! ### Counting imported calls
+
+A machine applies a gate to the caller's wire, draws a private coin and forwards the wire.
+Only the last operation consumes its imported-call allowance.
+-/
+
+namespace ImportedCalls
+
+private abbrev wires (_ : Unit) := Fin 1
+private abbrev reply (_ : Unit) := Unit
+private abbrev ports := QPorts (Empty ⊕ Fin 1) wires reply
+
+private noncomputable def forward : QMachine Empty wires reply wires reply where
+  State := Unit
+  init := pure ()
+  handle _ s := do
+    let _ ← ProbOracleComp.query (spec := ports)
+      (.inl ⟨1, Function.Embedding.inr, .unitary Gate.hadamard⟩)
+    let _ ← ProbOracleComp.sample (spec := ports) (ProbComp.unifFin 1)
+    let r ← ProbOracleComp.query (spec := ports) (.inr ⟨(), Function.Embedding.inr⟩)
+    pure (r, s)
+
+private theorem oneCall : ImportedBound forward 1 := by
+  intro q s
+  refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨Nat.zero_le _, fun _ => ?_⟩
+  refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨Nat.zero_le _, fun _ => ?_⟩
+  exact OracleComp.IsCostBounded.liftBind_iff.mpr ⟨le_rfl, fun _ => .pure _ _⟩
+
+example : ¬ ImportedBound forward 0 := by
+  intro h
+  have hgate := OracleComp.IsCostBounded.liftBind_iff.mp (h () ())
+  have hcoin := OracleComp.IsCostBounded.liftBind_iff.mp (hgate.2 ())
+  have hport := OracleComp.IsCostBounded.liftBind_iff.mp (hcoin.2 0)
+  exact Nat.not_succ_le_zero 0 hport.1
+
+example : ImportedBound (forward.comp forward) 1 := oneCall.comp oneCall
+
+end ImportedCalls
+
 end CslibFrontierTests.Crypto.UCQuantumPartyLend
 
 namespace Cslib.Crypto.Protocols.UC.Quantum
@@ -177,17 +230,17 @@ and every word length. Their private classical states carry no data.
 
 open CslibFrontierTests.Crypto.UCPPT
 
-example :
-    let echo : QAdversary 1 (List Bool) (List Bool) OracleSpec.empty
+private abbrev echo : QAdversary 1 (List Bool) (List Bool) OracleSpec.empty
         (fun _ (_ : Empty) => Empty) (fun _ _ => Fin 1) :=
       { Reg := fun _ => Fin 1
         machine := fun _ _ =>
           { State := PUnit
             init := pure PUnit.unit
             handle := fun q s => pure (q, s) } }
+
+private theorem echo_isQPT :
     echo.IsQPT WordInterface.empty msgPort (cardI := fun _ _ => 0) (fun _ q => q.elim)
       (cardA := fun _ _ => 1) (fun _ _ => Equiv.refl _) := by
-  intro echo
   refine ⟨{
     codec := fun _ _ => punitWordCodec
     own := fun _ => Fin.valEmbedding
@@ -210,6 +263,35 @@ example :
     rw [qWordHandleDep, qWordHandle, OracleComp.mem_supportWith_map_iff] at hresult
     rcases hresult with ⟨_, _, rfl⟩
     exact Nat.le_refl 0
+
+/-! ### Forwarding a request alongside the echo adversary
+
+The left port normalizes a request to one bit and lends `κ` wires in order. The right port
+keeps the original echo handler.
+-/
+
+private abbrev pass :=
+  DepWordInterface.net (Q := fun _ => Bool) (R := fun _ => List Bool) (fun _ => coinInputPort)
+
+private abbrev passLend (κ : ℕ) (_ : Bool) : Fin κ ≃ Fin κ := Equiv.refl _
+
+open DepWordInterface in
+example :
+    QMachine.IsDepQPTFamily
+      (DepLift.machine echo.machine (fun _ => netSpec Bool (List Bool)) (fun κ _ => Fin κ))
+      (pass.sum (DepWordInterface.const WordInterface.empty))
+      (pass.sum (DepWordInterface.const (WordInterface.net msgPort)))
+      (lendSum passLend (cardR := fun _ _ => 0) (fun _ q => q.elim))
+      (lendSum passLend (cardR := fun _ _ => 1) (fun _ _ => Equiv.refl _)) := by
+  obtain ⟨cert⟩ := echo_isQPT
+  refine ⟨cert.liftRight pass passLend (.const (WordInterface.net coinInputPort)) ?_⟩
+  unfold HasLendCard
+  polytime
+
+example (w : List Bool) :
+    DepLift.passWord pass (fun κ _ => κ) 3 () w =
+      encProd encBits (encList encUnary) ([w.headD false], [0, 1, 2]) := by
+  rfl
 
 example :
     let echo : QIdealFunctionality 1 (List Bool) (List Bool) (List Bool) (List Bool)
@@ -246,6 +328,81 @@ example :
         (encProd encUnary (encProd encBits encBits)) (encProd encBits encBits) := by polytime
     exact h.isOraclePPTOn
 
+/-! ### Exposing the subroutine network
+
+The same one-wire forwarder now accepts arbitrary words and sends each request to its
+subroutine. Wrapping it adds a network port that lends κ wires.
+-/
+
+section Wrapper
+
+open CslibFrontierTests.Crypto.UCQuantumPartyLend DepWordInterface
+
+private abbrev wordForwarder := forwarderOn (List Bool) (List Bool)
+private abbrev wordParty := WordPort.party (n := 1) msgPort
+private abbrev noWire (_ : ℕ) (_ : Unit) : Empty ≃ Fin 0 := Equiv.equivOfIsEmpty _ _
+private abbrev oneWire (_ : ℕ) (_ : Fin 1 × List Bool) : Fin 1 ≃ Fin 1 := Equiv.refl _
+
+private theorem forwarder_isQPT :
+    wordForwarder.IsQPT wordParty unitPort wordParty oneWire noWire oneWire := by
+  refine ⟨{
+    codec := fun _ _ => punitWordCodec
+    own := fun _ => Function.Embedding.ofIsEmpty
+    init := (ComputableInPolyTime.const (encIn := encPPTParam 1) (encOut := encBits) []).isPPTOn
+    handle := ?_
+    normalize := ComputableInPolyTime.const []
+    lendCard := HasLendCard.sum (iL := .const (WordInterface.net wordParty))
+      (iE := .const (WordInterface.net unitPort)) (ComputableInPolyTime.const 1)
+      (ComputableInPolyTime.const 0)
+    growth := fun _ _ => 0
+    growth_poly := PolyBounded.const 0
+    preserve := ?_
+    elementary := ?_ }⟩
+  · let enc := DepLift.inputEnc 1 (Unit ⊕ Unit)
+    refine IsOraclePPTOn.finite_cases (input := enc) (tagEncoding := encFinite (Unit ⊕ Unit))
+      (tag := fun x : DepLift.Input 1 (Unit ⊕ Unit) => x.2.1.1)
+      (branch := fun ch x => qWordHandleDep wordForwarder
+        (.const (WordInterface.net wordParty)) (.const (WordInterface.protocol wordParty unitPort))
+        oneWire (lendSum oneWire noWire) (fun _ => Function.Embedding.ofIsEmpty)
+        (fun _ _ => punitWordCodec) x.1 (ch, x.2.1.2) x.2.2)
+      (by unfold enc DepLift.inputEnc encHandlerCall; polytime) ?_
+    rintro (u | u)
+    · have hq := IsOraclePPTOn.query_take (.inr () : DeviceOperation ⊕ Unit)
+        (DepLift.passWord_ppt (n := 1) (cardL := fun _ _ => 1) (Unit ⊕ Unit)
+          (UniformNormalization.const (WordInterface.net wordParty))
+          (ComputableInPolyTime.const 1) ())
+        (limit := fun x => x.1.replyBound)
+        (by unfold DepLift.inputEnc encHandlerCall; polytime)
+      have hr := ((WordInterface.net wordParty).computable_replyNormalize.comp
+        ((ComputableInPolyTime.const (encIn := encBits) (encOut := encFinite Unit) ()).prod
+          ComputableInPolyTime.id')).prod (ComputableInPolyTime.const (encOut := encBits) [])
+      refine (hq.map hr).congr fun x _ oracle s =>
+        congrArg (fun prog => ProbOracleComp.runWith oracle prog s) ?_
+      rfl
+    · exact (ComputableInPolyTime.const (encIn := enc) (encOut := encProd encBits encBits)
+        (unitPort.reply (), ([] : List Bool))).isOraclePPTOn
+  · intro p request s result hresult
+    rw [qWordHandleDep, qWordHandle, OracleComp.mem_supportWith_map_iff] at hresult
+    obtain ⟨_, _, rfl⟩ := hresult
+    exact Nat.le_refl 0
+  · rintro κ C (q | ⟨⟩) s
+    · exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
+        ⟨trivial, fun _ => OracleComp.QueriesSatisfy.pure _⟩
+    · exact OracleComp.QueriesSatisfy.pure _
+
+example :
+    QMachine.IsQPTFamily
+      (fun κ C => (wordForwarder κ C).hybridWrap
+        (LNQ := fun _ => Fin κ) (NQ := List Bool) (NR := List Bool))
+      (WordInterface.protocol wordParty msgPort)
+      (WordInterface.protocol wordParty (WordPort.sum unitPort msgPort))
+      (lendSum oneWire (fun _ _ => Equiv.refl _))
+      (lendSum oneWire (lendSum noWire (fun _ _ => Equiv.refl _))) := by
+  apply forwarder_isQPT.hybridWrap
+  polytime
+
+end Wrapper
+
 /-! The same program reads its first input bit with either initial state.
 Only the zero-initialized version meets the uniform certificate. -/
 
@@ -271,5 +428,324 @@ example (b : Bool) :
     have h : ComputableInPolyTime (fun e : EnvParam => e.aux.headD false) encEnvParam encBool := by
       polytime
     exact h.isOraclePPTOn
+
+/-! ### Admission of a forwarding adversary and an input-reading tester
+
+There is one party. The adversary forwards each control request to the routed network and
+returns the answer. The tester reads the first auxiliary bit, defaulting to false.
+-/
+
+namespace Computational
+
+private abbrev bitPort : WordPort Bool Bool where
+  query := encBool
+  queryDecoder := Decoder.bool
+  reply := encBool
+  replyDecoder := Decoder.bool
+
+private abbrev partyBit := WordPort.party (n := 1) bitPort
+private abbrev routedBit := WordPort.sum partyBit bitPort
+private abbrev wire (_ : ℕ) (_ : Bool) := Empty
+private abbrev routeWire (_ : ℕ) :=
+  Sum.elim (fun _ : Fin 1 × Bool => Empty) (fun _ : Bool => Empty)
+private abbrev order (k : ℕ) (q) : routeWire k q ≃ Fin 0 := Equiv.equivOfIsEmpty _ _
+private abbrev boundaryBit := Boundary.const partyBit routedBit noLend order
+private abbrev networkBit := Network.const wire Bool
+private abbrev w : RoutedPort boundaryBit networkBit :=
+  ⟨.const (.net routedBit), fun _ _ => 0, order⟩
+
+private abbrev attacker : Adversary boundaryBit networkBit :=
+  fun _ => { Reg := fun _ => Empty
+             machine := fun k _ => QMachine.ofMachine (routeWire k) (routeWire k) (Machine.id _) }
+
+private theorem attacker_eligible : (Profile.bounded w).Eligible attacker := by
+  obtain ⟨r, hr⟩ := (Set.finite_range (fun x => (routedBit.reply x).length)).bddAbove
+  have hp := (Machine.isPPTFamily_id (n := 1) (.net routedBit)).toQ
+    order order (ComputableInPolyTime.const 0)
+  refine ⟨hp, ⟨fun _ => r, PolyBounded.const r, ?_⟩, 1, ?_⟩
+  · intro p q pos s x _
+    exact hr (Set.mem_range_self x.1)
+  · intro k C
+    rw [Polynomial.eval_one]
+    exact (QMachine.isBounded_ofMachine (LI := routeWire k) (LE := routeWire k)
+      (Machine.id _) 1).mpr
+      (Machine.isBounded_id _)
+
+private noncomputable abbrev reader : Tester boundaryBit :=
+  fun _ => { Reg := fun _ => Empty
+             init := fun _ _ => basis fun _ => false
+             prog := fun _ z => pure (z.headD false) }
+
+private theorem reader_admitted (C : Corruptions 1) :
+    (Profile.bounded w).Tests attacker C reader := by
+  refine ⟨⟨fun _ => Function.Embedding.ofIsEmpty, ?_,
+    fun _ _ => OracleComp.QueriesSatisfy.pure _, fun _ _ => rfl⟩,
+    fun _ _ => ⟨0, fun _ => .pure _ _⟩⟩
+  have h : ComputableInPolyTime (fun e : EnvParam => e.aux.headD false) encEnvParam encBool := by
+    polytime
+  exact h.isOraclePPTOn
+
+example (C : Corruptions 1) :
+    (Profile.importBounded w).Eligible attacker ∧
+    (Profile.importBounded w).Tests attacker C reader ∧
+    (Profile.all w).Eligible attacker ∧ (Profile.all w).Tests attacker C reader :=
+  ⟨attacker_eligible.importBounded, reader_admitted C, ⟨attacker_eligible.1, trivial⟩,
+    ⟨(reader_admitted C).1, trivial⟩⟩
+
+example (k : ℕ) : reader k k [true] ≠ reader k k [false] := by
+  intro h
+  cases h
+
+private abbrev requireCorrupt := (Profile.bounded w).andTester (fun _ D _ => 0 ∈ D)
+
+example :
+    requireCorrupt.Tests attacker {0} reader ∧ ¬ requireCorrupt.Tests attacker ∅ reader := by
+  simp only [requireCorrupt, Profile.tests_andTester_iff, reader_admitted, true_and]
+  simp
+
+end Computational
+
+/-! ### Lifting classical certificates with growing lending widths
+
+The forwarding machine issues an imported call for each request and lends no wires to it.
+Its caller can still lend it `κ` wires. The coin store keeps its random growing state and
+allows the same width at both ports, including zero at `κ = 0`.
+-/
+
+private abbrev wordRelay : QAdversary 1 (List Bool) (List Bool) (netSpec (List Bool) (List Bool))
+    (fun _ _ => Fin 0) (fun κ _ => Fin κ) where
+  Reg := fun _ => Empty
+  machine κ _ := QMachine.ofMachine (fun _ => Fin 0) (fun _ => Fin κ)
+    (Machine.id (netSpec (List Bool) (List Bool)))
+
+private theorem wordRelay_isQPT :
+    wordRelay.IsQPT (WordInterface.net msgPort) msgPort
+      (cardI := fun _ _ => 0) (fun _ _ => Equiv.refl _)
+      (cardA := fun κ _ => κ) (fun _ _ => Equiv.refl _) := by
+  apply Machine.IsPPTFamily.toQ (Machine.isPPTFamily_id (WordInterface.net msgPort))
+  unfold HasLendCard
+  polytime
+
+open DepWordInterface in
+example :
+    QMachine.IsQPTFamily (O := wordRelay.Reg)
+      (fun κ C => (wordRelay κ C).liftRight (fun _ => Fin κ) (partySpec 1 Bool (List Bool)))
+      (WordInterface.protocol (WordPort.party coinInputPort) msgPort)
+      (WordInterface.exec (WordPort.party coinInputPort) msgPort)
+      (lendSum (fun _ _ => Equiv.refl _) (fun _ _ => Equiv.refl _))
+      (lendSum (fun _ _ => Equiv.refl _) (fun _ _ => Equiv.refl _)) := by
+  apply wordRelay_isQPT.liftAdversary
+  polytime
+
+private theorem coinStore_toQ_isQPT :
+    (coinStore.toQ (LP := fun κ _ => Fin κ) (LB := fun κ _ => Fin κ)).IsQPT
+      coinPartyPort unitPort (cardP := fun κ _ => κ) (fun _ _ => Equiv.refl _)
+      (cardB := fun κ _ => κ) (fun _ _ => Equiv.refl _) :=
+  coinStore_isPPT.toQ _ _ (ComputableInPolyTime.fst encUnary encBits)
+    (ComputableInPolyTime.fst encUnary encBits)
+
+example :
+    (coinStore.toQ (LP := fun κ _ => Fin κ) (LB := fun κ _ => Fin κ)).toQProtocol.IsQPT
+      coinPartyPort unitPort (cardP := fun κ _ => κ) (fun _ _ => Equiv.refl _)
+      (cardN := fun κ _ => κ) (fun _ _ => Equiv.refl _) :=
+  coinStore_toQ_isQPT.toQProtocol
+
+/-! ### A reachable reply cap for two calls
+
+Each call lends a wire, returns the old word and saves the request. The last request is two
+bits long. Its value stays in the final state, so only the preceding one-bit word needs to fit.
+A third call would exceed the cap.
+-/
+
+private abbrev store : QMachine (Fin 1) (fun _ : Empty => Empty) OracleSpec.empty
+    (fun _ => Fin 1) (netSpec (List Bool) (List Bool)) where
+  State := List Bool
+  init := pure []
+  handle q s := pure (s, q)
+
+private abbrev StorePorts :=
+  QPorts (Fin 1) (fun _ => Fin 1) (netSpec (List Bool) (List Bool))
+
+private abbrev calls : ProbOracleComp StorePorts (List Bool) := do
+  let _ ← ProbOracleComp.query (spec := StorePorts) (.inr ⟨[true], Function.Embedding.refl _⟩)
+  ProbOracleComp.query (spec := StorePorts) (.inr ⟨[false, true], Function.Embedding.refl _⟩)
+
+variable {σ : Type} (world : σ)
+  (oracle : (DeviceOperation ⊕ WordInterface.empty.Channel) × List Bool → StateT σ PMF (List Bool))
+
+example :
+    ProbOracleComp.runWith oracle
+        ((OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+            (qLinkHandleWith (List.take 1) (fun _ _ => store) WordInterface.empty
+              (.net msgPort) (cardI := fun _ _ => 0) (fun _ i => i.elim)
+              (cardE := fun _ _ => 1) (fun _ _ => Equiv.refl _) (fun _ => Fin.valEmbedding)
+              (fun _ _ => bitsWordCodec) (⟨0, 0, ∅⟩ : PPTParam 1)))
+          (qLowerWith (.net msgPort) (lendCard := fun _ => 1) (fun _ => Equiv.refl _)
+            Fin.valEmbedding 1 calls)).run []) world =
+      PMF.pure (([true], [false, true]), world) := by
+  refine (runWith_qLinkHandleWith_of_repliesFit (List.take 1) (by simp)
+    (fun _ _ => store) WordInterface.empty (.net msgPort)
+    (cardI := fun _ _ => 0) (fun _ i => i.elim)
+    (cardE := fun _ _ => 1) (fun _ _ => Equiv.refl _) (fun _ => Fin.valEmbedding)
+    (fun _ _ => bitsWordCodec) (⟨0, 0, ∅⟩ : PPTParam 1) 1 Fin.valEmbedding calls
+    oracle [] world ?_).trans ?_
+  · refine .query ?_ fun x hx => ?_
+    · intro x hx
+      change x ∈ (PMF.pure (([], [true]), world)).support at hx
+      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hx
+      exact Nat.zero_le _
+    change x ∈ (PMF.pure (([], [true]), world)).support at hx
+    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hx
+    refine .query ?_ fun y _ => .pure _ _ _
+    intro y hy
+    change y ∈ (PMF.pure (([true], [false, true]), world)).support at hy
+    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+    exact Nat.le_refl 1
+  · exact PMF.pure_map _ _
+
+/-! ### Absorbing the echo adversary alongside a growing port
+
+The caller sends all its auxiliary input to the echo adversary on the right, so its
+reachable cap grows with that input. The port on the left still lends `κ` wires.
+-/
+
+section Absorption
+
+open DepWordInterface
+open scoped Cslib.OracleSpec
+
+private noncomputable abbrev auxCaller :
+    DepQEnvironmentOn (fun κ => Sum.elim (fun _ : Bool => Fin κ) (fun _ => Fin 1))
+      (fun _ => netSpec Bool (List Bool) ⊕ₒ netSpec (List Bool) (List Bool)) where
+  Reg _ := Fin 1
+  init _ _ := basis fun _ => false
+  prog κ w := (fun r : List Bool => r.headD false) <$>
+    ProbOracleComp.query (spec := QPorts (Fin 1)
+      (Sum.elim (fun _ : Bool => Fin κ) (fun _ => Fin 1))
+      (netSpec Bool (List Bool) ⊕ₒ netSpec (List Bool) (List Bool)))
+      (.inr ⟨.inr w, Function.Embedding.refl _⟩)
+
+example :
+    (auxCaller.link (DepLift.machine echo.machine (fun _ => netSpec Bool (List Bool))
+      (fun κ _ => Fin κ)) ∅).IsQPT (pass.sum (DepWordInterface.const WordInterface.empty))
+      (lendSum passLend (cardR := fun _ _ => 0) (fun _ q => q.elim)) := by
+  have hZ : auxCaller.IsQPT (pass.sum (DepWordInterface.const (WordInterface.net msgPort)))
+      (lendSum passLend (cardR := fun _ _ => 1) (fun _ _ => Equiv.refl _)) := by
+    refine ⟨fun _ => Fin.valEmbedding, ?_, ?_, fun _ _ => rfl⟩
+    · have hreq : ComputableInPolyTime
+          (fun e : EnvParam => encProd encBits (encList encUnary) (e.aux, [0]))
+          encEnvParam encBits := by polytime
+      have hq := IsOraclePPTOn.query_take (.inr (.inr ()) : DeviceOperation ⊕ (Unit ⊕ Unit))
+        hreq (limit := EnvParam.replyBound) (by polytime)
+      have hhead : ComputableInPolyTime (fun w => w.headD false) encBits encBool := by polytime
+      exact hq.map hhead
+    · intro κ z
+      exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
+        ⟨trivial, fun _ => OracleComp.QueriesSatisfy.pure _⟩
+  refine hZ.absorbAdversary_of_reachable (.const (WordInterface.net coinInputPort))
+    (by unfold HasLendCard; polytime) echo_isQPT ∅ ?_
+  refine ⟨fun e => e.aux.length, by polytime, ?_⟩
+  intro e pos σ oracle world s _
+  refine .query ?_ fun x _ => .pure _ _ _
+  intro x hx
+  change x ∈ (PMF.pure ((e.aux, s), world)).support at hx
+  obtain rfl := (PMF.mem_support_pure_iff _ _).mp hx
+  exact Nat.le_refl _
+
+/-! The echo handler itself has no bound depending only on the activation parameters. -/
+
+example :
+    ¬ QMachine.IsReplyBounded echo.machine WordInterface.empty (.net msgPort)
+      (cardI := fun _ _ => 0) (fun _ i => i.elim) := by
+  rintro ⟨bound, _, hb⟩
+  let p : PPTParam 1 := ⟨0, 0, ∅⟩
+  let w := List.replicate (bound p + 1) true
+  have h := hb p w (WirePos.frame Fin.valEmbedding 1 (Equiv.refl _)) PUnit.unit (w, PUnit.unit)
+  have hlen : w.length ≤ bound p := h rfl
+  simp [w] at hlen
+
+end Absorption
+
+/-! ### A strict-QPT link under a caller-specific cap
+
+The echo machine accepts and returns arbitrary words. This caller only asks it for one
+bit, lending one wire. A one-bit cap works although the machine itself has no global
+reply bound independent of the request.
+-/
+
+private noncomputable abbrev bitCaller :
+    QEnvironmentOn (fun _ _ => Fin 1) (netSpec (List Bool) (List Bool)) where
+  Reg _ := Fin 1
+  init _ _ := basis fun _ => false
+  prog _ _ := (fun w => w.headD false) <$>
+    ProbOracleComp.query (spec := StorePorts) (.inr ⟨[true], Function.Embedding.refl _⟩)
+
+example : (bitCaller.link echo.machine ∅).IsQPT WordInterface.empty
+    (cardS := fun _ _ => 0) (fun _ i => i.elim) := by
+  have hZ : bitCaller.IsQPT (.net msgPort)
+      (cardS := fun _ _ => 1) (fun _ _ => Equiv.refl _) := by
+    refine ⟨fun _ => Fin.valEmbedding, ?_, ?_, fun _ _ => rfl⟩
+    · have hq := IsOraclePPTOn.query_take (.inr () : DeviceOperation ⊕ Unit)
+        (ComputableInPolyTime.const (encIn := encEnvParam)
+          (encOut := encBits) (encProd encBits (encList encUnary) ([true], [0])))
+        (limit := EnvParam.replyBound) (by polytime)
+      have hhead : ComputableInPolyTime (fun w => w.headD false) encBits encBool := by polytime
+      exact hq.map hhead
+    · intro κ z
+      simp only [DepQEnvironmentOn.ofFixed, bitCaller, OracleComp.queriesSatisfy_map_iff]
+      exact OracleComp.QueriesSatisfy.query (q := Sum.inr (Sum.inr _)) trivial
+  apply hZ.link_of_reachable echo_isQPT ∅
+  refine ⟨fun _ => 1, ComputableInPolyTime.const 1, ?_⟩
+  intro e pos σ oracle world s _
+  refine .query ?_ fun x _ => .pure _ _ _
+  intro x hx
+  change x ∈ (PMF.pure (([true], s), world)).support at hx
+  obtain rfl := (PMF.mem_support_pure_iff _ _).mp hx
+  exact Nat.le_refl 1
+
+/-! ### Composing two word relays
+
+Both handlers forward arbitrary words. The middle port admits replies of every length.
+The inner relay forwards only the prefix returned by the lowered external query.
+The caller may lend the outer relay a register of size equal to the security parameter.
+-/
+
+private abbrev activationRelay (w : ℕ → ℕ) (κ : ℕ) (_ : Finset (Fin 1)) :=
+  QMachine.ofMachine (fun _ => Fin 0) (fun _ => Fin (w κ))
+    (Machine.id (netSpec (List Bool) (List Bool)))
+
+private abbrev relays := fun κ C =>
+  (activationRelay id κ C).comp (activationRelay (fun _ => 0) κ C)
+
+private theorem relay_reply_bound :
+    QMachine.IsReplyBounded (activationRelay (fun _ => 0)) (.net msgPort) (.net msgPort)
+      (cardI := fun _ _ => 0) (fun _ _ => Equiv.refl _) := by
+  obtain ⟨bound, hpoly, fits⟩ := Machine.isReplyBounded_id (n := 1) (.net msgPort)
+  refine ⟨bound, hpoly, fun p q pos s x hx => ?_⟩
+  apply fits p q s x
+  change x ∈ OracleComp.support (qLowerWith (.net msgPort) (fun _ => Equiv.refl (Fin 0))
+    pos p.replyBound (ProbOracleComp.simulate liftC
+      (((Machine.id (netSpec (List Bool) (List Bool))).handle q).run s))) at hx
+  rw [qLowerWith_simulate_liftC] at hx
+  exact ProbOracleComp.support_simulate_subset _ _ hx
+
+example :
+    ∃ (own : ∀ _ : ℕ, WirePos (Empty ⊕ Empty)) (codec : DepQStateCodec relays),
+      IsOraclePPTOn (encHandlerCall (encPPTParam 1) (encFinite Unit) encBits)
+        (encProd encBits encBits)
+        (fun x => qWordHandleDep relays (.const (.net msgPort)) (.const (.net msgPort))
+          (cardI := fun _ _ => 0) (fun _ _ => Equiv.refl _)
+          (cardE := fun κ _ => κ) (fun _ _ => Equiv.refl _) own codec x.1 x.2.1 x.2.2) := by
+  have h := Machine.isPPTFamily_id (n := 1) (.net msgPort)
+  obtain ⟨a⟩ := h.toQ (LI := fun _ _ => Fin 0) (fun _ _ => Equiv.refl _)
+    (LE := fun κ _ => Fin κ)
+    (cardE := fun κ _ => κ) (fun _ _ => Equiv.refl _) (by
+      unfold HasLendCard
+      polytime)
+  obtain ⟨b⟩ := h.toQ (LI := fun _ _ => Fin 0) (fun _ _ => Equiv.refl _)
+    (LE := fun _ _ => Fin 0) (fun _ _ => Equiv.refl _) (ComputableInPolyTime.const 0)
+  exact ⟨_, _, a.handle_comp b relay_reply_bound⟩
 
 end Cslib.Crypto.Protocols.UC.Quantum
