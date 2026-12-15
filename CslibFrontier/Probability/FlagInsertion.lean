@@ -25,7 +25,9 @@ random insertion order (`Cslib.SubspaceExpr.Flag.expect_sq_prefixFlag_le`).
 
 ## Main definitions
 
-* `Cslib.SubspaceExpr.Flag.prefixThr`, `Cslib.SubspaceExpr.Flag.centeredInd`.
+* `Flag.prefixThr` and `Flag.prefixFlag` give the thresholds and the shifted integer flag
+  of a prefix. There are `N + 1` thresholds so that the last threshold stays zero.
+* `Flag.centeredInd` represents one centered event in the completion.
 
 ## Main results
 
@@ -45,24 +47,7 @@ open scoped BigOperators
 
 namespace Cslib.SubspaceExpr
 
-variable {K J : Type} [Field K]
-
-/-- After `k` insertions, the thresholds from level `k` on are zero. -/
-theorem thresholds_le_zero {m : ℕ} : ∀ {k : ℕ} (H : Fin k → PPExpr K J Unit) (j : Fin m),
-    k ≤ (j : ℕ) → (thresholds (m := m) H j).Le (PPExpr.zero Unit)
-  | 0, _, _, _ => PPExpr.Le.refl _
-  | k + 1, H, j, hj => by
-    intro N _ _ S
-    rw [thresholds, eval_insertStep, PPExpr.eval_zero]
-    have h1 := thresholds_le_zero (Fin.init H) j (by omega) N S
-    have hj0 : (j : ℕ) ≠ 0 := by omega
-    have hjlt := j.isLt
-    have hjm : (j : ℕ) - 1 < m := by omega
-    have h2 := thresholds_le_zero (Fin.init H) ⟨(j : ℕ) - 1, hjm⟩
-      (show k ≤ (j : ℕ) - 1 by omega) N S
-    rw [PPExpr.eval_zero] at h1 h2
-    simp only [prevThr, hj0, ↓reduceDIte]
-    exact sup_le h1 (inf_le_right.trans h2)
+variable {K J : Type*} [Field K]
 
 namespace Flag
 
@@ -87,11 +72,11 @@ variable (D : DimCalculus K J) (c : ℝ)
 @[expose] noncomputable def centeredInd (i : Fin N) (_ : Unit) : FlagCompletion D :=
   ((⟨indFlag (H i) c⟩ : FlagSpace K J D) : FlagCompletion D)
 
-theorem sqDist_zeroFlag_eq_expect (F : Flag K J) :
+private theorem sqDist_zeroFlag_eq_expect (F : Flag K J) :
     F.sqDist zeroFlag D = F.expect D fun x => x ^ 2 := by
   rw [sqDist_zeroFlag, expect_sq]
 
-theorem expect_intFlag_zero_sq {m : ℕ} (hL : Nested (fun _ : Fin m => (PPExpr.zero Unit :
+private theorem expect_intFlag_zero_sq {m : ℕ} (hL : Nested (fun _ : Fin m => (PPExpr.zero Unit :
     PPExpr K J Unit))) :
     (intFlag (fun _ : Fin m => (PPExpr.zero Unit : PPExpr K J Unit)) hL 0).expect D
       (fun x => x ^ 2) = 0 := by
@@ -105,7 +90,7 @@ theorem expect_intFlag_zero_sq {m : ℕ} (hL : Nested (fun _ : Fin m => (PPExpr.
       by_cases hk1 : k + 1 < m + 1
       · rw [intFlag_thr _ _ _ hk1]
         simp [intThr, D.dim_zero_expr]
-      · rw [thr_of_le _ (by simp [intFlag]; omega), D.dim_zero_expr]
+      · rw [thr_of_le _ (by simpa [intFlag] using (Nat.le_of_not_lt hk1)), D.dim_zero_expr]
     rw [h2]
     simp [intThr, show k ≠ 0 by omega, D.dim_zero_expr]
 
@@ -135,10 +120,10 @@ theorem insertionSum_eq (π : Equiv.Perm (Fin N)) (ξ : Fin N → Unit) :
     change √((Flag.ins (prefixFlag H π c k _) (indFlag (H (π ⟨k, _⟩)) c)).sqDist
       (prefixFlag H π c (k + 1) hk) D) = 0
     have htop := thresholds_le_zero (m := N + 1)
-      (fun i : Fin k => H (π (Fin.castLE (by omega) i))) ⟨N + 1 - 1, by omega⟩ (by simp; omega)
+      (fun i : Fin k => H (π (Fin.castLE (by omega) i))) (Fin.last N) (Nat.le_of_succ_le hk)
     have := sqDist_ins_intFlag (prefixThr H π k (by omega)) (nested_prefixThr H π k (by omega))
       (H (π ⟨k, by omega⟩)) D (by omega) htop (k * c) c
-    have e1 : ((k + 1 : ℕ) : ℝ) * c = k * c + c := by push_cast; ring
+    have e1 : ((k + 1 : ℕ) : ℝ) * c = k * c + c := by simp [add_mul]
     rw [prefixFlag, prefixFlag, e1]
     exact (congrArg Real.sqrt this).trans Real.sqrt_zero
 
@@ -151,16 +136,16 @@ theorem dist_insertionSum_sq (π : Equiv.Perm (Fin N)) (ξ : Fin N → Unit) :
   change dist _ (FlagCompletion.base D) ^ 2 = _
   rw [FlagCompletion.dist_coe_base_sq, sqDist_zeroFlag_eq_expect]
 
-theorem sum_mass (F : Flag K J) :
-    ∑ k ∈ range F.n, F.mass D k = D.dim (F.thr 0) := by
-  rw [show ∑ k ∈ range F.n, F.mass D k = ∑ k ∈ range F.n,
-      (D.dim (F.thr k) - D.dim (F.thr (k + 1))) from rfl, sum_range_sub',
-    thr_of_le _ le_rfl, D.dim_zero_expr,
-    sub_zero]
+private theorem sum_mass (F : Flag K J) :
+    ∑ k ∈ range F.n, F.mass D k = D.dim (PPExpr.top : PPExpr K J Unit) := by
+  unfold mass
+  rw [sum_range_sub', thr_of_le _ le_rfl, D.dim_zero_expr, sub_zero]
+  exact D.dim_eq_of_eval_eq fun M _ _ S => by rw [eval_thr_zero, PPExpr.eval_top]
 
 /-- A centered indicator has norm at most one when `dim_* X ≤ 1` and `0 ≤ c ≤ 1`. -/
-theorem expect_indFlag_sq_le (hD : D.dim (PPExpr.top : PPExpr K J Unit) ≤ 1) (G : PPExpr K J Unit)
-    (hc0 : 0 ≤ c) (hc1 : c ≤ 1) : (indFlag G c).expect D (fun x => x ^ 2) ≤ 1 := by
+private theorem expect_indFlag_sq_le (hD : D.dim (PPExpr.top : PPExpr K J Unit) ≤ 1)
+    (G : PPExpr K J Unit) (hc0 : 0 ≤ c) (hc1 : c ≤ 1) :
+    (indFlag G c).expect D (fun x => x ^ 2) ≤ 1 := by
   have hlev : ∀ k ∈ range (indFlag G c).n, (indFlag G c).lev k ^ 2 ≤ 1 := fun k hk => by
     rw [lev_of_lt _ (mem_range.mp hk)]
     have : k < 2 := mem_range.mp hk
@@ -173,22 +158,49 @@ theorem expect_indFlag_sq_le (hD : D.dim (PPExpr.top : PPExpr K J Unit) ≤ 1) (
   calc (indFlag G c).expect D (fun x => x ^ 2)
       ≤ ∑ k ∈ range (indFlag G c).n, (indFlag G c).mass D k * 1 :=
         sum_le_sum fun k hk => mul_le_mul_of_nonneg_left (hlev k hk) ((indFlag G c).mass_nonneg D k)
-    _ = D.dim ((indFlag G c).thr 0) := by rw [← sum_mass]; simp
-    _ ≤ 1 := by
-      rw [D.dim_eq_of_eval_eq (T' := PPExpr.top) fun N _ _ S => by
-        rw [eval_thr_zero, PPExpr.eval_top]]
-      exact hD
+    _ = D.dim (PPExpr.top : PPExpr K J Unit) := by simp [sum_mass]
+    _ ≤ 1 := hD
 
 /-- **The second moment of a random insertion order** [OpenAI2026HamiltonianPermanent,
 Section 10.3]: if the centered indicators are centered against every point `Q` of the flag
 completion up to `ε ‖Q‖`, the integer flag of a uniformly random insertion order has second moment
-at most `(√(5 N) + ε N)²`. -/
+at most `(√(5 N) + ε N)²`. Constant flags force `0 ≤ ε` unless the total mass is zero. -/
 theorem expect_sq_prefixFlag_le (hD : D.dim (PPExpr.top : PPExpr K J Unit) ≤ 1) (hc0 : 0 ≤ c)
-    (hc1 : c ≤ 1) {ε : ℝ} (hε : 0 ≤ ε)
+    (hc1 : c ≤ 1) {ε : ℝ}
     (hcenter : ∀ Q : FlagCompletion D, 𝔼 i, (FlagCompletion.insertionSpace D).pair Q
       (centeredInd H D c i ()) ≤ ε * dist Q (FlagCompletion.insertionSpace D).base) :
     𝔼 π : Equiv.Perm (Fin N), (prefixFlag H π c N le_rfl).expect D (fun x => x ^ 2) ≤
       (√(5 * N) + ε * N) ^ 2 := by
+  rcases (D.dim_nonneg (PPExpr.top : PPExpr K J Unit)).eq_or_lt with hzero | hpos
+  · have h (F : Flag K J) : F.expect D (fun x => x ^ 2) = 0 := by
+      have hm := (sum_eq_zero_iff_of_nonneg fun k _ => F.mass_nonneg D k).mp
+        ((sum_mass D F).trans hzero.symm)
+      exact sum_eq_zero fun k hk => by rw [hm k hk, zero_mul]
+    simp only [h, expect_const_zero]
+    exact sq_nonneg _
+  have hε : 0 ≤ ε := by
+    -- Constant flags at opposite levels give opposite pairings with every indicator.
+    let F (r : ℝ) : Flag K J := { zeroFlag with a := fun _ => r, a_mono := monotone_const }
+    let Q (r : ℝ) : FlagCompletion D := ((⟨F r⟩ : FlagSpace K J D) : FlagCompletion D)
+    have hopp (i : Fin N) :
+        (FlagCompletion.insertionSpace D).pair (Q (-1)) (centeredInd H D c i ()) =
+          -(FlagCompletion.insertionSpace D).pair (Q 1) (centeredInd H D c i ()) := by
+      change FlagCompletion.pair D _ _ = -FlagCompletion.pair D _ _
+      unfold Q centeredInd
+      rw [FlagCompletion.pair_coe, FlagCompletion.pair_coe]
+      simp [pairing, F, zeroFlag, Order.delta, lev, pairDim, thr, sum_neg_distrib]
+    have hsq : dist (Q 1) (FlagCompletion.insertionSpace D).base ^ 2 =
+        D.dim (PPExpr.top : PPExpr K J Unit) := by
+      change dist (Q 1) (FlagCompletion.base D) ^ 2 = _
+      unfold Q
+      rw [FlagCompletion.dist_coe_base_sq, sqDist_zeroFlag_eq_expect]
+      simp [F, zeroFlag, expect, mass, lev, thr, D.dim_zero_expr]
+    have hd := lt_of_le_of_ne dist_nonneg (sq_pos_iff.mp (hsq.symm ▸ hpos)).symm
+    by_contra! hneg
+    have hp := (hcenter (Q 1)).trans_lt (mul_neg_of_neg_of_pos hneg hd)
+    have hn := (hcenter (Q (-1))).trans (mul_nonpos_of_nonpos_of_nonneg hneg.le dist_nonneg)
+    simp only [hopp, expect_neg_distrib, neg_nonpos] at hn
+    exact hp.not_ge hn
   have hX : ∀ i g, dist (centeredInd H D c i g) (FlagCompletion.insertionSpace D).base ≤ 1 :=
     fun i g => by
       change dist _ (FlagCompletion.base D) ≤ 1
