@@ -21,9 +21,10 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Foundations.Data.BitString.EssentialVars
+import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Tactic.NatLog
-import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -38,7 +39,7 @@ Boolean self-composition `f ⋄ g` (`BooleanFunction.blockCompose g g`).
 * **Section 1** proves the original worst-case multiplicative leaf bound
   `n * formulaSize f ≤ formulaSize (f ⋄ g)` whenever `g` depends on all `n` coordinates
   (`Cslib.Circuits.Boolean.mul_formulaSize_le_formulaSize_blockCompose`).
-* **Section 2** extracts a sensitive free edge per surviving block under arbitrary restrictions
+* **Section 2** extracts a sensitive edge per surviving block under arbitrary restrictions
   (`Cslib.Circuits.Boolean.formulaSize_le_formulaSize_blockCompose_comp_fill`) and bounds the
   average collapse probability `E_g[Pr_{R_p}[g|_{ρ₁} constant]]` over uniform `g`.
 * **Section 3** combines all-row survival with Håstad quadratic formula shrinkage
@@ -55,11 +56,6 @@ Boolean self-composition `f ⋄ g` (`BooleanFunction.blockCompose g g`).
 **Scope note.** These results are original except where citing [Hastad1998] for `p^2` shrinkage.
 The unrestricted linear-gap conjecture (`formulaDepth (g ⋄ g) ≥ (17 / 16) * n` without sharing or
 prefix hypotheses) remains open and is not claimed here.
-
-## Main definitions
-
-* `Cslib.Circuits.Boolean.blockRestrict`: restricts a block-matrix partial assignment `ρ` on
-  `Fin (m * n)` to block `i : Fin m`.
 
 ## Main results
 
@@ -167,87 +163,38 @@ theorem mul_formulaSize_le_formulaSize_blockCompose {m n : ℕ}
 
 /-! ### Section 2: Block restrictions, sensitive edges, and row-survival expectation -/
 
-/-- Restrict a matrix partial assignment on `Fin (m * n)` to block `i : Fin m`. -/
-@[expose] def blockRestrict {m n : ℕ} (ρ : PartialAssignment (Fin (m * n))) (i : Fin m) :
-    PartialAssignment (Fin n) :=
-  BitString.block ρ i
-
-private theorem block_fill_eq_fill_blockRestrict {m n : ℕ}
+private theorem block_fill {m n : ℕ}
     (ρ : PartialAssignment (Fin (m * n))) (w : BitString (m * n)) (i : Fin m) :
-    BitString.block (ρ.fill w) i = (blockRestrict ρ i).fill (BitString.block w i) := by
-  funext j
-  simp only [BitString.block_apply, blockRestrict, PartialAssignment.fill]
-
-private theorem exists_sensitive_free_of_ne {n : ℕ} (g : BooleanFunction n)
-    (ρ₁ : PartialAssignment (Fin n)) {u v : BitString n}
-    (huv : g (ρ₁.fill u) ≠ g (ρ₁.fill v)) :
-    ∃ (j : Fin n) (y₀ : BitString n),
-      ρ₁ j = none ∧ g (ρ₁.fill (update y₀ j false)) ≠ g (ρ₁.fill (update y₀ j true)) := by
-  let w : ℕ → BitString n := fun k t => if t.val < k then v t else u t
-  have hw0 : w 0 = u := funext fun t => by simp [w]
-  have hwn : w n = v := funext fun t => by simp [w, t.isLt]
-  have hne : g (ρ₁.fill (w 0)) ≠ g (ρ₁.fill (w n)) := by simpa [hw0, hwn] using huv
-  have hex : ∃ k < n, g (ρ₁.fill (w k)) ≠ g (ρ₁.fill (w (k + 1))) := by
-    by_contra hcon
-    push Not at hcon
-    have heq : ∀ k ≤ n, g (ρ₁.fill (w k)) = g (ρ₁.fill (w 0)) := by
-      intro k hk
-      induction k with
-      | zero => rfl
-      | succ k ih => rw [← hcon k hk, ih (Nat.le_of_succ_le hk)]
-    exact hne (heq n le_rfl).symm
-  rcases hex with ⟨k, hk, hstep⟩
-  let j : Fin n := ⟨k, hk⟩
-  have hw_succ : w (k + 1) = update (w k) j (v j) := by
-    funext t
-    by_cases ht : t = j
-    · subst ht; simp [w, j]
-    · have hval : t.val ≠ k := fun h => ht (Fin.ext h)
-      have hiff : t.val < k + 1 ↔ t.val < k := by omega
-      simp [w, update, ht, hiff]
-  rw [hw_succ] at hstep
-  have hfree : ρ₁ j = none := by
-    by_contra hsome
-    cases hρj : ρ₁ j with
-    | none => exact hsome hρj
-    | some b =>
-      have hfill : ρ₁.fill (w k) = ρ₁.fill (update (w k) j (v j)) := by
-        funext t
-        by_cases ht : t = j
-        · subst ht; simp [PartialAssignment.fill, hρj]
-        · simp [PartialAssignment.fill, ht, update]
-      exact hstep (congrArg g hfill)
-  refine ⟨j, w k, hfree, fun hft => ?_⟩
-  cases hvj : v j <;> cases hwkj : w k j
-  · exact hstep (congrArg g (congrArg ρ₁.fill (by simp [hwkj, hvj])))
-  · have hup : update (w k) j false = update (w k) j (v j) := by simp [hvj]
-    have hup2 : update (w k) j true = w k := by simp [hwkj]
-    rw [hup, hup2] at hft
-    exact hstep hft.symm
-  · have hup : update (w k) j false = w k := by simp [hwkj]
-    have hup2 : update (w k) j true = update (w k) j (v j) := by simp [hvj]
-    rw [hup, hup2] at hft
-    exact hstep hft
-  · exact hstep (congrArg g (congrArg ρ₁.fill (by simp [hwkj, hvj])))
+    BitString.block (ρ.fill w) i =
+      PartialAssignment.fill (BitString.block ρ i) (BitString.block w i) := rfl
 
 private theorem exists_blockCompose_edge_subst {m n : ℕ}
     (g : BooleanFunction n) (ρ : PartialAssignment (Fin (m * n)))
     (hsurv : ∀ i : Fin m, ∃ u v : BitString n,
-      g ((blockRestrict ρ i).fill u) ≠ g ((blockRestrict ρ i).fill v)) :
+      g (PartialAssignment.fill (BitString.block ρ i) u) ≠
+        g (PartialAssignment.fill (BitString.block ρ i) v)) :
     ∃ σ : Fin (m * n) → Formula signature m,
       (∀ u, (σ u).leafSize ≤ 1) ∧
       ∀ (f : BooleanFunction m) (z : BitString m),
         BooleanFunction.blockCompose f g (ρ.fill fun u => (σ u).eval interpretation z) = f z := by
   classical
-  have hrow (i : Fin m) :
-      ∃ (j : Fin n) (y₀ : BitString n),
-        blockRestrict ρ i j = none ∧
-        g ((blockRestrict ρ i).fill (update y₀ j false)) ≠
-          g ((blockRestrict ρ i).fill (update y₀ j true)) :=
-    let ⟨_u, _v, huv⟩ := hsurv i
-    exists_sensitive_free_of_ne g (blockRestrict ρ i) huv
-  choose j_fn y_fn _hj_free hy_diff using hrow
-  let r : Fin m → Bool := fun i => g ((blockRestrict ρ i).fill (update (y_fn i) (j_fn i) false))
+  have hrow (i : Fin m) : ∃ (j : Fin n) (y₀ : BitString n),
+      g (PartialAssignment.fill (BitString.block ρ i) (update y₀ j false)) ≠
+        g (PartialAssignment.fill (BitString.block ρ i) (update y₀ j true)) := by
+    obtain ⟨u, v, huv⟩ := hsurv i
+    let h : BitString n → Bool := fun x => g (PartialAssignment.fill (BitString.block ρ i) x)
+    obtain ⟨j, hj⟩ := Finset.nonempty_of_ne_empty (s := essVars h) fun he =>
+      huv (eq_of_agree_on_essVars h fun j hj => by simp [he] at hj)
+    obtain ⟨y, hy⟩ := (mem_essVars_iff h j).mp hj
+    refine ⟨j, y, fun heq => hy ?_⟩
+    have hself : update y j (y j) = y := update_eq_self j y
+    cases hyj : y j <;> rw [hyj] at hself <;> simp only [h, Bool.not_false, Bool.not_true]
+    · rwa [hself] at heq
+    · rw [hself] at heq
+      exact heq.symm
+  choose j_fn y_fn hy_diff using hrow
+  let r : Fin m → Bool := fun i =>
+    g (PartialAssignment.fill (BitString.block ρ i) (update (y_fn i) (j_fn i) false))
   let σ : Fin (m * n) → Formula signature m := fun u =>
     let p := finProdFinEquiv.symm u
     if p.2 = j_fn p.1 then (if r p.1 then (Formula.input p.1).not else Formula.input p.1)
@@ -259,7 +206,7 @@ private theorem exists_blockCompose_edge_subst {m n : ℕ}
   · intro f z
     rw [BooleanFunction.blockCompose_apply]
     congr 1 with i : 1
-    rw [block_fill_eq_fill_blockRestrict]
+    rw [block_fill]
     have hblk : BitString.block (fun u => (σ u).eval interpretation z) i =
         update (y_fn i) (j_fn i) (z i ^^ r i) := by
       funext b
@@ -269,7 +216,8 @@ private theorem exists_blockCompose_edge_subst {m n : ℕ}
         cases r i <;> simp [update]
       · simp [hb, update]
     rw [hblk]
-    exact eval_flip_edge (fun x => g ((blockRestrict ρ i).fill x)) (y_fn i) (j_fn i)
+    exact eval_flip_edge (fun x => g (PartialAssignment.fill (BitString.block ρ i) x))
+      (y_fn i) (j_fn i)
       (hy_diff i) (z i)
 
 /-- Under any restriction `ρ` leaving all `m` inner blocks non-constant,
@@ -277,7 +225,8 @@ private theorem exists_blockCompose_edge_subst {m n : ℕ}
 theorem formulaSize_le_formulaSize_blockCompose_comp_fill {m n : ℕ}
     (f : BooleanFunction m) (g : BooleanFunction n) (ρ : PartialAssignment (Fin (m * n)))
     (hsurv : ∀ i : Fin m, ∃ u v : BitString n,
-      g ((blockRestrict ρ i).fill u) ≠ g ((blockRestrict ρ i).fill v)) :
+      g (PartialAssignment.fill (BitString.block ρ i) u) ≠
+        g (PartialAssignment.fill (BitString.block ρ i) v)) :
     formulaSize f ≤ formulaSize (BooleanFunction.blockCompose f g ∘ ρ.fill) := by
   obtain ⟨σ, hσ_leaf, hσ_eval⟩ := exists_blockCompose_edge_subst g ρ hsurv
   obtain ⟨F, hF, hFL⟩ := exists_computes_leafSize_eq (BooleanFunction.blockCompose f g ∘ ρ.fill)
@@ -288,75 +237,29 @@ theorem formulaSize_le_formulaSize_blockCompose_comp_fill {m n : ℕ}
 private def rowConst {n : ℕ} (g : BooleanFunction n) : Finset (PartialAssignment (Fin n)) :=
   Finset.univ.filter fun ρ₁ => ∀ u v : BitString n, g (ρ₁.fill u) = g (ρ₁.fill v)
 
-private theorem rpProb_blockRestrict_mem {m n : ℕ} (p : ℝ) (i : Fin m)
+/-- Under `R_p` each block of an `m × n` restriction is itself distributed as `R_p`. -/
+private theorem rpProb_block_mem {m n : ℕ} (p : ℝ) (i : Fin m)
     (E : Finset (PartialAssignment (Fin n))) :
     rpProb p (Finset.univ.filter fun ρ : PartialAssignment (Fin (m * n)) =>
-      blockRestrict ρ i ∈ E) = rpProb p E := by
+      BitString.block ρ i ∈ E) = rpProb p E := by
   classical
-  let φ : PartialAssignment (Fin (m * n)) ≃ (Fin m → PartialAssignment (Fin n)) :=
-    BitString.blocksEquiv
-  have hwt : ∀ z : Fin m → PartialAssignment (Fin n),
-      rpWeight p (φ.symm z) = ∏ j : Fin m, rpWeight p (z j) := by
-    intro z
-    unfold rpWeight
-    rw [← Fintype.prod_equiv (finProdFinEquiv : Fin m × Fin n ≃ Fin (m * n))
-      (fun q => rpCoordWeight p (z q.1 q.2)) _
-      (fun q => by
-        change rpCoordWeight p (z q.1 q.2) =
-          rpCoordWeight p (BitString.block (φ.symm z) q.1 q.2)
-        rw [BitString.block_blocksEquiv_symm]),
-      Fintype.prod_prod_type]
-  have hsum :
-      ∑ ρ ∈ Finset.univ.filter (fun ρ : PartialAssignment (Fin (m * n)) => blockRestrict ρ i ∈ E),
-          rpWeight p ρ =
-        ∑ z : Fin m → PartialAssignment (Fin n),
-          (if z i ∈ E then (1 : ℝ) else 0) * ∏ j : Fin m, rpWeight p (z j) := by
-    rw [Finset.sum_filter]
-    refine (Equiv.sum_comp φ.symm _).symm.trans ?_
-    refine Finset.sum_congr rfl fun z _ => ?_
-    have hz : blockRestrict (φ.symm z) i = z i := by
-      funext b
-      change BitString.block (φ.symm z) i b = z i b
-      rw [BitString.block_blocksEquiv_symm]
-    rw [hwt z, hz]
-    split_ifs <;> simp
-  unfold rpProb
-  rw [hsum]
-  let factor : Fin m → PartialAssignment (Fin n) → ℝ := fun j w =>
-    if j = i then (if w ∈ E then rpWeight p w else 0) else rpWeight p w
-  have hprod : ∀ z : Fin m → PartialAssignment (Fin n),
-      (if z i ∈ E then (1 : ℝ) else 0) * ∏ j : Fin m, rpWeight p (z j) =
-        ∏ j : Fin m, factor j (z j) := by
-    intro z
-    by_cases hzi : z i ∈ E
-    · simp only [hzi, ↓reduceIte, one_mul]
-      refine Finset.prod_congr rfl fun j _ => ?_
-      by_cases hj : j = i <;> simp [factor, hj, hzi]
-    · simp only [hzi, ↓reduceIte, zero_mul]
-      exact (Finset.prod_eq_zero (Finset.mem_univ i) (by simp [factor, hzi])).symm
-  simp_rw [hprod, ← Fintype.prod_sum factor]
-  have hfactor : ∀ j : Fin m, ∑ w : PartialAssignment (Fin n), factor j w =
-      if j = i then rpProb p E else 1 := fun j => by
-    by_cases hj : j = i
-    · subst hj
-      simp only [factor, ↓reduceIte, ← Finset.sum_filter, Finset.filter_mem_eq_inter,
-        Finset.univ_inter]
-      rfl
-    · simp only [factor, hj, ↓reduceIte]
-      exact sum_rpWeight p
-  simp only [hfactor, Finset.prod_ite_eq', Finset.mem_univ, ↓reduceIte]
-  rfl
+  let emb : Fin n ↪ Fin (m * n) :=
+    ⟨fun j => finProdFinEquiv (i, j), fun _ _ h => (Prod.mk.inj (finProdFinEquiv.injective h)).2⟩
+  have h := sum_rpWeight_mul_comp_embedding p emb fun q => if q ∈ E then (1 : ℝ) else 0
+  have hb (ρ : PartialAssignment (Fin (m * n))) : ρ ∘ emb = BitString.block ρ i := rfl
+  simp only [mul_ite, mul_one, mul_zero, Finset.sum_ite_mem, Finset.univ_inter, hb] at h
+  simpa only [rpProb, rpWeight, Finset.sum_filter] using h
 
 private theorem rpProb_exists_rowConst_le {n : ℕ} {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     (g : BooleanFunction n) :
     rpProb p (Finset.univ.filter fun ρ : PartialAssignment (Fin (n * n)) =>
-        ∃ i : Fin n, blockRestrict ρ i ∈ rowConst g) ≤
+        ∃ i : Fin n, BitString.block ρ i ∈ rowConst g) ≤
       (n : ℝ) * rpProb p (rowConst g) := by
   let ev : Fin n → Finset (PartialAssignment (Fin (n * n))) := fun i =>
-    Finset.univ.filter fun ρ => blockRestrict ρ i ∈ rowConst g
+    Finset.univ.filter fun ρ => BitString.block ρ i ∈ rowConst g
   have hsub :
       (Finset.univ.filter fun ρ : PartialAssignment (Fin (n * n)) =>
-          ∃ i : Fin n, blockRestrict ρ i ∈ rowConst g) ⊆ Finset.univ.biUnion ev := by
+          ∃ i : Fin n, BitString.block ρ i ∈ rowConst g) ⊆ Finset.univ.biUnion ev := by
     intro ρ hρ
     rcases (Finset.mem_filter.mp hρ).2 with ⟨i, hi⟩
     exact Finset.mem_biUnion.mpr
@@ -365,7 +268,7 @@ private theorem rpProb_exists_rowConst_le {n : ℕ} {p : ℝ} (hp0 : 0 ≤ p) (h
     rpProb p _ ≤ rpProb p (Finset.univ.biUnion ev) := rpProb_mono hp0 hp1 hsub
     _ ≤ ∑ i : Fin n, rpProb p (ev i) := rpProb_biUnion_le hp0 hp1 Finset.univ ev
     _ = ∑ _i : Fin n, rpProb p (rowConst g) :=
-        Finset.sum_congr rfl fun i _ => rpProb_blockRestrict_mem p i (rowConst g)
+        Finset.sum_congr rfl fun i _ => rpProb_block_mem p i (rowConst g)
     _ = (n : ℝ) * rpProb p (rowConst g) := by simp
 
 private theorem rpExpect_half_pow_free {n : ℕ} (p : ℝ) :
@@ -397,26 +300,7 @@ private theorem card_filter_rowConst_le {n : ℕ} (ρ₁ : PartialAssignment (Fi
       2 * 2 ^ (2 ^ n - 2 ^ ρ₁.free.card) := by
   classical
   let agreeSet : Finset (BitString n) := Finset.univ.filter fun x => ρ₁.Agrees x
-  let equiv : {x : BitString n // ρ₁.Agrees x} ≃ (ρ₁.free → Bool) :=
-    { toFun := fun x j => x.val j.val
-      invFun := fun y =>
-        ⟨fun i => if hi : ρ₁ i = none then y ⟨i, PartialAssignment.mem_free.mpr hi⟩
-          else ρ₁.fill (fun _ => false) i, fun i b hρ => by
-            simp [PartialAssignment.fill, hρ]⟩
-      left_inv := fun ⟨x, hx⟩ => Subtype.ext <| funext fun i => by
-        by_cases hi : ρ₁ i = none
-        · simp [hi]
-        · cases hρ : ρ₁ i with
-          | none => exact absurd hρ hi
-          | some b =>
-            have hx_eq : x i = b := hx i b hρ
-            simp [PartialAssignment.fill, hρ, hx_eq]
-      right_inv := fun y => funext fun ⟨i, hi⟩ => by
-        simp [PartialAssignment.mem_free.mp hi] }
-  have hagree_card : agreeSet.card = 2 ^ ρ₁.free.card := by
-    have h1 : agreeSet.card = Fintype.card {x : BitString n // ρ₁.Agrees x} := by
-      simp [agreeSet, Fintype.card_subtype]
-    rw [h1, Fintype.card_congr equiv, Fintype.card_fun, Fintype.card_bool, Fintype.card_coe]
+  have hagree_card : agreeSet.card = 2 ^ ρ₁.free.card := SubcubePartition.card_filter_agrees ρ₁
   have hsub :
       (Finset.univ.filter fun g : BooleanFunction n => ρ₁ ∈ rowConst g) ⊆
         (Finset.univ : Finset (Bool × (↥agreeSetᶜ → Bool))).image
@@ -444,43 +328,21 @@ private theorem sum_rpProb_rowConst_le {n k₀ : ℕ} {p : ℝ} (hp0 : 0 ≤ p) 
       ∑ g : BooleanFunction n, rpProb p (rowConst g) =
         ∑ ρ₁ : PartialAssignment (Fin n), rpWeight p ρ₁ *
           ((Finset.univ.filter fun g : BooleanFunction n => ρ₁ ∈ rowConst g).card : ℝ) := by
-    unfold rpProb
-    have hrow : ∀ g : BooleanFunction n,
-        ∑ ρ ∈ rowConst g, rpWeight p ρ =
-          ∑ ρ : PartialAssignment (Fin n), if ρ ∈ rowConst g then rpWeight p ρ else 0 :=
-      fun g => by rw [Finset.sum_ite_mem, Finset.univ_inter]
-    simp_rw [hrow]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun ρ₁ _ => ?_
-    have hsum_ite : (∑ g : BooleanFunction n, if ρ₁ ∈ rowConst g then rpWeight p ρ₁ else 0) =
-        rpWeight p ρ₁ * ∑ g : BooleanFunction n, if ρ₁ ∈ rowConst g then (1 : ℝ) else 0 := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun g _ => ?_
-      split_ifs <;> ring
-    rw [hsum_ite, Finset.sum_boole]
+    simp only [rpProb, Finset.card_filter, Nat.cast_sum, Nat.cast_one, Finset.mul_sum, mul_one,
+      ← Finset.sum_filter]
+    exact Finset.sum_comm' (fun _ _ => by simp)
   have hpt (ρ₁ : PartialAssignment (Fin n)) :
       ((Finset.univ.filter fun g : BooleanFunction n => ρ₁ ∈ rowConst g).card : ℝ) /
           (2 : ℝ) ^ (2 ^ n) ≤
         (2 : ℝ) ^ (k₀ + 1) * (1 / 2 : ℝ) ^ ρ₁.free.card + 2 / (2 : ℝ) ^ (2 ^ k₀) := by
-    have hcard : ((Finset.univ.filter fun g : BooleanFunction n => ρ₁ ∈ rowConst g).card : ℝ) ≤
-        2 * (2 : ℝ) ^ (2 ^ n) / (2 : ℝ) ^ (2 ^ ρ₁.free.card) := by
-      have hcNat := card_filter_rowConst_le ρ₁
-      have hle_tot : 2 ^ ρ₁.free.card ≤ 2 ^ n :=
-        Nat.pow_le_pow_right (by decide) (by simpa using Finset.card_le_univ ρ₁.free)
-      have hpow : (2 : ℝ) ^ (2 ^ n - 2 ^ ρ₁.free.card) * (2 : ℝ) ^ (2 ^ ρ₁.free.card) =
-          (2 : ℝ) ^ (2 ^ n) := by
-        rw [← pow_add, Nat.sub_add_cancel hle_tot]
-      rw [le_div_iff₀ (by positivity)]
-      calc
-        ((Finset.univ.filter fun g : BooleanFunction n => ρ₁ ∈ rowConst g).card : ℝ) *
-            (2 : ℝ) ^ (2 ^ ρ₁.free.card)
-            ≤ (2 * (2 : ℝ) ^ (2 ^ n - 2 ^ ρ₁.free.card)) * (2 : ℝ) ^ (2 ^ ρ₁.free.card) := by
-              gcongr; exact_mod_cast hcNat
-        _ = 2 * (2 : ℝ) ^ (2 ^ n) := by rw [mul_assoc, hpow]
     have hdiv : ((Finset.univ.filter fun g : BooleanFunction n => ρ₁ ∈ rowConst g).card : ℝ) /
         (2 : ℝ) ^ (2 ^ n) ≤ 2 / (2 : ℝ) ^ (2 ^ ρ₁.free.card) := by
+      have hle : 2 ^ ρ₁.free.card ≤ 2 ^ n :=
+        Nat.pow_le_pow_right two_pos (by simpa using Finset.card_le_univ ρ₁.free)
       rw [div_le_div_iff₀ (by positivity) (by positivity)]
-      exact (le_div_iff₀ (by positivity : (0 : ℝ) < (2 : ℝ) ^ (2 ^ ρ₁.free.card))).mp hcard
+      calc _ ≤ (2 * (2 : ℝ) ^ (2 ^ n - 2 ^ ρ₁.free.card)) * (2 : ℝ) ^ (2 ^ ρ₁.free.card) := by
+            gcongr; exact_mod_cast card_filter_rowConst_le ρ₁
+        _ = 2 * (2 : ℝ) ^ (2 ^ n) := by rw [mul_assoc, ← pow_add, Nat.sub_add_cancel hle]
     refine hdiv.trans ?_
     by_cases hk : ρ₁.free.card ≤ k₀
     · have h2 : (2 : ℝ) ≤ (2 : ℝ) ^ (k₀ + 1) * (1 / 2 : ℝ) ^ ρ₁.free.card := by
@@ -520,10 +382,10 @@ private theorem eventually_good_survival_count :
           (1 / 2 : ℝ) < (n : ℝ) * rpProb p (rowConst g)).card : ℝ) ≤
         (ε / 2) * (2 : ℝ) ^ (2 ^ n) := by
   intro ε hε
-  obtain ⟨K, hK⟩ := exists_nat_gt (128 / ε)
+  obtain ⟨K, hK⟩ := exists_nat_gt (136 / ε)
   filter_upwards [eventually_ge_atTop 16,
     Nat.eventually_add_mul_log_le (a := 0) (c := 25) (b := 2) one_lt_two,
-    Nat.eventually_add_mul_log_add_le (a := K) (c := K) (b := 2) 1 one_lt_two]
+    Nat.eventually_add_mul_log_le (a := K) (c := K) (b := 2) one_lt_two]
     with n hn16 hlog_le hlin_K
   have hn_pos : (0 : ℝ) < (n : ℝ) := by positivity
   let p : ℝ := 4 * Real.log (n : ℝ) / (n : ℝ)
@@ -531,9 +393,9 @@ private theorem eventually_good_survival_count :
   have hp0 : 0 < p := div_pos (by positivity) hn_pos
   have hlog_le_clog : Real.log (n : ℝ) ≤ (Nat.clog 2 n : ℝ) :=
     Real.log_le_of_le_two_pow hn_pos (by exact_mod_cast Nat.le_pow_clog one_lt_two n)
-  have hclog_le : (Nat.clog 2 n : ℝ) ≤ (Nat.log 2 n : ℝ) + 1 := by
-    exact_mod_cast (Nat.clog_le_iff_le_pow one_lt_two).mpr
-      (Nat.lt_pow_succ_log_self one_lt_two n).le
+  have hclog_nat : Nat.clog 2 n ≤ Nat.log 2 n + 1 :=
+    (Nat.clog_le_iff_le_pow one_lt_two).mpr (Nat.lt_pow_succ_log_self one_lt_two n).le
+  have hclog_le : (Nat.clog 2 n : ℝ) ≤ (Nat.log 2 n : ℝ) + 1 := by exact_mod_cast hclog_nat
   have hlog4 : 4 ≤ Nat.log 2 n := Nat.le_log_of_pow_le one_lt_two (by omega : 2 ^ 4 ≤ n)
   have hp15 : p ≤ 1 / 5 := by
     dsimp only [p]
@@ -552,10 +414,8 @@ private theorem eventually_good_survival_count :
     have hlog_eq : 2 * Real.log (n : ℝ) ≤ (n : ℝ) * (p / 2) := by
       dsimp [p]; field_simp; norm_num
     have hexp_le := Real.one_sub_pow_le_exp hp2_le hlog_eq
-    calc (1 - p / 2) ^ n ≤ Real.exp (-(2 * Real.log (n : ℝ))) := hexp_le
-      _ = 1 / (n : ℝ) ^ 2 := by
-        rw [Real.exp_neg, two_mul, Real.exp_add, Real.exp_log hn_pos, one_div]
-        ring
+    calc (1 - p / 2) ^ n ≤ Real.exp (-((2 : ℕ) * Real.log (n : ℝ))) := mod_cast hexp_le
+      _ = 1 / (n : ℝ) ^ 2 := by rw [Real.exp_neg_natCast_mul_log 2 hn_pos, one_div]
   have hpow_k0 : (n : ℝ) ^ 4 ≤ (2 : ℝ) ^ (2 ^ k0) := by
     have h1 : (n : ℝ) ≤ (2 : ℝ) ^ Nat.clog 2 n := by exact_mod_cast Nat.le_pow_clog one_lt_two n
     calc (n : ℝ) ^ 4 ≤ ((2 : ℝ) ^ Nat.clog 2 n) ^ 4 := by gcongr
@@ -581,44 +441,22 @@ private theorem eventually_good_survival_count :
         calc (n : ℝ) * ((4 * (m0 : ℝ)) * (1 / (n : ℝ) ^ 2) + 2 / (n : ℝ) ^ 4)
             ≤ (n : ℝ) * ((4 * (m0 : ℝ)) * (1 / (n : ℝ) ^ 2) + 2 / (n : ℝ) ^ 2) := by gcongr
           _ = (4 * (m0 : ℝ) + 2) / (n : ℝ) := by field_simp [hn_pos.ne']
-  have hm0_bound : 4 * (m0 : ℝ) + 2 ≤ 32 * (1 + (Nat.log 2 (n + 1) : ℝ)) := by
-    have h1 : Nat.clog 2 n ≤ Nat.log 2 n + 1 :=
-      (Nat.clog_le_iff_le_pow one_lt_two).mpr (Nat.lt_pow_succ_log_self one_lt_two n).le
-    have h2 : Nat.log 2 n ≤ Nat.log 2 (n + 1) := Nat.log_mono_right (Nat.le_succ n)
-    exact_mod_cast (by dsimp [m0]; omega : 4 * m0 + 2 ≤ 32 * (1 + Nat.log 2 (n + 1)))
   have hK_eps : 2 * ((4 * (m0 : ℝ) + 2) / (n : ℝ)) ≤ ε / 2 := by
-    have hK_pos : (0 : ℝ) < (K : ℝ) := lt_trans (by positivity) hK
-    have hK_le : (K : ℝ) * (1 + (Nat.log 2 (n + 1) : ℝ)) ≤ (n : ℝ) := by
-      have hlin' : K * (1 + Nat.log 2 (n + 1)) ≤ n := by nlinarith
-      exact_mod_cast hlin'
-    have hdiv1 : 2 * ((4 * (m0 : ℝ) + 2) / (n : ℝ)) ≤ 64 / (K : ℝ) := by
-      rw [mul_div_assoc', div_le_div_iff₀ hn_pos hK_pos]
-      calc (2 * (4 * (m0 : ℝ) + 2)) * (K : ℝ)
-          ≤ (2 * (32 * (1 + (Nat.log 2 (n + 1) : ℝ)))) * (K : ℝ) := by gcongr
-        _ = 64 * ((K : ℝ) * (1 + (Nat.log 2 (n + 1) : ℝ))) := by ring
-        _ ≤ 64 * (n : ℝ) := by gcongr
-    have hKε : 128 < (K : ℝ) * ε := (div_lt_iff₀ hε).mp hK
-    have hdiv2 : 64 / (K : ℝ) ≤ ε / 2 := by
-      rw [div_le_div_iff₀ hK_pos (by norm_num : (0 : ℝ) < 2)]
-      linarith
-    exact hdiv1.trans hdiv2
-  have hmarkov :
-      ((Finset.univ.filter fun g : BooleanFunction n =>
-          (1 / 2 : ℝ) < (n : ℝ) * rpProb p (rowConst g)).card : ℝ) * (1 / 2 : ℝ) ≤
-        ∑ g : BooleanFunction n, (n : ℝ) * rpProb p (rowConst g) := by
-    calc _ = ∑ _g ∈ Finset.univ.filter (fun g : BooleanFunction n =>
-            (1 / 2 : ℝ) < (n : ℝ) * rpProb p (rowConst g)), (1 / 2 : ℝ) := by
-          rw [Finset.sum_const, nsmul_eq_mul]
-      _ ≤ ∑ g ∈ Finset.univ.filter (fun g : BooleanFunction n =>
-            (1 / 2 : ℝ) < (n : ℝ) * rpProb p (rowConst g)), (n : ℝ) * rpProb p (rowConst g) :=
-          Finset.sum_le_sum fun g hg => (Finset.mem_filter.mp hg).2.le
-      _ ≤ ∑ g : BooleanFunction n, (n : ℝ) * rpProb p (rowConst g) :=
-          Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun g _ _ =>
-            mul_nonneg hn_pos.le (rpProb_nonneg hp0.le hp1 _)
+    have hm0 : 4 * (m0 : ℝ) + 2 ≤ 34 * ((Nat.log 2 n : ℝ) + 1) := by
+      exact_mod_cast (by dsimp only [m0]; omega : 4 * m0 + 2 ≤ 34 * (Nat.log 2 n + 1))
+    have hKn : (K : ℝ) * ((Nat.log 2 n : ℝ) + 1) ≤ n := by
+      exact_mod_cast (by linarith : K * (Nat.log 2 n + 1) ≤ n)
+    have hKε : 136 < (K : ℝ) * ε := (div_lt_iff₀ hε).mp hK
+    rw [mul_div_assoc', div_le_div_iff₀ hn_pos two_pos]
+    nlinarith [mul_le_mul_of_nonneg_left hKn hε.le,
+      mul_lt_mul_of_pos_right hKε (by positivity : (0 : ℝ) < (Nat.log 2 n : ℝ) + 1)]
+  have hmarkov := (Finset.card_nsmul_le_sum (Finset.univ.filter fun g : BooleanFunction n =>
+      (1 / 2 : ℝ) < (n : ℝ) * rpProb p (rowConst g)) (fun g => (n : ℝ) * rpProb p (rowConst g))
+      (1 / 2) fun g hg => (Finset.mem_filter.mp hg).2.le).trans
+    (Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun g _ _ =>
+      mul_nonneg hn_pos.le (rpProb_nonneg hp0.le hp1 _))
+  rw [nsmul_eq_mul, ← Finset.mul_sum] at hmarkov
   refine ⟨hp0, hp15, ?_⟩
-  have hsum_eq : ∑ g : BooleanFunction n, (n : ℝ) * rpProb p (rowConst g) =
-      (n : ℝ) * ∑ g : BooleanFunction n, rpProb p (rowConst g) := by rw [← Finset.mul_sum]
-  rw [hsum_eq] at hmarkov
   have h2n_pos : (0 : ℝ) < (2 : ℝ) ^ (2 ^ n) := by positivity
   calc ((Finset.univ.filter fun g : BooleanFunction n =>
           (1 / 2 : ℝ) < (n : ℝ) * rpProb p (rowConst g)).card : ℝ)
@@ -630,6 +468,19 @@ private theorem eventually_good_survival_count :
 
 private def hardLeafThreshold (n : ℕ) : ℕ :=
   2 ^ n / (2 * (Nat.log 2 n + 4))
+
+/-- A count of at most `2 ^ (2 ^ n - m)` is at most an `ε / 2` fraction of the `n`-bit functions
+once `2 / ε ≤ 2 ^ m`. -/
+private theorem cast_le_half_eps_of_le_pow {n m c : ℕ} {ε : ℝ} (hε : 0 < ε) (hm : m ≤ 2 ^ n)
+    (hc : c ≤ 2 ^ (2 ^ n - m)) (hεm : 2 / ε ≤ (2 : ℝ) ^ m) :
+    (c : ℝ) ≤ ε / 2 * (2 : ℝ) ^ (2 ^ n) := by
+  have hcm : (c : ℝ) * 2 ^ m ≤ 2 ^ (2 ^ n) := by
+    exact_mod_cast (Nat.mul_le_mul_right _ hc).trans_eq (by rw [← pow_add, Nat.sub_add_cancel hm])
+  have h1 : 1 ≤ ε / 2 * (2 : ℝ) ^ m := by
+    rw [div_le_iff₀ hε] at hεm
+    linarith
+  nlinarith [mul_le_mul_of_nonneg_left h1 (Nat.cast_nonneg (α := ℝ) c),
+    mul_le_mul_of_nonneg_left hcm (by positivity : (0 : ℝ) ≤ ε / 2)]
 
 private theorem eventually_counting_threshold :
     ∀ ε : ℝ, 0 < ε → ∀ᶠ n : ℕ in atTop,
@@ -673,23 +524,19 @@ private theorem eventually_counting_threshold :
         _ ≤ d * q := Nat.mul_le_mul_left d h2s
     linarith [hdiv, hks', hq]
   have halphabet : 2 * n + 3 ≤ 2 ^ d := by dsimp only [d]; nat_log
-  have hcard := card_formulaSize_le n s (by omega) hs
+  have hcard := card_formulaSize_le n s hs
   have hcount : (2 * n + 3) ^ (2 * s) ≤ 2 ^ (k * s) := by dsimp only [k]; nat_log
-  have hsplit : 2 ^ (k * s) * 2 ^ n ≤ 2 ^ (2 ^ n) := by
-    rw [← pow_add]
-    exact Nat.pow_le_pow_right (by decide) hks_le
-  have hreal : ((2 ^ (k * s) : ℕ) : ℝ) ≤ (ε / 2) * (2 : ℝ) ^ (2 ^ n) := by
-    have h2n_le : 2 / ε ≤ (2 : ℝ) ^ n := hK.le.trans (by exact_mod_cast hK_le)
-    have hprod : ((2 ^ (k * s) : ℕ) : ℝ) * (2 / ε) ≤ (2 : ℝ) ^ (2 ^ n) := by
-      have hs' : ((2 ^ (k * s) : ℕ) : ℝ) * (2 : ℝ) ^ n ≤ (2 : ℝ) ^ (2 ^ n) := by
-        exact_mod_cast hsplit
-      exact (mul_le_mul_of_nonneg_left h2n_le (Nat.cast_nonneg _)).trans hs'
-    rw [← le_div_iff₀ (by positivity)] at hprod
-    have hdiv_eq : (2 : ℝ) ^ (2 ^ n) / (2 / ε) = (ε / 2) * (2 : ℝ) ^ (2 ^ n) := by
-      field_simp
-    exact hprod.trans_eq hdiv_eq
-  exact (show ((Finset.univ.filter fun g : BooleanFunction n => formulaSize g ≤ s).card : ℝ) ≤
-      ((2 ^ (k * s) : ℕ) : ℝ) by exact_mod_cast (hcard.trans hcount)).trans hreal
+  exact cast_le_half_eps_of_le_pow hε Nat.lt_two_pow_self.le
+    ((hcard.trans hcount).trans (Nat.pow_le_pow_right two_pos (by omega)))
+    (hK.le.trans (by exact_mod_cast hK_le))
+
+/-- `log₂ n` is at most one more than its floor. -/
+private theorem logb_le_natLog_add_one {n : ℕ} (hn : (0 : ℝ) < n) :
+    Real.logb 2 (n : ℝ) ≤ (Nat.log 2 n : ℝ) + 1 := by
+  have hpow : (n : ℝ) < (2 : ℝ) ^ (Nat.log 2 n + 1) := by
+    exact_mod_cast Nat.lt_pow_succ_log_self one_lt_two n
+  exact (Real.logb_le_logb_of_le one_lt_two hn hpow.le).trans_eq <| by
+    simpa [Nat.cast_add, Nat.cast_one] using Real.logb_two_pow (Nat.log 2 n + 1)
 
 private theorem div_logb_le_natDiv {n k : ℕ} (hk_pos : 0 < k) (hk8 : k ≤ 8)
     (hlog_lb : (10 ^ 14 : ℝ) ≤ Real.logb 2 (n : ℝ))
@@ -703,11 +550,7 @@ private theorem div_logb_le_natDiv {n k : ℕ} (hk_pos : 0 < k) (hk8 : k ≤ 8)
   let a := Real.logb 2 (n : ℝ)
   have ha_pos : 0 < a := lt_of_lt_of_le (by norm_num) hlog_lb
   have hlog_nat : (Nat.log 2 n : ℝ) ≤ a := Real.natLog_le_logb n 2
-  have ha_lt : a ≤ (Nat.log 2 n : ℝ) + 1 := by
-    have hpow : (n : ℝ) < (2 : ℝ) ^ (Nat.log 2 n + 1) := by
-      exact_mod_cast Nat.lt_pow_succ_log_self one_lt_two n
-    exact (Real.logb_le_logb_of_le one_lt_two hn_pos hpow.le).trans_eq <| by
-      simpa [Nat.cast_add, Nat.cast_one] using Real.logb_two_pow (Nat.log 2 n + 1)
+  have ha_lt : a ≤ (Nat.log 2 n : ℝ) + 1 := logb_le_natLog_add_one hn_pos
   let d := k * (Nat.log 2 n + 4)
   have hd_pos : (0 : ℝ) < (d : ℝ) := by positivity
   have hd_le : (d : ℝ) ≤ 9 * a := by
@@ -791,42 +634,35 @@ private theorem shrinkage_algebra_for_sum {n : ℕ} {p S_leaf S_cnt T_val : ℝ}
     exact mul_le_mul_of_nonneg_right hmul_big hSleaf_nonneg
   exact hscaled.trans hmul_comm
 
-private theorem rpExpect_formulaSize_blockCompose_lb {n : ℕ} {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
-    (g : BooleanFunction n) (hbad : (n : ℝ) * rpProb p (rowConst g) ≤ 1 / 2)
-    (F : Formula signature (n * n))
-    (hF : F.Computes interpretation (BooleanFunction.blockCompose g g)) :
-    (1 / 2 : ℝ) * (formulaSize g : ℝ) ≤
-      rpExpect p (fun ρ => (formulaSize ((F.eval interpretation) ∘ ρ.fill) : ℝ)) := by
+/-- If every row of `g ⋄ g` stays non-constant with probability at least `1 / 2`, a nonnegative
+quantity that is at least `c` whenever all rows survive has expectation at least `c / 2`. -/
+private theorem half_le_rpExpect_of_all_rows_survive {n : ℕ} {p c : ℝ} (hp0 : 0 ≤ p)
+    (hp1 : p ≤ 1) (g : BooleanFunction n) (hbad : (n : ℝ) * rpProb p (rowConst g) ≤ 1 / 2)
+    {f : PartialAssignment (Fin (n * n)) → ℝ} (hf0 : ∀ ρ, 0 ≤ f ρ)
+    (hf : ∀ ρ, (∀ i : Fin n, ∃ u v : BitString n,
+      g (PartialAssignment.fill (BitString.block ρ i) u) ≠
+        g (PartialAssignment.fill (BitString.block ρ i) v)) → c ≤ f ρ) :
+    c / 2 ≤ rpExpect p f := by
   let bad := Finset.univ.filter fun ρ : PartialAssignment (Fin (n * n)) =>
-    ∃ i : Fin n, blockRestrict ρ i ∈ rowConst g
-  let good := badᶜ
-  have hbad_prob : rpProb p bad ≤ 1 / 2 := (rpProb_exists_rowConst_le hp0 hp1 g).trans hbad
-  have hsum1 : rpProb p good + rpProb p bad = 1 :=
+    ∃ i : Fin n, BitString.block ρ i ∈ rowConst g
+  have hsum : rpProb p badᶜ + rpProb p bad = 1 :=
     (Finset.sum_compl_add_sum bad (rpWeight p)).trans (sum_rpWeight p)
-  have hgood_prob : (1 / 2 : ℝ) ≤ rpProb p good := by linarith
-  have hF_eq : F.eval interpretation = BooleanFunction.blockCompose g g := funext hF
-  have hgood_lb : ∀ ρ ∈ good,
-      (formulaSize g : ℝ) ≤ (formulaSize ((F.eval interpretation) ∘ ρ.fill) : ℝ) := by
-    intro ρ hρ
-    have hnot : ρ ∉ bad := Finset.mem_compl.mp hρ
-    have hsurv : ∀ i : Fin n, ∃ u v : BitString n,
-        g ((blockRestrict ρ i).fill u) ≠ g ((blockRestrict ρ i).fill v) := by
-      intro i
-      by_contra hcon
-      push Not at hcon
-      exact hnot (Finset.mem_filter.mpr ⟨Finset.mem_univ _, i,
+  have hgood : (1 / 2 : ℝ) ≤ rpProb p badᶜ := by
+    linarith [(rpProb_exists_rowConst_le hp0 hp1 g).trans hbad]
+  have hind : ∀ ρ, c * (if ρ ∈ badᶜ then 1 else 0) ≤ f ρ := fun ρ => by
+    split_ifs with hρ
+    · refine (mul_one c).trans_le (hf ρ fun i => ?_)
+      by_contra! hcon
+      exact Finset.mem_compl.mp hρ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, i,
         Finset.mem_filter.mpr ⟨Finset.mem_univ _, hcon⟩⟩)
-    rw [hF_eq]
-    exact_mod_cast formulaSize_le_formulaSize_blockCompose_comp_fill g g ρ hsurv
-  calc (1 / 2 : ℝ) * (formulaSize g : ℝ) ≤ (formulaSize g : ℝ) * rpProb p good := by
-        rw [mul_comm (1 / 2 : ℝ)]; gcongr
-    _ = rpExpect p (fun ρ => (formulaSize g : ℝ) * (if ρ ∈ good then 1 else 0)) := by
-        rw [rpExpect_const_mul, rpExpect_indicator]
-    _ ≤ rpExpect p (fun ρ => (formulaSize ((F.eval interpretation) ∘ ρ.fill) : ℝ)) :=
-        rpExpect_mono hp0 hp1 fun ρ => by
-          split_ifs with hρ
-          · simpa only [mul_one] using hgood_lb ρ hρ
-          · simp only [mul_zero, Nat.cast_nonneg]
+    · exact (mul_zero c).trans_le (hf0 ρ)
+  rcases le_total c 0 with hc | hc
+  · exact (div_nonpos_of_nonpos_of_nonneg hc zero_le_two).trans
+      (Finset.sum_nonneg fun ρ _ => mul_nonneg (rpWeight_nonneg hp0 hp1 ρ) (hf0 ρ))
+  calc c / 2 ≤ c * rpProb p badᶜ := by nlinarith
+    _ = rpExpect p fun ρ => c * if ρ ∈ badᶜ then 1 else 0 := by
+      rw [rpExpect_const_mul, rpExpect_indicator]
+    _ ≤ rpExpect p f := rpExpect_mono hp0 hp1 hind
 
 private theorem expected_formulaSize_bound_clean {m : ℕ} {p : ℝ} (hp0 : 0 < p) (hp1 : p ≤ 1)
     {n : ℕ} (hn16 : 16 ≤ n) (hp_low : 1 ≤ p * (n : ℝ))
@@ -934,45 +770,42 @@ theorem selfComposition_formulaSize_lower_bound_density :
   let p : ℝ := 4 * Real.log (n : ℝ) / (n : ℝ)
   have h2n_big_real : (1000 : ℝ) * ((Nat.log 2 n : ℝ) + 4) ≤ (2 : ℝ) ^ n := by
     exact_mod_cast h2n_big
-  let bad1 := Finset.univ.filter fun g : BooleanFunction n =>
-    (1 / 2 : ℝ) < (n : ℝ) * rpProb p (rowConst g)
-  let bad2 := Finset.univ.filter fun g : BooleanFunction n => formulaSize g ≤ hardLeafThreshold n
-  let target := Finset.univ.filter fun g : BooleanFunction n =>
-    ((n : ℝ) ^ 2 * (2 : ℝ) ^ n) / (Real.logb 2 (n : ℝ)) ^ 5 ≤
-      (formulaSize (BooleanFunction.blockCompose g g) : ℝ)
-  have hcompl : (bad1 ∪ bad2)ᶜ ⊆ target := by
-    intro g hg
-    rw [Finset.mem_compl, Finset.mem_union, not_or] at hg
-    have hg1 : (n : ℝ) * rpProb p (rowConst g) ≤ 1 / 2 := by
-      by_contra hlt
-      push Not at hlt
-      exact hg.1 (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlt⟩)
-    have hg2 : hardLeafThreshold n < formulaSize g := by
-      by_contra hle
-      push Not at hle
-      exact hg.2 (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hle⟩)
-    obtain ⟨F, hF, hFL⟩ := exists_computes_leafSize_eq (BooleanFunction.blockCompose g g)
-    have hlb := rpExpect_formulaSize_blockCompose_lb hp0.le hp1 g hg1 F hF
-    have hub := expected_formulaSize_bound_clean hp0 hp1 (by omega) hp_low F
-    have hT_le : (hardLeafThreshold n : ℝ) / 2 ≤
-        12000 * p ^ 2 * (F.leafSize : ℝ) * Real.logb 2 (n : ℝ) *
-          Real.sqrt (Real.logb 2 (n : ℝ)) + 2 * p * Real.sqrt (1 * (F.leafSize : ℝ)) := by
-      have hfg : (hardLeafThreshold n : ℝ) ≤ (formulaSize g : ℝ) := by exact_mod_cast hg2.le
-      rw [one_mul]
-      linarith [hlb, hub, hfg]
-    have hS_small : (1 : ℝ) ≤ (hardLeafThreshold n : ℝ) / 4 := by
-      have : 4 ≤ hardLeafThreshold n := by
-        dsimp only [hardLeafThreshold]
-        exact (Nat.le_div_iff_mul_le (by positivity)).mpr (by omega)
-      rw [le_div_iff₀ (by norm_num), one_mul]
-      exact_mod_cast this
-    have hT_ge : (2 : ℝ) ^ n / (10 * Real.logb 2 (n : ℝ)) ≤ (hardLeafThreshold n : ℝ) :=
-      div_logb_le_natDiv (by decide) (by decide) hlog_lb h2n_big_real
-    have hres := shrinkage_algebra_for_sum hp0 hlog_lb hp_bound hT_ge
-      (Nat.cast_nonneg _) (by positivity) hT_le hS_small
-    rw [hFL] at hres
-    exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hres⟩
-  exact filter_compl_density_le hsurv_bad hcnt_all hcompl
+  refine filter_compl_density_le hsurv_bad hcnt_all fun g hg => ?_
+  rw [Finset.mem_compl, Finset.mem_union, not_or] at hg
+  have hg1 : (n : ℝ) * rpProb p (rowConst g) ≤ 1 / 2 := by
+    by_contra hlt
+    push Not at hlt
+    exact hg.1 (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlt⟩)
+  have hg2 : hardLeafThreshold n < formulaSize g := by
+    by_contra hle
+    push Not at hle
+    exact hg.2 (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hle⟩)
+  obtain ⟨F, hF, hFL⟩ := exists_computes_leafSize_eq (BooleanFunction.blockCompose g g)
+  have hF_eq : F.eval interpretation = BooleanFunction.blockCompose g g := funext hF
+  have hlb := half_le_rpExpect_of_all_rows_survive (c := (formulaSize g : ℝ))
+    (f := fun ρ => (formulaSize ((F.eval interpretation) ∘ ρ.fill) : ℝ)) hp0.le hp1 g hg1
+    (fun _ => Nat.cast_nonneg _) fun ρ hsurv => by
+      rw [hF_eq]
+      exact_mod_cast formulaSize_le_formulaSize_blockCompose_comp_fill g g ρ hsurv
+  have hub := expected_formulaSize_bound_clean hp0 hp1 (by omega) hp_low F
+  have hT_le : (hardLeafThreshold n : ℝ) / 2 ≤
+      12000 * p ^ 2 * (F.leafSize : ℝ) * Real.logb 2 (n : ℝ) *
+        Real.sqrt (Real.logb 2 (n : ℝ)) + 2 * p * Real.sqrt (1 * (F.leafSize : ℝ)) := by
+    have hfg : (hardLeafThreshold n : ℝ) ≤ (formulaSize g : ℝ) := by exact_mod_cast hg2.le
+    rw [one_mul]
+    linarith [hlb, hub, hfg]
+  have hS_small : (1 : ℝ) ≤ (hardLeafThreshold n : ℝ) / 4 := by
+    have : 4 ≤ hardLeafThreshold n := by
+      dsimp only [hardLeafThreshold]
+      exact (Nat.le_div_iff_mul_le (by positivity)).mpr (by omega)
+    rw [le_div_iff₀ (by norm_num), one_mul]
+    exact_mod_cast this
+  have hT_ge : (2 : ℝ) ^ n / (10 * Real.logb 2 (n : ℝ)) ≤ (hardLeafThreshold n : ℝ) :=
+    div_logb_le_natDiv (by decide) (by decide) hlog_lb h2n_big_real
+  have hres := shrinkage_algebra_for_sum hp0 hlog_lb hp_bound hT_ge
+    (Nat.cast_nonneg _) (by positivity) hT_le hS_small
+  rw [hFL] at hres
+  exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hres⟩
 
 /-- **Unconditional super-`n` De Morgan formula-depth lower bound for random self-composition.**
 For any `ε > 0`, eventually a `≥ 1 - ε` fraction of `g : BooleanFunction n` satisfy
@@ -986,31 +819,23 @@ theorem selfComposition_formulaDepth_lower_bound_density :
   intro ε hε
   filter_upwards [selfComposition_formulaSize_lower_bound_density ε hε, eventually_ge_atTop 4]
     with n hdens hn4
-  have hcard_le :
-      (Finset.univ.filter fun g : BooleanFunction n =>
-          ((n : ℝ) ^ 2 * (2 : ℝ) ^ n) / (Real.logb 2 (n : ℝ)) ^ 5 ≤
-            (formulaSize (BooleanFunction.blockCompose g g) : ℝ)).card ≤
-        (Finset.univ.filter fun g : BooleanFunction n =>
-          (n : ℝ) + 2 * Real.logb 2 (n : ℝ) - 5 * Real.logb 2 (Real.logb 2 (n : ℝ)) ≤
-            (formulaDepth (BooleanFunction.blockCompose g g) : ℝ)).card := by
-    refine Finset.card_le_card fun g hg => ?_
-    rw [Finset.mem_filter] at hg ⊢
-    refine ⟨Finset.mem_univ _, ?_⟩
-    have hn_pos : (0 : ℝ) < (n : ℝ) := by positivity
-    have hlog_pos : 0 < Real.logb 2 (n : ℝ) :=
-      Real.logb_pos one_lt_two (by exact_mod_cast (by omega : 1 < n))
-    have hpow : (formulaSize (BooleanFunction.blockCompose g g) : ℝ) ≤
-        (2 : ℝ) ^ formulaDepth (BooleanFunction.blockCompose g g) := by
-      obtain ⟨F, hF, hFL⟩ :=
-        exists_computes_leafSize_le_two_pow_formulaDepth (BooleanFunction.blockCompose g g)
-      exact_mod_cast (formulaSize_le hF).trans hFL
-    have hlog := Real.logb_le_logb_of_le one_lt_two (by positivity) (hg.2.trans hpow)
-    rw [Real.logb_div (by positivity) (by positivity),
-      Real.logb_mul (by positivity) (by positivity),
-      Real.logb_pow, Real.logb_two_pow, Real.logb_pow, Real.logb_two_pow] at hlog
-    push_cast at hlog
-    linarith [hlog]
-  exact hdens.trans (by exact_mod_cast hcard_le)
+  refine hdens.trans (Nat.cast_le.mpr (Finset.card_le_card fun g hg => ?_))
+  rw [Finset.mem_filter] at hg ⊢
+  refine ⟨Finset.mem_univ _, ?_⟩
+  have hn_pos : (0 : ℝ) < (n : ℝ) := by positivity
+  have hlog_pos : 0 < Real.logb 2 (n : ℝ) :=
+    Real.logb_pos one_lt_two (by exact_mod_cast (by omega : 1 < n))
+  have hpow : (formulaSize (BooleanFunction.blockCompose g g) : ℝ) ≤
+      (2 : ℝ) ^ formulaDepth (BooleanFunction.blockCompose g g) := by
+    obtain ⟨F, hF, hFL⟩ :=
+      exists_computes_leafSize_le_two_pow_formulaDepth (BooleanFunction.blockCompose g g)
+    exact_mod_cast (formulaSize_le hF).trans hFL
+  have hlog := Real.logb_le_logb_of_le one_lt_two (by positivity) (hg.2.trans hpow)
+  rw [Real.logb_div (by positivity) (by positivity),
+    Real.logb_mul (by positivity) (by positivity),
+    Real.logb_pow, Real.logb_two_pow, Real.logb_pow, Real.logb_two_pow] at hlog
+  push_cast at hlog
+  linarith [hlog]
 
 /-! ### Section 4: Cut-subformula sharing (`> 17 * n / 16` under `S ≤ 2 ^ (p_cut - n / 16)`) -/
 
@@ -1061,45 +886,35 @@ private def CutRepresentable (n T : ℕ) (g : BooleanFunction n) : Prop :=
     p_cut ≤ n - 10 * Nat.clog 2 n ∧ S ≤ 2 ^ p_cut ∧ formulaSize f_top ≤ 2 ^ p_cut ∧
       (∑ r : Fin S, formulaSize (ψ r)) ≤ T ∧ g = fun z => f_top (fun r => ψ r z)
 
+/-- Removing `10 ⌈log₂ n⌉` levels from `n` leaves room for a factor `n ^ 10`. -/
+private theorem two_pow_mul_pow_ten_le {n P : ℕ} (h20 : 20 * Nat.log 2 n ≤ n) (hn : 16 ≤ n)
+    (hP : P ≤ n - 10 * Nat.clog 2 n) : 2 ^ P * n ^ 10 ≤ 2 ^ n := by
+  have hclog : Nat.clog 2 n ≤ Nat.log 2 n + 1 :=
+    (Nat.clog_le_iff_le_pow one_lt_two).mpr (Nat.lt_pow_succ_log_self one_lt_two n).le
+  have hlog4 : 4 ≤ Nat.log 2 n := Nat.le_log_of_pow_le one_lt_two (by omega : 2 ^ 4 ≤ n)
+  calc 2 ^ P * n ^ 10 ≤ 2 ^ (n - 10 * Nat.clog 2 n) * 2 ^ (10 * Nat.clog 2 n) :=
+        Nat.mul_le_mul (Nat.pow_le_pow_right two_pos hP)
+          ((Nat.pow_le_pow_left (Nat.le_pow_clog one_lt_two n) 10).trans_eq
+            (by rw [← pow_mul, Nat.mul_comm]))
+    _ = 2 ^ n := by rw [← pow_add]; congr 1; omega
+
 open Classical in
-private theorem eventually_cut_counting_threshold :
-    ∀ ε : ℝ, 0 < ε → ∀ᶠ n : ℕ in atTop,
-      ((Finset.univ.filter fun g : BooleanFunction n =>
-          CutRepresentable n (cutThreshold n) g).card : ℝ) ≤
-        (ε / 2) * (2 : ℝ) ^ (2 ^ n) := by
-  intro ε hε
-  obtain ⟨K, hK⟩ := exists_nat_gt (4 / ε)
-  filter_upwards [eventually_ge_atTop (max 256 (Nat.clog 2 K + 2)),
-    Nat.eventually_add_mul_log_le (a := 0) (c := 20) (b := 2) one_lt_two]
-    with n hnK hlog_le
-  have hn256 : 256 ≤ n := (le_max_left _ _).trans hnK
-  let P := n - 10 * Nat.clog 2 n
-  let T := cutThreshold n
-  have hclog_le_n : 10 * Nat.clog 2 n ≤ n := by
-    have := (Nat.clog_le_iff_le_pow one_lt_two).mpr (Nat.lt_pow_succ_log_self one_lt_two n).le
-    have := Nat.le_log_of_pow_le one_lt_two (by omega : 2 ^ 4 ≤ n)
-    omega
-  have h2P_small : 100 * (n + 2) * 2 ^ P ≤ 2 ^ n := by
-    have hn3 : 100 * (n + 2) ≤ 2 ^ (10 * Nat.clog 2 n) :=
-      ((by nlinarith : 100 * (n + 2) ≤ n ^ 2).trans
-        (Nat.pow_le_pow_right (by omega : 0 < n) (by decide : 2 ≤ 10))).trans
-        ((Nat.pow_le_pow_left (Nat.le_pow_clog one_lt_two n) 10).trans_eq
-          (by rw [← pow_mul, Nat.mul_comm]))
-    calc 100 * (n + 2) * 2 ^ P = 2 ^ P * (100 * (n + 2)) := Nat.mul_comm _ _
-      _ ≤ 2 ^ P * 2 ^ (10 * Nat.clog 2 n) := Nat.mul_le_mul_left _ hn3
-      _ = 2 ^ n := by rw [← pow_add, Nat.sub_add_cancel hclog_le_n]
+/-- Counting top formulas, leaf budgets and cut functions bounds the functions with a cut
+decomposition into at most `2 ^ P` parts of total leaf size at most `T`. -/
+private theorem card_cutRepresentable_le (n P T : ℕ) :
+    (Finset.univ.filter fun g : BooleanFunction n =>
+      ∃ (S : ℕ) (f_top : BooleanFunction S) (ψ : Fin S → BooleanFunction n),
+        S ≤ 2 ^ P ∧ formulaSize f_top ≤ 2 ^ P ∧ (∑ r : Fin S, formulaSize (ψ r)) ≤ T ∧
+          g = fun z => f_top (fun r => ψ r z)).card ≤
+      (2 ^ P + 1) * ((2 * 2 ^ P + 3) ^ (2 * max 2 (2 ^ P)) * (T + 1) ^ (2 ^ P) *
+        (2 * n + 3) ^ (2 * T + 4 * 2 ^ P)) := by
   let g_of_S (S : ℕ) := Finset.univ.filter fun g : BooleanFunction n =>
     ∃ f_top : BooleanFunction S, ∃ ψ : Fin S → BooleanFunction n,
       formulaSize f_top ≤ 2 ^ P ∧ (∑ r : Fin S, formulaSize (ψ r)) ≤ T ∧
       g = fun z => f_top (fun r => ψ r z)
-  let g_0 := Finset.univ.filter fun g : BooleanFunction n =>
-    ∃ (p_cut : ℕ) (f_top : BooleanFunction 0) (ψ : Fin 0 → BooleanFunction n),
-      p_cut ≤ P ∧ formulaSize f_top ≤ 2 ^ p_cut ∧ (∑ r : Fin 0, formulaSize (ψ r)) ≤ T ∧
-      g = fun z => f_top (fun r => ψ r z)
-  have hcard_S (S : ℕ) (hS1 : 1 ≤ S) (hSP : S ≤ 2 ^ P) :
+  have hcard_S (S : ℕ) (hSP : S ≤ 2 ^ P) :
       (g_of_S S).card ≤
-        (2 * 2 ^ P + 3) ^ (2 * max 2 (2 ^ P)) * (T + 1) ^ S *
-          (2 * n + 3) ^ (2 * T + 4 * S) := by
+        (2 * 2 ^ P + 3) ^ (2 * max 2 (2 ^ P)) * (T + 1) ^ S * (2 * n + 3) ^ (2 * T + 4 * S) := by
     let FtopFin := Finset.univ.filter fun f : BooleanFunction S => formulaSize f ≤ max 2 (2 ^ P)
     let SFin := Finset.univ.filter fun s : Fin S → Fin (T + 1) =>
       (∑ r : Fin S, (s r).val) ≤ T
@@ -1117,7 +932,7 @@ private theorem eventually_cut_counting_threshold :
           ⟨ψ, Fintype.mem_piFinset.mpr fun r => Finset.mem_filter.mpr
             ⟨Finset.mem_univ _, le_max_right _ _⟩, rfl⟩⟩⟩
     have hftop_card : FtopFin.card ≤ (2 * 2 ^ P + 3) ^ (2 * max 2 (2 ^ P)) :=
-      (card_formulaSize_le S (max 2 (2 ^ P)) hS1 (le_max_left _ _)).trans
+      (card_formulaSize_le S (max 2 (2 ^ P)) (le_max_left _ _)).trans
         (Nat.pow_le_pow_left (by omega) _)
     have hsfin_card : SFin.card ≤ (T + 1) ^ S := (Finset.card_le_univ SFin).trans_eq (by simp)
     have hinner (f_top : BooleanFunction S) :
@@ -1135,7 +950,7 @@ private theorem eventually_cut_counting_threshold :
               formulaSize u ≤ max 2 (s r).val).card
           ≤ ∏ r : Fin S, (2 * n + 3) ^ (2 * (s r).val + 4) :=
             Finset.prod_le_prod fun r _ =>
-              (card_formulaSize_le n (max 2 (s r).val) (by omega) (le_max_left _ _)).trans
+              (card_formulaSize_le n (max 2 (s r).val) (le_max_left _ _)).trans
                 (Nat.pow_le_pow_right (by omega) (by omega))
         _ = (2 * n + 3) ^ (∑ r : Fin S, (2 * (s r).val + 4)) := Finset.prod_pow_eq_pow_sum _ _ _
         _ ≤ (2 * n + 3) ^ (2 * T + 4 * S) := by
@@ -1149,45 +964,49 @@ private theorem eventually_cut_counting_threshold :
       ((T + 1) ^ S * (2 * n + 3) ^ (2 * T + 4 * S)) fun f_top _ => hinner f_top).trans
       (by simpa only [smul_eq_mul] using Nat.mul_le_mul_right _ hftop_card)
     simpa only [Nat.mul_assoc] using houter
-  have hS0 : g_0.card ≤ 2 := by
-    refine (Finset.card_le_card
-      (t := (Finset.univ : Finset Bool).image fun b (_ : BitString n) => b) fun g hg => ?_).trans
-      (Finset.card_image_le.trans_eq (by rw [Finset.card_univ, Fintype.card_bool]))
-    rcases (Finset.mem_filter.mp hg).2 with ⟨_, f_top, _, _, _, _, rfl⟩
-    refine Finset.mem_image.mpr ⟨f_top Fin.elim0, Finset.mem_univ _, funext fun _z => ?_⟩
-    exact congrArg f_top (funext fun r => r.elim0)
+  have hsub : (Finset.univ.filter fun g : BooleanFunction n =>
+      ∃ (S : ℕ) (f_top : BooleanFunction S) (ψ : Fin S → BooleanFunction n),
+        S ≤ 2 ^ P ∧ formulaSize f_top ≤ 2 ^ P ∧ (∑ r : Fin S, formulaSize (ψ r)) ≤ T ∧
+          g = fun z => f_top (fun r => ψ r z)) ⊆ (Finset.range (2 ^ P + 1)).biUnion g_of_S := by
+    intro g hg
+    obtain ⟨S, f_top, ψ, hS, hf, hψ, hgeq⟩ := (Finset.mem_filter.mp hg).2
+    exact Finset.mem_biUnion.mpr ⟨S, Finset.mem_range.mpr (by omega),
+      Finset.mem_filter.mpr ⟨Finset.mem_univ _, f_top, ψ, hf, hψ, hgeq⟩⟩
+  refine (Finset.card_le_card hsub).trans ((Finset.card_biUnion_le).trans ?_)
+  refine (Finset.sum_le_card_nsmul _ _ _ fun S hS => ?_).trans
+    (by rw [Finset.card_range, smul_eq_mul])
+  have hS : S ≤ 2 ^ P := Nat.lt_succ_iff.mp (Finset.mem_range.mp hS)
+  exact (hcard_S S hS).trans (by gcongr)
+
+open Classical in
+private theorem eventually_cut_counting_threshold :
+    ∀ ε : ℝ, 0 < ε → ∀ᶠ n : ℕ in atTop,
+      ((Finset.univ.filter fun g : BooleanFunction n =>
+          CutRepresentable n (cutThreshold n) g).card : ℝ) ≤
+        (ε / 2) * (2 : ℝ) ^ (2 ^ n) := by
+  intro ε hε
+  obtain ⟨K, hK⟩ := exists_nat_gt (2 / ε)
+  filter_upwards [eventually_ge_atTop (max 256 (Nat.clog 2 K + 2)),
+    Nat.eventually_add_mul_log_le (a := 0) (c := 20) (b := 2) one_lt_two]
+    with n hnK hlog_le
+  have hn256 : 256 ≤ n := (le_max_left _ _).trans hnK
+  let P := n - 10 * Nat.clog 2 n
+  let T := cutThreshold n
+  have h2P_small : 100 * (n + 2) * 2 ^ P ≤ 2 ^ n := by
+    have h10 : 100 * (n + 2) ≤ n ^ 10 := (by nlinarith : 100 * (n + 2) ≤ n ^ 2).trans
+      (Nat.pow_le_pow_right (by omega) (by decide))
+    calc 100 * (n + 2) * 2 ^ P ≤ 2 ^ P * n ^ 10 := by
+          rw [Nat.mul_comm]; exact Nat.mul_le_mul_left _ h10
+      _ ≤ 2 ^ n := two_pow_mul_pow_ten_le (by omega) (by omega) le_rfl
   have htotal :
       (Finset.univ.filter fun g : BooleanFunction n => CutRepresentable n T g).card ≤
-        2 + 2 ^ P * ((2 * 2 ^ P + 3) ^ (2 * max 2 (2 ^ P)) * (T + 1) ^ (2 ^ P) *
+        (2 ^ P + 1) * ((2 * 2 ^ P + 3) ^ (2 * max 2 (2 ^ P)) * (T + 1) ^ (2 ^ P) *
           (2 * n + 3) ^ (2 * T + 4 * 2 ^ P)) := by
-    have hsub_tot :
-        Finset.univ.filter (fun g : BooleanFunction n => CutRepresentable n T g) ⊆
-          g_0 ∪ (Finset.Icc 1 (2 ^ P)).biUnion g_of_S := by
-      intro g hg
-      rcases (Finset.mem_filter.mp hg).2 with ⟨p_cut, S, f_top, ψ, hp, hS, hf, hψ, hgeq⟩
-      rcases eq_or_ne S 0 with rfl | hSne
-      · exact Finset.mem_union_left _
-          (Finset.mem_filter.mpr ⟨Finset.mem_univ _, p_cut, f_top, ψ, hp, hf, hψ, hgeq⟩)
-      · exact Finset.mem_union_right _ (Finset.mem_biUnion.mpr
-          ⟨S, Finset.mem_Icc.mpr ⟨by omega, hS.trans (Nat.pow_le_pow_right (by decide) hp)⟩,
-          Finset.mem_filter.mpr ⟨Finset.mem_univ _, f_top, ψ,
-            hf.trans (Nat.pow_le_pow_right (by decide) hp), hψ, hgeq⟩⟩)
-    refine (Finset.card_le_card hsub_tot).trans ((Finset.card_union_le _ _).trans ?_)
-    have hbi := Finset.card_biUnion_le (s := Finset.Icc 1 (2 ^ P)) (t := g_of_S)
-    have hsum := Finset.sum_le_card_nsmul (Finset.Icc 1 (2 ^ P)) (fun S => (g_of_S S).card)
-      ((2 * 2 ^ P + 3) ^ (2 * max 2 (2 ^ P)) * (T + 1) ^ (2 ^ P) *
-        (2 * n + 3) ^ (2 * T + 4 * 2 ^ P)) fun S hS => by
-      rw [Finset.mem_Icc] at hS
-      refine (hcard_S S hS.1 hS.2).trans ?_
-      gcongr
-      · exact hS.2
-      · exact hS.2
-    have h2P_pos : 1 ≤ 2 ^ P := Nat.one_le_two_pow
-    have hcard_Icc : (Finset.Icc 1 (2 ^ P)).card ≤ 2 ^ P := by
-      rw [Nat.card_Icc]
-      omega
-    exact Nat.add_le_add hS0 (hbi.trans (hsum.trans (by
-      simpa only [smul_eq_mul] using Nat.mul_le_mul_right _ hcard_Icc)))
+    refine (Finset.card_le_card fun g hg => ?_).trans (card_cutRepresentable_le n P T)
+    obtain ⟨p_cut, S, f_top, ψ, hp, hS, hf, hψ, hgeq⟩ := (Finset.mem_filter.mp hg).2
+    have hpow : 2 ^ p_cut ≤ 2 ^ P := Nat.pow_le_pow_right two_pos hp
+    exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, S, f_top, ψ, hS.trans hpow, hf.trans hpow,
+      hψ, hgeq⟩
   have halph1 : 2 * 2 ^ P + 3 ≤ 2 ^ (n + 2) := by
     have : 2 ^ P ≤ 2 ^ n := Nat.pow_le_pow_right (by decide) (Nat.sub_le _ _)
     have : 2 ^ 8 ≤ 2 ^ n := Nat.pow_le_pow_right (by decide) (by omega)
@@ -1208,7 +1027,7 @@ private theorem eventually_cut_counting_threshold :
       _ ≤ 2 ^ n := by
           dsimp only [T, cutThreshold]
           exact Nat.div_mul_le_self _ _
-  have hrem_exp : P + (n + 2) * (2 * max 2 (2 ^ P)) + (n + 1) * 2 ^ P +
+  have hrem_exp : P + 1 + (n + 2) * (2 * max 2 (2 ^ P)) + (n + 1) * 2 ^ P +
       (Nat.log 2 n + 3) * (4 * 2 ^ P) ≤ 2 ^ n / 8 := by
     have hlog3 : Nat.log 2 n + 3 ≤ n + 2 := by
       have := Nat.log_le_self 2 n
@@ -1216,52 +1035,39 @@ private theorem eventually_cut_counting_threshold :
     have hmax_le : 2 * max 2 (2 ^ P) ≤ 4 * 2 ^ P := by
       have : 1 ≤ 2 ^ P := Nat.one_le_two_pow
       omega
-    have hP_le : P ≤ 2 ^ P := (Nat.lt_two_pow_self (n := P)).le
+    have h1 : P + 1 ≤ (n + 2) * 2 ^ P :=
+      Nat.lt_two_pow_self.trans_le (Nat.le_mul_of_pos_left _ (by omega))
     rw [Nat.le_div_iff_mul_le (by decide)]
-    have hbig : (P + (n + 2) * (2 * max 2 (2 ^ P)) + (n + 1) * 2 ^ P +
+    have hbig : (P + 1 + (n + 2) * (2 * max 2 (2 ^ P)) + (n + 1) * 2 ^ P +
         (Nat.log 2 n + 3) * (4 * 2 ^ P)) * 8 ≤ 100 * (n + 2) * 2 ^ P := by
-      have h1 : P ≤ (n + 2) * 2 ^ P := hP_le.trans (Nat.le_mul_of_pos_left _ (by omega))
-      nlinarith
+      nlinarith [Nat.mul_le_mul_left (n + 2) hmax_le, Nat.mul_le_mul_right (4 * 2 ^ P) hlog3,
+        Nat.mul_le_mul_right (2 ^ P) (Nat.le_succ (n + 1))]
     exact hbig.trans h2P_small
   have hpow_tot :
-      2 ^ P * ((2 * 2 ^ P + 3) ^ (2 * max 2 (2 ^ P)) * (T + 1) ^ (2 ^ P) *
+      (2 ^ P + 1) * ((2 * 2 ^ P + 3) ^ (2 * max 2 (2 ^ P)) * (T + 1) ^ (2 ^ P) *
         (2 * n + 3) ^ (2 * T + 4 * 2 ^ P)) ≤ 2 ^ (2 ^ n / 4 + 2 ^ n / 8) := by
-    calc 2 ^ P * ((2 * 2 ^ P + 3) ^ (2 * max 2 (2 ^ P)) * (T + 1) ^ (2 ^ P) *
+    have h2P1 : 2 ^ P + 1 ≤ 2 ^ (P + 1) := by
+      rw [pow_succ]
+      have : 1 ≤ 2 ^ P := Nat.one_le_two_pow
+      omega
+    calc (2 ^ P + 1) * ((2 * 2 ^ P + 3) ^ (2 * max 2 (2 ^ P)) * (T + 1) ^ (2 ^ P) *
           (2 * n + 3) ^ (2 * T + 4 * 2 ^ P))
-        ≤ 2 ^ P * ((2 ^ (n + 2)) ^ (2 * max 2 (2 ^ P)) * (2 ^ (n + 1)) ^ (2 ^ P) *
+        ≤ 2 ^ (P + 1) * ((2 ^ (n + 2)) ^ (2 * max 2 (2 ^ P)) * (2 ^ (n + 1)) ^ (2 ^ P) *
           (2 ^ (Nat.log 2 n + 3)) ^ (2 * T + 4 * 2 ^ P)) := by gcongr
-      _ = 2 ^ ((P + (n + 2) * (2 * max 2 (2 ^ P)) + (n + 1) * 2 ^ P +
+      _ = 2 ^ ((P + 1 + (n + 2) * (2 * max 2 (2 ^ P)) + (n + 1) * 2 ^ P +
             (Nat.log 2 n + 3) * (4 * 2 ^ P)) + (Nat.log 2 n + 3) * (2 * T)) := by
           simp only [← pow_mul, ← pow_add]
           congr 1
           ring
       _ ≤ 2 ^ (2 ^ n / 4 + 2 ^ n / 8) := Nat.pow_le_pow_right (by decide) (by omega)
-  have hcard_le_2 : (Finset.univ.filter fun g : BooleanFunction n => CutRepresentable n T g).card ≤
-      2 ^ (2 ^ n - (n - 1)) := by
-    have h2n_big_n : 100 * (n + 2) ≤ 2 ^ n :=
-      (Nat.le_mul_of_pos_right (100 * (n + 2)) (Nat.one_le_two_pow : 0 < 2 ^ P)).trans h2P_small
-    have hpow_sub : 2 ^ (2 ^ n / 4 + 2 ^ n / 8) * 2 ≤ 2 ^ (2 ^ n - (n - 1)) := by
-      rw [← pow_succ]
-      exact Nat.pow_le_pow_right (by decide) (by omega)
-    have h2ge2 : 2 ≤ 2 ^ (2 ^ n / 4 + 2 ^ n / 8) :=
-      Nat.le_self_pow (by
-        have : 2 ^ 8 ≤ 2 ^ n := Nat.pow_le_pow_right (by decide) (by omega)
-        omega) 2
-    exact (htotal.trans (Nat.add_le_add_left hpow_tot 2)).trans (by omega)
+  have h2n_big : 100 * (n + 2) ≤ 2 ^ n :=
+    (Nat.le_mul_of_pos_right (100 * (n + 2)) (Nat.one_le_two_pow : 0 < 2 ^ P)).trans h2P_small
   have hK_pow : K ≤ 2 ^ (n - 1) :=
     (Nat.le_pow_clog one_lt_two K).trans (Nat.pow_le_pow_right (by decide)
       (by have := (le_max_right _ _).trans hnK; omega))
-  have hprod : ((2 ^ (2 ^ n - (n - 1)) : ℕ) : ℝ) * (2 / ε) ≤ (2 : ℝ) ^ (2 ^ n) := by
-    have h2e_le : 2 / ε ≤ (2 : ℝ) ^ (n - 1) :=
-      ((by gcongr; norm_num : 2 / ε ≤ 4 / ε).trans hK.le).trans (by exact_mod_cast hK_pow)
-    have hmul_eq : 2 ^ (2 ^ n - (n - 1)) * 2 ^ (n - 1) ≤ 2 ^ (2 ^ n) := by
-      have : n ≤ 2 ^ n := Nat.lt_two_pow_self.le
-      rw [← pow_add]
-      exact Nat.pow_le_pow_right (by decide) (by omega)
-    exact (mul_le_mul_of_nonneg_left h2e_le (Nat.cast_nonneg _)).trans (by exact_mod_cast hmul_eq)
-  rw [← le_div_iff₀ (by positivity)] at hprod
-  exact (by exact_mod_cast hcard_le_2 : ((Finset.univ.filter fun g : BooleanFunction n =>
-    CutRepresentable n T g).card : ℝ) ≤ _).trans (hprod.trans_eq (by field_simp))
+  exact cast_le_half_eps_of_le_pow hε ((Nat.sub_le n 1).trans Nat.lt_two_pow_self.le)
+    ((htotal.trans hpow_tot).trans (Nat.pow_le_pow_right two_pos (by omega)))
+    (hK.le.trans (by exact_mod_cast hK_pow))
 
 private theorem rpExpect_cut_leafSum_lb {n S' : ℕ} {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     (g : BooleanFunction n) (hbad : (n : ℝ) * rpProb p (rowConst g) ≤ 1 / 2)
@@ -1273,60 +1079,34 @@ private theorem rpExpect_cut_leafSum_lb {n S' : ℕ} {p : ℝ} (hp0 : 0 ≤ p) (
     ((cutThreshold n : ℝ) / 2) ≤
       rpExpect p (fun ρ =>
         ∑ r' : Fin S', (formulaSize ((ψ' r').eval interpretation ∘ ρ.fill) : ℝ)) := by
-  let bad := Finset.univ.filter fun ρ : PartialAssignment (Fin (n * n)) =>
-    ∃ i : Fin n, blockRestrict ρ i ∈ rowConst g
-  let good := badᶜ
-  have hbad_prob : rpProb p bad ≤ 1 / 2 := (rpProb_exists_rowConst_le hp0 hp1 g).trans hbad
-  have hsum1 : rpProb p good + rpProb p bad = 1 :=
-    (Finset.sum_compl_add_sum bad (rpWeight p)).trans (sum_rpWeight p)
-  have hgood_prob : (1 / 2 : ℝ) ≤ rpProb p good := by linarith
-  have hgood_lb : ∀ ρ ∈ good,
-      (cutThreshold n : ℝ) ≤
-        ∑ r' : Fin S', (formulaSize ((ψ' r').eval interpretation ∘ ρ.fill) : ℝ) := by
-    intro ρ hρ
-    have hnot : ρ ∉ bad := Finset.mem_compl.mp hρ
-    have hsurv : ∀ i : Fin n, ∃ u v : BitString n,
-        g ((blockRestrict ρ i).fill u) ≠ g ((blockRestrict ρ i).fill v) := by
-      intro i; by_contra hcon; push Not at hcon
-      exact hnot (Finset.mem_filter.mpr
-        ⟨Finset.mem_univ _, i, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hcon⟩⟩)
-    obtain ⟨σ, hσ_leaf, hσ_eval⟩ := exists_blockCompose_edge_subst g ρ hsurv
-    classical
-    choose F_r hF_r hFL_r using fun r' : Fin S' =>
-      exists_computes_leafSize_eq ((ψ' r').eval interpretation ∘ ρ.fill)
-    let ψ_res : Fin S' → Formula signature n := fun r' => (F_r r').bind σ
-    have htop_eval : g = fun z =>
-        (Φ_top'.eval interpretation) (fun r' => (ψ_res r').eval interpretation z) := by
-      funext z
-      have hsub : ∀ r', (ψ_res r').eval interpretation z =
-          (ψ' r').eval interpretation (ρ.fill fun u => (σ u).eval interpretation z) := by
-        intro r'
-        dsimp only [ψ_res]
-        rw [Formula.eval_bind, hF_r]
-        rfl
-      simp_rw [hsub]
-      rw [← Formula.eval_bind, hcomp, hσ_eval]
-    have hle_sum : ∑ r' : Fin S', formulaSize ((ψ_res r').eval interpretation) ≤
-        ∑ r' : Fin S', formulaSize ((ψ' r').eval interpretation ∘ ρ.fill) :=
-      Finset.sum_le_sum fun r' _ =>
-        (formulaSize_le (fun _ => rfl)).trans
-          (((F_r r').leafSize_bind_le hσ_leaf).trans (hFL_r r').le)
-    have hgt : cutThreshold n <
-        ∑ r' : Fin S', formulaSize ((ψ' r').eval interpretation ∘ ρ.fill) := by
-      by_contra hle; push Not at hle
-      exact hnot_cut ⟨p_cut, S', Φ_top'.eval interpretation,
-        fun r' => (ψ_res r').eval interpretation,
-        hp_cut, hS', (formulaSize_le (fun _ => rfl)).trans hltop, hle_sum.trans hle, htop_eval⟩
-    exact_mod_cast hgt.le
-  calc (cutThreshold n : ℝ) / 2 ≤ (cutThreshold n : ℝ) * rpProb p good := by
-        rw [div_eq_mul_inv, ← one_div]
-        exact mul_le_mul_of_nonneg_left hgood_prob (Nat.cast_nonneg _)
-    _ = rpExpect p (fun ρ => (cutThreshold n : ℝ) * (if ρ ∈ good then 1 else 0)) := by
-        rw [rpExpect_const_mul, rpExpect_indicator]
-    _ ≤ _ := rpExpect_mono hp0 hp1 fun ρ => by
-        split_ifs with hρ
-        · simpa only [mul_one] using hgood_lb ρ hρ
-        · simp only [mul_zero]; positivity
+  refine half_le_rpExpect_of_all_rows_survive hp0 hp1 g hbad
+    (fun _ => Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _)
+    fun (ρ : PartialAssignment (Fin (n * n))) hsurv => ?_
+  obtain ⟨σ, hσ_leaf, hσ_eval⟩ := exists_blockCompose_edge_subst g ρ hsurv
+  classical
+  choose F_r hF_r hFL_r using fun r' : Fin S' =>
+    exists_computes_leafSize_eq ((ψ' r').eval interpretation ∘ ρ.fill)
+  let ψ_res : Fin S' → Formula signature n := fun r' => (F_r r').bind σ
+  have htop_eval : g = fun z =>
+      (Φ_top'.eval interpretation) (fun r' => (ψ_res r').eval interpretation z) := by
+    funext z
+    have hsub : ∀ r', (ψ_res r').eval interpretation z =
+        (ψ' r').eval interpretation (ρ.fill fun u => (σ u).eval interpretation z) := by
+      intro r'
+      dsimp only [ψ_res]
+      rw [Formula.eval_bind, hF_r]
+      rfl
+    simp_rw [hsub]
+    rw [← Formula.eval_bind, hcomp, hσ_eval]
+  have hle_sum : ∑ r' : Fin S', formulaSize ((ψ_res r').eval interpretation) ≤
+      ∑ r' : Fin S', formulaSize ((ψ' r').eval interpretation ∘ ρ.fill) :=
+    Finset.sum_le_sum fun r' _ =>
+      (formulaSize_le (fun _ => rfl)).trans
+        (((F_r r').leafSize_bind_le hσ_leaf).trans (hFL_r r').le)
+  by_contra! hlt
+  exact hnot_cut ⟨p_cut, S', Φ_top'.eval interpretation, fun r' => (ψ_res r').eval interpretation,
+    hp_cut, hS', (formulaSize_le (fun _ => rfl)).trans hltop,
+    hle_sum.trans (by exact_mod_cast hlt.le), htop_eval⟩
 
 open Classical in
 /-- **Cut-subformula sharing leaf-sum lower bound for random self-composition.**
@@ -1354,139 +1134,92 @@ theorem selfComposition_cutSharing_leafSize_lower_bound_density :
   let p : ℝ := 4 * Real.log (n : ℝ) / (n : ℝ)
   have h2n_big_real : (1000 : ℝ) * ((Nat.log 2 n : ℝ) + 4) ≤ (2 : ℝ) ^ n := by
     exact_mod_cast h2n_big
-  let bad1 := Finset.univ.filter fun g : BooleanFunction n =>
-    (1 / 2 : ℝ) < (n : ℝ) * rpProb p (rowConst g)
-  let bad2 := Finset.univ.filter fun g : BooleanFunction n =>
-    CutRepresentable n (cutThreshold n) g
-  let target := Finset.univ.filter fun g : BooleanFunction n =>
-    ∀ (p_cut S : ℕ) (Φ_top : Formula signature S) (ψ : Fin S → Formula signature (n * n)),
-      p_cut ≤ n - 10 * Nat.clog 2 n → Φ_top.depthWith binaryCost ≤ p_cut →
-      (Φ_top.bind ψ).Computes interpretation (BooleanFunction.blockCompose g g) →
-      ((n : ℝ) ^ 2 * (2 : ℝ) ^ n) / (Real.logb 2 (n : ℝ)) ^ 5 ≤
-        ∑ r : Fin S, ((ψ r).leafSize : ℝ)
-  have hcompl : (bad1 ∪ bad2)ᶜ ⊆ target := by
-    intro g hg
-    rw [Finset.mem_compl, Finset.mem_union, not_or] at hg
-    have hg1 : (n : ℝ) * rpProb p (rowConst g) ≤ 1 / 2 := by
-      by_contra hlt; push Not at hlt
-      exact hg.1 (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlt⟩)
-    have hg2 : ¬ CutRepresentable n (cutThreshold n) g := fun hc =>
-      hg.2 (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hc⟩)
-    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun p_cut S Φ_top ψ hp_cut hd_top hcomp => ?_⟩
-    let U := usedInputs Φ_top
-    let S' := Fintype.card U
-    let e := Fintype.equivFin U
-    let Φ_top' := compressFormula e Φ_top (Finset.Subset.rfl)
-    let ψ' : Fin S' → Formula signature (n * n) := fun r' => ψ (e.symm r').val
-    have hltop : Φ_top.leafSize ≤ 2 ^ p_cut :=
-      (leafSize_le_two_pow_depthWith_binaryCost Φ_top).trans
-        (Nat.pow_le_pow_right (by decide) hd_top)
-    have hS' : S' ≤ 2 ^ p_cut := by
-      have hcard_eq : S' = U.card := Fintype.card_coe U
-      exact hcard_eq ▸ (card_usedInputs_le_leafSize Φ_top).trans hltop
-    have hltop' : Φ_top'.leafSize ≤ 2 ^ p_cut := (leafSize_compressFormula e Φ_top _).symm ▸ hltop
-    have hcomp' : (Φ_top'.bind ψ').Computes interpretation (BooleanFunction.blockCompose g g) := by
-      intro x
-      rw [eval_compressFormula_bind]
-      exact hcomp x
-    have hlb := rpExpect_cut_leafSum_lb hp0.le hp1 g hg1 hg2 hp_cut hS' Φ_top' hltop' ψ' hcomp'
-    have hsum_expect : rpExpect p (fun ρ => ∑ r' : Fin S',
-          (formulaSize ((ψ' r').eval interpretation ∘ ρ.fill) : ℝ)) =
-        ∑ r' : Fin S',
-          rpExpect p (fun ρ => (formulaSize ((ψ' r').eval interpretation ∘ ρ.fill) : ℝ)) := by
-      unfold rpExpect
-      simp_rw [Finset.mul_sum]
-      exact Finset.sum_comm
-    have hub_each : ∀ r' : Fin S',
-        rpExpect p (fun ρ => (formulaSize ((ψ' r').eval interpretation ∘ ρ.fill) : ℝ)) ≤
-          12000 * p ^ 2 * ((ψ' r').leafSize : ℝ) * Real.logb 2 (n : ℝ) *
-            Real.sqrt (Real.logb 2 (n : ℝ)) + 2 * p * Real.sqrt ((ψ' r').leafSize : ℝ) :=
-      fun r' => expected_formulaSize_bound_clean hp0 hp1 (by omega) hp_low (ψ' r')
-    let sumLeaf' : ℝ := ∑ r' : Fin S', ((ψ' r').leafSize : ℝ)
-    have hcs : (∑ r' : Fin S', Real.sqrt ((ψ' r').leafSize : ℝ)) ≤
-        Real.sqrt ((S' : ℝ) * sumLeaf') := by
-      rw [← Real.sqrt_sq (Finset.sum_nonneg fun _ _ => Real.sqrt_nonneg _)]
-      refine Real.sqrt_le_sqrt ?_
-      have hsq := sq_sum_le_card_mul_sum_sq (s := (Finset.univ : Finset (Fin S')))
-        (f := fun r' => Real.sqrt ((ψ' r').leafSize : ℝ))
-      simpa only [Finset.card_univ, Fintype.card_fin, Real.sq_sqrt (Nat.cast_nonneg _)] using hsq
-    have hT_le : (cutThreshold n : ℝ) / 2 ≤
-        12000 * p ^ 2 * sumLeaf' * Real.logb 2 (n : ℝ) * Real.sqrt (Real.logb 2 (n : ℝ)) +
-          2 * p * Real.sqrt ((S' : ℝ) * sumLeaf') := by
-      have hub_tot :
-          ∑ r' : Fin S',
-              rpExpect p (fun ρ => (formulaSize ((ψ' r').eval interpretation ∘ ρ.fill) : ℝ)) ≤
-            12000 * p ^ 2 * sumLeaf' * Real.logb 2 (n : ℝ) * Real.sqrt (Real.logb 2 (n : ℝ)) +
-              2 * p * Real.sqrt ((S' : ℝ) * sumLeaf') := by
-        calc ∑ r' : Fin S', _ ≤ ∑ r' : Fin S', _ := Finset.sum_le_sum fun r' _ => hub_each r'
-          _ = 12000 * p ^ 2 * sumLeaf' * Real.logb 2 (n : ℝ) * Real.sqrt (Real.logb 2 (n : ℝ)) +
-                2 * p * ∑ r' : Fin S', Real.sqrt ((ψ' r').leafSize : ℝ) := by
-              have hsum1 : ∑ r' : Fin S',
-                  12000 * p ^ 2 * ((ψ' r').leafSize : ℝ) * Real.logb 2 (n : ℝ) *
-                    Real.sqrt (Real.logb 2 (n : ℝ)) =
-                  12000 * p ^ 2 * sumLeaf' * Real.logb 2 (n : ℝ) *
-                    Real.sqrt (Real.logb 2 (n : ℝ)) := by
-                dsimp only [sumLeaf']
-                simp_rw [Finset.mul_sum, Finset.sum_mul]
-              have hsum2 : ∑ r' : Fin S', 2 * p * Real.sqrt ((ψ' r').leafSize : ℝ) =
-                  2 * p * ∑ r' : Fin S', Real.sqrt ((ψ' r').leafSize : ℝ) := by
-                rw [Finset.mul_sum]
-              rw [Finset.sum_add_distrib, hsum1, hsum2]
-          _ ≤ _ := by gcongr
-      exact hlb.trans (hsum_expect ▸ hub_tot)
-    have hS_small : (S' : ℝ) ≤ (cutThreshold n : ℝ) / 4 := by
-      have h10clog : n ^ 10 ≤ 2 ^ (10 * Nat.clog 2 n) := by
-        calc n ^ 10 ≤ (2 ^ Nat.clog 2 n) ^ 10 :=
-              Nat.pow_le_pow_left (Nat.le_pow_clog one_lt_two n) 10
-          _ = 2 ^ (10 * Nat.clog 2 n) := by rw [← pow_mul, Nat.mul_comm]
-      have hclog_le : 10 * Nat.clog 2 n ≤ n := by
-        have : Nat.clog 2 n ≤ Nat.log 2 n + 1 :=
-          (Nat.clog_le_iff_le_pow one_lt_two).mpr (Nat.lt_pow_succ_log_self one_lt_two n).le
-        have hlog4 : 4 ≤ Nat.log 2 n := Nat.le_log_of_pow_le one_lt_two (by omega : 2 ^ 4 ≤ n)
-        have hlog20_n : 20 * Nat.log 2 n ≤ n := by omega
-        omega
-      have hS'_le_div : S' * n ^ 10 ≤ 2 ^ n := by
-        calc S' * n ^ 10 ≤ 2 ^ (n - 10 * Nat.clog 2 n) * 2 ^ (10 * Nat.clog 2 n) :=
-              Nat.mul_le_mul (hS'.trans (Nat.pow_le_pow_right (by decide) hp_cut)) h10clog
-          _ = 2 ^ n := by rw [← pow_add]; congr 1; omega
-      have hdiv_le : 4 * S' ≤ cutThreshold n := by
-        dsimp only [cutThreshold]
-        refine (Nat.le_div_iff_mul_le (by positivity)).mpr ?_
-        have hmul : 4 * (8 * (Nat.log 2 n + 4)) ≤ n ^ 10 := by
-          have hlog_n : Nat.log 2 n ≤ n := Nat.log_le_self 2 n
-          have hsq : 4 * (8 * (n + 4)) ≤ n ^ 2 := by nlinarith
-          calc 4 * (8 * (Nat.log 2 n + 4)) ≤ 4 * (8 * (n + 4)) := by omega
-            _ ≤ n ^ 2 := hsq
-            _ ≤ n ^ 10 := Nat.pow_le_pow_right (by omega : 0 < n) (by decide : 2 ≤ 10)
-        calc 4 * S' * (8 * (Nat.log 2 n + 4)) = S' * (4 * (8 * (Nat.log 2 n + 4))) := by ring
-          _ ≤ S' * n ^ 10 := Nat.mul_le_mul_left S' hmul
-          _ ≤ 2 ^ n := hS'_le_div
-      rw [le_div_iff₀ (by norm_num)]
-      exact_mod_cast (by linarith : S' * 4 ≤ cutThreshold n)
-    have hT_ge : (2 : ℝ) ^ n / (10 * Real.logb 2 (n : ℝ)) ≤ (cutThreshold n : ℝ) :=
-      div_logb_le_natDiv (by decide) (by decide) hlog_lb h2n_big_real
-    have hSleaf_lb := shrinkage_algebra_for_sum
-      (n := n) (p := p) (S_leaf := sumLeaf') (S_cnt := (S' : ℝ)) (T_val := (cutThreshold n : ℝ))
-      hp0 hlog_lb hp_bound hT_ge
-      (Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _) (Nat.cast_nonneg _) hT_le hS_small
-    have hsum_le_orig : sumLeaf' ≤ ∑ r : Fin S, ((ψ r).leafSize : ℝ) := by
-      have heq_u : sumLeaf' = ∑ u ∈ U, ((ψ u).leafSize : ℝ) := by
-        dsimp only [sumLeaf']
-        refine Finset.sum_bij (fun r' _ => (e.symm r').val) (fun r' _ => (e.symm r').property)
-          (fun a b _ _ h => e.symm.injective (Subtype.ext h))
-          (fun u hu => ⟨e ⟨u, hu⟩, Finset.mem_univ _, by simp⟩) (fun r' _ => rfl)
-      rw [heq_u]
-      exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ U)
-        fun r _ _ => Nat.cast_nonneg _
-    exact hSleaf_lb.trans hsum_le_orig
-  have htarget_le := filter_compl_density_le hsurv_bad hcut_all hcompl
-  change _ ≤ ((Finset.univ.filter fun g : BooleanFunction n =>
-      ∀ (p_cut S : ℕ) (Φ_top : Formula signature S) (ψ : Fin S → Formula signature (n * n)),
-        p_cut ≤ n - 10 * Nat.clog 2 n → Φ_top.depthWith binaryCost ≤ p_cut →
-        (Φ_top.bind ψ).Computes interpretation (BooleanFunction.blockCompose g g) →
-        ((n : ℝ) ^ 2 * (2 : ℝ) ^ n) / (Real.logb 2 (n : ℝ)) ^ 5 ≤
-          ∑ r : Fin S, ((ψ r).leafSize : ℝ)).card : ℝ) at htarget_le
-  exact htarget_le
+  refine filter_compl_density_le hsurv_bad hcut_all fun g hg => ?_
+  rw [Finset.mem_compl, Finset.mem_union, not_or] at hg
+  have hg1 : (n : ℝ) * rpProb p (rowConst g) ≤ 1 / 2 := by
+    by_contra hlt; push Not at hlt
+    exact hg.1 (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlt⟩)
+  have hg2 : ¬ CutRepresentable n (cutThreshold n) g := fun hc =>
+    hg.2 (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hc⟩)
+  refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun p_cut S Φ_top ψ hp_cut hd_top hcomp => ?_⟩
+  let U := usedInputs Φ_top
+  let S' := Fintype.card U
+  let e := Fintype.equivFin U
+  let Φ_top' := compressFormula e Φ_top (Finset.Subset.rfl)
+  let ψ' : Fin S' → Formula signature (n * n) := fun r' => ψ (e.symm r').val
+  have hltop : Φ_top.leafSize ≤ 2 ^ p_cut :=
+    (leafSize_le_two_pow_depthWith_binaryCost Φ_top).trans
+      (Nat.pow_le_pow_right (by decide) hd_top)
+  have hS' : S' ≤ 2 ^ p_cut := by
+    have hcard_eq : S' = U.card := Fintype.card_coe U
+    exact hcard_eq ▸ (card_usedInputs_le_leafSize Φ_top).trans hltop
+  have hltop' : Φ_top'.leafSize ≤ 2 ^ p_cut := (leafSize_compressFormula e Φ_top _).symm ▸ hltop
+  have hcomp' : (Φ_top'.bind ψ').Computes interpretation (BooleanFunction.blockCompose g g) := by
+    intro x
+    rw [eval_compressFormula_bind]
+    exact hcomp x
+  have hlb := rpExpect_cut_leafSum_lb hp0.le hp1 g hg1 hg2 hp_cut hS' Φ_top' hltop' ψ' hcomp'
+  have hsum_expect : rpExpect p (fun ρ => ∑ r' : Fin S',
+        (formulaSize ((ψ' r').eval interpretation ∘ ρ.fill) : ℝ)) =
+      ∑ r' : Fin S',
+        rpExpect p (fun ρ => (formulaSize ((ψ' r').eval interpretation ∘ ρ.fill) : ℝ)) := by
+    unfold rpExpect
+    simp_rw [Finset.mul_sum]
+    exact Finset.sum_comm
+  have hub_each : ∀ r' : Fin S',
+      rpExpect p (fun ρ => (formulaSize ((ψ' r').eval interpretation ∘ ρ.fill) : ℝ)) ≤
+        12000 * p ^ 2 * ((ψ' r').leafSize : ℝ) * Real.logb 2 (n : ℝ) *
+          Real.sqrt (Real.logb 2 (n : ℝ)) + 2 * p * Real.sqrt ((ψ' r').leafSize : ℝ) :=
+    fun r' => expected_formulaSize_bound_clean hp0 hp1 (by omega) hp_low (ψ' r')
+  let sumLeaf' : ℝ := ∑ r' : Fin S', ((ψ' r').leafSize : ℝ)
+  have hcs : (∑ r' : Fin S', Real.sqrt ((ψ' r').leafSize : ℝ)) ≤
+      Real.sqrt ((S' : ℝ) * sumLeaf') := by
+    rw [← Real.sqrt_sq (Finset.sum_nonneg fun _ _ => Real.sqrt_nonneg _)]
+    refine Real.sqrt_le_sqrt ?_
+    have hsq := sq_sum_le_card_mul_sum_sq (s := (Finset.univ : Finset (Fin S')))
+      (f := fun r' => Real.sqrt ((ψ' r').leafSize : ℝ))
+    simpa only [Finset.card_univ, Fintype.card_fin, Real.sq_sqrt (Nat.cast_nonneg _)] using hsq
+  have hT_le : (cutThreshold n : ℝ) / 2 ≤
+      12000 * p ^ 2 * sumLeaf' * Real.logb 2 (n : ℝ) * Real.sqrt (Real.logb 2 (n : ℝ)) +
+        2 * p * Real.sqrt ((S' : ℝ) * sumLeaf') := by
+    calc (cutThreshold n : ℝ) / 2 ≤ _ := hlb.trans_eq hsum_expect
+      _ ≤ _ := Finset.sum_le_sum fun r' _ => hub_each r'
+      _ = 12000 * p ^ 2 * sumLeaf' * Real.logb 2 (n : ℝ) * Real.sqrt (Real.logb 2 (n : ℝ)) +
+            2 * p * ∑ r' : Fin S', Real.sqrt ((ψ' r').leafSize : ℝ) := by
+          dsimp only [sumLeaf']
+          simp_rw [Finset.sum_add_distrib, ← Finset.sum_mul, ← Finset.mul_sum]
+      _ ≤ _ := by gcongr
+  have hS_small : (S' : ℝ) ≤ (cutThreshold n : ℝ) / 4 := by
+    have hS'_le_div : S' * n ^ 10 ≤ 2 ^ n :=
+      (Nat.mul_le_mul_right _ hS').trans (two_pow_mul_pow_ten_le (by omega) (by omega) hp_cut)
+    have hdiv_le : 4 * S' ≤ cutThreshold n := by
+      dsimp only [cutThreshold]
+      refine (Nat.le_div_iff_mul_le (by positivity)).mpr ?_
+      have hmul : 4 * (8 * (Nat.log 2 n + 4)) ≤ n ^ 10 := by
+        have hlog_n : Nat.log 2 n ≤ n := Nat.log_le_self 2 n
+        have hsq : 4 * (8 * (n + 4)) ≤ n ^ 2 := by nlinarith
+        calc 4 * (8 * (Nat.log 2 n + 4)) ≤ 4 * (8 * (n + 4)) := by omega
+          _ ≤ n ^ 2 := hsq
+          _ ≤ n ^ 10 := Nat.pow_le_pow_right (by omega : 0 < n) (by decide : 2 ≤ 10)
+      calc 4 * S' * (8 * (Nat.log 2 n + 4)) = S' * (4 * (8 * (Nat.log 2 n + 4))) := by ring
+        _ ≤ S' * n ^ 10 := Nat.mul_le_mul_left S' hmul
+        _ ≤ 2 ^ n := hS'_le_div
+    rw [le_div_iff₀ (by norm_num)]
+    exact_mod_cast (by linarith : S' * 4 ≤ cutThreshold n)
+  have hT_ge : (2 : ℝ) ^ n / (10 * Real.logb 2 (n : ℝ)) ≤ (cutThreshold n : ℝ) :=
+    div_logb_le_natDiv (by decide) (by decide) hlog_lb h2n_big_real
+  have hSleaf_lb := shrinkage_algebra_for_sum
+    (n := n) (p := p) (S_leaf := sumLeaf') (S_cnt := (S' : ℝ)) (T_val := (cutThreshold n : ℝ))
+    hp0 hlog_lb hp_bound hT_ge
+    (Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _) (Nat.cast_nonneg _) hT_le hS_small
+  have hsum_le_orig : sumLeaf' ≤ ∑ r : Fin S, ((ψ r).leafSize : ℝ) := by
+    have heq_u : sumLeaf' = ∑ u ∈ U, ((ψ u).leafSize : ℝ) :=
+      (Fintype.sum_equiv e.symm _ (fun u : U => ((ψ u).leafSize : ℝ)) fun _ => rfl).trans
+        (Finset.sum_coe_sort U fun u => ((ψ u).leafSize : ℝ))
+    rw [heq_u]
+    exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ U)
+      fun r _ _ => Nat.cast_nonneg _
+  exact hSleaf_lb.trans hsum_le_orig
 
 open Classical in
 /-- **Conditional `> 17 * n / 16` depth bound under `2 ^ (-n / 16)` cut sharing.**
@@ -1510,66 +1243,46 @@ theorem selfComposition_cutSharing_depth_gt_seventeen_sixteenths :
     (Nat.tendsto_log_atTop one_lt_two).eventually
       (eventually_mul_add_one_pow_lt_pow (1 : ℝ) 5 (by norm_num : (1 : ℝ) < 4))]
     with n hdens hn16 hlt_4
-  have hcard_le :
-      (Finset.univ.filter fun g : BooleanFunction n =>
-          ∀ (p_cut S : ℕ) (Φ_top : Formula signature S) (ψ : Fin S → Formula signature (n * n)),
-            p_cut ≤ n - 10 * Nat.clog 2 n → Φ_top.depthWith binaryCost ≤ p_cut →
-            (Φ_top.bind ψ).Computes interpretation (BooleanFunction.blockCompose g g) →
-            ((n : ℝ) ^ 2 * (2 : ℝ) ^ n) / (Real.logb 2 (n : ℝ)) ^ 5 ≤
-              ∑ r : Fin S, ((ψ r).leafSize : ℝ)).card ≤
-        (Finset.univ.filter fun g : BooleanFunction n =>
-          ∀ (p_cut h S : ℕ) (Φ_top : Formula signature S) (ψ : Fin S → Formula signature (n * n)),
-            n / 16 ≤ p_cut → p_cut ≤ n - 10 * Nat.clog 2 n →
-            S ≤ 2 ^ (p_cut - n / 16) →
-            Φ_top.depthWith binaryCost ≤ p_cut →
-            (∀ r : Fin S, (ψ r).depthWith binaryCost ≤ h) →
-            (Φ_top.bind ψ).Computes interpretation (BooleanFunction.blockCompose g g) →
-            17 * n / 16 < p_cut + h).card := by
-    refine Finset.card_le_card fun g hg => ?_
-    rw [Finset.mem_filter] at hg ⊢
-    refine ⟨Finset.mem_univ _, fun p_cut h S Φ_top ψ hp_lo hp_hi hS hd_top hψd hcomp => ?_⟩
-    have hsum_lb := hg.2 p_cut S Φ_top ψ hp_hi hd_top hcomp
-    have hn_pos : (0 : ℝ) < (n : ℝ) := by positivity
-    have hlog_pos : 0 < Real.logb 2 (n : ℝ) :=
-      Real.logb_pos one_lt_two (by exact_mod_cast (by omega : 1 < n))
-    have ha_lt : Real.logb 2 (n : ℝ) ≤ (Nat.log 2 n : ℝ) + 1 := by
-      have hpow : (n : ℝ) < (2 : ℝ) ^ (Nat.log 2 n + 1) := by
-        exact_mod_cast Nat.lt_pow_succ_log_self one_lt_two n
-      exact (Real.logb_le_logb_of_le one_lt_two hn_pos hpow.le).trans_eq <| by
-        simpa [Nat.cast_add, Nat.cast_one] using Real.logb_two_pow (Nat.log 2 n + 1)
-    have hlog5_lt : (Real.logb 2 (n : ℝ)) ^ 5 < (n : ℝ) ^ 2 := by
-      have h4 : ((Nat.log 2 n : ℝ) + 1) ^ 5 < (4 : ℝ) ^ (Nat.log 2 n) := by
-        simpa only [one_mul] using hlt_4
-      have h2sq : (4 : ℝ) ^ (Nat.log 2 n) = ((2 : ℝ) ^ (Nat.log 2 n)) ^ 2 := by
-        rw [show (4 : ℝ) = 2 ^ 2 by norm_num, ← pow_mul, mul_comm, pow_mul]
-      have h2le : (2 : ℝ) ^ (Nat.log 2 n) ≤ (n : ℝ) := by
-        exact_mod_cast Nat.pow_log_le_self 2 (by omega : n ≠ 0)
-      calc (Real.logb 2 (n : ℝ)) ^ 5 ≤ ((Nat.log 2 n : ℝ) + 1) ^ 5 := by gcongr
-        _ < (4 : ℝ) ^ (Nat.log 2 n) := h4
-        _ = ((2 : ℝ) ^ (Nat.log 2 n)) ^ 2 := h2sq
-        _ ≤ (n : ℝ) ^ 2 := by gcongr
-    have h2n_lt : (2 : ℝ) ^ n < ((n : ℝ) ^ 2 * (2 : ℝ) ^ n) / (Real.logb 2 (n : ℝ)) ^ 5 := by
-      rw [lt_div_iff₀ (by positivity), mul_comm ((2 : ℝ) ^ n)]
-      exact mul_lt_mul_of_pos_right hlog5_lt (by positivity : (0 : ℝ) < (2 : ℝ) ^ n)
-    have hsum_le : ∑ r : Fin S, ((ψ r).leafSize : ℝ) ≤ (2 : ℝ) ^ (p_cut - n / 16 + h) := by
-      have hleaf_r : ∀ r : Fin S, ((ψ r).leafSize : ℝ) ≤ (2 : ℝ) ^ h := fun r => by
-        exact_mod_cast (leafSize_le_two_pow_depthWith_binaryCost (ψ r)).trans
-          (Nat.pow_le_pow_right (by decide) (hψd r))
-      calc ∑ r : Fin S, ((ψ r).leafSize : ℝ)
-          ≤ ∑ _r : Fin S, (2 : ℝ) ^ h := Finset.sum_le_sum fun r _ => hleaf_r r
-        _ = (S : ℝ) * (2 : ℝ) ^ h := by simp
-        _ ≤ (2 : ℝ) ^ (p_cut - n / 16) * (2 : ℝ) ^ h := by gcongr; exact_mod_cast hS
-        _ = (2 : ℝ) ^ (p_cut - n / 16 + h) := by rw [← pow_add]
-    by_contra hle
-    push Not at hle
-    have hdiv17 : 17 * n / 16 = n + n / 16 := by
-      rw [show 17 * n = n + 16 * n by ring, Nat.add_mul_div_left _ _ (by decide)]
-      ring
-    have hexp_le : p_cut - n / 16 + h ≤ n := by omega
-    have hpow_le : (2 : ℝ) ^ (p_cut - n / 16 + h) ≤ (2 : ℝ) ^ n := by
-      exact_mod_cast Nat.pow_le_pow_right (by decide) hexp_le
-    linarith [h2n_lt, hsum_lb, hsum_le, hpow_le]
-  exact hdens.trans (by exact_mod_cast hcard_le)
+  have hn_pos : (0 : ℝ) < (n : ℝ) := by positivity
+  have hlog_pos : 0 < Real.logb 2 (n : ℝ) :=
+    Real.logb_pos one_lt_two (by exact_mod_cast (by omega : 1 < n))
+  have ha_lt : Real.logb 2 (n : ℝ) ≤ (Nat.log 2 n : ℝ) + 1 := logb_le_natLog_add_one hn_pos
+  have hlog5_lt : (Real.logb 2 (n : ℝ)) ^ 5 < (n : ℝ) ^ 2 := by
+    have h4 : ((Nat.log 2 n : ℝ) + 1) ^ 5 < (4 : ℝ) ^ (Nat.log 2 n) := by
+      simpa only [one_mul] using hlt_4
+    have h2sq : (4 : ℝ) ^ (Nat.log 2 n) = ((2 : ℝ) ^ (Nat.log 2 n)) ^ 2 := by
+      rw [show (4 : ℝ) = 2 ^ 2 by norm_num, ← pow_mul, mul_comm, pow_mul]
+    have h2le : (2 : ℝ) ^ (Nat.log 2 n) ≤ (n : ℝ) := by
+      exact_mod_cast Nat.pow_log_le_self 2 (by omega : n ≠ 0)
+    calc (Real.logb 2 (n : ℝ)) ^ 5 ≤ ((Nat.log 2 n : ℝ) + 1) ^ 5 := by gcongr
+      _ < (4 : ℝ) ^ (Nat.log 2 n) := h4
+      _ = ((2 : ℝ) ^ (Nat.log 2 n)) ^ 2 := h2sq
+      _ ≤ (n : ℝ) ^ 2 := by gcongr
+  have h2n_lt : (2 : ℝ) ^ n < ((n : ℝ) ^ 2 * (2 : ℝ) ^ n) / (Real.logb 2 (n : ℝ)) ^ 5 := by
+    rw [lt_div_iff₀ (by positivity), mul_comm ((2 : ℝ) ^ n)]
+    exact mul_lt_mul_of_pos_right hlog5_lt (by positivity : (0 : ℝ) < (2 : ℝ) ^ n)
+  refine hdens.trans (Nat.cast_le.mpr (Finset.card_le_card fun g hg => ?_))
+  rw [Finset.mem_filter] at hg ⊢
+  refine ⟨Finset.mem_univ _, fun p_cut h S Φ_top ψ hp_lo hp_hi hS hd_top hψd hcomp => ?_⟩
+  have hsum_lb := hg.2 p_cut S Φ_top ψ hp_hi hd_top hcomp
+  have hsum_le : ∑ r : Fin S, ((ψ r).leafSize : ℝ) ≤ (2 : ℝ) ^ (p_cut - n / 16 + h) := by
+    have hleaf_r : ∀ r : Fin S, ((ψ r).leafSize : ℝ) ≤ (2 : ℝ) ^ h := fun r => by
+      exact_mod_cast (leafSize_le_two_pow_depthWith_binaryCost (ψ r)).trans
+        (Nat.pow_le_pow_right (by decide) (hψd r))
+    calc ∑ r : Fin S, ((ψ r).leafSize : ℝ)
+        ≤ ∑ _r : Fin S, (2 : ℝ) ^ h := Finset.sum_le_sum fun r _ => hleaf_r r
+      _ = (S : ℝ) * (2 : ℝ) ^ h := by simp
+      _ ≤ (2 : ℝ) ^ (p_cut - n / 16) * (2 : ℝ) ^ h := by gcongr; exact_mod_cast hS
+      _ = (2 : ℝ) ^ (p_cut - n / 16 + h) := by rw [← pow_add]
+  by_contra hle
+  push Not at hle
+  have hdiv17 : 17 * n / 16 = n + n / 16 := by
+    rw [show 17 * n = n + 16 * n by ring, Nat.add_mul_div_left _ _ (by decide)]
+    ring
+  have hexp_le : p_cut - n / 16 + h ≤ n := by omega
+  have hpow_le : (2 : ℝ) ^ (p_cut - n / 16 + h) ≤ (2 : ℝ) ^ n := by
+    exact_mod_cast Nat.pow_le_pow_right (by decide) hexp_le
+  linarith [h2n_lt, hsum_lb, hsum_le, hpow_le]
 
 private example : ∃ p_cut h S : ℕ, 16384 / 16 ≤ p_cut ∧ p_cut ≤ 16384 - 10 * Nat.clog 2 16384 ∧
     S ≤ 2 ^ (p_cut - 16384 / 16) ∧ 1 ≤ S ∧ 1 ≤ h :=

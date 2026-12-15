@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.Restriction
 import CslibFrontier.Computability.Circuit.Boolean.Formula.ConstantFree
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Data.Fintype.Option
 
 /-!
 # Counting De Morgan formulas by leaf size
@@ -79,10 +78,14 @@ private def evalFormulaWord {b k : ℕ} (code : Fin k → FormulaToken b) : Bool
   fun x => ((List.ofFn code).foldl (evalToken x) []).headD false
 
 /-- Count functions of leaf size at most `s` by padded postfix words for normalized formulas. -/
-theorem card_formulaSize_le (b s : ℕ) (hb : 0 < b) (hs : 2 ≤ s) :
+theorem card_formulaSize_le (b s : ℕ) (hs : 2 ≤ s) :
     (Finset.univ.filter fun f : BooleanFunction b => formulaSize f ≤ s).card ≤
       (2 * b + 3) ^ (2 * s) := by
   classical
+  rcases Nat.eq_zero_or_pos b with rfl | hb
+  · refine (Finset.card_le_univ _).trans ?_
+    simp only [BooleanFunction, Fintype.card_fun, Fintype.card_bool, mul_zero, zero_add]
+    exact Nat.le_self_pow (by omega) 3 |>.trans' (by decide)
   let eval := evalFormulaWord (b := b) (k := 2 * s)
   have hsub : (Finset.univ.filter fun f : BooleanFunction b => formulaSize f ≤ s) ⊆
       Finset.univ.image eval := by
@@ -149,7 +152,7 @@ theorem exists_hard_function_formulaSize_log :
   by_contra! h
   have hall (f : BooleanFunction b) : formulaSize f ≤ s :=
     (Nat.le_div_iff_mul_le hk).2 (by simpa only [Nat.mul_comm] using Nat.le_sub_one_of_lt (h f))
-  have hcard := card_formulaSize_le b s (by omega) hs
+  have hcard := card_formulaSize_le b s hs
   have huniv : (Finset.univ.filter fun f : BooleanFunction b => formulaSize f ≤ s) =
       Finset.univ := Finset.filter_true_of_mem fun f _ => hall f
   rw [huniv, Finset.card_univ, Fintype.card_fun] at hcard
