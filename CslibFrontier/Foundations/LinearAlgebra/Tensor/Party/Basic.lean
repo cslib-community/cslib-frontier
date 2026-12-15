@@ -18,8 +18,6 @@ public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Fintype.Sigma
 public import Mathlib.Order.Basic
 public import Mathlib.Tactic.GCongr.Core
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Tensors over a finite set of parties, restrictions and covers

@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Equivalent
 public import Mathlib.Basic.Real.Basic
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 
 /-!

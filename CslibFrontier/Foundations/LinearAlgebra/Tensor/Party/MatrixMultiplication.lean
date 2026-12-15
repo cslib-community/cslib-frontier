@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Basic
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WireExponent
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
 # Unit exponents and matrix multiplication as three wires

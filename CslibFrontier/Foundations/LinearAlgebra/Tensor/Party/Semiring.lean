@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.DirectSum
 public import Mathlib.Algebra.Order.Ring.Defs
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Unit
-import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # The restriction semiring of party tensors
