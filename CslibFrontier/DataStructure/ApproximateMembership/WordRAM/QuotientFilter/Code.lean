@@ -210,18 +210,14 @@ theorem remEvalCode_exec {base w U w₀ n k : ℕ}
   have hmin : min w₀ (3 * w₀) = w₀ := min_eq_left (by omega)
   have hsub : remSeedAddr base w w₀ n - remSeedOff w w₀ n = base := by
     simp [remSeedAddr, remSeedOff]
-  have hk0 : kwiseMap 0 = qfReg 0 := rfl
   have hk1 : kwiseMap 1 = qfReg 1 := rfl
   wram_exec * [remEvalCode, h0, show base + remSeedOff w w₀ n = remSeedAddr base w w₀ n from rfl]
   wram_call (ReducedKWise.reduceKeyCode_exec (b := w₀) hw₀_pos hw₀
     (((x.set (qfReg 30) (remSeedOff w w₀ n)).set (qfReg 0) (remSeedAddr base w w₀ n)).comap
       kwiseMap)
-    (by
-      simp only [Data.comap_regs, Data.set_regs, hk0, Function.update_self]
-      exact hfit_addr)
     (by simp only [Data.comap_mem, Data.comap_regs]; wram_simp [hseed]; exact γ.isLt)
     (by simp only [Data.comap_regs]; wram_simp [hk1, h1]; exact u.isLt.trans_le hU))
-    renamed injective_kwiseMap with y₀ ⟨⟨hy₀_0, _, hy₀_3, hy₀_mem⟩, hframe⟩
+    renamed injective_kwiseMap with y₀ ⟨⟨hy₀_0, hy₀_3, hy₀_mem⟩, hframe⟩
   have hy0 : y₀.regs (qfReg 0) = remSeedAddr base w w₀ n := by
     rw [show qfReg 0 = kwiseMap 0 from rfl, hy₀_0]
     wram_simp

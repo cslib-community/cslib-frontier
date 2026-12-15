@@ -972,13 +972,11 @@ shifts in `regs 5..10`, and splits `α` and `x' = x.regs 1 &&& (2 ^ m - 1)` into
 
 /-- Stage 1 execution: computes
 `oddMulModWord w₀ (x.mem (x.regs 0)) (x.regs 1) >>> (w₀ - min w₀ (3 * b))`
-into `reg 3` in `39` steps, preserving `reg 0` (which fits a `w`-bit word) and memory. -/
+into `reg 3` in `39` steps, preserving `reg 0` and memory. -/
 theorem reduceKeyCode_exec {w w₀ b : ℕ} (hw₀_pos : 0 < w₀) (hw₀ : w₀ ≤ w) (x : Data 240)
-    (hbase : Fits w (x.regs 0))
     (hα : x.mem (x.regs 0) < 2 ^ (w₀ - 1)) (hu : x.regs 1 < 2 ^ w₀) :
     ∃ y, Exec w (reduceKeyCode w₀ b) x y 39 ∧
       y.regs 0 = x.regs 0 ∧
-      Fits w (y.regs 0) ∧
       y.regs 3 = oddMulModWord w₀ (x.mem (x.regs 0)) (x.regs 1) >>> (w₀ - min w₀ (3 * b)) ∧
       y.mem = x.mem := by
   have hpow_w0 : 2 ^ w₀ ≤ 2 ^ w := Nat.pow_le_pow_right two_pos hw₀
@@ -986,7 +984,7 @@ theorem reduceKeyCode_exec {w w₀ b : ℕ} (hw₀_pos : 0 < w₀) (hw₀ : w₀
   have hα_w : x.mem (x.regs 0) < 2 ^ w₀ := hα.trans hpow_m
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hodd⟩ := oddMulModWord_parts_lt hw₀_pos hα hu
   wram_exec [reduceKeyCode, halfMulSetupCode, halfMulCombineCode, finishReduceCode]
-  wram_simp [oddMulModWord, halfMulMod, hbase]
+  wram_simp [oddMulModWord, halfMulMod]
 
 /-- Step `m` of Stage 2 (`5` instructions): extracts limb `m` of `r_val` from `reg 3` into `xReg m`,
 shifts `reg 3` right by `c`, and zeroes `accReg m`. -/
@@ -1690,12 +1688,8 @@ theorem evalCode_exec {base w U w₀ b b' k : ℕ}
     exact (trinomialPolyEval t k (2 ^ min w₀ (3 * b)) θ.bot r).isLt
   unfold evalCode
   refine WP.Exact.exists_exec (WP.Exact.seq ?_)
-  wram_call (reduceKeyCode_exec (b := b) hw₀_pos hw₀ x
-    (by
-      rw [h0]
-      fits)
-    (by rw [h0, hseed.1]; exact θ.top.isLt)
-    (by rw [h1]; exact u.isLt.trans_le hU)) with y1 ⟨hy1_0, _, hy1_3, hy1_mem⟩
+  wram_call (reduceKeyCode_exec (b := b) hw₀_pos hw₀ x (by rw [h0, hseed.1]; exact θ.top.isLt)
+    (by rw [h1]; exact u.isLt.trans_le hU)) with y1 ⟨hy1_0, hy1_3, hy1_mem⟩
   refine WP.Exact.seq ?_
   wram_call (initLimbsCode_exec (t := t) hc_lt hr_lt_w y1 (hy1_3.trans hr_eq))
     with y2 ⟨hy2_0, hy2_x, hy2_acc, hy2_mem⟩
