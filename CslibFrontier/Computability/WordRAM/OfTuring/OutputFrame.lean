@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.WordRAM.ExactMemoryWindow
-import CslibFrontier.Computability.WordRAM.OfTuring
 import CslibFrontier.Computability.WordRAM.OfTuring.OutputTape
 import CslibFrontier.Computability.WordRAM.ScratchInput
 import Cslib.Foundations.Data.Fin.Tuple
