@@ -213,9 +213,9 @@ example (secret : (κ : ℕ) → PMF (Fin 1 → Fin 2 → ZMod 17))
 
 /-- Concrete strict-PPT noiseless even-modulus parity break at valid gadget width
 `d = 2, q = 4, b = 2, ℓ = 1` (`4 ≤ 2 ^ (1 * 2) = 4`, exact advantage `3 / 4` between `0` and `1`,
-and `WithinDistinguisherControl` refutation for any `ε 0 B < 3 / 4`) plus exponential
-secret-search break at `d = 1, q = 8, b = 2, ℓ = 2, B_e = 1` (`8 ≤ 2 ^ (2 * 2)`, `3 ^ 4 = 81 <
-512 = 8 ^ 3`, advantage `≥ 1 - 81 / 512 > 0`). -/
+and `WithinDistinguisherControl` refutation for any `ε 0 B < 3 / 4`) plus unbounded
+exhaustive-search statistical break at `d = 1, q = 8, b = 2, ℓ = 2, B_e = 1` (`8 ≤ 2 ^ (2 * 2)`,
+`3 ^ 4 = 81 < 512 = 8 ^ 3`, advantage `≥ 1 - 81 / 512 > 0`). -/
 example :
     let d : ℕ → ℕ := fun _ => 2
     let q : ℕ → ℕ := fun _ => 4

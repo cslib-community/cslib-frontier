@@ -302,7 +302,8 @@ private theorem rgswBodyIdx_not_lt {ℓ : ℕ} (j : Fin ℓ) : ¬ (rgswBodyIdx j
       ⟨Negacyclic.ofCoeffs (p.1 (rgswBodyIdx j) 0), Negacyclic.ofCoeffs (p.2 (rgswBodyIdx j))⟩ :=
   rfl
 
-/-- Canonical word encoding of `C : RGSWCiphertext d q ℓ` via `ModuleLWE.encodeSample`. -/
+/-- Canonical row-major word encoding of `C : RGSWCiphertext d q ℓ` via `ModuleLWE.encodeSample`
+(placing `C.maskPart` at rows `0 .. ℓ - 1` and `C.bodyPart` at rows `ℓ .. 2 * ℓ - 1`). -/
 @[expose] def encodeRGSW {d q ℓ : ℕ} (C : RGSWCiphertext d q ℓ) : List Bool :=
   ModuleLWE.encodeSample ((pairToRGSWEquiv d q ℓ).symm C)
 
