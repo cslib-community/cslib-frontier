@@ -519,8 +519,7 @@ private theorem acceptProb_qmaAdviceVerifier (b : Bool) (ψ φ : Qubits 1) :
         then ‖Φ.ofLp z‖ ^ 2 else 0)]
   cases b
   · simp_rw [mem_accepting_qmaTail]
-    simp only [eq_self, true_and, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
-      Bool.false_eq_true]
+    simp only [true_and, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, Bool.false_eq_true]
     dsimp only [Φ]
     rw [ofCodes_two_hadamards_tensorState]
   · simp [mem_accepting_qmaTail]
