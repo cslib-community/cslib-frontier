@@ -441,23 +441,11 @@ example (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (users challen
   exact ⟨h1, h2⟩
 
 example :
-    let err : ℝ≥0 :=
-      PrimeOrderGroupFamily.batchConcreteErr
-        schnorrDecodableGroups.toPrimeOrderGroupFamily d23 2 3 10
-    err < 1 ∧ 2 * ((1 : ℝ≥0) / 10) + err < 1 := by
-  have h1 := PrimeOrderGroupFamily.batchConcreteErr_lt_one
+    PrimeOrderGroupFamily.batchConcreteErr
+      schnorrDecodableGroups.toPrimeOrderGroupFamily d23 2 3 10 < 1 :=
+  PrimeOrderGroupFamily.batchConcreteErr_lt_one
     schnorrDecodableGroups.toPrimeOrderGroupFamily (desc := d23) (u := 2) (q := 3) (n := 10)
     (by decide) (by decide)
-  have h2 := schnorrDecodableGroups.multiUserBatchProb_concrete_lt_one
-    (d := fun _ => d23) (users := fun _ => 2) (challenges := fun _ => 3)
-    (εDDH := (1 : ℝ≥0) / 10) (n := 10)
-    (by decide) (by decide)
-    (by
-      change 2 * ((1 : ℝ≥0) / 10) +
-        (2 * ((11 : ℝ≥0)⁻¹ + (2 * 2 * (1 + 2 * 3) : ℝ≥0) / 2 ^ 10) +
-          2 * ((2 + 3 : ℝ≥0) / 2 ^ 10)) < 1
-      norm_num)
-  exact ⟨h1, h2.2⟩
 
 example (B0 : Probability.ControlTime.ControlProfile)
     (hw0 : PrimeOrderGroupFamily.WithinMultiDDHControl

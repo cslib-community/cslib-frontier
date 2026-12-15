@@ -42,9 +42,8 @@ and matching concrete refutation witnesses for two-parameter $(n, m)$ Multi-DDH 
   for two-stage `MultiUserBatchAdversary` attackers, gives adversary-independent two-stage wrapper
   overheads for `batchToMultiDDH` (uniform across challenge bits), proves tight factor-`2` concrete
   transfers from `multiUserBatchProbGame` to `WithinMultiDDHControl` and `WithinDDHControl` with
-  zero `users n * challenges n` hybrid loss, establishes explicit `< 1` regime criteria
-  (`batchConcreteErr_lt_one`, `multiUserBatchProb_concrete_lt_one`), and recovers uniform
-  strict-PPT IND-CPA.
+  zero `users n * challenges n` hybrid loss, establishes the explicit `< 1` regime criterion
+  (`batchConcreteErr_lt_one`), and recovers uniform strict-PPT IND-CPA.
 * **Sharpness and refutation witnesses (`multiDDHZeroBlockDistinguisher`,
   `batchZeroExpAdversary`)**:
   - `multiDDHZeroBlockDistinguisher` detects `(u = 0, w = 0)` on the first secret block, achieving
@@ -89,9 +88,8 @@ and matching concrete refutation witnesses for two-parameter $(n, m)$ Multi-DDH 
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.multiUserBatchProb_indcpa_of_ddhControlWithin`:
   finite-control batch multi-user ElGamal IND-CPA transfers to `MultiDDH` and `DDH` and asymptotic
   recovery.
-* `Cslib.Crypto.PrimeOrderGroupFamily.batchConcreteErr_lt_one`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.multiUserBatchProb_concrete_lt_one`: explicit
-  non-trivial `< 1` concrete advantage regime criteria.
+* `Cslib.Crypto.PrimeOrderGroupFamily.batchConcreteErr_lt_one`: explicit non-trivial `< 1`
+  concrete regime criterion.
 * `Cslib.Crypto.PrimeOrderGroupFamily.not_multiDDHControlWithin_zeroBlock`,
   `Cslib.Crypto.PrimeOrderGroupFamily.not_multiDDH_of_order_le`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.not_multiUserBatchProbControlWithin_zeroExp`,
@@ -244,11 +242,11 @@ section BatchControl
 /-- A two-stage `MultiUserBatchAdversary` over `F` satisfies finite-control `StageControlProfile`
 `B` at security parameter `n` when `choose` runs within `B.choose` on `encMultiUserPKInput F` and
 `guess` runs within `B.guess` on `encMultiUserGuessInput`. -/
-@[expose] def WithinMultiUserBatchControl (F : PrimeOrderGroupFamily) (_n : ℕ)
+@[expose] def WithinMultiUserBatchControl (F : PrimeOrderGroupFamily) (n : ℕ)
     (B : StageControlProfile) (A : MultiUserBatchAdversary F) : Prop :=
-  WithinControlProfile (encMultiUserPKInput F) encMultiUserChoiceOut _n B.choose
+  WithinControlProfile (encMultiUserPKInput F) encMultiUserChoiceOut n B.choose
       (fun x => A.choose x.secParam x.groupParameters x.publicKeys) ∧
-    WithinControlProfile encMultiUserGuessInput encBool _n B.guess
+    WithinControlProfile encMultiUserGuessInput encBool n B.guess
       (fun x => A.guess x.secParam x.advState x.ciphertexts)
 
 /-- Recover uniform strict-PPT IND-CPA security for executable `multiUserBatchProbGame` from
@@ -431,20 +429,6 @@ theorem multiUserBatchProbControlWithin_of_ddh (F : DecodablePrimeOrderGroupFami
     _ = _ := by
           simp only [batchConcreteErr]
           ring
-
-/-- Non-trivial `< 1` concrete advantage regime for `multiUserBatchProbControlWithin_of_ddh`:
-under `3 ≤ F.order (d n)`,
-`12 * users n * (1 + 2 * challenges n) + 6 * (users n + challenges n) < 2 ^ n`, and
-`2 * εDDH + batchConcreteErr ... < 1`, the concrete advantage bound is strictly below `1`. -/
-theorem multiUserBatchProb_concrete_lt_one (F : DecodablePrimeOrderGroupFamily)
-    {d : ℕ → F.Desc} {users challenges : ℕ → ℕ} {εDDH : ℝ≥0} {n : ℕ}
-    (hord : 3 ≤ F.order (d n))
-    (hn : 12 * users n * (1 + 2 * challenges n) + 6 * (users n + challenges n) < 2 ^ n)
-    (hε : 2 * εDDH +
-      batchConcreteErr F.toPrimeOrderGroupFamily (d n) (users n) (challenges n) n < 1) :
-    let err := batchConcreteErr F.toPrimeOrderGroupFamily (d n) (users n) (challenges n) n
-    err < 1 ∧ 2 * εDDH + err < 1 :=
-  ⟨F.toPrimeOrderGroupFamily.batchConcreteErr_lt_one hord hn, hε⟩
 
 /-- Recover uniform strict-PPT asymptotic IND-CPA security for executable `multiUserBatchProbGame`
 directly from finite-control `WithinDDHControl` bounds whose error surface is negligible for every
