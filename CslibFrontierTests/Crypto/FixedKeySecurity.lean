@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 Tests of the explicit circular experiment and fixed-key security reduction. Plaintext leakage
@@ -190,9 +191,28 @@ example (bit : Bool) (n : ℕ) :
     FixedKey.encPublicKey, Encryption.encCircularPublicKey, encProd, encBits_apply, encList,
     delimit]
 
--- Concrete `< 1` regime, finite-control lifts on `stateful`, transfer, and refutations.
-example : FixedKey.fixedKeyConcreteError (1 / 8) (1 / 4) < 1 :=
-  FixedKey.fixedKeyConcreteError_lt_one (by norm_num) (by norm_num)
+-- Finite-control lifts on `stateful`, transfer, and refutation witnesses.
+private theorem forgetful_hcirc :
+    Game.IndistinguishableWithin
+      (fun D n => distinguishingGame ((ProbComp.eval
+        (Encryption.circularPublicKey forgetful.keyGen forgetful.encrypt true n)).map
+          Encryption.encCircularPublicKey) (D n))
+      (fun D n => distinguishingGame ((ProbComp.eval
+        (Encryption.circularPublicKey forgetful.keyGen forgetful.encrypt false n)).map
+          Encryption.encCircularPublicKey) (D n))
+      WithinDistinguisherControl (fun _ _ => 0) := by
+  intro n B D _
+  simp [distinguishingGame, Game.withSetup, Encryption.circularPublicKey, forgetful, keyGen]
+
+private theorem forgetful_hbase :
+    Game.IndistinguishableWithin
+      (fun adversary n => ProbComp.eval (Encryption.game forgetful.keyGen forgetful.encrypt
+        adversary false n))
+      (fun adversary n => ProbComp.eval (Encryption.game forgetful.keyGen forgetful.encrypt
+        adversary true n))
+      (Encryption.WithinStageControl encBool) (fun _ _ => 0) := by
+  intro n B adv _
+  simp [Encryption.game, Encryption.gameOn, forgetful]
 
 example :
     ∃ kCirc sCirc cCirc dCirc : ℕ, 1 ≤ cCirc ∧ 1 ≤ dCirc ∧
@@ -233,64 +253,42 @@ example :
             (FixedKey.scheme forgetfulCircuits).keyGen
             (FixedKey.scheme forgetfulCircuits).encrypt adversary true n))
           (Encryption.WithinStageControl encBool)
-          fun _ _ => FixedKey.fixedKeyConcreteError 0 0 := by
-  have hcirc : Game.IndistinguishableWithin
-      (fun D n => distinguishingGame (ProbComp.eval (FixedKey.encPublicKey <$>
-        Encryption.circularPublicKey forgetful.keyGen forgetful.encrypt true n)) (D n))
-      (fun D n => distinguishingGame (ProbComp.eval (FixedKey.encPublicKey <$>
-        Encryption.circularPublicKey forgetful.keyGen forgetful.encrypt false n)) (D n))
-      WithinDistinguisherControl (fun _ _ => 0) := by
-    intro n B D _
-    simp [distinguishingGame, Game.withSetup, Encryption.circularPublicKey, forgetful, keyGen]
-  have hbase : Game.IndistinguishableWithin
-      (fun adversary n => ProbComp.eval (Encryption.game forgetful.keyGen forgetful.encrypt
-        adversary false n))
-      (fun adversary n => ProbComp.eval (Encryption.game forgetful.keyGen forgetful.encrypt
-        adversary true n))
-      (Encryption.WithinStageControl encBool) (fun _ _ => 0) := by
-    intro n B adv _
-    simp [Encryption.game, Encryption.gameOn, forgetful]
-  exact FixedKey.indistinguishableWithin_scheme forgetfulCircuits keyGen_ppt encrypt_ppt
-    (fun _ => 1) secret_width hcirc hbase
+          fun _ _ => FixedKey.fixedKeyConcreteError 0 0 :=
+  FixedKey.indistinguishableWithin_scheme forgetfulCircuits keyGen_ppt encrypt_ppt
+    (fun _ => 1) secret_width forgetful_hcirc forgetful_hbase
 
 example : Encryption.INDCPA (FixedKey.scheme forgetfulCircuits).keyGen
-    (FixedKey.scheme forgetfulCircuits).encrypt := by
-  have hcirc : Game.IndistinguishableWithin
-      (fun D n => distinguishingGame (ProbComp.eval (FixedKey.encPublicKey <$>
-        Encryption.circularPublicKey forgetful.keyGen forgetful.encrypt true n)) (D n))
-      (fun D n => distinguishingGame (ProbComp.eval (FixedKey.encPublicKey <$>
-        Encryption.circularPublicKey forgetful.keyGen forgetful.encrypt false n)) (D n))
-      WithinDistinguisherControl (fun _ _ => 0) := by
-    intro n B D _
-    simp [distinguishingGame, Game.withSetup, Encryption.circularPublicKey, forgetful, keyGen]
-  have hbase : Game.IndistinguishableWithin
-      (fun adversary n => ProbComp.eval (Encryption.game forgetful.keyGen forgetful.encrypt
-        adversary false n))
-      (fun adversary n => ProbComp.eval (Encryption.game forgetful.keyGen forgetful.encrypt
-        adversary true n))
-      (Encryption.WithinStageControl encBool) (fun _ _ => 0) := by
-    intro n B adv _
-    simp [Encryption.game, Encryption.gameOn, forgetful]
-  exact FixedKey.indCPA_scheme_of_controlWithin forgetfulCircuits keyGen_ppt encrypt_ppt
-    (fun _ => 1) secret_width hcirc (fun _ _ => negligible_zero) hbase
+    (FixedKey.scheme forgetfulCircuits).encrypt :=
+  FixedKey.indCPA_scheme_of_controlWithin forgetfulCircuits keyGen_ppt encrypt_ppt
+    (fun _ => 1) secret_width forgetful_hcirc (fun _ _ => negligible_zero) forgetful_hbase
     (fun _ _ _ => negligible_zero)
 
+example (n : ℕ) (distinguisher : List Bool × List (List Bool) → ProbComp Bool) :
+    Game.advantage
+      (ProbComp.eval (Encryption.circularPublicKey FixedKey.baseLeakScheme.keyGen
+        FixedKey.baseLeakScheme.encrypt true n >>= distinguisher))
+      (ProbComp.eval (Encryption.circularPublicKey FixedKey.baseLeakScheme.keyGen
+        FixedKey.baseLeakScheme.encrypt false n >>= distinguisher)) = 0 :=
+  FixedKey.circular_advantage_baseLeakScheme_eq_zero n distinguisher
+
 example {ε : ℕ → Encryption.StageControlProfile → NNReal}
-    (hlt : ∀ n B, ε n B < 1) :
+    (hlt : ∀ B : Encryption.StageControlProfile,
+      PolynomiallyBounded B.choose.profile → PolynomiallyBounded B.guess.profile →
+      ∃ n, ε n B < 1) :
     ¬ Game.IndistinguishableWithin
       (fun adversary n => ProbComp.eval (Encryption.game (FixedKey.keyGen FixedKey.baseLeakScheme)
         (FixedKey.encrypt FixedKey.baseLeakScheme) adversary false n))
       (fun adversary n => ProbComp.eval (Encryption.game (FixedKey.keyGen FixedKey.baseLeakScheme)
         (FixedKey.encrypt FixedKey.baseLeakScheme) adversary true n))
-      (Encryption.WithinStageControl encBool) ε := by
-  obtain ⟨B, _, _, hB⟩ :=
-    Encryption.AdversaryOf.IsPPT.exists_withinStageControl FixedKey.isPPT_baseLeakAdversary
-  exact Game.IndistinguishableWithin.not_of_lt 0 B FixedKey.baseLeakAdversary (hB 0)
-    ((hlt 0 B).trans_eq (FixedKey.advantage_baseLeakAdversary_eq_one 0).symm)
+      (Encryption.WithinStageControl encBool) ε :=
+  FixedKey.not_indistinguishableWithin_baseLeakScheme hlt
+
+example : ¬ Encryption.INDCPA (FixedKey.keyGen FixedKey.baseLeakScheme)
+    (FixedKey.encrypt FixedKey.baseLeakScheme) :=
+  FixedKey.not_indCPA_baseLeakScheme
 
 example (n : ℕ) :
-    ¬ Encryption.INDCPA (FixedKey.keyGen FixedKey.baseLeakScheme)
-        (FixedKey.encrypt FixedKey.baseLeakScheme) ∧
+    FixedKey.varWidthMismatchAdversary.IsPPT ∧
       Game.advantage
         (ProbComp.eval (Encryption.circularPublicKey FixedKey.varWidthScheme.keyGen
           FixedKey.varWidthScheme.encrypt false n >>=
@@ -299,12 +297,71 @@ example (n : ℕ) :
         (ProbComp.eval (Encryption.game FixedKey.varWidthScheme.keyGen
           FixedKey.varWidthScheme.encrypt
           (FixedKey.zeroAdversary FixedKey.varWidthScheme
-            FixedKey.varWidthMismatchAdversary) false n)) = 1 / 2 ∧
-      ¬ Encryption.INDCPA (FixedKey.keyGen FixedKey.circularRecoverScheme)
-        (FixedKey.encrypt FixedKey.circularRecoverScheme) ∧
-      ¬ Encryption.CircularSecure FixedKey.circularRecoverScheme.keyGen
-        FixedKey.circularRecoverScheme.encrypt :=
-  ⟨FixedKey.not_indCPA_baseLeakScheme, FixedKey.advantage_varWidth_zeroAdversary_gap n,
-    FixedKey.not_indCPA_circularRecoverScheme, FixedKey.not_circularSecure_circularRecoverScheme⟩
+            FixedKey.varWidthMismatchAdversary) false n)) = 1 / 2 :=
+  ⟨FixedKey.isPPT_varWidthMismatchAdversary, FixedKey.advantage_varWidth_zeroAdversary_gap n⟩
+
+-- Decryption-correct non-vacuity fixture (`pk = sk = [s]`, no permitted circuits) exercising
+-- `isPPT_keyRecoveryAdversary`, `advantage_keyGen_eq_one_of_recover`, and `not_indCPA_of_recover`.
+private noncomputable def circularRecoverFixture : Scheme where
+  keyGen _ := do
+    let s ← ProbComp.uniform Bool
+    pure ([s], [s])
+  encrypt _ pk bit := pure [xor bit (pk.headD false)]
+  decrypt _ sk ct := xor (ct.headD false) (sk.headD false)
+  evaluate _ _ _ _ := pure [false]
+  permitted _ _ := False
+
+example (n : ℕ) :
+    (FixedKey.keyRecoveryAdversary
+      (fun _ pkWord =>
+        let decoded := FixedKey.publicKeyDecoder.decode pkWord
+        [xor ((decoded.2.headD []).headD false) (decoded.1.headD false)])
+      (fun _ sk ct => xor (ct.headD false) (sk.headD false))).IsPPT ∧
+    Encryption.advantage
+      (Encryption.game (FixedKey.keyGen circularRecoverFixture)
+        (FixedKey.encrypt circularRecoverFixture)
+        (FixedKey.keyRecoveryAdversary
+          (fun _ pkWord =>
+            let decoded := FixedKey.publicKeyDecoder.decode pkWord
+            [xor ((decoded.2.headD []).headD false) (decoded.1.headD false)])
+          (fun _ sk ct => xor (ct.headD false) (sk.headD false)))) n = 1 ∧
+    ¬ Encryption.INDCPA (FixedKey.keyGen circularRecoverFixture)
+      (FixedKey.encrypt circularRecoverFixture) := by
+  let recFn : ℕ → List Bool → List Bool := fun _ pkWord =>
+    let decoded := FixedKey.publicKeyDecoder.decode pkWord
+    [xor ((decoded.2.headD []).headD false) (decoded.1.headD false)]
+  let decFn : ℕ → List Bool → List Bool → Bool := fun _ sk ct =>
+    xor (ct.headD false) (sk.headD false)
+  have hrecPPT : ComputableInPolyTime (fun p : ℕ × List Bool => recFn p.1 p.2)
+      (encProd encUnary encBits) encBits := by
+    dsimp only [recFn]; ppt
+  have hdecPPT : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => decFn p.1 p.2.1 p.2.2)
+      Encryption.encGuessInput encBool := by
+    dsimp only [decFn]; ppt
+  have hrec : ∀ m, ∀ keys ∈ (ProbComp.eval (circularRecoverFixture.keyGen m)).support,
+      ∀ enc ∈ (ProbComp.eval (circularRecoverFixture.encryptBits m keys.1 keys.2)).support,
+        recFn m (FixedKey.encPublicKey (keys.1, enc)) = keys.2 := by
+    intro m keys hkeys enc henc
+    simp only [circularRecoverFixture] at hkeys
+    supp_cases hkeys with ⟨s, _, rfl⟩
+    have henc' : (Scheme.encryptBits circularRecoverFixture m [s] [s]).eval =
+        PMF.pure [[false]] := by
+      simp [Scheme.encryptBits, circularRecoverFixture, List.mapM_cons, List.mapM_nil,
+        ProbComp.eval_pure]
+    rw [henc', PMF.mem_support_pure_iff] at henc
+    subst henc
+    cases s <;> simp [recFn, FixedKey.publicKeyDecoder_decode_enc]
+  have hdec : ∀ m, ∀ keys ∈ (ProbComp.eval (circularRecoverFixture.keyGen m)).support,
+      ∀ bit : Bool, ∀ ct ∈ (ProbComp.eval (circularRecoverFixture.encrypt m keys.1 bit)).support,
+        decFn m keys.2 ct = bit := by
+    intro m keys hkeys bit ct hct
+    simp only [circularRecoverFixture] at hkeys hct
+    supp_cases hkeys with ⟨s, _, rfl⟩
+    supp_cases hct
+    cases bit <;> cases s <;> rfl
+  exact ⟨FixedKey.isPPT_keyRecoveryAdversary hrecPPT hdecPPT,
+    FixedKey.advantage_keyGen_eq_one_of_recover circularRecoverFixture n recFn decFn
+      (hrec n) (hdec n),
+    FixedKey.not_indCPA_of_recover circularRecoverFixture recFn decFn hrecPPT hdecPPT hrec hdec⟩
 
 end CslibFrontierTests.Crypto.FixedKeySecurity

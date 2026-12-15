@@ -7,26 +7,24 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
-public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Bootstrapping
+public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Security
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Finite-Control Bounds and Refutations for Fixed-Key FHE
 
 Provides concrete finite-control (`ControlProfile` / `StageControlProfile`) IND-CPA bounds,
-`< 1` operating-regime conditions, asymptotic `Encryption.INDCPA` recovery, and sharp necessity /
-break refutation witnesses for the fixed-key homomorphic scheme construction
+asymptotic `Encryption.INDCPA` recovery, and sharp necessity / break refutation witnesses for the
+fixed-key homomorphic scheme construction
 (`CslibFrontier/Crypto/Computational/Homomorphic/FixedKey/Basic.lean`, `Reduction.lean`, and
-`Security.lean`, `#4088`, `#5285`, `#11120`):
+`Security.lean`):
 
-* `fixedKeyConcreteError`, `fixedKeyConcreteError_mono`, and `fixedKeyConcreteError_lt_one`:
-  concrete `2 * wCirc + wBase` advantage error surface, monotonicity, and explicit `< 1` regime
-  whenever `wCirc < 1 / 4` and `wBase < 1 / 2`.
+* `fixedKeyConcreteError`: concrete `2 * wCirc + wBase` advantage error surface.
 * `exists_withinDistinguisherControl_publicKeyGame` and `exists_withinStageControl_zeroAdversary`:
   adversary-independent finite-control `ControlProfile` / `StageControlProfile` lifts for the
   circular-key distinguishing wrapper `publicKeyGame` and the all-zero key reduction
@@ -38,15 +36,18 @@ break refutation witnesses for the fixed-key homomorphic scheme construction
   for `(keyGen E, encrypt E)` and `scheme D` from finite-control circular-key and base IND-CPA
   bounds.
 * **Necessity and break refutations**:
-  - `baseLeakScheme` and `baseLeakAdversary`: witnesses that `CircularSecure` holds with exact
-    advantage `0` and constant secret width `0`, yet dropping base IND-CPA breaks `keyGen` /
-    `encrypt` with exact advantage `1`, refuting every concrete bound `< 1`.
+  - `baseLeakScheme` and `baseLeakAdversary`: a constant-secret-width (`0`) scheme whose circular
+    distinguishing advantage is exact `0`, yet dropping base IND-CPA breaks `keyGen` / `encrypt`
+    with exact advantage `1`, refuting every concrete bound `< 1`
+    (`not_indistinguishableWithin_baseLeakScheme`) and `Encryption.INDCPA`
+    (`not_indCPA_baseLeakScheme`).
   - `varWidthScheme` and `varWidthMismatchAdversary`: witnesses that fixed secret-key width
     (`hwidth`) is necessary for `zeroAdversary` to simulate `circularPublicKey false`, separating
     the two distributions by exact advantage `1 / 2` despite `0` circular and `0` base advantage.
-  - `keyRecoveryAdversary`, `advantage_keyGen_eq_one_of_recover`, and `circularRecoverScheme`:
-    shows that any scheme admitting polynomial-time circular secret-key recovery and decryption
-    breaks fixed-key IND-CPA with exact advantage `1`, with an explicit checked scheme witness.
+  - `keyRecoveryAdversary`, `isPPT_keyRecoveryAdversary`, `advantage_keyGen_eq_one_of_recover`, and
+    `not_indCPA_of_recover`: shows that any scheme whose serialized fixed-key public artifact yields
+    secret-key recovery and decryption breaks fixed-key IND-CPA with exact advantage `1` (and
+    refutes `Encryption.INDCPA` when both are computable in polynomial time).
 
 ## Main definitions
 
@@ -57,28 +58,29 @@ break refutation witnesses for the fixed-key homomorphic scheme construction
 * `Cslib.Crypto.Homomorphic.FixedKey.varWidthScheme`,
   `Cslib.Crypto.Homomorphic.FixedKey.varWidthMismatchAdversary`: secret-key width necessity
   counterexample for `zeroAdversary`.
-* `Cslib.Crypto.Homomorphic.FixedKey.keyRecoveryAdversary`,
-  `Cslib.Crypto.Homomorphic.FixedKey.circularRecoverScheme`: circular-key-recovery break adversary
-  and concrete scheme witness.
+* `Cslib.Crypto.Homomorphic.FixedKey.keyRecoveryAdversary`: key-recovery + decryption adversary
+  against fixed-key IND-CPA.
 
 ## Main results
 
-* `Cslib.Crypto.Homomorphic.FixedKey.fixedKeyConcreteError_lt_one`
 * `Cslib.Crypto.Homomorphic.FixedKey.exists_withinDistinguisherControl_publicKeyGame`
 * `Cslib.Crypto.Homomorphic.FixedKey.exists_withinStageControl_zeroAdversary`
 * `Cslib.Crypto.Homomorphic.FixedKey.indistinguishableWithin_keyGen`
 * `Cslib.Crypto.Homomorphic.FixedKey.indistinguishableWithin_scheme`
 * `Cslib.Crypto.Homomorphic.FixedKey.indCPA_keyGen_of_controlWithin`
 * `Cslib.Crypto.Homomorphic.FixedKey.indCPA_scheme_of_controlWithin`
+* `Cslib.Crypto.Homomorphic.FixedKey.not_indistinguishableWithin_baseLeakScheme`
 * `Cslib.Crypto.Homomorphic.FixedKey.not_indCPA_baseLeakScheme`
 * `Cslib.Crypto.Homomorphic.FixedKey.advantage_varWidth_zeroAdversary_gap`
 * `Cslib.Crypto.Homomorphic.FixedKey.advantage_keyGen_eq_one_of_recover`
-* `Cslib.Crypto.Homomorphic.FixedKey.not_indCPA_circularRecoverScheme`
-* `Cslib.Crypto.Homomorphic.FixedKey.not_circularSecure_circularRecoverScheme`
+* `Cslib.Crypto.Homomorphic.FixedKey.not_indCPA_of_recover`
 
 ## References
 
 * [C. Gentry, *Fully homomorphic encryption using ideal lattices*][Gentry2009]
+* [D. Boneh, S. Halevi, M. Hamburg, R. Ostrovsky,
+  *Circular-Secure Encryption from Decision Diffie-Hellman*][BonehHaleviHamburgOstrovsky2008],
+  Section 2.1.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Sections 3.11
   and 11.2.
 -/
@@ -97,22 +99,6 @@ section ConcreteError
 `wCirc` and the zero-key base IND-CPA term `wBase`. -/
 @[expose] noncomputable def fixedKeyConcreteError (wCirc wBase : ℝ≥0) : ℝ≥0 :=
   2 * wCirc + wBase
-
-/-- `fixedKeyConcreteError` is monotone in both arguments. -/
-theorem fixedKeyConcreteError_mono {wCirc wCirc' wBase wBase' : ℝ≥0}
-    (hcirc : wCirc ≤ wCirc') (hbase : wBase ≤ wBase') :
-    fixedKeyConcreteError wCirc wBase ≤ fixedKeyConcreteError wCirc' wBase' :=
-  add_le_add (mul_le_mul_right hcirc 2) hbase
-
-/-- Non-trivial `< 1` operating regime for `fixedKeyConcreteError`: `wCirc < 1 / 4` and
-`wBase < 1 / 2` guarantee `fixedKeyConcreteError wCirc wBase < 1`. -/
-theorem fixedKeyConcreteError_lt_one {wCirc wBase : ℝ≥0}
-    (hcirc : wCirc < 1 / 4) (hbase : wBase < 1 / 2) :
-    fixedKeyConcreteError wCirc wBase < 1 := by
-  rw [← NNReal.coe_lt_coe] at hcirc hbase ⊢
-  simp only [fixedKeyConcreteError, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div,
-    NNReal.coe_one, NNReal.coe_ofNat] at hcirc hbase ⊢
-  linarith
 
 end ConcreteError
 
@@ -215,10 +201,12 @@ theorem indistinguishableWithin_keyGen {E : Scheme}
     {εCirc : ℕ → ControlProfile → ℝ≥0}
     (hcirc : Game.IndistinguishableWithin
       (fun D n => distinguishingGame
-        (ProbComp.eval (encPublicKey <$> Encryption.circularPublicKey E.keyGen E.encrypt true n))
+        ((ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt true n)).map
+          Encryption.encCircularPublicKey)
         (D n))
       (fun D n => distinguishingGame
-        (ProbComp.eval (encPublicKey <$> Encryption.circularPublicKey E.keyGen E.encrypt false n))
+        ((ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt false n)).map
+          Encryption.encCircularPublicKey)
         (D n))
       WithinDistinguisherControl εCirc)
     {εBase : ℕ → Encryption.StageControlProfile → ℝ≥0}
@@ -253,13 +241,12 @@ theorem indistinguishableWithin_keyGen {E : Scheme}
     have h := hcirc n (Encryption.twoStageWrapperControlProfile kCirc sCirc cCirc dCirc B)
       (fun κ word => publicKeyGame E adversary bit κ (publicKeyDecoder.decode word))
       (hwrapCirc n adversary B bit hB)
-    simp only [distinguishingGame, Game.withSetup, ProbComp.eval_map,
-      PMF.bind_map, Function.comp_def] at h
+    simp only [distinguishingGame, Game.withSetup, PMF.bind_map, Function.comp_def,
+      ProbComp.eval_bind] at h ⊢
     have hcongr : (fun x => (publicKeyGame E adversary bit n
-        (publicKeyDecoder.decode (encPublicKey x))).eval) =
+        (publicKeyDecoder.decode (Encryption.encCircularPublicKey x))).eval) =
         fun x => (publicKeyGame E adversary bit n x).eval :=
       funext fun ⟨pk, cts⟩ => by rw [publicKeyDecoder_decode_enc]
-    simp only [ProbComp.eval_bind]
     rwa [hcongr] at h
   have hb :
       Encryption.advantage (Encryption.game E.keyGen E.encrypt (zeroAdversary E adversary)) n ≤
@@ -283,10 +270,12 @@ theorem indistinguishableWithin_scheme {E : Scheme} {secretWidth ciphertextWidth
     {εCirc : ℕ → ControlProfile → ℝ≥0}
     (hcirc : Game.IndistinguishableWithin
       (fun D' n => distinguishingGame
-        (ProbComp.eval (encPublicKey <$> Encryption.circularPublicKey E.keyGen E.encrypt true n))
+        ((ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt true n)).map
+          Encryption.encCircularPublicKey)
         (D' n))
       (fun D' n => distinguishingGame
-        (ProbComp.eval (encPublicKey <$> Encryption.circularPublicKey E.keyGen E.encrypt false n))
+        ((ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt false n)).map
+          Encryption.encCircularPublicKey)
         (D' n))
       WithinDistinguisherControl εCirc)
     {εBase : ℕ → Encryption.StageControlProfile → ℝ≥0}
@@ -319,10 +308,12 @@ theorem indCPA_keyGen_of_controlWithin {E : Scheme}
     {εCirc : ℕ → ControlProfile → ℝ≥0}
     (hcirc : Game.IndistinguishableWithin
       (fun D n => distinguishingGame
-        (ProbComp.eval (encPublicKey <$> Encryption.circularPublicKey E.keyGen E.encrypt true n))
+        ((ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt true n)).map
+          Encryption.encCircularPublicKey)
         (D n))
       (fun D n => distinguishingGame
-        (ProbComp.eval (encPublicKey <$> Encryption.circularPublicKey E.keyGen E.encrypt false n))
+        ((ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt false n)).map
+          Encryption.encCircularPublicKey)
         (D n))
       WithinDistinguisherControl εCirc)
     (hnegCirc : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => εCirc n B)
@@ -359,10 +350,12 @@ theorem indCPA_scheme_of_controlWithin {E : Scheme} {secretWidth ciphertextWidth
     {εCirc : ℕ → ControlProfile → ℝ≥0}
     (hcirc : Game.IndistinguishableWithin
       (fun D' n => distinguishingGame
-        (ProbComp.eval (encPublicKey <$> Encryption.circularPublicKey E.keyGen E.encrypt true n))
+        ((ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt true n)).map
+          Encryption.encCircularPublicKey)
         (D' n))
       (fun D' n => distinguishingGame
-        (ProbComp.eval (encPublicKey <$> Encryption.circularPublicKey E.keyGen E.encrypt false n))
+        ((ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt false n)).map
+          Encryption.encCircularPublicKey)
         (D' n))
       WithinDistinguisherControl εCirc)
     (hnegCirc : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => εCirc n B)
@@ -403,8 +396,8 @@ theorem isPPT_baseLeakAdversary : baseLeakAdversary.IsPPT := by
   dsimp only [Encryption.Adversary.IsPPT, Encryption.AdversaryOf.IsPPT, baseLeakAdversary]
   refine ⟨?_, ?_⟩ <;> ppt
 
-/-- `baseLeakScheme` satisfies constant secret-key width `0` and exact `0` circular
-distinguishing advantage. -/
+/-- `baseLeakScheme` has exact `0` circular distinguishing advantage against every
+distinguisher. -/
 theorem circular_advantage_baseLeakScheme_eq_zero (n : ℕ)
     (distinguisher : List Bool × List (List Bool) → ProbComp Bool) :
     Game.advantage
@@ -426,18 +419,33 @@ theorem advantage_baseLeakAdversary_eq_one (n : ℕ) :
   simp [Encryption.advantage, Encryption.game, Encryption.gameOn, keyGen, encrypt,
     baseLeakScheme, baseLeakAdversary, Scheme.encryptBits, Game.advantage, Game.succProbability]
 
+/-- `baseLeakScheme` refutes every concrete `Game.IndistinguishableWithin` bound dropping below `1`
+on some security parameter for every polynomially bounded `StageControlProfile`. -/
+theorem not_indistinguishableWithin_baseLeakScheme
+    {ε : ℕ → Encryption.StageControlProfile → ℝ≥0}
+    (hlt : ∀ B : Encryption.StageControlProfile,
+      PolynomiallyBounded B.choose.profile → PolynomiallyBounded B.guess.profile →
+      ∃ n, ε n B < 1) :
+    ¬ Game.IndistinguishableWithin
+      (fun adversary n => ProbComp.eval
+        (Encryption.game (keyGen baseLeakScheme) (encrypt baseLeakScheme) adversary false n))
+      (fun adversary n => ProbComp.eval
+        (Encryption.game (keyGen baseLeakScheme) (encrypt baseLeakScheme) adversary true n))
+      (Encryption.WithinStageControl encBool) ε := by
+  obtain ⟨B, hBc, hBg, hB⟩ :=
+    Encryption.AdversaryOf.IsPPT.exists_withinStageControl isPPT_baseLeakAdversary
+  obtain ⟨n, hn⟩ := hlt B hBc hBg
+  exact Game.IndistinguishableWithin.not_of_lt n B baseLeakAdversary (hB n)
+    (hn.trans_eq (advantage_baseLeakAdversary_eq_one n).symm)
+
 /-- `baseLeakScheme` fails uniform asymptotic `Encryption.INDCPA` despite exact `0` circular
 distinguishing advantage and constant secret width `0`. -/
 theorem not_indCPA_baseLeakScheme :
     ¬ Encryption.INDCPA (keyGen baseLeakScheme) (encrypt baseLeakScheme) := by
   intro hsec
   have hneg := hsec baseLeakAdversary isPPT_baseLeakAdversary
-  have h1 : ∀ n, (1 : ℝ≥0) ≤ Encryption.advantage
-      (Encryption.game (keyGen baseLeakScheme) (encrypt baseLeakScheme) baseLeakAdversary) n :=
-    fun n => le_of_eq (advantage_baseLeakAdversary_eq_one n).symm
-  obtain ⟨m, hm⟩ := (negligible_iff _).mp (negligible_of_le hneg h1) 0 (1 : ℝ≥0) one_pos
-  have h := hm m le_rfl
-  norm_num at h
+  exact not_negligible_const one_ne_zero (negligible_of_le hneg fun n =>
+    le_of_eq (advantage_baseLeakAdversary_eq_one n).symm)
 
 /-! ### Secret-key width necessity (`varWidthScheme`) -/
 
@@ -469,8 +477,7 @@ theorem isPPT_varWidthMismatchAdversary : varWidthMismatchAdversary.IsPPT := by
 /-- `varWidthScheme` has exact `0` circular distinguishing advantage and exact `0` base IND-CPA
 advantage against every adversary, yet `varWidthMismatchAdversary` separates
 `circularPublicKey false` (invariant probability `1`) from `zeroAdversary` (independent coin
-probability `1 / 2`) by exact advantage `1 / 2`, refuting `eval_zeroAdversary` when `hwidth` is
-dropped. -/
+probability `1 / 2`) by exact advantage `1 / 2` when the secret-key length depends on `pk`. -/
 theorem advantage_varWidth_zeroAdversary_gap (n : ℕ) :
     Game.advantage
       (ProbComp.eval
@@ -491,10 +498,7 @@ theorem advantage_varWidth_zeroAdversary_gap (n : ℕ) :
       varWidthScheme.encrypt false n >>=
         publicKeyGame varWidthScheme varWidthMismatchAdversary false n) = PMF.pure true := by
     rw [hL_prog]
-    ext x
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.bind_apply,
-      PMF.pure_apply, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, tsum_bool]
-    cases x <;> simp [ENNReal.inv_two_add_inv_two]
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
   have hR_prog : (Encryption.game varWidthScheme.keyGen varWidthScheme.encrypt
       (zeroAdversary varWidthScheme varWidthMismatchAdversary) false n) =
       (do
@@ -521,7 +525,7 @@ theorem advantage_varWidth_zeroAdversary_gap (n : ℕ) :
   ennreal_to_nnreal
   norm_num
 
-/-! ### Circular key-recovery break (`keyRecoveryAdversary`, `circularRecoverScheme`) -/
+/-! ### Key-recovery break (`keyRecoveryAdversary`) -/
 
 /-- Adversary that extracts the secret key from the fixed-key public key using `recover` in `choose`
 and decrypts the challenge ciphertext using `dec` in `guess`. -/
@@ -587,120 +591,26 @@ theorem advantage_keyGen_eq_one_of_recover (E : Scheme) (n : ℕ)
       exact hb (hsupp b (by simpa [PMF.mem_support_iff] using hne))
   simp [Encryption.advantage, Game.advantage, Game.succProbability, hrun false, hrun true]
 
-/-- Concrete correct homomorphic scheme witness where circular self-encryption enables
-polynomial-time secret-key recovery and decryption (`advantage_keyGen_eq_one_of_recover`). -/
-@[expose] noncomputable def circularRecoverScheme : Scheme where
-  keyGen _ := do
-    let s ← ProbComp.uniform Bool
-    pure ([s], [s])
-  encrypt _ pk bit := pure [xor bit (pk.headD false)]
-  decrypt _ sk ct := xor (ct.headD false) (sk.headD false)
-  evaluate _ _ _ _ := pure [false]
-  permitted _ _ := True
-
-/-- Concrete witness instantiating `advantage_keyGen_eq_one_of_recover` on
-`circularRecoverScheme`. -/
-theorem advantage_circularRecoverScheme_eq_one (n : ℕ) :
-    Encryption.advantage (Encryption.game (keyGen circularRecoverScheme)
-      (encrypt circularRecoverScheme)
-      (keyRecoveryAdversary
-        (fun _ pkWord =>
-          let decoded := publicKeyDecoder.decode pkWord
-          [xor ((decoded.2.headD []).headD false) (decoded.1.headD false)])
-        (fun _ sk ct => xor (ct.headD false) (sk.headD false)))) n = 1 := by
-  refine advantage_keyGen_eq_one_of_recover circularRecoverScheme n _ _ ?_ ?_
-  · intro keys hkeys enc henc
-    simp only [circularRecoverScheme] at hkeys
-    supp_cases hkeys with ⟨s, _, rfl⟩
-    have henc' : (Scheme.encryptBits circularRecoverScheme n [s] [s]).eval =
-        PMF.pure [[false]] := by
-      simp [Scheme.encryptBits, circularRecoverScheme, List.mapM_cons, List.mapM_nil,
-        ProbComp.eval_pure]
-    rw [henc', PMF.mem_support_pure_iff] at henc
-    subst henc
-    cases s <;> simp [publicKeyDecoder_decode_enc]
-  · intro keys hkeys bit ct hct
-    simp only [circularRecoverScheme] at hkeys hct
-    supp_cases hkeys with ⟨s, _, rfl⟩
-    supp_cases hct
-    cases bit <;> cases s <;> rfl
-
-/-- Uniform strict-PPT failure of `Encryption.INDCPA` on `circularRecoverScheme` via
-`isPPT_keyRecoveryAdversary` and `advantage_circularRecoverScheme_eq_one`. -/
-theorem not_indCPA_circularRecoverScheme :
-    ¬ Encryption.INDCPA (keyGen circularRecoverScheme) (encrypt circularRecoverScheme) := by
-  let recFn : ℕ → List Bool → List Bool := fun _ pkWord =>
-    let decoded := publicKeyDecoder.decode pkWord
-    [xor ((decoded.2.headD []).headD false) (decoded.1.headD false)]
-  let decFn : ℕ → List Bool → List Bool → Bool := fun _ sk ct =>
-    xor (ct.headD false) (sk.headD false)
-  have hrec : ComputableInPolyTime (fun p : ℕ × List Bool => recFn p.1 p.2)
-      (encProd encUnary encBits) encBits := by
-    dsimp only [recFn]; ppt
-  have hdec : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => decFn p.1 p.2.1 p.2.2)
-      Encryption.encGuessInput encBool := by
-    dsimp only [decFn]; ppt
+/-- Any scheme `E` whose serialized fixed-key public artifact admits polynomial-time secret-key
+recovery `recover` and decryption `dec` fails uniform `Encryption.INDCPA`. -/
+theorem not_indCPA_of_recover (E : Scheme)
+    (recover : ℕ → List Bool → List Bool) (dec : ℕ → List Bool → List Bool → Bool)
+    (hrecPPT : ComputableInPolyTime (fun p : ℕ × List Bool => recover p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (hdecPPT : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => dec p.1 p.2.1 p.2.2)
+      Encryption.encGuessInput encBool)
+    (hrec : ∀ n, ∀ keys ∈ (ProbComp.eval (E.keyGen n)).support,
+      ∀ enc ∈ (ProbComp.eval (E.encryptBits n keys.1 keys.2)).support,
+        recover n (encPublicKey (keys.1, enc)) = keys.2)
+    (hdec : ∀ n, ∀ keys ∈ (ProbComp.eval (E.keyGen n)).support,
+      ∀ bit : Bool, ∀ ct ∈ (ProbComp.eval (E.encrypt n keys.1 bit)).support,
+        dec n keys.2 ct = bit) :
+    ¬ Encryption.INDCPA (keyGen E) (encrypt E) := by
   intro hsec
-  have hneg := hsec (keyRecoveryAdversary recFn decFn) (isPPT_keyRecoveryAdversary hrec hdec)
-  have h1 : ∀ n, (1 : ℝ≥0) ≤ Encryption.advantage
-      (Encryption.game (keyGen circularRecoverScheme) (encrypt circularRecoverScheme)
-        (keyRecoveryAdversary recFn decFn)) n :=
-    fun n => le_of_eq (advantage_circularRecoverScheme_eq_one n).symm
-  obtain ⟨m, hm⟩ := (negligible_iff _).mp (negligible_of_le hneg h1) 0 (1 : ℝ≥0) one_pos
-  have h := hm m le_rfl
-  norm_num at h
-
-/-- `circularRecoverScheme` also fails `Encryption.CircularSecure` with exact distinguishing
-advantage `1 / 2` (detected by checking whether the encrypted secret bit equals `[false]`). -/
-theorem not_circularSecure_circularRecoverScheme :
-    ¬ Encryption.CircularSecure circularRecoverScheme.keyGen circularRecoverScheme.encrypt := by
-  let dist : Distinguisher := fun _ word => pure ((publicKeyDecoder.decode word).2 == [[false]])
-  have hdist : IsPPTOn (encProd encUnary encBits) encBool fun x => dist x.1 x.2 := by
-    dsimp only [dist]; ppt
-  intro hcirc
-  have hneg := hcirc dist hdist
-  have hdist_eval (bit : Bool) (n : ℕ) : distinguishingGame
-      (PMF.map (⇑Encryption.encCircularPublicKey) (Encryption.circularPublicKey
-        circularRecoverScheme.keyGen circularRecoverScheme.encrypt bit n).eval) (dist n) =
-      if bit then PMF.pure true else PMF.uniformOfFintype Bool := by
-    have hprog : (Encryption.circularPublicKey circularRecoverScheme.keyGen
-        circularRecoverScheme.encrypt bit n >>= fun x =>
-          dist n (Encryption.encCircularPublicKey x)) =
-        (do
-          let s ← ProbComp.uniform Bool
-          pure (if bit then true else !s)) := by
-      simp only [Encryption.circularPublicKey, circularRecoverScheme, dist, bind_assoc, pure_bind]
-      congr 1; funext s
-      cases bit <;> cases s <;> simp [List.mapM_cons, List.mapM_nil, encPublicKey,
-        publicKeyDecoder_decode_enc]
-    have heq : distinguishingGame
-        (PMF.map (⇑Encryption.encCircularPublicKey) (Encryption.circularPublicKey
-          circularRecoverScheme.keyGen circularRecoverScheme.encrypt bit n).eval) (dist n) =
-        ProbComp.eval (Encryption.circularPublicKey circularRecoverScheme.keyGen
-          circularRecoverScheme.encrypt bit n >>= fun x =>
-            dist n (Encryption.encCircularPublicKey x)) := by
-      simp [distinguishingGame, Game.withSetup, ProbComp.eval_bind, PMF.bind_map,
-        Function.comp_def]
-    rw [heq, hprog]
-    ext x
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.bind_apply,
-      PMF.pure_apply, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, tsum_bool]
-    cases bit <;> cases x <;> simp [ENNReal.inv_two_add_inv_two]
-  have hhalf : ∀ n, (1 / 2 : ℝ≥0) ≤ Game.advantage
-      (distinguishingGame (PMF.map (⇑Encryption.encCircularPublicKey)
-        (Encryption.circularPublicKey circularRecoverScheme.keyGen
-          circularRecoverScheme.encrypt true n).eval) (dist n))
-      (distinguishingGame (PMF.map (⇑Encryption.encCircularPublicKey)
-        (Encryption.circularPublicKey circularRecoverScheme.keyGen
-          circularRecoverScheme.encrypt false n).eval) (dist n)) := by
-    intro n
-    rw [← NNReal.coe_le_coe, Game.coe_advantage, hdist_eval true n, hdist_eval false n]
-    simp [Game.succProbability, ENNReal.toNNReal_ofNat]
-    norm_num
-  obtain ⟨m, hm⟩ := (negligible_iff _).mp (negligible_of_le hneg hhalf) 0 (1 / 2 : ℝ≥0)
-    (by norm_num)
-  have h := hm m le_rfl
-  norm_num at h
+  have hneg := hsec (keyRecoveryAdversary recover dec)
+    (isPPT_keyRecoveryAdversary hrecPPT hdecPPT)
+  exact not_negligible_const one_ne_zero (negligible_of_le hneg fun n =>
+    le_of_eq (advantage_keyGen_eq_one_of_recover E n recover dec (hrec n) (hdec n)).symm)
 
 end Refutations
 
