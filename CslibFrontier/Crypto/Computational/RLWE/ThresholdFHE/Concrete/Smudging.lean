@@ -26,16 +26,15 @@ import Mathlib.Tactic.Positivity
 /-!
 # Concrete Smudging, Multi-Ciphertext Composition, and Tightness for Threshold RLWE FHE
 
-Provides concrete `ℝ≥0` smudging bounds (`smudgingError`), exact `< 1` regime criteria,
-single-ciphertext and shared-key `Q`-ciphertext `CloseTo` / `Game.advantage` bridges for additive
-and replicated secret sharing, tail-bounded noise-law smudging, 1D exact tightness, and `B_sm = 0`
-exact `Game.advantage = 1` sharpness witnesses.
+Provides concrete `ℝ≥0` smudging bounds (`smudgingError`), exact `< 1` regime criteria
+(`mul_smudgingError_lt_one_iff`), single-ciphertext and shared-key `Q`-ciphertext `CloseTo`
+simulation bounds for additive and replicated secret sharing, tail-bounded noise-law smudging, 1D
+exact tightness, and `B_sm = 0` exact `Game.advantage = 1` sharpness witnesses.
 
 ## Main Definitions & Results
 
 * `Cslib.Crypto.RLWE.ThresholdFHE.smudgingError`: concrete `ℝ≥0` polynomial smudging error
-  `(d * B_e) / (2 * B_sm + 1)` with exact `< 1` criteria (`smudgingError_lt_one_iff`,
-  `mul_smudgingError_lt_one_iff`).
+  `(d * B_e) / (2 * B_sm + 1)` with exact `< 1` criterion `mul_smudgingError_lt_one_iff`.
 * `Cslib.Crypto.RLWE.ThresholdFHE.additive_closeTo`,
   `Cslib.Crypto.RLWE.ThresholdFHE.replicated_closeTo`,
   `Cslib.Crypto.RLWE.ThresholdFHE.multiAdditive_closeTo`,
@@ -68,12 +67,6 @@ theorem coe_smudgingError (d B_e B_sm : ℕ) :
   simp only [smudgingError, NNReal.coe_div, NNReal.coe_natCast]
   push_cast
   rfl
-
-/-- Exact `< 1` regime criterion for single-ciphertext polynomial smudging. -/
-theorem smudgingError_lt_one_iff (d B_e B_sm : ℕ) :
-    smudgingError d B_e B_sm < 1 ↔ d * B_e < 2 * B_sm + 1 := by
-  have hden : (0 : ℝ≥0) < ((2 * B_sm + 1 : ℕ) : ℝ≥0) := by positivity
-  rw [smudgingError, div_lt_one hden, Nat.cast_lt]
 
 /-- Exact `< 1` regime criterion for `Q`-ciphertext smudging composition `Q * smudgingError`. -/
 theorem mul_smudgingError_lt_one_iff (Q d B_e B_sm : ℕ) :
@@ -121,21 +114,6 @@ theorem bgvAdditive_closeTo {d t q n B_e B_sm : ℕ} [NeZero q]
     CloseTo (bgvAdditiveReal t B_sm s ct C) (bgvAdditiveSim t B_sm ct m C hC)
       (smudgingError d B_e B_sm) :=
   closeTo_smudgingError_of_dist_le (bgv_partialDecrypt_sim_dist_le s ct m e hphase he C hC)
-
-/-- Any randomized distinguisher on additive `n`-of-`n` partial-decryption transcripts has
-`Game.advantage ≤ smudgingError d B_e B_sm`. -/
-theorem additive_advantage_le {d q n B_e B_sm : ℕ} [NeZero q]
-    (scale : ℤ) (s : Negacyclic (ZMod q) d) (ct : Ciphertext d q)
-    (target_pub : Negacyclic (ZMod q) d) (e : Negacyclic ℤ d)
-    (hphase : ct.phase s = target_pub + castPoly (scale • e))
-    (he : ∀ k : Fin d, |e.coeffs k| ≤ (B_e : ℤ))
-    (C : Finset (Fin n)) (hC : C ≠ Finset.univ)
-    (D : AdditiveView d q C → ProbComp Bool) :
-    Game.advantage
-        ((additiveReal scale B_sm s ct C).bind fun v => ProbComp.eval (D v))
-        ((additiveSim scale B_sm ct target_pub C hC).bind fun v => ProbComp.eval (D v)) ≤
-      smudgingError d B_e B_sm :=
-  Game.advantage_bind_le_of_closeTo (additive_closeTo scale s ct target_pub e hphase he C hC) _
 
 /-- Concrete `ℝ≥0` `CloseTo` simulation bound for general monotone access structures under
 `replicatedAccessScheme`. -/
@@ -185,25 +163,6 @@ theorem bgvReplicated_closeTo {Party : Type} [Fintype Party] [DecidableEq Party]
       (smudgingError d B_e B_sm) :=
   closeTo_smudgingError_of_dist_le
     (bgv_replicated_partialDecrypt_sim_dist_le A hempty S hS s ct m e hphase he C hC)
-
-/-- Any randomized distinguisher on replicated-SS partial-decryption transcripts has
-`Game.advantage ≤ smudgingError d B_e B_sm`. -/
-theorem replicated_advantage_le {Party : Type} [Fintype Party] [DecidableEq Party]
-    {d q B_e B_sm : ℕ} [NeZero q]
-    (A : AccessStructure Party) [DecidablePred A.authorized] (hempty : ¬ A.authorized ∅)
-    (S : Finset Party) (hS : A.authorized S) (scale : ℤ)
-    (s : Negacyclic (ZMod q) d) (ct : Ciphertext d q)
-    (target_pub : Negacyclic (ZMod q) d) (e : Negacyclic ℤ d)
-    (hphase : ct.phase s = target_pub + castPoly (scale • e))
-    (he : ∀ k : Fin d, |e.coeffs k| ≤ (B_e : ℤ))
-    (C : Finset Party) (hC : ¬ A.authorized C)
-    (D : ReplicatedView A d q S C → ProbComp Bool) :
-    Game.advantage
-        ((replicatedReal A hempty S hS scale B_sm s ct C).bind fun v => ProbComp.eval (D v))
-        ((replicatedSim A S hS scale B_sm ct target_pub C hC).bind fun v => ProbComp.eval (D v)) ≤
-      smudgingError d B_e B_sm :=
-  Game.advantage_bind_le_of_closeTo
-    (replicated_closeTo A hempty S hS scale s ct target_pub e hphase he C hC) _
 
 /-! #### Tail-Bounded Random Ciphertext Noise Smudging -/
 
@@ -321,100 +280,6 @@ theorem bgvReplicated_randomErr_closeTo {Party : Type} [Fintype Party] [Decidabl
 
 /-! #### Multi-Ciphertext (`Q`-Query) Shared-Key Threshold Simulation -/
 
-private def splitEraseEquiv {α : Type*} [DecidableEq α] {G : Type*} {U A : Finset α}
-    (hAU : A ⊆ U) {x₀ : α} (hx₀A : x₀ ∉ A) :
-    (((i : A) → G) × ((i : ↥((U \ A).erase x₀)) → G)) ≃ ((i : ↥(U.erase x₀)) → G) where
-  toFun p i :=
-    if hi : i.val ∈ A then p.1 ⟨i.val, hi⟩
-    else p.2 ⟨i.val, Finset.mem_erase.mpr
-      ⟨(Finset.mem_erase.mp i.property).1,
-        Finset.mem_sdiff.mpr ⟨(Finset.mem_erase.mp i.property).2, hi⟩⟩⟩
-  invFun f :=
-    (fun i => f ⟨i.val, Finset.mem_erase.mpr ⟨fun h => hx₀A (h ▸ i.property), hAU i.property⟩⟩,
-     fun i => f ⟨i.val, Finset.mem_erase.mpr
-       ⟨(Finset.mem_erase.mp i.property).1,
-         (Finset.mem_sdiff.mp (Finset.mem_erase.mp i.property).2).1⟩⟩)
-  left_inv p := by
-    ext ⟨i, hi⟩
-    · simp [hi]
-    · have hiA : i ∉ A := (Finset.mem_sdiff.mp (Finset.mem_erase.mp hi).2).2
-      simp [hiA]
-  right_inv f := by
-    ext ⟨i, hi⟩
-    by_cases hiA : i ∈ A <;> simp [hiA]
-
-private def pivotSingleRow {Party : Type*} [DecidableEq Party] {d q : ℕ}
-    (S C : Finset Party) (hstar : Party) (scale : ℤ) (ct : Ciphertext d q)
-    (target_pub : Negacyclic (ZMod q) d) (eff : Party → Negacyclic (ZMod q) d)
-    (e_rem : ↥((S \ C).erase hstar) → Negacyclic ℤ d) (z : Negacyclic ℤ d) :
-    ↥(S \ C) → Negacyclic (ZMod q) d :=
-  fun i =>
-    if hi : i.val = hstar then
-      ct.body - target_pub - (∑ j ∈ S.erase hstar, ct.mask * eff j) + castPoly (scale • z)
-    else
-      partialScaled scale ct (eff i.val)
-        (e_rem ⟨i.val, Finset.mem_erase.mpr ⟨hi, i.property⟩⟩)
-
-private theorem pivot_singleRow_closeTo {Party : Type} [DecidableEq Party]
-    {d q B_e B_sm : ℕ} (S C : Finset Party) {hstar : Party} (hhstar : hstar ∈ S \ C)
-    (scale : ℤ) (s : Negacyclic (ZMod q) d) (ct : Ciphertext d q)
-    (target_pub : Negacyclic (ZMod q) d) (e : Negacyclic ℤ d)
-    (hphase : ct.phase s = target_pub + castPoly (scale • e))
-    (he : ∀ k : Fin d, |e.coeffs k| ≤ (B_e : ℤ))
-    (eff : Party → Negacyclic (ZMod q) d) :
-    CloseTo
-      ((piFintype fun _ : ↥(S \ C) => polyUniformPMF d B_sm).map fun e_sm i =>
-        partialScaled scale ct
-          (if i.val = hstar then s - ∑ j ∈ S.erase hstar, eff j else eff i.val) (e_sm i))
-      ((piFintype fun _ : ↥(S \ C) => polyUniformPMF d B_sm).map fun e_sm i =>
-        if i.val = hstar then
-          ct.body - target_pub - (∑ j ∈ S.erase hstar, ct.mask * eff j) +
-            castPoly (scale • e_sm i)
-        else partialScaled scale ct (eff i.val) (e_sm i))
-      (smudgingError d B_e B_sm) := by
-  let hstar_sdiff : ↥(S \ C) := ⟨hstar, hhstar⟩
-  have hct1s : ct.mask * s = ct.body - target_pub - castPoly (scale • e) := by
-    have := congrArg (ct.body - ·) hphase
-    simp only [Ciphertext.phase] at this
-    linear_combination this
-  have hsplit {f : (↥(S \ C) → Negacyclic ℤ d) → ↥(S \ C) → Negacyclic (ZMod q) d}
-      {g : (↥((S \ C).erase hstar) → Negacyclic ℤ d) → Negacyclic ℤ d →
-        ↥(S \ C) → Negacyclic (ZMod q) d}
-      (hg : ∀ e_rem z, f (combineFinsetElem hstar_sdiff z e_rem) = g e_rem z) :
-      (piFintype fun _ : ↥(S \ C) => polyUniformPMF d B_sm).map f =
-        (piFintype fun _ : ↥((S \ C).erase hstar) => polyUniformPMF d B_sm).bind fun e_rem =>
-          (polyUniformPMF d B_sm).map (g e_rem) := by
-    rw [piFintype_finset_eq_bind_erase hstar_sdiff (fun _ => polyUniformPMF d B_sm), PMF.map_bind]
-    exact congrArg _ (funext fun e_rem => by
-      rw [PMF.map_comp]
-      exact congrArg (fun h => PMF.map h (polyUniformPMF d B_sm)) (funext (hg e_rem)))
-  rw [hsplit (g := fun e_rem z => pivotSingleRow S C hstar scale ct target_pub eff e_rem (z - e))
-    fun e_rem z => funext fun ⟨i, hiSC⟩ => by
-      by_cases hih : i = hstar
-      · subst hih
-        simp only [pivotSingleRow, combineFinsetElem, hstar_sdiff, ite_true, dite_true,
-          partialScaled, mul_sub, Finset.mul_sum, smul_sub, map_sub]
-        rw [hct1s]; abel
-      · have hne : (⟨i, hiSC⟩ : ↥(S \ C)) ≠ hstar_sdiff := fun h => hih (congrArg Subtype.val h)
-        simp [pivotSingleRow, combineFinsetElem, hih, hne],
-    hsplit (g := pivotSingleRow S C hstar scale ct target_pub eff) fun e_rem z =>
-      funext fun ⟨i, hiSC⟩ => by
-        by_cases hih : i = hstar
-        · subst hih; simp [pivotSingleRow, combineFinsetElem, hstar_sdiff]
-        · have hne : (⟨i, hiSC⟩ : ↥(S \ C)) ≠ hstar_sdiff := fun h => hih (congrArg Subtype.val h)
-          simp [pivotSingleRow, combineFinsetElem, hih, hne]]
-  peel_binds e_rem
-  have hL : (polyUniformPMF d B_sm).map
-      (fun z => pivotSingleRow S C hstar scale ct target_pub eff e_rem (z - e)) =
-      ((polyUniformPMF d B_sm).map (· - e)).map
-        (pivotSingleRow S C hstar scale ct target_pub eff e_rem) := by
-    rw [PMF.map_comp]; rfl
-  rw [hL]
-  have hsm := ((polySmudging_sub_closeTo (B_sm := B_sm) e he).map
-    (pivotSingleRow S C hstar scale ct target_pub eff e_rem)).symm
-  refine hsm.mono (le_of_eq ?_)
-  rw [← coe_smudgingError, ENNReal.ofReal_coe_nnreal]
-
 private theorem pivot_multiPartialDecrypt_closeTo {Party α β V : Type} [DecidableEq Party]
     {d q Q B_sm : ℕ} (S C : Finset Party) {hstar : Party} (hhstar : hstar ∈ S \ C)
     (scale : ℤ) (s : Negacyclic (ZMod q) d)
@@ -441,24 +306,18 @@ private theorem pivot_multiPartialDecrypt_closeTo {Party α β V : Type} [Decida
     CloseTo realLaw simLaw (∑ k : Fin Q, (smudgingError d (B_e k) B_sm : ℝ≥0∞)) := by
   rw [hreal, hsim]
   peel_binds a b
+  have hbound (k : Fin Q) :
+      ENNReal.ofReal (((d : ℝ) * (B_e k : ℝ)) / (2 * (B_sm : ℝ) + 1)) =
+        (smudgingError d (B_e k) B_sm : ℝ≥0∞) := by
+    rw [← coe_smudgingError, ENNReal.ofReal_coe_nnreal]
   exact (CloseTo.piFin_sum fun k =>
-    pivot_singleRow_closeTo S C hhstar scale s (cts k) (targets k) (errs k)
-      (hphase k) (he k) (eff a b)).map (visOf a, ·)
+    (pivot_singleRow_closeTo S C hhstar scale s (cts k) (targets k) (errs k)
+      (hphase k) (he k) (eff a b)).mono (le_of_eq (hbound k))).map (visOf a, ·)
 
 /-- Adversary transcript space for `Q`-ciphertext shared-key additive `n`-of-`n` threshold
 decryption: corrupt shares `(s_i)_{i ∈ C}` paired with `Q` honest partial-decryption tuples. -/
 abbrev MultiAdditiveView (d q Q : ℕ) {n : ℕ} (C : Finset (Fin n)) : Type :=
   ((i : C) → Negacyclic (ZMod q) d) × (Fin Q → (i : ↥(Finset.univ \ C)) → Negacyclic (ZMod q) d)
-
-private def canonHonest {n : ℕ} (C : Finset (Fin n)) (hC : C ≠ Finset.univ) : Fin n :=
-  (Finset.univ \ C).min' (Finset.sdiff_nonempty.mpr fun h => hC (Finset.eq_univ_iff_forall.mpr
-    fun i => h (Finset.mem_univ i)))
-
-private def addEff {G : Type*} [Zero G] {n : ℕ} (C : Finset (Fin n)) (hstar : Fin n)
-    (s_C : (i : C) → G) (s_rem : (i : ↥((Finset.univ \ C).erase hstar)) → G) (i : Fin n) : G :=
-  if hi : i ∈ C then s_C ⟨i, hi⟩
-  else if h : i = hstar then 0
-  else s_rem ⟨i, Finset.mem_erase.mpr ⟨h, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hi⟩⟩⟩
 
 /-- Real `Q`-ciphertext shared-key additive `n`-of-`n` partial-decryption transcript: one uniform
 additive secret sharing `shares` of `s` is reused across all `Q` ciphertexts with fresh independent
@@ -478,7 +337,7 @@ noncomputable def multiAdditiveSim {d q n Q : ℕ} [NeZero q]
     (scale : ℤ) (B_sm : ℕ) (cts : Fin Q → Ciphertext d q)
     (targets : Fin Q → Negacyclic (ZMod q) d)
     (C : Finset (Fin n)) (hC : C ≠ Finset.univ) : PMF (MultiAdditiveView d q Q C) :=
-  let hstar := canonHonest C hC
+  let hstar := canonicalHonest C hC
   (PMF.uniformOfFintype ((i : C) → Negacyclic (ZMod q) d)).bind fun s_C =>
     (PMF.uniformOfFintype ((i : ↥((Finset.univ \ C).erase hstar)) → Negacyclic (ZMod q) d)).bind
       fun s_rem =>
@@ -508,18 +367,18 @@ theorem multiAdditive_closeTo_sum {d q n Q B_sm : ℕ} [NeZero q]
   classical
   have : NeZero n := ⟨fun h => by subst h; exact hC (Finset.eq_univ_of_forall fun i => i.elim0)⟩
   let Rq := Negacyclic (ZMod q) d
-  let hstar := canonHonest C hC
-  have hhstar : hstar ∈ Finset.univ \ C := Finset.min'_mem _ _
-  have hnotC : hstar ∉ C := (Finset.mem_sdiff.mp hhstar).2
+  let hstar := canonicalHonest C hC
+  have hhstar : hstar ∈ Finset.univ \ C := canonicalHonest_mem_sdiff C hC
+  have hnotC : hstar ∉ C := canonicalHonest_not_mem C hC
   let eqv := splitEraseEquiv (G := Rq) (Finset.subset_univ C) hnotC
-  let eff := addEff (G := Rq) C hstar
+  let eff := additiveEff (G := Rq) C hstar
   have heff_sum (s_C : (i : C) → Rq) (s_rem : (i : ↥((Finset.univ \ C).erase hstar)) → Rq) :
       ∑ j ∈ Finset.univ.erase hstar, eff s_C s_rem j =
         ∑ k : ↥(Finset.univ.erase hstar), eqv (s_C, s_rem) k := by
     rw [← Finset.sum_coe_sort]
     exact Finset.sum_congr rfl fun ⟨j, hj⟩ _ => by
       by_cases hjC : j ∈ C <;>
-        simp [eff, addEff, eqv, splitEraseEquiv, hjC, (Finset.mem_erase.mp hj).1]
+        simp [eff, additiveEff, eqv, splitEraseEquiv, hjC, (Finset.mem_erase.mp hj).1]
   refine pivot_multiPartialDecrypt_closeTo Finset.univ C hhstar scale s cts targets errs B_e
     hphase he (PMF.uniformOfFintype _) (fun _ => PMF.uniformOfFintype _) id eff _ _ ?_ ?_
   · rw [multiAdditiveReal, ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase hstar s]
@@ -533,7 +392,7 @@ theorem multiAdditive_closeTo_sum {d q n Q B_sm : ℕ} [NeZero q]
       simp [ProbComp.completeSharesErase, hne, eqv, splitEraseEquiv, hi]
     · by_cases hih : i = hstar
       · simp [hih, ProbComp.completeSharesErase, heff_sum]
-      · simp [hih, ProbComp.completeSharesErase, eff, addEff, eqv, splitEraseEquiv,
+      · simp [hih, ProbComp.completeSharesErase, eff, additiveEff, eqv, splitEraseEquiv,
           (Finset.mem_sdiff.mp hi).2]
   · simp only [multiAdditiveSim]
     refine congrArg _ (funext fun s_C => congrArg _ (funext fun s_rem =>
@@ -544,20 +403,21 @@ theorem multiAdditive_closeTo_sum {d q n Q B_sm : ℕ} [NeZero q]
       have hsub : C ⊆ Finset.univ.erase hstar :=
         Finset.subset_erase.mpr ⟨Finset.subset_univ _, hnotC⟩
       have h1 : ∑ j : C, (cts k).mask * eff s_C s_rem j.val = ∑ j : C, (cts k).mask * s_C j :=
-        Finset.sum_congr rfl fun ⟨j, hj⟩ _ => by simp [eff, addEff, hj]
+        Finset.sum_congr rfl fun ⟨j, hj⟩ _ => by simp [eff, additiveEff, hj]
       have h2 : ∑ j : ↥((Finset.univ \ C).erase hstar), (cts k).mask * eff s_C s_rem j.val =
           ∑ j : ↥((Finset.univ \ C).erase hstar), (cts k).mask * s_rem j :=
         Finset.sum_congr rfl fun ⟨j, hj⟩ _ => by
-          simp [eff, addEff, (Finset.mem_sdiff.mp (Finset.mem_erase.mp hj).2).2,
+          simp [eff, additiveEff, (Finset.mem_sdiff.mp (Finset.mem_erase.mp hj).2).2,
             (Finset.mem_erase.mp hj).1]
-      rw [dite_eq_left (rfl : hstar = canonHonest C hC), ite_eq_left rfl, ← Finset.sum_sdiff hsub,
+      rw [dite_eq_left (rfl : hstar = canonicalHonest C hC), ite_eq_left rfl,
+        ← Finset.sum_sdiff hsub,
         show Finset.univ.erase hstar \ C = (Finset.univ \ C).erase hstar by ext; simp,
         ← Finset.sum_coe_sort C (fun j => (cts k).mask * eff s_C s_rem j), h1,
         ← Finset.sum_coe_sort ((Finset.univ \ C).erase hstar)
           (fun j => (cts k).mask * eff s_C s_rem j), h2]
       abel
-    · rw [dite_eq_right (show i ≠ canonHonest C hC from hih), ite_eq_right hih]
-      simp [eff, addEff, hih, (Finset.mem_sdiff.mp hi).2]
+    · rw [dite_eq_right (show i ≠ canonicalHonest C hC from hih), ite_eq_right hih]
+      simp [eff, additiveEff, hih, (Finset.mem_sdiff.mp hi).2]
 
 /-- Uniform `Q`-ciphertext shared-key additive simulation: `CloseTo` distance is at most
 `Q * smudgingError d B_e B_sm`. -/
@@ -575,23 +435,6 @@ theorem multiAdditive_closeTo {d q n Q B_e B_sm : ℕ} [NeZero q]
     ENNReal.coe_mul, ENNReal.coe_natCast] using
     multiAdditive_closeTo_sum scale s cts targets errs (fun _ => B_e) hphase he C hC
 
-/-- Any randomized distinguisher on `Q`-ciphertext shared-key additive partial decryptions has
-`Game.advantage ≤ Q * smudgingError d B_e B_sm`. -/
-theorem multiAdditive_advantage_le {d q n Q B_e B_sm : ℕ} [NeZero q]
-    (scale : ℤ) (s : Negacyclic (ZMod q) d)
-    (cts : Fin Q → Ciphertext d q) (targets : Fin Q → Negacyclic (ZMod q) d)
-    (errs : Fin Q → Negacyclic ℤ d)
-    (hphase : ∀ k : Fin Q, (cts k).phase s = targets k + castPoly (scale • errs k))
-    (he : ∀ k : Fin Q, ∀ j : Fin d, |(errs k).coeffs j| ≤ (B_e : ℤ))
-    (C : Finset (Fin n)) (hC : C ≠ Finset.univ)
-    (D : MultiAdditiveView d q Q C → ProbComp Bool) :
-    Game.advantage
-        ((multiAdditiveReal scale B_sm s cts C).bind fun v => ProbComp.eval (D v))
-        ((multiAdditiveSim scale B_sm cts targets C hC).bind fun v => ProbComp.eval (D v)) ≤
-      (Q : ℝ≥0) * smudgingError d B_e B_sm :=
-  Game.advantage_bind_le_of_closeTo
-    (multiAdditive_closeTo scale s cts targets errs hphase he C hC) _
-
 section MultiReplicated
 
 variable {Party : Type} [Fintype Party] [DecidableEq Party]
@@ -602,39 +445,6 @@ abbrev MultiReplicatedView (A : AccessStructure Party) [DecidablePred A.authoriz
     (d q Q : ℕ) (S C : Finset Party) : Type :=
   ((i : C) → ReplicatedShare A (Negacyclic (ZMod q) d) i.val) ×
     (Fin Q → (i : ↥(S \ C)) → Negacyclic (ZMod q) d)
-
-private noncomputable def canonHidden (A : AccessStructure Party) [DecidablePred A.authorized]
-    (C : Finset Party) (hC : ¬ A.authorized C) : Finset Party :=
-  Classical.choose (hiddenShares_nonempty A hC)
-
-private theorem canonHidden_mem (A : AccessStructure Party) [DecidablePred A.authorized]
-    (C : Finset Party) (hC : ¬ A.authorized C) : canonHidden A C hC ∈ hiddenShares A C :=
-  Classical.choose_spec (hiddenShares_nonempty A hC)
-
-/-- Combine visible shares on `visibleShares A C` and non-pivot hidden shares outside `Tstar` into
-a map on `(maxUnqual A).erase Tstar`. -/
-@[expose] noncomputable def replicatedPivotVal {G : Type*} (A : AccessStructure Party)
-    [DecidablePred A.authorized] (C : Finset Party) (Tstar : Finset Party)
-    (vis : (T : visibleShares A C) → G)
-    (hid_rem : (T : ↥((hiddenShares A C).erase Tstar)) → G)
-    (U : ↥((maxUnqual A).erase Tstar)) : G :=
-  if hvis : U.val ∈ visibleShares A C then vis ⟨U.val, hvis⟩
-  else
-    hid_rem ⟨U.val, Finset.mem_erase.mpr ⟨(Finset.mem_erase.mp U.property).1,
-      (mem_hiddenShares A C U.val).mpr ⟨(Finset.mem_erase.mp U.property).2,
-        by_contra fun hnot => hvis ((mem_visibleShares A C U.val).mpr
-          ⟨(Finset.mem_erase.mp U.property).2, hnot⟩)⟩⟩⟩
-
-private noncomputable def repEff {G : Type*} [AddCommGroup G] (A : AccessStructure Party)
-    [DecidablePred A.authorized] (S : Finset Party) (hS : A.authorized S)
-    (C : Finset Party) (hC : ¬ A.authorized C)
-    (vis : (T : visibleShares A C) → G)
-    (hid_rem : (T : ↥((hiddenShares A C).erase (canonHidden A C hC))) → G)
-    (i : Party) : G :=
-  ∑ U : ↥((maxUnqual A).erase (canonHidden A C hC)),
-    if replicatedOwner A S hS ⟨U.val, (Finset.mem_erase.mp U.property).2⟩ = i then
-      replicatedPivotVal A C (canonHidden A C hC) vis hid_rem U
-    else 0
 
 /-- Real `Q`-ciphertext shared-key replicated-SS partial-decryption transcript: one replicated
 sharing of `s` under `replicatedAccessScheme` is reused across all `Q` ciphertexts with fresh
@@ -654,92 +464,25 @@ noncomputable def multiReplicatedReal {d q Q : ℕ} [NeZero q]
       (fun i : C => (replicatedAccessScheme A (Negacyclic (ZMod q) d) hempty).share r s i.val, ·)
 
 /-- Simulated `Q`-ciphertext shared-key replicated-SS partial-decryption transcript given only
-`(cts, targets)`: samples `C`'s visible shares and the remaining hidden shares outside the pivot
-hidden set once, then simulates all `Q` honest partial-decryption tuples consistently. -/
+`(cts, targets)`: samples `C`'s visible shares and the remaining hidden shares outside
+`canonicalHiddenSet A C hC` once, then simulates all `Q` honest partial-decryption tuples. -/
 noncomputable def multiReplicatedSim {d q Q : ℕ} [NeZero q]
     (A : AccessStructure Party) [DecidablePred A.authorized]
     (S : Finset Party) (hS : A.authorized S) (scale : ℤ) (B_sm : ℕ)
     (cts : Fin Q → Ciphertext d q) (targets : Fin Q → Negacyclic (ZMod q) d)
     (C : Finset Party) (hC : ¬ A.authorized C) : PMF (MultiReplicatedView A d q Q S C) :=
-  let Tstar := canonHidden A C hC
-  let hTstar : Tstar ∈ maxUnqual A := ((mem_hiddenShares A C _).mp (canonHidden_mem A C hC)).1
-  let hstar := replicatedOwner A S hS ⟨Tstar, hTstar⟩
+  let Tstar := canonicalHiddenSet A C hC
+  let hstar := replicatedCanonicalHonest A S hS C hC
   (PMF.uniformOfFintype ((T : visibleShares A C) → Negacyclic (ZMod q) d)).bind fun vis =>
     (PMF.uniformOfFintype ((T : ↥((hiddenShares A C).erase Tstar)) → Negacyclic (ZMod q) d)).bind
       fun hid_rem =>
-        let eff := repEff A S hS C hC vis hid_rem
+        let eff := replicatedEff A S hS C hC vis hid_rem
         (PMF.piFin fun k : Fin Q =>
           (piFintype fun _ : ↥(S \ C) => polyUniformPMF d B_sm).map fun e_sm i =>
             if i.val = hstar then
               (cts k).body - targets k - (∑ j ∈ S.erase hstar, (cts k).mask * eff j) +
                 castPoly (scale • e_sm i)
             else partialScaled scale (cts k) (eff i.val) (e_sm i)).map (replicateView A C vis, ·)
-
-private theorem sum_maxUnqual_split {G : Type*} [AddCommMonoid G]
-    (A : AccessStructure Party) [DecidablePred A.authorized]
-    (Tstar : Finset Party) (hTstar : Tstar ∈ maxUnqual A) (f : maxUnqual A → G) :
-    ∑ U : maxUnqual A, f U = f ⟨Tstar, hTstar⟩ +
-      ∑ U : ↥((maxUnqual A).erase Tstar), f ⟨U.val, (Finset.mem_erase.mp U.property).2⟩ := by
-  rw [← Finset.add_sum_erase Finset.univ f (Finset.mem_univ (⟨Tstar, hTstar⟩ : maxUnqual A))]
-  refine congrArg (f ⟨Tstar, hTstar⟩ + ·) ?_
-  let eqv : ↥(Finset.univ.erase (⟨Tstar, hTstar⟩ : maxUnqual A)) ≃ ↥((maxUnqual A).erase Tstar) :=
-    { toFun := fun ⟨U, hU⟩ => ⟨U.val, Finset.mem_erase.mpr
-        ⟨fun h => (Finset.mem_erase.mp hU).1 (Subtype.ext h), U.property⟩⟩
-      invFun := fun ⟨U, hU⟩ => ⟨⟨U, (Finset.mem_erase.mp hU).2⟩, Finset.mem_erase.mpr
-        ⟨fun h => (Finset.mem_erase.mp hU).1 (congrArg Subtype.val h), Finset.mem_univ _⟩⟩
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
-  rw [← Finset.sum_attach (Finset.univ.erase (⟨Tstar, hTstar⟩ : maxUnqual A))]
-  exact Fintype.sum_equiv eqv _ _ fun _ => rfl
-
-/-- Decomposition of uniform replicated secret sharing for any unauthorized coalition `C` and
-pivot hidden set `Tstar ∈ hiddenShares A C`: `replicatedAllShares A r s` factors into independent
-uniform visible shares on `visibleShares A C` and remaining hidden shares outside `Tstar`, with
-`Tstar` completed to `s - ∑`. -/
-theorem replicatedAllShares_uniform_eq_bind {G : Type} [AddCommGroup G] [Fintype G]
-    (A : AccessStructure Party) [DecidablePred A.authorized] (hempty : ¬ A.authorized ∅)
-    (C Tstar : Finset Party) (hTstar : Tstar ∈ hiddenShares A C) (s : G) :
-    (PMF.uniformOfFintype (ReplicatedKey A G)).map (fun r => replicatedAllShares A r s) =
-      (PMF.uniformOfFintype ((T : visibleShares A C) → G)).bind fun vis =>
-        (PMF.uniformOfFintype ((T : ↥((hiddenShares A C).erase Tstar)) → G)).map
-          fun hid_rem (T : maxUnqual A) =>
-            if h : T.val = Tstar then
-              s - ∑ U : ↥((maxUnqual A).erase Tstar), replicatedPivotVal A C Tstar vis hid_rem U
-            else replicatedPivotVal A C Tstar vis hid_rem
-              ⟨T.val, Finset.mem_erase.mpr ⟨h, T.property⟩⟩ := by
-  classical
-  have hTstar_mem := (mem_hiddenShares A C Tstar).mp hTstar
-  have hvis_Tstar : visibleShares A Tstar = (maxUnqual A).erase Tstar := by
-    ext U; simp only [mem_visibleShares, Finset.mem_erase]
-    exact ⟨fun ⟨hU, hns⟩ => ⟨fun h => hns (h ▸ Finset.Subset.rfl), hU⟩,
-      fun ⟨hne, hU⟩ => ⟨hU, fun hs => hne (maxUnqual_eq_of_subset A hTstar_mem.1 hU hs).symm⟩⟩
-  let eqVis : visibleShares A Tstar ≃ ↥((maxUnqual A).erase Tstar) :=
-    Equiv.subtypeEquivRight fun U => by simp [hvis_Tstar]
-  let eqSplit :
-      (((T : visibleShares A C) → G) × ((T : ↥((hiddenShares A C).erase Tstar)) → G)) ≃
-      ((U : ↥((maxUnqual A).erase Tstar)) → G) :=
-    (Equiv.prodCongr (Equiv.refl _) (Equiv.piCongrLeft' (fun _ => G)
-      (Equiv.subtypeEquivRight fun T => by
-        simp only [Finset.mem_erase, Finset.mem_sdiff, Finset.mem_filter, mem_hiddenShares]
-        tauto))).trans
-      (splitEraseEquiv (Finset.filter_subset _ _) fun h =>
-        ((mem_visibleShares A C Tstar).mp h).2 hTstar_mem.2)
-  have hcomp : (fun r : ReplicatedKey A G => replicatedAllShares A r s) =
-      (fun f T => if h : T.val = Tstar then s - ∑ U : ↥((maxUnqual A).erase Tstar), f U
-        else f ⟨T.val, Finset.mem_erase.mpr ⟨h, T.property⟩⟩) ∘
-        (Equiv.piCongrLeft' (fun _ => G) eqVis) ∘ fun r (T : visibleShares A Tstar) =>
-          replicatedAllShares A r s ⟨T.val,
-            ((mem_visibleShares A Tstar T.val).mp T.property).1⟩ := by
-    funext r; ext ⟨T, hT⟩
-    by_cases hEq : T = Tstar
-    · subst T
-      have hsum := sum_replicatedAllShares A hempty r s
-      rw [sum_maxUnqual_split A Tstar hT] at hsum
-      simpa [eqVis] using eq_sub_of_add_eq hsum
-    · simp [eqVis, hEq]
-  rw [hcomp, ← PMF.map_comp, ← PMF.map_comp,
-    replicatedUniform_visibleSharesDist_eq A G ((mem_maxUnqual A Tstar).mp hTstar_mem.1).1 s]
-  relabel_uniform ← ((Equiv.piCongrLeft' (fun _ => G) eqVis).trans eqSplit.symm).symm with p
 
 /-- Heterogeneous `Q`-ciphertext shared-key simulation for arbitrary monotone access structures
 under `replicatedAccessScheme`: `CloseTo` distance is at most
@@ -757,13 +500,11 @@ theorem multiReplicated_closeTo_sum {d q Q B_sm : ℕ} [NeZero q]
       (multiReplicatedSim A S hS scale B_sm cts targets C hC)
       (∑ k : Fin Q, (smudgingError d (B_e k) B_sm : ℝ≥0∞)) := by
   let Rq := Negacyclic (ZMod q) d
-  let Tstar := canonHidden A C hC
-  have hTstar_mem := (mem_hiddenShares A C Tstar).mp (canonHidden_mem A C hC)
-  let hstar := replicatedOwner A S hS ⟨Tstar, hTstar_mem.1⟩
-  have hhstar : hstar ∈ S \ C := Finset.mem_sdiff.mpr
-    ⟨replicatedOwner_mem A S hS _, fun hiC =>
-      replicatedOwner_not_mem A S hS _ (hTstar_mem.2 hiC)⟩
-  let eff := repEff (G := Rq) A S hS C hC
+  let Tstar := canonicalHiddenSet A C hC
+  have hTstar : Tstar ∈ maxUnqual A := canonicalHiddenSet_mem_maxUnqual A C hC
+  let hstar := replicatedCanonicalHonest A S hS C hC
+  have hhstar : hstar ∈ S \ C := replicatedCanonicalHonest_mem_sdiff A S hS C hC
+  let eff := replicatedEff (G := Rq) A S hS C hC
   refine pivot_multiPartialDecrypt_closeTo S C hhstar scale s cts targets errs B_e hphase he
     (PMF.uniformOfFintype _) (fun _ => PMF.uniformOfFintype _) (replicateView A C) eff _ _ ?_ rfl
   have hreal_map : multiReplicatedReal A hempty S hS scale B_sm s cts C =
@@ -774,8 +515,7 @@ theorem multiReplicated_closeTo_sum {d q Q B_sm : ℕ} [NeZero q]
           (e_sm i)).map (fun i : C => replicatedShareOfAdditive A shares i.val, ·) := by
     simp only [multiReplicatedReal, replicatedAccessScheme, replicatedShare_eq_ofAdditive,
       PMF.bind_map, Function.comp_def, Rq]
-  rw [hreal_map, replicatedAllShares_uniform_eq_bind A hempty C Tstar (canonHidden_mem A C hC) s,
-    PMF.bind_bind]
+  rw [hreal_map, replicatedAllShares_uniform_eq A hempty C hC s, PMF.bind_bind]
   refine congrArg _ (funext fun vis => ?_)
   rw [PMF.bind_map]
   refine congrArg _ (funext fun hid_rem => congrArg₂ PMF.map ?_ (congrArg PMF.piFin (funext fun k =>
@@ -784,31 +524,34 @@ theorem multiReplicated_closeTo_sum {d q Q B_sm : ℕ} [NeZero q]
   · funext rest
     refine Prod.ext (funext fun ⟨i, hiC⟩ => funext fun ⟨T, hT⟩ => ?_) rfl
     have hT' := (mem_maxUnqualNotMem A i T).mp hT
-    simp [replicateView, replicatedShareOfAdditive, replicatedPivotVal,
-      (show T ≠ Tstar from fun heq => hT'.2 (heq ▸ hTstar_mem.2 hiC)),
+    simp [replicateView, replicatedShareOfAdditive, replicatedFullShares, replicatedVal,
+      (show T ≠ canonicalHiddenSet A C hC from
+        fun heq => hT'.2 (heq ▸ subset_canonicalHiddenSet A C hC hiC)),
       (mem_visibleShares_iff_exists A C T).mpr ⟨hT'.1, i, hiC, hT'.2⟩]
-  · simp only [replicatedEffectiveShare, replicatedShareOfAdditive]
-    rw [sum_maxUnqual_split A Tstar hTstar_mem.1]
+  · simp only [replicatedEffectiveShare, replicatedShareOfAdditive, Subtype.eta]
+    rw [sum_maxUnqual_split A Tstar hTstar]
     have hrest : (∑ U : ↥((maxUnqual A).erase Tstar), if _h : replicatedOwner A S hS
-        ⟨U.val, (Finset.mem_erase.mp U.property).2⟩ = i then if h : U.val = Tstar then
-          s - ∑ V : ↥((maxUnqual A).erase Tstar), replicatedPivotVal A C Tstar vis hid_rem V
-        else replicatedPivotVal A C Tstar vis hid_rem
-          ⟨U.val, Finset.mem_erase.mpr ⟨h, (Finset.mem_erase.mp U.property).2⟩⟩ else 0) =
-        eff vis hid_rem i := by
-      dsimp only [eff, repEff]
+        ⟨U.val, (Finset.mem_erase.mp U.property).2⟩ = i then
+          replicatedFullShares A C hC s vis hid_rem ⟨U.val, (Finset.mem_erase.mp U.property).2⟩
+        else 0) = eff vis hid_rem i := by
+      dsimp only [eff, replicatedEff]
       refine Finset.sum_congr rfl fun U _ => ?_
       by_cases hown : replicatedOwner A S hS ⟨U.val, (Finset.mem_erase.mp U.property).2⟩ = i
-      · simp [hown, (Finset.mem_erase.mp U.property).1]; rfl
+      · simp [hown, replicatedFullShares,
+          (show U.val ≠ canonicalHiddenSet A C hC from (Finset.mem_erase.mp U.property).1)]
       · simp [hown]
-    dsimp only; simp only [dite_true]; rw [hrest]
+    have hown : replicatedOwner A S hS ⟨Tstar, hTstar⟩ = hstar := rfl
     have heff_sum := (Finset.add_sum_erase S (eff vis hid_rem) (Finset.mem_sdiff.mp hhstar).1).trans
       (sum_replicatedOwner_ite A S hS
         (fun U : ↥((maxUnqual A).erase Tstar) => ⟨U.val, (Finset.mem_erase.mp U.property).2⟩)
-        (replicatedPivotVal A C Tstar vis hid_rem))
+        (replicatedVal A C hC vis hid_rem))
     by_cases hih : i = hstar
-    · subst hih; simp only [hstar, ↓reduceDIte, ite_true, ← heff_sum]; dsimp only [eff]; abel
-    · simp only [hih, show replicatedOwner A S hS ⟨Tstar, hTstar_mem.1⟩ ≠ i from Ne.symm hih,
-        ↓reduceDIte, ite_false, zero_add]
+    · rw [hown, dite_eq_left hih.symm, hrest, replicatedFullShares, dite_eq_left rfl, ← heff_sum,
+        hih]
+      simp only [eff, hstar, ↓reduceIte]
+      abel
+    · rw [hown, dite_eq_right (Ne.symm hih), hrest, zero_add]
+      simp [hih]
 
 /-- Uniform `Q`-ciphertext shared-key replicated-SS simulation: `CloseTo` distance is at most
 `Q * smudgingError d B_e B_sm`. -/
@@ -827,26 +570,6 @@ theorem multiReplicated_closeTo {d q Q B_e B_sm : ℕ} [NeZero q]
   simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
     ENNReal.coe_mul, ENNReal.coe_natCast] using
     multiReplicated_closeTo_sum A hempty S hS scale s cts targets errs (fun _ => B_e) hphase he C hC
-
-/-- Any randomized distinguisher on `Q`-ciphertext shared-key replicated-SS partial decryptions has
-`Game.advantage ≤ Q * smudgingError d B_e B_sm`. -/
-theorem multiReplicated_advantage_le {d q Q B_e B_sm : ℕ} [NeZero q]
-    (A : AccessStructure Party) [DecidablePred A.authorized] (hempty : ¬ A.authorized ∅)
-    (S : Finset Party) (hS : A.authorized S) (scale : ℤ)
-    (s : Negacyclic (ZMod q) d)
-    (cts : Fin Q → Ciphertext d q) (targets : Fin Q → Negacyclic (ZMod q) d)
-    (errs : Fin Q → Negacyclic ℤ d)
-    (hphase : ∀ k : Fin Q, (cts k).phase s = targets k + castPoly (scale • errs k))
-    (he : ∀ k : Fin Q, ∀ j : Fin d, |(errs k).coeffs j| ≤ (B_e : ℤ))
-    (C : Finset Party) (hC : ¬ A.authorized C)
-    (D : MultiReplicatedView A d q Q S C → ProbComp Bool) :
-    Game.advantage
-        ((multiReplicatedReal A hempty S hS scale B_sm s cts C).bind fun v => ProbComp.eval (D v))
-        ((multiReplicatedSim A S hS scale B_sm cts targets C hC).bind fun v =>
-          ProbComp.eval (D v)) ≤
-      (Q : ℝ≥0) * smudgingError d B_e B_sm :=
-  Game.advantage_bind_le_of_closeTo
-    (multiReplicated_closeTo A hempty S hS scale s cts targets errs hphase he C hC) _
 
 end MultiReplicated
 
@@ -1014,7 +737,7 @@ private theorem sum_sdiff_erase_pivot {ι G : Type*} [DecidableEq ι] [AddCommMo
 /-- Typed zero-smudging break for `Q`-ciphertext shared-key additive `n`-of-`n` partial decryption:
 when `B_sm = 0` and any ciphertext `k₀ : Fin Q` satisfies `castPoly (scale • e) ≠ 0`, combining
 corrupt shares and honest partial decryptions distinguishes real from simulated transcripts with
-exact `Game.advantage = 1` for EVERY `cts` and EVERY proper coalition `C ≠ Finset.univ`. -/
+exact `Game.advantage = 1` for every `cts` and every proper coalition `C ≠ Finset.univ`. -/
 theorem multiAdditive_zeroSmudging_advantage_eq_one {d q n Q : ℕ} [NeZero q]
     (scale : ℤ) (s : Negacyclic (ZMod q) d)
     (cts : Fin Q → Ciphertext d q) (targets : Fin Q → Negacyclic (ZMod q) d)
@@ -1058,11 +781,11 @@ theorem multiAdditive_zeroSmudging_advantage_eq_one {d q n Q : ℕ} [NeZero q]
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun s_C _ =>
       Probability.PMF.bind_eq_pure_of_forall_mem_support fun s_rem _ => ?_
     rw [PMF.pure_map]
-    have hhstar : canonHonest C hC ∈ Finset.univ \ C := Finset.min'_mem _ _
+    have hhstar : canonicalHonest C hC ∈ Finset.univ \ C := canonicalHonest_mem_sdiff C hC
     have hsum_hon : (∑ i : ↥(Finset.univ \ C),
-        if hi : i.val = canonHonest C hC then
+        if hi : i.val = canonicalHonest C hC then
           (cts k₀).body - targets k₀ - (∑ j : C, (cts k₀).mask * s_C j) -
-            (∑ j : ↥((Finset.univ \ C).erase (canonHonest C hC)), (cts k₀).mask * s_rem j) +
+            (∑ j : ↥((Finset.univ \ C).erase (canonicalHonest C hC)), (cts k₀).mask * s_rem j) +
             castPoly (scale • (0 : Negacyclic ℤ d))
         else partialScaled scale (cts k₀)
           (s_rem ⟨i.val, Finset.mem_erase.mpr ⟨hi, i.property⟩⟩) 0) =
@@ -1071,11 +794,11 @@ theorem multiAdditive_zeroSmudging_advantage_eq_one {d q n Q : ℕ} [NeZero q]
       rw [sum_sdiff_erase_pivot (Finset.univ \ C) hhstar _
         (fun x hx hne' => partialScaled scale (cts k₀)
           (s_rem ⟨x, Finset.mem_erase.mpr ⟨hne', hx⟩⟩) 0)]
-      have hrest : (∑ j : ↥((Finset.univ \ C).erase (canonHonest C hC)),
+      have hrest : (∑ j : ↥((Finset.univ \ C).erase (canonicalHonest C hC)),
           partialScaled scale (cts k₀)
             (s_rem ⟨j.val, Finset.mem_erase.mpr
               ⟨(Finset.mem_erase.mp j.property).1, (Finset.mem_erase.mp j.property).2⟩⟩) 0) =
-          ∑ j : ↥((Finset.univ \ C).erase (canonHonest C hC)), (cts k₀).mask * s_rem j :=
+          ∑ j : ↥((Finset.univ \ C).erase (canonicalHonest C hC)), (cts k₀).mask * s_rem j :=
         Finset.sum_congr rfl fun j _ => by simp [partialScaled]
       rw [hrest]; abel
     dsimp only [test]
@@ -1112,29 +835,30 @@ theorem multiAdditive_zeroSmudging_firstRowAllZero_eq_pure {d q n : ℕ} [NeZero
     intro hall
     apply hne
     ext k
-    have hk := hall ⟨canonHonest C hC, Finset.min'_mem _ _⟩ k
+    have hk := hall ⟨canonicalHonest C hC, canonicalHonest_mem_sdiff C hC⟩ k
     simpa [cts] using hk
 
 private theorem repEff_corrupt_eq {Party : Type} [Fintype Party] [DecidableEq Party]
     {G : Type*} [AddCommGroup G] (A : AccessStructure Party) [DecidablePred A.authorized]
     (S : Finset Party) (hS : A.authorized S) (C : Finset Party) (hC : ¬ A.authorized C)
     (vis : (T : visibleShares A C) → G)
-    (hid_rem : (T : ↥((hiddenShares A C).erase (canonHidden A C hC))) → G)
+    (hid_rem : (T : ↥((hiddenShares A C).erase (canonicalHiddenSet A C hC))) → G)
     {i : Party} (hi : i ∈ S ∩ C) :
     replicatedEffectiveShare A S hS i (replicateView A C vis ⟨i, (Finset.mem_inter.mp hi).2⟩) =
-      repEff A S hS C hC vis hid_rem i := by
-  let Tstar := canonHidden A C hC
-  have hTstar_mem := (mem_hiddenShares A C Tstar).mp (canonHidden_mem A C hC)
-  have hne_star : replicatedOwner A S hS ⟨Tstar, hTstar_mem.1⟩ ≠ i := fun h =>
-    replicatedOwner_not_mem A S hS _ (h ▸ hTstar_mem.2 (Finset.mem_inter.mp hi).2)
-  simp only [replicatedEffectiveShare, replicateView, repEff]
-  rw [sum_maxUnqual_split A Tstar hTstar_mem.1]
+      replicatedEff A S hS C hC vis hid_rem i := by
+  let Tstar := canonicalHiddenSet A C hC
+  have hTstar := canonicalHiddenSet_mem_maxUnqual A C hC
+  have hne_star : replicatedOwner A S hS ⟨Tstar, hTstar⟩ ≠ i := fun h =>
+    replicatedOwner_not_mem A S hS _
+      (h ▸ subset_canonicalHiddenSet A C hC (Finset.mem_inter.mp hi).2)
+  simp only [replicatedEffectiveShare, replicateView, replicatedEff]
+  rw [sum_maxUnqual_split A Tstar hTstar]
   simp only [hne_star, ↓reduceDIte, zero_add]
   refine Finset.sum_congr rfl fun U _ => ?_
   by_cases hown : replicatedOwner A S hS ⟨U.val, (Finset.mem_erase.mp U.property).2⟩ = i
   · have hvis := (mem_visibleShares_iff_exists A C U.val).mpr ⟨(Finset.mem_erase.mp U.property).2,
       i, (Finset.mem_inter.mp hi).2, hown ▸ replicatedOwner_not_mem A S hS _⟩
-    simp [hown, replicatedPivotVal, hvis]
+    simp [hown, replicatedVal, hvis]
   · simp [hown]
 
 private theorem sum_erase_eq_inter_add_sdiff {Party G : Type*} [DecidableEq Party]
@@ -1191,7 +915,8 @@ theorem multiReplicated_zeroSmudging_advantage_eq_one {Party : Type} [Fintype Pa
         (cts k₀).mask * s := by
       rw [Finset.sum_inter_add_sum_sdiff S C (fun i => (cts k₀).mask * eff i), ← Finset.mul_sum,
         sum_replicatedEffectiveShare A hempty S hS r s]
-    dsimp only [test]; rw [h1, h2, sub_sub, hsplit]
+    dsimp only [test]
+    rw [h1, h2, sub_sub, hsplit]
     have hph : (cts k₀).body - (cts k₀).mask * s = targets k₀ + castPoly (scale • e) := hphase
     rw [hph]
     exact congrArg PMF.pure (decide_eq_true_eq.mpr
@@ -1202,12 +927,9 @@ theorem multiReplicated_zeroSmudging_advantage_eq_one {Party : Type} [Fintype Pa
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun vis _ =>
       Probability.PMF.bind_eq_pure_of_forall_mem_support fun hid_rem _ => ?_
     rw [PMF.pure_map]
-    let hstar := replicatedOwner A S hS
-      ⟨canonHidden A C hC, ((mem_hiddenShares A C _).mp (canonHidden_mem A C hC)).1⟩
-    have hhstar : hstar ∈ S \ C := Finset.mem_sdiff.mpr ⟨replicatedOwner_mem A S hS _,
-      fun hiC => replicatedOwner_not_mem A S hS _
-        (((mem_hiddenShares A C _).mp (canonHidden_mem A C hC)).2 hiC)⟩
-    let eff := repEff (G := Negacyclic (ZMod q) d) A S hS C hC vis hid_rem
+    let hstar := replicatedCanonicalHonest A S hS C hC
+    have hhstar : hstar ∈ S \ C := replicatedCanonicalHonest_mem_sdiff A S hS C hC
+    let eff := replicatedEff (G := Negacyclic (ZMod q) d) A S hS C hC vis hid_rem
     have h1 : (∑ i ∈ S ∩ C, (cts k₀).mask * if h : i ∈ C then
         replicatedEffectiveShare A S hS i (replicateView A C vis ⟨i, h⟩) else 0) =
         ∑ i ∈ S ∩ C, (cts k₀).mask * eff i := Finset.sum_congr rfl fun i hi => by
@@ -1225,8 +947,12 @@ theorem multiReplicated_zeroSmudging_advantage_eq_one {Party : Type} [Fintype Pa
       have hrest : (∑ i ∈ (S \ C).erase hstar, partialScaled scale (cts k₀) (eff i) 0) =
           ∑ i ∈ (S \ C).erase hstar, (cts k₀).mask * eff i :=
         Finset.sum_congr rfl fun _ _ => by simp [partialScaled]
-      rw [hrest]; abel
-    dsimp only [test]; rw [h1, h2]; simp
-  rw [hreal, hsim]; simp [Game.advantage, Game.succProbability]
+      rw [hrest]
+      abel
+    dsimp only [test]
+    rw [h1, h2]
+    simp
+  rw [hreal, hsim]
+  simp [Game.advantage, Game.succProbability]
 
 end Cslib.Crypto.RLWE.ThresholdFHE

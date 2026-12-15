@@ -491,14 +491,14 @@ example (s : Negacyclic (ZMod 2048) 1) (s_share : Fin 2 → Negacyclic (ZMod 204
             (PMF.pure ((BFV.delta 2048 2 : ℤ) • Negacyclic.ofCoeffs fun _ => (1 : ℤ))) m)
         (fun _ (_ : Unit) _ => True) (fun _ _ => (2⁻¹ : ℝ≥0)) := by
   refine ⟨?_, ?_, ?_⟩
-  · exact succProbability_bfvThresholdDecodeErrorGame_lt_one Finset.univ s s_share hs a
-      (PMF.pure 0) m (B_e := 0) (by unfold bfvThresholdMarginOK; norm_num) (δ_e := 0)
-      (by rw [PMF.toOuterMeasure_pure_apply]; simp) (by norm_num)
-  · exact succProbability_bgvThresholdDecodeErrorGame_lt_one Finset.univ s s_share hs a
-      (PMF.pure 0) m (B_e := 0) (by unfold bgvThresholdMarginOK; norm_num) (δ_e := 0)
-      (by rw [PMF.toOuterMeasure_pure_apply]; simp) (by norm_num)
+  · exact (succProbability_bfvThresholdDecodeErrorGame_le Finset.univ s s_share hs a
+      (PMF.pure 0) m (B_e := 0) (by decide) (δ_e := 0)
+      (by rw [PMF.toOuterMeasure_pure_apply]; simp)).trans_lt (by norm_num)
+  · exact (succProbability_bgvThresholdDecodeErrorGame_le Finset.univ s s_share hs a
+      (PMF.pure 0) m (B_e := 0) (by decide) (δ_e := 0)
+      (by rw [PMF.toOuterMeasure_pure_apply]; simp)).trans_lt (by norm_num)
   · exact not_bfvThresholdDecodeError_succWithin Finset.univ (by decide) (by decide) s s_share hs a
-      m (by unfold bfvThresholdMarginOK; norm_num) (by norm_num : (2⁻¹ : ℝ≥0) < 1)
+      m (by decide) (by norm_num : (2⁻¹ : ℝ≥0) < 1)
 
 /-- Concrete non-vacuous finite-control transfer from rank-1 `ModuleLWE` and PPT zero-smudging
 and full-corruption breaks. -/
@@ -523,8 +523,7 @@ example :
                secret error (fun _ => 1) (fun _ => {0}) κ) (W κ))
            WithinDistinguisherControl
            (fun κ B =>
-             ε κ (samplePrepareControlProfile kGlue sGlue c dGlue B) +
-             ε κ (samplePrepareControlProfile kGlue sGlue c dGlue B) +
+             2 * ε κ (samplePrepareControlProfile kGlue sGlue c dGlue B) +
              2 * (((({0} : Finset (Fin 2)).card * 1 : ℕ) : ℝ≥0)) * (1 / 2 : ℝ≥0) ^ (κ + 2))) ∧
       ¬ Game.IndistinguishableWithin
         (fun W κ => distinguishingGame
