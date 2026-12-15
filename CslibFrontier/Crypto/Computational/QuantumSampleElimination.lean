@@ -241,7 +241,7 @@ private theorem read_twice (k : ℕ) (z y : List Bool) :
     ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, answerRead,
     pure_bind, map_pure, ProbOracleComp.runWith_pure, PMF.pure_map]
 
-private theorem not_indistinguishable : ¬ NonuniformQuantumIndistinguishable
+private example : ¬ NonuniformQuantumIndistinguishable
     (X := fun _ => List Bool) (fun _ => encBits)
     (fun _ => PMF.pure [false]) (fun _ => PMF.pure [true]) := by
   intro h

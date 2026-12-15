@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Computational.QuantumWord
 import CslibFrontier.Crypto.Computational.QuantumSampleElimination
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Relocation
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -120,8 +119,6 @@ private theorem isOraclePPTOn_answerWord {α β Ch : Type} [DecidableEq Ch]
       (ComputableInPolyTime.const 1)
   · exact (hw.comp (ComputableInPolyTime.fst input _)).isOraclePPTOn
 
-open ComputableInPolyTime
-
 /-- A word algorithm computes the classical reply from an advice code and a
 challenge. The reader's own auxiliary bits travel beside the advice code.
 The resulting closed test is uniform over all choices of both strings.
@@ -139,9 +136,12 @@ private theorem exists_reader_program {A Ch : Type} [DecidableEq Ch]
           (basis fun _ => false)).map Prod.fst =
         D k (encProd encBits encBits (encProd code encBits (a, z), u)) := by
   let input := encProd encUnary (encProd (encProd code encBits) encBits)
-  have x := id' (encIn := input)
-  have hword := hf.comp (x.fst'.prod (x.snd'.fst'.fst'.prod x.snd'.snd'))
-  have hs := isOraclePPTOn_answerWord hp x.fst' x.snd'.fst'.snd' hword
+  have hword : ComputableInPolyTime
+      (fun x : ℕ × (A × List Bool) × List Bool => f (x.1, x.2.1.1, x.2.2)) input encBits := by
+    unfold input
+    realize_ppt
+  have hs := isOraclePPTOn_answerWord hp (k := Prod.fst) (z := fun x => x.2.1.2)
+    (by unfold input; realize_ppt) (by unfold input; realize_ppt) hword
   obtain ⟨D, hD, heq⟩ := exists_word_test hs
   exact ⟨D, hD, fun k a z u => heq k ((a, z), u)⟩
 
