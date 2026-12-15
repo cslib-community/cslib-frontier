@@ -7771,6 +7771,7 @@ public import CslibFrontier.Computability.Complexity.Classes.S2P.RangeAvoidance
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.PrefixMessage
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Space
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SharedBottom
+public import CslibFrontier.Computability.Languages.DensityStarChain
 public import CslibFrontier.Computability.Circuit.Arithmetic.SparseCompleteness
 public import CslibFrontier.Computability.PCP.TwoProverGame.GameAlgebraPerfect
 public import CslibFrontier.DataStructure.WordRAM.Randomized.HighProbability

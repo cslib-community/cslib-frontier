@@ -44,6 +44,8 @@ polynomial density has density `O(n^(m - 1))` [Yu1997, §3.5, Theorem 3.7].
 * `Language.not_density_polynomial_and_exponential`: the two alternatives exclude each other.
 * `DFA.density_accepts_le_of_polynomial`: a DFA with `m` states whose language has polynomial
   density has density `O(n^(m - 1))`.
+* `DFA.loops_commute_of_density_le`: if the language of a DFA has polynomial density, the loops
+  at each useful state commute.
 
 ## Implementation notes
 
@@ -321,6 +323,17 @@ theorem density_accepts_le_of_polynomial [Finite α] [Fintype σ] (M : DFA α σ
   rcases M.density_accepts_dichotomy with hpoly | ⟨c', l, -, hexp⟩
   · exact ⟨_, hpoly⟩
   · exact (not_poly_and_exp h hexp).elim
+
+/-- If the language of a DFA over a finite alphabet has polynomial density, any two loops at a
+reachable state from which some word is accepted commute. -/
+theorem loops_commute_of_density_le [Finite α] (M : DFA α σ) {c k : ℕ}
+    (h : ∀ n, M.accepts.density n ≤ c * (n + 1) ^ k) {q : σ} (hq : ∃ p, M.eval p = q)
+    (hco : ∃ s, M.evalFrom q s ∈ M.accept) {u v : List α} (hu : M.evalFrom q u = q)
+    (hv : M.evalFrom q v = q) : u ++ v = v ++ u := by
+  by_contra huv
+  obtain ⟨p, hp⟩ := hq
+  obtain ⟨s, hs⟩ := hco
+  exact not_poly_and_exp h (M.two_pow_le_density hp hs hu hv huv)
 
 end DFA
 
