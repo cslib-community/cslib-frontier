@@ -10,14 +10,10 @@ module
 public import CslibFrontier.Crypto.Computational.Factoring
 public import CslibFrontier.Crypto.Computational.NaccacheStern
 public import CslibFrontier.Crypto.Game.Experiment
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Crypto.Computational.Factoring.ResiduosityReduction
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Data.ZMod.Units
 
 /-!
 # Decisional higher residuosity assumption

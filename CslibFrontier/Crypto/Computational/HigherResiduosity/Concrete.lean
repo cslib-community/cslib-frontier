@@ -18,53 +18,56 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.ZMod.CRTUnits
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Finite-Control Concrete Bounds, Degeneracy, and Refutations for Higher Residuosity
 
-Concrete `(tapes, states, steps, ε)` security bounds, finite-control factoring reductions, exact
-cofactor-test probabilities, `d.sigma = 1` degeneracy witnesses, and weak-modulus / key-mass
-refutations for decisional higher residuosity
+Finite-control `ControlTime.ControlProfile` (`(tapes, states, profile)`) concrete security bounds,
+factoring reductions, exact cofactor-test probabilities, `d.sigma = 1` degeneracy witnesses, and
+weak-modulus / key-mass refutations for decisional higher residuosity
 (`CslibFrontier/Crypto/Computational/HigherResiduosity.lean`).
 
 ## Model and scope
 
-* `WithinHigherResiduosityControl` and `WithinModulusFactoringControl` specialize
-  `ControlTime.WithinControlProfile` to uniform finite-control `(tapes, states, steps)` profiles
-  independent of `n` and the adversary, avoiding `#5285` unbounded-trie hardwiring and `#17082`
-  caller-supplied reduction wrappers.
+* `HigherResiduosityHard` is a novel assumption specific to this library
+  (`manual/programs-crypto-and-probability/assumptions.md`); the concrete bounds and refutations
+  here are original library results secondary to asymptotic
+  `HigherResiduosityHard.modulusFactoringHard` (`#4088`), not cited textbook endpoints.
+* `WithinHigherResiduosityControl` specializes `ControlTime.WithinControlProfile` to uniform
+  finite-control `(tapes, states, profile)` schedules independent of `n` and the adversary, avoiding
+  `#5285` unbounded-trie hardwiring.
 * `modulusFactoring_succWithin_of_hrControlWithin` propagates concrete finite-control bounds from
   `(higherResiduosityRealGame setup, higherResiduosityRandomGame setup)` to
-  `modulusFactoringGame` with explicit `ControlProfile` overheads `(kGlue, sGlue, c, d)` and
-  recovers uniform strict-PPT `ModulusFactoringHard` (`modulusFactoringHard_of_hrControlWithin`).
+  `modulusFactoringGame` (`WithinModulusFactoringControl`,
+  `CslibFrontier/Crypto/Computational/Factoring/Concrete.lean`) using existentially quantified
+  fixed `ControlProfile` overheads `(k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)` independent of `setup`,
+  `ε`, and the factorer in `wrapControlProfile k₂ s₂ c₂ d₂ (prepareControlProfile k₁ s₁ c₁ d₁ B)`.
 * The `1 < d.sigma` side condition in `HigherResiduosityHard.modulusFactoringHard` and
   `modulusFactoring_succWithin_of_hrControlWithin` is shown to be necessary: whenever `d.sigma = 1`
-  across `(setup n).support` (for example `KeyDesc.trivialOneSigma`), the real and random games
-  coincide unconditionally (`Game.advantage = 0`) even when factoring is trivial
+  across `(setup n).support` (for example `NaccacheStern.KeyDesc.trivialOneSigma`), the real and
+  random games coincide unconditionally (`Game.advantage = 0`) even when factoring is trivial
   (`exists_higherResiduosityHard_not_modulusFactoringHard_sigma_eq_one`).
 
 ## Main definitions
 
-* `Cslib.Crypto.WithinHigherResiduosityControl`, `Cslib.Crypto.WithinModulusFactoringControl`:
-  finite-control `ControlProfile` admissibility predicates for higher-residuosity distinguishers
-  and modulus factoring adversaries.
-* `Cslib.Crypto.hrFactorSteps`, `Cslib.Crypto.hrFactorControlProfile`: explicit step schedule and
-  lifted `ControlProfile` for `factorToHigherResiduosity`.
+* `Cslib.Crypto.WithinHigherResiduosityControl`: finite-control `ControlProfile` admissibility
+  predicate for higher-residuosity distinguishers.
 * `Cslib.Crypto.hrCofactorTest`: fixed-descriptor cofactor distinguisher `y ^ (φ / σ) = 1`.
-* `Cslib.Crypto.KeyDesc.trivialOneSigma`: degenerate valid key descriptor with empty
+* `Cslib.Crypto.NaccacheStern.KeyDesc.trivialOneSigma`: degenerate valid key descriptor with empty
   message-prime list (`sigma = 1`).
 
 ## Main results
 
-* `Cslib.Crypto.higherResiduosityHard_of_controlWithin`,
-  `Cslib.Crypto.modulusFactoringHard_of_controlWithin`: asymptotic recovery from concrete
+* `Cslib.Crypto.higherResiduosityHard_of_controlWithin`: asymptotic recovery from concrete
   finite-control security bounds negligible along polynomially bounded step profiles.
-* `Cslib.Crypto.polynomiallyBounded_hrFactorSteps`,
-  `Cslib.Crypto.exists_withinControlProfile_factorToHigherResiduosity`,
-  `Cslib.Crypto.modulusFactoring_succWithin_of_hrControlWithin`,
-  `Cslib.Crypto.modulusFactoringHard_of_hrControlWithin`: finite-control concrete factoring
-  transfer from higher-residuosity security and asymptotic recovery.
+* `Cslib.Crypto.exists_withinControlProfile_factorToHigherResiduosity`,
+  `Cslib.Crypto.modulusFactoring_succWithin_of_hrControlWithin`: finite-control concrete factoring
+  transfer from higher-residuosity security via `ControlTime.prepareControlProfile` and
+  `ControlTime.wrapControlProfile`.
 * `Cslib.Crypto.eval_hrRealExperiment_hrCofactorTest`,
   `Cslib.Crypto.eval_hrRandomExperiment_hrCofactorTest_true`,
   `Cslib.Crypto.hrAdvantage_hrCofactorTest`: exact acceptance probabilities (`1` and `d.sigma⁻¹`)
@@ -74,24 +77,27 @@ refutations for decisional higher residuosity
   `Cslib.Crypto.succProbability_hrRandomGame_factorToHigherResiduosity_le`,
   `Cslib.Crypto.advantage_hrGame_factorToHigherResiduosity_ge`: exact game probabilities and
   `1 - σmin⁻¹` lower bounds for `factorToHigherResiduosity`.
-* `Cslib.Crypto.hrRealExperiment_eq_hrRandomExperiment_of_sigma_eq_one`,
-  `Cslib.Crypto.higherResiduosity_indistinguishableWithin_zero_of_sigma_eq_one`,
+* `Cslib.Crypto.higherResiduosity_indistinguishableWithin_zero_of_sigma_eq_one`,
   `Cslib.Crypto.higherResiduosityHard_of_sigma_eq_one`,
   `Cslib.Crypto.exists_higherResiduosityHard_not_modulusFactoringHard_sigma_eq_one`: exact
   degeneracy for `d.sigma = 1` proving necessity of `1 < d.sigma`.
 * `Cslib.Crypto.not_hrControlWithin_of_factoringOracle`,
   `Cslib.Crypto.not_higherResiduosityHard_of_factoringOracle`,
-  `Cslib.Crypto.advantage_hrGame_factorToHigherResiduosity_pure_ge`,
   `Cslib.Crypto.not_hrControlWithin_of_closeFactors`,
   `Cslib.Crypto.not_hrControlWithin_of_sharedFactor`,
   `Cslib.Crypto.not_hrControlWithin_of_key_mass`: concrete `WithinHigherResiduosityControl` and
   asymptotic refutations via factoring oracles, weak moduli (`HasCloseFactors`,
   `SharesFactorWith`), and positive single-key mass.
 
+## References
+
 * D. Naccache and J. Stern, *A New Public Key Cryptosystem Based on Higher Residues*, CCS 1998
   (general scheme context without page or theorem locators).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Section 3.11 (finite-control uniform distinguishers).
+  Section 3.11 (Attack Game 3.3 and Definition 3.4, p. 82) for the underlying uniform
+  computational indistinguishability notion (`WithinHigherResiduosityControl` and its finite-control
+  `(tapes, states, profile)` infrastructure are original library formalization; cf.
+  `CslibFrontier/Crypto/Computational/Control.lean`).
 -/
 
 public section
@@ -109,13 +115,6 @@ abbrev WithinHigherResiduosityControl (n : ℕ) (B : ControlProfile)
     (distinguisher : ℕ → (ℕ × ℕ × ℕ) × ℕ → ProbComp Bool) : Prop :=
   WithinControlProfile encHigherResiduosityInput encBool n B fun x => distinguisher x.1 x.2
 
-/-- A modulus factoring adversary runs within finite-control profile `B` on
-`encProd encUnary encNat (n, N)`. -/
-abbrev WithinModulusFactoringControl (n : ℕ) (B : ControlProfile)
-    (factorer : ℕ → ℕ → ProbComp (ℕ × ℕ)) : Prop :=
-  WithinControlProfile (encProd encUnary encNat) (encProd encNat encNat) n B fun x =>
-    factorer x.1 x.2
-
 /-- Recover uniform strict-PPT `HigherResiduosityHard` from finite-control concrete
 `WithinHigherResiduosityControl` bounds that are negligible for every polynomially bounded step
 profile. -/
@@ -130,39 +129,7 @@ theorem higherResiduosityHard_of_controlWithin {setup : ℕ → PMF KeyDesc}
   obtain ⟨b, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hD
   exact negligible_of_le (hneg b hb) fun n => hHR n b D (hw n)
 
-/-- Recover uniform strict-PPT `ModulusFactoringHard` from finite-control concrete
-`WithinModulusFactoringControl` bounds that are negligible for every polynomially bounded step
-profile. -/
-theorem modulusFactoringHard_of_controlWithin {modGen : ℕ → PMF ℕ}
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hFac : Game.SuccWithin (modulusFactoringGame modGen) WithinModulusFactoringControl ε)
-    (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
-    ModulusFactoringHard modGen := by
-  intro F hF
-  obtain ⟨b, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hF
-  exact negligible_of_le (hneg b hb) fun n => hFac n b F (hw n)
-
 /-! ### Finite-control reduction from `modulusFactoringGame` to `HigherResiduosity` -/
-
-/-- Step schedule achieved by `factorToHigherResiduosity` when running a factoring oracle with
-step schedule `t` and checking `hrResidueTest` with polynomial glue parameters `(c, d)`. -/
-@[expose] def hrFactorSteps (c d : ℕ) (t : ℕ → ℕ) : ℕ → ℕ :=
-  seqTime (fun m => gluePoly c d m + prepareSteps c d t m) (gluePoly c d)
-
-/-- Lifted `ControlProfile` for `factorToHigherResiduosity F` from `F`'s profile `B` and fixed
-reduction overheads `(kGlue, sGlue, c, d)`. -/
-@[expose] def hrFactorControlProfile (kGlue sGlue c d : ℕ) (B : ControlProfile) :
-    ControlProfile where
-  tapes := B.tapes + kGlue
-  states := B.states + sGlue
-  profile := hrFactorSteps c d B.profile
-
-/-- Polynomial closure of `hrFactorSteps`. -/
-theorem polynomiallyBounded_hrFactorSteps {c d : ℕ} {t : ℕ → ℕ} (ht : PolynomiallyBounded t) :
-    PolynomiallyBounded (hrFactorSteps c d t) :=
-  polynomiallyBounded_seqTime
-    ((polynomiallyBounded_gluePoly c d).add (polynomiallyBounded_prepareSteps ht))
-    (polynomiallyBounded_gluePoly c d)
 
 private def hrFactorPrep : ℕ × (ℕ × ℕ × ℕ) × ℕ → ℕ × ℕ :=
   fun x => (x.1, x.2.1.1)
@@ -183,92 +150,51 @@ private theorem computableInPolyTime_hrFactorPost :
     (by fun_prop)
 
 /-- Explicit finite-control bound for `factorToHigherResiduosity F`: fixed reduction overheads
-`(kGlue, sGlue, c, d)` independent of `F` and `n` lift any `WithinModulusFactoringControl` bound
-on `F` to `WithinHigherResiduosityControl` on `factorToHigherResiduosity F`. -/
+`(k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)` independent of `F`, `B`, and `n` lift any
+`WithinModulusFactoringControl` bound on `F` to `WithinHigherResiduosityControl` on
+`factorToHigherResiduosity F` at
+`wrapControlProfile k₂ s₂ c₂ d₂ (prepareControlProfile k₁ s₁ c₁ d₁ B)`. -/
 theorem exists_withinControlProfile_factorToHigherResiduosity :
-    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+    ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
       ∀ (n : ℕ) (B : ControlProfile) (F : ℕ → ℕ → ProbComp (ℕ × ℕ)),
         WithinModulusFactoringControl n B F →
-        WithinHigherResiduosityControl n (hrFactorControlProfile kGlue sGlue c d B)
+        WithinHigherResiduosityControl n
+          (wrapControlProfile k₂ s₂ c₂ d₂ (prepareControlProfile k₁ s₁ c₁ d₁ B))
           (factorToHigherResiduosity F) := by
-  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, hprep⟩ :=
-    exists_prepare_controlTime computableInPolyTime_hrFactorPrep
-  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, hkeep⟩ := exists_keep_controlTime
-    (ComputableInPolyTime.of_eq (f := id) (encIn := encHigherResiduosityInput) fun _ => rfl)
-  obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, hpost⟩ :=
-    exists_pure_controlTime computableInPolyTime_hrFactorPost
-  let c := c₁ + c₂ + c₃
-  let d := d₁ + d₂ + d₃
-  refine ⟨t₃ + (t₂ + (t₁ + 2)) + 2, s₂ + (s₁ + compOverheadStates) + s₃ + compOverheadStates,
-    c, d, by omega, by omega, fun n B F hF => ?_⟩
-  have hfirst₀ := hkeep (hprep hF)
-  have hfirst : ComputesInControlTimeOn encHigherResiduosityInput
-      (encProd encHigherResiduosityInput (encProd encNat encNat))
-      (t₂ + (B.tapes + t₁ + 2)) (s₂ + (s₁ + B.states + compOverheadStates))
-      (fun x => (gluePoly c d (encHigherResiduosityInput x).length +
-        prepareSteps c d B.profile (encHigherResiduosityInput x).length))
-      (fun x => (fun ab => (x, ab)) <$> F x.1 x.2.1.1) := by
-    refine hfirst₀.mono le_rfl le_rfl fun x => ?_
-    have hg₁ : gluePoly c₁ d₁ (encHigherResiduosityInput x).length ≤
-        gluePoly c d (encHigherResiduosityInput x).length :=
-      gluePoly_mono (by omega) (by omega) le_rfl
-    have hg₂ : gluePoly c₂ d₂ (encHigherResiduosityInput x).length ≤
-        gluePoly c d (encHigherResiduosityInput x).length :=
-      gluePoly_mono (by omega) (by omega) le_rfl
-    have hs₁ : stepEnvelope B.profile (gluePoly c₁ d₁ (encHigherResiduosityInput x).length) ≤
-        stepEnvelope B.profile (gluePoly c d (encHigherResiduosityInput x).length) :=
-      stepEnvelope_mono B.profile hg₁
-    simp only [prepareSteps]
-    omega
-  have hsecond : ComputesInControlTimeOn
-      (encProd encHigherResiduosityInput (encProd encNat encNat)) encBool t₃ s₃
-      (fun z => gluePoly c d (encProd encHigherResiduosityInput (encProd encNat encNat) z).length)
-      (fun z => pure (hrFactorPost z)) :=
-    hpost.mono le_rfl le_rfl fun z => gluePoly_mono (by omega) (by omega) le_rfl
-  have hcomb := hfirst.bind_seqTime
-    (t₁ := fun m => gluePoly c d m + prepareSteps c d B.profile m)
-    (gluePoly_mono_right c d) hsecond
-  refine (hcomb.mono ?_ ?_ fun _ => le_rfl).congr fun x => ?_
-  · dsimp only [hrFactorControlProfile]; omega
-  · dsimp only [hrFactorControlProfile]; omega
-  · simp only [factorToHigherResiduosity, hrFactorPost, ProbComp.eval_map, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.bind_map, Function.comp_def]
+  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hprep⟩ :=
+    exists_withinControlProfile_prepare computableInPolyTime_hrFactorPrep
+  obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hwrap⟩ := exists_withinControlProfile_wrap
+    (ComputableInPolyTime.id' (encIn := encHigherResiduosityInput))
+    computableInPolyTime_hrFactorPost
+  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, fun n B F hF => ?_⟩
+  refine (hwrap n (prepareControlProfile k₁ s₁ c₁ d₁ B) (fun x => F x.1 x.2.1.1)
+    (hprep n B (fun x => F x.1 x.2) hF)).congr fun x => ?_
+  simp only [factorToHigherResiduosity, hrFactorPost, ProbComp.eval_map,
+    ProbComp.eval_bind, ProbComp.eval_pure]
+  rfl
 
 /-- **Concrete finite-control factoring bound from higher residuosity:** under `1 < d.sigma` on
-supported keys, concrete `(t, ε)` `WithinHigherResiduosityControl` security on `setup` implies a
-`WithinModulusFactoringControl` `Game.SuccWithin` bound `2 * ε n (hrFactorControlProfile ... B)`
-with fixed overheads `(kGlue, sGlue, c, d)` independent of `setup` and the factorer. -/
-theorem modulusFactoring_succWithin_of_hrControlWithin {setup : ℕ → PMF KeyDesc}
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hσ : ∀ n, ∀ d ∈ (setup n).support, 1 < d.sigma)
-    (hHR : Game.IndistinguishableWithin
-      (higherResiduosityRealGame setup) (higherResiduosityRandomGame setup)
-      WithinHigherResiduosityControl ε) :
-    ∃ kGlue sGlue c d : ℕ,
-      Game.SuccWithin (modulusFactoringGame fun k => (setup k).map KeyDesc.modulus)
-        WithinModulusFactoringControl fun n B =>
-          2 * ε n (hrFactorControlProfile kGlue sGlue c d B) := by
-  obtain ⟨kGlue, sGlue, c, d, -, -, htime⟩ :=
+supported keys, concrete `WithinHigherResiduosityControl` security on the library's novel
+`HigherResiduosityHard` setup implies a `WithinModulusFactoringControl` `Game.SuccWithin` bound
+with existentially quantified fixed `ControlProfile` overheads `(k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)`
+independent of `setup`, `ε`, and the factorer (secondary to asymptotic
+`HigherResiduosityHard.modulusFactoringHard`, `#4088`). -/
+theorem modulusFactoring_succWithin_of_hrControlWithin :
+    ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
+      ∀ {setup : ℕ → PMF KeyDesc} {ε : ℕ → ControlProfile → ℝ≥0},
+        (∀ n, ∀ d ∈ (setup n).support, 1 < d.sigma) →
+        Game.IndistinguishableWithin
+          (higherResiduosityRealGame setup) (higherResiduosityRandomGame setup)
+          WithinHigherResiduosityControl ε →
+        Game.SuccWithin (modulusFactoringGame fun k => (setup k).map KeyDesc.modulus)
+          WithinModulusFactoringControl fun n B =>
+            2 * ε n (wrapControlProfile k₂ s₂ c₂ d₂ (prepareControlProfile k₁ s₁ c₁ d₁ B)) := by
+  obtain ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, htime⟩ :=
     exists_withinControlProfile_factorToHigherResiduosity
-  refine ⟨kGlue, sGlue, c, d, fun n B F hF => ?_⟩
+  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂,
+    fun {setup} {ε} hσ hHR n B F hF => ?_⟩
   exact (succProbability_modulusFactoringGame_le_two_mul_advantage_hrGame setup F n (hσ n)).trans
     (mul_le_mul_of_nonneg_left (hHR n _ _ (htime n B F hF)) zero_le)
-
-/-- Recover uniform strict-PPT `ModulusFactoringHard` from concrete
-`WithinHigherResiduosityControl` bounds negligible along every polynomially bounded step profile
-when supported keys satisfy `1 < d.sigma`. -/
-theorem modulusFactoringHard_of_hrControlWithin {setup : ℕ → PMF KeyDesc}
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hσ : ∀ n, ∀ d ∈ (setup n).support, 1 < d.sigma)
-    (hHR : Game.IndistinguishableWithin
-      (higherResiduosityRealGame setup) (higherResiduosityRandomGame setup)
-      WithinHigherResiduosityControl ε)
-    (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
-    ModulusFactoringHard (fun n => (setup n).map KeyDesc.modulus) := by
-  obtain ⟨kGlue, sGlue, c, d, hFac⟩ := modulusFactoring_succWithin_of_hrControlWithin hσ hHR
-  exact modulusFactoringHard_of_controlWithin hFac fun b hb =>
-    (hneg (hrFactorControlProfile kGlue sGlue c d b)
-      (polynomiallyBounded_hrFactorSteps hb)).const_mul 2
 
 /-! ### Exact subgroup count and concrete cofactor-test probabilities -/
 
@@ -353,9 +279,8 @@ theorem eval_hrRandomExperiment_hrCofactorTest_true (d : KeyDesc) :
     ProbComp.eval (hrRandomExperiment d (hrCofactorTest d)) true = (d.sigma : ℝ≥0∞)⁻¹ := by
   rw [hrRandomExperiment]
   simp only [hrCofactorTest, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    PMF.bind_apply, PMF.pure_apply, PMF.uniformOfFintype_apply, eq_comm (a := true),
-    decide_eq_true_eq, tsum_fintype, mul_ite, mul_one, mul_zero, ← Finset.sum_filter,
-    Finset.sum_const, nsmul_eq_mul]
+    Probability.PMF.bind_pure_decide_apply_true, Probability.PMF.toOuterMeasure_uniformOfFintype,
+    Set.mem_ofPred_eq]
   set c : ℕ := (Finset.univ.filter fun y : (ZMod d.modulus)ˣ =>
     y ^ (d.totient / d.sigma) = 1).card
   have heq : (c : ℝ≥0∞) * (d.sigma : ℝ≥0∞) = Fintype.card (ZMod d.modulus)ˣ := by
@@ -418,21 +343,17 @@ theorem higherResiduosityRandomGame_factorToHigherResiduosity_apply_true
   unfold higherResiduosityRandomGame Game.withSetup factorToHigherResiduosity hrRandomExperiment
   simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
   rw [PMF.bind_apply]
-  refine tsum_congr fun d => ?_
-  by_cases hd : d ∈ (setup n).support
-  · congr 1
-    rw [PMF.bind_comm]
-    have hcongr : (ProbComp.eval (F n d.modulus)).bind (fun ab =>
-        (PMF.uniformOfFintype (ZMod d.modulus)ˣ).bind fun y =>
-          PMF.pure (hrResidueTest d.modulus d.sigma (y : ZMod d.modulus).val ab.1 ab.2)) =
-        ProbComp.eval (hrRandomExperiment d (hrCofactorTest d)) := by
-      refine (Probability.PMF.bind_congr_on_support _ _ _ fun ab hab => ?_).trans
-        (PMF.bind_const _ _)
-      obtain ⟨h1, h2, hmul⟩ := hfac d hd ab hab
-      exact eval_hrRandomExperiment_of_factors d (hσ d hd) h1 h2 hmul
-    rw [hcongr]
-    exact eval_hrRandomExperiment_hrCofactorTest_true d
-  · simp [(_root_.PMF.apply_eq_zero_iff _ _).mpr hd]
+  refine Probability.PMF.tsum_mul_congr_support _ fun d hd => ?_
+  rw [PMF.bind_comm]
+  have hcongr : (ProbComp.eval (F n d.modulus)).bind (fun ab =>
+      (PMF.uniformOfFintype (ZMod d.modulus)ˣ).bind fun y =>
+        PMF.pure (hrResidueTest d.modulus d.sigma (y : ZMod d.modulus).val ab.1 ab.2)) =
+      ProbComp.eval (hrRandomExperiment d (hrCofactorTest d)) := by
+    refine (Probability.PMF.bind_congr_on_support _ _ _ fun ab hab => ?_).trans
+      (PMF.bind_const _ _)
+    obtain ⟨h1, h2, hmul⟩ := hfac d hd ab hab
+    exact eval_hrRandomExperiment_of_factors d (hσ d hd) h1 h2 hmul
+  rw [hcongr, eval_hrRandomExperiment_hrCofactorTest_true d]
 
 /-- When every supported key at parameter `n` has `σmin ≤ d.sigma` (`0 < σmin`),
 `factorToHigherResiduosity F` outputs `true` in `higherResiduosityRandomGame` with probability
@@ -469,24 +390,27 @@ theorem succProbability_hrRandomGame_factorToHigherResiduosity_le
 
 /-- **Lower bound on higher-residuosity advantage of `factorToHigherResiduosity F`:** when
 `F n d.modulus` produces nontrivial factors of every supported modulus and every supported key has
-`1 < σmin ≤ d.sigma`, the distinguishing advantage of `factorToHigherResiduosity F` is at least
+`0 < σmin ≤ d.sigma`, the distinguishing advantage of `factorToHigherResiduosity F` is at least
 `1 - (σmin : ℝ≥0)⁻¹`. -/
 theorem advantage_hrGame_factorToHigherResiduosity_ge
     (setup : ℕ → PMF KeyDesc) (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n σmin : ℕ)
-    (hσmin : 1 < σmin) (hle : ∀ d ∈ (setup n).support, σmin ≤ d.sigma)
+    (hσmin : 0 < σmin) (hle : ∀ d ∈ (setup n).support, σmin ≤ d.sigma)
     (hfac : ∀ d ∈ (setup n).support, ∀ ab ∈ (ProbComp.eval (F n d.modulus)).support,
       1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = d.modulus) :
     1 - (σmin : ℝ≥0)⁻¹ ≤
       Game.advantage (higherResiduosityRealGame setup (factorToHigherResiduosity F) n)
-        (higherResiduosityRandomGame setup (factorToHigherResiduosity F) n) :=
-  Game.tsub_le_advantage_of_le
-    (by
-      have hσ : ∀ d ∈ (setup n).support, 1 < d.sigma := fun d hd => lt_of_lt_of_le hσmin (hle d hd)
-      simp [higherResiduosityRealGame_factorToHigherResiduosity_eq_pure_true setup F n hσ hfac,
-        Game.succProbability])
-    (succProbability_hrRandomGame_factorToHigherResiduosity_le setup F n σmin (by omega) hle)
+        (higherResiduosityRandomGame setup (factorToHigherResiduosity F) n) := by
+  rcases Nat.eq_or_lt_of_le hσmin with rfl | hlt
+  · simp
+  · refine Game.tsub_le_advantage_of_le ?_
+      (succProbability_hrRandomGame_factorToHigherResiduosity_le setup F n σmin hσmin hle)
+    have hσ : ∀ d ∈ (setup n).support, 1 < d.sigma := fun d hd => lt_of_lt_of_le hlt (hle d hd)
+    simp [higherResiduosityRealGame_factorToHigherResiduosity_eq_pure_true setup F n hσ hfac,
+      Game.succProbability]
 
 /-! ### Degenerate `d.sigma = 1` case: necessity of `1 < d.sigma` -/
+
+namespace NaccacheStern
 
 /-- Degenerate valid key descriptor with empty message-prime list (`sigma = 1`) for any distinct
 primes `p ≠ q`. -/
@@ -508,9 +432,9 @@ primes `p ≠ q`. -/
       coprime_sigma_cofactor := by simp [msgModulus]
       gen_nontrivial := fun i => Fin.elim0 i }
 
-/-- When `d.sigma = 1`, `hrRealExperiment d D` and `hrRandomExperiment d D` are identically
-distributed for every distinguisher `D` (since `r ^ 1 = r`). -/
-theorem hrRealExperiment_eq_hrRandomExperiment_of_sigma_eq_one
+end NaccacheStern
+
+private theorem hrRealExperiment_eq_hrRandomExperiment_of_sigma_eq_one
     (d : KeyDesc) (hσ : d.sigma = 1) (D : (ZMod d.modulus)ˣ → Experiment) :
     hrRealExperiment d D = hrRandomExperiment d D := by
   simp [hrRealExperiment, hrRandomExperiment, hσ]
@@ -531,40 +455,50 @@ theorem higherResiduosity_indistinguishableWithin_zero_of_sigma_eq_one
     refine Probability.PMF.bind_congr_on_support _ _ _ fun d hd => ?_
     exact congrArg ProbComp.eval (hrRealExperiment_eq_hrRandomExperiment_of_sigma_eq_one d
       (hσ n d hd) _)
+  dsimp only
   rw [heq, Game.advantage_self]
 
-/-- Any setup supported on `d.sigma = 1` satisfies uniform strict-PPT `HigherResiduosityHard`
-unconditionally. -/
+/-- Any setup eventually supported on `d.sigma = 1` satisfies uniform strict-PPT
+`HigherResiduosityHard` unconditionally. -/
 theorem higherResiduosityHard_of_sigma_eq_one (setup : ℕ → PMF KeyDesc)
-    (hσ : ∀ n, ∀ d ∈ (setup n).support, d.sigma = 1) :
+    (hσ : ∀ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support, d.sigma = 1) :
     HigherResiduosityHard setup := by
   intro D _
-  have h := higherResiduosity_indistinguishableWithin_zero_of_sigma_eq_one setup hσ
-    (fun (_ : ℕ) (_ : Unit) _ => True)
-  exact negligible_zero.congr fun n => (le_antisymm (h n () D trivial) zero_le).symm
+  refine negligible_zero.congr' (hσ.mono fun n hn => ?_)
+  have heq : higherResiduosityRealGame setup D n = higherResiduosityRandomGame setup D n := by
+    unfold higherResiduosityRealGame higherResiduosityRandomGame Game.withSetup
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun d hd => ?_
+    exact congrArg ProbComp.eval (hrRealExperiment_eq_hrRandomExperiment_of_sigma_eq_one d
+      (hn d hd) _)
+  dsimp only
+  rw [heq, Game.advantage_self]
 
-/-- **Necessity of `1 < d.sigma`:** there exists a key setup satisfying `HigherResiduosityHard`
-(unconditionally with `advantage = 0`) whose induced modulus distribution fails
-`ModulusFactoringHard`. -/
+/-- **Necessity of `1 < d.sigma`:** there exists a key setup supported on `d.sigma = 1` satisfying
+`HigherResiduosityHard` (unconditionally with `advantage = 0`) whose induced modulus distribution
+fails `ModulusFactoringHard`. -/
 theorem exists_higherResiduosityHard_not_modulusFactoringHard_sigma_eq_one :
     ∃ setup : ℕ → PMF KeyDesc,
+      (∀ n, ∀ d ∈ (setup n).support, d.sigma = 1) ∧
       HigherResiduosityHard setup ∧
-        ¬ ModulusFactoringHard (fun n => (setup n).map KeyDesc.modulus) := by
+      ¬ ModulusFactoringHard (fun n => (setup n).map KeyDesc.modulus) := by
   let d₀ := KeyDesc.trivialOneSigma Nat.prime_two Nat.prime_three (by decide)
-  refine ⟨fun _ => PMF.pure d₀, higherResiduosityHard_of_sigma_eq_one _ fun _ d hd => ?_, ?_⟩
-  · simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+  have hσ : ∀ n : ℕ, ∀ d ∈ (PMF.pure d₀).support, d.sigma = 1 := fun _ d hd => by
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
     subst hd
     rfl
-  · intro hfac
-    have hconst : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
-        (fun _ : ℕ × ℕ => (pure (2, 3) : ProbComp (ℕ × ℕ))) :=
-      (ComputableInPolyTime.const _).isPPTOn
-    have hsucc : ∀ n, Game.succProbability
-        (modulusFactoringGame (fun k => (PMF.pure d₀).map KeyDesc.modulus)
-          (fun _ _ => pure (2, 3)) n) = 1 := fun n => by
-      simp [modulusFactoringGame, Game.succProbability, d₀, KeyDesc.trivialOneSigma,
-        KeyDesc.modulus]
-    exact not_negligible_const one_ne_zero ((hfac _ hconst).congr hsucc)
+  refine ⟨fun _ => PMF.pure d₀, hσ,
+    higherResiduosityHard_of_sigma_eq_one _ (.of_forall hσ), fun hfac => ?_⟩
+  have hconst : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
+      (fun _ : ℕ × ℕ => (pure (2, 3) : ProbComp (ℕ × ℕ))) :=
+    (ComputableInPolyTime.const _).isPPTOn
+  have hsucc : ∀ n, Game.succProbability
+      (modulusFactoringGame (fun k => (PMF.pure d₀).map KeyDesc.modulus)
+        (fun _ _ => pure (2, 3)) n) = 1 := fun n =>
+    succProbability_modulusFactoringGame_pure_eq_one _ (fun _ _ => (2, 3)) n fun N hN => by
+      simp only [PMF.pure_map, PMF.support_pure, Set.mem_singleton_iff] at hN
+      subst hN
+      simp [d₀, KeyDesc.trivialOneSigma, KeyDesc.modulus]
+  exact not_negligible_const one_ne_zero ((hfac _ hconst).congr hsucc)
 
 /-! ### Concrete and asymptotic refutations -/
 
@@ -595,18 +529,19 @@ theorem not_hrControlWithin_of_factoringOracle {factorN : ℕ → ℕ × ℕ}
   refine ⟨B, hB, hw, fun setup ε n σmin hσmin hle hfac hε =>
     Game.IndistinguishableWithin.not_of_lt n B _ (hw n) (lt_of_lt_of_le hε ?_)⟩
   refine advantage_hrGame_factorToHigherResiduosity_ge setup (fun _ N => pure (factorN N))
-    n σmin hσmin hle fun d hd ab hab => ?_
+    n σmin (by omega) hle fun d hd ab hab => ?_
   rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hab
   subst hab
   exact hfac d hd
 
-/-- Any polynomial-time factoring oracle returning nontrivial factors of `d.modulus` across
-`(setup n).support` refutes `HigherResiduosityHard setup` when keys satisfy `1 < d.sigma`. -/
+/-- Any polynomial-time factoring oracle eventually returning nontrivial factors of `d.modulus`
+across `(setup n).support` refutes `HigherResiduosityHard setup` when keys eventually satisfy
+`1 < d.sigma`. -/
 theorem not_higherResiduosityHard_of_factoringOracle {setup : ℕ → PMF KeyDesc}
     {factorN : ℕ → ℕ × ℕ}
     (hfacPoly : ComputableInPolyTime factorN encNat (encProd encNat encNat))
     (hσ : ∀ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support, 1 < d.sigma)
-    (hfac : ∀ n, ∀ d ∈ (setup n).support,
+    (hfac : ∀ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support,
       1 < (factorN d.modulus).1 ∧ 1 < (factorN d.modulus).2 ∧
         (factorN d.modulus).1 * (factorN d.modulus).2 = d.modulus) :
     ¬ HigherResiduosityHard setup := by
@@ -617,33 +552,32 @@ theorem not_higherResiduosityHard_of_factoringOracle {setup : ℕ → PMF KeyDes
   have hmod : ModulusFactoringHard (fun n => (setup n).map KeyDesc.modulus) :=
     hhr.modulusFactoringHard hσ
   refine not_negligible_const (c := 1) one_ne_zero
-    ((hmod (fun _ N => pure (factorN N)) hF).congr fun n => ?_)
+    ((hmod (fun _ N => pure (factorN N)) hF).congr' (hfac.mono fun n hn => ?_))
   refine succProbability_modulusFactoringGame_pure_eq_one _ (fun _ N => factorN N) n ?_
   intro N hN
   rw [PMF.mem_support_map_iff] at hN
   obtain ⟨d, hd, rfl⟩ := hN
-  exact hfac n d hd
+  exact hn d hd
 
-/-- Partial-mass lower bound: any pure solver `solver` factoring every `N ∈ S` succeeds via
-`factorToHigherResiduosity` with higher-residuosity advantage at least
-`(((setup n).map KeyDesc.modulus).toOuterMeasure S).toNNReal / 2` whenever supported keys satisfy
-`1 < d.sigma`. -/
-theorem advantage_hrGame_factorToHigherResiduosity_pure_ge
-    (setup : ℕ → PMF KeyDesc) (solver : ℕ → ℕ → ℕ × ℕ) (n : ℕ) (S : Set ℕ)
-    (hσ : ∀ d ∈ (setup n).support, 1 < d.sigma)
-    (hS : ∀ N ∈ S,
-      1 < (solver n N).1 ∧ 1 < (solver n N).2 ∧ (solver n N).1 * (solver n N).2 = N) :
-    (((setup n).map KeyDesc.modulus).toOuterMeasure S).toNNReal / 2 ≤
-      Game.advantage
-        (higherResiduosityRealGame setup
-          (factorToHigherResiduosity fun k N => pure (solver k N)) n)
-        (higherResiduosityRandomGame setup
-          (factorToHigherResiduosity fun k N => pure (solver k N)) n) := by
-  have hle := (succProbability_modulusFactoringGame_pure_ge_toOuterMeasure
-    (fun k => (setup k).map KeyDesc.modulus) solver n S hS).trans
-      (succProbability_modulusFactoringGame_le_two_mul_advantage_hrGame
-        setup (fun k N => pure (solver k N)) n hσ)
-  exact (div_le_iff₀' (by norm_num : (0 : ℝ≥0) < 2)).mpr hle
+private theorem not_hrControlWithin_of_pptFactorer {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
+    (hF : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
+      fun input => F input.1 input.2) :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      (∀ m, WithinHigherResiduosityControl m B (factorToHigherResiduosity F)) ∧
+      ∀ (setup : ℕ → PMF KeyDesc) {ε : ℕ → ControlProfile → ℝ≥0} (n : ℕ) (M : ℝ≥0),
+        (∀ d ∈ (setup n).support, 1 < d.sigma) →
+        M ≤ Game.succProbability
+          (modulusFactoringGame (fun k => (setup k).map KeyDesc.modulus) F n) →
+        ε n B < M / 2 →
+        ¬ Game.IndistinguishableWithin
+          (higherResiduosityRealGame setup) (higherResiduosityRandomGame setup)
+          WithinHigherResiduosityControl ε := by
+  obtain ⟨B, hB, hw⟩ :=
+    exists_withinControlProfile_of_isPPTOn (isPPTOn_factorToHigherResiduosity hF)
+  refine ⟨B, hB, hw, fun setup ε n M hσ hge hε =>
+    Game.IndistinguishableWithin.not_of_lt n B _ (hw n) (lt_of_lt_of_le hε ?_)⟩
+  exact (div_le_iff₀' (by norm_num : (0 : ℝ≥0) < 2)).mpr
+    (hge.trans (succProbability_modulusFactoringGame_le_two_mul_advantage_hrGame setup F n hσ))
 
 /-- **Concrete close-factor `WithinHigherResiduosityControl` refutation:** there exists a fixed
 polynomially bounded `ControlProfile` `B` admitting
@@ -661,16 +595,10 @@ theorem not_hrControlWithin_of_closeFactors :
         ¬ Game.IndistinguishableWithin
           (higherResiduosityRealGame setup) (higherResiduosityRandomGame setup)
           WithinHigherResiduosityControl ε := by
-  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn
-    (isPPTOn_factorToHigherResiduosity isPPTOn_fermatFactorAdversary)
-  refine ⟨B, hB, hw, fun setup ε n hσ hε =>
-    Game.IndistinguishableWithin.not_of_lt n B _ (hw n) (lt_of_lt_of_le hε ?_)⟩
-  have hle := (succProbability_modulusFactoringGame_fermatFactor_ge_toOuterMeasure
-    (fun k => (setup k).map KeyDesc.modulus) n { N | HasCloseFactors N }
-    (fun _ hN => hN)).trans
-      (succProbability_modulusFactoringGame_le_two_mul_advantage_hrGame
-        setup fermatFactorAdversary n hσ)
-  exact (div_le_iff₀' (by norm_num : (0 : ℝ≥0) < 2)).mpr hle
+  obtain ⟨B, hB, hw, href⟩ := not_hrControlWithin_of_pptFactorer isPPTOn_fermatFactorAdversary
+  exact ⟨B, hB, hw, fun setup ε n hσ hε => href setup n _ hσ
+    (succProbability_modulusFactoringGame_fermatFactor_ge_toOuterMeasure
+      (fun k => (setup k).map KeyDesc.modulus) n { N | HasCloseFactors N } fun _ hN => hN) hε⟩
 
 /-- **Concrete shared-factor `WithinHigherResiduosityControl` refutation:** for any polynomial-time
 companion modulus sequence `M₀`, there is a fixed polynomially bounded `ControlProfile` `B`
@@ -689,22 +617,19 @@ theorem not_hrControlWithin_of_sharedFactor {M₀ : ℕ → ℕ}
         ¬ Game.IndistinguishableWithin
           (higherResiduosityRealGame setup) (higherResiduosityRandomGame setup)
           WithinHigherResiduosityControl ε := by
-  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn
-    (isPPTOn_factorToHigherResiduosity (isPPTOn_knownCompanionGcdAdversary hM))
-  refine ⟨B, hB, hw, fun setup ε n hσ hε =>
-    Game.IndistinguishableWithin.not_of_lt n B _ (hw n) (lt_of_lt_of_le hε ?_)⟩
-  have hle := (succProbability_modulusFactoringGame_knownCompanionGcd_ge_toOuterMeasure
-    (fun k => (setup k).map KeyDesc.modulus) M₀ n { N | SharesFactorWith (M₀ n) N }
-    (fun _ hN => hN)).trans
-      (succProbability_modulusFactoringGame_le_two_mul_advantage_hrGame
-        setup (knownCompanionGcdAdversary M₀) n hσ)
-  exact (div_le_iff₀' (by norm_num : (0 : ℝ≥0) < 2)).mpr hle
+  obtain ⟨B, hB, hw, href⟩ :=
+    not_hrControlWithin_of_pptFactorer (isPPTOn_knownCompanionGcdAdversary hM)
+  exact ⟨B, hB, hw, fun setup ε n hσ hε => href setup n _ hσ
+    (succProbability_modulusFactoringGame_knownCompanionGcd_ge_toOuterMeasure
+      (fun k => (setup k).map KeyDesc.modulus) M₀ n { N | SharesFactorWith (M₀ n) N }
+      fun _ hN => hN) hε⟩
 
 /-- **Concrete positive key-mass `WithinHigherResiduosityControl` refutation:** for any key
 descriptor `d₀` with `1 < d₀.sigma`, there exists a polynomially bounded `ControlProfile` `B`
-admitting the hardcoded factorer `factorToHigherResiduosity fun _ _ => pure (d₀.p, d₀.q)`,
-refuting `Game.IndistinguishableWithin` for any setup placing mass `(setup n d₀).toNNReal` on
-`d₀` with `ε n B < (setup n d₀).toNNReal * (1 - (d₀.sigma : ℝ≥0)⁻¹)`. -/
+(depending on `d₀`, with no bound on `B.states` in `d₀`'s encoded length) admitting the hardcoded
+factorer `factorToHigherResiduosity fun _ _ => pure (d₀.p, d₀.q)`, refuting
+`Game.IndistinguishableWithin` for any setup placing mass `(setup n d₀).toNNReal` on `d₀` with
+`ε n B < (setup n d₀).toNNReal * (1 - (d₀.sigma : ℝ≥0)⁻¹)`. -/
 theorem not_hrControlWithin_of_key_mass (d₀ : KeyDesc) (hσ₀ : 1 < d₀.sigma) :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
       (∀ m, WithinHigherResiduosityControl m B
@@ -737,16 +662,14 @@ theorem not_hrControlWithin_of_key_mass (d₀ : KeyDesc) (hσ₀ : 1 < d₀.sigm
       ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind]
     exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun r _ => congrArg PMF.pure (by
       rw [hres d (r ^ d.sigma), pow_sigma_pow_cofactor, decide_eq_true rfl, Bool.and_true])
-  have hrand_eq (d : KeyDesc) : randG d = if 1 < d.sigma ∧ d₀.modulus = d.modulus then
-      ProbComp.eval (hrRandomExperiment d (hrCofactorTest d)) else PMF.pure false := by
+  have hrand_eq (d : KeyDesc) (hc : 1 < d.sigma ∧ d₀.modulus = d.modulus) :
+      randG d = ProbComp.eval (hrRandomExperiment d (hrCofactorTest d)) := by
     simp only [randG, hrRandomExperiment, factorToHigherResiduosity, F, hrCofactorTest,
       ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind]
-    split_ifs with hc
-    · exact congrArg _ (funext fun y => congrArg PMF.pure (by simp [hres, hc]))
-    · exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun y _ =>
-        congrArg PMF.pure (by simp [hres, hc])
-  rw [Game.advantage, NNReal.nnDist_eq]
-  refine le_trans (le_tsub_of_add_le_right ?_) (le_max_left _ _)
+    congr 1; funext y; congr 1
+    simp [hres d y, hc]
+  refine (add_tsub_cancel_right _ (Game.succProbability _)).symm.trans_le
+    (Game.tsub_le_advantage_of_le ?_ le_rfl)
   rw [← ENNReal.coe_le_coe, ENNReal.coe_add, ENNReal.coe_mul,
     ENNReal.coe_toNNReal (_root_.PMF.apply_ne_top _ _), ENNReal.coe_sub, ENNReal.coe_one,
     ENNReal.coe_inv (by exact_mod_cast (by omega : d₀.sigma ≠ 0)), ENNReal.coe_natCast,
@@ -759,17 +682,21 @@ theorem not_hrControlWithin_of_key_mass (d₀ : KeyDesc) (hσ₀ : 1 < d₀.sigm
   rw [tsum_eq_add_tsum_ite (b := d₀) (f := fun d => setup n d * randG d true),
     tsum_eq_add_tsum_ite (b := d₀) (f := fun d => setup n d * realG d true), ← add_assoc]
   refine add_le_add ?_ (tsum_le_tsum fun d => ?_)
-  · simp only [hreal_eq, hrand_eq, eq_true hσ₀, and_self, decide_true, ↓reduceIte, PMF.pure_apply,
-      eval_hrRandomExperiment_hrCofactorTest_true]
+  · simp only [hreal_eq, hrand_eq d₀ ⟨hσ₀, rfl⟩, hσ₀, and_self, decide_true, PMF.pure_apply,
+      ↓reduceIte, eval_hrRandomExperiment_hrCofactorTest_true]
     rw [← mul_add, tsub_add_cancel_of_le (ENNReal.inv_le_one.mpr
       (Nat.one_le_cast.mpr hσ₀.le)), mul_one]
   · split_ifs
     · exact le_rfl
     · refine mul_le_mul_of_nonneg_left ?_ zero_le
       by_cases hc : 1 < d.sigma ∧ d₀.modulus = d.modulus
-      · simp only [hreal_eq, hrand_eq, eq_true hc.1, eq_true hc.2, and_self, decide_true,
-          ↓reduceIte, PMF.pure_apply, eval_hrRandomExperiment_hrCofactorTest_true]
-        exact ENNReal.inv_le_one.mpr (Nat.one_le_cast.mpr hc.1.le)
-      · simp [hreal_eq, hrand_eq, hc]
+      · simp only [hreal_eq, hc, and_self, decide_true, PMF.pure_apply, ↓reduceIte]
+        exact PMF.coe_le_one _ _
+      · have hrand_false : randG d = PMF.pure false := by
+          simp only [randG, hrRandomExperiment, factorToHigherResiduosity, F, ProbComp.eval_bind,
+            ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind]
+          exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun y _ =>
+            congrArg PMF.pure (by simp [hres, hc])
+        simp [hreal_eq, hrand_false, hc]
 
 end Cslib.Crypto
