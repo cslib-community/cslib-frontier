@@ -420,23 +420,21 @@ def knownWitnessBruteForger (M m : ℕ) (_ : ℕ) (input : F.Desc × List Bool) 
     FunctionOracleComp Bool (List Bool × List Bool × List Bool × List Bool) := do
   let d := input.1
   let pk := input.2
-  let sk := F.findExp d pk M
+  let sk := F.findExpAux d pk M
   let rPoint := F.schnorrCommitBits (d, (0 : ℕ).bits)
   let wit := [true]
   let stmt := F.schnorrCommitBits (d, wit)
   let msg := [true]
   let c ← List.take m <$>
     ProbOracleComp.query (true, encProd encBits encBits (msg, F.add (d, rPoint, stmt)))
-  let sHat := ((ofBits c * sk) % F.order d).bits
+  let sHat := ((ofBits c * ofBits sk) % F.order d).bits
   return (msg, stmt, wit, encProd encBits encBits (rPoint, sHat))
 
 /-- `F.knownWitnessBruteForger M m` is uniformly strict oracle-PPT for every fixed `(M, m)`. -/
 theorem isOraclePPTOn_knownWitnessBruteForger (M m : ℕ) :
     IsOraclePPTOn F.encDiscreteLogInput (encProd encBits encAdaptorTriple)
       (fun input => F.knownWitnessBruteForger M m input.1 input.2) := by
-  have _ := F.computableInPolyTime_findExp M
-    ((ComputableInPolyTime.id' (encIn := encProd F.encDesc encBits)).fst')
-    ((ComputableInPolyTime.id' (encIn := encProd F.encDesc encBits)).snd')
+  have _ := F.computableInPolyTime_findExpAux M
   realize_ppt [knownWitnessBruteForger, encDiscreteLogInput, encAdaptorTriple]
 
 /-- `F.knownWitnessBruteForger M m` makes at most `1` oracle query (and `0` `Sign` queries). -/
@@ -476,7 +474,7 @@ private theorem knownWitnessBruteForger_run (M m n : ℕ) (d : F.Desc) (hd : F.o
         ((([true], encAdaptorTriple (F.schnorrCommitBits (d, [true]), [true],
           encProd encBits encBits (F.schnorrCommitBits (d, (0 : ℕ).bits),
             ((ofBits (List.take m (encBitString m c)) *
-              F.findExp d (F.encode d (α • F.generator d)) M) % F.order d).bits))),
+              ofBits (F.findExpAux d (F.encode d (α • F.generator d)) M)) % F.order d).bits))),
           []), cache) := by
     rw [runWith_runLogged_routeWordProgram]
     dsimp only [knownWitnessBruteForger]
@@ -499,13 +497,14 @@ private theorem knownWitnessBruteForger_run (M m n : ℕ) (d : F.Desc) (hd : F.o
   rw [PMF.mem_support_pure_iff] at hc'
   rcases Prod.mk.inj hc' with ⟨rfl, rfl⟩
   rcases Prod.mk.inj hpreEq with ⟨rfl, rfl⟩
-  have hsk : ((F.findExp d (F.encode d (α • F.generator d)) M : ℕ) : ZMod (F.order d)) = α :=
-    F.natCast_findExp_eq d α M (Nat.le_trans (Nat.le_of_lt (ZMod.val_lt α)) hd)
+  have hsk : (ofBits (F.findExpAux d (F.encode d (α • F.generator d)) M) : ZMod (F.order d)) =
+      α :=
+    F.ofBits_findExpAux_eq d α M (Nat.le_trans (Nat.le_of_lt (ZMod.val_lt α)) hd)
   have htake_len : (List.ofFn c').take m = List.ofFn c' := List.take_of_length_le (by simp)
   have hver : F.schnorrSigVerifyBits (d, F.encode d (α • F.generator d), [true],
       (F.schnorrCommitBits (d, (0 : ℕ).bits),
         ((ofBits (List.take m (encBitString m c')) *
-          F.findExp d (F.encode d (α • F.generator d)) M) % F.order d).bits),
+          ofBits (F.findExpAux d (F.encode d (α • F.generator d)) M)) % F.order d).bits),
       List.ofFn c') = true := by
     rw [F.schnorrCommitBits_eq_encode, schnorrSigVerifyBits_encode, decide_eq_true_iff]
     simp only [encBitString, Function.Embedding.coeFn_mk, htake_len, ofBits_bits, ZMod.natCast_mod,
