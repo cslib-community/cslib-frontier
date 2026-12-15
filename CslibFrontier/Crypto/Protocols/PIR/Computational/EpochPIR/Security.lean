@@ -8,86 +8,57 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Computational.LWE.Module
 public import CslibFrontier.Crypto.Computational.RLWE.CoeffExpansion
-public import CslibFrontier.Crypto.Computational.RLWE.RankOne
-public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.EpochPIR.Core
 public import CslibFrontier.Foundations.Algebra.Negacyclic
 
 import CslibFrontier.Probability.Product.Reindex
-import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# EpochPIR Composition Correctness and Concrete Adaptive Advantage Bounds
+# EpochPIR Composition Correctness and Rotated-Secret Key Symmetry
 
 Composes the EpochPIR layers of `EpochPIR.Hints` and `EpochPIR.Core` with
-`RLWE.CoeffExpansion` and proves concrete (non-asymptotic) game-hop advantage bounds:
+`RLWE.CoeffExpansion` and establishes key-symmetry invariance under `negacyclicRev`:
 
-1. **Rotated-secret column queries** (`NegacyclicRevInvariant`, `adaptivePrefixLoop`,
-   `colAdaptiveTranscriptComp`, `colAdaptiveRealGame`, `colAdaptiveLWEDist`,
-   `epochPIR_rotatedSecrets_adaptive_advantage_le`): for a `negacyclicRev`-invariant secret law
-   (uniform, or i.i.d. with a sign-symmetric coefficient law) and two deterministic adaptive
-   `d`-query column strategies, the advantage of distinguishing the two query streams is at most the
-   sum of two rank-`1`, `m`-sample `ModuleLWE.advantage` terms of explicit reductions, with no
-   `d`-factor loss.
+1. **Rotated-secret key symmetry** (`NegacyclicRevInvariant`, `negacyclicRevInvariant_uniform`,
+   `negacyclicRevInvariant_of_signInvariant_pi`): characterizes secret laws over
+   `Negacyclic (ZMod q) d` that are invariant under `negacyclicRev` (uniform secrets, and i.i.d.
+   secrets with a sign-symmetric coefficient law).
 2. **Composition correctness** (`padSecret`, `epochPIR_colSelect_phase_and_noise_le`,
    `epochPIR_compose_correct`, `epochPIR_cmux_correct`): composes `CoeffExpansion.expand`,
-   `hintProduct`, `roundHint` / `roundAns`, `colSelect`, and any `RowSelector` satisfying
-   `RowSelector.CorrectWithNoiseBound` (in particular `cmuxRowSelector`) for signed secrets, and
-   retrieves `D bStar lStar jStar` for every epoch query `k`.
-3. **Composed adaptive advantage** (`EpochPIRSetup`, `EpochPIRAdaptiveStrategy`,
-   `rowQueryPrefixLoop`, `RowSelector.oracleQueryGame`, `RowSelector.oracleQueryAdvantage`,
-   `epochPIRSetupGame`, `epochPIRComposeLWEDist`, `EpochPIRPubCtx`, `epochPIRPubDist`,
-   `epochPIRComposeChooseRow`, `epochPIRComposeRowDist`,
-   `epochPIR_compose_adaptive_advantage_le`): bounds the advantage between two deterministic
-   adaptive strategies against `EpochPIR[Col, Row]` by a row-selector oracle advantage, two rank-`1`
-   `ModuleLWE.advantage` terms, and the gap of the setup hybrid that replaces the expansion keys and
-   the compressed secret ciphertext by uniform values.
+   `hintProduct`, `roundHint` / `roundAns` (over `epochAnswer`), `colSelect`, and any `RowSelector`
+   satisfying `RowSelector.CorrectWithNoiseBound` (in particular `cmuxRowSelector`) for signed
+   secrets across `B` blocks and `m_col` columns, retrieving `D bStar lStar jStar` at every epoch
+   query `k`.
 
 ## Scope and modeling boundaries
 
-* **Concrete steps, no efficiency certificates**: all privacy statements are concrete
-  `Adv(D) ≤ f(Adv(B_D))` bounds. The reductions `colAdaptiveLWEDist`, `epochPIRComposeLWEDist`, and
-  `epochPIRComposeRowDist` carry no `IsPPT` witnesses and no asymptotic theorem from
-  `DecisionModuleLWEWith` is stated; they are recorded as `gap` entries of
-  `scripts/reduction_witnesses_baseline.json` and tracked in #5293.
-* **Unreduced hybrid terms**: the row-selector oracle advantage
-  (`RowSelector.oracleQueryAdvantage`) and the setup-hybrid gap of `epochPIRSetupGame` (which swaps
-  both the expansion keys and the compressed secret ciphertext for uniform values while keeping
-  `Row.query` access under the same row-selector key) remain explicit terms of the bound.
-* **Deterministic strategies**: `AdaptiveColStrategy` and `EpochPIRAdaptiveStrategy` are
-  deterministic adaptive strategies with no private random tape shared with the distinguisher.
+* **Correctness and key symmetry only**: this module proves `negacyclicRev`-invariance for secret
+  laws and end-to-end phase/noise correctness for composed `EpochPIR[Col, Row]` and
+  `EpochPIR[Col, cmuxRowSelector]` given valid keys/ciphertexts (`ksks`, `ct_s`, `q_row`) in
+  support. The adaptive `ModuleLWE` / `RowSelector` advantage-bound reductions
+  (`colAdaptiveLWEDist`, `epochPIRComposeLWEDist`, `epochPIRComposeRowDist`), their word-level
+  `IsPPT` certificates, and asymptotic `DecisionModuleLWEWith` security are deferred to a follow-up
+  tracked in `#5293`.
 * **No primary-source internal locators**: Background references below were not inspected for
   internal PDF theorem/section locators, and no `CslibFrontierResults/` entries are claimed.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.PIR.Computational.NegacyclicRevInvariant`: secret-law symmetry.
-* `Cslib.Crypto.Protocols.PIR.Computational.adaptivePrefixLoop`,
-  `Cslib.Crypto.Protocols.PIR.Computational.colAdaptiveTranscriptComp`,
-  `Cslib.Crypto.Protocols.PIR.Computational.colAdaptiveRealGame`,
-  `Cslib.Crypto.Protocols.PIR.Computational.colAdaptiveLWEDist`: adaptive column queries, their
-  real game, and the rank-`1` `ModuleLWE` reduction.
-* `Cslib.Crypto.Protocols.PIR.Computational.padSecret`: zero-padding of a signed secret.
-* `Cslib.Crypto.Protocols.PIR.Computational.EpochPIRAdaptiveStrategy`,
-  `Cslib.Crypto.Protocols.PIR.Computational.RowSelector.oracleQueryGame`,
-  `Cslib.Crypto.Protocols.PIR.Computational.epochPIRSetupGame`,
-  `Cslib.Crypto.Protocols.PIR.Computational.epochPIRComposeLWEDist`,
-  `Cslib.Crypto.Protocols.PIR.Computational.epochPIRComposeRowDist`: composed strategies, the
-  row-selector oracle game, the setup hybrid, and the explicit reductions.
+* `Cslib.Crypto.Protocols.PIR.Computational.NegacyclicRevInvariant`: secret-law invariance under
+  negacyclic coefficient reversal `negacyclicRev`.
+* `Cslib.Crypto.Protocols.PIR.Computational.padSecret`: zero-padding of a signed secret
+  `s : Negacyclic ℤ (2 ^ m)` to `2 ^ m'` coefficients.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.PIR.Computational.epochPIR_rotatedSecrets_adaptive_advantage_le`:
-  rank-`1` `ModuleLWE` advantage bound for adaptive rotated-secret column queries.
-* `Cslib.Crypto.Protocols.PIR.Computational.epochPIR_compose_correct`,
-  `Cslib.Crypto.Protocols.PIR.Computational.epochPIR_cmux_correct`: correctness of
-  `EpochPIR[Col, Row]` and of `EpochPIR[Col, cmuxRowSelector]` for signed secrets.
-* `Cslib.Crypto.Protocols.PIR.Computational.epochPIR_compose_adaptive_advantage_le`: concrete
-  3-hybrid advantage bound for adaptive `EpochPIR[Col, Row]` query strategies.
+* `Cslib.Crypto.Protocols.PIR.Computational.negacyclicRevInvariant_uniform`,
+  `Cslib.Crypto.Protocols.PIR.Computational.negacyclicRevInvariant_of_signInvariant_pi`:
+  `negacyclicRev`-invariance for uniform secrets and i.i.d. sign-symmetric secrets.
+* `Cslib.Crypto.Protocols.PIR.Computational.epochPIR_colSelect_phase_and_noise_le`,
+  `Cslib.Crypto.Protocols.PIR.Computational.epochPIR_compose_correct`,
+  `Cslib.Crypto.Protocols.PIR.Computational.epochPIR_cmux_correct`: correctness of composed
+  `EpochPIR[Col, Row]` and `EpochPIR[Col, cmuxRowSelector]` for signed secrets.
 
 ## References
 
@@ -106,14 +77,14 @@ locators):
 
 public section
 
-open scoped BigOperators Matrix NNReal
+open scoped BigOperators
 
 namespace Cslib.Crypto.Protocols.PIR.Computational
 
 open Cslib Cslib.Negacyclic Cslib.Crypto Cslib.Crypto.RLWE Cslib.Crypto.RLWE.CoeffExpansion
   Cslib.Crypto.RLWE.InspiRING Probability
 
-/-! ## Section 1: Rotated-Secret Column Queries -/
+/-! ## Section 1: Rotated-Secret Key Symmetry -/
 
 /-- Secret-law invariance under the negacyclic coefficient reversal `negacyclicRev`:
 holds for uniform secrets and for i.i.d. laws with a sign-symmetric coefficient law. -/
@@ -160,225 +131,6 @@ theorem negacyclicRevInvariant_of_signInvariant_pi {d q : ℕ} [NeZero q] {μ : 
     exact PMF.map_id μ
   · simp only [flip, h0, ↓reduceIte]
     exact hμ
-
-/-- Adaptive `t`-step prefix loop: at step `k` the selector `stepJ` reads the transcript so far and
-picks `j_k`, the query `c_k = B_cols k + Δ • e_{j_k}` is released, and an auxiliary message drawn by
-`sampleAux` (`Unit` for `Col` alone, `Row.Query` for `EpochPIR[Col, Row]`) is appended. -/
-@[expose] noncomputable def adaptivePrefixLoop {Aux : Type} {m d q : ℕ} (Δ : ZMod q)
-    (stepJ : (k : Fin d) → (Fin k.val → (Fin m → ZMod q) × Aux) → Fin m)
-    (sampleAux : (k : Fin d) → (Fin k.val → (Fin m → ZMod q) × Aux) → ProbComp Aux) :
-    ∀ (t : ℕ), t ≤ d → (Fin t → Fin m → ZMod q) → ProbComp (Fin t → (Fin m → ZMod q) × Aux)
-  | 0, _ => fun _ => return Fin.elim0
-  | t + 1, ht => fun B_cols => do
-      let pref ← adaptivePrefixLoop Δ stepJ sampleAux t (Nat.le_of_succ_le ht) (Fin.init B_cols)
-      let c : Fin m → ZMod q := B_cols (Fin.last t) + Δ • Pi.single (stepJ ⟨t, ht⟩ pref) 1
-      let a ← sampleAux ⟨t, ht⟩ pref
-      return Fin.snoc pref (c, a)
-
-/-- Idealized prefix loop in which every column query is a fresh uniform vector. -/
-private noncomputable def idealPrefixLoop {Aux : Type} {m d q : ℕ} [NeZero q]
-    (sampleAux : (k : Fin d) → (Fin k.val → (Fin m → ZMod q) × Aux) → ProbComp Aux) :
-    ∀ (t : ℕ), t ≤ d → ProbComp (Fin t → (Fin m → ZMod q) × Aux)
-  | 0, _ => return Fin.elim0
-  | t + 1, ht => do
-      let pref ← idealPrefixLoop sampleAux t (Nat.le_of_succ_le ht)
-      let c ← ProbComp.uniform (Fin m → ZMod q)
-      let a ← sampleAux ⟨t, ht⟩ pref
-      return Fin.snoc pref (c, a)
-
-private theorem bind_uniform_fin_succ {α γ : Type*} [Fintype α] [Nonempty α] (t : ℕ)
-    (F : (Fin (t + 1) → α) → PMF γ) :
-    (PMF.uniformOfFintype (Fin (t + 1) → α)).bind F =
-      (PMF.uniformOfFintype (Fin t → α)).bind fun f =>
-        (PMF.uniformOfFintype α).bind fun a => F (Fin.snoc f a) :=
-  (Cslib.Probability.PMF.uniformOfFintype_bind_bind_equiv
-    ((Equiv.prodComm _ _).trans (Fin.snocEquiv fun _ => α)) F).symm
-
-/-- When the column offsets `B_cols` are uniform, `adaptivePrefixLoop` is `idealPrefixLoop`. -/
-private theorem eval_adaptivePrefixLoop_uniform {Aux : Type} {m d q : ℕ} [NeZero q] (Δ : ZMod q)
-    (stepJ : (k : Fin d) → (Fin k.val → (Fin m → ZMod q) × Aux) → Fin m)
-    (sampleAux : (k : Fin d) → (Fin k.val → (Fin m → ZMod q) × Aux) → ProbComp Aux) :
-    ∀ (t : ℕ) (ht : t ≤ d),
-      (PMF.uniformOfFintype (Fin t → Fin m → ZMod q)).bind
-          (fun B_cols => ProbComp.eval (adaptivePrefixLoop Δ stepJ sampleAux t ht B_cols)) =
-        ProbComp.eval (idealPrefixLoop sampleAux t ht)
-  | 0, _ => by simp only [adaptivePrefixLoop, idealPrefixLoop, ProbComp.eval_pure, PMF.bind_const]
-  | t + 1, ht => by
-      have ih := eval_adaptivePrefixLoop_uniform Δ stepJ sampleAux t (Nat.le_of_succ_le ht)
-      rw [bind_uniform_fin_succ]
-      simp only [adaptivePrefixLoop, idealPrefixLoop, ProbComp.eval_bind, ProbComp.eval_pure,
-        Fin.init_snoc, Fin.snoc_last]
-      trans ((PMF.uniformOfFintype (Fin t → Fin m → ZMod q)).bind fun B_0 =>
-        (adaptivePrefixLoop Δ stepJ sampleAux t (Nat.le_of_succ_le ht) B_0).eval.bind
-          fun pref => (PMF.uniformOfFintype (Fin m → ZMod q)).bind fun b_last =>
-            (sampleAux ⟨t, ht⟩ pref).eval.bind fun a =>
-              PMF.pure (Fin.snoc (α := fun _ => (Fin m → ZMod q) × Aux) pref
-                (b_last + Δ • Pi.single (stepJ ⟨t, ht⟩ pref) 1, a)))
-      · pmf_swap
-      rw [← PMF.bind_bind, ih]
-      refine congrArg (PMF.bind _) (funext fun pref => ?_)
-      rw [ProbComp.eval_uniform]
-      have key := Cslib.Probability.PMF.uniformOfFintype_bind_equiv
-        (Equiv.addRight (Δ • Pi.single (stepJ ⟨t, ht⟩ pref) (1 : ZMod q))) (fun c =>
-          (sampleAux ⟨t, ht⟩ pref).eval.bind fun a =>
-            PMF.pure (Fin.snoc (α := fun _ => (Fin m → ZMod q) × Aux) pref (c, a)))
-      simp only [Equiv.coe_addRight] at key
-      exact key
-
-/-- With `Aux = Unit`, the column queries of `idealPrefixLoop` are uniform. -/
-private theorem eval_idealPrefixLoop_unit {m d q : ℕ} [NeZero q] :
-    ∀ (t : ℕ) (ht : t ≤ d),
-      (ProbComp.eval (idealPrefixLoop (m := m) (q := q)
-        (fun (_ : Fin d) _ => (pure () : ProbComp Unit)) t ht)).map (fun tr i => (tr i).1) =
-        PMF.uniformOfFintype (Fin t → Fin m → ZMod q)
-  | 0, _ => by
-      ext x
-      obtain rfl : x = Fin.elim0 := Subsingleton.elim _ _
-      simp [idealPrefixLoop, PMF.uniformOfFintype_apply,
-        Subsingleton.elim _ (Fin.elim0 : Fin 0 → _)]
-  | t + 1, ht => by
-      have ih := eval_idealPrefixLoop_unit (m := m) (q := q) t (Nat.le_of_succ_le ht)
-      rw [← PMF.bind_pure (PMF.uniformOfFintype (Fin (t + 1) → Fin m → ZMod q)),
-        bind_uniform_fin_succ, ← ih]
-      simp only [idealPrefixLoop, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-        PMF.map_bind, PMF.bind_map, PMF.pure_bind]
-      refine congrArg (PMF.bind _) (funext fun pref => congrArg (PMF.bind _) (funext fun c => ?_))
-      simp only [PMF.pure_map]
-      refine congrArg PMF.pure ?_
-      ext i
-      refine Fin.lastCases ?_ (fun j => ?_) i <;> simp [Fin.snoc_castSucc]
-
-/-- Deterministic adaptive `d`-query column strategy: at step `k : Fin d` it reads the public matrix
-`A` and the prior column queries `(c_0, ..., c_{k-1})` and picks `j_k : Fin m`. -/
-abbrev AdaptiveColStrategy (m d q : ℕ) :=
-  (k : Fin d) → Matrix (Fin m) (Fin d) (ZMod q) → (Fin k.val → Fin m → ZMod q) → Fin m
-
-/-- The `d` adaptive column queries `(c_0, ..., c_{d-1})` of `strat` against offsets `B`. -/
-@[expose] noncomputable def colAdaptiveTranscriptComp {m d q : ℕ} (Δ : ZMod q)
-    (strat : AdaptiveColStrategy m d q) (A : Matrix (Fin m) (Fin d) (ZMod q))
-    (B : Fin m → Fin d → ZMod q) : ProbComp (Fin d → Fin m → ZMod q) := do
-  let tr ← adaptivePrefixLoop (Aux := Unit) Δ (fun k tr => strat k A fun i => (tr i).1)
-    (fun _ _ => pure ()) d le_rfl (fun j r => B r j)
-  return fun i => (tr i).1
-
-/-- For uniform offsets `B`, the transcript of `colAdaptiveTranscriptComp` is uniform. -/
-private theorem eval_colAdaptiveTranscriptComp_uniform {m d q : ℕ} [NeZero q]
-    (Δ : ZMod q) (strat : AdaptiveColStrategy m d q) (A : Matrix (Fin m) (Fin d) (ZMod q)) :
-    (PMF.uniformOfFintype (Fin m → Fin d → ZMod q)).bind
-        (fun B => ProbComp.eval (colAdaptiveTranscriptComp Δ strat A B)) =
-      PMF.uniformOfFintype (Fin d → Fin m → ZMod q) := by
-  rw [Cslib.Probability.PMF.uniformOfFintype_bind_bijective
-    (Equiv.piComm fun (_ : Fin m) (_ : Fin d) => ZMod q).bijective
-    (k := fun cs => (ProbComp.eval (adaptivePrefixLoop (Aux := Unit) Δ
-      (fun k tr => strat k A fun i => (tr i).1) (fun _ _ => pure ()) d le_rfl cs)).map
-        fun tr i => (tr i).1)
-    fun B => by
-      simp only [colAdaptiveTranscriptComp, ProbComp.eval_bind, ProbComp.eval_pure]
-      rfl,
-    ← PMF.map_bind, eval_adaptivePrefixLoop_uniform, eval_idealPrefixLoop_unit]
-
-/-- The real adaptive `d`-query column game with rotated secrets `epochSecret s k`: the offsets
-are `B r k = (A *ᵥ epochSecret s k) r + E r k`. -/
-@[expose] noncomputable def colAdaptiveRealGame {m d q : ℕ} [NeZero q]
-    (Δ : ZMod q) (secretLaw : PMF (Negacyclic (ZMod q) d))
-    (errorLaw : PMF (Fin m → Fin d → ZMod q)) (strat : AdaptiveColStrategy m d q)
-    (D : Matrix (Fin m) (Fin d) (ZMod q) → (Fin d → Fin m → ZMod q) → ProbComp Bool) : Game := do
-  let s ← secretLaw
-  let A ← PMF.uniformOfFintype (Matrix (Fin m) (Fin d) (ZMod q))
-  let E ← errorLaw
-  let c ← ProbComp.eval (colAdaptiveTranscriptComp Δ strat A
-    fun r k => (A *ᵥ epochSecret s k) r + E r k)
-  ProbComp.eval (D A c)
-
-/-- Idealized column game with a uniform transcript, independent of the strategy. -/
-private noncomputable def colAdaptiveIdealGame {m d q : ℕ} [NeZero q]
-    (D : Matrix (Fin m) (Fin d) (ZMod q) → (Fin d → Fin m → ZMod q) → ProbComp Bool) : Game := do
-  let A ← PMF.uniformOfFintype (Matrix (Fin m) (Fin d) (ZMod q))
-  let c ← PMF.uniformOfFintype (Fin d → Fin m → ZMod q)
-  ProbComp.eval (D A c)
-
-/-- Rank-`1`, `m`-sample `ModuleLWE` distinguisher that runs the adaptive column strategy `strat`
-on the sample and hands the transcript to `D`. -/
-@[expose] noncomputable def colAdaptiveLWEDist {m d q : ℕ} (Δ : ZMod q)
-    (strat : AdaptiveColStrategy m d q)
-    (D : Matrix (Fin m) (Fin d) (ZMod q) → (Fin d → Fin m → ZMod q) → ProbComp Bool) :
-    Matrix (Fin m) (Fin 1) (Fin d → ZMod q) → (Fin m → Fin d → ZMod q) → ProbComp Bool :=
-  fun A_mlwe B => do
-    let c ← colAdaptiveTranscriptComp Δ strat (rankOneMatEquiv m d q A_mlwe) B
-    D (rankOneMatEquiv m d q A_mlwe) c
-
-private theorem map_coeffs_eq_map_negacyclicRev {d q : ℕ} {secretLaw : PMF (Negacyclic (ZMod q) d)}
-    (hrev : NegacyclicRevInvariant secretLaw) :
-    (secretLaw.map fun s => fun _ : Fin 1 => s.coeffs) =
-      secretLaw.map fun s => fun _ : Fin 1 => (negacyclicRev s.coeffs).coeffs := by
-  conv_lhs => rw [← hrev]
-  rw [PMF.map_comp]
-  rfl
-
-private theorem offsets_eq_moduleLWE_sample {m d q : ℕ}
-    (A_mlwe : Matrix (Fin m) (Fin 1) (Fin d → ZMod q)) (s : Negacyclic (ZMod q) d)
-    (E : Fin m → Fin d → ZMod q) :
-    (fun r k => (rankOneMatEquiv m d q A_mlwe *ᵥ epochSecret s k) r + E r k) =
-      ModuleLWE.sample A_mlwe (fun _ => (negacyclicRev s.coeffs).coeffs) E := by
-  funext r k
-  rw [mulVec_epochSecret_eq_negacyclicRev, Negacyclic.coeffs_mul, Negacyclic.coeffs_ofCoeffs]
-  simp only [ModuleLWE.sample, moduleSISMap, Pi.add_apply, Fin.sum_univ_one]
-  rfl
-
-private theorem colAdaptiveRealGame_eq_moduleLWE {m d q : ℕ} [NeZero q]
-    (Δ : ZMod q) {secretLaw : PMF (Negacyclic (ZMod q) d)} (hrev : NegacyclicRevInvariant secretLaw)
-    (errorLaw : PMF (Fin m → Fin d → ZMod q)) (strat : AdaptiveColStrategy m d q)
-    (D : Matrix (Fin m) (Fin d) (ZMod q) → (Fin d → Fin m → ZMod q) → ProbComp Bool) :
-    colAdaptiveRealGame Δ secretLaw errorLaw strat D =
-      ModuleLWE.realGame (secretLaw.map fun s _ => s.coeffs) errorLaw
-        (colAdaptiveLWEDist Δ strat D) := by
-  rw [map_coeffs_eq_map_negacyclicRev hrev]
-  unfold colAdaptiveRealGame ModuleLWE.realGame
-  simp only [ModuleLWE.eval_realExperiment, colAdaptiveLWEDist, pmf_norm]
-  pmf_swap with s E
-  relabel_uniform ← rankOneMatEquiv m d q with A_mlwe
-  rw [offsets_eq_moduleLWE_sample]
-
-private theorem colAdaptiveIdealGame_eq_moduleLWE {m d q : ℕ} [NeZero q]
-    (Δ : ZMod q) (strat : AdaptiveColStrategy m d q)
-    (D : Matrix (Fin m) (Fin d) (ZMod q) → (Fin d → Fin m → ZMod q) → ProbComp Bool) :
-    colAdaptiveIdealGame D = ModuleLWE.randomGame (colAdaptiveLWEDist Δ strat D) := by
-  unfold colAdaptiveIdealGame ModuleLWE.randomGame
-  simp only [ModuleLWE.eval_randomExperiment, colAdaptiveLWEDist, pmf_norm]
-  relabel_uniform ← rankOneMatEquiv m d q with A_mlwe
-  rw [← eval_colAdaptiveTranscriptComp_uniform Δ strat (rankOneMatEquiv m d q A_mlwe),
-    PMF.bind_bind]
-
-/-- Concrete game-hop advantage bound for adaptive rotated-secret column queries (a step without
-efficiency certificates, see #5293): for a `negacyclicRev`-invariant secret law on
-`Negacyclic (ZMod q) d`, any error law, and two deterministic adaptive `d`-query column
-strategies, the advantage of `D` between the two query streams is at most the sum of the
-`ModuleLWE.advantage` of the two rank-`1`, `m`-sample reductions `colAdaptiveLWEDist Δ strat D`,
-with no `d`-factor loss. -/
-theorem epochPIR_rotatedSecrets_adaptive_advantage_le {m d q : ℕ} [NeZero q]
-    (Δ : ZMod q) {secretLaw : PMF (Negacyclic (ZMod q) d)} (hrev : NegacyclicRevInvariant secretLaw)
-    (errorLaw : PMF (Fin m → Fin d → ZMod q)) (strat₀ strat₁ : AdaptiveColStrategy m d q)
-    (D : Matrix (Fin m) (Fin d) (ZMod q) → (Fin d → Fin m → ZMod q) → ProbComp Bool) :
-    Game.advantage
-        (colAdaptiveRealGame Δ secretLaw errorLaw strat₀ D)
-        (colAdaptiveRealGame Δ secretLaw errorLaw strat₁ D) ≤
-      ModuleLWE.advantage (secretLaw.map fun s _ => s.coeffs) errorLaw
-          (colAdaptiveLWEDist Δ strat₀ D) +
-        ModuleLWE.advantage (secretLaw.map fun s _ => s.coeffs) errorLaw
-          (colAdaptiveLWEDist Δ strat₁ D) := by
-  have h0 : (colAdaptiveRealGame Δ secretLaw errorLaw strat₀ D).advantage
-      (colAdaptiveIdealGame D) ≤ ModuleLWE.advantage (secretLaw.map fun s _ => s.coeffs) errorLaw
-        (colAdaptiveLWEDist Δ strat₀ D) := by
-    rw [colAdaptiveRealGame_eq_moduleLWE Δ hrev, colAdaptiveIdealGame_eq_moduleLWE Δ strat₀]
-    rfl
-  have h1 : (colAdaptiveIdealGame D).advantage
-      (colAdaptiveRealGame Δ secretLaw errorLaw strat₁ D) ≤
-        ModuleLWE.advantage (secretLaw.map fun s _ => s.coeffs) errorLaw
-          (colAdaptiveLWEDist Δ strat₁ D) := by
-    rw [Game.advantage_comm, colAdaptiveRealGame_eq_moduleLWE Δ hrev,
-      colAdaptiveIdealGame_eq_moduleLWE Δ strat₁]
-    rfl
-  game_trans [colAdaptiveIdealGame D] using [h0, h1]
 
 /-! ## Section 2: Composition Correctness -/
 
@@ -534,334 +286,5 @@ theorem epochPIR_cmux_correct
       hnoise)
     z_int () hsk s_int hs_bd ksks hksk ct_s e_0 hct_s he0 D H k bStar lStar jStar e_k he_De hη_le
     le_rfl q_row hq_row
-
-/-! ## Section 3: Composed Adaptive Advantage -/
-
-/-- Public setup seen by an adaptive `EpochPIR` query strategy: the row-selector evaluation key,
-the expansion keys, the packed secret ciphertext, and the SimplePIR matrix. -/
-structure EpochPIRSetup (EvalKey : Type) (m m' Q m_col d q ℓ : ℕ) where
-  /-- Row-selector evaluation key. -/
-  ek : EvalKey
-  /-- Expansion keys `ksks`. -/
-  ksks : ExpandKey m m' Q ℓ
-  /-- Packed secret ciphertext `ct_s`. -/
-  ctS : Ciphertext (2 ^ m') Q
-  /-- SimplePIR matrix `A`. -/
-  A : Matrix (Fin m_col) (Fin d) (ZMod q)
-
-/-- Deterministic adaptive `EpochPIR` query strategy: at step `k` it reads the public setup and all
-prior `(c_0, rq_0), ..., (c_{k-1}, rq_{k-1})` and picks the row `(bStar, lStar)` and the column
-`jStar`. -/
-structure EpochPIRAdaptiveStrategy {m' Q p B : ℕ} (Row : RowSelector (2 ^ m') Q p B)
-    (m ℓ m_col q : ℕ) where
-  /-- Row and column chosen at step `k`. -/
-  choose : (k : Fin (2 ^ m)) → EpochPIRSetup Row.EvalKey m m' Q m_col (2 ^ m) q ℓ →
-    (Fin k.val → (Fin m_col → ZMod q) × Row.Query) → (Fin B × Fin (2 ^ m')) × Fin m_col
-
-/-- Prefix loop issuing `Row.query sk ek` for the rows picked adaptively by `chooseRow` from the
-prior row queries. -/
-@[expose] noncomputable def rowQueryPrefixLoop {d' Q p B d : ℕ}
-    (Row : RowSelector d' Q p B) (sk : Row.SecretKey) (ek : Row.EvalKey)
-    (chooseRow : (k : Fin d) → (Fin k.val → Row.Query) → Fin B × Fin d') :
-    ∀ (t : ℕ), t ≤ d → ProbComp (Fin t → Row.Query)
-  | 0, _ => return Fin.elim0
-  | t + 1, ht => do
-      let rqs ← rowQueryPrefixLoop Row sk ek chooseRow t (Nat.le_of_succ_le ht)
-      let rq ← Row.query sk ek (chooseRow ⟨t, ht⟩ rqs)
-      return Fin.snoc rqs rq
-
-/-- Adaptive `RowSelector` oracle game: given `ek`, a public context drawn from `pubDist`, and
-`Row.query sk ek` answers for the rows picked adaptively by `chooseRow`, the distinguisher `D_row`
-outputs a bit. -/
-@[expose] noncomputable def RowSelector.oracleQueryGame {d' Q p B d : ℕ}
-    (Row : RowSelector d' Q p B) {PubCtx : Type} (pubDist : PMF PubCtx)
-    (chooseRow : (k : Fin d) → Row.EvalKey → PubCtx → (Fin k.val → Row.Query) → Fin B × Fin d')
-    (D_row : Row.EvalKey → PubCtx → (Fin d → Row.Query) → ProbComp Bool) : Game := do
-  let (sk, ek) ← ProbComp.eval Row.keyGen
-  let ctx ← pubDist
-  let rqs ← ProbComp.eval (rowQueryPrefixLoop Row sk ek (fun k => chooseRow k ek ctx) d le_rfl)
-  ProbComp.eval (D_row ek ctx rqs)
-
-/-- Advantage of `D_row` between two adaptive row-query streams in `RowSelector.oracleQueryGame`. -/
-@[expose] noncomputable def RowSelector.oracleQueryAdvantage {d' Q p B d : ℕ}
-    (Row : RowSelector d' Q p B) {PubCtx : Type} (pubDist : PMF PubCtx)
-    (chooseRow₀ chooseRow₁ :
-      (k : Fin d) → Row.EvalKey → PubCtx → (Fin k.val → Row.Query) → Fin B × Fin d')
-    (D_row : Row.EvalKey → PubCtx → (Fin d → Row.Query) → ProbComp Bool) : ℝ≥0 :=
-  Game.advantage
-    (Row.oracleQueryGame pubDist chooseRow₀ D_row)
-    (Row.oracleQueryGame pubDist chooseRow₁ D_row)
-
-/-- Setup hybrid of the adaptive `EpochPIR[Col, Row]` game: with `useRealSetup` the packed secret
-ciphertext and the expansion keys come from `ctAndKskSamp` under `Row.rlweSecret sk`; otherwise both
-are replaced by uniform values (`CoeffExpansion.uniformLaw`), while the strategy keeps
-`Row.query sk ek` access under the same `sk`. -/
-@[expose] noncomputable def epochPIRSetupGame {m m' Q p B m_col q ℓ : ℕ} [NeZero Q] [NeZero q]
-    (Row : RowSelector (2 ^ m') Q p B)
-    (ctAndKskSamp : Negacyclic (ZMod Q) (2 ^ m') → Negacyclic (ZMod q) (2 ^ m) →
-      ProbComp (Ciphertext (2 ^ m') Q × ExpandKey m m' Q ℓ))
-    (secretLaw : PMF (Negacyclic (ZMod q) (2 ^ m)))
-    (errorLaw : PMF (Fin m_col → Fin (2 ^ m) → ZMod q)) (Δ : ZMod q) (useRealSetup : Bool)
-    (strat : EpochPIRAdaptiveStrategy Row m ℓ m_col q)
-    (D : EpochPIRSetup Row.EvalKey m m' Q m_col (2 ^ m) q ℓ →
-      (Fin (2 ^ m) → (Fin m_col → ZMod q) × Row.Query) → ProbComp Bool) : Game := do
-  let (sk, ek) ← ProbComp.eval Row.keyGen
-  let s ← secretLaw
-  let (ct_s, ksks) ← if useRealSetup then
-      ProbComp.eval (ctAndKskSamp (Row.rlweSecret sk) s)
-    else
-      uniformLaw m m' Q ℓ
-  let A ← PMF.uniformOfFintype (Matrix (Fin m_col) (Fin (2 ^ m)) (ZMod q))
-  let E ← errorLaw
-  let tr ← ProbComp.eval (adaptivePrefixLoop Δ
-    (fun k pref => (strat.choose k ⟨ek, ksks, ct_s, A⟩ pref).2)
-    (fun k pref => Row.query sk ek (strat.choose k ⟨ek, ksks, ct_s, A⟩ pref).1) (2 ^ m) le_rfl
-    (fun j r => (A *ᵥ epochSecret s j) r + E r j))
-  ProbComp.eval (D ⟨ek, ksks, ct_s, A⟩ tr)
-
-/-- Rank-`1` `ModuleLWE` distinguisher for the composed adaptive `EpochPIR[Col, Row]` reduction:
-it samples the row-selector keys and a uniform setup, runs `strat` on the sample, and hands the
-transcript to `D`. -/
-@[expose] noncomputable def epochPIRComposeLWEDist {m m' Q p B m_col q ℓ : ℕ} [NeZero Q]
-    (Row : RowSelector (2 ^ m') Q p B) (Δ : ZMod q)
-    (strat : EpochPIRAdaptiveStrategy Row m ℓ m_col q)
-    (D : EpochPIRSetup Row.EvalKey m m' Q m_col (2 ^ m) q ℓ →
-      (Fin (2 ^ m) → (Fin m_col → ZMod q) × Row.Query) → ProbComp Bool) :
-    Matrix (Fin m_col) (Fin 1) (Fin (2 ^ m) → ZMod q) →
-      (Fin m_col → Fin (2 ^ m) → ZMod q) → ProbComp Bool := fun A_mlwe B_mat => do
-  let A := rankOneMatEquiv m_col (2 ^ m) q A_mlwe
-  let (sk, ek) ← Row.keyGen
-  let (ct_s, ksks) ← sampleUniformLaw m m' Q ℓ
-  let tr ← adaptivePrefixLoop Δ (fun k pref => (strat.choose k ⟨ek, ksks, ct_s, A⟩ pref).2)
-    (fun k pref => Row.query sk ek (strat.choose k ⟨ek, ksks, ct_s, A⟩ pref).1) (2 ^ m) le_rfl
-    (fun j r => B_mat r j)
-  D ⟨ek, ksks, ct_s, A⟩ tr
-
-/-- Public context of the row-selector reduction: uniform expansion keys, packed ciphertext, and
-SimplePIR matrix, plus uniform column queries. -/
-structure EpochPIRPubCtx (m m' Q m_col d q ℓ : ℕ) where
-  /-- Expansion keys `ksks`. -/
-  ksks : ExpandKey m m' Q ℓ
-  /-- Packed secret ciphertext `ct_s`. -/
-  ctS : Ciphertext (2 ^ m') Q
-  /-- SimplePIR matrix `A`. -/
-  A : Matrix (Fin m_col) (Fin d) (ZMod q)
-  /-- Uniform column queries. -/
-  cols : Fin d → Fin m_col → ZMod q
-
-/-- Law of the public context `EpochPIRPubCtx`: all components independent and uniform. -/
-@[expose] noncomputable def epochPIRPubDist (m m' Q m_col d q ℓ : ℕ) [NeZero Q] [NeZero q] :
-    PMF (EpochPIRPubCtx m m' Q m_col d q ℓ) := do
-  let kc ← uniformLaw m m' Q ℓ
-  let A ← PMF.uniformOfFintype (Matrix (Fin m_col) (Fin d) (ZMod q))
-  let cs ← PMF.uniformOfFintype (Fin d → Fin m_col → ZMod q)
-  return ⟨kc.2, kc.1, A, cs⟩
-
-/-- Row strategy of the row-selector reduction: `strat` run on the public context, with the
-context's column queries in place of the real ones. -/
-@[expose] def epochPIRComposeChooseRow {m m' Q p B m_col q ℓ : ℕ}
-    (Row : RowSelector (2 ^ m') Q p B) (strat : EpochPIRAdaptiveStrategy Row m ℓ m_col q)
-    (k : Fin (2 ^ m)) (ek : Row.EvalKey) (ctx : EpochPIRPubCtx m m' Q m_col (2 ^ m) q ℓ)
-    (prev : Fin k.val → Row.Query) : Fin B × Fin (2 ^ m') :=
-  (strat.choose k ⟨ek, ctx.ksks, ctx.ctS, ctx.A⟩
-    (fun i => (ctx.cols (Fin.castLT i (lt_trans i.isLt k.isLt)), prev i))).1
-
-/-- Row-selector distinguisher of the row-selector reduction: `D` run on the public context and
-the row queries paired with the context's column queries. -/
-@[expose] def epochPIRComposeRowDist {m m' Q p B m_col q ℓ : ℕ}
-    (Row : RowSelector (2 ^ m') Q p B)
-    (D : EpochPIRSetup Row.EvalKey m m' Q m_col (2 ^ m) q ℓ →
-      (Fin (2 ^ m) → (Fin m_col → ZMod q) × Row.Query) → ProbComp Bool)
-    (ek : Row.EvalKey) (ctx : EpochPIRPubCtx m m' Q m_col (2 ^ m) q ℓ)
-    (rqs : Fin (2 ^ m) → Row.Query) : ProbComp Bool :=
-  D ⟨ek, ctx.ksks, ctx.ctS, ctx.A⟩ (fun i => (ctx.cols i, rqs i))
-
-/-- Column-carrying version of `rowQueryPrefixLoop` used to match the idealized prefix loop. -/
-private noncomputable def rowQueryColLoop {d' Q p B m_col q d : ℕ}
-    (Row : RowSelector d' Q p B) (sk : Row.SecretKey) (ek : Row.EvalKey)
-    (chooseRow : (k : Fin d) → (Fin k.val → (Fin m_col → ZMod q) × Row.Query) → Fin B × Fin d') :
-    ∀ (t : ℕ), t ≤ d → (Fin t → Fin m_col → ZMod q) → ProbComp (Fin t → Row.Query)
-  | 0, _ => fun _ => return Fin.elim0
-  | t + 1, ht => fun cs => do
-      let rqs ← rowQueryColLoop Row sk ek chooseRow t (Nat.le_of_succ_le ht) (Fin.init cs)
-      let rq ← Row.query sk ek (chooseRow ⟨t, ht⟩ fun i => (Fin.init cs i, rqs i))
-      return Fin.snoc rqs rq
-
-private theorem rowQueryColLoop_eq_prefixLoop {d' Q p B m_col q d : ℕ}
-    (Row : RowSelector d' Q p B) (sk : Row.SecretKey) (ek : Row.EvalKey)
-    (chooseRow : (k : Fin d) → (Fin k.val → (Fin m_col → ZMod q) × Row.Query) → Fin B × Fin d')
-    (cs : Fin d → Fin m_col → ZMod q) :
-    ∀ (t : ℕ) (ht : t ≤ d),
-      rowQueryColLoop Row sk ek chooseRow t ht (fun i => cs (Fin.castLE ht i)) =
-        rowQueryPrefixLoop Row sk ek (fun k prev =>
-          chooseRow k fun i => (cs (Fin.castLT i (lt_trans i.isLt k.isLt)), prev i)) t ht
-  | 0, _ => rfl
-  | t + 1, ht => by
-      simp only [rowQueryColLoop, rowQueryPrefixLoop]
-      rw [show Fin.init (fun i : Fin (t + 1) => cs (Fin.castLE ht i)) =
-          fun i : Fin t => cs (Fin.castLE (Nat.le_of_succ_le ht) i) from rfl,
-        rowQueryColLoop_eq_prefixLoop Row sk ek chooseRow cs t (Nat.le_of_succ_le ht)]
-      rfl
-
-private theorem eval_idealPrefixLoop_eq_rowQueryColLoop {d' Q p B m_col q d : ℕ} [NeZero q]
-    (Row : RowSelector d' Q p B) (sk : Row.SecretKey) (ek : Row.EvalKey)
-    (chooseRow : (k : Fin d) → (Fin k.val → (Fin m_col → ZMod q) × Row.Query) → Fin B × Fin d') :
-    ∀ (t : ℕ) (ht : t ≤ d),
-      ProbComp.eval (idealPrefixLoop (m := m_col)
-        (fun k pref => Row.query sk ek (chooseRow k pref)) t ht) =
-      (PMF.uniformOfFintype (Fin t → Fin m_col → ZMod q)).bind fun cs =>
-        (ProbComp.eval (rowQueryColLoop Row sk ek chooseRow t ht cs)).map
-          fun rqs i => (cs i, rqs i)
-  | 0, _ => by
-      ext x
-      obtain rfl : x = Fin.elim0 := Subsingleton.elim _ _
-      simp [idealPrefixLoop, rowQueryColLoop, PMF.map, PMF.pure_bind,
-        Subsingleton.elim _ (Fin.elim0 : Fin 0 → _)]
-  | t + 1, ht => by
-      have ih := eval_idealPrefixLoop_eq_rowQueryColLoop Row sk ek chooseRow t
-        (Nat.le_of_succ_le ht)
-      rw [bind_uniform_fin_succ]
-      simp only [idealPrefixLoop, rowQueryColLoop, ProbComp.eval_bind, ProbComp.eval_pure,
-        Fin.init_snoc, ih, PMF.bind_bind, PMF.map_bind, ProbComp.eval_uniform]
-      refine congrArg (PMF.bind _) (funext fun cs0 => ?_)
-      simp only [PMF.bind_map, Function.comp_def, PMF.pure_map]
-      pmf_swap
-      congr 1
-      funext i
-      refine Fin.lastCases ?_ (fun j => ?_) i <;> simp [Fin.snoc_castSucc]
-
-/-- Against uniform column offsets, the adaptive prefix loop with `Row.query` messages is uniform
-column queries followed by `rowQueryPrefixLoop`. -/
-private theorem eval_uniformCols_adaptivePrefixLoop {d' Q p B m_col q d : ℕ} [NeZero q]
-    (Row : RowSelector d' Q p B) (sk : Row.SecretKey) (ek : Row.EvalKey) (Δ : ZMod q)
-    (stepJ : (k : Fin d) → (Fin k.val → (Fin m_col → ZMod q) × Row.Query) → Fin m_col)
-    (chooseRow : (k : Fin d) → (Fin k.val → (Fin m_col → ZMod q) × Row.Query) → Fin B × Fin d')
-    {γ : Type} (K : (Fin d → (Fin m_col → ZMod q) × Row.Query) → PMF γ) :
-    ((PMF.uniformOfFintype (Fin m_col → Fin d → ZMod q)).bind fun B_mat =>
-      (ProbComp.eval (adaptivePrefixLoop Δ stepJ (fun k pref => Row.query sk ek (chooseRow k pref))
-        d le_rfl fun j r => B_mat r j)).bind K) =
-    (PMF.uniformOfFintype (Fin d → Fin m_col → ZMod q)).bind fun cs =>
-      (ProbComp.eval (rowQueryPrefixLoop Row sk ek (fun k prev =>
-        chooseRow k fun i => (cs (Fin.castLT i (lt_trans i.isLt k.isLt)), prev i)) d le_rfl)).bind
-          fun rqs => K fun i => (cs i, rqs i) := by
-  rw [Cslib.Probability.PMF.uniformOfFintype_bind_bijective
-    (Equiv.piComm fun (_ : Fin m_col) (_ : Fin d) => ZMod q).bijective
-    (k := fun cs => (ProbComp.eval (adaptivePrefixLoop Δ stepJ
-      (fun k pref => Row.query sk ek (chooseRow k pref)) d le_rfl cs)).bind K)
-    (k' := fun B_mat => (ProbComp.eval (adaptivePrefixLoop Δ stepJ
-      (fun k pref => Row.query sk ek (chooseRow k pref)) d le_rfl fun j r => B_mat r j)).bind K)
-    fun _ => rfl,
-    ← PMF.bind_bind, eval_adaptivePrefixLoop_uniform, eval_idealPrefixLoop_eq_rowQueryColLoop,
-    PMF.bind_bind]
-  refine congrArg (PMF.bind _) (funext fun cs => ?_)
-  rw [PMF.bind_map]
-  exact congrArg (fun x => (ProbComp.eval x).bind fun rqs => K fun i => (cs i, rqs i))
-    (rowQueryColLoop_eq_prefixLoop Row sk ek chooseRow cs d le_rfl)
-
-private theorem epochPIRSetupGame_false_eq_moduleLWE {m m' Q p B m_col q ℓ : ℕ}
-    [NeZero Q] [NeZero q] (Row : RowSelector (2 ^ m') Q p B)
-    (ctAndKskSamp : Negacyclic (ZMod Q) (2 ^ m') → Negacyclic (ZMod q) (2 ^ m) →
-      ProbComp (Ciphertext (2 ^ m') Q × ExpandKey m m' Q ℓ))
-    {secretLaw : PMF (Negacyclic (ZMod q) (2 ^ m))} (hrev : NegacyclicRevInvariant secretLaw)
-    (errorLaw : PMF (Fin m_col → Fin (2 ^ m) → ZMod q)) (Δ : ZMod q)
-    (strat : EpochPIRAdaptiveStrategy Row m ℓ m_col q)
-    (D : EpochPIRSetup Row.EvalKey m m' Q m_col (2 ^ m) q ℓ →
-      (Fin (2 ^ m) → (Fin m_col → ZMod q) × Row.Query) → ProbComp Bool) :
-    epochPIRSetupGame Row ctAndKskSamp secretLaw errorLaw Δ false strat D =
-      ModuleLWE.realGame (secretLaw.map fun s _ => s.coeffs) errorLaw
-        (epochPIRComposeLWEDist Row Δ strat D) := by
-  rw [map_coeffs_eq_map_negacyclicRev hrev]
-  unfold epochPIRSetupGame ModuleLWE.realGame
-  simp only [Bool.false_eq_true, ↓reduceIte, ModuleLWE.eval_realExperiment, epochPIRComposeLWEDist,
-    eval_sampleUniformLaw, pmf_norm]
-  pmf_swap with s E
-  pmf_hoist (PMF.uniformOfFintype (Matrix (Fin m_col) (Fin (2 ^ m)) (ZMod q)))
-  relabel_uniform ← rankOneMatEquiv m_col (2 ^ m) q with A_mlwe
-  pmf_swap with r kc
-  have hB : (fun j r => (rankOneMatEquiv m_col (2 ^ m) q A_mlwe *ᵥ epochSecret s j) r + E r j) =
-      fun j r => ModuleLWE.sample A_mlwe (fun _ => (negacyclicRev s.coeffs).coeffs) E r j := by
-    funext j r
-    exact congrFun (congrFun (offsets_eq_moduleLWE_sample A_mlwe s E) r) j
-  rw [hB]
-
-private theorem rowOracleQueryGame_eq_moduleLWE_random {m m' Q p B m_col q ℓ : ℕ}
-    [NeZero Q] [NeZero q] (Row : RowSelector (2 ^ m') Q p B) (Δ : ZMod q)
-    (strat : EpochPIRAdaptiveStrategy Row m ℓ m_col q)
-    (D : EpochPIRSetup Row.EvalKey m m' Q m_col (2 ^ m) q ℓ →
-      (Fin (2 ^ m) → (Fin m_col → ZMod q) × Row.Query) → ProbComp Bool) :
-    Row.oracleQueryGame (epochPIRPubDist m m' Q m_col (2 ^ m) q ℓ)
-        (epochPIRComposeChooseRow Row strat) (epochPIRComposeRowDist Row D) =
-      ModuleLWE.randomGame (epochPIRComposeLWEDist Row Δ strat D) := by
-  unfold RowSelector.oracleQueryGame ModuleLWE.randomGame epochPIRPubDist
-  simp only [ModuleLWE.eval_randomExperiment, epochPIRComposeLWEDist, eval_sampleUniformLaw,
-    pmf_norm]
-  pmf_hoist (PMF.uniformOfFintype (Matrix (Fin m_col) (Fin (2 ^ m)) (ZMod q)))
-  relabel_uniform ← rankOneMatEquiv m_col (2 ^ m) q with A_mlwe
-  pmf_swap with r kc
-  simp only [eval_uniformCols_adaptivePrefixLoop]
-  rfl
-
-/-- Concrete 3-hybrid game-hop advantage bound for adaptive `EpochPIR[Col, Row]` strategies (a
-step without efficiency certificates, see #5293): the advantage of `D` between two deterministic
-adaptive strategies is at most the row-selector oracle advantage of `epochPIRComposeChooseRow` and
-`epochPIRComposeRowDist`, two rank-`1` `ModuleLWE.advantage` terms of `epochPIRComposeLWEDist`,
-and the two setup-hybrid gaps of `epochPIRSetupGame`. -/
-theorem epochPIR_compose_adaptive_advantage_le
-    {m m' Q p B m_col q ℓ : ℕ} [NeZero Q] [NeZero q] (Row : RowSelector (2 ^ m') Q p B)
-    (ctAndKskSamp : Negacyclic (ZMod Q) (2 ^ m') → Negacyclic (ZMod q) (2 ^ m) →
-      ProbComp (Ciphertext (2 ^ m') Q × ExpandKey m m' Q ℓ))
-    {secretLaw : PMF (Negacyclic (ZMod q) (2 ^ m))} (hrev : NegacyclicRevInvariant secretLaw)
-    (errorLaw : PMF (Fin m_col → Fin (2 ^ m) → ZMod q)) (Δ : ZMod q)
-    (strat₀ strat₁ : EpochPIRAdaptiveStrategy Row m ℓ m_col q)
-    (D : EpochPIRSetup Row.EvalKey m m' Q m_col (2 ^ m) q ℓ →
-      (Fin (2 ^ m) → (Fin m_col → ZMod q) × Row.Query) → ProbComp Bool) :
-    Game.advantage
-        (epochPIRSetupGame Row ctAndKskSamp secretLaw errorLaw Δ true strat₀ D)
-        (epochPIRSetupGame Row ctAndKskSamp secretLaw errorLaw Δ true strat₁ D) ≤
-      Row.oracleQueryAdvantage (epochPIRPubDist m m' Q m_col (2 ^ m) q ℓ)
-          (epochPIRComposeChooseRow Row strat₀) (epochPIRComposeChooseRow Row strat₁)
-          (epochPIRComposeRowDist Row D) +
-        (ModuleLWE.advantage (secretLaw.map fun s _ => s.coeffs) errorLaw
-            (epochPIRComposeLWEDist Row Δ strat₀ D) +
-          ModuleLWE.advantage (secretLaw.map fun s _ => s.coeffs) errorLaw
-            (epochPIRComposeLWEDist Row Δ strat₁ D)) +
-        (Game.advantage
-            (epochPIRSetupGame Row ctAndKskSamp secretLaw errorLaw Δ true strat₀ D)
-            (epochPIRSetupGame Row ctAndKskSamp secretLaw errorLaw Δ false strat₀ D) +
-          Game.advantage
-            (epochPIRSetupGame Row ctAndKskSamp secretLaw errorLaw Δ false strat₁ D)
-            (epochPIRSetupGame Row ctAndKskSamp secretLaw errorLaw Δ true strat₁ D)) := by
-  let pubDist := epochPIRPubDist m m' Q m_col (2 ^ m) q ℓ
-  let H1 := epochPIRSetupGame Row ctAndKskSamp secretLaw errorLaw Δ false strat₀ D
-  let H2 := Row.oracleQueryGame pubDist (epochPIRComposeChooseRow Row strat₀)
-    (epochPIRComposeRowDist Row D)
-  let H3 := Row.oracleQueryGame pubDist (epochPIRComposeChooseRow Row strat₁)
-    (epochPIRComposeRowDist Row D)
-  let H4 := epochPIRSetupGame Row ctAndKskSamp secretLaw errorLaw Δ false strat₁ D
-  let secCoeff := secretLaw.map fun s : Negacyclic (ZMod q) (2 ^ m) => fun _ : Fin 1 => s.coeffs
-  have h01 : Game.advantage
-      (epochPIRSetupGame Row ctAndKskSamp secretLaw errorLaw Δ true strat₀ D) H1 ≤
-      Game.advantage
-        (epochPIRSetupGame Row ctAndKskSamp secretLaw errorLaw Δ true strat₀ D) H1 := le_rfl
-  have h12 : H1.advantage H2 ≤
-      ModuleLWE.advantage secCoeff errorLaw (epochPIRComposeLWEDist Row Δ strat₀ D) := by
-    dsimp only [H1, H2, pubDist]
-    rw [epochPIRSetupGame_false_eq_moduleLWE Row ctAndKskSamp hrev,
-      rowOracleQueryGame_eq_moduleLWE_random Row Δ strat₀ D]
-    rfl
-  have h43 : H4.advantage H3 ≤
-      ModuleLWE.advantage secCoeff errorLaw (epochPIRComposeLWEDist Row Δ strat₁ D) := by
-    dsimp only [H3, H4, pubDist]
-    rw [epochPIRSetupGame_false_eq_moduleLWE Row ctAndKskSamp hrev,
-      rowOracleQueryGame_eq_moduleLWE_random Row Δ strat₁ D]
-    rfl
-  have h23 : H2.advantage H3 ≤
-      Row.oracleQueryAdvantage pubDist (epochPIRComposeChooseRow Row strat₀)
-        (epochPIRComposeChooseRow Row strat₁) (epochPIRComposeRowDist Row D) := le_rfl
-  have h45 : H4.advantage
-      (epochPIRSetupGame Row ctAndKskSamp secretLaw errorLaw Δ true strat₁ D) ≤
-      Game.advantage H4
-        (epochPIRSetupGame Row ctAndKskSamp secretLaw errorLaw Δ true strat₁ D) := le_rfl
-  game_trans [H1, H2, H3, H4] using [h01, h12, h23, h43, h45]
 
 end Cslib.Crypto.Protocols.PIR.Computational

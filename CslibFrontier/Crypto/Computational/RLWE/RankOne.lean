@@ -23,9 +23,9 @@ import CslibFrontier.Tactic.UniformRelabel
 Shared bridge between rank-one, single-sample `(1 × 1)` Module-LWE pairs and RLWE ciphertexts
 over `Negacyclic (ZMod q) d`, used by the BFV and CKKS confidentiality reductions:
 
-1. **Sample and ciphertext identifications** (`ctEquivProd`, `pairToCtEquiv`, `matPolyEquiv`,
-   `rankOneMatEquiv`): the coefficient equivalences between `Ciphertext d q`, polynomial pairs,
-   rank-one Module-LWE matrix/vector pairs, and rank-one `m`-sample matrices.
+1. **Sample and ciphertext identifications** (`ctEquivProd`, `pairToCtEquiv`, `matPolyEquiv`):
+   the coefficient equivalences between `Ciphertext d q`, polynomial pairs, and rank-one
+   Module-LWE matrix/vector pairs.
 2. **Laws and encodings** (`polyLaw`, `uniformCiphertext`, `encodeCiphertext`, `kskLaw`,
    `uniformKSK`, `encodeKSK`): the polynomial lift of a rank-one vector law, the uniform
    ciphertext law, the canonical ciphertext word given by `ModuleLWE.encodeSample`, and the
@@ -52,8 +52,8 @@ entries are claimed.
 ## Main definitions
 
 * `Cslib.Crypto.RLWE.ctEquivProd`, `Cslib.Crypto.RLWE.pairToCtEquiv`,
-  `Cslib.Crypto.RLWE.matPolyEquiv`, `Cslib.Crypto.RLWE.rankOneMatEquiv`: ciphertext,
-  polynomial-pair, rank-one sample, and rank-one `m`-sample matrix identifications.
+  `Cslib.Crypto.RLWE.matPolyEquiv`: ciphertext, polynomial-pair, and rank-one sample
+  identifications.
 * `Cslib.Crypto.RLWE.polyLaw`, `Cslib.Crypto.RLWE.uniformCiphertext`,
   `Cslib.Crypto.RLWE.encodeCiphertext`, `Cslib.Crypto.RLWE.kskLaw`,
   `Cslib.Crypto.RLWE.uniformKSK`, `Cslib.Crypto.RLWE.encodeKSK`: lifted vector law, uniform
@@ -100,15 +100,6 @@ open Cslib Cslib.Crypto Probability Turing.MultiTapeTM
   (Matrix.of.symm.trans
     ((Equiv.funUnique (Fin 1) _).trans (Equiv.funUnique (Fin 1) _))).trans
     Negacyclic.coeffsEquiv.symm
-
-/-- Rank-one `m`-sample Module-LWE matrices `Fin m × Fin 1` over `Fin d → ZMod q` are
-`m × d` matrices over `ZMod q` (drop the singleton column index). -/
-@[expose] def rankOneMatEquiv (m d q : ℕ) :
-    Matrix (Fin m) (Fin 1) (Fin d → ZMod q) ≃ Matrix (Fin m) (Fin d) (ZMod q) :=
-  Matrix.of.symm.trans ((Equiv.piCongrRight fun _ => Equiv.funUnique (Fin 1) _).trans Matrix.of)
-
-@[simp] theorem rankOneMatEquiv_apply (m d q : ℕ) (A : Matrix (Fin m) (Fin 1) (Fin d → ZMod q))
-    (r : Fin m) (k : Fin d) : rankOneMatEquiv m d q A r k = A r 0 k := rfl
 
 /-- Identification of rank-1, single-sample `(1 × 1)` Module-LWE pairs with `Ciphertext d q`. -/
 @[expose] def pairToCtEquiv (d q : ℕ) :
