@@ -38,7 +38,7 @@ under which a code must be finite. This module proves two of them:
   Languages*, Vol. 1, Ch. 8, pp. 511–607, 1997.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Language
 
