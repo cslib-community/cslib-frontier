@@ -22,11 +22,20 @@ import CslibFrontier.Tactic.SuppCases
 # Concrete security for computational partially blind signatures
 
 This module complements `CslibFrontier.Crypto.Computational.PartiallyBlindSig.Security` with
-concrete, non-asymptotic security theorems across all three security properties of the Abe–Okamoto
-word-level partially blind signature scheme (`pbsStaticInfoNativeROMScheme`) and explicit parameter
-regimes, without re-quantifying an abstract `Polynomial` over every statement. Like
-`PartiallyBlindSig.Security`, the ROM EUF-CMA reduction covers the unblinded static-info step
-rather than interactive blind-signature one-more unforgeability (OMUF; left open under `#5293`).
+concrete, non-asymptotic security theorems across the interactive word-level privacy games
+(`pbsWitnessIndistIdealGame`, `pbsWitnessIndistWordGame`, `pbsTwoSessionDiffTagWordView`) and the
+unblinded static-info ROM EUF-CMA step (`pbsStaticInfoNativeROMScheme`, rather than interactive
+blind-signature one-more unforgeability OMUF; left open under `#5293`) of the Abe–Okamoto
+partially blind signature scheme, together with explicit `< 1` parameter regimes, without
+re-quantifying an abstract `Polynomial` over every statement.
+
+Note on resource model (tracked under `#5285`): `ComputesOracleInTime` and `ComputesInTimeOn`
+charge halting step counts on an explicit `MultiTapePTM` without bounding finite-control size
+`(k, |Control|)`. In `exists_computesInTimeOn_pbsConcreteForkingAdversary` and
+`exists_pbsConcreteForkingReduction_of_computesOracleInTime`, the realizing machine of
+`ComputesInTimeOn` is quantified inside `∀ clock q pkLen` / `∀ n clock` (so `(C, D)` are
+parameter-independent, while the realizing machine's control size is neither bounded nor fixed
+across `n`).
 
 ## Main definitions
 
@@ -57,12 +66,10 @@ rather than interactive blind-signature one-more unforgeability (OMUF; left open
   distinct-tag separation.
 * `Cslib.Crypto.PrimeOrderGroupFamily.exists_computesInTimeOn_pbsConcreteForkingAdversary`,
   `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_pbsConcreteForkingAdversary`,
-  `exists_withinDiscreteLogControl_pbsConcreteForkingAdversary`,
   `succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le`,
   `exists_pbsConcreteForkingReduction_of_computesOracleInTime`,
-  `succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le_of_discreteLogControlWithin`,
   `eufCma_pbsStaticInfoNativeROMScheme_of_discreteLogControlWithin`:
-  concrete unblinded static-info ROM EUF-CMA bounds, runtime/finite-control certificates, and
+  concrete unblinded static-info ROM EUF-CMA bounds, runtime certificates, and
   asymptotic EUF-CMA recovery under `WithinDiscreteLogControl`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.withinAllQueries_pbsConstGroupForger`,
   `Cslib.Crypto.PrimeOrderGroupFamily.wordEufCmaGame_pbsConstGroupForger_eq_one`,
@@ -87,7 +94,7 @@ open Cslib Cslib.Probability Cslib.Probability.ControlTime
 open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.PartiallyBlindSig
 open Cslib.Crypto.Protocols.SigmaProtocol Cslib.Crypto.Protocols.ROMSignature
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapePTM
-open scoped BigOperators ENNReal NNReal
+open scoped ENNReal NNReal
 
 /-! ### Concrete error surface and `< 1` regime criteria -/
 
@@ -215,7 +222,8 @@ structure PbsWordBlindnessAdversary (F : PrimeOrderGroupFamily) (d : ℕ → F.D
   St₂ : ℕ → Type
   /-- Arbitrary stateful signer (no `ViewValid` requirement). -/
   signer : ∀ n, PbsWordBlindSigner (F.Carrier (d n)) (St₀ n) (St₁ n) (St₂ n)
-  /-- Distinguisher receiving the full two-session user view. -/
+  /-- Distinguisher receiving the signer/adversary two-session view `(chal₀, chal₁, st, sigs)`
+  (excluding the user's blinding coins and swap bit). -/
   distinguish : ∀ n, PbsWordBlindnessView (St₂ n) → Game
 
 /-- Two-session word-level partial-blindness distinguishing experiment for swap bit `b`. -/
@@ -487,15 +495,14 @@ private noncomputable def pbsConcreteForkCore (F : PrimeOrderGroupFamily) {k : �
   pbsConcreteForkPairFromKey F machine width params n d pkz coin
 
 /-- **Concrete parameter-indexed two-branch forking discrete-logarithm adversary** backed by
-a fixed halting machine `machine` with explicit step budget `clock`, query budget `q`, and
-encoded key-pair length guard `pkLen`. -/
+an explicit `MultiTapePTM` machine `machine` (run for at most `clock` steps via `args.2.tape.take
+clock`, without an external halting hypothesis), query budget `q`, and key-pair length `pkLen`. -/
 noncomputable def pbsConcreteForkingAdversary (F : PrimeOrderGroupFamily) {k : ℕ}
     {Control : Type} (machine : MultiTapePTM k Bool Control Bool) (width : ℕ → ℕ)
     (clock q pkLen : ℕ) (n : ℕ) (input : F.Desc × List Bool) : ProbComp (List Bool) :=
   pbsConcreteForkCore F machine width ((clock, q, pkLen), (n, input))
 
 attribute [local fun_prop] IsPPTOn.replicate PrimeOrderGroupFamily.isPPTOn_sampleExp
-  ComputableInPolyTime.binary_mod'
 
 private theorem isPPTOn_pbsConcreteForkCore (F : PrimeOrderGroupFamily) {k : ℕ} {Control : Type}
     [Finite Control] (machine : MultiTapePTM k Bool Control Bool) {width : ℕ → ℕ}
@@ -518,7 +525,9 @@ private theorem isPPTOn_pbsConcreteForkCore (F : PrimeOrderGroupFamily) {k : ℕ
   realize_ppt [pbsConcreteForkCore]
 
 /-- **Parameter-independent polynomial runtime bound** for `pbsConcreteForkingAdversary`:
-constants `(C, D)` depend only on `(F, machine, width)` and hold for every `(clock, q, pkLen)`. -/
+constants `(C, D)` depend only on `(F, machine, width)` and hold for every `(clock, q, pkLen)`.
+Per `#5285`, `ComputesInTimeOn` charges halting step counts without bounding the realizing
+machine's finite-control size `(k, |Control|)` inside `∀ clock q pkLen`. -/
 theorem exists_computesInTimeOn_pbsConcreteForkingAdversary (F : PrimeOrderGroupFamily) {k : ℕ}
     {Control : Type} [Finite Control] (machine : MultiTapePTM k Bool Control Bool)
     {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary) :
@@ -545,18 +554,6 @@ theorem isPPTOn_pbsConcreteForkingAdversary (F : PrimeOrderGroupFamily) {k : ℕ
   have _ := isPPTOn_pbsConcreteForkCore F machine hwidth
   realize_ppt [pbsConcreteForkingAdversary]
 
-/-- Finite-control `WithinDiscreteLogControl` certificate for `pbsConcreteForkingAdversary` with
-a polynomially bounded step profile. -/
-theorem exists_withinDiscreteLogControl_pbsConcreteForkingAdversary (F : PrimeOrderGroupFamily)
-    {k : ℕ} {Control : Type} [Finite Control] (machine : MultiTapePTM k Bool Control Bool)
-    {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary)
-    (clock q pkLen : ℕ) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n : ℕ, F.WithinDiscreteLogControl n B
-        (F.pbsConcreteForkingAdversary machine width clock q pkLen) :=
-  exists_withinControlProfile_of_isPPTOn
-    (F.isPPTOn_pbsConcreteForkingAdversary machine hwidth clock q pkLen)
-
 private theorem coe_pbsConcreteError (q n m : ℕ) (ε_DL : ℝ≥0) :
     (pbsConcreteError q n m ε_DL : ℝ) =
       ((9 * q + 2 : ℕ) : ℝ) / 2 ^ n + ((2 * q ^ 2 + q + 1 : ℕ) : ℝ) / 2 ^ m +
@@ -576,10 +573,11 @@ private theorem keyGen_length_le_of_pair_le (F : PrimeOrderGroupFamily) (n pkLen
   supp_cases hkeys with ⟨_, ⟨x, -, rfl⟩, _, ⟨α, -, rfl⟩, rfl⟩
   exact hpk (x • F.generator d) (α • F.generator d)
 
-/-- **Concrete ROM EUF-CMA bound** for `pbsStaticInfoNativeROMScheme`: any oracle adversary
-realized within `clock` steps and `q` oracle calls on key-pair words up to length `pkLen` has
-EUF-CMA success probability at most `pbsConcreteError q n (width n) ε_DL`, where `ε_DL` is the
-success probability of `pbsConcreteForkingAdversary machine width clock q pkLen` on `d`. -/
+/-- **Unblinded static-info concrete ROM EUF-CMA bound** for `pbsStaticInfoNativeROMScheme`
+(not interactive OMUF; `#5293`): any oracle adversary realized within `clock` steps and `q` oracle
+calls on key-pair words up to length `pkLen` has EUF-CMA success probability at most
+`pbsConcreteError q n (width n) ε_DL`, where `ε_DL` is the success probability of
+`pbsConcreteForkingAdversary machine width clock q pkLen` on `d`. -/
 theorem succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le
     (F : PrimeOrderGroupFamily) {k : ℕ} {Control : Type}
     (machine : MultiTapePTM k Bool Control Bool) (width : ℕ → ℕ)
@@ -632,9 +630,11 @@ theorem succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le
   simp only [discreteLogGame] at hforgery ⊢
   linarith
 
-/-- **One-shot concrete forking reduction** from any halting oracle machine specification
-`ComputesOracleInTime (encProd encBits encBits) t adv` on `pbsStaticInfoNativeROMScheme` across
-all security parameters `n` and clocks `clock` covering `t n m` for `m ≤ pkLen n`. -/
+/-- **Unblinded static-info one-shot concrete forking reduction** from any halting oracle machine
+specification `ComputesOracleInTime (encProd encBits encBits) t adv` on
+`pbsStaticInfoNativeROMScheme` (not interactive OMUF; `#5293`) across all security parameters `n`
+and clocks `clock` covering `t n m` for `m ≤ pkLen n`. Per `#5285`, the realizing machine inside
+`ComputesInTimeOn` is quantified under `∀ n clock` without control-size bounds. -/
 theorem exists_pbsConcreteForkingReduction_of_computesOracleInTime (F : PrimeOrderGroupFamily)
     {description : ℕ → F.Desc} {width q pkLen : ℕ → ℕ}
     (hwidth : ComputableInPolyTime width encUnary encUnary)
@@ -675,47 +675,10 @@ theorem exists_pbsConcreteForkingReduction_of_computesOracleInTime (F : PrimeOrd
   rw [hlaw, MultiTapePTM.runOracle_eq_map, MultiTapePTM.runOracle_eq_map,
     ProbOracleComp.runWith_map, ProbOracleComp.runWith_map, hcfg]
 
-/-- **Concrete EUF-CMA bound under `WithinDiscreteLogControl`**: plugging any concrete
-finite-control discrete-logarithm bound `ε_DL` into `pbsConcreteForkingAdversary` bounds
-`wordEufCmaGame` on `pbsStaticInfoNativeROMScheme` at a polynomially bounded `ControlProfile`. -/
-theorem succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le_of_discreteLogControlWithin
-    (F : PrimeOrderGroupFamily) {description : ℕ → F.Desc} {width : ℕ → ℕ}
-    {ε_DL : ℕ → ControlProfile → ℝ≥0}
-    (hdlog : Game.SuccWithin (F.discreteLogGame (fun k => PMF.pure (description k)))
-      (F.WithinDiscreteLogControl) ε_DL)
-    {k : ℕ} {Control : Type} [Finite Control] (machine : MultiTapePTM k Bool Control Bool)
-    (hwidth : ComputableInPolyTime width encUnary encUnary)
-    (clock q pkLen : ℕ) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n : ℕ, 2 ^ width n ≤ F.order (description n) →
-        (∀ u v : F.Carrier (description n),
-          (encPbsKeyPairWord
-            (F.encode (description n) u, F.encode (description n) v)).length ≤ pkLen) →
-        ∀ adv : List Bool → FunctionOracleComp Bool (List Bool × List Bool),
-        (∀ pkz : List Bool, pkz.length ≤ pkLen → (adv pkz).IsQueryBounded q) →
-        (∀ pkz : List Bool, pkz.length ≤ pkLen → ∀ (State : Type)
-          (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s : State),
-          ProbOracleComp.runWith oracle ((encProd encBits encBits) <$> adv pkz) s =
-            ProbOracleComp.runWith oracle
-              (machine.runOracle clock (encProd encUnary encBits (n, pkz))) s) →
-        Game.succProbability (wordEufCmaGame (encBitString (width n))
-            (F.pbsStaticInfoNativeROMScheme n (description n) (width n)) adv) ≤
-          pbsConcreteError q n (width n) (ε_DL n B) := by
-  obtain ⟨B, hB, hw⟩ :=
-    F.exists_withinDiscreteLogControl_pbsConcreteForkingAdversary machine hwidth clock q pkLen
-  refine ⟨B, hB, fun n hwq hpk adv hq hadv => ?_⟩
-  refine (F.succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le machine width n clock q
-    pkLen (description n) hwq hpk adv hq hadv).trans ?_
-  have hbound := hdlog n B (F.pbsConcreteForkingAdversary machine width clock q pkLen) (hw n)
-  have hle : Game.succProbability (F.discreteLogGame (fun _ => PMF.pure (description n))
-      (F.pbsConcreteForkingAdversary machine width clock q pkLen) n) ≤ ε_DL n B := by
-    simpa [discreteLogGame] using hbound
-  unfold pbsConcreteError
-  gcongr
-
 /-- **Concrete-to-asymptotic EUF-CMA bridge**: concrete `WithinDiscreteLogControl` bounds with
-negligible error along polynomially bounded `ControlProfile`s imply full asymptotic unblinded
-static-info `ROMSignature.EUFCMA` for `pbsStaticInfoNativeROMScheme`. -/
+negligible error along polynomially bounded `ControlProfile`s imply asymptotic unblinded
+static-info `ROMSignature.EUFCMA` for `pbsStaticInfoNativeROMScheme` (not interactive OMUF;
+`#5293`). -/
 theorem eufCma_pbsStaticInfoNativeROMScheme_of_discreteLogControlWithin (F : PrimeOrderGroupFamily)
     {description : ℕ → F.Desc}
     (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length)
@@ -769,9 +732,11 @@ theorem not_wordEufCma_pbsStaticInfo_succWithin_const_group (F : PrimeOrderGroup
   refine Game.SuccWithin.not_of_lt n r (F.pbsConstGroupForger d₀ width) hwithin ?_
   rwa [F.wordEufCmaGame_pbsConstGroupForger_eq_one d₀ width n]
 
-/-- **Concrete `1`-query fixed-group refutation**: under `Game.WithinAllQueries`, no error bound
-satisfying `ε n 1 < 1` at any parameter `n` holds for `pbsStaticInfoNativeROMScheme` over a fixed
-constant group `d₀`. -/
+/-- **Runtime-unbounded `1`-query refutation**: since `Game.WithinAllQueries` imposes no running
+time bound, no error bound satisfying `ε n 1 < 1` at any parameter `n` holds for
+`pbsStaticInfoNativeROMScheme` (unlike the PPT constant-group break
+`not_eufCma_pbsStaticInfo_const_group`, this runtime-unbounded break applies to arbitrary group
+schedules, instantiated here at fixed constant `d₀`). -/
 theorem not_wordEufCma_pbsStaticInfo_withinAllQueries_const_group (F : PrimeOrderGroupFamily)
     (d₀ : F.Desc) (width : ℕ → ℕ) {ε : ℕ → ℕ → ℝ≥0} {n : ℕ} (hlt : ε n 1 < 1) :
     ¬ Game.SuccWithin

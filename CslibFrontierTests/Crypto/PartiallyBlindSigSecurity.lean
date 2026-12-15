@@ -360,7 +360,8 @@ example :
    primeFields.not_eufCma_pbsStaticInfo_const_group ⟨7, by norm_num⟩
      (ComputableInPolyTime.const 2)⟩
 
--- Concrete bounds, `ControlProfile` reduction checks, and non-asymptotic refutations:
+-- Concrete bounds, tag-separation equality, asymptotic `WithinDiscreteLogControl` recovery, and
+-- `1`-query constant-group refutations:
 example : pbsSlack 1 6 4 < 1 ∧ pbsConcreteError 1 6 4 (1 / 20) < 1 := by
   have hslack : pbsSlack 1 6 4 < 1 :=
     pbsSlack_lt_one (q := 1) (n := 6) (m := 4) (by norm_num) (by norm_num)
@@ -369,112 +370,47 @@ example : pbsSlack 1 6 4 < 1 ∧ pbsConcreteError 1 6 4 (1 / 20) < 1 := by
   push_cast [NNReal.coe_sub hslack.le]
   norm_num [pbsSlack]
 
-example {Resource : Type}
-    (WithinWI :
-      ℕ → Resource → PbsWordWitnessDistinguisher schnorrGroups (fun _ => d23) → Prop)
-    (hWI : ∀ n r adv, WithinWI n r adv →
-      adv.sk n • schnorrGroups.generator d23 = adv.pk n ∧
-        adv.α n • schnorrGroups.generator d23 = adv.z n)
-    (WithinPB :
-      ℕ → Resource → PbsWordBlindnessAdversary schnorrGroups (fun _ => d23) → Prop)
-    (hPB : ∀ n r adv, WithinPB n r adv → adv.z₀ n = adv.z₁ n)
-    {WithinPB' :
-      ℕ → Resource → PbsWordBlindnessAdversary schnorrGroups (fun _ => d23) → Prop}
-    {ε : ℕ → Resource → ℝ≥0} {n₀ : ℕ} {r₀ : Resource}
-    (hDiff : WithinPB' n₀ r₀ (schnorrGroups.pbsDiffTagAdversary (fun _ => d23) (fun _ => 0)
-      (fun _ => schnorrGroups.generator d23)))
-    (hlt : ε n₀ r₀ < 1) :
-    Game.IndistinguishableWithin
-        (fun adv n => schnorrGroups.pbsWitnessIndistIdealGame d23 (adv.pk n) (adv.z n)
-          (adv.sk n) (adv.α n)
-          (fun cm => (adv.query n (schnorrGroups.toPbsCommitPairWord d23 cm)).map
-            fun q => (ofBits q.1, q.2))
-          (fun st resp => adv.distinguish n st
-            (schnorrGroups.toPbsSignerRespWord d23 resp)) false)
-        (fun adv n => schnorrGroups.pbsWitnessIndistIdealGame d23 (adv.pk n) (adv.z n)
-          (adv.sk n) (adv.α n)
-          (fun cm => (adv.query n (schnorrGroups.toPbsCommitPairWord d23 cm)).map
-            fun q => (ofBits q.1, q.2))
-          (fun st resp => adv.distinguish n st
-            (schnorrGroups.toPbsSignerRespWord d23 resp)) true)
-        WithinWI (fun _ _ => 0) ∧
-      Game.IndistinguishableWithin
-        (fun adv n => schnorrGroups.pbsWitnessIndistWordGame n d23 (adv.pk n) (adv.z n)
-          (adv.sk n) (adv.α n) (adv.query n) (adv.distinguish n) false)
-        (fun adv n => schnorrGroups.pbsWitnessIndistWordGame n d23 (adv.pk n) (adv.z n)
-          (adv.sk n) (adv.α n) (adv.query n) (adv.distinguish n) true)
-        WithinWI (fun n _ => (6 / 2 ^ n : ℝ≥0)) ∧
-      Game.IndistinguishableWithin
-        (fun adv => schnorrGroups.pbsTwoSessionWordExperiment (fun _ => d23) adv false)
-        (fun adv => schnorrGroups.pbsTwoSessionWordExperiment (fun _ => d23) adv true)
-        WithinPB (fun n _ => (16 / 2 ^ n : ℝ≥0)) ∧
+example {ε : ℕ → Unit → ℝ≥0} {n₀ : ℕ} (hlt : ε n₀ () < 1) :
+    Game.advantage
+        (schnorrGroups.pbsTwoSessionWordExperiment (fun _ => d23)
+          (schnorrGroups.pbsDiffTagAdversary (fun _ => d23) (fun _ => 0)
+            (fun _ => schnorrGroups.generator d23)) false n₀)
+        (schnorrGroups.pbsTwoSessionWordExperiment (fun _ => d23)
+          (schnorrGroups.pbsDiffTagAdversary (fun _ => d23) (fun _ => 0)
+            (fun _ => schnorrGroups.generator d23)) true n₀) = 1 ∧
       ¬ Game.IndistinguishableWithin
           (fun adv => schnorrGroups.pbsTwoSessionWordExperiment (fun _ => d23) adv false)
           (fun adv => schnorrGroups.pbsTwoSessionWordExperiment (fun _ => d23) adv true)
-          WithinPB' ε :=
-  ⟨schnorrGroups.pbsWitnessIndistIdeal_indistinguishableWithin (fun _ => d23) WithinWI hWI,
-   schnorrGroups.pbsWitnessIndist_indistinguishableWithin (fun _ => d23) WithinWI hWI,
-   schnorrGroups.pbsTwoSession_indistinguishableWithin (fun _ => d23) WithinPB hPB,
+          (fun _ _ _ => True) ε :=
+  ⟨schnorrGroups.advantage_pbsDiffTagAdversary_eq_one (fun _ => d23)
+      (by decide : (0 : schnorrGroups.Carrier d23) ≠ schnorrGroups.generator d23),
    schnorrGroups.not_pbsDiffTag_indistinguishableWithin (fun _ => d23)
-     (by decide : (0 : schnorrGroups.Carrier d23) ≠ schnorrGroups.generator d23) hDiff hlt⟩
+     (z₀ := fun _ => 0) (z₁ := fun _ => schnorrGroups.generator d23)
+     (by decide : (0 : schnorrGroups.Carrier d23) ≠ schnorrGroups.generator d23) trivial hlt⟩
 
-example {k : ℕ} {Control : Type} [Finite Control]
-    (machine : MultiTapePTM k Bool Control Bool)
-    {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary)
-    (clock q pkLen : ℕ)
-    {description : ℕ → schnorrGroups.Desc}
-    (hdesc : PolynomiallyBounded fun n => (schnorrGroups.encDesc (description n)).length)
-    (hwq : ∀ n, 2 ^ width n ≤ schnorrGroups.order (description n))
-    (hchallenge : Negligible fun n => (1 / 2 ^ width n : ℝ≥0))
-    {ε_DL : ℕ → Cslib.Probability.ControlTime.ControlProfile → ℝ≥0}
+example {ε_DL : ℕ → Cslib.Probability.ControlTime.ControlProfile → ℝ≥0}
     (hdlog : Game.SuccWithin
-      (schnorrGroups.discreteLogGame fun m => PMF.pure (description m))
-      schnorrGroups.WithinDiscreteLogControl ε_DL)
+      (primeFields.discreteLogGame fun m => PMF.pure (bertrandPrime m))
+      primeFields.WithinDiscreteLogControl ε_DL)
     (hneg : ∀ b : Cslib.Probability.ControlTime.ControlProfile,
       PolynomiallyBounded b.profile → Negligible fun n => ε_DL n b) :
-    (∃ B, PolynomiallyBounded B.profile ∧
-      ∀ n, schnorrGroups.WithinDiscreteLogControl n B
-        (schnorrGroups.pbsConcreteForkingAdversary machine width clock q pkLen)) ∧
-      ROMSignature.EUFCMA (fun n => encBitString (width n))
-        (fun n => schnorrGroups.pbsStaticInfoNativeROMScheme n (description n) (width n)) :=
-  ⟨schnorrGroups.exists_withinDiscreteLogControl_pbsConcreteForkingAdversary
-      machine hwidth clock q pkLen,
-   schnorrGroups.eufCma_pbsStaticInfoNativeROMScheme_of_discreteLogControlWithin
-      hdesc hwidth hwq hchallenge hdlog hneg⟩
+    ROMSignature.EUFCMA (fun n => encBitString n)
+      (fun n => primeFields.pbsStaticInfoNativeROMScheme n (bertrandPrime n) n) :=
+  primeFields.eufCma_pbsStaticInfoNativeROMScheme_of_discreteLogControlWithin
+    polynomiallyBounded_bertrandPrime (ComputableInPolyTime.of_eq fun _ => rfl)
+    (fun n => le_of_lt (exists_bertrandPrime n).choose_spec.2.1) negligible_inv_two_pow hdlog hneg
 
-example {description : ℕ → schnorrGroups.Desc} {width q pkLen : ℕ → ℕ}
-    (hwidth : ComputableInPolyTime width encUnary encUnary)
-    (hwq : ∀ n, 2 ^ width n ≤ schnorrGroups.order (description n))
-    (hpk : ∀ n (u v : schnorrGroups.Carrier (description n)),
-      (encPbsKeyPairWord (schnorrGroups.encode (description n) u,
-        schnorrGroups.encode (description n) v)).length ≤ pkLen n)
-    {t : ℕ → ℕ → ℕ} {adv : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
-    (hcomp : Cslib.Probability.ComputesOracleInTime (encProd encBits encBits) t adv)
-    (hq : ∀ n (pkz : List Bool), pkz.length ≤ pkLen n → (adv n pkz).IsQueryBounded (q n))
-    {ε : ℕ → ℕ → ℝ≥0} {n₀ : ℕ} (hlt : ε n₀ 1 < 1) :
-    (∃ (k : ℕ) (Control : Type) (_ : Finite Control)
-        (machine : MultiTapePTM k Bool Control Bool),
-      ∀ n clock : ℕ, (∀ m ≤ pkLen n, t n m ≤ clock) →
-        Cslib.Probability.IsPPTOn schnorrGroups.encDiscreteLogInput encBits
-          (fun input => schnorrGroups.pbsConcreteForkingAdversary
-            machine width clock (q n) (pkLen n) input.1 input.2) ∧
-        Game.succProbability (wordEufCmaGame (encBitString (width n))
-            (schnorrGroups.pbsStaticInfoNativeROMScheme n (description n) (width n)) (adv n)) ≤
-          pbsConcreteError (q n) n (width n) (Game.succProbability
-            (schnorrGroups.discreteLogGame (fun _ => PMF.pure (description n))
-              (schnorrGroups.pbsConcreteForkingAdversary
-                machine width clock (q n) (pkLen n)) n))) ∧
+example {ε : ℕ → ℕ → ℝ≥0} {n₀ : ℕ} (hlt : ε n₀ 1 < 1) :
+    Game.WithinAllQueries n₀ 1 (schnorrGroups.pbsConstGroupForger d23 (fun _ => 2)) ∧
+      Game.succProbability (wordEufCmaGame (encBitString 2)
+        (schnorrGroups.pbsStaticInfoNativeROMScheme n₀ d23 2)
+        (schnorrGroups.pbsConstGroupForger d23 (fun _ => 2) n₀)) = 1 ∧
       ¬ Game.SuccWithin
           (fun forger k => wordEufCmaGame (encBitString 2)
             (schnorrGroups.pbsStaticInfoNativeROMScheme k d23 2) (forger k))
-          Game.WithinAllQueries ε := by
-  refine ⟨?_,
-    schnorrGroups.not_wordEufCma_pbsStaticInfo_withinAllQueries_const_group
-      d23 (fun _ => 2) hlt⟩
-  obtain ⟨k, Control, hfin, machine, _, _, hred⟩ :=
-    schnorrGroups.exists_pbsConcreteForkingReduction_of_computesOracleInTime
-      hwidth hwq hpk hcomp hq
-  exact ⟨k, Control, hfin, machine, fun n clock hclock =>
-    ⟨(hred n clock hclock).2.1, (hred n clock hclock).2.2⟩⟩
+          Game.WithinAllQueries ε :=
+  ⟨schnorrGroups.withinAllQueries_pbsConstGroupForger d23 (fun _ => 2) n₀,
+   schnorrGroups.wordEufCmaGame_pbsConstGroupForger_eq_one d23 (fun _ => 2) n₀,
+   schnorrGroups.not_wordEufCma_pbsStaticInfo_withinAllQueries_const_group d23 (fun _ => 2) hlt⟩
 
 end CslibFrontierTests.Crypto.PartiallyBlindSigSecurity
