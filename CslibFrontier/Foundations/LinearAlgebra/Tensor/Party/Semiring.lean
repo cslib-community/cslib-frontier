@@ -331,8 +331,9 @@ theorem toAntisymmetrization_le_sum_iff {κ : Type} [Fintype κ] {s : PartyTenso
   rw [← e.symm.sum_comp, key]
   exact ⟨fun h => by simpa using h.reindex e, fun h => h.reindex e.symm⟩
 
-/-- The integer `n` of the semiring is the class of the unit tensor of size `n`
-[OpenAI2026EuclideanSpectrum, §2.1, p. 7]. Both dominate exactly the tensors covered by
+/-- The integer `n` of the semiring is the class of the unit tensor of size `n`,
+extending [OpenAI2026EuclideanSpectrum, §2.1, p. 7] from fields with at least two parties
+to commutative semirings with at least one party. Both dominate exactly the tensors covered by
 `n` copies of the tensor unit. -/
 theorem toAntisymmetrization_unit (n : ℕ) :
     toAntisymmetrization (· ≤ ·) (unit K I n) = n := by

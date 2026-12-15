@@ -27,8 +27,8 @@ spectral point at most by the values at wires between the old and the new positi
 (`SpectralPoint.apply_push_le`), and the wire exponents of a pull-back are those of the images
 (`SpectralPoint.pull_wireExponent`).
 
-The unit and wire bounds work over any commutative semiring. In particular, the lower bound
-at a positive-size unit uses only restriction from a larger diagonal to a single label.
+We extend the field case of Lemma A.2 (p. 19) to any commutative semiring. The lower
+bound at a positive-size unit uses only restriction from a larger diagonal to a single label.
 Over a field, the support point (`SpectralPoint.support`) has wire exponents `0`. The powers
 `F ^ s` for `0 < s ≤ 1` (`SpectralPoint.rpow`, the last example after Definition A.1) have `s` times
 the exponents of `F`.
@@ -192,7 +192,7 @@ variable (F : SpectralPoint K I)
 theorem unitExponent_nonneg (π : A → I) : 0 ≤ F.unitExponent π :=
   Real.logb_nonneg (by norm_num) (F.one_le_unit π (by norm_num))
 
-/-- **Paper: Lemma A.2**, the unit tensors: `F` at the unit tensor of size `q ≥ 1` with legs `π` is
+/-- Unit power law extending Lemma A.2. `F` at the unit tensor of size `q ≥ 1` with legs `π` is
 `q` to the unit exponent. As in the paper's proof, `q ↦ F ⟨q⟩` is at least `1`, multiplicative and
 monotone, hence a power of `q`. -/
 theorem apply_push_unit (π : A → I) {q : ℕ} (hq : 1 ≤ q) :
@@ -235,7 +235,7 @@ theorem wireExponent_self (p : I) : F.wireExponent p p = 0 := by
         (F.one_le_unit ![p, p] (by norm_num))
   rw [wireExponent, h, Real.logb_one]
 
-/-- **Paper: Lemma A.2**, the triangle inequality. As in the paper's proof, contracting the two
+/-- Triangle inequality extending Lemma A.2. As in the paper's proof, contracting the two
 indices at `q` shows that the wire from `p` to `r` is a restriction of the product of the wires from
 `p` to `q` and from `q` to `r`. -/
 theorem wireExponent_triangle (p q r : I) :
@@ -267,7 +267,7 @@ theorem unitExponent_le_sum_wireExponent {E : Type*} [Fintype E] [Nonempty A]
   rw [Real.rpow_sum_of_pos (by norm_num : (0 : ℝ) < 2)]
   exact (Fintype.prod_equiv eE _ _ fun e => by simp [F.apply_wire_two]).symm
 
-/-- **Paper: Lemma A.2**, the tree bound: the unit exponent of a set `P` of parties is at most the
+/-- Tree bound extending Lemma A.2. the unit exponent of a set `P` of parties is at most the
 sum of the wire exponents along the edges of any tree on `P`. -/
 theorem unitExponent_le_sum_of_isTree (P : Finset I) (G : SimpleGraph P) [DecidableRel G.Adj]
     (hT : G.IsTree) :

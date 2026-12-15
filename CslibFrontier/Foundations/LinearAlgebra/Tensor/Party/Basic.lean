@@ -222,7 +222,7 @@ theorem le_of_map {s t : PartyTensor K I} (w : ∀ p, s.Index p → K) (g : ∀ 
 is a restriction of `t`. -/
 theorem le_of_entry_eq {s t : PartyTensor K I} (g : ∀ p, s.Index p → t.Index p)
     (h : ∀ x, s.entry x = t.entry (fun p => g p (x p))) : s ≤ t :=
-  le_of_map (fun _ _ => 1) g (by simpa using h)
+  le_of_map (fun _ _ => 1) g (by simpa only [Finset.prod_const_one, one_mul] using h)
 
 /-- Restriction is a preorder. -/
 instance instPreorder : Preorder (PartyTensor K I) where

@@ -24,7 +24,7 @@ to evaluate a program. Only the intermediate bases need to be finite to compose 
 laws adapt [AnthropicVPVNP2026], modules `Ov.Core.Tensor` and `Ov.Core.Basic`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PartyTensor
 
@@ -49,7 +49,7 @@ def parallel [Mul K] (f : LocalMap K X Y) (g : LocalMap K X' Y') :
   ⟨fun p => Matrix.of fun y x => f.matrix p y.1 x.1 * g.matrix p y.2 x.2⟩
 
 /-- Run a finite family of programs on tuples of labels. -/
-def prod [CommMonoid K] {ι : Type} [Fintype ι] {A B : ι → I → Type}
+@[expose] def prod [CommMonoid K] {ι : Type} [Fintype ι] {A B : ι → I → Type}
     (f : ∀ i, LocalMap K (A i) (B i)) :
     LocalMap K (fun p => ∀ i, A i p) (fun p => ∀ i, B i p) :=
   ⟨fun p => Matrix.of fun y x => ∏ i, (f i).matrix p (y i) (x i)⟩
@@ -65,7 +65,7 @@ def id (K : Type*) [Zero K] [One K] (X : I → Type) [∀ p, DecidableEq (X p)] 
     LocalMap K X X := ⟨fun _ => 1⟩
 
 /-- Each output label reads and scales one input label. -/
-def select [Zero K] [∀ p, DecidableEq (X p)] (w : ∀ p, Y p → K) (g : ∀ p, Y p → X p) :
+@[expose] def select [Zero K] [∀ p, DecidableEq (X p)] (w : ∀ p, Y p → K) (g : ∀ p, Y p → X p) :
     LocalMap K X Y :=
   ⟨fun p => Matrix.of fun y x => if x = g p y then w p y else 0⟩
 
@@ -76,18 +76,18 @@ def map {L : Type*} (φ : K → L) (f : LocalMap K X Y) : LocalMap L X Y :=
 variable [CommSemiring K] [Fintype I] [DecidableEq I] [∀ p, Fintype (X p)]
 
 /-- Apply the local matrices to a tensor with input shape `X`. -/
-def eval (f : LocalMap K X Y) (t : (∀ p, X p) → K) (y : ∀ p, Y p) : K :=
+@[expose] def eval (f : LocalMap K X Y) (t : (∀ p, X p) → K) (y : ∀ p, Y p) : K :=
   ∑ x, (∏ p, f.matrix p (y p) (x p)) * t x
 
 /-- On input `t` this program produces exactly `s`. -/
-def Computes (f : LocalMap K X Y) (t : (∀ p, X p) → K) (s : (∀ p, Y p) → K) : Prop :=
+@[expose] def Computes (f : LocalMap K X Y) (t : (∀ p, X p) → K) (s : (∀ p, Y p) → K) : Prop :=
   f.eval t = s
 
 /-- Evaluation commutes with a change of coefficients. -/
 @[simp] theorem eval_map {L : Type*} [CommSemiring L] (φ : K →+* L) (f : LocalMap K X Y)
     (t : (∀ p, X p) → K) (y : ∀ p, Y p) :
     (f.map φ).eval (fun x => φ (t x)) y = φ (f.eval t y) := by
-  simp [eval, map, map_sum, map_prod]
+  simp only [eval, map, Matrix.map_apply, map_sum, map_mul, map_prod]
 
 @[simp] theorem eval_comp [∀ p, Fintype (Y p)] (g : LocalMap K Y Z) (f : LocalMap K X Y)
     (t : (∀ p, X p) → K) : (g.comp f).eval t = g.eval (f.eval t) := by

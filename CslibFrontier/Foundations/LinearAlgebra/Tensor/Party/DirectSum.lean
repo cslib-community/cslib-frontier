@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Spectrum
 import Mathlib.Algebra.BigOperators.Fin
-public import Mathlib.Data.Matrix.ColumnRowPartitioned
+import Mathlib.Data.Matrix.ColumnRowPartitioned
 
 /-!
 # Block direct sums of party tensors
@@ -65,7 +65,7 @@ section Restriction
 variable [CommSemiring K] [DecidableEq I] {J : Type} [Fintype J] [DecidableEq J]
 
 /-- Dispatch on the local block tag. On a direct sum, every party sees the same tag. -/
-@[expose] def LocalMap.copair {X Y Z : I → Type} (f : LocalMap K X Z) (g : LocalMap K Y Z) :
+def LocalMap.copair {X Y Z : I → Type} (f : LocalMap K X Z) (g : LocalMap K Y Z) :
     LocalMap K (fun p => X p ⊕ Y p) Z :=
   ⟨fun p => Matrix.fromCols (f.matrix p) (g.matrix p)⟩
 

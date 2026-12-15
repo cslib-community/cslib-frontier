@@ -25,8 +25,9 @@ array is `0` (`UpperFunctional.eq_zero`). Spectral points in this sense form a l
 the points of Strassen's asymptotic spectrum, which are in addition additive under direct sums and
 normalized on unit tensors.
 
-An upper functional is monotone for restriction and constant on equivalence classes, at least `1`
-at a nonzero tensor and at most the rank; a spectral point is multiplicative on products of
+An upper functional is monotone for restriction and constant on equivalence classes. With at
+least one party it is bounded above by rank. Over a field with at least one party it is also
+at least `1` at every nonzero tensor. A spectral point is multiplicative on products of
 families and on powers, and can be pulled back along a map of parties (`SpectralPoint.pull`,
 `t ↦ φ (π t)`). Over a field, the *support point* is `1` at every tensor with a nonzero entry and
 `0` at the zero tensor (`SpectralPoint.support`, the first example after Definition A.1).
@@ -47,7 +48,8 @@ vectors (`PartyTensor.le_unit_iff`), if there is a party.
 * `Cslib.PartyTensor.UpperFunctional.monotone`, `Cslib.PartyTensor.UpperFunctional.congr`:
   monotone for restriction, equal on equivalent tensors.
 * `Cslib.PartyTensor.UpperFunctional.one_le`, `Cslib.PartyTensor.UpperFunctional.le_of_le_unit`,
-  `Cslib.PartyTensor.UpperFunctional.le_card`: `1 ≤ P t ≤ rank t ≤ #entries` for a nonzero `t`.
+  `Cslib.PartyTensor.UpperFunctional.le_card`: `1 ≤ P t ≤ rank t ≤ #entries` for nonzero `t`
+  over a field with at least one party.
 * `Cslib.PartyTensor.SpectralPoint.map_prod`, `Cslib.PartyTensor.SpectralPoint.map_pow`:
   multiplicativity on families and powers.
 * `Cslib.PartyTensor.le_unit_iff`: rank bounds in coordinates.
