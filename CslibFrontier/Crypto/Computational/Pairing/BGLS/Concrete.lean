@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.Pairing.BGLS.Security
 public import CslibFrontier.Crypto.Computational.Pairing.ControlConcrete
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
@@ -45,7 +46,7 @@ recovery, and attack refutations for Boneh–Gentry–Lynn–Shacham (BGLS) aggr
 3. **Rogue-key and `0`-query baseline refutations (`wordUnrestrictedGame`, `wordRogueKeyForger`,
    `wordKoskZeroSigForger`, `wordDistinctZeroSigForger`):**
    proves that the `0`-query uniform strict oracle-PPT rogue-key forger wins unrestricted
-   word-level BGLS (lacking `ms.Nodup` and KOSK) with exact probability `1` while losing
+   word-level BGLS (lacking `ms.Nodup` and KOSK) with exact probability `1` while succeeding in
    `wordDistinctGame` with exact probability `0`, and establishes `(order d)⁻¹` `0`-query lower
    bounds for `wordKoskGame` and `wordDistinctGame`.
 
@@ -144,7 +145,7 @@ theorem wordKoskToSingleForger_reduction_of_isOraclePPT
       keyC keyD n (P.G₀.length_encode_le_elemLenBound (description n)) (hkey n)
       (fun pk hpk => hreplay n pk hpk (P.G₀.Carrier (description n)) _)⟩
 
-/-- **Concrete finite-control generalized KOSK BGLS security from `WithinCoCDHControl`**
+/-- **Unregistered concrete bound for generalized KOSK BGLS from `WithinCoCDHControl`**
 (random-oracle-model, deterministic-schedule, unregistered concrete-bound step tracking `#4088`,
 `#5293`, and `#5739`): any concrete finite-control co-CDH bound `εCoCDH` yields, for each
 `IsOraclePPT` KOSK forger `A`, an existential polynomial budget `(c, e, keyC, keyD)` and single
@@ -209,7 +210,8 @@ theorem succProbability_wordKoskGame_le_of_cocdhControlWithin
     _ = _ := by ring
 
 /-- Recover asymptotic `WordKoskEUFCMA` from concrete `WithinCoCDHControl` bounds negligible
-along every polynomially bounded step profile. -/
+along every polynomially bounded step profile (random-oracle-model, deterministic-schedule,
+unregistered step). -/
 theorem wordKoskEufCma_of_cocdhControlWithin (P : DecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc} [∀ n, Fintype (P.G₀.Carrier (description n))]
     {ε : ℕ → ControlProfile → ℝ≥0}
@@ -233,7 +235,7 @@ probability `εCoCDH`. -/
   3 * ((2 * (budget + budget + 1) : ℕ) : ℝ) *
     (εCoCDH + ((budget + budget + budget : ℕ) : ℝ) / 2 ^ n) + 1 / 2 ^ n
 
-/-- **Concrete finite-control distinct-message BGLS security from `WithinCoCDHControl`**
+/-- **Unregistered concrete bound for distinct-message BGLS from `WithinCoCDHControl`**
 (random-oracle-model, deterministic-schedule, unregistered concrete-bound step tracking `#4088`,
 `#5293`, and `#5739`): any concrete finite-control co-CDH bound `εCoCDH` yields, for each
 `IsOraclePPT` distinct-message forger `A`, an existential polynomial budget `(c, e, keyC, keyD)`
@@ -279,7 +281,8 @@ theorem succProbability_wordDistinctGame_le_of_cocdhControlWithin
   gcongr
 
 /-- Recover asymptotic `WordDistinctEUFCMA` from concrete `WithinCoCDHControl` bounds negligible
-along every polynomially bounded step profile. -/
+along every polynomially bounded step profile (random-oracle-model, deterministic-schedule,
+unregistered step). -/
 theorem wordDistinctEufCma_of_cocdhControlWithin (P : BiDecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc} [∀ n, Fintype (P.G₀.Carrier (description n))]
     (ψ : (d : P.G₀.Desc) → P.G₁.Carrier d →ₗ[ZMod (P.G₀.order d)] P.G₀.Carrier d)
@@ -400,8 +403,8 @@ theorem wordDistinctGame_wordRogueKeyForger_eq_pure_false (P : BiDecodablePairin
     ProbOracleComp.runWith_pure, interp_norm, pmf_norm, hashAll]
 
 /-- Concrete rogue-key refutation for word-level `wordUnrestrictedGame` over any resource
-predicate `Within` admitting `wordRogueKeyForger` (e.g. `Game.WithinAllQueries` or
-`Game.WithinTimeAndQueries`) at some `(n, r)` with `ε n r < 1`. -/
+predicate `Within` admitting `wordRogueKeyForger` (e.g. `Game.WithinAllQueries`) at some `(n, r)`
+with `ε n r < 1`. -/
 theorem not_wordUnrestrictedGame_succWithin_of_lt_one (P : BiDecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))]
     {Resource : Type*}
@@ -499,26 +502,18 @@ private theorem inv_le_succProbability_wordZeroSig_aux (P : PairingGroupFamily)
   have hcard : Fintype.card (P.G₀.Carrier d) = P.G₀.order d := by
     rw [← Nat.card_eq_fintype_card]
     exact P.G₀.card_carrier d
-  have hne : (P.G₀.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero
-  have hge : (((P.G₀.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) ≤
-      (do
-        let (pk, _) ← ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)
-        let hs ← (OracleComp.interpret (ROMSignature.oracle (P.G₀.Carrier d))
-          (hashAll P d [[]])).run []
-        return acc pk hs.1) true := by
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-    refine PMF.le_bind_apply_on_support _ fun k hk => ?_
-    rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hk
-    obtain ⟨α, -, rfl⟩ := hk
-    simp only [hashAll, List.mapM_cons, List.mapM_nil, interp_norm, StateT.run_bind,
-      StateT.run_pure, ROMSignature.oracle, pmf_norm]
-    dsimp only [StateT.run]
-    simp only [Cslib.memoize, List.lookup_nil, pmf_norm, PMF.bind_apply]
-    refine le_trans ?_ (le_tsum _ (0 : P.G₀.Carrier d))
-    simp only [hacc, ↓reduceIte, mul_one, PMF.uniformOfFintype_apply, PMF.pure_apply, hcard,
-      ENNReal.coe_inv hne, ENNReal.coe_natCast, le_rfl]
-  rw [Game.succProbability]
-  exact ENNReal.coe_le_coe.mp (hge.trans (ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)).ge)
+  refine Game.le_succProbability_iff_le_apply_true.mpr (ENNReal.coe_inv_le.trans ?_)
+  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ENNReal.coe_natCast]
+  refine PMF.le_bind_apply_on_support _ fun k hk => ?_
+  rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hk
+  obtain ⟨α, -, rfl⟩ := hk
+  have horacle : (ROMSignature.oracle (P.G₀.Carrier d) ([] : List Bool)).run [] =
+      (PMF.uniformOfFintype (P.G₀.Carrier d)).bind fun c => PMF.pure (c, [([], c)]) :=
+    ROMSignature.run_oracle_of_lookup_eq_none rfl
+  simp only [hashAll, List.mapM_cons, List.mapM_nil, interp_norm, StateT.run_bind,
+    StateT.run_pure, horacle, pmf_norm, PMF.bind_apply]
+  refine le_trans ?_ (le_tsum _ (0 : P.G₀.Carrier d))
+  simp [hacc, PMF.uniformOfFintype_apply, hcard]
 
 /-- `wordKoskZeroSigForger` succeeds in `wordKoskGame` with probability at least `(order d)⁻¹`. -/
 theorem inv_le_succProbability_wordKoskGame_zeroSig (P : DecodablePairingGroupFamily)

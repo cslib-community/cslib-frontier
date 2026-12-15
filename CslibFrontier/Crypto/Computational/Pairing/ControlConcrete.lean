@@ -13,7 +13,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
 # Finite-control concrete co-CDH and Decision BDH predicates and recovery
@@ -24,7 +24,7 @@ encoded-input-length step schedules (`ControlProfile`, `#4088`, `#5285`), asympt
 
 * **Co-CDH (`WithinCoCDHControl`, `cocdh_of_controlWithin`, `coCdhZeroSolver`):** bounds co-CDH
   adversaries over `P.G₀.encCoCDHInput P.G₁`, recovers asymptotic `PrimeOrderGroupFamily.CoCDH`
-  ([BonehShoup2023], Section 15.4.1, Attack Game 15.1 and Definition 15.3, p. 628), and proves
+  ([BonehShoup2023], Section 15.5.1, Attack Game 15.1 and Definition 15.3, p. 628), and proves
   the exact `(2 * q - 1) / q ^ 2` win probability (`succProbability_coCdhGame_zeroSolver_eq`) and
   `(M : ℝ≥0)⁻¹` `0`-query guessing lower bound (`inv_le_succProbability_coCdhGame_zeroSolver`,
   `not_cocdh_succWithin_of_zeroSolver`) for `coCdhZeroSolver`.
@@ -59,7 +59,7 @@ encoded-input-length step schedules (`ControlProfile`, `#4088`, `#5285`), asympt
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Sections 15.4.1 and 15.6.3.2 (Attack Games 15.1 and 15.8,
+  Version 0.6][BonehShoup2023], Sections 15.5.1 and 15.6.3.2 (Attack Games 15.1 and 15.8,
   Definitions 15.3 and 15.12, pp. 628 and 649–650).
 -/
 
@@ -120,43 +120,28 @@ theorem succProbability_coCdhGame_zeroSolver_eq (P : PairingGroupFamily) (d : P.
       ((2 * P.G₀.order d - 1 : ℕ) : ℝ≥0) / (P.G₀.order d : ℝ≥0) ^ 2 := by
   have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-  let q : ℕ := P.G₀.order d
-  have hq_ne : (q : ℝ≥0∞) ≠ 0 := by exact_mod_cast (P.G₀.prime_order d).ne_zero
-  have hq_top : (q : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top q
-  have hiff (α β : ZMod q) :
-      ((0 : P.G₀.Carrier d) = (α * β) • P.G₀.generator d) ↔ α = 0 ∨ β = 0 := by
-    rw [eq_comm, ← zero_smul (ZMod q) (P.G₀.generator d),
-      (P.G₀.smul_generator_injective d).eq_iff, mul_eq_zero]
-  have hinner (α : ZMod (P.G₀.order d)) :
-      ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun β =>
-        PMF.pure (decide ((0 : P.G₀.Carrier d) = (α * β) • P.G₀.generator d))) true =
-        if α = 0 then 1 else (q : ℝ≥0∞)⁻¹ := by
-    split_ifs with hα
-    · subst hα
-      simp
-    · rw [PMF.bind_apply, tsum_eq_single (0 : ZMod (P.G₀.order d))]
-      · simp [PMF.uniformOfFintype_apply, ZMod.card, q]
-      · intro β hβ
-        have hfalse : decide ((0 : P.G₀.Carrier d) = (α * β) • P.G₀.generator d) = false := by
-          simp [hiff, hα, hβ]
-        simp [hfalse]
-  have hprob : P.G₀.coCdhGame P.G₁ (fun _ => PMF.pure d) (coCdhZeroSolver P) n true =
-      ((2 * q - 1 : ℕ) : ℝ≥0∞) / (q : ℝ≥0∞) ^ 2 := by
+  have hiff (α β : ZMod (P.G₀.order d)) :
+      decide ((0 : P.G₀.Carrier d) = (α * β) • P.G₀.generator d) = decide (α = 0 ∨ β = 0) :=
+    decide_eq_decide.mpr (by
+      rw [eq_comm, ← zero_smul (ZMod (P.G₀.order d)) (P.G₀.generator d),
+        (P.G₀.smul_generator_injective d).eq_iff, mul_eq_zero])
+  have hgame : P.G₀.coCdhGame P.G₁ (fun _ => PMF.pure d) (coCdhZeroSolver P) n =
+      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
+        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun β =>
+          PMF.pure (decide (α = 0 ∨ β = 0)) := by
     simp only [PrimeOrderGroupFamily.coCdhGame, Game.withSetup, coCdhExperiment, coCdhZeroSolver,
-      Cslib.ProbComp.eval_uniform, pmf_norm]
-    rw [Probability.PMF.uniformOfFintype_bind_apply, ZMod.card]
-    simp only [hinner, Finset.sum_ite, Finset.filter_eq', Finset.filter_ne', Finset.sum_const,
-      Finset.mem_univ, ↓reduceIte, Finset.card_singleton, one_smul, Finset.card_erase_of_mem,
-      Finset.card_univ, ZMod.card, nsmul_eq_mul]
-    rw [show (1 : ℝ≥0∞) = (q : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ from
-        (ENNReal.mul_inv_cancel hq_ne hq_top).symm,
-      ← add_mul, ← Nat.cast_add, show q + (q - 1) = 2 * q - 1 by omega, div_eq_mul_inv, sq,
-      ENNReal.mul_inv (Or.inl hq_ne) (Or.inl hq_top), ← mul_assoc, mul_comm (q : ℝ≥0∞)⁻¹,
-      mul_assoc]
-  apply ENNReal.coe_injective
-  rw [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), hprob,
-    ENNReal.coe_div (by exact_mod_cast pow_ne_zero 2 (P.G₀.prime_order d).ne_zero)]
-  simp [q]
+      Cslib.ProbComp.eval_uniform, pmf_norm, hiff]
+  rw [Game.succProbability, hgame,
+    Probability.PMF.uniformOfFintype_bind_decide_or_eq_apply_true_toNNReal
+      (0 : ZMod (P.G₀.order d)) 0,
+    ZMod.card]
+  have hle : 1 ≤ 2 * P.G₀.order d := by have := (P.G₀.prime_order d).two_le; omega
+  congr 1
+  symm
+  apply NNReal.coe_injective
+  rw [NNReal.coe_natCast, Nat.cast_sub hle, NNReal.coe_sub (by exact_mod_cast hle)]
+  push_cast
+  rfl
 
 /-- Across any setup producing groups of order at most `M`, `coCdhZeroSolver` succeeds in
 `coCdhGame` with probability at least `(M : ℝ≥0)⁻¹`. -/

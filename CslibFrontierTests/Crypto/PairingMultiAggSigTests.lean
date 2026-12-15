@@ -15,7 +15,6 @@ import CslibFrontier.Crypto.Computational.Pairing.BGLS.Concrete
 import CslibFrontier.Crypto.Computational.Pairing.BGLS.Distinct
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontierTests.Crypto.Pairing
@@ -1229,68 +1228,6 @@ example (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype
   simp [wordKoskGame, wordDistinctGame, ROMSignature.routeWordProgram, hashAll, wordKoskAdmissible,
     AggregateSignature.asigFresh, ProbOracleComp.runWith_pure, interp_norm, pmf_norm, hbad]
 
-/-- Positive-acceptance non-vacuity check: outputting `sig = encode 0` on `pk` and fresh message
-`[]` wins both `wordKoskGame` and `wordDistinctGame` with probability at least `(order d)⁻¹ > 0`
-whenever `H([]) = 0`. -/
-example (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] :
-    (P.G₀.order d : ℝ≥0)⁻¹ ≤
-        Game.succProbability (wordKoskGame P.toDecodablePairingGroupFamily n d
-          (fun pk => pure ⟨[pk], [[]], [none], P.G₀.encode d 0⟩)) ∧
-      (P.G₀.order d : ℝ≥0)⁻¹ ≤
-        Game.succProbability (wordDistinctGame P n d
-          (fun pk => pure ⟨[pk], [[]], P.G₀.encode d 0⟩)) := by
-  have hcard : Fintype.card (P.G₀.Carrier d) = P.G₀.order d := by
-    rw [← Nat.card_eq_fintype_card]
-    exact P.G₀.card_carrier d
-  have hne : (P.G₀.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero
-  have hver0 (u : P.G₁.Carrier d) :
-      wordAggregateVerify P.toDecodablePairingGroupFamily d [P.G₁.encode d u] [0]
-        (P.G₀.encode d 0) = true := by
-    have he : P.isElem₀ (d, P.G₀.encode d 0) = true :=
-      P.toDecodableG₀.isElem_encode d (0 : P.G₀.Carrier d)
-    simp [wordAggregateVerify, he, P.pairEncoded_encode, P.GT.add_encode]
-  have hstep (acc : List Bool → List (P.G₀.Carrier d) → Bool)
-      (hacc : ∀ u : P.G₁.Carrier d, acc (P.G₁.encode d u) [0] = true) :
-      (P.G₀.order d : ℝ≥0)⁻¹ ≤
-        Game.succProbability (do
-          let (pk, _) ← ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)
-          let hs ← (OracleComp.interpret (ROMSignature.oracle (P.G₀.Carrier d))
-            (hashAll P.toPairingGroupFamily d [[]])).run []
-          return acc pk hs.1) := by
-    have hge : (((P.G₀.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) ≤
-        (do
-          let (pk, _) ← ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)
-          let hs ← (OracleComp.interpret (ROMSignature.oracle (P.G₀.Carrier d))
-            (hashAll P.toPairingGroupFamily d [[]])).run []
-          return acc pk hs.1) true := by
-      simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-      refine PMF.le_bind_apply_on_support _ fun k hk => ?_
-      rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hk
-      obtain ⟨α, -, rfl⟩ := hk
-      simp only [hashAll, List.mapM_cons, List.mapM_nil, interp_norm, StateT.run_bind,
-        StateT.run_pure, ROMSignature.oracle, pmf_norm]
-      dsimp only [StateT.run]
-      simp only [Cslib.memoize, List.lookup_nil, pmf_norm, PMF.bind_apply]
-      refine le_trans ?_ (le_tsum _ (0 : P.G₀.Carrier d))
-      simp only [hacc, ↓reduceIte, mul_one, PMF.uniformOfFintype_apply,
-        PMF.pure_apply, hcard, ENNReal.coe_inv hne, ENNReal.coe_natCast, le_rfl]
-    rw [Game.succProbability]
-    exact ENNReal.coe_le_coe.mp (hge.trans (ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)).ge)
-  refine ⟨?_, ?_⟩
-  · simpa only [wordKoskGame, ROMSignature.routeWordProgram, ProbOracleComp.runWith_pure,
-      interp_norm, pmf_norm] using
-      hstep (fun pk hs => wordKoskAdmissible P.toPairingGroupFamily d pk [pk] [[]] [none] [] &&
-        wordAggregateVerify P.toDecodablePairingGroupFamily d [pk] hs (P.G₀.encode d 0))
-        fun u => by simp [wordKoskAdmissible, wordKoskCertified, hver0 u]
-  · simpa only [wordDistinctGame, ROMSignature.routeWordProgram, ProbOracleComp.runWith_pure,
-      interp_norm, pmf_norm] using
-      hstep (fun pk hs => decide ([[]] : List (List Bool)).Nodup &&
-        AggregateSignature.asigFresh pk [pk] [[]] [] && [pk].all (fun pk' => P.isElem₁ (d, pk')) &&
-        wordAggregateVerify P.toDecodablePairingGroupFamily d [pk] hs (P.G₀.encode d 0))
-        fun u => by
-          have he₁ : P.isElem₁ (d, P.G₁.encode d u) = true := P.G₁Dec.isElem_encode d u
-          simp [AggregateSignature.asigFresh, he₁, hver0 u]
-
 end CslibFrontierTests.Crypto.BGLSWordSecurity
 
 end BGLSWordSecuritySection
@@ -1308,7 +1245,6 @@ open CslibFrontierTests.Crypto.Pairing CslibFrontierTests.Crypto.PrimeFieldGroup
 open scoped ENNReal NNReal
 
 local instance : Fact d7.val.Prime := ⟨d7.property⟩
-local instance : Fact (19 : ℕ).Prime := ⟨by decide⟩
 
 private abbrev d19 : PrimeDesc := ⟨19, by decide⟩
 
@@ -1344,12 +1280,22 @@ example :
       (fun d hd => by rw [PMF.mem_support_pure_iff] at hd; subst hd; rfl) (by norm_num)⟩
 
 /-- Inline `< 1` regime checks for `bglsKoskConcreteError` and `bglsDistinctConcreteError` at
-`budget = 2`, `n = 16`, and `εCoCDH = 1 / 1000`. -/
+`(2, 16, 1 / 1000)` and with `savedCoinBudget` for `e ≥ 1` (`c = 1, e = 1, keyC = 1, keyD = 1`) at
+`n = 20`, plus a negative `wordUnrestrictedGame` check on the empty forgery `⟨[], [], []⟩`. -/
 example :
     bglsKoskConcreteError 2 16 (1 / 1000) < 1 ∧
-      bglsDistinctConcreteError 2 16 (1 / 1000) < 1 := by
-  unfold bglsKoskConcreteError bglsDistinctConcreteError
-  norm_num
+      bglsDistinctConcreteError 2 16 (1 / 1000) < 1 ∧
+      bglsKoskConcreteError (savedCoinBudget 1 1 1 1 20) 20 (1 / 2 ^ 16) < 1 ∧
+      bglsDistinctConcreteError (savedCoinBudget 1 1 1 1 20) 20 (1 / 2 ^ 16) < 1 ∧
+      wordUnrestrictedGame biDecodablePrimePairing 0 d7 (fun _ => pure ⟨[], [], []⟩) =
+        PMF.pure false := by
+  have hneg : wordUnrestrictedGame biDecodablePrimePairing 0 d7
+      (fun _ => pure ⟨[], [], []⟩) = PMF.pure false := by
+    simp [wordUnrestrictedGame, ROMSignature.routeWordProgram, ProbOracleComp.runWith_pure,
+      interp_norm, pmf_norm, hashAll, AggregateSignature.asigFresh, PMF.bind_const]
+  refine ⟨?_, ?_, ?_, ?_, hneg⟩ <;>
+    · simp only [bglsKoskConcreteError, bglsDistinctConcreteError, savedCoinBudget]
+      norm_num
 
 /-- Concrete `1` vs `0` rogue-key separation (`wordUnrestrictedGame` vs `wordDistinctGame`) and
 `0`-query small-order refutations (`wordKoskZeroSigForger`, `wordDistinctZeroSigForger`) on
