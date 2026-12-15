@@ -39,21 +39,26 @@ such a method.
 * `Cslib.Kolmogorov.DescriptionMethod.ecomplexity`: the plain complexity `C_M(x)`.
 * `Cslib.Kolmogorov.DescriptionMethod.etimeBoundedComplexity`: the time-bounded complexity
   `C_M^t(x)`.
-* `Cslib.Kolmogorov.DescriptionMethod.complexity`: the plain complexity as a natural number, for
-  objects with a description.
+* `Cslib.Kolmogorov.DescriptionMethod.complexity`: the `ℕ`-valued projection
+  `(M.ecomplexity x).toNat` for objects known to have a description (`M.ecomplexity x ≠ ⊤`);
+  prefer `ecomplexity` in general statements because `complexity` maps undescribable objects (`⊤`)
+  to `0`.
 * `Cslib.Kolmogorov.DescriptionMethod.literal`: the method in which every program prints itself.
 * `Cslib.Kolmogorov.DescriptionMethod.map`: pushforward of a description method along `f : α → β`.
 
 ## Main results
 
 * `Cslib.Kolmogorov.DescriptionMethod.Produces.unique`: a program describes at most one object.
-* `Cslib.Kolmogorov.DescriptionMethod.ecomplexity_le_natCast_iff`,
-  `Cslib.Kolmogorov.DescriptionMethod.etimeBoundedComplexity_le_natCast_iff`: the complexity is at
-  most `k` exactly when some program of length at most `k` describes the object (within the time
-  bound); the strict versions are `ecomplexity_lt_natCast_iff` and
-  `etimeBoundedComplexity_lt_natCast_iff`.
-* `Cslib.Kolmogorov.DescriptionMethod.exists_length_eq_ecomplexity`: a finite complexity is the
-  length of a describing program.
+* `Cslib.Kolmogorov.DescriptionMethod.le_ecomplexity_iff`,
+  `Cslib.Kolmogorov.DescriptionMethod.ecomplexity_le_natCast_iff`,
+  `Cslib.Kolmogorov.DescriptionMethod.etimeBoundedComplexity_le_natCast_iff`: `ℕ∞` lower bounds and
+  threshold characterizations for plain and time-bounded complexity; the strict versions are
+  `ecomplexity_lt_natCast_iff` and `etimeBoundedComplexity_lt_natCast_iff`.
+* `Cslib.Kolmogorov.DescriptionMethod.exists_length_eq_ecomplexity`,
+  `Cslib.Kolmogorov.DescriptionMethod.exists_length_eq_complexity`,
+  `Cslib.Kolmogorov.DescriptionMethod.complexity_le_iff_of_ne_top`,
+  `Cslib.Kolmogorov.DescriptionMethod.le_complexity_iff_of_ne_top`: a finite complexity is the
+  length of a describing program and agrees with the `ℕ`-valued projection `complexity`.
 * `Cslib.Kolmogorov.DescriptionMethod.etimeBoundedComplexity_antitone`: more time cannot increase
   the time-bounded complexity.
 * `Cslib.Kolmogorov.DescriptionMethod.iInf_etimeBoundedComplexity`,
@@ -103,9 +108,13 @@ that outputs `x` within `t` steps, or `⊤` if there is none
 noncomputable def etimeBoundedComplexity (t : ℕ) (x : α) : ℕ∞ :=
   ⨅ (p : List Bool) (_ : x ∈ (M.run p).runFor t), (p.length : ℕ∞)
 
-/-- The plain complexity `C_M(x)` as a natural number. It is `0` for an object without a
-description, so it is the plain complexity only when `M.ecomplexity x ≠ ⊤`
-(`natCast_complexity`). -/
+/-- The plain complexity `C_M(x)` projected to `ℕ` via `ENat.toNat`.
+
+**Warning:** Because `ENat.toNat ⊤ = 0`, this returns `0` for any object with no description
+(`complexity_eq_zero_of_ecomplexity_eq_top`). Prefer `M.ecomplexity : ℕ∞` unless finiteness
+(`M.ecomplexity x ≠ ⊤`, or a finite upper bound `M.ecomplexity x ≤ k`) is available; see
+`natCast_complexity`, `complexity_le_of_ecomplexity_le`, `complexity_le_iff_of_ne_top`, and
+`le_complexity_iff_of_ne_top`. -/
 noncomputable def complexity (x : α) : ℕ :=
   (M.ecomplexity x).toNat
 
@@ -132,6 +141,12 @@ theorem Produces.unique (hx : M.Produces p x) (hy : M.Produces p y) : x = y :=
 
 theorem ecomplexity_le_length (h : M.Produces p x) : M.ecomplexity x ≤ p.length :=
   iInf₂_le p h
+
+/-- Lower bounds on plain complexity: `d ≤ M.ecomplexity x` iff every describing program has length
+at least `d`. -/
+theorem le_ecomplexity_iff {d : ℕ∞} :
+    d ≤ M.ecomplexity x ↔ ∀ p : List Bool, M.Produces p x → d ≤ p.length := by
+  simp only [ecomplexity, le_iInf_iff]
 
 /-- The complexity is below `r` exactly when a program shorter than `r` describes the object. -/
 theorem ecomplexity_lt_iff {r : ℕ∞} :
@@ -162,6 +177,44 @@ theorem ecomplexity_ne_top_iff : M.ecomplexity x ≠ ⊤ ↔ ∃ p, M.Produces p
 theorem natCast_complexity (h : M.ecomplexity x ≠ ⊤) : (M.complexity x : ℕ∞) = M.ecomplexity x :=
   ENat.natCast_toNat h
 
+/-- An undescribable object (`M.ecomplexity x = ⊤`) has `M.complexity x = 0` because
+`ENat.toNat ⊤ = 0`. -/
+theorem complexity_eq_zero_of_ecomplexity_eq_top (h : M.ecomplexity x = ⊤) :
+    M.complexity x = 0 := by
+  simp [complexity, h]
+
+/-- Any finite upper bound on `M.ecomplexity x` transfers to `M.complexity x` (finiteness follows
+from the bound). -/
+theorem complexity_le_of_ecomplexity_le {k : ℕ} (h : M.ecomplexity x ≤ k) : M.complexity x ≤ k :=
+  ENat.natCast_le_natCast.mp
+    ((natCast_complexity (ne_top_of_le_ne_top (ENat.natCast_ne_top k) h)).trans_le h)
+
+/-- If `p` describes `x`, then `M.complexity x ≤ p.length`. -/
+theorem complexity_le_length (h : M.Produces p x) : M.complexity x ≤ p.length :=
+  complexity_le_of_ecomplexity_le (ecomplexity_le_length h)
+
+/-- Under finiteness `M.ecomplexity x ≠ ⊤`, `M.complexity x ≤ k` iff `M.ecomplexity x ≤ k`. -/
+theorem complexity_le_iff_of_ne_top {k : ℕ} (h : M.ecomplexity x ≠ ⊤) :
+    M.complexity x ≤ k ↔ M.ecomplexity x ≤ k := by
+  rw [← natCast_complexity h, ENat.natCast_le_natCast]
+
+/-- Under finiteness `M.ecomplexity x ≠ ⊤`, `k ≤ M.complexity x` iff
+`(k : ℕ∞) ≤ M.ecomplexity x`. -/
+theorem le_complexity_iff_of_ne_top {k : ℕ} (h : M.ecomplexity x ≠ ⊤) :
+    k ≤ M.complexity x ↔ (k : ℕ∞) ≤ M.ecomplexity x := by
+  rw [← natCast_complexity h, ENat.natCast_le_natCast]
+
+/-- Under finiteness `M.ecomplexity x ≠ ⊤`, `M.complexity x < k` iff `M.ecomplexity x < k`. -/
+theorem complexity_lt_iff_of_ne_top {k : ℕ} (h : M.ecomplexity x ≠ ⊤) :
+    M.complexity x < k ↔ M.ecomplexity x < k := by
+  rw [← natCast_complexity h, ENat.natCast_lt_natCast]
+
+/-- Under finiteness `M.ecomplexity x ≠ ⊤`, `k < M.complexity x` iff
+`(k : ℕ∞) < M.ecomplexity x`. -/
+theorem lt_complexity_iff_of_ne_top {k : ℕ} (h : M.ecomplexity x ≠ ⊤) :
+    k < M.complexity x ↔ (k : ℕ∞) < M.ecomplexity x := by
+  rw [← natCast_complexity h, ENat.natCast_lt_natCast]
+
 /-- A finite complexity is the length of a describing program. -/
 theorem exists_length_eq_ecomplexity (h : M.ecomplexity x ≠ ⊤) :
     ∃ p, M.Produces p x ∧ (p.length : ℕ∞) = M.ecomplexity x := by
@@ -169,11 +222,23 @@ theorem exists_length_eq_ecomplexity (h : M.ecomplexity x ≠ ⊤) :
   refine ⟨p, hpx, le_antisymm ?_ (ecomplexity_le_length hpx)⟩
   exact (ENat.natCast_le_natCast.mpr hp).trans_eq (ENat.natCast_toNat h)
 
+/-- When `M.ecomplexity x ≠ ⊤`, some describing program has length `M.complexity x`. -/
+theorem exists_length_eq_complexity (h : M.ecomplexity x ≠ ⊤) :
+    ∃ p, M.Produces p x ∧ p.length = M.complexity x := by
+  obtain ⟨p, hp, hlen⟩ := exists_length_eq_ecomplexity h
+  exact ⟨p, hp, ENat.natCast_inj.mp (hlen.trans (natCast_complexity h).symm)⟩
+
 /-! ### Time-bounded complexity -/
 
 theorem etimeBoundedComplexity_le_length (h : x ∈ (M.run p).runFor t) :
     M.etimeBoundedComplexity t x ≤ p.length :=
   iInf₂_le p h
+
+/-- Lower bounds on time-bounded complexity: `d ≤ M.etimeBoundedComplexity t x` iff every program
+producing `x` within `t` steps has length at least `d`. -/
+theorem le_etimeBoundedComplexity_iff {d : ℕ∞} :
+    d ≤ M.etimeBoundedComplexity t x ↔ ∀ p : List Bool, x ∈ (M.run p).runFor t → d ≤ p.length := by
+  simp only [etimeBoundedComplexity, le_iInf_iff]
 
 theorem etimeBoundedComplexity_lt_iff {r : ℕ∞} :
     M.etimeBoundedComplexity t x < r ↔
@@ -254,10 +319,15 @@ theorem literal_produces {p x : List Bool} : literal.Produces p x ↔ p = x :=
     fun h => h ▸ (results_literal_run p).mem⟩
 
 /-- Every string is its own shortest literal description. -/
-@[simp]
+@[simp, scoped grind =]
 theorem ecomplexity_literal (x : List Bool) : literal.ecomplexity x = x.length :=
   le_antisymm (ecomplexity_le_length (literal_produces.mpr rfl))
-    (le_iInf₂ fun _ hp => (literal_produces.mp hp) ▸ le_rfl)
+    (le_ecomplexity_iff.mpr fun _ hp => (literal_produces.mp hp) ▸ le_rfl)
+
+/-- The `ℕ`-valued literal complexity of a binary string is its length. -/
+@[simp, scoped grind =]
+theorem complexity_literal (x : List Bool) : literal.complexity x = x.length := by
+  simp [complexity]
 
 theorem etimeBoundedComplexity_literal {x : List Bool} (h : x.length ≤ t) :
     literal.etimeBoundedComplexity t x = x.length :=
@@ -279,7 +349,7 @@ variable {β : Type*}
 def map (f : α → β) (M : DescriptionMethod α) : DescriptionMethod β where
   run p := (M.run p).map f
 
-@[simp]
+@[simp, scoped grind =]
 theorem runFor_map (f : α → β) (M : DescriptionMethod α) (p : List Bool) (t : ℕ) :
     ((M.map f).run p).runFor t = ((M.run p).runFor t).map f :=
   Computation.runFor_map f (M.run p) t
@@ -289,7 +359,7 @@ theorem mem_map_runFor_iff {f : α → β} {M : DescriptionMethod α} {p : List 
   rw [runFor_map, Option.mem_def, Option.map_eq_some_iff]
   rfl
 
-@[simp]
+@[simp, scoped grind =]
 theorem map_produces_iff {f : α → β} {M : DescriptionMethod α} {p : List Bool} {y : β} :
     (M.map f).Produces p y ↔ ∃ x, M.Produces p x ∧ f x = y := by
   simp only [produces_iff_exists_mem_runFor, mem_map_runFor_iff]
