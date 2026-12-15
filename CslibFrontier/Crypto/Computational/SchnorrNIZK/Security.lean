@@ -72,11 +72,9 @@ the challenge public key `pk`.
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.discreteLogGame_schnorrNIZKSimPiExtractor`: exact
   `discreteLogGame` identifications with the `oneWayGame`s of `fiatShamirNIZKSimExtractWith` and
   `fiatShamirNIZKSimExtract`.
-* `DecodablePrimeOrderGroupFamily.exists_encode_length_bound`,
-  `DecodablePrimeOrderGroupFamily.succProbability_schnorrNativeNIZKRealExtGameOn_bound`,
+* `DecodablePrimeOrderGroupFamily.succProbability_schnorrNativeNIZKRealExtGameOn_bound`,
   `DecodablePrimeOrderGroupFamily.succProbability_schnorrNativeNIZKRealExtGame_bound`:
-  polynomial key-length helper and single-parameter concrete adaptive simulation-extractability
-  bounds.
+  single-parameter concrete adaptive simulation-extractability bounds.
 * `DiscreteLog.negligible_schnorrNativeNIZKRealExtGameOn`,
   `DiscreteLog.negligible_schnorrNativeNIZKRealExtGame`:
   asymptotic adaptive simulation-extractability steps under `F.DiscreteLog` for deterministic group
@@ -1409,7 +1407,7 @@ theorem discreteLogGame_schnorrNIZKSimPiExtractor {k : ℕ} {Control : Type}
 
 /-- Polynomial upper bound on encoded group elements `(F.encode (description n) u).length` when
 `description` has polynomially bounded encoded description length. -/
-theorem exists_encode_length_bound (description : ℕ → F.Desc)
+private theorem exists_encode_length_bound (description : ℕ → F.Desc)
     (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length) :
     ∃ keyC keyD : ℕ, ∀ n (u : F.Carrier (description n)),
       (F.encode (description n) u).length ≤ keyC * (n + 1) ^ keyD := by
