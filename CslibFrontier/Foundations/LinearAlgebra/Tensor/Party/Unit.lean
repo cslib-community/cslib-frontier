@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Network
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Spectrum
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.FinCases
 
 /-!
