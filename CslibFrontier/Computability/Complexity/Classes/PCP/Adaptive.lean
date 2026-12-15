@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Op
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Probability
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -75,11 +76,11 @@ Here:
   multiplicative constant.
 
 The general `q(n) = O(log n)` polynomial-time simulation of [Arora and Barak, Chapter 18,
-Problem §3][AroraBarak07] remains open: handling super-constant `q(n)` requires dynamically
-enumerating `2 ^ q(n) - 1` prefixes and bounded-growth iteration inside `verdict` rather than
-constant-depth recursion on `d : ℕ`. For general `(r, q)`, effective-proof-length upper bounds
-compare `(2 ^ q - 1) * 2 ^ r` for adaptive verifiers against `2 ^ r * q` for non-adaptive verifiers
-(see `CslibFrontier/Computability/Complexity/Classes/PCP/ProofLocations.lean`,
+Problem §3][AroraBarak07] remains open (tracked in #17502): handling super-constant `q(n)` requires
+dynamically enumerating `2 ^ q(n) - 1` prefixes and bounded-growth iteration inside `verdict`
+rather than constant-depth recursion on `d : ℕ`. For general `(r, q)`, effective-proof-length upper
+bounds compare `(2 ^ q - 1) * 2 ^ r` for adaptive verifiers against `2 ^ r * q` for non-adaptive
+verifiers (see `CslibFrontier/Computability/Complexity/Classes/PCP/ProofLocations.lean`,
 [Goldreich, draft of April 2007, Exercise 9.15][Goldreich2007DraftR5]).
 
 ## Main definitions
@@ -636,7 +637,8 @@ theorem IsAdaptivePCPVerifier.toNonAdaptive {α : Type*} {enc : α ↪ List Bool
 [Arora and Barak, Chapter 18, Problem §3, p. 379 (PDF p. 395)][AroraBarak07]: for every randomness
 bound `r` and every constant query bound `q`,
 `AdaptivePCP r (fun _ => q) enc = PCP r (fun _ => q) enc`, absorbing `2 ^ (d * q) - 1` into `PCP`'s
-multiplicative query constant. The general `q(n) = O(log n)` simulation remains open. -/
+multiplicative query constant. The general `q(n) = O(log n)` simulation
+remains open (tracked in #17502). -/
 theorem AdaptivePCP_const_eq_PCP {α : Type} {enc : α ↪ List Bool} (r : ℕ → ℕ) (q : ℕ) :
     AdaptivePCP r (fun _ => q) enc = PCP r (fun _ => q) enc := by
   refine Set.Subset.antisymm ?_ (PCP_subset_AdaptivePCP r (fun _ => q))
@@ -789,19 +791,6 @@ private theorem exists_finite_proof_acceptProb_toOracleComp (V : AdaptivePCPVeri
   let π : List Bool := (List.range (M + 1)).map fun i => π_o (encNat i)
   refine ⟨π, ?_⟩
   rw [acceptProb_toOracleComp_eq_uniform]
-  have hle_M : ∀ pos ∈ queried, pos ≤ M := by
-    have haux : ∀ (l : List ℕ) (acc : ℕ), acc ≤ l.foldl max acc ∧ ∀ x ∈ l, x ≤ l.foldl max acc := by
-      intro l
-      induction l with
-      | nil => intro acc; exact ⟨le_rfl, fun _ h => nomatch h⟩
-      | cons y ys ih =>
-        intro acc
-        obtain ⟨h1, h2⟩ := ih (max acc y)
-        refine ⟨(le_max_left acc y).trans h1, fun x hx => ?_⟩
-        rcases List.mem_cons.mp hx with rfl | hmem
-        · exact (le_max_right acc x).trans h1
-        · exact h2 x hmem
-    exact (haux queried 0).2
   have hmap_eq : (BitString.uniformList (V.coins a)).map
       (fun ρ => V.verdict ⟨a, ρ, V.runAnswersOracle a π_o ρ (V.queryLimit (a, ρ))⟩) =
       (BitString.uniformList (V.coins a)).map (fun ρ => V.accepts a π ρ) := by
@@ -811,7 +800,7 @@ private theorem exists_finite_proof_acceptProb_toOracleComp (V : AdaptivePCPVeri
     rw [accepts_eq, answers_eq, V.runAnswers_eq_runAnswersOracle a π_o π ρ _]
     intro pos hpos
     have hlt : pos < M + 1 :=
-      Nat.lt_succ_of_le (hle_M pos (List.mem_flatMap.mpr ⟨ρ, hρ_mem, hpos⟩))
+      Nat.lt_succ_of_le (List.mem_le_foldl_max (List.mem_flatMap.mpr ⟨ρ, hρ_mem, hpos⟩))
     simp [π, List.getD_eq_getElem?_getD, hlt]
   rw [hmap_eq]
   exact uniformList_acceptCount (fun p : Unit × List Bool => V.accepts a π p.2) () (V.coins a)
