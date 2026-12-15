@@ -71,9 +71,11 @@ This module is original infrastructure for tracking issue `#13293` and stays ind
   `Cslib.WordRAM.AddressSpace.contains_loop_back`,
   `Cslib.WordRAM.AddressSpace.contains_loopUntil_back`: assembled-block layout projection lemmas.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.frontier_le`,
+  `Cslib.WordRAM.AddressSpace.CodeExecPeak.frontier_eq`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.exists_post`,
-  `Cslib.WordRAM.AddressSpace.CodeExecPeak.post_bounded`: final-frontier dominance, non-vacuity of
-  postconditions, and boundedness preservation on `CodeExecPeak`.
+  `Cslib.WordRAM.AddressSpace.CodeExecPeak.post_bounded`: final-frontier dominance, frontier
+  invariance on non-growable non-shrinkable ports, non-vacuity of postconditions, and boundedness
+  preservation on `CodeExecPeak`.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.assemble_sound`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.program_halts`: sound embedding into any containing flat
   program with continuation composition and specialization to `Code.program`.
@@ -200,6 +202,44 @@ namespace Code
 /-- Decidability of `Code.ReadsWidth`. -/
 instance decidableReadsWidth (c : Code σ B r) : Decidable c.ReadsWidth :=
   inferInstanceAs (Decidable (∃ a ∈ c.ops, a.ReadsWidth))
+
+/-- `Code.skip` does not read the CPU word width. -/
+@[simp] theorem readsWidth_skip : ¬(skip : Code σ B r).ReadsWidth := by
+  simp [ReadsWidth]
+
+/-- `Code.op o` reads the CPU word width iff `o` does. -/
+@[simp] theorem readsWidth_op (o : Op σ B r) : (op o).ReadsWidth ↔ o.ReadsWidth := by
+  simp [ReadsWidth, Atom.ReadsWidth]
+
+/-- `Code.grow` does not read the CPU word width. -/
+@[simp] theorem readsWidth_grow (d : Fin r) (t : ι) (ht : (σ t).canGrow = true) :
+    ¬(grow (B := B) d t ht).ReadsWidth := by
+  simp [ReadsWidth, Atom.ReadsWidth]
+
+/-- `Code.rand` does not read the CPU word width. -/
+@[simp] theorem readsWidth_rand (dst src : Fin r) :
+    ¬(rand (σ := σ) (B := B) dst src).ReadsWidth := by
+  simp [ReadsWidth, Atom.ReadsWidth]
+
+/-- `Code.seq c₁ c₂` reads the CPU word width iff `c₁` or `c₂` does. -/
+@[simp] theorem readsWidth_seq (c₁ c₂ : Code σ B r) :
+    (seq c₁ c₂).ReadsWidth ↔ c₁.ReadsWidth ∨ c₂.ReadsWidth := by
+  simp [ReadsWidth, or_and_right, exists_or]
+
+/-- `Code.branch cond pos neg` reads the CPU word width iff `pos` or `neg` does. -/
+@[simp] theorem readsWidth_branch (cond : Cond r) (pos neg : Code σ B r) :
+    (branch cond pos neg).ReadsWidth ↔ pos.ReadsWidth ∨ neg.ReadsWidth := by
+  simp [ReadsWidth, or_and_right, exists_or]
+
+/-- `Code.loop cond body` reads the CPU word width iff `body` does. -/
+@[simp] theorem readsWidth_loop (cond : Cond r) (body : Code σ B r) :
+    (loop cond body).ReadsWidth ↔ body.ReadsWidth :=
+  Iff.rfl
+
+/-- `Code.loopUntil cond body` reads the CPU word width iff `body` does. -/
+@[simp] theorem readsWidth_loopUntil (cond : Cond r) (body : Code σ B r) :
+    (loopUntil cond body).ReadsWidth ↔ body.ReadsWidth :=
+  Iff.rfl
 
 /-- Reindex the address space ports referenced by a structured program along `f`. -/
 @[expose] def mapPort {ι₁ : Type*} {ι₂ : Type*}
@@ -622,6 +662,18 @@ theorem CodeExecPeak.program_halts [DecidableEq ι] {w bound : ℕ} {c : Code σ
   refine hc.frontier_le.assemble_sound hp fun y peak ⟨hy, hle⟩ => .halt (by simp [Code.program]) ?_
   exact ⟨y, rfl, by rwa [show (fun t => max (peak t) (y.addressSpaces t).frontier) = peak from
     funext fun t => Nat.max_eq_left (hle t)]⟩
+
+/-- A `CodeExecPeak` derivation whose postcondition pins the final state to `y` leaves the frontier
+of any port `t` that can neither grow nor shrink unchanged. -/
+theorem CodeExecPeak.frontier_eq [DecidableEq ι] {w bound : ℕ} {c : Code σ B r}
+    {x y : Data ι r} {post : Data ι r → (ι → ℕ) → Prop}
+    (hc : CodeExecPeak w c x post bound) (hy : ∀ z pk, post z pk → z = y)
+    {t : ι} (hg : (σ t).canGrow = false) (hs : (σ t).canShrink = false) :
+    (y.addressSpaces t).frontier = (x.addressSpaces t).frontier := by
+  obtain ⟨_, _, ⟨⟨z, rfl, hz⟩, hle⟩, hge⟩ :=
+    hc.program_halts.frontier_le_of_not_canGrow.le_frontier_of_not_canShrink.exists_post
+  cases hy z _ hz
+  exact le_antisymm (hle t hg).1 (hge t hs)
 
 /-- Every `CodeExecPeak` derivation has at least one reachable post state and peak vector (using
 `0` as the fill word for any growth step). -/

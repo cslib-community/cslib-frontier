@@ -64,7 +64,8 @@ of `Cslib.DataStructure.StateTransitionSpec`.
 
 ## Main results
 
-* `Cslib.WordRAM.AddressSpace.Op.eval_bounded`, `Cslib.WordRAM.AddressSpace.Op.eval_width_eq`,
+* `Cslib.WordRAM.AddressSpace.Op.eval_bounded`, `Cslib.WordRAM.AddressSpace.Op.eval_regs_fits`,
+  `Cslib.WordRAM.AddressSpace.Op.eval_width_eq`,
   `Cslib.WordRAM.AddressSpace.Op.eval_readOnly_eq`,
   `Cslib.WordRAM.AddressSpace.Op.eval_frontier_le`,
   `Cslib.WordRAM.AddressSpace.Op.eval_le_frontier_of_not_canShrink`,
@@ -78,8 +79,9 @@ of `Cslib.DataStructure.StateTransitionSpec`.
   `Cslib.WordRAM.AddressSpace.Program.readsWidth_of_mapSimulates`: basis simulations do not
   introduce CPU-register-width reads.
 * `Cslib.WordRAM.AddressSpace.DemonicHaltsPeak.mono`,
-  `Cslib.WordRAM.AddressSpace.DemonicHaltsPeak.strengthen`: postcondition/budget monotonicity and
-  inductive invariant strengthening.
+  `Cslib.WordRAM.AddressSpace.DemonicHaltsPeak.exists_post`,
+  `Cslib.WordRAM.AddressSpace.DemonicHaltsPeak.strengthen`: postcondition/budget monotonicity,
+  postcondition non-vacuity, and inductive invariant strengthening.
 * `Cslib.WordRAM.AddressSpace.DemonicHaltsPeak.bounded`,
   `Cslib.WordRAM.AddressSpace.DemonicHaltsPeak.width_eq`,
   `Cslib.WordRAM.AddressSpace.DemonicHaltsPeak.readOnly_eq`,
@@ -175,6 +177,14 @@ variable {ι : Type*} {r : ℕ}
 /-- Replace register `i` with `v`, leaving all address spaces unchanged. -/
 @[expose] def set (x : Data ι r) (i : Fin r) (v : ℕ) : Data ι r :=
   ⟨Function.update x.regs i v, x.addressSpaces⟩
+
+/-- Updating a register replaces the register file via `Function.update`. -/
+theorem set_regs (x : Data ι r) (i : Fin r) (v : ℕ) :
+    (x.set i v).regs = Function.update x.regs i v := rfl
+
+/-- Updating a register leaves all address spaces unchanged. -/
+theorem set_addressSpaces (x : Data ι r) (i : Fin r) (v : ℕ) :
+    (x.set i v).addressSpaces = x.addressSpaces := rfl
 
 /-- Replace address space `t` with `addressSpace`, leaving all registers and other address spaces
 unchanged. -/
@@ -302,6 +312,26 @@ theorem Op.eval_bounded [DecidableEq ι] {w : ℕ} {o : Op σ B r} {x y : Data �
   | shrink t _ =>
     obtain ⟨_, hp, rfl⟩ := Option.map_eq_some_iff.mp h
     exact hx.setAddressSpace ((hx.2 t).pop? hp)
+
+/-- A successful `Op.eval` preserves `w`-bit fitting of every CPU register. -/
+theorem Op.eval_regs_fits [DecidableEq ι] {w : ℕ} {o : Op σ B r} {x y : Data ι r}
+    (hx : ∀ i, Fits w (x.regs i)) (h : o.eval w x = some y) : ∀ i, Fits w (y.regs i) := by
+  have hset {d : Fin r} {v : ℕ} (hv : Fits w v) (i : Fin r) : Fits w ((x.set d v).regs i) := by
+    by_cases hi : i = d <;> simp [Data.set, hi, hv, hx i]
+  cases o with
+  | const | addressSpaceLen | addressSpaceWidth =>
+    obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp h
+    exact hset hv
+  | copy _ s =>
+    cases h
+    exact hset (hx s)
+  | alu | load =>
+    obtain ⟨_, -, hput⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp hput
+    exact hset hv
+  | store | shrink =>
+    obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp h
+    exact hx
 
 /-- `Op.eval` preserves the cell width of every address space. -/
 theorem Op.eval_width_eq [DecidableEq ι] {w : ℕ} {o : Op σ B r} {x y : Data ι r}
@@ -650,6 +680,22 @@ theorem DemonicHaltsPeak.mono [DecidableEq ι] {w : ℕ} {p : Program σ B r} {s
     cases b₂ with
     | zero => cases hb
     | succ b₂ => exact .branch hpc (ih hpost (Nat.le_of_succ_le_succ hb))
+
+/-- Every `DemonicHaltsPeak` derivation admits at least one final store and peak profile satisfying
+`post` (instantiating every `grow` step with fill word `0`). -/
+theorem DemonicHaltsPeak.exists_post [DecidableEq ι] {w : ℕ} {p : Program σ B r} {s : State ι r}
+    {post : AddressSpaceStore ι → (ι → ℕ) → Prop} {bound : ℕ}
+    (h : DemonicHaltsPeak w p s post bound) :
+    ∃ fin peak, post fin peak := by
+  induction h with
+  | halt _ hp => exact ⟨_, _, hp⟩
+  | op _ _ _ ih =>
+    obtain ⟨fin, _, hp⟩ := ih
+    exact ⟨fin, _, hp⟩
+  | jump _ _ ih | branch _ _ ih => exact ih
+  | grow _ _ _ ih =>
+    obtain ⟨fin, _, hp⟩ := ih 0 _ (AddressSpace.push?_eq_some.mpr ⟨fits_zero _, rfl⟩)
+    exact ⟨fin, _, hp⟩
 
 /-- Conjoin any backward-preserved invariant `inv` onto the postcondition of `DemonicHaltsPeak`. -/
 theorem DemonicHaltsPeak.strengthen [DecidableEq ι] {w : ℕ} {p : Program σ B r} {s : State ι r}
