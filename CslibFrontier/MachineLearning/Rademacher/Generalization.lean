@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.MachineLearning.Rademacher.Basic
 public import CslibFrontier.Probability.BoundedDifferences
-public import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.MachineLearning.PACLearning.DoubleSample
 import CslibFrontier.Probability.BitString.Massart
 import CslibFrontier.Probability.PMF.Expect
@@ -188,7 +187,9 @@ private theorem ciSup_expect_sub_swapSamples_le {m : ℕ} {F : Set (Z → ℝ)} 
       (𝔼 i, signVal (σ i) * (f : Z → ℝ) (p.2 i)) +
         𝔼 i, signVal (!σ i) * (f : Z → ℝ) (p.1 i) := by
     rw [← Finset.expect_add_distrib]
-    exact Finset.expect_congr rfl fun _ _ => by rw [signVal_not]; ring
+    exact Finset.expect_congr rfl fun _ _ => by
+      rw [signVal_not]
+      ring
   rw [expect_sub_swapSamples, hsplit]
   exact add_le_add
     (le_ciSup (bddAbove_range_expect_signVal_mul (fun (g : F) i => (g : Z → ℝ) (p.2 i))
@@ -336,8 +337,9 @@ private theorem exp_neg_two_mul_sq_le {m : ℕ} (hm : 0 < m) {a b δ : ℝ} (hab
         -2 * ((b - a) ^ 2 * (Real.log (1 / δ) / (2 * m))) / ((b - a) ^ 2 / m) = Real.log δ := by
       rw [one_div, Real.log_inv]
       field_simp
-    rw [mul_pow, Real.sq_sqrt (div_nonneg (Real.log_nonneg (by rw [le_div_iff₀ hδ]; linarith))
-      (by positivity)), hdiv, Real.exp_log hδ]
+    rw [mul_pow, Real.sq_sqrt (div_nonneg (Real.log_nonneg (by
+        rw [le_div_iff₀ hδ]
+        linarith)) (by positivity)), hdiv, Real.exp_log hδ]
   · rw [Real.sqrt_eq_zero'.2 (div_nonpos_of_nonpos_of_nonneg (Real.log_nonpos (by positivity)
       ((div_le_one hδ).2 hδ1.le)) (by positivity))]
     simpa using hδ1.le
@@ -436,7 +438,7 @@ theorem rademacher_generalization_bound_of_finset (D : PMF Z) {m : ℕ} (hm : 0 
   rcases F.eq_empty_or_nonempty with rfl | hFne
   · simp [hδ.le]
   have hR : rademacherComplexity D (F : Set (Z → ℝ)) m ≤ √(2 * Real.log F.card / m) := by
-    simpa only [one_mul] using rademacherComplexity_le_of_finset D hFne zero_le_one
+    simpa only [one_mul] using rademacherComplexity_le_of_finset D hFne
       (fun f hf z => abs_le.2 ⟨by linarith [(hF f hf z).1], (hF f hf z).2⟩) hm
   refine le_trans (Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
     (rademacherComplexity_generalization_bound D hm zero_lt_one (F := (F : Set (Z → ℝ))) hF hδ)

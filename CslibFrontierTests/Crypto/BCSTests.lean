@@ -8,12 +8,9 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Crypto.Protocols.BCS.Basic
 import CslibFrontier.Crypto.Protocols.BCS.Interactive
 import CslibFrontier.Crypto.Protocols.BCS.ROM
 import CslibFrontier.Crypto.Protocols.BCS.ROM.Concrete
-import CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
-import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontierTests.Crypto.MerkleTestHash
 
@@ -768,6 +765,77 @@ example :
       isCostBounded_MT_verifier_bcsSRCheater)
     bcsSR_bound_lt_half
 
+/-! ### External-`module` Transparency and Concrete `bcsToSRProver` / Coupled-Handler Evaluations -/
+
+example (rt : List Bool) :
+    bcsToSRProver srIOP encSym decSym false 16
+        (pure (true, { roots := fun _ => rt, openings := [] })) = (do
+      let c ← ProbOracleComp.query
+        ⟨true, [], bcsExtractTable decSym false [] 1 rt⟩
+      pure (true, {
+        oracles := bcsExtractOracles decSym false [] 1 (fun _ => rt),
+        chals := fun _ => c })) := by
+  have hwf : WellFormedFSQuery (Stmt := Bool) (Chal := Fin 16) 1 [] true [rt] [] :=
+    ⟨le_rfl, le_rfl, rfl, ⟨rfl, fun _ hi => (Nat.not_lt_zero _ hi).elim⟩⟩
+  have hrts : List.ofFn (fun _ : Fin 1 => rt) = [rt] := rfl
+  have hprev : List.ofFn (Fin.elim0 : Fin 0 → Fin 16) = [] := rfl
+  unfold bcsToSRProver
+  simp only [OracleComp.run_interpret_pure, pure_bind, bcsChallengesProg_succ,
+    bcsChallengesProg_zero, OracleComp.liftRight_bind, OracleComp.liftRight_pure,
+    OracleComp.liftRight_query, OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
+    bcsVerifyOpeningsProg, srIOP, List.length_nil, List.length_singleton, Nat.zero_ne_one,
+    ↓reduceIte, OracleComp.liftLeft_pure, Fin.isValue]
+  dsimp only [bcsToSRHandler, StateT.run, List.lookup]
+  rw [hrts, hprev, dite_eq_left hwf]
+  simp only [bind_assoc, pure_bind, List.length_singleton]
+  refine congrArg (ProbOracleComp.query _ >>= ·) (funext fun c => ?_)
+  congr 2
+
+example (rt : List Bool) :
+    (bcsToSRHandler (Stmt := Bool) (Chal := Fin 16) 1 1 decSym false 16
+        (.inr (true, [rt], []))).run ([], []) = (do
+      let c ← ProbOracleComp.query
+        ⟨true, [], bcsExtractTable decSym false [] 1 rt⟩
+      pure (c, ([], [((true, [rt], []), c)]))) := by
+  have hwf : WellFormedFSQuery (Stmt := Bool) (Chal := Fin 16) 1 [] true [rt] [] :=
+    ⟨le_rfl, le_rfl, rfl, ⟨rfl, fun _ hi => (Nat.not_lt_zero _ hi).elim⟩⟩
+  dsimp only [bcsToSRHandler, StateT.run, List.lookup]
+  rw [dite_eq_left hwf]
+  rfl
+
+example :
+    (bcsToSRHandler (Stmt := Bool) (Chal := Fin 16) 1 1 decSym false 16
+        (.inr (true, [], []))).run ([], []) = (do
+      let c ← ProbOracleComp.sample (ProbComp.uniform (Fin 16))
+      pure (c, ([], [((true, [], []), c)]))) := by
+  have hnot : ¬ WellFormedFSQuery (Stmt := Bool) (Chal := Fin 16) 1 [] true [] [] :=
+    fun h => Nat.not_succ_le_zero 0 h.roots_pos
+  simp [bcsToSRHandler, StateT.run, hnot]
+
+example (rt : List Bool) :
+    bcsSRMemHandler 1 1 decSym false 16 (.inr (true, [rt], [])) (BCSSRState.empty, false) =
+      (PMF.uniformOfFintype (Fin 16)).map fun c =>
+        (c, (⟨[], [((true, [rt], []), c)],
+          [(true, [(bcsExtractTable decSym false [] 1 rt, c)])]⟩, false)) := by
+  have hinv : BCSCoupledInv 1 1 decSym false (⟨[], [], []⟩ : BCSSRState Bool Bool (Fin 16) 1) :=
+    bcsCoupledInv_empty 1 1 Bool Bool (Fin 16) decSym false
+  have hwf : WellFormedFSQuery (Stmt := Bool) (Chal := Fin 16) 1 [] true [rt] [] :=
+    ⟨le_rfl, le_rfl, rfl, ⟨rfl, fun _ hi => (Nat.not_lt_zero _ hi).elim⟩⟩
+  simp [bcsSRMemHandler, withBadFlag, bcsSRStepWith, BCSSRState.empty, hinv, hwf,
+    fsOutOfOrderTargets, PMF.map_comp, Function.comp_def]
+
+example (rt : List Bool) :
+    bcsSRCoupledHandler 1 1 decSym false 16 (.inr (true, [rt], [])) (BCSSRState.empty, false) =
+      (PMF.uniformOfFintype (Fin 16)).map fun c =>
+        (c, (⟨[], [((true, [rt], []), c)],
+          [(true, [(bcsExtractTable decSym false [] 1 rt, c)])]⟩, false)) := by
+  have hinv : BCSCoupledInv 1 1 decSym false (⟨[], [], []⟩ : BCSSRState Bool Bool (Fin 16) 1) :=
+    bcsCoupledInv_empty 1 1 Bool Bool (Fin 16) decSym false
+  have hwf : WellFormedFSQuery (Stmt := Bool) (Chal := Fin 16) 1 [] true [rt] [] :=
+    ⟨le_rfl, le_rfl, rfl, ⟨rfl, fun _ hi => (Nat.not_lt_zero _ hi).elim⟩⟩
+  simp [bcsSRCoupledHandler, withBadFlag, bcsSRStepWith, sriopHandler, BCSSRState.empty, hinv,
+    hwf, fsOutOfOrderTargets, PMF.map_comp, Function.comp_def]
+
 /-! ### Subtle Boundary Witness: Zero-Round `PublicCoinIOP` (`r = 0`) -/
 
 /-- Zero-round IOP checking whether the statement `x` equals `true`. -/
@@ -819,6 +887,29 @@ example :
       exact isCostBounded_bcsMTCost_bcsVerifyROM_of_queries_le zeroRoundIOP encSym false _
         (q_iop := 0) (L_path := 0) (fun _ => by simp [zeroRoundIOP]) (fun _ ho => by simp at ho)
   simpa using hbound
+
+example :
+    ProbOracleComp.runWith (sriopHandler 0 0 Bool Bool (Fin 4))
+      (bcsToSRProver zeroRoundIOP encSym decSym false 8
+        (pure (false, { roots := Fin.elim0, openings := [] }))) [] =
+      PMF.pure ((false, ⟨Fin.elim0, Fin.elim0⟩), []) := by
+  rw [← map_bcsJointExec_coupled]
+  have htr :
+      bcsExtractOracles decSym false [] 0 (Fin.elim0 : Fin 0 → List Bool) = Fin.elim0 :=
+    funext fun j => Fin.elim0 j
+  simp [bcsJointExec, BCSJointOutcome.extractedTranscript, bcsChallengesProg_zero,
+    bcsVerifyOpeningsProg, zeroRoundIOP, BCSSRState.empty, htr,
+    Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure]
+
+example :
+    (OracleComp.interpret (bcsSRMemHandler 0 0 decSym false 8)
+      (bcsExecROM zeroRoundIOP encSym
+        (pure (false, { roots := Fin.elim0, openings := [] })))).run (BCSSRState.empty, false) =
+      PMF.pure (((false, { roots := Fin.elim0, openings := [] }), false),
+        (BCSSRState.empty, false)) := by
+  rw [← bcsJointExec_map_execROM]
+  simp [bcsJointExec, bcsChallengesProg_zero, bcsVerifyOpeningsProg, zeroRoundIOP,
+    Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure]
 
 end CslibFrontierTests.Crypto.BCSStateRestoration
 
@@ -1628,3 +1719,54 @@ private theorem miniCheaterFam_queries (n : ℕ) (x leaf : Bool) :
 end CslibFrontierTests.Crypto.ConcreteBCSProverQueries
 
 end ConcreteBCSProverQueriesSection
+
+/-! ## Merkle and BCS Verifier Guard Regression Witnesses -/
+
+section MerkleGuardRegressionSection
+
+namespace CslibFrontierTests.Crypto.MerkleGuardRegression
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.BCS Cslib.OracleComp
+
+private def oversizedPath : List (List Bool) := List.replicate 100 [true]
+
+/-- Oversized authentication path (`path.length = 100 ≠ 2`) is rejected by `merkleVerifyProg`
+with `0` Merkle hash queries. -/
+example (root leaf : List Bool) :
+    IsQueryBounded (merkleVerifyProg 2 root 0 leaf oversizedPath) 0 :=
+  isQueryBounded_merkleVerifyProg_zero 2 root 0 leaf oversizedPath (by simp [oversizedPath])
+
+/-- Out-of-range leaf index (`i = 4 = 2 ^ 2`) is rejected by `merkleVerifyProg` with `0` Merkle
+hash queries even when `path.length = 2`. -/
+example (root leaf : List Bool) :
+    IsQueryBounded (merkleVerifyProg 2 root 4 leaf [[true], [false]]) 0 :=
+  isQueryBounded_merkleVerifyProg_zero 2 root 4 leaf [[true], [false]] (by decide)
+
+private def guardTestIOP : PublicCoinIOP 1 2 Bool Bool Bool (Fin 4) where
+  proveRound _ _ w _ := fun _ => w
+  queries _ _ := [(⟨0, by decide⟩, ⟨0, by decide⟩)]
+  decide x _ ans := x && (ans == [true])
+
+/-- Wrong opening count (`openings.length = 5 ≠ 1`) is rejected by `bcsVerifyOpeningsProg` with
+`0` Merkle hash queries. -/
+example (rt : List Bool) (chals : Fin 1 → Fin 4) :
+    IsQueryBounded
+      (bcsVerifyOpeningsProg guardTestIOP (fun b => [b]) true
+        { roots := fun _ => rt, openings := List.replicate 5 ⟨true, oversizedPath⟩ } chals) 0 := by
+  simp only [bcsVerifyOpeningsProg, guardTestIOP, List.length_replicate, List.length_singleton,
+    OfNat.ofNat_ne_one, ↓reduceIte]
+  exact .pure false 0
+
+/-- Unconditional Merkle query bound for `bcsVerifyROM`: even on a malicious proof whose opening
+carries an oversized path of length `100`, `bcsVerifyROM` makes at most `1 * (2 + 1) = 3` Merkle
+hash queries without any side condition on opening path lengths. -/
+example (rt : List Bool) :
+    IsCostBounded bcsMTCost
+      (bcsVerifyROM guardTestIOP (fun b => [b]) true
+        { roots := fun _ => rt, openings := [⟨true, oversizedPath⟩] }) 3 :=
+  isCostBounded_bcsMTCost_bcsVerifyROM_of_query_count guardTestIOP (fun b => [b]) true _
+    (q_iop := 1) fun _ => le_rfl
+
+end CslibFrontierTests.Crypto.MerkleGuardRegression
+
+end MerkleGuardRegressionSection

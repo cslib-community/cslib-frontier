@@ -31,6 +31,7 @@ encoded-length factors as the deterministic bound.
 
 ## Main results
 
+* `Cslib.Complexity.SolvesWithErrorInPowerExpTime.mono_measure`: enlarge the instance parameter.
 * `Cslib.Complexity.solvesWithErrorInPowerExpTime_deterministic_iff`: at zero error, the
   bound for a language agrees with deterministic decidability.
 * `Cslib.Complexity.SolvesWithErrorInPowerExpTime.of_promiseReduction`: transfer the power
@@ -47,6 +48,8 @@ encoded-length factors as the deterministic bound.
   amplify exact-output computations using the same schedule and a plurality verifier.
 * `Cslib.Complexity.ComputesWithErrorInPowerExpTime.combine_polyTime`:
   apply a polynomial-time function to two exact outputs with the same error and power bounds.
+* `Cslib.Complexity.SolvesWithErrorInPowerExpTime.of_polyTime_linear_reduction`:
+  transfer along a polynomial-time many-one reduction with linear parameter blowup.
 -/
 
 public section
@@ -78,6 +81,18 @@ theorem SolvesWithErrorInPowerExpTime.mono_error {Q : PromiseProblem α} {E₁ E
     SolvesWithErrorInPowerExpTime Q enc E₂ μ p := by
   obtain ⟨C, e, h⟩ := h
   exact ⟨C, e, h.mono_error hE⟩
+
+/-- At a nonnegative power, enlarging the instance parameter only relaxes the time bound. -/
+theorem SolvesWithErrorInPowerExpTime.mono_measure {Q : PromiseProblem α} {E : ErrorModel}
+    {ν : α → ℕ} (h : SolvesWithErrorInPowerExpTime Q enc E μ p)
+    (hμ : ∀ a, μ a ≤ ν a) (hp : 0 ≤ p) :
+    SolvesWithErrorInPowerExpTime Q enc E ν p := by
+  obtain ⟨C, e, h⟩ := h
+  refine ⟨C, e, h.mono 1 (fun a => ?_) (fun _ => by positivity)⟩
+  have hbase : (μ a + 1 : ℝ) ≤ (ν a + 1 : ℝ) := by exact_mod_cast Nat.add_le_add_right (hμ a) 1
+  exact (two_rpow_mul_pow_le_two_rpow_mul_pow
+    (mul_le_mul_of_nonneg_left (Real.rpow_le_rpow (by positivity) hbase hp)
+      (Nat.cast_nonneg C)) le_rfl).trans (by simp)
 
 private theorem exists_seededClockOfWidth {β : Type} {encOut : β ↪ List Bool}
     {q : ℝ} (hpq : p ≤ q) {ℓ : α → ℕ} {V : α × List Bool → β}
@@ -592,5 +607,21 @@ theorem SolvesWithErrorInPowerExpTime.of_polyTime_promiseReduction
   rw [← max_eq_right (mul_nonneg hb hp)]
   exact hB.of_promiseReduction ⟨0, e, by simpa only [Nat.cast_zero, zero_mul] using he⟩
     hyes hno hsize hp
+
+/-- Along a polynomial-time many-one reduction with linear parameter bound
+`μB (r a) ≤ K * μ a + K`, a target solver at power `p ≥ 0` gives a source solver at the same
+power `p` and error profile `E`. -/
+theorem SolvesWithErrorInPowerExpTime.of_polyTime_linear_reduction
+    {β : Type} {encB : β ↪ List Bool} {A : Set α} {B : Set β} {E : ErrorModel}
+    {μB : β → ℕ} {r : α → β} (hr : ComputableInPolyTime r enc encB)
+    (hmem : ∀ a, a ∈ A ↔ r a ∈ B) {K : ℕ}
+    (hsize : ∀ a, μB (r a) ≤ K * μ a + K) (hp : 0 ≤ p)
+    (hB : SolvesWithErrorInPowerExpTime (ofSet B) encB E μB p) :
+    SolvesWithErrorInPowerExpTime (ofSet A) enc E μ p := by
+  simpa only [one_mul] using hB.of_polyTime_promiseReduction (A := ofSet A) hr
+    (fun a ha => (hmem a).mp ha) (fun a ha => mt (hmem a).mpr ha) (K := K) (b := 1) (fun a => by
+      rw [Real.rpow_one]
+      exact_mod_cast (show μB (r a) + 1 ≤ (K + 1) * (μ a + 1) by nlinarith [hsize a]))
+    zero_le_one hp
 
 end Cslib.Complexity

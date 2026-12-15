@@ -4,7 +4,11 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: OpenAI, Andrew Barnes
 -/
 
-import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Admissibility
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Crossing
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Excess
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Product
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Readings
 import Mathlib.Combinatorics.SimpleGraph.Diam
 
 /-!
@@ -14,8 +18,8 @@ The unit square `[0, 1]^2`, given by the four inequalities `0 ≤ x i` and `-1 �
 `RationalHPolytope` with a regular presentation. The tests check that it is simple, has
 dimension `2` and four facets, that its vertices are the four corners, that its graph is connected
 with diameter `2` (opposite corners are not adjacent), and that `x 0 + x 1` is an objective whose
-extreme vertices are opposite corners, giving an `Example`. They also elaborate
-`not_polynomialHirsch_of_main`.
+extreme vertices are opposite corners, giving an `Example`. They also test products, excess
+padding, blocking systems, admissibility, implicit clocks, and episode grids.
 -/
 
 namespace CslibFrontierTests.PolyhedraHirsch
@@ -84,7 +88,7 @@ noncomputable abbrev square : RationalHPolytope where
 
 example : IsSimple square.body := isRegular.isSimple
 
-example : square.dimension = 2 := by
+theorem square_dimension : square.dimension = 2 := by
   rw [RationalHPolytope.dimension, isRegular.dim_body square.nonempty, finrank_fin_fun]
 
 /-- Every row is active somewhere: at the corner `0` for `(i, false)` and `1` for `(i, true)`. -/
@@ -94,7 +98,7 @@ theorem used_eq_univ : squareSystem.used = univ := by
   · exact ⟨0, mem_body.mpr fun _ => by simp, mem_active_false.mpr rfl⟩
   · exact ⟨1, mem_body.mpr fun _ => by simp, mem_active_true.mpr rfl⟩
 
-example : square.facetCount = 4 := by
+theorem square_facetCount : square.facetCount = 4 := by
   rw [RationalHPolytope.facetCount, isRegular.ncard_facets, used_eq_univ, ncard_univ]
   simp
 
@@ -245,5 +249,84 @@ noncomputable def squareExample : Hirsch.Example := ⟨square, sumObjective⟩
 /-! ### The Hirsch statements -/
 
 example : Hirsch.MainTheorem → ¬ Hirsch.PolynomialHirsch := Hirsch.not_polynomialHirsch_of_main
+
+/-! ### Products, padding, and the `CapLemma` reductions -/
+
+/-- The product of two unit squares is a regular `4`-dimensional rational H-polytope with `8`
+facets, distance at least `2` between lifted opposite corners, and lifted objective gap `1`. -/
+example :
+    let cube4 := square.product square
+    cube4.sys.IsRegular ∧ cube4.dimension = 4 ∧ cube4.facetCount = 8 ∧
+      2 ≤ cube4.dist 1 (square.pair square bottom bottom) (square.pair square top top) ∧
+      (square.productObjective square sumObjective).gap
+        (square.pair square top top) (square.pair square bottom bottom) = 1 := by
+  refine ⟨square.product_isRegular square isRegular isRegular, ?_, ?_, ?_, ?_⟩
+  · rw [square.product_dimension square, square_dimension]
+  · rw [square.product_facetCount square isRegular isRegular, square_facetCount]
+  · have hdist := square.product_dist square isRegular isRegular le_rfl
+      (square.pair square bottom bottom) (square.pair square top top)
+    simpa [dist_bottom_top] using hdist
+  · simp only [RationalHPolytope.productObjective_gap, RationalHPolytope.project_pair]
+    exact sumObjective.gap_extremes
+
+/-- Padding the unit square with `pad_excess` at the tight boundary `d = 5, excess = 4`
+(`facetCount + 2 = 6 = excess + dimension`) yields a regular `5`-polytope with `9` facets and two
+vertices at edge distance at least `2`. -/
+example :
+    ∃ padded : RationalHPolytope, padded.sys.IsRegular ∧ padded.dimension = 5 ∧
+      padded.facetCount = 9 ∧ ∃ src dst : padded.V, 2 ≤ padded.dist 1 src dst := by
+  obtain ⟨padded, hreg, hdim, hfac, src, dst, hdist⟩ :=
+    Hirsch.pad_excess square isRegular (d := 5) (excess := 4)
+      (by rw [square_dimension]) (by rw [square_facetCount, square_dimension]) le_rfl bottom top
+  exact ⟨padded, hreg, hdim, hfac, src, dst, dist_bottom_top ▸ hdist⟩
+
+/-! ### Blocking systems, admissibility, implicit clocks, and episode grids -/
+
+/-- A one-coordinate static blocking system `0 ≤ x ()`. -/
+noncomputable def unitBlocking : Hirsch.Blocking Unit Unit where
+  coeff _ := LinearMap.proj ()
+  slope _ := 0
+  offset _ := 0
+  monotone _ _ _ h := h ()
+  positive _ := by norm_num
+  individual _ := ⟨(), 1, by norm_num, by simp⟩
+
+/-- At `(0, 0)`, the single row of `unitBlocking` is active, so `(0, 0)` is `0`-thin, admissible
+for `Set.univ`, and has a tight row; the capped system is compact and admits strict witnesses. -/
+example :
+    (0, 0) ∈ unitBlocking.thin 0 ∧
+      (0, 0) ∈ unitBlocking.admissible (fun s => s = univ) 0 ∧
+      (unitBlocking.system.active (0, 0)).Nonempty ∧
+      IsCompact (unitBlocking.capped 1 5).body ∧
+      ∃ roof vec, ∀ t ∈ Icc (0 : ℝ) 1,
+        (Hirsch.Data.ofSystem (unitBlocking.capped 1 roof)).Strict (t, vec) := by
+  have hmem : (0, 0) ∈ unitBlocking.system.body := fun _ => by
+    simp [unitBlocking, Hirsch.Blocking.system]
+  have hact : () ∈ unitBlocking.system.active (0, 0) := by
+    simp [unitBlocking, Hirsch.Blocking.system, InequalitySystem.active]
+  have hdirs : (unitBlocking.slice 0).directions (unitBlocking.system.active (0, 0)) = ⊥ := by
+    rw [eq_bot_iff]
+    intro v hv
+    ext u
+    exact (InequalitySystem.mem_directions _).mp hv () hact
+  have hthin : (0, 0) ∈ unitBlocking.thin 0 := ⟨hmem, by simp [hdirs]⟩
+  have hadm : (0, 0) ∈ unitBlocking.admissible (fun s => s = univ) 0 :=
+    unitBlocking.thin_admissible (viable := fun s => s = univ) rfl hthin
+  have htight : (unitBlocking.system.active (0, 0)).Nonempty :=
+    unitBlocking.exists_tight (fun s hs => by simp [hs]) hadm
+  exact ⟨hthin, hadm, htight, unitBlocking.compact_capped 1 5,
+    unitBlocking.strict_witnesses one_pos⟩
+
+/-- A constant early bound `1` and late bound `0` yield implicit clock `1`, and a time gap `[0, 1]`
+spans some episode of `grid 8`. -/
+example :
+    let early : Hirsch.Readings.Upper Unit := ⟨fun _ => 0, fun _ => 1, fun _ => by norm_num⟩
+    let late : Hirsch.Readings.Upper Unit := ⟨fun _ => 0, fun _ => 0, fun _ => by norm_num⟩
+    Hirsch.Readings.clock early late = 1 ∧
+      ∃ idx, Hirsch.Spans 0 1 ((Hirsch.grid 8).left idx) ((Hirsch.grid 8).right idx) := by
+  intro early late
+  refine ⟨((Hirsch.Readings.fixed_point early late 1).mpr ?_).symm,
+    Hirsch.grid_spanned (scale := 8) (by decide) (by norm_num) (by norm_num) (by norm_num)⟩
+  simp [early, late, Hirsch.Readings.Upper.bound, Hirsch.Readings.Upper.line]
 
 end CslibFrontierTests.PolyhedraHirsch

@@ -52,6 +52,10 @@ framed routing specs are original formalization infrastructure over `StepCoordPr
 * `packRelCoord_lt`: bit-width bound for `packRelCoord`.
 * `unpackRelCoord_packRelCoord`: round-trip correctness for `packRelCoord` and `unpackRelCoord`.
 * `SeedEvalReady.congr_outside`: preservation of `SeedEvalReady` outside the `clmul` table slice.
+* `SeedEvalReady.dt_charBits_lt_w`: character bit width `< w` for double-tabled child routers.
+* `routerScratch_disjoint_of_ready`: router scratch disjointness from the bitstream, `clmul` table,
+  and below `scratchBase`.
+* `routerRoundCost_eq_bound`: agreement between `routerRoundCost` and `routerRoundCostBound`.
 * `routerRoundProg_spec`: framed `SeedEvalReady` specification for `routerRoundGenProg`.
 * `idCompressorProg_spec`: framed `SeedEvalReady` specification for `idCompressorGenProg`.
 * `primZeroToCoordOneProg_spec`: framed `0 → 1` coordinate-routing specification.
@@ -63,6 +67,12 @@ framed routing specs are original formalization infrastructure over `StepCoordPr
 * `nodeQuery_match_eq_of_mem_nodeDom`: `nodeQuery` hit characterization inside a node domain.
 * `eq_none_of_misses`: missed-query characterization for keys not stored at a level.
 * `storeLvl_ne_of_nodeQuery_miss`: non-membership of `storeLvl` from a missed `nodeQuery`.
+
+## Implementation notes
+
+* `routerSeedBits_dt_bounds`: lower and upper width bounds for double-tabled child routers
+  (`1 ≤ c`, `1 ≤ c * d`, `c * d * 2 ^ b ≤ P.routerSeedBits ℓ`, and
+  `c * b + P.branchBits ℓ ≤ P.routerSeedBits ℓ`).
 
 ## References
 
@@ -124,7 +134,8 @@ theorem extractBits_congr_of_slice {base₁ off₁ base₂ off₂ len relOff B w
   rw [Nat.add_assoc, Nat.add_assoc]
   exact readBitsAt_congr_of_slice hlen (Nat.lt_of_lt_of_le (Nat.add_lt_add_left i.isLt _) hsub) heq
 
-private theorem routerSeedBits_dt_bounds (P : TreeSchedule) {ℓ : ℕ}
+/-- Lower and upper seed-width bounds for double-tabled child routers at level `ℓ`. -/
+theorem routerSeedBits_dt_bounds (P : TreeSchedule) {ℓ : ℕ}
     (hdt : P.usesDoubleTabRouter ℓ) :
     let c := FeistelPerm.childRouterChars P.epsInv
     let d := 2 * FeistelPerm.childRouterRep P.epsInv P.alphaInv * c
@@ -496,6 +507,20 @@ theorem SeedEvalReady.remBits_lt {P : TreeSchedule}
   dsimp only [TreeSchedule.remBits]
   omega
 
+/-- Character bit width `< w` for a double-tabled child router at level `ℓ` when the router seed
+slice fits in `totalBits`. -/
+theorem SeedEvalReady.dt_charBits_lt_w {P : TreeSchedule}
+    {w totalBits streamBase seedBitOff clmulBase scratchBase n_clmul ℓ : ℕ} {s : Memory.State}
+    (hr : SeedEvalReady P w totalBits streamBase clmulBase scratchBase n_clmul s)
+    (hbd : seedBitOff + P.routerSeedBits ℓ ≤ totalBits)
+    (hdt : P.usesDoubleTabRouter ℓ) :
+    FeistelPerm.childRouterCharBits (FeistelPerm.childRouterChars P.epsInv)
+      (P.routerRightUniv ℓ) < w := by
+  obtain ⟨_, hcd1, hcd_le, _⟩ := routerSeedBits_dt_bounds P hdt
+  exact (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp
+    ((Nat.le_mul_of_pos_left (2 ^ _) hcd1).trans_lt
+      (hr.hfit_tb.of_le (hcd_le.trans ((Nat.le_add_left _ _).trans hbd))))
+
 private theorem mkTriParamsValid {P : TreeSchedule}
     {w totalBits streamBase seedBitOff clmulBase scratchBase n_clmul U sOut kDeg : ℕ}
     {s₀ : Memory.State}
@@ -586,16 +611,13 @@ private theorem routerRoundPre_of_ready {P : TreeSchedule}
   · rw [ite_eq_left (hlay.uses_iff.mpr hdt), hlay.dt_eq hdt]
     have hbd_dt := (routerLevelLayout_valid hlay).dt_seed_end_le (hlay.uses_iff.mpr hdt)
     rw [hlay.dt_eq hdt] at hbd_dt
-    obtain ⟨_, hcd1, hcd_le, _⟩ := routerSeedBits_dt_bounds P hdt
+    obtain ⟨_, _, hcd_le, _⟩ := routerSeedBits_dt_bounds P hdt
     let c := FeistelPerm.childRouterChars P.epsInv
     let d := 2 * FeistelPerm.childRouterRep P.epsInv P.alphaInv * c
     let b := FeistelPerm.childRouterCharBits c (P.routerRightUniv ℓ)
     have hfit_cd2 : Fits w (c * d * 2 ^ b) :=
       hr.hfit_tb.of_le (hcd_le.trans ((Nat.le_add_left _ _).trans hbd))
-    have hb_lt : b < w :=
-      (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp
-        ((Nat.le_mul_of_pos_left (2 ^ b) hcd1).trans_lt hfit_cd2)
-    exact ⟨totalBits, rfl, hb_lt, (hr.branchBits_lt hℓ).le, hfit_cd2,
+    exact ⟨totalBits, rfl, hr.dt_charBits_lt_w hbd hdt, (hr.branchBits_lt hℓ).le, hfit_cd2,
       hr.hfit_tb.of_le hbd_dt, hbd_dt, hr.hfr_st⟩
   · rw [ite_eq_right (mt hlay.uses_iff.mp hdt)]
     exact evalTrinomialPre_of_ready hr rfl rfl (hlay.tri_vp hdt) hz_fit
@@ -624,7 +646,8 @@ private theorem triScratch_disjoint_of_safe {w totalBits streamBase clmulBase sc
   obtain ⟨_, _, hdisj_cs, hdisj_ss⟩ := hsafe
   exact ⟨Set.Ico_disjoint_Ico.mpr (by omega), Set.Ico_disjoint_Ico.mpr (by omega), fun _ ha => ha.1⟩
 
-private theorem routerScratch_disjoint_of_ready {P : TreeSchedule}
+/-- Router scratch disjointness from the bitstream, `clmul` table, and below `scratchBase`. -/
+theorem routerScratch_disjoint_of_ready {P : TreeSchedule}
     {w totalBits streamBase seedBitOff clmulBase scratchBase n_clmul ℓ : ℕ} {s : Memory.State}
     (hr : SeedEvalReady P w totalBits streamBase clmulBase scratchBase n_clmul s)
     (hℓ : ℓ < P.depth) :
@@ -693,7 +716,8 @@ private theorem lift_framed_ready_union {P : TreeSchedule}
   exact lift_framed_ready hr hft hc (Set.disjoint_union_left.mpr ⟨h1a, h2a⟩)
     (Set.disjoint_union_left.mpr ⟨h1b, h2b⟩) fun a ha => ha.elim (h1c a) (h2c a)
 
-private theorem routerRoundCost_eq_bound (P : TreeSchedule)
+/-- Agreement between `routerRoundCost` on `mkRouterEvalParams` and `routerRoundCostBound`. -/
+theorem routerRoundCost_eq_bound (P : TreeSchedule)
     (ℓ w streamBase seedBitOff clmulBase scratchBase n_clmul : ℕ) :
     routerRoundCost (mkRouterEvalParams P ℓ w streamBase seedBitOff clmulBase scratchBase n_clmul) =
       routerRoundCostBound P ℓ n_clmul := by
@@ -830,11 +854,10 @@ theorem primZeroToCoordOneProg_spec {P : TreeSchedule} {seeds : P.SeedAssignment
       have hfst := seeds.primZeroToOneEquiv_fst (⟨0, P.numNodes_pos 0⟩, (xL, xR))
       have h1a := seeds.primOneToCoordOneEquiv_apply
         (seeds.primZeroToOneEquiv (⟨0, P.numNodes_pos 0⟩, (xL, xR)))
-      dsimp only [c₁]
-      rw [h1a]
-      dsimp only [TreeSchedule.LevelCoord.node]
+      have h1n : c₁.node = (seeds.primZeroToOneEquiv (⟨0, P.numNodes_pos 0⟩, (xL, xR))).1 :=
+        congrArg TreeSchedule.LevelCoord.node h1a
       dsimp only [p, mkPrimZeroOneParams] at hu1 ⊢
-      rw [hfst, hu1, hresR, htop_seed]
+      rw [h1n, hfst, hu1, hresR, htop_seed]
       dsimp only [extractNodeSeed, TreeSchedule.routerSeedOfNodeSeed]
       rw [P.val_childNodeEquiv, FeistelPerm.val_feistelHead]
       simp only [Nat.zero_shiftLeft, Nat.zero_add]
@@ -955,7 +978,8 @@ theorem coordOneToPrimZeroProg_spec {P : TreeSchedule} {seeds : P.SeedAssignment
           (FeistelPerm.idCompressorRound (P.idBits 1) (P.idCompRightUniv 1)
             (extractIdSeed P 1 streamBase (lvl1BaseOff + c₁.node.val * lvl1Stride) n_clmul w
               s₀.mem) c₁.quot).val := by
-        rw [← h1_id_seed, h1_eq, FeistelPerm.feistelPair, FeistelPerm.val_feistelHead, hfst0]
+        simp only [h1_eq, FeistelPerm.feistelPair, FeistelPerm.val_feistelHead, hfst0,
+          hlvl1_seed pu1, idSeedOfNodeSeed_extractNodeSeed P]
       rw [hprimL, ← clientResult_width (w := w), hresI]
       dsimp only
       rw [FeistelPerm.idCompressorPerm_apply, FeistelPerm.feistelPair,
@@ -995,7 +1019,7 @@ private theorem stepCoord_fwd_coords_rel {P : TreeSchedule} (seeds : P.SeedAssig
       ∀ hu' : uAnc_val * (numParent * 2 ^ P.branchBits m) + v' < P.numNodes (m + 1),
       seeds.seed (m + 1) hm ⟨uAnc_val * (numParent * 2 ^ P.branchBits m) + v', hu'⟩ =
         extractNodeSeed P (m + 1) streamBase (childBaseOff + v' * childStride) n_clmul w mem) :
-    let c_m : P.LevelCoord m := (⟨uAnc_val * numParent + v_m, hu_m⟩, id_m, q_m)
+    let c_m : P.LevelCoord m := ⟨⟨uAnc_val * numParent + v_m, hu_m⟩, id_m, q_m⟩
     let c_next := seeds.stepCoordEquiv h1 hm c_m
     let xR_val := id_m.val >>> P.branchBits m
     let primR_val := xR_val >>> P.idBits (m + 1)
@@ -1108,7 +1132,7 @@ theorem stepCoordFwdProg_spec {P : TreeSchedule} {seeds : P.SeedAssignment}
     let sp := mkStepCoordParams P m w streamBase parentBaseOff parentStride
       childBaseOff childStride clmulBase scratchBase n_clmul
     let prog := stepCoordFwdGenProg (sp, ⟨v_m, id_m.val, q_rel⟩)
-    let c_m : P.LevelCoord m := (⟨uAnc_val * numParent + v_m, hu_m⟩, id_m, q_m)
+    let c_m : P.LevelCoord m := ⟨⟨uAnc_val * numParent + v_m, hu_m⟩, id_m, q_m⟩
     let c_next := seeds.stepCoordEquiv h1 hm c_m
     let rOff := sp.parentBaseBitOff + v_m * sp.parentNodeSeedBits + sp.parentIdSeedBits
     let rp := setRouterBitOff sp.routerTemplate rOff
@@ -1215,9 +1239,9 @@ theorem stepCoordFwdGlobal_spec {P : TreeSchedule} {seeds : P.SeedAssignment}
       (SeedEvalPost P w totalBits streamBase clmulBase scratchBase n_clmul s₀
         ⟨c_next.node.val, c_next.id.val, c_next.quot.val⟩) := by
   intro sp prog c_next rOff rp tp_id
-  have hcm_eta : (⟨0 * P.numNodes m + c_m.node.val,
-      by simp only [Nat.zero_mul, Nat.zero_add, c_m.node.isLt]⟩, c_m.id, c_m.quot) = c_m := by
-    rcases c_m with ⟨u, id, q⟩
+  have hcm_eta : (⟨⟨0 * P.numNodes m + c_m.node.val,
+      by simp only [Nat.zero_mul, Nat.zero_add, c_m.node.isLt]⟩, c_m.id, c_m.quot⟩ :
+      P.LevelCoord m) = c_m := by
     ext <;> simp only [Nat.zero_mul, Nat.zero_add]
   obtain ⟨hpre, v_next, _, rem_m, hnode_eq, hquot_eq, hft⟩ :=
     stepCoordFwdProg_spec (uAnc_val := 0) (numParent := P.numNodes m) hr hwf₀ h1 hm
@@ -1367,8 +1391,8 @@ theorem stepCoordInvProg_spec {P : TreeSchedule} {seeds : P.SeedAssignment}
       (fun v' hv' _ => by
         simpa only [Nat.zero_mul, Nat.zero_add] using hchild_seed ⟨v', hnum_succ ▸ hv'⟩)
   simp only [Nat.zero_mul, Nat.zero_add] at hnode_eq hid_eq hquot_eq
-  rw [show (⟨c_m.node.val, c_m.node.isLt⟩, c_m.id, c_m.quot) = c_m from rfl, hfwd]
-    at hnode_eq hid_eq hquot_eq
+  rw [show (⟨⟨c_m.node.val, c_m.node.isLt⟩, c_m.id, c_m.quot⟩ : P.LevelCoord m) = c_m from rfl,
+      hfwd] at hnode_eq hid_eq hquot_eq
   have hxR_fit := stepCoord_xR_fit hr h1 hm.le c_m.id
   have hrOff_bd : rOff + P.routerSeedBits m ≤ totalBits := by
     dsimp only [rOff, sp, mkStepCoordParams]

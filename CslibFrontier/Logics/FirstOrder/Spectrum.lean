@@ -20,6 +20,7 @@ import Mathlib.Data.Set.Card.Arithmetic
 import Mathlib.Data.Set.Finite.Basic
 import Mathlib.SetTheory.Cardinal.Finite
 import Mathlib.SetTheory.Cardinal.NatCard
+import Mathlib.Tactic.FinCases
 
 /-!
 # Spectra of first-order and second-order sentences
@@ -106,7 +107,7 @@ namespace Cslib.Logic
 
 @[simp]
 theorem Vocabulary.empty_wellFormed_iff (a : EncodedStructure) :
-    Vocabulary.empty.WellFormed a ↔ a.2 = [] := by
+    Vocabulary.empty.WellFormed a ↔ a.tables = [] := by
   constructor
   · rintro ⟨hlen, -⟩
     exact List.eq_nil_of_length_eq_zero hlen
