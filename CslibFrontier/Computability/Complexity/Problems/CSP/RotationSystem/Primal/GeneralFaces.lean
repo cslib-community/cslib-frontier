@@ -17,11 +17,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Para
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.ContractionGenus
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Equivalence
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Star
-import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Transport
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexJoinGenus
-import CslibFrontier.Foundations.GroupTheory.Perm.Doubled
-import Mathlib.Data.Fintype.Sum
-import Mathlib.Data.List.NodupEquivFin
 
 /-!
 # Scope faces in an arbitrary polygonal drawing
@@ -43,6 +39,8 @@ namespace Cslib.Complexity.CSP
 
 open Cslib.Logic.PL
 open Graph.RotationSystem
+
+attribute [local irreducible] Graph.RotationSystem.NumericalGenusZero
 
 variable {Rel V : Type} [DecidableEq V]
 
@@ -79,8 +77,9 @@ omit [DecidableEq V] in
 /-- Every argument occurrence represents the face assigned to its own constraint row. -/
 theorem ScopeFaceWalks.faceEmbedding_eq_of_occurrence {F : CSP Rel V} {G : Graph}
     {r : G.RotationSystem} (walks : ScopeFaceWalks F r) (o : F.Occurrence) :
-    walks.faceEmbedding ⟨o.1, Nat.zero_lt_of_lt o.2.isLt⟩ = Quotient.mk _ (walks.darts o) := by
-  let first : F.Occurrence := ⟨o.1, ⟨0, Nat.zero_lt_of_lt o.2.isLt⟩⟩
+    walks.faceEmbedding ⟨o.constraint, Nat.zero_lt_of_lt o.pos.isLt⟩ =
+      Quotient.mk _ (walks.darts o) := by
+  let first : F.Occurrence := ⟨o.constraint, ⟨0, Nat.zero_lt_of_lt o.pos.isLt⟩⟩
   have same := (sameCycle_argumentPermutation first o).mpr rfl
   change (Quotient.mk _ (walks.darts first) : r.Face) = Quotient.mk _ (walks.darts o)
   exact Quotient.sound (same.map_of_semiconj fun a => (walks.successor a).symm)
@@ -97,10 +96,9 @@ theorem ScopeFaceWalks.exists_ordered_incidence_rotation {F : CSP Rel V} {G : Gr
     r.exists_copy_faceDarts hG hr (index.symm.toEmbedding.trans walks.darts)
   let chosen (i : Fin (polygonGraph F).edges.length) := lift (walks.darts (index.symm i))
   obtain ⟨t, ht, hstep⟩ := s.exists_restrict_to_oriented_suffix hH hs chosen hlen hindex
-  let K := orientedEdgeGraph chosen
-  let e : Graph.Dart (polygonGraph F) ≃ Graph.Dart K :=
-    (finCongr (show (polygonGraph F).edges.length = K.edges.length by
-      simp [K, orientedEdgeGraph])).prodCongr (Equiv.refl Bool)
+  let e : Graph.Dart (polygonGraph F) ≃ Graph.Dart (orientedEdgeGraph chosen) :=
+    (finCongr (show (polygonGraph F).edges.length = (orientedEdgeGraph chosen).edges.length by
+      simp [orientedEdgeGraph])).prodCongr (Equiv.refl Bool)
   have heDart (o : F.Occurrence) (b : Bool) :
       e (polygonDart o b) = orientedEdgeDart chosen (index o) b := rfl
   have hchosen (o : F.Occurrence) :
@@ -130,19 +128,19 @@ theorem ScopeFaceWalks.exists_ordered_incidence_rotation {F : CSP Rel V} {G : Gr
     obtain ⟨⟨p, bit⟩, rfl⟩ := (polygonDartEquiv F).surjective b
     simp only [polygonDartEquiv_apply, hOrient, hPolygon, walks.vertex_eq_iff]
     exact (List.idxOf_inj (CSP.mem_distinctVars.mpr (endpoint o tag).var_mem)).symm
-  have hInv (a b : Graph.Dart K) : (e.symm a).vertex = (e.symm b).vertex ↔
+  have hInv (a b : Graph.Dart (orientedEdgeGraph chosen)) : (e.symm a).vertex = (e.symm b).vertex ↔
       a.vertex = b.vertex := by
     simpa only [Equiv.apply_symm_apply] using (hf (e.symm a) (e.symm b)).symm
-  have hrev (a : Graph.Dart K) : e.symm a.reverse = (e.symm a).reverse := rfl
-  let t' := t.transport e.symm hInv
-  have ht' : t'.NumericalGenusZero := t.numericalGenusZero_transport e.symm hInv hrev
+  have hrev (a : Graph.Dart (orientedEdgeGraph chosen)) :
+      e.symm a.reverse = (e.symm a).reverse := rfl
+  have ht' := t.numericalGenusZero_transport e.symm hInv hrev
     (orientedEdgeGraph_endpoints_declared chosen hH) polygon_endpoints_declared ht
-  have horder (o : F.Occurrence) : t'.faceNext (polygonDart o false) =
+  have horder (o : F.Occurrence) : (t.transport e.symm hInv).faceNext (polygonDart o false) =
       polygonDart (argumentPermutation F o) false := by
     have h := t.faceNext_transport e.symm hInv hrev (e (polygonDart o false))
     rw [Equiv.symm_apply_apply] at h
     rw [← h, heDart, hstep _ _ (hchosen o), ← heDart, Equiv.symm_apply_apply]
-  obtain ⟨q, hq, heq⟩ := (exists_ordered_rotation_polygon_iff t').mpr horder
+  obtain ⟨q, hq, heq⟩ := (exists_ordered_rotation_polygon_iff (t.transport e.symm hInv)).mpr horder
   exact ⟨q, (numericalGenusZero_polygon_iff q hq).mp (heq.symm ▸ ht'), hq⟩
 
 private def ScopeFaceWalks.ofPolygon {F : CSP Rel V} {r : Graph.RotationSystem (polygonGraph F)}
@@ -202,9 +200,8 @@ private theorem ScopeFaceWalks.exists_connected {F : CSP Rel V} (root n : ℕ) {
   have hne : h.vertex ≠ k.vertex := by
     intro he
     exact hsep (by rw [← he]; exact SameComponent.refl (vertex_mem hG h))
-  have hgen : s.NumericalGenusZero := by
-    apply (s.numericalGenusZero_contractLastEdge_iff hne hK).mp
-    change ((r.insertEdge h k).contractLastEdge hne).NumericalGenusZero
+  have hgen : (r.insertEdge h k).NumericalGenusZero := by
+    apply ((r.insertEdge h k).numericalGenusZero_contractLastEdge_iff hne hK).mp
     rw [contractLastEdge_insertEdge]
     exact r.numericalGenusZero_mergeVertices_of_not_sameComponent hG hr k h hne.symm hsep
   have hfree' (x : ℕ) (hx : x ∈ K.vertices) :
@@ -289,9 +286,10 @@ private theorem ScopeFaceWalks.exists_with_extra_vertices {F : CSP Rel V} {G : G
           (fun he => ha _ (Sum.inl.inj (e.injective he)).symm)
           (fun he => by cases e.injective he)]
         rfl }
-  have hz : s.NumericalGenusZero := u.numericalGenusZero_mergeVertices_of_not_sameComponent
-    hUnion (r.numericalGenusZero_disjointUnion _ hG hS hr (numericalGenusZero_starRotation m))
-    h k hne hsep
+  have hz :=
+    (r.disjointUnion (starRotation m)).numericalGenusZero_mergeVertices_of_not_sameComponent
+      hUnion (r.numericalGenusZero_disjointUnion _ hG hS hr (numericalGenusZero_starRotation m))
+      h k hne hsep
   let even : ℕ ↪ ℕ := ⟨fun v => 2 * v, mul_right_injective₀ (by decide : (2 : ℕ) ≠ 0)⟩
   let odd : ℕ ↪ ℕ := ⟨fun v => 2 * v + 1, fun _ _ he => even.injective (Nat.add_right_cancel he)⟩
   have memH (v : ℕ) : v ∈ H.vertices ↔
@@ -357,22 +355,23 @@ theorem AdmitsScopeFaceDrawing.of_sublist {A F : CSP Rel V} (h : AdmitsScopeFace
   have hscope (i : Fin A.length) : A[i.val].scope = F[(f i).val].scope :=
     congrArg Constraint.scope (hf i)
   let lift : A.Occurrence ↪ F.Occurrence :=
-    ⟨fun o => ⟨f o.1, Fin.cast (congrArg List.length (hscope o.1)) o.2⟩, by
+    ⟨fun o => ⟨f o.constraint, Fin.cast (congrArg List.length (hscope o.constraint)) o.pos⟩, by
       rintro ⟨i, a⟩ ⟨j, b⟩ he
-      obtain rfl : i = j := f.injective (congrArg Sigma.fst he)
-      exact congrArg (Sigma.mk i) (Fin.ext (congrArg (fun o : F.Occurrence => o.2.val) he))⟩
+      obtain rfl : i = j := f.injective (congrArg CSP.Occurrence.constraint he)
+      exact congrArg (CSP.Occurrence.mk i)
+        (Fin.ext (congrArg (fun o : F.Occurrence => o.pos.val) he))⟩
   have hvar (o : A.Occurrence) : (lift o).var = o.var := by
     have get_cast {xs ys : List V} (he : xs = ys) (i : Fin xs.length) :
         ys.get (Fin.cast (congrArg List.length he) i) = xs.get i := by
       subst ys
       rfl
-    exact get_cast (hscope o.1) o.2
+    exact get_cast (hscope o.constraint) o.pos
   have hsucc (o : A.Occurrence) :
       argumentPermutation F (lift o) = lift (argumentPermutation A o) := by
-    let e := congrArg List.length (hscope o.1)
-    change (⟨f o.1, finRotate _ (Fin.cast e o.2)⟩ : F.Occurrence) =
-      ⟨f o.1, Fin.cast e (finRotate _ o.2)⟩
-    apply congrArg (Sigma.mk (f o.1))
+    let e := congrArg List.length (hscope o.constraint)
+    change (⟨f o.constraint, finRotate _ (Fin.cast e o.pos)⟩ : F.Occurrence) =
+      ⟨f o.constraint, Fin.cast e (finRotate _ o.pos)⟩
+    apply congrArg (CSP.Occurrence.mk (f o.constraint))
     apply Fin.ext
     simp only [val_finRotate, Fin.val_cast, e]
   refine ⟨G, D, hD, hG, ⟨⟨lift.trans walks.darts, ?_, ?_⟩⟩⟩

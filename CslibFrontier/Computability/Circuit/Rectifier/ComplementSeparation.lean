@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Rectifier.Basic
 public import CslibFrontier.Foundations.Combinatorics.BrownMatrix
-import Mathlib.Data.Fintype.Sum
+import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import Mathlib.NumberTheory.LSeries.PrimesInAP
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -384,13 +384,9 @@ theorem orDepthComplexity_three_compl_twoRectMatrix_le [Fintype α] (A : Matrix 
         congr 1
         ring
 
-private theorem two_mul_choose_two (x : ℕ) : 2 * x.choose 2 = x * (x - 1) := by
-  rw [Nat.choose_two_right]
-  exact Nat.mul_div_cancel' (Nat.even_mul_pred_self x).two_dvd
-
 private theorem sq_le_three_mul_choose_two {m : ℕ} (hm : 3 ≤ m) : m ^ 2 ≤ 3 * m.choose 2 := by
   obtain ⟨t, rfl⟩ : ∃ t, m = 3 + t := ⟨m - 3, by omega⟩
-  have h2 := two_mul_choose_two (3 + t)
+  have h2 := Nat.two_mul_choose_two (3 + t)
   rw [show 3 + t - 1 = 2 + t by omega] at h2
   nlinarith
 
@@ -419,7 +415,7 @@ theorem pow_four_boolMatrixWeight_le_eight_mul_orComplexity_twoRectMatrix [Finty
     simpa only [Nat.add_sub_cancel] using
       boolMatrixWeight_le_sq_pred_mul_orComplexity hA.twoRectMatrix
   have hch2 : 2 * (k - 1).choose 2 ≤ k ^ 2 := by
-    rw [two_mul_choose_two]
+    rw [Nat.two_mul_choose_two]
     calc (k - 1) * (k - 1 - 1) ≤ (k - 1) * (k - 1) :=
           Nat.mul_le_mul_left _ (Nat.sub_le _ 1)
       _ ≤ k * k := Nat.mul_le_mul (Nat.sub_le k 1) (Nat.sub_le k 1)
@@ -556,7 +552,7 @@ theorem choose_pow_four_le_mul_orComplexity_compl_sergeevComplementMatrix_pow_th
         _ ≤ 16 * (32 * B_wt) := Nat.mul_le_mul_left 16 h32
         _ = 512 * B_wt := by ring
     have h2n_le : 2 * ((7 + t) ^ 3).choose 2 ≤ (7 + t) ^ 6 := by
-      rw [two_mul_choose_two]
+      rw [Nat.two_mul_choose_two]
       exact (Nat.mul_le_mul_left _ (Nat.sub_le _ 1)).trans_eq (by ring)
     have h16n4 : 16 * (((7 + t) ^ 3).choose 2) ^ 4 ≤ 2 ^ 27 * B_wt ^ 3 := by
       calc 16 * (((7 + t) ^ 3).choose 2) ^ 4
@@ -595,7 +591,7 @@ theorem exists_gt_sergeev_or_complement_separation (N : ℕ) :
     rfl
   have hn_gt : N < n := by
     have hp3 : p ≤ p ^ 3 := Nat.le_self_pow (by norm_num) p
-    have h2n : 2 * n = p ^ 3 * (p ^ 3 - 1) := two_mul_choose_two (p ^ 3)
+    have h2n : 2 * n = p ^ 3 * (p ^ 3 - 1) := Nat.two_mul_choose_two (p ^ 3)
     have := Nat.mul_le_mul_left (p ^ 3) (show 2 ≤ p ^ 3 - 1 by omega)
     omega
   refine ⟨n, C, hn_gt, ?_, ?_, ?_, ?_, ?_⟩

@@ -82,8 +82,8 @@ source PDF was inspected locally, so no internal figure or theorem locators are 
   `.dcfEval_add_eq_compLeFn`: exact additive DCF correctness over any `[AddCommGroup G]`.
 * `Cslib.Crypto.Protocols.MPC.DCF.length_encodeDCFKey`, `.decodeDCFKey_encodeDCFKey`: exact DCF
   wire length `(d + 1) * lam + (d + 1) * m + 2 * d + 1` and left-inverse decoding.
-* `Cslib.Crypto.Protocols.MPC.DCF.uniformList_map_wordToZModPow2`,
-  `.uniformOfFintype_map_lowBits`: uniformity preservation for `ZMod (2 ^ m)` bit conversions.
+* `Cslib.Crypto.Protocols.MPC.DCF.uniformList_map_wordToZModPow2`: uniformity preservation for
+  `ZMod (2 ^ m)` word decoding.
 * `Cslib.Crypto.Protocols.MPC.DCF.difEval_add_eq_intervalFn`, `.length_encodeDIFKey`: exact DIF
   correctness (including `b = fun _ => true` and `a > b`) and wire length
   `2 * ((d + 1) * lam + (d + 1) * m + 2 * d + 1)`.
@@ -554,14 +554,6 @@ theorem uniformList_map_wordToZModPow2 {lam m : ℕ} (h : m ≤ lam) :
   rw [uniformList, PMF.map_comp]
   relabel_uniform (equivZModPow2 m) with s
   simp [wordToZModPow2, ofList_ofFn, equivZModPow2]
-
-/-- Encoding a uniform `ZMod (2 ^ m)` element via `lowBits m` yields a uniform `m`-bit word. -/
-theorem uniformOfFintype_map_lowBits (m : ℕ) :
-    (PMF.uniformOfFintype (ZMod (2 ^ m))).map (fun x => lowBits m x.val) = uniformList m := by
-  rw [← uniformList_map_wordToZModPow2 (le_refl m), PMF.map_comp]
-  refine (PMF.map_congr_on_support _ _ id fun u hu => ?_).trans (PMF.map_id _)
-  simp only [Function.comp_apply, id_eq, lowBits_wordToZModPow2,
-    ofFn_ofList (length_of_mem_support_uniformList hu)]
 
 /-- Flat `(lam + m + 2)`-bit wire encoding `encodeDPFCW cw.dpf ‖ lowBits m cw.valCW.val` of a
 `ZMod (2 ^ m)` DCF correction word. -/

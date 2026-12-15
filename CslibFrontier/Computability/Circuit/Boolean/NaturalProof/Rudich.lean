@@ -305,7 +305,8 @@ theorem exists_nondetCircuit_of_mem_NPPoly {L : Language Bool}
           L.slice N x = decide (∃ w : BitString k,
             C.eval interpretation (Fin.append x w) 0 = true) := by
   classical
-  obtain ⟨adv, hadv, B, ⟨q, V, hV_pt, hVB⟩, hLB⟩ := hL
+  obtain ⟨adv, hadv, B, hB, hLB⟩ := hL
+  obtain ⟨q, V, hV_pt, hVB⟩ := mem_NP.1 hB
   obtain ⟨K, hK_PPoly, hVK⟩ := PPoly.exists_of_polyTime hV_pt
   let aLen : ℕ → ℕ := fun N => (adv N).length
   have haLen : PolynomiallyBounded aLen := hadv
@@ -767,7 +768,8 @@ theorem truthTableLanguage_mem_NPPoly_of_mem_NPPoly {A : Set (List Bool)}
     (hA : A ∈ NPPoly encBits) :
     (truthTableLanguage (fun n => {f : BooleanFunction n |
       List.ofFn (MCSP.truthTable n f) ∈ A}) : Set (List Bool)) ∈ NPPoly encBits := by
-  obtain ⟨adv, hadv, B, ⟨q, V, hV, hVB⟩, hAB⟩ := hA
+  obtain ⟨adv, hadv, B, hB, hAB⟩ := hA
+  obtain ⟨q, V, hV, hVB⟩ := mem_NP.1 hB
   let V' : (List Bool × List Bool) × List Bool → Bool := fun z =>
     decide (z.1.2.length = 2 ^ Nat.log 2 z.1.2.length) && V z
   have hV' : ComputableInPolyTime V' (encProd (encProd encBits encBits) encBits) encBool := by
@@ -775,7 +777,7 @@ theorem truthTableLanguage_mem_NPPoly_of_mem_NPPoly {A : Set (List Bool)}
   let B' : Set (List Bool × List Bool) :=
     {p | p.2.length = 2 ^ Nat.log 2 p.2.length ∧ p ∈ B}
   have hB' : B' ∈ NP (encProd encBits encBits) := by
-    refine ⟨q, V', hV', fun p => ?_⟩
+    refine mem_NP.2 ⟨q, V', hV', fun p => ?_⟩
     simp only [B', Set.mem_ofPred_eq, hVB p, V', Bool.and_eq_true, decide_eq_true_eq]
     constructor
     · rintro ⟨hlenp, w, hw, hVw⟩

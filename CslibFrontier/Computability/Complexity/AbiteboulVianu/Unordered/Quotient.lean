@@ -12,9 +12,11 @@ public import CslibFrontier.Computability.Complexity.AbiteboulVianu.Unordered.Pu
 public import CslibFrontier.Logics.FirstOrder.Encoding
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.PebbleGame
 public import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
+public import CslibFrontier.Logics.FirstOrder.Operator.Relabel
 public import CslibFrontier.Logics.FirstOrder.Ordered.Query
 import CslibFrontier.Logics.FirstOrder.Operator.Definability.Finite
 import CslibFrontier.Logics.FirstOrder.Operator.InflationaryFixedPoint
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.Quotient
 
@@ -893,8 +895,7 @@ theorem two_le_quotSize {L : Language.{0, 0}} {v : Vocabulary L} {k q : ℕ} {M 
     have h12 := (hp.eq_iff i0 trivial i1 trivial).mp rfl
     have hi01 : i0 ≠ i1 := by
       intro h; have hv := congrArg Fin.val h; dsimp only [i0, i1] at hv; omega
-    simp only [u₂, u₁, Function.update_of_ne hi01, Function.update_self] at h12
-    exact hab h12
+    exact hab (by update_simp [u₂, u₁] using h12)
   have hlt1 := (rank u₁).isLt
   have hlt2 := (rank u₂).isLt
   have hval : (rank u₁).val ≠ (rank u₂).val := fun hv => hne (Fin.ext hv)
@@ -1177,8 +1178,7 @@ private theorem realize_reachFrom {L : Language.{0, 0}} {v : Vocabulary L} {k q 
       · have hilt : i.val < k - (t + 1) := by
           have : i.val ≠ idx.val := fun hv => hix (Fin.ext hv)
           dsimp only [idx] at this; omega
-        rw [Function.update_of_ne hix]
-        exact hu' i hilt
+        update_simp using hu' i hilt
 
 /-- Translate a `BoundedFormula` over `L` to a single-variable `PFP.Formula` over `quotLang v k`. -/
 private def transBForm {L : Language.{0, 0}} [L.IsRelational] (v : Vocabulary L) {k : ℕ}
@@ -1292,16 +1292,13 @@ private theorem realize_transBForm {L : Language.{0, 0}} [L.IsRelational] {v : V
             (Fin.snoc (fun j : Fin n => u ⟨m + j.val, by omega⟩) a) := by
       rw [realize_transBForm heqv ρ m env henv]
       have ha : (fun x => Function.update u slot a (env x)) = (fun x => u (env x)) :=
-        funext fun x => Function.update_of_ne
-          (Fin.ne_of_val_ne (by have := henv x; dsimp only [slot]; omega)) _ _
+        funext fun x => by dsimp only [slot]; update_simp [henv x]
       have hs : (fun j : Fin (n + 1) => Function.update u slot a
           ⟨m + j.val, by simp only [bFormDepth] at hmn; omega⟩) =
           Fin.snoc (fun j : Fin n => u ⟨m + j.val, by simp only [bFormDepth] at hmn; omega⟩) a :=
         funext fun j =>
           Fin.lastCases (by simp [slot]) (fun i => by
-            have hne : (⟨m + i.val, by simp only [bFormDepth] at hmn; omega⟩ : Fin k) ≠ slot :=
-              Fin.ne_of_val_ne (by have := i.isLt; dsimp only [slot]; omega)
-            simp [Function.update_of_ne hne]) j
+            dsimp only [slot]; simp only [Fin.snoc_castSucc, Fin.val_castSucc]; update_simp) j
       rw [ha, hs]
     constructor
     · intro h a
@@ -1443,8 +1440,8 @@ private theorem realize_transPFP_ex_step {L : Language.{0, 0}} {v : Vocabulary L
     cases x with
     | none => simp only [Option.elim_none, Function.update_self]
     | some y =>
-      have hne : env y ≠ ⟨m, hm⟩ := Fin.ne_of_val_ne (Nat.ne_of_lt (henv y))
-      simp only [Option.elim_some, Function.update_of_ne hne]
+      simp only [Option.elim_some]
+      update_simp [henv y]
   exact ⟨fun ⟨c, hc, h⟩ => by
       obtain ⟨a, rfl⟩ := (hmv c).mp hc
       exact ⟨a, (hbody a).mp h⟩,
@@ -1582,35 +1579,6 @@ private theorem realize_transPFP {L : Language.{0, 0}} [L.IsRelational] {v : Voc
 
 private def emptyDepth {r : ℕ} (b : Operator.RelVar [] r) : ℕ := nomatch b
 
-private def mapLHom {L L' : Language.{0, 0}} (f : L →ᴸ L') :
-    {Γ : List ℕ} → {α : Type} → PFP.Formula L Γ α → PFP.Formula L' Γ α
-  | _, _, .ofFO φ => .ofFO (f.onFormula φ)
-  | _, _, .rel r args => .rel r (fun i => f.onTerm (args i))
-  | _, _, .neg φ => .neg (mapLHom f φ)
-  | _, _, .conj φ ψ => .conj (mapLHom f φ) (mapLHom f ψ)
-  | _, _, .ex φ => .ex (mapLHom f φ)
-  | _, _, .op k body args =>
-    .op k (fun i => mapLHom f (body i)) (fun i => f.onTerm (args i))
-
-private theorem realize_mapLHom {L L' : Language.{0, 0}} (f : L →ᴸ L')
-    {M : Type} [L.Structure M] [L'.Structure M] [f.IsExpansionOn M]
-    {Γ : List ℕ} {α : Type} (φ : PFP.Formula L Γ α)
-    (ρ : Operator.RelEnv Γ M) (v : α → M) :
-    (mapLHom f φ).Realize PFP.interpretation ρ v ↔ φ.Realize PFP.interpretation ρ v := by
-  induction φ with
-  | ofFO φ => exact LHom.realize_onFormula f φ
-  | rel r args =>
-    simp only [mapLHom, Operator.Formula.realize_rel, LHom.realize_onTerm]
-  | neg _ ih => exact not_congr (ih ρ v)
-  | conj _ _ ih₁ ih₂ => exact and_congr (ih₁ ρ v) (ih₂ ρ v)
-  | ex _ ih => exact exists_congr fun _ => ih ρ _
-  | op k body args ih =>
-    simp only [mapLHom, Operator.Formula.Realize, LHom.realize_onTerm]
-    apply iff_of_eq
-    congr 1
-    funext i δ xs
-    exact propext (ih i (ScopedEnv.append δ ρ) (Sum.elim v xs))
-
 /-- Translate an unordered `FO(PFP)` sentence over `L` to an ordered `FO(PFP)` sentence over
 `Ordered.language (quotLang v k)` (with `k ≥ pfpDepth φ`). -/
 def translatePFPSentence {L : Language.{0, 0}} [L.IsRelational] (v : Vocabulary L) {k : ℕ}
@@ -1619,7 +1587,7 @@ def translatePFPSentence {L : Language.{0, 0}} [L.IsRelational] (v : Vocabulary 
   let inner : PFP.Formula (quotLang v k) [] Unit :=
     transPFP v 0 Empty.elim emptyDepth φ (by simpa only [Nat.zero_add] using hk)
   let core : PFP.Formula (quotLang v k) [] Empty := .ex (inner.relabel fun _ => none)
-  mapLHom LHom.sumInl core
+  core.mapLHom LHom.sumInl
 
 /-- Exact truth preservation of `translatePFPSentence` on the canonical ordered quotient structure
 `I_k(M)` for every finite nonempty `L`-structure `M` with quotient size `2 ≤ q`. -/
@@ -1636,7 +1604,7 @@ theorem realize_translatePFPSentence {L : Language.{0, 0}} [L.IsRelational] {v :
       φ.Realize (M := M) PFP.interpretation ScopedEnv.empty Empty.elim := by
   let _ := quotStructure v rank
   let _ : Fact (2 ≤ q) := ⟨hq⟩
-  rw [translatePFPSentence, realize_mapLHom]
+  rw [translatePFPSentence, Operator.Formula.realize_mapLHom]
   simp only [Operator.Formula.realize_ex, Operator.Formula.realize_relabel]
   have hpoint (u : Fin k → M) :
       (transPFP v 0 Empty.elim emptyDepth φ

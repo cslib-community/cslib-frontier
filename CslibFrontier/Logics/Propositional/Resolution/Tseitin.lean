@@ -216,31 +216,34 @@ theorem exists_card_edgeCut_le_width [Nontrivial V]
 
 /-- **The width lower bound for Tseitin formulas**
 [Ben-Sasson and Wigderson][BenSassonWigderson2001] [Jukna, Chapter 18][Jukna2012]: on a connected
-multigraph, every resolution refutation of a Tseitin formula has width at least the expansion
-`e(G)`. -/
+multigraph with at least two vertices, every resolution refutation of a Tseitin formula has width
+at least the expansion `e(G)`. -/
 theorem minBalancedCut_le_of_refutableInWidth (hG : (Multigraph.toSimpleGraph ends).Connected)
-    {w : ℕ} (h : (CNF.tseitinFormula ends χ).RefutableInWidth w) :
+    (hV : 2 ≤ Fintype.card V) {w : ℕ} (h : (CNF.tseitinFormula ends χ).RefutableInWidth w) :
     Multigraph.minBalancedCut ends ≤ w := by
+  have : Nontrivial V := Fintype.one_lt_card_iff_nontrivial.mp hV
   obtain ⟨ls, hp, hnil, hw⟩ := h
-  rcases subsingleton_or_nontrivial V with _ | _
-  · simp [Multigraph.minBalancedCut_eq_zero_of_subsingleton]
-  · obtain ⟨c, hc, S, h₁, h₂, hS⟩ := exists_card_edgeCut_le_width hG hp hnil
-    exact (Multigraph.minBalancedCut_le_card_edgeCut ends h₁.le h₂).trans (hS.trans (hw c hc))
+  obtain ⟨c, hc, S, h₁, h₂, hS⟩ := exists_card_edgeCut_le_width hG hp hnil
+  exact (Multigraph.minBalancedCut_le_card_edgeCut ends (card_pos.mp (by omega)) h₁.le h₂).trans
+    (ENat.natCast_le_natCast.mpr (hS.trans (hw c hc)))
 
 /-- **The size lower bound for Tseitin formulas**
 [Ben-Sasson and Wigderson, Corollary 3.6][BenSassonWigderson2001] [Jukna, Chapter 18][Jukna2012].
-On a connected multigraph with at most `N` edges whose vertices have at most `k` edges other than
-self-loops, if `k + 2 ≤ e(G)`, every resolution refutation of a Tseitin formula has at least
-`exp ((e(G) - k - 2)² / 8N)` lines. -/
-theorem exp_le_of_refutableInSize (hG : (Multigraph.toSimpleGraph ends).Connected) {k N s : ℕ}
+On a connected multigraph with at least two vertices, at most `N` edges, and every vertex incident
+to at most `k` edges other than self-loops, if `k + 2 ≤ e ≤ e(G)`, every resolution refutation of a
+Tseitin formula has at least `exp ((e - k - 2)² / 8N)` lines. -/
+theorem exp_le_of_refutableInSize (hG : (Multigraph.toSimpleGraph ends).Connected)
+    (hV : 2 ≤ Fintype.card V) {k N e s : ℕ}
     (hk : ∀ v, #(Multigraph.incidence ends v) ≤ k) (hN : Fintype.card E ≤ N)
-    (hke : k + 2 ≤ Multigraph.minBalancedCut ends)
+    (he : (e : ℕ∞) ≤ Multigraph.minBalancedCut ends) (hke : k + 2 ≤ e)
     (hs : (CNF.tseitinFormula ends χ).RefutableInSize s) :
-    Real.exp (((Multigraph.minBalancedCut ends : ℝ) - k - 2) ^ 2 / (8 * N)) ≤ s :=
+    Real.exp (((e : ℝ) - k - 2) ^ 2 / (8 * N)) ≤ s :=
   CNF.exp_le_of_refutableInSize
     (fun c hc => (List.toFinset_card_le c).trans (CNF.length_le_of_mem_tseitinFormula hk hc))
     (CNF.card_toFinset_vars_tseitinFormula_le.trans hN)
-    (fun _ => minBalancedCut_le_of_refutableInWidth hG) hke hs
+    (fun _ hw =>
+      ENat.natCast_le_natCast.mp (he.trans (minBalancedCut_le_of_refutableInWidth hG hV hw)))
+    hke hs
 
 end Tseitin
 

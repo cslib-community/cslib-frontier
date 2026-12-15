@@ -43,7 +43,7 @@ the Krawtchouk polynomial library and Delsarte's linear programming bound in
    orthogonality implies strict interlacing `r₁(n, t + 1) < r₁(n, t)`
    (`krawtchoukSmallestRoot_succ_lt`), negativity `K_{t + 1}(a; n) < 0` throughout
    `(r₁(n, t + 1), r₁(n, t))` (`krawtchouk_eval_neg_of_mem_Ioo_smallestRoot`), and the lower bound
-   `1 ≤ r₁(n, k)` whenever `2 k ≤ n` (`one_le_krawtchoukSmallestRoot`).
+   `1 ≤ r₁(n, k)` whenever `1 ≤ k` and `2 k ≤ n` (`one_le_krawtchoukSmallestRoot`).
 2. **Jacobi tridiagonal Rayleigh-quotient bound on the smallest root:**
    Viewing the orthonormalized Krawtchouk evaluations at the `t` distinct roots of `K_t` as an
    orthogonal eigenbasis of the symmetric `t × t` Jacobi tridiagonal matrix gives the variational
@@ -81,7 +81,7 @@ the Krawtchouk polynomial library and Delsarte's linear programming bound in
 * `Cslib.Code.krawtchoukSmallestRoot_succ_lt`,
   `Cslib.Code.krawtchouk_eval_neg_of_mem_Ioo_smallestRoot`,
   `Cslib.Code.one_le_krawtchoukSmallestRoot`: strict interlacing, sign between smallest roots, and
-  `1 ≤ r₁(n, k)` for `2 k ≤ n`.
+  `1 ≤ r₁(n, k)` for `1 ≤ k` and `2 k ≤ n`.
 * `Cslib.Code.krawtchouk_rayleigh_bound`, `Cslib.Code.krawtchoukSmallestRoot_le_window`:
   tridiagonal Rayleigh-quotient upper bound on `r₁(n, t)`.
 * `Cslib.Code.mrrw1_card_le`, `Cslib.Code.mrrw1_rate_le`: finite MRRW1 code-size and rate bounds.
@@ -126,7 +126,7 @@ theorem mem_Ioo_of_mem_krawtchouk_roots {n k : ℕ} (hk : k ≤ n) {r : ℝ}
 
 /-- The smallest real root `r₁(n, k)` of `krawtchouk n k` (defaulting to `0` when the root set is
 empty) [McElieceRodemichRumseyWelch1977]. -/
-noncomputable def krawtchoukSmallestRoot (n k : ℕ) : ℝ :=
+@[expose] noncomputable def krawtchoukSmallestRoot (n k : ℕ) : ℝ :=
   Cslib.ThreeTermOrthogonal.smallestRoot (krawtchouk n) k
 
 /-- `krawtchoukSmallestRoot n k` is a root of `krawtchouk n k` for `1 ≤ k ≤ n`. -/
@@ -684,6 +684,27 @@ private theorem krawtchoukSmallestRoot_le_ceil_of_large {δ τ' : ℝ}
     sub_nonneg.mpr ((div_le_one (Nat.cast_pos.mpr hm1)).mpr (by exact_mod_cast hm1))
   exact (by nlinarith : krawtchoukSmallestRoot n t ≤ δ * (n : ℝ)).trans (Nat.le_ceil _)
 
+private theorem eventually_rate_le_of_half {σ : Type*} {ιs : σ → Type*} [∀ s, Fintype (ιs s)]
+    {l : Filter σ} {C : ∀ s, Finset (ιs s → Bool)}
+    (hC : ∀ s, ∀ x ∈ C s, ∀ y ∈ C s, x ≠ y →
+      (1 / 2 : ℝ) * (Fintype.card (ιs s) : ℝ) ≤ hammingDist x y)
+    (hn : Tendsto (fun s => Fintype.card (ιs s)) l atTop) {ε : ℝ} (hε : 0 < ε) :
+    ∀ᶠ s in l, rate (C s : Set (ιs s → Bool)) ≤ ε := by
+  have hplot := Filter.eventually_inf_principal.mp <|
+    eventually_logb_card_le_of_le_hammingDist (α := Bool)
+      (l := l ⊓ Filter.principal {s | (C s).Nonempty}) (C := C) (δ := 1 / 2)
+      (Filter.eventually_inf_principal.mpr (Filter.Eventually.of_forall fun _ h => h))
+      (by norm_num) (by norm_num) hC (hn.mono_left inf_le_left) hε
+  filter_upwards [hplot, hn.eventually_ge_atTop 1] with s hs hs1
+  have hn_pos : (0 : ℝ) < (Fintype.card (ιs s) : ℝ) := Nat.cast_pos.mpr hs1
+  simp only [rate, Nat.card_coe_set_eq, Set.ncard_coe_finset, Fintype.card_bool, Nat.cast_ofNat]
+  by_cases hne : (C s).Nonempty
+  · have hs' := hs hne
+    simp only [Fintype.card_bool, Nat.cast_ofNat] at hs'
+    rw [div_le_iff₀ hn_pos]
+    linarith
+  · simp [Finset.not_nonempty_iff_eq_empty.mp hne, hε.le]
+
 /-- **The asymptotic first MRRW bound** [McElieceRodemichRumseyWelch1977]: for every family of
 binary codes `C s : Finset (ιs s → Bool)` whose block lengths `|ιs s|` tend to infinity along a
 filter `l` and whose relative minimum distances are at least `δ ∈ [0, 1 / 2]`,
@@ -718,14 +739,7 @@ theorem eventually_rate_le_mrrw1 {σ : Type*} {ιs : σ → Type*} [∀ s, Finty
         rw [show (1 / 2 : ℝ) * (1 - 1 / 2) = (1 / 2) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
       rw [mrrw1Rate, hsq, sub_self, Real.binEntropy_zero, zero_div]
     rw [hmhalf, zero_add]
-    have hplot := eventually_logb_card_le_of_le_hammingDist (α := Bool) (l := l) (C := C)
-      (δ := 1 / 2) (by norm_num) (by norm_num) hC hn hε
-    filter_upwards [hplot, hn.eventually_ge_atTop 1] with s hs hs1
-    have hn_pos : (0 : ℝ) < (Fintype.card (ιs s) : ℝ) := Nat.cast_pos.mpr hs1
-    simp only [Fintype.card_bool, Nat.cast_ofNat] at hs
-    simp only [rate, Nat.card_coe_set_eq, Set.ncard_coe_finset, Fintype.card_bool, Nat.cast_ofNat]
-    rw [div_le_iff₀ hn_pos]
-    linarith
+    exact eventually_rate_le_of_half hC hn hε
   set τ : ℝ := 1 / 2 - Real.sqrt (δ * (1 - δ))
   have hsqrt_pos : 0 < Real.sqrt (δ * (1 - δ)) :=
     Real.sqrt_pos.mpr (mul_pos hδ_pos (by linarith))

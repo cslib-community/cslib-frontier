@@ -65,9 +65,11 @@ degree at most `1`, yet their terms at indices `1` and `2` agree. When the minim
 have nonzero constant term (over a finite field: when the sequences are purely periodic), any
 `2k` consecutive terms do determine the sequence
 (`Cslib.LinearRecurringSeq.eq_of_forall_lt_two_mul_add`), since the recurrence can then be run
-backwards. This file does not formalize
-that algorithm; `Cslib.LinearRecurringSeq.minpoly_eq_iff_hankel` checks a claimed minimal
-polynomial against the Hankel matrix of the sequence instead. Finite prefixes are in
+backwards. The algorithm is in
+`CslibFrontier.Foundations.Algebra.Polynomial.BerlekampMassey`
+(`Cslib.LinearRecurringSeq.berlekampMassey_eq_minpoly`); in this file
+`Cslib.LinearRecurringSeq.minpoly_eq_iff_hankel` checks a claimed minimal polynomial against the
+Hankel matrix of the sequence instead. Finite prefixes are in
 `CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringPrefix`.
 
 ## Main definitions
@@ -94,8 +96,9 @@ polynomial against the Hankel matrix of the sequence instead. Finite prefixes ar
 * `Cslib.LinearRecurringSeq.minpoly_add_of_isCoprime`,
   `Cslib.LinearRecurringSeq.minpoly_sum_of_pairwise_isCoprime`: for pairwise coprime minimal
   polynomials the minimal polynomial of the sum is their product, after
-  [Lidl and Niederreiter, Theorem 8.57][LidlNiederreiter1997]; when they are also nonzero, the
-  linear complexities add (`Cslib.LinearRecurringSeq.linearComplexity_sum_of_pairwise_isCoprime`).
+  [Lidl and Niederreiter, Theorem 8.57][LidlNiederreiter1997]; the linear complexities also add
+  (`Cslib.LinearRecurringSeq.linearComplexity_add_of_isCoprime`,
+  `Cslib.LinearRecurringSeq.linearComplexity_sum_of_pairwise_isCoprime`).
 * `Cslib.LinearRecurringSeq.minpoly_sum_of_irreducible`: a sum of nonzero sequences with
   pairwise distinct irreducible monic characteristic polynomials has their product as minimal
   polynomial, and its linear complexity is the sum of their degrees.
@@ -120,14 +123,17 @@ polynomial against the Hankel matrix of the sequence instead. Finite prefixes ar
   `Cslib.LinearRecurringSeq.minpoly_ne_zero_of_periodic`: a sequence is `N`-periodic exactly when
   `X ^ N - 1` annihilates it, so a periodic sequence has a nonzero minimal polynomial.
 * `Cslib.LinearRecurringSeq.minimalPeriod_shift_eq_orderOf`,
-  `Cslib.LinearRecurringSeq.minimalPeriod_shift_pos_iff`: the least period is the order of the
-  minimal polynomial, after [Lidl and Niederreiter, Theorem 8.44][LidlNiederreiter1997], for pure
-  periodicity; over a finite field it is positive exactly when the minimal polynomial has
+  `Cslib.LinearRecurringSeq.minimalPeriod_shift_pos_iff`: the least period of pure periodicity is
+  the order of the minimal polynomial, the purely periodic case of
+  [Lidl and Niederreiter, Theorem 8.44][LidlNiederreiter1997] (the ultimately periodic statement is
+  open in #12246); over a finite field it is positive exactly when the minimal polynomial has
   nonzero constant term.
 * `Cslib.LinearRecurringSeq.minimalPeriod_shift_add_of_isCoprime`,
   `Cslib.LinearRecurringSeq.minimalPeriod_shift_sum_of_pairwise_isCoprime`: for pairwise coprime
-  minimal polynomials the least period of the sum is the lcm of the least periods, after
-  [Lidl and Niederreiter, Theorem 8.59][LidlNiederreiter1997].
+  minimal polynomials the least period of pure periodicity of the sum is the lcm of the least
+  periods, the purely periodic case of
+  [Lidl and Niederreiter, Theorem 8.59][LidlNiederreiter1997] (open for ultimate periods in
+  #12246).
 * `Cslib.LinearRecurringSeq.aeval_shift_eq_zero_of_periodic`: on an `N`-periodic sequence, a
   polynomial that annihilates the first `N` windows annihilates the sequence.
 
@@ -329,13 +335,23 @@ theorem minpoly_add_of_isCoprime {u v : ℕ → K} (h : IsCoprime (minpoly u) (m
     exact minpoly_eq_of_dvd ((monic_minpoly hu0).mul (monic_minpoly hv0))
       (minpoly_dvd_iff.1 hm) hab
 
-/-- **For coprime nonzero minimal polynomials, linear complexity is additive.** The nonzero
-hypotheses keep out the junk value `0` of a sequence with no nonzero annihilating polynomial. -/
-theorem linearComplexity_add_of_isCoprime {u v : ℕ → K} (h : IsCoprime (minpoly u) (minpoly v))
-    (hu : minpoly u ≠ 0) (hv : minpoly v ≠ 0) :
+/-- **For coprime minimal polynomials, linear complexity is additive.** When either minimal
+polynomial is `0`, `IsCoprime` forces the other to be a unit (hence degree `0`) and the sum also
+has minimal polynomial `0`, giving `0 = 0 + 0`. -/
+theorem linearComplexity_add_of_isCoprime {u v : ℕ → K} (h : IsCoprime (minpoly u) (minpoly v)) :
     linearComplexity (u + v) = linearComplexity u + linearComplexity v := by
-  rw [linearComplexity, minpoly_add_of_isCoprime h, natDegree_mul hu hv]
-  rfl
+  by_cases hu : minpoly u = 0
+  · have hvu : IsUnit (minpoly v) := isCoprime_zero_left.1 (hu ▸ h)
+    have hsum : minpoly (u + v) = 0 := by rw [minpoly_add_of_isCoprime h, hu, zero_mul]
+    simp only [linearComplexity, hu, hsum, natDegree_zero, natDegree_eq_zero_of_isUnit hvu,
+      add_zero]
+  · by_cases hv : minpoly v = 0
+    · have huu : IsUnit (minpoly u) := isCoprime_zero_right.1 (hv ▸ h)
+      have hsum : minpoly (u + v) = 0 := by rw [minpoly_add_of_isCoprime h, hv, mul_zero]
+      simp only [linearComplexity, hv, hsum, natDegree_zero, natDegree_eq_zero_of_isUnit huu,
+        zero_add]
+    · rw [linearComplexity, minpoly_add_of_isCoprime h, natDegree_mul hu hv]
+      rfl
 
 /-- **The minimal polynomial of a finite sum** of sequences with pairwise coprime minimal
 polynomials is their product, after [Lidl and Niederreiter, Theorem 8.57][LidlNiederreiter1997].
@@ -356,16 +372,32 @@ theorem minpoly_sum_of_pairwise_isCoprime {ι : Type*} (s : Finset ι)
         h (by simp) (by simp [hj]) fun hij => hi (hij ▸ hj)
     rw [Finset.sum_insert hi, Finset.prod_insert hi, minpoly_add_of_isCoprime hc, ih]
 
-/-- **The linear complexity of a finite sum** of sequences with pairwise coprime nonzero minimal
-polynomials is the sum of theirs. The nonzero hypothesis keeps out the junk value `0` of a
-sequence with no nonzero annihilating polynomial. -/
+/-- **The linear complexity of a finite sum** of sequences with pairwise coprime minimal
+polynomials is the sum of theirs. Whenever some summand has minimal polynomial `0`, pairwise
+coprimality forces every other summand's minimal polynomial to be a unit of degree `0` and the
+sum's minimal polynomial to be `0`, giving `0 = ∑ 0`. -/
 theorem linearComplexity_sum_of_pairwise_isCoprime {ι : Type*} (s : Finset ι)
     (u : ι → ℕ → K)
-    (h : (s : Set ι).Pairwise fun i j => IsCoprime (minpoly (u i)) (minpoly (u j)))
-    (h0 : ∀ i ∈ s, minpoly (u i) ≠ 0) :
+    (h : (s : Set ι).Pairwise fun i j => IsCoprime (minpoly (u i)) (minpoly (u j))) :
     linearComplexity (∑ i ∈ s, u i) = ∑ i ∈ s, linearComplexity (u i) := by
-  rw [linearComplexity, minpoly_sum_of_pairwise_isCoprime s u h, natDegree_prod _ _ h0]
-  rfl
+  classical
+  by_cases h0 : ∀ i ∈ s, minpoly (u i) ≠ 0
+  · rw [linearComplexity, minpoly_sum_of_pairwise_isCoprime s u h, natDegree_prod _ _ h0]
+    rfl
+  · push Not at h0
+    obtain ⟨i₀, hi₀, hi₀_zero⟩ := h0
+    have hsum : minpoly (∑ i ∈ s, u i) = 0 := by
+      rw [minpoly_sum_of_pairwise_isCoprime s u h]
+      exact Finset.prod_eq_zero hi₀ hi₀_zero
+    have hterm : ∀ i ∈ s, linearComplexity (u i) = 0 := fun i hi => by
+      by_cases heq : i = i₀
+      · subst heq
+        simp [linearComplexity, hi₀_zero]
+      · have hunit : IsUnit (minpoly (u i)) :=
+          isCoprime_zero_left.1 (hi₀_zero ▸ h hi₀ hi (Ne.symm heq))
+        simp [linearComplexity, natDegree_eq_zero_of_isUnit hunit]
+    rw [linearComplexity, hsum, natDegree_zero]
+    exact (Finset.sum_eq_zero hterm).symm
 
 /-- **A sum of shift-register sequences with pairwise distinct irreducible characteristic
 polynomials and nonzero states has their product as minimal polynomial.** Both hypotheses
@@ -668,17 +700,15 @@ theorem minpoly_ne_zero_of_periodic {u : ℕ → K} {N : ℕ} (hN : 0 < N)
     (hu : Function.Periodic u N) : minpoly u ≠ 0 :=
   minpoly_ne_zero (X_pow_sub_C_ne_zero hN 1) (periodic_iff_aeval_shift.1 hu)
 
-/-- **The least period of a sequence is the order of its minimal polynomial**: the order of the
-root `X` in `K[X] / (minpoly u)`, the least `e > 0` with `minpoly u ∣ X ^ e - 1`
+/-- **The least period of pure periodicity of a sequence is the order of its minimal
+polynomial**: for purely periodic sequences over a finite field this is
+[Lidl and Niederreiter, Theorem 8.44, p. 420][LidlNiederreiter1997], which also covers the least
+period of ultimately periodic sequences; that general statement is open (#12246). The order here
+is that of the root `X` in `K[X] / (minpoly u)`, the least `e > 0` with `minpoly u ∣ X ^ e - 1`
 [Lidl and Niederreiter, Definition 3.2, p. 84][LidlNiederreiter1997]; that definition agrees with
 `orderOf (AdjoinRoot.root f)` when `f (0) ≠ 0` (for `f = X ^ h * g` with `g (0) ≠ 0` it takes the
-order of `g` instead). Here the period is that of
-pure periodicity, `u (n + e) = u n` for all `n`, and both sides are `0` when there is none, for
-example when `X` divides the minimal polynomial. For sequences with a minimal polynomial with
-nonzero constant term over a finite field this is stated after the theorem that the period
-equals the order of the minimal polynomial
-[Lidl and Niederreiter, Theorem 8.44, p. 420][LidlNiederreiter1997];
-eventually periodic sequences are not treated here. -/
+order of `g` instead). The period is that of pure periodicity, `u (n + e) = u n` for all `n`, and
+both sides are `0` when there is none, for example when `X` divides the minimal polynomial. -/
 theorem minimalPeriod_shift_eq_orderOf (u : ℕ → K) :
     Function.minimalPeriod shift u = orderOf (AdjoinRoot.root (minpoly u)) := by
   refine Function.minimalPeriod_eq_minimalPeriod_iff.2 fun n => ?_
@@ -711,15 +741,15 @@ theorem minimalPeriod_shift_pos_iff [Finite K] {u : ℕ → K} :
     rw [minimalPeriod_shift_eq_orderOf, ← hunit.unit_spec, orderOf_units]
     exact (isOfFinOrder_of_finite _).orderOf_pos
 
-/-- **The least period of a sum of sequences with coprime minimal polynomials is the least
-common multiple of their least periods**, after [Lidl and Niederreiter, Theorem 8.59,
-p. 428][LidlNiederreiter1997]. The sum is `N`-periodic exactly when both summands are, since its
-minimal polynomial is the product of theirs. This theorem has two summands;
+/-- **The least period of pure periodicity of a sum of sequences with coprime minimal polynomials
+is the least common multiple of their least periods**: for purely periodic summands this is the
+two-summand case of [Lidl and Niederreiter, Theorem 8.59, p. 428][LidlNiederreiter1997], which also
+covers ultimately periodic sequences; that general statement is open (#12246). The sum is
+`N`-periodic exactly when both summands are, since its minimal polynomial is the product of
+theirs. This theorem has two summands;
 `Cslib.LinearRecurringSeq.minimalPeriod_shift_sum_of_pairwise_isCoprime` has any finite number
-with pairwise coprime minimal polynomials, as in the source. The period here is that of pure
-periodicity, `0` when a summand is not purely periodic (for example when `X` divides its minimal
-polynomial), while over `𝔽_q` the source speaks of the least period of an ultimately periodic
-sequence; the two agree for purely periodic summands. -/
+with pairwise coprime minimal polynomials, as in the source. The period here is `0` when a summand
+is not purely periodic (for example when `X` divides its minimal polynomial). -/
 theorem minimalPeriod_shift_add_of_isCoprime {u v : ℕ → K}
     (h : IsCoprime (minpoly u) (minpoly v)) :
     Function.minimalPeriod shift (u + v) =
@@ -733,9 +763,10 @@ theorem minimalPeriod_shift_add_of_isCoprime {u v : ℕ → K}
   exact ⟨fun hd => ⟨(dvd_mul_right _ _).trans hd, (dvd_mul_left _ _).trans hd⟩,
     fun ⟨hu, hv⟩ => h.mul_dvd hu hv⟩
 
-/-- **The least period of a finite sum of sequences with pairwise coprime minimal polynomials is
-the least common multiple of their least periods**, after [Lidl and Niederreiter, Theorem 8.59,
-p. 428][LidlNiederreiter1997], with the period of pure periodicity as in
+/-- **The least period of pure periodicity of a finite sum of sequences with pairwise coprime
+minimal polynomials is the least common multiple of their least periods**: for purely periodic
+summands this is [Lidl and Niederreiter, Theorem 8.59, p. 428][LidlNiederreiter1997] (open for
+ultimately periodic sequences in #12246), with the period of pure periodicity as in
 `Cslib.LinearRecurringSeq.minimalPeriod_shift_add_of_isCoprime`. -/
 theorem minimalPeriod_shift_sum_of_pairwise_isCoprime {ι : Type*} (s : Finset ι)
     (u : ι → ℕ → K)

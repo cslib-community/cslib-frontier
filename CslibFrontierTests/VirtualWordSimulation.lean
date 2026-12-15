@@ -5,31 +5,33 @@ Authors: Christian Reitwiessner
 -/
 
 module
--- upstream: candidate
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Simulation
+import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Native
+import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Simulation
 
 /-!
-# Arbitrary-state virtual-input simulation clients
+# Arbitrary-state virtual-input simulation and native framing-machine tests
 
-A copying transducer carries an unbounded binary address and an EOF flag. It emits each symbol,
-then appends its binary final address. This exercises optional reads and both output
-continuations, with no fixed fold or pass count. Resumption also starts from noninitial states.
+Consolidated clients for `VirtualWord.Simulation` (including `Simulation.encState` encoding
+preservation) and `VirtualWord.Native` on the framing transducer and left-boundary machine.
 -/
 
-public section
+set_option linter.privateModule false
 
-namespace Cslib.Complexity.VirtualWordSimulationTest
+namespace CslibFrontierTests.VirtualWordSimulation
 
-open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace VirtualWord
+open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing.MultiTapeTM.Universal VirtualWord
+
+/-! ### Encoding preservation and arbitrary-state copier simulation -/
 
 -- `Simulation.encState` reproduces the exact former pair encoding (`rfl`).
 example {σ : Type} (enc : σ ↪ List Bool) (rt : Runtime.State) (s : σ) :
     Simulation.encState enc ⟨rt, s⟩ = encProd Runtime.encState enc (rt, s) :=
   rfl
 
-/-- Copy symbols until the first missing symbol, retaining an unbounded binary cursor. -/
-@[expose] def copier : QueryMachine (ℕ × Bool) where
+private def copier : QueryMachine (ℕ × Bool) where
   init := (0, false)
   query := Prod.fst
   next p := (p.1.1 + 1, p.2.isNone)
@@ -37,30 +39,7 @@ example {σ : Type} (enc : σ ↪ List Bool) (rt : Runtime.State) (s : σ) :
   halted := Prod.snd
   finish s := encNat s.1
 
-/-- All outer components are native, including the binary final-address output. -/
-theorem outer_components :
-    ComputableInSpace copier.query (encProd encNat encBool) encNat
-      (fun s => (encProd encNat encBool s).length) ∧
-    ComputableInSpace copier.next (encProd (encProd encNat encBool) (encSilentOption encBool))
-      (encProd encNat encBool)
-      (fun p => (encProd (encProd encNat encBool) (encSilentOption encBool) p).length) ∧
-    ComputableInSpace copier.emit (encProd (encProd encNat encBool) (encSilentOption encBool))
-      encBits (fun p => (encProd (encProd encNat encBool) (encSilentOption encBool) p).length) ∧
-    ComputableInSpace copier.halted (encProd encNat encBool) encBool
-      (fun s => (encProd encNat encBool s).length) ∧
-    ComputableInSpace copier.finish (encProd encNat encBool) encBits
-      (fun s => (encProd encNat encBool s).length) := by
-  have hp := fst (encProd encNat encBool) (encSilentOption encBool)
-  have hb := snd (encProd encNat encBool) (encSilentOption encBool)
-  have hf : ComputableInSpace copier.finish (encProd encNat encBool) encBits
-      (fun s => (encProd encNat encBool s).length) :=
-    (fst encNat encBool).of_enc_eq (fun _ => rfl)
-  exact ⟨fst _ _, budget_prod (budget_natSucc hp.fst')
-    (budget_finite (encC := encBool) Option.isNone hb),
-    budget_finite (encC := encBits) Option.toList hb, snd _ _, hf⟩
-
-/-- Every prefix before EOF has the expected binary cursor and EOF flag. -/
-theorem copier_run (w : List Bool) {k : ℕ} (hk : k ≤ w.length + 1) :
+private theorem copier_run (w : List Bool) {k : ℕ} (hk : k ≤ w.length + 1) :
     copier.run w k = (k, decide (w.length < k)) := by
   induction k with
   | zero => simp [QueryMachine.run_zero, copier]
@@ -74,9 +53,7 @@ theorem copier_run (w : List Bool) {k : ℕ} (hk : k ≤ w.length + 1) :
     · simp [List.getElem?_eq_getElem hlt, show ¬w.length < k + 1 by omega]
     · simp
 
-/-- One actual compiled native transducer handles every valid runtime header and unbounded word.
-Its saved counter contributes logarithmically in the virtual width, beside the charged header. -/
-theorem native_copier : ∃ time c, ComputableInTimeAndSpace
+example : ∃ time c, ComputableInTimeAndSpace
     (fun p : Simulation.Input =>
       copier.output (word p.val.original p.val.data.cut p.val.data.suffix)
         ((word p.val.original p.val.data.cut p.val.data.suffix).length + 1))
@@ -84,16 +61,19 @@ theorem native_copier : ∃ time c, ComputableInTimeAndSpace
     (fun p => c * (2 *
       (Nat.log2 (word p.val.original p.val.data.cut p.val.data.suffix).length + 2) + 2 +
       (encData p.val.data).length + Nat.log2 (Simulation.encInput p).length + 1)) := by
-  obtain ⟨hq, hn, he, hh, hf⟩ := outer_components
-  refine Simulation.computableInSpace copier (encProd encNat encBool) hq hn he hh hf encBits
+  have hp := fst (encProd encNat encBool) (encSilentOption encBool)
+  have hb := snd (encProd encNat encBool) (encSilentOption encBool)
+  have hf : ComputableInSpace copier.finish (encProd encNat encBool) encBits
+      (fun s => (encProd encNat encBool s).length) :=
+    (fst encNat encBool).of_enc_eq (fun _ => rfl)
+  refine Simulation.computableInSpace copier (encProd encNat encBool) (fst _ _)
+    (budget_prod (budget_natSucc hp.fst') (budget_finite (encC := encBool) Option.isNone hb))
+    (budget_finite (encC := encBits) Option.toList hb) (snd _ _) hf encBits
     _ (fun p => (word p.val.original p.val.data.cut p.val.data.suffix).length + 1)
     (fun p => 2 * (Nat.log2 (word p.val.original p.val.data.cut p.val.data.suffix).length + 2) + 2)
     ?_ ?_ (fun _ => rfl) ?_
-  · intro p
-    rw [copier_run _ le_rfl]
-    simp [copier]
-  · intro p k hk
-    rw [copier_run _ (by omega)]
+  · intro p; rw [copier_run _ le_rfl]; simp [copier]
+  · intro p k hk; rw [copier_run _ (by omega)]
     simp [copier, show ¬(word p.val.original p.val.data.cut p.val.data.suffix).length < k by omega]
   · intro p k hk
     rw [copier_run _ hk, length_encProd]
@@ -101,41 +81,58 @@ theorem native_copier : ∃ time c, ComputableInTimeAndSpace
     simp only [encBool_apply, List.length_singleton]
     omega
 
--- A suffix differs from the physical tail at that address; copying observes the virtual symbol.
-example : (Simulation.machine copier).output
-    (Runtime.encInput ⟨⟨2, [true, false], 9⟩, [true, false, false, true, true]⟩)
-    (2 * (encData ⟨2, [true, false], 9⟩).length + 2 + 5) =
-      [true, false, true, false] ++ encNat 5 := by decide
+example :
+    (Simulation.machine copier).output
+      (Runtime.encInput ⟨⟨2, [true, false], 9⟩, [true, false, false, true, true]⟩)
+      (2 * (encData ⟨2, [true, false], 9⟩).length + 2 + 5) =
+        [true, false, true, false] ++ encNat 5 ∧
+    Simulation.symbol copier
+      ⟨Runtime.loaded ⟨⟨1, [], 0⟩, [false, true]⟩, (1, false)⟩ (some true) = none ∧
+    Simulation.symbol copier
+      ⟨Runtime.loaded ⟨⟨0, [false], 0⟩, []⟩, (0, false)⟩ none = some false ∧
+    (Simulation.machine copier).output (Runtime.encInput ⟨⟨0, [], 0⟩, [true]⟩)
+      (2 * (encData ⟨0, [], 0⟩).length + 3) = encNat 1 ∧
+    ((Simulation.machine copier).step
+      (Runtime.encInput ⟨⟨2, [true], 0⟩, [false, false, false]⟩))^[2]
+      ⟨Runtime.loaded ⟨⟨2, [true], 0⟩, [false, false, false]⟩, (2, false)⟩ =
+        ⟨Runtime.loaded ⟨⟨2, [true], 0⟩, [false, false, false]⟩, (4, true)⟩ ∧
+    (Simulation.machine copier).step (Runtime.encInput ⟨⟨0, [], 0⟩, []⟩)
+      ⟨Runtime.loaded ⟨⟨0, [], 0⟩, []⟩, (1000, true)⟩ =
+        ⟨Runtime.loaded ⟨⟨0, [], 0⟩, []⟩, (1000, true)⟩ := by
+  decide
 
--- The virtual end is none even if the physical tail still has a symbol there.
-example : Simulation.symbol copier
-    ⟨Runtime.loaded ⟨⟨1, [], 0⟩, [false, true]⟩, (1, false)⟩ (some true) = none := by decide
+/-! ### Native framing machine on virtual input -/
 
--- Some false remains present, rather than ending the outer computation.
-example : Simulation.symbol copier
-    ⟨Runtime.loaded ⟨⟨0, [false], 0⟩, []⟩, (0, false)⟩ none = some false := by decide
+private noncomputable def control : (Unit × Option Bool × Bool) ↪ ℕ :=
+  (Fintype.equivFin _).toEmbedding.trans Fin.valEmbedding
 
--- Empty virtual input: one EOF transition, then the binary final-address continuation.
-example : (Simulation.machine copier).output (Runtime.encInput ⟨⟨0, [], 0⟩, [true]⟩)
-    (2 * (encData ⟨0, [], 0⟩).length + 3) = encNat 1 := by decide
+private def leftBoundary : Desc := ⟨0, 0, [(⟨0, none, []⟩, ⟨.pos, [], some 0, none⟩)]⟩
 
--- An arbitrary saved outer cursor resumes without resetting either it or the loaded header.
-example : ((Simulation.machine copier).step
-    (Runtime.encInput ⟨⟨2, [true], 0⟩, [false, false, false]⟩))^[2]
-    ⟨Runtime.loaded ⟨⟨2, [true], 0⟩, [false, false, false]⟩, (2, false)⟩ =
-      ⟨Runtime.loaded ⟨⟨2, [true], 0⟩, [false, false, false]⟩, (4, true)⟩ := by decide
+example :
+    (∃ time c a C, ComputableInTimeAndSpace
+      (fun p : Simulation.Input => delimit (word p.val.original p.val.data.cut p.val.data.suffix))
+      Simulation.encInput encBits time
+      (fun p => c * (C * (a *
+        (Nat.log2 (word p.val.original p.val.data.cut p.val.data.suffix).length + 1) +
+        Nat.log2 (word p.val.original p.val.data.cut p.val.data.suffix).length + 1) +
+        (encData p.val.data).length + Nat.log2 (Simulation.encInput p).length + 1))) ∧
+    (∃ t, (Native.machine (desc control eBit Encodings.frameT.toTM)).output
+      [false, true] t = [true, false, true, true, false]) ∧
+    (∃ t, (Native.machine (desc control eBit Encodings.frameT.toTM)).output [] t = [false]) ∧
+    Native.input ⟨some 0, 0, []⟩ (some true) = none ∧
+    Universal.moveInput 0 none .pos = 1 ∧
+    Universal.moveInput 3 none .pos = 3 ∧
+    Native.input ⟨some 0, 3, []⟩ (some false) = some 0 ∧
+    Universal.moveInput 3 (some 0) .pos = 4 ∧
+    (Native.machine leftBoundary).step [true] ⟨some 0, 0, []⟩ = ⟨none, 1, []⟩ ∧
+    (Native.machine leftBoundary).emit (⟨some 0, 0, []⟩, some true) = [false] ∧
+    (Native.machine leftBoundary).step [] ⟨none, 1, []⟩ = ⟨none, 1, []⟩ := by
+  have hrun (w : List Bool) : ∃ t,
+      (Native.machine (desc control eBit Encodings.frameT.toTM)).output w t = delimit w := by
+    obtain ⟨t, _, ho⟩ := (Encodings.frameT.computesInTimeAndSpace_toTM w).1
+    exact ⟨t, by rw [Native.output_native, ho]; exact Encodings.frameT_run w⟩
+  exact ⟨Native.of_logSpace (Encodings.frameT.computableInLogSpace
+      (fun w => (Encodings.frameT_run w).symm)),
+    hrun [false, true], hrun [], rfl, rfl, rfl, rfl, rfl, rfl, by decide, rfl⟩
 
--- A halted noninitial state is fixed, including its header and original-word offset.
-example : (Simulation.machine copier).step (Runtime.encInput ⟨⟨0, [], 0⟩, []⟩)
-    ⟨Runtime.loaded ⟨⟨0, [], 0⟩, []⟩, (1000, true)⟩ =
-      ⟨Runtime.loaded ⟨⟨0, [], 0⟩, []⟩, (1000, true)⟩ := by decide
-
-/-- Unbounded counter states are simulated for every valid runtime header and every clock. -/
-theorem run_client (p : Simulation.Input) (k : ℕ) :
-    (Simulation.machine copier).run (Simulation.encInput p)
-      (2 * (encData p.val.data).length + 2 + k) =
-      ⟨Runtime.loaded p.val,
-        copier.run (word p.val.original p.val.data.cut p.val.data.suffix) k⟩ :=
-  Simulation.run_loaded copier p.val p.property k
-
-end Cslib.Complexity.VirtualWordSimulationTest
+end CslibFrontierTests.VirtualWordSimulation

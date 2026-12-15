@@ -10,13 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.BinaryAlphabetConstraint
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnVertexTerms
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Last
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.PolyTime.BinaryFieldAddressTerms
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Last
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Data.List.GetD
 
 /-!
@@ -105,12 +104,9 @@ theorem degreeOf_wrappedDeBruijnConstraintTerms_le (clockTail modulusTail : List
         j ≤ if j < 18 then alphabet.length else 0 := by
     simp only [constraintSlices, List.getD_map_of_lt _ _ [] [] i.isLt]
     by_cases htag : (roots.getD i []).getLastD false = true
-    · rw [ite_eq_left htag, polynomialOfTerms_alphabetMembershipTerms]
-      refine (MvPolynomial.degreeOf_toMvPolynomial_le _ 1 j).trans ?_
-      by_cases hj : j = 1
-      · subst j
-        simp [Lagrange.natDegree_nodal]
-      · simp [hj]
+    · rw [ite_eq_left htag]
+      exact (degreeOf_alphabetMembershipTerms_le modulusTail alphabet 1 j).trans
+        (by split_ifs <;> omega)
     · rw [ite_eq_right htag]
       exact (degreeOf_wrappedDeBruijnVertexTerms_le clockTail modulusTail order alphabet _ _
         j).trans (by split_ifs <;> omega)
@@ -141,9 +137,7 @@ theorem computableInPolyTime_wrappedDeBruijnConstraintTerms {I : Type}
   let input := encProd params encBits
   have ha := (fst enc (encList PolynomialTerm.enc)).comp (fst params encBits)
   have hw := snd params encBits
-  have htag : ComputableInPolyTime (fun p => p.2.getLastD false) input encBool :=
-    ((ComputableInDegree.bitsGetLast?.computableInPolyTime.comp hw).optionGetDWithInput
-      (const false)).of_enc_eq fun w => by simp [List.getLastD_eq_getLast?]
+  have htag := (bitsGetLastD false).comp hw
   have hp : ComputableInPolyTime
       (fun (((p, layer), payload), colors) => accepts p.1.1 layer payload colors)
       (encProd (encProd (encProd input encUnary) encBits) (encPi encUnary)) encBool := by

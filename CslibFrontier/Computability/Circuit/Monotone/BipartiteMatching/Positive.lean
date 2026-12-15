@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Approximation
 public import CslibFrontier.Computability.Circuit.Monotone.BipartiteMatching.Approximator
-public import CslibFrontier.Foundations.GroupTheory.Perm.MatrixBits
+public import CslibFrontier.Foundations.GroupTheory.Perm.InvariantSign
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Perm

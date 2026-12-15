@@ -185,7 +185,7 @@ theorem computableInPolyTime_accepts {α : Type} {enc : α ↪ List Bool} {A : S
 
 /-- **Arvind–Köbler–Mundhenk Theorem 3.4** [Arvind, Köbler and Mundhenk, Theorem 3.4]
 [ArvindKoblerMundhenk1992]: if a problem `A` has a binary witness tree `T` (in particular, any
-problem in `NP` via `WitnessTree.ofIsVerifier`) whose left set `T.leftSet` reduces by a bounded
+problem in `NP` via `WitnessTree.ofWitnessSet`) whose left set `T.leftSet` reduces by a bounded
 truth-table reduction to a problem with a conjunctive reduction to a sparse problem, then
 `A ∈ P`. -/
 theorem mem_P_of_leftSet_polyTimeCTTReducible {α β γ : Type} {enc : α ↪ List Bool}

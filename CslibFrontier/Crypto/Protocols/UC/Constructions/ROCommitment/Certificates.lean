@@ -86,9 +86,9 @@ private abbrev idealIf := WordInterface.net fcomIdealNetPort
 private abbrev IdProg := ProbOracleComp (netSpec ComIdealNetQ ComIdealNetR)
 
 private abbrev OPPT {α β : Type} (ea : α ↪ List Bool) (eb : β ↪ List Bool)
-    (f : α → WordOracleComp Unit β) := IsOraclePPTOn ea eb f
+    (f : α → FunctionOracleComp Unit β) := IsOraclePPTOn ea eb f
 
-private abbrev low {α : Type} (b : ℕ) (p : IdProg α) : WordOracleComp Unit α :=
+private abbrev low {α : Type} (b : ℕ) (p : IdProg α) : FunctionOracleComp Unit α :=
   ProbOracleComp.lowerWith idealIf b p
 
 private abbrev rlen (r : ROCommitRoutedR) := (roCommitRealNetPort.reply r).length
@@ -281,7 +281,7 @@ attribute [local fun_prop] encCtx_param_polyTime encCtx_state_polyTime encCtx_mk
 private abbrev encOut := encProd roCommitRealNetPort.reply encS
 
 private abbrev hStep (sb ob : ℕ → ℕ) (C : Finset (Fin 2)) (x : SimCtx) (q : ROCommitRoutedQ) :
-    WordOracleComp Unit (ROCommitRoutedR × ROCommitSimState) :=
+    FunctionOracleComp Unit (ROCommitRoutedR × ROCommitSimState) :=
   low x.param.replyBound (((roCommitSim sb ob x.param.secParam C).handle q).run x.state)
 
 private theorem oppt_simReadCommit {sb ob : ℕ → ℕ} (hp : ROCommitParamsEfficient sb ob)
@@ -495,13 +495,6 @@ end PrivateCerts
 private def simRate (sb ob : ℕ → ℕ) (p : PPTParam 2) : ℕ :=
   6 * sb p.secParam + 4 * ob p.secParam + 25
 
-private theorem mem_support_of_lowerWith {ι : Type} {E : ι → Type} {α : Type}
-    (I : WordInterface E) (b : ℕ) {p : ProbOracleComp E α} {a : α}
-    (h : a ∈ OracleComp.support (ProbOracleComp.lowerWith I b p)) : a ∈ OracleComp.support p := by
-  rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate, OracleComp.support,
-    OracleComp.supportWith_substitute] at h
-  exact OracleComp.supportWith_mono (fun _ => Set.subset_univ _) p h
-
 private theorem len_sim_sameOpen {s s' : ROCommitSimState} {dc dr de dca : ℕ}
     (ho : s'.simOpen = s.simOpen)
     (hsc : (encN s'.simCommit).length ≤ (encN s.simCommit).length + dc)
@@ -661,7 +654,7 @@ private theorem simState_growth_raw (sb ob : ℕ → ℕ) (p : PPTParam 2) (q : 
     rlen y.1 ≤ slen s + simRate sb ob p ∧ slen y.2 ≤ slen s + 4 * qlen q + simRate sb ob p := by
   have hrate : simRate sb ob p = 6 * sb p.secParam + 4 * ob p.secParam + 25 := rfl
   rcases roCommitSim_step_cases sb ob p.secParam p.corrupted q s
-      (mem_support_of_lowerWith idealIf p.replyBound hy) with
+      (ProbOracleComp.support_lowerWith_subset idealIf p.replyBound _ hy) with
     ⟨hr, hs⟩ | ⟨h, hsc, hr, hs⟩ | ⟨h, hsc, hh, hr, hs⟩ | ⟨o, hso, hr, hs⟩ |
     ⟨_, _, _, hso, hrv, hh, hr, hs⟩ | ⟨_, rfl, hwait, _, _, _, hsc, hrs, hr, hs⟩ |
     ⟨_, _, _, _, hrec, hso, hrv, _, hrs, hr, hs⟩ | ⟨hRec, hrec, hr, hs⟩ |

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ActiveCall
 public import CslibFrontier.Computability.PolyTime.GaloisRingSeries
+import CslibFrontier.Computability.PolyTime.GaloisRingUnits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.PolyTime
@@ -112,6 +113,7 @@ recovery is polynomial-time with the precision, the shift, the parameters and `2
 namespace Cslib.Circuits.Frontier.NativeRecovery
 
 open Cslib.GaloisRingArith Polynomial Finset
+open Cslib.ForMathlib.Polynomial (hermiteBasis)
 open scoped TensorNetwork
 
 /-! ### Nodes -/

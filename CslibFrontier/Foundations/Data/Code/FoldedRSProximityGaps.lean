@@ -8,15 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.CanonicalList
+public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GeneralizedSingleton
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.CorrelatedAgreement
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Counterexamples
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Defs
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.FoldedWronskian
-public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GeneralizedSingleton
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GridInjection
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.HasseWronskian
-public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.IteratedShrinkage
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.ListRecovery
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.LowRateRegime
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.MutualProximity

@@ -19,20 +19,22 @@ import CslibFrontier.Foundations.Data.List.ToChunks
 Provides contiguous RAM slice writes (`writeSlice`) and address-space guards (`SliceInBounds`)
 over `WordRAM.readMemSlice` preserving word bounds (`Data.Bounded`), together with bitstring codecs
 built on `List.toChunks`, `Cslib.BitString.lowBits`, and `Cslib.BitString.lsbValue` (`packBits`,
-`unpackBitsRaw`, `PackedRepFits`, `WordOracleCodec.packed`) used by `WordRAM.Oracle` to mediate
-between RAM word slices and `List Bool`-valued oracle channels (`WordOracleComp`).
+`unpackBitsRaw`, `PackedRepFits`, `FunctionOracleCodec.packed`) used by `WordRAM.Oracle` to mediate
+between RAM word slices and `List Bool`-valued oracle channels (`FunctionOracleComp`).
 
 ## Request and reply boundary conventions
 
-* `WordOracleCodec.packed w` encodes/decodes bitstrings as `[bitLen] ++ packBits w bs` (`0 < w`).
+* `FunctionOracleCodec.packed w` encodes/decodes bitstrings as `[bitLen] ++ packBits w bs`
+  (`0 < w`).
 * Request decoding (`encodeReq`) is total and truncating on malformed or short headers: an empty
   word slice `[]` yields `[]`, and `bitLen :: words` returns `(unpackBitsRaw w words).take bitLen`
   (length `min bitLen (w * words.length)`). For example, at `w = 2`, request `[3, 1]` yields
   `2` bits `[true, false]` and `[1]` yields `[]`. Excess trailing bits/words are ignored.
-* A `bs`-bit reply fits `WordOracleCodec.packed w` iff `PackedRepFits w bs.length`, i.e., `0 < w`,
-  the length header fits (`Fits w bs.length`), and the encoded slice `[bs.length] ++ packBits w bs`
-  has word length fitting `w` (`Fits w (1 + (bs.length + w - 1) / w)`). Thus `w = 2` admits a
-  `3`-bit reply (`1 + 2 = 3 < 4`), while `w = 1` admits only the empty `0`-bit reply.
+* A `bs`-bit reply fits `FunctionOracleCodec.packed w` iff `PackedRepFits w bs.length`, i.e.,
+  `0 < w`, the length header fits (`Fits w bs.length`), and the encoded slice
+  `[bs.length] ++ packBits w bs` has word length fitting `w`
+  (`Fits w (1 + (bs.length + w - 1) / w)`). Thus `w = 2` admits a `3`-bit reply (`1 + 2 = 3 < 4`),
+  while `w = 1` admits only the empty `0`-bit reply.
 
 ## Main definitions
 
@@ -40,8 +42,8 @@ between RAM word slices and `List Bool`-valued oracle channels (`WordOracleComp`
   `Data r` and `w`-bit address-space bounds.
 * `Cslib.WordRAM.packBits`, `Cslib.WordRAM.unpackBitsRaw`, `Cslib.WordRAM.PackedRepFits`: packing
   bitstrings into `w`-bit words and exact encoded reply bounds.
-* `Cslib.WordRAM.WordOracleCodec`: configurable codec translating RAM word slices to/from
-  bitstring oracle payloads, with canonical `WordOracleCodec.packed`.
+* `Cslib.WordRAM.FunctionOracleCodec`: configurable codec translating RAM word slices to/from
+  bitstring oracle payloads, with canonical `FunctionOracleCodec.packed`.
 
 ## Main results
 
@@ -49,8 +51,8 @@ between RAM word slices and `List Bool`-valued oracle channels (`WordOracleComp`
 * `Cslib.WordRAM.packBits_cons`, `Cslib.WordRAM.length_packBits`, `Cslib.WordRAM.packBits_fits`,
   `Cslib.WordRAM.unpackBitsRaw_packBits`: one-step recursion, exact length, `w`-bit fit, and
   round-trip unpacking.
-* `Cslib.WordRAM.WordOracleCodec.packed_fits_iff`: characterization of replies accepted under
-  `WordOracleCodec.packed`.
+* `Cslib.WordRAM.FunctionOracleCodec.packed_fits_iff`: characterization of replies accepted under
+  `FunctionOracleCodec.packed`.
 -/
 
 public section
@@ -248,27 +250,27 @@ theorem unpackBitsRaw_packBits {w : ℕ} (hw : 0 < w) (bs : List Bool) :
           show (b :: bs).length - w = ((b :: bs).drop w).length by simp,
           htail, List.take_append_drop]
 
-/-- Exact reply-length envelope accepted by `WordOracleCodec.packed w`: positive width `w`,
+/-- Exact reply-length envelope accepted by `FunctionOracleCodec.packed w`: positive width `w`,
 fitting length header `len < 2 ^ w`, and fitting encoded slice length
 `1 + (len + w - 1) / w < 2 ^ w`. -/
 @[expose] def PackedRepFits (w len : ℕ) : Prop :=
   0 < w ∧ Fits w len ∧ Fits w (1 + (len + w - 1) / w)
 
 /-- Translation codec between Word-RAM word slices and bitstring oracle channels. -/
-structure WordOracleCodec where
+structure FunctionOracleCodec where
   /-- Encode a RAM request slice of `w`-bit words into a bitstring query payload. -/
   encodeReq : List ℕ → List Bool
   /-- Decode an external bitstring reply into a RAM reply slice (`none` if malformed). -/
   decodeRep : List Bool → Option (List ℕ)
 
-namespace WordOracleCodec
+namespace FunctionOracleCodec
 
 /-- Canonical length-prefixed `w`-bit packed codec (`[bitLen] ++ packBits w bs`), returning
 `none` from `decodeRep` when `w = 0`. Request decoding `encodeReq` is total and truncating on
 malformed or short headers: `[] ↦ []` and `bitLen :: words ↦ (unpackBitsRaw w words).take bitLen`,
 yielding `min bitLen (w * words.length)` bits (e.g. `[3, 1]` at `w = 2` yields `[true, false]`,
 and `[1]` yields `[]`). -/
-def packed (w : ℕ) : WordOracleCodec where
+def packed (w : ℕ) : FunctionOracleCodec where
   encodeReq
     | [] => []
     | bitLen :: words => (unpackBitsRaw w words).take bitLen
@@ -296,7 +298,7 @@ theorem packed_roundTrip {w : ℕ} (hw : 0 < w) (bs : List Bool) :
     (packed w).encodeReq (bs.length :: packBits w bs) = bs :=
   unpackBitsRaw_packBits hw bs
 
-/-- Exact characterization of when `WordOracleCodec.packed w` produces a word-fitting reply
+/-- Exact characterization of when `FunctionOracleCodec.packed w` produces a word-fitting reply
 slice whose total length also fits in `w` bits. -/
 theorem packed_fits_iff {w : ℕ} (bs : List Bool) :
     (∃ rep, (packed w).decodeRep bs = some rep ∧ Fits w rep.length ∧ ∀ v ∈ rep, Fits w v) ↔
@@ -310,6 +312,6 @@ theorem packed_fits_iff {w : ℕ} (bs : List Bool) :
     refine ⟨fun ⟨hl, hdr, _⟩ => ⟨hdr, by simpa [Nat.add_comm] using hl⟩,
       fun ⟨hdr, hl⟩ => ⟨by simpa [Nat.add_comm] using hl, hdr, packBits_fits w bs⟩⟩
 
-end WordOracleCodec
+end FunctionOracleCodec
 
 end Cslib.WordRAM

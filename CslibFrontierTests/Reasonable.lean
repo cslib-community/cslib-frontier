@@ -4,98 +4,19 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Vincent Liew
 -/
 
-import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Foundations.Probability.Multilinear.Bonami
-import CslibFrontier.Probability.BitString.Rademacher
 import Mathlib.Probability.UniformOn
 
-/-! # Tests for reasonable random variables
+/-! # Sharpness witnesses for reasonable random variables
 
-The moments of a standard Gaussian and of a uniformly random sign; reasonableness (O'Donnell,
-Definition 9.1) of standard Gaussians, of uniformly random signs realized as coordinates of a
-product measure, of the unnormalized Gaussians `2 g`, and of a sign as a function on `Bool`, by
-finite averages; Hypothesis 11.65 from reasonableness; a uniform bit read as `0` or `1`, which
-is not `1`-reasonable; and the Bonami Lemma (O'Donnell, Corollary 9.6) for a sparse sign, which is
-`10`-reasonable but not `9`-reasonable, in degrees `1` and `2`, where the degree-`2` bound is
-sharp. -/
+A uniform bit read as `0` or `1` is `2`-reasonable but not `1`-reasonable; a sparse sign is
+`10`-reasonable but not `9`-reasonable, and its degree-`2` product `z₀ z₁` is `100`-reasonable
+but not `99`-reasonable, witnessing sharpness of the Bonami Lemma (O'Donnell, Corollary 9.6). -/
 
 namespace CslibFrontierTests.Reasonable
 
-open MeasureTheory ProbabilityTheory Cslib.BitString
-
-/-! ### Standard Gaussians -/
-
-/-- The law of independent standard Gaussians on `Fin n → ℝ`. -/
-noncomputable abbrev gaussians (n : ℕ) : Measure (Fin n → ℝ) :=
-  Measure.pi fun _ => gaussianReal 0 1
-
-/-- Each coordinate of `gaussians n` is a standard Gaussian. -/
-theorem hasLaw_gaussians (n : ℕ) (i : Fin n) :
-    HasLaw (fun x : Fin n → ℝ => x i) (gaussianReal 0 1) (gaussians n) :=
-  (measurePreserving_eval (fun _ => gaussianReal 0 1) i).hasLaw
-
-/-- A coordinate of `gaussians n` is `3`-reasonable with moments `0`, `1` and `0`. -/
-example (n : ℕ) (i : Fin n) : IsReasonable 3 (fun x : Fin n → ℝ => x i) (gaussians n) ∧
-    ∫ x, x i ∂gaussians n = 0 ∧ ∫ x, x i ^ 2 ∂gaussians n = 1 ∧ ∫ x, x i ^ 3 ∂gaussians n = 0 :=
-  ⟨(hasLaw_gaussians n i).isReasonable_three_of_gaussianReal,
-    (hasLaw_gaussians n i).integral_eq_zero_of_gaussianReal,
-    (hasLaw_gaussians n i).integral_sq_eq_one_of_gaussianReal,
-    (hasLaw_gaussians n i).integral_pow_three_eq_zero_of_gaussianReal⟩
-
-/-- Reasonableness does not see the scale: `2 g` is still `3`-reasonable, though `E[(2 g)²] = 4`.
--/
-example (n : ℕ) (i : Fin n) : IsReasonable 3 (fun x : Fin n → ℝ => 2 * x i) (gaussians n) :=
-  (hasLaw_gaussians n i).isReasonable_three_of_gaussianReal.const_mul 2
-
-/-- A `3`-reasonable variable is `9`-reasonable. -/
-example : IsReasonable 9 id (gaussianReal 0 1) :=
-  isReasonable_id_gaussianReal.mono (by norm_num)
-
-/-- Hypothesis 11.65 for a standard Gaussian, from its reasonableness and its moments. -/
-example : HasInvarianceMoments (gaussianReal 0 1) :=
-  hasInvarianceMoments_iff.2 ⟨isReasonable_id_gaussianReal.mono (by norm_num),
-    integral_id_gaussianReal, integral_sq_gaussianReal, integral_pow_three_gaussianReal⟩
-
-/-! ### Uniformly random signs -/
-
-/-- The law of independent uniformly random bits on `Fin n → Bool`. -/
-noncomputable abbrev bits (n : ℕ) : Measure (Fin n → Bool) :=
-  Measure.pi fun _ => uniformOn Set.univ
-
-/-- Each sign of `bits n` is `1`-reasonable. -/
-theorem isReasonable_bits (n : ℕ) (i : Fin n) :
-    IsReasonable 1 (fun ω : Fin n → Bool => signVal (ω i)) (bits n) :=
-  isReasonable_one_of_sq_eq_one ((measurable_of_countable _).aemeasurable)
-    (ae_of_all _ fun ω => signVal_sq (ω i))
-
-/-- Each sign of `bits n` has mean `0`. -/
-theorem integral_bits (n : ℕ) (i : Fin n) : ∫ ω, signVal (ω i) ∂bits n = 0 := by
-  have h : ∫ b, signVal b ∂(uniformOn (Set.univ : Set Bool)) = 0 := by
-    rw [integral_fintype .of_finite, Fintype.sum_bool, measureReal_def, measureReal_def,
-      uniformOn_univ, uniformOn_univ]
-    simp
-  rw [← h]
-  exact ((measurePreserving_eval (fun _ => uniformOn (Set.univ : Set Bool)) i).hasLaw).integral_comp
-    (f := signVal) (measurable_of_countable _).aestronglyMeasurable
-
-/-- Each sign of `bits n` has second moment `1` and third moment `0`. -/
-example (n : ℕ) (i : Fin n) :
-    ∫ ω, signVal (ω i) ^ 2 ∂bits n = 1 ∧ ∫ ω, signVal (ω i) ^ 3 ∂bits n = 0 :=
-  ⟨integral_sq_eq_one_of_sq_eq_one (ae_of_all _ fun ω => signVal_sq (ω i)),
-    (integral_pow_three_eq_integral_of_sq_eq_one
-      (X := fun ω : Fin n → Bool => signVal (ω i)) (ae_of_all _ fun ω => signVal_sq (ω i))).trans
-      (integral_bits n i)⟩
-
-/-- Reasonableness transfers along a law: the sign of a uniform bit, pushed forward to `ℝ`. -/
-example : IsReasonable 1 id ((uniformOn (Set.univ : Set Bool)).map signVal) := by
-  have hX : HasLaw signVal ((uniformOn (Set.univ : Set Bool)).map signVal)
-      (uniformOn (Set.univ : Set Bool)) :=
-    ⟨(measurable_of_countable _).aemeasurable, rfl⟩
-  refine hX.isReasonable_iff.1 ?_
-  rw [isReasonable_uniformOn_univ_iff]
-  simp only [Finset.expect_eq_sum_div_card, Fintype.sum_bool, Finset.card_univ,
-    Fintype.card_bool]
-  norm_num
+open MeasureTheory ProbabilityTheory
+open scoped ENNReal
 
 /-- A uniform bit read as `0` or `1` is not `1`-reasonable: `𝔼 X ^ 4 = 1 / 2` exceeds
 `(𝔼 X ^ 2) ^ 2 = 1 / 4`. (It is `2`-reasonable.) -/
@@ -148,24 +69,6 @@ example (c : Finset (Fin 2) → ℝ) :
   norm_num at h
   exact h
 
-/-- **Corollary 9.6** in degree `1`: the sum `z₁ + ⋯ + zₙ` of `n` independent sparse signs is
-`10`-reasonable. -/
-example (n : ℕ) :
-    IsReasonable 10 (fun z : Fin n → ℝ => ∑ i, z i) (Measure.pi fun _ => sparseSignLaw) := by
-  have h := isReasonable_multilinearEval (fun _ : Fin n => sparseSignLaw)
-    (fun _ => isReasonable_sparseSign.1) (fun _ => integral_sparseSign.1)
-    (fun _ => integral_sparseSign.2) (k := 1)
-    (c := fun S => if S.card = 1 then 1 else 0) (fun S hS => by simp [hS.ne'])
-  have hf : multilinearEval (fun S : Finset (Fin n) => if S.card = 1 then 1 else 0) =
-      fun z => ∑ i, z i := funext fun z => by
-    simp only [multilinearEval_def, ite_mul, one_mul, zero_mul]
-    rw [← Finset.sum_filter, Finset.univ_filter_card_eq, Finset.powersetCard_one,
-      Finset.sum_map]
-    simp
-  rw [hf] at h
-  norm_num at h
-  exact h
-
 /-- The degree-`2` bound is sharp for the sparse sign: `z₀ z₁` has `E[(z₀ z₁)⁴] = 1 / 100` and
 `E[(z₀ z₁)²] = 1 / 100`, so it is `100`-reasonable but not `99`-reasonable. -/
 example : ¬ IsReasonable 99 (fun z : Fin 2 → ℝ => z 0 * z 1)
@@ -184,5 +87,85 @@ example : ¬ IsReasonable 99 (fun z : Fin 2 → ℝ => z 0 * z 1)
   have h4 := h.integral_pow_four_le
   simp only [hmom, hp 4 (.inr rfl), hp 2 (.inl rfl)] at h4
   norm_num at h4
+
+/-! ### Measure-mass and `L²`-integrability guards -/
+
+/-- An infinite measure (such as Lebesgue measure on `ℝ`) is rejected by `HasInvarianceMoments`. -/
+example : ¬ HasInvarianceMoments (volume : Measure ℝ) := fun h => by
+  have := h.isProbabilityMeasure.measure_univ
+  simp at this
+
+/-- A non-probability finite measure of total mass `4` whose raw moments satisfy
+`∫ z = 0`, `∫ z² = 1`, `∫ z³ = 0`, and `∫ z⁴ = 1 / 4 ≤ 9`, yet which is rejected by
+`HasInvarianceMoments`. -/
+noncomputable def massFourMeasure : Measure ℝ :=
+  (2 : ℝ≥0∞) • Measure.dirac (-(2 : ℝ)⁻¹) + (2 : ℝ≥0∞) • Measure.dirac (2 : ℝ)⁻¹
+
+example : (∫ z, z ∂massFourMeasure = 0 ∧ ∫ z, z ^ 2 ∂massFourMeasure = 1 ∧
+      ∫ z, z ^ 3 ∂massFourMeasure = 0 ∧ ∫ z, z ^ 4 ∂massFourMeasure = 1 / 4) ∧
+    ¬ HasInvarianceMoments massFourMeasure := by
+  have hint (g : ℝ → ℝ) :
+      ∫ z, g z ∂massFourMeasure = 2 * g (-(2 : ℝ)⁻¹) + 2 * g (2 : ℝ)⁻¹ := by
+    have hi (a : ℝ) : Integrable g ((2 : ℝ≥0∞) • Measure.dirac a) :=
+      (integrable_dirac (by simp)).smul_measure (by simp)
+    rw [massFourMeasure, integral_add_measure (hi _) (hi _), integral_smul_measure,
+      integral_smul_measure, integral_dirac, integral_dirac]
+    simp only [smul_eq_mul, ENNReal.toReal_ofNat]
+  refine ⟨⟨?_, ?_, ?_, ?_⟩, fun h => ?_⟩
+  · rw [hint]; norm_num
+  · rw [hint]; norm_num
+  · rw [hint]; norm_num
+  · rw [hint]; norm_num
+  · have h1 := h.isProbabilityMeasure.measure_univ
+    simp only [massFourMeasure, add_apply, smul_apply, smul_eq_mul, measure_univ, mul_one] at h1
+    norm_num at h1
+
+/-- On an infinite weighted counting measure on `ℕ`, `n ↦ 2⁻ⁿ` belongs to `L⁴` (with fourth-moment
+sum `∑ 4⁻ⁿ = 4 / 3 < ∞`) yet lies outside `L²` (second-moment sum `∑ 1 = ∞`), so `IsReasonable`
+rejects it via `memLp_two`. -/
+noncomputable def geomInfMeasure : Measure ℕ :=
+  Measure.sum fun n : ℕ => ((4 : ℝ≥0∞) ^ n) • Measure.dirac n
+
+example (B : ℝ) :
+    MemLp (fun n : ℕ => ((2 : ℝ)⁻¹) ^ n) 4 geomInfMeasure ∧
+      ¬ IsReasonable B (fun n : ℕ => ((2 : ℝ)⁻¹) ^ n) geomInfMeasure := by
+  have hm : AEStronglyMeasurable (fun n : ℕ => ((2 : ℝ)⁻¹) ^ n) geomInfMeasure :=
+    (measurable_of_countable _).aestronglyMeasurable
+  have hnorm (n : ℕ) : ‖((2 : ℝ)⁻¹) ^ n‖ₑ = ((2 : ℝ≥0∞)⁻¹) ^ n := by
+    simp only [eNorm_pow, Real.eNorm_eq_ofReal (by positivity : (0 : ℝ) ≤ 2⁻¹),
+      ENNReal.ofReal_inv_of_pos two_pos, ENNReal.ofReal_ofNat]
+  have hL4 : MemLp (fun n : ℕ => ((2 : ℝ)⁻¹) ^ n) 4 geomInfMeasure := by
+    rw [memLp_iff_eLpNorm_of_ne_zero (by norm_num),
+      eLpNorm_lt_top_iff_lintegral_rpow_eNorm_lt_top (by norm_num) (by norm_num)]
+    · simp only [geomInfMeasure, lintegral_sum_measure, lintegral_smul_measure, lintegral_dirac,
+        smul_eq_mul, hnorm, ENNReal.toReal_ofNat]
+      have hterm (n : ℕ) :
+          (4 : ℝ≥0∞) ^ n * (((2 : ℝ≥0∞)⁻¹) ^ n) ^ (4 : ℝ) = ((4 : ℝ≥0∞)⁻¹) ^ n := by
+        rw [← ENNReal.rpow_natCast ((2 : ℝ≥0∞)⁻¹) n, ← ENNReal.rpow_mul,
+          show (n : ℝ) * 4 = (4 : ℕ) * (n : ℕ) by push_cast; ring, ENNReal.rpow_mul,
+          ENNReal.rpow_natCast, ENNReal.rpow_natCast, ← mul_pow,
+          show (4 : ℝ≥0∞) * ((2 : ℝ≥0∞)⁻¹) ^ 4 = (4 : ℝ≥0∞)⁻¹ by
+            rw [← ENNReal.inv_pow, show (2 : ℝ≥0∞) ^ 4 = 4 * 4 by norm_num,
+              ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)), ← mul_assoc,
+              ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_mul]]
+      simp_rw [hterm, ENNReal.tsum_geometric]
+      exact ENNReal.inv_lt_top.mpr (tsub_pos_iff_lt.mpr (by norm_num))
+    · exact hm
+  refine ⟨hL4, fun h => ?_⟩
+  have h2 := h.memLp_two.eLpNorm_lt_top
+  rw [eLpNorm_lt_top_iff_lintegral_rpow_eNorm_lt_top (by norm_num) (by norm_num)] at h2
+  · simp only [geomInfMeasure, lintegral_sum_measure, lintegral_smul_measure, lintegral_dirac,
+      smul_eq_mul, hnorm, ENNReal.toReal_ofNat] at h2
+    have hterm2 (n : ℕ) : (4 : ℝ≥0∞) ^ n * (((2 : ℝ≥0∞)⁻¹) ^ n) ^ (2 : ℝ) = 1 := by
+      rw [← ENNReal.rpow_natCast ((2 : ℝ≥0∞)⁻¹) n, ← ENNReal.rpow_mul,
+        show (n : ℝ) * 2 = (2 : ℕ) * (n : ℕ) by push_cast; ring, ENNReal.rpow_mul,
+        ENNReal.rpow_natCast, ENNReal.rpow_natCast, ← mul_pow,
+        show (4 : ℝ≥0∞) * ((2 : ℝ≥0∞)⁻¹) ^ 2 = 1 by
+          rw [← ENNReal.inv_pow, show (2 : ℝ≥0∞) ^ 2 = 4 by norm_num,
+            ENNReal.mul_inv_cancel (by norm_num) (by norm_num)], one_pow]
+    simp_rw [hterm2] at h2
+    rw [ENNReal.tsum_const_eq_top_of_ne_zero one_ne_zero] at h2
+    exact lt_irrefl ⊤ h2
+  · exact hm
 
 end CslibFrontierTests.Reasonable

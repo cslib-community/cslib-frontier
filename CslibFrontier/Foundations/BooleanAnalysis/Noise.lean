@@ -108,10 +108,7 @@ minimum, so the convention that `false` reads as `1` does not matter. The book a
 the bound of Exercise 2.42 is nonpositive. The same distance is the `ε` of Proposition 1.15 in
 `CslibFrontier.Foundations.BooleanAnalysis.Variance`, so
 `(noiseSensitivity_le_two_mul_min hδ f).trans (two_mul_min_le_expect_sub_expect_sq_signVal f)`
-bounds the noise sensitivity by the variance of `F`. The checked clients in
-[CslibFrontierTests/BooleanAnalysisNearlyConstant.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisNearlyConstant.lean)
-apply both bounds to the conjunction of two bits, show that the bound is attained there at
-`δ = 1`, and chain the bound with Proposition 1.15.
+bounds the noise sensitivity by the variance of `F`.
 
 ## References
 
@@ -215,6 +212,12 @@ theorem noiseOp_zero (f : (ι → Bool) → ℝ) (x : ι → Bool) : noiseOp 0 f
 /-- The noise operator fixes the constants. -/
 @[simp] theorem noiseOp_const (ρ c : ℝ) (x : ι → Bool) : noiseOp ρ (fun _ => c) x = c :=
   bernoulliAverage_const _ c
+
+/-- The noise operator preserves expectations: `𝔼 (T_ρ f) = 𝔼 f`. -/
+theorem expect_noiseOp (ρ : ℝ) (f : (ι → Bool) → ℝ) :
+    𝔼 x, noiseOp ρ f x = 𝔼 x, f x := by
+  rw [← fourierCoeff_empty, fourierCoeff_noiseOp, card_empty, pow_zero, one_mul,
+    fourierCoeff_empty]
 
 /-- For `|ρ| ≤ 1`, the noise operator maps positive functions to positive functions. -/
 theorem noiseOp_pos {ρ : ℝ} (hρ : -1 ≤ ρ) (hρ' : ρ ≤ 1) {g : (ι → Bool) → ℝ}

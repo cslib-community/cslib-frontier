@@ -48,6 +48,7 @@ the pairing adding over the coordinates
 
 ## Main results
 
+* `Cslib.CAT0.EuclideanCone.dist_dilate_ray` compares two dilations on the same ray.
 * `Cslib.CAT0.TangentCone.pairing_le_pairing_log`: logarithms do not decrease pairings.
 
 ## References
@@ -153,6 +154,15 @@ theorem dist_dilate_dilate {τ : ℝ} (hτ : 0 ≤ τ) (x z : Y) :
   rw [h, mul_pow, mul_pow, hp]
   ring
 
+/-- Two points of a dilation ray are separated by the difference of scales times its radius. -/
+theorem dist_dilate_ray {s t : ℝ} (hs : 0 ≤ s) (ht : 0 ≤ t) (y : Y) :
+    dist (C.dilate s y) (C.dilate t y) = |s - t| * dist C.tip y := by
+  apply (pow_left_inj₀ dist_nonneg (mul_nonneg (abs_nonneg _) dist_nonneg) two_ne_zero).mp
+  rw [C.dist_dilate_sq t ht, C.dist_tip_dilate hs, C.pairing_dilate_left hs,
+    pairing_self]
+  simp only [mul_pow, sq_abs]
+  ring
+
 end PseudoMetric
 
 variable {Y : Type*} [MetricSpace Y] (C : EuclideanCone Y)
@@ -236,23 +246,22 @@ omit [NeZero d] in
 private theorem sqrt_inv_sq : (√(d : ℝ))⁻¹ ^ 2 = (d : ℝ)⁻¹ := by
   rw [inv_pow, Real.sq_sqrt (Nat.cast_nonneg d)]
 
-omit [NeZero d] in
-/-- The squared norm of the symmetrized point is the mean of the squared norms. -/
+/-- For `d ≠ 0`, the squared norm of the symmetrized point is the mean of the squared norms. -/
 theorem dist_tip_symmetrize_sq (x : Fin d → Y) :
     dist (C.pi (Fin d)).tip (C.symmetrize x) ^ 2 = (∑ h, dist C.tip (x h) ^ 2) / d := by
-  rw [symmetrize, (C.pi (Fin d)).dist_tip_dilate sqrt_inv_nonneg', mul_pow, sqrt_inv_sq,
-    dist_pi_tip_sq]
-  ring
+  have hd : (d : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (NeZero.ne d)
+  rw [eq_div_iff hd, symmetrize, (C.pi (Fin d)).dist_tip_dilate sqrt_inv_nonneg', mul_pow,
+    sqrt_inv_sq, dist_pi_tip_sq, mul_right_comm, inv_mul_cancel₀ hd, one_mul]
 
-omit [NeZero d] in
-/-- The pairing of two symmetrized points is the mean of the pairings of the coordinates. -/
+/-- For `d ≠ 0`, the pairing of two symmetrized points is the mean of the pairings of the
+coordinates. -/
 theorem pairing_symmetrize (x z : Fin d → Y) :
     pairing (C.pi (Fin d)).tip (C.symmetrize x) (C.symmetrize z) =
       (∑ h, pairing C.tip (x h) (z h)) / d := by
-  rw [symmetrize, symmetrize, (C.pi (Fin d)).pairing_dilate_left sqrt_inv_nonneg',
+  have hd : (d : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (NeZero.ne d)
+  rw [eq_div_iff hd, symmetrize, symmetrize, (C.pi (Fin d)).pairing_dilate_left sqrt_inv_nonneg',
     (C.pi (Fin d)).pairing_dilate_right sqrt_inv_nonneg', ← mul_assoc, ← sq, sqrt_inv_sq,
-    pairing_pi_tip]
-  ring
+    pairing_pi_tip, mul_right_comm, inv_mul_cancel₀ hd, one_mul]
 
 /-- **Unit sites.** If `∑ᵢ |U_i|² = d`, the points `u_i = d^{-1/2} (U_{i+h})_h` are unit. -/
 theorem symmetrize_unit (U : Fin d → Y) (hU : ∑ i, dist C.tip (U i) ^ 2 = d) (i : Fin d) :

@@ -113,7 +113,7 @@ lemma fejerRieszNode_lt_two_pi {m : ℕ} (hm : 0 < m) (k : Fin (2 * m)) :
     have := k.isLt
     omega
   have hk' : (2 * (k : ℕ) + 1 : ℝ) < 4 * (m : ℝ) := by exact_mod_cast hk
-  nlinarith [Real.pi_pos]
+  exact (mul_lt_mul_of_pos_right hk' Real.pi_pos).trans_eq (by ring)
 
 /-- At every Fejér–Riesz node, $\sin(t_k / 2) > 0$. -/
 lemma sin_half_fejerRieszNode_pos {m : ℕ} (hm : 0 < m) (k : Fin (2 * m)) :
@@ -149,7 +149,7 @@ lemma sin_sq_half_mul_fejerRieszNode {m : ℕ} (hm : 0 < m) (k : Fin (2 * m)) :
     rw [harg, Real.cos_add_pi_div_two, Real.sin_nat_mul_pi, neg_zero]
   have h1 := Real.cos_two_mul ((m : ℝ) * fejerRieszNode m k / 2)
   have h2 := Real.sin_sq_add_cos_sq ((m : ℝ) * fejerRieszNode m k / 2)
-  linarith
+  linarith only [hcos, h1, h2]
 
 /-! ### Section 2: Fejér Kernel and Discrete Orthogonality -/
 
@@ -196,15 +196,8 @@ lemma fejerKernel_eq_mul_geom_sums {m : ℕ} (hm : 0 < m) (θ : ℝ) :
         Complex.exp (Complex.I * (((p.1 : ℤ) - (p.2 : ℤ) : ℤ) : ℂ) * (θ : ℂ)) =
       (((Finset.range m ×ˢ Finset.range m).filter (fun p => (p.1 : ℤ) - (p.2 : ℤ) = j)).card : ℂ) *
         Complex.exp (Complex.I * (j : ℂ) * (θ : ℂ)) := by
-    have hconst :
-        ∑ p ∈ (Finset.range m ×ˢ Finset.range m).filter (fun p => (p.1 : ℤ) - (p.2 : ℤ) = j),
-          Complex.exp (Complex.I * (((p.1 : ℤ) - (p.2 : ℤ) : ℤ) : ℂ) * (θ : ℂ)) =
-        ∑ _p ∈ (Finset.range m ×ˢ Finset.range m).filter (fun p => (p.1 : ℤ) - (p.2 : ℤ) = j),
-          Complex.exp (Complex.I * (j : ℂ) * (θ : ℂ)) := by
-      refine Finset.sum_congr rfl fun p hp => ?_
-      simp only [Finset.mem_filter] at hp
-      rw [hp.2]
-    rw [hconst, Finset.sum_const, nsmul_eq_mul]
+    rw [Finset.sum_congr rfl fun p hp => by rw [(Finset.mem_filter.mp hp).2],
+      Finset.sum_const, nsmul_eq_mul]
   rw [hinner]
   have hcard :
       ((Finset.range m ×ˢ Finset.range m).filter (fun p => (p.1 : ℤ) - (p.2 : ℤ) = j)).card =
@@ -212,33 +205,24 @@ lemma fejerKernel_eq_mul_geom_sums {m : ℕ} (hm : 0 < m) (θ : ℝ) :
     rw [← Finset.card_range (m - j.natAbs)]
     symm
     by_cases hj0 : 0 ≤ j
-    · refine Finset.card_bij (fun k _ => (k + j.natAbs, k)) ?_ ?_ ?_
-      · intro k hk
-        simp only [Finset.mem_range, Finset.mem_filter, Finset.mem_product] at hk ⊢
+    · refine Finset.card_bij (fun k _ => (k + j.natAbs, k)) (fun k hk => ?_)
+        (fun _ _ _ _ h => (Prod.mk.inj h).2) (fun p hp => ?_)
+      · simp only [Finset.mem_range, Finset.mem_filter, Finset.mem_product] at hk ⊢
         omega
-      · intro k₁ _ k₂ _ h
-        exact (Prod.mk.inj h).2
-      · intro p hp
-        simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_range] at hp
-        refine ⟨p.2, Finset.mem_range.mpr (by omega), ?_⟩
-        exact Prod.ext (by omega) rfl
-    · refine Finset.card_bij (fun k _ => (k, k + j.natAbs)) ?_ ?_ ?_
-      · intro k hk
-        simp only [Finset.mem_range, Finset.mem_filter, Finset.mem_product] at hk ⊢
+      · simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_range] at hp
+        exact ⟨p.2, Finset.mem_range.mpr (by omega), Prod.ext (by omega) rfl⟩
+    · refine Finset.card_bij (fun k _ => (k, k + j.natAbs)) (fun k hk => ?_)
+        (fun _ _ _ _ h => (Prod.mk.inj h).1) (fun p hp => ?_)
+      · simp only [Finset.mem_range, Finset.mem_filter, Finset.mem_product] at hk ⊢
         omega
-      · intro k₁ _ k₂ _ h
-        exact (Prod.mk.inj h).1
-      · intro p hp
-        simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_range] at hp
-        refine ⟨p.1, Finset.mem_range.mpr (by omega), ?_⟩
-        exact Prod.ext rfl (by omega)
+      · simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_range] at hp
+        exact ⟨p.1, Finset.mem_range.mpr (by omega), Prod.ext rfl (by omega)⟩
   rw [hcard, ← mul_assoc]
   congr 1
   have hj_abs : |(j : ℝ)| = (j.natAbs : ℝ) := by
     rcases Int.natAbs_eq j with h | h <;> rw [h] <;> simp [abs_of_nonneg]
   have hreal : (m : ℝ) * (1 - |(j : ℝ)| / (m : ℝ)) = ((m - j.natAbs : ℕ) : ℝ) := by
-    rw [Nat.cast_sub hj_le, hj_abs]
-    field_simp [hm0]
+    rw [Nat.cast_sub hj_le, hj_abs, mul_sub, mul_one, mul_div_cancel₀ _ hm0]
   exact_mod_cast hreal
 
 /-- Closed-form trigonometric identity for the Fejér kernel:
@@ -393,6 +377,9 @@ lemma sum_exp_fejerRieszNode_of_mul {m : ℕ} (hm : 0 < m) (q : ℤ) :
   simp only [hterm, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
     Nat.cast_mul, Nat.cast_ofNat]
 
+private lemma int_not_dvd_of_abs_lt {d x : ℤ} (hx0 : x ≠ 0) (habs : |x| < d) : ¬ d ∣ x :=
+  fun hd => not_le_of_gt habs (Int.le_of_dvd (abs_pos.mpr hx0) ((dvd_abs ..).mpr hd))
+
 /-- The Fejér–Riesz weights form a probability distribution on $\mathrm{Fin}(2m)$:
 $\sum_{k=0}^{2m-1} w_k = 1$. -/
 theorem sum_fejerRieszWeight {m : ℕ} (hm : 0 < m) :
@@ -400,42 +387,27 @@ theorem sum_fejerRieszWeight {m : ℕ} (hm : 0 < m) :
   have hsum : ∑ k : Fin (2 * m), fejerKernel m (fejerRieszNode m k) = (2 * (m : ℂ)) := by
     simp_rw [fejerKernel]
     rw [Finset.sum_comm]
-    have hzero : (0 : ℤ) ∈ Finset.Icc (-(m : ℤ) + 1) ((m : ℤ) - 1) := by
-      rw [Finset.mem_Icc]
-      omega
+    have hzero : (0 : ℤ) ∈ Finset.Icc (-(m : ℤ) + 1) ((m : ℤ) - 1) :=
+      Finset.mem_Icc.mpr (by omega)
     rw [Finset.sum_eq_single (0 : ℤ)]
     · simp [Nat.cast_mul]
     · intro j hj hne
-      rw [← Finset.mul_sum]
-      have hndvd : ¬ ((2 * (m : ℤ)) ∣ j) := by
-        rw [Finset.mem_Icc] at hj
-        intro ⟨q, hq⟩
-        have hq0 : q ≠ 0 := by
-          intro h0
-          subst h0
-          rw [mul_zero] at hq
-          exact hne hq
-        have : q ≤ -1 ∨ 1 ≤ q := by omega
-        rcases this with h | h <;> nlinarith
-      rw [sum_exp_fejerRieszNode_of_not_dvd hm hndvd, mul_zero]
-    · intro h0
-      exact absurd hzero h0
+      rw [Finset.mem_Icc] at hj
+      rw [← Finset.mul_sum, sum_exp_fejerRieszNode_of_not_dvd hm
+        (int_not_dvd_of_abs_lt hne (abs_lt.mpr (by omega))), mul_zero]
+    · exact fun h0 => absurd hzero h0
   have hreal : 2 * (m : ℝ) * ∑ k : Fin (2 * m), fejerRieszWeight m k = 2 * (m : ℝ) := by
     apply Complex.ofReal_injective
     calc
       ((2 * (m : ℝ) * ∑ k : Fin (2 * m), fejerRieszWeight m k : ℝ) : ℂ)
           = ∑ k : Fin (2 * m), ((2 * (m : ℝ) * fejerRieszWeight m k : ℝ) : ℂ) := by
-            rw [Finset.mul_sum]
-            push_cast
-            rfl
-      _ = ∑ k : Fin (2 * m), fejerKernel m (fejerRieszNode m k) := by
-            refine Finset.sum_congr rfl fun k _ => (fejerKernel_at_fejerRieszNode hm k).symm
+            rw [Finset.mul_sum]; push_cast; rfl
+      _ = ∑ k : Fin (2 * m), fejerKernel m (fejerRieszNode m k) :=
+            Finset.sum_congr rfl fun k _ => (fejerKernel_at_fejerRieszNode hm k).symm
       _ = 2 * (m : ℂ) := hsum
-      _ = ((2 * (m : ℝ) : ℝ) : ℂ) := by
-            push_cast
-            rfl
+      _ = ((2 * (m : ℝ) : ℝ) : ℂ) := by push_cast; rfl
   have hm_pos : (0 : ℝ) < 2 * (m : ℝ) := by positivity
-  nlinarith
+  exact mul_left_cancel₀ hm_pos.ne' (hreal.trans (mul_one _).symm)
 
 /-- Equivalent trigonometric sum identity:
 $\sum_{k=0}^{2m-1} \frac{1}{\sin^2(t_k / 2)} = 4m^2$. -/
@@ -513,29 +485,26 @@ lemma riesz_mode_identity {m : ℕ} (hm : 0 < m) {n : ℤ} (hn : |n| ≤ (m : �
           fejerKernel m (fejerRieszNode m k) *
           Complex.exp (Complex.I * (n : ℂ) * (fejerRieszNode m k : ℂ)) := by
     refine Finset.sum_congr rfl fun k _ => ?_
-    have hsin : (((-1 : ℝ) ^ (k : ℕ) : ℝ) : ℂ) =
-        (Complex.exp (Complex.I * (m : ℂ) * (fejerRieszNode m k : ℂ)) -
-          Complex.exp (-Complex.I * (m : ℂ) * (fejerRieszNode m k : ℂ))) / (2 * Complex.I) := by
+    have hsin : 2 * Complex.I * (((-1 : ℝ) ^ (k : ℕ) : ℝ) : ℂ) =
+        Complex.exp (Complex.I * (m : ℂ) * (fejerRieszNode m k : ℂ)) -
+          Complex.exp (-Complex.I * (m : ℂ) * (fejerRieszNode m k : ℂ)) := by
       rw [← sin_mul_fejerRieszNode hm k, Complex.ofReal_sin, Complex.sin]
       have h1 : Complex.I * (m : ℂ) * (fejerRieszNode m k : ℂ) =
           (((m : ℝ) * fejerRieszNode m k : ℝ) : ℂ) * Complex.I := by push_cast; ring
       have h2 : -Complex.I * (m : ℂ) * (fejerRieszNode m k : ℂ) =
-          -((((m : ℝ) * fejerRieszNode m k : ℝ) : ℂ) * Complex.I) := by push_cast; ring
+          -(((m : ℝ) * fejerRieszNode m k : ℝ) : ℂ) * Complex.I := by push_cast; ring
       rw [h1, h2]
-      have h2I : (2 * Complex.I : ℂ) ≠ 0 := by simp
-      field_simp [h2I]
       linear_combination
-        (Complex.exp (-((((m : ℝ) * fejerRieszNode m k : ℝ) : ℂ) * Complex.I)) -
+        (Complex.exp (-(((m : ℝ) * fejerRieszNode m k : ℝ) : ℂ) * Complex.I) -
           Complex.exp ((((m : ℝ) * fejerRieszNode m k : ℝ) : ℂ) * Complex.I)) * Complex.I_sq
     have hker : fejerKernel m (fejerRieszNode m k) =
         2 * (m : ℂ) * (fejerRieszWeight m k : ℂ) := by
       rw [fejerKernel_at_fejerRieszNode hm k]
       push_cast
       ring
-    rw [Complex.ofReal_mul, hsin, hker]
-    have h2I : (2 * Complex.I : ℂ) ≠ 0 := by simp
-    field_simp [h2I]
-    ring
+    rw [Complex.ofReal_mul, hker]
+    linear_combination (2 * (m : ℂ) * (fejerRieszWeight m k : ℂ) *
+      Complex.exp (Complex.I * (n : ℂ) * (fejerRieszNode m k : ℂ))) * hsin
   rw [h_step1]
   have h_step2 :
       ∑ k : Fin (2 * m),
@@ -601,8 +570,12 @@ lemma riesz_mode_identity {m : ℕ} (hm : 0 < m) {n : ℤ} (hn : |n| ≤ (m : �
                 Complex.exp (Complex.I * ((j + n - m : ℤ) : ℂ) * (fejerRieszNode m k : ℂ))) := by
           rw [hexp1, hexp2]
     simp_rw [h_inner]
-    sum_ring
+    rw [Finset.sum_comm]
+    simp_rw [mul_sub, Finset.sum_sub_distrib, ← Finset.mul_sum]
   rw [h_step2]
+  have hmul_w (a : ℂ) : (1 - a / (m : ℂ)) * (2 * (m : ℂ)) = 2 * ((m : ℂ) - a) := by
+    rw [sub_mul, one_mul, mul_comm (2 : ℂ), ← mul_assoc, div_mul_cancel₀ _ hm_ne]
+    ring
   have h_single (s j₀ q : ℤ) (hj₀ : j₀ ∈ Finset.Icc (-(m : ℤ) + 1) ((m : ℤ) - 1))
       (heq : j₀ + n + s = 2 * (m : ℤ) * q) :
       ∑ j ∈ Finset.Icc (-(m : ℤ) + 1) ((m : ℤ) - 1),
@@ -616,9 +589,8 @@ lemma riesz_mode_identity {m : ℕ} (hm : 0 < m) {n : ℤ} (hn : |n| ≤ (m : �
       rw [Finset.mem_Icc] at hj hj₀
       have hndvd : ¬ ((2 * (m : ℤ)) ∣ (j + n + s)) := by
         rintro ⟨q', hq'⟩
-        have hdiff : j - j₀ = 2 * (m : ℤ) * (q' - q) := by linarith
-        have : q' = q := by nlinarith
-        subst this; omega
+        exact int_not_dvd_of_abs_lt (d := 2 * (m : ℤ)) (sub_ne_zero.mpr hne)
+          (abs_lt.mpr (by omega)) ⟨q' - q, by linarith only [heq, hq']⟩
       rw [sum_exp_fejerRieszNode_of_not_dvd hm hndvd, mul_zero]
     · exact fun hnot => absurd hj₀ hnot
   have h_shift (s q_neg q_pos : ℤ) (hqn : (-n - (m : ℤ)) + n + s = 2 * (m : ℤ) * q_neg)
@@ -635,18 +607,20 @@ lemma riesz_mode_identity {m : ℕ} (hm : 0 < m) {n : ℤ} (hn : |n| ≤ (m : �
     · rw [h_single s (-n - (m : ℤ)) q_neg (Finset.mem_Icc.mpr (by omega)) hqn]
       have habs : |-n - (m : ℤ)| = n + (m : ℤ) := by
         rw [show -n - (m : ℤ) = -(n + (m : ℤ)) by ring, abs_neg, abs_of_nonneg (by omega)]
-      rw [← Int.cast_abs, habs]; push_cast; field_simp [hm_ne]; ring
+      rw [← Int.cast_abs, habs]
+      push_cast
+      rw [← mul_assoc, hmul_w]
+      ring
     · refine Finset.sum_eq_zero fun j hj => ?_
       rw [Finset.mem_Icc] at hj
-      have hndvd : ¬ ((2 * (m : ℤ)) ∣ (j + n + s)) := by
-        rintro ⟨q, hq⟩
-        rcases hs with rfl | rfl
-        · rcases le_or_gt q 0 with hq0 | hq0 <;> nlinarith
-        · rcases lt_or_ge q 0 with hq0 | hq0 <;> nlinarith
+      have hndvd : ¬ ((2 * (m : ℤ)) ∣ (j + n + s)) :=
+        int_not_dvd_of_abs_lt (by omega) (abs_lt.mpr (by omega))
       rw [sum_exp_fejerRieszNode_of_not_dvd hm hndvd, mul_zero]
     · rw [h_single s ((m : ℤ) - n) q_pos (Finset.mem_Icc.mpr (by omega)) hqp,
         ← Int.cast_abs, abs_of_nonneg (by omega : 0 ≤ (m : ℤ) - n)]
-      push_cast; field_simp [hm_ne]; ring
+      push_cast
+      rw [← mul_assoc, hmul_w]
+      ring
   have h_plus := h_shift (m : ℤ) 0 1 (by omega) (by omega) (Or.inl rfl)
   have h_minus := h_shift (-(m : ℤ)) (-1) 0 (by omega) (by omega) (Or.inr rfl)
   simp only [← sub_eq_add_neg (b := (m : ℤ))] at h_minus

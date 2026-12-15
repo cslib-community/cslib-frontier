@@ -213,8 +213,8 @@ theorem Q₂_P₂_G_toDecoupling (hE : S.E = realOfSparse N N E) (hF : S.F = rea
         (SparseDecouplingCert.toDecoupling hE hF hd).P₂ * S.G = realOfSparse N m (e.inputRows d) ∧
       (SparseDecouplingCert.toDecoupling hE hF hd).B = realOfSparse d.k m e.B := by
   obtain ⟨hW, hB, hWl, -⟩ := facts hG hd h
-  obtain ⟨h₁, h₂⟩ := DescriptorSystem.IndexOneDecoupling.P₂_G_B_ofSchur (S := S) _ _ _ _ _ _ _ _ _
-    _ _ (d.spec hd).hT (d.spec hd).hU (hE ▸ (d.spec hd).hE) (hF ▸ (d.spec hd).hF)
+  obtain ⟨h₁, h₂⟩ := DescriptorSystem.IndexOneDecoupling.P₂_G_B_ofSchur (S := S)
+    _ _ _ _ _ _ _ _ _ _ (d.spec hd).hT (d.spec hd).hU (hE ▸ (d.spec hd).hE) (hF ▸ (d.spec hd).hF)
     (d.spec hd).hE₁₁ (d.spec hd).hF₂₂ (d.spec hd).hK hW hB
   refine ⟨?_, h₂⟩
   rw [Matrix.mul_assoc]

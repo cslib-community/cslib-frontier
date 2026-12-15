@@ -441,7 +441,7 @@ current branch condition, and `Fits w x` for a constant `x ≤ 24`, a `GlobalMet
 `0 < bucketBits n_max`) or a value `x ≤ n_max`. It fails on any other goal and never searches
 further. It matches hypotheses only up to reducible unfolding, so it never evaluates the programs
 inside `clientResult`; state each bound in the form the goal uses (`4 + 3 * b < globalMetaLen n_max`
-rather than `gmQIdx b < globalMetaLen n_max`). [realizes_gmPushSlabGen](../../CslibFrontier/DataStructure/Dictionary/WordRAM/SuccinctSlabPool.lean)
+rather than `gmQIdx b < globalMetaLen n_max`). [realizes_gmUnlinkTopSlabGen](../../CslibFrontier/DataStructure/Dictionary/WordRAM/SuccinctSlabPool.lean)
 is a complete client in which `dictSide` closes every side goal;
 [realizes_resolveIndexedSlotGen](../../CslibFrontier/DataStructure/Dictionary/WordRAM/SuccinctProg.lean) proves the goals that
 `dictSide` leaves directly. Check both from the repository root with

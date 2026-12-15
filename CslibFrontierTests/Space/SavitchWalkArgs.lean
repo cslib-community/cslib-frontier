@@ -16,7 +16,7 @@ import all CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Spac
 
 Checks by `rfl` that `encMidArgs` (declared via `private enc_structure`) agrees bit-for-bit with
 the public `Cslib.Reachability.encArgs` right-nested `encProd` tuple encoding. Ordinary-import
-client checks remain in `CslibFrontierTests.Space.SavitchWalk`.
+client checks remain in `CslibFrontierTests.Space.Savitch`.
 -/
 
 namespace CslibFrontierTests.Space.SavitchWalkArgs

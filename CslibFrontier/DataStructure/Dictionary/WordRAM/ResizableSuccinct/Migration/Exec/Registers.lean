@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.WitnessBase
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.WitnessBase
 
 /-!
 # Register Budget `rResize`, `epochEmb`, ABI Registers, and Migration Cost Factors
@@ -31,7 +31,7 @@ named register aliases `mBase..mCnt`, and parameter-free exchange/linear cost fa
 ## Main results
 
 * `rEpoch_le_rResize`, `le_rResize_160`, `epochEmb_injective`, `mReg_ne`, `mGrow_nodup`:
-  register-space bounds, injectivity, and distinctness of `growZeroCode` registers.
+  register-space bounds, injectivity, and distinctness of `growCode` registers.
 -/
 
 public section
@@ -48,6 +48,9 @@ theorem rEpoch_le_rResize : rEpoch ≤ rResize := le_max_left _ _
 
 theorem le_rResize_160 : 160 ≤ rResize :=
   (Nat.le_add_right 160 scratchMigrate).trans (le_max_right _ _)
+
+theorem migTmpHb {n : ℕ} (hb : n ≤ scratchMigrate) : 160 + n ≤ rResize :=
+  (Nat.add_le_add_left hb 160).trans (le_max_right _ _)
 
 /-- Canonical injective embedding `Fin rEpoch → Fin rResize` aligning registers `0..87`. -/
 @[expose]
@@ -114,9 +117,9 @@ noncomputable abbrev mCnt : Fin rResize := mReg 13
 @[simp] theorem epochEmb_rOutTag : epochEmb rOutTag = mOutTag := Fin.ext (by simp)
 @[simp] theorem epochEmb_rOutVal : epochEmb rOutVal = mOutVal := Fin.ext (by simp)
 
-theorem mGrow_nodup : ([mK, mRes, mCur, mIdx, mZero, mOne] : List (Fin rResize)).Nodup := by
+theorem mGrow_nodup : ([mK, mRes, mCur, mIdx, mOne] : List (Fin rResize)).Nodup := by
   simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, List.nodup_nil, and_true,
-    mK, mRes, mCur, mIdx, mZero, mOne, mReg_inj]
+    mK, mRes, mCur, mIdx, mOne, mReg_inj]
   decide
 
 /-- Combined parameter-free exchange factor dominating `inEpochFactor` and all migration
@@ -131,6 +134,40 @@ noncomputable def migFactor : ℕ :=
   max wReadOldKV.factor <|
   max wStreamIns.factor
       wStreamAll.factor
+
+theorem inEpochFactor_le_migFactor : inEpochFactor ≤ migFactor := le_max_left _ _
+
+theorem one_le_migFactor : 1 ≤ migFactor :=
+  one_le_inEpochFactor.trans inEpochFactor_le_migFactor
+
+theorem factor_wTargetCap_le : wTargetCap.factor ≤ migFactor :=
+  le_max_of_le_right (le_max_left _ _)
+
+theorem factor_wWriteParams_le : wWriteParams.factor ≤ migFactor :=
+  le_max_of_le_right (le_max_of_le_right (le_max_left _ _))
+
+theorem factor_wCopyRight_le : wCopyRight.factor ≤ migFactor :=
+  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_left _ _)))
+
+theorem factor_wCopyLeft_le : wCopyLeft.factor ≤ migFactor :=
+  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right
+    (le_max_of_le_right (le_max_left _ _))))
+
+theorem factor_wInitNewMeta_le : wInitNewMeta.factor ≤ migFactor :=
+  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right
+    (le_max_of_le_right (le_max_left _ _)))))
+
+theorem factor_wReadOldKV_le : wReadOldKV.factor ≤ migFactor :=
+  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right
+    (le_max_of_le_right (le_max_of_le_right (le_max_left _ _))))))
+
+theorem factor_wStreamIns_le : wStreamIns.factor ≤ migFactor :=
+  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right
+    (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_left _ _)))))))
+
+theorem factor_wStreamAll_le : wStreamAll.factor ≤ migFactor :=
+  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right
+    (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_right _ _)))))))
 
 /-- Parameter-free linear instruction factor `120000 * migFactor` per migrated item (`1 ≤ n`),
 covering `migrateSetupCode`, `resampleHashCode`, `migrateFinishCode`, and the post-migration

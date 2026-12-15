@@ -18,6 +18,7 @@ public import Mathlib.RingTheory.Ideal.Maps
 public import Mathlib.RingTheory.Ideal.Quotient.Defs
 public import Mathlib.RingTheory.UniqueFactorizationDomain.Defs
 
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.SchurComplement
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Algebra.Polynomial.Div
@@ -233,64 +234,6 @@ private theorem schurComplement_inj {K : Type u} [Field K] {n : ℕ}
   ext j
   simpa only [v, Fin.cons_succ, Pi.zero_apply] using congrFun hv0 j.succ
 
-private theorem det_eq_pivot_mul_schur {K : Type u} [Field K] {n : ℕ}
-    (S' : Matrix (Fin (n + 1)) (Fin (n + 1)) K) (h00 : S' 0 0 ≠ 0) :
-    S'.det = S' 0 0 * (Matrix.of fun (a b : Fin n) =>
-      S' a.succ b.succ - S' a.succ 0 * (S' 0 0)⁻¹ * S' 0 b.succ).det := by
-  let L : Matrix (Fin (n + 1)) (Fin (n + 1)) K := Matrix.of fun a b =>
-    Fin.cases (if b = 0 then 1 else 0)
-      (fun a' => Fin.cases (-(S' a'.succ 0 * (S' 0 0)⁻¹))
-        (fun b' => if a' = b' then 1 else 0) b) a
-  have hLdet : L.det = 1 := by
-    rw [Matrix.det_succ_row_zero L, Finset.sum_eq_single (0 : Fin (n + 1))]
-    · have hsub : L.submatrix Fin.succ (Fin.succAbove 0) = (1 : Matrix (Fin n) (Fin n) K) := by
-        ext a b
-        simp only [Matrix.submatrix_apply, Fin.succAbove_zero, L, Matrix.of_apply,
-          Fin.cases_succ, Matrix.one_apply]
-      simp only [Fin.val_zero, pow_zero, one_mul, L, Matrix.of_apply, Fin.cases_zero, ite_true,
-        hsub, Matrix.det_one]
-    · intro j _ hj0
-      simp only [L, Matrix.of_apply, Fin.cases_zero, hj0, ite_false, mul_zero, zero_mul]
-    · intro h0; exact absurd (Finset.mem_univ (0 : Fin (n + 1))) h0
-  have hLS_col0 : ∀ a : Fin (n + 1), (L * S') a 0 = if a = 0 then S' 0 0 else 0 := by
-    intro a
-    refine Fin.cases ?_ (fun a' => ?_) a
-    · simp only [Matrix.mul_apply, ite_true]
-      rw [Finset.sum_eq_single (0 : Fin (n + 1))]
-      · simp only [L, Matrix.of_apply, Fin.cases_zero, ite_true, one_mul]
-      · intro b _ hb0; simp only [L, Matrix.of_apply, Fin.cases_zero, hb0, ite_false, zero_mul]
-      · intro h0; exact absurd (Finset.mem_univ (0 : Fin (n + 1))) h0
-    · simp only [Matrix.mul_apply, Fin.succ_ne_zero, ite_false, Fin.sum_univ_succ]
-      have h1 : L a'.succ 0 * S' 0 0 = -S' a'.succ 0 := by
-        simp only [L, Matrix.of_apply, Fin.cases_succ, Fin.cases_zero]
-        rw [neg_mul, mul_assoc, inv_mul_cancel₀ h00, mul_one]
-      have h2 : ∑ b : Fin n, L a'.succ b.succ * S' b.succ 0 = S' a'.succ 0 := by
-        rw [Finset.sum_eq_single a']
-        · simp only [L, Matrix.of_apply, Fin.cases_succ, ite_true, one_mul]
-        · intro b _ hba
-          simp only [L, Matrix.of_apply, Fin.cases_succ, Ne.symm hba, ite_false, zero_mul]
-        · intro ha'; exact absurd (Finset.mem_univ a') ha'
-      rw [h1, h2, neg_add_cancel]
-  have hLS_sub : (L * S').submatrix Fin.succ Fin.succ = Matrix.of fun (a b : Fin n) =>
-      S' a.succ b.succ - S' a.succ 0 * (S' 0 0)⁻¹ * S' 0 b.succ := by
-    ext a b
-    simp only [Matrix.submatrix_apply, Matrix.mul_apply, Fin.sum_univ_succ, Matrix.of_apply]
-    have h1 : L a.succ 0 * S' 0 b.succ = -(S' a.succ 0 * (S' 0 0)⁻¹ * S' 0 b.succ) := by
-      simp only [L, Matrix.of_apply, Fin.cases_succ, Fin.cases_zero]; ring
-    have h2 : ∑ c : Fin n, L a.succ c.succ * S' c.succ b.succ = S' a.succ b.succ := by
-      rw [Finset.sum_eq_single a]
-      · simp only [L, Matrix.of_apply, Fin.cases_succ, ite_true, one_mul]
-      · intro c _ hca
-        simp only [L, Matrix.of_apply, Fin.cases_succ, Ne.symm hca, ite_false, zero_mul]
-      · intro ha; exact absurd (Finset.mem_univ a) ha
-    rw [h1, h2]; ring
-  have hdet : (L * S').det = S' 0 0 * ((L * S').submatrix Fin.succ Fin.succ).det := by
-    rw [Matrix.det_succ_column_zero (L * S'), Finset.sum_eq_single (0 : Fin (n + 1))]
-    · simp only [Fin.val_zero, pow_zero, one_mul, hLS_col0 0, ite_true, Fin.succAbove_zero]
-    · intro a _ ha0; simp only [hLS_col0 a, ha0, ite_false, mul_zero, zero_mul]
-    · intro h0; exact absurd (Finset.mem_univ (0 : Fin (n + 1))) h0
-  rw [← one_mul S'.det, ← hLdet, ← Matrix.det_mul, hdet, hLS_sub]
-
 private theorem exists_rowPerm_succAbove {n : ℕ} (r₀ : Fin (n + 2)) (k₀ : Fin (n + 1))
     {p : Fin (n + 1)} (hp : (r₀.succAbove k₀).succAbove p = r₀) :
     ∃ σ : Equiv.Perm (Fin n), ∀ a : Fin n,
@@ -352,7 +295,8 @@ private theorem field_inj_iff_exists_minor_ne_zero {K : Type u} [Field K] :
         rw [hS'00, hS'0b]
         simp only [S', S, B, Matrix.submatrix_apply, id_eq, hσ a]
       have hS'_ne : S'.det ≠ 0 := by
-        rw [det_eq_pivot_mul_schur S' (hS'00.symm ▸ hr₀), hschur_eq, hS'00, Matrix.det_permute]
+        rw [Matrix.det_eq_pivot_mul_schur S' (hS'00.symm ▸ hr₀), hschur_eq, hS'00,
+          Matrix.det_permute]
         refine mul_ne_zero hr₀ (fun h0 => ?_)
         have hu : IsUnit ((Equiv.Perm.sign σ : ℤ) : K) := by
           rcases Int.units_eq_one_or (Equiv.Perm.sign σ) with h1 | hm1

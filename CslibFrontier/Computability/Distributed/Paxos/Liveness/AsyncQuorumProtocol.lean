@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Foundations.Semantics.LTS.Basic
 public import Mathlib.Data.Finset.Card
+public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Tactic.FinsetCard
 
 /-!
@@ -23,6 +24,7 @@ disjoint-quorum partition impossibility (`not_synod_safe_of_disjoint_quorums`,
 
 * `Cslib.Distributed.Paxos.Packet`, `Cslib.Distributed.Paxos.NodeProcState`,
   `Cslib.Distributed.Paxos.NetState`, `Cslib.Distributed.Paxos.NetAction`,
+  `Cslib.Distributed.Paxos.StepResult.noop`,
   `Cslib.Distributed.Paxos.AsyncQuorumProtocol`: general asynchronous crash-tolerant message-passing
   protocol model for single-quorum progress analysis.
 
@@ -96,6 +98,12 @@ structure StepResult (P S M V : Type*) where
   outgoing : Finset (P × M)
   /-- Optional decision value (recorded only if `out` was `none`). -/
   decideVal : Option V
+
+/-- No-op step result leaving the node state unchanged with no outgoing packets or decision. -/
+@[expose] def StepResult.noop {P S M V : Type*} (state : S) : StepResult P S M V where
+  nextState := state
+  outgoing := ∅
+  decideVal := none
 
 /-- General deterministic asynchronous crash-tolerant message-passing protocol over processes `P`,
 local state `S`, local-step labels `L`, messages `M`, and value domain `V`. -/

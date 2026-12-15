@@ -7,7 +7,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.SubspaceRankEntropy
-import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
@@ -43,11 +42,15 @@ all $n \ge 4$ and their independence from all inequalities on fewer than $n$ sub
 
 3. **Independence from all inequalities on fewer than $n$ subspaces** ([Kinser2011], §3.2,
    Proposition 3, pp. 5–6):
-   - `kinserExpr_not_pullback_of_lt`: for every $n \ge 5$ and $k < n$, $I_n$ does not equal the
-     pullback along any union-preserving map
-     $f : \mathrm{Fin}\, k \to \mathrm{Finset}\,(\mathrm{Fin}\,n)$ of any linear inequality valid
-     on `SubspaceRankCone k`, proved via Kinser's explicit subspace realization of the pullback of
-     $T_n$ over $\mathbb{F}_2$.
+   - `kinserWitness_pullback_mem_subspaceRankCone_of_lt`: for every $n \ge 5$, $k < n$, and
+     arbitrary map $f : \mathrm{Fin}\, k \to \mathrm{Finset}\,(\mathrm{Fin}\, n)$, the pullback
+     $S \mapsto T_n(S.\mathrm{biUnion}\, f)$ lies in `SubspaceRankCone k` (realized explicitly
+     over $\mathbb{F}_2$).
+   - `kinserExpr_not_conical_comb_of_lt`: for every $n \ge 5$, $I_n$ is not equal to (and cannot
+     even be bounded below on `IsPolymatroid` by) any finite nonnegative combination of pullbacks
+     of linear inequalities valid on `SubspaceRankCone k` for $k < n$.
+   - `kinserExpr_not_pullback_of_lt`: single-pullback specialization of
+     `kinserExpr_not_conical_comb_of_lt`.
 
 ## References
 
@@ -616,60 +619,6 @@ theorem kinserWitness_not_mem_subspaceRankCone {n : ℕ} (hn : 4 ≤ n) :
   rw [kinserExpr_kinserWitness hn] at h1
   linarith
 
-/-! #### Ingleton validity for `kinserWitness n` (`n ≥ 5`) via triangle-freeness of $C_{n-1}$ -/
-
-private noncomputable def kinserDeficit (n : ℕ) (S : Finset (Fin n)) : ℝ :=
-  (n : ℝ) - kinserWitness n S
-
-private lemma kinserDeficit_nonneg {n : ℕ} (hn : 4 ≤ n) (S : Finset (Fin n)) :
-    0 ≤ kinserDeficit n S := by
-  unfold kinserDeficit; linarith [kinserWitness_le_n hn S]
-
-private lemma kinserDeficit_anti {n : ℕ} (hn : 4 ≤ n) {S T : Finset (Fin n)} (hST : S ⊆ T) :
-    kinserDeficit n T ≤ kinserDeficit n S := by
-  unfold kinserDeficit; linarith [(kinserWitness_isPolymatroid hn).mono hST]
-
-private lemma kinserDeficit_le_one_of_card_ge_two {n : ℕ} (hn : 4 ≤ n) {S : Finset (Fin n)}
-    (hcard : 2 ≤ S.card) : kinserDeficit n S ≤ 1 := by
-  unfold kinserDeficit
-  have h1 := kinserWitness_ge_n_sub_one hn hcard
-  have h2 : ((n - 1 : ℕ) : ℝ) = (n : ℝ) - 1 := by rw [Nat.cast_sub (by omega)]; norm_num
-  linarith
-
-private lemma kinserDeficit_eq_zero_of_card_ge_three {n : ℕ} {S : Finset (Fin n)}
-    (hcard : 3 ≤ S.card) : kinserDeficit n S = 0 := by
-  unfold kinserDeficit; rw [kinserWitness_eq_n_of_card_ge_three hcard]; ring
-
-private lemma kinserDeficit_ge_two_of_singleton {n : ℕ} (hn : 4 ≤ n) {S : Finset (Fin n)}
-    (hc : S.card = 1) : 2 ≤ kinserDeficit n S := by
-  obtain ⟨a, rfl⟩ := Finset.card_eq_one.mp hc
-  unfold kinserDeficit
-  by_cases ha : a.val = 1
-  · rw [show a = ⟨1, by omega⟩ from Fin.ext ha, kinserWitness_singleton_one hn]
-    have : (4 : ℝ) ≤ (n : ℝ) := Nat.ofNat_le_cast.mpr hn
-    linarith
-  · rw [kinserWitness_singleton_ne_one ha, Nat.cast_sub (by omega)]
-    norm_num
-
-private lemma ingletonExpr_swap_AB {n : ℕ} (h : Finset (Fin n) → ℝ) (A B C D : Finset (Fin n)) :
-    ingletonExpr h C D B A = ingletonExpr h C D A B := by
-  unfold ingletonExpr vecCondMutualInfo vecMutualInfo
-  rw [Finset.union_comm B A]; ring
-
-private lemma ingletonExpr_swap_CD {n : ℕ} (h : Finset (Fin n) → ℝ) (A B C D : Finset (Fin n)) :
-    ingletonExpr h D C A B = ingletonExpr h C D A B := by
-  unfold ingletonExpr vecCondMutualInfo vecMutualInfo
-  rw [Finset.union_comm D C]; ring
-
-private lemma ingletonExpr_eq_deficit {n : ℕ} (A B C D : Finset (Fin n)) :
-    ingletonExpr (kinserWitness n) C D A B =
-      kinserDeficit n (C ∪ D ∪ A) + kinserDeficit n (C ∪ D ∪ B) + kinserDeficit n (A ∪ B) +
-        kinserDeficit n C + kinserDeficit n D -
-      (kinserDeficit n (C ∪ A) + kinserDeficit n (D ∪ A) + kinserDeficit n (C ∪ B) +
-        kinserDeficit n (D ∪ B) + kinserDeficit n (C ∪ D)) := by
-  unfold ingletonExpr vecCondMutualInfo vecMutualInfo kinserDeficit
-  ring
-
 private lemma kinserSpecialPair_no_triangle {n : ℕ} (hn : 5 ≤ n) {x y z : Fin n}
     (hx : x.val ≠ 1) (hy : y.val ≠ 1) (hz : z.val ≠ 1)
     (hxy : kinserSpecialPair ({x, y} : Finset (Fin n)))
@@ -703,303 +652,9 @@ private lemma kinserSpecialPair_no_triangle {n : ℕ} (hn : 5 ≤ n) {x y z : Fi
   have c3 := hpair hx hz hxz
   omega
 
-private lemma ingletonExpr_nonneg_of_empty {n : ℕ} {h : Finset (Fin n) → ℝ} (hpm : IsPolymatroid h)
-    {A B C D : Finset (Fin n)} (h0 : A = ∅ ∨ B = ∅ ∨ C = ∅ ∨ D = ∅) :
-    0 ≤ ingletonExpr h C D A B := by
-  have hsubA : ∀ X Y Z : Finset (Fin n),
-      0 ≤ h (X ∪ Z) + h (Y ∪ Z) - h (X ∪ Y ∪ Z) - h Z := fun X Y Z => by
-    have h1 := hpm.submod (X ∪ Z) (Y ∪ Z)
-    have h2 : (X ∪ Z) ∪ (Y ∪ Z) = X ∪ Y ∪ Z := by ext x; simp
-    have h3 := hpm.mono (Finset.subset_inter Finset.subset_union_right Finset.subset_union_right :
-      Z ⊆ (X ∪ Z) ∩ (Y ∪ Z))
-    rw [h2] at h1; linarith
-  rcases h0 with rfl | rfl | rfl | rfl
-  · unfold ingletonExpr vecCondMutualInfo vecMutualInfo
-    simp only [Finset.union_empty, Finset.empty_union, hpm.empty_eq]
-    linarith [hsubA C D B]
-  · rw [← ingletonExpr_swap_AB]
-    unfold ingletonExpr vecCondMutualInfo vecMutualInfo
-    simp only [Finset.union_empty, Finset.empty_union, hpm.empty_eq]
-    linarith [hsubA C D A]
-  · unfold ingletonExpr vecCondMutualInfo vecMutualInfo
-    simp only [Finset.empty_union, hpm.empty_eq]
-    have h1 := hpm.submod A B
-    have h2 : 0 ≤ h (A ∩ B) := by rw [← hpm.empty_eq]; exact hpm.mono (Finset.empty_subset _)
-    linarith
-  · rw [← ingletonExpr_swap_CD]
-    unfold ingletonExpr vecCondMutualInfo vecMutualInfo
-    simp only [Finset.empty_union, hpm.empty_eq]
-    have h1 := hpm.submod A B
-    have h2 : 0 ≤ h (A ∩ B) := by rw [← hpm.empty_eq]; exact hpm.mono (Finset.empty_subset _)
-    linarith
-
-private lemma card_lt_card_union_of_not_subset {n : ℕ} {X Y : Finset (Fin n)} (hYX : ¬ Y ⊆ X) :
-    X.card < (X ∪ Y).card :=
-  Finset.card_lt_card
-    (Finset.ssubset_iff_subset_ne.mpr
-      ⟨Finset.subset_union_left, fun h => hYX (h ▸ Finset.subset_union_right)⟩)
-
-private lemma deficit_sub_ge_zero {n : ℕ} (hn : 4 ≤ n) {X Y Z : Finset (Fin n)}
-    (hX : X ≠ ∅) :
-    kinserDeficit n (X ∪ Y) + kinserDeficit n (X ∪ Z) ≤
-      kinserDeficit n X + kinserDeficit n (Y ∪ Z) := by
-  by_cases hYsub : Y ⊆ X
-  · rw [Finset.union_eq_left.mpr hYsub]
-    linarith [kinserDeficit_anti hn (Finset.union_subset_union_left hYsub : Y ∪ Z ⊆ X ∪ Z)]
-  · by_cases hZsub : Z ⊆ X
-    · rw [Finset.union_eq_left.mpr hZsub]
-      have hsub : Y ∪ Z ⊆ X ∪ Y := Finset.union_subset Finset.subset_union_right
-        (hZsub.trans Finset.subset_union_left)
-      linarith [kinserDeficit_anti hn hsub]
-    · have hltY := card_lt_card_union_of_not_subset hYsub
-      have hltZ := card_lt_card_union_of_not_subset hZsub
-      have hXpos : 1 ≤ X.card := Finset.one_le_card.mpr (Finset.ne_empty_iff_nonempty.mp hX)
-      by_cases hX1 : X.card = 1
-      · linarith [kinserDeficit_ge_two_of_singleton hn hX1,
-          kinserDeficit_le_one_of_card_ge_two hn (by omega : 2 ≤ (X ∪ Y).card),
-          kinserDeficit_le_one_of_card_ge_two hn (by omega : 2 ≤ (X ∪ Z).card),
-          kinserDeficit_nonneg hn (Y ∪ Z)]
-      · rw [kinserDeficit_eq_zero_of_card_ge_three (by omega),
-          kinserDeficit_eq_zero_of_card_ge_three (by omega)]
-        linarith [kinserDeficit_nonneg hn X, kinserDeficit_nonneg hn (Y ∪ Z)]
-
-private lemma ingleton_nonneg_of_subset_pair {n : ℕ} (hn : 4 ≤ n) {A B C D : Finset (Fin n)}
-    (hA : A ≠ ∅) (hC : C ≠ ∅) (hD : D ≠ ∅) (hAC : A ⊆ C) :
-    0 ≤ ingletonExpr (kinserWitness n) C D A B := by
-  have hpm := kinserWitness_isPolymatroid hn
-  have hCA : C ∪ A = C := Finset.union_eq_left.mpr hAC
-  have hCDA : C ∪ D ∪ A = C ∪ D := Finset.union_eq_left.mpr (hAC.trans Finset.subset_union_left)
-  by_cases hBC : B ⊆ C
-  · have hCB : C ∪ B = C := Finset.union_eq_left.mpr hBC
-    have hCDB : C ∪ D ∪ B = C ∪ D := Finset.union_eq_left.mpr (hBC.trans Finset.subset_union_left)
-    unfold ingletonExpr vecCondMutualInfo vecMutualInfo
-    rw [hCA, hCDA, hCB, hCDB]
-    have h1 := hpm.submod (D ∪ A) (D ∪ B)
-    have h1u : (D ∪ A) ∪ (D ∪ B) = D ∪ (A ∪ B) := by ext x; simp; tauto
-    have h1i := hpm.mono (Finset.subset_inter Finset.subset_union_left Finset.subset_union_left :
-      D ⊆ (D ∪ A) ∩ (D ∪ B))
-    have h2 := hpm.submod C (D ∪ (A ∪ B))
-    have h2u : C ∪ (D ∪ (A ∪ B)) = C ∪ D := by
-      apply Finset.Subset.antisymm
-      · exact Finset.union_subset Finset.subset_union_left
-          (Finset.union_subset Finset.subset_union_right
-            ((Finset.union_subset hAC hBC).trans Finset.subset_union_left))
-      · exact Finset.union_subset Finset.subset_union_left
-          (Finset.subset_union_left.trans Finset.subset_union_right)
-    have h2i := hpm.mono (Finset.subset_inter (Finset.union_subset hAC hBC)
-      Finset.subset_union_right : A ∪ B ⊆ C ∩ (D ∪ (A ∪ B)))
-    rw [h1u] at h1; rw [h2u] at h2; linarith
-  · have hlt := card_lt_card_union_of_not_subset hBC
-    have hCpos : 1 ≤ C.card := Finset.one_le_card.mpr (Finset.ne_empty_iff_nonempty.mp hC)
-    by_cases hC1 : C.card = 1
-    · have hAeq : A = C := Finset.eq_of_subset_of_card_le hAC
-        (by have := Finset.one_le_card.mpr (Finset.ne_empty_iff_nonempty.mp hA); omega)
-      subst hAeq
-      unfold ingletonExpr vecCondMutualInfo vecMutualInfo
-      rw [Finset.union_self, hCDA]
-      have h1 := hpm.submod (D ∪ A) (D ∪ B)
-      have h1u : (D ∪ A) ∪ (D ∪ B) = A ∪ D ∪ B := by ext x; simp; tauto
-      have h1i := hpm.mono (Finset.subset_inter Finset.subset_union_left Finset.subset_union_left :
-        D ⊆ (D ∪ A) ∩ (D ∪ B))
-      rw [h1u] at h1; linarith
-    · rw [ingletonExpr_eq_deficit, hCA, hCDA,
-        kinserDeficit_eq_zero_of_card_ge_three (by omega : 3 ≤ (C ∪ B).card)]
-      linarith [deficit_sub_ge_zero hn hD (Y := A) (Z := B),
-        kinserDeficit_nonneg hn (C ∪ D ∪ B)]
-
-private lemma ingleton_nonneg_of_four_distinct_singletons {n : ℕ} (hn : 5 ≤ n)
-    {a b c d : Fin n} (hab : a ≠ b) (hac : a ≠ c) (had : a ≠ d)
-    (hbc : b ≠ c) (hbd : b ≠ d) (hcd : c ≠ d) :
-    0 ≤ ingletonExpr (kinserWitness n) {c} {d} {a} {b} := by
-  rw [ingletonExpr_eq_deficit]
-  have hpair_eq : ∀ x y : Fin n, ({x} ∪ {y} : Finset (Fin n)) = {x, y} := fun x y => by ext z; simp
-  have hpair_le : ∀ x y : Fin n, x ≠ y → kinserDeficit n ({x} ∪ {y}) ≤ 1 := fun x y hxy =>
-    kinserDeficit_le_one_of_card_ge_two (by omega) (by rw [hpair_eq, Finset.card_pair hxy])
-  have hc_ge := kinserDeficit_ge_two_of_singleton (by omega : 4 ≤ n) (Finset.card_singleton c)
-  have hd_ge := kinserDeficit_ge_two_of_singleton (by omega : 4 ≤ n) (Finset.card_singleton d)
-  have hnn1 := kinserDeficit_nonneg (by omega : 4 ≤ n) ({c} ∪ {d} ∪ {a})
-  have hnn2 := kinserDeficit_nonneg (by omega : 4 ≤ n) ({c} ∪ {d} ∪ {b})
-  have hnn3 := kinserDeficit_nonneg (by omega : 4 ≤ n) ({a} ∪ {b})
-  have h1_ge3 : ∀ x : Fin n, x.val = 1 → 3 ≤ kinserDeficit n {x} := fun x hx => by
-    unfold kinserDeficit
-    rw [show x = ⟨1, by omega⟩ from Fin.ext hx, kinserWitness_singleton_one (by omega)]
-    have : (5 : ℝ) ≤ (n : ℝ) := Nat.ofNat_le_cast.mpr hn
-    linarith
-  by_cases hc1 : c.val = 1
-  · linarith [h1_ge3 c hc1, hpair_le c a hac.symm, hpair_le d a had.symm, hpair_le c b hbc.symm,
-      hpair_le d b hbd.symm, hpair_le c d hcd]
-  · by_cases hd1 : d.val = 1
-    · linarith [h1_ge3 d hd1, hpair_le c a hac.symm, hpair_le d a had.symm, hpair_le c b hbc.symm,
-        hpair_le d b hbd.symm, hpair_le c d hcd]
-    · have hnot_all : ¬ (kinserSpecialPair ({c, d} : Finset (Fin n)) ∧
-          kinserSpecialPair ({c, a} : Finset (Fin n)) ∧
-          kinserSpecialPair ({d, a} : Finset (Fin n)) ∧
-          kinserSpecialPair ({c, b} : Finset (Fin n)) ∧
-          kinserSpecialPair ({d, b} : Finset (Fin n))) := by
-        rintro ⟨hcd_sp, hca_sp, hda_sp, hcb_sp, hdb_sp⟩
-        by_cases ha1 : a.val = 1
-        · have hb1 : b.val ≠ 1 := fun h => hab (Fin.ext (ha1.trans h.symm))
-          exact kinserSpecialPair_no_triangle hn hb1 hc1 hd1
-            (by rwa [Finset.pair_comm]) hcd_sp (by rwa [Finset.pair_comm])
-        · exact kinserSpecialPair_no_triangle hn ha1 hc1 hd1
-            (by rwa [Finset.pair_comm]) hcd_sp (by rwa [Finset.pair_comm])
-      have hzero : ∀ x y : Fin n, x ≠ y → ¬ kinserSpecialPair ({x, y} : Finset (Fin n)) →
-          kinserDeficit n ({x} ∪ {y}) = 0 := fun x y hxy hns => by
-        rw [hpair_eq]
-        unfold kinserDeficit
-        rw [kinserWitness_other (by simp) (by rw [Finset.card_pair hxy]; omega) hns]; ring
-      have hle1 := hpair_le c a hac.symm; have hle2 := hpair_le d a had.symm
-      have hle3 := hpair_le c b hbc.symm; have hle4 := hpair_le d b hbd.symm
-      have hle5 := hpair_le c d hcd
-      by_cases h1 : kinserSpecialPair ({c, d} : Finset (Fin n))
-      · by_cases h2 : kinserSpecialPair ({c, a} : Finset (Fin n))
-        · by_cases h3 : kinserSpecialPair ({d, a} : Finset (Fin n))
-          · by_cases h4 : kinserSpecialPair ({c, b} : Finset (Fin n))
-            · linarith [hzero d b hbd.symm (fun h5 => hnot_all ⟨h1, h2, h3, h4, h5⟩)]
-            · linarith [hzero c b hbc.symm h4]
-          · linarith [hzero d a had.symm h3]
-        · linarith [hzero c a hac.symm h2]
-      · linarith [hzero c d hcd h1]
-
-private lemma ingleton_nonneg_of_cardC_ge_two {n : ℕ} (hn : 4 ≤ n) {A B C D : Finset (Fin n)}
-    (hA : A ≠ ∅) (hB : B ≠ ∅) (hC : C ≠ ∅) (hD : D ≠ ∅) (hDC : ¬ D ⊆ C) (hC2 : 2 ≤ C.card) :
-    0 ≤ ingletonExpr (kinserWitness n) C D A B := by
-  by_cases hAC : A ⊆ C
-  · exact ingleton_nonneg_of_subset_pair hn hA hC hD hAC
-  · by_cases hBC : B ⊆ C
-    · rw [← ingletonExpr_swap_AB]; exact ingleton_nonneg_of_subset_pair hn hB hC hD hBC
-    · rw [ingletonExpr_eq_deficit]
-      have h3 : ∀ X : Finset (Fin n), ¬ X ⊆ C → kinserDeficit n (C ∪ X) = 0 := fun X hXC => by
-        have hlt := card_lt_card_union_of_not_subset hXC
-        exact kinserDeficit_eq_zero_of_card_ge_three (by omega)
-      rw [h3 A hAC, h3 B hBC, h3 D hDC]
-      linarith [deficit_sub_ge_zero hn hD (Y := A) (Z := B),
-        kinserDeficit_nonneg hn (C ∪ D ∪ A), kinserDeficit_nonneg hn (C ∪ D ∪ B),
-        kinserDeficit_nonneg hn C]
-
-private lemma ingleton_nonneg_of_cardA_ge_two {n : ℕ} (hn : 4 ≤ n) {A B C D : Finset (Fin n)}
-    (hC1 : C.card = 1) (hD1 : D.card = 1) (hCD : ¬ C ⊆ D) (hA2 : 2 ≤ A.card)
-    (hBC : ¬ B ⊆ C) (hBD : ¬ B ⊆ D) :
-    0 ≤ ingletonExpr (kinserWitness n) C D A B := by
-  rw [ingletonExpr_eq_deficit]
-  have hCg := kinserDeficit_ge_two_of_singleton hn hC1
-  have hDg := kinserDeficit_ge_two_of_singleton hn hD1
-  have hnn1 := kinserDeficit_nonneg hn (C ∪ D ∪ A)
-  have hnn2 := kinserDeficit_nonneg hn (C ∪ D ∪ B)
-  have hnn3 := kinserDeficit_nonneg hn (A ∪ B)
-  have hle1 : ∀ X Y : Finset (Fin n), X.card = 1 → ¬ Y ⊆ X → kinserDeficit n (X ∪ Y) ≤ 1 :=
-    fun X Y hX1 hYX => by
-      have hlt := card_lt_card_union_of_not_subset hYX
-      exact kinserDeficit_le_one_of_card_ge_two hn (by omega)
-  have hCB1 := hle1 C B hC1 hBC
-  have hDB1 := hle1 D B hD1 hBD
-  have hCD1 := hle1 D C hD1 hCD
-  rw [Finset.union_comm D C] at hCD1
-  have hCA1 : kinserDeficit n (C ∪ A) ≤ 1 := kinserDeficit_le_one_of_card_ge_two hn
-    (hA2.trans (Finset.card_le_card Finset.subset_union_right))
-  have hDA1 : kinserDeficit n (D ∪ A) ≤ 1 := kinserDeficit_le_one_of_card_ge_two hn
-    (hA2.trans (Finset.card_le_card Finset.subset_union_right))
-  by_cases hCA_sub : C ⊆ A
-  · by_cases hDA_sub : D ⊆ A
-    · have hCDA : C ∪ D ∪ A = A :=
-        Finset.union_eq_right.mpr (Finset.union_subset hCA_sub hDA_sub)
-      rw [hCDA, Finset.union_eq_right.mpr hCA_sub, Finset.union_eq_right.mpr hDA_sub]
-      linarith [kinserDeficit_le_one_of_card_ge_two hn hA2]
-    · have hlt : A.card < (D ∪ A).card := Finset.card_lt_card
-        (Finset.ssubset_iff_subset_ne.mpr
-          ⟨Finset.subset_union_right, fun h => hDA_sub (h ▸ Finset.subset_union_left)⟩)
-      rw [kinserDeficit_eq_zero_of_card_ge_three (by omega : 3 ≤ (D ∪ A).card)]
-      linarith
-  · have hlt : A.card < (C ∪ A).card := Finset.card_lt_card
-      (Finset.ssubset_iff_subset_ne.mpr
-        ⟨Finset.subset_union_right, fun h => hCA_sub (h ▸ Finset.subset_union_left)⟩)
-    rw [kinserDeficit_eq_zero_of_card_ge_three (by omega : 3 ≤ (C ∪ A).card)]
-    linarith
-
-private lemma ingleton_nonneg_of_eq_AB {n : ℕ} {h : Finset (Fin n) → ℝ} (hpm : IsPolymatroid h)
-    (A C D : Finset (Fin n)) : 0 ≤ ingletonExpr h C D A A := by
-  unfold ingletonExpr vecCondMutualInfo vecMutualInfo
-  rw [Finset.union_self]
-  have h1 := hpm.submod (C ∪ A) (D ∪ A)
-  have h2 : (C ∪ A) ∪ (D ∪ A) = C ∪ D ∪ A := by ext x; simp
-  have h3 := hpm.mono (Finset.subset_inter Finset.subset_union_right
-    Finset.subset_union_right : A ⊆ (C ∪ A) ∩ (D ∪ A))
-  have h4 := hpm.submod (C ∪ A) (C ∪ D)
-  have h5 : (C ∪ A) ∪ (C ∪ D) = C ∪ D ∪ A := by ext x; simp; tauto
-  have h6 := hpm.mono (Finset.subset_inter Finset.subset_union_left
-    Finset.subset_union_left : C ⊆ (C ∪ A) ∩ (C ∪ D))
-  have h7 := hpm.mono (Finset.subset_union_left : D ⊆ D ∪ A)
-  rw [h2] at h1; rw [h5] at h4; linarith
-
-/-- For every `n ≥ 5`, Kinser's polymatroid `kinserWitness n` satisfies Ingleton's inequality on
-every four subsets `A, B, C, D : Finset (Fin n)`. -/
-theorem ingleton_ineq_kinserWitness {n : ℕ} (hn : 5 ≤ n) (A B C D : Finset (Fin n)) :
-    0 ≤ ingletonExpr (kinserWitness n) C D A B := by
-  have hn4 : 4 ≤ n := by omega
-  by_cases h0 : A = ∅ ∨ B = ∅ ∨ C = ∅ ∨ D = ∅
-  · exact ingletonExpr_nonneg_of_empty (kinserWitness_isPolymatroid hn4) h0
-  · have hA : A ≠ ∅ := fun h => h0 (Or.inl h)
-    have hB : B ≠ ∅ := fun h => h0 (Or.inr (Or.inl h))
-    have hC : C ≠ ∅ := fun h => h0 (Or.inr (Or.inr (Or.inl h)))
-    have hD : D ≠ ∅ := fun h => h0 (Or.inr (Or.inr (Or.inr h)))
-    by_cases hCD : C ⊆ D
-    · rw [ingletonExpr_eq_deficit, Finset.union_eq_right.mpr hCD]
-      linarith [deficit_sub_ge_zero hn4 hC (Y := A) (Z := B)]
-    · by_cases hDC : D ⊆ C
-      · rw [← ingletonExpr_swap_CD, ingletonExpr_eq_deficit, Finset.union_eq_right.mpr hDC]
-        linarith [deficit_sub_ge_zero hn4 hD (Y := A) (Z := B)]
-      · by_cases hAC : A ⊆ C
-        · exact ingleton_nonneg_of_subset_pair hn4 hA hC hD hAC
-        · by_cases hAD : A ⊆ D
-          · rw [← ingletonExpr_swap_CD]; exact ingleton_nonneg_of_subset_pair hn4 hA hD hC hAD
-          · by_cases hBC : B ⊆ C
-            · rw [← ingletonExpr_swap_AB]; exact ingleton_nonneg_of_subset_pair hn4 hB hC hD hBC
-            · by_cases hBD : B ⊆ D
-              · rw [← ingletonExpr_swap_AB, ← ingletonExpr_swap_CD]
-                exact ingleton_nonneg_of_subset_pair hn4 hB hD hC hBD
-              · have hcard1 : ∀ {X : Finset (Fin n)}, X ≠ ∅ → ¬ 2 ≤ X.card → X.card = 1 :=
-                  fun hX h2 => by
-                    have := Finset.one_le_card.mpr (Finset.ne_empty_iff_nonempty.mp hX); omega
-                by_cases hC2 : 2 ≤ C.card
-                · exact ingleton_nonneg_of_cardC_ge_two hn4 hA hB hC hD hDC hC2
-                · by_cases hD2 : 2 ≤ D.card
-                  · rw [← ingletonExpr_swap_CD]
-                    exact ingleton_nonneg_of_cardC_ge_two hn4 hA hB hD hC hCD hD2
-                  · have hC1 := hcard1 hC hC2
-                    have hD1 := hcard1 hD hD2
-                    by_cases hA2 : 2 ≤ A.card
-                    · exact ingleton_nonneg_of_cardA_ge_two hn4 hC1 hD1 hCD hA2 hBC hBD
-                    · by_cases hB2 : 2 ≤ B.card
-                      · rw [← ingletonExpr_swap_AB]
-                        exact ingleton_nonneg_of_cardA_ge_two hn4 hC1 hD1 hCD hB2 hAC hAD
-                      · obtain ⟨a, rfl⟩ := Finset.card_eq_one.mp (hcard1 hA hA2)
-                        obtain ⟨b, rfl⟩ := Finset.card_eq_one.mp (hcard1 hB hB2)
-                        obtain ⟨c, rfl⟩ := Finset.card_eq_one.mp hC1
-                        obtain ⟨d, rfl⟩ := Finset.card_eq_one.mp hD1
-                        by_cases hab : a = b
-                        · subst hab
-                          exact ingleton_nonneg_of_eq_AB
-                            (kinserWitness_isPolymatroid hn4) {a} {c} {d}
-                        · exact ingleton_nonneg_of_four_distinct_singletons hn hab
-                            (fun h => hAC (by rw [h])) (fun h => hAD (by rw [h]))
-                            (fun h => hBC (by rw [h])) (fun h => hBD (by rw [h]))
-                            (fun h => hCD (by rw [h]))
-
-/-- For every `n ≥ 5`, `kinserWitness n` lies in `IngletonCone n`. -/
-theorem kinserWitness_mem_ingletonCone {n : ℕ} (hn : 5 ≤ n) :
-    kinserWitness n ∈ IngletonCone n :=
-  ⟨kinserWitness_isPolymatroid (by omega), ingleton_ineq_kinserWitness hn⟩
-
-/-- Strict inclusion `SubspaceRankCone n ⊂ IngletonCone n` for all `n ≥ 5` ([Kinser2011],
-`arXiv:0905.1519v3`, Theorem 1 and §3.2, Proposition 3, pp. 2, 5–6). -/
-theorem subspaceRankCone_ssubset_ingletonCone {n : ℕ} (hn : 5 ≤ n) :
-    SubspaceRankCone n ⊂ IngletonCone n :=
-  ⟨subspaceRankCone_subset_ingletonCone n, fun hsub =>
-    kinserWitness_not_mem_subspaceRankCone (by omega) (hsub (kinserWitness_mem_ingletonCone hn))⟩
-
 end KinserPolymatroid
 
-/-! ### Section 3: Independence of $I_n$ from All $< n$-Subspace Inequalities (Proposition 3) -/
+/-! ### Section 3: Full `< n`-Subspace Realizability and Conical Independence (Proposition 3) -/
 
 section KinserProp3
 
@@ -1022,9 +677,121 @@ private def kinserConstVec {n : ℕ} : Fin n → ZMod 2 :=
 private def kinserDiagSub {n : ℕ} (hn : 5 ≤ n) : Submodule (ZMod 2) (Fin n → ZMod 2) :=
   Submodule.span (ZMod 2) {kinserConstVec, Pi.single ⟨n - 1, by omega⟩ (1 : ZMod 2)}
 
-private def kinserElemSub {n : ℕ} (hn : 5 ≤ n) (x : Fin n) :
-    Submodule (ZMod 2) (Fin n → ZMod 2) :=
-  if x.val = 1 then kinserDiagSub hn else kinserCycleSub hn (kinserCycleIdx x)
+private def kinserLeftVec {n : ℕ} (m : Fin n) : Fin n → ZMod 2 :=
+  fun i => if i.val ≤ m.val - 2 then 1 else 0
+
+private def kinserRightVec {n : ℕ} (m : Fin n) : Fin n → ZMod 2 :=
+  fun i => if m.val - 1 ≤ i.val ∧ i.val < n - 1 then 1 else 0
+
+private def kinserSplitDiagSub {n : ℕ} (m : Fin n) : Submodule (ZMod 2) (Fin n → ZMod 2) :=
+  Submodule.span (ZMod 2) {kinserLeftVec m, kinserRightVec m}
+
+private def kinserSub {n : ℕ} (hn : 5 ≤ n) (D : Submodule (ZMod 2) (Fin n → ZMod 2))
+    (x : Fin n) : Submodule (ZMod 2) (Fin n → ZMod 2) :=
+  if x.val = 1 then D else kinserCycleSub hn (kinserCycleIdx x)
+
+private lemma kinserConstVec_mem_kinserDiagSub {n : ℕ} (hn : 5 ≤ n) :
+    kinserConstVec ∈ kinserDiagSub hn :=
+  Submodule.subset_span (Set.mem_insert _ _)
+
+private lemma kinserLeftVec_add_rightVec {n : ℕ} {m : Fin n} (hm : 2 ≤ m.val) :
+    kinserLeftVec m + kinserRightVec m = kinserConstVec := by
+  funext i
+  simp only [Pi.add_apply, kinserLeftVec, kinserRightVec, kinserConstVec]
+  split_ifs <;> first | omega | simp
+
+private lemma kinserConstVec_mem_kinserSplitDiagSub {n : ℕ} {m : Fin n} (hm : 2 ≤ m.val) :
+    kinserConstVec ∈ kinserSplitDiagSub m := by
+  rw [← kinserLeftVec_add_rightVec hm]
+  exact Submodule.add_mem _ (Submodule.subset_span (Set.mem_insert _ _))
+    (Submodule.subset_span (Set.mem_insert_of_mem _ (Set.mem_singleton _)))
+
+private lemma finrank_kinserSplitDiagSub {n : ℕ} (hn : 5 ≤ n) {m : Fin n} (hm : 2 ≤ m.val) :
+    Module.finrank (ZMod 2) ↥(kinserSplitDiagSub m) = 2 := by
+  let v₁ : Fin n → ZMod 2 := kinserLeftVec m
+  let v₂ : Fin n → ZMod 2 := kinserRightVec m
+  have hli : LinearIndependent (ZMod 2) ![v₁, v₂] := by
+    rw [Fintype.linearIndependent_iff]
+    intro g hg i
+    have h0 := congrFun hg ⟨0, by omega⟩
+    have hR := congrFun hg ⟨n - 2, by omega⟩
+    simp only [Fin.sum_univ_two, Finset.sum_apply, Pi.smul_apply, Matrix.cons_val_zero,
+      Matrix.cons_val_one, smul_eq_mul, Pi.zero_apply, v₁, v₂, kinserLeftVec, kinserRightVec,
+      show 0 ≤ m.val - 2 by omega, show ¬ (m.val - 1 ≤ 0 ∧ 0 < n - 1) by omega,
+      show ¬ (n - 2 ≤ m.val - 2) by omega, show m.val - 1 ≤ n - 2 by omega,
+      show n - 2 < n - 1 by omega, and_self, ↓reduceIte, mul_one, mul_zero, add_zero, zero_add]
+      at h0 hR
+    fin_cases i
+    · exact h0
+    · exact hR
+  have hspan : kinserSplitDiagSub m = Submodule.span (ZMod 2) (Set.range ![v₁, v₂]) := by
+    unfold kinserSplitDiagSub; congr 1; ext x; simp [v₁, v₂, or_comm]
+  rw [hspan, finrank_span_eq_card hli, Fintype.card_fin]
+
+private lemma kinserSplitDiagSub_sup_cycleSub_zero_eq_top {n : ℕ} (hn : 5 ≤ n) {m : Fin n}
+    (hm : 2 ≤ m.val) :
+    kinserSplitDiagSub m ⊔ kinserCycleSub hn (n - 2) = ⊤ := by
+  rw [eq_top_iff]
+  intro v _
+  have hc0 : cycleCoord hn (n - 2) = ⟨n - 2, by omega⟩ :=
+    Fin.ext (Nat.mod_eq_of_lt (by omega))
+  have hc1 : cycleCoord hn (n - 2 + 1) = ⟨0, by omega⟩ :=
+    Fin.ext (by dsimp only [cycleCoord]; rw [show n - 2 + 1 = n - 1 by omega, Nat.mod_self])
+  let w : Fin n → ZMod 2 :=
+    v ⟨0, by omega⟩ • kinserLeftVec m + v ⟨n - 2, by omega⟩ • kinserRightVec m
+  have hw : w ∈ kinserSplitDiagSub m :=
+    Submodule.add_mem _
+      (Submodule.smul_mem _ _ (Submodule.subset_span (Set.mem_insert _ _)))
+      (Submodule.smul_mem _ _
+        (Submodule.subset_span (Set.mem_insert_of_mem _ (Set.mem_singleton _))))
+  have hvw : v - w ∈ kinserCycleSub hn (n - 2) := by
+    refine ⟨?_, ?_⟩
+    · rw [hc0]
+      simp [w, kinserLeftVec, kinserRightVec, show ¬ (n - 2 ≤ m.val - 2) by omega,
+        show m.val - 1 ≤ n - 2 by omega, show n - 2 < n - 1 by omega]
+    · rw [hc1]
+      simp [w, kinserLeftVec, kinserRightVec, show ¬ (m.val - 1 ≤ 0) by omega]
+  have hsum : v = w + (v - w) := by abel
+  rw [hsum]
+  exact Submodule.add_mem_sup hw hvw
+
+private lemma kinserSplitDiagSub_sup_cycleSub_eq_ker {n : ℕ} (hn : 5 ≤ n) {m x : Fin n}
+    (hm : 2 ≤ m.val) (hx : 2 ≤ x.val) (hxm : x ≠ m) :
+    kinserSplitDiagSub m ⊔ kinserCycleSub hn (x.val - 2) =
+      LinearMap.ker
+        ({ toFun := fun v : Fin n → ZMod 2 =>
+             v (cycleCoord hn (x.val - 2)) - v (cycleCoord hn (x.val - 2 + 1))
+           map_add' := fun _ _ => by simp only [Pi.add_apply]; ring
+           map_smul' := fun c _ => by
+             simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply]; ring } :
+          (Fin n → ZMod 2) →ₗ[ZMod 2] ZMod 2) := by
+  let c₀ := cycleCoord hn (x.val - 2)
+  let c₁ := cycleCoord hn (x.val - 2 + 1)
+  have hc0_eq : c₀.val = x.val - 2 := Nat.mod_eq_of_lt (by omega)
+  have hc1_eq : c₁.val = x.val - 1 := by
+    dsimp only [c₁, cycleCoord]
+    rw [show x.val - 2 + 1 = x.val - 1 by omega, Nat.mod_eq_of_lt (by omega)]
+  have hne_val : x.val ≠ m.val := fun h => hxm (Fin.ext h)
+  apply le_antisymm
+  · refine sup_le (Submodule.span_le.mpr ?_) ?_
+    · rintro v (rfl | rfl)
+      · simp only [SetLike.mem_coe, LinearMap.mem_ker, LinearMap.coe_mk, AddHom.coe_mk,
+          kinserLeftVec, c₀, c₁, hc0_eq, hc1_eq]
+        split_ifs <;> first | omega | simp
+      · simp only [SetLike.mem_coe, LinearMap.mem_ker, LinearMap.coe_mk, AddHom.coe_mk,
+          kinserRightVec, c₀, c₁, hc0_eq, hc1_eq]
+        split_ifs <;> first | omega | simp
+    · intro v hv; simp [LinearMap.mem_ker, hv.1, hv.2]
+  · intro v hv
+    have heq : v c₀ = v c₁ := sub_eq_zero.mp hv
+    have hv1 : v c₀ • kinserConstVec ∈ kinserSplitDiagSub m :=
+      Submodule.smul_mem _ _ (kinserConstVec_mem_kinserSplitDiagSub hm)
+    have hv2 : v - v c₀ • kinserConstVec ∈ kinserCycleSub hn (x.val - 2) :=
+      ⟨by simp [kinserConstVec, c₀, hc0_eq, show x.val - 2 < n - 1 by omega],
+       by simp [kinserConstVec, c₁, hc1_eq, heq, show x.val - 1 < n - 1 by omega]⟩
+    have hsum : v = v c₀ • kinserConstVec + (v - v c₀ • kinserConstVec) := by abel
+    rw [hsum]
+    exact Submodule.add_mem_sup hv1 hv2
 
 private lemma cycleCoord_ne_add {n : ℕ} (hn : 5 ≤ n) (k d : ℕ) (hd1 : 1 ≤ d) (hd2 : d < n - 1) :
     cycleCoord hn k ≠ cycleCoord hn (k + d) := by
@@ -1176,14 +943,14 @@ private lemma kinserCycleSub_sup_nonadj_eq_top {n : ℕ} (hn : 5 ≤ n) {k l : �
   rw [hsum]
   exact Submodule.add_mem_sup hvw hw
 
-private lemma kinserDiag_sup_cycleAdj_eq_top {n : ℕ} (hn : 5 ≤ n) (k : ℕ) :
-    kinserDiagSub hn ⊔ (kinserCycleSub hn k ⊔ kinserCycleSub hn (k + 1)) = ⊤ := by
+private lemma kinserSub_sup_cycleAdj_eq_top {n : ℕ} (hn : 5 ≤ n)
+    {D : Submodule (ZMod 2) (Fin n → ZMod 2)} (hD : kinserConstVec ∈ D) (k : ℕ) :
+    D ⊔ (kinserCycleSub hn k ⊔ kinserCycleSub hn (k + 1)) = ⊤ := by
   rw [kinserCycleSub_sup_adj_eq_ker hn k, eq_top_iff]
   intro v _
   let c₁ := cycleCoord hn (k + 1)
   have hc1 : c₁.val < n - 1 := Nat.mod_lt (k + 1) (by omega)
-  have hv1 : v c₁ • kinserConstVec ∈ kinserDiagSub hn :=
-    Submodule.smul_mem _ _ (Submodule.subset_span (Set.mem_insert _ _))
+  have hv1 : v c₁ • kinserConstVec ∈ D := Submodule.smul_mem _ _ hD
   let w : Fin n → ZMod 2 := v - v c₁ • kinserConstVec
   have hv2 : w c₁ = 0 := by simp [w, kinserConstVec, hc1]
   have hsum : v = v c₁ • kinserConstVec + w := by dsimp [w]; abel
@@ -1252,16 +1019,17 @@ private lemma kinserCycleIdx_ne_of_ne {n : ℕ} (hn : 5 ≤ n) {x y : Fin n}
   unfold kinserCycleIdx
   split_ifs <;> intro h <;> exact hxy (Fin.ext (by omega))
 
-private lemma kinserElem_pair_of_cycleAdj {n : ℕ} (hn : 5 ≤ n) {x y : Fin n}
+private lemma kinserElem_pair_of_cycleAdj {n : ℕ} (hn : 5 ≤ n)
+    (D : Submodule (ZMod 2) (Fin n → ZMod 2)) {x y : Fin n}
     (hx : x.val ≠ 1) (hy : y.val ≠ 1) (hxy : x ≠ y)
     (hadj : (kinserCycleIdx x + 1) % (n - 1) = kinserCycleIdx y ∨
       (kinserCycleIdx y + 1) % (n - 1) = kinserCycleIdx x) :
     kinserSpecialPair ({x, y} : Finset (Fin n)) ∧
-      ∃ k : ℕ, kinserElemSub hn x ⊔ kinserElemSub hn y =
+      ∃ k : ℕ, kinserSub hn D x ⊔ kinserSub hn D y =
         kinserCycleSub hn k ⊔ kinserCycleSub hn (k + 1) := by
-  have heq_sub : kinserElemSub hn x ⊔ kinserElemSub hn y =
+  have heq_sub : kinserSub hn D x ⊔ kinserSub hn D y =
       kinserCycleSub hn (kinserCycleIdx x) ⊔ kinserCycleSub hn (kinserCycleIdx y) := by
-    simp [kinserElemSub, hx, hy]
+    simp [kinserSub, hx, hy]
   refine ⟨?_, ?_⟩
   · rcases lt_or_gt_of_ne hxy with hlt | hgt
     · exact kinserSpecialPair_of_cycleAdj hn hx hy hlt hadj
@@ -1301,17 +1069,18 @@ private lemma kinserElem_pair_not_specialPair_of_not_adj {n : ℕ} (hn : 5 ≤ n
     · exact hnot2 h
     · exact hnot1 h
 
-private lemma kinserElem_pair_eq_top_of_not_adj {n : ℕ} (hn : 5 ≤ n) {x y : Fin n}
+private lemma kinserElem_pair_eq_top_of_not_adj {n : ℕ} (hn : 5 ≤ n)
+    (D : Submodule (ZMod 2) (Fin n → ZMod 2)) {x y : Fin n}
     (hx : x.val ≠ 1) (hy : y.val ≠ 1) (hxy : x ≠ y)
     (hnot1 : (kinserCycleIdx x + 1) % (n - 1) ≠ kinserCycleIdx y)
     (hnot2 : (kinserCycleIdx y + 1) % (n - 1) ≠ kinserCycleIdx x) :
-    kinserElemSub hn x ⊔ kinserElemSub hn y = ⊤ := by
+    kinserSub hn D x ⊔ kinserSub hn D y = ⊤ := by
   have hkx := kinserCycleIdx_lt hn x
   have hky := kinserCycleIdx_lt hn y
   have hkne := kinserCycleIdx_ne_of_ne hn hx hy hxy
-  have heq_sub : kinserElemSub hn x ⊔ kinserElemSub hn y =
+  have heq_sub : kinserSub hn D x ⊔ kinserSub hn D y =
       kinserCycleSub hn (kinserCycleIdx x) ⊔ kinserCycleSub hn (kinserCycleIdx y) := by
-    simp [kinserElemSub, hx, hy]
+    simp [kinserSub, hx, hy]
   rw [heq_sub]
   refine kinserCycleSub_sup_nonadj_eq_top hn ?_ ?_ ?_ ?_
   · intro h
@@ -1343,24 +1112,26 @@ private lemma kinserElem_pair_eq_top_of_not_adj {n : ℕ} (hn : 5 ≤ n) {x y : 
       omega
     · omega
 
-private lemma kinserElem_pair_eq_top_or_adj {n : ℕ} (hn : 5 ≤ n) {x y : Fin n}
+private lemma kinserElem_pair_eq_top_or_adj {n : ℕ} (hn : 5 ≤ n)
+    (D : Submodule (ZMod 2) (Fin n → ZMod 2)) {x y : Fin n}
     (hx : x.val ≠ 1) (hy : y.val ≠ 1) (hxy : x ≠ y) :
     (kinserSpecialPair ({x, y} : Finset (Fin n)) ∧
-      ∃ k : ℕ, kinserElemSub hn x ⊔ kinserElemSub hn y =
+      ∃ k : ℕ, kinserSub hn D x ⊔ kinserSub hn D y =
         kinserCycleSub hn k ⊔ kinserCycleSub hn (k + 1)) ∨
     (¬ kinserSpecialPair ({x, y} : Finset (Fin n)) ∧
-      kinserElemSub hn x ⊔ kinserElemSub hn y = ⊤) := by
+      kinserSub hn D x ⊔ kinserSub hn D y = ⊤) := by
   by_cases hadj : (kinserCycleIdx x + 1) % (n - 1) = kinserCycleIdx y ∨
       (kinserCycleIdx y + 1) % (n - 1) = kinserCycleIdx x
-  · exact Or.inl (kinserElem_pair_of_cycleAdj hn hx hy hxy hadj)
+  · exact Or.inl (kinserElem_pair_of_cycleAdj hn D hx hy hxy hadj)
   · push Not at hadj
     exact Or.inr
       ⟨kinserElem_pair_not_specialPair_of_not_adj hn hx hy hxy hadj.1 hadj.2,
-       kinserElem_pair_eq_top_of_not_adj hn hx hy hxy hadj.1 hadj.2⟩
+       kinserElem_pair_eq_top_of_not_adj hn D hx hy hxy hadj.1 hadj.2⟩
 
-private lemma biSup_kinserElemSub_eq_top_of_card_ge_three {n : ℕ} (hn : 5 ≤ n)
+private lemma biSup_kinserSub_eq_top_of_card_ge_three {n : ℕ} (hn : 5 ≤ n)
+    {D : Submodule (ZMod 2) (Fin n → ZMod 2)} (hD : kinserConstVec ∈ D)
     {S : Finset (Fin n)} (hcard : 3 ≤ S.card) :
-    (⨆ x ∈ S, kinserElemSub hn x) = ⊤ := by
+    (⨆ x ∈ S, kinserSub hn D x) = ⊤ := by
   have hex : ∃ x ∈ S, ∃ y ∈ S, x ≠ y ∧ x.val ≠ 1 ∧ y.val ≠ 1 := by
     have hsub : 2 ≤ (S.erase ⟨1, by omega⟩).card := by
       by_cases h1 : (⟨1, by omega⟩ : Fin n) ∈ S
@@ -1372,9 +1143,9 @@ private lemma biSup_kinserElemSub_eq_top_of_card_ge_three {n : ℕ} (hn : 5 ≤ 
       fun h => (Finset.ne_of_mem_erase hx) (Fin.ext h),
       fun h => (Finset.ne_of_mem_erase hy) (Fin.ext h)⟩
   rcases hex with ⟨x, hxS, y, hyS, hxy, hx1, hy1⟩
-  have hxy_le : kinserElemSub hn x ⊔ kinserElemSub hn y ≤ ⨆ z ∈ S, kinserElemSub hn z :=
-    sup_le (le_biSup (kinserElemSub hn) hxS) (le_biSup (kinserElemSub hn) hyS)
-  rcases kinserElem_pair_eq_top_or_adj hn hx1 hy1 hxy with ⟨hsp_xy, k, hk⟩ | ⟨_, htop⟩
+  have hxy_le : kinserSub hn D x ⊔ kinserSub hn D y ≤ ⨆ z ∈ S, kinserSub hn D z :=
+    sup_le (le_biSup (kinserSub hn D) hxS) (le_biSup (kinserSub hn D) hyS)
+  rcases kinserElem_pair_eq_top_or_adj hn D hx1 hy1 hxy with ⟨hsp_xy, k, hk⟩ | ⟨_, htop⟩
   · have h3rd : ∃ z ∈ S, z ≠ x ∧ z ≠ y := by
       by_contra hno; push Not at hno
       have hsub : S ⊆ {x, y} := fun z hz => by
@@ -1385,39 +1156,44 @@ private lemma biSup_kinserElemSub_eq_top_of_card_ge_three {n : ℕ} (hn : 5 ≤ 
       have := Finset.card_le_two (a := x) (b := y); omega
     rcases h3rd with ⟨z, hzS, hzx, hzy⟩
     by_cases hz1 : z.val = 1
-    · rw [eq_top_iff, ← kinserDiag_sup_cycleAdj_eq_top hn k, ← hk]
+    · rw [eq_top_iff, ← kinserSub_sup_cycleAdj_eq_top hn hD k, ← hk]
       refine sup_le ?_ hxy_le
-      have : kinserDiagSub hn = kinserElemSub hn z := by simp [kinserElemSub, hz1]
-      rw [this]; exact le_biSup (kinserElemSub hn) hzS
-    · rcases kinserElem_pair_eq_top_or_adj hn hx1 hz1 hzx.symm with ⟨hsp_xz, _, _⟩ | ⟨_, htop⟩
-      · rcases kinserElem_pair_eq_top_or_adj hn hy1 hz1 hzy.symm with ⟨hsp_yz, _, _⟩ | ⟨_, htop⟩
+      have hzD : D ≤ kinserSub hn D z := by simp [kinserSub, hz1]
+      exact hzD.trans (le_biSup (kinserSub hn D) hzS)
+    · rcases kinserElem_pair_eq_top_or_adj hn D hx1 hz1 hzx.symm with ⟨hsp_xz, _, _⟩ | ⟨_, htop⟩
+      · rcases kinserElem_pair_eq_top_or_adj hn D hy1 hz1 hzy.symm with ⟨hsp_yz, _, _⟩ | ⟨_, htop⟩
         · exact (kinserSpecialPair_no_triangle hn hx1 hy1 hz1 hsp_xy hsp_yz hsp_xz).elim
         · rw [eq_top_iff, ← htop]
-          exact sup_le (le_biSup (kinserElemSub hn) hyS) (le_biSup (kinserElemSub hn) hzS)
+          exact sup_le (le_biSup (kinserSub hn D) hyS) (le_biSup (kinserSub hn D) hzS)
       · rw [eq_top_iff, ← htop]
-        exact sup_le (le_biSup (kinserElemSub hn) hxS) (le_biSup (kinserElemSub hn) hzS)
+        exact sup_le (le_biSup (kinserSub hn D) hxS) (le_biSup (kinserSub hn D) hzS)
   · exact eq_top_iff.mpr (htop ▸ hxy_le)
 
-private lemma finrank_biSup_kinserElemSub {n : ℕ} (hn : 5 ≤ n) {S : Finset (Fin n)}
-    (hne01 : S ≠ {⟨0, by omega⟩, ⟨1, by omega⟩}) :
-    (Module.finrank (ZMod 2) ↥(⨆ x ∈ S, kinserElemSub hn x) : ℝ) = kinserWitness n S := by
+private lemma finrank_biSup_kinserSub {n : ℕ} (hn : 5 ≤ n)
+    {D : Submodule (ZMod 2) (Fin n → ZMod 2)} (hD_const : kinserConstVec ∈ D)
+    (hD_rank : Module.finrank (ZMod 2) ↥D = 2) {badPair : Finset (Fin n)}
+    (hD_pair : ∀ y : Fin n, y.val ≠ 1 → ({⟨1, by omega⟩, y} : Finset (Fin n)) ≠ badPair →
+      (Module.finrank (ZMod 2) ↥(D ⊔ kinserCycleSub hn (kinserCycleIdx y)) : ℝ) =
+        kinserWitness n {⟨1, by omega⟩, y})
+    {S : Finset (Fin n)} (hne : S ≠ badPair) :
+    (Module.finrank (ZMod 2) ↥(⨆ x ∈ S, kinserSub hn D x) : ℝ) = kinserWitness n S := by
   by_cases hS : S = ∅
   · subst hS; rw [kinserWitness_empty]
-    have hbot : (⨆ x ∈ (∅ : Finset (Fin n)), kinserElemSub hn x) = ⊥ := by simp
+    have hbot : (⨆ x ∈ (∅ : Finset (Fin n)), kinserSub hn D x) = ⊥ := by simp
     rw [hbot, finrank_bot, Nat.cast_zero]
   · by_cases hS1 : S.card = 1
     · obtain ⟨x, rfl⟩ := Finset.card_eq_one.mp hS1
       rw [Finset.iSup_singleton]
       by_cases hx1 : x.val = 1
-      · have hsub : kinserElemSub hn x = kinserDiagSub hn := by simp [kinserElemSub, hx1]
-        rw [hsub, finrank_kinserDiagSub hn,
-          show x = ⟨1, by omega⟩ from Fin.ext hx1, kinserWitness_singleton_one (by omega)]
+      · have hsub : kinserSub hn D x = D := by simp [kinserSub, hx1]
+        rw [hsub, hD_rank, show x = ⟨1, by omega⟩ from Fin.ext hx1,
+          kinserWitness_singleton_one (by omega)]
         norm_num
-      · have hsub : kinserElemSub hn x = kinserCycleSub hn (kinserCycleIdx x) := by
-          simp [kinserElemSub, hx1]
+      · have hsub : kinserSub hn D x = kinserCycleSub hn (kinserCycleIdx x) := by
+          simp [kinserSub, hx1]
         rw [hsub, finrank_kinserCycleSub hn, kinserWitness_singleton_ne_one hx1]
     · by_cases hS3 : 3 ≤ S.card
-      · rw [biSup_kinserElemSub_eq_top_of_card_ge_three hn hS3, finrank_top,
+      · rw [biSup_kinserSub_eq_top_of_card_ge_three hn hD_const hS3, finrank_top,
           Module.finrank_pi_fintype, kinserWitness_eq_n_of_card_ge_three hS3]
         simp
       · have hS2 : S.card = 2 := by
@@ -1426,25 +1202,21 @@ private lemma finrank_biSup_kinserElemSub {n : ℕ} (hn : 5 ≤ n) {S : Finset (
         rw [Finset.iSup_insert, Finset.iSup_singleton]
         by_cases hx1 : x.val = 1
         · have hy1 : y.val ≠ 1 := fun h => hxy (Fin.ext (hx1.trans h.symm))
-          have hy0 : y.val ≠ 0 := fun h => hne01 (by
-            rw [show x = ⟨1, by omega⟩ from Fin.ext hx1, show y = ⟨0, by omega⟩ from Fin.ext h,
-              Finset.pair_comm])
-          have hsp : kinserSpecialPair ({x, y} : Finset (Fin n)) :=
-            ⟨x, y, by omega, rfl, Or.inl ⟨hx1, by omega⟩⟩
-          have hsub : kinserElemSub hn x ⊔ kinserElemSub hn y =
-              kinserDiagSub hn ⊔ kinserCycleSub hn (kinserCycleIdx y) := by
-            simp [kinserElemSub, hx1, hy1]
-          rw [hsub, finrank_kinserDiagSub_sup_cycleSub hn, kinserWitness_specialPair hsp]
+          have hx_eq : x = ⟨1, by omega⟩ := Fin.ext hx1
+          have hsub : kinserSub hn D x ⊔ kinserSub hn D y =
+              D ⊔ kinserCycleSub hn (kinserCycleIdx y) := by
+            simp [kinserSub, hx1, hy1]
+          rw [hsub, hx_eq]
+          exact hD_pair y hy1 (hx_eq ▸ hne)
         · by_cases hy1 : y.val = 1
-          · have hx0 : x.val ≠ 0 := fun h => hne01 (by
-              rw [show x = ⟨0, by omega⟩ from Fin.ext h, show y = ⟨1, by omega⟩ from Fin.ext hy1])
-            have hsp : kinserSpecialPair ({x, y} : Finset (Fin n)) :=
-              ⟨y, x, by omega, Finset.pair_comm x y, Or.inl ⟨hy1, by omega⟩⟩
-            have hsub : kinserElemSub hn x ⊔ kinserElemSub hn y =
-                kinserDiagSub hn ⊔ kinserCycleSub hn (kinserCycleIdx x) := by
-              rw [sup_comm]; simp [kinserElemSub, hx1, hy1]
-            rw [hsub, finrank_kinserDiagSub_sup_cycleSub hn, kinserWitness_specialPair hsp]
-          · rcases kinserElem_pair_eq_top_or_adj hn hx1 hy1 hxy with ⟨hsp, k, hk⟩ | ⟨hnsp, htop⟩
+          · have hy_eq : y = ⟨1, by omega⟩ := Fin.ext hy1
+            have hsub : kinserSub hn D x ⊔ kinserSub hn D y =
+                D ⊔ kinserCycleSub hn (kinserCycleIdx x) := by
+              rw [sup_comm]; simp [kinserSub, hx1, hy1]
+            rw [hsub, hy_eq, Finset.pair_comm]
+            exact hD_pair x hx1 (by rw [Finset.pair_comm, ← hy_eq]; exact hne)
+          · rcases kinserElem_pair_eq_top_or_adj hn D hx1 hy1 hxy with
+              ⟨hsp, k, hk⟩ | ⟨hnsp, htop⟩
             · rw [hk, kinserCycleSub_sup_adj_eq_ker hn k, kinserWitness_specialPair hsp]
               refine congrArg Nat.cast (Nat.eq_sub_of_add_eq
                 ((Module.Dual.finrank_ker_add_one_of_ne_zero fun h0 => ?_).trans
@@ -1454,6 +1226,46 @@ private lemma finrank_biSup_kinserElemSub {n : ℕ} (hn : 5 ≤ n) {S : Finset (
             · rw [htop, finrank_top, Module.finrank_pi_fintype,
                 kinserWitness_other (by simp) (by rw [Finset.card_pair hxy]; omega) hnsp]
               simp
+
+private lemma finrank_biSup_kinserElemSub {n : ℕ} (hn : 5 ≤ n) {S : Finset (Fin n)}
+    (hne01 : S ≠ {⟨0, by omega⟩, ⟨1, by omega⟩}) :
+    (Module.finrank (ZMod 2) ↥(⨆ x ∈ S, kinserSub hn (kinserDiagSub hn) x) : ℝ) =
+      kinserWitness n S := by
+  refine finrank_biSup_kinserSub hn (kinserConstVec_mem_kinserDiagSub hn)
+    (finrank_kinserDiagSub hn) (fun y hy1 hy_ne => ?_) hne01
+  have hy0 : y.val ≠ 0 := fun h => hy_ne (by
+    rw [show y = ⟨0, by omega⟩ from Fin.ext h, Finset.pair_comm])
+  have hsp : kinserSpecialPair ({⟨1, by omega⟩, y} : Finset (Fin n)) :=
+    ⟨⟨1, by omega⟩, y, by dsimp; omega, rfl, Or.inl ⟨rfl, by omega⟩⟩
+  rw [finrank_kinserDiagSub_sup_cycleSub hn, kinserWitness_specialPair hsp]
+
+private lemma finrank_kinserSplitDiagSub_sup_cycleSub {n : ℕ} (hn : 5 ≤ n) {m x : Fin n}
+    (hm : 2 ≤ m.val) (hx : 2 ≤ x.val) (hxm : x ≠ m) :
+    Module.finrank (ZMod 2) ↥(kinserSplitDiagSub m ⊔ kinserCycleSub hn (x.val - 2)) = n - 1 := by
+  rw [kinserSplitDiagSub_sup_cycleSub_eq_ker hn hm hx hxm]
+  refine Nat.eq_sub_of_add_eq ((Module.Dual.finrank_ker_add_one_of_ne_zero fun h0 => ?_).trans
+    (Module.finrank_fin_fun (ZMod 2)))
+  have h1 := LinearMap.congr_fun h0 (Pi.single (cycleCoord hn (x.val - 2)) 1)
+  simp [Pi.single_eq_same, Pi.single_eq_of_ne (cycleCoord_ne_succ hn (x.val - 2)).symm] at h1
+
+private lemma finrank_biSup_kinserSplitElemSub {n : ℕ} (hn : 5 ≤ n) {m : Fin n} (hm : 2 ≤ m.val)
+    {S : Finset (Fin n)} (hnem : S ≠ {⟨1, by omega⟩, m}) :
+    (Module.finrank (ZMod 2) ↥(⨆ x ∈ S, kinserSub hn (kinserSplitDiagSub m) x) : ℝ) =
+      kinserWitness n S := by
+  refine finrank_biSup_kinserSub hn (kinserConstVec_mem_kinserSplitDiagSub hm)
+    (finrank_kinserSplitDiagSub hn hm) (fun y hy1 hy_ne => ?_) hnem
+  by_cases hy0 : y.val = 0
+  · have hy_eq : y = ⟨0, by omega⟩ := Fin.ext hy0
+    have hidx : kinserCycleIdx y = n - 2 := by simp [kinserCycleIdx, hy0]
+    rw [hidx, kinserSplitDiagSub_sup_cycleSub_zero_eq_top hn hm, finrank_top,
+      Module.finrank_pi_fintype, hy_eq, Finset.pair_comm, kinserWitness_pair_zero_one (by omega)]
+    simp
+  · have hy2 : 2 ≤ y.val := by omega
+    have hym : y ≠ m := fun h => hy_ne (by rw [h])
+    have hidx : kinserCycleIdx y = y.val - 2 := by simp [kinserCycleIdx, hy0]
+    have hsp : kinserSpecialPair ({⟨1, by omega⟩, y} : Finset (Fin n)) :=
+      ⟨⟨1, by omega⟩, y, by dsimp; omega, rfl, Or.inl ⟨rfl, hy2⟩⟩
+    rw [hidx, finrank_kinserSplitDiagSub_sup_cycleSub hn hm hy2 hym, kinserWitness_specialPair hsp]
 
 private lemma card_fin_ge_two {n : ℕ} (hn : 4 ≤ n) :
     (Finset.univ.filter fun i : Fin n => 2 ≤ i.val).card = n - 2 := by
@@ -1465,248 +1277,201 @@ private lemma card_fin_ge_two {n : ℕ} (hn : 4 ≤ n) :
   rw [heq, Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ,
     Fintype.card_fin, Finset.card_pair hne]
 
-private lemma biUnion_ne_pair_zero_one {n : ℕ} (hn : 5 ≤ n)
-    (f : Fin (n - 1) → Finset (Fin n))
-    (hsurj : ∀ i : Fin n, 2 ≤ i.val → ∃ j : Fin (n - 1), f j = {i})
-    (S : Finset (Fin (n - 1))) (htop : ∀ j ∈ S, kinserWitness n (f j) ≠ (n : ℝ)) :
-    S.biUnion f ≠ {⟨0, by omega⟩, ⟨1, by omega⟩} := by
+private lemma subspaceRankCone_of_finrank_eq_except {n k : ℕ} (hn : 5 ≤ n)
+    {D : Submodule (ZMod 2) (Fin n → ZMod 2)} {badPair : Finset (Fin n)}
+    (hfin : ∀ S : Finset (Fin n), S ≠ badPair →
+      (Module.finrank (ZMod 2) ↥(⨆ x ∈ S, kinserSub hn D x) : ℝ) = kinserWitness n S)
+    {f : Fin k → Finset (Fin n)}
+    (havoid : ∀ S : Finset (Fin k),
+      (∀ j ∈ S, kinserWitness n (f j) ≠ (n : ℝ)) → S.biUnion f ≠ badPair) :
+    (fun S : Finset (Fin k) => kinserWitness n (S.biUnion f)) ∈ SubspaceRankCone k := by
   classical
-  intro h01
-  let T : Finset (Fin (n - 1)) :=
-    Finset.univ.filter fun j => ∃ i : Fin n, 2 ≤ i.val ∧ f j = {i}
-  have hTcard : n - 2 ≤ T.card := by
-    let g : {i : Fin n // 2 ≤ i.val} → Fin (n - 1) :=
-      fun ⟨i, hi⟩ => Classical.choose (hsurj i hi)
-    have hg_mem : ∀ x, g x ∈ T := fun ⟨i, hi⟩ =>
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _, i, hi, Classical.choose_spec (hsurj i hi)⟩
-    have hg_inj : Function.Injective g := fun ⟨i₁, hi₁⟩ ⟨i₂, hi₂⟩ heq => by
-      have h1 := Classical.choose_spec (hsurj i₁ hi₁)
-      have h2 := Classical.choose_spec (hsurj i₂ hi₂)
-      change f (g ⟨i₁, hi₁⟩) = {i₁} at h1
-      change f (g ⟨i₂, hi₂⟩) = {i₂} at h2
-      rw [heq] at h1
-      exact Subtype.ext (Finset.singleton_injective (h1.symm.trans h2))
-    have hle := Fintype.card_le_of_injective (fun x => (⟨g x, hg_mem x⟩ : ↥T))
-      (fun _ _ h => hg_inj (congrArg Subtype.val h))
-    rw [Fintype.card_coe, Fintype.card_subtype, card_fin_ge_two (by omega)] at hle
-    exact hle
-  have hnotT : ∀ j ∈ S, f j ≠ ∅ → j ∉ T := by
-    intro j hjS _ hmemT
-    rcases (Finset.mem_filter.mp hmemT).2 with ⟨i, hi2, hfj⟩
-    have hi_mem : i ∈ S.biUnion f :=
-      Finset.mem_biUnion.mpr ⟨j, hjS, hfj ▸ Finset.mem_singleton_self i⟩
-    rw [h01] at hi_mem; simp [Fin.ext_iff] at hi_mem; omega
-  obtain ⟨j₀, hj₀S, h0f⟩ := Finset.mem_biUnion.mp (h01 ▸ Finset.mem_insert_self _ _)
-  obtain ⟨j₁, hj₁S, h1f⟩ :=
-    Finset.mem_biUnion.mp (h01 ▸ Finset.mem_insert_of_mem (Finset.mem_singleton_self _))
-  have hj0T : j₀ ∉ T := hnotT j₀ hj₀S (Finset.ne_empty_of_mem h0f)
-  have hj1T : j₁ ∉ T := hnotT j₁ hj₁S (Finset.ne_empty_of_mem h1f)
-  have hj01 : j₀ = j₁ := by finset_card
-  subst hj01
-  have hfj0 : f j₀ = {⟨0, by omega⟩, ⟨1, by omega⟩} := Finset.Subset.antisymm
-    (h01 ▸ Finset.subset_biUnion_of_mem f hj₀S)
-    (Finset.insert_subset h0f (Finset.singleton_subset_iff.mpr h1f))
-  exact htop j₀ hj₀S (hfj0 ▸ kinserWitness_pair_zero_one (by omega))
-
-private lemma kinserWitness_pullback_mem_subspaceRankCone {n : ℕ} (hn : 5 ≤ n)
-    (f : Fin (n - 1) → Finset (Fin n))
-    (hsurj : ∀ i : Fin n, 2 ≤ i.val → ∃ j : Fin (n - 1), f j = {i}) :
-    (fun S : Finset (Fin (n - 1)) => kinserWitness n (S.biUnion f)) ∈ SubspaceRankCone (n - 1) := by
-  classical
-  let W : Fin (n - 1) → Submodule (ZMod 2) (Fin n → ZMod 2) := fun j =>
-    if kinserWitness n (f j) = (n : ℝ) then ⊤ else ⨆ x ∈ f j, kinserElemSub hn x
+  let W : Fin k → Submodule (ZMod 2) (Fin n → ZMod 2) := fun j =>
+    if kinserWitness n (f j) = (n : ℝ) then ⊤ else ⨆ x ∈ f j, kinserSub hn D x
   refine IsSubspaceRankCone.of_subspace ⟨ZMod 2, inferInstance, inferInstance, n, W, ?_⟩
   funext S
   unfold subspaceRankVec
   by_cases htop : ∃ j ∈ S, kinserWitness n (f j) = (n : ℝ)
   · rcases htop with ⟨j, hjS, hfj⟩
-    have hsup_top : (⨆ i ∈ S, W i) = ⊤ := eq_top_iff.mpr <| by
-      have : W j = ⊤ := by simp [W, hfj]
-      rw [← this]; exact le_biSup W hjS
-    have hge : (n : ℝ) ≤ kinserWitness n (S.biUnion f) := by
-      rw [← hfj]
-      exact (kinserWitness_isPolymatroid (by omega)).mono (Finset.subset_biUnion_of_mem f hjS)
+    have hsup_top : (⨆ i ∈ S, W i) = ⊤ :=
+      eq_top_iff.mpr <| by simpa [W, hfj] using le_biSup W hjS
+    have hge : (n : ℝ) ≤ kinserWitness n (S.biUnion f) :=
+      hfj ▸ (kinserWitness_isPolymatroid (by omega)).mono (Finset.subset_biUnion_of_mem f hjS)
     have hT : kinserWitness n (S.biUnion f) = (n : ℝ) :=
       le_antisymm (kinserWitness_le_n (by omega) _) hge
-    rw [hsup_top, finrank_top, Module.finrank_pi_fintype, hT]; simp
+    rw [hsup_top, finrank_top, Module.finrank_pi_fintype, hT]
+    simp
   · push Not at htop
-    have hsup_eq : (⨆ i ∈ S, W i) = ⨆ x ∈ S.biUnion f, kinserElemSub hn x := by
-      apply le_antisymm
-      · refine iSup₂_le fun j hjS => ?_
-        simp only [W, htop j hjS, ↓reduceIte]
+    have hsup_eq : (⨆ i ∈ S, W i) = ⨆ x ∈ S.biUnion f, kinserSub hn D x := by
+      refine le_antisymm (iSup₂_le fun j hjS => ?_) (iSup₂_le fun x hx => ?_)
+      · simp only [W, htop j hjS, ↓reduceIte]
         exact iSup₂_le fun x hxf =>
-          le_biSup (kinserElemSub hn) (Finset.mem_biUnion.mpr ⟨j, hjS, hxf⟩)
-      · refine iSup₂_le fun x hx => ?_
-        rcases Finset.mem_biUnion.mp hx with ⟨j, hjS, hxf⟩
-        have hle : kinserElemSub hn x ≤ W j := by
-          simp only [W, htop j hjS, ↓reduceIte]; exact le_biSup (kinserElemSub hn) hxf
+          le_biSup (kinserSub hn D) (Finset.mem_biUnion.mpr ⟨j, hjS, hxf⟩)
+      · rcases Finset.mem_biUnion.mp hx with ⟨j, hjS, hxf⟩
+        have hle : kinserSub hn D x ≤ W j := by
+          simp only [W, htop j hjS, ↓reduceIte]
+          exact le_biSup (kinserSub hn D) hxf
         exact hle.trans (le_biSup W hjS)
     rw [hsup_eq]
-    exact (finrank_biSup_kinserElemSub hn (biUnion_ne_pair_zero_one hn f hsurj S htop)).symm
+    exact (hfin (S.biUnion f) (havoid S htop)).symm
 
-private lemma kinserExpr_indicator_singleton {n : ℕ} (hn : 4 ≤ n) {i : Fin n} (hi : 2 ≤ i.val) :
-    kinserExpr hn (fun S => if S = {i} then (1 : ℝ) else 0) = -1 := by
-  let e : Finset (Fin n) → ℝ := fun S => if S = {i} then 1 else 0
-  have hpair : ∀ a b : Fin n, a.val ≠ b.val → e {a, b} = 0 := fun a b hab => by
-    have hne : ({a, b} : Finset (Fin n)) ≠ {i} := fun h => by
-      have := congrArg Finset.card h
-      rw [Finset.card_pair (fun h' => hab (congrArg Fin.val h')), Finset.card_singleton] at this
-      omega
-    simp [e, hne]
-  have htri : ∀ a b c : Fin n, a.val ≠ b.val → a.val ≠ c.val → b.val ≠ c.val →
-      e {a, b, c} = 0 := fun a b c hab hac hbc => by
-    have hne : ({a, b, c} : Finset (Fin n)) ≠ {i} := fun h => by
-      have := congrArg Finset.card h
-      rw [Finset.card_insert_of_notMem (by simp [Fin.ext_iff, hab, hac]),
-        Finset.card_pair (fun h' => hbc (congrArg Fin.val h')), Finset.card_singleton] at this
-      omega
-    simp [e, hne]
-  change kinserExpr hn e = -1
-  dsimp only [kinserExpr]
-  have hsum_rhs : (∑ j : Fin (n - 3),
-      (e {⟨1, by omega⟩, ⟨j.val + 3, by omega⟩} +
-       e {⟨j.val + 2, by omega⟩, ⟨j.val + 3, by omega⟩})) = 0 :=
-    Finset.sum_eq_zero fun j _ => by
-      rw [hpair _ _ (by dsimp; omega), hpair _ _ (by dsimp; omega), add_zero]
-  have hsum_tri : ∀ j : Fin (n - 3),
-      e {⟨1, by omega⟩, ⟨j.val + 2, by omega⟩, ⟨j.val + 3, by omega⟩} = 0 := fun j =>
-    htri _ _ _ (by dsimp; omega) (by dsimp; omega) (by dsimp; omega)
-  rw [hpair _ _ (by dsimp; omega), hpair _ _ (by dsimp; omega), hpair _ _ (by dsimp; omega),
-    hpair _ _ (by dsimp; omega), htri _ _ _ (by dsimp; omega) (by dsimp; omega) (by dsimp; omega),
-    hsum_rhs]
-  simp only [hsum_tri, add_zero, zero_add]
-  by_cases hi2 : i.val = 2
-  · have hi_eq : (⟨2, by omega⟩ : Fin n) = i := Fin.ext hi2.symm
-    have hsum0 : (∑ j : Fin (n - 3), e {⟨j.val + 3, by omega⟩}) = 0 :=
-      Finset.sum_eq_zero fun j _ => by
-        have hne : ({⟨j.val + 3, by omega⟩} : Finset (Fin n)) ≠ {i} := fun h => by
-          have := congrArg Fin.val (Finset.singleton_injective h); dsimp at this; omega
-        simp [e, hne]
-    rw [hi_eq, hsum0]; simp [e]
-  · have h2ne : e {⟨2, by omega⟩} = 0 := by
-      have hne : ({⟨2, by omega⟩} : Finset (Fin n)) ≠ {i} := fun h =>
-        hi2 (congrArg Fin.val (Finset.singleton_injective h)).symm
-      simp [e, hne]
-    let j₀ : Fin (n - 3) := ⟨i.val - 3, by omega⟩
-    have hsum1 : (∑ j : Fin (n - 3), e {⟨j.val + 3, by omega⟩}) = 1 := by
-      rw [Finset.sum_eq_single j₀]
-      · have heq : (⟨j₀.val + 3, by omega⟩ : Fin n) = i := Fin.ext (by dsimp [j₀]; omega)
-        simp [e, heq]
-      · intro j _ hne
-        have hns : ({⟨j.val + 3, by omega⟩} : Finset (Fin n)) ≠ {i} := fun h =>
-          hne (Fin.ext (by
-            have := congrArg Fin.val (Finset.singleton_injective h); dsimp [j₀] at this ⊢; omega))
-        simp [e, hns]
-      · intro h; exact (h (Finset.mem_univ j₀)).elim
-    rw [h2ne, hsum1]; ring
+/-- **Full `< n`-subspace realizability of `kinserWitness n`** ([Kinser2011], `arXiv:0905.1519v3`,
+§3.2, Proposition 3, pp. 5–6): for every `n ≥ 5`, `k < n`, and arbitrary map
+`f : Fin k → Finset (Fin n)`, the pullback `S ↦ kinserWitness n (S.biUnion f)` lies in
+`SubspaceRankCone k` (realized explicitly over `ZMod 2`). -/
+theorem kinserWitness_pullback_mem_subspaceRankCone_of_lt {n k : ℕ} (hn : 5 ≤ n) (hk : k < n)
+    (f : Fin k → Finset (Fin n)) :
+    (fun S : Finset (Fin k) => kinserWitness n (S.biUnion f)) ∈ SubspaceRankCone k := by
+  classical
+  have hsub_pair : ∀ {A : Finset (Fin n)} {a b : Fin n},
+      a ∈ A → A ⊆ {a, b} → A ≠ {a, b} → A = {a} := by
+    intro A a b ha hsub hne
+    ext x
+    simp only [Finset.mem_singleton]
+    refine ⟨fun hx => ?_, fun hx => hx ▸ ha⟩
+    rcases Finset.mem_insert.mp (hsub hx) with rfl | hxb
+    · rfl
+    · rw [Finset.mem_singleton] at hxb
+      exact (hne (Finset.Subset.antisymm hsub
+        (Finset.insert_subset ha (Finset.singleton_subset_iff.mpr (hxb ▸ hx))))).elim
+  by_cases h01 : (∃ j₀ : Fin k, f j₀ = {⟨0, by omega⟩}) ∧ (∃ j₁ : Fin k, f j₁ = {⟨1, by omega⟩})
+  · rcases h01 with ⟨⟨j₀, hj₀⟩, ⟨j₁, hj₁⟩⟩
+    have hj01 : j₀ ≠ j₁ := fun h => by
+      have h01' : ({⟨0, by omega⟩} : Finset (Fin n)) = {⟨1, by omega⟩} := by
+        rw [← hj₀, ← hj₁, h]
+      exact absurd (congrArg Fin.val (Finset.singleton_injective h01')) (by simp)
+    let T : Finset (Fin n) := Finset.univ.filter fun i : Fin n => 2 ≤ i.val
+    let s : Finset (Fin k) := (Finset.univ.erase j₀).erase j₁
+    let tag : Fin k → Fin n := fun j =>
+      if h : ∃ m : Fin n, 2 ≤ m.val ∧ (f j = {m} ∨ f j = {⟨1, by omega⟩, m})
+      then h.choose else ⟨0, by omega⟩
+    have hs_card : (s.image tag).card < T.card := by
+      have hcard_s : s.card = k - 2 := by
+        rw [Finset.card_erase_of_mem (Finset.mem_erase.mpr ⟨hj01.symm, Finset.mem_univ _⟩),
+          Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, Fintype.card_fin]
+        omega
+      have hcard_T : T.card = n - 2 := card_fin_ge_two (by omega)
+      exact Finset.card_image_le.trans_lt (by omega)
+    obtain ⟨m, hmT, hm_not⟩ := Finset.exists_mem_notMem_of_card_lt_card hs_card
+    have hm : 2 ≤ m.val := (Finset.mem_filter.mp hmT).2
+    have hmiss : ∀ j : Fin k, f j ≠ {m} ∧ f j ≠ {⟨1, by omega⟩, m} := by
+      intro j
+      refine not_or.mp fun hfm => ?_
+      have hmem_m : m ∈ f j := by rcases hfm with h | h <;> simp [h]
+      have hj0 : j ≠ j₀ := fun h => by
+        rw [h, hj₀, Finset.mem_singleton] at hmem_m
+        exact absurd (congrArg Fin.val hmem_m) (by dsimp; omega)
+      have hj1 : j ≠ j₁ := fun h => by
+        rw [h, hj₁, Finset.mem_singleton] at hmem_m
+        exact absurd (congrArg Fin.val hmem_m) (by dsimp; omega)
+      have hex : ∃ m' : Fin n, 2 ≤ m'.val ∧ (f j = {m'} ∨ f j = {⟨1, by omega⟩, m'}) :=
+        ⟨m, hm, hfm⟩
+      have htag : tag j = m := by
+        have hm_in : m ∈ ({⟨1, by omega⟩, hex.choose} : Finset (Fin n)) := by
+          rcases hex.choose_spec.2 with h | h
+          · exact Finset.mem_insert_of_mem (h ▸ hmem_m)
+          · exact h ▸ hmem_m
+        simp only [tag, hex, ↓reduceDIte]
+        rcases Finset.mem_insert.mp hm_in with h1 | hEq
+        · exact absurd (congrArg Fin.val h1) (by dsimp; omega)
+        · exact (Finset.mem_singleton.mp hEq).symm
+      exact hm_not (Finset.mem_image.mpr ⟨j, Finset.mem_erase.mpr
+        ⟨hj1, Finset.mem_erase.mpr ⟨hj0, Finset.mem_univ _⟩⟩, htag⟩)
+    refine subspaceRankCone_of_finrank_eq_except hn
+      (fun S hS => finrank_biSup_kinserSplitElemSub hn hm hS) fun S _ heq => ?_
+    obtain ⟨j, hjS, hmj⟩ := Finset.mem_biUnion.mp
+      (heq ▸ Finset.mem_insert_of_mem (Finset.mem_singleton_self m))
+    have hsub : f j ⊆ {m, ⟨1, by omega⟩} := by
+      rw [Finset.pair_comm]
+      exact heq ▸ Finset.subset_biUnion_of_mem f hjS
+    exact (hmiss j).1 (hsub_pair hmj hsub (by rw [Finset.pair_comm]; exact (hmiss j).2))
+  · refine subspaceRankCone_of_finrank_eq_except hn
+      (fun S hS => finrank_biSup_kinserElemSub hn hS) fun S htop heq => ?_
+    obtain ⟨j₀, hj₀S, h0f⟩ := Finset.mem_biUnion.mp (heq ▸ Finset.mem_insert_self _ _)
+    obtain ⟨j₁, hj₁S, h1f⟩ := Finset.mem_biUnion.mp
+      (heq ▸ Finset.mem_insert_of_mem (Finset.mem_singleton_self _))
+    have hsub0 : f j₀ ⊆ {⟨0, by omega⟩, ⟨1, by omega⟩} :=
+      heq ▸ Finset.subset_biUnion_of_mem f hj₀S
+    have hsub1 : f j₁ ⊆ {⟨1, by omega⟩, ⟨0, by omega⟩} := by
+      rw [Finset.pair_comm]
+      exact heq ▸ Finset.subset_biUnion_of_mem f hj₁S
+    have hne0 : f j₀ ≠ {⟨0, by omega⟩, ⟨1, by omega⟩} := fun h =>
+      htop j₀ hj₀S (h ▸ kinserWitness_pair_zero_one (by omega))
+    have hne1 : f j₁ ≠ {⟨1, by omega⟩, ⟨0, by omega⟩} := fun h =>
+      htop j₁ hj₁S (by rw [h, Finset.pair_comm]; exact kinserWitness_pair_zero_one (by omega))
+    exact h01 ⟨⟨j₀, hsub_pair h0f hsub0 hne0⟩, ⟨j₁, hsub_pair h1f hsub1 hne1⟩⟩
 
-private lemma kinserExpr_indicator_pair_zero_one {n : ℕ} (hn : 4 ≤ n) :
-    kinserExpr hn (fun S => if S = {⟨0, by omega⟩, ⟨1, by omega⟩} then (1 : ℝ) else 0) = -1 := by
-  let e01 : Finset (Fin n) → ℝ := fun S => if S = {⟨0, by omega⟩, ⟨1, by omega⟩} then 1 else 0
-  have h01_ne : (⟨0, by omega⟩ : Fin n) ≠ ⟨1, by omega⟩ := fun h => by
-    have := congrArg Fin.val h; dsimp at this; omega
-  have hpair : ∀ a b : Fin n, (a.val ≠ 0 ∨ b.val ≠ 1) → (a.val ≠ 1 ∨ b.val ≠ 0) →
-      e01 {a, b} = 0 := fun a b h1 h2 => by
-    have hne : ({a, b} : Finset (Fin n)) ≠ {⟨0, by omega⟩, ⟨1, by omega⟩} := fun h => by
-      obtain ⟨ha, hb⟩ := pair_mem_zero_one hn h
-      have hc := congrArg Finset.card h
-      rw [Finset.card_pair h01_ne] at hc
-      rcases ha with ha | ha <;> rcases hb with hb | hb <;> rw [ha, hb] at h1 h2 hc <;>
-        simp at h1 h2 hc
-    simp [e01, hne]
-  have hsing : ∀ a : Fin n, e01 {a} = 0 := fun a => by
-    have hne : ({a} : Finset (Fin n)) ≠ {⟨0, by omega⟩, ⟨1, by omega⟩} := fun h => by
-      have := congrArg Finset.card h
-      rw [Finset.card_singleton, Finset.card_pair h01_ne] at this; omega
-    simp [e01, hne]
-  have htri : ∀ a b c : Fin n, a.val ≠ b.val → a.val ≠ c.val → b.val ≠ c.val →
-      e01 {a, b, c} = 0 := fun a b c hab hac hbc => by
-    have hne : ({a, b, c} : Finset (Fin n)) ≠ {⟨0, by omega⟩, ⟨1, by omega⟩} := fun h => by
-      have := congrArg Finset.card h
-      rw [Finset.card_insert_of_notMem (by simp [Fin.ext_iff, hab, hac]),
-        Finset.card_pair (fun h' => hbc (congrArg Fin.val h')), Finset.card_pair h01_ne] at this
-      omega
-    simp [e01, hne]
-  change kinserExpr hn e01 = -1
-  dsimp only [kinserExpr]
-  have hsum_r : (∑ j : Fin (n - 3), (e01 {⟨1, by omega⟩, ⟨j.val + 3, by omega⟩} +
-      e01 {⟨j.val + 2, by omega⟩, ⟨j.val + 3, by omega⟩})) = 0 :=
-    Finset.sum_eq_zero fun j _ => by
-      rw [hpair _ _ (Or.inl (by dsimp; omega)) (Or.inr (by dsimp; omega)),
-        hpair _ _ (Or.inl (by dsimp; omega)) (Or.inl (by dsimp; omega)), add_zero]
-  have hsum_l : (∑ j : Fin (n - 3), (e01 {⟨j.val + 3, by omega⟩} +
-      e01 {⟨1, by omega⟩, ⟨j.val + 2, by omega⟩, ⟨j.val + 3, by omega⟩})) = 0 :=
-    Finset.sum_eq_zero fun j _ => by
-      rw [hsing _, htri _ _ _ (by dsimp; omega) (by dsimp; omega) (by dsimp; omega), add_zero]
-  rw [hpair _ _ (Or.inr (by dsimp; omega)) (Or.inl (by dsimp; omega)),
-    hpair _ _ (Or.inr (by dsimp; omega)) (Or.inl (by dsimp; omega)),
-    hpair _ _ (Or.inl (by dsimp; omega)) (Or.inr (by dsimp; omega)),
-    htri _ _ _ (by dsimp; omega) (by dsimp; omega) (by dsimp; omega), hsing _, hsum_r, hsum_l]
-  simp [e01]
+/-- For every `n ≥ 5`, Kinser's polymatroid `kinserWitness n` satisfies Ingleton's inequality on
+every four subsets `A, B, C, D : Finset (Fin n)`. -/
+theorem ingleton_ineq_kinserWitness {n : ℕ} (hn : 5 ≤ n) (A B C D : Finset (Fin n)) :
+    0 ≤ ingletonExpr (kinserWitness n) C D A B := by
+  let f : Fin 4 → Finset (Fin n) := ![C, D, A, B]
+  have hmem := kinserWitness_pullback_mem_subspaceRankCone_of_lt hn (by omega : 4 < n) f
+  have hing := ingleton_ineq_subspaceRankCone hmem {2} {3} {0} {1}
+  have heq :
+      ingletonExpr (fun S : Finset (Fin 4) => kinserWitness n (S.biUnion f)) {0} {1} {2} {3} =
+        ingletonExpr (kinserWitness n) C D A B := by
+    unfold ingletonExpr vecCondMutualInfo vecMutualInfo
+    have h0 : ({0} : Finset (Fin 4)).biUnion f = C := by simp [f]
+    have h1 : ({1} : Finset (Fin 4)).biUnion f = D := by simp [f]
+    have h2 : ({2} : Finset (Fin 4)).biUnion f = A := by simp [f]
+    have h3 : ({3} : Finset (Fin 4)).biUnion f = B := by simp [f]
+    simp only [Finset.union_biUnion, h0, h1, h2, h3]
+  rwa [heq] at hing
 
-/-- **Kinser's Independence Theorem** ([Kinser2011], `arXiv:0905.1519v3`, §3.2, Proposition 3,
-pp. 5–6): for every `n ≥ 5` and `k < n`, Kinser's inequality `kinserExpr (by omega)` does not
-follow from pulling back any linear inequality valid on `SubspaceRankCone k` along any
-union-preserving map `S ↦ S.biUnion f`. -/
+/-- For every `n ≥ 5`, `kinserWitness n` lies in `IngletonCone n`. -/
+theorem kinserWitness_mem_ingletonCone {n : ℕ} (hn : 5 ≤ n) :
+    kinserWitness n ∈ IngletonCone n :=
+  ⟨kinserWitness_isPolymatroid (by omega), ingleton_ineq_kinserWitness hn⟩
+
+/-- Strict inclusion `SubspaceRankCone n ⊂ IngletonCone n` for all `n ≥ 5` ([Kinser2011],
+`arXiv:0905.1519v3`, Theorem 1 and §3.2, Proposition 3, pp. 2, 5–6). -/
+theorem subspaceRankCone_ssubset_ingletonCone {n : ℕ} (hn : 5 ≤ n) :
+    SubspaceRankCone n ⊂ IngletonCone n :=
+  ⟨subspaceRankCone_subset_ingletonCone n, fun hsub =>
+    kinserWitness_not_mem_subspaceRankCone (by omega) (hsub (kinserWitness_mem_ingletonCone hn))⟩
+
+/-- **Kinser's Conical Independence Theorem** ([Kinser2011], `arXiv:0905.1519v3`, §3.2,
+Proposition 3, pp. 5–6): for every `n ≥ 5`, Kinser's inequality `kinserExpr (by omega)` does not
+lie in the nonnegative cone generated by all pullbacks of linear inequalities valid on
+`SubspaceRankCone k` for `k < n` — in fact, no finite nonnegative combination of such pullbacks
+can even bound `kinserExpr (by omega)` from below on all Shannon polymatroids `IsPolymatroid`
+(ruling out both exact conical combinations and combinations modulo arbitrary Shannon inequalities),
+because `kinserWitness n` is a polymatroid whose pullback along every `f : Fin k → Finset (Fin n)`
+with `k < n` lies in `SubspaceRankCone k`, yet `kinserExpr (by omega) (kinserWitness n) = -1`. -/
+theorem kinserExpr_not_conical_comb_of_lt {n : ℕ} (hn : 5 ≤ n) {ι : Type*} (s : Finset ι)
+    (k : ι → ℕ) (hk : ∀ j ∈ s, k j < n)
+    (f : ∀ j : ι, Fin (k j) → Finset (Fin n))
+    (w : ∀ j : ι, Finset (Fin (k j)) → ℝ)
+    (hw : ∀ j ∈ s, ∀ g ∈ SubspaceRankCone (k j),
+      0 ≤ ∑ S : Finset (Fin (k j)), w j S * g S)
+    (c : ι → ℝ) (hc : ∀ j ∈ s, 0 ≤ c j) :
+    ¬ (∀ h : Finset (Fin n) → ℝ, IsPolymatroid h →
+        ∑ j ∈ s, c j * ∑ S : Finset (Fin (k j)), w j S * h (S.biUnion (f j)) ≤
+          kinserExpr (by omega : 4 ≤ n) h) := by
+  intro hle
+  have hnonneg : 0 ≤ ∑ j ∈ s, c j * ∑ S : Finset (Fin (k j)),
+      w j S * kinserWitness n (S.biUnion (f j)) :=
+    Finset.sum_nonneg fun j hj => mul_nonneg (hc j hj)
+      (hw j hj _ (kinserWitness_pullback_mem_subspaceRankCone_of_lt hn (hk j hj) (f j)))
+  have hbound := hle (kinserWitness n) (kinserWitness_isPolymatroid (by omega))
+  rw [kinserExpr_kinserWitness (by omega)] at hbound
+  linarith
+
+/-- **Single-pullback specialization of `kinserExpr_not_conical_comb_of_lt`** ([Kinser2011],
+`arXiv:0905.1519v3`, §3.2, Proposition 3, pp. 5–6): for every `n ≥ 5` and `k < n`, Kinser's
+inequality `kinserExpr (by omega)` does not equal the pullback along any union-preserving map
+`S ↦ S.biUnion f` of any linear inequality valid on `SubspaceRankCone k`. -/
 theorem kinserExpr_not_pullback_of_lt {n k : ℕ} (hn : 5 ≤ n) (hk : k < n)
     (f : Fin k → Finset (Fin n)) (w : Finset (Fin k) → ℝ)
     (hw : ∀ g ∈ SubspaceRankCone k, 0 ≤ ∑ S : Finset (Fin k), w S * g S) :
     ¬ (∀ h : Finset (Fin n) → ℝ, h ∅ = 0 →
         ∑ S : Finset (Fin k), w S * h (S.biUnion f) = kinserExpr (by omega : 4 ≤ n) h) := by
   intro heq
-  have hsurj : ∀ i : Fin n, 2 ≤ i.val → ∃ j : Fin k, f j = {i} := by
-    intro i hi
-    let e : Finset (Fin n) → ℝ := fun S => if S = {i} then 1 else 0
-    have he0 : e ∅ = 0 := by simp [e, (Finset.singleton_nonempty i).ne_empty.symm]
-    have hval := heq e he0
-    rw [kinserExpr_indicator_singleton (by omega) hi] at hval
-    have hexS : ∃ S : Finset (Fin k), S.biUnion f = {i} := by
-      by_contra hno; push Not at hno
-      have h0 : (∑ S : Finset (Fin k), w S * e (S.biUnion f)) = 0 :=
-        Finset.sum_eq_zero fun S _ => by simp [e, hno S]
-      linarith
-    rcases hexS with ⟨S, hS⟩
-    obtain ⟨j, hjS, hji⟩ := Finset.mem_biUnion.mp (hS ▸ Finset.mem_singleton_self i)
-    refine ⟨j, Finset.Subset.antisymm (hS ▸ Finset.subset_biUnion_of_mem f hjS)
-      (Finset.singleton_subset_iff.mpr hji)⟩
-  let emb : {i : Fin n // 2 ≤ i.val} → Fin k := fun ⟨i, hi⟩ => Classical.choose (hsurj i hi)
-  have hemb_inj : Function.Injective emb := fun ⟨i₁, hi₁⟩ ⟨i₂, hi₂⟩ h => by
-    have h1 := Classical.choose_spec (hsurj i₁ hi₁)
-    have h2 := Classical.choose_spec (hsurj i₂ hi₂)
-    change f (emb ⟨i₁, hi₁⟩) = {i₁} at h1
-    change f (emb ⟨i₂, hi₂⟩) = {i₂} at h2
-    rw [h] at h1
-    exact Subtype.ext (Finset.singleton_injective (h1.symm.trans h2))
-  have hk_ge : n - 2 ≤ k := by
-    have hle := Fintype.card_le_of_injective emb hemb_inj
-    rw [Fintype.card_fin, Fintype.card_subtype, card_fin_ge_two (by omega)] at hle
-    exact hle
-  by_cases hkn : k = n - 1
-  · subst hkn
-    have hnonneg := hw _ (kinserWitness_pullback_mem_subspaceRankCone hn f hsurj)
-    rw [heq (kinserWitness n) (kinserWitness_empty n), kinserExpr_kinserWitness (by omega)]
-      at hnonneg
-    linarith
-  · have hkeq : k = n - 2 := by omega
-    have hemb_surj : Function.Surjective emb := by
-      have hcard_eq : Fintype.card {i : Fin n // 2 ≤ i.val} = Fintype.card (Fin k) := by
-        rw [Fintype.card_fin, Fintype.card_subtype, card_fin_ge_two (by omega), hkeq]
-      exact ((Fintype.bijective_iff_injective_and_card emb).mpr ⟨hemb_inj, hcard_eq⟩).2
-    let e01 : Finset (Fin n) → ℝ := fun S => if S = {⟨0, by omega⟩, ⟨1, by omega⟩} then 1 else 0
-    have he01_0 : e01 ∅ = 0 := by simp [e01]
-    have hsum0 : (∑ S : Finset (Fin k), w S * e01 (S.biUnion f)) = 0 := by
-      refine Finset.sum_eq_zero fun S _ => ?_
-      have hne : S.biUnion f ≠ {⟨0, by omega⟩, ⟨1, by omega⟩} := by
-        intro h
-        obtain ⟨j, _, hj0⟩ := Finset.mem_biUnion.mp (h ▸ Finset.mem_insert_self _ _)
-        obtain ⟨⟨i, hi2⟩, rfl⟩ := hemb_surj j
-        have hfi : f (emb ⟨i, hi2⟩) = {i} := Classical.choose_spec (hsurj i hi2)
-        rw [hfi, Finset.mem_singleton] at hj0
-        have := congrArg Fin.val hj0; dsimp at this; omega
-      simp [e01, hne]
-    have hval := heq e01 he01_0
-    rw [hsum0, kinserExpr_indicator_pair_zero_one (by omega)] at hval
-    linarith
+  refine kinserExpr_not_conical_comb_of_lt hn ({()} : Finset Unit) (fun _ => k)
+    (fun _ _ => hk) (fun _ => f) (fun _ => w) (fun _ _ => hw) (fun _ => 1)
+    (fun _ _ => zero_le_one) (fun h hp => ?_)
+  simpa using (heq h hp.empty_eq).le
 
 end KinserProp3
 

@@ -7,11 +7,12 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.RLWE.BFV
+import CslibFrontier.Crypto.Computational.RLWE.BFV.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PPT
+import CslibFrontierTests.Crypto.RLWEZeroSecret
 
 /-!
 # Concrete Witnesses and Non-Vacuity Tests for BFV Scale-Invariant RLWE FHE
@@ -60,7 +61,7 @@ example :
       decrypt 2 s (ct₁ + ct₂) = m₁ + m₂ ∧
       decrypt 2 s (mul 2 2 3 rlk ct₁ ct₂) = m₁ * m₂ := by
   intro s m₁ m₂ ct₁ ct₂ rlkA rlk
-  simp only [decrypt, ZMod.modulusSwitch, mul, tensorMul, tensorMulInt, roundScalePoly,
+  simp only [decrypt, ZMod.modulusSwitch, mul, BFV.tensorMul, tensorMulInt, roundScalePoly,
     ZMod.round_scale_eq_div (by decide : 0 < 32)]
   decide
 
@@ -187,10 +188,6 @@ example :
 
 /-! ### Failing-Instance Nonvacuity for `RLWE.BFV.CircularSecure` -/
 
-/-- Zero secret/error law on `Fin 1 → Fin 1 → ZMod 2`. -/
-private noncomputable def zeroLaw : PMF (Fin 1 → Fin 1 → ZMod 2) :=
-  PMF.pure 0
-
 /-- Poly-time distinguisher checking whether the encoded sample's `b` vector equals `[0]`. -/
 private def sampleBIsZero : Distinguisher :=
   fun _ word =>
@@ -214,63 +211,41 @@ with zero secret and zero noise, `sampleBIsZero` distinguishes `circularRealEnse
 `circularIdealEnsemble` with constant advantage `1 / 2`. -/
 theorem not_circularSecure_zeroNoise :
     ¬ CircularSecure (fun _ => 1) (fun _ => 2) (fun _ => 1) (fun _ => 1)
-        (fun _ => zeroLaw) (fun _ => zeroLaw) := by
+        zeroRank1Law zeroRank1Law := by
   intro h
   have hneg := h sampleBIsZero sampleBIsZero_ppt
   have hreal (κ : ℕ) :
       distinguishingGame (circularRealEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 1) (fun _ => 1)
-        (fun _ => zeroLaw) (fun _ => zeroLaw) κ) (sampleBIsZero κ) true = 1 := by
+        zeroRank1Law zeroRank1Law κ) (sampleBIsZero κ) true = 1 := by
     have hpmf : distinguishingGame (circularRealEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 1)
-        (fun _ => 1) (fun _ => zeroLaw) (fun _ => zeroLaw) κ) (sampleBIsZero κ) =
+        (fun _ => 1) zeroRank1Law zeroRank1Law κ) (sampleBIsZero κ) =
         PMF.pure true := by
-      simp only [distinguishingGame_eq_bind, circularRealEnsemble, zeroLaw, pmf_norm]
-      have hs0 (A : Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 2)) :
-          ModuleLWE.sample A (0 : Fin 1 → Fin 1 → ZMod 2) 0 = 0 := by
-        ext i j
-        simp [ModuleLWE.sample]
-      simp [hs0, sampleBIsZero_encode, ProbComp.eval_pure, PMF.bind_const]
+      simp only [distinguishingGame_eq_bind, circularRealEnsemble, zeroRank1Law, pmf_norm,
+        zeroSecret_sample_eq_zero, sampleBIsZero_encode, ProbComp.eval_pure, PMF.bind_const,
+        Pi.zero_apply, ZMod.val_zero]
+      rfl
     rw [hpmf, PMF.pure_apply_self]
   have hideal (κ : ℕ) :
       distinguishingGame (circularIdealEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 1) κ)
         (sampleBIsZero κ) true = 2⁻¹ := by
     simp only [distinguishingGame_eq_bind, circularIdealEnsemble, uniformKSK, pmf_norm]
+    have hprob := uniform_rank1_mod2_prob_half (fun p => [(p.2 0 0).val] == [0]) (by decide)
     have hinner (rlk : KeySwitchKey 1 2 1) :
         ((PMF.uniformOfFintype
             (Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 2) × (Fin 1 → Fin 1 → ZMod 2))).bind fun p =>
           ProbComp.eval (sampleBIsZero κ (encodeRelinAndSample rlk (ModuleLWE.encodeSample p))))
           true = 2⁻¹ := by
-      simp only [PMF.bind_apply, tsum_fintype, PMF.uniformOfFintype_apply]
-      rw [← Finset.mul_sum]
-      have hterm (p : Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 2) × (Fin 1 → Fin 1 → ZMod 2)) :
-          ProbComp.eval (sampleBIsZero κ (encodeRelinAndSample rlk (ModuleLWE.encodeSample p)))
-            true = if (p.2 0 0).val = 0 then 1 else 0 := by
-        rw [sampleBIsZero_encode, ProbComp.eval_pure, PMF.pure_apply]
-        by_cases hp : (p.2 0 0).val = 0 <;> simp [hp]
-      simp_rw [hterm]
-      rw [Finset.sum_boole]
-      have hcard : Fintype.card
-          (Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 2) × (Fin 1 → Fin 1 → ZMod 2)) = 4 := by
-        decide
-      have hfilt :
-          (Finset.univ.filter fun p :
-              Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 2) × (Fin 1 → Fin 1 → ZMod 2) =>
-            (p.2 0 0).val = 0).card = 2 := by
-        decide
-      rw [hcard, hfilt]
-      simp only [Nat.cast_ofNat]
-      rw [show (4 : ENNReal) = 2 * 2 by norm_num,
-        ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)), mul_assoc,
-        ENNReal.inv_mul_cancel (by norm_num) (by norm_num), mul_one]
+      simpa only [sampleBIsZero_encode, ProbComp.eval_pure] using hprob
     simp only [PMF.bind_apply, hinner]
     rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
   have hadv (κ : ℕ) : Game.advantage
       (distinguishingGame (circularRealEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 1) (fun _ => 1)
-        (fun _ => zeroLaw) (fun _ => zeroLaw) κ) (sampleBIsZero κ))
+        zeroRank1Law zeroRank1Law κ) (sampleBIsZero κ))
       (distinguishingGame (circularIdealEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 1) κ)
         (sampleBIsZero κ)) = 2⁻¹ := by
     have hs1 : Game.succProbability
         (distinguishingGame (circularRealEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 1)
-          (fun _ => 1) (fun _ => zeroLaw) (fun _ => zeroLaw) κ) (sampleBIsZero κ)) = 1 := by
+          (fun _ => 1) zeroRank1Law zeroRank1Law κ) (sampleBIsZero κ)) = 1 := by
       ennreal_to_nnreal [Game.succProbability] using hreal κ
     have hs2 : Game.succProbability
         (distinguishingGame (circularIdealEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 1) κ)
@@ -281,5 +256,181 @@ theorem not_circularSecure_zeroNoise :
     rw [coe_nnDist, NNReal.dist_eq]
     norm_num
   exact not_negligible_const (by norm_num) (hneg.congr hadv)
+
+/-! ### Concrete Noise-Margin, Sharpness, and Concrete-Break Checks -/
+
+section Concrete
+
+open Probability.ControlTime
+
+/-- Concrete `bfvDecryptRatio < 1` checks: divisible `t = 2` (`bfvDecryptRatio_dvd`), non-divisible
+`t = 3` at `q = 2048` (`bfvDecryptRatio_lt_one_of_delta_lt`), multiplication (`tensorNoiseBound`),
+and Galois automorphism noise ratios. -/
+example :
+    bfvDecryptRatio 2048 2 1 < 1 ∧
+      bfvDecryptRatio 2048 3 1 < 1 ∧
+      bfvDecryptRatio 2048 2 (tensorNoiseBound 4 2 2048 1 1 1 + (6 * 4 * (2 ^ 2 - 1) * 1 : ℕ)) < 1 ∧
+      bfvDecryptRatio 2048 3 (1 + 6 * 4 * (2 ^ 2 - 1) * 1 + 2048 % 3 : ℕ) < 1 := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [bfvDecryptRatio_dvd (by decide : 2 ∣ 2048)]
+    norm_num
+  · exact bfvDecryptRatio_lt_one_of_delta_lt (by norm_num) (by decide) (by norm_num [delta])
+  · norm_num [bfvDecryptRatio, tensorNoiseBound, delta]
+  · norm_num [bfvDecryptRatio]
+
+/-- Fresh decryption guard strictness at `(d, t, q, B_v) = (1, 2, 4, 1)`: `bfvDecryptRatio = 1`
+breaks decryption even for `m = 0`. -/
+example :
+    bfvDecryptRatio 4 2 1 = 1 ∧
+      decrypt 2 (0 : Negacyclic (ZMod 4) 1)
+        (encrypt 2 (0 : Negacyclic (ZMod 4) 1) 0 (Negacyclic.ofCoeffs ![1]) 0) ≠ 0 := by
+  refine ⟨by norm_num [bfvDecryptRatio], ?_⟩
+  simp only [decrypt, ZMod.modulusSwitch, ZMod.round_scale_eq_div (by decide : 0 < 4)]
+  decide
+
+/-- Homomorphic addition wrap-around sharpness at `(d, t, q) = (1, 3, 7)`: zero-noise fresh
+encryptions of `2` decrypt (`bfvDecryptRatio 7 3 0 = 4 / 7 < 1`), while adding them incurs
+`q % t = 1` wrap noise (`bfvDecryptRatio 7 3 1 = 10 / 7 ≥ 1`) and fails decryption. -/
+example :
+    bfvDecryptRatio 7 3 0 < 1 ∧ 1 ≤ bfvDecryptRatio 7 3 (0 + 0 + 7 % 3 : ℕ) ∧
+      let s : Negacyclic (ZMod 7) 1 := 0
+      let m : Negacyclic (ZMod 3) 1 := Negacyclic.ofCoeffs ![2]
+      let ct := encrypt 3 s 0 0 m
+      decrypt 3 s ct = m ∧ decrypt 3 s (ct + ct) ≠ m + m := by
+  refine ⟨by norm_num [bfvDecryptRatio], by norm_num [bfvDecryptRatio], ?_⟩
+  simp only [decrypt, ZMod.modulusSwitch, ZMod.round_scale_eq_div (by decide : 0 < 7)]
+  decide
+
+/-- Sharpness and `q < t` scaling-collapse checks. -/
+example :
+    (0 : Negacyclic (ZMod 5) 1) ≠ 1 ∧
+      decrypt 5 (0 : Negacyclic (ZMod 3) 1) (encrypt 5 (0 : Negacyclic (ZMod 3) 1) 0 0 0) =
+        decrypt 5 (0 : Negacyclic (ZMod 3) 1) (encrypt 5 (0 : Negacyclic (ZMod 3) 1) 0 0 1) ∧
+      ciphertextLaw (d := 1) (q := 3) (t := 5) (PMF.pure 0) (PMF.pure 0) 0 =
+        ciphertextLaw (d := 1) (q := 3) (t := 5) (PMF.pure 0) (PMF.pure 0) 1 :=
+  ⟨(decrypt_encrypt_collides_of_lt (d := 1) (q := 3) (t := 5)
+      (by decide) (by decide) (by decide) 0 0).1,
+   (decrypt_encrypt_collides_of_lt (d := 1) (q := 3) (t := 5)
+      (by decide) (by decide) (by decide) 0 0).2,
+   ciphertextLaw_eq_of_lt (d := 1) (q := 3) (t := 5) (by decide) _ _ 0 1⟩
+
+/-- Concrete break non-vacuity checks: asymptotic and finite-control refutations without
+parameter-computability assumptions on `d, q, t`. -/
+example :
+    ¬ ComputationallyIndistinguishable
+      (encodedEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2)
+        (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ => 0))
+      (encodedEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2)
+        (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ => 1)) ∧
+    ¬ Game.IndistinguishableWithin
+      (fun W κ => distinguishingGame (encodedEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2)
+        (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ => 0) κ) (W κ))
+      (fun W κ => distinguishingGame (encodedEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2)
+        (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ => 1) κ) (W κ))
+      WithinDistinguisherControl (fun _ _ => (2⁻¹ : ℝ≥0)) ∧
+    ¬ ComputationallyIndistinguishable
+      (encodedEnsemble (fun _ => 2) (fun _ => 8) (fun _ => 2)
+        (fun _ => PMF.uniformOfFintype (Negacyclic (ZMod 8) 2)) (fun _ => PMF.pure 0)
+        (fun _ => 0))
+      (encodedEnsemble (fun _ => 2) (fun _ => 8) (fun _ => 2)
+        (fun _ => PMF.uniformOfFintype (Negacyclic (ZMod 8) 2)) (fun _ => PMF.pure 0)
+        (fun _ => 1)) ∧
+    ¬ Game.IndistinguishableWithin
+      (fun W κ => distinguishingGame (encodedEnsemble (fun _ => 2) (fun _ => 8) (fun _ => 2)
+        (fun _ => PMF.uniformOfFintype (Negacyclic (ZMod 8) 2)) (fun _ => PMF.pure 0)
+        (fun _ => 0) κ) (W κ))
+      (fun W κ => distinguishingGame (encodedEnsemble (fun _ => 2) (fun _ => 8) (fun _ => 2)
+        (fun _ => PMF.uniformOfFintype (Negacyclic (ZMod 8) 2)) (fun _ => PMF.pure 0)
+        (fun _ => 1) κ) (W κ))
+      WithinDistinguisherControl (fun _ _ => (65⁻¹ : ℝ≥0)) ∧
+    ¬ Game.IndistinguishableWithin
+      (fun W κ => distinguishingGame (circularRealEnsemble (fun _ => 2) (fun _ => 4) (fun _ => 1)
+        (fun _ => 2) (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) κ) (W κ))
+      (fun W κ => distinguishingGame (circularIdealEnsemble (fun _ => 2) (fun _ => 4)
+        (fun _ => 2) κ) (W κ))
+      WithinDistinguisherControl (fun _ _ => (2⁻¹ : ℝ≥0)) ∧
+    ¬ Game.IndistinguishableWithin
+      (fun W κ => distinguishingGame (relinEncodedEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2)
+        (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ => 0) κ)
+        (W κ))
+      (fun W κ => distinguishingGame (relinEncodedEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2)
+        (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ => 1) κ)
+        (W κ))
+      WithinDistinguisherControl (fun _ _ => (2⁻¹ : ℝ≥0)) ∧
+    ¬ ComputationallyIndistinguishable
+      (relinEncodedEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2) (fun _ => 1) (fun _ => 2)
+        (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ => 0))
+      (relinEncodedEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2) (fun _ => 1) (fun _ => 2)
+        (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ => 1)) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact not_oneTime_indistinguishable_zeroSecretZeroNoise (fun _ => 1) (fun _ => 4) (fun _ => 2)
+      (fun _ => le_rfl) (fun _ => le_rfl) (fun _ => by decide)
+  · exact not_oneTimeControlWithin_zeroSecretZeroNoise_of_lt_one (fun _ => 1) (fun _ => 4)
+      (fun _ => 2) (fun _ => le_rfl) (fun _ => le_rfl) (fun _ => by decide)
+      fun _ _ => ⟨0, by norm_num⟩
+  · exact not_oneTime_indistinguishable_zeroNoise_fixedParams (d := 2) (q := 8) (t := 2)
+      (by decide) (by decide) (by decide) _
+  · exact not_oneTimeControlWithin_zeroNoise_of_lt_inv (d := 2) (q := 8) (t := 2)
+      (by decide) (by decide) (by decide) _ fun _ _ => ⟨0, by norm_num⟩
+  · exact not_circularControlWithin_zeroSecretZeroNoise_of_lt (fun _ => 2) (fun _ => 4)
+      (fun _ => 1) (fun _ => 2) fun _ _ =>
+        ⟨0, by
+          have hle : ((4 ^ 2 : ℝ≥0)⁻¹ : ℝ) ≤ 1 := by norm_num
+          rw [← NNReal.coe_lt_coe, NNReal.coe_sub hle]
+          norm_num⟩
+  · exact not_relinOneTimeControlWithin_zeroSecretZeroNoise_of_lt_one (fun _ => 1) (fun _ => 4)
+      (fun _ => 2) (fun _ => 1) (fun _ => 2)
+      (fun _ => le_rfl) (fun _ => le_rfl) (fun _ => by decide)
+      fun _ _ => ⟨0, by norm_num⟩
+  · exact not_relinOneTime_indistinguishable_zeroSecretZeroNoise (fun _ => 1) (fun _ => 4)
+      (fun _ => 2) (fun _ => 1) (fun _ => 2)
+      (fun _ => le_rfl) (fun _ => le_rfl) (fun _ => by decide)
+
+/-- Exact values of `bfvZeroBodyDistinguisher`, `bfvZeroMaskPlainDistinguisher`, and
+`bfvRelinZeroBodyDistinguisher` on concrete instantiations. -/
+example :
+    Game.advantage
+      (distinguishingGame (encodedEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2)
+        (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ => 0) 0)
+        (bfvZeroBodyDistinguisher 0))
+      (distinguishingGame (encodedEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2)
+        (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ => 1) 0)
+        (bfvZeroBodyDistinguisher 0)) = 1 ∧
+    (let zeroMat : List Bool := ModuleSIS.encodeMatrix (0 : Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 4))
+     let target : List ℕ := coeffResidues (scalePlain (q := 4) (1 : Negacyclic (ZMod 2) 1))
+     let W := bfvZeroMaskPlainDistinguisher (fun _ => zeroMat) (fun _ => target)
+     Game.advantage
+       (distinguishingGame (encodedEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2)
+         (fun _ => PMF.uniformOfFintype (Negacyclic (ZMod 4) 1)) (fun _ => PMF.pure 0)
+         (fun _ => 0) 0) (W 0))
+       (distinguishingGame (encodedEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2)
+         (fun _ => PMF.uniformOfFintype (Negacyclic (ZMod 4) 1)) (fun _ => PMF.pure 0)
+         (fun _ => 1) 0) (W 0)) = (4⁻¹ : ℝ≥0)) ∧
+    Game.advantage
+      (distinguishingGame (circularRealEnsemble (fun _ => 2) (fun _ => 4) (fun _ => 1)
+        (fun _ => 2) (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) 0)
+        (bfvRelinZeroBodyDistinguisher 0))
+      (distinguishingGame (circularIdealEnsemble (fun _ => 2) (fun _ => 4) (fun _ => 2) 0)
+        (bfvRelinZeroBodyDistinguisher 0)) =
+      (1 - 16⁻¹ : ℝ≥0) ∧
+    Game.advantage
+      (distinguishingGame (relinEncodedEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2)
+        (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ => 0) 0)
+        (bfvRelinZeroBodyDistinguisher 0))
+      (distinguishingGame (relinEncodedEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2)
+        (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ => 1) 0)
+        (bfvRelinZeroBodyDistinguisher 0)) = 1 := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · exact advantage_bfvZeroBody_zeroSecretZeroNoise_eq_one (fun _ => 1) (fun _ => 4) (fun _ => 2)
+      0 le_rfl le_rfl (by decide)
+  · simpa using advantage_bfvZeroMaskPlain_zeroNoise_eq_inv (d := 1) (q := 4) (t := 2)
+      (by decide) (by decide) (by decide)
+      (fun _ => PMF.uniformOfFintype (Negacyclic (ZMod 4) 1)) 0
+  · rw [advantage_bfvRelinZeroBody_circular_eq_one_sub_inv]
+    norm_num
+  · exact advantage_bfvRelinZeroBody_zeroSecretZeroNoise_eq_one (fun _ => 1) (fun _ => 4)
+      (fun _ => 2) (fun _ => 1) (fun _ => 2) 0 le_rfl le_rfl (by decide)
+
+end Concrete
 
 end CslibFrontierTests.Crypto.BFV

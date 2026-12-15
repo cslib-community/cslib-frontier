@@ -7,26 +7,18 @@ Authors: Karn Seth, Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Computational.Encryption.CBCMode.Uniform
 import CslibFrontier.Crypto.Computational.Encryption.NonceCTR.Concrete
 import CslibFrontier.Crypto.Computational.Encryption.RealIdealAE.Concrete
-import CslibFrontier.Crypto.Computational.EvenMansour
 import CslibFrontier.Crypto.Computational.EvenMansour.Concrete
 import CslibFrontier.Crypto.Computational.LubyRackoff
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Primitives.BlockCipher.CBCMAC
-import CslibFrontier.Crypto.Primitives.BlockCipher.Modes
-import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontierTests.Crypto.CTRModeUniform
-import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Data.ZMod.Basic
 
 /-!
 # Block-cipher modes, CBC-MAC, Even–Mansour, and Luby–Rackoff tests
@@ -357,7 +349,7 @@ example : (let trace := cbcLeakedTagsAttack (cbcAllTagsTwo testPerm)
 /-- Concrete instantiation of the random-IV CBC-MAC forgery (`cbcRandomIVAttack_valid`). -/
 example : let (message, iv', tag) := cbcRandomIVAttack (cbcRandomIVMac testPerm b0 [0])
     message ≠ 0 ∧ cbcRandomIVMac testPerm iv' [message] = (iv', tag) :=
-  cbcRandomIVAttack_valid (by decide) testPerm b0
+  cbcRandomIVAttack_valid (by decide) testPerm b0 rfl
 /-- Concrete instantiation of the append-length CBC-MAC forgery (`cbcLengthSuffixAttack_valid`). -/
 example : let encodeLength : ℕ → List (BitString 4) := fun _ => [b0]
     let trace := cbcLengthSuffixAttack encodeLength (lengthAppendedCBC testPerm encodeLength)
@@ -546,9 +538,9 @@ example :
      (PolynomiallyBounded.const 1) (PolynomiallyBounded.const 1)
      (fun n => isProbCallBounded_sampleProbDistinguisher (BitString n))⟩
 
-/-! ### Word-oracle (`EvenMansourDistinguisher`) checks -/
+/-! ### Function-oracle (`EvenMansourDistinguisher`) checks -/
 
-/-- A concrete word-oracle distinguisher that queries cipher encryption on `0^n` and primitive
+/-- A concrete function-oracle distinguisher that queries cipher encryption on `0^n` and primitive
 inverse on the returned ciphertext, and checks whether the result is `0^n`. -/
 private def sampleWordDistinguisher : EvenMansourDistinguisher := fun n _ => do
   let z := List.replicate n false
@@ -640,7 +632,7 @@ open scoped NNReal ENNReal
 
 /-- Zero-query boundaries for Even–Mansour: `0` cipher queries or `0` primitive queries yield
 exact `0` distinguishing advantage directly from `indistinguishableWithin_*_callBudgets` for both
-word-oracle and typed `ProbOracleComp` distinguishers. -/
+function-oracle and typed `ProbOracleComp` distinguishers. -/
 private theorem em_zero_query_boundaries (adv₁ adv₂ : EvenMansourDistinguisher)
     (prog₁ prog₂ : (m : ℕ) → ProbOracleComp (EvenMansourSpec (BitString m)) Bool) (n p q : ℕ)
     (hc : IsWordCallBounded (adv₁ n []) 0 p) (hp : IsWordCallBounded (adv₂ n []) q 0)
@@ -1208,6 +1200,57 @@ example (n : ℕ) : NonceCTRWithinQueries n (1, 1) oneBlockCPAAdv := by
 
 example : AEWithinQueries 2 (1, 0) (SymmetricCipher.cpaToAEAdversary id false oneBlockCPAAdv) :=
   aeWithinQueries_cpaToAEAdversary id false (isQueryBounded_oneBlockCPAAdv 2)
+
+/-- External-module unfolding witness for `unscaledNonceCTRAdversary`. -/
+example (n : ℕ) (aux : List Bool) :
+    unscaledNonceCTRAdversary n aux = (do
+      let z2 := List.replicate (2 * n) false
+      let m1 := List.replicate n true ++ List.replicate n false
+      let q₀ := Turing.MultiTapeTM.delimit z2 ++ Turing.MultiTapeTM.delimit z2 ++
+        BitString.lowBits n 0
+      let q₁ := Turing.MultiTapeTM.delimit z2 ++ Turing.MultiTapeTM.delimit m1 ++
+        BitString.lowBits n 1
+      let r₁ ← List.take (2 * n + 1) <$> ProbOracleComp.query ((), q₀)
+      let r₂ ← List.take (2 * n + 1) <$> ProbOracleComp.query ((), q₁)
+      return ((r₂.drop 1).take n == (r₁.drop 1).drop n)) := rfl
+
+/-- External-module unfolding witnesses for `nonceCTRToPRF`, `nonceCTRSimView`, and
+`nonceCTRHandler`. -/
+example (nonceLen : ℕ → ℕ) (adv : OracleDistinguisher) (n : ℕ) (aux : List Bool) :
+    nonceCTRToPRF nonceLen adv n aux = (do
+      let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
+      (· == b) <$> nonceCTRSimView nonceLen adv b n aux) := rfl
+
+example (nonceLen : ℕ → ℕ) (adv : OracleDistinguisher) (b : Bool) (n : ℕ) (aux : List Bool) :
+    nonceCTRSimView nonceLen adv b n aux = (do
+      let (guess, ok, _) ←
+        (OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+            (nonceCTRHandler nonceLen n b))
+          (adv n [])).run (true, [])
+      return (ok && guess)) := rfl
+
+example (nonceLen : ℕ → ℕ) (n : ℕ) (b : Bool) :
+    nonceCTRHandler nonceLen n b ((), []) (true, []) = pure ([], (true, [])) := rfl
+
+/-- Direct composition of `Game.IndistinguishableWithin.not_of_lt` with
+`nonceCTRWithinQueries_unscaledNonceCTRAdversary` and
+`advantage_cpaExperiment_unscaledNonceCTRAdversary`. -/
+example (family : List Bool → List Bool → List Bool)
+    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
+    (n : ℕ) (hn : 1 ≤ n) {ε : ℕ → ℕ × ℕ → NNReal} (hε : ε n (2, 2) < 1) :
+    ¬ Game.IndistinguishableWithin
+        (fun adv k => ProbComp.eval ((unscaledNonceCTRCipher family k).cpaExperiment
+          (BitString.sampleList k) (blockPairValid k) (nonceCTRValidNonce id k)
+          (NonceCipher.unitCPACodec.adapt (adv k [])) false))
+        (fun adv k => ProbComp.eval ((unscaledNonceCTRCipher family k).cpaExperiment
+          (BitString.sampleList k) (blockPairValid k) (nonceCTRValidNonce id k)
+          (NonceCipher.unitCPACodec.adapt (adv k [])) true))
+        NonceCTRWithinQueries ε :=
+  Game.IndistinguishableWithin.not_of_lt n (2, 2) unscaledNonceCTRAdversary
+    (nonceCTRWithinQueries_unscaledNonceCTRAdversary n)
+    ((advantage_cpaExperiment_unscaledNonceCTRAdversary hlen hn).symm ▸ hε)
 
 end CslibFrontierTests.Crypto.ConcreteNonceCtrRealIdeal
 

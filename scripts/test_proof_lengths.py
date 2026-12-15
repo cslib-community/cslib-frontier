@@ -1695,7 +1695,7 @@ class ProofLengthsTests(unittest.TestCase):
         by_name = {r["name"]: r for r in rows}
         lines = source.splitlines()
         self.assertIn("theorem t_two_line_set_opt", lines[by_name["t_two_line_set_opt"]["line"] - 1])
-        # Direct `DECL.match(...)` compatibility (used by `check_tactic_adoption.py`).
+        # Direct `DECL.match(...)` compatibility on multi-line `@[...]` attribute headers.
         cmd = "@[fun_prop, aesop safe -30 apply (rule_sets := [PolyTime])]\ntheorem foo : True := trivial\n"
         matched = pl.DECL.match(cmd)
         self.assertIsNotNone(matched)

@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Computational.CollisionResistant.BruteForce
 import CslibFrontier.Crypto.Computational.CollisionResistant.GenericAttacks
 import CslibFrontier.Crypto.Computational.CollisionResistantToOneWay
 import CslibFrontier.Crypto.Computational.TargetCollisionResistant.Concrete
+import CslibFrontier.Crypto.Computational.TCRSignature.Concrete
 import CslibFrontier.Crypto.Primitives.PRP.BirthdayAttack
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.BitString.Basic
@@ -566,6 +567,7 @@ section ConcreteTargetCollisionWithinMsgLenSection
 namespace CslibFrontierTests.Crypto.ConcreteTargetCollisionWithinMsgLen
 
 open Cslib Cslib.Crypto Cslib.Probability
+open scoped NNReal
 
 example (n : ℕ) :
     TargetCollisionFinder.WithinMsgLen (fun m => m) n (n, n)
@@ -579,6 +581,78 @@ example (n : ℕ) :
     subst hm₁
     exact (BitString.length_of_mem_support_uniformList hK).le
 
+private example :
+    appendTailKeyHash (fun _ _ m => m) 2 [false, true] [true] = [true, true] :=
+  rfl
+
+private example :
+    Game.SuccWithin
+        (fun A n => ProbComp.eval
+          (targetCollisionGame (fun m => m + 1)
+            (appendTailKeyHash (fun _ _ msg => msg)) (fun _ _ => true) A n))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
+      (keyFlipEnhancedAdversary [true]).IsPPT ∧
+      ¬ Game.SuccWithin
+          (fun E m => ProbComp.eval
+            (enhancedTargetCollisionGame (fun j => j + 1)
+              (appendTailKeyHash (fun _ _ msg => msg)) (fun _ _ => true) E m))
+          (fun _ (_ : Unit) E => E = keyFlipEnhancedAdversary [true])
+          (fun _ _ => (3 / 4 : ℝ≥0)) :=
+  ⟨succWithin_targetCollisionGame_appendTailKeyHash _ _ _ _ (fun _ _ _ _ _ h => h),
+    isPPT_keyFlipEnhancedAdversary [true],
+    Game.SuccWithin.not_of_lt 2 () (keyFlipEnhancedAdversary [true]) rfl <| by
+      rw [succProbability_enhancedTargetCollisionGame_appendTailKeyHash_eq_one (n := 2)
+        (keyLen := fun j => j + 1) (f := fun _ msg => msg) (valid := fun _ _ => true)
+        (by decide) rfl]
+      norm_num⟩
+
 end CslibFrontierTests.Crypto.ConcreteTargetCollisionWithinMsgLen
 
 end ConcreteTargetCollisionWithinMsgLenSection
+
+/-! ## TCRSignatureConcreteExposure -/
+
+section TCRSignatureConcreteExposureSection
+
+namespace CslibFrontierTests.Crypto.TCRSignatureConcreteExposure
+
+open Cslib Cslib.Crypto Cslib.Probability
+
+/-- External-module `rfl` unfolding witnesses for `TCRSignature.pairReuseIndexedForger`,
+`TCRSignature.fixedKeyHashSign`, `TCRSignature.fixedKeyTargetedForger`, and
+`TCRSignature.fixedKeyDecoder`. -/
+private example (S : SignatureScheme) (H : KeyedHashFamily) (m₀ m₁ pk sk msg sig : List Bool)
+    (replyBound : ℕ → ℕ) (n : ℕ) :
+    TCRSignature.pairReuseIndexedForger m₀ m₁ replyBound n pk = (do
+        let sig ← List.take (replyBound n) <$>
+          ProbOracleComp.query ((), Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+            Turing.MultiTapeTM.encBits (0, m₀))
+        return (0, m₁, sig)) ∧
+      (TCRSignature.fixedKeyHashSign S H).keyGen n = (do
+        let keys ← S.keyGen (TCRSignature.otsParam H n)
+        let k ← BitString.sampleList (H.keyLen n)
+        return (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+            (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
+            (n, keys.1, k),
+          Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+            (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
+            (n, keys.2, k))) ∧
+      (TCRSignature.fixedKeyHashSign S H).sign sk msg = (
+        let (m, otSk, hashKey) := TCRSignature.fixedKeyDecoder.decode sk
+        S.sign otSk (TCRSignature.otsMsg H m hashKey (H.eval m hashKey msg))) ∧
+      (TCRSignature.fixedKeyHashSign S H).verify pk msg sig = (
+        let (m, otPk, hashKey) := TCRSignature.fixedKeyDecoder.decode pk
+        S.verify otPk (TCRSignature.otsMsg H m hashKey (H.eval m hashKey msg)) sig) ∧
+      TCRSignature.fixedKeyTargetedForger replyBound n pk = (do
+        let (_, _, hashKey) := TCRSignature.fixedKeyDecoder.decode pk
+        let kFixed := BitString.listRow n 0 hashKey
+        let sig ← List.take (replyBound n) <$> ProbOracleComp.query ((), kFixed)
+        return (flipHeadBit kFixed, sig)) ∧
+      TCRSignature.fixedKeyDecoder =
+        Turing.MultiTapeTM.Decoder.unary.pair
+          (Turing.MultiTapeTM.Decoder.bits.pair Turing.MultiTapeTM.Decoder.bits) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+end CslibFrontierTests.Crypto.TCRSignatureConcreteExposure
+
+end TCRSignatureConcreteExposureSection

@@ -15,7 +15,7 @@ public import Mathlib.Combinatorics.Enumerative.Partition.Basic
 public import Mathlib.RingTheory.MvPolynomial.Symmetric.NewtonIdentities
 import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.OfFintype
 import CslibFrontier.Foundations.Combinatorics.PartitionCount.Basic
-import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
+import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
