@@ -11,29 +11,39 @@ public import CslibFrontier.Crypto.Computational.WordSignature.OneTime
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.InversePolynomial
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Concrete security and SUF/EUF separation for word-level one-time signatures
+# Concrete 1-query transfer and malleability breaks for word-level one-time signatures
 
-Complements `CslibFrontier.Crypto.Computational.WordSignature.OneTime` with finite concrete
-transfers, zero-query universal forgery breaks, and `1`-query SUF-vs-EUF malleability
-separations for `Cslib.Crypto.WordSignatureScheme`:
+Complements `CslibFrontier.Crypto.Computational.WordSignature.OneTime` with a finite concrete
+`1`-query transfer and conditional `0`-query and `1`-query existential forgery / malleability breaks
+for `Cslib.Crypto.WordSignatureScheme`:
 
-* **Concrete `1`-query EUF-from-SUF transfer
-  (`succProbability_eufCma_le_sufOneTime_of_oneQuery`,
+* **Concrete `1`-query EUF-from-SUF transfer (`succProbability_eufCma_le_sufOneTime_of_oneQuery`,
   `succWithin_eufCma_of_sufOneTime_oneQuery`)**: for any forger making at most `1` signing query
   (`IsQueryBounded 1` / `Game.WithinAllQueries n 1`), `WordSignatureScheme.eufCmaGame` accepts
   with probability at most `WordSignatureScheme.sufOneTimeGame`.
-* **`1`-query SUF-vs-EUF separation witness (`tweakOneTimeForger`)**: queries `msg n` once and
-  outputs `(msg n, tweak n pk sig)`. It unconditionally loses `eufCmaGame` (`PMF.pure false`)
-  while winning `sufOneTimeGame` with probability `1` (`PMF.pure true`) whenever `tweak` yields a
-  distinct verifying signature, refuting both concrete `Game.SuccWithin` (`< 1`) and asymptotic
-  `OneTimeSUFCMA`.
-* **`0`-query break (`constOneTimeForger`)**: breaks both `sufOneTimeGame` and `eufCmaGame` with
-  probability `1` in `0` signing queries when verification accepts a fixed `(msg, sig)`.
+  `succWithin_eufCma_of_sufOneTime_oneQuery` lifts this pointwise across any adversary class
+  `Within` restricted to `1`-query forgers.
+* **Scope note (`#4088` / `#5285`)**: query-count bounds (`IsQueryBounded`, `Game.WithinAllQueries`)
+  do not bound running time or encoded machine/control-state size. On standard-model public-key
+  schemes, pure query-only concrete assumptions collapse to trivial bounds (`≥ 1` via `0`-query
+  forging), so computational instantiations of `Within` in
+  `succWithin_eufCma_of_sufOneTime_oneQuery` must explicitly bound both runtime and adversary
+  description size.
+* **`1`-query malleability break (`tweakOneTimeForger`)**: queries `msg n` once and outputs
+  `(msg n, tweak n pk sig)`. It unconditionally loses `eufCmaGame` (`PMF.pure false`) while
+  winning `sufOneTimeGame` with probability `1` (`PMF.pure true`) whenever `tweak` yields a
+  distinct verifying signature, refuting `OneTimeSUFCMA` when `msg` and `tweak` are
+  polynomial-time computable (and yielding concrete `Game.SuccWithin` refutations via
+  `Game.SuccWithin.not_of_lt` for any matching `Within`). This witnesses a single-forger game
+  difference and breaks `OneTimeSUFCMA`; it does not exhibit an `EUFCMA`-preserving scheme.
+* **`0`-query existential forgery break (`constOneTimeForger`)**: breaks `sufOneTimeGame` with
+  probability `1` in `0` signing queries when verification accepts a chosen pair
+  `(msg n pk, sig n pk)`.
 
 ## Main definitions
 
@@ -45,18 +55,17 @@ separations for `Cslib.Crypto.WordSignatureScheme`:
 * `Cslib.Crypto.WordSignatureScheme.succProbability_eufCma_le_sufOneTime_of_oneQuery`:
   `1`-query `eufCmaGame ≤ sufOneTimeGame` concrete inequality.
 * `Cslib.Crypto.WordSignatureScheme.succWithin_eufCma_of_sufOneTime_oneQuery`:
-  concrete `Game.WithinAllQueries n 1` transfer from `sufOneTimeGame` to `eufCmaGame`.
+  concrete `Within`-bounded `1`-query transfer from `sufOneTimeGame` to `eufCmaGame`.
 * `Cslib.Crypto.WordSignatureScheme.withinAllQueries_tweakOneTimeForger`,
   `Cslib.Crypto.WordSignatureScheme.isOraclePPT_tweakOneTimeForger`,
   `Cslib.Crypto.WordSignatureScheme.eval_eufCmaGame_tweakOneTimeForger`,
   `Cslib.Crypto.WordSignatureScheme.eval_sufOneTimeGame_tweakOneTimeForger_eq_pure_true`,
-  `Cslib.Crypto.WordSignatureScheme.not_succWithin_sufOneTimeGame_of_malleable`,
-  `Cslib.Crypto.WordSignatureScheme.not_oneTimeSUFCMA_of_malleable`: `1`-query SUF-vs-EUF
-  malleability separation.
+  `Cslib.Crypto.WordSignatureScheme.not_oneTimeSUFCMA_of_malleable`: `1`-query malleability break
+  against `OneTimeSUFCMA` (and `eufCmaGame` vs. `sufOneTimeGame` outcome difference).
 * `Cslib.Crypto.WordSignatureScheme.withinAllQueries_constOneTimeForger`,
   `Cslib.Crypto.WordSignatureScheme.isOraclePPT_constOneTimeForger`,
-  `Cslib.Crypto.WordSignatureScheme.not_succWithin_sufOneTimeGame_of_verify_const`: `0`-query
-  universal forgery break.
+  `Cslib.Crypto.WordSignatureScheme.eval_sufOneTimeGame_constOneTimeForger_eq_pure_true`:
+  `0`-query existential forgery break.
 
 ## References
 
@@ -137,28 +146,31 @@ theorem succProbability_eufCma_le_sufOneTime_of_oneQuery
     (hq : ∀ pk, (forger n pk).IsQueryBounded 1) :
     Game.succProbability (ProbComp.eval (S.eufCmaGame forger n)) ≤
       Game.succProbability (ProbComp.eval (S.sufOneTimeGame forger n)) := by
-  refine ENNReal.toNNReal_mono
-    (ne_top_of_le_ne_top ENNReal.one_ne_top
-      (PMF.coe_le_one (ProbComp.eval (S.sufOneTimeGame forger n)) true)) ?_
+  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
   unfold eufCmaGame sufOneTimeGame
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_apply]
   refine tsum_le_tsum fun keys => mul_le_mul_of_nonneg_left ?_ zero_le
   exact succProb_run_euf_le_suf_aux S keys.1 keys.2 (forger n keys.1) le_rfl (hq keys.1)
     [] [] (fun _ => ⟨rfl, rfl⟩) (fun _ h => by simp at h)
 
-/-- Concrete `Game.WithinAllQueries n 1` transfer: concrete `1`-query `sufOneTimeGame` security
-implies concrete `1`-query `eufCmaGame` security. -/
-theorem succWithin_eufCma_of_sufOneTime_oneQuery
-    (S : WordSignatureScheme) {ε : ℕ → ℕ → ℝ≥0}
-    (hsuf : Game.SuccWithin (fun forger n => ProbComp.eval (S.sufOneTimeGame forger n))
-      Game.WithinAllQueries ε) :
-    Game.SuccWithin (fun forger n => ProbComp.eval (S.eufCmaGame forger n))
-      (fun n q f => q ≤ 1 ∧ Game.WithinAllQueries n q f) ε := by
-  rintro n q forger ⟨hq1, hq⟩
-  exact (succProbability_eufCma_le_sufOneTime_of_oneQuery S forger n fun pk =>
-    (hq pk).mono hq1).trans (hsuf n q forger hq)
+/-- Concrete `Within`-bounded `1`-query transfer: for any adversary class `Within`, concrete
+`sufOneTimeGame` security over `Within` implies concrete `eufCmaGame` security over `Within`
+restricted to `1`-query forgers (`Game.WithinAllQueries n 1`).
 
-/-! ### `1`-query SUF vs. EUF malleability separation witness (`tweakOneTimeForger`) -/
+Because `Game.WithinAllQueries` bounds neither running time nor description size, computational
+instantiations of `Within` for standard-model public-key schemes must explicitly bound both runtime
+and adversary description size. -/
+theorem succWithin_eufCma_of_sufOneTime_oneQuery {Resource : Type*}
+    (S : WordSignatureScheme) {Within : ℕ → Resource → Forger → Prop} {ε : ℕ → Resource → ℝ≥0}
+    (hsuf : Game.SuccWithin (fun forger n => ProbComp.eval (S.sufOneTimeGame forger n))
+      Within ε) :
+    Game.SuccWithin (fun forger n => ProbComp.eval (S.eufCmaGame forger n))
+      (fun n r forger => Within n r forger ∧ Game.WithinAllQueries n 1 forger) ε := by
+  rintro n r forger ⟨hw, hq⟩
+  exact (succProbability_eufCma_le_sufOneTime_of_oneQuery S forger n hq).trans
+    (hsuf n r forger hw)
+
+/-! ### `1`-query malleability break witness (`tweakOneTimeForger`) -/
 
 /-- A `1`-signing-query word forger that queries `msg n` once (reading up to `replyBound n` bits)
 and outputs `(msg n, tweak n pk sig)`. -/
@@ -182,8 +194,9 @@ theorem isOraclePPT_tweakOneTimeForger {replyBound : ℕ → ℕ}
     {msg : ℕ → List Bool} (hmsg : ComputableInPolyTime msg encUnary encBits)
     {tweak : ℕ → List Bool → List Bool → List Bool}
     (htweak : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => tweak p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encBits encBits)) encBits) :
+      (encKeyedInput encBits) encBits) :
     IsOraclePPT (encProd encBits encBits) (tweakOneTimeForger replyBound msg tweak) := by
+  dsimp only [encKeyedInput] at htweak
   realize_ppt [tweakOneTimeForger]
 
 /-- `tweakOneTimeForger` unconditionally loses `eufCmaGame` (`PMF.pure false`) because its
@@ -232,43 +245,32 @@ theorem eval_sufOneTimeGame_tweakOneTimeForger_eq_pure_true (S : WordSignatureSc
   rw [List.take_of_length_le hlen]
   simp [hne, hv, List.contains_eq_mem]
 
-/-- Concrete `OneTimeSUFCMA` non-security from signature malleability: for any resource predicate
-`Within` satisfied by `tweakOneTimeForger` at `(n, r)` with `ε n r < 1`, `Game.SuccWithin` fails
-for `S.sufOneTimeGame`. -/
-theorem not_succWithin_sufOneTimeGame_of_malleable {Resource : Type*}
-    {S : WordSignatureScheme} {replyBound : ℕ → ℕ} {msg : ℕ → List Bool}
-    {tweak : ℕ → List Bool → List Bool → List Bool}
-    {Within : ℕ → Resource → Forger → Prop} {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
-    (hwithin : Within n r (tweakOneTimeForger replyBound msg tweak))
-    (htweak : ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
-      ∀ sig ∈ (ProbComp.eval (S.sign keys.2 (msg n))).support,
-        sig.length ≤ replyBound n ∧ tweak n keys.1 sig ≠ sig ∧
-          S.verify keys.1 (msg n) (tweak n keys.1 sig) = true)
-    (hlt : ε n r < 1) :
-    ¬ Game.SuccWithin (fun forger k => ProbComp.eval (S.sufOneTimeGame forger k)) Within ε := by
-  refine Game.SuccWithin.not_of_lt n r (tweakOneTimeForger replyBound msg tweak) hwithin ?_
-  rwa [Game.succProbability_eq_one_iff.mpr
-    (eval_sufOneTimeGame_tweakOneTimeForger_eq_pure_true S replyBound msg tweak n htweak)]
-
-/-- Asymptotic `¬ OneTimeSUFCMA` separation from polynomial-time signature tweaking. -/
+/-- Asymptotic `¬ OneTimeSUFCMA` break from polynomial-time signature tweaking. -/
 theorem not_oneTimeSUFCMA_of_malleable {S : WordSignatureScheme}
-    {replyBound : ℕ → ℕ} {msg : ℕ → List Bool} {tweak : ℕ → List Bool → List Bool → List Bool}
-    (hbound : ComputableInPolyTime replyBound encUnary encUnary)
+    {msg : ℕ → List Bool} {tweak : ℕ → List Bool → List Bool → List Bool}
     (hmsg : ComputableInPolyTime msg encUnary encBits)
     (htweakPoly : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => tweak p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encBits encBits)) encBits)
+      (encKeyedInput encBits) encBits)
     (htweak : ∃ᶠ n in Filter.atTop,
       ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
       ∀ sig ∈ (ProbComp.eval (S.sign keys.2 (msg n))).support,
-        sig.length ≤ replyBound n ∧ tweak n keys.1 sig ≠ sig ∧
+        tweak n keys.1 sig ≠ sig ∧
           S.verify keys.1 (msg n) (tweak n keys.1 sig) = true) :
     ¬ S.OneTimeSUFCMA := by
   intro hsuf
+  obtain ⟨signBound, hsignBound_poly, hsignBound⟩ := S.toSignatureScheme.exists_sign_length_bound
+  let replyBound : ℕ → ℕ := fun n => signBound n (msg n).length
+  have hbound : ComputableInPolyTime replyBound encUnary encUnary :=
+    hsignBound_poly.comp
+      ((ComputableInPolyTime.of_eq (encOut := encUnary) fun _ => rfl).prod
+        (ComputableInPolyTime.length_bits_comp hmsg))
   refine not_negligible_of_frequently_ge (c := 1) one_ne_zero ?_
     (hsuf.negligible (tweakOneTimeForger replyBound msg tweak)
       (isOraclePPT_tweakOneTimeForger hbound hmsg htweakPoly))
-  exact htweak.mono fun n hn => (Game.succProbability_eq_one_iff.mpr
-    (eval_sufOneTimeGame_tweakOneTimeForger_eq_pure_true S replyBound msg tweak n hn)).ge
+  refine htweak.mono fun n hn => (Game.succProbability_eq_one_iff.mpr
+    (eval_sufOneTimeGame_tweakOneTimeForger_eq_pure_true S replyBound msg tweak n
+      fun keys hkeys sig hsig => ?_)).ge
+  exact ⟨hsignBound n keys hkeys (msg n) sig hsig, hn keys hkeys sig hsig⟩
 
 /-! ### `0`-query constant-pair break (`constOneTimeForger`) -/
 
@@ -303,19 +305,5 @@ theorem eval_sufOneTimeGame_constOneTimeForger_eq_pure_true (S : WordSignatureSc
   refine PMF.bind_eq_pure_of_forall_mem_support fun keys hkeys => ?_
   simp [constOneTimeForger, hver keys hkeys, OracleComp.interpret_pure, StateT.run_pure,
     ProbComp.eval_pure]
-
-/-- Concrete `0`-query `sufOneTimeGame` refutation whenever `constOneTimeForger` is admissible at
-`(n, r)` with `ε n r < 1` and verification accepts `(msg n pk, sig n pk)`. -/
-theorem not_succWithin_sufOneTimeGame_of_verify_const {Resource : Type*}
-    {S : WordSignatureScheme} {msg sig : ℕ → List Bool → List Bool}
-    {Within : ℕ → Resource → Forger → Prop} {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
-    (hwithin : Within n r (constOneTimeForger msg sig))
-    (hver : ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
-      S.verify keys.1 (msg n keys.1) (sig n keys.1) = true)
-    (hlt : ε n r < 1) :
-    ¬ Game.SuccWithin (fun forger k => ProbComp.eval (S.sufOneTimeGame forger k)) Within ε := by
-  refine Game.SuccWithin.not_of_lt n r (constOneTimeForger msg sig) hwithin ?_
-  rwa [Game.succProbability_eq_one_iff.mpr
-    (eval_sufOneTimeGame_constOneTimeForger_eq_pure_true S msg sig n hver)]
 
 end Cslib.Crypto.WordSignatureScheme

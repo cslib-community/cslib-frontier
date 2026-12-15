@@ -459,41 +459,49 @@ example :
       (fun _ _ => (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0),
     fun vk => TagPKE.isQueryBounded_cca2ToForger hidingTagPKE id benignAdv vk⟩
 
-example (εSel εOts : ℝ≥0)
-    (hSel : ∀ B : TagPKE.SelTagAdversary Unit Bool Bool,
-      (∀ st pk, (B.phase1 st pk).IsQueryBounded 1) →
-      (∀ st ct, (B.phase2 st ct).IsQueryBounded 1) →
-      hidingTagPKE.selTagAdvantage B ≤ εSel)
-    (hOts : ∀ F : Signature.Forger Bool Bool Bool,
-      (∀ vk, (F vk).IsQueryBounded 1) →
-      (parityOTS.oneTimeSufCmaExperiment F).succProbability ≤ εOts) :
-    hidingTagPKE.cca2Advantage (OTS := parityOTS) id benignAdv ≤ εSel + εOts :=
-  TagPKE.cca2Advantage_le_of_queryBounded hidingTagPKE id Function.injective_id 1 1 εSel εOts
-    hSel hOts benignAdv
-    (fun _ => (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0)
-    (fun _ _ => (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0)
-
-example (T : WordTagPKE) (OTS : WordSignatureScheme)
-    (encodeVK : ℕ → List Bool → List Bool) (sigBound : ℕ → ℕ → ℕ)
-    (hsigBound : ∀ n, ∀ keys ∈ (ProbComp.eval (OTS.keyGen n)).support, ∀ msg sig,
-      sig ∈ (ProbComp.eval (OTS.sign keys.2 msg)).support → sig.length ≤ sigBound n msg.length)
-    (hencInj : ∀ n, Function.Injective (encodeVK n))
-    (Q₁ Q₂ : ℕ → ℕ) (εSel : ℕ → ℕ → ℕ → ℝ≥0) (εOts : ℕ → ℝ≥0)
-    (hSel : ∀ n (B : WordSelTagAdversary),
-      (∀ st pk, (B.phase1 n st pk).IsQueryBounded (Q₁ n)) →
-      (∀ st ct, (B.phase2 n st ct).IsQueryBounded (Q₂ n)) →
-      Game.guessingAdvantage (ProbComp.eval (T.selTagGame B n)) ≤ εSel n (Q₁ n) (Q₂ n))
-    (hOts : ∀ n (F : Forger), (∀ vk, (F n vk).IsQueryBounded 1) →
-      Game.succProbability (ProbComp.eval (OTS.sufOneTimeGame F n)) ≤ εOts n)
-    (A : Encryption.CCA2Adversary) (hQ : A.IsQueryBounded Q₁ Q₂) (n : ℕ) :
+/-- Concrete word-level query-budget and pointwise advantage check on `plaintextTagPKE` and
+`trivialWordOTS` (`sigBound = 0`, `encodeVK 0 = id`; non-vacuity / API check only, since both
+primitives are trivially insecure). -/
+example :
+    let adv := TagPKE.malleableOtsCca2Adv (fun _ _ sig => [!sig.headD false])
+    (∀ st pk,
+      ((TagPKE.wordCca2ToSelTag trivialWordOTS (fun _ vk => vk) adv).phase1 0 st pk).IsQueryBounded
+        0) ∧
+    (∀ st ct,
+      ((TagPKE.wordCca2ToSelTag trivialWordOTS (fun _ vk => vk) adv).phase2 0 st ct).IsQueryBounded
+        1) ∧
+    (∀ vk,
+      (TagPKE.wordCca2ToForger plaintextTagPKE trivialWordOTS (fun _ vk => vk) (fun _ _ => 0) adv 0
+        vk).IsQueryBounded 1) ∧
     Game.advantage
-        (ProbComp.eval (Encryption.cca2Game encBool (TagPKE.wordKeyGen T)
-          (TagPKE.wordEncrypt T OTS encodeVK) (TagPKE.wordDecrypt T OTS encodeVK) A false n))
-        (ProbComp.eval (Encryption.cca2Game encBool (TagPKE.wordKeyGen T)
-          (TagPKE.wordEncrypt T OTS encodeVK) (TagPKE.wordDecrypt T OTS encodeVK) A true n)) ≤
-      2 * (εSel n (Q₁ n) (Q₂ n) + εOts n) :=
-  TagPKE.word_indcca2_le_of_queryBounded hsigBound hencInj Q₁ Q₂ εSel εOts hSel hOts A hQ n
+        (ProbComp.eval (Encryption.cca2Game encBool (TagPKE.wordKeyGen plaintextTagPKE)
+          (TagPKE.wordEncrypt plaintextTagPKE trivialWordOTS (fun _ vk => vk))
+          (TagPKE.wordDecrypt plaintextTagPKE trivialWordOTS (fun _ vk => vk)) adv false 0))
+        (ProbComp.eval (Encryption.cca2Game encBool (TagPKE.wordKeyGen plaintextTagPKE)
+          (TagPKE.wordEncrypt plaintextTagPKE trivialWordOTS (fun _ vk => vk))
+          (TagPKE.wordDecrypt plaintextTagPKE trivialWordOTS (fun _ vk => vk)) adv true 0)) ≤
+      2 * (Game.guessingAdvantage
+            (ProbComp.eval (plaintextTagPKE.selTagGame
+              (TagPKE.wordCca2ToSelTag trivialWordOTS (fun _ vk => vk) adv) 0)) +
+          Game.succProbability (ProbComp.eval (trivialWordOTS.sufOneTimeGame
+            (TagPKE.wordCca2ToForger plaintextTagPKE trivialWordOTS (fun _ vk => vk)
+              (fun _ _ => 0) adv) 0))) := by
+  intro adv
+  have hQ := TagPKE.isQueryBounded_malleableOtsCca2Adv (fun _ _ sig => [!sig.headD false])
+  have hsigBound : ∀ keys ∈ (ProbComp.eval (trivialWordOTS.keyGen 0)).support, ∀ msg sig,
+      sig ∈ (ProbComp.eval (trivialWordOTS.sign keys.2 msg)).support → sig.length ≤ 0 := by
+    intro _ _ msg sig hsig
+    simp only [trivialWordOTS, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsig
+    simp [hsig]
+  refine ⟨fun _ _ =>
+      TagPKE.isQueryBounded_wordCca2ToSelTag_phase1 trivialWordOTS _ adv (hQ.1 0 _),
+    fun st ct =>
+      TagPKE.isQueryBounded_wordCca2ToSelTag_phase2 trivialWordOTS _ adv st ct (hQ.2 0),
+    fun _ => TagPKE.isQueryBounded_wordCca2ToForger plaintextTagPKE trivialWordOTS _ _ adv 0 _,
+    TagPKE.advantage_cca2Game_word_le hsigBound (fun _ _ h => h) adv⟩
 
+/-! Non-vacuity / API-usability breaks on `plaintextTagPKE` + `trivialWordOTS` (already insecure
+primitives; not two-sided separations). -/
 example :
     let tweak : ℕ → List Bool → List Bool → List Bool := fun _ _ sig => [!sig.headD false]
     let adv := TagPKE.malleableOtsCca2Adv tweak
@@ -512,7 +520,7 @@ example :
   intro tweak adv
   have htweakPoly :
       ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => tweak p.1 p.2.1 p.2.2)
-        TagPKE.encWordParamPair encBits := by realize_ppt
+        (Cslib.Crypto.encKeyedInput encBits) encBits := by realize_ppt
   have htweak : ∀ n, ∀ keys ∈ (ProbComp.eval (plaintextTagPKE.keyGen n)).support,
       ∀ kOts ∈ (ProbComp.eval (trivialWordOTS.keyGen n)).support,
       ∀ bit : Bool, ∀ ct ∈ (ProbComp.eval
@@ -527,7 +535,7 @@ example :
   refine ⟨TagPKE.isQueryBounded_malleableOtsCca2Adv tweak,
     TagPKE.isPPT_malleableOtsCca2Adv htweakPoly,
     TagPKE.advantage_cca2Game_malleableOtsCca2Adv_eq_one plaintextTagPKE trivialWordOTS
-      (fun _ vk => vk) tweak 0 plaintextTagPKE_correct (htweak 0),
+      (fun _ vk => vk) tweak 0 (plaintextTagPKE_correct 0) (htweak 0),
     TagPKE.not_indcca2_word_of_malleableOTS plaintextTagPKE trivialWordOTS (fun _ vk => vk)
       plaintextTagPKE_correct htweakPoly (Filter.Frequently.of_forall htweak)⟩
 
@@ -551,7 +559,7 @@ example :
   intro constVK alt adv
   have haltPoly :
       ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => alt p.1 p.2.1 p.2.2)
-        TagPKE.encWordParamPair (encProd encBits encBits) := by realize_ppt
+        (Cslib.Crypto.encKeyedInput encBits) (encProd encBits encBits) := by realize_ppt
   have halt : ∀ n, ∀ keys ∈ (ProbComp.eval (plaintextTagPKE.keyGen n)).support,
       ∀ kOts ∈ (ProbComp.eval (trivialWordOTS.keyGen n)).support,
       ∀ bit : Bool, ∀ ct ∈ (ProbComp.eval
@@ -566,6 +574,6 @@ example :
   refine ⟨TagPKE.isQueryBounded_vkCollisionCca2Adv alt,
     TagPKE.isPPT_vkCollisionCca2Adv haltPoly,
     TagPKE.advantage_cca2Game_vkCollisionCca2Adv_eq_one plaintextTagPKE trivialWordOTS constVK
-      alt 0 plaintextTagPKE_correct (halt 0),
+      alt 0 (plaintextTagPKE_correct 0) (halt 0),
     TagPKE.not_indcca2_word_of_vkCollision plaintextTagPKE trivialWordOTS constVK
       plaintextTagPKE_correct haltPoly (Filter.Frequently.of_forall halt)⟩
