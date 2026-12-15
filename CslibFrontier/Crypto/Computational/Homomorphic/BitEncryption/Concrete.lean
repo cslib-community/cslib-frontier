@@ -747,8 +747,10 @@ private theorem withinStageControl_spliceBit_mono {n : ℕ} {D : Adversary} {B :
    hD.2.mono (Nat.add_le_add_left hk₂ _) (Nat.add_le_add_left hs₂ _) (fun _ => hst hc₂ hd₂ _ _)⟩
 
 /-- **Finite-control concrete two-word IND-CPA transfer for `Encryption.bitwiseEncrypt E.encrypt`**
-without `dyadicSize` rounding: lifts single-bit finite-control security into
-`bitEncryptWordError (maxLen n) (attempts n)` against bounded equal-length challenges. -/
+without `dyadicSize` rounding: lifts single-bit finite-control security into the sum of two
+`bitEncryptZeroError (maxLen n) (attempts n)` bounds evaluated at `spliceBitControlProfile ... B`
+and `spliceBitControlProfile ... (swapWordControlProfile ... B)` against bounded equal-length
+challenges. -/
 theorem indcpaControlWithin_bitwiseEncrypt
     {valid : ℕ → List Bool → List Bool → List Bool → Bool} {E : Scheme}
     {maxLen attempts : ℕ → ℕ} {ε₁ : ℕ → StageControlProfile → ℝ≥0}
@@ -833,7 +835,6 @@ theorem indcpaOn_bitwiseEncrypt_of_controlWithin
     (hencrypt : IsPPTOn encBitEncryptInput encBits
       (fun p => E.encrypt p.1 p.2.1 p.2.2))
     (hmax : ComputableInPolyTime maxLen encUnary encUnary)
-    (hmaxPoly : PolynomiallyBounded maxLen)
     (hlen : ∀ n, ∀ keys ∈ (ProbComp.eval (E.keyGen n)).support, ∀ m₀ m₁,
       valid n keys.1 m₀ m₁ = true → m₀.length = m₁.length ∧ m₀.length ≤ maxLen n) :
     INDCPAOn valid encBits E.keyGen (bitwiseEncrypt E.encrypt) := by
@@ -850,6 +851,7 @@ theorem indcpaOn_bitwiseEncrypt_of_controlWithin
   have hneg₂ := hneg B₂ (polynomiallyBounded_spliceBitStageSteps
     (polynomiallyBounded_seqTime hBc (polynomiallyBounded_gluePoly cS dS)))
     (polynomiallyBounded_spliceBitStageSteps hBg)
+  have hmaxPoly : PolynomiallyBounded maxLen := hmax.polynomiallyBounded
   have hpow : Negligible fun n : ℕ => ((2 : ℝ≥0) ^ n)⁻¹ := by
     negligible
   negligible [bitEncryptZeroError] using fun n => hconc n B A (hwB n)
@@ -874,7 +876,6 @@ theorem wordINDCPA_bitwiseEncrypt_of_controlWithin
   refine wordINDCPA_of_indcpaOn_validBoundedWords hpkBound hpkLen fun maxLen hmax => ?_
   exact indcpaOn_bitwiseEncrypt_of_controlWithin hCPA hneg
     (computableInPolyTime_validBoundedWords hmax) hencrypt hmax
-    hmax.polynomiallyBounded
     fun _ _ _ _ _ hv => by
       simpa only [validBoundedWords, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] using hv
 

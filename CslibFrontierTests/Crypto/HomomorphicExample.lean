@@ -324,7 +324,7 @@ example :
         simpa only [validBoundedWords, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] using hm
   · have hbv := computableInPolyTime_validBoundedWords hc
     exact indcpaOn_bitwiseEncrypt_of_controlWithin hconst_cpa hneg hbv
-      hconst_ppt hc hc.polynomiallyBounded fun _ _ _ _ _ hm => by
+      hconst_ppt hc fun _ _ _ _ _ hm => by
         simpa only [validBoundedWords, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] using hm
   · have hpk0 : ComputableInPolyTime (fun _ : ℕ => 0) encUnary encUnary :=
       ComputableInPolyTime.const 0
