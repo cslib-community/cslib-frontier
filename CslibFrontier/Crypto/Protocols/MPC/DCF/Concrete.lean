@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Crypto.Protocols.MPC.DCF.Privacy
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -652,12 +650,18 @@ private theorem dcfSingleKeyRealGame_eq_pure_true (G : List Bool → List Bool) 
     (PMF.bind_const _ _)
   simpa only [ProbComp.eval_pure] using congrArg ProbComp.eval (h s₀ s₁)
 
-private theorem advantage_pure_true_left (p : PMF Bool) :
-    Game.advantage (PMF.pure true) p = 1 - Game.succProbability p := by
-  apply NNReal.eq
-  have h1 : Game.succProbability (PMF.pure true) = 1 := by simp [Game.succProbability]
-  rw [Game.coe_advantage, h1, NNReal.coe_sub (Game.succProbability_le_one p), NNReal.coe_one,
-    abs_of_nonneg (sub_nonneg.mpr (by exact_mod_cast Game.succProbability_le_one p))]
+private theorem succProbability_uniformList_eq {n : ℕ} (target : List Bool)
+    (hlen : target.length = n) :
+    Game.succProbability ((uniformList n).bind fun r => PMF.pure (decide (r = target))) =
+      (2 : ℝ≥0)⁻¹ ^ n := by
+  have hprob : ((uniformList n).bind fun r => PMF.pure (decide (r = target))) true =
+      ((2 : ENNReal) ^ n)⁻¹ := by
+    rw [PMF.bind_apply, tsum_eq_single target]
+    · simp [uniformList_apply, hlen]
+    · intro r hr
+      simp [hr]
+  rw [inv_pow]
+  ennreal_to_nnreal [Game.succProbability, hprob]
 
 /-- At `d = 0, lam = 0`, `dcfDepthZeroDistinguisher` achieves exact advantage `1 - (2 : ℝ≥0)⁻¹ ^ m`
 against every generator `G`, proving the `if d = 0 ∧ lam < m` boundary is sharp whenever `m ≥ 1`. -/
@@ -681,15 +685,8 @@ theorem dcf_singleKey_depthZero_advantage_eq (G : List Bool → List Bool) (m : 
         eval_uniformDCFKeyWord, uniformList_zero, PMF.pure_bind, zero_mul, zero_add,
         PMF.bind_map, dcfDepthZeroDistinguisher, ProbComp.eval_pure, List.nil_append,
         List.cons.injEq, true_and, Function.comp_def, target]
-    have hprob : (dcfSingleKeyIdealGame m 0 b (dcfDepthZeroDistinguisher m b β_eq) 0) true =
-        ((2 : ENNReal) ^ m)⁻¹ := by
-      rw [hgame, PMF.bind_apply, tsum_eq_single target]
-      · simp [uniformList_apply, target, length_lowBits]
-      · intro r hr
-        simp [hr]
-    rw [inv_pow]
-    ennreal_to_nnreal [Game.succProbability, hprob]
-  rw [hreal, advantage_pure_true_left, hideal]
+    rw [hgame, succProbability_uniformList_eq target (length_lowBits m _)]
+  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq, hideal]
 
 /-- No concrete `Game.IndistinguishableWithin` bound strictly below `1 - (2 : ℝ≥0)⁻¹ ^ m` can
 hold at `(d = 0, lam = 0)` against a resource class admitting `dcfDepthZeroDistinguisher`. -/
@@ -759,10 +756,7 @@ private theorem dcfGenAuxZMod_zeroGen_seedCW {lam m d : ℕ} (b : Bool) (α : Bi
         ((encodeDCFKey m key).drop (lam + 1)).take lam = List.replicate lam false := by
     refine ⟨by simp only [length_encodeDCFKey]; nlinarith, ?_⟩
     have hlen1 : (List.ofFn key.initSeed ++ [key.ctrl]).length = lam + 1 := by simp
-    have hrep : List.ofFn (0 : BitString lam) = List.replicate lam false := by
-      refine List.ext_getElem (by simp) fun i hi _ => ?_
-      rw [List.getElem_ofFn, List.getElem_replicate]
-      rfl
+    have hrep : List.ofFn (0 : BitString lam) = List.replicate lam false := List.ofFn_const _ _
     rw [encodeDCFKey,
       show List.ofFn key.initSeed ++ key.ctrl ::
           ((List.ofFn fun i => encodeDCFCW m (key.cws i)).flatten ++ lowBits m key.cwOut.val) =
@@ -773,9 +767,7 @@ private theorem dcfGenAuxZMod_zeroGen_seedCW {lam m d : ℕ} (b : Bool) (α : Bi
       encodeDCFCW, encodeDPFCW, hseed,
       List.take_append_of_le_length (by simp), List.take_append_of_le_length (by simp),
       List.take_append_of_le_length (by simp), List.take_of_length_le (by simp), hrep]
-  cases b
-  · exact hprefix _ hcw
-  · exact hprefix _ hcw
+  cases b <;> exact hprefix _ hcw
 
 /-- Against `dcfZeroGen m`, `dcfZeroGenDistinguisher` breaks depth-`(d + 1)` single-key DCF with
 exact advantage `1 - (2 : ℝ≥0)⁻¹ ^ lam`. -/
@@ -816,15 +808,9 @@ theorem dcf_singleKey_zeroGen_advantage_eq (m d : ℕ) (b : Bool) (α : BitStrin
         simp only [dcfZeroGenDistinguisher, ProbComp.eval_pure, hlen, true_and, hdrop]
       rw [hgame, PMF.bind_map]
       rfl
-    rw [hinner, uniformList_take hlamN]
-    have hprob : ((uniformList lam).bind fun pref =>
-        PMF.pure (decide (pref = List.replicate lam false))) true = ((2 : ENNReal) ^ lam)⁻¹ := by
-      rw [PMF.bind_apply, tsum_eq_single (List.replicate lam false)]
-      · simp [uniformList_apply]
-      · intro pref hne; simp [hne]
-    rw [inv_pow]
-    ennreal_to_nnreal [Game.succProbability, hprob]
-  rw [hreal, advantage_pure_true_left, hideal]
+    rw [hinner, uniformList_take hlamN,
+      succProbability_uniformList_eq (List.replicate lam false) (List.length_replicate ..)]
+  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq, hideal]
 
 /-- No concrete `Game.IndistinguishableWithin` bound below `1 - (2 : ℝ≥0)⁻¹ ^ lam` holds against
 `dcfZeroGen m` at any `(lam, r)` admitting `dcfZeroGenDistinguisher`. -/
@@ -978,7 +964,7 @@ theorem dcf_singleKey_statistical_advantage_ge (G : List Bool → List Bool) (m 
               ENNReal.mul_inv_cancel (by simp) (ENNReal.pow_ne_top (by norm_num)), one_mul]
     rw [inv_pow]
     ennreal_to_nnreal [Game.succProbability, hsum] using hle
-  rw [hreal, advantage_pure_true_left]
+  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq]
   exact tsub_le_tsub_left hideal 1
 
 /-- No concrete `Game.IndistinguishableWithin` bound strictly below
