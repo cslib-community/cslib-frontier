@@ -12,9 +12,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Degeneration
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.GeometricBorderRank
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Specialization
-import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod -- shake: keep
-import Mathlib.Basic.Complex.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
@@ -23,14 +21,13 @@ import Mathlib.Tactic.Ring
 
 The three-qubit `W`-state tensor
 `wState R = e₀ ⊗ e₀ ⊗ e₁ + e₀ ⊗ e₁ ⊗ e₀ + e₁ ⊗ e₀ ⊗ e₀` on `Fin 2 × Fin 2 × Fin 2`
-separates border rank from exact tensor rank over every field `K` (including characteristic `2`):
+separates border rank from exact tensor rank over every field `K` (including characteristic `2`);
+see [Bürgisser, Clausen, Shokrollahi][BurgisserClausenShokrollahi1997], §15.4:
 
 1. **Degeneration and exact geometric border rank `2`:** Over `R[ε]`, the two-term degeneration
    `(e₀ + ε e₁) ⊗ (e₀ + ε e₁) ⊗ (e₀ + ε e₁) - e₀ ⊗ e₀ ⊗ e₀ = ε · wState + ε² · E` witnesses
    `IsDegen 1 (wState R) (unit 2)` (`isDegen_wState_unit_two`). Combining this with the general
-   bridge `IsDegen.geometricBorderRankLE` (every order-`h` degeneration of a rank-`≤ r` tensor lies
-   in the Zariski closure of the rank-`≤ r` locus over `AlgebraicClosure K`, since evaluating at
-   nonzero scalars `c` gives `c ^ h • (T + c • E(c))` of rank `≤ r` on an infinite set) yields
+   bridge `IsDegen.geometricBorderRankLE` from `GeometricBorderRank.lean` yields
    `GeometricBorderRankLE 2 (wState K)`. Conversely, the `2 × 2` output slice
    `M₀ = !![0, 1; 1, 0]` has determinant `-1 ≠ 0` over every field `K`, so
    `GeometricBorderRankLE.card_le_of_minor` rules out `GeometricBorderRankLE 1 (wState K)`
@@ -38,9 +35,10 @@ separates border rank from exact tensor rank over every field `K` (including cha
 2. **Exact rank `3`:** `wState` has an explicit 3-term decomposition (`rank_three_wState`), while
    comparing the two output slices `M₀ = !![0, 1; 1, 0]` and `M₁ = !![1, 0; 0, 0]` rules out any
    2-term decomposition over any field `K` (`not_rank_two_wState`): if `M_k = A * D_k * B`, then
-   `det M₀ = -1 ≠ 0` forces `A`, `D₀`, and `B` to be invertible, so `B * (M₀ * M₁) = D * B` for
-   diagonal `D = D₀⁻¹ * D₁`; since `(M₀ * M₁)² = 0`, we get `D² = 0`, hence `D = 0` over the
-   field `K`, contradicting `M₀ * M₁ ≠ 0`.
+   `det M₀ = -1 ≠ 0` forces `A`, `D₀`, and `B` to be invertible, so `B * N = D * B` for
+   `N = M₀ * M₁ = !![0, 0; 1, 0]` and diagonal `D = D₀⁻¹ * D₁`. Comparing entries `(t, 0)` and
+   `(t, 1)` gives `B t 1 = d t * B t 0` and `0 = d t * B t 1`, whence `(B t 1) * (B t 1) = 0` and
+   `B t 1 = 0` for both `t : Fin 2`, contradicting `det B ≠ 0`.
 
 ## Main definitions
 
@@ -49,8 +47,6 @@ separates border rank from exact tensor rank over every field `K` (including cha
 ## Main results
 
 * `Cslib.Tensor.isDegen_wState_unit_two`: `IsDegen 1 (wState R) (unit 2)` over any `CommRing R`.
-* `Cslib.Tensor.IsDegen.geometricBorderRankLE`: a degeneration of a rank-`≤ r` tensor has
-  geometric border rank `≤ r`.
 * `Cslib.Tensor.geometricBorderRankLE_wState_two`: `GeometricBorderRankLE 2 (wState K)`.
 * `Cslib.Tensor.not_geometricBorderRankLE_one_wState`: `¬ GeometricBorderRankLE 1 (wState K)`
   over every field `K`.
@@ -104,91 +100,6 @@ theorem isDegen_wState_unit_two (R : Type*) [CommRing R] : IsDegen 1 (wState R) 
       map_one, map_zero] <;>
     ring
 
-/-- Any order-`h` degeneration of a rank-`≤ r` tensor `S` to `T` has geometric border rank at most
-`r`: over `L = AlgebraicClosure K`, evaluating the polynomial degeneration at nonzero scalars
-`c : L` gives tensors `T_L + c • E(c)` of rank `≤ r`, so every polynomial vanishing on the
-rank-`≤ r` locus vanishes along the line `c ↦ T_L + c • E(c)` and hence at `c = 0`. -/
-theorem IsDegen.geometricBorderRankLE {K X Y Z X' Y' Z' : Type*} [Field K]
-    [Fintype X'] [Fintype Y'] [Fintype Z'] {h r : ℕ} {T : Tensor K X Y Z}
-    {S : Tensor K X' Y' Z'} (hD : IsDegen h T S) (hS : Rank r S) :
-    GeometricBorderRankLE r T := by
-  let L := AlgebraicClosure K
-  let ι : K →+* L := algebraMap K L
-  let φ : K[X] →+* L[X] := Polynomial.mapRingHom ι
-  obtain ⟨α, β, γ, E, hE⟩ := hD
-  let T_L : Tensor L X Y Z := T.map ι
-  let E_L : Tensor L[X] X Y Z := E.map φ
-  have hS_L : Rank r (S.map ι) := hS.map ι
-  have hE_L : restrict (α.map φ) (β.map φ) (γ.map φ) ((S.map ι).map Polynomial.C) =
-      (Polynomial.X ^ h : L[X]) • T_L.map Polynomial.C +
-        (Polynomial.X ^ (h + 1) : L[X]) • E_L := by
-    have hmap : (restrict α β γ (S.map Polynomial.C)).map φ =
-        restrict (α.map φ) (β.map φ) (γ.map φ) ((S.map ι).map Polynomial.C) := by
-      rw [map_restrict]
-      congr 1
-      funext x' y' z'
-      simp only [Tensor.map_apply, φ, Polynomial.coe_mapRingHom, Polynomial.map_C]
-    rw [← hmap, hE]
-    funext x y z
-    simp only [Tensor.map_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul, φ,
-      Polynomial.coe_mapRingHom, Polynomial.map_add, Polynomial.map_mul, Polynomial.map_pow,
-      Polynomial.map_X, Polynomial.map_C, T_L, E_L]
-  rw [GeometricBorderRankLE, MvPolynomial.mem_zeroLocus_iff]
-  intro P hP
-  rw [MvPolynomial.mem_vanishingIdeal_iff] at hP
-  let vPoly : X × Y × Z → L[X] :=
-    fun p => Polynomial.C (T_L p.1 p.2.1 p.2.2) + Polynomial.X * E_L p.1 p.2.1 p.2.2
-  let q : L[X] := MvPolynomial.aeval vPoly P
-  have hq_eval (c : L) : q.eval c = MvPolynomial.aeval (fun p => (vPoly p).eval c) P := by
-    rw [← Polynomial.coe_aeval_eq_eval]
-    have hext : (Polynomial.aeval c).comp (MvPolynomial.aeval vPoly) =
-        MvPolynomial.aeval (fun p : X × Y × Z => (vPoly p).eval c) :=
-      MvPolynomial.algHom_ext fun p => by
-        simp only [AlgHom.coe_comp, Function.comp_apply, MvPolynomial.aeval_X,
-          Polynomial.coe_aeval_eq_eval]
-    exact AlgHom.congr_fun hext P
-  have hq_root (c : L) (hc : c ≠ 0) : q.IsRoot c := by
-    rw [Polynomial.IsRoot, hq_eval]
-    let ev : L[X] →+* L := Polynomial.evalRingHom c
-    let T_c : Tensor L X Y Z := fun x y z => T_L x y z + c * (E_L x y z).eval c
-    have hT_c : IsRestriction T_c (S.map ι) := by
-      refine ⟨(α.map φ).map ev, (β.map φ).map ev, (c ^ h)⁻¹ • (γ.map φ).map ev, ?_⟩
-      funext x y z
-      have hval := congrArg (fun M : Tensor L[X] X Y Z => ev (M x y z)) hE_L
-      have hres : ev (restrict (α.map φ) (β.map φ) (γ.map φ) ((S.map ι).map Polynomial.C) x y z) =
-          restrict ((α.map φ).map ev) ((β.map φ).map ev) ((γ.map φ).map ev) (S.map ι) x y z := by
-        simp only [restrict, Matrix.map_apply, Tensor.map_apply, map_sum, map_mul, ev,
-          Polynomial.coe_evalRingHom, Polynomial.eval_C]
-      have hrhs : ev (((Polynomial.X ^ h : L[X]) • T_L.map Polynomial.C +
-            (Polynomial.X ^ (h + 1) : L[X]) • E_L) x y z) =
-          c ^ h * T_c x y z := by
-        simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, Tensor.map_apply, ev,
-          Polynomial.coe_evalRingHom, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_pow,
-          Polynomial.eval_X, Polynomial.eval_C, T_c]
-        ring
-      have hscale : restrict ((α.map φ).map ev) ((β.map φ).map ev)
-            ((c ^ h)⁻¹ • (γ.map φ).map ev) (S.map ι) x y z =
-          (c ^ h)⁻¹ * restrict ((α.map φ).map ev) ((β.map φ).map ev) ((γ.map φ).map ev)
-            (S.map ι) x y z := by
-        sum_ring [restrict, Matrix.smul_apply, smul_eq_mul]
-      rw [hscale, ← hres, hval, hrhs, inv_mul_cancel_left₀ (pow_ne_zero h hc)]
-    have hv_eq : (fun p : X × Y × Z => (vPoly p).eval c) = fun p => T_c p.1 p.2.1 p.2.2 := by
-      funext ⟨x, y, z⟩
-      simp only [vPoly, T_c, Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_mul,
-        Polynomial.eval_X]
-    rw [hv_eq]
-    exact hP (fun p => T_c p.1 p.2.1 p.2.2) (hT_c.trans hS_L)
-  have hinf : ({c : L | q.IsRoot c}).Infinite := by
-    refine (Set.infinite_univ.sdiff (Set.finite_singleton (0 : L))).mono ?_
-    intro c hc
-    exact hq_root c (by simpa only [Set.mem_sdiff, Set.mem_univ, Set.mem_singleton_iff,
-      true_and] using hc)
-  have hq0 : q = 0 := Polynomial.eq_zero_of_infinite_isRoot q hinf
-  have h0 := congrArg (Polynomial.eval 0) hq0
-  rw [hq_eval 0, Polynomial.eval_zero] at h0
-  simpa only [vPoly, Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_mul,
-    Polynomial.eval_X, zero_mul, add_zero, T_L, Tensor.map_apply, ι] using h0
-
 /-- The `W`-state tensor has geometric border rank at most `2` over every field `K`. -/
 theorem geometricBorderRankLE_wState_two (K : Type*) [Field K] :
     GeometricBorderRankLE 2 (wState K) :=
@@ -235,27 +146,24 @@ theorem not_rank_two_wState (K : Type*) [Field K] : ¬ Rank 2 (wState K) := by
   have hdet : (A * D₀).det * β.det = -1 := by
     rw [← Matrix.det_mul, hM₀, Matrix.det_fin_two]
     simp [M₀]
-  have hunit_neg_one : IsUnit (-1 : K) := isUnit_iff_ne_zero.mpr (by simp)
-  have hAD₀ : IsUnit (A * D₀).det := isUnit_of_mul_isUnit_left (hdet.symm ▸ hunit_neg_one)
-  have hβ : IsUnit β.det := isUnit_of_mul_isUnit_right (hdet.symm ▸ hunit_neg_one)
-  have hD₀_unit : IsUnit D₀.det := isUnit_of_mul_isUnit_right (by simpa [Matrix.det_mul] using hAD₀)
+  have hmul_ne : (A * D₀).det * β.det ≠ 0 := by rw [hdet]; simp
+  have hAD₀_ne : (A * D₀).det ≠ 0 := left_ne_zero_of_mul hmul_ne
+  have hβ_ne : β.det ≠ 0 := right_ne_zero_of_mul hmul_ne
   have hD₀_diag : γ 0 0 * γ 0 1 ≠ 0 := by
-    have hne := hD₀_unit.ne_zero
-    simpa [D₀, Matrix.det_diagonal, Fin.prod_univ_two] using hne
+    have hD₀_ne : D₀.det ≠ 0 := right_ne_zero_of_mul (by rwa [← Matrix.det_mul])
+    simpa [D₀, Matrix.det_diagonal, Fin.prod_univ_two] using hD₀_ne
   have hγ0 : γ 0 0 ≠ 0 := left_ne_zero_of_mul hD₀_diag
   have hγ1 : γ 0 1 ≠ 0 := right_ne_zero_of_mul hD₀_diag
-  let D : Matrix (Fin 2) (Fin 2) K := Matrix.diagonal fun t => γ 1 t / γ 0 t
+  let d : Fin 2 → K := fun t => γ 1 t / γ 0 t
+  let D : Matrix (Fin 2) (Fin 2) K := Matrix.diagonal d
   have hD : D₀ * D = D₁ := by
     ext t s
-    fin_cases t <;> fin_cases s <;> simp [D₀, D₁, D, mul_div_cancel₀ _ hγ0, mul_div_cancel₀ _ hγ1]
+    fin_cases t <;> fin_cases s <;>
+      simp [D₀, D₁, D, d, mul_div_cancel₀ _ hγ0, mul_div_cancel₀ _ hγ1]
   let N : Matrix (Fin 2) (Fin 2) K := M₀ * M₁
   have hM₀sq : M₀ * M₀ = 1 := by
     ext i j
     fin_cases i <;> fin_cases j <;> simp [M₀]
-  have hNsq : N * N = 0 := by
-    ext i j
-    fin_cases i <;> fin_cases j <;> simp [N, M₀, M₁]
-  have hN10 : N 1 0 = 1 := by simp [N, M₀, M₁]
   have hconj : β * N = D * β := by
     have hmul : (A * D₀) * (β * N) = (A * D₀) * (D * β) := by
       calc (A * D₀) * (β * N)
@@ -265,41 +173,25 @@ theorem not_rank_two_wState (K : Type*) [Field K] : ¬ Rank 2 (wState K) := by
         _ = A * D₁ * β := hM₁.symm
         _ = (A * D₀) * (D * β) := by rw [← hD]; simp only [Matrix.mul_assoc]
     have hcancel := congrArg ((A * D₀)⁻¹ * ·) hmul
-    simpa only [Matrix.nonsing_inv_mul_cancel_left _ _ hAD₀] using hcancel
-  have hDsqβ : (D * D) * β = 0 := by
-    calc (D * D) * β
-        = D * (D * β) := Matrix.mul_assoc D D β
-      _ = D * (β * N) := by rw [hconj]
-      _ = (D * β) * N := (Matrix.mul_assoc D β N).symm
-      _ = (β * N) * N := by rw [hconj]
-      _ = β * (N * N) := Matrix.mul_assoc β N N
-      _ = 0 := by rw [hNsq, Matrix.mul_zero]
-  have hDsq : D * D = 0 := by
-    have hcancel := congrArg (· * β⁻¹) hDsqβ
-    simpa only [Matrix.mul_nonsing_inv_cancel_right _ _ hβ, Matrix.zero_mul] using hcancel
-  have hD0 : D = 0 := by
-    ext t s
-    fin_cases t <;> fin_cases s
-    · have h00 := congrFun (congrFun hDsq 0) 0
-      have hsq : γ 1 0 / γ 0 0 * (γ 1 0 / γ 0 0) = 0 := by
-        simpa [D, Matrix.mul_apply, Fin.sum_univ_two] using h00
-      simp only [D, Matrix.diagonal_apply_eq, Matrix.zero_apply]
-      exact mul_self_eq_zero.mp hsq
-    · simp [D]
-    · simp [D]
-    · have h11 := congrFun (congrFun hDsq 1) 1
-      have hsq : γ 1 1 / γ 0 1 * (γ 1 1 / γ 0 1) = 0 := by
-        simpa [D, Matrix.mul_apply, Fin.sum_univ_two] using h11
-      simp only [D, Matrix.diagonal_apply_eq, Matrix.zero_apply]
-      exact mul_self_eq_zero.mp hsq
-  have hβN0 : β * N = 0 := by rw [hconj, hD0, Matrix.zero_mul]
-  have hN0 : N = 0 := by
-    have hcancel := congrArg (β⁻¹ * ·) hβN0
-    simpa only [Matrix.nonsing_inv_mul_cancel_left _ _ hβ, Matrix.mul_zero] using hcancel
-  have h01 : (0 : K) = 1 := by
-    have h10 := congrFun (congrFun hN0 1) 0
-    simpa [hN10] using h10.symm
-  exact zero_ne_one h01
+    simpa only [Matrix.nonsing_inv_mul_cancel_left _ _ (IsUnit.mk0 _ hAD₀_ne)] using hcancel
+  have hβ1 (t : Fin 2) : β t 1 = 0 := by
+    have h0 : β t 1 = d t * β t 0 := by
+      have h0' := congrFun (congrFun hconj t) 0
+      rw [Matrix.diagonal_mul] at h0'
+      simpa [N, M₀, M₁, Matrix.mul_apply, Fin.sum_univ_two] using h0'
+    have h1 : 0 = d t * β t 1 := by
+      have h1' := congrFun (congrFun hconj t) 1
+      rw [Matrix.diagonal_mul] at h1'
+      simpa only [N, M₀, M₁, Matrix.mul_apply, Fin.sum_univ_two, Matrix.of_apply,
+        Matrix.cons_val', Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one,
+        mul_zero, zero_mul, add_zero, zero_add] using h1'
+    have hsq : β t 1 * β t 1 = 0 := by
+      calc β t 1 * β t 1
+          = (d t * β t 0) * β t 1 := by rw [← h0]
+        _ = β t 0 * (d t * β t 1) := by ring
+        _ = 0 := by rw [← h1, mul_zero]
+    exact mul_self_eq_zero.mp hsq
+  exact hβ_ne (by rw [Matrix.det_fin_two, hβ1 0, hβ1 1]; ring)
 
 /-- Explicit three-term rank decomposition of `wState R` over any commutative semiring `R`. -/
 theorem rank_three_wState (R : Type*) [CommSemiring R] : Rank 3 (wState R) := by
@@ -330,20 +222,17 @@ theorem exists_isDegen_unit_two_and_not_rank_two (K : Type*) [Field K] :
 /-! ### Concrete field instantiations and boundary witnesses -/
 
 -- Concrete bilinear evaluation and exact geometric border rank `2` vs. exact rank `3` over `ℚ`
--- and `ℂ` (characteristic `0`) and `ZMod 2` (characteristic `2`).
+-- (characteristic `0`) and `ZMod 2` (characteristic `2`).
 private example :
     let _ : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
     (wState ℚ).bil ![2, 3] ![5, 7] 0 = 29 ∧ (wState ℚ).bil ![2, 3] ![5, 7] 1 = 10 ∧
       (GeometricBorderRankLE 2 (wState ℚ) ∧ ¬ GeometricBorderRankLE 1 (wState ℚ) ∧
         rank (wState ℚ) = 3) ∧
-      (GeometricBorderRankLE 2 (wState ℂ) ∧ ¬ GeometricBorderRankLE 1 (wState ℂ) ∧
-        rank (wState ℂ) = 3) ∧
       (GeometricBorderRankLE 2 (wState (ZMod 2)) ∧
         ¬ GeometricBorderRankLE 1 (wState (ZMod 2)) ∧ rank (wState (ZMod 2)) = 3) := by
   intro _
   refine ⟨?_, ?_,
     ⟨geometricBorderRankLE_wState_two ℚ, not_geometricBorderRankLE_one_wState ℚ, rank_wState ℚ⟩,
-    ⟨geometricBorderRankLE_wState_two ℂ, not_geometricBorderRankLE_one_wState ℂ, rank_wState ℂ⟩,
     ⟨geometricBorderRankLE_wState_two (ZMod 2), not_geometricBorderRankLE_one_wState (ZMod 2),
       rank_wState (ZMod 2)⟩⟩
   · simp only [bil, wState, Fin.sum_univ_two, Fin.val_zero, Fin.val_one, Nat.reduceEqDiff,
