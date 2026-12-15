@@ -1593,33 +1593,30 @@ example {keyGen : ℕ → ProbComp (List Bool × List Bool)}
   exact ⟨kemINDCPA_of_controlWithin_encryptKeyEncaps hPKE hneg hlen,
     bChoose, kGlue, sGlue, c, d, hconc⟩
 
-/-- Query-bounded concrete KEM-CCA2 transfer (`WithinCCA2Queries` → `Game.WithinAllQueries`),
-concrete `< 1` regime check at `q = 1`, and eventual `< 1 / 2` bound from `WordINDCCA2`. -/
-example {ctSpace : ℕ → List Bool → Bool} {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
-    {decrypt : ℕ → List Bool → List Bool → Option (List Bool)}
-    {ε : ℕ → ℕ × ℕ → ℝ≥0}
-    (hPKE : Game.IndistinguishableWithin
-      (fun A n => ProbComp.eval (cca2GameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length) encBits
-        keyGen encrypt (fun n sk ct => if ctSpace n ct then decrypt n sk ct else none) A false n))
-      (fun A n => ProbComp.eval (cca2GameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length) encBits
-        keyGen encrypt (fun n sk ct => if ctSpace n ct then decrypt n sk ct else none) A true n))
-      WithinCCA2Queries ε)
-    (hWord : WordINDCCA2 keyGen encrypt
-      (fun n sk ct => if ctSpace n ct then decrypt n sk ct else none))
-    {n : ℕ} {D : OracleDistinguisher} (hD : IsOraclePPT encBool D)
-    (hq : Game.WithinAllQueries n 1 D) (hlt : ε n (0, 1) < 1) :
+/-- Query-count preservation (`isQueryBounded_kemToCCAAdversary`) and uniform oracle-PPT / exact
+advantage preservation across `kemToCCAAdversary` for concrete `0`-query and `1`-query
+distinguishers against `tagKeyGen` + `sloppyEncrypt`. -/
+example (n : ℕ) :
+    (kemToCCAAdversary id keyMatchOracleDistinguisher).IsQueryBounded (fun _ => 0) (fun _ => 0) ∧
+    (kemToCCAAdversary id sloppyFlipDistinguisher).IsQueryBounded (fun _ => 0) (fun _ => 1) ∧
+    (kemToCCAAdversary id sloppyFlipDistinguisher).IsPPT encBits ∧
     Game.advantage
-        (ProbComp.eval (kemCCARealGame ctSpace keyGen (encryptKeyEncaps id encrypt) decrypt D n))
-        (ProbComp.eval
-          (kemCCAIdealGame ctSpace id keyGen (encryptKeyEncaps id encrypt) decrypt D n)) < 1 ∧
-      ∀ᶠ k in Filter.atTop, Game.advantage
-        (ProbComp.eval (kemCCARealGame ctSpace keyGen (encryptKeyEncaps id encrypt) decrypt D k))
-        (ProbComp.eval
-          (kemCCAIdealGame ctSpace id keyGen (encryptKeyEncaps id encrypt) decrypt D k)) < 1 / 2 :=
-  ⟨(kemCCA_withinAllQueries_encryptKeyEncaps hPKE n 1 D hq).trans_lt hlt,
-    hWord.eventually_advantage_encryptKeyEncaps_lt ComputableInPolyTime.id' hD
-      (by norm_num)⟩
+      (ProbComp.eval (kemCCARealGame (fun _ _ => true) tagKeyGen
+        (encryptKeyEncaps id (sloppyEncrypt (fun _ _ m => pure m)))
+        (sloppyDecrypt (fun _ _ c => some c)) sloppyFlipDistinguisher n))
+      (ProbComp.eval (kemCCAIdealGame (fun _ _ => true) id tagKeyGen
+        (encryptKeyEncaps id (sloppyEncrypt (fun _ _ m => pure m)))
+        (sloppyDecrypt (fun _ _ c => some c)) sloppyFlipDistinguisher n)) =
+    Encryption.advantage (cca2GameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length) encBits
+      tagKeyGen (sloppyEncrypt (fun _ _ m => pure m)) (sloppyDecrypt (fun _ _ c => some c))
+      (kemToCCAAdversary id sloppyFlipDistinguisher)) n :=
+  ⟨isQueryBounded_kemToCCAAdversary id withinAllQueries_keyMatchOracleDistinguisher,
+    isQueryBounded_kemToCCAAdversary id
+      (fun k => withinAllQueries_sloppyFlipDistinguisher k 1 le_rfl),
+    isPPT_kemToCCAAdversary ComputableInPolyTime.id' isOraclePPT_sloppyFlipDistinguisher,
+    advantage_encryptKeyEncaps_cca_eq (fun _ _ => true) id tagKeyGen
+      (sloppyEncrypt (fun _ _ m => pure m)) (sloppyDecrypt (fun _ _ c => some c))
+      sloppyFlipDistinguisher n⟩
 
 /-- Scalar length-capped CPA transfer (`WithinStageControlUpTo` → `WithinDistinguisherControlUpTo`)
 and `StageControlBudget.IsPolynomial` closure for `kemFromPKEChooseBudget`. -/
@@ -1647,8 +1644,8 @@ example {keyGen : ℕ → ProbComp (List Bool × List Bool)}
   exact ⟨bChoose, kGlue, sGlue, c, d,
     polynomiallyBounded_kemFromPKEChooseBudget hb hchooseLen, hconc⟩
 
-/-- Finite-control IND-CPA preservation under `tagAppendEncrypt` paired with asymptotic
-`tagFlipDistinguisher` CCA2 break when `ctSpace` accepts `true :: _`. -/
+/-- Finite-control IND-CPA preservation under `sloppyEncrypt` paired with asymptotic
+`sloppyFlipDistinguisher` CCA2 break when `ctSpace` accepts `_ ++ [true]`. -/
 example (keyGen : ℕ → ProbComp (List Bool × List Bool))
     (encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool))
     (decrypt : ℕ → List Bool → List Bool → Option (List Bool))
@@ -1665,91 +1662,123 @@ example (keyGen : ℕ → ProbComp (List Bool × List Bool))
     (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       Game.IndistinguishableWithin
         (fun A n => ProbComp.eval (gameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length) keyGen
-          (tagAppendEncrypt encrypt) A false n))
+          (sloppyEncrypt encrypt) A false n))
         (fun A n => ProbComp.eval (gameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length) keyGen
-          (tagAppendEncrypt encrypt) A true n))
+          (sloppyEncrypt encrypt) A true n))
         (WithinStageControl encBits)
         (fun n B => ε n ⟨B.choose, prepareControlProfile kGlue sGlue c d B.guess⟩)) ∧
     ¬ Game.Indistinguishable
       (fun D n => ProbComp.eval (kemCCARealGame (fun _ _ => true) keyGen
-        (encryptKeyEncaps id (tagAppendEncrypt encrypt))
-        (tagStripDecrypt decrypt) D n))
+        (encryptKeyEncaps id (sloppyEncrypt encrypt))
+        (sloppyDecrypt decrypt) D n))
       (fun D n => ProbComp.eval (kemCCAIdealGame (fun _ _ => true) id keyGen
-        (encryptKeyEncaps id (tagAppendEncrypt encrypt))
-        (tagStripDecrypt decrypt) D n))
+        (encryptKeyEncaps id (sloppyEncrypt encrypt))
+        (sloppyDecrypt decrypt) D n))
       (IsOraclePPT encBool) :=
-  ⟨indcpaControlWithin_tagAppendEncrypt hPKE,
-    not_kemCCA_of_tagAppendEncrypt id ((Filter.eventually_ge_atTop 1).frequently)
-      (fun _ _ => rfl) hcorrect⟩
+  ⟨indcpaControlWithin_sloppyEncrypt hPKE,
+    not_kemCCA_of_sloppyEncrypt id
+      ((Filter.eventually_ge_atTop 1).frequently.mono fun n hn => ⟨hn, fun _ => rfl, hcorrect n⟩)⟩
 
-/-- Unconditional `< 1` information-theoretic ceiling (`advantage < 1` at `n = 2`) and `0` error at
-`keyLen = 0` for arbitrary unbounded distinguishers. -/
-example (ctSpace : ℕ → List Bool → Bool) (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool))
-    (decrypt : ℕ → List Bool → List Bool → Option (List Bool))
-    (D : OracleDistinguisher) :
+/-- Unconditional `1 - 2^(-keyLen n)` information-theoretic upper bound and `keyLen = 0` game
+identities instantiated concretely on `tagKeyGen`, `fun _ _ m => pure m`, and `fun _ _ c => some c`
+(`0` free parameters). -/
+example :
     Game.advantage
-        (ProbComp.eval
-          (kemCCARealGame ctSpace keyGen (encryptKeyEncaps id encrypt) decrypt D 2))
-        (ProbComp.eval
-          (kemCCAIdealGame ctSpace id keyGen (encryptKeyEncaps id encrypt) decrypt D 2)) < 1 ∧
-      Game.IndistinguishableWithin
-        (fun adv n => ProbComp.eval
-          (kemCCARealGame ctSpace keyGen (encryptKeyEncaps (fun _ => 0) encrypt) decrypt adv n))
-        (fun adv n => ProbComp.eval
-          (kemCCAIdealGame ctSpace (fun _ => 0) keyGen (encryptKeyEncaps (fun _ => 0) encrypt)
-            decrypt adv n))
-        Game.WithinAllQueries (fun _ _ => 0) :=
-  ⟨advantage_kemCCARealGame_encryptKeyEncaps_lt_one ctSpace id keyGen encrypt decrypt D 2,
-    kemCCA_zeroKeyLen_indistinguishableWithin ctSpace (fun _ => 0) keyGen encrypt decrypt
-      Game.WithinAllQueries (fun _ _ _ _ => rfl)⟩
+        (ProbComp.eval (kemRealGame tagKeyGen
+          (encryptKeyEncaps id (fun _ _ m => pure m)) keyMatchDistinguisher 1))
+        (ProbComp.eval (kemIdealGame id tagKeyGen
+          (encryptKeyEncaps id (fun _ _ m => pure m)) keyMatchDistinguisher 1)) ≤
+      1 - (2 ^ 1 : ℝ≥0)⁻¹ ∧
+    Game.advantage
+        (ProbComp.eval (kemCCARealGame (fun _ _ => true) tagKeyGen
+          (encryptKeyEncaps id (fun _ _ m => pure m)) (fun _ _ c => some c)
+          sloppyFlipDistinguisher 2))
+        (ProbComp.eval (kemCCAIdealGame (fun _ _ => true) id tagKeyGen
+          (encryptKeyEncaps id (fun _ _ m => pure m)) (fun _ _ c => some c)
+          sloppyFlipDistinguisher 2)) ≤
+      1 - (2 ^ 2 : ℝ≥0)⁻¹ ∧
+    ProbComp.eval (kemRealGame tagKeyGen
+      (encryptKeyEncaps (fun _ => 0) (fun _ _ m => pure m)) keyMatchDistinguisher 5) =
+      ProbComp.eval (kemIdealGame (fun _ => 0) tagKeyGen
+        (encryptKeyEncaps (fun _ => 0) (fun _ _ m => pure m)) keyMatchDistinguisher 5) ∧
+    ProbComp.eval (kemCCARealGame (fun _ _ => true) tagKeyGen
+      (encryptKeyEncaps (fun _ => 0) (fun _ _ m => pure m)) (fun _ _ c => some c)
+      sloppyFlipDistinguisher 5) =
+      ProbComp.eval (kemCCAIdealGame (fun _ _ => true) (fun _ => 0) tagKeyGen
+        (encryptKeyEncaps (fun _ => 0) (fun _ _ m => pure m)) (fun _ _ c => some c)
+        sloppyFlipDistinguisher 5) :=
+  ⟨advantage_kemRealGame_encryptKeyEncaps_le id tagKeyGen (fun _ _ m => pure m)
+      keyMatchDistinguisher 1,
+    advantage_kemCCARealGame_encryptKeyEncaps_le (fun _ _ => true) id tagKeyGen
+      (fun _ _ m => pure m) (fun _ _ c => some c) sloppyFlipDistinguisher 2,
+    eval_kemRealGame_eq_kemIdealGame_of_keyLen_zero rfl tagKeyGen (fun _ _ m => pure m)
+      keyMatchDistinguisher,
+    eval_kemCCARealGame_eq_kemCCAIdealGame_of_keyLen_zero (fun _ _ => true) rfl tagKeyGen
+      (fun _ _ m => pure m) (fun _ _ c => some c) sloppyFlipDistinguisher⟩
 
-/-- Concrete `0`-query CPA and CCA2 sharpness refutations at `n = 1` (`1 - 2⁻¹ = 1/2 > 1/4`) for
-`plainKeyEncrypt`. -/
-example (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (decrypt : ℕ → List Bool → List Bool → Option (List Bool)) :
+/-- Concrete `0`-query CPA and CCA2 sharpness refutations at `n = 1` (`1 - 2⁻¹ = 1/2 > 1/4`)
+and runtime certificates (`isPPTOn_plainKeyEncrypt`, `isOraclePPT_keyMatchOracleDistinguisher`)
+instantiated concretely on `tagKeyGen` and `fun _ _ c => some c` (`0` free parameters). -/
+example :
+    IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
+      (fun p => plainKeyEncrypt p.1 p.2.1 p.2.2) ∧
+    IsOraclePPT encBool keyMatchOracleDistinguisher ∧
     (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
       ¬ Game.IndistinguishableWithin
-        (fun D n => ProbComp.eval (kemRealGame keyGen (encryptKeyEncaps id plainKeyEncrypt) D n))
         (fun D n => ProbComp.eval
-          (kemIdealGame id keyGen (encryptKeyEncaps id plainKeyEncrypt) D n))
+          (kemRealGame tagKeyGen (encryptKeyEncaps id plainKeyEncrypt) D n))
+        (fun D n => ProbComp.eval
+          (kemIdealGame id tagKeyGen (encryptKeyEncaps id plainKeyEncrypt) D n))
         WithinDistinguisherControl (fun _ _ => 1 / 4)) ∧
     ¬ Game.IndistinguishableWithin
       (fun D n => ProbComp.eval
-        (kemCCARealGame (fun _ _ => true) keyGen (encryptKeyEncaps id plainKeyEncrypt) decrypt D n))
+        (kemCCARealGame (fun _ _ => true) tagKeyGen (encryptKeyEncaps id plainKeyEncrypt)
+          (fun _ _ c => some c) D n))
       (fun D n => ProbComp.eval
-        (kemCCAIdealGame (fun _ _ => true) id keyGen (encryptKeyEncaps id plainKeyEncrypt)
-          decrypt D n))
+        (kemCCAIdealGame (fun _ _ => true) id tagKeyGen (encryptKeyEncaps id plainKeyEncrypt)
+          (fun _ _ c => some c) D n))
       Game.WithinAllQueries (fun _ _ => 1 / 4) := by
-  obtain ⟨B, hB, hnot⟩ := not_kemCPA_controlWithin_plainKeyEncrypt id keyGen
+  obtain ⟨B, hB, hnot⟩ := not_kemCPA_controlWithin_plainKeyEncrypt id tagKeyGen
   have hlt : (1 / 4 : ℝ≥0) < 1 - (2 ^ 1 : ℝ≥0)⁻¹ :=
     NNReal.coe_lt_coe.mp (by rw [NNReal.coe_sub (by norm_num)]; norm_num)
-  exact ⟨⟨B, hB, hnot hlt⟩,
-    not_kemCCA_withinAllQueries_plainKeyEncrypt (fun _ _ => true) id keyGen decrypt hlt⟩
+  exact ⟨isPPTOn_plainKeyEncrypt, isOraclePPT_keyMatchOracleDistinguisher, ⟨B, hB, hnot hlt⟩,
+    not_kemCCA_withinAllQueries_plainKeyEncrypt (fun _ _ => true) id tagKeyGen
+      (fun _ _ c => some c) hlt⟩
 
-/-- Concrete `1`-query malleable-tag sharpness refutation at `n = 1, q = 1`
-(`advantage = 1 / 2 > 1 / 4`) and `properTagSpace` `0`-advantage contrast for
-`tagAppendEncrypt`. -/
+/-- Concrete `1`-query `sloppyEncrypt` runtime/correctness checks (`isPPTOn_sloppyEncrypt`,
+`decrypt_sloppyEncrypt`), malleable-bit sharpness refutation at `(n = 1, q = 1)`
+(`advantage = 1 / 2 > 1 / 4`), and `properSloppySpace` `0`-advantage contrast (`0` free
+parameters). -/
 example :
+    IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
+      (fun p => sloppyEncrypt (fun _ _ m => pure m) p.1 p.2.1 p.2.2) ∧
+    (∀ pk sk k ct,
+      (k, ct) ∈ (ProbComp.eval
+        (encryptKeyEncaps id (sloppyEncrypt (fun _ _ m => pure m)) 1 pk)).support →
+      sloppyDecrypt (fun _ _ c => some c) 1 sk ct = some k) ∧
     ¬ Game.IndistinguishableWithin
       (fun D n => ProbComp.eval (kemCCARealGame (fun _ _ => true) tagKeyGen
-        (encryptKeyEncaps id (tagAppendEncrypt (fun _ _ m => pure m)))
-        (tagStripDecrypt (fun _ _ c => some c)) D n))
+        (encryptKeyEncaps id (sloppyEncrypt (fun _ _ m => pure m)))
+        (sloppyDecrypt (fun _ _ c => some c)) D n))
       (fun D n => ProbComp.eval (kemCCAIdealGame (fun _ _ => true) id tagKeyGen
-        (encryptKeyEncaps id (tagAppendEncrypt (fun _ _ m => pure m)))
-        (tagStripDecrypt (fun _ _ c => some c)) D n))
+        (encryptKeyEncaps id (sloppyEncrypt (fun _ _ m => pure m)))
+        (sloppyDecrypt (fun _ _ c => some c)) D n))
       Game.WithinAllQueries (fun _ _ => 1 / 4) ∧
     Game.advantage
-      (ProbComp.eval (kemCCARealGame properTagSpace tagKeyGen
-        (encryptKeyEncaps id (tagAppendEncrypt (fun _ _ m => pure m)))
-        (tagStripDecrypt (fun _ _ c => some c)) tagFlipDistinguisher 1))
-      (ProbComp.eval (kemCCAIdealGame properTagSpace id tagKeyGen
-        (encryptKeyEncaps id (tagAppendEncrypt (fun _ _ m => pure m)))
-        (tagStripDecrypt (fun _ _ c => some c)) tagFlipDistinguisher 1)) = 0 :=
-  ⟨not_kemCCA_withinAllQueries_tagAppendEncrypt id (q := 1) (n := 1) le_rfl
+      (ProbComp.eval (kemCCARealGame properSloppySpace tagKeyGen
+        (encryptKeyEncaps id (sloppyEncrypt (fun _ _ m => pure m)))
+        (sloppyDecrypt (fun _ _ c => some c)) sloppyFlipDistinguisher 1))
+      (ProbComp.eval (kemCCAIdealGame properSloppySpace id tagKeyGen
+        (encryptKeyEncaps id (sloppyEncrypt (fun _ _ m => pure m)))
+        (sloppyDecrypt (fun _ _ c => some c)) sloppyFlipDistinguisher 1)) = 0 :=
+  ⟨isPPTOn_sloppyEncrypt (by ppt : IsPPTOn
+      (encProd encUnary (encProd encBits encBits)) encBits (fun p => pure p.2.2)),
+    fun _ _ _ _ h => decrypt_sloppyEncrypt (fun _ _ c => some c)
+      (fun _ _ _ hc => by simp_all [ProbComp.eval_pure]) h,
+    not_kemCCA_withinAllQueries_sloppyEncrypt id (q := 1) (n := 1) le_rfl
       (NNReal.coe_lt_coe.mp (by rw [NNReal.coe_sub (by norm_num)]; norm_num))
       (fun _ => rfl) (fun _ _ m c _ hc => by simp_all [ProbComp.eval_pure]),
-    advantage_kemCCARealGame_properTagSpace_tagFlip_zero id tagKeyGen
+    advantage_kemCCARealGame_properSloppySpace_sloppyFlip_zero id tagKeyGen
       (fun _ _ m => pure m) (fun _ _ c => some c) 1⟩
 
 end CslibFrontierTests.Crypto.KEMFromPKEConcrete
