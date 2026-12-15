@@ -59,27 +59,30 @@ structure PlacedPatch.Arc (tile : PlacedPatch V) (u v : ℕ) where
     (patchTemplateGraph tile.instruction).edges[i.val] = (u, v) ∧
       support route = support (tile.drawing.routes.getD i.val [])
 
+private theorem sourceRoute_reverse_spec {G : Graph} {d : Graph.OrthogonalDrawing}
+    (planar : G.IsPlanarOrthogonalDrawing d) (i : Fin G.edges.length) :
+    let e := G.edges[i.val]
+    let r := (Graph.OrthogonalDrawing.sourceRoute G d i.val).reverse
+    IsOrthogonal r ∧ IsSimple r ∧ r.head? = some (G.drawingPosition d e.1) ∧
+      r.getLast? = some (G.drawingPosition d e.2) := by
+  have ends := Graph.OrthogonalDrawing.sourceRoute_endpoints planar i.isLt
+  have valid := Graph.OrthogonalDrawing.sourceRoute_regular planar i.isLt
+  simp only [Graph.OrthogonalDrawing.sourceStart, Graph.OrthogonalDrawing.sourceFinish,
+    List.getD_eq_getElem _ _ i.isLt] at ends
+  exact ⟨(isOrthogonal_reverse_iff _).mpr valid.1, (isSimple_reverse_iff _).mpr valid.2,
+    List.head?_reverse.trans ends.2, List.getLast?_reverse.trans ends.1⟩
+
 private def PlacedPatch.orient (tile : PlacedPatch V) (e : ℕ × ℕ)
     (mem : e ∈ (patchTemplateGraph tile.instruction).edges) : tile.Arc e.1 e.2 := by
   let G := patchTemplateGraph tile.instruction
   let d := tile.drawing
-  let i := G.edges.idxOf e
-  have hi : i < G.edges.length := List.idxOf_lt_length_of_mem mem
-  have index : G.edges.getD i (0, 0) = e := by
-    rw [List.getD_eq_getElem _ _ hi, List.getElem_idxOf]
-  let r := Graph.OrthogonalDrawing.sourceRoute G d i
-  have ends := Graph.OrthogonalDrawing.sourceRoute_endpoints tile.planar hi
-  have valid := Graph.OrthogonalDrawing.sourceRoute_regular tile.planar hi
-  change r.head? = some (Graph.OrthogonalDrawing.sourceStart G d i) ∧
-    r.getLast? = some (Graph.OrthogonalDrawing.sourceFinish G d i) at ends
-  simp only [Graph.OrthogonalDrawing.sourceStart, Graph.OrthogonalDrawing.sourceFinish,
-    index] at ends
-  refine ⟨r.reverse, ?_, ?_, (isOrthogonal_reverse_iff _).mpr valid.1,
-    (isSimple_reverse_iff _).mpr valid.2, ⟨i, hi⟩, ?_, ?_⟩
-  · simpa only [List.head?_reverse] using ends.2
-  · simpa only [List.getLast?_reverse] using ends.1
-  · exact List.getElem_idxOf hi
-  · rw [support_reverse, Graph.OrthogonalDrawing.support_sourceRoute]
+  let i : Fin G.edges.length := ⟨G.edges.idxOf e, List.idxOf_lt_length_of_mem mem⟩
+  have index : G.edges[i.val] = e := List.getElem_idxOf i.isLt
+  have route := sourceRoute_reverse_spec tile.planar i
+  dsimp only at route
+  rw [index] at route
+  refine ⟨_, route.2.2.1, route.2.2.2, route.1, route.2.1, i, index, ?_⟩
+  rw [support_reverse, Graph.OrthogonalDrawing.support_sourceRoute]
 
 private theorem PlacedPatch.Arc.supporting_route {tile : PlacedPatch V} {u v : ℕ}
     (arc : tile.Arc u v) :
@@ -515,19 +518,17 @@ theorem tileInternalRoute_draws_arc (F : Formula n) {i : ℕ} (hi : i < (placedP
   rw [read e.1 uLo uMem, read e.2 vLo vMem]
   exact ⟨edge.mpr mem, tile.planar.endpoints j.val j.isLt⟩
 
-/-- Every listed route of an opened clause cap joins the corresponding numbered vertices.
-The route is simple and orthogonal, with its endpoints in either order. -/
+/-- A listed clause-cap edge has a simple orthogonal route oriented between its numbered
+vertices, with the support of the corresponding cap drawing route. -/
 theorem clauseCapRoute_draws_arc (F : Formula n) (c : Fin F.length)
     (i : Fin ThreeOr.capGraph.edges.length) :
     let e := ThreeOr.capGraph.edges[i.val]
     let u := 24 * c.val + e.1
     let v := 24 * c.val + e.2
-    let route := (placedClause c.val).routes.getD i.val []
-    (u, v) ∈ (directedGraph F).edges ∧ IsOrthogonal route ∧ IsSimple route ∧
-      ((route.head? = (gridVertexPositions F)[u]? ∧
-        route.getLast? = (gridVertexPositions F)[v]?) ∨
-        (route.head? = (gridVertexPositions F)[v]? ∧
-          route.getLast? = (gridVertexPositions F)[u]?)) := by
+    (u, v) ∈ (directedGraph F).edges ∧
+      ∃ route : Route, IsOrthogonal route ∧ IsSimple route ∧
+        route.head? = (gridVertexPositions F)[u]? ∧ route.getLast? = (gridVertexPositions F)[v]? ∧
+        support route = support ((placedClause c.val).routes.getD i.val []) := by
   let e := ThreeOr.capGraph.edges[i.val]
   have mem : e ∈ ThreeOr.capGraph.edges := List.getElem_mem _
   rw [ThreeOr.capGraph_edges] at mem
@@ -539,13 +540,14 @@ theorem clauseCapRoute_draws_arc (F : Formula n) (c : Fin F.length)
         some (ThreeOr.capGraph.drawingPosition (placedClause c.val) k.val) :=
     (gridVertexPositions_clause F c k).trans
       (drawing_getElem?_eq_drawingPosition planar ThreeOr.capGraph_vertices k.isLt)
-  have ends := planar.endpoints i.val i.isLt
-  dsimp only at ends ⊢
+  have draws := sourceRoute_reverse_spec planar i
+  dsimp only at draws ⊢
   change (u.val, v.val) = ThreeOr.capGraph.edges[i.val] at hv
-  rw [← hv] at ends ⊢
+  rw [← hv] at draws ⊢
   rw [position u, position v]
-  exact ⟨mem_directedGraph_clause_cap_arc F c arc, planar.orthogonal i.val i.isLt,
-    planar.simple i.val i.isLt, ends⟩
+  refine ⟨mem_directedGraph_clause_cap_arc F c arc, _, draws.1, draws.2.1,
+    draws.2.2.1, draws.2.2.2, ?_⟩
+  rw [support_reverse, Graph.OrthogonalDrawing.support_sourceRoute]
 
 private theorem gridVertexPositions_clause_pin (F : Formula n) (c : Fin F.length)
     (literal : Fin 3) (exit : Bool) :
@@ -1602,11 +1604,8 @@ theorem clauseSource_draws_arc (F : Formula n) (c : Fin F.length) (u : Fin 24) {
     dsimp only at h
     rw [eq] at h
     rw [← dest] at h
-    obtain ⟨orthogonal, simple, ⟨start, finish⟩ | ⟨finish, start⟩⟩ := h
-    · exact ⟨_, orthogonal, simple, start, finish⟩
-    · exact ⟨_, (isOrthogonal_reverse_iff _).mpr orthogonal,
-        (isSimple_reverse_iff _).mpr simple, List.head?_reverse.trans start,
-        List.getLast?_reverse.trans finish⟩
+    obtain ⟨route, orthogonal, simple, start, finish, _⟩ := h
+    exact ⟨route, orthogonal, simple, start, finish⟩
   · by_cases next : c.val + 1 < F.length
     · have ⟨_, start, finish⟩ := clauseBridge_draws_arc F c next
       exact ⟨_, (clauseBridge_valid c.val).1, (clauseBridge_valid c.val).2, start.symm, finish.symm⟩
