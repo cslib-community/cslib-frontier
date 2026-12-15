@@ -40,9 +40,9 @@ concrete attacks and fixed-point lower bounds for both the typed block-level OFB
   (`advantage_ofbCpaGame_randomFunction_fixedPoint_eq`), giving a non-zero fixed-point lower bound
   that shows random-function OFB collision loss cannot vanish below `2⁻ⁿ`.
 * **Word-level query bounds and query-only `Game.IndistinguishableWithin` transfer:** proves
-  explicit
-  oracle-query upper bounds on `ofbKeystreamQueries` (`isQueryBounded_ofbKeystreamQueries`) and on
-  `ofbToPrfDistinguisher` (`isQueryBounded_ofbToPrfDistinguisher`), defines the query-and-block
+  explicit oracle-query upper bounds on `ofbKeystreamQueries`
+  (`isQueryBounded_ofbKeystreamQueries`) and on `ofbToPrfDistinguisher`
+  (`isQueryBounded_ofbToPrfDistinguisher`), defines the query-and-block
   budget predicate `OFBWithinQueries`, and derives the query-only concrete transfer
   `ofbWord_indistinguishableWithin_queries` (via `advantage_ofbWordCPAGame_le`) with error
   `2 * εPRF n (r.1 * r.2) + ofbBlockCollisionError n (r.1 * r.2) r.2`.
@@ -302,9 +302,10 @@ bound):** against a function family whose `q`-query PRF advantage is at most `ε
 advantage at most `2 * εPRF n (Q * B) + ofbBlockCollisionError n (Q * B) B`. Because
 `isQueryBounded_ofbToPrfDistinguisher` certifies the reduction's query count internally, no
 reduction-admissibility hypothesis is required. `OFBWithinQueries` bounds only queries and
-blocks without charging running time or description size (`#4088`, `#5285`), so `2 * εPRF n (Q * B)`
-is `< 1` only for `Q * B = 0` or `(Q, B) = (1, 1)` with `n ≥ 3`; uniform strict oracle-PPT
-`SymmetricINDCPAOn` security lives in `PseudorandomFunction.indcpa_ofbWordEncrypt`. -/
+blocks without charging running time or description size (`#4088`, `#5285`), so the combined bound
+`2 * εPRF n (Q * B) + ofbBlockCollisionError n (Q * B) B` is `< 1` only for `Q * B = 0` or
+`(Q, B) = (1, 1)` with `n ≥ 3`; uniform strict oracle-PPT `SymmetricINDCPAOn` security lives in
+`PseudorandomFunction.indcpa_ofbWordEncrypt`. -/
 theorem ofbWord_indistinguishableWithin_queries
     {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
