@@ -52,18 +52,19 @@ and Zohner [DemmlerSchneiderZohner2015] (NDSS 2015, Sections III–IV, pp. 5–8
   - Per-instance `Y2B` + garbled-`B2A` (`k`-OT via `batchOTWorld`) realization of garbled-circuit
     `Y2A` (step toward §IV-F, p. 8; `y2aGarbledProtocol`) over
     `CslibFrontier.Crypto.Protocols.MPC.Yao` on `y2aAdderCircuit k` in `batchOTWorld k (K × Bool)`.
-  - Output correctness, exact zero-advantage garbler privacy against `{0}`, and concrete fixed-`k`
-    PRF-reduction semi-honest evaluator privacy against `{1}` for all three protocols.
+  - Output correctness and exact zero-advantage garbler privacy against `{0}` for all three
+    protocols (computational PRF-reduction evaluator privacy against `{1}` deferred to #13261 /
+    #5293).
 
 ## Scope and modeling simplifications
 
 * **Semi-honest hybrid-model privacy:** the OT-hybrid protocols in `OTConversions` prove output
   correctness and exact joint view-and-output `PerfectSemiHonestPrivate` against all static
   coalitions `I : Finset (Fin 2)` in `noOracleWorld` or `batchOTWorld`, and the garbled-circuit
-  protocols in `GarbledConversions` prove output correctness, exact garbler privacy (`{0}`), and
-  concrete fixed-`k` PRF-bounded evaluator privacy (`{1}`) in `batchOTWorld k (K × Bool)`. No
-  asymptotic security parameter, OT-extension instantiation, C-OT bit truncation (§IV-E), PPT
-  simulator/reduction certification, or malicious security is formalized.
+  protocols in `GarbledConversions` prove output correctness and exact garbler privacy (`{0}`) in
+  `batchOTWorld k (K × Bool)`. Computational evaluator PRF-reduction privacy (`{1}`), asymptotic
+  security parameter, OT-extension instantiation, C-OT bit truncation (§IV-E), PPT
+  simulator/reduction certification (#13261 / #5293), and malicious security are not formalized.
 * **Sign convention and `k`-OT realization in `y2aGarbledProtocol`:** `y2aGarbledProtocol`
   realizes `Y2B` + garbled-`B2A` (`k` OTs via `batchOTWorld k (K × Bool)` inside `MPC.Yao`),
   computing `(-r, x + r)` over `y2aAdderCircuit k` rather than DSZ15 §IV-F's 0-OT wire-key-reuse

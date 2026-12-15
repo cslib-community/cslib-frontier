@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.MPC.ABY.Basic
 public import CslibFrontier.Crypto.Protocols.MPC.ABY.OTConversions
+public import CslibFrontier.Foundations.Data.BitString.RippleCarry
 
 /-!
 # ABY arithmetic–Yao algebraic conversions (`A2Y`, `A2B`, `Y2A`)
@@ -59,7 +60,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.MPC.ABY
 
-open Cslib
+open Cslib Cslib.BitString
 
 /-! ### Algebraic Arithmetic–Yao Conversions (`a2y`, `a2b`, `y2a`) -/
 

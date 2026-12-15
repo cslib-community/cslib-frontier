@@ -32,7 +32,8 @@ public section
 
 namespace CslibFrontierTests.Crypto.ABY
 
-open Cslib Cslib.Crypto.Garbling Cslib.Crypto.Protocols.MPC Cslib.Crypto.Protocols.MPC.ABY
+open Cslib Cslib.Circuits.Boolean Cslib.Crypto.Garbling Cslib.Crypto.Protocols.MPC
+  Cslib.Crypto.Protocols.MPC.ABY
 open Cslib.Probability
 
 section ConcreteWitnessK4

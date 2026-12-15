@@ -12,9 +12,6 @@ public import CslibFrontier.Crypto.Protocols.MPC.ABY.OTConversions
 public import CslibFrontier.Crypto.Protocols.MPC.ABY.RippleCircuit
 public import CslibFrontier.Crypto.Protocols.MPC.MapOutput
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.ShareOutput
-import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -35,18 +32,13 @@ ripple-carry adder circuits in `CslibFrontier.Crypto.Protocols.MPC.ABY.RippleCir
      `(BitString.equivZModPow2 k).symm (a.secret)`.
    - Perfect garbler privacy (`idealJoint_a2y_garbler`, `semiHonestAdvantage_a2y_garbler`): exact
      advantage `0` against a corrupted garbler `{0}`.
-   - Concrete PRF-reduction evaluator privacy (`semiHonestAdvantage_a2y_evaluator_le`): per-instance
-     PRF-sum bound against a corrupted evaluator `{1}` via
-     `semiHonestAdvantage_yaoShare_evaluator_le`, `injective_outputs_rippleAddCircuit`, and
-     `terminal_outputs_rippleAddCircuit`.
 2. **Garbled-circuit Arithmetic-to-Boolean (`a2bProtocol = Y2B ∘ A2Y`, step toward Section IV-D,
    p. 7):** post-composes `y2bLocalMap k K` onto `a2yProtocol` via `Protocol.mapOutput` with zero
    additional communication.
    - Output correctness (`a2bProtocol_correct`): every run outputs Boolean shares XORing to
      `(BitString.equivZModPow2 k).symm (a.secret)`.
-   - Perfect garbler privacy (`idealJoint_a2b_garbler`, `semiHonestAdvantage_a2b_garbler`) and
-     concrete PRF-reduction evaluator privacy (`semiHonestAdvantage_a2b_evaluator_le`) via the
-     shared `a2yMapEvaluatorDistinguisher`.
+   - Perfect garbler privacy (`idealJoint_a2b_garbler`, `semiHonestAdvantage_a2b_garbler`): exact
+     advantage `0` against `{0}`.
 3. **`Y2B` + garbled-`B2A` (`k`-OT) Yao-to-Arithmetic (`y2aGarbledProtocol`, step toward
    Section IV-F, p. 8):** rather than DSZ15 §IV-F's 0-OT wire-key-reuse subtraction circuit, this
    realizes `y2aViaB2AFunctionality` by decoding `YShare` colour bits and running standard decoding
@@ -58,17 +50,18 @@ ripple-carry adder circuits in `CslibFrontier.Crypto.Protocols.MPC.ABY.RippleCir
      outputs sum to `BitString.equivZModPow2 k x`.
    - Perfect garbler privacy (`idealJoint_y2aGarbled_garbler`,
      `semiHonestAdvantage_y2aGarbled_garbler`): exact advantage `0` against `{0}`.
-   - Concrete PRF-reduction evaluator privacy (`semiHonestAdvantage_y2aGarbled_evaluator_le`):
-     per-instance linear `3 * k + (y2aAdderCircuit k).size`-wire PRF-sum bound using
-     `y2aGarbledReduction` (`isQueryBounded_y2aGarbledReduction`) and `Garbling.Privacy`.
 
 ## Scope and modeling simplifications
 
-* **Single-instance concrete PRF-reduction lemmas (not asymptotic security headlines):** like
-  `MPC.Yao` and `MPC.Yao.ShareOutput`, all three protocols work in `batchOTWorld k (K × Bool)` for
-  fixed `k`, `F`, and `tw` with no `PseudorandomFunction` assumption, asymptotic security parameter,
-  OT-extension instantiation, or PPT simulator/reduction certification (tracked in #13261 and
-  #5293); no `register_result` entry is claimed until an asymptotic PPT/PRF family lands.
+* **Single-instance hybrid protocols (deferred evaluator PRF reductions and asymptotic headlines):**
+  like `MPC.Yao` and `MPC.Yao.ShareOutput`, all three protocols work in `batchOTWorld k (K × Bool)`
+  for fixed `k`, `F`, and `tw` with no `PseudorandomFunction` assumption, asymptotic security
+  parameter, OT-extension instantiation, or PPT simulator/reduction certification (tracked in
+  #13261 and #5293); computational evaluator PRF-reduction privacy bounds against `{1}` (and their
+  reduction distinguishers) are split out to follow-up work under #13261 and #5293 while
+  `a2yEvaluatorSim`, `a2bEvaluatorSim`, and `y2aGarbledEvaluatorSim` define the evaluator
+  simulation interfaces. No `register_result` entry is claimed until an asymptotic PPT/PRF family
+  lands.
 * **`Y2B` + garbled-`B2A` (`k`-OT) realization in `y2aGarbledProtocol` vs.
   [DemmlerSchneiderZohner2015] §IV-F (p. 8):** `y2aGarbledProtocol` computes `(-r, x + r)` over
   `y2aAdderCircuit k` (using `k` uniform 5-gate adder stages = `k` AND gates rather than `k - 1`
@@ -85,39 +78,30 @@ ripple-carry adder circuits in `CslibFrontier.Crypto.Protocols.MPC.ABY.RippleCir
   `Cslib.Crypto.Protocols.MPC.ABY.yaoSharePartyEquiv`,
   `Cslib.Crypto.Protocols.MPC.ABY.a2yFunctionality`, `Cslib.Crypto.Protocols.MPC.ABY.a2yProtocol`,
   `Cslib.Crypto.Protocols.MPC.ABY.a2yGarblerSim`,
-  `Cslib.Crypto.Protocols.MPC.ABY.a2yEvaluatorSim`,
-  `Cslib.Crypto.Protocols.MPC.ABY.a2yMapEvaluatorDistinguisher`: garbled-circuit `A2Y` and its
-  shared output-mapped evaluator distinguisher.
+  `Cslib.Crypto.Protocols.MPC.ABY.a2yEvaluatorSim`: garbled-circuit `A2Y`.
 * `Cslib.Crypto.Protocols.MPC.ABY.a2bFunctionality`, `Cslib.Crypto.Protocols.MPC.ABY.a2bProtocol`,
   `Cslib.Crypto.Protocols.MPC.ABY.a2bGarblerSim`,
   `Cslib.Crypto.Protocols.MPC.ABY.a2bEvaluatorSim`: garbled-circuit `A2B = Y2B ∘ A2Y`.
 * `Cslib.Crypto.Protocols.MPC.ABY.y2aCircuitIn`,
   `Cslib.Crypto.Protocols.MPC.ABY.y2aGarbledProtocol`,
   `Cslib.Crypto.Protocols.MPC.ABY.y2aGarbledGarblerSim`,
-  `Cslib.Crypto.Protocols.MPC.ABY.y2aGarbledEvaluatorSim`,
-  `Cslib.Crypto.Protocols.MPC.ABY.y2aEvaluatorDistinguisher`,
-  `Cslib.Crypto.Protocols.MPC.ABY.y2aGarbledReduction`: `k`-OT garbled-circuit `Y2A` over `MPC.Yao`
-  realizing `y2aViaB2AFunctionality` (reusing `TwoPartyCoins` from `ABY.Basic`).
+  `Cslib.Crypto.Protocols.MPC.ABY.y2aGarbledEvaluatorSim`: `k`-OT garbled-circuit `Y2A` over
+  `MPC.Yao` realizing `y2aViaB2AFunctionality` (reusing `TwoPartyCoins` from `ABY.Basic`).
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.MPC.ABY.a2yProtocol_correct`,
   `Cslib.Crypto.Protocols.MPC.ABY.idealJoint_a2y_garbler`,
-  `Cslib.Crypto.Protocols.MPC.ABY.semiHonestAdvantage_a2y_garbler`,
-  `Cslib.Crypto.Protocols.MPC.ABY.semiHonestAdvantage_a2y_evaluator_le`: `A2Y` correctness, exact
-  garbler privacy, and concrete PRF-reduction evaluator privacy.
+  `Cslib.Crypto.Protocols.MPC.ABY.semiHonestAdvantage_a2y_garbler`: `A2Y` correctness and exact
+  garbler privacy.
 * `Cslib.Crypto.Protocols.MPC.ABY.a2bProtocol_correct`,
   `Cslib.Crypto.Protocols.MPC.ABY.idealJoint_a2b_garbler`,
-  `Cslib.Crypto.Protocols.MPC.ABY.semiHonestAdvantage_a2b_garbler`,
-  `Cslib.Crypto.Protocols.MPC.ABY.semiHonestAdvantage_a2b_evaluator_le`: `A2B` correctness, exact
-  garbler privacy, and concrete PRF-reduction evaluator privacy.
+  `Cslib.Crypto.Protocols.MPC.ABY.semiHonestAdvantage_a2b_garbler`: `A2B` correctness and exact
+  garbler privacy.
 * `Cslib.Crypto.Protocols.MPC.ABY.y2aGarbledProtocol_correct`,
   `Cslib.Crypto.Protocols.MPC.ABY.idealJoint_y2aGarbled_garbler`,
-  `Cslib.Crypto.Protocols.MPC.ABY.semiHonestAdvantage_y2aGarbled_garbler`,
-  `Cslib.Crypto.Protocols.MPC.ABY.isQueryBounded_y2aGarbledReduction`,
-  `Cslib.Crypto.Protocols.MPC.ABY.semiHonestAdvantage_y2aGarbled_evaluator_le`: `k`-OT
-  garbled-circuit `Y2A` correctness, exact garbler privacy, query bound, and concrete PRF-reduction
-  evaluator privacy.
+  `Cslib.Crypto.Protocols.MPC.ABY.semiHonestAdvantage_y2aGarbled_garbler`: `k`-OT garbled-circuit
+  `Y2A` correctness and exact garbler privacy.
 
 ## References
 
@@ -135,7 +119,8 @@ public section
 
 namespace Cslib.Crypto.Protocols.MPC.ABY
 
-open Cslib Cslib.Circuits Cslib.Crypto.Garbling Cslib.Crypto.Protocols.MPC Cslib.Probability
+open Cslib Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean Cslib.Crypto.Garbling
+  Cslib.Crypto.Protocols.MPC Cslib.Probability
 
 private theorem evalWith_mapInput {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
     {In In' Coins Out : Fin m → Type} (enc : (i : Fin m) → In i → In' i)
@@ -156,16 +141,6 @@ private theorem realJoint_mapInput {m : ℕ} {spec : MultiOracleSpec} {sc : Sche
         (fun i : I => ⟨x i.val, (res.1 i).coins, (res.1 i).received⟩, res.2) := by
   simp only [Protocol.realJoint, evalWith_mapInput, PMF.map_comp]
   rfl
-
-private theorem partyView_singleton_input_one {spec : MultiOracleSpec} {sc : Schedule 2 spec}
-    {A : Type} {In' Coins : Fin 2 → Type} (x : Fin 2 → A)
-    (v : (i : ({1} : Finset (Fin 2))) → PartyView In' Coins sc i) :
-    (fun i : ({1} : Finset (Fin 2)) =>
-      (⟨x i.val, (v i).coins, (v i).received⟩ : PartyView (fun _ => A) Coins sc i)) =
-      fun i : ({1} : Finset (Fin 2)) => ⟨x 1, (v i).coins, (v i).received⟩ :=
-  funext fun ⟨i, hi⟩ => by
-    obtain rfl := Finset.mem_singleton.mp hi
-    rfl
 
 private def yGarblerShareEquiv (k : ℕ) (K : Type) :
     YGarblerShare k K ≃ ((Fin k → Bool → K) × BitString k) where
@@ -237,21 +212,6 @@ with local input bit-decomposition and output packaging. -/
       (fun i => a2yInputEnc k i.val (xI i))
       (fun i => (yaoSharePartyEquiv k K i.val).symm (yI i))
     return fun i => ⟨xI i, (v i).coins, (v i).received⟩
-
-/-- Induced `yaoShareProtocol` evaluator distinguisher for `a2yProtocol` composed with a local
-output map `post` (instantiated with `fun _ => id` for `A2Y` and `y2bLocalMap k K` for `A2B`). -/
-@[expose] def a2yMapEvaluatorDistinguisher (k : ℕ) {Out : Fin 2 → Type}
-    (post : (i : Fin 2) → YaoPartyType k K i → Out i) (x₁ : ZMod (2 ^ k))
-    (D : ((i : ({1} : Finset (Fin 2))) →
-        PartyView (fun _ => ZMod (2 ^ k)) (YaoCoins (rippleAddCircuit k) K)
-          (yaoShareSchedule (rippleAddCircuit k) K) i) ×
-      ((i : Fin 2) → Out i) → ProbComp Bool)
-    (p : ((i : ({1} : Finset (Fin 2))) →
-        PartyView (YaoIn k k) (YaoCoins (rippleAddCircuit k) K)
-          (yaoShareSchedule (rippleAddCircuit k) K) i) ×
-      ((i : Fin 2) → YaoShareOut k K i)) : ProbComp Bool :=
-  D (fun i => ⟨x₁, (p.1 i).coins, (p.1 i).received⟩,
-    fun i => post i (yaoSharePartyEquiv k K i (p.2 i)))
 
 private theorem eval_rippleAddCircuit_a2yInput (k : ℕ) (x : Fin 2 → ZMod (2 ^ k)) :
     (rippleAddCircuit k).eval (fullInterpretation (k := 2))
@@ -327,49 +287,6 @@ theorem semiHonestAdvantage_a2y_garbler (k : ℕ) [AddCommGroup K] [Fintype K]
     semiHonestAdvantage (a2yProtocol k F tw) (batchOTWorld k (K × Bool))
       (a2yFunctionality k K) {0} (a2yGarblerSim k K) x D = 0 :=
   (semiHonestAdvantage_eq_zero_iff _ _ _ _ _ x).mpr (idealJoint_a2y_garbler k F tw x) D
-
-/-- Concrete PRF-reduction evaluator privacy for garbled-circuit `A2Y` (fixed-`k` per-instance
-bound, not an asymptotic security theorem): when `tw` is injective, the semi-honest advantage of
-any distinguisher `D` against `a2yProtocol` with `a2yEvaluatorSim` is bounded by the sum of
-`k + k + (rippleAddCircuit k).size` PRF advantages of `reductionWithOut`. -/
-theorem semiHonestAdvantage_a2y_evaluator_le (k : ℕ) [AddCommGroup K] [Fintype K]
-    [Fintype T] [DecidableEq T] (F : K → T → K × Bool)
-    (tw : Slot (rippleAddCircuit k).topology → T) (htw : Function.Injective tw)
-    (x : Fin 2 → ZMod (2 ^ k))
-    (D : ((i : ({1} : Finset (Fin 2))) →
-        PartyView (fun _ => ZMod (2 ^ k)) (YaoCoins (rippleAddCircuit k) K)
-          (yaoShareSchedule (rippleAddCircuit k) K) i) ×
-      ((i : Fin 2) → YaoPartyType k K i) → ProbComp Bool) :
-    semiHonestAdvantage (a2yProtocol k F tw) (batchOTWorld k (K × Bool))
-        (a2yFunctionality k K) {1} (a2yEvaluatorSim k F tw) x D ≤
-      ∑ j ∈ Finset.range (k + k + (rippleAddCircuit k).size),
-        PRF.advantage F (reductionWithOut (rippleAddCircuit k) (fullInterpretation (k := 2)) F tw
-          (yaoInput fun i => a2yInputEnc k i (x i))
-          (yaoShareEvaluatorDistinguisher (rippleAddCircuit k) (a2yInputEnc k 1 (x 1))
-            ((rippleAddCircuit k).eval (fullInterpretation (k := 2))
-              (yaoInput fun i => a2yInputEnc k i (x i)))
-            (a2yMapEvaluatorDistinguisher k (fun _ => id) (x 1) D)) j) := by
-  have heq : semiHonestAdvantage (a2yProtocol k F tw) (batchOTWorld k (K × Bool))
-        (a2yFunctionality k K) {1} (a2yEvaluatorSim k F tw) x D =
-      semiHonestAdvantage (yaoShareProtocol (rippleAddCircuit k) (fullInterpretation (k := 2)) F tw)
-        (batchOTWorld k (K × Bool))
-        (yaoShareFunctionality (rippleAddCircuit k) (fullInterpretation (k := 2))) {1}
-        (yaoShareEvaluatorSim (rippleAddCircuit k) F tw) (fun i => a2yInputEnc k i (x i))
-        (a2yMapEvaluatorDistinguisher k (fun _ => id) (x 1) D) := by
-    rw [semiHonestAdvantage, semiHonestAdvantage]
-    refine congrArg₂ Game.advantage ?_ ?_
-    · simp only [idealJoint, a2yEvaluatorSim, a2yMapEvaluatorDistinguisher, pmf_norm,
-        eval_a2yFunctionality, Finset.restrict_def, Equiv.symm_apply_apply, id_eq]
-      refine congrArg (PMF.bind _) (funext fun y => congrArg (PMF.bind _) (funext fun v => ?_))
-      rw [partyView_singleton_input_one x v]
-    · rw [a2yProtocol, Protocol.realJoint_mapOutput, realJoint_mapInput, PMF.map_comp, PMF.bind_map]
-      refine congrArg (PMF.bind _) (funext fun res => ?_)
-      dsimp only [Function.comp_def, a2yMapEvaluatorDistinguisher, id_eq]
-      rw [partyView_singleton_input_one x res.1]
-  rw [heq]
-  exact semiHonestAdvantage_yaoShare_evaluator_le (rippleAddCircuit k)
-    (fullInterpretation (k := 2)) F tw htw (injective_outputs_rippleAddCircuit k)
-    (terminal_outputs_rippleAddCircuit k) _ _
 
 end A2Y
 
@@ -479,70 +396,6 @@ theorem semiHonestAdvantage_a2b_garbler (k : ℕ) [AddCommGroup K] [Fintype K]
       (a2bFunctionality k) {0} (a2bGarblerSim k K) x D = 0 :=
   (semiHonestAdvantage_eq_zero_iff _ _ _ _ _ x).mpr (idealJoint_a2b_garbler k F tw x) D
 
-private theorem map_activeKey_uniform (k : ℕ) (K : Type) [Fintype K] [Nonempty K]
-    (s : BitString k) :
-    (PMF.uniformOfFintype (Fin k → Bool → K)).map (fun gKey j => gKey j (s j)) =
-      PMF.uniformOfFintype (Fin k → K) := by
-  let emb : Fin k ↪ Fin k × Bool := ⟨fun j => (j, s j), fun _ _ h => (Prod.mk.inj h).1⟩
-  conv_rhs => rw [← PMF.uniformOfFintype_pi_map_comp_embedding emb]
-  relabel_uniform (Equiv.curry (Fin k) Bool K).symm with g
-
-/-- Concrete PRF-reduction evaluator privacy for garbled-circuit `A2B` (fixed-`k` per-instance
-bound, not an asymptotic security theorem): when `tw` is injective, the semi-honest advantage of
-any distinguisher `D` against `a2bProtocol` with `a2bEvaluatorSim` is bounded by the sum of
-`k + k + (rippleAddCircuit k).size` PRF advantages of `reductionWithOut`. -/
-theorem semiHonestAdvantage_a2b_evaluator_le (k : ℕ) [AddCommGroup K] [Fintype K]
-    [Fintype T] [DecidableEq T] (F : K → T → K × Bool)
-    (tw : Slot (rippleAddCircuit k).topology → T) (htw : Function.Injective tw)
-    (x : Fin 2 → ZMod (2 ^ k))
-    (D : ((i : ({1} : Finset (Fin 2))) →
-        PartyView (fun _ => ZMod (2 ^ k)) (YaoCoins (rippleAddCircuit k) K)
-          (yaoShareSchedule (rippleAddCircuit k) K) i) ×
-      (Fin 2 → BitString k) → ProbComp Bool) :
-    semiHonestAdvantage (a2bProtocol k F tw) (batchOTWorld k (K × Bool))
-        (a2bFunctionality k) {1} (a2bEvaluatorSim k F tw) x D ≤
-      ∑ j ∈ Finset.range (k + k + (rippleAddCircuit k).size),
-        PRF.advantage F (reductionWithOut (rippleAddCircuit k) (fullInterpretation (k := 2)) F tw
-          (yaoInput fun i => a2yInputEnc k i (x i))
-          (yaoShareEvaluatorDistinguisher (rippleAddCircuit k) (a2yInputEnc k 1 (x 1))
-            ((rippleAddCircuit k).eval (fullInterpretation (k := 2))
-              (yaoInput fun i => a2yInputEnc k i (x i)))
-            (a2yMapEvaluatorDistinguisher k (y2bLocalMap k K) (x 1) D)) j) := by
-  let D' : ((i : ({1} : Finset (Fin 2))) →
-      PartyView (fun _ => ZMod (2 ^ k)) (YaoCoins (rippleAddCircuit k) K)
-        (yaoShareSchedule (rippleAddCircuit k) K) i) ×
-      ((i : Fin 2) → YaoPartyType k K i) → ProbComp Bool :=
-    fun p => D (p.1, fun i => y2bLocalMap k K i (p.2 i))
-  have heq : semiHonestAdvantage (a2bProtocol k F tw) (batchOTWorld k (K × Bool))
-        (a2bFunctionality k) {1} (a2bEvaluatorSim k F tw) x D =
-      semiHonestAdvantage (a2yProtocol k F tw) (batchOTWorld k (K × Bool))
-        (a2yFunctionality k K) {1} (a2yEvaluatorSim k F tw) x D' := by
-    rw [semiHonestAdvantage, semiHonestAdvantage]
-    refine congrArg₂ Game.advantage ?_ ?_
-    · let s := (BitString.equivZModPow2 k).symm (x 0 + x 1)
-      simp only [idealJoint, a2bFunctionality, a2bEvaluatorSim, a2yFunctionality,
-        ProbComp.eval_sampleAdditiveShares_two, pmf_norm, ProbComp.eval_uniform, D']
-      simp_rw [← map_activeKey_uniform k K s, PMF.bind_map]
-      rw [PMF.bind_comm]
-      symm
-      relabel_uniform (yGarblerShareEquiv k K) with g
-      have hsim : (fun i : ({1} : Finset (Fin 2)) =>
-          Fin.cases (motive := fun j => j ∈ ({1} : Finset (Fin 2)) → YaoPartyType k K j)
-            (fun h => absurd (Finset.mem_singleton.mp h) (by decide))
-            (fun j h l => (g.key l (s l), (Fin.cases (motive := fun _ => BitString k) g.perm
-              (fun _ => s - g.perm) j.succ) l)) i.val i.property) =
-          fun i : ({1} : Finset (Fin 2)) =>
-            Fin.cases (motive := YaoPartyType k K) g (fun _ j => g.label j (s j)) i.val :=
-        funext fun ⟨i, hi⟩ => by
-          obtain rfl := Finset.mem_singleton.mp hi
-          rfl
-      dsimp only [yGarblerShareEquiv, Equiv.coe_fn_mk, Finset.restrict_def]
-      simp only [y2bLocalMap_a2yOut, hsim, s]
-    · rw [a2bProtocol, Protocol.realJoint_mapOutput, PMF.bind_map]
-      rfl
-  rw [heq]
-  exact semiHonestAdvantage_a2y_evaluator_le k F tw htw x D'
-
 end A2B
 
 /-! ### Section 3: `Y2B` + Garbled-`B2A` (`k`-OT) `Y2A` over `MPC.Yao` (Step toward DSZ15 §IV-F) -/
@@ -632,51 +485,6 @@ garbler coins for `y2aAdderCircuit k`, and constructs `P₀`'s view (receiving n
       ((BitString.equivZModPow2 k).symm (yI ⟨1, Finset.mem_singleton_self 1⟩))
     let ev := evaluatorView (y2aAdderCircuit k) (fun j => (act j).2) V
     return singletonView ⟨act, (), ev.received⟩
-
-/-- Garbled-circuit view distinguisher induced by an evaluator distinguisher `D` on
-`y2aGarbledProtocol` at fixed mask `r`. -/
-@[expose] def y2aEvaluatorDistinguisher (k : ℕ) (x : (i : Fin 2) → YaoPartyType k K i)
-    (r : ZMod (2 ^ k))
-    (D : ((i : ({1} : Finset (Fin 2))) →
-        PartyView (YaoPartyType k K)
-          (TwoPartyCoins (ZMod (2 ^ k) × GarblerCoins (y2aAdderCircuit k) K))
-          (yaoSchedule (y2aAdderCircuit k) K) i) ×
-      (Fin 2 → ZMod (2 ^ k)) → ProbComp Bool)
-    (V : View (y2aAdderCircuit k).topology K) : ProbComp Bool :=
-  let target := BitString.equivZModPow2 k (y2bLocalMap k K 0 (x 0) + y2bLocalMap k K 1 (x 1))
-  let ev := evaluatorView (y2aAdderCircuit k) (fun j => (x 1 j).2) V
-  D (singletonView ⟨x 1, (), ev.received⟩, Fin.cases (-r) (fun _ => target + r))
-
-/-- PRF adversary for hybrid step `j` of `y2aGarbledProtocol`: samples the additive mask `r`
-uniformly and delegates to `Garbling.reduction` on `y2aAdderCircuit k`. -/
-@[expose] noncomputable def y2aGarbledReduction (k : ℕ) [AddCommGroup K] [Fintype K]
-    (F : K → T → K × Bool) (tw : Slot (y2aAdderCircuit k).topology → T)
-    (x : (i : Fin 2) → YaoPartyType k K i)
-    (D : ((i : ({1} : Finset (Fin 2))) →
-        PartyView (YaoPartyType k K)
-          (TwoPartyCoins (ZMod (2 ^ k) × GarblerCoins (y2aAdderCircuit k) K))
-          (yaoSchedule (y2aAdderCircuit k) K) i) ×
-      (Fin 2 → ZMod (2 ^ k)) → ProbComp Bool)
-    (j : ℕ) : ProbOracleComp (fun _ : T => K × Bool) Bool := do
-  let r ← ProbOracleComp.sample (ProbComp.uniform (ZMod (2 ^ k)))
-  Garbling.reduction (y2aAdderCircuit k) (fullInterpretation (k := 2)) F tw
-    (yaoInput (y2aCircuitIn x r)) (y2aEvaluatorDistinguisher k x r D) j
-
-/-- Each `y2aGarbledReduction` makes at most one PRF oracle query per garbled-table slot. -/
-theorem isQueryBounded_y2aGarbledReduction (k : ℕ) [AddCommGroup K] [Fintype K]
-    (F : K → T → K × Bool) (tw : Slot (y2aAdderCircuit k).topology → T)
-    (x : (i : Fin 2) → YaoPartyType k K i)
-    (D : ((i : ({1} : Finset (Fin 2))) →
-        PartyView (YaoPartyType k K)
-          (TwoPartyCoins (ZMod (2 ^ k) × GarblerCoins (y2aAdderCircuit k) K))
-          (yaoSchedule (y2aAdderCircuit k) K) i) ×
-      (Fin 2 → ZMod (2 ^ k)) → ProbComp Bool)
-    (j : ℕ) :
-    (y2aGarbledReduction k F tw x D j).IsQueryBounded
-      (Fintype.card (Slot (y2aAdderCircuit k).topology)) :=
-  ProbOracleComp.isCostBounded_sample_bind fun r =>
-    Garbling.isQueryBounded_reduction (y2aAdderCircuit k) (fullInterpretation (k := 2)) F tw
-      (yaoInput (y2aCircuitIn x r)) (y2aEvaluatorDistinguisher k x r D) j
 
 private theorem eval_y2aAdderCircuit_in {k : ℕ} {K : Type}
     (x : (i : Fin 2) → YaoPartyType k K i) (r : ZMod (2 ^ k)) :
@@ -855,111 +663,6 @@ theorem semiHonestAdvantage_y2aGarbled_garbler (k : ℕ) [AddCommGroup K] [Finty
     semiHonestAdvantage (y2aGarbledProtocol k F tw) (batchOTWorld k (K × Bool))
       (y2aViaB2AFunctionality k K) {0} (y2aGarbledGarblerSim k K) x D = 0 :=
   (semiHonestAdvantage_eq_zero_iff _ _ _ _ _ x).mpr (idealJoint_y2aGarbled_garbler k F tw x) D
-
-private theorem realJoint_y2aGarbled_evaluator (k : ℕ) [AddCommGroup K] [Fintype K]
-    (F : K → T → K × Bool) (tw : Slot (y2aAdderCircuit k).topology → T)
-    (x : (i : Fin 2) → YaoPartyType k K i)
-    (D : ((i : ({1} : Finset (Fin 2))) →
-        PartyView (YaoPartyType k K)
-          (TwoPartyCoins (ZMod (2 ^ k) × GarblerCoins (y2aAdderCircuit k) K))
-          (yaoSchedule (y2aAdderCircuit k) K) i) ×
-      (Fin 2 → ZMod (2 ^ k)) → ProbComp Bool) :
-    ((y2aGarbledProtocol k F tw).realJoint (batchOTWorld k (K × Bool)) {1} x).bind
-        (fun p => ProbComp.eval (D p)) =
-      (PMF.uniformOfFintype (ZMod (2 ^ k))).bind fun r =>
-        Garbling.realGame (y2aAdderCircuit k) (fullInterpretation (k := 2)) F tw
-          (yaoInput (y2aCircuitIn x r)) (y2aEvaluatorDistinguisher k x r D) := by
-  rw [Protocol.realJoint, evalWith_y2aGarbled, PMF.map_bind, PMF.bind_bind]
-  refine congrArg (PMF.bind _) (funext fun r => ?_)
-  have h1 := congrArg (fun μ => μ.bind fun res => ProbComp.eval (D
-      (singletonView (⟨x 1, (), (res.1 ⟨1, Finset.mem_singleton_self 1⟩).received⟩ :
-          PartyView (YaoPartyType k K)
-            (TwoPartyCoins (ZMod (2 ^ k) × GarblerCoins (y2aAdderCircuit k) K))
-            (yaoSchedule (y2aAdderCircuit k) K) 1),
-        Fin.cases (-r) (fun _ => BitString.equivZModPow2 k (res.2 1)))))
-    (realJoint_yao_evaluator (y2aAdderCircuit k) (fullInterpretation (k := 2)) F tw
-      (y2aCircuitIn x r))
-  have hyo : ∀ y : BitString k, yaoOutputs y 1 = y := fun _ => rfl
-  simp only [Protocol.realJoint, PMF.bind_map, Garbling.realGame, y2aEvaluatorDistinguisher,
-    pmf_norm, Function.comp_def, hyo, eval_y2aAdderCircuit_in, Equiv.apply_symm_apply] at h1 ⊢
-  refine Eq.trans ?_ h1
-  refine congrArg (PMF.bind _) (funext fun w => congrArg (fun v => ProbComp.eval (D (v, _)))
-    (funext fun ⟨i, hi⟩ => ?_))
-  obtain rfl := Finset.mem_singleton.mp hi
-  rfl
-
-private theorem idealJoint_y2aGarbled_evaluator (k : ℕ) [AddCommGroup K] [Fintype K]
-    (F : K → T → K × Bool) (tw : Slot (y2aAdderCircuit k).topology → T)
-    (x : (i : Fin 2) → YaoPartyType k K i)
-    (D : ((i : ({1} : Finset (Fin 2))) →
-        PartyView (YaoPartyType k K)
-          (TwoPartyCoins (ZMod (2 ^ k) × GarblerCoins (y2aAdderCircuit k) K))
-          (yaoSchedule (y2aAdderCircuit k) K) i) ×
-      (Fin 2 → ZMod (2 ^ k)) → ProbComp Bool) :
-    ProbComp.eval (idealJoint (y2aViaB2AFunctionality k K) {1}
-        (y2aGarbledEvaluatorSim k F tw) x >>= D) =
-      (PMF.uniformOfFintype (ZMod (2 ^ k))).bind fun r =>
-        Garbling.simGame (y2aAdderCircuit k) (fullInterpretation (k := 2)) F tw
-          (yaoInput (y2aCircuitIn x r)) (y2aEvaluatorDistinguisher k x r D) := by
-  simp only [idealJoint, y2aViaB2AFunctionality, b2aFunctionality, y2aGarbledEvaluatorSim,
-    ProbComp.eval_sampleAdditiveShares_two, Garbling.simGame, y2aEvaluatorDistinguisher, pmf_norm]
-  relabel_uniform (Equiv.neg (ZMod (2 ^ k))) with u₀
-  have h1 : Fin.cases (motive := fun _ : Fin 2 => ZMod (2 ^ k)) u₀
-      (fun _ =>
-        BitString.equivZModPow2 k (y2bLocalMap k K 0 (x 0) + y2bLocalMap k K 1 (x 1)) + -u₀) 1 =
-      BitString.equivZModPow2 k (y2bLocalMap k K 0 (x 0) + y2bLocalMap k K 1 (x 1)) + -u₀ := rfl
-  simp only [Equiv.neg_apply, Finset.restrict_def, sub_eq_add_neg]
-  rw [h1, ← eval_y2aAdderCircuit_in x (-u₀)]
-  refine congrArg (PMF.bind _) (funext fun V => congrArg (fun f => ProbComp.eval
-    (D (singletonView _, f))) (funext fun (i : Fin 2) => ?_))
-  fin_cases i
-  · exact (neg_neg u₀).symm
-  · rfl
-
-/-- Concrete PRF-reduction evaluator privacy for `k`-OT garbled-circuit `Y2A` (fixed-`k`
-per-instance bound, not an asymptotic security theorem): when `tw` is injective, the semi-honest
-advantage of any distinguisher `D` against `y2aGarbledProtocol` with `y2aGarbledEvaluatorSim` is at
-most the linear sum over all `k + k + k + (y2aAdderCircuit k).size` wires of
-`PRF.advantage F (y2aGarbledReduction ... j)`. -/
-theorem semiHonestAdvantage_y2aGarbled_evaluator_le (k : ℕ) [AddCommGroup K] [Fintype K]
-    [Fintype T] [DecidableEq T] (F : K → T → K × Bool)
-    (tw : Slot (y2aAdderCircuit k).topology → T) (htw : Function.Injective tw)
-    (x : (i : Fin 2) → YaoPartyType k K i)
-    (D : ((i : ({1} : Finset (Fin 2))) →
-        PartyView (YaoPartyType k K)
-          (TwoPartyCoins (ZMod (2 ^ k) × GarblerCoins (y2aAdderCircuit k) K))
-          (yaoSchedule (y2aAdderCircuit k) K) i) ×
-      (Fin 2 → ZMod (2 ^ k)) → ProbComp Bool) :
-    semiHonestAdvantage (y2aGarbledProtocol k F tw) (batchOTWorld k (K × Bool))
-        (y2aViaB2AFunctionality k K) {1} (y2aGarbledEvaluatorSim k F tw) x D ≤
-      ∑ j ∈ Finset.range ((k + k) + k + (y2aAdderCircuit k).size),
-        PRF.advantage F (y2aGarbledReduction k F tw x D j) := by
-  let H : ℕ → Game := fun j =>
-    (PMF.uniformOfFintype (ZMod (2 ^ k))).bind fun r =>
-      Garbling.hybridGame (y2aAdderCircuit k) (fullInterpretation (k := 2)) F tw
-        (yaoInput (y2aCircuitIn x r)) (y2aEvaluatorDistinguisher k x r D) j
-  have h0 : H 0 = ((y2aGarbledProtocol k F tw).realJoint (batchOTWorld k (K × Bool)) {1} x).bind
-      (fun p => ProbComp.eval (D p)) :=
-    (congrArg (PMF.bind _) (funext fun r => Garbling.hybridGame_zero _ _ _ _ _ _)).trans
-      (realJoint_y2aGarbled_evaluator k F tw x D).symm
-  have hN : H ((k + k) + k + (y2aAdderCircuit k).size) =
-      ProbComp.eval (idealJoint (y2aViaB2AFunctionality k K) {1}
-        (y2aGarbledEvaluatorSim k F tw) x >>= D) :=
-    (congrArg (PMF.bind _) (funext fun r => Garbling.hybridGame_of_le _ _ _ _ _ _ le_rfl)).trans
-      (idealJoint_y2aGarbled_evaluator k F tw x D).symm
-  rw [semiHonestAdvantage, Game.advantage_comm, ← h0, ← hN]
-  refine (Game.advantage_hybrid_le_sum H _).trans (Finset.sum_le_sum fun j _ => ?_)
-  rw [PRF.advantage]
-  refine le_of_eq (congrArg₂ Game.advantage ?_ ?_).symm
-  · simp only [H, ← Garbling.eval_realExperiment_reduction, PRF.realExperiment, y2aGarbledReduction,
-      ProbOracleComp.run, interp_norm, ProbComp.eval_bind, ProbComp.eval_uniform]
-    pmf_swap with r k0
-    rfl
-  · simp only [H, ← Garbling.eval_idealExperiment_reduction _ _ _ _ htw, PRF.idealExperiment,
-      y2aGarbledReduction, ProbOracleComp.run, interp_norm, ProbComp.eval_bind,
-      ProbComp.eval_uniform]
-    pmf_swap with r f0
-    rfl
 
 end Y2AGarbled
 
