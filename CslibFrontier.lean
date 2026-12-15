@@ -4800,6 +4800,7 @@ public import CslibFrontier.Tactic.BindChain
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.Size
 public import CslibFrontier.Computability.GenericRAM.Native.MeasurementFold
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.MetadataRuns
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.SelfCompositionDepthLowerBound
 public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.CertData1
 public import CslibFrontier.Computability.DecisionTree.And
@@ -14742,7 +14743,6 @@ public import CslibFrontier.Algorithms.Lean.Simplex.AvisChvatal
 public import CslibFrontier.Algorithms.WordRAM.PPSZ.Implied
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Select
 public import CslibFrontier.Crypto.Computational.LWE.Nonuniform
-public import CslibFrontier.Computability.Circuit.Boolean.Formula.SelfCompositionDepthLowerBound
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.SelfCompositionLowerBound
 public import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 public import CslibFrontier.Computability.Circuit.Boolean.RepeatedSquaring.LogSpace
