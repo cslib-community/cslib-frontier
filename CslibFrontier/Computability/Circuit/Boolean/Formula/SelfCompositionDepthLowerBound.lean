@@ -27,12 +27,12 @@ Depth consequences of the leaf-size bounds of
   on `n` by a lower-order additive term and is not super-linear: every `g` has
   `formulaDepth (g ⋄ g) ≤ 2 * formulaDepth g`.
 * The cut-sharing bound applies to every cut `Φ_top.bind ψ` of `g ⋄ g` whose top formula has depth
-  at most `p_cut` with `n / 16 ≤ p_cut ≤ n - 10 * ⌈log₂ n⌉`, whose at most
-  `S ≤ 2 ^ (p_cut - n / 16)` parts `ψ r` (not necessarily distinct) have depth at most `h`. It
-  bounds the sum of the two depth budgets: `17 * n / 16 < p_cut + h`. The depth of
-  `Φ_top.bind ψ` itself can be smaller when `Φ_top` has slack below `p_cut`.
+  at most `p_cut` with `k ≤ p_cut ≤ n - 10 * ⌈log₂ n⌉`, whose at most `S ≤ 2 ^ (p_cut - k)` parts
+  `ψ r` (not necessarily distinct) have depth at most `h`. It bounds the sum of the two depth
+  budgets: `n + k < p_cut + h`. This is not a bound on the depth of `Φ_top.bind ψ`, which can be
+  smaller, for instance when the deepest parts `ψ r` sit at shallow leaves of `Φ_top`.
 
-**Scope note.** The `n / 16` gap comes from the sharing assumption on `S`. The unrestricted bound
+**Scope note.** The gap `k` comes from the sharing assumption on `S`. The unrestricted bound
 `formulaDepth (g ⋄ g) ≥ 17 * n / 16` without a sharing hypothesis, and Question 7.4 of
 [ChukhinKulikovMihajlinSmal2026], remain open and are not claimed here.
 
@@ -40,8 +40,10 @@ Depth consequences of the leaf-size bounds of
 
 * `Cslib.Circuits.Boolean.selfComposition_formulaDepth_lower_bound_density`: with density `1 - ε`,
   `formulaDepth (g ⋄ g) ≥ n + 2 * log₂ n - 5 * log₂ (log₂ n)`.
-* `Cslib.Circuits.Boolean.selfComposition_cutSharing_depth_gt_seventeen_sixteenths`: with density
-  `1 - ε`, every shared cut as above has `17 * n / 16 < p_cut + h`.
+* `Cslib.Circuits.Boolean.selfComposition_cutSharing_depth_lower_bound_density`: with density
+  `1 - ε`, every shared cut as above with sharing deficit `k` has `n + k < p_cut + h`.
+* `Cslib.Circuits.Boolean.selfComposition_cutSharing_depth_gt_seventeen_sixteenths`: the case
+  `k = n / 16`, giving `17 * n / 16 < p_cut + h`.
 
 ## References
 
@@ -87,28 +89,29 @@ theorem selfComposition_formulaDepth_lower_bound_density :
   cast_linarith [hlog]
 
 open Classical in
-/-- **Cut-sharing bound on the sum of depth budgets.** Under the high-density event of
-`selfComposition_cutSharing_leafSize_lower_bound_density`, let `Φ_top.bind ψ` compute `g ⋄ g`,
-where `n / 16 ≤ p_cut ≤ n - 10 * ⌈log₂ n⌉`, `Φ_top` has depth at most `p_cut`, and the
-`S ≤ 2 ^ (p_cut - n / 16)` cut subformulas `ψ r` (not necessarily distinct) have depth at most
-`h`. Then `17 * n / 16 < p_cut + h`. -/
-theorem selfComposition_cutSharing_depth_gt_seventeen_sixteenths :
+/-- **Cut-sharing bound on the sum of depth budgets.** For any `ε > 0`, eventually at least a
+`1 - ε` fraction of `g : BooleanFunction n` satisfy the following for every sharing deficit `k`.
+Let `Φ_top.bind ψ` compute `g ⋄ g`, where `k ≤ p_cut ≤ n - 10 * ⌈log₂ n⌉`, `Φ_top` has depth at
+most `p_cut`, and the `S ≤ 2 ^ (p_cut - k)` cut subformulas `ψ r` (not necessarily distinct) have
+depth at most `h`. Then `n + k < p_cut + h`. -/
+theorem selfComposition_cutSharing_depth_lower_bound_density :
     ∀ ε : ℝ, 0 < ε → ∀ᶠ n : ℕ in atTop,
       (1 - ε) * (2 : ℝ) ^ (2 ^ n) ≤
         ((Finset.univ.filter fun g : BooleanFunction n =>
-            ∀ (p_cut h S : ℕ) (Φ_top : Formula signature S) (ψ : Fin S → Formula signature (n * n)),
-              n / 16 ≤ p_cut → p_cut ≤ n - 10 * Nat.clog 2 n →
-              S ≤ 2 ^ (p_cut - n / 16) →
+            ∀ (k p_cut h S : ℕ) (Φ_top : Formula signature S)
+              (ψ : Fin S → Formula signature (n * n)),
+              k ≤ p_cut → p_cut ≤ n - 10 * Nat.clog 2 n →
+              S ≤ 2 ^ (p_cut - k) →
               Φ_top.depthWith binaryCost ≤ p_cut →
               (∀ r : Fin S, (ψ r).depthWith binaryCost ≤ h) →
               (Φ_top.bind ψ).Computes interpretation (BooleanFunction.blockCompose g g) →
-              17 * n / 16 < p_cut + h).card : ℝ) := by
+              n + k < p_cut + h).card : ℝ) := by
   intro ε hε
   filter_upwards [selfComposition_cutSharing_leafSize_lower_bound_density ε hε,
-    eventually_ge_atTop 16,
+    eventually_ge_atTop 2,
     (Nat.tendsto_log_atTop one_lt_two).eventually
       (eventually_mul_add_one_pow_lt_pow (1 : ℝ) 5 (by norm_num : (1 : ℝ) < 4))]
-    with n hdens hn16 hlt_4
+    with n hdens hn2 hlt_4
   have hn_pos : (0 : ℝ) < (n : ℝ) := by positivity
   have hlog_pos : 0 < Real.logb 2 (n : ℝ) :=
     Real.logb_pos one_lt_two (by exact_mod_cast (by omega : 1 < n))
@@ -133,25 +136,46 @@ theorem selfComposition_cutSharing_depth_gt_seventeen_sixteenths :
     exact mul_lt_mul_of_pos_right hlog5_lt (by positivity : (0 : ℝ) < (2 : ℝ) ^ n)
   refine hdens.trans (Nat.cast_le.mpr (Finset.card_le_card fun g hg => ?_))
   rw [Finset.mem_filter] at hg ⊢
-  refine ⟨Finset.mem_univ _, fun p_cut h S Φ_top ψ hp_lo hp_hi hS hd_top hψd hcomp => ?_⟩
+  refine ⟨Finset.mem_univ _, fun k p_cut h S Φ_top ψ hp_lo hp_hi hS hd_top hψd hcomp => ?_⟩
   have hsum_lb := hg.2 p_cut S Φ_top ψ hp_hi hd_top hcomp
-  have hsum_le : ∑ r : Fin S, ((ψ r).leafSize : ℝ) ≤ (2 : ℝ) ^ (p_cut - n / 16 + h) := by
+  have hsum_le : ∑ r : Fin S, ((ψ r).leafSize : ℝ) ≤ (2 : ℝ) ^ (p_cut - k + h) := by
     have hleaf_r : ∀ r : Fin S, ((ψ r).leafSize : ℝ) ≤ (2 : ℝ) ^ h := fun r => by
       exact_mod_cast (leafSize_le_two_pow_depthWith_binaryCost (ψ r)).trans
         (Nat.pow_le_pow_right (by decide) (hψd r))
     calc ∑ r : Fin S, ((ψ r).leafSize : ℝ)
         ≤ ∑ _r : Fin S, (2 : ℝ) ^ h := Finset.sum_le_sum fun r _ => hleaf_r r
       _ = (S : ℝ) * (2 : ℝ) ^ h := by simp
-      _ ≤ (2 : ℝ) ^ (p_cut - n / 16) * (2 : ℝ) ^ h := by gcongr; exact_mod_cast hS
-      _ = (2 : ℝ) ^ (p_cut - n / 16 + h) := by rw [← pow_add]
+      _ ≤ (2 : ℝ) ^ (p_cut - k) * (2 : ℝ) ^ h := by gcongr; exact_mod_cast hS
+      _ = (2 : ℝ) ^ (p_cut - k + h) := by rw [← pow_add]
   by_contra hle
   push Not at hle
-  have hdiv17 : 17 * n / 16 = n + n / 16 := by
-    rw [show 17 * n = n + 16 * n by ring, Nat.add_mul_div_left _ _ (by decide)]
-    ring
-  have hexp_le : p_cut - n / 16 + h ≤ n := by omega
-  have hpow_le : (2 : ℝ) ^ (p_cut - n / 16 + h) ≤ (2 : ℝ) ^ n := by
+  have hexp_le : p_cut - k + h ≤ n := by omega
+  have hpow_le : (2 : ℝ) ^ (p_cut - k + h) ≤ (2 : ℝ) ^ n := by
     exact_mod_cast Nat.pow_le_pow_right (by decide) hexp_le
   linarith [h2n_lt, hsum_lb, hsum_le, hpow_le]
+
+open Classical in
+/-- **Seventeen-sixteenths cut-sharing bound.** The case `k = n / 16` of
+`selfComposition_cutSharing_depth_lower_bound_density`: for any `ε > 0`, eventually at least a
+`1 - ε` fraction of `g` satisfy `17 * n / 16 < p_cut + h` for every cut as there with
+`S ≤ 2 ^ (p_cut - n / 16)`. -/
+theorem selfComposition_cutSharing_depth_gt_seventeen_sixteenths :
+    ∀ ε : ℝ, 0 < ε → ∀ᶠ n : ℕ in atTop,
+      (1 - ε) * (2 : ℝ) ^ (2 ^ n) ≤
+        ((Finset.univ.filter fun g : BooleanFunction n =>
+            ∀ (p_cut h S : ℕ) (Φ_top : Formula signature S) (ψ : Fin S → Formula signature (n * n)),
+              n / 16 ≤ p_cut → p_cut ≤ n - 10 * Nat.clog 2 n →
+              S ≤ 2 ^ (p_cut - n / 16) →
+              Φ_top.depthWith binaryCost ≤ p_cut →
+              (∀ r : Fin S, (ψ r).depthWith binaryCost ≤ h) →
+              (Φ_top.bind ψ).Computes interpretation (BooleanFunction.blockCompose g g) →
+              17 * n / 16 < p_cut + h).card : ℝ) := by
+  intro ε hε
+  filter_upwards [selfComposition_cutSharing_depth_lower_bound_density ε hε] with n hdens
+  refine hdens.trans (Nat.cast_le.mpr (Finset.card_le_card fun g hg => ?_))
+  rw [Finset.mem_filter] at hg ⊢
+  refine ⟨Finset.mem_univ _, fun p_cut h S Φ_top ψ hp_lo hp_hi hS hd_top hψd hcomp => ?_⟩
+  have := hg.2 (n / 16) p_cut h S Φ_top ψ hp_lo hp_hi hS hd_top hψd hcomp
+  omega
 
 end Cslib.Circuits.Boolean
