@@ -364,6 +364,25 @@ Josh Alman, Arkadev Chattopadhyay and Ryan Williams.
 *16th Innovations in Theoretical Computer Science Conference (ITCS 2025)*, LIPIcs Vol. 325, Article No. 3, pp. 3:1–3:25, Schloss Dagstuhl, 2025 (bibliography key `AlmanChattopadhyayWilliams2025`). https://doi.org/10.4230/LIPIcs.ITCS.2025.3 . Checked firsthand on 2026-12-07 UTC against the open-access DROPS LIPIcs PDF (25 pages, printed pp. 3:1–3:25, SHA-256 `ddcd2d98fe8ff1293bf6ac6afecfe31f3aa2de6ccb3dabac37a9f22eb35a8a87`): Theorem 3 (p. 3:4; basis-independent `AND_m` sparsity–degree–error lower bound proved via Lemma 47 and p. 3:25), Theorem 4 (p. 3:4; `DISJ_n` sparsity–error lower bound over `{0, b}`), Theorem 5 (p. 3:4; `COMP_n` sparsity–error lower bound over `{0, b}`), Theorem 7 (p. 3:5; `{-1, 1}` vs `{0, 1}` basis sensitivity of `COMP_n`), and Theorem 16 (p. 3:9; `{0, 1}`-basis `AND_m` lower bound).
 The paper states Theorem 7 for commutative rings not of characteristic `2`; [SparsityLowerBounds.lean](../CslibFrontier/Computability/Circuit/Boolean/ProbabilisticPoly/SparsityLowerBounds.lean) formalizes the `{-1, 1}` upper bound under `IsUnit (2 : R)` and proves the sharp integer boundary `compBool_two_int_pmOne_error_ge_quarter` showing that over `ℤ` (where `2` is not a unit) every `{-1, 1}` probabilistic polynomial for `COMP_2` has worst-case error at least `1/4`.
 
+<a id="almanli2026"></a>
+## almanli2026
+
+Josh Alman and Baitian Li.
+[Asymptotic Rank Speedup Theorems, Revisited](https://doi.org/10.4230/LIPIcs.CCC.2026.36).
+CCC 2026, LIPIcs 383, pp. 36:1–36:42 (bibliography key `AlmanLi2026`).
+Checked the [published text](https://drops.dagstuhl.de/storage/00lipics/lipics-vol383-ccc2026/html/LIPIcs.CCC.2026.36/LIPIcs.CCC.2026.36.html).
+[Perimeter](../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/Perimeter.lean) proves the maximum clause of Proposition 9 with the coordinates of Definition 8 given by binary wire exponents.
+[DirectSum](../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/DirectSum.lean) uses the averaging argument of Appendix A, Theorem 43, with the three cyclic permutations.
+The Lean statement allows a polynomial degeneration over the same field to a tensor from which a power of the block sum is obtained by restriction.
+Taking power one and the identity restriction gives the direct-sum inequality.
+For positive dimensions with at least one volume greater than one (Theorem 2), the volume sum increases strictly, so the bound at the solution of the paper’s equation follows by taking that solution as the trial exponent.
+The paper uses rational local maps (§3.1).
+To convert them to polynomial maps, clear poles at zero by multiplying each map by a power of the parameter and truncate each resulting Taylor expansion through the sum of these powers.
+This preserves the leading output coefficient at that order.
+Conversely, divide one polynomial map by the parameter to that order.
+This convention comparison is mathematical commentary.
+Lean works directly with the coefficient condition.
+
 <a id="almanwilliams2017"></a>
 ## almanwilliams2017
 
@@ -744,6 +763,16 @@ Anurag Anshu, Nikolas P. Breuckmann and Chinmay Nirkhe.
 Bibliographic metadata and section-level overview (Sections 2–3 on small-set boundary expansion and clustering of low-energy CSS distributions) were checked against arXiv/publisher records on 2026-12-07 UTC; the full published PDF was not inspected locally in this pass.
 Cited by [CSSCode.lean](../CslibFrontier/Foundations/Quantum/CSSCode.lean) and [SmallSetExpansion.lean](../CslibFrontier/Foundations/Quantum/SmallSetExpansion.lean).
 
+<a id="anthropiclattices2026p02"></a>
+## anthropiclattices2026p02
+
+Anthropic.
+*Approximate search SVP reduces to SIS and SIVP and, quantumly, to LWE and GapSVP*.
+November 2026 (bibliography key `AnthropicLattices2026P02`), Paper 2 of the `lattices` formalization at https://github.com/anthropics/formal-math/tree/6bb031d7ecd6f25331359cd20e5d4333f389da9b/lattices (Apache-2.0); PDF `lattices/papers/02-search-svp-to-sis-and-lwe.pdf` (SHA-256 `98374475fc7853a167716b524bef3ac093ca60a5c93b27e9af8b3974aaa78eb3`).
+The repository README states that the results were discovered by an internal AI research model and that the formalization was written by AI models; it is a research artifact that is not maintained.
+Read firsthand on 2026-12-13: Section 5 (*Gaussian samples modulo a lattice*, printed pp. 29–31), covering Definition 5.1 (Gaussian distribution on a closed subgroup and mixtures of discrete Gaussians on cosets of a sublattice, p. 29), Lemma 5.2 (conditional distribution given the coset, p. 29), Lemma 5.3 (mean, trace-norm second moment, and affine-subspace anti-concentration under `ρ_{√2}(Λ* \ {0}) ≤ ε̄`, pp. 29–30), Lemma 5.5 (approximate Stein identity for coset-Gaussian mixtures, pp. 30–31), and Lemma 5.6 (subspace avoidance for linear maps, p. 31).
+Cited in [SublatticeStein.lean](../CslibFrontier/Foundations/Probability/Gaussian/SublatticeStein.lean); integration is tracked in [#16720](https://github.com/cslib-community/cslib-frontier/issues/16720).
+
 <a id="anthropiclattices2026p03"></a>
 ## anthropiclattices2026p03
 
@@ -764,6 +793,17 @@ The repository README states that the results were discovered by an internal AI 
 Read firsthand on 2026-12-13 and rechecked on 2026-12-14: Definition 1.1 begins on p. 1; its parts (b) (p. 2, GapSVP in rank `n` within `γ ≥ 1` on full-rank lattices with a rational threshold `d > 0`, correct with probability at least `2/3`) and (c) (p. 2, decision LWE with errors the integer nearest to a continuous Gaussian of width `αq`) are on p. 2.
 The abstract (p. 1) states the "solves GapSVP in infinitely many ranks" form of hardness, and Corollary 1.4 (p. 3) turns an adversary against encryption at infinitely many `n` into an algorithm that solves GapSVP for all but finitely many of these `n`.
 Cited in [GapSVPHard.lean](../CslibFrontier/Crypto/Computational/Lattice/GapSVPHard.lean) for `GapSVP.WorstCaseHard` and in [RegevSample.lean](../CslibFrontier/Foundations/Probability/Gaussian/RegevSample.lean) for `roundedGaussian_eq_toPMF_map_floor`; integration is tracked in [#16720](https://github.com/cslib-community/cslib-frontier/issues/16720).
+
+<a id="anthropicvpvnp2026"></a>
+## anthropicvpvnp2026
+
+Anthropic.
+*VP ≠ VNP over every field*, 23 November 2026, bibliography key `AnthropicVPVNP2026`.
+The AI-authored [paper](https://github.com/anthropics/formal-math/blob/11b6c7e3c927df2658f513b6b68ea7f8929c62c5/vp-vnp/paper.pdf) and [Lean development](https://github.com/anthropics/formal-math/blob/11b6c7e3c927df2658f513b6b68ea7f8929c62c5/vp-vnp/Paper/Tensors.lean) are pinned at `11b6c7e`.
+Definition A.1 and Lemma A.2 (p. 19, `lem_exponents`) give the unit power law, wire pseudometric and tree bound over fields.
+[WireExponent](../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/WireExponent.lean) extends those statements to commutative semirings.
+The inventory entry covers these statements only.
+The paper's separation claim is outside its scope.
 
 <a id="apostolicobreslauergalil95"></a>
 ## apostolicobreslauergalil95
@@ -2023,6 +2063,61 @@ Julius Borcea and Petter Brändén.
 I. Linear Operators Preserving Stability."
 *Inventiones Mathematicae* 177(3), 541–569, 2009 (bibliography key `BorceaBranden2009`). https://doi.org/10.1007/s00222-009-0189-3 ; arXiv:0809.0401, https://arxiv.org/abs/0809.0401 . Checked firsthand on 2026-12-07 UTC against `arXiv:0809.0401` (27 pp., SHA-256 `68fabaa5d6ca58be9091bbba281b78b28788b3de8f952ab43d75351c41bf9672`): Section 1.1 Theorems 1.1–1.4 (pp. 4–6, characterization of linear operators preserving multivariate stability) and Section 1.2 Lemmas 1.5–1.8 (pp. 6–7, fundamental properties of real and complex stable polynomials).
 Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) alongside [borceabranden2008](#borceabranden2008) and [gurvits2008](#gurvits2008).
+
+<a id="borgsbrautbarchayeslucier2016"></a>
+## borgsbrautbarchayeslucier2016
+
+Christian Borgs, Michael Brautbar, Jennifer Chayes and Brendan Lucier.
+*Maximizing Social Influence in Nearly Optimal Time*. arXiv:1212.0884v5, 22 June 2016 (bibliography key `BorgsBrautbarChayesLucier2016`).
+Checked the [v5 PDF](https://arxiv.org/pdf/1212.0884v5) on 2026-12-14 UTC (18 pages, SHA-256 `9b4b7c5a16fe5bec00f1f1c5f8008446a8e0c46998d9db9fffb945725bda1e5a`).
+See [§2, pp. 4–5](https://arxiv.org/pdf/1212.0884v5#page=5) for the independent live edges and [§3, p. 6](https://arxiv.org/pdf/1212.0884v5#page=7) for the uniform root, Algorithm 1 and Observation 3.2.
+[ReverseReachability.lean](../CslibFrontier/GameTheory/Network/ReverseReachability.lean) relates expected influence to reverse reachability and analyzes the deterministic `BuildSeedSet` step on indexed samples.
+[ReverseTrials.lean](../CslibFrontier/GameTheory/Network/ReverseTrials.lean) proves the product law for a fixed number $J$ of online reverse searches.
+Each row must contain all predecessors without duplicates.
+Extra candidates have activation probability zero.
+Each search draws a fresh uniform root and fresh edge replies.
+The implementation pads each empty row with a slot whose trial always fails and redirects failed trials to the current vertex.
+This preserves the visited set but can change the number of slots inspected.
+[ReverseFixedSample.lean](../CslibFrontier/GameTheory/Network/ReverseFixedSample.lean) gives an original fixed-sample analysis.
+Fix an independent cascade model $IC$ on $n=|V|$ vertices, $1\le k\le n$ and $\epsilon>0$.
+The feasible family $\mathcal F_k=\{S\subseteq V : |S|\le k\}$ has $L=\sum_{i=0}^k\binom{n}{i}$ members, including the empty set.
+Write $\sigma_{IC}(S)$ for expected influence and $\mathrm{OPT}=\max_{S\in\mathcal F_k}\sigma_{IC}(S)$.
+[§3, Lemma 3.5, p. 8](https://arxiv.org/pdf/1212.0884v5#page=9) states separate tail bounds for the hit count of a fixed feasible set under a budget-derived lower bound on $J$.
+Here all feasible sets use the same indexed family $\mathcal R_J$ of independent RR sets, with $J$ fixed before sampling.
+The concentration bounds for the hit count $C_{\mathcal R_J}(S)$ allow zero samples and zero thresholds.
+For $J>0$ and $0<\epsilon<1-1/e$, set $\widehat\sigma_{\mathcal R_J}(S)=n C_{\mathcal R_J}(S)/J$.
+A two-sided Bernstein bound and a union bound give $\Pr[\exists S\in\mathcal F_k:\lvert\widehat\sigma_{\mathcal R_J}(S)-\sigma_{IC}(S)\rvert\ge\epsilon\,\mathrm{OPT}/2]\le 2L\exp(-\epsilon^2J\,\mathrm{OPT}/(20n))$.
+The proof of [§3, Lemma 3.6, p. 9](https://arxiv.org/pdf/1212.0884v5#page=10) uses a greedy approximation guarantee for the sampled objective that does not follow from the stated estimation error alone.
+When the candidate list contains every vertex, `submodularGreedy_rrCoverage_spec` supplies that guarantee for $C_{\mathcal R_J}$.
+The simultaneous error bound applies to both a fixed optimum $S^*$ and the greedy output $S_g$ selected from the same family.
+Since every seed reaches itself, $\mathrm{OPT}\ge k$.
+For a failure probability bound $0<\beta<1$, choosing $J\ge 20n\log(2L/\beta)/(\epsilon^2 k)$ suffices for $|S_g|=k$ and $\sigma_{IC}(S_g)\ge(1-1/e-\epsilon)\mathrm{OPT}$ with probability at least $1-\beta$.
+The sample size condition implies $J>0$ in this range of $\beta$.
+The Lean guarantee also allows $\beta\ge1$, where the probability lower bound is nonpositive.
+For $\epsilon\ge1-1/e$, the influence comparison holds deterministically by nonnegativity and greedy still selects $k$ vertices.
+[ReverseReachabilityCost.lean](../CslibFrontier/GameTheory/Network/ReverseReachabilityCost.lean) charges one slot per external edge query.
+Write $d_v$ for the length of the padded incoming row of $v$ and $m_{\rm slot}=\sum_v d_v$.
+The transcript grows by $W(R)=\sum_{v\in R}d_v$ for a search from empty marks with result $R$.
+The singleton hit identity gives $\mathrm{AVG}=\mathbb E[W(R)]=\sum_{v\in V}d_v\sigma_{IC}(\{v\})/n$ without a seed budget.
+Exact rows give $d_v=\max(1,\deg^-(v))$.
+Extra candidates increase the charge whenever they lengthen the padded row.
+Adapting [§3, Claim 3.3, p. 7](https://arxiv.org/pdf/1212.0884v5#page=8) for $k\ge1$ gives $1\le\mathrm{AVG}=\mathbb E[W]\le m_{\rm slot}\mathrm{OPT}/n$.
+[ReverseSampling.lean](../CslibFrontier/GameTheory/Network/ReverseSampling.lean) keeps the first sample that brings cumulative cost to or above the positive integer budget $B$.
+The Lean argument `R` denotes the budget $B$.
+Each search costs at least one slot, so $B$ draws suffice and the final cost is less than $B+m_{\rm slot}$.
+We extend the stopping rule to $B=0$ by taking the empty prefix.
+The stopping index can reveal information about hits.
+Following [§3, Lemma 3.4, p. 7](https://arxiv.org/pdf/1212.0884v5#page=8) and the [proof of Theorem 3.1, pp. 9–10](https://arxiv.org/pdf/1212.0884v5#page=10), the proof compares two deterministic prefixes around $B/\mathrm{AVG}$.
+If the later endpoint exceeds the tape length, the entire tape gives the upper prefix.
+Both fixed and stopped sampling use [the same Bernstein bound](../CslibFrontier/Probability/Chernoff.lean) on a fixed subset of independent draws.
+At the earlier endpoint the proof bounds the hits of one fixed optimum over $\mathcal F_k$.
+At the later endpoint it bounds the hits of every size-$k$ set, since greedy always selects $k$ distinct vertices.
+[ReverseInfluenceSampling.lean](../CslibFrontier/GameTheory/Network/ReverseInfluenceSampling.lean) proves that the online program has the same output law as greedy on that stopped prefix.
+For $n\ge1$, $0\le k\le n$, $\epsilon>0$ and $B\ge2048m_{\rm slot} k\epsilon^{-2}\log n$, it returns $k$ seeds of influence at least $(1-1/e-\epsilon)\mathrm{OPT}$ with probability at least $3/5$.
+For $k=0$ or $k=n$, cardinality determines the output.
+For $\epsilon\ge1-1/e$, nonnegativity suffices for the influence comparison.
+This is an original slot-budget approximation step toward [§3, Theorem 3.1, p. 6](https://arxiv.org/pdf/1212.0884v5#page=7).
+The theorem's machine runtime and full graph-size guarantee remain open.
 
 <a id="borodin1977"></a>
 ## borodin1977
@@ -4045,11 +4140,13 @@ Vitaly Feldman, Elena Grigorescu, Lev Reyzin, Santosh S. Vempala and Ying Xiao.
 
 Pesech Feldman and Silvio Micali.
 "An Optimal Probabilistic Protocol for Synchronous Byzantine Agreement."
-*SIAM Journal on Computing* 26(4), 873–933, 1997. https://doi.org/10.1137/S0097539790187084 ; author-hosted scan (60 pages, omitting printed p. 892) https://people.csail.mit.edu/silvio/Selected%20Scientific%20Papers/Distributed%20Computation/An%20Optimal%20Probabilistic%20Algorithm%20for%20Byzantine%20Agreement.pdf . Locators refer to the SIAM journal pagination (checked against the author-hosted scan on 2026-12-04 and 2026-12-11): §3, pp. 888–889 (message bounds, unary bound input, Definition 10); §5.2, pp. 893–894 (Protocol Gradecast, Theorem 1, Claim T1-1, proof and remarks); and §6.2–6.3, pp. 896–909 (Definitions 12–13 on pp. 896–897, Lemma 2 on pp. 899–900, Theorem 2 on p. 900, Protocols `GradedSV` and `GradedR` on pp. 901–902, Verifiability Claims T2-1–T2-4 on pp. 902–905, and Unpredictability Claims T2-5–T2-7 and polynomial extension uniqueness on pp. 905–909).
+*SIAM Journal on Computing* 26(4), 873–933, 1997. https://doi.org/10.1137/S0097539790187084 ; author-hosted scan (60 pages, omitting printed p. 892) https://people.csail.mit.edu/silvio/Selected%20Scientific%20Papers/Distributed%20Computation/An%20Optimal%20Probabilistic%20Algorithm%20for%20Byzantine%20Agreement.pdf . Locators refer to the SIAM journal pagination (checked against the author-hosted scan on 2026-12-04, 2026-12-11, and 2026-12-13): §3, pp. 888–889 (message bounds, unary bound input, Definition 10); §5.2, pp. 893–894 (Protocol Gradecast, Theorem 1, Claim T1-1, proof and remarks); §6.2–6.3, pp. 896–909 (Definitions 12–13 on pp. 896–897, Lemma 2 on pp. 899–900, Theorem 2 on p. 900, Protocols `GradedSV` and `GradedR` on pp. 901–902, Verifiability Claims T2-1–T2-4 on pp. 902–905, and Unpredictability Claims T2-5–T2-7 and polynomial extension uniqueness on pp. 905–909); §7.1–7.2, pp. 909–922 (Definition 14 on p. 910, Protocol `OC` on p. 911, Lemmas 4–7 on pp. 910–921, and Theorem 3 on pp. 921–922; note printed p. 922 contains a minor arithmetic slip claiming `(1 - 1 / n) ^ n > e⁻¹`, whereas `(1 - 1 / n) ^ n < e⁻¹` for every `n ≥ 1`); and §8.1–8.2, pp. 923–927 (Definition 15 on p. 923, Protocol `BA` on p. 924, and Theorem 4 with Claims T4-1–T4-5 on pp. 923–926).
 Printed p. 892, containing Section 5.1's graded-broadcast definition, remains missing from the public MIT CSAIL scan and unread ([#11037](https://github.com/cslib-community/cslib-frontier/issues/11037)).
 [Byzantine/Gradecast.lean](../CslibFrontier/Computability/Distributed/Byzantine/Gradecast.lean) formalizes `gradecastOutput` over arbitrary `[Fintype P]` (`3 * t < Fintype.card P`, explicit thresholds `Fintype.card P - t` and `t + 1`, reusing `uniqueAboveOn` and `card_filter_le_sdiff_add` from [PhaseKing.lean](../CslibFrontier/Computability/Distributed/Byzantine/PhaseKing.lean) and `prevoteQuorum_unique` from [PartialSynchrony/Basic.lean](../CslibFrontier/Computability/Distributed/PartialSynchrony/Basic.lean)), message-bound `k` bitstring truncation (`boundedGradecastOutput`), Claim T1-1 (`claim_T1_1`), honest bit communication (`boundedGradecastHonestBitsSent_le`), and static-fault graded-broadcast steps (`validity`, `agreement_of_pos_grade`, `grade_gap_le_one`, and bounded counterparts) toward [#11037](https://github.com/cslib-community/cslib-frontier/issues/11037).
 [Byzantine/GradecastPolyTime.lean](../CslibFrontier/Computability/Distributed/Byzantine/GradecastPolyTime.lean) formalizes the multi-tape Turing-machine polynomial-time half of Theorem 1 in `n + k` (`boundedGradecast_polyTime_in_n_add_k`) as a static-fault intermediate step toward [#11037](https://github.com/cslib-community/cslib-frontier/issues/11037).
-[Byzantine/GradedVSS.lean](../CslibFrontier/Computability/Distributed/Byzantine/GradedVSS.lean) formalizes asymmetric bivariate polynomial interpolation (`existsUnique_bivarPoly_of_consistent`, combining Lemma 2 on pp. 899–900 with Claim T2-1 on p. 903) and static-fault intermediate steps for `GradedVSS = (GradedSV, GradedR)` (`gradedSV_semiunanimity`, `gradedSV_acceptance`, `finalShareView_eq_of_satisfied`, `gradedR_output_eq_of_honest_finalShareView`, `gradedVSS_verifiability`, `gradedSVAdvView_dist_eq`, `gradedSV_unpredictability`), leaving adaptive corruption, expected polynomial time, printed p. 892 verification, and results-inventory registration open under [#11037](https://github.com/cslib-community/cslib-frontier/issues/11037).
+[Byzantine/GradedVSS.lean](../CslibFrontier/Computability/Distributed/Byzantine/GradedVSS.lean) formalizes asymmetric bivariate polynomial interpolation (`existsUnique_bivarPoly_of_consistent`, combining Lemma 2 on pp. 899–900 with Claim T2-1 on p. 903) and static-fault intermediate steps for `GradedVSS = (GradedSV, GradedR)` (`gradedSV_semiunanimity`, `gradedSV_acceptance`, `finalShareView_eq_of_satisfied`, `gradedR_output_eq_of_honest_finalShareView`, `gradedVSS_verifiability`, `exists_gradedSV_secret_shift`, `gradedSVAdvView_dist_eq`, `gradedSV_unpredictability`).
+[Byzantine/ObliviousCommonCoin.lean](../CslibFrontier/Computability/Distributed/Byzantine/ObliviousCommonCoin.lean) formalizes `IsObliviousCommonCoin` (Definition 14, p. 910) and static-fault intermediate steps for Protocol `OC` on top of `Gradecast` and `GradedVSS` (`ocPlayerOK_honest`, `ocSum_eq_committedSum_of_playerOK`, `ocCommittedSum_uniform_conditioned`, `ocCoinLaw_false_ge`, `ocCoinLaw_true_ge`, `ocCoinLaw_isObliviousCommonCoin_exp`, `ocCoinLaw_isObliviousCommonCoin_quarter`, and canonical Bertrand-prime instantiation `exists_obliviousCommonCoin_quarter` over `ZMod q` with `|P| < q ≤ 2 * |P|` achieving constant fairness `1 / 4` for all `3 * t < |P|`).
+[Byzantine/FeldmanMicaliBA.lean](../CslibFrontier/Computability/Distributed/Byzantine/FeldmanMicaliBA.lean) formalizes static-fault intermediate steps for Protocol `BA` consuming `ObliviousCommonCoin` (`baRun_agreement`, `baRun_validity`, `baRun_not_allHonestDecided_le`, `tendsto_baRun_not_allHonestDecided`, `expectedIterations_le`, and end-to-end concrete instantiations `feldmanMicaliBA_concrete` and `exists_feldmanMicaliBA_constant_expected_iterations` achieving `(3 / 4) ^ r` non-termination decay and `expectedIterations ≤ 4` for all `3 * t < |P|`); adaptive mid-execution corruption, expected-polynomial-time TM bounds for `GradedVSS`/`OC`/`BA`, printed p. 892 (§5.1) verification, and results-inventory registration for all four static-fault modules remain open under [#11037](https://github.com/cslib-community/cslib-frontier/issues/11037).
 
 <a id="feldmanperkinsvempala2018"></a>
 ## feldmanperkinsvempala2018
@@ -7574,7 +7671,7 @@ Credited for the randomized phase-based maximal independent set paradigm formali
 Michael Luby.
 "LT Codes."
 *Proceedings of the 43rd Annual IEEE Symposium on Foundations of Computer Science (FOCS 2002)*, 271–280, 2002 (bibliography key `Luby2002`). https://doi.org/10.1109/SFCS.2002.1181950 . Bibliographic metadata checked via DOI record on 2026-12-10 UTC; the paywalled IEEE proceedings PDF was not directly inspected, so internal proposition, theorem, and page locators are not claimed.
-Formalized across three stacked layers tracked in [#13786](https://github.com/cslib-community/cslib-frontier/issues/13786): [LTCodes/Basic.lean](../CslibFrontier/Foundations/Data/Code/LTCodes/Basic.lean) defines parameterized Ideal and Robust Soliton distributions (`idealSoliton`, `idealSolitonPMF`, `robustSoliton`, `robustSolitonPMF`, with free real `R, δ` rather than fixed `c * log (K / δ) * √K`) with exact normalization, logarithmic expected-degree bounds, overhead bounds, and single-step release / cumulative coverage identities (`idealSoliton_release_prob_eq`, `idealSoliton_cov_sum_eq`); [LTCodes/Peeling.lean](../CslibFrontier/Foundations/Data/Code/LTCodes/Peeling.lean) defines the bipartite LT encoder (`ltEncode`), deterministic least-index degree-1 peeling decoder (`ltPeel`), soundness (`ltPeel_sound`), ripple-nonemptiness completeness (`ltPeel_complete_iff_ripple_nonempty`), least-index stopping-set equivalence (`ltPeelComplete_iff_no_stoppingSet`), and encoding injectivity (`ltEncode_injective_of_ltPeelComplete`); [LTCodes/Bounds.lean](../CslibFrontier/Foundations/Data/Code/LTCodes/Bounds.lean) establishes the Phase 1A/1B release-rate lower bounds (`robustSoliton_release_ge_phase1A`, `robustSoliton_release_ge_phase1B`) and Phase 2 cumulative coverage bound (`robustSoliton_cov_sum_ge`); [LTCodes/Ensemble.lean](../CslibFrontier/Foundations/Data/Code/LTCodes/Ensemble.lean) defines the random LT ensemble (`ltSymbolPMF`, `ltGraphPMF`) and release-time marginals (`releaseTimePMF_zero_toReal`, `releaseTimePMF_succ_toReal`); [LTCodes/Coupling.lean](../CslibFrontier/Foundations/Data/Code/LTCodes/Coupling.lean) defines the abstract dart-throwing ripple process (`abstractRipplePMF`) and proves exact deferred-decision coupling (`ltGraphPMF_peelFail_eq_abstractRippleFail`); and [LTCodes/Coverage.lean](../CslibFrontier/Foundations/Data/Code/LTCodes/Coverage.lean) proves the Phase 2 late-step ripple failure bound (`abstractRippleFail_late_le_exp`, `abstractRippleFail_late_le`) (Layers 1–2 omit the sequential Chernoff concentration and full `1 - δ` recovery arguments, deferred to Layer 3).
+Formalized across three stacked layers tracked in [#13786](https://github.com/cslib-community/cslib-frontier/issues/13786): [LTCodes/Basic.lean](../CslibFrontier/Foundations/Data/Code/LTCodes/Basic.lean) defines parameterized Ideal and Robust Soliton distributions (`idealSoliton`, `idealSolitonPMF`, `robustSoliton`, `robustSolitonPMF`, with free real `R, δ` rather than fixed `c * log (K / δ) * √K`) with exact normalization, logarithmic expected-degree bounds, overhead bounds, and single-step release / cumulative coverage identities (`idealSoliton_release_prob_eq`, `idealSoliton_cov_sum_eq`); [LTCodes/Peeling.lean](../CslibFrontier/Foundations/Data/Code/LTCodes/Peeling.lean) defines the bipartite LT encoder (`ltEncode`), deterministic least-index degree-1 peeling decoder (`ltPeel`), soundness (`ltPeel_sound`), ripple-nonemptiness completeness (`ltPeel_complete_iff_ripple_nonempty`), least-index stopping-set equivalence (`ltPeelComplete_iff_no_stoppingSet`), and encoding injectivity (`ltEncode_injective_of_ltPeelComplete`); [LTCodes/Bounds.lean](../CslibFrontier/Foundations/Data/Code/LTCodes/Bounds.lean) establishes the Phase 1A/1B release-rate lower bounds (`robustSoliton_release_ge_phase1A`, `robustSoliton_release_ge_phase1B`) and Phase 2 cumulative coverage bound (`robustSoliton_cov_sum_ge`); [LTCodes/Ensemble.lean](../CslibFrontier/Foundations/Data/Code/LTCodes/Ensemble.lean) defines the random LT ensemble (`ltSymbolPMF`, `ltGraphPMF`) and release-time marginals (`releaseTimePMF_zero_toReal`, `releaseTimePMF_succ_toReal`); [LTCodes/Coupling.lean](../CslibFrontier/Foundations/Data/Code/LTCodes/Coupling.lean) defines the abstract dart-throwing ripple process (`abstractRipplePMF`) and proves exact deferred-decision coupling (`ltGraphPMF_peelFail_eq_abstractRippleFail`); [LTCodes/Coverage.lean](../CslibFrontier/Foundations/Data/Code/LTCodes/Coverage.lean) proves the Phase 2 late-step ripple failure bound (`abstractRippleFail_late_le_exp`, `abstractRippleFail_late_le`); [LTCodes/Concentration.lean](../CslibFrontier/Probability/Coding/LTCodes/Concentration.lean) develops the sequential Chernoff coupling and interval-drop concentration bounds (`step0_fail_le`, `interval_drop_prob_le`); [LTCodes/Recovery.lean](../CslibFrontier/Probability/Coding/LTCodes/Recovery.lean) establishes the early-phase ripple maintenance bound (`abstractRippleFail_early_le`); and [LTCodes.lean](../CslibFrontier/Probability/Coding/LTCodes.lean) combines the pipeline into end-to-end Robust Soliton recovery (`lt_robustSoliton_recovery`, `lt_robustSoliton_recovery_peel`).
 
 <a id="lundeliuslynch1984"></a>
 ## lundeliuslynch1984
@@ -7983,7 +8080,7 @@ Ralph C. Merkle.
 *Communications of the ACM* 21(4), 294–299, 1978 (bibliography key `Merkle1978`).
 DOI: [10.1145/359460.359473](https://doi.org/10.1145/359460.359473).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no numbered result is claimed.
-Cited by [MerklePuzzles.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/MerklePuzzles.lean) (unregistered milestone toward `#13735`: random-oracle-model tag/key birthday-collision formulation — distinct from Merkle 1978's original symmetric-cipher puzzle construction — as an explicit `ROMKeyAgreement` protocol with honest agreement bound `≥ 1 / 2` for `N ≤ q ^ 2` and `≤ t / N` transcript-aware ROR security; citation metadata only).
+Cited by [MerklePuzzles.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/MerklePuzzles.lean) and [Concrete.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/Concrete.lean) (unregistered milestones toward `#13735`: random-oracle-model tag/key birthday-collision formulation — distinct from Merkle 1978's original symmetric-cipher puzzle construction — as an explicit `ROMKeyAgreement` protocol with honest agreement bound `≥ 1 / 2` for `N ≤ q ^ 2`, `≤ t / N` transcript-aware ROR security in `Game.IndistinguishableWithin`, dyadic asymptotic recovery, rate sharpness, and `q^2`-query break refutations; citation metadata only).
 
 <a id="metcalfburton2011"></a>
 ## metcalfburton2011
@@ -10591,8 +10688,8 @@ Footnote 5 on p. 5 elides parity and integer rounding in §3; the Lean proof rep
 Srinath Setty.
 "Spartan: Efficient and General-Purpose zkSNARKs Without Trusted Setup."
 *Advances in Cryptology – CRYPTO 2020*, Lecture Notes in Computer Science, 704–737, Springer, 2020 (bibliography key `Setty2020`). https://doi.org/10.1007/978-3-030-56877-1_25 . Bibliographic metadata verified via Crossref (`10.1007/978-3-030-56877-1_25`); the full conference PDF was not inspected locally for internal section or theorem locators.
-Motivated by this paper, [SpartanSumcheck.lean](../CslibFrontier/Crypto/Protocols/SpartanSumcheck.lean) formalizes a standalone committed-witness dense hypercube-indexed `SpartanR1CS` R1CS-to-Sumcheck polynomial IOP step (`OracleSpec.empty`) against a pre-fixed honest commitment `PCS.commit (multilinearExtension Z) rand` (`ValidPoly (multilinearExtension Z)`) under perfect `PolyCommitScheme.EvaluationBinding` and homogeneous `SpartanR1CS.Sat` (`spartanIOP_complete`, `spartanIOP_sound_le`), and [Spartan/Spark.lean](../CslibFrontier/Crypto/Protocols/Spartan/Spark.lean) formalizes the original algebraic sparse-matrix `Spark` encoding, offline read-only memory checking (`honestMemTrace_valid`, `memTrace_val_eq_of_valid`), fingerprinted grand-product soundness (`toOuterMeasure_tripleGrandProd_eq_le`, `toOuterMeasure_memCheck_le`), sparse-to-dense evaluation (`SparseMatrix.evalMLE_eq_sum`), and the 3-stage public-coin `sparkIOP` (`sparkIOP_complete`, `sparkIOP_rbrSound`, `sparkIOP_sound_le`).
-PCS-committed Spark tables, layered grand-product sumcheck, affine public-input wiring, extraction/knowledge soundness, zero-knowledge, and Fiat–Shamir compilation remain open (tracked in [#13571](https://github.com/cslib-community/cslib-frontier/issues/13571)); neither module is a primary-source checked `register_result` claim.
+Motivated by this paper, [SpartanSumcheck.lean](../CslibFrontier/Crypto/Protocols/SpartanSumcheck.lean) formalizes a standalone committed-witness dense hypercube-indexed `SpartanR1CS` R1CS-to-Sumcheck polynomial IOP step (`OracleSpec.empty`) against a pre-fixed honest commitment `PCS.commit (multilinearExtension Z) rand` (`ValidPoly (multilinearExtension Z)`) under perfect `PolyCommitScheme.EvaluationBinding` and homogeneous `SpartanR1CS.Sat` (`spartanIOP_complete`, `spartanIOP_sound_le`), [Spartan/Spark.lean](../CslibFrontier/Crypto/Protocols/Spartan/Spark.lean) formalizes the original algebraic sparse-matrix `Spark` encoding, offline read-only memory checking (`honestMemTrace_valid`, `memTrace_val_eq_of_valid`), fingerprinted grand-product soundness (`toOuterMeasure_tripleGrandProd_eq_le`, `toOuterMeasure_memCheck_le`), sparse-to-dense evaluation (`SparseMatrix.evalMLE_eq_sum`), and the 3-stage public-coin `sparkIOP` (`sparkIOP_complete`, `sparkIOP_rbrSound`, `sparkIOP_sound_le`), and [Spartan/AffineIOP.lean](../CslibFrontier/Crypto/Protocols/Spartan/AffineIOP.lean) composes the affine public-input R1CS-to-Sumcheck reduction (`affineAssign`, `eval_multilinearExtension_affineAssign`) with three `sparkIOP` instances and a single-query multilinear witness oracle (`mleOracleInterface`) to obtain straight-line round-by-round knowledge soundness (`spartanSparkIOP_complete`, `spartanSparkIOP_rbrKnowledgeSound`, `spartanSparkIOP_knowledgeSound_le`, `spartanSparkIOP_sound_le`).
+Cryptographic PCS compilation of the witness oracle and Spark tables, layered grand-product sumcheck, zero-knowledge blinding, Fiat–Shamir ROM compilation, and concrete runtime complexity bounds remain open (tracked in [#13571](https://github.com/cslib-community/cslib-frontier/issues/13571) and [#5293](https://github.com/cslib-community/cslib-frontier/issues/5293)); none of these modules is a primary-source checked `register_result` claim.
 
 <a id="seymour1992"></a>
 ## seymour1992
@@ -11473,7 +11570,7 @@ Cited in [PolyDesignNW.lean](../CslibFrontier/Computability/Complexity/Classes/B
 Salil Vadhan.
 "The Complexity of Differential Privacy."
 Tutorial manuscript, August 9, 2016, https://privacytools.seas.harvard.edu/files/privacytools/files/complexityprivacy_1.pdf ; published in *Tutorials on the Foundations of Cryptography*, edited by Yehuda Lindell, Information Security and Cryptography, Springer, 2017, pp. 347–450, https://doi.org/10.1007/978-3-319-57048-8_7 (bibliography key `Vadhan2016`).
-Cited in [RandomizedResponse.lean](../CslibFrontier/Privacy/DifferentialPrivacy/RandomizedResponse.lean) (§1.5, p. 6, randomized response with general bias `(1 ± ε) / 2` and `O(1 / (√n · ε))` additive accuracy).
+Cited in [RandomizedResponse.lean](../CslibFrontier/Privacy/DifferentialPrivacy/RandomizedResponse.lean) (§1.5, p. 6, randomized response with general bias `(1 ± ε) / 2` and `O(1 / (√n · ε))` additive accuracy) and [BayesianPrivacy.lean](../CslibFrontier/Privacy/DifferentialPrivacy/BayesianPrivacy.lean) (§1.6, pp. 8–11, Propositions 1.6 and 1.7, forward and converse Bayesian characterizations of pure differential privacy).
 
 <a id="valiant1976"></a>
 ## valiant1976
