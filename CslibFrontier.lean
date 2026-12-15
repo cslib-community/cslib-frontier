@@ -10888,7 +10888,6 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Cyclic
 public import CslibFrontier.Computability.Kolmogorov.Uncomputability
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contraction.Threshold
 public import CslibFrontier.Crypto.Computational.GGM.Reduction
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Widths
 public import CslibFrontier.Computability.Languages.Trace.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.ShannonSynthesis
 public import CslibFrontier.Logics.RealArithmetic.FormulaBooleanEvaluation

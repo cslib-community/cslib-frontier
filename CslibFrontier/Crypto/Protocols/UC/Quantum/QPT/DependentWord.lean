@@ -23,6 +23,7 @@ word alphabet of a security-dependent port.
 
 ## Main results
 
+* `DepQPTCertificate.preserve_qLinkHandle` preserves state encoding and the growth bound.
 * `isOraclePPTOn_qLinkHandleDep_take_one` certifies the interpreter with one-bit device replies.
 -/
 
@@ -53,13 +54,13 @@ abbrev qLinkHandleDepWith (read : List Bool → List Bool)
     (fun _ => codec p.secParam) p
 
 /-- Each linked request preserves canonical state words within the certified growth bound. -/
-theorem DepQPTCertificate.preserve_qLinkHandle
+theorem DepQPTCertificate.preserve_qLinkHandle {read : List Bool → List Bool}
     (b : DepQPTCertificate M iI iS lendI lendS) (p : PPTParam n)
     (req : (DeviceOperation ⊕ iS.Channel) × List Bool) (state : List Bool)
     (hstate : state ∈ Set.range (b.codec p.secParam p.corrupted).enc)
     (result : List Bool × List Bool)
     (hr : result ∈ OracleComp.support
-      (qLinkHandleDepWith (List.take 1) M iI iS lendI lendS b.own b.codec p req state)) :
+      (qLinkHandleDepWith read M iI iS lendI lendS b.own b.codec p req state)) :
     result.2 ∈ Set.range (b.codec p.secParam p.corrupted).enc ∧
       result.2.length ≤ state.length + b.growth p (callDecoder.decode req.2).1 := by
   rcases req with ⟨d | c, w⟩

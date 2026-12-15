@@ -7,8 +7,9 @@ Authors: Peter Rindal
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentWord
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.LinkSemantics
 public import CslibFrontier.Crypto.Protocols.UC.PPT.WordCodec
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentWord
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Tactic.RealizePPT
@@ -21,8 +22,17 @@ bound to the native composed activation. The caller runs with a cap on middle
 replies. The callee retains the external cap. A final remapping places the
 lent wires before the two private registers.
 
-`DepQPTCertificate.handle_comp` certifies the composed handler. A full certificate
-also requires a separate additive bound on persistent state growth.
+## Main definitions
+
+* `DepQStateCodec.comp` encodes the states of both machines in a single word.
+
+## Main results
+
+* `DepQPTCertificate.handle_comp` certifies the lowered composed activation. The bound
+  concerns replies in the support of the lowered callee, which may use an infinite reply type.
+
+A full certificate also needs initialization, normalization, lending lengths, elementary
+gates and an additive bound on persistent state growth. See C2 of #17208.
 -/
 
 public section
@@ -45,7 +55,7 @@ variable {n : ℕ} {OA OB : ℕ → Type} {ιI ιJ ιE : ℕ → Type}
 open WordCodec
 open PPTParam (withCap)
 
-/-- Use the two component codecs to represent the composed state. -/
+/-- Delimit the caller's state word and append the callee's state word. -/
 abbrev DepQStateCodec.comp (ca : DepQStateCodec A) (cb : DepQStateCodec B) :
     DepQStateCodec (fun κ C => (A κ C).comp (B κ C)) :=
   fun κ C => (ca κ C).prod (cb κ C)
@@ -64,25 +74,25 @@ private theorem start_ppt (b : DepQPTCertificate B iI iJ li lj) :
 
 /-- Interpret the outer word handler with the inner word handler. -/
 private def stage (a : DepQPTCertificate A iJ iE lj le) (b : DepQPTCertificate B iI iJ li lj)
-    (cap : ℕ → ℕ) (x : Call n iE.Channel) :
+    (cap : PPTParam n → ℕ) (x : Call n iE.Channel) :
     FunctionOracleComp (DeviceOperation ⊕ iI.Channel) ((List Bool × List Bool) × List Bool) :=
   let p := x.param
   (OracleComp.interpret (OracleComp.sumHandler
       (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
       (qLinkHandleDepWith (List.take 1) B iI iJ li lj b.own b.codec p))
-    (qWordHandleDep A iJ iE lj le a.own a.codec (withCap p (cap p.secParam))
+    (qWordHandleDep A iJ iE lj le a.own a.codec (withCap p (cap p))
       (x.request.channel, x.request.payload)
       (undelimit x.stateWord))).run (start (iE := iE) b.codec x)
 
 /-- The word interpreter for the composed activation is strict oracle PPT. -/
 private theorem stage_ppt
     (a : DepQPTCertificate A iJ iE lj le) (b : DepQPTCertificate B iI iJ li lj)
-    (cap : ℕ → ℕ) (hcap : ComputableInPolyTime cap encUnary encUnary) :
+    (cap : PPTParam n → ℕ) (hcap : ComputableInPolyTime cap (encPPTParam n) encUnary) :
     IsOraclePPTOn (callEnc (ch := iE.Channel) n) (encProd (encProd encBits encBits) encBits)
       (stage a b cap) := by
   let enc := callEnc (ch := iE.Channel) n
   let prepare (x : Call n iE.Channel) :=
-    (withCap x.param (cap x.param.secParam), (x.request.channel, x.request.payload),
+    (withCap x.param (cap x.param), (x.request.channel, x.request.payload),
       undelimit x.stateWord)
   have hp : ComputableInPolyTime prepare enc
       (encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits) := by
@@ -127,29 +137,28 @@ private theorem shift_frame {a b l : Type} (aPos : WirePos a) (bPos : WirePos b)
     {L : ℕ} (lend : l ≃ Fin L) (v : (a ⊕ l) ⊕ b) :
     WirePos.frame (WirePos.interleave aPos bPos) L lend (moveWires a b l v) =
       shift L (WirePos.interleave (WirePos.frame aPos L lend) bPos v) := by
-  rcases v with (a | l) | b
-  · have ha : ¬ L + aPos a < L := by omega
-    change L + 2 * aPos a = shift L (2 * (L + aPos a))
-    simp only [shift, show 2 * (L + aPos a) % 2 = 0 by omega, ite_true,
-      show 2 * (L + aPos a) / 2 = L + aPos a by omega, outerShift, ha, ite_false,
-      Nat.add_sub_cancel_left]
-  · have hl := (lend l).isLt
-    change (lend l).val = shift L (2 * (lend l).val)
-    simp only [shift, show 2 * (lend l).val % 2 = 0 by omega, ite_true,
-      show 2 * (lend l).val / 2 = (lend l).val by omega, outerShift, hl, ite_true]
-  · change L + (2 * bPos b + 1) = shift L (2 * bPos b + 1)
-    simp only [shift, show ¬ (2 * bPos b + 1) % 2 = 0 by omega, ite_false]
+  rcases v with x | y
+  · change _ = shift L (2 * WirePos.frame aPos L lend x)
+    unfold shift
+    rw [Nat.mul_mod_right, ite_eq_left rfl, Nat.mul_div_right _ (by decide)]
+    exact (outerShift_frame_compWires aPos bPos L lend x).symm
+  · change L + (2 * bPos y + 1) = shift L (2 * bPos y + 1)
+    unfold shift
+    rw [ite_eq_right (by omega)]
 
 /-- The named activation inputs expose both the request and its lent-wire count. -/
 private theorem handle_comp_call
     (a : DepQPTCertificate A iJ iE lj le) (b : DepQPTCertificate B iI iJ li lj)
-    (cap : ℕ → ℕ) (hcap : ComputableInPolyTime cap encUnary encUnary)
-    (fits : ∀ κ j (r : J κ j), (iJ.reply κ j r).length ≤ cap κ) :
+    (hreply : QMachine.IsDepReplyBounded B iI iJ li) :
     IsOraclePPTOn (callEnc (ch := iE.Channel) n) (encProd encBits encBits)
       (fun x : Call n iE.Channel =>
         qWordHandleDep (fun κ C => (A κ C).comp (B κ C)) iI iE li le
           (fun κ => WirePos.interleave (a.own κ) (b.own κ)) (DepQStateCodec.comp a.codec b.codec)
           x.param (x.request.channel, x.request.payload) x.stateWord) := by
+  obtain ⟨bound, hpoly, fits⟩ := hreply
+  obtain ⟨c, d, hcd⟩ := hpoly.exists_le
+  let cap (p : PPTParam n) := c * ((encPPTParam n p).length + 1) ^ d
+  have hcap : ComputableInPolyTime cap (encPPTParam n) encUnary := by realize_ppt [cap]
   let φ (x : Call n iE.Channel) :=
     shift (ce x.param.secParam
       (iE.decodeQuery x.param.secParam x.request.channel x.request.payload))
@@ -178,24 +187,24 @@ private theorem handle_comp_call
         ((fun ((r, sa), sb) => ((iE.reply p.secParam q r, (a.codec p.secParam p.corrupted).enc sa),
           (b.codec p.secParam p.corrupted).enc sb)) <$>
           qLowerWith (iI.atParam p.secParam) (li p.secParam) pos p.replyBound linked) s := by
-    simp only [stage, qWordHandleDep, qWordHandle, OracleComp.run_interpret_map,
+    unfold stage
+    simp only [qWordHandleDep, qWordHandle, OracleComp.run_interpret_map,
       ProbOracleComp.runWith_map]
     have h := runWith_qLinkHandleWith_of_repliesFit (List.take 1) (by simp) (fun _ => B p.secParam)
       (iI.atParam p.secParam) (iJ.atParam p.secParam)
       (fun _ => li p.secParam) (fun _ => lj p.secParam) (fun _ => b.own p.secParam)
-      (fun _ => b.codec p.secParam) p (cap p.secParam) posA prog target sB s
+      (fun _ => b.codec p.secParam) p (cap p) posA prog target sB s
       (QRepliesFitOn.of_global (B p.secParam p.corrupted) (iI.atParam p.secParam)
-        (iJ.atParam p.secParam) (li p.secParam) pos p.replyBound (cap p.secParam) target
-        (fun j _ _ z _ => fits p.secParam j z.1) prog sB s)
+        (iJ.atParam p.secParam) (li p.secParam) pos p.replyBound (cap p) target
+        (fun j _ st z hz => (fits p j _ st z hz).trans (hcd p)) prog sB s)
     exact (congrArg (PMF.map (Prod.map (Prod.map (fun y =>
       (iE.reply p.secParam q y.1, (a.codec p.secParam p.corrupted).enc y.2)) id) id))
         h).trans (by rw [PMF.map_comp])
-  have hpos : ∀ v, pos' (move v) = φ x (pos v) := shift_frame _ _ _
   rw [ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_map, hstage,
     ← ProbOracleComp.runWith_map, ← ProbOracleComp.runWith_simulate, Functor.map_map,
     ProbOracleComp.simulate_map]
   rw [simulate_remapQuery_qLowerWith (iI.atParam p.secParam) (li p.secParam) pos
-      (move.trans pos') (φ x) hpos]
+      (move.trans pos') (φ x) (shift_frame _ _ _)]
   unfold qWordHandleDep qWordHandle
   change _ = ProbOracleComp.runWith oracle ((fun y => (iE.reply p.secParam q y.1,
       (DepQStateCodec.comp a.codec b.codec p.secParam p.corrupted).enc y.2)) <$>
@@ -205,19 +214,18 @@ private theorem handle_comp_call
     simulate_wireMap_wireMap, qLowerWith_map, qLowerWith_simulate_wireMap, Functor.map_map]
   rfl
 
-/-- Composing two certified machines preserves the strict oracle-PPT bound on the handler
-when a unary polynomial-time cap bounds every typed reply of the middle port. The callee
-uses the original imported limit. This result does not bound growth of the paired state. -/
+/-- The lowered composed activation is strict oracle PPT if the callee's supported replies
+have polynomial length in the encoded parameters. The callee keeps the external reply limit
+while the caller uses a computable upper bound on those replies. -/
 theorem DepQPTCertificate.handle_comp
     (a : DepQPTCertificate A iJ iE lj le) (b : DepQPTCertificate B iI iJ li lj)
-    (cap : ℕ → ℕ) (hcap : ComputableInPolyTime cap encUnary encUnary)
-    (fits : ∀ κ j (r : J κ j), (iJ.reply κ j r).length ≤ cap κ) :
+    (hreply : QMachine.IsDepReplyBounded B iI iJ li) :
     IsOraclePPTOn (encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits)
       (encProd encBits encBits)
       (fun x => qWordHandleDep (fun κ C => (A κ C).comp (B κ C)) iI iE li le
         (fun κ => WirePos.interleave (a.own κ) (b.own κ)) (DepQStateCodec.comp a.codec b.codec)
         x.1 x.2.1 x.2.2) :=
-  (handle_comp_call a b cap hcap fits).preprocess (callEnc_of_handler n)
+  (handle_comp_call a b hreply).preprocess (callEnc_of_handler n)
 
 end
 end Cslib.Crypto.Protocols.UC.Quantum
