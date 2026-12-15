@@ -16,8 +16,8 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Mixture
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete-Security Bounds, Perturbation Stability, and Sharpness for ABY3
@@ -516,7 +516,7 @@ theorem trunc1Error_succWithin (k d B : ℕ → ℕ) (hBk : ∀ n, B n ≤ 2 ^ k
     omega
 
 /-- **Concrete `< 1` slack regime for `Trunc1`:** when `|x| ≤ B n ≤ 2 ^ b n` and ring bitwidth
-`k n = b n + s n`, both wrap-around and 1-bit precision failure occur with probability at most
+`k n = b n + s n`, wrap-around occurs in `trunc1WrapGame` with probability at most
 `(2 : ℝ≥0)⁻¹ ^ s n` (`< 1` for `0 < s n`). -/
 theorem trunc1Wrap_slack_succWithin (b s B : ℕ → ℕ) (hB : ∀ n, B n ≤ 2 ^ b n)
     {Resource : Type*} (Within : ℕ → Resource → (Unit → ProbComp ℤ) → Prop)
