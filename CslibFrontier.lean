@@ -5451,6 +5451,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.RedCros
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.CorruptCommitter
 public import CslibFrontier.Computability.QueryComplexity.FMBSFromSparsity
 public import CslibFrontier.Computability.Distributed.CRDT.CmRDT
+public import CslibFrontier.Computability.WordRAM.AddressSpace.Concat
 public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.RowFourthMoment
 public import CslibFrontier.Crypto.Computational.GGM.Circuit
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Primal

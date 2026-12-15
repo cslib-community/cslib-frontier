@@ -67,7 +67,7 @@ public section
 
 namespace Cslib.WordRAM.AddressSpace.RegisterReduce
 
-open Cslib.WordRAM.RegisterReduce (exactAdditive condRegs)
+open Cslib.WordRAM.RegisterReduce (exactAdditive condRegs not_readsWidth_exactAdditive)
 
 variable {ι : Type*} {σ : AddressSpaceSig ι} {B : Basis} {r : ℕ}
 
@@ -400,13 +400,6 @@ private theorem nrw_loadCond {t_park : ι} {c : Cond r} :
     ¬(loadCond (σ := σ) (B := B) t_park c).ReadsWidth := by
   simp [loadCond, nrw_loadReg]
 
-private theorem nrw_exactAdditive (φ : exactAdditive.Simulates B) (sym : exactAdditive.Op) :
-    ¬B.ReadsWidth (φ.map sym) := fun h => by
-  have hr := φ.readsWidth_of_map sym h
-  rcases sym with ⟨f, hf⟩
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
-  rcases hf with rfl | rfl <;> cases hr
-
 private theorem compileOp_not_readsWidth [DecidableEq ι] (t_park : ι)
     (hwp : (σ t_park).canWrite = true) (φ : exactAdditive.Simulates B) {o : Op σ B r}
     (ho : ¬o.ReadsWidth) : ¬(compileOp t_park hwp φ o).ReadsWidth := by
@@ -421,16 +414,17 @@ private theorem compileOp_not_readsWidth [DecidableEq ι] (t_park : ι)
   | load _ t _ =>
     by_cases ht : t = t_park
     · simpa [compileOp, ht, addOp, nrw_loadReg, nrw_storeAndClear, Op.ReadsWidth] using
-        nrw_exactAdditive φ _
+        not_readsWidth_exactAdditive φ _
     · simp [compileOp, ht, nrw_loadReg, nrw_storeAndClear, Op.ReadsWidth]
   | store t _ _ _ =>
     by_cases ht : t = t_park
     · simpa [compileOp, ht, addOp, nrw_loadReg, nrw_clearScratch, Op.ReadsWidth] using
-        nrw_exactAdditive φ _
+        not_readsWidth_exactAdditive φ _
     · simp [compileOp, ht, nrw_loadReg, nrw_clearScratch, Op.ReadsWidth]
   | grow _ t _ | addressSpaceLen _ t =>
     by_cases ht : t = t_park
-    · simpa [compileOp, ht, subOp, nrw_storeAndClear, Op.ReadsWidth] using nrw_exactAdditive φ _
+    · simpa [compileOp, ht, subOp, nrw_storeAndClear, Op.ReadsWidth] using
+        not_readsWidth_exactAdditive φ _
     · simp [compileOp, ht, nrw_storeAndClear, Op.ReadsWidth]
 
 private theorem compileAtom_not_readsWidth [DecidableEq ι] (t_park : ι)

@@ -54,6 +54,8 @@ This module is original infrastructure for tracking issue `#13293` and stays ind
   `Cslib.WordRAM.AddressSpace.AddressSpaceAdapter.fixedSlice`,
   `Cslib.WordRAM.AddressSpace.AddressSpaceAdapter.tailSlice`: built-in verbatim, fixed-slice, and
   resizable-tail adapters.
+* `Cslib.WordRAM.AddressSpace.exactAddOp`: simulated exact addition instruction for any basis
+  simulating `exactAdditive` (with `eval_exactAddOp` and `not_readsWidth_exactAddOp`).
 
 ## Main results
 
@@ -71,7 +73,7 @@ public section
 
 namespace Cslib.WordRAM.AddressSpace
 
-open Cslib.WordRAM.RegisterReduce (exactAdditive)
+open Cslib.WordRAM.RegisterReduce (exactAdditive not_readsWidth_exactAdditive)
 
 /-! ## Adapter contract -/
 
@@ -294,6 +296,25 @@ private theorem slice_pop? {bank bank' t' : AddressSpace} {base : ℕ}
       · simp [show ¬ j < bank.frontier - 1 - base by omega,
           show ¬ j < bank.frontier - base by omega, hne]
 
+/-- Simulated exact addition instruction `d ← a + b` in any basis simulating `exactAdditive`. -/
+@[expose] def exactAddOp {ι : Type*} {σ : AddressSpaceSig ι} {B : Basis} {r : ℕ}
+    (φ : exactAdditive.Simulates B) (d a b : Fin r) : Op σ B r :=
+  (Op.alu (B := exactAdditive) ⟨.bin .add, by decide⟩ d ![a, b]).mapSimulates φ
+
+/-- Evaluate `exactAddOp` when `x.regs a + x.regs b` fits in `w` bits. -/
+theorem eval_exactAddOp {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι} {B : Basis}
+    {r w : ℕ} (φ : exactAdditive.Simulates B) {d a b : Fin r} {x : Data ι r}
+    (hfit : Fits w (x.regs a + x.regs b)) :
+    (exactAddOp (σ := σ) φ d a b).eval w x = some (x.set d (x.regs a + x.regs b)) :=
+  Op.eval_mapSimulates_of_some φ <| by
+    simp [Op.eval, exactAdditive, Basis.restrict, StandardOp.evalExact, Data.put, hfit]
+
+/-- `exactAddOp` does not read the CPU register width `w`. -/
+theorem not_readsWidth_exactAddOp {ι : Type*} {σ : AddressSpaceSig ι} {B : Basis} {r : ℕ}
+    (φ : exactAdditive.Simulates B) (d a b : Fin r) :
+    ¬(exactAddOp (σ := σ) φ d a b).ReadsWidth :=
+  not_readsWidth_exactAdditive φ ⟨.bin .add, by decide⟩
+
 local macro "mapAddBinOp" φ:term:arg op:term:arg d:term:arg a:term:arg b:term:arg : term =>
   `((Op.alu (B := exactAdditive) ⟨.bin $op, by decide⟩ $d ![$a, $b]).mapSimulates $φ)
 
@@ -404,11 +425,6 @@ private theorem tailSlice_view_congr {target : ι_p} {base : Fin r_p} {x y : Dat
     · exact hmem (x.regs base + i) (by omega)
     · rfl
 
-private theorem not_readsWidth_exactAdditive {B : Basis} (φ : exactAdditive.Simulates B)
-    (op : BinOp) (hop : StandardOp.bin op ∈ [StandardOp.bin .add, .bin .sub]) :
-    ¬B.ReadsWidth (φ.map ⟨.bin op, hop⟩) := fun h =>
-  nomatch φ.readsWidth_of_map ⟨.bin op, hop⟩ h
-
 variable [DecidableEq ι_p] {σ_p : AddressSpaceSig ι_p} {B : Basis} {w : ℕ}
 
 private theorem mutatesOnly_write {target : ι_p}
@@ -462,12 +478,6 @@ private theorem mutatesOnly_pop {target : ι_p}
   · simp only [hbank, Function.update_self] at hj
     exact hsuf j (by omega)
 
-private theorem eval_add (φ : exactAdditive.Simulates B) {d a b : Fin r_p} {x : Data ι_p r_p}
-    (hfit : Fits w (x.regs a + x.regs b)) :
-    (mapAddBinOp φ .add d a b : Op σ_p B r_p).eval w x = some (x.set d (x.regs a + x.regs b)) :=
-  Op.eval_mapSimulates_of_some φ <| by
-    simp [Op.eval, exactAdditive, Basis.restrict, StandardOp.evalExact, Data.put, hfit]
-
 private theorem eval_tailSub (φ : exactAdditive.Simulates B) {d base : Fin r_p}
     {x : Data ι_p r_p} {f b : ℕ} (hd : x.regs d = f) (hb : x.regs base = b) (hle : b ≤ f)
     (hfit : f - b < 2 ^ w) :
@@ -494,7 +504,7 @@ private theorem exec_slice_load {target : ι_p} (φ : exactAdditive.Simulates B)
     (hbw : len = 0 ∨ x.regs base + len ≤ 2 ^ w)
     (hr : ((x.addressSpaces target).slice (x.regs base) len).read? (x.regs a) = some v)
     (hfit : Fits w v) :
-    CodeExecPeak w (.seq (.op (mapAddBinOp φ .add tmp base a : Op σ_p B r_p))
+    CodeExecPeak w (.seq (.op (exactAddOp φ tmp base a : Op σ_p B r_p))
       (.op (.load d target tmp))) x
       (fun y pk => y.regs d = v ∧ y.addressSpaces = x.addressSpaces ∧
         (∀ r, r ≠ d → r ∉ ({tmp} : Set (Fin r_p)) → y.regs r = x.regs r) ∧
@@ -515,7 +525,7 @@ private theorem exec_slice_load {target : ι_p} (φ : exactAdditive.Simulates B)
       (post := fun y => y.regs d = (x.addressSpaces target).mem (x.regs base + x.regs a) ∧
         y.addressSpaces = x.addressSpaces ∧
         ∀ r, r ≠ d → r ∉ ({tmp} : Set (Fin r_p)) → y.regs r = x.regs r)
-    (eval_add φ (show x.regs base + x.regs a < 2 ^ w by omega))
+    (eval_exactAddOp φ (show x.regs base + x.regs a < 2 ^ w by omega))
     (z := (x.set tmp (x.regs base + x.regs a)).set d
       ((x.addressSpaces target).mem (x.regs base + x.regs a)))
     (by simp [Op.eval, Data.set, hr', Data.put, hfit']) rfl (fun _ => le_rfl) ?_).mono
@@ -531,7 +541,7 @@ private theorem exec_slice_store {target : ι_p}
     (hbw : len = 0 ∨ x.regs base + len ≤ 2 ^ w)
     (hw : ((x.addressSpaces target).slice (x.regs base) len).write? (x.regs a) (x.regs s) =
       some t') :
-    CodeExecPeak w (.seq (.op (mapAddBinOp φ .add tmp base a : Op σ_p B r_p))
+    CodeExecPeak w (.seq (.op (exactAddOp φ tmp base a : Op σ_p B r_p))
       (.op (.store target ht' tmp s))) x
       (fun y pk => (∃ bank', y = (x.set tmp (x.regs base + x.regs a)).setAddressSpace target bank' ∧
         bank'.slice (x.regs base) len = t' ∧ bank'.frontier = (x.addressSpaces target).frontier ∧
@@ -546,7 +556,7 @@ private theorem exec_slice_store {target : ι_p}
   have hst := Function.update_of_ne hs_s (x.regs base + x.regs a) x.regs
   have hf' : bank'.frontier = (x.addressSpaces target).frontier :=
     (AddressSpace.write?_eq_some.mp hw').2.2 ▸ rfl
-  exact exec_two (eval_add φ (show x.regs base + x.regs a < 2 ^ w by omega))
+  exact exec_two (eval_exactAddOp φ (show x.regs base + x.regs a < 2 ^ w by omega))
     (z := (x.set tmp (x.regs base + x.regs a)).setAddressSpace target bank')
     (by simp [Op.eval, Data.set, hst, hw']) rfl
     (fun t => by by_cases ht : t = target <;> simp [Data.set, Data.setAddressSpace, ht, hf'])
@@ -625,7 +635,7 @@ private theorem fixedSlice_load_spec {target : ι_p} (φ : exactAdditive.Simulat
     (hfit : Fits w v) :
     CodeExecPeak w (σ := σ_p)
       (.branch (.lt a len)
-        (.seq (.op (mapAddBinOp φ .add tmp base a)) (.op (.load d target tmp)))
+        (.seq (.op (exactAddOp φ tmp base a)) (.op (.load d target tmp)))
         (oobFaultCode tmp target)) x
       (fun y pk => y.regs d = v ∧ y.addressSpaces = x.addressSpaces ∧
         (∀ r, r ≠ d → r ∉ ({tmp} : Set (Fin r_p)) → y.regs r = x.regs r) ∧
@@ -648,7 +658,7 @@ private theorem fixedSlice_store_spec {target : ι_p}
       some t') :
     CodeExecPeak w (σ := σ_p)
       (.branch (.lt a len)
-        (.seq (.op (mapAddBinOp φ .add tmp base a)) (.op (.store target hwrite tmp s)))
+        (.seq (.op (exactAddOp φ tmp base a)) (.op (.store target hwrite tmp s)))
         (oobFaultCode tmp target)) x
       (fun y pk => (y.addressSpaces target).slice (y.regs base) (y.regs len) = t' ∧
         (y.regs len = 0 ∨ y.regs base + y.regs len ≤ (y.addressSpaces target).frontier) ∧
@@ -678,7 +688,7 @@ private theorem tailSlice_load_spec {target : ι_p} (φ : exactAdditive.Simulate
       ((x.addressSpaces target).frontier - x.regs base)).read? (x.regs a) = some v)
     (hfit : Fits w v) :
     CodeExecPeak w (σ := σ_p)
-      (.seq (.op (mapAddBinOp φ .add tmp base a)) (.op (.load d target tmp))) x
+      (.seq (.op (exactAddOp φ tmp base a)) (.op (.load d target tmp))) x
       (fun y pk => y.regs d = v ∧ y.addressSpaces = x.addressSpaces ∧
         (∀ r, r ≠ d → r ∉ ({tmp} : Set (Fin r_p)) → y.regs r = x.regs r) ∧
         ∀ t, pk t = (x.addressSpaces t).frontier) 3 := by
@@ -695,7 +705,7 @@ private theorem tailSlice_store_spec {target : ι_p}
     (hw : ((x.addressSpaces target).slice (x.regs base)
       ((x.addressSpaces target).frontier - x.regs base)).write? (x.regs a) (x.regs s) = some t') :
     CodeExecPeak w (σ := σ_p)
-      (.seq (.op (mapAddBinOp φ .add tmp base a)) (.op (.store target hwrite tmp s))) x
+      (.seq (.op (exactAddOp φ tmp base a)) (.op (.store target hwrite tmp s))) x
       (fun y pk => (y.addressSpaces target).slice (y.regs base)
           ((y.addressSpaces target).frontier - y.regs base) = t' ∧
         y.regs base ≤ (y.addressSpaces target).frontier ∧
@@ -898,12 +908,12 @@ in `step` (one step earlier at `.addressSpaceLen tmp target` when
   paramRegs := {base, len}
   load d a :=
     .branch (.lt a len)
-      (.seq (.op (mapAddBinOp φ .add tmp base a)) (.op (.load d target tmp)))
+      (.seq (.op (exactAddOp φ tmp base a)) (.op (.load d target tmp)))
       (oobFaultCode tmp target)
   store ht a s :=
     let ⟨hwrite, _, _⟩ := hcompat
     .branch (.lt a len)
-      (.seq (.op (mapAddBinOp φ .add tmp base a)) (.op (.store target (hwrite ht) tmp s)))
+      (.seq (.op (exactAddOp φ tmp base a)) (.op (.store target (hwrite ht) tmp s)))
       (oobFaultCode tmp target)
   grow _ ht :=
     let ⟨_, hgrow, _⟩ := hm
@@ -965,10 +975,10 @@ out-of-bounds read on `target` if the tail is empty (or faulting earlier at
   scratch := {tmp}
   paramRegs := {base}
   load d a :=
-    .seq (.op (mapAddBinOp φ .add tmp base a)) (.op (.load d target tmp))
+    .seq (.op (exactAddOp φ tmp base a)) (.op (.load d target tmp))
   store ht a s :=
     let ⟨hwrite, _, _⟩ := hcompat
-    .seq (.op (mapAddBinOp φ .add tmp base a)) (.op (.store target (hwrite ht) tmp s))
+    .seq (.op (exactAddOp φ tmp base a)) (.op (.store target (hwrite ht) tmp s))
   grow d ht :=
     let ⟨_, hgrow, _⟩ := hcompat
     .seq (.op (.grow d target (hgrow ht))) (.op (mapAddBinOp φ .sub d d base))
@@ -1026,12 +1036,10 @@ theorem fixedSlice_notReadsWidth {ι_p : Type*} [DecidableEq ι_p] {σ_p : Addre
     (hcompat : m ≤ σ_p target) (φ : exactAdditive.Simulates B) (base len tmp : Fin r_p)
     (hbt : base ≠ tmp) (hlt : len ≠ tmp) :
     (fixedSlice target m hm hcompat φ base len tmp hbt hlt).NotReadsWidth where
-  load _ _ := by
-    simpa [fixedSlice, Op.mapSimulates, Op.ReadsWidth] using
-      not_readsWidth_exactAdditive φ .add (by decide)
-  store _ _ _ := by
-    simpa [fixedSlice, Op.mapSimulates, Op.ReadsWidth] using
-      not_readsWidth_exactAdditive φ .add (by decide)
+  load _ a := by
+    simpa [fixedSlice, Op.ReadsWidth] using not_readsWidth_exactAddOp (σ := σ_p) φ tmp base a
+  store _ a _ := by
+    simpa [fixedSlice, Op.ReadsWidth] using not_readsWidth_exactAddOp (σ := σ_p) φ tmp base a
   grow _ ht :=
     let ⟨_, hgrow, _⟩ := hm
     nomatch hgrow ht
@@ -1046,19 +1054,17 @@ theorem tailSlice_notReadsWidth {ι_p : Type*} [DecidableEq ι_p] {σ_p : Addres
     {B : Basis} {r_p : ℕ} (target : ι_p) (m : AddressSpaceMode) (hcompat : m ≤ σ_p target)
     (φ : exactAdditive.Simulates B) (base tmp : Fin r_p) (hbt : base ≠ tmp) :
     (tailSlice target m hcompat φ base tmp hbt).NotReadsWidth where
-  load _ _ := by
-    simpa [tailSlice, Op.mapSimulates, Op.ReadsWidth] using
-      not_readsWidth_exactAdditive φ .add (by decide)
-  store _ _ _ := by
-    simpa [tailSlice, Op.mapSimulates, Op.ReadsWidth] using
-      not_readsWidth_exactAdditive φ .add (by decide)
+  load _ a := by
+    simpa [tailSlice, Op.ReadsWidth] using not_readsWidth_exactAddOp (σ := σ_p) φ tmp base a
+  store _ a _ := by
+    simpa [tailSlice, Op.ReadsWidth] using not_readsWidth_exactAddOp (σ := σ_p) φ tmp base a
   grow _ _ := by
     simpa [tailSlice, Op.mapSimulates, Op.ReadsWidth] using
-      not_readsWidth_exactAdditive φ .sub (by decide)
+      not_readsWidth_exactAdditive φ ⟨.bin .sub, by decide⟩
   shrink _ := by simp [tailSlice, Op.ReadsWidth]
   addressSpaceLen _ := by
     simpa [tailSlice, Op.mapSimulates, Op.ReadsWidth] using
-      not_readsWidth_exactAdditive φ .sub (by decide)
+      not_readsWidth_exactAdditive φ ⟨.bin .sub, by decide⟩
   addressSpaceWidth _ := by simp [tailSlice, Op.ReadsWidth]
 
 end AddressSpaceAdapter
