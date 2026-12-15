@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Geometry.CAT0.MidpointFlatness
-public import CslibFrontier.Foundations.Geometry.CAT0.GridExtract
+import CslibFrontier.Foundations.Geometry.CAT0.GridExtract
 
 /-!
 # Power-realizable extension by a midpoint
@@ -34,21 +34,6 @@ open Finset
 
 namespace Cslib.CAT0.HadamardClass
 
-private theorem sum_update_pair {s : ℕ} {B : Type*} (L : B → B → ℝ) (w v : Fin s → B)
-    (i : Fin s) (x y : B) :
-    (∑ k, L (Function.update w i x k) (Function.update v i y k)) + L (w i) (v i) =
-      (∑ k, L (w k) (v k)) + L x y := by
-  rw [← sum_erase_add _ _ (mem_univ i), ← sum_erase_add (s := univ) (fun k => L (w k) (v k))
-    (mem_univ i)]
-  simp only [Function.update_self]
-  have eqn : (∑ k ∈ univ.erase i, L (Function.update w i x k) (Function.update v i y k)) =
-      ∑ k ∈ univ.erase i, L (w k) (v k) := by
-    apply sum_congr rfl
-    intro k hk
-    simp [Function.update_of_ne (mem_erase.mp hk).1]
-  rw [eqn]
-  ring
-
 private theorem updated_linked {B : Type*} {a b : B} {s : ℕ} {w v : Fin s → Option B}
     (h : ∀ k, MidpointLinked a b (w k) (v k)) (i : Fin s) {x y : Option B}
     (hxy : MidpointLinked a b x y) :
@@ -59,7 +44,7 @@ private theorem updated_linked {B : Type*} {a b : B} {s : ℕ} {w v : Fin s → 
   · simpa [Function.update_of_ne hk] using h k
 
 /-- **Midpoint extension** (Lemma 6.4 of [OpenAI2026HamiltonianPermanent]). A finite
-power-realizable table extends by one extra label with prescribed half lengths. -/
+power-realizable table retains all old distances and gains a label with prescribed half lengths. -/
 theorem PowerRealizable.exists_midpoint_extension {A : Type*} [Finite A] {M : HadamardClass}
     {d : A → A → ℝ} (h : M.PowerRealizable d) (a b : A) :
     ∃ d' : Option A → Option A → ℝ, M.PowerRealizable d' ∧
@@ -68,40 +53,32 @@ theorem PowerRealizable.exists_midpoint_extension {A : Type*} [Finite A] {M : Ha
   let := Fintype.ofFinite A
   let L := midpointLinkLength d a b
   obtain ⟨Z, _, f₀, _, hf₀⟩ := h.allowed
-  have hself (x) : d x x = 0 := by rw [← hf₀, dist_self]
+  have hself : L (some a) (some a) = 0 := (hf₀ a a).symm.trans (dist_self _)
   have hL0 (x y) : 0 ≤ L x y := by
     cases x <;> cases y <;> simp [L, midpointLinkLength, h.nonneg, div_nonneg]
-  have hLS (x) : L x x = 0 := by cases x <;> simp [L, midpointLinkLength, hself]
-  let R := ∑ x : Option A, ∑ y : Option A, L x y
-  have hR : 0 ≤ R := sum_nonneg fun _ _ => sum_nonneg fun _ _ => hL0 _ _
-  have hbound (x y) : L x y ≤ R :=
-    (single_le_sum (s := univ) (fun z _ => hL0 x z) (mem_univ y)).trans
-      (single_le_sum (s := univ) (fun z _ => sum_nonneg fun k _ => hL0 z k) (mem_univ x))
+  obtain ⟨R, hR⟩ := (Set.finite_range (Function.uncurry L)).bddAbove
+  have hbound (x y) : L x y ≤ R := hR ⟨(x, y), rfl⟩
   let K : Set (Option A → Option A → ℝ) := {p | ∀ x y, (0 ≤ p x y ∧ p x y ≤ 2 * R) ∧
     (MidpointLinked a b x y → p x y = L x y)}
-  let B : Set ((Option A × Option A) → (Option A × Option A) → ℝ) := {bxy | ∀ x y,
-    MidpointLinked a b x y → bxy (x, y) (x, y) = 0}
+  let B : Set (Option A × Option A → Option A × Option A → ℝ) :=
+    {k | ∀ x, k (x, some a) (x, some a) = 0}
   have hK : IsClosed K := by
     simp only [K, Set.ofPred_forall, Set.ofPred_and]
-    apply isClosed_iInter
-    intro x
-    apply isClosed_iInter
-    intro y
+    refine isClosed_iInter fun x => isClosed_iInter fun y => ?_
     have ev : Continuous (fun p : Option A → Option A → ℝ => p x y) :=
       (continuous_apply y).comp (continuous_apply x)
     exact ((isClosed_le continuous_const ev).inter (isClosed_le ev continuous_const)).inter
       (isClosed_iInter fun _ => isClosed_eq ev continuous_const)
-  have hKc : IsCompact K := by
-    apply (isCompact_Icc (a := 0) (b := fun _ _ => 2 * R)).of_isClosed_subset hK
-    exact fun p hp => ⟨fun x y => (hp x y).1.1, fun x y => (hp x y).1.2⟩
+  have hKc : IsCompact K :=
+    (isCompact_Icc (a := 0) (b := fun _ _ => 2 * R)).of_isClosed_subset hK fun _ hp =>
+      ⟨fun x y => (hp x y).1.1, fun x y => (hp x y).1.2⟩
   have hB : IsClosed B := by
     simp only [B, Set.ofPred_forall]
-    exact isClosed_iInter fun x => isClosed_iInter fun y => isClosed_iInter fun _ =>
-      isClosed_eq ((continuous_apply (x, y)).comp (continuous_apply (x, y))) continuous_const
+    exact isClosed_iInter fun x =>
+      isClosed_eq ((continuous_apply (x, some a)).comp
+        (continuous_apply (x, some a))) continuous_const
   have anchor (x : Option A) : MidpointLinked a b x (some a) := by
-    cases x with
-    | none => exact Or.inl rfl
-    | some _ => trivial
+    cases x <;> simp [MidpointLinked]
   have supply (δ : ℝ) (hδ : 0 < δ) (N : ℕ) : ∃ Gd : GridExtract.GoodGrid.{0, _} M (Option A) K δ N,
       ∀ i ∈ Gd.G, ∀ j ∈ Gd.G, i ≠ j → Gd.bc i j ∈ B := by
     obtain ⟨Y, _, g, hY, hflat, hpow⟩ := h.exists_flat_linked_grid a b N
@@ -110,23 +87,14 @@ theorem PowerRealizable.exists_midpoint_extension {A : Type*} [Finite A] {M : Ha
     have hp (w v : Fin N → Option A) (hwv : ∀ k, MidpointLinked a b (w k) (v k)) :
         dist (g w) (g v) ^ 2 = ∑ k, L (w k) (v k) ^ 2 := by
       rw [hpow w v hwv, powTable, Real.sq_sqrt (sum_nonneg fun _ _ => sq_nonneg _)]
-    have one (w : Fin N → Option A) (i : Fin N) (x y : Option A) (hxy : MidpointLinked a b x y) :
-        dist (g (Function.update w i x)) (g (Function.update w i y)) = L x y := by
+    have refl (k : Fin N) := MidpointLinked.refl (a := a) (b := b) (o k)
+    have one (i : Fin N) (x y : Option A) (hxy : MidpointLinked a b x y) :
+        dist (g (Function.update o i x)) (g (Function.update o i y)) = L x y := by
       apply (sq_eq_sq₀ dist_nonneg (hL0 x y)).mp
-      rw [hp _ _ (updated_linked (fun k => MidpointLinked.refl (w k)) i hxy)]
-      have eqn := sum_update_pair (fun x y => L x y ^ 2) w w i x y
-      simpa only [hLS, zero_pow (by decide : 2 ≠ 0), sum_const_zero, add_zero, zero_add] using eqn
-    have two (w : Fin N → Option A) (i j : Fin N) (hij : i ≠ j) (x y : Option A)
-        (hxy : MidpointLinked a b x y) :
-        dist (g (Function.update (Function.update w i x) j x))
-          (g (Function.update (Function.update w i y) j y)) ^ 2 = 2 * L x y ^ 2 := by
-      rw [hp _ _ (updated_linked (updated_linked (fun k => MidpointLinked.refl (w k)) i hxy) j hxy)]
-      have h₁ := sum_update_pair (fun x y => L x y ^ 2) w w i x y
-      have h₂ := sum_update_pair (fun x y => L x y ^ 2)
-        (Function.update w i x) (Function.update w i y) j x y
-      simp only [Function.update_of_ne hij.symm, hLS, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true,
-        zero_pow, sum_const_zero, add_zero, zero_add] at h₁ h₂
-      linarith
+      rw [hp _ _ (updated_linked refl i hxy), sum_eq_single_of_mem i (mem_univ i)]
+      · simp
+      · intro k _ hki
+        simp [Function.update_of_ne hki, o, hself]
     let Gd : GridExtract.GoodGrid.{0, _} M (Option A) K δ N := {
       ι := Fin N, Y := Y, mem := hY,
       g := g, o := o, G := univ, card_le := by simp
@@ -135,28 +103,29 @@ theorem PowerRealizable.exists_midpoint_extension {A : Type*} [Finite A] {M : Ha
         intro i _ w x y
         have same : dist (g (Function.update w i x)) (g (Function.update w i y)) =
             dist (g (Function.update o i x)) (g (Function.update o i y)) := by
-          apply FlatTable.dist_eq_of_agree hflat <;> intro k hk <;> by_cases hki : k = i <;>
-            simp_all [Function.update_of_ne]
-        rw [same]
-        linarith
+          apply FlatTable.dist_eq_of_agree hflat <;> intro k hk <;>
+            simp only [Function.update_apply] at hk ⊢ <;> grind
+        exact (congrArg (· ^ 2) same).le.trans (le_add_of_nonneg_right hδ.le)
       prof := by
         intro i _ x y
-        refine ⟨⟨dist_nonneg, ?_⟩, one o i x y⟩
+        refine ⟨⟨dist_nonneg, ?_⟩, one i x y⟩
         have ht := dist_triangle (g (Function.update o i x)) (g (Function.update o i (some a)))
           (g (Function.update o i y))
-        rw [one _ _ _ _ (anchor x), one _ _ _ _ (anchor y).symm] at ht
+        rw [one _ _ _ (anchor x), one _ _ _ (anchor y).symm] at ht
         linarith [hbound x (some a), hbound (some a) y] }
-    refine ⟨Gd, fun i _ j _ hij x y hxy => ?_⟩
-    change (dist (g (Function.update (Function.update o i x) j x))
-        (g (Function.update (Function.update o i y) j y)) ^ 2 -
-      dist (g (Function.update o i x)) (g (Function.update o i y)) ^ 2 -
-      dist (g (Function.update o j x)) (g (Function.update o j y)) ^ 2) / 2 = 0
-    rw [two o i j hij x y hxy, one o i x y hxy, one o j x y hxy]
-    ring
+    refine ⟨Gd, fun i _ j _ hij x => ?_⟩
+    simp only [GridExtract.GoodGrid.bc, GridExtract.GoodGrid.pr, Gd]
+    rw [one i _ _ (anchor x), one j _ _ (anchor x),
+      hp _ _ (updated_linked (updated_linked refl i (anchor x)) j (anchor x))]
+    rw [← sum_subset (subset_univ {i, j})]
+    · simp [hij, Function.update_of_ne]
+    · intro k _ hk
+      simp only [mem_insert, mem_singleton, not_or] at hk
+      simp [Function.update_of_ne hk.1, Function.update_of_ne hk.2, o, hself]
   obtain ⟨p, hp, kernel, hk, hreal, hodd, -⟩ :=
     GridExtract.exists_realizedIn_with_kernel hKc hB supply
   refine exists_powerRealizable_midpoint_of_homogeneousGrid a b hreal hodd ?_
-    (fun x => (hk x (some a) (anchor x)).le)
+    (fun x => (hk x).le)
   intro x y hxy
   exact (Real.sqrt_sq (hp x y).1.1).trans ((hp x y).2 hxy)
 
