@@ -40,13 +40,14 @@ register_result "lwe-adaptive-hybrids-rerand" where
     uniformSample, topHybrid, roundedLWE, BlockUnitri, actSample, and rerand."
   scope := "Finite-tuple discrete re-randomization map rerand on HybridSample k n q over ZMod q \
     (modulus q : ℕ with [NeZero q], block count k, rank n, sample count m : ℕ) under a fixed \
-    lattice basis identification Hom(Λ, ℤ_q) ≃ ℤ_q^n. rerand_map_actSample generalizes Lemma \
-    3.2(a) to arbitrary index types ρ and arbitrary (not necessarily probability) measures μ \
-    under right action by any E ∈ BlockUnitri k n q. map_roundSample_rerand_topHybrid and \
-    map_roundSample_rerand_uniformSample prove Lemma 3.2(b) without requiring 0 < Ω (treating \
-    widthGaussian √Ω at Ω ≤ 0 as Measure.dirac 0) or α = √Ω / q ∈ (0, 1). Accompanying \
-    structural facts exists_subgroup_blockUnitri (Def. 3.1(c)), roundSample_actSample (§1.2 \
-    -E⁻¹ secret formula), rerand_one (§3.1 k = 1 remark), and bind_sampleGiven_map_actSample \
+    lattice basis identification Hom(Lambda, ZMod q) with (Fin n -> ZMod q). \
+    rerand_map_actSample generalizes Lemma 3.2(a) to arbitrary index types rho and arbitrary \
+    (not necessarily probability) measures μ under right action by any E ∈ BlockUnitri k n q. \
+    map_roundSample_rerand_topHybrid and map_roundSample_rerand_uniformSample prove Lemma \
+    3.2(b) without requiring 0 < Omega (treating widthGaussian (Real.sqrt Omega) at Omega ≤ 0 \
+    as Measure.dirac 0) or α = sqrt(Omega) / q ∈ (0, 1). Accompanying structural facts \
+    exists_subgroup_blockUnitri (Def. 3.1(c)), roundSample_actSample (§1.2 -E⁻¹ secret \
+    formula), rerand_one (§3.1 k = 1 remark), and bind_sampleGiven_map_actSample \
     (algebraic/distributional core of Lemma 3.3) live in Rerand.lean outside this Lemma 3.2 \
-    theorem list; the continuous-lattice Wishart hybrid ℛ_j(Λ, Ω) (Def. 3.1(a)) and Lemma 3.4 \
-    remain downstream under #16720."
+    theorem list; the continuous-lattice Wishart hybrid R_j(Lambda, Omega) (Def. 3.1(a)) and \
+    Lemma 3.4 remain downstream under #16720."
