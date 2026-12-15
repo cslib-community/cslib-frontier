@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Fan
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.Basic
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.MatrixMultiplication
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Random
 import Mathlib.Analysis.Normed.Affine.AddTorsor
 

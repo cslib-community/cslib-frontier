@@ -205,15 +205,17 @@ The [three wires](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Mat
 of a rectangular product carry the row, inner and column indices. A common label of size `m`
 supplies all three exactly when the tensor has a rank decomposition of length `m`.
 [Perimeter](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/Perimeter.lean)
-gives two ways to use this fact over a field.
+bounds the perimeter of any spectral point by the product of the circuit exponent and
+the shared-label exponent over a nontrivial commutative ring. Over a field, this leads to
+two further results.
 
 - For a compatible `SpectralSpace`, `perimeter_le_omega_mul_delta` bounds the perimeter of
   three sites by `omega K` times their shared-bit price. This includes coincident sites.
   [Compatibility](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Price/OfWirePrice.lean)
   is equivalent to `IsPrice` for the distance. The
   [CAT(0) realization](../../CslibFrontier/Computability/Circuit/Arithmetic/Separation/Curvature/Curvature.lean)
-  embeds a price into a complete CAT(0) price space. The converse for an arbitrary CAT(0)
-  metric does not follow from this construction.
+  realizes the price as the pullback of a complete CAT(0) metric. Sites at distance zero
+  have the same image. Whether an arbitrary CAT(0) metric is a price is a separate question.
 - A `SpectralPoint` is subadditive under covers. An
   [additive point](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/AdditiveSpectrum.lean)
   adds exactly on block sums and assigns the shared bit price one on all three parties.
@@ -242,8 +244,9 @@ A complete metric price space with midpoints satisfies the CAT(0) inequality.
 One complete CAT(0) spectral space preserves the distances and every price for
 all finite placements, even when the original set of sites is infinite. Each
 finite stage fixes the original spectral point while adjoining midpoints. Localizing on
-the positive submonoid of old tensor classes preserves all prices simultaneously,
-including the binary diagonal that fixes normalization. At positive rate the
+the submonoid of old classes with positive value preserves all prices simultaneously,
+including the binary diagonal that fixes normalization. The spectral point extension
+itself works over commutative semirings. At positive rate the
 normalized points are additive. Each binomial block is a restriction of a power
 of the sum, so its value is bounded by the value of that power. Summing over
 blocks loses only a linear factor, which disappears on taking roots. A bare CAT(0) triangle leaves

@@ -8,7 +8,6 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Convexity
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.MatrixMultiplication
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Random
 
 /-! Tests of the cube points and of the unit exponents of a spectral point, as a client: a vertex

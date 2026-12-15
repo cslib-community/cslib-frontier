@@ -71,8 +71,8 @@ register_result "spectral-point-below-upper-functional" where
     against the definitions and conclusions on 2026-12-14 for #17309."
   scope := "For an upper functional, the point below it preserves every inequality with \
     nonnegative factor valid after multiplication by any tensor. The proof applies the \
-    commutative monoid theorem to mutual restriction classes. As in the source Lean port, \
-    the argument does not require the real coefficient field of the printed appendix."
+    commutative monoid theorem to mutual restriction classes. We extend the field result \
+    to arbitrary commutative semirings."
 
 register_result "spectral-point-simultaneous-extension" where
   title := "Extending a spectral point under a geometric mean bound"
@@ -85,11 +85,12 @@ register_result "spectral-point-simultaneous-extension" where
   review := .agentReviewed
   reviewNote := "Codex reviewer simultaneous_audit checked the pinned PDF and Lean source \
     against the definitions and conclusions on 2026-12-14 for #17309."
-  scope := "Over every field, given a finite family of retractions of one inclusion with \
+  scope := "Given a finite family of retractions of one inclusion with \
     nonnegative weights of sum one, an extension is bounded on every tensor by the \
     weighted geometric mean of the retracted values. The paper specifies one old tensor. \
     The new localization proof preserves all old values simultaneously, including zero. \
-    The source Lean development generalizes the printed real field."
+    The paper works over the reals, its Lean development over fields, and this proof over \
+    commutative semirings."
 
 register_result "complete-cat0-price-realization" where
   title := "Every wire price is a pullback from a complete CAT(0) price space"

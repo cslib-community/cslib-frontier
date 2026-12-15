@@ -42,11 +42,11 @@ namespace Cslib.PartyTensor
 
 open Finset Filter MeasureTheory
 
-variable {K : Type*} [Field K]
+variable {K : Type*}
 
 section Spectral
 
-variable {P Q : Type} [Fintype P] [DecidableEq P] [Fintype Q] [DecidableEq Q]
+variable [CommSemiring K] {P Q : Type} [Fintype P] [DecidableEq P] [Fintype Q] [DecidableEq Q]
 
 /-- Extend a spectral point to additional parties moved to the old ones by `σ l` with
 probabilities `θ l`. Each wire exponent is at most the expected exponent after moving
@@ -78,6 +78,8 @@ theorem SpectralPoint.exists_extend_keep (F : SpectralPoint K P) {L : Type} [Fin
   exact (Real.rpow_le_rpow_left_iff (by norm_num)).1 h1
 
 end Spectral
+
+variable [Field K]
 
 section Random
 

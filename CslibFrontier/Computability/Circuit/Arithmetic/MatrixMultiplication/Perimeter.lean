@@ -42,8 +42,8 @@ namespace Cslib.Circuits.Arithmetic.MatrixMultiplication
 /-- Division-free perimeter comparison. The perimeter of three sites is at most Frontier's
 division-free circuit exponent times the shared-label rate. This includes coincident sites and
 zero shared-label rate. A positive rate gives a ratio lower bound for `omega K`. -/
-theorem perimeter_le_omega_mul_unitExponent {K : Type*} {I : Type} [Field K]
-    [Fintype I] [DecidableEq I] (F : PartyTensor.SpectralPoint K I) (a b c : I) :
+theorem perimeter_le_omega_mul_unitExponent {K : Type*} {I : Type} [CommRing K]
+    [Nontrivial K] [Fintype I] [DecidableEq I] (F : PartyTensor.SpectralPoint K I) (a b c : I) :
     F.wireExponent a c + F.wireExponent a b + F.wireExponent b c ≤
       omega K * F.unitExponent ![a, b, c] := by
   have : Nonempty I := ⟨a⟩

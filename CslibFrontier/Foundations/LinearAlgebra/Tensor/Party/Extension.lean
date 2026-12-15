@@ -22,7 +22,7 @@ geometric mean gives an upper functional exact on the old parties. We localize a
 whole positive image at once before passing to a spectral point. This localization
 argument is our own. For related interpolation with additive prices see
 [OpenAI2026MatrixExponentNineFourths, build/prices.tex, lines 209–235]. Here we assume
-only multiplicativity and the cover inequality, without a valuation on the field.
+only multiplicativity and the cover inequality, over any commutative semiring.
 
 ## Main results
 
@@ -35,7 +35,7 @@ namespace Cslib.PartyTensor
 
 open Finset Covering
 
-variable {K : Type*} [Field K] {I : Type} [Fintype I] [DecidableEq I]
+variable {K : Type*} [CommSemiring K] {I : Type} [Fintype I] [DecidableEq I]
   {I' : Type} [Fintype I'] [DecidableEq I'] {L : Type} [Fintype L]
 
 namespace SpectralPoint

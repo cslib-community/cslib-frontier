@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.FiniteChoice
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Blowup
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.MatrixMultiplication
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Normalize
 
 /-!
