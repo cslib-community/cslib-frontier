@@ -45,6 +45,8 @@ certify their native realization or the complete forking reduction.
 
 * `Cslib.Crypto.Protocols.ROMSignature.wordQuery`: exact Boolean channel routing.
 * `Cslib.Crypto.Protocols.ROMSignature.routeWordProgram`: retain private sampling while routing.
+* `Cslib.Crypto.Protocols.ROMSignature.wordLoggedHandler`: combined signing-log and lazy
+  random-oracle word-channel handler.
 * `Cslib.Crypto.Protocols.ROMSignature.wordEufCmaGame`: the EUF-CMA game of a native word forger.
 * `Cslib.Crypto.Protocols.ROMSignature.wordSufCmaGame`: the SUF-CMA game of a native word forger.
 * `Cslib.Crypto.Protocols.ROMSignature.EUFCMA`: EUF-CMA security in the random-oracle model
@@ -60,6 +62,9 @@ certify their native realization or the complete forking reduction.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.ROMSignature.runWith_runLogged_routeWordProgram`: running
+  `runLoggedForger (routeWordProgram digestEncoding prog)` in `forgerWorldImpl` agrees with running
+  `prog` directly under `wordLoggedHandler`.
 * `Cslib.Crypto.Protocols.ROMSignature.isOraclePPTOn_savedRawWordReplay`,
   `Cslib.Crypto.Protocols.ROMSignature.isOraclePPTOn_savedWordReplay`: native efficiency of the
   full guarded, truncated (and decoded) replay input.
@@ -139,6 +144,55 @@ theorem run_interpret_routeWordProgram (digestEncoding : Digest ↪ List Bool)
   refine congrArg (ProbOracleComp.runWith · program s) ?_
   funext _ state
   exact OracleComp.runWith_eq_run_interpret handler _ state
+
+/-- Word-channel handler combining the signing oracle (recording every `(message, signature)` pair)
+on channel `false` and the lazy random oracle (encoded via `digestEncoding`) on channel `true`. -/
+noncomputable def wordLoggedHandler {SK : Type} [Fintype Digest] [Nonempty Digest]
+    (digestEncoding : Digest ↪ List Bool)
+    (scheme : Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) Digest) (sk : SK) :
+    Bool × List Bool →
+      StateT (List (List Bool × List Bool) × List (List Bool × Digest)) PMF (List Bool)
+  | (false, msg), (pairs, cache) => do
+      let (sig, cache') ← forgerWorldImpl scheme sk (.inl msg) cache
+      return (sig, ((msg, sig) :: pairs, cache'))
+  | (true, q), (pairs, cache) => do
+      let (d, cache') ← oracle Digest q cache
+      return (digestEncoding d, (pairs, cache'))
+
+/-- Running `runLoggedForger (routeWordProgram digestEncoding prog)` in `forgerWorldImpl` agrees
+with running `prog` directly under `wordLoggedHandler`. -/
+theorem runWith_runLogged_routeWordProgram {SK : Type} [Fintype Digest] [Nonempty Digest]
+    (digestEncoding : Digest ↪ List Bool)
+    (scheme : Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) Digest) (sk : SK)
+    (prog : FunctionOracleComp Bool α) :
+    ProbOracleComp.runWith (forgerWorldImpl scheme sk)
+      (runLoggedForger (routeWordProgram digestEncoding prog)) [] =
+      (ProbOracleComp.runWith (wordLoggedHandler digestEncoding scheme sk) prog ([], [])).map
+        fun (a, pairs, cache) => ((a, pairs), cache) := by
+  simp only [runLoggedForger, ProbOracleComp.runWith_run_interpret]
+  have hrew : ProbOracleComp.runWith
+      (fun (q : List Bool ⊕ List Bool) (st : List (List Bool × List Bool) ×
+          List (List Bool × Digest)) =>
+        (ProbOracleComp.runWith (forgerWorldImpl scheme sk)
+          (logSigning q st.1) st.2).map fun ((a, p'), c') => (a, (p', c')))
+      (routeWordProgram digestEncoding prog) ([], []) =
+      ProbOracleComp.runWith (wordLoggedHandler digestEncoding scheme sk) prog ([], []) := by
+    rw [run_interpret_routeWordProgram]
+    refine congrArg (ProbOracleComp.runWith · prog ([], [])) ?_
+    funext ⟨op, word⟩ ⟨pairs, cache⟩
+    cases op with
+    | false =>
+      simp only [wordLoggedHandler, wordQuery, logSigning, forgerWorldImpl,
+        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+        OracleComp.interpret_query, pmf_norm, StateT.run]
+    | true =>
+      dsimp only [wordLoggedHandler, wordQuery, logSigning, forgerWorldImpl]
+      rw [map_eq_bind_pure_comp]
+      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.interpret_pure,
+        runWith_norm, Function.comp_def]
+      simp only [Bind.bind, Pure.pure, StateT.bind, StateT.pure, pmf_norm]
+  rw [← hrew]
+  rfl
 
 /-- Native replay and typed routing commute as programs, before choosing any oracle world. -/
 theorem routeWordProgram_runCoins {k : ℕ} {Control : Type}
@@ -761,6 +815,41 @@ private theorem capRawWord_eq_self {α : Type} {q : ℕ} {p : OracleComp RawWord
     | succ q' =>
       exact congrArg (PFunctor.FreeM.liftBind req)
         (funext fun ans => ih ans (by simpa using hcont ans))
+
+/-- Interpreting a raw-word computation under a query-capped pure step handler that increments
+`used s` by `1` per handled query agrees with interpreting the uncapped step handler on
+`capRawWord (q - used st) p`. -/
+theorem run_interpret_capStep_eq_capRawWord {S α : Type} {m : Type → Type} [Monad m] [LawfulMonad m]
+    (used : S → ℕ) (step : Bool × List Bool → S → List Bool × S)
+    (hused : ∀ req s, used (step req s).2 = used s + 1)
+    (q : ℕ) (p : OracleComp RawWordSpec α) (st : S) :
+    (OracleComp.interpret (m := StateT S m)
+        (fun req s => pure (if used s < q then step req s else ([], s))) p).run st =
+      (OracleComp.interpret (m := StateT S m)
+        (fun req s => pure (step req s)) (capRawWord (q - used st) p)).run st := by
+  induction p generalizing st with
+  | pure a => rfl
+  | liftBind req cont ih =>
+    have hql : ∀ (r : Bool × List Bool) (k : List Bool → OracleComp RawWordSpec α),
+        (PFunctor.FreeM.liftBind r k : OracleComp RawWordSpec α) = OracleComp.query r >>= k :=
+      fun _ _ => rfl
+    by_cases hlt : used st < q
+    · have hsub : q - used st = (q - (used st + 1)) + 1 := by omega
+      have hhead : (if used st < q then step req st else ([], st)) = step req st :=
+        ite_eq_left_of_eq_true _ _ (eq_true hlt)
+      rw [hsub, capRawWord, hql, hql]
+      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind]
+      dsimp only [StateT.run]
+      rw [hhead, pure_bind, pure_bind, ← hused req st]
+      exact ih _ _
+    · have hzero : q - used st = 0 := by omega
+      have hhead : (if used st < q then step req st else ([], st)) = ([], st) :=
+        ite_eq_right_of_eq_false _ _ (eq_false hlt)
+      rw [hzero, capRawWord, hql]
+      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind]
+      dsimp only [StateT.run]
+      rw [hhead, pure_bind, ← hzero]
+      exact ih [] st
 
 /-- Interpreting saved-coin replay through a sum handler drops the unused private-sampling branch
 and interprets the raw-call replay directly through the external handler. -/

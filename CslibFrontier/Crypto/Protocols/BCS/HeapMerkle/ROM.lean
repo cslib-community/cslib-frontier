@@ -153,7 +153,7 @@ variable {r d : ℕ} {Stmt Wit Sym Chal : Type}
 
 /-- Prefix IOP transcript extracted from a Merkle trace `trMT`, root list `rts`, and challenge list
 `chals`, using round-`i` heap size `sizes ⟨i, _⟩` (defaulting to `0` for `i ≥ r`). -/
-private def heapBcsExtractTranscript (sizes : Fin r → ℕ) (decSym : List Bool → Sym)
+@[expose] def heapBcsExtractTranscript (sizes : Fin r → ℕ) (decSym : List Bool → Sym)
     (defaultSym : Sym) (d : ℕ) (trMT : List (List Bool × List Bool))
     (rts : List (List Bool)) (chals : List Chal) : List (OracleTable d Sym × Chal) :=
   (rts.zip chals).mapIdx fun i (rt, c) =>
@@ -221,7 +221,7 @@ private theorem heapBcsExtractTranscript_ofFn (sizes : Fin r → ℕ) (decSym : 
     List.getElem_zip, List.getElem_ofFn, hi, ↓reduceDIte]
 
 /-- Single-entry RBR non-escape condition on a recorded Fiat–Shamir pair `(q, c)`. -/
-private def heapFSEntryGood (sizes : Fin r → ℕ) (decSym : List Bool → Sym) (defaultSym : Sym)
+@[expose] def heapFSEntryGood (sizes : Fin r → ℕ) (decSym : List Bool → Sym) (defaultSym : Sym)
     (guard : Stmt → Prop) (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
     (goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop)
     (trMT : List (List Bool × List Bool)) (e : BCSFSQuery Stmt Chal × Chal) : Prop :=
@@ -275,7 +275,7 @@ private theorem heapGoodState_cons_mt {sizes : Fin r → ℕ} {decSym : List Boo
     exact hstab rt hrt n idx
 
 /-- Under `heapFSEntryGood`, any `ValidFSChain` for a guarded statement stays `doomed`. -/
-private theorem doomed_of_validFSChain {sizes : Fin r → ℕ} {decSym : List Bool → Sym}
+theorem doomed_of_validFSChain {sizes : Fin r → ℕ} {decSym : List Bool → Sym}
     {defaultSym : Sym} {guard : Stmt → Prop}
     {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
     {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
@@ -850,8 +850,8 @@ private theorem heapWitness5Verify_mem_support :
       List.mapM_cons, List.mapM_nil, List.foldlM, Fin.val_zero,
       show heapDepth 5 0 = 2 from by decide, show heapPos 5 0 = 1 from by decide, interp_norm,
       pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, List.length_cons,
-      List.length_nil, List.headD_cons, show (0 < 5 ∧ 0 + 1 + 1 = 2) by decide, and_self,
-      ↓reduceIte]
+      List.length_nil, List.headD_cons, show (0 < 5 ∧ 0 + 1 + 1 = 2) by decide,
+      show (0 + 1 + 1 = 2 ∧ 1 < 2 ^ 2) by decide, and_self, ↓reduceIte]
     dsimp only [StateT.run]
     exact ⟨(sib, [([true], sib)]), hnone rfl, (sib, trMT), hnone (q := q₂) (by decide),
       (sib, trMT), by rw [memoize_of_some _ _ _ sib (by decide),
