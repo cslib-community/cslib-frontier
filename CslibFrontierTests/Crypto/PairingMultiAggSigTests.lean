@@ -642,9 +642,6 @@ example :
       (n := 0) (r := ()) (callBounded_bdnZeroSigForger _ _) ?_
     rw [hord]; norm_num
 
-section ConcreteRecovery
-open Cslib.Probability.ControlTime
-
 /-- Non-degenerate `< 1` regime witness (`c = e = keyC = keyD = 1`, `n = 20`, `ε = 1 / 2 ^ 12`)
 for `exists_koskWordGame_concrete_le_coCdh`'s saved-coin Coron bound. -/
 example :
@@ -654,8 +651,6 @@ example :
       1 / 2 ^ 20 < 1 := by
   simp only [savedCoinBudget]
   norm_num
-
-end ConcreteRecovery
 
 end CslibFrontierTests.Crypto.BDNMultiSig
 

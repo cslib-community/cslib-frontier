@@ -42,20 +42,19 @@ intermediate BDN multi-signature models in `CslibFrontier.Crypto.Computational.P
     (`CslibFrontier/Crypto/Computational/Pairing/BDN/Forking.lean`) has no finite-control
     reduction or concrete word-level bound here (`forkCoCDHReduction` remains uncertified under
     `#5293`).
-  - `exists_koskWordGame_concrete_le_coCdh` assumes asymptotic `A.IsOraclePPT`, extracts a
-    saved-coin native machine budget `savedCoinBudget c e keyC keyD n` and finite-control
+  - `exists_koskWordGame_concrete_le_coCdh` assumes asymptotic `A.IsOraclePPT`, derives the
+    saved-coin native machine budget `savedCoinBudget c e keyC keyD n` and pointwise Coron
+    inequality (with factor `3 * (2 * (budget + 1))` and `2 ^ (-n)` sampling slack) from
+    `DecodablePairingGroupFamily.exists_wordEufCmaGame_blsNativeROMScheme_le_coCdh` in
+    `CslibFrontier/Crypto/Computational/Pairing/BLSSecurity.lean`, and extracts a finite-control
     `ControlProfile` `B` existentially *after* `A` and `description` via
-    `exists_withinControlProfile_of_isPPTOn`, and proves a pointwise saved-coin Coron inequality
-    with factor `3 * (2 * (budget + 1))` and `2 ^ (-n)` sampling slack (reusing
-    `DecodablePairingGroupFamily.succProbability_eufCmaGame_blsNativeROMScheme_savedCoin_le_coCdh`
-    in `BLSSecurity.lean`); an explicit `(t, q) ↦ B` overhead map from an adversary's finite
-    control/query budget remains open under `#4088` and `#5285`.
+    `exists_withinControlProfile_of_isPPTOn`; an explicit `(t, q) ↦ B` overhead map from an
+    adversary's finite control/query budget remains open under `#4088` and `#5285`.
   - `koskWordUnforgeable_of_controlWithin` recovers asymptotic `KoskWordUnforgeable` from concrete
     `PairingGroupFamily.WithinCoCDHControl` hardness via
     `PairingGroupFamily.cocdh_of_controlWithin`.
 * **`0`-query guessing lower bound, exact floors, and `Game.SuccWithin` refutations** (original
-  concrete witnesses; primary PDFs `[BonehDrijversNeven2018]` and `[Boldyreva2003]` were not
-  inspected directly):
+  concrete witnesses, not endpoints of the cited papers):
   - `koskZeroSigWordForger` (`0`-query uniform strict oracle-PPT word forger) achieves win
     probability lower bound `(P.G₀.order (description n))⁻¹` in `koskWordGame`
     (`succProbability_koskWordGame_zeroSig_ge`), refuting concrete `Game.SuccWithin` below
@@ -140,36 +139,13 @@ theorem exists_koskWordGame_concrete_le_coCdh (P : DecodablePairingGroupFamily)
   have hdescPB : PolynomiallyBounded fun n => (P.G₀.encDesc (description n)).length :=
     polynomiallyBounded_iff_le.mpr (by
       simpa only [encUnary_apply, List.length_replicate] using hdesc.polyBounded_length.exists_le)
-  obtain ⟨keyC, keyD, hkeyBound⟩ :=
-    DecodablePairingGroupFamily.exists_keyLenBound_G₁ P.toPairingGroupFamily description hdescPB
-  have hgen : ∀ n keys,
-      keys ∈ (ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n (description n))).support →
-        keys.1.length ≤ keyC * (n + 1) ^ keyD := by
-    intro n keys hkeys
-    rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hkeys
-    dsimp only [PrimeOrderGroupFamily.Companion.toFamily] at hkeys
-    obtain ⟨α, _, rfl⟩ := hkeys
-    exact hkeyBound n (α • P.G₁.generator (description n))
-  obtain ⟨k, Control, hfin, machine, c, e, -, hgame⟩ :=
-    exists_eufCmaGame_savedCoinForger
-      (gen := fun n => P.G₁.toFamily.schnorrSigKeyGen n (description n))
-      hgen (isOraclePPT_koskToBlsWord P hdesc hA)
+  obtain ⟨k, Control, hfin, machine, c, e, keyC, keyD, hbls⟩ :=
+    P.exists_wordEufCmaGame_blsNativeROMScheme_le_coCdh hdescPB
+      (isOraclePPT_koskToBlsWord P hdesc hA)
   obtain ⟨B, hBpoly, hBwithin⟩ :=
     exists_withinControlProfile_of_isPPTOn (P.isPPT_blsBankedCoCDHAdversary machine c e keyC keyD)
-  refine ⟨k, Control, hfin, machine, c, e, keyC, keyD, B, hBpoly, hBwithin, fun n => ?_⟩
-  let d := description n
-  let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
-  obtain ⟨-, heqGame⟩ := hgame n (P.G₀.Carrier d) digestEnc (P.blsNativeROMScheme n d) rfl
-  have hbls := P.succProbability_eufCmaGame_blsNativeROMScheme_savedCoin_le_coCdh
-    description machine c e keyC keyD n
-  have h0 :
-      (Game.succProbability (koskWordGame P description A n) : ℝ) ≤
-        (Game.succProbability (ROMSignature.eufCmaGame (P.blsNativeROMScheme n d)
-          (savedCoinForger machine digestEnc c e keyC keyD n)) : ℝ) := by
-    dsimp only [d, digestEnc]
-    rw [← heqGame]
-    exact NNReal.coe_le_coe.mpr (succProbability_koskWordGame_le_bls P description A n)
-  exact h0.trans hbls
+  exact ⟨k, Control, hfin, machine, c, e, keyC, keyD, B, hBpoly, hBwithin, fun n =>
+    (NNReal.coe_le_coe.mpr (succProbability_koskWordGame_le_bls P description A n)).trans (hbls n)⟩
 
 /-- **Asymptotic recovery of word-level KOSK unforgeability from finite-control co-CDH**: if
 `P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m))` satisfies `Game.SuccWithin` against
@@ -205,8 +181,8 @@ theorem isQueryBounded_koskZeroSigWordForger (P : PairingGroupFamily) (n : ℕ) 
   .pure _ 0
 
 /-- `koskZeroSigWordForger` wins `koskWordGame` with probability at least
-`(P.G₀.order (description n))⁻¹` (lower bound since `H₀([]) = 0` suffices, while dishonest
-`α = 0` keys can also accept). -/
+`(P.G₀.order (description n))⁻¹` (lower bound since `H₀([]) = 0` suffices, while honestly sampled
+degenerate `α = 0` keys can also accept). -/
 theorem succProbability_koskWordGame_zeroSig_ge (P : DecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))] (n : ℕ) :
     ((P.G₀.order (description n) : ℝ≥0)⁻¹) ≤
