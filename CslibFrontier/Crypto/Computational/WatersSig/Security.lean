@@ -604,7 +604,7 @@ private def watersSimPKWord (P : DecodablePairingGroupFamily) (q : WatersSimPKIn
 
 /-- Explicit word-level CDH reduction adversary extracted from a saved-coin realization
 `(machine, cCoins, degCoins)` of a `WatersSig` forger. -/
-public noncomputable def watersCDHWordAdversary (P : DecodablePairingGroupFamily)
+noncomputable def watersCDHWordAdversary (P : DecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc)
     {kPT : ℕ} {Control : Type} (machine : MultiTapePTM kPT Bool Control Unit)
     (cCoins degCoins cEnc kEnc : ℕ) :

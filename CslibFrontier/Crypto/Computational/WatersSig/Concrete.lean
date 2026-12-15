@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.CollisionResistant.Concrete
 public import CslibFrontier.Crypto.Computational.DiffieHellman.WordControlConcrete
-public import CslibFrontier.Crypto.Computational.WatersSig.Security
+public import CslibFrontier.Crypto.Computational.WatersSig.Scheme
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Computational.WatersSig.Security
 import CslibFrontier.Computability.Probabilistic.Oracle.Replay
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
@@ -30,12 +31,6 @@ This module complements `CslibFrontier/Crypto/Computational/WatersSig/Security.l
 concrete finite-control bounds and sharpness/attack refutations for Waters (2005) standard-model
 signatures (Waters, EUROCRYPT 2005, §7.1–7.2):
 
-* **Word-level CDH zero-element attack:** bounds `PrimeOrderGroupFamily.cdhWordGame` for
-  `PrimeOrderGroupFamily.wordZeroCDHSolver` from below by `(M : ℝ≥0)⁻¹` on groups of order at
-  most `M` (`inv_le_succProbability_cdhWordGame_wordZeroCDHSolver`), refuting concrete
-  `Game.SuccWithin` bounds strictly below `(M : ℝ≥0)⁻¹` (`not_cdhWordGame_succWithin_of_order_le`)
-  for any class admitting `wordZeroCDHSolver` (including
-  `PrimeOrderGroupFamily.WithinWordCDHControl`).
 * **Concrete `watersSignatureScheme` and `watersWordScheme` transfers:** defines the explicit error
   surface `watersConcreteError` and fixed-length signature length bound `watersSigLenBound`
   (`length_watersSign_le`, `computableInPolyTime_watersSigLenBound`), and derives concrete
@@ -56,7 +51,8 @@ For asymptotic `EUFCMA` recovery from finite-control `WithinWordCDHControl` and
 `WithinCollisionControl` bounds, compose `CDH.eufCma_watersSignatureScheme` /
 `CDH.eufCma_watersWordScheme` (`CslibFrontier/Crypto/Computational/WatersSig/Security.lean`) with
 `PrimeOrderGroupFamily.cdh_of_wordControlWithin`
-(`CslibFrontier/Crypto/Computational/DiffieHellman/WordControlConcrete.lean`) and
+(`CslibFrontier/Crypto/Computational/DiffieHellman/WordControlConcrete.lean`, which also houses
+`PrimeOrderGroupFamily.inv_le_succProbability_cdhWordGame_wordZeroCDHSolver`) and
 `collisionResistantForOn_of_controlWithin`
 (`CslibFrontier/Crypto/Computational/CollisionResistant/Concrete.lean`). Finite-control
 adversary-class lifting for interactive oracle forgers awaits `#5285`.
@@ -69,9 +65,6 @@ adversary-class lifting for interactive oracle forgers awaits `#5285`.
 
 ## Main results
 
-* `Cslib.Crypto.Waters.inv_le_succProbability_cdhWordGame_wordZeroCDHSolver`,
-  `Cslib.Crypto.Waters.not_cdhWordGame_succWithin_of_order_le`: `(M : ℝ≥0)⁻¹` lower bound and
-  concrete `Game.SuccWithin` refutation for `PrimeOrderGroupFamily.wordZeroCDHSolver`.
 * `Cslib.Crypto.Waters.succProbability_watersSignatureScheme_le_of_controlWithin`,
   `Cslib.Crypto.Waters.succProbability_watersWordScheme_le_of_controlWithin`: concrete
   `WithinWordCDHControl` / `WithinCollisionControl` transfers for uniform strict oracle-PPT
@@ -99,56 +92,6 @@ namespace Cslib.Crypto.Waters
 
 open Probability Probability.ControlTime Turing Turing.MultiTapeTM Turing.MultiTapePTM
 open scoped ENNReal NNReal
-
-/-! ### Word-level CDH zero-element attack and refutation -/
-
-/-- Whenever every supported group in `(setup n).support` has order at most `M`,
-`F.wordZeroCDHSolver` wins `F.cdhWordGame setup` with probability at least `(M : ℝ≥0)⁻¹`. -/
-theorem inv_le_succProbability_cdhWordGame_wordZeroCDHSolver (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc) {n M : ℕ} (hM : ∀ d ∈ (setup n).support, F.order d ≤ M) :
-    (M : ℝ≥0)⁻¹ ≤ Game.succProbability (F.cdhWordGame setup F.wordZeroCDHSolver n) := by
-  rcases eq_or_ne M 0 with rfl | hM0
-  · simp
-  refine Game.le_succProbability_iff_le_apply_true.mpr (ENNReal.coe_inv_le.trans ?_)
-  simp only [PrimeOrderGroupFamily.cdhWordGame, PrimeOrderGroupFamily.wordZeroCDHSolver,
-    Game.withSetup, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm,
-    ENNReal.coe_natCast]
-  refine Probability.PMF.le_bind_apply_on_support _ fun d hd => ?_
-  have hsingle :
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
-          PMF.pure (decide (F.encode d 0 = F.encode d ((α * β) • F.generator d)))) true ≥
-        (F.order d : ℝ≥0∞)⁻¹ := by
-    rw [PMF.bind_apply]
-    have h0 :
-        PMF.uniformOfFintype (ZMod (F.order d)) 0 *
-          ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
-            PMF.pure (decide (F.encode d 0 = F.encode d (((0 : ZMod (F.order d)) * β) •
-              F.generator d)))) true ≤
-          ∑' a : ZMod (F.order d), PMF.uniformOfFintype (ZMod (F.order d)) a *
-            ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
-              PMF.pure (decide (F.encode d 0 = F.encode d ((a * β) • F.generator d)))) true :=
-      le_tsum (f := fun a : ZMod (F.order d) => PMF.uniformOfFintype (ZMod (F.order d)) a *
-        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
-          PMF.pure (decide (F.encode d 0 = F.encode d ((a * β) • F.generator d)))) true) 0
-    refine le_trans ?_ h0
-    simp only [zero_mul, zero_smul, decide_true]
-    rw [PMF.bind_const, PMF.pure_apply]
-    simp [PMF.uniformOfFintype_apply, ZMod.card]
-  exact le_trans (ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hM d hd))) hsingle
-
-/-- **Concrete `cdhWordGame` refutation:** whenever every supported group in `(setup n).support`
-has order at most `M`, `F.wordZeroCDHSolver` refutes every `Game.SuccWithin` bound strictly below
-`(M : ℝ≥0)⁻¹` at `(n, r)` for any resource predicate `Within` admitting it. -/
-theorem not_cdhWordGame_succWithin_of_order_le (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc) {Resource : Type*}
-    {Within : ℕ → Resource → (ℕ → F.Desc × List Bool × List Bool → ProbComp (List Bool)) → Prop}
-    {ε : ℕ → Resource → ℝ≥0} {n M : ℕ} {r : Resource}
-    (hle : ∀ d ∈ (setup n).support, F.order d ≤ M)
-    (hw : Within n r F.wordZeroCDHSolver) (hε : ε n r < (M : ℝ≥0)⁻¹) :
-    ¬ Game.SuccWithin (F.cdhWordGame setup) Within ε :=
-  Game.SuccWithin.not_of_lt n r F.wordZeroCDHSolver hw
-    (lt_of_lt_of_le hε (inv_le_succProbability_cdhWordGame_wordZeroCDHSolver F setup hle))
 
 /-! ### Concrete `watersSignatureScheme` and `watersWordScheme` bounds -/
 
@@ -424,16 +367,15 @@ theorem not_watersSignatureScheme_succWithin_of_order_le (P : DecodablePairingGr
         ((watersSignatureScheme P hSym description hDesc).eufCmaGame adv m))
       Within ε := by
   refine Game.SuccWithin.not_of_lt n r (watersZeroForger P description) hw ?_
-  have hord : (M : ℝ≥0)⁻¹ ≤ (P.G₀.order (description n) : ℝ≥0)⁻¹ := by
-    rcases eq_or_ne M 0 with rfl | hM
-    · simp
-    exact inv_anti₀ (by exact_mod_cast (P.G₀.prime_order _).pos) (by exact_mod_cast hle)
+  have hord : (M : ℝ≥0)⁻¹ ≤ (P.G₀.order (description n) : ℝ≥0)⁻¹ :=
+    inv_anti₀ (by exact_mod_cast (P.G₀.prime_order _).pos) (by exact_mod_cast hle)
   exact lt_of_lt_of_le hε ((tsub_le_tsub_right hord _).trans
     (inv_order_sub_le_succProbability_watersZeroForger P hSym description hDesc n))
 
-/-- **Asymptotic `EUFCMA` necessity of super-polynomial group order:** if a deterministic group
-setup has bounded order (`∃ M, ∀ᶠ n, P.G₀.order (description n) ≤ M`), then
-`watersSignatureScheme` is not `EUFCMA` secure even against `0`-query forgers. -/
+/-- **Bounded-order impossibility for `EUFCMA`:** if a deterministic group setup has
+eventually bounded order (`∀ᶠ n, P.G₀.order (description n) ≤ M`), then
+`watersSignatureScheme` is not `EUFCMA` secure (proved via the `0`-query forger
+`watersZeroForger`). -/
 theorem not_eufCma_watersSignatureScheme_of_bounded_order (P : DecodablePairingGroupFamily)
     (hSym : P.G₁ = P.G₀.self) (description : ℕ → P.G₀.Desc)
     (hDesc : ComputableInPolyTime description encUnary P.G₀.encDesc)

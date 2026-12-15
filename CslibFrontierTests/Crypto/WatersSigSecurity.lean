@@ -321,21 +321,22 @@ example {εCDH εColl : ℕ → ControlTime.ControlProfile → ℝ≥0}
 example :
     (7 : ℝ≥0)⁻¹ ≤ Game.succProbability (primeDecodablePairing.G₀.cdhWordGame
       (fun j => PMF.pure (constD7 j)) primeDecodablePairing.G₀.wordZeroCDHSolver 0) ∧
-    ∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+    ∀ ε : ℕ → ControlTime.ControlProfile → ℝ≥0,
+      (∀ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile → ε 0 B < (7 : ℝ≥0)⁻¹) →
       ¬ Game.SuccWithin (primeDecodablePairing.G₀.cdhWordGame (fun j => PMF.pure (constD7 j)))
-        (PrimeOrderGroupFamily.WithinWordCDHControl primeDecodablePairing.G₀)
-        (fun _ _ => (8 : ℝ≥0)⁻¹) := by
+        (PrimeOrderGroupFamily.WithinWordCDHControl primeDecodablePairing.G₀) ε := by
   have hle : ∀ d ∈ (PMF.pure (constD7 0)).support, primeDecodablePairing.G₀.order d ≤ 7 := by
     intro d hd
     simp only [constD7, PMF.support_pure, Set.mem_singleton_iff] at hd
     subst hd
     decide
-  refine ⟨inv_le_succProbability_cdhWordGame_wordZeroCDHSolver _
-    (fun j => PMF.pure (constD7 j)) hle, ?_⟩
+  refine ⟨primeDecodablePairing.G₀.inv_le_succProbability_cdhWordGame_wordZeroCDHSolver
+    (fun j => PMF.pure (constD7 j)) hle, fun ε hε => ?_⟩
   obtain ⟨B, hB, hw⟩ := primeDecodablePairing.G₀.exists_withinWordCDHControl_wordZeroCDHSolver
-  exact ⟨B, hB, not_cdhWordGame_succWithin_of_order_le primeDecodablePairing.G₀
-    (fun j => PMF.pure (constD7 j)) (ε := fun _ _ => (8 : ℝ≥0)⁻¹) hle (hw 0)
-    (by rw [← NNReal.coe_lt_coe]; push_cast; norm_num)⟩
+  exact Game.SuccWithin.not_of_lt 0 B primeDecodablePairing.G₀.wordZeroCDHSolver (hw 0)
+    (lt_of_lt_of_le (hε B hB)
+      (primeDecodablePairing.G₀.inv_le_succProbability_cdhWordGame_wordZeroCDHSolver
+        (fun j => PMF.pure (constD7 j)) hle))
 
 example :
     (7 : ℝ≥0)⁻¹ - (1 : ℝ≥0) / 2 ^ 8 ≤
@@ -396,6 +397,6 @@ example :
       WordSignatureScheme.isOraclePPT_fixedPairForger
         (computableInPolyTime_watersSigLenBound primeDecodablePairing
           computableInPolyTime_constD7 1 1) [false] [true]⟩
-    (by simp; norm_num)
+    (by norm_num)
 
 end CslibFrontierTests.Crypto.WatersSigSecurity
