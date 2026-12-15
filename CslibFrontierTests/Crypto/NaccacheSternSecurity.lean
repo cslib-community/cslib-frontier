@@ -7,9 +7,7 @@ Authors: Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.HigherResiduosity
 import CslibFrontier.Crypto.Computational.HigherResiduosity.Concrete
-import CslibFrontier.Crypto.Computational.NaccacheStern
 import CslibFrontier.Crypto.Computational.NaccacheStern.Security
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Basic

@@ -624,26 +624,15 @@ theorem not_hrControlWithin_of_sharedFactor {M₀ : ℕ → ℕ}
       (fun k => (setup k).map KeyDesc.modulus) M₀ n { N | SharesFactorWith (M₀ n) N }
       fun _ hN => hN) hε⟩
 
-/-- **Concrete positive key-mass `WithinHigherResiduosityControl` refutation:** for any key
-descriptor `d₀` with `1 < d₀.sigma`, there exists a polynomially bounded `ControlProfile` `B`
-(depending on `d₀`, with no bound on `B.states` in `d₀`'s encoded length) admitting the hardcoded
-factorer `factorToHigherResiduosity fun _ _ => pure (d₀.p, d₀.q)`, refuting
-`Game.IndistinguishableWithin` for any setup placing mass `(setup n d₀).toNNReal` on `d₀` with
-`ε n B < (setup n d₀).toNNReal * (1 - (d₀.sigma : ℝ≥0)⁻¹)`. -/
-theorem not_hrControlWithin_of_key_mass (d₀ : KeyDesc) (hσ₀ : 1 < d₀.sigma) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      (∀ m, WithinHigherResiduosityControl m B
-        (factorToHigherResiduosity fun _ _ => pure (d₀.p, d₀.q))) ∧
-      ∀ (setup : ℕ → PMF KeyDesc) {ε : ℕ → ControlProfile → ℝ≥0} (n : ℕ),
-        ε n B < (setup n d₀).toNNReal * (1 - (d₀.sigma : ℝ≥0)⁻¹) →
-        ¬ Game.IndistinguishableWithin
-          (higherResiduosityRealGame setup) (higherResiduosityRandomGame setup)
-          WithinHigherResiduosityControl ε := by
+private theorem advantage_hrGame_hardcoded_ge (d₀ : KeyDesc) (hσ₀ : 1 < d₀.sigma)
+    (setup : ℕ → PMF KeyDesc) (n : ℕ) :
+    (setup n d₀).toNNReal * (1 - (d₀.sigma : ℝ≥0)⁻¹) ≤
+      Game.advantage
+        (higherResiduosityRealGame setup
+          (factorToHigherResiduosity fun _ _ => pure (d₀.p, d₀.q)) n)
+        (higherResiduosityRandomGame setup
+          (factorToHigherResiduosity fun _ _ => pure (d₀.p, d₀.q)) n) := by
   let F : ℕ → ℕ → ProbComp (ℕ × ℕ) := fun _ _ => pure (d₀.p, d₀.q)
-  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn
-    (isPPTOn_factorToHigherResiduosity (F := F) (ComputableInPolyTime.const _).isPPTOn)
-  refine ⟨B, hB, hw, fun setup ε n hε =>
-    Game.IndistinguishableWithin.not_of_lt n B _ (hw n) (lt_of_lt_of_le hε ?_)⟩
   let realG (d : KeyDesc) : Game := ProbComp.eval (hrRealExperiment d fun y =>
     factorToHigherResiduosity F n ((d.modulus, d.sigma, d.gVal), (y : ZMod d.modulus).val))
   let randG (d : KeyDesc) : Game := ProbComp.eval (hrRandomExperiment d fun y =>
@@ -666,7 +655,9 @@ theorem not_hrControlWithin_of_key_mass (d₀ : KeyDesc) (hσ₀ : 1 < d₀.sigm
       randG d = ProbComp.eval (hrRandomExperiment d (hrCofactorTest d)) := by
     simp only [randG, hrRandomExperiment, factorToHigherResiduosity, F, hrCofactorTest,
       ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind]
-    congr 1; funext y; congr 1
+    congr 1
+    funext y
+    congr 1
     simp [hres d y, hc]
   refine (add_tsub_cancel_right _ (Game.succProbability _)).symm.trans_le
     (Game.tsub_le_advantage_of_le ?_ le_rfl)
@@ -698,5 +689,27 @@ theorem not_hrControlWithin_of_key_mass (d₀ : KeyDesc) (hσ₀ : 1 < d₀.sigm
           exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun y _ =>
             congrArg PMF.pure (by simp [hres, hc])
         simp [hreal_eq, hrand_false, hc]
+
+/-- **Concrete positive key-mass `WithinHigherResiduosityControl` refutation:** for any key
+descriptor `d₀` with `1 < d₀.sigma`, there exists a polynomially bounded `ControlProfile` `B`
+(depending on `d₀`, with no bound on `B.states` in `d₀`'s encoded length) admitting the hardcoded
+factorer `factorToHigherResiduosity fun _ _ => pure (d₀.p, d₀.q)`, refuting
+`Game.IndistinguishableWithin` for any setup placing mass `(setup n d₀).toNNReal` on `d₀` with
+`ε n B < (setup n d₀).toNNReal * (1 - (d₀.sigma : ℝ≥0)⁻¹)`. -/
+theorem not_hrControlWithin_of_key_mass (d₀ : KeyDesc) (hσ₀ : 1 < d₀.sigma) :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      (∀ m, WithinHigherResiduosityControl m B
+        (factorToHigherResiduosity fun _ _ => pure (d₀.p, d₀.q))) ∧
+      ∀ (setup : ℕ → PMF KeyDesc) {ε : ℕ → ControlProfile → ℝ≥0} (n : ℕ),
+        ε n B < (setup n d₀).toNNReal * (1 - (d₀.sigma : ℝ≥0)⁻¹) →
+        ¬ Game.IndistinguishableWithin
+          (higherResiduosityRealGame setup) (higherResiduosityRandomGame setup)
+          WithinHigherResiduosityControl ε := by
+  let F : ℕ → ℕ → ProbComp (ℕ × ℕ) := fun _ _ => pure (d₀.p, d₀.q)
+  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn
+    (isPPTOn_factorToHigherResiduosity (F := F) (ComputableInPolyTime.const _).isPPTOn)
+  exact ⟨B, hB, hw, fun setup ε n hε =>
+    Game.IndistinguishableWithin.not_of_lt n B _ (hw n)
+      (lt_of_lt_of_le hε (advantage_hrGame_hardcoded_ge d₀ hσ₀ setup n))⟩
 
 end Cslib.Crypto
