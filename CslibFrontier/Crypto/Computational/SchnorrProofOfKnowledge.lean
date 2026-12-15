@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
-import CslibFrontier.Crypto.Computational.LinearSigmaProtocol.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Crypto.Computational.LinearSigmaProtocol.Concrete
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.Rewinding

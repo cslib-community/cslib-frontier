@@ -13,7 +13,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Concrete
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Interactive.Concrete
 
 /-!
-# Concrete SHVZK transfers and zero-response soundness bounds for fair-coin linear Sigma protocols
+# Concrete SHVZK transfers and challenge-guessing bounds for fair-coin linear Sigma protocols
 
 This module equips `PrimeOrderGroupFamily.linearProbFamily`
 (`CslibFrontier.Crypto.Computational.LinearSigmaProtocol`) with concrete
@@ -28,7 +28,7 @@ bounds:
   fair-coin nonce distance per copy.
 * **Algebraic zero-response challenge-guessing attacks**: setting commitment `-(ι i c₀ • u i y)` and
   response `0` satisfies `Accepts` at `c₀` and—when `u i y ≠ 0`—at no other challenge, yielding
-  exact `(Fintype.card (C i) : ℝ≥0)⁻¹` plain soundness equality
+  exact `(Fintype.card (C i) : ℝ≥0)⁻¹` plain `soundGame` winning-probability equality
   (`succProbability_soundGame_linearProbFamily_zeroGuess`) and a
   `((Fintype.card (C i₀) : ℝ≥0)⁻¹) ^ (k i₀)` lower bound for word-encoded `k`-fold parallel
   `acceptanceGame` (`inv_card_pow_le_acceptanceGame_linearProbFamily_zeroGuess`). Pair with
@@ -37,9 +37,9 @@ bounds:
 ## Scope and limitations
 
 * `linearProbFamily` covers single-scalar witnesses in `ZMod (F.order i.2)`, and
-  `chvzkRealGame`, `chvzkSimGame`, `soundGame`, and `acceptanceGame` draw verifier challenges
-  from exact `PMF.uniformOfFintype` (on `C i`, or `Fin (k i) → C i` for parallel repetition)
-  rather than a fair-coin bit-string sampler.
+  `chvzkRealGame`, `chvzkSimGame`, `soundGame`, and the `acceptanceGame` instantiation here draw
+  verifier challenges from exact `PMF.uniformOfFintype` (on `C i`, or `Fin (k i) → C i` for
+  parallel repetition) rather than a fair-coin bit-string sampler.
 * `indistinguishableWithin_chvzkGame_linearProbFamily_parallelRepetition` and
   `indistinguishableWithin_chvzkGame_linearProbFamily_andProof` are conditional **statistical /
   information-theoretic** transfer lemmas (not standalone `[BonehShoup2023]` Theorem 19.12 or
@@ -70,7 +70,7 @@ public section
 
 namespace Cslib.Crypto.PrimeOrderGroupFamily
 
-open Probability Protocols Protocols.SigmaProtocol Interactive
+open Probability Protocols Protocols.SigmaProtocol
 open scoped ENNReal NNReal
 
 variable (F : PrimeOrderGroupFamily)
@@ -178,9 +178,9 @@ end ConcreteSHVZK
 
 /-! ### Algebraic zero-response challenge-guessing bounds -/
 
-section ConcreteSoundness
+section ChallengeGuessing
 
-/-- **Sharp plain-model challenge-guessing soundness equality**: whenever `u i y ≠ 0`, the
+/-- **Sharp plain-model challenge-guessing attack equality**: whenever `u i y ≠ 0`, the
 algebraic zero-response prover `interactiveFixedProver (-(ι i c₀ • u i y)) 0` passes verification
 at challenge `c₀` and no other challenge (by prime group order and injectivity of `ι i`), winning
 `soundGame` with exact probability `(Fintype.card (C i) : ℝ≥0)⁻¹`. Pair with
@@ -231,7 +231,6 @@ theorem inv_card_pow_le_acceptanceGame_linearProbFamily_zeroGuess
           (constantProver (enc.parallelRepetition k)
             (fun i j => -(ι i (c₀ i j) • u i (yFn i))) (fun _ _ => 0))
           i₀ (yFn i₀) (PMF.uniformOfFintype (Fin (k i₀) → C i₀))) := by
-  classical
   let t₀ : Fin (k i₀) → N i₀ := fun j => -(ι i₀ (c₀ i₀ j) • u i₀ (yFn i₀))
   let z₀ : Fin (k i₀) → ZMod (F.order i₀.2) := fun _ => 0
   have hacc : AcceptsWord (fun i => (F.linearProbFamily ψ u ι i).parallelRepetition (k i))
@@ -248,6 +247,6 @@ theorem inv_card_pow_le_acceptanceGame_linearProbFamily_zeroGuess
         (fun i j => -(ι i (c₀ i j) • u i (yFn i))) (fun _ _ => 0))
       (constantProver_commit _ _ _ i₀ _) (constantProver_respond _ _ _ i₀ _ _) hacc
 
-end ConcreteSoundness
+end ChallengeGuessing
 
 end Cslib.Crypto.PrimeOrderGroupFamily

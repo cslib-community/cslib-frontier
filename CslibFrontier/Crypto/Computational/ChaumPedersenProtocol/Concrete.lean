@@ -103,9 +103,7 @@ theorem indistinguishableWithin_chvzkGame_chaumPedersenProb_parallelRepetition
     (u := fun _ => Prod.snd) (ι := fun _ => Function.Embedding.refl _)
     setup (fun i => k i.1) k (fun i => F.efficientSpecialHVZK_chaumPedersen_ideal.specialHVZK i)
     F.simulatorRealizedBy_chaumPedersenSimulator (fun _ _ _ => le_rfl)
-    (εS := fun n _ => (1 / 2 : ℝ≥0) ^ n) fun n _ d _ => by
-      rw [one_div_pow, ENNReal.coe_div (pow_ne_zero _ (by norm_num : (2 : ℝ≥0) ≠ 0)),
-        ENNReal.coe_one, ENNReal.coe_pow, ENNReal.coe_ofNat]).mono fun n _ => ?_
+    (εS := fun n _ => (1 / 2 : ℝ≥0) ^ n) fun n _ d _ => by simp).mono fun n _ => ?_
   ring_nf
   exact le_rfl
 
@@ -290,7 +288,6 @@ theorem le_succProbability_acceptanceGame_chaumPedersenZeroProver
           (F.chaumPedersenEncoding.parallelRepetition fun j => k j.1)
           (F.chaumPedersenZeroProver k c₀) i y
           (PMF.uniformOfFintype (Fin (k i.1) → ZMod (F.order i.2)))) := by
-  classical
   obtain ⟨u, v, w⟩ := y
   let encP := F.chaumPedersenEncoding.parallelRepetition fun j => k j.1
   let Ppar := fun j => (F.chaumPedersenProbFamily j).parallelRepetition (k j.1)

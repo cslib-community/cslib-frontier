@@ -1368,7 +1368,7 @@ section ConcreteLinearSigmaSection
 namespace CslibFrontierTests.Crypto.ConcreteLinearSigma
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.SigmaProtocol
-  Cslib.Probability Cslib.Interactive Turing.MultiTapeTM
+  Cslib.Probability
 open scoped ENNReal NNReal
 
 private noncomputable def linSetup : ℕ → PMF schnorrGroups.Desc :=
