@@ -391,7 +391,7 @@ theorem isPPT_iknpReceiverSim (hh : ComputableInPolyTime hash encBits encBool) :
 receiver: at level `k`, given the inputs `t` and the bits `w`, run `Z.choose`, then
 `iknpReduction` with `Z.guess`, which writes `t` as the receiver's matrix and masks the chosen
 entries with `hash tⱼ` and the unchosen ones with `wⱼ`. -/
-noncomputable def iknpReceiverToCR (Z : Environment (iknpFamily hash m) {1}) :
+@[expose] noncomputable def iknpReceiverToCR (Z : Environment (iknpFamily hash m) {1}) :
     CorrelationRobust.Distinguisher m := fun k p => do
   let c ← Z.choose k ()
   iknpReduction (CorrelationRobust.atLevel hash k (m k)) c.inputs (Z.guess k () c.state) p
