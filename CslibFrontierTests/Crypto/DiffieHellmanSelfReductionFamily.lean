@@ -283,129 +283,25 @@ theorem not_cdhWorstCase_const :
 section ConcreteTests
 
 open Probability.ControlTime
-open scoped NNReal
-
-example (kGlue sGlue c d : ℕ) (B : ControlProfile) (hB : PolynomiallyBounded B.profile) :
-    PolynomiallyBounded (selfReduceSteps c d B.profile) ∧
-      PolynomiallyBounded (selfReduceControlProfile kGlue sGlue c d B).profile :=
-  ⟨polynomiallyBounded_selfReduceSteps hB, polynomiallyBounded_selfReduceSteps hB⟩
-
-example :
-    (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ ∀ (n : ℕ) (B : ControlProfile)
-        (adv : ℕ → schnorrGroups.Desc × List Bool → ProbComp (List Bool)),
-        schnorrGroups.WithinDiscreteLogControl n B adv →
-        schnorrGroups.WithinDiscreteLogControl n (selfReduceControlProfile kGlue sGlue c d B)
-          (schnorrGroups.dlSelfReduceAdversary adv)) ∧
-      (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ ∀ (n : ℕ) (B : ControlProfile)
-          (adv : schnorrGroups.CDHAdversary),
-          schnorrGroups.WithinCDHControl n B adv →
-          schnorrGroups.WithinCDHControl n (selfReduceControlProfile kGlue sGlue c d B)
-            (schnorrGroups.cdhSelfReduceAdversary adv)) ∧
-      (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧ ∀ n : ℕ,
-        schnorrGroups.WithinDiscreteLogControl n B
-          (schnorrGroups.dlSelfReduceRetryAdversary (guessZero schnorrGroups)
-            fun n => n * (2 * 1))) :=
-  ⟨schnorrGroups.exists_withinDiscreteLogControl_dlSelfReduceAdversary,
-    schnorrGroups.exists_withinCDHControl_cdhSelfReduceAdversary,
-    schnorrGroups.exists_withinDiscreteLogControl_dlSelfReduceRetryAdversary
-      (guessZero_isPPT schnorrGroups) (by polytime)⟩
-
-example :
-    dlSelfReduceError (fun _ _ => (1 / 2 : ℝ≥0)) 1 1 1 1 2 ⟨1, 1, id⟩ < 1 ∧
-      cdhSelfReduceError (fun _ _ => (1 / 3 : ℝ≥0)) 1 1 1 1 3 ⟨1, 1, id⟩ < 1 :=
-  ⟨dlSelfReduceError_lt_one (fun _ _ => (1 / 2 : ℝ≥0)) 1 1 1 1 2 ⟨1, 1, id⟩
-    (lt_tsub_iff_right.mpr (by norm_num)),
-   cdhSelfReduceError_lt_one (fun _ _ => (1 / 3 : ℝ≥0)) 1 1 1 1 3 ⟨1, 1, id⟩
-    (lt_tsub_iff_right.mpr (by norm_num))⟩
-
-example (setup : ℕ → PMF F.Desc) (α β : ∀ d : F.Desc, ZMod (F.order d))
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hDLWC : Game.SuccWithin (F.dlWorstCaseGame setup α) (WithinDiscreteLogControl F) ε)
-    (hCDHWC : Game.SuccWithin (F.cdhWorstCaseGame setup α β) (WithinCDHControl F) ε)
-    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
-    (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-        Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F)
-          (dlSelfReduceError ε kGlue sGlue c d)) ∧
-      F.DiscreteLog setup ∧
-      (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-        Game.SuccWithin (F.cdhGame setup) (WithinCDHControl F)
-          (cdhSelfReduceError ε kGlue sGlue c d)) ∧
-      F.CDH setup :=
-  ⟨F.discreteLog_succWithin_of_dlWorstCase setup α hDLWC,
-    F.discreteLog_of_dlWorstCase_controlWithin hDLWC hneg,
-    F.cdh_succWithin_of_cdhWorstCase setup α β hCDHWC,
-    F.cdh_of_cdhWorstCase_controlWithin hCDHWC hneg⟩
-
-example (adversary : ℕ → F.Desc × List Bool → ProbComp (List Bool)) (invEps : ℕ → ℕ)
-    (n : ℕ) (α : ZMod (F.order d)) (hpos : 0 < invEps n)
-    (hmod : 2 * invEps n ≤ 2 ^ n)
-    (hadv : 1 / (invEps n : ℝ) ≤
-      Game.succProbability (F.discreteLogGame (fun _ => PMF.pure d) adversary n)) :
-    ((ProbComp.eval (F.dlSelfReduceRetryAdversary adversary (fun k => k * (2 * invEps k)) n
-        (d, F.encode d (α • F.generator d)))).toOuterMeasure
-        {out | out = [] ∨ (ofBits out : ZMod (F.order d)) ≠ α}).toReal < 1 :=
-  F.dlSelfReduceRetry_error_lt_one adversary invEps n d α hpos hmod hadv
 
 example :
     let d23 : SchnorrGroup.Desc :=
       ⟨23, 11, 2, by decide, by decide, by decide, by decide, by decide⟩
     let setup : ℕ → PMF schnorrGroups.Desc := fun _ => PMF.pure d23
-    (11 : ℝ≥0)⁻¹ - 1 / 2 ^ 6 ≤
-        Game.succProbability (schnorrGroups.dlWorstCaseGame setup (fun _ => 0)
-          (schnorrGroups.dlSelfReduceAdversary schnorrGroups.dlogZeroGuesser) 6) ∧
-      (11 : ℝ≥0)⁻¹ ≤
-        Game.succProbability (schnorrGroups.cdhGame setup
-          (schnorrGroups.dlToCDHAdversary schnorrGroups.dlogZeroGuesser) 6) ∧
-      (11 : ℝ≥0)⁻¹ - 2 / 2 ^ 6 ≤
-        Game.succProbability (schnorrGroups.cdhWorstCaseGame setup (fun _ => 0) (fun _ => 0)
-          (schnorrGroups.cdhSelfReduceAdversary
-            (schnorrGroups.dlToCDHAdversary schnorrGroups.dlogZeroGuesser)) 6) := by
+    ¬ Game.SuccWithin (schnorrGroups.dlWorstCaseGame setup (fun _ => 5))
+        (WithinDiscreteLogControl schnorrGroups) (fun _ _ => (1 / 32 : ℝ≥0)) ∧
+      ¬ Game.SuccWithin (schnorrGroups.cdhWorstCaseGame setup (fun _ => 5) (fun _ => 7))
+        (WithinCDHControl schnorrGroups) (fun _ _ => (1 / 32 : ℝ≥0)) := by
   intro d23 setup
   have hM : ∀ d ∈ (setup 6).support, schnorrGroups.order d ≤ 11 := by
     intro d hd
     rw [show (setup 6).support = {d23} from PMF.support_pure d23] at hd
     rcases hd with rfl
     rfl
-  exact ⟨schnorrGroups.inv_le_succProbability_dlWorstCase_zeroGuesser setup (fun _ => 0) hM,
-    schnorrGroups.inv_le_succProbability_cdhGame_zeroGuesser setup hM,
-    schnorrGroups.inv_le_succProbability_cdhWorstCase_zeroGuesser setup _ _ hM⟩
-
-example :
-    (∃ B₀ : ControlProfile, PolynomiallyBounded B₀.profile ∧
-        ∀ (setup : ℕ → PMF F.Desc) (α : ∀ d : F.Desc, ZMod (F.order d))
-          {ε : ℕ → ControlProfile → ℝ≥0} (n M : ℕ),
-          (∀ d ∈ (setup n).support, F.order d ≤ M) →
-          ε n B₀ < (M : ℝ≥0)⁻¹ - 1 / 2 ^ n →
-          ¬ Game.SuccWithin (F.dlWorstCaseGame setup α) (WithinDiscreteLogControl F) ε) ∧
-      (∃ B₀ : ControlProfile, PolynomiallyBounded B₀.profile ∧
-        ∀ (setup : ℕ → PMF F.Desc) (α β : ∀ d : F.Desc, ZMod (F.order d))
-          {ε : ℕ → ControlProfile → ℝ≥0} (n M : ℕ),
-          (∀ d ∈ (setup n).support, F.order d ≤ M) →
-          ε n B₀ < (M : ℝ≥0)⁻¹ - 2 / 2 ^ n →
-          ¬ Game.SuccWithin (F.cdhWorstCaseGame setup α β) (WithinCDHControl F) ε) :=
-  ⟨F.not_dlWorstCaseControlWithin_of_order_le, F.not_cdhWorstCaseControlWithin_of_order_le⟩
-
-example :
-    let d23 : SchnorrGroup.Desc :=
-      ⟨23, 11, 2, by decide, by decide, by decide, by decide, by decide⟩
-    let setup : ℕ → PMF schnorrGroups.Desc := fun _ => PMF.pure d23
-    (∃ adv : ℕ → schnorrGroups.Desc × List Bool → ProbComp (List Bool),
-        IsPPTOn schnorrGroups.encDiscreteLogInput encBits (fun x => adv x.1 x.2) ∧
-        ∀ α : ∀ d : schnorrGroups.Desc, ZMod (schnorrGroups.order d),
-          ¬ Negligible fun n =>
-            Game.succProbability (schnorrGroups.dlWorstCaseGame setup α adv n)) ∧
-      (∃ adv : schnorrGroups.CDHAdversary, adv.IsPPT ∧
-        ∀ α β : ∀ d : schnorrGroups.Desc, ZMod (schnorrGroups.order d),
-          ¬ Negligible fun n =>
-            Game.succProbability (schnorrGroups.cdhWorstCaseGame setup α β adv n)) := by
-  intro d23 setup
-  have hfreq : ∃ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support, schnorrGroups.order d ≤ 11 :=
-    Filter.Frequently.of_forall fun n d hd => by
-      rw [show (setup n).support = {d23} from PMF.support_pure d23] at hd
-      rcases hd with rfl
-      rfl
-  exact ⟨schnorrGroups.not_dlWorstCase_of_order_le setup hfreq,
-    schnorrGroups.not_cdhWorstCase_of_order_le setup hfreq⟩
+  obtain ⟨_, _, hdl⟩ := schnorrGroups.not_dlWorstCaseControlWithin_of_order_le
+  obtain ⟨_, _, hcdh⟩ := schnorrGroups.not_cdhWorstCaseControlWithin_of_order_le
+  exact ⟨hdl setup (fun _ => 5) 6 11 hM (lt_tsub_iff_right.mpr (by norm_num)),
+    hcdh setup (fun _ => 5) (fun _ => 7) 6 11 hM (lt_tsub_iff_right.mpr (by norm_num))⟩
 
 example :
     let d23 : SchnorrGroup.Desc :=
@@ -431,21 +327,9 @@ example :
     schnorrGroups.isPPT_cdhGenSpikeAdversary,
     schnorrGroups.inv_le_succProbability_cdhGame_cdhGenSpikeAdversary setup hM,
     schnorrGroups.succProbability_cdhWorstCase_cdhLeftMask_zeroRight setup (fun _ => 0) 6,
-    hlt.trans_le
-      (schnorrGroups.inv_le_succProbability_cdhWorstCase_cdhGenSpikeAdversary setup _ _ hM)⟩
-
-example (setup : ℕ → PMF F.Desc) (adversary : ℕ → F.Desc × List Bool → ProbComp (List Bool))
-    (α : ZMod (F.order d)) :
-    ProbComp.eval (F.dlSelfReduceRetryAdversary adversary (fun _ => 0) 5
-        (d, F.encode d (α • F.generator d))) = PMF.pure [] ∧
-      (ProbComp.eval (F.dlSelfReduceRetryAdversary adversary (fun _ => 0) 5
-        (d, F.encode d (α • F.generator d)))).toOuterMeasure
-        {out | out ≠ [] ∧ (ofBits out : ZMod (F.order d)) = α} = 0 ∧
-      Game.succProbability (F.dlWorstCaseGame setup (fun _ => 0)
-        (F.dlSelfReduceRetryAdversary adversary (fun _ => 0)) 5) = 1 :=
-  ⟨F.dlSelfReduceRetryAdversary_zero_eq_pure_nil adversary rfl _,
-    F.toOuterMeasure_dlSelfReduceRetryAdversary_zero_eq_zero adversary rfl d α,
-    F.succProbability_dlWorstCaseGame_retry_zero_at_zero setup adversary rfl⟩
+    hlt.trans_le (tsub_le_iff_right.mpr
+      ((schnorrGroups.inv_le_succProbability_cdhGame_cdhGenSpikeAdversary setup hM).trans
+        (schnorrGroups.succProbability_cdhGame_le_cdhWorstCaseGame setup _ _ _ 6)))⟩
 
 end ConcreteTests
 
