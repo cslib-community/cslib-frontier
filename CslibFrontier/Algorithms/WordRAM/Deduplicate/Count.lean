@@ -84,7 +84,7 @@ theorem exec {w s n start stop k : ℕ} (x : Data 16)
     (hmem : ∀ j, start ≤ j → j < stop → x.mem (s + j) = k)
     (hnext : stop < n → x.mem (s + stop) ≠ k)
     (hfit : Fits w (s + n)) (_hkfit : Fits w k)
-    (hnext_fit : stop < n → Fits w (x.mem (s + stop))) (_h1 : Fits w 1) :
+    (_hnext_fit : stop < n → Fits w (x.mem (s + stop))) (_h1 : Fits w 1) :
     ∃ y, ExecWithin w code x y (8 * (stop - start) + 10) ∧
       y.regs idx = stop ∧ y.regs count = stop - start ∧ y.mem = x.mem := by
   unfold code

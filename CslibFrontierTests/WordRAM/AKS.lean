@@ -77,10 +77,10 @@ example :
     Fits 4 (0 * 16) ∧ ¬Fits 4 16 := by
   intro x
   obtain ⟨y, hy, hle, -, hm, -, -, -, -⟩ :=
-    NatNthRoot.CapPow.exec (w := 4) x (by decide) (by decide) (by decide) (by decide) (by decide)
+    NatNthRoot.CapPow.exec (w := 4) x (by decide) (by decide) (by decide) (by decide)
   obtain ⟨y', hy', hle', -, -, -, -, -, -⟩ :=
     NatNthRoot.CapPow.exec_rename (w := 4) id Function.injective_id x
-      (by decide) (by decide) (by decide) (by decide) (by decide)
+      (by decide) (by decide) (by decide) (by decide)
   exact ⟨⟨y, hy, Nat.lt_of_not_ge fun h => (by decide : ¬3 ^ 2 ≤ 0) (hle.mp h), hm⟩,
     ⟨y', hy', Nat.lt_of_not_ge fun h => (by decide : ¬3 ^ 2 ≤ 0) (hle'.mp h)⟩,
     by decide, by decide⟩
