@@ -42,7 +42,7 @@ theorem isPPTOn_fixedDyadicDraw {A : Type} (input : A ↪ List Bool)
 
 -- A singleton draw requires zero fair bits. A three-way draw is outside the hypothesis.
 private example : IsDyadicDraw 0 ∧ ¬ IsDyadicDraw 2 := by
-  refine ⟨⟨0, rfl⟩, ?_⟩
+  refine ⟨isDyadicDraw_zero, ?_⟩
   rintro ⟨_ | _ | b, h⟩
   · contradiction
   · contradiction
