@@ -27,21 +27,17 @@ Original concrete-security infrastructure (`#4088`, not registered textbook theo
 `Cslib.Probability.ControlTime` (`#5285`):
 
 1. **Finite-control decision and search transfers:** lifts arbitrary `WithinDistinguisherControl`
-   and `WithinNormalPrimeSearchControl` adversaries against `normalDecisionReduction` and
+   and `WithinNormalPrimeSearchControl` adversaries through `normalDecisionReduction` and
    `normalSearchReduction` to explicit `normalControlProfile` overheads via
    `ControlTime.exists_withinControlProfile_prepare`, `ControlTime.exists_keep_controlTime`, and
    `ComputesInControlTimeOn.bind_seqTime`, deriving factor-`4` finite-control transfers and
    recovering asymptotic decision and search security along every polynomially bounded step
    schedule.
-2. **Concrete noiseless and small-modulus / parameter refutations:**
+2. **Concrete noiseless decision refutation (`normalZeroNoiseHeadDist`):**
    * Uniform strict-PPT noiseless normal-form distinguisher `normalZeroNoiseHeadDist` achieving
      exact advantage `1 - 1 / q κ ≥ 1 / 2` whenever `0 < m κ`, refuting finite-control
      `WithinDistinguisherControl` bounds strictly below `1 - 1 / q κ` and asymptotic normal-form
      decision security under zero noise (without requiring computability of `q`).
-   * Uniform strict-PPT zero-secret solver `normalZeroSecretGuess` achieving search success
-     probability `1` under zero noise and `1 / (q κ) ^ (n κ)` under uniform noise (hence `1` at
-     `n = 0` under uniform noise and `1 / 2` at `q = 2, n = 1`), refuting finite-control
-     `WithinNormalPrimeSearchControl` and asymptotic zero-noise search security.
 
 ## Main definitions
 
@@ -51,8 +47,6 @@ Original concrete-security infrastructure (`#4088`, not registered textbook theo
   reductions (`tapes`, `states`, and `seqTime` step schedule).
 * `Cslib.Crypto.PrimeLWE.normalZeroNoiseHeadDist`: explicit `q`-independent uniform strict-PPT
   distinguisher testing row `0`, column `0` of the framed matrix word against `encIntBin 0`.
-* `Cslib.Crypto.PrimeLWE.normalZeroSecretGuess`: explicit uniform strict-PPT solver returning the
-  all-zero vector encoding `encList encIntBin (replicate (n κ) 0)`.
 
 ## Main results
 
@@ -76,16 +70,6 @@ Original concrete-security infrastructure (`#4088`, not registered textbook theo
   and `Cslib.Crypto.PrimeLWE.not_computationallyIndistinguishable_normalDecision_zeroNoise`:
   concrete finite-control and asymptotic zero-noise decision refutations without modulus
   computability.
-* `Cslib.Crypto.PrimeLWE.isPPT_normalZeroSecretGuess`,
-  `Cslib.Crypto.PrimeLWE.succProbability_searchGameErrorSecret_zeroNoise_zeroGuess_eq_one`,
-  `Cslib.Crypto.PrimeLWE.succProbability_searchGameErrorSecret_uniformNoise_zeroGuess_eq`: PPT
-  certificate and exact zero-noise (`1`) and uniform-noise (`1 / (q κ) ^ (n κ)`) success
-  probabilities of `normalZeroSecretGuess`.
-* `Cslib.Crypto.PrimeLWE.exists_controlProfile_not_normalSearch_succWithin_zeroNoise`,
-  `Cslib.Crypto.PrimeLWE.not_searchNormalForm_zeroNoise`,
-  `Cslib.Crypto.PrimeLWE.exists_controlProfile_not_normalSearch_succWithin_uniformNoise_lt`:
-  concrete finite-control and asymptotic zero-noise search refutations and uniform-noise small
-  modulus/dimension refutations.
 
 ## References
 
@@ -98,7 +82,7 @@ public section
 namespace Cslib.Crypto.PrimeLWE
 
 open Cslib Cslib.Probability Probability.ControlTime Turing.MultiTapeTM
-open scoped NNReal ENNReal _root_.Matrix
+open scoped NNReal _root_.Matrix
 
 section FiniteControlTransfers
 
@@ -385,7 +369,7 @@ end FiniteControlTransfers
 
 section Refutations
 
-/-! ### Concrete zero-noise, small-modulus, and guessing refutations -/
+/-! ### Concrete zero-noise refutations -/
 
 private theorem eq_zero_of_mem_support_pi_pure {ι α : Type*} [Fintype ι] [Finite α] [Zero α]
     {f : ι → α} (hf : f ∈ (PMF.pi fun _ : ι => PMF.pure (0 : α)).support) : f = 0 := by
@@ -519,115 +503,6 @@ theorem not_computationallyIndistinguishable_normalDecision_zeroNoise (n m q : �
     le_tsub_of_add_le_left
       (by simpa [add_comm] using (add_le_add_left hinv (1 / 2 : ℝ≥0)).trans_eq (by norm_num))
   exact hhalf.trans_eq (advantage_normalZeroNoiseHeadDist_eq n m q (hm κ)).symm
-
-/-- Explicit uniform strict-PPT zero-secret solver returning `encList encIntBin (replicate (n κ) 0)`
-(`= encZModVec (n κ) (q κ) 0`). -/
-@[expose] def normalZeroSecretGuess (n : ℕ → ℕ) : ℕ → List Bool → ProbComp (List Bool) :=
-  fun κ _ => pure (encList encIntBin (List.replicate (n κ) (0 : ℤ)))
-
-private theorem normalZeroSecretGuess_eq_encZModVec (n q : ℕ) :
-    encList encIntBin (List.replicate n (0 : ℤ)) = encZModVec n q 0 := by
-  dsimp only [encZModVec, Function.Embedding.coeFn_mk]
-  rw [encList_eq_encList_bits_map (enc := encIntBin),
-    encList_eq_encList_bits_map (enc := encZMod q), List.map_replicate, List.map_ofFn]
-  congr 1
-  rw [Function.comp_def, ← List.ofFn_const (α := List Bool) n (encIntBin 0)]
-  congr 1
-  funext i
-  simp [encZMod, ZMod.cast_zero]
-
-/-- `normalZeroSecretGuess n` is uniform strict PPT (`IsPPT encBits`) whenever `n` is computable
-in unary polynomial time. -/
-@[program_certificate]
-theorem isPPT_normalZeroSecretGuess {n : ℕ → ℕ} (hn : ComputableInPolyTime n encUnary encUnary) :
-    IsPPT encBits (normalZeroSecretGuess n) := by
-  have _ := hn.comp (ComputableInPolyTime.fst encUnary encBits)
-  realize_ppt [normalZeroSecretGuess]
-
-/-- Under zero noise `PMF.pure 0`, `normalZeroSecretGuess n` wins `searchGameErrorSecret` with
-exact probability `1` for every `(n, m, q)` and prime `q κ`. -/
-theorem succProbability_searchGameErrorSecret_zeroNoise_zeroGuess_eq_one (n m q : ℕ → ℕ)
-    (κ : ℕ) [Fact (Nat.Prime (q κ))] :
-    Game.succProbability
-      (searchGameErrorSecret (n κ) (m κ) (q κ) (PMF.pure 0) (normalZeroSecretGuess n κ)) = 1 := by
-  rw [Game.succProbability_eq_one_iff]
-  simp only [searchGameErrorSecret, normalZeroSecretGuess,
-    normalZeroSecretGuess_eq_encZModVec (n κ) (q κ),
-    ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
-  refine PMF.bind_eq_pure_of_forall_mem_support fun s hs =>
-    PMF.bind_eq_pure_of_forall_mem_support fun A _ =>
-      PMF.bind_eq_pure_of_forall_mem_support fun e _ => ?_
-  simp [eq_zero_of_mem_support_pi_pure hs]
-
-/-- Under uniform noise `PMF.uniformOfFintype (ZMod (q κ))`, `normalZeroSecretGuess n` wins
-`searchGameErrorSecret` with exact probability `1 / (q κ : ℝ≥0) ^ (n κ)` (giving `1` at `n κ = 0`
-and `1 / 2` at `q κ = 2, n κ = 1`). -/
-theorem succProbability_searchGameErrorSecret_uniformNoise_zeroGuess_eq (n m q : ℕ → ℕ)
-    (κ : ℕ) [Fact (Nat.Prime (q κ))] :
-    Game.succProbability
-      (searchGameErrorSecret (n κ) (m κ) (q κ) (PMF.uniformOfFintype (ZMod (q κ)))
-        (normalZeroSecretGuess n κ)) =
-      1 / (q κ : ℝ≥0) ^ (n κ) := by
-  have hqp : 0 < q κ := (Fact.out : Nat.Prime (q κ)).pos
-  rw [Game.succProbability_eq_iff_apply_true_eq]
-  simp only [searchGameErrorSecret, normalZeroSecretGuess,
-    normalZeroSecretGuess_eq_encZModVec (n κ) (q κ),
-    ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind,
-    PMF.bind_const, PMF.pi_uniformOfFintype, (encZModVec (n κ) (q κ)).injective.eq_iff,
-    Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true, Fintype.card_fun, Fintype.card_fin,
-    ZMod.card, one_div]
-  rw [ENNReal.coe_inv (pow_ne_zero _ (by exact_mod_cast hqp.ne'))]
-  push_cast
-  rfl
-
-/-- Finite-control noiseless normal-form search refutation: whenever `n` is computable in unary
-polynomial time, a single polynomially bounded `ControlProfile` `B` refutes
-`Game.SuccWithin _ WithinNormalPrimeSearchControl ε` at every `κ` with `ε κ B < 1`. -/
-theorem exists_controlProfile_not_normalSearch_succWithin_zeroNoise
-    (n m q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))] (hn : ComputableInPolyTime n encUnary encUnary) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ {ε : ℕ → ControlProfile → ℝ≥0} (κ : ℕ), ε κ B < 1 →
-        ¬ Game.SuccWithin
-          (fun (A : ℕ → List Bool → ProbComp (List Bool)) k =>
-            searchGameErrorSecret (n k) (m k) (q k) (PMF.pure 0) (A k))
-          WithinNormalPrimeSearchControl ε := by
-  obtain ⟨B, hBpoly, hB⟩ := exists_withinControlProfile_of_isPPTOn (isPPT_normalZeroSecretGuess hn)
-  exact ⟨B, hBpoly, fun κ hlt =>
-    Game.SuccWithin.not_of_lt κ B (normalZeroSecretGuess n) (hB κ)
-      (by
-        simpa only [succProbability_searchGameErrorSecret_zeroNoise_zeroGuess_eq_one] using hlt)⟩
-
-/-- Unconditional asymptotic refutation of zero-noise error-secret search LWE whenever `n` is
-computable in unary polynomial time. -/
-theorem not_searchNormalForm_zeroNoise (n m q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))]
-    (hn : ComputableInPolyTime n encUnary encUnary) :
-    ¬ ∀ adversary : ℕ → List Bool → ProbComp (List Bool),
-        IsPPT encBits adversary →
-          Negligible fun κ =>
-            Game.succProbability
-              (searchGameErrorSecret (n κ) (m κ) (q κ) (PMF.pure 0) (adversary κ)) := by
-  intro hsec
-  refine not_negligible_const (c := (1 : ℝ≥0)) one_ne_zero ?_
-  simpa only [succProbability_searchGameErrorSecret_zeroNoise_zeroGuess_eq_one] using
-    hsec (normalZeroSecretGuess n) (isPPT_normalZeroSecretGuess hn)
-
-/-- Finite-control uniform-noise / small-modulus normal-form search refutation: a single
-polynomially bounded `ControlProfile` `B` refutes any bound `ε κ B < 1 / (q κ : ℝ≥0) ^ (n κ)`
-(capturing small modulus/dimension instances such as `q = 2, n = 1` below `1 / 2` and `n = 0`
-below `1`). -/
-theorem exists_controlProfile_not_normalSearch_succWithin_uniformNoise_lt
-    (n m q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))] (hn : ComputableInPolyTime n encUnary encUnary) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ {ε : ℕ → ControlProfile → ℝ≥0} (κ : ℕ), ε κ B < 1 / (q κ : ℝ≥0) ^ (n κ) →
-        ¬ Game.SuccWithin
-          (fun (A : ℕ → List Bool → ProbComp (List Bool)) k =>
-            searchGameErrorSecret (n k) (m k) (q k) (PMF.uniformOfFintype (ZMod (q k))) (A k))
-          WithinNormalPrimeSearchControl ε := by
-  obtain ⟨B, hBpoly, hB⟩ := exists_withinControlProfile_of_isPPTOn (isPPT_normalZeroSecretGuess hn)
-  exact ⟨B, hBpoly, fun κ hlt =>
-    Game.SuccWithin.not_of_lt κ B (normalZeroSecretGuess n) (hB κ)
-      (by
-        simpa only [succProbability_searchGameErrorSecret_uniformNoise_zeroGuess_eq] using hlt)⟩
 
 end Refutations
 

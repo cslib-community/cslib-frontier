@@ -70,7 +70,7 @@ word, so only binary polynomial-time computability of `q` is needed.
   `Cslib.Crypto.PrimeLWE.computableInPolyTime_recoverNormalSearchWord`: polynomial-time
   certificates for the matrix codecs, dimension extractors, and word-level helpers.
 * `Cslib.Crypto.PrimeLWE.reduceNormalDecision_eq_prepare`,
-  `Cslib.Crypto.PrimeLWE.reduceNormalSearch_eq_prepare`: unfolding identities relating the fixed
+  `Cslib.Crypto.PrimeLWE.reduceNormalSearch_eq_prepare`: equivalence identities relating the fixed
   reductions to `prepareNormalWord` and `recoverNormalSearchWord`.
 * `Cslib.Crypto.PrimeLWE.isPPTOn_reduceNormalDecision`,
   `Cslib.Crypto.PrimeLWE.isPPT_reduceNormalDecision`,

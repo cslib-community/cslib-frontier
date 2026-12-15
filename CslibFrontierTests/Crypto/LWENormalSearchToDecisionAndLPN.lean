@@ -1,7 +1,6 @@
 import CslibFrontier.Crypto.Computational.LWE.NormalForm
 import CslibFrontier.Crypto.Computational.LWE.NormalForm.Concrete
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision
-import CslibFrontier.Tactic.RealizePPT
 
 namespace CslibFrontierTests.Crypto.LWENormalSearchToDecisionAndLPN
 
@@ -198,57 +197,6 @@ example (n : ℕ → ℕ) :
   have _ : ∀ _ : ℕ, Fact (Nat.Prime 2) := fun _ => ⟨Nat.prime_two⟩
   exact not_computationallyIndistinguishable_normalDecision_zeroNoise n (fun _ => 1) (fun _ => 2)
     (fun _ => Nat.zero_lt_one)
-
-example (m : ℕ → ℕ) :
-    (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ¬ Game.SuccWithin
-        (fun (A : ℕ → List Bool → ProbComp (List Bool)) k =>
-          searchGameErrorSecret 1 (m k) 2 (PMF.pure 0) (A k))
-        WithinNormalPrimeSearchControl (fun _ _ => (1 / 2 : ℝ≥0))) ∧
-    (¬ ∀ adversary : ℕ → List Bool → ProbComp (List Bool),
-        IsPPT encBits adversary →
-          Negligible fun κ =>
-            Game.succProbability
-              (searchGameErrorSecret 1 (m κ) 2 (PMF.pure 0) (adversary κ))) := by
-  have _ : ∀ _ : ℕ, Fact (Nat.Prime 2) := fun _ => ⟨Nat.prime_two⟩
-  have hn : ComputableInPolyTime (fun _ : ℕ => 1) encUnary encUnary := by realize_ppt
-  obtain ⟨B, hB, hnot⟩ :=
-    exists_controlProfile_not_normalSearch_succWithin_zeroNoise (fun _ => 1) m (fun _ => 2) hn
-  refine ⟨⟨B, hB, hnot 0 ?_⟩,
-    not_searchNormalForm_zeroNoise (fun _ => 1) m (fun _ => 2) hn⟩
-  rw [← NNReal.coe_lt_coe]
-  push_cast
-  norm_num
-
-example (m : ℕ → ℕ) (κ : ℕ) :
-    Game.succProbability
-      (searchGameErrorSecret 0 (m κ) 2 (PMF.uniformOfFintype (ZMod 2))
-        (normalZeroSecretGuess (fun _ => 0) κ)) = 1 ∧
-    Game.succProbability
-      (searchGameErrorSecret 1 (m κ) 2 (PMF.uniformOfFintype (ZMod 2))
-        (normalZeroSecretGuess (fun _ => 1) κ)) = (1 / 2 : ℝ≥0) := by
-  have _ : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  constructor
-  · simpa using succProbability_searchGameErrorSecret_uniformNoise_zeroGuess_eq
-      (fun _ => 0) m (fun _ => 2) κ
-  · simpa using succProbability_searchGameErrorSecret_uniformNoise_zeroGuess_eq
-      (fun _ => 1) m (fun _ => 2) κ
-
-example (m : ℕ → ℕ) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ¬ Game.SuccWithin
-        (fun (A : ℕ → List Bool → ProbComp (List Bool)) k =>
-          searchGameErrorSecret 1 (m k) 2 (PMF.uniformOfFintype (ZMod 2)) (A k))
-        WithinNormalPrimeSearchControl (fun _ _ => (1 / 4 : ℝ≥0)) := by
-  have _ : ∀ _ : ℕ, Fact (Nat.Prime 2) := fun _ => ⟨Nat.prime_two⟩
-  have hn : ComputableInPolyTime (fun _ : ℕ => 1) encUnary encUnary := by realize_ppt
-  obtain ⟨B, hB, hnot⟩ :=
-    exists_controlProfile_not_normalSearch_succWithin_uniformNoise_lt
-      (fun _ => 1) m (fun _ => 2) hn
-  refine ⟨B, hB, hnot 0 ?_⟩
-  rw [← NNReal.coe_lt_coe]
-  push_cast
-  norm_num
 
 end ConcreteChecks
 
