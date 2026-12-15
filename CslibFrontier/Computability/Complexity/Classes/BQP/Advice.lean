@@ -296,8 +296,6 @@ private theorem embedState_combinedQAdv {n W S a : ℕ}
     embedState (blockEmb n h) (inputState N x) (combinedQAdv W S a gs φ) =
       embedState (blockEmb (qAdvOff n W S) hqAdv) X0 φ := by
   intro N X0 hqAdv
-  have hcb : (Universal.encodeCircuit W S gs).length ≤ S * Universal.slotWidth W + a := by
-    simp [Universal.length_encodeCircuit]
   have h1 : n + (S * Universal.slotWidth W + a) ≤ N := h
   have hL :
       embedState (blockEmb n h) (inputState N x) (combinedQAdv W S a gs φ) =
@@ -307,8 +305,9 @@ private theorem embedState_combinedQAdv {n W S a : ℕ}
             (inputState N x)) φ :=
     embedState_embedState _ _ _ _ φ
   rw [hL, blockEmb_trans (S * Universal.slotWidth W) n le_rfl h1 hqAdv,
-    glue_blockEmb_inputState h1 x hx, ofFn_inputState hcb, ← List.append_assoc,
-    inputState_append_replicate_false]
+    glue_blockEmb_inputState h1 x hx, ofFn_inputState (by simp [Universal.length_encodeCircuit]),
+    ← List.append_assoc, inputState_append_replicate_false]
+  rfl
 
 /-- Exact simulation of any non-uniform `W n`-qubit circuit `gs` on quantum advice `φ` by
 `universalQuantumVerifier`. -/
