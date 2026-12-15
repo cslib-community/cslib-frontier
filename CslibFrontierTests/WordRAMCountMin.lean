@@ -226,7 +226,7 @@ example :
   intro x
   have hbdd : x.Bounded 8 := ⟨fun i => by fin_cases i <;> decide, fun _ => fits_zero 8⟩
   obtain ⟨y, he, hybdd, -, -, -, -, -, hd, hw0, hM, -, -⟩ :=
-    initSetupCode_exec (base := 0) (d := 0) (w₀ := 6) (M := 3) (w := 8) (by decide) hbdd
+    initSetupCode_exec (base := 0) (d := 0) (w₀ := 6) (M := 3) (w := 8) hbdd
       (by decide) (by decide) (by decide) (by decide) (by decide)
   exact ⟨y, he, hybdd, hd, hw0, hM⟩
 

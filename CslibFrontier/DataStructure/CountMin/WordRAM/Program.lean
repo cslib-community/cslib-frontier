@@ -286,7 +286,7 @@ theorem allocSpanCode_exec {base d w₀ M w : ℕ} (hd_pos : 0 < d)
 /-- `initSetupCode` stores `[d, w₀, M]` at `base + 0..2` in `6` instructions from any `w`-bounded
 state `x`, preserving `y.Bounded w`, registers `rBase, rFrontier, rKey, rVal, rAns`, and all memory
 outside `[base, base + 3)`. -/
-theorem initSetupCode_exec {base d w₀ M w : ℕ} (hfit : Fits w (base + sketchSpace d M))
+theorem initSetupCode_exec {base d w₀ M w : ℕ}
     {x : Data rCM} (hbdd : x.Bounded w) (hb : x.regs rBase = base)
     (hfr : x.regs rFrontier = base + sketchSpace d M)
     (hd : x.regs rKey = d) (hw0 : x.regs rVal = w₀) (hM_reg : x.regs rAns = M) :
@@ -296,7 +296,7 @@ theorem initSetupCode_exec {base d w₀ M w : ℕ} (hfit : Fits w (base + sketch
       y.mem base = d ∧ y.mem (base + 1) = w₀ ∧ y.mem (base + 2) = M ∧
       (∀ a, base + 3 ≤ a → y.mem a = x.mem a) ∧
       Modifies (Block.mk base (sketchSpace d M)).footprint x.mem y.mem := by
-  have hsp : Fits w (base + (3 + d * (1 + 2 ^ M))) := hfit
+  have hsp : Fits w (base + (3 + d * (1 + 2 ^ M))) := hfr ▸ hbdd.1 rFrontier
   apply WP.Exact.exists_exec
   refine WP.Exact.bounded hbdd ?_
   wram_exec * [initSetupCode]
