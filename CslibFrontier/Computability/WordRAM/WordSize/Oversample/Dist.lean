@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
-public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
 public import CslibFrontier.Computability.WordRAM.WordSize.Oversample.Trial
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Map
@@ -20,8 +19,7 @@ import CslibFrontier.Tactic.SuppCases
 
 Postcondition predicate (`OversamplePost`), output decoder (`oversampleOutFin`), dyadic
 worst-case execution (`oversampleCode_execRandBounded_two_pow`), and zero-bias Las Vegas
-distributional executions (`oversampleCode_execCodeDistBounded`, `oversampleCode_execCodeDist`,
-`oversampleCode_execRCodeDist`).
+distributional executions (`oversampleCode_execCodeDistBounded`, `oversampleCode_execCodeDist`).
 
 ## Main definitions
 
@@ -30,7 +28,7 @@ distributional executions (`oversampleCode_execCodeDistBounded`, `oversampleCode
 ## Main results
 
 * `oversampleCode_execRandBounded_two_pow`, `oversampleCode_execCodeDistBounded`,
-  `oversampleCode_execCodeDist`, `oversampleCode_execRCodeDist`.
+  `oversampleCode_execCodeDist`.
 -/
 
 public section
@@ -40,7 +38,6 @@ namespace Cslib.WordRAM.WordSize
 open scoped ENNReal BigOperators
 open Cslib (ProbComp)
 open Cslib.WordRAM
-open Cslib.WordRAM.Resizable
 open Cslib.WordRAM.Multiword (radix value Bounded value_cons value_congr value_eq_zero_of_forall
   one_lt_radix radix_fits)
 open Cslib.WordRAM.Multiword.Exact
@@ -414,71 +411,5 @@ theorem oversampleCode_execCodeDist {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂)
       μ.map (oversampleOutFin d a w₂ b) = (ProbComp.unifFin b).eval :=
   let ⟨μ, hμ, hpost, hlaw⟩ := oversampleCode_execCodeDistBounded (L := 0) hw₂ hxb hin
   ⟨μ, hμ.toExecCodeDist, hpost, hlaw⟩
-
-/-- Resizable frontier-preserving distributional specification of `oversampleCode d a` (`2 ≤ w₂`,
-valid for every `a : ℕ`) at any frontier `x.frontier ≤ L_peak`, requiring only `x.toData.Bounded w₂`
-and leaving `frontier` and `mem` untouched across the entire support. -/
-theorem oversampleCode_execRCodeDist {d a w₂ L_peak : ℕ} (hw₂ : 2 ≤ w₂)
-    {x : RData (oversampleRegs d a)} (hxb : x.toData.Bounded w₂) (hL : x.frontier ≤ L_peak)
-    (hin : Bounded (radix w₂) x.toData (oversampleIn d a)) :
-    let b := value (radix w₂) x.toData (oversampleIn d a)
-    ∃ μ, ExecRCodeDist w₂ (RCode.ofCode (oversampleCode d a)) x μ
-        (oversampleExpectedSteps d a) L_peak ∧
-      (∀ y ∈ μ.support, y.frontier = x.frontier ∧
-        OversamplePost d a w₂ x.toData y.toData) ∧
-      μ.map (fun y => oversampleOutFin d a w₂ b y.toData) = (ProbComp.unifFin b).eval := by
-  let lift (u : Data (oversampleRegs d a)) : RData (oversampleRegs d a) :=
-    ⟨u.regs, u.mem, x.frontier⟩
-  obtain ⟨z, μ_b, m_b, hz, hiz, hcz, hmb, hinv', hpexit, hpost, hlaw⟩ :=
-    oversampleDist_setup hw₂ hxb hin
-  have hsetup : ExecRCodeDist w₂ (RCode.ofCode (oversampleSetupCode d a)) x (PMF.pure (lift z))
-      (oversampleSetupSteps d a) L_peak :=
-    .of_demonicExec (.of_execBounded hL (Nat.zero_le _)
-      (.of_execWithin_regOnly (oversampleSetupCode_isRegOnly d a) hz))
-  let IR (u : RData (oversampleRegs d a)) : Prop :=
-    (u.toData.Bounded w₂ ∧ OversampleInv d a w₂ (value (radix w₂) x.toData (oversampleIn d a))
-      x.toData.mem u.toData) ∧ u.frontier = x.frontier
-  let QR (u : RData (oversampleRegs d a)) : Prop :=
-    (OversamplePost d a w₂ x.toData u.toData ∧ value (radix w₂) u.toData (oversampleOut d a) =
-      (drawObs d a w₂ u.toData).val % (value (radix w₂) x.toData (oversampleIn d a) + 1)) ∧
-      u.frontier = x.frontier
-  let condR : RData (oversampleRegs d a) → Prop :=
-    fun w => (Cond.eq (oversampleDone d a) (osZero d a)).Holds w.toData
-  have hinvR : ∀ u, IR u → condR u →
-      ∀ v ∈ ((μ_b u.toData).map lift).support, Probability.PMF.LoopStateInv condR IR QR v := by
-    rintro u ⟨hu, _⟩ hc v hv
-    supp_cases hv with ⟨y, hy, rfl⟩
-    exact (hinv' u.toData hu hc y hy).imp (fun ⟨h1, h2⟩ => ⟨h1, h2, rfl⟩)
-      (fun ⟨h1, h2⟩ => ⟨h1, h2, rfl⟩)
-  have hpR : ∀ u, IR u → condR u →
-      (1 / 2 : ℝ≥0∞) ≤ ((μ_b u.toData).map lift).toOuterMeasure {v | ¬condR v} :=
-    fun u ⟨hu, _⟩ hc => by
-      rw [PMF.toOuterMeasure_map_apply]
-      exact hpexit u.toData hu hc
-  have hloop := ExecRCodeDist.loop_geometric (w := w₂) (L_peak := L_peak)
-    (cond := .eq (oversampleDone d a) (osZero d a))
-    (body := RCode.ofCode (oversampleTrialCode d a)) IR QR
-    (μ_body := fun u => (μ_b u.toData).map lift)
-    (T_body := fun u => ProbComp.expect (m_b u.toData) fun v => (v.2 : ℝ≥0∞))
-    (p_exit := 1 / 2) (by norm_num) (by norm_num)
-    (fun u ⟨hu, hfr⟩ _ => by
-      have hex := ExecRCodeDist.of_execRandBounded (hL_peak := hfr ▸ hL) (Nat.zero_le _)
-        (hmb u.toData hu).1
-      have hμ : (m_b u.toData).eval.map (fun p => (⟨p.1.regs, p.1.mem, u.frontier⟩ :
-          RData (oversampleRegs d a))) = (μ_b u.toData).map lift := by
-        rw [← (hmb u.toData hu).2.1, ProbComp.eval_map, PMF.map_comp, hfr]
-        rfl
-      exact hμ ▸ hex)
-    (fun u ⟨hu, _⟩ _ => (hmb u.toData hu).2.2) hinvR hpR
-    (fun _ _ ⟨_, hfr⟩ => hfr ▸ hL) (x := lift z) (Or.inl ⟨hcz, hiz, rfl⟩)
-  have heq := Probability.PMF.loopExit_map (α := Data (oversampleRegs d a))
-    (β := RData (oversampleRegs d a)) (cond := (Cond.eq (oversampleDone d a) (osZero d a)).Holds)
-    (cond' := condR) (g := lift) (μ_body := μ_b) (μ_body' := fun u => (μ_b u.toData).map lift)
-    (fun _ => Iff.rfl) (fun _ _ => rfl) z
-  refine ⟨(Probability.PMF.loopExit _ μ_b z).map lift, (hsetup.seq_pure (heq ▸ hloop)).mono
-      (expectedSteps_le d a), fun y hy => ?_, by rwa [PMF.map_comp]⟩
-  supp_cases hy with ⟨u, hu, rfl⟩
-  exact ⟨rfl, hpost u hu⟩
-
 
 end Cslib.WordRAM.WordSize

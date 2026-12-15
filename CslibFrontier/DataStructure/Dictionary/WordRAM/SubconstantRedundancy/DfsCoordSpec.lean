@@ -52,6 +52,10 @@ framed routing specs are original formalization infrastructure over `StepCoordPr
 * `packRelCoord_lt`: bit-width bound for `packRelCoord`.
 * `unpackRelCoord_packRelCoord`: round-trip correctness for `packRelCoord` and `unpackRelCoord`.
 * `SeedEvalReady.congr_outside`: preservation of `SeedEvalReady` outside the `clmul` table slice.
+* `SeedEvalReady.dt_charBits_lt_w`: character bit width `< w` for double-tabled child routers.
+* `routerScratch_disjoint_of_ready`: router scratch disjointness from the bitstream, `clmul` table,
+  and below `scratchBase`.
+* `routerRoundCost_eq_bound`: agreement between `routerRoundCost` and `routerRoundCostBound`.
 * `routerRoundProg_spec`: framed `SeedEvalReady` specification for `routerRoundGenProg`.
 * `idCompressorProg_spec`: framed `SeedEvalReady` specification for `idCompressorGenProg`.
 * `primZeroToCoordOneProg_spec`: framed `0 → 1` coordinate-routing specification.
@@ -63,6 +67,12 @@ framed routing specs are original formalization infrastructure over `StepCoordPr
 * `nodeQuery_match_eq_of_mem_nodeDom`: `nodeQuery` hit characterization inside a node domain.
 * `eq_none_of_misses`: missed-query characterization for keys not stored at a level.
 * `storeLvl_ne_of_nodeQuery_miss`: non-membership of `storeLvl` from a missed `nodeQuery`.
+
+## Implementation notes
+
+* `routerSeedBits_dt_bounds`: lower and upper width bounds for double-tabled child routers
+  (`1 ≤ c`, `1 ≤ c * d`, `c * d * 2 ^ b ≤ P.routerSeedBits ℓ`, and
+  `c * b + P.branchBits ℓ ≤ P.routerSeedBits ℓ`).
 
 ## References
 
@@ -124,7 +134,8 @@ theorem extractBits_congr_of_slice {base₁ off₁ base₂ off₂ len relOff B w
   rw [Nat.add_assoc, Nat.add_assoc]
   exact readBitsAt_congr_of_slice hlen (Nat.lt_of_lt_of_le (Nat.add_lt_add_left i.isLt _) hsub) heq
 
-private theorem routerSeedBits_dt_bounds (P : TreeSchedule) {ℓ : ℕ}
+/-- Lower and upper seed-width bounds for double-tabled child routers at level `ℓ`. -/
+theorem routerSeedBits_dt_bounds (P : TreeSchedule) {ℓ : ℕ}
     (hdt : P.usesDoubleTabRouter ℓ) :
     let c := FeistelPerm.childRouterChars P.epsInv
     let d := 2 * FeistelPerm.childRouterRep P.epsInv P.alphaInv * c
@@ -496,6 +507,20 @@ theorem SeedEvalReady.remBits_lt {P : TreeSchedule}
   dsimp only [TreeSchedule.remBits]
   omega
 
+/-- Character bit width `< w` for a double-tabled child router at level `ℓ` when the router seed
+slice fits in `totalBits`. -/
+theorem SeedEvalReady.dt_charBits_lt_w {P : TreeSchedule}
+    {w totalBits streamBase seedBitOff clmulBase scratchBase n_clmul ℓ : ℕ} {s : Memory.State}
+    (hr : SeedEvalReady P w totalBits streamBase clmulBase scratchBase n_clmul s)
+    (hbd : seedBitOff + P.routerSeedBits ℓ ≤ totalBits)
+    (hdt : P.usesDoubleTabRouter ℓ) :
+    FeistelPerm.childRouterCharBits (FeistelPerm.childRouterChars P.epsInv)
+      (P.routerRightUniv ℓ) < w := by
+  obtain ⟨_, hcd1, hcd_le, _⟩ := routerSeedBits_dt_bounds P hdt
+  exact (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp
+    ((Nat.le_mul_of_pos_left (2 ^ _) hcd1).trans_lt
+      (hr.hfit_tb.of_le (hcd_le.trans ((Nat.le_add_left _ _).trans hbd))))
+
 private theorem mkTriParamsValid {P : TreeSchedule}
     {w totalBits streamBase seedBitOff clmulBase scratchBase n_clmul U sOut kDeg : ℕ}
     {s₀ : Memory.State}
@@ -586,16 +611,13 @@ private theorem routerRoundPre_of_ready {P : TreeSchedule}
   · rw [ite_eq_left (hlay.uses_iff.mpr hdt), hlay.dt_eq hdt]
     have hbd_dt := (routerLevelLayout_valid hlay).dt_seed_end_le (hlay.uses_iff.mpr hdt)
     rw [hlay.dt_eq hdt] at hbd_dt
-    obtain ⟨_, hcd1, hcd_le, _⟩ := routerSeedBits_dt_bounds P hdt
+    obtain ⟨_, _, hcd_le, _⟩ := routerSeedBits_dt_bounds P hdt
     let c := FeistelPerm.childRouterChars P.epsInv
     let d := 2 * FeistelPerm.childRouterRep P.epsInv P.alphaInv * c
     let b := FeistelPerm.childRouterCharBits c (P.routerRightUniv ℓ)
     have hfit_cd2 : Fits w (c * d * 2 ^ b) :=
       hr.hfit_tb.of_le (hcd_le.trans ((Nat.le_add_left _ _).trans hbd))
-    have hb_lt : b < w :=
-      (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp
-        ((Nat.le_mul_of_pos_left (2 ^ b) hcd1).trans_lt hfit_cd2)
-    exact ⟨totalBits, rfl, hb_lt, (hr.branchBits_lt hℓ).le, hfit_cd2,
+    exact ⟨totalBits, rfl, hr.dt_charBits_lt_w hbd hdt, (hr.branchBits_lt hℓ).le, hfit_cd2,
       hr.hfit_tb.of_le hbd_dt, hbd_dt, hr.hfr_st⟩
   · rw [ite_eq_right (mt hlay.uses_iff.mp hdt)]
     exact evalTrinomialPre_of_ready hr rfl rfl (hlay.tri_vp hdt) hz_fit
@@ -624,7 +646,8 @@ private theorem triScratch_disjoint_of_safe {w totalBits streamBase clmulBase sc
   obtain ⟨_, _, hdisj_cs, hdisj_ss⟩ := hsafe
   exact ⟨Set.Ico_disjoint_Ico.mpr (by omega), Set.Ico_disjoint_Ico.mpr (by omega), fun _ ha => ha.1⟩
 
-private theorem routerScratch_disjoint_of_ready {P : TreeSchedule}
+/-- Router scratch disjointness from the bitstream, `clmul` table, and below `scratchBase`. -/
+theorem routerScratch_disjoint_of_ready {P : TreeSchedule}
     {w totalBits streamBase seedBitOff clmulBase scratchBase n_clmul ℓ : ℕ} {s : Memory.State}
     (hr : SeedEvalReady P w totalBits streamBase clmulBase scratchBase n_clmul s)
     (hℓ : ℓ < P.depth) :
@@ -693,7 +716,8 @@ private theorem lift_framed_ready_union {P : TreeSchedule}
   exact lift_framed_ready hr hft hc (Set.disjoint_union_left.mpr ⟨h1a, h2a⟩)
     (Set.disjoint_union_left.mpr ⟨h1b, h2b⟩) fun a ha => ha.elim (h1c a) (h2c a)
 
-private theorem routerRoundCost_eq_bound (P : TreeSchedule)
+/-- Agreement between `routerRoundCost` on `mkRouterEvalParams` and `routerRoundCostBound`. -/
+theorem routerRoundCost_eq_bound (P : TreeSchedule)
     (ℓ w streamBase seedBitOff clmulBase scratchBase n_clmul : ℕ) :
     routerRoundCost (mkRouterEvalParams P ℓ w streamBase seedBitOff clmulBase scratchBase n_clmul) =
       routerRoundCostBound P ℓ n_clmul := by
