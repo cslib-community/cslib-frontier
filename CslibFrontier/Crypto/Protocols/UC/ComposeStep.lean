@@ -43,8 +43,9 @@ batching (`queryNetAll`), and closed-evaluation wiring lemmas for composed UC pr
 * `Cslib.Crypto.Protocols.UC.closeEval_toProtocol_inl`,
   `Cslib.Crypto.Protocols.UC.closeEval_toProtocol_inr`: closed single-step evaluation of
   `IdealFunctionality.toProtocol` on party inputs and backdoor queries.
-* `Cslib.Crypto.Protocols.UC.runFrom_liftParty_bind_of_pure`,
-  `Cslib.Crypto.Protocols.UC.runFrom_corruptRouter_queryParty`,
+* `Cslib.Crypto.Protocols.UC.runFrom_liftParty_bind_of_pure`: evaluates a pure `liftParty` bind
+  continuation via `Machine.runFrom_bind`.
+* `Cslib.Crypto.Protocols.UC.runFrom_corruptRouter_queryParty`,
   `Cslib.Crypto.Protocols.UC.runFrom_corruptRouter_toProtocol_queryParty_pure`: an honest party
   query `queryParty i x` (`i ∉ C`) against `corruptRouter C P` evaluates `P`'s party handler
   (and specializes for pure `F.toProtocol`).

@@ -731,6 +731,34 @@ private theorem agmw_simStepBackdoor_corrupt (q : HComMulBackdoor) (hm : HComMul
 
 /-- Exact zero-error simulation of `authGMW2Protocol cap` when both parties are corrupted
 (`0 ∈ C ∧ 1 ∈ C`). -/
+private theorem agmw_pure_support_sim {α : Type} {a b : α} {s' s : AGMWSimState}
+    {t' t : AuthGMWState 2}
+    (h : (a, (s', t')) ∈ (PMF.pure (b, (s, t)) : PMF (α × AGMWIdealState)).support) : s' = s :=
+  (Prod.mk.inj (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h)).2).1
+
+private theorem agmw_bothCorrupt_keep (cap : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
+    (hall : ∀ i : Fin 2, i ∈ C) (hS : ∀ q sS, agmwSimNet (cap κ) C q sS = pure sS)
+    (q : (Fin 2 × AuthGMWInput 2) ⊕ AGMWRealQ)
+    (sS : AGMWSimState) (sF : AuthGMWState 2) (hcor : sS.hm.corrupt = C)
+    (resp : execSpec 2 (AuthGMWInput 2) AuthGMWOutput AGMWRealQ AGMWRealR q)
+    (sS' : AGMWSimState) (sF' : AuthGMWState 2)
+    (hy : (resp, (sS', sF')) ∈ (Machine.closeEval
+      (((execMachine (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) κ C).handle q).run
+        (sS, sF))).support) : sS'.hm.corrupt = C := by
+  rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q | subQ
+  · rw [closeEval_authGMW2Ideal_party] at hy
+    simp only [hall i, ↓reduceIte] at hy
+    exact (agmw_pure_support_sim hy).symm ▸ hcor
+  · rw [closeEval_authGMW2Ideal_routedParty] at hy
+    exact (agmw_pure_support_sim hy).symm ▸ hcor
+  · rw [closeEval_authGMW2Ideal_net, hS, agmwSimRun_pure, PMF.pure_map] at hy
+    exact (agmw_pure_support_sim hy).symm ▸ hcor
+  · rw [closeEval_authGMW2Ideal_subNet] at hy
+    rw [agmw_pure_support_sim hy]
+    rcases subQ with ⟨i, x⟩ | bq
+    · simpa only [routedPure_inl, hall i, ↓reduceIte, agmw_stepInput_corrupt] using hcor
+    · simpa only [routedPure_inr, agmw_simStepBackdoor_corrupt] using hcor
+
 theorem eval_exec_authGMW2_bothCorrupt (cap : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∈ C)
     (Z : Environment 2 (AuthGMWInput 2) AuthGMWOutput AGMWRealQ AGMWRealR) (z : List Bool) :
@@ -740,56 +768,46 @@ theorem eval_exec_authGMW2_bothCorrupt (cap : ℕ → ℕ) (κ : ℕ) {C : Finse
   have hne : C ≠ ∅ := Finset.ne_empty_of_mem h0
   have hS : ∀ q sS, agmwSimNet (cap κ) C q sS = pure sS := fun q sS => by
     cases q <;> simp [agmwSimNet, hall]
+  let st₀ : Fin 2 → AGMWPartyState := fun _ => {}
+  have hwrap {α : Type} {a : α} {s : AGMWSimState} {t : AuthGMWState 2} :
+      PMF.pure (a, st₀, s.hm) = (PMF.pure (a, (s, t))).bind
+        fun y : α × AGMWIdealState => PMF.pure (y.1, st₀, y.2.1.hm) := by rw [PMF.pure_bind]
   rw [exec_dummyAdversary, exec]
-  refine Machine.eval_run_eq_of_kernel
-    (corruptRouter C (authGMW2Protocol cap κ C))
+  refine Machine.eval_run_eq_of_kernel (corruptRouter C (authGMW2Protocol cap κ C))
     (execMachine (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) κ C)
     (fun sI : AGMWIdealState => sI.1.hm.corrupt = C)
-    (fun sI : AGMWIdealState => PMF.pure ((fun _ => {}), sI.1.hm))
-    ?_ ?_ ?_ ?_ (Z κ z)
+    (fun sI : AGMWIdealState => PMF.pure (st₀, sI.1.hm)) ?_ ?_ ?_ ?_ (Z κ z)
   · intro q ⟨(sS : AGMWSimState), (sF : AuthGMWState 2)⟩ hcor
-    erw [PMF.pure_bind]
+    change (PMF.pure (st₀, sS.hm)).bind (fun s₁ : (Fin 2 → AGMWPartyState) × HComMulState =>
+      Machine.closeEval (((corruptRouter C (authGMW2Protocol cap κ C)).handle q).run s₁)) =
+      (Machine.closeEval (((execMachine (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) κ C).handle
+        q).run (sS, sF))).bind fun y : _ × AGMWIdealState =>
+          (PMF.pure (st₀, y.2.1.hm)).map fun s₁ : (Fin 2 → AGMWPartyState) × HComMulState =>
+            (y.1, s₁)
+    rw [PMF.pure_bind]
     rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q | subQ
-    · erw [closeEval_authGMW2Real_party, closeEval_authGMW2Ideal_party]
-      simp only [hall i, ↓reduceIte]
-      erw [PMF.pure_bind, PMF.pure_map]
-      rfl
-    · erw [closeEval_authGMW2Real_routedParty, closeEval_authGMW2Ideal_routedParty,
-        PMF.pure_bind, PMF.pure_map]
-      rfl
-    · have hR : agmwRealNetStep (cap κ) C q (fun _ => {}) sS.hm = ((fun _ => {}), sS.hm) := by
-        cases q with
-        | finalizeWire _ _ =>
-          simp only [agmwRealNetStep, h0, h1, ↓reduceIte, Bool.and_self, Prod.mk.injEq, and_true]
-          funext i; simp [agmwSetReady, hall i]
-        | abort =>
-          simp only [agmwRealNetStep, Prod.mk.injEq, and_true]
-          funext i; simp [agmwSetAbort, hall i]
-        | _ => simp [agmwRealNetStep, hall]
-      erw [closeEval_authGMW2Real_net, closeEval_authGMW2Ideal_net, hR, hS, agmwSimRun_pure,
-        PMF.pure_map, PMF.pure_bind, PMF.pure_map]
-      rfl
-    · have hcor' : sS.hm.corrupt ≠ ∅ := hcor ▸ hne
-      erw [closeEval_authGMW2Real_subNet_of_ne_empty cap κ C subQ _ sS.hm hcor',
-        closeEval_authGMW2Ideal_subNet, PMF.pure_bind, PMF.pure_map]
-      rfl
-  · intro q ⟨(sS : AGMWSimState), (sF : AuthGMWState 2)⟩ hcor y hy
-    rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q | subQ
-    · erw [closeEval_authGMW2Ideal_party] at hy
-      simp only [hall i, ↓reduceIte] at hy
-      erw [PMF.support_pure, Set.mem_singleton_iff] at hy
-      subst hy; exact hcor
-    · erw [closeEval_authGMW2Ideal_routedParty] at hy
-      erw [PMF.support_pure, Set.mem_singleton_iff] at hy
-      subst hy; exact hcor
-    · erw [closeEval_authGMW2Ideal_net, hS, agmwSimRun_pure, PMF.pure_map, PMF.support_pure,
-        Set.mem_singleton_iff] at hy
-      subst hy; exact hcor
-    · erw [closeEval_authGMW2Ideal_subNet, PMF.support_pure, Set.mem_singleton_iff] at hy
-      subst hy
-      rcases subQ with ⟨i, x⟩ | bq
-      · simp only [routedPure_inl, hall i, ↓reduceIte, agmw_stepInput_corrupt]; exact hcor
-      · simp only [routedPure_inr, agmw_simStepBackdoor_corrupt]; exact hcor
+    · refine (closeEval_authGMW2Real_party cap κ C i x st₀ sS.hm).trans ?_
+      rw [closeEval_authGMW2Ideal_party]
+      simp only [hall i, ↓reduceIte, PMF.pure_map]
+      exact hwrap
+    · refine (closeEval_authGMW2Real_routedParty cap κ C i x st₀ sS.hm).trans ?_
+      rw [closeEval_authGMW2Ideal_routedParty]
+      simp only [PMF.pure_map]
+      exact hwrap
+    · have hR : agmwRealNetStep (cap κ) C q st₀ sS.hm = (st₀, sS.hm) := by
+        cases q <;> simp [agmwRealNetStep, agmwSetReady, agmwSetAbort, hall, funext_iff, st₀]
+      refine (closeEval_authGMW2Real_net cap κ C q st₀ sS.hm).trans ?_
+      rw [hR, closeEval_authGMW2Ideal_net, hS, agmwSimRun_pure]
+      simp only [PMF.pure_map]
+      exact hwrap
+    · refine (closeEval_authGMW2Real_subNet_of_ne_empty cap κ C subQ st₀ sS.hm
+        (hcor ▸ hne)).trans ?_
+      rw [closeEval_authGMW2Ideal_subNet]
+      simp only [PMF.pure_map]
+      exact hwrap (s := { sS with hm := _ })
+  · rintro q ⟨(sS : AGMWSimState), (sF : AuthGMWState 2)⟩ hcor
+      ⟨resp, (sS' : AGMWSimState), (sF' : AuthGMWState 2)⟩ hy
+    exact agmw_bothCorrupt_keep cap κ hall hS q sS sF hcor resp sS' sF' hy
   · simp only [execMachine, authGMW2Protocol, compose, hybridWrap, authGMW2Hybrid, fHComMul,
       IdealFunctionality.toProtocol, authGMW2MulCap, authGMW2Sim, fAuthGMW, corruptRouter,
       liftAdversary, Machine.liftRight, Machine.comp, ProbComp.eval_bind, ProbComp.eval_pure,
@@ -799,8 +817,8 @@ theorem eval_exec_authGMW2_bothCorrupt (cap : ℕ → ℕ) (κ : ℕ) {C : Finse
     simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, authGMW2Sim, fAuthGMW,
       IdealFunctionality.toProtocol, corruptRouter, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.pure_bind] at hs
-    erw [PMF.support_pure, Set.mem_singleton_iff] at hs
-    cases hs
-    rfl
+    exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp (hs : (sS, sF) ∈
+      (PMF.pure (AGMWSimState.init (cap κ) C, { cap := cap κ }) :
+        PMF AGMWIdealState).support))).1.symm ▸ rfl
 
 end Cslib.Crypto.Protocols.UC
