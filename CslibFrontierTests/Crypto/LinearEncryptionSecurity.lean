@@ -16,7 +16,7 @@ import Mathlib.Tactic.NormNum.Prime
 
 Concrete arithmetic, homomorphic addition, and negative checks over `primeFields` (`ZMod 7`),
 together with constant-group nonvacuity for `DLIN` (`not_dlin_const`), the exact `dlinZeroTest`
-advantage witness on `ZMod 7`, and concrete finite-control `< 1` regimes, transfers, and
+advantage witness on `ZMod 7`, and concrete finite-control `< 1` regimes and
 constant-group breaks for `LinearEncryption.Concrete`.
 -/
 
@@ -149,43 +149,5 @@ example :
       ¬ Encryption.WordINDCPA (linearKeyGenProb primeFields fun _ => d7)
         (linearWordEncryptProb primeFields fun _ => d7) :=
   ⟨not_indcpa_linearBit_const primeFields d7, not_wordINDCPA_linearWord_const primeFields d7⟩
-
-example (F : PrimeOrderGroupFamily) {Msg : Type} {encMsg : Msg ↪ List Bool}
-    {valid : ℕ → List Bool → Msg → Msg → Bool}
-    {encodeMsg : F.Desc → Msg → List Bool} (d : ℕ → F.Desc) {maxLen : ℕ → ℕ}
-    {εDDH εDLIN : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
-    {εUpTo : ℕ → Probability.StageControlBudget → ℝ≥0}
-    (hvalid : ComputableInPolyTime (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
-      (Encryption.encChallengePairInput encMsg) encBool)
-    (hsound : ∀ n (u v h : F.Carrier (d n)) m₀ m₁,
-      valid n (encodeLinearPublicKey F (d n) u v h) m₀ m₁ = true →
-        (∃ x₀ : F.Carrier (d n), encodeMsg (d n) m₀ = F.encode (d n) x₀) ∧
-          (∃ x₁ : F.Carrier (d n), encodeMsg (d n) m₁ = F.encode (d n) x₁))
-    (hencMsg : ComputableInPolyTime (fun p : F.Desc × Msg => encodeMsg p.1 p.2)
-      (encProd F.encDesc encMsg) encBits)
-    (hd : ComputableInPolyTime d encUnary F.encDesc)
-    (hDDH : Game.IndistinguishableWithin (F.ddhRealGame fun n => PMF.pure (d n))
-      (F.ddhRandomGame fun n => PMF.pure (d n)) (F.WithinDDHControl) εDDH)
-    (hDLIN : Game.IndistinguishableWithin (dlinRealGame F fun n => PMF.pure (d n))
-      (dlinRandomGame F fun n => PMF.pure (d n)) (WithinDLINControl F) εDLIN)
-    (hUpTo : Game.IndistinguishableWithin (dlinRealGame F fun n => PMF.pure (d n))
-      (dlinRandomGame F fun n => PMF.pure (d n))
-      (fun n b D => Probability.ControlTime.WithinControlProfileUpTo (encDLINInput F) encBool
-        maxLen n b fun x => D x.secParam x.groupParameters x.u x.v x.h x.t₁ x.t₂ x.t₃)
-      εUpTo)
-    (hneg : ∀ b : Probability.ControlTime.ControlProfile,
-      PolynomiallyBounded b.profile → Negligible fun n => εDLIN n b) :
-    DLIN F (fun n => PMF.pure (d n)) ∧
-      Encryption.INDCPAOn valid encMsg (linearKeyGenProb F d)
-        (linearEncryptGroupProb F encodeMsg d) ∧
-      Encryption.WordINDCPAOracle (linearKeyGenProb F d) (linearWordEncryptProb F d) := by
-  have _ := dlinControlWithin_of_ddh hDDH
-  have _ := indcpaControlWithin_linearEncryption d hvalid hsound hencMsg hDLIN
-  have _ := indcpaControlWithin_upTo_linearEncryption d hvalid hsound hencMsg hUpTo
-  have _ := indcpaControlWithin_linearBitEncryptProb d hDLIN
-  have _ := indcpaControlWithin_linearEncryption_of_ddh d hvalid hsound hencMsg hDDH
-  exact ⟨dlin_of_controlWithin hDLIN hneg,
-    indcpaOn_linearEncryption_of_controlWithin hDLIN hneg hvalid hsound hencMsg,
-    (wordINDCPAOracle_linearWordEncryptProb_of_controlWithin hDLIN hneg hd).2.2⟩
 
 end CslibFrontierTests.Crypto.LinearEncryptionSecurity

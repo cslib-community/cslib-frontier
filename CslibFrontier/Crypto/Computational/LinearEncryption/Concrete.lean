@@ -559,16 +559,9 @@ theorem wordINDCPAOracle_linearWordEncryptProb_of_controlWithin {F : PrimeOrderG
     INDCPA (linearKeyGenProb F d) (linearBitEncryptProb F d) ∧
       WordINDCPA (linearKeyGenProb F d) (linearWordEncryptProb F d) ∧
       WordINDCPAOracle (linearKeyGenProb F d) (linearWordEncryptProb F d) := by
-  have hind : INDCPA (linearKeyGenProb F d) (linearBitEncryptProb F d) :=
-    indcpaOn_linearEncryption_of_controlWithin hDLIN hneg (ComputableInPolyTime.const true)
-      (fun _ _ _ _ m₀ m₁ _ =>
-        ⟨⟨F.bitElement _ m₀, F.encodeBit_eq_encode_bitElement _ m₀⟩,
-         ⟨F.bitElement _ m₁, F.encodeBit_eq_encode_bitElement _ m₁⟩⟩)
-      F.computableInPolyTime_encodeBit
-  have hword : WordINDCPA (linearKeyGenProb F d) (linearWordEncryptProb F d) :=
-    hind.wordINDCPA_bitwiseEncrypt (isPPTOn_linearKeyGenProb F hd)
-      (isPPTOn_linearBitEncryptProb F hd)
-  exact ⟨hind, hword, hword.wordINDCPAOracle (isPPTOn_linearWordEncryptProb F hd)⟩
+  let h := dlin_of_controlWithin hDLIN hneg
+  exact ⟨h.indcpa_linearBitEncryptProb, h.wordINDCPA_linearWordEncryptProb hd,
+    h.wordINDCPAOracle_linearWordEncryptProb hd⟩
 
 end Transfers
 
