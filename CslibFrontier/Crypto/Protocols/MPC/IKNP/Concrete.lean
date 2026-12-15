@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.Concrete
-public import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalitionConcrete
+import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalitionConcrete
 public import CslibFrontier.Crypto.Protocols.MPC.IKNP.Family
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -1355,8 +1355,7 @@ the sender's unchosen bit `X 0 true` (`X 0 false = false`, `r = 0`), stores `[b]
     else false)
 
 /-- `iknpZeroKappaEnv hash` is uniform strict PPT for `iknpEncoding hash (fun _ => 1)`. -/
-theorem isPPT_iknpZeroKappaEnv (hash : List Bool → Bool)
-    (hh : ComputableInPolyTime hash encBits encBool) :
+theorem isPPT_iknpZeroKappaEnv (hash : List Bool → Bool) :
     (iknpZeroKappaEnv hash).IsPPT (iknpEncoding hash (fun _ => 1)) := by
   let E := iknpEncoding hash (fun _ => 1)
   refine ⟨?_, ?_⟩
@@ -1387,7 +1386,7 @@ theorem isPPT_iknpZeroKappaEnv (hash : List Bool → Bool)
         (E.view.rep y.secParam y.desc 1 (y.views recv)).masked₁) (encGuessInput E) encBits := by
       realize_ppt
     have _ : ComputableInPolyTime (fun _ : Unit => hash []) encUnit encBool :=
-      hh.comp (ComputableInPolyTime.const [])
+      ComputableInPolyTime.const (hash [])
     have _ : ComputableInPolyTime (fun p : (Bool × Bool) × Bool =>
         decide ((p.1.1 ^^ p.1.2) = p.2))
         (encProd (encProd encBool encBool) encBool) encBool :=

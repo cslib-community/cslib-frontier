@@ -625,7 +625,7 @@ example :
         (iknpCRControlProfile kGlue sGlue c₁ d₁ c₂ d₂ c₃ d₃ B)
         (iknpReceiverToCR iknpHeadHash (fun _ => 1) (iknpZeroKappaEnv iknpHeadHash)) := by
   obtain ⟨B, hB, hZ⟩ :=
-    exists_withinIKNPControl_of_isPPT (isPPT_iknpZeroKappaEnv iknpHeadHash iknpHeadHash_polyTime)
+    exists_withinIKNPControl_of_isPPT (isPPT_iknpZeroKappaEnv iknpHeadHash)
   obtain ⟨kGlue, sGlue, c₁, d₁, c₂, d₂, c₃, d₃, hc1, hd1, hc2, hd2, hc3, hd3, htrans⟩ :=
     exists_withinControlProfile_iknpReceiverToCR iknpHeadHash (fun _ => 1) iknpHeadHash_polyTime
   exact ⟨B, kGlue, sGlue, c₁, d₁, c₂, d₂, c₃, d₃, hc1, hd1, hc2, hd2, hc3, hd3,
@@ -744,7 +744,7 @@ example :
       ¬ ∀ x, semiHonestAdvantage (iknpProtocol (κ := 1) (m := 1) (fun _ _ => false))
         (iknpZeroSeedWorld 1 1) (batchOTFunctionality 1 Bool) {1}
         (iknpReceiverSim (fun _ _ => false)) x (iknpZeroSeedDist (fun _ _ => false)) ≤ 0 := by
-  have h0PPT := isPPT_iknpZeroKappaEnv iknpHeadHash iknpHeadHash_polyTime
+  have h0PPT := isPPT_iknpZeroKappaEnv iknpHeadHash
   obtain ⟨B0, _, hB0⟩ := exists_withinIKNPControl_of_isPPT h0PPT
   obtain ⟨B2, _, hB2⟩ := exists_withinIKNPControl_of_isPPT isPPT_iknpPairParityEnv
   exact ⟨h0PPT,
