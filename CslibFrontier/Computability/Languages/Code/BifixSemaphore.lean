@@ -24,7 +24,7 @@ semaphore code and a p-infix code. The proof combines:
   Theorem 10.3(g), (i) needed here), and dually for s-infix codes and maximal suffix codes.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Language
 
