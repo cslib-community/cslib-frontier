@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import CslibFrontier.Computability.Complexity.Classes.P.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.BoundedPrefix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.InputPrefix
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Set.Finite.List
 
@@ -28,11 +27,14 @@ input-length-clocked counterpart `Cslib.Complexity.PWithInputClockedAdvice`.
 
 ## Pair-input vs. input-length-clocked time semantics
 
-`WithAdvice C enc length` follows the Karp–Lipton [KarpLipton1980] and Goldreich Definition 3.5
-[Goldreich2007DraftR2] pair-input convention: a problem `A : Set α` lies in
+`WithAdvice C enc length` is the syntactic pair-input exact-length advice operator (Goldreich's
+January 2007 draft Definition 3.5 (`r2.pdf`, PDF p. 4 / printed p. 120) [Goldreich2007DraftR2],
+fixing exact length `|advice n| = length n` with framed advice first, as opposed to Karp–Lipton's
+`|h(n)| ≤ f(n)` length-bound convention [KarpLipton1980]): a problem `A : Set α` lies in
 `WithAdvice C enc length` when there exist an arbitrary (not necessarily computable) advice family
 `advice : ℕ → List Bool` of exact length `(advice n).length = length n` and a pair problem
-`B ∈ C (encProd encBits enc)` such that `a ∈ A ↔ (advice (enc a).length, a) ∈ B`.
+`B ∈ C (encProd encBits enc)` (requiring `B ∈ C` on all pairs, unlike semantic advice classes)
+such that `a ∈ A ↔ (advice (enc a).length, a) ∈ B`.
 
 Because `encProd encBits enc (advice (enc a).length, a) = delimit (advice (enc a).length) ++ enc a`
 has length `2 * length (enc a).length + 1 + (enc a).length`, the underlying class `C` measures
@@ -79,9 +81,7 @@ This module has no circuit or probabilistic-machine dependency.
   `Cslib.Complexity.WithAdvice_P_mono`, `Cslib.Complexity.P_subset_PWithAdvice`,
   `Cslib.Complexity.PWithAdvice_zero_eq_P`, `Cslib.Complexity.PWithAdvice.mono`:
   `P` specialization.
-* `Cslib.Complexity.inputClocked_eq_take_of_le`,
-  `Cslib.Complexity.computableInPolyTime_of_inputClocked`,
-  `Cslib.Complexity.PWithInputClockedAdvice_subset_WithAdvice`,
+* `Cslib.Complexity.PWithInputClockedAdvice_subset_WithAdvice`,
   `Cslib.Complexity.WithAdvice_P_eq_PWithInputClockedAdvice`,
   `Cslib.Complexity.PWithAdvice_eq_PWithInputClockedAdvice`,
   `Cslib.Complexity.P_subset_PWithInputClockedAdvice`,
@@ -89,12 +89,12 @@ This module has no circuit or probabilistic-machine dependency.
   `Cslib.Complexity.PWithInputClockedAdvice_subset_WithPolyAdvice`,
   `Cslib.Complexity.PWithInputClockedAdvice_eq_WithPolyAdvice_of_superpoly`,
   `Cslib.Complexity.mem_P_of_PWithInputClockedAdvice_zeroAdvice`:
-  input-clocked prefix locality and time-semantics bridge.
+  input-clocked time-semantics bridge.
 
 ## References
 
 * [O. Goldreich, *Computational Complexity: A Conceptual Perspective*, Jan. 2007 draft,
-  Definition 3.5][Goldreich2007DraftR2]
+  Definition 3.5 (`r2.pdf`, PDF p. 4 / printed p. 120)][Goldreich2007DraftR2]
 * [R. M. Karp, R. J. Lipton, *Some connections between nonuniform and uniform complexity
   classes*][KarpLipton1980]
 -/
@@ -111,10 +111,12 @@ section Generic
 
 universe u
 
-/-- Exact-length nonuniform advice operator `C / length` (Karp–Lipton / Goldreich pair-input
-convention): a problem `A : Set α` lies in `WithAdvice C enc length` when there exist an arbitrary
-advice family `advice : ℕ → List Bool` with `(advice n).length = length n` and a pair problem
-`B ∈ C (encProd encBits enc)` such that `a ∈ A ↔ (advice (enc a).length, a) ∈ B`.
+/-- Exact-length syntactic nonuniform advice operator `C / length` (Goldreich Definition 3.5
+exact-length advice-first pair-input convention [Goldreich2007DraftR2], cf. Karp–Lipton's
+`|h(n)| ≤ f(n)` convention [KarpLipton1980]): a problem `A : Set α` lies in
+`WithAdvice C enc length` when there exist an arbitrary advice family `advice : ℕ → List Bool` with
+`(advice n).length = length n` and a pair problem `B ∈ C (encProd encBits enc)` (on all pairs,
+unlike semantic advice classes) such that `a ∈ A ↔ (advice (enc a).length, a) ∈ B`.
 
 Because `B` is evaluated on `encProd encBits enc (advice (enc a).length, a)`, the underlying class
 `C` measures its resource bound in `|enc a| + length |enc a|`. For `PolynomiallyBounded length`
@@ -225,8 +227,10 @@ end Generic
 /-! ### 2. Polynomial time with advice (`WithAdvice P` and `PWithAdvice`) -/
 
 /-- Polynomial time with an arbitrary advice family of exact length `length n` bits at length `n`
-on bit languages (`WithAdvice P encBits length`). The decider reads the framed advice/input pair;
-the advice family need not be computable. -/
+on bit languages (`WithAdvice P encBits length`). The decider reads the framed advice/input pair
+`encProd encBits encBits (advice x.length, x)` and is clocked in `poly(|x| + length |x|)`; the
+advice family need not be computable. For `PolynomiallyBounded length` this coincides with strict
+`poly(|x|)` clocking (`PWithAdvice_eq_PWithInputClockedAdvice`, cf. `PWithInputClockedAdvice`). -/
 @[expose] def PWithAdvice (length : ℕ → ℕ) : Set (Set (List Bool)) :=
   WithAdvice P encBits length
 
@@ -275,48 +279,6 @@ end PAdviceAPI
 /-! ### 3. Input-length-clocked polynomial-time advice and exact regime bridge -/
 
 section InputClocked
-
-/-- Prefix locality for a function `v : α × List Bool → Bool` computed on `encProd enc encBits`
-within time `t (enc p.1).length` (with any space bound `s`): whenever `t (enc a).length ≤ m`,
-`v (a, raw.take m) = v (a, raw)`. -/
-theorem inputClocked_eq_take_of_le {α : Type*} {enc : α ↪ List Bool}
-    {v : α × List Bool → Bool} {t : ℕ → ℕ} {s : α × List Bool → ℕ}
-    (hv : ComputableInTimeAndSpace v (encProd enc encBits) encBool
-      (fun p => t (enc p.1).length) s)
-    (a : α) (raw : List Bool) {m : ℕ} (hm : t (enc a).length ≤ m) :
-    v (a, raw.take m) = v (a, raw) := by
-  rcases le_or_gt raw.length m with hlen | hlen
-  · rw [List.take_of_length_le hlen]
-  · obtain ⟨k, State, _, tm, htm⟩ := hv
-    have h1 := (htm (a, raw.take m)).runFrom_of_le (le_refl (t (enc a).length))
-    have h2 := (htm (a, raw)).runFrom_of_le (le_refl (t (enc a).length))
-    have hmatch := tm.matches_runFrom_append (delimit (enc a) ++ raw.take m) (raw.drop m)
-      (t := t (enc a).length)
-      (by simp only [List.length_append, List.length_take_of_le hlen.le]; omega)
-    have hout : (tm.runFrom (tm.initCfg (encProd enc encBits (a, raw.take m)))
-          (t (enc a).length)).output =
-        (tm.runFrom (tm.initCfg (encProd enc encBits (a, raw)))
-          (t (enc a).length)).output := by
-      have h := hmatch.output
-      rw [List.append_assoc, List.take_append_drop] at h
-      exact h
-    rw [h1.2, h2.2] at hout
-    exact encBool.injective hout
-
-/-- Any function `v : α × List Bool → Bool` computed on `encProd enc encBits` in time polynomially
-bounded in `(enc p.1).length` (with any space bound `s`) is
-`ComputableInPolyTime v (encProd enc encBits) encBool`. -/
-theorem computableInPolyTime_of_inputClocked {α : Type*} {enc : α ↪ List Bool}
-    {v : α × List Bool → Bool} {t : ℕ → ℕ} {s : α × List Bool → ℕ}
-    (ht : PolynomiallyBounded t)
-    (hv : ComputableInTimeAndSpace v (encProd enc encBits) encBool
-      (fun p => t (enc p.1).length) s) :
-    ComputableInPolyTime v (encProd enc encBits) encBool := by
-  obtain ⟨ct, dt, ht_le⟩ := polynomiallyBounded_iff_le.mp ht
-  exact (hv.mono (fun p => (ht_le (enc p.1).length).trans <|
-    Nat.mul_le_mul_left ct (Nat.pow_le_pow_left
-      (Nat.add_le_add_right (length_le_encProd_left enc encBits p) 1) dt))
-    (fun _ => le_rfl)).computableInPolyTime (t := fun n => ct * (n + 1) ^ dt) (by fun_prop)
 
 /-- Input-length-clocked polynomial time with exact advice length `length : ℕ → ℕ`: a problem
 `A : Set α` lies in `PWithInputClockedAdvice enc length` when there exist an arbitrary advice
@@ -408,15 +370,13 @@ theorem PWithInputClockedAdvice_subset_WithPolyAdvice {α : Type} (enc : α ↪ 
     (length : ℕ → ℕ) :
     PWithInputClockedAdvice enc length ⊆ WithPolyAdvice P enc := by
   rintro A ⟨adv, -, v, t, _, ht, _, hv, hA⟩
-  obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp ht
   have hv_pt := computableInPolyTime_of_inputClocked ht hv
-  refine ⟨fun n => (adv n).take (c * (n + 1) ^ d), ?_,
+  refine ⟨fun n => (adv n).take (t n),
+    ht.mono_of_le fun n => List.length_take_le _ _,
     {p | v (p.2, p.1) = true}, ⟨fun p => v (p.2, p.1), by polytime, fun _ => Iff.rfl⟩,
-    fun a => ?_⟩
-  · exact PolynomiallyBounded.mono_of_le (g := fun n => c * (n + 1) ^ d) (by fun_prop) fun n =>
-      List.length_take_le _ _
-  · simpa only [Set.mem_ofPred_eq, inputClocked_eq_take_of_le hv a (adv (enc a).length)
-      (hcd (enc a).length)] using hA a
+    fun a => by
+      simpa only [Set.mem_ofPred_eq,
+        inputClocked_eq_take_of_le hv a (adv (enc a).length) le_rfl] using hA a⟩
 
 /-- **Exact superpolynomial collapse:** whenever `length` eventually dominates every polynomial,
 sequential input-length-clocked advice `PWithInputClockedAdvice enc length` equals
@@ -445,12 +405,13 @@ theorem PWithInputClockedAdvice_eq_WithPolyAdvice_of_superpoly {α : Type} (enc 
     if N ≤ n then
       delimit (adv n) ++ List.replicate (length n - (delimit (adv n)).length) false
     else List.replicate (length n) false
+  have hdelim_cap (n : ℕ) : (delimit (adv n)).length ≤ capFun n := by
+    rw [length_delimit]
+    exact Nat.add_le_add_right (Nat.mul_le_mul_left 2 (hcd n)) 1
   refine ⟨adv', fun n => ?_, v', t, s, ht, hs, ⟨k, State, hfin, tm, htm⟩, fun a => ?_⟩
   · dsimp only [adv']
     split_ifs with hn
-    · have hdelim : (delimit (adv n)).length ≤ length n := by
-        rw [length_delimit]
-        exact (Nat.add_le_add_right (Nat.mul_le_mul_left 2 (hcd n)) 1).trans (hN n hn)
+    · have hdelim : (delimit (adv n)).length ≤ length n := (hdelim_cap n).trans (hN n hn)
       simp only [List.length_append, List.length_replicate]
       omega
     · exact List.length_replicate
@@ -458,11 +419,8 @@ theorem PWithInputClockedAdvice_eq_WithPolyAdvice_of_superpoly {α : Type} (enc 
     by_cases hlt : (enc a).length < N
     · simp only [↓reduceIte, ← hfF_spec a, Set.mem_ofPred_eq, hlt, true_and]
     · have hge : N ≤ (enc a).length := Nat.le_of_not_lt hlt
-      have hdelim_le : (delimit (adv (enc a).length)).length ≤ cap a + 1 := by
-        rw [length_delimit]
-        dsimp only [cap, capFun]
-        have := hcd (enc a).length
-        omega
+      have hdelim_le : (delimit (adv (enc a).length)).length ≤ cap a + 1 :=
+        (hdelim_cap _).trans (Nat.le_succ _)
       simp only [hlt, ↓reduceIte, adv', ite_eq_left hge, List.take_append,
         List.take_of_length_le hdelim_le, undelimit_delimit_append, ← hvB]
       exact hA a

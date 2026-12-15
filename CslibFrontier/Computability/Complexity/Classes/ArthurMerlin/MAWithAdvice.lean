@@ -299,7 +299,7 @@ advice would inflate `MA` to `MAQP ⊇ DTIME(2^{O(log² n)})`. -/
 theorem mem_MA_of_zeroAdvice_superpoly {length : ℕ → ℕ} {L : Set (List Bool)}
     (hsuper : ∀ P : ℕ → ℕ, PolynomiallyBounded P → ∃ N, ∀ n ≥ N, P n ≤ length n)
     (q p : Polynomial ℕ) (V : (List Bool × List Bool) × List Bool → Bool)
-    (t s : ℕ → ℕ) (ht : PolynomiallyBounded t) (_hs : PolynomiallyBounded s)
+    (t s : ℕ → ℕ) (ht : PolynomiallyBounded t)
     (hV : ComputableInTimeAndSpace V encMAWithAdviceInput encBool
       (fun z => t (encProd encBits encBits z.1).length)
       (fun z => s (encProd encBits encBits z.1).length))
@@ -322,7 +322,7 @@ superpolynomial dummy advice lies in `P encBits`. -/
 theorem mem_P_of_det_zeroAdvice_superpoly {length : ℕ → ℕ} {L : Set (List Bool)}
     (hsuper : ∀ P : ℕ → ℕ, PolynomiallyBounded P → ∃ N, ∀ n ≥ N, P n ≤ length n)
     (V : (List Bool × List Bool) × List Bool → Bool)
-    (t s : ℕ → ℕ) (ht : PolynomiallyBounded t) (_hs : PolynomiallyBounded s)
+    (t s : ℕ → ℕ) (ht : PolynomiallyBounded t)
     (hV : ComputableInTimeAndSpace V encMAWithAdviceInput encBool
       (fun z => t (encProd encBits encBits z.1).length)
       (fun z => s (encProd encBits encBits z.1).length))
