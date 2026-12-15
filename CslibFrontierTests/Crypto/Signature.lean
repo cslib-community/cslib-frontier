@@ -215,7 +215,7 @@ example (S : SignatureScheme) (c d : ℕ) (evaluate : ℕ → List Bool → List
         (encProd encBits encBits) n B body →
       SigWithin n (mapRes n B) fun m pk => ProbOracleComp.sample (body (m, pk)))
     (hneg : ∀ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile →
-      Negligible fun n => (dyadicSize (c * (n + 2) ^ d + (n + 2)) : ℝ≥0) * εS n (mapRes n B))
+      Negligible fun n => εS n (mapRes n B))
     {f : List Bool → List Bool} (hf : ComputableInPolyTime f encBits encBits)
     {valid : ℕ → List Bool → Bool} {εF : ℕ → ControlTime.ControlProfile → ℝ≥0}
     (hconcF : Game.SuccWithin (fun adv n => ProbComp.eval (inversionGameOn f valid adv n))
@@ -281,31 +281,32 @@ example (S : SignatureScheme) (c d : ℕ) (evaluate : ℕ → List Bool → List
     hneg, oneWayOn_of_controlWithin hf hconcF hnegF,
     oneWay_of_controlWithin hf hconcPlain hnegF⟩
 
-example {T : ℕ → ℕ → ℕ} {clock : ℕ → List Bool → ℕ} {A : Forger}
+example {f : List Bool → List Bool} (hf : ComputableInPolyTime f encBits encBits)
+    {T : ℕ → ℕ → ℕ} {clock : ℕ → List Bool → ℕ} {A : Forger}
     (hA : ComputesOracleInTime (encProd encBits encBits) T A)
     (hclock : ComputableInPolyTime (fun p : ℕ × List Bool => clock p.1 p.2)
       (encProd encUnary encBits) encUnary)
     (hle : ∀ n y j pk sk, j < 2 * n →
-      (pk, sk) ∈ (ProbComp.eval (lamportSimKeys id n j y)).support →
+      (pk, sk) ∈ (ProbComp.eval (lamportSimKeys f n j y)).support →
       T n pk.length ≤ clock n y)
     {ε : ℕ → ControlTime.ControlProfile → ℝ≥0}
     (hconc : Game.SuccWithin
-      (fun adv n => ProbComp.eval (inversionGameOn id (fun m w => decide (w.length = m)) adv n))
+      (fun adv n => ProbComp.eval (inversionGameOn f (fun m w => decide (w.length = m)) adv n))
       WithinInversionControl ε)
     (hregime : ∀ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile → ε 3 B ≤ 1 / 16) :
-    Game.succProbability (ProbComp.eval ((lamportScheme id .id').eufOneTimeGame A 3)) < 1 := by
+    Game.succProbability (ProbComp.eval ((lamportScheme f hf).eufOneTimeGame A 3)) < 1 := by
   obtain ⟨_, _, _, k, Control, hfin, machine, _⟩ :=
     (isOraclePPT_iff_exists_polyBounded_computesOracleInTime.mp isOraclePPT_lamportZeroForger)
   let _ := hfin
-  have _ := lamportClockedInverter id .id' machine 3 10 []
+  have _ := lamportClockedInverter f hf machine 3 10 []
   have _ : IsPPTOn (encProd (encProd encUnary encUnary) encBits) encBits
-      (fun p : (ℕ × ℕ) × List Bool => lamportClockedInverter id .id' machine p.1.1 p.1.2 p.2) :=
-    isPPTOn_lamportClockedInverter .id' machine
-  have _ := exists_computesInTimeOn_lamportClockedInverter (f := id) .id' machine
-  have _ := exists_lamportUniformInverter_of_computesOracleInTime .id'
+      (fun p : (ℕ × ℕ) × List Bool => lamportClockedInverter f hf machine p.1.1 p.1.2 p.2) :=
+    isPPTOn_lamportClockedInverter hf machine
+  have _ := exists_computesInTimeOn_lamportClockedInverter hf machine
+  have _ := exists_lamportUniformInverter_of_computesOracleInTime hf
     (valid := fun m w => decide (w.length = m)) (fun _ _ h => by simp only [h, decide_true])
     hA hclock hle
-  obtain ⟨prof, hprof, hbound⟩ := succProbability_eufOneTimeGame_lamport_le_of_controlWithin .id'
+  obtain ⟨prof, hprof, hbound⟩ := succProbability_eufOneTimeGame_lamport_le_of_controlWithin hf
     (fun _ _ h => by simp only [h, decide_true]) hconc hA hclock hle
   have hmul : (4 * 3 : ℝ≥0) * ε 3 prof < 1 := by
     calc (4 * 3 : ℝ≥0) * ε 3 prof ≤ 12 * (1 / 16 : ℝ≥0) :=

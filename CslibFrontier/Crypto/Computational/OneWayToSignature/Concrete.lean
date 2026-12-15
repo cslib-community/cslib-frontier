@@ -17,7 +17,6 @@ import CslibFrontier.Computability.Probabilistic.Realization.OpenOracleSimulatio
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
@@ -372,7 +371,7 @@ theorem succWithin_inversionGame_sigKeyFunction_of_control
         (fun size B =>
           let m := GeneratorReindex.parameter schedule size
           let B' := sigToOwfControlProfile kGlue sGlue tPost sPost cPrep dPrep cPost dPost B
-          if schedule 0 ≤ size ∧ budget m ≤ size then
+          if budget m ≤ size then
             (dyadicSize (schedule (m + 1)) : ℝ≥0) * εS m (mapRes m B')
           else 1) := by
   obtain ⟨kGlue, sGlue, tPost, sPost, cPrep, dPrep, cPost, dPost, hcP, hdP, hcPo, hdPo, hW⟩ :=
@@ -384,15 +383,15 @@ theorem succWithin_inversionGame_sigKeyFunction_of_control
   · set m := GeneratorReindex.parameter schedule size
     set B' := sigToOwfControlProfile kGlue sGlue tPost sPost cPrep dPrep cPost dPost B
     have hred := succProbability_inversionGame_sigKeyFunction_le S evaluate schedule hge hsupp
-      (hlaw m size hcond.2) adv
+      (hlaw m size hcond) adv
     have hsig := hS m (mapRes m B') (sigToOwfForger S evaluate schedule adv)
       (hctrl m B' _ (hW adv m B hadv))
     exact hred.trans (mul_le_mul_of_nonneg_left hsig zero_le)
   · exact Game.succProbability_le_one _
 
 /-- Asymptotic recovery of `OneWay (sigKeyFunction evaluate schedule)` from concrete one-time
-security under any finite-control-admitting `SigWithin` whose scaled error surface decays
-negligibly along every polynomially bounded `ControlProfile`. -/
+security under any finite-control-admitting `SigWithin` whose error surface decays negligibly
+along every polynomially bounded `ControlProfile`. -/
 theorem oneWay_sigKeyFunction_of_controlWithin
     {SigResource : Type*} (S : SignatureScheme)
     (c d : ℕ) (evaluate : ℕ → List Bool → List Bool × List Bool)
@@ -410,8 +409,7 @@ theorem oneWay_sigKeyFunction_of_controlWithin
         (encProd encBits encBits) n B body →
       SigWithin n (mapRes n B) fun m pk => ProbOracleComp.sample (body (m, pk)))
     (hneg : ∀ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile →
-      Negligible fun n =>
-        (dyadicSize (c * (n + 2) ^ d + (n + 2)) : ℝ≥0) * εS n (mapRes n B)) :
+      Negligible fun n => εS n (mapRes n B)) :
     OneWay (sigKeyFunction evaluate (fun n => c * (n + 1) ^ d + n + 1)) := by
   let schedule : ℕ → ℕ := fun n => c * (n + 1) ^ d + n + 1
   have hsched : ComputableInPolyTime schedule encUnary encUnary := by
@@ -425,10 +423,9 @@ theorem oneWay_sigKeyFunction_of_controlWithin
   set B' := sigToOwfControlProfile kGlue sGlue tPost sPost cPrep dPrep cPost dPost B
   have hB' : PolynomiallyBounded B'.profile :=
     polynomiallyBounded_sigToOwfControlProfile kGlue sGlue tPost sPost cPrep dPrep cPost dPost hB
-  have hscaled : Negligible fun n =>
-      (dyadicSize (schedule (n + 1)) : ℝ≥0) * εS n (mapRes n B') := by
-    simpa only [schedule, show ∀ n, n + 1 + 1 = n + 2 from fun _ => rfl, Nat.add_assoc] using
-      hneg B' hB'
+  have hscaled := (hneg B' hB').polynomiallyBounded_mul
+    (dyadicSize_polynomiallyBounded.comp
+      (hsched.polynomiallyBounded.comp (PolynomiallyBounded.id.add (.const 1))))
   have hdecay := Negligible.comp_of_polynomial_bound hscaled
     (GeneratorReindex.parameter_tendsto schedule)
     (hsched.polynomiallyBounded.comp (PolynomiallyBounded.id.add (.const 1)))
@@ -445,9 +442,7 @@ theorem oneWay_sigKeyFunction_of_controlWithin
       exact le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _)
     exact hle.trans hfits
   dsimp only
-  split_ifs with h
-  · rfl
-  · exact absurd ⟨hsize, hbud⟩ h
+  simp only [hbud, ↓reduceIte, le_rfl]
 
 /-! ### 3. Machine-backed concrete Lamport reduction and `< 1` regime bounds -/
 
@@ -610,7 +605,7 @@ theorem exists_computesInTimeOn_lamportClockedInverter {f : List Bool → List B
 halting oracle realization `ComputesOracleInTime (encProd encBits encBits) T A` bounded by a
 polynomial-time clock envelope `clock : ℕ → List Bool → ℕ` on all planted keys from
 `lamportSimKeys f`, there exist a uniform `inverter`, a polynomially bounded `ControlProfile prof`
-admitting `inverter` in `WithinInversionControl`, and machine-only halting constants `(C, D)`,
+admitting `inverter` in `WithinInversionControl`, and uniform halting constants `(C, D)`,
 satisfying `succProbability_eufOneTimeGame_lamport_le` via `inverter`. -/
 theorem exists_lamportUniformInverter_of_computesOracleInTime {f : List Bool → List Bool}
     (hf : ComputableInPolyTime f encBits encBits)
@@ -820,7 +815,6 @@ theorem eval_eufOneTimeGame_lamportRightInverseForger_eq_one {f : List Bool → 
     have hmem := hskElem _ (List.getElem_mem h2i)
     rw [BitString.eval_sampleList] at hmem
     exact BitString.length_of_mem_support_uniformList hmem
-  have hi_range : i < (List.range n).length := by simpa using hi
   have hrep : (List.replicate n false).getD i false = false := by
     rw [List.getD_eq_getElem _ _ (by simp [hi]), List.getElem_replicate]
   simp only [hrep, Bool.toNat_false, Nat.add_zero]
@@ -883,9 +877,8 @@ theorem isOraclePPT_lamportTwoQueryForger :
   realize_ppt [lamportTwoQueryForger]
 
 private theorem lamportSign_sigWords_length_le {n : ℕ} {skWords : List (List Bool)}
-    {msg : List Bool} (hskLen : skWords.length = 2 * n)
-    (hskElem : ∀ x ∈ skWords, x ∈ (ProbComp.eval (BitString.sampleList n)).support)
-    (hmsg : msg.length = n) :
+    (msg : List Bool) (hskLen : skWords.length = 2 * n)
+    (hskElem : ∀ x ∈ skWords, x ∈ (ProbComp.eval (BitString.sampleList n)).support) :
     (encList encBits ((List.range n).map fun i =>
       skWords.getD (2 * i + (msg.getD i false).toNat) [])).length ≤ lamportSigLen n := by
   rw [length_encList_bits_eq (m := n) (fun w hw => ?_), List.length_map, List.length_range]
@@ -911,8 +904,10 @@ theorem eval_eufCmaGame_lamportTwoQueryForger_eq_one {f : List Bool → List Boo
   obtain ⟨hskLen, hskElem⟩ := (ProbComp.mem_support_replicate_iff _ _ _).mp hsk
   have hlen0 : (List.replicate n false).length = n := List.length_replicate
   have hlen1 : (List.replicate n true).length = n := List.length_replicate
-  have htake0 := List.take_of_length_le (lamportSign_sigWords_length_le hskLen hskElem hlen0)
-  have htake1 := List.take_of_length_le (lamportSign_sigWords_length_le hskLen hskElem hlen1)
+  have htake0 := List.take_of_length_le
+    (lamportSign_sigWords_length_le (List.replicate n false) hskLen hskElem)
+  have htake1 := List.take_of_length_le
+    (lamportSign_sigWords_length_le (List.replicate n true) hskLen hskElem)
   have hframes_bits : ∀ l : List (List Bool), frames (encList encBits l) = l := fun l => by
     rw [frames_encList, show (⇑encBits : List Bool → List Bool) = id from funext encBits_apply,
       List.map_id]
@@ -1080,7 +1075,8 @@ theorem eval_oneTimeSufCmaExperiment_lamportMalleableForger_eq_one {f : List Boo
   set sigWords := (List.range n).map fun i =>
     skWords.getD (2 * i + ((List.replicate n false).getD i false).toNat) []
   have htake : List.take (lamportSigLen n) (encList encBits sigWords) = encList encBits sigWords :=
-    List.take_of_length_le (lamportSign_sigWords_length_le hskLen hskElem hlen)
+    List.take_of_length_le
+      (lamportSign_sigWords_length_le (List.replicate n false) hskLen hskElem)
   have hsign : ((lamportScheme f hf).toScheme n).sign (encList encBits skWords)
       (List.replicate n false) = pure (encList encBits sigWords) := by
     simp [SignatureScheme.toScheme, lamportScheme, lamportSign, frames_encList,
