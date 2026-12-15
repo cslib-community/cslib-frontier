@@ -15376,6 +15376,7 @@ public import CslibFrontier.Computability.BranchingProgram.SemanticVsSyntacticRe
 public import CslibFrontier.Crypto.Computational.Lattice.GapSVPFromBDD
 public import CslibFrontier.DataStructure.AVLTree.Side
 public import CslibFrontier.Languages.Electrical.NetlistPrint
+public import CslibFrontier.Computability.WordRAM.AddressSpace.StepSimRand
 public import CslibFrontier.Crypto.Primitives.IdealCipher.CompressionVariants
 public import CslibFrontier.Computability.PolyTime.CSP.BoundaryRotation
 public import CslibFrontier.Computability.Circuit.Boolean.IntegerMultWireLB.RadixBenchmark
