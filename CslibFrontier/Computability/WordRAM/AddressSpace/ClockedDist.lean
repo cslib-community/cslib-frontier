@@ -391,67 +391,6 @@ theorem haltedReach_le_of_rand [DecidableEq ι] {w pc : ℕ} {p : Program σ B r
 
 /-! ## Pure-trace collapse and assembly transfer for `CodeExecPeak` -/
 
-private def PureRun [DecidableEq ι] (w : ℕ) (p : Program σ B r) (k : ℕ)
-    (s₁ s₂ : State ι r) (peak : ι → ℕ) : Prop :=
-  runRand w p k (.next s₁) = pure (.next s₂) ∧
-    ∀ j ≤ k, ∃ s, runRand w p j (.next s₁) = pure (.next s) ∧
-      ∀ t, (s.data.addressSpaces t).frontier ≤ peak t
-
-private theorem pureRun_refl [DecidableEq ι] {w : ℕ} {p : Program σ B r}
-    {s : State ι r} {peak : ι → ℕ} (hfr : ∀ t, (s.data.addressSpaces t).frontier ≤ peak t) :
-    PureRun w p 0 s s peak :=
-  ⟨rfl, fun _ hj => ⟨s, Nat.le_zero.mp hj ▸ rfl, hfr⟩⟩
-
-private theorem pureRun_step [DecidableEq ι] {w k : ℕ} {p : Program σ B r}
-    {s₁ s₂ s₃ : State ι r} {peak : ι → ℕ}
-    (hstep : stepRand w p (.next s₁) = pure (.next s₂))
-    (hfr : ∀ t, (s₁.data.addressSpaces t).frontier ≤ peak t)
-    (hrest : PureRun w p k s₂ s₃ peak) :
-    PureRun w p (k + 1) s₁ s₃ peak := by
-  refine ⟨by rw [runRand, hstep, pure_bind, hrest.1], fun j hj => ?_⟩
-  cases j with
-  | zero => exact ⟨s₁, rfl, hfr⟩
-  | succ j =>
-    rw [runRand, hstep, pure_bind]
-    exact hrest.2 j (Nat.le_of_succ_le_succ hj)
-
-private theorem pureRun_step_same [DecidableEq ι] {w k : ℕ} {p : Program σ B r}
-    {s₁ s₂ s₃ : State ι r} {peak : ι → ℕ}
-    (hstep : stepRand w p (.next s₁) = pure (.next s₂)) (hdata : s₂.data = s₁.data)
-    (hrest : PureRun w p k s₂ s₃ peak) :
-    PureRun w p (k + 1) s₁ s₃ peak := by
-  obtain ⟨s, hs, hfr⟩ := hrest.2 0 (Nat.zero_le _)
-  cases (PFunctor.FreeM.pure_inj _ _).mp hs
-  exact pureRun_step hstep (hdata ▸ hfr) hrest
-
-private theorem pureRun_trans [DecidableEq ι] {w k₁ k₂ : ℕ} {p : Program σ B r}
-    {s₁ s₂ s₃ : State ι r} {p₁ p₂ : ι → ℕ}
-    (h₁ : PureRun w p k₁ s₁ s₂ p₁) (h₂ : PureRun w p k₂ s₂ s₃ p₂) :
-    PureRun w p (k₁ + k₂) s₁ s₃ (fun t => max (p₁ t) (p₂ t)) := by
-  refine ⟨by rw [runRand_add, h₁.1, pure_bind, h₂.1], fun j hj => ?_⟩
-  by_cases hjk : j ≤ k₁
-  · obtain ⟨s, hs, hfr⟩ := h₁.2 j hjk
-    exact ⟨s, hs, fun t => (hfr t).trans (Nat.le_max_left _ _)⟩
-  · obtain ⟨m, rfl⟩ : ∃ m, j = k₁ + m := ⟨j - k₁, by omega⟩
-    rw [runRand_add, h₁.1, pure_bind]
-    obtain ⟨s, hs, hfr⟩ := h₂.2 m (by omega)
-    exact ⟨s, hs, fun t => (hfr t).trans (Nat.le_max_right _ _)⟩
-
-private theorem pureRun_iter [DecidableEq ι] {w n₁ n₂ pc bodyPc bodySize loopSize : ℕ}
-    {p : Program σ B r} {x : Data ι r} {mid post : Data ι r → (ι → ℕ) → Prop}
-    (hstep : stepRand w p (.next ⟨pc, x⟩) = pure (.next ⟨bodyPc, x⟩))
-    (hback : p[bodyPc + bodySize]? = some (.jump pc))
-    (hb : ∃ k₁ y p₁, k₁ ≤ n₁ ∧ mid y p₁ ∧ PureRun w p k₁ ⟨bodyPc, x⟩
-      ⟨bodyPc + bodySize, y⟩ p₁)
-    (hl : ∀ y p₁, mid y p₁ → ∃ k₂ z p₂, k₂ ≤ n₂ ∧ post z (fun t => max (p₁ t) (p₂ t)) ∧
-      PureRun w p k₂ ⟨pc, y⟩ ⟨pc + loopSize, z⟩ p₂) :
-    ∃ k z pk, k ≤ n₁ + n₂ + 2 ∧ post z pk ∧
-      PureRun w p k ⟨pc, x⟩ ⟨pc + loopSize, z⟩ pk := by
-  obtain ⟨k₁, y, p₁, hk₁, hy, hr₁⟩ := hb
-  obtain ⟨k₂, z, p₂, hk₂, hz, hr₂⟩ := hl y p₁ hy
-  exact ⟨k₁ + (k₂ + 1) + 1, z, _, by omega, hz, pureRun_step_same hstep rfl
-    (pureRun_trans hr₁ (pureRun_step_same (stepRand_jump hback) rfl hr₂))⟩
-
 /-- An assembled `CodeExecPeak` subprogram executes purely in `k ≤ bound` steps to
 `.next ⟨pc + c.size, y⟩` for some `(y, peak)` satisfying `mid`, keeping every intermediate state at
 step `j ≤ k` a `.next` state with frontiers pointwise at most `peak`. -/
@@ -462,50 +401,8 @@ theorem CodeExecPeak.runRand_pure [DecidableEq ι] {w bound pc : ℕ} {c : Code 
       runRand w p k (.next ⟨pc, x⟩) = pure (.next ⟨pc + c.size, y⟩) ∧
       ∀ j ≤ k, ∃ s, runRand w p j (.next ⟨pc, x⟩) = pure (.next s) ∧
         ∀ t, (s.data.addressSpaces t).frontier ≤ peak t := by
-  change ∃ k y peak, k ≤ bound ∧ mid y peak ∧ PureRun w p k ⟨pc, x⟩ ⟨pc + c.size, y⟩ peak
-  induction h generalizing pc with
-  | skip hx => exact ⟨0, _, _, le_rfl, hx, pureRun_refl fun _ => le_rfl⟩
-  | op heval hx =>
-    exact ⟨1, _, _, le_rfl, hx, pureRun_step
-      (by simp [stepRand, step, Atom.toInstr, hp.head, heval])
-      (fun _ => Nat.le_max_left _ _) (pureRun_refl fun _ => Nat.le_max_right _ _)⟩
-  | seq _ _ ih₁ ih₂ =>
-    obtain ⟨k₁, y, p₁, hk₁, hy, hr₁⟩ := ih₁ hp.append_left
-    obtain ⟨k₂, z, p₂, hk₂, hz, hr₂⟩ := ih₂ y p₁ hy (contains_seq_right hp)
-    exact ⟨k₁ + k₂, z, _, Nat.add_le_add hk₁ hk₂, hz, by
-      simpa only [Cslib.Program.Code.size, Nat.add_assoc] using pureRun_trans hr₁ hr₂⟩
-  | @branch_pos _ pos neg _ _ _ hc _ ih =>
-    have hpc : pc + neg.size + 2 + pos.size = pc + (neg.size + pos.size + 2) := by omega
-    obtain ⟨k, y, pk, hk, hy, hr⟩ := ih (contains_branch_pos hp)
-    exact ⟨k + 1, y, pk, Nat.add_le_add_right hk 1, hy,
-      pureRun_step_same (stepRand_branch_pos hp.head hc) rfl
-        (by simpa only [Cslib.Program.Code.size, hpc] using hr)⟩
-  | branch_neg hc _ ih =>
-    obtain ⟨k, y, pk, hk, hy, hr⟩ := ih hp.cons_tail.append_left
-    obtain ⟨_, hs, hfy⟩ := hr.2 k le_rfl
-    cases (PFunctor.FreeM.pure_inj _ _).mp (hs.symm.trans hr.1)
-    have hr' := pureRun_trans hr (pureRun_step_same (stepRand_jump (contains_branch_jump hp)) rfl
-      (pureRun_refl fun _ => le_rfl))
-    have hpk : (fun t => max (pk t) (y.addressSpaces t).frontier) = pk :=
-      funext fun t => Nat.max_eq_left (hfy t)
-    exact ⟨k + 1 + 1, y, pk, by omega, hy, pureRun_step_same (stepRand_branch_neg hp.head hc) rfl
-      (by simpa only [Cslib.Program.Code.size, Nat.add_assoc, hpk] using hr')⟩
-  | loop_exit hc hx =>
-    exact ⟨2, _, _, le_rfl, hx, pureRun_step_same (stepRand_branch_neg hp.head hc) rfl
-      (pureRun_step_same (stepRand_jump hp.cons_tail.head) rfl (by
-        simpa only [Cslib.Program.Code.size, Nat.add_assoc] using pureRun_refl fun _ => le_rfl))⟩
-  | loopUntil_exit hc hx =>
-    exact ⟨1, _, _, le_rfl, hx, pureRun_step_same (stepRand_branch_pos hp.head hc) rfl (by
-      simpa only [Cslib.Program.Code.size, Nat.add_assoc] using pureRun_refl fun _ => le_rfl)⟩
-  | loop_iter hc _ _ ihb ihl =>
-    exact pureRun_iter (stepRand_branch_pos hp.head hc) (contains_loop_back hp)
-      (ihb (contains_loop_body hp)) (fun y p₁ hy => ihl y p₁ hy hp)
-  | loopUntil_iter hc _ _ ihb ihl =>
-    exact pureRun_iter (stepRand_branch_neg hp.head hc) (contains_loopUntil_back hp)
-      (ihb hp.cons_tail.append_left) (fun y p₁ hy => ihl y p₁ hy hp)
-  | mono _ hpost hb ih =>
-    obtain ⟨k, y, pk, hk, hy, hr⟩ := ih hp
-    exact ⟨k, y, pk, hk.trans hb, hpost y pk hy, hr⟩
+  obtain ⟨y, peak, k, hk, _, hmid, hdr⟩ := DetReach.of_codeExecPeak h hp
+  exact ⟨k, y, peak, hk, hmid, hdr.runRand_pure⟩
 
 /-- Finite-horizon Bellman inequality for an assembled `CodeExecPeak` subprogram. -/
 theorem CodeExecPeak.expectedStepsWithin_assemble [DecidableEq ι] {w bound pc N : ℕ}
