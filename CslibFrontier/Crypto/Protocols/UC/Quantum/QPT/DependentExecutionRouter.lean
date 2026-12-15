@@ -132,67 +132,38 @@ private abbrev routeWord (cert : DepQPTCertificate M iI iRaw lI (lendSum lP lN))
     pure (refuse iRouted (p, req),
       (cert.codec p.secParam p.corrupted).enc ((cert.codec p.secParam p.corrupted).decode state))
 
-private abbrev wordHandleAt {ιE : ℕ → Type} {LE E : (k : ℕ) → ιE k → Type}
-    (M : ∀ k, Finset (Fin n) → QMachine (O k) (LI k) (I k) (LE k) (E k))
-    (iE : DepWordInterface E) {cE : ∀ k, ιE k → ℕ} (lE : ∀ k q, LE k q ≃ Fin (cE k q))
-    (own : ∀ k, WirePos (O k)) (codec : DepQStateCodec M)
-    (p : PPTParam n) (q : ιE p.secParam) (state : List Bool) :
-    FunctionOracleComp (DeviceOperation ⊕ iI.Channel) (List Bool × List Bool) :=
-  (fun result => (iE.reply p.secParam q result.1, (codec p.secParam p.corrupted).enc result.2)) <$>
-    qLowerWith (iI.atParam p.secParam) (lI p.secParam)
-      (WirePos.frame (own p.secParam) (cE p.secParam q) (lE p.secParam q))
-      p.replyBound (((M p.secParam p.corrupted).handle q).run
-        ((codec p.secParam p.corrupted).decode state))
-
-private theorem qWordHandleDep_eq_at {ιE : ℕ → Type} {LE E : (k : ℕ) → ιE k → Type}
-    {M : ∀ k, Finset (Fin n) → QMachine (O k) (LI k) (I k) (LE k) (E k)}
-    {iE : DepWordInterface E} {cE : ∀ k, ιE k → ℕ} {lE : ∀ k q, LE k q ≃ Fin (cE k q)}
-    {own : ∀ k, WirePos (O k)} {codec : DepQStateCodec M}
-    {p : PPTParam n} {req : iE.Channel × List Bool} {state : List Bool}
-    {q : ιE p.secParam} (hq : iE.decodeQuery p.secParam req.1 req.2 = q) :
-    qWordHandleDep M iI iE lI lE own codec p req state =
-      wordHandleAt (iI := iI) (lI := lI) M iE lE own codec p q state := by
-  subst q
-  rfl
-
 private theorem routeWord_eq (cert : DepQPTCertificate M iI iRaw lI (lendSum lP lN))
     (p : PPTParam n) (req : iRouted.Channel × List Bool) (state : List Bool) :
     qWordHandleDep (routed M) iI iRouted lI (lendSum lP (lendSum lP lN))
       cert.own cert.codec p req state = routeWord iRouted cert p req state := by
-  refine (qWordHandleDep_eq_at (M := routed M) (iI := iI) (lI := lI)
-    (lE := lendSum lP (lendSum lP lN)) (own := cert.own) (codec := cert.codec)
-    (state := state) (rfl : iRouted.decodeQuery p.secParam req.1 req.2 =
-      decode iRouted (p, req))).trans ?_
-  unfold routeWord
-  erw [qWordHandleDep_eq_at (M := M) (iI := iI) (lI := lI) (lE := lendSum lP lN)
-    (own := cert.own) (codec := cert.codec) (state := state)
-    (iRaw.decodeQuery_request p.secParam (underlying (decode iRouted (p, req))))]
-  simp only [reply, refuse]
-  change wordHandleAt (iI := iI) (lI := lI) (routed M) iRouted
-    (lendSum lP (lendSum lP lN)) cert.own cert.codec p (decode iRouted (p, req)) state = _
-  with_unfolding_all generalize decode iRouted (p, req) = q
+  unfold routeWord qWordHandleDep qWordHandle
+  -- Keep the decoded query let-bound while rewriting the canonical request.
+  dsimp -zeta only [request, reply, refuse]
+  rw [iRaw.decodeQuery_request,
+    show iRouted.decodeQuery p.secParam req.1 req.2 = decode iRouted (p, req) from rfl]
+  generalize decode iRouted (p, req) = q
   rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q
   · by_cases hi : i ∈ p.corrupted
-    · simp only [wordHandleAt, routed, Sum.elim_inl, hi, QMachine.routeCorrupt_handle_inl_of_mem,
+    · simp only [routed, Sum.elim_inl, hi, QMachine.routeCorrupt_handle_inl_of_mem,
         permitted, not_true_eq_false, decide_false, Bool.false_eq_true, ↓reduceIte]
       erw [StateT.run_pure, qLowerWith_pure, map_pure]
       rfl
-    · simp only [wordHandleAt, routed, Sum.elim_inl, lendSum, hi, not_false_eq_true,
+    · simp only [routed, Sum.elim_inl, lendSum, hi, not_false_eq_true,
         QMachine.routeCorrupt_handle_inl_of_notMem, permitted, decide_true, ↓reduceIte,
         underlying, id_eq, Functor.map_map, iRaw.decodeReply_reply]
       rfl
   · by_cases hi : i ∈ p.corrupted
-    · simp only [wordHandleAt, routed, Sum.elim_inr, Sum.elim_inl, lendSum, hi,
+    · simp only [routed, Sum.elim_inr, Sum.elim_inl, lendSum, hi,
         QMachine.routeCorrupt_handle_inr_inl_of_mem, permitted, decide_true, ↓reduceIte,
         routedReply, underlying, Functor.map_map, iRaw.decodeReply_reply]
       erw [StateT.run_map (m := ProbOracleComp _), qLowerWith_map, Functor.map_map]
       rfl
-    · simp only [wordHandleAt, routed, Sum.elim_inr, Sum.elim_inl, hi, not_false_eq_true,
+    · simp only [routed, Sum.elim_inr, Sum.elim_inl, hi, not_false_eq_true,
         QMachine.routeCorrupt_handle_inr_inl_of_notMem, permitted, decide_false,
         Bool.false_eq_true, ↓reduceIte]
       erw [StateT.run_pure, qLowerWith_pure, map_pure]
       rfl
-  · simp only [wordHandleAt, routed, Sum.elim_inr, lendSum,
+  · simp only [routed, Sum.elim_inr, lendSum,
       QMachine.routeCorrupt_handle_inr_inr, permitted, ↓reduceIte, routedReply, underlying,
       Functor.map_map, iRaw.decodeReply_reply]
     erw [StateT.run_map (m := ProbOracleComp _), qLowerWith_map, Functor.map_map]

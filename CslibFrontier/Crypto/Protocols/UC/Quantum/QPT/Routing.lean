@@ -34,6 +34,13 @@ open Turing.MultiTapeTM DepWordInterface
 
 namespace DepRoute
 
+/-- The routed channel selects either a direct party activation or a tagged request.
+An absent tag decodes as false, just as in the sum-port decoder. -/
+private def dispatch {α : Type} (channel : Unit ⊕ Unit) (word : List Bool)
+    (direct routed network : List Bool → α) : α :=
+  if channel = .inl () then direct word
+  else if word.headD false then network word.tail else routed word.tail
+
 /-- The party index is the only part of the decoded request that the router inspects. -/
 theorem Encoding.fixed {n : ℕ} {In Out NQ NR : Type}
     (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NQ NR)
@@ -44,46 +51,48 @@ theorem Encoding.fixed {n : ℕ} {In Out NQ NR : Type}
       (DepWordInterface.const (WordInterface.protocol party net)) := by
   let X := PPTParam n × ((Unit ⊕ Unit) × List Bool)
   let enc := encRouteCall n (Unit ⊕ Unit)
+  let raw := WordInterface.protocol party net
   constructor
-  · have hp := party.queryDecoder.computableInPolyTime
-    have hn := net.queryDecoder.computableInPolyTime
+  · have hnorm := raw.computable_requestNormalize
+    let partyRequest : List Bool → (Unit ⊕ Unit) × List Bool :=
+      fun w => (Sum.inl (), raw.requestNormalize (.inl ()) w)
     let f : X → (Unit ⊕ Unit) × List Bool := fun x =>
-      if x.2.1 = Sum.inl () then (.inl (), party.query (party.queryDecoder.decode x.2.2))
-      else if x.2.2.headD false then (.inr (), net.query (net.queryDecoder.decode x.2.2.tail))
-      else (.inl (), party.query (party.queryDecoder.decode x.2.2.tail))
+      dispatch x.2.1 x.2.2 partyRequest partyRequest
+        (fun w => (.inr (), raw.requestNormalize (.inr ()) w))
     have hf : ComputableInPolyTime f enc (encProd (encFinite _) encBits) := by
-      unfold f enc X encRouteCall
+      unfold f dispatch partyRequest enc X encRouteCall
       polytime
     convert! hf using 1
     apply funext
     rintro ⟨p, (_ | _), _ | ⟨_ | _, w⟩⟩ <;> rfl
   · let f : X → Bool := fun x =>
-      if x.2.1 = Sum.inl () then decide ((party.queryDecoder.decode x.2.2).1 ∉ x.1.corrupted)
-      else if x.2.2.headD false then true
-      else decide ((party.queryDecoder.decode x.2.2.tail).1 ∈ x.1.corrupted)
+      dispatch x.2.1 x.2.2
+        (fun w => decide ((party.queryDecoder.decode w).1 ∉ x.1.corrupted))
+        (fun w => decide ((party.queryDecoder.decode w).1 ∈ x.1.corrupted))
+        (fun _ => true)
     have hf : ComputableInPolyTime f enc encBool := by
-      unfold f enc X encRouteCall
+      unfold f dispatch enc X encRouteCall
       realize_ppt
     convert! hf using 1
     apply funext
     rintro ⟨p, (_ | _), _ | ⟨_ | _, w⟩⟩ <;> rfl
-  · have hp := party.replyDecoder.computableInPolyTime
-    have hn := net.replyDecoder.computableInPolyTime
+  · have hnorm := raw.computable_replyNormalize
     let f : X × List Bool → List Bool := fun x =>
-      if x.1.2.1 = Sum.inl () then party.reply (party.replyDecoder.decode x.2)
-      else if x.1.2.2.headD false then true :: net.reply (net.replyDecoder.decode x.2)
-      else false :: party.reply (party.replyDecoder.decode x.2)
+      dispatch x.1.2.1 x.1.2.2
+        (fun _ => raw.replyNormalize (.inl ()) x.2)
+        (fun _ => false :: raw.replyNormalize (.inl ()) x.2)
+        (fun _ => true :: raw.replyNormalize (.inr ()) x.2)
     have hf : ComputableInPolyTime f (encProd enc encBits) encBits := by
-      unfold f enc X encRouteCall
+      unfold f dispatch enc X encRouteCall
       polytime
     convert! hf using 1
     apply funext
     rintro ⟨⟨p, (_ | _), _ | ⟨_ | _, w⟩⟩, r⟩ <;> rfl
   · let f : X → List Bool := fun x =>
-      if x.2.1 = Sum.inl () then party.reply none
-      else if x.2.2.headD false then [] else false :: party.reply none
+      dispatch x.2.1 x.2.2 (fun _ => party.reply none)
+        (fun _ => false :: party.reply none) (fun _ => [])
     have hf : ComputableInPolyTime f enc encBits := by
-      unfold f enc X encRouteCall
+      unfold f dispatch enc X encRouteCall
       polytime
     convert! hf using 1
     apply funext
@@ -102,6 +111,14 @@ private example {n : ℕ} {In Out NQ NR : Type}
   change decide ((party.queryDecoder.decode w).1 ∉ p.corrupted) =
     !decide ((party.queryDecoder.decode w).1 ∈ p.corrupted)
   simp
+
+-- A missing network tag and an explicit false tag both select the routed party.
+private example {n : ℕ} {In Out NQ NR : Type}
+    (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NQ NR)
+    (p : PPTParam n) :
+    let I := DepWordInterface.const (WordInterface.protocol party (WordPort.sum party net))
+    decode (In := fun _ => In) (NQ := fun _ => NQ) I (p, .inr (), []) =
+      decode (In := fun _ => In) (NQ := fun _ => NQ) I (p, .inr (), [false]) := rfl
 
 end DepRoute
 
