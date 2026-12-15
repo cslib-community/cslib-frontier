@@ -293,7 +293,8 @@ theorem exists_completeCAT0Space_of_spectralPoint [Fintype V] [DecidableEq V] [N
         rw [hz', ← G'.congr (antisymmRel_push_push _ _ _), hC, hT]
       · have h1 := hb (.inl (z s)) (.inr (z s, z t))
         have h2 := hb (.inl (z t)) (.inr (z s, z t))
-        simp [Fin.sum_univ_two, G.wireExponent_self, G.wireExponent_comm (z t) (z s)] at h1 h2
+        simp only [Fin.sum_univ_two, Sum.elim_inl, Sum.elim_inr, id_eq, Matrix.cons_val_zero,
+          Matrix.cons_val_one, G.wireExponent_self, G.wireExponent_comm (z t) (z s)] at h1 h2
         rw [← hz]
         exact ⟨h1.trans_eq (by ring), h2.trans_eq (by ring)⟩)
   let : PseudoMetricSpace (FreeMagma V) :=
