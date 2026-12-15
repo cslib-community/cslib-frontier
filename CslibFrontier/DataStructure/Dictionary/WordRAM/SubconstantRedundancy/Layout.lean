@@ -462,7 +462,6 @@ theorem realizes_leafSubBitOffGen :
       omega)
 
 /-- `leafSubBitOffGenProg` leaves the memory state unchanged. -/
-@[simp]
 theorem clientState_leafSubBitOffGenProg (d : TreeLayout × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (leafSubBitOffGenProg d) = s := by
   rcases d with ⟨tl, u⟩
