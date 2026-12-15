@@ -8,16 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game
-public import CslibFrontier.Languages.Probabilistic.Memoize
+public import CslibFrontier.Foundations.Control.Monad.Memoize
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.RandomPermutation.Basic
 public import Mathlib.Data.Nat.Choose.Basic
-import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
+import CslibFrontier.Crypto.Primitives.PRP.StrongSwitching
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
-import CslibFrontier.Languages.Probabilistic.RandomPermutation
 import CslibFrontier.Probability.PMF.BindFailure
-import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
@@ -48,24 +47,24 @@ running-time claim, concrete permutation (such as Keccak-p), or quantum query bo
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.Commitment.IdealPerm.PermPrfOracleSpec`: combined keyed-evaluation and
+* `Cslib.Crypto.PRF.PermPrfOracleSpec`: combined keyed-evaluation and
   bidirectional ideal-permutation oracle specification.
-* `Cslib.Crypto.Protocols.Commitment.IdealPerm.permPrfEvalCost`,
-  `Cslib.Crypto.Protocols.Commitment.IdealPerm.permPrfPermCost`: query costs counting evaluation
+* `Cslib.Crypto.PRF.permPrfEvalCost`,
+  `Cslib.Crypto.PRF.permPrfPermCost`: query costs counting evaluation
   calls and bidirectional permutation calls respectively.
-* `Cslib.Crypto.Protocols.Commitment.IdealPerm.permPrfRealGame`,
-  `Cslib.Crypto.Protocols.Commitment.IdealPerm.permPrfIdealGame`: real and ideal keyed-PRF games
+* `Cslib.Crypto.PRF.permPrfRealGame`,
+  `Cslib.Crypto.PRF.permPrfIdealGame`: real and ideal keyed-PRF games
   in the bidirectional ideal-permutation model.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Commitment.IdealPerm.permPrf_advantage_le`: concrete bidirectional
+* `Cslib.Crypto.PRF.permPrf_advantage_le`: concrete single-key bidirectional
   ideal-permutation keyed-PRF distinguishing advantage bound.
 -/
 
 public section
 
-namespace Cslib.Crypto.Protocols.Commitment.IdealPerm
+namespace Cslib.Crypto.PRF
 
 open Probability OracleComp RandomPermutation
 open scoped ENNReal NNReal BigOperators
@@ -123,31 +122,26 @@ section PermPrfHelpers
 
 variable [Fintype State] [DecidableEq State] [Nonempty State]
 
-private theorem closeTo_uniformPerm_forgetful {β : Type}
-    (P : ProbOracleComp (PermOracleSpec State) β) {Q : ℕ} (hQ : P.IsQueryBounded Q) :
+private theorem closeTo_uniformPerm_forgetful
+    (P : PRP.StrongAdversary State) {Q : ℕ} (hQ : P.IsQueryBounded Q) :
     Probability.CloseTo
       ((PMF.uniformOfFintype (Equiv.Perm State)).bind fun π =>
         OracleComp.interpret
           (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (evalPerm π q))) P)
       ((ProbOracleComp.runWith forgetfulAnswer P []).map Prod.fst)
       ((Q.choose 2 : ℝ≥0∞) * (Fintype.card State : ℝ≥0∞)⁻¹) := by
-  rw [ProbOracleComp.table_bind_interpret_eq_coinLaw_bind,
-    ← ProbOracleComp.coinLaw_bind_runWith_fixCoins, PMF.map_bind]
-  refine Probability.CloseTo.bind_right (ProbOracleComp.coinLaw P) fun ω _ => ?_
-  let p := ProbOracleComp.fixCoins P ω
-  have hlazy := uniform_interpret_eq_lazy p
-  simp only [Probability.PMF.monad_bind_eq_bind] at hlazy
-  change Probability.CloseTo _ ((OracleComp.runWith forgetfulAnswer p []).map Prod.fst) _
-  rw [hlazy, OracleComp.runWith_eq_run_interpret,
-    ← run_interpret_exactWithBad_map_fst p [] false,
-    ← run_interpret_forgetfulWithBad_map_fst p [] false]
-  simp only [PMF.map_comp, Function.comp_def]
-  have hclose :=
-    (identicalUntilBad_exactWithBad_forgetfulWithBad.closeTo_run p ([], false)).map Prod.fst
-  rw [identicalUntilBad_exactWithBad_forgetfulWithBad.bad_eq] at hclose
-  refine hclose.mono ?_
-  simpa only [List.length_nil, mul_zero, zero_add] using
-    toOuterMeasure_bad_forgetfulWithBad_le (ProbOracleComp.isQueryBounded_fixCoins hQ ω) []
+  rw [← PRP.eval_strongIdealExperiment P, Game.closeTo_iff_coe_advantage_le]
+  have hreal := PRP.advantage_strongIdealExperiment_forgetful_le hQ
+  rw [div_eq_mul_inv] at hreal
+  have hnn : Game.advantage (ProbComp.eval (PRP.strongIdealExperiment P))
+      ((ProbOracleComp.runWith forgetfulAnswer P []).map Prod.fst) ≤
+      (Q.choose 2 : ℝ≥0) * (Fintype.card State : ℝ≥0)⁻¹ := by
+    exact_mod_cast hreal
+  have hpos : (Fintype.card State : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  calc (Game.advantage _ _ : ℝ≥0∞)
+      ≤ ((Q.choose 2 : ℝ≥0) * (Fintype.card State : ℝ≥0)⁻¹ : ℝ≥0) := ENNReal.coe_le_coe.mpr hnn
+    _ = (Q.choose 2 : ℝ≥0∞) * (Fintype.card State : ℝ≥0∞)⁻¹ := by
+        rw [ENNReal.coe_mul, ENNReal.coe_inv hpos, ENNReal.coe_natCast, ENNReal.coe_natCast]
 
 private noncomputable def idealWith [DecidableEq In] [Fintype Digest] [Nonempty Digest] {S : Type}
     (h : (q : PermQuery State) → StateT S PMF State) :
@@ -450,9 +444,7 @@ private lemma badPair_measure_eq_one [DecidableEq In] (stateEquiv : State ≃ Di
             rw [hP']
             exact hP.imp (fun ⟨e, he, r⟩ => ⟨e, List.mem_cons_of_mem _ he, r⟩)
               (fun ⟨e, he, r⟩ => ⟨e, List.mem_cons_of_mem _ he, r⟩)) prog st hb a st' hm
-  rw [Probability.PMF.toOuterMeasure_congr_on_support _ (t := Set.univ) fun z hz =>
-    ⟨fun _ => trivial, fun _ => hinv z hz⟩]
-  simp [PMF.toOuterMeasure_apply, PMF.tsum_coe]
+  exact (PMF.toOuterMeasure_apply_eq_one_iff _ _).mpr hinv
 
 omit [Fintype State] [DecidableEq State] [Nonempty State] in
 private lemma closeTo_one {α : Type*} (p q : PMF α) : Probability.CloseTo p q 1 :=
@@ -525,21 +517,22 @@ private lemma keyHit_prob_le [Fintype Key] [Nonempty Key]
     (PMF.uniformOfFintype Key).toOuterMeasure {k | ∃ e ∈ P, ∃ x : In, e.1 = encode k x} ≤
       (P.length : ℝ≥0∞) * (Fintype.card Key : ℝ≥0∞)⁻¹ := by
   classical
-  let keyOf : State → Option Key := fun s =>
-    if h : ∃ k x, encode k x = s then some h.choose else none
-  have hkeyOf (k : Key) (x : In) : keyOf (encode k x) = some k := by
-    dsimp only [keyOf]
-    split_ifs with h
-    · exact congrArg some (hencode h.choose_spec.choose_spec).1
-    · exact absurd ⟨k, x, rfl⟩ h
-  rw [Probability.PMF.toOuterMeasure_uniformOfFintype]
-  gcongr
-  have hsub : Finset.univ.filter (fun k : Key => ∃ e ∈ P, ∃ x : In, e.1 = encode k x) ⊆
-      (P.filterMap fun e => keyOf e.1).toFinset := fun k hk => by
-    obtain ⟨e, he, x, hx⟩ := (Finset.mem_filter.mp hk).2
-    exact List.mem_toFinset.mpr (List.mem_filterMap.mpr ⟨e, he, hx ▸ hkeyOf k x⟩)
-  exact_mod_cast (Finset.card_le_card hsub).trans ((List.toFinset_card_le _).trans
-    (List.length_filterMap_le _ _))
+  have hsub : {k : Key | ∃ e ∈ P, ∃ x : In, e.1 = encode k x} ⊆
+      ⋃ e ∈ P.toFinset, {k : Key | ∃ x : In, e.1 = encode k x} := fun k ⟨e, he, hx⟩ =>
+    Set.mem_biUnion (List.mem_toFinset.mpr he) hx
+  calc (PMF.uniformOfFintype Key).toOuterMeasure {k | ∃ e ∈ P, ∃ x : In, e.1 = encode k x}
+      ≤ ∑ e ∈ P.toFinset,
+          (PMF.uniformOfFintype Key).toOuterMeasure {k : Key | ∃ x : In, e.1 = encode k x} :=
+        (MeasureTheory.measure_mono hsub).trans (MeasureTheory.measure_biUnion_finset_le _ _)
+    _ ≤ ∑ _e ∈ P.toFinset, (Fintype.card Key : ℝ≥0∞)⁻¹ :=
+        Finset.sum_le_sum fun _ _ =>
+          Probability.PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton
+            fun _ ⟨_, h₁⟩ _ ⟨_, h₂⟩ => (hencode (h₁.symm.trans h₂)).1
+    _ = (P.toFinset.card : ℝ≥0∞) * (Fintype.card Key : ℝ≥0∞)⁻¹ := by
+        rw [Finset.sum_const, nsmul_eq_mul]
+    _ ≤ (P.length : ℝ≥0∞) * (Fintype.card Key : ℝ≥0∞)⁻¹ := by
+        gcongr
+        exact_mod_cast List.toFinset_card_le P
 
 private lemma idealWith_cache_lengths_le [DecidableEq In] [Fintype Digest] [Nonempty Digest]
     (A : ProbOracleComp (PermPrfOracleSpec In Digest State) Bool) {Q_eval Q_perm : ℕ}
@@ -723,7 +716,7 @@ private theorem closeTo_idealForgetful_permPrfIdealGame [Finite In] [DecidableEq
 
 end PermPrfHelpers
 
-/-- Bidirectional ideal-permutation keyed-PRF bound: for any output decomposition
+/-- Single-key bidirectional ideal-permutation keyed-PRF bound: for any output decomposition
 `stateEquiv : State ≃ Digest × Tail` and jointly injective encoding `encode : Key → In → State`,
 any adaptive distinguisher making at most `Q_eval` evaluation queries and `Q_perm` bidirectional
 `(π, π⁻¹)` queries distinguishes `x ↦ (stateEquiv (π (encode k x))).1` (for uniform `k : Key`)
@@ -746,7 +739,6 @@ theorem permPrf_advantage_le [Fintype Key] [Nonempty Key] [DecidableEq In]
       ((Q_eval * Q_perm : ℕ) : ℝ≥0) * (Fintype.card Tail : ℝ≥0)⁻¹ := by
   have : Nonempty Tail := ⟨(stateEquiv (Classical.arbitrary State)).2⟩
   have : Finite In := Finite.of_injective (encode (Classical.arbitrary Key)) (hencode.right _)
-  let : Fintype In := Fintype.ofFinite In
   let G₁ : Game := (PMF.uniformOfFintype Key).bind fun k =>
     (ProbOracleComp.runWith (realForgetful stateEquiv encode k) A []).map Prod.fst
   let G₂ : Game := (ProbOracleComp.runWith (idealWith forgetfulAnswer) A ([], [])).map Prod.fst
@@ -829,15 +821,6 @@ private example :
   rw [hc]
   norm_num
 
-/-- Boundary witness: `permPrf_advantage_le` requires `Function.Injective2 encode`; ignoring the
-key violates `Function.Injective2`. -/
-private example :
-    ¬ Function.Injective2 (fun (_ : Fin 8) (x : Fin 4) =>
-      ((0 : Fin 8), (⟨x.val, by omega⟩ : Fin 16))) := by
-  intro h
-  have := (h (a₁ := 0) (a₂ := 1) (b₁ := 0) (b₂ := 0) rfl).1
-  omega
-
 end NonVacuityWitnesses
 
-end Cslib.Crypto.Protocols.Commitment.IdealPerm
+end Cslib.Crypto.PRF

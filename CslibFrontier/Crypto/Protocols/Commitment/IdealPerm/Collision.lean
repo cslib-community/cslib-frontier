@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Protocols.Commitment.IdealPerm
 public import Mathlib.Data.Nat.Choose.Basic
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.Ring
 
@@ -29,7 +29,8 @@ bidirectional ideal-permutation model (`PermOracleSpec State`, granting forward 
   bounded adversary outputs distinct `x₁, x₂ ∈ Valid` with `(stateEquiv (π x₁)).1 =
   (stateEquiv (π x₂)).1` with probability at most
   `((Q_fwd + 2).choose 2 * |Tail| + Q_inv * |Valid|) / (|State| - (Q_fwd + Q_inv + 2))` (in
-  `ℝ≥0∞`, nontrivial whenever `Q_fwd + Q_inv + 2 < |State|`).
+  `ℝ≥0∞`, finite whenever `Q_fwd + Q_inv + 2 < |State|`, and `< 1` when the numerator is strictly
+  less than `|State| - (Q_fwd + Q_inv + 2)`).
 * **Commitment collision binding (`permComCollisionGame`, `permComCollision_succProbability_le`)**:
   for a `PermCommitmentSpec` with jointly injective `encode`, distinct openings
   `(m₁, r₁) ≠ (m₂, r₂)` map to distinct states in `Valid = image encode`, giving the same bound
@@ -227,82 +228,51 @@ private theorem hasCollision_answer_prob_le [Nonempty State] (stateEquiv : State
         congr 2
         ring
 
-private def checkCollProb (stateEquiv : State ≃ Digest × Tail) (Valid : Finset State)
-    (A : ProbOracleComp (PermOracleSpec State) (State × State)) :
-    ProbOracleComp (PermOracleSpec State) Bool := do
-  let (x₁, x₂) ← A
-  let y₁ ← ProbOracleComp.query (.forward x₁)
-  let y₂ ← ProbOracleComp.query (.forward x₂)
+private def checkCollProg (stateEquiv : State ≃ Digest × Tail) (Valid : Finset State)
+    (p : OracleComp (PermOracleSpec State) (State × State)) :
+    OracleComp (PermOracleSpec State) Bool := do
+  let (x₁, x₂) ← p
+  let y₁ ← OracleComp.query (.forward x₁)
+  let y₂ ← OracleComp.query (.forward x₂)
   return decide (x₁ ∈ Valid ∧ x₂ ∈ Valid ∧ x₁ ≠ x₂ ∧ (stateEquiv y₁).1 = (stateEquiv y₂).1)
 
 omit [Fintype Tail] [Fintype State] in
-private lemma isCostBounded_checkCollProb (stateEquiv : State ≃ Digest × Tail)
+private lemma isCostBounded_checkCollProg (stateEquiv : State ≃ Digest × Tail)
     (Valid : Finset State) {cost : PermQuery State → ℕ} {c : ℕ}
     (hc : ∀ x, cost (.forward x) ≤ c)
-    {A : ProbOracleComp (PermOracleSpec State) (State × State)} {n : ℕ}
-    (hA : IsCostBounded (Sum.elim (fun _ => 0) cost) A n) :
-    IsCostBounded (Sum.elim (fun _ => 0) cost) (checkCollProb stateEquiv Valid A) (n + (c + c)) :=
-  hA.bind fun (x₁, x₂) =>
-    ((ProbOracleComp.isCostBounded_query cost (PermQuery.forward x₁)).bind fun _ =>
-      (ProbOracleComp.isCostBounded_query cost (PermQuery.forward x₂)).bind fun _ =>
+    {p : OracleComp (PermOracleSpec State) (State × State)} {n : ℕ}
+    (hp : IsCostBounded cost p n) :
+    IsCostBounded cost (checkCollProg stateEquiv Valid p) (n + (c + c)) :=
+  hp.bind fun (x₁, x₂) =>
+    ((IsCostBounded.query (PermQuery.forward x₁)).bind fun _ =>
+      (IsCostBounded.query (PermQuery.forward x₂)).bind fun _ =>
         .pure _ 0).mono (by
           have h1 := hc x₁
           have h2 := hc x₂
           omega)
 
-omit [Fintype Tail] [DecidableEq Digest] in
-private lemma answer_support_mem_and_subset [Nonempty State] {cache cache' : Cache State}
-    (hpb : IsPartialBijection cache) {q : PermQuery State} {a : State}
-    (h : (a, cache') ∈ (answer q cache).support) :
-    PermQuery.toCacheEntry ⟨q, a⟩ ∈ cache' ∧ ∀ e ∈ cache, e ∈ cache' := by
-  cases hq : cachedAnswer cache q with
-  | some b =>
-    supp_cases h [answer_of_cachedAnswer_eq_some hq]
-    exact ⟨toCacheEntry_mem_of_cachedAnswer_eq_some hq, fun _ he => he⟩
-  | none =>
-    supp_cases h [answer_of_cachedAnswer_eq_none hq (hpb.freshAnswers_nonempty hq)]
-    exact ⟨List.mem_cons_self, fun _ he => List.mem_cons_of_mem _ he⟩
-
 omit [Fintype Tail] in
-private lemma mem_support_checkCollProb_hasCollision [Nonempty State]
+private lemma mem_support_checkCollProg_true [Nonempty State]
     (stateEquiv : State ≃ Digest × Tail) (Valid : Finset State)
-    (A : ProbOracleComp (PermOracleSpec State) (State × State)) :
-    ∀ (ω : ProbOracleComp.Coins (checkCollProb stateEquiv Valid A)) (cache cache' : Cache State),
-      IsPartialBijection cache →
-      (true, cache') ∈ ((OracleComp.interpret answer
-        (ProbOracleComp.fixCoins (checkCollProb stateEquiv Valid A) ω)).run cache).support →
-      HasCollision stateEquiv Valid cache' := by
-  induction A with
-  | pure pair =>
-    rcases pair with ⟨x₁, x₂⟩
-    intro ω cache cache' hpb hmem
-    change (true, cache') ∈ ((answer (.forward x₁) cache).bind fun (y₁, c₁) =>
-      (answer (.forward x₂) c₁).bind fun (y₂, c₂) =>
-        PMF.pure (decide (x₁ ∈ Valid ∧ x₂ ∈ Valid ∧ x₁ ≠ x₂ ∧
-          (stateEquiv y₁).1 = (stateEquiv y₂).1), c₂)).support at hmem
-    supp_cases hmem with ⟨⟨y₁, c₁⟩, hy₁, ⟨y₂, c₂⟩, hy₂, htrue, rfl⟩
-    have hpb₁ := answer_preserve_isPartialBijection (.forward x₁) cache hpb y₁ c₁ hy₁
-    have ⟨hm₁, _⟩ := answer_support_mem_and_subset hpb hy₁
-    have ⟨hm₂, hsub₂⟩ := answer_support_mem_and_subset hpb₁ hy₂
-    rw [eq_comm, decide_eq_true_eq] at htrue
-    exact ⟨(x₁, y₁), hsub₂ _ hm₁, (x₂, y₂), hm₂, htrue.1, htrue.2.1, htrue.2.2.1, htrue.2.2.2⟩
-  | liftBind q cont ih =>
-    intro ω cache cache' hpb hmem
-    cases q with
-    | inl k => exact ih ω.1 ω.2 cache cache' hpb hmem
-    | inr pq =>
-      change (true, cache') ∈ ((answer pq cache).bind fun (a, c₁) =>
-        (OracleComp.interpret answer
-          (ProbOracleComp.fixCoins (checkCollProb stateEquiv Valid (cont a)) (ω a))).run c₁).support
-        at hmem
-      supp_cases hmem with ⟨⟨a, c₁⟩, ha, hcont⟩
-      exact ih a (ω a) c₁ cache' (answer_preserve_isPartialBijection pq cache hpb a c₁ ha) hcont
+    (p : OracleComp (PermOracleSpec State) (State × State))
+    {res : Bool × Cache State}
+    (hmem : res ∈ ((OracleComp.interpret answer
+      (checkCollProg stateEquiv Valid p)).run []).support)
+    (htrue : res.1 = true) :
+    HasCollision stateEquiv Valid res.2 := by
+  simp only [checkCollProg, OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
+    OracleComp.run_interpret_pure] at hmem
+  supp_cases hmem with ⟨⟨⟨x₁, x₂⟩, c₀⟩, _, ⟨y₁, c₁⟩, hy₁, ⟨y₂, c₂⟩, hy₂, rfl⟩
+  simp only [decide_eq_true_eq] at htrue
+  exact ⟨(x₁, y₁), subset_of_mem_support_answer hy₂ _ (toCacheEntry_mem_of_mem_support_answer hy₁),
+    (x₂, y₂), toCacheEntry_mem_of_mem_support_answer hy₂,
+    htrue.1, htrue.2.1, htrue.2.2.1, htrue.2.2.2⟩
 
 /-- Bidirectional ideal-permutation collision bound: any adaptive `(Q_fwd, Q_inv)`-bounded
 adversary outputs distinct `x₁, x₂ ∈ Valid` with `(stateEquiv (π x₁)).1 = (stateEquiv (π x₂)).1`
 with probability at most `((Q_fwd + 2).choose 2 * |Tail| + Q_inv * |Valid|) / (|State| -
-(Q_fwd + Q_inv + 2))` (with `0⁻¹ = ⊤` in `ℝ≥0∞`, nontrivial whenever `Q_fwd + Q_inv + 2 < |State|`).
--/
+(Q_fwd + Q_inv + 2))` (with `0⁻¹ = ⊤` in `ℝ≥0∞`; finite whenever `Q_fwd + Q_inv + 2 < |State|`, and
+`< 1` when the numerator is strictly less than `|State| - (Q_fwd + Q_inv + 2)`). -/
 theorem permCollision_succProbability_le
     (stateEquiv : State ≃ Digest × Tail) (Valid : Finset State)
     (A : ProbOracleComp (PermOracleSpec State) (State × State)) {Q_fwd Q_inv : ℕ}
@@ -320,42 +290,38 @@ theorem permCollision_succProbability_le
     (hFwd.add hInv).of_le fun
       | .inl _ => le_rfl
       | .inr q => by cases q <;> exact le_rfl
-  let prog := checkCollProb stateEquiv Valid A
   have hgame_eq : permCollisionGame stateEquiv Valid A =
-      (ProbOracleComp.coinLaw prog).bind fun ω =>
+      (ProbOracleComp.coinLaw A).bind fun ω =>
         (PMF.uniformOfFintype (Equiv.Perm State)).bind fun π =>
           OracleComp.interpret (fun q => PMF.pure (evalPerm π q))
-            (ProbOracleComp.fixCoins prog ω) := by
-    rw [← ProbOracleComp.table_bind_interpret_eq_coinLaw_bind]
+            (checkCollProg stateEquiv Valid (ProbOracleComp.fixCoins A ω)) := by
     unfold permCollisionGame
-    simp only [Probability.PMF.monad_bind_eq_bind]
-    congr 1 with π : 1
-    simp only [prog, checkCollProb, OracleComp.interpret_bind, ProbOracleComp.query,
-      OracleComp.interpret_query, OracleComp.interpret_pure, OracleComp.sumHandler,
-      evalPerm_forward, Probability.PMF.monad_bind_eq_bind,
+    peel_binds π
+    rw [← ProbOracleComp.bind_interpret_fixCoins A (evalPerm π)]
+    peel_binds ω
+    simp only [checkCollProg, OracleComp.interpret_bind, OracleComp.interpret_query,
+      OracleComp.interpret_pure, evalPerm_forward, Probability.PMF.monad_bind_eq_bind,
       Probability.PMF.monad_pure_eq_pure, PMF.pure_bind]
   rw [Game.coe_succProbability_ennreal, hgame_eq, ← PMF.toOuterMeasure_apply_singleton]
   refine Probability.PMF.toOuterMeasure_bind_le _ _ _ fun ω => ?_
-  have hlazy := uniform_interpret_eq_lazy (ProbOracleComp.fixCoins prog ω)
+  let p := checkCollProg stateEquiv Valid (ProbOracleComp.fixCoins A ω)
+  have hlazy := uniform_interpret_eq_lazy p
   simp only [Probability.PMF.monad_bind_eq_bind] at hlazy
   rw [hlazy, PMF.toOuterMeasure_map_apply, ← PMF.toOuterMeasure_apply_inter_support]
-  have hp_f := ProbOracleComp.isCostBounded_fixCoins
-    (isCostBounded_checkCollProb stateEquiv Valid (c := 1) (fun _ => le_rfl) hFwd) ω
-  have hp_i := ProbOracleComp.isCostBounded_fixCoins
-    (isCostBounded_checkCollProb stateEquiv Valid (c := 0) (fun _ => le_rfl) hInv) ω
-  have hp_tot := ProbOracleComp.isQueryBounded_fixCoins
-    (isCostBounded_checkCollProb stateEquiv Valid (c := 1) (fun _ => le_rfl) hsum_le) ω
+  have hp_f := isCostBounded_checkCollProg stateEquiv Valid (c := 1) (fun _ => le_rfl)
+    (ProbOracleComp.isCostBounded_fixCoins hFwd ω)
+  have hp_i := isCostBounded_checkCollProg stateEquiv Valid (c := 0) (fun _ => le_rfl)
+    (ProbOracleComp.isCostBounded_fixCoins hInv ω)
+  have hp_tot := isCostBounded_checkCollProg stateEquiv Valid (c := 1) (fun _ => le_rfl)
+    (ProbOracleComp.isQueryBounded_fixCoins hsum_le ω)
   have hbound := hasCollision_answer_prob_le stateEquiv Valid (B := Q_fwd + Q_inv + 2)
-    (ProbOracleComp.fixCoins prog ω) [] hp_f (by simpa using hp_i) (by simpa using hp_tot)
+    p [] hp_f (by simpa using hp_i) (by simpa using hp_tot)
     isPartialBijection_nil (fun ⟨_, he, _⟩ => nomatch he)
   simp only [validCount, List.filter_nil, List.length_nil, collPotential, zero_mul,
     zero_add] at hbound
-  refine (MeasureTheory.measure_mono ?_).trans hbound
-  rintro ⟨b, c'⟩ ⟨htrue, hmem⟩
-  simp only [Set.mem_preimage, Set.mem_singleton_iff] at htrue
-  subst htrue
-  exact mem_support_checkCollProb_hasCollision stateEquiv Valid A ω [] c'
-    isPartialBijection_nil hmem
+  refine le_trans ?_ hbound
+  exact MeasureTheory.measure_mono fun r ⟨htrue, hmem⟩ =>
+    mem_support_checkCollProg_true stateEquiv Valid _ hmem htrue
 
 /-- Bidirectional ideal-permutation commitment collision-binding game for `spec`: draws
 `π ← uniform (Equiv.Perm State)`, runs `A` with bidirectional query access to `π`, and accepts iff
