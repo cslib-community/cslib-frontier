@@ -168,16 +168,9 @@ private theorem intModularOutputs_tableInputs (A : List (List Bool))
 
 /-- Candidate `k` of a list of raw integer codes: the circuit on `k * k` inputs with one output
 that entry `k` of the list encodes, if the entry exists and is the code of such a circuit. -/
-def chainCircuit (codes : List (List (ArithOp ℤ × List ℕ) × List ℕ)) (k : ℕ) :
+private def chainCircuit (codes : List (List (ArithOp ℤ × List ℕ) × List ℕ)) (k : ℕ) :
     Option (Circuit (arithSignature ℤ) (k * k) 1) :=
   Circuit.ofCode (k * k) 1 (codes.getD k ([], []))
-
-/-- A valid candidate circuit `chainCircuit codes k = some C` serializes back to
-`codes.getD k ([], [])`. -/
-theorem code_of_chainCircuit_eq_some {codes : List (List (ArithOp ℤ × List ℕ) × List ℕ)} {k : ℕ}
-    {C : Circuit (arithSignature ℤ) (k * k) 1} (h : chainCircuit codes k = some C) :
-    C.code = codes.getD k ([], []) :=
-  Circuit.code_of_ofCode_eq_some h
 
 /-- Identity test `k` of the Laplace check of a list of raw integer codes: the base check of
 candidate `0`, or the step check of candidates `k - 1` and `k`. When a candidate involved is not a
@@ -258,8 +251,7 @@ private def chainValid (m : ℕ) (codes : List (List (ArithOp ℤ × List ℕ) �
   (List.range (m + 1)).all fun k => (chainCircuit codes k).isSome
 
 /-- `chainValid m codes` says that candidates `0, …, m` are circuits. -/
-private theorem chainValid_eq_true_iff {m : ℕ}
-    {codes : List (List (ArithOp ℤ × List ℕ) × List ℕ)} :
+private theorem chainValid_eq_true_iff {m : ℕ} {codes : List (List (ArithOp ℤ × List ℕ) × List ℕ)} :
     chainValid m codes = true ↔ ∀ k ≤ m, (chainCircuit codes k).isSome := by
   simp [chainValid]
 
@@ -385,202 +377,140 @@ private def decoderIntCode : Decoder encIntArithCode where
   computable :=
     (optionGetDWithInput partialDecoderIntCode.computable (const ([], []))).exists_degree
 
-section GenericChain
+/-- The pairs of an instance `(A, i)` and a list of raw codes that certify bit `i` of the 0/1
+permanent of `A` to be `b`: the first `A.length + 1` codes are circuits, the last of them
+evaluates on `A` to a number with bit `i` equal to `b`, and all identity tests of the Laplace
+check hold. -/
+private def certified (b : Bool) :
+    Set ((List (List Bool) × ℕ) × List (List (ArithOp ℤ × List ℕ) × List ℕ)) :=
+  {y | (chainValid y.1.1.length y.2 && (chainBit y.1 y.2 == b)) = true ∧
+    y ∈ {y | ∀ k < y.1.1.length + 1, laplaceQuery y.2 k ∈ IntPIT}}
 
-variable {β : Type} {encβ : β ↪ List Bool}
-
-/-- Encoding for a bit-graph instance `(a, i)` paired with a list of raw candidate arithmetic
-circuit codes. -/
-abbrev encChainWitness (encβ : β ↪ List Bool) :
-    (β × ℕ) × List (List (ArithOp ℤ × List ℕ) × List ℕ) ↪ List Bool :=
-  encProd (encProd encβ encNat) (encList encIntArithCode)
-
-/-- The pairs of an instance `x = (a, i)` and a list of raw codes that certify bit `i` of a
-function evaluated by `evalBit` to be `b`: the first `dim a + 1` codes are circuits, `evalBit x`
-returns `b`, and all identity tests of the Laplace check hold. -/
-private def certifiedChain (dim : β → ℕ)
-    (evalBit : β × ℕ → List (List (ArithOp ℤ × List ℕ) × List ℕ) → Bool) (b : Bool) :
-    Set ((β × ℕ) × List (List (ArithOp ℤ × List ℕ) × List ℕ)) :=
-  {y | (chainValid (dim y.1.1) y.2 && (evalBit y.1 y.2 == b)) = true ∧
-    y ∈ {y | ∀ k < dim y.1.1 + 1, laplaceQuery y.2 k ∈ IntPIT}}
-
-private theorem certifiedChain_ctt (dim : β → ℕ)
-    (hdim : ComputableInPolyTime dim encβ encUnary) :
-    PolyTimeCTTReducible (encProd (encProd encβ encNat) (encList encIntArithCode))
+private theorem certified_ctt :
+    PolyTimeCTTReducible (encProd (encProd encBoolTable encNat) (encList encIntArithCode))
       (encIntArithCircuit 1)
-      {y : (β × ℕ) × List (List (ArithOp ℤ × List ℕ) × List ℕ) |
-        ∀ k < dim y.1.1 + 1, laplaceQuery y.2 k ∈ IntPIT} IntPIT :=
-  ⟨fun y => dim y.1.1 + 1, fun q => laplaceQuery q.1.2 q.2,
-    ⟨unary_add' (hdim.comp (by polytime)) (const 1),
-      computableInPolyTime_laplaceQuery (by polytime) (by polytime)⟩,
+      {y | ∀ k < y.1.1.length + 1, laplaceQuery y.2 k ∈ IntPIT} IntPIT :=
+  ⟨fun y => y.1.1.length + 1, fun q => laplaceQuery q.1.2 q.2,
+    ⟨by polytime, computableInPolyTime_laplaceQuery (by polytime) (by polytime)⟩,
     fun _ => Iff.rfl⟩
 
-private theorem computableInPolyTime_certifiedChainGuard {dim : β → ℕ}
-    {evalBit : β × ℕ → List (List (ArithOp ℤ × List ℕ) × List ℕ) → Bool}
-    (hdim : ComputableInPolyTime dim encβ encUnary)
-    (heval : ComputableInPolyTime (fun y => evalBit y.1 y.2) (encChainWitness encβ) encBool)
-    (b : Bool) :
+private theorem computableInPolyTime_certifiedGuard (b : Bool) :
     ComputableInPolyTime
-      (fun y : (β × ℕ) × List (List (ArithOp ℤ × List ℕ) × List ℕ) =>
-        chainValid (dim y.1.1) y.2 && (evalBit y.1 y.2 == b))
-      (encProd (encProd encβ encNat) (encList encIntArithCode)) encBool :=
-  bool_and' (computableInPolyTime_chainValid (hdim.comp (by polytime)) (by polytime))
-    (beq heval (const b))
+      (fun y : (List (List Bool) × ℕ) × List (List (ArithOp ℤ × List ℕ) × List ℕ) =>
+        chainValid y.1.1.length y.2 && (chainBit y.1 y.2 == b))
+      (encProd (encProd encBoolTable encNat) (encList encIntArithCode)) encBool :=
+  bool_and' (computableInPolyTime_chainValid (by polytime) (by polytime))
+    (beq (computableInPolyTime_chainBit (by polytime) (by polytime)) (const b))
 
-private theorem certifiedChain_mem_NP {dim : β → ℕ}
-    {evalBit : β × ℕ → List (List (ArithOp ℤ × List ℕ) × List ℕ) → Bool}
-    (hdim : ComputableInPolyTime dim encβ encUnary)
-    (heval : ComputableInPolyTime (fun y => evalBit y.1 y.2) (encChainWitness encβ) encBool)
-    (hPIT : IntPIT ∈ NP (encIntArithCircuit 1)) (b : Bool) :
-    certifiedChain dim evalBit b ∈
-      NP (encProd (encProd encβ encNat) (encList encIntArithCode)) :=
-  mem_NP_of_guard (computableInPolyTime_certifiedChainGuard hdim heval b)
-    ((certifiedChain_ctt dim hdim).mem_NP hPIT) fun _ => Iff.rfl
+private theorem certified_mem_NP (hPIT : IntPIT ∈ NP (encIntArithCircuit 1)) (b : Bool) :
+    certified b ∈ NP (encProd (encProd encBoolTable encNat) (encList encIntArithCode)) :=
+  mem_NP_of_guard (computableInPolyTime_certifiedGuard b) (certified_ctt.mem_NP hPIT)
+    fun _ => Iff.rfl
 
-private theorem certifiedChain_mem_NSUBEXP {dim : β → ℕ}
-    {evalBit : β × ℕ → List (List (ArithOp ℤ × List ℕ) × List ℕ) → Bool}
-    (hdim : ComputableInPolyTime dim encβ encUnary)
-    (heval : ComputableInPolyTime (fun y => evalBit y.1 y.2) (encChainWitness encβ) encBool)
-    (hPIT : IntPIT ∈ NSUBEXP (encIntArithCircuit 1)) (b : Bool) :
-    certifiedChain dim evalBit b ∈
-      NSUBEXP (encProd (encProd encβ encNat) (encList encIntArithCode)) :=
-  mem_NSUBEXP_of_guard (computableInPolyTime_certifiedChainGuard hdim heval b)
-    ((certifiedChain_ctt dim hdim).mem_NSUBEXP hPIT) fun _ => Iff.rfl
+private theorem certified_mem_NSUBEXP (hPIT : IntPIT ∈ NSUBEXP (encIntArithCircuit 1))
+    (b : Bool) :
+    certified b ∈ NSUBEXP (encProd (encProd encBoolTable encNat) (encList encIntArithCode)) :=
+  mem_NSUBEXP_of_guard (computableInPolyTime_certifiedGuard b) (certified_ctt.mem_NSUBEXP hPIT)
+    fun _ => Iff.rfl
 
-private theorem certifiedChain_sound {dim : β → ℕ} {f : β → ℕ}
-    {evalBit : β × ℕ → List (List (ArithOp ℤ × List ℕ) × List ℕ) → Bool}
-    (heval_eq : ∀ x codes C, chainCircuit codes (dim x.1) = some C →
-      C.polynomial 0 = (genericMatrix ℤ (dim x.1)).permanent →
-        evalBit x codes = (f x.1).testBit x.2)
-    {b : Bool} {x : β × ℕ} {codes : List (List (ArithOp ℤ × List ℕ) × List ℕ)}
-    (h : (x, codes) ∈ certifiedChain dim evalBit b) :
-    (f x.1).testBit x.2 = b := by
+private theorem certified_sound {b : Bool} {x : List (List Bool) × ℕ}
+    {codes : List (List (ArithOp ℤ × List ℕ) × List ℕ)} (h : (x, codes) ∈ certified b) :
+    (ZeroOnePermanent x.1).testBit x.2 = b := by
   obtain ⟨hcheck, htest⟩ := h
   rw [Bool.and_eq_true, beq_iff_eq] at hcheck
   have hvalid := chainValid_eq_true_iff.mp hcheck.1
-  obtain ⟨C, hC⟩ := Option.isSome_iff_exists.mp (hvalid (dim x.1) le_rfl)
+  obtain ⟨C, hC⟩ := Option.isSome_iff_exists.mp (hvalid x.1.length le_rfl)
   have hpoly := (forall_laplaceQuery_mem_IntPIT_iff hvalid).mp htest _ le_rfl C hC
-  exact (heval_eq x codes C hC hpoly).symm.trans hcheck.2
+  exact (chainBit_eq_testBit x hC hpoly).symm.trans hcheck.2
 
-private theorem certifiedChain_complete {dim : β → ℕ} {f : β → ℕ}
-    {evalBit : β × ℕ → List (List (ArithOp ℤ × List ℕ) × List ℕ) → Bool}
-    (heval_eq : ∀ x codes C, chainCircuit codes (dim x.1) = some C →
-      C.polynomial 0 = (genericMatrix ℤ (dim x.1)).permanent →
-        evalBit x codes = (f x.1).testBit x.2)
-    {b : Bool} {c : ∀ k, Circuit (arithSignature ℤ) (k * k) 1}
+private theorem certified_complete {b : Bool}
+    {c : ∀ k, Circuit (arithSignature ℤ) (k * k) 1}
     (hc : ∀ k, (c k).polynomial 0 = (genericMatrix ℤ k).permanent)
-    {x : β × ℕ} (hx : (f x.1).testBit x.2 = b) :
-    (x, (List.range (dim x.1 + 1)).map fun k => (c k).code) ∈
-      certifiedChain dim evalBit b := by
-  have hcodes (k : ℕ) (hk : k ≤ dim x.1) :
-      chainCircuit ((List.range (dim x.1 + 1)).map fun k => (c k).code) k = some (c k) := by
+    {x : List (List Bool) × ℕ} (hx : (ZeroOnePermanent x.1).testBit x.2 = b) :
+    (x, (List.range (x.1.length + 1)).map fun k => (c k).code) ∈ certified b := by
+  have hcodes (k : ℕ) (hk : k ≤ x.1.length) :
+      chainCircuit ((List.range (x.1.length + 1)).map fun k => (c k).code) k = some (c k) := by
     rw [chainCircuit, List.getD_eq_getElem _ _ (by simpa using Nat.lt_succ_of_le hk),
       List.getElem_map, List.getElem_range]
     exact Circuit.ofCode_code (c k)
-  have hvalid : ∀ k ≤ dim x.1,
-      (chainCircuit ((List.range (dim x.1 + 1)).map fun k => (c k).code) k).isSome :=
+  have hvalid : ∀ k ≤ x.1.length,
+      (chainCircuit ((List.range (x.1.length + 1)).map fun k => (c k).code) k).isSome :=
     fun k hk => by rw [hcodes k hk]; rfl
   refine ⟨?_, ?_⟩
   · rw [chainValid_eq_true_iff.mpr hvalid, Bool.true_and, beq_iff_eq,
-      heval_eq x _ (c (dim x.1)) (hcodes _ le_rfl) (hc (dim x.1))]
+      chainBit_eq_testBit x (hcodes _ le_rfl) (hc x.1.length)]
     exact hx
   · exact (forall_laplaceQuery_mem_IntPIT_iff hvalid).mpr fun j hj C hC => by
       obtain rfl := Option.some.inj (hC.symm.trans (hcodes j hj))
       exact hc j
 
-private theorem length_encList_chainCodes_le {dim : β → ℕ}
-    (hdim_le : ∀ a : β, dim a ≤ (encβ a).length)
-    {c : ∀ k, Circuit (arithSignature ℤ) (k * k) 1} {B d : ℕ}
-    (hB : ∀ k, (encIntArithCircuit 1 ⟨k * k, c k⟩).length ≤ B * (k + 1) ^ d) (x : β × ℕ) :
-    (encList encIntArithCode ((List.range (dim x.1 + 1)).map fun k => (c k).code)).length ≤
+private theorem length_encList_chainCodes_le {c : ∀ k, Circuit (arithSignature ℤ) (k * k) 1}
+    {B d : ℕ} (hB : ∀ k, (encIntArithCircuit 1 ⟨k * k, c k⟩).length ≤ B * (k + 1) ^ d)
+    (x : List (List Bool) × ℕ) :
+    (encList encIntArithCode ((List.range (x.1.length + 1)).map fun k => (c k).code)).length ≤
       ((Polynomial.X + 1) * (2 * (Polynomial.C B * (Polynomial.X + 1) ^ d) + 1)).eval
-        (encProd encβ encNat x).length := by
-  have hlen : dim x.1 ≤ (encProd encβ encNat x).length :=
-    (hdim_le x.1).trans (by enc_len)
-  have helem : ∀ e ∈ (List.range (dim x.1 + 1)).map fun k => (c k).code,
-      (encIntArithCode e).length ≤ B * (dim x.1 + 1) ^ d := by
+        (encProd encBoolTable encNat x).length := by
+  have hlen : x.1.length ≤ (encProd encBoolTable encNat x).length :=
+    (length_le_length_encList (encList encBool) x.1).trans (by enc_len [encBoolTable])
+  have helem : ∀ e ∈ (List.range (x.1.length + 1)).map fun k => (c k).code,
+      (encIntArithCode e).length ≤ B * (x.1.length + 1) ^ d := by
     intro e he
     obtain ⟨k, hk, rfl⟩ := List.mem_map.mp he
-    have hk' : k ≤ dim x.1 := Nat.lt_succ_iff.mp (List.mem_range.mp hk)
+    have hk' : k ≤ x.1.length := Nat.lt_succ_iff.mp (List.mem_range.mp hk)
     have h1 : (encIntArithCode (c k).code).length ≤
         (encIntArithCircuit 1 ⟨k * k, c k⟩).length := by
       enc_len [Circuit.encCircuit_apply]
     exact (h1.trans (hB k)).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))
-  refine (length_encList_le_mul encIntArithCode (n := dim x.1 + 1) (by simp) helem).trans ?_
+  refine (length_encList_le_mul encIntArithCode (n := x.1.length + 1) (by simp) helem).trans ?_
   simp only [Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_pow, Polynomial.eval_C,
     Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_ofNat]
   gcongr
 
-private theorem setOf_testBit_eq_exists_certifiedChain {dim : β → ℕ}
-    {f : β → ℕ} {evalBit : β × ℕ → List (List (ArithOp ℤ × List ℕ) × List ℕ) → Bool}
-    (hdim_le : ∀ a : β, dim a ≤ (encβ a).length)
-    (heval_eq : ∀ x codes C, chainCircuit codes (dim x.1) = some C →
-      C.polynomial 0 = (genericMatrix ℤ (dim x.1)).permanent →
-        evalBit x codes = (f x.1).testBit x.2)
+private theorem setOf_testBit_eq_exists_certified
     {c : ∀ k, Circuit (arithSignature ℤ) (k * k) 1} {B d : ℕ}
     (hB : ∀ k, (encIntArithCircuit 1 ⟨k * k, c k⟩).length ≤ B * (k + 1) ^ d)
     (hc : ∀ k, (c k).polynomial 0 = (genericMatrix ℤ k).permanent) (b : Bool) :
-    {x : β × ℕ | (f x.1).testBit x.2 = b} =
+    {x : List (List Bool) × ℕ | (ZeroOnePermanent x.1).testBit x.2 = b} =
       {x | ∃ codes, (encList encIntArithCode codes).length ≤
         ((Polynomial.X + 1) * (2 * (Polynomial.C B * (Polynomial.X + 1) ^ d) + 1)).eval
-          (encProd encβ encNat x).length ∧ (x, codes) ∈ certifiedChain dim evalBit b} :=
+          (encProd encBoolTable encNat x).length ∧ (x, codes) ∈ certified b} :=
   Set.ext fun x =>
-    ⟨fun hx => ⟨_, length_encList_chainCodes_le hdim_le hB x,
-      certifiedChain_complete heval_eq hc hx⟩,
-      fun ⟨_, _, hcert⟩ => certifiedChain_sound heval_eq hcert⟩
+    ⟨fun hx => ⟨_, length_encList_chainCodes_le hB x, certified_complete hc hx⟩,
+      fun ⟨_, _, hcert⟩ => certified_sound hcert⟩
 
-private theorem setOf_testBit_eq_mem_NP_of_laplaceChain {dim : β → ℕ}
-    {f : β → ℕ} {evalBit : β × ℕ → List (List (ArithOp ℤ × List ℕ) × List ℕ) → Bool}
-    (hdim_pt : ComputableInPolyTime dim encβ encUnary)
-    (hdim_le : ∀ a : β, dim a ≤ (encβ a).length)
-    (heval_pt : ComputableInPolyTime (fun y => evalBit y.1 y.2) (encChainWitness encβ) encBool)
-    (heval_eq : ∀ x codes C, chainCircuit codes (dim x.1) = some C →
-      C.polynomial 0 = (genericMatrix ℤ (dim x.1)).permanent →
-        evalBit x codes = (f x.1).testBit x.2)
+private abbrev decoderBoolTableNat : Decoder (encProd encBoolTable encNat) :=
+  Decoder.pair (Decoder.list (Decoder.list Decoder.bool)) Decoder.nat
+
+/-- Under `IntPIT ∈ NP` and polynomial bit-size integer circuits for the permanent, for each target
+bit `b` the pairs `(A, i)` with `(ZeroOnePermanent A).testBit i = b` form a problem in `NP`. -/
+private theorem setOf_zeroOnePermanent_testBit_eq_mem_NP
     (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
     (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) (b : Bool) :
-    {x : β × ℕ | (f x.1).testBit x.2 = b} ∈ NP (encProd encβ encNat) := by
+    {x : List (List Bool) × ℕ | (ZeroOnePermanent x.1).testBit x.2 = b} ∈
+      NP (encProd encBoolTable encNat) := by
   obtain ⟨c, hbound, hc⟩ := hperm
   obtain ⟨B, d, hB⟩ := polynomiallyBounded_iff_le.mp hbound
-  rw [setOf_testBit_eq_exists_certifiedChain hdim_le heval_eq hB hc b]
-  exact mem_NP_setOf_exists_mem (Decoder.list decoderIntCode)
-    (certifiedChain_mem_NP hdim_pt heval_pt hPIT b) _
+  rw [setOf_testBit_eq_exists_certified hB hc b]
+  exact mem_NP_setOf_exists_mem (Decoder.list decoderIntCode) (certified_mem_NP hPIT b) _
 
-/-- **Generic Laplace-chain verification (`NP` side).** Any function whose bits are recovered in
-polynomial time from candidate permanent circuits of dimension `dim a ≤ (encβ a).length` has its
-bit graph in `NP` under `IntPIT ∈ NP` and polynomial bit-size permanent circuits. -/
-theorem bitGraph_mem_NP_of_laplaceChain (Dβ : Decoder encβ) {dim : β → ℕ}
-    {f : β → ℕ} {evalBit : β × ℕ → List (List (ArithOp ℤ × List ℕ) × List ℕ) → Bool}
-    (hdim_pt : ComputableInPolyTime dim encβ encUnary)
-    (hdim_le : ∀ a : β, dim a ≤ (encβ a).length)
-    (heval_pt : ComputableInPolyTime (fun y => evalBit y.1 y.2) (encChainWitness encβ) encBool)
-    (heval_eq : ∀ x codes C, chainCircuit codes (dim x.1) = some C →
-      C.polynomial 0 = (genericMatrix ℤ (dim x.1)).permanent →
-        evalBit x codes = (f x.1).testBit x.2)
-    (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
+/-- **Permanent verification, `NP` side.** If integer identity testing is in `NP` and the generic
+permanent has integer circuits of polynomial bit size, then the bit graph of the 0/1 permanent
+lies in `NP`. -/
+theorem bitGraph_zeroOnePermanent_mem_NP (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
     (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
-    bitGraph encβ f ∈ NP encBits :=
-  mem_NP_image (Dβ.pair Decoder.nat)
-    (setOf_testBit_eq_mem_NP_of_laplaceChain hdim_pt hdim_le heval_pt heval_eq hPIT hperm true)
+    bitGraph encBoolTable ZeroOnePermanent ∈ NP encBits :=
+  mem_NP_image decoderBoolTableNat (setOf_zeroOnePermanent_testBit_eq_mem_NP hPIT hperm true)
 
-/-- **Generic Laplace-chain verification (`coNP` side).** Under the same hypotheses, the bit graph
-lies in `coNP`: words outside the image are rejected in polynomial time, and zero bits have the
-same positive `IntPIT` certificates. -/
-theorem bitGraph_mem_coNP_of_laplaceChain (Dβ : Decoder encβ) {dim : β → ℕ}
-    {f : β → ℕ} {evalBit : β × ℕ → List (List (ArithOp ℤ × List ℕ) × List ℕ) → Bool}
-    (hdim_pt : ComputableInPolyTime dim encβ encUnary)
-    (hdim_le : ∀ a : β, dim a ≤ (encβ a).length)
-    (heval_pt : ComputableInPolyTime (fun y => evalBit y.1 y.2) (encChainWitness encβ) encBool)
-    (heval_eq : ∀ x codes C, chainCircuit codes (dim x.1) = some C →
-      C.polynomial 0 = (genericMatrix ℤ (dim x.1)).permanent →
-        evalBit x codes = (f x.1).testBit x.2)
-    (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
+/-- **Permanent verification, `coNP` side.** Under the same hypotheses the bit graph of the 0/1
+permanent lies in `coNP`: a word outside it either is not the encoding of an instance, or encodes
+an instance whose requested bit is certified to be `0`. -/
+theorem bitGraph_zeroOnePermanent_mem_coNP (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
     (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
-    bitGraph encβ f ∈ coNP encBits := by
-  have hzero := mem_NP_image (Dβ.pair Decoder.nat)
-    (setOf_testBit_eq_mem_NP_of_laplaceChain hdim_pt hdim_le heval_pt heval_eq hPIT hperm false)
-  have hrange : (encProd encβ encNat '' Set.univ)ᶜ ∈ NP encBits :=
-    P_subset_NP (compl_mem_P (mem_P_image (Dβ.pair Decoder.nat) univ_mem_P))
+    bitGraph encBoolTable ZeroOnePermanent ∈ coNP encBits := by
+  have hzero := mem_NP_image decoderBoolTableNat
+    (setOf_zeroOnePermanent_testBit_eq_mem_NP hPIT hperm false)
+  have hrange : (encProd encBoolTable encNat '' Set.univ)ᶜ ∈ NP encBits :=
+    P_subset_NP (compl_mem_P (mem_P_image decoderBoolTableNat univ_mem_P))
   rw [mem_coNP]
   convert union_mem_NP hzero hrange using 1
   ext w
@@ -588,85 +518,66 @@ theorem bitGraph_mem_coNP_of_laplaceChain (Dβ : Decoder encβ) {dim : β → �
     Set.mem_univ, true_and, not_exists, not_and]
   constructor
   · intro hw
-    by_cases hex : ∃ x, encProd encβ encNat x = w
+    by_cases hex : ∃ x, encProd encBoolTable encNat x = w
     · obtain ⟨x, rfl⟩ := hex
       exact Or.inl ⟨x, Bool.eq_false_iff.mpr fun h => hw x h rfl, rfl⟩
     · exact Or.inr fun x hx => hex ⟨x, hx⟩
   · rintro (⟨x, hx, rfl⟩ | hw) y hy hyw
-    · obtain rfl := (encProd encβ encNat).injective hyw
+    · obtain rfl := (encProd encBoolTable encNat).injective hyw
       exact Bool.false_ne_true (hx.symm.trans hy)
     · exact hw y hyw
 
-private theorem setOf_testBit_eq_mem_NSUBEXP_of_laplaceChain_IntPIT_mem_NSUBEXP
-    {dim : β → ℕ} {f : β → ℕ}
-    {evalBit : β × ℕ → List (List (ArithOp ℤ × List ℕ) × List ℕ) → Bool}
-    (hdim_pt : ComputableInPolyTime dim encβ encUnary)
-    (hdim_le : ∀ a : β, dim a ≤ (encβ a).length)
-    (heval_pt : ComputableInPolyTime (fun y => evalBit y.1 y.2) (encChainWitness encβ) encBool)
-    (heval_eq : ∀ x codes C, chainCircuit codes (dim x.1) = some C →
-      C.polynomial 0 = (genericMatrix ℤ (dim x.1)).permanent →
-        evalBit x codes = (f x.1).testBit x.2)
+/-- **Oracle collapse for the 0/1 permanent (polynomial regime).** If integer identity testing is
+in `NP` and the generic permanent has integer circuits of polynomial bit size, then every problem
+decided in polynomial time with the bits of the 0/1 permanent as an oracle lies in `NP ∩ coNP`. -/
+theorem PWithOracle_bitGraph_zeroOnePermanent_subset (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
+    (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) {α : Type} (enc : α ↪ List Bool) :
+    PWithOracle (bitGraph encBoolTable ZeroOnePermanent) enc ⊆ NP enc ∩ coNP enc :=
+  PWithOracle_subset_NP_inter_coNP (bitGraph_zeroOnePermanent_mem_NP hPIT hperm)
+    (bitGraph_zeroOnePermanent_mem_coNP hPIT hperm)
+
+/-! ### Subexponential verification regimes -/
+
+private theorem setOf_zeroOnePermanent_testBit_eq_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP
     (hPIT : IntPIT ∈ NSUBEXP (encIntArithCircuit 1))
     (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) (b : Bool) :
-    {x : β × ℕ | (f x.1).testBit x.2 = b} ∈ NSUBEXP (encProd encβ encNat) := by
+    {x : List (List Bool) × ℕ | (ZeroOnePermanent x.1).testBit x.2 = b} ∈
+      NSUBEXP (encProd encBoolTable encNat) := by
   obtain ⟨c, hbound, hc⟩ := hperm
   obtain ⟨B, d, hB⟩ := polynomiallyBounded_iff_le.mp hbound
-  rw [setOf_testBit_eq_exists_certifiedChain hdim_le heval_eq hB hc b]
-  exact mem_NSUBEXP_setOf_exists_mem (Decoder.list decoderIntCode)
-    (certifiedChain_mem_NSUBEXP hdim_pt heval_pt hPIT b) _
+  rw [setOf_testBit_eq_exists_certified hB hc b]
+  exact mem_NSUBEXP_setOf_exists_mem (Decoder.list decoderIntCode) (certified_mem_NSUBEXP hPIT b) _
 
-/-- **Generic Laplace-chain verification, subexponential `IntPIT` regime (positive side).** -/
-theorem bitGraph_mem_NSUBEXP_of_laplaceChain_IntPIT_mem_NSUBEXP (Dβ : Decoder encβ)
-    {dim : β → ℕ} {f : β → ℕ}
-    {evalBit : β × ℕ → List (List (ArithOp ℤ × List ℕ) × List ℕ) → Bool}
-    (hdim_pt : ComputableInPolyTime dim encβ encUnary)
-    (hdim_le : ∀ a : β, dim a ≤ (encβ a).length)
-    (heval_pt : ComputableInPolyTime (fun y => evalBit y.1 y.2) (encChainWitness encβ) encBool)
-    (heval_eq : ∀ x codes C, chainCircuit codes (dim x.1) = some C →
-      C.polynomial 0 = (genericMatrix ℤ (dim x.1)).permanent →
-        evalBit x codes = (f x.1).testBit x.2)
+/-- **Permanent verification, subexponential `IntPIT` regime (positive side).** If integer identity
+testing is in `NSUBEXP` and the generic permanent has integer circuits of polynomial bit size, then
+the bit graph of the 0/1 permanent lies in `NSUBEXP`. -/
+theorem bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP
     (hPIT : IntPIT ∈ NSUBEXP (encIntArithCircuit 1))
     (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
-    bitGraph encβ f ∈ NSUBEXP encBits :=
-  mem_NSUBEXP_image (Dβ.pair Decoder.nat)
-    (setOf_testBit_eq_mem_NSUBEXP_of_laplaceChain_IntPIT_mem_NSUBEXP
-      hdim_pt hdim_le heval_pt heval_eq hPIT hperm true)
+    bitGraph encBoolTable ZeroOnePermanent ∈ NSUBEXP encBits :=
+  mem_NSUBEXP_image decoderBoolTableNat
+    (setOf_zeroOnePermanent_testBit_eq_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP hPIT hperm true)
 
-/-- **Generic Laplace-chain verification, subexponential `IntPIT` regime (complement side).** -/
-theorem compl_bitGraph_mem_NSUBEXP_of_laplaceChain_IntPIT_mem_NSUBEXP (Dβ : Decoder encβ)
-    {dim : β → ℕ} {f : β → ℕ}
-    {evalBit : β × ℕ → List (List (ArithOp ℤ × List ℕ) × List ℕ) → Bool}
-    (hdim_pt : ComputableInPolyTime dim encβ encUnary)
-    (hdim_le : ∀ a : β, dim a ≤ (encβ a).length)
-    (heval_pt : ComputableInPolyTime (fun y => evalBit y.1 y.2) (encChainWitness encβ) encBool)
-    (heval_eq : ∀ x codes C, chainCircuit codes (dim x.1) = some C →
-      C.polynomial 0 = (genericMatrix ℤ (dim x.1)).permanent →
-        evalBit x codes = (f x.1).testBit x.2)
+/-- **Permanent verification, subexponential `IntPIT` regime (complement side).** Under the same
+hypotheses, the complement of the bit graph of the 0/1 permanent lies in `NSUBEXP`. -/
+theorem compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP
     (hPIT : IntPIT ∈ NSUBEXP (encIntArithCircuit 1))
     (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
-    (bitGraph encβ f)ᶜ ∈ NSUBEXP encBits := by
-  refine compl_image_mem_NSUBEXP (Dβ.pair Decoder.nat) ?_
-  convert setOf_testBit_eq_mem_NSUBEXP_of_laplaceChain_IntPIT_mem_NSUBEXP
-    hdim_pt hdim_le heval_pt heval_eq hPIT hperm false using 1
+    (bitGraph encBoolTable ZeroOnePermanent)ᶜ ∈ NSUBEXP encBits := by
+  refine compl_image_mem_NSUBEXP decoderBoolTableNat ?_
+  convert setOf_zeroOnePermanent_testBit_eq_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP hPIT hperm false
+    using 1
   ext x
   simp
 
-private theorem setOf_testBit_eq_mem_NSUBEXP_of_laplaceChain_hasSubexp
-    {dim : β → ℕ} {f : β → ℕ}
-    {evalBit : β × ℕ → List (List (ArithOp ℤ × List ℕ) × List ℕ) → Bool}
-    (hdim_pt : ComputableInPolyTime dim encβ encUnary)
-    (hdim_le : ∀ a : β, dim a ≤ (encβ a).length)
-    (heval_pt : ComputableInPolyTime (fun y => evalBit y.1 y.2) (encChainWitness encβ) encBool)
-    (heval_eq : ∀ x codes C, chainCircuit codes (dim x.1) = some C →
-      C.polynomial 0 = (genericMatrix ℤ (dim x.1)).permanent →
-        evalBit x codes = (f x.1).testBit x.2)
+private theorem setOf_zeroOnePermanent_testBit_eq_mem_NSUBEXP_of_hasSubexp
     (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
     (hperm : (permFamily ℤ).HasSubexpBitSizeIntCircuits) (b : Bool) :
-    {x : β × ℕ | (f x.1).testBit x.2 = b} ∈ NSUBEXP (encProd encβ encNat) := by
+    {x : List (List Bool) × ℕ | (ZeroOnePermanent x.1).testBit x.2 = b} ∈
+      NSUBEXP (encProd encBoolTable encNat) := by
   obtain ⟨c, hsubexp, hc⟩ := hperm
-  refine mem_NSUBEXP_of_NP_subexp_witness (Decoder.list decoderIntCode)
-    (certifiedChain_mem_NP hdim_pt heval_pt hPIT b)
-    (fun _ _ => certifiedChain_sound heval_eq) fun δ hδ => ?_
+  refine mem_NSUBEXP_of_NP_subexp_witness (Decoder.list decoderIntCode) (certified_mem_NP hPIT b)
+    (fun _ _ => certified_sound) fun δ hδ => ?_
   obtain ⟨K₀, hK₀⟩ := Filter.eventually_atTop.mp (hsubexp (δ / 2) (half_pos hδ))
   let B₀ : ℕ := (Finset.range K₀).sup fun k => (encIntArithCircuit 1 ⟨k * k, c k⟩).length
   obtain ⟨N₀, hN₀⟩ := Filter.eventually_atTop.mp
@@ -674,12 +585,14 @@ private theorem setOf_testBit_eq_mem_NSUBEXP_of_laplaceChain_hasSubexp
         fun_prop).eventually_le_two_pow_ceil_rpow (half_pos hδ)).and
       (tendsto_natCast_atTop_atTop.eventually
         (Real.eventually_mul_rpow_add_le_rpow (half_lt_self hδ) hδ 2 4)))
-  refine ⟨N₀, fun x hx hbig => ⟨(List.range (dim x.1 + 1)).map fun k => (c k).code,
-    certifiedChain_complete heval_eq hc hx, ?_⟩⟩
-  set n := (encProd encβ encNat x).length
+  refine ⟨N₀, fun x hx hbig => ⟨(List.range (x.1.length + 1)).map fun k => (c k).code,
+    certified_complete hc hx, ?_⟩⟩
+  set n := (encProd encBoolTable encNat x).length
   obtain ⟨hdom, hexp⟩ := hN₀ n hbig
-  have hlen : dim x.1 ≤ n := (hdim_le x.1).trans (by dsimp only [n]; enc_len)
-  have helem : ∀ e ∈ (List.range (dim x.1 + 1)).map fun k => (c k).code,
+  have hlen : x.1.length ≤ n :=
+    (length_le_length_encList (encList encBool) x.1).trans
+      (by dsimp only [n]; enc_len [encBoolTable])
+  have helem : ∀ e ∈ (List.range (x.1.length + 1)).map fun k => (c k).code,
       (encIntArithCode e).length ≤ B₀ + 2 ^ ⌈(n : ℝ) ^ (δ / 2)⌉₊ := by
     intro e he
     obtain ⟨k, hk, rfl⟩ := List.mem_map.mp he
@@ -696,7 +609,7 @@ private theorem setOf_testBit_eq_mem_NSUBEXP_of_laplaceChain_hasSubexp
         Finset.le_sup (f := fun k => (encIntArithCircuit 1 ⟨k * k, c k⟩).length)
           (Finset.mem_range.mpr (by omega))
       exact (h1.trans hleB).trans (Nat.le_add_right _ _)
-  have hlist := length_encList_le_mul encIntArithCode (n := dim x.1 + 1) (by simp) helem
+  have hlist := length_encList_le_mul encIntArithCode (n := x.1.length + 1) (by simp) helem
   set E := ⌈(n : ℝ) ^ (δ / 2)⌉₊
   change 2 * B₀ + n + 1 ≤ 2 ^ E at hdom
   have hbound : (n + 1) * (2 * (B₀ + 2 ^ E) + 1) ≤ 2 ^ (2 * E + 2) := by
@@ -715,103 +628,6 @@ private theorem setOf_testBit_eq_mem_NSUBEXP_of_laplaceChain_hasSubexp
   exact hlist.trans ((Nat.mul_le_mul_right _ (by omega)).trans
     (hbound.trans (Nat.pow_le_pow_right two_pos hexp')))
 
-/-- **Generic Laplace-chain verification, subexponential-circuit regime (positive side).** -/
-theorem bitGraph_mem_NSUBEXP_of_laplaceChain_hasSubexp (Dβ : Decoder encβ)
-    {dim : β → ℕ} {f : β → ℕ}
-    {evalBit : β × ℕ → List (List (ArithOp ℤ × List ℕ) × List ℕ) → Bool}
-    (hdim_pt : ComputableInPolyTime dim encβ encUnary)
-    (hdim_le : ∀ a : β, dim a ≤ (encβ a).length)
-    (heval_pt : ComputableInPolyTime (fun y => evalBit y.1 y.2) (encChainWitness encβ) encBool)
-    (heval_eq : ∀ x codes C, chainCircuit codes (dim x.1) = some C →
-      C.polynomial 0 = (genericMatrix ℤ (dim x.1)).permanent →
-        evalBit x codes = (f x.1).testBit x.2)
-    (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
-    (hperm : (permFamily ℤ).HasSubexpBitSizeIntCircuits) :
-    bitGraph encβ f ∈ NSUBEXP encBits :=
-  mem_NSUBEXP_image (Dβ.pair Decoder.nat)
-    (setOf_testBit_eq_mem_NSUBEXP_of_laplaceChain_hasSubexp
-      hdim_pt hdim_le heval_pt heval_eq hPIT hperm true)
-
-/-- **Generic Laplace-chain verification, subexponential-circuit regime (complement side).** -/
-theorem compl_bitGraph_mem_NSUBEXP_of_laplaceChain_hasSubexp (Dβ : Decoder encβ)
-    {dim : β → ℕ} {f : β → ℕ}
-    {evalBit : β × ℕ → List (List (ArithOp ℤ × List ℕ) × List ℕ) → Bool}
-    (hdim_pt : ComputableInPolyTime dim encβ encUnary)
-    (hdim_le : ∀ a : β, dim a ≤ (encβ a).length)
-    (heval_pt : ComputableInPolyTime (fun y => evalBit y.1 y.2) (encChainWitness encβ) encBool)
-    (heval_eq : ∀ x codes C, chainCircuit codes (dim x.1) = some C →
-      C.polynomial 0 = (genericMatrix ℤ (dim x.1)).permanent →
-        evalBit x codes = (f x.1).testBit x.2)
-    (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
-    (hperm : (permFamily ℤ).HasSubexpBitSizeIntCircuits) :
-    (bitGraph encβ f)ᶜ ∈ NSUBEXP encBits := by
-  refine compl_image_mem_NSUBEXP (Dβ.pair Decoder.nat) ?_
-  convert setOf_testBit_eq_mem_NSUBEXP_of_laplaceChain_hasSubexp
-    hdim_pt hdim_le heval_pt heval_eq hPIT hperm false using 1
-  ext x
-  simp
-
-end GenericChain
-
-private def decoderBoolTable : Decoder encBoolTable :=
-  Decoder.list (Decoder.list Decoder.bool)
-
-private theorem length_le_encBoolTable (A : List (List Bool)) :
-    A.length ≤ (encBoolTable A).length :=
-  length_le_length_encList (encList encBool) A
-
-/-- **Permanent verification, `NP` side.** If integer identity testing is in `NP` and the generic
-permanent has integer circuits of polynomial bit size, then the bit graph of the 0/1 permanent
-lies in `NP`. -/
-theorem bitGraph_zeroOnePermanent_mem_NP (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
-    (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
-    bitGraph encBoolTable ZeroOnePermanent ∈ NP encBits :=
-  bitGraph_mem_NP_of_laplaceChain decoderBoolTable (by polytime) length_le_encBoolTable
-    (computableInPolyTime_chainBit (by polytime) (by polytime)) (fun _ _ _ => chainBit_eq_testBit _)
-    hPIT hperm
-
-/-- **Permanent verification, `coNP` side.** Under the same hypotheses the bit graph of the 0/1
-permanent lies in `coNP`: a word outside it either is not the encoding of an instance, or encodes
-an instance whose requested bit is certified to be `0`. -/
-theorem bitGraph_zeroOnePermanent_mem_coNP (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
-    (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
-    bitGraph encBoolTable ZeroOnePermanent ∈ coNP encBits :=
-  bitGraph_mem_coNP_of_laplaceChain decoderBoolTable (by polytime) length_le_encBoolTable
-    (computableInPolyTime_chainBit (by polytime) (by polytime)) (fun _ _ _ => chainBit_eq_testBit _)
-    hPIT hperm
-
-/-- **Oracle collapse for the 0/1 permanent (polynomial regime).** If integer identity testing is
-in `NP` and the generic permanent has integer circuits of polynomial bit size, then every problem
-decided in polynomial time with the bits of the 0/1 permanent as an oracle lies in `NP ∩ coNP`. -/
-theorem PWithOracle_bitGraph_zeroOnePermanent_subset (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
-    (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) {α : Type} (enc : α ↪ List Bool) :
-    PWithOracle (bitGraph encBoolTable ZeroOnePermanent) enc ⊆ NP enc ∩ coNP enc :=
-  PWithOracle_subset_NP_inter_coNP (bitGraph_zeroOnePermanent_mem_NP hPIT hperm)
-    (bitGraph_zeroOnePermanent_mem_coNP hPIT hperm)
-
-/-! ### Subexponential verification regimes -/
-
-/-- **Permanent verification, subexponential `IntPIT` regime (positive side).** If integer identity
-testing is in `NSUBEXP` and the generic permanent has integer circuits of polynomial bit size, then
-the bit graph of the 0/1 permanent lies in `NSUBEXP`. -/
-theorem bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP
-    (hPIT : IntPIT ∈ NSUBEXP (encIntArithCircuit 1))
-    (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
-    bitGraph encBoolTable ZeroOnePermanent ∈ NSUBEXP encBits :=
-  bitGraph_mem_NSUBEXP_of_laplaceChain_IntPIT_mem_NSUBEXP decoderBoolTable (by polytime)
-    length_le_encBoolTable (computableInPolyTime_chainBit (by polytime) (by polytime))
-    (fun _ _ _ => chainBit_eq_testBit _) hPIT hperm
-
-/-- **Permanent verification, subexponential `IntPIT` regime (complement side).** Under the same
-hypotheses, the complement of the bit graph of the 0/1 permanent lies in `NSUBEXP`. -/
-theorem compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP
-    (hPIT : IntPIT ∈ NSUBEXP (encIntArithCircuit 1))
-    (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
-    (bitGraph encBoolTable ZeroOnePermanent)ᶜ ∈ NSUBEXP encBits :=
-  compl_bitGraph_mem_NSUBEXP_of_laplaceChain_IntPIT_mem_NSUBEXP decoderBoolTable (by polytime)
-    length_le_encBoolTable (computableInPolyTime_chainBit (by polytime) (by polytime))
-    (fun _ _ _ => chainBit_eq_testBit _) hPIT hperm
-
 /-- **Permanent verification, subexponential-circuit regime (positive side).** If integer identity
 testing is in `NP` and the generic permanent has integer circuits of subexponential bit size, then
 the bit graph of the 0/1 permanent lies in `NSUBEXP`. -/
@@ -819,19 +635,19 @@ theorem bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits
     (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
     (hperm : (permFamily ℤ).HasSubexpBitSizeIntCircuits) :
     bitGraph encBoolTable ZeroOnePermanent ∈ NSUBEXP encBits :=
-  bitGraph_mem_NSUBEXP_of_laplaceChain_hasSubexp decoderBoolTable (by polytime)
-    length_le_encBoolTable (computableInPolyTime_chainBit (by polytime) (by polytime))
-    (fun _ _ _ => chainBit_eq_testBit _) hPIT hperm
+  mem_NSUBEXP_image decoderBoolTableNat
+    (setOf_zeroOnePermanent_testBit_eq_mem_NSUBEXP_of_hasSubexp hPIT hperm true)
 
 /-- **Permanent verification, subexponential-circuit regime (complement side).** Under the same
 hypotheses, the complement of the bit graph of the 0/1 permanent lies in `NSUBEXP`. -/
 theorem compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits
     (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
     (hperm : (permFamily ℤ).HasSubexpBitSizeIntCircuits) :
-    (bitGraph encBoolTable ZeroOnePermanent)ᶜ ∈ NSUBEXP encBits :=
-  compl_bitGraph_mem_NSUBEXP_of_laplaceChain_hasSubexp decoderBoolTable (by polytime)
-    length_le_encBoolTable (computableInPolyTime_chainBit (by polytime) (by polytime))
-    (fun _ _ _ => chainBit_eq_testBit _) hPIT hperm
+    (bitGraph encBoolTable ZeroOnePermanent)ᶜ ∈ NSUBEXP encBits := by
+  refine compl_image_mem_NSUBEXP decoderBoolTableNat ?_
+  convert setOf_zeroOnePermanent_testBit_eq_mem_NSUBEXP_of_hasSubexp hPIT hperm false using 1
+  ext x
+  simp
 
 end Verification
 

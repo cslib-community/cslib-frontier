@@ -19,8 +19,12 @@ import CslibFrontier.Computability.Complexity.Classes.NP.Projection
 import CslibFrontier.Computability.Complexity.Classes.Time.Subexp
 import CslibFrontier.Computability.Complexity.Problems.CircuitSAT
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue
+import CslibFrontier.Computability.Complexity.Problems.Permanent.ZeroOne
 import CslibFrontier.Computability.MCSP.NP
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 import CslibFrontier.Computability.Probabilistic.Sampling.F4
 
 /-!
@@ -32,9 +36,9 @@ restricted-axiom guard for `Circuit.ofCode_code`, and integer arithmetic circuit
 and decoding with constants of unbounded length, `IntPIT` membership, evaluation modulo a runtime
 modulus, a family without circuits of polynomial bit size, Laplace self-reducibility checks
 for permanent circuits and their polynomial-time code builders, permanent bit-graph boundary checks,
-and bounded existential projection in `NP`, plus subexponential permanent verification, signed
-integer-matrix permanent verification via `intModularOutputs` and signed-centered recovery, and
-`NSUBEXP` closure.
+and bounded existential projection in `NP`, plus subexponential permanent verification, delimited
+integer-matrix permanent verification (`bitGraph` and `EncTuringReducible`), and `NSUBEXP`
+closure.
 Also checks the `2 ^ size` formal degree bound and concrete rational `PIT` witnesses.
 -/
 
@@ -747,46 +751,86 @@ example (hcoRP : coRP encBits ⊆ NSUBEXP encBits) :
       ¬ (permFamily ℤ).HasPolyBitSizeIntCircuits :=
   kabanets_impagliazzo_of_coRP_subset_NSUBEXP hcoRP
 
--- Concrete signed 2 × 2 integer matrices: `intChainVal` recovers both negative permanents
--- (`[[-3, 5], [-2, 1]]` has permanent `-13`) and positive permanents (`[[-3, 2], [5, -1]]` has
--- permanent `13`) modulo `intTableModulus`, and `intChainBit` matches the delimited bit graph.
-example :
-    let perm2Code : List (ArithOp ℤ × List ℕ) × List ℕ :=
-      ([(.mul, [0, 3]), (.mul, [1, 2]), (.add, [4, 5])], [6])
-    let codes := [([(.const 1, [])], [0]), ([], [0]), perm2Code]
-    let Apos : List (List ℤ) := [[-3, 2], [5, -1]]
-    let Aneg : List (List ℤ) := [[-3, 5], [-2, 1]]
-    intTableMaxBits Aneg = 3 ∧ intTableModulus Aneg = 4096 ∧
-      IntPermanent Aneg = -13 ∧ intChainVal Apos codes = 13 ∧ intChainVal Aneg codes = -13 ∧
-      intChainBit (Aneg, 0) codes = (delimCode encIntBin (-13)).testBit 0 ∧
-      ((encProd encIntTable encNat (Aneg, 0) ∈
-          bitGraph encIntTable (fun M => delimCode encIntBin (IntPermanent M))) ↔
-        (delimCode encIntBin (-13)).testBit 0 = true) := by
-  intro perm2Code codes Apos Aneg
-  refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, ?_⟩
-  constructor
-  · rintro ⟨x, hx, heq⟩
-    obtain rfl := (encProd encIntTable encNat).injective heq
-    exact hx
-  · intro h
-    exact ⟨(Aneg, 0), h, rfl⟩
+-- External client check via `EncTuringReducible`: deciding nonnegativity of `IntPermanent`
+-- reduces to `IntPermanent`, placing `{A | 0 ≤ IntPermanent A}` in `NP ∩ coNP` under `PIT ∈ NP`
+-- and polynomial bit-size integer permanent circuits (distinguishing `Aneg` from `Apos`).
+example (hPIT : PIT ∈ NP (encRatArithCircuit 1))
+    (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
+    let L : Set (List (List ℤ)) := {A | 0 ≤ IntPermanent A}
+    L ∈ NP encIntTable ∩ coNP encIntTable ∧
+      ([[-3, 5], [-2, 1]] : List (List ℤ)) ∉ L ∧
+      ([[-3, 2], [5, -1]] : List (List ℤ)) ∈ L := by
+  intro L
+  have hIntPIT : IntPIT ∈ NP (encIntArithCircuit 1) :=
+    polyTimeReducible_IntPIT_PIT.mem_NP hPIT
+  have hbound : ComputableInPolyTime (fun A => (permanentModulus A).size + 1)
+      encIntTable encUnary := by
+    have hb : ComputableInPolyTime (fun A => (permanentModulus A).size)
+        encIntTable encUnary :=
+      ComputableInPolyTime.binary_size.comp computableInPolyTime_permanentModulus
+    exact ComputableInPolyTime.unary_add' hb (ComputableInPolyTime.const 1)
+  have hcomb : ComputableInPolyTime
+      (fun p : List (List ℤ) × List ℤ => decide (0 ≤ p.2.headD 0))
+      (encProd encIntTable (encList encIntBin)) encBool := by
+    have hhead : ComputableInPolyTime (fun p : List (List ℤ) × List ℤ => p.2.headD 0)
+        (encProd encIntTable (encList encIntBin)) encIntBin :=
+      (ComputableInPolyTime.headD 0).comp (ComputableInPolyTime.snd _ _)
+    rw [show (fun p : List (List ℤ) × List ℤ => decide (0 ≤ p.2.headD 0)) =
+        fun p => !(decide (p.2.headD 0 < 0)) by
+      funext p
+      exact Bool.eq_iff_iff.mpr (by simp [not_lt])]
+    exact (ComputableInPolyTime.of_finite (encOut := encBool) Bool.not).comp
+      (ComputableInPolyTime.intBin_isNeg.comp hhead)
+  have hred : EncTuringReducible encIntTable encIntTable encBool encIntBin
+      (fun A => decide (A ∈ L)) IntPermanent := by
+    refine EncTuringReducible.of_batchEncBits Decoder.bool Decoder.intBin
+      (fun A => [A]) (fun A => (permanentModulus A).size + 1)
+      (fun p => decide (0 ≤ p.2.headD 0)) (by polytime) hbound hcomb ?_ ?_
+    · intro A B hB
+      rw [List.mem_singleton.mp hB, length_encIntBin]
+      have habs : (IntPermanent A).natAbs ≤ permanentModulus A := by
+        have hle := abs_intPermanent_le A
+        rw [Int.abs_eq_natAbs] at hle
+        have hnat : (IntPermanent A).natAbs ≤
+            A.length.factorial * intTableAbsSum A ^ A.length :=
+          Int.ofNat_le.mp hle
+        rw [permanentModulus, mul_assoc]
+        exact hnat.trans (Nat.le_add_right _ _ |>.trans' (Nat.le_mul_of_pos_left _ two_pos))
+      exact Nat.add_le_add_right (Nat.size_le_size habs) 1
+    · intro A
+      simp [L]
+  refine ⟨mem_NP_inter_coNP_of_encTuringReducible_intPermanent hIntPIT hperm hred, ?_, ?_⟩ <;>
+    decide
 
--- Non-trivial external client wiring from rational `PIT ∈ NP` via `polyTimeReducible_IntPIT_PIT`
--- to `PWithOracle` over the delimited integer-matrix permanent oracle and `EncTuringReducible`.
+-- External client check of `bitGraph_intPermanent_mem_{NP,coNP}`,
+-- `PWithOracle_bitGraph_intPermanent_subset`, and the subexponential integer-permanent regimes.
 example (hPIT : PIT ∈ NP (encRatArithCircuit 1))
     (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits)
     {α : Type} {enc : α ↪ List Bool} :
-    PWithOracle (bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A))) enc ⊆
-      NP enc ∩ coNP enc ∧
-    (∅ : Set (List Bool)) ∈ NP encBits ∩ coNP encBits := by
-  have hIntPIT : IntPIT ∈ NP (encIntArithCircuit 1) :=
-    polyTimeReducible_IntPIT_PIT.mem_NP hPIT
-  refine ⟨PWithOracle_bitGraph_intPermanent_subset hIntPIT hperm enc,
-    mem_NP_inter_coNP_of_encTuringReducible_intPermanent hIntPIT hperm ?_⟩
-  rw [show (fun a : List Bool => decide (a ∈ (∅ : Set (List Bool)))) = fun _ => false by
-    ext; simp]
-  exact EncTuringReducible.of_computableInPolyTime encIntTable encIntBin IntPermanent
-    (ComputableInPolyTime.const (encIn := encBits) (encOut := encBool) false)
+    bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A)) ∈
+        NP encBits ∩ coNP encBits ∧
+      PWithOracle (bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A))) enc ⊆
+        NP enc ∩ coNP enc :=
+  let hIntPIT : IntPIT ∈ NP (encIntArithCircuit 1) := polyTimeReducible_IntPIT_PIT.mem_NP hPIT
+  ⟨⟨bitGraph_intPermanent_mem_NP hIntPIT hperm, bitGraph_intPermanent_mem_coNP hIntPIT hperm⟩,
+    PWithOracle_bitGraph_intPermanent_subset hIntPIT hperm enc⟩
+
+example (hPIT : PIT ∈ NSUBEXP (encRatArithCircuit 1))
+    (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
+    bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A)) ∈ NSUBEXP encBits ∧
+      (bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A)))ᶜ ∈ NSUBEXP encBits :=
+  let hInt : IntPIT ∈ NSUBEXP (encIntArithCircuit 1) :=
+    polyTimeReducible_IntPIT_PIT.polyTimeCTTReducible.mem_NSUBEXP hPIT
+  ⟨bitGraph_intPermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP hInt hperm,
+    compl_bitGraph_intPermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP hInt hperm⟩
+
+example (hPIT : PITInP) (hperm : (permFamily ℤ).HasSubexpBitSizeIntCircuits) :
+    bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A)) ∈ NSUBEXP encBits ∧
+      (bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A)))ᶜ ∈ NSUBEXP encBits :=
+  let hInt : IntPIT ∈ NP (encIntArithCircuit 1) :=
+    polyTimeReducible_IntPIT_PIT.mem_NP (P_subset_NP hPIT)
+  ⟨bitGraph_intPermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits hInt hperm,
+    compl_bitGraph_intPermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits hInt hperm⟩
 
 end PermanentVerification
 
