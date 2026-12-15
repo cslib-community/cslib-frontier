@@ -115,8 +115,9 @@ bridge theorems connecting `FastEpochLayout.Valid` to `BlockPoolLayout.Valid`,
 Non-vacuity concrete instance helpers `FastEpochLayout.exists_valid_witness` and
 `FastEpochLayout.exists_ready_wellFormed_witness` are kept public for downstream witness examples
 across the realization stack. Supporting layout facts `FastEpochLayout.Valid.two_pow_ge_2048`,
-`FastEpochLayout.Valid.fits_of_lt_2048`, `FastEpochLayout.Valid.trie_valid_w`, and
-`FastEpochLayout.trie_owns` are factored here for downstream large-epoch operation modules.
+`FastEpochLayout.Valid.fits_of_lt_2048`, `FastEpochLayout.Valid.trie_valid_w`,
+`FastEpochLayout.trie_owns`, and `trie_inFrontier` are factored here for downstream large-epoch
+operation modules.
 
 ## References
 
@@ -837,6 +838,19 @@ theorem trie_owns (fl : FastEpochLayout) (role addr : ℕ)
       exact Or.inr (Or.inr (Or.inl ⟨by wram_omega, by wram_omega⟩))
 
 end FastEpochLayout
+
+/-- Frontier bound for `(fl.trieL.toBufRt role)` derived from `fl.Valid w fr`. -/
+theorem trie_inFrontier {fl : FastEpochLayout} {w fr : ℕ}
+    (hv : fl.Valid w fr) (role : ℕ) : (fl.trieL.toBufRt role).inFrontier fr := by
+  have hend := offEpochEnd_eq_epochMetaWordsWhp (c := fl.c) (w := fl.w) hv.thresh_le
+  have hmf := hv.meta_frontier
+  rw [← hend] at hmf
+  have hle := EpochTrieLayout.toBufRt_endAddr_le
+    (L := fl.trieL) (Nat.le_of_add_right_le hv.trie_valid.hi0_le_i1) role
+  refine hle.trans ?_
+  dsimp only [EpochTrieLayout.endAddr, EpochTrieLayout.itemsWords, FastEpochLayout.trieL,
+    epochTrieLayout]
+  wram_omega
 
 /-- Runtime readiness invariant for `RealizesBounded .exact` on `FastEpoch` programs: combines
 `fl.Valid w s.frontier`, `fl.ParamTable s.mem`, and valid Stage-1 odd-multiplier bounds at both
