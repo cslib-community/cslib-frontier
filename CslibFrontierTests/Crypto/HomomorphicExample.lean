@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Crypto.Computational.Homomorphic.Efficiency
+import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.Concrete
 import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 
 /-!
@@ -177,5 +178,242 @@ theorem circuits_poly : ComputableInPolyTime
 -- The key sampler is one fair bit followed by finite deterministic processing.
 theorem keyGen_ppt : IsPPTOn encUnary (encProd encBits encBits) tagged.keyGen :=
   (isPPTOn_uniform_bool encUnary).map (ComputableInPolyTime.of_finite _)
+
+section BitEncryptionConcreteTests
+
+open Cslib.Crypto Cslib.Crypto.Homomorphic.Scheme Cslib.Probability.ControlTime
+open Encryption
+open scoped NNReal
+
+-- 1. Concrete `< 1` regimes and threshold sharpness on explicit parameters.
+example :
+    bitEncryptZeroError 4 2 (1 / 16 : ℝ≥0) < 1 ∧
+      bitEncryptWordError 4 3 (1 / 32 : ℝ≥0) < 1 ∧
+      1 ≤ bitEncryptWordError 4 1 (1 / 32 : ℝ≥0) ∧
+      1 ≤ bitEncryptZeroError 4 1 (1 / 8 : ℝ≥0) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · exact bitEncryptZeroError_lt_one (by decide) (by norm_num)
+  · exact bitEncryptWordError_lt_one (by decide) (by norm_num)
+  · exact one_le_bitEncryptWordError_of_attempts_le_one (by decide) 4 (1 / 32)
+  · exact one_le_bitEncryptZeroError_of_half_le_one_attempt (by norm_num)
+
+-- 2. Hybrid game endpoints, `encBitEncryptInput`, and bounded-word admissibility on `tagged`.
+example :
+    encBitEncryptInput = encProd encUnary (encProd encBits encBool) ∧
+      validWordBound (fun _ => 2) 1 [] [true, false] [] = true ∧
+      validWordBound (fun _ => 2) 1 [] [true, false, true] [] = false ∧
+      ComputableInPolyTime (fun ⟨n, pk, m₀, m₁⟩ => validWordBound (fun _ => 2) n pk m₀ m₁)
+        (encChallengePairInput encBits) encBool ∧
+      ProbComp.eval
+          (encryptBitsHybridGameOn (validWordBound (fun _ => 2)) tagged
+            clearBitZeroAdversary 0 1) =
+        ProbComp.eval
+          (encryptBitsZeroGameOn (validWordBound (fun _ => 2)) tagged
+            clearBitZeroAdversary false 1) ∧
+      ProbComp.eval
+          (encryptBitsHybridGameOn (validWordBound (fun _ => 2)) tagged
+            clearBitZeroAdversary 2 1) =
+        ProbComp.eval
+          (encryptBitsZeroGameOn (validWordBound (fun _ => 2)) tagged
+            clearBitZeroAdversary true 1) := by
+  refine ⟨rfl, rfl, rfl, ?_, ?_, ?_⟩
+  · exact computableInPolyTime_validWordBound (ComputableInPolyTime.const 2)
+  · exact eval_encryptBitsHybridGameOn_zero (validWordBound (fun _ => 2)) tagged
+      clearBitZeroAdversary 1
+  · refine eval_encryptBitsHybridGameOn_of_le (validWordBound (fun _ => 2)) tagged
+      clearBitZeroAdversary (fun _ _ m₀ _ hv => ?_) le_rfl
+    simpa only [validWordBound, decide_eq_true_eq] using hv
+
+-- 3. Splice reduction, message swapping, and PPT/finite-control lifts on `tagged`.
+example :
+    (spliceBitAdversary (validWordBound (fun _ => 2)) tagged (fun _ => 2) (fun _ => 2)
+        clearBitZeroAdversary).IsPPT ∧
+      (swapWordControlProfile 1 1 2 2 ⟨⟨1, 1, fun _ => 1⟩, ⟨1, 1, fun _ => 1⟩⟩).guess =
+        ⟨1, 1, fun _ => 1⟩ ∧
+      (∃ kC sC cC dC kG sG cG dG : ℕ, 1 ≤ cC ∧ 1 ≤ dC ∧ 1 ≤ cG ∧ 1 ≤ dG ∧
+        ∀ n A B, WithinStageControl encBits n B A →
+          WithinStageControl encBool n (spliceBitControlProfile kC sC cC dC kG sG cG dG B)
+            (spliceBitAdversary (validWordBound (fun _ => 2)) tagged (fun _ => 2) (fun _ => 2)
+              A)) ∧
+      (∃ kS sS cS dS : ℕ, 1 ≤ cS ∧ 1 ≤ dS ∧
+        ∀ n A B, WithinStageControl encBits n B A →
+          WithinStageControl encBits n (swapWordControlProfile kS sS cS dS B)
+            (swapWordMessages A)) ∧
+      Encryption.advantage
+          (encryptBitsZeroGameOn (validWordBound (fun _ => 2)) tagged clearBitZeroAdversary) 1 ≤
+        2 * Encryption.advantage (Encryption.game tagged.keyGen tagged.encrypt
+          (spliceBitAdversary (validWordBound (fun _ => 2)) tagged (fun _ => 2) (fun _ => 2)
+            clearBitZeroAdversary)) 1 + ((2 : ℝ≥0) ^ 2)⁻¹ := by
+  have hv := computableInPolyTime_validWordBound (ComputableInPolyTime.const 2)
+  have hc : ComputableInPolyTime (fun _ : ℕ => 2) encUnary encUnary :=
+    ComputableInPolyTime.const 2
+  refine ⟨?_, rfl, ?_, ?_, ?_⟩
+  · exact isPPT_spliceBitAdversary hv encrypt_ppt hc hc isPPT_clearBitZeroAdversary
+  · exact exists_withinStageControl_spliceBitAdversary hv encrypt_ppt hc hc
+  · exact exists_withinStageControl_swapWordMessages
+  · exact advantage_encryptBitsZeroGameOn_le (validWordBound (fun _ => 2)) tagged
+      (fun _ => 2) (fun _ => 2) clearBitZeroAdversary 1 fun _ _ m₀ _ hm => by
+        simpa only [validWordBound, decide_eq_true_eq] using hm
+
+-- 4. Non-vacuity witness (`constBitScheme`): finite-control & asymptotic `WordINDCPA` transfers.
+example :
+    ∃ constBitScheme : Scheme,
+      (∃ _kC _sC cC dC _kG _sG cG dG : ℕ, 1 ≤ cC ∧ 1 ≤ dC ∧ 1 ≤ cG ∧ 1 ≤ dG ∧
+        Game.IndistinguishableWithin
+          (fun A n =>
+            ProbComp.eval
+              (encryptBitsZeroGameOn (validWordBound (fun _ => 2)) constBitScheme A false n))
+          (fun A n =>
+            ProbComp.eval
+              (encryptBitsZeroGameOn (validWordBound (fun _ => 2)) constBitScheme A true n))
+          (WithinStageControl encBits) fun _ _ => bitEncryptZeroError 2 2 0) ∧
+      (∃ _kC _sC cC dC _kG _sG cG dG _kS _sS cS dS : ℕ,
+        1 ≤ cC ∧ 1 ≤ dC ∧ 1 ≤ cG ∧ 1 ≤ dG ∧ 1 ≤ cS ∧ 1 ≤ dS ∧
+        Game.IndistinguishableWithin
+          (fun A n =>
+            ProbComp.eval
+              (Encryption.gameOn (validBoundedWords (fun _ => 2)) constBitScheme.keyGen
+                (bitwiseEncrypt constBitScheme.encrypt) A false n))
+          (fun A n =>
+            ProbComp.eval
+              (Encryption.gameOn (validBoundedWords (fun _ => 2)) constBitScheme.keyGen
+                (bitwiseEncrypt constBitScheme.encrypt) A true n))
+          (WithinStageControl encBits)
+          fun _ _ => bitEncryptZeroError 2 2 0 + bitEncryptZeroError 2 2 0) ∧
+      INDCPAOn (validBoundedWords (fun _ => 2)) encBits constBitScheme.keyGen
+        (bitwiseEncrypt constBitScheme.encrypt) ∧
+      WordINDCPA constBitScheme.keyGen (bitwiseEncrypt constBitScheme.encrypt) := by
+  let constBitScheme : Scheme :=
+    { keyGen := fun _ => pure ([], [])
+      encrypt := fun _ _ _ => pure [false]
+      decrypt := fun _ _ _ => false
+      evaluate := fun _ _ _ _ => pure [false]
+      permitted := fun _ _ => False }
+  have hconst_ppt : IsPPTOn encBitEncryptInput encBits
+      (fun p => constBitScheme.encrypt p.1 p.2.1 p.2.2) := by
+    change IsPPTOn encBitEncryptInput encBits (fun _ => pure [false])
+    apply ComputableInPolyTime.isPPTOn
+    exact ComputableInPolyTime.const [false]
+  have hconst_cpa :
+      Game.IndistinguishableWithin
+        (fun D n =>
+          ProbComp.eval (Encryption.game constBitScheme.keyGen constBitScheme.encrypt D false n))
+        (fun D n =>
+          ProbComp.eval (Encryption.game constBitScheme.keyGen constBitScheme.encrypt D true n))
+        (WithinStageControl encBool) (fun _ _ => 0) := by
+    intro n B D _
+    have heq :
+        ProbComp.eval (Encryption.game constBitScheme.keyGen constBitScheme.encrypt D false n) =
+        ProbComp.eval (Encryption.game constBitScheme.keyGen constBitScheme.encrypt D true n) := by
+      simp [Encryption.game, Encryption.gameOn, constBitScheme]
+    simp [Game.advantage, heq]
+  have hv := computableInPolyTime_validWordBound (ComputableInPolyTime.const 2)
+  have hc : ComputableInPolyTime (fun _ : ℕ => 2) encUnary encUnary :=
+    ComputableInPolyTime.const 2
+  have hneg : ∀ b : StageControlProfile,
+      PolynomiallyBounded b.choose.profile → PolynomiallyBounded b.guess.profile →
+        Negligible fun _ : ℕ => (0 : ℝ≥0) :=
+    fun _ _ _ => negligible_zero
+  refine ⟨constBitScheme, ?_, ?_, ?_, ?_⟩
+  · simpa using encryptBitsZero_controlWithin_of_indcpa hconst_cpa hv
+      hconst_ppt hc hc fun _ _ _ _ _ hm => by
+        simpa only [validWordBound, decide_eq_true_eq] using hm
+  · have hbv := computableInPolyTime_validBoundedWords hc
+    simpa using indcpaControlWithin_bitwiseEncrypt hconst_cpa hbv
+      hconst_ppt hc hc fun _ _ _ _ _ hm => by
+        simpa only [validBoundedWords, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] using hm
+  · have hbv := computableInPolyTime_validBoundedWords hc
+    exact indcpaOn_bitwiseEncrypt_of_controlWithin hconst_cpa hneg hbv
+      hconst_ppt hc hc.polynomiallyBounded fun _ _ _ _ _ hm => by
+        simpa only [validBoundedWords, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] using hm
+  · have hpk0 : ComputableInPolyTime (fun _ : ℕ => 0) encUnary encUnary :=
+      ComputableInPolyTime.const 0
+    exact wordINDCPA_bitwiseEncrypt_of_controlWithin
+      (pkBound := fun _ => 0) hpk0.polynomiallyBounded
+      (fun _ keys hk => by
+        have h : keys = ([], []) := by simpa [constBitScheme] using hk
+        subst h; simp)
+      hconst_cpa hneg hconst_ppt
+
+-- 5. Fixed-width splice size and saved-tape time/space bounds on `clearBitScheme`.
+example {cts : List (List Bool)}
+    (hcts : cts ∈ (ProbComp.eval
+      (clearBitScheme.spliceEncryptedBit 0 [] 1 [true, false] [false])).support) :
+    cts.length = 1 + 1 + [true, false].length ∧ ∀ ct ∈ cts, ct.length = 1 :=
+  length_and_mem_spliceEncryptedBit_of_fixedWidth clearBitScheme_fixedWidth
+    (by simp [clearBitScheme] : ([], []) ∈ (ProbComp.eval (clearBitScheme.keyGen 0)).support)
+    rfl hcts
+
+example :
+    ∃ P : ℕ → ℕ, PolynomiallyBounded P ∧
+      ∀ (evaluate : (ℕ × List Bool × Bool) → List Bool → List Bool)
+        (T S : (ℕ × List Bool × Bool) × List Bool → ℕ),
+      ComputableInO (fun p => evaluate p.1 p.2)
+        (encProd (encProd encUnary (encProd encBits encBool)) encBits) encBits T S →
+      (∀ a, ∀ bit ∈ List.replicate a true,
+        ProbComp.eval (clearBitScheme.encrypt a [] bit) =
+          (BitString.uniformList 0).map (evaluate (a, [], bit))) →
+      ∀ R Q : ℕ → ℕ,
+      (∀ a, ∀ row ∈ (List.replicate a true).zip
+          (BitString.listRows (List.replicate a true).length 0 []),
+        T ((a, [], row.1), row.2) ≤ R a) →
+      (∀ a, ∀ row ∈ (List.replicate a true).zip
+          (BitString.listRows (List.replicate a true).length 0 []),
+        S ((a, [], row.1), row.2) ≤ Q a) →
+      ComputableInO
+        (fun a => encryptBitsCoins evaluate a 0 [] (List.replicate a true) [])
+        encUnary (encList encBits)
+        (fun a => P (encUnary a).length + ((List.replicate a true).length + 1) *
+          (R a + (List.replicate a true).length * (1 + 1)))
+        (fun a => P (encUnary a).length + Q a + (List.replicate a true).length * (1 + 1)) := by
+  have hbits : ComputableInPolyTime (fun a : ℕ => List.replicate a true) encUnary encBits := by
+    realize_ppt
+  obtain ⟨P, hP, hrun⟩ := exists_encryptBitsCoins_fixedWidth_time_bound
+    (ComputableInPolyTime.id' (encIn := encUnary))
+    (ComputableInPolyTime.const 0)
+    (ComputableInPolyTime.const ([] : List Bool))
+    hbits
+    (ComputableInPolyTime.const ([] : List Bool))
+  refine ⟨P, hP, fun evaluate T S hev hlaw R Q hT hS => ?_⟩
+  exact hrun clearBitScheme (fun _ => 0) (fun _ => 1) clearBitScheme_fixedWidth
+    (fun _ => ⟨[], by simp [clearBitScheme]⟩) evaluate T S hev hlaw R Q hT hS
+
+-- 6. Concrete refutations: length distinction, clear-bit scheme, and half-leakage amplification.
+example :
+    Encryption.advantage
+        (Encryption.game tagged.keyGen (bitwiseEncrypt tagged.encrypt) lengthDiffWordAdversary) 1 =
+      1 ∧
+      ¬ INDCPAOf encBits tagged.keyGen (bitwiseEncrypt tagged.encrypt) ∧
+      clearBitScheme.Correct ∧
+      Encryption.advantage
+        (encryptBitsZeroGameOn (fun _ _ _ _ => true) clearBitScheme clearBitZeroAdversary) 1 =
+      1 ∧
+      (∀ {B : StageControlProfile},
+        WithinStageControl encBits 1 B clearBitZeroAdversary →
+        ¬ Game.IndistinguishableWithin
+          (fun A k =>
+            ProbComp.eval (encryptBitsZeroGameOn (fun _ _ _ _ => true) clearBitScheme A false k))
+          (fun A k =>
+            ProbComp.eval (encryptBitsZeroGameOn (fun _ _ _ _ => true) clearBitScheme A true k))
+          (WithinStageControl encBits) (fun _ _ => (1 / 2 : ℝ≥0))) ∧
+      ¬ WordINDCPA clearBitScheme.keyGen (bitwiseEncrypt clearBitScheme.encrypt) ∧
+      Encryption.advantage
+        (encryptBitsZeroGameOn (fun _ _ _ _ => true)
+          halfLeakBitScheme (halfLeakAllOnesAdversary (fun n => n))) 3 =
+        1 - ((2 : ℝ≥0)⁻¹) ^ 3 ∧
+      (halfLeakAllOnesAdversary (fun n => n)).IsPPT ∧
+      ¬ WordINDCPA halfLeakBitScheme.keyGen (bitwiseEncrypt halfLeakBitScheme.encrypt) := by
+  refine ⟨advantage_game_bitwiseEncrypt_lengthDiff_eq_one tagged 1,
+    not_wordINDCPA_unrestricted_of_bitwiseEncrypt tagged,
+    clearBitScheme_correct,
+    advantage_encryptBitsZeroGameOn_clearBit_eq_one _ 1 rfl,
+    fun hB => not_encryptBitsZero_controlWithin_clearBit
+      (valid := fun _ _ _ _ => true) (ε := fun _ _ => (1 / 2 : ℝ≥0)) rfl hB (by norm_num),
+    not_wordINDCPA_clearBit,
+    advantage_encryptBitsZero_halfLeak_eq (fun n => n) 3,
+    isPPT_halfLeakAllOnesAdversary (ComputableInPolyTime.id' (encIn := encUnary)),
+    not_wordINDCPA_halfLeak⟩
+
+end BitEncryptionConcreteTests
 
 end CslibFrontierTests.HomomorphicExample
