@@ -752,8 +752,8 @@ theorem measureProb_codes_embedState_swap {N witOff regOff hAncOff sc0 W S : ℕ
           (∀ j < S, Universal.isActiveH W bits j = true → readBit Y (hAncOff + j) = false)) ↔
           AgreeOff domEmb Y X0 :=
       Iff.trans
-        ⟨fun h => ⟨fun p hr hh => h.1 p (fun _ => hr) (fun _ => hh), fun _ => h.2⟩,
-          fun h => ⟨fun p hr hh => h.1 p (hr 0) (hh 0), h.2 0⟩⟩
+        ⟨fun h => ⟨fun p hr hh => h.1 p (hr 0) (hh 0), fun _ => h.2⟩,
+          fun h => ⟨fun p hr hh => h.1 p (fun _ => hr) (fun _ => hh), h.2 0⟩⟩
         (PL.agreeOff_domEmb_iff bits X0 Y fun _ => hXhAnc)
     rw [eval_codes_embedState_apply L hv X0 hXwit hXhAnc hXsc ψ Y]
     by_cases hA : AgreeOff domEmb Y X0
@@ -781,8 +781,9 @@ theorem measureProb_codes_embedState_swap {N witOff regOff hAncOff sc0 W S : ℕ
   let eW : (Fin 1 × Fin W → Bool) ≃ (Fin W → Bool) :=
     Equiv.arrowCongr ⟨Prod.snd, fun i => (0, i), fun ⟨_, _⟩ => Prod.ext (Subsingleton.elim _ _) rfl,
       fun _ => rfl⟩ (Equiv.refl Bool)
-  rw [Fintype.sum_equiv eW _ (fun u => cond (u ⟨0, hW⟩) (‖(C.eval ψ).ofLp u‖ ^ 2) 0)
-      (fun _ => rfl),
+  rw [Fintype.sum_equiv eW
+      (fun u => cond (u (0, ⟨0, hW⟩)) (‖(C.eval ψ).ofLp fun i => u (0, i)‖ ^ 2) 0)
+      (fun u => cond (u ⟨0, hW⟩) (‖(C.eval ψ).ofLp u‖ ^ 2) 0) (fun _ => rfl),
     measureProb, show accepting W = Finset.univ.filter (fun u : Fin W → Bool =>
       u ⟨0, hW⟩ = true) from Finset.ext fun u => by simp [mem_accepting hW],
     Finset.sum_filter]
