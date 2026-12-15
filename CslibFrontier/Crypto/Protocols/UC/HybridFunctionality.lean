@@ -39,7 +39,7 @@ Closing `F` with a closed resource machine `R κ C : Machine OracleSpec.empty G`
   `(κ, C)`. Because `close` is `Machine.comp`, `R κ C` is initialized before `F.init κ C`.
 * **Call-bounded budgets.** As throughout `CslibFrontier.Crypto.Protocols.UC`, budgets
   (`Machine.IsBounded`, `Protocol.PolyBounded`) count oracle calls and private samples only, leaving
-  local computation unbounded; computational polynomial-time machine execution is open in #6043.
+  local computation unbounded; computational polynomial-time machine execution is open (#11047).
 
 ## Main definitions
 
