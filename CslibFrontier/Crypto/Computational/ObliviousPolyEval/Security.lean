@@ -393,7 +393,9 @@ private theorem map_swap_uniform_prod {I : Type*} [Fintype I] [DecidableEq I]
       right_inv := fun f => funext fun i => by cases h : b i <;> simp [h] }
   relabel_uniform e
 
-private theorem opeChaffTable_restrict_eq_bind (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+/-- Decomposition of the restricted `I`-coordinate view of `opeReceiverPrepare` into independent
+secret-polynomial sampling, chaff sampling, and swap-bit sampling. -/
+theorem opeChaffTable_restrict_eq_bind (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     {k α : ℕ} {pts : List ℕ} (I : Finset (Fin pts.length)) :
     let q := F.order d
     let combine (v u : I → ZMod q) (bits : List Bool) : I → ZMod q × ZMod q :=

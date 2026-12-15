@@ -11,17 +11,17 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.WithKey.ControlCo
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 public import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Security
 import CslibFrontier.Crypto.Game.Mixture
+import CslibFrontier.Crypto.Game.UniformGuess
+import CslibFrontier.Probability.LinearCombination
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.PMF.Union
-import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Concrete security, finite-control reduction bounds, and sharpness for Naor–Pinkas OPE
@@ -282,7 +282,7 @@ theorem opeExpOrderConcreteError_lt_one_of_bounds {εDDH : ℝ≥0} {qMin m dR n
 
 /-- Adversary-independent pre-sampled values drawn in the intermediate stage of the finite-control
 `opeExpToDDHDistinguisher` decomposition. -/
-structure OPEExpPreData where
+private structure OPEExpPreData where
   /-- Word-encoded DDH rerandomization pairs `(vᵢ, wᵢ)`. -/
   ddhWords : List (List Bool × List Bool)
   /-- Sender masking polynomial tail coefficients `rTail`. -/
@@ -291,7 +291,7 @@ structure OPEExpPreData where
   tChosen : List ℕ
 
 /-- Canonical encoding for `OPEExpPreData`. -/
-enc_structure encOPEExpPreData : OPEExpPreData where
+private enc_structure encOPEExpPreData : OPEExpPreData where
   ddhWords : (encList (encProd encBits encBits)),
   rTail : (encList encNat),
   tChosen : (encList encNat)
@@ -554,27 +554,6 @@ private theorem lagrangeWeightNat_zero_ne_zero {q : ℕ} [Fact q.Prime] {nodes :
     · exact hnonzero j' hj' h0
     · exact heq (sub_eq_zero.mp h0).symm
 
-private theorem succProbability_uniformOfFintype_sum_mul_eq {q m : ℕ} [Fact q.Prime]
-    (f : Fin m → ZMod q) (j : Fin m) (hj : f j ≠ 0) (c : ZMod q) :
-    Game.succProbability
-      ((PMF.uniformOfFintype (Fin m → ZMod q)).map fun u => decide (∑ i, f i * u i = c)) =
-      (q : ℝ≥0)⁻¹ := by
-  classical
-  let φ : (Fin m → ZMod q) →+ ZMod q :=
-    { toFun := fun u => ∑ i, f i * u i
-      map_zero' := by simp
-      map_add' := fun x y => by simp [mul_add, Finset.sum_add_distrib] }
-  have hsurj : Function.Surjective φ := fun z => by
-    let w : Fin m → ZMod q := Pi.single j ((f j)⁻¹ * z)
-    refine ⟨w, ?_⟩
-    have hsingle : ∀ i, f i * w i = if i = j then z else 0 := fun i => by
-      by_cases hi : i = j <;> simp [w, hi, ← mul_assoc, mul_inv_cancel₀ hj]
-    simp [φ, hsingle]
-  have hcomp : (fun u => decide (∑ i, f i * u i = c)) = (fun z => decide (z = c)) ∘ φ := rfl
-  rw [hcomp, ← PMF.map_comp, Cslib.Probability.PMF.uniformOfFintype_map_addHom φ hsurj,
-    Game.succProbability, PMF.map_decide_eq_apply_true, PMF.uniformOfFintype_apply, ZMod.card,
-    ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
-
 private theorem opeInterpolateZeroNat_ofFn_cast {q : ℕ} (pts : List ℕ) {n : ℕ}
     (hlen : pts.length = n) (f : Fin n → ℕ) :
     ((opeInterpolateZeroNat q pts (List.ofFn f) : ℕ) : ZMod q) =
@@ -586,323 +565,172 @@ private theorem opeInterpolateZeroNat_ofFn_cast {q : ℕ} (pts : List ℕ) {n : 
   congr 1
   exact List.ext_getElem (by simp) fun i hi₁ _ => by simp
 
-private theorem opeBuildChaffPairs_getD {q α : ℕ} {sTail pts chaff : List ℕ} {bits : List Bool}
-    (hc : chaff.length = pts.length) (hb : bits.length = pts.length) {i : ℕ}
-    (hi : i < pts.length) :
-    (opeBuildChaffPairs q α sTail pts chaff bits).getD i (0, 0) =
-      if bits[i]'(hb ▸ hi) then
-        (chaff[i]'(hc ▸ hi) % q, opePolyEvalNat q (α :: sTail) pts[i])
-      else (opePolyEvalNat q (α :: sTail) pts[i], chaff[i]'(hc ▸ hi) % q) := by
-  have hlen : (opeBuildChaffPairs q α sTail pts chaff bits).length = pts.length := by
-    simp [opeBuildChaffPairs, hc, hb]
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hlen ▸ hi), Option.getD_some]
-  simp [opeBuildChaffPairs]
+private noncomputable def opePrefixEquiv {k : ℕ} {pts : List ℕ} (hcard : k + 1 ≤ pts.length) :
+    Fin (k + 1) ≃ ↥(Finset.univ.image (Fin.castLE hcard) : Finset (Fin pts.length)) :=
+  Equiv.ofBijective
+    (fun i => ⟨Fin.castLE hcard i, Finset.mem_image_of_mem _ (Finset.mem_univ i)⟩)
+    ⟨fun _ _ h => Fin.castLE_injective hcard (Subtype.ext_iff.mp h), fun ⟨_, hy⟩ =>
+      let ⟨i, _, hi⟩ := Finset.mem_image.mp hy
+      ⟨i, Subtype.ext hi⟩⟩
 
-private theorem opeFullChaffLagrangeDistinguisher_congr {q k α₀ : ℕ} {pts : List ℕ}
-    {tbl₁ tbl₂ : List (ℕ × ℕ)}
-    (h : ∀ i : Fin (k + 1),
-      (tbl₁.getD i.val (0, 0)).1 % q = (tbl₂.getD i.val (0, 0)).1 % q ∧
-      (tbl₁.getD i.val (0, 0)).2 % q = (tbl₂.getD i.val (0, 0)).2 % q) :
-    opeFullChaffLagrangeDistinguisher q k α₀ pts tbl₁ =
-      opeFullChaffLagrangeDistinguisher q k α₀ pts tbl₂ := by
-  have hfold (pairs₁ pairs₂ : List (ℕ × ℕ)) (hlen : pairs₁.length = pairs₂.length)
-      (hp : ∀ i (hi₁ : i < pairs₁.length) (hi₂ : i < pairs₂.length),
-        pairs₁[i].1 = pairs₂[i].1 ∧ pairs₁[i].2 % q = pairs₂[i].2 % q) (acc : ℕ) :
-      pairs₁.foldl (fun a p =>
-          (a + PrimeOrderGroupFamily.lagrangeWeightNat q (pts.take (k + 1)) p.1 0 * p.2) % q)
-          acc =
-        pairs₂.foldl (fun a p =>
-          (a + PrimeOrderGroupFamily.lagrangeWeightNat q (pts.take (k + 1)) p.1 0 * p.2) % q)
-          acc := by
-    induction pairs₁ generalizing pairs₂ acc with
-    | nil => cases pairs₂ with | nil => rfl | cons => simp at hlen
-    | cons a as ih =>
-      cases pairs₂ with
-      | nil => simp at hlen
-      | cons b bs =>
-        obtain ⟨h1, h2⟩ := hp 0 (by simp) (by simp)
-        simp only [List.getElem_cons_zero] at h1 h2
-        simp only [List.foldl_cons, h1]
-        have hstep : (acc + PrimeOrderGroupFamily.lagrangeWeightNat q (pts.take (k + 1)) b.1 0 *
-            a.2) % q =
-            (acc + PrimeOrderGroupFamily.lagrangeWeightNat q (pts.take (k + 1)) b.1 0 *
-              b.2) % q := by
-          rw [Nat.add_mod, Nat.mul_mod _ a.2, h2, ← Nat.mul_mod, ← Nat.add_mod]
-        rw [hstep]
-        exact ih bs (by simpa using hlen) (fun i hi₁ hi₂ => hp (i + 1) (by simpa using hi₁)
-          (by simpa using hi₂)) _
-  simp only [opeFullChaffLagrangeDistinguisher]
+private theorem opePrefixEquiv_val {k : ℕ} {pts : List ℕ} (hcard : k + 1 ≤ pts.length)
+    (i : Fin (k + 1)) : (opePrefixEquiv hcard i).val.val = i.val := rfl
+
+private noncomputable def opeLagrangeZModPred {q k : ℕ} (α₀ : ℕ) (pts : List ℕ)
+    (hcard : k + 1 ≤ pts.length)
+    (tbl : ↥(Finset.univ.image (Fin.castLE hcard) : Finset (Fin pts.length)) → ZMod q × ZMod q) :
+    Bool :=
+  decide (∃ mask : Fin (k + 1) → Bool,
+    ∑ i : Fin (k + 1),
+      (PrimeOrderGroupFamily.lagrangeWeightNat q (pts.take (k + 1))
+        ((pts.take (k + 1))[i.val]'(by rw [List.length_take_of_le hcard]; exact i.isLt)) 0 :
+          ZMod q) *
+        (let p := tbl (opePrefixEquiv hcard i); if mask i then p.2 else p.1) = (α₀ : ZMod q))
+
+private theorem opeFullChaffLagrangeDistinguisher_eq_zmod {q k α₀ : ℕ} [Fact q.Prime]
+    {pts : List ℕ} (hcard : k + 1 ≤ pts.length) (tbl : List (ℕ × ℕ)) :
+    opeFullChaffLagrangeDistinguisher q k α₀ pts tbl =
+      PMF.pure (opeLagrangeZModPred α₀ pts hcard fun i =>
+        let p := tbl.getD i.val.val (0, 0)
+        ((p.1 : ZMod q), (p.2 : ZMod q))) := by
+  simp only [opeFullChaffLagrangeDistinguisher, opeLagrangeZModPred]
   refine congrArg PMF.pure (Bool.eq_iff_iff.mpr (by
     simp only [decide_eq_true_eq]
-    refine exists_congr fun mask => iff_of_eq (congrArg (· = α₀ % q) ?_)
-    refine hfold _ _ (by simp) (fun i hi₁ _ => ?_) 0
-    have hi : i < k + 1 := by simp only [List.length_zip, List.length_ofFn] at hi₁; omega
-    simp only [List.getElem_zip, List.getElem_ofFn, true_and]
-    cases mask ⟨i, hi⟩
-    · exact (h ⟨i, hi⟩).1
-    · exact (h ⟨i, hi⟩).2))
+    refine exists_congr fun mask => ?_
+    rw [← Nat.mod_eq_of_lt (opeInterpolateZeroNat_lt (Fact.out : q.Prime).pos _ _),
+      ← Nat.mod_eq_of_lt (Nat.mod_lt α₀ (Fact.out : q.Prime).pos),
+      ← ZMod.natCast_eq_natCast_iff', ZMod.natCast_mod,
+      opeInterpolateZeroNat_ofFn_cast (pts.take (k + 1)) (List.length_take_of_le hcard)]
+    refine iff_of_eq (congrArg (· = (α₀ : ZMod q)) (Finset.sum_congr rfl fun i _ => ?_))
+    rw [opePrefixEquiv_val hcard i]
+    cases mask i <;> simp))
 
-private theorem succProbability_opeFullChaffLagrange_self (F : PrimeOrderGroupFamily)
-    (n : ℕ) (d : F.Desc) {k α₀ : ℕ} {pts : List ℕ}
-    (hcard : k + 1 ≤ pts.length)
-    (hpts : (pts.map (Nat.cast : ℕ → ZMod (F.order d))).Nodup) :
-    Game.succProbability
-      (((ProbComp.eval (opeReceiverPrepare F n d k α₀ pts)).map Prod.snd).bind
-        (opeFullChaffLagrangeDistinguisher (F.order d) k α₀ pts)) = 1 := by
+private theorem bind_opeFullChaffLagrangeDistinguisher_eq_zmod
+    (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) {k α α₀ : ℕ} {pts : List ℕ}
+    (hcard : k + 1 ≤ pts.length) :
+    (((ProbComp.eval (opeReceiverPrepare F n d k α pts)).map Prod.snd).bind
+        (opeFullChaffLagrangeDistinguisher (F.order d) k α₀ pts)) =
+      ((ProbComp.eval (opeReceiverPrepare F n d k α pts)).map fun res
+          (i : ↥(Finset.univ.image (Fin.castLE hcard) : Finset (Fin pts.length))) =>
+        let p := res.2.getD i.val.val (0, 0)
+        ((p.1 : ZMod (F.order d)), (p.2 : ZMod (F.order d)))).bind
+        (fun tbl => PMF.pure (opeLagrangeZModPred α₀ pts hcard tbl)) := by
   have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  let q := F.order d
-  have hnodup : ((pts.take (k + 1)).map (Nat.cast : ℕ → ZMod q)).Nodup :=
-    hpts.sublist ((List.take_sublist (k + 1) pts).map _)
-  have hlen : (pts.take (k + 1)).length = k + 1 := List.length_take_of_le hcard
-  have hall : ∀ tbl ∈ ((ProbComp.eval (opeReceiverPrepare F n d k α₀ pts)).map Prod.snd).support,
-      opeFullChaffLagrangeDistinguisher q k α₀ pts tbl = PMF.pure true := by
-    intro tbl htbl
-    supp_cases htbl [opeReceiverPrepare] with
-      ⟨_, ⟨sTail, hsTail, chaff, hchaff, bits, hbits, rfl⟩, rfl⟩
-    have hsLen := ((ProbComp.mem_support_replicate_iff _ _ _).mp hsTail).1
-    have hcLen := ((ProbComp.mem_support_replicate_iff _ _ _).mp hchaff).1
-    have hbLen := BitString.length_of_mem_support_uniformList (BitString.eval_sampleList _ ▸ hbits)
-    have hmask : ∃ mask : Fin (k + 1) → Bool,
-        opeInterpolateZeroNat q (pts.take (k + 1))
-          (List.ofFn fun i : Fin (k + 1) =>
-            let p := (opeBuildChaffPairs q α₀ sTail pts chaff bits).getD i.val (0, 0)
-            if mask i then p.2 else p.1) = α₀ % q := by
-      refine ⟨fun i => bits[i.val]'(by omega), ?_⟩
-      have hcast := opeInterpolateZeroNat_cast_eq_eval_zero hnodup (by simp [hlen])
-        (f := opePolyOfList q (α₀ :: sTail))
-        (hf := Polynomial.degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.mpr
-          ((natDegree_opePolyOfList_le q (α₀ :: sTail)).trans_lt (by
-            rw [List.length_cons, hsLen, Nat.add_sub_cancel, hlen]
-            exact Nat.lt_succ_self k))))
-        (vals := List.ofFn fun i : Fin (k + 1) =>
-          let p := (opeBuildChaffPairs q α₀ sTail pts chaff bits).getD i.val (0, 0)
-          if bits[i.val]'(by omega) then p.2 else p.1)
-        fun i hi => by
-          have hi_pts : i < pts.length := by rw [hlen] at hi; omega
-          simp only [List.getElem_ofFn, opeBuildChaffPairs_getD hcLen hbLen hi_pts,
-            List.getElem_take]
-          cases bits[i] <;> simp [opePolyEvalNat_cast_eq]
-      simp only [opePolyOfList, Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_mul,
-        Polynomial.eval_X, zero_mul, add_zero] at hcast
-      have hmod := (ZMod.natCast_eq_natCast_iff' _ _ q).mp hcast
-      rwa [Nat.mod_eq_of_lt (opeInterpolateZeroNat_lt (F.prime_order d).pos _ _)] at hmod
-    unfold opeFullChaffLagrangeDistinguisher
-    exact congrArg PMF.pure (decide_eq_true hmask)
-  rw [PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) hall, PMF.bind_const]
-  simp [Game.succProbability]
+  simp only [PMF.bind_map]
+  exact PMF.bind_congr_on_support _ _ _ fun _ _ =>
+    opeFullChaffLagrangeDistinguisher_eq_zmod (q := F.order d) hcard _
 
-private def opeLagrangeMaskPred (q k α₀ α₁ : ℕ) (pts : List ℕ) (hcard : k + 1 ≤ pts.length)
-    (sTail : List ℕ) (bits : List Bool) (u : Fin (k + 1) → ZMod q)
-    (mask : Fin (k + 1) → Bool) : Bool :=
-  decide (opeInterpolateZeroNat q (pts.take (k + 1)) (List.ofFn fun i : Fin (k + 1) =>
-    let yR := opePolyEvalNat q (α₁ :: sTail) (pts[i.val]'(by omega))
-    let yC := (u i).val
-    let p := if bits.getD i.val false then (yC, yR) else (yR, yC)
-    if mask i then p.2 else p.1) = α₀ % q)
-
-private theorem opeInterpolateZeroNat_mask_eq_decide {q k α₀ α₁ : ℕ} [Fact q.Prime]
-    {pts : List ℕ} (hcard : k + 1 ≤ pts.length) (sTail : List ℕ) (bits : List Bool)
-    (lam realVal : Fin (k + 1) → ZMod q)
-    (hlam : ∀ i : Fin (k + 1),
-      lam i = (PrimeOrderGroupFamily.lagrangeWeightNat q (pts.take (k + 1))
-        ((pts.take (k + 1))[i.val]'(by rw [List.length_take_of_le hcard]; exact i.isLt)) 0 :
-          ZMod q))
-    (hreal : ∀ i : Fin (k + 1),
-      realVal i = (opePolyEvalNat q (α₁ :: sTail) (pts[i.val]'(by omega)) : ZMod q))
-    (mask : Fin (k + 1) → Bool) (u : Fin (k + 1) → ZMod q) :
-    let mask₀ : Fin (k + 1) → Bool := fun i => bits.getD i.val false
-    opeLagrangeMaskPred q k α₀ α₁ pts hcard sTail bits u mask =
-      decide (∑ i : Fin (k + 1), (if mask i = mask₀ i then 0 else lam i) * u i =
-        (α₀ : ZMod q) - ∑ i : Fin (k + 1), if mask i = mask₀ i then lam i * realVal i else 0) := by
-  dsimp only [opeLagrangeMaskPred]
-  set f : Fin (k + 1) → ℕ := fun i =>
-    let yR := opePolyEvalNat q (α₁ :: sTail) (pts[i.val]'(by omega))
-    let yC := (u i).val
-    let p := if bits.getD i.val false then (yC, yR) else (yR, yC)
-    if mask i then p.2 else p.1
-  have hcast_eq : opeInterpolateZeroNat q (pts.take (k + 1)) (List.ofFn f) = α₀ % q ↔
-      ((opeInterpolateZeroNat q (pts.take (k + 1)) (List.ofFn f) : ℕ) : ZMod q) =
-        (α₀ : ZMod q) := by
-    rw [← ZMod.natCast_mod α₀ q, ZMod.natCast_eq_natCast_iff',
-      Nat.mod_eq_of_lt (opeInterpolateZeroNat_lt (Fact.out : q.Prime).pos _ _),
-      Nat.mod_eq_of_lt (Nat.mod_lt _ (Fact.out : q.Prime).pos)]
-  have hlin : ((opeInterpolateZeroNat q (pts.take (k + 1)) (List.ofFn f) : ℕ) : ZMod q) =
-      (∑ i : Fin (k + 1), if mask i = bits.getD i.val false then lam i * realVal i else 0) +
-        ∑ i : Fin (k + 1), (if mask i = bits.getD i.val false then 0 else lam i) * u i := by
-    rw [opeInterpolateZeroNat_ofFn_cast (pts.take (k + 1)) (List.length_take_of_le hcard),
-      ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [← hlam i]
-    cases hbi : bits.getD i.val false <;> cases hmi : mask i <;>
-      · dsimp only [f]; rw [hbi, hmi]; simp [hreal i]
-  rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq, hcast_eq, hlin, add_comm]
-  exact eq_sub_iff_add_eq.symm
-
-private theorem succProbability_opeFullChaffLagrange_other_uniform_le {q k α₀ α₁ : ℕ}
-    [Fact q.Prime] {pts : List ℕ}
+private theorem opeLagrange_sum_poly_eq {q k α : ℕ} [Fact q.Prime] {pts : List ℕ}
     (hcard : k + 1 ≤ pts.length) (hpts : (pts.map (Nat.cast : ℕ → ZMod q)).Nodup)
-    (hnonzero : ∀ x ∈ pts, (x : ZMod q) ≠ 0) (hne : (α₀ : ZMod q) ≠ α₁)
-    (sTail : List ℕ) (hsLen : sTail.length = k) (bits : List Bool) :
-    Game.succProbability ((PMF.uniformOfFintype (Fin (k + 1) → ZMod q)).map fun u =>
-      decide (∃ mask : Fin (k + 1) → Bool,
-        opeLagrangeMaskPred q k α₀ α₁ pts hcard sTail bits u mask = true)) ≤
-      ((2 ^ (k + 1) - 1 : ℕ) : ℝ≥0) / q := by
+    (sTail : List ℕ) (hsLen : sTail.length = k) :
+    ∑ i : Fin (k + 1),
+      (PrimeOrderGroupFamily.lagrangeWeightNat q (pts.take (k + 1))
+        ((pts.take (k + 1))[i.val]'(by rw [List.length_take_of_le hcard]; exact i.isLt)) 0 :
+          ZMod q) *
+        (opePolyOfList q (α :: sTail)).eval (pts[i.val]'(by omega) : ZMod q) = (α : ZMod q) := by
   let pts' := pts.take (k + 1)
   have hpts'_len : pts'.length = k + 1 := List.length_take_of_le hcard
-  have hpts'_nodup : (pts'.map (Nat.cast : ℕ → ZMod q)).Nodup :=
-    hpts.sublist ((List.take_sublist (k + 1) pts).map _)
+  have h0 := PrimeOrderGroupFamily.eval_eq_sum_lagrangeWeightNat_mul_eval
+    (hpts.sublist ((List.take_sublist (k + 1) pts).map _))
+    (f := opePolyOfList q (α :: sTail)) (Polynomial.degree_le_natDegree.trans_lt
+      (WithBot.coe_lt_coe.mpr ((natDegree_opePolyOfList_le q _).trans_lt (by
+        simp [hsLen]; omega)))) 0
+  have hsum_eq : (pts'.map fun j => (PrimeOrderGroupFamily.lagrangeWeightNat q pts' j 0 : ZMod q) *
+      (opePolyOfList q (α :: sTail)).eval (j : ZMod q)).sum = ∑ i : Fin (k + 1),
+      (PrimeOrderGroupFamily.lagrangeWeightNat q pts' (pts'[i.val]'(by omega)) 0 : ZMod q) *
+        (opePolyOfList q (α :: sTail)).eval (pts[i.val]'(by omega) : ZMod q) := by
+    rw [← List.sum_ofFn]
+    exact congrArg List.sum (List.ext_getElem (by simp [hpts'_len]) fun _ _ _ => by
+      simp [pts', -List.ofFn_succ])
+  rw [← hsum_eq, ← h0]
+  simp [opePolyOfList]
+
+private def opeChaffCombine {q n : ℕ} {I : Finset (Fin n)}
+    (v u : I → ZMod q) (bits : List Bool) (i : I) : ZMod q × ZMod q :=
+  if bits.getD i.val.val false then (u i, v i) else (v i, u i)
+
+private noncomputable def opeLagrangePolyTest {q k : ℕ} (α₀ α : ℕ) (pts : List ℕ)
+    (hcard : k + 1 ≤ pts.length) (sTail : List ℕ)
+    (u : ↥(Finset.univ.image (Fin.castLE hcard) : Finset (Fin pts.length)) → ZMod q)
+    (bits : List Bool) : Bool :=
+  opeLagrangeZModPred α₀ pts hcard (opeChaffCombine
+    (fun i => (opePolyOfList q (α :: sTail)).eval (pts[i.val] : ZMod q)) u bits)
+
+private theorem opeLagrangePolyTest_self {q k α : ℕ} [Fact q.Prime] {pts : List ℕ}
+    (hcard : k + 1 ≤ pts.length) (hpts : (pts.map (Nat.cast : ℕ → ZMod q)).Nodup)
+    (sTail : List ℕ) (hsLen : sTail.length = k)
+    (u : ↥(Finset.univ.image (Fin.castLE hcard) : Finset (Fin pts.length)) → ZMod q)
+    (bits : List Bool) : opeLagrangePolyTest (q := q) α α pts hcard sTail u bits = true := by
+  refine decide_eq_true ⟨fun i => bits.getD i.val false, (Finset.sum_congr rfl fun x _ => ?_).trans
+    (opeLagrange_sum_poly_eq (α := α) hcard hpts sTail hsLen)⟩
+  simp only [opeChaffCombine, Fin.getElem_fin, opePrefixEquiv_val hcard x,
+    List.getD_eq_getElem?_getD]
+  by_cases hb : bits[x.val]?.getD false = true <;> simp [hb]
+
+private theorem succProbability_opeLagrangeZMod_uniform_le {q k α₀ α₁ : ℕ} [Fact q.Prime]
+    {pts : List ℕ} (hcard : k + 1 ≤ pts.length) (hpts : (pts.map (Nat.cast : ℕ → ZMod q)).Nodup)
+    (hnonzero : ∀ x ∈ pts, (x : ZMod q) ≠ 0) (hne : (α₀ : ZMod q) ≠ α₁)
+    (sTail : List ℕ) (hsLen : sTail.length = k) (bits : List Bool) :
+    let I : Finset (Fin pts.length) := Finset.univ.image (Fin.castLE hcard)
+    Game.succProbability ((PMF.uniformOfFintype (I → ZMod q)).map fun u =>
+      opeLagrangePolyTest α₀ α₁ pts hcard sTail u bits) ≤ ((2 ^ (k + 1) - 1 : ℕ) : ℝ≥0) / q := by
+  intro I
+  let eIdx := opePrefixEquiv hcard
   let mask₀ : Fin (k + 1) → Bool := fun i => bits.getD i.val false
   let lam : Fin (k + 1) → ZMod q := fun i =>
-    (PrimeOrderGroupFamily.lagrangeWeightNat q pts' (pts'[i.val]'(by omega)) 0 : ZMod q)
-  have hlam_nz : ∀ i : Fin (k + 1), lam i ≠ 0 := fun i =>
-    lagrangeWeightNat_zero_ne_zero fun x hx => hnonzero x (List.mem_of_mem_take hx)
-  let realVal : Fin (k + 1) → ZMod q := fun i =>
-    (opePolyOfList q (α₁ :: sTail)).eval (pts'[i.val]'(by omega) : ZMod q)
-  have hzero_real : ∑ i : Fin (k + 1), lam i * realVal i = (α₁ : ZMod q) := by
-    have h0 := PrimeOrderGroupFamily.eval_eq_sum_lagrangeWeightNat_mul_eval hpts'_nodup
-      (f := opePolyOfList q (α₁ :: sTail)) (Polynomial.degree_le_natDegree.trans_lt
-        (WithBot.coe_lt_coe.mpr ((natDegree_opePolyOfList_le q _).trans_lt (by
-          simp [hsLen, hpts'_len])))) 0
-    have hsum_eq : (pts'.map fun j => (PrimeOrderGroupFamily.lagrangeWeightNat q pts' j 0 :
-        ZMod q) * (opePolyOfList q (α₁ :: sTail)).eval (j : ZMod q)).sum =
-        ∑ i : Fin (k + 1), lam i * realVal i := by
-      rw [← List.sum_ofFn]
-      exact congrArg List.sum (List.ext_getElem (by simp [hpts'_len]) fun _ _ _ => by
-        simp [lam, realVal, -List.ofFn_succ])
-    rw [← hsum_eq, ← h0]
-    simp [opePolyOfList]
-  have htp (mask : Fin (k + 1) → Bool) (u : Fin (k + 1) → ZMod q) :
-      opeLagrangeMaskPred q k α₀ α₁ pts hcard sTail bits u mask =
-        decide (∑ i : Fin (k + 1), (if mask i = mask₀ i then 0 else lam i) * u i =
-          (α₀ : ZMod q) - ∑ i : Fin (k + 1), if mask i = mask₀ i then lam i * realVal i else 0) :=
-    opeInterpolateZeroNat_mask_eq_decide hcard sTail bits lam realVal (fun _ => rfl)
-      (fun i => by simp [realVal, pts', opePolyEvalNat_cast_eq]) mask u
-  let μ := PMF.uniformOfFintype (Fin (k + 1) → ZMod q)
-  have hsum := Cslib.Probability.PMF.sum_exists_eq_true_bind_le
-    (β := ↥(Finset.univ.erase mask₀)) μ
-    (fun u mask => opeLagrangeMaskPred q k α₀ α₁ pts hcard sTail bits u mask.val)
-    (fun u => decide (∃ mask, opeLagrangeMaskPred q k α₀ α₁ pts hcard sTail bits u mask = true))
-    fun u hu => by
-      obtain ⟨mask, hm⟩ := decide_eq_true_iff.mp hu
-      by_cases heq : mask = mask₀
-      · subst heq
-        simp only [htp mask₀ u, ↓reduceIte, zero_mul, Finset.sum_const_zero, hzero_real,
-          decide_eq_true_eq] at hm
-        exact absurd (sub_eq_zero.mp hm.symm) hne
-      · exact ⟨⟨mask, Finset.mem_erase.mpr ⟨heq, Finset.mem_univ _⟩⟩, hm⟩
+    (PrimeOrderGroupFamily.lagrangeWeightNat q (pts.take (k + 1))
+      ((pts.take (k + 1))[i.val]'((List.length_take_of_le hcard).symm ▸ i.isLt)) 0 : ZMod q)
+  let v (i : Fin (k + 1)) := (opePolyOfList q (α₁ :: sTail)).eval (pts[i.val]'(by omega) : ZMod q)
+  let pred (u : I → ZMod q) (mask : Fin (k + 1) → Bool) : Bool :=
+    decide (∑ i : Fin (k + 1), lam i * (if mask i = mask₀ i then v i else u (eIdx i)) = α₀)
+  have hpred_eq (u : I → ZMod q) : opeLagrangePolyTest α₀ α₁ pts hcard sTail u bits =
+      decide (∃ mask, pred u mask = true) := Bool.eq_iff_iff.mpr <| by
+    simp only [opeLagrangePolyTest, opeLagrangeZModPred, opeChaffCombine, pred, decide_eq_true_eq]
+    refine exists_congr fun mask => iff_of_eq <| congrArg (· = (α₀ : ZMod q)) <|
+      Finset.sum_congr rfl fun i _ => congrArg (lam i * ·) <| by
+        simp only [mask₀, v, Fin.getElem_fin, opePrefixEquiv_val hcard i,
+          List.getD_eq_getElem?_getD]
+        by_cases b : bits[i.val]?.getD false = true <;>
+          by_cases m : mask i = true <;> simp [eIdx, b, m]
+  let μ := PMF.uniformOfFintype (I → ZMod q)
+  have hsum := Cslib.Probability.PMF.sum_exists_eq_true_bind_le (β := ↥(Finset.univ.erase mask₀))
+    μ (fun u mask => pred u mask.val) (fun u => decide (∃ mask, pred u mask = true)) fun u hu =>
+      let ⟨mask, hm⟩ := decide_eq_true_iff.mp hu
+      ⟨⟨mask, Finset.mem_erase.mpr ⟨fun heq => hne.symm (by
+        simpa only [pred, heq, ↓reduceIte, opeLagrange_sum_poly_eq hcard hpts sTail hsLen,
+          lam, v, decide_eq_true_eq] using hm), Finset.mem_univ _⟩⟩, hm⟩
   have hterm : ∀ mask : ↥(Finset.univ.erase mask₀),
-      (μ.bind fun u => PMF.pure (opeLagrangeMaskPred q k α₀ α₁ pts hcard sTail bits u mask.val))
-        true = (q : ℝ≥0∞)⁻¹ := fun mask => by
+      (μ.bind fun u => PMF.pure (pred u mask.val)) true = (q : ℝ≥0∞)⁻¹ := fun mask => by
     obtain ⟨j, hj⟩ : ∃ j : Fin (k + 1), mask.val j ≠ mask₀ j :=
       not_forall.mp fun h => (Finset.mem_erase.mp mask.property).1 (funext h)
-    have hs := succProbability_uniformOfFintype_sum_mul_eq
-      (fun i => if mask.val i = mask₀ i then 0 else lam i) j (by simp [hj, hlam_nz j])
-      ((α₀ : ZMod q) - ∑ i : Fin (k + 1), if mask.val i = mask₀ i then lam i * realVal i else 0)
-    simp_rw [← htp mask.val] at hs
-    rw [← ENNReal.coe_inj, Game.coe_succProbability_ennreal, ENNReal.coe_inv
-      (Nat.cast_ne_zero.mpr (Fact.out : q.Prime).ne_zero), ENNReal.coe_natCast] at hs
-    dsimp only [μ]
-    simpa [PMF.map, Function.comp_def] using hs
+    let dCoeff : I → ZMod q := fun i =>
+      if mask.val (eIdx.symm i) = mask₀ (eIdx.symm i) then 0 else lam (eIdx.symm i)
+    let tgt : ZMod q := (α₀ : ZMod q) -
+      ∑ i : Fin (k + 1), if mask.val i = mask₀ i then lam i * v i else 0
+    have hd_nz : dCoeff (eIdx j) ≠ 0 := by
+      simp only [dCoeff, Equiv.symm_apply_apply, hj, ↓reduceIte, ne_eq]
+      exact lagrangeWeightNat_zero_ne_zero fun x hx => hnonzero x (List.mem_of_mem_take hx)
+    have hlin (u : I → ZMod q) : pred u mask.val = decide (∑ i : I, u i * dCoeff i = tgt) :=
+      decide_eq_decide.mpr <| by
+        simp only [tgt, eq_sub_iff_add_eq]
+        rw [← Fintype.sum_equiv eIdx (fun i => if mask.val i = mask₀ i then 0 else
+            lam i * u (eIdx i)) _ (fun i => by simp [dCoeff, mul_comm]), ← Finset.sum_add_distrib]
+        exact iff_of_eq <| congrArg (· = (α₀ : ZMod q)) <| Finset.sum_congr rfl fun i _ => by
+          by_cases hmi : mask.val i = mask₀ i <;> simp [hmi]
+    change (μ.bind (PMF.pure ∘ fun u => pred u mask.val)) true = _
+    rw [PMF.bind_pure_comp, show (fun u => pred u mask.val) =
+        (fun z => decide (z = tgt)) ∘ (fun u => ∑ i : I, u i * dCoeff i) from funext hlin,
+      ← PMF.map_comp, uniformOfFintype_map_linearComb hd_nz, PMF.map_decide_eq_apply_true,
+      PMF.uniformOfFintype_apply, ZMod.card]
   rw [Finset.sum_congr rfl fun mask _ => hterm mask, Finset.sum_const, Finset.card_univ,
     Fintype.card_coe, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ,
     Fintype.card_fun, Fintype.card_fin, Fintype.card_bool, nsmul_eq_mul, ← div_eq_mul_inv] at hsum
+  rw [congrArg (fun f => PMF.map f (PMF.uniformOfFintype (I → ZMod q))) (funext hpred_eq)]
   ennreal_to_nnreal [Game.succProbability, PMF.map, Function.comp_def] using hsum
 
-private theorem closeTo_project_replicate_sampleExp_fin (F : PrimeOrderGroupFamily) (n : ℕ)
-    (d : F.Desc) {m ℓ : ℕ} (hle : m ≤ ℓ) :
-    CloseTo
-      ((ProbComp.eval (OracleComp.replicate ℓ (F.sampleExp n d))).map
-        fun chaff (i : Fin m) => (chaff.getD i.val 0 : ZMod (F.order d)))
-      (PMF.uniformOfFintype (Fin m → ZMod (F.order d)))
-      (((m : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  let I : Finset (Fin ℓ) := Finset.univ.image (Fin.castLE hle)
-  have hI : I.card = m := by
-    rw [Finset.card_image_of_injective _ (Fin.castLE_injective hle), Finset.card_fin]
-  let eIdx : Fin m ≃ I := Equiv.ofBijective (fun i : Fin m =>
-      ⟨Fin.castLE hle i, Finset.mem_image_of_mem _ (Finset.mem_univ i)⟩)
-    ⟨fun _ _ h => Fin.castLE_injective hle (Subtype.ext_iff.mp h), fun ⟨_, hy⟩ => by
-      obtain ⟨i, _, hi⟩ := Finset.mem_image.mp hy
-      exact ⟨i, Subtype.ext hi⟩⟩
-  let e : (I → ZMod (F.order d)) ≃ (Fin m → ZMod (F.order d)) :=
-    Equiv.arrowCongr eIdx.symm (Equiv.refl _)
-  have hunif : PMF.uniformOfFintype (Fin m → ZMod (F.order d)) =
-      (PMF.uniformOfFintype (I → ZMod (F.order d))).map e := by relabel_uniform e
-  have hc := (closeTo_project_replicate_sampleExp F n d I).map e
-  rwa [hI, ← hunif, PMF.map_comp] at hc
-
-private theorem succProbability_opeFullChaffLagrange_other_le (F : PrimeOrderGroupFamily)
-    (n : ℕ) (d : F.Desc) {k α₀ α₁ : ℕ} {pts : List ℕ}
-    (hcard : k + 1 ≤ pts.length)
-    (hpts : (pts.map (Nat.cast : ℕ → ZMod (F.order d))).Nodup)
-    (hnonzero : ∀ x ∈ pts, (x : ZMod (F.order d)) ≠ 0)
-    (hne : (α₀ : ZMod (F.order d)) ≠ (α₁ : ZMod (F.order d))) :
-    Game.succProbability
-      (((ProbComp.eval (opeReceiverPrepare F n d k α₁ pts)).map Prod.snd).bind
-        (opeFullChaffLagrangeDistinguisher (F.order d) k α₀ pts)) ≤
-      ((2 ^ (k + 1) - 1 : ℕ) : ℝ≥0) / (F.order d : ℝ≥0) +
-        ((k + 1 : ℕ) : ℝ≥0) / 2 ^ n := by
-  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  let q := F.order d
-  let realGame : Game := ((ProbComp.eval (opeReceiverPrepare F n d k α₁ pts)).map Prod.snd).bind
-    (opeFullChaffLagrangeDistinguisher q k α₀ pts)
-  let testReal : List ℕ → List Bool → (Fin (k + 1) → ZMod q) → Bool := fun sTail bits u =>
-    decide (∃ mask : Fin (k + 1) → Bool,
-      opeLagrangeMaskPred q k α₀ α₁ pts hcard sTail bits u mask = true)
-  have heq_game : realGame =
-      (ProbComp.eval (OracleComp.replicate k (F.sampleExp n d))).bind fun sTail =>
-        (ProbComp.eval (BitString.sampleList pts.length)).bind fun bits =>
-          (ProbComp.eval (OracleComp.replicate pts.length (F.sampleExp n d))).bind fun chaff =>
-            PMF.pure (testReal sTail bits
-              fun i : Fin (k + 1) => (chaff.getD i.val 0 : ZMod q)) := by
-    simp only [realGame, opeReceiverPrepare, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
-      PMF.bind_bind, PMF.pure_bind, PMF.pure_map]
-    refine PMF.bind_congr_on_support _ _ _ fun sTail _ => ?_
-    rw [PMF.bind_comm (ProbComp.eval (OracleComp.replicate pts.length (F.sampleExp n d)))]
-    refine PMF.bind_congr_on_support _ _ _ fun bits hbits =>
-      PMF.bind_congr_on_support _ _ _ fun chaff hchaff => ?_
-    have hcLen := ((ProbComp.mem_support_replicate_iff _ _ _).mp hchaff).1
-    have hbLen := BitString.length_of_mem_support_uniformList (BitString.eval_sampleList _ ▸ hbits)
-    have hgetD (g : Fin (k + 1) → ℕ × ℕ) (i : ℕ) (hi : i < k + 1) :
-        (List.ofFn g).getD i (0, 0) = g ⟨i, hi⟩ := by
-      simp [List.getD_eq_getElem?_getD, hi, -List.ofFn_succ]
-    have hR :
-        PMF.pure (testReal sTail bits fun i : Fin (k + 1) => (chaff.getD i.val 0 : ZMod q)) =
-          opeFullChaffLagrangeDistinguisher q k α₀ pts (List.ofFn fun i : Fin (k + 1) =>
-            let yR := opePolyEvalNat q (α₁ :: sTail) (pts[i.val]'(by omega))
-            let yC := (chaff.getD i.val 0 : ZMod q).val
-            if bits.getD i.val false then (yC, yR) else (yR, yC)) := by
-      simp only [opeFullChaffLagrangeDistinguisher, testReal, opeLagrangeMaskPred]
-      refine congrArg PMF.pure (Bool.eq_iff_iff.mpr (by
-        simp only [decide_eq_true_eq]
-        exact exists_congr fun mask => iff_of_eq (congrArg (· = α₀ % q)
-          (congrArg (opeInterpolateZeroNat q (pts.take (k + 1)))
-            (List.ext_getElem (by simp) fun i hi _ => by
-              rw [List.getElem_ofFn, List.getElem_ofFn, hgetD _ i (by simpa using hi)])))))
-    rw [hR]
-    refine opeFullChaffLagrangeDistinguisher_congr fun i => ?_
-    have hi : i.val < pts.length := by omega
-    rw [opeBuildChaffPairs_getD hcLen hbLen hi, hgetD _ i.val i.isLt]
-    simp only [List.getD_eq_getElem?_getD, hcLen ▸ hi, hbLen ▸ hi, getElem?_pos,
-      Option.getD_some, ZMod.val_natCast]
-    cases bits[i.val]'(hbLen ▸ hi) <;> simp [q]
-  let idealGame : Game :=
-    (ProbComp.eval (OracleComp.replicate k (F.sampleExp n d))).bind fun sTail =>
-      (ProbComp.eval (BitString.sampleList pts.length)).bind fun bits =>
-        (PMF.uniformOfFintype (Fin (k + 1) → ZMod q)).map (testReal sTail bits)
-  have hadv : Game.advantage realGame idealGame ≤ ((k + 1 : ℕ) : ℝ≥0) / 2 ^ n := by
-    rw [heq_game]
-    peel_binds
-    have h1 := Game.closeTo_iff_advantage_le.mp
-      ((closeTo_project_replicate_sampleExp_fin F n d hcard).map (testReal sTail bits))
-    rwa [PMF.map_comp, ← PMF.bind_pure_comp] at h1
-  exact (Game.succProbability_le_add_of_advantage_le (g₀ := _) (g₁ := idealGame) le_rfl).trans
-    (add_le_add (Game.succProbability_bind_le_of_support _ _ fun sTail hsTail =>
-      Game.succProbability_bind_le_of_support _ _ fun bits _ =>
-        succProbability_opeFullChaffLagrange_other_uniform_le hcard hpts hnonzero hne sTail
-          ((ProbComp.mem_support_replicate_iff _ _ _).mp hsTail).1 bits) hadv)
-
 /-- **Quantitative `k + 1`-row chaff-table separation (upgrading `opeChaffTable_full_ne_of_ne`):**
-for any `k + 1` distinct nonzero coordinates modulo `q = F.order d` and distinct secrets
+for any `k + 1` distinct nonzero coordinates modulo `q = F.order d` (assuming `hnonzero` to match
+the domain of `opeLocalReceiverPrivacy_indistinguishableWithin`) and distinct secrets
 `(α₀ : ZMod q) ≠ α₁`, `opeFullChaffLagrangeDistinguisher` achieves distinguishing advantage at least
 `1 - (2 ^ (k + 1) - 1) / q - (k + 1) / 2 ^ n`. -/
 theorem advantage_opeChaffTable_full_ge (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
@@ -918,20 +746,57 @@ theorem advantage_opeChaffTable_full_ge (F : PrimeOrderGroupFamily) (n : ℕ) (d
           (opeFullChaffLagrangeDistinguisher (F.order d) k α₀ pts))
         (((ProbComp.eval (opeReceiverPrepare F n d k α₁ pts)).map Prod.snd).bind
           (opeFullChaffLagrangeDistinguisher (F.order d) k α₀ pts)) := by
-  have h0 := succProbability_opeFullChaffLagrange_self F n d hcard hpts (α₀ := α₀)
-  have h1 := succProbability_opeFullChaffLagrange_other_le F n d hcard hpts hnonzero hne
-  have hbound := Game.succProbability_le_add_of_advantage_le
-    (g₀ := ((ProbComp.eval (opeReceiverPrepare F n d k α₀ pts)).map Prod.snd).bind
-      (opeFullChaffLagrangeDistinguisher (F.order d) k α₀ pts))
-    (g₁ := ((ProbComp.eval (opeReceiverPrepare F n d k α₁ pts)).map Prod.snd).bind
-      (opeFullChaffLagrangeDistinguisher (F.order d) k α₀ pts)) le_rfl
-  rw [h0] at hbound
-  refine tsub_le_iff_right.mpr (tsub_le_iff_right.mpr ?_)
-  exact (hbound.trans (add_le_add h1 le_rfl)).trans_eq (by ring)
+  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  let q := F.order d
+  let I : Finset (Fin pts.length) := Finset.univ.image (Fin.castLE hcard)
+  let g (α : ℕ) : Game := ((ProbComp.eval (opeReceiverPrepare F n d k α pts)).map Prod.snd).bind
+    (opeFullChaffLagrangeDistinguisher q k α₀ pts)
+  have hdecomp (α : ℕ) : g α = (ProbComp.eval (OracleComp.replicate k (F.sampleExp n d))).bind
+      fun sTail => (ProbComp.eval (OracleComp.replicate pts.length (F.sampleExp n d))).bind
+        fun chaff => (ProbComp.eval (BitString.sampleList pts.length)).bind fun bits =>
+          PMF.pure (opeLagrangePolyTest α₀ α pts hcard sTail
+            (fun i => (chaff.getD i.val.val 0 : ZMod q)) bits) := by
+    dsimp only [g, q]
+    rw [bind_opeFullChaffLagrangeDistinguisher_eq_zmod F n d hcard,
+      opeChaffTable_restrict_eq_bind F n d I]
+    simp only [pmf_norm, Function.comp_def]
+    rfl
+  have h0 : Game.succProbability (g α₀) = 1 := by
+    rw [hdecomp α₀]
+    refine (congrArg Game.succProbability (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true)
+      fun sTail hsTail => (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun _ _ =>
+        (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun bits _ => congrArg PMF.pure
+          (opeLagrangePolyTest_self hcard hpts sTail ((ProbComp.mem_support_replicate_iff _ _ _
+            ).mp hsTail).1 _ bits)).trans (PMF.bind_const _ _)).trans (PMF.bind_const _ _))).trans
+      (by simp [PMF.bind_const, Game.succProbability])
+  have h1 : Game.succProbability (g α₁) ≤
+      ((2 ^ (k + 1) - 1 : ℕ) : ℝ≥0) / q + ((k + 1 : ℕ) : ℝ≥0) / 2 ^ n := by
+    let f (sTail : List ℕ) (u : I → ZMod q) : Game := (ProbComp.eval (BitString.sampleList
+      pts.length)).bind fun bits => PMF.pure (opeLagrangePolyTest α₀ α₁ pts hcard sTail u bits)
+    have hadv₁ : Game.advantage (g α₁) ((ProbComp.eval (OracleComp.replicate k
+        (F.sampleExp n d))).bind fun sTail => (PMF.uniformOfFintype (I → ZMod q)).bind
+          (f sTail)) ≤ ((k + 1 : ℕ) : ℝ≥0) / 2 ^ n := by
+      rw [hdecomp α₁]
+      peel_binds
+      simpa [PMF.bind_map, Function.comp_def, I, Finset.card_image_of_injective _
+        (Fin.castLE_injective hcard), Finset.card_fin, f] using
+        Game.advantage_bind_le_of_closeTo (closeTo_project_replicate_sampleExp F n d I) (f sTail)
+    refine (Game.succProbability_le_add_of_advantage_le hadv₁).trans (add_le_add
+      (Game.succProbability_bind_le_of_support _ _ fun sTail hsTail => ?_) le_rfl)
+    rw [PMF.bind_comm]
+    refine Game.succProbability_bind_le_of_support _ _ fun bits _ => ?_
+    simpa only [← PMF.bind_pure_comp, Function.comp_def] using
+      succProbability_opeLagrangeZMod_uniform_le hcard hpts hnonzero hne sTail
+        ((ProbComp.mem_support_replicate_iff _ _ _).mp hsTail).1 bits
+  refine tsub_le_iff_right.mpr <| tsub_le_iff_right.mpr ?_
+  dsimp only [g, q] at h0 h1
+  exact (h0.symm.trans_le ((Game.succProbability_le_add_of_advantage_le le_rfl).trans
+    (add_le_add h1 le_rfl))).trans_eq (by ring)
 
 /-- Refutes concrete local receiver `IndistinguishableWithin` as soon as the inspected index set
 `I` covers the first `k + 1` coordinates (`pts.length ≥ k + 1`, violating `I.card ≤ k`) and
-`ε < 1 - (2 ^ (k + 1) - 1) / q - (k + 1) / 2 ^ n`. -/
+`ε < 1 - (2 ^ (k + 1) - 1) / q - (k + 1) / 2 ^ n` (assuming `hnonzero` to match the domain of
+`opeLocalReceiverPrivacy_indistinguishableWithin`). -/
 theorem not_opeLocalReceiverPrivacy_indistinguishableWithin_of_card_succ
     (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) {k α₀ α₁ : ℕ} {pts : List ℕ}
     (hcard : k + 1 ≤ pts.length)
@@ -954,31 +819,12 @@ theorem not_opeLocalReceiverPrivacy_indistinguishableWithin_of_card_succ
       (fun (_ : ℕ) (_ : Unit) _ => True)
       (fun _ _ => ε) := by
   dsimp only
-  let q := F.order d
-  let I : Finset (Fin pts.length) := Finset.univ.image (Fin.castLE hcard)
-  let proj : (I → ZMod q × ZMod q) → List (ℕ × ℕ) := fun tbl =>
-    List.ofFn fun i : Fin (k + 1) =>
-      let p := tbl ⟨Fin.castLE hcard i, Finset.mem_image_of_mem _ (Finset.mem_univ i)⟩
-      (p.1.val, p.2.val)
-  let D : (I → ZMod q × ZMod q) → Game := fun tbl =>
-    opeFullChaffLagrangeDistinguisher q k α₀ pts (proj tbl)
-  have hlaw (α : ℕ) :
-      (((ProbComp.eval (opeReceiverPrepare F n d k α pts)).map fun res (i : I) =>
-          let p := res.2.getD i.val.val (0, 0)
-          ((p.1 : ZMod q), (p.2 : ZMod q))).bind D) =
-        (((ProbComp.eval (opeReceiverPrepare F n d k α pts)).map Prod.snd).bind
-          (opeFullChaffLagrangeDistinguisher q k α₀ pts)) := by
-    have : Fact q.Prime := ⟨F.prime_order d⟩
-    simp only [D, PMF.bind_map]
-    refine PMF.bind_congr_on_support _ _ _ fun _ _ =>
-      opeFullChaffLagrangeDistinguisher_congr fun i => ?_
-    dsimp only [proj]
-    rw [List.getD_eq_getElem?_getD,
-      List.getElem?_eq_getElem (by rw [List.length_ofFn]; exact i.isLt), Option.getD_some,
-      List.getElem_ofFn]
-    simp [ZMod.val_natCast]
+  let D : (↥(Finset.univ.image (Fin.castLE hcard) : Finset (Fin pts.length)) →
+      ZMod (F.order d) × ZMod (F.order d)) → Game :=
+    fun tbl => PMF.pure (opeLagrangeZModPred α₀ pts hcard tbl)
   refine Game.IndistinguishableWithin.not_of_lt n () D trivial ?_
-  rw [hlaw α₀, hlaw α₁]
+  rw [← bind_opeFullChaffLagrangeDistinguisher_eq_zmod F n d (α := α₀) hcard,
+    ← bind_opeFullChaffLagrangeDistinguisher_eq_zmod F n d (α := α₁) hcard]
   exact hε.trans_le (advantage_opeChaffTable_full_ge F n d hcard hpts hnonzero hne)
 
 /-- Fixed valid input choice for plain-model fixed-group separation (`dP = 1, k = 0, dR = 0,
@@ -1030,7 +876,8 @@ private theorem eval_opeExpSenderRealGame_zeroBranch (F : PrimeOrderGroupFamily)
     (n : ℕ) :
     opeExpSenderRealGame F (fun _ => PMF.pure d) (fun _ => 1) (fun _ => 0) (fun _ => 0)
         (fun _ => 1) (opeExpZeroBranchDistinguisher F) n =
-      (ProbComp.eval (F.sampleExp n d)).map fun a : ℕ => decide ((a : ZMod (F.order d)) = 0) := by
+      (ProbComp.eval (F.sampleExp n d)).bind fun a : ℕ =>
+        PMF.pure (decide ((a : ZMod (F.order d)) = 0)) := by
   have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
   unfold opeExpSenderRealGame opeExpZeroBranchDistinguisher opeExpSenderReply
     opeExpSenderReplyWithCoins opeExpReceiverKeys opeBuildChaffPairs opeSenderEvalPairs
@@ -1042,10 +889,8 @@ private theorem eval_opeExpSenderRealGame_zeroBranch (F : PrimeOrderGroupFamily)
     List.foldl_cons, List.foldl_nil, Nat.zero_mod, Nat.one_mul, Nat.mul_one,
     Nat.mod_eq_of_lt (F.prime_order d).one_lt, Bool.false_eq_true, List.headD_cons, F.smul_encode,
     F.add_encode, F.wordSub_encode, Nat.cast_zero, zero_smul, sub_zero, Nat.cast_one, one_smul]
-  rw [← PMF.bind_pure_comp]
   refine congrArg (PMF.bind _) (funext fun a => ?_)
-  simp only [Function.comp_apply, (F.encode_injective d).eq_iff, smul_eq_zero,
-    F.generator_ne_zero d, or_false]
+  simp only [(F.encode_injective d).eq_iff, smul_eq_zero, F.generator_ne_zero d, or_false]
   by_cases ha : (a : ZMod (F.order d)) = 0 <;> simp [ha, PMF.bind_const]
 
 private theorem eval_opeExpSenderIdealGame_zeroBranch (F : PrimeOrderGroupFamily) (d : F.Desc)
@@ -1053,8 +898,9 @@ private theorem eval_opeExpSenderIdealGame_zeroBranch (F : PrimeOrderGroupFamily
     opeExpSenderIdealGame F (fun _ => PMF.pure d) (fun _ => 1) (fun _ => 0) (fun _ => 0)
         (fun _ => 1) (opeExpZeroBranchDistinguisher F) n =
       (ProbComp.eval (F.sampleExp n d)).bind fun a : ℕ =>
-        (ProbComp.eval (F.sampleExp n d)).map fun zU : ℕ =>
-          decide ((a : ZMod (F.order d)) = 0) && decide ((zU : ZMod (F.order d)) = 1) := by
+        (ProbComp.eval (F.sampleExp n d)).bind fun zU : ℕ =>
+          PMF.pure
+            (decide ((a : ZMod (F.order d)) = 0) && decide ((zU : ZMod (F.order d)) = 1)) := by
   unfold opeExpSenderIdealGame opeExpZeroBranchDistinguisher opeExpSimCiphertexts
     opeExpSimCiphertextsWithCoins
   simp only [PMF.monad_bind_eq_bind, PMF.pure_bind, ProbComp.eval_pure, ProbComp.eval_bind,
@@ -1063,40 +909,12 @@ private theorem eval_opeExpSenderIdealGame_zeroBranch (F : PrimeOrderGroupFamily
     PMF.bind_bind, List.zip_cons_cons, List.zip_nil_right, List.map_cons, List.map_nil,
     Bool.false_eq_true, List.headD_cons, F.smul_encode, (F.encode_injective d).eq_iff,
     smul_eq_zero, F.generator_ne_zero d, or_false, PMF.bind_const]
-  refine congrArg (PMF.bind _) (funext fun a => ?_)
-  rw [← PMF.bind_pure_comp]
-  refine congrArg (PMF.bind _) (funext fun zU => ?_)
+  refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun zU => ?_))
   have h1 : ((zU : ZMod (F.order d)) • F.generator d = F.generator d) ↔
       (zU : ZMod (F.order d)) = 1 := by
     simpa only [one_smul] using (F.smul_generator_injective d).eq_iff (a := (zU : ZMod (F.order d)))
       (b := 1)
-  simp only [Function.comp_apply, h1]
-
-private theorem advantage_unif_zero_and_one {q : ℕ} [NeZero q] (hq : 2 ≤ q) :
-    let uReal : Game := (PMF.uniformOfFintype (ZMod q)).map fun a => decide (a = 0)
-    let uIdeal : Game := (PMF.uniformOfFintype (ZMod q)).bind fun a =>
-      (PMF.uniformOfFintype (ZMod q)).map fun zU => decide (a = 0) && decide (zU = 1)
-    Game.advantage uReal uIdeal = ((q - 1 : ℕ) : ℝ≥0) / (q : ℝ≥0) ^ 2 := by
-  dsimp only
-  have h1 : Game.succProbability ((PMF.uniformOfFintype (ZMod q)).map fun a => decide (a = 0)) =
-      (q : ℝ≥0)⁻¹ := by
-    rw [Game.succProbability, PMF.map_decide_eq_apply_true, PMF.uniformOfFintype_apply, ZMod.card,
-      ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
-  have h2 : Game.succProbability ((PMF.uniformOfFintype (ZMod q)).bind fun a =>
-      (PMF.uniformOfFintype (ZMod q)).map fun zU => decide (a = 0) && decide (zU = 1)) =
-      (q : ℝ≥0)⁻¹ ^ 2 := by
-    have h := PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true
-      (PMF.uniformOfFintype (ZMod q)) (PMF.uniformOfFintype (ZMod q)) 0 1
-    simp only [PMF.uniformOfFintype_apply, ZMod.card, ← sq] at h
-    ennreal_to_nnreal [Game.succProbability, PMF.map, Function.comp_def] using h
-  apply NNReal.coe_injective
-  rw [Game.coe_advantage, h1, h2]
-  have hle : ((q : ℝ)⁻¹ ^ 2) ≤ (q : ℝ)⁻¹ :=
-    pow_le_of_le_one (by positivity)
-      (inv_le_one_of_one_le₀ (by exact_mod_cast (by omega : 1 ≤ q))) (by norm_num)
-  simp only [NNReal.coe_div, NNReal.coe_pow, NNReal.coe_inv, NNReal.coe_natCast,
-    Nat.cast_sub (by omega : 1 ≤ q), Nat.cast_one, abs_of_nonneg (sub_nonneg.mpr hle)]
-  field_simp
+  simp only [h1]
 
 /-- **Quantitative concrete fixed-group separation for plain-model OPE (`WithinOPEExpControl`):**
 against the constant-group setup `fun _ => PMF.pure d`, `opeExpZeroBranchDistinguisher F`
@@ -1120,26 +938,16 @@ theorem advantage_opeExpSenderGame_zeroBranch_ge (F : PrimeOrderGroupFamily) (d 
   let uIdeal : Game := (PMF.uniformOfFintype (ZMod q)).bind fun a =>
     (PMF.uniformOfFintype (ZMod q)).map fun zU => decide (a = 0) && decide (zU = 1)
   have hr : Game.advantage uReal GReal ≤ (1 : ℝ≥0) / 2 ^ n := by
-    rw [show GReal = _ from eval_opeExpSenderRealGame_zeroBranch F d n]
-    have hc := (F.closeTo_uniform_sampleExp n d).map (fun a : ZMod q => decide (a = 0))
-    rw [PMF.map_comp] at hc
-    exact Game.closeTo_iff_advantage_le.mp (by simpa [Function.comp_def] using hc)
+    rw [show GReal = _ from eval_opeExpSenderRealGame_zeroBranch F d n, Game.advantage_comm]
+    exact F.advantage_bind_sampleExp_le n d fun a => PMF.pure (decide (a = 0))
   have hi : Game.advantage GIdeal uIdeal ≤ (2 : ℝ≥0) / 2 ^ n := by
     rw [show GIdeal = _ from eval_opeExpSenderIdealGame_zeroBranch F d n]
-    have h1 := ((F.closeTo_uniform_sampleExp n d).symm).bind_left fun a =>
-      (ProbComp.eval (F.sampleExp n d)).map fun zU : ℕ =>
-        decide (a = 0) && decide ((zU : ZMod q) = 1)
-    have h2 := CloseTo.bind_right (PMF.uniformOfFintype (ZMod q)) fun a _ =>
-      ((F.closeTo_uniform_sampleExp n d).symm).map fun zU => decide (a = 0) && decide (zU = 1)
-    simp only [PMF.bind_map, PMF.map_comp, Function.comp_def] at h1 h2
-    exact Game.closeTo_iff_advantage_le.mp
-      ((by rw [← ENNReal.coe_add, ← add_div]; congr 1; norm_num :
-        ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) =
-          ((2 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) ▸ (h1.trans h2))
+    exact F.advantage_bind_sampleExp_pair_le n d fun a zU =>
+      PMF.pure (decide (a = 0) && decide (zU = 1))
   have htri : Game.advantage uReal uIdeal ≤
       (1 : ℝ≥0) / 2 ^ n + Game.advantage GReal GIdeal + (2 : ℝ≥0) / 2 ^ n := by
     game_trans GReal, GIdeal using [hr, le_rfl, hi]
-  rw [advantage_unif_zero_and_one (F.prime_order d).two_le] at htri
+  rw [Game.advantage_uniformOfFintype_single_vs_pair_eq, ZMod.card] at htri
   refine tsub_le_iff_right.mpr (htri.trans_eq ?_)
   rw [add_right_comm, ← add_div, add_comm]
   norm_num
