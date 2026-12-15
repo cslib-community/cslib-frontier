@@ -356,8 +356,6 @@ theorem parityAtOneWord_encodeSample (d q : ℕ) [NeZero q] (hd : 1 ≤ d) (h2 :
     parityAtOneWord (encodeSample (A, b)) =
       (decide (evalMod2 q d h2 (Negacyclic.ofCoeffs (A 0 0)) = 0) &&
         decide (evalMod2 q d h2 (Negacyclic.ofCoeffs (b 0)) = 0)) := by
-  have ha := foldl_parity_ofFn_zmod d q h2 (A 0 0)
-  rw [← encodeMatrix_col0 d q hd A] at ha
   have hb := not_natListParity_ofFn_eq_decide_evalMod2 d q h2 (b 0)
   rw [← flattenPolyVec_list d q b] at hb
   have ha' := not_natListParity_ofFn_eq_decide_evalMod2 d q h2 (A 0 0)
