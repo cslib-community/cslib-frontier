@@ -86,8 +86,15 @@ theorem write_write (r : List ℕ) (i a b : ℕ) : write (write r i a) i b = wri
   | zero => cases r <;> rfl
   | succ i ih => cases r <;> simp [write, ih]
 
-@[simp] theorem getD_write_self (r : List ℕ) (i v : ℕ) : (write r i v).getD i 0 = v := by
+/-- Stated with `List.getD` for `simp [-List.getD_eq_getElem?_getD]`, which the register proofs
+use; `getElem?_write_self_getD` is the version in simp-normal form. -/
+@[simp, nolint simpNF]
+theorem getD_write_self (r : List ℕ) (i v : ℕ) : (write r i v).getD i 0 = v := by
   rw [getD_write, ite_eq_left_iff.2 fun h => absurd rfl h]
+
+@[simp]
+theorem getElem?_write_self_getD (r : List ℕ) (i v : ℕ) : (write r i v)[i]?.getD 0 = v := by
+  rw [← List.getD_eq_getElem?_getD, getD_write_self]
 
 theorem width_le_self (a : ℕ) : (encNat a).length ≤ a :=
   length_encNat_le_of_lt_two_pow Nat.lt_two_pow_self
@@ -384,7 +391,7 @@ theorem fits_of_le {M J : ℕ} (hW : 12 * (2 * M + 1) ≤ W) (hM : J + 1024 ≤ 
   ⟨hg, (width_le_of_bound hl fun v hv => by have := hr v hv; omega).trans hW⟩
 
 /-- Prove the bounds `∀ v ∈ r, …` on the registers of an explicit list by `omega`. -/
-macro "bound_entries" : tactic =>
+macro (name := boundEntries) "bound_entries" : tactic =>
   `(tactic| (simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, IsEmpty.forall_iff] <;> omega))
 

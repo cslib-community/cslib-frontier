@@ -238,7 +238,8 @@ theorem runs_store_eq {j : ℕ} {e : Expr} {g g' r : List ℕ} {n : ℕ} (h₁ :
     P.Runs w W G (.store j e) (g, r) n (g', r) := h ▸ .store h₁ (h ▸ h₂)
 
 /-- Prove that the registers of a frame are below a power of two by `omega`. -/
-macro "frame_bound" : tactic => `(tactic| (simp only [Frame.forall_mem_regs]; omega))
+macro (name := frameBound) "frame_bound" : tactic =>
+  `(tactic| (simp only [Frame.forall_mem_regs]; omega))
 
 /-! ### One term -/
 
