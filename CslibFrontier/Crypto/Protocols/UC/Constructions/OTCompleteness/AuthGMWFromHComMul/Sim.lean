@@ -729,8 +729,6 @@ private theorem agmw_simStepBackdoor_corrupt (q : HComMulBackdoor) (hm : HComMul
     dsimp only [agmwSimStepBackdoor]
     repeat' (first | rfl | split)
 
-/-- Exact zero-error simulation of `authGMW2Protocol cap` when both parties are corrupted
-(`0 ∈ C ∧ 1 ∈ C`). -/
 private theorem agmw_pure_support_sim {α : Type} {a b : α} {s' s : AGMWSimState}
     {t' t : AuthGMWState 2}
     (h : (a, (s', t')) ∈ (PMF.pure (b, (s, t)) : PMF (α × AGMWIdealState)).support) : s' = s :=
@@ -759,6 +757,8 @@ private theorem agmw_bothCorrupt_keep (cap : ℕ → ℕ) (κ : ℕ) {C : Finset
     · simpa only [routedPure_inl, hall i, ↓reduceIte, agmw_stepInput_corrupt] using hcor
     · simpa only [routedPure_inr, agmw_simStepBackdoor_corrupt] using hcor
 
+/-- Exact zero-error simulation of `authGMW2Protocol cap` when both parties are corrupted
+(`0 ∈ C ∧ 1 ∈ C`). -/
 theorem eval_exec_authGMW2_bothCorrupt (cap : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∈ C)
     (Z : Environment 2 (AuthGMWInput 2) AuthGMWOutput AGMWRealQ AGMWRealR) (z : List Bool) :
