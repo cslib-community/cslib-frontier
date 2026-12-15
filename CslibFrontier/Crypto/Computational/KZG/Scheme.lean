@@ -385,7 +385,10 @@ private def lagrangeTermMod (q : ℕ) (pts : List ℕ) (zy : ℕ × ℕ) : List 
     zy.2 * PrimeOrderGroupFamily.invModNat q (Polynomial.evalCoeffListMod q zy.1 numPoly) % q
   scaleCoeffListMod q coeff numPoly
 
-private def interpPolyMod (q : ℕ) (ptsYs : List (ℕ × ℕ)) : List ℕ :=
+/-- Compute a modulo-`q` Lagrange interpolating polynomial coefficient list (constant term first)
+passing through the `(point, value)` pairs `ptsYs` whenever `0 < q` and the points are pairwise
+distinct modulo `q`. -/
+def interpPolyMod (q : ℕ) (ptsYs : List (ℕ × ℕ)) : List ℕ :=
   let pts := ptsYs.map Prod.fst
   ptsYs.foldl (fun acc zy => addCoeffListMod q acc (lagrangeTermMod q pts zy)) []
 
@@ -437,7 +440,10 @@ private theorem ofNatCoeffList_lagrangeTermMod {q : ℕ} [Fact (Nat.Prime q)] {p
     ← Finset.prod_inv_distrib, map_prod, ← Finset.prod_mul_distrib, _root_.Lagrange.basis]
   rfl
 
-private theorem ofNatCoeffList_interpPolyMod {q : ℕ} [Fact (Nat.Prime q)] {ptsYs : List (ℕ × ℕ)}
+/-- Algebraic correctness of `interpPolyMod`: when the points in `ptsYs` are pairwise distinct
+modulo prime `q`, `ofNatCoeffList q (interpPolyMod q ptsYs)` equals Mathlib's
+`Lagrange.interpolate`. -/
+theorem ofNatCoeffList_interpPolyMod {q : ℕ} [Fact (Nat.Prime q)] {ptsYs : List (ℕ × ℕ)}
     (hnodup : (ptsYs.map fun p : ℕ × ℕ => (p.1 : ZMod q)).Nodup)
     (y : ZMod q → ZMod q) (hy : ∀ p ∈ ptsYs, y (p.1 : ZMod q) = (p.2 : ZMod q)) :
     ofNatCoeffList q (interpPolyMod q ptsYs) =
@@ -480,8 +486,9 @@ private theorem computableInPolyTime_lagrangeTermMod (P : PairingGroupFamily)
   have _ := P.G₀.computableInPolyTime_order
   realize_ppt [lagrangeTermMod]
 
-@[local fun_prop]
-private theorem computableInPolyTime_interpPolyMod (P : PairingGroupFamily)
+/-- `interpPolyMod` modulo `P.G₀.order (d a)` is computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_interpPolyMod (P : PairingGroupFamily)
     {α : Type} {enc : α ↪ List Bool}
     {d : α → P.G₀.Desc} {ptsYs : α → List (ℕ × ℕ)}
     (hd : ComputableInPolyTime d enc P.G₀.encDesc)
