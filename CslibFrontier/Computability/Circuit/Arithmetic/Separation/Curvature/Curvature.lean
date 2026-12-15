@@ -25,27 +25,26 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Every price is the metric of a price space
+# Complete CAT(0) extension with all tensor prices
 
-Proposition C.3 of *VP ≠ VNP over every field* [AnthropicVPVNP2026]. Every price `w` on a set `V`
-is the pull-back of the metric of a complete CAT(0) space whose metric is a price
-(`exists_completeCAT0Space_of_isPrice`).
+The extension clause of [OpenAI2026EuclideanSpectrum, build/curvature.tex,
+lines 172–178] preserves every price on the original sites. Our map preserves
+distances and prices of nonzero tensors at every finite placement, so also the
+extended prices in bits (the zero array always has price minus infinity).
+This applies to pseudometrics before identifying sites at distance zero.
+The theorem that every complete geodesic spectral space is CAT(0) is distinct.
 
-We adjoin formal midpoint terms (`FreeMagma V`) one depth at a time. Proposition A.8
-places the new points halfway between their arguments. The resulting price on terms
-satisfies the CN inequality by Theorem C.1 (`isPrice_sq_le_of_mid`). Midpoints of Cauchy
-sequences are Cauchy, so the completion after identifying points at distance zero is
-CAT(0). Its metric is again a price by passage to the limit.
-
-For preservation of prices see [OpenAI2026EuclideanSpectrum, build/prices.tex,
-lines 87–116 and 584–609, build/curvature.tex, lines 172–178]. We start with a single
-spectral point on finitely many parties. It need only satisfy the cover inequality and
-multiplicativity, and its diagonal rate can vanish. Each finite extension retains the
-whole point by simultaneous localization. Normalization and an ultrafilter pass all
-nonzero tensor prices to the term space and then to its completion.
+The proof here uses finite sets of sites and finite depths of formal midpoint terms
+(`FreeMagma V`). We adjoin each layer by simultaneous localization, preserving the
+entire spectral point on the old parties. A single ultrafilter takes both limits.
+Finite normalization handles zero rates. The resulting price on terms satisfies the
+CN inequality by Theorem C.1 of [AnthropicVPVNP2026] (`isPrice_sq_le_of_mid`).
+Midpoints of Cauchy sequences are Cauchy, so the completion after identifying points
+at distance zero is CAT(0). The price transport bound preserves prices there as well.
 
 ## Main results
 
+* `exists_completeCAT0Space_of_spectralSpace`: extend a compatible price system.
 * `exists_completeCAT0Space_of_isPrice`: Proposition C.3.
 * `exists_completeCAT0Space_of_spectralPoint`: also preserve every nonzero tensor price.
 * `pow_le_iff_forall_priceBits_le`: an original criterion for asymptotic restriction
@@ -55,6 +54,8 @@ nonzero tensor prices to the term space and then to its completion.
 
 * [Anthropic, *VP ≠ VNP over every field*, paper and Lean formalization][AnthropicVPVNP2026],
   Proposition C.3 of the paper; module `Paper.Curvature` (`prop_space`)
+* [OpenAI2026EuclideanSpectrum], build/prices.tex, lines 87–116 and 584–609,
+  and build/curvature.tex, lines 172–178, at 3344da5
 -/
 
 public section
@@ -71,46 +72,42 @@ open Cslib.CAT0 Cslib.Circuits.Arithmetic.Separation.MidpointTerm
 
 variable {V : Type} {w : V → V → ℝ}
 
-/-- An invariant on term distances can retain more than pairwise prices, for instance
-a spectral point on the generators. The extension places each pair at its midpoint. -/
-private theorem prop_space_midpoints
-    (P : (FreeMagma V → FreeMagma V → ℝ) → Prop)
-    (start : P fun s t => w (base s) (base t))
-    (price : ∀ d, P d → IsPrice K d)
-    (extend : ∀ d, P d → ∃ e : FreeMagma V ⊕ (FreeMagma V × FreeMagma V) →
-        FreeMagma V ⊕ (FreeMagma V × FreeMagma V) → ℝ,
-      (∀ n, P fun s t => e (place n s) (place n t)) ∧
-      (∀ s t, e (.inl s) (.inl t) = d s t) ∧
-      ∀ s t, e (.inl s) (.inr (s, t)) ≤ d s t / 2 ∧ e (.inl t) (.inr (s, t)) ≤ d s t / 2) :
-    ∃ d : FreeMagma V → FreeMagma V → ℝ, IsPrice K d ∧
-      (∀ a b, d (FreeMagma.of a) (FreeMagma.of b) = w a b) ∧
-      (∀ s t, d s (s * t) ≤ d s t / 2 ∧ d t (s * t) ≤ d s t / 2) ∧
-      ∃ D : ℕ → FreeMagma V → FreeMagma V → ℝ, (∀ n, P (D n)) ∧
-        ∀ s t, Tendsto (fun n => D n s t) atTop (𝓝 (d s t)) := by
-  choose! e he heq hmid using extend
-  let D : ℕ → FreeMagma V → FreeMagma V → ℝ := fun n => Nat.rec
-    (fun s t => w (base s) (base t)) (fun n d s t => e d (place n s) (place n t)) n
-  have hDs (n s t) : D (n + 1) s t = e (D n) (place n s) (place n t) := rfl
-  have hP (n : ℕ) : P (D n) := Nat.rec start (fun n ih => he _ ih n) n
-  let d (s t : FreeMagma V) := D (max (depth s) (depth t)) s t
-  have hlim (s t) : Tendsto (fun n => D n s t) atTop (𝓝 (d s t)) := by
-    apply tendsto_const_nhds.congr'
-    filter_upwards [eventually_ge_atTop (max (depth s) (depth t))] with n hn
-    induction n, hn using Nat.le_induction with
-    | base => rfl
-    | succ n hn ih =>
-      rw [hDs, show place n s = .inl s from ite_eq_left ((le_max_left _ _).trans hn),
-        show place n t = .inl t from ite_eq_left ((le_max_right _ _).trans hn), heq _ (hP n)]
-      exact ih
-  refine ⟨d, isPrice_of_tendsto hlim (Eventually.of_forall fun n => price _ (hP n)),
-    fun _ _ => rfl, fun s t => ?_, D, hP, hlim⟩
-  let m := max (depth s) (depth t)
-  have e1 : max (depth s) (depth (s * t)) = m + 1 := by simp [m, depth]; lia
-  have e2 : max (depth t) (depth (s * t)) = m + 1 := by simp [m, depth]; lia
-  have hp : place m (s * t) = .inr (s, t) := by simp [place, depth, m]
-  simp only [d, e1, e2, hDs, hp, show place m s = .inl s from ite_eq_left (le_max_left _ _),
-    show place m t = .inl t from ite_eq_left (le_max_right _ _)]
-  exact hmid _ (hP m) s t
+/-- Adjoin enough sites to interpret all terms up to depth `n` over a finite placement.
+The pullback along the old sites stays equal to the entire initial spectral point. -/
+private theorem finite_terms {A : Type} [Fintype A] [DecidableEq A] (F : SpectralPoint K A)
+    (u : V → A) (n : ℕ) :
+    ∃ (B : Type) (_ : Fintype B) (_ : DecidableEq B) (G : SpectralPoint K B)
+      (j : A → B) (z : FreeMagma V → B), G.pull j = F ∧
+      (∀ x, z (.of x) = j (u x)) ∧
+      ∀ s t, depth (s * t) ≤ n →
+        G.wireExponent (z s) (z (s * t)) ≤ G.wireExponent (z s) (z t) / 2 ∧
+        G.wireExponent (z t) (z (s * t)) ≤ G.wireExponent (z s) (z t) / 2 := by
+  induction n with
+  | zero =>
+    exact ⟨A, _, _, F, id, u ∘ base, F.pull_id, fun _ => rfl, by simp⟩
+  | succ n ih =>
+    obtain ⟨B, _, _, G, j, z, hj, hz, hm⟩ := ih
+    obtain ⟨H, _, hb, he⟩ := G.exists_extend_keep (fun _ : Fin 2 => 1 / 2)
+      (fun _ => by norm_num) (by norm_num) ![Prod.fst, Prod.snd]
+    let g := Sum.map z (Prod.map z z)
+    refine ⟨_, _, _, H, Sum.inl ∘ j, g ∘ place n, by rw [← H.pull_comp, he, hj],
+      fun x => ?_, fun s t h => ?_⟩
+    · simp [g, place, hz]
+    have hs : depth s ≤ n := by rw [depth_mul] at h; lia
+    have ht : depth t ≤ n := by rw [depth_mul] at h; lia
+    have old (a b : B) : H.wireExponent (.inl a) (.inl b) = G.wireExponent a b := by
+      rw [← H.pull_wireExponent, he]
+    by_cases hst : depth (s * t) ≤ n
+    · simpa only [Function.comp_apply, place_of_depth_le hs, place_of_depth_le ht,
+        place_of_depth_le hst, g, Sum.map_inl, old] using hm s t hst
+    have h1 := hb (.inl (z s)) (.inr (z s, z t))
+    have h2 := hb (.inl (z t)) (.inr (z s, z t))
+    simp only [Fin.sum_univ_two, Sum.elim_inl, Sum.elim_inr, id_eq, Matrix.cons_val_zero,
+      Matrix.cons_val_one, G.wireExponent_self, G.wireExponent_comm (z t) (z s)] at h1 h2
+    have hp : place n (s * t) = .inr (s, t) := by rw [place.eq_def, ite_eq_right hst]
+    simp only [Function.comp_apply, place_of_depth_le hs, place_of_depth_le ht, hp, g,
+      Sum.map_inl, Sum.map_inr, Prod.map_apply, old]
+    exact ⟨h1.trans_eq (by ring), h2.trans_eq (by ring)⟩
 
 /-- Midpoints of Cauchy sequences are Cauchy by (CN) itself: if a n → x and b n → v, and m n
 satisfies (CN) for a n and b n,
@@ -234,33 +231,128 @@ private theorem complete_terms {d : FreeMagma V → FreeMagma V → ℝ} (hd : I
   exact (isPrice_sq_le_of_mid hd s t (s * t) z (D := d s t / 2)
     (hmid s t).1 (hmid s t).2 (by ring)).trans_eq (by ring)
 
+/-- Passing to the limit requires only eventual midpoint identities and convergence on
+the generators. The triangle inequality bounds every fixed term from a base generator. -/
+private theorem term_limit {ι : Type} (U : Ultrafilter ι)
+    (D : ι → FreeMagma V → FreeMagma V → ℝ) (hD : ∀ i, IsPrice K (D i))
+    (o : V) (ho : ∀ a b, ∀ᶠ i in U, D i (.of a) (.of b) = w a b)
+    (hm : ∀ s t, ∀ᶠ i in U, D i s (s * t) ≤ D i s t / 2 ∧ D i t (s * t) ≤ D i s t / 2) :
+    ∃ d : FreeMagma V → FreeMagma V → ℝ, IsPrice K d ∧
+      (∀ a b, d (.of a) (.of b) = w a b) ∧
+      (∀ s t, d s (s * t) ≤ d s t / 2 ∧ d t (s * t) ≤ d s t / 2) ∧
+      ∀ s t, Tendsto (fun i => D i s t) U (𝓝 (d s t)) := by
+  have bound (s : FreeMagma V) : ∃ r, ∀ᶠ i in U, D i (.of o) s ≤ r := by
+    induction s with
+    | ih1 x => exact ⟨w o x, (ho o x).mono fun _ h => h.le⟩
+    | ih2 s t hs ht =>
+      obtain ⟨r, hr⟩ := hs
+      obtain ⟨q, hq⟩ := ht
+      refine ⟨r + (r + q) / 2, ?_⟩
+      filter_upwards [hr, hq, hm s t] with i hi hj hk
+      have h := (hD i).triangle s (.of o) t
+      rw [(hD i).symm s (.of o)] at h
+      exact ((hD i).triangle _ s (s * t)).trans
+        (add_le_add hi (hk.1.trans (div_le_div_of_nonneg_right (h.trans (add_le_add hi hj))
+          zero_le_two)))
+  choose r hr using bound
+  have lim (s t) : ∃ x, Tendsto (fun i => D i s t) U (𝓝 x) := by
+    obtain ⟨x, _, hx⟩ := (isCompact_Icc (a := (0 : ℝ)) (b := r s + r t)).ultrafilter_le_nhds
+      (U.map fun i => D i s t) (by
+        rw [le_principal_iff, Ultrafilter.coe_map, Filter.mem_map]
+        filter_upwards [hr s, hr t] with i hs ht
+        rw [(hD i).symm] at hs
+        exact ⟨(hD i).nonneg _ _, ((hD i).triangle _ _ _).trans (add_le_add hs ht)⟩)
+    exact ⟨x, hx⟩
+  choose d hd using lim
+  refine ⟨d, isPrice_of_tendsto hd (Eventually.of_forall hD), fun a b =>
+    tendsto_nhds_unique (hd _ _) (tendsto_const_nhds.congr' ((ho a b).mono fun _ h => h.symm)),
+    fun s t => ?_, hd⟩
+  exact ⟨le_of_tendsto_of_tendsto (hd _ _) ((hd s t).div_const 2) ((hm s t).mono fun _ h => h.1),
+    le_of_tendsto_of_tendsto (hd _ _) ((hd s t).div_const 2) ((hm s t).mono fun _ h => h.2)⟩
+
+/-- A spectral system, with arbitrarily many sites, extends to a complete CAT(0)
+spectral space preserving the prices of every finite placement. The map preserves all
+distances, so is injective when the original distance is a metric. This gives the
+extension clause of the Curvature theorem of [OpenAI2026EuclideanSpectrum]. -/
+theorem exists_completeCAT0Space_of_spectralSpace [m : PseudoMetricSpace V] [DecidableEq V]
+    (P : SpectralSpace K V) :
+    ∃ (X : Type) (_ : MetricSpace X) (_ : CompleteCAT0Space X) (_ : DecidableEq X)
+      (S : SpectralSpace K X) (f : V → X), (∀ a b, dist (f a) (f b) = dist a b) ∧
+      ∀ {I : Type} [Fintype I] [DecidableEq I] (π : I → V) (T : PartyTensor K I)
+        (y : ∀ i, T.Index i), T.entry y ≠ 0 →
+        S.toPricedSpace.price (f ∘ π) T = P.toPricedSpace.price π T := by
+  classical
+  rcases isEmpty_or_nonempty V with empty | hv
+  · let : MetricSpace V := { m with eq_of_dist_eq_zero := fun {x} => isEmptyElim x }
+    have : CompleteCAT0Space V := { exists_mid := fun x => isEmptyElim x }
+    exact ⟨V, _, this, _, P, id, fun _ _ => rfl, fun _ _ _ _ => rfl⟩
+  -- Approximate simultaneously in the finite support and in the midpoint depth.
+  obtain ⟨o⟩ := hv
+  let J := Finset V × ℕ
+  let A (i : J) := insert o i.1
+  let u (i : J) (a : V) : A i :=
+    if h : a ∈ A i then ⟨a, h⟩ else ⟨o, mem_insert_self _ _⟩
+  have hu (i : J) (a : V) (ha : a ∈ i.1) : (u i a).val = a := by
+    simp only [u, dite_eq_left (show a ∈ A i from mem_insert_of_mem ha)]
+  let v (i : J) := (Subtype.val : A i → V)
+  let r (i : J) := P.toPricedSpace.scale (v i)
+  have hr (i) : 0 ≤ r i := P.toPricedSpace.scale_nonneg _
+  choose B b e G j z hj hz hm using
+    fun i : J => finite_terms (P.point (v i)) (u i) i.2
+  let (i : J) := b i
+  let (i : J) := e i
+  let U := Ultrafilter.of (atTop : Filter J)
+  let D (i : J) (s t : FreeMagma V) := r i * (G i).wireExponent (z i s) (z i t)
+  have hD (i) : IsPrice K (D i) := ((isPrice_wireExponent (G i)).comp (z i)).smul (hr i)
+  have generators (a b : V) : ∀ᶠ i in U, D i (.of a) (.of b) = dist a b := by
+    apply Ultrafilter.of_le _
+    filter_upwards [eventually_ge_atTop (({a, b}, 0) : J)] with i hi
+    have hi' : ({a,b} : Finset V) ⊆ i.1 := hi.1
+    unfold D
+    rw [hz, hz, ← (G i).pull_wireExponent, hj]
+    exact (P.toPricedSpace_hasExactWirePrices.wire_eq_dist (v i) _ _).trans
+      (congrArg₂ dist (hu i a (hi' (by simp))) (hu i b (hi' (by simp))))
+  obtain ⟨d, hd, ho, hmid, hlim⟩ := term_limit U D hD o generators (by
+    intro s t
+    apply Ultrafilter.of_le _
+    filter_upwards [eventually_ge_atTop ((∅, depth (s * t)) : J)] with i hi
+    obtain ⟨hs, ht⟩ := hm i s t hi.2
+    exact ⟨(mul_le_mul_of_nonneg_left hs (hr i)).trans_eq (mul_div_assoc _ _ _).symm,
+      (mul_le_mul_of_nonneg_left ht (hr i)).trans_eq (mul_div_assoc _ _ _).symm⟩)
+  let : PseudoMetricSpace (FreeMagma V) :=
+    { dist := d, dist_self := hd.self, dist_comm := hd.symm, dist_triangle := hd.triangle }
+  let (i : J) := (G i).wirePseudoMetricSpace
+  have hn (i : J) : Nonempty (B i) := ⟨z i (.of o)⟩
+  choose S hs using fun i => SpectralSpace.exists_of_wireExponent (G i)
+  obtain ⟨Q, _, hQ⟩ := SpectralSpace.exists_of_rescaled_family (E := FreeMagma V)
+    S U z r hlim
+  obtain ⟨R, hR⟩ := spectral_completion Q
+  refine ⟨_, inferInstance, complete_terms hd hmid, _, R, fun v => ↑(FreeMagma.of v),
+    fun a b => ?_, ?_⟩
+  · rw [UniformSpace.Completion.dist_eq]
+    exact ho a b
+  intro I _ _ π T y hy
+  refine (hR (FreeMagma.of ∘ π) T y hy).trans ?_
+  refine tendsto_nhds_unique (hQ _ T y hy) (tendsto_const_nhds.congr' ?_)
+  apply Ultrafilter.of_le _
+  filter_upwards [eventually_ge_atTop ((univ.image π, 0) : J)] with i hi
+  have hv : v i ∘ (u i ∘ π) = π :=
+    funext fun x => hu i _ (hi.1 (mem_image_of_mem π (mem_univ x)))
+  have hj' : z i ∘ (FreeMagma.of ∘ π) = j i ∘ (u i ∘ π) := funext fun x => hz i (π x)
+  rw [hs i _ _ _ hy, hj', ← (G i).pull_apply, ← (G i).pull_comp, hj]
+  exact ((P.toPricedSpace.price_push (v i) (u i ∘ π) T).trans (by rw [hv])).symm
+
 /-- **Paper: Proposition C.3.** Every price `w` on a set `V` is the pull-back of the metric of a
 price space: a complete CAT(0) space whose metric is a price. -/
 theorem exists_completeCAT0Space_of_isPrice {V : Type} {w : V → V → ℝ} (hw : IsPrice K w) :
     ∃ (X : Type) (_ : MetricSpace X) (_ : CompleteCAT0Space X) (f : V → X),
       IsPrice K (fun a b : X => dist a b) ∧ ∀ a b, dist (f a) (f b) = w a b := by
   classical
-  obtain ⟨d, hd, hof, hmid, _⟩ := prop_space_midpoints (K := K) (w := w) (IsPrice K)
-    (hw.comp _) (fun _ h => h) (by
-      intro d hd
-      obtain ⟨e, he, h1, h2⟩ := IsPrice.exists_extend_of_weights hd (Q := FreeMagma V × FreeMagma V)
-        (Λ := Fin 2) (fun _ => 1 / 2) (fun _ => by norm_num) (by simp)
-        (fun l κ => if l = 0 then κ.1 else κ.2)
-      refine ⟨e, fun n => he.comp _, h1, fun s t => ?_⟩
-      have g1 := h2 (Sum.inl s) (Sum.inr (s, t))
-      have g2 := h2 (Sum.inl t) (Sum.inr (s, t))
-      simp only [Fin.sum_univ_two, Sum.elim_inl, Sum.elim_inr, id, ite_true, Fin.isValue,
-        one_ne_zero, ite_false, hd.self] at g1 g2
-      rw [hd.symm t s] at g2
-      exact ⟨by linarith, by linarith⟩)
-  let : PseudoMetricSpace (FreeMagma V) :=
-    { dist := d, dist_self := hd.self, dist_comm := hd.symm, dist_triangle := hd.triangle }
-  obtain ⟨S⟩ := (SpectralSpace.nonempty_iff_isPrice (K := K) (X := FreeMagma V)).mpr hd
-  obtain ⟨Q, _⟩ := spectral_completion S
-  refine ⟨_, inferInstance, complete_terms hd hmid, fun v => ↑(FreeMagma.of v),
-    Q.toPricedSpace_hasExactWirePrices.isPrice_dist, fun a b => ?_⟩
-  rw [UniformSpace.Completion.dist_eq]
-  exact hof a b
+  let : PseudoMetricSpace V :=
+    { dist := w, dist_self := hw.self, dist_comm := hw.symm, dist_triangle := hw.triangle }
+  obtain ⟨P⟩ := (SpectralSpace.nonempty_iff_isPrice (K := K) (X := V)).mpr hw
+  obtain ⟨X, m, h, _, S, f, hf, _⟩ := exists_completeCAT0Space_of_spectralSpace P
+  exact ⟨X, m, h, f, S.toPricedSpace_hasExactWirePrices.isPrice_dist, hf⟩
 
 /-- For a spectral point on finite nonempty parties the complete CAT(0) realization
 preserves every wire distance and simultaneously realizes the logarithmic prices
@@ -273,62 +365,12 @@ theorem exists_completeCAT0Space_of_spectralPoint [Fintype V] [DecidableEq V] [N
       ∀ (T : PartyTensor K V) (y : ∀ i, T.Index i), T.entry y ≠ 0 →
         S.toPricedSpace.price f T = Real.log (F T) := by
   classical
-  -- Retain a finite realization at each stage, with no fixed bound on its size.
-  let P (d : FreeMagma V → FreeMagma V → ℝ) := ∃ (A : Type) (_ : Fintype A)
-      (_ : DecidableEq A) (G : SpectralPoint K A) (z : FreeMagma V → A),
-      (∀ s t, G.wireExponent (z s) (z t) = d s t) ∧
-      G.pull (z ∘ FreeMagma.of) = F
-  have start : P (fun s t => F.wireExponent (base s) (base t)) :=
-    ⟨V, inferInstance, inferInstance, F, base, fun _ _ => rfl, F.pull_id⟩
-  have price (d) (h : P d) : IsPrice K d := by
-    obtain ⟨A, _, _, G, z, h, _⟩ := h
-    exact (funext fun s => funext (h s)) ▸ (isPrice_wireExponent G).comp z
-  obtain ⟨d, hd, hof, hmid, D, hP, hlim⟩ :=
-    prop_space_midpoints (w := F.wireExponent) P start price (by
-      rintro d ⟨A, _, _, G, z, hz, hT⟩
-      obtain ⟨G', _, hb, he⟩ := G.exists_extend_keep (fun _ : Fin 2 => 1 / 2)
-        (fun _ => by norm_num) (by norm_num) ![Prod.fst, Prod.snd]
-      let g := Sum.map z (Prod.map z z)
-      refine ⟨fun s t => G'.wireExponent (g s) (g t), fun n => ?_,
-        fun s t => ?_, fun s t => ?_⟩
-      · refine ⟨_, _, _, G', g ∘ place n, fun _ _ => rfl, ?_⟩
-        have hz' : (g ∘ place n) ∘ FreeMagma.of = Sum.inl ∘ (z ∘ FreeMagma.of) := by
-          funext v
-          simp [g, place]
-        rw [hz', ← G'.pull_comp, he, hT]
-      · change G'.wireExponent (Sum.inl (z s)) (Sum.inl (z t)) = _
-        rw [← G'.pull_wireExponent, he, hz]
-      · have h1 := hb (.inl (z s)) (.inr (z s, z t))
-        have h2 := hb (.inl (z t)) (.inr (z s, z t))
-        simp only [Fin.sum_univ_two, Sum.elim_inl, Sum.elim_inr, id_eq, Matrix.cons_val_zero,
-          Matrix.cons_val_one, G.wireExponent_self, G.wireExponent_comm (z t) (z s)] at h1 h2
-        rw [← hz]
-        exact ⟨h1.trans_eq (by ring), h2.trans_eq (by ring)⟩)
-  let : PseudoMetricSpace (FreeMagma V) :=
-    { dist := d, dist_self := hd.self, dist_comm := hd.symm, dist_triangle := hd.triangle }
-  choose A a b G z hz ht using hP
-  let (n : ℕ) := a n
-  let (n : ℕ) := b n
-  let (n : ℕ) := (G n).wirePseudoMetricSpace
-  have hn (n : ℕ) : Nonempty (A n) := ⟨z n (.of (Classical.arbitrary V))⟩
-  choose S hs using fun n => SpectralSpace.exists_of_wireExponent (G n)
-  let U := Ultrafilter.of (atTop : Filter ℕ)
-  obtain ⟨Q, _, hQ⟩ := SpectralSpace.exists_of_rescaled_family (E := FreeMagma V)
-    S U z (fun _ => 1) (by
-      intro s t
-      change Tendsto (fun n => 1 * (G n).wireExponent (z n s) (z n t)) U (𝓝 (d s t))
-      simp only [one_mul, hz]
-      exact (hlim s t).mono_left (Ultrafilter.of_le _))
-  obtain ⟨R, hR⟩ := spectral_completion Q
-  refine ⟨_, inferInstance, complete_terms hd hmid, _, R, fun v => ↑(FreeMagma.of v),
-    fun a b => ?_, ?_⟩
-  · rw [UniformSpace.Completion.dist_eq]
-    exact hof a b
-  intro T y hy
-  rw [hR FreeMagma.of T y hy]
-  refine tendsto_nhds_unique (hQ FreeMagma.of T y hy) (tendsto_const_nhds.congr ?_)
-  intro n
-  rw [one_mul, hs n _ _ _ hy, ← SpectralPoint.pull_apply, ht]
+  let := F.wirePseudoMetricSpace
+  obtain ⟨P, hp⟩ := SpectralSpace.exists_of_wireExponent F
+  obtain ⟨X, m, h, e, S, f, hf, he⟩ := exists_completeCAT0Space_of_spectralSpace P
+  refine ⟨X, m, h, e, S, f, hf, fun T y hy => ?_⟩
+  exact (he id T y hy).trans ((hp id T y hy).trans
+    (congrArg Real.log (F.congr (antisymmRel_push_id T))))
 
 /-- **Asymptotic restriction via complete CAT(0) spaces.** Arbitrarily small exponential
 overhead suffices precisely when every placement in every complete CAT(0) spectral space

@@ -238,7 +238,9 @@ One triangle works for every size. In fact the maximum perimeter is attained at
 `omega K`. The key step in the
 [realization](../../CslibFrontier/Computability/Circuit/Arithmetic/Separation/Curvature/Curvature.lean)
 uses the price-preserving extension idea in [OpenAI’s Euclidean spectrum paper](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/build/curvature.tex#L172-L178).
-Here each midpoint step extends the entire spectral point. Localizing on
+One complete CAT(0) spectral space preserves the distances and every price for
+all finite placements, even when the original set of sites is infinite. Each
+finite stage fixes the original spectral point while adjoining midpoints. Localizing on
 the positive submonoid of old tensor classes preserves all prices simultaneously,
 including the binary diagonal that fixes normalization. A bare CAT(0) triangle leaves
 the spectral system and the shared-bit rate to be constructed.
