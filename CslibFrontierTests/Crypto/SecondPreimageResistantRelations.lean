@@ -406,12 +406,10 @@ example {f : List Bool → List Bool} {valid : ℕ → List Bool → Bool}
       PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       Game.SuccWithin (fun A n => ProbComp.eval (inversionGameOn (ignoreHeadBit f) valid A (n + 1)))
-        WithinInversionControl fun n B =>
-          ε n (Probability.ControlTime.preparePostControlProfile kGlue sGlue c d B) := by
+        WithinInversionControl fun n B => ε n (preparePostControlProfile kGlue sGlue c d B) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hred⟩ := oneWayOn_ignoreHeadBit_controlWithin hvalid hOWF
   have _ := fun B (hB : PolynomiallyBounded B.profile) =>
-    hneg (Probability.ControlTime.preparePostControlProfile kGlue sGlue c d B)
-      (Probability.ControlTime.polynomiallyBounded_preparePostSteps hB)
+    hneg (preparePostControlProfile kGlue sGlue c d B) (polynomiallyBounded_preparePostSteps hB)
   exact ⟨kGlue, sGlue, c, d, hc, hd, hred⟩
 
 -- Non-vacuity of `WithinSecondPreimageControl`, `WithinInversionControl`, and

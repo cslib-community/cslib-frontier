@@ -16,8 +16,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 
 Specializes `ControlTime.WithinControlProfile` to `Cslib.Crypto.Inverter` over
 `encProd encUnary encBits` (`WithinInversionControl`), and provides asymptotic recovery of
-`OneWayOn`, `OneWay`, and `OneWayPermutation` from negligible finite-control inversion bounds
-(`#5285`, `#11120`).
+`OneWayOn` and `OneWay` from negligible finite-control inversion bounds (`#5285`, `#11120`).
 
 ## Main definitions
 
@@ -30,8 +29,6 @@ Specializes `ControlTime.WithinControlProfile` to `Cslib.Crypto.Inverter` over
   `WithinInversionControl` bounds.
 * `Cslib.Crypto.oneWay_of_controlWithin`: asymptotic `OneWay` recovery from finite-control
   `WithinInversionControl` bounds.
-* `Cslib.Crypto.oneWayPermutation_of_controlWithin`: asymptotic `OneWayPermutation` recovery from
-  finite-control `WithinInversionControl` bounds.
 -/
 
 public section
@@ -66,21 +63,7 @@ theorem oneWay_of_controlWithin {f : List Bool → List Bool} {ε : ℕ → Cont
     (hinv : Game.SuccWithin (fun adversary n => ProbComp.eval (inversionGame f adversary n))
       WithinInversionControl ε)
     (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
-    OneWay f := by
-  refine OneWay.of_inversion_negligible hf fun adversary hPPT => ?_
-  obtain ⟨B, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hPPT
-  exact negligible_of_le (hneg B hb) fun n => hinv n B adversary (hw n)
-
-/-- Recover asymptotic `OneWayPermutation` from length-preserving bijectivity, polynomial-time
-evaluability, and finite-control `WithinInversionControl` bounds. -/
-theorem oneWayPermutation_of_controlWithin {f : List Bool → List Bool}
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hf : ComputableInPolyTime f encBits encBits)
-    (hlen : ∀ word, (f word).length = word.length) (hbij : Function.Bijective f)
-    (hinv : Game.SuccWithin (fun adversary n => ProbComp.eval (inversionGame f adversary n))
-      WithinInversionControl ε)
-    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
-    OneWayPermutation f :=
-  ⟨oneWay_of_controlWithin hf hinv hneg, hlen, hbij⟩
+    OneWay f :=
+  oneWayOn_true_iff.mp (oneWayOn_of_controlWithin hf (valid := fun _ _ => true) hinv hneg)
 
 end Cslib.Crypto
