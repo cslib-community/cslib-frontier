@@ -8651,6 +8651,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.PeresSharpGlobal
 public import CslibFrontier.Logics.SecondOrder.Krom.Ordered
 public import CslibFrontier.Logics.Propositional.CNF.Johnson.PolyTime
 public import CslibFrontier.Computability.WordRAM.Multiword.Exact.DivNorm
+public import CslibFrontier.Crypto.Negligible.Exp
 public import CslibFrontier.Computability.QueryComplexity.NisanSzegedy
 public import CslibFrontier.Foundations.Analysis.DiscreteChebyshev.GramBasis
 public import CslibFrontier.Crypto.Game.StatisticalIndistinguishability
@@ -17078,6 +17079,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommi
 public import CslibFrontier.Foundations.Combinatorics.TuttePolynomialAndStanleyReciprocity.ActivityAndBeta
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Computability.WordRAM.WordSize.AddressSpace.Single
+public import CslibFrontier.Crypto.Protocols.MPC.WorldPerturbation
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Sort.RunVal
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Space
 public import CslibFrontier.Languages.Probabilistic.QueryCount.Scale

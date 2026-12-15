@@ -11,26 +11,31 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Negligible
 public import CslibFrontier.Crypto.Protocols.MPC.Advantage.Concrete
-public import CslibFrontier.Crypto.Protocols.MPC.Composition.Concrete
+public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridGame
 public import CslibFrontier.Crypto.Protocols.MPC.RabinOT.FromOT
 public import CslibFrontier.Crypto.Protocols.MPC.RabinOT.ToOT
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Crypto.Negligible.Exp
+import CslibFrontier.Crypto.Protocols.MPC.Composition.Concrete
+import CslibFrontier.Crypto.Protocols.MPC.WorldPerturbation
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.Negligible
 
 /-!
 # Concrete Security, World Perturbation, and Sharpness for Rabin Oblivious Transfer
 
 This module develops resource-indexed `Game.IndistinguishableWithin` and `Game.SuccWithin`
-concrete security bounds, sampling budgets, statistical composition, oracle-world perturbation
-stability, and sharpness breaks for `CslibFrontier/Crypto/Protocols/MPC/RabinOT.lean`,
+concrete security bounds, sampling budgets, statistical composition, biased-channel stability, and
+sharpness breaks for `CslibFrontier/Crypto/Protocols/MPC/RabinOT.lean`,
 `CslibFrontier/Crypto/Protocols/MPC/RabinOT/FromOT.lean`, and
-`CslibFrontier/Crypto/Protocols/MPC/RabinOT/ToOT.lean` (`#11047`):
+`CslibFrontier/Crypto/Protocols/MPC/RabinOT/ToOT.lean` (`#11047`; general `m`-party
+world-perturbation lemmas reside in `CslibFrontier/Crypto/Protocols/MPC/WorldPerturbation.lean`):
 
-* **Client sampling budget and intrinsic Rabin-OT unpredictability (`Game.SuccWithin`):**
+1. **Client sampling budget and intrinsic Rabin-OT unpredictability (`Game.SuccWithin`):**
    * `biasedRationalRabinOTWorld a b` flips erasure coins with delivery ratio `min a b / b`
      (matching `rabinOTWorld` for `a = 1, b = 2`), and `isQueryBounded_run_biasedRabinOTWorld`
      shows a client making `c` private draws and `q` Rabin-OT queries uses at most `c + q`
@@ -47,17 +52,15 @@ stability, and sharpness breaks for `CslibFrontier/Crypto/Protocols/MPC/RabinOT.
      bound composing with any statistical `OT` realization of error `≤ ε n` by `ε n` and
      `2 * ε n`, specializing to `crepeauRoundtrip_indistinguishableWithin` (`6 * k` Rabin calls,
      error `2 * toNNReal (2 * exp (-k / 6))`).
-3. **General MPC oracle-world perturbation (`CloseTo`) and biased Rabin channels:**
-   * `closeTo_steps_evalWith_of_oracle` / `closeTo_evalWith_of_oracle`: replacing any
-     `MultiOracleWorld` `W₁` by a `δ`-close world `W₂` perturbs `proto.evalWith` by at most
-     `sc.oracleRounds * δ` and adds at most `sc.oracleRounds * δ` to `semiHonestAdvantage`.
-   * `biasedRationalRabinOTWorld a b` flips erasure coins with delivery ratio `a / b`, whose
-     distance to `rabinOTWorld` is `|a / b - 1 / 2|`.
+3. **Biased Rabin-OT channel distance (`CloseTo`):**
+   * `biasedRationalRabinOTWorld a b` flips erasure coins with delivery ratio `min a b / b`,
+     whose distance to `rabinOTWorld` is `|((min a b : ℕ) : ℝ) / b - 1 / 2|` unconditionally for
+     all `[NeZero b]`.
 4. **Concrete security, exact receiver privacy, correctness, and asymptotics for Crépeau OT:**
    * `crepeauOT_indistinguishableWithin` and `crepeauOT_indistinguishableWithin_biased` lift
      statistical semi-honest security to `Game.IndistinguishableWithin` in `rabinOTWorld`
      (`2 * exp (-k / 6)`) and in `biasedRationalRabinOTWorld`
-     (`2 * exp (-k / 6) + 3 * k * |a / b - 1 / 2|`).
+     (`2 * exp (-k / 6) + 3 * k * |((min (a n) (b n) : ℕ) : ℝ) / b n - 1 / 2|`).
    * `crepeauOT_receiverPrivacy_indistinguishableWithin` lifts exact `0`-error receiver choice-bit
      privacy against corrupted sender views `{0}`.
    * `crepeauOT_outputError_succWithin` and `crepeauOT_outputError_biased_succWithin` package
@@ -89,7 +92,7 @@ stability, and sharpness breaks for `CslibFrontier/Crypto/Protocols/MPC/RabinOT.
   `Cslib.Crypto.Protocols.MPC.crepeauRoundtripSim`: self-composition of `otBoolToRabinProtocol`
   with `crepeauOTProtocol k`.
 * `Cslib.Crypto.Protocols.MPC.biasedRationalRabinOTWorld`: biased-erasure `MultiOracleWorld` with
-  rational delivery rate `a / b`.
+  rational delivery rate `min a b / b`.
 * `Cslib.Crypto.Protocols.MPC.crepeauSenderViewGame`,
   `Cslib.Crypto.Protocols.MPC.crepeauOTOutputErrorGame`: concrete sender-view and output-error
   games for `crepeauOTProtocol`.
@@ -109,9 +112,8 @@ stability, and sharpness breaks for `CslibFrontier/Crypto/Protocols/MPC/RabinOT.
   `Cslib.Crypto.Protocols.MPC.otBoolToRabin_compose_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.crepeauRoundtrip_indistinguishableWithin`: concrete `FromOT` lifts
   and statistical OT substitutions.
-* `Cslib.Crypto.Protocols.MPC.closeTo_evalWith_of_oracle`,
-  `Cslib.Crypto.Protocols.MPC.semiHonestAdvantage_le_add_mul_of_oracleCloseTo`: general
-  `oracleRounds * δ` world-perturbation bounds.
+* `Cslib.Crypto.Protocols.MPC.closeTo_rabinOTWorld_biasedRational`: exact `CloseTo` distance of
+  `biasedRationalRabinOTWorld a b` from `rabinOTWorld`.
 * `Cslib.Crypto.Protocols.MPC.crepeauOT_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.crepeauOT_indistinguishableWithin_biased`,
   `Cslib.Crypto.Protocols.MPC.crepeauOT_receiverPrivacy_indistinguishableWithin`,
@@ -273,13 +275,8 @@ theorem succProbability_rabinSenderBitGuessGame_le (A : (n : ℕ) → Option Boo
     simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
       PMF.bind_apply, PMF.pure_apply, ← mul_add]
     rw [tsum_bool, tsum_bool]
-    have hb1 : (false == false) = true := rfl
-    have hb2 : (true == false) = false := rfl
-    have hb3 : (false == true) = false := rfl
-    have hb4 : (true == true) = true := rfl
-    rw [hb1, hb2, hb3, hb4]
-    rw [show (true = false) ↔ False from by decide, show (true = true) ↔ True from by decide]
-    simp only [ite_true, ite_false, mul_one, mul_zero, add_zero, zero_add]
+    simp only [beq_self_eq_true, Bool.true_beq, Bool.false_beq, Bool.not_true, Bool.true_eq_false,
+      ↓reduceIte, mul_one, mul_zero, add_zero, zero_add]
     have hp := (ProbComp.eval (A n none)).tsum_coe
     rw [tsum_bool] at hp
     rw [hp, mul_one]
@@ -489,137 +486,35 @@ theorem crepeauRoundtrip_indistinguishableWithin {Resource : Type*} (k : ℕ →
         (Real.coe_toNNReal _ (by positivity)).symm)
     Within
 
-/-! ### 3. General MPC oracle-world perturbation (`CloseTo`) and biased Rabin channels -/
+/-! ### 3. Biased Rabin-OT channel distance (`CloseTo`) -/
 
-/-- Shifting a `MultiOracleWorld` from `W₁` to `W₂` by at most `δ` in `CloseTo` statistical
-distance per oracle call perturbs `steps.evalWith` by at most `sc.oracleRounds * δ`. -/
-theorem closeTo_steps_evalWith_of_oracle {m : ℕ} {spec : MultiOracleSpec}
-    {State Out : Fin m → Type} {sc : Schedule m spec} (steps : Steps State Out sc)
-    (W₁ W₂ : MultiOracleWorld spec) (δ : ℝ≥0∞)
-    (hW : ∀ op q, CloseTo (ProbComp.eval (W₁ op q)) (ProbComp.eval (W₂ op q)) δ)
-    (st : (i : Fin m) → State i) :
-    CloseTo (steps.evalWith W₁ st) (steps.evalWith W₂ st) ((sc.oracleRounds : ℝ≥0∞) * δ) := by
-  induction steps with
-  | done _ => simp [Steps.evalWith_done, Schedule.oracleRounds]
-  | message _ next ih =>
-    simpa [Steps.evalWith_message, Schedule.oracleRounds] using (ih _).map _
-  | oracle query next ih =>
-    rw [Steps.evalWith_oracle, Steps.evalWith_oracle, Schedule.oracleRounds]
-    refine ((hW _ _).bind fun _ _ => (ih _).map _).mono ?_
-    push_cast
-    ring_nf
-    rfl
-
-/-- Shifting a `MultiOracleWorld` from `W₁` to `W₂` by at most `δ` per oracle call perturbs
-`proto.evalWith` by at most `sc.oracleRounds * δ`. -/
-theorem closeTo_evalWith_of_oracle {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
-    {In Coins Out : Fin m → Type} (proto : Protocol m spec sc In Coins Out)
-    (W₁ W₂ : MultiOracleWorld spec) (δ : ℝ≥0∞)
-    (hW : ∀ op q, CloseTo (ProbComp.eval (W₁ op q)) (ProbComp.eval (W₂ op q)) δ)
-    (x : (i : Fin m) → In i) :
-    CloseTo (proto.evalWith W₁ x) (proto.evalWith W₂ x) ((sc.oracleRounds : ℝ≥0∞) * δ) := by
-  rw [Protocol.evalWith_eq, Protocol.evalWith_eq]
-  exact CloseTo.bind_right _ fun _ _ =>
-    (closeTo_steps_evalWith_of_oracle proto.steps W₁ W₂ δ hW _).map _
-
-/-- Shifting a protocol's oracle world from `W₁` to `W₂` by `δ` per oracle call adds at most
-`sc.oracleRounds * δ` to `semiHonestAdvantage`. -/
-theorem semiHonestAdvantage_le_add_mul_of_oracleCloseTo {m : ℕ} {spec : MultiOracleSpec}
-    {sc : Schedule m spec} {In Coins Out : Fin m → Type}
-    (proto : Protocol m spec sc In Coins Out) (W₁ W₂ : MultiOracleWorld spec)
-    (f : Functionality m In Out) (I : Finset (Fin m)) (S : CoalitionSimulator sc In Coins Out I)
-    (x : (i : Fin m) → In i)
-    (D : ((i : I) → PartyView In Coins sc i) × ((i : Fin m) → Out i) → ProbComp Bool)
-    {δ : ℝ≥0}
-    (hW : ∀ op q, CloseTo (ProbComp.eval (W₁ op q)) (ProbComp.eval (W₂ op q)) δ) :
-    semiHonestAdvantage proto W₂ f I S x D ≤
-      semiHonestAdvantage proto W₁ f I S x D + (sc.oracleRounds : ℝ≥0) * δ :=
-  semiHonestAdvantage_le_add_of_closeTo proto W₁ W₂ f I S x D
-    (by simpa [ENNReal.coe_mul] using closeTo_evalWith_of_oracle proto W₁ W₂ δ hW x)
-
-private theorem uniform_fin_decide_lt_map (a b : ℕ) [NeZero b] (ha : a ≤ b) :
-    ((PMF.uniformOfFintype (Fin b)).map (fun i : Fin b => decide (i.val < a))) true =
-        (a : ℝ≥0∞) / b ∧
-      ((PMF.uniformOfFintype (Fin b)).map (fun i : Fin b => decide (i.val < a))) false =
-        ((b - a : ℕ) : ℝ≥0∞) / b := by
-  have htrue : (Finset.univ.filter fun i : Fin b => decide (i.val < a) = true).card = a := by
-    have hmap : Finset.univ.filter (fun i : Fin b => decide (i.val < a) = true) =
-        (Finset.range a).attach.image fun x =>
-          ⟨x.val, Nat.lt_of_lt_of_le (Finset.mem_range.mp x.property) ha⟩ := by
-      ext ⟨j, hj⟩
-      simp only [Finset.mem_filter, Finset.mem_univ, decide_eq_true_eq, true_and,
-        Finset.mem_image, Finset.mem_attach, Subtype.exists, Finset.mem_range, Fin.mk.injEq]
-      exact ⟨fun h => ⟨j, h, rfl⟩, fun ⟨_, hk, heq⟩ => heq ▸ hk⟩
-    rw [hmap, Finset.card_image_of_injective _ (fun ⟨_, _⟩ ⟨_, _⟩ h =>
-      Subtype.ext (congrArg Fin.val h)), Finset.card_attach, Finset.card_range]
-  have hcard : ∀ flag : Bool,
-      (Finset.univ.filter fun i : Fin b => decide (i.val < a) = flag).card =
-        if flag then a else b - a := by
-    intro flag
-    cases flag
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      have hsum := Finset.card_filter_add_card_filter_not (s := Finset.univ)
-        (fun i : Fin b => decide (i.val < a) = true)
-      simp only [Bool.not_eq_true, Finset.card_univ, Fintype.card_fin, htrue] at hsum
-      omega
-    · exact htrue
-  have heval : ∀ flag : Bool,
-      ((PMF.uniformOfFintype (Fin b)).map (fun i : Fin b => decide (i.val < a))) flag =
-        ((if flag then a else b - a : ℕ) : ℝ≥0∞) / b := fun flag => by
-    rw [PMF.map_apply, tsum_fintype]
-    simp_rw [PMF.uniformOfFintype_apply, Fintype.card_fin]
-    have hsum : (∑ i : Fin b, if flag = decide (i.val < a) then (b : ℝ≥0∞)⁻¹ else 0) =
-        ∑ _i ∈ Finset.univ.filter (fun i : Fin b => decide (i.val < a) = flag),
-          (b : ℝ≥0∞)⁻¹ := by
-      rw [Finset.sum_filter]
-      exact Finset.sum_congr rfl fun i _ => by simp only [eq_comm]
-    rw [hsum, Finset.sum_const, hcard flag, nsmul_eq_mul, div_eq_mul_inv]
-  exact ⟨heval true, heval false⟩
-
-/-- Exact `CloseTo` statistical distance `|(a : ℝ) / b - 1 / 2|` between `rabinOTWorld` and
-`biasedRationalRabinOTWorld a b` for `a ≤ b`, `[NeZero b]`. -/
-theorem closeTo_rabinOTWorld_biasedRational (a b : ℕ) [NeZero b] (ha : a ≤ b)
+/-- Exact `CloseTo` statistical distance `|((min a b : ℕ) : ℝ) / b - 1 / 2|` between
+`rabinOTWorld` and `biasedRationalRabinOTWorld a b` for every `a b : ℕ` with `[NeZero b]`. -/
+theorem closeTo_rabinOTWorld_biasedRational (a b : ℕ) [NeZero b]
     (q : (s : Fin 2) → rabinOTSpec.Query () s) :
     CloseTo (ProbComp.eval (rabinOTWorld () q))
       (ProbComp.eval (biasedRationalRabinOTWorld a b () q))
-      (ENNReal.ofReal |(a : ℝ) / b - 1 / 2|) := by
-  have hb : 0 < b := Nat.pos_of_neZero b
+      (ENNReal.ofReal |((min a b : ℕ) : ℝ) / b - 1 / 2|) := by
   have hmap : ProbComp.eval (biasedRationalRabinOTWorld a b () q) =
       ((PMF.uniformOfFintype (Fin b)).map fun i : Fin b => decide (i.val < a)).map
         (rabinOTAnswer q) := by
     dsimp only [biasedRationalRabinOTWorld]
     rw [ProbComp.eval_bind, ProbComp.eval_uniform]
     simp_rw [ProbComp.eval_pure]
-    change (PMF.uniformOfFintype (Fin b)).map
-        ((rabinOTAnswer q) ∘ fun i : Fin b => decide (i.val < a)) =
-      ((PMF.uniformOfFintype (Fin b)).map fun i : Fin b => decide (i.val < a)).map
-        (rabinOTAnswer q)
-    rw [← PMF.map_comp]
+    change PMF.map ((rabinOTAnswer q) ∘ fun i : Fin b => decide (i.val < a))
+      (PMF.uniformOfFintype (Fin b)) = _
+    exact (PMF.map_comp _ _ _).symm
   rw [eval_rabinOTWorld, hmap]
   refine CloseTo.map ?_ (rabinOTAnswer q)
-  rw [closeTo_iff_tsum_tsub_le, tsum_bool]
-  obtain ⟨ht, hf⟩ := uniform_fin_decide_lt_map a b ha
-  rw [ht, hf]
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat]
-  have ha_nonneg : 0 ≤ (a : ℝ) / b := by positivity
-  have hsub1 : 0 ≤ 1 - (a : ℝ) / b :=
-    sub_nonneg.mpr ((div_le_one (Nat.cast_pos.mpr hb)).mpr (Nat.cast_le.mpr ha))
-  have h1 : (2 : ℝ≥0∞)⁻¹ = ENNReal.ofReal (1 / 2) := by norm_num [ENNReal.ofReal_div_of_pos]
-  have h2 : (a : ℝ≥0∞) / b = ENNReal.ofReal ((a : ℝ) / b) := by
-    rw [ENNReal.ofReal_div_of_pos (Nat.cast_pos.mpr hb), ENNReal.ofReal_natCast,
-      ENNReal.ofReal_natCast]
-  have h3 : ((b - a : ℕ) : ℝ≥0∞) / b = ENNReal.ofReal (1 - (a : ℝ) / b) := by
-    rw [← ENNReal.ofReal_natCast (b - a), ← ENNReal.ofReal_natCast b,
-      ← ENNReal.ofReal_div_of_pos (Nat.cast_pos.mpr hb), Nat.cast_sub ha, sub_div,
-      div_self (Nat.cast_ne_zero.mpr hb.ne')]
-  rw [h1, h2, h3, ← ENNReal.ofReal_sub _ hsub1, ← ENNReal.ofReal_sub _ ha_nonneg]
-  rcases le_or_gt ((a : ℝ) / b) (1 / 2) with hle | hgt
-  · have hsub : 1 / 2 - (1 - (a : ℝ) / b) ≤ 0 := by linarith
-    rw [ENNReal.ofReal_of_nonpos hsub, zero_add]
-    exact ENNReal.ofReal_le_ofReal (by rw [abs_of_nonpos (by linarith)]; linarith)
-  · have hsub : 1 / 2 - (a : ℝ) / b ≤ 0 := by linarith
-    rw [ENNReal.ofReal_of_nonpos hsub, add_zero]
-    exact ENNReal.ofReal_le_ofReal (by rw [abs_of_pos (by linarith)]; linarith)
+  rw [Game.closeTo_iff_coe_advantage_le, ← ENNReal.ofReal_coe_nnreal, Game.coe_advantage]
+  refine ENNReal.ofReal_le_ofReal ?_
+  have h1 : (Game.succProbability (PMF.uniformOfFintype Bool) : ℝ) = 1 / 2 := by
+    simp [Game.succProbability, ENNReal.toNNReal_ofNat]
+  have h2 : (Game.succProbability ((PMF.uniformOfFintype (Fin b)).map fun i : Fin b =>
+      decide (i.val < a)) : ℝ) = ((min a b : ℕ) : ℝ) / b := by
+    rw [Game.coe_succProbability, Probability.uniformFin_decide_lt, Nat.min_comm,
+      ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_natCast]
+  rw [h1, h2, abs_sub_comm]
 
 /-! ### 4. Concrete security, exact receiver privacy, correctness, and asymptotics for Crépeau OT -/
 
@@ -640,10 +535,10 @@ theorem crepeauOT_indistinguishableWithin {Resource : Type*} (k : ℕ → ℕ)
     (Real.coe_toNNReal _ (by positivity)).symm
 
 /-- Concrete statistical semi-honest security of `crepeauOTProtocol (k n)` over a biased Rabin-OT
-channel `biasedRationalRabinOTWorld (a n) (b n)`: total advantage is bounded by
-`2 * exp (-k n / 6) + 3 * k n * |a n / b n - 1 / 2|`. -/
+channel `biasedRationalRabinOTWorld (a n) (b n)`: total advantage is bounded unconditionally by
+`2 * exp (-k n / 6) + 3 * k n * |((min (a n) (b n) : ℕ) : ℝ) / b n - 1 / 2|`. -/
 theorem crepeauOT_indistinguishableWithin_biased {Resource : Type*} (k a b : ℕ → ℕ)
-    [∀ n, NeZero (b n)] (ha : ∀ n, a n ≤ b n) (I : Finset (Fin 2))
+    [∀ n, NeZero (b n)] (I : Finset (Fin 2))
     (x : (n : ℕ) → (s : Fin 2) → (otSpec Bool).Query () s)
     (Within : ℕ → Resource →
       ((n : ℕ) → JointDistinguisher (crepeauOTSchedule (k n)) ((otSpec Bool).Query ())
@@ -654,17 +549,17 @@ theorem crepeauOT_indistinguishableWithin_biased {Resource : Type*} (k a b : ℕ
         (biasedRationalRabinOTWorld (a n) (b n)) I (x n) (D n) n)
       Within (fun n _ =>
         Real.toNNReal (2 * Real.exp (-(k n : ℝ) / 6)) +
-          (3 * k n : ℝ≥0) * ⟨|(a n : ℝ) / b n - 1 / 2|, abs_nonneg _⟩) := by
+          (3 * k n : ℝ≥0) * ⟨|((min (a n) (b n) : ℕ) : ℝ) / b n - 1 / 2|, abs_nonneg _⟩) := by
   intro n _ D _
-  let δ : ℝ≥0 := ⟨|(a n : ℝ) / b n - 1 / 2|, abs_nonneg _⟩
+  let δ : ℝ≥0 := ⟨|((min (a n) (b n) : ℕ) : ℝ) / b n - 1 / 2|, abs_nonneg _⟩
   have hclose : ∀ op q, CloseTo (ProbComp.eval (rabinOTWorld op q))
       (ProbComp.eval (biasedRationalRabinOTWorld (a n) (b n) op q)) (δ : ℝ≥0∞) :=
     fun op q => by
       obtain rfl := PUnit.ext op ()
-      have hδ : (δ : ℝ≥0∞) = ENNReal.ofReal |(a n : ℝ) / b n - 1 / 2| :=
+      have hδ : (δ : ℝ≥0∞) = ENNReal.ofReal |((min (a n) (b n) : ℕ) : ℝ) / b n - 1 / 2| :=
         (ENNReal.ofReal_eq_coe_nnreal (abs_nonneg _)).symm
       rw [hδ]
-      exact closeTo_rabinOTWorld_biasedRational (a n) (b n) (ha n) q
+      exact closeTo_rabinOTWorld_biasedRational (a n) (b n) q
   have hadv := semiHonestAdvantage_le_add_mul_of_oracleCloseTo (crepeauOTProtocol (k n))
     rabinOTWorld (biasedRationalRabinOTWorld (a n) (b n)) (otWorld Bool ()) I
     (crepeauOTSim (k n) I) (x n) (D n) hclose
@@ -745,30 +640,30 @@ theorem crepeauOT_outputError_succWithin {Resource : Type*} (k : ℕ → ℕ)
 
 /-- Concrete statistical correctness (`Game.SuccWithin`) of `crepeauOTProtocol (k n)` in the biased
 channel `biasedRationalRabinOTWorld (a n) (b n)`: output mismatch probability is at most
-`2 * exp (-k n / 6) + 3 * k n * |a n / b n - 1 / 2|`. -/
+`2 * exp (-k n / 6) + 3 * k n * |((min (a n) (b n) : ℕ) : ℝ) / b n - 1 / 2|` unconditionally. -/
 theorem crepeauOT_outputError_biased_succWithin {Resource : Type*} (k a b : ℕ → ℕ)
-    [∀ n, NeZero (b n)] (ha : ∀ n, a n ≤ b n)
+    [∀ n, NeZero (b n)]
     (x : (n : ℕ) → (i : Fin 2) → (otSpec Bool).Query () i)
     (Within : ℕ → Resource → Unit → Prop) :
     Game.SuccWithin
       (crepeauOTOutputErrorGame k (fun n => biasedRationalRabinOTWorld (a n) (b n)) x)
       Within (fun n _ =>
         Real.toNNReal (2 * Real.exp (-(k n : ℝ) / 6)) +
-          (3 * k n : ℝ≥0) * ⟨|(a n : ℝ) / b n - 1 / 2|, abs_nonneg _⟩) := by
+          (3 * k n : ℝ≥0) * ⟨|((min (a n) (b n) : ℕ) : ℝ) / b n - 1 / 2|, abs_nonneg _⟩) := by
   intro n _ u _
   rcases u with ⟨⟩
   have hclose := closeTo_evalWith_of_oracle (crepeauOTProtocol (k n)) rabinOTWorld
     (biasedRationalRabinOTWorld (a n) (b n))
-    (ENNReal.ofReal |(a n : ℝ) / b n - 1 / 2|)
+    (ENNReal.ofReal |((min (a n) (b n) : ℕ) : ℝ) / b n - 1 / 2|)
     (fun op q => by
       obtain rfl := PUnit.ext op ()
-      exact closeTo_rabinOTWorld_biasedRational (a n) (b n) (ha n) q)
+      exact closeTo_rabinOTWorld_biasedRational (a n) (b n) q)
     (x n)
   rw [oracleRounds_crepeauOTSchedule] at hclose
   have hcloseReal :
       CloseTo ((crepeauOTProtocol (k n)).evalWith rabinOTWorld (x n))
         ((crepeauOTProtocol (k n)).evalWith (biasedRationalRabinOTWorld (a n) (b n)) (x n))
-        (ENNReal.ofReal ((3 * k n : ℝ) * |(a n : ℝ) / b n - 1 / 2|)) := by
+        (ENNReal.ofReal ((3 * k n : ℝ) * |((min (a n) (b n) : ℕ) : ℝ) / b n - 1 / 2|)) := by
     refine hclose.mono (le_of_eq ?_)
     rw [ENNReal.ofReal_mul (by positivity), ENNReal.ofReal_mul (by positivity)]
     push_cast
@@ -779,35 +674,23 @@ theorem crepeauOT_outputError_biased_succWithin {Resource : Type*} (k a b : ℕ 
     (fun n => biasedRationalRabinOTWorld (a n) (b n)) x n
   have h1 : (Game.succProbability
       (crepeauOTOutputErrorGame k (fun n => biasedRationalRabinOTWorld (a n) (b n)) x () n) : ℝ) ≤
-      2 * Real.exp (-(k n : ℝ) / 6) + (3 * (k n : ℝ)) * |(a n : ℝ) / b n - 1 / 2| := by
+      2 * Real.exp (-(k n : ℝ) / 6) +
+        (3 * (k n : ℝ)) * |((min (a n) (b n) : ℕ) : ℝ) / b n - 1 / 2| := by
     linarith [(abs_le.mp hdiff).2]
   have hle2 : ((Real.toNNReal (2 * Real.exp (-(k n : ℝ) / 6)) : ℝ≥0) : ℝ) =
       2 * Real.exp (-(k n : ℝ) / 6) :=
     Real.coe_toNNReal _ (by positivity)
   have hcoe :
       ((Real.toNNReal (2 * Real.exp (-(k n : ℝ) / 6)) +
-          (3 * k n : ℝ≥0) * ⟨|(a n : ℝ) / b n - 1 / 2|, abs_nonneg _⟩ : ℝ≥0) : ℝ) =
-        2 * Real.exp (-(k n : ℝ) / 6) + (3 * (k n : ℝ)) * |(a n : ℝ) / b n - 1 / 2| := by
+          (3 * k n : ℝ≥0) *
+            ⟨|((min (a n) (b n) : ℕ) : ℝ) / b n - 1 / 2|, abs_nonneg _⟩ : ℝ≥0) : ℝ) =
+        2 * Real.exp (-(k n : ℝ) / 6) +
+          (3 * (k n : ℝ)) * |((min (a n) (b n) : ℕ) : ℝ) / b n - 1 / 2| := by
     push_cast
     rw [hle2]
     rfl
   rw [← NNReal.coe_le_coe]
   exact h1.trans_eq hcoe.symm
-
-private theorem negligible_two_mul_exp_neg_div_six :
-    Negligible fun k : ℕ => Real.toNNReal (2 * Real.exp (-(k : ℝ) / 6)) := by
-  have hr : Real.exp (-1 / 6) < 1 := Real.exp_lt_one_iff.mpr (by norm_num)
-  have hgeo : Negligible fun k : ℕ => (Real.toNNReal (Real.exp (-1 / 6))) ^ k :=
-    negligible_geometric (Real.toNNReal_lt_one.mpr hr)
-  have hle : ∀ k : ℕ, Real.toNNReal (2 * Real.exp (-(k : ℝ) / 6)) ≤
-      2 * (Real.toNNReal (Real.exp (-1 / 6))) ^ k := fun k => by
-    rw [Real.toNNReal_le_iff_le_coe, NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_pow,
-      Real.coe_toNNReal _ (Real.exp_pos _).le]
-    have hk : Real.exp (-(k : ℝ) / 6) = Real.exp (-1 / 6) ^ k := by
-      rw [← Real.exp_natCast_mul]
-      ring_nf
-    rw [hk]
-  negligible using hle
 
 /-- Asymptotic negligibility of `crepeauOTProtocol k` semi-honest distinguishing advantage in `k`
 uniformly over arbitrary input and unbounded distinguisher families (with uncertified
@@ -818,7 +701,7 @@ theorem negligible_semiHonestAdvantage_crepeauOT (I : Finset (Fin 2))
       (crepeauOTSchedule k) i) × ((i : Fin 2) → (otSpec Bool).Answer () i) → ProbComp Bool) :
     Negligible fun k => semiHonestAdvantage (crepeauOTProtocol k) rabinOTWorld (otWorld Bool ()) I
       (crepeauOTSim k I) (x k) (D k) :=
-  negligible_of_coe_le negligible_two_mul_exp_neg_div_six fun k =>
+  negligible_of_coe_le (negligible_toNNReal_mul_exp_neg_div 2 (by norm_num)) fun k =>
     semiHonestAdvantage_crepeauOT_le k I (x k) (D k)
 
 /-- Asymptotic negligibility of `crepeauOTProtocol k` correctness failure probability in `k`. -/
@@ -826,24 +709,15 @@ theorem negligible_crepeauOT_outputError
     (x : (k : ℕ) → (i : Fin 2) → (otSpec Bool).Query () i) :
     Negligible fun k => Game.succProbability
       (crepeauOTOutputErrorGame id (fun _ => rabinOTWorld) x () k) :=
-  negligible_of_coe_le negligible_two_mul_exp_neg_div_six fun k =>
+  negligible_of_coe_le (negligible_toNNReal_mul_exp_neg_div 2 (by norm_num)) fun k =>
     (succProbability_crepeauOTOutputErrorGame id (fun _ => rabinOTWorld) x k).trans
       (crepeauOT_output_error_le k (x k))
 
 /-! ### 5. Sharpness and channel / randomness counterexamples -/
 
-private theorem eval_biasedRational_one (q : (s : Fin 2) → rabinOTSpec.Query () s) :
-    ProbComp.eval (biasedRationalRabinOTWorld 1 1 () q) =
-      PMF.pure (rabinOTAnswer q true) := by
-  dsimp only [biasedRationalRabinOTWorld]
-  rw [ProbComp.eval_bind, ProbComp.eval_uniform]
-  ext y
-  rw [PMF.bind_apply, tsum_fintype, Fin.sum_univ_one]
-  simp [PMF.uniformOfFintype_apply, ProbComp.eval_pure]
-
-private theorem eval_biasedRational_zero (q : (s : Fin 2) → rabinOTSpec.Query () s) :
-    ProbComp.eval (biasedRationalRabinOTWorld 0 1 () q) =
-      PMF.pure (rabinOTAnswer q false) := by
+private theorem eval_biasedRational_one_denom (a : ℕ) (q : (s : Fin 2) → rabinOTSpec.Query () s) :
+    ProbComp.eval (biasedRationalRabinOTWorld a 1 () q) =
+      PMF.pure (rabinOTAnswer q (decide (0 < a))) := by
   dsimp only [biasedRationalRabinOTWorld]
   rw [ProbComp.eval_bind, ProbComp.eval_uniform]
   ext y
@@ -862,7 +736,7 @@ theorem succProbability_rabinSenderBitGuessGame_biased_one (n : ℕ) :
   have hmap : ∀ b : Bool,
       ProbComp.eval (biasedRationalRabinOTWorld 1 1 () (rabinQuery b)) =
         PMF.pure (rabinOTAnswer (rabinQuery b) true) :=
-    fun b => eval_biasedRational_one (rabinQuery b)
+    fun b => eval_biasedRational_one_denom 1 (rabinQuery b)
   have hopt : ∀ b : Bool, (rabinOTAnswer (rabinQuery b) true 1).getD false = b :=
     fun b => by cases b <;> rfl
   simp_rw [hmap, PMF.pure_bind, hopt]
@@ -896,7 +770,7 @@ theorem succProbability_rabinErasureGuessGame_biased_zero (b : ℕ → Bool) (n 
       (rabinErasureGuessGame (biasedRationalRabinOTWorld 0 1) b
         rabinAlwaysErasedPredictor n) = 1 := by
   dsimp only [rabinErasureGuessGame, rabinAlwaysErasedPredictor, Game.succProbability]
-  rw [ProbComp.eval_bind, eval_biasedRational_zero, PMF.pure_bind, ProbComp.eval_bind,
+  rw [ProbComp.eval_bind, eval_biasedRational_one_denom 0, PMF.pure_bind, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.pure_bind, ProbComp.eval_pure]
   simp
 
@@ -912,16 +786,12 @@ theorem not_rabinErasureGuess_biased_zero_succWithin_of_lt {Resource : Type*} (b
   refine Game.IndistinguishableWithin.not_of_lt n₀ r₀ rabinAlwaysErasedPredictor hadm ?_
   simpa [succProbability_rabinErasureGuessGame_biased_zero b n₀] using hε
 
-/-- Receiver's output component (`slot 1`) of a `rabinOTSpec` answer tuple. -/
-@[expose] def rabinAnsOne (y : (i : Fin 2) → rabinOTSpec.Answer () i) : Option Bool :=
-  y 1
-
 /-- Corrupt-receiver (`I = {1}`) distinguisher checking whether the receiver obtained
 `some true`. -/
 @[expose] def rabinSomeTrueDistinguisher (sc : Schedule 2 (otSpec (Option Bool)))
     (Coins : Fin 2 → Type) :
     JointDistinguisher sc (rabinOTSpec.Query ()) Coins (rabinOTSpec.Answer ()) {1} :=
-  fun r => pure (rabinAnsOne r.2 == some true)
+  fun r => pure ((show Option Bool from r.2 1) == some true)
 
 /-- In `otToRabinProtocol`, a corrupt receiver `{1}` distinguishes `x₀ = (false, ())` from
 `x₁ = (true, ())` with exact advantage `1 / 2` (consistent with `rabinOTFunctionality` revealing
@@ -937,7 +807,7 @@ theorem advantage_otToRabin_corruptReceiver_eq_half (n : ℕ) :
       jointRealGame otToRabinProtocol (otWorld (Option Bool)) {1} x
         (rabinSomeTrueDistinguisher (seqBatchOTSchedule 1 (Option Bool)) RabinOTCoins) n =
       (ProbComp.eval (rabinOTFunctionality x)).bind
-        (fun y => ProbComp.eval (pure (rabinAnsOne y == some true))) := fun x => by
+        (fun y => ProbComp.eval (pure ((show Option Bool from y 1) == some true))) := fun x => by
     rw [jointRealGame, Protocol.realJoint, PMF.bind_map]
     dsimp only [rabinSomeTrueDistinguisher, Function.comp_def, Prod.map]
     rw [← map_snd_evalWith_otToRabin x, PMF.bind_map]
@@ -946,7 +816,7 @@ theorem advantage_otToRabin_corruptReceiver_eq_half (n : ℕ) :
   dsimp only [rabinOTFunctionality]
   rw [eval_rabinOTWorld, eval_rabinOTWorld, PMF.bind_map, PMF.bind_map]
   dsimp only [Function.comp_def]
-  simp only [ProbComp.eval_pure, rabinAnsOne, rabinOTAnswer_one, Game.advantage,
+  simp only [ProbComp.eval_pure, rabinOTAnswer_one, Game.advantage,
     Game.succProbability, PMF.bind_apply, PMF.pure_apply]
   rw [tsum_bool, tsum_bool]
   simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat]
@@ -955,27 +825,34 @@ theorem advantage_otToRabin_corruptReceiver_eq_half (n : ℕ) :
   have h2 : (2 : ℝ≥0∞).toNNReal = 2 := rfl
   exact Subtype.ext (by simp [nnDist, NNReal.dist_eq, h2])
 
+private def otToRabinNoCoinsQuery :
+    Fin 1 → (s : Fin 2) → rabinOTSpec.Query () s × RabinOTCoins s → OTIn (Option Bool) s :=
+  fun _ s => Fin.cases
+    (motive := fun s => rabinOTSpec.Query () s × RabinOTCoins s → OTIn (Option Bool) s)
+    (fun st : Bool × Bool => if st.2 then (none, some st.1) else (some st.1, none))
+    (fun _ st => st.2) s
+
+private def otToRabinNoCoinsOut :
+    (s : Fin 2) → rabinOTSpec.Query () s × RabinOTCoins s →
+      (Fin 1 → OTOut (Option Bool) s) → rabinOTSpec.Answer () s :=
+  fun s => Fin.cases
+    (motive := fun s => rabinOTSpec.Query () s × RabinOTCoins s →
+      (Fin 1 → OTOut (Option Bool) s) → rabinOTSpec.Answer () s)
+    (fun _ _ => ()) (fun _ _ ans => ans 0) s
+
 /-- Deterministic zero-randomness variant of `otToRabinProtocol`: both `s` and `c` are fixed to
 `false`, eliminating erasures completely. -/
-@[expose] noncomputable def otToRabinNoCoinsProtocol :
+noncomputable def otToRabinNoCoinsProtocol :
     Protocol 2 (otSpec (Option Bool)) (seqBatchOTSchedule 1 (Option Bool)) (rabinOTSpec.Query ())
       RabinOTCoins (rabinOTSpec.Answer ()) where
   sampleCoins := fun i => pure (Fin.cases (motive := RabinOTCoins) false (fun _ => false) i)
-  steps := seqOTSteps 1
-    (fun _ s => Fin.cases
-      (motive := fun s => rabinOTSpec.Query () s × RabinOTCoins s → OTIn (Option Bool) s)
-      (fun st => (fun (b s : Bool) => if s then (none, some b) else (some b, none)) st.1 st.2)
-      (fun _ st => st.2) s)
-    (fun s => Fin.cases
-      (motive := fun s => rabinOTSpec.Query () s × RabinOTCoins s →
-        (Fin 1 → OTOut (Option Bool) s) → rabinOTSpec.Answer () s)
-      (fun _ _ => ()) (fun _ _ ans => ans 0) s)
+  steps := seqOTSteps 1 otToRabinNoCoinsQuery otToRabinNoCoinsOut
 
 /-- Output-based distinguisher testing whether party `1` did not experience an erasure
 (`isSome`). -/
 @[expose] def rabinIsSomeDistinguisher (sc : Schedule 2 (otSpec (Option Bool))) :
     JointDistinguisher sc (rabinOTSpec.Query ()) RabinOTCoins (rabinOTSpec.Answer ()) ∅ :=
-  fun r => pure (rabinAnsOne r.2).isSome
+  fun r => pure (r.2 1).isSome
 
 /-- Removing fresh protocol coins breaks `rabinOTFunctionality` realization against *every*
 simulator `S` and every error `< 1 / 2` whenever `Within` admits `rabinIsSomeDistinguisher`. -/
@@ -1000,46 +877,34 @@ theorem not_indistinguishableWithin_otToRabinNoCoins {Resource : Type*}
     dsimp only [jointIdealGame, rabinOTFunctionality, D]
     rw [ProbComp.eval_bind, eval_idealJoint, eval_rabinOTWorld, PMF.bind_map, PMF.bind_bind]
     dsimp only [Function.comp_def, rabinIsSomeDistinguisher]
-    simp_rw [PMF.bind_map, Function.comp_def, ProbComp.eval_pure]
-    calc (PMF.uniformOfFintype Bool).bind _ = (PMF.uniformOfFintype Bool).bind PMF.pure := by
-          congr 1; funext u; rw [PMF.bind_const]; cases u <;> rfl
-      _ = PMF.uniformOfFintype Bool := PMF.bind_pure _
+    simp only [PMF.bind_map, Function.comp_def, ProbComp.eval_pure, PMF.bind_const,
+      rabinOTAnswer_one]
+    exact Eq.trans
+      (congrArg (PMF.bind (PMF.uniformOfFintype Bool)) (funext fun u => by cases u <;> rfl))
+      (PMF.bind_pure _)
   have hreal :
       jointRealGame otToRabinNoCoinsProtocol (otWorld (Option Bool)) ∅ x D n₀ = PMF.pure true := by
     dsimp only [jointRealGame, Protocol.realJoint, D]
     rw [Protocol.evalWith_eq]
     let c0 : (i : Fin 2) → RabinOTCoins i :=
       fun i => Fin.cases (motive := RabinOTCoins) false (fun _ => false) i
-    have hpi :
-        ProbComp.eval (OracleComp.pi otToRabinNoCoinsProtocol.sampleCoins) = PMF.pure c0 := by
+    have hpi : ProbComp.eval (OracleComp.pi otToRabinNoCoinsProtocol.sampleCoins) =
+        PMF.pure c0 := by
       dsimp only [otToRabinNoCoinsProtocol]
-      rw [OracleComp.pi_succ, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
-        ProbComp.eval_map, OracleComp.pi_succ, ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.pure_bind, ProbComp.eval_map, OracleComp.pi_zero, ProbComp.eval_pure, PMF.pure_map,
-        PMF.pure_map]
-      exact congrArg PMF.pure (funext fun i => by fin_cases i <;> rfl)
-    let qfn :
-        Fin 1 → (s : Fin 2) → rabinOTSpec.Query () s × RabinOTCoins s → OTIn (Option Bool) s :=
-      fun _ s => Fin.cases
-        (motive := fun s => rabinOTSpec.Query () s × RabinOTCoins s → OTIn (Option Bool) s)
-        (fun st => (fun (b c : Bool) => if c then (none, some b) else (some b, none)) st.1 st.2)
-        (fun _ st => st.2) s
-    rw [hpi, PMF.pure_bind, show Steps.evalWith otToRabinNoCoinsProtocol.steps
-        (otWorld (Option Bool)) (fun i => (x i, c0 i)) =
-      PMF.pure fun i => seqOTReceived 1 i fun j => otOutputs (fun s => qfn j s (x s, c0 s)) i
-      from evalWith_seqOTSteps 1 qfn _ _, PMF.pure_map, PMF.pure_map]
+      exact ProbComp.eval_pi_pure c0
+    have hsteps : otToRabinNoCoinsProtocol.steps =
+        seqOTSteps 1 otToRabinNoCoinsQuery otToRabinNoCoinsOut := rfl
+    rw [hpi, PMF.pure_bind, hsteps, evalWith_seqOTSteps, PMF.pure_map, PMF.pure_map]
     dsimp only [rabinIsSomeDistinguisher]
     rw [PMF.pure_bind, ProbComp.eval_pure]
-    have hsteps_def : otToRabinNoCoinsProtocol.steps = seqOTSteps 1 qfn
-        (fun s => Fin.cases (motive := fun s => rabinOTSpec.Query () s × RabinOTCoins s →
-          (Fin 1 → OTOut (Option Bool) s) → rabinOTSpec.Answer () s)
-          (fun _ _ => ()) (fun _ _ ans => ans 0) s) := rfl
     have hout : otToRabinNoCoinsProtocol.outputOfView 1 ⟨x 1, c0 1,
         seqOTReceived 1 1 fun j =>
-          otOutputs (fun s => qfn j s (x s, c0 s)) 1⟩ = some false := by
-      change otToRabinNoCoinsProtocol.steps.outputAt 1 (x 1, c0 1) _ = some false
-      rw [hsteps_def]; dsimp only; rw [outputAt_seqOTSteps]; rfl
-    exact congrArg PMF.pure (by dsimp only [rabinAnsOne, Prod.map, id_eq]; rw [hout]; rfl)
+          otOutputs (fun s => otToRabinNoCoinsQuery j s (x s, c0 s)) 1⟩ = some false := by
+      change (seqOTSteps 1 otToRabinNoCoinsQuery otToRabinNoCoinsOut).outputAt 1
+        (x 1, c0 1) _ = some false
+      rw [outputAt_seqOTSteps]
+      rfl
+    exact congrArg PMF.pure (by dsimp only [Prod.map, id_eq]; rw [hout]; rfl)
   have hadv :
       Game.advantage (jointIdealGame rabinOTFunctionality ∅ (S ∅) x D n₀)
         (jointRealGame otToRabinNoCoinsProtocol (otWorld (Option Bool)) ∅ x D n₀) =

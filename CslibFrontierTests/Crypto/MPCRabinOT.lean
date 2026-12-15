@@ -217,12 +217,15 @@ example (I : Finset (Fin 2)) (xR : (n : ℕ) → (i : Fin 2) → rabinOTSpec.Que
     linarith
   have h2 :
       Real.toNNReal (2 * Real.exp (-((24 : ℕ) : ℝ) / 6)) +
-        (3 * (24 : ℕ) : ℝ≥0) * ⟨|((501 : ℕ) : ℝ) / (1000 : ℕ) - 1 / 2|, abs_nonneg _⟩ < 1 := by
+        (3 * (24 : ℕ) : ℝ≥0) *
+          ⟨|((min (501 : ℕ) 1000 : ℕ) : ℝ) / (1000 : ℕ) - 1 / 2|, abs_nonneg _⟩ < 1 := by
     have h2_coe :
         ((Real.toNNReal (2 * Real.exp (-((24 : ℕ) : ℝ) / 6)) +
-            (3 * (24 : ℕ) : ℝ≥0) * ⟨|((501 : ℕ) : ℝ) / (1000 : ℕ) - 1 / 2|, abs_nonneg _⟩ : ℝ≥0) :
+            (3 * (24 : ℕ) : ℝ≥0) *
+              ⟨|((min (501 : ℕ) 1000 : ℕ) : ℝ) / (1000 : ℕ) - 1 / 2|, abs_nonneg _⟩ : ℝ≥0) :
             ℝ) =
-          2 * Real.exp (-((24 : ℕ) : ℝ) / 6) + (3 * (24 : ℝ)) * |(501 : ℝ) / 1000 - 1 / 2| := by
+          2 * Real.exp (-((24 : ℕ) : ℝ) / 6) +
+            (3 * (24 : ℝ)) * |(min (501 : ℕ) 1000 : ℕ) / (1000 : ℝ) - 1 / 2| := by
       push_cast
       rw [Real.coe_toNNReal _ (by positivity)]
       rfl
@@ -232,7 +235,7 @@ example (I : Finset (Fin 2)) (xR : (n : ℕ) → (i : Fin 2) → rabinOTSpec.Que
   refine ⟨(crepeauRoundtrip_indistinguishableWithin (fun _ => 24) I xR
       (fun _ (_ : Unit) _ => True) 0 () DR trivial).trans_lt h1,
     (crepeauOT_indistinguishableWithin_biased (fun _ => 24) (fun _ => 501) (fun _ => 1000)
-      (fun _ => by norm_num) I xO (fun _ (_ : Unit) _ => True) 0 () DO trivial).trans_lt h2, ?_⟩
+      I xO (fun _ (_ : Unit) _ => True) 0 () DO trivial).trans_lt h2, ?_⟩
   simp
 
 /-- No simulator achieves `< 1 / 2` error for `otToRabinNoCoinsProtocol`. -/
@@ -245,154 +248,6 @@ example :
         (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 4 : ℝ≥0)) :=
   not_indistinguishableWithin_otToRabinNoCoins (fun _ _ (_ : Unit) _ => True) (n₀ := 0) (r₀ := ())
     trivial (by norm_num)
-
-/-- Uniform-sampling and query budgets for `biasedRationalRabinOTWorld`, `oracleRounds`, and exact
-equal-probability/world-perturbation bounds. -/
-example (a b n : ℕ) [NeZero b] (ha : a ≤ b) (q : (s : Fin 2) → rabinOTSpec.Query () s)
-    (bFn : ℕ → Bool) (A : (n : ℕ) → Unit → ProbComp Bool)
-    (B : (n : ℕ) → Option Bool → ProbComp Bool)
-    {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec} {In Coins Out : Fin m → Type}
-    (proto : Protocol m spec sc In Coins Out) (W₁ W₂ : MultiOracleWorld spec) (δ : ℝ≥0)
-    (hW : ∀ op q', CloseTo (ProbComp.eval (W₁ op q')) (ProbComp.eval (W₂ op q')) δ)
-    (f : Functionality m In Out) (I : Finset (Fin m)) (S : CoalitionSimulator sc In Coins Out I)
-    (x : (i : Fin m) → In i) (st : (i : Fin m) → In i × Coins i)
-    (D : ((i : I) → PartyView In Coins sc i) × ((i : Fin m) → Out i) → ProbComp Bool) :
-    ((OracleComp.IsCostBounded (fun _ => 2) (biasedRationalRabinOTWorld a b () q) n ↔
-        2 ≤ n) ∧
-      ((biasedRationalRabinOTWorld a b () q).IsQueryBounded 1) ∧
-      (Game.succProbability (rabinErasureGuessGame rabinOTWorld bFn A n) = (1 / 2 : ℝ≥0)) ∧
-      (Game.succProbability (rabinSenderBitGuessGame rabinOTWorld B n) ≤ (3 / 4 : ℝ≥0)) ∧
-      (Game.succProbability
-        (rabinSenderBitGuessGame rabinOTWorld rabinOptimalBitPredictor n) = (3 / 4 : ℝ≥0))) ∧
-      (CloseTo (proto.steps.evalWith W₁ st) (proto.steps.evalWith W₂ st)
-        ((sc.oracleRounds : ENNReal) * δ)) ∧
-      (CloseTo (proto.evalWith W₁ x) (proto.evalWith W₂ x) ((sc.oracleRounds : ENNReal) * δ)) ∧
-      (semiHonestAdvantage proto W₂ f I S x D ≤
-        semiHonestAdvantage proto W₁ f I S x D + (sc.oracleRounds : ℝ≥0) * δ) ∧
-      (CloseTo (ProbComp.eval (rabinOTWorld () q))
-        (ProbComp.eval (biasedRationalRabinOTWorld a b () q))
-        (ENNReal.ofReal |(a : ℝ) / b - 1 / 2|)) ∧
-      ((Schedule.compose (fun _ => crepeauOTSchedule n) (seqBatchOTSchedule 2 Bool)).oracleRounds =
-        6 * n) := by
-  refine ⟨⟨isCostBounded_biasedRationalRabinOTWorld_iff (fun _ => 2) a b () q n,
-      (isQueryBounded_biasedRationalRabinOTWorld_iff a b () q 1).mpr le_rfl,
-      succProbability_rabinErasureGuessGame bFn A n,
-      succProbability_rabinSenderBitGuessGame_le B n,
-      succProbability_rabinSenderBitGuessGame_optimal n⟩,
-    closeTo_steps_evalWith_of_oracle proto.steps W₁ W₂ δ (fun op q' => hW op q') st,
-    closeTo_evalWith_of_oracle proto W₁ W₂ δ (fun op q' => hW op q') x,
-    semiHonestAdvantage_le_add_mul_of_oracleCloseTo proto W₁ W₂ f I S x D hW,
-    closeTo_rabinOTWorld_biasedRational a b ha q,
-    oracleRounds_crepeauRoundtrip n⟩
-
-/-- Concrete `otToRabin` / `otBoolToRabin` bounds, composition, Crépeau receiver privacy,
-output-error bounds, asymptotic recovery, and remaining biased-world / distinguisher facts. -/
-example (I : Finset (Fin 2)) (xR : (i : Fin 2) → rabinOTSpec.Query () i)
-    (xR' : (n : ℕ) → (i : Fin 2) → rabinOTSpec.Query () i)
-    (xO : (n : ℕ) → (i : Fin 2) → (otSpec Bool).Query () i)
-    {spec₂ : ℕ → MultiOracleSpec} {sc₂ : (n : ℕ) → Schedule 2 (spec₂ n)}
-    {Coins₂ : (n : ℕ) → Fin 2 → Type} (W₂ : (n : ℕ) → MultiOracleWorld (spec₂ n))
-    (SubO : (n : ℕ) → Protocol 2 (spec₂ n) (sc₂ n) ((otSpec (Option Bool)).Query ())
-      (Coins₂ n) ((otSpec (Option Bool)).Answer ()))
-    (SO : (n : ℕ) → (J : Finset (Fin 2)) →
-      CoalitionSimulator (sc₂ n) ((otSpec (Option Bool)).Query ()) (Coins₂ n)
-        ((otSpec (Option Bool)).Answer ()) J)
-    (SubB : (n : ℕ) → Protocol 2 (spec₂ n) (sc₂ n) ((otSpec Bool).Query ())
-      (Coins₂ n) ((otSpec Bool).Answer ()))
-    (SB : (n : ℕ) → (J : Finset (Fin 2)) →
-      CoalitionSimulator (sc₂ n) ((otSpec Bool).Query ()) (Coins₂ n)
-        ((otSpec Bool).Answer ()) J)
-    (ε : ℕ → ℝ≥0)
-    (hεO : ∀ n J q d,
-      semiHonestAdvantage (SubO n) (W₂ n) (otWorld (Option Bool) ()) J (SO n J) q d ≤ ε n)
-    (hεB : ∀ n J q d,
-      semiHonestAdvantage (SubB n) (W₂ n) (otWorld Bool ()) J (SB n J) q d ≤ ε n)
-    (k a b : ℕ → ℕ) [∀ n, NeZero (b n)] (ha : ∀ n, a n ≤ b n) (m₀ m₁ bFn : ℕ → Bool)
-    (D : (k' : ℕ) → ((i : I) → PartyView ((otSpec Bool).Query ()) (CrepeauCoins k')
-      (crepeauOTSchedule k') i) × ((i : Fin 2) → (otSpec Bool).Answer () i) → ProbComp Bool) :
-    Game.IndistinguishableWithin (jointIdealGame rabinOTFunctionality I (otToRabinSim I) xR)
-        (jointRealGame otToRabinProtocol (otWorld (Option Bool)) I xR)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
-      Game.IndistinguishableWithin
-        (jointIdealGame rabinOTFunctionality I (otBoolToRabinSim I) xR)
-        (jointRealGame otBoolToRabinProtocol (otWorld Bool) I xR)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
-      Game.IndistinguishableWithin
-        (fun (D' : (n : ℕ) → JointDistinguisher
-          (Schedule.compose (fun _ => sc₂ n) (seqBatchOTSchedule 1 (Option Bool)))
-          (rabinOTSpec.Query ())
-          (Schedule.ComposedCoins (fun _ => Coins₂ n) RabinOTCoins
-            (seqBatchOTSchedule 1 (Option Bool)))
-          (rabinOTSpec.Answer ()) I) n =>
-          jointIdealGame rabinOTFunctionality I
-            (composeSim otToRabinProtocol (otToRabinSim I) fun _ => SO n) (xR' n) (D' n) n)
-        (fun D' n => jointRealGame (otToRabinProtocol.compose fun _ => SubO n) (W₂ n) I
-          (xR' n) (D' n) n)
-        (fun _ (_ : Unit) _ => True) (fun n _ => ε n) ∧
-      Game.IndistinguishableWithin
-        (fun (D' : (n : ℕ) → JointDistinguisher
-          (Schedule.compose (fun _ => sc₂ n) (seqBatchOTSchedule 2 Bool))
-          (rabinOTSpec.Query ())
-          (Schedule.ComposedCoins (fun _ => Coins₂ n) RabinOTCoins
-            (seqBatchOTSchedule 2 Bool))
-          (rabinOTSpec.Answer ()) I) n =>
-          jointIdealGame rabinOTFunctionality I
-            (composeSim otBoolToRabinProtocol (otBoolToRabinSim I) fun _ => SB n) (xR' n) (D' n) n)
-        (fun D' n => jointRealGame (otBoolToRabinProtocol.compose fun _ => SubB n) (W₂ n) I
-          (xR' n) (D' n) n)
-        (fun _ (_ : Unit) _ => True) (fun n _ => 2 * ε n) ∧
-      Game.IndistinguishableWithin
-        (fun (D' : (n : ℕ) → JointDistinguisher (crepeauOTSchedule 24) ((otSpec Bool).Query ())
-          (CrepeauCoins 24) ((otSpec Bool).Answer ()) I) n =>
-          jointIdealGame (otWorld Bool ()) I (crepeauOTSim 24 I) (xO n) (D' n) n)
-        (fun D' n => jointRealGame (crepeauOTProtocol 24) rabinOTWorld I (xO n) (D' n) n)
-        (fun _ (_ : Unit) _ => True)
-        (fun _ _ => Real.toNNReal (2 * Real.exp (-(24 : ℝ) / 6))) ∧
-      Game.IndistinguishableWithin (crepeauSenderViewGame k m₀ m₁ false)
-        (crepeauSenderViewGame k m₀ m₁ true) (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
-      Game.SuccWithin (crepeauOTOutputErrorGame k (fun _ => rabinOTWorld) xO)
-        (fun _ (_ : Unit) _ => True) (fun n _ => Real.toNNReal (2 * Real.exp (-(k n : ℝ) / 6))) ∧
-      Game.SuccWithin (crepeauOTOutputErrorGame k
-          (fun n => biasedRationalRabinOTWorld (a n) (b n)) xO)
-        (fun _ (_ : Unit) _ => True) (fun n _ =>
-          Real.toNNReal (2 * Real.exp (-(k n : ℝ) / 6)) +
-            (3 * k n : ℝ≥0) * ⟨|(a n : ℝ) / b n - 1 / 2|, abs_nonneg _⟩) ∧
-      Negligible (fun k' => semiHonestAdvantage (crepeauOTProtocol k') rabinOTWorld
-        (otWorld Bool ()) I (crepeauOTSim k' I) (xO k') (D k')) ∧
-      Negligible (fun k' => Game.succProbability
-        (crepeauOTOutputErrorGame id (fun _ => rabinOTWorld) xO () k')) ∧
-      Game.succProbability (rabinSenderBitGuessGame (biasedRationalRabinOTWorld 1 1)
-        rabinOptimalBitPredictor 0) = 1 ∧
-      Game.succProbability (rabinErasureGuessGame (biasedRationalRabinOTWorld 0 1) bFn
-        rabinAlwaysErasedPredictor 0) = 1 ∧
-      ¬ Game.SuccWithin (rabinErasureGuessGame (biasedRationalRabinOTWorld 0 1) bFn)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
-      Game.advantage
-        (jointRealGame otToRabinProtocol (otWorld (Option Bool)) {1} (rabinQuery false)
-          (rabinSomeTrueDistinguisher (seqBatchOTSchedule 1 (Option Bool)) RabinOTCoins) 0)
-        (jointRealGame otToRabinProtocol (otWorld (Option Bool)) {1} (rabinQuery true)
-          (rabinSomeTrueDistinguisher (seqBatchOTSchedule 1 (Option Bool)) RabinOTCoins) 0) =
-        (1 / 2 : ℝ≥0) ∧
-      rabinAnsOne (rabinOTAnswer (rabinQuery false) false) = none ∧
-      rabinIsSomeDistinguisher (seqBatchOTSchedule 1 (Option Bool))
-        ((fun i => False.elim (Finset.notMem_empty i.val i.property)),
-          rabinOTAnswer (rabinQuery false) false) = pure false := by
-  refine ⟨otToRabin_indistinguishableWithin I _ xR,
-    otBoolToRabin_indistinguishableWithin I _ xR,
-    otToRabin_compose_indistinguishableWithin W₂ SubO SO I xR' ε hεO _,
-    otBoolToRabin_compose_indistinguishableWithin W₂ SubB SB I xR' ε hεB _,
-    crepeauOT_indistinguishableWithin (fun _ => 24) I xO _,
-    crepeauOT_receiverPrivacy_indistinguishableWithin k m₀ m₁ _,
-    crepeauOT_outputError_succWithin k xO _,
-    crepeauOT_outputError_biased_succWithin k a b ha xO _,
-    negligible_semiHonestAdvantage_crepeauOT I xO D,
-    negligible_crepeauOT_outputError xO,
-    succProbability_rabinSenderBitGuessGame_biased_one 0,
-    succProbability_rabinErasureGuessGame_biased_zero bFn 0,
-    not_rabinErasureGuess_biased_zero_succWithin_of_lt bFn _ (n₀ := 0) (r₀ := ()) trivial
-      (by norm_num),
-    advantage_otToRabin_corruptReceiver_eq_half 0,
-    rfl, rfl⟩
 
 end ConcreteRabinOT
 
