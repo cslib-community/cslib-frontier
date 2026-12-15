@@ -7622,6 +7622,7 @@ public import CslibFrontier.Computability.Complexity.Classes.RP.Reduction
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Events
 public import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.ReverseTwoPoint
 public import CslibFrontier.Logics.Propositional.CNF.Planar.CrossoverSplit
+public import CslibFrontier.Crypto.Computational.UndeniableSig.Concrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierCorrect
 public import CslibFrontier.Algorithms.Lean.DFS.SCC
 public import CslibFrontier.Algorithms.Lean.SimonAutomaton.Basic
@@ -12574,6 +12575,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Emit.WordT
 public import CslibFrontier.Computability.Probabilistic.Oracle.CachedSampler
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg.Basic
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzParameters
+public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.IntVerification
 public import CslibFrontier.Crypto.Primitives.UHF.Computational
 public import CslibFrontier.Foundations.Data.List.SelectDistinct
 public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Regularity
@@ -16129,6 +16131,7 @@ public import CslibFrontier.DataStructure.FusionTree.WordRAM.Static
 public import CslibFrontier.Foundations.Data.Nat.InverseAckermann
 public import CslibFrontier.Foundations.Analysis.Kakutani
 public import CslibFrontier.Computability.BlumComplexity.Speedup
+public import CslibFrontier.Crypto.Computational.Lattice.GapSVPHard
 public import CslibFrontier.Computability.Complexity.Classes.PolyBalanced
 public import CslibFrontier.Crypto.Quantum.QROM.CompressedOracleMulti
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.HastadGoldmann
