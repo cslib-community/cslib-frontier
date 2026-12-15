@@ -11,6 +11,7 @@ import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Computational.LinkableRingSig.Anonymity
 import CslibFrontier.Crypto.Computational.LinkableRingSig.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Tactic.PPT
 import Mathlib.Tactic.NormNum.Prime
 
@@ -167,124 +168,118 @@ private theorem activeAnonAdv_challenge_valid_d23 (digest : List Bool) :
     decide
   simpa only [DecodablePrimeOrderGroupFamily.lsagAnonChallengeValid] using h
 
-/-! ### Concrete `(t, q, ε)` bounds, recovery, and refutations -/
+/-! ### Concrete error bounds, `ControlProfile` transfers, and refutations -/
 
 example :
-    DecodablePrimeOrderGroupFamily.lsagConcreteError 60 3 60 2 3 1 3 (1 / 2 ^ 60) < 1 := by
-  have hd1 : dyadicSize 1 = 2 := by decide
+    DecodablePrimeOrderGroupFamily.lsagConcreteError 60 3 60 2 3 8 6 (1 / 2 ^ 60) < 1 := by
+  have hd8 : dyadicSize 8 = 16 := by decide
+  have hd17 : dyadicSize (8 + 8 + 1) = 32 := by decide
   have hd3 : dyadicSize 3 = 4 := by decide
   dsimp only [DecodablePrimeOrderGroupFamily.lsagConcreteError]
-  rw [hd1, hd3]
+  rw [hd8, hd17, hd3]
   have hsqrt :
-      √(((1 + 1 + 1 : ℕ) : ℝ) * ((4 : ℕ) : ℝ) *
-        (1 / 2 ^ 60 + ((1 + 3 + 1 * 3 : ℕ) : ℝ) / 2 ^ 60)) ≤ (1 / 2 ^ 20 : ℝ) := by
+      √(((8 + 8 + 1 : ℕ) : ℝ) * ((4 : ℕ) : ℝ) *
+        (1 / 2 ^ 60 + ((1 + 3 + 8 * 6 : ℕ) : ℝ) / 2 ^ 60)) ≤ (1 / 2 ^ 20 : ℝ) := by
     rw [Real.sqrt_le_iff]
     constructor <;> norm_num
   have hmain :
       ((1 + 3 : ℕ) : ℝ) / 2 ^ 60 +
         ((2 : ℕ) : ℝ) * (((3 + 1 : ℕ) : ℝ) / 2 ^ 60 +
           ((3 * (2 * max 1 3 + 3) : ℕ) : ℝ) / 2 ^ 60) +
-        (((2 : ℕ) : ℝ) * ((4 : ℕ) : ℝ)) *
-          (((1 + 1 + 1 : ℕ) : ℝ) / 2 ^ 60 +
-            √(((1 + 1 + 1 : ℕ) : ℝ) * ((4 : ℕ) : ℝ) *
-              (1 / 2 ^ 60 + ((1 + 3 + 1 * 3 : ℕ) : ℝ) / 2 ^ 60))) ≤
+        (((16 : ℕ) : ℝ) * ((32 : ℕ) : ℝ)) *
+          (((8 + 8 + 1 : ℕ) : ℝ) / 2 ^ 60 +
+            √(((8 + 8 + 1 : ℕ) : ℝ) * ((4 : ℕ) : ℝ) *
+              (1 / 2 ^ 60 + ((1 + 3 + 8 * 6 : ℕ) : ℝ) / 2 ^ 60))) ≤
       ((1 + 3 : ℕ) : ℝ) / 2 ^ 60 +
         ((2 : ℕ) : ℝ) * (((3 + 1 : ℕ) : ℝ) / 2 ^ 60 +
           ((3 * (2 * max 1 3 + 3) : ℕ) : ℝ) / 2 ^ 60) +
-        (((2 : ℕ) : ℝ) * ((4 : ℕ) : ℝ)) *
-          (((1 + 1 + 1 : ℕ) : ℝ) / 2 ^ 60 + (1 / 2 ^ 20 : ℝ)) := by
+        (((16 : ℕ) : ℝ) * ((32 : ℕ) : ℝ)) *
+          (((8 + 8 + 1 : ℕ) : ℝ) / 2 ^ 60 + (1 / 2 ^ 20 : ℝ)) := by
     gcongr
   exact hmain.trans_lt (by norm_num)
 
-example (setup : ℕ → PMF schnorrDecodableGroups.Desc) {εDL : ℕ → ControlProfile → ℝ≥0}
-    (hdlog : Game.SuccWithin (schnorrDecodableGroups.discreteLogGame setup)
+-- Concrete `d23` schedule and concrete `1`-query adversary instantiation for
+-- `WithinDiscreteLogControl` transfer theorems.
+example {εDL : ℕ → ControlProfile → ℝ≥0}
+    (hdlog : Game.SuccWithin (schnorrDecodableGroups.discreteLogGame fun _ => PMF.pure d23)
       (PrimeOrderGroupFamily.WithinDiscreteLogControl
-        schnorrDecodableGroups.toPrimeOrderGroupFamily) εDL)
-    {ringSize chalBits : ℕ → ℕ}
-    (hring : ComputableInPolyTime ringSize encUnary encUnary)
-    (hchal : ComputableInPolyTime chalBits encUnary encUnary)
-    (hchal_ord : ∀ n, ∀ d ∈ (setup n).support, 2 ^ chalBits n ≤ schnorrDecodableGroups.order d)
-    (hdesc : ∃ c k, ∀ n, ∀ d ∈ (setup n).support,
-      (schnorrDecodableGroups.encDesc d).length ≤ c * (n + 1) ^ k)
-    {program :
-      ℕ × WordLSAGPublicInput schnorrDecodableGroups → FunctionOracleComp Bool WordLSAGForge}
-    (hprog : IsOraclePPTOn
-      (encProd encUnary (encWordLSAGPublicInput schnorrDecodableGroups))
-      encWordLSAGForge program) :
-    ∃ (B : ControlProfile) (Q_real ringMaxReal Q_adv ringMax : ℕ → ℕ),
+        schnorrDecodableGroups.toPrimeOrderGroupFamily) εDL) :
+    (∃ (B : ControlProfile) (Q_real ringMaxReal Q_adv ringMax : ℕ → ℕ),
       PolynomiallyBounded B.profile ∧
       ComputableInPolyTime Q_real encUnary encUnary ∧
       ComputableInPolyTime ringMaxReal encUnary encUnary ∧
       ComputableInPolyTime Q_adv encUnary encUnary ∧
       ComputableInPolyTime ringMax encUnary encUnary ∧
       ∀ n : ℕ,
-        (Game.succProbability
-          (schnorrDecodableGroups.lsagEufCmaGame setup ringSize chalBits program n) : ℝ) ≤
-          DecodablePrimeOrderGroupFamily.lsagConcreteError n (ringSize n) (chalBits n)
-            (Q_real n) (ringMaxReal n) (Q_adv n) (ringMax n) (εDL n B : ℝ) :=
-  schnorrDecodableGroups.lsagEufCmaGame_succProb_le_of_controlWithin hdlog hring hchal
-    hchal_ord hdesc hprog
-
-example (setup : ℕ → PMF schnorrDecodableGroups.Desc) {εDL : ℕ → ControlProfile → ℝ≥0}
-    (hdlog : Game.SuccWithin (schnorrDecodableGroups.discreteLogGame setup)
-      (PrimeOrderGroupFamily.WithinDiscreteLogControl
-        schnorrDecodableGroups.toPrimeOrderGroupFamily) εDL)
-    {ringSize chalBits : ℕ → ℕ}
-    (hring : ComputableInPolyTime ringSize encUnary encUnary)
-    (hchal : ComputableInPolyTime chalBits encUnary encUnary)
-    (hchal_ord : ∀ n, ∀ d ∈ (setup n).support, 2 ^ chalBits n ≤ schnorrDecodableGroups.order d)
-    (hdesc : ∃ c k, ∀ n, ∀ d ∈ (setup n).support,
-      (schnorrDecodableGroups.encDesc d).length ≤ c * (n + 1) ^ k)
-    {program :
-      ℕ × WordLSAGPublicInput schnorrDecodableGroups → FunctionOracleComp Bool WordLSAGLinkOut}
-    (hprog : IsOraclePPTOn
-      (encProd encUnary (encWordLSAGPublicInput schnorrDecodableGroups))
-      encWordLSAGLinkOut program) :
-    ∃ (B : ControlProfile) (Q_real ringMaxReal Q_adv ringMax : ℕ → ℕ),
+        (Game.succProbability (schnorrDecodableGroups.lsagEufCmaGame (fun _ => PMF.pure d23)
+          (fun _ => 3) (fun _ => 3)
+          (schnorrDecodableGroups.lsagSmallOrderForge (fun _ => 3) 11) n) : ℝ) ≤
+          DecodablePrimeOrderGroupFamily.lsagConcreteError n 3 3
+            (Q_real n) (ringMaxReal n) (Q_adv n) (ringMax n) (εDL n B : ℝ)) ∧
+    (∃ (B : ControlProfile) (Q_real ringMaxReal Q_adv ringMax : ℕ → ℕ),
       PolynomiallyBounded B.profile ∧
       ComputableInPolyTime Q_real encUnary encUnary ∧
       ComputableInPolyTime ringMaxReal encUnary encUnary ∧
       ComputableInPolyTime Q_adv encUnary encUnary ∧
       ComputableInPolyTime ringMax encUnary encUnary ∧
       ∀ n : ℕ,
-        (Game.succProbability
-          (schnorrDecodableGroups.lsagLinkabilityGame setup ringSize chalBits program n) : ℝ) ≤
-          DecodablePrimeOrderGroupFamily.lsagConcreteError n (ringSize n) (chalBits n)
-            (Q_real n) (ringMaxReal n) (Q_adv n) (ringMax n) (εDL n B : ℝ) :=
-  schnorrDecodableGroups.lsagLinkabilityGame_succProb_le_of_controlWithin hdlog hring hchal
-    hchal_ord hdesc hprog
+        (Game.succProbability (schnorrDecodableGroups.lsagLinkabilityGame (fun _ => PMF.pure d23)
+          (fun _ => 3) (fun _ => 3)
+          (schnorrDecodableGroups.lsagSmallOrderLinkAdv (fun _ => 3) 11) n) : ℝ) ≤
+          DecodablePrimeOrderGroupFamily.lsagConcreteError n 3 3
+            (Q_real n) (ringMaxReal n) (Q_adv n) (ringMax n) (εDL n B : ℝ)) := by
+  have hord : ∀ _n : ℕ, ∀ d ∈ (PMF.pure d23).support,
+      2 ^ 3 ≤ schnorrDecodableGroups.order d := fun _ d hd => by
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd
+    decide
+  have hdesc : ∃ c k, ∀ _n : ℕ, ∀ d ∈ (PMF.pure d23).support,
+      (schnorrDecodableGroups.encDesc d).length ≤ c * (_n + 1) ^ k :=
+    ⟨(schnorrDecodableGroups.encDesc d23).length, 0, fun _ d hd => by
+      simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+      subst hd
+      simp⟩
+  exact ⟨schnorrDecodableGroups.lsagEufCmaGame_succProb_le_of_controlWithin hdlog
+      (ComputableInPolyTime.const 3) (ComputableInPolyTime.const 3) hord hdesc
+      (schnorrDecodableGroups.isOraclePPTOn_lsagSmallOrderForge (ComputableInPolyTime.const 3) 11),
+    schnorrDecodableGroups.lsagLinkabilityGame_succProb_le_of_controlWithin hdlog
+      (ComputableInPolyTime.const 3) (ComputableInPolyTime.const 3) hord hdesc
+      (schnorrDecodableGroups.isOraclePPTOn_lsagSmallOrderLinkAdv
+        (ComputableInPolyTime.const 3) 11)⟩
 
-example (setup : ℕ → PMF schnorrDecodableGroups.Desc) {εDL : ℕ → ControlProfile → ℝ≥0}
-    (hdlog : Game.SuccWithin (schnorrDecodableGroups.discreteLogGame setup)
+-- Concrete `(ringSize := fun n => n + 1, chalBits := id)` schedule for asymptotic recovery from
+-- `WithinDiscreteLogControl`.
+example (description : ℕ → schnorrDecodableGroups.Desc) {εDL : ℕ → ControlProfile → ℝ≥0}
+    (hdlog : Game.SuccWithin
+      (schnorrDecodableGroups.discreteLogGame fun n => PMF.pure (description n))
       (PrimeOrderGroupFamily.WithinDiscreteLogControl
         schnorrDecodableGroups.toPrimeOrderGroupFamily) εDL)
     (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => εDL n B)
-    {ringSize chalBits : ℕ → ℕ}
-    (hring : ComputableInPolyTime ringSize encUnary encUnary)
-    (hchal : ComputableInPolyTime chalBits encUnary encUnary)
-    (hchal_ord : ∀ n, ∀ d ∈ (setup n).support, 2 ^ chalBits n ≤ schnorrDecodableGroups.order d)
-    (hchal_neg : Negligible fun n => (1 / 2 ^ chalBits n : ℝ≥0))
-    (hdesc : ∃ c k, ∀ n, ∀ d ∈ (setup n).support,
-      (schnorrDecodableGroups.encDesc d).length ≤ c * (n + 1) ^ k) :
-    schnorrDecodableGroups.LSAGFixedBaseHonestRingEufCmaSecure setup ringSize chalBits :=
-  schnorrDecodableGroups.lsagFixedBaseHonestRingEufCmaSecure_of_controlWithin
-    hdlog hneg hring hchal hchal_ord hchal_neg hdesc
-
-example (setup : ℕ → PMF schnorrDecodableGroups.Desc) {εDL : ℕ → ControlProfile → ℝ≥0}
-    (hdlog : Game.SuccWithin (schnorrDecodableGroups.discreteLogGame setup)
-      (PrimeOrderGroupFamily.WithinDiscreteLogControl
-        schnorrDecodableGroups.toPrimeOrderGroupFamily) εDL)
-    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => εDL n B)
-    {ringSize chalBits : ℕ → ℕ}
-    (hring : ComputableInPolyTime ringSize encUnary encUnary)
-    (hchal : ComputableInPolyTime chalBits encUnary encUnary)
-    (hchal_ord : ∀ n, ∀ d ∈ (setup n).support, 2 ^ chalBits n ≤ schnorrDecodableGroups.order d)
-    (hchal_neg : Negligible fun n => (1 / 2 ^ chalBits n : ℝ≥0))
-    (hdesc : ∃ c k, ∀ n, ∀ d ∈ (setup n).support,
-      (schnorrDecodableGroups.encDesc d).length ≤ c * (n + 1) ^ k) :
-    schnorrDecodableGroups.LSAGFixedBaseWitnessedLinkableSecure setup ringSize chalBits :=
-  schnorrDecodableGroups.lsagFixedBaseWitnessedLinkableSecure_of_controlWithin
-    hdlog hneg hring hchal hchal_ord hchal_neg hdesc
+    (hchal_ord : ∀ n, 2 ^ n ≤ schnorrDecodableGroups.order (description n))
+    (hdesc : ∃ c k, ∀ n,
+      (schnorrDecodableGroups.encDesc (description n)).length ≤ c * (n + 1) ^ k) :
+    schnorrDecodableGroups.LSAGFixedBaseHonestRingEufCmaSecure
+      (fun n => PMF.pure (description n)) (fun n => n + 1) id ∧
+    schnorrDecodableGroups.LSAGFixedBaseWitnessedLinkableSecure
+      (fun n => PMF.pure (description n)) (fun n => n + 1) id := by
+  have hord : ∀ n, ∀ d ∈ (PMF.pure (description n)).support,
+      2 ^ id n ≤ schnorrDecodableGroups.order d := fun n d hd => by
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd
+    exact hchal_ord n
+  have hdesc' : ∃ c k, ∀ n, ∀ d ∈ (PMF.pure (description n)).support,
+      (schnorrDecodableGroups.encDesc d).length ≤ c * (n + 1) ^ k :=
+    let ⟨c, k, h⟩ := hdesc
+    ⟨c, k, fun n d hd => by
+      simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+      subst hd
+      exact h n⟩
+  have hring : ComputableInPolyTime (fun n => n + 1) encUnary encUnary := by fun_prop
+  have hchal : ComputableInPolyTime id encUnary encUnary := by fun_prop
+  exact ⟨schnorrDecodableGroups.lsagFixedBaseHonestRingEufCmaSecure_of_controlWithin hdlog hneg
+      hring hchal hord negligible_one_div_two_pow hdesc',
+    schnorrDecodableGroups.lsagFixedBaseWitnessedLinkableSecure_of_controlWithin hdlog hneg
+      hring hchal hord negligible_one_div_two_pow hdesc'⟩
 
 example :
     Game.succProbability (schnorrDecodableGroups.lsagEufCmaGame (fun _ => PMF.pure d23)
@@ -294,9 +289,9 @@ example :
       (fun _ => 3) (fun _ => 3) (schnorrDecodableGroups.lsagSmallOrderLinkAdv (fun _ => 3) 11)
       0) = 1 ∧
     ¬ schnorrDecodableGroups.LSAGFixedBaseHonestRingEufCmaSecure (fun _ => PMF.pure d23)
-      (fun _ => 3) (fun _ => 3) ∧
+      (fun _ => 3) id ∧
     ¬ schnorrDecodableGroups.LSAGFixedBaseWitnessedLinkableSecure (fun _ => PMF.pure d23)
-      (fun _ => 3) (fun _ => 3) := by
+      (fun _ => 3) id := by
   have hfreq : ∃ᶠ _n : ℕ in Filter.atTop,
       1 ≤ (3 : ℕ) ∧ ∀ d ∈ (PMF.pure d23).support, schnorrDecodableGroups.order d ≤ 11 :=
     Filter.Eventually.frequently (.of_forall fun _ => ⟨by decide, fun d hd => by
@@ -312,9 +307,9 @@ example :
     schnorrDecodableGroups.succProbability_lsagLinkabilityGame_smallOrder_eq_one _ _ _
       (by decide) hord,
     schnorrDecodableGroups.not_lsagFixedBaseHonestRingEufCmaSecure_of_smallOrder _
-      (ComputableInPolyTime.const 3) hfreq,
+      (by fun_prop) hfreq,
     schnorrDecodableGroups.not_lsagFixedBaseWitnessedLinkableSecure_of_smallOrder _
-      (ComputableInPolyTime.const 3) hfreq⟩
+      (by fun_prop) hfreq⟩
 
 example :
     ¬ Game.SuccWithin (fun prog m => schnorrDecodableGroups.lsagEufCmaGame (fun _ => PMF.pure d23)

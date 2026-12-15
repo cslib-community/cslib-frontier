@@ -78,6 +78,8 @@ Both theorems are proved by one unified strict-PPT two-pass forking reduction bu
 
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.LSAGOracleState`, `lsagWordROHandler`,
   `lsagRestrictedWordROHandler`: shared stateful `Hash` / `Sign` random-oracle handler.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.lsagGenericDLAdversary`: unified two-pass forking
+  discrete-logarithm extractor targeting `lsagEufCmaGame` or `lsagLinkabilityGame`.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.lsagEufCmaAccept`, `lsagEufCmaGame`,
   `LSAGFixedBaseHonestRingEufCmaSecure`: word-level LSAG honest-ring, fixed-tag-base EUF-CMA
   unforgeability game and asymptotic security.
@@ -88,6 +90,12 @@ Both theorems are proved by one unified strict-PPT two-pass forking reduction bu
 
 ## Main results
 
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isPPTOn_lsagGenericDLAdversary`: uniform
+  strict-PPT certificate for `lsagGenericDLAdversary`.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.lsagEufCmaGame_succProb_le`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.lsagLinkabilityGame_succProb_le`: intermediate
+  non-asymptotic fixed-tag-base reduction bounds for concrete `MultiTapePTM.runOracle`
+  realizations (`#5285`, `#5293`, `#640`).
 * `Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.lsagFixedBaseHonestRingEufCmaSecure`:
   word-level LSAG honest-ring, fixed-tag-base EUF-CMA unforgeability in the shared random-oracle
   model under `PrimeOrderGroupFamily.DiscreteLog`.
@@ -10703,31 +10711,45 @@ private theorem discreteLog_lsagGenericSecure (F : DecodablePrimeOrderGroupFamil
   have hrmPB : PolynomiallyBounded ringMax := hrmP.polynomiallyBounded
   negligible using hbound
 
-private theorem lsagRunWith_runOracle_eq_coins {k : ℕ} {Control : Type}
-    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
-    (T : ℕ) (input : List Bool) {Store : Type}
-    (oracle : Bool × List Bool → StateT Store PMF (List Bool)) (s : Store) :
-    ProbOracleComp.runWith oracle (_root_.Turing.MultiTapePTM.runOracle machine T input) s =
-      (BitString.uniformList T).bind fun coins =>
-        ProbOracleComp.runWith oracle
-          (_root_.Turing.MultiTapePTM.runCoins machine
-            (fun op word => ProbOracleComp.query (op, word)) coins input) s := by
-  have hc := machine.run_interpret_runConfigFrom_eq_coins
-    (ProbOracleComp.sample (ProbComp.uniform Bool))
-    (fun op word => ProbOracleComp.query (op, word))
-    (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m)) oracle)
-    (fun _ => by simp only [ProbOracleComp.run_interpret_sample, ProbComp.eval_uniform])
-    T (machine.initialConfig input) s
-  have hout := congrArg (PMF.map (fun result => (result.1.tapes.output, result.2))) hc
-  simpa only [ProbOracleComp.runWith_eq_run_interpret, _root_.Turing.MultiTapePTM.runOracle,
-    _root_.Turing.MultiTapePTM.run, _root_.Turing.MultiTapePTM.runFrom,
-    _root_.Turing.MultiTapePTM.runCoins, _root_.Turing.MultiTapePTM.runFromCoins,
-    interp_norm, pmf_norm] using hout
+private theorem encWordLSAGPublicInput_real_length_le_of_ideal
+    (F : DecodablePrimeOrderGroupFamily) {n ringLen pubBound : ℕ} {d : F.Desc}
+    (hlenIdeal : ∀ (beta : ZMod (F.order d)) (sks : Fin ringLen → ZMod (F.order d)),
+      (encProd encUnary (encWordLSAGPublicInput F)
+        (n, ⟨d, F.encode d (beta • F.generator d),
+          List.ofFn fun i => F.encode d (sks i • F.generator d)⟩)).length ≤ pubBound)
+    {hWord : List Bool} (hh : hWord ∈ (ProbComp.eval (F.lsagTagBaseGen n d)).support)
+    {kp : List (List Bool × List Bool)}
+    (hkp : kp ∈ (ProbComp.eval (F.lsagKeysGen ringLen n d)).support) :
+    (encProd encUnary (encWordLSAGPublicInput F)
+      (n, ⟨d, hWord, kp.map Prod.fst⟩)).length ≤ pubBound := by
+  rw [lsagTagBaseGen, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hh
+  obtain ⟨βRaw, _, hβeq⟩ := hh
+  rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hβeq
+  subst hβeq
+  rw [F.smul_encode]
+  have hmem := (ProbComp.mem_support_replicate_iff ringLen (F.schnorrSigKeyGen n d) kp).mp hkp
+  have hlen := hmem.1
+  have hex : ∀ i : Fin ringLen, ∃ α : ZMod (F.order d),
+      (kp[i.val]'(by omega)).1 = F.encode d (α • F.generator d) := by
+    intro i
+    have hi := hmem.2 (kp[i.val]'(by omega)) (List.getElem_mem (by omega))
+    rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hi
+    obtain ⟨α, _, hα⟩ := hi
+    exact ⟨α, congrArg Prod.fst hα.symm⟩
+  choose sks hsks using hex
+  have hpkList : kp.map Prod.fst =
+      List.ofFn fun i : Fin ringLen => F.encode d (sks i • F.generator d) :=
+    List.ext_getElem (by simp [hlen]) fun i hi _ => by
+      have hi' : i < ringLen := by simpa [hlen] using hi
+      simpa [List.getElem_map, List.getElem_ofFn] using hsks ⟨i, hi'⟩
+  rw [hpkList]
+  exact hlenIdeal (βRaw : ZMod (F.order d)) sks
 
-/-- **Non-asymptotic concrete LSAG EUF-CMA reduction bound**: bounds the EUF-CMA success
-probability at security parameter `n` for any concrete word-ROM adversary realized by
-`machine.runOracle` on bounded-length public inputs (`≤ pubC * (n + 1) ^ pubD`) via a two-pass
-forking discrete-logarithm extractor `lsagGenericDLAdversary false`. -/
+/-- Intermediate non-asymptotic fixed-tag-base honest-ring EUF-CMA reduction bound (step toward
+Liu–Wei–Wong, ACISP 2004, tracked in `#5293`, `#640`; with explicit `MultiTapePTM.runOracle`
+realization hypothesis `hrun` rather than `IsPPT`, tracked in `#5285`): bounds the success
+probability of `lsagEufCmaGame` at security parameter `n` on bounded-length ideal public inputs
+(`≤ pubC * (n + 1) ^ pubD`) via the two-pass forking extractor `lsagGenericDLAdversary false`. -/
 theorem lsagEufCmaGame_succProb_le (F : DecodablePrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (ringSize chalBits : ℕ → ℕ)
     {program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool WordLSAGForge}
@@ -10751,11 +10773,6 @@ theorem lsagEufCmaGame_succProb_le (F : DecodablePrimeOrderGroupFamily)
       (program (n, ⟨d, hWord, pkList⟩)).QueriesSatisfy
         (fun q => q.1 = false → (decoderWordLSAGSignReq.decode q.2).ring.length ≤ ringMaxReal n))
     (hord : ∀ d ∈ (setup n).support, 2 ^ chalBits n ≤ F.order d)
-    (hlenReal : ∀ d ∈ (setup n).support,
-      ∀ hWord ∈ (ProbComp.eval (F.lsagTagBaseGen n d)).support,
-      ∀ kp ∈ (ProbComp.eval (F.lsagKeysGen (ringSize n) n d)).support,
-        (encProd encUnary (encWordLSAGPublicInput F)
-          (n, ⟨d, hWord, kp.map Prod.fst⟩)).length ≤ pubC * (n + 1) ^ pubD)
     (hlenIdeal : ∀ d ∈ (setup n).support,
       ∀ (beta : ZMod (F.order d)) (sks : Fin (ringSize n) → ZMod (F.order d)),
         (encProd encUnary (encWordLSAGPublicInput F) (n, ⟨d, F.encode d (beta • F.generator d),
@@ -10797,14 +10814,19 @@ theorem lsagEufCmaGame_succProb_le (F : DecodablePrimeOrderGroupFamily)
     (fun _ _ _ _ => rfl)
     lsagTotalVerifyLen_le_encForge setup ringSize chalBits machine c dm pubC pubD dc dd n
     (fun a ha1 hlen Store oracle s =>
-      (hrun a ha1 hlen Store oracle s).trans (lsagRunWith_runOracle_eq_coins machine _ _ oracle s))
-    hreqLen Q_real ringMaxReal hguard hord hlenReal hlenIdeal
+      (hrun a ha1 hlen Store oracle s).trans (machine.runOracle_eq_bind_runCoins oracle _ _ s))
+    hreqLen Q_real ringMaxReal hguard hord
+    (fun d hd _ hh kp hkp => F.encWordLSAGPublicInput_real_length_le_of_ideal (hlenIdeal d hd) hh
+      hkp)
+    hlenIdeal
   simpa only [F.lsagEufCmaGame_eq_genericReal setup ringSize chalBits program] using h
 
-/-- **Non-asymptotic concrete LSAG `t`-linkability reduction bound**: bounds the computational
-`t`-linkability success probability at security parameter `n` for any concrete word-ROM adversary
-realized by `machine.runOracle` on bounded-length public inputs (`≤ pubC * (n + 1) ^ pubD`) via a
-two-pass forking discrete-logarithm extractor `lsagGenericDLAdversary true`. -/
+/-- Intermediate non-asymptotic fixed-tag-base witnessed `t`-linkability reduction bound (step
+toward Liu–Wei–Wong, ACISP 2004, tracked in `#5293`, `#640`; with explicit `MultiTapePTM.runOracle`
+realization hypothesis `hrun` rather than `IsPPT`, tracked in `#5285`): bounds the success
+probability of `lsagLinkabilityGame` at security parameter `n` on bounded-length ideal public
+inputs (`≤ pubC * (n + 1) ^ pubD`) via the two-pass forking extractor
+`lsagGenericDLAdversary true`. -/
 theorem lsagLinkabilityGame_succProb_le (F : DecodablePrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (ringSize chalBits : ℕ → ℕ)
     {program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool WordLSAGLinkOut}
@@ -10828,11 +10850,6 @@ theorem lsagLinkabilityGame_succProb_le (F : DecodablePrimeOrderGroupFamily)
       (program (n, ⟨d, hWord, pkList⟩)).QueriesSatisfy
         (fun q => q.1 = false → (decoderWordLSAGSignReq.decode q.2).ring.length ≤ ringMaxReal n))
     (hord : ∀ d ∈ (setup n).support, 2 ^ chalBits n ≤ F.order d)
-    (hlenReal : ∀ d ∈ (setup n).support,
-      ∀ hWord ∈ (ProbComp.eval (F.lsagTagBaseGen n d)).support,
-      ∀ kp ∈ (ProbComp.eval (F.lsagKeysGen (ringSize n) n d)).support,
-        (encProd encUnary (encWordLSAGPublicInput F)
-          (n, ⟨d, hWord, kp.map Prod.fst⟩)).length ≤ pubC * (n + 1) ^ pubD)
     (hlenIdeal : ∀ d ∈ (setup n).support,
       ∀ (beta : ZMod (F.order d)) (sks : Fin (ringSize n) → ZMod (F.order d)),
         (encProd encUnary (encWordLSAGPublicInput F) (n, ⟨d, F.encode d (beta • F.generator d),
@@ -10879,8 +10896,11 @@ theorem lsagLinkabilityGame_succProb_le (F : DecodablePrimeOrderGroupFamily)
     (fun d _ out st => by simp [lsagLinkabilityAcceptOk])
     lsagTotalVerifyLen_le_encLinkOut setup ringSize chalBits machine c dm pubC pubD dc dd n
     (fun a ha1 hlen Store oracle s =>
-      (hrun a ha1 hlen Store oracle s).trans (lsagRunWith_runOracle_eq_coins machine _ _ oracle s))
-    hreqLen Q_real ringMaxReal hguard hord hlenReal hlenIdeal
+      (hrun a ha1 hlen Store oracle s).trans (machine.runOracle_eq_bind_runCoins oracle _ _ s))
+    hreqLen Q_real ringMaxReal hguard hord
+    (fun d hd _ hh kp hkp => F.encWordLSAGPublicInput_real_length_le_of_ideal (hlenIdeal d hd) hh
+      hkp)
+    hlenIdeal
   simpa only [F.lsagLinkabilityGame_eq_genericReal setup ringSize chalBits program] using h
 
 end DecodablePrimeOrderGroupFamily
