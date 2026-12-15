@@ -83,38 +83,65 @@ example {f : List Bool → List Bool} {predicate : List Bool → Bool}
 
 section HardCoreConcrete
 
--- Concrete finite-control step budget check and polynomial closure of `hardCorePredictorSteps`.
+-- Concrete `hardCorePredictor` (`wrapControlProfile`) and input-reading `WithinInversionControl` /
+-- `guessBitInverter` non-vacuity across all `n` (with concrete `wrapSteps` evaluation).
 example :
-    hardCorePredictorSteps 1 1 (fun m => m + 1) 0 = 29 ∧
-      PolynomiallyBounded (hardCorePredictorSteps 1 1 (fun m => m + 1)) := by
-  refine ⟨?_, polynomiallyBounded_hardCorePredictorSteps ?_⟩
-  · have hse : ControlTime.stepEnvelope (fun m => m + 1) 1 = 2 := by
+    (ControlTime.wrapSteps 1 1 (fun m => m + 1) 0 = 35 ∧
+      PolynomiallyBounded (ControlTime.wrapSteps 1 1 (fun m => m + 1))) ∧
+    (∃ B₀ : ControlTime.ControlProfile, ∃ k s c d : ℕ,
+      1 ≤ c ∧ 1 ≤ d ∧ PolynomiallyBounded (ControlTime.wrapControlProfile k s c d B₀).profile ∧
+      ∀ n trial,
+        WithinDistinguisherControl n (ControlTime.wrapControlProfile k s c d B₀)
+          (hardCorePredictor lastTwoEqualDistinguisher trial)) ∧
+    (∃ B₁ : ControlTime.ControlProfile, ∃ k s c d : ℕ,
+      1 ≤ c ∧ 1 ≤ d ∧
+      PolynomiallyBounded (ControlTime.samplePrepareControlProfile k s c d B₁).profile ∧
+      ∀ n,
+        WithinInversionControl n B₁ (fun _ y => pure y.tail) ∧
+        WithinInversionControl n (ControlTime.samplePrepareControlProfile k s c d B₁)
+          (guessBitInverter fun _ y => pure y.tail)) := by
+  have hwrapZero : ControlTime.wrapSteps 1 1 (fun m => m + 1) 0 = 35 := by
+    have hg : ControlTime.gluePoly 1 1 0 = 1 := by
+      simp [ControlTime.gluePoly]
+    have hse : ControlTime.stepEnvelope (fun k => ControlTime.gluePoly 1 1 k + (k + 1)) 1 = 4 := by
       apply le_antisymm
-      · exact ControlTime.stepEnvelope_le fun k hk => by omega
-      · exact ControlTime.le_stepEnvelope (fun m => m + 1) (le_refl 1)
-    simp only [hardCorePredictorSteps, ControlTime.seqTime, ControlTime.prepareSteps,
-      ControlTime.gluePoly, zero_add, one_pow, mul_one, hse]
+      · exact ControlTime.stepEnvelope_le fun k hk => by
+          simp only [ControlTime.gluePoly, one_mul, pow_one]
+          omega
+      · have h := ControlTime.le_stepEnvelope (fun k => ControlTime.gluePoly 1 1 k + (k + 1))
+          (le_refl 1)
+        have hg1 : ControlTime.gluePoly 1 1 1 = 2 := by simp [ControlTime.gluePoly]
+        omega
+    simp only [ControlTime.wrapSteps, ControlTime.seqTime, ControlTime.prepareSteps]
+    rw [hg, hse]
+    simp only [ControlTime.gluePoly]
     norm_num
-  · exact PolynomiallyBounded.of_forall_le 2 1 fun m => by simp only [Nat.pow_one]; omega
+  have hwrapPoly : PolynomiallyBounded (ControlTime.wrapSteps 1 1 (fun m => m + 1)) :=
+    ControlTime.polynomiallyBounded_wrapSteps
+      (PolynomiallyBounded.of_forall_le 2 1 fun m => by simp only [Nat.pow_one]; omega)
+  obtain ⟨B₀, hB₀, hw₀⟩ := exists_controlProfile_lastTwoEqualDistinguisher
+  obtain ⟨kD, sD, cD, dD, hcD, hdD, hmapD⟩ := exists_withinControlProfile_hardCorePredictor
+  have htail : IsPPT encBits (fun _ (y : List Bool) => pure y.tail) := by ppt
+  obtain ⟨B₁, hB₁, hw₁⟩ := ControlTime.exists_withinControlProfile_of_isPPTOn htail
+  obtain ⟨kI, sI, cI, dI, hcI, hdI, hmapI⟩ := exists_withinControlProfile_guessBitInverter
+  exact ⟨⟨hwrapZero, hwrapPoly⟩,
+    ⟨B₀, kD, sD, cD, dD, hcD, hdD, ControlTime.polynomiallyBounded_wrapSteps hB₀,
+      fun n trial => hmapD n B₀ lastTwoEqualDistinguisher trial (hw₀ n)⟩,
+    ⟨B₁, kI, sI, cI, dI, hcI, hdI, ControlTime.polynomiallyBounded_samplePrepareSteps hB₁,
+      fun n => ⟨hw₁ n, hmapI n B₁ _ (hw₁ n)⟩⟩⟩
 
--- Concrete finite-control `hardCorePredictor` overhead & unconditional positive/sharp-zero check
--- on `f₀ _ = []`, `predicate₀ w = w.headD false` (error `2⁻¹` at `n = 0`, `0` at `n ≥ 1`).
+-- Concrete finite-control `hardCoreIdeal` PRG check & sharp-zero barrier on `f₀ _ = []`,
+-- `p₀ w = w.headD false` (error `2⁻¹` at `n = 0`, `0` at `n ≥ 1`).
 example :
     let f₀ : List Bool → List Bool := fun _ => []
     let p₀ : List Bool → Bool := fun word => word.headD false
     let ε₀ : ℕ → ControlTime.ControlProfile → ℝ≥0 := fun n _ => if n = 0 then (2 : ℝ≥0)⁻¹ else 0
     (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      ∀ n B (D : Distinguisher) trial,
-        WithinDistinguisherControl n B D →
-        WithinDistinguisherControl n (hardCorePredictorControlProfile kGlue sGlue c d B)
-          (hardCorePredictor D trial)) ∧
-    (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       Game.IndistinguishableWithin
         (fun D n => ProbComp.eval (prgRealGame (fun seed => f₀ seed ++ [p₀ seed]) D n))
         (fun D n => distinguishingGame (hardCoreIdeal f₀ n) (D n))
         WithinDistinguisherControl
-        (fun n B => ε₀ n (hardCorePredictorControlProfile kGlue sGlue c d B))) ∧
-    Cslib.Crypto.HardCore f₀ p₀ ∧
+        (fun n B => ε₀ n (ControlTime.wrapControlProfile kGlue sGlue c d B))) ∧
     ComputationallyIndistinguishable
       (generatorEnsemble fun seed => f₀ seed ++ [p₀ seed]) (hardCoreIdeal f₀) ∧
     (∃ B₀ : ControlTime.ControlProfile,
@@ -158,81 +185,27 @@ example :
       (by ppt : IsPPT encBool (fun _ _ => pure (p₀ [])))
     exact ⟨B₀, hB₀, hw₀ 0⟩
   rcases hwithin with ⟨B₀, hB₀, hw₀⟩
-  exact ⟨exists_withinControlProfile_hardCorePredictor,
-    indistinguishableWithin_hardCoreIdeal_of_control hpred,
-    hardCore_of_controlWithin (by fun_prop) hpred hneg,
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hind⟩ := indistinguishableWithin_hardCoreIdeal_of_control
+  exact ⟨⟨kGlue, sGlue, c, d, hc, hd, hind hpred⟩,
     hardCore_indistinguishable_of_controlWithin hpred hneg,
     ⟨B₀, hB₀, hw₀, not_indistinguishableWithin_prediction_zero f₀ p₀ WithinDistinguisherControl
       (fun _ _ => (3 : ℝ≥0)⁻¹) hw₀ (by norm_num)⟩⟩
 
--- Uniform PRG transfer, concrete `< 1 / 2` regime arithmetic, and asymptotic PRG recovery.
-example {f : List Bool → List Bool} {predicate : List Bool → Bool}
-    (hf : ComputableInPolyTime f encBits encBits)
-    (hp : ComputableInPolyTime predicate encBits encBool)
-    (hlen : ∀ word, (f word).length = word.length)
-    (huniform : ∀ n, (BitString.uniformList n).map f = BitString.uniformList n)
-    {ε : ℕ → ControlTime.ControlProfile → ℝ≥0}
-    (hpred : Game.IndistinguishableWithin
-      (fun P n => ProbComp.eval (predictionGame f predicate P n))
-      (fun _ _ => PMF.uniformOfFintype Bool) WithinDistinguisherControl ε)
-    (hneg : ∀ B : ControlTime.ControlProfile,
-      PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
-    (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      Game.IndistinguishableWithin
-        (fun D n => ProbComp.eval (prgRealGame (fun seed => f seed ++ [predicate seed]) D n))
-        (fun D n => distinguishingGame (BitString.uniformList (n + 1)) (D n))
-        WithinDistinguisherControl
-        (fun n B => ε n (hardCorePredictorControlProfile kGlue sGlue c d B)) ∧
-      ∀ n B, ε n (hardCorePredictorControlProfile kGlue sGlue c d B) ≤ (4 : ℝ≥0)⁻¹ →
-        ε n (hardCorePredictorControlProfile kGlue sGlue c d B) < (2 : ℝ≥0)⁻¹) ∧
-    PseudorandomGenerator (fun seed => f seed ++ [predicate seed]) (fun n => n + 1) := by
-  obtain ⟨kGlue, sGlue, c, d, hc, hd, hind⟩ :=
-    indistinguishableWithin_uniform_of_control huniform hpred
-  refine ⟨⟨kGlue, sGlue, c, d, hc, hd, hind, fun n B hle => hle.trans_lt (by norm_num)⟩,
-    hardCore_pseudorandomGenerator_of_controlWithin hf hp hlen huniform hpred hneg⟩
-
--- Concrete `WithinInverterControl` transfer for `appendPredicate` (with `< 1` `2 * ε` regime).
-example {f : List Bool → List Bool} {b : List Bool → Bool}
-    (hf : ComputableInPolyTime f encBits encBits)
-    (hb : ComputableInPolyTime b encBits encBool)
-    {ε : ℕ → ControlTime.ControlProfile → ℝ≥0}
-    (hinv : Game.SuccWithin (fun I n => ProbComp.eval (inversionGame f I n))
-      WithinInverterControl ε)
-    (hneg : ∀ B : ControlTime.ControlProfile,
-      PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
-    (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      ∀ n B (I : Inverter), WithinInverterControl n B I →
-        WithinInverterControl n (ControlTime.samplePrepareControlProfile kGlue sGlue c d B)
-          (guessBitInverter I)) ∧
-    (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      Game.SuccWithin (fun I n => ProbComp.eval (inversionGame (appendPredicate f b) I n))
-        WithinInverterControl
-        (fun n B => 2 * ε n (ControlTime.samplePrepareControlProfile kGlue sGlue c d B)) ∧
-      ∀ n B, ε n (ControlTime.samplePrepareControlProfile kGlue sGlue c d B) ≤ (8 : ℝ≥0)⁻¹ →
-        2 * ε n (ControlTime.samplePrepareControlProfile kGlue sGlue c d B) < 1) ∧
-    OneWay f ∧ OneWay (appendPredicate f b) := by
-  obtain ⟨kGlue, sGlue, c, d, hc, hd, hsucc⟩ :=
-    succWithin_inversionGame_appendPredicate_of_control b hinv
-  exact ⟨exists_withinControlProfile_guessBitInverter,
-    ⟨kGlue, sGlue, c, d, hc, hd, hsucc, fun n B hle =>
-      (mul_le_mul_of_nonneg_left hle (by positivity)).trans_lt (by norm_num)⟩,
-    oneWay_of_controlWithin hf hinv hneg,
-    oneWay_appendPredicate_of_controlWithin hf hb hinv hneg⟩
-
--- Explicit finite-control `2⁻¹` refutations on `appendPredicate` and `id`.
-example (n : ℕ) :
+-- Uniform finite-control `2⁻¹` refutations across all `n` (with non-zero `n = 0` ceiling on `ε₁`).
+example :
     let f : List Bool → List Bool := List.reverse
     let b : List Bool → Bool := fun word => word.headD false
+    let ε₁ : ℕ → ControlTime.ControlProfile → ℝ≥0 :=
+      fun m _ => if m = 0 then (2 : ℝ≥0)⁻¹ else (3 : ℝ≥0)⁻¹
     (∃ B₀ : ControlTime.ControlProfile,
       PolynomiallyBounded B₀.profile ∧
-      WithinDistinguisherControl n B₀ lastBitPredictor ∧
+      ∀ n, WithinDistinguisherControl n B₀ lastBitPredictor ∧
       ¬ Game.IndistinguishableWithin
           (fun P m => ProbComp.eval (predictionGame (appendPredicate f b) b P m))
-          (fun _ _ => PMF.uniformOfFintype Bool) WithinDistinguisherControl
-          (fun _ _ => (3 : ℝ≥0)⁻¹)) ∧
+          (fun _ _ => PMF.uniformOfFintype Bool) WithinDistinguisherControl ε₁) ∧
     (∃ B₁ : ControlTime.ControlProfile,
       PolynomiallyBounded B₁.profile ∧
-      WithinDistinguisherControl n B₁ lastTwoEqualDistinguisher ∧
+      ∀ n, WithinDistinguisherControl n B₁ lastTwoEqualDistinguisher ∧
       Game.advantage
           (ProbComp.eval (prgRealGame (fun seed => appendPredicate f b seed ++ [b seed])
             lastTwoEqualDistinguisher n))
@@ -245,23 +218,27 @@ example (n : ℕ) :
           WithinDistinguisherControl (fun _ _ => (4 : ℝ≥0)⁻¹)) ∧
     (∃ B₂ : ControlTime.ControlProfile,
       PolynomiallyBounded B₂.profile ∧
-      WithinDistinguisherControl n B₂ (fun _ y => pure (b y)) ∧
+      ∀ n, WithinDistinguisherControl n B₂ (fun _ y => pure (b y)) ∧
       ¬ Game.IndistinguishableWithin
           (fun P m => ProbComp.eval (predictionGame id b P m))
-          (fun _ _ => PMF.uniformOfFintype Bool) WithinDistinguisherControl
-          (fun _ _ => (3 : ℝ≥0)⁻¹)) := by
-  intro f b
+          (fun _ _ => PMF.uniformOfFintype Bool) WithinDistinguisherControl ε₁) := by
+  intro f b ε₁
   obtain ⟨B₀, hB₀, hw₀⟩ := exists_controlProfile_lastBitPredictor
   obtain ⟨B₁, hB₁, hw₁⟩ := exists_controlProfile_lastTwoEqualDistinguisher
   obtain ⟨B₂, hB₂, hw₂⟩ := ControlTime.exists_withinControlProfile_of_isPPTOn
     (by ppt : IsPPT encBool (fun _ y => pure (b y)))
-  refine ⟨⟨B₀, hB₀, hw₀ n, not_indistinguishableWithin_prediction_appendPredicate f b
-      WithinDistinguisherControl (fun _ _ => (3 : ℝ≥0)⁻¹) (hw₀ n) (by norm_num)⟩,
-    ⟨B₁, hB₁, hw₁ n, advantage_prg_appendPredicate_lastTwoEqualDistinguisher f b n,
-      not_indistinguishableWithin_prg_appendPredicate f b WithinDistinguisherControl
-        (fun _ _ => (4 : ℝ≥0)⁻¹) (hw₁ n) (by norm_num)⟩,
-    ⟨B₂, hB₂, hw₂ n, not_indistinguishableWithin_prediction_id b WithinDistinguisherControl
-      (fun _ _ => (3 : ℝ≥0)⁻¹) (hw₂ n) (by norm_num)⟩⟩
+  have hε₁ (n : ℕ) (B : ControlTime.ControlProfile) : ε₁ (n + 1) B < (2 : ℝ≥0)⁻¹ := by
+    simp only [ε₁, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte]
+    norm_num
+  refine ⟨⟨B₀, hB₀, fun n => ⟨hw₀ n, not_indistinguishableWithin_prediction_appendPredicate f b
+      WithinDistinguisherControl ε₁ (hw₀ (n + 1)) (hε₁ n B₀)⟩⟩,
+    ⟨B₁, hB₁, fun n => ⟨hw₁ n,
+      advantage_hardCoreIdeal_appendPredicate_lastTwoEqualDistinguisher f b n,
+      not_indistinguishableWithin_hardCoreIdeal_appendPredicate f b WithinDistinguisherControl
+        (fun _ _ => (4 : ℝ≥0)⁻¹) (hw₁ n) (by norm_num)⟩⟩,
+    ⟨B₂, hB₂, fun n => ⟨hw₂ n,
+      not_indistinguishableWithin_prediction_id b WithinDistinguisherControl
+        ε₁ (hw₂ (n + 1)) (hε₁ n B₂)⟩⟩⟩
 
 end HardCoreConcrete
 
