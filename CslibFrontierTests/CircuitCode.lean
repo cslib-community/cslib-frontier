@@ -9,6 +9,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.IntBitSize
 import CslibFrontier.Computability.Circuit.Arithmetic.IntPIT
 import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo
 import CslibFrontier.Computability.Circuit.Arithmetic.PIT.CoRP
+import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.IntVerification
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.LaplaceCheck
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Verification
 import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
@@ -31,7 +32,8 @@ restricted-axiom guard for `Circuit.ofCode_code`, and integer arithmetic circuit
 and decoding with constants of unbounded length, `IntPIT` membership, evaluation modulo a runtime
 modulus, a family without circuits of polynomial bit size, Laplace self-reducibility checks
 for permanent circuits and their polynomial-time code builders, permanent bit-graph boundary checks,
-and bounded existential projection in `NP`, plus subexponential permanent verification and
+and bounded existential projection in `NP`, plus subexponential permanent verification, signed
+integer-matrix permanent verification via `intModularOutputs` and signed-centered recovery, and
 `NSUBEXP` closure.
 Also checks the `2 ^ size` formal degree bound and concrete rational `PIT` witnesses.
 -/
@@ -744,6 +746,47 @@ example (hcoRP : coRP encBits ⊆ NSUBEXP encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ Circuits.Boolean.PPoly) ∨
       ¬ (permFamily ℤ).HasPolyBitSizeIntCircuits :=
   kabanets_impagliazzo_of_coRP_subset_NSUBEXP hcoRP
+
+-- Concrete signed 2 × 2 integer matrices: `intChainVal` recovers both negative permanents
+-- (`[[-3, 5], [-2, 1]]` has permanent `-13`) and positive permanents (`[[-3, 2], [5, -1]]` has
+-- permanent `13`) modulo `intTableModulus`, and `intChainBit` matches the delimited bit graph.
+example :
+    let perm2Code : List (ArithOp ℤ × List ℕ) × List ℕ :=
+      ([(.mul, [0, 3]), (.mul, [1, 2]), (.add, [4, 5])], [6])
+    let codes := [([(.const 1, [])], [0]), ([], [0]), perm2Code]
+    let Apos : List (List ℤ) := [[-3, 2], [5, -1]]
+    let Aneg : List (List ℤ) := [[-3, 5], [-2, 1]]
+    intTableMaxBits Aneg = 3 ∧ intTableModulus Aneg = 4096 ∧
+      IntPermanent Aneg = -13 ∧ intChainVal Apos codes = 13 ∧ intChainVal Aneg codes = -13 ∧
+      intChainBit (Aneg, 0) codes = (delimCode encIntBin (-13)).testBit 0 ∧
+      ((encProd encIntTable encNat (Aneg, 0) ∈
+          bitGraph encIntTable (fun M => delimCode encIntBin (IntPermanent M))) ↔
+        (delimCode encIntBin (-13)).testBit 0 = true) := by
+  intro perm2Code codes Apos Aneg
+  refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, ?_⟩
+  constructor
+  · rintro ⟨x, hx, heq⟩
+    obtain rfl := (encProd encIntTable encNat).injective heq
+    exact hx
+  · intro h
+    exact ⟨(Aneg, 0), h, rfl⟩
+
+-- Non-trivial external client wiring from rational `PIT ∈ NP` via `polyTimeReducible_IntPIT_PIT`
+-- to `PWithOracle` over the delimited integer-matrix permanent oracle and `EncTuringReducible`.
+example (hPIT : PIT ∈ NP (encRatArithCircuit 1))
+    (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits)
+    {α : Type} {enc : α ↪ List Bool} :
+    PWithOracle (bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A))) enc ⊆
+      NP enc ∩ coNP enc ∧
+    (∅ : Set (List Bool)) ∈ NP encBits ∩ coNP encBits := by
+  have hIntPIT : IntPIT ∈ NP (encIntArithCircuit 1) :=
+    polyTimeReducible_IntPIT_PIT.mem_NP hPIT
+  refine ⟨PWithOracle_bitGraph_intPermanent_subset hIntPIT hperm enc,
+    mem_NP_inter_coNP_of_encTuringReducible_intPermanent hIntPIT hperm ?_⟩
+  rw [show (fun a : List Bool => decide (a ∈ (∅ : Set (List Bool)))) = fun _ => false by
+    ext; simp]
+  exact EncTuringReducible.of_computableInPolyTime encIntTable encIntBin IntPermanent
+    (ComputableInPolyTime.const (encIn := encBits) (encOut := encBool) false)
 
 end PermanentVerification
 
