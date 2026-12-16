@@ -32,8 +32,8 @@ themselves.
 
 * `DescriptorRead.Agrees.mono`, `DescriptorRead.Agrees.of_pos_eq`: agreement at a larger slack,
   and with a port system having the same ports at the clocks read.
-* `DescriptorRead.ofSteps_position`: where the step's positions are local, the limit answers
-  each position by the step applied to the limit.
+* `DescriptorRead.ofSteps_position`, `DescriptorRead.ofSteps_row`: where the step's positions
+  (rows) are local, the limit answers each position (row) by the step applied to the limit.
 * `Desc.encodedEndpoint_congr`, `Desc.portDigits_congr`, `DescriptorRead.incrementDigits_congr`:
   the endpoint, value digits and increment at budget `M` depend only on the reads below `M`.
 * `encodedRowDigits_congr`: so do the digits of the final clamped row of a task at budget `M`.
@@ -150,6 +150,19 @@ theorem ofSteps_position {basePort : ℕ → ℕ → Option ℕ} {baseCount : �
     (ofSteps basePort baseCount step).position r =
       (step r.clock (ofSteps basePort baseCount step)).position r := by
   change (readBelow basePort baseCount step (r.clock + 1)).position r = _
+  simp only [readBelow.eq_2, splice, lt_irrefl, ↓reduceIte]
+  exact h _ _ _ (readBelow_eqBelow basePort baseCount step r.clock) r rfl
+
+/-- Where the step's row digits at each clock `L` read only the base ports and the calls below
+`L`, the built row digits at clock `k` are the step's answers from the reads themselves. -/
+theorem ofSteps_row {basePort : ℕ → ℕ → Option ℕ} {baseCount : ℕ → ℕ → ℕ}
+    {step : ℕ → DescriptorRead m → DescriptorRead m}
+    (h : ∀ L (read read' : DescriptorRead m), read.EqBelow read' L →
+      ∀ r : RowCallData m, r.clock = L → (step L read).row r = (step L read').row r)
+    (r : RowCallData m) :
+    (ofSteps basePort baseCount step).row r =
+      (step r.clock (ofSteps basePort baseCount step)).row r := by
+  change (readBelow basePort baseCount step (r.clock + 1)).row r = _
   simp only [readBelow.eq_2, splice, lt_irrefl, ↓reduceIte]
   exact h _ _ _ (readBelow_eqBelow basePort baseCount step r.clock) r rfl
 

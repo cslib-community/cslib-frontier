@@ -700,6 +700,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Part
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Time
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Slots
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedRows
 public import CslibFrontier.Probability.Pinsker
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.BatchOTComposition
 public import CslibFrontier.Computability.WordRAM.Realization.RWConfined
