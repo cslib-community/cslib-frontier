@@ -384,11 +384,7 @@ namespace Tile
 
 end Tile
 
-attribute [scoped grind =]
-  Tile.transpose_topLeft Tile.transpose_topRight Tile.transpose_bottomLeft
-  Tile.transpose_bottomRight Tile.reverseRows_topLeft Tile.reverseRows_topRight
-  Tile.reverseRows_bottomLeft Tile.reverseRows_bottomRight
-  Tile.transpose_transpose Tile.reverseRows_reverseRows
+attribute [scoped grind =] Tile.transpose_transpose Tile.reverseRows_reverseRows
 
 @[simp, scoped grind =] theorem bordered_transpose (p : Picture α)
     (r : Fin (p.cols + 2)) (c : Fin (p.rows + 2)) :
@@ -418,17 +414,28 @@ attribute [scoped grind =]
 @[simp] theorem window_transpose (p : Picture α)
     (r : Fin (p.cols + 1)) (c : Fin (p.rows + 1)) :
     p.transpose.window r c = (p.window c r).transpose := by
-  simp [window, Tile.transpose]
+  suffices ∀ (r' : Fin (p.transpose.rows + 1)) (c' : Fin (p.transpose.cols + 1)),
+      r'.val = r.val → c'.val = c.val → p.transpose.window r' c' = (p.window c r).transpose from
+    this r c rfl rfl
+  intro r' c' hr hc
+  ext1 <;> simp [hr, hc]
 
 theorem window_reverseRows (p : Picture α)
     (r : Fin (p.rows + 1)) (c : Fin (p.cols + 1)) :
     p.reverseRows.window r c = (p.window r.rev c).reverseRows := by
-  have hrlt := r.isLt
-  have h1 : (⟨r.val, by omega⟩ : Fin (p.rows + 2)).rev = ⟨r.rev.val + 1, by omega⟩ :=
-    Fin.ext (by simp only [Fin.val_rev]; omega)
-  have h2 : (⟨r.val + 1, by omega⟩ : Fin (p.rows + 2)).rev = ⟨r.rev.val, by omega⟩ :=
-    Fin.ext (by simp only [Fin.val_rev]; omega)
-  simp [window, Tile.reverseRows, bordered_reverseRows, h1, h2]
+  have h1 : (⟨r.val, Nat.lt_succ_of_lt r.isLt⟩ : Fin (p.rows + 2)).rev =
+      ⟨r.rev.val + 1, Nat.succ_lt_succ r.rev.isLt⟩ :=
+    Fin.ext (by
+      simp only [Fin.val_rev, Nat.succ_sub_succ_eq_sub]
+      exact Nat.sub_add_comm (Nat.le_of_lt_succ r.isLt))
+  have h2 : (⟨r.val + 1, Nat.succ_lt_succ r.isLt⟩ : Fin (p.rows + 2)).rev =
+      ⟨r.rev.val, Nat.lt_succ_of_lt r.rev.isLt⟩ :=
+    Fin.ext (by simp only [Fin.val_rev, Nat.succ_sub_succ_eq_sub])
+  suffices ∀ (r' : Fin (p.reverseRows.rows + 1)) (c' : Fin (p.reverseRows.cols + 1)),
+      r'.val = r.val → c'.val = c.val → p.reverseRows.window r' c' = (p.window r.rev c).reverseRows
+    from this r c rfl rfl
+  intro r' c' hr hc
+  ext1 <;> simp [-Fin.val_rev, bordered_reverseRows, h1, h2, hr, hc]
 
 theorem window_colConcat_left (p q : Picture α) (h : p.rows = q.rows)
     (r : Fin (p.rows + 1)) {c : Fin (p.cols + 1)} (hc : c.val < p.cols) :
@@ -1572,28 +1579,15 @@ theorem IsRecognizable.colPlus {L : Set (Picture α)} (hL : IsRecognizable L) :
               (window_map (b₀, ·) q₁ r ⟨c.val, Nat.lt_succ_of_lt hclt⟩)⟩
         · by_cases hceq : c.val = q₁.cols
           · refine Or.inr ⟨b₀, ?_⟩
-            let r₂ : Fin (q₂'.rows + 1) := r.cast (congrArg (· + 1) hrows')
-            have hwin : q.window r c =
-                ⟨(q₁.window r ⟨q₁.cols, by omega⟩).topLeft.map (b₀, ·),
-                 (q₂'.window r₂ ⟨0, by omega⟩).topRight.map (!b₀, ·),
-                 (q₁.window r ⟨q₁.cols, by omega⟩).bottomLeft.map (b₀, ·),
-                 (q₂'.window r₂ ⟨0, by omega⟩).bottomRight.map (!b₀, ·)⟩ := by
-              rw [show c = ⟨q₁.cols, Nat.lt_succ_of_le (Nat.le_add_right _ _)⟩ from Fin.ext hceq]
-              refine Tile.ext ?_ ?_ ?_ ?_ <;> dsimp only [window]
-              · exact (bordered_colConcat_left (q₁.map (b₀, ·)) q₂ hrows' _
-                  (c := ⟨q₁.cols, Nat.lt_succ_of_le (Nat.le_succ _)⟩) le_rfl).trans
-                  (bordered_map (b₀, ·) q₁ _ _)
-              · exact (bordered_colConcat_right (q₁.map (b₀, ·)) q₂ hrows' _
-                  (c := ⟨1, by omega⟩) Nat.zero_lt_one).trans (hq₂_col1 _)
-              · exact (bordered_colConcat_left (q₁.map (b₀, ·)) q₂ hrows'
-                  ⟨r.val + 1, Nat.succ_lt_succ r.isLt⟩
-                  (c := ⟨q₁.cols, Nat.lt_succ_of_le (Nat.le_succ _)⟩) le_rfl).trans
-                  (bordered_map (b₀, ·) q₁ _ _)
-              · exact (bordered_colConcat_right (q₁.map (b₀, ·)) q₂ hrows'
-                  ⟨r.val + 1, Nat.succ_lt_succ r.isLt⟩
-                  (c := ⟨1, by omega⟩) Nat.zero_lt_one).trans (hq₂_col1 _)
-            rw [hwin]
-            exact colSeam_of_window (b₀, ·) (!b₀, ·) hq₁ne hrows' r (hq₁w _ _) (hq₂left _)
+            rw [show c = ⟨(q₁.map (b₀, ·)).cols, Nat.lt_succ_of_le (Nat.le_add_right _ _)⟩ from
+                Fin.ext hceq,
+              window_colConcat_seam (q₁.map (b₀, ·)) q₂ hrows' r]
+            have hq₁m := window_map (b₀, ·) q₁ r ⟨q₁.cols, by omega⟩
+            refine Eq.subst (motive := ColSeam (b₀, ·) (!b₀, ·) T.tiles T.tiles) ?_
+              (colSeam_of_window (b₀, ·) (!b₀, ·) hq₁ne hrows' r (hq₁w _ _) (hq₂left _))
+            exact Tile.ext (congrArg Tile.topLeft hq₁m).symm (hq₂_col1 _).symm
+              (congrArg Tile.bottomLeft hq₁m).symm
+              (hq₂_col1 ⟨r.val + 1, Nat.succ_lt_succ (hrows' ▸ r.isLt)⟩).symm
           · exact (window_colConcat_right_sub (q₁.map (b₀, ·)) q₂ hrows' r (c := c)
               (Nat.lt_of_le_of_ne (Nat.not_lt.1 hclt) (Ne.symm hceq))).symm ▸ hq₂w _ _
     obtain ⟨q, _, hq, hqmap, _, _⟩ := hbuild p hmem hp false

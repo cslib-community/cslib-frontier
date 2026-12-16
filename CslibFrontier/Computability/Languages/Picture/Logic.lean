@@ -277,7 +277,8 @@ theorem ncard_ball_le (p : Picture α) (x : p.Pos) (s : ℕ) :
      ⟨y.col.val + s - x.col.val, by simp only [manhattan] at this; omega⟩)
   have hinj : Function.Injective emb := by
     rintro ⟨y₁, hy₁⟩ ⟨y₂, hy₂⟩ heq
-    have h1 := hman_of hy₁; have h2 := hman_of hy₂
+    have h1 := hman_of hy₁
+    have h2 := hman_of hy₂
     have hr := congrArg (fun z => z.1.val) heq
     have hc := congrArg (fun z => z.2.val) heq
     dsimp only [emb] at hr hc

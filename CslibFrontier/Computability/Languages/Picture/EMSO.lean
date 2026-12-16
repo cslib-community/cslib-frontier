@@ -40,7 +40,7 @@ module proves the converse `EMSO ⊆ REC` in three modular steps:
    propagation and border checks are local `2 × 2` tile constraints, and the bottom-right corner
    tile checks whether the resulting total profile belongs to the accepting profiles of `ψ`.
    The unique empty picture `Picture.empty Σ` is handled cleanly via
-   `Picture.IsRecognizable.of_eq_on_isNonempty`.
+   `Picture.IsRecognizable.of_tilingOnNonempty`.
 
 Both translations are exercised at the end of the file on the concrete language of nonempty Boolean
 chessboard pictures with top-left `true` (with `0 × 0`, `1 × 1`, positive `2 × 2`, and negative
