@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Contribution
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Copy
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Decode
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.ProductPort
 
 /-!
 # The contribution of a descriptor as a digit procedure
@@ -35,7 +36,8 @@ the procedures that read them:
   copies of `copyDigits_digitProc`) and of the other kinds (`otherLine_digitProc`: a gated row
   read).
 
-The count of the base port, the product of the two rows (the product port), the endpoint test,
+The count of the base port, the product of the two rows (the product port with rows read from the
+global registers, `productPort_digitProc_of_rows`), the endpoint test,
 and the rows and detectors read by the lines enter as procedures.
 
 ## Main results
@@ -347,6 +349,92 @@ theorem productLine_digitProc {a : ScaleIdx} {pl c P' l J J' D b B M V : ℕ} {O
     simp only [scaleX, h1, h2, hp, Option.map_some, Option.getD_some]
     push_cast
     rfl
+
+/-- **The product port with rows read from the global registers.** As
+`productPort_digitProc`, but the left row `rL g` and the right row `rR g` depend on the global
+registers (the row of a decoded descriptor), and the move acts on a state `get g` with cursor
+`cur (get g)`, so that it may depend on them too. The right row must be the same after the move
+(`hrR`): the move changes only the cursor and the environment, not the registers of the row. -/
+theorem productPort_digitProc_of_rows {m : ℕ} {σ : Type} {read : DescriptorRead m}
+    {rL rR : List ℕ → RowCallData m} {a : ProductPortIdx} {pl J J' D b B p K nM : ℕ}
+    {Ok : List ℕ → Prop} {get : List ℕ → σ} {set : List ℕ → σ → List ℕ} {cur : σ → ℕ}
+    {up : σ → Option (ℕ × σ)} {SM : Spec}
+    (hself : P.body a.self = probeBody ⟨a.move, a.prod, a.port⟩)
+    (hprod : P.body a.prod = prodBody pl a.left a.mid)
+    (hmid : P.body a.mid = movedBody ⟨a.move, a.right, a.port⟩)
+    (hM : ∀ d, MovedHyp P w W G ⟨a.move, d, a.port⟩ pl Ok get set up p K SM nM)
+    (hup : ∀ g, Ok g → (up (get g)).map (fun r => cur r.2) = read.position (rL g) (cur (get g)))
+    (hget : ∀ g z, cur (get (set g z)) = cur z)
+    (hrR : ∀ g q z, Ok g → up (get g) = some (q, z) → rR (set g z) = rR g)
+    (hL : DigitProc P w W G pl a.left (fun g => Ok g ∧ (up (get g)).isSome)
+      (fun g j => (read.row (rL g) (cur (get g)) j).val) J D b)
+    (hR : DigitProc P w W G pl a.right (MovedOk (fun g => Ok g ∧ (up (get g)).isSome) get set up)
+      (fun g j => (read.row (rR g) (cur (get g)) j).val) J D b)
+    (hvL : ∀ g x, Ok g → |streamVal fun j => (read.row (rL g) x j).val| ≤ 1)
+    (hvR : ∀ g z, Ok g → |streamVal fun j => (read.row (rR g) z j).val| ≤ 1)
+    (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G)
+    (hWK : 2 * (2 * (encNat (K + 12)).length + 1) ≤ W)
+    (hW : 16 * (2 * B + 1) ≤ W) (hD : 8 ≤ D) (hJB : J < 2 ^ B) (hB : J / 4 + 24 ≤ B)
+    (hJ : J' + 18 ≤ J) :
+    DigitProc P w W G pl a.self Ok (fun g j =>
+      (((read.position (rL g) (cur (get g))).map fun z =>
+        NumExpr.digits (fun b => if b then read.row (rR g) z else read.row (rL g) (cur (get g)))
+          (.mul (.leaf false) (.leaf true)) j).getD zeroDig).val) J' D
+      (max b nM + 2 * movedCost K + 16 * D + 2000) := by
+  have hsm : ∀ {x y : ℕ → ℤ}, IsSignedStream x → IsSignedStream y → |streamVal x| ≤ 1 →
+      |streamVal y| ≤ 1 → IsSignedStream (diffDigit (mulApprox x y)) := by
+    intro x y hx hy hvx hvy
+    have h : |streamVal x * streamVal y| ≤ 1 := by
+      rw [abs_mul]
+      exact (mul_le_mul hvx hvy (abs_nonneg _) zero_le_one).trans (by norm_num)
+    exact diffDigit_isSignedStream h (mulApprox_isScaledApprox hx hy)
+  obtain ⟨xM, hxM⟩ : ∃ xM : List ℕ → ℕ → ℤ, xM = fun g j =>
+      (up (get g)).elim 0 fun r => (read.row (rR (set g r.2)) (cur (get (set g r.2))) j).val :=
+    ⟨_, rfl⟩
+  have hMs : ∀ g, IsSignedStream (xM g) := fun g j => by
+    subst hxM
+    dsimp only
+    rcases up (get g) with _ | ⟨q, z⟩
+    · simp [IsSignedDigit]
+    · exact isSignedStream_val _ j
+  have hxM' : ∀ g, Ok g → ∀ q z, up (get g) = some (q, z) →
+      xM g = fun j => (read.row (rR g) (cur z) j).val := fun g hg q z hu => by
+    subst hxM
+    funext j
+    simp [hu, hget, hrR g q z hg hu]
+  have hMv : ∀ g, Ok g ∧ (up (get g)).isSome → |streamVal (xM g)| ≤ 1 := fun g hg => by
+    obtain ⟨hg, hs⟩ := hg
+    rcases hu : up (get g) with _ | ⟨q, z⟩
+    · simp [hu] at hs
+    · rw [hxM' g hg q z hu]; exact hvR g _ hg
+  have hmidp := movedBody_digitProc hmid
+    ((hM a.right).mono (Ok' := fun g => Ok g ∧ (up (get g)).isSome) fun _ h => h.1) hR
+    (fun _ _ => isSignedStream_val _) (fun g hg => hG g hg.1) hWK
+  have hprodp := prodBody_digitProc (B := B) (J' := J') hprod
+    (hL.mono (b' := max b nM + movedCost K) (by omega)) (hxM ▸ hmidp)
+    (fun _ _ => isSignedStream_val _)
+    (fun g _ => hMs g) (fun g hg => hvL g _ hg.1) hMv hD (fun g hg => hG g hg.1) hW hJB hB hJ
+  have hself' := probeBody_digitProc hself (hM a.prod) hprodp
+    (fun g hg hs => hsm (isSignedStream_val _) (hMs g) (hvL g _ hg) (hMv g ⟨hg, hs⟩))
+    (fun g hg j hj => hG g hg j (by omega)) hWK
+  have heq : ∀ g, Ok g → ∀ t,
+      ((up (get g)).elim 0 fun _ =>
+        diffDigit (mulApprox (fun j => (read.row (rL g) (cur (get g)) j).val) (xM g)) t) =
+      (((read.position (rL g) (cur (get g))).map fun z =>
+        NumExpr.digits (fun b => if b then read.row (rR g) z else read.row (rL g) (cur (get g)))
+          (.mul (.leaf false) (.leaf true)) t).getD zeroDig).val := by
+    intro g hg t
+    have hpos := hup g hg
+    rcases hu : up (get g) with _ | ⟨q, z⟩
+    · rw [hu] at hpos
+      simp [← hpos, zeroDig]
+    · rw [hu, Option.map_some] at hpos
+      rw [← hpos, Option.map_some, Option.getD_some, Option.elim_some, hxM' g hg q z hu]
+      simp only [NumExpr.digits, Bool.false_eq_true, ↓reduceIte, ofApprox]
+      exact (toDig_val (hsm (isSignedStream_val _) (isSignedStream_val _) (hvL g _ hg)
+        (hvR g _ hg) t)).symm
+  exact fun g hg t ht => ((hself' g hg t ht).mono (by omega)).conseq (fun _ h => h) fun y hy =>
+    ⟨hy.1, hy.2.trans (by beta_reduce; rw [heq g hg t])⟩
 
 /-! ### Lines of the other kinds -/
 
