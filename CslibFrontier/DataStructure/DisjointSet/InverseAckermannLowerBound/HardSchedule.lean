@@ -938,35 +938,41 @@ theorem hardSchedule_aux :
 /-- Run the level-`k` schedule side by side on `K` disjoint blocks of `2 ^ hardRank k d` nodes of
 the discrete forest on `n` nodes, under any `AdversaryPolicy`. Nodes outside the blocks stay
 untouched, so `n` is arbitrary. -/
-theorem hardSchedule_blocks {k d K n : ℕ} (hk : 1 ≤ k) (hd : 1 ≤ d)
+theorem hardSchedule_blocks {k d K n : ℕ} (hk : 1 ≤ k)
     (hKn : K * 2 ^ hardRank k d ≤ n) (pol : AdversaryPolicy n n) :
     ∃ (F₁ : ColoredPointerForest n n) (grk₁ : Fin n → ℕ) (qs : List (Fin n)) (crossSteps : ℕ),
       ForestTrace pol (fun _ => True) (ColoredPointerForest.discrete n) (fun _ => 0) F₁ grk₁
         (K * (2 ^ hardRank k d - 1)) qs crossSteps ∧
       qs.length = K * hardFindCount k d ∧ k * qs.length ≤ crossSteps := by
-  set S := 2 ^ hardRank k d
-  have hS : 0 < S := Nat.pow_pos (by decide)
   rcases Nat.eq_zero_or_pos K with rfl | hK
   · rw [Nat.zero_mul, Nat.zero_mul]
     exact ⟨_, _, [], 0, .refl _ _, rfl, Nat.le_refl 0⟩
-  -- Nodes `< K * S` keep their own color; the remaining nodes share color `0`.
-  let g : Fin n → Fin (K * S) := fun u =>
-    if hu : u.val < K * S then ⟨u.val, hu⟩ else ⟨0, Nat.mul_pos hK hS⟩
-  let rt : Fin (K * S) → Fin n := Fin.castLE hKn
-  have hg : ∀ c, g (rt c) = c := fun c => dite_eq_left c.isLt
-  have hinit : ScheduleInit (D := 2 * (d + 1)) 0 (⟨id, g, fun _ => rfl⟩ :
-      ColoredPointerForest (K * S) n) (fun _ => 0) rt (fun c _ => rt c) :=
-    ⟨hg, fun _ => rfl, fun _ => rfl, fun c _ => hg c,
-      fun _ _ => congrFun (Function.iterate_id n) _, fun _ => rfl⟩
-  have hs : 1 ≤ hardRank k d := by
-    have := two_mul_le_hardRank (k := k) hd
-    omega
-  obtain ⟨_, grk₁, pst, ct, _, _, hp⟩ :=
-    runBlockPhase (pol := recolorPolicy pol id) hS hs hinit
-      (fun Fblk₀ grk rtBlk supBlk hbi => hardSchedule_aux k hk d 0 _ Fblk₀ grk rtBlk supBlk hbi)
-      K (Nat.le_refl K)
-  obtain ⟨c', htr, hle⟩ := hp.trace.refineColor pol id g rfl
-  exact ⟨_, grk₁, _, c', htr.mono fun _ _ => trivial, by rw [List.length_map, hp.ps_length],
-    by rw [List.length_map]; exact hp.crossings_ge.trans hle⟩
+  by_cases hs : 1 ≤ hardRank k d
+  · set S := 2 ^ hardRank k d
+    have hS : 0 < S := Nat.pow_pos (by decide)
+    -- Nodes `< K * S` keep their own color; the remaining nodes share color `0`.
+    let g : Fin n → Fin (K * S) := fun u =>
+      if hu : u.val < K * S then ⟨u.val, hu⟩ else ⟨0, Nat.mul_pos hK hS⟩
+    let rt : Fin (K * S) → Fin n := Fin.castLE hKn
+    have hg : ∀ c, g (rt c) = c := fun c => dite_eq_left c.isLt
+    have hinit : ScheduleInit (D := 2 * (d + 1)) 0 (⟨id, g, fun _ => rfl⟩ :
+        ColoredPointerForest (K * S) n) (fun _ => 0) rt (fun c _ => rt c) :=
+      ⟨hg, fun _ => rfl, fun _ => rfl, fun c _ => hg c,
+        fun _ _ => congrFun (Function.iterate_id n) _, fun _ => rfl⟩
+    obtain ⟨_, grk₁, pst, ct, _, _, hp⟩ :=
+      runBlockPhase (pol := recolorPolicy pol id) hS hs hinit
+        (fun Fblk₀ grk rtBlk supBlk hbi => hardSchedule_aux k hk d 0 _ Fblk₀ grk rtBlk supBlk hbi)
+        K (Nat.le_refl K)
+    obtain ⟨c', htr, hle⟩ := hp.trace.refineColor pol id g rfl
+    exact ⟨_, grk₁, _, c', htr.mono fun _ _ => trivial, by rw [List.length_map, hp.ps_length],
+      by rw [List.length_map]; exact hp.crossings_ge.trans hle⟩
+  · have hd0 : d = 0 := by
+      by_contra hd
+      have := two_mul_le_hardRank (k := k) (Nat.pos_of_ne_zero hd)
+      omega
+    have hr0 : hardRank k d = 0 := by omega
+    rw [hr0, hd0]
+    simp only [Nat.pow_zero, Nat.sub_self, Nat.mul_zero, hardFindCount, Nat.zero_mul, Nat.zero_div]
+    exact ⟨_, _, [], 0, .refl _ _, rfl, Nat.le_refl 0⟩
 
 end Cslib.DataStructure.DisjointSet.LowerBound

@@ -153,7 +153,7 @@ example :
   have hdiv := hardParams_div 4 3
   have hlo := le_inverseAckermannTwo_hardParams (k := 4) (q := 3) (by decide) (by decide)
   have hhi : Nat.inverseAckermannTwo (hardOpCount 4 3) (hardSize 4 3) ≤ 6 :=
-    inverseAckermannTwo_le_of_log_le (k := 4) (by decide) (by omega)
+    inverseAckermannTwo_le_of_log_le (k := 4)
       (by rw [hdiv, Nat.log_pow (by decide)])
   obtain ⟨client, hlen, hlb, hub⟩ :=
     unionFind_twoParam_inverseAckermann_pincer (n := hardSize 4 3) (m := hardOpCount 4 3)
@@ -161,6 +161,27 @@ example :
       ((Nat.le_mul_of_pos_left _ (by decide)).trans (Nat.le_add_left _ _))
   exact ⟨hlo, hhi, client, hlen, (Nat.mul_le_mul_left _ hlo).trans hlb,
     hub.trans (Nat.mul_le_mul_left _ (by omega))⟩
+
+-- Boundary checks for `inverseAckermannTwo_le_of_log_le` at `k = 0` and at `m < n` (`m / n = 0`),
+-- and for `hardSchedule_blocks` at `d = 0` (both `k = 1` and `k = 2`).
+example (pol₁ : AdversaryPolicy 1 1) (pol₄ : AdversaryPolicy 4 4) :
+    Nat.inverseAckermannTwo 0 1 ≤ 2 ∧
+    Nat.inverseAckermannTwo 3 4 ≤ 4 ∧
+    (∃ F₁ grk₁ qs c,
+      ForestTrace pol₁ (fun _ => True) (ColoredPointerForest.discrete 1) (fun _ => 0) F₁ grk₁
+        0 qs c ∧ qs.length = 0 ∧ 1 * qs.length ≤ c) ∧
+    (∃ F₁ grk₁ qs c,
+      ForestTrace pol₄ (fun _ => True) (ColoredPointerForest.discrete 4) (fun _ => 0) F₁ grk₁
+        3 qs c ∧ qs.length = 0 ∧ 2 * qs.length ≤ c) := by
+  refine ⟨inverseAckermannTwo_le_of_log_le (k := 0) (by simp),
+    inverseAckermannTwo_le_of_log_le (k := 2) (by
+      rw [show (3 : ℕ) / 4 = 0 from rfl, Nat.mul_zero, hardRank_succ_succ_zero,
+        show (4 : ℕ) = 2 ^ 2 from rfl, Nat.log_pow (by decide)]), ?_, ?_⟩
+  · simpa [hardRank_one, hardFindCount] using
+      hardSchedule_blocks (k := 1) (d := 0) (K := 1) (by decide) (by simp [hardRank_one]) pol₁
+  · simpa [hardRank_succ_succ_zero, hardFindCount] using
+      hardSchedule_blocks (k := 2) (d := 0) (K := 1) (by decide)
+        (by simp [hardRank_succ_succ_zero]) pol₄
 
 -- Concrete superlinearity instantiation at density `q = 2`: no bound `100 * m` holds universally.
 example :

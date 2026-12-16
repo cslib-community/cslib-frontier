@@ -40,9 +40,9 @@ restructuring that is not ancestor rewiring; it is not proved here and remains o
    `2 ^ hardRank k d` nodes under every `AdversaryPolicy`, and its side-by-side run on disjoint
    blocks.
 4. **All sizes:** the sizes `hardSize k q = 2 ^ hardRank k (4 ^ (k - 1) * q)` are extremely sparse
-   (at `k = 2` each is at least `2 ^ 2 ^ 2059`). For given `m ≥ n`, let `q = m / n` and take the
-   largest `k` with `2 * hardSize k q ≤ n`. Disjoint blocks of that size fill at least a quarter of
-   the nodes, and the failure of level `k + 1` gives `α(m, n) ≤ k + 3` (`AckermannSandwich`), so
+   (at `k = 2, q ≥ 1` each is at least `2 ^ 2 ^ 2059`). For given `m ≥ n`, let `q = m / n` and take
+   the largest `k` with `2 * hardSize k q ≤ n`. Disjoint blocks of that size fill at least a quarter
+   of the nodes, and the failure of level `k + 1` gives `α(m, n) ≤ k + 3` (`AckermannSandwich`), so
    the gaps between sizes cost only an additive constant in `α`.
 5. **`UnionFind.run` coupling and pure-query potential (`UnionFindCoupling`):** compiles ranked
    executions into `UnionFind.run (UnionFind.init n)` clients and bounds pure `same` sequences via
@@ -202,30 +202,33 @@ theorem exists_validForestExec_hardSchedule {k : ℕ} (hk : 1 ≤ k) (d : ℕ) {
 
 /-! ### Inverse-Ackermann bounds and the lower bound at all sizes -/
 
-/-- If `n` has at most `hardRank k (4 ^ (k - 1) * q)` binary digits after the leading one, where
-`q = m / n ≥ 1`, then `Nat.inverseAckermannTwo m n ≤ k + 2`. -/
-theorem inverseAckermannTwo_le_of_log_le {k m n : ℕ} (hk : 1 ≤ k) (hq : 1 ≤ m / n)
+/-- If `n` has at most `hardRank k (4 ^ (k - 1) * (m / n))` binary digits after the leading one,
+then `Nat.inverseAckermannTwo m n ≤ k + 2`. -/
+theorem inverseAckermannTwo_le_of_log_le {k m n : ℕ}
     (hlog : Nat.log 2 n ≤ hardRank k (4 ^ (k - 1) * (m / n))) :
     Nat.inverseAckermannTwo m n ≤ k + 2 := by
-  rw [Nat.inverseAckermannTwo, Nat.inverseAckermannAt_le_iff (by omega),
-    max_eq_right (Nat.succ_pos _)]
-  set q := m / n
-  set d := 4 ^ (k - 1) * q
-  have hrk : hardRank k d < Nat.ackermann (k + 1) (2 * d + 2) :=
-    hardRank_lt_ackermann_upper k d
-  have hk_eq : (k - 1) + 2 = k + 1 := by omega
-  have hd_le : 2 * d + 3 ≤ Nat.ackermann (k + 1) (q + 1) := by
-    have h := two_mul_four_pow_lt_ackermann q (k - 1)
-    rwa [hk_eq] at h
-  have hq_le : q + 1 < Nat.ackermann (k + 1) (2 * d + 2) := by
-    have hqd : q ≤ d := Nat.le_mul_of_pos_left q (Nat.pow_pos (by decide))
-    exact lt_of_le_of_lt (by omega) (Nat.lt_ackermann (k + 1) (2 * d + 2))
-  have hdouble :
-      2 * Nat.ackermann (k + 1) (2 * d + 2) + 2 < Nat.ackermann (k + 1) (2 * d + 3) :=
-    two_mul_ackermann_lt_succ (k := k + 1) (by omega) (2 * d + 2)
-  have hstep : Nat.ackermann (k + 1) (2 * d + 3) ≤ Nat.ackermann (k + 2) (q + 1) :=
-    ackermann_apply_le_succ hd_le
-  omega
+  rcases k with _ | k
+  · rw [hardRank_zero] at hlog
+    rw [Nat.inverseAckermannTwo_eq_one_of_log_le (hlog.trans (Nat.zero_le _))]
+    decide
+  · rw [Nat.inverseAckermannTwo, Nat.inverseAckermannAt_le_iff (by omega),
+      max_eq_right (Nat.succ_pos _)]
+    simp only [Nat.add_sub_cancel] at hlog
+    set q := m / n
+    set d := 4 ^ k * q
+    have hrk : hardRank (k + 1) d < Nat.ackermann (k + 2) (2 * d + 2) :=
+      hardRank_lt_ackermann_upper (k + 1) d
+    have hd_le : 2 * d + 3 ≤ Nat.ackermann (k + 2) (q + 1) :=
+      two_mul_four_pow_lt_ackermann q k
+    have hq_le : q + 1 < Nat.ackermann (k + 2) (2 * d + 2) := by
+      have hqd : q ≤ d := Nat.le_mul_of_pos_left q (Nat.pow_pos (by decide))
+      exact lt_of_le_of_lt (by omega) (Nat.lt_ackermann (k + 2) (2 * d + 2))
+    have hdouble :
+        2 * Nat.ackermann (k + 2) (2 * d + 2) + 2 < Nat.ackermann (k + 2) (2 * d + 3) :=
+      two_mul_ackermann_lt_succ (k := k + 2) (by omega) (2 * d + 2)
+    have hstep : Nat.ackermann (k + 2) (2 * d + 3) ≤ Nat.ackermann (k + 1 + 2) (q + 1) :=
+      ackermann_apply_le_succ hd_le
+    omega
 
 /-- Lower bound `k + 1 ≤ Nat.inverseAckermannTwo m N` for all `k ≥ 2, q ≥ 1`. -/
 theorem le_inverseAckermannTwo_hardParams {k q : ℕ} (hk : 2 ≤ k) (hq : 1 ≤ q) :
@@ -250,17 +253,14 @@ theorem le_inverseAckermannTwo_hardParams {k q : ℕ} (hk : 2 ≤ k) (hq : 1 ≤
           omega))
   omega
 
-/-- For `m / n ≥ 1`, either `n` is too small for level `1` and `α(m, n) ≤ 3`, or some level `k ≥ 1`
-has `2 * hardSize k (m / n) ≤ n` and `α(m, n) ≤ k + 3`. -/
-private theorem exists_level {m n : ℕ} (hq : 1 ≤ m / n) :
+/-- For `1 ≤ n` and `m / n ≥ 1`, either `n` is too small for level `1` and `α(m, n) ≤ 3`, or some
+level `k ≥ 1` has `2 * hardSize k (m / n) ≤ n` and `α(m, n) ≤ k + 3`. -/
+private theorem exists_level {m n : ℕ} (hn : 1 ≤ n) (hq : 1 ≤ m / n) :
     Nat.inverseAckermannTwo m n ≤ 3 ∨
       ∃ k, 1 ≤ k ∧ 2 * hardSize k (m / n) ≤ n ∧ Nat.inverseAckermannTwo m n ≤ k + 3 := by
-  have hn : n ≠ 0 := by
-    rintro rfl
-    simp at hq
   have halpha : ∀ j, n < 2 * hardSize (j + 1) (m / n) → Nat.inverseAckermannTwo m n ≤ j + 3 :=
-    fun j hj => inverseAckermannTwo_le_of_log_le (Nat.succ_pos j) hq
-      (Nat.lt_succ_iff.mp (Nat.log_lt_of_lt_pow hn (hj.trans_eq Nat.pow_succ'.symm)))
+    fun j hj => inverseAckermannTwo_le_of_log_le
+      (Nat.lt_succ_iff.mp (Nat.log_lt_of_lt_pow (by omega) (hj.trans_eq Nat.pow_succ'.symm)))
   have hex : ∃ j, n < 2 * hardSize (j + 1) (m / n) := by
     refine ⟨n, ?_⟩
     have hd : 1 ≤ 4 ^ (n + 1 - 1) * (m / n) := Nat.mul_pos (Nat.pow_pos (by decide)) hq
@@ -316,7 +316,7 @@ theorem exists_rankedForestExec_omega_inverseAckermann {m n : ℕ} (hn : 1 ≤ n
       IsValidRankedForestExec pol (ColoredPointerForest.discrete n) (fun _ => 0) F₁ grk₁ nl q c ∧
       nl + q = m ∧ m * Nat.inverseAckermannTwo m n ≤ 8 * (q + c) := by
   have hq : 1 ≤ m / n := Nat.div_pos hm hn
-  rcases exists_level hq with halpha | ⟨k, hk, hkn, halpha⟩
+  rcases exists_level hn hq with halpha | ⟨k, hk, hkn, halpha⟩
   · -- Small `n`: `α(m, n) ≤ 3`, and `m` trivial queries suffice.
     refine ⟨_, _, 0, 0 + m, 0, prepend_trivial_finds ⟨0, hn⟩ (.refl _ _) m, by omega, ?_⟩
     have := Nat.mul_le_mul_left m halpha
@@ -336,7 +336,7 @@ theorem exists_rankedForestExec_omega_inverseAckermann {m n : ℕ} (hn : 1 ≤ n
       omega
     obtain ⟨F₁, grk₁, qs, c, htr, hlen, hc⟩ :=
       hardSchedule_blocks (d := 4 ^ (k - 1) * (m / n)) (K := K) hk
-        (Nat.mul_pos (Nat.pow_pos (by decide)) hq) (show K * S ≤ n by omega) pol
+        (show K * S ≤ n by omega) pol
     rw [hardFindCount_hardParams, Nat.mul_left_comm] at hlen
     -- `m < (m / n + 1) * n ≤ 2 * (m / n) * n ≤ 8 * qs.length`, and links plus queries fit in `m`.
     have hmn : m / n * n ≤ m := Nat.div_mul_le_self m n
@@ -395,10 +395,10 @@ theorem pathHalving_and_pathSplitting_omega_inverseAckermann {m n : ℕ} (hn : 1
 /-! ### Two-parameter `UnionFind.run` pincer, superlinearity, and pure-query contrast -/
 
 /-- **Two-parameter `Θ(m · α(m, n))` worst case of `UnionFind.run` (full path compression, union by
-rank) at all `m ≥ n ≥ 1`** ([Tarjan1975]): some client on `n` elements of length exactly `m` forces
+rank) at all `m ≥ n ≥ 1`:** some client on `n` elements of length exactly `m` forces
 `m * Nat.inverseAckermannTwo m n ≤ 8 * steps`, while
 `steps ≤ m * (5 * Nat.inverseAckermannTwo m n + 2)`. The upper bound holds for every client
-(`UnionFind.tarjan_run_two_param`). -/
+(`UnionFind.tarjan_run_two_param`, [Tarjan1975]). -/
 theorem unionFind_twoParam_inverseAckermann_pincer {m n : ℕ} (hn : 1 ≤ n) (hm : n ≤ m) :
     ∃ client : (spec n).Client PUnit,
       ((spec n).clientHistory (Partition.discrete n) client).length = m ∧
@@ -409,7 +409,7 @@ theorem unionFind_twoParam_inverseAckermann_pincer {m n : ℕ} (hn : 1 ≤ n) (h
   obtain ⟨_, _, nl, q, c, hexec, hnq, hlb⟩ :=
     exists_rankedForestExec_omega_inverseAckermann hn hm (ufPolicy n)
   obtain ⟨client, hlen, hcost⟩ :=
-    exec_to_unionFind_client hexec rfl (UnionFind.init n) (Partition.discrete n)
+    exec_to_unionFind_client hexec (UnionFind.init n) (Partition.discrete n)
       (fun u => UnionFind.parent_ofSize n u.val) (fun u => UnionFind.rank_ofSize n u.val)
   rw [hnq] at hlen
   obtain ⟨_, _, hub⟩ := UnionFind.tarjan_run_two_param client

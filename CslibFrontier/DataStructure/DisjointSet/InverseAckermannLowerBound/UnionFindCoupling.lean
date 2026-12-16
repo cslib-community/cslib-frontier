@@ -225,7 +225,7 @@ private theorem uf_step_union_coupled {N : ℕ} (s : UnionFind.State N)
     · simp only [Ne.symm (Fin.val_ne_of_ne hu), ↓reduceIte, Function.update_of_ne hu]
 
 private theorem uf_step_same_self_coupled {N : ℕ} (s : UnionFind.State N)
-    (F : ColoredPointerForest N N) {grk : Fin N → ℕ} (hFcol : F.col = id)
+    (F : ColoredPointerForest N N) {grk : Fin N → ℕ}
     (hpar_s : ∀ u : Fin N, s.uf.parent u.val = (F.parent u).val)
     (hrank_s : ∀ u : Fin N, s.uf.rank u.val = grk u) (v : Fin N) :
     (∀ u : Fin N, (UnionFind.step s (.same v v)).state.uf.parent u.val =
@@ -237,15 +237,14 @@ private theorem uf_step_same_self_coupled {N : ℕ} (s : UnionFind.State N)
   have hsz₁ : (UnionFind.compressWithSteps s.uf ⟨v.val, s.size_eq.symm ▸ v.isLt⟩).forest.size = N :=
     (UnionFind.compressWithSteps_size _ _).trans s.size_eq
   let F' : ColoredPointerForest N N := (fullCompressParent_valid F v).toForest
-  obtain ⟨_, _, hpar₂⟩ := uf_compress_coupled _ F' hsz₁ hpar₁ v
+  obtain ⟨hsteps₂, _, hpar₂⟩ := uf_compress_coupled _ F' hsz₁ hpar₁ v
   refine ⟨fun u => (hpar₂ u).trans (congrArg Fin.val (fullCompressParent_idempotent F v u)),
     fun u => by simp only [UnionFind.compressWithSteps_forest, UnionFind.find_rank, hrank_s u], ?_⟩
-  have hcc : colorCrossings F.col (rootChain F N v) + 1 = (rootChain F N v).length := by
-    rw [hFcol, colorCrossings_id_nodup (rootChain_nodup F N v),
-      max_eq_right (rootChain_length_pos F N v)]
-  have hsteps₂ : 0 < UnionFind.findSteps
-      (UnionFind.compressWithSteps s.uf ⟨v.val, s.size_eq.symm ▸ v.isLt⟩).forest
-      ⟨v.val, hsz₁.symm ▸ v.isLt⟩ := UnionFind.findSteps_pos _ _
+  have hmap : colorCrossings F.col (rootChain F N v) ≤ colorCrossings id (rootChain F N v) :=
+    colorCrossings_map_le id F.col (rootChain F N v)
+  have hid := colorCrossings_id_nodup (rootChain_nodup F N v)
+  have hlen₁ := rootChain_length_pos F N v
+  have hlen₂ := rootChain_length_pos F' N v
   change colorCrossings F.col (rootChain F N v) + 2 ≤
     UnionFind.findSteps s.uf _ + UnionFind.findSteps _ _
   omega
@@ -256,7 +255,6 @@ theorem exec_to_unionFind_client {N : ℕ} :
     ∀ {F₀ F₁ : ColoredPointerForest N N} {grk₀ grk₁ : Fin N → ℕ}
       {nl q c : ℕ},
       IsValidRankedForestExec (ufPolicy N) F₀ grk₀ F₁ grk₁ nl q c →
-      F₀.col = id →
       ∀ (s : UnionFind.State N) (p : Partition N),
         (∀ u : Fin N, s.uf.parent u.val = (F₀.parent u).val) →
         (∀ u : Fin N, s.uf.rank u.val = grk₀ u) →
@@ -266,23 +264,23 @@ theorem exec_to_unionFind_client {N : ℕ} :
   intro F₀ F₁ grk₀ grk₁ nl q c ht
   induction ht with
   | refl =>
-    intro _ s p _ _
+    intro s p _ _
     exact ⟨pure PUnit.unit, rfl, Nat.le_refl 0⟩
-  | @link F F_mid _ grk _ r₁ r₂ _ _ _ hr₁ hr₂ hne hgrk hcol hpar _ ih =>
-    intro hFcol s p hpar_s hrank_s
+  | @link F F_mid _ grk _ r₁ r₂ _ _ _ hr₁ hr₂ hne hgrk _ hpar _ ih =>
+    intro s p hpar_s hrank_s
     simp only [ufPolicy, Bool.false_eq_true, ↓reduceIte] at hpar ⊢
     obtain ⟨hpar_st, hrank_st⟩ :=
       uf_step_union_coupled s F hr₁ hr₂ hne hgrk hpar_s hrank_s
     obtain ⟨client, hlen, hcost⟩ := prepend_op_client (.union r₁ r₂) s p (Nat.zero_le _)
-      (ih (hcol.trans hFcol) _ _
+      (ih _ _
         (fun u => (hpar_st u).trans (congrArg (fun f => (f u).val) hpar.symm)) hrank_st)
     exact ⟨client, by omega, by simpa only [Nat.zero_add] using hcost⟩
   | @find F _ grk _ v _ _ _ _ ih =>
-    intro hFcol s p hpar_s hrank_s
+    intro s p hpar_s hrank_s
     obtain ⟨hpar_st, hrank_st, htrace_ge⟩ :=
-      uf_step_same_self_coupled s F hFcol hpar_s hrank_s v
+      uf_step_same_self_coupled s F hpar_s hrank_s v
     obtain ⟨client, hlen, hcost⟩ := prepend_op_client (.same v v) s p htrace_ge
-      (ih hFcol _ _ hpar_st hrank_st)
+      (ih _ _ hpar_st hrank_st)
     exact ⟨client, by omega, by omega⟩
 
 /-! ### Pure-query potential -/
