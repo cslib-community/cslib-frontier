@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -10,98 +10,90 @@ module
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.DiffieHellman.WithKey.ControlConcrete
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Protocols.DLEQVRF
 public import CslibFrontier.Crypto.Protocols.DLEQVRF.Security
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamir.Concrete
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Extension
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.InversePolynomial
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Crypto.Protocols.DLEQVRF
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Concrete Bounds, `< 1` Regimes, and Sharpness Witnesses for `DLEQVRF`
+# Concrete Bounds and Boundary Lower Bounds for `DLEQVRF`
 
-Provides concrete finite-control bounds, query-bounded concrete transfers, `< 1` regime
-thresholds, and boundary sharpness/refutation witnesses complementing
+Provides existential finite-control `ControlProfile` transfers, query-bounded fixed-group ROM
+bounds, and boundary lower bounds/refutations as original, library-level complements to
 `CslibFrontier/Crypto/Protocols/DLEQVRF.lean` and
 `CslibFrontier/Crypto/Protocols/DLEQVRF/Security.lean`:
 
-1. **Word-level finite-control DDH bounds and `< 1` regime (`DLEQVRF.Security`):**
-   * `dleqVRFConcreteError` and `dleqVRFConcreteError_lt_one_iff`: explicit concrete word-level
-     error surface `εDDH + 7 / 2 ^ n`, proving both necessity (`3 ≤ n`) and exact division-free
-     sufficiency (`εDDH * 2 ^ n + 7 < 2 ^ n`) for `< 1` non-vacuity.
+1. **Existential per-adversary `ControlProfile` word-level DDH bounds (`DLEQVRF.Security`):**
    * `exists_dleqVRFRealWordGame_concrete_le_ddh` and
-     `dleqVRFWord_singleChallenge_pseudorandom_of_ddhControlWithin`: existential finite-control
-     `ControlProfile` bound under `PrimeOrderGroupFamily.WithinDDHControl` (extracted after
-     `A` and `chalLen` via `isPPT_dleqVRFToDDH` and `exists_withinControlProfile_of_isPPTOn`,
-     because `ComputableInPolyTime` / `OracleDistinguisher` does not yet carry a uniform
-     finite-control oracle predicate `#5285`) and asymptotic `IsOraclePPT` recovery via
-     `PrimeOrderGroupFamily.ddh_of_controlWithin`.
-2. **Word-level `0`-query sharpness, group-order barrier, and `dleqVRFVerify` ceiling:**
+     `dleqVRFWord_singleChallenge_pseudorandom_of_ddhControlWithin`: single-challenge,
+     random-input, non-adaptive programmable-ROM concrete bound `εDDH n B + 7 / 2 ^ n` under
+     `PrimeOrderGroupFamily.WithinDDHControl` (for existential `B : ControlProfile` extracted
+     after `A` and `chalLen` via `isPPT_dleqVRFToDDH` and `exists_withinControlProfile_of_isPPTOn`,
+     not a `(t, q, ε)` resource map, because `IsOraclePPT` / `OracleDistinguisher` does not yet
+     carry a uniform finite-control oracle predicate `#5285`) and asymptotic `IsOraclePPT`
+     recovery via `PrimeOrderGroupFamily.ddh_of_controlWithin`.
+2. **Word-level `0`-query lower bounds, group-order barrier, and `dleqVRFVerify` soundness-error
+   floor:**
    * `dleqZeroOutputWordDistinguisher`: explicit `0`-query uniform strict oracle-PPT
-     distinguisher testing whether the challenge output encodes `0`. Achieves advantage at least
-     `(q - 1) / q ^ 2 - 3 / 2 ^ n` (`advantage_dleqZeroOutputWordDistinguisher_ge`), refutes
-     arbitrary `Game.IndistinguishableWithin` bounds below that threshold
+     distinguisher testing whether the challenge output encodes `0`. With `q = F.order (d n)`, it
+     achieves advantage at least `(q - 1) / q ^ 2 - 3 / 2 ^ n` (truncating to `0` in `ℝ≥0` whenever
+     `n ≤ 3`; `advantage_dleqZeroOutputWordDistinguisher_ge`), refutes arbitrary
+     `Game.IndistinguishableWithin` bounds below that threshold
      (`not_dleqVRFWord_indistinguishableWithin_of_zeroOutput`), and refutes asymptotic
-     single-challenge word pseudorandomness along any polytime group schedule whose order
-     frequently hits a constant ceiling (`not_dleqVRFWord_pseudorandom_of_order_le`).
+     single-challenge word pseudorandomness along any group schedule whose order frequently lies at
+     most `M` (`not_dleqVRFWord_pseudorandom_of_order_le`).
    * `inv_two_pow_le_dleqVRFVerify_wrongOutput` and `dleqVRFVerify_wrongOutput_chalLen_zero`:
      shows the trivial zero proof `(encode d 0, encode d 0, 0)` convinces `dleqVRFVerify` on
      arbitrary wrong outputs `γ` with probability at least `((2 : ℝ≥0) ^ chalLen n)⁻¹` (and `= 1`
      when `chalLen n = 0`), contrasting pseudorandomness which holds even at `chalLen = 0`.
-3. **Fixed-group ROM query bounds, `< 1` regime, and exact `Qro`-query wrong-output tightness
-   (`DLEQVRF`):**
+3. **Fixed-group ROM query bounds and Qro-query wrong-output lower bounds (`DLEQVRF`):**
    * `dleqVRF_zk_withinCalls`, `dleqVRF_honestKey_wrongOutput_soundness_withinQueries`, and
-     `dleqVRF_adaptive_honestKey_wrongOutput_soundness_withinCalls`: query-bounded concrete
-     `Game.IndistinguishableWithin` and `Game.SuccWithin` packages (no simulator/extractor
-     efficiency claim, `#5293`).
-   * `dleqVRFAdaptiveSoundnessError_lt_one_iff`: division-free `< 1` regime threshold for the
-     adaptive wrong-output soundness bound `nizkAdaptiveSoundnessError Qp Qro |C| q⁻¹`.
+     `dleqVRF_adaptive_honestKey_wrongOutput_soundness_withinCalls`: `n`-indexed query-bounded
+     concrete `Game.IndistinguishableWithin` and `Game.SuccWithin` packages in the programmable
+     ROM (overwrite simulator; no simulator/extractor efficiency claim, `#5293`), derived directly
+     from `DLEQVRF.lean`.
    * `dleqWrongOutputTrialProver` and
      `succProbability_fiatShamirNIZKPokGame_dleqWrongOutputTrialProver_eq`: explicit `Qro`-query
-     distinct-commitment cheating prover on any wrong output `γ ≠ sk • u` achieving exact win
-     probability `1 - (1 - |C|⁻¹) ^ (Qro + 1)` whenever `Qro < q` (`= |C|⁻¹` at `Qro = 0`, and
-     `= 1` at `|C| = 1`), refuting sub-threshold `Game.SuccWithin` bounds
-     (`not_dleqVRF_honestKey_wrongOutput_succWithin_of_lt`).
+     prover whose commitments are distinct whenever `q` is prime, `g ≠ 0`, and `Qro < q`, achieving
+     exact success probability `1 - (1 - |C|⁻¹) ^ (Qro + 1)` on any wrong output `γ ≠ sk • u`
+     (matching `(Qro + 1) / |C|` at `Qro = 0`, `= 1` at `|C| = 1`, and strictly below `(Qro + 1) /
+     |C|` for `Qro ≥ 1, |C| ≥ 2`), refuting smaller `Game.SuccWithin` bounds even without assuming
+     `γ ≠ sk • u` (`not_dleqVRF_honestKey_wrongOutput_succWithin_of_lt`).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.DLEQVRF.dleqVRFConcreteError`: concrete word-level pseudorandomness
-  error `εDDH + 7 / 2 ^ n`.
 * `Cslib.Crypto.Protocols.DLEQVRF.dleqZeroOutputWordDistinguisher`: `0`-query oracle-PPT
   zero-output word distinguisher.
-* `Cslib.Crypto.Protocols.DLEQVRF.dleqWrongOutputTrialProver`: `Qro`-query distinct-commitment
-  wrong-output cheating prover.
+* `Cslib.Crypto.Protocols.DLEQVRF.dleqWrongOutputTrialProver`: `Qro`-query cheating prover for
+  `fiatShamirNIZKPokGame`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.DLEQVRF.dleqVRFConcreteError_lt_one_iff`,
-  `Cslib.Crypto.Protocols.DLEQVRF.exists_dleqVRFRealWordGame_concrete_le_ddh`,
+* `Cslib.Crypto.Protocols.DLEQVRF.exists_dleqVRFRealWordGame_concrete_le_ddh`,
   `Cslib.Crypto.Protocols.DLEQVRF.dleqVRFWord_singleChallenge_pseudorandom_of_ddhControlWithin`:
-  word-level concrete `< 1` regime, finite-control transfer, and asymptotic recovery.
+  word-level existential finite-control transfer and asymptotic recovery.
 * `Cslib.Crypto.Protocols.DLEQVRF.isOraclePPT_dleqZeroOutputWordDistinguisher`,
-  `Cslib.Crypto.Protocols.DLEQVRF.isQueryBounded_dleqZeroOutputWordDistinguisher`,
   `Cslib.Crypto.Protocols.DLEQVRF.advantage_dleqZeroOutputWordDistinguisher_ge`,
   `Cslib.Crypto.Protocols.DLEQVRF.not_dleqVRFWord_indistinguishableWithin_of_zeroOutput`,
   `Cslib.Crypto.Protocols.DLEQVRF.not_dleqVRFWord_pseudorandom_of_order_le`,
   `Cslib.Crypto.Protocols.DLEQVRF.inv_two_pow_le_dleqVRFVerify_wrongOutput`,
   `Cslib.Crypto.Protocols.DLEQVRF.dleqVRFVerify_wrongOutput_chalLen_zero`: word-level zero-query
-  sharpness, order barrier, and verifier challenge-length bounds.
+  lower bounds, order barrier, and verifier challenge-length bounds.
 * `Cslib.Crypto.Protocols.DLEQVRF.dleqVRF_zk_withinCalls`,
   `Cslib.Crypto.Protocols.DLEQVRF.dleqVRF_honestKey_wrongOutput_soundness_withinQueries`,
   `Cslib.Crypto.Protocols.DLEQVRF.dleqVRF_adaptive_honestKey_wrongOutput_soundness_withinCalls`,
-  `Cslib.Crypto.Protocols.DLEQVRF.dleqVRFAdaptiveSoundnessError_lt_one_iff`,
-  `Cslib.Crypto.Protocols.DLEQVRF.isQueryBounded_dleqWrongOutputTrialProver`,
-`Cslib.Crypto.Protocols.DLEQVRF.succProbability_fiatShamirNIZKPokGame_dleqWrongOutputTrialProver_eq`
-  and `Cslib.Crypto.Protocols.DLEQVRF.not_dleqVRF_honestKey_wrongOutput_succWithin_of_lt`:
-  fixed-group query-bounded concrete security, `< 1` regime, and exact wrong-output tightness.
+  `Cslib.Crypto.Protocols.DLEQVRF.not_dleqVRF_honestKey_wrongOutput_succWithin_of_lt`, and
+  `succProbability_fiatShamirNIZKPokGame_dleqWrongOutputTrialProver_eq`:
+  fixed-group query-bounded concrete security and `Qro`-query wrong-output lower bounds.
 -/
 
 public section
@@ -112,41 +104,15 @@ open Cslib Cslib.Crypto Cslib.Crypto.Protocols.SigmaProtocol Cslib.Probability
 open Cslib.Probability.ControlTime Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
-/-! ### 1. Word-level finite-control DDH bounds, `< 1` regime, and asymptotic recovery -/
+/-! ### 1. Word-level existential finite-control DDH bounds and asymptotic recovery -/
 
 section WordConcrete
-
-/-- Concrete single-challenge word-level DLEQ-VRF pseudorandomness error surface
-`εDDH + 7 / 2 ^ n`, combining DDH distinguishing error with `sampleExp` approximation loss. -/
-@[expose] noncomputable def dleqVRFConcreteError (n : ℕ) (εDDH : ℝ≥0) : ℝ≥0 :=
-  εDDH + 7 / (2 : ℝ≥0) ^ n
-
-/-- Exact `< 1` non-vacuity characterization for `dleqVRFConcreteError`: the error is strictly
-below `1` if and only if `3 ≤ n` (since `7 / 2 ^ n ≥ 1` for `n ≤ 2`) and
-`εDDH * 2 ^ n + 7 < 2 ^ n`. -/
-theorem dleqVRFConcreteError_lt_one_iff {n : ℕ} {εDDH : ℝ≥0} :
-    dleqVRFConcreteError n εDDH < 1 ↔ 3 ≤ n ∧ εDDH * (2 : ℝ≥0) ^ n + 7 < (2 : ℝ≥0) ^ n := by
-  have hpowPos : (0 : ℝ≥0) < (2 : ℝ≥0) ^ n := by positivity
-  have hmul : dleqVRFConcreteError n εDDH < 1 ↔ εDDH * (2 : ℝ≥0) ^ n + 7 < (2 : ℝ≥0) ^ n := by
-    conv_lhs =>
-      rw [dleqVRFConcreteError, ← mul_div_cancel_right₀ εDDH hpowPos.ne', ← add_div,
-        div_lt_one hpowPos]
-  rw [hmul]
-  refine ⟨fun h => ⟨?_, h⟩, fun h => h.2⟩
-  by_contra hlt
-  have hle : n ≤ 2 := by omega
-  have h2le : (2 : ℝ≥0) ^ n ≤ 4 := by
-    have : 2 ^ n ≤ 4 := by
-      rcases (show n = 0 ∨ n = 1 ∨ n = 2 by omega) with rfl | rfl | rfl <;> norm_num
-    exact_mod_cast this
-  have h7lt : (7 : ℝ≥0) < 4 := lt_of_le_of_lt le_add_self (lt_of_lt_of_le h h2le)
-  norm_num at h7lt
 
 /-- **Existential finite-control word-level DLEQ-VRF bound under `WithinDDHControl`**: for every
 uniform strict oracle-PPT distinguisher `A` and unary-polytime `chalLen`, there exists a
 polynomially bounded `ControlProfile` `B` (extracted after `A` and `chalLen`, `#5285`) such that
-the single-challenge, random-input, non-adaptive ROM advantage is at most
-`dleqVRFConcreteError n (εDDH n B)` at every `n`. -/
+the single-challenge, random-input, non-adaptive programmable-ROM advantage is at most
+`εDDH n B + 7 / 2 ^ n` at every `n`. -/
 theorem exists_dleqVRFRealWordGame_concrete_le_ddh (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) {chalLen : ℕ → ℕ} {εDDH : ℕ → ControlProfile → ℝ≥0}
     (hDDH : Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
@@ -155,16 +121,17 @@ theorem exists_dleqVRFRealWordGame_concrete_le_ddh (F : PrimeOrderGroupFamily)
     {A : OracleDistinguisher} (hA : IsOraclePPT encBool A) :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧ ∀ n : ℕ,
       Game.advantage (dleqVRFRealWordGame F setup chalLen A n)
-        (dleqVRFRandomWordGame F setup chalLen A n) ≤ dleqVRFConcreteError n (εDDH n B) := by
+        (dleqVRFRandomWordGame F setup chalLen A n) ≤ εDDH n B + 7 / (2 : ℝ≥0) ^ n := by
   obtain ⟨B, hBpoly, hBwithin⟩ :=
     exists_withinControlProfile_of_isPPTOn (isPPT_dleqVRFToDDH (F := F) hchal hA)
   refine ⟨B, hBpoly, fun n => ?_⟩
   exact (advantage_dleqVRFRealWordGame_randomWordGame_le F setup chalLen A n).trans
     (add_le_add (hDDH n B (dleqVRFToDDH F chalLen A) (hBwithin n)) le_rfl)
 
-/-- **Asymptotic word-level DLEQ-VRF pseudorandomness from finite-control `WithinDDHControl`**:
-recovers `dleqVRFWord_singleChallenge_pseudorandom_of_ddh` whenever concrete `εDDH` is negligible
-along every polynomially bounded `ControlProfile`. -/
+/-- **Asymptotic single-challenge, random-input, non-adaptive programmable-ROM DLEQ-VRF
+pseudorandomness from finite-control `WithinDDHControl`**: recovers
+`dleqVRFWord_singleChallenge_pseudorandom_of_ddh` whenever concrete `εDDH` is negligible along every
+polynomially bounded `ControlProfile`. -/
 theorem dleqVRFWord_singleChallenge_pseudorandom_of_ddhControlWithin
     {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc} {chalLen : ℕ → ℕ}
     {εDDH : ℕ → ControlProfile → ℝ≥0}
@@ -179,7 +146,7 @@ theorem dleqVRFWord_singleChallenge_pseudorandom_of_ddhControlWithin
 
 end WordConcrete
 
-/-! ### 2. Word-level `0`-query sharpness, order barrier, and `dleqVRFVerify` ceiling -/
+/-! ### 2. Word-level `0`-query lower bounds, order barrier, and `dleqVRFVerify` floor -/
 
 section WordSharpness
 
@@ -222,86 +189,108 @@ theorem isQueryBounded_dleqZeroOutputWordDistinguisher (F : PrimeOrderGroupFamil
   OracleComp.IsCostBounded.pure _ 0
 
 private lemma dleqVRFRealWordGame_zeroOutput_eq (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (chalLen : ℕ → ℕ) (n : ℕ) :
-    dleqVRFRealWordGame F (fun m => PMF.pure (d m)) chalLen
-        (dleqZeroOutputWordDistinguisher F d) n =
+    (chalLen : ℕ → ℕ) (n : ℕ) (A : OracleDistinguisher)
+    (hA : ∀ c : DLEQVRFChallenge F, c.groupParameters = d n →
+      A n (encDLEQVRFChallenge F c) = pure (decide (c.output = F.encode (d n) 0))) :
+    dleqVRFRealWordGame F (fun m => PMF.pure (d m)) chalLen A n =
       (ProbComp.eval (F.sampleExp n (d n))).bind fun sk =>
         (ProbComp.eval (F.sampleExp n (d n))).bind fun b =>
           PMF.pure (decide ((sk : ZMod (F.order (d n))) = 0 ∨
             (b : ZMod (F.order (d n))) = 0)) := by
+  have hAd (pk input output prf) :
+      A n (encDLEQVRFChallenge F ⟨d n, pk, input, output, prf⟩) =
+        pure (decide (output = F.encode (d n) 0)) := hA _ rfl
   have hzero (sk b : ZMod (F.order (d n))) :
-      (F.encode (d n) ((sk * b) • F.generator (d n)) == F.encode (d n) 0) =
+      decide (F.encode (d n) ((sk * b) • F.generator (d n)) = F.encode (d n) 0) =
         decide (sk = 0 ∨ b = 0) := by
     have : Fact (F.order (d n)).Prime := ⟨F.prime_order (d n)⟩
-    rw [Bool.beq_eq_decide_eq, decide_eq_decide]
-    rw [(F.encode_injective (d n)).eq_iff,
+    rw [decide_eq_decide, (F.encode_injective (d n)).eq_iff,
       ← zero_smul (ZMod (F.order (d n))) (F.generator (d n)),
       (F.smul_generator_injective (d n)).eq_iff, mul_eq_zero]
-  simp only [dleqVRFRealWordGame, Game.withSetup, dleqVRFKeyGen, dleqVRFEval,
-    dleqZeroOutputWordDistinguisher_apply, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbOracleComp.runState_bind, ProbOracleComp.runState_sample, ProbOracleComp.runState_map,
-    ProbOracleComp.runState_query, ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_lift,
-    StateT.run_map, StateT.run_pure, F.smul_encode, smul_smul, decode_encDLEQVRFChallenge_output,
-    pmf_norm, PMF.bind_const, hzero]
+  simp only [dleqVRFRealWordGame, Game.withSetup, dleqVRFKeyGen, dleqVRFEval, hAd,
+    ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.runState_bind,
+    ProbOracleComp.runState_sample, ProbOracleComp.runState_map, ProbOracleComp.runState_query,
+    ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_lift, StateT.run_map,
+    StateT.run_pure, F.smul_encode, smul_smul, pmf_norm, PMF.bind_const, hzero]
 
 private lemma dleqVRFRandomWordGame_zeroOutput_eq (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (chalLen : ℕ → ℕ) (n : ℕ) :
-    dleqVRFRandomWordGame F (fun m => PMF.pure (d m)) chalLen
-        (dleqZeroOutputWordDistinguisher F d) n =
+    (chalLen : ℕ → ℕ) (n : ℕ) (A : OracleDistinguisher)
+    (hA : ∀ c : DLEQVRFChallenge F, c.groupParameters = d n →
+      A n (encDLEQVRFChallenge F c) = pure (decide (c.output = F.encode (d n) 0))) :
+    dleqVRFRandomWordGame F (fun m => PMF.pure (d m)) chalLen A n =
       (ProbComp.eval (F.sampleExp n (d n))).bind fun rγ =>
         PMF.pure (decide ((rγ : ZMod (F.order (d n))) = 0)) := by
+  have hAd (pk input output prf) :
+      A n (encDLEQVRFChallenge F ⟨d n, pk, input, output, prf⟩) =
+        pure (decide (output = F.encode (d n) 0)) := hA _ rfl
   have hzero (rγ : ZMod (F.order (d n))) :
-      (F.encode (d n) (rγ • F.generator (d n)) == F.encode (d n) 0) = decide (rγ = 0) := by
-    rw [Bool.beq_eq_decide_eq, decide_eq_decide]
-    rw [(F.encode_injective (d n)).eq_iff,
+      decide (F.encode (d n) (rγ • F.generator (d n)) = F.encode (d n) 0) = decide (rγ = 0) := by
+    rw [decide_eq_decide, (F.encode_injective (d n)).eq_iff,
       ← zero_smul (ZMod (F.order (d n))) (F.generator (d n)),
       (F.smul_generator_injective (d n)).eq_iff]
-  simp only [dleqVRFRandomWordGame, Game.withSetup, dleqVRFKeyGen, dleqVRFSimProof,
-    dleqZeroOutputWordDistinguisher_apply, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbOracleComp.runState_pure, StateT.run_pure, decode_encDLEQVRFChallenge_output,
+  simp only [dleqVRFRandomWordGame, Game.withSetup, dleqVRFKeyGen, dleqVRFSimProof, hAd,
+    ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.runState_pure, StateT.run_pure,
     pmf_norm, PMF.bind_const, hzero]
 
-private lemma advantage_idealZeroOutput_eq (F : PrimeOrderGroupFamily) (d : F.Desc) :
-    let U := PMF.uniformOfFintype (ZMod (F.order d))
-    Game.advantage (U.bind fun sk => U.bind fun b => PMF.pure (decide (sk = 0 ∨ b = 0)))
-        (U.bind fun rγ => PMF.pure (decide (rγ = 0))) =
-      ((F.order d - 1 : ℕ) : ℝ≥0) / (F.order d : ℝ≥0) ^ 2 := by
-  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  let q := F.order d
-  let U := PMF.uniformOfFintype (ZMod q)
-  have hreal : (U.bind fun sk => U.bind fun b => PMF.pure (decide (sk = 0 ∨ b = 0))) true =
-      (2 * (q : ℝ≥0∞) - 1) / (q : ℝ≥0∞) ^ 2 := by
-    simpa only [U, ZMod.card] using
-      Probability.PMF.uniformOfFintype_bind_decide_or_eq_apply_true (0 : ZMod q) 0
-  have hrand : (U.bind fun rγ => PMF.pure (decide (rγ = 0))) true = (q : ℝ≥0∞)⁻¹ := by
-    simpa only [U, ZMod.card] using
-      Probability.PMF.bind_pure_decide_eq_apply_true' U (0 : ZMod q) |>.trans
-        (by simp [U, PMF.uniformOfFintype_apply, ZMod.card])
-  have hqge1 : 1 ≤ q := (F.prime_order d).one_le
-  have h2q : 2 * (q : ℝ≥0∞) - 1 = ((2 * q - 1 : ℕ) : ℝ≥0∞) := by
-    refine (ENNReal.eq_sub_of_add_eq ENNReal.one_ne_top ?_).symm
-    norm_cast
-    omega
-  have hqR0 : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero
-  have hdiff : ((q : ℝ≥0∞)⁻¹).toNNReal ≤ (((2 * q - 1 : ℕ) : ℝ≥0∞) / (q : ℝ≥0∞) ^ 2).toNNReal := by
-    ennreal_to_nnreal
+private lemma advantage_zeroOutputTest_ge (F : PrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (chalLen : ℕ → ℕ) (n : ℕ) (A : OracleDistinguisher)
+    (hA : ∀ c : DLEQVRFChallenge F, c.groupParameters = d n →
+      A n (encDLEQVRFChallenge F c) = pure (decide (c.output = F.encode (d n) 0))) :
+    ((F.order (d n) - 1 : ℕ) : ℝ≥0) / (F.order (d n) : ℝ≥0) ^ 2 - 3 / (2 : ℝ≥0) ^ n ≤
+      Game.advantage
+        (dleqVRFRealWordGame F (fun m => PMF.pure (d m)) chalLen A n)
+        (dleqVRFRandomWordGame F (fun m => PMF.pure (d m)) chalLen A n) := by
+  let gReal := dleqVRFRealWordGame F (fun m => PMF.pure (d m)) chalLen A n
+  let gRand := dleqVRFRandomWordGame F (fun m => PMF.pure (d m)) chalLen A n
+  let U := PMF.uniformOfFintype (ZMod (F.order (d n)))
+  let g₁ : Game := U.bind fun sk => U.bind fun b => PMF.pure (decide (sk = 0 ∨ b = 0))
+  let g₂ : Game := U.bind fun rγ => PMF.pure (decide (rγ = 0))
+  have hrealLoss : Game.advantage gReal g₁ ≤ 2 / (2 : ℝ≥0) ^ n := by
+    rw [show gReal = dleqVRFRealWordGame F (fun m => PMF.pure (d m)) chalLen A n from rfl,
+      dleqVRFRealWordGame_zeroOutput_eq F d chalLen n A hA]
+    exact F.advantage_bind_sampleExp_pair_le n (d n) fun sk b => PMF.pure (decide (sk = 0 ∨ b = 0))
+  have hrandLoss : Game.advantage g₂ gRand ≤ 1 / (2 : ℝ≥0) ^ n := by
+    rw [show gRand = dleqVRFRandomWordGame F (fun m => PMF.pure (d m)) chalLen A n from rfl,
+      dleqVRFRandomWordGame_zeroOutput_eq F d chalLen n A hA, Game.advantage_comm]
+    exact F.advantage_bind_sampleExp_le n (d n) fun rγ => PMF.pure (decide (rγ = 0))
+  have hideal : ((F.order (d n) - 1 : ℕ) : ℝ≥0) / (F.order (d n) : ℝ≥0) ^ 2 ≤
+      Game.advantage g₁ g₂ := by
+    have : Fact (F.order (d n)).Prime := ⟨F.prime_order (d n)⟩
+    have h1 : g₁.succProbability =
+        (2 * (F.order (d n) : ℝ≥0) - 1) / (F.order (d n) : ℝ≥0) ^ 2 := by
+      simpa only [g₁, U, Game.succProbability, ZMod.card] using
+        Probability.PMF.uniformOfFintype_bind_decide_or_eq_apply_true_toNNReal
+          (0 : ZMod (F.order (d n))) 0
+    have h2 : g₂.succProbability = (F.order (d n) : ℝ≥0)⁻¹ := by
+      rw [Game.succProbability, Probability.PMF.bind_pure_decide_eq_apply_true']
+      simp [U, PMF.uniformOfFintype_apply, ZMod.card]
+    have hq0 : (F.order (d n) : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (F.prime_order (d n)).ne_zero
+    have hq1 : 1 ≤ F.order (d n) := (F.prime_order (d n)).one_le
     rw [← NNReal.coe_le_coe]
-    simp only [NNReal.coe_div, NNReal.coe_pow, NNReal.coe_inv, NNReal.coe_natCast]
-    rw [Nat.cast_sub (by omega), Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one,
-      le_div_iff₀ (by positivity), sq, ← mul_assoc, inv_mul_cancel₀ hqR0, one_mul]
-    cast_linarith
-  rw [← NNReal.coe_inj, Game.coe_advantage, Game.succProbability, Game.succProbability, hreal, h2q,
-    hrand, abs_of_nonneg (sub_nonneg.mpr (NNReal.coe_le_coe.mpr hdiff))]
-  ennreal_to_nnreal
-  simp only [NNReal.coe_div, NNReal.coe_pow, NNReal.coe_inv, NNReal.coe_natCast]
-  rw [Nat.cast_sub (by omega), Nat.cast_sub hqge1, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
-  dsimp only [q] at hqR0 ⊢
-  field_simp [hqR0]
-  ring
+    have hsub2 : (1 : ℝ≥0) ≤ 2 * (F.order (d n) : ℝ≥0) := by
+      exact_mod_cast (by omega : 1 ≤ 2 * F.order (d n))
+    have hsub : (((F.order (d n) - 1 : ℕ) : ℝ≥0) / (F.order (d n) : ℝ≥0) ^ 2 : ℝ) =
+        (g₁.succProbability : ℝ) - (g₂.succProbability : ℝ) := by
+      rw [h1, h2]
+      simp only [NNReal.coe_div, NNReal.coe_pow, NNReal.coe_inv, NNReal.coe_sub hsub2,
+        NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_one, NNReal.coe_natCast,
+        Nat.cast_sub hq1, Nat.cast_one]
+      field_simp [hq0]
+      ring
+    exact le_trans (le_of_eq hsub) (Game.sub_le_coe_advantage_of_le le_rfl le_rfl)
+  have hmain : Game.advantage g₁ g₂ ≤ 2 / (2 : ℝ≥0) ^ n + Game.advantage gReal gRand +
+      1 / (2 : ℝ≥0) ^ n := by
+    game_trans [gReal, gRand] using [hrealLoss, le_rfl, hrandLoss]
+  refine tsub_le_iff_right.mpr (hideal.trans (hmain.trans_eq ?_))
+  rw [add_right_comm, ← add_div]
+  norm_num
+  rw [add_comm]
 
-/-- **Concrete `0`-query DLEQ-VRF sharpness lower bound**: `dleqZeroOutputWordDistinguisher F d`
-distinguishes `dleqVRFRealWordGame` from `dleqVRFRandomWordGame` over `fun m => PMF.pure (d m)`
-with advantage at least `(q - 1) / q ^ 2 - 3 / 2 ^ n`, independently of `chalLen`. -/
+/-- **Concrete `0`-query DLEQ-VRF lower bound**: with `q = F.order (d n)`,
+`dleqZeroOutputWordDistinguisher F d` distinguishes `dleqVRFRealWordGame` from
+`dleqVRFRandomWordGame` over `fun m => PMF.pure (d m)` with advantage at least
+`(q - 1) / q ^ 2 - 3 / 2 ^ n` (truncating to `0` in `ℝ≥0` for `n ≤ 3`), independently of
+`chalLen`. -/
 theorem advantage_dleqZeroOutputWordDistinguisher_ge (F : PrimeOrderGroupFamily)
     (d : ℕ → F.Desc) (chalLen : ℕ → ℕ) (n : ℕ) :
     ((F.order (d n) - 1 : ℕ) : ℝ≥0) / (F.order (d n) : ℝ≥0) ^ 2 - 3 / (2 : ℝ≥0) ^ n ≤
@@ -309,58 +298,14 @@ theorem advantage_dleqZeroOutputWordDistinguisher_ge (F : PrimeOrderGroupFamily)
         (dleqVRFRealWordGame F (fun m => PMF.pure (d m)) chalLen
           (dleqZeroOutputWordDistinguisher F d) n)
         (dleqVRFRandomWordGame F (fun m => PMF.pure (d m)) chalLen
-          (dleqZeroOutputWordDistinguisher F d) n) := by
-  let U := PMF.uniformOfFintype (ZMod (F.order (d n)))
-  have hrealLoss :
-      Game.advantage
-        (dleqVRFRealWordGame F (fun m => PMF.pure (d m)) chalLen
-          (dleqZeroOutputWordDistinguisher F d) n)
-        (U.bind fun sk => U.bind fun b => PMF.pure (decide (sk = 0 ∨ b = 0))) ≤
-      2 / (2 : ℝ≥0) ^ n := by
-    rw [dleqVRFRealWordGame_zeroOutput_eq]
-    exact F.advantage_bind_sampleExp_pair_le n (d n) fun sk b =>
-      PMF.pure (decide (sk = 0 ∨ b = 0))
-  have hrandLoss :
-      Game.advantage
-        (U.bind fun rγ => PMF.pure (decide (rγ = 0)))
-        (dleqVRFRandomWordGame F (fun m => PMF.pure (d m)) chalLen
-          (dleqZeroOutputWordDistinguisher F d) n) ≤
-      1 / (2 : ℝ≥0) ^ n := by
-    rw [dleqVRFRandomWordGame_zeroOutput_eq, Game.advantage_comm]
-    exact F.advantage_bind_sampleExp_le n (d n) fun rγ => PMF.pure (decide (rγ = 0))
-  have htri :
-      Game.advantage (U.bind fun sk => U.bind fun b => PMF.pure (decide (sk = 0 ∨ b = 0)))
-        (U.bind fun rγ => PMF.pure (decide (rγ = 0))) ≤
-      Game.advantage
-        (dleqVRFRealWordGame F (fun m => PMF.pure (d m)) chalLen
-          (dleqZeroOutputWordDistinguisher F d) n)
-        (dleqVRFRandomWordGame F (fun m => PMF.pure (d m)) chalLen
-          (dleqZeroOutputWordDistinguisher F d) n) + 3 / (2 : ℝ≥0) ^ n := by
-    have hmain :
-        Game.advantage (U.bind fun sk => U.bind fun b => PMF.pure (decide (sk = 0 ∨ b = 0)))
-          (U.bind fun rγ => PMF.pure (decide (rγ = 0))) ≤
-          2 / (2 : ℝ≥0) ^ n +
-            Game.advantage
-              (dleqVRFRealWordGame F (fun m => PMF.pure (d m)) chalLen
-                (dleqZeroOutputWordDistinguisher F d) n)
-              (dleqVRFRandomWordGame F (fun m => PMF.pure (d m)) chalLen
-                (dleqZeroOutputWordDistinguisher F d) n) +
-            1 / (2 : ℝ≥0) ^ n := by
-      game_trans
-        [dleqVRFRealWordGame F (fun m => PMF.pure (d m)) chalLen
-           (dleqZeroOutputWordDistinguisher F d) n,
-         dleqVRFRandomWordGame F (fun m => PMF.pure (d m)) chalLen
-           (dleqZeroOutputWordDistinguisher F d) n]
-        using [hrealLoss, le_rfl, hrandLoss]
-    refine hmain.trans_eq ?_
-    rw [add_right_comm, ← add_div]
-    norm_num
-    rw [add_comm]
-  rw [advantage_idealZeroOutput_eq] at htri
-  exact tsub_le_iff_right.mpr htri
+          (dleqZeroOutputWordDistinguisher F d) n) :=
+  advantage_zeroOutputTest_ge F d chalLen n _ fun c _ => by
+    rw [dleqZeroOutputWordDistinguisher_apply, decode_encDLEQVRFChallenge_output,
+      Bool.beq_eq_decide_eq]
 
 /-- Any concrete resource predicate `Within` admitting `dleqZeroOutputWordDistinguisher F d` at
-`(n, r)` cannot satisfy `Game.IndistinguishableWithin` below `(q - 1) / q ^ 2 - 3 / 2 ^ n`. -/
+`(n, r)` cannot satisfy `Game.IndistinguishableWithin` below `(q - 1) / q ^ 2 - 3 / 2 ^ n`
+(where `q = F.order (d n)`; vacuous in `ℝ≥0` for `n ≤ 3`). -/
 theorem not_dleqVRFWord_indistinguishableWithin_of_zeroOutput (F : PrimeOrderGroupFamily)
     (d : ℕ → F.Desc) (chalLen : ℕ → ℕ) {Resource : Type*}
     {Within : ℕ → Resource → OracleDistinguisher → Prop} {ε : ℕ → Resource → ℝ≥0}
@@ -373,19 +318,27 @@ theorem not_dleqVRFWord_indistinguishableWithin_of_zeroOutput (F : PrimeOrderGro
   Game.IndistinguishableWithin.not_of_lt n r (dleqZeroOutputWordDistinguisher F d) hw
     (hlt.trans_le (advantage_dleqZeroOutputWordDistinguisher_ge F d chalLen n))
 
-/-- **Asymptotic small-order refutation for word-level DLEQ-VRF**: along any polynomial-time group
-schedule `d` whose prime order frequently lies below a constant ceiling `M`, the `0`-query
-distinguisher `dleqZeroOutputWordDistinguisher F d` refutes `Game.Indistinguishable` against
-`IsOraclePPT encBool`, independently of `chalLen`. -/
+/-- **Asymptotic small-order refutation for word-level DLEQ-VRF**: along any group schedule `d`
+whose prime order is frequently at most `M`, a uniform strict oracle-PPT `0`-query distinguisher
+refutes `Game.Indistinguishable` against `IsOraclePPT encBool`, independently of `chalLen` and
+without requiring `d` to be polynomial-time computable. -/
 theorem not_dleqVRFWord_pseudorandom_of_order_le (F : PrimeOrderGroupFamily)
-    {d : ℕ → F.Desc} (hd : ComputableInPolyTime d encUnary F.encDesc)
-    (chalLen : ℕ → ℕ) {M : ℕ} (hfreq : ∃ᶠ n in Filter.atTop, F.order (d n) ≤ M) :
+    (d : ℕ → F.Desc) (chalLen : ℕ → ℕ) {M : ℕ}
+    (hfreq : ∃ᶠ n in Filter.atTop, F.order (d n) ≤ M) :
     ¬ Game.Indistinguishable
       (dleqVRFRealWordGame F (fun m => PMF.pure (d m)) chalLen)
       (dleqVRFRandomWordGame F (fun m => PMF.pure (d m)) chalLen) (IsOraclePPT encBool) := by
   intro hind
-  have hneg := hind (dleqZeroOutputWordDistinguisher F d)
-    (isOraclePPT_dleqZeroOutputWordDistinguisher F hd)
+  have hpoly : ComputableInPolyTime
+      (fun c : DLEQVRFChallenge F => decide (c.output = F.encode c.groupParameters 0))
+      (encDLEQVRFChallenge F) encBool :=
+    ComputableInPolyTime.decide_eq' (by fun_prop)
+      (PrimeOrderGroupFamily.computableInPolyTime_encode_zero (by fun_prop))
+  obtain ⟨g, hg_poly, hg_eq⟩ := hpoly.exists_bool_extension
+  let A : OracleDistinguisher := fun _ w => pure (g w)
+  have hA_ppt : IsOraclePPT encBool A :=
+    (hg_poly.comp (.snd encUnary encBits)).isOraclePPTOn
+  have hneg := hind A hA_ppt
   obtain ⟨n₀, hn₀⟩ := hfreq.exists
   have hMge2 : 2 ≤ M := le_trans (F.prime_order (d n₀)).two_le hn₀
   let δ : ℝ≥0 := (1 : ℝ≥0) / (4 * (M : ℝ≥0) ^ 2)
@@ -425,7 +378,9 @@ theorem not_dleqVRFWord_pseudorandom_of_order_le (F : PrimeOrderGroupFamily)
         rw [two_mul, add_tsub_cancel_right]
     _ ≤ ((F.order (d n) - 1 : ℕ) : ℝ≥0) / (F.order (d n) : ℝ≥0) ^ 2 - 3 / (2 : ℝ≥0) ^ n :=
         tsub_le_tsub hgeHalf h3
-    _ ≤ _ := advantage_dleqZeroOutputWordDistinguisher_ge F d chalLen n
+    _ ≤ _ := advantage_zeroOutputTest_ge F d chalLen n A fun c hc => by
+      dsimp only [A]
+      rw [hg_eq, hc]
 
 private lemma run_dleqVRFVerify_zeroProof (F : PrimeOrderGroupFamily) (chalLen : ℕ → ℕ)
     (n : ℕ) (d : F.Desc) (pk u γ : F.Carrier d) :
@@ -460,7 +415,7 @@ private lemma run_dleqVRFVerify_zeroProof (F : PrimeOrderGroupFamily) (chalLen :
     hro, PMF.map_bind, PMF.bind_map, _root_.PMF.pure_map, Function.comp_def, hcond]
   rfl
 
-/-- **Word-level `dleqVRFVerify` wrong-output soundness ceiling**: starting from the empty
+/-- **Word-level `dleqVRFVerify` wrong-output soundness-error floor**: starting from the empty
 random-oracle cache, the trivial zero proof `(encode d 0, encode d 0, 0)` is accepted for every
 `(pk, u, γ)`—including any wrong output `γ ≠ sk • u`—with probability at least
 `((2 : ℝ≥0) ^ chalLen n)⁻¹`, demonstrating that `chalLen n` must grow superlogarithmically for
@@ -501,117 +456,96 @@ theorem dleqVRFVerify_wrongOutput_chalLen_zero (F : PrimeOrderGroupFamily) (chal
 
 end WordSharpness
 
-/-! ### 3. Fixed-group ROM query bounds, `< 1` regime, and exact wrong-output tightness -/
+/-! ### 3. Fixed-group ROM query bounds and `Qro`-query wrong-output lower bounds -/
 
 section FixedGroupConcrete
 
-variable {q : ℕ} {G C : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
-  {ι : C ↪ ZMod q} {g : G}
-
-/-- Query-bounded concrete `(Qp, Qro)` adaptive multi-theorem NIZK zero-knowledge step for
-Chaum–Pedersen DLEQ-VRF proofs (`Game.IndistinguishableWithin` under `WithinNIZKCalls`,
-computationally unbounded distinguishers with no simulator efficiency claim `#5293`). -/
-theorem dleqVRF_zk_withinCalls [NeZero q] [Fintype C] [Nonempty C]
-    (hg : Function.Injective fun r : ZMod q => r • g) :
+/-- `n`-indexed query-bounded concrete `(Qp, Qro)` adaptive multi-theorem NIZK zero-knowledge step
+for Chaum–Pedersen DLEQ-VRF proofs in the programmable ROM (`Game.IndistinguishableWithin` under
+`WithinNIZKCalls`, computationally unbounded distinguishers with no simulator efficiency claim,
+`#5293`), derived directly from `dleqVRF_advantage_fiatShamirNIZKRealGame_simGame_le`. -/
+theorem dleqVRF_zk_withinCalls {q : ℕ → ℕ} {G C : ℕ → Type}
+    [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)] [∀ n, DecidableEq (G n)]
+    [∀ n, NeZero (q n)] [∀ n, Fintype (C n)] [∀ n, Nonempty (C n)]
+    {ι : ∀ n, C n ↪ ZMod (q n)} {g : ∀ n, G n}
+    (hg : ∀ n, Function.Injective fun r : ZMod (q n) => r • g n) :
     Game.IndistinguishableWithin
-      (fun (D : ℕ → OracleComp (NIZKDistinguisherSpec (ZMod q) (G × G × G) (G × G) C (ZMod q))
-        Bool) n =>
-        fiatShamirNIZKRealGame (chaumPedersen ι g)
-          (fun α (u, v, w) => decide (α • g = v ∧ α • u = w)) (D n))
+      (fun (D : ∀ n,
+          OracleComp (NIZKDistinguisherSpec (ZMod (q n)) (G n × G n × G n) (G n × G n)
+            (C n) (ZMod (q n))) Bool) n =>
+        fiatShamirNIZKRealGame (chaumPedersen (ι n) (g n))
+          (fun α (u, v, w) => decide (α • g n = v ∧ α • u = w)) (D n))
       (fun D n =>
         fiatShamirNIZKSimGame
-          (linearSimulate (fun s => (LinearMap.toSpanSingleton (ZMod q) G g).prod
-            (LinearMap.toSpanSingleton (ZMod q) G s.fst)) Prod.snd ι)
-          (fun α (u, v, w) => decide (α • g = v ∧ α • u = w)) (D n))
-      (WithinNIZKCalls (fun _ => ZMod q) (fun _ => G × G × G) (fun _ => G × G)
-        (fun _ => C) (fun _ => ZMod q))
-      (fun _ r => nizkZKError r.1 r.2 (q : ℝ≥0)⁻¹) :=
-  fiatShamirNIZK_zk_withinQueries
-    (fun _ => chaumPedersen ι g)
-    (fun _ α (u, v, w) => α • g = v ∧ α • u = w)
-    (fun _ => linearSimulate (fun s => (LinearMap.toSpanSingleton (ZMod q) G g).prod
-      (LinearMap.toSpanSingleton (ZMod q) G s.fst)) Prod.snd ι)
-    (fun _ α (u, v, w) => decide (α • g = v ∧ α • u = w))
-    (fun _ => (q : ℝ≥0)⁻¹)
-    (fun _ _ _ hv => of_decide_eq_true hv)
-    (fun _ => chaumPedersen_specialHVZK (ι := ι) (g := g))
-    (fun _ => chaumPedersen_unpredictableCommitments (ι := ι) hg)
+          (linearSimulate (fun s => (LinearMap.toSpanSingleton (ZMod (q n)) (G n) (g n)).prod
+            (LinearMap.toSpanSingleton (ZMod (q n)) (G n) s.fst)) Prod.snd (ι n))
+          (fun α (u, v, w) => decide (α • g n = v ∧ α • u = w)) (D n))
+      (WithinNIZKCalls (fun n => ZMod (q n)) (fun n => G n × G n × G n) (fun n => G n × G n)
+        C (fun n => ZMod (q n)))
+      (fun n r => nizkZKError r.1 r.2 (q n : ℝ≥0)⁻¹) := by
+  intro n r D hD
+  refine NNReal.coe_le_coe.mp
+    ((dleqVRF_advantage_fiatShamirNIZKRealGame_simGame_le (ι := ι n) (hg n) hD).trans_eq ?_)
+  simp only [nizkZKError, NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_inv]
+  push_cast
+  ring
 
-/-- Query-bounded concrete `Qro` single-statement honest-key wrong-output ROM soundness bound for
-Chaum–Pedersen DLEQ-VRF (`Game.SuccWithin` under `WithinNIZKPlainQueries`, no extractor
-efficiency claim `#5293`). -/
-theorem dleqVRF_honestKey_wrongOutput_soundness_withinQueries [Fact q.Prime] [Fintype C]
-    [Nonempty C] (hg : g ≠ 0) (sk : ZMod q) (u γ : G) (hγ : γ ≠ sk • u) :
+/-- `n`-indexed query-bounded concrete `Qro` single-statement honest-key wrong-output ROM
+soundness bound for Chaum–Pedersen DLEQ-VRF (`Game.SuccWithin` under `WithinNIZKPlainQueries`, no
+extractor efficiency claim, `#5293`), derived directly from
+`dleqVRF_honestKey_wrongOutput_soundness_rom_le`. -/
+theorem dleqVRF_honestKey_wrongOutput_soundness_withinQueries {q : ℕ → ℕ} {G C : ℕ → Type}
+    [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)] [∀ n, DecidableEq (G n)]
+    [∀ n, Fact (q n).Prime] [∀ n, Fintype (C n)] [∀ n, Nonempty (C n)]
+    {ι : ∀ n, C n ↪ ZMod (q n)} {g : ∀ n, G n}
+    (hg : ∀ n, g n ≠ 0) (sk : ∀ n, ZMod (q n)) (u γ : ∀ n, G n)
+    (hγ : ∀ n, γ n ≠ sk n • u n) :
     Game.SuccWithin
-      (fun (A : ℕ → NIZKProver (G × G × G) (G × G) C (ZMod q)) n =>
-        fiatShamirNIZKPokGame (chaumPedersen ι g) (A n) (u, sk • g, γ))
-      (WithinNIZKPlainQueries (fun _ => G × G × G) (fun _ => G × G) (fun _ => C)
-        (fun _ => ZMod q) (fun _ => (u, sk • g, γ)))
-      (fun _ Qro => ((Qro + 1 : ℕ) : ℝ≥0) / (Fintype.card C : ℝ≥0)) := by
-  rw [← Game.indistinguishableWithin_pure_false_iff]
-  refine fiatShamirNIZK_falseStatementSoundness_withinQueries
-    (fun _ => chaumPedersen ι g)
-    (fun _ α (u', v', w') => α • g = v' ∧ α • u' = w')
-    (fun _ => linearExtract ι)
-    (fun _ => chaumPedersen_specialSoundness (ι := ι) (g := g))
-    (fun _ => (u, sk • g, γ))
-    (fun _ α ⟨hpk, hα⟩ =>
-      hγ (hα.symm.trans (congrArg (· • u) (smul_left_injective (ZMod q) hg hpk))))
+      (fun (A : ∀ n, NIZKProver (G n × G n × G n) (G n × G n) (C n) (ZMod (q n))) n =>
+        fiatShamirNIZKPokGame (chaumPedersen (ι n) (g n)) (A n) (u n, sk n • g n, γ n))
+      (WithinNIZKPlainQueries (fun n => G n × G n × G n) (fun n => G n × G n) C
+        (fun n => ZMod (q n)) (fun n => (u n, sk n • g n, γ n)))
+      (fun n Qro => ((Qro + 1 : ℕ) : ℝ≥0) / (Fintype.card (C n) : ℝ≥0)) := by
+  rw [← Game.indistinguishableWithin_pure_false_iff, Game.indistinguishableWithin_pure_false_iff]
+  intro n Qro A hQro
+  rw [← NNReal.coe_le_coe]
+  push_cast
+  exact dleqVRF_honestKey_wrongOutput_soundness_rom_le (ι := ι n) (hg n) (sk n) (u n) (γ n)
+    (hγ n) (A n) hQro
 
-/-- Query-bounded concrete `(Qp, Qro)` adaptive multi-proof honest-key wrong-output ROM soundness
-bound for Chaum–Pedersen DLEQ-VRF (`Game.SuccWithin` under `WithinNIZKSimProverCalls`, no
-simulator or extractor efficiency claim `#5293`). -/
-theorem dleqVRF_adaptive_honestKey_wrongOutput_soundness_withinCalls [Fact q.Prime] [Fintype C]
-    [Nonempty C] (hg : g ≠ 0) (sk : ZMod q) :
+/-- `n`-indexed query-bounded concrete `(Qp, Qro)` adaptive multi-proof honest-key wrong-output
+ROM soundness bound for Chaum–Pedersen DLEQ-VRF (`Game.SuccWithin` under
+`WithinNIZKSimProverCalls`, no simulator or extractor efficiency claim, `#5293`), derived directly
+from `dleqVRF_adaptive_honestKey_wrongOutput_soundness_rom_le`. -/
+theorem dleqVRF_adaptive_honestKey_wrongOutput_soundness_withinCalls {q : ℕ → ℕ} {G C : ℕ → Type}
+    [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)] [∀ n, DecidableEq (G n)]
+    [∀ n, Fact (q n).Prime] [∀ n, Fintype (C n)] [∀ n, Nonempty (C n)]
+    {ι : ∀ n, C n ↪ ZMod (q n)} {g : ∀ n, G n}
+    (hg : ∀ n, g n ≠ 0) (sk : ∀ n, ZMod (q n)) :
     Game.SuccWithin
-      (fun (A : ℕ → NIZKSimProver (ZMod q) (G × G × G) (G × G) C (ZMod q)) n =>
+      (fun (A : ∀ n,
+          NIZKSimProver (ZMod (q n)) (G n × G n × G n) (G n × G n) (C n) (ZMod (q n))) n =>
         fiatShamirNIZKRealExtGameOn
-          (fun (u, v, w) => decide (v = sk • g ∧ w ≠ sk • u))
-          (chaumPedersen ι g)
-          (fun α (u, v, w) => decide (α • g = v ∧ α • u = w)) (A n))
-      (WithinNIZKSimProverCalls (fun _ => ZMod q) (fun _ => G × G × G) (fun _ => G × G)
-        (fun _ => C) (fun _ => ZMod q))
-      (fun _ r => nizkAdaptiveSoundnessError r.1 r.2 (Fintype.card C) (q : ℝ≥0)⁻¹) := by
-  rw [← Game.indistinguishableWithin_pure_false_iff]
-  refine fiatShamirNIZK_adaptiveFalseStatementSoundness_withinQueries
-    (fun _ => chaumPedersen ι g)
-    (fun _ α (u, v, w) => α • g = v ∧ α • u = w)
-    (fun _ α (u, v, w) => α • g = v ∧ α • u = w)
-    (fun _ => linearSimulate (fun s => (LinearMap.toSpanSingleton (ZMod q) G g).prod
-      (LinearMap.toSpanSingleton (ZMod q) G s.fst)) Prod.snd ι)
-    (fun _ => linearExtract ι)
-    (fun _ α (u, v, w) => decide (α • g = v ∧ α • u = w))
-    (fun _ => (q : ℝ≥0)⁻¹)
-    (fun _ _ _ hv => of_decide_eq_true hv)
-    (fun _ => chaumPedersen_specialSoundness (ι := ι) (g := g))
-    (fun _ => chaumPedersen_specialHVZK (ι := ι) (g := g))
-    (fun _ => chaumPedersen_unpredictableCommitments (ι := ι) (smul_left_injective (ZMod q) hg))
-    (fun _ => linearSimCoinSource (fun s : G × G × G =>
-      (LinearMap.toSpanSingleton (ZMod q) G g).prod
-        (LinearMap.toSpanSingleton (ZMod q) G s.fst)) Prod.snd ι)
-    (fun _ (u, v, w) => decide (v = sk • g ∧ w ≠ sk • u))
-    (fun _ (u, v, w) hadm α ⟨hpk, hα⟩ => by
-      obtain ⟨h1, h2⟩ := of_decide_eq_true hadm
-      exact h2 (hα.symm.trans (congrArg (· • u)
-        (smul_left_injective (ZMod q) hg (hpk.trans h1)))))
+          (fun (u, v, w) => decide (v = sk n • g n ∧ w ≠ sk n • u))
+          (chaumPedersen (ι n) (g n))
+          (fun α (u, v, w) => decide (α • g n = v ∧ α • u = w)) (A n))
+      (WithinNIZKSimProverCalls (fun n => ZMod (q n)) (fun n => G n × G n × G n)
+        (fun n => G n × G n) C (fun n => ZMod (q n)))
+      (fun n r => nizkAdaptiveSoundnessError r.1 r.2 (Fintype.card (C n)) (q n : ℝ≥0)⁻¹) := by
+  rw [← Game.indistinguishableWithin_pure_false_iff, Game.indistinguishableWithin_pure_false_iff]
+  intro n r A hA
+  refine NNReal.coe_le_coe.mp
+    ((dleqVRF_adaptive_honestKey_wrongOutput_soundness_rom_le (ι := ι n) (hg n)
+      (sk n) hA).trans_eq ?_)
+  simp only [nizkAdaptiveSoundnessError, nizkZKError, NNReal.coe_add, NNReal.coe_mul,
+    NNReal.coe_div, NNReal.coe_inv, NNReal.coe_natCast]
+  push_cast
+  ring
 
-/-- Exact division-free `< 1` regime characterization for `nizkAdaptiveSoundnessError Qp Qro cardC
-(q : ℝ≥0)⁻¹`: when `0 < q` and `0 < cardC`, the error is strictly below `1` if and only if
-`Qp * (Qp + Qro) * cardC + (Qro + 1) * q < q * cardC`. -/
-theorem dleqVRFAdaptiveSoundnessError_lt_one_iff {Qp Qro cardC q : ℕ} (hq : 0 < q)
-    (hC : 0 < cardC) :
-    nizkAdaptiveSoundnessError Qp Qro cardC (q : ℝ≥0)⁻¹ < 1 ↔
-      Qp * (Qp + Qro) * cardC + (Qro + 1) * q < q * cardC := by
-  have hqR : (0 : ℝ≥0) < q := Nat.cast_pos.mpr hq
-  have hCR : (0 : ℝ≥0) < cardC := Nat.cast_pos.mpr hC
-  have hqcPos : (0 : ℝ≥0) < ((q * cardC : ℕ) : ℝ≥0) := by positivity
-  have heq :
-      nizkAdaptiveSoundnessError Qp Qro cardC (q : ℝ≥0)⁻¹ =
-        ((Qp * (Qp + Qro) * cardC + (Qro + 1) * q : ℕ) : ℝ≥0) / ((q * cardC : ℕ) : ℝ≥0) := by
-    unfold nizkAdaptiveSoundnessError nizkZKError
-    push_cast
-    field_simp [hqR.ne', hCR.ne']
-  rw [heq, div_lt_one hqcPos, Nat.cast_lt]
+section TrialProver
+
+variable {q : ℕ} {G C : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+  {ι : C ↪ ZMod q} {g : G}
 
 private def dleqWrongOutputTrialCommit {q : ℕ} {G C : Type} [AddCommGroup G] [Module (ZMod q) G]
     (ι : C ↪ ZMod q) (g pk u γ : G) (c₀ : C) (j : ℕ) : G × G :=
@@ -627,10 +561,10 @@ private def dleqWrongOutputTrialLoop {q : ℕ} {G C : Type} [AddCommGroup G] [Mo
     if c = c₀ then pure (t, (i : ZMod q))
     else dleqWrongOutputTrialLoop ι g pk u γ c₀ (i + 1) k
 
-/-- Explicit `Qro`-query distinct-commitment cheating prover against wrong-output Chaum–Pedersen
-DLEQ-VRF proofs: tries up to `Qro` distinct commitments `((j • g - ι c₀ • pk), (j • u - ι c₀ • γ))`
-against the random oracle looking for target challenge `c₀`, and otherwise outputs the
-`(Qro + 1)`-th unqueried commitment with response `Qro`. -/
+/-- Explicit `Qro`-query cheating prover against Chaum–Pedersen DLEQ-VRF proofs: tries up to
+`Qro` commitments `((j • g - ι c₀ • pk), (j • u - ι c₀ • γ))` (distinct whenever `q` is prime,
+`g ≠ 0`, and `Qro < q`) against the random oracle looking for target challenge `c₀`, and
+otherwise outputs the `(Qro + 1)`-th unqueried commitment with response `Qro`. -/
 noncomputable def dleqWrongOutputTrialProver {q : ℕ} {G C : Type} [AddCommGroup G]
     [Module (ZMod q) G] [DecidableEq C] (ι : C ↪ ZMod q) (g pk u γ : G) (c₀ : C) (Qro : ℕ) :
     NIZKProver (G × G × G) (G × G) C (ZMod q) where
@@ -657,8 +591,8 @@ theorem isQueryBounded_dleqWrongOutputTrialProver {q : ℕ} {G C : Type}
     (ι : C ↪ ZMod q) (g pk u γ : G) (c₀ : C) (Qro : ℕ) (y : G × G × G)
     (s : (dleqWrongOutputTrialProver ι g pk u γ c₀ Qro).Coins) :
     OracleComp.IsQueryBounded
-      ((dleqWrongOutputTrialProver ι g pk u γ c₀ Qro).prove y s) Qro := by
-  exact isQueryBounded_dleqWrongOutputTrialLoop ι g pk u γ c₀ 0 Qro
+      ((dleqWrongOutputTrialProver ι g pk u γ c₀ Qro).prove y s) Qro :=
+  isQueryBounded_dleqWrongOutputTrialLoop ι g pk u γ c₀ 0 Qro
 
 private lemma dleqWrongOutputTrialCommit_inj {q : ℕ} {G C : Type}
     [AddCommGroup G] [Module (ZMod q) G] [Fact q.Prime] {g : G} (hg : g ≠ 0)
@@ -670,6 +604,15 @@ private lemma dleqWrongOutputTrialCommit_inj {q : ℕ} {G C : Type}
   have := congrArg ZMod.val hz
   rwa [ZMod.val_natCast_of_lt hi, ZMod.val_natCast_of_lt hj] at this
 
+private lemma verify_dleqWrongOutputTrialCommit_target [NeZero q]
+    (pk u γ : G) (c₀ : C) (j : ℕ) :
+    (chaumPedersen ι g).verify (u, pk, γ)
+        (dleqWrongOutputTrialCommit ι g pk u γ c₀ j) c₀ (j : ZMod q) = true := by
+  classical
+  change (chaumPedersen ι g).Accepts (u, pk, γ)
+    (dleqWrongOutputTrialCommit ι g pk u γ c₀ j) c₀ (j : ZMod q)
+  simp [chaumPedersen_accepts_iff, dleqWrongOutputTrialCommit]
+
 private lemma verify_dleqWrongOutputTrialCommit_eq [Fact q.Prime] [DecidableEq C]
     (hg : g ≠ 0) (sk : ZMod q) (u γ : G) (hγ : γ ≠ sk • u) (c₀ : C) (j : ℕ) (c : C) :
     (chaumPedersen ι g).verify (u, sk • g, γ)
@@ -677,19 +620,12 @@ private lemma verify_dleqWrongOutputTrialCommit_eq [Fact q.Prime] [DecidableEq C
       decide (c = c₀) := by
   by_cases hc : c = c₀
   · subst hc
-    simp only [decide_true]
-    change (chaumPedersen ι g).Accepts (u, sk • g, γ)
-      (dleqWrongOutputTrialCommit ι g (sk • g) u γ c j) c (j : ZMod q)
-    simp [chaumPedersen_accepts_iff, dleqWrongOutputTrialCommit]
+    simpa only [decide_true] using
+      verify_dleqWrongOutputTrialCommit_target (ι := ι) (sk • g) u γ c j
   · simp only [hc, decide_false]
     refine Bool.eq_false_of_ne_true fun hvis => ?_
-    have hacc : (chaumPedersen ι g).Accepts (u, sk • g, γ)
-        (dleqWrongOutputTrialCommit ι g (sk • g) u γ c₀ j) c (j : ZMod q) := hvis
-    have hacc0 : (chaumPedersen ι g).Accepts (u, sk • g, γ)
-        (dleqWrongOutputTrialCommit ι g (sk • g) u γ c₀ j) c₀ (j : ZMod q) := by
-      simp [chaumPedersen_accepts_iff, dleqWrongOutputTrialCommit]
     obtain ⟨hpk, hα⟩ := chaumPedersen_specialSoundness (ι := ι) (g := g) _ _ _ _ _ _ hc
-      hacc hacc0
+      hvis (verify_dleqWrongOutputTrialCommit_target (ι := ι) (sk • g) u γ c₀ j)
     exact hγ (hα.symm.trans (congrArg (· • u) (smul_left_injective (ZMod q) hg hpk)))
 
 private lemma fiatShamirNIZKVerify_run_some [NeZero q] [Fintype C] [Nonempty C]
@@ -715,156 +651,148 @@ private lemma fiatShamirNIZKVerify_run_none [NeZero q] [Fintype C] [Nonempty C]
     PMF.map_bind, _root_.PMF.pure_map]
   rfl
 
-private lemma card_filter_mul_inv_eq {C : Type} [Fintype C] [Nonempty C]
-    (p : C → Prop) [DecidablePred p] (c₀ : C) (hp : ∀ c, p c ↔ c ≠ c₀) :
-    ((Finset.univ.filter p).card : ℝ≥0∞) * (Fintype.card C : ℝ≥0∞)⁻¹ =
-      1 - (Fintype.card C : ℝ≥0∞)⁻¹ := by
-  classical
-  have hfilt : Finset.univ.filter p = Finset.univ.erase c₀ := by
-    ext c
-    simp [hp]
+private lemma sum_ite_ne_inv_mul {C : Type} [Fintype C] [Nonempty C] [DecidableEq C]
+    (c₀ : C) (w : ℝ≥0∞) :
+    (∑ c : C, if c = c₀ then (0 : ℝ≥0∞) else (Fintype.card C : ℝ≥0∞)⁻¹ * w) =
+      (1 - (Fintype.card C : ℝ≥0∞)⁻¹) * w := by
   have hc0 : (Fintype.card C : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hcTop : (Fintype.card C : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-  have hinvTop : (Fintype.card C : ℝ≥0∞)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr hc0
   have hsub : ((Fintype.card C - 1 : ℕ) : ℝ≥0∞) = (Fintype.card C : ℝ≥0∞) - 1 := by
     refine ENNReal.eq_sub_of_add_eq ENNReal.one_ne_top ?_
     exact_mod_cast Nat.sub_add_cancel Fintype.card_pos
-  rw [hfilt, Finset.card_erase_of_mem (Finset.mem_univ c₀), Finset.card_univ, hsub,
-    ENNReal.sub_mul (fun _ _ => hinvTop), one_mul, ENNReal.mul_inv_cancel hc0 hcTop]
+  have hfilt : Finset.univ.filter (fun c : C => c ≠ c₀) = Finset.univ.erase c₀ := by
+    ext c
+    simp
+  simp only [Finset.sum_ite, Finset.sum_const_zero, zero_add, Finset.sum_const, nsmul_eq_mul,
+    hfilt, Finset.card_erase_of_mem (Finset.mem_univ c₀), Finset.card_univ, ← mul_assoc, hsub,
+    ENNReal.sub_mul (fun _ _ => ENNReal.inv_ne_top.mpr hc0), one_mul,
+    ENNReal.mul_inv_cancel hc0 (ENNReal.natCast_ne_top _)]
 
-private lemma dleqWrongOutputTrialCommit_miss_cons {q : ℕ} {G C : Type}
-    [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G] [Fact q.Prime]
-    (ι : C ↪ ZMod q) {g : G} (hg : g ≠ 0) (sk : ZMod q) (u γ : G) (c₀ c : C)
-    {i k : ℕ} (hik : i + (k + 1) < q) (cache : List (((G × G × G) × (G × G)) × C))
-    (hmiss : ∀ j, i ≤ j → j ≤ i + (k + 1) →
-      cache.lookup ((u, sk • g, γ), dleqWrongOutputTrialCommit ι g (sk • g) u γ c₀ j) = none) :
-    ∀ j, i + 1 ≤ j → j ≤ i + 1 + k →
-      (((((u, sk • g, γ), dleqWrongOutputTrialCommit ι g (sk • g) u γ c₀ i), c) :: cache).lookup
-        ((u, sk • g, γ), dleqWrongOutputTrialCommit ι g (sk • g) u γ c₀ j)) = none := by
-  intro j hj1 hj2
-  have hne : dleqWrongOutputTrialCommit ι g (sk • g) u γ c₀ i ≠
-      dleqWrongOutputTrialCommit ι g (sk • g) u γ c₀ j := by
-    intro hEq
-    have hij := dleqWrongOutputTrialCommit_inj hg ι (sk • g) u γ c₀ (by omega) (by omega) hEq
-    omega
-  have hbeq : (((u, sk • g, γ), dleqWrongOutputTrialCommit ι g (sk • g) u γ c₀ j) ==
-      ((u, sk • g, γ), dleqWrongOutputTrialCommit ι g (sk • g) u γ c₀ i)) = false :=
-    beq_false_of_ne fun h => hne (congrArg Prod.snd h).symm
-  change (match ((u, sk • g, γ), dleqWrongOutputTrialCommit ι g (sk • g) u γ c₀ j) ==
-      ((u, sk • g, γ), dleqWrongOutputTrialCommit ι g (sk • g) u γ c₀ i) with
-    | true => some c
-    | false => cache.lookup ((u, sk • g, γ),
-        dleqWrongOutputTrialCommit ι g (sk • g) u γ c₀ j)) = none
-  rw [hbeq]
-  exact hmiss j (by omega) (by omega)
-
-private lemma dleqWrongOutputTrialLoop_false_zero [Fact q.Prime] [Fintype C] [Nonempty C]
-    [DecidableEq C] (hg : g ≠ 0) (sk : ZMod q) (u γ : G) (hγ : γ ≠ sk • u) (c₀ : C)
-    (i : ℕ) (cache : List (((G × G × G) × (G × G)) × C))
-    (hlook : cache.lookup ((u, sk • g, γ),
-      dleqWrongOutputTrialCommit ι g (sk • g) u γ c₀ i) = none) :
-    (do
-      let (prf, cache') ← (OracleComp.interpret (ROMSignature.oracle C)
-        (dleqWrongOutputTrialLoop ι g (sk • g) u γ c₀ i 0)).run cache
-      let (acc, _) ← (OracleComp.interpret (ROMSignature.oracle C)
-        (fiatShamirNIZKVerify (chaumPedersen ι g) (u, sk • g, γ) prf)).run cache'
-      return acc) false = 1 - (Fintype.card C : ℝ≥0∞)⁻¹ := by
-  simp only [dleqWrongOutputTrialLoop, OracleComp.interpret_pure, StateT.run_pure,
-    PMF.monad_pure_eq_pure, PMF.monad_bind_eq_bind, PMF.pure_bind]
-  have hmap :
-      ((OracleComp.interpret (ROMSignature.oracle C)
-          (fiatShamirNIZKVerify (chaumPedersen ι g) (u, sk • g, γ)
-            (dleqWrongOutputTrialCommit ι g (sk • g) u γ c₀ i, (i : ZMod q)))).run
-          cache).map Prod.fst =
-        (PMF.uniformOfFintype C).map fun c => decide (c = c₀) := by
-    rw [fiatShamirNIZKVerify_run_none (ι := ι) (g := g) _ _ _ _ hlook]
-    refine congrArg (PMF.map · (PMF.uniformOfFintype C)) (funext fun c => ?_)
-    exact verify_dleqWrongOutputTrialCommit_eq (ι := ι) hg sk u γ hγ c₀ i c
-  change (((OracleComp.interpret (ROMSignature.oracle C) _).run cache).map Prod.fst) false = _
-  rw [hmap, PMF.map_apply, tsum_fintype]
-  simp only [PMF.uniformOfFintype_apply, Finset.sum_ite, Finset.sum_const_zero, add_zero,
-    Finset.sum_const, nsmul_eq_mul]
-  exact card_filter_mul_inv_eq _ c₀ fun _ => by simp [eq_comm]
-
-private lemma dleqWrongOutputTrialLoop_false_step [Fact q.Prime] [Fintype C] [Nonempty C]
-    [DecidableEq C] (hg : g ≠ 0) (sk : ZMod q) (u γ : G) (hγ : γ ≠ sk • u) (c₀ : C)
-    (k i : ℕ) (cache : List (((G × G × G) × (G × G)) × C)) (hik : i + (k + 1) < q)
-    (hmiss : ∀ j, i ≤ j → j ≤ i + (k + 1) →
-      cache.lookup ((u, sk • g, γ), dleqWrongOutputTrialCommit ι g (sk • g) u γ c₀ j) = none)
-    (ih : ∀ i' cache', i' + k < q →
-      (∀ j, i' ≤ j → j ≤ i' + k →
-        cache'.lookup ((u, sk • g, γ), dleqWrongOutputTrialCommit ι g (sk • g) u γ c₀ j) = none) →
-      (do
-        let (prf, cache'') ← (OracleComp.interpret (ROMSignature.oracle C)
-          (dleqWrongOutputTrialLoop ι g (sk • g) u γ c₀ i' k)).run cache'
-        let (acc, _) ← (OracleComp.interpret (ROMSignature.oracle C)
-          (fiatShamirNIZKVerify (chaumPedersen ι g) (u, sk • g, γ) prf)).run cache''
-        return acc) false = (1 - (Fintype.card C : ℝ≥0∞)⁻¹) ^ (k + 1)) :
-    (do
-      let (prf, cache') ← (OracleComp.interpret (ROMSignature.oracle C)
-        (dleqWrongOutputTrialLoop ι g (sk • g) u γ c₀ i (k + 1))).run cache
-      let (acc, _) ← (OracleComp.interpret (ROMSignature.oracle C)
-        (fiatShamirNIZKVerify (chaumPedersen ι g) (u, sk • g, γ) prf)).run cache'
-      return acc) false = (1 - (Fintype.card C : ℝ≥0∞)⁻¹) ^ (k + 2) := by
-  have hlook := hmiss i le_rfl (Nat.le_add_right i (k + 1))
-  simp only [dleqWrongOutputTrialLoop, OracleComp.interpret_bind, OracleComp.interpret_query,
-    StateT.run_bind, ROMSignature.run_oracle_of_lookup_eq_none hlook, PMF.monad_bind_eq_bind,
-    PMF.bind_bind]
-  rw [PMF.bind_apply, tsum_fintype]
-  trans ∑ c : C, if c = c₀ then (0 : ℝ≥0∞) else
-      (Fintype.card C : ℝ≥0∞)⁻¹ * (1 - (Fintype.card C : ℝ≥0∞)⁻¹) ^ (k + 1)
-  · refine Finset.sum_congr rfl fun c _ => ?_
-    by_cases hc : c = c₀
-    · subst hc
-      simp only [↓reduceIte, OracleComp.interpret_pure, StateT.run_pure, PMF.monad_pure_eq_pure,
-        PMF.pure_bind]
-      have hlk' :
-          (((((u, sk • g, γ), dleqWrongOutputTrialCommit ι g (sk • g) u γ c i), c) ::
-              cache).lookup
-            ((u, sk • g, γ), dleqWrongOutputTrialCommit ι g (sk • g) u γ c i)) = some c := by
-        simp [List.lookup]
-      rw [fiatShamirNIZKVerify_run_some (ι := ι) (g := g) _ _ _ _ c hlk',
-        verify_dleqWrongOutputTrialCommit_eq (ι := ι) hg sk u γ hγ c i c, decide_eq_true rfl,
-        PMF.pure_bind, PMF.pure_apply]
-      simp
-    · simp only [PMF.pure_bind, hc, ↓reduceIte, PMF.uniformOfFintype_apply]
-      congr 1
-      simpa only [PMF.monad_bind_eq_bind] using ih (i + 1)
-        ((((u, sk • g, γ), dleqWrongOutputTrialCommit ι g (sk • g) u γ c₀ i), c) :: cache)
-        (by omega)
-        (dleqWrongOutputTrialCommit_miss_cons ι hg sk u γ c₀ c hik cache hmiss)
-  simp only [Finset.sum_ite, Finset.sum_const_zero, zero_add, Finset.sum_const, nsmul_eq_mul]
-  rw [← mul_assoc, card_filter_mul_inv_eq _ c₀ fun _ => Iff.rfl, ← pow_succ']
-
-private lemma dleqWrongOutputTrialLoop_false_apply [Fact q.Prime] [Fintype C] [Nonempty C]
-    [DecidableEq C] (hg : g ≠ 0) (sk : ZMod q) (u γ : G) (hγ : γ ≠ sk • u) (c₀ : C) :
+private lemma dleqWrongOutputTrialLoop_false_spec [Fact q.Prime] [Fintype C] [Nonempty C]
+    [DecidableEq C] (hg : g ≠ 0) (sk : ZMod q) (u γ : G) (c₀ : C) :
     ∀ (k i : ℕ) (cache : List (((G × G × G) × (G × G)) × C)),
       i + k < q →
       (∀ j, i ≤ j → j ≤ i + k →
         cache.lookup ((u, sk • g, γ), dleqWrongOutputTrialCommit ι g (sk • g) u γ c₀ j) = none) →
-      (do
-        let (prf, cache') ← (OracleComp.interpret (ROMSignature.oracle C)
-          (dleqWrongOutputTrialLoop ι g (sk • g) u γ c₀ i k)).run cache
-        let (acc, _) ← (OracleComp.interpret (ROMSignature.oracle C)
-          (fiatShamirNIZKVerify (chaumPedersen ι g) (u, sk • g, γ) prf)).run cache'
-        return acc) false =
-        (1 - (Fintype.card C : ℝ≥0∞)⁻¹) ^ (k + 1) := by
+      let p := (do
+          let (prf, cache') ← (OracleComp.interpret (ROMSignature.oracle C)
+            (dleqWrongOutputTrialLoop ι g (sk • g) u γ c₀ i k)).run cache
+          let (acc, _) ← (OracleComp.interpret (ROMSignature.oracle C)
+            (fiatShamirNIZKVerify (chaumPedersen ι g) (u, sk • g, γ) prf)).run cache'
+          return acc) false
+      p ≤ (1 - (Fintype.card C : ℝ≥0∞)⁻¹) ^ (k + 1) ∧
+        (γ ≠ sk • u → p = (1 - (Fintype.card C : ℝ≥0∞)⁻¹) ^ (k + 1)) := by
   intro k
   induction k with
   | zero =>
     intro i cache _ hmiss
-    simpa only [zero_add, pow_one] using
-      dleqWrongOutputTrialLoop_false_zero (ι := ι) hg sk u γ hγ c₀ i cache
-        (hmiss i le_rfl (Nat.le_refl i))
+    have hbase : (do
+        let (prf, cache') ← (OracleComp.interpret (ROMSignature.oracle C)
+          (dleqWrongOutputTrialLoop ι g (sk • g) u γ c₀ i 0)).run cache
+        let (acc, _) ← (OracleComp.interpret (ROMSignature.oracle C)
+          (fiatShamirNIZKVerify (chaumPedersen ι g) (u, sk • g, γ) prf)).run cache'
+        return acc) false =
+      ((PMF.uniformOfFintype C).map fun c => (chaumPedersen ι g).verify
+        (u, sk • g, γ) (dleqWrongOutputTrialCommit ι g (sk • g) u γ c₀ i) c (i : ZMod q))
+        false := by
+      simp only [dleqWrongOutputTrialLoop, OracleComp.interpret_pure, StateT.run_pure,
+        PMF.monad_pure_eq_pure, PMF.monad_bind_eq_bind, PMF.pure_bind]
+      exact congrArg (fun μ => μ false)
+        (fiatShamirNIZKVerify_run_none (ι := ι) (g := g) _ _ _ _
+          (hmiss i le_rfl (Nat.le_refl i)))
+    rw [zero_add, pow_one, hbase, PMF.map_apply, tsum_fintype]
+    refine ⟨(Finset.sum_le_sum fun c _ => ?_).trans_eq
+        ((sum_ite_ne_inv_mul c₀ 1).trans (mul_one _)),
+      fun hγ => (Finset.sum_congr rfl fun c _ => ?_).trans
+        ((sum_ite_ne_inv_mul c₀ 1).trans (mul_one _))⟩
+    · by_cases hc : c = c₀
+      · simp [hc, verify_dleqWrongOutputTrialCommit_target (ι := ι) (sk • g) u γ c₀ i]
+      · simp only [hc, ↓reduceIte, mul_one, PMF.uniformOfFintype_apply]
+        split_ifs <;> simp
+    · rw [verify_dleqWrongOutputTrialCommit_eq (ι := ι) hg sk u γ hγ c₀ i c]
+      by_cases hc : c = c₀ <;> simp [hc, PMF.uniformOfFintype_apply]
   | succ k ih =>
     intro i cache hik hmiss
-    exact dleqWrongOutputTrialLoop_false_step (ι := ι) hg sk u γ hγ c₀ k i cache hik hmiss ih
+    simp only [dleqWrongOutputTrialLoop, OracleComp.interpret_bind, OracleComp.interpret_query,
+      StateT.run_bind, ROMSignature.run_oracle_of_lookup_eq_none
+        (hmiss i le_rfl (Nat.le_add_right i (k + 1))),
+      PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.pure_bind]
+    rw [PMF.bind_apply, tsum_fintype]
+    let cache' (c : C) : List (((G × G × G) × (G × G)) × C) :=
+      (((u, sk • g, γ), dleqWrongOutputTrialCommit ι g (sk • g) u γ c₀ i), c) :: cache
+    have hmiss' (c : C) : ∀ j, i + 1 ≤ j → j ≤ i + 1 + k →
+        (cache' c).lookup
+          ((u, sk • g, γ), dleqWrongOutputTrialCommit ι g (sk • g) u γ c₀ j) = none := by
+      intro j hj1 hj2
+      dsimp only [cache']
+      rw [List.lookup_cons_eq_ite]
+      split_ifs with h
+      · exact absurd (dleqWrongOutputTrialCommit_inj hg ι (sk • g) u γ c₀ (by omega) (by omega)
+          (congrArg Prod.snd h)) (by omega)
+      · exact hmiss j (by omega) (by omega)
+    let stepFun (c : C) : ℝ≥0∞ :=
+      (((OracleComp.interpret (ROMSignature.oracle C)
+        (if c = c₀ then pure (dleqWrongOutputTrialCommit ι g (sk • g) u γ c₀ i, (i : ZMod q))
+         else dleqWrongOutputTrialLoop ι g (sk • g) u γ c₀ (i + 1) k)).run (cache' c)).bind
+        fun r => ((OracleComp.interpret (ROMSignature.oracle C)
+          (fiatShamirNIZKVerify (chaumPedersen ι g) (u, sk • g, γ) r.1)).run r.2).bind
+          fun x => PMF.pure x.1) false
+    have hzeroAt : stepFun c₀ = 0 := by
+      simp only [stepFun, ↓reduceIte, OracleComp.interpret_pure, StateT.run_pure,
+        PMF.monad_pure_eq_pure, PMF.pure_bind]
+      rw [fiatShamirNIZKVerify_run_some (ι := ι) (g := g) _ _ _ _ c₀ List.lookup_cons_self,
+        verify_dleqWrongOutputTrialCommit_target (ι := ι) (sk • g) u γ c₀ i, PMF.pure_bind,
+        PMF.pure_apply]
+      simp
+    have hterm (c : C) (hc : c ≠ c₀) :
+        (PMF.uniformOfFintype C) c * stepFun c ≤
+          (Fintype.card C : ℝ≥0∞)⁻¹ * (1 - (Fintype.card C : ℝ≥0∞)⁻¹) ^ (k + 1) ∧
+        (γ ≠ sk • u → (PMF.uniformOfFintype C) c * stepFun c =
+          (Fintype.card C : ℝ≥0∞)⁻¹ * (1 - (Fintype.card C : ℝ≥0∞)⁻¹) ^ (k + 1)) := by
+      have hrec := ih (i + 1) (cache' c) (by omega) (hmiss' c)
+      simp only [stepFun, hc, ↓reduceIte, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+        PMF.uniformOfFintype_apply] at hrec ⊢
+      refine ⟨?_, fun hγ => by rw [hrec.2 hγ]⟩
+      gcongr
+      exact hrec.1
+    change (∑ c : C, (PMF.uniformOfFintype C) c * stepFun c) ≤ _ ∧
+      (γ ≠ sk • u → (∑ c : C, (PMF.uniformOfFintype C) c * stepFun c) = _)
+    refine ⟨(Finset.sum_le_sum fun c _ => ?_).trans_eq
+        ((sum_ite_ne_inv_mul c₀ _).trans (pow_succ' _ _).symm),
+      fun hγ => (Finset.sum_congr rfl fun c _ => ?_).trans
+        ((sum_ite_ne_inv_mul c₀ _).trans (pow_succ' _ _).symm)⟩
+    · by_cases hc : c = c₀
+      · subst hc
+        simp only [↓reduceIte, hzeroAt, mul_zero, le_rfl]
+      · simp only [hc, ↓reduceIte, (hterm c hc).1]
+    · by_cases hc : c = c₀
+      · subst hc
+        simp only [↓reduceIte, hzeroAt, mul_zero]
+      · simp only [hc, ↓reduceIte, (hterm c hc).2 hγ]
 
-/-- **Exact wrong-output tightness of Chaum–Pedersen DLEQ-VRF**: for any wrong output
-`γ ≠ sk • u`, generator `g ≠ 0`, target challenge `c₀ : C`, and query count `Qro < q`,
-`dleqWrongOutputTrialProver` succeeds in `fiatShamirNIZKPokGame` with exact probability
-`1 - (1 - (Fintype.card C : ℝ≥0)⁻¹) ^ (Qro + 1)` (at `Qro = 0`, exact `(Fintype.card C : ℝ≥0)⁻¹`;
-at `Fintype.card C = 1`, exact `1`). -/
+private lemma dleqWrongOutputTrialProver_false_spec [Fact q.Prime] [Fintype C] [Nonempty C]
+    [DecidableEq C] (hg : g ≠ 0) (sk : ZMod q) (u γ : G) (c₀ : C) {Qro : ℕ} (hQ : Qro < q) :
+    let G₀ := fiatShamirNIZKPokGame (chaumPedersen ι g)
+      (dleqWrongOutputTrialProver ι g (sk • g) u γ c₀ Qro) (u, sk • g, γ)
+    G₀ false ≤ (1 - (Fintype.card C : ℝ≥0∞)⁻¹) ^ (Qro + 1) ∧
+      (γ ≠ sk • u → G₀ false = (1 - (Fintype.card C : ℝ≥0∞)⁻¹) ^ (Qro + 1)) ∧
+      ((1 - (1 - (Fintype.card C : ℝ≥0)⁻¹) ^ (Qro + 1) : ℝ≥0) : ℝ≥0∞) =
+        1 - (1 - (Fintype.card C : ℝ≥0∞)⁻¹) ^ (Qro + 1) := by
+  have hspec := dleqWrongOutputTrialLoop_false_spec (ι := ι) hg sk u γ c₀ Qro 0 []
+    (by simpa only [Nat.zero_add] using hQ) (fun _ _ _ => List.lookup_nil)
+  have hcard0 : (Fintype.card C : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  refine ⟨?_, fun hγ => ?_, ?_⟩
+  · simpa only [fiatShamirNIZKPokGame, dleqWrongOutputTrialProver, PMF.monad_pure_eq_pure,
+      PMF.monad_bind_eq_bind, PMF.pure_bind] using hspec.1
+  · simpa only [fiatShamirNIZKPokGame, dleqWrongOutputTrialProver, PMF.monad_pure_eq_pure,
+      PMF.monad_bind_eq_bind, PMF.pure_bind] using hspec.2 hγ
+  · rw [ENNReal.coe_sub, ENNReal.coe_one, ENNReal.coe_pow, ENNReal.coe_sub, ENNReal.coe_one,
+      ENNReal.coe_inv hcard0, ENNReal.coe_natCast]
+
+/-- **Exact `Qro`-query wrong-output success probability for `dleqWrongOutputTrialProver`**: for
+any wrong output `γ ≠ sk • u`, generator `g ≠ 0`, target challenge `c₀ : C`, and query count
+`Qro < q`, `dleqWrongOutputTrialProver` succeeds in `fiatShamirNIZKPokGame` with exact probability
+`1 - (1 - (Fintype.card C : ℝ≥0)⁻¹) ^ (Qro + 1)` (matching `(Qro + 1) / |C|` at `Qro = 0`, `= 1` at
+`Fintype.card C = 1`, and strictly below `(Qro + 1) / |C|` whenever `Qro ≥ 1` and `|C| ≥ 2`). -/
 theorem succProbability_fiatShamirNIZKPokGame_dleqWrongOutputTrialProver_eq [Fact q.Prime]
     [Fintype C] [Nonempty C] [DecidableEq C] (hg : g ≠ 0) (sk : ZMod q) (u γ : G)
     (hγ : γ ≠ sk • u) (c₀ : C) {Qro : ℕ} (hQ : Qro < q) :
@@ -872,40 +800,30 @@ theorem succProbability_fiatShamirNIZKPokGame_dleqWrongOutputTrialProver_eq [Fac
         (fiatShamirNIZKPokGame (chaumPedersen ι g)
           (dleqWrongOutputTrialProver ι g (sk • g) u γ c₀ Qro) (u, sk • g, γ)) =
       1 - (1 - (Fintype.card C : ℝ≥0)⁻¹) ^ (Qro + 1) := by
-  have hfalse :
-      fiatShamirNIZKPokGame (chaumPedersen ι g)
-          (dleqWrongOutputTrialProver ι g (sk • g) u γ c₀ Qro) (u, sk • g, γ) false =
-        (1 - (Fintype.card C : ℝ≥0∞)⁻¹) ^ (Qro + 1) := by
-    simpa only [fiatShamirNIZKPokGame, dleqWrongOutputTrialProver, PMF.monad_pure_eq_pure,
-      PMF.monad_bind_eq_bind, PMF.pure_bind] using
-      dleqWrongOutputTrialLoop_false_apply (ι := ι) hg sk u γ hγ c₀ Qro 0 []
-        (by simpa only [Nat.zero_add] using hQ) fun _ _ _ => List.lookup_nil
-  have hsum :
-      fiatShamirNIZKPokGame (chaumPedersen ι g)
-          (dleqWrongOutputTrialProver ι g (sk • g) u γ c₀ Qro) (u, sk • g, γ) true +
-        fiatShamirNIZKPokGame (chaumPedersen ι g)
-          (dleqWrongOutputTrialProver ι g (sk • g) u γ c₀ Qro) (u, sk • g, γ) false = 1 :=
-    Cslib.Probability.PMF.apply_true_add_apply_false _
+  obtain ⟨_, hfalse_eq, hcoe⟩ := dleqWrongOutputTrialProver_false_spec (ι := ι) hg sk u γ c₀ hQ
+  have hsum := Cslib.Probability.PMF.apply_true_add_apply_false
+    (fiatShamirNIZKPokGame (chaumPedersen ι g)
+      (dleqWrongOutputTrialProver ι g (sk • g) u γ c₀ Qro) (u, sk • g, γ))
   have hpowTop : (1 - (Fintype.card C : ℝ≥0∞)⁻¹) ^ (Qro + 1) ≠ ⊤ :=
     ENNReal.pow_ne_top (ENNReal.sub_ne_top ENNReal.one_ne_top)
-  have hcard0 : (Fintype.card C : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hcoe :
-      ((1 - (1 - (Fintype.card C : ℝ≥0)⁻¹) ^ (Qro + 1) : ℝ≥0) : ℝ≥0∞) =
-        1 - (1 - (Fintype.card C : ℝ≥0∞)⁻¹) ^ (Qro + 1) := by
-    rw [ENNReal.coe_sub, ENNReal.coe_one, ENNReal.coe_pow, ENNReal.coe_sub, ENNReal.coe_one,
-      ENNReal.coe_inv hcard0, ENNReal.coe_natCast]
+  have hsum' :
+      fiatShamirNIZKPokGame (chaumPedersen ι g)
+          (dleqWrongOutputTrialProver ι g (sk • g) u γ c₀ Qro) (u, sk • g, γ) true +
+        (1 - (Fintype.card C : ℝ≥0∞)⁻¹) ^ (Qro + 1) = 1 := by
+    simpa only [hfalse_eq hγ] using hsum
   have htrue :
       fiatShamirNIZKPokGame (chaumPedersen ι g)
           (dleqWrongOutputTrialProver ι g (sk • g) u γ c₀ Qro) (u, sk • g, γ) true =
         ((1 - (1 - (Fintype.card C : ℝ≥0)⁻¹) ^ (Qro + 1) : ℝ≥0) : ℝ≥0∞) :=
-    (ENNReal.eq_sub_of_add_eq hpowTop (hfalse ▸ hsum)).trans hcoe.symm
+    (ENNReal.eq_sub_of_add_eq hpowTop hsum').trans hcoe.symm
   rw [Game.succProbability, htrue, ENNReal.toNNReal_coe]
 
-/-- Concrete `Game.SuccWithin` refutation for single-statement honest-key wrong-output soundness
-whenever `Within` admits `dleqWrongOutputTrialProver ι g (sk • g) u γ c₀ Qro` at `(n, r)` with
-`Qro < q` and `ε n r < 1 - (1 - (Fintype.card C : ℝ≥0)⁻¹) ^ (Qro + 1)`. -/
+/-- Concrete `Game.SuccWithin` refutation for single-statement honest-key soundness whenever
+`Within` admits `dleqWrongOutputTrialProver ι g (sk • g) u γ c₀ Qro` at `(n, r)` with `Qro < q`
+and `ε n r < 1 - (1 - (Fintype.card C : ℝ≥0)⁻¹) ^ (Qro + 1)` (holding for any `(sk, u, γ)`,
+including wrong outputs `γ ≠ sk • u`). -/
 theorem not_dleqVRF_honestKey_wrongOutput_succWithin_of_lt [Fact q.Prime] [Fintype C]
-    [Nonempty C] [DecidableEq C] (hg : g ≠ 0) (sk : ZMod q) (u γ : G) (hγ : γ ≠ sk • u)
+    [Nonempty C] [DecidableEq C] (hg : g ≠ 0) (sk : ZMod q) (u γ : G)
     (c₀ : C) {Resource : Type*}
     {Within : ℕ → Resource → (ℕ → NIZKProver (G × G × G) (G × G) C (ZMod q)) → Prop}
     {ε : ℕ → Resource → ℝ≥0} {n Qro : ℕ} {r : Resource} (hQ : Qro < q)
@@ -914,11 +832,25 @@ theorem not_dleqVRF_honestKey_wrongOutput_succWithin_of_lt [Fact q.Prime] [Finty
     ¬ Game.SuccWithin
         (fun (A : ℕ → NIZKProver (G × G × G) (G × G) C (ZMod q)) m =>
           fiatShamirNIZKPokGame (chaumPedersen ι g) (A m) (u, sk • g, γ))
-        Within ε :=
-  Game.SuccWithin.not_of_lt n r (fun _ => dleqWrongOutputTrialProver ι g (sk • g) u γ c₀ Qro) hw
-    (hlt.trans_eq
-      (succProbability_fiatShamirNIZKPokGame_dleqWrongOutputTrialProver_eq (ι := ι) hg sk u γ hγ
-        c₀ hQ).symm)
+        Within ε := by
+  obtain ⟨hfalse, _, hcoe⟩ := dleqWrongOutputTrialProver_false_spec (ι := ι) hg sk u γ c₀ hQ
+  have hsum := Cslib.Probability.PMF.apply_true_add_apply_false
+    (fiatShamirNIZKPokGame (chaumPedersen ι g)
+      (dleqWrongOutputTrialProver ι g (sk • g) u γ c₀ Qro) (u, sk • g, γ))
+  have htrue :
+      ((1 - (1 - (Fintype.card C : ℝ≥0)⁻¹) ^ (Qro + 1) : ℝ≥0) : ℝ≥0∞) ≤
+        fiatShamirNIZKPokGame (chaumPedersen ι g)
+          (dleqWrongOutputTrialProver ι g (sk • g) u γ c₀ Qro) (u, sk • g, γ) true := by
+    rw [hcoe, ← ENNReal.add_le_add_iff_right
+        (ENNReal.pow_ne_top (ENNReal.sub_ne_top ENNReal.one_ne_top)),
+      tsub_add_cancel_of_le (pow_le_one₀ zero_le tsub_le_self)]
+    calc (1 : ℝ≥0∞) = _ := hsum.symm
+      _ ≤ _ := by gcongr
+  exact Game.SuccWithin.not_of_lt n r
+    (fun _ => dleqWrongOutputTrialProver ι g (sk • g) u γ c₀ Qro) hw
+    (hlt.trans_le (Game.le_succProbability_iff_le_apply_true.mpr htrue))
+
+end TrialProver
 
 end FixedGroupConcrete
 
