@@ -66,9 +66,19 @@ namespace Cslib.Probability
 open InformationTheory Set
 
 /-- The binary relative entropy `q log (q / p) + (1 - q) log ((1 - q) / (1 - p))` of Bernoulli
-parameters, in nats. -/
+parameters, in nats, for `0 < p < 1`. At `p = 0` or `p = 1` the real formula omits the
+zero-weight term. Use the extended divergence for mismatched supports, where KL is infinite. -/
 noncomputable def binaryKL (q p : ℝ) : ℝ :=
   p * klFun (q / p) + (1 - p) * klFun ((1 - q) / (1 - p))
+
+/-- Bernoulli KL with infinite value for a positive mass outside the reference support. -/
+noncomputable def binaryKLExtended (q p : Set.Icc (0 : ℝ) 1) : ENNReal :=
+  if (p.val = 0 ∧ q.val ≠ 0) ∨ (p.val = 1 ∧ q.val ≠ 1) then ⊤
+  else ENNReal.ofReal (binaryKL q.val p.val)
+
+@[simp] theorem binaryKLExtended_zero_right {q : Set.Icc (0 : ℝ) 1} (hq : q.val ≠ 0) :
+    binaryKLExtended q ⟨0, left_mem_Icc.mpr zero_le_one⟩ = ⊤ := by
+  simp [binaryKLExtended, hq]
 
 theorem binaryKL_def (q p : ℝ) :
     binaryKL q p = p * klFun (q / p) + (1 - p) * klFun ((1 - q) / (1 - p)) := by

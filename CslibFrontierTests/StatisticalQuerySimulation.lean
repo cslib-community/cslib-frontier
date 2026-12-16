@@ -80,7 +80,7 @@ example : OracleComp.IsQueryBounded (lowDegree (Fin 3) 1) 4 := by
 of three bits under the uniform distribution with error `4 (1/4)² = 1/4`. -/
 example : Learns (lowDegree (Fin 3) 1) (PMF.uniformOfFintype (Fin 3 → Bool))
     {c | ∃ S : Finset (Fin 3), #S ≤ 1 ∧ c = parityOn S} (1 / 4) (1 / 4) := by
-  have h := learns_lowDegree_parityOn (ι := Fin 3) 1 (τ := 1 / 4)
+  have h := learns_lowDegree_parityOn (ι := Fin 3) 1 (τ := 1 / 4) (by norm_num)
   rw [card_filter_card_le_one] at h
   norm_num at h
   exact h
@@ -97,11 +97,12 @@ example (m : ℕ) (ε δ : Set.Ioo (0 : ℝ≥0) 1) (hε : (1 / 4 : ℝ) ≤ ε.
       {c | ∃ S : Finset (Fin 3), #S ≤ 1 ∧ c = parityOn S}
       (realizable (PMF.uniformOfFintype (Fin 3 → Bool))
         {c | ∃ S : Finset (Fin 3), #S ≤ 1 ∧ c = parityOn S}) := by
-  have h := learns_lowDegree_parityOn (ι := Fin 3) 1 (τ := 1 / 4)
+  have h := learns_lowDegree_parityOn (ι := Fin 3) 1 (τ := 1 / 4) (by norm_num)
   rw [card_filter_card_le_one] at h
   have hq := isQueryBounded_lowDegree (ι := Fin 3) 1
   rw [card_filter_card_le_one] at hq
-  refine (h.mono subset_rfl le_rfl ?_).isPACLearnerFor hq (by norm_num) (by exact_mod_cast hm)
+  refine (h.mono subset_rfl (by norm_num) le_rfl ?_).isPACLearnerFor hq
+    (by norm_num) (by exact_mod_cast hm)
   norm_num
   linarith
 

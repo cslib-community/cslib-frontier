@@ -390,7 +390,7 @@ private theorem toOuterMeasure_lt_disagreement_simulateNoisy_of_bias_le [Fintype
       {b | ε < disagreement D c (simulateNoisy η' q b A)} ≤
         q * ENNReal.ofReal (2 * Real.exp (-(m * (1 - 2 * η') ^ 2 * γ ^ 2) / 2)) := by
   have hsub : OracleComp.supportWith _ (rcnLift η' A) ⊆ {h | disagreement D c h ≤ ε} :=
-    fun h hh => hA c hc h (supportWith_rcnLift_subset D c hη0 hη1 hη'0 hη'1 hη' hbias A hh)
+    fun h hh => hA.2 c hc h (supportWith_rcnLift_subset D c hη0 hη1 hη'0 hη'1 hη' hbias A hh)
   have hsim := toOuterMeasure_simulate_notMem_le (isQueryBounded_rcnLift η' hq) hsub
     (PMF.pi fun _ : Fin m => noisyLabelled D c η hη0 hη1) fun ψ => by
       simpa only [Set.mem_ofPred_eq, not_le] using
@@ -657,6 +657,7 @@ private example :
     OracleComp.IsCostBounded.liftBind φ _ 0 fun _ => OracleComp.IsCostBounded.pure _ 0
   have hA : Learns A (PMF.uniformOfFintype Bool) {fun _ => false, fun _ => true}
       (1 / 4) ((1 / 4) / 2) := by
+    refine ⟨by norm_num, ?_⟩
     intro c' hc' h hh
     obtain ⟨a, ha, rfl⟩ := Set.mem_iUnion₂.mp hh
     have hconst (b : Bool) (hb : c' = fun _ => b) : disagreement (PMF.uniformOfFintype Bool)

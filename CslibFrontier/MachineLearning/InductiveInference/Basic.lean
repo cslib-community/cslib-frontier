@@ -108,9 +108,14 @@ def Text.content (t : Text α) : Set α := {x | ∃ n, t n = some x}
 abbrev Learner (α : Type*) := List (Option α) → Set α
 
 /-- `φ` **identifies** `L` **in the limit** when on every text for `L` its conjectures are
-eventually `L`. -/
+eventually `L`. This conditional guarantee is vacuous without a text. See
+`IdentifiesWithText` for the presentation requirement. -/
 @[expose] def Identifies (φ : Learner α) (L : Set α) : Prop :=
   ∀ t : Text α, t.content = L → ∀ᶠ n in atTop, φ (t.take n) = L
+
+/-- Identification with a presentation of the target language. -/
+@[expose] def IdentifiesWithText (φ : Learner α) (L : Set α) : Prop :=
+  (∃ t : Text α, t.content = L) ∧ Identifies φ L
 
 /-- A class of languages is **identifiable in the limit** (from text) when one learner identifies
 each of its languages. -/
@@ -172,7 +177,7 @@ theorem content_append (σ : List (Option α)) (t : Text α) :
     · exact ⟨σ.length + m, by rw [ωSequence.get_append_right, hm]⟩
 
 /-- Every countable language has a text. -/
-private theorem exists_content_eq_of_countable {L : Set α} (hL : L.Countable) :
+theorem exists_content_eq_of_countable {L : Set α} (hL : L.Countable) :
     ∃ t : Text α, t.content = L := by
   rcases L.eq_empty_or_nonempty with rfl | hne
   · exact ⟨⟨fun _ ↦ none⟩, eq_empty_of_forall_notMem fun x ⟨n, hn⟩ ↦ by
@@ -252,6 +257,11 @@ theorem exists_frequently {L : Set α} {P : List (Option α) → Prop} {e : Text
     exact hPnext N (σ N)
 
 end Text
+
+/-- A countable target makes the text requirement automatic. -/
+theorem Identifies.withText {φ : Learner α} {L : Set α} (h : Identifies φ L)
+    (hL : L.Countable) : IdentifiesWithText φ L :=
+  ⟨Text.exists_content_eq_of_countable hL, h⟩
 
 theorem Identifiable.mono {𝓛 𝓜 : Set (Set α)} (h : 𝓛 ⊆ 𝓜) (hm : Identifiable 𝓜) :
     Identifiable 𝓛 :=

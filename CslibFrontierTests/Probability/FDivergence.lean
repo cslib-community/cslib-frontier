@@ -20,7 +20,7 @@ Concrete checked witnesses exercising:
 * disjoint point masses (`p = δ_true`, `q = δ_false`) evaluating `efDivTerm` directly on the
   off-support boundary for finite vs infinite `recTop` (`jensenShannonGen` and `klFun`);
 * partial off-support boundaries (`Bernoulli(1/2)` vs `δ_false`) across finite-`recTop` and
-  infinite-`recTop` divergences (`tvGen`, `chiSquareGen`, `klFun`, and `renyiDiv 2`);
+  infinite-`recTop` divergences (`tvGen`, `chiSquareGen`, `klFun`, and `renyiDiv one_lt_two`);
 * standard specialization boundaries (`IsStdFDivGen`, `fDivZeroLim`, `fDivRecSlope`, `stdFDiv`),
   contrasting the upward-jump generator at `0` (`efDiv fJump 0 = 1` vs `stdFDiv fJump = 0` via
   `f(0⁺) = 0`) and the zero generator (`efDiv 0 1 = 1` vs `stdFDiv 0 = 0`), plus exact boundary
@@ -187,14 +187,14 @@ example :
 
 /-- Partial off-support boundary (`p = Bernoulli(1/2)`, `q = δ_false`): `true` has `p true = 1/2`
 and `q true = 0` while `false` is shared. Finite-`recTop` total variation remains finite (`1/2`),
-whereas infinite-`recTop` `χ²`, KL, and `renyiDiv 2` evaluate to `⊤`. -/
+whereas infinite-`recTop` `χ²`, KL, and `renyiDiv one_lt_two` evaluate to `⊤`. -/
 example :
     let p := coinRat 1 2 (by decide) (by decide)
     let q := PMF.pure false
     efDiv tvGen (1 / 2) p q = 1 / 2 ∧
       efDiv chiSquareGen ⊤ p q = ⊤ ∧
       efDiv InformationTheory.klFun ⊤ p q = ⊤ ∧
-      renyiDiv 2 p q = ⊤ := by
+      renyiDiv one_lt_two p q = ⊤ := by
   intro p q
   have hpt : (p true).toReal = 1 / 2 := by
     rw [coinRat_apply_true]
@@ -221,7 +221,7 @@ example :
   have hkl : efDiv InformationTheory.klFun ⊤ p q = ⊤ := by
     rw [efDiv_eq_tsum, tsum_fintype, Fintype.sum_bool]
     simp [q, hpt_ne0]
-  have hr_two : renyiDiv 2 p q = ⊤ := by
+  have hr_two : renyiDiv one_lt_two p q = ⊤ := by
     rw [renyiDiv_eq_top_iff, renyiMoment_eq_efDiv one_lt_two, efDiv_eq_tsum, tsum_fintype,
       Fintype.sum_bool]
     simp [q, hpt_ne0]

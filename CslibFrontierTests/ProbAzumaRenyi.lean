@@ -302,22 +302,22 @@ example :
 
 private theorem renyiDiv_bernoulli_exact_and_off_support :
     renyiMoment 2 (coin threeQuarterProb) (coin quarterProb) = 7 / 3 ∧
-      renyiDiv 2 (coin threeQuarterProb) (coin quarterProb) =
+      renyiDiv one_lt_two (coin threeQuarterProb) (coin quarterProb) =
         ENNReal.ofReal (Real.log (7 / 3)) ∧
-      renyiDiv 2 (_root_.PMF.pure true) (_root_.PMF.pure false) = ⊤ := by
+      renyiDiv one_lt_two (_root_.PMF.pure true) (_root_.PMF.pure false) = ⊤ := by
   have hmom : renyiMoment 2 (coin threeQuarterProb) (coin quarterProb) = 7 / 3 := by
     rw [renyiMoment, tsum_fintype, Fintype.sum_bool, show (2 : ℝ) - 1 = 1 by norm_num]
     simp only [ENNReal.rpow_one, coin_apply, ↓reduceIte, Bool.false_eq_true, threeQuarterProb,
       quarterProb]
     ennreal_to_real
     norm_num
-  have hdiv : renyiDiv 2 (coin threeQuarterProb) (coin quarterProb) =
+  have hdiv : renyiDiv one_lt_two (coin threeQuarterProb) (coin quarterProb) =
       ENNReal.ofReal (Real.log (7 / 3)) := by
     have h73 : (7 / 3 : ℝ≥0∞) ≠ ⊤ := ENNReal.div_ne_top (by norm_num) (by norm_num)
-    rw [renyiDiv_of_ne_top (hmom.trans_ne h73), hmom]
+    rw [renyiDiv_of_ne_top one_lt_two (hmom.trans_ne h73), hmom]
     have htr : ((7 / 3 : ℝ≥0∞)).toReal = 7 / 3 := by norm_num
     rw [htr, show (2 : ℝ) - 1 = 1 by norm_num, div_one]
-  have htop : renyiDiv 2 (_root_.PMF.pure true) (_root_.PMF.pure false) = ⊤ := by
+  have htop : renyiDiv one_lt_two (_root_.PMF.pure true) (_root_.PMF.pure false) = ⊤ := by
     rw [renyiDiv_eq_top_iff, renyiMoment, tsum_fintype, Fintype.sum_bool,
       show (2 : ℝ) - 1 = 1 by norm_num]
     simp
@@ -325,18 +325,18 @@ private theorem renyiDiv_bernoulli_exact_and_off_support :
 
 example :
     renyiMoment 2 (coin threeQuarterProb) (coin quarterProb) = 7 / 3 ∧
-      renyiDiv 2 (coin threeQuarterProb) (coin quarterProb) =
+      renyiDiv one_lt_two (coin threeQuarterProb) (coin quarterProb) =
         ENNReal.ofReal (Real.log (7 / 3)) ∧
-      renyiDiv 2 (_root_.PMF.pure true) (_root_.PMF.pure false) = ⊤ := by
+      renyiDiv one_lt_two (_root_.PMF.pure true) (_root_.PMF.pure false) = ⊤ := by
   exact renyiDiv_bernoulli_exact_and_off_support
 
 example :
     (∀ K : Bool → PMF ℕ,
-      renyiDiv 2 ((coin threeQuarterProb).bind K) ((coin quarterProb).bind K) ≤
+      renyiDiv one_lt_two ((coin threeQuarterProb).bind K) ((coin quarterProb).bind K) ≤
         ENNReal.ofReal (Real.log (7 / 3))) ∧
-    renyiDiv 2 ((coin threeQuarterProb).map fun _ => (0 : ℕ))
+    renyiDiv one_lt_two ((coin threeQuarterProb).map fun _ => (0 : ℕ))
         ((coin quarterProb).map fun _ => (0 : ℕ)) = 0 ∧
-    renyiDiv 2
+    renyiDiv one_lt_two
         ((coin threeQuarterProb).bind fun b₁ =>
           (if b₁ then coin threeQuarterProb else coin quarterProb).bind fun b₂ =>
             _root_.PMF.pure (b₁, b₂))
@@ -346,7 +346,7 @@ example :
       ENNReal.ofReal (2 * Real.log (7 / 3)) ∧
     hockeyStick (14 / 3) (coin threeQuarterProb) (coin quarterProb) ≤ 1 / 2 := by
   have hbase := renyiDiv_bernoulli_exact_and_off_support.2.1
-  have hrev : renyiDiv 2 (coin quarterProb) (coin threeQuarterProb) =
+  have hrev : renyiDiv one_lt_two (coin quarterProb) (coin threeQuarterProb) =
       ENNReal.ofReal (Real.log (7 / 3)) := by
     have hswap : coin quarterProb = (coin threeQuarterProb).map Bool.not := by
       ext b
@@ -369,7 +369,7 @@ example :
       rwa [← hswap2, ← hswap, hbase] at hm
   have hlog_nn : 0 ≤ Real.log (7 / 3) := Real.log_nonneg (by norm_num)
   refine ⟨fun K => (renyiDiv_bind_le one_lt_two _ _ K).trans_eq hbase, ?_, ?_, ?_⟩
-  · change renyiDiv 2 ((coin threeQuarterProb).map (Function.const Bool (0 : ℕ)))
+  · change renyiDiv one_lt_two ((coin threeQuarterProb).map (Function.const Bool (0 : ℕ)))
       ((coin quarterProb).map (Function.const Bool (0 : ℕ))) = 0
     rw [_root_.PMF.map_const, _root_.PMF.map_const, renyiDiv_self]
   · have hpair := renyiDiv_bind_pair_le one_lt_two (coin threeQuarterProb) (coin quarterProb)
@@ -402,15 +402,15 @@ example {α : ℝ} (hα : α ≤ 1) (ε : ℝ) :
 example {α ε : ℝ} (hε : ε < 0) :
     ¬ RenyiDifferentiallyPrivate (fun _ _ : Bool => True)
       (fun _ => _root_.PMF.pure true) α ε :=
-  fun h => not_le_of_gt hε h.2.1
+  fun h => not_le_of_gt hε h.budget
 
 example (ε : ℝ) :
     ¬ RenyiDifferentiallyPrivate (fun _ _ : Bool => True) _root_.PMF.pure 1 ε ∧
       ∀ α : ℝ, 1 < α →
         ¬ RenyiDifferentiallyPrivate (fun _ _ : Bool => True) _root_.PMF.pure α ε := by
   refine ⟨fun h => lt_irrefl 1 h.1, fun α hα h => ?_⟩
-  have hle := h.2.2 (x := true) (y := false) trivial
-  have htop : renyiDiv α (_root_.PMF.pure true) (_root_.PMF.pure false) = ⊤ := by
+  have hle := h.bound (x := true) (y := false) trivial
+  have htop : renyiDiv hα (_root_.PMF.pure true) (_root_.PMF.pure false) = ⊤ := by
     rw [renyiDiv_eq_top_iff, renyiMoment, tsum_fintype, Fintype.sum_bool]
     simp [ENNReal.top_rpow_of_pos (sub_pos.mpr hα)]
   rw [htop, top_le_iff] at hle
@@ -523,14 +523,14 @@ example {α : ℝ} (hα : 1 < α) (ε : ℝ) :
     ¬ RenyiDifferentiallyPrivate (fun _ _ => True) (randomizedResponseLaw 0) α ε ∧
     ¬ RenyiDifferentiallyPrivate (fun _ _ => True) (randomizedResponseLaw 1) α ε := by
   refine ⟨fun h => ?_, fun h => ?_⟩
-  · have hle := h.2.2 (x := true) (y := false) trivial
-    have htop : renyiDiv α (randomizedResponseLaw 0 true) (randomizedResponseLaw 0 false) = ⊤ := by
+  · have hle := h.bound (x := true) (y := false) trivial
+    have htop : renyiDiv hα (randomizedResponseLaw 0 true) (randomizedResponseLaw 0 false) = ⊤ := by
       rw [renyiDiv_eq_top_iff, renyiMoment, tsum_fintype, Fintype.sum_bool]
       simp [randomizedResponseLaw_apply, ENNReal.top_rpow_of_pos (sub_pos.mpr hα)]
     rw [htop, top_le_iff] at hle
     exact ENNReal.ofReal_ne_top hle
-  · have hle := h.2.2 (x := true) (y := false) trivial
-    have htop : renyiDiv α (randomizedResponseLaw 1 true) (randomizedResponseLaw 1 false) = ⊤ := by
+  · have hle := h.bound (x := true) (y := false) trivial
+    have htop : renyiDiv hα (randomizedResponseLaw 1 true) (randomizedResponseLaw 1 false) = ⊤ := by
       rw [renyiDiv_eq_top_iff, renyiMoment, tsum_fintype, Fintype.sum_bool]
       simp [randomizedResponseLaw_apply, ENNReal.top_rpow_of_pos (sub_pos.mpr hα)]
     rw [htop, top_le_iff] at hle

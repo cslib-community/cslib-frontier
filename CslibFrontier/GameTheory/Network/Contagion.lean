@@ -178,7 +178,7 @@ def edgePayoff (p : CoordinationPayoffs) (mine other : Bool) : ℝ :=
 
 section SetPayoffs
 
-variable {V : Type*} (p : CoordinationPayoffs) (G : SimpleGraph V)
+variable {V : Type*} (p : CoordinationPayoffs) (G : SimpleGraph V) [G.LocallyFinite]
 
 /-- Payoff to vertex `v` from choosing old behavior `A` when the set of `B`-adopters is `S`. -/
 noncomputable def payoffA (S : Set V) (v : V) : ℝ :=

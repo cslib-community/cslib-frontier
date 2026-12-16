@@ -119,7 +119,7 @@ example (i : Fin 2) :
   constructor <;> linarith
 
 /-- Strict propriety of the logarithmic score on `q2` vs. `u2`. -/
-example : (logScore (Fin 2)).expectedScore q2 u2 < (logScore (Fin 2)).expectedScore q2 q2 :=
+example : (rawLogScore (Fin 2)).expectedScore q2 u2 < (rawLogScore (Fin 2)).expectedScore q2 q2 :=
   isStrictlyProperOn_logScore.expectedScore_lt q2_mem_open u2_mem_open u2_ne_q2
 
 /-- Strict propriety of the spherical score on `q2` vs. `u2`. -/
@@ -133,7 +133,7 @@ concrete distributions. -/
 example (ω : Fin 2) :
     (quadraticScore (Fin 2)).score q2 ω =
         (savageScoringRule (fun p => ∑ i, p i ^ 2) (fun p i => 2 * p i)).score q2 ω ∧
-      (logScore (Fin 2)).score q2 ω =
+      (rawLogScore (Fin 2)).score q2 ω =
         (savageScoringRule (fun r => ∑ i, r i * Real.log (r i))
           (fun r i => Real.log (r i) + 1)).score q2 ω ∧
       (sphericalScore (Fin 2)).score q2 ω =
@@ -143,9 +143,16 @@ example (ω : Fin 2) :
     logScore_eq_savage q2_mem_open.1.sum_eq_one ω,
     sphericalScore_eq_savage q2_mem_open.1 ω⟩
 
-/-- Boundary witness: because `Real.log 0 = 0` in Lean's real logarithm, `logScore` is NOT proper
+-- The point mass cannot be submitted as a log report. The fair report remains admissible.
+example : e1 ∉ openProbSimplex (Fin 2) ∧
+    logScore ⟨u2, u2_mem_open⟩ 0 = Real.log (1 / 2) := by
+  refine ⟨fun h => ?_, by simp [logScore, u2]⟩
+  have := h.2 0
+  norm_num [e1] at this
+
+/-- Boundary witness: because `Real.log 0 = 0` in Lean's real logarithm, `rawLogScore` is NOT proper
 on the full closed simplex `probSimplex (Fin 2)`. -/
-example : ¬ (logScore (Fin 2)).IsProper := by
+example : ¬ (rawLogScore (Fin 2)).IsProper := by
   intro h
   have hle := ScoringRule.IsProperOn.expectedScore_le h u2_mem_open.1 e1_mem_simplex
   simp only [ScoringRule.expectedScore_apply, logScore_score, Fin.sum_univ_two, u2, e1,
@@ -259,7 +266,7 @@ example :
     let ps : ℕ → Fin 2 → ℝ := fun t => if t = 0 then u2 else q2
     ∃ qs : ℕ → Fin 2 → ℝ, (∀ t, lmsrPrice 2 (qs t) = ps t) ∧
       ∀ t ω, lmsrTraderPayoff 2 (qs t) (qs (t + 1)) ω =
-        msrStepPayoff ((logScore (Fin 2)).affine 2 0) (ps t) (ps (t + 1)) ω :=
+        msrStepPayoff ((rawLogScore (Fin 2)).affine 2 0) (ps t) (ps (t + 1)) ω :=
   exists_shares_lmsrTraderPayoff_eq_msrStepPayoff two_pos fun t => by
     by_cases ht : t = 0 <;> simp only [ht, ↓reduceIte]
     · exact u2_mem_open
@@ -291,8 +298,8 @@ log-score gap between the induced softmax prices. -/
 example :
     0 ≤ bregmanDivergence (lmsrCost (Ω := Fin 2) 2) (lmsrPrice 2) ![1, 0] 0 ∧
       bregmanDivergence (lmsrCost (Ω := Fin 2) 2) (lmsrPrice 2) ![1, 0] 0 =
-        2 * ((logScore (Fin 2)).expectedScore (lmsrPrice 2 0) (lmsrPrice 2 0) -
-          (logScore (Fin 2)).expectedScore (lmsrPrice 2 0) (lmsrPrice 2 ![1, 0])) := by
+        2 * ((rawLogScore (Fin 2)).expectedScore (lmsrPrice 2 0) (lmsrPrice 2 0) -
+          (rawLogScore (Fin 2)).expectedScore (lmsrPrice 2 0) (lmsrPrice 2 ![1, 0])) := by
   refine ⟨?_, lmsrCost_bregmanDivergence_eq two_pos 0 ![1, 0]⟩
   rw [bregmanDivergence_apply]
   linarith [lmsrCost_subgradient_le (Ω := Fin 2) two_pos 0 ![1, 0]]
@@ -306,7 +313,7 @@ example (ω : Fin 3) :
       | 1 => ![1, 0, 0]
       | _ => ![1, 2, -1]
     ∑ t ∈ range 2, lmsrTraderPayoff 2 (qs t) (qs (t + 1)) ω =
-      msrTotalPayoff ((logScore (Fin 3)).affine 2 0) (fun t => lmsrPrice 2 (qs t)) 2 ω ∧
+      msrTotalPayoff ((rawLogScore (Fin 3)).affine 2 0) (fun t => lmsrPrice 2 (qs t)) 2 ω ∧
     ∑ t ∈ range 2, lmsrTraderPayoff 2 (qs t) (qs (t + 1)) ω ≤ 2 * Real.log 3 := by
   refine ⟨sum_lmsrTraderPayoff_eq_msrTotalPayoff two_pos _ 2 ω, ?_⟩
   have h := lmsrTraderPayoff_zero_seq_le (Ω := Fin 3) two_pos (qs := fun t =>

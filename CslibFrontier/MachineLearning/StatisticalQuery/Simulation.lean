@@ -164,7 +164,7 @@ theorem Learns.toOuterMeasure_lt_disagreement_simulate_le {A : Algorithm X} {D :
       {b | ε < disagreement D c (simulate q b A)} ≤
         q * ENNReal.ofReal (2 * Real.exp (-(m * τ ^ 2) / 2)) := by
   have h := toOuterMeasure_simulate_notMem_le hq (good := {h | disagreement D c h ≤ ε})
-    (hA c hc) _ fun φ => toOuterMeasure_empirical_notMem_valid_le D c m hm φ hτ
+    (hA.2 c hc) _ fun φ => toOuterMeasure_empirical_notMem_valid_le D c m hm φ hτ
   simpa only [Set.mem_ofPred_eq, not_le] using h
 
 /-! ### PAC learning -/
@@ -230,7 +230,7 @@ theorem Learns.isPACLearnerFor [MeasurableSpace X] [MeasurableSingletonClass X] 
     _ ≤ q * ENNReal.ofReal (2 * Real.exp (-(m * τ ^ 2) / 2)) := by
         rcases Nat.eq_zero_or_pos q with rfl | hq0
         · have h0 := toOuterMeasure_simulate_notMem_le hq
-            (good := {h | disagreement D c h ≤ (ε.val : ℝ)}) (hA c hc)
+            (good := {h | disagreement D c h ≤ (ε.val : ℝ)}) (hA.2 c hc)
             (PMF.pi fun _ : Fin m => labelled D c) fun _ => PMF.toOuterMeasure_le_one _ _
           simpa only [Set.mem_ofPred_eq, not_le, Nat.cast_zero, zero_mul] using h0
         have hm0 : 0 < m := by

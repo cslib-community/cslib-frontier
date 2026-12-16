@@ -302,12 +302,14 @@ theorem abs_contPayoff₂_le_two {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1
 `δ` if neither player can strictly increase their continuation payoff after any finite public
 history `h` [FriedmanResnickSami2007, §27.2, p. 681]. -/
 def IsSPNE (δ : ℝ) (σ₁ σ₂ : PDStrategy) : Prop :=
+  δ ∈ Set.Ico (0 : ℝ) 1 ∧
   (∀ h : PDHistory, ∀ σ₁' : PDStrategy, contPayoff₁ δ σ₁' σ₂ h ≤ contPayoff₁ δ σ₁ σ₂ h) ∧
     ∀ h : PDHistory, ∀ σ₂' : PDStrategy, contPayoff₂ δ σ₁ σ₂' h ≤ contPayoff₂ δ σ₁ σ₂ h
 
 /-- Absence of profitable one-shot deviations for both players at every finite public history `h`
 [FriedmanResnickSami2007, §27.2, p. 681]. -/
 @[expose] def NoOneShotDev (δ : ℝ) (σ₁ σ₂ : PDStrategy) : Prop :=
+  δ ∈ Set.Ico (0 : ℝ) 1 ∧
   (∀ h : PDHistory, ∀ a : PDAction,
     (1 - δ) * pdPayoff a (σ₂ h) + δ * contPayoff₁ δ σ₁ σ₂ (h ++ [⟨a, σ₂ h⟩]) ≤
       contPayoff₁ δ σ₁ σ₂ h) ∧
@@ -374,6 +376,7 @@ theorem isSPNE_iff_noOneShotDev {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1)
     simp [List.map_map, Function.comp_def]
   have hsw_inv (σ : PDStrategy) : swapStrategy (swapStrategy σ) = σ :=
     funext fun h => congrArg σ (hmap_inv h)
+  refine and_congr Iff.rfl ?_
   refine and_congr (forall_contPayoff₁_le_iff hδ₀ hδ₁ σ₁ σ₂) ?_
   have h2 := forall_contPayoff₁_le_iff hδ₀ hδ₁ (swapStrategy σ₂) (swapStrategy σ₁)
   refine ⟨fun hp2 h b => ?_, fun hosd2 h σ₂' => ?_⟩
@@ -390,15 +393,20 @@ theorem isSPNE_iff_noOneShotDev {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1)
       simpa [swapStrategy, hmap_inv, PDRound.swap] using this) _ _
 
 private theorem noOneShotDev_of_swapStrategy {δ : ℝ} {σ₁ σ₂ : PDStrategy}
+    (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1)
     (hsw₁ : swapStrategy σ₁ = σ₂) (hsw₂ : swapStrategy σ₂ = σ₁)
     (h₁ : ∀ h a, (1 - δ) * pdPayoff a (σ₂ h) + δ * contPayoff₁ δ σ₁ σ₂ (h ++ [⟨a, σ₂ h⟩]) ≤
       contPayoff₁ δ σ₁ σ₂ h) :
     NoOneShotDev δ σ₁ σ₂ := by
-  refine ⟨h₁, fun h b => ?_⟩
+  refine ⟨⟨hδ₀, hδ₁⟩, h₁, fun h b => ?_⟩
   have hsym := h₁ (h.map PDRound.swap) b
   have hs1 : σ₂ (h.map PDRound.swap) = σ₁ h := congrFun hsw₂ h
   rw [contPayoff₂_eq_contPayoff₁_swap, contPayoff₂_eq_contPayoff₁_swap, hsw₁, hsw₂]
   simpa [hs1, PDRound.swap] using hsym
+
+/-- At unit discount the normalized payoff collapses, so this endpoint is excluded. -/
+theorem not_isSPNE_one (σ₁ σ₂ : PDStrategy) : ¬ IsSPNE 1 σ₁ σ₂ :=
+  fun h => lt_irrefl _ h.1.2
 
 /-! ### Grim trigger, Naive Grim, and Tit-for-Tat -/
 
@@ -459,12 +467,13 @@ theorem isSPNE_grim_iff {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) :
     IsSPNE δ grim grim ↔ 1 / 2 ≤ δ := by
   rw [isSPNE_iff_noOneShotDev hδ₀ hδ₁]
   refine ⟨fun h => ?_, fun hδ => ?_⟩
-  · have hosd := h.1 [] .defect
+  · have hosd := h.2.1 [] .defect
     rw [contPayoff₁_grim hδ₀ hδ₁, contPayoff₁_grim hδ₀ hδ₁] at hosd
     simp only [grim, allCooperated, List.nil_append, List.all_nil, List.all_cons, reduceCtorEq,
       false_and, decide_false, Bool.and_true, Bool.false_eq_true, ↓reduceIte, pdPayoff] at hosd
     linarith
-  · refine noOneShotDev_of_swapStrategy swapStrategy_grim swapStrategy_grim fun h a => ?_
+  · refine noOneShotDev_of_swapStrategy hδ₀ hδ₁ swapStrategy_grim swapStrategy_grim
+      fun h a => ?_
     rw [contPayoff₁_grim hδ₀ hδ₁ h, contPayoff₁_grim hδ₀ hδ₁, allCooperated_snoc]
     cases hc : allCooperated h <;> cases a <;>
       simp only [grim, hc, Bool.false_and, Bool.true_and, and_self, and_false, false_and,
@@ -499,7 +508,7 @@ defection (`-1` instead of `0`). -/
 theorem not_isSPNE_naiveGrim {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) :
     ¬ IsSPNE δ naiveGrim₁ naiveGrim₂ := by
   rw [isSPNE_iff_noOneShotDev hδ₀ hδ₁]
-  rintro ⟨h₁, _⟩
+  rintro ⟨_, h₁, _⟩
   let h0 : PDHistory := [⟨.defect, .cooperate⟩]
   have hzero (a : PDAction) :
       contPayoff₁ δ naiveGrim₁ naiveGrim₂ (h0 ++ [⟨a, .defect⟩]) = 0 := by
@@ -595,7 +604,7 @@ theorem isSPNE_titForTat_iff {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) :
   rw [isSPNE_iff_noOneShotDev hδ₀ hδ₁]
   have hpos : 0 < 1 + δ := by linarith
   constructor
-  · rintro ⟨h₁, h₂⟩
+  · rintro ⟨_, h₁, h₂⟩
     have hlo : 1 / 2 ≤ δ := by
       have hosd := mul_le_mul_of_nonneg_right (h₁ [] .defect) hpos.le
       rw [contPayoff₁_titForTat_nil hδ₀ hδ₁,
@@ -613,8 +622,8 @@ theorem isSPNE_titForTat_iff {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) :
       nlinarith
     linarith
   · rintro rfl
-    refine noOneShotDev_of_swapStrategy swapStrategy_titForTat₁ swapStrategy_titForTat₂
-      fun h a => ?_
+    refine noOneShotDev_of_swapStrategy hδ₀ hδ₁ swapStrategy_titForTat₁
+      swapStrategy_titForTat₂ fun h a => ?_
     cases hl : h.getLast? with
     | none =>
       obtain rfl := List.getLast?_eq_none_iff.mp hl

@@ -508,11 +508,18 @@ noncomputable def spectralContraction (P : MarkovChain S) (π : PMF S) : ℝ :=
   ⨆ f : {f : S → ℝ // ∑ x, (π x).toReal * f x = 0 ∧ 0 < ∑ x, (π x).toReal * f x ^ 2},
     Real.sqrt ((∑ x, (π x).toReal * P.stepOp f.val x ^ 2) / ∑ x, (π x).toReal * f.val x ^ 2)
 
-/-- The **absolute spectral gap** `γ_* := 1 - λ_*` ([LevinPeres2017], Section 12.2, p. 163). -/
+/-- One-step contraction gap on the mean-zero subspace. For a stationary reversible chain
+this is the **absolute spectral gap** `γ_* := 1 - λ_*` ([LevinPeres2017], Section 12.2, p. 163).
+For a nonnormal kernel singular values can differ from eigenvalue moduli. -/
 noncomputable def absSpectralGap (P : MarkovChain S) (π : PMF S) : ℝ :=
   1 - P.spectralContraction π
 
-/-- The **spectral gap** `γ = 1 - λ₂` ([LevinPeres2017], Section 12.2, `(12.7)`, and Lemma 13.7,
+/-- The contraction gap, named without a reversibility convention. -/
+noncomputable abbrev contractionGap (P : MarkovChain S) (π : PMF S) : ℝ :=
+  P.absSpectralGap π
+
+/-- The variational gap, equal to the **spectral gap** `γ = 1 - λ₂` in the reversible,
+nondegenerate case ([LevinPeres2017], Section 12.2, `(12.7)`, and Lemma 13.7,
 `(13.3)`, p. 182): the infimum of `𝓔(f) / ⟨f, f⟩_π` over the `π`-mean-zero functions of positive
 `ℓ²(π)` second moment, or `0` when no such function exists. -/
 noncomputable def spectralGap (P : MarkovChain S) (π : PMF S) : ℝ :=

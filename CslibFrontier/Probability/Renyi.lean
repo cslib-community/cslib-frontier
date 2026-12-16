@@ -27,7 +27,8 @@ distributions when `1 < α`). Writing the summand as `p x * (p x / q x) ^ (α - 
 `q x * (p x / q x) ^ α` ensures that for `1 < α`, any off-support atom (`p x ≠ 0` and `q x = 0`)
 contributes `p x * ⊤ = ⊤` instead of vanishing under `0 * ⊤ = 0`.
 
-For discrete probability distributions `p, q : PMF X` and `1 < α`, `PMF.renyiDiv α p q : ℝ≥0∞` is
+For discrete probability distributions `p, q : PMF X` and `hα : 1 < α`,
+`PMF.renyiDiv hα p q : ℝ≥0∞` is
 the Rényi divergence `D_α(p ‖ q) = log (renyiMoment α p q) / (α - 1)` in natural logarithms
 [Renyi1961, §3, eq. (3.3), p. 554; Mironov2017, Definition 3] (where [Renyi1961] states the finite
 positive-reference formula in `log₂`), taking the value `⊤` when `renyiMoment α p q = ⊤` (matching
@@ -57,7 +58,7 @@ neither an `α → 1` limit theorem nor an `α = ∞` max-divergence endpoint. F
 * `Cslib.Probability.PMF.one_le_renyiMoment`, `Cslib.Probability.PMF.renyiDiv_self`:
   `1 ≤ renyiMoment α p q` for `1 < α` and `D_α(p ‖ p) = 0`.
 * `Cslib.Probability.PMF.renyiDiv_le_ofReal_iff`: finite-bound characterization
-  `renyiDiv α p q ≤ ofReal ε ↔ renyiMoment α p q ≤ ofReal (exp ((α - 1) ε))`.
+  `renyiDiv hα p q ≤ ofReal ε ↔ renyiMoment α p q ≤ ofReal (exp ((α - 1) ε))`.
 * `Cslib.Probability.PMF.renyiMoment_bind_le`, `Cslib.Probability.PMF.renyiDiv_bind_le`,
   `Cslib.Probability.PMF.renyiDiv_map_le`: data-processing / post-processing inequalities.
 * `Cslib.Probability.PMF.renyiDiv_bind_pair_le`: adaptive two-stage sequential composition
@@ -160,24 +161,23 @@ theorem renyiMoment_eq_efDiv {α : ℝ} (hα : 1 < α) (p q : PMF X) :
 distributions `p, q : PMF X` for orders `1 < α`, valued in `ℝ≥0∞` (equal to `⊤` when
 `renyiMoment α p q = ⊤`) [Renyi1961, §3, eq. (3.3), p. 554; Mironov2017, Definition 3].
 
-This finite-order formula applies to `1 < α`: at `α = 1`, `renyiMoment 1 p q = 1` and division by
-`α - 1 = 0` evaluates to `0`, whereas `InformationTheory.klDiv` in
+The order witness excludes division by zero at `α = 1`. For order one, `InformationTheory.klDiv` in
 `CslibFrontier.Probability.RelativeEntropy` is a separate Kullback–Leibler definition (no `α → 1`
 limit theorem or `α = ∞` max-divergence endpoint is proved here). -/
-noncomputable def renyiDiv (α : ℝ) (p q : PMF X) : ℝ≥0∞ :=
+noncomputable def renyiDiv {α : ℝ} (_hα : 1 < α) (p q : PMF X) : ℝ≥0∞ :=
   open Classical in
   if renyiMoment α p q = ⊤ then ⊤
   else ENNReal.ofReal (Real.log (renyiMoment α p q).toReal / (α - 1))
 
-/-- `renyiDiv α p q` is infinite if and only if `renyiMoment α p q` is infinite. -/
-@[simp] theorem renyiDiv_eq_top_iff (α : ℝ) (p q : PMF X) :
-    renyiDiv α p q = ⊤ ↔ renyiMoment α p q = ⊤ := by
+/-- `renyiDiv hα p q` is infinite if and only if `renyiMoment α p q` is infinite. -/
+@[simp] theorem renyiDiv_eq_top_iff {α : ℝ} (hα : 1 < α) (p q : PMF X) :
+    renyiDiv hα p q = ⊤ ↔ renyiMoment α p q = ⊤ := by
   classical
   simp [renyiDiv]
 
-/-- Value of `renyiDiv α p q` when `renyiMoment α p q ≠ ⊤`. -/
-theorem renyiDiv_of_ne_top {α : ℝ} {p q : PMF X} (h : renyiMoment α p q ≠ ⊤) :
-    renyiDiv α p q = ENNReal.ofReal (Real.log (renyiMoment α p q).toReal / (α - 1)) := by
+/-- Value of `renyiDiv hα p q` when `renyiMoment α p q ≠ ⊤`. -/
+theorem renyiDiv_of_ne_top {α : ℝ} (hα : 1 < α) {p q : PMF X} (h : renyiMoment α p q ≠ ⊤) :
+    renyiDiv hα p q = ENNReal.ofReal (Real.log (renyiMoment α p q).toReal / (α - 1)) := by
   classical
   simp [renyiDiv, h]
 
@@ -190,7 +190,7 @@ theorem one_le_renyiMoment {α : ℝ} (hα : 1 < α) (p q : PMF X) :
     efDiv_ge_ofReal_one (isFDivGen_rpow hα.le) p q
 
 /-- A distribution has zero Rényi divergence from itself. -/
-@[simp] theorem renyiDiv_self (α : ℝ) (p : PMF X) : renyiDiv α p p = 0 := by
+@[simp] theorem renyiDiv_self {α : ℝ} (hα : 1 < α) (p : PMF X) : renyiDiv hα p p = 0 := by
   have hmom : renyiMoment α p p = 1 := by
     rw [renyiMoment, ← p.tsum_coe]
     refine tsum_congr fun x => ?_
@@ -198,9 +198,9 @@ theorem one_le_renyiMoment {α : ℝ} (hα : 1 < α) (p q : PMF X) :
   simp [renyiDiv, hmom]
 
 /-- Finite-bound characterization of Rényi divergence: for `1 < α` and `0 ≤ ε`,
-`renyiDiv α p q ≤ ofReal ε` holds iff `renyiMoment α p q ≤ ofReal (exp ((α - 1) * ε))`. -/
+`renyiDiv hα p q ≤ ofReal ε` holds iff `renyiMoment α p q ≤ ofReal (exp ((α - 1) * ε))`. -/
 theorem renyiDiv_le_ofReal_iff {α ε : ℝ} (hα : 1 < α) (p q : PMF X) (hε : 0 ≤ ε) :
-    renyiDiv α p q ≤ ENNReal.ofReal ε ↔
+    renyiDiv hα p q ≤ ENNReal.ofReal ε ↔
       renyiMoment α p q ≤ ENNReal.ofReal (Real.exp ((α - 1) * ε)) := by
   have ht : 0 < α - 1 := sub_pos.mpr hα
   have h1 : 1 ≤ renyiMoment α p q := one_le_renyiMoment hα p q
@@ -225,10 +225,10 @@ theorem renyiMoment_bind_le {α : ℝ} (hα : 1 ≤ α) (p q : PMF X) (K : X →
     exact efDiv_bind_le (isFDivGen_rpow hα) p q K
 
 /-- **Data-processing inequality** for Rényi divergence [Mironov2017, Section III]: for `1 < α`,
-applying a Markov kernel `K : X → PMF Y` cannot increase `renyiDiv α`. -/
+applying a Markov kernel `K : X → PMF Y` cannot increase `renyiDiv hα`. -/
 theorem renyiDiv_bind_le {α : ℝ} (hα : 1 < α) (p q : PMF X) (K : X → PMF Y) :
-    renyiDiv α (p.bind K) (q.bind K) ≤ renyiDiv α p q := by
-  rcases eq_or_ne (renyiDiv α p q) ⊤ with hp | hp
+    renyiDiv hα (p.bind K) (q.bind K) ≤ renyiDiv hα p q := by
+  rcases eq_or_ne (renyiDiv hα p q) ⊤ with hp | hp
   · simp [hp]
   rw [← ENNReal.ofReal_toReal hp, renyiDiv_le_ofReal_iff hα _ _ ENNReal.toReal_nonneg]
   exact (renyiMoment_bind_le hα.le p q K).trans
@@ -236,27 +236,27 @@ theorem renyiDiv_bind_le {α : ℝ} (hα : 1 < α) (p q : PMF X) (K : X → PMF 
 
 /-- Deterministic post-processing cannot increase Rényi divergence [Mironov2017, Section III]. -/
 theorem renyiDiv_map_le {α : ℝ} (hα : 1 < α) (p q : PMF X) (f : X → Y) :
-    renyiDiv α (p.map f) (q.map f) ≤ renyiDiv α p q := by
+    renyiDiv hα (p.map f) (q.map f) ≤ renyiDiv hα p q := by
   rw [← _root_.PMF.bind_pure_comp, ← _root_.PMF.bind_pure_comp]
   exact renyiDiv_bind_le hα p q _
 
 /-- **Adaptive sequential composition** for Rényi divergence [Mironov2017, Proposition 1]: if
 `K x` and `L x` have Rényi divergence at most `B` for every `x ∈ p.support`, then the joint
-distributions `(x, y)` have Rényi divergence at most `renyiDiv α p q + B`. -/
+distributions `(x, y)` have Rényi divergence at most `renyiDiv hα p q + B`. -/
 theorem renyiDiv_bind_pair_le {α : ℝ} (hα : 1 < α) (p q : PMF X) {K L : X → PMF Y}
-    {B : ℝ≥0∞} (hKL : ∀ x ∈ p.support, renyiDiv α (K x) (L x) ≤ B) :
-    renyiDiv α (p.bind fun x => (K x).bind fun y => _root_.PMF.pure (x, y))
+    {B : ℝ≥0∞} (hKL : ∀ x ∈ p.support, renyiDiv hα (K x) (L x) ≤ B) :
+    renyiDiv hα (p.bind fun x => (K x).bind fun y => _root_.PMF.pure (x, y))
       (q.bind fun x => (L x).bind fun y => _root_.PMF.pure (x, y)) ≤
-      renyiDiv α p q + B := by
-  rcases eq_or_ne (renyiDiv α p q) ⊤ with hp_top | hp_top
+      renyiDiv hα p q + B := by
+  rcases eq_or_ne (renyiDiv hα p q) ⊤ with hp_top | hp_top
   · simp [hp_top]
   rcases eq_or_ne B ⊤ with hB_top | hB_top
   · simp [hB_top]
-  set ε₁ : ℝ := (renyiDiv α p q).toReal
+  set ε₁ : ℝ := (renyiDiv hα p q).toReal
   set ε₂ : ℝ := B.toReal
   have hε₁_nn : 0 ≤ ε₁ := ENNReal.toReal_nonneg
   have hε₂_nn : 0 ≤ ε₂ := ENNReal.toReal_nonneg
-  have hp_eq : renyiDiv α p q = ENNReal.ofReal ε₁ := (ENNReal.ofReal_toReal hp_top).symm
+  have hp_eq : renyiDiv hα p q = ENNReal.ofReal ε₁ := (ENNReal.ofReal_toReal hp_top).symm
   have hB_eq : B = ENNReal.ofReal ε₂ := (ENNReal.ofReal_toReal hB_top).symm
   have hmom₁ : renyiMoment α p q ≤ ENNReal.ofReal (Real.exp ((α - 1) * ε₁)) :=
     (renyiDiv_le_ofReal_iff hα p q hε₁_nn).mp (le_of_eq hp_eq)
@@ -282,10 +282,10 @@ theorem renyiDiv_bind_pair_le {α : ℝ} (hα : 1 < α) (p q : PMF X) {K L : X �
         rw [← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add, mul_add]
 
 /-- **Conversion from Rényi divergence to hockey-stick divergence** [Mironov2017, Proposition 3]:
-if `1 < α`, `0 ≤ ε`, `0 < δ`, and `renyiDiv α p q ≤ ofReal ε`, then
+if `1 < α`, `0 ≤ ε`, `0 < δ`, and `renyiDiv hα p q ≤ ofReal ε`, then
 `hockeyStick (exp (ε + log (1 / δ) / (α - 1))) p q ≤ ofReal δ`. -/
 theorem hockeyStick_le_of_renyiDiv_le {α ε δ : ℝ} (hα : 1 < α) (hε : 0 ≤ ε) (hδ : 0 < δ)
-    {p q : PMF X} (h : renyiDiv α p q ≤ ENNReal.ofReal ε) :
+    {p q : PMF X} (h : renyiDiv hα p q ≤ ENNReal.ofReal ε) :
     hockeyStick (ENNReal.ofReal (Real.exp (ε + Real.log (1 / δ) / (α - 1)))) p q ≤
       ENNReal.ofReal δ := by
   have ht : 0 < α - 1 := sub_pos.mpr hα

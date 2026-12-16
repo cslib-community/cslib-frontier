@@ -181,15 +181,18 @@ theorem IsReserveThreshold.unique {φ : ℝ → ℝ} {r r' : ℝ} (hr : IsReserv
       linarith [hs.2.2 _ (hs'.1.trans_lt h1) (hs'.2.1 _ h1)]
   exact le_antisymm (key hr hr') (key hr' hr)
 
-/-- The **reserve price** for `φ`: the infimum of the positive bids with nonnegative virtual
-valuation. -/
-noncomputable def reservePrice (φ : ℝ → ℝ) : ℝ :=
+/-- Raw infimum for threshold calculations. Returns zero on the empty set. -/
+noncomputable def reserveInfimum (φ : ℝ → ℝ) : ℝ :=
   sInf {v | 0 < v ∧ 0 ≤ φ v}
+
+/-- The **reserve price** requires at least one qualifying bid. -/
+noncomputable def reservePrice (φ : ℝ → ℝ) (_hne : ∃ v, 0 < v ∧ 0 ≤ φ v) : ℝ :=
+  reserveInfimum φ
 
 /-- If `φ` is nondecreasing on `(0, ∞)` and nonnegative somewhere there, `reservePrice φ` is its
 reserve threshold. No continuity is needed. -/
 theorem isReserveThreshold_reservePrice {φ : ℝ → ℝ} (hφ : MonotoneOn φ (Ioi 0))
-    (hne : ∃ v, 0 < v ∧ 0 ≤ φ v) : IsReserveThreshold φ (reservePrice φ) := by
+    (hne : ∃ v, 0 < v ∧ 0 ≤ φ v) : IsReserveThreshold φ (reservePrice φ hne) := by
   have hbdd : BddBelow {v : ℝ | 0 < v ∧ 0 ≤ φ v} := ⟨0, fun _ hv => hv.1.le⟩
   refine ⟨le_csInf hne fun _ hv => hv.1.le, fun v hv => ?_,
     fun v hv0 hv => csInf_le hbdd ⟨hv0, hv⟩⟩
@@ -207,7 +210,8 @@ theorem HasValueDensity.exists_virtualValue_nonneg {μ : Measure ℝ} {f : ℝ �
 /-- A regular distribution with a density has a reserve threshold, its reserve price. -/
 theorem IsRegular.isReserveThreshold {μ : Measure ℝ} {f : ℝ → NNReal} {h : ℝ}
     (hreg : IsRegular μ f h) (hμ : HasValueDensity μ f h) :
-    IsReserveThreshold (virtualValue μ f) (reservePrice (virtualValue μ f)) :=
+    IsReserveThreshold (virtualValue μ f)
+      (reservePrice (virtualValue μ f) hμ.exists_virtualValue_nonneg) :=
   isReserveThreshold_reservePrice (hreg.strictMonoOn_Ioi hμ).monotoneOn
     hμ.exists_virtualValue_nonneg
 
@@ -227,7 +231,8 @@ theorem isReserveThreshold_uniform :
 
 /-- The reserve price for the uniform distribution on `[0, 1]` is `1/2`. -/
 theorem reservePrice_uniform :
-    reservePrice (virtualValue (volume.restrict (Icc 0 1)) (fun _ => 1)) = 1 / 2 :=
+    reservePrice (virtualValue (volume.restrict (Icc 0 1)) (fun _ => 1))
+      hasValueDensity_uniform.exists_virtualValue_nonneg = 1 / 2 :=
   (isRegular_uniform.isReserveThreshold hasValueDensity_uniform).unique isReserveThreshold_uniform
 
 /-! ### A single item: the Vickrey auction with a reserve price -/
@@ -414,7 +419,8 @@ theorem integral_sum_payment_le_secondPriceReserve {μ : Measure ℝ} [IsProbabi
     (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemSimplex)
     (hMm : ∀ i, Measurable fun v => M.allocation v i) :
     ∫ v, ∑ i, M.payment v i ∂Measure.pi (fun _ : ι => μ) ≤
-      ∫ v, ∑ i, max (reservePrice (virtualValue μ f)) (highestOtherBid v i) *
+      ∫ v, ∑ i, max (reservePrice (virtualValue μ f) hμ.exists_virtualValue_nonneg)
+        (highestOtherBid v i) *
         reserveAllocation (virtualValue μ f) v i ∂Measure.pi (fun _ : ι => μ) := by
   refine (integral_sum_payment_le_reserve hμ hreg hM hIR hMX hMm).trans_eq (integral_congr_ae ?_)
   filter_upwards [ae_nonneg fun _ : ι => hμ] with v hv

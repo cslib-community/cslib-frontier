@@ -175,7 +175,7 @@ private theorem card_le_of_bad_good {κ : Type} [Fintype κ] {D : PMF X}
       (OracleComp.interpret_id_congr (nullAnswer D) answer A fun φ hφ => by
         simp only [ha, List.mem_toFinset.2 hφ, ite_true, hL]).1
     rw [corr_eq_one_sub_two_mul_disagreement]
-    linarith [hrun ▸ hA (f i) (hf i) answer hvalid]
+    linarith [hrun ▸ hA.2 (f i) (hf i) answer hvalid]
   have hBcard : (#B : ℝ) ≤ q * b := by
     calc (#B : ℝ) ≤ ∑ φ ∈ L, (#({i | τ < |bias D φ (f i)|} : Finset κ) : ℝ) := by
           exact_mod_cast card_biUnion_le

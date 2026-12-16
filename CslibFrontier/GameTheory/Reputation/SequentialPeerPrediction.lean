@@ -27,7 +27,7 @@ from [FriedmanResnickSami2007], §27.4.2 (pp. 686–688) and Exercise 27.6 (p. 6
 
 1. **General strictly proper scoring-rule peer prediction (§27.4.2, Proposition 1 & extensions,
    pp. 686–688):** for *any* scoring rule `T : ScoringRule S` that is strictly proper on
-   `openProbSimplex S` (including `logScore`, `quadraticScore`, `brierScore`, and
+   `openProbSimplex S` (including `rawLogScore`, `quadraticScore`, `brierScore`, and
    `sphericalScore`), scoring rater `i` via
    `scoringPeerTransfer T r x i = T.score (peerPosterior (x i)) (x (r i))`
    makes truthful reporting a strict Bayes–Nash equilibrium
@@ -144,7 +144,7 @@ posterior `M.peerPosterior (x i)` and reference report `x (r i)`
 
 /-- `logPeerTransfer r α β` is the affine-logarithmic special case of `scoringPeerTransfer`. -/
 theorem scoringPeerTransfer_affine_logScore_eq {I : Type*} (r : I → I) (α β : ℝ) :
-    M.scoringPeerTransfer ((logScore S).affine α (fun _ => β)) r = M.logPeerTransfer r α β := by
+    M.scoringPeerTransfer ((rawLogScore S).affine α (fun _ => β)) r = M.logPeerTransfer r α β := by
   funext x i
   simp [scoringPeerTransfer, logPeerTransfer, ScoringRule.affine_score, logScore_score]
 
@@ -171,7 +171,7 @@ theorem interimTransfer_scoringPeerTransfer_truthful [DecidableEq S] {I : Type*}
 /-- **Proposition 1 for arbitrary strictly proper scoring rules**
 ([FriedmanResnickSami2007, §27.4.2, Proposition 1 & extensions, pp. 686–688];
 [MillerResnickZeckhauser2005, Proposition 1]): for any scoring rule `T` that is strictly proper on
-`openProbSimplex S` (including `logScore`, `quadraticScore`, `brierScore`, and `sphericalScore`),
+`openProbSimplex S` (including `rawLogScore`, `quadraticScore`, `brierScore`, and `sphericalScore`),
 stochastic relevance and `∀ i, r i ≠ i` make truthful reporting a **strict Bayes–Nash
 equilibrium** of the simultaneous reporting game. -/
 theorem truthful_isStrictBayesNash_scoringPeerTransfer [DecidableEq S] {I : Type*} [Fintype I]

@@ -52,7 +52,7 @@ auctions:
    (`integral_sum_payment_le_two_mul_virtualPostedPrices`, [ChawlaHartlineMalecSivan2010],
    Theorem 10 (`k = 1`), p. 9 and Appendix D.2, p. 19; [Roughgarden2013CS364A], Lecture 6, §3,
    pp. 4–5): for independent, *non-identical* regular distributions `(μᵢ, fᵢ, hᵢ)` with densities,
-   inverting each virtual valuation at `t = E[maxᵢ φᵢ(vᵢ)⁺] / 2` via `reservePrice` yields a DSIC,
+   inverting each virtual valuation at `t = E[maxᵢ φᵢ(vᵢ)⁺] / 2` via `reserveInfimum` yields a DSIC,
    IR sequential posted-price mechanism whose expected revenue is at least `1/2` of *every* DSIC, IR
    single-item mechanism (including Myerson's asymmetric optimal auction).
 
@@ -774,10 +774,10 @@ theorem sum_virtualValue_mul_le_posVirtualSurplus (v : ι → ℝ) {y : ι → �
 /-- **Chawla–Hartline / Roughgarden posted prices** ([ChawlaHartlineMalecSivan2010], Appendix D.2,
 p. 19; [Roughgarden2013CS364A], Lecture 6, §3, pp. 4–5): set target virtual threshold
 `t = E[posVirtualSurplus] / 2` and offer bidder `i` the inverse virtual price
-`reservePrice (fun z => φᵢ(z) − t)`. -/
+`reserveInfimum (fun z => φᵢ(z) − t)`. -/
 noncomputable def virtualPostedPrices (μ : ι → Measure ℝ) (f : ι → ℝ → NNReal) : ι → ℝ :=
   let t := (∫ v, posVirtualSurplus μ f v ∂Measure.pi μ) / 2
-  fun i => reservePrice fun z => virtualValue (μ i) (f i) z - t
+  fun i => reserveInfimum fun z => virtualValue (μ i) (f i) z - t
 
 theorem isReserveThreshold_virtualPostedPrices (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
     (hreg : ∀ i, IsRegular (μ i) (f i) (h i)) (i : ι) :

@@ -43,8 +43,19 @@ theorem disagreement_pure (c h : Unit → Bool) :
 theorem signLearner_isQueryBounded : signLearner.IsQueryBounded 1 :=
   .liftBind signQuery _ 0 fun _ => .pure _ 0
 
+-- A single query with no admissible answers cannot certify the constant wrong output.
+example : ¬ Learns (OracleComp.query signQuery >>= fun _ => pure (fun _ => false))
+    (PMF.pure ()) {fun _ => true} (-1) 0 := by
+  intro h
+  exact (by norm_num : ¬ (0 : ℝ) ≤ -1) h.1
+
+example : ¬ LearnsStateless signLearner (PMF.pure ()) constants (-1) 0 := by
+  intro h
+  exact (by norm_num : ¬ (0 : ℝ) ≤ -1) h.1
+
 /-- With tolerance `1/2` the learner learns the constant concepts exactly. -/
 theorem signLearner_learns : Learns signLearner (PMF.pure ()) constants (1 / 2) 0 := by
+  refine ⟨by norm_num, ?_⟩
   intro c hc h hh
   rw [signLearner, OracleComp.mem_supportWith_bind_iff] at hh
   obtain ⟨a, ha, hh⟩ := hh
@@ -78,7 +89,7 @@ theorem not_signLearner_learnsStateless :
     simp only [expect, Fintype.univ_unit, Finset.sum_singleton, PMF.pure_apply, ite_true,
       ENNReal.toReal_one, one_mul, zero_sub, abs_neg]
     exact φ.abs_le_one () true
-  have hdis := h (fun _ => true) (Or.inr rfl) _ hvalid
+  have hdis := h.2 (fun _ => true) (Or.inr rfl) _ hvalid
   have hrun : run signLearner (fun _ => 0) = fun _ => false := by
     funext x
     rw [run, signLearner, OracleComp.interpret_id_query_bind]

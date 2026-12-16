@@ -175,7 +175,7 @@ theorem renyiMoment_le_exp {p q : R → ℝ≥0∞} {ε α : ℝ} (hε : 0 ≤ �
 theorem renyiDiv_le_of_le_mul {p q : PMF R} {ε α : ℝ} (hε : 0 ≤ ε) (hα : 1 < α)
     (hpq : ∀ r, p r ≤ ENNReal.ofReal (Real.exp ε) * q r)
     (hqp : ∀ r, q r ≤ ENNReal.ofReal (Real.exp ε) * p r) :
-    Probability.PMF.renyiDiv α p q ≤
+    Probability.PMF.renyiDiv hα p q ≤
       ENNReal.ofReal (ε * Real.tanh (ε / 2) + (α - 1) * ε ^ 2 / 2) := by
   have ht : 0 ≤ α - 1 := (sub_pos.mpr hα).le
   have hε_rhs : 0 ≤ ε * Real.tanh (ε / 2) + (α - 1) * ε ^ 2 / 2 :=

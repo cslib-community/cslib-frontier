@@ -56,6 +56,6 @@ register_result "gold-informant-identifiable" where
   scope := "In §8 (\"Language identifiability\", p. 460), Gold states in unnumbered prose that \
     from informant any countable class of languages is ineffectively identifiable in the limit \
     using identification by enumeration. Ineffective learners conjecturing languages rather than \
-    names; arbitrary informant (§2, p. 450) over an arbitrary type of strings (if the string type \
-    is uncountable, no informant exists and identification holds vacuously); no effective \
+    names; arbitrary informant (§2, p. 450) over a nonempty countable type of strings. \
+    Every target has an informant by Informant.exists_isFor. No effective \
     enumeration of the class or effective learner is required."
