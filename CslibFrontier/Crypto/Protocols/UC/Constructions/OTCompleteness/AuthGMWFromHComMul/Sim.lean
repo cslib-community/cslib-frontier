@@ -717,6 +717,24 @@ structure AGMWBankPubEq (b₁ b₂ : HComState) : Prop where
   /-- Equal sticky abort flags. -/
   aborted_eq : b₁.aborted = b₂.aborted
 
+/-- Symmetry of `AGMWBankPubEq`. -/
+theorem AGMWBankPubEq.symm {b₁ b₂ : HComState} (h : AGMWBankPubEq b₁ b₂) :
+    AGMWBankPubEq b₂ b₁ :=
+  ⟨h.cap_eq.symm, fun id => (h.bits_isSome id).symm, h.comDeliv_eq.symm, h.opened_eq.symm,
+    h.openDeliv_eq.symm, h.aborted_eq.symm⟩
+
+/-- Transitivity of `AGMWBankPubEq`. -/
+theorem AGMWBankPubEq.trans {b₁ b₂ b₃ : HComState} (h₁ : AGMWBankPubEq b₁ b₂)
+    (h₂ : AGMWBankPubEq b₂ b₃) : AGMWBankPubEq b₁ b₃ :=
+  ⟨h₁.cap_eq.trans h₂.cap_eq, fun id => (h₁.bits_isSome id).trans (h₂.bits_isSome id),
+    h₁.comDeliv_eq.trans h₂.comDeliv_eq, h₁.opened_eq.trans h₂.opened_eq,
+    h₁.openDeliv_eq.trans h₂.openDeliv_eq, h₁.aborted_eq.trans h₂.aborted_eq⟩
+
+/-- Two `AGMWBankPubEq`-equivalent banks with equal `bits` tables are equal. -/
+theorem AGMWBankPubEq.eq_of_bits_eq {b₁ b₂ : HComState} (h : AGMWBankPubEq b₁ b₂)
+    (hb : b₁.bits = b₂.bits) : b₁ = b₂ :=
+  HComState.ext h.cap_eq hb h.comDeliv_eq h.opened_eq h.openDeliv_eq h.aborted_eq
+
 /-- Two `HComMulState`s agree on all public metadata, commitment occupancy, openings, AND-proof
 slots, and multiplication-slot metadata. -/
 structure AGMWMulPubEq (s₁ s₂ : HComMulState) : Prop where
@@ -737,6 +755,8 @@ structure AGMWMulPubEq (s₁ s₂ : HComMulState) : Prop where
   /-- Equal `aborted` flags. -/
   mul_abort : ∀ mId, (s₁.mulSlots mId).aborted = (s₂.mulSlots mId).aborted
 
+/-- Directional commitment-bank backdoor step preserves `AGMWBankPubEq` and returns equal
+outputs. -/
 theorem AGMWBankPubEq.stepBackdoor {b₁ b₂ : HComState} (h : AGMWBankPubEq b₁ b₂)
     (cmd : HComBackdoor) :
     (b₁.stepBackdoor cmd).1 = (b₂.stepBackdoor cmd).1 ∧
@@ -750,25 +770,25 @@ theorem AGMWBankPubEq.stepBackdoor {b₁ b₂ : HComState} (h : AGMWBankPubEq b�
     dsimp only [HComState.stepBackdoor]
     rw [h.aborted_eq, h.bits_isSome id]
     split_ifs
-    · exact ⟨rfl, h.cap_eq, h.bits_isSome, (by
-      dsimp
-      rw [h.comDeliv_eq]), h.opened_eq,
+    · exact ⟨rfl, h.cap_eq, h.bits_isSome, by simp [h.comDeliv_eq], h.opened_eq,
         h.openDeliv_eq, rfl⟩
     · exact ⟨rfl, h⟩
   | deliverOpen ids =>
     dsimp only [HComState.stepBackdoor]
     rw [h.aborted_eq, h.opened_eq]
     split_ifs
-    · exact ⟨rfl, h.cap_eq, h.bits_isSome, h.comDeliv_eq, rfl, (by
-      dsimp
-      rw [h.openDeliv_eq]), rfl⟩
+    · exact ⟨rfl, h.cap_eq, h.bits_isSome, h.comDeliv_eq, rfl,
+        by simp [h.openDeliv_eq], rfl⟩
     · exact ⟨rfl, h⟩
   | abort =>
     exact ⟨rfl, h.cap_eq, h.bits_isSome, h.comDeliv_eq, h.opened_eq, h.openDeliv_eq, rfl⟩
 
+/-- Two `AGMWMulPubEq`-equivalent states have equal slot capacities. -/
 theorem AGMWMulPubEq.cap_eq {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂) :
     s₁.cap = s₂.cap := (h.bank_eq 0).cap_eq
 
+/-- Querying multiplication output preserves share presence across `AGMWMulPubEq`-equivalent
+states. -/
 theorem AGMWMulPubEq.extractMulShare_isSome {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂)
     (i : Fin 2) (mId : ℕ) :
     (agmwExtractMulShare (s₁.stepInput i (.queryMul mId)).1).isSome =
@@ -792,6 +812,8 @@ private theorem agmw_hcom_stepBackdoor_bits (b : HComState) (cmd : HComBackdoor)
     split_ifs <;> exact ⟨rfl, rfl, rfl⟩
   | _ => exact ⟨rfl, rfl, rfl⟩
 
+/-- Backdoor steps on `HComAndState` preserve each directional bank's `bits`, `cap`, and `opened`
+tables. -/
 theorem agmw_hcomAnd_stepBackdoor_bits (s : HComAndState) (bq : HComAndBackdoor) (k : Fin 2) :
     ((s.stepBackdoor bq).2.hcom.bank k).bits = (s.hcom.bank k).bits ∧
       ((s.stepBackdoor bq).2.hcom.bank k).cap = (s.hcom.bank k).cap ∧
