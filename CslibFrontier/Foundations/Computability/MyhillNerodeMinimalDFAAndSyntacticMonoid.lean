@@ -280,6 +280,23 @@ theorem mem_reachFinset_iff {α : Type u} {Q : Type v}
   mem_finsetClosure_step_iff D.step D.start (Fintype.card Q)
     (fun S _ => Finset.card_le_univ S) q
 
+/-- A finite DFA accepts a word iff an accepting state is reachable. -/
+theorem exists_mem_accepts_iff_reachFinset {α : Type u} {Q : Type v}
+    [Fintype α] [Fintype Q] [DecidableEq Q] (D : DFA α Q) :
+    (∃ w, w ∈ D.accepts) ↔ ∃ q ∈ D.reachFinset, q ∈ D.accept := by
+  constructor
+  · rintro ⟨w, hw⟩
+    exact ⟨D.eval w, (D.mem_reachFinset_iff _).mpr ⟨w, rfl⟩, hw⟩
+  · rintro ⟨q, hq, hacc⟩
+    obtain ⟨w, rfl⟩ := (D.mem_reachFinset_iff q).mp hq
+    exact ⟨w, hacc⟩
+
+/-- Decide DFA language nonemptiness by testing the reachable states for acceptance. -/
+instance instDecidableExistsMemAccepts {α : Type u} {Q : Type v}
+    [Fintype α] [Fintype Q] [DecidableEq Q] (D : DFA α Q)
+    [DecidablePred (· ∈ D.accept)] : Decidable (∃ w, w ∈ D.accepts) :=
+  decidable_of_iff _ D.exists_mem_accepts_iff_reachFinset.symm
+
 /-- Computable tabulated Moore distinguishability relation on `Q × Q`: pairs of states separated by
 some suffix word, computed by early-terminating fixed-point partition refinement
 ([Hopcroft2006, Section 4.4]). -/
