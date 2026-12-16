@@ -69,7 +69,8 @@ theorem partDjpStep_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
       (memoryCost prog s : ℚ) + djpPot W' ≤ djpPot W ∧ djpRank W' < djpRank W := by
   let m := L.es.length
   have hfuel_fit : Fits w (500 * (2 * m + 1)) := L.hfit_fuel
-  have hbuf_lt : L.bufBase < s.frontier := by rw [W.hfr]; have := L.hn_pos; omega
+  have hbuf_lt : L.bufBase < s.frontier :=
+    W.hfr.symm ▸ Nat.lt_add_of_pos_right (Nat.add_pos_left (Nat.mul_pos (by decide) L.hn_pos) _)
   rcases shExtractMin_spec W.hsh (W.hrt.symm ▸ le_rfl) hfuel_fit with
     ⟨hv_ext, hsafe_ext, h_ib, h_nb, h_ic, _, h_rt, hs1_fr, hs1_mod, hempty, hnonempty⟩
   set ext := (Memory.spec 0).clientResult s (shExtractMin (a.sh, 500 * (2 * m + 1)))
@@ -173,7 +174,8 @@ theorem partRoundInit_spec {w n : ℕ} (L : PartLayout w n)
   have hfit_e := L.hfit_end
   have hsafe : (¬L.maxsize ≤ 1 → partExpandVertexSafe w d s₁) → partRoundInitSafe w d s₀ :=
     fun h => by
-      rw [partRoundInitSafe_def]; dsimp only [d, PartLayout.toEnv]; have := u.isLt
+      rw [partRoundInitSafe_def]
+      dsimp only [d, PartLayout.toEnv]
       exact ⟨L.h16, by omega, by omega, by omega, h⟩
   by_cases hmax1 : L.maxsize ≤ 1
   · have hft : FramedTriple w s₀ (partRoundInit d) 3 Set.univ fun r t => r = h₀ ∧ t = s₁ := by
@@ -217,13 +219,18 @@ theorem partRoundInit_spec {w n : ℕ} (L : PartLayout w n)
     obtain ⟨W, hW_r, hW_tv⟩ := DjpWitness.of_singleton L s₀ dead0 inCur0 edgeState0 cid ic0 nc0
       tLen0 u hu_alive htLen_dead 1 h' roots' created' s' (hexp_fr.trans hfr₀)
       hmod_all ⟨hexp_ib.trans hib₀, hexp_nb.trans hnb₀, hexp_rt, hexp_ic1⟩ hexp_sh
-      hin_in' hin_out' (by rw [hrem_exp]; dsimp only [h']; omega) hexp_nd
+      hin_in' hin_out'
+      (by
+        rw [hrem_exp]
+        dsimp only [h']
+        omega)
+      hexp_nd
       (fun p hp => (hexp_ent p hp).elim (fun ⟨_, hc₀, _⟩ => by simp [forestEntries] at hc₀)
         fun ⟨e', h1, h2, h3, h4, h5⟩ => ⟨e', h1, h2, h3, h4, h5.imp
           (fun ⟨hu, _⟩ => hu ▸ Finset.mem_singleton_self _)
           (fun ⟨hv, _⟩ => hv ▸ Finset.mem_singleton_self _)⟩)
       (fun _ e' he' hcross =>
-        let ⟨p, hp, hp1, _⟩ := hexp_cov e' he' (edge_cross_insert_imp
+        have ⟨p, hp, hp1, _⟩ := hexp_cov e' he' (edge_cross_insert_imp
           (inCur := fun x => s₁.mem (L.bufBase + n + x)) (fun x hx => hs1_out x hx) hincur₀_ne
           (Finset.notMem_empty _) (Finset.notMem_empty _) (by simpa using hcross))
         ⟨p, hp, hp1⟩)
@@ -300,8 +307,10 @@ theorem partDjpLoop_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
       DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u p.1 p.2
     let I (wt : WType) (a : PartDjpState) (s : Memory.State) : Prop := wt.1.1 = a ∧ wt.1.2 = s
     have hrank0 : djpRank (⟨⟨⟨1, 0, 1, tLen0, h₀⟩, s₁⟩, W₀⟩ : WType).2 ≤ 2 * m + 1 := by
-      have hlen := shInv_forestItems_length_le W₀.hsh; have hle := W₀.hic_le
-      simp only [djpRank, Nat.one_ne_zero, ↓reduceIte] at hlen hle ⊢; omega
+      have hlen := shInv_forestItems_length_le W₀.hsh
+      have hle := W₀.hic_le
+      simp only [djpRank, Nat.one_ne_zero, ↓reduceIte] at hlen hle ⊢
+      omega
     have hbw := boundedWhile_rat_witness_spec (fun _ (s : PartDjpState) => s.cont ≠ 0)
       partDjpStep partDjpStepSafe w ⟨L.toEnv, cid⟩ (0 : ℚ) (le_refl 0)
       I (fun wt => djpRank wt.2) (fun wt => djpPot wt.2) S

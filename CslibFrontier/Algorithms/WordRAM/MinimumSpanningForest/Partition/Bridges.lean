@@ -161,15 +161,15 @@ theorem PartitionRoundMeta.congr {n maxsize compMetaBase liftMetaBase bound : �
     (h : PartitionRoundMeta maxsize compMetaBase liftMetaBase rounds mem₁) :
     PartitionRoundMeta maxsize compMetaBase liftMetaBase rounds mem₂ :=
   { h with
-    numVerts_eq := fun i => (hagree _ (by have := i.isLt; omega)).trans (h.numVerts_eq i)
-    numEdges_eq := fun i => (hagree _ (by have := i.isLt; omega)).trans (h.numEdges_eq i)
+    numVerts_eq := fun i => (hagree _ (by omega)).trans (h.numVerts_eq i)
+    numEdges_eq := fun i => (hagree _ (by omega)).trans (h.numEdges_eq i)
     holdsEdges := fun i => by
-      rw [hagree (compMetaBase + 3 * i.val + 2) (by have := i.isLt; omega)]
+      rw [hagree (compMetaBase + 3 * i.val + 2) (by omega)]
       have := (hbounds i).1
       exact (h.holdsEdges i).congr fun a _ _ => hagree a (by omega)
     lift_eq := fun i k => by
-      rw [hagree (liftMetaBase + i.val) (by have := i.isLt; omega)]
-      have := k.isLt; have := (hbounds i).2
+      rw [hagree (liftMetaBase + i.val) (by omega)]
+      have := (hbounds i).2
       exact (hagree _ (by omega)).trans (h.lift_eq i k) }
 
 /-! ## Section 2: Decision-Tree Depth Sum Bridge -/
@@ -236,8 +236,9 @@ private theorem validDecomp_rounds_take_reverse {n : ℕ}
       exact ⟨⟨j, hj_lt.trans ht_lt⟩, hj_lt, by simpa [List.getElem_take] using hqj.symm⟩
     have hsub2 : compVertsList ((rounds.take t).reverse.map toGlobalEnds) ⊆ prevVerts rounds t :=
       fun x hx => by
-        obtain ⟨q, hq_rev, hxq⟩ := compVertsList_subset_rounds _ (fun q hq => by
-          obtain ⟨j, -, rfl⟩ := hrev q hq; exact (hrounds j).1) x hx
+        obtain ⟨q, hq_rev, hxq⟩ := compVertsList_subset_rounds _ (fun q hq =>
+          let ⟨j, _, hj⟩ := hrev q hq
+          hj ▸ (hrounds j).1) x hx
         obtain ⟨j, hj, rfl⟩ := hrev q hq_rev
         exact mem_prevVerts.mpr ⟨j, hj, hxq⟩
     exact (Finset.card_le_card (Finset.inter_subset_inter
@@ -300,7 +301,8 @@ private theorem edgeUnionList_isSimple_of_subperm {n : ℕ}
   rw [isSimple_iff]
   refine ⟨fun i => ?_, fun i₁ i₂ hij => ?_⟩
   · obtain ⟨j, hj, hje⟩ := List.getElem_of_mem (hsub.subset (List.getElem_mem (σ i).isLt))
-    rw [hσ i, ← hje]; exact hsimp'.1 ⟨j, hj⟩
+    rw [hσ i, ← hje]
+    exact hsimp'.1 ⟨j, hj⟩
   · rw [hσ i₁, hσ i₂] at hij
     exact σ.injective (Fin.ext (congrArg (Fin.val : Fin endsFlat.length → ℕ)
       (List.nodup_iff_injective_getElem.mp hnd_flat
@@ -671,7 +673,7 @@ private theorem partRootOf_eq_of_inter {n : ℕ} (rounds : List (PartitionRoundW
       partRootOf rounds hcov j₁ = partRootOf rounds hcov j₂ from this _ j₁ j₂ le_rfl h
   intro s
   induction s with
-  | zero => intro j₁ j₂ hs _; exact congrArg (partRootOf rounds hcov) (Fin.ext (by omega))
+  | zero => exact fun j₁ j₂ hs _ => congrArg (partRootOf rounds hcov) (Fin.ext (by omega))
   | succ s ih =>
     have step : ∀ {a b : Fin rounds.length} {z : Fin n},
         a.val < b.val → a.val + b.val ≤ s + 1 →

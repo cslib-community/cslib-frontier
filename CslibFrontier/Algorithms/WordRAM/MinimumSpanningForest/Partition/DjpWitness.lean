@@ -310,7 +310,7 @@ theorem DjpWitness.size_add_one_le_and_tlen_lt
       simp only [deadSet, Finset.mem_filter, Finset.mem_univ, true_and] at hxd
       exact hxd (W.hno_hit hhit0 x hxt)
   rw [Finset.card_union_of_disjoint hdisj, djpVerts_card W.D W.D.numSteps le_rfl] at h2
-  have := W.hsize; have := W.htlen_dead; dsimp only [deadSet] at h2; omega
+  grind [W.hsize, W.htlen_dead]
 
 /-! ## Shared Step Plumbing and Framing Helpers -/
 
@@ -390,8 +390,8 @@ theorem djp_inCur_transport {n bufBase cid : ℕ} {inCur0 : ℕ → ℕ}
       ∃ k < sz, s'.mem (bufBase + 3 * n + k) = x.val ∧ s'.mem (bufBase + 2 * n + x.val) = k) ∧
     (∀ x : Fin n, x ∉ S → s'.mem (bufBase + n + x.val) = inCur0 x.val) :=
   ⟨fun x hx => by
-      rcases hin x hx with ⟨_, k, hk, _, _⟩
-      exact ⟨by grind, k, hk, by grind, by grind⟩,
+    rcases hin x hx with ⟨_, k, hk, _, _⟩
+    exact ⟨by grind, k, hk, by grind, by grind⟩,
    fun x hx => (hagree _ (by omega) (by omega)).trans (hout x hx)⟩
 
 /-- Composes `DjpModRange` with a subsequent Soft-Heap pool modification. -/
@@ -422,7 +422,7 @@ theorem write3Mem_incur {n bufBase sz cid : ℕ} {inCur0 : ℕ → ℕ}
       exact ⟨by grind, k, Nat.lt_succ_of_lt hk, by grind, by grind⟩
   · rw [Finset.mem_insert, not_or] at hx
     have hne : x.val ≠ vNew.val := fun h => hx.1 (Fin.ext h)
-    have := hout x hx.2; grind
+    grind [hout x hx.2]
 
 /-- An edge with neither endpoint in `S` that crosses `insert vOut S` is incident to `vOut` with
 its other endpoint outside `insert vOut S`. -/
@@ -459,7 +459,7 @@ theorem djpPot_rank_step {a' : PartDjpState} {s' : Memory.State}
         djpPot W + (totalPhi partRankThreshold roots₁ - totalPhi partRankThreshold W.roots) ∧
       djpRank W' < djpRank W := by
   have h10 : (if a'.cont = 0 then (0 : ℚ) else 10) ≤ 10 := by split_ifs <;> norm_num
-  refine ⟨?_, by dsimp only [djpRank]; split_ifs <;> omega⟩
+  refine ⟨?_, by grind [djpRank]⟩
   dsimp only [djpPot]
   simp only [hcont, ↓reduceIte]
   cast_linarith
@@ -500,7 +500,7 @@ theorem write3Mem_init_singleton {w n : ℕ} (L : PartLayout w n)
     fun x _ => hincur₀ x.val x.isLt
   refine ⟨hs1_sh, (L.congr_below_itemBase hs1_below).1 hin₀,
     (L.congr_below_itemBase hs1_below).2 hcsr₀,
-    fun i hi => by have := hedge₀ i hi; grind,
+    fun i hi => by grind [hedge₀ i hi],
     fun _ hx => write3Mem_in_range u.isLt L.hn_pos hx, ?_,
     fun k hk => by grind, by simpa using hs1_in, by simpa using hs1_out, by simp [s₁, write3Mem]⟩
   rw [← remDeg_eq_of_agree_below L hs1_below,

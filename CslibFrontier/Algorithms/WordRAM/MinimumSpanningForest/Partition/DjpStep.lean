@@ -68,7 +68,9 @@ theorem shInv_forestItems_length_le {w ic₀ nc₀ maxItems maxNodes : ℕ}
     simp [forestItemIds, forestItems, forestEntries, SHTree.itemIds, SHTree.allItems]
   have hnd : ((forestItemIds roots).map (· - (ic₀ + 1))).Nodup :=
     hinv.itemIds_nodup.map_on fun a ha b hb _ => by
-      have := hinv.itemIds_range a ha; have := hinv.itemIds_range b hb; omega
+      have := hinv.itemIds_range a ha
+      have := hinv.itemIds_range b hb
+      omega
   have hsub : ((forestItemIds roots).map (· - (ic₀ + 1))).toFinset ⊆
       Finset.range (h.itemCount - ic₀) := fun y hy => by
     obtain ⟨id, hid, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hy)
@@ -955,7 +957,7 @@ theorem partExpandVertex_spec {w n : ℕ} (L : PartLayout w n)
     (by rw [partExpandVertex_def]; dsimp only [PartLayout.toEnv]; framed_triple)
   dsimp only
   rw [hres_eq, hs'_eq]
-  refine ⟨by rw [partExpandVertexSafe_def]; exact ⟨L.h16, hoff_lt, hle_j, hsafe_it⟩,
+  refine ⟨(partExpandVertexSafe_def _ _ _).mpr ⟨L.h16, hoff_lt, hle_j, hsafe_it⟩,
     hvh, hfr_it, hsh'.wf, hmod_it, hib_it, hnb_it, hrt_it, hic1, hic2, roots',
     created', hsh', by dsimp only [deg, startJ, endJ] at hpot_it ⊢; cast_linarith,
     hlen_it, hnd_it, hkeep_it, fun p hp => ?_, fun eIdx he_st hinc => ?_⟩

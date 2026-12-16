@@ -183,7 +183,8 @@ private theorem snoc {covered' : Fin L.es.length → Prop} {e₀ : Fin L.es.leng
   obtain ⟨hnm, h0⟩ := h.free_of_zero htag hz
   obtain ⟨out, hout, hmap⟩ := h.out
   have hlen : out.length = count - c0 := by rw [← h.len]; simpa using congrArg List.length hmap
-  have he₀ := e₀.isLt; have hc0 := h.le; have hst := h.frontier
+  have he₀ := e₀.isLt; have hc0 := h.le
+  have hst := h.frontier
   refine ⟨by omega, hfr.trans h.frontier, (h.frame.union hmod).mono (by region_omega),
     List.nodup_append.mpr ⟨h.nodup, List.nodup_singleton _, fun _ ha _ hb heq =>
       hnm (List.mem_singleton.mp hb ▸ heq ▸ ha)⟩,
@@ -238,9 +239,9 @@ private theorem partWriteLocalEdge_spec {w n size : ℕ} (L : PartLayout w n) {t
         HoldsIndexedEdges (dst + 4 * c)
           [⟨lu, lv, (L.es[e.val]'e.isLt).weight, (L.es[e.val]'e.isLt).id⟩] t'.mem := by
   obtain ⟨hu, hv, hw, hid⟩ := hin e.val e.isLt
-  have := L.edge_lt_bufBase
   have := e.isLt; have := (L.es[e.val]'e.isLt).u.isLt; have := (L.es[e.val]'e.isLt).v.isLt
-  refine ⟨by rw [partWriteLocalEdgeSafe_def]; dsimp only; rw [hu, hv]; exact ⟨L.h16, hc, by omega,
+  have := L.edge_lt_bufBase; have h16 := L.h16
+  refine ⟨by rw [partWriteLocalEdgeSafe_def]; dsimp only; rw [hu, hv]; exact ⟨h16, hc, by omega,
     by omega, by omega, hdst⟩, ?_⟩
   simp only [partWriteLocalEdge_def, partWriteStride4_def, bind_assoc]
   framed_walk

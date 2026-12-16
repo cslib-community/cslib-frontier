@@ -181,20 +181,17 @@ theorem HoldsUndirCSR.exists_slot {n offBase adjBase : ℕ} {es : List (IndexedE
 theorem HoldsUndirCSR.sum_deg {n offBase adjBase : ℕ} {es : List (IndexedEdge n)}
     {mem : ℕ → ℕ} (h : HoldsUndirCSR offBase adjBase es mem) :
     ∑ v : Fin n, (mem (offBase + v.val + 1) - mem (offBase + v.val)) = 2 * es.length := by
-  have hsum : ∀ k ≤ n, mem offBase ≤ mem (offBase + k) ∧
-      ∑ i ∈ Finset.range k, (mem (offBase + i + 1) - mem (offBase + i)) =
-        mem (offBase + k) - mem offBase := by
+  have hsum : ∀ k ≤ n,
+      ∑ i ∈ Finset.range k, (mem (offBase + i + 1) - mem (offBase + i)) = mem (offBase + k) := by
     intro k hk
     induction k with
-    | zero => simp
+    | zero => simpa using h.off_zero.symm
     | succ k ih =>
-      obtain ⟨h0, hs⟩ := ih (by omega)
       have hmono : mem (offBase + k) ≤ mem (offBase + k + 1) := h.off_mono ⟨k, hk⟩
-      rw [Finset.sum_range_succ, show offBase + (k + 1) = offBase + k + 1 by omega]
-      exact ⟨by omega, by omega⟩
-  have hdeg := (hsum n le_rfl).2
-  rwa [← Fin.sum_univ_eq_sum_range (fun i => mem (offBase + i + 1) - mem (offBase + i)) n,
-    h.off_zero, h.off_end, Nat.sub_zero] at hdeg
+      rw [Finset.sum_range_succ, ih (by omega), show offBase + (k + 1) = offBase + k + 1 by omega]
+      omega
+  rw [Fin.sum_univ_eq_sum_range (fun i => mem (offBase + i + 1) - mem (offBase + i)) n,
+    hsum n le_rfl, h.off_end]
 
 /-! ## Degree-Prefix Helpers and CSR Loop Steps -/
 

@@ -43,7 +43,6 @@ open Cslib.Algorithms.Lean.Kruskal Cslib.Query.MinimumSpanningForest
 open Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap
 open PartitionRoundWitness (prevVerts mem_prevVerts)
 open PartLayout (deadVerts)
-open scoped PartLayout
 
 private theorem list_take_sum_add_le {α : Type*} (f : α → ℕ) (xs : List α) (i : ℕ)
     (hi : i < xs.length) :
@@ -89,6 +88,7 @@ private abbrev edgeSlice {w n : ℕ} (L : PartLayout w n) (mem : ℕ → ℕ) (v
   ((List.finRange L.es.length).filter fun i =>
       decide (mem (L.bufBase + 14 * n + i.val) = v)).map fun i => L.es[i.val]'i.isLt
 
+open scoped PartLayout in
 /-- Modifications within `outerModSet L` leave all cells below `L.itemBase` unchanged. -/
 private theorem outerModSet_agree_below_itemBase {w n : ℕ} {L : PartLayout w n}
     {s₀ s : Memory.State} (hfr₀ : s₀.frontier = L.bufBase + (14 * n + 14 * L.es.length))

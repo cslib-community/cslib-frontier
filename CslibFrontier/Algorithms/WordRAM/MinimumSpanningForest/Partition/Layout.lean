@@ -35,9 +35,10 @@ partition subroutine in `Partition.{DjpOps, DjpStep, DjpLoop}`.
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.partRankThreshold_eq_eps`:
   `partRankThreshold = rankThresholdForEps (1 / 16)`.
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.PartLayout.inSHPool_bounds`,
-  `PartLayout.inSHPool_lt_bufBase`, `PartLayout.congr_below_itemBase`,
-  `PartLayout.agree_outside_inSHPool`: framing lemmas isolating the Soft-Heap pools, CSR/edge
-  arrays, and partition workspace.
+  `PartLayout.inSHPool_emptySH`, `PartLayout.inSHPool_lt_bufBase`,
+  `PartLayout.congr_below_itemBase`, `PartLayout.agree_outside_inSHPool`: framing lemmas isolating
+  the Soft-Heap pools, CSR/edge arrays, and partition workspace (with a scoped `PartLayout` `grind`
+  API over `PartLayout.emptySH`, `SoftHeap.InSHPool`, and the workspace separation bounds).
 -/
 
 public section
