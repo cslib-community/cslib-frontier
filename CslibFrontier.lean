@@ -7110,6 +7110,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.A0PPCont
 public import CslibFrontier.Foundations.Algebra.Group.IteratedPowEqOne
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.Basic
 public import CslibFrontier.Languages.Electrical.VNACalibration.Sensitivity
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.TourMove
 public import CslibFrontier.Computability.Circuit.Arithmetic.PIT.SparseAllCharInterpolation
 public import CslibFrontier.Foundations.Data.BitString.Binary
 public import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
@@ -16879,6 +16880,7 @@ public import CslibFrontier.Foundations.NumberTheory.GaussJacobiAndWeil.HasseDav
 public import CslibFrontier.Foundations.Data.Code.Singleton
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.OfWirePrice
 public import CslibFrontier.DataStructure.ApproximateMembership.QuotientFilter.Operations
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.ProductPortTour
 public import CslibFrontier.Algorithms.WordRAM.ZFunction
 public import CslibFrontier.GameTheory.InterdomainRouting.PolicyConsistency
 public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
