@@ -772,7 +772,8 @@ November 2026 (bibliography key `AnthropicLattices2026P02`), Paper 2 of the `lat
 The repository README states that the results were discovered by an internal AI research model and that the formalization was written by AI models; it is a research artifact that is not maintained.
 Read firsthand on 2026-12-13: Section 5 (*Gaussian samples modulo a lattice*, printed pp. 29–31), covering Definition 5.1 (Gaussian distribution on a closed subgroup and mixtures of discrete Gaussians on cosets of a sublattice, p. 29), Lemma 5.2 (conditional distribution given the coset, p. 29), Lemma 5.3 (mean, trace-norm second moment, and affine-subspace anti-concentration under `ρ_{√2}(Λ* \ {0}) ≤ ε̄`, pp. 29–30), Lemma 5.5 (approximate Stein identity for coset-Gaussian mixtures, pp. 30–31), and Lemma 5.6 (subspace avoidance for linear maps, p. 31).
 Also read firsthand on 2026-12-15 UTC: Section 2.1 (Fact 2.1(e)–(f), (h) and Lemma 2.2, pp. 19–21, covering `det X = ∏ ‖b̃ᵢ‖`, arbitrary-rank Minkowski's first theorem `λ₁(X) ≤ √rk(X) · det(X)^{1/rk(X)}`, saturated sublattice determinant multiplicativity, linear-map Gram–Schmidt bounds, and quotient determinant bounds).
-Cited in [SublatticeStein.lean](../CslibFrontier/Foundations/Probability/Gaussian/SublatticeStein.lean) and [Sublattice.lean](../CslibFrontier/Foundations/Analysis/Lattice/Sublattice.lean); integration is tracked in [#16720](https://github.com/cslib-community/cslib-frontier/issues/16720).
+Also read firsthand on 2026-12-16 UTC: Section 3 (*The smoothing filtration*, printed pp. 22–25), covering Definition 3.1 (smoothness, p. 22), Lemma 3.2 (rank one, linear images, extensions, right continuity, and parts (a)–(e), pp. 22–23), Proposition 3.3 (largest `s`-smooth sublattice `X_(s)`, primitivity, monotonicity, and parts (a)–(e), pp. 23–24), Definition 3.6 (smoothing minima `sᵢ(X)`, p. 24), Lemma 3.7 (Gram–Schmidt and quotient-determinant bounds, pp. 24–25), and Lemma 3.10 (dyadic scale approximation from a Siegel-reduced basis, p. 25), together with the tail-stripping and dyadic-cover steps in the proofs of Theorem 4.5(b) and Corollary 4.6(a) (p. 28).
+Cited in [SublatticeStein.lean](../CslibFrontier/Foundations/Probability/Gaussian/SublatticeStein.lean), [Sublattice.lean](../CslibFrontier/Foundations/Analysis/Lattice/Sublattice.lean), and [SmoothingFiltrationClosure.lean](../CslibFrontier/Foundations/Probability/Gaussian/SmoothingFiltrationClosure.lean) (for intermediate Section 3 steps toward Lemma 3.2, Proposition 3.3, Definition 3.6, Lemma 3.7, and Lemma 3.10, without a `CslibFrontierResults/` entry yet); integration is tracked in [#16720](https://github.com/cslib-community/cslib-frontier/issues/16720).
 
 <a id="anthropiclattices2026p03"></a>
 ## anthropiclattices2026p03
@@ -799,8 +800,10 @@ Section 8.1 (Definition 8.1 and Lemma 8.2 with its proof, p. 36) gives the decry
 Read firsthand on 2026-12-15 UTC: Section 6.1 (Lemma 6.1 and preceding `14 J² b` / `28 J² ε'` bounds, pp. 23–24) and Section 6.2 (even-part square-root lifting and strip-to-disk rescaling in the proof of Theorem 6.3(a), p. 25).
 Read firsthand on 2026-12-15 UTC: Section 1.1 (Definition 1.1(a)–(b), pp. 1–2), Section 2.1 (Siegel- and LLL-reduced bases, pp. 7–8), and Section 2.2 (Lemma 2.4(a)–(d), eq. (2.1), and Lemma 2.5, pp. 9–10).
 Cited in [GapSVPHard.lean](../CslibFrontier/Crypto/Computational/Lattice/GapSVPHard.lean) for `GapSVP.WorstCaseHard`, in [RegevSample.lean](../CslibFrontier/Foundations/Probability/Gaussian/RegevSample.lean) for `roundedGaussian_eq_toPMF_map_floor`, in [NumericalDiff.lean](../CslibFrontier/Foundations/Analysis/Complex/NumericalDiff.lean) for `norm_deriv_sub_sum_weight_le`, `sum_abs_weight_le`, `OnDisk.norm_deriv_le`, `OnDisk.norm_deriv_le_of_values`, `exists_evenPart`, `exists_extends_evenPart`, and `exists_disk_of_strip`, in [RoundedGaussian.lean](../CslibFrontier/Crypto/Computational/LWE/Regev/RoundedGaussian.lean) for `decryptionError_roundedGaussian_le` and the Corollary 1.4 / Lemma 8.2 steps, and in [NormalizedDet.lean](../CslibFrontier/Foundations/Analysis/Lattice/NormalizedDet.lean) and [Algorithms/LatticeReduction/NormalizedDet.lean](../CslibFrontier/Algorithms/LatticeReduction/NormalizedDet.lean) for Definition 1.1(a) and Lemma 2.4(a), (c), (d); integration is tracked in [#16720](https://github.com/cslib-community/cslib-frontier/issues/16720).
-Read firsthand on 2026-12-13 UTC: Section 4 (Lemma 4.9, p. 20, first-order trace expansion on PSD perturbations) and Section 5.2 (Definition 5.4, Algorithm 5.5, and Proposition 5.6, pp. 20–23, symmetric-operator finite-difference recovery, flat-direction existence, noise-step drift, and the rank-one logarithmic determinant potential).
-Cited in [NoiseAdjustment.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/NoiseAdjustment.lean) for the abstract symmetric-operator recovery, flat-direction, and rank-one determinant potential lemmas; integration is tracked in [#16720](https://github.com/cslib-community/cslib-frontier/issues/16720).
+Read firsthand by `w5-verifier` on 2026-12-15: §1.1 Definition 1.1(c) (p. 2, rounded decision LWE with noise width `α q`), §1.2 (p. 5, `-E⁻¹` secret transform), §2.1 (p. 8, Gaussian width `w` convention), and §3 / §3.1 Definition 3.1(b)–(c) and Lemma 3.2(a)–(b) (pp. 11–12, finite-tuple hybrid samples, block-unitriangular group `BlockUnitri`, and discrete re-randomization).
+Cited in [Rerand.lean](../CslibFrontier/Crypto/Computational/LWE/AdaptiveHybrids/Rerand.lean) for Lemma 3.2(a–b); integration is tracked in [#16720](https://github.com/cslib-community/cslib-frontier/issues/16720).
+Read firsthand on 2026-12-13 UTC and rechecked on 2026-12-16 UTC: Section 4 (Definition 4.1 and the remark after Definition 4.2, pp. 17–18, and Lemma 4.9, p. 20, approximate square roots and first-order trace expansion on PSD perturbations), Section 5 (Definition 5.4, Algorithm 5.5, and Proposition 5.6, pp. 20–23, symmetric-operator finite-difference recovery, flat-direction existence, noise-step drift, rank-one logarithmic determinant potential, multi-epoch exploration trace, and parameter calibration), and Section 7.1 (Lemma 7.1, p. 27, definite-operator obstruction to still directions).
+Cited in [NoiseAdjustment.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/NoiseAdjustment.lean) and [CoarseExploration.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CoarseExploration.lean) for the abstract symmetric-operator recovery, flat-direction, rank-one determinant potential, approximate square-root, definite-obstruction, exploration-trace, and parameter-calibration steps; integration is tracked in [#16720](https://github.com/cslib-community/cslib-frontier/issues/16720).
 
 <a id="anthropicvpvnp2026"></a>
 ## anthropicvpvnp2026
@@ -881,7 +884,7 @@ Cited for the Arrow–Debreu competitive equilibrium and Pareto optimality (Firs
 Gilad Asharov, Abhishek Jain, Adriana López-Alt, Eran Tromer, Vinod Vaikuntanathan, and Daniel Wichs.
 "Multiparty Computation with Low Communication, Computation and Interaction via Threshold FHE."
 *Advances in Cryptology – EUROCRYPT 2012*, LNCS 7237, Springer, 2012, pp. 483–501 (bibliography key `AsharovJainLopezAltTromerVaikuntanathanWichs2012`). https://doi.org/10.1007/978-3-642-29011-4_29 . Bibliographic metadata only (`references.bib`, OpenAlex `W198033559`); the full proceedings PDF was not inspected locally in this pass, so no internal section, lemma, or theorem locators are attributed here.
-Cited in [ThresholdFHE.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE.lean), [ThresholdFHE/Smudging.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Smudging.lean), [ThresholdFHE/Decrypt.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Decrypt.lean), and [ThresholdFHE/Simulation.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Simulation.lean) for polynomial noise smudging and 1-round threshold FHE partial-decryption simulation.
+Cited in [ThresholdFHE.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE.lean), [ThresholdFHE/Smudging.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Smudging.lean), [ThresholdFHE/Decrypt.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Decrypt.lean), [ThresholdFHE/Simulation.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Simulation.lean), [ThresholdFHE/Concrete/Smudging.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Concrete/Smudging.lean), and [ThresholdFHE/Concrete.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Concrete.lean) for polynomial noise smudging and 1-round threshold FHE partial-decryption simulation.
 
 <a id="aspnesbeigelfurstrudich1994"></a>
 ## aspnesbeigelfurstrudich1994
@@ -1072,7 +1075,7 @@ Boaz Barak and Mohammad Mahmoody-Ghidary.
 *Advances in Cryptology -- CRYPTO 2009*, Lecture Notes in Computer Science 5677, Springer, 374–390, 2009 (bibliography key `BarakMahmoody2009`).
 DOI: [10.1007/978-3-642-03356-8_22](https://doi.org/10.1007/978-3-642-03356-8_22); OpenAlex `W2100993438`.
 Bibliographic metadata only (`references.bib`); the paper was not inspected locally and no numbered result is claimed.
-Cited by [OracleLog.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/OracleLog.lean), [Model.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/Model.lean), [AdaptiveEve.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/AdaptiveEve.lean), [HeavyQuery.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/HeavyQuery.lean), [TwoTurnAttack.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/TwoTurnAttack.lean), [BipartiteGraph.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BipartiteGraph.lean), [BMGoodViews.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BMGoodViews.lean), [BMState.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BMState.lean), [BMTruncated.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BMTruncated.lean), [BMFail.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BMFail.lean), [BMFailHit.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BMFailHit.lean), and [MerklePuzzles.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/MerklePuzzles.lean).
+Cited by [OracleLog.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/OracleLog.lean), [Model.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/Model.lean), [AdaptiveEve.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/AdaptiveEve.lean), [HeavyQuery.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/HeavyQuery.lean), [TwoTurnAttack.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/TwoTurnAttack.lean), [BipartiteGraph.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BipartiteGraph.lean), [BMGoodViews.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BMGoodViews.lean), [BMState.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BMState.lean), [BMTruncated.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BMTruncated.lean), [BMFail.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BMFail.lean), [BMFailHit.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BMFailHit.lean), [BMFailBound.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BMFailBound.lean), and [MerklePuzzles.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/MerklePuzzles.lean).
 
 <a id="barany1982"></a>
 ## barany1982
@@ -1998,7 +2001,7 @@ Cited in [LinearHomomorphicSig/Security.lean](../CslibFrontier/Crypto/Computatio
 Dan Boneh, Rosario Gennaro, Steven Goldfeder, Aayush Jain, Sam Kim, Peter M. R. Rasmussen, and Amit Sahai.
 "Threshold Cryptosystems from Threshold Fully Homomorphic Encryption."
 *Advances in Cryptology – CRYPTO 2018*, LNCS 10991, Springer, 2018, pp. 565–596 (bibliography key `BonehGennaroGoldfederJainKimRasmussenSahai2018`). https://doi.org/10.1007/978-3-319-96884-1_19 . Bibliographic metadata only (`references.bib`, OpenAlex `W2794501668`); the full proceedings PDF was not inspected locally in this pass, so no internal section, lemma, or theorem locators are attributed here.
-Cited in [ThresholdFHE.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE.lean), [ThresholdFHE/Decrypt.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Decrypt.lean), and [ThresholdFHE/Simulation.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Simulation.lean) for general monotone access-structure threshold FHE decryption via replicated secret sharing.
+Cited in [ThresholdFHE.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE.lean), [ThresholdFHE/Decrypt.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Decrypt.lean), [ThresholdFHE/Simulation.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Simulation.lean), [ThresholdFHE/Concrete/Smudging.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Concrete/Smudging.lean), and [ThresholdFHE/Concrete.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Concrete.lean) for general monotone access-structure threshold FHE decryption via replicated secret sharing.
 
 <a id="bonehgentryhamburg2007"></a>
 ## bonehgentryhamburg2007
@@ -2090,13 +2093,13 @@ Christian Borgs, Michael Brautbar, Jennifer Chayes and Brendan Lucier.
 Checked the [v5 PDF](https://arxiv.org/pdf/1212.0884v5) on 2026-12-14 UTC (18 pages, SHA-256 `9b4b7c5a16fe5bec00f1f1c5f8008446a8e0c46998d9db9fffb945725bda1e5a`).
 See [§2, pp. 4–5](https://arxiv.org/pdf/1212.0884v5#page=5) for the independent live edges and [§3, p. 6](https://arxiv.org/pdf/1212.0884v5#page=7) for the uniform root, Algorithm 1 and Observation 3.2.
 [ReverseReachability.lean](../CslibFrontier/GameTheory/Network/ReverseReachability.lean) relates expected influence to reverse reachability and analyzes the deterministic `BuildSeedSet` step on indexed samples.
-[ReverseTrials.lean](../CslibFrontier/GameTheory/Network/ReverseTrials.lean) proves the product law for a fixed number $J$ of online reverse searches.
+[ReverseInfluenceSampling/Trials.lean](../CslibFrontier/GameTheory/Network/ReverseInfluenceSampling/Trials.lean) proves the product law for a fixed number $J$ of online reverse searches.
 Each row must contain all predecessors without duplicates.
 Extra candidates have activation probability zero.
 Each search draws a fresh uniform root and fresh edge replies.
 The implementation pads each empty row with a slot whose trial always fails and redirects failed trials to the current vertex.
 This preserves the visited set but can change the number of slots inspected.
-[ReverseFixedSample.lean](../CslibFrontier/GameTheory/Network/ReverseFixedSample.lean) gives an original fixed-sample analysis.
+[ReverseInfluenceSampling/FixedSample.lean](../CslibFrontier/GameTheory/Network/ReverseInfluenceSampling/FixedSample.lean) gives an original fixed-sample analysis.
 Fix an independent cascade model $IC$ on $n=|V|$ vertices, $1\le k\le n$ and $\epsilon>0$.
 The feasible family $\mathcal F_k=\{S\subseteq V : |S|\le k\}$ has $L=\sum_{i=0}^k\binom{n}{i}$ members, including the empty set.
 Write $\sigma_{IC}(S)$ for expected influence and $\mathrm{OPT}=\max_{S\in\mathcal F_k}\sigma_{IC}(S)$.
@@ -2113,15 +2116,14 @@ For a failure probability bound $0<\beta<1$, choosing $J\ge 20n\log(2L/\beta)/(\
 The sample size condition implies $J>0$ in this range of $\beta$.
 The Lean guarantee also allows $\beta\ge1$, where the probability lower bound is nonpositive.
 For $\epsilon\ge1-1/e$, the influence comparison holds deterministically by nonnegativity and greedy still selects $k$ vertices.
-[ReverseReachabilityCost.lean](../CslibFrontier/GameTheory/Network/ReverseReachabilityCost.lean) charges one slot per external edge query.
+[ReverseInfluenceSampling/ReachabilityCost.lean](../CslibFrontier/GameTheory/Network/ReverseInfluenceSampling/ReachabilityCost.lean) charges one slot per external edge query.
 Write $d_v$ for the length of the padded incoming row of $v$ and $m_{\rm slot}=\sum_v d_v$.
 The transcript grows by $W(R)=\sum_{v\in R}d_v$ for a search from empty marks with result $R$.
 The singleton hit identity gives $\mathrm{AVG}=\mathbb E[W(R)]=\sum_{v\in V}d_v\sigma_{IC}(\{v\})/n$ without a seed budget.
 Exact rows give $d_v=\max(1,\deg^-(v))$.
 Extra candidates increase the charge whenever they lengthen the padded row.
 Adapting [§3, Claim 3.3, p. 7](https://arxiv.org/pdf/1212.0884v5#page=8) for $k\ge1$ gives $1\le\mathrm{AVG}=\mathbb E[W]\le m_{\rm slot}\mathrm{OPT}/n$.
-[ReverseSampling.lean](../CslibFrontier/GameTheory/Network/ReverseSampling.lean) keeps the first sample that brings cumulative cost to or above the positive integer budget $B$.
-The Lean argument `R` denotes the budget $B$.
+[ReverseInfluenceSampling/Sampling.lean](../CslibFrontier/GameTheory/Network/ReverseInfluenceSampling/Sampling.lean) keeps the first sample that brings cumulative cost to or above the positive integer budget $B$.
 Each search costs at least one slot, so $B$ draws suffice and the final cost is less than $B+m_{\rm slot}$.
 We extend the stopping rule to $B=0$ by taking the empty prefix.
 The stopping index can reveal information about hits.
@@ -2135,7 +2137,21 @@ For $n\ge1$, $0\le k\le n$, $\epsilon>0$ and $B\ge2048m_{\rm slot} k\epsilon^{-2
 For $k=0$ or $k=n$, cardinality determines the output.
 For $\epsilon\ge1-1/e$, nonnegativity suffices for the influence comparison.
 This is an original slot-budget approximation step toward [§3, Theorem 3.1, p. 6](https://arxiv.org/pdf/1212.0884v5#page=7).
-The theorem's machine runtime and full graph-size guarantee remain open.
+
+[The Word-RAM implementation](../CslibFrontier/Algorithms/WordRAM/ReverseInfluenceSampling.lean) connects the same online law to the clocked program in `risRun_law`.
+For the graph-size bound, each incoming list before padding consists of exactly the predecessors of its vertex, each once in arbitrary order.
+With $m=\max(n,|E|)$, the padded rows have $m_{\rm slot}\le |E|+n\le 2m$ slots.
+For $n\ge2$, $1\le k\le n$ and $0<\epsilon<1/2$, set $B=\lceil4096mk\epsilon^{-2}\log n\rceil$.
+At any word width $w$ with $128B<2^w$, `reverseInfluenceSampling_spec` proves that every supported execution returns exactly $k$ seeds in $B<T_{\rm run}\le416B$ instructions and that the same output meets the influence guarantee with probability at least $3/5$.
+The constants come from this implementation.
+It scans all $n$ candidates in each of the $k$ rounds and charges each deleted sample once through its incidence lists.
+The clock starts with the padded CSR and budget supplied as input.
+The [randomized machine](../CslibFrontier/Computability/WordRAM/Randomized/Bernoulli.lean) charges one instruction for a uniform root and one for each independent trial at an indexed real bias.
+The bound excludes CSR construction, budget computation and simulation of these random operations from fair bits.
+Decoding the final score array is external to the clock.
+Each failed padding slot preserves the law of one sample but can change the stopping index and the output law.
+The [result entry](../CslibFrontierResults/Entries/ReverseInfluenceSampling.lean) records the padded implementation of Theorem 3.1.
+For every clock, `Bernoulli.eval_bounded_init` preserves the word bound from a fitting input.
 
 <a id="borodin1977"></a>
 ## borodin1977
