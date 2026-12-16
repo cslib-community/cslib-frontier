@@ -31,8 +31,6 @@ numerical tensor rank without importing `Real` or `Complex` (`assert_not_exists 
 * `Cslib.Tensor.rank_le_iff`: `rank T ≤ r ↔ Rank r T`.
 * `Cslib.Tensor.rank_reindex`: reindexing along equivalences preserves `rank`.
 * `Cslib.Tensor.rank_le_of_isRestriction`: monotonicity of `rank` under `IsRestriction`.
-* `Cslib.Tensor.rank_mm_of_not_isAddUnit_one`: exact matrix multiplication rank when
-  `1` has no additive inverse.
 -/
 
 public section
@@ -77,49 +75,5 @@ theorem rank_le_of_isRestriction {X' Y' Z' : Type*} [Fintype X'] [Fintype Y'] [F
     {T : Tensor R X Y Z} {S : Tensor R X' Y' Z'}
     (h : IsRestriction T S) : rank T ≤ rank S :=
   rank_le_iff.mpr ((rank_spec S).of_isRestriction h)
-
-open Finset in
-/-- The rank of rectangular matrix multiplication is exactly `p * q * r` over any commutative
-semiring where `1` has no additive inverse. This library deduction allows zero divisors.
-Multiplying the equations for the nonzero entries and expanding gives a sum equal to `1`.
-Some choice of one term per entry therefore has product with no additive inverse. If two
-entries chose the same term, exchanging one leg would factor this product through a summand
-of a zero entry, hence through an additive unit. -/
-theorem rank_mm_of_not_isAddUnit_one (hR : ¬ IsAddUnit (1 : R)) (p q r : ℕ) :
-    rank (mm p q r : Tensor R _ _ _) = p * q * r := by
-  refine le_antisymm (rank_le_iff.mpr (rank_mm p q r)) ?_
-  obtain ⟨A, B, C, h⟩ := rank_spec (mm p q r : Tensor R _ _ _)
-  have off (x : Fin p × Fin q) (y : Fin q × Fin r) (z : Fin p × Fin r)
-      (hxyz : ¬ (x.1 = z.1 ∧ x.2 = y.1 ∧ y.2 = z.2)) :
-      ∀ l, IsAddUnit (A l x * B l y * C z l) := by
-    rw [← IsAddUnit.sum_univ_iff, ← restrict_unit, h, mm_apply, ite_eq_right hxyz]
-    exact isAddUnit_zero
-  let w : Fin p × Fin q × Fin r → Fin _ → R :=
-    fun ⟨i, j, k⟩ l => A l (i, j) * B l (j, k) * C (i, k) l
-  have hsum (u) : ∑ l, w u l = 1 := by
-    obtain ⟨i, j, k⟩ := u
-    simp [w, ← restrict_unit, h]
-  have hp : ¬ IsAddUnit (∏ u, ∑ l, w u l) := by simpa only [hsum, prod_const_one] using hR
-  rw [Fintype.prod_sum, IsAddUnit.sum_univ_iff, not_forall] at hp
-  obtain ⟨f, hf⟩ := hp
-  suffices Function.Injective f by
-    simpa only [Fintype.card_prod, Fintype.card_fin, mul_assoc] using
-      Fintype.card_le_of_injective f this
-  rintro ⟨i, j, k⟩ ⟨i', j', k'⟩ he
-  by_contra hne
-  rw [← mul_prod_erase _ _ (mem_univ (i, j, k)),
-    ← mul_prod_erase _ _ (mem_erase.mpr ⟨Ne.symm hne, mem_univ _⟩), ← mul_assoc, he] at hf
-  apply hf
-  apply IsAddUnit.mul_right
-  let l := f (i', j', k')
-  by_cases hij : i = i' ∧ j = j'
-  · have hz := off (i, j) (j, k) (i', k') (by grind) l
-    convert hz.mul_right (A l (i', j') * B l (j', k') * C (i, k) l) using 1
-    dsimp only [w, l]
-    ac_rfl
-  · have hz := off (i, j) (j', k') (i', k') (by simpa using hij) l
-    convert hz.mul_right (A l (i', j') * B l (j, k) * C (i, k) l) using 1
-    dsimp only [w, l]
-    ac_rfl
 
 end Cslib.Tensor
