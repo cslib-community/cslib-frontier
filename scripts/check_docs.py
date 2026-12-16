@@ -218,6 +218,8 @@ PACKED_API_MAIN_START = (
     '<script type="application/octet-stream">'
 )
 PACKED_API_MAIN_END = "</script></div>"
+# doc-gen4 marks a declaration that uses `sorry` with a second class.
+FIRST_API_DECL_RE = re.compile(r'<div class="decl(?: sorried)?" id=')
 PACKED_API_SCRIPT_RE = re.compile(
     r'(<script\b[^>]*?\ssrc="(?:[^"]*/)?)'
     r'(jump-src|instances|mathjax-config)\.js(?:\?compact-v2)?(")',
@@ -1577,12 +1579,12 @@ def pack_api_main(text):
     """Keep the module introduction and shell visible and gzip the declaration markup."""
     before, main_open, body = text.partition("<main>")
     main, main_close, after = body.partition("</main>")
-    intro, first_decl, declarations = main.partition('<div class="decl" id=')
+    first_decl = FIRST_API_DECL_RE.search(main)
     if not (main_open and main_close and first_decl):
         return text
     if not any(match[2] == "jump-src" for match in PACKED_API_SCRIPT_RE.finditer(before)):
         return text
-    declarations = first_decl + declarations
+    intro, declarations = main[:first_decl.start()], main[first_decl.start():]
     # Inserting parsed markup must not change the execution of scripts authored in a docstring.
     if re.search(r"<script\b", declarations, re.IGNORECASE):
         return text

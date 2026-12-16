@@ -1471,6 +1471,11 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
         scripted = source.replace(declaration, declaration + "<script>custom();</script>")
         self.assertEqual(check_docs.pack_api_main(scripted), scripted)
 
+        sorried = source.replace('class="decl"', 'class="decl sorried"')
+        packed_sorried = check_docs.pack_api_main(sorried)
+        self.assertIn(intro, packed_sorried)
+        self.assertNotIn('id="My.thm"', packed_sorried)
+
     def test_compact_docgen_page_reuses_heading_links_in_sidebar(self):
         link = '<a class="break_within" href="#My.thm"><span class="name">My.thm</span></a>'
         entry = '<div class="nav_link">' + link + '</div>'
