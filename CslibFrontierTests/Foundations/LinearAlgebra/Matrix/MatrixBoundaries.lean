@@ -42,8 +42,8 @@ Consolidated concrete executable (`decide`) and boundary/counterexample checks f
   infinite block-diagonal Sylvester–Hadamard), plus an exact `M.spikyRank = 1` witness on
   `Fin 2 × ℕ`.
 - `Matrix.AutonneTakagi`: explicit `2 × 2` Autonne–Takagi factorization of `!![0, 1; 1, 0]`,
-  non-Hermitian symmetric `!![0, I; I, 0]`, zero-matrix boundary, and non-symmetric Hermitian
-  negative witness `!![1, I; -I, 1]`.
+  `exists_takagi` on non-Hermitian symmetric `!![0, I; I, 0]`, zero-matrix and `Fin 0`
+  boundaries, and negative witness for Hermitian non-symmetric `!![1, I; -I, 1]`.
 -/
 
 set_option linter.privateModule false
@@ -511,47 +511,89 @@ example :
       norm_num [hsq2]
   have hd : ∀ i, 0 ≤ d i := fun i => by fin_cases i <;> norm_num [d]
   have hFrob : ∑ i, ∑ j, ‖A i j‖ ^ 2 = 2 := by
-    rw [← _root_.Matrix.IsSymm.takagi_sum_sq_eq_frobenius hU hEq]
+    rw [← _root_.Matrix.takagi_sum_sq_eq_frobenius hU hEq]
     norm_num [d, Fin.sum_univ_two]
   have hTrNorm : A.traceNorm = 2 := by
-    rw [_root_.Matrix.IsSymm.takagi_traceNorm_eq_sum hU hd hEq]
+    rw [_root_.Matrix.takagi_traceNorm_eq_sum hU hd hEq]
     norm_num [d, Fin.sum_univ_two]
   have hDet : ‖A.det‖ = 1 := by
-    rw [_root_.Matrix.IsSymm.takagi_norm_det hU hd hEq]
+    rw [_root_.Matrix.takagi_norm_det hU hd hEq]
     simp [d, Fin.prod_univ_two]
   have hRank : A.rank = 2 := by
-    rw [_root_.Matrix.IsSymm.takagi_rank hU hd hEq]
+    rw [_root_.Matrix.takagi_rank hU hd hEq]
     have hfilt : (Finset.univ.filter fun i : Fin 2 => 0 < d i) = Finset.univ := by
       ext i
       fin_cases i <;> simp [d]
     rw [hfilt, Finset.card_fin]
   have hSch3 : (A * Aᴴ * A).traceNorm = 2 := by
-    rw [_root_.Matrix.IsSymm.takagi_traceNorm_mul_conjTranspose_mul hU hd hEq]
+    rw [_root_.Matrix.takagi_traceNorm_mul_conjTranspose_mul hU hd hEq]
     norm_num [d, Fin.sum_univ_two]
   exact ⟨hSymm, hU, hEq, hFrob, hTrNorm, hDet, hRank, hSch3⟩
 
 /-- Non-Hermitian complex symmetric matrix `B = !![0, I; I, 0]`: `B.IsSymm` holds,
-`¬ B.IsHermitian`, and Autonne–Takagi gives `‖B.det‖ = 1` and `∑ i, ∑ j, ‖B i j‖ ^ 2 = 2`. -/
+`¬ B.IsHermitian`, and `Matrix.IsSymm.exists_takagi` yields a unitary `U` and Takagi values `d`
+with `d 0 = 1 ∧ d 1 = 1`, `B.traceNorm = 2`, `B.rank = 2`, `‖B.det‖ = 1`, and
+`∑ i, ∑ j, ‖B i j‖ ^ 2 = 2`. -/
 example :
     let B : _root_.Matrix (Fin 2) (Fin 2) ℂ := !![(0 : ℂ), Complex.I; Complex.I, 0]
-    B.IsSymm ∧ ¬ B.IsHermitian ∧ ‖B.det‖ = 1 ∧ ∑ i, ∑ j, ‖B i j‖ ^ 2 = 2 := by
+    B.IsSymm ∧ ¬ B.IsHermitian ∧
+    (∃ U ∈ unitaryGroup (Fin 2) ℂ, ∃ d : Fin 2 → ℝ,
+      B = U * _root_.Matrix.diagonal (fun i => (d i : ℂ)) * Uᵀ ∧ d 0 = 1 ∧ d 1 = 1) ∧
+    B.traceNorm = 2 ∧ B.rank = 2 ∧ ‖B.det‖ = 1 ∧ ∑ i, ∑ j, ‖B i j‖ ^ 2 = 2 := by
   intro B
   have hSymm : B.IsSymm := by
     ext i j
     fin_cases i <;> fin_cases j <;> rfl
-  refine ⟨hSymm, ?_, ?_, ?_⟩
-  · intro hH
+  have hNotHerm : ¬ B.IsHermitian := by
+    intro hH
     have h01 := congrArg Complex.im (hH.apply 0 1)
     norm_num [B] at h01
-  · simp [B, _root_.Matrix.det_fin_two]
-  · norm_num [B, Fin.sum_univ_two]
+  have hdet : ‖B.det‖ = 1 := by simp [B, _root_.Matrix.det_fin_two]
+  have hfrob : ∑ i, ∑ j, ‖B i j‖ ^ 2 = 2 := by norm_num [B, Fin.sum_univ_two]
+  obtain ⟨U, d, hU, hd, hB⟩ := hSymm.exists_takagi
+  have hprod : d 0 * d 1 = 1 := by
+    simpa [Fin.prod_univ_two, hdet] using (_root_.Matrix.takagi_norm_det hU hd hB).symm
+  have hsq : d 0 ^ 2 + d 1 ^ 2 = 2 := by
+    simpa [Fin.sum_univ_two] using (_root_.Matrix.takagi_sum_sq_eq_frobenius hU hB).trans hfrob
+  have hdiff : (d 0 - d 1) ^ 2 = 0 := by
+    calc
+      (d 0 - d 1) ^ 2 = d 0 ^ 2 + d 1 ^ 2 - 2 * (d 0 * d 1) := by ring
+      _ = 0 := by rw [hsq, hprod]; norm_num
+  have heq : d 0 = d 1 := sub_eq_zero.mp (sq_eq_zero_iff.mp hdiff)
+  have hsq1 : d 0 ^ 2 = 1 := by
+    calc
+      d 0 ^ 2 = d 0 * d 1 := by rw [pow_two, ← heq]
+      _ = 1 := hprod
+  have hd0 : d 0 = 1 := by
+    rcases sq_eq_one_iff.mp hsq1 with h | h
+    · exact h
+    · exact absurd (h ▸ hd 0) (by norm_num)
+  have hd1 : d 1 = 1 := heq.symm.trans hd0
+  have hTrNorm : B.traceNorm = 2 := by
+    rw [_root_.Matrix.takagi_traceNorm_eq_sum hU hd hB, Fin.sum_univ_two, hd0, hd1]
+    norm_num
+  have hRank : B.rank = 2 := by
+    rw [_root_.Matrix.takagi_rank hU hd hB]
+    have hfilt : (Finset.univ.filter fun i : Fin 2 => 0 < d i) = Finset.univ := by
+      ext i
+      fin_cases i <;> simp [hd0, hd1]
+    rw [hfilt, Finset.card_fin]
+  exact ⟨hSymm, hNotHerm, ⟨U, hU, d, hB, hd0, hd1⟩, hTrNorm, hRank, hdet, hfrob⟩
 
-/-- Negative and boundary witnesses: Hermitian non-symmetric `!![1, I; -I, 1]` fails `IsSymm`, and
-the zero matrix `0 : Matrix (Fin 2) (Fin 2) ℂ` has rank `0`, trace norm `0`, and determinant `0`. -/
+/-- Negative and boundary witnesses: Hermitian non-symmetric `!![1, I; -I, 1]` fails `IsSymm` and
+admits no Autonne–Takagi factorization, the zero matrix `0 : Matrix (Fin 2) (Fin 2) ℂ` has rank
+`0`, trace norm `0`, and determinant `0`, and `Matrix.IsSymm.exists_takagi` holds on `Fin 0`. -/
 example :
     let C : _root_.Matrix (Fin 2) (Fin 2) ℂ := !![(1 : ℂ), Complex.I; -Complex.I, 1]
     let Z : _root_.Matrix (Fin 2) (Fin 2) ℂ := 0
-    C.IsHermitian ∧ ¬ C.IsSymm ∧ Z.IsSymm ∧ Z.rank = 0 ∧ Z.traceNorm = 0 ∧ ‖Z.det‖ = 0 := by
+    C.IsHermitian ∧ ¬ C.IsSymm ∧
+    (¬ ∃ U ∈ unitaryGroup (Fin 2) ℂ, ∃ d : Fin 2 → ℝ,
+      C = U * _root_.Matrix.diagonal (fun i => (d i : ℂ)) * Uᵀ) ∧
+    Z.IsSymm ∧ Z.rank = 0 ∧ Z.traceNorm = 0 ∧ ‖Z.det‖ = 0 ∧
+    (∃ (U : _root_.Matrix (Fin 0) (Fin 0) ℂ) (d : Fin 0 → ℝ),
+      U ∈ unitaryGroup (Fin 0) ℂ ∧ (∀ i : Fin 0, 0 ≤ d i) ∧
+      (0 : _root_.Matrix (Fin 0) (Fin 0) ℂ) =
+        U * _root_.Matrix.diagonal (fun i => (d i : ℂ)) * Uᵀ) := by
   intro C Z
   have hCH : C.IsHermitian := by
     ext i j
@@ -560,9 +602,16 @@ example :
     intro hS
     have h01 := congrArg Complex.im (hS.apply 0 1)
     norm_num [C] at h01
+  have hCno : ¬ ∃ U ∈ unitaryGroup (Fin 2) ℂ, ∃ d : Fin 2 → ℝ,
+      C = U * _root_.Matrix.diagonal (fun i => (d i : ℂ)) * Uᵀ := by
+    rintro ⟨U, d, _, hEq⟩
+    apply hCS
+    rw [hEq, _root_.Matrix.IsSymm, _root_.Matrix.transpose_mul, _root_.Matrix.transpose_mul,
+      _root_.Matrix.transpose_transpose, _root_.Matrix.diagonal_transpose, _root_.Matrix.mul_assoc]
   have hZ : Z.IsSymm := by ext i j; simp [Z]
-  refine ⟨hCH, hCS, hZ, ?_, _root_.Matrix.traceNorm_zero, by simp [Z]⟩
-  simp [Z]
+  have hFin0 := (_root_.Matrix.IsSymm.ext (A := (0 : _root_.Matrix (Fin 0) (Fin 0) ℂ))
+    fun i => Fin.elim0 i).exists_takagi
+  exact ⟨hCH, hCS, hCno, hZ, by simp [Z], _root_.Matrix.traceNorm_zero, by simp [Z], hFin0⟩
 
 end AutonneTakagi
 
