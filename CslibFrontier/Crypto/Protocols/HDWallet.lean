@@ -24,6 +24,7 @@ import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -707,20 +708,17 @@ private theorem computableInPolyTime_hdBuildChildrenWord
   unfold hdBuildChildrenWord
   realize_ppt
 
-/-- For every uniform strict PPT distinguisher `A`, `hdToPRFDistinguisher` is uniform strict
-oracle PPT whenever `desc`, `bound`, `tweakLen`, `ccLen`, and the index schedule are deterministic
-polynomial time. -/
-theorem isOraclePPT_hdToPRFDistinguisher (F : PrimeOrderGroupFamily)
-    (desc : ℕ → F.Desc) (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
-    (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n)) (A : Crypto.Distinguisher)
-    (hdesc : ComputableInPolyTime desc encUnary F.encDesc)
+private theorem isOraclePPTOn_hdQueryChildren
+    (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
+    (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n))
     (hbound : ComputableInPolyTime bound encUnary encUnary)
     (htweak : ComputableInPolyTime tweakLen encUnary encUnary)
     (hcc : ComputableInPolyTime ccLen encUnary encUnary)
     (hidx : ComputableInPolyTime
-      (fun n => List.ofFn fun i : Fin (ℓ n) => List.ofFn (indices n i)) encUnary (encList encBits))
-    (hA : IsPPT encBool A) :
-    IsOraclePPT encBool (hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ indices A) := by
+      (fun n => List.ofFn fun i : Fin (ℓ n) => List.ofFn (indices n i)) encUnary
+        (encList encBits)) :
+    IsOraclePPTOn (Operation := Unit) encHDParentState (encList encBits)
+      (hdQueryChildren bound tweakLen ccLen idxLen ℓ indices) := by
   have hqList : ComputableInPolyTime
       (fun st : HDParentState => List.ofFn fun i : Fin (ℓ st.secParam) =>
         hdPRFInput (bound st.secParam) st.pkWord (List.ofFn (indices st.secParam i)))
@@ -741,14 +739,124 @@ theorem isOraclePPT_hdToPRFDistinguisher (F : PrimeOrderGroupFamily)
           (fun st : HDParentState => List.ofFn fun i : Fin (ℓ st.secParam) =>
             List.ofFn (indices st.secParam i)) encHDParentState (encList encBits) by
         realize_ppt).mapWithInput hstep
-  have _ : IsOraclePPTOn (Operation := Unit) encHDParentState (encList encBits)
-      (hdQueryChildren bound tweakLen ccLen idxLen ℓ indices) := by
-    unfold hdQueryChildren
-    exact IsOraclePPTOn.mapM_query_take () hqList (by realize_ppt)
-  have _ := isPPTOn_hdSampleParent F desc hdesc
-  have _ := computableInPolyTime_hdBuildChildrenWord F desc tweakLen hdesc htweak
+  unfold hdQueryChildren
+  exact IsOraclePPTOn.mapM_query_take () hqList (by realize_ppt)
+
+/-- For every uniform strict PPT distinguisher `A`, `hdToPRFDistinguisher` is uniform strict
+oracle PPT whenever `desc`, `bound`, `tweakLen`, `ccLen`, and the index schedule are deterministic
+polynomial time. -/
+theorem isOraclePPT_hdToPRFDistinguisher (F : PrimeOrderGroupFamily)
+    (desc : ℕ → F.Desc) (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
+    (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n)) (A : Crypto.Distinguisher)
+    (hdesc : ComputableInPolyTime desc encUnary F.encDesc)
+    (hbound : ComputableInPolyTime bound encUnary encUnary)
+    (htweak : ComputableInPolyTime tweakLen encUnary encUnary)
+    (hcc : ComputableInPolyTime ccLen encUnary encUnary)
+    (hidx : ComputableInPolyTime
+      (fun n => List.ofFn fun i : Fin (ℓ n) => List.ofFn (indices n i)) encUnary (encList encBits))
+    (hA : IsPPT encBool A) :
+    IsOraclePPT encBool (hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ indices A) := by
+  have hqc := isOraclePPTOn_hdQueryChildren bound tweakLen ccLen idxLen ℓ indices hbound htweak hcc
+    hidx
+  have hsp := isPPTOn_hdSampleParent F desc hdesc
+  have hbw := computableInPolyTime_hdBuildChildrenWord F desc tweakLen hdesc htweak
   unfold hdToPRFDistinguisher
   realize_ppt
+
+private noncomputable def hdToPRFPrefix (F : PrimeOrderGroupFamily)
+    (desc : ℕ → F.Desc) (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
+    (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n)) :
+    ℕ → FunctionOracleComp Unit (ℕ × List Bool) := fun n => do
+  let st ← ProbOracleComp.sample (hdSampleParent F desc n)
+  let replies ← hdQueryChildren bound tweakLen ccLen idxLen ℓ indices st
+  return (st.secParam, hdBuildChildrenWord F desc tweakLen st replies)
+
+private theorem isQueryBounded_hdQueryChildren (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
+    (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n)) (st : HDParentState) :
+    (hdQueryChildren bound tweakLen ccLen idxLen ℓ indices st).IsQueryBounded (ℓ st.secParam) := by
+  have hmapM (l : List (List Bool)) :
+      ProbOracleComp.IsQueryBounded
+        (l.mapM fun q => List.take (tweakLen st.secParam + ccLen st.secParam) <$>
+          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), q))
+        l.length := by
+    induction l with
+    | nil => exact OracleComp.IsCostBounded.pure _ 0
+    | cons q qs ih =>
+      have hq : ProbOracleComp.IsQueryBounded
+          (List.take (tweakLen st.secParam + ccLen st.secParam) <$>
+            ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), q)) 1 :=
+        (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
+      rw [List.mapM_cons, List.length_cons]
+      simpa only [Nat.add_zero, Nat.add_comm 1 qs.length] using
+        hq.bind fun _ => ih.bind fun _ => OracleComp.IsCostBounded.pure _ 0
+  simpa [hdQueryChildren, List.length_ofFn] using
+    hmapM (List.ofFn fun i : Fin (ℓ st.secParam) =>
+      hdPRFInput (bound st.secParam) st.pkWord (List.ofFn (indices st.secParam i)))
+
+private theorem isQueryBounded_hdToPRFPrefix (F : PrimeOrderGroupFamily)
+    (desc : ℕ → F.Desc) (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
+    (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n)) (n : ℕ) :
+    (hdToPRFPrefix F desc bound tweakLen ccLen idxLen ℓ indices n).IsQueryBounded (ℓ n) := by
+  simp only [hdToPRFPrefix, hdSampleParent, ProbOracleComp.sample_bind,
+    ProbOracleComp.sample_pure, bind_assoc, pure_bind]
+  simpa only [Nat.zero_add, Nat.add_zero] using
+    (ProbOracleComp.IsQueryBounded.sample _).bind fun skNat =>
+      (isQueryBounded_hdQueryChildren bound tweakLen ccLen idxLen ℓ indices
+        ⟨n, F.smul (desc n, skNat, F.encode (desc n) (F.generator (desc n)))⟩).bind
+        fun _ => OracleComp.IsCostBounded.pure _ 0
+
+/-- Every execution of `hdToPRFDistinguisher` makes at most `ℓ n` external PRF queries. -/
+theorem isQueryBounded_hdToPRFDistinguisher (F : PrimeOrderGroupFamily)
+    (desc : ℕ → F.Desc) (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
+    (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n)) (A : Crypto.Distinguisher)
+    (n : ℕ) (aux : List Bool) :
+    (hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ indices A n aux).IsQueryBounded
+      (ℓ n) := by
+  have hdeq : hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ indices A n aux =
+      hdToPRFPrefix F desc bound tweakLen ccLen idxLen ℓ indices n >>= fun p =>
+        ProbOracleComp.sample (A p.1 p.2) := by
+    simp [hdToPRFPrefix, hdToPRFDistinguisher, bind_assoc]
+  rw [hdeq]
+  simpa only [Nat.add_zero] using
+    (isQueryBounded_hdToPRFPrefix F desc bound tweakLen ccLen idxLen ℓ indices n).bind
+      fun _ => ProbOracleComp.IsQueryBounded.sample _
+
+/-- Factor `hdToPRFDistinguisher` through an `A`-independent `IsOraclePPTOn` prefix program
+depending only on `n` and making at most `ℓ n` external queries. -/
+theorem exists_hdToPRFPrefix_isOraclePPTOn (F : PrimeOrderGroupFamily)
+    (desc : ℕ → F.Desc) (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
+    (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n))
+    (hdesc : ComputableInPolyTime desc encUnary F.encDesc)
+    (hbound : ComputableInPolyTime bound encUnary encUnary)
+    (htweak : ComputableInPolyTime tweakLen encUnary encUnary)
+    (hcc : ComputableInPolyTime ccLen encUnary encUnary)
+    (hidx : ComputableInPolyTime
+      (fun n => List.ofFn fun i : Fin (ℓ n) => List.ofFn (indices n i))
+      encUnary (encList encBits)) :
+    ∃ prefixProg : ℕ → FunctionOracleComp Unit (ℕ × List Bool),
+      IsOraclePPTOn (Operation := Unit) encUnary (encProd encUnary encBits) prefixProg ∧
+        (∀ n, (prefixProg n).IsQueryBounded (ℓ n)) ∧
+        (∀ n (State : Type) (oracle : Unit × List Bool → StateT State PMF (List Bool)) s s' p,
+          (p, s') ∈ (ProbOracleComp.runWith oracle (prefixProg n) s).support → p.1 = n) ∧
+        (∀ (A : Crypto.Distinguisher) (n : ℕ) (aux : List Bool),
+          hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ indices A n aux = do
+            let p ← prefixProg n
+            ProbOracleComp.sample (A p.1 p.2)) := by
+  have hqc := isOraclePPTOn_hdQueryChildren bound tweakLen ccLen idxLen ℓ indices hbound htweak hcc
+    hidx
+  have hsp := isPPTOn_hdSampleParent F desc hdesc
+  have hbw := computableInPolyTime_hdBuildChildrenWord F desc tweakLen hdesc htweak
+  refine ⟨hdToPRFPrefix F desc bound tweakLen ccLen idxLen ℓ indices, ?_,
+    isQueryBounded_hdToPRFPrefix F desc bound tweakLen ccLen idxLen ℓ indices,
+    fun n State oracle s s' p hp => ?_, fun A n _ => ?_⟩
+  · unfold hdToPRFPrefix
+    realize_ppt
+  · supp_cases hp [hdToPRFPrefix, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure] with ⟨st, hst, replies, -, hmk⟩
+    obtain ⟨a, ha, rfl⟩ := hst
+    supp_cases ha [hdSampleParent] with ⟨skNat, -, rfl⟩
+    exact congrArg Prod.fst hmk.1
+  · simp [hdToPRFPrefix, hdToPRFDistinguisher, bind_assoc]
 
 private theorem length_hdPRFInput {b idxLen : ℕ} {pkWord : List Bool}
     (hpklen : pkWord.length ≤ b) (idx : BitString idxLen) :

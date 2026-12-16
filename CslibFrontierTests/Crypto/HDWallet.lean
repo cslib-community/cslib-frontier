@@ -8,18 +8,19 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Protocols.HDWallet
+import CslibFrontier.Crypto.Protocols.HDWallet.Concrete
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontierTests.Crypto.PrimeFieldGroups
 
 /-!
 # Tests and External `module` Client for Additive HD Key Derivation
 
 Executable `decide` checks, negative boundary witnesses, exact concrete `ZMod 7` random-oracle
 probability evaluations, and temporary external `module` usability client checks (without
-`import all`) exercising the composite-order `HardenedROM` and `MultiChildPRF` public interfaces in
-`CslibFrontier.Crypto.Protocols.HDWallet`.
+`import all`) exercising `CslibFrontier.Crypto.Protocols.HDWallet` and
+`CslibFrontier.Crypto.Protocols.HDWallet.Concrete`.
 -/
 
 set_option linter.privateModule false
@@ -219,5 +220,324 @@ example (F : Crypto.PrimeOrderGroupFamily) (desc : ℕ → F.Desc) (bound : ℕ 
   simpa only [Nat.cast_one, id_eq] using
     advantage_hdMultiChild_le F desc bound id id (fun _ => 1) (fun _ => 1) family indices A n
       hbound fun _ _ _ _ => Nat.zero_le _
+
+/-! ## Concrete Security, Time Compilation, and Separations -/
+
+-- Concrete `ZMod 7` `0`-query hardened ROM bounds, `constPkHardAdv` witness, and `SuccWithin`
+-- refutation.
+example :
+    let xprv : ExtPrivKey 7 Bool := ⟨4, false⟩
+    let cAdv := constPkHardAdv (q := 7) (G := ZMod 7) (C := Bool) (Idx := Bool)
+    let scAdv : ExtPubKey (ZMod 7) Bool → Bool → Bool → ExtPrivKey 7 Bool →
+        ProbOracleComp (fun _ : HardQuery 7 Bool Bool => TweakOut 7 Bool) (ZMod 7) :=
+      fun xpub _ _ _ => constPkHardAdv xpub true
+    Crypto.Game.succProbability
+        (ProbComp.eval (hardenedPredictHitGame (1 : ZMod 7) xprv false cAdv)) = 0 ∧
+      Crypto.Game.succProbability
+          (ProbComp.eval (hardenedPredictGame (1 : ZMod 7) xprv false cAdv)) ≤ 1 / 7 ∧
+      Crypto.Game.succProbability
+          (ProbComp.eval (hardenedSiblingPredictHitGame (1 : ZMod 7) xprv false true scAdv)) = 0 ∧
+      Crypto.Game.succProbability
+          (ProbComp.eval (hardenedSiblingPredictGame (1 : ZMod 7) xprv false true scAdv)) ≤
+          1 / 7 ∧
+      Crypto.Game.succProbability
+          (ProbComp.eval (hardenedPredictGame (1 : ZMod 7) xprv false cAdv)) = 1 / 7 ∧
+      Crypto.Game.succProbability
+          (ProbComp.eval (hardenedSiblingPredictGame (1 : ZMod 7) xprv false true scAdv)) =
+          1 / 7 ∧
+      ¬ Crypto.Game.SuccWithin
+          (fun (A : ℕ → ExtPubKey (ZMod 7) Bool → Bool →
+            ProbOracleComp (fun _ : HardQuery 7 Bool Bool => TweakOut 7 Bool) (ZMod 7)) m =>
+            ProbComp.eval (hardenedPredictGame (1 : ZMod 7) xprv false (A m)))
+          (fun _ bound A => ∀ m xpub idx, (A m xpub idx).IsQueryBounded bound)
+          (fun _ _ => (1 / 14 : ℝ≥0)) ∧
+      ¬ Crypto.Game.SuccWithin
+          (fun (A : ℕ → ExtPubKey (ZMod 7) Bool → Bool →
+            ProbOracleComp (fun _ : HardQuery 7 Bool Bool => TweakOut 7 Bool) (ZMod 7)) m =>
+            ProbComp.eval (hardenedPredictGame (1 : ZMod 7) xprv false (A m)))
+          (fun (_ _ : ℕ) _ => True) (fun _ _ => (1 / 14 : ℝ≥0)) := by
+  have hinj : Function.Injective fun s : ZMod 7 => s • (1 : ZMod 7) := fun _ _ h => by simpa using h
+  refine ⟨succProbability_hardenedPredictHitGame_zeroQuery 1 _ false _
+      (isQueryBounded_constPkHardAdv _ _),
+    succProbability_hardenedPredict_zeroQuery_le 1 hinj _ false _
+      (isQueryBounded_constPkHardAdv _ _),
+    succProbability_hardenedSiblingPredictHitGame_zeroQuery 1 _ false true _
+      (fun _ => isQueryBounded_constPkHardAdv _ _),
+    succProbability_hardenedSiblingPredict_zeroQuery_le 1 hinj _ Bool.false_ne_true _
+      (fun _ => isQueryBounded_constPkHardAdv _ _),
+    succProbability_hardenedPredict_constPkHardAdv_eq 1 hinj _ false,
+    succProbability_hardenedSiblingPredict_constPkHardAdv_eq 1 hinj _ false true,
+    not_hardenedPredict_zeroQuery_succWithin_of_lt 1 hinj _ false (n := 0) (Q := 0)
+      (by norm_num),
+    not_hardenedPredict_succWithin_of_lt 1 hinj _ false (fun _ _ _ => True) 0 0 trivial
+      (by norm_num)⟩
+
+-- Concrete `ZMod 7` `1`-query `dlogHardAdv` break and `Game.SuccWithin` refutation.
+example :
+    let xprv : ExtPrivKey 7 Bool := ⟨4, false⟩
+    let dAdv := dlogHardAdv (q := 7) (C := Bool) (Idx := Bool) (1 : ZMod 7)
+    (dAdv (toExtPubKey (1 : ZMod 7) xprv) false).IsQueryBounded 1 ∧
+      Crypto.Game.succProbability
+          (ProbComp.eval (hardenedPredictHitGame (1 : ZMod 7) xprv false dAdv)) = 1 ∧
+      Crypto.Game.succProbability
+          (ProbComp.eval (hardenedPredictGame (1 : ZMod 7) xprv false dAdv)) = 1 ∧
+      Crypto.Game.succProbability (ProbComp.eval (hardenedSiblingPredictGame (1 : ZMod 7) xprv
+        false true fun xpub _ _ _ => dAdv xpub true)) = 1 ∧
+      ¬ Crypto.Game.SuccWithin
+          (fun (A : ℕ → ExtPubKey (ZMod 7) Bool → Bool →
+            ProbOracleComp (fun _ : HardQuery 7 Bool Bool => TweakOut 7 Bool) (ZMod 7)) m =>
+            ProbComp.eval (hardenedPredictGame (1 : ZMod 7) xprv false (A m)))
+          (fun _ bound A => ∀ m xpub idx, (A m xpub idx).IsQueryBounded bound)
+          (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  have hinj : Function.Injective fun s : ZMod 7 => s • (1 : ZMod 7) := fun _ _ h => by simpa using h
+  exact ⟨isQueryBounded_dlogHardAdv 1 _ _,
+    succProbability_hardenedPredictHitGame_dlogHardAdv_eq_one 1 hinj _ false,
+    succProbability_hardenedPredict_dlogHardAdv_eq_one 1 hinj _ false,
+    succProbability_hardenedSiblingPredict_dlogHardAdv_eq_one 1 hinj _ false true,
+    not_hardenedPredict_succWithin_withinQueries 1 hinj _ false (n := 0) (Q := 1) le_rfl
+      (by norm_num)⟩
+
+-- Concrete `PrimeFieldGroups.primeFields` decoders and `hdToPRF` query/prefix compilation.
+example (A : Crypto.Distinguisher) :
+    let d7 : PrimeFieldGroups.PrimeDesc := ⟨7, by decide⟩
+    let desc : ℕ → PrimeFieldGroups.primeFields.Desc := fun _ => d7
+    let indices : ∀ _ : ℕ, Fin 1 ↪ BitString 1 :=
+      fun _ => ⟨fun _ _ => false, fun i j _ => Subsingleton.elim i j⟩
+    decHDChildWord.decode (encHDChildWord ⟨[true, false], [false, true]⟩) =
+        ⟨[true, false], [false, true]⟩ ∧
+      decHDMultiChildSample.decode (encHDMultiChildSample ⟨[true], [⟨[false], [true]⟩]⟩) =
+        ⟨[true], [⟨[false], [true]⟩]⟩ ∧
+      (hdToPRFDistinguisher PrimeFieldGroups.primeFields desc (fun _ => 3) (fun _ => 4)
+        (fun _ => 4) (fun _ => 1) (fun _ => 1) indices A 0 []).IsQueryBounded 1 ∧
+      (∃ prefixProg : ℕ → FunctionOracleComp Unit (ℕ × List Bool),
+        IsOraclePPTOn (Operation := Unit) Turing.MultiTapeTM.encUnary
+          (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits)
+          prefixProg ∧
+        (∀ m, (prefixProg m).IsQueryBounded 1)) ∧
+      (∃ overhead outBound : ℕ → ℕ,
+        PolynomiallyBounded overhead ∧ PolynomiallyBounded outBound ∧
+          ∀ (D : Crypto.Distinguisher) (TD : ℕ → ℕ → ℕ),
+            ComputesInTime Turing.MultiTapeTM.encBool TD D →
+            ComputesOracleInTime Turing.MultiTapeTM.encBool
+              (fun n m => overhead (n + m) + ControlTime.stepEnvelope (TD n) (outBound n))
+              (hdToPRFDistinguisher PrimeFieldGroups.primeFields desc (fun _ => 3)
+                (fun _ => 4) (fun _ => 4) (fun _ => 1) (fun _ => 1) indices D)) := by
+  intro d7 desc indices
+  have hdesc : Turing.MultiTapeTM.ComputableInPolyTime desc Turing.MultiTapeTM.encUnary
+      PrimeFieldGroups.primeFields.encDesc := by realize_ppt
+  have hidx : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun m => List.ofFn fun i : Fin 1 => List.ofFn (indices m i))
+      Turing.MultiTapeTM.encUnary (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encBits) := by
+    rw [show (fun m : ℕ => List.ofFn fun i : Fin 1 => List.ofFn (indices m i)) =
+      fun _ => [[false]] from by
+        funext _
+        decide]
+    realize_ppt
+  obtain ⟨p, hp, hqb, _⟩ := exists_hdToPRFPrefix_isOraclePPTOn PrimeFieldGroups.primeFields desc
+    (fun _ => 3) (fun _ => 4) (fun _ => 4) (fun _ => 1) (fun _ => 1) indices hdesc
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) hidx
+  exact ⟨decHDChildWord.decode_enc _, decHDMultiChildSample.decode_enc _,
+    isQueryBounded_hdToPRFDistinguisher PrimeFieldGroups.primeFields desc (fun _ => 3) (fun _ => 4)
+      (fun _ => 4) (fun _ => 1) (fun _ => 1) indices A 0 [],
+    ⟨p, hp, hqb⟩,
+    exists_computesOracleInTime_hdToPRFDistinguisher PrimeFieldGroups.primeFields desc (fun _ => 3)
+      (fun _ => 4) (fun _ => 4) (fun _ => 1) (fun _ => 1) indices hdesc
+      (by realize_ppt) (by realize_ppt) (by realize_ppt) hidx⟩
+
+-- Concrete `PrimeFieldGroups.primeFields` `εPRF := 1` control and query-bounded transfers.
+example (A : Crypto.Distinguisher) :
+    let d7 : PrimeFieldGroups.PrimeDesc := ⟨7, by decide⟩
+    let desc : ℕ → PrimeFieldGroups.primeFields.Desc := fun _ => d7
+    let indices : ∀ _ : ℕ, Fin 1 ↪ BitString 1 :=
+      fun _ => ⟨fun _ _ => false, fun i j _ => Subsingleton.elim i j⟩
+    let zeroFam : List Bool → List Bool → List Bool := fun _ _ => List.replicate 8 false
+    (∃ overhead outBound : ℕ → ℕ, PolynomiallyBounded overhead ∧ PolynomiallyBounded outBound ∧
+      Crypto.Game.IndistinguishableWithin
+        (fun D m => Crypto.distinguishingGame (hdRealChildren PrimeFieldGroups.primeFields desc
+          (fun _ => 3) (fun _ => 4) (fun _ => 1) (fun _ => 1) zeroFam indices m) (D m))
+        (fun D m => Crypto.distinguishingGame (hdIdealChildren PrimeFieldGroups.primeFields desc
+          (fun _ => 4) (fun _ => 1) m) (D m))
+        Crypto.WithinDistinguisherControl (fun _ _ => 1 + 7 / 16)) ∧
+      Crypto.Game.advantage
+        (Crypto.distinguishingGame (hdRealChildren PrimeFieldGroups.primeFields desc (fun _ => 3)
+          (fun _ => 4) (fun _ => 1) (fun _ => 1) zeroFam indices 0) (A 0))
+        (Crypto.distinguishingGame (hdIdealChildren PrimeFieldGroups.primeFields desc (fun _ => 4)
+          (fun _ => 1) 0) (A 0)) ≤ 1 + 7 / 16 := by
+  intro d7 desc indices zeroFam
+  have hdesc : Turing.MultiTapeTM.ComputableInPolyTime desc Turing.MultiTapeTM.encUnary
+      PrimeFieldGroups.primeFields.encDesc := by realize_ppt
+  have hidx : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun m => List.ofFn fun i : Fin 1 => List.ofFn (indices m i))
+      Turing.MultiTapeTM.encUnary (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encBits) := by
+    rw [show (fun m : ℕ => List.ofFn fun i : Fin 1 => List.ofFn (indices m i)) =
+      fun _ => [[false]] from by
+        funext _
+        decide]
+    realize_ppt
+  have hb : ∀ n (x : ZMod 7), (PrimeFieldGroups.primeFields.encode (desc n) x).length ≤ 3 := by
+    intro _ x
+    revert x
+    decide
+  have hl : ∀ (n : ℕ) (key query : List Bool), key.length = n → query.length = 2 * 3 + 1 + 1 →
+      (zeroFam key query).length ≤ 4 + 4 := by
+    intro _ _ _ _ _
+    simp [zeroFam]
+  obtain ⟨ov, ob, hov, hob, hctrl⟩ := hdRealChildren_controlWithin_of_prfWithinTimeAndQueries
+    PrimeFieldGroups.primeFields desc (fun _ => 3) (fun _ => 4) (fun _ => 4) (fun _ => 1)
+    (fun _ => 1) zeroFam indices hdesc (by realize_ppt) (by realize_ppt) (by realize_ppt) hidx
+    hb hl
+  have h1t : Crypto.Game.IndistinguishableWithin
+      (fun D m => ProbComp.eval (Crypto.prfRealGame (fun k => 2 * 3 + 1 + 1) zeroFam D m))
+      (fun D m => ProbComp.eval
+        (Crypto.prfIdealGame (fun k => 2 * 3 + 1 + 1) (fun _ => 4 + 4) D m))
+      (Crypto.Game.WithinTimeAndQueries Turing.MultiTapeTM.encBool) (fun _ _ => (1 : ℝ≥0)) :=
+    fun _ _ _ _ => Crypto.Game.advantage_le_one _ _
+  have h1q : Crypto.Game.IndistinguishableWithin
+      (fun D m => ProbComp.eval (Crypto.prfRealGame (fun k => 2 * 3 + 1 + 1) zeroFam D m))
+      (fun D m => ProbComp.eval
+        (Crypto.prfIdealGame (fun k => 2 * 3 + 1 + 1) (fun _ => 4 + 4) D m))
+      Crypto.Game.WithinQueries (fun _ _ => (1 : ℝ≥0)) :=
+    fun _ _ _ _ => Crypto.Game.advantage_le_one _ _
+  have herr : ∀ n : ℕ, hdMultiChildError 1 (PrimeFieldGroups.primeFields.order (desc n)) 4 1 =
+      1 + 7 / 16 := fun _ => by
+    norm_num [hdMultiChildError, hdMultiChildRoundingError, PrimeFieldGroups.primeFields, d7]
+  exact ⟨⟨ov, ob, hov, hob, by simpa only [herr] using hctrl h1t⟩,
+    (hdRealChildren_advantage_le_of_prfWithinQueries PrimeFieldGroups.primeFields desc (fun _ => 3)
+      (fun _ => 4) (fun _ => 4) (fun _ => 1) (fun _ => 1) zeroFam indices A 0 (hb 0) (hl 0)
+      h1q).trans_eq (herr 0)⟩
+
+-- Concrete `PrimeFieldGroups.primeFields` asymptotic recovery from `WithinTimeAndQueries` PRF.
+example (tweakLen : ℕ → ℕ) (family : List Bool → List Bool → List Bool)
+    (htweak : Turing.MultiTapeTM.ComputableInPolyTime tweakLen Turing.MultiTapeTM.encUnary
+      Turing.MultiTapeTM.encUnary)
+    (hlen : ∀ n key query, key.length = n → query.length = 2 * 3 + 1 + 1 →
+      (family key query).length ≤ tweakLen n + 4)
+    {εPRF : ℕ → ℕ × ℕ → ℝ≥0}
+    (hPRF : Crypto.Game.IndistinguishableWithin
+      (fun D m => ProbComp.eval (Crypto.prfRealGame (fun _ => 2 * 3 + 1 + 1) family D m))
+      (fun D m => ProbComp.eval
+        (Crypto.prfIdealGame (fun _ => 2 * 3 + 1 + 1) (fun k => tweakLen k + 4) D m))
+      (Crypto.Game.WithinTimeAndQueries Turing.MultiTapeTM.encBool) εPRF)
+    (hnegPRF : ∀ T Q : ℕ → ℕ, PolynomiallyBounded T → PolynomiallyBounded Q →
+      Crypto.Negligible fun n => εPRF n (T n, Q n))
+    (hnegRound : Crypto.Negligible fun n =>
+      hdMultiChildRoundingError 1 (PrimeFieldGroups.primeFields.order ⟨7, by decide⟩)
+        (tweakLen n)) :
+    Crypto.ComputationallyIndistinguishable
+      (hdRealChildren PrimeFieldGroups.primeFields (fun _ => ⟨7, by decide⟩) (fun _ => 3)
+        tweakLen (fun _ => 1) (fun _ => 1) family
+        (fun _ => ⟨fun _ _ => false, fun i j _ => Subsingleton.elim i j⟩))
+      (hdIdealChildren PrimeFieldGroups.primeFields (fun _ => ⟨7, by decide⟩) (fun _ => 4)
+        (fun _ => 1)) := by
+  let d7 : PrimeFieldGroups.PrimeDesc := ⟨7, by decide⟩
+  let indices : ∀ _ : ℕ, Fin 1 ↪ BitString 1 :=
+    fun _ => ⟨fun _ _ => false, fun i j _ => Subsingleton.elim i j⟩
+  have hidx : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun m => List.ofFn fun i : Fin 1 => List.ofFn (indices m i))
+      Turing.MultiTapeTM.encUnary (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encBits) := by
+    rw [show (fun m : ℕ => List.ofFn fun i : Fin 1 => List.ofFn (indices m i)) =
+      fun _ => [[false]] from by
+        funext _
+        decide]
+    realize_ppt
+  exact hdRealChildren_indistinguishable_of_prfWithinTimeAndQueries PrimeFieldGroups.primeFields
+    (fun _ => d7) (fun _ => 3) tweakLen (fun _ => 4) (fun _ => 1) (fun _ => 1) family indices
+    (by realize_ppt) (by realize_ppt) htweak (by realize_ppt) hidx
+    (fun _ x => by
+      revert x
+      decide)
+    hlen hPRF hnegPRF hnegRound
+
+-- Concrete `PrimeFieldGroups.primeFields` zero-chain-code (`15 / 16` vs `1 / 2`) break.
+example :
+    let d7 : PrimeFieldGroups.PrimeDesc := ⟨7, by decide⟩
+    let desc : ℕ → PrimeFieldGroups.primeFields.Desc := fun _ => d7
+    let indices : ∀ _ : ℕ, Fin 1 ↪ BitString 1 :=
+      fun _ => ⟨fun _ _ => false, fun i j _ => Subsingleton.elim i j⟩
+    let zeroFam : List Bool → List Bool → List Bool := fun _ _ => List.replicate 8 false
+    IsPPT Turing.MultiTapeTM.encBool (hdZeroChainCodeDist (fun _ => 4)) ∧
+      Crypto.Game.advantage
+        (Crypto.distinguishingGame (hdRealChildren PrimeFieldGroups.primeFields desc (fun _ => 3)
+          (fun _ => 4) (fun _ => 1) (fun _ => 1) zeroFam indices 0)
+          (hdZeroChainCodeDist (fun _ => 4) 0))
+        (Crypto.distinguishingGame (hdIdealChildren PrimeFieldGroups.primeFields desc (fun _ => 4)
+          (fun _ => 1) 0) (hdZeroChainCodeDist (fun _ => 4) 0)) = 15 / 16 ∧
+      ¬ Crypto.Game.IndistinguishableWithin
+          (fun A m => Crypto.distinguishingGame (hdRealChildren PrimeFieldGroups.primeFields desc
+            (fun _ => 3) (fun _ => 4) (fun _ => 1) (fun _ => 1) zeroFam indices m) (A m))
+          (fun A m => Crypto.distinguishingGame (hdIdealChildren PrimeFieldGroups.primeFields desc
+            (fun _ => 4) (fun _ => 1) m) (A m))
+          Crypto.WithinDistinguisherControl (fun _ _ => 1 / 2) ∧
+      ¬ Crypto.ComputationallyIndistinguishable
+          (hdRealChildren PrimeFieldGroups.primeFields desc (fun _ => 3) (fun _ => 4) (fun _ => 1)
+            (fun _ => 1) zeroFam indices)
+          (hdIdealChildren PrimeFieldGroups.primeFields desc (fun _ => 4) (fun _ => 1)) := by
+  intro d7 desc indices zeroFam
+  have hzero : ∀ (n : ℕ) (key query : List Bool), key.length = n →
+      List.drop 4 (zeroFam key query) = List.replicate 4 false := by
+    intro _ _ _ _
+    simp [zeroFam]
+  exact ⟨isPPT_hdZeroChainCodeDist (by realize_ppt),
+    (advantage_hdZeroChainCodeDist_eq PrimeFieldGroups.primeFields desc (fun _ => 3) (fun _ => 4)
+      (fun _ => 4) (fun _ => 1) (fun _ => 1) zeroFam indices 0 le_rfl (hzero 0)).trans
+      (by
+        refine NNReal.coe_injective ?_
+        rw [NNReal.coe_sub (inv_le_one_of_one_le₀ (one_le_pow₀ one_le_two))]
+        push_cast
+        norm_num),
+    not_hdRealChildren_controlWithin_zeroChainCode PrimeFieldGroups.primeFields desc (fun _ => 3)
+      (fun _ => 4) (fun _ => 4) (fun _ => 1) (fun _ => 1) zeroFam indices (by realize_ppt)
+      (n := 0) le_rfl (hzero 0)
+      (fun _ _ => by
+        rw [lt_tsub_iff_right]
+        norm_num),
+    not_hdRealChildren_indistinguishable_zeroChainCode PrimeFieldGroups.primeFields desc
+      (fun _ => 3) (fun _ => 4) (fun _ => 4) (fun _ => 1) (fun _ => 1) zeroFam indices
+      (by realize_ppt) hzero
+      (Filter.Eventually.frequently (.of_forall fun _ => ⟨le_rfl, by omega⟩))⟩
+
+-- Concrete `PrimeFieldGroups.primeFields` `tweakLen = 0` (`6 / 7` vs `0`) break.
+example :
+    let d7 : PrimeFieldGroups.PrimeDesc := ⟨7, by decide⟩
+    let desc : ℕ → PrimeFieldGroups.primeFields.Desc := fun _ => d7
+    let indices : ∀ _ : ℕ, Fin 1 ↪ BitString 1 :=
+      fun _ => ⟨fun _ _ => false, fun i j _ => Subsingleton.elim i j⟩
+    let zeroFam : List Bool → List Bool → List Bool := fun _ _ => List.replicate 8 false
+    IsPPT Turing.MultiTapeTM.encBool hdTweakLenZeroDist ∧
+      Crypto.Game.advantage
+        (Crypto.distinguishingGame (hdRealChildren PrimeFieldGroups.primeFields desc (fun _ => 3)
+          (fun _ => 0) (fun _ => 1) (fun _ => 1) zeroFam indices 0) (hdTweakLenZeroDist 0))
+        (Crypto.distinguishingGame (hdIdealChildren PrimeFieldGroups.primeFields desc (fun _ => 4)
+          (fun _ => 1) 0) (hdTweakLenZeroDist 0)) = 6 / 7 ∧
+      ¬ Crypto.Game.IndistinguishableWithin
+          (fun A m => Crypto.distinguishingGame (hdRealChildren PrimeFieldGroups.primeFields desc
+            (fun _ => 3) (fun _ => 0) (fun _ => 1) (fun _ => 1) zeroFam indices m) (A m))
+          (fun A m => Crypto.distinguishingGame (hdIdealChildren PrimeFieldGroups.primeFields desc
+            (fun _ => 4) (fun _ => 1) m) (A m))
+          Crypto.WithinDistinguisherControl (fun _ _ => 0) ∧
+      ¬ Crypto.ComputationallyIndistinguishable
+          (hdRealChildren PrimeFieldGroups.primeFields desc (fun _ => 3) (fun _ => 0) (fun _ => 1)
+            (fun _ => 1) zeroFam indices)
+          (hdIdealChildren PrimeFieldGroups.primeFields desc (fun _ => 4) (fun _ => 1)) := by
+  intro d7 desc indices zeroFam
+  exact ⟨isPPT_hdTweakLenZeroDist,
+    (advantage_hdTweakLenZeroDist_eq PrimeFieldGroups.primeFields desc (fun _ => 3) (fun _ => 0)
+      (fun _ => 4) (fun _ => 1) (fun _ => 1) zeroFam indices 0 rfl le_rfl).trans
+      (by
+        refine NNReal.coe_injective ?_
+        rw [NNReal.coe_sub (by
+          rw [← NNReal.coe_le_coe]
+          push_cast
+          norm_num [PrimeFieldGroups.primeFields, d7])]
+        push_cast
+        norm_num [PrimeFieldGroups.primeFields, d7]),
+    not_hdRealChildren_controlWithin_tweakLenZero PrimeFieldGroups.primeFields desc (fun _ => 3)
+      (fun _ => 0) (fun _ => 4) (fun _ => 1) (fun _ => 1) zeroFam indices (n := 0) rfl le_rfl
+      (fun _ _ => by
+        rw [lt_tsub_iff_right]
+        norm_num [PrimeFieldGroups.primeFields, d7]),
+    not_hdRealChildren_indistinguishable_tweakLenZero PrimeFieldGroups.primeFields desc
+      (fun _ => 3) (fun _ => 0) (fun _ => 4) (fun _ => 1) (fun _ => 1) zeroFam indices
+      (Filter.Eventually.frequently (.of_forall fun _ => ⟨rfl, le_rfl⟩))⟩
 
 end CslibFrontierTests.Crypto.HDWallet
