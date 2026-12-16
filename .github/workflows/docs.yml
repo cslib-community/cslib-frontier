@@ -288,8 +288,8 @@ jobs:
       # Verify module/search coverage, every internal link across the assembled site, and every
       # link from the guide into the API docs and sibling sub-sites. Pack the search index only
       # after the site generators have used the plain JSON.
-      - name: Check generated documentation and pack the search index
-        run: python3 scripts/check_docs.py --guide --pack-search-index
+      - name: Pack API documentation and check the assembled site
+        run: python3 scripts/check_docs.py --guide --pack-api-pages --pack-search-index
       # One entry per compatible toolchain/pins/image, not per commit or PR. A failed optional
       # restore/save never replaces the normal Guide and generated-link checks above.
       - name: Save Guide dependency builds

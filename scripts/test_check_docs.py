@@ -1411,6 +1411,42 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
         trim_fn.assert_called_once_with()
         out_fn.assert_not_called()
 
+    def test_packed_api_page_preserves_the_introduction_and_declaration_targets(self):
+        page = self.docs / "CslibFrontier/A/Mod.html"
+        scripts = (
+            '<script type="module" src="../../jump-src.js?compact-v2"></script>'
+            '<script type="module" src="../../instances.js"></script>'
+            '<script defer src="../../mathjax-config.js"></script>'
+        )
+        intro = '<div class="mod_doc" id="intro">Introduction</div>'
+        declaration = '<div class="decl" id="My.thm"><a href="#intro">Intro</a> ∀ n : ℕ</div>'
+        body = intro + declaration + '<p>Hypotheses and formal statements.</p>' * 30
+        source = f"<html><head>{scripts}</head><body><main>{body}</main></body></html>"
+        self.write(page, source)
+        self.write(self.docs / "jump-src.js", 'document.addEventListener("DOMContentLoaded", () => {});')
+        self.write(self.docs / "instances.js", "// doc-gen4 instance rendering")
+        self.write(self.docs / "mathjax-config.js", "MathJax = {};")
+
+        with redirect_stdout(io.StringIO()):
+            check_docs.pack_api_pages(self.docs)
+        packed = page.read_text()
+        self.assertIn(intro, packed)
+        self.assertIn('src="../../packed-jump-src.js"', packed)
+        self.assertIn('src="../../packed-instances.js"', packed)
+        self.assertIn('src="../../packed-mathjax-config.js"', packed)
+        self.assertNotIn(declaration, packed)
+        self.assertLess(len(packed), len(source))
+        self.assertIn(f"<main>{body}</main>", check_docs.read_api_page(page))
+        self.assertEqual(check_docs.page_anchors(page), {"intro", "My.thm"})
+        self.assertIn('queueMicrotask(', (self.docs / "packed-jump-src.js").read_text())
+        self.assertTrue((self.docs / "api-content.js").is_file())
+        self.assertEqual(check_docs.pack_api_main(packed), packed)
+        with redirect_stdout(io.StringIO()):
+            check_docs.check_internal_links(self.docs)
+
+        scripted = source.replace(declaration, declaration + "<script>custom();</script>")
+        self.assertEqual(check_docs.pack_api_main(scripted), scripted)
+
     def test_compact_docgen_page_reuses_heading_links_in_sidebar(self):
         link = '<a class="break_within" href="#My.thm"><span class="name">My.thm</span></a>'
         entry = '<div class="nav_link">' + link + '</div>'
@@ -1524,15 +1560,8 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
         self.assertIn("\n;(() => {", js_once)
         check_docs.check_internal_links(self.docs)
 
-        # The link checker follows compacted Mathlib targets as well as ordinary data-m links.
-        repeated = '<a data-m=Init/Prelude.html#Missing>x</a>' * 8
-        packed = check_docs.deduplicate_mathlib_links(f"<body>{repeated}</body>")
-        self.assertEqual(packed.count("<a data-m=!0>"), 8)
-        self.assertLess(len(packed), len(repeated))
-        self.assertEqual(check_docs.deduplicate_mathlib_links(packed), packed)
-        self.assertEqual(check_docs._scan_html_page(packed).hrefs,
-                         [check_docs.MATHLIB_DOCS_URL + "Init/Prelude.html#Missing"] * 8)
-        self.write(self.docs / "CslibFrontier/A/Bad.html", packed)
+        # Missing external targets encoded via data-m are still caught by the link checker.
+        self.write(self.docs / "CslibFrontier/A/Bad.html", '<a data-m=Init/Prelude.html#Missing>x</a>')
         with self.assertRaisesRegex(ValueError, "Missing"):
             check_docs.check_internal_links(self.docs)
         (self.docs / "CslibFrontier/A/Bad.html").unlink()

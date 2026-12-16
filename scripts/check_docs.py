@@ -2,7 +2,7 @@
 """Check documentation pins, module/search coverage and the guide's links (Python 3.11+)."""
 
 import argparse
-from collections import Counter
+import base64
 from contextlib import closing
 import gzip
 import html
@@ -184,9 +184,6 @@ COMPACT_CSS_BLOCK = (
     ".dt{margin-top:2px;margin-left:4ex}\n"
     ".nl{overflow-wrap:break-word}.internal_nav .nl{text-indent:-2ex;padding-left:2ex}\n"
 )
-MATHLIB_LINK_TABLE_ID = "docgen-mathlib-links"
-MATHLIB_LINK_TABLE_START = f'<script id="{MATHLIB_LINK_TABLE_ID}" type="application/json">'
-MATHLIB_LINK_RE = re.compile(r'<a data-m=(?:"([^"]+)"|([^\s>]+))>')
 DECLARATION_NAV = '<nav class="internal_nav">'
 DECLARATION_NAME_LINK = r'<a class=bw href=(?:"#[^"]+"|#[^\s>]+)>(?:[^<]|<x-n>[^<]*</x-n>)*</a>'
 DECLARATION_NAV_ITEM_RE = re.compile(r'<div class=nl>(' + DECLARATION_NAME_LINK + r')</div>')
@@ -201,11 +198,8 @@ COMPACT_JS_BLOCK = (
     '      a.href = gh + "#" + a.dataset.l;\n'
     "    }\n"
     "  }\n"
-    f'  const table = document.getElementById("{MATHLIB_LINK_TABLE_ID}");\n'
-    "  const targets = table ? JSON.parse(table.textContent) : [];\n"
     '  for (const a of document.querySelectorAll("a[data-m]")) {\n'
-    "    const target = a.dataset.m;\n"
-    f'    a.href = "{MATHLIB_DOCS_URL}" + (target.startsWith("!") ? targets[target.slice(1)] : target);\n'
+    f'    a.href = "{MATHLIB_DOCS_URL}" + a.dataset.m;\n'
     "  }\n"
     '  const nav = document.querySelector(".internal_nav[data-decl-nav]");\n'
     "  if (nav) {\n"
@@ -217,6 +211,16 @@ COMPACT_JS_BLOCK = (
     "    }\n"
     "  }\n"
     "})();\n"
+)
+API_CONTENT_LOADER = Path(__file__).resolve().parents[1] / "docbuild/api-content.js"
+PACKED_API_MAIN_START = (
+    '<div id="docgen-packed-main"><p role="status">Viewing these declarations requires JavaScript.</p>'
+    '<script type="application/octet-stream">'
+)
+PACKED_API_MAIN_END = "</script></div>"
+PACKED_API_SCRIPT_RE = re.compile(
+    r'(<script\b[^>]*?\ssrc="(?:[^"]*/)?)'
+    r'(jump-src|instances|mathjax-config)\.js(?:\?compact-v2)?(")',
 )
 JUMP_SRC_SCRIPT_RE = re.compile(
     r'<script\b(?=[^>]*\btype=(?:"module"|module)(?=[\s/>]))'
@@ -464,9 +468,8 @@ class _HTMLPageScanner(HTMLParser):
         "script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes",
     )
 
-    def __init__(self, mathlib_links=()):
+    def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.mathlib_links = mathlib_links
         self.anchors = set()
         self.hrefs = []
         self.srcs = []
@@ -490,11 +493,6 @@ class _HTMLPageScanner(HTMLParser):
                 else:
                     self.hrefs.append(value)
             elif key == "data-m" and tag == "a":
-                if value.startswith("!"):
-                    index = value[1:]
-                    require(index.isdecimal() and int(index) < len(self.mathlib_links),
-                            f"Invalid compact Mathlib link index: {value}")
-                    value = self.mathlib_links[int(index)]
                 self.hrefs.append(MATHLIB_DOCS_URL + value)
             elif key == "src" and tag in ASSET_SRC_TAGS:
                 self.srcs.append(value)
@@ -515,9 +513,7 @@ class _HTMLPageScanner(HTMLParser):
 
 
 def _scan_html_page(text):
-    _, marker, tail = text.rpartition(MATHLIB_LINK_TABLE_START)
-    mathlib_links = json.loads(tail.split("</script>", 1)[0]) if marker else ()
-    scanner = _HTMLPageScanner(mathlib_links)
+    scanner = _HTMLPageScanner()
     scanner.feed(text)
     scanner.close()
     return scanner
@@ -633,7 +629,7 @@ def is_local_doc_module_relpath(norm):
 def page_anchors(page_path, cache=None):
     if cache is not None and page_path in cache:
         return cache[page_path]
-    anchors = _scan_html_page(page_path.read_text()).anchors
+    anchors = _scan_html_page(read_api_page(page_path)).anchors
     if cache is not None:
         cache[page_path] = anchors
     return anchors
@@ -1150,41 +1146,6 @@ def compact_docgen_spans(text):
     return "".join(out)
 
 
-def deduplicate_mathlib_links(text):
-    """Store repeated already-hydrated Mathlib link targets once per page."""
-    body_end = text.rfind("</body>")
-    if "<a data-m=" not in text or MATHLIB_LINK_TABLE_START in text or body_end < 0:
-        return text
-    links = []
-    for match in TAG_OR_SKIP_RE.finditer(text):
-        tag = match.group(1)
-        if tag is not None and (link := MATHLIB_LINK_RE.fullmatch(tag)):
-            target = html.unescape(link.group(1) or link.group(2))
-            if target.startswith("!"):
-                continue
-            links.append((match.start(), match.end(), target))
-    table = {}
-    for target, count in Counter(target for _, _, target in links).items():
-        if count > 1:
-            index = len(table)
-            entry_size = len(json.dumps(target, ensure_ascii=False)) + 1
-            if count * (len(target) - len(str(index)) - 1) > entry_size:
-                table[target] = index
-    if not table:
-        return text
-    out = []
-    pos = 0
-    for start, end, target in links:
-        if target in table:
-            out.extend((text[pos:start], f"<a data-m=!{table[target]}>"))
-            pos = end
-    # Escape the script end delimiter even in targets taken from user-written docstrings.
-    payload = json.dumps(list(table), separators=(",", ":"), ensure_ascii=False).replace("<", "\\u003c")
-    out.extend((text[pos:body_end], MATHLIB_LINK_TABLE_START, payload, "</script>", text[body_end:]))
-    result = "".join(out)
-    return result if len(result.encode("utf-8")) < len(text.encode("utf-8")) else text
-
-
 def deduplicate_declaration_nav(text):
     """Reuse the declaration heading links when they exactly match the sidebar entries."""
     before, nav_open, rest = text.partition(DECLARATION_NAV)
@@ -1290,7 +1251,7 @@ def compact_docgen_page(rel_page, text, *, alias_classes=False, hydrate_links=Fa
         updated = compact_docgen_spans(updated)
     if can_hydrate:
         before_hydrating = updated
-        updated = deduplicate_declaration_nav(deduplicate_mathlib_links(updated))
+        updated = deduplicate_declaration_nav(updated)
         if updated != before_hydrating:
             # Pages with browser-rendered markup need the corresponding script after a deploy.
             updated = JUMP_SRC_SCRIPT_RE.sub(
@@ -1481,7 +1442,7 @@ def check_internal_links(docs):
     for page in pages:
         rel_page = page.relative_to(docs).as_posix()
         page_resolved = page.resolve()
-        scanned = _scan_html_page(page.read_text())
+        scanned = _scan_html_page(read_api_page(page))
         anchor_cache[page_resolved] = scanned.anchors
         base_dir = _resolve_base_dir(rel_page, scanned.base_href)
 
@@ -1568,6 +1529,77 @@ def check_intermediate_modules(build, expected):
             check_module_inventory(names, expected, "documentation database")
 
 
+def pack_api_main(text):
+    """Keep the module introduction and shell visible and gzip the declaration markup."""
+    before, main_open, body = text.partition("<main>")
+    main, main_close, after = body.partition("</main>")
+    intro, first_decl, declarations = main.partition('<div class="decl" id=')
+    if not (main_open and main_close and first_decl):
+        return text
+    if not any(match[2] == "jump-src" for match in PACKED_API_SCRIPT_RE.finditer(before)):
+        return text
+    declarations = first_decl + declarations
+    # Inserting parsed markup must not change the execution of scripts authored in a docstring.
+    if re.search(r"<script\b", declarations, re.IGNORECASE):
+        return text
+    payload = base64.b64encode(gzip.compress(declarations.encode("utf-8"), compresslevel=6, mtime=0))
+    head = PACKED_API_SCRIPT_RE.sub(r"\1packed-\2.js\3", before)
+    packed = (head + main_open + intro + PACKED_API_MAIN_START + payload.decode("ascii")
+              + PACKED_API_MAIN_END + main_close + after)
+    return packed if len(packed.encode("utf-8")) < len(text.encode("utf-8")) else text
+
+
+def read_api_page(path):
+    """Read the HTML the browser sees, including declaration anchors in a packed page."""
+    text = path.read_text(encoding="utf-8")
+    before, marker, payload = text.partition(PACKED_API_MAIN_START)
+    if not marker:
+        return text
+    encoded, marker, after = payload.partition(PACKED_API_MAIN_END)
+    require(marker, f"Missing end of packed declarations in {path}")
+    return before + gzip.decompress(base64.b64decode(encoded, validate=True)).decode("utf-8") + after
+
+
+def pack_api_pages(docs):
+    """Pack generated local module pages and provide the scripts that need their rendered DOM."""
+    jump_src = (docs / "jump-src.js").read_text(encoding="utf-8")
+    trigger = 'document.addEventListener("DOMContentLoaded", '
+    require(jump_src.count(trigger) == 1, "The pinned doc-gen4 source-jump handler changed.")
+    # The import finishes once the declarations are present. The microtask lets the existing
+    # doc-gen4 compaction code restore source hrefs before the source-jump handler reads them.
+    wait_for_content = 'import "./api-content.js";\n'
+    assets = {
+        "api-content.js": API_CONTENT_LOADER.read_text(encoding="utf-8"),
+        "packed-jump-src.js": wait_for_content + jump_src.replace(trigger, "queueMicrotask(", 1),
+        "packed-instances.js": wait_for_content + (docs / "instances.js").read_text(encoding="utf-8"),
+    }
+    mathjax_config = docs / "mathjax-config.js"
+    if mathjax_config.is_file():
+        assets["packed-mathjax-config.js"] = mathjax_config.read_text(encoding="utf-8") + """
+MathJax.startup = {
+  ...MathJax.startup,
+  pageReady: async () => {
+    await import("./api-content.js");
+    return MathJax.startup.defaultPageReady();
+  },
+};
+"""
+    for name, script in assets.items():
+        (docs / name).write_text(script, encoding="utf-8")
+    saved = count = 0
+    for root in LOCAL_DOC_ROOTS:
+        for page in [docs / f"{root}.html", *(docs / root).rglob("*.html")]:
+            if not page.is_file():
+                continue
+            original = page.read_text(encoding="utf-8")
+            packed = pack_api_main(original)
+            if packed != original:
+                page.write_text(packed, encoding="utf-8")
+                saved += len(original.encode("utf-8")) - len(packed.encode("utf-8"))
+                count += 1
+    print(f"Packed declarations on {count:,} API pages: saved {saved:,} bytes.")
+
+
 def read_declaration_index(path):
     with path.open("rb") as source:
         if source.peek(2).startswith(b"\x1f\x8b"):
@@ -1642,7 +1674,7 @@ def check_output():
         link = urlsplit(index["declarations"][name]["docLink"])
         page = docs / unquote(link.path)
         anchor = html.escape(unquote(link.fragment), quote=True)
-        require(f'id="{anchor}"' in page.read_text(), f"Missing theorem anchor: {name}")
+        require(f'id="{anchor}"' in read_api_page(page), f"Missing theorem anchor: {name}")
     check_internal_links(docs)
     print(f"Documentation covers {len(sources)} modules and representative theorem search entries.")
 
@@ -1970,6 +2002,8 @@ def main():
                         help="externalize dependency pages, compact HTML and trim declaration data before checking")
     parser.add_argument("--trim-only", action="store_true",
                         help="externalize dependency pages, compact HTML and trim declaration data without checking")
+    parser.add_argument("--pack-api-pages", action="store_true",
+                        help="pack API declaration HTML before checking the assembled site")
     parser.add_argument("--pack-search-index", action="store_true",
                         help="gzip the validated index for publishing after checking the assembled site")
     parser.add_argument("--guide", action="store_true",
@@ -2022,6 +2056,8 @@ def main():
         else:
             if args.trim:
                 trim_output()
+            if args.pack_api_pages:
+                pack_api_pages(ROOT / "docbuild/.lake/build/doc")
             check_output()
             if args.guide:
                 check_guide_links()
