@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -13,11 +13,16 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFro
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimProps
 
 /-!
-# Exact Both-Honest UC Security for `hComMulProtocol`
+# Exact Both-Honest Simulation for `hComMulProtocol`
 
-Combines the non-outer step proofs (`HComMulBothHonestState`), party-`0` outer network step proofs
-(`HComMulBothHonestP0`), and party-`1` outer network step proofs (`HComMulBothHonestP1`) into the
-headline exact both-honest UC security theorem for `hComMulProtocol`.
+Combines the non-outer step proofs (`HComMulBothHonestState`), shared outer-step drivers
+(`HComMulBothHonestDrivers`), party-`0` outer network step proofs (`HComMulBothHonestP0`), and
+party-`1` outer network step proofs (`HComMulBothHonestP1`) into an exact zero-error
+both-honest (`0 ∉ C ∧ 1 ∉ C`) simulation theorem for `hComMulProtocol` with `dummyAdversary`
+in the pull-based static-corruption call-bounded
+`(fHComAnd, fotFixedLen.multiSession)`-hybrid model. Corrupted-party simulation (`C = {0}`,
+`C = {1}`), full `Realizes`, honest-run completeness, and strict-PPT `Computational.EmulatesOn`
+(`hComMulSim` is `PolyBounded 4`) remain separate.
 
 ## Main results
 
@@ -30,14 +35,12 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC
 
-open Cslib.BitString Cslib.Probability
-
 private theorem bh_step_all {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∉ C) (q : HComMulExecQ)
     {sS : HComMulSimState} {sF : HComMulState} (hInv : BHInv (cap κ) κ C sS sF) :
     BHStepOk cap κ C q sS sF := by
   match q with
-  | .inl (i, x) => exact bh_step_inl h0 h1 i x hInv
+  | .inl (i, x) => exact bh_step_inl i x hInv
   | .inr (.inl (i, x)) => exact bh_step_inr_inl i x hInv
   | .inr (.inr (.sub 0 subQ)) => exact bh_step_sub0 h0 h1 subQ hInv
   | .inr (.inr (.sub 1 subQ)) => exact bh_step_sub1 h0 h1 subQ hInv
@@ -61,10 +64,11 @@ private theorem bh_step_all {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
   | .inr (.inr (.outer (.finish1 mId))) => exact bh_step_finish1 h0 h1 mId hInv
   | .inr (.inr (.outer (.abortParty mId 1))) => exact bh_step_abort1 h0 h1 mId hInv
 
-/-- **Exact both-honest UC security of `hComMulProtocol`.** When neither party is corrupted
-(`0 ∉ C` and `1 ∉ C`), the real execution with `dummyAdversary` and the ideal execution of
-`fHComMul cap` with `hComMulSim cap` induce the exact same output distribution for every
-environment `Z` and auxiliary input `z`. -/
+/-- **Exact both-honest simulation for `hComMulProtocol`.** When neither party is corrupted
+(`0 ∉ C` and `1 ∉ C`), the real execution with `dummyAdversary` in the
+`(fHComAnd, fotFixedLen.multiSession)`-hybrid model and the ideal execution of `fHComMul cap`
+with `hComMulSim cap` induce the exact same output distribution for every pull-based
+call-bounded environment `Z` and auxiliary input `z`. -/
 theorem eval_exec_hComMul_bothHonest (cap : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∉ C)
     (Z : Environment 2 HComMulInput HComMulOutput
