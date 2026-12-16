@@ -22,7 +22,6 @@ import CslibFrontier.Crypto.Negligible.Exp
 import CslibFrontier.Crypto.Protocols.MPC.WorldPerturbation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete Security, Perturbations, and Separations for 1-out-of-$N$ Oblivious Transfer
@@ -140,7 +139,7 @@ Background references; no theorem here is presented as a cited result:
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023],
   Section 3.11 (Attack Game 3.3 and Definition 3.4, p. 82, for computational indistinguishability),
   Attack Game 10.6 / Definition 10.8 (pp. 410–411, for `DDH`), and Section 23.5.7 (for the
-  fair-coin DDH oblivious transfer in `DDHOT.Simulators`).
+  fair-coin DDH oblivious transfer in `DDHOT.Family` and `DDHOT.Simulators`).
 -/
 
 public section
@@ -252,7 +251,7 @@ theorem bcrOT1NCompose_indistinguishableWithin_of_statistical {Resource : Type*}
   composeSim (bcrOT1NProtocol k Bool) (bcrOT1NSim k Bool I) fun _ => crepeauOTSim r
 
 /-- `bcrOT1NRabinOTProtocol k r` makes `3 * r * (k + 1)` Rabin-OT oracle calls. -/
-@[simp] theorem oracleRounds_bcrOT1NRabinOTSchedule (k r : ℕ) :
+theorem oracleRounds_bcrOT1NRabinOTSchedule (k r : ℕ) :
     (Schedule.compose (fun _ => crepeauOTSchedule r) (seqBatchOTSchedule (k + 1) Bool)).oracleRounds
       = 3 * r * (k + 1) := by
   rw [Schedule.oracleRounds_compose_const _ _ (3 * r)
@@ -350,8 +349,7 @@ private theorem isPPTOn_bcrSampleCoins (k : ℕ) (i : Fin 2) :
     IsPPTOn encUnit (bcrOT1NCoinsEnc k i) (fun _ => (bcrOT1NProtocol k Bool).sampleCoins i) := by
   fin_cases i
   · exact isPPTOn_iff_encoded.mpr (ComputableInPolyTime.const k).uniformBitString
-  · change IsPPTOn encUnit encUnit (fun _ : Unit => pure ())
-    realize_ppt
+  · exact (ComputableInPolyTime.const ()).isPPTOn
 
 private theorem finite_bcrState (k : ℕ) (i : Fin 2) :
     Finite ((ot1NSpec (k + 2) Bool).Query () i × BCRCoins k Bool i) := by
@@ -359,7 +357,6 @@ private theorem finite_bcrState (k : ℕ) (i : Fin 2) :
   · exact inferInstanceAs (Finite ((Fin (k + 2) → Bool) × (Fin k → Bool)))
   · exact inferInstanceAs (Finite (Fin (k + 2) × Unit))
   · omega
-
 
 /-- Plain-model fair-coin DDH compilation of `bcrOT1NProtocol k Bool` over `PrimeOrderGroupFamily`
 `F`. -/
@@ -392,13 +389,13 @@ private theorem allReflOracleRounds_seqBatchOTSchedule (k : ℕ) (M : Type) :
   allReflOracleRounds_replicate_refl (spec := otSpec M) k () (Function.Embedding.refl (Fin 2))
     fun _ => rfl
 
-@[simp] private theorem receiverOracleRounds_seqBatchOTSchedule_one (k : ℕ) :
+private theorem receiverOracleRounds_seqBatchOTSchedule_one (k : ℕ) :
     (receiverOracleRounds ({1} : Finset (Fin 2)) (seqBatchOTSchedule k Bool)).card = k := by
   have h := receiverOracleRounds_of_allReflOracleRounds
     (allReflOracleRounds_seqBatchOTSchedule k Bool) ({1} : Finset (Fin 2))
   simp [h, oracleRounds_seqBatchOTSchedule]
 
-@[simp] private theorem senderOracleRounds_seqBatchOTSchedule_one (k : ℕ) :
+private theorem senderOracleRounds_seqBatchOTSchedule_one (k : ℕ) :
     senderOracleRounds ({1} : Finset (Fin 2)) (seqBatchOTSchedule k Bool) = ∅ := by
   have h := senderOracleRounds_of_allReflOracleRounds
     (allReflOracleRounds_seqBatchOTSchedule k Bool) ({1} : Finset (Fin 2))
@@ -769,8 +766,8 @@ theorem not_bcrZeroMaskOT1N_indistinguishableWithin {Resource : Type*} (k : ℕ)
   · dsimp only [composeOuterRealGame, D]
     rw [realJoint_bcrZeroMaskTestDist (0 : M), realJoint_bcrZeroMaskTestDist c,
       Game.advantage_pure_of_ne (by simp [hc])]
-    have hεR : (ε n₀ r₀ : ℝ) < 1 / 2 := by simpa using NNReal.coe_lt_coe.mpr hε
-    exact NNReal.coe_lt_coe.mp (by push_cast; linarith)
+    have hlt : ε n₀ r₀ + ε n₀ r₀ < 1 := (add_lt_add hε hε).trans_eq (add_halves 1)
+    simpa [two_mul] using hlt
 
 /-- Constant test input `(m := fun _ => false, idx := 0)` for wrong-generator and biased-OT
 separations. -/
@@ -898,8 +895,9 @@ private theorem idealJoint_bcrZeroGen_false {spec : MultiOracleSpec} {sc : Sched
   rfl
 
 /-- **Necessity of nonzero group generator (`g = 0` break)**: replacing `F.generator d ≠ 0` by
-`(0 : G)` breaks `(bcrOT1NProtocol k Bool).compose fun _ => bitOTOfGroupOT (0 : G)` with exact
-semi-honest advantage `1` against every coalition `I` and every simulator `S`. -/
+`(0 : G)` breaks `(bcrOT1NProtocol k Bool).compose fun _ => bitOTOfGroupOT (0 : G)` via the
+receiver's output bit (joint-game correctness) with exact semi-honest advantage `1` against every
+coalition `I` and every simulator `S`. -/
 theorem advantage_bcrOT1N_bitOTOfGroupOT_zero_eq_one {G : Type} [Zero G] [DecidableEq G] (k : ℕ)
     (I : Finset (Fin 2))
     (S : CoalitionSimulator
@@ -1016,11 +1014,11 @@ theorem closeTo_otWorld_otBiasedWorld {δ : ℚ} :
   · exact ENNReal.ofReal_le_ofReal ((min_le_left _ _).trans_eq (max_eq_left h0))
   · simp [max_eq_right (le_of_not_ge h0)]
 
-/-- **Sharpness of `bcrOT1N_worldPerturbation_indistinguishableWithin`**: in `otBiasedWorld δ`
-(`δ ≤ 1`), `bcrOT1NProtocol k Bool` has exact distinguishing advantage `Real.toNNReal δ` on
-`bcrZeroGenInput k` and `bcrOutBitDist k I` against every coalition `I` and simulator `S` (`0` for
-`δ ≤ 0`), matching the `(k + 1) * δ` perturbation bound tightly at `k = 0` and giving a `δ` lower
-bound for all `k` (without claiming tightness of `k + 1` for `k ≥ 1`). -/
+/-- **Sharpness of `bcrOT1N_worldPerturbation_indistinguishableWithin` at `k = 0`**: in
+`otBiasedWorld δ` (`δ ≤ 1`), `bcrOT1NProtocol k Bool` has exact distinguishing advantage
+`Real.toNNReal δ` on `bcrZeroGenInput k` and `bcrOutBitDist k I` against every coalition `I` and
+simulator `S` (`0` for `δ ≤ 0`), matching the `(k + 1) * δ` perturbation bound tightly at `k = 0`
+and giving a `δ` lower bound for all `k` (without claiming tightness of `k + 1` for `k ≥ 1`). -/
 theorem advantage_bcrOT1N_otBiasedWorld_eq (k : ℕ) (I : Finset (Fin 2))
     (S : CoalitionSimulator (seqBatchOTSchedule (k + 1) Bool) ((ot1NSpec (k + 2) Bool).Query ())
       (BCRCoins k Bool) ((ot1NSpec (k + 2) Bool).Answer ()) I)
@@ -1047,8 +1045,8 @@ theorem advantage_bcrOT1N_otBiasedWorld_eq (k : ℕ) (I : Finset (Fin 2))
     ProbComp.toReal_eval_bernoulliRat_true,
     min_eq_left (max_le (by exact_mod_cast h1) zero_le_one)]
 
-/-- Concrete lower-bound refutation for all `k`: no simulator sequence `S` achieves
-`otBiasedWorld δ` advantage strictly below `Real.toNNReal δ`. -/
+/-- Concrete lower-bound refutation for all `k`: in `otBiasedWorld δ` (`δ ≤ 1`), no simulator
+sequence `S` achieves advantage strictly below `Real.toNNReal δ`. -/
 theorem not_bcrOT1N_otBiasedWorld_indistinguishableWithin_of_lt {Resource : Type*} (k : ℕ)
     (I : Finset (Fin 2)) {δ : ℚ} (h1 : δ ≤ 1)
     (Within : ℕ → Resource →
