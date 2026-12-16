@@ -7,9 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.PrefixLocal.Basic
+public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
+import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import Mathlib.LinearAlgebra.Matrix.Rank
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 /-!
 # Rank of the difference of two gate energies
@@ -18,6 +18,11 @@ Subtracting evaluations at two settings of some coordinates cancels monomials
 avoiding those coordinates. Apply this first to the output bit, then to the data.
 All columns of the difference matrix therefore lie in a translate of the space of
 degree-`k` functions of the control bits when the gate has order `k + 2`.
+
+## Main results
+
+* `Cslib.BitString.PrefixLocal.card_le_of_independent_differences`: bounds the number of
+  linearly independent output-difference rows in terms of the number of control bits alone.
 -/
 
 public section
@@ -66,7 +71,7 @@ private theorem sub_mem_of_split {φ : Y → (κ → Bool) → τ → Bool}
 /-- For each data word `y`, every wire is either fixed by the data or copies a control
 bit. The independent rows of the output-energy difference are bounded in terms of
 the number of controls alone. This is an original finite bound. -/
-theorem card_le_of_independent_differences [Fintype κ] [Finite Y] [Nonempty Y]
+theorem card_le_of_independent_differences [Fintype κ] [Finite Y]
     {φ : Y → (κ → Bool) → τ → Bool}
     (hφ : ∀ i, (∃ d : Y → Bool, ∀ y c, φ y c i = d y) ∨ ∃ j, ∀ y c, φ y c i = c j)
     {E : (Option τ → Bool) → ℝ} (hE : E ∈ lowDegree ℝ (Option τ) (k + 2))
@@ -75,6 +80,10 @@ theorem card_le_of_independent_differences [Fintype κ] [Finite Y] [Nonempty Y]
       E (fun i => i.elim false (φ y (u a.val))) - E (fun i => i.elim true (φ y (u a.val))))) :
     s.card ≤ 1 + (Fintype.card κ + 1) ^ k := by
   classical
+  rcases isEmpty_or_nonempty Y with hY | hY
+  · suffices s = ∅ by simp [this]
+    exact Finset.eq_empty_of_forall_notMem fun a ha => hi.ne_zero ⟨a, ha⟩ (Subsingleton.elim _ _)
+  obtain ⟨z⟩ := hY
   let F := fun w : τ → Bool => E (fun i => i.elim false w) - E (fun i => i.elim true w)
   have hF : F ∈ lowDegree ℝ τ (k + 1) := by
     apply sub_mem_of_split (φ := fun b (w : τ → Bool) i => Option.elim i b w) _ hE false true
@@ -84,7 +93,6 @@ theorem card_le_of_independent_differences [Fintype κ] [Finite Y] [Nonempty Y]
   let M : Matrix (↥s) Y ℝ := Matrix.of fun a y => F (φ y (u a.val))
   let L := LinearMap.funLeft ℝ ℝ (fun a : ↥s => u a.val)
   let V := (lowDegree ℝ κ k).map L
-  let z := Classical.arbitrary Y
   have hcol : Submodule.span ℝ (Set.range M.col) ≤ Submodule.span ℝ {M.col z} ⊔ V := by
     apply Submodule.span_le.mpr
     rintro _ ⟨y, rfl⟩

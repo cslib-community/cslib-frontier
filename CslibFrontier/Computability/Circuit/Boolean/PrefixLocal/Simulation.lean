@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.PrefixLocal.Basic
 import CslibFrontier.Computability.Circuit.Boolean.PrefixLocal.Rank
 import CslibFrontier.Foundations.BooleanAnalysis.ExposedJunta
 import CslibFrontier.Foundations.BooleanAnalysis.SimultaneousCertificate
+import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 
 /-!
 # Determining the answers to all control strings simultaneously
@@ -23,6 +24,11 @@ controls how many different bits those rows can select.
 
 This original argument bounds certificate size. It does not charge any computation
 on the control strings or assert efficient construction of a certificate.
+
+## Main results
+
+* `Cslib.BitString.PrefixLocal.exists_prefix_certificate_bound`: bounds the data-certificate
+  size needed at any data word to determine a prefix-local circuit across all controls.
 -/
 
 public section
@@ -69,11 +75,8 @@ private theorem step_certificate {F : Finset (X → Bool)} {P : Finset ι} {x : 
     | inl i => exact .inl ⟨fun y => pin y i, by simp [φ, e]⟩
     | inr j => exact .inr ⟨j, by simp [φ, e]⟩
   let r := fun a b y (w : Option T) => w.elim b (φ y (u a))
-  have hr (a b y) : r a b y = row T (z a (pin y)) b := by
-    funext w
-    cases w with
-    | none => rfl
-    | some w => exact (hρ w a y).symm
+  have hr (a b y) : r a b y = row T (z a (pin y)) b :=
+    funext fun w => Option.casesOn w rfl fun w => (hρ w a y).symm
   have hd (a b) : (fun y => E (r a b y)) ∈ lowDegree ℝ ι (k + 2) := by
     refine comp_mem_lowDegree (φ := r a b) ?_ hE
     rintro (_ | w)
@@ -91,20 +94,14 @@ private theorem step_certificate {F : Finset (X → Bool)} {P : Finset ι} {x : 
       exact bitVal_mem_lowDegree _
   let g := fun a y => f (z a (pin y))
   let B := fun a y => E (r a false y) - E (r a true y)
-  have hz (a b y) : E (r a b y) = 0 ↔ g a y = b := by
-    rw [hr]
-    exact (he _ b).2.trans eq_comm
+  have hz (a b y) : E (r a b y) = 0 ↔ g a y = b := hr a b y ▸ (he _ b).2.trans eq_comm
   have hpos (a y) : 0 < B a y ↔ g a y = true := by
-    change 0 < E (r a false y) - E (r a true y) ↔ _
-    rw [sub_pos]
-    have hn (b) : 0 ≤ E (r a b y) := by
-      rw [hr]
-      exact (he _ _).1
-    cases e : g a y with
-    | true =>
-      have hne : E (r a false y) ≠ 0 := by simp [hz, e]
-      simp [(hz a true y).mpr e, lt_of_le_of_ne (hn false) hne.symm]
-    | false => simp [(hz a false y).mpr e, not_lt_of_ge (hn true)]
+    have hn (b) : 0 ≤ E (r a b y) := hr a b y ▸ (he _ _).1
+    cases e : g a y <;> simp only [B, sub_pos, Bool.false_eq_true, iff_false, iff_true]
+    · rw [(hz a false y).mpr e]
+      exact not_lt_of_ge (hn true)
+    · rw [(hz a true y).mpr e]
+      exact lt_of_le_of_ne (hn false) (Ne.symm (mt (hz a false y).mp (by simp [e])))
   have hdg (a) := hj (g a) _ _ (hd a false) (hd a true) (hz a false) (hz a true)
   obtain ⟨Q, hQ, hq⟩ := exists_simultaneous_certificate g B C _ hdg hpos
     (card_le_of_independent_differences hφ hE u) x
@@ -132,7 +129,6 @@ theorem exists_prefix_certificate_bound (k : ℕ) :
   obtain ⟨C, hj⟩ := exists_junta_bound_of_lowDegree_partition (k + 2)
   refine ⟨C * C, ?_⟩
   intro X A ι hι S n f z F₀ hc₀ h₀ h x
-  let := Fintype.ofFinite ι
   obtain ⟨T, ht, hf⟩ := h
   let R := 1 + (F₀.card + (n + 1)) ^ k
   have bound {F : Finset (X → Bool)} (hF : F.card ≤ F₀.card + n) :

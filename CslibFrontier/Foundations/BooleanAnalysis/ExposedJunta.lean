@@ -12,7 +12,6 @@ public import Mathlib.Logic.Function.DependsOn
 import CslibFrontier.Foundations.BooleanAnalysis.FourierDegree
 import CslibFrontier.Foundations.BooleanAnalysis.LocalExtrema
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
-import CslibFrontier.Foundations.Data.BitString.Flip
 
 /-!
 # Boolean partitions by low-degree zero sets
@@ -83,13 +82,14 @@ private theorem dependsOn_of_crossings [Finite ι] (f : (ι → Bool) → Bool) 
 polynomials of degree at most `k`, its value depends on a bounded number of bits,
 uniformly over all finite cubes. -/
 theorem exists_junta_bound_of_lowDegree_partition (k : ℕ) :
-    ∃ C : ℕ, ∀ {ι : Type*} [Fintype ι] (f : (ι → Bool) → Bool) (p q : (ι → Bool) → ℝ),
+    ∃ C : ℕ, ∀ {ι : Type*} [Finite ι] (f : (ι → Bool) → Bool) (p q : (ι → Bool) → ℝ),
       p ∈ lowDegree ℝ ι k → q ∈ lowDegree ℝ ι k →
       (∀ x, p x = 0 ↔ f x = false) → (∀ x, q x = 0 ↔ f x = true) →
       ∃ S : Finset ι, S.card ≤ C ∧ DependsOn f (S : Set ι) := by
   classical
   refine ⟨4 ^ (2 ^ k - 1) * (2 ^ (k + k)) ^ (2 ^ k), ?_⟩
   intro ι _ f p q hp hq zp zq
+  let := Fintype.ofFinite ι
   let A : Finset ι := {i | ∃ x, f x = false ∧ f (flipOn {i} x) = true}
   refine ⟨A, ?_, dependsOn_of_crossings f A fun i x hx hy =>
     mem_filter.mpr ⟨mem_univ i, x, hx, hy⟩⟩

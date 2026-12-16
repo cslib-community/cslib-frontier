@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.PrefixLocal.Semantics
+public import CslibFrontier.Computability.Circuit.Boolean.PrefixLocal.Basic
 public import CslibFrontier.Foundations.BooleanAnalysis.CertificateAccuracy
 import CslibFrontier.Computability.Circuit.Boolean.PrefixLocal.Growth
 import CslibFrontier.Computability.Circuit.Boolean.PrefixLocal.IndexUpper

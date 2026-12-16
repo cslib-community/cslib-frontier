@@ -12,7 +12,6 @@ public import Mathlib.LinearAlgebra.Matrix.DotProduct
 public import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 import CslibFrontier.Foundations.LinearAlgebra.SignPatterns
 import Mathlib.LinearAlgebra.Dual.Lemmas
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 /-!
 # The VC dimension of halfspaces

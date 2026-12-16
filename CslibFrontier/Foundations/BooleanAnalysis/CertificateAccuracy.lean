@@ -19,6 +19,16 @@ For a predictor of every bit in a word, suppose that fixing at most `q` coordina
 each input fixes its entire prediction vector. The coordinates can depend on the input.
 The original bound `two_mul_correctCount_le` limits the prediction advantage for a uniform
 word and a uniform coordinate, without needing a common set of queried coordinates.
+
+## Main definitions
+
+* `Cslib.BitString.correctCount`: number of `(word, coordinate)` pairs predicted accurately.
+
+## Main results
+
+* `Cslib.BitString.correctCount_id`: exact prediction achieves the full count.
+* `Cslib.BitString.two_mul_correctCount_le`: bounds prediction accuracy from per-word
+  certificates of size at most `q`.
 -/
 
 public section

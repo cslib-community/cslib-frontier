@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.KLocality.Exposure
-public import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
+import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 
 /-!
 # Deterministic prefix-local circuits
@@ -19,6 +19,21 @@ rows. This is a constraint on every prefix, including the output. Repeated wires
 identified since substituting a coordinate for another preserves degree.
 
 The size parameter of `Computes` counts intermediate gates. The total cost is one larger.
+
+## Main definitions
+
+* `Cslib.BitString.PrefixLocal.Step`: a legal next gate exposed by a degree-`k` penalty on
+  reachable rows.
+* `Cslib.BitString.PrefixLocal.Extends`, `Cslib.BitString.PrefixLocal.Computes`:
+  deterministic prefix-local derivations and exact computation.
+* `Cslib.BitString.PrefixLocal.Verifies`: existential verification with independent guess bits.
+* `Cslib.BitString.PrefixLocal.IndexInput`, `Cslib.BitString.PrefixLocal.indexInputs`,
+  `Cslib.BitString.PrefixLocal.index`: the binary table-indexing problem.
+
+## Main results
+
+* `Cslib.BitString.PrefixLocal.Step.comp`: substituting inputs preserves legal steps.
+* `Cslib.BitString.PrefixLocal.Computes.verifies`: deterministic circuits specialize verifiers.
 -/
 
 public section

@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.PrefixLocal.Basic
+public import CslibFrontier.Probability.KLocality.Exposure
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Coordinate
+import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Probability.PMF.UniformImage
 
 /-!

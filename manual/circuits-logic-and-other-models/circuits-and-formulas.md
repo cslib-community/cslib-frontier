@@ -139,15 +139,16 @@ Chen, Hirahara, Oliveira, Pich, Rajgopal and Santhanam measure the oracle gates 
 ## Prefix locality and indexing
 
 An address of `d` bits selects one of `N = 2^d` data bits. Both the table and the
-address are inputs. In the [prefix-local model](../../CslibFrontier/Computability/Circuit/Boolean/PrefixLocal/Basic.lean),
-a gate may use every earlier wire. Starting with independent uniform inputs, each new
-joint trace must maximize entropy among laws with the same marginals on at most
-`K` wires. [`Extends.step_iff_isKLocal`](../../CslibFrontier/Computability/Circuit/Boolean/PrefixLocal/Semantics.lean)
+address are inputs. In the [prefix-local model](../../CslibFrontier/Computability/Circuit/Boolean/PrefixLocal/Basic.lean)
+(namespace `Cslib.BitString.PrefixLocal`), a gate may use every earlier wire. Starting
+with independent uniform inputs, each new joint trace must maximize entropy among laws
+with the same marginals on at most `K` wires. [`Extends.step_iff_isKLocal`](../../CslibFrontier/Computability/Circuit/Boolean/PrefixLocal/Semantics.lean)
 proves that this requirement is equivalent to a degree-`K` penalty selecting the
 correct continuation on every reachable past.
 
-For each fixed order `K ≥ 2`, the optimal cost is `Θ(N^(1/(K−1)))`. Orders two,
-three and four therefore give linear, square-root and cube-root costs. The original
+For each fixed order `K ≥ 2`, the optimal cost is `Θ_K(N^(1/(K−1)))`, with hidden
+constants depending on `K`. Orders two, three and four therefore give linear,
+square-root and cube-root costs. The original
 [indexing hierarchy](../../CslibFrontier/Computability/Circuit/Boolean/PrefixLocal/Index.lean)
 uses `K = k + 2` and counts `s` intermediate gates, one output gate and `g` guess bits.
 The guesses are independent uniform inputs for the locality test. The verifier
@@ -159,7 +160,7 @@ accepts an input if at least one guess makes its output true.
 * `index_tradeoff` keeps the gate count separate from the guess count. At order two
   the bound on gates alone is linear in the table size, even with free guesses.
 * `index_lower_of_advantage` allows success at least `1/2 + 1/(2(m+1))` for any fixed
-  natural `m`. A [certificate](../../CslibFrontier/Computability/Circuit/Boolean/PrefixLocal/Simulation.lean)
+  natural `m`. For each table `x`, a [certificate](../../CslibFrontier/Computability/Circuit/Boolean/PrefixLocal/Simulation.lean)
   fixes the verifier's answers for every address and guess simultaneously.
   Flipping an uncertified data bit leaves the answer unchanged. Pairing the two
   tables bounds the advantage on a uniform table and address.
@@ -167,8 +168,9 @@ accepts an input if at least one guess makes its output true.
   address lengths, an exact order-`K+1` circuit beats every order-`K` verifier
   attaining the prescribed advantage by that factor.
 
-The gates are deterministic. The lower bound charges guesses and gates and
-makes no claim about stochastic transitions or the time needed to find a certificate.
+The gates are deterministic. Except for the order-2 gate-only bound in `index_tradeoff`,
+the lower bounds charge both guesses and gates, and make no claim about stochastic
+transitions or the time needed to find a certificate.
 
 ## Exact advice length and one-bit undecidability
 

@@ -12,11 +12,8 @@ public import Mathlib.Algebra.Order.Ring.Defs
 public import Mathlib.LinearAlgebra.LinearIndependent.Defs
 public import Mathlib.Logic.Function.DependsOn
 import CslibFrontier.Foundations.LinearAlgebra.SignPatterns
-import Mathlib.Algebra.Module.Equiv.Basic
-import Mathlib.Algebra.Module.Pi
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Pairwise
-import Mathlib.Data.Finset.Piecewise
 import Mathlib.Order.Preorder.Finite
 
 /-!
@@ -60,15 +57,10 @@ private theorem exists_hitting_set (f : A → (ι → Bool) → Bool) (B : A →
     choose x hx using fun a : s => hs.2 a a.property (decide (a ∈ t))
     let y := fun i => decide (∃ a : s, i ∈ S a ∧ x a i = true)
     refine ⟨LinearMap.proj (φ := fun _ : ι → Bool => K) y, fun a => ?_⟩
-    have hxy : f a y = f a (x a) := by
-      apply hdep a
-      intro i hi
-      rw [Bool.eq_iff_iff]
+    have hxy : f a y = f a (x a) := hdep a fun i hi => Bool.eq_iff_iff.mpr <| by
       simp only [y, decide_eq_true_eq]
-      refine ⟨?_, fun h => ⟨a, hi, h⟩⟩
-      rintro ⟨b, hb, h⟩
-      have he : b = a := Subtype.ext (hs.1.elim_finset b.property a.property i hb hi)
-      exact he ▸ h
+      exact ⟨fun ⟨b, hb, h⟩ => Subtype.ext (hs.1.elim_finset b.property a.property i hb hi) ▸ h,
+        fun h => ⟨a, hi, h⟩⟩
     exact (hpos a y).trans (by rw [hxy, hx, decide_eq_true_eq])
   have hfin : (card '' P).Finite :=
     (Set.finite_le_nat R).subset (Set.image_subset_iff.mpr bound)
@@ -81,11 +73,8 @@ private theorem exists_hitting_set (f : A → (ι → Bool) → Bool) (B : A →
   have hdis := (disjoint_biUnion_right _ _ _).mp ha
   have has : a ∉ s := fun h => hne (hdep a fun i hi =>
     (disjoint_left.mp (hdis a h) hi hi).elim)
-  have hsur : Surjective (f a) := by
-    intro b
-    by_cases h : f a y = b
-    · exact ⟨y, h⟩
-    · exact ⟨z, by grind⟩
+  have hsur : Surjective (f a) := fun b =>
+    if h : f a y = b then ⟨y, h⟩ else ⟨z, by grind⟩
   have hins : insert a s ∈ P := by
     simp only [P, Set.mem_ofPred_eq, coe_insert, forall_mem_insert]
     exact ⟨hs.1.insert (fun b hb _ => hdis b hb), hsur, hs.2⟩
