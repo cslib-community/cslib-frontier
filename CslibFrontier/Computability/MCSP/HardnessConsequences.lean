@@ -360,22 +360,13 @@ private theorem NEXP_subset_EXP_of_sparseNP_reduces_MCSP_of_EXP_subset_PPoly
     exact (Nat.pow_le_pow_iff_right (by norm_num : 1 < 2)).mp hpow_le
   have hcomp_le (x : List Bool) :
       complexity interpretation (single (R (z x)).function) ≤ s_bound x.length := by
-    let a_frame : Fin (delimit x).length → Bool := fun j => (delimit x)[j]
-    have ha_frame : List.ofFn a_frame = delimit x := List.ofFn_getElem
-    have hslice : (R (z x)).function =
-        fun y => M.slice ((delimit x).length + (R (z x)).arity)
-          (substitute (prependInputs a_frame) y) := by
-      funext y
-      have hMx := hM (x, List.ofFn y)
-      rw [encProd_apply, encBits_apply] at hMx
-      rw [Bool.eq_iff_iff, ← tableValue_ofFn, Language.slice_eq_true_iff,
-        substitute_prependInputs, List.ofFn_fin_append, ha_frame]
-      exact hMx
-    have hc : complexity interpretation (single (R (z x)).function) ≤
-        complexity interpretation (single (M.slice (2 * x.length + 1 + (R (z x)).arity))) + 2 := by
-      have hc₀ := complexity_substitute_le (prependInputs a_frame)
-        (M.slice ((delimit x).length + (R (z x)).arity))
-      rwa [← hslice, length_delimit] at hc₀
+    have hc := complexity_le_of_append_take M (delimit x)
+      (le_refl (R (z x)).arity) (f := (R (z x)).function) fun y => by
+        rw [List.take_of_length_le (by simp), ← tableValue_ofFn]
+        have hMx := hM (x, List.ofFn y)
+        rw [encProd_apply, encBits_apply] at hMx
+        exact hMx
+    rw [length_delimit] at hc
     have hm_le := harity x
     calc complexity interpretation (single (R (z x)).function)
         ≤ complexity interpretation
