@@ -34,7 +34,7 @@ and fixed-`Q` shared-key multi-ciphertext (`CloseTo`) transcripts under:
    `bgv_partialDecrypt_sim_dist_le`) and shared-key `Q`-ciphertext (`MultiAdditiveView`,
    `multiAdditiveReal`, `multiAdditiveSim`, `partialDecrypt_multi_closeTo`, with canonical honest
    pivot `canonicalHonest`, `canonicalHonest_mem_sdiff`). For any proper corrupt coalition
-   `C ≠ Finset.univ`, real and simulated transcripts (given only `(cts, targets, s_C)`) satisfy
+   `C ≠ Finset.univ`, real and simulated transcripts (given only `(cts, targets)`) satisfy
    `CloseTo` within `∑ k, ENNReal.ofReal ((d * B_e k : ℝ) / (2 * B_sm + 1))` (and `dist` at most
    `(d * B_e : ℝ) / (2 * B_sm + 1)` for a single ciphertext).
 2. **General monotone access structures via `replicatedAccessScheme`**: single-ciphertext
@@ -720,28 +720,28 @@ private theorem replicatedAllShares_uniform_eq {G : Type} [AddCommGroup G] [Fint
     replicatedUniform_visibleSharesDist_eq A G ((mem_maxUnqual A Tstar).mp hTstar).1 s]
   relabel_uniform ← ((Equiv.piCongrLeft' (fun _ => G) eqVis).trans eqSplit.symm).symm with p
 
-/-- On any corrupt party `i ∈ S ∩ C`, the effective share reconstructed from `replicateView A C vis`
+/-- On any corrupt party `i ∈ C`, the effective share reconstructed from `replicateView A C vis`
 matches `replicatedEff A S hS C hC vis hid_rem i`. -/
 theorem replicatedEff_replicateView_corrupt_eq {G : Type*} [AddCommGroup G]
     (A : AccessStructure Party) [DecidablePred A.authorized]
     (S : Finset Party) (hS : A.authorized S) (C : Finset Party) (hC : ¬ A.authorized C)
     (vis : (T : visibleShares A C) → G)
     (hid_rem : (T : ↥((hiddenShares A C).erase (canonicalHiddenSet A C hC))) → G)
-    {i : Party} (hi : i ∈ S ∩ C) :
-    replicatedEffectiveShare A S hS i (replicateView A C vis ⟨i, (Finset.mem_inter.mp hi).2⟩) =
+    {i : Party} (hi : i ∈ C) :
+    replicatedEffectiveShare A S hS i (replicateView A C vis ⟨i, hi⟩) =
       replicatedEff A S hS C hC vis hid_rem i := by
   let Tstar := canonicalHiddenSet A C hC
   have hTstar := canonicalHiddenSet_mem_maxUnqual A C hC
   have hne_star : replicatedOwner A S hS ⟨Tstar, hTstar⟩ ≠ i := fun h =>
     replicatedOwner_not_mem A S hS _
-      (h ▸ subset_canonicalHiddenSet A C hC (Finset.mem_inter.mp hi).2)
+      (h ▸ subset_canonicalHiddenSet A C hC hi)
   simp only [replicatedEffectiveShare, replicateView, replicatedEff]
   rw [sum_maxUnqual_split A Tstar hTstar]
   simp only [hne_star, ↓reduceDIte, zero_add]
   refine Finset.sum_congr rfl fun U _ => ?_
   by_cases hown : replicatedOwner A S hS ⟨U.val, (Finset.mem_erase.mp U.property).2⟩ = i
   · have hvis := (mem_visibleShares_iff_exists A C U.val).mpr ⟨(Finset.mem_erase.mp U.property).2,
-      i, (Finset.mem_inter.mp hi).2, hown ▸ replicatedOwner_not_mem A S hS _⟩
+      i, hi, hown ▸ replicatedOwner_not_mem A S hS _⟩
     simp [hown, replicatedVal, hvis]
   · simp [hown]
 

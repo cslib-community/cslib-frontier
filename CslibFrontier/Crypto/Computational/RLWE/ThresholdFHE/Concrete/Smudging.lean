@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Simulation
 public import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Smudging
 public import CslibFrontier.Crypto.Game
-public import CslibFrontier.Languages.Probabilistic.Sharing
 
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Support
@@ -32,13 +31,12 @@ corollaries over the shared-key transcript laws in
 ## Main definitions
 
 * `Cslib.Crypto.RLWE.ThresholdFHE.smudgingError`: concrete `ℝ≥0` polynomial smudging error
-  `(d * B_e) / (2 * B_sm + 1)`.
+  `(d * B_e) / (2 * B_sm + 1)` (with real cast `coe_smudgingError`).
 
 ## Main results
 
-* `Cslib.Crypto.RLWE.ThresholdFHE.coe_smudgingError`,
-  `Cslib.Crypto.RLWE.ThresholdFHE.mul_smudgingError_lt_one_iff`: real cast and exact `< 1`
-  composition criterion `Q * (d * B_e) < 2 * B_sm + 1`.
+* `Cslib.Crypto.RLWE.ThresholdFHE.mul_smudgingError_lt_one_iff`: exact `< 1` composition criterion
+  `Q * (d * B_e) < 2 * B_sm + 1`.
 * `Cslib.Crypto.RLWE.ThresholdFHE.multiAdditive_closeTo`,
   `Cslib.Crypto.RLWE.ThresholdFHE.multiReplicated_closeTo`: uniform `Q * smudgingError d B_e B_sm`
   corollaries of `partialDecrypt_multi_closeTo` and `replicated_partialDecrypt_multi_closeTo` from
@@ -283,22 +281,20 @@ private theorem sum_sdiff_erase_pivot {ι G : Type*} [DecidableEq ι] [AddCommMo
     (∑ i : ↥D, if hi : i.val = p then pivot else f i.val i.property hi) =
       pivot + ∑ j : ↥(D.erase p),
         f j.val (Finset.mem_erase.mp j.property).2 (Finset.mem_erase.mp j.property).1 := by
-  rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ (⟨p, hp⟩ : ↥D))]
-  simp only [dite_true]
-  refine congrArg (pivot + ·) ?_
-  let eqv : ↥(Finset.univ.erase (⟨p, hp⟩ : ↥D)) ≃ ↥(D.erase p) :=
-    { toFun := fun ⟨x, hx⟩ => ⟨x.val, Finset.mem_erase.mpr
-        ⟨fun h => (Finset.mem_erase.mp hx).1 (Subtype.ext h), x.property⟩⟩
-      invFun := fun ⟨x, hx⟩ => ⟨⟨x, (Finset.mem_erase.mp hx).2⟩, Finset.mem_erase.mpr
-        ⟨fun h => (Finset.mem_erase.mp hx).1 (congrArg Subtype.val h), Finset.mem_univ _⟩⟩
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
-  rw [← Finset.sum_attach (Finset.univ.erase (⟨p, hp⟩ : ↥D))]
-  refine Fintype.sum_equiv eqv _ _ fun ⟨x, hx⟩ => ?_
-  have hne : x.val ≠ p := fun h => (Finset.mem_erase.mp hx).1 (Subtype.ext h)
-  simp only [hne, ↓reduceDIte]
-  dsimp only [eqv]
-  rfl
+  let g : ι → G := fun x => if hx : x ∈ D then if h : x = p then pivot else f x hx h else 0
+  calc (∑ i : ↥D, if hi : i.val = p then pivot else f i.val i.property hi)
+      = ∑ i ∈ D, g i := by
+        rw [← Finset.sum_coe_sort D g]
+        exact Finset.sum_congr rfl fun i _ => by simp [g, i.property]
+    _ = g p + ∑ j ∈ D.erase p, g j := (Finset.add_sum_erase D g hp).symm
+    _ = pivot + ∑ j : ↥(D.erase p),
+          f j.val (Finset.mem_erase.mp j.property).2 (Finset.mem_erase.mp j.property).1 := by
+        simp only [g, hp, ↓reduceDIte]
+        refine congrArg (pivot + ·) ?_
+        rw [← Finset.sum_coe_sort (D.erase p) g]
+        refine Finset.sum_congr rfl fun j _ => ?_
+        have hj := Finset.mem_erase.mp j.property
+        simp [g, hj.1, hj.2]
 
 /-- Typed zero-smudging break for `Q`-ciphertext shared-key additive `n`-of-`n` partial decryption:
 when `B_sm = 0` and `(cts k₀).phase s ≠ targets k₀` at some index `k₀ : Fin Q`, combining corrupt
@@ -423,7 +419,7 @@ theorem multiReplicated_zeroSmudging_advantage_eq_one {Party : Type*} [Fintype P
         replicatedEffectiveShare A S hS i (replicateView A C vis ⟨i, h⟩) else 0) =
         ∑ i ∈ S ∩ C, (cts k₀).mask * eff i := Finset.sum_congr rfl fun i hi => by
       simp only [(Finset.mem_inter.mp hi).2, ↓reduceDIte, eff,
-        replicatedEff_replicateView_corrupt_eq A S hS C hC vis hid_rem hi]
+        replicatedEff_replicateView_corrupt_eq A S hS C hC vis hid_rem (Finset.mem_inter.mp hi).2]
     have h2 : (∑ i : ↥(S \ C), if i.val = hstar then (cts k₀).body - targets k₀ -
         (∑ j ∈ S.erase hstar, (cts k₀).mask * eff j) + castPoly (scale • (0 : Negacyclic ℤ d))
         else partialScaled scale (cts k₀) (eff i.val) 0) =
