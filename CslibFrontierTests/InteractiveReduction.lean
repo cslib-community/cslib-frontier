@@ -399,7 +399,8 @@ example (program : ℕ × List Bool → ProbComp (List Bool)) :
   have hnone : n ∉ event n := by
     intro hmem
     obtain ⟨x, _, _, _, hx, _⟩ := hvalid n n hmem
-    exact hn.not_ge (by simpa [paddedBoolEncoding] using hx)
+    change (List.replicate (2 ^ n) false).length ≤ b n at hx
+    exact hn.not_ge (by simpa using hx)
   simp [PMF.toOuterMeasure_pure_apply, hnone]
 
 /-- **Failing (`¬ ComputationalAuxHVZK`) boundary witness with an empty supported index (`n = 0`)**:
