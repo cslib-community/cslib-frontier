@@ -95,7 +95,6 @@ Word-RAM data-structure interfaces while packing `S` logical `w₁`-bit words ti
   `Cslib.DataStructure.WordRAM.WordSize.packedEndReg_exec`,
   `Cslib.DataStructure.WordRAM.WordSize.packedEndWithWidthRule_isRegOnlyCode`,
   `Cslib.DataStructure.WordRAM.WordSize.packedEndWithWidthRule_exec`,
-  `Cslib.DataStructure.WordRAM.WordSize.uniformInitPrefix_exec`,
   `Cslib.DataStructure.WordRAM.WordSize.uniformSpanPrefix_execBounded`,
   `Cslib.DataStructure.WordRAM.WordSize.uniformAllocSpan_exec`,
   `Cslib.DataStructure.WordRAM.WordSize.wrapBidirBody_execBounded`: bounded execution rules for
@@ -598,8 +597,7 @@ theorem unpackSelectedRegs_exec {r d base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂
     (o : O) (regs : Fin (multiRegs r d + r) → ℕ) : Option (Result o) :=
   decode o fun i => if i ∈ outRegs then regs (lane r d i) else 0
 
-@[simp]
-theorem laneInput_castAdd (r d : ℕ) (input : Fin r → Bool) (j : Fin (multiRegs r d)) :
+private theorem laneInput_castAdd (r d : ℕ) (input : Fin r → Bool) (j : Fin (multiRegs r d)) :
     laneInput r d input (Fin.castAdd r j) = false := by
   simp [laneInput, show ¬multiRegs r d ≤ j.val by omega]
 
@@ -1031,7 +1029,8 @@ def uniformInitPrefix (r d k_init : ℕ) (initParams : Fin k_init → Fin r) :
     (packSelectedRegs r d (List.ofFn initParams))
 
 /-- `uniformInitPrefix` executes only register instructions. -/
-theorem uniformInitPrefix_isRegOnlyCode (r d k_init : ℕ) (initParams : Fin k_init → Fin r) :
+private theorem uniformInitPrefix_isRegOnlyCode (r d k_init : ℕ)
+    (initParams : Fin k_init → Fin r) :
     IsRegOnlyCode (uniformInitPrefix r d k_init initParams) :=
   ⟨isRegOnly_clearCode _, packSelectedRegs_isRegOnlyCode r d _⟩
 
@@ -1039,7 +1038,7 @@ theorem uniformInitPrefix_isRegOnlyCode (r d k_init : ℕ) (initParams : Fin k_i
 producing a `MultiRel` state with empty logical memory, `initParams` loaded from caller lanes, and
 every remaining logical register set to `0`. Guards `hparams_w₁` by `w₁ < w₂ →` (when `w₂ ≤ w₁`,
 `Fits w₁ (params j)` follows from `hx` and `hpar`). -/
-theorem uniformInitPrefix_exec {r d k_init base w₁ w₂ : ℕ}
+private theorem uniformInitPrefix_exec {r d k_init base w₁ w₂ : ℕ}
     (initParams : Fin k_init → Fin r) {params : Fin k_init → ℕ} (hw₂ : 2 ≤ w₂)
     (hcap : 2 ^ w₁ ≤ radix w₂ ^ d) (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
     {x : Data (multiRegs r d + r)} (hx : x.Bounded w₂) (hb : x.regs (subBaseReg r d) = base)

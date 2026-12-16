@@ -49,10 +49,8 @@ state across `pc + c.size`.
 
 * `Cslib.WordRAM.AddressSpace.PeakFrontierLe.faultFree`,
   `Cslib.WordRAM.AddressSpace.PeakFrontierLe.mono`,
-  `Cslib.WordRAM.AddressSpace.RandFaultFree.peakFrontierLe`,
   `Cslib.WordRAM.AddressSpace.HaltsPeak.peakFrontierLe`: fault freedom, pointwise bound
-  weakening, width-bounded peak frontier for fault-free runs (preserving the initial frontier on
-  non-growable address spaces), and peak-frontier soundness for deterministic `HaltsPeak` runs.
+  weakening, and peak-frontier soundness for deterministic `HaltsPeak` runs.
 * `Cslib.WordRAM.AddressSpace.ExecProgramDist.faultFree`,
   `Cslib.WordRAM.AddressSpace.ExecProgramDist.mono`,
   `Cslib.WordRAM.AddressSpace.ExecProgramDist.mono_peak`,
@@ -350,87 +348,6 @@ theorem toOuterMeasure_evalRand_succ_rand [DecidableEq ι] {w t : ℕ} {p : Prog
   rw [evalRand, runRand, ProbComp.eval_bind, hsr, PMF.toOuterMeasure_bind_apply,
     Cslib.Probability.PMF.tsum_map_mul]
   rfl
-
-private theorem op_eval_frontier_le [DecidableEq ι] {w : ℕ} {o : Op σ B r} {x y : Data ι r}
-    {pk : ι → ℕ} (hw : ∀ t, (σ t).canGrow = true → 2 ^ w - 1 ≤ pk t)
-    (h : o.eval w x = some y) (hfr : ∀ t, (x.addressSpaces t).frontier ≤ pk t) (t : ι) :
-    (y.addressSpaces t).frontier ≤ pk t := by
-  cases hcg : (σ t).canGrow with
-  | false => exact (Op.eval_frontier_le_of_not_canGrow h hcg).trans (hfr t)
-  | true =>
-    by_cases hg : ∃ d ht, o = .grow d t ht
-    · obtain ⟨d, ht, rfl⟩ := hg
-      obtain ⟨hfit, _, hp, rfl⟩ := Op.eval_grow_eq_some.mp h
-      obtain ⟨_, rfl⟩ := AddressSpace.push?_eq_some.mp hp
-      have hlt : (x.addressSpaces t).frontier + 1 < 2 ^ w := hfit
-      have hpk := hw t hcg
-      simp only [Data.set, Data.setAddressSpace, Function.update_self]
-      omega
-    · exact (Op.eval_frontier_le_of_ne_grow h fun d ht ho => hg ⟨d, ht, ho⟩).trans (hfr t)
-
-private theorem evalRand_frontier_le_max [DecidableEq ι] {w : ℕ} {p : Program σ B r}
-    {pk : ι → ℕ} (hw : ∀ t, (σ t).canGrow = true → 2 ^ w - 1 ≤ pk t) :
-    ∀ (n : ℕ) (s : State ι r), frontierOf s ≤ pk →
-      ∀ cfg ∈ (evalRand w p n s).support, cfg ≠ .fault → cfg.FrontierLe pk := by
-  intro n
-  induction n with
-  | zero =>
-    intro s hfr cfg hcfg _
-    rw [evalRand, runRand, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hcfg
-    exact hcfg ▸ hfr
-  | succ n ih =>
-    intro s hfr cfg hcfg hnf
-    rw [evalRand, runRand, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hcfg
-    obtain ⟨mid, hmid, hrest⟩ := hcfg
-    rcases stepRand_next_cases w p s with hf | ⟨fin, hs, hsr⟩ | ⟨s', hs, hsr⟩ |
-        ⟨dst, src, hpc, hfit⟩
-    · simp only [hf, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmid
-      subst hmid
-      simp only [runRand_faulted, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hrest
-      exact (hnf hrest).elim
-    · simp only [hsr, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmid
-      subst hmid
-      simp only [runRand_halted, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hrest
-      obtain ⟨_, rfl⟩ := step_eq_halt_iff.mp hs
-      exact hrest ▸ hfr
-    · simp only [hsr, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmid
-      subst hmid
-      refine ih s' (fun t => ?_) cfg hrest hnf
-      rcases hpc : p[s.pc]? with _ | (o | _ | _ | _ | _) <;> simp only [step, hpc] at hs
-      all_goals try contradiction
-      · cases hev : o.eval w s.data <;> simp only [hev] at hs
-        · cases hs
-        · exact Outcome.next.inj hs ▸ op_eval_frontier_le hw hev hfr t
-      · exact Outcome.next.inj hs ▸ hfr t
-      · exact Outcome.next.inj hs ▸ hfr t
-    · rw [show s = ⟨s.pc, s.data⟩ from rfl, eval_stepRand_rand hpc hfit,
-        PMF.mem_support_map_iff] at hmid
-      obtain ⟨j, _, rfl⟩ := hmid
-      exact ih ⟨s.pc + 1, s.data.set dst j.val⟩ hfr cfg hrest hnf
-
-/-- Every fault-free randomized execution at CPU width `w` keeps each growable address space's
-frontier at most `max (frontierOf s t) (2 ^ w - 1)` (because `Op.grow` checks
-`Fits w (frontier + 1)`), and each non-growable address space's frontier at most `frontierOf s t`.
--/
-theorem RandFaultFree.peakFrontierLe [DecidableEq ι] {w : ℕ} {p : Program σ B r} {s : State ι r}
-    (hff : RandFaultFree w p s) :
-    PeakFrontierLe w p s (fun t =>
-      if (σ t).canGrow then max (frontierOf s t) (2 ^ w - 1) else frontierOf s t) :=
-  fun n cfg hcfg => evalRand_frontier_le_max
-    (fun t hcg => by simp only [hcg, ↓reduceIte, le_max_right]) n s
-    (fun t => by split_ifs <;> simp) cfg hcfg fun hf => hff n (hf ▸ hcfg)
-
-private example :
-    let σ : AddressSpaceSig Bool := fun b => if b then .readWrite .fixed else .readWrite .full
-    let st : AddressSpaceStore Bool := fun _ => AddressSpace.ofList 4 [1, 2]
-    PeakFrontierLe (σ := σ) (B := Basis.standard) (r := 1) 4 [.halt] (.init st)
-      (fun b => if b then 2 else 15) := by
-  intro σ st
-  have hff : RandFaultFree (σ := σ) (B := Basis.standard) (r := 1) 4 [.halt] (.init st) :=
-    fun t hf => by cases t <;> simp [evalRand, runRand, stepRand, step, State.init] at hf
-  exact hff.peakFrontierLe.mono fun b => by
-    cases b <;> simp [σ, AddressSpaceMode.canGrow, frontierOf, State.init, Data.init, st,
-      AddressSpace.ofList]
 
 /-- Propagate `SafeWithin` backward across any pure step to `.next`. -/
 theorem safeWithin_of_pure [DecidableEq ι] {w horizon : ℕ} {p : Program σ B r}
