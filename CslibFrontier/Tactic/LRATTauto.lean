@@ -525,15 +525,17 @@ private def premiseVars {n : ℕ} (G : Proposition (Fin n)) :
 definitional clauses of its subformulas, or the clause of its `imp` node asserting it. These
 premises form an unsatisfiable core, up to the `imp` nodes, which the formula rebuilt from them
 replaces. -/
-private def usedPremises (f : Formula) (cert : Array LRAT.IntAction) : Array Bool := Id.run do
+private def usedPremises (f : Formula) (φ : CNF ℕ) (cert : Array LRAT.IntAction) :
+    Array Bool := Id.run do
   let n := f.atoms.size
-  let φ := f.cnf
-  let (vars, _) := premiseVars (f.goal.toProposition n) (f.shapes.toList.map (·.toProposition n))
-    n
+  let (varsList, _) := premiseVars (f.goal.toProposition n)
+    (f.shapes.toList.map (·.toProposition n)) n
+  let vars := varsList.toArray
   -- the premise of each number of a subformula, and of each `imp` node
   let mut owner : Std.HashMap ℕ ℕ := {}
   let mut node : Std.HashMap ℕ ℕ := {}
-  for (pv, i) in vars.zipIdx do
+  for h : i in [:vars.size] do
+    let pv := vars[i]
     for x in [pv.lo:pv.hi] do owner := owner.insert x i
     node := node.insert pv.node i
   let clauses := φ.toArray
@@ -656,10 +658,11 @@ afresh, and the generator refutes that formula. If it does not, `f` and its cert
 returned. If `f` is satisfiable, the error shows the assignment. -/
 private def solveFormula (g : MVarId) (f : Formula) :
     MetaM (Formula × Array LRAT.IntAction) := do
-  match ← certFor f.cnf with
+  let φ := f.cnf
+  match ← certFor φ with
   | .error σ => throwError countermodel f σ
   | .ok cert =>
-    let used := usedPremises f cert
+    let used := usedPremises f φ cert
     if used.all id then return (f, cert)
     let ps := (f.premises.zip used).filterMap fun (p, u) => if u then some p else none
     let core ← readFormula g ps false

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 public import Mathlib.Algebra.MvPolynomial.CommRing
 public meta import Lean.Elab.Tactic.Omega
+public meta import CslibFrontier.Tactic.PolyDegreeUtil
 
 /-!
 # Structural upper bounds on `MvPolynomial.totalDegree`
@@ -64,57 +65,27 @@ protected theorem totalDegree_aeval_le_mul {σ τ R S : Type*} [CommSemiring R] 
   rw [← Finset.sum_mul]
   exact Nat.mul_le_mul_right k (MvPolynomial.le_totalDegree hm)
 
+end Cslib.Tactic.TotalDegree
+
+end
+
+public meta section
+
+namespace Cslib.Tactic.TotalDegree
+
 open Lean Meta Elab Tactic
+open PolyDegreeUtil
 
-private meta def natVal? (e : Expr) : Option ℕ :=
-  match e.consumeMData with
-  | .lit (.natVal n) => some n
-  | e => match_expr e with
-    | Zero.zero _ _ => some 0
-    | One.one _ _ => some 1
-    | OfNat.ofNat _ n _ => n.rawNatLit?
-    | _ => none
-
-private meta def totalDegreeInfo? (e : Expr) : Option (Expr × Expr × Expr × Expr) :=
+private def totalDegreeInfo? (e : Expr) : Option (Expr × Expr × Expr × Expr) :=
   match_expr e.consumeMData with
   | MvPolynomial.totalDegree R σ inst p => some (R, σ, inst, p.consumeMData)
   | _ => none
 
-private meta def collectTotalDegreeArgs (e : Expr) : MetaM (Array Expr) := do
-  let ref ← IO.mkRef (#[] : Array Expr)
-  (← instantiateMVars e).forEach fun sub => do
-    if let some (_, _, _, q) := totalDegreeInfo? sub then
-      if !q.hasLooseBVars then ref.modify (·.push q)
-  ref.get
+private def totalDegreeArg? (e : Expr) : Option Expr :=
+  (totalDegreeInfo? e).map (·.2.2.2)
 
-private meta def collectHypAtoms : MetaM (Array Expr) := do
-  let mut out : Array Expr := #[]
-  for ldecl in ← getLCtx do
-    if !ldecl.isImplementationDetail then out := out ++ (← collectTotalDegreeArgs ldecl.type)
-  return out
-
-private meta def inAtoms (atoms : Array Expr) (p : Expr) : MetaM Bool :=
-  atoms.anyM fun a => withNewMCtxDepth <| withTransparency .reducible (isDefEq a p)
-
-/-- Expand one layer of core beta/`letE` reduction or a local `let`/`set` binding (including a
-local `let`-bound bundled homomorphism applied via `DFunLike.coe`), without unfolding global
-definitions or terms in `avoid`. -/
-private meta def expandNonAtom? (avoid : Array Expr) (p : Expr) : MetaM (Option Expr) := do
-  if ← inAtoms avoid p then return none
-  let p' := (← whnfCore p).consumeMData
-  if p' != p then return some p'
-  if let .fvar id := p.getAppFn then
-    if let some val := (← id.getDecl).value? then
-      return some (val.beta p.getAppArgs).consumeMData
-  match_expr p with
-  | DFunLike.coe F α β inst fn arg =>
-    if let .fvar id := fn.consumeMData then
-      if let some val := (← id.getDecl).value? then
-        return some (mkAppN p.getAppFn #[F, α, β, inst, val, arg]).consumeMData
-  | _ => pure ()
-  return none
-
-private meta partial def splitConj (pf ty : Expr) : Array (Expr × Expr) :=
+/-- Recursively split a conjunction proof `(pf : ty)` into its leaf conjuncts. -/
+private partial def splitConj (pf ty : Expr) : Array (Expr × Expr) :=
   match_expr ty.consumeMData with
   | And a b =>
     splitConj (mkApp3 (.const ``And.left []) a b pf) a ++
@@ -125,7 +96,7 @@ private meta partial def splitConj (pf ty : Expr) : Array (Expr × Expr) :=
 conjunction-wrapped, or membership-guarded), without assigning outer metavariables or replacing
 terms in `avoid`. Prefers non-`totalDegree` bounds and skips self-equal or already-visited
 `totalDegree` bounds. -/
-private meta def lookupLocalBound? (p : Expr) (avoid : Array Expr) (allowTdRhs : Bool := true)
+private def lookupLocalBound? (p : Expr) (avoid : Array Expr) (allowTdRhs : Bool := true)
     (seen : Array Expr := #[]) (extra : Array Name := #[]) : MetaM (Option (Expr × Expr)) := do
   if ← inAtoms avoid p then return none
   let lctx ← getLCtx
@@ -149,19 +120,7 @@ private meta def lookupLocalBound? (p : Expr) (avoid : Array Expr) (allowTdRhs :
           let some (_, lhs, rhs) := leafBody.consumeMData.le? | failure
           let some (_, _, _, q) := totalDegreeInfo? lhs | failure
           guard (← withTransparency .reducible (isDefEq q p))
-          for mv in mvs ++ mvs2 do
-            if ← mv.mvarId!.isAssigned then continue
-            let ty ← instantiateMVars (← mv.mvarId!.getType)
-            if (← isClass? ty).isSome then
-              let .some inst ← trySynthInstance ty | failure
-              guard (← isDefEq mv inst)
-            else
-              guard (← isProp ty)
-              guard (← lctx.anyM fun h => do
-                if h.isImplementationDetail || h.isAuxDecl then return false
-                return (← observing? do
-                  guard (← isDefEq (← instantiateMVars h.type) ty)
-                  guard (← isDefEq mv h.toExpr)).isSome)
+          dischargeBoundMVars lctx (mvs ++ mvs2) (allowTypeclasses := true)
           let rhs' ← instantiateMVars rhs
           let pf ← instantiateMVars (mkAppN leafPf mvs2)
           guard (!rhs'.hasMVar && !pf.hasMVar && !pf.hasLevelMVar)
@@ -179,7 +138,7 @@ private meta def lookupLocalBound? (p : Expr) (avoid : Array Expr) (allowTdRhs :
 
 /-- Peel a degree-preserving unary wrapper (`-a`, `c • a`, `rename f a`, `map φ a`), returning
 `(inner, combinerName, stepProof)`. -/
-private meta def peelUnary? (p : Expr) : MetaM (Option (Expr × Name × Expr)) := do
+private def peelUnary? (p : Expr) : MetaM (Option (Expr × Name × Expr)) := do
   match_expr p with
   | Neg.neg _ _ a =>
     return some (a, ``le_of_eq_of_le, ← mkAppM ``MvPolynomial.totalDegree_neg #[a])
@@ -201,31 +160,7 @@ private meta def peelUnary? (p : Expr) : MetaM (Option (Expr × Name × Expr)) :
     | _ => return none
   | _ => return none
 
-private meta def simplifyMulBound (a b pf : Expr) : MetaM (Expr × Expr × Bool × Bool) := do
-  let fold r lem arg :=
-    return (r, ← mkAppM ``le_of_le_of_eq #[pf, ← mkAppM lem #[arg]], true, false)
-  match natVal? a, natVal? b with
-  | some 0, _ => fold (mkNatLit 0) ``Nat.zero_mul b
-  | _, some 0 => fold (mkNatLit 0) ``Nat.mul_zero a
-  | some 1, _ => fold b ``Nat.one_mul b
-  | _, some 1 => fold a ``Nat.mul_one a
-  | _, _ => return (← mkAppM ``HMul.hMul #[a, b], pf, true, false)
-
-private meta def combineAddSub (rawLem leLem : Name) (a b da pa db pb : Expr) :
-    MetaM (Expr × Expr × Bool × Bool) := do
-  if natVal? da == some 0 then
-    return (db, ← mkAppM leLem #[← mkAppM ``le_trans #[pa, ← mkAppM ``Nat.zero_le #[db]], pb],
-      true, false)
-  else if natVal? db == some 0 then
-    return (da, ← mkAppM leLem #[pa, ← mkAppM ``le_trans #[pb, ← mkAppM ``Nat.zero_le #[da]]],
-      true, false)
-  else if da == db then
-    return (da, ← mkAppM leLem #[pa, pb], true, false)
-  else
-    let pf ← mkAppM ``le_trans #[← mkAppM rawLem #[a, b], ← mkAppM ``max_le_max #[pa, pb]]
-    return (← mkAppM ``Max.max #[da, db], pf, true, false)
-
-private meta def combineIte (leLem : Name) (σ R inst c instDec a b da pa db pb : Expr) :
+private def combineIte (leLem : Name) (σ R inst c instDec a b da pa db pb : Expr) :
     MetaM (Expr × Expr × Bool × Bool) := do
   let lift pf hle := do
     forallBoundedTelescope (← inferType pf) (some 1) fun xs _ => do
@@ -242,7 +177,7 @@ private meta def combineIte (leLem : Name) (σ R inst c instDec a b da pa db pb 
       (← lift pb (← mkAppM ``le_max_right #[da, db]))
 
 /-- Synthesize `(bound, proof, changed, fromTdLookup)` with `proof : p.totalDegree ≤ bound`. -/
-private meta partial def boundOf (atoms avoid seen : Array Expr) (extra : Array Name)
+private partial def boundOf (atoms avoid seen : Array Expr) (extra : Array Name)
     (useHypBounds allowTdRhs : Bool) (R σ inst : Expr) (allowAtom : Bool) (p : Expr) :
     MetaM (Expr × Expr × Bool × Bool) := do
   let p := p.consumeMData
@@ -268,7 +203,7 @@ private meta partial def boundOf (atoms avoid seen : Array Expr) (extra : Array 
   let fallback : MetaM (Expr × Expr × Bool × Bool) := do
     if let some (b, pf) ← lookupLocalBound? p avoid allowTdRhs seen extra then
       return (b, pf, true, (totalDegreeInfo? b).isSome)
-    if let some p' ← expandNonAtom? avoid p then
+    if let some p' ← expandNonAtom? avoid p (unfoldLets := true) then
       return ← boundOf atoms avoid seen extra useHypBounds allowTdRhs R σ inst true p'
     mkAtom
   let boundIte (leLem : Name) (c instDec a b : Expr) (isDep : Bool) :
@@ -292,27 +227,29 @@ private meta partial def boundOf (atoms avoid seen : Array Expr) (extra : Array 
   | HAdd.hAdd _ _ _ _ a b =>
     let (da, pa, _, _) ← boundOf atoms avoid seen extra useHypBounds allowTdRhs R σ inst true a
     let (db, pb, _, _) ← boundOf atoms avoid seen extra useHypBounds allowTdRhs R σ inst true b
-    combineAddSub ``MvPolynomial.totalDegree_add ``MvPolynomial.totalDegree_add_le a b da pa db pb
+    let (d, pf) ← combineAddSubBound ``MvPolynomial.totalDegree_add
+      (some ``MvPolynomial.totalDegree_add_le) a b da pa db pb
+    return (d, pf, true, false)
   | HSub.hSub _ _ _ _ a b =>
     let (da, pa, _, _) ← boundOf atoms avoid seen extra useHypBounds allowTdRhs R σ inst true a
     let (db, pb, _, _) ← boundOf atoms avoid seen extra useHypBounds allowTdRhs R σ inst true b
-    combineAddSub ``MvPolynomial.totalDegree_sub ``MvPolynomial.totalDegree_sub_le a b da pa db pb
+    let (d, pf) ← combineAddSubBound ``MvPolynomial.totalDegree_sub
+      (some ``MvPolynomial.totalDegree_sub_le) a b da pa db pb
+    return (d, pf, true, false)
   | HMul.hMul _ _ _ _ a b =>
     let (da, pa, _, _) ← boundOf atoms avoid seen extra useHypBounds allowTdRhs R σ inst true a
     let (db, pb, _, _) ← boundOf atoms avoid seen extra useHypBounds allowTdRhs R σ inst true b
     let pf ← mkAppM ``MvPolynomial.totalDegree_mul_le #[pa, pb]
-    if natVal? da == some 0 then
-      return (db, ← mkAppM ``le_of_le_of_eq #[pf, ← mkAppM ``Nat.zero_add #[db]], true, false)
-    else if natVal? db == some 0 then
-      return (da, ← mkAppM ``le_of_le_of_eq #[pf, ← mkAppM ``Nat.add_zero #[da]], true, false)
-    else return (← mkAppM ``HAdd.hAdd #[da, db], pf, true, false)
+    let (d, pf') ← simplifyAddZeroBound da db pf
+    return (d, pf', true, false)
   | HPow.hPow _ _ _ _ a n =>
     let (da, pa, ch, _) ← boundOf atoms avoid seen extra useHypBounds allowTdRhs R σ inst true a
     let (da, pa) ← if ch then pure (da, pa) else
       pure <| (← lookupLocalBound? a avoid allowTdRhs seen extra).getD (da, pa)
     let pf ← mkAppM ``le_trans
       #[← mkAppM ``MvPolynomial.totalDegree_pow #[a, n], ← mkAppM ``Nat.mul_le_mul_left #[n, pa]]
-    simplifyMulBound n da pf
+    let (d, pf') ← simplifyMulBound n da pf
+    return (d, pf', true, false)
   | ite _ c instDec a b => boundIte ``TotalDegree.totalDegree_ite_le c instDec a b false
   | dite _ c instDec a b => boundIte ``TotalDegree.totalDegree_dite_le c instDec a b true
   | Finset.prod _ _ _ s f =>
@@ -326,7 +263,8 @@ private meta partial def boundOf (atoms avoid seen : Array Expr) (extra : Array 
         let hfun ← mkLambdaFVars #[i, hi] pi
         if !di.containsFVar i.fvarId! then
           let pf ← mkAppM ``MvPolynomial.totalDegree_finsetProd_le_card_mul #[hfun]
-          return some (← simplifyMulBound (← mkAppM ``Finset.card #[s]) di pf)
+          let (d, pf') ← simplifyMulBound (← mkAppM ``Finset.card #[s]) di pf
+          return some (d, pf', true, false)
         else
           return some (← mkAppM ``Finset.sum #[s, ← mkLambdaFVars #[i] di],
             ← mkAppM ``MvPolynomial.totalDegree_finsetProd_le #[hfun], true, false)
@@ -368,12 +306,13 @@ private meta partial def boundOf (atoms avoid seen : Array Expr) (extra : Array 
         let some (_, _, _, p') := totalDegreeInfo? lhs | failure
         guard (← withNewMCtxDepth (isDefEq p' p))
         let pf ← mkAppM ``le_trans #[h1, ← mkAppM ``Nat.mul_le_mul_right #[dg, pP]]
-        simplifyMulBound dP dg pf
+        let (d, pf') ← simplifyMulBound dP dg pf
+        return (d, pf', true, false)
       if let some res := res? then return res else fallback
     | _ => fallback
   | _ => fallback
 
-private meta def assertSupportBounds (g : MVarId) : MetaM MVarId := do
+private def assertSupportBounds (g : MVarId) : MetaM MVarId := do
   let toAssert ← g.withContext do
     let mut out : Array (Expr × Expr) := #[]
     for decl in ← getLCtx do
@@ -392,47 +331,18 @@ private meta def assertSupportBounds (g : MVarId) : MetaM MVarId := do
     return out
   toAssert.foldlM (init := g) fun g (ty, pf) => return (← (← g.assert `td_supp ty pf).intro1).2
 
-private meta def tryCloseNatGoal (extraThms : Option SimpTheorems) (g : MVarId) :
-    TacticM (List MVarId) := do
-  let runIsolated (k : MVarId → TacticM Unit) : TacticM Bool := do
-    let target ← g.withContext <| instantiateMVars (← g.getType)
-    let saved ← getGoals
-    let pf? ← g.withContext <| observing? (withNewMCtxDepth do
-      let g' ← mkFreshExprSyntheticOpaqueMVar target
-      let mut m := g'.mvarId!
-      for fvarId in ← m.getNondepPropHyps do
-        if (← m.withContext <| instantiateMVars (← fvarId.getType)).hasMVar then
-          m ← m.clear fvarId
-      k m
-      guard (← getUnsolvedGoals).isEmpty
-      instantiateMVars g')
-    setGoals saved
-    if let some pf := pf? then g.assign pf; return true
-    return false
-  let omegaTac (m : MVarId) : TacticM Unit := do
-    setGoals [m]
-    evalTactic (← `(tactic| first | exact le_rfl | exact Nat.zero_le _ | omega))
-  if ← runIsolated omegaTac then return []
-  if ← runIsolated fun m => do
+private def tryCloseNatGoal (extraThms : Option SimpTheorems) (g : MVarId) :
+    TacticM (List MVarId) :=
+  tryCloseNatGoalWith (fun m => do
     let m ← assertSupportBounds m
     let mut thms : SimpTheorems := ← ({} : SimpTheorems).addDeclToUnfold ``Finsupp.sum
     for n in #[``Finset.card_univ, ``Fintype.card_fin, ``Finset.mem_range,
         ``Finset.mem_antidiagonal, ``List.length_cons, ``id_eq] do thms ← thms.addConst n
     if (← getEnv).contains `Finsupp.degree_apply then thms ← thms.addConst `Finsupp.degree_apply
     let allThms := match extraThms with | some et => #[thms, et] | none => #[thms]
-    let (some (_, m'), _) ← simpGoal m (← Simp.mkContext (simpTheorems := allThms))
-      (fvarIdsToSimp := ← m.getNondepPropHyps) | setGoals []; return
-    omegaTac m'
-  then return []
-  return [g]
+    return (m, allThms)) g
 
-private meta def assignStep (g : MVarId) (combName : Name) (stepPf newLhs rhs : Expr) :
-    MetaM MVarId := do
-  let g' ← mkFreshExprSyntheticOpaqueMVar (← mkAppM ``LE.le #[newLhs, rhs])
-  g.assign (← mkAppM combName #[stepPf, g'])
-  return g'.mvarId!
-
-private meta partial def reduceLeGoal (atoms avoid seen : Array Expr) (extra : Array Name)
+private partial def reduceLeGoal (atoms avoid seen : Array Expr) (extra : Array Name)
     (extraThms : Option SimpTheorems) (allowAtom : Bool) (tdFuel : ℕ) (g : MVarId) :
     TacticM (List MVarId × Bool) := g.withContext do
   let target := (← instantiateMVars (← g.getType)).consumeMData
@@ -445,7 +355,7 @@ private meta partial def reduceLeGoal (atoms avoid seen : Array Expr) (extra : A
     if done || allowAtom then return (rem, done)
   if let some (b, pf) ← lookupLocalBound? p avoid (tdFuel > 0) seen extra then
     let s ← saveState
-    let rem ← tryCloseNatGoal extraThms (← assignStep g ``le_trans pf b rhs)
+    let rem ← tryCloseNatGoal extraThms (← assignStep false g ``le_trans pf b rhs)
     if rem.isEmpty then return ([], true)
     restoreState s
   let recurse (gs : List MVarId) : TacticM (List MVarId × Bool) := do
@@ -453,7 +363,7 @@ private meta partial def reduceLeGoal (atoms avoid seen : Array Expr) (extra : A
     for sg in gs do out := out ++ (← reduceLeGoal atoms avoid seen extra extraThms true tdFuel sg).1
     return (out, true)
   if let some (a, comb, h) ← peelUnary? p then
-    return ← recurse [← assignStep g comb h (← mkAppM ``MvPolynomial.totalDegree #[a]) rhs]
+    return ← recurse [← assignStep false g comb h (← mkAppM ``MvPolynomial.totalDegree #[a]) rhs]
   match_expr p with
   | HAdd.hAdd _ _ _ _ _ _ => recurse (← g.applyConst ``MvPolynomial.totalDegree_add_le)
   | HSub.hSub _ _ _ _ _ _ => recurse (← g.applyConst ``MvPolynomial.totalDegree_sub_le)
@@ -467,26 +377,25 @@ private meta partial def reduceLeGoal (atoms avoid seen : Array Expr) (extra : A
     let gs ← g.applyConst ``MvPolynomial.totalDegree_finsetSum_le
     recurse (← gs.mapM fun sg => return (← sg.introN 2).2)
   | _ =>
-    if let some p' ← expandNonAtom? avoid p then
-      let s ← saveState
+    let mkTd p' := do
       let newTd ← mkAppOptM ``MvPolynomial.totalDegree #[some R, some σ, some inst, some p']
-      let g' ← g.replaceTargetDefEq (← mkAppM ``LE.le #[newTd, rhs])
-      let (rem, prog) ← reduceLeGoal atoms avoid seen extra extraThms allowAtom tdFuel g'
-      if prog then return (rem, true)
-      restoreState s
+      mkAppM ``LE.le #[newTd, rhs]
+    if let some rem ← tryExpandGoal avoid true p g mkTd
+        (reduceLeGoal atoms avoid seen extra extraThms allowAtom tdFuel) then
+      return (rem, true)
     let (bound, pf, changed, fromTdLookup) ←
       boundOf atoms avoid seen extra false (tdFuel > 0) R σ inst false p
     if !changed then return ← finish g
     if (totalDegreeInfo? bound).isSome then
       let s ← saveState
-      let g' ← assignStep g ``le_trans pf bound rhs
+      let g' ← assignStep false g ``le_trans pf bound rhs
       if tdFuel == 0 then return (← tryCloseNatGoal extraThms g', true)
       let (rem, prog) ← reduceLeGoal atoms avoid (seen.push p) extra extraThms true (tdFuel - 1) g'
       if !fromTdLookup || prog then return (rem, true)
       restoreState s; return ← finish g
-    return (← tryCloseNatGoal extraThms (← assignStep g ``le_trans pf bound rhs), true)
+    return (← tryCloseNatGoal extraThms (← assignStep false g ``le_trans pf bound rhs), true)
 
-private meta def processArgs (g : MVarId) (args : Array (TSyntax `term)) :
+private def processArgs (g : MVarId) (args : Array (TSyntax `term)) :
     TacticM (Option MVarId × Array Name × Option SimpTheorems) := do
   let mut thms : SimpTheorems := {}
   let mut hasThms := false
@@ -557,7 +466,8 @@ elab_rules : tactic
     let some g := g? | replaceMainGoal []; return
     let (target, rhs) ← checkTarget g
     let (rem, progress) ← g.withContext do
-      reduceLeGoal (← collectHypAtoms) (← collectTotalDegreeArgs rhs) #[] extra extraThms false 4 g
+      reduceLeGoal (← collectHypAtoms totalDegreeArg?) (← collectDegreeArgs totalDegreeArg? rhs)
+        #[] extra extraThms false 4 g
     unless progress do
       throwError "total_degree: nothing to decompose in{indentExpr target}"
     replaceMainGoal rem

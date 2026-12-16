@@ -164,8 +164,13 @@ class WrapperUnitTests(unittest.TestCase):
         pure.update(re.findall(r"`CslibFrontier\.Tactic\.([A-Za-z0-9_.]+)", block))
         non_pure = {
             "BindChain", "CertificatePreparation", "CheckNatIntervals", "FailureNote",
+            "FinsetCard.Carrier", "FinsetCard.Collect", "FinsetCard.Kernel",
             "Fits.Core", "Fits.Dominance", "Fits.Nonlinear",
+            "GameHop.Core", "GameHop.HopMatch",
             "KernelExplain",
+            "NatLog.Expr", "NatLog.GroundSafety", "NatLog.PowBounds", "NatLog.Saturate",
+            "Negligible.ToNNReal",
+            "PolyDegreeUtil",
             "PolyTime.CertificateRules", "PolyTime.ControlFlow", "PolyTime.PlainBoundary",
             "PolyTime.Simp", "PositivityLemma",
             "Realize.Call", "Realize.Core", "Realize.Engine", "Realize.Glue", "Realize.Normalize",

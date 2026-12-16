@@ -253,8 +253,23 @@ private def unwrapWrappers (g : MVarId) (wraps : Array FVarId) : MetaM MVarId :=
     if wraps.contains fid then continue
     g ← g.withContext do
       let some ld := (← getLCtx).find? fid | return g
-      if let some t' ← stripIf ld.type then return ← g.replaceLocalDeclDefEq fid t'
-      return g
+      let t'? ← stripIf ld.type
+      let v'? ← match ld.value? with
+        | some v => stripIf v
+        | none => pure none
+      match t'?, v'? with
+      | none, none => return g
+      | some t', none => return ← g.replaceLocalDeclDefEq fid t'
+      | _, some v' =>
+        let lctxNew := (← getLCtx).modifyLocalDecl fid fun d =>
+          let d := match t'? with | some t' => d.setType t' | none => d
+          d.setValue v'
+        withLCtx' lctxNew do
+          withLocalInstances [lctxNew.get! fid] do
+            let mvarDecl ← g.getDecl
+            let mvarNew ← mkFreshExprMVar mvarDecl.type mvarDecl.kind mvarDecl.userName
+            g.assign mvarNew
+            return mvarNew.mvarId!
   g ← g.withContext do
     if let some tgt' ← stripIf (← g.getType) then return ← g.replaceTargetDefEq tgt'
     return g

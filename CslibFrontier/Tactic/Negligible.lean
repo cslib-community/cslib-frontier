@@ -7,12 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Negligible.Dyadic
+public import CslibFrontier.Tactic.Negligible.ToNNReal
 public meta import Lean.Elab.Tactic.Omega
 public meta import Lean.Elab.Tactic.Simp
 public meta import Mathlib.Tactic.FunProp
 public meta import Mathlib.Tactic.NormNum
 public meta import Mathlib.Tactic.Positivity
+public meta import CslibFrontier.Tactic.OptionMatch
 
 /-!
 # Closing cryptographic negligibility bounds
@@ -45,24 +46,7 @@ public section
 
 namespace Cslib.Tactic.Negligible
 
-open Lean Meta Elab Tactic Cslib.Crypto
 open scoped NNReal
-
-/-- Bound `Real.toNNReal x` by `u` when `(u : ℝ) = x`. -/
-theorem toNNReal_le_of_coe_eq {u : ℝ≥0} {x : ℝ} (h : (u : ℝ) = x) : Real.toNNReal x ≤ u := by
-  rw [← h, Real.toNNReal_coe]
-
-/-- Monotonicity of `Real.toNNReal` across addition without nonnegativity hypotheses. -/
-theorem toNNReal_add_le_of_le {a b : ℝ} {u₁ u₂ : ℝ≥0}
-    (h₁ : Real.toNNReal a ≤ u₁) (h₂ : Real.toNNReal b ≤ u₂) :
-    Real.toNNReal (a + b) ≤ u₁ + u₂ :=
-  Real.toNNReal_add_le.trans (add_le_add h₁ h₂)
-
-/-- Monotonicity of `Real.toNNReal` across `Real.sqrt` without nonnegativity hypotheses. -/
-theorem toNNReal_sqrt_le_of_le {a : ℝ} {u : ℝ≥0} (h : Real.toNNReal a ≤ u) :
-    Real.toNNReal (Real.sqrt a) ≤ NNReal.sqrt u := by
-  rw [Real.sqrt, Real.toNNReal_coe, NNReal.sqrt_le_sqrt]
-  exact h
 
 /-- Pull `Nat.cast` out across `+ 1` in `ℝ≥0`. -/
 theorem natCast_add_one_eq (m : ℕ) : (m : ℝ≥0) + 1 = ((m + 1 : ℕ) : ℝ≥0) :=
@@ -92,13 +76,23 @@ theorem natCast_mul_ofNat_eq (m k : ℕ) [k.AtLeastTwo] :
     (m : ℝ≥0) * ofNat(k) = ((m * ofNat(k) : ℕ) : ℝ≥0) :=
   (Nat.cast_mul m ofNat(k)).symm
 
+end Cslib.Tactic.Negligible
+
+end
+
+public meta section
+
+namespace Cslib.Tactic.Negligible
+
+open Lean Meta Elab Tactic Cslib.Crypto
+
 /-- Certificate lemmas deriving `Cslib.PolynomiallyBounded` from local unary polynomial-time
 hypotheses when their module is imported. -/
-private meta def unaryPolyCertificateLemmas : List Name :=
+private def unaryPolyCertificateLemmas : List Name :=
   [`Turing.MultiTapeTM.ComputableInPolyTime.polynomiallyBounded]
 
 /-- Apply a unary polynomial-time certificate lemma `lem` to local hypothesis `h`, if it unifies. -/
-private meta def applyUnaryCertificate? (lem : Name) (h : Expr) : MetaM (Option Expr) := do
+private def applyUnaryCertificate? (lem : Name) (h : Expr) : MetaM (Option Expr) := do
   let env ← getEnv
   unless env.contains lem do return none
   let c ← mkConstWithFreshMVarLevels lem
@@ -117,7 +111,7 @@ private meta def applyUnaryCertificate? (lem : Name) (h : Expr) : MetaM (Option 
   return some pf
 
 /-- Whether `ty` is `ℕ`, `ℝ≥0`, `ℝ`, or `ℕ → ℕ` / `ℕ → ℝ≥0` / `ℕ → ℝ`. -/
-private meta def isScalarOrParamFunType (ty : Expr) : MetaM Bool := do
+private def isScalarOrParamFunType (ty : Expr) : MetaM Bool := do
   let ty ← whnfR ty
   if ty.isConstOf ``Nat || ty.isConstOf ``NNReal || ty.isConstOf ``Real then
     return true
@@ -129,31 +123,16 @@ private meta def isScalarOrParamFunType (ty : Expr) : MetaM Bool := do
   | _ => return false
 
 /-- Whether `ty` is `ℕ → ℕ` up to reducible unfolding. -/
-private meta def isNatToNatType (ty : Expr) : MetaM Bool := do
+private def isNatToNatType (ty : Expr) : MetaM Bool := do
   match ← whnfR ty with
   | .forallE _ d b _ => return d.isConstOf ``Nat && !b.hasLooseBVars && (← whnfR b).isConstOf ``Nat
   | _ => return false
-
-/-- Expand inline `Expr.letE` nodes and local `let` declarations satisfying `shouldUnfold`, then
-beta-reduce. -/
-private meta partial def expandSelectedLets (shouldUnfold : FVarId → Bool) (e : Expr) :
-    MetaM Expr := do
-  let step (e : Expr) : MetaM TransformStep := do
-    match e with
-    | .letE _ _ v b _ => return .visit (b.instantiate1 v)
-    | .fvar id =>
-      if shouldUnfold id then
-        if let some v ← id.getValue? then
-          return .visit v
-      return .continue
-    | _ => return .continue
-  Core.betaReduce (← Meta.transform (← instantiateMVars e) (pre := step))
 
 /-- Prevent `isDefEq` inside `fun_prop` from unfolding `Negligible`,
 `Asymptotics.SuperpolynomialDecay`, or `Polynomially*` into `Filter.Tendsto` / `nhds 0` when a
 closure rule fails to unify, while keeping `.default` transparency for `NNReal`/`Real` arithmetic
 instances and `disch` tactics. -/
-private meta def withNoUnfoldNegligible {α : Type} (act : TacticM α) : TacticM α :=
+private def withNoUnfoldNegligible {α : Type} (act : TacticM α) : TacticM α :=
   withCanUnfoldPred (fun cfg info => do
     if info.name == ``Cslib.Crypto.Negligible ||
         info.name == ``Asymptotics.SuperpolynomialDecay ||
@@ -164,10 +143,12 @@ private meta def withNoUnfoldNegligible {α : Type} (act : TacticM α) : TacticM
     canUnfoldDefault cfg info) act
 
 /-- Try proving `PolynomiallyBounded p` in `g`'s context via `fun_prop` without unfolding local
-`let` bindings or `Negligible`/`Polynomially*` predicates. -/
-private meta def provePolynomiallyBoundedOnGoal? (g : MVarId) (p : Expr) : MetaM (Option Expr) :=
+`let` bindings or `Negligible`/`Polynomially*` predicates, preserving the message log on failure. -/
+private def provePolynomiallyBoundedOnGoal? (g : MVarId) (p : Expr) : MetaM (Option Expr) :=
   g.withContext do
     let saved ← saveState
+    let savedMsgs ← Core.getMessageLog
+    Core.resetMessageLog
     let goalTy := mkApp (mkConst ``Cslib.PolynomiallyBounded) p
     let mvar ← mkFreshExprSyntheticOpaqueMVar goalTy
     try
@@ -175,161 +156,25 @@ private meta def provePolynomiallyBoundedOnGoal? (g : MVarId) (p : Expr) : MetaM
         withConfig (fun cfg => { cfg with zetaDelta := false }) <|
           withNoUnfoldNegligible <|
             evalTactic (← `(tactic| fun_prop))).run'
-      unless gs.isEmpty do
+      let probeMsgs ← Core.getMessageLog
+      unless gs.isEmpty && !probeMsgs.hasErrors do
         saved.restore
+        Core.setMessageLog savedMsgs
         return none
       let pf ← instantiateMVars mvar
-      if pf.hasExprMVar then
+      if pf.hasExprMVar || pf.hasSorry then
         saved.restore
+        Core.setMessageLog savedMsgs
         return none
+      Core.setMessageLog (savedMsgs ++ probeMsgs)
       return some pf
     catch _ =>
       saved.restore
+      Core.setMessageLog savedMsgs
       return none
-
-/-- Try proving `0 ≤ x` in `ℝ` using `positivity` or `norm_num`. -/
-private meta def proveRealNonneg? (x : Expr) : MetaM (Option Expr) := do
-  let saved ← saveState
-  let zero ← mkNumeral (mkConst ``Real) 0
-  let goalTy ← mkAppM ``LE.le #[zero, x]
-  let mvar ← mkFreshExprSyntheticOpaqueMVar goalTy
-  try
-    let gs ← (Tactic.run mvar.mvarId! do
-      evalTactic (← `(tactic| first | positivity | norm_num))).run'
-    unless gs.isEmpty do
-      saved.restore
-      return none
-    let pf ← instantiateMVars mvar
-    if pf.hasExprMVar then
-      saved.restore
-      return none
-    return some pf
-  catch _ =>
-    saved.restore
-    return none
-
-/-- Structurally lift a nonnegative `x : ℝ` to `(u : ℝ≥0, hcoe : (u : ℝ) = x)`, or `none`. -/
-private meta partial def liftNonnegReal? (x : Expr) : MetaM (Option (Expr × Expr)) := do
-  let x := (← instantiateMVars x).consumeMData
-  if x.isAppOfArity ``NNReal.toReal 1 then
-    return some (x.appArg!, ← mkEqRefl x)
-  if x.isAppOfArity ``Subtype.val 2 then
-    if (← inferType x.appArg!).isConstOf ``NNReal then
-      return some (x.appArg!, ← mkEqRefl x)
-  if x.isAppOfArity ``ENNReal.toReal 1 then
-    let u ← mkAppM ``ENNReal.toNNReal #[x.appArg!]
-    return some (u, ← mkEqRefl x)
-  if x.isAppOfArity ``Nat.cast 3 then
-    let m := x.appArg!
-    let u ← mkAppOptM ``Nat.cast #[some (mkConst ``NNReal), none, some m]
-    let pf ← mkAppM ``NNReal.coe_natCast #[m]
-    return some (u, pf)
-  if x.isAppOfArity ``OfNat.ofNat 3 then
-    if let some k := (x.getArg! 1).rawNatLit? then
-      let u ← mkNumeral (mkConst ``NNReal) k
-      return some (u, ← mkEqRefl x)
-  if x.isAppOfArity ``Zero.zero 2 then
-    let u ← mkNumeral (mkConst ``NNReal) 0
-    return some (u, mkConst ``NNReal.coe_zero)
-  if x.isAppOfArity ``One.one 2 then
-    let u ← mkNumeral (mkConst ``NNReal) 1
-    return some (u, mkConst ``NNReal.coe_one)
-  for (opName, coeLem) in #[(``HAdd.hAdd, ``NNReal.coe_add), (``HMul.hMul, ``NNReal.coe_mul),
-      (``HDiv.hDiv, ``NNReal.coe_div)] do
-    if x.isAppOfArity opName 6 && (x.getArg! 0).isConstOf ``Real &&
-        (x.getArg! 1).isConstOf ``Real then
-      if let some (u₁, h₁) ← liftNonnegReal? (x.getArg! 4) then
-        if let some (u₂, h₂) ← liftNonnegReal? (x.getArg! 5) then
-          let u ← mkAppM opName #[u₁, u₂]
-          let hcoe ← mkAppM coeLem #[u₁, u₂]
-          let hcong ← mkCongr (← mkCongrArg x.appFn!.appFn! h₁) h₂
-          return some (u, ← mkEqTrans hcoe hcong)
-  if x.isAppOfArity ``Inv.inv 3 && (x.getArg! 0).isConstOf ``Real then
-    if let some (u₁, h₁) ← liftNonnegReal? x.appArg! then
-      let u ← mkAppM ``Inv.inv #[u₁]
-      let hinv ← mkAppM ``NNReal.coe_inv #[u₁]
-      let hcong ← mkCongrArg x.appFn! h₁
-      return some (u, ← mkEqTrans hinv hcong)
-  if x.isAppOfArity ``HPow.hPow 6 && (x.getArg! 0).isConstOf ``Real &&
-      (x.getArg! 1).isConstOf ``Nat then
-    let k := x.getArg! 5
-    if let some (u₁, h₁) ← liftNonnegReal? (x.getArg! 4) then
-      let u ← mkAppM ``HPow.hPow #[u₁, k]
-      let hpow ← mkAppM ``NNReal.coe_pow #[u₁, k]
-      let hcong ← mkCongrFun (← mkCongrArg x.appFn!.appFn! h₁) k
-      return some (u, ← mkEqTrans hpow hcong)
-  if x.isAppOfArity ``Real.sqrt 1 then
-    if let some (u₁, h₁) ← liftNonnegReal? x.appArg! then
-      let u ← mkAppM ``DFunLike.coe #[mkConst ``NNReal.sqrt, u₁]
-      let hsqrt ← mkAppOptM ``Real.coe_sqrt #[some u₁]
-      let hcong ← mkCongrArg (mkConst ``Real.sqrt) h₁
-      return some (u, ← mkEqTrans hsqrt hcong)
-  if x.isAppOfArity ``Finset.sum 5 && (x.getArg! 1).isConstOf ``Real then
-    let s := x.getArg! 3
-    let f := x.getArg! 4
-    if let .forallE idxName dom _ _ ← whnf (← inferType f) then
-      let res? ← withLocalDeclD idxName dom fun i => do
-        let body := (mkApp f i).headBeta
-        let some (uBody, hBody) ← liftNonnegReal? body | return none
-        let uLam ← mkLambdaFVars #[i] uBody
-        let memTy ← mkAppM ``Membership.mem #[s, i]
-        let hLam ← withLocalDeclD `hi memTy fun hi => mkLambdaFVars #[i, hi] hBody
-        return some (uLam, hLam)
-      if let some (uLam, hLam) := res? then
-        let u ← mkAppM ``Finset.sum #[s, uLam]
-        let hsum ← mkAppM ``NNReal.coe_sum #[s, uLam]
-        let hcong ← mkAppM ``Finset.sum_congr #[← mkEqRefl s, hLam]
-        return some (u, ← mkEqTrans hsum hcong)
-  if let some hnonneg ← proveRealNonneg? x then
-    let u ← mkAppM ``Real.toNNReal #[x]
-    let pf ← mkAppM ``Real.coe_toNNReal #[x, hnonneg]
-    return some (u, pf)
-  return none
-
-/-- Bound `Real.toNNReal x` above by `u : ℝ≥0`, returning `(u, pf : x.toNNReal ≤ u)`. -/
-private meta partial def boundToNNReal (x : Expr) : MetaM (Expr × Expr) := do
-  let x := (← instantiateMVars x).consumeMData
-  if let some (u, hcoe) ← liftNonnegReal? x then
-    let pf ← mkAppM ``toNNReal_le_of_coe_eq #[hcoe]
-    return (u, pf)
-  if x.isAppOfArity ``HAdd.hAdd 6 && (x.getArg! 0).isConstOf ``Real &&
-      (x.getArg! 1).isConstOf ``Real then
-    let (u₁, h₁) ← boundToNNReal (x.getArg! 4)
-    let (u₂, h₂) ← boundToNNReal (x.getArg! 5)
-    let u ← mkAppM ``HAdd.hAdd #[u₁, u₂]
-    let pf ← mkAppM ``toNNReal_add_le_of_le #[h₁, h₂]
-    return (u, pf)
-  if x.isAppOfArity ``Real.sqrt 1 then
-    let (u₁, h₁) ← boundToNNReal x.appArg!
-    let u ← mkAppM ``DFunLike.coe #[mkConst ``NNReal.sqrt, u₁]
-    let pf ← mkAppM ``toNNReal_sqrt_le_of_le #[h₁]
-    return (u, pf)
-  let u ← mkAppM ``Real.toNNReal #[x]
-  let pf ← mkAppM ``le_refl #[u]
-  return (u, pf)
-
-/-- Replace a goal `Negligible (fun n => Real.toNNReal (B n))` by `Negligible (fun n => U n)` where
-`Real.toNNReal (B n)` is pushed inward to `U n : ℝ≥0`. -/
-private meta def pushGoalToNNReal : TacticM Unit := withMainContext do
-  let g ← getMainGoal
-  let target := (← instantiateMVars (← g.getType)).consumeMData
-  unless target.isAppOfArity ``Cslib.Crypto.Negligible 1 do return
-  let fn ← Core.betaReduce (← etaExpand target.appArg!)
-  let .lam paramName paramDom body _ := fn | return
-  unless body.isAppOfArity ``Real.toNNReal 1 do return
-  let realBody := body.appArg!
-  let (uFn, hleFn) ← withLocalDeclD paramName paramDom fun n => do
-    let realAtN ← expandSelectedLets (fun _ => false) (realBody.instantiate1 n)
-    let (uAtN, pfAtN) ← boundToNNReal realAtN
-    return (← mkLambdaFVars #[n] uAtN, ← mkLambdaFVars #[n] pfAtN)
-  let newGoalTy := mkApp (mkConst ``Cslib.Crypto.Negligible) uFn
-  let newMVar ← mkFreshExprSyntheticOpaqueMVar newGoalTy
-  let proof ← mkAppM ``Cslib.Crypto.negligible_of_le #[newMVar, hleFn]
-  g.assign proof
-  replaceMainGoal [newMVar.mvarId!]
 
 /-- Collect all `FVarId`s transitively referenced from `e` through local `let` values. -/
-private meta def collectTransitiveLetFVars (lctx : LocalContext) (e : Expr) :
+private def collectTransitiveLetFVars (lctx : LocalContext) (e : Expr) :
     MetaM FVarIdSet := do
   let mut visited : FVarIdSet := {}
   let mut work : Array FVarId := (collectFVars {} (← instantiateMVars e)).fvarIds
@@ -349,7 +194,7 @@ private meta def collectTransitiveLetFVars (lctx : LocalContext) (e : Expr) :
 /-- Harvest `PolynomiallyBounded` facts from local unary `ComputableInPolyTime` hypotheses and
 target-referenced local `ℕ → ℕ` `let` bindings, then unfold remaining numeric `let`s not referenced
 by local `Negligible` hypotheses. -/
-private meta def prepareNegligibleContext : TacticM Unit := withMainContext do
+private def prepareNegligibleContext : TacticM Unit := withMainContext do
   let mut g ← getMainGoal
   let lctx ← getLCtx
   let origTarget ← instantiateMVars (← g.getType)
@@ -426,7 +271,7 @@ private meta def prepareNegligibleContext : TacticM Unit := withMainContext do
       let hyp? ← g.withContext do
         let some decl := (← getLCtx).find? fvarId | return none
         let some val := decl.value? | return none
-        let expanded ← expandSelectedLets
+        let expanded ← Negligible.expandSelectedLets
           (fun id => numericLetIds.contains id && !protectedFVars.contains id) val
         let some hp ← provePolynomiallyBoundedOnGoal? g expanded | return none
         let hypTy := mkApp (mkConst ``Cslib.PolynomiallyBounded) fnExpr
@@ -455,13 +300,14 @@ private meta def prepareNegligibleContext : TacticM Unit := withMainContext do
       | _ => false).isSome
     if !hasUnfoldable then pure g
     else
-      let expanded ← expandSelectedLets shouldUnfold target
+      let expanded ← Negligible.expandSelectedLets shouldUnfold target
       if expanded == target then pure g else g.replaceTargetDefEq expanded
   replaceMainGoal [g]
 
 /-- Normalize pointwise `Pi` operations and `1 / x` in the main `Negligible` goal and any local
-`Negligible` hypotheses that contain `/` or pointwise `+` / `*`. -/
-private meta def normalizeNegligibleForms : TacticM Unit := withMainContext do
+`Negligible` hypotheses that contain `/` or pointwise `+` / `*`, rewriting hypotheses directly by
+`FVarId` so shadowed or inaccessible hypotheses are never skipped. -/
+private def normalizeNegligibleForms : TacticM Unit := withMainContext do
   -- Eta-expand the argument of `Negligible` so `Pi.add_apply` / `Pi.mul_apply` fire.
   let g ← getMainGoal
   let target := (← instantiateMVars (← g.getType)).consumeMData
@@ -478,7 +324,9 @@ private meta def normalizeNegligibleForms : TacticM Unit := withMainContext do
         natCast_add_ofNat_eq, ofNat_add_natCast_eq, ofNat_mul_natCast_eq, natCast_mul_ofNat_eq]))
   catch _ => pure ()
   if (← getUnsolvedGoals).isEmpty then return
-  withMainContext do
+  let mut curGoal ← getMainGoal
+  let (simpCtx, fvarIds) ← curGoal.withContext do
+    let mut ids : Array FVarId := #[]
     for decl in ← getLCtx do
       if decl.isImplementationDetail then continue
       let ty ← instantiateMVars decl.type
@@ -487,17 +335,40 @@ private meta def normalizeNegligibleForms : TacticM Unit := withMainContext do
         e.isConstOf ``HDiv.hDiv || e.isConstOf ``HAdd.hAdd || e.isConstOf ``HMul.hMul ||
         e.isConstOf ``Inv.inv).isSome
       if needsNorm then
-        let ident := mkIdent decl.userName
-        try
-          evalTactic (← `(tactic|
-            simp (config := { zetaDelta := false }) only [Pi.add_apply, Pi.mul_apply,
-              Pi.pow_apply, one_div, div_eq_mul_inv, one_mul, mul_inv, ← inv_pow] at $ident:ident))
-        catch _ => pure ()
+        ids := ids.push decl.fvarId
+    let mut thms : SimpTheorems := {}
+    if !ids.isEmpty then
+      for n in #[``Pi.add_apply, ``Pi.mul_apply, ``Pi.pow_apply, ``one_div,
+          ``div_eq_mul_inv, ``one_mul, ``mul_inv] do
+        thms ← thms.addConst n
+      thms ← thms.addConst ``inv_pow (inv := true)
+    let ctx ← Simp.mkContext (config := { zetaDelta := false })
+      (simpTheorems := #[thms]) (congrTheorems := ← getSimpCongrTheorems)
+    return (ctx, ids)
+  -- Rewrite from latest to earliest `FVarId` so earlier hypotheses never depend on rewritten ones.
+  for fvarId in fvarIds.reverse do
+    let res? ← curGoal.withContext do
+      let some decl := (← getLCtx).find? fvarId | return none
+      let ty ← instantiateMVars decl.type
+      let (r, _) ← Meta.simp ty simpCtx
+      if r.expr == ty then return none
+      return some r
+    if let some r := res? then
+      let saved ← saveState
+      try
+        match ← applySimpResultToLocalDecl curGoal fvarId r (mayCloseGoal := true) with
+        | none =>
+          replaceMainGoal []
+          return
+        | some (_, g') => curGoal := g'
+      catch _ =>
+        saved.restore
+  replaceMainGoal [curGoal]
 
 /-- Traverse 6-argument binary arithmetic applications in `binOps` (visiting both operands
 `args[4]!` and `args[5]!`) and `HPow.hPow` (visiting only the base `args[4]!` and leaving the
 exponent `args[5]!` untouched), rebuilding modified nodes with `mkApp4`/`mkApp2`. -/
-private meta def walkBinaryAndPow (binOps : Array Name)
+private def walkBinaryAndPow (binOps : Array Name)
     (recur : Expr → MetaM (Expr × Bool)) (c e : Expr) :
     MetaM (Option (Expr × Bool)) := do
   for opName in binOps do
@@ -522,7 +393,7 @@ private meta def walkBinaryAndPow (binOps : Array Name)
 
 /-- Replace occurrences in a `ℕ` expression `e` matching `pat` at `.instances` transparency
 (without unfolding `let` bindings or `def`s) by `replacement`. -/
-private meta partial def replaceNatAtInstances (pat replacement e : Expr) :
+private partial def replaceNatAtInstances (pat replacement e : Expr) :
     MetaM (Expr × Bool) := do
   if !e.hasLooseBVars then
     let matched ← withConfig (fun cfg => { cfg with zetaDelta := false }) do
@@ -546,7 +417,7 @@ private meta partial def replaceNatAtInstances (pat replacement e : Expr) :
 
 /-- Walk `NNReal` arithmetic combinators (`+`, `*`, `/`, `max`, `^`, `Inv.inv`, `NNReal.sqrt`,
 `Finset.sum`), replacing any subterm where `onSubterm` returns `some replacement`. -/
-private meta partial def walkNNRealCombinators (onSubterm : Expr → MetaM (Option Expr))
+private partial def walkNNRealCombinators (onSubterm : Expr → MetaM (Option Expr))
     (e : Expr) : MetaM (Expr × Bool) := do
   if let some e' ← onSubterm e then
     return (e', true)
@@ -589,7 +460,7 @@ private meta partial def walkNNRealCombinators (onSubterm : Expr → MetaM (Opti
 
 /-- Abstract one local `predName fn` hypothesis whose pointwise value `fn n` occurs in `gGoal`
 (rewritten by `replaceBody`) into fresh `(fn_var : Nat -> cod) (hfn : predName fn_var)`. -/
-private meta def abstractHypothesisAt (gGoal : MVarId) (fvarId : FVarId) (predName : Name)
+private def abstractHypothesisAt (gGoal : MVarId) (fvarId : FVarId) (predName : Name)
     (codTy : Expr) (noZetaCheck : Bool)
     (replaceBody : Expr → Expr → Expr → MetaM (Expr × Bool)) : MetaM MVarId :=
   gGoal.withContext do
@@ -632,7 +503,7 @@ private meta def abstractHypothesisAt (gGoal : MVarId) (fvarId : FVarId) (predNa
 
 /-- Collect non-trivial local hypothesis IDs with head `predName` (skipping plain `cdecl` fvar
 arguments unless `includeLetFVars` holds and the argument is a local `let`). -/
-private meta def collectAbstractableHypIds (gGoal : MVarId) (predName : Name)
+private def collectAbstractableHypIds (gGoal : MVarId) (predName : Name)
     (includeLetFVars : Bool) : MetaM (Array FVarId) :=
   gGoal.withContext do
     let mut ids : Array FVarId := #[]
@@ -654,7 +525,7 @@ private meta def collectAbstractableHypIds (gGoal : MVarId) (predName : Name)
 whose pointwise values appear in the goal (up to `.instances` transparency) into fresh local `cdecl`
 variables so `fun_prop` never unfolds distinct `def` games, composite projections, or chained local
 `let` definitions. -/
-private meta def abstractNegligibleHypotheses : TacticM Unit := withMainContext do
+private def abstractNegligibleHypotheses : TacticM Unit := withMainContext do
   let mut gGoal ← getMainGoal
   -- Abstract complete `Negligible` leaves first so the polynomial pass cannot rewrite inside them.
   let candIds ← collectAbstractableHypIds gGoal ``Cslib.Crypto.Negligible false
@@ -681,24 +552,22 @@ private meta def abstractNegligibleHypotheses : TacticM Unit := withMainContext 
   replaceMainGoal [gGoal]
 
 /-- Apply a pointwise or eventual upper bound `hle` in `ℝ≥0` or `ℝ`. -/
-private meta def applyBound (eventually : Bool) (hle : TSyntax `term) : TacticM Unit := do
-  let saved ← saveState
+private def applyBound (eventually : Bool) (hle : TSyntax `term) : TacticM Unit := do
   let nnrealTac ← if eventually then
       `(tactic| refine Cslib.Crypto.negligible_of_eventually_le ?_ $hle)
     else
       `(tactic| refine Cslib.Crypto.negligible_of_le ?_ $hle)
-  try
-    Term.withoutErrToSorry <| withoutRecover <| evalTactic nnrealTac
+  if (← Cslib.Tactic.runCleanProbe? (fun _ => pure true)
+      (withoutRecover <| evalTactic nnrealTac)).isSome then
     return
-  catch _ =>
-    saved.restore
+  let saved ← saveState
   let realTac ← if eventually then
       `(tactic| refine Cslib.Crypto.negligible_of_eventually_coe_le ?_ $hle)
     else
       `(tactic| refine Cslib.Crypto.negligible_of_coe_le ?_ $hle)
   try
     Term.withoutErrToSorry <| withoutRecover <| evalTactic realTac
-    pushGoalToNNReal
+    Negligible.pushGoalToNNReal
   catch ex =>
     saved.restore
     let g ← getMainGoal
@@ -737,7 +606,7 @@ syntax (name := negligibleTactic) "negligible" (neglUnfolds)?
 /-- Elaborate `negligible`, `negligible [defs]`, `negligible using hle`, and
 `negligible eventually hle`. -/
 @[tactic negligibleTactic]
-meta def evalNegligible : Tactic := fun stx => focus <| withMainContext do
+def evalNegligible : Tactic := fun stx => focus <| withMainContext do
   let g ← getMainGoal
   let rawTarget ← instantiateMVars (← g.getType)
   let whnfTarget ← whnfR rawTarget

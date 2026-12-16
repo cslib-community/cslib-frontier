@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF.Uniform
 public meta import Lean.Elab.Tactic
+public meta import CslibFrontier.Tactic.BindChain
+public meta import CslibFrontier.Tactic.OptionMatch
 
 /-!
 # Relabeling and dropping uniform draws
@@ -55,9 +57,7 @@ public meta section
 namespace Cslib.Tactic.UniformRelabel
 
 open Lean Meta Elab Tactic
-
-private def castEq (a b h : Expr) : MetaM Expr := do
-  mkExpectedTypeHint h (← mkEq a b)
+open Cslib.Tactic.BindChain (castEqProof chainEqOpt)
 
 private def runStrict (g : MVarId) (stx : TSyntax `tactic) : TacticM (List MVarId) := do
   let saved ← getGoals
@@ -117,12 +117,6 @@ private def parseUniform? (e : Expr) : Option UniformHead :=
   else if e.isAppOfArity ``PMF.map 4 then (unifDom? (e.getArg! 3)).map (.map · (e.getArg! 2))
   else (unifDom? e).map .bare
 
-private def chainOpt (a b : Expr) (h₁? h₂? : Option Expr) : MetaM (Option Expr) := do
-  match h₁?, h₂? with
-  | none, none => return none
-  | some h, none | none, some h => return some (← castEq a b h)
-  | some h₁, some h₂ => return some (← castEq a b (← mkEqTrans h₁ h₂))
-
 private def mergeUniformPair (x L R : Expr) (isBind : Bool) (bodyLam : Expr) :
     MetaM (Option (Expr × Expr)) := do
   let bName := match bodyLam.cleanupAnnotations with | .lam n _ _ _ => n | _ => `b
@@ -157,7 +151,7 @@ private partial def collapseToType (targetTy e : Expr) : MetaM (Expr × Option E
   let mut hCur? : Option Expr := none
   if !(← isDefEq α L) && (← whnfR L).isAppOfArity ``Prod 2 then
     if let (lMerged, some hl) ← collapseToType L cur then
-      hCur? ← chainOpt e0 lMerged hCur? (some hl)
+      hCur? ← chainEqOpt e0 lMerged hCur? (some hl)
       cur := lMerged
   let some (.bind αNow contNow) := parseUniform? cur | return (cur, hCur?)
   if (← isDefEq αNow targetTy) || !(← isDefEq αNow L) then return (cur, hCur?)
@@ -170,7 +164,7 @@ private partial def collapseToType (targetTy e : Expr) : MetaM (Expr × Option E
   if let some hFun := hContFun? then
     let cur0 := cur.cleanupAnnotations.headBeta
     let mid := mkApp cur0.appFn! cont'
-    hCur? ← chainOpt e0 mid hCur? (some (← mkCongrArg cur0.appFn! hFun))
+    hCur? ← chainEqOpt e0 mid hCur? (some (← mkCongrArg cur0.appFn! hFun))
     cur := mid
   let some (.bind αFinal contFinal) := parseUniform? cur | return (cur, hCur?)
   let mergeRes? ← withLocalDecl xName .default αFinal fun x => do
@@ -180,7 +174,7 @@ private partial def collapseToType (targetTy e : Expr) : MetaM (Expr × Option E
       | _ => none) | return none
     if ← isDefEq β R then mergeUniformPair x αFinal R isBind fn else return none
   if let some (merged, hMerge) := mergeRes? then
-    return (merged, ← chainOpt e0 merged hCur? (some hMerge))
+    return (merged, ← chainEqOpt e0 merged hCur? (some hMerge))
   return (cur, hCur?)
 
 private def rewriteEqGoal (goal : MVarId) (lhs rhs lhs' rhs' : Expr)
@@ -190,7 +184,7 @@ private def rewriteEqGoal (goal : MVarId) (lhs rhs lhs' rhs' : Expr)
   let mut pf := newGoal
   if let some hr := hr? then pf ← mkEqTrans pf (← mkEqSymm hr)
   if let some hl := hl? then pf ← mkEqTrans hl pf
-  goal.assign (← castEq lhs rhs pf)
+  goal.assign (← castEqProof lhs rhs pf)
   return newGoal.mvarId!
 
 private def trySolveInjective (g : MVarId) : TacticM Bool := do
@@ -301,7 +295,7 @@ private def tryRelabelEq (goal : MVarId) (eTerm : Expr) (var? : Option Name) (lh
     let (rCol, hrc?) ← collapseToType dstTy rBase
     let (oL, oR) := if flip then (rhsRaw, lhsRaw) else (lhsRaw, rhsRaw)
     let gNow ← rewriteEqGoal gCur oL oR lCol rCol
-      (← chainOpt oL lCol hL0? hlc?) (← chainOpt oR rCol hR0? hrc?)
+      (← chainEqOpt oL lCol hL0? hlc?) (← chainEqOpt oR rCol hR0? hrc?)
     let some lUh := parseUniform? lCol | return none
     let some rUh := parseUniform? rCol | return none
     if !(← isDefEq lUh.dom srcTy) || !(← isDefEq rUh.dom dstTy) then return none
@@ -344,24 +338,15 @@ private def uniformDoms (e : Expr) : MetaM (Array Expr) := do
     return #[α] ++ nested
 
 private def elabWithExpected? (eStx : TSyntax `term) (mkExp : MetaM Expr) :
-    TacticM (Option Expr) := do
-  let s ← saveState
-  try
-    Core.resetMessageLog
-    let eTerm? ← withNewMCtxDepth do
-      let exp ← mkExp
-      let eRaw ← withoutRecover (Term.withoutErrToSorry (elabTermEnsuringType eStx (some exp)))
-      withoutRecover Term.synthesizeSyntheticMVarsNoPostponing
-      let eTerm ← instantiateMVars eRaw
-      if (← Core.getMessageLog).hasErrors ||
-          eTerm.hasExprMVar || eTerm.hasLevelMVar || eTerm.hasSorry then
-        return none
-      return some eTerm
-    s.restore
-    return eTerm?
-  catch _ =>
-    s.restore
-    return none
+    TacticM (Option Expr) :=
+  Cslib.Tactic.runCleanProbe? (restoreOnSuccess := true)
+    (fun eTerm => pure (!eTerm.hasExprMVar && !eTerm.hasLevelMVar && !eTerm.hasSorry))
+    do
+      withNewMCtxDepth do
+        let exp ← mkExp
+        let eRaw ← withoutRecover (elabTermEnsuringType eStx (some exp))
+        withoutRecover Term.synthesizeSyntheticMVarsNoPostponing
+        instantiateMVars eRaw
 
 private def elabRelabelUniform (eStx : TSyntax `term) (var? : Option Name) (lhsOnly : Bool) :
     TacticM Unit := withMainContext do
@@ -387,6 +372,7 @@ private def elabRelabelUniform (eStx : TSyntax `term) (var? : Option Name) (lhsO
         return
     catch ex => fastErr? := some ex
   s0.restore
+  Core.setMessageLog savedMsgs
   if let some (lhsRaw, rhsRaw) ← pmfEq? goal then
     let (lhsN, _) ← normExpr #[] lhsRaw
     let (rhsN, _) ← normExpr #[] rhsRaw

@@ -27,6 +27,16 @@ public section
 
 attribute [aesop (rule_sets := [finiteness]) unsafe 50% apply] NeZero.natCast_ne
 
+namespace Cslib.Tactic.ENNRealToNNReal
+
+/-- An indicator of a finite value is finite, as a `finiteness` rule. -/
+@[aesop (rule_sets := [finiteness]) unsafe 75% apply]
+theorem indicator_ne_top {α : Type*} {s : Set α} {f : α → ENNReal} {a : α} (hf : f a ≠ ⊤) :
+    s.indicator f a ≠ ⊤ :=
+  ne_top_of_le_ne_top hf (Set.indicator_le_self' (fun _ _ => zero_le) a)
+
+end Cslib.Tactic.ENNRealToNNReal
+
 end
 
 public meta section
@@ -517,7 +527,10 @@ private def matchRel? (e : Expr) : MetaM (Option (Rel × Expr × Expr)) := do
     return none
   | _ => return none
 
-private def proveNeTop (e : Expr) : TacticM Expr := do
+/-- Prove `e ≠ ∞` via the structural fast prover, falling back to `finiteness` inside
+`withNewMCtxDepth` and `withoutRecover`. On failure, reports the remaining
+`finiteness_nonterminal` goals under `tacticName`. -/
+protected def proveNeTop (tacticName : String) (e : Expr) : TacticM Expr := do
   let type := mkApp3 (mkConst ``Ne [1]) ennrealType e ennrealTopExpr
   if let some pf ← runProveNeTopFast? e type then
     return pf
@@ -538,7 +551,7 @@ private def proveNeTop (e : Expr) : TacticM Expr := do
       rest.mapM fun g => g.withContext do
         addMessageContext m!"{indentExpr (← instantiateMVars (← g.getType))}"
     saved.restore
-    throwError "ennreal_to_nnreal: could not show that{indentExpr e}\nis finite. \
+    throwError "{tacticName}: could not show that{indentExpr e}\nis finite. \
       `finiteness` is left with{MessageData.joinSep left ""}\n\
       Add the missing fact as a hypothesis, or register it as a `finiteness` rule."
 
@@ -548,7 +561,8 @@ private def transferGoal : TacticM Bool := withMainContext do
   let lem := match rel with
     | .le => ``ENNReal.toNNReal_le_toNNReal
     | .eq => ``ENNReal.toNNReal_eq_toNNReal_iff'
-  let iff ← mkAppM lem #[← proveNeTop a, ← proveNeTop b]
+  let iff ← mkAppM lem #[← ENNRealToNNReal.proveNeTop "ennreal_to_nnreal" a,
+    ← ENNRealToNNReal.proveNeTop "ennreal_to_nnreal" b]
   let some (target, _) := (← inferType iff).iff? | throwError "ennreal_to_nnreal: internal error"
   let new ← mkFreshExprSyntheticOpaqueMVar target (← goal.getTag)
   goal.assign (← mkAppM ``Iff.mp #[iff, new])
@@ -559,7 +573,7 @@ private def transferHyp (fvarId : FVarId) : TacticM Bool := withMainContext do
   let h := mkFVar fvarId
   let some (rel, _, b) ← matchRel? (← fvarId.getType) | return false
   let proof ← match rel with
-    | .le => mkAppM ``ENNReal.toNNReal_mono #[← proveNeTop b, h]
+    | .le => mkAppM ``ENNReal.toNNReal_mono #[← ENNRealToNNReal.proveNeTop "ennreal_to_nnreal" b, h]
     | .eq => mkCongrArg (mkConst ``ENNReal.toNNReal) h
   replaceMainGoal [(← (← getMainGoal).replace fvarId proof none).mvarId]
   return true
@@ -580,7 +594,8 @@ private def run (extra : Array (TSyntax ``Parser.Tactic.simpLemma))
     simp -failIfUnchanged (disch := ennreal_to_nnreal_side) only
       [ENNReal.toNNReal_add, ENNReal.toNNReal_mul, ENNReal.toNNReal_sum,
        ENNReal.toNNReal_pow, ENNReal.toNNReal_inv, ENNReal.toNNReal_div, ENNReal.toNNReal_natCast,
-       ENNReal.toNNReal_ofNat, ENNReal.toNNReal_one, ENNReal.toNNReal_coe, $extra,*] $[$loc]?))
+       ENNReal.toNNReal_ofNat, ENNReal.toNNReal_one, ENNReal.toNNReal_zero, ENNReal.toNNReal_coe,
+       $extra,*] $[$loc]?))
   if failIfUnchanged && !changed && before == (← getUnsolvedGoals) then
     throwError "ennreal_to_nnreal made no progress: no `ℝ≥0∞` relation to transfer and no \
       `toNNReal` to push (check that every summand under `toNNReal` is known finite)."

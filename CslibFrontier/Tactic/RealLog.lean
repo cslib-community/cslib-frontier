@@ -1440,9 +1440,7 @@ private def addLogSignFacts (rc : RealCache) (sc : SideCache) (g : MVarId)
             return some (mkApp2 (mkConst ``Real.log_nonneg) b hGe')
         tryBound geTy ``Real.log_nonneg
       if let some pf := res? then
-        let signName ← gCur.withContext (mkFreshUserName `hlog_sign)
-        let (fv, gNext) ← (← gCur.assert signName
-          (← gCur.withContext (inferType pf)) pf).intro1P
+        let (fv, gNext) ← gCur.withContext do gCur.note (← mkFreshUserName `hlog_sign) pf
         gCur := gNext
         scCur ← gCur.withContext (buildSideCache rc)
         added := added.push fv
@@ -1496,7 +1494,7 @@ private def processHints (rc : RealCache) (ctx : Simp.Context) (factorLogs liftL
   for (hStx, pf, ty) in termHints do
     let (gNext, dFVs, lFVs) ← gCur.withContext do
       let hintName ← mkFreshUserName `hlog_hint
-      let (fv, g1) ← (← gCur.assert hintName ty pf).intro1P
+      let (fv, g1) ← gCur.note hintName pf ty
       let g1 ← dsimpDefsAt defIds g1 (some hintName)
       let findHint (gM : MVarId) (fb : FVarId) : MetaM FVarId :=
         gM.withContext do return (((← getLCtx).findFromUserName? hintName).map (·.fvarId)).getD fb
@@ -1544,13 +1542,9 @@ private def processHints (rc : RealCache) (ctx : Simp.Context) (factorLogs liftL
         if let some (logPf, rPos?) := logPf? then
           didLift := true
           if let some rPos := rPos? then
-            let rPosName ← gTmp.withContext (mkFreshUserName `hlog_rpos)
-            let (_, gPos) ← (← gTmp.assert rPosName
-              (← gTmp.withContext (inferType rPos)) rPos).intro1P
+            let (_, gPos) ← gTmp.withContext do gTmp.note (← mkFreshUserName `hlog_rpos) rPos
             gTmp := gPos
-          let imgName ← gTmp.withContext (mkFreshUserName `hlog_img)
-          let (fvLog, g2) ← (← gTmp.assert imgName
-            (← gTmp.withContext (inferType logPf)) logPf).intro1P
+          let (fvLog, g2) ← gTmp.withContext do gTmp.note (← mkFreshUserName `hlog_img) logPf
           let (g3, fvLog') ← expandLogsAtFVar rc ctx factorLogs factoredRef? g2 fvLog
           gTmp := g3; outDirect := outDirect.push fvLog'; outLift := outLift.push fvLog'
       if !didLift || hasLog then outLift := outLift.push fvMain

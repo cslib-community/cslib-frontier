@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.PMF.Finiteness
+public import CslibFrontier.Tactic.ENNRealToNNReal
 public import CslibFrontier.Tactic.ENNRealToReal.Init
 public import Mathlib.Analysis.SpecialFunctions.Pow.NNReal
 public import Mathlib.Tactic.Positivity
@@ -67,12 +68,6 @@ theorem toReal_indicator {α : Type*} (s : Set α) (f : α → ENNReal) (a : α)
     (s.indicator f a).toReal = s.indicator (fun x => (f x).toReal) a :=
   (congrFun (Set.indicator_comp_of_zero (g := ENNReal.toReal) ENNReal.toReal_zero) a).symm
 
-/-- An indicator of a finite value is finite, as a `finiteness` rule. -/
-@[aesop (rule_sets := [finiteness]) unsafe 75% apply]
-theorem indicator_ne_top {α : Type*} {s : Set α} {f : α → ENNReal} {a : α} (hf : f a ≠ ⊤) :
-    s.indicator f a ≠ ⊤ :=
-  ne_top_of_le_ne_top hf (Set.indicator_le_self' (fun _ _ => zero_le) a)
-
 end Cslib.Tactic.ENNRealToReal
 
 attribute [ennreal_toReal] ENNReal.toReal_add ENNReal.toReal_mul ENNReal.toReal_sum
@@ -98,23 +93,28 @@ syntax (name := ennrealSide) "ennreal_to_real_side" : tactic
 elab_rules : tactic
   | `(tactic| ennreal_to_real_side) => do
     let (_, goal) ← (← getMainGoal).intros
-    replaceMainGoal [goal]
-    let type := (← instantiateMVars (← goal.getType)).cleanupAnnotations
-    let tactic ← if type.isAppOf ``Ne || type.isAppOf ``Not then `(tactic| finiteness)
-      else `(tactic| first
-        | assumption
-        | solve_by_elim (maxDepth := 4)
-            [PMF.coe_le_one, tsub_le_self, pow_le_one', ENNReal.ofReal_le_one.mpr]
-        | positivity | (norm_num [ENNReal.ofReal_le_one]; done) | norm_cast)
-    -- `simp` runs a discharger without error recovery around it: a tactic that reports its own
-    -- failure (it logs the error and admits the goal, as `done` does) would have the side
-    -- condition accepted. So every failure is turned into an ordinary error here; the `catch`
-    -- restores the state, which removes the logged error and the admitted goal.
-    try
-      withoutRecover (evalTactic tactic)
-    catch _ => throwError "ennreal_to_real: side condition not found"
-    unless (← getUnsolvedGoals).isEmpty do
-      throwError "ennreal_to_real: side condition not found"
+    let proof ← goal.withContext do
+      let type := (← instantiateMVars (← goal.getType)).cleanupAnnotations
+      let tactic ← if type.isAppOf ``Ne || type.isAppOf ``Not then `(tactic| finiteness)
+        else `(tactic| first
+          | assumption
+          | solve_by_elim (maxDepth := 4)
+              [PMF.coe_le_one, tsub_le_self, pow_le_one', ENNReal.ofReal_le_one.mpr]
+          | positivity | (norm_num [ENNReal.ofReal_le_one]; done) | norm_cast)
+      -- `simp` runs a discharger without error recovery around it: a tactic that reports its own
+      -- failure (it logs the error and admits the goal, as `done` does) would have the side
+      -- condition accepted. Isolate outer metavariables with `withNewMCtxDepth` and disable
+      -- recovery so every failure becomes an ordinary error.
+      withNewMCtxDepth do
+        let inner ← mkFreshExprSyntheticOpaqueMVar type
+        let rest ← try
+          Tactic.run inner.mvarId! (withoutRecover (evalTactic tactic))
+        catch _ => throwError "ennreal_to_real: side condition not found"
+        unless rest.isEmpty do
+          throwError "ennreal_to_real: side condition not found"
+        instantiateMVars inner
+    goal.assign proof
+    replaceMainGoal []
 
 /-- The relations that `ennreal_to_real` transfers. -/
 private inductive Rel where
@@ -145,26 +145,7 @@ the error names what `finiteness` could not show finite. -/
 private def proveNeTop (e : Expr) : TacticM Expr := do
   if let some r := ofRealArg? e.cleanupAnnotations then
     return mkApp (mkConst ``ENNReal.ofReal_ne_top) r
-  let type ← mkAppM ``Ne #[e, mkConst ``Top.top [0] |>.app (mkConst ``ENNReal) |>.app
-    (← synthInstance (mkApp (mkConst ``Top [0]) (mkConst ``ENNReal)))]
-  let saved ← saveState
-  let goal ← mkFreshExprSyntheticOpaqueMVar type
-  try
-    let rest ← Tactic.run goal.mvarId! (evalTactic (← `(tactic| finiteness)))
-    unless rest.isEmpty do throwError "unsolved goals"
-    instantiateMVars goal
-  catch _ =>
-    saved.restore
-    let goal ← mkFreshExprSyntheticOpaqueMVar type
-    let rest ← try
-        Tactic.run goal.mvarId! (evalTactic (← `(tactic| finiteness_nonterminal)))
-      catch _ => pure [goal.mvarId!]
-    let left ← rest.mapM fun g => g.withContext do
-      addMessageContext m!"{indentExpr (← instantiateMVars (← g.getType))}"
-    saved.restore
-    throwError "ennreal_to_real: could not show that{indentExpr e}\nis finite. \
-      `finiteness` is left with{MessageData.joinSep left ""}\n\
-      Add the missing fact as a hypothesis, or register it as a `finiteness` rule."
+  ENNRealToNNReal.proveNeTop "ennreal_to_real" e
 
 /-- The equivalence between the real statement and `a R b` for finite `a` and `b`, together with
 the syntactic target type in `ℝ`. On `ENNReal.ofReal r ≤ b` and `a < ENNReal.ofReal r`, drops
