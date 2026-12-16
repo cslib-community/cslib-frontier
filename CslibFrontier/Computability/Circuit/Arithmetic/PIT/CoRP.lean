@@ -702,7 +702,6 @@ private theorem card_filter_eval_ne_zero_ge {n w : ℕ} (c : Circuit (arithSigna
     (hne : c.polynomial 0 ≠ 0) (hw : 4 * 2 ^ c.size ≤ 2 ^ w) :
     (2 ^ w) ^ n ≤ 2 * (Finset.univ.filter fun x : Fin n → Fin (2 ^ w) =>
       c.eval (arithInterpretation ℚ) (fun i => ((x i).val : ℚ)) 0 ≠ 0).card := by
-  let : Nonempty (Fin (2 ^ w)) := ⟨⟨0, Nat.pow_pos (by decide : 0 < 2)⟩⟩
   have hdeg : 2 * (c.polynomial 0).totalDegree ≤ Fintype.card (Fin (2 ^ w)) := by
     rw [Fintype.card_fin]
     exact le_trans (Nat.mul_le_mul_left 2 (c.totalDegree_polynomial_le_two_pow 0)) (by omega)

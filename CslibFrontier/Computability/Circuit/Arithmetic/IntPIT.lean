@@ -63,6 +63,8 @@ All results are original library infrastructure; no cited theorem is formalized 
   in polynomial time.
 * `Cslib.Circuits.Arithmetic.intModularOutputs_code`: on the code of a circuit it returns the
   residues of the circuit's integer outputs.
+* `Cslib.Circuits.Arithmetic.intCast_eval_eq_eval_map`: casting an integer circuit's output into a
+  commutative ring `R` agrees with evaluating its `Int.castRingHom R`-mapped formal polynomial.
 
 ## References
 
@@ -212,23 +214,14 @@ theorem intModularOutputs_code {M N K : ℕ} [NeZero M] (c : Circuit (arithSigna
   rw [heval]
   rfl
 
-/-- Ring homomorphisms commute with evaluating an arithmetic circuit and mapping its formal
-polynomial. -/
-theorem ringHom_eval_eq_eval_map {R S : Type*} [CommRing R] [CommRing S] (φ : R →+* S)
-    {n : ℕ} (c : Circuit (arithSignature R) n 1) (x : Fin n → R) :
-    φ (c.eval (arithInterpretation R) x 0) =
-      MvPolynomial.eval (fun i => φ (x i)) (MvPolynomial.map φ (c.polynomial 0)) := by
-  rw [← Circuit.eval_polynomial, MvPolynomial.eval_map, ← MvPolynomial.eval₂_id,
-    MvPolynomial.hom_eval₂]
-  rfl
-
 /-- Integer casting into a commutative ring `R` commutes with evaluating an integer arithmetic
 circuit and mapping its formal polynomial via `Int.castRingHom R`. -/
 theorem intCast_eval_eq_eval_map {R : Type*} [CommRing R] {n : ℕ}
     (c : Circuit (arithSignature ℤ) n 1) (x : Fin n → ℤ) :
     ((c.eval (arithInterpretation ℤ) x 0 : ℤ) : R) =
       MvPolynomial.eval (fun i => ((x i : ℤ) : R))
-        (MvPolynomial.map (Int.castRingHom R) (c.polynomial 0)) :=
-  ringHom_eval_eq_eval_map (Int.castRingHom R) c x
+        (MvPolynomial.map (Int.castRingHom R) (c.polynomial 0)) := by
+  rw [← Circuit.eval_polynomial]
+  exact MvPolynomial.map_eval (Int.castRingHom R) x (c.polynomial 0)
 
 end Cslib.Circuits.Arithmetic

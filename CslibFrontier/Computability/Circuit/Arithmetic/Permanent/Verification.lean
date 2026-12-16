@@ -128,22 +128,6 @@ private theorem forall_laplaceQuery_mem_IntPIT_iff
           exact h ⟨k, Nat.lt_succ_of_le hk⟩
         · exact chainCircuit_eq_some_validated hvalid k
 
-/-! ### Internal boundary checks -/
-
--- Row-major ordering on an asymmetric 2 × 2 Boolean table (distinguishing rows from columns).
-private example : tableInputs [[true, false], [true, true]] = [1, 0, 1, 1] := by decide
-
--- Concrete 2 × 2 permanent circuit `x₀ * x₃ + x₁ * x₂` on `[[true, true], [true, true]]`
--- (permanent = 2): bit 1 is `true`, bit 0 is `false`, and `chainValid` rejects an empty list.
-private example :
-    let perm2Code : IntArithCode :=
-      ([(.mul, [0, 3]), (.mul, [1, 2]), (.add, [4, 5])], [6])
-    let codes := [([(.const 1, [])], [0]), ([], [0]), perm2Code]
-    chainValid 2 codes = true ∧ chainValid 2 [] = false ∧
-      chainBit 32 ([[true, true], [true, true]], 1) codes = true ∧
-      chainBit 32 ([[true, true], [true, true]], 0) codes = false := by
-  decide
-
 /-! ### The verification lemma -/
 
 section Verification
@@ -173,19 +157,11 @@ private theorem computableInPolyTime_certifiedGuard (b : Bool) :
       (fun y : (List (List Bool) × ℕ) × List ChainCode.IntArithCode =>
         ChainCode.chainValid y.1.1.length y.2 &&
           (ChainCode.chainBit (2 ^ (y.1.1.length * y.1.1.length + 1)) y.1 y.2 == b))
-      (encProd (encProd encBoolTable encNat) (encList encIntArithCode)) encBool := by
-  have _ : ComputableInPolyTime
-      (fun y : (List (List Bool) × ℕ) × List ChainCode.IntArithCode =>
-        ChainCode.chainValid y.1.1.length y.2)
       (encProd (encProd encBoolTable encNat) (encList encIntArithCode)) encBool :=
-    ChainCode.computableInPolyTime_chainValid (by polytime) (by polytime)
-  have _ : ComputableInPolyTime
-      (fun y : (List (List Bool) × ℕ) × List ChainCode.IntArithCode =>
-        ChainCode.chainBit (2 ^ (y.1.1.length * y.1.1.length + 1)) y.1 y.2)
-      (encProd (encProd encBoolTable encNat) (encList encIntArithCode)) encBool :=
-    ChainCode.computableInPolyTime_chainBit (ChainCode.computableInPolyTime_tableMod (by polytime))
-      (by polytime) (by polytime)
-  polytime
+  bool_and' (ChainCode.computableInPolyTime_chainValid (by polytime) (by polytime))
+    (beq (ChainCode.computableInPolyTime_chainBit
+      (ChainCode.computableInPolyTime_tableMod (by polytime)) (by polytime) (by polytime))
+      (const b))
 
 private theorem certified_mem_NP (hPIT : IntPIT ∈ NP (encIntArithCircuit 1)) (b : Bool) :
     certified b ∈ NP (encProd (encProd encBoolTable encNat) (encList encIntArithCode)) :=

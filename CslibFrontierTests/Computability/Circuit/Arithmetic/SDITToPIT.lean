@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Alexey Cherepanov
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Circuit.Arithmetic.IntPIT
 import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Unrestricted
 import CslibFrontier.Computability.Circuit.Arithmetic.SDITToPIT
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
@@ -341,8 +342,7 @@ example :
     exact Nat.not_prime_zero hq.1
   · rintro ⟨q, -, hnil⟩
     have hlen := congrArg List.length hnil
-    rw [show encModPIT q = encProd encNat (encIntArithCircuit 1) (q.modulus, q.circuit) from rfl,
-      length_encProd, List.length_nil] at hlen
+    rw [encModPIT_apply, encModPITFields, length_encProd, List.length_nil] at hlen
     omega
 
 /-- `reduceIntCircuitMod` preserves gate count and polynomial modulo `5` while bounding the encoded

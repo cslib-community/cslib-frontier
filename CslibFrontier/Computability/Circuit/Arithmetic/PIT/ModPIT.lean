@@ -7,9 +7,11 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.IntPIT
+public import CslibFrontier.Computability.Circuit.Arithmetic.Encoding
+public import CslibFrontier.Computability.Circuit.Arithmetic.VP
 public import CslibFrontier.Computability.Complexity.Classes.RP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.Check
 import CslibFrontier.Computability.Circuit.Arithmetic.PIT.CoRP
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
@@ -18,22 +20,23 @@ import CslibFrontier.Computability.Complexity.Classes.TruncatedVerifier
 import CslibFrontier.Computability.Complexity.Problems.Primes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Field.ZMod
 
 /-!
-# Large-prime modular polynomial identity testing in `coRP`
+# Large-prime modular polynomial identity testing in `coRP` (intermediate step)
 
-This module defines encoded *large-prime modular polynomial identity testing*
-(`Cslib.Circuits.Arithmetic.ModPIT`) and proves that both `ModPIT` and its raw bit-string image
-`encModPIT '' ModPIT` lie in `coRP` ([Schwartz1980], [Zippel1979], [AKS2004],
-[KabanetsImpagliazzo2004]).
+This module provides a restricted-model intermediate step, after [Schwartz1980], [Zippel1979],
+[AKS2004], and [KabanetsImpagliazzo2004], and not a full cited theorem endpoint (#16470 and #891
+remain open). It defines encoded *large-prime modular polynomial identity testing*
+(`Cslib.Circuits.Arithmetic.ModPIT`) for single-output division-free integer arithmetic circuits
+with prime modulus `p ≥ 2 ^ (c.size + 1)`, and proves that both `ModPIT` and its raw bit-string
+image `encModPIT '' ModPIT` lie in `coRP`.
 
 An instance is a `ModPITInstance` pairing a modulus `p : ℕ` (encoded in binary by `encNat`) with
 a single-output division-free integer arithmetic circuit `c` on `n` inputs (encoded by
 `encIntArithCircuit 1`), via `encModPIT` (whose encoded words match
-`encProd encNat (encIntArithCircuit 1)` unchanged). It belongs to `ModPIT` when:
+`encProd encNat (encIntArithCircuit 1)`). It belongs to `ModPIT` when:
 
 1. `p` is prime (`p.Prime`),
 2. `2 ^ (c.size + 1) ≤ p` (the large-prime threshold), and
@@ -74,12 +77,13 @@ claimed here. This module does not import any `Circuit/Arithmetic/Separation/*` 
 
 ## Main results
 
-* `Cslib.Circuits.Arithmetic.mem_ModPIT`: unfolding membership in `ModPIT`.
 * `Cslib.Circuits.Arithmetic.mem_ModPIT_iff_forall_eval_zero`: for a prime `p ≥ 2 ^ (c.size + 1)`,
   `{ modulus := p, circuit := ⟨n, c⟩ } ∈ ModPIT` iff `c` evaluates to `0` modulo `p` at every
   integer point.
-* `Cslib.Circuits.Arithmetic.ModPIT_mem_coRP`: `ModPIT ∈ coRP encModPIT`.
-* `Cslib.Circuits.Arithmetic.image_ModPIT_mem_coRP`: `encModPIT '' ModPIT ∈ coRP encBits`.
+* `Cslib.Circuits.Arithmetic.ModPIT_mem_coRP`: restricted-model intermediate step showing
+  `ModPIT ∈ coRP encModPIT` (large primes, single-output division-free `ℤ`-circuits).
+* `Cslib.Circuits.Arithmetic.image_ModPIT_mem_coRP`: restricted-model intermediate step showing
+  `encModPIT '' ModPIT ∈ coRP encBits`.
 
 ## References
 
@@ -99,22 +103,17 @@ open Cslib.Circuits Cslib.Complexity MvPolynomial Turing.MultiTapeTM ComputableI
 
 /-- An instance of large-prime modular polynomial identity testing (`ModPIT`), pairing a modulus
 `modulus : ℕ` with a single-output division-free integer arithmetic circuit `circuit`. -/
-@[ext] public structure ModPITInstance where
+@[ext] structure ModPITInstance where
   /-- The candidate prime modulus. -/
   modulus : ℕ
   /-- The input arity and single-output integer arithmetic circuit. -/
   circuit : Σ n, Circuit (arithSignature ℤ) n 1
 
 /-- Binary encoding of a `ModPITInstance`: `modulus` in binary (`encNat`), framed before `circuit`
-(`encIntArithCircuit 1`). Its encoded words match `encProd encNat (encIntArithCircuit 1)`
-unchanged. -/
+(`encIntArithCircuit 1`). Its encoded words match `encProd encNat (encIntArithCircuit 1)`. -/
 enc_structure encModPIT : ModPITInstance where
   modulus : encNat,
   circuit : (encIntArithCircuit 1)
-
-private theorem encModPIT_eq (x : ModPITInstance) :
-    encModPIT x = encProd encNat (encIntArithCircuit 1) (x.modulus, x.circuit) :=
-  rfl
 
 /-- **Large-prime modular polynomial identity testing (`ModPIT`)**: instances whose modulus
 `q.modulus` is prime and satisfies `2 ^ (q.circuit.2.size + 1) ≤ q.modulus`, and whose formal
@@ -263,8 +262,8 @@ private theorem modPITVerifier_acceptCount_ge {isPrime : ℕ → Bool}
     have hP : MvPolynomial.map (Int.castRingHom (ZMod p)) (c.polynomial 0) ≠ 0 :=
       fun h0 => hq ⟨hp, hs, h0⟩
     set w := c.size + 1
-    have hcL : (encIntArithCircuit 1 ⟨n, c⟩).length ≤ L := by
-      dsimp only [L]; rw [encModPIT_eq]; enc_len
+    have hcL : (encIntArithCircuit 1 ⟨n, c⟩).length ≤ L :=
+      encModPIT_circuit_length_le { modulus := p, circuit := ⟨n, c⟩ }
     have hk : n * w ≤ M := by
       have hM : M = L * (L + 1) := by simp [M, modPITCoinPoly]
       rw [hM]
@@ -304,10 +303,13 @@ private theorem modPITVerifier_acceptCount_ge {isPrime : ℕ → Bool}
     rw [hacc]
     omega
 
-/-- **Large-prime modular polynomial identity testing lies in `coRP`** ([Schwartz1980],
-[Zippel1979], [AKS2004], [KabanetsImpagliazzo2004]): a single Schwartz–Zippel trial in `ZMod p`,
-guarded by deterministic polynomial-time primality testing (`primes_mem_P`) and the threshold
-`2 ^ (c.size + 1) ≤ p`, decides `ModPITᶜ` with one-sided error. -/
+/-- Restricted-model intermediate step, after [Schwartz1980], [Zippel1979], [AKS2004], and
+[KabanetsImpagliazzo2004], and not a full cited endpoint (#16470 and #891 remain open): large-prime
+modular polynomial identity testing (`ModPIT`, restricted to single-output division-free
+`ℤ`-circuits and prime moduli `p ≥ 2 ^ (c.size + 1)`) lies in `coRP encModPIT`. A single
+Schwartz–Zippel trial in `ZMod p`, guarded by deterministic polynomial-time primality testing
+(`primes_mem_P`) and the threshold `2 ^ (c.size + 1) ≤ p`, decides `ModPITᶜ` with one-sided error;
+small primes, division gates, and `IntPIT` are outside this statement. -/
 theorem ModPIT_mem_coRP : ModPIT ∈ coRP encModPIT := by
   obtain ⟨isPrime, hIsPrime, hPrimeIff⟩ := mem_P.mp primes_mem_P
   rw [mem_coRP]
@@ -377,31 +379,15 @@ private theorem computableInPolyTime_decodeModPITOrBad :
       (by polytime) (by polytime) (by polytime)).comp hget
   have hstep : ComputableInPolyTime decodeRaw encBits encRaw := by polytime [decodeRaw]
   refine hstep.of_enc_eq fun w => ?_
-  rw [encModPIT_eq]
+  rw [encModPIT_apply, encModPITFields]
+  dsimp only [decodeModPITOrBad, decodeRaw, encRaw]
   cases hd : rawModPITDecoder.decode w with
-  | none =>
-    have hdec : decodeRaw w = badRawModPIT := by
-      dsimp only [decodeRaw]
-      rw [hd]
-      simp
-    simp [decodeModPITOrBad, hd, hdec, badModPIT, badRawModPIT, encRaw, Circuit.encCircuit_apply]
+  | none => simp [badModPIT, badRawModPIT, Circuit.encCircuit_apply]
   | some r =>
     rcases r with ⟨p, n, code⟩
     cases hof : Circuit.ofCode (σ := arithSignature ℤ) n 1 code with
-    | none =>
-      have hdec : decodeRaw w = badRawModPIT := by
-        dsimp only [decodeRaw]
-        rw [hd]
-        simp [hof]
-      simp [decodeModPITOrBad, hd, hof, hdec, badModPIT, badRawModPIT, encRaw,
-        Circuit.encCircuit_apply]
-    | some c =>
-      have hdec : decodeRaw w = (p, n, code) := by
-        dsimp only [decodeRaw]
-        rw [hd]
-        simp [hof]
-      simp [decodeModPITOrBad, hd, hof, hdec, encRaw, Circuit.encCircuit_apply,
-        Circuit.code_of_ofCode_eq_some hof]
+    | none => simp [hof, badModPIT, badRawModPIT, Circuit.encCircuit_apply]
+    | some c => simp [hof, Circuit.encCircuit_apply, Circuit.code_of_ofCode_eq_some hof]
 
 private theorem polyTimeReducible_image_ModPIT :
     PolyTimeReducible encBits encModPIT (encModPIT '' ModPIT) ModPIT := by
@@ -410,12 +396,9 @@ private theorem polyTimeReducible_image_ModPIT :
     have hd :
         rawModPITDecoder.decode (encModPIT { modulus := p, circuit := ⟨n, c⟩ }) =
           some (p, (n, c.code)) := by
-      rw [encModPIT_eq]
+      rw [encModPIT_apply, encModPITFields]
       exact (rawModPITDecoder.decode_eq_some_iff _ _).mpr (by simp [Circuit.encCircuit_apply])
-    rw [decodeModPITOrBad, hd]
-    dsimp only
-    rw [Circuit.ofCode_code]
-    exact hmem
+    simpa only [decodeModPITOrBad, hd, Circuit.ofCode_code] using hmem
   · intro hmem
     cases hd : rawModPITDecoder.decode w with
     | none =>
@@ -431,12 +414,14 @@ private theorem polyTimeReducible_image_ModPIT :
         simp only [decodeModPITOrBad, hd, hof] at hmem
         refine ⟨{ modulus := p, circuit := ⟨n, c⟩ }, hmem, ?_⟩
         have hw := (rawModPITDecoder.decode_eq_some_iff w (p, (n, code))).mp hd
-        rw [encModPIT_eq]
+        rw [encModPIT_apply, encModPITFields]
         simpa [Circuit.encCircuit_apply, Circuit.code_of_ofCode_eq_some hof] using hw
 
-/-- **Encoded large-prime modular PIT as a raw bit-string language lies in `coRP encBits`**
-([Schwartz1980], [Zippel1979], [AKS2004], [KabanetsImpagliazzo2004]), reducing malformed words to a
-fixed non-member with modulus `0` and applying `ModPIT_mem_coRP`. -/
+/-- Restricted-model intermediate step, after [Schwartz1980], [Zippel1979], [AKS2004], and
+[KabanetsImpagliazzo2004], and not a full cited endpoint (#16470 and #891 remain open): the raw
+bit-string image `encModPIT '' ModPIT` of large-prime modular PIT (single-output division-free
+`ℤ`-circuits, prime `p ≥ 2 ^ (c.size + 1)`) lies in `coRP encBits`, by reducing malformed words to
+a fixed non-member with modulus `0` and applying `ModPIT_mem_coRP`. -/
 theorem image_ModPIT_mem_coRP : encModPIT '' ModPIT ∈ coRP encBits :=
   polyTimeReducible_image_ModPIT.mem_coRP ModPIT_mem_coRP
 
