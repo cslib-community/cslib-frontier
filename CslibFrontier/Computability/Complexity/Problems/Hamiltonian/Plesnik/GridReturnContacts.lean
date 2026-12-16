@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridRoutes
-import CslibFrontier.Foundations.Data.List.Range
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.List.GetD
 
