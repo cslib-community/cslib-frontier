@@ -14,6 +14,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -722,7 +723,7 @@ class InstallLeanHardeningTests(unittest.TestCase):
         self.assertNotIn("raw.githubusercontent.com/leanprover/elan/master", script_text)
         self.assertNotIn("/releases/latest/", script_text)
         self.assertIn('elan_version="v4.5.0"', script_text)
-        self.assertIn("sha256sum --check", script_text)
+        self.assertIn("sha256sum -c -", script_text)
 
         # Run unmodified install.sh against a mocked curl serving a tampered archive:
         # checksum verification must reject it and NEVER execute elan-init.
@@ -730,6 +731,16 @@ class InstallLeanHardeningTests(unittest.TestCase):
             root = Path(tmpdir)
             mock_bin = root / "bin"
             mock_bin.mkdir()
+            # macOS lacks GNU timeout. Keep the fixture's deadline while testing real checksums.
+            if shutil.which("timeout") is None:
+                timeout = mock_bin / "timeout"
+                timeout.write_text(
+                    "#!/usr/bin/env python3\n"
+                    "import subprocess, sys\n"
+                    "assert sys.argv[1] == '--kill-after=10'\n"
+                    "sys.exit(subprocess.call(sys.argv[3:], timeout=int(sys.argv[2])))\n"
+                )
+                timeout.chmod(0o755)
             marker = root / "ran_installer"
             tampered_tar = root / "tampered.tar.gz"
             init_script = root / "elan-init"
@@ -759,6 +770,7 @@ class InstallLeanHardeningTests(unittest.TestCase):
                 "LEAN_INSTALL_ATTEMPTS": "2",
                 "LEAN_INSTALL_DELAY": "0",
                 "LEAN_INSTALL_TIMEOUT": "30",
+                "LC_ALL": "C",
             }
             res = subprocess.run(
                 ["bash", str(INSTALL_LEAN_DIR / "install.sh"), str(tc_file)],
@@ -767,6 +779,7 @@ class InstallLeanHardeningTests(unittest.TestCase):
                 text=True,
             )
             self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn("elan.tar.gz: FAILED", res.stdout + res.stderr)
             self.assertFalse(marker.exists(), "tampered elan-init must never execute")
 
             # Now verify happy-path extraction and invocation when checksum matches, using a
