@@ -3248,6 +3248,8 @@ private def firstGapRouted (east exit : Bool) : Prop :=
         (if exit then (internal, 29) else (28, internal)) ∈ (directedGraph connectorFixture).edges ∧
         (gridVertexPositions connectorFixture)[if exit then internal else 28]? = route.head? ∧
         (gridVertexPositions connectorFixture)[if exit then 29 else internal]? = route.getLast? ∧
+        (exit = true → realPoint (relayPoint 0 0 false) ∈
+          support (relayTurn 0 3 true) ∩ support route) ∧
         (exit = true → ∃ r : Route, IsOrthogonal r ∧ IsSimple r ∧
           r.head? = (gridVertexPositions connectorFixture)[internal]? ∧
           r.getLast? = (gridVertexPositions connectorFixture)[29]? ∧
@@ -3284,7 +3286,8 @@ private example (east exit : Bool) : firstGapRouted east exit := by
   simp only [rowSum] at start finish
   cases exit
   · exact ⟨arc, by simpa [k, connectorFixture] using start,
-      by simpa [k, connectorFixture] using finish, fun h => by contradiction⟩
+      by simpa [k, connectorFixture] using finish, fun h => by contradiction,
+      fun h => by contradiction⟩
   · let u := (columnPatch connectorFixture j i).instruction.exitOffset port
     have covered := columnTileSource_draws_arc connectorFixture j i before after plan u (y := 29)
       (by
@@ -3293,8 +3296,14 @@ private example (east exit : Bool) : firstGapRouted east exit := by
         simpa [u, connectorFixture] using arc)
     dsimp only at covered
     rw [base] at covered
-    exact ⟨arc, by simpa [k, connectorFixture] using start,
-      by simpa [k, connectorFixture] using finish, fun _ => covered⟩
+    refine ⟨arc, by simpa [k, connectorFixture] using start,
+      by simpa [k, connectorFixture] using finish, fun _ => ?_, fun _ => covered⟩
+    have atTurn := (relayTurn_endpoints 0 3 true).1
+    have atExit : (((columnPatch connectorFixture j i).exitArc port).route ++
+        (relayArm 0 0 false !east).tail).getLast? = some (relayPoint 0 0 false) := by
+      simp [relayArm, List.getLast?_append]
+    exact ⟨Or.inl ⟨_, List.mem_of_head? atTurn, rfl⟩,
+      Or.inl ⟨_, List.mem_of_getLast? atExit, rfl⟩⟩
 
 -- The lowest lane of the final column attaches to the fan at relay labels 64 and 65.
 private example (exit : Bool) :
