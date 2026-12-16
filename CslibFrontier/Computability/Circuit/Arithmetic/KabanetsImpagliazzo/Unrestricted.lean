@@ -29,7 +29,7 @@ import CslibFrontier.Computability.Complexity.Classes.NP.TruthTable
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
 import CslibFrontier.Computability.Complexity.Classes.Time.Subexp
-import CslibFrontier.Computability.Complexity.Reduction.Word
+import CslibFrontier.Computability.Complexity.Reduction.BitHard
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Rpow
@@ -96,8 +96,10 @@ To certify bit `i` of `ZeroOnePermanent A` for an `m`-row Boolean table `A`, giv
   `CslibFrontier.Computability.Circuit.Arithmetic.Permanent.IntVerification` covers the
   length-delimited signed `IntPermanent` bit graph under `IntPIT` and bounded bit size, the
   unrestricted-`VP ℤ` `IntPermanent` bridge, word-returning `PWithFunctionOracle` permanent
-  oracles, unrestricted `VP ℤ` from `IntPIT`/`PIT` alone, and circuits with division (AlgP/poly and
-  arbitrary-denominator `ℚ`) remain open under #16470 and #891.
+  oracles, unrestricted `VP ℤ` from `IntPIT`/`PIT` alone, and unrestricted-constant circuits
+  with division (`VPDiv ℚ` / `AlgP/poly`; encoded-bit-size rational circuits with division live in
+  `CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Division`) remain open under
+  #16470 and #891.
 * **Independence from `Separation/*`.** This module does not import any
   `Circuit/Arithmetic/Separation/*` module (directly or transitively).
 
@@ -344,13 +346,13 @@ private theorem modChecksHold_ctt :
 
 private def decoderModWitness : Decoder encModWitness where
   decode w :=
-    let p := (Decoder.nat.pair (Decoder.list decoderIntCode)).decode w
+    let p := (Decoder.nat.pair (Decoder.list intCodeDecoder)).decode w
     { modulus := p.1, codes := p.2 }
   decode_enc mw := by
     rw [encModWitness_apply, encModWitnessFields,
-      (Decoder.nat.pair (Decoder.list decoderIntCode)).decode_enc]
+      (Decoder.nat.pair (Decoder.list intCodeDecoder)).decode_enc]
   computable := by
-    obtain ⟨_, _, hd⟩ := (Decoder.nat.pair (Decoder.list decoderIntCode)).computable
+    obtain ⟨_, _, hd⟩ := (Decoder.nat.pair (Decoder.list intCodeDecoder)).computable
     exact (hd.computableInPolyTime.of_enc_eq fun _ => rfl).exists_degree
 
 end PolyTime

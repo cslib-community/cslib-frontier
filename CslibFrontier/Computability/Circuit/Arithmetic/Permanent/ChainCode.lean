@@ -33,7 +33,10 @@ row-major 0/1 table inputs of `A`.
 
 This module factors the common raw chain validation, Laplace query construction, row-major 0/1
 matrix evaluation modulo any `p ≥ 2 ^ (m * m + 1)`, polynomial-time computability proofs, and
-standard decoders/complement helpers so neither verification path duplicates raw-code plumbing.
+the `(BoolTable × ℕ)` decoder / `coNP` complement helper so neither verification path duplicates
+raw-code plumbing (reusing `intCodeDecoder` from
+`CslibFrontier.Computability.Circuit.Arithmetic.IntPIT` and `zeroOnePermanent_lt_two_pow` from
+`CslibFrontier.Computability.Complexity.Problems.Permanent.Basic`).
 
 All results are original library infrastructure; no cited theorem is formalized here.
 
@@ -48,9 +51,8 @@ All results are original library infrastructure; no cited theorem is formalized 
   (with a fixed constant-zero fallback when raw decoding fails).
 * `Cslib.Circuits.Arithmetic.ChainCode.chainBit`: extracted bit `i` of the modularly evaluated top
   circuit.
-* `Cslib.Circuits.Arithmetic.ChainCode.decoderIntCode`,
-  `Cslib.Circuits.Arithmetic.ChainCode.decoderBoolTableNat`: canonical polynomial-time decoders
-  for raw integer circuit codes and `(BoolTable × ℕ)` inputs.
+* `Cslib.Circuits.Arithmetic.ChainCode.decoderBoolTableNat`: canonical polynomial-time decoder
+  for `(BoolTable × ℕ)` inputs.
 
 ## Main results
 
@@ -93,17 +95,6 @@ private theorem eval_tablePoint_permanent (A : List (List Bool)) :
   congr 1
   ext i j
   simp [genericMatrix, tablePoint]
-
-/-- The 0/1 permanent of a table with `m` rows is less than `2 ^ (m * m + 1)`. -/
-private theorem zeroOnePermanent_lt_two_pow (A : List (List Bool)) :
-    ZeroOnePermanent A < 2 ^ (A.length * A.length + 1) := by
-  calc ZeroOnePermanent A ≤ A.length.factorial := by
-        rw [zeroOnePermanent_eq_card]
-        exact (Finset.card_filter_le _ _).trans (by simp [Fintype.card_perm])
-    _ ≤ A.length ^ A.length := Nat.factorial_le_pow _
-    _ ≤ (2 ^ A.length) ^ A.length := Nat.pow_le_pow_left Nat.lt_two_pow_self.le _
-    _ = 2 ^ (A.length * A.length) := (pow_mul _ _ _).symm
-    _ < 2 ^ (A.length * A.length + 1) := Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self _)
 
 /-- Flattened row-major `0`/`1` modular input list of length `A.length * A.length` for `A`. -/
 private def tableInputs (A : List (List Bool)) : List ℕ :=
@@ -338,14 +329,7 @@ theorem computableInPolyTime_tableMod {A : γ → List (List Bool)}
 
 end PolyTime
 
-/-! ### Decoders and `coNP` complement helper -/
-
-/-- Canonical polynomial-time decoder for `encIntArithCode`. -/
-def decoderIntCode : Decoder encIntArithCode where
-  decode w := (partialDecoderIntCode.decode w).getD ([], [])
-  decode_enc c := by rw [partialDecoderIntCode.decode_enc]; rfl
-  computable :=
-    (optionGetDWithInput partialDecoderIntCode.computable (const ([], []))).exists_degree
+/-! ### Decoder and `coNP` complement helper -/
 
 /-- Canonical polynomial-time decoder for `encProd encBoolTable encNat`. -/
 abbrev decoderBoolTableNat : Decoder (encProd encBoolTable encNat) :=

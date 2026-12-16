@@ -87,9 +87,11 @@ register_result "kabanets-impagliazzo" where
     PolynomialFamily.HasSubexpSizeCircuits from large-prime ModPIT, coRP ⊆ NSUBEXP, coRP ⊆ NP, \
     and BPP = P (registering those steps and removing or demoting the three weaker coRP/BPP \
     corollaries listed above are deferred under #16470 until an independent source check). \
-    Unrestricted VP ℤ from IntPIT/PIT alone, AlgP/poly with division and arbitrary-denominator ℚ \
-    (AroraBarak07 Theorems 16.21 and 16.23, Remark 16.22, and Lemma 16.25; KabanetsImpagliazzo2004 \
-    rational circuits with division, Theorem 4.1 and Remark 4.4), unrestricted-VP ℤ IntPermanent, \
+    Unrestricted VP ℤ from IntPIT/PIT alone, unrestricted-constant VPDiv ℚ / AlgP/poly with \
+    division (encoded-bit-size rational division lives in KabanetsImpagliazzo.Division; \
+    AroraBarak07 Theorems 16.21 and 16.23, Remark 16.22, and Lemma 16.25; \
+    KabanetsImpagliazzo2004 rational circuits with division, Theorem 4.1 and Remark 4.4), \
+    unrestricted-VP ℤ IntPermanent, \
     and a word-returning PWithFunctionOracle integer permanent oracle remain open (IntVerification \
     models bit-graph queries under IntPIT ∈ NP and bounded bit size in NP ∩ coNP rather than a \
     verified AroraBarak07 endpoint). Cited AroraBarak07 \

@@ -32,7 +32,7 @@ import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.SubexpLowness
 import CslibFrontier.Computability.Complexity.Classes.Time.Subexp
-import CslibFrontier.Computability.Complexity.Reduction.Word
+import CslibFrontier.Computability.Complexity.Reduction.BitHard
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
@@ -100,8 +100,10 @@ unregistered restricted-model intermediate steps for division-free unrestricted-
 `PolynomialFamily.HasSubexpSizeCircuits` from large-prime `ModPIT`, `coRP ⊆ NSUBEXP`, `coRP ⊆ NP`,
 and `BPP = P` (removing or demoting this module's three weaker bounded-bit-size `coRP`/`BPP`
 corollaries is deferred under #16470 until the source-checked registry update). Unrestricted `VP ℤ`
-from `IntPIT`/`PIT` alone, circuits with division (and arbitrary-denominator `ℚ`),
-unrestricted-`VP ℤ` `IntPermanent`, and word-returning `PWithFunctionOracle` remain open.
+from `IntPIT`/`PIT` alone, unrestricted-constant division circuits (`VPDiv ℚ` / `AlgP/poly`;
+encoded-bit-size rational division lives in
+`CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Division`), unrestricted-`VP ℤ`
+`IntPermanent`, and word-returning `PWithFunctionOracle` remain open.
 
 This module does not import any `Circuit/Arithmetic/Separation/*` module.
 

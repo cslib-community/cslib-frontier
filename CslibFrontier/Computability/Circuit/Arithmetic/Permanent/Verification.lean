@@ -249,8 +249,7 @@ private theorem setOf_zeroOnePermanent_testBit_eq_mem_NP
   obtain ⟨c, hbound, hc⟩ := hperm
   obtain ⟨B, d, hB⟩ := polynomiallyBounded_iff_le.mp hbound
   rw [setOf_testBit_eq_exists_certified hB hc b]
-  exact mem_NP_setOf_exists_mem (Decoder.list decoderIntCode)
-    (certified_mem_NP hPIT b) _
+  exact mem_NP_setOf_exists_mem (Decoder.list intCodeDecoder) (certified_mem_NP hPIT b) _
 
 /-- **Permanent verification, `NP` side.** If integer identity testing is in `NP` and the generic
 permanent has integer circuits of polynomial bit size, then the bit graph of the 0/1 permanent
@@ -289,7 +288,7 @@ private theorem setOf_zeroOnePermanent_testBit_eq_mem_NSUBEXP_of_IntPIT_mem_NSUB
   obtain ⟨c, hbound, hc⟩ := hperm
   obtain ⟨B, d, hB⟩ := polynomiallyBounded_iff_le.mp hbound
   rw [setOf_testBit_eq_exists_certified hB hc b]
-  exact mem_NSUBEXP_setOf_exists_mem (Decoder.list decoderIntCode) (certified_mem_NSUBEXP hPIT b) _
+  exact mem_NSUBEXP_setOf_exists_mem (Decoder.list intCodeDecoder) (certified_mem_NSUBEXP hPIT b) _
 
 /-- **Permanent verification, subexponential `IntPIT` regime (positive side).** If integer identity
 testing is in `NSUBEXP` and the generic permanent has integer circuits of polynomial bit size, then
@@ -319,7 +318,7 @@ private theorem setOf_zeroOnePermanent_testBit_eq_mem_NSUBEXP_of_hasSubexp
     {x : List (List Bool) × ℕ | (ZeroOnePermanent x.1).testBit x.2 = b} ∈
       NSUBEXP (encProd encBoolTable encNat) := by
   obtain ⟨c, hsubexp, hc⟩ := hperm
-  refine mem_NSUBEXP_of_NP_subexp_witness (Decoder.list decoderIntCode) (certified_mem_NP hPIT b)
+  refine mem_NSUBEXP_of_NP_subexp_witness (Decoder.list intCodeDecoder) (certified_mem_NP hPIT b)
     (fun _ _ => certified_sound) fun δ hδ => ?_
   obtain ⟨K₀, hK₀⟩ := Filter.eventually_atTop.mp (hsubexp (δ / 2) (half_pos hδ))
   let B₀ : ℕ := (Finset.range K₀).sup fun k => (encIntArithCircuit 1 ⟨k * k, c k⟩).length
