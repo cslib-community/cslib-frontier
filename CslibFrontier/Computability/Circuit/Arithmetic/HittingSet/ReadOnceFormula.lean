@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinea
 public import Mathlib.Algebra.MvPolynomial.PDeriv
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.MvPolynomial.Variables
 import Mathlib.Combinatorics.Nullstellensatz
 
 /-!

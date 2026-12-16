@@ -26,7 +26,6 @@ import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.ThreeXORSeparat
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Tseitin
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Algebra.MvPolynomial.Variables
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Positivity

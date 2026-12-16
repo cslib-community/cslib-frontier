@@ -13,7 +13,6 @@ public import Mathlib.Data.Nat.Factorial.Basic
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Nat.Prime.Factorial
 import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.RingTheory.Polynomial.Pochhammer
 
 /-!
