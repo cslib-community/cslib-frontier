@@ -11716,6 +11716,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Rat
 public import CslibFrontier.Crypto.Computational.OneWay.Amplification
 public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatching
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.DualCert
+public import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.FunctionOracle
 public import CslibFrontier.Computability.Distributed.PartialSynchrony.Termination
 public import CslibFrontier.Languages.SQL.JoinSize
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip

@@ -40,6 +40,8 @@ outputs.
 * `Cslib.Complexity.PWithOracle_subset_of_mem_PWithOracle`,
   `Cslib.Complexity.NPWithOracle_subset_of_mem_PWithOracle`: if `O₁ ∈ P^{O₂}`, then
   `P^{O₁} ⊆ P^{O₂}` and `NP^{O₁} ⊆ NP^{O₂}`.
+* `Cslib.Complexity.exists_wordProgram_of_computableInPolyTimeWithOracle`: simulate a Boolean
+  `O`-oracle computation against any stateless word-query handler deciding `O`.
 -/
 
 public section
@@ -112,10 +114,11 @@ private theorem spaceBound_of_mem_support_oracleAnswerStep {k : ℕ} {Control : 
 
 private theorem interpret_id_oracleAnswerStep {k : ℕ} {Control : Type}
     (machine : Turing.MultiTapePTM k Bool Control Unit)
-    {prog : List Bool → WordQueryComp Unit Bool} {O : Set (List Bool)} {g : List Bool → Bool}
-    (hg : ∀ w, OracleComp.interpret (m := Id) (languageOracle O) (prog w) = g w)
+    {handler : Unit × List Bool → List Bool}
+    {prog : List Bool → WordQueryComp Unit Bool} {g : List Bool → Bool}
+    (hg : ∀ w, OracleComp.interpret (m := Id) handler (prog w) = g w)
     (cfg : Turing.MultiTapeMachine.FiniteConfig k Bool Control Unit) :
-    OracleComp.interpret (m := Id) (languageOracle O) (oracleAnswerStep machine prog cfg) =
+    OracleComp.interpret (m := Id) handler (oracleAnswerStep machine prog cfg) =
       machine.answerStep (fun q => [g q.2]) cfg := by
   rw [machine.answerStep_bit]
   unfold oracleAnswerStep
@@ -124,19 +127,25 @@ private theorem interpret_id_oracleAnswerStep {k : ℕ} {Control : Type}
     rfl
   · rfl
 
-/-- Interpret a finite oracle machine on a polynomial-time prepared input word `inputFn a` for a
-polynomial-time unary step count `fuelFn a`, answering each query with a polynomial-time
-`O`-oracle Boolean function `g`. The first bit of the output is the Boolean result. -/
-theorem computableInPolyTimeWithOracle_run_of_fuel {O : Set (List Bool)}
-    {g : List Bool → Bool} (hg : ComputableInPolyTimeWithOracle O g encBits encBool)
+private theorem wordProgram_run_of_fuel {handler : Unit × List Bool → List Bool}
+    {prog : List Bool → WordQueryComp Unit Bool} {g : List Bool → Bool}
+    (hprog : Probability.IsOraclePPTOn encBits encBool
+      (fun w => OracleComp.interpret ProbOracleComp.query (prog w)))
+    (hg : ∀ w, OracleComp.interpret (m := Id) handler (prog w) = g w)
     {k m : ℕ} (machine : Turing.MultiTapePTM k Bool (Fin m) Unit)
     {inputFn : α → List Bool} (hinput : ComputableInPolyTime inputFn encA encBits)
     {fuelFn : α → ℕ} (hfuel : ComputableInPolyTime fuelFn encA encUnary) :
-    ComputableInPolyTimeWithOracle O (fun a =>
-      ((machine.answerStep (fun q => [g q.2]))^[fuelFn a]
-        (Turing.MultiTapeMachine.FiniteConfig.init machine.initial (inputFn a))).tapes.output.headD
-          false) encA encBool := by
-  obtain ⟨prog, hprog, hg⟩ := hg
+    let outer : α → WordQueryComp Unit Bool := fun a =>
+      (fun cfg => cfg.tapes.output.headD false) <$>
+        OracleComp.iterate (fuelFn a) (oracleAnswerStep machine prog)
+          (Turing.MultiTapeMachine.FiniteConfig.init machine.initial (inputFn a))
+    Probability.IsOraclePPTOn encA encBool
+        (fun a => OracleComp.interpret ProbOracleComp.query (outer a)) ∧
+      ∀ a, OracleComp.interpret (m := Id) handler (outer a) =
+        ((machine.answerStep (fun q => [g q.2]))^[fuelFn a]
+          (Turing.MultiTapeMachine.FiniteConfig.init
+            machine.initial (inputFn a))).tapes.output.headD
+            false := by
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Fin m) (Oracle := Unit)
   have hinit : ComputableInPolyTime
       (fun a => Turing.MultiTapeMachine.FiniteConfig.init (k := k) (Oracle := Unit)
@@ -150,22 +159,35 @@ theorem computableInPolyTimeWithOracle_run_of_fuel {O : Set (List Bool)}
       (fun a => cf * ((inputFn a).length + fuelFn a + 1 + 1)) := by
     growth_poly
   have hit := (Probability.IsOraclePPTOn.iterate_spec hfuel hinit
-    (isOraclePPTOn_oracleAnswerStep machine hprog.isOraclePPTOn)
+    (isOraclePPTOn_oracleAnswerStep machine hprog)
     (fun a i cfg => Turing.MultiTapeMachine.FiniteConfig.SpaceBound (inputFn a).length i 1 cfg)
     (fun _ => Turing.MultiTapeMachine.FiniteConfig.spaceBound_init _ _ _)
     (fun _ _ _ _ hinv _ hnext =>
       spaceBound_of_mem_support_oracleAnswerStep machine prog hinv hnext)
     hbound
     (fun _ _ _ hi hinv => (hcf _ _ _ _ hinv).trans (Nat.mul_le_mul_left cf (by omega)))).1
-  refine ⟨fun a => (fun cfg => cfg.tapes.output.headD false) <$>
-    OracleComp.iterate (fuelFn a) (oracleAnswerStep machine prog)
-      (Turing.MultiTapeMachine.FiniteConfig.init machine.initial (inputFn a)), ?_, fun a => ?_⟩
-  · refine Probability.IsOraclePPTOn.isOraclePolyTimeOn ?_
-    simp only [OracleComp.interpret_map, OracleComp.interpret_iterate]
+  refine ⟨?_, fun a => ?_⟩
+  · simp only [OracleComp.interpret_map, OracleComp.interpret_iterate]
     exact hit.map (by fun_prop)
   · rw [OracleComp.interpret_map, OracleComp.interpret_id_iterate]
     simp only [interpret_id_oracleAnswerStep machine hg]
     rfl
+
+/-- Interpret a finite oracle machine on a polynomial-time prepared input word `inputFn a` for a
+polynomial-time unary step count `fuelFn a`, answering each query with a polynomial-time
+`O`-oracle Boolean function `g`. The first bit of the output is the Boolean result. -/
+theorem computableInPolyTimeWithOracle_run_of_fuel {O : Set (List Bool)}
+    {g : List Bool → Bool} (hg : ComputableInPolyTimeWithOracle O g encBits encBool)
+    {k m : ℕ} (machine : Turing.MultiTapePTM k Bool (Fin m) Unit)
+    {inputFn : α → List Bool} (hinput : ComputableInPolyTime inputFn encA encBits)
+    {fuelFn : α → ℕ} (hfuel : ComputableInPolyTime fuelFn encA encUnary) :
+    ComputableInPolyTimeWithOracle O (fun a =>
+      ((machine.answerStep (fun q => [g q.2]))^[fuelFn a]
+        (Turing.MultiTapeMachine.FiniteConfig.init machine.initial (inputFn a))).tapes.output.headD
+          false) encA encBool :=
+  let ⟨_, hprog, hge⟩ := hg
+  let ⟨hc, he⟩ := wordProgram_run_of_fuel hprog.isOraclePPTOn hge machine hinput hfuel
+  ⟨_, hc.isOraclePolyTimeOn, he⟩
 
 /-- Interpret a finite machine with a polynomial clock, using a polynomial-time oracle
 computation to supply its replies. The first bit of the output is the Boolean result. -/
@@ -232,5 +254,30 @@ theorem NPWithOracle_subset_of_mem_PWithOracle {O₁ O₂ : Set (List Bool)}
   fun _ hL =>
     let ⟨p, V, hV, hL⟩ := mem_NPWithOracle.1 hL
     mem_NPWithOracle.2 ⟨p, V, hV.of_mem_PWithOracle hO₁, hL⟩
+
+open Classical in
+/-- Simulate a Boolean `O`-oracle computation against any stateless word handler `handler`
+whose polynomial-time word-query program `prog` decides membership in `O`. -/
+theorem exists_wordProgram_of_computableInPolyTimeWithOracle
+    {O : Set (List Bool)} {f : α → Bool}
+    (hf : ComputableInPolyTimeWithOracle O f encA encBool)
+    {prog : List Bool → WordQueryComp Unit Bool}
+    (hprog : Probability.IsOraclePPTOn encBits encBool
+      (fun w => OracleComp.interpret ProbOracleComp.query (prog w)))
+    (handler : Unit × List Bool → List Bool)
+    (hhandler : ∀ w, OracleComp.interpret (m := Id) handler (prog w) = decide (w ∈ O)) :
+    ∃ outer : α → WordQueryComp Unit Bool,
+      Probability.IsOraclePPTOn encA encBool
+        (fun a => OracleComp.interpret ProbOracleComp.query (outer a)) ∧
+      ∀ a, OracleComp.interpret (m := Id) handler (outer a) = f a := by
+  obtain ⟨k, m, machine, c, d, hrun⟩ := exists_clocked_bool_run hf
+  obtain ⟨hc, he⟩ := wordProgram_run_of_fuel hprog hhandler machine
+    (ComputableInPolyTime.of_eq (encIn := encA) (encOut := encBits) fun _ => rfl)
+    (by realize_ppt : ComputableInPolyTime (fun a => c * ((encA a).length + 1) ^ d) encA encUnary)
+  refine ⟨_, hc, fun a => (he a).trans ?_⟩
+  change ((machine.answerStep (languageOracle O))^[c * ((encA a).length + 1) ^ d]
+    (Turing.MultiTapeMachine.FiniteConfig.init machine.initial (encA a))).tapes.output.headD
+      false = f a
+  exact hrun a
 
 end Cslib.Complexity
