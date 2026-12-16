@@ -383,26 +383,26 @@ private theorem cost_totalEffortGame_update (x : ι → ℝ≥0) (i : ι) (a : �
     NNReal.coe_add]
   ring
 
-/-- In the total-effort game, player `i`'s unique best response to opponents' aggregate effort
-`X_{-i} = ∑ j ≠ i, x j` is truncated subtraction `xBar i - X_{-i}` (`max(xBar i - X_{-i}, 0)`),
-as in [Varian2004], §3.1, p. 3. -/
-theorem cost_totalEffortGame_bestResponse_le {xBar : ι → ℝ≥0}
+/-- In the total-effort game with strictly concave reliability and positive valuations, player `i`'s
+unique best response to opponents' aggregate effort `X_{-i} = ∑ j ≠ i, x j` is truncated subtraction
+`xBar i - X_{-i}` (`max(xBar i - X_{-i}, 0)`), as in [Varian2004], §3.1, p. 3: every other effort
+`a` costs strictly more. -/
+theorem cost_totalEffortGame_bestResponse_lt {xBar : ι → ℝ≥0}
     (hConc : StrictConcaveOn ℝ (Set.Ici 0) R.prob) (hVal : ∀ i, 0 < R.val i)
     (hOpt : ∀ i, IsStandaloneOpt R.prob (R.val i) (R.unitCost i) (xBar i))
-    (x : ι → ℝ≥0) (i : ι) (a : ℝ≥0) :
-    R.totalEffortGame.cost i (Function.update x i (xBar i - ∑ j ∈ univ.erase i, x j)) ≤
+    (x : ι → ℝ≥0) (i : ι) {a : ℝ≥0} (ha : a ≠ xBar i - ∑ j ∈ univ.erase i, x j) :
+    R.totalEffortGame.cost i (Function.update x i (xBar i - ∑ j ∈ univ.erase i, x j)) <
       R.totalEffortGame.cost i (Function.update x i a) := by
   set Xminus : ℝ≥0 := ∑ j ∈ univ.erase i, x j
   rw [cost_totalEffortGame_update, cost_totalEffortGame_update]
-  by_cases hle : Xminus ≤ xBar i
+  rcases le_or_gt Xminus (xBar i) with hle | hgt
   · rw [add_tsub_cancel_of_le hle]
-    linarith [hOpt i (Xminus + a)]
-  · have hgt : xBar i < Xminus := lt_of_not_ge hle
-    rw [tsub_eq_zero_of_le hgt.le, add_zero]
-    rcases eq_or_ne a 0 with rfl | ha
-    · rw [add_zero]
-    · have hlt : Xminus < Xminus + a := lt_add_of_pos_right _ (pos_iff_ne_zero.mpr ha)
-      linarith [(hOpt i).lt_of_le_of_lt hConc (hVal i) hgt.le hlt]
+    have hne : Xminus + a ≠ xBar i := fun h => ha (by rw [← h, add_tsub_cancel_left])
+    linarith [(hOpt i).strict_lt_of_ne hConc (hVal i) hne]
+  · rw [tsub_eq_zero_of_le hgt.le] at ha ⊢
+    rw [add_zero]
+    linarith [(hOpt i).lt_of_le_of_lt hConc (hVal i) hgt.le
+      (lt_add_of_pos_right Xminus (pos_iff_ne_zero.mpr ha))]
 
 private theorem bestResponse_eq_iff_of_strictConcave {xBar : ι → ℝ≥0}
     (hConc : StrictConcaveOn ℝ (Set.Ici 0) R.prob) (hVal : ∀ i, 0 < R.val i)
@@ -411,29 +411,16 @@ private theorem bestResponse_eq_iff_of_strictConcave {xBar : ι → ℝ≥0}
     (∀ a : ℝ≥0, R.totalEffortGame.cost i x ≤
       R.totalEffortGame.cost i (Function.update x i a)) ↔
       x i = xBar i - ∑ j ∈ univ.erase i, x j := by
-  set Xminus : ℝ≥0 := ∑ j ∈ univ.erase i, x j
-  set br : ℝ≥0 := xBar i - Xminus
+  have hlt := fun a => R.cost_totalEffortGame_bestResponse_lt hConc hVal hOpt x i (a := a)
   refine ⟨fun h => ?_, fun hx a => ?_⟩
   · by_contra hne
-    have hle := h br
-    conv_lhs at hle => rw [← Function.update_eq_self i x]
-    rw [cost_totalEffortGame_update, cost_totalEffortGame_update] at hle
-    by_cases hX : Xminus ≤ xBar i
-    · have hbr : Xminus + br = xBar i := add_tsub_cancel_of_le hX
-      have hne' : Xminus + x i ≠ xBar i := by
-        intro heq
-        apply hne
-        calc x i = Xminus + x i - Xminus := (add_tsub_cancel_left _ _).symm
-          _ = br := by rw [heq]
-      rw [hbr] at hle
-      linarith [(hOpt i).strict_lt_of_ne hConc (hVal i) hne']
-    · have hgt : xBar i < Xminus := lt_of_not_ge hX
-      have hbr0 : br = 0 := tsub_eq_zero_of_le hgt.le
-      have hxi_pos : 0 < x i := pos_iff_ne_zero.mpr (by rwa [hbr0] at hne)
-      rw [hbr0, add_zero] at hle
-      linarith [(hOpt i).lt_of_le_of_lt hConc (hVal i) hgt.le (lt_add_of_pos_right _ hxi_pos)]
-  · conv_lhs => rw [← Function.update_eq_self i x, hx]
-    exact R.cost_totalEffortGame_bestResponse_le hConc hVal hOpt x i a
+    have := hlt (x i) hne
+    rw [Function.update_eq_self] at this
+    exact this.not_ge (h _)
+  · rw [← hx, Function.update_eq_self] at hlt
+    rcases eq_or_ne a (x i) with rfl | ha
+    · rw [Function.update_eq_self]
+    · exact (hlt a ha).le
 
 /-- **Varian's Fact 1, complete characterization** ([Varian2004], §3.1, p. 3): in the `ι`-agent
 total-effort game with strictly concave reliability, a profile `x` is a pure Nash equilibrium if and
@@ -788,20 +775,25 @@ theorem isPureNash_weakestLinkGame_iff [Nontrivial ι] {xBar : ι → ℝ≥0}
         (mul_le_mul_of_nonneg_left (NNReal.coe_le_coe.mpr ha.le) (hCost i).le) _
 
 /-- **Pareto dominance of the maximal weakest-link equilibrium** ([Varian2004], §3.2, p. 4): the
-profile `fun _ => inf_j xBar j` gives every player weakly lower cost than any other pure Nash
-equilibrium of `R.weakestLinkGame` (and strictly lower cost for every player whenever the two
-profiles differ). -/
+profile `fun _ => inf_j xBar j` gives every player weakly lower cost than any pure Nash equilibrium
+`x` of `R.weakestLinkGame`, and strictly lower cost for every player whenever the two profiles
+differ. -/
 theorem cost_weakestLinkGame_const_inf_le_of_isPureNash [Nontrivial ι] {xBar : ι → ℝ≥0}
     (hConc : StrictConcaveOn ℝ (Set.Ici 0) R.prob)
     (hVal : ∀ i, 0 < R.val i) (hCost : ∀ i, 0 < R.unitCost i)
     (hOpt : ∀ i, IsStandaloneOpt R.prob (R.val i) (R.unitCost i) (xBar i))
     {x : ι → ℝ≥0} (hx : R.weakestLinkGame.IsPureNash x) (i : ι) :
     R.weakestLinkGame.cost i (fun _ => univ.inf' univ_nonempty xBar) ≤
-      R.weakestLinkGame.cost i x := by
+        R.weakestLinkGame.cost i x ∧
+      (x ≠ (fun _ => univ.inf' univ_nonempty xBar) →
+        R.weakestLinkGame.cost i (fun _ => univ.inf' univ_nonempty xBar) <
+          R.weakestLinkGame.cost i x) := by
   obtain ⟨z, hz, rfl⟩ := (R.isPureNash_weakestLinkGame_iff hConc hVal hCost hOpt x).mp hx
-  simp only [weakestLinkGame, toCostGame, weakestLink_const]
   rcases eq_or_lt_of_le hz with rfl | hlt
-  exacts [le_rfl, ((hOpt i).lt_of_lt_of_le hConc (hVal i) hlt (inf'_le xBar (mem_univ i))).le]
+  · exact ⟨le_rfl, fun hne => (hne rfl).elim⟩
+  · simp only [weakestLinkGame, toCostGame, weakestLink_const]
+    have := (hOpt i).lt_of_lt_of_le hConc (hVal i) hlt (inf'_le xBar (mem_univ i))
+    exact ⟨this.le, fun _ => this⟩
 
 /-- **Varian's Fact 7, identical-agent efficiency** ([Varian2004], §6, p. 8): when all agents share
 the same valuation `v > 0` and unit cost `c > 0`, any standalone optimum `xStar` for `(v, c)` makes
