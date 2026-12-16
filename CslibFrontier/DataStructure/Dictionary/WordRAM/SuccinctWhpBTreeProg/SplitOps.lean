@@ -65,7 +65,7 @@ private theorem threeNodeWrites_rwConfined {r : BTreeSliceRef} {B : BTreePoolBou
     ((rwConfined_writeBTreeNodeLayout hv.w_pos hu2 hv.hnodeRange).mono subN subN) ?_
   refine Memory.RWConfined.bind_same
     ((rwConfined_writeBTreeNodeLayout hv.w_pos hu3 hv.hnodeRange).mono subN subN) ?_
-  exact (rwConfined_writeSliceAllocLayout hv.w_pos (by grind)).mono subH subH
+  exact (rwConfined_writeSliceAllocLayout hv.w_pos (Nat.lt_of_succ_lt hv.hhdrIdx)).mono subH subH
 
 private theorem threeNodeWrites_aux_step {r : BTreeSliceRef} {B : BTreePoolBounds}
     {w newA u : ℕ} {nd : BTreeNode} {st : Memory.State} {f : ℕ → BTreeNode}

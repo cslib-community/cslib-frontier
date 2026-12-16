@@ -247,9 +247,10 @@ private theorem realizesBounded_descendSplitStepLayout :
       have ⟨_, _, _, _, hkw_c, hvw_c, _⟩ := hT
       simp only [clientResult_swarRankScalarProg, clientResult_laneGetGenProg, hdiv_eq, hval_r] at *
       first
-      | exact (by grind : 1 ≤ 2 * r.tMin) | exact (by omega : c0 < 2 * r.tMin)
-      | exact ⟨B, hv, hchild_lt.trans_le hrep.1⟩ | exact hv.fits_rank_mul_val (by omega)
+      | exact hv.fits_rank_mul_val
+      | exact ⟨B, hv, hchild_lt.trans_le hrep.1⟩
       | exact ⟨B, hv, halloc1, hcur_lt, hchild_lt, hc0_lt, hr_le, hkw_c, hvw_c⟩
+      | exact (by omega : 1 ≤ 2 * r.tMin) | exact (by omega : c0 < 2 * r.tMin)
 
 /-- Bounded `iterate` loop refining `descendSplitToLeaf` (`d = (((r, q), (alloc, cur)), fuel)`). -/
 @[irreducible] def descendSplitLoopLayoutProg :
@@ -291,13 +292,12 @@ private theorem descendSplitStep_leaf {isRoot : Bool}
     unfold descendSplitStepLayoutProg
     refine Memory.RWConfined.bind_same (rwConfined_readBTreeNodeLayout (s := s) hv.w_pos
       (hcur_lt.trans_le hrep.1) hv.hnodeRange) ?_
-    rw [hcs, hres]
-    simp [pure_bind, hmod1, Memory.RWConfined.pure]
-  refine ⟨hrw.clientState_eq_of_empty, ?_,
+    simp [hcs, hres, hmod1, Memory.RWConfined.pure]
+  exact ⟨hrw.clientState_eq_of_empty,
+    by simp [descendSplitStepLayoutProg, clientResult_bind, hcs, hres, hmod1,
+      StateTransitionSpec.clientResult_pure (D := Memory.spec 0)],
     by prog_cost [descendSplitStepLayoutProg, hcs, hres, hmod1, memoryCost_readBTreeNodeLayout],
     hrw⟩
-  simp [descendSplitStepLayoutProg, clientResult_bind, hcs, hres, hmod1,
-    StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]
 
 private theorem descendSplitStep_nonfull {r : BTreeSliceRef} {B : BTreePoolBounds}
     {w q cur c0 rk childIdx : ℕ} {sl : BTreeSlice} {s : Memory.State}
@@ -316,25 +316,21 @@ private theorem descendSplitStep_nonfull {r : BTreeSliceRef} {B : BTreePoolBound
   have hresN := clientResult_readBTreeNodeLayout hcur_lt hrep
   have hcsC := clientState_readBTreeNodeLayout (r, childIdx) s
   have hresC := clientResult_readBTreeNodeLayout hchild_lt hrep
-  have hrw : Memory.RWConfined (r.nodeOwnedSet B) ∅ s
-      (descendSplitStepLayoutProg ((r, q), (sl.alloc, cur))) := by
-    unfold descendSplitStepLayoutProg
-    simp only [swarRankScalarProg_eq_pure, laneGetGenProg_eq_pure, pure_bind]
-    refine Memory.RWConfined.bind_same (rwConfined_readBTreeNodeLayout (s := s) hv.w_pos
+  dsimp only
+  unfold descendSplitStepLayoutProg
+  simp only [swarRankScalarProg_eq_pure, laneGetGenProg_eq_pure, pure_bind]
+  refine (fun hrw => ⟨hrw.clientState_eq_of_empty, ?_, ?_, hrw⟩) ?_
+  · refine Memory.RWConfined.bind_same (rwConfined_readBTreeNodeLayout (s := s) hv.w_pos
       (hcur_lt.trans_le hrep.1) hv.hnodeRange) ?_
     rw [hcsN, hresN, ite_eq_right hmod0, hcnt, hrk, hval]
     refine Memory.RWConfined.bind_same (rwConfined_readBTreeNodeLayout (s := s) hv.w_pos
       (hchild_lt.trans_le hrep.1) hv.hnodeRange) ?_
     rw [hcsC, hresC, ite_eq_right hnf]
     exact Memory.RWConfined.pure _
-  refine ⟨hrw.clientState_eq_of_empty, ?_, ?_, hrw⟩
-  · unfold descendSplitStepLayoutProg
-    simp only [swarRankScalarProg_eq_pure, laneGetGenProg_eq_pure, pure_bind]
-    rw [clientResult_bind, hcsN, hresN, ite_eq_right hmod0, hcnt, hrk, hval,
+  · rw [clientResult_bind, hcsN, hresN, ite_eq_right hmod0, hcnt, hrk, hval,
       clientResult_bind, hcsC, hresC, ite_eq_right hnf]
     rfl
-  · prog_cost [descendSplitStepLayoutProg, swarRankScalarProg_eq_pure, laneGetGenProg_eq_pure,
-      hcsN, hresN, ite_eq_right hmod0, hcnt, hrk, hval, hcsC, hresC, ite_eq_right hnf,
+  · prog_cost [hcsN, hresN, ite_eq_right hmod0, hcnt, hrk, hval, hcsC, hresC, ite_eq_right hnf,
       memoryCost_readBTreeNodeLayout]
 
 private theorem descendSplitStep_full_tree {isRoot : Bool} {r : BTreeSliceRef}

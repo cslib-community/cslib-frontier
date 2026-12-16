@@ -130,6 +130,19 @@ private theorem btreeLocateHitLayout_rwConfined_rest {r : BTreeSliceRef} {B : BT
   exact Memory.RWConfined.ite (fun _ => Memory.RWConfined.pure _)
     (fun _ => Memory.RWConfined.pure _)
 
+private theorem memoryCost_btreeLocateHitLayout_le (r : BTreeSliceRef) (q : ℕ)
+    (s : Memory.State) :
+    memoryCost (btreeLocateHitLayoutProg (r, q)) s ≤ 262 := by
+  unfold btreeLocateHitLayoutProg
+  rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readSliceHeaderLayout]
+  simp only [pure_bind]
+  split_ifs
+  · simp
+  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_descendLoopLayout,
+      memoryCost_readBTreeNodeLayout, memoryCost_swarRankScalarProg,
+      memoryCost_checkLeafHitGenProg, hMaxBTree_eq]
+    split_ifs <;> simp
+
 private theorem btreeLocateHitLayout_empty {r : BTreeSliceRef} {B : BTreePoolBounds} {w q : ℕ}
     {sl : BTreeSlice} {mf : ℕ → Option ℕ} {s : Memory.State}
     (hv : r.Valid B w) (hrep : r.MemRep B.nSlice sl s.mem)
@@ -150,8 +163,7 @@ private theorem btreeLocateHitLayout_empty {r : BTreeSliceRef} {B : BTreePoolBou
       hv.hhdrIdx).mono Set.subset_union_left Set.Subset.rfl) ?_
     rw [hst_h, hres_h]
     simp [ha0, Memory.RWConfined.pure]
-  refine ⟨hrw.clientState_eq_of_empty,
-    by prog_cost [btreeLocateHitLayoutProg, hst_h, hres_h, memoryCost_readSliceHeaderLayout, ha0],
+  refine ⟨hrw.clientState_eq_of_empty, memoryCost_btreeLocateHitLayout_le r q s,
     hrw, ?_, congrFun hmf0 q, by simp [btreeDelete, ha0], fun _ => by simp [btreeUpdate, ha0]⟩
   simp [btreeLocateHitLayoutProg, clientResult_bind, hst_h, hres_h, ha0,
     StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]
@@ -174,7 +186,7 @@ private theorem btreeLocateHitLayout_nonempty_cost_res {r : BTreeSliceRef} {B : 
   have ha_ne := Nat.ne_of_gt ha_pos
   have hst_h := clientState_readSliceHeaderLayout r s
   have hres_h := clientResult_readSliceHeaderLayout hrep
-  obtain ⟨hdl_st, hdl_res, hdl_mc, _, _, hleaf_lt, _, _, _, _, _, _⟩ :=
+  obtain ⟨hdl_st, hdl_res, _, _, _, hleaf_lt, _, _, _, _, _, _⟩ :=
     btreeLocateHitLayout_nonempty_bounds hv hrep hrt hht_lt hq hT
   have hnd_st := clientState_readBTreeNodeLayout
     (r, descendToLeaf r.fpBits r.wValLane r.tMin sl.nodes hMaxBTree sl.root q) s
@@ -183,18 +195,14 @@ private theorem btreeLocateHitLayout_nonempty_cost_res {r : BTreeSliceRef} {B : 
       hMaxBTree sl.root q)).metaWord / 2 =
       metaCount (sl.nodes (descendToLeaf r.fpBits r.wValLane r.tMin sl.nodes
         hMaxBTree sl.root q)).metaWord := rfl
-  refine ⟨?_, ?_⟩
-  · have := hMaxBTree_eq
-    prog_cost [btreeLocateHitLayoutProg, hst_h, hres_h, memoryCost_readSliceHeaderLayout,
-      ite_eq_right ha_ne, hdl_st, hdl_res, hdl_mc, hnd_st, hnd_res,
-      memoryCost_readBTreeNodeLayout, swarRankScalarProg_eq_pure, checkLeafHitGenProg_eq_pure]
-  · unfold btreeLocateHitLayoutProg
-    rw [clientResult_bind, hst_h, hres_h]
-    simp only [pure_bind]
-    rw [ite_eq_right ha_ne, clientResult_bind, hdl_st, hdl_res, clientResult_bind, hnd_st,
-      hnd_res]
-    simp [hcnt_div, swarRankScalarProg_eq_pure, checkLeafHitGenProg_eq_pure, pure_bind,
-      StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]
+  refine ⟨memoryCost_btreeLocateHitLayout_le r q s, ?_⟩
+  unfold btreeLocateHitLayoutProg
+  rw [clientResult_bind, hst_h, hres_h]
+  simp only [pure_bind]
+  rw [ite_eq_right ha_ne, clientResult_bind, hdl_st, hdl_res, clientResult_bind, hnd_st,
+    hnd_res]
+  simp [hcnt_div, swarRankScalarProg_eq_pure, checkLeafHitGenProg_eq_pure, pure_bind,
+    StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]
 
 private def locateHitLayoutPost (r : BTreeSliceRef) (B : BTreePoolBounds) (q : ℕ)
     (sl : BTreeSlice) (mf : ℕ → Option ℕ) (s : Memory.State) : Prop :=
@@ -319,8 +327,6 @@ theorem btreeLocateHitLayout_miss_unit {r : BTreeSliceRef} {B : BTreePoolBounds}
     {sl sl' : BTreeSlice} {s : Memory.State}
     {k : ℕ × ((ℕ × ℕ) × BTreeNode) → Memory.Prog Unit}
     (hrep : r.MemRep B.nSlice sl s.mem)
-    (hst : (Memory.spec 0).clientState s (btreeLocateHitLayoutProg (r, q)) = s)
-    (hmc : memoryCost (btreeLocateHitLayoutProg (r, q)) s ≤ 262)
     (hrw : Memory.RWConfined (r.ownedSet B) ∅ s (btreeLocateHitLayoutProg (r, q)))
     (hres0 : (Memory.spec 0).clientResult s (btreeLocateHitLayoutProg (r, q)) =
       (0, ((0, 0), ⟨0, 0, 0⟩)))
@@ -334,13 +340,14 @@ theorem btreeLocateHitLayout_miss_unit {r : BTreeSliceRef} {B : BTreePoolBounds}
     r.MemRep B.nSlice sl' s'.mem ∧
     r.NodeEntryFrame B sl.alloc s.mem s'.mem ∧
     ∀ a, a ∉ r.nodeOwnedSet B → s'.mem a = s.mem a := by
+  have hst := hrw.clientState_eq_of_empty (w := 0)
   have hs' : (Memory.spec 0).clientState s (btreeLocateHitLayoutProg (r, q) >>= k) = s := by
     rw [clientState_bind, hst, hres0, hk0]
     rfl
   refine ⟨by rw [hs'], ?_, ?_, hs'.symm ▸ hsl.symm ▸ hrep, by simp [hs'],
     fun _ _ => by rw [hs']⟩
-  · rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst, hres0, hk0, memoryCost_pure]
-    omega
+  · have := memoryCost_btreeLocateHitLayout_le r q s
+    prog_cost [hst, hres0, hk0]
   · refine Memory.RWConfined.bind_same (hrw.mono Set.Subset.rfl (Set.empty_subset _)) ?_
     rw [hst, hres0, hk0]
     exact Memory.RWConfined.pure _
@@ -397,13 +404,12 @@ theorem realizesBounded_btreeLocateHitLayout :
     | exact ⟨B, hval, hleaf_lt.trans_le hrep.1⟩
     | exact hval.two_le_tMin
     | exact hval.h4key
-    | exact hcnt_le.trans_lt (by grind)
+    | exact hcnt_le.trans_lt (by have := hval.htMin; omega)
     | exact hq
     | exact hkw_cnt
     | exact hlanes
     | (rw [clientResult_swarRankScalarProg]
-       exact fun _ => ⟨hval.fpBits_add_two_lt,
-         hval.fits_rank_mul_key (hcnt_le.trans (Nat.sub_le _ _))⟩)
+       exact fun _ => ⟨hval.fpBits_add_two_lt, hval.fits_rank_mul_key⟩)
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

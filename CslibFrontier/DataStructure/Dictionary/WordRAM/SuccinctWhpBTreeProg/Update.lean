@@ -125,7 +125,7 @@ theorem btreeUpdateLayoutProg_spec {r : BTreeSliceRef} {B : BTreePoolBounds} {w 
   rcases hres with ⟨hres0, _, _, hupd0⟩ |
       ⟨leafIdx, rank, hres1, hleaf_lt, hrc, hcnt_le, hm_lt, hk_lt, _, hvw_cnt, _, _, hupd1⟩
   · unfold btreeUpdateLayoutProg
-    exact btreeLocateHitLayout_miss_unit hrep hst hmc hrw hres0
+    exact btreeLocateHitLayout_miss_unit hrep hrw hres0
       (by simp only [pure_bind, ↓reduceIte]) (hupd0 newVal)
   · set nd := sl.nodes leafIdx
     let nd' : BTreeNode := ⟨nd.metaWord, nd.keysWord,

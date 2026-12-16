@@ -71,12 +71,16 @@ private theorem rwConfined_descendStepLayout {r : BTreeSliceRef} {B : BTreePoolB
   refine Memory.RWConfined.bind_same (rwConfined_swarRankScalarProg _ _ _ _) ?_
   exact rwConfined_laneGetGenProg _ _ _ _
 
-private theorem memoryCost_descendStepLayout_pos (d : (BTreeSliceRef × ℕ) × ℕ)
-    (s : Memory.State) : 1 ≤ memoryCost (descendStepLayoutProg d) s := by
+private theorem memoryCost_descendStepLayout (d : (BTreeSliceRef × ℕ) × ℕ)
+    (s : Memory.State) : memoryCost (descendStepLayoutProg d) s = 6 := by
   rcases d with ⟨⟨r, q⟩, cur⟩
   unfold descendStepLayoutProg
   rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readBTreeNodeLayout]
-  omega
+  simp only [pure_bind]
+  split_ifs
+  · simp
+  · simp [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_swarRankScalarProg,
+      memoryCost_laneGetGenProg]
 
 private theorem realizesBounded_descendStepLayout :
     RealizesBounded .exact descendStepLayoutProg
@@ -97,19 +101,27 @@ private theorem realizesBounded_descendStepLayout :
     | exact hval.two_le_tMin
     | exact hval.one_lt_pow_w
     | exact hval.two_lt_pow_w
-    | exact ⟨B, hval, by grind⟩
+    | exact ⟨B, hval, hcur_lt.trans_le hrep.1⟩
     | exact hval.h4key
-    | exact hcnt_le.trans_lt (by grind)
+    | exact hcnt_le.trans_lt (by have := hval.htMin; omega)
     | exact hqhi.trans_lt hhi
     | exact hkw_cnt
     | exact hlanes
     | exact hval.wValLane_lt
     | (rw [clientResult_swarRankScalarProg]
-       exact hval.fits_rank_mul_val (hcnt_le.trans (Nat.sub_le _ _)))
+       exact hval.fits_rank_mul_val)
 
 /-- Bounded `iterate` loop refining `descendToLeaf` (`d = (((r, q), cur), fuel)`). -/
 def descendLoopLayoutProg : ((BTreeSliceRef × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
   | ((d0, cur), fuel) => iterate descendStepLayoutProg d0 fuel cur
+
+/-- `descendLoopLayoutProg` incurs `6 * fuel` memory operations unconditionally. -/
+@[simp, scoped grind =]
+theorem memoryCost_descendLoopLayout (d : ((BTreeSliceRef × ℕ) × ℕ) × ℕ) (s : Memory.State) :
+    memoryCost (descendLoopLayoutProg d) s = 6 * d.2 := by
+  rcases d with ⟨⟨d0, cur⟩, fuel⟩
+  exact memoryCost_iterate_eq_of descendStepLayoutProg 6 d0
+    (fun a t => memoryCost_descendStepLayout (d0, a) t) fuel cur s
 
 /-- Precondition for `descendLoopLayoutProg` (`d = (((r, q), cur), fuel)`). -/
 def DescendLoopLayoutPre (w : ℕ) :
@@ -141,7 +153,7 @@ theorem realizesBounded_descendLoopLayout :
       DescendLoopLayoutPre (fun _ _ => 0) := by
   unfold descendLoopLayoutProg DescendLoopLayoutPre
   exact RealizesBounded.iterate₀ (encode (α := BTreeSliceRef × ℕ)) (encode (α := ℕ))
-    realizesBounded_descendStepLayout memoryCost_descendStepLayout_pos
+    realizesBounded_descendStepLayout fun d s => (memoryCost_descendStepLayout d s).symm ▸ by decide
 
 private theorem descendStepLayout_leaf {isRoot : Bool}
     {r : BTreeSliceRef} {B : BTreePoolBounds} {w q cur c0 lo hi : ℕ}
@@ -160,10 +172,9 @@ private theorem descendStepLayout_leaf {isRoot : Bool}
   have hres := clientResult_readBTreeNodeLayout hcur_lt hrep
   have hrw := rwConfined_descendStepLayout (q := q) (s := s) hv.w_pos
     (hcur_lt.trans_le hrep.1) hv.hnodeRange
-  refine ⟨hrw.clientState_eq_of_empty, ?_, ?_, hrw⟩
-  · simp [descendStepLayoutProg, clientResult_bind, hst, hres, hmod1,
-      StateTransitionSpec.clientResult_pure]
-  · simp [descendStepLayoutProg, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst, hres, hmod1]
+  refine ⟨hrw.clientState_eq_of_empty, ?_, memoryCost_descendStepLayout _ _, hrw⟩
+  simp [descendStepLayoutProg, clientResult_bind, hst, hres, hmod1,
+    StateTransitionSpec.clientResult_pure]
 
 private theorem descendStepLayout_branch {isRoot : Bool}
     {r : BTreeSliceRef} {B : BTreePoolBounds} {w q cur c0 lo hi : ℕ}
@@ -190,12 +201,10 @@ private theorem descendStepLayout_branch {isRoot : Bool}
   have hres := clientResult_readBTreeNodeLayout hcur_lt hrep
   have hrw := rwConfined_descendStepLayout (q := q) (s := s) hv.w_pos
     (hcur_lt.trans_le hrep.1) hv.hnodeRange
-  refine ⟨hrw.clientState_eq_of_empty, ?_, ?_, hrw⟩
-  · simp only [descendStepLayoutProg, clientResult_bind, hst, hres, pure_bind, hmod0, ↓reduceIte,
-      hcnt, clientResult_swarRankScalarProg, clientResult_laneGetGenProg]
-    exact (hcs r_fin).1
-  · simp [descendStepLayoutProg, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst, hres, hmod0,
-      hcnt, swarRankScalarProg_eq_pure, laneGetGenProg_eq_pure]
+  refine ⟨hrw.clientState_eq_of_empty, ?_, memoryCost_descendStepLayout _ _, hrw⟩
+  simp only [descendStepLayoutProg, clientResult_bind, hst, hres, pure_bind, hmod0, ↓reduceIte,
+    hcnt, clientResult_swarRankScalarProg, clientResult_laneGetGenProg]
+  exact (hcs r_fin).1
 
 private theorem descendStepLayout_exists {isRoot : Bool}
     {r : BTreeSliceRef} {B : BTreePoolBounds} {w q cur f lo hi : ℕ}
@@ -250,16 +259,16 @@ theorem descendLoopLayoutProg_spec {isRoot : Bool}
   | succ f ih =>
     have hsafe1 : DescendStepLayoutPre w ((r, q), cur) s :=
       ⟨B, sl, isRoot, lo, hi, mf, T, hv, hrep, hrt, hqlo, hqhi, hhi, hT⟩
-    obtain ⟨isRoot', cur', lo', hi', T', hst, hres, hmc, hrw, hdesc, hrt', hlo', hhi',
+    obtain ⟨isRoot', cur', lo', hi', T', hst, hres, _, hrw, hdesc, hrt', hlo', hhi',
       hhi_lt', hT'⟩ := descendStepLayout_exists (f := f) hv hrep hrt hqlo hqhi hhi hT
-    obtain ⟨ih_st, ih_res, ih_mc, ih_rw, ih_safe⟩ := ih hrt' hlo' hhi' hhi_lt' hT'
-    dsimp only [descendLoopLayoutProg, iterate] at ih_st ih_res ih_mc ih_rw ⊢
-    refine ⟨?_, ?_, ?_, Memory.RWConfined.bind_same hrw ?_, hsafe1, ?_⟩
-    · rwa [clientState_bind, hst, hres]
-    · rwa [clientResult_bind, hst, hres, hdesc]
-    · rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst, hres, hmc, ih_mc]
-      omega
-    · simpa only [hst, hres] using ih_rw
+    obtain ⟨ih_st, ih_res, _, ih_rw, ih_safe⟩ := ih hrt' hlo' hhi' hhi_lt' hT'
+    refine ⟨?_, ?_, memoryCost_descendLoopLayout _ _, ?_, hsafe1, ?_⟩
+    · dsimp only [descendLoopLayoutProg, iterate] at ih_st ⊢
+      rwa [clientState_bind, hst, hres]
+    · dsimp only [descendLoopLayoutProg, iterate] at ih_res ⊢
+      rwa [clientResult_bind, hst, hres, hdesc]
+    · dsimp only [descendLoopLayoutProg, iterate] at ih_rw ⊢
+      exact Memory.RWConfined.bind_same hrw (by simpa only [hst, hres] using ih_rw)
     · simpa only [hst, hres] using ih_safe
 
 /-- Sufficient introduction rule for `DescendLoopLayoutPre` at arbitrary fuel `fuel` from

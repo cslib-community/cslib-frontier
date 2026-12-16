@@ -113,16 +113,15 @@ private theorem realizesBounded_splitFullRootLayoutBody :
   all_goals
     obtain ⟨B, hv, halloc2, hrt_lt⟩ := h
     rcases hv.hwEq with rfl
-    have hfit2 : alloc + ((alloc + 1) <<< r.wValLane) < 2 ^ r.w :=
-      (rootValsWord_lt (by grind)).trans
-        (Nat.pow_lt_pow_right (by decide) (hv.mul_val_lt (by grind)))
     first
-    | grind
     | exact hv.two_lt_pow_w
     | exact hv.fits_fpBits_add_two
     | exact hv.fits_of_le_nSlice (by omega)
-    | exact (Nat.le_add_left _ _).trans_lt hfit2
-    | exact hfit2
+    | (have hfit2 : alloc + ((alloc + 1) <<< r.wValLane) < 2 ^ r.w :=
+         (rootValsWord_lt (by have := hv.hnSliceVal; omega)).trans
+           (Nat.pow_lt_pow_right (by decide) (hv.mul_val_lt (by have := hv.htMin; omega)))
+       first | exact (Nat.le_add_left _ _).trans_lt hfit2 | exact hfit2)
+    | grind
 
 /-- Opaque full-root split subroutine for `ensureAndSplitRootLayoutProg`. -/
 @[irreducible] private def splitFullRootLayoutOpProg
@@ -597,9 +596,9 @@ theorem realizesBounded_ensureAndSplitRootLayout :
       | exact (by decide : (2 : ℕ) ≠ 0)
       | exact hv.two_lt_pow_w
       | exact hv.fits_two_tMin
-      | exact (by grind : 1 ≤ 2 * d.tMin)
       | exact ⟨B, hv⟩
       | exact ⟨B, hv, by omega⟩
+      | exact (by have := hv.htMin; omega : 1 ≤ 2 * d.tMin)
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

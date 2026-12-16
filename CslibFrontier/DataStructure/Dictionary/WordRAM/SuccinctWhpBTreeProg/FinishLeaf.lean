@@ -360,7 +360,7 @@ private theorem realizesBounded_finishLeafPrefix :
     | exact hcnt_eq_L ▸ hkw_cnt
     | exact hcnt_eq_L ▸ hlanes
     | (rw [clientResult_swarRankScalarProg]
-       exact fun _ => ⟨hv.fpBits_add_two_lt, hv.fits_rank_mul_key (by omega)⟩)
+       exact fun _ => ⟨hv.fpBits_add_two_lt, hv.fits_rank_mul_key⟩)
 
 theorem realizesBounded_finishLeafInsertLayout :
     RealizesBounded .exact finishLeafInsertLayoutProg

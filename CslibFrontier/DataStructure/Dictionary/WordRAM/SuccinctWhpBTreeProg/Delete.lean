@@ -149,7 +149,7 @@ theorem btreeDeleteLayoutProg_spec {r : BTreeSliceRef} {B : BTreePoolBounds} {w 
   rcases hres with ⟨hres0, _, hdel0, _⟩ |
       ⟨leafIdx, rank, hres1, hleaf_lt, hrc, hcnt_le, _, _, hkw_cnt, hvw_cnt, _, hdel1, _⟩
   · unfold btreeDeleteLayoutProg
-    exact btreeLocateHitLayout_miss_unit hrep hst hmc hrw hres0
+    exact btreeLocateHitLayout_miss_unit hrep hrw hres0
       (by simp only [pure_bind, ↓reduceIte]) hdel0
   · obtain ⟨hm'_lt, hk'_lt, hv'_lt⟩ := btreeDelete_hit_nd_lt hv hrc hcnt_le hkw_cnt hvw_cnt
     obtain ⟨hfr, hrep', hnef, hout⟩ :=
