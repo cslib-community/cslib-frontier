@@ -16,18 +16,23 @@ public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.InfinitelyOften
 public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Counting
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.FunctionOracle
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.Basic
+public import CslibFrontier.Computability.Complexity.Problems.Permanent.FunctionOracle
 import CslibFrontier.Computability.Circuit.Arithmetic.EncodingSize
-import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.ChainCode
 import CslibFrontier.Computability.Circuit.Encoding.MapOp
+import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PH
+import CslibFrontier.Computability.Complexity.Classes.EasyWitness.NEXPEqEXP
+import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicExponentialTime
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
 import CslibFrontier.Computability.Complexity.Classes.NP.Projection
 import CslibFrontier.Computability.Complexity.Classes.NP.TruthTable
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
+import CslibFrontier.Computability.Complexity.Classes.Oracle.SubexpLowness
 import CslibFrontier.Computability.Complexity.Classes.Time.Subexp
 import CslibFrontier.Computability.Complexity.Reduction.BitHard
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
@@ -75,9 +80,17 @@ To certify bit `i` of `ZeroOnePermanent A` for an `m`-row Boolean table `A`, giv
    `ZMod p`), membership of all `m + 1` checks in `ModPIT` certifies both primality of `p` and
    `C k ≡ perm_k (mod p)` for every `k ≤ m`, recovering `ZeroOnePermanent A` exactly.
 4. The resulting `NP ∩ coNP` bound for `bitGraph encBoolTable ZeroOnePermanent` feeds
-   `PWithOracle_bitGraph_zeroOnePermanent_subset_of_ModPIT`, while plugging the two
-   `NSUBEXP ∩ coNSUBEXP` bounds into `exists_NEXP_notMem_PPoly_of_bitGraph_mem_NSUBEXP` (and
-   combining with `image_ModPIT_mem_coRP` and `polyTimeReducible_image`) yields the
+   `PWithOracle_bitGraph_zeroOnePermanent_subset_of_ModPIT`, while combining these modular
+   verification bounds with the oracle equivalences from
+   `CslibFrontier.Computability.Complexity.Problems.Permanent.FunctionOracle`
+   (`PWithFunctionOracle_intPermanentOracle_eq`, `NPWithFunctionOracle_intPermanentOracle_eq`)
+   lifts the word-returning `PWithFunctionOracle intPermanentOracle` and
+   `NPWithFunctionOracle intPermanentOracle` bridges to unrestricted-constant division-free
+   `VP ℤ` and `HasSubexpSizeCircuits` under `ModPIT` (the same bounds transfer immediately to
+   `zeroOnePermanentOracle` via `PWithFunctionOracle_zeroOnePermanentOracle_eq` and
+   `NPWithFunctionOracle_zeroOnePermanentOracle_eq`). Combining these `NSUBEXP` inclusions with
+   `NEXP ⊆ P/poly ⇒ NEXP = MA ⊆ Σ₂ᵖ ⊆ PH ⊆ P^intPermanentOracle`
+   (`PH_subset_PWithFunctionOracle_intPermanent`) and `not_NEXP_subset_NSUBEXP` yields the
    restricted-model unrestricted-constant disjunction steps under `ModPIT ∈ NSUBEXP`,
    `ModPIT ∈ NP`, `coRP ⊆ NSUBEXP`, `coRP ⊆ NP`, and `BPP = P`.
 
@@ -89,17 +102,20 @@ To certify bit `i` of `ZeroOnePermanent A` for an `m`-row Boolean table `A`, giv
   `NEXP ⊄ P/poly ∨ permFamily ℤ ∉ VP ℤ`; rather, `ModPIT ∈ coRP` (`image_ModPIT_mem_coRP`) yields
   the `coRP ⊆ NSUBEXP`, `coRP ⊆ NP`, and `BPP = P` consequences unconditionally from those
   derandomization assumptions.
-* **Division-free `ℤ`-circuits and 0/1 permanent oracle.** Constants are arbitrary integers (not
-  arbitrary rationals with unboundedly large denominators, which could be divisible by every small
-  prime), circuits are division-free (`arithSignature ℤ`), and the verification theorems target
-  `bitGraph encBoolTable ZeroOnePermanent`. While
-  `CslibFrontier.Computability.Circuit.Arithmetic.Permanent.IntVerification` covers the
-  length-delimited signed `IntPermanent` bit graph under `IntPIT` and bounded bit size, the
-  unrestricted-`VP ℤ` `IntPermanent` bridge, word-returning `PWithFunctionOracle` permanent
-  oracles, unrestricted `VP ℤ` from `IntPIT`/`PIT` alone, and unrestricted-constant circuits
-  with division (`VPDiv ℚ` / `AlgP/poly`; encoded-bit-size rational circuits with division live in
-  `CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Division`) remain open under
-  #16470 and #891.
+* **Division-free `ℤ`-circuits and integer/0-1 permanent oracles.** Constants are arbitrary
+  integers (not arbitrary rationals with unboundedly large denominators, which could be divisible
+  by every small prime), and circuits are division-free (`arithSignature ℤ`). Here the bit-graph
+  verification theorems target `bitGraph encBoolTable ZeroOnePermanent`, while the function-oracle
+  theorems lift word-returning `PWithFunctionOracle intPermanentOracle` and
+  `NPWithFunctionOracle intPermanentOracle` (`encIntTable → encIntBin`, equivalent via Goldreich's
+  Proposition 6.22 reduction in `Problems.Permanent.FunctionOracle`) to unrestricted-constant
+  `VP ℤ` and `HasSubexpSizeCircuits` under `ModPIT`. Delimited signed bit-graph verification
+  (`bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A))` under unrestricted `VP ℤ`,
+  beyond `Permanent.IntVerification`'s bounded-bit-size `IntPIT` theorems), unrestricted `VP ℤ` from
+  `IntPIT`/`PIT` alone, and unrestricted-constant circuits with division (`VPDiv ℚ` / `AlgP/poly`;
+  encoded-bit-size rational division lives in `KabanetsImpagliazzo.Division`, and its `IntPIT`
+  `PWithFunctionOracle intPermanentOracle` bridge lives in `KabanetsImpagliazzo.FunctionOracle`)
+  remain open under #16470 and #891.
 * **Independence from `Separation/*`.** This module does not import any
   `Circuit/Arithmetic/Separation/*` module (directly or transitively).
 
@@ -132,6 +148,14 @@ To certify bit `i` of `ZeroOnePermanent A` for an `m`-row Boolean table `A`, giv
   `Cslib.Circuits.Arithmetic.compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpSizeCircuits`:
   under `ModPIT ∈ NP encModPIT` and `(permFamily ℤ).HasSubexpSizeCircuits`, the 0/1 permanent bit
   graph and its complement lie in `NSUBEXP`.
+* `Cslib.Circuits.Arithmetic.PWithFunctionOracle_intPermanentOracle_subset_NP_inter_coNP_of_ModPIT`,
+  `Cslib.Circuits.Arithmetic.NPWithFunctionOracle_intPermanentOracle_eq_NP_of_ModPIT`: under
+  `ModPIT ∈ NP encModPIT` and `permFamily ℤ ∈ VP ℤ`, word-returning `P^intPermanentOracle` lies in
+  `NP ∩ coNP` and `NP^intPermanentOracle = NP` for every instance encoding.
+* `Cslib.Circuits.Arithmetic.PWithFunctionOracle_intPermanentOracle_subset_NSUBEXP_of_ModPIT`,
+  `PWithFunctionOracle_intPermanentOracle_subset_NSUBEXP_of_hasSubexpSizeCircuits`: in
+  `Cslib.Circuits.Arithmetic`, `P^intPermanentOracle ⊆ NSUBEXP` under both `ModPIT ∈ NSUBEXP`
+  (`permFamily ℤ ∈ VP ℤ`) and `ModPIT ∈ NP` (`(permFamily ℤ).HasSubexpSizeCircuits`).
 * `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_VP_of_ModPIT_mem_NSUBEXP`,
   `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_VP_of_coRP_subset_NSUBEXP`,
   `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_VP_of_BPP_eq_P`: restricted-model intermediate
@@ -533,10 +557,11 @@ theorem bitGraph_zeroOnePermanent_mem_coNP_of_ModPIT (hPIT : ModPIT ∈ NP encMo
 the full cited result; #16470 and #891 remain open): if large-prime `ModPIT ∈ NP encModPIT` (not
 `IntPIT`) and `permFamily ℤ ∈ VP ℤ` (division-free `ℤ`-circuits with unrestricted integer
 constants), then every problem decided in polynomial time with oracle
-`bitGraph encBoolTable ZeroOnePermanent` lies in `NP ∩ coNP`. Unlike `Permanent.IntVerification`
-(which covers the delimited signed `IntPermanent` bit graph under `IntPIT` and bounded bit size),
-this targets the 0/1 permanent bit graph; unrestricted-`VP ℤ` `IntPermanent`, word-returning
-`PWithFunctionOracle`, and division gates remain open. -/
+`bitGraph encBoolTable ZeroOnePermanent` lies in `NP ∩ coNP`. The word-returning
+`PWithFunctionOracle intPermanentOracle` counterpart appears below
+(`PWithFunctionOracle_intPermanentOracle_subset_NP_inter_coNP_of_ModPIT`), while delimited
+`bitGraph` `IntPermanent` under unrestricted `VP ℤ` (beyond `Permanent.IntVerification`'s bounded
+bit size under `IntPIT`), `IntPIT`-only unrestricted `VP ℤ`, and division gates remain open. -/
 theorem PWithOracle_bitGraph_zeroOnePermanent_subset_of_ModPIT (hPIT : ModPIT ∈ NP encModPIT)
     (hperm : permFamily ℤ ∈ VP ℤ) {α : Type} (enc : α ↪ List Bool) :
     PWithOracle (bitGraph encBoolTable ZeroOnePermanent) enc ⊆ NP enc ∩ coNP enc :=
@@ -634,47 +659,111 @@ theorem compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpSizeCircuits
   convert setOf_testBit_mem_NSUBEXP_of_hasSubexpSizeCircuits hPIT hperm false using 1
   ext x; simp
 
+/-! ### Word-returning `PWithFunctionOracle` permanent bridges under `ModPIT` -/
+
+/-- Restricted-model intermediate step ([AroraBarak07], Lemma 16.25; #16470 and #891 remain open):
+if large-prime `ModPIT ∈ NP encModPIT` (not `IntPIT`) and `permFamily ℤ ∈ VP ℤ` (division-free
+`ℤ`-circuits with unrestricted integer constants), then `PWithFunctionOracle intPermanentOracle`
+lies in `NP ∩ coNP` for every instance encoding (and the same holds for `zeroOnePermanentOracle`
+via `PWithFunctionOracle_zeroOnePermanentOracle_eq`). -/
+theorem PWithFunctionOracle_intPermanentOracle_subset_NP_inter_coNP_of_ModPIT
+    (hPIT : ModPIT ∈ NP encModPIT) (hperm : permFamily ℤ ∈ VP ℤ) {α : Type}
+    (enc : α ↪ List Bool) :
+    PWithFunctionOracle intPermanentOracle enc ⊆ NP enc ∩ coNP enc :=
+  (PWithFunctionOracle_intPermanentOracle_eq enc).subset.trans
+    (PWithOracle_bitGraph_zeroOnePermanent_subset_of_ModPIT hPIT hperm enc)
+
+/-- Restricted-model intermediate step ([AroraBarak07], Lemma 16.25; #16470 and #891 remain open):
+if large-prime `ModPIT ∈ NP encModPIT` and `permFamily ℤ ∈ VP ℤ`, then `intPermanentOracle` is
+low for `NP` (`NPWithFunctionOracle intPermanentOracle enc = NP enc`, and likewise for
+`zeroOnePermanentOracle` via `NPWithFunctionOracle_zeroOnePermanentOracle_eq`). -/
+theorem NPWithFunctionOracle_intPermanentOracle_eq_NP_of_ModPIT
+    (hPIT : ModPIT ∈ NP encModPIT) (hperm : permFamily ℤ ∈ VP ℤ) {α : Type}
+    (enc : α ↪ List Bool) :
+    NPWithFunctionOracle intPermanentOracle enc = NP enc := by
+  rw [NPWithFunctionOracle_intPermanentOracle_eq enc]
+  exact NPWithOracle_eq_NP_of_mem_NP_of_mem_coNP
+    (bitGraph_zeroOnePermanent_mem_NP_of_ModPIT hPIT hperm)
+    (bitGraph_zeroOnePermanent_mem_coNP_of_ModPIT hPIT hperm) enc
+
+/-- Restricted-model intermediate step (#16470 and #891 remain open): if large-prime
+`ModPIT ∈ NSUBEXP encModPIT` (not `IntPIT`) and `permFamily ℤ ∈ VP ℤ`, then
+`PWithFunctionOracle intPermanentOracle enc ⊆ NSUBEXP enc`. -/
+theorem PWithFunctionOracle_intPermanentOracle_subset_NSUBEXP_of_ModPIT
+    (hPIT : ModPIT ∈ NSUBEXP encModPIT) (hperm : permFamily ℤ ∈ VP ℤ) {α : Type}
+    (enc : α ↪ List Bool) :
+    PWithFunctionOracle intPermanentOracle enc ⊆ NSUBEXP enc :=
+  (PWithFunctionOracle_intPermanentOracle_eq enc).subset.trans
+    (PWithOracle_subset_NSUBEXP
+      (bitGraph_zeroOnePermanent_mem_NSUBEXP_of_ModPIT_mem_NSUBEXP hPIT hperm)
+      (compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_ModPIT_mem_NSUBEXP hPIT hperm))
+
+/-- Restricted-model intermediate step (#16470 and #891 remain open): if large-prime
+`ModPIT ∈ NP encModPIT` (not `IntPIT`) and `permFamily ℤ` has subexponential-size division-free
+`ℤ`-circuits with unrestricted integer constants, then
+`PWithFunctionOracle intPermanentOracle enc ⊆ NSUBEXP enc`. -/
+theorem PWithFunctionOracle_intPermanentOracle_subset_NSUBEXP_of_hasSubexpSizeCircuits
+    (hPIT : ModPIT ∈ NP encModPIT) (hperm : (permFamily ℤ).HasSubexpSizeCircuits) {α : Type}
+    (enc : α ↪ List Bool) :
+    PWithFunctionOracle intPermanentOracle enc ⊆ NSUBEXP enc :=
+  (PWithFunctionOracle_intPermanentOracle_eq enc).subset.trans
+    (PWithOracle_subset_NSUBEXP
+      (bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpSizeCircuits hPIT hperm)
+      (compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpSizeCircuits hPIT hperm))
+
 /-! ### Restricted-model Kabanets–Impagliazzo steps for unrestricted-constant `ℤ`-circuits -/
+
+private theorem exists_NEXP_notMem_PPoly_of_PWithFunctionOracle_intPerm_NSUBEXP
+    (hsub : PWithFunctionOracle intPermanentOracle encBits ⊆ NSUBEXP encBits) :
+    ∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly := by
+  by_contra h
+  push Not at h
+  have hNEXP : NEXP encBits ⊆ PWithFunctionOracle intPermanentOracle encBits := by
+    rw [NEXP_eq_MA_of_NEXP_subset_PPoly h encBits]
+    exact (MA_subset_SigmaP_two.trans (SigmaP_subset_PH 2)).trans
+      (PH_subset_PWithFunctionOracle_intPermanent intPermanentOracle_encIntTable encBits)
+  exact not_NEXP_subset_NSUBEXP (hNEXP.trans hsub)
 
 /-- Restricted-model intermediate step after [KabanetsImpagliazzo2004] and [AroraBarak07], and not
 the full cited theorem (#16470 and #891 remain open): for division-free `ℤ`-circuits with
 unrestricted integer constants, if large-prime `ModPIT` (not `IntPIT`) lies in
-`NSUBEXP encModPIT`, then either `NEXP ⊄ P/poly` or `permFamily ℤ ∉ VP ℤ`. The `IntPIT`/`PIT`-only
-premise, division gates (AlgP/poly and arbitrary-denominator `ℚ`), unrestricted-`VP ℤ`
-`IntPermanent` (beyond `Permanent.IntVerification`'s bounded-bit-size `IntPIT` delimited bit
-graph), and word-returning `PWithFunctionOracle` bridges remain open. -/
+`NSUBEXP encModPIT`, then either `NEXP ⊄ P/poly` or `permFamily ℤ ∉ VP ℤ` (via
+`PWithFunctionOracle intPermanentOracle ⊆ NSUBEXP`). The `IntPIT`/`PIT`-only premise, delimited
+`bitGraph` `IntPermanent` under unrestricted `VP ℤ` (beyond `Permanent.IntVerification`'s bounded
+bit size under `IntPIT`), and division gates (`AlgP/poly` and arbitrary-denominator `ℚ`;
+encoded-bit-size rational division lives in `KabanetsImpagliazzo.Division`, and its `IntPIT`
+`PWithFunctionOracle intPermanentOracle` bridge lives in `KabanetsImpagliazzo.FunctionOracle`)
+remain open. -/
 theorem kabanets_impagliazzo_VP_of_ModPIT_mem_NSUBEXP (hPIT : ModPIT ∈ NSUBEXP encModPIT) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       permFamily ℤ ∉ VP ℤ := by
   by_cases hperm : permFamily ℤ ∈ VP ℤ
-  · exact Or.inl (exists_NEXP_notMem_PPoly_of_bitGraph_mem_NSUBEXP
-      (bitGraph_zeroOnePermanent_mem_NSUBEXP_of_ModPIT_mem_NSUBEXP hPIT hperm)
-      (compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_ModPIT_mem_NSUBEXP hPIT hperm))
+  · exact Or.inl (exists_NEXP_notMem_PPoly_of_PWithFunctionOracle_intPerm_NSUBEXP
+      (PWithFunctionOracle_intPermanentOracle_subset_NSUBEXP_of_ModPIT hPIT hperm encBits))
   · exact Or.inr hperm
 
 /-- Restricted-model intermediate step after [KabanetsImpagliazzo2004] and [AroraBarak07], and not
 the full cited theorem (#16470 and #891 remain open): for division-free `ℤ`-circuits with
 unrestricted integer constants, if large-prime `ModPIT` (not `IntPIT`) lies in `NP encModPIT`, then
 either `NEXP ⊄ P/poly` or `permFamily ℤ` has no subexponential-gate-count division-free
-`ℤ`-circuits. The `IntPIT`/`PIT`-only premise, division gates (AlgP/poly and arbitrary-denominator
-`ℚ`), unrestricted-`VP ℤ` `IntPermanent` (beyond `Permanent.IntVerification`'s bounded-bit-size
-`IntPIT` delimited bit graph), and word-returning `PWithFunctionOracle` bridges remain open. -/
+`ℤ`-circuits (via `PWithFunctionOracle intPermanentOracle ⊆ NSUBEXP`). The `IntPIT`/`PIT`-only
+premise, delimited `bitGraph` `IntPermanent` under unrestricted `VP ℤ`, and division gates
+(`AlgP/poly` and arbitrary-denominator `ℚ`) remain open. -/
 theorem kabanets_impagliazzo_subexp_of_ModPIT_mem_NP (hPIT : ModPIT ∈ NP encModPIT) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℤ).HasSubexpSizeCircuits := by
   by_cases hperm : (permFamily ℤ).HasSubexpSizeCircuits
-  · exact Or.inl (exists_NEXP_notMem_PPoly_of_bitGraph_mem_NSUBEXP
-      (bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpSizeCircuits hPIT hperm)
-      (compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpSizeCircuits hPIT hperm))
+  · exact Or.inl (exists_NEXP_notMem_PPoly_of_PWithFunctionOracle_intPerm_NSUBEXP
+      (PWithFunctionOracle_intPermanentOracle_subset_NSUBEXP_of_hasSubexpSizeCircuits
+        hPIT hperm encBits))
   · exact Or.inr hperm
 
 /-- Restricted-model intermediate step after [KabanetsImpagliazzo2004] and [AroraBarak07], and not
 the full cited theorem (#16470 and #891 remain open): for division-free `ℤ`-circuits with
 unrestricted integer constants (via large-prime `ModPIT`), if `coRP encBits ⊆ NSUBEXP encBits`,
-then either `NEXP ⊄ P/poly` or `permFamily ℤ ∉ VP ℤ`. Division gates (AlgP/poly and
-arbitrary-denominator `ℚ`), unrestricted-`VP ℤ` `IntPermanent` (beyond
-`Permanent.IntVerification`'s bounded-bit-size `IntPIT` delimited bit graph), and word-returning
-`PWithFunctionOracle` bridges remain open. -/
+then either `NEXP ⊄ P/poly` or `permFamily ℤ ∉ VP ℤ`. Division gates (`AlgP/poly` and
+arbitrary-denominator `ℚ`), `IntPIT`-only unrestricted `VP ℤ`, and delimited `bitGraph`
+`IntPermanent` under unrestricted `VP ℤ` remain open. -/
 theorem kabanets_impagliazzo_VP_of_coRP_subset_NSUBEXP (h : coRP encBits ⊆ NSUBEXP encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       permFamily ℤ ∉ VP ℤ :=
@@ -685,9 +774,9 @@ theorem kabanets_impagliazzo_VP_of_coRP_subset_NSUBEXP (h : coRP encBits ⊆ NSU
 the full cited theorem (#16470 and #891 remain open): for division-free `ℤ`-circuits with
 unrestricted integer constants (via large-prime `ModPIT`), if `coRP encBits ⊆ NP encBits`, then
 either `NEXP ⊄ P/poly` or `permFamily ℤ` has no subexponential-gate-count division-free
-`ℤ`-circuits. Division gates (AlgP/poly and arbitrary-denominator `ℚ`), unrestricted-`VP ℤ`
-`IntPermanent` (beyond `Permanent.IntVerification`'s bounded-bit-size `IntPIT` delimited bit
-graph), and word-returning `PWithFunctionOracle` bridges remain open. -/
+`ℤ`-circuits. Division gates (`AlgP/poly` and arbitrary-denominator `ℚ`), `IntPIT`-only
+unrestricted `VP ℤ`, and delimited `bitGraph` `IntPermanent` under unrestricted `VP ℤ` remain
+open. -/
 theorem kabanets_impagliazzo_subexp_of_coRP_subset_NP (h : coRP encBits ⊆ NP encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℤ).HasSubexpSizeCircuits :=
@@ -698,9 +787,9 @@ theorem kabanets_impagliazzo_subexp_of_coRP_subset_NP (h : coRP encBits ⊆ NP e
 the full cited theorem (#16470 and #891 remain open): for division-free `ℤ`-circuits with
 unrestricted integer constants (via large-prime `ModPIT`), if `BPP encBits = P encBits`, then
 either `NEXP ⊄ P/poly` or `permFamily ℤ` has no subexponential-gate-count division-free
-`ℤ`-circuits. Division gates (AlgP/poly and arbitrary-denominator `ℚ`), unrestricted-`VP ℤ`
-`IntPermanent` (beyond `Permanent.IntVerification`'s bounded-bit-size `IntPIT` delimited bit
-graph), and word-returning `PWithFunctionOracle` bridges remain open. -/
+`ℤ`-circuits. Division gates (`AlgP/poly` and arbitrary-denominator `ℚ`), `IntPIT`-only
+unrestricted `VP ℤ`, and delimited `bitGraph` `IntPermanent` under unrestricted `VP ℤ` remain
+open. -/
 theorem kabanets_impagliazzo_subexp_of_BPP_eq_P (h : BPP encBits = P encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℤ).HasSubexpSizeCircuits :=
@@ -710,10 +799,9 @@ theorem kabanets_impagliazzo_subexp_of_BPP_eq_P (h : BPP encBits = P encBits) :
 /-- Restricted-model intermediate step after [KabanetsImpagliazzo2004] and [AroraBarak07], and not
 the full cited theorem (#16470 and #891 remain open): for division-free `ℤ`-circuits with
 unrestricted integer constants (via large-prime `ModPIT`), if `BPP encBits = P encBits`, then
-either `NEXP ⊄ P/poly` or `permFamily ℤ ∉ VP ℤ`. Division gates (AlgP/poly and
-arbitrary-denominator `ℚ`), unrestricted-`VP ℤ` `IntPermanent` (beyond
-`Permanent.IntVerification`'s bounded-bit-size `IntPIT` delimited bit graph), and word-returning
-`PWithFunctionOracle` bridges remain open. -/
+either `NEXP ⊄ P/poly` or `permFamily ℤ ∉ VP ℤ`. Division gates (`AlgP/poly` and
+arbitrary-denominator `ℚ`), `IntPIT`-only unrestricted `VP ℤ`, and delimited `bitGraph`
+`IntPermanent` under unrestricted `VP ℤ` remain open. -/
 theorem kabanets_impagliazzo_VP_of_BPP_eq_P (h : BPP encBits = P encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       permFamily ℤ ∉ VP ℤ :=

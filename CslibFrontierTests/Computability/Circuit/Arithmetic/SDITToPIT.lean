@@ -10,6 +10,10 @@ module
 import CslibFrontier.Computability.Circuit.Arithmetic.IntPIT
 import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Unrestricted
 import CslibFrontier.Computability.Circuit.Arithmetic.SDITToPIT
+import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PH
+import CslibFrontier.Computability.Complexity.Classes.EasyWitness.NEXPEqEXP
+import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Nondeterministic
+import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicExponentialTime
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 
@@ -470,5 +474,66 @@ example :
   have hlt : 2 ^ 2 ^ (d n).size < 2 ^ 2 ^ 2 ^ n :=
     Nat.pow_lt_pow_right Nat.one_lt_two (Nat.pow_lt_pow_right Nat.one_lt_two hn)
   omega
+
+private theorem NEXP_subset_PWithFunctionOracle_intPermanent_of_PPoly
+    (hN : ∀ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits → L ∈ Boolean.PPoly) :
+    NEXP encBits ⊆ PWithFunctionOracle intPermanentOracle encBits := by
+  rw [NEXP_eq_MA_of_NEXP_subset_PPoly hN encBits]
+  exact (MA_subset_SigmaP_two.trans (SigmaP_subset_PH 2)).trans
+    (PH_subset_PWithFunctionOracle_intPermanent intPermanentOracle_encIntTable encBits)
+
+/-- Client check exercising the unrestricted-constant `VP ℤ` + `ModPIT ∈ NP` bridges to
+word-returning `PWithFunctionOracle`, `NPWithFunctionOracle`, `PH`, `zeroOnePermanentOracle`, and
+`NEXP ⊄ P/poly` (via the `NP` half without any unused `∩ coNP` hypothesis). -/
+example (hPIT : ModPIT ∈ NP encModPIT) (hperm : permFamily ℤ ∈ VP ℤ) :
+    PWithFunctionOracle intPermanentOracle encBits ⊆ NP encBits ∩ coNP encBits ∧
+    NPWithFunctionOracle intPermanentOracle encBits = NP encBits ∧
+    PWithFunctionOracle zeroOnePermanentOracle encBits ⊆ NP encBits ∩ coNP encBits ∧
+    NPWithFunctionOracle zeroOnePermanentOracle encBits = NP encBits ∧
+    PH encBits ⊆ NP encBits ∩ coNP encBits ∧
+    (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ Boolean.PPoly) := by
+  have hint :=
+    PWithFunctionOracle_intPermanentOracle_subset_NP_inter_coNP_of_ModPIT hPIT hperm encBits
+  have hnp := NPWithFunctionOracle_intPermanentOracle_eq_NP_of_ModPIT hPIT hperm encBits
+  have hzero :
+      PWithFunctionOracle zeroOnePermanentOracle encBits ⊆ NP encBits ∩ coNP encBits := by
+    rw [PWithFunctionOracle_zeroOnePermanentOracle_eq, ← PWithFunctionOracle_intPermanentOracle_eq]
+    exact hint
+  have hzeroNP : NPWithFunctionOracle zeroOnePermanentOracle encBits = NP encBits := by
+    rw [NPWithFunctionOracle_zeroOnePermanentOracle_eq,
+      ← NPWithFunctionOracle_intPermanentOracle_eq]
+    exact hnp
+  exact ⟨hint, hnp, hzero, hzeroNP,
+    (PH_subset_PWithFunctionOracle_intPermanent intPermanentOracle_encIntTable encBits).trans hint,
+    by
+      by_contra h
+      push Not at h
+      exact not_NEXP_subset_NP
+        ((NEXP_subset_PWithFunctionOracle_intPermanent_of_PPoly h).trans
+          (hint.trans Set.inter_subset_left))⟩
+
+/-- Client check exercising both unrestricted-constant `NSUBEXP` function-oracle bridges
+(`ModPIT ∈ NSUBEXP` + `VP ℤ`, and `ModPIT ∈ NP` + `HasSubexpSizeCircuits`), including transfer to
+`zeroOnePermanentOracle` and the `NSUBEXP` `NEXP ⊄ P/poly` collapse. -/
+example (hPIT_nsub : ModPIT ∈ NSUBEXP encModPIT) (hvp : permFamily ℤ ∈ VP ℤ)
+    (hPIT_np : ModPIT ∈ NP encModPIT) (hsubexp : (permFamily ℤ).HasSubexpSizeCircuits) :
+    PWithFunctionOracle intPermanentOracle encBits ⊆ NSUBEXP encBits ∧
+    PWithFunctionOracle zeroOnePermanentOracle encBits ⊆ NSUBEXP encBits ∧
+    PH encBits ⊆ NSUBEXP encBits ∧
+    (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ Boolean.PPoly) := by
+  have h1 := PWithFunctionOracle_intPermanentOracle_subset_NSUBEXP_of_ModPIT hPIT_nsub hvp encBits
+  have h2 :=
+    PWithFunctionOracle_intPermanentOracle_subset_NSUBEXP_of_hasSubexpSizeCircuits
+      hPIT_np hsubexp encBits
+  have hzero : PWithFunctionOracle zeroOnePermanentOracle encBits ⊆ NSUBEXP encBits := by
+    rw [PWithFunctionOracle_zeroOnePermanentOracle_eq, ← PWithFunctionOracle_intPermanentOracle_eq]
+    exact h2
+  exact ⟨h1, hzero,
+    (PH_subset_PWithFunctionOracle_intPermanent intPermanentOracle_encIntTable encBits).trans h1,
+    by
+      by_contra h
+      push Not at h
+      exact not_NEXP_subset_NSUBEXP
+        ((NEXP_subset_PWithFunctionOracle_intPermanent_of_PPoly h).trans h2)⟩
 
 end CslibFrontierTests.ArithmeticModPIT

@@ -82,18 +82,24 @@ register_result "kabanets-impagliazzo" where
     lacks integer circuits of subexponential bit size (HasSubexpBitSizeIntCircuits, strengthening \
     ¬ HasPolyBitSizeIntCircuits via HasPolyBitSizeIntCircuits.subexp). The registered theorems \
     above do not bridge unrestricted VP ℤ (without constant bit-length bounds); separate \
-    unregistered restricted-model intermediate steps in KabanetsImpagliazzo.Unrestricted and \
-    PIT.ModPIT cover division-free unrestricted-constant VP ℤ and \
-    PolynomialFamily.HasSubexpSizeCircuits from large-prime ModPIT, coRP ⊆ NSUBEXP, coRP ⊆ NP, \
-    and BPP = P (registering those steps and removing or demoting the three weaker coRP/BPP \
-    corollaries listed above are deferred under #16470 until an independent source check). \
-    Unrestricted VP ℤ from IntPIT/PIT alone, unrestricted-constant VPDiv ℚ / AlgP/poly with \
-    division (encoded-bit-size rational division lives in KabanetsImpagliazzo.Division; \
-    AroraBarak07 Theorems 16.21 and 16.23, Remark 16.22, and Lemma 16.25; \
-    KabanetsImpagliazzo2004 rational circuits with division, Theorem 4.1 and Remark 4.4), \
-    unrestricted-VP ℤ IntPermanent, \
-    and a word-returning PWithFunctionOracle integer permanent oracle remain open (IntVerification \
-    models bit-graph queries under IntPIT ∈ NP and bounded bit size in NP ∩ coNP rather than a \
-    verified AroraBarak07 endpoint). Cited AroraBarak07 \
+    unregistered restricted-model intermediate steps in Problems.Permanent.FunctionOracle, \
+    KabanetsImpagliazzo.FunctionOracle, KabanetsImpagliazzo.Unrestricted, and PIT.ModPIT cover \
+    circuit-free word-returning PWithFunctionOracle / NPWithFunctionOracle equivalences \
+    (intPermanentOracle and zeroOnePermanentOracle, via Goldreich's Proposition 6.22 reduction \
+    intPermanent_computableInPolyTimeWithOracle_zeroOnePermanent), the IntPIT ∈ NP \
+    PWithFunctionOracle intPermanentOracle ⊆ NP ∩ coNP bridge for encoded-bit-size division-free \
+    ℤ and ℚ-division models, and division-free unrestricted-constant VP ℤ and \
+    PolynomialFamily.HasSubexpSizeCircuits (both bit-graph ZeroOnePermanent and word-returning \
+    PWithFunctionOracle / NPWithFunctionOracle intPermanentOracle) from large-prime ModPIT, \
+    coRP ⊆ NSUBEXP, coRP ⊆ NP, and BPP = P (registering those steps and removing or demoting the \
+    three weaker coRP/BPP corollaries listed above are deferred under #16470 until an independent \
+    source check). Unrestricted VP ℤ from IntPIT/PIT alone, unrestricted delimited bitGraph \
+    IntPermanent, and unrestricted-constant VPDiv ℚ / AlgP/poly with division (including \
+    word-returning permanent oracles for unrestricted VPDiv ℚ; encoded-bit-size rational division \
+    and its IntPIT PWithFunctionOracle bridge live in KabanetsImpagliazzo.Division and \
+    KabanetsImpagliazzo.FunctionOracle; AroraBarak07 Theorems 16.21 and 16.23, Remark 16.22, and \
+    Lemma 16.25; KabanetsImpagliazzo2004 rational circuits with division, Theorem 4.1 and Remark \
+    4.4) remain open (IntVerification models bit-graph queries under IntPIT ∈ NP and bounded bit \
+    size in NP ∩ coNP rather than an unrestricted AroraBarak07 endpoint). Cited AroraBarak07 \
     (2007-01-08 web draft) and KabanetsImpagliazzo2004 notes are kept distinct from \
     AroraBarak09 (2009 edition); all theorem and locator entries remain unverified offline."
