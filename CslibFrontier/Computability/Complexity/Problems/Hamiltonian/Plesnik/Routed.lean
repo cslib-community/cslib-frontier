@@ -53,7 +53,8 @@ theorem final_order (F : Formula n) : orderAt F (columns F) = grouped F := by
   rw [orderAt, columns, List.take_length]
   exact route_layers (grouped_perm F).symm
 
-private theorem order_all (F : Formula n) (k : Nat) (o : Occurrence F) : o ∈ orderAt F k :=
+/-- Every occurrence is present in each column's lane order. -/
+theorem mem_orderAt (F : Formula n) (k : Nat) (o : Occurrence F) : o ∈ orderAt F k :=
   (route_perm _ _).mem_iff.mpr (occurrences_all F o)
 
 /-- Every column order has one lane for each of the three literal occurrences per clause. -/
@@ -97,7 +98,7 @@ theorem mem_relayNames (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) 
     (j, o) ∈ relayNames F := by
   have mem : o ∈ serpent F j := by
     unfold serpent
-    split <;> simp [order_all]
+    split <;> simp [mem_orderAt]
   exact List.mem_flatMap.mpr
     ⟨j, List.mem_finRange j, List.mem_map.mpr ⟨o, mem, rfl⟩⟩
 
@@ -124,6 +125,15 @@ theorem lastCol_val (F : Formula n) : (lastCol F).val = 6 * F.length := by
   simp only [lastCol, columns_eq, Nat.add_sub_cancel]
   omega
 
+/-- The outgoing layer of the last column is the final routing layer. -/
+theorem lastCol_succ (F : Formula n) : (lastCol F).val + 1 = columns F := by
+  rw [lastCol_val, columns_eq]
+  omega
+
+/-- The last column outputs the signed-variable lane order. -/
+theorem orderAt_lastCol (F : Formula n) : orderAt F ((lastCol F).val + 1) = grouped F := by
+  rw [lastCol_succ, final_order]
+
 /-- The XOR coupling joining an occurrence’s previous branch to its relay in this column. -/
 @[expose]
 def spanLink (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) : Coupling (Name F) :=
@@ -138,6 +148,17 @@ def spanLink (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) : Coupling
   | .straight a => .single (join a)
   | .crossing a b => .crossing (join a) (if flipUpper then (join b).swap else join b)
 
+/-- A piece uses both slots of each incoming lane. Only the upper coupling's order can change. -/
+theorem pieceOp_ports_perm (flip : Bool) (join : A → Coupling V) (piece : ColumnPiece A) :
+    (pieceOp flip join piece).ports.Perm
+      (piece.before.flatMap fun o => [(join o).1, (join o).2]) := by
+  cases piece with
+  | straight => rfl
+  | crossing =>
+    cases flip
+    · rfl
+    · exact List.Perm.cons _ (List.Perm.cons _ (List.Perm.swap _ _ []))
+
 /-- Install a patch for each straight or crossing piece of the column. -/
 @[expose] def slabOps (flipUpper : Bool) (join : A → Coupling V) (ks : List Nat) (xs : List A) :
     List (Patch V) :=
@@ -151,13 +172,7 @@ theorem slabOps_ports_perm (flip : Bool) (join : A → Coupling V) (ks : List Na
   rw [slabOps, List.flatMap_map]
   conv_rhs => rw [← columnPieces_before ks xs, List.flatMap_assoc]
   apply List.Perm.flatMap_left
-  intro piece _
-  cases piece with
-  | straight a => rfl
-  | crossing a b =>
-    cases flip
-    · rfl
-    · exact List.Perm.cons _ (List.Perm.cons _ (List.Perm.swap _ _ []))
+  exact fun piece _ => pieceOp_ports_perm flip join piece
 
 /-- A patch property that holds on each piece exactly when it holds on the incoming lanes
 lifts to the whole column. -/
@@ -227,7 +242,7 @@ private theorem program_checks (F : Formula n) (p : Name F → Bool) :
     rw [slab_sem]; simp only [spanLink, opposite_slot]
   constructor
   · rintro ⟨⟨⟨slab, fan⟩, var⟩, dummy⟩
-    refine ⟨fun j o => (bridge j).mp (slab j (List.mem_finRange j)) o (order_all F _ _),
+    refine ⟨fun j o => (bridge j).mp (slab j (List.mem_finRange j)) o (mem_orderAt F _ _),
       fun o => (opposite_slot _ _ _).mp
         (fan o (List.mem_reverse.mpr ((grouped_perm F).mem_iff.mpr (occurrences_all F o)))),
       fun x => (variable_link_iff _ _).mp (var x (List.mem_finRange x)),
