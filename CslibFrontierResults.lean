@@ -1,6 +1,7 @@
 import CslibFrontierResults.Entries.SymmetricPolymorphismAbsorption
 import CslibFrontierResults.Entries.CAT0Ptolemy
 import CslibFrontierResults.Entries.WilliamsNEXPNotACC0
+import CslibFrontierResults.Entries.SublatticeMinkowski
 import CslibFrontierResults.Entries.OracleProtocolVertexCover
 import CslibFrontierResults.Entries.ODonnellLowDegreePart
 import CslibFrontierResults.Entries.CDCLSimulation
@@ -466,6 +467,7 @@ import CslibFrontierResults.Entries.MasonLogConcavity
 import CslibFrontierResults.Entries.AFAReversal
 import CslibFrontierResults.Entries.StateComplexityConcat
 import CslibFrontierResults.Entries.PureReductionMagnification
+import CslibFrontierResults.Entries.TorusEntropy
 import CslibFrontierResults.Entries.PotentialPolymatrix
 import CslibFrontierResults.Entries.DualComposition
 import CslibFrontierResults.Entries.ImperfectRandomnessSharing
