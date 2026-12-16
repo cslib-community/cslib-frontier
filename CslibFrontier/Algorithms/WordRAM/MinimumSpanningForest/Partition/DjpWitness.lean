@@ -198,8 +198,7 @@ variable {w n : ℕ} {L : PartLayout w n} {s₀ : Memory.State}
   {a : PartDjpState} {s : Memory.State}
 
 /-- Termination measure for `partDjpLoop`. -/
-@[expose, scoped grind =]
-def djpRank (W : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u a s) : ℕ :=
+@[expose] def djpRank (W : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u a s) : ℕ :=
   if a.cont = 0 then 0 else 1 + (2 * L.es.length - a.sh.itemCount) + (forestItems W.roots).length
 
 /-- Amortized `ℚ`-potential (`totalPhi 8 + 2450 * remDeg + 275 * headroom`) for `partDjpLoop`. -/
@@ -240,14 +239,14 @@ theorem djpWitness_edges (W : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 
 theorem djpWitness_dead (W : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u a s)
     (hdead₀ : ∀ x < n, s₀.mem (L.bufBase + x) = dead0 x) :
     ∀ x < n, s.mem (L.bufBase + x) = dead0 x := fun x hx =>
-  (W.agree_outside_mod (by grind) (by grind) (by grind)).trans (hdead₀ x hx)
+  (W.agree_outside_mod (by grind) (by omega) (by omega)).trans (hdead₀ x hx)
 
 /-- Preserves `edgeState0` under any `DjpWitness`. -/
 theorem djpWitness_edgeState (W : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u a s)
     (hedge₀ : ∀ i < L.es.length, s₀.mem (L.bufBase + 14 * n + i) = edgeState0 i) :
     ∀ i < L.es.length, s.mem (L.bufBase + 14 * n + i) = edgeState0 i := fun i hi =>
   have := W.htlen_le
-  (W.agree_outside_mod (by grind) (by grind) (by grind)).trans (hedge₀ i hi)
+  (W.agree_outside_mod (by grind) (by omega) (by omega)).trans (hedge₀ i hi)
 
 /-- A DJP round meets the dead vertices in no vertex when it stopped without hitting a previous
 component, and otherwise in exactly its last vertex. -/
@@ -401,8 +400,9 @@ theorem inSHPool_mod_trans {w n ic₀ nc₀ tLen₀ sz' : ℕ} {L : PartLayout w
     (hnb : h₀.nodeBase = L.nodeBase)
     (hs : ∀ x, s.mem x ≠ s₀.mem x → DjpModRange L ic₀ nc₀ tLen₀ sz' x)
     (hs' : ∀ x, s'.mem x ≠ s.mem x → InSHPool ic₀ nc₀ (2 * L.es.length) (4 * L.es.length) h₀ x) :
-    ∀ x, s'.mem x ≠ s₀.mem x → DjpModRange L ic₀ nc₀ tLen₀ sz' x := fun x hx => by
-  grind [hs x, hs' x]
+    ∀ x, s'.mem x ≠ s₀.mem x → DjpModRange L ic₀ nc₀ tLen₀ sz' x := fun x hx =>
+  if h : s'.mem x = s.mem x then hs x (h ▸ hx)
+  else .inl ((L.inSHPool_emptySH hib hnb).mp (hs' x h))
 
 /-- Updates `inCur`/`localIdx`/`compVerts` invariants when `write3Mem` inserts `vNew ∉ S`. -/
 theorem write3Mem_incur {n bufBase sz cid : ℕ} {inCur0 : ℕ → ℕ}
@@ -459,7 +459,7 @@ theorem djpPot_rank_step {a' : PartDjpState} {s' : Memory.State}
         djpPot W + (totalPhi partRankThreshold roots₁ - totalPhi partRankThreshold W.roots) ∧
       djpRank W' < djpRank W := by
   have h10 : (if a'.cont = 0 then (0 : ℚ) else 10) ≤ 10 := by split_ifs <;> norm_num
-  refine ⟨?_, by grind⟩
+  refine ⟨?_, by dsimp only [djpRank]; split_ifs <;> omega⟩
   dsimp only [djpPot]
   simp only [hcont, ↓reduceIte]
   cast_linarith

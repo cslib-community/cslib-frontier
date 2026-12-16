@@ -291,7 +291,7 @@ private theorem partMaybeEmitLocal_spec {w n size : ℕ} {L : PartLayout w n} {s
     obtain ⟨lv, hlv, hliftv⟩ := C.localIdx _ (hV hxV).2
     have hb₁ : ∀ y < L.bufBase + 14 * n,
         (Function.update t.mem (L.bufBase + 14 * n + e.val) 1) y = s.mem y := fun y hy => by
-      rw [Function.update_of_ne (by omega)]
+      update_simp
       exact hbelow y hy
     obtain ⟨hsafe, hwl⟩ := partWriteLocalEdge_spec L
       (t := ⟨Function.update t.mem (L.bufBase + 14 * n + e.val) 1, t.frontier⟩) (lu := lu)
@@ -302,9 +302,7 @@ private theorem partMaybeEmitLocal_spec {w n size : ℕ} {L : PartLayout w n} {s
         rw [hb₁ y hy]
         exact C.wf.mem_fits y)
       ((hb₁ _ (by omega)).trans hlu) ((hb₁ _ (by omega)).trans hlv) (by fits [L.hfit_end])
-      (by
-        dsimp only
-        omega)
+      (by dsimp only; omega)
     obtain ⟨r_wl, t_wl, -, -, hwl_eq, hm, hr, hfr', hhold⟩ := hwl.exists_eq
     have hxc := hx.mpr hxV
     refine ⟨⟨h16, hfit, by omega, by omega, fun _ _ => hsafe⟩, ?_⟩
@@ -312,7 +310,7 @@ private theorem partMaybeEmitLocal_spec {w n size : ℕ} {L : PartLayout w n} {s
     refine ⟨hfr', fun _ _ => ⟨hr, ?_, ⟨lu, lv, _, _⟩, by simp [hliftu, hliftv], hhold⟩,
       fun h => absurd ⟨hz, hxV⟩ h⟩
     rw [hm.2 _ (by dsimp only; omega) (by region_omega)]
-    exact Function.update_self ..
+    update_simp
   · refine ⟨⟨h16, hfit, by omega, by omega, fun hz hxc => absurd ⟨hz, hx.mp hxc⟩ hcond⟩, ?_⟩
     framed_triple
     · rename_i h
@@ -479,23 +477,23 @@ theorem partEmitComp_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
   have hsz : size = W.D.numSteps + 1 := W.hsize
   have hhit_sub : hitPrev ≠ 0 → 1 ≤ size := fun hne => by have := (W.hhit_prev hne).2.2.1; omega
   have hlive_le : liveCount ≤ size := by dsimp only [liveCount]; split_ifs <;> omega
-  have hverts_in_Vi : ∀ k : Fin size, lift k ∈ V_i := fun k =>
-    (mem_djpVertsList_iff W.D _).mp (List.getElem_mem _)
+  have hverts_in_Vi : ∀ k : Fin size, lift k ∈ V_i := fun k => by
+    dsimp only [lift, V_i]; rw [← mem_djpVertsList_iff]
+    exact List.getElem_mem (by rw [djpVertsList_length, ← hsz]; exact k.isLt)
   have hverts_mem : ∀ k : Fin size, s.mem (L.bufBase + 3 * n + k.val) = (lift k).val := fun k =>
     W.hverts_mem k.val k.isLt
-  have hlift_inj : Function.Injective lift := fun _ _ hab =>
+  have hlift_inj : Function.Injective lift := fun a b hab =>
     Fin.ext ((djpVertsList_nodup W.D).getElem_inj_iff.mp hab)
-  have hlive_iff := W.liveVerts_iff
+  have hlive_iff : ∀ k : Fin size, k.val < liveCount ↔ dead0 (lift k).val = 0 := W.liveVerts_iff
   have hlive_verts : ∀ t < liveCount, ∃ x : Fin n,
       s.mem (L.bufBase + 3 * n + t) = x.val ∧ x ∈ V_i ∧ dead0 x.val = 0 := fun t ht =>
-    ⟨_, hverts_mem ⟨t, lt_of_lt_of_le ht hlive_le⟩, hverts_in_Vi _,
-      (hlive_iff ⟨t, lt_of_lt_of_le ht hlive_le⟩).mp ht⟩
+    ⟨_, hverts_mem ⟨t, by omega⟩, hverts_in_Vi _, (hlive_iff ⟨t, by omega⟩).mp ht⟩
   have hverts_in_live : ∀ x ∈ V_i, dead0 x.val = 0 →
       ∃ t < liveCount, s.mem (L.bufBase + 3 * n + t) = x.val := fun x hx hdz => by
     obtain ⟨-, k, hk, hkx, -⟩ := W.hincur_in x hx
-    have hkx' : lift ⟨k, hk⟩ = x := Fin.ext ((hverts_mem ⟨k, hk⟩).symm.trans hkx)
-    exact ⟨k, (hlive_iff ⟨k, hk⟩).mpr (by dsimp only [lift] at hkx' ⊢; rw [hkx']; exact hdz), hkx⟩
-  have hsz_le_n : size ≤ n := by grind
+    exact ⟨k, (hlive_iff ⟨k, hk⟩).mpr
+      ((Fin.ext ((hverts_mem ⟨k, hk⟩).symm.trans hkx) : lift ⟨k, hk⟩ = x) ▸ hdz), hkx⟩
+  have hsz_le_n : size ≤ n := le_of_eq_of_le hsz (djp_numSteps_add_one_le W.D)
   have C : EmitCtx L s V_i lift cid := ⟨hwf, hfr, djpWitness_csr W hcsr₀, djpWitness_edges W hin₀,
     fun x => ⟨fun h => by_contra fun hx => hincur₀_ne x x.isLt (W.hincur_out x hx ▸ h),
       fun hx => (W.hincur_in x hx).1⟩, fun x hx => by
@@ -845,12 +843,12 @@ theorem partRoundFinish_corr_spec {w n : ℕ} (L : PartLayout w n)
   have hcorr_pow := shInv_corrupted_le hsh₁; rw [hrt₀] at hcorr_pow
   have hic_le := hsh₁.ic_max
   have hcorr_le16 : 16 * corrPairs.length ≤ h₀.itemCount - ic0 := by
-    dsimp only [corrPairs]; grind
+    dsimp only [corrPairs, partRankThreshold] at hcorr_pow ⊢; omega
   have hcorr := shCollectCorrupted_spec (w := w) (ic₀ := ic0) (nc₀ := nc0)
     (maxItems := 2 * m) (maxNodes := 4 * m)
     (outBase := L.bufBase + 14 * n + m) (outCount := 0) (outCap := m) (fuel := 2 * m)
     hsh₁ (by omega) (by simpa using (by omega : corrPairs.length ≤ m)) (by rw [hfr₁]; omega)
-    (by fits [L.hfit_end]) fun a _ _ hp => by grind
+    (by fits [L.hfit_end]) fun a _ _ hp => by have := L.inSHPool_lt_bufBase hib₀ hnb₀ hp; omega
   dsimp only at hcorr
   generalize h_numCorr : (Memory.spec 0).clientResult s₁
     (shCollectCorrupted (h₀, nc0, L.bufBase + 14 * n + m, 0, 2 * m)) = numCorr at *
@@ -880,10 +878,13 @@ theorem partRoundFinish_corr_spec {w n : ℕ} (L : PartLayout w n)
   rcases hemitCorr with ⟨hsafe3, hvh3, hfr3, hwf3, hmod3, hmc_ge, hmc_le, hcost3,
     corrEmitted, hnd_corr, hlen_corr, hhold_corr, hcorr_iff, hest3, hclaim3⟩
   dsimp only [m] at *
-  have hsh_s3 := partCongrSh_of_mod_ge L hib₀ hnb₀ hsh_s2 hwf3 hfr3 fun x hx => by grind [hmod3 x]
+  have hsh_s3 := partCongrSh_of_mod_ge L hib₀ hnb₀ hsh_s2 hwf3 hfr3 fun x hx => by
+    rcases hmod3 x hx with h | h <;> omega
   rw [h_numCorr, h_s2, h_mRes, h_s3]
   refine ⟨hsafe2, hvh2, hsafe3, hvh3, hfr3.trans hfr2, hwf3, hsh_s3, hmc_ge, by omega, by omega,
-    fun x hx => by grind [hmod2 x, hmod3 x], corrIds, corrEmitted, hnd_corr, hlen_corr, hhold_corr,
+    fun x hx => if hx2 : s₃.mem x = s₂.mem x then .inl (by have := hmod2 x (hx2 ▸ hx); omega)
+      else (hmod3 x hx2).imp_left fun h => by omega,
+    corrIds, corrEmitted, hnd_corr, hlen_corr, hhold_corr,
     hcorr_iff, hest3, hclaim3, fun eIdx he => ((hcorr_iff eIdx).mp he).2,
     fun eIdx he1 hnot_ce p hp he_eq => by_contra fun hlt => ?_⟩
   have hmem_v : eIdx.val ∈ corrVals := hvals_perm.mem_iff.mpr

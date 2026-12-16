@@ -79,7 +79,7 @@ structure PartitionRoundWitness (n : ℕ) where
   r.compLocal.map fun e => ⟨r.lift e.u, r.lift e.v, e.weight, e.id⟩
 
 /-- Length of `r.compGlobal` equals `r.compLocal.length`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem PartitionRoundWitness.compGlobal_length {n : ℕ} (r : PartitionRoundWitness n) :
     r.compGlobal.length = r.compLocal.length :=
   List.length_map _
@@ -102,7 +102,6 @@ theorem PartitionRoundWitness.root_mem_verts {n : ℕ} (r : PartitionRoundWitnes
     fun j => (rounds[j.val]'j.isLt).verts
 
 /-- Membership characterization of `prevVerts rounds i`. -/
-@[simp, scoped grind =]
 theorem PartitionRoundWitness.mem_prevVerts {n : ℕ} {rounds : List (PartitionRoundWitness n)}
     {i : ℕ} {x : Fin n} :
     x ∈ prevVerts rounds i ↔
@@ -185,7 +184,7 @@ private theorem optDepth_compLocal_eq_global {n : ℕ} (r : PartitionRoundWitnes
       optDepth (toGlobalEnds r).2 := by
   have hlen : (r.compLocal.map IndexedEdge.toWeighted).length =
       (r.compGlobal.map IndexedEdge.toWeighted).length := by simp
-  refine optDepth_reindex _ _ (Fin.castOrderIso hlen).toEquiv ⟨r.lift, hlift_inj⟩ fun i => ?_
+  refine optDepth_reindex _ _ (finCongr hlen) ⟨r.lift, hlift_inj⟩ fun i => ?_
   simp only [toGlobalEnds, edgeEnds, PartitionRoundWitness.compGlobal, IndexedEdge.toWeighted,
     List.getElem_map]
   rfl
@@ -360,7 +359,8 @@ theorem partition_optDepth_sum_le {n : ℕ} {es : List (IndexedEdge n)}
         let ⟨i, hi, hri⟩ := List.getElem_of_mem hr
         hri ▸ optDepth_compLocal_eq_global _ (hrounds ⟨i, hi⟩).1
     rw [heq_r]
-    exact (((List.reverse_perm rounds).symm.map _).sum_eq).trans (by simp [Cs, List.map_map]; rfl)
+    exact (((List.reverse_perm rounds).symm.map _).sum_eq).trans
+      (by simp [Cs, List.map_map, Function.comp_def])
   exact hsum_loc ▸ sum_optDepth_le_optDepthMN Cs hV
     (hCs_eq ▸ edgeUnionList_isSimple_of_subperm _ _ hsub_es hsimp)
     ((sum_compGlobal_length rounds.reverse).trans_le (by simpa using hsub_es.length_le))
@@ -506,7 +506,7 @@ theorem partition_conglom_active_verts_le {n nConglom n_a maxsize : ℕ}
     · have hx_i0 : x_act ∈ (rounds[i₀.val]'i₀.isLt).verts :=
         (Finset.card_le_one.mp hcard1.le ⟨i_act, hi_act⟩ hi_act_mem i₀ hi₀) ▸ hxr_act
       have hno := hno_rem e_act he_act
-      rcases hx_end with rfl | rfl <;> exact absurd hx_i0 (by first | exact hno.1 | exact hno.2)
+      exact (hx_end.elim (fun h => hno.1 (h ▸ hx_i0)) (fun h => hno.2 (h ▸ hx_i0))).elim
 
 /-! ## Section 4: Weak-Support MSF Lifting Bridge -/
 

@@ -53,10 +53,6 @@ open Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap
 /-- Corruption rank threshold `r = 8` achieving Soft-Heap error rate `ε = 1 / 16`. -/
 @[expose] def partRankThreshold : ℕ := 8
 
-/-- `partRankThreshold` equals `8`. -/
-@[scoped grind =]
-theorem partRankThreshold_eq : partRankThreshold = 8 := rfl
-
 /-- `partRankThreshold = 8` equals `rankThresholdForEps (1 / 16)`. -/
 theorem partRankThreshold_eq_eps :
     partRankThreshold = rankThresholdForEps (1 / 16 : ℚ) := by
@@ -66,10 +62,6 @@ theorem partRankThreshold_eq_eps :
 
 /-- Soft-Heap `defill` fuel `shFuelBound partRankThreshold (2 * m)` (`500 * (2 * m + 1)`). -/
 abbrev partSHFuel (m : ℕ) : ℕ := shFuelBound partRankThreshold (2 * m)
-
-/-- Unfolding equation for `partSHFuel m` in terms of `m`. -/
-@[scoped grind =]
-theorem partSHFuel_eq (m : ℕ) : partSHFuel m = 500 * (2 * m + 1) := rfl
 
 /-! ## Partition Environment and Word-Encoded Structs -/
 
@@ -485,78 +477,18 @@ namespace PartLayout
 @[expose] def toEnv {w n : ℕ} (L : PartLayout w n) : PartEnv :=
   ⟨n, L.es.length, L.edgeBase, L.maxsize, L.offBase, L.adjBase, L.bufBase⟩
 
-/-- Vertex count projection of `L.toEnv`. -/
-@[simp, scoped grind =] theorem toEnv_n {w n : ℕ} (L : PartLayout w n) : L.toEnv.n = n := rfl
-
-/-- Edge count projection of `L.toEnv`. -/
-@[simp, scoped grind =]
-theorem toEnv_m {w n : ℕ} (L : PartLayout w n) : L.toEnv.m = L.es.length := rfl
-
-/-- Edge array base projection of `L.toEnv`. -/
-@[simp, scoped grind =]
-theorem toEnv_edgeBase {w n : ℕ} (L : PartLayout w n) : L.toEnv.edgeBase = L.edgeBase := rfl
-
-/-- Maximum component size projection of `L.toEnv`. -/
-@[simp, scoped grind =]
-theorem toEnv_maxsize {w n : ℕ} (L : PartLayout w n) : L.toEnv.maxsize = L.maxsize := rfl
-
-/-- CSR offset base projection of `L.toEnv`. -/
-@[simp, scoped grind =]
-theorem toEnv_offBase {w n : ℕ} (L : PartLayout w n) : L.toEnv.offBase = L.offBase := rfl
-
-/-- CSR adjacency base projection of `L.toEnv`. -/
-@[simp, scoped grind =]
-theorem toEnv_adjBase {w n : ℕ} (L : PartLayout w n) : L.toEnv.adjBase = L.adjBase := rfl
-
-/-- Workspace buffer base projection of `L.toEnv`. -/
-@[simp, scoped grind =]
-theorem toEnv_bufBase {w n : ℕ} (L : PartLayout w n) : L.toEnv.bufBase = L.bufBase := rfl
-
 /-- Empty Soft-Heap handle anchored at `L`'s item and node pools with counts `(ic, nc)`. -/
-@[expose] def emptySH {w n : ℕ} (L : PartLayout w n) (ic nc : ℕ) : SHHandle :=
+@[expose, scoped grind =] def emptySH {w n : ℕ} (L : PartLayout w n) (ic nc : ℕ) : SHHandle :=
   ⟨L.itemBase, L.nodeBase, 0, ic, nc, partRankThreshold⟩
 
-/-- Item pool base projection of `L.emptySH`. -/
-@[simp, scoped grind =]
-theorem emptySH_itemBase {w n : ℕ} (L : PartLayout w n) (ic nc : ℕ) :
-    (L.emptySH ic nc).itemBase = L.itemBase := rfl
+/-- Any Soft-Heap handle sharing `L.itemBase` and `L.nodeBase` defines the same `InSHPool` region
+as `L.emptySH ic nc`. -/
+theorem inSHPool_emptySH {w n ic nc capI capN : ℕ} (L : PartLayout w n) {h : SHHandle}
+    (hib : h.itemBase = L.itemBase) (hnb : h.nodeBase = L.nodeBase) {x : ℕ} :
+    InSHPool ic nc capI capN h x ↔ InSHPool ic nc capI capN (L.emptySH ic nc) x := by
+  simp only [InSHPool, emptySH, hib, hnb]
 
-/-- Node pool base projection of `L.emptySH`. -/
-@[simp, scoped grind =]
-theorem emptySH_nodeBase {w n : ℕ} (L : PartLayout w n) (ic nc : ℕ) :
-    (L.emptySH ic nc).nodeBase = L.nodeBase := rfl
-
-/-- Root pointer projection of `L.emptySH`. -/
-@[simp, scoped grind =]
-theorem emptySH_firstRoot {w n : ℕ} (L : PartLayout w n) (ic nc : ℕ) :
-    (L.emptySH ic nc).firstRoot = 0 := rfl
-
-/-- Item count projection of `L.emptySH`. -/
-@[simp, scoped grind =]
-theorem emptySH_itemCount {w n : ℕ} (L : PartLayout w n) (ic nc : ℕ) :
-    (L.emptySH ic nc).itemCount = ic := rfl
-
-/-- Node count projection of `L.emptySH`. -/
-@[simp, scoped grind =]
-theorem emptySH_nodeCount {w n : ℕ} (L : PartLayout w n) (ic nc : ℕ) :
-    (L.emptySH ic nc).nodeCount = nc := rfl
-
-/-- Rank threshold projection of `L.emptySH`. -/
-@[simp, scoped grind =]
-theorem emptySH_rankThreshold {w n : ℕ} (L : PartLayout w n) (ic nc : ℕ) :
-    (L.emptySH ic nc).rankThreshold = partRankThreshold := rfl
-
-/-- Explicit Soft-Heap `defill` fuel fit bound `Fits w (500 * (2 * L.es.length + 1))`. -/
-theorem fit_fuel {w n : ℕ} (L : PartLayout w n) : Fits w (500 * (2 * L.es.length + 1)) :=
-  L.hfit_fuel
-
-/-- Unfolding characterization of `InSHPool` for `grind`-based region separation. -/
-@[scoped grind =]
-theorem inSHPool_iff {ic nc capI capN : ℕ} {h : SHHandle} {x : ℕ} :
-    InSHPool ic nc capI capN h x ↔
-      (h.itemBase + 3 * (ic + 1) ≤ x ∧ x < h.itemBase + 3 * (capI + 1)) ∨
-      (h.nodeBase + 12 * (nc + 1) ≤ x ∧ x < h.nodeBase + 12 * (capN + 1)) :=
-  Iff.rfl
+attribute [scoped grind =] InSHPool
 
 scoped grind_pattern PartLayout.hin_lt => self.edgeBase
 scoped grind_pattern PartLayout.hoff_ge => self.initFrontier
@@ -564,8 +496,6 @@ scoped grind_pattern PartLayout.hoff_adj => self.offBase
 scoped grind_pattern PartLayout.hadj_it => self.adjBase
 scoped grind_pattern PartLayout.hit_nd => self.itemBase
 scoped grind_pattern PartLayout.hnd_buf => self.nodeBase
-scoped grind_pattern PartLayout.hn_pos => self.bufBase
-scoped grind_pattern PartLayout.hmax_pos => self.maxsize
 
 /-- Bounds on addresses inside `InSHPool ic nc capI capN h`. -/
 theorem inSHPool_bounds {ic nc capI capN : ℕ} {h : SHHandle} {x : ℕ}

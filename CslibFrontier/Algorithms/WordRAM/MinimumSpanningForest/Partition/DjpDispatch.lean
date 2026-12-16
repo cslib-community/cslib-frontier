@@ -33,7 +33,6 @@ namespace Cslib.Algorithms.WordRAM.MinimumSpanningForest
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.Algorithms.Lean.Kruskal Cslib.Query.MinimumSpanningForest
 open Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap
-open scoped PartLayout
 
 section WitnessVars
 
@@ -160,7 +159,7 @@ private abbrev PoppedAddArgs.D'
   extendDJP W.D (L.es[C.eIdx.val]'C.eIdx.isLt) C.popKey C.vIn C.vOut C.hew C.hm_ends
     C.hvIn_mem C.hvOut_not C.hfut
 
-private def PoppedAddArgs.s2
+private abbrev PoppedAddArgs.s2
     {W : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u a s}
     (C : PoppedAddArgs L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u a s W) : Memory.State :=
   (Memory.spec 0).clientState C.s₁
@@ -209,15 +208,12 @@ private theorem extendDJP_wpop_fut
   have hlt_s : s_step.val < W.D.numSteps + 1 := s_step.isLt
   rcases hent_r' p hp with ⟨c₁, hc₁, hle₁⟩ | ⟨e', he'_id, he'_inc⟩
   · rcases C.hent1 (p.1, c₁) hc₁ with ⟨c₀, hc₀, hle₀⟩
-    by_cases hs : s_step.val < W.D.numSteps
+    simp only [PoppedAddArgs.D', extendDJP_wPop]
+    split_ifs with hs
     · have htv : C.D'.treeVerts s_step.val = W.D.treeVerts s_step.val :=
         extendDJP_treeVerts_le _ _ _ _ _ _ _ _ _ _ s_step.val hs.le
-      change (if hk : s_step.val < W.D.numSteps then W.D.wPop ⟨s_step.val, hk⟩ else C.popKey) ≤ p.2
-      simp only [hs, ↓reduceDIte]
       exact (W.hwpop_fut ⟨s_step.val, hs⟩ (p.1, c₀) hc₀ ⟨hlt, htv ▸ hcross⟩).trans (hle₀.trans hle₁)
-    · change (if hk : s_step.val < W.D.numSteps then W.D.wPop ⟨s_step.val, hk⟩ else C.popKey) ≤ p.2
-      simp only [hs, ↓reduceDIte]
-      exact (C.hit0_min (p.1, c₀) hc₀).trans (hle₀.trans hle₁)
+    · exact (C.hit0_min (p.1, c₀) hc₀).trans (hle₀.trans hle₁)
   · exfalso
     have he'_eq : L.es[p.1.val]'hlt = (L.es[e'.val]'e'.isLt) := by simp only [he'_id]
     have hs_le : s_step.val ≤ W.D.numSteps := Nat.lt_succ_iff.mp hlt_s
@@ -314,9 +310,6 @@ private theorem partDjpAddVert_s3_state
       (dstBase := L.bufBase + 10 * n) (srcIdx := C.it₀.val) (dstIdx := a.tLen)
       (by rw [C.he_id]; omega) (by omega) with
     ⟨hcopy_safe, hcopy_vh, hcopy_cost, hs2_fr, hwf2, hs2_mod, hc0, hc1, hc2, hc3⟩
-  change ∀ x, ¬(L.bufBase + 10 * n + 4 * a.tLen ≤ x ∧ x < L.bufBase + 10 * n + 4 * a.tLen + 4) →
-    C.s2.mem x = C.s₁.mem x at hs2_mod
-  change C.s2.mem _ = _ at hc0 hc1 hc2 hc3
   have hfr2 : C.s2.frontier = L.bufBase + (14 * n + 14 * m) := hs2_fr.trans hfr1
   have hdout_eq : C.s2.mem (L.bufBase + C.vOut.val) = dead0 C.vOut.val :=
     (hs2_mod _ (by omega)).trans <| (hagree_s1.2 _ (by omega)).trans
@@ -362,7 +355,7 @@ private theorem partDjpAddVert_s3_state
     s3_mod_s0 := fun x hne => by_contra fun hx => hne <| by
       have := W.htlen
       have h1 : C.s₁.mem x = s.mem x := not_ne_iff.mp fun h =>
-        hx (.inl (by simpa only [InSHPool, PartLayout.emptySH, W.hib, W.hnb] using C.hs1_mod x h))
+        hx (.inl ((L.inSHPool_emptySH W.hib W.hnb).mp (C.hs1_mod x h)))
       have h0 : s.mem x = s₀.mem x := not_ne_iff.mp fun h => hx <| by
         rcases W.hmod x h with h | h | ⟨h1, h2⟩
         exacts [.inl h, .inr (.inl h), .inr (.inr ⟨h1, by omega⟩)]
@@ -485,14 +478,22 @@ private theorem partDjpPopped_addVert_finish
         all_goals exact absurd rfl hne,
       hno_hit := fun h0 x hx => by
         rcases Finset.mem_insert.mp (htv_eq ▸ hx) with rfl | hx_old
-        · grind
+        · rcases hstop_cond with ⟨_, rfl, _⟩ | ⟨_, _, hd0', _⟩ | ⟨_, _, hd0', _⟩ <;>
+            first | exact absurd h0 Nat.one_ne_zero | exact hd0'
         · exact W.hno_hit C.hhit0 x hx_old,
       hcap_rem := hrem_exp.symm ▸ (by omega : h'.itemCount + remDeg n L.offBase C.s3.mem _ ≤ _),
       hnd_edge := hnd', hent_prop := hent_prop',
       hcont_cov := hcont_cov', hcut_cov := extendDJP_cut_cov C roots' hkeep',
       hwpop_fut := extendDJP_wpop_fut C roots' hent_r',
-      hempty_stop := fun _ _ _ => by grind,
-      hcont_size := fun _ => by grind }
+      hempty_stop := fun h0 h1 h2 => by
+        exfalso; dsimp only at h0 h1 h2
+        rcases hstop_cond with ⟨_, rfl, _⟩ | ⟨_, _, _, hmax⟩ | ⟨rfl, _⟩ <;>
+          first | exact absurd h1 Nat.one_ne_zero | exact absurd h2 (Nat.not_lt.mpr hmax)
+                | exact absurd h0 Nat.one_ne_zero,
+      hcont_size := fun hne => by
+        dsimp only at hne ⊢
+        rcases hstop_cond with ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨_, _, _, hlt⟩ <;>
+          first | exact absurd rfl hne | exact hlt }
   have hfr1 : C.s₁.frontier = L.bufBase + (14 * n + 14 * L.es.length) := C.hs1_fr.trans W.hfr
   have htlen_lt_n := S3.tlen_lt_n
   refine ⟨by
@@ -501,7 +502,12 @@ private theorem partDjpPopped_addVert_finish
       exact ⟨L.h16, by fits [L.hfit_end], by fits [L.hfit_end], by fits [L.hfit_end],
         S3.copy_safe, by omega, by omega, by omega, by omega, S3.dout_eq.symm ▸ hme_safe⟩,
     hvh, hs_eq.symm ▸ hs'_fr.trans (S3.s3_fr.trans W.hfr.symm), fun x hx => hs_eq.symm ▸ by
-      grind [W.htlen, W.hib, W.hnb, C.hpop_props, S3.s2_mod x, hs'_mod_s3 x], ?_⟩
+      by_cases hdiff : s'.mem x = C.s3.mem x
+      · rw [hdiff]; have := W.htlen
+        exact (write3Mem_agree_outside (by omega) (by omega) (by omega)).trans
+          (S3.s2_mod x fun ⟨_, _⟩ => hx (.inr (.inr ⟨by omega, by omega⟩)))
+      · exact absurd (.inl ((L.inSHPool_emptySH (C.hpop_props.1.trans W.hib)
+          (C.hpop_props.2.1.trans W.hnb)).mp (hs'_mod_s3 x hdiff))) hx, ?_⟩
   rw [hres_eq, hs_eq]
   exact ⟨W', djpPot_rank_step W W' C.hcont (deg := deg)
     (show (memoryCost (partDjpAddVert d) C.s₁ : ℚ) + totalPhi partRankThreshold roots' ≤ _ by
@@ -626,7 +632,8 @@ theorem partDjpPopped_spec
   have hin1 := (L.congr_below_itemBase hagree_s1.1).1 (djpWitness_edges W hin₀)
   rcases W.hent_prop (it₀, popKey) hit0_mem with ⟨eIdx, he_id, he_ok, he_le, he_st0, he_inc⟩
   have hfr1 : s₁.frontier = L.bufBase + (14 * n + 14 * L.es.length) := hs1_fr.trans W.hfr
-  have he_lt_fr : L.edgeBase + 4 * it₀.val + 1 < s₁.frontier := by grind
+  have he_lt_fr : L.edgeBase + 4 * it₀.val + 1 < s₁.frontier := by
+    have := L.edge_lt_bufBase; rw [he_id]; omega
   have hu_eq : s₁.mem (L.edgeBase + 4 * it₀.val) = (L.es[eIdx.val]'eIdx.isLt).u.val :=
     he_id.symm ▸ (hin1 eIdx.val eIdx.isLt).1
   have hv_eq : s₁.mem (L.edgeBase + 4 * it₀.val + 1) = (L.es[eIdx.val]'eIdx.isLt).v.val :=

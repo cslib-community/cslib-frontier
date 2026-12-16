@@ -36,7 +36,7 @@ Constructs an undirected CSR adjacency representation (`UndirCSR`, `HoldsUndirCS
 
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.HoldsUndirCSR.offset_le_end`,
   `HoldsUndirCSR.congr`, `HoldsUndirCSR.of_modifies_Ico`, `HoldsUndirCSR.mem_slice_iff`,
-  `HoldsUndirCSR.slot`, `HoldsUndirCSR.exists_slot`
+  `HoldsUndirCSR.slot`, `HoldsUndirCSR.exists_slot`, `HoldsUndirCSR.sum_deg`
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.realizes_buildUndirCSR`, `buildUndirCSR_spec`
 -/
 
@@ -184,6 +184,25 @@ theorem HoldsUndirCSR.exists_slot {n offBase adjBase : ℕ} {es : List (IndexedE
     hi.imp (fun ⟨h1, h2⟩ => ⟨h1, congrArg Fin.val h2⟩) fun ⟨h1, h2⟩ => ⟨h1, congrArg Fin.val h2⟩⟩)
   rw [List.mem_range] at hk
   exact ⟨_, Nat.le_add_right _ k, by omega, congrArg Prod.fst hp, congrArg Prod.snd hp⟩
+
+/-- The sum of CSR adjacency slice lengths over all vertices equals `2 * es.length`. -/
+theorem HoldsUndirCSR.sum_deg {n offBase adjBase : ℕ} {es : List (IndexedEdge n)}
+    {mem : ℕ → ℕ} (h : HoldsUndirCSR offBase adjBase es mem) :
+    ∑ v : Fin n, (mem (offBase + v.val + 1) - mem (offBase + v.val)) = 2 * es.length := by
+  have hsum : ∀ k ≤ n, mem offBase ≤ mem (offBase + k) ∧
+      ∑ i ∈ Finset.range k, (mem (offBase + i + 1) - mem (offBase + i)) =
+        mem (offBase + k) - mem offBase := by
+    intro k hk
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      obtain ⟨h0, hs⟩ := ih (by omega)
+      have hmono : mem (offBase + k) ≤ mem (offBase + k + 1) := h.off_mono ⟨k, hk⟩
+      rw [Finset.sum_range_succ, show offBase + (k + 1) = offBase + k + 1 by omega]
+      exact ⟨by omega, by omega⟩
+  have hdeg := (hsum n le_rfl).2
+  rwa [← Fin.sum_univ_eq_sum_range (fun i => mem (offBase + i + 1) - mem (offBase + i)) n,
+    h.off_zero, h.off_end, Nat.sub_zero] at hdeg
 
 /-! ## Degree-Prefix Helpers and CSR Loop Steps -/
 

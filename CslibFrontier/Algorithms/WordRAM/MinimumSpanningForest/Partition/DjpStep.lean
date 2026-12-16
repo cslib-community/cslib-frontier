@@ -14,7 +14,6 @@ import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Insert
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -51,7 +50,6 @@ namespace Cslib.Algorithms.WordRAM.MinimumSpanningForest
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.Algorithms.Lean.Kruskal Cslib.Query.MinimumSpanningForest
 open Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap
-open scoped PartLayout
 
 /-! ## Soft-Heap Forest, CSR, Memory Framing, and Dynamic-DJP Helpers -/
 
@@ -80,27 +78,6 @@ theorem shInv_forestItems_length_le {w ic₀ nc₀ maxItems maxNodes : ℕ}
         rw [List.toFinset_card_of_nodup hnd, List.length_map, hlen]
     _ ≤ h.itemCount - ic₀ := (Finset.card_le_card hsub).trans_eq (Finset.card_range _)
 
-/-- Total CSR degree sum across `Fin n` equals `2 * es.length`. -/
-private theorem csr_deg_sum_eq {n : ℕ} {offBase adjBase : ℕ} {es : List (IndexedEdge n)}
-    {mem : ℕ → ℕ} (hcsr : HoldsUndirCSR offBase adjBase es mem) :
-    (∑ u : Fin n, (mem (offBase + u.val + 1) - mem (offBase + u.val))) = 2 * es.length := by
-  have hsum : ∀ k ≤ n, (∀ j < k, mem (offBase + j) ≤ mem (offBase + j + 1)) →
-      mem offBase ≤ mem (offBase + k) ∧
-      (∑ i : Fin k, (mem (offBase + i.val + 1) - mem (offBase + i.val))) =
-        mem (offBase + k) - mem offBase := by
-    intro k
-    induction k with
-    | zero => intro _ _; simp
-    | succ k ih =>
-      intro hk hmono
-      obtain ⟨h0, hs⟩ := ih (by omega) fun j hj => hmono j (by omega)
-      have hlast := hmono k (Nat.lt_succ_self k)
-      rw [Fin.sum_univ_castSucc, show offBase + (k + 1) = offBase + k + 1 by omega]
-      simp only [Fin.val_castSucc, Fin.val_last]
-      exact ⟨by omega, by omega⟩
-  have hdeg := (hsum n le_rfl fun j hj => hcsr.off_mono ⟨j, hj⟩).2
-  rwa [hcsr.off_zero, hcsr.off_end, Nat.sub_zero] at hdeg
-
 /-- Remaining CSR half-edge degree sum over vertices outside `S`. -/
 @[expose] def remDeg (n offBase : ℕ) (mem : ℕ → ℕ) (S : Finset (Fin n)) : ℕ :=
   ∑ u : Fin n, if u ∈ S then 0 else mem (offBase + u.val + 1) - mem (offBase + u.val)
@@ -109,7 +86,7 @@ private theorem csr_deg_sum_eq {n : ℕ} {offBase adjBase : ℕ} {es : List (Ind
 theorem remDeg_empty {n offBase adjBase : ℕ} {es : List (IndexedEdge n)} {mem : ℕ → ℕ}
     (hcsr : HoldsUndirCSR offBase adjBase es mem) :
     remDeg n offBase mem ∅ = 2 * es.length := by
-  simp only [remDeg, Finset.notMem_empty, ↓reduceIte, csr_deg_sum_eq hcsr]
+  simp only [remDeg, Finset.notMem_empty, ↓reduceIte, hcsr.sum_deg]
 
 /-- Inserting a fresh vertex `x ∉ S` subtracts `deg(x)` from `remDeg`. -/
 theorem remDeg_insert {n offBase : ℕ} {mem : ℕ → ℕ} {S : Finset (Fin n)}
@@ -156,7 +133,7 @@ theorem mem_eq_of_modifies_frontier {α : Type} {w : ℕ} {S : Set ℕ} {s : Mem
   D.root :: (List.finRange D.numSteps).map D.vOut
 
 /-- Length of `djpVertsList D` equals `D.numSteps + 1`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem djpVertsList_length {n : ℕ} (D : DynamicDJPTree n) :
     (djpVertsList D).length = D.numSteps + 1 := by
   simp [djpVertsList]
@@ -179,7 +156,6 @@ private theorem mem_djpVerts_iff_mem_list {n : ℕ} (D : DynamicDJPTree n) :
         fun h => .inl (congrArg D.vOut (Fin.ext h))
 
 /-- Membership in `djpVertsList D` iff membership in `D.treeVerts D.numSteps`. -/
-@[simp, scoped grind =]
 theorem mem_djpVertsList_iff {n : ℕ} (D : DynamicDJPTree n) (x : Fin n) :
     x ∈ djpVertsList D ↔ x ∈ D.treeVerts D.numSteps := by
   rw [mem_djpVerts_iff_mem_list D D.numSteps le_rfl x]
@@ -187,7 +163,6 @@ theorem mem_djpVertsList_iff {n : ℕ} (D : DynamicDJPTree n) (x : Fin n) :
   exact or_congr_right ⟨fun ⟨j, hj⟩ => ⟨j, j.isLt, hj⟩, fun ⟨j, _, hj⟩ => ⟨j, hj⟩⟩
 
 /-- Cardinality of `D.treeVerts k` is `k + 1` for `k ≤ D.numSteps`. -/
-@[scoped grind =]
 theorem djpVerts_card {n : ℕ} (D : DynamicDJPTree n) :
     ∀ k ≤ D.numSteps, (D.treeVerts k).card = k + 1 := by
   intro k hk
@@ -205,18 +180,16 @@ theorem djp_numSteps_add_one_le {n : ℕ} (D : DynamicDJPTree n) :
     _ ≤ (Finset.univ : Finset (Fin n)).card := Finset.card_le_univ _
     _ = n := Fintype.card_fin n
 
-scoped grind_pattern djp_numSteps_add_one_le => D.numSteps
-
 /-- `djpVertsList D` has no duplicate vertices. -/
 theorem djpVertsList_nodup {n : ℕ} (D : DynamicDJPTree n) :
     (djpVertsList D).Nodup := by
-  have hv_mem : ∀ k : Fin D.numSteps, D.vOut k ∈ D.treeVerts (k.val + 1) := fun k =>
-    (mem_djpVerts_iff_mem_list D (k.val + 1) k.isLt _).mpr (.inr ⟨k, Nat.lt_succ_self _, rfl⟩)
   have hinj : Function.Injective D.vOut := fun i j hij => by
     rcases lt_trichotomy i.val j.val with hlt | heq | hgt
-    · exact absurd (hij ▸ mem_djpVerts_mono D.root D.vOut hlt (hv_mem i)) (D.vOut_not_mem j)
+    · exact absurd (hij ▸ mem_djpVerts_mono D.root D.vOut hlt
+        (vOut_mem_djpVerts_succ D.root D.vOut i)) (D.vOut_not_mem j)
     · exact Fin.ext heq
-    · exact absurd (hij.symm ▸ mem_djpVerts_mono D.root D.vOut hgt (hv_mem j)) (D.vOut_not_mem i)
+    · exact absurd (hij.symm ▸ mem_djpVerts_mono D.root D.vOut hgt
+        (vOut_mem_djpVerts_succ D.root D.vOut j)) (D.vOut_not_mem i)
   refine List.nodup_cons.mpr ⟨fun hmem => ?_, (List.nodup_finRange D.numSteps).map hinj⟩
   obtain ⟨k, _, hk⟩ := List.mem_map.mp hmem
   have hr := (mem_djpVerts_iff_mem_list D k.val k.isLt.le D.root).mpr (.inl rfl)
@@ -224,7 +197,6 @@ theorem djpVertsList_nodup {n : ℕ} (D : DynamicDJPTree n) :
   exact D.vOut_not_mem k hr
 
 /-- `(k + 1)`-th entry of `djpVertsList D` is `D.vOut k`. -/
-@[simp, scoped grind =]
 theorem djpVertsList_getElem_succ {n : ℕ} (D : DynamicDJPTree n) (k : Fin D.numSteps) :
     (djpVertsList D)[k.val + 1]'(by rw [djpVertsList_length]; omega) = D.vOut k := by
   simp [djpVertsList]
@@ -285,33 +257,28 @@ theorem djpVerts_extend_eq {n : ℕ} (D : DynamicDJPTree n) (vOut : Fin n) :
     · exact hfut ⟨s.val, hs_lt⟩ hcross
 
 /-- Step count projection of `extendDJP`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem extendDJP_numSteps {n : ℕ} (D : DynamicDJPTree n) (e : IndexedEdge n) (wPop : ℕ)
     (vIn vOut : Fin n) (hew hm hvin hvout hfut) :
     (extendDJP D e wPop vIn vOut hew hm hvin hvout hfut).numSteps = D.numSteps + 1 := rfl
 
-/-- Root projection of `extendDJP`. -/
-@[simp, scoped grind =]
-theorem extendDJP_root {n : ℕ} (D : DynamicDJPTree n) (e : IndexedEdge n) (wPop : ℕ)
-    (vIn vOut : Fin n) (hew hm hvin hvout hfut) :
-    (extendDJP D e wPop vIn vOut hew hm hvin hvout hfut).root = D.root := rfl
-
 /-- Popped-weight projection of `extendDJP`. -/
-@[simp, scoped grind =]
+@[simp↓]
 theorem extendDJP_wPop {n : ℕ} (D : DynamicDJPTree n) (e : IndexedEdge n) (wPop : ℕ)
-    (vIn vOut : Fin n) (hew hm hvin hvout hfut) (k : Fin (D.numSteps + 1)) :
+    (vIn vOut : Fin n) (hew hm hvin hvout hfut)
+    (k : Fin (extendDJP D e wPop vIn vOut hew hm hvin hvout hfut).numSteps) :
     (extendDJP D e wPop vIn vOut hew hm hvin hvout hfut).wPop k =
       if hk : k.val < D.numSteps then D.wPop ⟨k.val, hk⟩ else wPop := rfl
 
 /-- `vOut` projection of `extendDJP`. -/
-@[simp, scoped grind =]
+@[simp↓]
 theorem extendDJP_vOut {n : ℕ} (D : DynamicDJPTree n) (e : IndexedEdge n) (wPop : ℕ)
-    (vIn vOut : Fin n) (hew hm hvin hvout hfut) (k : Fin (D.numSteps + 1)) :
+    (vIn vOut : Fin n) (hew hm hvin hvout hfut)
+    (k : Fin (extendDJP D e wPop vIn vOut hew hm hvin hvout hfut).numSteps) :
     (extendDJP D e wPop vIn vOut hew hm hvin hvout hfut).vOut k =
       if hk : k.val < D.numSteps then D.vOut ⟨k.val, hk⟩ else vOut := rfl
 
 /-- Prefix vertex sets of `extendDJP` agree with `D` for `k ≤ D.numSteps`. -/
-@[scoped grind =]
 theorem extendDJP_treeVerts_le {n : ℕ} (D : DynamicDJPTree n) (e : IndexedEdge n)
     (wPop : ℕ) (vIn vOut : Fin n) (hew hm hvin hvout hfut) (k : ℕ) (hk : k ≤ D.numSteps) :
     (extendDJP D e wPop vIn vOut hew hm hvin hvout hfut).treeVerts k = D.treeVerts k :=
@@ -319,7 +286,6 @@ theorem extendDJP_treeVerts_le {n : ℕ} (D : DynamicDJPTree n) (e : IndexedEdge
 
 /-- Entries of `djpVertsList (extendDJP D ...)` agree with `djpVertsList D` on indices
 `< D.numSteps + 1` and equal `vOut` at index `D.numSteps + 1`. -/
-@[scoped grind =]
 theorem djpVertsList_extend_getElem {n : ℕ} (D : DynamicDJPTree n) (e : IndexedEdge n)
     (wPop : ℕ) (vIn vOut : Fin n) (hew hm hvin hvout hfut) (k : ℕ) (hk : k < D.numSteps + 2) :
     (djpVertsList (extendDJP D e wPop vIn vOut hew hm hvin hvout hfut))[k]'(by
@@ -341,18 +307,17 @@ theorem djpVertsList_extend_getElem {n : ℕ} (D : DynamicDJPTree n) (e : Indexe
     simp
 
 /-- Final vertex set of `extendDJP` inserts `vOut` into `D.treeVerts D.numSteps`. -/
-@[simp, scoped grind =]
 theorem extendDJP_treeVerts_succ {n : ℕ} (D : DynamicDJPTree n) (e : IndexedEdge n)
     (wPop : ℕ) (vIn vOut : Fin n) (hew hm hvin hvout hfut) :
     (extendDJP D e wPop vIn vOut hew hm hvin hvout hfut).treeVerts (D.numSteps + 1) =
       insert vOut (D.treeVerts D.numSteps) := by
   simp only [DynamicDJPTree.treeVerts, djpVerts, extendDJP_numSteps, Nat.lt_succ_self, ↓reduceDIte,
-    extendDJP_vOut, Nat.lt_irrefl]
+    ↓extendDJP_vOut, Nat.lt_irrefl]
   exact congrArg (insert vOut)
     (extendDJP_treeVerts_le D e wPop vIn vOut hew hm hvin hvout hfut D.numSteps le_rfl)
 
 /-- Tree edge list of `extendDJP` appends `e.toWeighted` to `D.treeEdges`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem extendDJP_treeEdges {n : ℕ} (D : DynamicDJPTree n) (e : IndexedEdge n)
     (wPop : ℕ) (vIn vOut : Fin n) (hew hm hvin hvout hfut) :
     (extendDJP D e wPop vIn vOut hew hm hvin hvout hfut).treeEdges =
@@ -618,10 +583,11 @@ theorem partTryInsertEdge_spec {w n : ℕ} (L : PartLayout w n)
   let d : PartTryInsertArgs := ⟨L.edgeBase, L.bufBase, n, m, cid, nb, eIdx, h⟩
   have h16 := L.h16
   have hwf := hsh.wf
-  have hfuel_fit := L.fit_fuel
-  have hst_lt : L.bufBase + 14 * n + eIdx < s.frontier := by grind
-  have hnb_fr : L.bufBase + n + nb < s.frontier := by grind
-  have he_lt_fr : L.edgeBase + 4 * eIdx + 2 < s.frontier := by grind
+  have hfuel_fit : Fits w (500 * (2 * m + 1)) := L.hfit_fuel
+  have hst_lt : L.bufBase + 14 * n + eIdx < s.frontier := by rw [hfr]; omega
+  have hnb_fr : L.bufBase + n + nb < s.frontier := by rw [hfr]; omega
+  have he_lt_fr : L.edgeBase + 4 * eIdx + 2 < s.frontier := by
+    have := L.edge_lt_bufBase; rw [hfr]; omega
   by_cases hcond : s.mem (L.bufBase + 14 * n + eIdx) = 0 ∧ s.mem (L.bufBase + n + nb) ≠ cid
   · obtain ⟨hst, hnb⟩ := hcond
     have hfuel_ge : shFuelBound h.rankThreshold (2 * m) ≤ 500 * (2 * m + 1) := by
@@ -629,7 +595,7 @@ theorem partTryInsertEdge_spec {w n : ℕ} (L : PartLayout w n)
     obtain ⟨hv_ins, hsafe_ins, h_ib, h_nb, h_ic, -, h_rt, h_sfr, h_mod,
         roots', created', hsh', hperm', hent', hpot'⟩ :=
       shInsert_spec (val := eIdx) (origKey := s.mem (L.edgeBase + 4 * eIdx + 2))
-        hsh (by grind) (by fits [L.hfit_end]) (by fits) hfuel_ge hfuel_fit
+        hsh (by omega) (by fits [L.hfit_end]) (by fits) hfuel_ge hfuel_fit
     set insP := shInsert (h, eIdx, s.mem (L.edgeBase + 4 * eIdx + 2), 500 * (2 * m + 1))
     have hft_ins := FramedTriple.of_realization (S := Set.univ) hv_ins h_sfr fun _ _ => trivial
     obtain ⟨hvh, hcost, -, hres_eq, hs'_eq⟩ := (framedTriple_iff_realization (w := w) (s := s)
@@ -814,10 +780,11 @@ theorem partExpandVertex_iter_spec {w n : ℕ} (L : PartLayout w n)
         have he_lt : e < L.es.length := hi ▸ i.isLt
         have hnb_lt : nb < n := hx ▸ x.isLt
         have hagree := L.agree_outside_inSHPool hib₀ hnb₀ W.hmod
-        have hadj0 : s.mem (L.adjBase + 2 * st.idx) = nb := W.hidx.symm ▸ hagree.1 _ (by grind)
-        have hadj1 : s.mem (L.adjBase + 2 * st.idx + 1) = e := W.hidx.symm ▸ hagree.1 _ (by grind)
+        have := L.hadj_it
+        have hadj0 : s.mem (L.adjBase + 2 * st.idx) = nb := W.hidx.symm ▸ hagree.1 _ (by omega)
+        have hadj1 : s.mem (L.adjBase + 2 * st.idx + 1) = e := W.hidx.symm ▸ hagree.1 _ (by omega)
         have hadj_lt : L.adjBase + 2 * st.idx + 1 < s.frontier := by
-          have := W.hidx; have := W.hfr; grind
+          rw [W.hidx, W.hfr, hfr₀]; have := L.csr_lt_bufBase; omega
         have hst_agree : s.mem (L.bufBase + 14 * n + e) = edgeState0 e :=
           (hagree.2 _ (by omega)).trans (hedgeSt₀ _ he_lt)
         have hin_agree : s.mem (L.bufBase + n + nb) = s₀.mem (L.bufBase + n + nb) :=
@@ -833,7 +800,7 @@ theorem partExpandVertex_iter_spec {w n : ℕ} (L : PartLayout w n)
         set s₁ := (Memory.spec 0).clientState s tryP
         have hpool : ∀ a, InSHPool ic₀ nc₀ (2 * L.es.length) (4 * L.es.length) st.sh a ↔
             InSHPool ic₀ nc₀ (2 * L.es.length) (4 * L.es.length) h₀ a := fun a => by
-          have := W.hib; have := W.hnb; grind
+          simp only [InSHPool]; rw [W.hib, W.hnb]
         have hft_try : FramedTriple w s (partTryInsertEdge ⟨L.edgeBase, L.bufBase, n, L.es.length,
             cid, s.mem (L.adjBase + 2 * st.idx), s.mem (L.adjBase + 2 * st.idx + 1), st.sh⟩)
             (memoryCost tryP s) S fun r t => r = sh₁ ∧ t = s₁ := by
@@ -862,9 +829,12 @@ theorem partExpandVertex_iter_spec {w n : ℕ} (L : PartLayout w n)
             · obtain ⟨it₀, hit₀, heid₀⟩ := List.mem_map.mp hmem₀
               obtain ⟨c₀, hc₀⟩ := mem_forestItems_iff.mp hit₀
               obtain ⟨e₀, he₀_id, he₀_imp⟩ := hno_dup₀ (it₀, c₀) hc₀
-              obtain rfl : e₀ = i := Fin.ext (by grind)
+              obtain rfl : e₀ = i := Fin.ext (he₀_id.symm.trans (heid₀.trans (heid'.trans hi)))
               obtain ⟨nb', hnb', hcid⟩ := he₀_imp (hends.imp And.left And.left)
-              have : x = nb' := by have := hsimp e₀; grind
+              have : x = nb' := by
+                rcases hends with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> rcases hnb' with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;>
+                  first | exact h2.symm.trans h4 | exact absurd (h1.trans h3.symm) (hsimp _)
+                        | exact absurd (h3.trans h1.symm) (hsimp _)
               exact hcond.2 (hx ▸ this ▸ hcid)
             · have := csr_slice_edgeId_inj hcsr₀ hsimp u ht'₁ (by omega) (by omega) (by omega)
                 (ht'_eq.trans heid')
@@ -967,7 +937,8 @@ theorem partExpandVertex_spec {w n : ℕ} (L : PartLayout w n)
   let endJ := s₀.mem (L.offBase + u.val + 1)
   let deg := endJ - startJ
   have hle_j : startJ ≤ endJ := hcsr₀.off_mono u
-  have hoff_lt : L.offBase + u.val + 1 < s₀.frontier := by grind
+  have hoff_lt : L.offBase + u.val + 1 < s₀.frontier := by
+    have := L.csr_lt_bufBase; rw [hfr₀]; omega
   obtain ⟨hsafe_it, hv_it, -, hfr_it, hmod_it, hib_it, hnb_it, hrt_it, hic1, hic2,
       roots', created', hsh', hpot_it, hlen_it, hnd_it, hkeep_it, hent_it, hcov_it⟩ :=
     partExpandVertex_iter_spec L cid ic₀ nc₀ u h₀ roots₀ s₀ edgeState0 hfr₀ hib₀ hnb₀
