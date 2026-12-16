@@ -8,6 +8,7 @@ Authors: Samuel Schlesinger, Aviv Bar Natan, Christian Reitwiessner, Edward Lock
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.AutonneTakagi
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Compound
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.GaussJordan
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTranspose
@@ -40,6 +41,9 @@ Consolidated concrete executable (`decide`) and boundary/counterexample checks f
   `[Finite m]` are required for finite spiky decompositions (non-unital zero multiplication and
   infinite block-diagonal Sylvester–Hadamard), plus an exact `M.spikyRank = 1` witness on
   `Fin 2 × ℕ`.
+- `Matrix.AutonneTakagi`: explicit `2 × 2` Autonne–Takagi factorization of `!![0, 1; 1, 0]`,
+  non-Hermitian symmetric `!![0, I; I, 0]`, zero-matrix boundary, and non-symmetric Hermitian
+  negative witness `!![1, I; -I, 1]`.
 -/
 
 set_option linter.privateModule false
@@ -461,5 +465,105 @@ example :
   exact le_antisymm hle hpos
 
 end SpikyRank
+
+section AutonneTakagi
+
+open _root_.Matrix
+
+/-- Concrete `2 × 2` Autonne–Takagi witness for the swap matrix `A = !![0, 1; 1, 0]` with explicit
+unitary `U = (1 / √2) • !![1, I; 1, -I]` and Takagi values `d = ![1, 1]`, checking `A.IsSymm`,
+unitarity of `U`, factorization `A = U * diagonal d * Uᵀ`, Frobenius norm squared `2`,
+`A.traceNorm = 2`, `‖A.det‖ = 1`, `A.rank = 2`, and `(A * Aᴴ * A).traceNorm = 2`. -/
+example :
+    let A : _root_.Matrix (Fin 2) (Fin 2) ℂ := !![(0 : ℂ), 1; 1, 0]
+    let U : _root_.Matrix (Fin 2) (Fin 2) ℂ :=
+      ((Real.sqrt 2)⁻¹ : ℂ) • !![(1 : ℂ), Complex.I; 1, -Complex.I]
+    let d : Fin 2 → ℝ := ![1, 1]
+    A.IsSymm ∧
+    U ∈ unitaryGroup (Fin 2) ℂ ∧
+    A = U * _root_.Matrix.diagonal (fun i => (d i : ℂ)) * Uᵀ ∧
+    ∑ i, ∑ j, ‖A i j‖ ^ 2 = 2 ∧
+    A.traceNorm = 2 ∧
+    ‖A.det‖ = 1 ∧
+    A.rank = 2 ∧
+    (A * Aᴴ * A).traceNorm = 2 := by
+  intro A U d
+  have hSymm : A.IsSymm := by
+    ext i j
+    fin_cases i <;> fin_cases j <;> rfl
+  have hsq2 : (((Real.sqrt 2 : ℝ) : ℂ)⁻¹) ^ 2 = 1 / 2 := by
+    rw [inv_pow, ← Complex.ofReal_pow, Real.sq_sqrt (by norm_num)]
+    norm_num
+  have hU : U ∈ unitaryGroup (Fin 2) ℂ := by
+    rw [_root_.Matrix.mem_unitaryGroup_iff]
+    ext i j
+    fin_cases i <;> fin_cases j <;>
+      simp [U, _root_.Matrix.mul_apply, _root_.Matrix.star_apply, Fin.sum_univ_two,
+        ← Complex.ofReal_inv] <;>
+      ring_nf <;>
+      norm_num [hsq2]
+  have hEq : A = U * _root_.Matrix.diagonal (fun i => (d i : ℂ)) * Uᵀ := by
+    ext i j
+    fin_cases i <;> fin_cases j <;>
+      simp [A, U, d, _root_.Matrix.mul_apply, _root_.Matrix.vecMul_diagonal, Fin.sum_univ_two,
+        ← Complex.ofReal_inv] <;>
+      ring_nf <;>
+      norm_num [hsq2]
+  have hd : ∀ i, 0 ≤ d i := fun i => by fin_cases i <;> norm_num [d]
+  have hFrob : ∑ i, ∑ j, ‖A i j‖ ^ 2 = 2 := by
+    rw [← _root_.Matrix.IsSymm.takagi_sum_sq_eq_frobenius hU hEq]
+    norm_num [d, Fin.sum_univ_two]
+  have hTrNorm : A.traceNorm = 2 := by
+    rw [_root_.Matrix.IsSymm.takagi_traceNorm_eq_sum hU hd hEq]
+    norm_num [d, Fin.sum_univ_two]
+  have hDet : ‖A.det‖ = 1 := by
+    rw [_root_.Matrix.IsSymm.takagi_norm_det hU hd hEq]
+    simp [d, Fin.prod_univ_two]
+  have hRank : A.rank = 2 := by
+    rw [_root_.Matrix.IsSymm.takagi_rank hU hd hEq]
+    have hfilt : (Finset.univ.filter fun i : Fin 2 => 0 < d i) = Finset.univ := by
+      ext i
+      fin_cases i <;> simp [d]
+    rw [hfilt, Finset.card_fin]
+  have hSch3 : (A * Aᴴ * A).traceNorm = 2 := by
+    rw [_root_.Matrix.IsSymm.takagi_traceNorm_mul_conjTranspose_mul hU hd hEq]
+    norm_num [d, Fin.sum_univ_two]
+  exact ⟨hSymm, hU, hEq, hFrob, hTrNorm, hDet, hRank, hSch3⟩
+
+/-- Non-Hermitian complex symmetric matrix `B = !![0, I; I, 0]`: `B.IsSymm` holds,
+`¬ B.IsHermitian`, and Autonne–Takagi gives `‖B.det‖ = 1` and `∑ i, ∑ j, ‖B i j‖ ^ 2 = 2`. -/
+example :
+    let B : _root_.Matrix (Fin 2) (Fin 2) ℂ := !![(0 : ℂ), Complex.I; Complex.I, 0]
+    B.IsSymm ∧ ¬ B.IsHermitian ∧ ‖B.det‖ = 1 ∧ ∑ i, ∑ j, ‖B i j‖ ^ 2 = 2 := by
+  intro B
+  have hSymm : B.IsSymm := by
+    ext i j
+    fin_cases i <;> fin_cases j <;> rfl
+  refine ⟨hSymm, ?_, ?_, ?_⟩
+  · intro hH
+    have h01 := congrArg Complex.im (hH.apply 0 1)
+    norm_num [B] at h01
+  · simp [B, _root_.Matrix.det_fin_two]
+  · norm_num [B, Fin.sum_univ_two]
+
+/-- Negative and boundary witnesses: Hermitian non-symmetric `!![1, I; -I, 1]` fails `IsSymm`, and
+the zero matrix `0 : Matrix (Fin 2) (Fin 2) ℂ` has rank `0`, trace norm `0`, and determinant `0`. -/
+example :
+    let C : _root_.Matrix (Fin 2) (Fin 2) ℂ := !![(1 : ℂ), Complex.I; -Complex.I, 1]
+    let Z : _root_.Matrix (Fin 2) (Fin 2) ℂ := 0
+    C.IsHermitian ∧ ¬ C.IsSymm ∧ Z.IsSymm ∧ Z.rank = 0 ∧ Z.traceNorm = 0 ∧ ‖Z.det‖ = 0 := by
+  intro C Z
+  have hCH : C.IsHermitian := by
+    ext i j
+    fin_cases i <;> fin_cases j <;> simp [C]
+  have hCS : ¬ C.IsSymm := by
+    intro hS
+    have h01 := congrArg Complex.im (hS.apply 0 1)
+    norm_num [C] at h01
+  have hZ : Z.IsSymm := by ext i j; simp [Z]
+  refine ⟨hCH, hCS, hZ, ?_, _root_.Matrix.traceNorm_zero, by simp [Z]⟩
+  simp [Z]
+
+end AutonneTakagi
 
 end CslibFrontierTests.Foundations.LinearAlgebra.MatrixBoundaries
