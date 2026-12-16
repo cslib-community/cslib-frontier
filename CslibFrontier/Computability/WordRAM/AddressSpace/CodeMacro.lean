@@ -64,6 +64,8 @@ library infrastructure; it does not formalize a cited theorem.
   `Cslib.WordRAM.AddressSpace.CodeMacro.Sound.toSubprogSim_isSingleRand`,
   `Cslib.WordRAM.AddressSpace.CodeMacro.Sound.toSubprogSimProg_isSingleRand`: strict `GeomExec`
   discharge and `StepSimCore.IsSingleRand` lifting for structured and flat macro simulations.
+* `Cslib.WordRAM.AddressSpace.CodeMacro.Sound.compileCode_detReach`: deterministic
+  `CodeExecPeak`-to-`DetReach` transfer through `toSubprogSimDet` without requiring `randOk`.
 -/
 
 public section
@@ -1164,6 +1166,34 @@ when `code` contains an unreached `Atom.rand` in an untaken branch. -/
     ExitRel := S.dataRel
     exit_step := fun ⟨hrel, _⟩ hs _ => by exact S.blockRel_exit_step hrel hs }
 
+/-- Lift a deterministic `CodeExecPeak` derivation of `code` through `M.compileCode` into a
+`DetReach` trace in any enclosing program `p₂`, preserving `S.dataRel` and bounding steps by
+`S.c * T`. Routes through `toSubprogSimDet`, so `S.randOk` is not required. -/
+theorem compileCode_detReach (hp₂ : Contains p₂ pc₂ ((M.compileCode code).assemble pc₂))
+    (hop : ∀ o, Atom.op o ∈ code.ops → S.opOk o)
+    {T : ℕ} {x₁ : Data ι₁ r₁} {x₂ : Data ι₂ r₂} {post : Data ι₁ r₁ → (ι₁ → ℕ) → Prop}
+    (hrel : S.dataRel x₁ x₂) (hexec : CodeExecPeak w₁ code x₁ post T)
+    (hok : ∀ y₁ pk₁, post y₁ pk₁ → S.peakOk pk₁) :
+    ∃ y₁ y₂ pk₁ k, k ≤ S.c * T ∧ post y₁ pk₁ ∧ S.dataRel y₁ y₂ ∧
+      DetReach w₂ p₂ (S.peakMap pk₁) ⟨pc₂, x₂⟩ ⟨pc₂ + (M.compileCode code).size, y₂⟩ k := by
+  obtain ⟨y₁, pk₁, k₁, hk₁, _, hpost, hdr₁⟩ :=
+    DetReach.of_codeExecPeak (p := code.program) (pc := 0) hexec ⟨[], [.halt], rfl, rfl⟩
+  rw [Nat.zero_add] at hdr₁
+  let sub := S.toSubprogSimDet hp₂ hop
+  have hentry : sub.Rel ⟨0, x₁⟩ ⟨pc₂, x₂⟩ :=
+    ⟨S.blockRel_entry hrel, T + 1, hexec.program_halts.mono (fun _ _ _ => trivial) le_rfl⟩
+  have hpkOk : sub.peakOk pk₁ := hok y₁ pk₁ hpost
+  obtain ⟨s₂', k₂, _, hk₂, hdr₂, hrel'⟩ := sub.toStepSimCore.lift_detReach hdr₁ hentry hpkOk
+  have hhalt : step w₁ code.program ⟨code.size, y₁⟩ = .halt y₁.addressSpaces := by
+    simp [step, Code.program]
+  obtain ⟨y₂, k₃, hk₃, hdr₃, hexit⟩ :=
+    sub.exit_step hrel' hhalt (sub.peakOk_anti hdr₁.frontier_le_end hpkOk)
+  have hk₃0 : k₃ = 0 := Nat.le_zero.mp hk₃
+  refine ⟨y₁, y₂, pk₁, k₂ + k₃, ?_, hpost, hexit,
+    hdr₂.trans (hdr₃.mono_peak (sub.peakMap_mono hdr₁.frontier_le_end))⟩
+  rw [hk₃0, Nat.add_zero]
+  exact hk₂.trans (Nat.mul_le_mul_left S.c hk₁)
+
 end StructuredSim
 
 /-! ## Flat-program simulation -/
@@ -1367,9 +1397,6 @@ private abbrev exGadgetRel (x₁ : Data Unit 2) (x₂ : Data Unit 3) : Prop :=
   (∀ i : Fin 2, x₂.regs i.castSucc = x₁.regs i) ∧ x₂.regs 2 = 0 ∧
     x₂.addressSpaces = x₁.addressSpaces
 
-private theorem ex_castSucc_ne_two (i : Fin 2) : i.castSucc ≠ (2 : Fin 3) := by
-  fin_cases i <;> decide
-
 private def exGadgetSound (c : ℕ) (hc : 3 ≤ c) : exGadgetMacro.Sound 4 4 :=
   { dataRel := exGadgetRel, opOk := exGadgetOpOk, randOk := False
     peakOk := fun _ => True, peakOk_anti := fun _ _ => trivial
@@ -1386,7 +1413,7 @@ private def exGadgetSound (c : ℕ) (hc : 3 ≤ c) : exGadgetMacro.Sound 4 4 :=
             ⟨Function.update x₂.regs d.castSucc v, as₂⟩ :=
         ⟨fun i => by
           by_cases hi : i = d <;> simp [hi, Fin.castSucc_inj, hr],
-          by simp [(ex_castSucc_ne_two d).symm, h2], has'⟩
+          (Function.update_of_ne (Fin.castSucc_ne_last d).symm v _).trans h2, has'⟩
       cases o with
       | const d v =>
         obtain ⟨hfit, rfl⟩ := Data.put_eq_some.mp hev
@@ -1415,11 +1442,13 @@ private def exGadgetSound (c : ℕ) (hc : 3 ≤ c) : exGadgetMacro.Sound 4 4 :=
         x₂.regs 2 = match cd with | .eq i _ | .lt i _ => x₁.regs i)
       1 1 hc
       (fun {cd _ _} ⟨hr, _, has⟩ _ => by
-        cases cd <;> exact .op rfl ⟨⟨fun k => by simp [Data.set, ex_castSucc_ne_two k, hr], has,
+        cases cd <;> exact .op rfl ⟨⟨fun k =>
+          (Function.update_of_ne (Fin.castSucc_ne_last k) _ _).trans (hr k), has,
           by simp [Data.set, hr]⟩, fun t => by simp [Data.set, has]⟩)
       (fun {cd _ _} ⟨hr, _, h2⟩ => by cases cd <;> simp [Cond.Holds, h2, hr])
       (fun ⟨hr, has, _⟩ _ => .op (Data.put_eq_some.mpr ⟨fits_zero 4, rfl⟩)
-        ⟨⟨fun k => by simp [Data.set, ex_castSucc_ne_two k, hr], by simp [Data.set], has⟩,
+        ⟨⟨fun k => (Function.update_of_ne (Fin.castSucc_ne_last k) _ _).trans (hr k),
+          by simp [Data.set], has⟩,
           fun t => by simp [Data.set, has]⟩) }
 
 private example :

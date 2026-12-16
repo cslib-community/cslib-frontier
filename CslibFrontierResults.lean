@@ -45,6 +45,7 @@ import CslibFrontierResults.Entries.ReplicableDecisions
 import CslibFrontierResults.Entries.ZPPNPCollapses
 import CslibFrontierResults.Entries.CombinatorialAuction
 import CslibFrontierResults.Entries.AFALanguageEquations
+import CslibFrontierResults.Entries.HalfspaceRegularity
 import CslibFrontierResults.Entries.HiddenMatchingFourier
 import CslibFrontierResults.Entries.AtseriasMullerSparseMagnification
 import CslibFrontierResults.Entries.HadamardDeterminant
@@ -172,9 +173,11 @@ import CslibFrontierResults.Entries.ODonnellStableInfluenceBound
 import CslibFrontierResults.Entries.ValiantDepthReduction
 import CslibFrontierResults.Entries.PeakElimination
 import CslibFrontierResults.Entries.ImpagliazzoPaturiSaksParity
+import CslibFrontierResults.Entries.AdaptiveHybridsRerand
 import CslibFrontierResults.Entries.AlmostEntropicCone
 import CslibFrontierResults.Entries.PlanarBooleanCSP
 import CslibFrontierResults.Entries.LowBasis
+import CslibFrontierResults.Entries.NivatRationalRelations
 import CslibFrontierResults.Entries.UniversalRelation
 import CslibFrontierResults.Entries.YaoNextBit
 import CslibFrontierResults.Entries.BodeFano
@@ -185,6 +188,7 @@ import CslibFrontierResults.Entries.StateComplexityUnary
 import CslibFrontierResults.Entries.GapMCSPOracleLowerBound
 import CslibFrontierResults.Entries.QMAStrongAmplification
 import CslibFrontierResults.Entries.NFAReversalLowerBound
+import CslibFrontierResults.Entries.TriggeringModel
 import CslibFrontierResults.Entries.ODonnellHastadTest
 import CslibFrontierResults.Entries.StateComplexityQuotient
 import CslibFrontierResults.Entries.StateComplexityReverse
@@ -439,6 +443,7 @@ import CslibFrontierResults.Entries.InvertingOntoFunctionsSAT
 import CslibFrontierResults.Entries.InvertingOntoFunctionsMachines
 import CslibFrontierResults.Entries.DollarPad
 import CslibFrontierResults.Entries.PermOBDDAndAffineSubspaceMCSP
+import CslibFrontierResults.Entries.ValiantSPCircuitLB
 import CslibFrontierResults.Entries.MarkovMixingLowerBounds
 import CslibFrontierResults.Entries.FredmanMinPlus
 import CslibFrontierResults.Entries.FoldedWronskianRankCondenser
@@ -524,6 +529,7 @@ import CslibFrontierResults.Entries.BernoulliSubset
 import CslibFrontierResults.Entries.AlmostSynchronous
 import CslibFrontierResults.Entries.LearningDistinguishers
 import CslibFrontierResults.Entries.StringTableConversions
+import CslibFrontierResults.Entries.ReverseInfluenceSampling
 import CslibFrontierResults.Entries.ValiantSeparation
 import CslibFrontierResults.Entries.ExternalRegret
 import CslibFrontierResults.Entries.MinimalDFANerodeClasses
@@ -560,6 +566,7 @@ import CslibFrontierResults.Entries.BRRY
 import CslibFrontierResults.Entries.KinserSubspaceInequality
 import CslibFrontierResults.Entries.DistributedConcurrentObjects
 import CslibFrontierResults.Entries.BaurStrassen
+import CslibFrontierResults.Entries.AdaptiveHybridsDistinguisher
 import CslibFrontierResults.Entries.QuantumRaz
 import CslibFrontierResults.Entries.NormalizedDet
 import CslibFrontierResults.Entries.CuttingPlanesCliqueColoring
