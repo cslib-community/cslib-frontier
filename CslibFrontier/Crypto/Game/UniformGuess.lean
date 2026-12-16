@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Guessing an independent uniform secret
@@ -76,12 +77,7 @@ theorem advantage_uniformOfFintype_single_vs_pair_eq_nnDist {α : Type*} [Fintyp
     have h := Probability.PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true
       (PMF.uniformOfFintype α) (PMF.uniformOfFintype α) a₁ b₁
     simp only [PMF.uniformOfFintype_apply] at h
-    change ((PMF.uniformOfFintype α).bind fun a =>
-      (PMF.uniformOfFintype α).bind fun b => PMF.pure (decide (a = a₁) && decide (b = b₁))) true =
-        _ at h
-    rw [succProbability, show ((PMF.uniformOfFintype α).bind fun a =>
-      (PMF.uniformOfFintype α).map fun b => decide (a = a₁) && decide (b = b₁)) true = _
-      from h, ENNReal.toNNReal_mul, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+    ennreal_to_nnreal [succProbability] using h
   rw [advantage, h1, h2]
 
 /-- Distinguishing advantage between testing one draw from `PMF.uniformOfFintype α` for equality
