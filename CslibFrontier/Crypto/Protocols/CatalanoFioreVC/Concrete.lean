@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.RSAUnitInversion.Concrete
+public import CslibFrontier.Crypto.Computational.StrongRSA.Concrete
 public import CslibFrontier.Crypto.Protocols.CatalanoFioreVC.RSA
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -42,7 +43,8 @@ order refutations:
   through `positionBindingToStrongRSA primes A`, yielding the lossless factor-`1` concrete
   `Game.SuccWithin` transfer `succWithin_positionBindingGame_of_strongRSAControlWithin`,
   `succProbability_positionBindingGame_le_of_strongRSAControlWithin`, and asymptotic recovery
-  (`strongRSA_of_controlWithin`, `positionBinding_of_strongRSAControlWithin`).
+  `positionBinding_of_strongRSAControlWithin` (via `Cslib.Crypto.strongRSA_of_controlWithin` in
+  `CslibFrontier/Crypto/Computational/StrongRSA/Concrete.lean`).
 * **Known-order `= 1` break and blind `1`-guess `φ(N)⁻¹` floor:**
   `succProbability_positionBindingGame_knownOrderEquivocator_ge` and
   `succProbability_positionBindingGame_knownOrderEquivocator_eq_one` lift `knownOrderEquivocator`
@@ -59,11 +61,11 @@ order refutations:
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.CatalanoFioreVC.WithinPositionBindingControl`,
-  `Cslib.Crypto.Protocols.CatalanoFioreVC.WithinStrongRSAControl`: finite-control `ControlProfile`
-  admissibility predicates for position-binding and Strong-RSA adversaries.
+* `Cslib.Crypto.Protocols.CatalanoFioreVC.WithinPositionBindingControl`: finite-control
+  `ControlProfile` admissibility predicate for position-binding adversaries.
 * `Cslib.Crypto.Protocols.CatalanoFioreVC.trivialOneEquivocator`: uniform strict-PPT `O(1)`
-  equivocator succeeding whenever `a ≡ 1 [MOD N]` and `1 < (primes n)[0]`.
+  equivocator succeeding whenever `a = 1` (equivalent to `a ≡ 1 [MOD N]` for `a < N`, `1 < N`)
+  and `1 < (primes n)[0]`.
 
 ## Main results
 
@@ -77,7 +79,6 @@ order refutations:
 * `CatalanoFioreVC.exists_withinStrongRSAControl_positionBindingToStrongRSA`,
   `CatalanoFioreVC.succWithin_positionBindingGame_of_strongRSAControlWithin`,
   `CatalanoFioreVC.succProbability_positionBindingGame_le_of_strongRSAControlWithin`,
-  `CatalanoFioreVC.strongRSA_of_controlWithin`,
   `CatalanoFioreVC.positionBinding_of_strongRSAControlWithin`.
 * `CatalanoFioreVC.succProbability_positionBindingGame_knownOrderEquivocator_ge`,
   `CatalanoFioreVC.succProbability_positionBindingGame_knownOrderEquivocator_eq_one`,
@@ -110,12 +111,6 @@ encPublicParams)` -> `encEquivocation`. -/
 abbrev WithinPositionBindingControl (n : ℕ) (B : ControlProfile)
     (A : PositionBindingAdversary) : Prop :=
   WithinControlProfile (encProd encUnary encPublicParams) encEquivocation n B fun p => A p.1 p.2
-
-/-- A `StrongRSAAdversary` runs within finite-control profile `B` on `(encUnary, encGUOParams)` ->
-`encProd encNat encNat`. -/
-abbrev WithinStrongRSAControl (n : ℕ) (B : ControlProfile) (A : StrongRSAAdversary) : Prop :=
-  WithinControlProfile (encProd encUnary encGUOParams) (encProd encNat encNat) n B fun p =>
-    A p.1 p.2
 
 /-- **Adversary-independent finite-control lift for `positionBindingToRSA`:** whenever `primes` is
 computable in polynomial time, universal `keepPrepPostControlProfile` overheads lift every
@@ -178,8 +173,8 @@ theorem succWithin_positionBindingGame_of_rsaUnitControlWithin (gen : RSAGen)
 
 /-- **Concrete `ControlProfile` bound from `rsaUnitInversionGame` (`rsaGenWithExponents`):** any
 uniform strict-PPT `PositionBindingAdversary` yields a single polynomially bounded `ControlProfile`
-`B` whose `WithinRSAInversionControl` error bounds `positionBindingGame` at every `n` satisfying
-distinctness, primality, and totient coprimality. -/
+`B` giving the bound `((primes n).length : ℝ≥0) * εRSA n B` on `positionBindingGame` (with factor
+`(primes n).length`) at every `n` satisfying distinctness, primality, and totient coprimality. -/
 theorem succProbability_positionBindingGame_le_of_rsaUnitControlWithin (gen : RSAGen)
     {primes : ℕ → List ℕ} (hprimes_pt : ComputableInPolyTime primes encUnary (encList encNat))
     {εRSA : ℕ → ControlProfile → ℝ≥0}
@@ -200,7 +195,9 @@ theorem succProbability_positionBindingGame_le_of_rsaUnitControlWithin (gen : RS
       (hRSA n B (positionBindingToRSA primes A) (hw n)) zero_le)
 
 /-- **Concrete `ControlProfile` bound from `rsaInversionGame` (`rsaGenWithExponents`):** lifts any
-uniform strict-PPT adversary `A` through `unitRSAToRSA (positionBindingToRSA primes A)`. -/
+uniform strict-PPT adversary `A` through `unitRSAToRSA (positionBindingToRSA primes A)`, yielding
+the bound `((primes n).length : ℝ≥0) * εRSA n B` (with factor `(primes n).length`) at every `n`
+satisfying distinctness, primality, and totient coprimality. -/
 theorem succProbability_positionBindingGame_le_of_rsaControlWithin (gen : RSAGen)
     {primes : ℕ → List ℕ} (hprimes_pt : ComputableInPolyTime primes encUnary (encList encNat))
     {εRSA : ℕ → ControlProfile → ℝ≥0}
@@ -339,17 +336,6 @@ theorem succProbability_positionBindingGame_le_of_strongRSAControlWithin
   exact (succProbability_positionBindingGame_le_strongRSAGame setup primes A n hnd hpr).trans
     (hSRSA n B (positionBindingToStrongRSA primes A) (hw n))
 
-/-- Recover asymptotic `StrongRSA` from negligible finite-control `WithinStrongRSAControl` bounds.
--/
-theorem strongRSA_of_controlWithin {setup : ℕ → PMF GUOParams}
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hconc : Game.SuccWithin (strongRSAGame setup) WithinStrongRSAControl ε)
-    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
-    StrongRSA setup := by
-  intro A hA
-  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hA
-  exact negligible_of_le (hneg B hB) fun n => hconc n B A (hw n)
-
 /-- Recover asymptotic `PositionBinding` from negligible finite-control `WithinStrongRSAControl`
 bounds on `strongRSAGame`. -/
 theorem positionBinding_of_strongRSAControlWithin {setup : ℕ → PMF GUOParams} {primes : ℕ → List ℕ}
@@ -435,7 +421,8 @@ theorem not_positionBindingControlWithin_of_knownOrder {u : ℕ → PublicParams
       hN hag hcop)
 
 /-- Blind constant `1`-base equivocator outputting `⟨1 % N, 0, 0, 1, 1 % N, 1 % N⟩`: succeeds
-whenever the sampled base `a ≡ 1 [MOD N]` and `1 < (primes n)[0]`, without knowing `φ(N)`. -/
+whenever the sampled base is `a = 1` (equivalent to `a ≡ 1 [MOD N]` for reduced `a < N` with
+`1 < N`, as drawn in `rsaVCSetup`) and `1 < (primes n)[0]`, without knowing `φ(N)`. -/
 @[expose] def trivialOneEquivocator : PositionBindingAdversary :=
   fun _ pp => pure ⟨1 % pp.modulus, 0, 0, 1, 1 % pp.modulus, 1 % pp.modulus⟩
 

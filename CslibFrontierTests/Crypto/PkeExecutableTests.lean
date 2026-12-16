@@ -976,7 +976,7 @@ example :
     (u := fun _ _ => 24) (Turing.MultiTapeTM.ComputableInPolyTime.const 24)
   exact ⟨h1, B, hB, hw, href _ (fun _ => es35) 0 ⟨35, 2⟩ (by decide) (by decide) (by decide)
     (by decide) (by decide) (by
-      simp
+      simp only [PMF.pure_apply_self, ENNReal.toNNReal_one]
       norm_num)⟩
 
 -- Blind `1`-guess `1 / 24` floor on `desc35` without knowing `φ(35) = 24`, refuting both
@@ -1039,7 +1039,6 @@ example (gen : RSAGen) (setup : ℕ → PMF GUOParams)
           WithinPositionBindingControl fun n B =>
             ((es35.length : ℝ≥0) * εRSA n (keepPrepPostControlProfile kGlue sGlue c d B))) ∧
       PositionBinding (rsaVCSetup gen (fun _ => es35)) ∧
-      StrongRSA setup ∧
       PositionBinding (guoVCSetup setup (fun _ => es35)) := by
   have hpt : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ => es35)
       Turing.MultiTapeTM.encUnary (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat) := by
@@ -1051,7 +1050,6 @@ example (gen : RSAGen) (setup : ℕ → PMF GUOParams)
   exact ⟨succWithin_positionBindingGame_of_rsaUnitControlWithin gen hpt hUnit hnd hpr hcop,
     positionBinding_of_rsaUnitControlWithin hUnit hnegUnit hpt
       (Filter.Eventually.of_forall fun n => ⟨hnd n, hpr n, hcop n⟩),
-    strongRSA_of_controlWithin hSRSA hnegSRSA,
     positionBinding_of_strongRSAControlWithin hSRSA hnegSRSA hpt
       (Filter.Eventually.of_forall fun n => ⟨hnd n, hpr n⟩)⟩
 
