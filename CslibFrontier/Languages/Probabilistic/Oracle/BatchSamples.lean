@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Batching private samples between external queries
@@ -45,10 +46,9 @@ private theorem splitSeed (j : ℕ) (r : Fin (j + 1) → ℕ) :
   let e := (finCongr (Nat.sub_add_cancel (Fintype.card_pos (α := Ω)))).trans
     (Fintype.equivFin Ω).symm
   refine ⟨_, e, fun {β} f => ?_⟩
-  let g : Ω → PMF β := fun x => f x.1 (x.2 x.1)
-  change (PMF.uniformOfFintype _).bind (g ∘ e) = _
-  rw [← PMF.bind_map, PMF.uniformOfFintype_map_equiv, ← PMF.uniformOfFintype_prod,
-    PMF.bind_bind]
+  trans (PMF.uniformOfFintype Ω).bind (fun x => f x.1 (x.2 x.1))
+  · relabel_uniform e
+  rw [← PMF.uniformOfFintype_prod, PMF.bind_bind]
   refine congrArg _ (funext fun i => ?_)
   rw [PMF.bind_map, ← PMF.pi_uniformOfFintype]
   change (PMF.pi _).bind (f i ∘ (fun a : ∀ b, Fin (r b + 1) => a i)) = _
