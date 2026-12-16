@@ -285,6 +285,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Desc
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescentTourBounds
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescentTourRuns
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedDescent
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedDescentTour
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Clocked
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.AccProg
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple
