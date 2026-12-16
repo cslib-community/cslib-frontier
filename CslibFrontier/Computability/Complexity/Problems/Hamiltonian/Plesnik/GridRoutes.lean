@@ -2855,9 +2855,10 @@ private example :
 
 private def connectorFixture : Formula 1 := [fun _ => (0, true)]
 
--- The alternate arc stays in the cap, while the bypass leaves through a relay tile.
+-- The alternate arc appears once in the cap, while the bypass leaves through a relay tile.
 private example :
-    (0, 1) ∉ ThreeOr.capGraph.edges ∧ (0, 2) ∈ (directedGraph connectorFixture).edges := by
+    (0, 1) ∉ ThreeOr.capGraph.edges ∧ (0, 2) ∈ (directedGraph connectorFixture).edges ∧
+      (directedGraph connectorFixture).edges.countP (· == (0, 2)) = 1 := by
   let c : Fin connectorFixture.length := ⟨0, by decide⟩
   have first : ThreeOr.capGraph.edges[0]? = some (0, 2) := by
     rw [ThreeOr.capGraph_edges]
@@ -2866,9 +2867,11 @@ private example :
   have draws := (clauseCapRoute_draws_arc connectorFixture c ⟨0, hi⟩).1
   dsimp only at draws
   rw [he] at draws
-  refine ⟨?_, draws⟩
-  rw [ThreeOr.capGraph_edges]
-  decide +kernel
+  refine ⟨?_, draws, ?_⟩
+  · rw [ThreeOr.capGraph_edges]
+    decide +kernel
+  · exact directedGraph_count_clause_cap_arc connectorFixture c
+      (u := 0) (v := 2) (by decide +kernel)
 
 -- Repeated literals have distinct clause pins and each has both boundary arcs.
 private example (literal : Fin 3) (exit : Bool) :
