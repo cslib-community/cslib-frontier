@@ -126,53 +126,41 @@ example :
     (fun c => Fin.ext (hmod c))
     (fun c => by simp only [c.isLt, ↓reduceIte])
 
--- Binder-free instantiation of path halving and path splitting `Ω(m · α(m, N))` at `(3, 2)`
--- universally quantified over all root-link tie-breaking rules `firstWins` (equal-ghost-rank
--- executions with `N - 1` links and unpadded bounds).
-example :
-    let d := 4 ^ (3 - 1) * 2
-    let N := 2 ^ hardRank 3 d
-    let m := (N - 1) + 2 * N
-    let F₀ : ColoredPointerForest N N := ⟨id, id, fun _ => rfl⟩
-    (∀ firstWins : (Fin N → Fin N) → Fin N → Fin N → Bool,
-      ∃ (polHalve : AdversaryPolicy N N) (F₁ : ColoredPointerForest N N)
-          (grk₁ : Fin N → ℕ) (crossSteps : ℕ),
-        polHalve.firstWins = firstWins ∧
-        (∀ F v, (polHalve.rewire F v).parent = pathHalveChain F.parent (rootChain F N v)) ∧
-        IsValidForestExec polHalve F₀ F₁ (N - 1) (2 * N) crossSteps ∧
-        IsValidRankedForestExec polHalve F₀ (fun _ => 0) F₁ grk₁ (N - 1) (2 * N) crossSteps ∧
-        3 * (2 * N) ≤ crossSteps ∧
-        m * (Nat.inverseAckermannTwo m N - 2) ≤ 2 * crossSteps) ∧
-    (∀ firstWins : (Fin N → Fin N) → Fin N → Fin N → Bool,
-      ∃ (polSplit : AdversaryPolicy N N) (F₁ : ColoredPointerForest N N)
-          (grk₁ : Fin N → ℕ) (crossSteps : ℕ),
-        polSplit.firstWins = firstWins ∧
-        (∀ F v, (polSplit.rewire F v).parent = pathSplitParent F v) ∧
-        IsValidForestExec polSplit F₀ F₁ (N - 1) (2 * N) crossSteps ∧
-        IsValidRankedForestExec polSplit F₀ (fun _ => 0) F₁ grk₁ (N - 1) (2 * N) crossSteps ∧
-        3 * (2 * N) ≤ crossSteps ∧
-        m * (Nat.inverseAckermannTwo m N - 2) ≤ 2 * crossSteps) :=
-  pathHalving_and_pathSplitting_omega_inverseAckermann (k := 3) (q := 2) (by decide) (by decide)
+-- The lower bound applies at a size that no hard instance `hardSize k q` equals (`n = 1000` is not
+-- a power of two), for path halving under an arbitrary memoryless linking rule.
+example (firstWins : (Fin 1000 → Fin 1000) → Fin 1000 → Fin 1000 → Bool) :
+    ∃ (pol : AdversaryPolicy 1000 1000) (F₁ : ColoredPointerForest 1000 1000)
+        (grk₁ : Fin 1000 → ℕ) (nl q c : ℕ),
+      pol.firstWins = firstWins ∧
+      (∀ F v, (pol.rewire F v).parent = pathHalveChain F.parent (rootChain F 1000 v)) ∧
+      IsValidRankedForestExec pol (ColoredPointerForest.discrete 1000) (fun _ => 0) F₁ grk₁
+        nl q c ∧
+      nl + q = 2500 ∧ 2500 * Nat.inverseAckermannTwo 2500 1000 ≤ 8 * (q + c) :=
+  (pathHalving_and_pathSplitting_omega_inverseAckermann (by decide) (by decide) firstWins).1
 
 /-! ### 3. Two-Parameter Pincer, Superlinearity, and Pure-Query Contrast -/
 
--- Concrete sandwich check `5 ≤ α(m, N) ≤ 6` and live `UnionFind.run` pincer at `(k, q) = (4, 3)`.
+-- Concrete sandwich check `5 ≤ α(m, N) ≤ 6` at `(k, q) = (4, 3)`, so the pincer at this size is
+-- beyond the constant-`α` regime.
 example :
-    let N := 2 ^ hardRank 4 (4 ^ 3 * 3)
-    let m := (N - 1) + 3 * N
-    5 ≤ Nat.inverseAckermannTwo m N ∧
-    Nat.inverseAckermannTwo m N ≤ 6 ∧
+    let N := hardSize 4 3
+    let m := hardOpCount 4 3
+    5 ≤ Nat.inverseAckermannTwo m N ∧ Nat.inverseAckermannTwo m N ≤ 6 ∧
     ∃ client : (spec N).Client PUnit,
-      let hist := (spec N).clientHistory (Partition.discrete N) client
       let steps := total id (UnionFind.run (UnionFind.init N) client).traces
-      hist.length = m ∧ hist.length / N = 3 ∧
-      hist.length * Nat.inverseAckermannTwo hist.length N ≤ 2 * steps ∧
-      steps ≤ hist.length * (5 * Nat.inverseAckermannTwo hist.length N + 2) := by
-  refine ⟨le_inverseAckermannTwo_hardParams (k := 4) (q := 3) (by decide) (by decide),
-    inverseAckermannTwo_hardParams_le (k := 4) (q := 3) (by decide), ?_⟩
-  obtain ⟨client, hlen, hdiv, _, _, hlb, hub⟩ :=
-    unionFind_twoParam_inverseAckermann_pincer (k := 4) (q := 3) (by decide) (by decide)
-  exact ⟨client, hlen, by rwa [hlen], by rwa [hlen], by rwa [hlen]⟩
+      ((spec N).clientHistory (Partition.discrete N) client).length = m ∧
+      m * 5 ≤ 8 * steps ∧ steps ≤ m * 32 := by
+  have hdiv := hardParams_div 4 3
+  have hlo := le_inverseAckermannTwo_hardParams (k := 4) (q := 3) (by decide) (by decide)
+  have hhi : Nat.inverseAckermannTwo (hardOpCount 4 3) (hardSize 4 3) ≤ 6 :=
+    inverseAckermannTwo_le_of_log_le (k := 4) (by decide) (by omega)
+      (by rw [hdiv, Nat.log_pow (by decide)])
+  obtain ⟨client, hlen, hlb, hub⟩ :=
+    unionFind_twoParam_inverseAckermann_pincer (n := hardSize 4 3) (m := hardOpCount 4 3)
+      (Nat.one_le_pow _ 2 (by decide))
+      ((Nat.le_mul_of_pos_left _ (by decide)).trans (Nat.le_add_left _ _))
+  exact ⟨hlo, hhi, client, hlen, (Nat.mul_le_mul_left _ hlo).trans hlb,
+    hub.trans (Nat.mul_le_mul_left _ (by omega))⟩
 
 -- Concrete superlinearity instantiation at density `q = 2`: no bound `100 * m` holds universally.
 example :

@@ -129,50 +129,50 @@ register_result "three-wise-linear-probing-log-lower-bound" where
     runtime."
 
 register_result "disjoint-set-two-param-inverse-ackermann-lower-bound" where
-  title := "Two-parameter Ω(m · α(m, n)) lower bound and Θ(m · α(m, n)) pincer for disjoint-set \
-    forests"
+  title := "Memoryless ancestor-rewiring disjoint-set forests: Ω(m · α(m, n)) lower bound at all \
+    m ≥ n ≥ 1, and worst-case Θ(m · α(m, n)) for path compression with union by rank"
   topic := "data structures"
   sources := [
     { paper := Tarjan1977,
-      theorem := "§5 (lower-bound setting; formalization proves a narrower memoryless \
-        AdversaryPolicy analogue along sparse sizes rather than Theorems 5.3–5.4 for general \
-        separable reference machines and arbitrary m ≥ n ≥ 1)",
+      theorem := "after §5 Theorem 5.4 (formalization proves the analogue for the narrower \
+        memoryless AdversaryPolicy class at all m ≥ n ≥ 1, not the theorem for general separable \
+        reference machines)",
       locator := "Stanford CS-TR-77-603 (March 1977), §5 pp. 25–32 [PDF pp. 27–34]" }
   ]
   theorems := [
-    Cslib.DataStructure.DisjointSet.LowerBound.exists_standardCompressions_valid,
-    Cslib.DataStructure.DisjointSet.LowerBound.exists_validForestExec_hardSchedule,
+    Cslib.DataStructure.DisjointSet.LowerBound.exists_rankedForestExec_omega_inverseAckermann,
     Cslib.DataStructure.DisjointSet.LowerBound.pathHalving_and_pathSplitting_omega_inverseAckermann,
     Cslib.DataStructure.DisjointSet.LowerBound.unionFind_twoParam_inverseAckermann_pincer,
     Cslib.DataStructure.DisjointSet.LowerBound.not_exists_linear_bound_unionFind
   ]
   corollaries := [
+    Cslib.DataStructure.DisjointSet.LowerBound.exists_standardCompressions_valid,
+    Cslib.DataStructure.DisjointSet.LowerBound.exists_validForestExec_hardSchedule,
     Cslib.DataStructure.DisjointSet.LowerBound.le_inverseAckermannTwo_hardParams,
-    Cslib.DataStructure.DisjointSet.LowerBound.inverseAckermannTwo_hardParams_le,
+    Cslib.DataStructure.DisjointSet.LowerBound.inverseAckermannTwo_le_of_log_le,
     Cslib.DataStructure.DisjointSet.LowerBound.colorCrossings_coarse_add_one_le,
     Cslib.DataStructure.DisjointSet.LowerBound.runSameList_total_le_linear
   ]
   review := .recorded
-  reviewNote := "Inspected 2026-12-11 against Tarjan1977 Stanford CS-TR-77-603 (48 pp., SHA-256 \
+  reviewNote := "Source inspected 2026-12-11: Tarjan1977 Stanford CS-TR-77-603 (48 pp., SHA-256 \
     472af3b45c910aa0, §5 pp. 25–32 [PDF pp. 27–34]) and Seidel2006 EWCG 2006 slides (SHA-256 \
-    14d93e998f6d8fb7, upper bounds only; dropped from sources). Kept at .recorded under Faithful \
-    Headlines Rule 2: AdversaryPolicy is restricted to memoryless-on-forest-state strict-ancestor \
-    rewiring along Ackermann-sparse sizes N = 2 ^ hardRank k (4 ^ (k - 1) * q) (not general \
-    separable reference machines for arbitrary m ≥ n ≥ 1 as in Tarjan1977 Theorems 5.3–5.4), and \
-    the upper bound in unionFind_twoParam_inverseAckermann_pincer uses array-backed \
-    UnionFind.tarjan_run_two_param rather than Tarjan1977 §4 Theorem 4.1's pure reference machine."
-  scope := "Zero-Real, computable lower bound in the memoryless-on-forest-state separable \
-    strict-ancestor-rewiring pointer-forest model AdversaryPolicy (no auxiliary node state, \
-    narrower than general separable reference machines in Tarjan1977/Tarjan1979) covering full \
-    path compression, path halving, and path splitting (algorithms of TarjanVanLeeuwen1984), \
-    paired with the matching two-parameter inverse-Ackermann pincer m * Nat.inverseAckermannTwo \
-    m N ≤ 2 * steps and steps ≤ m * (5 * Nat.inverseAckermannTwo m N + 2) on array-backed \
-    UnionFind.run (UnionFind.init N) (via UnionFind.tarjan_run_two_param, not a pure reference \
-    machine) along the sparse sequence N = 2 ^ hardRank k (4 ^ (k - 1) * q) (k ≥ 2, q ≥ 1; not \
-    arbitrary m ≥ n ≥ 1 as in Tarjan1977 Theorem 5.4), superlinearity at every density q : ℕ, \
-    and a linear 4 * qs.length + n pure-query contrast (CLRS2009). General reference-machine \
-    auxiliary state, Tarjan1977 §4 Theorem 4.1 / §5 Theorems 5.3–5.4, and cell-probe lower bounds \
-    are not claimed."
+    14d93e998f6d8fb7, upper bounds only; dropped from sources). The theorems were later extended \
+    from Ackermann-sparse sizes to all m ≥ n ≥ 1; the new statements have not been independently \
+    checked against the source. Kept at .recorded under Faithful Headlines Rule 2: AdversaryPolicy \
+    is memoryless strict-ancestor rewiring, not Tarjan1977's separable reference machines, so \
+    Theorem 5.4 itself stays open."
+  scope := "For every AdversaryPolicy (linking rule and strict-ancestor find-path rewiring that \
+    depend only on the current forest, with no auxiliary node state) and all m ≥ n ≥ 1, some \
+    execution of m links and finds on n singletons visits at least m * Nat.inverseAckermannTwo m n \
+    / 8 nodes on find paths. This covers full path compression, path halving and path splitting \
+    (algorithms of TarjanVanLeeuwen1984). For array-backed UnionFind.run (UnionFind.init n) some \
+    client of length m has m * Nat.inverseAckermannTwo m n ≤ 8 * steps, and every client has \
+    steps ≤ m * (5 * Nat.inverseAckermannTwo m n + 2) (UnionFind.tarjan_run_two_param). \
+    Nat.inverseAckermannTwo is a constant-shift variant of Tarjan's α. Also registered: \
+    superlinearity at every density q : ℕ and a linear 4 * qs.length + n pure-query contrast \
+    (CLRS2009). Open and not claimed: the bound for general separable reference machines \
+    (Tarjan1977 §5 Theorems 5.3–5.4), the pure-reference-machine upper bound (§4 Theorem 4.1), and \
+    cell-probe lower bounds."
 
 register_result "even-shiloach-decremental-sssp-wordram" where
   title := "Even–Shiloach deterministic Word-RAM decremental bounded-distance SSSP"
