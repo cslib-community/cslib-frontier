@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorScalarKey
 public import CslibFrontier.Computability.WordRAM.RadixFieldScan
+public import CslibFrontier.Computability.WordRAM.SelectedFieldColumns
 import CslibFrontier.Computability.WordRAM.ExactNotation
+import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.UpdateSimp
@@ -21,18 +23,23 @@ import Mathlib.Tactic.FinCases
 One fixed program scans the physical selectors and the actual coordinate words
 per copy. It computes the high key from the selector and the row configuration, resolves
 the actual base-map entry at the read-only table and writes the corresponding
-dense counter address to a contiguous tape.
+dense counter address to a contiguous tape. When the coordinate rows are not yet in
+memory, `NativeScalarRows.scatterCode` first fills them from bit fields with the column scans
+of `SelectedFieldColumns`, in a separate register bank.
 
 ## Main definitions
 
 * `NativeScalar.digitsCode` reads the digits of one scalar address.
 * `NativeScalarRows.Layout` locates the input tables and destination tape.
 * `NativeScalarRows.initialColumns` and `NativeScalarRows.initial` initialize the loop.
+* `NativeScalarRows.scatterCode` and `NativeScalarRows.scatterInitial` run the column scans and
+  then the loop.
 
 ## Main results
 
 * `NativeScalar.exec_numbered_digits` verifies the digit computation.
 * `NativeScalarRows.exec_columns` and `NativeScalarRows.exec` verify the address tape.
+* `NativeScalarRows.exec_scatter` verifies the address tape computed from the bit fields.
 -/
 
 public section
@@ -311,6 +318,79 @@ theorem exec {w u k : ℕ} (L : Layout) (S : NativeScalar.Shape width target)
   · intro i
     exact (hTableRead (NativeScalar.key S (labels i))).trans
       (NativeScalar.tableWord_key S number (labels i))
+
+private abbrev scatterBank (k : ℕ) : Fin (k * 21) → Fin (k * 21 + 26) := Fin.castAdd 26
+private abbrev rowsBank (k : ℕ) : Fin 26 → Fin (k * 21 + 26) := Fin.natAdd (k * 21)
+
+/-- The `k` column scans of `SelectedFieldColumns`, then the row pass over the rectangle they
+fill, in disjoint register banks. -/
+def scatterCode (k : ℕ) : Code .exact (k * 21 + 26) :=
+  .seq ((SelectedFieldColumns.code k).rename (scatterBank k)) (code.rename (rowsBank k))
+
+/-- The start state of `scatterCode`: each bank holds the start registers of its pass. The
+registers do not depend on memory. -/
+@[expose] def scatterInitial {k : ℕ} (S : SelectedFieldColumns.Layout k) (L : Layout)
+    (count r scale offset : ℕ) (mem : ℕ → ℕ) : Data (k * 21 + 26) :=
+  ⟨fun j => Fin.addCases (SelectedFieldColumns.initial S count mem).regs
+    (initialColumns L count r k scale offset mem).regs j, mem⟩
+
+/-- Fill the rectangle from the `k` columns of bit fields, then write the counter address of
+every row. The row pass reads the selectors and the rectangle of the scans. Only the rectangle
+and the address tape are written. -/
+theorem exec_scatter {w N u n k highCount r cap : ℕ} (S : SelectedFieldColumns.Layout k)
+    (L : Layout) (hSelectors : L.selectors = S.selectors) (hRect : L.rows = S.rows)
+    (scale offset : ℕ) (sel : Fin u → Fin N) (turns : Fin u → Fin highCount)
+    (digits : Fin u → Fin k → Fin r) (entries : Fin u → Fin n) (mem : ℕ → ℕ)
+    (inputs : (col : Fin k) → SelectedFieldColumns.Image S cap mem sel col)
+    (hDigits : ∀ i col, (BitString.equivFin _ ((inputs col).fields i)).val = (digits i col).val)
+    (hCode : ∀ i, scale * (sel i).val + offset = (turns i).val)
+    (hCap : cap ≤ w) (hTwo : Fits w 2) (hEnd : Fits w (S.rows + k + u * k))
+    (hNumbers : S.selectors + u ≤ S.rows) (hTable : L.table + highCount * r ^ k ≤ S.rows)
+    (hRows : S.rows + u * k ≤ L.entries) (hEntries : Fits w (L.entries + u))
+    (hCounters : Fits w (L.counters + n))
+    (hSelectorRead : ∀ i : Fin u, mem (S.selectors + i.val) = (sel i).val)
+    (hTableRead : ∀ i, mem (L.table + (finProdFinEquiv
+      (turns i, finFunctionFinEquiv (digits i))).val) = (entries i).val) :
+    ∃ y, ExecWithin w (scatterCode k) (scatterInitial S L u r scale offset mem) y
+        (k * (u * (11 * cap + 22) + 2) + ((7 * k + 29) * u + 2)) ∧
+      (∀ i : Fin u, y.mem (L.entries + i.val) = L.counters + (entries i).val) ∧
+      ∀ a, (a < S.rows ∨ S.rows + u * k ≤ a) → (a < L.entries ∨ L.entries + u ≤ a) →
+        y.mem a = mem a := by
+  obtain ⟨a, ha, hCells, frame⟩ :=
+    SelectedFieldColumns.exec S sel mem inputs hCap hTwo hEnd hNumbers hSelectorRead
+  have below (p : ℕ) (hp : p < S.rows) : a.mem p = mem p := frame p (Or.inl hp)
+  obtain ⟨b, hb, hWritten, hFrame⟩ := exec_columns L scale offset (fun i => (sel i).val) turns
+    digits entries a.mem hCode (by omega) (by omega) (by omega) hEntries hCounters
+    (fun i => by
+      rw [hSelectors]
+      exact (below _ (by omega)).trans (hSelectorRead i))
+    (fun i j => by
+      rw [hRect]
+      exact (hCells i j).trans (hDigits i j))
+    (fun i => by
+      have hKey := (finProdFinEquiv (turns i, finFunctionFinEquiv (digits i))).isLt
+      exact (below _ (by omega)).trans (hTableRead i))
+  let x := scatterInitial S L u r scale offset mem
+  let z := a.extend (scatterBank k) x
+  have hView : x.comap (scatterBank k) = SelectedFieldColumns.initial S u mem := by
+    apply Data.ext
+    · funext j
+      simp only [x, scatterInitial, Data.comap_regs, Fin.addCases_left]
+    · rfl
+  have hViewB : z.comap (rowsBank k) = initialColumns L u r k scale offset a.mem := by
+    apply Data.ext
+    · funext j
+      rw [Data.comap_regs, Data.extend_regs_of_forall_ne a x _ (fun i he => by
+        have heq : i.val = k * 21 + j.val := congrArg Fin.val he
+        have := i.isLt
+        omega)]
+      simp only [x, scatterInitial, Fin.addCases_right]
+      rfl
+    · rfl
+  have hA := ExecWithin.rename (Fin.castAdd_injective (k * 21) 26) (hView.symm ▸ ha)
+  have hB := ExecWithin.rename (Fin.natAdd_injective 26 (k * 21)) (hViewB.symm ▸ hb)
+  exact ⟨b.extend (rowsBank k) z, hA.seq hB, hWritten,
+    fun p h₁ h₂ => (hFrame p h₂).trans (frame p h₁)⟩
 
 end NativeScalarRows
 

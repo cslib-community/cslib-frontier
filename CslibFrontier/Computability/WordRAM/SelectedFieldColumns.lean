@@ -28,7 +28,8 @@ rectangle contents is needed.
   one column, and the selector tape, the output rectangle and the columns.
 * `SelectedFieldColumns.code` and `SelectedFieldColumns.initial`: the column scans and their start
   state.
-* `SelectedFieldColumns.Image`: the memory contents that one column reads.
+* `SelectedFieldColumns.Image`: the memory contents that one column reads, and
+  `SelectedFieldColumns.Image.ofConstant` for a column whose fields all have one width.
 
 ## Main results
 
@@ -117,6 +118,30 @@ structure Image {N u : ℕ} (L : Layout k) (cap : ℕ) (mem : ℕ → ℕ) (sel 
   payload_read : ∀ (i : Fin u) (j : Fin (widths (sel i))),
     mem ((L.columns col).payload + SelectedFieldScatter.bitOffset (widths ∘ sel) i.val + j.val) =
       (fields i j).toNat
+
+/-- A column whose fields all have width `c`: its width table is the single cell `table`, read at
+stride zero, and the field of copy `i` occupies the `c` cells from `payload + i * c`. -/
+@[expose] def Image.ofConstant {N u cap c payload table : ℕ} {L : Layout k} {mem : ℕ → ℕ}
+    {sel : Fin u → Fin N} {col : Fin k} (hCol : L.columns col = ⟨payload, table, 0⟩)
+    (fields : Fin u → BitString c) (hc : c ≤ cap) (hTable : table < L.rows)
+    (hPayload : payload + u * c ≤ L.rows) (hWidth : mem table = c)
+    (hRead : ∀ (i : Fin u) (j : Fin c), mem (payload + i.val * c + j.val) = (fields i j).toNat) :
+    Image L cap mem sel col where
+  widths _ := c
+  fields := fields
+  width_le _ := hc
+  table_before _ := by
+    rw [hCol, Nat.mul_zero, Nat.add_zero]
+    exact hTable
+  payload_before := by
+    rw [hCol, SelectedFieldScatter.offset_end]
+    simpa using hPayload
+  table_read _ := by
+    rw [hCol, Nat.mul_zero, Nat.add_zero]
+    exact hWidth
+  payload_read i j := by
+    rw [hCol, SelectedFieldScatter.offset_eq]
+    simpa using hRead i j
 
 private def cell (L : Layout k) (i : ℕ) (col : Fin k) : ℕ :=
   L.rows + col.val + i * k

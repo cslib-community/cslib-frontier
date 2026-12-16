@@ -11786,6 +11786,7 @@ public import CslibFrontier.Algorithms.Lean.GomoryHu.Oracles
 public import CslibFrontier.Crypto.Computational.MLDSA.SharedKeyGame
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.DataStructure.StateTransition.Refinement
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorLocalEntries
 public import CslibFrontier.Foundations.GroupTheory.GowersQuasirandom.AlternatingBase
 public import CslibFrontier.Crypto.Computational.HashChainAuth.Concrete
 public import CslibFrontier.Foundations.Probability.Gaussian.NoiseSemigroup
