@@ -86,28 +86,30 @@ example :
       List.ofFn N ∈ GapMCSP.noSet (fun _ => 2 ^ 40) ∧
       E.eval (oracleInterpretation antiCheckerOracle) Y 0 = true ∧
       E.eval (oracleInterpretation antiCheckerOracle) N 0 = false := by
-  obtain ⟨f, S, hS, hf⟩ := exists_forall_complexity_le_card_agree_lt (n := 400) le_rfl
+  -- Keep the truth-table arity symbolic during the self-agreement argument.
+  generalize hn : (400 : ℕ) = n
+  obtain ⟨f, S, hS, hf⟩ := exists_forall_complexity_le_card_agree_lt (n := n) hn.le
   have hS_pow : (2 ^ 40 : ℝ) ≤ S := by
-    rw [show ((400 : ℕ) : ℝ) / 10 = (40 : ℕ) by norm_num, Real.rpow_natCast] at hS
+    rw [show (n : ℝ) / 10 = (40 : ℕ) by rw [← hn]; norm_num, Real.rpow_natCast] at hS
     exact hS
   have hS_nat : 2 ^ 40 ≤ S := by exact_mod_cast hS_pow
-  have hN : List.ofFn (MCSP.truthTable 400 f) ∈ GapMCSP.noSet (fun _ => 2 ^ 40) := by
+  have hN : List.ofFn (MCSP.truthTable n f) ∈ GapMCSP.noSet (fun _ => 2 ^ 40) := by
     rw [GapMCSP.ofFn_mem_noSet_iff, Equiv.symm_apply_apply]
     apply lt_of_not_ge
     intro hle
     have h := hf f (hle.trans hS_nat)
-    have hall : (Finset.univ.filter fun x => f x = f x).card = 2 ^ 400 := by
+    have hall : (Finset.univ.filter fun x => f x = f x).card = 2 ^ n := by
       simp [BitString]
     rw [hall, Nat.cast_pow, Nat.cast_ofNat, div_self (by positivity)] at h
     have hS2 : (2 : ℝ) ≤ S := by exact_mod_cast (by omega : 2 ≤ S)
     have hi : 1 / (S : ℝ) ≤ 1 / 2 := one_div_le_one_div_of_le (by norm_num) hS2
     linarith only [h, hi]
-  have hY : List.ofFn (MCSP.truthTable 400 fun _ => false) ∈
+  have hY : List.ofFn (MCSP.truthTable n fun _ => false) ∈
       GapMCSP.yesSet (fun _ => 2 ^ 40 / 4000) := by
     rw [GapMCSP.ofFn_mem_yesSet_iff, Equiv.symm_apply_apply, complexity_const]
     decide
   obtain ⟨E, -, -, -, -, hyes, hno⟩ := exists_oracleCircuit_gapMCSP
-    (n := 400) (s₁ := fun _ => 2 ^ 40 / 4000) (s₂ := fun _ => 2 ^ 40) (by decide)
+    (n := n) (s₁ := fun _ => 2 ^ 40 / 4000) (s₂ := fun _ => 2 ^ 40) (by subst n; decide)
   exact ⟨E, _, _, hY, hN, hyes _ hY, hno _ hN⟩
 
 section OracleAndGenerator

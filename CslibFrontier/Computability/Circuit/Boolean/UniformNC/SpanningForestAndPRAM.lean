@@ -2948,7 +2948,7 @@ private theorem size_compileStage {P M : ℕ} (stage : CREWStage P M) :
       7 * ps.length + 2 ≤ (compilePass1 stage ps).size + (compilePass2 stage ps).size ∧
         (compilePass1 stage ps).size + (compilePass2 stage ps).size ≤ 16 * ps.length + 2 := by
     induction ps with
-    | nil => simp [compilePass1, compilePass2, Code.size_op]
+    | nil => simp [compilePass1, compilePass2]
     | cons pk ps ih =>
       obtain ⟨p, k⟩ := pk
       simp only [compilePass1, compilePass2, Code.size_seq, Code.size_op, List.length_cons]
@@ -2971,7 +2971,7 @@ theorem size_compileCREWToWordRAM {P M T : ℕ} (sched : Fin T → CREWStage P M
       (compileStageList sched ts).size ≤
         16 * (ts.map fun t => crewStageWork (sched t)).sum + 2 * ts.length + 1 := by
     induction ts with
-    | nil => simp [compileStageList, Code.size_op]
+    | nil => simp [compileStageList]
     | cons t ts ih =>
       simp only [compileStageList, Code.size_seq, List.map_cons, List.sum_cons, List.length_cons]
       have := size_compileStage (sched t)

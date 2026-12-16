@@ -1271,7 +1271,7 @@ private theorem ratCertified_sound {isPrime : ℕ → Bool}
       obtain ⟨hDne, hND⟩ := ih (by omega) N D hN hD
       have hD'ne : D'.polynomial 0 ≠ 0 := by
         have hs := hnz (k + 1) (by omega); simpa [denQuery, hD'] using hs
-      have hchk := hchecks (k + 1) (by omega)
+      have hchk := hchecks (k + 1) (Nat.lt_succ_of_le hk)
       simp only [ratQuery, hN, hD, hN', hD', mem_IntPIT] at hchk
       exact ⟨hD'ne, (polynomial_ratLaplaceStep_eq_zero_iff hDne hND N' D').mp hchk⟩
   obtain ⟨hNm_s, hDm_s⟩ := hvalid A.length (Nat.lt_succ_self _)
@@ -1542,8 +1542,8 @@ private theorem exists_ratWitness_polyBound {isPrime : ℕ → Bool}
     | zero =>
       simp [ratQuery, hnc 0 hk, hdc 0 hk, polynomial_subCircuit, hND 0, Matrix.permanent_isEmpty]
     | succ k =>
-      simp only [ratQuery, hnc k (by omega), hdc k (by omega), hnc (k + 1) hk, hdc (k + 1) hk,
-        mem_IntPIT]
+      have hk' : k < m + 1 := Nat.lt_trans (Nat.lt_succ_self k) hk
+      simp only [ratQuery, hnc k hk', hdc k hk', hnc (k + 1) hk, hdc (k + 1) hk, mem_IntPIT]
       exact (polynomial_ratLaplaceStep_eq_zero_iff (hDne k) (hND k) _ _).mpr (hND (k + 1))
   · have hpair_le (k : ℕ) (hk : k ≤ m) :
         (encIntArithCode (N k).code).length ≤ 512 * T ^ 2 ∧

@@ -383,7 +383,10 @@ private theorem ncard_stops_product_le (hfin : P.accepted.Finite) {v l r : N}
     (P.stops K v).ncard ≤ (K - 1) ^ 2 * (P.contexts v).ncard := by
   rcases (P.stops K v).eq_empty_or_nonempty with hemp | ⟨x₀, hx₀⟩
   · simp [hemp]
-  have hsmall : (P.values l).encard < K ∧ (P.values r).encard < K := hg ▸ hx₀.2.2
+  have hsmall : (P.values l).encard < K ∧ (P.values r).encard < K := by
+    have hs := hx₀.2.2
+    rw [hg] at hs
+    exact hs
   obtain ⟨hvl, hl⟩ := encard_lt_coe_iff_finite_ncard_lt.mp hsmall.1
   obtain ⟨hvr, hr⟩ := encard_lt_coe_iff_finite_ncard_lt.mp hsmall.2
   have hcv := P.finite_contexts_of_nonempty_values hfin hx₀.1.accepts

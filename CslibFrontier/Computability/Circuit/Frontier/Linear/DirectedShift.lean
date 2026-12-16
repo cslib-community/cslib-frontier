@@ -384,13 +384,15 @@ open _root_.Cslib.Circuits.Frontier.Multigraph
 
 /-- The divergence-shifted vertex cut `{v | M v ≤ d · sgn(σ(v))}` (using `+d` on `0 < σ(v)` and
 `-d` otherwise). -/
-@[expose] def shiftedCut {V E : Type*} (G : Multigraph V E) (M : V → ℝ) (d : ℝ) : Set V :=
+@[expose] def shiftedCut {V E : Type*} [Finite E] (G : Multigraph V E)
+    (M : V → ℝ) (d : ℝ) : Set V :=
   {v | M v ≤ if 0 < G.divergence v then d else -d}
 
 /-- When the source has positive divergence and the target has nonpositive divergence, a common
 score in `(-d, d]` puts the source inside the shifted cut and the target outside it. -/
-theorem tie_mem_edgeCut_shiftedCut {V E : Type*} (G : Multigraph V E) (M : V → ℝ) {d : ℝ}
-    {e : E} (hsrc : 0 < G.divergence (G.src e)) (htgt : ¬ 0 < G.divergence (G.tgt e))
+theorem tie_mem_edgeCut_shiftedCut {V E : Type*} [Finite E] (G : Multigraph V E)
+    (M : V → ℝ) {d : ℝ} {e : E} (hsrc : 0 < G.divergence (G.src e))
+    (htgt : ¬ 0 < G.divergence (G.tgt e))
     (htie : M (G.src e) = M (G.tgt e)) (hlo : -d < M (G.src e)) (hhi : M (G.src e) ≤ d) :
     e ∈ G.edgeCut (shiftedCut G M d) := by
   simp only [mem_edgeCut, shiftedCut, mem_ofPred_eq, hsrc, htgt, ↓reduceIte, ← htie]

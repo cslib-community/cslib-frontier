@@ -191,10 +191,10 @@ def noSetReal (s : ℕ → ℕ) (δ : ℕ → ℝ) : Language Bool :=
 theorem noSetReal_le_noSet {s : ℕ → ℕ} {δ : ℕ → ℝ} (hδ : ∀ n, 0 < δ n) :
     noSetReal s δ ≤ noSet s fun n => ⌈1 / δ n⌉₊ := by
   rintro w ⟨n, h, hf⟩
-  refine ⟨n, h, fun g hg => ?_⟩
+  have hk1 : 1 ≤ ⌈1 / δ n⌉₊ := Nat.ceil_pos.mpr (by have := hδ n; positivity)
+  refine ⟨n, h, hk1, fun g hg => ?_⟩
   have hlt := hf g hg
   generalize (Finset.univ.filter fun x => g x = _).card = a at hlt ⊢
-  have hk1 : 1 ≤ ⌈1 / δ n⌉₊ := Nat.ceil_pos.mpr (by have := hδ n; positivity)
   have hkδ : 1 ≤ (⌈1 / δ n⌉₊ : ℝ) * δ n := (div_le_iff₀ (hδ n)).mp (Nat.le_ceil _)
   have hreal : (⌈1 / δ n⌉₊ : ℝ) * a ≤ ((⌈1 / δ n⌉₊ : ℝ) - 1) * 2 ^ n :=
     (mul_le_mul_of_nonneg_left hlt.le (Nat.cast_nonneg _)).trans <| by
