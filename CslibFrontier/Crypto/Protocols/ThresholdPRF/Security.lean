@@ -21,8 +21,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH
+import CslibFrontier.Crypto.Negligible.DyadicAbsorption
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
@@ -136,8 +136,6 @@ and `hcorrupt`):
   concrete per-parameter advantage reduction bound to `PrimeOrderGroupFamily.DDH`.
 * `Cslib.Crypto.Protocols.ThresholdPRF.exists_query_poly_bound`: polynomial total-query bound
   for `ThresholdPRFWordAdversary.IsOraclePPT` adversaries evaluated on valid threshold-PRF inputs.
-* `Cslib.Crypto.Protocols.ThresholdPRF.exists_mul_pow_div_two_pow_add_le`: uniform absorption
-  of polynomial `(n + L + 1) ^ deg` query-error factors by `2 ^ (n + L)`.
 * `Cslib.Crypto.Protocols.ThresholdPRF.DDH.indistinguishable_thresholdPRFWord`: asymptotic
   word-level ROM threshold DDH-PRF pseudorandomness under `PrimeOrderGroupFamily.DDH`.
 
@@ -1274,31 +1272,6 @@ theorem exists_query_poly_bound {parties corrupt : F.Desc → List ℕ}
     enc_len [encThresholdPRFWordInput_apply, hσ_enc, hvk_enc]
   exact (hqA _).1.mono ((Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hinp_len _)).trans (hC M))
 
-/-- Exponential denominator `2 ^ (n + L)` absorbs polynomial `(n + L + 1) ^ deg` growth
-uniformly in `L`, yielding a single `K` such that `2 * C * (n + L + 1) ^ deg / 2 ^ (n + L)` is
-bounded by `2 * C * K * (n + 1) ^ deg / 2 ^ n`. -/
-theorem exists_mul_pow_div_two_pow_add_le (deg : ℕ) :
-    ∃ K : ℕ, ∀ (C n L : ℕ),
-      (2 * ((C * (n + L + 1) ^ deg : ℕ) : ℝ≥0)) / 2 ^ (n + L) ≤
-        ((2 * C * K * (n + 1) ^ deg : ℕ) : ℝ≥0) / 2 ^ n := by
-  obtain ⟨K, hK⟩ :=
-    (show PolynomiallyBounded (fun L : ℕ => (L + 1) ^ deg) by fun_prop).exists_le_mul_two_pow
-  refine ⟨K, fun C n L => ?_⟩
-  have hnum : 2 * (C * (n + L + 1) ^ deg) * 2 ^ n ≤
-      2 * C * K * (n + 1) ^ deg * (2 ^ n * 2 ^ L) := by
-    have hprod : (n + L + 1) ^ deg ≤ (n + 1) ^ deg * (L + 1) ^ deg := by
-      rw [← Nat.mul_pow]
-      exact Nat.pow_le_pow_left (by nlinarith) deg
-    have hL := hK L
-    calc 2 * (C * (n + L + 1) ^ deg) * 2 ^ n
-        ≤ 2 * (C * ((n + 1) ^ deg * (K * 2 ^ L))) * 2 ^ n := by
-          have hstep : (n + L + 1) ^ deg ≤ (n + 1) ^ deg * (K * 2 ^ L) :=
-            hprod.trans (by gcongr)
-          gcongr
-      _ = 2 * C * K * (n + 1) ^ deg * (2 ^ n * 2 ^ L) := by ring
-  rw [pow_add, div_le_iff₀ (by positivity), div_mul_eq_mul_div, le_div_iff₀ (by positivity)]
-  exact_mod_cast hnum
-
 /-- **Asymptotic word-level ROM threshold DDH-PRF pseudorandomness step under `DDH`** (original
 asymptotic formulation over `PrimeOrderGroupFamily` after [NaorPinkasReingold1999] and
 [BonehShoup2023], Sections 10.11 & 22.5.2; DKG and Chaum–Pedersen DLEQ proofs on partial replies
@@ -1332,7 +1305,9 @@ theorem DDH.indistinguishable_thresholdPRFWord {setup : ℕ → PMF F.Desc} (hDD
   negligible using fun n =>
     advantage_thresholdPRFWordRealGame_idealGame_le F setup parties threshold corrupt A n
       (fun d => C * (n + (F.encDesc d).length + 1) ^ deg) (ε n) (hvalid n)
-      (fun d _ => hQ n d) (fun d _ => hK C n (F.encDesc d).length)
+      (fun d _ => hQ n d) fun d _ => by
+        simpa only [ε, Nat.cast_mul, Nat.cast_ofNat, mul_assoc] using
+          hK (2 * C) n (F.encDesc d).length
 
 end SecurityProof
 
