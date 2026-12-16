@@ -14,7 +14,7 @@ public meta import CslibFrontier.Computability.Complexity.Problems.SharpTwoSATPa
 public import CslibFrontier.Foundations.Data.Polynomial.FiniteDifference
 
 /-!
-# Tests for counting CNF encodings, finite-difference interpolation, and `#2SAT` completeness
+# Tests for counting CNF encodings, finite-difference interpolation and a `#2SAT` gadget
 
 Strict-`module` examples and concrete evaluations exercising:
 
@@ -31,8 +31,7 @@ Strict-`module` examples and concrete evaluations exercising:
      width `≤ 3`).
    * Row 6: `LocalMap.toDeclaredCNF` + `LocalMap.preimageDeclaredEquiv` on a 2-local map.
 3. The `clauseWeightTwoSAT` width-`2` gadget reduction recovering `#SAT = 7` on a `3`-clause via
-   `2 * P(1) - P(2) = 2 * 8 - 9 = 7`, `SharpTwoSAT_countingTuringComplete`,
-   `SharpTwoSAT_polyTime_implies_P_eq_NP`, and all six conditional runtime transfer endpoints.
+   `2 * P(1) - P(2) = 2 * 8 - 9 = 7`.
 4. Both parity queries evaluated on an empty clause and a repeated literal with a sparse label.
 -/
 

@@ -88,7 +88,7 @@ theorem comp_eval_mem_lowDegree (g : β → R) (t : DecisionTree ι β) :
 
 /-- A function of the output of a decision tree has total degree at most the depth of the
 tree. -/
-theorem totalDegree_comp_eval_le [Finite ι] (g : β → R) (t : DecisionTree ι β) :
+theorem totalDegree_comp_eval_le (g : β → R) (t : DecisionTree ι β) :
     BitString.totalDegree (fun x => g (t.eval x)) ≤ t.depth :=
   totalDegree_le_of_mem_lowDegree (comp_eval_mem_lowDegree g t)
 

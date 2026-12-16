@@ -110,17 +110,18 @@ def nullspace (tight : Set Row) (usable : Set Coord) : Submodule ℝ (Vec Coord)
   supported usable ⊓ (block.slice 0).directions tight
 
 /-- A set of active rows is certified for `(viable, limit)` when it is supported on some viable
-coordinate subset whose restricted nullspace has dimension at most `limit`. -/
+coordinate subset with a finite-dimensional restricted nullspace of dimension at most `limit`. -/
 def certified (viable : Set Coord → Prop) (limit : ℕ) (tight : Set Row) : Prop :=
   ∃ usable, viable usable ∧ (∀ row ∈ tight, block.support row ⊆ usable) ∧
+    FiniteDimensional ℝ (block.nullspace tight usable) ∧
     finrank ℝ (block.nullspace tight usable) ≤ limit
 
 /-- Spacetime points of `block.system.body` whose active rows are certified for
 `(viable, limit)`. -/
-def admissible [Finite Coord] (viable : Set Coord → Prop) (limit : ℕ) : Set (Timed Coord) :=
+def admissible (viable : Set Coord → Prop) (limit : ℕ) : Set (Timed Coord) :=
   {pt ∈ block.system.body | block.certified viable limit (block.system.active pt)}
 
-variable [Finite Coord] {viable : Set Coord → Prop} {limit : ℕ}
+variable {viable : Set Coord → Prop} {limit : ℕ}
 
 /-- Every `limit`-thin point is admissible whenever the full coordinate set `univ` is viable. -/
 theorem thin_admissible (hv : viable univ) :
@@ -134,10 +135,10 @@ theorem thin_admissible (hv : viable univ) :
 
 /-- If every viable coordinate set has cardinality strictly larger than `limit`, then every
 admissible point has at least one active row. -/
-theorem exists_tight (hv : ∀ usable, viable usable → limit < usable.ncard)
+theorem exists_tight [Finite Coord] (hv : ∀ usable, viable usable → limit < usable.ncard)
     {pt : Timed Coord} (hp : pt ∈ block.admissible viable limit) :
     (block.system.active pt).Nonempty := by
-  obtain ⟨_, usable, hu, _, hd⟩ := hp
+  obtain ⟨_, usable, hu, _, _, hd⟩ := hp
   by_contra hn
   have he : block.nullspace (block.system.active pt) usable = supported usable := by
     simp [nullspace, InequalitySystem.directions, not_nonempty_iff_eq_empty.mp hn]

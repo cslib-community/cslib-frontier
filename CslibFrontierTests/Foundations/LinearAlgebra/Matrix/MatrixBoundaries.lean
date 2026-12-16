@@ -345,7 +345,7 @@ open scoped MatrixOrder
 exact minimax ratio `optQuadRatio Φ id = 1` and `minQuadSpecCorr Φ id = 1`. -/
 example :
     let boolFeature : Bool → (Fin 2 → ℝ) := fun b => ![1, signVal b]
-    ∃ h : HasQuadPTF boolFeature id,
+    HasQuadPTF boolFeature id ∧
       optQuadRatio boolFeature id = 1 ∧ minQuadSpecCorr boolFeature id = 1 := by
   intro boolFeature
   let P : _root_.Matrix (Fin 2) (Fin 2) ℝ := vecMulVec ![1, 1] ![1, 1]

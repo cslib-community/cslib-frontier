@@ -115,12 +115,6 @@ theorem agreement_le_one (φ : AlgState A) (P Q : Measurement α A)
         (fun b _ => φ.re_apply_nonneg ((h a b).mul_nonneg (P.nonneg a) (Q.nonneg b))) (mem_univ a)
     _ = _ := sum_re_effect_mul_effect φ P Q
 
-/-- With pairwise commuting effects the real overlap belongs to the probability interval. -/
-theorem agreement_mem_Icc (φ : AlgState A) (P Q : Measurement α A)
-    (h : ∀ a b, Commute (P.effect a) (Q.effect b)) : agreement φ P Q ∈ Set.Icc 0 1 := by
-  refine ⟨?_, agreement_le_one φ P Q h⟩
-  exact sum_nonneg fun a _ => φ.re_apply_nonneg ((h a a).mul_nonneg (P.nonneg a) (Q.nonneg a))
-
 /-- An element between `0` and `1` satisfies `e² ≤ e`. -/
 theorem _root_.Cslib.Quantum.mul_self_le_self_of_nonneg_of_le_one {e : A} (h0 : 0 ≤ e)
     (h1 : e ≤ 1) : e * e ≤ e := by

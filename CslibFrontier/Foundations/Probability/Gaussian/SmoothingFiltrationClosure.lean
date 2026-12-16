@@ -283,7 +283,8 @@ theorem IsSmooth.of_linearImage {E' : Type*} [NormedAddCommGroup E'] [InnerProdu
     (hspan : ∀ y ∈ Λ', y ∈ Submodule.span ℝ
       ((Λ.map (A.restrictScalars ℤ) : Submodule ℤ E') : Set E')) :
     IsSmooth ε (μ * s) Λ' := by
-  refine ⟨mul_pos hμ hΛ.1, ?_⟩
+  have hs : 0 < s := hΛ.1
+  refine ⟨mul_pos hμ hs, ?_⟩
   set V := Submodule.span ℝ (Λ : Set E)
   set A' : E' →ₗ[ℝ] E := (V.starProjection : E →ₗ[ℝ] E).comp (LinearMap.adjoint A)
   have hadj (w : E') {x : E} (hx : x ∈ V) : ⟪A' w, x⟫ = ⟪w, A x⟫ := by
@@ -636,8 +637,8 @@ theorem linearImage_smoothTerm_le {E' : Type*} [NormedAddCommGroup E'] [InnerPro
       fun _ hy ↦ Submodule.subset_span hy)
 
 /-- Step toward [AnthropicLattices2026P02], Proposition 3.3(e) (p. 24; #16720): if `X_(s) ≤ X' ≤ X`
-and `0 < s' ≤ s`, then `X'_(s') = X_(s')` (omitting `0 < ε`). -/
-theorem smoothTerm_eq_of_le {ε s s' : ℝ} (hs' : 0 < s') (hle' : s' ≤ s)
+and `s' ≤ s`, then `X'_(s') = X_(s')` (omitting `0 < ε`). -/
+theorem smoothTerm_eq_of_le {ε s s' : ℝ} (hle' : s' ≤ s)
     {X' X : Submodule ℤ E} [DiscreteTopology X] (hX' : X' ≤ X)
     (hge : smoothTerm ε X s ≤ X') : smoothTerm ε X' s' = smoothTerm ε X s' :=
   le_antisymm
@@ -702,7 +703,7 @@ theorem smoothTerm_le_take {ε s : ℝ} (hε : 0 < ε) (hs : 0 < s) {k i : ℕ} 
     · have hik : i ≤ k := Nat.le_of_lt_succ hlt_i
       have : DiscreteTopology (Submodule.span ℤ (Set.range b)) := discreteTopology_span_int hli
       have hstrip := smoothTerm_le_castSucc hε hs hli (hlt (Fin.last k) (by simpa using hik))
-      have heq := smoothTerm_eq_of_le hs le_rfl
+      have heq := smoothTerm_eq_of_le le_rfl
         (Submodule.span_mono (Set.range_comp_subset_range _ _)) hstrip
       rw [← heq]
       change smoothTerm ε (Submodule.span ℤ (Set.range (b ∘ Fin.castSucc))) s ≤

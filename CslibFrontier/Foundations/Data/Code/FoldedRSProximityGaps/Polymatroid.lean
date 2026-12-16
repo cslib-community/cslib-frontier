@@ -677,7 +677,7 @@ theorem polymatroid_subspace_agreement {F V ι : Type*} [Field F] [AddCommGroup 
 
 /-- Theorem 7: Exact tightness witness for Theorem 6 for every `d ≥ 1`, `L ≥ 1`, `M ≥ 0`. -/
 theorem polymatroid_subspace_agreement_tight {F V : Type*} [Field F] [AddCommGroup V]
-    [Module F V] [FiniteDimensional F V]
+    [Module F V]
     (hdim : 1 ≤ Module.finrank F V) {L : ℕ} (hL : 1 ≤ L)
     (hF : Infinite F ∨ L ≤ Nat.card F) {M : ℝ} (hM : 0 ≤ M) :
     ∃ (P : Finset V) (K : Unit → Submodule F V) (c : Unit → ℝ) (C : Unit → Finset V),

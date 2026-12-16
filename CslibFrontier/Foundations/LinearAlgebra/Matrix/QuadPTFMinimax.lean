@@ -113,8 +113,8 @@ structure QuadPTFCert (Φ : X → (Fin d → ℝ)) (f : X → Bool) (ρ : ℝ) w
     ℝ :=
   sInf (Set.range (quadSpecCorr Φ f))
 
-/-- Optimal arbitrary-rank quadratic energy-to-margin ratio for a feasible feature
-representation. Feasibility witnesses the nonemptiness of the set of ratios. -/
+/-- Optimal arbitrary-rank quadratic energy-to-margin ratio. If no certificate exists, the
+set of ratios is empty and `Real.sInf_empty` gives the fallback value zero. -/
 @[expose] noncomputable def optQuadRatio (Φ : X → (Fin d → ℝ)) (f : X → Bool) : ℝ :=
   sInf {ρ : ℝ | 1 ≤ ρ ∧ Nonempty (QuadPTFCert Φ f ρ)}
 
