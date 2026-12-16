@@ -399,7 +399,7 @@ private theorem realizes_overmarsActivateRt :
     have hth := henv.2.2.2.1
     have h16M := sixteen_mul_numBuckets_le_n_max hth
     have h3M := (large_index_bounds hth).2.2.2.2.1
-    have hor_r := hrep.read_overmarsRole b hb
+    have hor_r := (hrep.bucket b hb).overmarsRole
     clear hrep hwords hmem
     try dsimp only [mkBktMetaRt]
     try repeat rw [clientState_readPackedGen]

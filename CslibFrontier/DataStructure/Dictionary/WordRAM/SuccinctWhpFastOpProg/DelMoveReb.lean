@@ -377,7 +377,7 @@ theorem realizes_delMoveRebGen :
     have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
     obtain ⟨hst_o, hres_o, _, _⟩ := readOldEpProg_spec (w := w)
       (F := base + largeSpaceWhp c U V w n_max) (by dsimp [hdrCurEp]; omega) hce
-      hrep.2.2.2.1 (s := s)
+      hrep.header.curEp (s := s)
     simp only [hst_o, hres_o] at *
     first
     | exact h2w
@@ -426,7 +426,7 @@ theorem delMoveRebGenProg_fastStep
   have hval_ld := loc_lt_two_pow_valLaneBits hld
   obtain ⟨hst_o, hres_o, hmc_o, hvp_o⟩ := readOldEpProg_spec (w := w)
     (F := base + largeSpaceWhp c U V w n_max) (by dsimp [hdrCurEp]; omega) hce
-    hrep.2.2.2.1 (s := s)
+    hrep.header.curEp (s := s)
   have hO := bind_of_readOnly hst_o hres_o hvp_o
   have hcond_iff :
       ((if rebActiveB then 1 else 0) = 1 ∧ (st_last = 1 ∨ st_last = 2 + fs.oldEp)) ↔
@@ -439,7 +439,7 @@ theorem delMoveRebGenProg_fastStep
     obtain ⟨hcs_lt, hins_lt, rm, hv_r⟩ := hreb_fn ((Bool.and_eq_true _ _).mp hcond).1
     obtain ⟨hst_rc, hres_rc, hmc_rc, hvp_rc⟩ := readHdrProg_large_spec c U V w n_max
       (base := base) (hdrOff := hdrRebScanCursor) (s := s) (by decide)
-    rw [hrep.2.2.2.2.2.2.2.2.2.2.1] at hres_rc
+    rw [hrep.header.rebScanCursor] at hres_rc
     obtain ⟨hrs_st, hrs_res, hrs_mc, hrs_vp⟩ := readRebSliceIdxGenProg_spec henv hb hrep (s := s)
     have hR := bind_of_readOnly hst_rc hres_rc hvp_rc
     have hI := bind_of_readOnly hrs_st hrs_res hrs_vp

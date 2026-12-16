@@ -184,8 +184,8 @@ theorem writeHdrProg_fastStep {c U V w n_max base hdrOff val : ℕ} {θ : SeedWh
     fun hidx hoff => readPacked_update_outside hw hidx (Or.inl (by omega))
   have hupd_at : ∀ k, m' (base + k) = if k = hdrOff then val else s.mem (base + k) := fun k => by
     by_cases hk : k = hdrOff <;> simp [m', hk]
-  obtain ⟨hdc_le0, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11,
-    hqv0, hloc0, hbmeta0, hbptr0, hpool0, _, _, _, hdirty0⟩ := id hrep
+  obtain ⟨⟨hdc_le0, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11⟩,
+    hbmeta0, ⟨hqv0, hloc0, hbptr0, hpool0, _, _, _, hdirty0⟩⟩ := id hrep
   set fs' := updateFastHdr fs hdrOff val
   have hcases : hdrOff = 1 ∨ hdrOff = 2 ∨ hdrOff = 3 ∨ hdrOff = 4 ∨ hdrOff = 5 ∨
       hdrOff = 6 ∨ hdrOff = 7 ∨ hdrOff = 8 ∨ hdrOff = 9 ∨ hdrOff = 10 ∨ hdrOff = 11 := by omega
@@ -401,8 +401,8 @@ theorem writeBktFieldGenProg_fastStep {c U V w n_max base b field val : ℕ}
       refine readPacked_writePacked_of_ne hw s.mem (fun heq => hbk ?_) val
       exact Nat.mul_add_inj_right (Nat.lt_of_lt_of_le hk (Nat.le_add_right 10 6))
         (Nat.lt_of_lt_of_le hfield (Nat.le_add_right 10 6)) (by omega)
-  obtain ⟨hdc_le0, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11,
-    hqv0, hloc0, hbmeta0, hbptr0, hpool0, _, _, _, hdirty0⟩ := id hrep
+  obtain ⟨⟨hdc_le0, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11⟩,
+    hbmeta0, ⟨hqv0, hloc0, hbptr0, hpool0, _, _, _, hdirty0⟩⟩ := id hrep
   set fs' := setBktField fs b field val
   have hcases : field = 0 ∨ field = 1 ∨ field = 2 ∨ field = 3 ∨ field = 4 ∨
       field = 5 ∨ field = 6 ∨ field = 7 ∨ field = 8 ∨ field = 9 := by omega
@@ -578,8 +578,8 @@ theorem pushDirtyBucketGenProg_fastStep {c U V w n_max base b : ℕ}
   have hb_g : b < 2 ^ globalPtrBits n_max :=
     lt_two_pow_globalPtrBits_of_le_n_max (hb.le.trans henv.numBuckets_le_n_max)
   have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
-  obtain ⟨hdc_le0, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11,
-    hqv0, hloc0, hbmeta0, hbptr0, hpool0, _, _, _, hdirty0⟩ := id hrep
+  obtain ⟨⟨hdc_le0, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11⟩,
+    hbmeta0, ⟨hqv0, hloc0, hbptr0, hpool0, _, _, _, hdirty0⟩⟩ := id hrep
   have hR := ExactReadSpec.ofResult (readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrDirtyCount) (s := s) (by decide)) hm6
   set idxW := 3 * qEpochWhp n_max + fs.dirtyCount
@@ -769,7 +769,11 @@ theorem readRebActiveBGenProg_spec {c U V w n_max base b : ℕ} {fs : FastState}
     memoryCost prog s ≤ 7 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   have hth := henv.2.2.2.1
-  obtain ⟨_, _, _, _, _, hm4, _, hm6, hm7, hm8, _, _, hm11, _⟩ := id hrep
+  have hm4 := hrep.header.rebStage
+  have hm6 := hrep.header.dirtyCount
+  have hm7 := hrep.header.dirtyIdx
+  have hm8 := hrep.header.rebCandSalt
+  have hm11 := hrep.header.rebCollision
   have hR {off v : ℕ} (hoff : off < 32) (hv : s.mem (base + off) = v) :=
     ExactReadSpec.ofResult (readHdrProg_large_spec c U V w n_max
       (base := base) (s := s) hoff) hv

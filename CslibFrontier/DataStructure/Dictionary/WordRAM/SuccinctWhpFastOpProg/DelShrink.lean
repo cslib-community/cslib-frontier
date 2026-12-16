@@ -93,7 +93,7 @@ private theorem realizes_delShrinkBackyard :
     obtain ⟨hrb_st, hrb_res, _, _⟩ := readBackPtrGenProg_spec henv hb hk hrep2 (s := s)
     obtain ⟨hrh_st, hrh_res, _, _⟩ := readHdrProg_large_spec c U V w n_max
       (base := base) (hdrOff := hdrPoolFreeTop) (s := s) (by decide)
-    have hmem_top : s.mem (base + hdrPoolFreeTop) = fs2.poolFreeTop := hrep2.2.2.1
+    have hmem_top : s.mem (base + hdrPoolFreeTop) = fs2.poolFreeTop := hrep2.header.poolFreeTop
     simp only [wp_large_M hth, wp_large_capFront hth, wp_large_capBack hth,
       wp_large_poolSize hth] at *
     simp only [hrb_st, hrb_res, hrh_st, hrh_res, hmem_top] at *
