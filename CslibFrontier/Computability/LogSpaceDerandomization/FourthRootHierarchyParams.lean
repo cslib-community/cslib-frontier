@@ -270,6 +270,14 @@ theorem concrete_θ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq 
 theorem concrete_θ₂ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).θ₂ =
     1 / (128 * q) + 3 * (1 / (384 * q)) := by rfl
 
+/-- The copy split of the concrete parameters. -/
+theorem concrete_χ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).χ =
+    polynomialSwitch4 (1 / (8 * q)) (1 / (4 * q)) := by rfl
+
+/-- The terminal multiplier of the concrete parameters. -/
+theorem concrete_γ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).γ =
+    fun t => 1 - polynomialSwitch4 (1 / 2) (4 / 5) t := by rfl
+
 /-- The copy cutoff of the concrete parameters. -/
 theorem concrete_κ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).κ =
     polynomialSwitch4 (1 / 4) (1 / 2) := by rfl

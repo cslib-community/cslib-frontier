@@ -145,7 +145,9 @@ theorem productDigits_value (c P l : ℕ) [Fact P.Prime] {left right : ℕ → D
   | 0 => .const 0 1
   | n + 1 => .maximum (detectorMaxExpr n) (.leaf (some n))
 
-private theorem detectorMaxExpr_spec {P : ℕ} {a : Option ℕ → ℝ}
+/-- The maximum expression is normalized and computes the running maximum of normalized
+values. -/
+theorem detectorMaxExpr_spec {P : ℕ} {a : Option ℕ → ℝ}
     (v : ℕ → Environment P 3 → ZMod P → ℝ) (σ : Environment P 3) (z : ZMod P) (n : ℕ)
     (hv : ∀ i < n, a (some i) = v i σ z ∧ |a (some i)| ≤ 1) :
     (detectorMaxExpr n).Valid a ∧ (detectorMaxExpr n).eval a = maxVec v n σ z := by
