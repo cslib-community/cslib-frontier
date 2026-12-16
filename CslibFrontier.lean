@@ -4118,6 +4118,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSmallCsr
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.GlobalROConcrete
 public import CslibFrontier.Probability.Distributional.Distinguishing
 public import CslibFrontier.Probability.Minimax
+public import CslibFrontier.Computability.WordRAM.RegisterBanks
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
 public import CslibFrontier.Foundations.Probability.Gaussian.PeriodicFlattening
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.QueryMeasurement
