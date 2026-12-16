@@ -417,7 +417,14 @@ private theorem exec_constLoopUntilRandBody :
 example (out : Fin (randBidirRegs 2 2 1)) :
     let c := constLoopUntilRandCode
     let tgt := initBidir 2 (oversampleCap 2 1) 1 5
-    AlmostSurelyHalts 3 ((compileCodeRand false 2 1 c).program out) ⟨0, tgt⟩ := by
+    AlmostSurelyHalts 3 ((compileCodeRand false 2 1 c).program out) ⟨0, tgt⟩ ∧
+      AddressSpace.PeakFrontierLe 3
+        (AddressSpace.Code.ofCode (σ := AddressSpace.singleResizableSig) () rfl
+          (compileCodeRand false 2 1 c)).program
+        ⟨0, ⟨tgt.regs, fun _ => ⟨3, 5, tgt.mem⟩⟩⟩ (fun _ => 5) ∧
+      ∀ t v d, RandCfg.halted v d ∈
+          (evalRand 3 ((compileCodeRand false 2 1 c).program out) t ⟨0, tgt⟩).support →
+        ∀ addr, 5 ≤ addr → d.mem addr = tgt.mem addr := by
   let x₁ := (zeroData 2).set 0 2
   have hop : ExecRandBounded (B := wordBasis false) 5 2 (.op (.const 0 2)) (zeroData 2)
       (pure (x₁, 1)) := .op trivial (by simp [Op.eval, Data.put, Fits, x₁])
@@ -434,11 +441,11 @@ example (out : Fin (randBidirRegs 2 2 1)) :
       (m₂ := fun _ => ProbComp.unifFin 2 >>= fun _ => pure (zeroData 2, 5)) hop fun z hz => by
         obtain rfl : z = (x₁, 1) := by simpa using hz
         exact hloop
-  obtain ⟨-, hhalt, -, -, -⟩ := compileCodeRand_program (C := 2) (a := 1) (base := 1)
+  obtain ⟨-, hhalt, hfr, hup, -, -, -⟩ := compileCodeRand_program (C := 2) (a := 1) (base := 1)
     (w₂ := 3) (by omega) (by omega) (by decide) out
     (zero_bidirBounded (by decide) (by decide)) (zero_bidirRel (by omega) (by decide) (by decide))
     (.of_execRandBounded h)
-  exact hhalt
+  exact ⟨hhalt, hfr, hup⟩
 
 example (out : Fin (randBidirRegs 2 2 0)) (y : Data 2) :
     let c := constRandCode false 2
@@ -448,7 +455,7 @@ example (out : Fin (randBidirRegs 2 2 0)) (y : Data 2) :
     (⨆ t : ℕ, (evalRand 3 ((compileCodeRand false 2 0 c).program out) t ⟨0, tgt⟩).toOuterMeasure
       (bidirHaltedFiber 2 2 0 1 2 5 3 (fun _ => 0) (fun _ => 0) y)) =
       (Prod.fst <$> m).eval y := by
-  obtain ⟨-, -, -, -, hfib⟩ :=
+  obtain ⟨-, -, -, -, -, -, hfib⟩ :=
     compileCodeRand_program (C := 2) (a := 0) (base := 1) (w₂ := 3) (by omega) (by omega)
       (by decide) out (zero_bidirBounded (by decide) (by decide))
       (zero_bidirRel (by omega) (by decide) (by decide))
@@ -587,21 +594,29 @@ private theorem exec_geometricRetry (isExact : Bool) {w₁ S : ℕ} (hw₁ : 1 �
   exact (hop1.seq_pure (hop2.seq_pure hloop)).mono (by norm_num)
 
 /-- Shrinking-regime (`w₁ = 5 → w₂ = 3`, `a = 0`) unbounded Las Vegas retry-loop lifting via
-`compileCodeRand_program`: almost-sure halting, finite expected time, and exact halting-fiber
-probability `1` on the exit state. -/
+`compileCodeRand_program`: almost-sure halting, tight packed frontier, upper-memory preservation,
+finite expected time, and exact halting-fiber probability `1` on the exit state. -/
 example (out : Fin (randBidirRegs 2 2 0)) :
     let c := geometricRetryCode false
     let tgt := initBidir 2 (oversampleCap 2 0) 1 5
     let p := (compileCodeRand false 2 0 c).program out
+    let L := 1 + packedWords 2 5 3
     AlmostSurelyHalts 3 p ⟨0, tgt⟩ ∧
+      AddressSpace.PeakFrontierLe 3
+        (AddressSpace.Code.ofCode (σ := AddressSpace.singleResizableSig) () rfl
+          (compileCodeRand false 2 0 c)).program
+        ⟨0, ⟨tgt.regs, fun _ => ⟨3, L, tgt.mem⟩⟩⟩ (fun _ => L) ∧
+      (∀ t v d, RandCfg.halted v d ∈ (evalRand 3 p t ⟨0, tgt⟩).support →
+        ∀ addr, L ≤ addr → d.mem addr = tgt.mem addr) ∧
       expectedTime 3 p ⟨0, tgt⟩ ≤ (randMultiStepFactor 2 0 (maxConstBits c) * 10 + 2) + 1 ∧
       (⨆ t : ℕ, (evalRand 3 p t ⟨0, tgt⟩).toOuterMeasure
         (bidirHaltedFiber 2 2 0 1 2 5 3 (fun _ => 0) (fun _ => 0) ((zeroData 2).set 1 1))) = 1 := by
-  obtain ⟨-, hhalt, hexp, -, hfib⟩ := compileCodeRand_program (C := 2) (a := 0) (base := 1)
+  obtain ⟨-, hhalt, hfr, hup, hexp, -, hfib⟩ :=
+    compileCodeRand_program (C := 2) (a := 0) (base := 1)
     (w₂ := 3) (by omega) (by omega) (by decide) out (zero_bidirBounded (by decide) (by decide))
     (zero_bidirRel (by omega) (by decide) (by decide))
     (exec_geometricRetry false (w₁ := 5) (S := 2) (by omega))
-  exact ⟨hhalt, by simpa using hexp,
+  exact ⟨hhalt, hfr, hup, by simpa using hexp,
     by simpa [zeroData, initBidir] using hfib ((zeroData 2).set 1 1)⟩
 
 /-- Growing-regime (`w₁ = 2 → w₂ = 4`, `a = 1`) unbounded Las Vegas retry-loop lifting via
@@ -616,7 +631,7 @@ example (out : Fin (randBidirRegs 2 1 1)) :
       expectedTime 4 p ⟨0, tgt⟩ ≤ (singleStepFactor * 10 + randBidirOverhead 2 1 1) + 1 ∧
       (⨆ t : ℕ, (evalRand 4 p t ⟨0, tgt⟩).toOuterMeasure
         (bidirHaltedFiber 2 1 1 1 2 2 4 (fun _ => 0) (fun _ => 0) ((zeroData 2).set 1 1))) = 1 := by
-  obtain ⟨hff, hhalt, hexp, -, hfib⟩ := compileCodeRand_program (C := 1) (a := 1) (base := 1)
+  obtain ⟨hff, hhalt, -, -, hexp, -, hfib⟩ := compileCodeRand_program (C := 1) (a := 1) (base := 1)
     (w₂ := 4) (by omega) (by omega) (by decide) out (zero_bidirBounded (by decide) (by decide))
     (zero_bidirRel (by omega) (by decide) (by decide))
     (exec_geometricRetry false (w₁ := 2) (S := 2) (by omega))

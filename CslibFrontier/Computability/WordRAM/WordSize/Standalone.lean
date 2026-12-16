@@ -90,7 +90,7 @@ open Cslib.WordRAM
 open Cslib.WordRAM.Multiword
 open Cslib.WordRAM.Multiword.Schoolbook (registers)
 
-attribute [local wram_arith] multiScratchCount multiRegs bidirRegs multiStepFactor
+attribute [local wram_arith] multiScratchCount multiRegs multiStepFactor
 
 private theorem sq_lt_two_mul_two_pow {w : ℕ} (hw : 2 ≤ w) : w * w < 2 * 2 ^ w := by
   induction w with
