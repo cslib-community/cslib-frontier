@@ -1241,18 +1241,18 @@ private theorem ppf_5_3 {b len : ℕ} (h : Fits 3 (b + packedWords len 5 3)) :
 example (isExact : Bool) :
     let M := adjustRandDSSim (C := 2) (a := 1) (w₁ := 5) (w₂ := 3)
       (exRandCode .full isExact) 5 0 1 0 (.empty 5)
-      (fun _ => by decide) (fun _ => by decide) rfl rfl
+      (fun _ => by decide) (fun _ => by decide) (fun _ _ _ _ => rfl) rfl
       (ppf_5_3 (b := inputBase true) (len := 0) (by decide))
-      (fun _ => ppf_5_3 (b := 0) (len := 0) (by decide))
+      (fun _ _ _ _ => ppf_5_3 (b := 0) (len := 0) (by decide))
     let P := (adjustRandDSCode isExact 2 1 (exRandCode .full isExact)).toStandard
     let C : Randomized.StateTransitionImpl P (exRandSpec 5) 3 3 0 :=
       (adjustRandStateTransition (C := 2) (a := 1) (w₂ := 3) (exRandCert .full isExact 5)
-        (fun _ => by decide) (fun _ => by decide) rfl rfl (fun _ _ => rfl)
+        (fun _ => by decide) (fun _ => by decide) (fun _ => rfl) rfl
         (ppf_5_3 (b := inputBase true) (len := 0) (by decide))
         (fun _ => ppf_5_3 (b := 0) (len := 0) (by decide))
         (fun h => by omega)
-        (fun _ _ _ => ppf_5_3 (b := inputBase false) (len := 1) (by decide))
-        (fun _ _ _ => ppf_5_3 (b := 0) (len := 1) (by decide))
+        (fun _ _ _ _ _ _ _ => ⟨rfl, ppf_5_3 (b := inputBase false) (len := 1) (by decide),
+          ppf_5_3 (b := 0) (len := 1) (by decide)⟩)
         (fun h => by omega)).toStandard
     M.qInit = 1 / 8 ∧ M.qOp = 1 / 8 ∧ M.ovInit = 17 ∧ M.ovOp = 14 ∧
       C.initFrontier = 0 ∧ C.spaceBound 0 = 3 ∧ C.peakSpaceBound 0 10 = 3 ∧
@@ -1296,14 +1296,14 @@ example (isExact : Bool) :
     let P := adjustRandDSCode isExact 0 0 (exRandCode .full isExact)
     let C : Randomized.StateTransitionImpl P (exRandSpec 2) 4 4 0 :=
       adjustRandStateTransition (C := 0) (a := 0) (w₂ := 4) (exRandCert .full isExact 2)
-        (fun h => by omega) (fun h => by omega) rfl rfl (fun _ _ => rfl)
+        (fun h => by omega) (fun h => by omega) (fun _ => rfl) rfl
         (show PackedPortFits (inputBase true) 2 4 0 from ⟨by decide, fun _ => by decide⟩)
         (fun _ => show PackedPortFits 0 2 4 0 from ⟨by decide, fun _ => by decide⟩)
         (fun _ _ => show Fits 2 1 by decide)
-        (fun _ _ _ =>
-          show PackedPortFits (inputBase false) 2 4 1 from ⟨by decide, fun _ => by decide⟩)
-        (fun _ _ _ => show PackedPortFits 0 2 4 1 from ⟨by decide, fun _ => by decide⟩)
-        (fun _ {_ _ _} _ _ _ _ => show Fits 2 1 by decide)
+        (fun _ _ _ _ _ _ _ => ⟨rfl,
+          show PackedPortFits (inputBase false) 2 4 1 from ⟨by decide, fun _ => by decide⟩,
+          show PackedPortFits 0 2 4 1 from ⟨by decide, fun _ => by decide⟩⟩)
+        (fun _ {_ _ _} _ _ _ _ _ => show Fits 2 1 by decide)
     C.initFrontier = 0 ∧ C.spaceBound 0 = 2 ∧ C.initTime = 159 ∧ C.charge 0 2 = 298 ∧
       Fits 4 C.initPeak ∧
       ∃ (ν₀ : PMF (C.Seed × AddressSpaceStore ThreeAddressSpacePort)) (ν_final : _)
@@ -1329,12 +1329,12 @@ example (isExact : Bool) :
     let P := adjustRandDSCode isExact 2 1 (exRandCode .fixed isExact)
     let C : Randomized.StateTransitionImpl P (exRandSpec 5) 3 3 0 :=
       adjustRandStateTransition (C := 2) (a := 1) (w₂ := 3) (exRandCert .fixed isExact 5)
-        (fun _ => by decide) (fun _ => by decide) rfl rfl (fun _ _ => rfl)
+        (fun _ => by decide) (fun _ => by decide) (fun _ => rfl) rfl
         (ppf_5_3 (b := inputBase true) (len := 0) (by decide))
         (fun _ => ppf_5_3 (b := 0) (len := 0) (by decide))
         (fun h => by omega)
-        (fun _ _ _ => ppf_5_3 (b := inputBase true) (len := 1) (by decide))
-        (fun _ _ _ => ppf_5_3 (b := 0) (len := 1) (by decide))
+        (fun _ _ _ _ _ _ _ => ⟨rfl, ppf_5_3 (b := inputBase true) (len := 1) (by decide),
+          ppf_5_3 (b := 0) (len := 1) (by decide)⟩)
         (fun h => by omega)
     stateBase .fixed = 0 ∧ C.initFrontier = 2 ∧ C.spaceBound 0 = 2 ∧ Fits 3 C.initPeak ∧
       ∃ (ν₀ : PMF (C.Seed × AddressSpaceStore ThreeAddressSpacePort)) (ν_final : _)
@@ -1451,12 +1451,12 @@ example (isExact : Bool) :
     let P := (adjustRandDSCode isExact 2 1 (exRandCode .full isExact)).toStandard
     let C : Randomized.ObliviousSequenceImpl P (exRandOblivSpec 5) 3 3 :=
       (adjustObliviousSequence (C := 2) (a := 1) (w₂ := 3) (exRandOblivCert isExact 5)
-        (fun _ => by decide) (fun _ => by decide) rfl rfl (fun _ _ _ => rfl)
+        (fun _ => by decide) (fun _ => by decide) (fun _ => rfl) rfl
         (ppf_5_3 (b := inputBase true) (len := 0) (by decide))
         (fun _ => ppf_5_3 (b := 0) (len := 0) (by decide))
         (fun h => by omega)
-        (fun _ _ _ _ => ppf_5_3 (b := inputBase false) (len := 1) (by decide))
-        (fun _ _ _ _ => ppf_5_3 (b := 0) (len := 1) (by decide))
+        (fun _ _ _ _ _ _ _ _ _ => ⟨rfl, ppf_5_3 (b := inputBase false) (len := 1) (by decide),
+          ppf_5_3 (b := 0) (len := 1) (by decide)⟩)
         (fun h => by omega)).toStandard
     C.initFrontier = 0 ∧ Fits 3 C.initPeak ∧ C.spaceBound [10, 2] = 3 ∧
       (∃ (ν₀ : PMF (LatentState C.Latent (AddressSpaceStore ThreeAddressSpacePort))) (νf : _)

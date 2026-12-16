@@ -75,19 +75,21 @@ frontier when `rm = .full`.
   `Cslib.DataStructure.WordRAM.AddressSpace.WordSize.adjustCallOverhead`: target register count,
   per-source-step dilation factor, and constant per-call wrapper overhead (independent of `r`, `C`,
   `w₁`, and `w₂`).
-* `Cslib.DataStructure.WordRAM.AddressSpace.WordSize.adjustDSCode`: uniform word-size-adjusted
-  `DSCode` dispatching at runtime between `compileMulti` and `compileSingle`.
-* `Cslib.DataStructure.WordRAM.AddressSpace.WordSize.adjustDSSim`: computable strict (`q = 0`)
-  `DSSim` certificate backing `adjustDSCode` for deterministic runs (with `Halts` guards when
-  `w₂ < w₁`).
+* `Cslib.DataStructure.WordRAM.AddressSpace.WordSize.adjustDSCodeWith`,
+  `Cslib.DataStructure.WordRAM.AddressSpace.WordSize.adjustDSCode`: parameterized and deterministic
+  uniform word-size-adjusted `DSCode` wrappers dispatching at runtime between a multi-limb arm
+  (`compileMulti` for `adjustDSCode`) and `compileSingle`.
+* `Cslib.DataStructure.WordRAM.AddressSpace.WordSize.adjustDSSimWith`,
+  `Cslib.DataStructure.WordRAM.AddressSpace.WordSize.adjustDSSim`: computable parameterized and
+  strict (`q = 0`) deterministic `DSSim` certificates backing `adjustDSCodeWith` and `adjustDSCode`
+  (with `Halts` guards when `w₂ < w₁` in the deterministic specialization).
 * `Cslib.DataStructure.WordRAM.AddressSpace.WordSize.adjustStateTransition`: computable
   universe-polymorphic `StateTransitionImpl` reduction from width `w₁` to width `w₂` via
   `adjustDSSim` and `DSSim.liftDet`, parametric in `rm : ResizeMode` and `isExact : Bool`.
 
-The shared wrapper helpers `portIdx`, `portIdx_injective`, `callBase`, `initStateHeaderCode`,
-`wrapFromInit`, `MultiArmSim`, `adjust_init_sim`, `adjust_op_sim`, `PackedStateInv.bounded`,
-`fits_src_and_tgt`, `two_lt_of_initIn_fit`, and `packInput_bounded` are also exported so sibling
-multi-limb compilers (such as randomized word-size adjustment) reuse the same layout and wrapper.
+The shared layout and fit helpers `portIdx`, `portIdx_injective`, `callBase`, `MultiArmSim`,
+`fits_src_and_tgt`, and `two_lt_of_initIn_fit` are also exported so sibling multi-limb compilers
+(such as randomized word-size adjustment) instantiate `adjustDSCodeWith` and `adjustDSSimWith`.
 -/
 
 public section
@@ -189,8 +191,7 @@ above-frontier bits, and (for `rm = .full`) the persistent logical frontier in s
   let st := unpackState rm w₁ w₂ initFr st'
   Fits w₂ st.frontier ∧ st' = packState rm w₁ w₂ st
 
-/-- Any packed `.state` bank satisfying `PackedStateInv` is bounded when `0 < w₂`. -/
-theorem PackedStateInv.bounded {rm : ResizeMode} {w₁ w₂ initFr : ℕ}
+private theorem PackedStateInv.bounded {rm : ResizeMode} {w₁ w₂ initFr : ℕ}
     {st' : Cslib.WordRAM.AddressSpace} (hw₂ : 0 < w₂)
     (h : PackedStateInv rm w₁ w₂ initFr st') : st'.Bounded :=
   (congrArg Cslib.WordRAM.AddressSpace.Bounded h.2).mpr
@@ -224,8 +225,7 @@ theorem two_lt_of_initIn_fit {w₁ w₂ n : ℕ}
 private theorem min_mask_eq {w₂ v : ℕ} (hv : Fits w₂ v) : min v (2 ^ w₂ - 1) = v :=
   Nat.min_eq_left (Nat.le_sub_one_of_lt hv)
 
-/-- `packInput` produces a bounded address space whenever `0 < w₂`. -/
-theorem packInput_bounded {readState : Bool} {w₁ w₂ outLen stLen : ℕ}
+private theorem packInput_bounded {readState : Bool} {w₁ w₂ outLen stLen : ℕ}
     {inp : Cslib.WordRAM.AddressSpace} (hw₂ : 0 < w₂) :
     (packInput readState w₁ w₂ outLen stLen inp).Bounded :=
   packAddressSpace_bounded hw₂ fun _ _ =>
@@ -312,13 +312,11 @@ private def loadHeaderCode {rm : ResizeMode} {R : ℕ} (readState : Bool) (L : H
   else
     loadAt L.addr L.stReg .state 0
 
-/-- Initialization prologue growing one zero-initialized `.state` cell and clearing scratch
-register `1` when `rm = .full`, and skipping when `rm = .fixed`. -/
-def initStateHeaderCode {B : Basis} {R : ℕ} (rm : ResizeMode) (hle : rm = .full → 2 ≤ R) :
+private def initStateHeaderCode {B : Basis} {R : ℕ} (rm : ResizeMode) (hle : 2 ≤ R) :
     Code (ThreeAddressSpaceSig (.readWrite rm)) B R :=
   match rm with
   | .fixed => .skip
-  | .full => (growZeroPrefix .state rfl 1).rename (Fin.castLE (hle rfl))
+  | .full => (growZeroPrefix .state rfl 1).rename (Fin.castLE hle)
 
 private def storeStateLenCode {R : ℕ} (rm : ResizeMode) (addr stReg : Fin R) :
     Code (ThreeAddressSpaceSig (.readWrite rm)) .exact R :=
@@ -344,10 +342,7 @@ private def resetAndRun {rm : ResizeMode} {r cap R : ℕ} (hle : R ≤ adjustReg
   .seq (.op (.const (dispReg1 r cap) 0)) <|
   arm.rename (Fin.castLE hle)
 
-/-- Wrap a single-word body `cSingle` and a multi-limb body `cMulti` with runtime `w₂ < w₁`
-dispatch, dispatch-register clearing, header loading, and (when `rm = .full`) trailing persistence
-of the logical `.state` frontier into `.state[0]`. -/
-def wrapFromInit {r cap : ℕ} (rm : ResizeMode) (readState : Bool)
+private def wrapFromInit {r cap : ℕ} (rm : ResizeMode) (readState : Bool)
     (cSingle : Code (ThreeAddressSpaceSig (.readWrite rm)) .exact (asSingleRegs r 3))
     (cMulti : Code (ThreeAddressSpaceSig (.readWrite rm)) .exact (asMultiRegs r (3 * cap) 3)) :
     Code (ThreeAddressSpaceSig (.readWrite rm)) .exact (adjustRegs r cap) :=
@@ -358,20 +353,30 @@ def wrapFromInit {r cap : ℕ} (rm : ResizeMode) (readState : Bool)
     (resetAndRun (le_max_left _ _) (wrapArm rm readState (singleLayout r) cSingle))
 
 /-- Compile a `DSCode` over `wordBasis isExact` into a uniform exact-basis `DSCode` dispatching at
-runtime on `w₂ < w₁` between `compileMulti` (with `3 * C` limbs per register) and `compileSingle`.
-When `rm = .full`, `initCode` first grows one zero-initialized `.state` cell so callers start with
-`packedWords initFrontier w₁ w₂` cells. Independent of `w₁`, `w₂`, and any
-`StateTransitionImpl` certificate. -/
-def adjustDSCode (isExact : Bool) (C : ℕ) {rm : ResizeMode} {r : ℕ}
-    (P : DSCode rm (wordBasis isExact) r) : DSCode rm .exact (adjustRegs r C) where
+runtime on `w₂ < w₁` between `compileMultiArm` (with `3 * cap` limbs per register) and
+`compileSingle`. When `rm = .full`, `initCode` first grows one zero-initialized `.state` cell so
+callers start with `packedWords initFrontier w₁ w₂` cells. Independent of `w₁`, `w₂`, and any
+implementation certificate. -/
+def adjustDSCodeWith (isExact : Bool) (cap : ℕ) {rm : ResizeMode} {r : ℕ}
+    (compileMultiArm : (readState : Bool) →
+      Code (ThreeAddressSpaceSig (.readWrite rm)) (wordBasis isExact) r →
+      Code (ThreeAddressSpaceSig (.readWrite rm)) .exact (asMultiRegs r (3 * cap) 3))
+    (P : DSCode rm (wordBasis isExact) r) : DSCode rm .exact (adjustRegs r cap) where
   initCode :=
-    .seq (initStateHeaderCode rm (fun _ => (dispReg1 r C).isLt)) <|
+    .seq (initStateHeaderCode rm (dispReg1 r cap).isLt) <|
       wrapFromInit rm true
         (compileSingle isExact portIdx (callBase rm true) P.initCode)
-        (compileMulti isExact C portIdx (callBase rm true) P.initCode)
+        (compileMultiArm true P.initCode)
   opCode := wrapFromInit rm (opReadState rm)
     (compileSingle isExact portIdx (callBase rm (opReadState rm)) P.opCode)
-    (compileMulti isExact C portIdx (callBase rm (opReadState rm)) P.opCode)
+    (compileMultiArm (opReadState rm) P.opCode)
+
+/-- Deterministic specialization of `adjustDSCodeWith` using `compileMulti` (`3 * C` limbs per
+register). Independent of `w₁`, `w₂`, and any `StateTransitionImpl` certificate. -/
+@[expose] def adjustDSCode (isExact : Bool) (C : ℕ) {rm : ResizeMode} {r : ℕ}
+    (P : DSCode rm (wordBasis isExact) r) : DSCode rm .exact (adjustRegs r C) :=
+  adjustDSCodeWith isExact C
+    (fun readState => compileMulti isExact C portIdx (callBase rm readState)) P
 
 /-! ## Wrapper correctness -/
 
@@ -468,7 +473,7 @@ private theorem loadHeaderCode_exec {rm : ResizeMode} {R w₂ : ℕ} (readState 
     · update_simp [u, x3, x2, x1, x0, Data.set, Data.init]
 
 private theorem initStateHeaderCode_exec {B : Basis} {R w m : ℕ} (rm : ResizeMode)
-    (hle : rm = .full → 2 ≤ R) (inp : Cslib.WordRAM.AddressSpace) (outLen : ℕ)
+    (hle : 2 ≤ R) (inp : Cslib.WordRAM.AddressSpace) (outLen : ℕ)
     (hfit : Fits w (stateBase rm + m)) :
     let dst : Data ThreeAddressSpacePort R :=
       .init (callStore (zeroAddressSpace w (stateBase rm + m)) inp w outLen)
@@ -491,7 +496,7 @@ private theorem initStateHeaderCode_exec {B : Basis} {R w m : ℕ} (rm : ResizeM
     rw [Nat.add_comm m 1] at hg
     have hren := CodeExecPeak.rename_eq
       (x := Data.init (callStore (zeroAddressSpace w m) inp w outLen))
-      (Fin.castLE_injective (hle rfl)) hg
+      (Fin.castLE_injective hle) hg
     refine hren.mono (fun _ _ ⟨hz, hp⟩ => ⟨hz.trans ?_, hp⟩) le_rfl
     exact Data.ext (funext fun _ => by simp [Data.extend, Data.init]) rfl
 
@@ -602,7 +607,7 @@ private abbrev CallExitRel (rm : ResizeMode) (w₁ w₂ initFr outLen : ℕ)
     unpackState rm w₁ w₂ initFr (fin₂ .state) = fin₁ .state ∧
     unpackAddressSpace 0 w₁ w₂ outLen (fin₂ .output) = fin₁ .output
 
-/-- Simulation obligation for the multi-limb arm `cMulti` of `wrapFromInit`: inside any enclosing
+/-- Simulation obligation for the multi-limb arm `cMulti` of `adjustDSCodeWith`: inside any
 program `p` at offset `pc`, starting from an `ASMultiSimRel`-related zero-register source state,
 `cMulti` admits a `SubprogSim` with step factor at most `cStep`, retry bound at most `qStep`, zero
 exit cost, packed-port peak bounds, and `ASMultiSimRel` exit relation. -/
@@ -803,7 +808,7 @@ private theorem wrapFromInit_sim {isExact : Bool} {rm : ResizeMode} {readState :
     ∃ W : WrappedSim w₁ w₂ c.program p₂ (.init src) s₂₀,
       W.sim.c ≤ (if w₁ ≤ w₂ then asSingleStepFactor else cMultiStep) ∧
       W.cPre + W.sim.cHalt ≤ cPre₀ + ((if readState then 14 else 13) + stateBase rm) + 1 ∧
-      W.sim.q ≤ (if w₁ ≤ w₂ then 0 else qMulti) ∧ W.sim.peakOk S_peak ∧
+      W.sim.q ≤ qMulti ∧ W.sim.peakOk S_peak ∧
       (W.pkPre ⊔ W.sim.peakMap S_peak) ≤
         (fun t => callBase rm readState t + packedWords (S_peak t) w₁ w₂) ∧
       ∀ fin₁ fin₂, W.sim.ExitRel fin₁ fin₂ →
@@ -861,7 +866,7 @@ private theorem wrapFromInit_sim {isExact : Bool} {rm : ResizeMode} {readState :
       (fun _ => ⟨1, le_rfl, .step le_rfl (by rw [step, contains_branch_jump hbr]) (.refl le_rfl)⟩)
       hhalt' (hdisp (by simp [step, hbr.head, mt hcond.mp hlt])) hload fun hpad =>
         ⟨compileSingleSubprogSim portIdx_injective _ (fun t => (tgt t).mem) (fun _ => 0) hw₂_pos
-            (Nat.not_lt.mp hlt) hpad, le_rfl, le_rfl, rfl, hfitEnd, fun _ => le_rfl,
+            (Nat.not_lt.mp hlt) hpad, le_rfl, zero_le, rfl, hfitEnd, fun _ => le_rfl,
           fun _ _ ⟨hr, hs, _, _⟩ => ⟨⟨hr.src_bounded.2, hr.tgt_bounded.2, hr.src_width,
             hr.tgt_width, hr.frontier_eq, hr.packed⟩, hr.tgt_bounded, hs.1, hr.size_eq .state⟩,
           compileSingleSubprogSim_rel_entry portIdx_injective _ _ _ hw₂_pos (Nat.not_lt.mp hlt)
@@ -942,9 +947,7 @@ private theorem compileMulti_armSim {isExact : Bool} {rm : ResizeMode} {readStat
       le_rfl, le_rfl, rfl, fun _ => id, fun _ _ => le_rfl, fun _ _ => id,
       CodeMacro.Sound.blockRel_entry _ hu, hhalts⟩
 
-/-- Produce a `WrappedSim` for a wrapped initialization call combining `initStateHeaderCode` and
-`wrapFromInit`, given a `MultiArmSim` witness for `cMulti` whenever `w₂ < w₁`. -/
-theorem adjust_init_sim {isExact : Bool} {rm : ResizeMode}
+private theorem adjust_init_sim {isExact : Bool} {rm : ResizeMode}
     {cap r w₁ w₂ outW₁ initFr₁ initPk₁ initOutLen₁ cMultiStep : ℕ} {qMulti : ℝ≥0∞}
     {initIn₁ : Cslib.WordRAM.AddressSpace}
     {c : Code (ThreeAddressSpaceSig (.readWrite rm)) (wordBasis isExact) r}
@@ -954,14 +957,11 @@ theorem adjust_init_sim {isExact : Bool} {rm : ResizeMode}
     (hinitIn_fit : PackedPortFits (inputBase true) w₁ w₂ initIn₁.frontier)
     (hinitOut_fit : PackedPortFits 0 w₁ w₂ initOutLen₁)
     (hinitIn_b : initIn₁.Bounded) (hfr_le : initFr₁ ≤ initPk₁)
-    (hfit₂ : Fits w₂ (stateBase rm + packedWords initPk₁ w₁ w₂))
-    (hfr_fit : w₁ < w₂ → Fits w₂ initFr₁)
+    (hfit₂ : Fits w₂ (stateBase rm + packedWords initPk₁ w₁ w₂)) (hfit₁ : Fits w₁ initPk₁)
     (hMulti : w₂ < w₁ → MultiArmSim true w₁ w₂ c cMulti
       (callStore (zeroAddressSpace w₁ initFr₁) initIn₁ w₁ initOutLen₁) cMultiStep qMulti) :
     let inp' := packInput true w₁ w₂ initOutLen₁ initFr₁ initIn₁
-    let p₂ := (Code.seq
-      (initStateHeaderCode rm
-        (fun _ => Nat.le_trans (Nat.le_add_left 2 (r + 15)) (le_max_left _ _)))
+    let p₂ := (Code.seq (initStateHeaderCode rm (dispReg1 r cap).isLt)
       (wrapFromInit rm true (compileSingle isExact portIdx (callBase rm true) c) cMulti)).program
     ∃ W : WrappedSim w₁ w₂ c.program p₂
         (.init (callStore (zeroAddressSpace w₁ initFr₁) initIn₁ outW₁ initOutLen₁))
@@ -969,38 +969,33 @@ theorem adjust_init_sim {isExact : Bool} {rm : ResizeMode}
           inp' w₂ (packedWords initOutLen₁ w₁ w₂))),
       W.sim.c ≤ (if w₁ ≤ w₂ then asSingleStepFactor else cMultiStep) ∧
       W.cPre + W.sim.cHalt ≤ adjustCallOverhead rm true + 1 ∧
-      W.sim.q ≤ (if w₁ ≤ w₂ then 0 else qMulti) ∧
+      W.sim.q ≤ qMulti ∧
       W.sim.peakOk (threeAddressSpacePeak initPk₁ initIn₁.frontier initOutLen₁) ∧
       (W.pkPre ⊔ W.sim.peakMap (threeAddressSpacePeak initPk₁ initIn₁.frontier initOutLen₁)) ≤
         threeAddressSpacePeak (stateBase rm + packedWords initPk₁ w₁ w₂)
           inp'.frontier (packedWords initOutLen₁ w₁ w₂) ∧
       ∀ fin₁ fin₂, W.sim.ExitRel fin₁ fin₂ →
-        PackedStateInv rm w₁ w₂ initFr₁ (fin₂ .state) ∧
-          unpackState rm w₁ w₂ initFr₁ (fin₂ .state) = fin₁ .state ∧
-          unpackAddressSpace 0 w₁ w₂ initOutLen₁ (fin₂ .output) = fin₁ .output := by
+        CallExitRel rm w₁ w₂ initFr₁ initOutLen₁ fin₁ fin₂ := by
   subst outW₁
   intro inp' p₂
-  have hle : rm = .full → 2 ≤ adjustRegs r cap := fun _ => (dispReg1 r cap).isLt
   have hw₂ : 3 ≤ w₂ := two_lt_of_initIn_fit hinitIn_fit
+  have hpk_tgt : Fits w₂ initPk₁ := (fits_src_and_tgt (by omega) hfit₂ fun _ => hfit₁).2
   have hpw_le : packedWords initFr₁ w₁ w₂ ≤ packedWords initPk₁ w₁ w₂ :=
     packedWords_mono hfr_le le_rfl
-  have hfr_tgt : Fits w₂ initFr₁ :=
-    fits_len_of_packedPortFits (by omega)
-      ⟨show Fits w₂ (stateBase rm + packedWords initFr₁ w₁ w₂) by fits, hfr_fit⟩
   obtain ⟨hports, hh0, hh1, hh2, hhst, hfitEnd⟩ := packedCall_pre (readState := true)
     (by omega) hw₁_fit (bounded_zeroAddressSpace w₁ initFr₁) rfl hinitIn_b hinitIn_width
     (bounded_zeroAddressSpace w₂ _) rfl rfl (packedMem_zero (by omega) fun _ _ _ => rfl)
-    rfl hfr_tgt hinitIn_fit hinitOut_fit hfit₂
-  have hfull : Contains p₂ 0 ((Code.seq (initStateHeaderCode rm hle)
+    rfl (show Fits w₂ initFr₁ by fits) hinitIn_fit hinitOut_fit hfit₂
+  have hfull : Contains p₂ 0 ((Code.seq (initStateHeaderCode rm (dispReg1 r cap).isLt)
       (wrapFromInit rm true (compileSingle isExact portIdx (callBase rm true) c) cMulti)).assemble
       0) := ⟨[], [.halt], rfl, rfl⟩
   have hpreE := initStateHeaderCode_exec (B := .exact) (w := w₂) (m := packedWords initFr₁ w₁ w₂)
-    rm hle inp' (packedWords initOutLen₁ w₁ w₂) (by fits)
+    rm (dispReg1 r cap).isLt inp' (packedWords initOutLen₁ w₁ w₂) (by fits)
   obtain ⟨_, _, k0, hk0, _, ⟨rfl, hp0⟩, hdr0⟩ := DetReach.of_codeExecPeak hpreE hfull.append_left
   obtain ⟨W, hc, hov, hq, hok, hpk, hex⟩ := wrapFromInit_sim (readState := true)
-    (pc₀ := (initStateHeaderCode (B := .exact) rm hle).size) (cPre₀ := 2 * stateBase rm)
-    (by omega) (fun h => nomatch h) hports hh0 hh1 hh2 hhst (fun _ => rfl)
-    (fun t => match t with | .state => hfr_le | .input | .output => le_rfl) hfitEnd
+    (pc₀ := (initStateHeaderCode (B := .exact) rm (dispReg1 r cap).isLt).size)
+    (cPre₀ := 2 * stateBase rm) (by omega) (fun h => nomatch h) hports hh0 hh1 hh2 hhst
+    (fun _ => rfl) (fun t => match t with | .state => hfr_le | .input | .output => le_rfl) hfitEnd
     (by simpa only [Nat.zero_add] using contains_seq_right hfull)
     (by simp [p₂, Code.program])
     ⟨k0, hk0, by
@@ -1010,16 +1005,15 @@ theorem adjust_init_sim {isExact : Bool} {rm : ResizeMode}
   simp only [adjustCallOverhead, ↓reduceIte]
   omega
 
-/-- Produce a `WrappedSim` for a wrapped operation call built with `wrapFromInit`, starting from a
-`PackedStateInv`-valid `.state` bank, given a `MultiArmSim` witness for `cMulti` whenever
-`w₂ < w₁`. -/
-theorem adjust_op_sim {isExact : Bool} {rm : ResizeMode}
+private theorem adjust_op_sim {isExact : Bool} {rm : ResizeMode}
     {cap r w₁ w₂ outW₁ initFr₁ outL₁ pk₁ cMultiStep : ℕ} {qMulti : ℝ≥0∞}
     {st₂ inp₁ : Cslib.WordRAM.AddressSpace}
     {c : Code (ThreeAddressSpaceSig (.readWrite rm)) (wordBasis isExact) r}
     {cMulti : Code (ThreeAddressSpaceSig (.readWrite rm)) .exact (asMultiRegs r (3 * cap) 3)}
-    (hw₁_fit : w₂ < w₁ → Fits w₂ w₁) (hout_width : outW₁ = w₁)
+    (hw₂ : 2 ≤ w₂) (hw₁_fit : w₂ < w₁ → Fits w₂ w₁) (hout_width : outW₁ = w₁)
     (hinv : PackedStateInv rm w₁ w₂ initFr₁ st₂)
+    (hstb : (unpackState rm w₁ w₂ initFr₁ st₂).Bounded)
+    (hstw : (unpackState rm w₁ w₂ initFr₁ st₂).width = w₁)
     (hfr_le : (unpackState rm w₁ w₂ initFr₁ st₂).frontier ≤ pk₁)
     (hinb : inp₁.Bounded) (hinw : inp₁.width = w₁)
     (hin_fit : PackedPortFits (inputBase (opReadState rm)) w₁ w₂ inp₁.frontier)
@@ -1035,29 +1029,22 @@ theorem adjust_op_sim {isExact : Bool} {rm : ResizeMode}
         (.init (callStore st₂ inp' w₂ (packedWords outL₁ w₁ w₂))),
       W.sim.c ≤ (if w₁ ≤ w₂ then asSingleStepFactor else cMultiStep) ∧
       W.cPre + W.sim.cHalt ≤ adjustCallOverhead rm (opReadState rm) + 1 ∧
-      W.sim.q ≤ (if w₁ ≤ w₂ then 0 else qMulti) ∧
+      W.sim.q ≤ qMulti ∧
       W.sim.peakOk (threeAddressSpacePeak pk₁ inp₁.frontier outL₁) ∧
       (W.pkPre ⊔ W.sim.peakMap (threeAddressSpacePeak pk₁ inp₁.frontier outL₁)) ≤
         threeAddressSpacePeak (stateBase rm + packedWords pk₁ w₁ w₂)
           inp'.frontier (packedWords outL₁ w₁ w₂) ∧
       ∀ fin₁ fin₂, W.sim.ExitRel fin₁ fin₂ →
-        PackedStateInv rm w₁ w₂ initFr₁ (fin₂ .state) ∧
-          unpackState rm w₁ w₂ initFr₁ (fin₂ .state) = fin₁ .state ∧
-          unpackAddressSpace 0 w₁ w₂ outL₁ (fin₂ .output) = fin₁ .output := by
+        CallExitRel rm w₁ w₂ initFr₁ outL₁ fin₁ fin₂ := by
   subst outW₁
   intro inp' p₂
-  have hw₂ : 2 ≤ w₂ := hin_fit.1.lt_of_pow_le (k := 1)
-    ((Nat.le_succ 2).trans ((three_le_inputBase _).trans (Nat.le_add_right _ _)))
   have hw₂_pos : 0 < w₂ := by omega
-  have hstb : (unpackState rm w₁ w₂ initFr₁ st₂).Bounded :=
-    ⟨fun i hi => (ite_eq_left hi).trans_lt (readWord_lt ..),
-     fun i hi => ite_eq_right (Nat.not_lt.mpr hi)⟩
   have hst_pack : PackedMem (stateBase rm) (unpackState rm w₁ w₂ initFr₁ st₂).frontier w₁ w₂
       (unpackState rm w₁ w₂ initFr₁ st₂).mem st₂.mem :=
     (congrArg Cslib.WordRAM.AddressSpace.mem hinv.2).symm ▸
-      packAddressSpace_packed _ hw₂_pos (live_fits hstb rfl)
+      packAddressSpace_packed _ hw₂_pos (live_fits hstb hstw)
   obtain ⟨hports, hh0, hh1, hh2, hhst, hfitEnd⟩ := packedCall_pre (readState := opReadState rm)
-    hw₂_pos hw₁_fit hstb rfl hinb hinw (hinv.bounded hw₂_pos)
+    hw₂_pos hw₁_fit hstb hstw hinb hinw (hinv.bounded hw₂_pos)
     (congrArg Cslib.WordRAM.AddressSpace.width hinv.2)
     (congrArg Cslib.WordRAM.AddressSpace.frontier hinv.2) hst_pack
     (by cases rm <;> rfl) hinv.1 hin_fit hout_fit hfit₂
@@ -1072,32 +1059,50 @@ theorem adjust_op_sim {isExact : Bool} {rm : ResizeMode}
   cases rm <;> simp only [adjustCallOverhead, opReadState, stateBase, Bool.false_eq_true,
     ↓reduceIte] <;> omega
 
-/-- Computable strict (`qInit = 0`, `qOp = 0`) `DSSim` certificate lifting `P` from uniform width
-`w₁` over `wordBasis isExact` to uniform width `w₂` over `Basis.exact` via
-`adjustDSCode isExact C P`, parametric in `rm : ResizeMode` and `isExact : Bool`.
+/-- Computable parameterized `DSSim` certificate backing `adjustDSCodeWith`, shared by
+deterministic (`adjustDSSim`) and sibling (such as randomized) word-size wrappers.
 
 Uses `stateInv := PackedStateInv rm w₁ w₂ initFr₁`, `decodeState := unpackState rm w₁ w₂ initFr₁`,
 `spaceMap := fun s => stateBase rm + packedWords s w₁ w₂`, `initFr₂ := packedWords initFr₁ w₁ w₂`,
-`initPk₂ := stateBase rm + packedWords initPk₁ w₁ w₂`, dilation `adjustStepFactor`, and additive
-overhead `adjustCallOverhead`. Because `compileMulti` installs a faulting placeholder for
-`Atom.rand`, `hinit_halts` and `opCallOk` require a deterministic `Halts` witness when
-`w₂ < w₁` (allowing unreached `Atom.rand` nodes in untaken branches). -/
-@[expose] def adjustDSSim {isExact : Bool} {rm : ResizeMode} {C r w₁ w₂ : ℕ}
+`initPk₂ := stateBase rm + packedWords initPk₁ w₁ w₂`, additive overheads
+`ovInit := adjustCallOverhead rm true` and `ovOp := adjustCallOverhead rm (opReadState rm)`,
+per-step bounds `asSingleStepFactor` (when `w₁ ≤ w₂`) or `cMultiInit`/`cMultiOp` (when `w₂ < w₁`),
+and retry-probability bounds `qInit`/`qOp`. Passing `opExtra = none` leaves `opCallOk` as the three
+width/port-fit conjuncts with no trailing `True`; passing `some Q` conjoins `Q` as a fourth
+conjunct. Both `hinitIn_width` and `hinitOut_fit` are guarded by all four `DSSim.init_sim`
+hypotheses. -/
+@[expose] def adjustDSSimWith {isExact : Bool} {rm : ResizeMode} {cap r w₁ w₂ : ℕ}
+    (compileMultiArm : (readState : Bool) →
+      Code (ThreeAddressSpaceSig (.readWrite rm)) (wordBasis isExact) r →
+      Code (ThreeAddressSpaceSig (.readWrite rm)) .exact (asMultiRegs r (3 * cap) 3))
     (P : DSCode rm (wordBasis isExact) r)
     (outW₁ initFr₁ initPk₁ initOutLen₁ : ℕ) (initIn₁ : Cslib.WordRAM.AddressSpace)
-    (hC : w₂ < w₁ → w₁ ≤ C * w₂)
+    (cMultiInit cMultiOp : ℕ) (qInit qOp : ℝ≥0∞)
+    (hqInit_lt : qInit < 1) (hqOp_lt : qOp < 1)
+    (opExtra : Option (Cslib.WordRAM.AddressSpace → Cslib.WordRAM.AddressSpace → ℕ → ℕ → Prop))
     (hw₁_fit : w₂ < w₁ → Fits w₂ w₁)
-    (hinitIn_width : initIn₁.width = w₁)
+    (hinitIn_width : initIn₁.Bounded → initFr₁ ≤ initPk₁ →
+      Fits w₂ (stateBase rm + packedWords initPk₁ w₁ w₂) → Fits w₁ initPk₁ →
+      initIn₁.width = w₁)
     (hout_width : outW₁ = w₁)
     (hinitIn_fit : PackedPortFits (inputBase true) w₁ w₂ initIn₁.frontier)
-    (hinitOut_fit : Fits w₂ (stateBase rm + packedWords initPk₁ w₁ w₂) →
-      PackedPortFits 0 w₁ w₂ initOutLen₁)
-    (hinit_halts : w₂ < w₁ → initIn₁.Bounded → initFr₁ ≤ initPk₁ →
+    (hinitOut_fit : initIn₁.Bounded → initFr₁ ≤ initPk₁ →
       Fits w₂ (stateBase rm + packedWords initPk₁ w₁ w₂) → Fits w₁ initPk₁ →
-      ∃ T : ℕ, Halts w₁ P.initProg
-        ⟨0, .init (callStore (zeroAddressSpace w₁ initFr₁) initIn₁ outW₁ initOutLen₁)⟩
-        (fun _ => True) T) :
-    DSSim w₁ w₂ w₁ w₂ outW₁ w₂ P (adjustDSCode isExact C P)
+      PackedPortFits 0 w₁ w₂ initOutLen₁)
+    (hMultiInit : w₂ < w₁ → initIn₁.Bounded → initFr₁ ≤ initPk₁ →
+      Fits w₂ (stateBase rm + packedWords initPk₁ w₁ w₂) → Fits w₁ initPk₁ →
+      MultiArmSim true w₁ w₂ P.initCode (compileMultiArm true P.initCode)
+        (callStore (zeroAddressSpace w₁ initFr₁) initIn₁ w₁ initOutLen₁) cMultiInit qInit)
+    (hMultiOp : ∀ {st₂ inp₁ : Cslib.WordRAM.AddressSpace} {outL₁ pk₁ : ℕ},
+      w₂ < w₁ → PackedStateInv rm w₁ w₂ initFr₁ st₂ →
+      (unpackState rm w₁ w₂ initFr₁ st₂).frontier ≤ pk₁ → inp₁.Bounded → inp₁.width = w₁ →
+      PackedPortFits (inputBase (opReadState rm)) w₁ w₂ inp₁.frontier →
+      PackedPortFits 0 w₁ w₂ outL₁ →
+      opExtra.elim True (fun Q => Q (unpackState rm w₁ w₂ initFr₁ st₂) inp₁ outL₁ pk₁) →
+      Fits w₂ (stateBase rm + packedWords pk₁ w₁ w₂) → Fits w₁ pk₁ →
+      MultiArmSim (opReadState rm) w₁ w₂ P.opCode (compileMultiArm (opReadState rm) P.opCode)
+        (callStore (unpackState rm w₁ w₂ initFr₁ st₂) inp₁ w₁ outL₁) cMultiOp qOp) :
+    DSSim w₁ w₂ w₁ w₂ outW₁ w₂ P (adjustDSCodeWith isExact cap compileMultiArm P)
       initFr₁ initPk₁ initOutLen₁ initIn₁ where
   spaceMap s := stateBase rm + packedWords s w₁ w₂
   spaceMap_mono _ _ h := Nat.add_le_add_left (packedWords_mono h le_rfl) _
@@ -1117,33 +1122,71 @@ overhead `adjustCallOverhead`. Because `compileMulti` installs a faulting placeh
     exact ⟨h.bounded (Nat.zero_lt_of_lt (two_lt_of_initIn_fit hinitIn_fit)),
       congrArg Cslib.WordRAM.AddressSpace.width h.2⟩
   state_frontier_le h := (congrArg Cslib.WordRAM.AddressSpace.frontier h.2).le
-  cInit := adjustStepFactor C w₁ w₂ (asMaxConstBits P.initCode)
+  cInit := if w₁ ≤ w₂ then asSingleStepFactor else cMultiInit
   ovInit := adjustCallOverhead rm true
-  qInit := 0
-  qInit_lt_one := zero_lt_one
-  cOp := adjustStepFactor C w₁ w₂ (asMaxConstBits P.opCode)
+  qInit := qInit
+  qInit_lt_one := hqInit_lt
+  cOp := if w₁ ≤ w₂ then asSingleStepFactor else cMultiOp
   ovOp := adjustCallOverhead rm (opReadState rm)
-  qOp := 0
-  qOp_lt_one := zero_lt_one
-  opCallOk st₁ inp₁ outL₁ _ :=
+  qOp := qOp
+  qOp_lt_one := hqOp_lt
+  opCallOk st₁ inp₁ outL₁ pk₁ :=
     inp₁.width = w₁ ∧
       PackedPortFits (inputBase (opReadState rm)) w₁ w₂ inp₁.frontier ∧
-      PackedPortFits 0 w₁ w₂ outL₁ ∧
-      (w₂ < w₁ → ∃ T : ℕ,
-        Halts w₁ P.opProg ⟨0, .init (callStore st₁ inp₁ outW₁ outL₁)⟩ (fun _ => True) T)
+      opExtra.elim (PackedPortFits 0 w₁ w₂ outL₁)
+        (fun Q => PackedPortFits 0 w₁ w₂ outL₁ ∧ Q st₁ inp₁ outL₁ pk₁)
   init_sim hinb hfr hfit₂ hfit₁ := by
-    simpa only [ite_self, adjustDSCode, DSCode.initProg] using
-      adjust_init_sim hw₁_fit hinitIn_width
-        hout_width hinitIn_fit (hinitOut_fit hfit₂) hinb hfr hfit₂
-        (fun hlt => lt_of_le_of_lt hfr (hfit₁.mono hlt.le)) fun hlt =>
-          compileMulti_armSim (Nat.le_of_lt (two_lt_of_initIn_fit hinitIn_fit)) (hC hlt)
-            (hout_width ▸ hinit_halts hlt hinb hfr hfit₂ hfit₁)
-  op_sim hinv _ _ hfr hinb hok hfit₂ _ := by
-    obtain ⟨hinw, hin_fit, hout_fit, hhalts⟩ := hok
-    simpa only [ite_self, adjustDSCode, DSCode.opProg] using
-      adjust_op_sim hw₁_fit hout_width hinv hfr hinb hinw hin_fit hout_fit hfit₂ fun hlt =>
-        compileMulti_armSim (Nat.le_of_lt (two_lt_of_initIn_fit hinitIn_fit)) (hC hlt)
-          (hout_width ▸ hhalts hlt)
+    exact adjust_init_sim hw₁_fit (hinitIn_width hinb hfr hfit₂ hfit₁) hout_width hinitIn_fit
+      (hinitOut_fit hinb hfr hfit₂ hfit₁) hinb hfr hfit₂ hfit₁
+      fun hlt => hMultiInit hlt hinb hfr hfit₂ hfit₁
+  op_sim {st₂ inp₁ outL₁ pk₁} hinv hstb hstw hfr hinb hok hfit₂ hfit₁ := by
+    obtain ⟨hinw, hin_fit, hrest⟩ := hok
+    have ⟨hout_fit, hextra⟩ : PackedPortFits 0 w₁ w₂ outL₁ ∧
+        opExtra.elim True (fun Q => Q (unpackState rm w₁ w₂ initFr₁ st₂) inp₁ outL₁ pk₁) := by
+      cases opExtra with
+      | none => exact ⟨hrest, trivial⟩
+      | some _ => exact hrest
+    exact adjust_op_sim (Nat.le_of_lt (two_lt_of_initIn_fit hinitIn_fit)) hw₁_fit hout_width
+      hinv hstb hstw hfr hinb hinw hin_fit hout_fit hfit₂
+      fun hlt => hMultiOp hlt hinv hfr hinb hinw hin_fit hout_fit hextra hfit₂ hfit₁
+
+/-- Computable strict (`qInit = 0`, `qOp = 0`) deterministic specialization of `adjustDSSimWith` via
+`compileMulti` (backing `adjustDSCode isExact C P`, with dilation `adjustStepFactor`). Because
+`compileMulti` installs a faulting placeholder for `Atom.rand`, `hinit_halts` and `opCallOk`'s
+fourth conjunct require a deterministic `Halts` witness when `w₂ < w₁` (allowing unreached
+`Atom.rand` nodes in untaken branches). -/
+@[expose] def adjustDSSim {isExact : Bool} {rm : ResizeMode} {C r w₁ w₂ : ℕ}
+    (P : DSCode rm (wordBasis isExact) r)
+    (outW₁ initFr₁ initPk₁ initOutLen₁ : ℕ) (initIn₁ : Cslib.WordRAM.AddressSpace)
+    (hC : w₂ < w₁ → w₁ ≤ C * w₂)
+    (hw₁_fit : w₂ < w₁ → Fits w₂ w₁)
+    (hinitIn_width : initIn₁.width = w₁)
+    (hout_width : outW₁ = w₁)
+    (hinitIn_fit : PackedPortFits (inputBase true) w₁ w₂ initIn₁.frontier)
+    (hinitOut_fit : Fits w₂ (stateBase rm + packedWords initPk₁ w₁ w₂) →
+      PackedPortFits 0 w₁ w₂ initOutLen₁)
+    (hinit_halts : w₂ < w₁ → initIn₁.Bounded → initFr₁ ≤ initPk₁ →
+      Fits w₂ (stateBase rm + packedWords initPk₁ w₁ w₂) → Fits w₁ initPk₁ →
+      ∃ T : ℕ, Halts w₁ P.initProg
+        ⟨0, .init (callStore (zeroAddressSpace w₁ initFr₁) initIn₁ outW₁ initOutLen₁)⟩
+        (fun _ => True) T) :
+    DSSim w₁ w₂ w₁ w₂ outW₁ w₂ P (adjustDSCode isExact C P)
+      initFr₁ initPk₁ initOutLen₁ initIn₁ :=
+  adjustDSSimWith (fun readState => compileMulti isExact C portIdx (callBase rm readState))
+    P outW₁ initFr₁ initPk₁ initOutLen₁ initIn₁
+    (asMultiStepFactor C (asMaxConstBits P.initCode))
+    (asMultiStepFactor C (asMaxConstBits P.opCode))
+    0 0 zero_lt_one zero_lt_one
+    (some fun st₁ inp₁ outL₁ _ => w₂ < w₁ → ∃ T : ℕ,
+      Halts w₁ P.opProg ⟨0, .init (callStore st₁ inp₁ outW₁ outL₁)⟩ (fun _ => True) T)
+    hw₁_fit (fun _ _ _ _ => hinitIn_width) hout_width hinitIn_fit
+    (fun _ _ hfit₂ _ => hinitOut_fit hfit₂)
+    (fun hlt hinb hfr hfit₂ hfit₁ => by
+      exact compileMulti_armSim (Nat.le_of_lt (two_lt_of_initIn_fit hinitIn_fit)) (hC hlt)
+        (hout_width ▸ hinit_halts hlt hinb hfr hfit₂ hfit₁))
+    (fun hlt _ _ _ _ _ _ hhalts _ _ => by
+      exact compileMulti_armSim (Nat.le_of_lt (two_lt_of_initIn_fit hinitIn_fit)) (hC hlt)
+        (hout_width ▸ hhalts hlt))
 
 /-- Lift a deterministic three-address-space `StateTransitionImpl` at uniform width `w₁` over
 `wordBasis isExact` to width `w₂` over `Basis.exact` using the uniform compiled pair
@@ -1213,7 +1256,7 @@ private abbrev exCellSpec (w : ℕ) : StateTransitionSpec where
   step _ o s' a := s' = o ∧ a = o
 
 private def exCellCode (rm : ResizeMode) (isExact : Bool) : DSCode rm (wordBasis isExact) 2 where
-  initCode := initStateHeaderCode rm (fun _ => le_rfl)
+  initCode := initStateHeaderCode rm le_rfl
   opCode :=
     .seq (.op (.load 1 .input 0)) <|
     .seq (.op (.store .state rfl 0 1)) <|
@@ -1230,7 +1273,7 @@ private theorem exCell_init_exec (rm : ResizeMode) (isExact : Bool) (w : ℕ) (h
       0 ≤ 0 := by
   have hsum : stateBase rm + (1 - stateBase rm) = 1 := by cases rm <;> rfl
   have he := initStateHeaderCode_exec (B := wordBasis isExact) (m := 1 - stateBase rm) rm
-    (fun _ => le_rfl) (.empty w) 0 (hsum.symm ▸ hfit)
+    le_rfl (.empty w) 0 (hsum.symm ▸ hfit)
   dsimp only at he
   rw [hsum] at he
   refine ⟨_, he.program_halts.mono (fun _ pk ⟨_, hs, rfl, hpk⟩ => ⟨hs.symm, fun p => ?_⟩) le_rfl,

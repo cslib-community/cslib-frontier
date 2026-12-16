@@ -22,18 +22,17 @@ exact-basis certificates running at target CPU and port width `w₂`, with `3 �
 `4`-word initialization header fit), and with `w₁ ≤ C * w₂` and `Fits w₂ w₁` whenever `w₂ < w₁`.
 Compose with `.toStandard` to target `Basis.standard`.
 
-A single computable `DSCode` (`adjustRandDSCode isExact C a P`) reuses `initStateHeaderCode`,
-`wrapFromInit`, the port layout (`stateBase`, `opReadState`, `inputBase`), and the packed adapters
-(`packInput`, `packState`, `unpackState`) at capacity `oversampleCap C a`, dispatching at runtime on
-`w₂ < w₁` between `compileMultiRand` (for any oversampling parameter `a : ℕ`) and `compileSingle`,
-independent of `w₁`, `w₂`, and the certificate. In both resize modes the adjusted `initFrontier` is
+A single computable `DSCode` (`adjustRandDSCode isExact C a P`) instantiates `adjustDSCodeWith` at
+capacity `oversampleCap C a`, dispatching at runtime on `w₂ < w₁` between `compileMultiRand` (for
+any oversampling parameter `a : ℕ`) and `compileSingle`, independent of `w₁`, `w₂`, and the
+certificate. In both resize modes the adjusted `initFrontier` is
 `packedWords cert.initFrontier w₁ w₂` (preserving `initFrontier = 0` for empty-start `.full`
 certificates). When `rm = .full`, `initCode` first grows one zero-initialized `.state` cell (`2`
 steps, accounted for in `adjustCallOverhead .full true`), while `initPeak`, `spaceBound`, and
 `peakSpaceBound` include `stateBase rm`.
 
-Instantiating `adjust_init_sim` and `adjust_op_sim` with `compileMultiRandSubprogSim` yields one
-shared `DSSim` certificate (`adjustRandDSSim`) carrying per-step bound `asSingleStepFactor` and
+Instantiating `adjustDSSimWith` with `compileMultiRandSubprogSim` yields one shared `DSSim`
+certificate (`adjustRandDSSim`) carrying per-step bound `asSingleStepFactor` and
 retry bound `0` when `w₁ ≤ w₂`, and per-step bound `asMultiRandStepFactor C a (asMaxConstBits ·)`
 and retry-probability bound `asMultiRandRetryProb a w₂` when `w₂ < w₁`. Because
 `asMultiRandRetryProb a w₂ ≤ 1 / 2`, the expected per-source-step dilation `c / (1 - q)` is bounded
@@ -77,8 +76,10 @@ open Cslib.WordRAM.AddressSpace
 open Cslib.WordRAM.WordSize
 open Cslib.WordRAM.WordSize.AddressSpace
 open Cslib.DataStructure (ObliviousSequenceSpec StateTransitionSpec)
+open Cslib.DataStructure.SeedCoupled (LatentState SeqOutcome)
 open Cslib.DataStructure.WordRAM.AddressSpace
-open Cslib.DataStructure.WordRAM.AddressSpace.Randomized (ObliviousPeakFits)
+open Cslib.DataStructure.WordRAM.AddressSpace.Randomized (CodeExecStore ObliviousPeakFits
+  latentStatePort)
 
 universe u v z
 
@@ -90,24 +91,14 @@ when `w₂ < w₁` (using `asMultiRandRetryProb a w₂ ≤ 1 / 2` to bound `1 / 
 @[expose] def adjustRandStepFactor (C a w₁ w₂ maxBits : ℕ) : ℕ :=
   if w₁ ≤ w₂ then asSingleStepFactor else 2 * asMultiRandStepFactor C a maxBits
 
-/-- Compile a `DSCode` over `wordBasis isExact` into a uniform exact-basis `DSCode` dispatching at
-runtime on `w₂ < w₁` between `compileMultiRand` (at capacity `oversampleCap C a`, with
-`3 * oversampleCap C a` limbs per source register) and `compileSingle`. When `rm = .full`,
-`initCode` first grows one zero-initialized `.state` cell so callers start with
-`packedWords initFrontier w₁ w₂` cells. Independent of `w₁`, `w₂`, and any implementation
-certificate. -/
-def adjustRandDSCode (isExact : Bool) (C a : ℕ) {rm : ResizeMode} {r : ℕ}
+/-- Randomized specialization of `adjustDSCodeWith` using `compileMultiRand` at capacity
+`oversampleCap C a` (`3 * oversampleCap C a` limbs per source register). Independent of `w₁`, `w₂`,
+and any implementation certificate. -/
+@[expose] def adjustRandDSCode (isExact : Bool) (C a : ℕ) {rm : ResizeMode} {r : ℕ}
     (P : DSCode rm (wordBasis isExact) r) :
-    DSCode rm .exact (adjustRegs r (oversampleCap C a)) where
-  initCode :=
-    .seq (initStateHeaderCode rm
-        (fun _ => Nat.le_trans (Nat.le_add_left 2 (r + 15)) (le_max_left _ _))) <|
-      wrapFromInit rm true
-        (compileSingle isExact portIdx (callBase rm true) P.initCode)
-        (compileMultiRand isExact C a portIdx (callBase rm true) P.initCode)
-  opCode := wrapFromInit rm (opReadState rm)
-    (compileSingle isExact portIdx (callBase rm (opReadState rm)) P.opCode)
-    (compileMultiRand isExact C a portIdx (callBase rm (opReadState rm)) P.opCode)
+    DSCode rm .exact (adjustRegs r (oversampleCap C a)) :=
+  adjustDSCodeWith isExact (oversampleCap C a)
+    (fun readState => compileMultiRand isExact C a portIdx (callBase rm readState)) P
 
 /-! ## Shared `DSSim` certificate -/
 
@@ -135,83 +126,52 @@ private theorem div_one_sub_le_adjustRandStepFactor (C a w₁ w₂ maxBits : ℕ
           rw [div_eq_mul_inv, inv_inv, mul_comm, Nat.cast_mul, Nat.cast_ofNat]
 
 private theorem compileMultiRand_armSim {isExact : Bool} {rm : ResizeMode} {readState : Bool}
-    {C a r w₁ w₂ : ℕ}
+    {C a r w₁ w₂ n : ℕ}
     {c : Code (ThreeAddressSpaceSig (.readWrite rm)) (wordBasis isExact) r}
     {src : AddressSpaceStore ThreeAddressSpacePort}
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) :
+    (hfit : PackedPortFits (inputBase true) w₁ w₂ n) (hC : w₁ ≤ C * w₂) (hlt : w₂ < w₁) :
     MultiArmSim readState w₁ w₂ c
       (compileMultiRand isExact C a portIdx (callBase rm readState) c)
-      src (asMultiRandStepFactor C a (asMaxConstBits c)) (asMultiRandRetryProb a w₂) :=
-  fun hdrOf {_ _} hp {_} hu =>
+      src (asMultiRandStepFactor C a (asMaxConstBits c))
+      (if w₁ ≤ w₂ then 0 else asMultiRandRetryProb a w₂) :=
+  (ite_eq_right (Nat.not_le.mpr hlt)).symm ▸ fun hdrOf {_ _} hp {_} hu =>
     ⟨compileMultiRandSubprogSim portIdx_injective (callBase rm readState) hdrOf (fun _ => 0)
-        hw₂ hC hp,
+        (Nat.le_of_lt (two_lt_of_initIn_fit hfit)) hC hp,
       le_rfl, le_rfl, rfl, fun _ => id, fun _ _ => le_rfl, fun _ _ => id,
       CodeMacro.Sound.blockRel_entry _ hu⟩
 
-/-- `DSSim` certificate lifting `P` from uniform width `w₁` over `wordBasis isExact` to uniform
-width `w₂` over `Basis.exact` via `adjustRandDSCode isExact C a P`, parametric in `rm : ResizeMode`,
-`isExact : Bool`, `C`, and oversampling parameter `a : ℕ`.
-
-Uses `stateInv := PackedStateInv rm w₁ w₂ initFr₁`, `decodeState := unpackState rm w₁ w₂ initFr₁`,
-`spaceMap := fun s => stateBase rm + packedWords s w₁ w₂`, `initFr₂ := packedWords initFr₁ w₁ w₂`,
-`initPk₂ := stateBase rm + packedWords initPk₁ w₁ w₂`, additive overheads
-`ovInit := adjustCallOverhead rm true` and `ovOp := adjustCallOverhead rm (opReadState rm)`,
-per-step bounds `asSingleStepFactor` (when `w₁ ≤ w₂`) or
-`asMultiRandStepFactor C a (asMaxConstBits ·)` (when `w₂ < w₁`), and retry-probability bounds
-`qInit = qOp = if w₁ ≤ w₂ then 0 else asMultiRandRetryProb a w₂`. -/
+/-- Randomized specialization of `adjustDSSimWith` via `compileMultiRandSubprogSim` (backing
+`adjustRandDSCode isExact C a P`), with per-step bounds `asSingleStepFactor` (when `w₁ ≤ w₂`) or
+`asMultiRandStepFactor C a (asMaxConstBits ·)` (when `w₂ < w₁`), retry-probability bounds
+`qInit = qOp = if w₁ ≤ w₂ then 0 else asMultiRandRetryProb a w₂`, and no extra fourth conjunct in
+`opCallOk`. Both `hinitIn_width` and `hinitOut_fit` carry all four `DSSim.init_sim` guards. -/
 @[expose] noncomputable def adjustRandDSSim {isExact : Bool} {rm : ResizeMode}
     {C a r w₁ w₂ : ℕ}
     (P : DSCode rm (wordBasis isExact) r)
     (outW₁ initFr₁ initPk₁ initOutLen₁ : ℕ) (initIn₁ : Cslib.WordRAM.AddressSpace)
     (hC : w₂ < w₁ → w₁ ≤ C * w₂)
     (hw₁_fit : w₂ < w₁ → Fits w₂ w₁)
-    (hinitIn_width : initIn₁.width = w₁)
+    (hinitIn_width : initIn₁.Bounded → initFr₁ ≤ initPk₁ →
+      Fits w₂ (stateBase rm + packedWords initPk₁ w₁ w₂) → Fits w₁ initPk₁ →
+      initIn₁.width = w₁)
     (hout_width : outW₁ = w₁)
     (hinitIn_fit : PackedPortFits (inputBase true) w₁ w₂ initIn₁.frontier)
-    (hinitOut_fit : Fits w₂ (stateBase rm + packedWords initPk₁ w₁ w₂) →
+    (hinitOut_fit : initIn₁.Bounded → initFr₁ ≤ initPk₁ →
+      Fits w₂ (stateBase rm + packedWords initPk₁ w₁ w₂) → Fits w₁ initPk₁ →
       PackedPortFits 0 w₁ w₂ initOutLen₁) :
     DSSim w₁ w₂ w₁ w₂ outW₁ w₂ P (adjustRandDSCode isExact C a P)
-      initFr₁ initPk₁ initOutLen₁ initIn₁ where
-  spaceMap s := stateBase rm + packedWords s w₁ w₂
-  spaceMap_mono _ _ h := Nat.add_le_add_left (packedWords_mono h le_rfl) _
-  initFr₂ := packedWords initFr₁ w₁ w₂
-  initPk₂ := stateBase rm + packedWords initPk₁ w₁ w₂
-  initIn₂ := packInput true w₁ w₂ initOutLen₁ initFr₁ initIn₁
-  initIn₂_bounded _ := packInput_bounded (Nat.zero_lt_of_lt (two_lt_of_initIn_fit hinitIn_fit))
-  mapOpIn inp L := packInput (opReadState rm) w₁ w₂ L initFr₁ inp
-  mapOpIn_bounded _ := packInput_bounded (Nat.zero_lt_of_lt (two_lt_of_initIn_fit hinitIn_fit))
-  outLenMap L := packedWords L w₁ w₂
-  decodeOut L := unpackAddressSpace 0 w₁ w₂ L
-  stateInv := PackedStateInv rm w₁ w₂ initFr₁
-  decodeState := unpackState rm w₁ w₂ initFr₁
-  state_bounded h _ _ :=
-    ⟨h.bounded (Nat.zero_lt_of_lt (two_lt_of_initIn_fit hinitIn_fit)),
-      congrArg Cslib.WordRAM.AddressSpace.width h.2⟩
-  state_frontier_le h := (congrArg Cslib.WordRAM.AddressSpace.frontier h.2).le
-  cInit :=
-    if w₁ ≤ w₂ then asSingleStepFactor
-    else asMultiRandStepFactor C a (asMaxConstBits P.initCode)
-  ovInit := adjustCallOverhead rm true
-  qInit := if w₁ ≤ w₂ then 0 else asMultiRandRetryProb a w₂
-  qInit_lt_one := by exact randRetryProb_lt_one a w₁ w₂
-  cOp :=
-    if w₁ ≤ w₂ then asSingleStepFactor
-    else asMultiRandStepFactor C a (asMaxConstBits P.opCode)
-  ovOp := adjustCallOverhead rm (opReadState rm)
-  qOp := if w₁ ≤ w₂ then 0 else asMultiRandRetryProb a w₂
-  qOp_lt_one := by exact randRetryProb_lt_one a w₁ w₂
-  opCallOk _ inp₁ outL₁ _ :=
-    inp₁.width = w₁ ∧
-      PackedPortFits (inputBase (opReadState rm)) w₁ w₂ inp₁.frontier ∧
-      PackedPortFits 0 w₁ w₂ outL₁
-  init_sim hinb hfr hfit₂ hfit₁ := by
-    exact adjust_init_sim hw₁_fit hinitIn_width hout_width hinitIn_fit (hinitOut_fit hfit₂)
-      hinb hfr hfit₂ (fun hlt => lt_of_le_of_lt hfr (hfit₁.mono hlt.le)) fun hlt =>
-        compileMultiRand_armSim (Nat.le_of_lt (two_lt_of_initIn_fit hinitIn_fit)) (hC hlt)
-  op_sim hinv _ _ hfr hinb hok hfit₂ _ := by
-    obtain ⟨hinw, hin_fit, hout_fit⟩ := hok
-    exact adjust_op_sim hw₁_fit hout_width hinv hfr hinb hinw hin_fit hout_fit hfit₂ fun hlt =>
-      compileMultiRand_armSim (Nat.le_of_lt (two_lt_of_initIn_fit hinitIn_fit)) (hC hlt)
+      initFr₁ initPk₁ initOutLen₁ initIn₁ :=
+  adjustDSSimWith (fun readState => compileMultiRand isExact C a portIdx (callBase rm readState))
+    P outW₁ initFr₁ initPk₁ initOutLen₁ initIn₁
+    (asMultiRandStepFactor C a (asMaxConstBits P.initCode))
+    (asMultiRandStepFactor C a (asMaxConstBits P.opCode))
+    (if w₁ ≤ w₂ then 0 else asMultiRandRetryProb a w₂)
+    (if w₁ ≤ w₂ then 0 else asMultiRandRetryProb a w₂)
+    (by exact randRetryProb_lt_one a w₁ w₂)
+    (by exact randRetryProb_lt_one a w₁ w₂)
+    none hw₁_fit hinitIn_width hout_width hinitIn_fit hinitOut_fit
+    (fun hlt _ _ _ _ => by exact compileMultiRand_armSim hinitIn_fit (hC hlt) hlt)
+    (fun hlt _ _ _ _ _ _ _ _ _ => by exact compileMultiRand_armSim hinitIn_fit (hC hlt) hlt)
 
 /-! ## Randomized certificate reductions -/
 
@@ -230,44 +190,54 @@ requirement `hinitIn_fit` implies `3 ≤ w₂`, and `cert.initFrontier` is arbit
 `initFrontier` is `packedWords cert.initFrontier w₁ w₂` (preserving `initFrontier = 0` when
 `cert.initFrontier = 0`). On `.full`, `initCode` grows one zero-initialized `.state` cell, while
 `initPeak`, `spaceBound`, and `peakSpaceBound` include `stateBase rm`. Both `hC` and `hw₁_fit` are
-guarded by `w₂ < w₁`, and both `hfit₀_w₁` and `hpeak_w₁` are guarded by `w₁ < w₂` and the
-corresponding packed target peak fit. -/
+guarded by `w₂ < w₁`; `hinitIn_width`, `hinitOut_fit`, and `hfit₀_w₁` are guarded by the packed
+target initialization peak fit; and `hop_ok` and `hpeak_w₁` forward the full `DSSim.liftRand`
+guards (representation, validity, packed target peak fit, single-state seed support, plus resting
+frontier and `CodeExecStore` execution witness on `hop_ok`). -/
 @[expose] noncomputable def adjustRandStateTransition {isExact : Bool} {rm : ResizeMode}
     {C a r w₁ w₂ : ℕ} {P : DSCode rm (wordBasis isExact) r}
     {D : StateTransitionSpec.{u, v, z}} {s₀ : D.State}
     (cert : Randomized.StateTransitionImpl P D w₁ w₁ s₀)
     (hC : w₂ < w₁ → w₁ ≤ C * w₂)
     (hw₁_fit : w₂ < w₁ → Fits w₂ w₁)
-    (hinitIn_width : cert.initInput.width = w₁)
+    (hinitIn_width : Fits w₂ (stateBase rm + packedWords cert.initPeak w₁ w₂) →
+      cert.initInput.width = w₁)
     (hout_width : cert.outWidth = w₁)
-    (henc_width : ∀ {s} (o : D.Op), D.valid s o → (cert.encodeOp o).width = w₁)
     (hinitIn_fit : PackedPortFits (inputBase true) w₁ w₂ cert.initInput.frontier)
     (hinitOut_fit : Fits w₂ (stateBase rm + packedWords cert.initPeak w₁ w₂) →
       PackedPortFits 0 w₁ w₂ cert.initOutLen)
     (hfit₀_w₁ : w₁ < w₂ → Fits w₂ (stateBase rm + packedWords cert.initPeak w₁ w₂) →
       Fits w₁ cert.initPeak)
-    (hopIn_fit : ∀ {s} (o : D.Op), D.valid s o →
+    (hop_ok : ∀ {θ s st} (o : D.Op), cert.rep θ s st → D.valid s o →
       Fits w₂ (stateBase rm + packedWords (cert.peakSpaceBound s o) w₁ w₂) →
-      PackedPortFits (inputBase (opReadState rm)) w₁ w₂ (cert.encodeOp o).frontier)
-    (hopOut_fit : ∀ {s} (o : D.Op), D.valid s o →
-      Fits w₂ (stateBase rm + packedWords (cert.peakSpaceBound s o) w₁ w₂) →
-      PackedPortFits 0 w₁ w₂ (cert.outLen o))
+      (cert.singleState → 0 < cert.seedSlack * cert.seedLaw s θ) →
+      st.frontier ≤ cert.peakSpaceBound s o →
+      (∃ (T : ℝ≥0∞) (μ : PMF (AddressSpaceStore ThreeAddressSpacePort)),
+        CodeExecStore w₁ P.opCode
+          (callStore st (cert.encodeOp o) cert.outWidth (cert.outLen o))
+          (threeAddressSpacePeak (cert.peakSpaceBound s o) (cert.encodeOp o).frontier
+            (cert.outLen o)) T μ) →
+      (cert.encodeOp o).width = w₁ ∧
+        PackedPortFits (inputBase (opReadState rm)) w₁ w₂ (cert.encodeOp o).frontier ∧
+        PackedPortFits 0 w₁ w₂ (cert.outLen o))
     (hpeak_w₁ : w₁ < w₂ → ∀ {θ s st} (o : D.Op), cert.rep θ s st → D.valid s o →
       Fits w₂ (stateBase rm + packedWords (cert.peakSpaceBound s o) w₁ w₂) →
+      (cert.singleState → 0 < cert.seedSlack * cert.seedLaw s θ) →
       Fits w₁ (cert.peakSpaceBound s o)) :
     Randomized.StateTransitionImpl (adjustRandDSCode isExact C a P) D w₂ w₂ s₀ :=
   (adjustRandDSSim P cert.outWidth cert.initFrontier cert.initPeak cert.initOutLen cert.initInput
-    hC hw₁_fit hinitIn_width hout_width hinitIn_fit hinitOut_fit).liftRand cert
+    hC hw₁_fit (fun _ _ hfit₂ _ => hinitIn_width hfit₂) hout_width hinitIn_fit
+    (fun _ _ hfit₂ _ => hinitOut_fit hfit₂)).liftRand cert
     (adjustRandStepFactor C a w₁ w₂ (asMaxConstBits P.initCode))
     (adjustRandStepFactor C a w₁ w₂ (asMaxConstBits P.opCode))
     (by exact div_one_sub_le_adjustRandStepFactor C a w₁ w₂ (asMaxConstBits P.initCode))
     (by exact div_one_sub_le_adjustRandStepFactor C a w₁ w₂ (asMaxConstBits P.opCode))
     (fun hfit₀ => (fits_src_and_tgt (Nat.zero_lt_of_lt (two_lt_of_initIn_fit hinitIn_fit))
       hfit₀ (fun hlt => hfit₀_w₁ hlt hfit₀)).1)
-    (fun _ _ _ o hrep hv hfit _ =>
+    (fun _ _ _ o hrep hv hfit hseed =>
       ⟨(fits_src_and_tgt (Nat.zero_lt_of_lt (two_lt_of_initIn_fit hinitIn_fit))
-          hfit (fun hlt => hpeak_w₁ hlt o hrep hv hfit)).1,
-        fun _ _ => ⟨henc_width o hv, hopIn_fit o hv hfit, hopOut_fit o hv hfit⟩⟩)
+          hfit (fun hlt => hpeak_w₁ hlt o hrep hv hfit hseed)).1,
+        hop_ok o hrep hv hfit hseed⟩)
 
 /-- Lift a randomized three-address-space `Randomized.ObliviousSequenceImpl` at uniform width `w₁`
 over `wordBasis isExact` to width `w₂` over `Basis.exact` using the uniform compiled pair
@@ -283,37 +253,55 @@ Holds for all expected times in `ℝ≥0∞` (including `⊤`). The `4`-word ini
 requirement `hinitIn_fit` implies `3 ≤ w₂`, and `cert.initFrontier` is arbitrary. In both modes
 `initFrontier` is `packedWords cert.initFrontier w₁ w₂` (preserving `initFrontier = 0` when
 `cert.initFrontier = 0`), while `initPeak`, `spaceBound`, and `peakSpaceBound` include
-`stateBase rm`. The premises `hC`, `hw₁_fit`, `hfit₀_w₁`, `hopIn_fit`, `hopOut_fit`, and `hpeak_w₁`
-carry the same regime and packed-peak guards as `adjustRandStateTransition`. -/
+`stateBase rm`. The premises `hC` and `hw₁_fit` are guarded by `w₂ < w₁`; `hinitIn_width`,
+`hinitOut_fit`, and `hfit₀_w₁` are guarded by the packed target initialization peak fit; and
+`hop_ok` and `hpeak_w₁` forward the full `DSSim.liftObliv` guards (sequence validity, packed
+`ObliviousPeakFits`, prefix position, state/input boundedness and width, `CodeExecStore` execution
+witness, and `cert.initInv` prefix reachability). -/
 @[expose] noncomputable def adjustObliviousSequence {isExact : Bool} {rm : ResizeMode}
     {C a r w₁ w₂ : ℕ} {P : DSCode rm (wordBasis isExact) r}
     {S : ObliviousSequenceSpec.{u, v}}
     (cert : Randomized.ObliviousSequenceImpl.{u, v, z} P S w₁ w₁)
     (hC : w₂ < w₁ → w₁ ≤ C * w₂)
     (hw₁_fit : w₂ < w₁ → Fits w₂ w₁)
-    (hinitIn_width : cert.initInput.width = w₁)
+    (hinitIn_width : Fits w₂ (stateBase rm + packedWords cert.initPeak w₁ w₂) →
+      cert.initInput.width = w₁)
     (hout_width : cert.outWidth = w₁)
-    (henc_width : ∀ {ops : List S.Op}, S.ValidOpSeq ops → ∀ o ∈ ops, (cert.encodeOp o).width = w₁)
     (hinitIn_fit : PackedPortFits (inputBase true) w₁ w₂ cert.initInput.frontier)
     (hinitOut_fit : Fits w₂ (stateBase rm + packedWords cert.initPeak w₁ w₂) →
       PackedPortFits 0 w₁ w₂ cert.initOutLen)
     (hfit₀_w₁ : w₁ < w₂ → Fits w₂ (stateBase rm + packedWords cert.initPeak w₁ w₂) →
       Fits w₁ cert.initPeak)
-    (hopIn_fit : ∀ {ops : List S.Op}, S.ValidOpSeq ops →
+    (hop_ok : ∀ {ops pref : List S.Op} {st₁ : Cslib.WordRAM.AddressSpace} (o : S.Op),
+      S.ValidOpSeq ops →
       ObliviousPeakFits w₂
-        (fun pref o => stateBase rm + packedWords (cert.peakSpaceBound pref o) w₁ w₂) [] ops →
-      ∀ o ∈ ops, PackedPortFits (inputBase (opReadState rm)) w₁ w₂ (cert.encodeOp o).frontier)
-    (hopOut_fit : ∀ {ops : List S.Op}, S.ValidOpSeq ops →
-      ObliviousPeakFits w₂
-        (fun pref o => stateBase rm + packedWords (cert.peakSpaceBound pref o) w₁ w₂) [] ops →
-      ∀ o ∈ ops, PackedPortFits 0 w₁ w₂ (cert.outLen o))
+        (fun p op => stateBase rm + packedWords (cert.peakSpaceBound p op) w₁ w₂) [] ops →
+      pref ++ [o] <+: ops → st₁.Bounded → st₁.width = w₁ → (cert.encodeOp o).Bounded →
+      (∃ (T : ℝ≥0∞) (μ : PMF (AddressSpaceStore ThreeAddressSpacePort)),
+        CodeExecStore w₁ P.opCode
+          (callStore st₁ (cert.encodeOp o) cert.outWidth (cert.outLen o))
+          (threeAddressSpacePeak (cert.peakSpaceBound pref o) (cert.encodeOp o).frontier
+            (cert.outLen o)) T μ) →
+      (∃ (ν₀ : PMF (LatentState cert.Latent (AddressSpaceStore ThreeAddressSpacePort)))
+        (ν : PMF (SeqOutcome cert.Latent S.Result (AddressSpaceStore ThreeAddressSpacePort)))
+        (T_pref : ℝ≥0∞)
+        (t : SeqOutcome cert.Latent S.Result (AddressSpaceStore ThreeAddressSpacePort)),
+        cert.initInv (ν₀.map latentStatePort) ∧
+        Randomized.ExecSteps P S cert.Latent w₁ w₁ cert.outWidth cert.spaceBound
+          cert.peakSpaceBound cert.encodeOp cert.outLen cert.decodeOp [] pref
+          (ν₀.map SeqOutcome.ofLatentState) ν T_pref ∧
+        t ∈ ν.support ∧ t.data .state = st₁) →
+      (cert.encodeOp o).width = w₁ ∧
+        PackedPortFits (inputBase (opReadState rm)) w₁ w₂ (cert.encodeOp o).frontier ∧
+        PackedPortFits 0 w₁ w₂ (cert.outLen o))
     (hpeak_w₁ : w₁ < w₂ → ∀ {ops : List S.Op}, S.ValidOpSeq ops →
       ObliviousPeakFits w₂
         (fun pref o => stateBase rm + packedWords (cert.peakSpaceBound pref o) w₁ w₂) [] ops →
       ObliviousPeakFits w₁ cert.peakSpaceBound [] ops) :
     Randomized.ObliviousSequenceImpl.{u, v, z} (adjustRandDSCode isExact C a P) S w₂ w₂ :=
   (adjustRandDSSim P cert.outWidth cert.initFrontier cert.initPeak cert.initOutLen cert.initInput
-    hC hw₁_fit hinitIn_width hout_width hinitIn_fit hinitOut_fit).liftObliv cert
+    hC hw₁_fit (fun _ _ hfit₂ _ => hinitIn_width hfit₂) hout_width hinitIn_fit
+    (fun _ _ hfit₂ _ => hinitOut_fit hfit₂)).liftObliv cert
     (adjustRandStepFactor C a w₁ w₂ (asMaxConstBits P.initCode))
     (adjustRandStepFactor C a w₁ w₂ (asMaxConstBits P.opCode))
     (by exact div_one_sub_le_adjustRandStepFactor C a w₁ w₂ (asMaxConstBits P.initCode))
@@ -325,9 +313,7 @@ carry the same regime and packed-peak guards as `adjustRandStateTransition`. -/
           hfit.of_imp fun _ _ hf =>
             (fits_src_and_tgt (Nat.zero_lt_of_lt (two_lt_of_initIn_fit hinitIn_fit))
               hf (fun hlt => absurd hlt (Nat.not_lt.mpr hge))).1,
-        fun _ o _ hpref _ _ _ _ _ =>
-          let ho := hpref.subset (List.mem_append_right _ (List.mem_singleton_self o))
-          ⟨henc_width hv o ho, hopIn_fit hv hfit o ho, hopOut_fit hv hfit o ho⟩⟩)
+        fun _ o _ => hop_ok o hv hfit⟩)
 
 end Cslib.DataStructure.WordRAM.AddressSpace.WordSize
 
