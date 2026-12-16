@@ -283,6 +283,7 @@ public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Decision
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescentTour
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescentTourBounds
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescentTourRuns
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Clocked
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.AccProg
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple
