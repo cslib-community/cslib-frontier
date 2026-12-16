@@ -43,7 +43,6 @@ certificates are original formalization infrastructure over `DfsLevelDesc` and `
 
 ## Main results
 
-* `quotUniv_mul_cumRemFrom`: multiplicative telescoping of `quotUniv` across `cumRemFrom`.
 * `sub3SubtreeMatches_of_slice`: constructs `Sub3SubtreeMatches` from single-slice agreement via
   `extractNodeSeed_congr_of_slice` and `InnerTableMetaRep.congr`.
 * `DfsLookupTabRep.congr`: bitstream slice congruence for `DfsLookupTabRep`.
@@ -499,8 +498,7 @@ private theorem numNodes_mono_le (P : TreeSchedule) {j k : ℕ} (hjk : j ≤ k) 
   dsimp only [TreeSchedule.numNodes]
   exact Nat.pow_le_pow_right Nat.two_pos hm
 
-/-- Multiplicative telescoping of `quotUniv` across `cumRemFrom`. -/
-theorem quotUniv_mul_cumRemFrom (P : TreeSchedule) {ℓ₀ j : ℕ}
+private theorem quotUniv_mul_cumRemFrom (P : TreeSchedule) {ℓ₀ j : ℕ}
     (h1 : 1 ≤ ℓ₀) (hle : ℓ₀ ≤ j) :
     P.quotUniv j = P.quotUniv ℓ₀ * 2 ^ cumRemFrom P ℓ₀ j := by
   obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hle
