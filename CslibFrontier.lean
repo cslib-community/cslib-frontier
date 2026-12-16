@@ -3000,6 +3000,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Pair
 public import CslibFrontier.Computability.QueryComplexity.Quantum.ValueAdversary
 public import CslibFrontier.Tactic.Realize.Glue
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Security
+public import CslibFrontier.Computability.CostedIR.Combinators
 public import CslibFrontier.Computability.Distributed.CRDT.Emulation
 public import CslibFrontier.Foundations.Combinatorics.Digraph.Branching
 public import CslibFrontier.Computability.CellProbe.StaticLocalPRG
@@ -11351,6 +11352,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.LowerBou
 public import CslibFrontier.Foundations.Geometry.ComplementLogarithm
 public import CslibFrontier.Probability.OptimalStopping.FullInfoSecretary.Core
 public import CslibFrontier.Algorithms.Lean.StableMatching.Blocking
+public import CslibFrontier.Computability.CostedIR.Reductions.Basic
 public import CslibFrontier.Algorithms.WordRAM.PushRelabel.Discharge
 public import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotConflicts
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.DeterministicSpace
@@ -13267,6 +13269,7 @@ public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Realize
 public import CslibFrontier.Algorithms.Lean.TSP.MSTTour
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.HolmConnectivity.EulerTourAVL.Spec
 public import CslibFrontier.Crypto.Protocols.Threshold.DKG
+public import CslibFrontier.Computability.CostedIR.Reductions.Compose
 public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.FormulaWitness
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine
 public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.Prove
@@ -15515,6 +15518,7 @@ public import CslibFrontier.Computability.WordRAM.WordSize.BitStream
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.RowSampleRank
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Charpoly.ParameterDegree
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SkewDeterminant
+public import CslibFrontier.Computability.CostedIR.Reductions.Soundness
 public import CslibFrontier.Computability.Complexity.Problems.CMMSA.Size
 public import CslibFrontier.Probability.LocalitySensitiveHash.MinHash
 public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy
