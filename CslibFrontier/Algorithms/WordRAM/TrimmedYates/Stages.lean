@@ -110,20 +110,17 @@ private theorem passCode_preserves (i : Fin numRegs) :
     ¬ IsTabMod i → passCode.Preserves i :=
   tabulateDom_preserves i (passCellBody_preserves i)
 
-private theorem fits_signedEncode_yatesPass {w d B signMode : ℕ} {coord : Fin d}
-    {G : Finset (Fin d) → ℤ} (hG : ∀ Y, (G Y).natAbs ≤ B) (hfit : Fits w (8 * B + 4))
-    (X : Finset (Fin d)) :
-    Fits w (Signed.encode (yatesPass (if signMode = 0 then 1 else -1) coord G X)) := by
-  have hpass : (yatesPass (if signMode = 0 then 1 else -1) coord G X).natAbs ≤ 2 * B := by
+private theorem fits_signedEncode_yatesPass {w d B : ℕ} {c : ℤ} (hc : c.natAbs ≤ 1)
+    {coord : Fin d} {G : Finset (Fin d) → ℤ} (hG : ∀ Y, (G Y).natAbs ≤ B)
+    (hfit : Fits w (8 * B + 4)) (X : Finset (Fin d)) :
+    Fits w (Signed.encode (yatesPass c coord G X)) := by
+  have hpass : (yatesPass c coord G X).natAbs ≤ 2 * B := by
     unfold yatesPass
     split_ifs
-    · rw [one_zsmul]
-      exact (Int.natAbs_add_le _ _).trans
-        ((Nat.add_le_add (hG X) (hG _)).trans_eq (two_mul B).symm)
-    · rw [neg_one_zsmul]
-      exact (Int.natAbs_add_le _ _).trans
-        ((Nat.add_le_add (hG X) ((Int.natAbs_neg _).trans_le (hG _))).trans_eq
-          (two_mul B).symm)
+    · have hmul : (c • G (X.erase coord)).natAbs ≤ B := by
+        rw [zsmul_eq_mul, Int.natAbs_mul]
+        exact (Nat.mul_le_mul hc (hG _)).trans_eq (one_mul B)
+      exact (Int.natAbs_add_le _ _).trans ((Nat.add_le_add (hG X) hmul).trans_eq (two_mul B).symm)
     · exact (hG X).trans (Nat.le_mul_of_pos_left B Nat.two_pos)
   exact hfit.of_le ((Signed.encode_le_two_mul_add_one hpass).trans (by omega))
 
@@ -194,11 +191,8 @@ private theorem exec_passCode {w d domPtr free curRoot fbRoot cutoff signMode B 
     have hand_eq : setMask X &&& (1 <<< coord.val) =
         (if coord ∈ X then 2 ^ coord.val else 0) := by
       by_cases hcX : coord ∈ X <;> simp [Nat.shiftLeft_eq, Nat.and_two_pow, testBit_setMask, hcX]
-    have hfit_G (Y : Finset (Fin d)) : Fits w (Signed.encode (G_k Y)) :=
-      hfit_val.of_le ((Signed.encode_le_two_mul_add_one (hG_le Y)).trans (by omega))
     wram_exec * [passCellBody]
-    wram_call (exec_trieGet (bound := free) (fn := curFn)) [hcur_eq X hX_mem ▸ hfit_G X]
-      with u₁ ⟨hu₁_val, -, hu₁_mem, hu₁_regs⟩
+    wram_call (exec_trieGet (bound := free) (fn := curFn)) with u₁ ⟨hu₁_val, hu₁_mem, hu₁_regs⟩
     rw [hcur_eq X hX_mem] at hu₁_val
     by_cases hcX : coord ∈ X
     · have hpow_le : 2 ^ coord.val ≤ 2 ^ d := Nat.pow_le_pow_right Nat.two_pos coord.isLt.le
@@ -216,8 +210,8 @@ private theorem exec_passCode {w d domPtr free curRoot fbRoot cutoff signMode B 
       wram_exec * [hand_eq, ite_eq_left hcX, (Nat.two_pow_pos coord.val).ne', ← setMask_erase hcX]
       all_goals
         simp only [hc, ↓reduceIte] at hsel
-        wram_call (exec_trieGet (bound := free) (root := selRoot) (fn := selFn))
-          [hsel, hval_er ▸ hfit_G _] with u₄ ⟨hu₄_val, -, hu₄_mem, hu₄_regs⟩
+        wram_call (exec_trieGet (bound := free) (root := selRoot) (fn := selFn)) [hsel]
+          with u₄ ⟨hu₄_val, hu₄_mem, hu₄_regs⟩
         rw [hval_er] at hu₄_val
         wram_exec * -split [hu₄_val]
         refine WP.branch_eq (by regs_frame) (by regs_frame) (fun hsm0 => ?_) (fun hsm0 => ?_)
@@ -238,7 +232,7 @@ private theorem exec_passCode {w d domPtr free curRoot fbRoot cutoff signMode B 
       (cellFn := fun X => Signed.encode (yatesPass c coord G_k X))
       (T_cell := 18 * d + 47) x hz ho hd hdp hdl hfree hfree_pos
       hnd hdom hdom_below ⟨hbm, hcut, hsm, hcr, hfbr⟩ hInv_congr hcell hfit_free hfit_mask
-      (fun X _ => fits_signedEncode_yatesPass hG_le hfit_val X)
+      (fun X _ => fits_signedEncode_yatesPass (by cases signMode <;> simp [c]) hG_le hfit_val X)
   have he' : ExecWithin w passCode x y (dom.length * (32 * d + 63) + 9) :=
     he.mono (Nat.add_le_add_right (Nat.mul_le_mul_left _ (by omega)) 9)
   exact ⟨y, free', S', outFn, he', hysav, hyfree, hlo', hhi', hS', hyrep, hydom, hyframe,

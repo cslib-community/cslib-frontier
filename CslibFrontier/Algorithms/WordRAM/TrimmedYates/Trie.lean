@@ -111,17 +111,13 @@ theorem trieGet_preserves (i : Fin numRegs) :
     i.val < 18 ∨ 23 ≤ i.val → trieGet.Preserves i := by
   decide +kernel +revert
 
-/-- Look up `rTrieKey` in a depth-`Reg.dim` trie `rTrieRoot` in `9 d + 8` instructions, assuming
-the address bound, depth, key, and retrieved leaf value `fn key` fit a `w`-bit word, and certifying
-that the retrieved register `rTrieVal` fits a `w`-bit word. -/
 theorem exec_trieGet {w bound d root key : ℕ} {fn : ℕ → ℕ} (x : Data numRegs)
     (hz : x.regs rZero = 0) (ho : x.regs rOne = 1) (hd : x.regs Reg.dim = d)
     (hr : x.regs rTrieRoot = root) (hk : x.regs rTrieKey = key)
     (htrie : HoldsTrie x.mem bound d root fn)
-    (hfit_bound : Fits w bound) (hfit_d : Fits w d) (hfit_key : Fits w key)
-    (hfit_val : Fits w (fn key)) :
+    (hfit_bound : Fits w bound) (hfit_d : Fits w d) (hfit_key : Fits w key) :
     ∃ y, ExecWithin w trieGet x y (9 * d + 8) ∧
-      y.regs rTrieVal = fn key ∧ Fits w (y.regs rTrieVal) ∧ y.mem = x.mem ∧
+      y.regs rTrieVal = fn key ∧ y.mem = x.mem ∧
       ∀ i : Fin numRegs, i.val < 18 ∨ 23 ≤ i.val → y.regs i = x.regs i := by
   refine WP.exists_execWithin_preserves trieGet_preserves ?_
   wram_exec * [trieGet]
@@ -152,12 +148,9 @@ theorem exec_trieGet {w bound d root key : ℕ} {fn : ℕ → ℕ} (x : Data num
     simp only [TrieRep] at hrep_end
     rcases hrep_end with ⟨hc0, _, hf0⟩ | ⟨hpos, _, hmem_eq⟩
     · wram_exec * [hc0]
-      have hrv : (Data.set ⟨v, m⟩ rTrieVal 0).regs rTrieVal = fn key := by wram_simp [hval_end, hf0]
-      exact fun hf => ⟨hrv, hrv.symm ▸ hfit_val, by wram_simp [hum], hf⟩
+      exact fun hf => ⟨by wram_simp [hval_end, hf0], by wram_simp [hum], hf⟩
     · wram_exec * [Nat.pos_iff_ne_zero.mp hpos]
-      have hrv : (Data.set ⟨v, m⟩ rTrieVal (m (v rTrieCur))).regs rTrieVal = fn key := by
-        wram_simp [hval_end, hmem_eq, hum]
-      exact fun hf => ⟨hrv, hrv.symm ▸ hfit_val, by wram_simp [hum], hf⟩
+      exact fun hf => ⟨by wram_simp [hval_end, hmem_eq, hum], by wram_simp [hum], hf⟩
 
 /-- One bit-step of `trieSet`, allocating a 2-word zeroed child at `Reg.free` if absent. -/
 @[expose] def trieSetStep : Code .standard numRegs := ram[
@@ -346,7 +339,7 @@ theorem exec_trieSet {w lo d root key val free : ℕ} {S : Set ℕ} {fn : ℕ �
     (hrep : TrieRep x.mem d root S fn) (hkey_lt : key < 2 ^ d)
     (hfit_free : Fits w (free + 2 * d)) (hfit_key : Fits w key)
     (hfit_val : Fits w val) :
-    ∃ y S' free', ExecWithin w trieSet x y (14 * d + 6) ∧
+    ∃ y, ExecWithin w trieSet x y (14 * d + 6) ∧ ∃ S' free',
       y.regs Reg.free = free' ∧ free ≤ free' ∧ free' ≤ free + 2 * d ∧
       S' ⊆ Set.Ico lo free' ∧
       (∀ a, a < lo ∨ free' ≤ a → y.mem a = x.mem a) ∧
@@ -379,7 +372,7 @@ theorem exec_trieSet {w lo d root key val free : ℕ} {S : Set ℕ} {fn : ℕ �
       hfree_lo hroot hS (by simpa [x₀] using hrep) hfit_free hfit_d hfit_key hfit_val
   have htot : ExecWithin w trieSet x y (14 * d + 6) :=
     (hinit.seq (hloop.seq hstore)).mono (by omega)
-  refine ⟨y, S', free', htot, hyfree, hle1, hle2,
+  refine ⟨y, htot, S', free', hyfree, hle1, hle2,
     fun a ha => (hS' ha).elim (fun h => ⟨(hS h).1, (hS h).2.trans_le hle1⟩)
       fun h => ⟨hfree_lo.trans h.1, h.2⟩,
     fun a ha => hyframe a ?_, Nat.mod_eq_of_lt hkey_lt ▸ hyrep, hyfit,
@@ -391,26 +384,38 @@ theorem exec_trieSet {w lo d root key val free : ℕ} {S : Set ℕ} {fn : ℕ �
 
 private example :
     let x : Data numRegs :=
-      ((((Data.init [] |>.set rOne 1).set rTrieRoot 1).set rTrieVal 3).set Reg.free 3)
-        |>.write 1 3
-    (∃ y, ExecWithin 2 trieGet x y 8 ∧ y.regs rTrieVal = 3 ∧ Fits 2 (y.regs rTrieVal)) ∧
-    ∃ y free', ExecWithin 2 trieSet x y 6 ∧
-      ∀ a, (3 ≤ a ∧ a < free' ∨ Fits 2 (x.mem a)) → Fits 2 (y.mem a) := by
+      (((((Data.init [] |>.set rOne 1).set Reg.dim 1).set rTrieRoot 1).set rTrieVal 7).set
+          Reg.free 3)
+        |>.write 3 8
+    ∃ y free', ExecWithin 3 trieSet x y 20 ∧ 3 < free' ∧
+      ¬ Fits 3 (x.mem 3) ∧ Fits 3 (y.mem 1) ∧ Fits 3 (y.mem 3) := by
   let x : Data numRegs :=
-    ((((Data.init [] |>.set rOne 1).set rTrieRoot 1).set rTrieVal 3).set Reg.free 3)
-      |>.write 1 3
-  have hrep : TrieRep x.mem 0 1 {1, 2} (fun _ => 3) :=
-    Or.inr ⟨by decide, rfl, fun _ => by simp [x]⟩
+    (((((Data.init [] |>.set rOne 1).set Reg.dim 1).set rTrieRoot 1).set rTrieVal 7).set
+        Reg.free 3)
+      |>.write 3 8
+  have hrep : TrieRep x.mem 1 1 {1, 2} (fun _ => 0) :=
+    TrieRep.fresh_node 1 (by decide) (by simp [x]) (by simp [x])
   have hS : ({1, 2} : Set ℕ) ⊆ Set.Ico 1 3 := by
     rintro a (rfl | rfl) <;> decide
-  obtain ⟨y₁, he₁, hv₁, hf₁, -, -⟩ := exec_trieGet (w := 2) (bound := 3) (d := 0) (root := 1)
-    (key := 0) (fn := fun _ => 3) x (by decide) (by decide) (by decide) (by decide) (by decide)
-    (HoldsTrie.iff_exists_trieRep.mpr ⟨{1, 2}, hS, hrep⟩)
-    (by decide) (by decide) (by decide) (by decide)
-  obtain ⟨y₂, _, free', he₂, -, -, -, -, -, -, hf₂, -⟩ := exec_trieSet (w := 2) (lo := 1) (d := 0)
-    (root := 1) (key := 0) (val := 3) (free := 3) (S := {1, 2}) (fn := fun _ => 3) x
+  obtain ⟨y, he, S', free', -, -, -, hS', -, hrep', hfit', -⟩ := exec_trieSet (w := 3) (lo := 1)
+    (d := 1) (root := 1) (key := 0) (val := 7) (free := 3) (S := {1, 2}) (fn := fun _ => 0) x
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) hS hrep (by decide) (by decide) (by decide) (by decide)
-  exact ⟨⟨y₁, he₁, hv₁, hf₁⟩, y₂, free', he₂, hf₂⟩
+  obtain ⟨Sc, So, fnc, _, hdisj, -, rfl, htc, -, hfn⟩ :=
+    (trieRep_succ_iff (by decide) (by decide : 0 < 2)).1 hrep'
+  have hfn0 : fnc 0 = 7 := by simpa using (hfn 0).symm
+  have h3lt : 3 < free' := by
+    rcases htc with ⟨-, -, hf0⟩ | ⟨-, rfl, -⟩
+    · exact absurd (hf0 0) (by omega)
+    · have hmem : y.mem 1 ∈ ({1, 2} : Set ℕ) ∪ {y.mem 1, y.mem 1 + 1} ∪ So := by simp
+      have hlo := (hS' hmem).1
+      have hhi := (hS' hmem).2
+      have hne1 : y.mem 1 ≠ 1 := fun h =>
+        Set.disjoint_left.1 hdisj (by simp : (1 : ℕ) ∈ _) (Or.inl (by simp [h]))
+      have hne2 : y.mem 1 ≠ 2 := fun h =>
+        Set.disjoint_left.1 hdisj (by simp : (2 : ℕ) ∈ _) (Or.inl (by simp [h]))
+      omega
+  exact ⟨y, free', he, h3lt, by decide, hfit' 1 (.inr (by decide)),
+    hfit' 3 (.inl ⟨le_rfl, h3lt⟩)⟩
 
 end Cslib.Algorithms.WordRAM.TrimmedYates

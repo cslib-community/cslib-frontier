@@ -46,38 +46,6 @@ private theorem tripleSpace_mono {d a b : ℕ} (hab : a ≤ b) :
     tripleSpace d a ≤ tripleSpace d b := by
   unfold tripleSpace; gcongr
 
-private theorem fits_signedEncode_coveringProduct {w d W : ℕ} {f g : Finset (Fin d) → ℤ}
-    (hf_le : ∀ S, (f S).natAbs ≤ W) (hg_le : ∀ S, (g S).natAbs ≤ W)
-    (hfit_val : Fits w (valueEnvelope d W)) (C : Finset (Fin d)) :
-    Fits w (Signed.encode (coveringProduct f g C)) := by
-  have hcp : (coveringProduct f g C).natAbs ≤ 4 ^ d * W ^ 2 := by
-    rw [coveringProduct]
-    calc (∑ A ∈ C.powerset, ∑ B ∈ C.powerset, if A ∪ B = C then f A * g B else 0).natAbs
-        ≤ ∑ A ∈ C.powerset, (∑ B ∈ C.powerset, if A ∪ B = C then f A * g B else 0).natAbs :=
-          Int.natAbs_sum_le _ _
-      _ ≤ ∑ A ∈ C.powerset, ∑ B ∈ C.powerset, (if A ∪ B = C then f A * g B else 0).natAbs :=
-          Finset.sum_le_sum fun _ _ => Int.natAbs_sum_le _ _
-      _ ≤ ∑ _A ∈ C.powerset, ∑ _B ∈ C.powerset, W ^ 2 := by
-          refine Finset.sum_le_sum fun A _ => Finset.sum_le_sum fun B _ => ?_
-          split_ifs
-          · rw [Int.natAbs_mul, sq]
-            exact Nat.mul_le_mul (hf_le A) (hg_le B)
-          · exact Nat.zero_le _
-      _ = #C.powerset * (#C.powerset * W ^ 2) := by
-          simp only [Finset.sum_const, smul_eq_mul]
-      _ ≤ 2 ^ d * (2 ^ d * W ^ 2) := by
-          have hcard : #C.powerset ≤ 2 ^ d := by
-            rw [Finset.card_powerset]
-            exact Nat.pow_le_pow_right Nat.two_pos (by simpa using Finset.card_le_univ C)
-          gcongr
-      _ = 4 ^ d * W ^ 2 := by
-          rw [← mul_assoc, show (4 : ℕ) = 2 * 2 from rfl, Nat.mul_pow]
-  refine hfit_val.of_le ((Signed.encode_le_two_mul_add_one hcp).trans ?_)
-  have hmul : 4 ^ d * W ^ 2 ≤ 8 ^ d * (W + 1) ^ 2 :=
-    Nat.mul_le_mul (Nat.pow_le_pow_left (by decide) d) (Nat.pow_le_pow_left (by omega) 2)
-  dsimp only [valueEnvelope]
-  omega
-
 private theorem shortBranch_budget_le {d H_pos : ℕ} (hH : 1 ≤ H_pos) {n_b : ℕ}
     (hn : n_b ≤ 2 + (9 * d + 8)) :
     n_b + 1 ≤ 180 * (d + 1) ^ 2 * H_pos - (5 + (11 * d + 5) + 3) := by
@@ -323,13 +291,10 @@ private theorem exec_qLongBranch {w d s baseFree outBase qWorkStart rootF rootG 
       w₅.regs rTrieKey = setMask C ∧ w₅.regs rTrieRoot = w₄.mem (qHs + d) ∧ w₅.mem = w₄.mem := by
     wram_exec * [qHighReadCode, hw₄_read_q]
     wram_simp
-  have hqOut_C : qOutFn (setMask C) = Signed.encode (coveringProduct f g C) :=
-    hqOut_eq C ((hhigh_mem C).mpr ⟨subset_rfl, hsC⟩)
-  obtain ⟨w₆, he_get, hw₆_val, -, hw₆_mem, -⟩ :=
+  obtain ⟨w₆, he_get, hw₆_val, hw₆_mem, -⟩ :=
     exec_trieGet w₅ (by regs_frame) (by regs_frame) (by regs_frame) hw₅_root hw₅_key
       (by rwa [hw₅_mem]) hf_qef (by fits) (by fits [setMask_lt C])
-      (hqOut_C ▸ fits_signedEncode_coveringProduct hf_le hg_le hfit_val C)
-  rw [hqOut_C] at hw₆_val
+  rw [hqOut_eq C ((hhigh_mem C).mpr ⟨subset_rfl, hsC⟩)] at hw₆_val
   obtain ⟨n_el, hn_el, hex_el⟩ :=
     he_w0.seq (he_low.seq (he_flip.seq (he_w3.seq (he_qtr.seq (he_w5.seq he_get)))))
   rw [hsum_Hq, hys_len, hhigh_len] at hn_el
@@ -415,14 +380,11 @@ theorem exec_queryStep {w d s baseFree outBase rootF rootG qPtr preFs preGs preH
           v₀.regs rTrieRoot = preMem (preHs + d) ∧ v₀.mem = u₁.mem := by
         wram_exec * [qShortLoadCode, hu₁_ob _ hpHs_lt]
         wram_simp [hu₁_ob _ hpHs_lt]
-      have hpreOut_C : preOutFn (setMask C) = Signed.encode (coveringProduct f g C) :=
-        hpreOut_eq C (by omega)
-      obtain ⟨v₁, he_get, hv₁_val, -, hv₁_mem, -⟩ :=
+      obtain ⟨v₁, he_get, hv₁_val, hv₁_mem, -⟩ :=
         exec_trieGet (w := w) v₀ (by regs_frame) (by regs_frame) (by regs_frame) hv₀_root
           (by regs_frame) (hv₀_mem ▸ hpreOut_tr.congr_below fun _ _ => hu₁_ob _)
           (by fits) (by fits) (by fits [setMask_lt C])
-          (hpreOut_C ▸ fits_signedEncode_coveringProduct hf_le hg_le hfit_val C)
-      rw [hpreOut_C] at hv₁_val
+      rw [hpreOut_eq C (by omega)] at hv₁_val
       obtain ⟨n_b, hn_b, hex_b⟩ := he_ld.seq he_get
       exact ⟨v₁, ⟨n_b + 1, shortBranch_budget_le hH_pos1 hn_b,
         Exec.branch_pos (by simp [Cond.holds_lt, hu₁_clen, hu₁_s, hlt_Cs]) hex_b⟩, hv₁_val,

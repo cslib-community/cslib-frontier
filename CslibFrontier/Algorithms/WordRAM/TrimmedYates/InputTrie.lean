@@ -74,27 +74,20 @@ private theorem exec_trieAdd {w lo d root key free B : ℕ} {delta : ℤ}
         (fun m => Signed.encode (if m % 2 ^ d = key then fnZ key + delta else fnZ m)) := by
   have htrie_ro : HoldsTrie x.mem free d root (fun m => Signed.encode (fnZ m)) :=
     HoldsTrie.iff_exists_trieRep.mpr ⟨S, fun a ha => ⟨hlo.trans (hS ha).1, (hS ha).2⟩, hrep⟩
-  have hfit_old : Fits w (Signed.encode (fnZ key)) :=
-    hfit_val.of_le ((Signed.encode_le_two_mul_add_one (hfn_le key)).trans (by omega))
   have hfit_new : Fits w (Signed.encode (fnZ key + delta)) :=
     hfit_val.of_le ((Signed.encode_le_two_mul_add_one
       ((Int.natAbs_add_le _ _).trans (Nat.add_le_add (hfn_le key) hdelta_le))).trans (by omega))
   refine WP.exists_execWithin_preserves trieAdd_preserves ?_
   unfold trieAdd
-  wram_call (exec_trieGet (bound := free) (fn := fun m => Signed.encode (fnZ m))) [hfit_old]
-    with u₁ ⟨hu₁_val, -, hu₁_mem, hu₁_regs⟩
+  wram_call (exec_trieGet (bound := free) (fn := fun m => Signed.encode (fnZ m)))
+    with u₁ ⟨hu₁_val, hu₁_mem, hu₁_regs⟩
   wram_exec *
   wram_call (exec_signedAdd hfit_val (hfn_le key) hdelta_le)
     with u₃ ⟨hu₃_res, hu₃_mem, hu₃_regs⟩
   wram_exec *
-  obtain ⟨y, S', free', he₅, hyfree, hle1, hle2, hS', hyframe, hyrep, -, -⟩ :=
-    exec_trieSet (free := free) (val := Signed.encode (fnZ key + delta))
-      (u₃.set rTrieVal (Signed.encode (fnZ key + delta)))
-      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-      (by wram_simp) (by regs_frame) hroot hS
-      (by simpa only [Data.set_mem, hu₃_mem, hu₁_mem] using hrep) hkey_lt hfit_free hfit_key
-      hfit_new
-  wram_call he₅
+  wram_call (exec_trieSet (lo := lo) (free := free) (val := Signed.encode (fnZ key + delta)))
+      [hfit_new]
+    with y ⟨S', free', hyfree, hle1, hle2, hS', hyframe, hyrep, -, -⟩
   refine ⟨by omega, fun hf => ⟨hf, S', free', hyfree, hle1, hle2, hS', fun a ha => ?_,
     by simpa only [apply_ite Signed.encode] using hyrep⟩⟩
   simp only [hyframe a ha, Data.set_mem, hu₃_mem, hu₁_mem]

@@ -143,14 +143,11 @@ theorem exec_tabulateDom {w d domPtr free T_cell : ℕ}
     wram_exec * [tabulateDomStep, hrmk, hrsz]
     wram_call (hcell (p := p)) with u₁ ⟨hu₁_val, hu₁_mem, hu₁_regs⟩
     · wram_exec *
-      obtain ⟨u₃, S', free', he_set, hu₃_free, hcf_le', hfree'_le, hS'_sub, hu₃_frame, hu₃_rep,
-          hu₃_fit, hu₃_regs⟩ :=
-        exec_trieSet (lo := free) (free := curFree) ((u₁.set rTrieRoot free).set rTrieKey
-          (setMask dom[p])) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-          (by regs_frame) (by regs_frame) (by regs_frame) (by omega) hS_sub
-          (by simpa only [Data.set_mem, hu₁_mem] using hsrep) (setMask_lt _) hcf_fit
-          (by fits [setMask_lt dom[p]]) (hfit_cell _ (List.getElem_mem hp))
-      wram_call he_set
+      wram_call (exec_trieSet (lo := free) (free := curFree))
+          [setMask_lt dom[p], hfit_mask.of_le (setMask_lt dom[p]).le,
+            hfit_cell _ (List.getElem_mem hp)]
+        with u₃ ⟨S', free', hu₃_free, hcf_le', hfree'_le, hS'_sub, hu₃_frame, hu₃_rep, hu₃_fit,
+          hu₃_regs⟩
       wram_exec *
       refine ⟨⟨fun i hi => ?_, by regs_frame, free', S', _, by regs_frame, by omega,
         by rw [mul_add]; omega, hS'_sub, hu₃_rep, fun q hq hqp => ?_, fun a ha => ?_,
@@ -252,19 +249,12 @@ theorem exec_tabulateMul {w d domPtr free rootF rootG B : ℕ}
     have hmlt := setMask_lt dom[p]
     have htF := htrieF.congr_below fun _ _ => hsmem _
     have htG := htrieG.congr_below fun _ _ => hsmem _
-    have hfitF : Fits w (fnF (setMask dom[p])) := by
-      rw [(hvalF _ hXp).1]
-      exact hfit_val.of_le ((Signed.encode_le_two_mul_add_one (hvalF _ hXp).2).trans (by omega))
-    have hfitG : Fits w (fnG (setMask dom[p])) := by
-      rw [(hvalG _ hXp).1]
-      exact hfit_val.of_le ((Signed.encode_le_two_mul_add_one (hvalG _ hXp).2).trans (by omega))
     wram_exec * [mulCellBody]
-    wram_call (exec_trieGet (bound := free) (fn := fnF)) [hfitF]
-      with u₁ ⟨hu₁_val, -, hu₁_mem, hu₁_regs⟩
+    wram_call (exec_trieGet (bound := free) (fn := fnF)) with u₁ ⟨hu₁_val, hu₁_mem, hu₁_regs⟩
     rw [(hvalF _ hXp).1] at hu₁_val
     wram_exec *
-    wram_call (exec_trieGet (bound := free) (root := rootG) (fn := fnG)) [hfitG]
-      with u₃ ⟨hu₃_val, -, hu₃_mem, hu₃_regs⟩
+    wram_call (exec_trieGet (bound := free) (root := rootG) (fn := fnG))
+      with u₃ ⟨hu₃_val, hu₃_mem, hu₃_regs⟩
     rw [(hvalG _ hXp).1] at hu₃_val
     wram_exec *
     wram_call (exec_signedMul hfit_val (hvalF _ hXp).2 (hvalG _ hXp).2 (hvalFG _ hXp))
