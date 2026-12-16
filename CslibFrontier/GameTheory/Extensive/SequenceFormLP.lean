@@ -384,17 +384,14 @@ increases expected payoff. -/
 information set and its restriction is a behavior Nash equilibrium of `T.restrictInfoSet P hP`. -/
 theorem ExtensiveTree.isBehaviorNash_restrictInfoSet_iff [DecidableEq ι]
     [∀ i h, Fintype (Act i h)] {P : ∀ i, H i → Prop} {T : ExtensiveTree ι H Act}
-    {hP : ∀ i h, T.OccursInfoSet i h → P i h} {β : ∀ i, ∀ h : H i, Act i h → ℝ} :
+    (hP : ∀ i h, T.OccursInfoSet i h → P i h) {β : ∀ i, ∀ h : H i, Act i h → ℝ} :
     T.IsBehaviorNash β ↔ (∀ i, IsBehaviorStrategy (β i)) ∧
       (T.restrictInfoSet P hP).IsBehaviorNash (fun i (h : {h : H i // P i h}) => β i h.val) := by
   have hupd (i : ι) (γ : ∀ h : H i, Act i h → ℝ) :
       (fun j (h : {h : H j // P j h}) => Function.update β i γ j h.val) =
-        Function.update (fun j (h : {h : H j // P j h}) => β j h.val) i (fun h => γ h.val) := by
-    funext j h
-    by_cases hji : j = i
-    · subst hji
-      simp
-    · simp [hji]
+        Function.update (fun j (h : {h : H j // P j h}) => β j h.val) i (fun h => γ h.val) :=
+    funext fun j => Function.apply_update
+      (fun j (x : ∀ h : H j, Act j h → ℝ) (h : {h : H j // P j h}) => x h.val) β i γ j
   refine ⟨fun hN => ⟨hN.1, fun i h => hN.1 i h.val, fun i γ hγ => ?_⟩,
     fun ⟨hbeh, hN⟩ => ⟨hbeh, fun i γ hγ => ?_⟩⟩
   · classical
@@ -481,7 +478,8 @@ theorem exists_isBehaviorNash [Finite ι] [DecidableEq ι] [∀ i h, Fintype (Ac
     by_cases hh : T.OccursInfoSet i h
     · simpa [β, hh] using hβ'.1 i ⟨h, hh⟩
     · simpa [β, hh] using isBehaviorStrategy_pureToBehavior (fun _ => Classical.arbitrary _) h
-  exact ⟨β, ExtensiveTree.isBehaviorNash_restrictInfoSet_iff.2 ⟨hbeh, hrestr ▸ hβ'⟩⟩
+  exact ⟨β, (ExtensiveTree.isBehaviorNash_restrictInfoSet_iff fun _ _ h => h).2
+    ⟨hbeh, hrestr ▸ hβ'⟩⟩
 
 end BehaviorNash
 

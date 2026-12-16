@@ -81,6 +81,7 @@ register_result "extensive-sequence-form-lp-minimax" where
     sequence-form Nash equilibria (exists_isSeqNash), and, under ExtensiveTree.IsZeroSum \
     (z.payoff false + z.payoff true = 0 at every leaf), LP minimax duality and minimax \
     behavioral Nash equilibria (exists_seq_lp_minimax, exists_behavior_minimax). For any \
-    [Finite ι] players with [DecidableEq ι], information-set types H i of any size, and \
-    PerfectRecall T i for every player, a behavioral Nash equilibrium exists \
-    (exists_isBehaviorNash). Lemke's LCP pivoting algorithm remains open in #7789."
+    [Finite ι] players with [DecidableEq ι], [∀ i h, Fintype (Act i h)] and \
+    [∀ i h, Nonempty (Act i h)] (at every information set, occurring or not), information-set \
+    types H i of any size, and PerfectRecall T i for every player, a behavioral Nash equilibrium \
+    exists (exists_isBehaviorNash). Lemke's LCP pivoting algorithm remains open in #7789."
