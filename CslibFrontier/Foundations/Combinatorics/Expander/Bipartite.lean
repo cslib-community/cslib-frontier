@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Karn Seth
 -/
 
 module
@@ -11,10 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Combinatorics.Enumerative.DoubleCounting
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Prod
 
 /-!
 # Vertex expansion of bipartite graphs
@@ -100,6 +97,48 @@ variable {G}
 theorem mem_uniqueNeighbors {S : Finset ι} {j : κ} :
     j ∈ uniqueNeighbors G S ↔ #(S.bipartiteBelow G j) = 1 := by
   simp [uniqueNeighbors]
+
+/-- A right vertex is a unique neighbour of `S` exactly when it is adjacent to a unique vertex of
+`S`. -/
+theorem mem_uniqueNeighbors_iff {S : Finset ι} {j : κ} :
+    j ∈ uniqueNeighbors G S ↔ ∃ i ∈ S, G i j ∧ ∀ i' ∈ S, G i' j → i' = i := by
+  rw [mem_uniqueNeighbors, card_eq_one]
+  constructor
+  · rintro ⟨i, hi⟩
+    have hmem : i ∈ S.bipartiteBelow G j := hi ▸ mem_singleton_self i
+    rw [mem_bipartiteBelow] at hmem
+    refine ⟨i, hmem.1, hmem.2, fun i' hi' hij => ?_⟩
+    have : i' ∈ S.bipartiteBelow G j := (mem_bipartiteBelow G).2 ⟨hi', hij⟩
+    rwa [hi, mem_singleton] at this
+  · rintro ⟨i, hi, hij, huniq⟩
+    refine ⟨i, eq_singleton_iff_unique_mem.2
+      ⟨(mem_bipartiteBelow G).2 ⟨hi, hij⟩, fun i' hi' => ?_⟩⟩
+    rw [mem_bipartiteBelow] at hi'
+    exact huniq i' hi'.1 hi'.2
+
+/-- A unique neighbour of `S'` whose unique neighbour lies in a subset `S ⊆ S'` is a unique
+neighbour of `S`. -/
+theorem mem_uniqueNeighbors_of_subset {S S' : Finset ι} {i : ι} {j : κ} (hS : S ⊆ S')
+    (hi : i ∈ S) (hij : G i j) (huniq : ∀ i' ∈ S', G i' j → i' = i) :
+    j ∈ uniqueNeighbors G S :=
+  mem_uniqueNeighbors_iff.2 ⟨i, hi, hij, fun i' hi' => huniq i' (hS hi')⟩
+
+/-- The unique neighbours of a union lie in the union of the unique neighbours. -/
+theorem uniqueNeighbors_union_subset [DecidableEq ι] [DecidableEq κ] (S₁ S₂ : Finset ι) :
+    uniqueNeighbors G (S₁ ∪ S₂) ⊆ uniqueNeighbors G S₁ ∪ uniqueNeighbors G S₂ := by
+  intro j hj
+  obtain ⟨i, hi, hij, huniq⟩ := mem_uniqueNeighbors_iff.1 hj
+  rcases mem_union.1 hi with hi | hi
+  · exact mem_union_left _ (mem_uniqueNeighbors_of_subset subset_union_left hi hij huniq)
+  · exact mem_union_right _ (mem_uniqueNeighbors_of_subset subset_union_right hi hij huniq)
+
+@[simp] theorem neighbors_empty : neighbors G (∅ : Finset ι) = ∅ := by
+  ext j
+  simp
+
+@[simp] theorem uniqueNeighbors_empty : uniqueNeighbors G (∅ : Finset ι) = ∅ := by
+  ext j
+  simp [mem_uniqueNeighbors_iff]
 
 /-- Unique neighbours are neighbours. -/
 theorem uniqueNeighbors_subset_neighbors (S : Finset ι) : uniqueNeighbors G S ⊆ neighbors G S := by
@@ -259,5 +298,41 @@ theorem card_badMaps_le (L R deg s t : ℕ) :
     _ = L.choose s * R.choose t * (t ^ (deg * s) * R ^ (deg * (L - s))) := by
         rw [card_product, card_powersetCard, card_powersetCard, card_univ, card_univ,
           Fintype.card_fin, Fintype.card_fin]
+
+/-- If the union bound on maps taking some `s`-set into a `t`-set beats the sample
+space size, some degree-`deg` map takes every set of size at least `s` to more than
+`t` neighbours. -/
+theorem exists_bipartite_expander (L R deg s t : ℕ) (ht : t < R)
+    (hineq : Nat.choose L s * Nat.choose R t * t ^ (deg * s) < R ^ (deg * s)) :
+    ∃ f : Fin L → Fin deg → Fin R,
+      ∀ S : Finset (Fin L), s ≤ S.card →
+        t < (S.biUnion fun x => Finset.univ.image (f x)).card := by
+  classical
+  by_cases hs : s ≤ L
+  case neg => exact ⟨fun _ _ => ⟨t, ht⟩, fun S hS => False.elim
+      (hs (hS.trans (by simpa using card_le_univ S)))⟩
+  let Ω := Fin L → Fin deg → Fin R
+  have hRpos : 0 < R := by omega
+  have hallBad_card :
+      (badMaps L R deg s t).card < (Finset.univ : Finset Ω).card := by
+    have h1 := card_badMaps_le L R deg s t
+    have h2 : L.choose s * R.choose t * (t ^ (deg * s) * R ^ (deg * (L - s))) <
+        R ^ (deg * s) * R ^ (deg * (L - s)) := by
+      rw [← mul_assoc]
+      exact Nat.mul_lt_mul_of_pos_right hineq (pow_pos hRpos _)
+    have h3 : R ^ (deg * s) * R ^ (deg * (L - s)) = (Finset.univ : Finset Ω).card := by
+      have hcardΩ : (Finset.univ : Finset Ω).card = R ^ (deg * L) := by simp [Ω, ← pow_mul]
+      rw [hcardΩ, ← pow_add, ← mul_add, show s + (L - s) = L by omega]
+    exact h1.trans_lt (h2.trans_eq h3)
+  obtain ⟨f, _, hf_not⟩ := Finset.exists_mem_notMem_of_card_lt_card hallBad_card
+  refine ⟨f, fun S hSc => ?_⟩
+  by_contra hlt
+  obtain ⟨S', hS'sub, hS'card⟩ := Finset.exists_subset_card_eq hSc
+  have hle_S' : (S'.biUnion fun x => Finset.univ.image (f x)).card ≤ t :=
+    (Finset.card_le_card (Finset.biUnion_subset_biUnion_of_subset_left _ hS'sub)).trans (by omega)
+  obtain ⟨T, hTsub, hTcard⟩ :=
+    Finset.exists_superset_card_eq hle_S' (by simp [Fintype.card_fin]; omega)
+  exact hf_not (mem_badMaps.2 ⟨S', hS'card, T, hTcard, fun x hx b =>
+    hTsub (Finset.mem_biUnion.2 ⟨x, hx, Finset.mem_image.2 ⟨b, Finset.mem_univ _, rfl⟩⟩)⟩)
 
 end Cslib.Bipartite

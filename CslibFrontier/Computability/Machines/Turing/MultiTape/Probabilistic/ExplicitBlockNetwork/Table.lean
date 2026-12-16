@@ -91,10 +91,10 @@ variable (e : State ≃ Fin s) (b : ℕ)
 /-- **The control record of a number**, on plain data: the state from the quotient by
 `b ^ (k + 1) * 3` (capped at `s`), the offsets as digits in base `b` and the output track from the
 remainder. -/
-@[expose] def decodeControlData (n : ℕ) : ControlData k State :=
-  (stateOfFin e ⟨min s (n / (b ^ (k + 1) * 3)) % (s + 1), Nat.mod_lt _ (by omega)⟩,
-    fun head => n % (b ^ (k + 1) * 3) / 3 / b ^ ((finSuccEquiv k).symm head : ℕ) % b,
-    OutputSummary.equivFin.symm ⟨n % (b ^ (k + 1) * 3) % 3, Nat.mod_lt _ (by omega)⟩)
+@[expose] def decodeControlData (n : ℕ) : ControlData k State where
+  state := stateOfFin e ⟨min s (n / (b ^ (k + 1) * 3)) % (s + 1), Nat.mod_lt _ (by omega)⟩
+  offsets head := n % (b ^ (k + 1) * 3) / 3 / b ^ ((finSuccEquiv k).symm head : ℕ) % b
+  track := OutputSummary.equivFin.symm ⟨n % (b ^ (k + 1) * 3) % 3, Nat.mod_lt _ (by omega)⟩
 
 /-- **Decoding control records inverts their numbering.** -/
 theorem decodeControlData_controlEquiv [NeZero b] (c : BlockControl k State b) :
@@ -125,7 +125,7 @@ theorem decodeControlData_controlEquiv [NeZero b] (c : BlockControl k State b) :
 /-- The control record entering an interval from a letter number: the decoded record of a control
 letter, and the default record of block contents. -/
 @[expose] def controlDataOfNum (n : ℕ) : ControlData k State :=
-  if n < controlCount k s b then decodeControlData e b n else (none, fun _ => 0, .empty)
+  if n < controlCount k s b then decodeControlData e b n else ⟨none, fun _ => 0, .empty⟩
 
 /-- The cell `r` of the block contents numbered `n`, blank for a control record. -/
 @[expose] def contentsCellNum (k s b n r : ℕ) : Option Bool :=
@@ -192,9 +192,9 @@ theorem acceptWeight_decodeLetter (n : ℕ) :
     acceptWeight (decodeLetter (k := k) e b n) = acceptNum k s b n := by
   unfold decodeLetter acceptNum
   by_cases h : n < controlCount k s b
-  · have htr : (decodeControlData (k := k) e b n).2.2 = ((controlEquiv e).symm ⟨n, h⟩).track := by
+  · have htr : (decodeControlData (k := k) e b n).track = ((controlEquiv e).symm ⟨n, h⟩).track := by
       simpa only [Equiv.apply_symm_apply, controlData] using
-        congrArg (·.2.2) (decodeControlData_controlEquiv e b ((controlEquiv e).symm ⟨n, h⟩))
+        congrArg (·.track) (decodeControlData_controlEquiv e b ((controlEquiv e).symm ⟨n, h⟩))
     simp only [h, ↓reduceDIte, acceptWeight, ← htr, decodeControlData, equivFin_symm_eq_accept_iff,
       true_and]
   · simp only [h, ↓reduceDIte, acceptWeight, false_and, ↓reduceIte]
@@ -262,7 +262,7 @@ open scoped Classical in
 record and block contents. -/
 theorem card_intervalHolds (i : Fin q) {x : BlockEdge k q → BlockLetter k State b}
     {cOut : BlockControl k State b} {wOut : Fin k → Fin 3 → ZMod b → Option Bool}
-    (hc : x (.inl i) = .inl cOut) (hw : ∀ h d, x (.inr (i, h, d)) = .inr (wOut h d)) :
+    (hc : x (.control i) = .inl cOut) (hw : ∀ h d, x (.window i h d) = .inr (wOut h d)) :
     (Finset.univ.filter fun u => machine.IntervalHolds input b σ i x u).card =
       machine.intervalCount b input (scheduleBlock σ i) (σ i) (machine.inControl b i x)
         (inWindow σ i x) cOut wOut := by
@@ -277,7 +277,8 @@ theorem card_intervalHolds (i : Fin q) {x : BlockEdge k q → BlockLetter k Stat
 open scoped Classical in
 /-- The tensor of an interval vanishes when a letter leaving it has the wrong kind. -/
 theorem card_intervalHolds_eq_zero (i : Fin q) {x : BlockEdge k q → BlockLetter k State b}
-    (hx : ¬ ((∃ cOut, x (.inl i) = .inl cOut) ∧ ∀ h d, ∃ w, x (.inr (i, h, d)) = .inr w)) :
+    (hx : ¬ ((∃ cOut, x (.control i) = .inl cOut) ∧
+      ∀ h d, ∃ w, x (.window i h d) = .inr w)) :
     (Finset.univ.filter fun u => machine.IntervalHolds input b σ i x u).card = 0 := by
   rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
   rintro u - ⟨cOut, wOut, -, hc, hw⟩
@@ -303,7 +304,7 @@ variable (e : State ≃ Fin s) (b : ℕ)
 
 /-- The control record entering interval `i`, from the letter numbers `L` of the edges. -/
 @[expose] def inControlNum (initial : State) (L : ℕ → ℕ) (i : ℕ) : ControlData k State :=
-  if i = 0 then (some initial, fun _ => 0, .empty) else controlDataOfNum e b (L (i - 1))
+  if i = 0 then ⟨some initial, fun _ => 0, .empty⟩ else controlDataOfNum e b (L (i - 1))
 
 /-- The cells of the window of work tape `h` entering interval `i`, from the letter numbers `L`
 of the edges of a schedule number `σ` with `q` intervals. -/
@@ -371,22 +372,22 @@ theorem blockNetwork_tensor_decodeLetter (σ : ℕ) (u : Fin q ⊕ BlockEdge k q
         (explicitVertexEquiv k q (letterBits k s b) (.inl u)) := by
   set x : BlockEdge k q → BlockLetter k State b :=
     fun e' => decodeLetter e b (L (blockEdgeEquiv k q e'))
-  have hxl (i : Fin q) : x (.inl i) = decodeLetter e b (L i) := by
-    simp only [x, val_blockEdgeEquiv_inl]
-  have hxr (i' : Fin q) h d : x (.inr (i', h, d)) =
+  have hxl (i : Fin q) : x (.control i) = decodeLetter e b (L i) := by
+    simp only [x, val_blockEdgeEquiv_control]
+  have hxr (i' : Fin q) h d : x (.window i' h d) =
       decodeLetter e b (L (q + (d + 3 * h + k * 3 * i'))) := by
-    simp only [x, val_blockEdgeEquiv_inr]
+    simp only [x, val_blockEdgeEquiv_window]
   have hc3 {c : ℕ} (hc : c ∈ List.range (3 * b)) : c / b < 3 :=
     Nat.div_lt_of_lt_mul (by simpa only [Nat.mul_comm] using List.mem_range.mp hc)
-  rcases u with i | i | ⟨i, h₀, d₀⟩
+  rcases u with i | (i | ⟨i, h₀, d₀⟩)
   · rw [val_explicitVertexEquiv_interval, oldEntryNum, ite_eq_left i.isLt, intervalEntryNum,
       blockNetwork_tensor_interval]
     split_ifs with hcond
     · obtain ⟨hctl, hblk⟩ := hcond
-      have hc : x (.inl i) = .inl (x (.inl i)).control := by
+      have hc : x (.control i) = .inl (x (.control i)).control := by
         obtain ⟨c, hc⟩ := (exists_decodeLetter_eq_inl_iff e b _).mpr hctl
         exact (hxl i).trans hc ▸ rfl
-      have hw : ∀ h d, x (.inr (i, h, d)) = .inr (x (.inr (i, h, d))).contents := fun h d => by
+      have hw : ∀ h d, x (.window i h d) = .inr (x (.window i h d)).contents := fun h d => by
         obtain ⟨w, hw⟩ := (exists_decodeLetter_eq_inr_iff e b _).mpr (hblk h d)
         exact (hxr i h d).trans hw ▸ rfl
       rw [card_intervalHolds machine input b _ i hc hw, ← localIntervalCount_eq_intervalCount]
@@ -410,10 +411,10 @@ theorem blockNetwork_tensor_decodeLetter (σ : ℕ) (u : Fin q ⊕ BlockEdge k q
     · exact card_intervalHolds_eq_zero machine input b _ i fun ⟨⟨c, hc⟩, hw⟩ => hcond
         ⟨(exists_decodeLetter_eq_inl_iff e b _).mp ⟨c, (hxl i).symm.trans hc⟩, fun h d =>
           (exists_decodeLetter_eq_inr_iff e b _).mp ((hw h d).imp fun _ => (hxr i h d).symm.trans)⟩
-  · rw [val_explicitVertexEquiv_sink, val_blockEdgeEquiv_inl, oldEntryNum,
+  · rw [val_explicitVertexEquiv_sink, val_blockEdgeEquiv_control, oldEntryNum,
       ite_eq_right (by omega), blockNetwork_tensor_controlSink, Nat.add_sub_cancel_left, hxl,
       acceptWeight_decodeLetter]
-  · rw [val_explicitVertexEquiv_sink, val_blockEdgeEquiv_inr, oldEntryNum,
+  · rw [val_explicitVertexEquiv_sink, val_blockEdgeEquiv_window, oldEntryNum,
       ite_eq_right (by omega), ite_eq_right (by omega), blockNetwork_tensor_blockSink]
 
 end TensorEq

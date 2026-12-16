@@ -95,7 +95,6 @@ Ordered first-order complexity follows Immerman: structures on {0, …, n-1} wit
 Numeric predicates are computed from the universe size, not supplied as unverified input tables.
 
 - **Projection refinements** ([#4394](https://github.com/cslib-community/cslib-frontier/issues/4394)): first-order and quantifier-free projection refinements (`≤_fop`, `≤_qfp`) of ordered `REACH` `NL`-completeness, and order-free projection reducibility on arbitrary finite structure classes.
-- **Circuit Value P-completeness** ([#1245](https://github.com/cslib-community/cslib-frontier/issues/1245)): Circuit Value is P-complete under first-order reductions, via `REACHa → MCVP → CVP` (Immerman, Theorem 3.26 and Exercise 3.28), the first-order alternating-logspace simulation of polynomial-time machines, and the translation to `encCircuitValue`.
 - **Native NL closure facts:** NL^NL = NL.
 - **Further logical characterizations:** on ordered structures, DLOGTIME-uniform AC⁰ = FO(≤, BIT) (Barrington–Immerman–Straubing); then order-invariant and fixed-point queries and uniform translations between syntax, structures and algorithms.
 - **Logical lower-bound methods**: Ehrenfeucht–Fraïssé games with constants, Gaifman's normal form, and fixed-point expressiveness with Cai–Fürer–Immerman separations, linked to the ordered capture theorems, where FO(≤, BIT) defines EVEN.
@@ -137,7 +136,6 @@ Define logspace and DLOGTIME uniformity with explicit gate-address, direct-conne
 
 ### Approximation and PCP
 
-- **Håstad's optimal MAX-E3SAT hardness** ([#8364](https://github.com/cslib-community/cslib-frontier/issues/8364)): for `0 < ε < 1/8`, NP-hardness of distinguishing satisfiable E3-CNF formulas from those where every assignment satisfies at most `7/8 + ε` of the clauses (Theorem 6.5), via the perfect-completeness test of Section 6.
 - **MAX 2-SAT**: APX-hardness with explicit inapproximability constants, and a gap-preserving reduction from MAX 2-SAT to unweighted MAX CUT.
 - **Approximation classes and gap reductions:** `APX` and `APX`-completeness, CSP approximation classifications and relaxation gaps, and the 2-to-2 games theorem, with assumptions such as the Unique Games Conjecture stated explicitly.
 - **Approximation algorithms** ([#3230](https://github.com/cslib-community/cslib-frontier/issues/3230)): a general interface for approximation ratios of optimization problems connecting polynomial-time algorithms and matching hardness results, and further LP and SDP rounding algorithms.
