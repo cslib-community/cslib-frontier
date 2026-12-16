@@ -508,6 +508,19 @@ theorem variableRailPoint_bounds (F : Formula n) (rank : ℕ) (exit : Bool)
   have hy := variableRailPoint_height F rank exit hrank
   exact ⟨by omega, hx.le, by omega, hy.2⟩
 
+/-- New fan vertices lie in the fan column, strictly west of the station rail. -/
+theorem placedFanTile_newPositions_columns (F : Formula n) (lane : Fin (grouped F).length)
+    {p : Point} (hp : p ∈ (placedFanTile F lane).positions.drop 4) :
+    (288 * F.length + 47 : ℕ) ≤ p.1 ∧ p.1 < (288 * F.length + 92 : ℕ) := by
+  simp only [placedFanTile, Graph.OrthogonalDrawing.translate, ← List.map_drop] at hp
+  obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
+  have inside := ExclusiveOr.slabDrawing_newPositions_between_walls false q hq
+  have rail := variableRailPoint_column F 0 false
+  change fanRight F + 45 = _ at rail
+  change (288 * F.length + 47 : ℕ) ≤ q.1 + fanRight F ∧
+    q.1 + fanRight F < (288 * F.length + 92 : ℕ)
+  omega
+
 /-- The height of the final spare port, just inside the upper return corridor. -/
 theorem variableRailPoint_last_height (F : Formula n) :
     (variableRailPoint F (2 * n + 1) true).2 = (60 * F.length + 40 * n + 36 : ℕ) := by
@@ -756,7 +769,8 @@ private theorem station_exit_mono (F : Formula n) :
   (strictMono_nat_of_lt_succ fun i =>
     (variableRailPoint_order F i).2.trans (variableRailPoint_order F (i + 1)).1).monotone
 
-private theorem variableRailPoint_lt (F : Formula n) {a b : ℕ} (hab : a < b)
+/-- Both terminals of an earlier station lie below both terminals of a later one. -/
+theorem variableRailPoint_lt (F : Formula n) {a b : ℕ} (hab : a < b)
     (e f : Bool) : (variableRailPoint F a e).2 < (variableRailPoint F b f).2 := by
   have ha := (variableRailPoint_order F a).1.le
   have hb := (variableRailPoint_order F b).1.le
@@ -1039,6 +1053,21 @@ theorem variableComplement_terminals (F : Formula n) (v : Fin (n + 1)) :
   rw [variableComplement, ExclusiveOr.complementDrawing_terminals]
   simp only [variableRailPoint]
 
+/-- A new complement vertex lies strictly east of the variable rail. -/
+theorem variableComplement_newPositions_east (F : Formula n) (v : Fin (n + 1)) {p : Point}
+    (hp : p ∈ (variableComplement F v).positions.drop 4) :
+    (288 * F.length + 92 : ℕ) < p.1 := by
+  have h := variableRailPoint_column F 0 false
+  change fanRight F + 45 = _ at h
+  rw [← h]
+  exact ExclusiveOr.complementDrawing_newPositions_east _ _ _ _ _ hp
+
+private theorem complementStationBands_separated (F : Formula n) {u v : Fin (n + 1)}
+    (h : u < v) :
+    ((variableRailPoint F (2 * u.val + 1) true).2 : ℝ) <
+      ((variableRailPoint F (2 * v.val) false).2 : ℝ) := by
+  exact_mod_cast (variableRailPoint_lt F (show 2 * u.val + 1 < 2 * v.val by omega) true false)
+
 /-- The only possible contacts on the variable rail are the four signed-station terminals. -/
 theorem variableComplement_rail_contact (F : Formula n) (v : Fin (n + 1))
     {r : Route} (hr : r ∈ (variableComplement F v).routes) {p : ℝ × ℝ}
@@ -1062,13 +1091,8 @@ theorem variableComplement_disjoint (F : Formula n) {u v : Fin (n + 1)} (huv : u
     (hs : s ∈ (variableComplement F v).routes) : Disjoint (support r) (support s) := by
   apply Set.disjoint_left.mpr
   intro p hp hq
-  have horder : (variableRailPoint F (2 * u.val + 1) true).2 <
-      (variableRailPoint F (2 * v.val) false).2 :=
-    variableRailPoint_lt F (by omega) true false
-  have hlt : ((variableRailPoint F (2 * u.val + 1) true).2 : ℝ) <
-      ((variableRailPoint F (2 * v.val) false).2 : ℝ) := by exact_mod_cast horder
   exact (not_lt_of_ge ((variableComplement_bounds F v hs hq).2.1.trans
-    (variableComplement_bounds F u hr hp).2.2)) hlt
+    (variableComplement_bounds F u hr hp).2.2)) (complementStationBands_separated F huv)
 
 /-- A bridge between adjacent signed stations can meet a complement tile only at its ends. -/
 theorem variableComplement_bridge_contact (F : Formula n) (v : Fin (n + 1)) (rank : ℕ)
@@ -1524,17 +1548,27 @@ theorem hostReturn_interior (F : Formula n) {p : ℝ × ℝ} (hp : p ∈ support
   · exact (hbottom.ne' h).elim
   · exact Or.inr ⟨by simpa [hostReturnEntry, apply_ite (fun x : ℤ => (x : ℝ))] using h.1, h.2⟩
 
-private theorem hostReturn_outside (F : Formula n) {p : ℝ × ℝ}
+/-- Below the final station and inside the outer frame, the return is on its entry leg. -/
+theorem hostReturn_contact_below_last (F : Formula n) {p : ℝ × ℝ}
+    (hp : p ∈ support (hostReturn F)) (west : -6 < p.1) (low : -2 < p.2)
+    (high : p.2 < ((variableRailPoint F (2 * n + 1) true).2 : ℝ)) :
+    p.1 = (if F.isEmpty then ((variableRailPoint F 0 false).1 : ℝ) else -1) ∧ p.2 ≤ 8 := by
+  rcases hostReturn_interior F hp west low (by linarith) with last | entry
+  · exact (high.not_ge last.2).elim
+  · exact entry
+
+/-- For a nonempty formula the return avoids the area east of the caps, above its
+bottom horizontal segment and below the final station. -/
+theorem hostReturn_outside (F : Formula n) {p : ℝ × ℝ}
     (hp : p ∈ support (hostReturn F)) (hF : F.isEmpty = false)
     (hx : 0 ≤ p.1) (hy : -2 < p.2) (ht : p.2 < (60 * F.length + 40 * n + 36 : ℕ)) :
     False := by
   have hr : p.2 < ((variableRailPoint F (2 * n + 1) true).2 : ℝ) := by
     rw [variableRailPoint_last_height]
     exact ht
-  rcases hostReturn_interior F hp (by linarith) hy (by linarith) with h | h
-  · exact hr.not_ge h.2
-  · simp only [hF, Bool.false_eq_true, ite_false] at h
-    linarith [h.1]
+  have entry := hostReturn_contact_below_last F hp (by linarith) hy hr
+  simp only [hF, Bool.false_eq_true, ite_false] at entry
+  linarith [entry.1]
 
 /-- The outer return is disjoint from the lower transfer, which is used for nonempty formulas. -/
 theorem hostReturn_disjoint_relayToStations (F : Formula n) (hF : F.isEmpty = false) :
