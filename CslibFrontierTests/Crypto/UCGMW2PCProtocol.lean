@@ -791,68 +791,12 @@ private example :
       (by norm_num),
     not_realizes_maliciousGMWAuth_wrongSFE andCircuit gFalse xTrue 0 hne⟩
 
-private example (x : BitString 1) (b : BoundedAuthState 2 4) :
-    ((sfeInputPort 1 1).queryDecoder.decode ((sfeInputPort 1 1).query (.input x)) = .input x) ∧
-    ((sfePartyPort 2 1 1).reply (some (.output x))).length ≤ 1 + 2 ∧
-    ((sfeBackPort 2).replyDecoder.decode ((sfeBackPort 2).reply .ack) = .ack) ∧
-    ((sfeBackPort 2).reply .ack).length ≤ 4 * 2 + 8 ∧
-    (gmwAuthUnitPort.queryDecoder.decode (gmwAuthUnitPort.query ()) = ()) ∧
-    ((gmwAuthRealNetPort 2 1 1).replyDecoder.decode
-      ((gmwAuthRealNetPort 2 1 1).reply (.inl (some (.output x)))) = .inl (some (.output x))) ∧
-    ((gmwAuthRealNetPort 2 1 1).reply (.inl (some .aborted))).length ≤ max 1 (3 * 2) + 14 ∧
-    ((gmwAuthIdealNetPort 2 1 1).replyDecoder.decode
-      ((gmwAuthIdealNetPort 2 1 1).reply (.inr .ack)) = .inr .ack) ∧
-    (0 < ((authGMWInputPort 2).query (.openTo 0 0)).length) ∧
-    ((authGMWBackPort 2).query .abort = []) ∧
-    (authGMWGateOpEquiv (.const true) = Sum.inl true) ∧
-    (0 < (encAuthGMWGateOp (.const true)).length) ∧
-    ((authGMWWireOpEquiv 2).symm (.inr (.const true)) = .gate (.const true)) ∧
-    ((authGMWInputEquiv 2 (.openTo 0 0)).isRight) ∧
-    ((authGMWBackQEquiv 2 .abort).isNone) ∧
-    (sendAuthCmds (n := 2) 0 [] = pure ()) ∧
-    (pollOpenList (n := 2) 0 [] = pure (some (.output []))) ∧
-    ((BoundedAuthState.stepInput 0 (.commitInput 0 0 true) ({} : BoundedAuthState 2 4)).1 =
-      none) ∧
-    ((fAuthGMWBounded 2 4).onInput 0 (.commitInput 0 0 true) {} =
-      pure (BoundedAuthState.stepInput 0 (.commitInput 0 0 true) {})) ∧
-    ({} : BoundedAuthState 2 4).toAuthState = { cap := 4 } ∧
-    ((BoundedAuthState.stepInput 0 (.commitInput 0 0 true) b).2.toAuthState =
-      (AuthGMWState.onInput 0 (.commitInput 0 0 true) b.toAuthState).2) ∧
-    ((BoundedAuthState.stepBackdoor (.deliverWire 0 (.input 0)) b).2.toAuthState =
-      (AuthGMWState.onBackdoor (.deliverWire 0 (.input 0)) b.toAuthState).2) := by
-  refine ⟨(sfeInputPort 1 1).queryDecoder.decode_enc (.input x),
-    length_sfePartyPort_reply_le 2 1 1 _, (sfeBackPort 2).replyDecoder.decode_enc .ack,
-    length_sfeBackPort_reply_le 2 _, gmwAuthUnitPort.queryDecoder.decode_enc (),
-    (gmwAuthRealNetPort 2 1 1).replyDecoder.decode_enc (.inl (some (.output x))),
-    length_gmwAuthRealNetPort_reply_le 2 1 1 _,
-    (gmwAuthIdealNetPort 2 1 1).replyDecoder.decode_enc (.inr .ack),
-    ?_, ?_, rfl, by decide, rfl, by decide, by decide, rfl, rfl, by decide, rfl,
-    BoundedAuthState.toAuthState_empty 2 4,
-    BoundedAuthState.toAuthState_stepInput 0 (.commitInput 0 0 true) b,
-    BoundedAuthState.toAuthState_stepBackdoor (.deliverWire 0 (.input 0)) b⟩
-  · rw [authGMWInputPort_query_apply]
-    rw [show authGMWInputEquiv 2 (.openTo 0 0) = .inr (.inr (.inl (0, 0))) from rfl]
-    simp [Cslib.Encoding.encSum]
-  · rw [authGMWBackPort_query_apply]
-    rw [show authGMWBackQEquiv 2 .abort = none from rfl]
-    rfl
-
-private example :
-    Nonempty (BoundedAuthState 2 4) ∧
-    Finite (BoundedAuthState 2 4) ∧
-    Finite (FinGateOp 4) ∧
-    Finite (FinWireOp 2 4) ∧
-    Finite (SFEInput (BitString 1)) ∧
-    Finite (SFEOutput (BitString 1)) ∧
-    Finite (SFEBackdoor 2) ∧
-    Finite (GMWAuthIdealR 2 1) ∧
-    Finite AuthGMWOutput ∧
-    Finite (GMWAuthRealR 2 1) :=
-  ⟨nonempty_boundedAuthState 2 4, finite_boundedAuthState 2 4, finite_finGateOp 4,
-    finite_finWireOp 2 4, finite_sfeInput 1, finite_sfeOutput 1, finite_sfeBackdoor 2,
-    finite_gmwAuthIdealR 2 1, finite_authGMWOutput, finite_gmwAuthRealR 2 1⟩
-
-private example [Finite (BoundedAuthState 2 4)] [Nonempty (BoundedAuthState 2 4)] :
+private example (C : Cslib.Circuits.Circuit Cslib.Circuits.Boolean.signature (2 * 1) (2 * 1)) :
+    let _ : Finite (BoundedAuthState 2 4) := finite_boundedAuthState 2 4
+    let _ : Nonempty (BoundedAuthState 2 4) := nonempty_boundedAuthState 2 4
+    let M := gmwCapVal 2 1 1 C
+    let _ : Finite (BoundedAuthState 2 M) := finite_boundedAuthState 2 M
+    let _ : Nonempty (BoundedAuthState 2 M) := nonempty_boundedAuthState 2 M
     (Probability.IsPPTOn (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
       (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
       (IdealFunctionality.wordStep (authGMWPartyPort 2)
@@ -862,22 +806,17 @@ private example [Finite (BoundedAuthState 2 4)] [Nonempty (BoundedAuthState 2 4)
       (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
       (IdealFunctionality.wordStep (authGMWBackPort 2)
         (WordCodec.ofDecoder (Turing.MultiTapeTM.Decoder.finite (BoundedAuthState 2 4)))
-        (fAuthGMWBounded 2 4).onBackdoor)) :=
-  ⟨fAuthGMWBounded_onInput_isPPT 2 4, fAuthGMWBounded_onBackdoor_isPPT 2 4⟩
-
-private example (C : Cslib.Circuits.Circuit Cslib.Circuits.Boolean.signature (2 * 1) (2 * 1))
-    [Finite (BoundedAuthState 2 (gmwCapVal 2 1 1 C))]
-    [Nonempty (BoundedAuthState 2 (gmwCapVal 2 1 1 C))] :
+        (fAuthGMWBounded 2 4).onBackdoor)) ∧
     (let codec := fun _ _ => WordCodec.ofDecoder (Turing.MultiTapeTM.Decoder.finite (Fin 2 → Bool))
      let iI := WordInterface.net (authGMWPartyPort 2)
-     let iE := WordInterface.protocol (sfePartyPort 2 1 1) gmwAuthUnitPort
+     let iE := WordInterface.protocol (sfePartyPort 2 1 1)
+       (WordPort.ofDecoder Turing.MultiTapeTM.Decoder.unit Turing.MultiTapeTM.Decoder.unit)
      Probability.IsOraclePPTOn
        (Probability.encHandlerCall (encPPTParam 2) (Turing.MultiTapeTM.encFinite iE.Channel)
          Cslib.Encoding.encBits)
        (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
        fun x => wordHandle (maliciousGMWAuthHybrid 2 1 1 C) iI iE codec x.1 x.2.1 x.2.2) ∧
-    (let M := gmwCapVal 2 1 1 C
-     let codec := fun _ _ =>
+    (let codec := fun _ _ =>
        WordCodec.ofDecoder (Turing.MultiTapeTM.Decoder.finite (BoundedAuthState 2 M))
      let iI := WordInterface.net (gmwAuthIdealNetPort 2 1 1)
      let iE := WordInterface.net (gmwAuthRealNetPort 2 1 1)
@@ -887,7 +826,13 @@ private example (C : Cslib.Circuits.Circuit Cslib.Circuits.Boolean.signature (2 
        (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
        fun x =>
          wordHandle (maliciousGMWAuthSim 2 1 1 C) iI iE codec x.1 x.2.1 x.2.2) :=
-  ⟨maliciousGMWAuthHybrid_handle_isOraclePPT 2 1 1 C,
+  let _ : Finite (BoundedAuthState 2 4) := finite_boundedAuthState 2 4
+  let _ : Nonempty (BoundedAuthState 2 4) := nonempty_boundedAuthState 2 4
+  let M := gmwCapVal 2 1 1 C
+  let _ : Finite (BoundedAuthState 2 M) := finite_boundedAuthState 2 M
+  let _ : Nonempty (BoundedAuthState 2 M) := nonempty_boundedAuthState 2 M
+  ⟨fAuthGMWBounded_onInput_isPPT 2 4, fAuthGMWBounded_onBackdoor_isPPT 2 4,
+    maliciousGMWAuthHybrid_handle_isOraclePPT 2 1 1 C,
     maliciousGMWAuthSim_handle_isOraclePPT 2 1 1 C⟩
 
 end CslibFrontierTests.Crypto.OTCompletenessConcrete

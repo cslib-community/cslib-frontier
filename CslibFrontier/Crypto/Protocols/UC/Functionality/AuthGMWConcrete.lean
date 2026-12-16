@@ -113,7 +113,9 @@ Results live in the static-corruption, fixed-`n`-party, pull-only UC execution m
 * `Cslib.Crypto.Protocols.UC.authGMWCapProbe_separates`,
   `Cslib.Crypto.Protocols.UC.authGMWOpenProbe_separates`,
   `Cslib.Crypto.Protocols.UC.authGMWConsensusAttack_wins_unchecked`,
-  `Cslib.Crypto.Protocols.UC.authGMWPartyPort_reply_sharp`.
+  `Cslib.Crypto.Protocols.UC.authGMWPartyPort_reply_sharp`,
+  `Cslib.Crypto.Protocols.UC.finite_authGMWOutput`,
+  `Cslib.Crypto.Protocols.UC.finite_authGMWBackR`.
 
 ## References
 
@@ -174,6 +176,10 @@ private port_equiv AuthGMWOutput.equivOptionOptionBool :
   | .wireReady <=> none
   | .aborted <=> some none
   | .opened b <=> some (some b)
+
+/-- `AuthGMWOutput` is finite. -/
+theorem finite_authGMWOutput : Finite AuthGMWOutput :=
+  Finite.of_equiv _ AuthGMWOutput.equivOptionOptionBool.symm
 
 /-- Sum equivalence for `AuthGMWBackQ n`. -/
 @[expose] def authGMWBackQEquiv (n : ℕ) :
@@ -241,6 +247,17 @@ private def authGMWBackREquiv (n : ℕ) :
   left_inv x := by cases x <;> simp
   right_inv x := by rcases x with _ | (⟨⟨d, a⟩, v⟩ | ⟨⟨o, a⟩, v⟩) <;> simp
 
+private theorem finite_finBoolTuple : ∀ n : ℕ, Finite (FinBoolTuple n)
+  | 0 => inferInstanceAs (Finite Unit)
+  | k + 1 =>
+    have := finite_finBoolTuple k
+    inferInstanceAs (Finite (Bool × FinBoolTuple k))
+
+/-- `AuthGMWBackR n` is finite for every fixed `n`. -/
+theorem finite_authGMWBackR (n : ℕ) : Finite (AuthGMWBackR n) :=
+  have := finite_finBoolTuple n
+  Finite.of_equiv _ (authGMWBackREquiv n).symm
+
 private def authGMWGateOpDecoder : Decoder encAuthGMWGateOp :=
   (Decoder.bool.sum (Decoder.nat.sum ((Decoder.nat.pair Decoder.nat).sum
     (Decoder.nat.pair Decoder.nat)))).mapEquiv authGMWGateOpEquiv
@@ -248,8 +265,11 @@ private def authGMWGateOpDecoder : Decoder encAuthGMWGateOp :=
 private def authGMWWireOpDecoder (n : ℕ) [NeZero n] :=
   ((WordPort.finDecoder n).sum authGMWGateOpDecoder).mapEquiv (authGMWWireOpEquiv n)
 
-/-- Certified binary word port for single-party `AuthGMWInput n` / `AuthGMWOutput` messages,
-using binary `encNat` for wire indices (`[NeZero n]`). -/
+/-- Certified binary word port for single-party `AuthGMWInput n` / `AuthGMWOutput` messages
+(`[NeZero n]`). Query layout tags `commitInput | gate | openTo | queryWire | queryOpen` via
+`authGMWInputEquiv n` using little-endian binary `encNat` wire indices and **unary** `Fin n` party
+indices (`WordPort.finDecoder n` / `encFinEnum (Fin n)`, length `< n`); reply layout uses
+nested `Option Bool` (`≤ 3` bits, `≤ 4` with party prefix in `authGMWPartyPort n`). -/
 def authGMWInputPort (n : ℕ) [NeZero n] :
     WordPort (AuthGMWInput n) AuthGMWOutput :=
   let dIn : Decoder _ :=

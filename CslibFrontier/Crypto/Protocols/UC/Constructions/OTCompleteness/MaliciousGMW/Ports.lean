@@ -18,37 +18,36 @@ import CslibFrontier.Tactic.EncLen
 
 Defines total polynomial-time binary `WordPort` presentations for the ideal SFE functionality
 `fsfe (MPC.circuitFunctionality n wIn wOut C)` (`sfeInputPort`, `sfePartyPort`, `sfeBackPort`,
-`gmwAuthIdealNetPort`) and the real `fAuthGMW`-hybrid network (`gmwAuthUnitPort`,
-`gmwAuthRealNetPort`, reusing `authGMWPartyPort`, `authGMWBackPort`, and `authGMWIdealNetPort` from
-`CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMWConcrete`), together with finiteness
-witnesses and constant encoded reply-length bounds for `sfePartyPort`, `sfeBackPort`, and
-`GMWAuthRealR n wOut`.
+`gmwAuthIdealNetPort`) and the real `fAuthGMW`-hybrid network (`gmwAuthRealNetPort`, reusing
+`WordPort.ofDecoder Decoder.unit Decoder.unit`, `authGMWPartyPort`, `authGMWBackPort`, and
+`authGMWIdealNetPort` from `CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMWConcrete`),
+together with finiteness witnesses and constant encoded reply-length bounds for `sfePartyPort`,
+`sfeBackPort`, and `GMWAuthRealR n wOut`.
 
 ## Model boundary
 
 Every construction belongs to this library's static-corruption, fixed-rank (`n ≥ 1`, `[NeZero n]`),
-pull-based, uniform strict-PPT word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`). No
-equivalence with interactive Turing machine UC ([Canetti2020]) is claimed.
+pull-based, uniform strict-PPT word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`) toward
+`#1212` (not yet full `PPTCertificate` realization). No equivalence with interactive Turing
+machine UC ([Canetti2020]) is claimed.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.sfeInputPort`, `Cslib.Crypto.Protocols.UC.sfePartyPort`,
   `Cslib.Crypto.Protocols.UC.sfeBackPort`, `Cslib.Crypto.Protocols.UC.gmwAuthIdealNetPort`:
   binary word ports for `fsfe (MPC.circuitFunctionality n wIn wOut C)`.
-* `Cslib.Crypto.Protocols.UC.gmwAuthUnitPort`, `Cslib.Crypto.Protocols.UC.gmwAuthRealNetPort`:
-  binary word ports for `maliciousGMWAuthProtocol` reusing `authGMWIdealNetPort`.
+* `Cslib.Crypto.Protocols.UC.gmwAuthRealNetPort`:
+  binary word port for `maliciousGMWAuthProtocol` reusing `authGMWIdealNetPort`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.finite_sfeInput`, `Cslib.Crypto.Protocols.UC.finite_sfeOutput`,
   `Cslib.Crypto.Protocols.UC.finite_sfeBackdoor`,
   `Cslib.Crypto.Protocols.UC.finite_gmwAuthIdealR`,
-  `Cslib.Crypto.Protocols.UC.finite_authGMWOutput`,
   `Cslib.Crypto.Protocols.UC.finite_gmwAuthRealR`,
   `Cslib.Crypto.Protocols.UC.finite_finGateOp`,
   `Cslib.Crypto.Protocols.UC.finite_finWireOp`,
-  `Cslib.Crypto.Protocols.UC.finite_boundedAuthState`,
-  `Cslib.Crypto.Protocols.UC.nonempty_boundedAuthState`: finiteness and nonemptiness witnesses
+  `Cslib.Crypto.Protocols.UC.finite_boundedAuthState`: finiteness witnesses
   for fixed `n, wIn, wOut, M`.
 * `Cslib.Crypto.Protocols.UC.length_sfePartyPort_reply_le`,
   `Cslib.Crypto.Protocols.UC.length_sfeBackPort_reply_le`,
@@ -99,7 +98,11 @@ private def sfeBackdoorReplyEquiv (n : ℕ) : SFEBackdoorReply n ≃ Option (SFE
 /-! ### Certified binary word ports -/
 
 /-- Total binary word port for single-party `SFEInput (BitString wIn)` /
-`SFEOutput (BitString wOut)` messages. -/
+`SFEOutput (BitString wOut)` messages. Queries encode as `Option (BitString wIn)` (`none` for
+`.query`, `some v` for `.input v` via `Decoder.bitString wIn`); replies encode as
+`Option (BitString wOut)` (`none` for `.aborted`, `some v` for `.output v` via
+`Decoder.bitString wOut`), fitting in at most `wOut + 2` bits with party-reply `Option` framing in
+`sfePartyPort`. -/
 def sfeInputPort (wIn wOut : ℕ) :
     WordPort (SFEInput (BitString wIn)) (SFEOutput (BitString wOut)) :=
   WordPort.ofEquiv (sfeInputEquiv (BitString wIn)) (Decoder.option (Decoder.bitString wIn))
@@ -107,12 +110,17 @@ def sfeInputPort (wIn wOut : ℕ) :
 
 /-- Total binary party word port for `fsfe` over `n ≥ 1` parties (`[NeZero n]`) with `wIn`-bit
 inputs and `wOut`-bit outputs. Built via `WordPort.party`, so `WordPort.computable_partyIndex`
-discharges party-index decoding automatically. -/
+discharges **unary** `Fin n` party-index decoding (`encFinEnum (Fin n)`, length `< n`)
+automatically. -/
 abbrev sfePartyPort (n wIn wOut : ℕ) [NeZero n] :
     WordPort (Fin n × SFEInput (BitString wIn)) (Option (SFEOutput (BitString wOut))) :=
   WordPort.party (sfeInputPort wIn wOut)
 
-/-- Total binary backdoor word port for `n`-party `fsfe` (`[NeZero n]`). -/
+/-- Total binary backdoor word port for `n`-party `fsfe` (`[NeZero n]`). Queries encode as
+`Option (Option (Fin n))` (`none` for `.query`, `some none` for `.abort`, `some (some i)` for
+`.deliver i` using **unary** `Fin n` via `WordPort.finDecoder n` / `encFinEnum (Fin n)`); replies
+encode as `Option (SFEStatus n)` (`none` for `.ack`, `some st` for `.status st` with
+`w = (submitted, delivered, aborted)` via `Decoder.bitString n`). -/
 def sfeBackPort (n : ℕ) [NeZero n] : WordPort (SFEBackdoor n) (SFEBackdoorReply n) :=
   WordPort.ofEquiv (sfeBackdoorEquiv n) (Decoder.option (Decoder.option (WordPort.finDecoder n)))
     (sfeBackdoorReplyEquiv n) (Decoder.option (sfeStatusDecoder n))
@@ -122,14 +130,11 @@ abbrev gmwAuthIdealNetPort (n wIn wOut : ℕ) [NeZero n] :
     WordPort (GMWAuthIdealQ n wIn) (GMWAuthIdealR n wOut) :=
   WordPort.sum (sfePartyPort n wIn wOut) (sfeBackPort n)
 
-/-- Total binary word port for `Unit` / `Unit`. -/
-@[expose] def gmwAuthUnitPort : WordPort Unit Unit :=
-  WordPort.ofDecoder Decoder.unit Decoder.unit
-
 /-- Total binary routed real-network word port for `maliciousGMWAuthProtocol n wIn wOut C`. -/
 abbrev gmwAuthRealNetPort (n wIn wOut : ℕ) [NeZero n] :
     WordPort (GMWAuthRealQ n wIn) (GMWAuthRealR n wOut) :=
-  WordPort.sum (sfePartyPort n wIn wOut) (WordPort.sum gmwAuthUnitPort (authGMWIdealNetPort n))
+  WordPort.sum (sfePartyPort n wIn wOut)
+    (WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit) (authGMWIdealNetPort n))
 
 /-! ### Finiteness witnesses for fixed parameters -/
 
@@ -163,35 +168,6 @@ theorem finite_gmwAuthIdealR (n wOut : ℕ) : Finite (GMWAuthIdealR n wOut) := b
   have := finite_sfeOutput wOut
   have := finite_sfeBackdoorReply n
   infer_instance
-
-/-- `AuthGMWOutput` is finite. -/
-theorem finite_authGMWOutput : Finite AuthGMWOutput :=
-  Finite.of_equiv (Option (Option Bool))
-    { toFun
-        | none => .wireReady
-        | some none => .aborted
-        | some (some b) => .opened b
-      invFun
-        | .wireReady => none
-        | .aborted => some none
-        | .opened b => some (some b)
-      left_inv := fun x => by rcases x with _ | (_ | _) <;> rfl
-      right_inv := fun x => by cases x <;> rfl }
-
-/-- `AuthGMWBackR n` is finite for every fixed `n`. -/
-private theorem finite_authGMWBackR (n : ℕ) : Finite (AuthGMWBackR n) :=
-  Finite.of_equiv
-    (((Fin n → Bool) × Bool × Bool) ⊕ ((Fin n → Bool) × Bool × Bool) ⊕ Unit)
-    { toFun
-        | .inl (v, rdy, ab) => .wireStatus v rdy ab
-        | .inr (.inl (v, op, ab)) => .openStatus v op ab
-        | .inr (.inr ()) => .ack
-      invFun
-        | .wireStatus v rdy ab => .inl (v, rdy, ab)
-        | .openStatus v op ab => .inr (.inl (v, op, ab))
-        | .ack => .inr (.inr ())
-      left_inv := fun x => by rcases x with ⟨_, _, _⟩ | ⟨_, _, _⟩ | ⟨⟩ <;> rfl
-      right_inv := fun x => by cases x <;> rfl }
 
 /-- `GMWAuthRealR n wOut` is finite for every fixed `n` and `wOut`. -/
 theorem finite_gmwAuthRealR (n wOut : ℕ) : Finite (GMWAuthRealR n wOut) := by
@@ -270,7 +246,7 @@ theorem length_gmwAuthRealNetPort_reply_le (n wIn wOut : ℕ) [NeZero n]
   rcases r with rP | ⟨⟩ | rSub
   · have := length_sfePartyPort_reply_le n wIn wOut rP
     enc_len [gmwAuthRealNetPort, WordPort.sum]
-  · simp [gmwAuthRealNetPort, WordPort.sum, gmwAuthUnitPort, WordPort.ofDecoder]
+  · simp [gmwAuthRealNetPort, WordPort.sum, WordPort.ofDecoder]
   · have h := length_authGMWIdealNetPort_reply_le n rSub
     dsimp only [authGMWDummyReplyBound, authGMWBackReplyBound] at h
     enc_len [gmwAuthRealNetPort, WordPort.sum] at h ⊢
