@@ -1869,6 +1869,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierIsomo
 public import CslibFrontier.Foundations.LinearAlgebra.IntLinearMap
 public import CslibFrontier.Foundations.BooleanAnalysis.BernoulliPMF
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.FoolingSet
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.SumTree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine
 public import CslibFrontier.Computability.Circuit.Counting
 public import CslibFrontier.Foundations.FieldTheory.OreLinearizedStickelbergerAndRabin
@@ -14184,6 +14185,10 @@ public import CslibFrontier.Computability.WordRAM.WordSize.Compile.MultiBase
 public import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 public import CslibFrontier.Foundations.RingTheory.PowerSeries.ImplicitRootSeries
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Optimization
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Term
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Line
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Compile
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Contribution
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.PKE
 public import CslibFrontier.Computability.PCP.TwoProverGame.Sequential
 public import CslibFrontier.Crypto.Computational.Lattice.DualAttack
