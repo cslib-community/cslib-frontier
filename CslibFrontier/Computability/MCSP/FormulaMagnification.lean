@@ -775,20 +775,20 @@ open MCSP Circuits.Boolean
 
 /-- The no-instances of approximate `(1, 1 - 1 / k)-MCSP[s]`
 [OliveiraSanthanam2018, Appendix A, Definition 41, p. 34]: the truth tables of `n`-input Boolean
-functions `f` such that every function `g` of circuit complexity at most `s n` agrees with `f` on at
+functions `f` with `1 ≤ k n` such that every `g` of circuit complexity at most `s n` agrees on at
 most a `(1 - 1 / k n)`-fraction of inputs
 (`k n * (Finset.univ.filter fun x => g x = f x).card ≤ (k n - 1) * 2 ^ n`). -/
 def noSet (s k : ℕ → ℕ) : Language Bool :=
   truthTableLanguage fun n =>
-    {f | ∀ g ∈ computableFunctions n (s n),
+    {f | 1 ≤ k n ∧ ∀ g ∈ computableFunctions n (s n),
       k n * (Finset.univ.filter fun x => g x = f x).card ≤ (k n - 1) * 2 ^ n}
 
-/-- A `2 ^ n`-bit truth table `T` belongs to `ApproxMCSP.noSet s k` if and only if every
-`g ∈ computableFunctions n (s n)` agrees with `(MCSP.truthTable n).symm T` on at most a
+/-- A `2 ^ n`-bit truth table `T` belongs to `ApproxMCSP.noSet s k` iff `1 ≤ k n` and
+every `g ∈ computableFunctions n (s n)` agrees with `(MCSP.truthTable n).symm T` on at most a
 `(1 - 1 / k n)`-fraction of inputs. -/
 @[simp] theorem ofFn_mem_noSet_iff {s k : ℕ → ℕ} {n : ℕ} {T : BitString (2 ^ n)} :
     List.ofFn T ∈ noSet s k ↔
-      ∀ g ∈ computableFunctions n (s n),
+      1 ≤ k n ∧ ∀ g ∈ computableFunctions n (s n),
         k n * (Finset.univ.filter fun x => g x = (truthTable n).symm T x).card ≤
           (k n - 1) * 2 ^ n :=
   ofFn_mem_truthTableLanguage
@@ -808,23 +808,15 @@ private theorem lt_complexity_of_forall_agree_le {n s k : ℕ} (hk : 1 ≤ k) {f
   have hle' : k ≤ k - 1 := Nat.le_of_mul_le_mul_right hcard (by positivity)
   omega
 
-/-- When `1 ≤ k n`, every approximate `(1, 1 - 1 / k)-MCSP[s]` no-instance on `2 ^ n` bits is also a
-worst-case `GapMCSP.noSet s` no-instance. -/
-theorem ofFn_mem_gapMCSP_noSet_of_mem_noSet {s k : ℕ → ℕ} {n : ℕ} (hk : 1 ≤ k n)
-    {T : BitString (2 ^ n)} (hT : List.ofFn T ∈ noSet s k) :
-    List.ofFn T ∈ GapMCSP.noSet s :=
-  GapMCSP.ofFn_mem_noSet_iff.mpr (lt_complexity_of_forall_agree_le hk (ofFn_mem_noSet_iff.mp hT))
+/-- Every approximate no-instance is a worst-case no-instance at the same size bound. -/
+theorem noSet_le_gapMCSP_noSet {s k : ℕ → ℕ} : noSet s k ≤ GapMCSP.noSet s :=
+  fun _ ⟨n, hn, hk, hf⟩ => ⟨n, hn, lt_complexity_of_forall_agree_le hk hf⟩
 
-/-- When `1 ≤ k n` for all `n`, `ApproxMCSP.noSet s k` is contained in `GapMCSP.noSet s`. -/
-theorem noSet_le_gapMCSP_noSet {s k : ℕ → ℕ} (hk : ∀ n, 1 ≤ k n) :
-    noSet s k ≤ GapMCSP.noSet s :=
-  fun _ ⟨n, hn, hf⟩ => ⟨n, hn, lt_complexity_of_forall_agree_le (hk n) hf⟩
-
-/-- When `s₁ n ≤ s₂ n` and `1 ≤ k n` for all `n`, no truth table is both a `GapMCSP.yesSet s₁`
+/-- When `s₁ n ≤ s₂ n` for all `n`, no truth table is both a `GapMCSP.yesSet s₁`
 yes-instance and an `ApproxMCSP.noSet s₂ k` no-instance. -/
-theorem disjoint_yesSet_noSet {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n) (hk : ∀ n, 1 ≤ k n) :
+theorem disjoint_yesSet_noSet {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n) :
     Disjoint (GapMCSP.yesSet s₁) (noSet s₂ k) :=
-  (GapMCSP.disjoint_yesSet_noSet hs).mono_right (noSet_le_gapMCSP_noSet hk)
+  (GapMCSP.disjoint_yesSet_noSet hs).mono_right noSet_le_gapMCSP_noSet
 
 end ApproxMCSP
 
@@ -834,11 +826,11 @@ whose yes-instances are truth tables of `n`-input Boolean functions with circuit
 `s₁ n` and whose no-instances are truth tables of functions that disagree with every function of
 circuit complexity at most `s₂ n` on at least a `1 / k n`-fraction of inputs, when `s₁ n ≤ s₂ n`
 and `1 ≤ k n` for all `n`. -/
-def ApproxMCSP (s₁ s₂ k : ℕ → ℕ) (hs : ∀ n, s₁ n ≤ s₂ n) (hk : ∀ n, 1 ≤ k n) :
+def ApproxMCSP (s₁ s₂ k : ℕ → ℕ) (hs : ∀ n, s₁ n ≤ s₂ n) (_hk : ∀ n, 1 ≤ k n) :
     Complexity.PromiseProblem (List Bool) where
   yes := GapMCSP.yesSet s₁
   no := ApproxMCSP.noSet s₂ k
-  disjoint := ApproxMCSP.disjoint_yesSet_noSet hs hk
+  disjoint := ApproxMCSP.disjoint_yesSet_noSet hs
 
 namespace ApproxMCSP
 
@@ -959,7 +951,7 @@ theorem exists_seeds_approxMCSP {s₁ s₂ k : ℕ → ℕ} {n M : ℕ} (hk : 1 
       ((MCSP.truthTable n).symm T) (Finset.univ.image ω) (s₂ n) ∉ SuccinctMCSP
   have hgood : ∀ T : BitString (2 ^ n), List.ofFn T ∈ ApproxMCSP.noSet s₂ k →
       Fintype.card (Fin q → BitString n) ≤ 2 * (good T).card := fun T hT =>
-    card_le_two_mul_filter_notMem_succinctMCSP hk hcard (ApproxMCSP.ofFn_mem_noSet_iff.mp hT)
+    card_le_two_mul_filter_notMem_succinctMCSP hk hcard (ApproxMCSP.ofFn_mem_noSet_iff.mp hT).2
   have hyes : ∀ (ωs : Fin (2 ^ n) → Fin q → BitString n) (T : BitString (2 ^ n)),
       List.ofFn T ∈ GapMCSP.yesSet s₁ → ∀ j,
         SuccinctMCSP.Instance.ofFunction ((MCSP.truthTable n).symm T)
@@ -979,7 +971,8 @@ theorem exists_seeds_approxMCSP {s₁ s₂ k : ℕ → ℕ} {n M : ℕ} (hk : 1 
   · -- A coordinate projection is not a no-instance, so there are fewer than `2 ^ (2 ^ n)`.
     have hproj : List.ofFn (MCSP.truthTable n fun x : BitString n => x ⟨0, hn⟩) ∉
         ApproxMCSP.noSet s₂ k := fun h => by
-      have h' := GapMCSP.ofFn_mem_noSet_iff.mp (ApproxMCSP.ofFn_mem_gapMCSP_noSet_of_mem_noSet hk h)
+      obtain ⟨hpos, hagree⟩ := ApproxMCSP.ofFn_mem_noSet_iff.mp h
+      have h' := ApproxMCSP.lt_complexity_of_forall_agree_le hpos hagree
       rw [Equiv.symm_apply_apply, complexity_single_proj] at h'
       exact Nat.not_lt_zero _ h'
     let noFinset : Finset (BitString (2 ^ n)) :=

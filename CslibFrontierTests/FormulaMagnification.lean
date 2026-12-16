@@ -71,13 +71,19 @@ private theorem card_computableFunctions_one_zero_le :
     Set.mem_singleton_iff.mpr (eq_proj_of_mem_computableFunctions_zero hg)
   exact (Set.ncard_le_ncard hsub (Set.finite_singleton _)).trans (by simp)
 
+-- Clearing the denominator at zero would make even an exact match a no-instance.
+example {s : ℕ → ℕ} {n : ℕ} (T : BitString (2 ^ n)) :
+    List.ofFn T ∉ ApproxMCSP.noSet s (fun _ => 0) := by
+  rw [ApproxMCSP.ofFn_mem_noSet_iff]
+  simp
+
 -- Concrete check of `ApproxMCSP.noSet`: the 1-input constant `true` truth table `![true, true]`
 -- belongs to `ApproxMCSP.noSet (fun _ => 0) (fun _ => 2)` because the sole 0-gate function
 -- `x ↦ x 0` agrees with `true` on only 1 of the 2 inputs (`2 * 1 ≤ (2 - 1) * 2 ^ 1`).
 private theorem const_true_mem_approxMCSP_noSet :
     List.ofFn (![true, true] : BitString (2 ^ 1)) ∈
       ApproxMCSP.noSet (fun _ => 0) (fun _ => 2) := by
-  refine (ApproxMCSP.ofFn_mem_noSet_iff (n := 1)).mpr ?_
+  refine (ApproxMCSP.ofFn_mem_noSet_iff (n := 1)).mpr ⟨by decide, ?_⟩
   intro g hg
   rw [eq_proj_of_mem_computableFunctions_zero hg]
   decide
