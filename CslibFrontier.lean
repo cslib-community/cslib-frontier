@@ -4209,6 +4209,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Solve
 public import CslibFrontier.Foundations.Data.BitString.Propagation
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Program
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsNums
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Core
 public import CslibFrontier.Crypto.Computational.HQC.INDCPA
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeClosure
