@@ -18,9 +18,33 @@ import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentComp
 /-!
 # Computational quantum UC coin tossing
 
-The simulator is the original straight-line controller attached to a native quantum adversary.
-The encoded controller state fits in 25 bits and every encoded reply fits in six bits.
-These bounds let the composition certificate admit every strict-QPT adversary and tester.
+This is an original result in the local quantum UC model of #17208. Two parties run a single
+pull-based session with static corruptions and classical protocol ports. The real protocol
+uses ideal commitment `fcom`. The ideal coin toss `fcoin` permits selective delivery and explicit
+abort. The theorem assumes no computational hardness and makes no equivalence claim with ITM UC
+or other quantum UC models.
+
+Both profiles admit uniform strict-QPT adversaries and testers. The tester starts its wires at
+zero and receives no quantum advice. `Close` compares the output laws on auxiliary inputs drawn
+by uniform strict-PPT samplers. The choice of control port may depend on the security parameter.
+
+The proof attaches the classical simulator to the quantum adversary. Its encoded simulator
+state fits in 25 bits. Exported replies on `coinTossRealNetPort` fit in six bits, while imported
+ideal-port replies can reach ten bits. The certificate covers the attached simulator.
+Certificates for the honest protocol and functionality and reachable reply caps for the
+closed execution (#10521) are outside the conclusion of `EmulatesOn`.
+
+## Main definitions
+
+* `qCoinTossRealNet` and `qCoinTossIdealNet` describe the two raw networks.
+* `qCoinTossBoundary` combines the fixed party interface with the chosen control port.
+* `qCoinTossSource` and `qCoinTossTarget` give the corresponding strict-QPT profiles.
+
+## Main results
+
+* `qCoinTossReal_lendCard` supplies the wire-count certificate for the source network,
+  as needed by `Profile.eligible_all_dummy`.
+* `qCoinToss_emulatesOn` gives computational emulation of the ideal coin toss.
 -/
 
 public section
@@ -57,7 +81,8 @@ abbrev qCoinTossTarget : Profile (qCoinTossBoundary (L := L) ctl) qCoinTossIdeal
     fun _ => Sum.elim (fun _ => 0) (fun _ => 0),
     lendSum (noLend (α := Fin 2 × CoinTossInput)) noLend⟩
 
-/-- Neither branch of the commitment-hybrid network lends any wires. -/
+/-- From the parameter and request word, the unary lending count of the decoded request
+is uniformly computable in polynomial time. Both branches have count zero. -/
 theorem qCoinTossReal_lendCard :
     HasLendCard 2 (.const (.net coinTossRealNetPort)) (fun _ => Sum.elim (fun _ => 0)
       (fun _ => 0)) := by
@@ -79,9 +104,11 @@ private theorem simStateBound (p : PPTParam 2) (s : (qCoinTossSim p.secParam p.c
   rw [PPTCertificate.toQ_codec]
   exact coinTossSim_boundedState _ _ s
 
-/-- Computational quantum UC emulation of the ideal coin toss by the commitment-hybrid
-protocol, for every strict-QPT adversary and environment at the given control port. The witness
-uses the original coin-tossing simulator and gives identical output laws at every input. -/
+/-- In the two-party, single-session model above, the `fcom`-hybrid protocol emulates `fcoin`
+with selective delivery and abort. Each uniform strict-QPT adversary has a uniform strict-QPT
+simulator for all static corruption sets and all uniform strict-QPT testers with zero-initialized
+wires. The conclusion gives negligible advantage under uniform strict-PPT auxiliary-input sampling.
+The proof attaches `qCoinTossSim` and derives `Close` from `qExec_coinToss_compSim_eq`. -/
 theorem qCoinToss_emulatesOn :
     EmulatesOn (qCoinTossSource (L := L) ctl) (qCoinTossTarget (L := L) ctl)
       (Family.withControl (L := L) qCoinTossProtocol coinTossPartyPort noLend ctl)

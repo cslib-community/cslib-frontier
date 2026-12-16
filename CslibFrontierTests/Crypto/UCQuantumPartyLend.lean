@@ -1018,7 +1018,7 @@ end Computational
 
 /-! ### A two-party coin toss against the forwarding adversary -/
 
-namespace Computational
+namespace Computational.CoinTossing
 
 -- The forwarder belongs to the source profile. At each corruption set, the resulting
 -- simulator satisfies the security relation for a tester that reads its auxiliary input.
@@ -1061,6 +1061,6 @@ example {Q R : Type} (control : WordPort Q R) :
   intro ctl
   exact qCoinToss_emulatesOn (L := fun _ _ _ => Empty) ctl
 
-end Computational
+end Computational.CoinTossing
 
 end Cslib.Crypto.Protocols.UC.Quantum

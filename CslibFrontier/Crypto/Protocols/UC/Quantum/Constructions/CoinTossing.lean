@@ -7,7 +7,6 @@ Authors: Karn Seth, Peter Rindal
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.MachineEquivalence
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.DummyAdversary
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ClassicalReplacement
@@ -15,9 +14,20 @@ import CslibFrontier.Crypto.Protocols.UC.Quantum.ClassicalReplacement
 /-!
 # Coin tossing against quantum participants
 
-The commitment-hybrid coin-tossing protocol and the core simulator are the classical machines
-lifted without quantum wires. Classical observational equivalence gives exact equality of quantum
-executions for any adversary, environment, and static corruption set.
+This is an original result for the local quantum UC model of #17208. Two parties run one
+pull-based session with static corruptions and classical protocol ports. The real protocol
+uses ideal commitment `fcom`. The ideal coin toss `fcoin` allows selective delivery and explicit
+abort. The proof requires no computational hardness assumption.
+
+## Main definitions
+
+* `qCoinTossProtocol` and `qCoinTossIdeal` lift the real and ideal classical protocols.
+* `qCoinTossSim` lifts the classical straight-line simulator.
+
+## Main results
+
+* `qExec_coinToss_compSim_eq` proves exact output-law equality for arbitrary adversaries and
+  environments. It places no efficiency or zero-initialization requirement on either participant.
 -/
 
 public section
@@ -38,7 +48,7 @@ abbrev qCoinTossSim := coinTossSim.toQ
 
 /-- Exact simulation for a quantum caller with direct access to the routed real-world ports.
 The equality includes quantum callers with an entangled reference. -/
-theorem qCoinToss_runEq (C : Finset (Fin 2)) (k : ℕ) :
+private theorem qCoinToss_runEq (C : Finset (Fin 2)) (k : ℕ) :
     QMachine.RunEq ((qCoinTossProtocol k C).routeCorrupt C)
       (qExecMachine qCoinTossIdeal qCoinTossSim k C) := by
   change QMachine.RunEq ((QMachine.ofMachine _ _ (coinTossProtocol k C)).routeCorrupt C)
@@ -71,7 +81,7 @@ theorem qExec_coinToss_compSim_eq {Q R : Type} {L : ℕ → Q → Type}
     (k : ℕ) (z : List Bool) :
     qExec qCoinTossProtocol A C Z k z =
       qExec qCoinTossIdeal (qCompSim qCoinTossSim A) C Z k z := by
-  rw [qExec_eq_exec_dummy, qExec_compSim, qExec_dummyAdversary]
+  rw [qExec_eq_run_qAbsorbAdversary, qExec_compSim]
   exact qCoinToss_runEq C k (qAbsorbAdversary C A Z k z) ((qAbsorbAdversary C A Z).init k z)
 
 end Cslib.Crypto.Protocols.UC.Quantum
