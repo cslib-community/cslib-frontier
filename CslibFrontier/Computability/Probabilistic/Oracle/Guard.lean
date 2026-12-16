@@ -12,6 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -28,6 +29,7 @@ reply-length bound for open substitution.
 * `Cslib.Probability.IsOraclePPTOn.simulate_guardedQueriesTo` permits a different finite
   alphabet for the outgoing requests and forwards accepted replies unchanged.
 * `Cslib.Probability.IsOraclePPTOn.simulate_guardedQueries` keeps the original alphabet.
+* `Cslib.Probability.renameQuery_ppt` preserves strict oracle PPT under channel relabeling.
 -/
 
 public section
@@ -135,5 +137,22 @@ theorem IsOraclePPTOn.simulate_guardedQueries {Operation α β : Type} [Decidabl
       (program a)) := by
   let _ := hprogram.finite_operations
   exact hprogram.simulate_guardedQueriesTo hvalid hencode
+
+/-- Change the operation of a word request and forward the payload and reply unchanged. -/
+@[expose] noncomputable def renameQuery {Op Op' : Type} (f : Op → Op') (q : Op × List Bool) :
+    FunctionOracleComp Op' (List Bool) :=
+  ProbOracleComp.query (f q.1, q.2)
+
+/-- Channel relabeling is strict oracle PPT. The original clock bounds inspected reply prefixes. -/
+theorem renameQuery_ppt {Op Op' α β : Type} [DecidableEq Op] [DecidableEq Op'] [Finite Op']
+    {input : α ↪ List Bool} {output : β ↪ List Bool} {prog : α → FunctionOracleComp Op β}
+    (h : IsOraclePPTOn input output prog) (f : Op → Op') :
+    IsOraclePPTOn input output (fun a => ProbOracleComp.simulate (renameQuery f) (prog a)) := by
+  let _ := h.finite_operations
+  have hf : ComputableInPolyTime f (encFinite Op) (encFinite Op') := .of_finite _
+  exact h.simulate_guardedQueriesTo (valid := fun _ => true)
+    (operationEncoding := encFinite Op) (externalEncoding := encFinite Op')
+    (encode := fun x => (f x.2.1, x.2.2)) (.const true)
+    (by polytime)
 
 end Cslib.Probability
