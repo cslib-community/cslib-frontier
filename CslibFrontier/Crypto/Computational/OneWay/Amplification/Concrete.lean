@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.OneWay.Amplification
-public import CslibFrontier.Crypto.Computational.OneWay.Concrete
+public import CslibFrontier.Crypto.Computational.OneWay.Control
+public import CslibFrontier.Crypto.Computational.OneWay.WeakNotStrong
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Crypto.Computational.PseudorandomGenerator
+import CslibFrontier.Crypto.Computational.OneWay.Concrete
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
@@ -20,7 +21,6 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.BitString.List.All
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -37,8 +37,9 @@ over `CslibFrontier/Crypto/Computational/OneWay/Amplification.lean`, reusing
    `exists_controlProfile_familyInversion_parallelCore_le`, and
    `exists_controlProfile_inversionGame_reindex_parallelCore_le` certify an existential
    polynomially bounded `ControlProfile` `B` (chosen once per `(f, q, p, A)` before quantifying
-   over `{εWeak}` / `hweak` so trivial high-state saturation cannot satisfy the implication
-   vacuously) bounding `A`'s success probability by `(1 / 2) ^ (n + 1) + 1 / (2 * p n)` whenever
+   over `{εWeak}` / `hweak` and `M` so saturation cannot depend on `εWeak` or `n`; at any single
+   fixed `n`, `B` is still existential per `A` with no explicit `ControlProfile → ControlProfile`
+   resource map) bounding `A`'s success probability by `(1 / 2) ^ (n + 1) + 1 / (2 * p n)` whenever
    `εWeak (n + 1) B ≤ 1 - 1 / q (n + 1)`.
    *Scope limitation (`#4088`, `#5285`):* `ControlTime.Composition` has no multi-trial loop
    combinator yet, so `B` is extracted existentially via `exists_withinControlProfile_of_isPPTOn`
@@ -58,10 +59,10 @@ over `CslibFrontier/Crypto/Computational/OneWay/Amplification.lean`, reusing
      (`succProbability_familyInversion_parallelCore_constWidth_eq_one`)
      and asymptotic `IsPPT` refutation without requiring `f` or `k` to be polytime
      (`not_negligible_familyInversion_parallelCore_constWidth`).
-   - Constant/bounded block count (`k n ≤ K`, `0 < w n`) on `OneWayEasyHalf.easyHalf`: uniform
-     strict-PPT `fun _ y => pure y` succeeds with probability at least `(2 : ℝ≥0)⁻¹ ^ k n` for
-     every `f` (`inv_two_pow_le_succProbability_familyInversion_parallelCore_easyHalf`), refuting
-     `Negligible` inversion probability
+   - Constant/bounded block count (`k n ≤ K`, arbitrary `w : ℕ → ℕ`) on `OneWayEasyHalf.easyHalf`:
+     uniform strict-PPT `fun _ y => pure y` succeeds with probability at least `(2 : ℝ≥0)⁻¹ ^ k n`
+     for every `f` (`inv_two_pow_le_succProbability_familyInversion_parallelCore_easyHalf`),
+     refuting `Negligible` inversion probability
      (`not_negligible_familyInversion_parallelCore_constBlocks_easyHalf`).
 
 ## Main definitions
@@ -178,7 +179,7 @@ theorem exists_controlProfile_familyInversion_parallelCore_le {f : List Bool →
   refine ⟨B, hB, fun {εWeak} hweak n hn => hbound n ?_⟩
   exact (NNReal.coe_le_coe.mpr (hweak (n + 1) B inv (hw (n + 1)))).trans hn
 
-/-- End-to-end per-adversary existential-profile bound for
+/-- Per-adversary existential-profile bound step (not the cited result) for
 `OneWayReindex.reindex m (parallelCore k w f)` in `inversionGame` (after `[LiuPass2020]`,
 Theorem 2.3; `[Goldreich2001]`, Theorem 2.3.2; `#4088`, `#5285`): certifies a polynomially bounded
 `ControlProfile` `B` (independent of `εWeak`, `hweak`, and `M ≥ m 0`) bounding `A` at every input
@@ -240,22 +241,20 @@ theorem oneWay_reindex_parallelCore_of_controlWithin {f : List Bool → List Boo
 private def tableLookup (table : List (List Bool × List Bool)) (row : List Bool) : List Bool :=
   ((table.filter fun p => p.2 == row).headD ([], [])).1
 
-/-- Deterministic exhaustive block-preimage inverter for fixed block width `w₀`: splits the `k n`
-output blocks of width `outW₀` via `BitString.listRows`, searches the static `2 ^ w₀`-entry
-enumeration `BitString.enumList w₀` for a `f`-preimage of each block, and flattens the resulting
-`w₀`-bit candidates. -/
-@[expose] def smallWidthBlockSolver (f : List Bool → List Bool) (outW₀ w₀ : ℕ) (k : ℕ → ℕ) :
-    Inverter :=
-  fun n y => pure (((BitString.listRows (k n) outW₀ y).map fun row =>
+/-- Deterministic exhaustive block-preimage inverter for fixed input block width `w₀` and
+output block width `outW₀`: splits `y` into `y.length / outW₀` output blocks of width `outW₀`
+via `BitString.listRows`, searches the static `2 ^ w₀`-entry enumeration `BitString.enumList w₀`
+for an `f`-preimage of each block, and flattens the resulting `w₀`-bit candidates. -/
+@[expose] def smallWidthBlockSolver (f : List Bool → List Bool) (outW₀ w₀ : ℕ) : Inverter :=
+  fun _ y => pure (((BitString.listRows (y.length / outW₀) outW₀ y).map fun row =>
     pickPreimage f row (BitString.enumList w₀)).flatten)
 
-private theorem smallWidthBlockSolver_eq_tableLookup (f : List Bool → List Bool) (outW₀ w₀ : ℕ)
-    (k : ℕ → ℕ) :
-    smallWidthBlockSolver f outW₀ w₀ k = fun n y =>
-      pure (((BitString.listRows (k n) outW₀ y).map
+private theorem smallWidthBlockSolver_eq_tableLookup (f : List Bool → List Bool) (outW₀ w₀ : ℕ) :
+    smallWidthBlockSolver f outW₀ w₀ = fun _ y =>
+      pure (((BitString.listRows (y.length / outW₀) outW₀ y).map
         (tableLookup ((BitString.enumList w₀).map fun z => (z, f z)))).flatten) := by
   unfold smallWidthBlockSolver
-  funext n y
+  funext _ y
   congr 2
   refine List.map_congr_left fun row _ => ?_
   unfold pickPreimage tableLookup
@@ -267,11 +266,10 @@ private theorem smallWidthBlockSolver_eq_tableLookup (f : List Bool → List Boo
     · simp only [List.map_cons, List.filter_cons, h, Bool.false_eq_true, ↓reduceIte, ih]
 
 /-- For every fixed `(outW₀, w₀)` and arbitrary `f : List Bool → List Bool`,
-`smallWidthBlockSolver f outW₀ w₀ k` is uniformly strict PPT whenever `k` is unary polynomial-time
-computable (`f` is only evaluated on the fixed constant list `BitString.enumList w₀`). -/
-theorem isPPT_smallWidthBlockSolver (f : List Bool → List Bool) (outW₀ w₀ : ℕ) {k : ℕ → ℕ}
-    (hk : ComputableInPolyTime k encUnary encUnary) :
-    IsPPT encBits (smallWidthBlockSolver f outW₀ w₀ k) := by
+`smallWidthBlockSolver f outW₀ w₀` is uniformly strict PPT (`f` is only evaluated on the fixed
+constant list `BitString.enumList w₀`). -/
+theorem isPPT_smallWidthBlockSolver (f : List Bool → List Bool) (outW₀ w₀ : ℕ) :
+    IsPPT encBits (smallWidthBlockSolver f outW₀ w₀) := by
   let table : List (List Bool × List Bool) := (BitString.enumList w₀).map fun z => (z, f z)
   have htab : ComputableInPolyTime
       (fun _ : ℕ × List Bool => table)
@@ -364,23 +362,30 @@ private theorem eval_smallWidthBlockSolver_parallelCore {f : List Bool → List 
   exact (hblk j hj_lt).1
 
 /-- **Constant-width brute-force break**: for any fixed block width `w₀ : ℕ` and any `f` mapping
-`w₀`-bit inputs to `outW₀`-bit outputs, `smallWidthBlockSolver f outW₀ w₀ k` recovers a preimage of
+`w₀`-bit inputs to `outW₀`-bit outputs, `smallWidthBlockSolver f outW₀ w₀` recovers a preimage of
 every `k n`-block challenge with exact probability `1`. -/
 theorem succProbability_familyInversion_parallelCore_constWidth_eq_one
     {f : List Bool → List Bool} {k : ℕ → ℕ} (outW₀ w₀ n : ℕ)
     (hlen : ∀ x, x.length = w₀ → (f x).length = outW₀) :
     Game.succProbability (ProbComp.eval
       (OneWayReindex.familyInversionGame (fun idx => k idx * w₀)
-        (parallelCore k (fun _ => w₀) f) (smallWidthBlockSolver f outW₀ w₀ k) n)) = 1 := by
+        (parallelCore k (fun _ => w₀) f) (smallWidthBlockSolver f outW₀ w₀) n)) = 1 := by
   refine Game.succProbability_eq_one_iff.mpr ?_
   unfold OneWayReindex.familyInversionGame smallWidthBlockSolver
   simp only [ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure, PMF.pure_bind]
   refine (PMF.bind_congr_on_support _ _ _ fun X _ => ?_).trans
     (PMF.bind_const _ _)
-  simp [eval_smallWidthBlockSolver_parallelCore n hlen X]
+  rcases Nat.eq_zero_or_pos outW₀ with rfl | hpos
+  · have hnil : ∀ L, parallelCore k (fun _ => w₀) f n L = [] := fun L =>
+      List.eq_nil_of_length_eq_zero (by simpa using length_parallelCore_constWidth hlen n L)
+    simp [hnil]
+  · have hdiv : (parallelCore k (fun _ => w₀) f n X).length / outW₀ = k n := by
+      rw [length_parallelCore_constWidth hlen n X, Nat.mul_div_cancel _ hpos]
+    simp [hdiv, eval_smallWidthBlockSolver_parallelCore (k := k) n hlen X]
 
-/-- Asymptotic refutation for constant block width `w n = w₀`: for arbitrary `f` and `k` (requiring
-neither to be polynomial-time computable), `parallelCore k (fun _ => w₀) f` never satisfies
+/-- Asymptotic refutation for constant block width `w n = w₀`: for any `k : ℕ → ℕ` and any
+`f : List Bool → List Bool` mapping `w₀`-bit inputs to fixed `outW₀`-bit outputs (`hlen`, requiring
+neither `f` nor `k` to be computable), `parallelCore k (fun _ => w₀) f` never satisfies
 `Negligible` inversion probability against `IsPPT` adversaries. -/
 theorem not_negligible_familyInversion_parallelCore_constWidth {f : List Bool → List Bool}
     {k : ℕ → ℕ} (outW₀ w₀ : ℕ) (hlen : ∀ x, x.length = w₀ → (f x).length = outW₀) :
@@ -389,110 +394,77 @@ theorem not_negligible_familyInversion_parallelCore_constWidth {f : List Bool �
         (OneWayReindex.familyInversionGame (fun idx => k idx * w₀)
           (parallelCore k (fun _ => w₀) f) adv n)))) := by
   intro hneg
-  rcases Nat.eq_zero_or_pos outW₀ with rfl | hpos
-  · have hsucc : ∀ n, Game.succProbability (ProbComp.eval
-        (OneWayReindex.familyInversionGame (fun idx => k idx * w₀)
-          (parallelCore k (fun _ => w₀) f) (fun _ _ => pure []) n)) = 1 := fun n => by
-      refine Game.succProbability_eq_one_iff.mpr ?_
-      simp only [OneWayReindex.familyInversionGame, ProbComp.eval_bind, BitString.eval_sampleList,
-        ProbComp.eval_pure, PMF.pure_bind]
-      refine (PMF.bind_congr_on_support _ _ _ fun X _ => ?_).trans
-        (PMF.bind_const _ _)
-      have h0 : ∀ L, parallelCore k (fun _ => w₀) f n L = [] := fun L =>
-        List.eq_nil_of_length_eq_zero
-          (by simpa using length_parallelCore_constWidth (k := k) hlen n L)
-      simp [h0]
-    exact not_negligible_const one_ne_zero
-      (by simpa [hsucc] using hneg (fun _ _ => pure []) (by ppt))
-  · let adv : Inverter :=
-      fun _ y => smallWidthBlockSolver f outW₀ w₀ (fun _ => y.length / outW₀) 0 y
-    have hadv_ppt : IsPPT encBits adv := by
-      let table : List (List Bool × List Bool) := (BitString.enumList w₀).map fun z => (z, f z)
-      have htab : ComputableInPolyTime (fun _ : ℕ × List Bool => table)
-          (encProd encUnary encBits) (encList (encProd encBits encBits)) :=
-        ComputableInPolyTime.const _
-      have heq : adv = fun _ y => pure (((BitString.listRows (y.length / outW₀) outW₀ y).map
-          (tableLookup table)).flatten) := by
-        funext _ y
-        exact congrArg (fun g => g 0 y)
-          (smallWidthBlockSolver_eq_tableLookup f outW₀ w₀ (fun _ => y.length / outW₀))
-      rw [heq]
-      realize_ppt [tableLookup]
-    have hsucc : ∀ n, Game.succProbability (ProbComp.eval
-        (OneWayReindex.familyInversionGame (fun idx => k idx * w₀)
-          (parallelCore k (fun _ => w₀) f) adv n)) = 1 := fun n => by
-      refine Game.succProbability_eq_one_iff.mpr ?_
-      simp only [OneWayReindex.familyInversionGame, adv, smallWidthBlockSolver, ProbComp.eval_bind,
-        BitString.eval_sampleList, ProbComp.eval_pure, PMF.pure_bind]
-      refine (PMF.bind_congr_on_support _ _ _ fun X _ => ?_).trans
-        (PMF.bind_const _ _)
-      have hlenY : (parallelCore k (fun _ => w₀) f n X).length = k n * outW₀ :=
-        length_parallelCore_constWidth hlen n X
-      have hdiv : (parallelCore k (fun _ => w₀) f n X).length / outW₀ = k n := by
-        rw [hlenY, Nat.mul_div_cancel _ hpos]
-      exact congrArg PMF.pure (beq_iff_eq.mpr (by
-        simpa [hdiv] using eval_smallWidthBlockSolver_parallelCore (k := k) n hlen X))
-    exact not_negligible_const one_ne_zero (by simpa [hsucc] using hneg adv hadv_ppt)
+  have hsucc : ∀ n, Game.succProbability (ProbComp.eval
+      (OneWayReindex.familyInversionGame (fun idx => k idx * w₀)
+        (parallelCore k (fun _ => w₀) f) (smallWidthBlockSolver f outW₀ w₀) n)) = 1 := fun n =>
+    succProbability_familyInversion_parallelCore_constWidth_eq_one outW₀ w₀ n hlen
+  have hnegl := hneg (smallWidthBlockSolver f outW₀ w₀) (isPPT_smallWidthBlockSolver f outW₀ w₀)
+  exact not_negligible_const one_ne_zero (by simpa [hsucc] using hnegl)
 
-/-- **Block-count `easyHalf` direct-product separation**: for any `k w : ℕ → ℕ` with `0 < w n`
-and any `f : List Bool → List Bool`, returning the challenge via `fun _ y => pure y` wins
+/-- **Block-count `easyHalf` direct-product separation**: for arbitrary `k w : ℕ → ℕ` and
+`f : List Bool → List Bool`, returning the challenge via `fun _ y => pure y` wins
 `familyInversionGame` on `parallelCore k w (OneWayEasyHalf.easyHalf f)` with probability at
-least `(2 : ℝ≥0)⁻¹ ^ k n`. -/
+least `(2 : ℝ≥0)⁻¹ ^ k n` (equal to `1` when `w n = 0`). -/
 theorem inv_two_pow_le_succProbability_familyInversion_parallelCore_easyHalf
-    (k w : ℕ → ℕ) (f : List Bool → List Bool) {n : ℕ} (hw : 0 < w n) :
+    (k w : ℕ → ℕ) (f : List Bool → List Bool) (n : ℕ) :
     ((2 : ℝ≥0)⁻¹) ^ k n ≤ Game.succProbability (ProbComp.eval
       (OneWayReindex.familyInversionGame (fun idx => k idx * w idx)
         (parallelCore k w (OneWayEasyHalf.easyHalf f)) (fun _ y => pure y) n)) := by
-  refine Game.le_succProbability_iff_le_apply_true.mpr ?_
-  obtain ⟨u, hu⟩ : ∃ u, w n = u + 1 := ⟨w n - 1, by omega⟩
-  have hhead : ((BitString.uniformList (w n)).map (fun x => x.headD false)) true =
-      ((2 : ℝ≥0)⁻¹ : ENNReal) := by
-    simp [hu, BitString.uniformList_succ, pmf_norm]
-  have hall : (((BitString.uniformList (k n * w n)).map fun X =>
-      (List.range (k n)).all fun j => (BitString.listRow (w n) j X).headD false) true) =
-      (((2 : ℝ≥0)⁻¹ : ENNReal) ^ k n) := by
-    rw [BitString.uniformList_all_listRow_true (k n) (w n) (fun x => x.headD false), hhead]
-  have hle : (((BitString.uniformList (k n * w n)).map fun X =>
-      (List.range (k n)).all fun j => (BitString.listRow (w n) j X).headD false) true) ≤
-      (ProbComp.eval (OneWayReindex.familyInversionGame (fun idx => k idx * w idx)
-        (parallelCore k w (OneWayEasyHalf.easyHalf f)) (fun _ y => pure y) n)) true := by
-    simp only [OneWayReindex.familyInversionGame, ProbComp.eval_bind,
-      BitString.eval_sampleList, ProbComp.eval_pure, PMF.pure_bind]
-    change ((BitString.uniformList (k n * w n)).map _) true ≤
-      ((BitString.uniformList (k n * w n)).map _) true
-    refine Cslib.Probability.PMF.map_true_mono _ fun X hX htrue => ?_
-    have hX_len : X.length = k n * w n := BitString.length_of_mem_support_uniformList hX
-    have hblocks : ∀ j ∈ List.range (k n),
-        OneWayEasyHalf.easyHalf f (BitString.listRow (w n) j X) =
-          BitString.listRow (w n) j X := fun j hj => by
-      have hh := List.all_eq_true.mp htrue j hj
-      cases hrow : BitString.listRow (w n) j X with
-      | nil => simp [hrow] at hh
-      | cons b bs =>
-        have hb : b = true := by simpa [hrow] using hh
-        simp [OneWayEasyHalf.easyHalf, hb]
-    have hpar_eq : parallelCore k w (OneWayEasyHalf.easyHalf f) n X = X := by
-      have hflat : (List.range (k n)).flatMap (fun j => BitString.listRow (w n) j X) = X := by
-        simpa [BitString.listRows, List.flatten_eq_flatMap, List.flatMap_map] using
-          BitString.flatten_listRows_of_length hX_len
-      calc
-        parallelCore k w (OneWayEasyHalf.easyHalf f) n X
-          = (List.range (k n)).flatMap (fun j =>
-              OneWayEasyHalf.easyHalf f (BitString.listRow (w n) j X)) := rfl
-        _ = (List.range (k n)).flatMap (fun j => BitString.listRow (w n) j X) :=
-              List.flatMap_congr hblocks
-        _ = X := hflat
-    rw [hpar_eq, List.take_of_length_le hX_len.le, hpar_eq, beq_self_eq_true]
-  rw [hall] at hle
-  rw [ENNReal.coe_pow, ENNReal.coe_inv (by norm_num), ENNReal.coe_ofNat]
-  exact hle
+  rcases Nat.eq_zero_or_pos (w n) with hw0 | hw
+  · have h1 : Game.succProbability (ProbComp.eval
+        (OneWayReindex.familyInversionGame (fun idx => k idx * w idx)
+          (parallelCore k w (OneWayEasyHalf.easyHalf f)) (fun _ y => pure y) n)) = 1 := by
+      refine Game.succProbability_eq_one_iff.mpr ?_
+      simp only [OneWayReindex.familyInversionGame, hw0, mul_zero, List.take_zero,
+        ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure, PMF.pure_bind]
+      refine (PMF.bind_congr_on_support _ _ _ fun X hX => ?_).trans (PMF.bind_const _ _)
+      rw [List.eq_nil_of_length_eq_zero (BitString.length_of_mem_support_uniformList hX),
+        beq_self_eq_true]
+    exact (pow_le_one₀ (by positivity) (by norm_num)).trans_eq h1.symm
+  · refine Game.le_succProbability_iff_le_apply_true.mpr ?_
+    obtain ⟨u, hu⟩ : ∃ u, w n = u + 1 := ⟨w n - 1, by omega⟩
+    have hhead : ((BitString.uniformList (w n)).map (fun x => x.headD false)) true =
+        ((2 : ℝ≥0)⁻¹ : ENNReal) := by
+      simp [hu, BitString.uniformList_succ, pmf_norm]
+    have hall : (((BitString.uniformList (k n * w n)).map fun X =>
+        (List.range (k n)).all fun j => (BitString.listRow (w n) j X).headD false) true) =
+        (((2 : ℝ≥0)⁻¹ : ENNReal) ^ k n) := by
+      rw [BitString.uniformList_all_listRow_true (k n) (w n) (fun x => x.headD false), hhead]
+    have hle : (((BitString.uniformList (k n * w n)).map fun X =>
+        (List.range (k n)).all fun j => (BitString.listRow (w n) j X).headD false) true) ≤
+        (ProbComp.eval (OneWayReindex.familyInversionGame (fun idx => k idx * w idx)
+          (parallelCore k w (OneWayEasyHalf.easyHalf f)) (fun _ y => pure y) n)) true := by
+      simp only [OneWayReindex.familyInversionGame, ProbComp.eval_bind,
+        BitString.eval_sampleList, ProbComp.eval_pure, PMF.pure_bind]
+      change ((BitString.uniformList (k n * w n)).map _) true ≤
+        ((BitString.uniformList (k n * w n)).map _) true
+      refine Cslib.Probability.PMF.map_true_mono _ fun X hX htrue => ?_
+      have hX_len : X.length = k n * w n := BitString.length_of_mem_support_uniformList hX
+      have hblocks : ∀ j ∈ List.range (k n),
+          OneWayEasyHalf.easyHalf f (BitString.listRow (w n) j X) =
+            BitString.listRow (w n) j X := fun j hj => by
+        simp only [OneWayEasyHalf.easyHalf, List.all_eq_true.mp htrue j hj, ↓reduceIte]
+      have hpar_eq : parallelCore k w (OneWayEasyHalf.easyHalf f) n X = X := by
+        have hflat : (List.range (k n)).flatMap (fun j => BitString.listRow (w n) j X) = X := by
+          simpa [BitString.listRows, List.flatten_eq_flatMap, List.flatMap_map] using
+            BitString.flatten_listRows_of_length hX_len
+        calc
+          parallelCore k w (OneWayEasyHalf.easyHalf f) n X
+            = (List.range (k n)).flatMap (fun j =>
+                OneWayEasyHalf.easyHalf f (BitString.listRow (w n) j X)) := rfl
+          _ = (List.range (k n)).flatMap (fun j => BitString.listRow (w n) j X) :=
+                List.flatMap_congr hblocks
+          _ = X := hflat
+      rw [hpar_eq, List.take_of_length_le hX_len.le, hpar_eq, beq_self_eq_true]
+    rw [hall] at hle
+    rw [ENNReal.coe_pow, ENNReal.coe_inv (by norm_num), ENNReal.coe_ofNat]
+    exact hle
 
-/-- Asymptotic refutation for bounded block count `k n ≤ K` with positive block width `0 < w n` on
-`OneWayEasyHalf.easyHalf f`: `parallelCore k w (easyHalf f)` does not have `Negligible` inversion
-probability against `IsPPT` adversaries. -/
+/-- Asymptotic refutation for bounded block count `k n ≤ K` with arbitrary block width
+`w : ℕ → ℕ` on `OneWayEasyHalf.easyHalf f`: `parallelCore k w (easyHalf f)` does not have
+`Negligible` inversion probability against `IsPPT` adversaries. -/
 theorem not_negligible_familyInversion_parallelCore_constBlocks_easyHalf
-    (K : ℕ) {k w : ℕ → ℕ} (hk : ∀ n, k n ≤ K) (hw : ∀ n, 0 < w n)
-    (f : List Bool → List Bool) :
+    (K : ℕ) {k : ℕ → ℕ} (w : ℕ → ℕ) (hk : ∀ n, k n ≤ K) (f : List Bool → List Bool) :
     ¬ (∀ adv : Inverter, IsPPT encBits adv →
       Negligible (fun n => Game.succProbability (ProbComp.eval
         (OneWayReindex.familyInversionGame (fun idx => k idx * w idx)
@@ -502,7 +474,7 @@ theorem not_negligible_familyInversion_parallelCore_constBlocks_easyHalf
       (OneWayReindex.familyInversionGame (fun idx => k idx * w idx)
         (parallelCore k w (OneWayEasyHalf.easyHalf f)) (fun _ y => pure y) n)) := fun n =>
     (pow_le_pow_of_le_one (by positivity) (by norm_num) (hk n)).trans
-      (inv_two_pow_le_succProbability_familyInversion_parallelCore_easyHalf k w f (hw n))
+      (inv_two_pow_le_succProbability_familyInversion_parallelCore_easyHalf k w f n)
   have hnegl := hneg (fun _ y => pure y) (by ppt)
   exact not_negligible_const (pow_ne_zero K (by norm_num)) (negligible_of_le hnegl hge)
 

@@ -26,7 +26,8 @@ Unconditional quantitative separation and collision barriers together with share
 lifts over `CslibFrontier/Crypto/Computational/OneWay/`:
 
 * **Weak one-way finite-control recovery:** `weakOneWayAt_of_controlWithin` and
-  `weakOneWay_of_controlWithin` complement `OneWay.Control.oneWay_of_controlWithin`.
+  `weakOneWay_of_controlWithin` complement `Cslib.Crypto.oneWay_of_controlWithin`
+  (`OneWay.Control`).
 * **Weak-vs-strong separation (`OneWay.WeakNotStrong`, [Goldreich2007DraftR4], Ex. 7.3):**
   `not_succWithin_inversionGame_easyHalf` refutes `Game.SuccWithin` below `2⁻¹` on `easyHalf f`
   for every `f`, while `OneWayEasyHalf.exists_withinControlProfile_tailInverter`,
@@ -39,11 +40,12 @@ lifts over `CslibFrontier/Crypto/Computational/OneWay/`:
 * **Parameter-indexed family inversion (`OneWayReindex`):**
   `OneWayReindex.familyInversion_negligible_of_controlWithin` lifts finite-control bounds on
   `familyInversionGame` to `IsPPT` negligibility, while
-  `OneWayReindex.unboundedBlockPreimageInverter` achieves exact `= 1` success on
-  `familyInversionGame` against any `Within` predicate admitting blind exhaustive `2 ^ (m n)`
-  enumeration (showing why concrete `Game.SuccWithin` bounds fail unless runtime `B.profile` is
-  polynomially bounded; `WithinInversionControl` itself places no polynomial restriction on
-  `B.profile`).
+  `OneWayReindex.unboundedBlockPreimageInverter` (`@[expose]`d, computable when `m` and `core` are)
+  achieves exact `= 1` success on `familyInversionGame` (`m`, `core` arbitrary functions; no
+  machine or control-time witness is proved here) against any `Within` predicate admitting blind
+  exhaustive `2 ^ (m n)` enumeration (showing why concrete `Game.SuccWithin` bounds fail unless
+  runtime `B.profile` is polynomially bounded; `WithinInversionControl` itself places no polynomial
+  restriction on `B.profile`).
 
 ## Main definitions
 
@@ -245,15 +247,16 @@ theorem familyInversion_negligible_of_controlWithin {m : ℕ → ℕ}
   exact negligible_of_le (hneg B hB) fun n => hsec n B adversary (hw n)
 
 /-- Computable exhaustive `2 ^ (m n)` preimage-search inverter scanning `BitString.enumList (m n)`
-for a preimage of `y` under `core n`, showing why `familyInversionGame m core` fails against any
-`Within` predicate admitting exponential-time searches (note `WithinInversionControl` itself does
-not constrain `B.profile` to be polynomial). -/
-def unboundedBlockPreimageInverter (m : ℕ → ℕ)
+for a preimage of `y` under `core n` (`m` and `core` are arbitrary functions, and the inverter is
+Lean-computable when `m` and `core` are; no machine or control-time witness is proved here). -/
+@[expose] def unboundedBlockPreimageInverter (m : ℕ → ℕ)
     (core : ℕ → List Bool → List Bool) : Inverter :=
   fun n y => pure (((BitString.enumList (m n)).filter fun x => core n x == y).headD [])
 
-/-- **Exhaustive preimage-search break**: `unboundedBlockPreimageInverter m core` succeeds with
-exact probability `1` in `OneWayReindex.familyInversionGame m core` at every parameter `n`. -/
+/-- **Exhaustive preimage-search break**: for arbitrary `m` and `core`,
+`unboundedBlockPreimageInverter m core` achieves exact success probability `= 1` in
+`OneWayReindex.familyInversionGame m core` at every parameter `n` (against any `Within` predicate
+admitting this exhaustive search). -/
 theorem succProbability_familyInversion_unbounded_eq_one
     (m : ℕ → ℕ) (core : ℕ → List Bool → List Bool) (n : ℕ) :
     Game.succProbability (ProbComp.eval

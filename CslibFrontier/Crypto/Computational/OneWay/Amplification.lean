@@ -508,7 +508,8 @@ private def ampTrials (q p : ℕ → ℕ) (n : ℕ) : ℕ :=
 
 /-- Uniform multi-trial planted-slot reduction inverter for `parallelCore`, constructed from a
 seeded deterministic evaluator `evalA` with coin budget
-`cA * (2 * n + (2 * q (n + 1) * (n + 1)) * outLen (n + 1) + 2) ^ dA`. -/
+`cA * (2 * n + (2 * q (n + 1) * (n + 1)) * outLen (n + 1) + 2) ^ dA` (using parameter index
+`n = N - 1`, clamping `N = 0` to `0`). -/
 noncomputable def amplificationTrialInverter (q p outLen : ℕ → ℕ) (f : List Bool → List Bool)
     (cA dA : ℕ) (evalA : (ℕ × List Bool) → List Bool → List Bool) : Inverter :=
   fun N y =>
