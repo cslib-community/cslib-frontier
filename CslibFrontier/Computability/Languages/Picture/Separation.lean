@@ -368,11 +368,14 @@ theorem not_isRecognizable_doubleSquare (α : Type u) [Nontrivial α] :
         (til u).bordered (i.cast (by rw [htil_rows u])) (j.cast (by rw [htil_cols u])) := by
     by_cases hmem : (0 < i.val ∧ i.val ≤ n) ∧ (0 < j.val ∧ j.val ≤ n + n)
     · rw [bordered_of_mem tS hmem.1.1 hmem.1.2 hmem.2.1 hmem.2.2,
-        bordered_of_mem (til u) (by grind [Fin.val_cast]) (by grind [Fin.val_cast])
-          (by grind [Fin.val_cast]) (by grind [Fin.val_cast])]
+        bordered_of_mem (til u) (by rw [Fin.val_cast]; exact hmem.1.1)
+          (by rw [Fin.val_cast, htil_rows u]; exact hmem.1.2)
+          (by rw [Fin.val_cast]; exact hmem.2.1)
+          (by rw [Fin.val_cast, htil_cols u]; exact hmem.2.2)]
       exact congrArg some ((hcell hmem.1 hmem.2).trans
         (congrArg₂ (til u).entry (Fin.ext rfl) (Fin.ext rfl)))
-    · grind [Fin.val_cast]
+    · rw [bordered_eq_none_iff.2 (by simp only [htSr, htSc]; omega),
+        bordered_eq_none_iff.2 (by simp only [Fin.val_cast, htil_rows u, htil_cols u]; omega)]
   have hborder_left (i : Fin (n + 2)) (j : Fin (n + n + 2)) (hj : j.val ≤ n) :
       tS.bordered i j =
         (til f).bordered (i.cast (by rw [htil_rows f])) (j.cast (by rw [htil_cols f])) :=
@@ -400,8 +403,8 @@ theorem not_isRecognizable_doubleSquare (α : Type u) [Nontrivial α] :
       suffices tS.window r c =
           (til u).window (r.cast (by rw [htil_rows u])) (c.cast (by rw [htil_cols u])) from
         this ▸ htil_loc u _ _
-      ext1 <;> simp only [window] <;>
-        exact (hb _ _ (by grind)).trans (congrArg₂ _ (Fin.ext rfl) (Fin.ext rfl))
+      refine Tile.ext ?_ ?_ ?_ ?_ <;> simp only [window] <;>
+        exact (hb _ _ (by dsimp; omega)).trans (congrArg₂ _ (Fin.ext rfl) (Fin.ext rfl))
     by_cases hclt : c.val < n
     · exact hwin_side f fun i j hj => hborder_left i j (by omega)
     · by_cases hceq : c.val = n

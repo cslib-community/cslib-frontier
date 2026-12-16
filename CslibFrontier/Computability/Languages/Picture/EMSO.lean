@@ -353,10 +353,10 @@ private theorem nbhdIso_of_view_eq {p₁ p₂ : Picture α} {R : ℕ} {x₁ : p�
     obtain ⟨u, hr, hc, _⟩ := exists_shiftPos hv.symm w hm
     have hum : manhattan x₁ u ≤ R := by simp only [manhattan] at hm ⊢; omega
     obtain ⟨hr', hc', _⟩ := hspec u hum
-    exact ⟨u, (hmem x₁ u).2 hum, Pos.ext (Fin.ext (by grind)) (Fin.ext (by grind))⟩
+    exact ⟨u, (hmem x₁ u).2 hum, Pos.ext (Fin.ext (by omega)) (Fin.ext (by omega))⟩
   · intro _
     obtain ⟨hr, hc, _⟩ := hspec x₁ (by simp [manhattan])
-    exact Pos.ext (Fin.ext (by grind)) (Fin.ext (by grind))
+    exact Pos.ext (Fin.ext (by omega)) (Fin.ext (by omega))
   · intro l rel t ht
     cases rel with
     | label a =>
@@ -459,14 +459,14 @@ private theorem ncard_fin_eq {n k : ℕ} (hk : k < n) (P : Fin n → Prop) [Deci
     rw [hset, Set.ncard_empty]
 
 private theorem ncard_pos_row_eq {p : Picture α} (r : ℕ) (hr : r < p.rows)
-    (P : Fin p.cols → Prop) (Q : p.Pos → Prop) (hQ : ∀ j, Q ⟨⟨r, hr⟩, j⟩ ↔ P j) :
-    {x : p.Pos | x.row.val = r ∧ Q x}.ncard = {j : Fin p.cols | P j}.ncard := by
+    (Q : p.Pos → Prop) :
+    {x : p.Pos | x.row.val = r ∧ Q x}.ncard = {j : Fin p.cols | Q ⟨⟨r, hr⟩, j⟩}.ncard := by
   rw [← Nat.card_coe_set_eq, ← Nat.card_coe_set_eq]
   refine Nat.card_congr
-    { toFun := fun ⟨x, hx1, hx2⟩ => ⟨x.col, (hQ x.col).1 (by
+    { toFun := fun ⟨x, hx1, hx2⟩ => ⟨x.col, by
         have hx' : x = ⟨⟨r, hr⟩, x.col⟩ := Pos.ext (Fin.ext hx1) rfl
-        exact hx' ▸ hx2)⟩
-      invFun := fun ⟨j, hj⟩ => ⟨⟨⟨r, hr⟩, j⟩, rfl, (hQ j).2 hj⟩
+        exact hx' ▸ hx2⟩
+      invFun := fun ⟨j, hj⟩ => ⟨⟨⟨r, hr⟩, j⟩, rfl, hj⟩
       left_inv := fun ⟨x, hx1, _⟩ => Subtype.ext (Pos.ext (Fin.ext hx1.symm) rfl)
       right_inv := fun ⟨_, _⟩ => rfl }
 
@@ -512,7 +512,7 @@ private theorem rectPrefixProfile_zero (p : Picture α) (R t : ℕ)
       {x : p.Pos | x.row.val = 0 ∧ x.col.val ≤ c.val ∧ view p R x = w} := by
     ext x; simp only [Set.mem_ofPred_eq]; grind
   simp only [rectPrefixProfile, rowPrefixProfile, hset]
-  rw [ncard_pos_row_eq 0 hr _ _ fun _ => Iff.rfl]
+  rw [ncard_pos_row_eq 0 hr]
 
 private theorem rectPrefixProfile_succ (p : Picture α) (R t : ℕ)
     (r : ℕ) (hr : r + 1 < p.rows) (c : Fin p.cols) :
@@ -523,7 +523,7 @@ private theorem rectPrefixProfile_succ (p : Picture α) (R t : ℕ)
   apply Fin.ext
   dsimp only [rectPrefixProfile, capAdd, rowPrefixProfile]
   rw [ncard_split_le (fun x : p.Pos => x.row.val) (fun x => x.col.val ≤ c.val ∧ view p R x = w) r,
-    ncard_pos_row_eq (r + 1) hr _ _ fun _ => Iff.rfl]
+    ncard_pos_row_eq (r + 1) hr]
   grind
 
 private theorem rectPrefixProfile_last (p : Picture α) (R t : ℕ) (hp : p.IsNonempty) :

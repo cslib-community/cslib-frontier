@@ -166,7 +166,7 @@ theorem not_isNonempty_iff_eq_empty {p : Picture α} : ¬ p.IsNonempty ↔ p = e
 
 @[simp, scoped grind =] theorem map_id (p : Picture α) : p.map id = p := rfl
 
-@[scoped grind =] theorem map_comp (g : Γ → Δ) (f : α → Γ) (p : Picture α) :
+theorem map_comp (g : Γ → Δ) (f : α → Γ) (p : Picture α) :
     (p.map f).map g = p.map (g ∘ f) := rfl
 
 @[simp, scoped grind =] theorem map_empty (f : α → Γ) : (empty α).map f = empty Γ :=
@@ -209,6 +209,48 @@ namespace Tile
   bottomLeft := t.bottomLeft.map f
   bottomRight := t.bottomRight.map f
 
+/-- Top-left entry of `Tile.allBorder`. -/
+@[simp] theorem allBorder_topLeft :
+    (allBorder : Tile Γ).topLeft = none := rfl
+
+/-- Top-right entry of `Tile.allBorder`. -/
+@[simp] theorem allBorder_topRight :
+    (allBorder : Tile Γ).topRight = none := rfl
+
+/-- Bottom-left entry of `Tile.allBorder`. -/
+@[simp] theorem allBorder_bottomLeft :
+    (allBorder : Tile Γ).bottomLeft = none := rfl
+
+/-- Bottom-right entry of `Tile.allBorder`. -/
+@[simp] theorem allBorder_bottomRight :
+    (allBorder : Tile Γ).bottomRight = none := rfl
+
+/-- Top-left entry of `t.map f`. -/
+@[simp] theorem map_topLeft (f : Γ → α) (t : Tile Γ) :
+    (t.map f).topLeft = t.topLeft.map f := rfl
+
+/-- Top-right entry of `t.map f`. -/
+@[simp] theorem map_topRight (f : Γ → α) (t : Tile Γ) :
+    (t.map f).topRight = t.topRight.map f := rfl
+
+/-- Bottom-left entry of `t.map f`. -/
+@[simp] theorem map_bottomLeft (f : Γ → α) (t : Tile Γ) :
+    (t.map f).bottomLeft = t.bottomLeft.map f := rfl
+
+/-- Bottom-right entry of `t.map f`. -/
+@[simp] theorem map_bottomRight (f : Γ → α) (t : Tile Γ) :
+    (t.map f).bottomRight = t.bottomRight.map f := rfl
+
+@[simp] theorem map_allBorder (f : Γ → α) :
+    (allBorder : Tile Γ).map f = allBorder := rfl
+
+@[simp] theorem map_id (t : Tile Γ) : t.map id = t := by
+  ext1 <;> simp
+
+theorem map_comp (g : α → Δ) (f : Γ → α) (t : Tile Γ) :
+    (t.map f).map g = t.map (g ∘ f) := by
+  ext1 <;> simp [Option.map_map]
+
 /-- Equivalence coding a tile as its four entries `(topLeft, topRight, bottomLeft, bottomRight)`. -/
 private def equivProd : Tile Γ ≃ Option Γ × Option Γ × Option Γ × Option Γ where
   toFun t := (t.topLeft, t.topRight, t.bottomLeft, t.bottomRight)
@@ -222,47 +264,10 @@ instance [Finite Γ] : Finite (Tile Γ) :=
 
 end Tile
 
-/-- Top-left entry of `Tile.allBorder`. -/
-@[simp, scoped grind =] theorem Tile.allBorder_topLeft :
-    (Tile.allBorder : Tile Γ).topLeft = none := rfl
-
-/-- Top-right entry of `Tile.allBorder`. -/
-@[simp, scoped grind =] theorem Tile.allBorder_topRight :
-    (Tile.allBorder : Tile Γ).topRight = none := rfl
-
-/-- Bottom-left entry of `Tile.allBorder`. -/
-@[simp, scoped grind =] theorem Tile.allBorder_bottomLeft :
-    (Tile.allBorder : Tile Γ).bottomLeft = none := rfl
-
-/-- Bottom-right entry of `Tile.allBorder`. -/
-@[simp, scoped grind =] theorem Tile.allBorder_bottomRight :
-    (Tile.allBorder : Tile Γ).bottomRight = none := rfl
-
-/-- Top-left entry of `t.map f`. -/
-@[simp, scoped grind =] theorem Tile.map_topLeft (f : Γ → α) (t : Tile Γ) :
-    (t.map f).topLeft = t.topLeft.map f := rfl
-
-/-- Top-right entry of `t.map f`. -/
-@[simp, scoped grind =] theorem Tile.map_topRight (f : Γ → α) (t : Tile Γ) :
-    (t.map f).topRight = t.topRight.map f := rfl
-
-/-- Bottom-left entry of `t.map f`. -/
-@[simp, scoped grind =] theorem Tile.map_bottomLeft (f : Γ → α) (t : Tile Γ) :
-    (t.map f).bottomLeft = t.bottomLeft.map f := rfl
-
-/-- Bottom-right entry of `t.map f`. -/
-@[simp, scoped grind =] theorem Tile.map_bottomRight (f : Γ → α) (t : Tile Γ) :
-    (t.map f).bottomRight = t.bottomRight.map f := rfl
-
-@[simp, scoped grind =] theorem Tile.map_allBorder (f : Γ → α) :
-    (Tile.allBorder : Tile Γ).map f = Tile.allBorder := rfl
-
-@[simp, scoped grind =] theorem Tile.map_id (t : Tile Γ) : t.map id = t := by
-  ext1 <;> simp
-
-@[scoped grind =] theorem Tile.map_comp (g : α → Δ) (f : Γ → α) (t : Tile Γ) :
-    (t.map f).map g = t.map (g ∘ f) := by
-  ext1 <;> simp [Option.map_map]
+attribute [scoped grind =]
+  Tile.allBorder_topLeft Tile.allBorder_topRight Tile.allBorder_bottomLeft
+  Tile.allBorder_bottomRight Tile.map_topLeft Tile.map_topRight Tile.map_bottomLeft
+  Tile.map_bottomRight Tile.map_allBorder Tile.map_id
 
 /-! ### Bordered pictures and `2 × 2` windows -/
 
@@ -681,17 +686,20 @@ matrix row coordinates. -/
   entry r c := R.tile c ⟨h - 1 - r.val, by omega⟩
 
 /-- Number of rows of `R.toPicture hdim`. -/
-@[simp, scoped grind =] theorem Rectangle.toPicture_rows {τ : List WangTile} {w h : ℕ}
+@[simp] theorem Rectangle.toPicture_rows {τ : List WangTile} {w h : ℕ}
     (R : Rectangle τ w h) (hdim : w = 0 ↔ h = 0) : (R.toPicture hdim).rows = h := rfl
 
 /-- Number of columns of `R.toPicture hdim`. -/
-@[simp, scoped grind =] theorem Rectangle.toPicture_cols {τ : List WangTile} {w h : ℕ}
+@[simp] theorem Rectangle.toPicture_cols {τ : List WangTile} {w h : ℕ}
     (R : Rectangle τ w h) (hdim : w = 0 ↔ h = 0) : (R.toPicture hdim).cols = w := rfl
 
 /-- Entry of `R.toPicture hdim` at matrix coordinates `(r, c)`. -/
-@[simp, scoped grind =] theorem Rectangle.toPicture_entry {τ : List WangTile} {w h : ℕ}
+@[simp] theorem Rectangle.toPicture_entry {τ : List WangTile} {w h : ℕ}
     (R : Rectangle τ w h) (hdim : w = 0 ↔ h = 0) (r : Fin h) (c : Fin w) :
     (R.toPicture hdim).entry r c = R.tile c ⟨h - 1 - r.val, by omega⟩ := rfl
+
+attribute [scoped grind =]
+  Rectangle.toPicture_rows Rectangle.toPicture_cols Rectangle.toPicture_entry
 
 open scoped Picture in
 theorem Rectangle.isLocal_toPicture {τ : List WangTile} {w h : ℕ} (R : Rectangle τ w h)
