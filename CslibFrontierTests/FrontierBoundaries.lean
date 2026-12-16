@@ -130,6 +130,25 @@ private theorem oneStep_unambiguous (U M : Type) (s : M) (edge : M → M → Pro
   · exact hγ.start.trans hδ.start.symm
   · exact hγ.accept.trans hδ.accept.symm
 
+-- An infinite relation at a used step violates every finite capacity.
+private def completePass : SameOrderPassNBP Unit Bool ℕ where
+  passes := 1
+  passes_pos := Nat.zero_lt_one
+  length := 1
+  revealed := (oneStep Bool ℕ 0 fun _ _ => True).revealed
+  revealed_zero := by simp [oneStep]
+  revealed_length := by simp [oneStep]
+  revealed_mono := (oneStep Bool ℕ 0 fun _ _ => True).revealed_mono
+  start := 0
+  accept := 0
+  Edge _ _ _ _ _ := True
+
+example (C : ℕ) : ¬completePass.HasFiberBound C := by
+  intro h
+  have hfin : (univ : Set (ℕ × ℕ)).Finite :=
+    (h 0 Nat.zero_lt_one 0 Nat.zero_lt_one (fun _ => false)).1
+  exact infinite_univ hfin
+
 private def allEdges : ReadOnceNBP Unit Bool ℕ :=
   oneStep Bool ℕ 0 fun _ _ => True
 

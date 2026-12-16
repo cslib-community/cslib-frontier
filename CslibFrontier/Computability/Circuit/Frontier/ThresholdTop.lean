@@ -260,7 +260,8 @@ on every combinatorial rectangle `rectangle X A B` with `K ≤ |A|` and `K ≤ |
 `f : (X → U) → (↥Xᶜ → U) → Bool` satisfying `IsHalfspaceComb t f` agrees and disagrees with `S`
 within `2 b |rectangle X A B|`. -/
 @[expose]
-def HalfspaceCombBias (t : ℕ) {ι U : Type*} (S : Set (ι → U)) (K : ℕ) (b : ℝ) : Prop :=
+def HalfspaceCombBias (t : ℕ) {ι U : Type*} [Finite ι] [Finite U]
+    (S : Set (ι → U)) (K : ℕ) (b : ℝ) : Prop :=
   ∀ (X : Set ι) (A : Set (X → U)) (B : Set (↥Xᶜ → U)),
     K ≤ A.ncard → K ≤ B.ncard →
     ∀ f : (X → U) → (↥Xᶜ → U) → Bool, IsHalfspaceComb t f →
@@ -268,7 +269,8 @@ def HalfspaceCombBias (t : ℕ) {ι U : Type*} (S : Set (ι → U)) (K : ℕ) (b
         (rectangle X A B)| ≤ 2 * b * (rectangle X A B).ncard
 
 /-- `HalfspaceCombBias` is monotone in the side threshold `K`. -/
-theorem HalfspaceCombBias.mono {t : ℕ} {ι U : Type*} {S : Set (ι → U)} {K K' : ℕ} {b : ℝ}
+theorem HalfspaceCombBias.mono {t : ℕ} {ι U : Type*} [Finite ι] [Finite U]
+    {S : Set (ι → U)} {K K' : ℕ} {b : ℝ}
     (h : HalfspaceCombBias t S K b) (hK : K ≤ K') : HalfspaceCombBias t S K' b :=
   fun X A B hA hB f hf => h X A B (hK.trans hA) (hK.trans hB) f hf
 
@@ -314,7 +316,7 @@ private theorem HalfspaceCombBias.nonneg {t : ℕ} {ι U : Type*} [Finite ι] [F
   nlinarith [abs_nonneg (signedCount {x | x ∈ S ↔ false = true} (rectangle X univ univ))]
 
 /-- A signed count on `R` depends only on the counted set's trace on `R`. -/
-private theorem signedCount_congr {ι U : Type*} {D D' R : Set (ι → U)}
+private theorem signedCount_congr {ι U : Type*} [Finite ι] [Finite U] {D D' R : Set (ι → U)}
     (h : ∀ x ∈ R, x ∈ D ↔ x ∈ D') : signedCount D R = signedCount D' R := by
   have h₁ : R ∩ D = R ∩ D' := Set.ext fun x => and_congr_right (h x)
   have h₂ : R \ D = R \ D' := Set.ext fun x => and_congr_right fun hx => not_congr (h x hx)
@@ -995,7 +997,9 @@ private theorem exists_isHalfspaceComb_on_cut {σ : Signature.{v}} {U : Type u}
 
 /-- The *realized edge count* of a read-once branching program: the sum across steps of the
 number of edges traversed by chosen accepting paths of accepted inputs. -/
-private noncomputable def realizedSize {ι U M : Type*} (B : ReadOnceNBP ι U M) : ℕ :=
+@[nolint unusedArguments]
+private noncomputable def realizedSize {ι U M : Type*} [Finite ι] [Finite U]
+    (B : ReadOnceNBP ι U M) : ℕ :=
   ∑ s ∈ Finset.range B.length, (B.edgeOf s '' B.accepted).ncard
 
 private theorem transitionCount_le_realizedSize {ι U M : Type*} [Finite ι] [Finite U]
