@@ -30,7 +30,7 @@ import Mathlib.Tactic.NormNum
 Exercises concrete non-vacuous witnesses, negative boundary checks, `SumsetBridge` integration,
 and clean standard-axiom dependencies (`propext`, `Classical.choice`, `Quot.sound`). -/
 
-@[expose] public section
+public section
 
 namespace CslibFrontierTests.LiSumsetExtractor
 
