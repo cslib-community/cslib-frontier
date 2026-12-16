@@ -96,7 +96,7 @@ private theorem realizes_delMoveRebCollision :
       (by dsimp [hdrRebCandSalt]; omega)
       (s := (Memory.spec 0).clientState s
         (resetBTreeSliceGenProg ((mkWhpCoreParams c U V w n_max, base), rIdx)))
-    rw [hrs_step.2.2.1.2.2.2.2.2.2.2.2.2.1] at hres_c
+    rw [hrs_step.2.2.1.header.rebCandSalt] at hres_c
     simp only [hres_c, wp_large_M hth] at *
     first
     | trivial
@@ -132,7 +132,7 @@ private theorem delMoveRebCollisionProg_fastStep {c U V w n_max base rIdx : ℕ}
     (resetBTreeSliceGenProg ((mkWhpCoreParams c U V w n_max, base), rIdx))
   obtain ⟨hst_c, hres_c, hmc_c, hvp_c⟩ := readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrRebCandSalt) (s := s1) (by decide)
-  rw [hrs_step.2.2.1.2.2.2.2.2.2.2.2.2.1] at hres_c
+  rw [hrs_step.2.2.1.header.rebCandSalt] at hres_c
   obtain ⟨hw1_mc, hw1_vp, hw1_step⟩ := writeHdrProg_fastStep (hdrOff := hdrRebCandSalt) henv
     (by decide) (henv.fits_of_le_n_max (by omega))
     nofun hrs_step.2.1 hrs_step.2.2.1 (val := fs.rebCandSalt + 1)
@@ -201,7 +201,7 @@ private theorem realizes_delMoveRebInsertInc :
       (base := base) (hdrOff := hdrRebInsCount) (s := s_bi) (by decide)
     have hfit_i : Fits w
         ((Memory.spec 0).clientResult s_bi (readHdrProg (base, hdrRebInsCount)) + 1) := by
-      simp only [hres_i, hbi_step.2.2.1.2.2.2.2.2.2.2.2.2.2.2.1]
+      simp only [hres_i, hbi_step.2.2.1.header.rebInsCount]
       exact henv.fits_of_le_n_max (by omega)
     dsimp only [s_bi] at hst_i hfit_i
     simp only [hst_i] at *
@@ -247,7 +247,7 @@ private theorem delMoveRebInsertIncProg_fastStep {c U V w n_max base rIdx loc_de
     (by dsimp [hdrRebInsCount]; omega)
     (s := (Memory.spec 0).clientState s
       (btreeInsertGenProg ((((mkWhpCoreParams c U V w n_max, base), rIdx), fp_cand_last), loc_del)))
-  rw [hbi_step.2.2.1.2.2.2.2.2.2.2.2.2.2.2.1] at hres_i
+  rw [hbi_step.2.2.1.header.rebInsCount] at hres_i
   obtain ⟨hwh_mc, hwh_vp, hwh_step⟩ := writeHdrProg_fastStep (hdrOff := hdrRebInsCount) henv
     (by decide) (henv.fits_of_le_n_max (by omega))
     nofun hbi_step.2.1 hbi_step.2.2.1 (val := fs.rebInsCount + 1)

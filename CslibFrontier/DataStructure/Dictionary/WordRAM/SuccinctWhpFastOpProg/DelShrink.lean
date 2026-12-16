@@ -204,7 +204,7 @@ theorem fastDeleteShrinkGenProg_fastStep {c U V w n_max base b loc_last : ℕ}
       readBackPtrGenProg_spec henv hb hk hwb_step.2.2.1 (s := s2)
     obtain ⟨hrh_st, hrh_res, hrh_mc, hrh_vp⟩ := readHdrProg_large_spec c U V w n_max
       (base := base) (hdrOff := hdrPoolFreeTop) (s := s2) (by decide)
-    rw [hwb_step.2.2.1.2.2.1] at hrh_res
+    rw [hwb_step.2.2.1.header.poolFreeTop] at hrh_res
     obtain ⟨hws_mc, hws_vp, hws_step⟩ := writePoolFreeStackGenProg_fastStep henv htop_lt
       (by omega : fs2.backPtr b (loc_last - capFrontWhp n_max) ≤ n_max)
       hwb_step.2.1 hwb_step.2.2.1 (s := s2)
