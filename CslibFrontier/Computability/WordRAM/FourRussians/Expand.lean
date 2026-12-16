@@ -37,8 +37,6 @@ judgments, and flat-to-structured dispatch (`ofProgramCode`).
 
 ## Main results
 
-* `Cslib.WordRAM.FourRussians.memInsert_clear_top`: clearing the top virtual cell commutes with
-  `memInsert` above the inserted region.
 * `Cslib.WordRAM.FourRussians.clearRangeCode_execBounded`,
   `Cslib.WordRAM.FourRussians.clearScratchCode_execWithin`: scratch-clearing specifications.
 * `Cslib.WordRAM.FourRussians.Code.allOps_true`,
@@ -163,14 +161,6 @@ theorem memInsert_update_shiftAddr (base len : ℕ) (tabMem mem : ℕ → ℕ) (
       · have hne : b - len ≠ a :=
           fun h => hba (by rw [shiftAddr_ge (by omega), ← h, Nat.sub_add_cancel (by omega)])
         simp [hb1, hb2, Function.update_of_ne hne]
-
-theorem memInsert_clear_top {base len fr : ℕ} (tabMem mem : ℕ → ℕ) (hfr : base < fr) :
-    clear (memInsert base len tabMem mem) (shiftAddr base len fr - 1) 1 =
-      memInsert base len tabMem (clear mem (fr - 1) 1) := by
-  ext a
-  rw [shiftAddr_ge hfr.le]
-  simp only [clear, memInsert]
-  split_ifs <;> first | rfl | omega
 
 /-- Zero `k` consecutive registers starting at `base`. -/
 def clearRangeCode {B : Basis} {N : ℕ} (base : ℕ) : (k : ℕ) → base + k ≤ N → Code B N

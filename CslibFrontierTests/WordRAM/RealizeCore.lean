@@ -7,11 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic -- shake: keep
+import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.Client.MemoryStack
 import CslibFrontier.Computability.WordRAM.Realization.Program
 import CslibFrontier.DataStructure.Queue.Memory
-import CslibFrontier.Tactic.Realize
 
 set_option linter.hashCommand false
 set_option linter.privateModule false
