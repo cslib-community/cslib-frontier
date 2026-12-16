@@ -335,7 +335,8 @@ theorem LearnsStateless.card_mul_sq_sub_one_le_two_mul_add_one {κ : Type} [Fint
   have hdpos : 0 < d := by linarith
   have hγτ : 1 / d < τ ^ 2 := by rw [div_lt_iff₀ hdpos]; linarith
   have hττ : τ ^ 2 ≤ (1 - 2 * ε) ^ 2 := pow_le_pow_left₀ hA.1 hετ 2
-  have h := hA.card_le_of_corr_le hq hf hcorr hε0 (by linarith) hγτ (hγτ.trans_le hττ)
+  have h := hA.card_le_of_corr_le hq hf hcorr hε0 (by linarith [hA.1, hετ]) hγτ
+    (hγτ.trans_le hττ)
   have hnum : 0 ≤ 1 - 1 / d := by rwa [sub_nonneg, div_le_one hdpos]
   have hpos : 0 < τ ^ 2 - 1 / d := sub_pos.2 hγτ
   have h' : d ≤ (2 * q + 1) * ((1 - 1 / d) / (τ ^ 2 - 1 / d)) := by

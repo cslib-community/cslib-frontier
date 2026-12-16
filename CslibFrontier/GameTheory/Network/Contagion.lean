@@ -195,6 +195,7 @@ variable [G.LocallyFinite]
 theorem payoffA_def (S : Set V) (v : V) :
     p.payoffA G S v =
       p.uAA * ((G.neighborSet v \ S).ncard : ℝ) + p.uAB * ((G.neighborSet v ∩ S).ncard : ℝ) := by
+  classical
   have hnot : ((G.neighborFinset v).filter fun w => w ∉ S).card =
       (G.neighborSet v \ S).ncard := by
     rw [← Set.ncard_coe_finset]
@@ -208,6 +209,7 @@ theorem payoffA_def (S : Set V) (v : V) :
 theorem payoffB_def (S : Set V) (v : V) :
     p.payoffB G S v =
       p.uBA * ((G.neighborSet v \ S).ncard : ℝ) + p.uBB * ((G.neighborSet v ∩ S).ncard : ℝ) := by
+  classical
   have hnot : ((G.neighborFinset v).filter fun w => w ∉ S).card =
       (G.neighborSet v \ S).ncard := by
     rw [← Set.ncard_coe_finset]

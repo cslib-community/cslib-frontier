@@ -286,8 +286,8 @@ theorem isSPNE_grimK_iff {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) (k : �
 `1 / 2` ([FriedmanResnickSami2007, §27.2, p. 681]). -/
 theorem half_lt_of_isSPNE_grimK {δ : ℝ} {k : ℕ}
     (h : IsSPNE δ (grimK k) (grimK k)) : 1 / 2 < δ := by
-  have hδ₀ := h.1.1
-  have hδ₁ := h.1.2
+  rcases h with ⟨⟨hδ₀, hδ₁⟩, hdev⟩
+  have h : IsSPNE δ (grimK k) (grimK k) := ⟨⟨hδ₀, hδ₁⟩, hdev⟩
   have hle := (isSPNE_grimK_iff hδ₀ hδ₁ k).mp h
   have hpos : 0 < δ := by
     by_contra hle0
@@ -302,8 +302,8 @@ theorem half_lt_of_isSPNE_grimK {δ : ℝ} {k : ℕ}
 theorem not_isSPNE_grimK_one {δ : ℝ} :
     ¬ IsSPNE δ (grimK 1) (grimK 1) := by
   intro h
-  have hδ₀ := h.1.1
-  have hδ₁ := h.1.2
+  rcases h with ⟨⟨hδ₀, hδ₁⟩, hdev⟩
+  have h : IsSPNE δ (grimK 1) (grimK 1) := ⟨⟨hδ₀, hδ₁⟩, hdev⟩
   have h := (isSPNE_grimK_iff hδ₀ hδ₁ 1).mp h
   simp only [Nat.reduceAdd]
   nlinarith [h, sq_pos_of_pos (sub_pos.mpr hδ₁)]

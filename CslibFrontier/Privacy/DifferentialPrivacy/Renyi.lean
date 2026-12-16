@@ -166,7 +166,9 @@ theorem adaptiveComposition {M : List R → D → PMF R} {ε : ℕ → ℝ}
     RenyiDifferentiallyPrivate Adj (Privacy.adaptiveComposition M k) α
       (∑ i ∈ Finset.range k, ε i) := by
   induction k with
-  | zero => exact ⟨hα, by simp, fun _ _ _ => by simp [Privacy.adaptiveComposition_zero]⟩
+  | zero => exact ⟨hα, by simp, fun _ _ _ => by
+      rw [Probability.PMF.renyiDiv_self hα]
+      exact bot_le⟩
   | succ k ih =>
     rw [Finset.sum_range_succ]
     convert ((ih (fun i hi => hε i (Nat.lt_succ_of_lt hi))
@@ -189,7 +191,8 @@ theorem pi {ι X Y : Type*} [Fintype ι] [Finite Y] {M : ι → X → PMF Y} {α
   refine ⟨hα, hε, fun x y hxy => ?_⟩
   by_cases hxy_eq : x = y
   · subst hxy_eq
-    simp
+    rw [Probability.PMF.renyiDiv_self hα]
+    exact bot_le
   obtain ⟨i, hi⟩ := Function.ne_iff.mp hxy_eq
   have hupdate : (fun j => M j (y j)) = Function.update (fun j => M j (x j)) i (M i (y i)) := by
     funext j
