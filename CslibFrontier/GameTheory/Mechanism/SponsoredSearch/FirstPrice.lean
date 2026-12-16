@@ -80,14 +80,15 @@ specializing to `SingleParameter.FirstPrice.mechanism` when `k = 1` and `μ = ![
 * Under weakly decreasing nonnegative CTRs with `0 < slotCtr μ 0` and a strict drop among the top
   `n` ranks (`k < n ∨ (2 ≤ k ∧ StrictAnti μ)` when `n ≥ 2`), the explicit bid function
   `gfpEquilibriumBid μ ν n` is continuous and strictly increasing on `[0, h]`, forms a pure
-  symmetric Bayes–Nash equilibrium (`isBayesNash_gfpEquilibriumBid`, §28.3.2, p. 705), is unique
-  among strictly increasing symmetric equilibria (`eq_gfpEquilibriumBid_of_isBayesNash`), implements
+  symmetric Bayes–Nash equilibrium (`interimOptimal_gfpEquilibriumBid`, §28.3.2, p. 705), is unique
+  among strictly increasing symmetric equilibria (`eq_gfpEquilibriumBid_of_interimOptimal`),
+  implements
   the ex-post welfare-optimal assignment on `[0, h]^n` (`gfpEquilibriumBid_isOptimal`), and earns
   the exact same expected revenue as both the DSIC Myerson slot auction
   (`integral_sum_payment_gfpEquilibriumBid_eq_myerson`) and any welfare-maximizing VCG mechanism
   `Cslib.GameTheory.Mechanism.vcg f` (`integral_sum_payment_gfpEquilibriumBid_eq_vcg`).
 * Truthful bidding is not a Bayes–Nash equilibrium when `n ≥ 2` and `0 < slotCtr μ 0`
-  (`not_isBayesNash_gfp_id`).
+  (`not_interimOptimal_gfp_id`).
 
 No running-time claim is made.
 
@@ -113,13 +114,14 @@ No running-time claim is made.
   ([LahaiePennockSaberiVohra2007], p. 716), non-existence on discretized bid grids.
 * `Cslib.GameTheory.SponsoredSearch.sawtoothBid_strictBestResponse`, `sawtoothBid_periodic`,
   `sawtoothBid_inefficient`: dynamic best-response cycling and allocative inefficiency (§28.3.2).
-* `Cslib.GameTheory.SponsoredSearch.isBayesNash_gfpEquilibriumBid`,
-  `eq_gfpEquilibriumBid_of_isBayesNash`, `gfpEquilibriumBid_isOptimal`: existence, uniqueness, and
+* `Cslib.GameTheory.SponsoredSearch.interimOptimal_gfpEquilibriumBid`,
+  `eq_gfpEquilibriumBid_of_interimOptimal`, `gfpEquilibriumBid_isOptimal`: existence, uniqueness,
+  and
   ex-post efficiency of the symmetric i.i.d. Bayes–Nash equilibrium (§28.3.2, p. 705).
 * `Cslib.GameTheory.SponsoredSearch.integral_sum_payment_gfpEquilibriumBid_eq_myerson`,
   `integral_sum_payment_gfpEquilibriumBid_eq_vcg`: revenue equivalence of GFP in its symmetric BNE
   with Myerson's DSIC slot auction and with VCG (§28.3.2, p. 705).
-* `Cslib.GameTheory.SponsoredSearch.not_isBayesNash_gfp_id`: truthful bidding is not a BNE.
+* `Cslib.GameTheory.SponsoredSearch.not_interimOptimal_gfp_id`: truthful bidding is not a BNE.
 
 ## References
 
@@ -1516,20 +1518,20 @@ theorem continuousOn_gfpEquilibriumBid {μ : Fin k → ℝ} (hμ : Antitone μ) 
 (with density positive on `(0, h)`) and weakly decreasing nonnegative CTRs with `0 < slotCtr μ 0`
 and either `k < n` or `(2 ≤ k ∧ StrictAnti μ)`, every bidder playing `gfpEquilibriumBid μ ν n`
 is a pure Bayes–Nash equilibrium of `gfpMechanism μ`. -/
-theorem isBayesNash_gfpEquilibriumBid {ι : Type*} [Fintype ι] [LinearOrder ι]
+theorem interimOptimal_gfpEquilibriumBid {ι : Type*} [Fintype ι] [LinearOrder ι]
     {μ : Fin k → ℝ} (hμ : Antitone μ) (hμ_nn : ∀ i, 0 ≤ μ i) (hμ0 : 0 < slotCtr μ 0)
     (hcase : k < Fintype.card ι ∨ (2 ≤ k ∧ StrictAnti μ))
     (hn : 2 ≤ Fintype.card ι)
     {ν : Measure ℝ} [IsProbabilityMeasure ν] {f : ℝ → NNReal} {h : ℝ}
     (hν : HasValueDensity ν f h) :
-    (gfpMechanism μ).IsBayesNash (fun _ : ι => ν) (fun _ => h)
+    (gfpMechanism μ).InterimOptimal (fun _ : ι => ν) (fun _ => h)
       (fun _ => gfpEquilibriumBid μ ν (Fintype.card ι)) := by
   have hh := hν.h_pos.le
   have hdrop := exists_slotCtr_drop hμ0 hn hcase
   have hstrict := strictMonoOn_gfpEquilibriumBid hμ hμ_nn hμ0 hν hn hdrop
   have hcont := continuousOn_gfpEquilibriumBid (n := Fintype.card ι) hμ hμ_nn hμ0 hν (by omega)
   let β := gfpEquilibriumBid μ ν (Fintype.card ι)
-  rw [Mechanism.isBayesNash_iff]
+  rw [Mechanism.interimOptimal_iff]
   intro i
   have hX : ∀ v ∈ Icc 0 h,
       (gfpMechanism μ).interimAllocation (fun _ : ι => ν) (fun _ => β) i (β v) =
@@ -1567,12 +1569,12 @@ theorem isBayesNash_gfpEquilibriumBid {ι : Type*} [Fintype ι] [LinearOrder ι]
 /-- **Uniqueness of the strictly increasing symmetric GFP Bayes–Nash equilibrium**: when `k < n`
 (so type `0` has interim CTR `0`, or whenever `β 0 = 0`), any strictly increasing symmetric BNE on
 `[0, h]` agrees with `gfpEquilibriumBid μ ν n` on `[0, h]`. -/
-theorem eq_gfpEquilibriumBid_of_isBayesNash {ι : Type*} [Fintype ι] [LinearOrder ι]
+theorem eq_gfpEquilibriumBid_of_interimOptimal {ι : Type*} [Fintype ι] [LinearOrder ι]
     {μ : Fin k → ℝ} (hμ : Antitone μ) (hμ_nn : ∀ i, 0 ≤ μ i) (hμ0 : 0 < slotCtr μ 0)
     (hn : 2 ≤ Fintype.card ι)
     {ν : Measure ℝ} [IsProbabilityMeasure ν] {f : ℝ → NNReal} {h : ℝ}
     (hν : HasValueDensity ν f h) {β : ℝ → ℝ} (hβ : StrictMonoOn β (Icc 0 h))
-    (hBNE : (gfpMechanism μ).IsBayesNash (fun _ : ι => ν) (fun _ => h) (fun _ => β))
+    (hBNE : (gfpMechanism μ).InterimOptimal (fun _ : ι => ν) (fun _ => h) (fun _ => β))
     (hβ0_or : β 0 = 0 ∨ k < Fintype.card ι) {v : ℝ} (hv : v ∈ Icc 0 h) :
     β v = gfpEquilibriumBid μ ν (Fintype.card ι) v := by
   have hh := hν.h_pos
@@ -1655,11 +1657,11 @@ theorem gfpEquilibriumBid_isOptimal {ι : Type*} [Fintype ι] [LinearOrder ι]
 p. 704): with `n ≥ 2` i.i.d. bidders and `0 < slotCtr μ 0`, truthful bidding is not a Bayes–Nash
 equilibrium of `gfpMechanism μ` (type `h` gets interim utility `0` by bidding `h`, and strictly
 positive utility by shading its bid to `h / 2`). -/
-theorem not_isBayesNash_gfp_id {ι : Type*} [Fintype ι] [LinearOrder ι]
+theorem not_interimOptimal_gfp_id {ι : Type*} [Fintype ι] [LinearOrder ι]
     {μ : Fin k → ℝ} (hμ_nn : ∀ i, 0 ≤ μ i) (hμ0 : 0 < slotCtr μ 0)
     (hn : 2 ≤ Fintype.card ι) {ν : Measure ℝ} [IsProbabilityMeasure ν]
     {f : ℝ → NNReal} {h : ℝ} (hν : HasValueDensity ν f h) :
-    ¬ (gfpMechanism μ).IsBayesNash (fun _ : ι => ν) (fun _ => h) (fun _ v => v) := by
+    ¬ (gfpMechanism μ).InterimOptimal (fun _ : ι => ν) (fun _ => h) (fun _ v => v) := by
   intro hBNE
   have hh := hν.h_pos
   obtain ⟨i⟩ : Nonempty ι := Fintype.card_pos_iff.1 (by omega)
@@ -1717,7 +1719,7 @@ theorem integral_sum_payment_gfpEquilibriumBid_eq_myerson {ι : Type*} [Fintype 
         ∂Measure.pi (fun _ : ι => ν) =
       ∫ v, ∑ i, (SingleParameter.myerson (gfpAllocation μ)).payment v i
         ∂Measure.pi (fun _ : ι => ν) := by
-  have hBNE := isBayesNash_gfpEquilibriumBid hμ hμ_nn hμ0 hcase hn hν
+  have hBNE := interimOptimal_gfpEquilibriumBid hμ hμ_nn hμ0 hcase hn hν
   have hstrict := strictMonoOn_gfpEquilibriumBid hμ hμ_nn hμ0 hν hn
     (exists_slotCtr_drop hμ0 hn hcase)
   have hB : ∀ b : ι → ℝ, 0 ≤ b → ∀ i, |gfpAllocation μ b i| ≤ slotCtr μ 0 := fun b _ i => by

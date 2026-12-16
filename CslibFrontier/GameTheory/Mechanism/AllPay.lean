@@ -24,9 +24,9 @@ For `n` i.i.d. bidders drawn from a common valuation distribution `μ` with dens
 (`AllPay.equilibriumBid`). Equivalently, each type `v` bids its expected payment in the
 first-price or Vickrey auction (`AllPay.equilibriumBid_eq_firstPrice_mul`). We prove:
 
-* `AllPay.isBayesNash_equilibriumBid`: `AllPay.equilibriumBid μ n` is a symmetric Bayes–Nash
-  equilibrium via `Mechanism.isBayesNash_iff`.
-* `AllPay.eq_equilibriumBid_of_isBayesNash`: for `n ≥ 2`, it is the unique strictly increasing
+* `AllPay.interimOptimal_equilibriumBid`: `AllPay.equilibriumBid μ n` is a symmetric Bayes–Nash
+  equilibrium via `Mechanism.interimOptimal_iff`.
+* `AllPay.eq_equilibriumBid_of_interimOptimal`: for `n ≥ 2`, it is the unique strictly increasing
   symmetric Bayes–Nash equilibrium on `[0, h]`.
 * `AllPay.equilibriumBid_uniform`: for `n ≥ 1` bidders under the uniform distribution on `[0, 1]`,
   `b_AP(v) = (n − 1) / n · v^n`.
@@ -43,9 +43,9 @@ first-price or Vickrey auction (`AllPay.equilibriumBid_eq_firstPrice_mul`). We p
 ## Main results
 
 * `SingleParameter.AllPay.interimPayment_eq`: the interim payment at bid `z` is `z`.
-* `SingleParameter.AllPay.isBayesNash_equilibriumBid`: symmetric Bayes–Nash equilibrium for
+* `SingleParameter.AllPay.interimOptimal_equilibriumBid`: symmetric Bayes–Nash equilibrium for
   general i.i.d. priors with densities.
-* `SingleParameter.AllPay.eq_equilibriumBid_of_isBayesNash`: uniqueness among strictly increasing
+* `SingleParameter.AllPay.eq_equilibriumBid_of_interimOptimal`: uniqueness among strictly increasing
   symmetric equilibria on `[0, h]` for `n ≥ 2`.
 * `SingleParameter.AllPay.equilibriumBid_uniform`: uniform specialization `(n − 1) / n · v^n` for
   `n ≥ 1`.
@@ -176,11 +176,11 @@ theorem interimPayment_eq (μ : ι → Measure ℝ) [∀ i, IsProbabilityMeasure
 /-- **General i.i.d. all-pay Bayes–Nash equilibrium**: for `n` i.i.d. bidders drawn from a common
 distribution `μ` with density `f` positive on `(0, h)`, every bidder playing `AllPay.equilibriumBid
 μ n` is a Bayes–Nash equilibrium of `AllPay.mechanism`. -/
-theorem isBayesNash_equilibriumBid {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal}
+theorem interimOptimal_equilibriumBid {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal}
     {h : ℝ} (hμ : HasValueDensity μ f h) :
-    mechanism.IsBayesNash (fun _ : ι => μ) (fun _ => h)
+    mechanism.InterimOptimal (fun _ : ι => μ) (fun _ => h)
       (fun _ => equilibriumBid μ (Fintype.card ι)) :=
-  isBayesNash_of_vickrey_allocation rfl hμ (equilibriumBid_zero μ _)
+  interimOptimal_of_vickrey_allocation rfl hμ (equilibriumBid_zero μ _)
     (fun v hv => (equilibriumBid_bounds hμ _ hv).1)
     (fun hn => strictMonoOn_equilibriumBid hμ hn) (continuousOn_equilibriumBid hμ _)
     (fun _ _ _ => by rw [interimPayment_eq, interimPayment_eq, equilibriumBid_zero, zero_add]; rfl)
@@ -191,10 +191,10 @@ theorem isBayesNash_equilibriumBid {μ : Measure ℝ} [IsProbabilityMeasure μ] 
 `μ` (with a density positive on `(0, h)`), any symmetric Bayes–Nash equilibrium `β` of the all-pay
 auction that is strictly increasing on `[0, h]` agrees with `AllPay.equilibriumBid μ n` on all of
 `[0, h]`. -/
-theorem eq_equilibriumBid_of_isBayesNash {μ : Measure ℝ} [IsProbabilityMeasure μ]
+theorem eq_equilibriumBid_of_interimOptimal {μ : Measure ℝ} [IsProbabilityMeasure μ]
     {f : ℝ → NNReal} {h : ℝ} (hμ : HasValueDensity μ f h) (hn : 1 < Fintype.card ι)
     {β : ℝ → ℝ} (hβ : StrictMonoOn β (Icc 0 h))
-    (hBNE : mechanism.IsBayesNash (fun _ : ι => μ) (fun _ => h) (fun _ => β))
+    (hBNE : mechanism.InterimOptimal (fun _ : ι => μ) (fun _ => h) (fun _ => β))
     {v : ℝ} (hv : v ∈ Icc 0 h) :
     β v = equilibriumBid μ (Fintype.card ι) v := by
   have hh := hμ.h_pos
@@ -204,7 +204,7 @@ theorem eq_equilibriumBid_of_isBayesNash {μ : Measure ℝ} [IsProbabilityMeasur
     have hdev := (hBNE i 0 ⟨le_rfl, hh.le⟩).2 0 le_rfl
     rw [interimPayment_eq, interimPayment_eq] at hdev
     linarith
-  have hP := interimPayment_eq_of_isBayesNash_strictMonoOn rfl hμ hβ hBNE i hv
+  have hP := interimPayment_eq_of_interimOptimal_strictMonoOn rfl hμ hβ hBNE i hv
   rw [interimPayment_eq, interimPayment_eq, hβ0, zero_add] at hP
   exact hP
 
@@ -231,8 +231,8 @@ theorem integral_sum_payment_equilibriumBid_eq_vickrey {μ : Measure ℝ} [IsPro
     ∫ v, ∑ i, mechanism.payment (fun j => equilibriumBid μ (Fintype.card ι) (v j)) i
         ∂Measure.pi (fun _ : ι => μ) =
       ∫ v, ∑ i, Vickrey.mechanism.payment v i ∂Measure.pi (fun _ : ι => μ) :=
-  integral_sum_payment_eq_vickrey_of_isBayesNash rfl hμ
-    (isBayesNash_equilibriumBid hμ) (fun hn => strictMonoOn_equilibriumBid hμ hn)
+  integral_sum_payment_eq_vickrey_of_interimOptimal rfl hμ
+    (interimOptimal_equilibriumBid hμ) (fun hn => strictMonoOn_equilibriumBid hμ hn)
     (integrable_payment_equilibriumBid hμ) fun i => by
       rw [interimPayment_eq, equilibriumBid_zero]
 
