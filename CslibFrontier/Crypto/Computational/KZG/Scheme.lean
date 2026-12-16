@@ -8,15 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.KZG
+public import CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH
 public import CslibFrontier.Crypto.Computational.DiffieHellman
+public import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Polynomial.Modular
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
@@ -356,7 +356,10 @@ private theorem ofNatCoeffList_polyProd_negModNat (q : ℕ) [NeZero q] (pts : Li
     map_one, mul_zero, add_zero, mul_one, List.map_map, Function.comp_def,
     PrimeOrderGroupFamily.negModNat_natCast, map_neg, sub_eq_add_neg]
 
-private theorem polyDivLinear_negModNat_spec {q : ℕ} [Fact (Nat.Prime q)] (z : ℕ)
+/-- Synthetic-division specification for `BonehBoyenSig.polyDivLinear` at `negModNat q z`:
+when `q` is prime, the quotient represents `kzgQuotient` at `(z : ZMod q)` and the remainder casts
+to the evaluation at `(z : ZMod q)`. -/
+theorem polyDivLinear_negModNat_spec {q : ℕ} [Fact (Nat.Prime q)] (z : ℕ)
     (coeffs : List ℕ) :
     let res := BonehBoyenSig.polyDivLinear q (PrimeOrderGroupFamily.negModNat q z) coeffs
     ofNatCoeffList q res.1 = kzgQuotient (ofNatCoeffList q coeffs) (z : ZMod q) ∧
@@ -385,10 +388,7 @@ private def lagrangeTermMod (q : ℕ) (pts : List ℕ) (zy : ℕ × ℕ) : List 
     zy.2 * PrimeOrderGroupFamily.invModNat q (Polynomial.evalCoeffListMod q zy.1 numPoly) % q
   scaleCoeffListMod q coeff numPoly
 
-/-- Compute a modulo-`q` Lagrange interpolating polynomial coefficient list (constant term first)
-passing through the `(point, value)` pairs `ptsYs` whenever `0 < q` and the points are pairwise
-distinct modulo `q`. -/
-def interpPolyMod (q : ℕ) (ptsYs : List (ℕ × ℕ)) : List ℕ :=
+private def interpPolyMod (q : ℕ) (ptsYs : List (ℕ × ℕ)) : List ℕ :=
   let pts := ptsYs.map Prod.fst
   ptsYs.foldl (fun acc zy => addCoeffListMod q acc (lagrangeTermMod q pts zy)) []
 
@@ -440,10 +440,7 @@ private theorem ofNatCoeffList_lagrangeTermMod {q : ℕ} [Fact (Nat.Prime q)] {p
     ← Finset.prod_inv_distrib, map_prod, ← Finset.prod_mul_distrib, _root_.Lagrange.basis]
   rfl
 
-/-- Algebraic correctness of `interpPolyMod`: when the points in `ptsYs` are pairwise distinct
-modulo prime `q`, `ofNatCoeffList q (interpPolyMod q ptsYs)` equals Mathlib's
-`Lagrange.interpolate`. -/
-theorem ofNatCoeffList_interpPolyMod {q : ℕ} [Fact (Nat.Prime q)] {ptsYs : List (ℕ × ℕ)}
+private theorem ofNatCoeffList_interpPolyMod {q : ℕ} [Fact (Nat.Prime q)] {ptsYs : List (ℕ × ℕ)}
     (hnodup : (ptsYs.map fun p : ℕ × ℕ => (p.1 : ZMod q)).Nodup)
     (y : ZMod q → ZMod q) (hy : ∀ p ∈ ptsYs, y (p.1 : ZMod q) = (p.2 : ZMod q)) :
     ofNatCoeffList q (interpPolyMod q ptsYs) =
@@ -486,9 +483,8 @@ private theorem computableInPolyTime_lagrangeTermMod (P : PairingGroupFamily)
   have _ := P.G₀.computableInPolyTime_order
   realize_ppt [lagrangeTermMod]
 
-/-- `interpPolyMod` modulo `P.G₀.order (d a)` is computable in polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_interpPolyMod (P : PairingGroupFamily)
+@[local fun_prop]
+private theorem computableInPolyTime_interpPolyMod (P : PairingGroupFamily)
     {α : Type} {enc : α ↪ List Bool}
     {d : α → P.G₀.Desc} {ptsYs : α → List (ℕ × ℕ)}
     (hd : ComputableInPolyTime d enc P.G₀.encDesc)

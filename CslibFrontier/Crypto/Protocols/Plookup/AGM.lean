@@ -7,13 +7,15 @@ Authors: Abdulrahman Diaa, Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Polynomial.Modular
 public import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
-public import CslibFrontier.Crypto.Computational.KZG.Scheme
 public import CslibFrontier.Crypto.Protocols.Plookup.KZG
+import CslibFrontier.Computability.PolyTime.FieldOps.Kernel
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Computational.DiscreteLog.Extract
+import CslibFrontier.Crypto.Computational.KZG.Scheme
 import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -22,20 +24,43 @@ import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Data.List.GetD
 
 /-!
-# Soundness of KZG-Compiled Plookup in the Algebraic-Prover Model
+# Interactive Algebraic-Prover Soundness of KZG-Compiled Plookup
 
-Formalizes word-level algebraic-prover soundness for the KZG-compiled Plookup protocol
-(`CslibFrontier.Crypto.Protocols.Plookup.KZG`) via a strict PPT reduction to
-`BonehBoyenSig.QSDHHard`.
+Original formalization (a step toward #13158) proving interactive word-level algebraic-prover
+soundness for the KZG-compiled Plookup protocol (`CslibFrontier.Crypto.Protocols.Plookup.KZG`) via
+a uniform strict-PPT reduction to `BonehBoyenSig.QSDHHard` (novel to this library; background
+motivation appears in `## References`).
 
 In the algebraic-prover (AGM coefficient-representation) model, an interactive four-round
 word-level prover outputs, alongside each commitment bit string, a candidate coefficient vector
 over the KZG SRS power basis `[G₀, τ • G₀, …, τ ^ tSrs • G₀]`. The soundness game rejects any
 representation whose coefficient vector exceeds length `tSrs + 1` or fails to match
 `P.G₀.groupMsmWord desc coeffs powers`, requires valid KZG openings
-(`IsValidEncodedPlookupOpenings`), and the Plookup subgroup identity check (`plookupCheckLHS`).
+(`IsValidEncodedPlookupOpenings`), and checks the Plookup subgroup identity (`plookupCheckEq`).
 It rewards cheating when the committed witness polynomial `fPoly` evaluates outside the public
 lookup table on the `d + 1` witness nodes.
+
+## Scope
+
+Key model boundaries of this interactive algebraic-prover soundness theorem:
+
+* **Interactive four-round public-coin model**: the soundness game executes four explicit
+  interactive public-coin rounds without Fiat–Shamir compilation, random-oracle queries, or
+  zero-knowledge blinding.
+* **Exact uniform challenges vs `sampleExp`**: `plookupKZGAGMSoundGame` samples the trapdoor `τ`
+  (including `0`) and verifier challenges `(β, γ, v, ζ)` from exact `uniformOfFintype (ZMod q)`,
+  whereas the reduction `plookupAGMToQSDH` samples its internal challenges via `P.G₀.sampleExp`,
+  incurring an additional `4 / 2 ^ n` statistical loss.
+* **Asymmetric single-point SRS**: `PlookupKZGPublicInput` supplies the `G₀` power table `[τ ^ i]₀`
+  and only the single `G₁` trapdoor pair `(G₁, τ • G₁)`, omitting higher `G₁` powers `g1Pow i`
+  for `i ≥ 2`.
+* **Existential openings and absent completeness**: `IsValidEncodedPlookupOpenings` checks existence
+  of verifying decoded KZG opening proofs against the committed words; honest completeness is
+  treated separately in `CslibFrontier.Crypto.Protocols.Plookup.KZG` (`plookupKZG_complete`, which
+  requires `2 * d + 2 ≤ tSrs` for quotient degree `≤ 2 * d + 2`, stronger than `d + 1 ≤ tSrs`).
+* **Fixed non-adaptive table and straight-line coefficient output**: `spec.ω` and `spec.table` are
+  fixed in advance per `(n, desc)` by `PlookupKZGSpec`, and algebraic extraction operates strictly
+  on the straight-line SRS coefficient lists output alongside the prover's commitments.
 
 ## Main definitions
 
@@ -48,32 +73,45 @@ lookup table on the `d + 1` witness nodes.
 * `Cslib.Crypto.Protocols.Plookup.PlookupKZGSpec`: protocol specification fixing SRS degree,
   setup distribution, table/witness size, root of unity, and lookup table.
 * `Cslib.Crypto.Protocols.Plookup.IsValidKZGAlgebraicRep`,
+  `Cslib.Crypto.Protocols.Plookup.IsValidPlookupAlgCommits`,
+  `Cslib.Crypto.Protocols.Plookup.plookupTableVec`,
+  `Cslib.Crypto.Protocols.Plookup.plookupOpenWordsToEvals`,
   `Cslib.Crypto.Protocols.Plookup.IsPlookupAGMCheat`,
   `Cslib.Crypto.Protocols.Plookup.plookupKZGAGMSoundGame`,
-  `Cslib.Crypto.Protocols.Plookup.PlookupKZGAGMSound`: algebraic-prover soundness game and
-  asymptotic soundness predicate.
-* `Cslib.Crypto.Protocols.Plookup.plookupAGMExtractQSDH`,
-  `Cslib.Crypto.Protocols.Plookup.plookupAGMToQSDH`: word-level KZG slot-forgery QSDH extractor and
-  strict-PPT reduction to `BonehBoyenSig.QSDHAdversary`.
+  `Cslib.Crypto.Protocols.Plookup.PlookupKZGAGMSound`: algebraic-prover soundness game, decoded
+  table/evaluation helpers, and asymptotic soundness predicate.
+* `Cslib.Crypto.Protocols.Plookup.plookupAGMToQSDH`: strict-PPT reduction to
+  `BonehBoyenSig.QSDHAdversary`, factored through `plookupTranscriptToQSDH`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Plookup.plookupKZGAGMSound_of_qsdhHard`: asymptotic AGM soundness of
-  KZG-compiled Plookup under `BonehBoyenSig.QSDHHard` (the inverse-order escape term
-  `(4 * d + 3 * tSrs + 8) / q` is negligible because `BonehBoyenSig.qsdhGuessGen` witnesses
-  superpolynomial group order under `QSDHHard`).
-* `Cslib.Crypto.Protocols.Plookup.succProbability_plookupKZGAGMSoundGame_le`: concrete soundness
-  bound combining `plookupKZG_escape_prob_le`, the `4 / 2 ^ n` challenge-sampling hop via
-  `sampleExp`, and the QSDH advantage of `plookupAGMToQSDH`.
-* `Cslib.Crypto.Protocols.Plookup.isPPT_plookupAGMToQSDH`: strict-PPT witness for
+* `Cslib.Crypto.Protocols.Plookup.succProbability_plookupKZGAGMSoundGame_le`: concrete reduction
+  bound combining the `(4 * d n + 3 * tSrs n + 8) * E[1 / order desc]` Schwartz–Zippel escape
+  loss (via `plookupIOP_sound_le`), the `4 / 2 ^ n` challenge-sampling hop via `sampleExp`, and the
+  `q`-SDH advantage of `plookupAGMToQSDH` (via
+  `succProbability_plookupKZGTranscriptBindGame_le_qsdhGame`).
+* `Cslib.Crypto.Protocols.Plookup.isPPT_plookupAGMToQSDH`: strict-PPT preservation for
   `plookupAGMToQSDH`.
+* `Cslib.Crypto.Protocols.Plookup.plookupKZGAGMSound_of_qsdhHard`: original asymptotic AGM
+  soundness of KZG-compiled Plookup under `BonehBoyenSig.QSDHHard` (the inverse-order escape term is
+  negligible because `BonehBoyenSig.qsdhGuessGen` witnesses superpolynomial group order).
+
+## References
+
+Background references motivating KZG-compiled Plookup (primary-source text was not inspected for
+theorem or section locators; this formalization is original):
+
+* [A. Gabizon and Z. J. Williamson, *plookup: A simplified polynomial protocol for lookup
+  tables*][GabizonWilliamson2020], IACR ePrint 2020/315.
+* [A. Kate, G. M. Zaverucha, and I. Goldberg, *Constant-Size Commitments to Polynomials and Their
+  Applications*][KateZaveruchaGoldberg2010], ASIACRYPT 2010.
 -/
 
 public section
 
 namespace Cslib.Crypto.Protocols.Plookup
 
-open Cslib.Crypto Cslib.Crypto.Protocols.KZG Cslib.Crypto.PairingGroupFamily
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.KZG Cslib.Crypto.PairingGroupFamily
 open Cslib.Crypto.PrimeOrderGroupFamily Cslib.Crypto.BonehBoyenSig Cslib.Probability
 open Turing.MultiTapeTM
 open scoped BigOperators ENNReal NNReal
@@ -97,7 +135,9 @@ structure PlookupKZGPublicInput (P : PairingGroupFamily) where
   /-- Public lookup table values of length `d + 2`. -/
   table : List ℕ
 
-/-- Bit-string encoding of `PlookupKZGPublicInput`. -/
+/-- Prefix-free bit-string encoding of `PlookupKZGPublicInput` in field order
+`(desc, g0Powers, g1Gen, g1Tau, d, ω, table)` using `P.G₀.encDesc`, `encList encBits`, `encBits`,
+binary `encNat` for `(d, ω)`, and `encList encNat` for `table`. -/
 enc_structure encPlookupKZGPublicInput (P : PairingGroupFamily) : PlookupKZGPublicInput P where
   desc : P.G₀.encDesc, g0Powers : (encList encBits), g1Gen : encBits, g1Tau : encBits,
   d : encNat, ω : encNat, table : (encList encNat)
@@ -153,24 +193,31 @@ structure PlookupAlgCommit₃ where
 enc_structure encPlookupAlgCommit₃ : PlookupAlgCommit₃ where
   commQ : encBits, coeffsQ : (encList encNat), state : encBits
 
-/-- Input encoding for round 1 of an algebraic Plookup prover. -/
+/-- Prefix-free pair encoding for round 1 of an algebraic Plookup prover: unary security
+parameter `n` (`encUnary`) paired with binary/encoded `PlookupKZGPublicInput`. -/
 abbrev encPlookupAGMIn₁ (P : PairingGroupFamily) :
     ℕ × PlookupKZGPublicInput P ↪ List Bool :=
   encProd encUnary (encPlookupKZGPublicInput P)
 
-/-- Input encoding for round 2 of an algebraic Plookup prover. -/
+/-- Prefix-free pair encoding for round 2 of an algebraic Plookup prover in order
+`(n, (pub, (state, (β, γ))))`, with unary `n` (`encUnary`), encoded `pub`/`state`, and binary
+challenges `β, γ` (`encNat`). -/
 abbrev encPlookupAGMIn₂ (P : PairingGroupFamily) :
     ℕ × PlookupKZGPublicInput P × List Bool × ℕ × ℕ ↪ List Bool :=
   encProd encUnary (encProd (encPlookupKZGPublicInput P) (encProd encBits (encProd encNat encNat)))
 
-/-- Input encoding for round 3 of an algebraic Plookup prover. -/
+/-- Prefix-free pair encoding for round 3 of an algebraic Plookup prover in order
+`(n, (pub, (state, (β, (γ, v)))))`, with unary `n` (`encUnary`) and binary challenges
+`(β, γ, v)` (`encNat`). -/
 abbrev encPlookupAGMIn₃ (P : PairingGroupFamily) :
     ℕ × PlookupKZGPublicInput P × List Bool × ℕ × ℕ × ℕ ↪ List Bool :=
   encProd encUnary
     (encProd (encPlookupKZGPublicInput P)
       (encProd encBits (encProd encNat (encProd encNat encNat))))
 
-/-- Input encoding for round 4 (opening proofs) of an algebraic Plookup prover. -/
+/-- Prefix-free pair encoding for round 4 (opening proofs) of an algebraic Plookup prover in order
+`(n, (pub, (state, (β, (γ, (v, ζ))))))`, with unary `n` (`encUnary`) and binary challenges
+`(β, γ, v, ζ)` (`encNat`). -/
 abbrev encPlookupAGMIn₄ (P : PairingGroupFamily) :
     ℕ × PlookupKZGPublicInput P × List Bool × ℕ × ℕ × ℕ × ℕ ↪ List Bool :=
   encProd encUnary
@@ -247,12 +294,6 @@ rejects coefficient vectors exceeding length `tSrs + 1` as well as mismatches wi
     (powers : List (List Bool)) (comm : List Bool) (coeffs : List ℕ) : Prop :=
   coeffs.length ≤ tSrs + 1 ∧ comm = P.G₀.groupMsmWord desc coeffs powers
 
-theorem isValidKZGAlgebraicRep_iff (P : PairingGroupFamily) (desc : P.G₀.Desc) (tSrs : ℕ)
-    (powers : List (List Bool)) (comm : List Bool) (coeffs : List ℕ) :
-    IsValidKZGAlgebraicRep P desc tSrs powers comm coeffs ↔
-      coeffs.length ≤ tSrs + 1 ∧ comm = P.G₀.groupMsmWord desc coeffs powers :=
-  Iff.rfl
-
 /-- All five prover commitments carry valid degree-bounded SRS-basis representations. -/
 @[expose] def IsValidPlookupAlgCommits (P : PairingGroupFamily) (desc : P.G₀.Desc) (tSrs : ℕ)
     (powers : List (List Bool)) (c₁ : PlookupAlgCommit₁) (c₂ : PlookupAlgCommit₂)
@@ -274,16 +315,13 @@ theorem isValidKZGAlgebraicRep_iff (P : PairingGroupFamily) (desc : P.G₀.Desc)
   ⟨op.slotF.val, op.slotT.val, op.slotTShift.val, op.slotH₁.val, op.slotH₁Shift.val,
     op.slotH₂.val, op.slotH₂Shift.val, op.slotZ.val, op.slotZShift.val, op.slotQ.val⟩
 
-/-- Word-level Lagrange interpolation coefficients (truncated to `d + 2` entries) for the public
-lookup table over the `(d + 2)`-th roots of unity generated by `spec.ω n desc`. -/
-def plookupTableInterpCoeffs (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
+/-- Word-level Lagrange interpolation coefficients for the public lookup table over the
+`(d + 2)`-th roots of unity generated by `spec.ω n desc`. -/
+private def plookupTableInterpCoeffs (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
     (n : ℕ) (desc : P.G₀.Desc) : List ℕ :=
   let q := P.G₀.order desc
-  let d := spec.d n
-  let ω := spec.ω n desc
-  let nodes := (List.range (d + 2)).map fun k => Turing.MultiTapeTM.powMod q ω k
-  let ptsYs := nodes.zip (spec.table n desc)
-  (PairingGroupFamily.interpPolyMod q ptsYs).take (d + 2)
+  let nodes := powVecWord q (spec.d n + 2) (spec.ω n desc)
+  (FieldOps.zmodBinOps q).interp nodes (spec.table n desc)
 
 /-- Soundness winning predicate for `plookupKZGAGMSoundGame`: all algebraic representations are
 valid, all 10 KZG openings and the Plookup subgroup identity check verify, and the committed
@@ -304,31 +342,12 @@ witness polynomial `fPoly` evaluates outside the lookup table at some witness no
   let fPoly := Polynomial.ofNatCoeffList q c₁.coeffsF
   IsValidPlookupAlgCommits P desc tSrs (P.G₀.powerTable desc tSrs τ) c₁ c₂ c₃ ∧
     IsValidEncodedPlookupOpenings P desc tSrs τ comms (spec.ω n desc) ζ.val op ∧
-    plookupCheckLHS d ω β γ v ζ evals = (op.slotQ.val : ZMod q) * (ζ ^ (d + 2) - 1) ∧
+    plookupCheckEq d ω β γ v ζ evals ∧
     ∃ i : Fin (d + 1), Polynomial.eval (ω ^ i.val) fPoly ∉ Set.range (plookupTableVec spec n desc)
 
-theorem not_isPlookupAGMCheat_of_not_isValidKZGAlgebraicRep {P : PairingGroupFamily}
-    {spec : PlookupKZGSpec P} {n : ℕ} {desc : P.G₀.Desc} {τ : ZMod (P.G₀.order desc)}
-    {c₁ : PlookupAlgCommit₁} {β γ : ZMod (P.G₀.order desc)} {c₂ : PlookupAlgCommit₂}
-    {v : ZMod (P.G₀.order desc)} {c₃ : PlookupAlgCommit₃} {ζ : ZMod (P.G₀.order desc)}
-    {op : PlookupOpenWords}
-    (hbad : ¬ (IsValidKZGAlgebraicRep P desc (spec.tSrs n)
-        (P.G₀.powerTable desc (spec.tSrs n) τ) c₁.commF c₁.coeffsF ∧
-      IsValidKZGAlgebraicRep P desc (spec.tSrs n)
-        (P.G₀.powerTable desc (spec.tSrs n) τ) c₁.commH₁ c₁.coeffsH₁ ∧
-      IsValidKZGAlgebraicRep P desc (spec.tSrs n)
-        (P.G₀.powerTable desc (spec.tSrs n) τ) c₁.commH₂ c₁.coeffsH₂ ∧
-      IsValidKZGAlgebraicRep P desc (spec.tSrs n)
-        (P.G₀.powerTable desc (spec.tSrs n) τ) c₂.commZ c₂.coeffsZ ∧
-      IsValidKZGAlgebraicRep P desc (spec.tSrs n)
-        (P.G₀.powerTable desc (spec.tSrs n) τ) c₃.commQ c₃.coeffsQ)) :
-    ¬ IsPlookupAGMCheat P spec n desc τ c₁ β γ c₂ v c₃ ζ op := by
-  intro hcheat
-  exact hbad hcheat.1
-
 /-- Soundness game for KZG-compiled Plookup against a four-round algebraic prover. -/
-noncomputable def plookupKZGAGMSoundGame (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
-    (prover : PlookupKZGAlgebraicProver P) (n : ℕ) : Game := do
+@[expose] noncomputable def plookupKZGAGMSoundGame (P : PairingGroupFamily)
+    (spec : PlookupKZGSpec P) (prover : PlookupKZGAlgebraicProver P) (n : ℕ) : Game := do
   let desc ← spec.setup n
   let τ ← Cslib.Probability.PMF.uniformOfFintype (ZMod (P.G₀.order desc))
   let pub : PlookupKZGPublicInput P :=
@@ -346,7 +365,7 @@ noncomputable def plookupKZGAGMSoundGame (P : PairingGroupFamily) (spec : Plooku
 
 /-- Asymptotic soundness of KZG-compiled Plookup in the algebraic-prover model: every strict-PPT
 four-round algebraic prover has negligible cheating probability. -/
-def PlookupKZGAGMSound (P : PairingGroupFamily) (spec : PlookupKZGSpec P) : Prop :=
+@[expose] def PlookupKZGAGMSound (P : PairingGroupFamily) (spec : PlookupKZGSpec P) : Prop :=
   ∀ prover : PlookupKZGAlgebraicProver P, prover.IsPPT →
     Negligible fun n => (plookupKZGAGMSoundGame P spec prover n).succProbability
 
@@ -354,50 +373,48 @@ end GameAndVerifier
 
 section Reduction
 
-/-- Word-level QSDH trapdoor extractor from a single forged KZG opening slot whose algebraic
-commitment coefficients are `coeffs`. Uses `P.G₀.evalPowers` so no well-formedness invariant on
-`inp.powers` is required for `ComputableInPolyTime`. -/
-noncomputable def plookupAGMExtractSlot (P : PairingGroupFamily)
-    (inp : QSDHInput P) (coeffs : List ℕ) (z : ℕ) (slot : PlookupSlotWord) :
-    Option (ℕ × List Bool) :=
+/-- Word-level honest KZG opening slot from a candidate SRS-basis coefficient list `coeffs`. -/
+private noncomputable def honestSlotWord (P : PairingGroupFamily) (inp : QSDHInput P)
+    (coeffs : List ℕ) (z : ℕ) : PlookupSlotWord :=
   let q := P.G₀.order inp.desc
-  let divRes := polyDivLinear q (PrimeOrderGroupFamily.negModNat q z) coeffs
-  if slot.val % q == divRes.2 % q then
-    none
-  else
-    let c := (q - z % q) % q
-    let invDiff := PrimeOrderGroupFamily.extractNat q divRes.2 1 slot.val 0
-    let honestProof := P.G₀.evalPowers (P.G₀.elemLenBound inp.desc) inp.desc divRes.1 inp.powers
-    let negHonest := P.G₀.smul (inp.desc, q - 1, honestProof)
-    let diffProof := P.G₀.add (inp.desc, slot.proof, negHonest)
-    some (c, P.G₀.smul (inp.desc, invDiff, diffProof))
+  let res := polyDivLinear q (PrimeOrderGroupFamily.negModNat q z) coeffs
+  ⟨res.2, P.G₀.evalPowers (P.G₀.elemLenBound inp.desc) inp.desc res.1 inp.powers⟩
 
-/-- Extract a QSDH solution from a cheating algebraic-prover transcript by scanning the 10
-Plookup KZG opening slots in the exact order of `plookupKZGExtract`. -/
-noncomputable def plookupAGMExtractQSDH (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
-    (n : ℕ) (inp : QSDHInput P) (c₁ : PlookupAlgCommit₁)
-    (c₂ : PlookupAlgCommit₂) (c₃ : PlookupAlgCommit₃) (ζ : ℕ) (op : PlookupOpenWords) :
-    Option (ℕ × List Bool) :=
+/-- All ten deterministic honest word-level KZG opening slots constructed from the prover's
+coefficient vectors and `coeffsT` at `ζ % q` and `(ω * ζ) % q`. -/
+private noncomputable def honestPlookupOpenings (P : PairingGroupFamily) (inp : QSDHInput P)
+    (coeffsT : List ℕ) (c₁ : PlookupAlgCommit₁) (c₂ : PlookupAlgCommit₂)
+    (c₃ : PlookupAlgCommit₃) (ω ζ : ℕ) : PlookupOpenWords :=
   let q := P.G₀.order inp.desc
-  let coeffsT := plookupTableInterpCoeffs P spec n inp.desc
   let z := ζ % q
-  let zs := (spec.ω n inp.desc * ζ) % q
-  (plookupAGMExtractSlot P inp c₁.coeffsF z op.slotF).or
-    ((plookupAGMExtractSlot P inp coeffsT z op.slotT).or
-      ((plookupAGMExtractSlot P inp coeffsT zs op.slotTShift).or
-        ((plookupAGMExtractSlot P inp c₁.coeffsH₁ z op.slotH₁).or
-          ((plookupAGMExtractSlot P inp c₁.coeffsH₁ zs op.slotH₁Shift).or
-            ((plookupAGMExtractSlot P inp c₁.coeffsH₂ z op.slotH₂).or
-              ((plookupAGMExtractSlot P inp c₁.coeffsH₂ zs op.slotH₂Shift).or
-                ((plookupAGMExtractSlot P inp c₂.coeffsZ z op.slotZ).or
-                  ((plookupAGMExtractSlot P inp c₂.coeffsZ zs op.slotZShift).or
-                    (plookupAGMExtractSlot P inp c₃.coeffsQ z op.slotQ)))))))))
+  let zs := (ω * ζ) % q
+  ⟨honestSlotWord P inp c₁.coeffsF z,
+    honestSlotWord P inp coeffsT z,
+    honestSlotWord P inp coeffsT zs,
+    honestSlotWord P inp c₁.coeffsH₁ z,
+    honestSlotWord P inp c₁.coeffsH₁ zs,
+    honestSlotWord P inp c₁.coeffsH₂ z,
+    honestSlotWord P inp c₁.coeffsH₂ zs,
+    honestSlotWord P inp c₂.coeffsZ z,
+    honestSlotWord P inp c₂.coeffsZ zs,
+    honestSlotWord P inp c₃.coeffsQ z⟩
 
-/-- Strict-PPT reduction from an algebraic KZG-Plookup prover to `BonehBoyenSig.QSDHAdversary`,
-sampling the four verifier challenges via `P.G₀.sampleExp` and running
-`plookupAGMExtractQSDH`. -/
-noncomputable def plookupAGMToQSDH (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
-    (prover : PlookupKZGAlgebraicProver P) : QSDHAdversary P :=
+/-- Assemble a `PlookupTranscriptBreak` candidate pairing the prover's openings `op` with the
+deterministic honest openings `honestPlookupOpenings`. -/
+private noncomputable def buildAGMTranscriptBreak (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
+    (n : ℕ) (inp : QSDHInput P) (c₁ : PlookupAlgCommit₁) (c₂ : PlookupAlgCommit₂)
+    (c₃ : PlookupAlgCommit₃) (ζ : ℕ) (op : PlookupOpenWords) : PlookupTranscriptBreak :=
+  let coeffsT := plookupTableInterpCoeffs P spec n inp.desc
+  let commT := P.G₀.evalPowers (P.G₀.elemLenBound inp.desc) inp.desc coeffsT inp.powers
+  ⟨⟨c₁.commF, commT, c₁.commH₁, c₁.commH₂, c₂.commZ, c₃.commQ⟩, spec.ω n inp.desc, ζ,
+    op, honestPlookupOpenings P inp coeffsT c₁ c₂ c₃ (spec.ω n inp.desc) ζ⟩
+
+/-- Adapter reducing a four-round algebraic Plookup prover to a
+`PlookupKZGTranscriptBindAdversary` by sampling challenges via `P.G₀.sampleExp` and pairing the
+prover's openings with deterministic honest openings from its algebraic coefficient lists. -/
+private noncomputable def plookupAGMToTranscriptBreak (P : PairingGroupFamily)
+    (spec : PlookupKZGSpec P) (prover : PlookupKZGAlgebraicProver P) :
+    PlookupKZGTranscriptBindAdversary P :=
   fun n inp => do
     let q := P.G₀.order inp.desc
     let pub : PlookupKZGPublicInput P :=
@@ -411,133 +428,72 @@ noncomputable def plookupAGMToQSDH (P : PairingGroupFamily) (spec : PlookupKZGSp
     let c₃ ← prover.commit₃ n pub c₂.state (β % q) (γ % q) (v % q)
     let ζ ← P.G₀.sampleExp n inp.desc
     let op ← prover.openProof n pub c₃.state (β % q) (γ % q) (v % q) (ζ % q)
-    pure ((plookupAGMExtractQSDH P spec n inp c₁ c₂ c₃ (ζ % q) op).getD (0, []))
+    pure (buildAGMTranscriptBreak P spec n inp c₁ c₂ c₃ (ζ % q) op)
+
+/-- Strict-PPT reduction from an algebraic KZG-Plookup prover to `BonehBoyenSig.QSDHAdversary`,
+composed with `plookupTranscriptToQSDH` via `plookupAGMToTranscriptBreak` (sampling the four
+verifier challenges via `P.G₀.sampleExp`). -/
+noncomputable def plookupAGMToQSDH (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
+    (prover : PlookupKZGAlgebraicProver P) : QSDHAdversary P :=
+  plookupTranscriptToQSDH P (plookupAGMToTranscriptBreak P spec prover)
 
 @[local fun_prop]
 private theorem computableInPolyTime_plookupTableInterpCoeffs (P : PairingGroupFamily)
-    (spec : PlookupKZGSpec P) :
-    ComputableInPolyTime (fun x : ℕ × QSDHInput P =>
-        plookupTableInterpCoeffs P spec x.1 x.2.desc)
-      (encProd encUnary (encQSDHInput P)) (encList encNat) := by
-  let encIn := encProd encUnary (encQSDHInput P)
-  have hn : ComputableInPolyTime (fun x : ℕ × QSDHInput P => x.1) encIn encUnary := by fun_prop
-  have hdesc : ComputableInPolyTime (fun x : ℕ × QSDHInput P => x.2.desc)
-      encIn P.G₀.encDesc := by realize_ppt
-  have hd : ComputableInPolyTime (fun x : ℕ × QSDHInput P => spec.d x.1) encIn encUnary :=
-    spec.d_ppt.comp hn
-  have hlen : ComputableInPolyTime (fun x : ℕ × QSDHInput P => spec.d x.1 + 2) encIn encUnary :=
-    hd.unary_add' (.const 2)
-  have hrange : ComputableInPolyTime (fun x : ℕ × QSDHInput P => List.range (spec.d x.1 + 2))
-      encIn (encList encUnary) := ComputableInPolyTime.range.comp hlen
-  have hq : ComputableInPolyTime (fun x : ℕ × QSDHInput P => P.G₀.order x.2.desc)
-      encIn encNat := P.G₀.computableInPolyTime_order.comp hdesc
-  have hω : ComputableInPolyTime (fun x : ℕ × QSDHInput P => spec.ω x.1 x.2.desc)
-      encIn encNat := spec.ω_ppt.comp (hn.prod hdesc)
-  have htab : ComputableInPolyTime (fun x : ℕ × QSDHInput P => spec.table x.1 x.2.desc)
-      encIn (encList encNat) := spec.table_ppt.comp (hn.prod hdesc)
-  have hnodes : ComputableInPolyTime
-      (fun x : ℕ × QSDHInput P =>
-        (List.range (spec.d x.1 + 2)).map fun k => powMod (P.G₀.order x.2.desc)
-          (spec.ω x.1 x.2.desc) k)
+    (spec : PlookupKZGSpec P) {γ : Type} {encIn : γ ↪ List Bool}
+    {pn : γ → ℕ} {pdesc : γ → P.G₀.Desc}
+    (hn : ComputableInPolyTime pn encIn encUnary)
+    (hdesc : ComputableInPolyTime pdesc encIn P.G₀.encDesc) :
+    ComputableInPolyTime (fun x => plookupTableInterpCoeffs P spec (pn x) (pdesc x))
       encIn (encList encNat) := by
-    refine ComputableInPolyTime.mapWith
-      (encP := encProd encNat encNat) (encA := encUnary) (encB := encNat)
-      (f := fun p : (ℕ × ℕ) × ℕ => powMod p.1.1 p.1.2 p.2) ?_ (hq.prod hω) hrange
-    exact computableInPolyTime_powMod (by fun_prop) (by fun_prop)
-      (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
-  have hptsYs : ComputableInPolyTime
-      (fun x : ℕ × QSDHInput P =>
-        ((List.range (spec.d x.1 + 2)).map fun k =>
-          powMod (P.G₀.order x.2.desc) (spec.ω x.1 x.2.desc) k).zip (spec.table x.1 x.2.desc))
-      encIn encEvalPointList :=
-    (ComputableInPolyTime.zip encNat encNat).comp (hnodes.prod htab)
-  have hinterp := PairingGroupFamily.computableInPolyTime_interpPolyMod P hdesc hptsYs
-  exact ComputableInPolyTime.listTakeWithInput hinterp hlen
+  have hlen : ComputableInPolyTime (fun x => spec.d (pn x) + 2) encIn encUnary :=
+    (spec.d_ppt.comp hn).unary_add' (.const 2)
+  have hq : ComputableInPolyTime (fun x => P.G₀.order (pdesc x)) encIn encNat :=
+    P.G₀.computableInPolyTime_order.comp hdesc
+  have hω : ComputableInPolyTime (fun x => spec.ω (pn x) (pdesc x)) encIn encNat :=
+    spec.ω_ppt.comp (hn.prod hdesc)
+  have htab : ComputableInPolyTime (fun x => spec.table (pn x) (pdesc x)) encIn (encList encNat) :=
+    spec.table_ppt.comp (hn.prod hdesc)
+  have hnodes := PrimeOrderGroupFamily.computableInPolyTime_powVecWord hq hlen hω
+  exact FieldOps.zmodBinOps_isPolyTime.interp hq hnodes htab
 
 @[local fun_prop]
-private theorem computableInPolyTime_plookupAGMExtractSlot (P : PairingGroupFamily) :
-    ComputableInPolyTime
-      (fun x : QSDHInput P × List ℕ × ℕ × PlookupSlotWord =>
-        plookupAGMExtractSlot P x.1 x.2.1 x.2.2.1 x.2.2.2)
-      (encProd (encQSDHInput P) (encProd (encList encNat) (encProd encNat encPlookupSlotWord)))
-      (encOption (encProd encNat encBits)) := by
-  let encIn :=
-    encProd (encQSDHInput P) (encProd (encList encNat) (encProd encNat encPlookupSlotWord))
-  have hdesc : ComputableInPolyTime
-      (fun x : QSDHInput P × List ℕ × ℕ × PlookupSlotWord => x.1.desc) encIn P.G₀.encDesc := by
+private theorem computableInPolyTime_honestSlotWord (P : PairingGroupFamily) {γ : Type}
+    {encIn : γ ↪ List Bool} {pinp : γ → QSDHInput P} {pcoeffs : γ → List ℕ} {pz : γ → ℕ}
+    (hinp : ComputableInPolyTime pinp encIn (encQSDHInput P))
+    (hcoeffs : ComputableInPolyTime pcoeffs encIn (encList encNat))
+    (hz : ComputableInPolyTime pz encIn encNat) :
+    ComputableInPolyTime (fun x => honestSlotWord P (pinp x) (pcoeffs x) (pz x))
+      encIn encPlookupSlotWord := by
+  have hdesc : ComputableInPolyTime (fun x => (pinp x).desc) encIn P.G₀.encDesc := by realize_ppt
+  have hpows : ComputableInPolyTime (fun x => (pinp x).powers) encIn (encList encBits) := by
     realize_ppt
   have hq := P.G₀.computableInPolyTime_order.comp hdesc
   have hdiv : ComputableInPolyTime
-      (fun x : QSDHInput P × List ℕ × ℕ × PlookupSlotWord =>
-        polyDivLinear (P.G₀.order x.1.desc)
-          (PrimeOrderGroupFamily.negModNat (P.G₀.order x.1.desc) x.2.2.1) x.2.1)
+      (fun x => polyDivLinear (P.G₀.order (pinp x).desc)
+        (PrimeOrderGroupFamily.negModNat (P.G₀.order (pinp x).desc) (pz x)) (pcoeffs x))
       encIn (encProd (encList encNat) encNat) :=
     computableInPolyTime_polyDivLinear hq
-      (PrimeOrderGroupFamily.computableInPolyTime_negModNat hq (by realize_ppt)) (by realize_ppt)
+      (PrimeOrderGroupFamily.computableInPolyTime_negModNat hq hz) hcoeffs
   have hcap := computableInPolyTime_elemLenBound P.G₀ hdesc
-  have hqSub : ComputableInPolyTime
-      (fun x : QSDHInput P × List ℕ × ℕ × PlookupSlotWord => P.G₀.order x.1.desc - 1)
-      encIn encNat := by realize_ppt
-  have heval : ComputableInPolyTime
-      (fun x : QSDHInput P × List ℕ × ℕ × PlookupSlotWord =>
-        P.G₀.evalPowers (P.G₀.elemLenBound x.1.desc) x.1.desc
-          (polyDivLinear (P.G₀.order x.1.desc)
-            (PrimeOrderGroupFamily.negModNat (P.G₀.order x.1.desc) x.2.2.1) x.2.1).1
-          x.1.powers)
-      encIn encBits :=
-    P.G₀.computableInPolyTime_evalPowers hcap hdesc hdiv.fst' (by realize_ppt)
-  have hnegHonest := P.G₀.computableInPolyTime_smul.comp (hdesc.prod (hqSub.prod heval))
-  have hdiffProof :=
-    P.G₀.computableInPolyTime_add.comp (hdesc.prod ((by realize_ppt :
-      ComputableInPolyTime (fun x : QSDHInput P × List ℕ × ℕ × PlookupSlotWord => x.2.2.2.proof)
-        encIn encBits).prod hnegHonest))
-  have hinv : ComputableInPolyTime
-      (fun x : QSDHInput P × List ℕ × ℕ × PlookupSlotWord =>
-        PrimeOrderGroupFamily.extractNat (P.G₀.order x.1.desc)
-          (polyDivLinear (P.G₀.order x.1.desc)
-            (PrimeOrderGroupFamily.negModNat (P.G₀.order x.1.desc) x.2.2.1) x.2.1).2
-          1 x.2.2.2.val 0)
-      encIn encNat :=
-    P.G₀.computableInPolyTime_extractNat hdesc hdiv.snd' (.const 1) (by realize_ppt) (.const 0)
-  have hresWord := P.G₀.computableInPolyTime_smul.comp (hdesc.prod (hinv.prod hdiffProof))
-  have hc : ComputableInPolyTime
-      (fun x : QSDHInput P × List ℕ × ℕ × PlookupSlotWord =>
-        (P.G₀.order x.1.desc - x.2.2.1 % P.G₀.order x.1.desc) % P.G₀.order x.1.desc)
-      encIn encNat := by realize_ppt
-  have hcond : ComputableInPolyTime
-      (fun x : QSDHInput P × List ℕ × ℕ × PlookupSlotWord =>
-        x.2.2.2.val % P.G₀.order x.1.desc ==
-          (polyDivLinear (P.G₀.order x.1.desc)
-            (PrimeOrderGroupFamily.negModNat (P.G₀.order x.1.desc) x.2.2.1) x.2.1).2 %
-          P.G₀.order x.1.desc)
-      encIn encBool := by realize_ppt
-  unfold plookupAGMExtractSlot
-  exact ComputableInPolyTime.ite hcond (by realize_ppt)
-    ((by realize_ppt : ComputableInPolyTime (fun p : ℕ × List Bool => some p)
-      (encProd encNat encBits) (encOption (encProd encNat encBits))).comp (hc.prod hresWord))
+  have heval := P.G₀.computableInPolyTime_evalPowers hcap hdesc hdiv.fst' hpows
+  have hmk : ComputableInPolyTime (fun p : ℕ × List Bool => (⟨p.1, p.2⟩ : PlookupSlotWord))
+      (encProd encNat encBits) encPlookupSlotWord := by realize_ppt
+  exact (hmk.comp (hdiv.snd'.prod heval)).of_enc_eq fun _ => rfl
 
 @[local fun_prop]
-private theorem computableInPolyTime_optionOr {α β : Type} {enc : α ↪ List Bool}
-    {encB : β ↪ List Bool} {f g : α → Option β}
-    (hf : ComputableInPolyTime f enc (encOption encB))
-    (hg : ComputableInPolyTime g enc (encOption encB)) :
-    ComputableInPolyTime (fun x => (f x).or (g x)) enc (encOption encB) := by
-  realize_ppt [Option.or]
-
-@[local fun_prop]
-private theorem computableInPolyTime_plookupAGMExtractQSDH (P : PairingGroupFamily)
+private theorem computableInPolyTime_buildAGMTranscriptBreak (P : PairingGroupFamily)
     (spec : PlookupKZGSpec P) :
     ComputableInPolyTime
       (fun x : ℕ × QSDHInput P × PlookupAlgCommit₁ × PlookupAlgCommit₂ ×
           PlookupAlgCommit₃ × ℕ × PlookupOpenWords =>
-        plookupAGMExtractQSDH P spec x.1 x.2.1 x.2.2.1 x.2.2.2.1 x.2.2.2.2.1
+        buildAGMTranscriptBreak P spec x.1 x.2.1 x.2.2.1 x.2.2.2.1 x.2.2.2.2.1
           x.2.2.2.2.2.1 x.2.2.2.2.2.2)
       (encProd encUnary
         (encProd (encQSDHInput P)
           (encProd encPlookupAlgCommit₁
             (encProd encPlookupAlgCommit₂
               (encProd encPlookupAlgCommit₃ (encProd encNat encPlookupOpenWords))))))
-      (encOption (encProd encNat encBits)) := by
+      encPlookupTranscriptBreak := by
   let encIn := encProd encUnary
     (encProd (encQSDHInput P)
       (encProd encPlookupAlgCommit₁
@@ -545,8 +501,7 @@ private theorem computableInPolyTime_plookupAGMExtractQSDH (P : PairingGroupFami
           (encProd encPlookupAlgCommit₃ (encProd encNat encPlookupOpenWords)))))
   have hn : ComputableInPolyTime
       (fun x : ℕ × QSDHInput P × PlookupAlgCommit₁ × PlookupAlgCommit₂ ×
-          PlookupAlgCommit₃ × ℕ × PlookupOpenWords => x.1)
-      encIn encUnary := by realize_ppt
+          PlookupAlgCommit₃ × ℕ × PlookupOpenWords => x.1) encIn encUnary := by realize_ppt
   have hinp : ComputableInPolyTime
       (fun x : ℕ × QSDHInput P × PlookupAlgCommit₁ × PlookupAlgCommit₂ ×
           PlookupAlgCommit₃ × ℕ × PlookupOpenWords => x.2.1)
@@ -555,34 +510,26 @@ private theorem computableInPolyTime_plookupAGMExtractQSDH (P : PairingGroupFami
       (fun x : ℕ × QSDHInput P × PlookupAlgCommit₁ × PlookupAlgCommit₂ ×
           PlookupAlgCommit₃ × ℕ × PlookupOpenWords => x.2.1.desc)
       encIn P.G₀.encDesc := by realize_ppt
+  have hpows : ComputableInPolyTime
+      (fun x : ℕ × QSDHInput P × PlookupAlgCommit₁ × PlookupAlgCommit₂ ×
+          PlookupAlgCommit₃ × ℕ × PlookupOpenWords => x.2.1.powers)
+      encIn (encList encBits) := by realize_ppt
   have hq : ComputableInPolyTime
       (fun x : ℕ × QSDHInput P × PlookupAlgCommit₁ × PlookupAlgCommit₂ ×
           PlookupAlgCommit₃ × ℕ × PlookupOpenWords => P.G₀.order x.2.1.desc)
       encIn encNat := P.G₀.computableInPolyTime_order.comp hdesc
-  have hω : ComputableInPolyTime (fun x => spec.ω x.1 x.2.1.desc) encIn encNat :=
-    spec.ω_ppt.comp (ComputableInPolyTime.prod hn hdesc)
-  have hinterp : ComputableInPolyTime
+  have hω : ComputableInPolyTime
       (fun x : ℕ × QSDHInput P × PlookupAlgCommit₁ × PlookupAlgCommit₂ ×
-          PlookupAlgCommit₃ × ℕ × PlookupOpenWords =>
-        plookupTableInterpCoeffs P spec x.1 x.2.1.desc)
-      encIn (encList encNat) :=
-    (computableInPolyTime_plookupTableInterpCoeffs P spec).comp (hn.prod hinp)
-  have hz : ComputableInPolyTime
-      (fun x : ℕ × QSDHInput P × PlookupAlgCommit₁ × PlookupAlgCommit₂ ×
-          PlookupAlgCommit₃ × ℕ × PlookupOpenWords => x.2.2.2.2.2.1 % P.G₀.order x.2.1.desc)
-      encIn encNat := by realize_ppt
-  have hzs : ComputableInPolyTime
-      (fun x : ℕ × QSDHInput P × PlookupAlgCommit₁ × PlookupAlgCommit₂ ×
-          PlookupAlgCommit₃ × ℕ × PlookupOpenWords =>
-        (spec.ω x.1 x.2.1.desc * x.2.2.2.2.2.1) % P.G₀.order x.2.1.desc)
-      encIn encNat := by realize_ppt
-  realize_ppt [plookupAGMExtractQSDH]
+          PlookupAlgCommit₃ × ℕ × PlookupOpenWords => spec.ω x.1 x.2.1.desc)
+      encIn encNat := spec.ω_ppt.comp (hn.prod hdesc)
+  have hinterp := computableInPolyTime_plookupTableInterpCoeffs P spec hn hdesc
+  have hcap := computableInPolyTime_elemLenBound P.G₀ hdesc
+  have hcommT := P.G₀.computableInPolyTime_evalPowers hcap hdesc hinterp hpows
+  realize_ppt [buildAGMTranscriptBreak, honestPlookupOpenings]
 
-/-- The reduction `plookupAGMToQSDH` runs in uniform strict PPT whenever the underlying algebraic
-prover does. -/
-theorem isPPT_plookupAGMToQSDH (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
-    (prover : PlookupKZGAlgebraicProver P) (hprover : prover.IsPPT) :
-    (plookupAGMToQSDH P spec prover).IsPPT := by
+private theorem isPPT_plookupAGMToTranscriptBreak (P : PairingGroupFamily)
+    (spec : PlookupKZGSpec P) (prover : PlookupKZGAlgebraicProver P) (hprover : prover.IsPPT) :
+    (plookupAGMToTranscriptBreak P spec prover).IsPPT := by
   have hd := spec.d_ppt
   have hω := spec.ω_ppt
   have htab := spec.table_ppt
@@ -590,52 +537,25 @@ theorem isPPT_plookupAGMToQSDH (P : PairingGroupFamily) (spec : PlookupKZGSpec P
   have hc₂ := hprover.commit₂_ppt
   have hc₃ := hprover.commit₃_ppt
   have hop := hprover.openProof_ppt
-  rw [QSDHAdversary.IsPPT]
-  realize_ppt [plookupAGMToQSDH]
+  rw [PlookupKZGTranscriptBindAdversary.IsPPT]
+  realize_ppt [plookupAGMToTranscriptBreak]
+
+/-- The reduction `plookupAGMToQSDH` runs in uniform strict PPT whenever the underlying algebraic
+prover does. -/
+theorem isPPT_plookupAGMToQSDH (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
+    (prover : PlookupKZGAlgebraicProver P) (hprover : prover.IsPPT) :
+    (plookupAGMToQSDH P spec prover).IsPPT :=
+  isPPT_plookupTranscriptToQSDH P (isPPT_plookupAGMToTranscriptBreak P spec prover hprover)
 
 end Reduction
 
 section SoundnessProof
-
-private theorem ofNatCoeffList_take_of_natDegree_lt {q : ℕ} (l : List ℕ) {m : ℕ}
-    (hdeg : (Polynomial.ofNatCoeffList q l).natDegree < m) :
-    Polynomial.ofNatCoeffList q (l.take m) = Polynomial.ofNatCoeffList q l := by
-  ext i
-  rw [Polynomial.ofNatCoeffList, Polynomial.ofNatCoeffList, List.map_take,
-    Polynomial.coeff_ofCoeffList, Polynomial.coeff_ofCoeffList]
-  by_cases hi : i < m
-  · simp [List.getD_eq_getElem?_getD, List.getElem?_take_of_lt hi]
-  · have hge : m ≤ i := Nat.le_of_not_lt hi
-    have hlen : (List.map (Nat.cast : ℕ → ZMod q) (l.take m)).length ≤ i := by
-      simp only [List.length_map, List.length_take]
-      exact (Nat.min_le_left _ _).trans hge
-    have hcoeff0 : (Polynomial.ofNatCoeffList q l).coeff i = 0 :=
-      Polynomial.coeff_eq_zero_of_natDegree_lt (lt_of_lt_of_le hdeg hge)
-    rw [← List.map_take, List.getD_eq_default _ _ hlen]
-    simpa [Polynomial.ofNatCoeffList, Polynomial.coeff_ofCoeffList] using hcoeff0.symm
 
 private theorem natDegree_ofNatCoeffList_le {q : ℕ} {l : List ℕ} {d : ℕ} (hlen : l.length ≤ d + 1) :
     (Polynomial.ofNatCoeffList q l).natDegree ≤ d := by
   refine (Polynomial.natDegree_ofCoeffList_le _).trans ?_
   simp only [List.length_map]
   omega
-
-private theorem evalCoeffList_natCast_eq_sum {q : ℕ} (l : List ℕ) (x : ZMod q) :
-    ∀ N, l.length ≤ N →
-      Polynomial.evalCoeffList x (l.map Nat.cast) =
-        ∑ i ∈ Finset.range N, (l.getD i 0 : ZMod q) * x ^ i := by
-  induction l with
-  | nil =>
-    intro N _
-    simp
-  | cons a l ih =>
-    intro N hN
-    cases N with
-    | zero => simp at hN
-    | succ N =>
-      simp only [List.length_cons, Nat.add_le_add_iff_right] at hN
-      rw [List.map_cons, Polynomial.evalCoeffList_cons, ih N hN, Finset.sum_range_succ']
-      simp [Finset.mul_sum, mul_left_comm, pow_succ', add_comm]
 
 private theorem powerTable_eq_ofFn (P : PairingGroupFamily) (desc : P.G₀.Desc) (tSrs : ℕ)
     (τ : ZMod (P.G₀.order desc)) :
@@ -648,39 +568,15 @@ private theorem powerTable_eq_ofFn (P : PairingGroupFamily) (desc : P.G₀.Desc)
       List.getElem_ofFn]
 
 private theorem groupMsmWord_powerTable_eq_kzgCommit (P : PairingGroupFamily) (desc : P.G₀.Desc)
-    (tSrs : ℕ) (τ : ZMod (P.G₀.order desc)) {coeffs : List ℕ} (hlen : coeffs.length ≤ tSrs + 1) :
+    (tSrs : ℕ) (τ : ZMod (P.G₀.order desc)) (coeffs : List ℕ) :
     P.G₀.groupMsmWord desc coeffs (P.G₀.powerTable desc tSrs τ) =
       P.G₀.encode desc
         (kzgCommit (KZGSRS.setup P desc tSrs τ)
           (Polynomial.ofNatCoeffList (P.G₀.order desc) coeffs)) := by
-  let q := P.G₀.order desc
-  have hdeg : (Polynomial.ofNatCoeffList q coeffs).natDegree ≤ tSrs :=
-    natDegree_ofNatCoeffList_le hlen
-  rw [powerTable_eq_ofFn, P.G₀.groupMsmWord_ofFn_nat, kzgCommit_setup hdeg]
+  rw [powerTable_eq_ofFn, P.G₀.groupMsmWord_ofFn_nat]
   congr 1
-  simp_rw [smul_smul, ← Finset.sum_smul]
-  congr 1
-  rw [Fin.sum_univ_eq_sum_range (fun i => (coeffs.getD i 0 : ZMod q) * τ ^ i),
-    Polynomial.ofNatCoeffList, Polynomial.eval_ofCoeffList,
-    evalCoeffList_natCast_eq_sum coeffs τ (tSrs + 1) hlen]
-
-private theorem polyDivLinear_negModNat_spec (P : PairingGroupFamily) (desc : P.G₀.Desc) (z : ℕ)
-    (coeffs : List ℕ) :
-    let q := P.G₀.order desc
-    let res := polyDivLinear q (PrimeOrderGroupFamily.negModNat q z) coeffs
-    Polynomial.ofNatCoeffList q res.1 =
-        kzgQuotient (Polynomial.ofNatCoeffList q coeffs) (z : ZMod q) ∧
-      (res.2 : ZMod q) = (Polynomial.ofNatCoeffList q coeffs).eval (z : ZMod q) := by
-  intro q res
-  have hq : 0 < q := (P.G₀.prime_order desc).pos
-  have hpoly := ofCoeffList_polyDivLinear (m := PrimeOrderGroupFamily.negModNat q z) hq coeffs
-  rw [PrimeOrderGroupFamily.negModNat_natCast, map_neg, ← sub_eq_add_neg] at hpoly
-  have heval : (res.2 : ZMod q) = (Polynomial.ofNatCoeffList q coeffs).eval (z : ZMod q) := by
-    have h := congrArg (Polynomial.eval (z : ZMod q)) hpoly
-    simpa [Polynomial.ofNatCoeffList] using h.symm
-  refine ⟨mul_right_cancel₀ (Polynomial.X_sub_C_ne_zero (z : ZMod q)) ?_, heval⟩
-  rw [kzgQuotient_mul_X_sub_C, ← heval]
-  simpa [Polynomial.ofNatCoeffList, mul_comm] using eq_sub_of_add_eq hpoly.symm
+  simp only [kzgCommit, KZGSRS.setup, Polynomial.ofNatCoeffList, Polynomial.coeff_ofCoeffList,
+    ← Nat.cast_zero (R := ZMod (P.G₀.order desc)), List.getD_map]
 
 private theorem plookupTableInterpCoeffs_spec {P : PairingGroupFamily} {spec : PlookupKZGSpec P}
     {n : ℕ} {desc : P.G₀.Desc} (hdesc : desc ∈ (spec.setup n).support) :
@@ -691,48 +587,63 @@ private theorem plookupTableInterpCoeffs_spec {P : PairingGroupFamily} {spec : P
   let q := P.G₀.order desc
   let d := spec.d n
   let ω : ZMod q := spec.ω n desc
+  let ops := FieldOps.zmodBinOps q
+  let nodes := powVecWord q (d + 2) (spec.ω n desc)
+  have : Fact q.Prime := ⟨P.G₀.prime_order desc⟩
+  have : NeZero q := ⟨(P.G₀.prime_order desc).ne_zero⟩
   have hω := spec.isPrimitiveRoot_ω n desc hdesc
   have htlen := spec.table_length n desc hdesc
-  have hq0 : q ≠ 0 := (P.G₀.prime_order desc).ne_zero
-  refine ⟨(List.length_take_le _ _).trans (Nat.add_le_add_right (spec.d_le_tSrs n) 1), ?_⟩
-  let nodes := (List.range (d + 2)).map fun k => Turing.MultiTapeTM.powMod q (spec.ω n desc) k
-  let ptsYs := nodes.zip (spec.table n desc)
-  have hnodesLen : nodes.length = d + 2 := by simp [nodes]
-  have hptsLen : ptsYs.length = d + 2 := by simp [ptsYs, nodes, htlen, d]
-  have hnodup : (ptsYs.map fun p : ℕ × ℕ => (p.1 : ZMod q)).Nodup := by
-    have hmap : ptsYs.map (fun p : ℕ × ℕ => (p.1 : ZMod q)) =
-        (List.range (d + 2)).map fun k => ω ^ k := by
-      rw [show (fun p : ℕ × ℕ => (p.1 : ZMod q)) = (Nat.cast : ℕ → ZMod q) ∘ Prod.fst from rfl,
-        ← List.map_map, List.map_fst_zip (by rw [hnodesLen, htlen]), List.map_map]
-      exact List.map_congr_left fun k _ => Turing.MultiTapeTM.natCast_powMod hq0 _ k
-    rw [hmap, List.nodup_map_iff_inj_on List.nodup_range]
-    intro a ha b hb hab
-    exact hω.pow_inj (List.mem_range.mp ha) (List.mem_range.mp hb) hab
-  let tPoly := plookupInterp d ω (plookupTableVec spec n desc)
-  have hinterp := PairingGroupFamily.ofNatCoeffList_interpPolyMod (q := q) hnodup tPoly.eval
-    fun p hp => by
-      obtain ⟨k, hk, hget⟩ := List.mem_iff_getElem.mp hp
-      have hkl : k < d + 2 := by omega
-      rw [← hget]
-      simp only [ptsYs, nodes, List.getElem_zip, List.getElem_map, List.getElem_range]
-      rw [Turing.MultiTapeTM.natCast_powMod hq0]
-      change Polynomial.eval ((spec.ω n desc : ZMod q) ^ (⟨k, hkl⟩ : Fin (spec.d n + 2)).val)
-        (plookupInterp (spec.d n) (spec.ω n desc : ZMod q) (plookupTableVec spec n desc)) = _
-      rw [eval_plookupInterp hω]
-      simp [plookupTableVec, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (htlen ▸ hkl)]
-  have heqI : Polynomial.ofNatCoeffList q (interpPolyMod q ptsYs) = tPoly := by
-    rw [hinterp]
-    refine (_root_.Lagrange.eq_interpolate (f := tPoly) Function.injective_id.injOn ?_).symm
-    by_cases ht0 : tPoly = 0
-    · simp [ht0]
-    · rw [Polynomial.degree_eq_natDegree ht0, List.toFinset_card_of_nodup hnodup,
-        List.length_map, hptsLen]
+  have hnodes : nodes = List.ofFn fun i : Fin (d + 2) => (ω ^ i.val).val :=
+    powVecWord_ofFn (q := q) (d + 2) (spec.ω n desc)
+  have hnodesLen : nodes.length = d + 2 := by rw [hnodes, List.length_ofFn]
+  have hlen : (plookupTableInterpCoeffs P spec n desc).length = d + 2 := by
+    simpa only [plookupTableInterpCoeffs, FieldOps.length_interp] using hnodesLen
+  refine ⟨hlen.le.trans (Nat.add_le_add_right (spec.d_le_tSrs n) 1), ?_⟩
+  let fInterp := Polynomial.ofNatCoeffList q (plookupTableInterpCoeffs P spec n desc)
+  have hlaw : ops.Lawful (Nat.cast : ℕ → ZMod q) q := FieldOps.zmodBinOps_lawful
+  have hnodeCast : ∀ i (hi : i < nodes.length),
+      ((nodes.getD i ops.zero : ℕ) : ZMod q) = ω ^ i := by
+    intro i hi
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
+    simp only [Option.getD_some, hnodes, List.getElem_ofFn, ZMod.natCast_zmod_val]
+  have hinj : Pairwise fun i j : Fin nodes.length =>
+      ((nodes.getD i.val ops.zero : ℕ) : ZMod q) ≠
+        ((nodes.getD j.val ops.zero : ℕ) : ZMod q) := by
+    intro i j hij
+    rw [hnodeCast i.val i.isLt, hnodeCast j.val j.isLt]
+    intro heq
+    exact hij (Fin.ext (hω.pow_inj (hnodesLen ▸ i.isLt) (hnodesLen ▸ j.isLt) heq))
+  have hdegF : fInterp.degree < (Finset.univ : Finset (Fin (d + 2))).card := by
+    simpa [fInterp, plookupTableInterpCoeffs, Polynomial.ofNatCoeffList, hnodesLen] using
+      FieldOps.degree_ofCoeffList_interp_lt ops (Nat.cast : ℕ → ZMod q) nodes (spec.table n desc)
+  have heval (k : Fin (d + 2)) :
+      fInterp.eval (PolynomialIOP.subgroupNodes (d + 2) ω k) = plookupTableVec spec n desc k := by
+    change fInterp.eval (ω ^ k.val) = plookupTableVec spec n desc k
+    have hk : k.val < (spec.table n desc).length := by rw [htlen]; exact k.isLt
+    have hkn : k.val < nodes.length := by rw [hnodesLen]; exact k.isLt
+    have he := hlaw.eval_ofCoeffList_interp (y := spec.table n desc) hinj hkn
+    rw [hnodeCast k.val hkn] at he
+    simpa [fInterp, plookupTableInterpCoeffs, Polynomial.ofNatCoeffList,
+      plookupTableVec, List.getD_eq_getElem?_getD, hk] using he
+  have hvInj : Set.InjOn (PolynomialIOP.subgroupNodes (d + 2) ω)
+      (Finset.univ : Finset (Fin (d + 2))) := (PolynomialIOP.subgroupNodes_injective hω).injOn
+  have hdegT : (plookupInterp d ω (plookupTableVec spec n desc)).degree <
+      (Finset.univ : Finset (Fin (d + 2))).card := by
+    by_cases ht0 : plookupInterp d ω (plookupTableVec spec n desc) = 0
+    · simp only [ht0, Polynomial.degree_zero, Finset.card_univ, Fintype.card_fin]
+      exact WithBot.bot_lt_coe _
+    · rw [Polynomial.degree_eq_natDegree ht0, Finset.card_univ, Fintype.card_fin]
       exact_mod_cast lt_of_le_of_lt (natDegree_plookupInterp_le _) (Nat.lt_succ_self _)
-  unfold plookupTableInterpCoeffs
-  have hdegT : (Polynomial.ofNatCoeffList q (interpPolyMod q ptsYs)).natDegree < d + 2 := by
-    rw [heqI]
-    exact lt_of_le_of_lt (natDegree_plookupInterp_le _) (Nat.lt_succ_self _)
-  rw [ofNatCoeffList_take_of_natDegree_lt _ hdegT, heqI]
+  have heqF := _root_.Lagrange.eq_interpolate (v := PolynomialIOP.subgroupNodes (d + 2) ω)
+    hvInj hdegF
+  have heqT := _root_.Lagrange.eq_interpolate (v := PolynomialIOP.subgroupNodes (d + 2) ω)
+    hvInj hdegT
+  change fInterp = plookupInterp d ω (plookupTableVec spec n desc)
+  rw [heqF, heqT]
+  refine congrArg (_root_.Lagrange.interpolate Finset.univ (PolynomialIOP.subgroupNodes (d + 2) ω))
+    (funext fun k => ?_)
+  rw [heval k]
+  exact (eval_plookupInterp hω (plookupTableVec spec n desc) k).symm
 
 private theorem evalPowers_kzgOpenSingle_eq (P : PairingGroupFamily) (desc : P.G₀.Desc)
     (tSrs : ℕ) (τ : ZMod (P.G₀.order desc)) {coeffs : List ℕ} (hlen : coeffs.length ≤ tSrs + 1)
@@ -743,6 +654,7 @@ private theorem evalPowers_kzgOpenSingle_eq (P : PairingGroupFamily) (desc : P.G
       P.G₀.encode desc (kzgOpenSingle (KZGSRS.setup P desc tSrs τ)
         (Polynomial.ofNatCoeffList q coeffs) (z : ZMod q)).proof := by
   intro q divRes
+  have : Fact q.Prime := ⟨P.G₀.prime_order desc⟩
   have hdivLen : divRes.1.length ≤ tSrs + 1 := (polyDivLinear_quot_length_le coeffs).trans hlen
   have hpowLen : divRes.1.length ≤ (P.G₀.powerTable desc tSrs τ).length := by
     simpa [P.G₀.length_powerTable] using hdivLen
@@ -752,7 +664,7 @@ private theorem evalPowers_kzgOpenSingle_eq (P : PairingGroupFamily) (desc : P.G
       rw [P.G₀.getElem_powerTable desc tSrs τ (lt_of_lt_of_le hi hpowLen)]
   rw [heval]
   congr 1
-  have hspec := (polyDivLinear_negModNat_spec P desc z coeffs).1
+  have hspec := (PairingGroupFamily.polyDivLinear_negModNat_spec (q := q) z coeffs).1
   have hquotDeg :
       (kzgQuotient (Polynomial.ofNatCoeffList q coeffs) (z : ZMod q)).natDegree ≤ tSrs := by
     rw [← hspec]
@@ -761,193 +673,58 @@ private theorem evalPowers_kzgOpenSingle_eq (P : PairingGroupFamily) (desc : P.G
   simp only [Polynomial.ofNatCoeffList, Polynomial.eval_ofCoeffList]
   rfl
 
-private theorem plookupAGMExtractSlot_eq_of_forged (P : PairingGroupFamily) (desc : P.G₀.Desc)
-    (tSrs : ℕ) (τ : ZMod (P.G₀.order desc)) {coeffs : List ℕ} (hlen : coeffs.length ≤ tSrs + 1)
-    (zNat : ℕ) (slot : PlookupSlotWord) {π : P.G₀.Carrier desc}
-    (hproof : slot.proof = P.G₀.encode desc π) :
-    ((plookupAGMExtractSlot P
-        ⟨desc, P.G₀.powerTable desc tSrs τ, P.G₁.encode desc (τ • P.G₁.generator desc)⟩
-        coeffs zNat slot).isSome ↔
-      (plookupForgedSlotExtract (KZGSRS.setup P desc tSrs τ)
-        (Polynomial.ofNatCoeffList (P.G₀.order desc) coeffs) (zNat : ZMod (P.G₀.order desc))
-        (slot.val : ZMod (P.G₀.order desc)) π).isSome) ∧
-    ∀ z w, plookupForgedSlotExtract (KZGSRS.setup P desc tSrs τ)
-        (Polynomial.ofNatCoeffList (P.G₀.order desc) coeffs) (zNat : ZMod (P.G₀.order desc))
-        (slot.val : ZMod (P.G₀.order desc)) π = some (z, w) →
-      ∃ c wWord, plookupAGMExtractSlot P
+private theorem honestSlotWord_valid {P : PairingGroupFamily} {desc : P.G₀.Desc} {tSrs : ℕ}
+    (τ : ZMod (P.G₀.order desc)) {comm : List Bool} {coeffs : List ℕ}
+    (hlen : coeffs.length ≤ tSrs + 1)
+    (hcomm : comm = P.G₀.groupMsmWord desc coeffs (P.G₀.powerTable desc tSrs τ))
+    (z : ℕ) :
+    IsValidEncodedKZGSlot P desc tSrs τ comm (z : ZMod (P.G₀.order desc))
+        (honestSlotWord P
           ⟨desc, P.G₀.powerTable desc tSrs τ, P.G₁.encode desc (τ • P.G₁.generator desc)⟩
-          coeffs zNat slot = some (c, wWord) ∧
-        (c : ZMod (P.G₀.order desc)) = -z ∧ wWord = P.G₀.encode desc w := by
+          coeffs z) ∧
+      ((honestSlotWord P
+          ⟨desc, P.G₀.powerTable desc tSrs τ, P.G₁.encode desc (τ • P.G₁.generator desc)⟩
+          coeffs z).val : ZMod (P.G₀.order desc)) =
+        (Polynomial.ofNatCoeffList (P.G₀.order desc) coeffs).eval
+          (z : ZMod (P.G₀.order desc)) := by
   let q := P.G₀.order desc
-  let divRes := polyDivLinear q (PrimeOrderGroupFamily.negModNat q zNat) coeffs
-  have hq : 0 < q := (P.G₀.prime_order desc).pos
-  have hspec := polyDivLinear_negModNat_spec P desc zNat coeffs
-  have hremEq : (slot.val % q == divRes.2 % q) = true ↔
-      (slot.val : ZMod q) = (Polynomial.ofNatCoeffList q coeffs).eval (zNat : ZMod q) := by
-    dsimp only [divRes]
-    rw [beq_iff_eq, ← ZMod.natCast_eq_natCast_iff' slot.val _ q, hspec.2]
-  constructor
-  · unfold plookupAGMExtractSlot plookupForgedSlotExtract
-    change (if (slot.val % q == divRes.2 % q) = true then none else _).isSome ↔
-      (if (slot.val : ZMod q) = (Polynomial.ofNatCoeffList q coeffs).eval (zNat : ZMod q) then
-        none else _).isSome
-    by_cases he : (slot.val : ZMod q) = (Polynomial.ofNatCoeffList q coeffs).eval (zNat : ZMod q)
-    · have hb : (slot.val % q == divRes.2 % q) = true := hremEq.mpr he
-      simp [hb, he]
-    · have hb : (slot.val % q == divRes.2 % q) = false :=
-        Bool.eq_false_iff.mpr (mt hremEq.mp he)
-      simp [hb, he]
-  · intro z w hex
-    unfold plookupForgedSlotExtract at hex
-    by_cases he : (slot.val : ZMod q) = (Polynomial.ofNatCoeffList q coeffs).eval (zNat : ZMod q)
-    · simp [q, he] at hex
-    · simp only [q, he, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hex
-      rcases hex with ⟨rfl, rfl⟩
-      have hb : (slot.val % q == divRes.2 % q) = false :=
-        Bool.eq_false_iff.mpr (mt hremEq.mp he)
-      unfold plookupAGMExtractSlot
-      dsimp only [divRes, q] at hb
-      simp only [hb, Bool.false_eq_true, ↓reduceIte]
-      refine ⟨(q - zNat % q) % q, _, rfl, ?_, ?_⟩
-      · have hle : zNat % q ≤ q := Nat.le_of_lt (Nat.mod_lt zNat hq)
-        rw [ZMod.natCast_mod, Nat.cast_sub hle, ZMod.natCast_mod]
-        simp
-      · have hne : (divRes.2 : ZMod q) ≠ slot.val := fun h => he (hspec.2 ▸ h.symm)
-        have hinv : (PrimeOrderGroupFamily.extractNat q divRes.2 1 slot.val 0 : ZMod q) =
-            ((Polynomial.ofNatCoeffList q coeffs).eval (zNat : ZMod q) -
-              (slot.val : ZMod q))⁻¹ := by
-          rw [PrimeOrderGroupFamily.extractNat_cast hne, Nat.cast_one, Nat.cast_zero, sub_zero,
-            mul_one, hspec.2]
-        rw [evalPowers_kzgOpenSingle_eq P desc tSrs τ hlen zNat, hproof,
-          P.G₀.smul_encode, P.G₀.add_encode, P.G₀.smul_encode]
-        congr 1
-        have hm1 : ((q - 1 : ℕ) : ZMod q) = -1 := by
-          rw [Nat.cast_sub (Nat.succ_le_of_lt hq), ZMod.natCast_self, Nat.cast_one, zero_sub]
-        rw [hm1, neg_one_smul, ← sub_eq_add_neg, hinv, kzgExtractTrapdoor]
+  have : Fact q.Prime := ⟨P.G₀.prime_order desc⟩
+  let f := Polynomial.ofNatCoeffList q coeffs
+  let srs := KZGSRS.setup P desc tSrs τ
+  have hdiv := PairingGroupFamily.polyDivLinear_negModNat_spec (q := q) z coeffs
+  have hdeg : f.natDegree ≤ tSrs := natDegree_ofNatCoeffList_le hlen
+  refine ⟨⟨kzgCommit srs f, (kzgOpenSingle srs f (z : ZMod q)).proof,
+    hcomm.trans (groupMsmWord_powerTable_eq_kzgCommit P desc tSrs τ coeffs),
+    evalPowers_kzgOpenSingle_eq P desc tSrs τ hlen z, ?_⟩, hdiv.2⟩
+  dsimp only [honestSlotWord]
+  rw [hdiv.2]
+  exact kzgVerifySingle_openSingle τ hdeg (z : ZMod q)
 
-private theorem plookupAGMExtractSlot_or_sound {P : PairingGroupFamily} {desc : P.G₀.Desc}
-    {tSrs : ℕ} {τ : ZMod (P.G₀.order desc)}
-    {coeffs₁ : List ℕ} (hc₁ : coeffs₁.length ≤ tSrs + 1)
-    {zNat₁ : ℕ} {pt₁ : ZMod (P.G₀.order desc)} (hpt₁ : (zNat₁ : ZMod (P.G₀.order desc)) = pt₁)
-    {s₁ : PlookupSlotWord} {π₁ : P.G₀.Carrier desc} (hp₁ : s₁.proof = P.G₀.encode desc π₁)
-    {restA : Option (ℕ × List Bool)}
-    {restK : Option (ZMod (P.G₀.order desc) × P.G₀.Carrier desc)}
-    (hrest : ∀ z w, restK = some (z, w) → ∃ c wWord, restA = some (c, wWord) ∧
-      (c : ZMod (P.G₀.order desc)) = -z ∧ wWord = P.G₀.encode desc w)
-    (z w : _)
-    (h : ((plookupForgedSlotExtract (KZGSRS.setup P desc tSrs τ)
-        (Polynomial.ofNatCoeffList (P.G₀.order desc) coeffs₁) pt₁
-        (s₁.val : ZMod (P.G₀.order desc)) π₁).or restK) = some (z, w)) :
-    ∃ c wWord, ((plookupAGMExtractSlot P
-        ⟨desc, P.G₀.powerTable desc tSrs τ, P.G₁.encode desc (τ • P.G₁.generator desc)⟩
-        coeffs₁ zNat₁ s₁).or restA) = some (c, wWord) ∧
-      (c : ZMod (P.G₀.order desc)) = -z ∧ wWord = P.G₀.encode desc w := by
-  have hslot := plookupAGMExtractSlot_eq_of_forged P desc tSrs τ hc₁ zNat₁ s₁ hp₁
-  rw [hpt₁] at hslot
-  cases hk : plookupForgedSlotExtract (KZGSRS.setup P desc tSrs τ)
-      (Polynomial.ofNatCoeffList (P.G₀.order desc) coeffs₁) pt₁
-      (s₁.val : ZMod (P.G₀.order desc)) π₁ with
-  | some p =>
-    obtain ⟨z', w'⟩ := p
-    simp only [hk, Option.some_or, Option.some.injEq, Prod.mk.injEq] at h
-    rcases h with ⟨rfl, rfl⟩
-    obtain ⟨c, wWord, ha, hc, hw⟩ := hslot.2 z' w' hk
-    exact ⟨c, wWord, by simp [ha], hc, hw⟩
-  | none =>
-    have ha : plookupAGMExtractSlot P
-        ⟨desc, P.G₀.powerTable desc tSrs τ, P.G₁.encode desc (τ • P.G₁.generator desc)⟩
-        coeffs₁ zNat₁ s₁ = none := by
-      rw [← Option.not_isSome_iff_eq_none, hslot.1, hk]
-      simp
-    simp only [hk, Option.none_or] at h
-    simpa [ha] using hrest z w h
-
-/-- Pointwise QSDH extraction correctness: whenever `plookupKZGExtract` extracts a valid KZG
-trapdoor `(z, w)` from decoded prover openings and valid-length algebraic representations,
-`plookupAGMExtractQSDH` produces a valid QSDH solution `(c, wWord)`. -/
-theorem plookupAGMExtractQSDH_sound (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
+private theorem buildAGMTranscriptBreak_commT_eq {P : PairingGroupFamily} {spec : PlookupKZGSpec P}
     {n : ℕ} {desc : P.G₀.Desc} (hdesc : desc ∈ (spec.setup n).support)
-    (τ : ZMod (P.G₀.order desc)) {c₁ : PlookupAlgCommit₁} {c₂ : PlookupAlgCommit₂}
-    {c₃ : PlookupAlgCommit₃} {ζ : ZMod (P.G₀.order desc)} {op : PlookupOpenWords}
-    {opens : PlookupOpenings (P.G₀.Carrier desc)}
-    (hF : c₁.coeffsF.length ≤ spec.tSrs n + 1)
-    (hH₁ : c₁.coeffsH₁.length ≤ spec.tSrs n + 1)
-    (hH₂ : c₁.coeffsH₂.length ≤ spec.tSrs n + 1)
-    (hZ : c₂.coeffsZ.length ≤ spec.tSrs n + 1)
-    (hQ : c₃.coeffsQ.length ≤ spec.tSrs n + 1)
-    (hpF : op.slotF.proof = P.G₀.encode desc opens.proofF)
-    (hpT : op.slotT.proof = P.G₀.encode desc opens.proofT)
-    (hpTS : op.slotTShift.proof = P.G₀.encode desc opens.proofTShift)
-    (hpH₁ : op.slotH₁.proof = P.G₀.encode desc opens.proofH₁)
-    (hpH₁S : op.slotH₁Shift.proof = P.G₀.encode desc opens.proofH₁Shift)
-    (hpH₂ : op.slotH₂.proof = P.G₀.encode desc opens.proofH₂)
-    (hpH₂S : op.slotH₂Shift.proof = P.G₀.encode desc opens.proofH₂Shift)
-    (hpZ : op.slotZ.proof = P.G₀.encode desc opens.proofZ)
-    (hpZS : op.slotZShift.proof = P.G₀.encode desc opens.proofZShift)
-    (hpQ : op.slotQ.proof = P.G₀.encode desc opens.proofQ)
-    {z : ZMod (P.G₀.order desc)} {w : P.G₀.Carrier desc}
-    (hex : plookupKZGExtract (KZGSRS.setup P desc (spec.tSrs n) τ)
-        (spec.ω n desc) ζ
-        (Polynomial.ofNatCoeffList (P.G₀.order desc) c₁.coeffsF)
-        (plookupInterp (spec.d n) (spec.ω n desc) (plookupTableVec spec n desc))
-        (Polynomial.ofNatCoeffList (P.G₀.order desc) c₁.coeffsH₁)
-        (Polynomial.ofNatCoeffList (P.G₀.order desc) c₁.coeffsH₂)
-        (Polynomial.ofNatCoeffList (P.G₀.order desc) c₂.coeffsZ)
-        (Polynomial.ofNatCoeffList (P.G₀.order desc) c₃.coeffsQ)
-        (plookupOpenWordsToEvals (P.G₀.order desc) op) opens = some (z, w))
-    (hτz : τ ≠ z) (hw : w = (τ - z)⁻¹ • P.G₀.generator desc) :
-    let inp : QSDHInput P :=
-      ⟨desc, P.G₀.powerTable desc (spec.tSrs n) τ, P.G₁.encode desc (τ • P.G₁.generator desc)⟩
-    ∃ c wWord, plookupAGMExtractQSDH P spec n inp c₁ c₂ c₃ ζ.val op = some (c, wWord) ∧
-      τ + (c : ZMod (P.G₀.order desc)) ≠ 0 ∧
-      wWord = P.G₀.encode desc ((τ + (c : ZMod (P.G₀.order desc)))⁻¹ • P.G₀.generator desc) := by
-  let q := P.G₀.order desc
-  let ω : ZMod q := spec.ω n desc
+    (τ : ZMod (P.G₀.order desc)) :
+    let coeffsT := plookupTableInterpCoeffs P spec n desc
+    let tPoly := plookupInterp (spec.d n) (spec.ω n desc : ZMod (P.G₀.order desc))
+      (plookupTableVec spec n desc)
+    P.G₀.evalPowers (P.G₀.elemLenBound desc) desc coeffsT
+        (P.G₀.powerTable desc (spec.tSrs n) τ) =
+      P.G₀.encode desc (kzgCommit (KZGSRS.setup P desc (spec.tSrs n) τ) tPoly) := by
+  intro coeffsT tPoly
   have htSpec := plookupTableInterpCoeffs_spec hdesc (P := P) (spec := spec) (n := n)
-  have hzCast : ((ζ.val % q : ℕ) : ZMod q) = ζ := by
-    rw [ZMod.natCast_mod, ZMod.natCast_zmod_val]
-  have hzsCast : (((spec.ω n desc * ζ.val) % q : ℕ) : ZMod q) = ω * ζ := by
-    rw [ZMod.natCast_mod, Nat.cast_mul, ZMod.natCast_zmod_val]
-  have stepQ : ∀ z' w',
-      plookupForgedSlotExtract (KZGSRS.setup P desc (spec.tSrs n) τ)
-        (Polynomial.ofNatCoeffList q c₃.coeffsQ) ζ (op.slotQ.val : ZMod q) opens.proofQ =
-          some (z', w') →
-      ∃ c wWord, plookupAGMExtractSlot P
-          ⟨desc, P.G₀.powerTable desc (spec.tSrs n) τ, P.G₁.encode desc (τ • P.G₁.generator desc)⟩
-          c₃.coeffsQ (ζ.val % q) op.slotQ = some (c, wWord) ∧
-        (c : ZMod q) = -z' ∧ wWord = P.G₀.encode desc w' := by
-    have hslot := plookupAGMExtractSlot_eq_of_forged P desc (spec.tSrs n) τ hQ (ζ.val % q)
-      op.slotQ hpQ
-    rw [hzCast] at hslot
-    exact hslot.2
-  have stepZS := plookupAGMExtractSlot_or_sound (τ := τ) hZ hzsCast hpZS stepQ
-  have stepZ := plookupAGMExtractSlot_or_sound (τ := τ) hZ hzCast hpZ stepZS
-  have stepH₂S := plookupAGMExtractSlot_or_sound (τ := τ) hH₂ hzsCast hpH₂S stepZ
-  have stepH₂ := plookupAGMExtractSlot_or_sound (τ := τ) hH₂ hzCast hpH₂ stepH₂S
-  have stepH₁S := plookupAGMExtractSlot_or_sound (τ := τ) hH₁ hzsCast hpH₁S stepH₂
-  have stepH₁ := plookupAGMExtractSlot_or_sound (τ := τ) hH₁ hzCast hpH₁ stepH₁S
-  have stepTS := plookupAGMExtractSlot_or_sound (τ := τ) htSpec.1 hzsCast hpTS stepH₁
-  have stepT := plookupAGMExtractSlot_or_sound (τ := τ) htSpec.1 hzCast hpT stepTS
-  have stepF := plookupAGMExtractSlot_or_sound (τ := τ) hF hzCast hpF stepT
-  rw [← htSpec.2] at hex
-  obtain ⟨c, wWord, hexA, hc, hwWord⟩ := stepF z w hex
-  refine ⟨c, wWord, hexA, ?_, ?_⟩
-  · rw [hc, ← sub_eq_add_neg]
-    exact sub_ne_zero.mpr hτz
-  · rw [hwWord, hw, hc, ← sub_eq_add_neg]
-
-private theorem exists_mem_support_bind_apply_true_le {α : Type*} (p : ProbComp α)
-    (k : α → PMF Bool) :
-    ∃ a₀ ∈ (ProbComp.eval p).support, ((ProbComp.eval p).bind k) true ≤ (k a₀) true := by
-  obtain ⟨a₀, ha₀, hle⟩ :=
-    Cslib.Probability.PMF.exists_mem_support_le_tsum_mul (ProbComp.eval p) fun a => (k a) false
-  rw [← PMF.bind_apply] at hle
-  have h1 : ((ProbComp.eval p).bind k) true + ((ProbComp.eval p).bind k) false =
-      (k a₀) true + (k a₀) false := by
-    rw [add_comm _ (((ProbComp.eval p).bind k) false), ← tsum_bool, PMF.tsum_coe,
-      add_comm _ ((k a₀) false), ← tsum_bool, PMF.tsum_coe]
-  exact ⟨a₀, ha₀, ENNReal.le_of_add_le_add_right (PMF.apply_ne_top (k a₀) false)
-    ((add_le_add_right hle _).trans_eq h1)⟩
+  have hpowLen : coeffsT.length ≤ (P.G₀.powerTable desc (spec.tSrs n) τ).length := by
+    simpa [P.G₀.length_powerTable] using htSpec.1
+  have heval := P.G₀.evalPowers_eq_encode (P.G₀.elemLenBound desc) desc
+    (P.G₀.length_encode_le_elemLenBound desc) coeffsT (P.G₀.powerTable desc (spec.tSrs n) τ)
+    τ (P.G₀.generator desc) hpowLen fun i hi => by
+      rw [P.G₀.getElem_powerTable desc (spec.tSrs n) τ (lt_of_lt_of_le hi hpowLen)]
+  rw [heval]
+  congr 1
+  have htDeg : tPoly.natDegree ≤ spec.tSrs n :=
+    (natDegree_plookupInterp_le _).trans (spec.d_le_tSrs n)
+  rw [kzgCommit_setup htDeg]
+  dsimp only [tPoly, coeffsT] at htSpec ⊢
+  rw [← htSpec.2]
+  simp only [Polynomial.ofNatCoeffList, Polynomial.eval_ofCoeffList]
 
 private noncomputable def pubOfSpec (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
     (n : ℕ) (desc : P.G₀.Desc) (τ : ZMod (P.G₀.order desc)) : PlookupKZGPublicInput P :=
@@ -958,48 +735,98 @@ private noncomputable def inpOfSpec (P : PairingGroupFamily) (spec : PlookupKZGS
     (n : ℕ) (desc : P.G₀.Desc) (τ : ZMod (P.G₀.order desc)) : QSDHInput P :=
   ⟨desc, P.G₀.powerTable desc (spec.tSrs n) τ, P.G₁.encode desc (τ • P.G₁.generator desc)⟩
 
-private def IsQSDHWin (P : PairingGroupFamily) (desc : P.G₀.Desc) (τ : ZMod (P.G₀.order desc))
-    (out : Option (ℕ × List Bool)) : Prop :=
-  match out with
-  | some (c, wWord) =>
-    τ + (c : ZMod (P.G₀.order desc)) ≠ 0 ∧
-      wWord = P.G₀.encode desc ((τ + (c : ZMod (P.G₀.order desc)))⁻¹ • P.G₀.generator desc)
-  | none => False
+private theorem honestPlookupOpenings_valid_and_evals {P : PairingGroupFamily}
+    {spec : PlookupKZGSpec P} {n : ℕ} {desc : P.G₀.Desc}
+    (hdesc : desc ∈ (spec.setup n).support) (τ : ZMod (P.G₀.order desc))
+    {c₁ : PlookupAlgCommit₁} {c₂ : PlookupAlgCommit₂} {c₃ : PlookupAlgCommit₃}
+    (hrep : IsValidPlookupAlgCommits P desc (spec.tSrs n)
+      (P.G₀.powerTable desc (spec.tSrs n) τ) c₁ c₂ c₃)
+    (ζ : ZMod (P.G₀.order desc)) (op : PlookupOpenWords) :
+    let tb := buildAGMTranscriptBreak P spec n (inpOfSpec P spec n desc τ) c₁ c₂ c₃ ζ.val op
+    IsValidEncodedPlookupOpenings P desc (spec.tSrs n) τ tb.comms tb.omega tb.zeta tb.open₂ ∧
+      plookupOpenWordsToEvals (P.G₀.order desc) tb.open₂ =
+        plookupKZGEvals (spec.ω n desc : ZMod (P.G₀.order desc)) ζ
+          (Polynomial.ofNatCoeffList (P.G₀.order desc) c₁.coeffsF)
+          (plookupInterp (spec.d n) (spec.ω n desc : ZMod (P.G₀.order desc))
+            (plookupTableVec spec n desc))
+          (Polynomial.ofNatCoeffList (P.G₀.order desc) c₁.coeffsH₁)
+          (Polynomial.ofNatCoeffList (P.G₀.order desc) c₁.coeffsH₂)
+          (Polynomial.ofNatCoeffList (P.G₀.order desc) c₂.coeffsZ)
+          (Polynomial.ofNatCoeffList (P.G₀.order desc) c₃.coeffsQ) := by
+  let q := P.G₀.order desc
+  let ω : ZMod q := spec.ω n desc
+  have htSpec := plookupTableInterpCoeffs_spec hdesc (P := P) (spec := spec) (n := n)
+  have hzCast : ((ζ.val % q : ℕ) : ZMod q) = ζ := by
+    rw [ZMod.natCast_mod, ZMod.natCast_zmod_val]
+  have hzsCast : (((spec.ω n desc * ζ.val) % q : ℕ) : ZMod q) = ω * ζ := by
+    rw [ZMod.natCast_mod, Nat.cast_mul, ZMod.natCast_zmod_val]
+  let commT := P.G₀.evalPowers (P.G₀.elemLenBound desc) desc
+    (plookupTableInterpCoeffs P spec n desc) (P.G₀.powerTable desc (spec.tSrs n) τ)
+  have hcommT : commT =
+      P.G₀.groupMsmWord desc (plookupTableInterpCoeffs P spec n desc)
+        (P.G₀.powerTable desc (spec.tSrs n) τ) :=
+    (buildAGMTranscriptBreak_commT_eq hdesc τ).trans
+      (htSpec.2 ▸ (groupMsmWord_powerTable_eq_kzgCommit P desc (spec.tSrs n) τ
+        (plookupTableInterpCoeffs P spec n desc)).symm)
+  have hzFull : ((ζ.val : ℕ) : ZMod q) = ζ := ZMod.natCast_zmod_val _
+  have hzsFull : ((spec.ω n desc * ζ.val : ℕ) : ZMod q) = ω * ζ := by
+    simp only [Nat.cast_mul, ZMod.natCast_zmod_val, ω]
+  have hF := honestSlotWord_valid τ hrep.1.1 hrep.1.2 (ζ.val % q)
+  have hT := honestSlotWord_valid τ htSpec.1 hcommT (ζ.val % q)
+  have hTS := honestSlotWord_valid τ htSpec.1 hcommT ((spec.ω n desc * ζ.val) % q)
+  have hH₁ := honestSlotWord_valid τ hrep.2.1.1 hrep.2.1.2 (ζ.val % q)
+  have hH₁S := honestSlotWord_valid τ hrep.2.1.1 hrep.2.1.2 ((spec.ω n desc * ζ.val) % q)
+  have hH₂ := honestSlotWord_valid τ hrep.2.2.1.1 hrep.2.2.1.2 (ζ.val % q)
+  have hH₂S := honestSlotWord_valid τ hrep.2.2.1.1 hrep.2.2.1.2 ((spec.ω n desc * ζ.val) % q)
+  have hZ := honestSlotWord_valid τ hrep.2.2.2.1.1 hrep.2.2.2.1.2 (ζ.val % q)
+  have hZS := honestSlotWord_valid τ hrep.2.2.2.1.1 hrep.2.2.2.1.2 ((spec.ω n desc * ζ.val) % q)
+  have hQ := honestSlotWord_valid τ hrep.2.2.2.2.1 hrep.2.2.2.2.2 (ζ.val % q)
+  rw [hzCast] at hF hT hH₁ hH₂ hZ hQ
+  rw [hzsCast] at hTS hH₁S hH₂S hZS
+  dsimp only [buildAGMTranscriptBreak, honestPlookupOpenings, inpOfSpec]
+  refine ⟨?_, ?_⟩
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · simpa only [hzFull] using hF.1
+    · simpa only [hzFull] using hT.1
+    · simpa only [hzsFull] using hTS.1
+    · simpa only [hzFull] using hH₁.1
+    · simpa only [hzsFull] using hH₁S.1
+    · simpa only [hzFull] using hH₂.1
+    · simpa only [hzsFull] using hH₂S.1
+    · simpa only [hzFull] using hZ.1
+    · simpa only [hzsFull] using hZS.1
+    · simpa only [hzFull] using hQ.1
+  · dsimp only [plookupOpenWordsToEvals, plookupKZGEvals]
+    rw [hF.2, hT.2, hTS.2, hH₁.2, hH₁S.2, hH₂.2, hH₂S.2, hZ.2, hZS.2, hQ.2, htSpec.2]
 
-private noncomputable def isCheatNotQSDH (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
+private theorem exists_mem_support_bind_apply_true_le {α : Type*} (μ : PMF α)
+    (k : α → PMF Bool) :
+    ∃ a₀ ∈ μ.support, (μ.bind k) true ≤ (k a₀) true := by
+  obtain ⟨a₀, ha₀, hle⟩ :=
+    Cslib.Probability.PMF.exists_mem_support_le_tsum_mul μ fun a => (k a) false
+  rw [← PMF.bind_apply] at hle
+  have h1 : (μ.bind k) true + (μ.bind k) false = (k a₀) true + (k a₀) false := by
+    rw [add_comm _ ((μ.bind k) false), ← tsum_bool, PMF.tsum_coe,
+      add_comm _ ((k a₀) false), ← tsum_bool, PMF.tsum_coe]
+  exact ⟨a₀, ha₀, ENNReal.le_of_add_le_add_right (PMF.apply_ne_top (k a₀) false)
+    ((add_le_add_right hle _).trans_eq h1)⟩
+
+private noncomputable def isCheatNotBreak (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
     (n : ℕ) (desc : P.G₀.Desc) (τ : ZMod (P.G₀.order desc)) (c₁ : PlookupAlgCommit₁)
     (β γ : ZMod (P.G₀.order desc)) (c₂ : PlookupAlgCommit₂) (v : ZMod (P.G₀.order desc))
     (c₃ : PlookupAlgCommit₃) (ζ : ZMod (P.G₀.order desc)) (op : PlookupOpenWords) : Bool :=
   @decide (IsPlookupAGMCheat P spec n desc τ c₁ β γ c₂ v c₃ ζ op ∧
-    ¬ IsQSDHWin P desc τ (plookupAGMExtractQSDH P spec n (inpOfSpec P spec n desc τ)
-      c₁ c₂ c₃ ζ.val op)) (Classical.propDecidable _)
+    ¬ IsEncodedPlookupKZGTranscriptBreak P desc (spec.tSrs n) τ
+      (buildAGMTranscriptBreak P spec n (inpOfSpec P spec n desc τ) c₁ c₂ c₃ ζ.val op))
+    (Classical.propDecidable _)
 
-private noncomputable def decodedOpening {P : PairingGroupFamily} {desc : P.G₀.Desc} {tSrs : ℕ}
-    {τ : ZMod (P.G₀.order desc)} {commWord : List Bool} {pt : ZMod (P.G₀.order desc)}
-    {slot : PlookupSlotWord} (h : IsValidEncodedKZGSlot P desc tSrs τ commWord pt slot) :
-    { π : P.G₀.Carrier desc // slot.proof = P.G₀.encode desc π ∧
-      ∀ C, commWord = P.G₀.encode desc C →
-        kzgVerifySingle (KZGSRS.setup P desc tSrs τ) C pt (slot.val : ZMod (P.G₀.order desc)) π =
-          true } :=
-  let C₀ := Classical.choose h
-  let hrest := Classical.choose_spec h
-  let π₀ := Classical.choose hrest
-  let hspec := Classical.choose_spec hrest
-  ⟨π₀, hspec.2.1, fun C hC => by
-    have hCC₀ : C = C₀ := P.G₀.encode_injective desc (hC.symm.trans hspec.1)
-    subst hCC₀
-    exact hspec.2.2⟩
-
-private noncomputable def decodedOpeningsOrZero {P : PairingGroupFamily} {desc : P.G₀.Desc}
-    {tSrs : ℕ} {τ : ZMod (P.G₀.order desc)} {comms : PlookupCommitments (List Bool)}
-    {ω ζ : ℕ} {op : PlookupOpenWords}
-    (h : IsValidEncodedPlookupOpenings P desc tSrs τ comms ω ζ op) :
-    PlookupOpenings (P.G₀.Carrier desc) :=
-  ⟨(decodedOpening h.1).val, (decodedOpening h.2.1).val, (decodedOpening h.2.2.1).val,
-    (decodedOpening h.2.2.2.1).val, (decodedOpening h.2.2.2.2.1).val,
-    (decodedOpening h.2.2.2.2.2.1).val, (decodedOpening h.2.2.2.2.2.2.1).val,
-    (decodedOpening h.2.2.2.2.2.2.2.1).val, (decodedOpening h.2.2.2.2.2.2.2.2.1).val,
-    (decodedOpening h.2.2.2.2.2.2.2.2.2).val⟩
+private noncomputable def breakWinLeaf (P : PairingGroupFamily) (spec : PlookupKZGSpec P) (n : ℕ)
+    (desc : P.G₀.Desc) (τ : ZMod (P.G₀.order desc)) (c₁ : PlookupAlgCommit₁)
+    (_ _ : ZMod (P.G₀.order desc)) (c₂ : PlookupAlgCommit₂) (_ : ZMod (P.G₀.order desc))
+    (c₃ : PlookupAlgCommit₃) (ζ : ZMod (P.G₀.order desc)) (op : PlookupOpenWords) : Bool :=
+  @decide (IsEncodedPlookupKZGTranscriptBreak P desc (spec.tSrs n) τ
+    (buildAGMTranscriptBreak P spec n (inpOfSpec P spec n desc τ) c₁ c₂ c₃ ζ.val op))
+    (Classical.propDecidable _)
 
 private noncomputable def tailZeta (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
     (prover : PlookupKZGAlgebraicProver P) (n : ℕ) (desc : P.G₀.Desc)
@@ -1052,13 +879,55 @@ private noncomputable def agmGameWith (P : PairingGroupFamily) (spec : PlookupKZ
   let c₁ ← (prover.commit₁ n (pubOfSpec P spec n desc τ)).eval
   (sβ desc).bind (tailBeta P spec prover n desc τ c₁ (sγ desc) (sv desc) (sζ desc) (leaf desc τ c₁))
 
-private noncomputable def qsdhWinLeaf (P : PairingGroupFamily) (spec : PlookupKZGSpec P) (n : ℕ)
-    (desc : P.G₀.Desc) (τ : ZMod (P.G₀.order desc)) (c₁ : PlookupAlgCommit₁)
-    (_ _ : ZMod (P.G₀.order desc)) (c₂ : PlookupAlgCommit₂) (_ : ZMod (P.G₀.order desc))
-    (c₃ : PlookupAlgCommit₃) (ζ : ZMod (P.G₀.order desc)) (op : PlookupOpenWords) : Bool :=
-  @decide (IsQSDHWin P desc τ
-    (plookupAGMExtractQSDH P spec n (inpOfSpec P spec n desc τ) c₁ c₂ c₃ ζ.val op))
-    (Classical.propDecidable _)
+private theorem agm_escape_eval_eq_of_not_break {P : PairingGroupFamily} {spec : PlookupKZGSpec P}
+    {n : ℕ} {desc : P.G₀.Desc} (hdesc : desc ∈ (spec.setup n).support)
+    (τ : ZMod (P.G₀.order desc)) {c₁ : PlookupAlgCommit₁} {β γ : ZMod (P.G₀.order desc)}
+    {c₂ : PlookupAlgCommit₂} {v : ZMod (P.G₀.order desc)} {c₃ : PlookupAlgCommit₃}
+    {ζ : ZMod (P.G₀.order desc)} {op : PlookupOpenWords}
+    (hm : isCheatNotBreak P spec n desc τ c₁ β γ c₂ v c₃ ζ op = true) :
+    let q := P.G₀.order desc
+    let ω : ZMod q := spec.ω n desc
+    (plookupAggPoly (spec.d n) ω β γ v
+      (Polynomial.ofNatCoeffList q c₁.coeffsF)
+      (plookupInterp (spec.d n) ω (plookupTableVec spec n desc))
+      (Polynomial.ofNatCoeffList q c₁.coeffsH₁)
+      (Polynomial.ofNatCoeffList q c₁.coeffsH₂)
+      (Polynomial.ofNatCoeffList q c₂.coeffsZ)).eval ζ =
+        (Polynomial.ofNatCoeffList q c₃.coeffsQ).eval ζ * (ζ ^ (spec.d n + 2) - 1) := by
+  intro q ω
+  simp only [isCheatNotBreak, decide_eq_true_eq] at hm
+  rcases hm with ⟨⟨hrep, hopen, hchk, _⟩, hnoBrk⟩
+  obtain ⟨hopen₂, hevals₂⟩ := honestPlookupOpenings_valid_and_evals hdesc τ hrep ζ op
+  have hcommT : (buildAGMTranscriptBreak P spec n (inpOfSpec P spec n desc τ) c₁ c₂ c₃ ζ.val
+      op).comms.commT =
+      P.G₀.encode desc (kzgCommit (KZGSRS.setup P desc (spec.tSrs n) τ)
+        (plookupInterp (spec.d n) ω (plookupTableVec spec n desc))) := by
+    simpa only [buildAGMTranscriptBreak, inpOfSpec] using buildAGMTranscriptBreak_commT_eq hdesc τ
+  have hopen₁ : IsValidEncodedPlookupOpenings P desc (spec.tSrs n) τ
+      (buildAGMTranscriptBreak P spec n (inpOfSpec P spec n desc τ) c₁ c₂ c₃ ζ.val op).comms
+      (spec.ω n desc) ζ.val op := by
+    dsimp only [buildAGMTranscriptBreak]
+    rw [show P.G₀.evalPowers (P.G₀.elemLenBound (inpOfSpec P spec n desc τ).desc)
+        (inpOfSpec P spec n desc τ).desc
+        (plookupTableInterpCoeffs P spec n (inpOfSpec P spec n desc τ).desc)
+        (inpOfSpec P spec n desc τ).powers =
+      P.G₀.encode desc (kzgCommit (KZGSRS.setup P desc (spec.tSrs n) τ)
+        (plookupInterp (spec.d n) ω (plookupTableVec spec n desc))) from hcommT]
+    exact hopen
+  have hagree : ¬ PlookupOpeningsDisagree q op (honestPlookupOpenings P
+      (inpOfSpec P spec n desc τ) (plookupTableInterpCoeffs P spec n desc) c₁ c₂ c₃
+      (spec.ω n desc) ζ.val) :=
+    fun hdis => hnoBrk ⟨hopen₁, hopen₂, hdis⟩
+  simp only [PlookupOpeningsDisagree, not_or, not_ne_iff] at hagree
+  rcases hagree with ⟨hF, hT, hTS, hH₁, hH₁S, hH₂, hH₂S, hZ, hZS, hQ⟩
+  have hevEq : plookupOpenWordsToEvals q op = plookupOpenWordsToEvals q (honestPlookupOpenings P
+      (inpOfSpec P spec n desc τ) (plookupTableInterpCoeffs P spec n desc) c₁ c₂ c₃
+      (spec.ω n desc) ζ.val) := by
+    simp only [plookupOpenWordsToEvals, hF, hT, hTS, hH₁, hH₁S, hH₂, hH₂S, hZ, hZS, hQ]
+  dsimp only [buildAGMTranscriptBreak, inpOfSpec] at hevals₂
+  dsimp only [q, ω, inpOfSpec] at hevEq hchk ⊢
+  rw [hevEq, hevals₂, plookupCheckEq_honest] at hchk
+  exact hchk
 
 private theorem plookupAGM_escape_stage_le (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
     (prover : PlookupKZGAlgebraicProver P) {n : ℕ} {desc : P.G₀.Desc}
@@ -1074,16 +943,18 @@ private theorem plookupAGM_escape_stage_le (P : PairingGroupFamily) (spec : Ploo
       (prover.commit₃ n pub c₂.state β.val γ.val v.val).eval.bind fun c₃ =>
       (Cslib.Probability.PMF.uniformOfFintype (ZMod q)).bind fun ζ =>
       (prover.openProof n pub c₃.state β.val γ.val v.val ζ.val).eval.bind fun op =>
-        PMF.pure (isCheatNotQSDH P spec n desc τ c₁ β γ c₂ v c₃ ζ op)) true ≤
+        PMF.pure (isCheatNotBreak P spec n desc τ c₁ β γ c₂ v c₃ ζ op)) true ≤
       ↑(4 * spec.d n + 3 * tSrs + 8) / (q : ℝ≥0∞) := by
   classical
   intro q tSrs pub
-  let d := spec.d n; let ω : ZMod q := spec.ω n desc
+  let d := spec.d n
+  let ω : ZMod q := spec.ω n desc
   let tPoly := plookupInterp d ω (plookupTableVec spec n desc)
   let u := Cslib.Probability.PMF.uniformOfFintype (ZMod q)
-  let leaf := isCheatNotQSDH P spec n desc τ
+  let leaf := isCheatNotBreak P spec n desc τ
   let stage₁ c₁ := u.bind (tailBeta P spec prover n desc τ c₁ u u u (leaf c₁))
-  obtain ⟨c₁, _, hc₁_le⟩ := exists_mem_support_bind_apply_true_le (prover.commit₁ n pub) stage₁
+  obtain ⟨c₁, _, hc₁_le⟩ :=
+    exists_mem_support_bind_apply_true_le (prover.commit₁ n pub).eval stage₁
   refine hc₁_le.trans ?_
   by_cases hvalid₁ : IsValidKZGAlgebraicRep P desc tSrs (P.G₀.powerTable desc tSrs τ) c₁.commF
       c₁.coeffsF ∧ IsValidKZGAlgebraicRep P desc tSrs (P.G₀.powerTable desc tSrs τ) c₁.commH₁
@@ -1091,16 +962,15 @@ private theorem plookupAGM_escape_stage_le (P : PairingGroupFamily) (spec : Ploo
       c₁.coeffsH₂ ∧ ∃ i : Fin (d + 1), Polynomial.eval (ω ^ i.val)
       (Polynomial.ofNatCoeffList q c₁.coeffsF) ∉ Set.range (plookupTableVec spec n desc)
   · have hc₂ β γ := exists_mem_support_bind_apply_true_le
-      (prover.commit₂ n pub c₁.state β.val γ.val)
+      (prover.commit₂ n pub c₁.state β.val γ.val).eval
       fun c₂ => u.bind (tailV P spec prover n desc τ β γ c₂ u (leaf c₁ β γ c₂))
     let c₂Star β γ := (hc₂ β γ).choose
     have hc₃ β γ v := exists_mem_support_bind_apply_true_le
-      (prover.commit₃ n pub (c₂Star β γ).state β.val γ.val v.val)
-      fun c₃ => u.bind (tailZeta P spec prover n desc τ β γ v c₃
-        (leaf c₁ β γ (c₂Star β γ) v c₃))
+      (prover.commit₃ n pub (c₂Star β γ).state β.val γ.val v.val).eval
+      fun c₃ => u.bind (tailZeta P spec prover n desc τ β γ v c₃ (leaf c₁ β γ (c₂Star β γ) v c₃))
     let c₃Star β γ v := (hc₃ β γ v).choose
     have hop β γ v ζ := exists_mem_support_bind_apply_true_le
-      (prover.openProof n pub (c₃Star β γ v).state β.val γ.val v.val ζ.val)
+      (prover.openProof n pub (c₃Star β γ v).state β.val γ.val v.val ζ.val).eval
       fun op => PMF.pure (leaf c₁ β γ (c₂Star β γ) v (c₃Star β γ v) ζ op)
     let opStar (ch : PolynomialIOP.GrandProdChallenges (ZMod q)) :=
       (hop ch.β ch.γ ch.α ch.ζ).choose
@@ -1112,32 +982,26 @@ private theorem plookupAGM_escape_stage_le (P : PairingGroupFamily) (spec : Ploo
       relabel_uniform (⟨fun p => ⟨p.1, p.2.1, p.2.2.1, p.2.2.2⟩, fun c => (c.β, c.γ, c.α, c.ζ),
         fun _ => rfl, fun _ => rfl⟩ :
         (ZMod q × ZMod q × ZMod q × ZMod q) ≃ PolynomialIOP.GrandProdChallenges (ZMod q))
-    have hstep2 : stage₁ c₁ true ≤
-        (Cslib.Probability.PMF.uniformOfFintype _).toOuterMeasure
-          {ch | leaf c₁ ch.β ch.γ (c₂Star ch.β ch.γ) ch.α (c₃Star ch.β ch.γ ch.α) ch.ζ
-            (opStar ch) = true} := by
+    have hstep2 : stage₁ c₁ true ≤ (Cslib.Probability.PMF.uniformOfFintype _).toOuterMeasure
+        {ch | leaf c₁ ch.β ch.γ (c₂Star ch.β ch.γ) ch.α (c₃Star ch.β ch.γ ch.α) ch.ζ
+          (opStar ch) = true} := by
       refine (hchLaw ▸ Cslib.Probability.PMF.bind_apply_mono_on_support _ true fun β _ =>
         Cslib.Probability.PMF.bind_apply_mono_on_support _ true fun γ _ =>
         (hc₂ β γ).choose_spec.2.trans (Cslib.Probability.PMF.bind_apply_mono_on_support _ true
           fun v _ => (hc₃ β γ v).choose_spec.2.trans
           (Cslib.Probability.PMF.bind_apply_mono_on_support _ true fun ζ _ =>
             (hop β γ v ζ).choose_spec.2))).trans_eq ?_
-      rw [PMF.bind_apply, PMF.toOuterMeasure_apply]
-      exact tsum_congr fun ch => by
-        cases hc : leaf c₁ ch.β ch.γ (c₂Star ch.β ch.γ) ch.α (c₃Star ch.β ch.γ ch.α) ch.ζ
-          (opStar ch) <;> simp [chTail, hc]
-    let mkPoly cs : Polynomial (ZMod q) :=
-      if cs.length ≤ tSrs + 1 then Polynomial.ofNatCoeffList q cs else 0
+      have hdec (x : PolynomialIOP.GrandProdChallenges (ZMod q)) : chTail x = PMF.pure (decide
+          (leaf c₁ x.β x.γ (c₂Star x.β x.γ) x.α (c₃Star x.β x.γ x.α) x.ζ (opStar x) = true)) := by
+        cases hc : leaf c₁ x.β x.γ (c₂Star x.β x.γ) x.α (c₃Star x.β x.γ x.α) x.ζ (opStar x) <;>
+          simp [chTail, hc]
+      rw [congrArg (fun k => ((Cslib.Probability.PMF.uniformOfFintype _).bind k) true)
+        (funext hdec), Cslib.Probability.PMF.bind_pure_decide_apply_true]
+    let mkPoly cs := if cs.length ≤ tSrs + 1 then Polynomial.ofNatCoeffList q cs else 0
     let zStrat β γ := mkPoly (c₂Star β γ).coeffsZ
     let qStrat β γ v := mkPoly (c₃Star β γ v).coeffsQ
-    let opens (ch : PolynomialIOP.GrandProdChallenges (ZMod q)) :=
-      if hopen : IsValidEncodedPlookupOpenings P desc tSrs τ
-          ⟨c₁.commF, P.G₀.encode desc (kzgCommit (KZGSRS.setup P desc tSrs τ) tPoly),
-          c₁.commH₁, c₁.commH₂, (c₂Star ch.β ch.γ).commZ, (c₃Star ch.β ch.γ ch.α).commQ⟩
-          (spec.ω n desc) ch.ζ.val (opStar ch) then
-        decodedOpeningsOrZero hopen else ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0⟩
     have hmkDeg cs : (mkPoly cs).natDegree ≤ tSrs := by
-      dsimp only [mkPoly]; split_ifs <;> simp [natDegree_ofNatCoeffList_le, *]
+      dsimp only [mkPoly]; split_ifs with hcs <;> simp [natDegree_ofNatCoeffList_le, *]
     have hnotRange : ∃ i : Fin (d + 1), Polynomial.eval (ω ^ i.val)
         (Polynomial.ofNatCoeffList q c₁.coeffsF) ∉ Set.range fun k : Fin (d + 2) =>
           Polynomial.eval (ω ^ k.val) tPoly :=
@@ -1145,77 +1009,60 @@ private theorem plookupAGM_escape_stage_le (P : PairingGroupFamily) (spec : Ploo
       ⟨i, fun ⟨k, hk⟩ => hi ⟨k, by
         dsimp only [tPoly] at hk
         rwa [eval_plookupInterp (spec.isPrimitiveRoot_ω n desc hdesc)] at hk⟩⟩
-    refine hstep2.trans ((MeasureTheory.measure_mono ?_).trans (plookupKZG_escape_prob_le (P := P)
-      (desc := desc) (tSrs := tSrs) τ (spec.isPrimitiveRoot_ω n desc hdesc) (spec.d_le_tSrs n)
-      (natDegree_ofNatCoeffList_le hvalid₁.1.1) ((natDegree_plookupInterp_le _).trans
-        (spec.d_le_tSrs n)) (natDegree_ofNatCoeffList_le hvalid₁.2.1.1)
-      (natDegree_ofNatCoeffList_le hvalid₁.2.2.1.1) zStrat (fun _ _ => hmkDeg _) qStrat
-      (fun _ _ _ => hmkDeg _) (fun ch => plookupOpenWordsToEvals q (opStar ch)) opens hnotRange))
+    have hiop := plookupIOP_sound_le (spec.isPrimitiveRoot_ω n desc hdesc) (spec.d_le_tSrs n)
+      (natDegree_ofNatCoeffList_le hvalid₁.1.1)
+      ((natDegree_plookupInterp_le _).trans (spec.d_le_tSrs n))
+      (natDegree_ofNatCoeffList_le hvalid₁.2.1.1)
+      (natDegree_ofNatCoeffList_le hvalid₁.2.2.1.1)
+      zStrat (fun _ _ => hmkDeg _) qStrat
+      (fun _ _ _ => (Nat.add_le_add_right (hmkDeg _) _).trans (by
+        have := spec.d_le_tSrs n; omega)) hnotRange
+    rw [ZMod.card] at hiop
+    refine hstep2.trans ((MeasureTheory.measure_mono ?_).trans hiop)
     intro ch hmem
-    simp only [Set.mem_ofPred_eq, leaf, isCheatNotQSDH, decide_eq_true_eq] at hmem
-    rcases hmem with ⟨⟨⟨hrepF, hrepH₁, hrepH₂, hrepZ, hrepQ⟩, hopen, hchk, _⟩, hnoQ⟩
+    have heq := agm_escape_eval_eq_of_not_break hdesc τ hmem
+    simp only [Set.mem_ofPred_eq, leaf, isCheatNotBreak, decide_eq_true_eq] at hmem
     have hzEq : zStrat ch.β ch.γ = Polynomial.ofNatCoeffList q (c₂Star ch.β ch.γ).coeffsZ := by
-      simp [zStrat, mkPoly, tSrs, hrepZ.1]
+      simp [zStrat, mkPoly, tSrs, hmem.1.1.2.2.2.1.1]
     have hqEq : qStrat ch.β ch.γ ch.α =
         Polynomial.ofNatCoeffList q (c₃Star ch.β ch.γ ch.α).coeffsQ := by
-      simp [qStrat, mkPoly, tSrs, hrepQ.1]
-    have hopsEq : opens ch = decodedOpeningsOrZero hopen :=
-      dite_eq_left_of_eq_true (eq_true hopen)
-    have hcComm {cm cs}
-        (h : IsValidKZGAlgebraicRep P desc tSrs (P.G₀.powerTable desc tSrs τ) cm cs) :=
-      h.2.trans (groupMsmWord_powerTable_eq_kzgCommit P desc tSrs τ h.1)
-    have hslot {cw pt sl} (h : IsValidEncodedKZGSlot P desc tSrs τ cw pt sl) {C}
-        (hC : cw = P.G₀.encode desc C) {pt' : ZMod (P.G₀.order desc)} (hpt : pt = pt') :
-        kzgVerifySingle (KZGSRS.setup P desc tSrs τ) C pt' (sl.val : ZMod q)
-          (decodedOpening h).val = true := hpt ▸ (decodedOpening h).property.2 _ hC
-    rcases hopen with ⟨hF, hT, hTS, hH₁, hH₁S, hH₂, hH₂S, hZ, hZS, hQ⟩
-    refine ⟨?_, fun z w hex ⟨hτz, hw, _⟩ => hnoQ ?_⟩
-    · simp only [hzEq, hqEq, hopsEq, plookupKZGVerify, plookupKZGCommit, decodedOpeningsOrZero,
-        plookupOpenWordsToEvals, Bool.and_eq_true]
-      refine ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hslot hF (hcComm hrepF) (ZMod.natCast_zmod_val _),
-        hslot hT rfl (ZMod.natCast_zmod_val _)⟩, hslot hTS rfl (by simp)⟩,
-        hslot hH₁ (hcComm hrepH₁) (ZMod.natCast_zmod_val _)⟩, hslot hH₁S (hcComm hrepH₁) (by simp)⟩,
-        hslot hH₂ (hcComm hrepH₂) (ZMod.natCast_zmod_val _)⟩, hslot hH₂S (hcComm hrepH₂) (by simp)⟩,
-        hslot hZ (hcComm hrepZ) (ZMod.natCast_zmod_val _)⟩, hslot hZS (hcComm hrepZ) (by simp)⟩,
-        hslot hQ (hcComm hrepQ) (ZMod.natCast_zmod_val _)⟩, decide_eq_true hchk⟩
-    · let dOp {cw pt sl} (h : IsValidEncodedKZGSlot P desc tSrs τ cw pt sl) :=
-        (decodedOpening h).property.1
-      obtain ⟨c, wWord, hexA, hc, hwWord⟩ := plookupAGMExtractQSDH_sound P spec hdesc τ
-        hrepF.1 hrepH₁.1 hrepH₂.1 hrepZ.1 hrepQ.1 (dOp hF) (dOp hT) (dOp hTS) (dOp hH₁)
-        (dOp hH₁S) (dOp hH₂) (dOp hH₂S) (dOp hZ) (dOp hZS) (dOp hQ)
-        (by rwa [hzEq, hqEq, hopsEq] at hex) hτz hw
-      simp only [IsQSDHWin, inpOfSpec, hexA]
-      exact ⟨hc, hwWord⟩
+      simp [qStrat, mkPoly, tSrs, hmem.1.1.2.2.2.2.1]
+    rw [Set.mem_ofPred_eq, hzEq, hqEq]
+    dsimp only [tPoly, ω] at heq ⊢
+    exact heq
   · have hfalse : ∀ β γ c₂ v c₃ ζ op, leaf c₁ β γ c₂ v c₃ ζ op = false := fun _ _ _ _ _ _ _ => by
-      simp only [leaf, isCheatNotQSDH, decide_eq_false_iff_not]
+      simp only [leaf, isCheatNotBreak, decide_eq_false_iff_not]
       exact fun ⟨⟨⟨hf, hh₁, hh₂, _, _⟩, _, _, hi⟩, _⟩ => hvalid₁ ⟨hf, hh₁, hh₂, hi⟩
-    simp [stage₁, tailBeta, tailGamma, tailV, tailZeta, hfalse]
+    simp [stage₁, tailBeta, tailGamma, tailV, tailZeta, hfalse, PMF.bind_apply, PMF.pure_apply]
 
-private theorem qsdhWinGameWith_le_qsdhGame (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
-    (prover : PlookupKZGAlgebraicProver P) (n : ℕ) :
+private theorem breakWinGameWith_eq_transcriptBindGame (P : PairingGroupFamily)
+    (spec : PlookupKZGSpec P) (prover : PlookupKZGAlgebraicProver P) (n : ℕ) :
     let s : ∀ desc : P.G₀.Desc, PMF (ZMod (P.G₀.order desc)) := fun desc =>
       (ProbComp.eval (P.G₀.sampleExp n desc)).map Nat.cast
-    (agmGameWith P spec prover n s s s s (qsdhWinLeaf P spec n)).succProbability ≤
-      (qsdhGame P spec.tSrs spec.setup (plookupAGMToQSDH P spec prover) n).succProbability := by
-  classical
-  refine Game.succProbability_mono ?_
-  unfold agmGameWith qsdhGame plookupAGMToQSDH qsdhWinLeaf
-  simp only [tailBeta, tailGamma, tailV, tailZeta, pubOfSpec, inpOfSpec, pmf_norm, ZMod.val_natCast]
-  repeat refine Cslib.Probability.PMF.bind_apply_mono_on_support _ true fun _ _ => ?_
-  simp only [PMF.pure_apply, eq_comm (a := true), decide_eq_true_eq]
-  split_ifs with h1 h2
-  · exact le_rfl
-  · dsimp only [IsQSDHWin] at h1
-    split at h1
-    · simp_all [Option.getD_some]
-    · exact h1.elim
-  · simp
-  · exact le_rfl
+    (agmGameWith P spec prover n s s s s (breakWinLeaf P spec n)).succProbability =
+      (plookupKZGTranscriptBindGame P spec.tSrs spec.setup
+        (plookupAGMToTranscriptBreak P spec prover) n).succProbability := by
+  intro s
+  congr 1
+  unfold agmGameWith plookupKZGTranscriptBindGame plookupAGMToTranscriptBreak breakWinLeaf
+  simp only [tailBeta, tailGamma, tailV, tailZeta, pubOfSpec, inpOfSpec, s, pmf_norm]
+  refine congrArg (PMF.bind (spec.setup n)) (funext fun desc =>
+    congrArg (PMF.bind _) (funext fun τ => ?_))
+  have : NeZero (P.G₀.order desc) := ⟨(P.G₀.prime_order desc).ne_zero⟩
+  simp only [ZMod.val_natCast]
+  refine congrArg (PMF.bind _) (funext fun c₁ =>
+    congrArg (PMF.bind _) (funext fun β => congrArg (PMF.bind _) (funext fun γ =>
+    congrArg (PMF.bind _) (funext fun c₂ => congrArg (PMF.bind _) (funext fun v =>
+    congrArg (PMF.bind _) (funext fun c₃ => congrArg (PMF.bind _) (funext fun ζ =>
+    congrArg (PMF.bind _) (funext fun op => ?_))))))))
+  rw [ZMod.val_natCast]
+  rfl
 
-/-- Concrete algebraic-prover soundness bound for KZG-compiled Plookup: every four-round
-algebraic prover's cheating probability is bounded by the Schwartz–Zippel escape loss
-`(4 * d + 3 * tSrs + 8) / q`, plus `4 / 2 ^ n` from replacing exact uniform field challenges by
-`P.G₀.sampleExp`, plus the QSDH success probability of `plookupAGMToQSDH`. -/
+/-- Concrete interactive algebraic-prover soundness bound (a step toward #13158) combining the
+`(4 * d n + 3 * tSrs n + 8) * E[1 / order desc]` Schwartz–Zippel escape loss (from
+`plookupIOP_sound_le`), the `4 / 2 ^ n` challenge-sampling hop from replacing exact uniform field
+challenges by `P.G₀.sampleExp`, and the QSDH advantage of `plookupAGMToQSDH` (via
+`succProbability_plookupKZGTranscriptBindGame_le_qsdhGame`). -/
 theorem succProbability_plookupKZGAGMSoundGame_le (P : PairingGroupFamily)
     (spec : PlookupKZGSpec P) (prover : PlookupKZGAlgebraicProver P) (n : ℕ) :
     (plookupKZGAGMSoundGame P spec prover n).succProbability ≤
@@ -1227,13 +1074,15 @@ theorem succProbability_plookupKZGAGMSoundGame_le (P : PairingGroupFamily)
   let u (desc : P.G₀.Desc) := Cslib.Probability.PMF.uniformOfFintype (ZMod (P.G₀.order desc))
   let s (desc : P.G₀.Desc) : PMF (ZMod (P.G₀.order desc)) :=
     (ProbComp.eval (P.G₀.sampleExp n desc)).map Nat.cast
-  let gQSDHUnif := agmGameWith P spec prover n u u u u (qsdhWinLeaf P spec n)
-  let gEsc := agmGameWith P spec prover n u u u u fun desc τ c₁ => isCheatNotQSDH P spec n desc τ c₁
-  have hsplit : (plookupKZGAGMSoundGame P spec prover n) true ≤ gEsc true + gQSDHUnif true := by
+  let gBreakUnif := agmGameWith P spec prover n u u u u (breakWinLeaf P spec n)
+  let gEsc :=
+    agmGameWith P spec prover n u u u u fun desc τ c₁ => isCheatNotBreak P spec n desc τ c₁
+  have hsplit : (plookupKZGAGMSoundGame P spec prover n) true ≤ gEsc true + gBreakUnif true := by
     unfold plookupKZGAGMSoundGame
-    dsimp only [gEsc, gQSDHUnif, agmGameWith, qsdhWinLeaf, tailBeta, tailGamma, tailV, tailZeta]
+    dsimp only [gEsc, gBreakUnif, agmGameWith, breakWinLeaf, tailBeta, tailGamma, tailV, tailZeta]
     repeat refine Cslib.Probability.PMF.bind_apply_le_add_on_support _ true fun _ _ => ?_
-    simp only [isCheatNotQSDH, qsdhWinLeaf, PMF.pure_apply, eq_comm (a := true), decide_eq_true_eq]
+    simp only [isCheatNotBreak, breakWinLeaf, PMF.pure_apply, eq_comm (a := true),
+      decide_eq_true_eq]
     repeat split_ifs <;> simp_all
   have hescLe : gEsc true ≤
       ↑(4 * spec.d n + 3 * spec.tSrs n + 8) *
@@ -1256,31 +1105,45 @@ theorem succProbability_plookupKZGAGMSoundGame_le (P : PairingGroupFamily)
       ennreal_to_nnreal [Game.succProbability] using hescLe
     simpa [Nat.cast_add, Nat.cast_mul] using hm
   have hsplitNN : (plookupKZGAGMSoundGame P spec prover n).succProbability ≤
-      gEsc.succProbability + gQSDHUnif.succProbability := by
+      gEsc.succProbability + gBreakUnif.succProbability := by
     ennreal_to_nnreal [Game.succProbability] using hsplit
-  let g₁ := agmGameWith P spec prover n s u u u (qsdhWinLeaf P spec n)
-  let g₂ := agmGameWith P spec prover n s s u u (qsdhWinLeaf P spec n)
-  let g₃ := agmGameWith P spec prover n s s s u (qsdhWinLeaf P spec n)
-  let g₄ := agmGameWith P spec prover n s s s s (qsdhWinLeaf P spec n)
-  have hadvTotal : Game.advantage gQSDHUnif g₄ ≤ 4 / (2 : ℝ≥0) ^ n := by
-    have htr : Game.advantage gQSDHUnif g₄ ≤ 1 / 2 ^ n + 1 / 2 ^ n + 1 / 2 ^ n + 1 / 2 ^ n := by
+  let g₁ := agmGameWith P spec prover n s u u u (breakWinLeaf P spec n)
+  let g₂ := agmGameWith P spec prover n s s u u (breakWinLeaf P spec n)
+  let g₃ := agmGameWith P spec prover n s s s u (breakWinLeaf P spec n)
+  let g₄ := agmGameWith P spec prover n s s s s (breakWinLeaf P spec n)
+  have hadvTotal : Game.advantage gBreakUnif g₄ ≤ 4 / (2 : ℝ≥0) ^ n := by
+    have htr : Game.advantage gBreakUnif g₄ ≤ 1 / 2 ^ n + 1 / 2 ^ n + 1 / 2 ^ n + 1 / 2 ^ n := by
       game_trans [g₁, g₂, g₃] using [
-        by simp only [g₁, gQSDHUnif, agmGameWith, s, pmf_norm]; peel_binds desc τ c₁
-           exact P.G₀.advantage_bind_sampleExp_le n desc _,
-        by simp only [g₂, g₁, agmGameWith, tailBeta, s, pmf_norm]; peel_binds desc τ c₁ β
-           exact P.G₀.advantage_bind_sampleExp_le n desc _,
-        by simp only [g₃, g₂, agmGameWith, tailBeta, tailGamma, s, pmf_norm]
-           peel_binds desc τ c₁ β γ c₂; exact P.G₀.advantage_bind_sampleExp_le n desc _,
-        by simp only [g₄, g₃, agmGameWith, tailBeta, tailGamma, tailV, s, pmf_norm]
-           peel_binds desc τ c₁ β γ c₂ v c₃; exact P.G₀.advantage_bind_sampleExp_le n desc _]
+        by
+          simp only [g₁, gBreakUnif, agmGameWith, s, pmf_norm]
+          peel_binds desc τ c₁
+          exact P.G₀.advantage_bind_sampleExp_le n desc _,
+        by
+          simp only [g₂, g₁, agmGameWith, tailBeta, s, pmf_norm]
+          peel_binds desc τ c₁ β
+          exact P.G₀.advantage_bind_sampleExp_le n desc _,
+        by
+          simp only [g₃, g₂, agmGameWith, tailBeta, tailGamma, s, pmf_norm]
+          peel_binds desc τ c₁ β γ c₂
+          exact P.G₀.advantage_bind_sampleExp_le n desc _,
+        by
+          simp only [g₄, g₃, agmGameWith, tailBeta, tailGamma, tailV, s, pmf_norm]
+          peel_binds desc τ c₁ β γ c₂ v c₃
+          exact P.G₀.advantage_bind_sampleExp_le n desc _]
     exact htr.trans_eq (by ring)
+  have hqsdhLe : g₄.succProbability ≤
+      (qsdhGame P spec.tSrs spec.setup (plookupAGMToQSDH P spec prover) n).succProbability :=
+    (breakWinGameWith_eq_transcriptBindGame P spec prover n).trans_le
+      (succProbability_plookupKZGTranscriptBindGame_le_qsdhGame P spec.tSrs spec.setup
+        (plookupAGMToTranscriptBreak P spec prover) n)
   exact hsplitNN.trans ((add_le_add hterm1NN (((Game.succProbability_le_add_of_advantage_le
-    hadvTotal).trans_eq (add_comm _ _)).trans (add_le_add le_rfl
-      (qsdhWinGameWith_le_qsdhGame P spec prover n)))).trans_eq (add_assoc _ _ _).symm)
+    hadvTotal).trans_eq (add_comm _ _)).trans (add_le_add le_rfl hqsdhLe))).trans_eq
+      (add_assoc _ _ _).symm)
 
-/-- Asymptotic algebraic-prover soundness of KZG-compiled Plookup under `BonehBoyenSig.QSDHHard`.
-Both the QSDH advantage of `plookupAGMToQSDH` and the `(4 * d + 3 * tSrs + 8) / q` escape loss
-(bounded via `BonehBoyenSig.qsdhGuessGen` against `QSDHHard`) are negligible. -/
+/-- Original asymptotic interactive algebraic-prover soundness step (tracked in #13158) resting on
+the novel `BonehBoyenSig.QSDHHard` assumption: both the `q`-SDH advantage of `plookupAGMToQSDH`
+and the `(4 * d + 3 * tSrs + 8) / q` escape loss (bounded via `BonehBoyenSig.qsdhGuessGen` against
+`QSDHHard`) are negligible. -/
 theorem plookupKZGAGMSound_of_qsdhHard (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
     (hQSDH : QSDHHard P spec.setup) :
     PlookupKZGAGMSound P spec := by
