@@ -62,7 +62,6 @@ theorem delta_mono (S : SpectralSpace K X) {A B : Finset X} (hAB : A ⊆ B) :
   · rw [S.delta_empty]
     exact S.delta_nonneg B
   have : Nonempty (Fin A.card) := ⟨⟨0, card_pos.mpr hA⟩⟩
-  have : Nonempty (Fin B.card) := ⟨⟨0, card_pos.mpr (hA.mono hAB)⟩⟩
   let ι : Fin A.card → Fin B.card := fun i =>
     B.equivFin ⟨A.equivFin.symm i, hAB (A.equivFin.symm i).property⟩
   let z : Fin B.card → X := fun i => B.equivFin.symm i

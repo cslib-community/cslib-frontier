@@ -273,7 +273,7 @@ theorem toPricedSpace_hasExactWirePrices : S.toPricedSpace.HasExactWirePrices :=
   ⟨S.wire_eq_dist⟩
 
 /-- The price of a two-valued diagonal is its support rate times `log 2`. -/
-theorem price_unit_two {I : Type} [Fintype I] [DecidableEq I] [Nonempty I] (z : I → X) :
+theorem price_unit_two {I : Type} [Fintype I] [DecidableEq I] (z : I → X) :
     S.toPricedSpace.price z (unit K I 2) = S.delta (univ.image z) * Real.log 2 := by
   change S.delta _ * Real.log (S.point z (unit K I 2)) = _
   simpa using S.delta_mul_log_unit z 2 one_le_two
