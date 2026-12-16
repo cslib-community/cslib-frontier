@@ -126,9 +126,9 @@ private theorem joinFillProg_spec {w : ℕ} (counting : Bool) (a : JoinFillArgs)
   let mr := toRadix a.q (bagList right) (ofRadix a.q (bagList left) m)
   have hmr_lt : mr < a.q ^ a.rBagLen := hrBag_len ▸ toRadix_lt hq _ _
   have hm_lv : t.mem (a.lTblPtr + m) = (dpInstTree counting a.q cs vars left).getD m 0 :=
-    holdsIn_getD hlTbl_t (by rw [length_dpInstTree, hlBag_len, ← htblLen]; exact hm_lt)
+    hlTbl_t.getD m (by rw [length_dpInstTree, hlBag_len, ← htblLen]; exact hm_lt) 0
   have hm_rv : t.mem (a.rTblPtr + mr) = (dpInstTree counting a.q cs vars right).getD mr 0 :=
-    holdsIn_getD hrTbl_t (by rw [length_dpInstTree, hrBag_len]; exact hmr_lt)
+    hrTbl_t.getD mr (by rw [length_dpInstTree, hrBag_len]; exact hmr_lt) 0
   have hprod_eq : t.mem (a.lTblPtr + m) * t.mem (a.rTblPtr + mr) =
       targetTbl[m]'(htarget_len ▸ hm_lt) := by
     rw [hm_lv, hm_rv]
@@ -258,7 +258,7 @@ theorem joinNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : JoinNodeArgs)
       rfl le_rfl hfit_cap).exists_eq
   dsimp only [s₁] at hs₂_fr
   have hlBag_s₂ : HoldsIn lBagPtr (bagList left) s₂ :=
-    holdsIn_of_modifies_Ici (hleft.bag_holds.mono_frontier hp₁) hleft.bag_end_le hmod_fill
+    (hleft.bag_holds.mono_frontier hp₁).of_modifies_Ici hleft.bag_end_le hmod_fill
   obtain ⟨_, sEnd, -, -, hwd_eq, -, hfr_wd, hdesc⟩ :=
     (writeDescProg_nodeDescAt (w := w) (F_lo := F_lo) (counting := counting) (q := a.q)
       (cs := cs) (vars := vars) (S := .join left right) (dCur := a.dCur) (bagPtr := lBagPtr)

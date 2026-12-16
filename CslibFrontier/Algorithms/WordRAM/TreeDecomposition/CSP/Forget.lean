@@ -120,7 +120,7 @@ private theorem forgetInnerProg_spec {w : ℕ} (counting : Bool) (a : ForgetInne
       unfold forgetInnerBody
       framed_triple
       refine ⟨rfl, ?_⟩
-      rw [holdsIn_getD hcTbl hidx_lt, hmode]
+      rw [hcTbl.getD _ hidx_lt 0, hmode]
       cases counting <;> rfl)
     fun _ _ h _ => ⟨h.2, h.1⟩).mono (Nat.mul_comm _ _).le fun _ _ => id
 
@@ -439,7 +439,7 @@ theorem forgetNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : ForgetNodeArgs
       rfl le_rfl hfit_cap).exists_eq
   dsimp only at hs₃_fr htbl_fill
   have hLB_s₃ : HoldsIn s.frontier LB s₃ :=
-    holdsIn_of_modifies_Ici (hLB_s₁.mono_frontier hp₂) (by rw [hs₁_fr]) hmod_fill
+    (hLB_s₁.mono_frontier hp₂).of_modifies_Ici (by rw [hs₁_fr]) hmod_fill
   obtain ⟨_, sEnd, -, -, hwd_eq, -, hfr_wd, hdesc⟩ :=
     (writeDescProg_nodeDescAt (w := w) (F_lo := F_lo) (counting := counting) (q := a.q)
       (cs := cs) (vars := vars) (S := .forget a.v child) (dCur := a.dCur) (bagPtr := s.frontier)

@@ -210,7 +210,7 @@ private theorem introFillProg_spec {w : ℕ} (counting : Bool) (a : IntroFillArg
   have hci := Memory.FramedTriple.of_readOnly hv_ci hst_ci hr_ci hc_ci
   have hm_cval : t.mem (a.cTblPtr + m / a.q) =
       (dpInstTree counting a.q cs vars child).getD (m / a.q) 0 :=
-    holdsIn_getD hcTbl_t (by simpa only [length_dpInstTree] using hdiv_lt)
+    hcTbl_t.getD _ (by simpa only [length_dpInstTree] using hdiv_lt) 0
   have hcval_fit : Fits w (t.mem (a.cTblPtr + m / a.q)) :=
     (hp_t.2.2 (a.cTblPtr + m / a.q) (by omega)) ▸ hwf.mem_fits _
   let cond := cs.all fun ct =>
@@ -356,8 +356,8 @@ theorem introNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : IntroNodeArgs)
   have hwf₂ : Memory.WellFormed w s₂ :=
     ⟨hfit_fr₁, fun b => by by_cases hb : b = s.frontier <;> simp [s₂, hb, hfit_v, hwf.mem_fits]⟩
   have hcBag_s₂ : HoldsIn cBagPtr (bagList child) s₂ :=
-    ⟨by dsimp only [s₂]; omega,
-      hchild.bag_holds.2.frame fun x _ hhi => Function.update_of_ne (by omega) _ _⟩
+    holdsIn_write_outside (hchild.bag_holds.mono_frontier (preservesBelow_allocDirty s bagLen))
+      (.inr hc_bag_hi)
   obtain ⟨_, s₃, -, -, hcp_eq, hmod_cp, ⟨hs₃_fr, hcp_holds⟩, hwf₃⟩ :=
     ((copyBag_spec (w := w) (dst := s.frontier + 1) hwf₂ hcBag_s₂ rfl (by omega)
       (by dsimp only [s₂, bagLen]; omega)).wellFormed hwf₂).exists_eq
@@ -381,7 +381,7 @@ theorem introNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : IntroNodeArgs)
       htblLen_eq le_rfl).exists_eq
   dsimp only at hs₅_fr htbl_fill
   have hLB_s₅ : HoldsIn s.frontier (a.v :: bagList child) s₅ :=
-    holdsIn_of_modifies_Ici (hLB_s₃.mono_frontier (preservesBelow_allocDirty s₃ tblLen))
+    (hLB_s₃.mono_frontier (preservesBelow_allocDirty s₃ tblLen)).of_modifies_Ici
       (by rw [hs₃_fr, hbagLen_eq]) hmod_fill
   obtain ⟨_, sEnd, -, -, hwd_eq, -, hfr_wd, hdesc⟩ :=
     (writeDescProg_nodeDescAt (w := w) (F_lo := F_lo) (counting := counting) (q := a.q)

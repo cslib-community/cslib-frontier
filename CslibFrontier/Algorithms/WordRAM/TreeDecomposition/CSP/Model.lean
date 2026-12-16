@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.CSP
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.Data.List.Lookup
+import Mathlib.Data.List.GetD
 
 /-!
 # Serialized finite-domain CSP model and DP specification over nice tree decompositions
@@ -82,12 +83,10 @@ structure ConstraintTable (q : ℕ) where
   [ct.scope.length, ct.table.length] ++ ct.scope ++ ct.table
 
 /-- Length of a serialized `ConstraintTable`: `2 + |scope| + |table|`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem ConstraintTable.length_encode {q : ℕ} (ct : ConstraintTable q) :
     ct.encode.length = 2 + ct.scope.length + ct.table.length := by
   simp only [ConstraintTable.encode, List.length_append, List.length_cons, List.length_nil]
-
-attribute [scoped grind =] ConstraintTable.table_len
 
 /-- Evaluate a `ConstraintTable` on a natural-valued assignment `α : ℕ → ℕ`. -/
 @[expose] def ConstraintTable.eval {q : ℕ} (ct : ConstraintTable q) (α : ℕ → ℕ) : Bool :=
@@ -158,14 +157,14 @@ theorem ConstraintTable.eval_ofConstraint {Rel V : Type*} {q m : ℕ} (hq : 0 < 
 @[expose] def encodeNiceTree (T : NiceTree ℕ) : List ℕ :=
   encodeNiceTreeAux 0 T
 
-@[simp, scoped grind =] theorem length_encodeNiceTreeAux (offset : ℕ) (T : NiceTree ℕ) :
+@[simp] theorem length_encodeNiceTreeAux (offset : ℕ) (T : NiceTree ℕ) :
     (encodeNiceTreeAux offset T).length = 4 * T.size := by
   induction T generalizing offset <;>
     simp only [encodeNiceTreeAux, List.length_append, List.length_cons, List.length_nil,
       NiceTree.size_leaf, NiceTree.size_introduce, NiceTree.size_forget, NiceTree.size_join] <;>
     grind
 
-@[simp, scoped grind =] theorem length_encodeNiceTree (T : NiceTree ℕ) :
+@[simp] theorem length_encodeNiceTree (T : NiceTree ℕ) :
     (encodeNiceTree T).length = 4 * T.size :=
   length_encodeNiceTreeAux 0 T
 
@@ -237,7 +236,7 @@ theorem encodeNiceTreeAux_max_le (offset : ℕ) (T : NiceTree ℕ) :
       leftTbl.getD m.val 0 * rightTbl.getD mr 0
 
 /-- `dpInstTree` emits `q ^ (bagList T).length` entries. -/
-@[simp, scoped grind =] theorem length_dpInstTree (counting : Bool) (q : ℕ)
+@[simp] theorem length_dpInstTree (counting : Bool) (q : ℕ)
     (cs : List (ConstraintTable q)) (vars : List ℕ) (T : NiceTree ℕ) :
     (dpInstTree counting q cs vars T).length = q ^ (bagList T).length := by
   cases T <;> simp [dpInstTree, bagList]
@@ -399,12 +398,6 @@ private theorem dpAlgFold_hom {β : Type} {A : DPAlg β} (counting : Bool) (toNa
     rw [dpAlgFold, dpAlgFold, hadd, ih]
     cases counting <;> rfl
 
-private theorem getD_map_toNat {β : Type} (toNat : β → ℕ) {z : β} (hz : toNat z = 0)
-    (xs : List β) (k : ℕ) :
-    (xs.map toNat).getD k 0 = toNat (xs.getD k z) := by
-  simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
-  cases xs[k]? <;> simp [hz]
-
 private theorem all_ofConstraint_leaf {Rel V : Type*} {q m : ℕ} (hq : 0 < q)
     (e : V ≃ Fin m) (sem : Rel → List (Fin q) → Bool) (F : CSP Rel V) :
     ((F.map (ConstraintTable.ofConstraint hq e sem)).all fun ct =>
@@ -507,7 +500,7 @@ private theorem dpInstTree_ofConstraint_hom {Rel V : Type*} {β : Type} [Decidab
   have hget (C : NiceTree V) (k : ℕ) :
       ((dpTree A q hq sem F vars C).toList.map toNat).getD k 0 =
         toNat ((dpTree A q hq sem F vars C).getD k A.zero) := by
-    rw [getD_map_toNat toNat hzero, getD_toList]
+    rw [← hzero, List.getD_map, getD_toList]
   induction T with
   | leaf =>
     simp only [NiceTree.map, dpInstTree, dpTree, List.toList_toArray, List.map_cons, List.map_nil,
@@ -554,8 +547,6 @@ private theorem dpInstTree_ofConstraint_hom {Rel V : Type*} {β : Type} [Decidab
 theorem bagList_length_le_maxTableExp (T : NiceTree ℕ) :
     (bagList T).length ≤ maxTableExp T := by
   cases T <;> simp [bagList, maxTableExp]
-
-scoped grind_pattern bagList_length_le_maxTableExp => (bagList T).length
 
 private theorem maxTableExp_le_width_succ {T : NiceTree ℕ} (hval : T.LocalValid) :
     maxTableExp T ≤ T.width + 1 := by
@@ -670,12 +661,6 @@ independent of redundant tree nodes). -/
 @[expose] def maxEntryBound (inst : TreeCSPInstance) : ℕ :=
   if inst.counting then inst.domainSize ^ activeForgetCount inst.vars inst.tree else 1
 
-/-- Expansion of `maxEntryBound` for `grind`. -/
-theorem maxEntryBound_eq (inst : TreeCSPInstance) :
-    inst.maxEntryBound =
-      if inst.counting then inst.domainSize ^ activeForgetCount inst.vars inst.tree else 1 :=
-  rfl
-
 /-- Sufficient word bound covering all memory frontiers, node/bag/table indices, variable names,
 and DP entry values. -/
 @[expose] def wordBound (inst : TreeCSPInstance) : ℕ :=
@@ -686,18 +671,6 @@ and DP entry values. -/
     inst.domainSize * inst.domainSize ^ E +
     inst.maxVarLabel +
     inst.maxEntryBound
-
-/-- Linear expansion of `wordBound` for `grind` / `omega` bounds. -/
-theorem wordBound_eq (inst : TreeCSPInstance) :
-    inst.wordBound =
-      inst.encode.length + 8 +
-        4 * inst.tree.size +
-        inst.tree.size *
-          (maxTableExp inst.tree + 2 + inst.domainSize ^ maxTableExp inst.tree) +
-        inst.domainSize * inst.domainSize ^ maxTableExp inst.tree +
-        inst.maxVarLabel +
-        inst.maxEntryBound :=
-  rfl
 
 /-- Step-count bound (`memoryCost`) for `inst`. -/
 @[expose] def stepBound (inst : TreeCSPInstance) : ℕ :=
@@ -750,8 +723,8 @@ theorem result_ofNiceTree_decide {Rel V : Type*} [DecidableEq V] {q m : ℕ} (hq
   have hhom := dpInstTree_ofConstraint_hom hq e sem F F.vars false dpDecideAlg
     (fun b => if b then 1 else 0) rfl rfl (fun a b => by cases a <;> cases b <;> rfl)
     (fun a b => by cases a <;> cases b <;> rfl) T
-  rw [result, ofNiceTree, cspDecideNiceTree, cspDecideTree, hhom,
-    getD_map_toNat (fun b => if b then 1 else 0) (z := false) rfl, getD_toList]
+  rw [result, ofNiceTree, cspDecideNiceTree, cspDecideTree, hhom, ← getD_toList]
+  exact List.getD_map _ false _
 
 theorem result_ofNice_count {Rel V : Type*} [DecidableEq V] {q m : ℕ} (hq : 0 < q)
     (e : V ≃ Fin m) (sem : Rel → List (Fin q) → Bool) (F : CSP Rel V)
@@ -930,82 +903,57 @@ theorem stepBound_ofToNiceTreePruned_le {Rel V : Type*} [LinearOrder V] {q m n k
 
 end TreeCSPInstance
 
-attribute [scoped grind =] TreeCSPInstance.length_encode TreeCSPInstance.maxEntryBound_eq
-  TreeCSPInstance.wordBound_eq
+attribute [scoped grind =] TreeCSPInstance.length_encode TreeCSPInstance.wordBound
 scoped grind_pattern TreeCSPInstance.maxTreeVert_le_maxVarLabel => inst.maxVarLabel
 
 /-- Monotonicity of `maxTreeVert` across `introduce`. -/
 theorem maxTreeVert_le_introduce (v : ℕ) (child : NiceTree ℕ) :
     maxTreeVert child ≤ maxTreeVert (.introduce v child) := le_max_right _ _
 
-scoped grind_pattern maxTreeVert_le_introduce => maxTreeVert (.introduce v child)
-
 /-- Monotonicity of `maxTreeVert` across `forget`. -/
 theorem maxTreeVert_le_forget (v : ℕ) (child : NiceTree ℕ) :
     maxTreeVert child ≤ maxTreeVert (.forget v child) := le_max_right _ _
-
-scoped grind_pattern maxTreeVert_le_forget => maxTreeVert (.forget v child)
 
 /-- Monotonicity of `maxTreeVert` into the left child of `join`. -/
 theorem maxTreeVert_le_join_left (left right : NiceTree ℕ) :
     maxTreeVert left ≤ maxTreeVert (.join left right) := le_max_left _ _
 
-scoped grind_pattern maxTreeVert_le_join_left => maxTreeVert (.join left right)
-
 /-- Monotonicity of `maxTreeVert` into the right child of `join`. -/
 theorem maxTreeVert_le_join_right (left right : NiceTree ℕ) :
     maxTreeVert right ≤ maxTreeVert (.join left right) := le_max_right _ _
-
-scoped grind_pattern maxTreeVert_le_join_right => maxTreeVert (.join left right)
 
 /-- Monotonicity of `maxTableExp` across `introduce`. -/
 theorem maxTableExp_le_introduce (v : ℕ) (child : NiceTree ℕ) :
     maxTableExp child ≤ maxTableExp (.introduce v child) := le_max_right _ _
 
-scoped grind_pattern maxTableExp_le_introduce => maxTableExp (.introduce v child)
-
 /-- Monotonicity of `maxTableExp` across `forget`. -/
 theorem maxTableExp_le_forget (v : ℕ) (child : NiceTree ℕ) :
     maxTableExp child ≤ maxTableExp (.forget v child) := le_max_right _ _
-
-scoped grind_pattern maxTableExp_le_forget => maxTableExp (.forget v child)
 
 /-- Monotonicity of `maxTableExp` into the left child of `join`. -/
 theorem maxTableExp_le_join_left (left right : NiceTree ℕ) :
     maxTableExp left ≤ maxTableExp (.join left right) :=
   (le_max_left _ _).trans (le_max_right _ _)
 
-scoped grind_pattern maxTableExp_le_join_left => maxTableExp (.join left right)
-
 /-- Monotonicity of `maxTableExp` into the right child of `join`. -/
 theorem maxTableExp_le_join_right (left right : NiceTree ℕ) :
     maxTableExp right ≤ maxTableExp (.join left right) :=
   (le_max_right _ _).trans (le_max_right _ _)
 
-scoped grind_pattern maxTableExp_le_join_right => maxTableExp (.join left right)
-
 /-- Monotonicity of `activeForgetCount` across `introduce`. -/
 theorem activeForgetCount_le_introduce (vars : List ℕ) (v : ℕ) (child : NiceTree ℕ) :
     activeForgetCount vars child ≤ activeForgetCount vars (.introduce v child) := le_rfl
-
-scoped grind_pattern activeForgetCount_le_introduce => activeForgetCount vars (.introduce v child)
 
 /-- Monotonicity of `activeForgetCount` across `forget`. -/
 theorem activeForgetCount_le_forget (vars : List ℕ) (v : ℕ) (child : NiceTree ℕ) :
     activeForgetCount vars child ≤ activeForgetCount vars (.forget v child) := Nat.le_add_right _ _
 
-scoped grind_pattern activeForgetCount_le_forget => activeForgetCount vars (.forget v child)
-
 /-- Monotonicity of `activeForgetCount` into the left child of `join`. -/
 theorem activeForgetCount_le_join_left (vars : List ℕ) (left right : NiceTree ℕ) :
     activeForgetCount vars left ≤ activeForgetCount vars (.join left right) := Nat.le_add_right _ _
 
-scoped grind_pattern activeForgetCount_le_join_left => activeForgetCount vars (.join left right)
-
 /-- Monotonicity of `activeForgetCount` into the right child of `join`. -/
 theorem activeForgetCount_le_join_right (vars : List ℕ) (left right : NiceTree ℕ) :
     activeForgetCount vars right ≤ activeForgetCount vars (.join left right) := Nat.le_add_left _ _
-
-scoped grind_pattern activeForgetCount_le_join_right => activeForgetCount vars (.join left right)
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

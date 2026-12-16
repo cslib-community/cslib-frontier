@@ -24,7 +24,7 @@ handler modules (`LeafIntro`, `Forget`, and `Join`) as well as `NodeStep`/`Pass`
   single descriptor slice `[lo, hi)`.
 * `NodeDescAt`: semantic invariant tying a 4-word descriptor slot to `bagList S` and
   `dpInstTree counting q cs vars S`.
-* `tableFillProg_spec`: generic indexed loop specification used by `introFillProg`,
+* `tableFillProg_framed`: generic indexed loop specification used by `introFillProg`,
   `forgetFillProg`, and `joinFillProg`.
 
 ## Main definitions
@@ -37,11 +37,15 @@ handler modules (`LeafIntro`, `Forget`, and `Join`) as well as `NodeStep`/`Pass`
 
 * `Cslib.Algorithms.WordRAM.TreeDecomposition.writeDescProg_framed`,
   `Cslib.Algorithms.WordRAM.TreeDecomposition.writeDescProg_spec`,
-  `Cslib.Algorithms.WordRAM.TreeDecomposition.writeDescProg_realizes`: correctness and
-  realization of `writeDescProg`.
+  `Cslib.Algorithms.WordRAM.TreeDecomposition.writeDescProg_realizes`,
+  `Cslib.Algorithms.WordRAM.TreeDecomposition.writeDescProg_nodeDescAt`: correctness, framing,
+  `NodeDescAt` establishment, and realization of `writeDescProg`.
 * `Cslib.Algorithms.WordRAM.TreeDecomposition.NodeDescAt.frame`,
-  `Cslib.Algorithms.WordRAM.TreeDecomposition.NodeDescAt.mono_frontier`: descriptor framing lemmas.
-* `Cslib.Algorithms.WordRAM.TreeDecomposition.tableFillProg_spec`: shared DP table-fill lemma.
+  `Cslib.Algorithms.WordRAM.TreeDecomposition.NodeDescAt.mono_frontier`,
+  `Cslib.Algorithms.WordRAM.TreeDecomposition.nodeHandler_of_framedTriple`: descriptor framing and
+  handler unpacking lemmas.
+* `Cslib.Algorithms.WordRAM.TreeDecomposition.tableFillProg_spec`,
+  `Cslib.Algorithms.WordRAM.TreeDecomposition.tableFillProg_framed`: shared DP table-fill lemmas.
 -/
 
 public section
@@ -100,22 +104,9 @@ theorem writeDescProg_framed {w : ℕ} (a : DescWriteArgs) {s : Memory.State}
     simp (disch := omega) only [Function.update_of_ne, Function.update_self]
 
 /-- Convert `Memory.Modifies (Set.Ico lo hi)` into `FrameOutsideRange lo hi`. -/
-theorem frameOutsideRange_of_modifies_Ico {lo hi : ℕ} {s₀ s₁ : Memory.State}
+private theorem frameOutsideRange_of_modifies_Ico {lo hi : ℕ} {s₀ s₁ : Memory.State}
     (h : Memory.Modifies (Set.Ico lo hi) s₀ s₁) : FrameOutsideRange lo hi s₀ s₁ :=
   ⟨h.1, fun x hx hout => h.2 x hx (by simp; omega)⟩
-
-/-- Preserve `HoldsIn base xs` across writes restricted to `Set.Ici hi` with
-`base + xs.length ≤ hi`. -/
-theorem holdsIn_of_modifies_Ici {base hi : ℕ} {xs : List ℕ} {s₀ s₁ : Memory.State}
-    (h : HoldsIn base xs s₀) (hle : base + xs.length ≤ hi)
-    (hm : Memory.Modifies (Set.Ici hi) s₀ s₁) : HoldsIn base xs s₁ :=
-  ⟨h.1.trans hm.1, h.2.frame fun x _ hx_hi => hm.2 x (by have := h.1; omega) (by simp; omega)⟩
-
-/-- Read an in-bounds entry of a materialized `HoldsIn` slice in `List.getD _ _ 0` form. -/
-theorem holdsIn_getD {base i : ℕ} {xs : List ℕ} {s : Memory.State}
-    (h : HoldsIn base xs s) (hi : i < xs.length) :
-    s.mem (base + i) = xs.getD i 0 :=
-  (h.get i hi).trans (List.getElem_eq_getD 0)
 
 /-- Memory validity, descriptor storage, and range-framing spec for `writeDescProg`. -/
 theorem writeDescProg_spec {w : ℕ} (a : DescWriteArgs) {s : Memory.State}
@@ -186,10 +177,6 @@ theorem NodeDescAt.frontier_ge {F_lo : ℕ} {counting : Bool} {q : ℕ}
     {s : Memory.State} (h : NodeDescAt F_lo counting q cs vars S d s) :
     F_lo ≤ s.frontier :=
   h.bag_lo.trans ((Nat.le_add_right _ _).trans h.bag_holds.1)
-
-scoped grind_pattern NodeDescAt.bag_end_le => NodeDescAt F_lo counting q cs vars S d s
-scoped grind_pattern NodeDescAt.tbl_end_le => NodeDescAt F_lo counting q cs vars S d s
-scoped grind_pattern NodeDescAt.frontier_ge => NodeDescAt F_lo counting q cs vars S d s
 
 /-- Frame `NodeDescAt` across writes strictly restricted to `[lo, hi)` (with `hi ≤ F_lo`). -/
 theorem NodeDescAt.frame {F_lo : ℕ} {counting : Bool} {q : ℕ}

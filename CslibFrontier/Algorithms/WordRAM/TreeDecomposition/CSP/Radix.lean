@@ -36,9 +36,11 @@ single variable `updVar ↦ updVal`.
 
 * `Cslib.Algorithms.WordRAM.TreeDecomposition.radixProjProg_state`,
   `Cslib.Algorithms.WordRAM.TreeDecomposition.radixProjProg_result_lt`,
+  `Cslib.Algorithms.WordRAM.TreeDecomposition.radixProjProg_framed`,
   `Cslib.Algorithms.WordRAM.TreeDecomposition.radixProjProg_spec`,
   `Cslib.Algorithms.WordRAM.TreeDecomposition.radixProjProg_realizes`: read-only preservation,
-  range bound, functional specification, and exact-basis realization of `radixProjProg`.
+  range bound, framed triple, functional specification, and exact-basis realization of
+  `radixProjProg`.
 -/
 
 public section
@@ -117,7 +119,9 @@ private theorem lookupRadixProg_realizes :
         0 < q ∧ Fits w 1 ∧ Fits w (curM / q) ∧ Fits w (curM % q)) (fun _ _ => 0) := by
     unfold lookupRadixStep
     realize
-    all_goals obtain ⟨hq, h1, hdiv, hmod⟩ := h; first | assumption | omega
+    all_goals
+      obtain ⟨hq, h1, hdiv, hmod⟩ := h
+      first | assumption | omega
   have hfold := realizes_arrayFoldProg hstep
     (pre := fun w (((((q, _), base), len), (m, _, _))) _ =>
       0 < q ∧ Fits w 1 ∧ Fits w q ∧ Fits w m ∧ Fits w (base + len))
@@ -167,14 +171,14 @@ instance : WordEncoding RadixProjArgs := ⟨9, encRadixProjArgs⟩
     ofRadix args.q srcL args.srcM
 
 /-- `radixProjAssign` with override disabled (`hasUpd = 0`) is plain `ofRadix`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem radixProjAssign_noUpd (q srcPtr srcLen srcM updVar updVal dstPtr dstLen : ℕ)
     (srcL : List ℕ) :
     radixProjAssign ⟨q, srcPtr, srcLen, srcM, updVar, updVal, 0, dstPtr, dstLen⟩ srcL =
       ofRadix q srcL srcM := rfl
 
 /-- `radixProjAssign` with override enabled (`hasUpd = 1`) updates `updVar ↦ updVal`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem radixProjAssign_upd (q srcPtr srcLen srcM updVar updVal dstPtr dstLen : ℕ)
     (srcL : List ℕ) :
     radixProjAssign ⟨q, srcPtr, srcLen, srcM, updVar, updVal, 1, dstPtr, dstLen⟩ srcL =
@@ -216,7 +220,6 @@ private theorem horner_step_lt {q acc k : ℕ} (hq : 0 < q) (hacc : acc < q ^ k)
   grind
 
 /-- `radixProjProg` is read-only and leaves memory unchanged. -/
-@[scoped grind =]
 theorem radixProjProg_state (args : RadixProjArgs) (s : Memory.State) :
     (Memory.spec 0).clientState s (radixProjProg args) = s :=
   forRangeFoldProg_state (fun k acc m => (radixProjBody_eval args k acc m).1) args.dstLen 0 s

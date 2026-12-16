@@ -34,12 +34,14 @@ This module certifies two materialized-bag subroutines used by the CSP dynamic p
 
 ## Main results
 
-* `Cslib.Algorithms.WordRAM.TreeDecomposition.subsetBagProg_spec`,
-  `Cslib.Algorithms.WordRAM.TreeDecomposition.subsetBagProg_realizes`: correctness and
+* `Cslib.Algorithms.WordRAM.TreeDecomposition.subsetBagProg_framed`,
+  `Cslib.Algorithms.WordRAM.TreeDecomposition.subsetBagProg_spec`,
+  `Cslib.Algorithms.WordRAM.TreeDecomposition.subsetBagProg_realizes`: framing, correctness, and
   realization of `subsetBagProg`.
-* `Cslib.Algorithms.WordRAM.TreeDecomposition.eraseBagProg_spec`,
-  `Cslib.Algorithms.WordRAM.TreeDecomposition.eraseBagProg_realizes`: correctness and realization
-  of `eraseBagProg`.
+* `Cslib.Algorithms.WordRAM.TreeDecomposition.eraseBagProg_framed`,
+  `Cslib.Algorithms.WordRAM.TreeDecomposition.eraseBagProg_spec`,
+  `Cslib.Algorithms.WordRAM.TreeDecomposition.eraseBagProg_realizes`: framing, correctness, and
+  realization of `eraseBagProg`.
 -/
 
 public section
@@ -92,7 +94,6 @@ def subsetBagProg (args : SubsetBagArgs) : Memory.Prog ℕ :=
   arrayFoldProg subsetBagStep (args.bagPtr, args.bagLen) args.scopePtr args.scopeLen 1
 
 /-- `subsetBagProg` is read-only and leaves memory unchanged. -/
-@[scoped grind =]
 theorem subsetBagProg_state (args : SubsetBagArgs) (s : Memory.State) :
     (Memory.spec 0).clientState s (subsetBagProg args) = s :=
   arrayFoldProg_state (fun _ _ => by

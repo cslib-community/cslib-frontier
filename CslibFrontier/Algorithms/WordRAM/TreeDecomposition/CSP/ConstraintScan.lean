@@ -339,7 +339,6 @@ private theorem checkIntroStep_eval (e : IntroConsEnv) (st : SubScanState) (t : 
   exact ⟨rfl, rfl⟩
 
 /-- `checkIntroConstraintsProg` is read-only and leaves memory unchanged. -/
-@[scoped grind =]
 theorem checkIntroConstraintsProg_state (args : IntroConsArgs) (s : Memory.State) :
     (Memory.spec 0).clientState s (checkIntroConstraintsProg args) = s := by
   unfold checkIntroConstraintsProg
