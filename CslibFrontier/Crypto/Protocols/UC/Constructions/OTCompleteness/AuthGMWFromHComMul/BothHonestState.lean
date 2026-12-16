@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.Sim
 public import Mathlib.Data.Fintype.Pi
-import CslibFrontier.Probability.Product
 
 /-!
 # Both-Honest Kernel State and Invariant for `authGMW2Protocol`
@@ -32,10 +31,9 @@ full `Realizes`, and honest-run completeness are not proved in the library yet a
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.AuthGMW2BH.Inv.init`, `bind_coins_update`, `Inv.acc_xor`,
-  `Inv.mkReal_update_unused`, `Inv.mkHM_congr_party`, `Inv.of_setMul`, `Inv.of_same_wire`,
-  `Inv.of_upd_wire`: initialization, uniform-coin coordinate resampling, additive-share
-  correctness, unused-coin independence, and reusable invariant-frame lemmas.
+* `Cslib.Crypto.Protocols.UC.AuthGMW2BH.Inv.init`, `Inv.mkReal_update_unused`,
+  `Inv.mkHM_congr_party`, `Inv.of_setMul`, `Inv.of_same_wire`, `Inv.of_upd_wire`: initialization,
+  unused-coin independence, and reusable invariant-frame lemmas.
 
 ## References
 
@@ -68,15 +66,6 @@ theorem coinAt_update_ne {c mId m : ℕ} (ω : Coins c) (hm : mId < 6 * c + 1) (
   · have hne' : (⟨m, h⟩ : Fin (6 * c + 1)) ≠ ⟨mId, hm⟩ := fun e => hne (Fin.mk.inj e)
     exact Function.update_of_ne hne' u ω
   · rfl
-
-/-- Resampling a single coordinate of the uniform coin table preserves the law of any
-continuation `F`. -/
-theorem bind_coins_update {c : ℕ} {δ : Type} (i : Fin (6 * c + 1)) (F : Coins c → PMF δ) :
-    ((PMF.uniformOfFintype (Coins c)).bind fun ω =>
-      (PMF.uniformOfFintype Bool).bind fun u => F (Function.update ω i u)) =
-      (PMF.uniformOfFintype (Coins c)).bind F :=
-  (PMF.bind_comm _ _ _).trans
-    (Cslib.Probability.PMF.bind_uniformOfFintype_update (ι := Fin (6 * c + 1)) (γ := Bool) i F).symm
 
 /-- Commitment slot receiving both parties' output shares for multiplication session `mId`. -/
 def mulOutSlot (mId : ℕ) : ℕ := 6 * (mId / 4) + 3 + mId % 4
@@ -1147,65 +1136,6 @@ theorem Inv.share_of_ready (hI : Inv c C sI) (f : ℕ → Bool) (i : Fin 2) {w :
   simp only [bhShare, hsc, ↓reduceIte]
   rw [hI.acc_eq_eval f hr hc0]
   fin_cases i <;> simp [hc0, hc1, agmwPickShare]
-
-theorem Inv.acc_xor (hI : Inv c C sI) (f : ℕ → Bool) :
-    ∀ w v, (sI.1.party 0).ready w = true → sI.2.wires w = some v →
-      ((bhAcc c sI.1.party sI.2.inputVal f w).1 ^^
-        (bhAcc c sI.1.party sI.2.inputVal f w).2) = v := by
-  obtain ⟨depth, _, hd⟩ := hI.dag
-  suffices ∀ n w v, depth w = n → (sI.1.party 0).ready w = true → sI.2.wires w = some v →
-      ((bhAcc c sI.1.party sI.2.inputVal f w).1 ^^
-        (bhAcc c sI.1.party sI.2.inputVal f w).2) = v from
-    fun w v => this (depth w) w v rfl
-  intro n
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    intro w v rfl hr hv
-    obtain ⟨op, v', hc0, _, hv', hev⟩ := hI.f_ready_eval w hr
-    rw [hv] at hv'
-    cases hv'
-    have hro : readyOp sI.1.party w = some op := by simp [readyOp, hr, hc0]
-    have hdep : ∀ u ∈ op.deps, ∀ vu, sI.2.wires u = some vu →
-        ((bhAcc c sI.1.party sI.2.inputVal f u).1 ^^
-          (bhAcc c sI.1.party sI.2.inputVal f u).2) = vu := fun u hu vu hvu =>
-      ih (depth u) (hd w op hro u hu) u vu rfl
-        (by simpa [← hI.readyOp_isSome] using hI.readyOp_closed hro u hu) hvu
-    rw [hI.acc_eq_eval f hr hc0]
-    dsimp only
-    set a := bhAcc c sI.1.party sI.2.inputVal f
-    rcases op with owner | (b | w₁ | ⟨w₁, w₂⟩ | ⟨w₁, w₂⟩)
-    · simp only [AuthGMWState.evalWireOp] at hev
-      fin_cases owner <;> simp_all [evalShareI, agmwAsAnd, agmwLocalShare]
-    · simp only [AuthGMWState.evalWireOp, Option.some.injEq] at hev
-      simp [evalShareI, agmwAsAnd, agmwLocalShare, hev]
-    · simp only [AuthGMWState.evalWireOp, Option.map_eq_some_iff] at hev
-      obtain ⟨v₁, hv₁, rfl⟩ := hev
-      have hx₁ := hdep w₁ (by simp [AuthGMWWireOp.deps]) v₁ hv₁
-      simp [evalShareI, agmwAsAnd, agmwLocalShare, agmwPickShare, ← hx₁]
-    · dsimp only [AuthGMWState.evalWireOp] at hev
-      rcases h₁ : sI.2.wires w₁ with _ | v₁ <;> rcases h₂ : sI.2.wires w₂ with _ | v₂
-      on_goal 4 =>
-        have hv' : v = (v₁ ^^ v₂) := by simpa [h₁, h₂] using hev.symm
-        subst hv'
-        have hx₁ := hdep w₁ (by simp [AuthGMWWireOp.deps]) v₁ h₁
-        have hx₂ := hdep w₂ (by simp [AuthGMWWireOp.deps]) v₂ h₂
-        simp only [evalShareI, agmwAsAnd, agmwLocalShare, agmwPickShare, ↓reduceIte,
-          Fin.one_eq_zero_iff, OfNat.ofNat_ne_one, ← hx₁, ← hx₂]
-        cases (a w₁).1 <;> cases (a w₁).2 <;> cases (a w₂).1 <;> cases (a w₂).2 <;> rfl
-      all_goals simp [h₁, h₂] at hev
-    · dsimp only [AuthGMWState.evalWireOp] at hev
-      rcases h₁ : sI.2.wires w₁ with _ | v₁ <;> rcases h₂ : sI.2.wires w₂ with _ | v₂
-      on_goal 4 =>
-        have hv' : v = (v₁ && v₂) := by simpa [h₁, h₂] using hev.symm
-        subst hv'
-        have hx₁ := hdep w₁ (by simp [AuthGMWWireOp.deps]) v₁ h₁
-        have hx₂ := hdep w₂ (by simp [AuthGMWWireOp.deps]) v₂ h₂
-        simp only [evalShareI, agmwAsAnd, ↓reduceIte, Fin.one_eq_zero_iff, OfNat.ofNat_ne_one,
-          ← hx₁, ← hx₂]
-        exact agmw_and_share_xor _ _ _ _ _ _ _ _
-          (by cases f (agmwMulAB w) <;> cases ((a w₁).1 && (a w₂).2) <;> rfl)
-          (by cases f (agmwMulBA w) <;> cases ((a w₂).1 && (a w₁).2) <;> rfl)
-      all_goals simp [h₁, h₂] at hev
 
 theorem Inv.mkReal_update_unused (hI : Inv c C sI) (ω : Coins c) {mId : ℕ}
     (hm : mId < 6 * c + 1) (u : Bool) (hnone : (sI.1.hm.mulSlots mId).shares = none) :

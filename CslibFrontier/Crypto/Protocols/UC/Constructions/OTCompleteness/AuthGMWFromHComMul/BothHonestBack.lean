@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.BothHonestState
+import CslibFrontier.Probability.Product
 
 /-!
 # Both-Honest `fHComMul` Backdoor Steps for `authGMW2Protocol`
@@ -39,13 +40,13 @@ private theorem back_hcomAnd {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     {sS : AGMWSimState} {sF : AuthGMWState 2} (hI : Inv (cap κ) C (sS, sF))
     (q : HComAndBackdoor) :
     StepOK cap κ C (.inr (.inr (.inr (.inr (.hcomAnd q))))) (sS, sF) := by
-  have hbk := agmw_hcomAnd_stepBackdoor_bits sS.hm.hcomAnd q
   refine stepOK_back_det (fun ω => ?_) ?_
   · set f := coinAt ω
     set iv := sF.inputVal
     let hm' : HComMulState := { sS.hm with hcomAnd := (sS.hm.hcomAnd.stepBackdoor q).2 }
     obtain ⟨hmul, hsb⟩ := bhMul_slot_congr_hm (c := cap κ) (sS := sS) (hm' := hm') (iv := iv)
-      (f := f) (fun s _ _ => congrFun (hbk s).2.2 _) (fun _ => rfl)
+      (f := f) (fun s _ _ => congrFun (HComAndState.stepBackdoor_opened sS.hm.hcomAnd q s) _)
+      (fun _ => rfl)
     dsimp only [HComMulState.stepBackdoor, agmwSimStepBackdoor]
     congr 1
     change (_, _) = (_, mkHM (cap κ) { sS with hm := hm' } iv f)
@@ -66,18 +67,11 @@ private theorem back_hcomAnd {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
           simpa [hm', agmwBank, HComAndState.stepBackdoor, HCom2State.stepBackdoor] using
             ((mkHM_pubEq (cap κ) { sS with hm := hm' } iv f).bank_eq hq.sender).symm)).eq_of_bits_eq
           (funext fun id => ?_)
-        rw [show ((agmwBank (mkHM (cap κ) sS iv f) hq.sender).stepBackdoor hq.cmd).2.bits =
-            (agmwBank (mkHM (cap κ) sS iv f) hq.sender).bits from by
-          simpa [agmwBank, HComAndState.stepBackdoor, HCom2State.stepBackdoor] using
-            (agmw_hcomAnd_stepBackdoor_bits (mkHM (cap κ) sS iv f).hcomAnd
-              (.hcom hq) hq.sender).1,
-          mkHM_bits,
-          show ((mkHM (cap κ) { sS with hm := hm' } iv f).hcomAnd.hcom.bank hq.sender).bits id =
-            (agmwBank (mkHM (cap κ) { sS with hm := hm' } iv f) hq.sender).bits id from rfl,
-          mkHM_bits, hsb]
+        rw [HComState.stepBackdoor_bits (agmwBank (mkHM (cap κ) sS iv f) hq.sender) hq.cmd,
+          mkHM_bits, mkHM_bits_raw, hsb]
         dsimp only
         rw [show (agmwBank hm' hq.sender).bits = (agmwBank sS.hm hq.sender).bits from
-          (hbk hq.sender).1]
+          HComAndState.stepBackdoor_bits sS.hm.hcomAnd (.hcom hq) hq.sender]
       · simp only [mkHM, hsb]
         simp only [agmwBank, hm', HComAndState.stepBackdoor, HCom2State.stepBackdoor,
           Function.update_of_ne hk]
@@ -95,15 +89,16 @@ private theorem back_hcomAnd {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
         simp only [ha, Bool.false_eq_true, ↓reduceIte]
       · cases sS.hm.hcomAnd.andSlots s d <;> rfl
   · exact { hI with
-      hm_cap := fun k => (hbk k).2.1.trans (hI.hm_cap k)
-      hm_bits_false := fun k id b hb => hI.hm_bits_false k id b ((hbk k).1 ▸ hb)
+      hm_cap := fun k => (HComAndState.stepBackdoor_cap sS.hm.hcomAnd q k).trans (hI.hm_cap k)
+      hm_bits_false := fun k id b hb =>
+        hI.hm_bits_false k id b (HComAndState.stepBackdoor_bits sS.hm.hcomAnd q k ▸ hb)
       p_openLin := fun k w r => by
         change (((sS.hm.hcomAnd.stepBackdoor q).2.hcom.bank k).opened _).isSome = _
-        rw [(hbk k).2.2]
+        rw [HComAndState.stepBackdoor_opened sS.hm.hcomAnd q k]
         exact hI.p_openLin k w r
       b_occ := fun k id => by
         change (((sS.hm.hcomAnd.stepBackdoor q).2.hcom.bank k).bits id).isSome = _
-        rw [(hbk k).1]
+        rw [HComAndState.stepBackdoor_bits sS.hm.hcomAnd q k]
         exact hI.b_occ k id }
 
 private theorem back_commitMulOut {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
@@ -352,8 +347,10 @@ private theorem back_computeMul_fire {cap : ℕ → ℕ} {κ : ℕ} {C : Finset 
       change PMF.pure ((.inr (.inr (.inr .ack)) : AGMWRealR),
         (mkParty (cap κ) sS.party sF f, _)) = PMF.pure (_, (mkParty (cap κ) sS.party sF f', _))
       rw [← hpt_eq, hM]
-    have hL := bind_coins_update (c := cap κ) ⟨mId, hmLt⟩
-      (fun ω => PMF.pure ((.inr (.inr (.inr .ack)) : AGMWRealR), mkReal (cap κ) (sS', sF) ω))
+    have hL := (PMF.bind_comm _ _ _).trans
+      (Cslib.Probability.PMF.bind_uniformOfFintype_update (ι := Fin (6 * cap κ + 1)) (γ := Bool)
+        ⟨mId, hmLt⟩ fun ω => PMF.pure ((.inr (.inr (.inr .ack)) : AGMWRealR),
+          mkReal (cap κ) (sS', sF) ω)).symm
     refine (congrArg (PMF.bind _) (funext hR)).trans (hL.trans ?_)
     have hId' := (congrFun (congrArg PMF.bind hId)
       (fun y => (kernel (cap κ) y.2).map (y.1, ·))).trans (PMF.pure_bind _ _)
