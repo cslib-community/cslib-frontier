@@ -35,8 +35,7 @@ increase this probability, giving the color-coding probability lower bound
 `exp (-k) ≤ k! / k ^ k ≤ K.descFactorial k / K ^ k`
 (`Cslib.Complexity.ColorCoding.exp_neg_le_factorial_div_pow`,
 `Cslib.Complexity.ColorCoding.factorial_div_pow_le_descFactorial_div_pow`,
-`Cslib.Complexity.ColorCoding.exp_neg_le_colorful_prob`) [AlonYusterZwick1995]
-[CyganEtAl2015, Lemma 5.4].
+`Cslib.Complexity.ColorCoding.exp_neg_le_colorful_prob`) [AlonYusterZwick1995] [CyganEtAl2015].
 
 For a `LongPath` instance `⟨G, k⟩` with `1 ≤ k ≤ |V(G)|`, choosing `b = Nat.clog 2 k` uniform
 random bits per vertex slot in `G.vertices` induces an exact uniform coloring into
@@ -45,7 +44,7 @@ programming table (`Cslib.Complexity.ColorCoding.table`) on `N = 2 ^ (2 * k)` ma
 whether any mask with `k` set bits has a nonempty entry
 (`Cslib.Complexity.ColorCoding.anyMaskOfCard`) succeeds on a yes-instance with probability at least
 `exp (-k)` per trial (`Cslib.Complexity.ColorCoding.exp_neg_mul_le_acceptCount_singleTrial`) and
-never accepts a no-instance. Repeating `N = 2 ^ (2 * k) ≥ e ^ k` independent trials
+never accepts a no-instance. Repeating `N = 2 ^ (2 * k) ≥ exp k` independent trials
 (`Cslib.Complexity.ColorCoding.randDecider`, reading
 `Cslib.Complexity.ColorCoding.randCoinLength` fair random bits) reduces the false-negative
 probability on yes-instances to at most `exp (-1) ≤ 1 / 2` while keeping zero false positives on
@@ -60,8 +59,8 @@ time on multi-tape Turing machines
 the seed length and verifier yields a one-sided-error (`RP`-style) randomized single-exponential
 FPT algorithm for `LongPath` in multi-tape Turing machine time `2 ^ (δ * k) * poly(|enc x|)` for
 some constant `δ` (`Cslib.Complexity.LongPath_solvesWithErrorInExpTime_rp`)
-[AlonYusterZwick1995] [CyganEtAl2015, Section 5.2]. The constant `δ` is not explicit: the `(2e)^k`
-operation count of the RAM analysis is not claimed for multi-tape machines.
+[AlonYusterZwick1995] [CyganEtAl2015]. The constant `δ` is not explicit: the `O^*((2e)^k)`
+RAM operation bound is not claimed for multi-tape machines.
 
 ## Main definitions
 
@@ -82,7 +81,7 @@ operation count of the RAM analysis is not claimed for multi-tape machines.
 * `Cslib.Complexity.ColorCoding.exp_neg_le_factorial_div_pow`,
   `Cslib.Complexity.ColorCoding.factorial_div_pow_le_descFactorial_div_pow`,
   `Cslib.Complexity.ColorCoding.exp_neg_le_colorful_prob`: the color-coding probability bound
-  `exp (-k) ≤ k! / k ^ k ≤ K.descFactorial k / K ^ k` for `K ≥ k` [CyganEtAl2015, Lemma 5.4].
+  `exp (-k) ≤ k! / k ^ k ≤ K.descFactorial k / K ^ k` for `K ≥ k` [CyganEtAl2015].
 * `Cslib.Complexity.ColorCoding.exists_path_of_anyMaskOfCard`,
   `Cslib.Complexity.ColorCoding.anyMaskOfCard_of_colorful_path`,
   `Cslib.Complexity.ColorCoding.computableInPolyTime_anyMaskOfCard`: soundness, completeness, and
@@ -97,7 +96,7 @@ operation count of the RAM analysis is not claimed for multi-tape machines.
   coin-length function and deterministic verifier.
 * `Cslib.Complexity.LongPath_solvesWithErrorInExpTime_rp`: `LongPath` is solved with one-sided
   `RP` error in multi-tape Turing machine time `2 ^ (δ * k) * poly(|enc x|)`
-  [AlonYusterZwick1995] [CyganEtAl2015, Section 5.2].
+  [AlonYusterZwick1995] [CyganEtAl2015].
 
 ## References
 
@@ -188,7 +187,7 @@ theorem factorial_div_pow_le_descFactorial_div_pow {k K : ℕ} (hkK : k ≤ K) :
     div_le_div_of_nonneg_left (Nat.cast_nonneg i) hk' (by exact_mod_cast hkK)
   linarith
 
-/-- **Color-coding probability bound** [CyganEtAl2015, Lemma 5.4]: under a uniformly random coloring
+/-- **Color-coding probability bound** [CyganEtAl2015]: under a uniformly random coloring
 `χ : V → Fin K` with `K ≥ S.card` colors (`0 < K`), a fixed vertex set `S` is colorful with
 probability at least `exp (-S.card)` (via
 `K.descFactorial S.card / K ^ S.card ≥ S.card ! / S.card ^ S.card ≥ exp (-S.card)`). -/
@@ -274,9 +273,11 @@ theorem anyMaskOfCard_of_colorful_path {G : Graph} {cs : List ℕ} {k K N : ℕ}
 def decodeColors (m b : ℕ) (bits : List Bool) : List ℕ :=
   (BitString.listRows m b bits).map BitString.lsbValue
 
-/-- One randomized trial of color coding on `x = ⟨G, k⟩` with `N` DP masks: reads
-`G.vertices.length * Nat.clog 2 (min |V(G)| k)` random bits as a uniform
-`2 ^ Nat.clog 2 (min |V(G)| k)`-coloring and checks `anyMaskOfCard`. -/
+/-- One randomized trial of color coding on `x = ⟨G, k⟩` with `N` DP masks: sets
+`k' = min |V(G)| k`, reads `G.vertices.length * Nat.clog 2 k'` random bits as a uniform
+`2 ^ Nat.clog 2 k'`-coloring, and calls `anyMaskOfCard` with target length `k'`. Because `k'` is
+capped at `|V(G)|` (number of distinct vertices), soundness for `LongPath` requires `k ≤ |V(G)|`,
+which `randDecider` checks up front. -/
 @[expose]
 def singleTrial (x : LongPathInstance) (N : ℕ) (bits : List Bool) : Bool :=
   let k := min x.graph.distinctVertices.length x.target
@@ -293,9 +294,9 @@ def randCoinLength (x : LongPathInstance) : ℕ :=
     (x.graph.vertices.length * Nat.clog 2 (min x.graph.distinctVertices.length x.target))
 
 /-- **One-sided-error (`RP`-style) randomized color-coding verifier for `LongPath`**
-[AlonYusterZwick1995] [CyganEtAl2015, Section 5.2]: decides `k = 0` and `k > |V(G)|`
-deterministically, and otherwise runs `2 ^ (2 * k)` independent trials of `singleTrial` on
-consecutive blocks of the random tape `p.2`. -/
+[AlonYusterZwick1995] [CyganEtAl2015]: decides `k = 0` and `k > |V(G)|` deterministically, and
+otherwise runs `2 ^ (2 * k)` independent trials of `singleTrial` on consecutive blocks of the
+random tape `p.2`. -/
 @[expose]
 def randDecider (p : LongPathInstance × List Bool) : Bool :=
   if p.1.target == 0 then true
@@ -641,11 +642,11 @@ theorem computableInFPTTime_randDecider :
 
 end ColorCoding
 
-/-- **Randomized color coding for k-Path** [AlonYusterZwick1995] [CyganEtAl2015, Section 5.2]:
+/-- **Randomized color coding for k-Path** [AlonYusterZwick1995] [CyganEtAl2015]:
 `LongPath` is solved with one-sided `RP` error (`yesErr = 1 / 2`, `noErr = 0`; in fact
 false-negative error at most `exp (-1)`) within multi-tape Turing machine time
-`2 ^ (δ * k) * poly(|enc x|)` for some `δ : ℝ`. The constant `δ` is not explicit: the `(2 e) ^ k`
-operation count of the RAM analysis is not claimed for multi-tape machines. -/
+`2 ^ (δ * k) * poly(|enc x|)` for some `δ : ℝ`. The constant `δ` is not explicit: the
+`O^*((2e)^k)` RAM operation bound is not claimed for multi-tape machines. -/
 theorem LongPath_solvesWithErrorInExpTime_rp :
     ∃ δ : ℝ,
       SolvesWithErrorInExpTime (PromiseProblem.ofSet LongPath) encLongPath

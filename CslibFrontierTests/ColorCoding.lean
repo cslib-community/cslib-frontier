@@ -7,9 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Complexity.Problems.Graph
 import CslibFrontier.Computability.Complexity.Parameterized.Clique
 import CslibFrontier.Computability.Complexity.Parameterized.ColorCoding.Randomized
+
+set_option linter.privateModule false
 
 /-!
 # Tests: color coding and k-Path
@@ -22,28 +23,23 @@ color coding (`ColorCoding.anyMaskOfCard`, `ColorCoding.singleTrial`, `ColorCodi
 consequences: an exponent at least `1`, and `FPT` for a larger parameter.
 -/
 
-public section
-
 namespace CslibFrontierTests.ColorCoding
 
 open Cslib Cslib.Complexity Turing.MultiTapeTM
 
 /-- The path `0 - 1 - 2 - 3`. -/
-def P4 : Graph := ⟨[0, 1, 2, 3], [(0, 1), (1, 2), (2, 3)]⟩
+private def P4 : Graph := ⟨[0, 1, 2, 3], [(0, 1), (1, 2), (2, 3)]⟩
 
 /-! ### k-Path -/
 
-example : P4.IsVertexPath [0, 1, 2, 3] :=
+private theorem P4_isVertexPath : P4.IsVertexPath [0, 1, 2, 3] :=
   ⟨by decide, by decide, by
     simp only [List.isChain_cons_cons, List.isChain_singleton, and_true,
       ← Graph.adjBool_eq_true_iff]
     decide⟩
 
 example : (⟨P4, 4⟩ : LongPathInstance) ∈ LongPath :=
-  ⟨[0, 1, 2, 3], ⟨by decide, by decide, by
-    simp only [List.isChain_cons_cons, List.isChain_singleton, and_true,
-      ← Graph.adjBool_eq_true_iff]
-    decide⟩, rfl⟩
+  ⟨[0, 1, 2, 3], P4_isVertexPath, rfl⟩
 
 -- `0 - 2` is not an edge.
 example : ¬P4.IsVertexPath [0, 2] := fun ⟨_, _, h⟩ => by
@@ -162,13 +158,13 @@ example : ComputableInPolyTime
 /-! ### Randomized color coding -/
 
 /-- A single edge `0 - 1`. -/
-def P2 : Graph := ⟨[0, 1], [(0, 1)]⟩
+private def P2 : Graph := ⟨[0, 1], [(0, 1)]⟩
 
 /-- Two isolated vertices `0` and `1` with no edges. -/
-def E2 : Graph := ⟨[0, 1], []⟩
+private def E2 : Graph := ⟨[0, 1], []⟩
 
 /-- The edge `0 - 1` with a duplicate declared vertex in `vertices`. -/
-def P2dup : Graph := ⟨[0, 0, 1], [(0, 1)]⟩
+private def P2dup : Graph := ⟨[0, 0, 1], [(0, 1)]⟩
 
 -- Exact colorful-coloring count on `Fin 4` with a 3-element set and `K = 4` vs `K = 2`.
 example :
@@ -222,30 +218,13 @@ example :
     (acceptCount (fun q => !ColorCoding.randDecider q) ⟨P4, 4⟩
         (ColorCoding.randCoinLength ⟨P4, 4⟩) : ℝ) ≤
       Real.exp (-1) * (2 : ℝ) ^ ColorCoding.randCoinLength ⟨P4, 4⟩ :=
-  ColorCoding.acceptCount_not_randDecider_le ⟨[0, 1, 2, 3], ⟨by decide, by decide, by
-    simp only [List.isChain_cons_cons, List.isChain_singleton, and_true,
-      ← Graph.adjBool_eq_true_iff]
-    decide⟩, rfl⟩
+  ColorCoding.acceptCount_not_randDecider_le ⟨[0, 1, 2, 3], P4_isVertexPath, rfl⟩
 
 example (w : List Bool) : ColorCoding.randDecider (⟨P4, 5⟩, w) = false :=
   ColorCoding.randDecider_eq_false_of_not_mem (not_mem_LongPath_of_lt (by decide)) w
 
--- FPT-time computability of the coin-length function and deterministic verifier across the module
--- boundary, arbitrary one-sided error threshold, and compilation to a closed fair-coin PTM.
-example : ComputableInFPTTime ColorCoding.randCoinLength encLongPath encUnary
-    LongPathInstance.target :=
-  ColorCoding.computableInFPTTime_randCoinLength
-
-example : ComputableInFPTTime ColorCoding.randDecider (encProd encLongPath encBits) encBool
-    (fun p => p.1.target) :=
-  ColorCoding.computableInFPTTime_randDecider
-
-example : ComputableInPolyTime
-    (fun q : ColorCoding.TableInput × ℕ =>
-      ColorCoding.anyMaskOfCard q.1.graph q.1.colors q.2 q.1.numSets)
-    (encProd ColorCoding.encTableInput encUnary) encBool :=
-  ColorCoding.computableInPolyTime_anyMaskOfCard
-
+-- Arbitrary one-sided error threshold and compilation to a closed fair-coin PTM across the module
+-- boundary.
 example : ∃ δ : ℝ, SolvesWithErrorInExpTime (PromiseProblem.ofSet LongPath) encLongPath
     (ErrorModel.oneSidedRP (1 / 100) (by norm_num) (by norm_num)) LongPathInstance.target δ :=
   let ⟨δ, h⟩ := LongPath_solvesWithErrorInExpTime_rp
