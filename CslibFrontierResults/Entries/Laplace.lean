@@ -32,10 +32,13 @@ register_result "vadhan-continuous-laplace-mechanism" where
     Cslib.Privacy.pairwiseClose_laplaceMeasure
   ]
   review := .recorded
-  reviewNote := "Awaiting independent non-author primary-source verification against Vadhan2016 \
-    (August 9, 2016 manuscript PDF at \
-    https://privacytools.seas.harvard.edu/files/privacytools/files/complexityprivacy_1.pdf, §1.5 \
-    p. 8); not human review."
+  reviewNote := "Author-side firsthand verification completed on 2026-12-13 (re-verified \
+    2026-12-16) against Salil Vadhan, The Complexity of Differential Privacy, August 9, 2016 \
+    manuscript PDF (SHA-256 \
+    f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692, §1.5 p. 8 / PDF p. 9, \
+    Definition 1.2 and Theorem 1.3; later published in Tutorials on the Foundations of \
+    Cryptography, Springer, 2017, pp. 347–450, DOI 10.1007/978-3-319-57048-8_7); awaiting \
+    independent non-author agent primary-source verification; not human review."
   scope := "Ideal continuous Laplace laws laplaceMeasure (q x) (B / ε) on ℝ with Lebesgue density \
     (2 * σ)⁻¹ * exp (-|x - μ| / σ) for σ > 0 and Measure.dirac μ fallback for σ ≤ 0 (matching \
     ProbabilityTheory.gaussianReal; sampling complexity is not modelled). \

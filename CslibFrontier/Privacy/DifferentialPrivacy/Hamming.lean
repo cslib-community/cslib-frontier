@@ -144,30 +144,25 @@ theorem sensitivity_sInf_hammingDist [Fintype ι] [DecidableEq X] {H : Set (ι �
     (hH : H.Nonempty) :
     Sensitivity HammingAdjacent
       (fun x => ((sInf ((fun z => hammingDist x z) '' H) : ℕ) : ℝ)) 1 := by
-  have hle : ∀ x y : ι → X,
-      sInf ((fun z => hammingDist x z) '' H) ≤
-        hammingDist x y + sInf ((fun z => hammingDist y z) '' H) := by
-    intro x y
+  have hstep : ∀ ⦃x y : ι → X⦄, HammingAdjacent x y →
+      ((sInf ((fun z => hammingDist x z) '' H) : ℕ) : ℝ) -
+        ((sInf ((fun z => hammingDist y z) '' H) : ℕ) : ℝ) ≤ 1 := by
+    intro x y hxy
     obtain ⟨z, hzH, hz⟩ := Nat.sInf_mem (hH.image (fun z => hammingDist y z))
     dsimp only at hz
-    calc sInf ((fun w => hammingDist x w) '' H)
-        ≤ hammingDist x z := Nat.sInf_le ⟨z, hzH, rfl⟩
-      _ ≤ hammingDist x y + hammingDist y z := hammingDist_triangle x y z
-      _ = hammingDist x y + sInf ((fun w => hammingDist y w) '' H) := by rw [hz]
+    have hnat : sInf ((fun w => hammingDist x w) '' H) ≤
+        1 + sInf ((fun w => hammingDist y w) '' H) := by
+      calc sInf ((fun w => hammingDist x w) '' H)
+          ≤ hammingDist x z := Nat.sInf_le ⟨z, hzH, rfl⟩
+        _ ≤ hammingDist x y + hammingDist y z := hammingDist_triangle x y z
+        _ ≤ 1 + sInf ((fun w => hammingDist y w) '' H) := by
+          rw [← hz]
+          exact Nat.add_le_add_right (hammingAdjacent_iff_hammingDist_le_one.mp hxy) _
+    have hR : ((sInf ((fun w => hammingDist x w) '' H) : ℕ) : ℝ) ≤
+        1 + ((sInf ((fun w => hammingDist y w) '' H) : ℕ) : ℝ) := by exact_mod_cast hnat
+    linarith
   intro x y hxy
-  have hd : hammingDist x y ≤ 1 := hammingAdjacent_iff_hammingDist_le_one.mp hxy
-  have h1 : sInf ((fun z => hammingDist x z) '' H) ≤
-      1 + sInf ((fun z => hammingDist y z) '' H) :=
-    (hle x y).trans (Nat.add_le_add_right hd _)
-  have h2 : sInf ((fun z => hammingDist y z) '' H) ≤
-      1 + sInf ((fun z => hammingDist x z) '' H) :=
-    (hle y x).trans (Nat.add_le_add_right (hammingDist_comm y x ▸ hd) _)
-  have h1R : ((sInf ((fun z => hammingDist x z) '' H) : ℕ) : ℝ) ≤
-      1 + ((sInf ((fun z => hammingDist y z) '' H) : ℕ) : ℝ) := by exact_mod_cast h1
-  have h2R : ((sInf ((fun z => hammingDist y z) '' H) : ℕ) : ℝ) ≤
-      1 + ((sInf ((fun z => hammingDist x z) '' H) : ℕ) : ℝ) := by exact_mod_cast h2
-  rw [abs_sub_le_iff]
-  constructor <;> linarith
+  exact abs_sub_le_iff.mpr ⟨hstep hxy, hstep hxy.symm⟩
 
 /-- **Statistical / linear query sensitivity** ([Vadhan2016, §1.5, p. 8]): if `f : X → ℝ` has
 pointwise oscillation at most `B` (`|f a - f b| ≤ B`), then the empirical average over a nonempty
@@ -185,13 +180,10 @@ theorem sensitivity_average_of_abs_sub_le [Fintype ι] [Nonempty ι] {f : X → 
       f (x (Classical.arbitrary ι)))).trans (hf _ _)
     exact div_nonneg hB hcard_pos.le
   obtain ⟨i, hi⟩ := Function.ne_iff.mp hxeqy
-  have hrest : ∀ j, j ≠ i → x j = y j := fun j hj => by
-    by_contra hne
-    exact hj (hxy hne hi)
   have hsum : ∑ j, f (x j) - ∑ j, f (y j) = f (x i) - f (y i) := by
     rw [← Finset.sum_sub_distrib, Finset.sum_eq_single i]
     · intro j _ hj
-      rw [hrest j hj, sub_self]
+      rw [hxy.eq_of_ne hi hj, sub_self]
     · simp
   rw [← mul_sub, hsum, abs_mul, abs_inv, abs_of_pos hcard_pos, inv_mul_eq_div]
   exact div_le_div_of_nonneg_right (hf (x i) (y i)) hcard_pos.le

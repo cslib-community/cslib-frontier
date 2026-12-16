@@ -77,6 +77,7 @@ theorem laplacePDFReal_of_pos (μ : ℝ) {σ : ℝ} (hσ : 0 < σ) (x : ℝ) :
     laplacePDFReal μ σ x = (2 * σ)⁻¹ * Real.exp (-|x - μ| / σ) :=
   ite_eq_right (not_le.mpr hσ)
 
+@[simp]
 theorem laplacePDFReal_of_nonpos (μ : ℝ) {σ : ℝ} (hσ : σ ≤ 0) (x : ℝ) :
     laplacePDFReal μ σ x = 0 :=
   ite_eq_left hσ

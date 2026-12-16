@@ -232,13 +232,13 @@ example :
     let q := fun x : Fin 2 → Bool =>
       ({(0 : Fin 2), 1} : Finset (Fin 2)).sup' ⟨0, by simp⟩
         (fun i => if i = 0 then (countTrue x : ℝ) else 2 * (countTrue x : ℝ))
-    Sensitivity HammingAdjacent q
-        (({(0 : Fin 2), 1} : Finset (Fin 2)).sup' ⟨0, by simp⟩
-          (fun i => if i = 0 then (1 : ℝ) else 2)) ∧
+    Sensitivity HammingAdjacent q 2 ∧
       HammingAdjacent ![true, false] ![true, true] ∧
       |q ![true, false] - q ![true, true]| = 2 := by
   refine ⟨?_, by rw [hammingAdjacent_iff_hammingDist_le_one]; decide, ?_⟩
-  · refine Sensitivity.sup' ⟨0, by simp⟩ fun i _ => ?_
+  · refine (Sensitivity.sup' ⟨0, by simp⟩
+        (Δ := fun i : Fin 2 => if i = 0 then (1 : ℝ) else 2) fun i _ => ?_).mono
+        (by simp [Finset.sup'_insert, Finset.sup'_singleton])
     fin_cases i
     · simpa using sensitivity_countTrue (n := 2)
     · intro x y hxy
