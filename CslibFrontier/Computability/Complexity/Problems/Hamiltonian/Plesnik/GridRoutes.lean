@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.PatchPorts
-import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
+public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridArcs
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.RoutedPorts
 import CslibFrontier.Foundations.Data.List.Range
@@ -38,6 +38,7 @@ Each clause arc retains its cap support, bypass arm, bridge, or turn to the rela
 The host-cycle connectors trace numbered basic exit arcs between clauses, relay
 columns and variable stations, and back to the first station.
 Every numbered arc has a route with its grid endpoints and a layout case for its source.
+Two distinct tile arcs can meet only at a common endpoint of the same placed tile.
 -/
 
 public section
@@ -112,23 +113,53 @@ private theorem PlacedPatch.Arc.avoids {tile : PlacedPatch V} {u v w : ℕ}
   rw [edge] at ends
   exact ends.elim hu hv
 
+private theorem PlacedPatch.Arc.contact_of_ne {tile : PlacedPatch V} {u v w z : ℕ}
+    (r : tile.Arc u v) (s : tile.Arc w z) (ne : (u, v) ≠ (w, z)) {p : ℝ × ℝ}
+    (hp : p ∈ support r.route) (hq : p ∈ support s.route) :
+    ∃ k ∈ (patchTemplateGraph tile.instruction).vertices,
+      (k = u ∨ k = v) ∧ (k = w ∨ k = z) ∧
+        p = realPoint ((patchTemplateGraph tile.instruction).drawingPosition tile.drawing k) := by
+  obtain ⟨i, ei, sri⟩ := r.listedSupport
+  obtain ⟨j, ej, ssj⟩ := s.listedSupport
+  have distinct : i.val ≠ j.val := by
+    intro h
+    have eq : i = j := Fin.ext h
+    subst j
+    exact ne (ei.symm.trans ej)
+  rw [sri] at hp
+  rw [ssj] at hq
+  obtain ⟨k, hk, hr, hs, atK⟩ := tile.planar.contacts i.val i.isLt j.val j.isLt distinct p hp hq
+  rw [ei] at hr
+  rw [ej] at hs
+  exact ⟨k, hk, hr, hs, atK⟩
+
 private theorem PlacedPatch.Arc.disjoint_of_endpoints {tile : PlacedPatch V} {u v w z : ℕ}
     (r : tile.Arc u v) (s : tile.Arc w z)
     (apart : ∀ k, (k = u ∨ k = v) → (k = w ∨ k = z) → False) :
     Disjoint (support r.route) (support s.route) := by
-  obtain ⟨i, ei, sri⟩ := r.listedSupport
-  obtain ⟨j, ej, ssj⟩ := s.listedSupport
-  have ne : i.val ≠ j.val := by
-    intro h
-    have eq : i = j := Fin.ext h
-    subst j
-    exact apart u (Or.inl rfl) (Or.inl (congrArg Prod.fst (ei.symm.trans ej)))
-  rw [sri, ssj]
+  have ne : (u, v) ≠ (w, z) := fun eq => apart u (Or.inl rfl) (Or.inl (congrArg Prod.fst eq))
   refine Set.disjoint_left.mpr fun p hp hq => ?_
-  obtain ⟨k, _, hr, hs, _⟩ := tile.planar.contacts i.val i.isLt j.val j.isLt ne p hp hq
-  rw [ei] at hr
-  rw [ej] at hs
+  obtain ⟨k, _, hr, hs, _⟩ := r.contact_of_ne s ne hp hq
   exact apart k hr hs
+
+/-- Distinct placed tile arcs can meet only at a common endpoint in the same tile.
+The argument applies to internal arcs and to the terminal stubs of joined routes. -/
+theorem placedPatches_arcs_contact (F : Formula n) {i j u v w z : ℕ}
+    (hi : i < (placedPatches F).length) (hj : j < (placedPatches F).length)
+    (r : (placedPatches F)[i].Arc u v) (s : (placedPatches F)[j].Arc w z)
+    (ne : i ≠ j ∨ (u, v) ≠ (w, z)) {p : ℝ × ℝ}
+    (hp : p ∈ support r.route) (hq : p ∈ support s.route) :
+    i = j ∧ ∃ k ∈ (patchTemplateGraph (placedPatches F)[i].instruction).vertices,
+      (k = u ∨ k = v) ∧ (k = w ∨ k = z) ∧
+        p = realPoint ((patchTemplateGraph (placedPatches F)[i].instruction).drawingPosition
+          (placedPatches F)[i].drawing k) := by
+  by_cases eq : i = j
+  · subst j
+    exact ⟨rfl, r.contact_of_ne s (ne.resolve_left (fun h => h rfl)) hp hq⟩
+  · obtain ⟨a, ha, traceA⟩ := r.supporting_route
+    obtain ⟨b, hb, traceB⟩ := s.supporting_route
+    exact (Set.disjoint_left.mp (placedPatches_routes_disjoint F hi hj eq ha hb)
+      (traceA ▸ hp) (traceB ▸ hq)).elim
 
 private theorem extend_tile_port (tile : PlacedPatch V) (port : Fin tile.instruction.portCount)
     (exit : Bool) (arm : Route) (wall : Point) (armEnd : arm.getLast? = some wall)
@@ -491,10 +522,11 @@ theorem clauseCapRoute_draws_arc (F : Formula n) (c : Fin F.length)
     let e := ThreeOr.capGraph.edges[i.val]
     let u := 24 * c.val + e.1
     let v := 24 * c.val + e.2
-    (u, v) ∈ (directedGraph F).edges ∧
-      ∃ route : Route, IsOrthogonal route ∧ IsSimple route ∧
-        route.head? = (gridVertexPositions F)[u]? ∧ route.getLast? = (gridVertexPositions F)[v]? ∧
-        support route = support ((placedClause c.val).routes.getD i.val []) := by
+    let route := (Graph.OrthogonalDrawing.sourceRoute ThreeOr.capGraph (placedClause c.val)
+      i.val).reverse
+    (u, v) ∈ (directedGraph F).edges ∧ IsOrthogonal route ∧ IsSimple route ∧
+      route.head? = (gridVertexPositions F)[u]? ∧ route.getLast? = (gridVertexPositions F)[v]? ∧
+      support route = support ((placedClause c.val).routes.getD i.val []) := by
   let e := ThreeOr.capGraph.edges[i.val]
   have mem : e ∈ ThreeOr.capGraph.edges := List.getElem_mem _
   rw [ThreeOr.capGraph_edges] at mem
@@ -512,7 +544,7 @@ theorem clauseCapRoute_draws_arc (F : Formula n) (c : Fin F.length)
   change (u.val, v.val) = ThreeOr.capGraph.edges[i.val] at hv
   rw [← hv] at start finish ⊢
   rw [position u, position v]
-  exact ⟨mem_directedGraph_clause_cap_arc F c arc, _, orthogonal, simple, start, finish, trace⟩
+  exact ⟨mem_directedGraph_clause_cap_arc F c arc, orthogonal, simple, start, finish, trace⟩
 
 private theorem gridVertexPositions_clause_pin (F : Formula n) (c : Fin F.length)
     (literal : Fin 3) (exit : Bool) :
@@ -1261,6 +1293,7 @@ private theorem complementTerminal (F : Formula n) (v : Fin (n + 1)) (positive e
     (variableComplement_planar F v) ExclusiveOr.slabGraph_vertices hi).symm.trans lookup)
 
 /-- Use the complement tile's boundary arc to enter or leave the basic slot's tile. -/
+@[expose]
 def complementStationRoute (F : Formula n) (v : Fin (n + 1)) (positive exit : Bool) : Route :=
   let tile := complementPatch F v
   let i := complementPort F v positive
@@ -1955,11 +1988,11 @@ theorem clauseTurn_draws_arc (F : Formula n) (nonempty : F ≠ []) :
 
 /-- The layout routes out of a clause, indexed by the source vertex inside its cap. -/
 inductive ClauseSourceRoute (F : Formula n) (c : Fin F.length) : Fin 24 → Route → Prop
-  /-- An arc retained in the cap uses the support of its listed cap route. -/
+  /-- An arc retained in the cap uses its listed route oriented from source to destination. -/
   | cap (u : Fin 24) (i : Fin ThreeOr.capGraph.edges.length)
-      (source : ThreeOr.capGraph.edges[i.val].1 = u.val) (route : Route)
-      (trace : support route = support ((placedClause c.val).routes.getD i.val [])) :
-      ClauseSourceRoute F c u route
+      (source : ThreeOr.capGraph.edges[i.val].1 = u.val) :
+      ClauseSourceRoute F c u
+        (Graph.OrthogonalDrawing.sourceRoute ThreeOr.capGraph (placedClause c.val) i.val).reverse
   /-- An inter-clause bridge leaves the cap's exit and enters the next cap. -/
   | bridge (next : c.val + 1 < F.length) : ClauseSourceRoute F c 17 (clauseBridge c.val)
   /-- The last cap's exit takes the turn to the first relay column. -/
@@ -1994,9 +2027,8 @@ theorem clauseSource_draws_arc (F : Formula n) (c : Fin F.length) (u : Fin 24) {
     dsimp only at h
     rw [eq] at h
     rw [← dest] at h
-    obtain ⟨route, orthogonal, simple, start, finish, trace⟩ := h
-    exact ⟨route, orthogonal, simple, start, finish,
-      .cap u ⟨i, hi⟩ (congrArg Prod.fst eq) route trace⟩
+    obtain ⟨orthogonal, simple, start, finish, _⟩ := h
+    exact ⟨_, orthogonal, simple, start, finish, .cap u ⟨i, hi⟩ (congrArg Prod.fst eq)⟩
   · by_cases next : c.val + 1 < F.length
     · have ⟨_, start, finish⟩ := clauseBridge_draws_arc F c next
       exact ⟨_, (clauseBridge_valid c.val).1, (clauseBridge_valid c.val).2, start.symm,
