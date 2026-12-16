@@ -7929,6 +7929,7 @@ public import CslibFrontier.Languages.Probabilistic.RandomPermutation.Lazy
 public import CslibFrontier.Logics.FirstOrder.Spectrum
 public import CslibFrontier.Computability.WordRAM.Randomized.Law
 public import CslibFrontier.Crypto.Computational.CramerShoup.Scheme
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.IdealReader
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Erase
 public import CslibFrontier.Probability.Divergence.Product
 public import CslibFrontier.Crypto.Computational.BulletproofRange.Concrete
@@ -8726,6 +8727,7 @@ public import CslibFrontier.Computability.Machines.Turing.TM2.SingleTapeSpace
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawController
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.CoeffNormBound
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SliceSelfImprovement
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.BasePorts
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 public import CslibFrontier.Computability.WordRAM.Trace.PairSweep
 public import CslibFrontier.Crypto.Computational.EqualPlaintextsProtocol.Concrete
