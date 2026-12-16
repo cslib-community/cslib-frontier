@@ -38,7 +38,8 @@ the hierarchy separation witnesses.
 * `Cslib.Distributed.ConcurrentObjects.ProgressSystem.isLockFree_of_bounded_shared_changes`:
   original reusable lock-freedom criterion for optimistic `CAS` implementations (shared by
   `casCounterSystem` and `TreiberStack`).
-* `Cslib.Distributed.ConcurrentObjects.atomicIncSystem_isWaitFree`: `atomicIncSystem` is wait-free.
+* `Cslib.Distributed.ConcurrentObjects.atomicIncSystem_isWaitFree`: atomic increment accepts calls
+  and is wait-free.
 
 ## References
 
@@ -471,19 +472,13 @@ def atomicIncSystem (P : Type*) [DecidableEq P] : ProgressSystem P where
     intro s p q hact hqp
     simp only [hact, ↓reduceIte, Function.update_of_ne hqp]
 
-/-- Single-step atomic increment accepts calls initially and after any idle interval. -/
-theorem atomicIncSystem_acceptsInvocations (P : Type*) [DecidableEq P] :
-    (atomicIncSystem P).AcceptsInvocations := by
-  constructor
-  · intro p
-    exact Bool.false_ne_true
+/-- Single-step atomic increment starts idle, accepts calls whenever idle and is wait-free. -/
+theorem atomicIncSystem_isWaitFree (P : Type*) [DecidableEq P] :
+    (atomicIncSystem P).AcceptsInvocations ∧ (atomicIncSystem P).IsWaitFree := by
+  refine ⟨⟨fun _ => Bool.false_ne_true, ?_⟩, ?_⟩
   · intro s _ p hp
     dsimp only [atomicIncSystem] at hp ⊢
     exact ⟨_, Bool.eq_false_iff.mpr hp, rfl⟩
-
-/-- Single-step atomic increment is wait-free. -/
-theorem atomicIncSystem_isWaitFree (P : Type*) [DecidableEq P] :
-    (atomicIncSystem P).IsWaitFree := by
   intro exec p t₀ _ hinf
   obtain ⟨n, hn, he, hp⟩ := hinf t₀ (Nat.le_refl t₀)
   have htr := exec.valid n

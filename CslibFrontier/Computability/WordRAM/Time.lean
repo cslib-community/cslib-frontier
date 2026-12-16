@@ -26,9 +26,10 @@ and have width-dependent execution time.
 Program execution contracts are conditional on `InputFits`. The existential decision predicates
 also require `InputAdmissible`: every instance has an allowed width at which its input fits.
 A logarithmic lower threshold is not an input-fit certificate: word-count size alone
-does not bound input words. An input-dependent width schedule can communicate advice. For a fitting
-logarithmic window see `UniformDecidableInTimeBoundedLogWord`. For preprocessing and Turing-machine
-simulation see `EffectiveUniformPolynomialTime` in `WordRAM.Turing`.
+does not bound input words. A fitting width in a logarithmic window suffices for polynomial
+word values (see `WordRAM.Invariance` for bit inputs). Width selection and input preparation can
+supply advice. For end-to-end polynomial time, `Program.DecidesInTime.mem_P_of_width` in
+`Complexity.Classes.P.WordRAM` charges both computations relative to a binary input encoding.
 
 ## Main definitions
 
@@ -274,7 +275,8 @@ def DecidableInTime (B : Basis) (A : Set α) (encode : ℕ → α → List ℕ)
     P.BoundedCode ∧ P.DecidesInTime encode A time allowed ∧ InputAdmissible encode allowed
 
 /-- Uniform decision by one fixed program, possibly reading word size, with at least one allowed
-fitting width for every instance. -/
+fitting width for every instance. This measures execution after loading the input. Even an
+injective encoding can put an arbitrary membership bit in its first word. -/
 def UniformDecidableInTime (B : Basis) (A : Set α) (encode : ℕ → α → List ℕ)
     (time : α → ℕ → ℕ) (allowed : α → ℕ → Prop) : Prop :=
   ∃ r, ∃ p : Program B r,
@@ -362,27 +364,6 @@ may read the width and have width-dependent execution time. -/
 def UniformDecidableInTimeLogWord (B : Basis) (A : Set α) (encode : ℕ → α → List ℕ)
     (size : α → ℕ) (time : α → ℕ → ℕ) : Prop :=
   ∃ k, 0 < k ∧ UniformDecidableInTime B A encode time (fun a w => logWidth k (size a) ≤ w)
-
-/-- Uniform decision above a logarithmic threshold with a fitting width in a logarithmic
-window for every instance. The width may depend on the instance. For end-to-end uniformity,
-`EffectiveUniformPolynomialTime` also charges width selection and input preparation. -/
-def UniformDecidableInTimeBoundedLogWord (B : Basis) (A : Set α) (encode : ℕ → α → List ℕ)
-    (size : α → ℕ) (time : α → ℕ → ℕ) : Prop :=
-  ∃ k K : ℕ, 0 < k ∧
-    UniformDecidableInTime B A encode time (fun a w => logWidth k (size a) ≤ w) ∧
-    ∀ a, ∃ w, logWidth k (size a) ≤ w ∧ w ≤ logWidth K (size a) ∧ InputFits w (encode w a)
-
-/-- A single fixed program has an actual execution for every instance in a word universe
-bounded by one polynomial in the input size. -/
-theorem UniformDecidableInTimeBoundedLogWord.exists_answers {size : α → ℕ}
-    (h : UniformDecidableInTimeBoundedLogWord B A encode size time) :
-    ∃ (K r : ℕ) (p : Program B r), ∀ a, ∃ w, InputFits w (encode w a) ∧
-      2 ^ w ≤ 2 ^ K * (size a + 1) ^ K ∧ p.Answers w (encode w a) (a ∈ A) (time a w) := by
-  obtain ⟨_, K, _, ⟨r, p, hp, _⟩, hw⟩ := h
-  refine ⟨K, r, p, fun a => ?_⟩
-  obtain ⟨w, hlo, hhi, hi⟩ := hw a
-  exact ⟨w, hi, (Nat.pow_le_pow_right (by decide : 0 < 2) hhi).trans
-    (two_pow_logWidth_le K (size a)), hp a w hlo hi⟩
 
 /-- A uniform logarithmic-threshold certificate is nonuniform as well. -/
 theorem UniformDecidableInTimeLogWord.decidableInTimeLogWord {size : α → ℕ}

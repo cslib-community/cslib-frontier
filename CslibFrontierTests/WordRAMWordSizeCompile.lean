@@ -595,9 +595,8 @@ private theorem exec_geometricRetry (isExact : Bool) {w₁ S : ℕ} (hw₁ : 1 �
 
 -- The bound also applies directly to the compiled tail sum, without a finite-tree premise.
 example (out : Fin 2) :
-    compiledExpectedTime 5 (geometricRetryCode false) (zeroData 2) out ≤ 10 + 1 :=
-  (exec_geometricRetry false (w₁ := 5) (S := 2) (by decide)).toExecCodeDist.compiledExpectedTime_le
-    out
+    expectedTime 5 ((geometricRetryCode false).program out) ⟨0, zeroData 2⟩ ≤ 10 + 1 :=
+  ((exec_geometricRetry false (w₁ := 5) (S := 2) (by decide)).toExecCodeDist.program_halts out).1
 
 /-- Shrinking-regime (`w₁ = 5 → w₂ = 3`, `a = 0`) Las Vegas retry-loop lifting via
 `compileCodeRand_program`: almost-sure halting, tight packed frontier, upper-memory preservation,

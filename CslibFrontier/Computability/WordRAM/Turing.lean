@@ -580,38 +580,6 @@ theorem Program.ComputesInTime.turingComputableInPolyTime_of_width
     (B.nativePrimitivesOfPolyTime_isPolynomial hop) (ofPolyTime_isPolynomial hstepsT)
     (ofPolyTime_isPolynomial hwidth) hInit hstepsU.polyBounded hbound hOutLen
 
-/-- Uniform polynomial-time decision relative to a binary input encoding, including an effective
-choice of fitting logarithmic width and effective preparation of the RAM words at that width.
-Both preprocessing computations must take polynomial time in the original bit length. -/
-def EffectiveUniformPolynomialTime (B : Basis) (A : Set α) (encIn : α ↪ List Bool)
-    (encode : ℕ → α → List ℕ) : Prop :=
-  ∃ (T : ℕ → ℕ) (k K : ℕ) (width : α → ℕ), PolynomiallyBounded T ∧ 0 < k ∧
-    UniformDecidableInTime B A encode (fun a _ => T (encIn a).length)
-      (fun a w => logWidth k (encIn a).length ≤ w) ∧
-    Turing.MultiTapeTM.ComputableInPolyTime width encIn encUnary ∧
-    Turing.MultiTapeTM.ComputableInPolyTime (fun a => encode (width a) a) encIn (encList encNat) ∧
-    ∀ a, logWidth k (encIn a).length ≤ width a ∧ width a ≤ logWidth K (encIn a).length ∧
-      InputFits (width a) (encode (width a) a)
-
-/-- Forgetting the preprocessing certificates still gives a bounded logarithmic execution. -/
-theorem EffectiveUniformPolynomialTime.boundedLogWord {A : Set α} {encode : ℕ → α → List ℕ}
-    (h : EffectiveUniformPolynomialTime B A encIn encode) :
-    ∃ T, PolynomiallyBounded T ∧ UniformDecidableInTimeBoundedLogWord B A encode
-      (fun a => (encIn a).length) (fun a _ => T (encIn a).length) :=
-  let ⟨T, k, K, width, hT, hk, hp, _, _, hw⟩ := h
-  ⟨T, hT, k, K, hk, hp, fun a => ⟨width a, hw a⟩⟩
-
-/-- With polynomial-time checked primitives the full computation, including input preparation,
-gives a polynomial-time Turing transducer for the membership bit. -/
-theorem EffectiveUniformPolynomialTime.indicator {A : Set α} [DecidablePred (· ∈ A)]
-    {encode : ℕ → α → List ℕ} (h : EffectiveUniformPolynomialTime B A encIn encode)
-    (hop : ∀ op : B.Op, Turing.MultiTapeTM.ComputableInPolyTime (B.genericModel.checkedOp op)
-      encWidthOperands (encSilentOption encNat)) :
-    Turing.MultiTapeTM.ComputableInPolyTime (fun a => if a ∈ A then 1 else 0) encIn encNat := by
-  obtain ⟨T, _, _, _, hT, _, ⟨_, _, hp, _⟩, hwidth, hencode, hfit⟩ := h
-  exact hp.computesInTime.turingComputableInPolyTime_of_width hop hwidth
-    (fun a => (hfit a).1) (fun a => (hfit a).2.2) hencode ⟨T, hT, fun _ => le_rfl⟩
-
 /-- **Word-RAM time gives Turing-machine `ComputableInO` polynomial in a dominating measure.**
 
 Let `p` be a fixed program over a basis with a polynomial-time native primitive bundle `N`. Suppose

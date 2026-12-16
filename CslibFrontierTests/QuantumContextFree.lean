@@ -134,13 +134,17 @@ example : [true] ∈ grammar.grammar.language ∧ grammar.score [true] = 0 := by
 /-- `grammar` witnesses `IsQuantumContextFree {[false]}` through destructive interference on
 `[true]`. -/
 example : IsQuantumContextFree ({[false]} : Language Bool) := by
-  refine ⟨inferInstance, grammar, fun i w => ?_, fun w hw => ?_, fun w hw => ?_⟩
-  · fin_cases i
+  have hs (w : List Bool) : ∀ i, Summable (grammar.contribution i w) := by
+    intro i
+    fin_cases i
     exact summable_of_ne_finset_zero (s := ({leftTrace, rightTrace, falseTrace} : Finset _))
       (fun _ h => contribution_eq_zero_of_not_mem w h)
-  · rw [Set.mem_singleton_iff.mp hw, score_eq]
+  refine ⟨inferInstance, grammar, fun w hw => ?_, fun w hw => ?_⟩
+  · refine (grammar.checkedScore_eq_some_iff w 1).mpr ⟨hs w, ?_⟩
+    rw [Set.mem_singleton_iff.mp hw, score_eq]
     simp
-  · rw [score_eq]
+  · refine (grammar.checkedScore_eq_some_iff w 0).mpr ⟨hs w, ?_⟩
+    rw [score_eq]
     simp [show w ≠ [false] from hw]
 
 -- Cancellation is distinguishable from the default value of a divergent sum.

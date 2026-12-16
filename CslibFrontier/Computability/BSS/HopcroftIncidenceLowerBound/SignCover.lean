@@ -200,8 +200,8 @@ Hopcroft's problem: it pairs a canonical decision tree deciding `HasIncidence` w
 caller-supplied monochromatic sign cover `leafRects π` at every rejecting leaf `π`, completely
 independent of `tree.depth` and operational execution. The sign may vary with the input.
 Every decider admits the same singleton cover on every path, and duplicating those rectangles
-inflates work without changing execution. Use `HasFixedLeafSigns` to reason about signs recorded
-at a leaf. This wrapper does not formalize an
+inflates work without changing execution. The example below checks what follows if each sign
+is chosen before the input reaching that leaf. This wrapper does not formalize an
 operational Erickson ([Erickson1996], §4) query-region partitioning algorithm or prove
 Theorem 4.2 / Corollary 4.3 runtime extraction (`T_A = Ω(Φ)`), which remains an open
 formalization step. -/
@@ -228,7 +228,7 @@ structure SignCoverCertifiedOrdAlgTree (d n m : ℕ) where
 
 /-- A fixed-sign leaf certificate chooses each rectangle's sign before seeing any input
 that reaches the rejecting leaf. The work of this certificate still counts rectangle memberships. -/
-@[expose] def SignCoverCertifiedOrdAlgTree.HasFixedLeafSigns
+private def SignCoverCertifiedOrdAlgTree.HasFixedLeafSigns
     (A : SignCoverCertifiedOrdAlgTree d n m) : Prop :=
   ∀ π, ∀ r ∈ A.leafRects π,
     (∀ (P : Fin n → Fin d → ℝ) (H : Fin m → AffineHyperplane d),
@@ -239,7 +239,7 @@ that reaches the rejecting leaf. The work of this certificate still counts recta
       ∀ i ∈ r.pts, ∀ j ∈ r.hyps, ∑ c, (H j).normal c * P i c < (H j).rhs)
 
 /-- With fixed labels, two inputs taking the same rejecting path agree on each strict sign. -/
-theorem SignCoverCertifiedOrdAlgTree.HasFixedLeafSigns.sign_iff
+private example
     {A : SignCoverCertifiedOrdAlgTree d n m} (h : A.HasFixedLeafSigns)
     {P P' : Fin n → Fin d → ℝ} {H H' : Fin m → AffineHyperplane d} {π : List Bool}
     (hp : ordTreeLeafPath (hopcroftInput P H) Fin.elim0 A.tree = some (false, π))
