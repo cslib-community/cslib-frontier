@@ -7,7 +7,9 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
+public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
+public import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
@@ -26,7 +28,10 @@ step executes.
 
 * `Cslib.RandomOracle.answerList`: sequentially populate every query in `qs` against `cache`
   (unfolding at the head `q :: qs` via `Cslib.RandomOracle.answerList_cons`).
-* `Cslib.RandomOracle.updateList`: batch-update a lazy cache along paired query and value lists.
+* `Cslib.RandomOracle.updateList`: batch-update a lazy cache along paired query and value lists
+  with last-write-wins semantics on repeated keys (unfolding via
+  `Cslib.RandomOracle.updateList_nil_left`, `Cslib.RandomOracle.updateList_nil_right`, and
+  `Cslib.RandomOracle.updateList_cons`).
 
 ## Main results
 
@@ -40,13 +45,14 @@ step executes.
   `Cslib.RandomOracle.answerList_append`, `Cslib.RandomOracle.answerList_perm`,
   `Cslib.RandomOracle.answerList_eq_of_all_some`, `Cslib.RandomOracle.mem_support_answerList`,
   `Cslib.RandomOracle.mem_support_answerList_dom_sub`,
-  `Cslib.RandomOracle.answerList_bind_map_getD_comm`: cache-hit elimination, idempotence,
-  concatenation, permutation invariance, support coverage/domain growth, and readout commutation
-  for `answerList`.
-* `Cslib.RandomOracle.updateList_nil_left`, `Cslib.RandomOracle.updateList_nil_right`,
-  `Cslib.RandomOracle.updateList_cons`, `Cslib.RandomOracle.updateList_of_notMem`,
-  `Cslib.RandomOracle.updateList_update_of_mem`, `Cslib.RandomOracle.updateList_map_getD`:
-  equation, frame, overwrite, and lookup laws for `updateList`.
+  `Cslib.RandomOracle.answerList_bind_map_getD_comm`,
+  `Cslib.RandomOracle.runWith_answer_mapM_query`,
+  `Cslib.RandomOracle.answerList_fresh`: cache-hit elimination, idempotence, concatenation,
+  permutation invariance, support coverage/domain growth, readout commutation, batch
+  `List.mapM ProbOracleComp.query` evaluation, and i.i.d. fresh-list sampling via
+  `OracleComp.replicate`.
+* `Cslib.RandomOracle.updateList_of_notMem`, `Cslib.RandomOracle.updateList_update_of_mem`,
+  `Cslib.RandomOracle.updateList_map_getD`: frame, overwrite, and lookup laws for `updateList`.
 -/
 
 public section
@@ -287,7 +293,8 @@ theorem mem_support_answerList_dom_sub [DecidableEq Query]
     · exact Or.inr (List.mem_cons_of_mem _ hmem0)
 
 /-- Batch-update a homogeneous lazy cache along paired query and value lists, stopping at the end
-of the shorter list (silently ignoring any trailing unpaired elements). -/
+of the shorter list (silently ignoring any trailing unpaired elements). Repeated keys are
+last-write-wins (unlike first-match `ofList` and `answerList`). -/
 def updateList [DecidableEq Query] {G : Type u} (c : Cache fun _ : Query => G) :
     List Query → List G → Cache fun _ : Query => G
   | [], _ => c
@@ -297,19 +304,18 @@ def updateList [DecidableEq Query] {G : Type u} (c : Cache fun _ : Query => G) :
 /-- `updateList` with an empty query list leaves the cache unchanged. -/
 @[simp] theorem updateList_nil_left [DecidableEq Query] {G : Type u}
     (c : Cache fun _ : Query => G) (ds : List G) :
-    updateList c [] ds = c := by simp [updateList]
+    updateList c [] ds = c := by rfl
 
 /-- `updateList` with an empty value list leaves the cache unchanged. -/
 @[simp] theorem updateList_nil_right [DecidableEq Query] {G : Type u}
     (c : Cache fun _ : Query => G) (qs : List Query) :
     updateList c qs [] = c := by
-  cases qs <;> simp [updateList]
+  cases qs <;> rfl
 
 /-- `updateList` at a cons pair updates the head entry then processes the tail. -/
 @[simp] theorem updateList_cons [DecidableEq Query] {G : Type u}
     (c : Cache fun _ : Query => G) (q : Query) (qs : List Query) (d : G) (ds : List G) :
-    updateList c (q :: qs) (d :: ds) = updateList (Function.update c q (some d)) qs ds := by
-  simp [updateList]
+    updateList c (q :: qs) (d :: ds) = updateList (Function.update c q (some d)) qs ds := by rfl
 
 /-- `updateList` leaves every key outside `qs` unchanged. -/
 theorem updateList_of_notMem [DecidableEq Query] {G : Type u}
@@ -383,6 +389,69 @@ theorem answerList_bind_map_getD_comm [DecidableEq Query] {G β γ : Type u}
     obtain ⟨d, hd⟩ := Option.isSome_iff_exists.mp (hdom₁ q hq)
     rw [hd, hkeep₂ q d hd]
   rw [hmap_eq]
+
+/-- Evaluating a batch `List.mapM ProbOracleComp.query` under `answer dist` equals `answerList`
+paired with reading back the final cache at `qs`. -/
+theorem runWith_answer_mapM_query {Q G : Type} [DecidableEq Q]
+    (dist : Q → PMF G) (d0 : G) (qs : List Q) (c : Cache fun _ : Q => G) :
+    ProbOracleComp.runWith (answer dist)
+        (qs.mapM fun q => ProbOracleComp.query (spec := fun _ : Q => G) q) c =
+      (answerList dist qs c).map fun c' =>
+        (qs.map fun q => (c' q).getD d0, c') := by
+  induction qs generalizing c with
+  | nil => simp [List.mapM_nil, ProbOracleComp.runWith_pure, answerList]
+  | cons q qs ih =>
+    rw [List.mapM_cons, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+      answerList_cons, PMF.map_bind]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨v, c₁⟩ hmem => ?_
+    rw [ProbOracleComp.runWith_bind, ih c₁, PMF.bind_map]
+    simp only [ProbOracleComp.runWith_pure, Function.comp_def, List.map_cons]
+    refine Probability.PMF.map_congr_on_support _ _ _ fun c₂ hc₂ => ?_
+    obtain ⟨hkeep, _⟩ := mem_support_answerList dist qs c₁ hc₂
+    have hq₁ : c₁ q = some v := by
+      cases hq : c q with
+      | some v₀ =>
+        rw [answer_of_some _ c q v₀ hq] at hmem
+        supp_cases hmem
+        exact hq
+      | none =>
+        rw [answer_of_none _ c q hq] at hmem
+        supp_cases hmem with ⟨w, -, rfl, rfl⟩
+        exact Function.update_self q (some w) c
+    rw [hkeep q v hq₁, Option.getD_some]
+
+/-- Answering a list of uncached queries from a constant sampler `sample : ProbComp G` equals
+drawing `qs.length` independent samples via `OracleComp.replicate` and batch-updating the cache
+with `updateList` (without requiring `qs.Nodup`). -/
+theorem answerList_fresh {Q G : Type} [DecidableEq Q]
+    (sample : ProbComp G) (qs : List Q) (c : Cache fun _ : Q => G)
+    (hnone : ∀ q ∈ qs, c q = none) :
+    answerList (fun _ : Q => ProbComp.eval sample) qs c =
+      (ProbComp.eval (OracleComp.replicate qs.length sample)).map (updateList c qs) := by
+  induction qs generalizing c with
+  | nil => simp [answerList, OracleComp.replicate_zero]
+  | cons q qs ih =>
+    by_cases hmem : q ∈ qs
+    · rw [answerList_cons_of_mem _ hmem c, ih c fun q' hq' => hnone q' (List.mem_cons_of_mem _ hq')]
+      simp only [List.length_cons, OracleComp.replicate_succ, ProbComp.eval_bind,
+        ProbComp.eval_map, PMF.map_bind, PMF.map_comp, Function.comp_def, updateList_cons]
+      trans (ProbComp.eval sample).bind fun _ =>
+          (ProbComp.eval (OracleComp.replicate qs.length sample)).map (updateList c qs)
+      · exact (PMF.bind_const _ _).symm
+      · refine congrArg (PMF.bind _) (funext fun d => ?_)
+        refine Probability.PMF.map_congr_on_support _ _ _ fun ds hds => ?_
+        exact (updateList_update_of_mem c (some d) hmem
+          ((ProbComp.mem_support_replicate_iff qs.length sample ds).mp hds).1.symm.le).symm
+    · have hq0 : c q = none := hnone q List.mem_cons_self
+      rw [answerList_cons, answer_of_none _ c q hq0]
+      simp only [List.length_cons, OracleComp.replicate_succ, ProbComp.eval_bind,
+        ProbComp.eval_map, PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def]
+      refine congrArg (PMF.bind (ProbComp.eval sample)) (funext fun d => ?_)
+      have hnone' : ∀ q' ∈ qs, Function.update c q (some d) q' = none := fun q' hq' => by
+        rw [Function.update_of_ne (fun h : q' = q => hmem (h ▸ hq'))]
+        exact hnone q' (List.mem_cons_of_mem _ hq')
+      rw [ih (Function.update c q (some d)) hnone']
+      rfl
 
 end Cslib.RandomOracle
 

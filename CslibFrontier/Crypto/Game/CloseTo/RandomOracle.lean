@@ -294,18 +294,6 @@ theorem closeTo_runWith_answer_of_hit_le {β : Type} (distribution : Query → P
           _ ≤ (qMax : ℝ≥0∞) * ε := mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hlen) zero_le
     _ = (qMax : ℝ≥0∞) * ε := by rw [ENNReal.tsum_mul_right, ν.tsum_coe, one_mul]
 
-private theorem closeTo_answer_update (distribution : Query → PMF Value)
-    (target : Query) (value : Value) (program : OracleComp (fun _ : Query => Value) α)
-    (cache : Cache (fun _ : Query => Value)) :
-    CloseTo
-      (((interpret (answer distribution) program).run
-        (Function.update cache target (some value))).map Prod.fst)
-      (((interpret (answer distribution) program).run cache).map Prod.fst)
-      (((interpret (withTranscript (answer distribution)) program).run (cache, [])).toOuterMeasure
-        {out | ∃ entry ∈ out.2.2, entry.1 = target}) :=
-  closeTo_answer_of_agree_off distribution {target}
-    (fun _ hq => Function.update_of_ne hq _ _) program
-
 /-- Prepending one entry changes the visible result law by at most the probability that the
 unmodified execution queries its key. The final private caches are not compared. -/
 theorem closeTo_run_interpret_memoize_cons (distribution : Query → PMF Value)
@@ -317,7 +305,16 @@ theorem closeTo_run_interpret_memoize_cons (distribution : Query → PMF Value)
       (((interpret (withTranscript (memoize distribution)) program).run (cache, [])).toOuterMeasure
         {(_, _, trace) | ∃ entry ∈ trace, entry.1 = target}) := by
   classical
-  have h := closeTo_answer_update distribution target value program (ofList cache)
+  have h :
+      CloseTo
+        (((interpret (answer distribution) program).run
+          (Function.update (ofList cache) target (some value))).map Prod.fst)
+        (((interpret (answer distribution) program).run (ofList cache)).map Prod.fst)
+        (((interpret (withTranscript (answer distribution)) program).run
+          (ofList cache, [])).toOuterMeasure
+          {out | ∃ entry ∈ out.2.2, entry.1 = target}) :=
+    closeTo_answer_of_agree_off distribution {target}
+      (fun _ hq => Function.update_of_ne hq _ _) program
   have hl := congrArg (PMF.map Prod.fst)
     (run_interpret_memoize distribution program ((target, value) :: cache))
   have hr := congrArg (PMF.map Prod.fst) (run_interpret_memoize distribution program cache)
