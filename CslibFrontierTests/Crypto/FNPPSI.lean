@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Protocols.FNPPSI.Security
+import CslibFrontier.Crypto.Protocols.FNPPSI.Concrete
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.FinCases
@@ -215,3 +215,332 @@ example :
     simp [Encryption.advantage, Game.advantage, hbit, Game.succProbability]
   rw [hadv] at hneg
   exact not_negligible_const one_ne_zero hneg
+
+section ConcreteTests
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.FNPPSI Cslib.Probability.ControlTime
+open Turing.MultiTapeTM Encoding BalancedModulus Encryption
+open scoped ENNReal NNReal
+
+private def desc35 : Desc :=
+  ⟨(5, 7), Nat.prime_five, by norm_num, by decide, by decide, by decide, rfl⟩
+
+example : fnpCorrectnessError 1 1 15 = (1 : ℝ≥0) / 15 ∧ fnpCorrectnessError 1 1 15 < 1 ∧
+    ¬ fnpCorrectnessError 3 5 15 < 1 := by
+  norm_num [fnpCorrectnessError]
+
+example :
+    Game.SuccWithin
+      (fun A κ => fnpCorrectnessGame 15 1 1 (A κ))
+      (fun κ (_ : Unit)
+        (A : ∀ _ : ℕ, ProbComp (Finset (ZMod 15) × (Fin 1 → ZMod 15))) =>
+        ∀ p ∈ (A κ).eval.support,
+          p.1.card ≤ 1 ∧ ∀ j, p.2 j ∉ p.1 → fnpUnitGuard p.1 (p.2 j))
+      (fun _ _ => fnpCorrectnessError 1 1 15) ∧
+    Game.SuccWithin
+      (fun A κ => fnpCorrectnessGame desc35.modulus 1 1 (A κ))
+      (fun κ (_ : Unit)
+        (A : ∀ _ : ℕ, ProbComp (Finset (ZMod desc35.modulus) × (Fin 1 → ZMod desc35.modulus))) =>
+        ∀ p ∈ (A κ).eval.support,
+          p.1.card ≤ 1 ∧
+            (∀ x ∈ p.1, x.val < min desc35.p desc35.q) ∧
+            (∀ j, (p.2 j).val < min desc35.p desc35.q))
+      (fun _ _ => fnpCorrectnessError 1 1 desc35.modulus) :=
+  ⟨fnpCorrectnessGame_succWithin (fun _ => 15) (fun _ => coprime_totient_15)
+      (fun _ => 1) (fun _ => 1),
+    fnpCorrectnessGame_succWithin_of_desc (fun _ => desc35) (fun _ => 1) (fun _ => 1)⟩
+
+example :
+    Game.succProbability (fnpCorrectnessGame 15 1 1 (pure ({0}, fun _ => (1 : ZMod 15)))) =
+      (15 : ℝ≥0)⁻¹ ∧
+    Game.succProbability
+      (fnpCorrectnessGame (3 * 5) 1 1 (pure ({0}, fun _ : Fin 1 => (3 : ZMod (3 * 5))))) =
+      (5 : ℝ≥0)⁻¹ := by
+  have hguard : fnpUnitGuard ({0} : Finset (ZMod 15)) 1 := by
+    simp [fnpUnitGuard, fnpRootPoly]
+  exact ⟨succProbability_fnpCorrectnessGame_singleton
+      (by decide : (15 : ℕ).Coprime (15 : ℕ).totient)
+      le_rfl (by decide : (1 : ZMod 15) ≠ 0) hguard,
+    succProbability_fnpCorrectnessGame_nonUnit_eq (by decide : 1 < 3) (by decide : 1 < 5)
+      (by decide : (3 * 5).Coprime (3 * 5).totient) le_rfl⟩
+
+example :
+    ∃ c ∈ (ProbComp.eval (fnpClientMsg 1 ({0} : Finset (ZMod 15)))).support,
+      Game.IndistinguishableWithin
+        (fun (D : ∀ _ : ℕ, (Fin 1 → (ZMod (15 ^ 2))ˣ) → Game) κ =>
+          (ProbComp.eval (fnpServerResp c (fun _ : Fin 1 => (1 : ZMod 15)))).bind (D κ))
+        (fun (D : ∀ _ : ℕ, (Fin 1 → (ZMod (15 ^ 2))ˣ) → Game) κ =>
+          (ProbComp.eval (fnpSim ({0} ∩ Finset.image (fun _ : Fin 1 => (1 : ZMod 15))
+            Finset.univ) 1)).bind (D κ))
+        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) := by
+  obtain ⟨c, hc⟩ := (ProbComp.eval (fnpClientMsg 1 ({0} : Finset (ZMod 15)))).support_nonempty
+  have hguard : fnpUnitGuard ({0} : Finset (ZMod 15)) 1 := by
+    simp [fnpUnitGuard, fnpRootPoly]
+  exact ⟨c, hc, fnpServerPrivacy_indistinguishableWithin (fun _ => 15) (fun _ => 1)
+    (fun _ => 1) (fun _ => {0}) (fun _ _ => 1) (fun _ => c)
+    (fun _ => le_rfl) (fun _ => hc) (fun _ => Function.injective_of_subsingleton _)
+    (fun _ _ _ => hguard)⟩
+
+example :
+    (¬ fnpUnitGuard ({0} : Finset (ZMod (3 * 5))) 3) ∧
+    (∃ c ∈ (ProbComp.eval (fnpClientMsg 1 ({0} : Finset (ZMod (3 * 5))))).support,
+      Game.advantage
+        ((ProbComp.eval (fnpServerResp c (fun _ : Fin 1 => (3 : ZMod (3 * 5))))).bind
+          (fnpFactorServerDistinguisher (3 * 5) (3 * 5).totient 3))
+        ((ProbComp.eval (fnpSim ({0} ∩ Finset.image (fun _ : Fin 1 => (3 : ZMod (3 * 5)))
+          Finset.univ) 1)).bind (fnpFactorServerDistinguisher (3 * 5) (3 * 5).totient 3)) =
+        1 - (3 : ℝ≥0)⁻¹ ∧
+      ¬ Game.IndistinguishableWithin
+        (fun (D : (Fin 1 → (ZMod ((3 * 5) ^ 2))ˣ) → Game) _ =>
+          (ProbComp.eval (fnpServerResp c (fun _ : Fin 1 => (3 : ZMod (3 * 5))))).bind D)
+        (fun (D : (Fin 1 → (ZMod ((3 * 5) ^ 2))ˣ) → Game) _ =>
+          (ProbComp.eval (fnpSim ({0} ∩ Finset.image (fun _ : Fin 1 => (3 : ZMod (3 * 5)))
+            Finset.univ) 1)).bind D)
+        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0))) := by
+  obtain ⟨c, hc⟩ :=
+    (ProbComp.eval (fnpClientMsg 1 ({0} : Finset (ZMod (3 * 5))))).support_nonempty
+  have hfact := advantage_fnpFactorServerDistinguisher_eq (by decide : 1 < 3)
+    (by decide : 1 < 5) (by decide : (3 * 5).Coprime (3 * 5).totient) le_rfl hc
+  refine ⟨hfact.1, c, hc, hfact.2,
+    not_fnpServerPrivacy_indistinguishableWithin_of_nonUnit (by decide : 1 < 3)
+      (by decide : 1 < 5) (by decide : (3 * 5).Coprime (3 * 5).totient) le_rfl hc
+      (by
+        rw [← NNReal.coe_lt_coe, NNReal.coe_sub (inv_le_one_of_one_le₀ (by norm_num))]
+        norm_num)⟩
+
+example :
+    (¬ Function.Injective (fun _ : Fin 2 => (0 : ZMod 15))) ∧
+    (∃ c ∈ (ProbComp.eval (fnpClientMsg 1 ({0} : Finset (ZMod 15)))).support,
+      Game.advantage
+        ((ProbComp.eval (fnpServerResp c (fun _ : Fin 2 => (0 : ZMod 15)))).bind
+          (fnpRepeatServerDistinguisher 15 (15 : ℕ).totient))
+        ((ProbComp.eval (fnpSim ({0} ∩ Finset.image (fun _ : Fin 2 => (0 : ZMod 15))
+          Finset.univ) 2)).bind (fnpRepeatServerDistinguisher 15 (15 : ℕ).totient)) =
+        1 - (15 : ℝ≥0)⁻¹ ∧
+      ¬ Game.IndistinguishableWithin
+        (fun (D : (Fin 2 → (ZMod (15 ^ 2))ˣ) → Game) _ =>
+          (ProbComp.eval (fnpServerResp c (fun _ : Fin 2 => (0 : ZMod 15)))).bind D)
+        (fun (D : (Fin 2 → (ZMod (15 ^ 2))ˣ) → Game) _ =>
+          (ProbComp.eval (fnpSim ({0} ∩ Finset.image (fun _ : Fin 2 => (0 : ZMod 15))
+            Finset.univ) 2)).bind D)
+        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0))) := by
+  obtain ⟨c, hc⟩ := (ProbComp.eval (fnpClientMsg 1 ({0} : Finset (ZMod 15)))).support_nonempty
+  have hrep := advantage_fnpRepeatServerDistinguisher_eq (by decide : 1 < 15)
+    (by decide : (15 : ℕ).Coprime (15 : ℕ).totient) le_rfl hc
+  refine ⟨hrep.1, c, hc, hrep.2,
+    not_fnpServerPrivacy_indistinguishableWithin_of_nonInjective (by decide : 1 < 15)
+      (by decide : (15 : ℕ).Coprime (15 : ℕ).totient) le_rfl hc
+      (by
+        rw [← NNReal.coe_lt_coe, NNReal.coe_sub (inv_le_one_of_one_le₀ (by norm_num))]
+        norm_num)⟩
+
+example :
+    (∃ post : ((ℕ × List Bool) × ℕ) × ChoiceOut (List ℕ) → ChoiceOut ℕ,
+      ComputableInPolyTime post
+        (encProd (encProd (encProd encUnary encBits) encUnary)
+          (encChoiceOut (encList encNat)))
+        (encChoiceOut encNat) ∧
+      ProbComp.eval ((fnpWordHybridAdversary (fun _ => 1) breakFNP35).choose 1 (encNat 35)) =
+        ProbComp.eval (do
+          let slot ← ProbComp.sampleDyadicIndex (1 + 1)
+          let choice ← breakFNP35.choose 1 (encNat 35)
+          return post (((1, encNat 35), slot), choice))) ∧
+    (∃ (samp : ℕ × List Bool × List Bool → ProbComp (List (List Bool) × List (List Bool)))
+      (prep : (ℕ × List Bool × List Bool) × (List (List Bool) × List (List Bool)) →
+        ℕ × List Bool × List Bool)
+      (post : ((ℕ × List Bool × List Bool) × (List (List Bool) × List (List Bool))) ×
+        Bool → Bool),
+      Probability.IsPPTOn Encryption.encGuessInput
+        (encProd (encList encBits) (encList encBits)) samp ∧
+      ComputableInPolyTime prep
+        (encProd Encryption.encGuessInput (encProd (encList encBits) (encList encBits)))
+        Encryption.encGuessInput ∧
+      ComputableInPolyTime post
+        (encProd (encProd Encryption.encGuessInput
+          (encProd (encList encBits) (encList encBits))) encBool) encBool ∧
+      ∀ state ct,
+        ProbComp.eval ((fnpWordHybridAdversary (fun _ => 1) breakFNP35).guess 1 state ct) =
+          ProbComp.eval (do
+            let pair ← samp (1, state, ct)
+            let ⟨n', st', ct'⟩ := prep ((1, state, ct), pair)
+            let b ← breakFNP35.guess n' st' ct'
+            return post (((1, state, ct), pair), b))) := by
+  have hnX : ComputableInPolyTime (fun _ : ℕ => 1) encUnary encUnary := by realize_ppt
+  obtain ⟨postC, hC, heqC⟩ := exists_fnpWordHybridAdversary_choose_decomp hnX
+  obtain ⟨samp, prep, postG, hs, hp, hg, heqG⟩ := exists_fnpWordHybridAdversary_guess_decomp
+  exact ⟨⟨postC, hC, heqC breakFNP35 1 (encNat 35)⟩,
+    ⟨samp, prep, postG, hs, hp, hg, fun st ct => heqG (fun _ => 1) breakFNP35 1 st ct⟩⟩
+
+example :
+    ∃ ovC ovG : SampleKeepStageOverhead,
+      ∃ B : StageControlProfile,
+        PolynomiallyBounded (fnpStageControlProfile ovC ovG B).choose.profile ∧
+        PolynomiallyBounded (fnpStageControlProfile ovC ovG B).guess.profile ∧
+        ∀ n, WithinStageControl encNat n (fnpStageControlProfile ovC ovG B)
+          (fnpWordHybridAdversary (fun _ => 1) breakFNP35) := by
+  have hnX : ComputableInPolyTime (fun _ : ℕ => 1) encUnary encUnary := by realize_ppt
+  obtain ⟨B, hBc, hBg, hwB⟩ := isPPT_breakFNP35.exists_withinStageControl
+  obtain ⟨ovC, ovG, hlift⟩ := exists_withinStageControl_fnpWordHybridAdversary hnX
+  exact ⟨ovC, ovG, B,
+    fnpStageControlProfile_choose_polynomiallyBounded ovC ovG hBc,
+    fnpStageControlProfile_guess_polynomiallyBounded ovC ovG hBg,
+    fun n => hlift n breakFNP35 B (hwB n)⟩
+
+example :
+    fnpConcreteClientError 1 (1 / 24) 7 < 1 ∧
+    fnpNativeConcreteClientError 1 (1 / 24) 16 < 1 := by
+  have hdy : Probability.dyadicSize (1 + 1) ≤ 6 := Probability.dyadicSize_le (1 + 1)
+  have hε : 2 * (Probability.dyadicSize (1 + 1) : ℝ≥0) * (1 / 24) ≤ 1 / 2 := by
+    have hle : (Probability.dyadicSize (1 + 1) : ℝ≥0) ≤ 6 := by exact_mod_cast hdy
+    calc 2 * (Probability.dyadicSize (1 + 1) : ℝ≥0) * (1 / 24)
+        ≤ 2 * 6 * (1 / 24) :=
+          mul_le_mul_of_nonneg_right
+            (mul_le_mul_of_nonneg_left hle (by norm_num)) (by norm_num)
+      _ = 1 / 2 := by norm_num
+  refine ⟨fnpConcreteClientError_lt_one_of_bounds hε (by omega),
+    fnpNativeConcreteClientError_lt_one_of_bounds hε (by omega)⟩
+
+example :
+    (∃ ovC ovG kGlue sGlue c d,
+      ∀ {keyGen : ℕ → ProbComp (List Bool × List Bool)} {setup : ℕ → PMF Desc}
+        {εKey : ℕ → ℝ≥0} {εDCR : ℕ → ControlProfile → ℝ≥0},
+        (∀ n, Probability.CloseTo ((ProbComp.eval (keyGen n)).map Prod.fst)
+          ((setup n).map fun d => encNat d.modulus) (εKey n)) →
+        (∀ n, ∀ d ∈ (setup n).support, n ≤ d.p.size ∧ n ≤ d.q.size) →
+        Game.IndistinguishableWithin (dcrRealGame setup) (dcrRandomGame setup)
+          Paillier.WithinDCRControl εDCR →
+        Game.IndistinguishableWithin
+          (fun A n => ProbComp.eval
+            (gameOn (fnpValidClientSets fun _ => 1) keyGen (fnpWordClientMsg fun _ => 1) A false n))
+          (fun A n => ProbComp.eval
+            (gameOn (fnpValidClientSets fun _ => 1) keyGen (fnpWordClientMsg fun _ => 1) A true n))
+          (WithinStageControl (encList encNat))
+          fun n B => (Probability.dyadicSize (1 + 1) : ℝ≥0) *
+            (2 * εDCR n (twoStageWrapperControlProfile kGlue sGlue c d
+              (fnpStageControlProfile ovC ovG B)) + (2 * εKey n + 10 / 2 ^ n))) ∧
+    (∃ ovC ovG kGlue sGlue c d,
+      ∀ {gen : ℕ → ProbComp Desc} {εDCR : ℕ → ControlProfile → ℝ≥0},
+        (∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size) →
+        Game.IndistinguishableWithin (dcrRealGame fun n => ProbComp.eval (gen n))
+          (dcrRandomGame fun n => ProbComp.eval (gen n)) Paillier.WithinDCRControl εDCR →
+        Game.IndistinguishableWithin
+          (fun A n => ProbComp.eval (gameOn (fnpValidClientSets fun _ => 1) (Paillier.keyGen gen)
+            (fnpWordClientMsg fun _ => 1) A false n))
+          (fun A n => ProbComp.eval (gameOn (fnpValidClientSets fun _ => 1) (Paillier.keyGen gen)
+            (fnpWordClientMsg fun _ => 1) A true n))
+          (WithinStageControl (encList encNat))
+          fun n B => fnpConcreteClientError 1
+            (εDCR n (twoStageWrapperControlProfile kGlue sGlue c d
+              (fnpStageControlProfile ovC ovG B))) n) ∧
+    ¬ Game.IndistinguishableWithin
+        (fun D n => ProbComp.eval (gameOn Paillier.validMessages
+          (Paillier.keyGen fun _ => pure desc35) Paillier.encrypt D false n))
+        (fun D n => ProbComp.eval (gameOn Paillier.validMessages
+          (Paillier.keyGen fun _ => pure desc35) Paillier.encrypt D true n))
+        (WithinStageControl encNat) (fun _ _ => (0 : ℝ≥0)) := by
+  have hnX : ComputableInPolyTime (fun _ : ℕ => 1) encUnary encUnary := by realize_ppt
+  obtain ⟨ovC, ovG, hof⟩ :=
+    fnpWordClient_indcpaControlWithin_of_paillier hnX (Paillier.keyGen fun _ => pure desc35)
+  have hpk : (ProbComp.eval (Paillier.keyGen (fun _ => pure desc35) 5)).map Prod.fst =
+      PMF.pure (encNat desc35.modulus) := by
+    simp [Paillier.keyGen, ProbComp.eval_pure]
+  have hnpa := not_fnpWordClient_indistinguishableWithin_const desc35 hpk (nX := fun _ => 1)
+    le_rfl (ε := fun _ _ => (0 : ℝ≥0)) (fun _ _ => by norm_num)
+  refine ⟨fnpWordClient_indcpaControlWithin_of_closeTo hnX,
+    fnpWordClient_indcpaControlWithin_paillier hnX, fun hCPA => hnpa ?_⟩
+  simpa only [mul_zero] using hof hCPA
+
+example (hDCRNat : Game.IndistinguishableWithin (dcrRealGame Paillier.balancedModulusSetup)
+      (dcrRandomGame Paillier.balancedModulusSetup) Paillier.WithinDCRControl
+      (fun _ _ => (1 / 24 : ℝ≥0))) :
+    Encryption.advantage (gameOn (fnpValidClientSets fun _ => 1) Paillier.nativeKeyGen
+      (fnpWordClientMsg fun _ => 1) breakFNP35) 16 < 1 := by
+  have hnX : ComputableInPolyTime (fun _ : ℕ => 1) encUnary encUnary := by realize_ppt
+  obtain ⟨ovC, ovG, kGlue, sGlue, c, d, hconc⟩ :=
+    fnpWordClient_indcpaControlWithin_nativePaillier hnX hDCRNat
+  obtain ⟨B, _, _, hwB⟩ := isPPT_breakFNP35.exists_withinStageControl
+  have hdy : Probability.dyadicSize (1 + 1) ≤ 6 := Probability.dyadicSize_le (1 + 1)
+  have hε : 2 * (Probability.dyadicSize (1 + 1) : ℝ≥0) * (1 / 24) ≤ 1 / 2 := by
+    have hle : (Probability.dyadicSize (1 + 1) : ℝ≥0) ≤ 6 := by exact_mod_cast hdy
+    calc 2 * (Probability.dyadicSize (1 + 1) : ℝ≥0) * (1 / 24)
+        ≤ 2 * 6 * (1 / 24) :=
+          mul_le_mul_of_nonneg_right
+            (mul_le_mul_of_nonneg_left hle (by norm_num)) (by norm_num)
+      _ = 1 / 2 := by norm_num
+  exact (hconc 16 B breakFNP35 (hwB 16)).trans_lt
+    (fnpNativeConcreteClientError_lt_one_of_bounds hε (by omega))
+
+example :
+    ¬ Game.IndistinguishableWithin
+        (fun D n => ProbComp.eval (gameOn Paillier.validMessages
+          (Paillier.keyGen fun _ => pure desc35) Paillier.encrypt D false n))
+        (fun D n => ProbComp.eval (gameOn Paillier.validMessages
+          (Paillier.keyGen fun _ => pure desc35) Paillier.encrypt D true n))
+        (WithinStageControl encNat) (fun _ _ => (0 : ℝ≥0)) := by
+  have hnX : ComputableInPolyTime (fun _ : ℕ => 1) encUnary encUnary := by realize_ppt
+  intro hCPA
+  have hsec := fnpWordClientPrivate_of_paillierControlWithin hnX hCPA
+    (fun _ _ _ => negligible_zero)
+  have hneg := hsec (fnpTotientCPAAdv desc35.p desc35.q)
+    (isPPT_fnpTotientCPAAdv desc35.p desc35.q)
+  have hadv : (fun m => Encryption.advantage (gameOn (fnpValidClientSets fun _ => 1)
+      (Paillier.keyGen fun _ => pure desc35) (fnpWordClientMsg fun _ => 1)
+      (fnpTotientCPAAdv desc35.p desc35.q)) m) = fun _ => 1 := funext fun m =>
+    advantage_fnpWordClientGame_totientCPAAdv_eq_one desc35 (by
+      simp [Paillier.keyGen, ProbComp.eval_pure]) le_rfl
+  rw [hadv] at hneg
+  exact not_negligible_const one_ne_zero hneg
+
+example {gen : ℕ → ProbComp Desc}
+    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (hDCR : Game.IndistinguishableWithin (dcrRealGame fun n => ProbComp.eval (gen n))
+      (dcrRandomGame fun n => ProbComp.eval (gen n)) Paillier.WithinDCRControl
+      (fun _ _ => (0 : ℝ≥0)))
+    (hDCRNat : Game.IndistinguishableWithin (dcrRealGame Paillier.balancedModulusSetup)
+      (dcrRandomGame Paillier.balancedModulusSetup) Paillier.WithinDCRControl
+      (fun _ _ => (0 : ℝ≥0))) :
+    Negligible (fun n => Encryption.advantage (gameOn (fnpValidClientSets fun _ => 1)
+      (Paillier.keyGen gen) (fnpWordClientMsg fun _ => 1) (fnpTotientCPAAdv 5 7)) n) ∧
+    Negligible (fun n => Encryption.advantage (gameOn (fnpValidClientSets fun _ => 1)
+      Paillier.nativeKeyGen (fnpWordClientMsg fun _ => 1) (fnpTotientCPAAdv 5 7)) n) := by
+  have hnX : ComputableInPolyTime (fun _ : ℕ => 1) encUnary encUnary := by realize_ppt
+  have hzero : ∀ b : ControlProfile,
+      PolynomiallyBounded b.profile → Negligible (fun _ : ℕ => (0 : ℝ≥0)) :=
+    fun _ _ => negligible_zero
+  exact ⟨fnpWordClientPrivate_of_dcrControlWithin hnX hsize hDCR hzero _
+      (isPPT_fnpTotientCPAAdv 5 7),
+    fnpWordClientPrivate_native_of_dcrControlWithin hnX hDCRNat hzero _
+      (isPPT_fnpTotientCPAAdv 5 7)⟩
+
+example :
+    Encryption.advantage (gameOn (fnpValidClientSets fun _ => 0) Paillier.nativeKeyGen
+      (fnpWordClientMsg fun _ => 0) (fnpTotientCPAAdv 5 7)) 5 = 0 :=
+  advantage_fnpWordClientGame_eq_zero_of_nX_zero Paillier.nativeKeyGen (fnpTotientCPAAdv 5 7) rfl
+
+example :
+    (fnpTotientCPAAdv 5 7).IsPPT (encList encNat) ∧
+    Encryption.advantage (gameOn (fnpValidClientSets fun _ => 1)
+      (Paillier.keyGen fun _ => pure desc35) (fnpWordClientMsg fun _ => 1)
+      (fnpTotientCPAAdv desc35.p desc35.q)) 5 = 1 ∧
+    Encryption.advantage (gameOn (fnpValidClientSets fun _ => 1) Paillier.nativeKeyGen
+      (fnpWordClientMsg fun _ => 1) (fnpTotientCPAAdv 5 7)) 2 = 1 := by
+  have hpk : (ProbComp.eval (Paillier.keyGen (fun _ => pure desc35) 5)).map Prod.fst =
+      PMF.pure (encNat desc35.modulus) := by
+    simp [Paillier.keyGen, ProbComp.eval_pure]
+  exact ⟨isPPT_fnpTotientCPAAdv 5 7,
+    advantage_fnpWordClientGame_totientCPAAdv_eq_one desc35 hpk le_rfl,
+    advantage_nativeFNPWordClientGame_totientCPAAdv_lt_three (by omega) le_rfl⟩
+
+example :
+    ¬ Game.IndistinguishableWithin
+      (fun A m => ProbComp.eval (gameOn (fnpValidClientSets fun _ => 1)
+        (Paillier.keyGen fun _ => pure desc35) (fnpWordClientMsg fun _ => 1) A false m))
+      (fun A m => ProbComp.eval (gameOn (fnpValidClientSets fun _ => 1)
+        (Paillier.keyGen fun _ => pure desc35) (fnpWordClientMsg fun _ => 1) A true m))
+      (WithinStageControl (encList encNat)) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  have hpk : (ProbComp.eval (Paillier.keyGen (fun _ => pure desc35) 5)).map Prod.fst =
+      PMF.pure (encNat desc35.modulus) := by
+    simp [Paillier.keyGen, ProbComp.eval_pure]
+  exact not_fnpWordClient_indistinguishableWithin_const desc35 hpk le_rfl (fun _ _ => by norm_num)
+
+end ConcreteTests
