@@ -87,21 +87,9 @@ private theorem spanDual_spec (Λ : Submodule ℤ E) [DiscreteTopology Λ] :
     DiscreteTopology (spanDual Λ) ∧
       Submodule.span ℝ ((spanDual Λ : Submodule ℤ E) : Set E) = Submodule.span ℝ (Λ : Set E) := by
   let V := Submodule.span ℝ (Λ : Set E)
-  let LV : Submodule ℤ V := Λ.comap (V.subtype.restrictScalars ℤ)
-  let e : LV ≃ₜ Λ := {
-    toFun := fun x ↦ ⟨(x.val : E), x.property⟩
-    invFun := fun z ↦ ⟨⟨(z : E), Submodule.subset_span z.property⟩, z.property⟩
-    left_inv := fun _ ↦ rfl
-    right_inv := fun _ ↦ rfl
-    continuous_toFun := (continuous_subtypeVal.comp continuous_subtypeVal).subtype_mk _
-    continuous_invFun := (continuous_subtypeVal.subtype_mk _).subtype_mk _
-  }
-  have : DiscreteTopology LV := e.discreteTopology_iff.mpr inferInstance
-  have : IsZLattice ℝ LV := ⟨by
-    refine Submodule.map_injective_of_injective V.injective_subtype ?_
-    have himg : (V.subtype '' (LV : Set V)) = (Λ : Set E) :=
-      Set.ext fun y ↦ ⟨fun ⟨_, hx, h⟩ ↦ h ▸ hx, fun hy ↦ ⟨⟨y, Submodule.subset_span hy⟩, hy, rfl⟩⟩
-    rw [Submodule.map_span, Submodule.map_top, Submodule.range_subtype, himg]⟩
+  let LV := restrictToSpan Λ
+  have : DiscreteTopology LV := discreteTopology_restrictToSpan Λ
+  have : IsZLattice ℝ LV := isZLattice_restrictToSpan Λ
   let DV := LinearMap.BilinForm.dualSubmodule (innerₗ V) LV
   have : DiscreteTopology DV := discreteTopology_dualSubmodule LV
   have : IsZLattice ℝ DV := isZLattice_dualSubmodule LV

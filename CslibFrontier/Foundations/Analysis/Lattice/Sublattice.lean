@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.GramSchmidtOrtho
 public import CslibFrontier.Foundations.Analysis.Lattice.Minimum
 
+import CslibFrontier.Foundations.Analysis.Lattice.Dual
+
 /-!
 # Saturated sublattices, orthogonal quotients, and Gram–Schmidt volume bounds
 
@@ -46,13 +48,14 @@ product `∏ i, ‖gramSchmidt ℝ b i‖` of a `ℤ`-basis `b` (which equals `�
   `ZLattice.prod_norm_gramSchmidt_quotient_le`: basis invariance, multiplicativity over saturated
   sublattices, bounded-linear-image bounds, and quotient volume bounds.
 * `ZLattice.minimum_le_sqrt_mul_prod_gramSchmidt_rpow`: Minkowski's first theorem for an
-  arbitrary-rank discrete lattice with basis `b : Fin k → E` (`0 < k`).
+  arbitrary-rank discrete lattice with basis `b : Fin k → E` (`0 < k`,
+  [AnthropicLattices2026P02] Section 2.1, Fact 2.1(e)–(f), p. 20).
 
 ## References
 
-* Section 2 of the second paper of `anthropics/formal-math/lattices`, *Approximate search SVP
-  reduces to SIS and SIVP and, quantumly, to LWE and GapSVP*, and
-  [Lattices.lean](https://github.com/anthropics/formal-math/blob/6bb031d7ecd6f25331359cd20e5d4333f389da9b/lattices/PaperDefs/Common/Lattices.lean)
+* [Anthropic, *Approximate search SVP reduces to SIS and SIVP and, quantumly, to LWE and
+  GapSVP*][AnthropicLattices2026P02], Section 2.1 (Fact 2.1(e)–(f), (h) and Lemma 2.2, pp. 19–21),
+  and [Lattices.lean](https://github.com/anthropics/formal-math/blob/6bb031d7ecd6f25331359cd20e5d4333f389da9b/lattices/PaperDefs/Common/Lattices.lean)
   (Apache-2.0); all proofs here are written natively on `cslib-frontier`'s lattice and
   Gram–Schmidt APIs.
 -/
@@ -159,34 +162,6 @@ theorem discreteTopology_span_int {k : ℕ} {b : Fin k → E} (hli : LinearIndep
   }
   exact e.discreteTopology_iff.mp hdisc
 
-/-- Pullback of `Λ` to its own real span `Submodule.span ℝ (Λ : Set E)`. -/
-private abbrev spanPullback (Λ : Submodule ℤ E) :
-    Submodule ℤ (Submodule.span ℝ (Λ : Set E)) :=
-  Λ.comap ((Submodule.span ℝ (Λ : Set E)).subtype.restrictScalars ℤ)
-
-private def spanPullbackHomeomorph (Λ : Submodule ℤ E) : spanPullback Λ ≃ₜ Λ where
-  toFun x := ⟨(x.val : E), x.property⟩
-  invFun z := ⟨⟨(z : E), Submodule.subset_span z.property⟩, z.property⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
-  continuous_toFun := (continuous_subtypeVal.comp continuous_subtypeVal).subtype_mk _
-  continuous_invFun := (continuous_subtypeVal.subtype_mk _).subtype_mk _
-
-private theorem discreteTopology_spanPullback (Λ : Submodule ℤ E) [DiscreteTopology Λ] :
-    DiscreteTopology (spanPullback Λ) :=
-  (spanPullbackHomeomorph Λ).discreteTopology_iff.mpr inferInstance
-
-private theorem isZLattice_spanPullback (Λ : Submodule ℤ E) [DiscreteTopology Λ] :
-    have : DiscreteTopology (spanPullback Λ) := discreteTopology_spanPullback Λ
-    IsZLattice ℝ (spanPullback Λ) := by
-  have : DiscreteTopology (spanPullback Λ) := discreteTopology_spanPullback Λ
-  refine ⟨Submodule.map_injective_of_injective (Submodule.span ℝ (Λ : Set E)).injective_subtype ?_⟩
-  have himg : ((Submodule.span ℝ (Λ : Set E)).subtype '' (spanPullback Λ : Set _)) =
-      (Λ : Set E) := by
-    ext y
-    exact ⟨fun ⟨_, hx, h⟩ ↦ h ▸ hx, fun hy ↦ ⟨⟨y, Submodule.subset_span hy⟩, hy, rfl⟩⟩
-  rw [Submodule.map_span, Submodule.map_top, Submodule.range_subtype, himg]
-
 /-- Every discrete `ℤ`-submodule `Λ` admits an `ℝ`-linearly independent `ℤ`-basis of cardinality
 `finrank ℝ (Submodule.span ℝ (Λ : Set E))`. -/
 theorem exists_basis_of_discrete [FiniteDimensional ℝ E] (Λ : Submodule ℤ E)
@@ -194,20 +169,20 @@ theorem exists_basis_of_discrete [FiniteDimensional ℝ E] (Λ : Submodule ℤ E
     ∃ b : Fin (finrank ℝ (Submodule.span ℝ (Λ : Set E))) → E,
       LinearIndependent ℝ b ∧ Submodule.span ℤ (Set.range b) = Λ := by
   classical
-  have : DiscreteTopology (spanPullback Λ) := discreteTopology_spanPullback Λ
-  have : IsZLattice ℝ (spanPullback Λ) := isZLattice_spanPullback Λ
+  have : DiscreteTopology (restrictToSpan Λ) := discreteTopology_restrictToSpan Λ
+  have : IsZLattice ℝ (restrictToSpan Λ) := isZLattice_restrictToSpan Λ
   let V := Submodule.span ℝ (Λ : Set E)
-  let bZ := Free.chooseBasis ℤ (spanPullback Λ)
+  let bZ := Free.chooseBasis ℤ (restrictToSpan Λ)
   let bR := bZ.ofZLatticeBasis ℝ
-  let e : Fin (finrank ℝ V) ≃ Free.ChooseBasisIndex ℤ (spanPullback Λ) :=
+  let e : Fin (finrank ℝ V) ≃ Free.ChooseBasisIndex ℤ (restrictToSpan Λ) :=
     Fintype.equivOfCardEq (by rw [Fintype.card_fin, ← finrank_eq_card_basis bR])
   refine ⟨fun i ↦ (bR (e i) : E),
     (bR.linearIndependent.comp e e.injective).map' V.subtype (Submodule.ker_subtype V), ?_⟩
-  have hspanV : Submodule.span ℤ (Set.range (bR ∘ e)) = spanPullback Λ := by
+  have hspanV : Submodule.span ℤ (Set.range (bR ∘ e)) = restrictToSpan Λ := by
     rw [Set.range_comp, e.range_eq_univ, Set.image_univ]
     exact bZ.ofZLatticeBasis_span ℝ
   have hmap : Submodule.span ℤ (Set.range fun i ↦ (bR (e i) : E)) =
-      (spanPullback Λ).map (V.subtype.restrictScalars ℤ) := by
+      (restrictToSpan Λ).map (V.subtype.restrictScalars ℤ) := by
     have h1 := congrArg (Submodule.map (V.subtype.restrictScalars ℤ)) hspanV
     rw [Submodule.map_span] at h1
     rw [← h1]
@@ -280,15 +255,28 @@ theorem prod_norm_gramSchmidt_eq_of_span_eq {k₁ k₂ : ℕ} {b₁ : Fin k₁ �
   exact le_antisymm (prod_norm_gramSchmidt_le_of_span_le h₂ heq.ge)
     (prod_norm_gramSchmidt_le_of_span_le h₁ heq.le)
 
-private theorem sub_starProjection_orth_mem {K : Submodule ℝ E} [K.HasOrthogonalProjection]
-    (x : E) : Kᗮ.starProjection x - x ∈ K := by
-  have heq : Kᗮ.starProjection x - x = -K.starProjection x := by
-    calc Kᗮ.starProjection x - x
-        = Kᗮ.starProjection x - (K.starProjection x + Kᗮ.starProjection x) := by
-          rw [Submodule.starProjection_add_starProjection_orthogonal (K := K) x]
-      _ = -K.starProjection x := by abel
-  rw [heq]
-  exact K.neg_mem (Submodule.starProjection_apply_mem K x)
+private theorem norm_gramSchmidt_le_of_sub_mem {k : ℕ} (g : Fin k → E) (j : Fin k) {u : E}
+    (hdiff : u - g j ∈ Submodule.span ℝ (g '' Set.Iio j)) :
+    ‖gramSchmidt ℝ g j‖ ≤ ‖u‖ := by
+  set W := Submodule.span ℝ (g '' Set.Iio j)
+  have : FiniteDimensional ℝ W :=
+    FiniteDimensional.span_of_finite ℝ (Set.Finite.image _ (Set.toFinite _))
+  have : CompleteSpace W := FiniteDimensional.completeSpace ℝ W
+  have : W.HasOrthogonalProjection := Submodule.HasOrthogonalProjection.ofCompleteSpace W
+  have hsub : Wᗮ.starProjection u - u ∈ W := by
+    have heq : Wᗮ.starProjection u - u = -W.starProjection u := by
+      calc Wᗮ.starProjection u - u
+          = Wᗮ.starProjection u - (W.starProjection u + Wᗮ.starProjection u) := by
+            rw [Submodule.starProjection_add_starProjection_orthogonal (K := W) u]
+        _ = -W.starProjection u := by abel
+    exact heq ▸ W.neg_mem (Submodule.starProjection_apply_mem W u)
+  have hmem : Wᗮ.starProjection u - g j ∈ W := by
+    have heq : Wᗮ.starProjection u - g j = (Wᗮ.starProjection u - u) + (u - g j) := by abel
+    exact heq ▸ W.add_mem hsub hdiff
+  have hproj : gramSchmidt ℝ g j = Wᗮ.starProjection u :=
+    (eq_gramSchmidt_of_sub_mem_of_mem_orthogonal hmem
+      (Submodule.starProjection_apply_mem _ _)).symm
+  exact hproj ▸ Wᗮ.norm_starProjection_apply_le u
 
 variable [FiniteDimensional ℝ E]
 
@@ -530,29 +518,14 @@ theorem prod_norm_gramSchmidt_map_le {E' : Type*} [NormedAddCommGroup E']
   have hpow : c ^ k = ∏ _i : Fin k, c := by simp
   rw [hpow, ← Finset.prod_mul_distrib]
   refine Finset.prod_le_prod₀ (fun _ _ ↦ norm_nonneg _) fun i _ ↦ ?_
-  set W := Submodule.span ℝ ((f ∘ b) '' Set.Iio i)
-  have : FiniteDimensional ℝ W :=
-    FiniteDimensional.span_of_finite ℝ (Set.Finite.image _ (Set.toFinite _))
-  have : CompleteSpace W := FiniteDimensional.completeSpace ℝ W
-  have : W.HasOrthogonalProjection := Submodule.HasOrthogonalProjection.ofCompleteSpace W
   have hgs_mem : gramSchmidt ℝ b i ∈ Submodule.span ℝ (Set.range b) :=
     span_gramSchmidt ℝ b ▸ Submodule.subset_span ⟨i, rfl⟩
-  have hdiff : f (gramSchmidt ℝ b i) - f (b i) ∈ W := by
+  have hdiff : f (gramSchmidt ℝ b i) - (f ∘ b) i ∈ Submodule.span ℝ ((f ∘ b) '' Set.Iio i) := by
+    change f (gramSchmidt ℝ b i) - f (b i) ∈ _
     rw [← map_sub]
     have h1 := Submodule.mem_map_of_mem (f := f) (gramSchmidt_sub_mem_span_Iio ℝ b i)
     rwa [Submodule.map_span, ← Set.image_comp] at h1
-  have hproj : gramSchmidt ℝ (f ∘ b) i = Wᗮ.starProjection (f (gramSchmidt ℝ b i)) := by
-    have hmem : Wᗮ.starProjection (f (gramSchmidt ℝ b i)) - (f ∘ b) i ∈ W := by
-      have heq : Wᗮ.starProjection (f (gramSchmidt ℝ b i)) - (f ∘ b) i =
-          (Wᗮ.starProjection (f (gramSchmidt ℝ b i)) - f (gramSchmidt ℝ b i)) +
-          (f (gramSchmidt ℝ b i) - f (b i)) := by abel
-      exact heq ▸ W.add_mem (sub_starProjection_orth_mem _) hdiff
-    exact (eq_gramSchmidt_of_sub_mem_of_mem_orthogonal hmem
-      (Submodule.starProjection_apply_mem _ _)).symm
-  calc ‖gramSchmidt ℝ (f ∘ b) i‖
-      = ‖Wᗮ.starProjection (f (gramSchmidt ℝ b i))‖ := congrArg norm hproj
-    _ ≤ ‖f (gramSchmidt ℝ b i)‖ := Wᗮ.norm_starProjection_apply_le _
-    _ ≤ c * ‖gramSchmidt ℝ b i‖ := hf _ hgs_mem
+  exact (norm_gramSchmidt_le_of_sub_mem (f ∘ b) i hdiff).trans (hf _ hgs_mem)
 
 omit [FiniteDimensional ℝ E] in
 private theorem exists_pivot_subfamily {k : ℕ} (v : Fin k → E) :
@@ -648,25 +621,14 @@ theorem prod_norm_gramSchmidt_quotient_le {k r : ℕ} {b : Fin k → E} {q : Fin
       ≤ ∏ j, ‖gramSchmidt ℝ (v ∘ σ) j‖ := prod_norm_gramSchmidt_le_of_span_le hvσ_li hle
     _ ≤ ∏ _j : Fin r', M := Finset.prod_le_prod₀ (fun _ _ ↦ norm_nonneg _) fun j _ ↦ ?_
     _ = M ^ r' := by simp
-  set W := Submodule.span ℝ ((v ∘ σ) '' Set.Iio j)
-  have hdiff : π (gramSchmidt ℝ b (σ j)) - (v ∘ σ) j ∈ W := by
+  have hdiff : π (gramSchmidt ℝ b (σ j)) - (v ∘ σ) j ∈
+      Submodule.span ℝ ((v ∘ σ) '' Set.Iio j) := by
     change π (gramSchmidt ℝ b (σ j)) - π (b (σ j)) ∈ Submodule.span ℝ ((v ∘ σ) '' Set.Iio j)
     rw [hvσ_pre j, ← map_sub]
     have h1 := Submodule.mem_map_of_mem (f := π) (gramSchmidt_sub_mem_span_Iio ℝ b (σ j))
     rwa [Submodule.map_span, ← Set.image_comp] at h1
-  have hproj : gramSchmidt ℝ (v ∘ σ) j = Wᗮ.starProjection (π (gramSchmidt ℝ b (σ j))) := by
-    have hmem : Wᗮ.starProjection (π (gramSchmidt ℝ b (σ j))) - (v ∘ σ) j ∈ W := by
-      have heq : Wᗮ.starProjection (π (gramSchmidt ℝ b (σ j))) - (v ∘ σ) j =
-          (Wᗮ.starProjection (π (gramSchmidt ℝ b (σ j))) - π (gramSchmidt ℝ b (σ j))) +
-          (π (gramSchmidt ℝ b (σ j)) - (v ∘ σ) j) := by abel
-      exact heq ▸ W.add_mem (sub_starProjection_orth_mem _) hdiff
-    exact (eq_gramSchmidt_of_sub_mem_of_mem_orthogonal hmem
-      (Submodule.starProjection_apply_mem _ _)).symm
-  calc ‖gramSchmidt ℝ (v ∘ σ) j‖
-      = ‖Wᗮ.starProjection (π (gramSchmidt ℝ b (σ j)))‖ := congrArg norm hproj
-    _ ≤ ‖π (gramSchmidt ℝ b (σ j))‖ := Wᗮ.norm_starProjection_apply_le _
-    _ ≤ ‖gramSchmidt ℝ b (σ j)‖ := (Submodule.span ℝ (Λ₁ : Set E))ᗮ.norm_starProjection_apply_le _
-    _ ≤ M := hgs (σ j)
+  exact (norm_gramSchmidt_le_of_sub_mem (v ∘ σ) j hdiff).trans
+    (((Submodule.span ℝ (Λ₁ : Set E))ᗮ.norm_starProjection_apply_le _).trans (hgs (σ j)))
 
 private theorem covolume_eq_prod_norm_gramSchmidt {k : ℕ} [Nonempty (Fin k)]
     {b : Fin k → EuclideanSpace ℝ (Fin k)}
@@ -697,7 +659,8 @@ private theorem covolume_eq_prod_norm_gramSchmidt {k : ℕ} [Nonempty (Fin k)]
 
 omit [FiniteDimensional ℝ E] in
 /-- Minkowski's first theorem for an arbitrary-rank discrete lattice with `ℤ`-basis
-`b : Fin k → E` (`0 < k`): `λ₁(Λ) ≤ √k · (∏ i, ‖b*ᵢ‖)^{1/k}`. -/
+`b : Fin k → E` (`0 < k`): `λ₁(Λ) ≤ √k · (∏ i, ‖b*ᵢ‖)^{1/k}`
+([AnthropicLattices2026P02], Section 2.1, Fact 2.1(e)–(f), p. 20). -/
 theorem minimum_le_sqrt_mul_prod_gramSchmidt_rpow {k : ℕ} (hk : 0 < k) {b : Fin k → E}
     (hli : LinearIndependent ℝ b) {Λ : Submodule ℤ E}
     (hspan : Submodule.span ℤ (Set.range b) = Λ) :
