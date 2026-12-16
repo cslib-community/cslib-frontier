@@ -100,23 +100,16 @@ theorem interpret_id_congr (answer answer' : (q : ι) → spec q) (program : Ora
 
 /-! ### Extensionality from deterministic stateful semantics -/
 
-/-- A query-counting stateful handler never decreases its counter. -/
-private theorem le_snd_run_interpret_count [∀ q, Inhabited (spec q)] (p : OracleComp spec α)
-    (n : ℕ) :
-    n ≤ ((interpret (m := StateM ℕ) (fun q => ((fun k => (default, k + 1)) : StateM ℕ (spec q)))
-      p).run n).2 := by
-  induction p using PFunctor.FreeM.induction generalizing n with
-  | pure _ => exact le_rfl
-  | lift_bind q cont ih =>
-    change n ≤ ((interpret (m := StateM ℕ)
-      (fun q => ((fun k => (default, k + 1)) : StateM ℕ (spec q))) (cont default)).run (n + 1)).2
-    exact (Nat.le_succ n).trans (ih default (n + 1))
+/-- Stateful handler that records the first query made and answers every call with `default`. -/
+private def firstQueryStep [∀ q, Inhabited (spec q)] (q : ι) (s : Option ι) :
+    spec q × Option ι :=
+  (default, s.or (some q))
 
 /-- A handler recording the first query keeps an already-recorded query unchanged. -/
 private theorem snd_run_interpret_firstQuery_some [∀ q, Inhabited (spec q)]
     (p : OracleComp spec α) (q₀ : ι) :
     ((interpret (m := StateM (Option ι))
-      (fun q => ((fun s => (default, s.or (some q))) : StateM (Option ι) (spec q)))
+      (fun q => (firstQueryStep q : StateM (Option ι) (spec q)))
       p).run (some q₀)).2 = some q₀ := by
   induction p using PFunctor.FreeM.induction with
   | pure _ => rfl
@@ -158,32 +151,30 @@ theorem eq_of_interpret_stateM_eq [∀ q, Inhabited (spec q)] {p₁ p₂ : Oracl
       have h0 := congrArg Prod.fst (h Unit (fun _ _ => (default, ())) ())
       exact congrArg PFunctor.FreeM.pure h0
     | liftBind q cont =>
-      have h0 := congrArg Prod.snd (h ℕ (fun _ k => (default, k + 1)) 0)
-      have h1 : 1 ≤ ((interpret (m := StateM ℕ)
-          (fun _ => ((fun k => (default, k + 1)) : StateM ℕ _)) (cont default)).run 1).2 :=
-        le_snd_run_interpret_count (cont default) 1
-      change 0 = ((interpret (m := StateM ℕ)
-        (fun _ => ((fun k => (default, k + 1)) : StateM ℕ _)) (cont default)).run 1).2 at h0
-      omega
+      have h0 := congrArg Prod.snd (h (Option ι) firstQueryStep none)
+      change none = ((interpret (m := StateM (Option ι))
+        (fun q => (firstQueryStep q : StateM (Option ι) (spec q))) (cont default)).run
+        (some q)).2 at h0
+      rw [snd_run_interpret_firstQuery_some] at h0
+      cases h0
   | lift_bind q₁ cont₁ ih =>
     cases p₂ with
     | pure b =>
-      have h0 := congrArg Prod.snd (h ℕ (fun _ k => (default, k + 1)) 0)
-      have h1 : 1 ≤ ((interpret (m := StateM ℕ)
-          (fun _ => ((fun k => (default, k + 1)) : StateM ℕ _)) (cont₁ default)).run 1).2 :=
-        le_snd_run_interpret_count (cont₁ default) 1
-      change ((interpret (m := StateM ℕ)
-        (fun _ => ((fun k => (default, k + 1)) : StateM ℕ _)) (cont₁ default)).run 1).2 = 0 at h0
-      omega
+      have h0 := congrArg Prod.snd (h (Option ι) firstQueryStep none)
+      change ((interpret (m := StateM (Option ι))
+        (fun q => (firstQueryStep q : StateM (Option ι) (spec q))) (cont₁ default)).run
+        (some q₁)).2 = none at h0
+      rw [snd_run_interpret_firstQuery_some] at h0
+      cases h0
     | liftBind q₂ cont₂ =>
       have hq : q₁ = q₂ := by
-        have h0 := congrArg Prod.snd (h (Option ι) (fun q s => (default, s.or (some q))) none)
+        have h0 := congrArg Prod.snd (h (Option ι) firstQueryStep none)
         change ((interpret (m := StateM (Option ι))
-            (fun q => ((fun s => (default, s.or (some q))) : StateM (Option ι) (spec q)))
-            (cont₁ default)).run (some q₁)).2 =
+            (fun q => (firstQueryStep q : StateM (Option ι) (spec q))) (cont₁ default)).run
+            (some q₁)).2 =
           ((interpret (m := StateM (Option ι))
-            (fun q => ((fun s => (default, s.or (some q))) : StateM (Option ι) (spec q)))
-            (cont₂ default)).run (some q₂)).2 at h0
+            (fun q => (firstQueryStep q : StateM (Option ι) (spec q))) (cont₂ default)).run
+            (some q₂)).2 at h0
         rw [snd_run_interpret_firstQuery_some, snd_run_interpret_firstQuery_some] at h0
         exact Option.some.inj h0
       subst hq

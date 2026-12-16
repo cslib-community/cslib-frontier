@@ -40,8 +40,6 @@ classes.
   `a ≤ c * b + d → c₁ * a + c₂ ≤ c₁ * c * b + (c₁ * d + c₂)`.
 * `Nat.add_one_pow_le_two_pow_mul_add`: `(n + 1) ^ k ≤ 2 ^ k * n ^ k + 2 ^ k`.
 * `Nat.le_affine_sqrt_of_sq_le`: `x ^ 2 ≤ C * (y + 1) → x ≤ (C + 1) * Nat.sqrt y + (C + 1)`.
-* `Nat.affineClass`, `Nat.affineClass_mono_of_le_mul_add`, `Nat.affineClass_mono`,
-  `Nat.affineClass_mono_of_eventually_le`: affine `O(t)` closure of a bound-monotone family.
 -/
 
 public section
@@ -106,36 +104,5 @@ theorem le_affine_sqrt_of_sq_le {x y C : ℕ} (h : x ^ 2 ≤ C * (y + 1)) :
     omega
   rw [Nat.mul_add, Nat.mul_one] at hx
   exact hx
-
-/-- The affine `O(t)` closure of a bound-indexed family of sets `F : (ℕ → ℕ) → Set β`:
-elements lying in `F (fun n => c₁ * t n + c₂)` for some constants `c₁ c₂ : ℕ`. -/
-abbrev affineClass {β : Type*} (F : (ℕ → ℕ) → Set β) (t : ℕ → ℕ) : Set β :=
-  {x | ∃ c₁ c₂ : ℕ, x ∈ F fun n => c₁ * t n + c₂}
-
-/-- An affine-closed class of a bound-monotone family absorbs constant factors: a bound
-`t₁ n ≤ C * t₂ n + C` puts `affineClass F t₁` inside `affineClass F t₂`. -/
-theorem affineClass_mono_of_le_mul_add {β : Type*} {F : (ℕ → ℕ) → Set β}
-    (hmono : ∀ {f g : ℕ → ℕ}, (∀ n, f n ≤ g n) → F f ⊆ F g)
-    {t₁ t₂ : ℕ → ℕ} {C : ℕ} (h : ∀ n, t₁ n ≤ C * t₂ n + C) :
-    affineClass F t₁ ⊆ affineClass F t₂ := by
-  rintro x ⟨c₁, c₂, hx⟩
-  exact ⟨c₁ * C, c₁ * C + c₂,
-    hmono (fun n => mul_add_le_mul_add_of_le_mul_add (h n) c₁ c₂) hx⟩
-
-/-- An affine-closed class of a bound-monotone family is monotone in the bound. -/
-theorem affineClass_mono {β : Type*} {F : (ℕ → ℕ) → Set β}
-    (hmono : ∀ {f g : ℕ → ℕ}, (∀ n, f n ≤ g n) → F f ⊆ F g)
-    {t₁ t₂ : ℕ → ℕ} (h : ∀ n, t₁ n ≤ t₂ n) :
-    affineClass F t₁ ⊆ affineClass F t₂ :=
-  affineClass_mono_of_le_mul_add hmono (C := 1) fun n => by have := h n; omega
-
-/-- An affine-closed class of a bound-monotone family depends on the bound only eventually:
-finitely many exceptions are absorbed by the additive constant. -/
-theorem affineClass_mono_of_eventually_le {β : Type*} {F : (ℕ → ℕ) → Set β}
-    (hmono : ∀ {f g : ℕ → ℕ}, (∀ n, f n ≤ g n) → F f ⊆ F g)
-    {t₁ t₂ : ℕ → ℕ} (h : ∀ᶠ n in atTop, t₁ n ≤ t₂ n) :
-    affineClass F t₁ ⊆ affineClass F t₂ :=
-  let ⟨_, hC⟩ := exists_le_mul_add_of_eventually_le h
-  affineClass_mono_of_le_mul_add hmono hC
 
 end Nat

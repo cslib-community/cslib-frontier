@@ -68,28 +68,23 @@ theorem mem_DSPACE_iff {s : ℕ → ℕ} : A ∈ DSPACE enc s ↔
   obtain ⟨t', h'⟩ := ComputableInTimeAndSpace.exists_time_of_length (s := fun n => c₁ * s n + c₂) h
   exact ⟨c₁, c₂, t', h'⟩
 
-/-- Fixed-bound deterministic space is monotone in the space bound. -/
-private theorem dspaceBound_mono {f g : ℕ → ℕ} (h : ∀ n, f n ≤ g n) :
-    {A : Set α | ∃ t : ℕ → ℕ,
-        DecidableInTimeAndSpace A enc (fun a => t (enc a).length) fun a => f (enc a).length} ⊆
-      {A : Set α | ∃ t : ℕ → ℕ,
-        DecidableInTimeAndSpace A enc (fun a => t (enc a).length) fun a => g (enc a).length} :=
-  fun _ ⟨t, hA⟩ => ⟨t, ComputableInTimeAndSpace.mono hA (fun _ => le_rfl) fun _ => h _⟩
-
 /-- `DSPACE` absorbs constant factors: a bound `s₁ n ≤ C * s₂ n + C` puts `DSPACE enc s₁` inside
 `DSPACE enc s₂`. -/
 theorem DSPACE_mono_of_le_mul_add {s₁ s₂ : ℕ → ℕ} {C : ℕ} (h : ∀ n, s₁ n ≤ C * s₂ n + C) :
-    DSPACE enc s₁ ⊆ DSPACE enc s₂ :=
-  Nat.affineClass_mono_of_le_mul_add dspaceBound_mono h
+    DSPACE enc s₁ ⊆ DSPACE enc s₂ := by
+  rintro A ⟨c₁, c₂, t, hA⟩
+  exact ⟨c₁ * C, c₁ * C + c₂, t, ComputableInTimeAndSpace.mono hA (fun _ => le_rfl)
+    fun _ => Nat.mul_add_le_mul_add_of_le_mul_add (h _) c₁ c₂⟩
 
 /-- `DSPACE` is monotone in the space bound. -/
 theorem DSPACE_mono {s₁ s₂ : ℕ → ℕ} (h : ∀ n, s₁ n ≤ s₂ n) : DSPACE enc s₁ ⊆ DSPACE enc s₂ :=
-  Nat.affineClass_mono dspaceBound_mono h
+  DSPACE_mono_of_le_mul_add (C := 1) fun n => by have := h n; omega
 
 /-- `DSPACE` only depends on the space bound eventually: the finitely many other values are
 absorbed by the additive constant. -/
 theorem DSPACE_mono_of_eventually_le {s₁ s₂ : ℕ → ℕ} (h : ∀ᶠ n in atTop, s₁ n ≤ s₂ n) :
     DSPACE enc s₁ ⊆ DSPACE enc s₂ :=
-  Nat.affineClass_mono_of_eventually_le dspaceBound_mono h
+  let ⟨_, hC⟩ := Nat.exists_le_mul_add_of_eventually_le h
+  DSPACE_mono_of_le_mul_add hC
 
 end Cslib.Complexity
