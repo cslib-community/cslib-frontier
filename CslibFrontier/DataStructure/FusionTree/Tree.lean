@@ -27,7 +27,6 @@ Singleton branches are collapsed, so leaves need not all have the same depth.
 * `Tree.keys`, `Tree.minimum`, `Tree.height`, `Tree.slots`: stored keys, cached first key, height
   and scalar-slot count of a tree.
 * `Tree.Valid`: occupancy and cached first-key invariants.
-* `Tree.OrderedValid`: the structural invariant together with nondecreasing keys.
 * `Tree.join`, `Tree.chunks`, `Tree.buildAux`: node formation, block splitting and recursive
   height-bounded tree construction.
 * `Tree.build`: executable construction from a list, with branching parameter `B`.
@@ -66,7 +65,7 @@ def keys : Tree → List ℕ
   | .leaf xs => xs
   | .node _ cs => cs.flatMap keys
 
-/-- Cached first key, with zero used for an empty leaf. It is minimal under `OrderedValid`. -/
+/-- Cached first key, with zero used for an empty leaf. -/
 def minimum : Tree → ℕ
   | .leaf xs => xs.headD 0
   | .node m _ => m
@@ -106,10 +105,6 @@ def Valid (B : ℕ) : Tree → Prop
   | .node m cs =>
     2 ≤ cs.length ∧ cs.length ≤ B ∧ m = (cs.flatMap keys).headD 0 ∧
       ∀ t ∈ cs, Valid B t ∧ t.keys ≠ []
-
-/-- A structurally valid tree with nondecreasing keys, as required for predecessor search. -/
-def OrderedValid (B : ℕ) (t : Tree) : Prop :=
-  Valid B t ∧ t.keys.Pairwise (· ≤ ·)
 
 /-- Form a node, collapsing groups of zero or one child. -/
 def join : List Tree → Tree
@@ -310,19 +305,6 @@ theorem minimum_eq_headD {B : ℕ} {t : Tree} (ht : Valid B t) :
   | node m cs =>
     simp only [Valid] at ht
     simpa only [minimum, keys] using ht.2.2.1
-
-/-- On an ordered valid tree the cached first key is at most every stored key. -/
-theorem OrderedValid.minimum_le {B k : ℕ} {t : Tree} (ht : OrderedValid B t)
-    (hk : k ∈ t.keys) : t.minimum ≤ k := by
-  rw [minimum_eq_headD ht.1]
-  have hs := ht.2
-  generalize t.keys = xs at hs hk ⊢
-  cases xs with
-  | nil => simp at hk
-  | cons x xs =>
-    rcases List.mem_cons.mp hk with rfl | hk
-    · exact le_rfl
-    · exact (List.pairwise_cons.mp hs).1 _ hk
 
 /-- `listPredecessor` returns `none` iff every element of the list exceeds `q`. -/
 theorem listPredecessor_eq_none_iff (q : ℕ) (xs : List ℕ) :

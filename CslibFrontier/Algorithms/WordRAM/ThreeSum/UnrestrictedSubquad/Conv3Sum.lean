@@ -1120,8 +1120,8 @@ private theorem exec_unrestrictedConv3SumCode (input : List ℤ) (W : ℕ)
 /-! ## Headline Theorems for Unrestricted Convolution-3SUM -/
 
 /-- **Headline Theorem (Unrestricted Convolution-3SUM `DecidesInTime`):**
-`unrestrictedConv3SumProgram` decides one-array Convolution-3SUM for arbitrary `W`-bit signed
-integers (`|z| < 2^(W-6)`, `W ≥ max 8 (6 * Nat.clog 2 (n + 2))`) within
+`unrestrictedConv3SumProgram` decides one-array Convolution-3SUM for inputs satisfying
+`conv3SumAdmissible` (`|z| < 2^(W-6)`, `W ≥ max 8 (6 * Nat.clog 2 (n + 2))`) within
 `unrestrictedConv3SumSteps input.length + 1` instructions. -/
 theorem unrestrictedConv3SumProgram_decidesInTime :
     unrestrictedConv3SumProgram.DecidesInTime (fun _ (input : List ℤ) => input.map Signed.encode)
@@ -1248,8 +1248,8 @@ theorem tendsto_unrestrictedConv3SumSteps_div_sq_zero :
 
 /-- **Headline Theorem (Uniform Subquadratic `UniformDecidableInO` for Unrestricted
   Convolution-3SUM):**
-Unrestricted `W`-bit signed Convolution-3SUM is uniformly decidable on `Basis.standard` in
-`O(n^2 (log log n)^2 / log n)` instructions. -/
+Convolution-3SUM inputs satisfying `conv3SumAdmissible` are uniformly decidable on
+`Basis.standard` in `O(n^2 (log log n)^2 / log n)` instructions. -/
 theorem uniformDecidableInO_unrestrictedConv3Sum :
     UniformDecidableInO .standard
       {input : List ℤ | Cslib.Algorithms.ThreeSum.Convolution input.length (fun i => input.getD i

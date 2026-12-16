@@ -247,7 +247,11 @@ theorem not_meets_halfPower_reading {P Q : ℝ[X]} (hQ : Q.natDegree ≤ 2) {c :
 exceeds 1 and is still 1/26 at the stopband edge. -/
 example :
     let spec : LowPassSpec := ⟨1, 5, 10, 20⟩
-    spec.Satisfies 1 (1 + X) ∧ ¬ spec.SatisfiesAtPeak 1 (1 + X) := by
+    spec.Satisfies 1 (1 + X) ∧
+      ¬ ∃ c > 0,
+        MeetsGainSpec 1 (1 + X) spec.passEdge spec.stopEdge
+          (10 ^ ((spec.ripple : ℝ) / 10)) (10 ^ ((spec.atten : ℝ) / 10)) c ∧
+        ∃ ω ∈ Set.Icc (0 : ℝ) spec.passEdge, gainSq 1 (1 + X) ω = c := by
   intro spec
   have hp : (spec.passEdge : ℝ) = 1 := by norm_num [spec]
   have hs : (spec.stopEdge : ℝ) = 5 := by norm_num [spec]

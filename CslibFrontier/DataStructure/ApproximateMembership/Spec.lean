@@ -56,7 +56,7 @@ zero false negatives for `y`.
 * `Cslib.DataStructure.ApproximateMembership.NoFalseNegatives`,
   `Cslib.DataStructure.ApproximateMembership.PositiveAt`,
   `Cslib.DataStructure.ApproximateMembership.spec`: pathwise zero-false-negative invariant,
-  per-query false-positive event, and `ObliviousSequenceSpec`.
+  per-query positive-answer event, and `ObliviousSequenceSpec`.
 
 ## Main results
 

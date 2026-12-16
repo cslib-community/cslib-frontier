@@ -160,26 +160,16 @@ private noncomputable def lruFifoMixture : RandStrategy (problem (Fin 4) 3) :=
   (Cslib.Probability.PMF.uniformOfFintype Bool).map fun coin =>
     if coin then lruStrategy 3 (by omega) else fifoStrategy 3 (by omega)
 
-example : ¬ lruFifoMixture.HasCompetitiveRatioFrom ∅ (9 / 5) := by
-  rintro ⟨_, _, b, hb, hcomp⟩
+example {b : ℝ≥0∞} (hb : b ≠ ⊤) :
+    ¬ lruFifoMixture.IsCompetitiveFrom ∅ (9 / 5) b := by
   refine fin_not_isCompetitiveFrom_empty_rand_of_lt (k := 3) (n := 4) (by omega)
-    lruFifoMixture ?_ hb hcomp
+    lruFifoMixture ?_ hb
   have hH3 : (harmonic 3 : ℝ) = 11 / 6 := by
     simp only [harmonic_succ, harmonic_zero]; norm_num
   have h95 : ((9 : ℝ≥0∞) / 5) = ENNReal.ofReal (9 / 5) := by
     rw [ENNReal.ofReal_div_of_pos (by norm_num), ENNReal.ofReal_ofNat, ENNReal.ofReal_ofNat]
   rw [hH3, h95]
   exact (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).mpr (by norm_num)
-
--- Capacity one excludes a two-page start, even if all nonempty schedules are impossible.
-example (A : DetStrategy (problem (Fin 4) 1)) :
-    ¬ A.HasCompetitiveRatioFrom {0, 1} 0 := by
-  intro h
-  have hcard : ({0, 1} : Finset (Fin 4)).card ≤ 1 := h.1
-  exact (by decide : ¬ ({0, 1} : Finset (Fin 4)).card ≤ 1) hcard
-
-example (B : BehavioralStrategy (problem (Fin 4) 1)) :
-    ¬ B.HasCompetitiveRatioFrom ∅ ⊤ := fun h => h.2.1 rfl
 
 -- Generalized hypotheses: `S.card > k + 1`, `s₀ ⊄ S`, `M ⊄ S`, omitted `0 < k`, `k = 0`, and
 -- omitted `ValidCache` on `[]`.

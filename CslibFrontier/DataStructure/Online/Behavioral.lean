@@ -50,7 +50,6 @@ Adaptive adversaries and Kuhn-type equivalence with `RandStrategy` are not forma
   costs in `ℝ≥0∞`.
 * `BehavioralStrategy.runMemDist`, `BehavioralStrategy.expectedCostDist`: evolution and expected
   continuation cost from a probability distribution over controller memories.
-* `BehavioralStrategy.HasCompetitiveRatioFrom`: a competitive ratio from an admissible start.
 * `BehavioralStrategy.IsCompetitiveFrom`, `BehavioralStrategy.IsCompetitive`,
   `BehavioralStrategy.IsCompetitiveAnyInit`: expected competitiveness against an oblivious
   adversary.
@@ -242,17 +241,11 @@ theorem expectedCostDist_append (μ : PMF B.Mem) (reqs₁ reqs₂ : List P.Req) 
 
 /-- `B` is `(c, b)`-competitive from `s₀` against an oblivious adversary when its expected cost on
 every request sequence is at most `c` times any valid offline schedule's cost from `s₀`, plus
-`b`. This inequality accepts any start and extended coefficients. Use `HasCompetitiveRatioFrom`
-for an admissible start and finite coefficients. -/
+`b`. This inequality accepts any start and extended coefficients. -/
 @[expose]
 def IsCompetitiveFrom (s₀ : P.State) (c b : ℝ≥0∞) : Prop :=
   ∀ reqs offStates, P.ValidSchedule s₀ reqs offStates →
     B.expectedCost s₀ reqs ≤ c * P.scheduleCost s₀ reqs offStates + b
-
-/-- Ratio `c` from an admissible initial state, allowing a finite additive constant. -/
-@[expose]
-def HasCompetitiveRatioFrom (s₀ : P.State) (c : ℝ≥0∞) : Prop :=
-  P.ValidInit s₀ ∧ c ≠ ⊤ ∧ ∃ b, b ≠ ⊤ ∧ B.IsCompetitiveFrom s₀ c b
 
 /-- `B` is `(c, b)`-competitive against an oblivious adversary when it is `(c, b)`-competitive from
 every admissible initial state `s₀` shared with the offline schedule. -/
