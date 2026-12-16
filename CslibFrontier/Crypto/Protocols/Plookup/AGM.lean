@@ -494,34 +494,23 @@ private theorem computableInPolyTime_buildAGMTranscriptBreak (P : PairingGroupFa
             (encProd encPlookupAlgCommit₂
               (encProd encPlookupAlgCommit₃ (encProd encNat encPlookupOpenWords))))))
       encPlookupTranscriptBreak := by
+  let T := ℕ × QSDHInput P × PlookupAlgCommit₁ × PlookupAlgCommit₂ ×
+    PlookupAlgCommit₃ × ℕ × PlookupOpenWords
   let encIn := encProd encUnary
     (encProd (encQSDHInput P)
       (encProd encPlookupAlgCommit₁
         (encProd encPlookupAlgCommit₂
           (encProd encPlookupAlgCommit₃ (encProd encNat encPlookupOpenWords)))))
-  have hn : ComputableInPolyTime
-      (fun x : ℕ × QSDHInput P × PlookupAlgCommit₁ × PlookupAlgCommit₂ ×
-          PlookupAlgCommit₃ × ℕ × PlookupOpenWords => x.1) encIn encUnary := by realize_ppt
-  have hinp : ComputableInPolyTime
-      (fun x : ℕ × QSDHInput P × PlookupAlgCommit₁ × PlookupAlgCommit₂ ×
-          PlookupAlgCommit₃ × ℕ × PlookupOpenWords => x.2.1)
-      encIn (encQSDHInput P) := by realize_ppt
-  have hdesc : ComputableInPolyTime
-      (fun x : ℕ × QSDHInput P × PlookupAlgCommit₁ × PlookupAlgCommit₂ ×
-          PlookupAlgCommit₃ × ℕ × PlookupOpenWords => x.2.1.desc)
-      encIn P.G₀.encDesc := by realize_ppt
+  have hn : ComputableInPolyTime (fun x : T => x.1) encIn encUnary := by realize_ppt
+  have hinp : ComputableInPolyTime (fun x : T => x.2.1) encIn (encQSDHInput P) := by realize_ppt
+  have hdesc : ComputableInPolyTime (fun x : T => x.2.1.desc) encIn P.G₀.encDesc := by realize_ppt
   have hpows : ComputableInPolyTime
-      (fun x : ℕ × QSDHInput P × PlookupAlgCommit₁ × PlookupAlgCommit₂ ×
-          PlookupAlgCommit₃ × ℕ × PlookupOpenWords => x.2.1.powers)
-      encIn (encList encBits) := by realize_ppt
+      (fun x : T => x.2.1.powers) encIn (encList encBits) := by realize_ppt
   have hq : ComputableInPolyTime
-      (fun x : ℕ × QSDHInput P × PlookupAlgCommit₁ × PlookupAlgCommit₂ ×
-          PlookupAlgCommit₃ × ℕ × PlookupOpenWords => P.G₀.order x.2.1.desc)
-      encIn encNat := P.G₀.computableInPolyTime_order.comp hdesc
+      (fun x : T => P.G₀.order x.2.1.desc) encIn encNat :=
+    P.G₀.computableInPolyTime_order.comp hdesc
   have hω : ComputableInPolyTime
-      (fun x : ℕ × QSDHInput P × PlookupAlgCommit₁ × PlookupAlgCommit₂ ×
-          PlookupAlgCommit₃ × ℕ × PlookupOpenWords => spec.ω x.1 x.2.1.desc)
-      encIn encNat := spec.ω_ppt.comp (hn.prod hdesc)
+      (fun x : T => spec.ω x.1 x.2.1.desc) encIn encNat := spec.ω_ppt.comp (hn.prod hdesc)
   have hinterp := computableInPolyTime_plookupTableInterpCoeffs P spec hn hdesc
   have hcap := computableInPolyTime_elemLenBound P.G₀ hdesc
   have hcommT := P.G₀.computableInPolyTime_evalPowers hcap hdesc hinterp hpows
@@ -590,7 +579,6 @@ private theorem plookupTableInterpCoeffs_spec {P : PairingGroupFamily} {spec : P
   let ops := FieldOps.zmodBinOps q
   let nodes := powVecWord q (d + 2) (spec.ω n desc)
   have : Fact q.Prime := ⟨P.G₀.prime_order desc⟩
-  have : NeZero q := ⟨(P.G₀.prime_order desc).ne_zero⟩
   have hω := spec.isPrimitiveRoot_ω n desc hdesc
   have htlen := spec.table_length n desc hdesc
   have hnodes : nodes = List.ofFn fun i : Fin (d + 2) => (ω ^ i.val).val :=
@@ -602,48 +590,54 @@ private theorem plookupTableInterpCoeffs_spec {P : PairingGroupFamily} {spec : P
   let fInterp := Polynomial.ofNatCoeffList q (plookupTableInterpCoeffs P spec n desc)
   have hlaw : ops.Lawful (Nat.cast : ℕ → ZMod q) q := FieldOps.zmodBinOps_lawful
   have hnodeCast : ∀ i (hi : i < nodes.length),
-      ((nodes.getD i ops.zero : ℕ) : ZMod q) = ω ^ i := by
-    intro i hi
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
-    simp only [Option.getD_some, hnodes, List.getElem_ofFn, ZMod.natCast_zmod_val]
+      ((nodes.getD i ops.zero : ℕ) : ZMod q) = ω ^ i := fun i hi => by
+    rw [List.getD_eq_getElem _ _ hi]
+    simp only [hnodes, List.getElem_ofFn, ZMod.natCast_zmod_val]
   have hinj : Pairwise fun i j : Fin nodes.length =>
       ((nodes.getD i.val ops.zero : ℕ) : ZMod q) ≠
-        ((nodes.getD j.val ops.zero : ℕ) : ZMod q) := by
-    intro i j hij
-    rw [hnodeCast i.val i.isLt, hnodeCast j.val j.isLt]
-    intro heq
-    exact hij (Fin.ext (hω.pow_inj (hnodesLen ▸ i.isLt) (hnodesLen ▸ j.isLt) heq))
+        ((nodes.getD j.val ops.zero : ℕ) : ZMod q) := fun i j hij heq => hij <| by
+    rw [hnodeCast i.val i.isLt, hnodeCast j.val j.isLt] at heq
+    exact Fin.ext (hω.pow_inj (hnodesLen ▸ i.isLt) (hnodesLen ▸ j.isLt) heq)
   have hdegF : fInterp.degree < (Finset.univ : Finset (Fin (d + 2))).card := by
     simpa [fInterp, plookupTableInterpCoeffs, Polynomial.ofNatCoeffList, hnodesLen] using
       FieldOps.degree_ofCoeffList_interp_lt ops (Nat.cast : ℕ → ZMod q) nodes (spec.table n desc)
-  have heval (k : Fin (d + 2)) :
-      fInterp.eval (PolynomialIOP.subgroupNodes (d + 2) ω k) = plookupTableVec spec n desc k := by
-    change fInterp.eval (ω ^ k.val) = plookupTableVec spec n desc k
-    have hk : k.val < (spec.table n desc).length := by rw [htlen]; exact k.isLt
-    have hkn : k.val < nodes.length := by rw [hnodesLen]; exact k.isLt
-    have he := hlaw.eval_ofCoeffList_interp (y := spec.table n desc) hinj hkn
-    rw [hnodeCast k.val hkn] at he
-    simpa [fInterp, plookupTableInterpCoeffs, Polynomial.ofNatCoeffList,
-      plookupTableVec, List.getD_eq_getElem?_getD, hk] using he
-  have hvInj : Set.InjOn (PolynomialIOP.subgroupNodes (d + 2) ω)
-      (Finset.univ : Finset (Fin (d + 2))) := (PolynomialIOP.subgroupNodes_injective hω).injOn
   have hdegT : (plookupInterp d ω (plookupTableVec spec n desc)).degree <
       (Finset.univ : Finset (Fin (d + 2))).card := by
-    by_cases ht0 : plookupInterp d ω (plookupTableVec spec n desc) = 0
-    · simp only [ht0, Polynomial.degree_zero, Finset.card_univ, Fintype.card_fin]
-      exact WithBot.bot_lt_coe _
-    · rw [Polynomial.degree_eq_natDegree ht0, Finset.card_univ, Fintype.card_fin]
-      exact_mod_cast lt_of_le_of_lt (natDegree_plookupInterp_le _) (Nat.lt_succ_self _)
-  have heqF := _root_.Lagrange.eq_interpolate (v := PolynomialIOP.subgroupNodes (d + 2) ω)
-    hvInj hdegF
-  have heqT := _root_.Lagrange.eq_interpolate (v := PolynomialIOP.subgroupNodes (d + 2) ω)
-    hvInj hdegT
+    refine Polynomial.degree_le_natDegree.trans_lt ?_
+    rw [Finset.card_univ, Fintype.card_fin]
+    exact_mod_cast (natDegree_plookupInterp_le (d := d) (ω := ω)
+      (plookupTableVec spec n desc)).trans_lt (Nat.lt_succ_self _)
+  have hvInj : Set.InjOn (PolynomialIOP.subgroupNodes (d + 2) ω)
+      (Finset.univ : Finset (Fin (d + 2))) := (PolynomialIOP.subgroupNodes_injective hω).injOn
   change fInterp = plookupInterp d ω (plookupTableVec spec n desc)
-  rw [heqF, heqT]
+  rw [_root_.Lagrange.eq_interpolate hvInj hdegF, _root_.Lagrange.eq_interpolate hvInj hdegT]
   refine congrArg (_root_.Lagrange.interpolate Finset.univ (PolynomialIOP.subgroupNodes (d + 2) ω))
     (funext fun k => ?_)
-  rw [heval k]
-  exact (eval_plookupInterp hω (plookupTableVec spec n desc) k).symm
+  have hkn : k.val < nodes.length := hnodesLen.symm ▸ k.isLt
+  have hk : k.val < (spec.table n desc).length := htlen.symm ▸ k.isLt
+  have he := hlaw.eval_ofCoeffList_interp (y := spec.table n desc) hinj hkn
+  rw [hnodeCast k.val hkn] at he
+  change fInterp.eval (ω ^ k.val) =
+    (plookupInterp d ω (plookupTableVec spec n desc)).eval (ω ^ k.val)
+  rw [eval_plookupInterp hω]
+  simpa [fInterp, plookupTableInterpCoeffs, Polynomial.ofNatCoeffList, plookupTableVec,
+    List.getD_eq_getElem?_getD, hk, ops, nodes, d] using he
+
+private theorem evalPowers_powerTable_eq_kzgCommit (P : PairingGroupFamily) (desc : P.G₀.Desc)
+    (tSrs : ℕ) (τ : ZMod (P.G₀.order desc)) (cs : List ℕ) (hlen : cs.length ≤ tSrs + 1) :
+    P.G₀.evalPowers (P.G₀.elemLenBound desc) desc cs (P.G₀.powerTable desc tSrs τ) =
+      P.G₀.encode desc
+        (kzgCommit (KZGSRS.setup P desc tSrs τ)
+          (Polynomial.ofNatCoeffList (P.G₀.order desc) cs)) := by
+  have : Fact (P.G₀.order desc).Prime := ⟨P.G₀.prime_order desc⟩
+  have hpowLen : cs.length ≤ (P.G₀.powerTable desc tSrs τ).length := by
+    simpa [P.G₀.length_powerTable] using hlen
+  rw [P.G₀.evalPowers_eq_encode (P.G₀.elemLenBound desc) desc
+    (P.G₀.length_encode_le_elemLenBound desc) cs (P.G₀.powerTable desc tSrs τ)
+    τ (P.G₀.generator desc) hpowLen fun i hi =>
+      P.G₀.getElem_powerTable desc tSrs τ (lt_of_lt_of_le hi hpowLen),
+    kzgCommit_setup (natDegree_ofNatCoeffList_le hlen)]
+  simp only [Polynomial.ofNatCoeffList, Polynomial.eval_ofCoeffList]
 
 private theorem evalPowers_kzgOpenSingle_eq (P : PairingGroupFamily) (desc : P.G₀.Desc)
     (tSrs : ℕ) (τ : ZMod (P.G₀.order desc)) {coeffs : List ℕ} (hlen : coeffs.length ≤ tSrs + 1)
@@ -656,49 +650,45 @@ private theorem evalPowers_kzgOpenSingle_eq (P : PairingGroupFamily) (desc : P.G
   intro q divRes
   have : Fact q.Prime := ⟨P.G₀.prime_order desc⟩
   have hdivLen : divRes.1.length ≤ tSrs + 1 := (polyDivLinear_quot_length_le coeffs).trans hlen
-  have hpowLen : divRes.1.length ≤ (P.G₀.powerTable desc tSrs τ).length := by
-    simpa [P.G₀.length_powerTable] using hdivLen
-  have heval := P.G₀.evalPowers_eq_encode (P.G₀.elemLenBound desc) desc
-    (P.G₀.length_encode_le_elemLenBound desc) divRes.1 (P.G₀.powerTable desc tSrs τ)
-    τ (P.G₀.generator desc) hpowLen fun i hi => by
-      rw [P.G₀.getElem_powerTable desc tSrs τ (lt_of_lt_of_le hi hpowLen)]
-  rw [heval]
-  congr 1
-  have hspec := (PairingGroupFamily.polyDivLinear_negModNat_spec (q := q) z coeffs).1
-  have hquotDeg :
-      (kzgQuotient (Polynomial.ofNatCoeffList q coeffs) (z : ZMod q)).natDegree ≤ tSrs := by
-    rw [← hspec]
-    exact natDegree_ofNatCoeffList_le hdivLen
-  rw [kzgOpenSingle, kzgCommit_setup hquotDeg, ← hspec]
-  simp only [Polynomial.ofNatCoeffList, Polynomial.eval_ofCoeffList]
+  rw [evalPowers_powerTable_eq_kzgCommit P desc tSrs τ divRes.1 hdivLen,
+    (PairingGroupFamily.polyDivLinear_negModNat_spec (q := q) z coeffs).1]
   rfl
 
-private theorem honestSlotWord_valid {P : PairingGroupFamily} {desc : P.G₀.Desc} {tSrs : ℕ}
-    (τ : ZMod (P.G₀.order desc)) {comm : List Bool} {coeffs : List ℕ}
-    (hlen : coeffs.length ≤ tSrs + 1)
-    (hcomm : comm = P.G₀.groupMsmWord desc coeffs (P.G₀.powerTable desc tSrs τ))
+private noncomputable def pubOfSpec (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
+    (n : ℕ) (desc : P.G₀.Desc) (τ : ZMod (P.G₀.order desc)) : PlookupKZGPublicInput P :=
+  ⟨desc, P.G₀.powerTable desc (spec.tSrs n) τ, P.G₁.encode desc (P.G₁.generator desc),
+    P.G₁.encode desc (τ • P.G₁.generator desc), spec.d n, spec.ω n desc, spec.table n desc⟩
+
+private noncomputable def inpOfSpec (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
+    (n : ℕ) (desc : P.G₀.Desc) (τ : ZMod (P.G₀.order desc)) : QSDHInput P :=
+  ⟨desc, P.G₀.powerTable desc (spec.tSrs n) τ, P.G₁.encode desc (τ • P.G₁.generator desc)⟩
+
+private theorem honestSlotWord_valid {P : PairingGroupFamily} (spec : PlookupKZGSpec P)
+    {n : ℕ} {desc : P.G₀.Desc} (τ : ZMod (P.G₀.order desc)) {comm : List Bool}
+    {coeffs : List ℕ} (hlen : coeffs.length ≤ spec.tSrs n + 1)
+    (hcomm : comm = P.G₀.groupMsmWord desc coeffs (P.G₀.powerTable desc (spec.tSrs n) τ))
     (z : ℕ) :
-    IsValidEncodedKZGSlot P desc tSrs τ comm (z : ZMod (P.G₀.order desc))
-        (honestSlotWord P
-          ⟨desc, P.G₀.powerTable desc tSrs τ, P.G₁.encode desc (τ • P.G₁.generator desc)⟩
-          coeffs z) ∧
-      ((honestSlotWord P
-          ⟨desc, P.G₀.powerTable desc tSrs τ, P.G₁.encode desc (τ • P.G₁.generator desc)⟩
-          coeffs z).val : ZMod (P.G₀.order desc)) =
+    IsValidEncodedKZGSlot P desc (spec.tSrs n) τ comm (z : ZMod (P.G₀.order desc))
+        (honestSlotWord P (inpOfSpec P spec n desc τ) coeffs (z % P.G₀.order desc)) ∧
+      ((honestSlotWord P (inpOfSpec P spec n desc τ) coeffs (z % P.G₀.order desc)).val :
+          ZMod (P.G₀.order desc)) =
         (Polynomial.ofNatCoeffList (P.G₀.order desc) coeffs).eval
           (z : ZMod (P.G₀.order desc)) := by
   let q := P.G₀.order desc
   have : Fact q.Prime := ⟨P.G₀.prime_order desc⟩
   let f := Polynomial.ofNatCoeffList q coeffs
-  let srs := KZGSRS.setup P desc tSrs τ
-  have hdiv := PairingGroupFamily.polyDivLinear_negModNat_spec (q := q) z coeffs
-  have hdeg : f.natDegree ≤ tSrs := natDegree_ofNatCoeffList_le hlen
+  let srs := KZGSRS.setup P desc (spec.tSrs n) τ
+  have hdiv := PairingGroupFamily.polyDivLinear_negModNat_spec (q := q) (z % q) coeffs
+  rw [ZMod.natCast_mod] at hdiv
+  have hdeg : f.natDegree ≤ spec.tSrs n := natDegree_ofNatCoeffList_le hlen
   refine ⟨⟨kzgCommit srs f, (kzgOpenSingle srs f (z : ZMod q)).proof,
-    hcomm.trans (groupMsmWord_powerTable_eq_kzgCommit P desc tSrs τ coeffs),
-    evalPowers_kzgOpenSingle_eq P desc tSrs τ hlen z, ?_⟩, hdiv.2⟩
-  dsimp only [honestSlotWord]
-  rw [hdiv.2]
-  exact kzgVerifySingle_openSingle τ hdeg (z : ZMod q)
+    hcomm.trans (groupMsmWord_powerTable_eq_kzgCommit P desc (spec.tSrs n) τ coeffs), ?_, ?_⟩,
+    hdiv.2⟩
+  · simpa only [honestSlotWord, inpOfSpec, ZMod.natCast_mod] using
+      evalPowers_kzgOpenSingle_eq P desc (spec.tSrs n) τ hlen (z % q)
+  · simp only [honestSlotWord, inpOfSpec]
+    rw [hdiv.2]
+    exact kzgVerifySingle_openSingle τ hdeg (z : ZMod q)
 
 private theorem buildAGMTranscriptBreak_commT_eq {P : PairingGroupFamily} {spec : PlookupKZGSpec P}
     {n : ℕ} {desc : P.G₀.Desc} (hdesc : desc ∈ (spec.setup n).support)
@@ -711,29 +701,7 @@ private theorem buildAGMTranscriptBreak_commT_eq {P : PairingGroupFamily} {spec 
       P.G₀.encode desc (kzgCommit (KZGSRS.setup P desc (spec.tSrs n) τ) tPoly) := by
   intro coeffsT tPoly
   have htSpec := plookupTableInterpCoeffs_spec hdesc (P := P) (spec := spec) (n := n)
-  have hpowLen : coeffsT.length ≤ (P.G₀.powerTable desc (spec.tSrs n) τ).length := by
-    simpa [P.G₀.length_powerTable] using htSpec.1
-  have heval := P.G₀.evalPowers_eq_encode (P.G₀.elemLenBound desc) desc
-    (P.G₀.length_encode_le_elemLenBound desc) coeffsT (P.G₀.powerTable desc (spec.tSrs n) τ)
-    τ (P.G₀.generator desc) hpowLen fun i hi => by
-      rw [P.G₀.getElem_powerTable desc (spec.tSrs n) τ (lt_of_lt_of_le hi hpowLen)]
-  rw [heval]
-  congr 1
-  have htDeg : tPoly.natDegree ≤ spec.tSrs n :=
-    (natDegree_plookupInterp_le _).trans (spec.d_le_tSrs n)
-  rw [kzgCommit_setup htDeg]
-  dsimp only [tPoly, coeffsT] at htSpec ⊢
-  rw [← htSpec.2]
-  simp only [Polynomial.ofNatCoeffList, Polynomial.eval_ofCoeffList]
-
-private noncomputable def pubOfSpec (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
-    (n : ℕ) (desc : P.G₀.Desc) (τ : ZMod (P.G₀.order desc)) : PlookupKZGPublicInput P :=
-  ⟨desc, P.G₀.powerTable desc (spec.tSrs n) τ, P.G₁.encode desc (P.G₁.generator desc),
-    P.G₁.encode desc (τ • P.G₁.generator desc), spec.d n, spec.ω n desc, spec.table n desc⟩
-
-private noncomputable def inpOfSpec (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
-    (n : ℕ) (desc : P.G₀.Desc) (τ : ZMod (P.G₀.order desc)) : QSDHInput P :=
-  ⟨desc, P.G₀.powerTable desc (spec.tSrs n) τ, P.G₁.encode desc (τ • P.G₁.generator desc)⟩
+  rw [evalPowers_powerTable_eq_kzgCommit P desc (spec.tSrs n) τ coeffsT htSpec.1, htSpec.2]
 
 private theorem honestPlookupOpenings_valid_and_evals {P : PairingGroupFamily}
     {spec : PlookupKZGSpec P} {n : ℕ} {desc : P.G₀.Desc}
@@ -753,51 +721,30 @@ private theorem honestPlookupOpenings_valid_and_evals {P : PairingGroupFamily}
           (Polynomial.ofNatCoeffList (P.G₀.order desc) c₁.coeffsH₂)
           (Polynomial.ofNatCoeffList (P.G₀.order desc) c₂.coeffsZ)
           (Polynomial.ofNatCoeffList (P.G₀.order desc) c₃.coeffsQ) := by
-  let q := P.G₀.order desc
-  let ω : ZMod q := spec.ω n desc
+  rcases hrep with ⟨hF, hH₁, hH₂, hZ, hQ⟩
   have htSpec := plookupTableInterpCoeffs_spec hdesc (P := P) (spec := spec) (n := n)
-  have hzCast : ((ζ.val % q : ℕ) : ZMod q) = ζ := by
-    rw [ZMod.natCast_mod, ZMod.natCast_zmod_val]
-  have hzsCast : (((spec.ω n desc * ζ.val) % q : ℕ) : ZMod q) = ω * ζ := by
-    rw [ZMod.natCast_mod, Nat.cast_mul, ZMod.natCast_zmod_val]
-  let commT := P.G₀.evalPowers (P.G₀.elemLenBound desc) desc
-    (plookupTableInterpCoeffs P spec n desc) (P.G₀.powerTable desc (spec.tSrs n) τ)
-  have hcommT : commT =
+  have hcommT : P.G₀.evalPowers (P.G₀.elemLenBound desc) desc
+      (plookupTableInterpCoeffs P spec n desc) (P.G₀.powerTable desc (spec.tSrs n) τ) =
       P.G₀.groupMsmWord desc (plookupTableInterpCoeffs P spec n desc)
-        (P.G₀.powerTable desc (spec.tSrs n) τ) :=
-    (buildAGMTranscriptBreak_commT_eq hdesc τ).trans
-      (htSpec.2 ▸ (groupMsmWord_powerTable_eq_kzgCommit P desc (spec.tSrs n) τ
-        (plookupTableInterpCoeffs P spec n desc)).symm)
-  have hzFull : ((ζ.val : ℕ) : ZMod q) = ζ := ZMod.natCast_zmod_val _
-  have hzsFull : ((spec.ω n desc * ζ.val : ℕ) : ZMod q) = ω * ζ := by
-    simp only [Nat.cast_mul, ZMod.natCast_zmod_val, ω]
-  have hF := honestSlotWord_valid τ hrep.1.1 hrep.1.2 (ζ.val % q)
-  have hT := honestSlotWord_valid τ htSpec.1 hcommT (ζ.val % q)
-  have hTS := honestSlotWord_valid τ htSpec.1 hcommT ((spec.ω n desc * ζ.val) % q)
-  have hH₁ := honestSlotWord_valid τ hrep.2.1.1 hrep.2.1.2 (ζ.val % q)
-  have hH₁S := honestSlotWord_valid τ hrep.2.1.1 hrep.2.1.2 ((spec.ω n desc * ζ.val) % q)
-  have hH₂ := honestSlotWord_valid τ hrep.2.2.1.1 hrep.2.2.1.2 (ζ.val % q)
-  have hH₂S := honestSlotWord_valid τ hrep.2.2.1.1 hrep.2.2.1.2 ((spec.ω n desc * ζ.val) % q)
-  have hZ := honestSlotWord_valid τ hrep.2.2.2.1.1 hrep.2.2.2.1.2 (ζ.val % q)
-  have hZS := honestSlotWord_valid τ hrep.2.2.2.1.1 hrep.2.2.2.1.2 ((spec.ω n desc * ζ.val) % q)
-  have hQ := honestSlotWord_valid τ hrep.2.2.2.2.1 hrep.2.2.2.2.2 (ζ.val % q)
-  rw [hzCast] at hF hT hH₁ hH₂ hZ hQ
-  rw [hzsCast] at hTS hH₁S hH₂S hZS
-  dsimp only [buildAGMTranscriptBreak, honestPlookupOpenings, inpOfSpec]
-  refine ⟨?_, ?_⟩
-  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · simpa only [hzFull] using hF.1
-    · simpa only [hzFull] using hT.1
-    · simpa only [hzsFull] using hTS.1
-    · simpa only [hzFull] using hH₁.1
-    · simpa only [hzsFull] using hH₁S.1
-    · simpa only [hzFull] using hH₂.1
-    · simpa only [hzsFull] using hH₂S.1
-    · simpa only [hzFull] using hZ.1
-    · simpa only [hzsFull] using hZS.1
-    · simpa only [hzFull] using hQ.1
-  · dsimp only [plookupOpenWordsToEvals, plookupKZGEvals]
-    rw [hF.2, hT.2, hTS.2, hH₁.2, hH₁S.2, hH₂.2, hH₂S.2, hZ.2, hZS.2, hQ.2, htSpec.2]
+        (P.G₀.powerTable desc (spec.tSrs n) τ) := by
+    rw [buildAGMTranscriptBreak_commT_eq hdesc τ, ← htSpec.2,
+      groupMsmWord_powerTable_eq_kzgCommit]
+  have sF := honestSlotWord_valid spec τ hF.1 hF.2 ζ.val
+  have sT := honestSlotWord_valid spec τ htSpec.1 hcommT ζ.val
+  have sTS := honestSlotWord_valid spec τ htSpec.1 hcommT (spec.ω n desc * ζ.val)
+  have sH₁ := honestSlotWord_valid spec τ hH₁.1 hH₁.2 ζ.val
+  have sH₁S := honestSlotWord_valid spec τ hH₁.1 hH₁.2 (spec.ω n desc * ζ.val)
+  have sH₂ := honestSlotWord_valid spec τ hH₂.1 hH₂.2 ζ.val
+  have sH₂S := honestSlotWord_valid spec τ hH₂.1 hH₂.2 (spec.ω n desc * ζ.val)
+  have sZ := honestSlotWord_valid spec τ hZ.1 hZ.2 ζ.val
+  have sZS := honestSlotWord_valid spec τ hZ.1 hZ.2 (spec.ω n desc * ζ.val)
+  have sQ := honestSlotWord_valid spec τ hQ.1 hQ.2 ζ.val
+  refine ⟨⟨sF.1, sT.1, sTS.1, sH₁.1, sH₁S.1, sH₂.1, sH₂S.1, sZ.1, sZS.1, sQ.1⟩, ?_⟩
+  dsimp only [buildAGMTranscriptBreak, honestPlookupOpenings, plookupOpenWordsToEvals,
+    plookupKZGEvals]
+  rw [show (inpOfSpec P spec n desc τ).desc = desc from rfl, sF.2, sT.2, sTS.2, sH₁.2,
+    sH₁S.2, sH₂.2, sH₂S.2, sZ.2, sZS.2, sQ.2, htSpec.2]
+  simp only [ZMod.natCast_zmod_val, Nat.cast_mul]
 
 private theorem exists_mem_support_bind_apply_true_le {α : Type*} (μ : PMF α)
     (k : α → PMF Bool) :
@@ -898,36 +845,17 @@ private theorem agm_escape_eval_eq_of_not_break {P : PairingGroupFamily} {spec :
   simp only [isCheatNotBreak, decide_eq_true_eq] at hm
   rcases hm with ⟨⟨hrep, hopen, hchk, _⟩, hnoBrk⟩
   obtain ⟨hopen₂, hevals₂⟩ := honestPlookupOpenings_valid_and_evals hdesc τ hrep ζ op
-  have hcommT : (buildAGMTranscriptBreak P spec n (inpOfSpec P spec n desc τ) c₁ c₂ c₃ ζ.val
-      op).comms.commT =
-      P.G₀.encode desc (kzgCommit (KZGSRS.setup P desc (spec.tSrs n) τ)
-        (plookupInterp (spec.d n) ω (plookupTableVec spec n desc))) := by
-    simpa only [buildAGMTranscriptBreak, inpOfSpec] using buildAGMTranscriptBreak_commT_eq hdesc τ
-  have hopen₁ : IsValidEncodedPlookupOpenings P desc (spec.tSrs n) τ
-      (buildAGMTranscriptBreak P spec n (inpOfSpec P spec n desc τ) c₁ c₂ c₃ ζ.val op).comms
-      (spec.ω n desc) ζ.val op := by
-    dsimp only [buildAGMTranscriptBreak]
-    rw [show P.G₀.evalPowers (P.G₀.elemLenBound (inpOfSpec P spec n desc τ).desc)
-        (inpOfSpec P spec n desc τ).desc
-        (plookupTableInterpCoeffs P spec n (inpOfSpec P spec n desc τ).desc)
-        (inpOfSpec P spec n desc τ).powers =
-      P.G₀.encode desc (kzgCommit (KZGSRS.setup P desc (spec.tSrs n) τ)
-        (plookupInterp (spec.d n) ω (plookupTableVec spec n desc))) from hcommT]
-    exact hopen
   have hagree : ¬ PlookupOpeningsDisagree q op (honestPlookupOpenings P
       (inpOfSpec P spec n desc τ) (plookupTableInterpCoeffs P spec n desc) c₁ c₂ c₃
-      (spec.ω n desc) ζ.val) :=
-    fun hdis => hnoBrk ⟨hopen₁, hopen₂, hdis⟩
+      (spec.ω n desc) ζ.val) := fun hdis =>
+    hnoBrk ⟨by simpa only [buildAGMTranscriptBreak, inpOfSpec,
+      buildAGMTranscriptBreak_commT_eq hdesc τ] using hopen, hopen₂, hdis⟩
   simp only [PlookupOpeningsDisagree, not_or, not_ne_iff] at hagree
   rcases hagree with ⟨hF, hT, hTS, hH₁, hH₁S, hH₂, hH₂S, hZ, hZS, hQ⟩
-  have hevEq : plookupOpenWordsToEvals q op = plookupOpenWordsToEvals q (honestPlookupOpenings P
-      (inpOfSpec P spec n desc τ) (plookupTableInterpCoeffs P spec n desc) c₁ c₂ c₃
-      (spec.ω n desc) ζ.val) := by
-    simp only [plookupOpenWordsToEvals, hF, hT, hTS, hH₁, hH₁S, hH₂, hH₂S, hZ, hZS, hQ]
-  dsimp only [buildAGMTranscriptBreak, inpOfSpec] at hevals₂
-  dsimp only [q, ω, inpOfSpec] at hevEq hchk ⊢
-  rw [hevEq, hevals₂, plookupCheckEq_honest] at hchk
-  exact hchk
+  simp only [buildAGMTranscriptBreak, q, ω, show (inpOfSpec P spec n desc τ).desc = desc from rfl,
+    plookupOpenWordsToEvals] at hevals₂ hchk ⊢
+  simpa only [hF, hT, hTS, hH₁, hH₁S, hH₂, hH₂S, hZ, hZS, hQ, hevals₂, plookupCheckEq_honest] using
+    hchk
 
 private theorem plookupAGM_escape_stage_le (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
     (prover : PlookupKZGAlgebraicProver P) {n : ℕ} {desc : P.G₀.Desc}
@@ -936,12 +864,12 @@ private theorem plookupAGM_escape_stage_le (P : PairingGroupFamily) (spec : Ploo
     let tSrs := spec.tSrs n
     let pub := pubOfSpec P spec n desc τ
     ((prover.commit₁ n pub).eval.bind fun c₁ =>
-      (Cslib.Probability.PMF.uniformOfFintype (ZMod q)).bind fun β =>
-      (Cslib.Probability.PMF.uniformOfFintype (ZMod q)).bind fun γ =>
+      (PMF.uniformOfFintype (ZMod q)).bind fun β =>
+      (PMF.uniformOfFintype (ZMod q)).bind fun γ =>
       (prover.commit₂ n pub c₁.state β.val γ.val).eval.bind fun c₂ =>
-      (Cslib.Probability.PMF.uniformOfFintype (ZMod q)).bind fun v =>
+      (PMF.uniformOfFintype (ZMod q)).bind fun v =>
       (prover.commit₃ n pub c₂.state β.val γ.val v.val).eval.bind fun c₃ =>
-      (Cslib.Probability.PMF.uniformOfFintype (ZMod q)).bind fun ζ =>
+      (PMF.uniformOfFintype (ZMod q)).bind fun ζ =>
       (prover.openProof n pub c₃.state β.val γ.val v.val ζ.val).eval.bind fun op =>
         PMF.pure (isCheatNotBreak P spec n desc τ c₁ β γ c₂ v c₃ ζ op)) true ≤
       ↑(4 * spec.d n + 3 * tSrs + 8) / (q : ℝ≥0∞) := by
@@ -950,7 +878,7 @@ private theorem plookupAGM_escape_stage_le (P : PairingGroupFamily) (spec : Ploo
   let d := spec.d n
   let ω : ZMod q := spec.ω n desc
   let tPoly := plookupInterp d ω (plookupTableVec spec n desc)
-  let u := Cslib.Probability.PMF.uniformOfFintype (ZMod q)
+  let u := PMF.uniformOfFintype (ZMod q)
   let leaf := isCheatNotBreak P spec n desc τ
   let stage₁ c₁ := u.bind (tailBeta P spec prover n desc τ c₁ u u u (leaf c₁))
   obtain ⟨c₁, _, hc₁_le⟩ :=
@@ -977,59 +905,46 @@ private theorem plookupAGM_escape_stage_le (P : PairingGroupFamily) (spec : Ploo
     let chTail (ch : PolynomialIOP.GrandProdChallenges (ZMod q)) := PMF.pure
       (leaf c₁ ch.β ch.γ (c₂Star ch.β ch.γ) ch.α (c₃Star ch.β ch.γ ch.α) ch.ζ (opStar ch))
     have hchLaw : (u.bind fun β => u.bind fun γ => u.bind fun v => u.bind fun ζ =>
-        chTail ⟨β, γ, v, ζ⟩) = (Cslib.Probability.PMF.uniformOfFintype _).bind chTail := by
+        chTail ⟨β, γ, v, ζ⟩) = (PMF.uniformOfFintype _).bind chTail := by
       dsimp only [u]
       relabel_uniform (⟨fun p => ⟨p.1, p.2.1, p.2.2.1, p.2.2.2⟩, fun c => (c.β, c.γ, c.α, c.ζ),
         fun _ => rfl, fun _ => rfl⟩ :
         (ZMod q × ZMod q × ZMod q × ZMod q) ≃ PolynomialIOP.GrandProdChallenges (ZMod q))
-    have hstep2 : stage₁ c₁ true ≤ (Cslib.Probability.PMF.uniformOfFintype _).toOuterMeasure
+    have hstep2 : stage₁ c₁ true ≤ (PMF.uniformOfFintype _).toOuterMeasure
         {ch | leaf c₁ ch.β ch.γ (c₂Star ch.β ch.γ) ch.α (c₃Star ch.β ch.γ ch.α) ch.ζ
           (opStar ch) = true} := by
-      refine (hchLaw ▸ Cslib.Probability.PMF.bind_apply_mono_on_support _ true fun β _ =>
-        Cslib.Probability.PMF.bind_apply_mono_on_support _ true fun γ _ =>
-        (hc₂ β γ).choose_spec.2.trans (Cslib.Probability.PMF.bind_apply_mono_on_support _ true
-          fun v _ => (hc₃ β γ v).choose_spec.2.trans
-          (Cslib.Probability.PMF.bind_apply_mono_on_support _ true fun ζ _ =>
+      refine (hchLaw ▸ PMF.bind_apply_mono_on_support _ true fun β _ =>
+        PMF.bind_apply_mono_on_support _ true fun γ _ =>
+        (hc₂ β γ).choose_spec.2.trans (PMF.bind_apply_mono_on_support _ true fun v _ =>
+          (hc₃ β γ v).choose_spec.2.trans (PMF.bind_apply_mono_on_support _ true fun ζ _ =>
             (hop β γ v ζ).choose_spec.2))).trans_eq ?_
-      have hdec (x : PolynomialIOP.GrandProdChallenges (ZMod q)) : chTail x = PMF.pure (decide
-          (leaf c₁ x.β x.γ (c₂Star x.β x.γ) x.α (c₃Star x.β x.γ x.α) x.ζ (opStar x) = true)) := by
-        cases hc : leaf c₁ x.β x.γ (c₂Star x.β x.γ) x.α (c₃Star x.β x.γ x.α) x.ζ (opStar x) <;>
-          simp [chTail, hc]
-      rw [congrArg (fun k => ((Cslib.Probability.PMF.uniformOfFintype _).bind k) true)
-        (funext hdec), Cslib.Probability.PMF.bind_pure_decide_apply_true]
+      rw [show chTail = fun x => PMF.pure (decide
+          (leaf c₁ x.β x.γ (c₂Star x.β x.γ) x.α (c₃Star x.β x.γ x.α) x.ζ (opStar x) = true)) from
+          funext fun _ => congrArg PMF.pure Bool.decide_eq_true.symm,
+        PMF.bind_pure_decide_apply_true]
     let mkPoly cs := if cs.length ≤ tSrs + 1 then Polynomial.ofNatCoeffList q cs else 0
-    let zStrat β γ := mkPoly (c₂Star β γ).coeffsZ
-    let qStrat β γ v := mkPoly (c₃Star β γ v).coeffsQ
     have hmkDeg cs : (mkPoly cs).natDegree ≤ tSrs := by
-      dsimp only [mkPoly]; split_ifs with hcs <;> simp [natDegree_ofNatCoeffList_le, *]
+      by_cases hcs : cs.length ≤ tSrs + 1 <;> simp [mkPoly, hcs, natDegree_ofNatCoeffList_le]
     have hnotRange : ∃ i : Fin (d + 1), Polynomial.eval (ω ^ i.val)
         (Polynomial.ofNatCoeffList q c₁.coeffsF) ∉ Set.range fun k : Fin (d + 2) =>
           Polynomial.eval (ω ^ k.val) tPoly :=
       let ⟨i, hi⟩ := hvalid₁.2.2.2
       ⟨i, fun ⟨k, hk⟩ => hi ⟨k, by
-        dsimp only [tPoly] at hk
-        rwa [eval_plookupInterp (spec.isPrimitiveRoot_ω n desc hdesc)] at hk⟩⟩
-    have hiop := plookupIOP_sound_le (spec.isPrimitiveRoot_ω n desc hdesc) (spec.d_le_tSrs n)
-      (natDegree_ofNatCoeffList_le hvalid₁.1.1)
-      ((natDegree_plookupInterp_le _).trans (spec.d_le_tSrs n))
-      (natDegree_ofNatCoeffList_le hvalid₁.2.1.1)
-      (natDegree_ofNatCoeffList_le hvalid₁.2.2.1.1)
-      zStrat (fun _ _ => hmkDeg _) qStrat
-      (fun _ _ _ => (Nat.add_le_add_right (hmkDeg _) _).trans (by
-        have := spec.d_le_tSrs n; omega)) hnotRange
+        simpa [tPoly, d, ω, eval_plookupInterp (spec.isPrimitiveRoot_ω n desc hdesc)] using hk⟩⟩
+    have hdt := spec.d_le_tSrs n
+    have hiop := plookupIOP_sound_le (spec.isPrimitiveRoot_ω n desc hdesc) hdt
+      (natDegree_ofNatCoeffList_le hvalid₁.1.1) ((natDegree_plookupInterp_le _).trans hdt)
+      (natDegree_ofNatCoeffList_le hvalid₁.2.1.1) (natDegree_ofNatCoeffList_le hvalid₁.2.2.1.1)
+      (fun β γ => mkPoly (c₂Star β γ).coeffsZ) (fun _ _ => hmkDeg _)
+      (fun β γ v => mkPoly (c₃Star β γ v).coeffsQ)
+      (fun _ _ _ => (Nat.add_le_add_right (hmkDeg _) _).trans (by omega)) hnotRange
     rw [ZMod.card] at hiop
-    refine hstep2.trans ((MeasureTheory.measure_mono ?_).trans hiop)
-    intro ch hmem
+    refine hstep2.trans ((MeasureTheory.measure_mono fun ch hmem => ?_).trans hiop)
     have heq := agm_escape_eval_eq_of_not_break hdesc τ hmem
     simp only [Set.mem_ofPred_eq, leaf, isCheatNotBreak, decide_eq_true_eq] at hmem
-    have hzEq : zStrat ch.β ch.γ = Polynomial.ofNatCoeffList q (c₂Star ch.β ch.γ).coeffsZ := by
-      simp [zStrat, mkPoly, tSrs, hmem.1.1.2.2.2.1.1]
-    have hqEq : qStrat ch.β ch.γ ch.α =
-        Polynomial.ofNatCoeffList q (c₃Star ch.β ch.γ ch.α).coeffsQ := by
-      simp [qStrat, mkPoly, tSrs, hmem.1.1.2.2.2.2.1]
-    rw [Set.mem_ofPred_eq, hzEq, hqEq]
-    dsimp only [tPoly, ω] at heq ⊢
-    exact heq
+    rcases hmem.1.1 with ⟨_, _, _, hz, hq⟩
+    rw [Set.mem_ofPred_eq]
+    simpa [mkPoly, tSrs, hz.1, hq.1, d, tPoly, ω] using heq
   · have hfalse : ∀ β γ c₂ v c₃ ζ op, leaf c₁ β γ c₂ v c₃ ζ op = false := fun _ _ _ _ _ _ _ => by
       simp only [leaf, isCheatNotBreak, decide_eq_false_iff_not]
       exact fun ⟨⟨⟨hf, hh₁, hh₂, _, _⟩, _, _, hi⟩, _⟩ => hvalid₁ ⟨hf, hh₁, hh₂, hi⟩
@@ -1050,11 +965,7 @@ private theorem breakWinGameWith_eq_transcriptBindGame (P : PairingGroupFamily)
     congrArg (PMF.bind _) (funext fun τ => ?_))
   have : NeZero (P.G₀.order desc) := ⟨(P.G₀.prime_order desc).ne_zero⟩
   simp only [ZMod.val_natCast]
-  refine congrArg (PMF.bind _) (funext fun c₁ =>
-    congrArg (PMF.bind _) (funext fun β => congrArg (PMF.bind _) (funext fun γ =>
-    congrArg (PMF.bind _) (funext fun c₂ => congrArg (PMF.bind _) (funext fun v =>
-    congrArg (PMF.bind _) (funext fun c₃ => congrArg (PMF.bind _) (funext fun ζ =>
-    congrArg (PMF.bind _) (funext fun op => ?_))))))))
+  repeat refine congrArg (PMF.bind _) (funext fun _ => ?_)
   rw [ZMod.val_natCast]
   rfl
 
@@ -1071,7 +982,7 @@ theorem succProbability_plookupKZGAGMSoundGame_le (P : PairingGroupFamily)
       4 / (2 : ℝ≥0) ^ n +
       (qsdhGame P spec.tSrs spec.setup (plookupAGMToQSDH P spec prover) n).succProbability := by
   classical
-  let u (desc : P.G₀.Desc) := Cslib.Probability.PMF.uniformOfFintype (ZMod (P.G₀.order desc))
+  let u (desc : P.G₀.Desc) := PMF.uniformOfFintype (ZMod (P.G₀.order desc))
   let s (desc : P.G₀.Desc) : PMF (ZMod (P.G₀.order desc)) :=
     (ProbComp.eval (P.G₀.sampleExp n desc)).map Nat.cast
   let gBreakUnif := agmGameWith P spec prover n u u u u (breakWinLeaf P spec n)
@@ -1080,30 +991,28 @@ theorem succProbability_plookupKZGAGMSoundGame_le (P : PairingGroupFamily)
   have hsplit : (plookupKZGAGMSoundGame P spec prover n) true ≤ gEsc true + gBreakUnif true := by
     unfold plookupKZGAGMSoundGame
     dsimp only [gEsc, gBreakUnif, agmGameWith, breakWinLeaf, tailBeta, tailGamma, tailV, tailZeta]
-    repeat refine Cslib.Probability.PMF.bind_apply_le_add_on_support _ true fun _ _ => ?_
+    repeat refine PMF.bind_apply_le_add_on_support _ true fun _ _ => ?_
     simp only [isCheatNotBreak, breakWinLeaf, PMF.pure_apply, eq_comm (a := true),
       decide_eq_true_eq]
     repeat split_ifs <;> simp_all
-  have hescLe : gEsc true ≤
-      ↑(4 * spec.d n + 3 * spec.tSrs n + 8) *
-        ∑' desc, spec.setup n desc * (P.G₀.order desc : ℝ≥0∞)⁻¹ := by
-    simp only [gEsc, agmGameWith, pmf_norm]
-    rw [PMF.bind_apply]
-    refine (Cslib.Probability.PMF.tsum_mul_mono_support (spec.setup n) fun desc hdesc =>
-      Cslib.Probability.PMF.bind_apply_le_on_support _ fun τ _ =>
-        plookupAGM_escape_stage_le P spec prover hdesc τ).trans_eq ?_
-    simp_rw [div_eq_mul_inv, mul_left_comm, ENNReal.tsum_mul_left]
   have hsumNeTop : (∑' desc, spec.setup n desc * (P.G₀.order desc : ℝ≥0∞)⁻¹) ≠ ⊤ :=
-    ne_top_of_le_ne_top ENNReal.one_ne_top (Cslib.Probability.PMF.tsum_mul_le_of_forall_le
-      (spec.setup n) fun desc => ENNReal.inv_le_one.mpr
-        (by exact_mod_cast (P.G₀.prime_order desc).one_lt.le))
+    ne_top_of_le_ne_top ENNReal.one_ne_top (PMF.tsum_mul_le_of_forall_le (spec.setup n)
+      fun desc => ENNReal.inv_le_one.mpr (by exact_mod_cast (P.G₀.prime_order desc).one_lt.le))
   have hterm1NN : gEsc.succProbability ≤
       (4 * spec.d n + 3 * spec.tSrs n + 8 : ℝ≥0) *
         (∑' desc, spec.setup n desc * (P.G₀.order desc : ℝ≥0∞)⁻¹).toNNReal := by
-    have hm : gEsc.succProbability ≤ ↑(4 * spec.d n + 3 * spec.tSrs n + 8) *
-        (∑' desc, spec.setup n desc * (P.G₀.order desc : ℝ≥0∞)⁻¹).toNNReal := by
-      ennreal_to_nnreal [Game.succProbability] using hescLe
-    simpa [Nat.cast_add, Nat.cast_mul] using hm
+    have hescLe : gEsc true ≤
+        (((4 * spec.d n + 3 * spec.tSrs n + 8 : ℝ≥0) : ℝ≥0∞)) *
+          ∑' desc, spec.setup n desc * (P.G₀.order desc : ℝ≥0∞)⁻¹ := by
+      simp only [gEsc, agmGameWith, pmf_norm]
+      rw [PMF.bind_apply]
+      refine (PMF.tsum_mul_mono_support (spec.setup n) fun desc hdesc =>
+        PMF.bind_apply_le_on_support _ fun τ _ =>
+          plookupAGM_escape_stage_le P spec prover hdesc τ).trans_eq ?_
+      simp_rw [div_eq_mul_inv, mul_left_comm, ENNReal.tsum_mul_left]
+      push_cast
+      rfl
+    ennreal_to_nnreal [Game.succProbability] using hescLe
   have hsplitNN : (plookupKZGAGMSoundGame P spec prover n).succProbability ≤
       gEsc.succProbability + gBreakUnif.succProbability := by
     ennreal_to_nnreal [Game.succProbability] using hsplit
@@ -1114,22 +1023,18 @@ theorem succProbability_plookupKZGAGMSoundGame_le (P : PairingGroupFamily)
   have hadvTotal : Game.advantage gBreakUnif g₄ ≤ 4 / (2 : ℝ≥0) ^ n := by
     have htr : Game.advantage gBreakUnif g₄ ≤ 1 / 2 ^ n + 1 / 2 ^ n + 1 / 2 ^ n + 1 / 2 ^ n := by
       game_trans [g₁, g₂, g₃] using [
-        by
-          simp only [g₁, gBreakUnif, agmGameWith, s, pmf_norm]
-          peel_binds desc τ c₁
-          exact P.G₀.advantage_bind_sampleExp_le n desc _,
-        by
-          simp only [g₂, g₁, agmGameWith, tailBeta, s, pmf_norm]
-          peel_binds desc τ c₁ β
-          exact P.G₀.advantage_bind_sampleExp_le n desc _,
-        by
-          simp only [g₃, g₂, agmGameWith, tailBeta, tailGamma, s, pmf_norm]
-          peel_binds desc τ c₁ β γ c₂
-          exact P.G₀.advantage_bind_sampleExp_le n desc _,
-        by
-          simp only [g₄, g₃, agmGameWith, tailBeta, tailGamma, tailV, s, pmf_norm]
-          peel_binds desc τ c₁ β γ c₂ v c₃
-          exact P.G₀.advantage_bind_sampleExp_le n desc _]
+        by simp only [g₁, gBreakUnif, agmGameWith, s, pmf_norm]
+           peel_binds desc τ c₁
+           exact P.G₀.advantage_bind_sampleExp_le n desc _,
+        by simp only [g₂, g₁, agmGameWith, tailBeta, s, pmf_norm]
+           peel_binds desc τ c₁ β
+           exact P.G₀.advantage_bind_sampleExp_le n desc _,
+        by simp only [g₃, g₂, agmGameWith, tailBeta, tailGamma, s, pmf_norm]
+           peel_binds desc τ c₁ β γ c₂
+           exact P.G₀.advantage_bind_sampleExp_le n desc _,
+        by simp only [g₄, g₃, agmGameWith, tailBeta, tailGamma, tailV, s, pmf_norm]
+           peel_binds desc τ c₁ β γ c₂ v c₃
+           exact P.G₀.advantage_bind_sampleExp_le n desc _]
     exact htr.trans_eq (by ring)
   have hqsdhLe : g₄.succProbability ≤
       (qsdhGame P spec.tSrs spec.setup (plookupAGMToQSDH P spec prover) n).succProbability :=

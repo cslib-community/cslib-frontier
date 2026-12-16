@@ -356,9 +356,9 @@ private theorem ofNatCoeffList_polyProd_negModNat (q : ℕ) [NeZero q] (pts : Li
     map_one, mul_zero, add_zero, mul_one, List.map_map, Function.comp_def,
     PrimeOrderGroupFamily.negModNat_natCast, map_neg, sub_eq_add_neg]
 
-/-- Synthetic-division specification for `BonehBoyenSig.polyDivLinear` at `negModNat q z`:
-when `q` is prime, the quotient represents `kzgQuotient` at `(z : ZMod q)` and the remainder casts
-to the evaluation at `(z : ZMod q)`. -/
+/-- Synthetic-division specification for `BonehBoyenSig.polyDivLinear` at
+`PrimeOrderGroupFamily.negModNat q z`: when `q` is prime, the quotient represents `kzgQuotient`
+at `(z : ZMod q)` and the remainder casts to the evaluation at `(z : ZMod q)`. -/
 theorem polyDivLinear_negModNat_spec {q : ℕ} [Fact (Nat.Prime q)] (z : ℕ)
     (coeffs : List ℕ) :
     let res := BonehBoyenSig.polyDivLinear q (PrimeOrderGroupFamily.negModNat q z) coeffs
