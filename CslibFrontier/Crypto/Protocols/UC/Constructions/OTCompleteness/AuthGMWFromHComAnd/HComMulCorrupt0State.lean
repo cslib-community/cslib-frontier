@@ -1,38 +1,37 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulKernel
-import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Languages.Probabilistic.Oracle.Lens.Uniform
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Corrupt-Party-`0` Kernel, Invariant, and Budget for `hComMulProtocol`
 
 This module sets up the statistical simulation kernel and per-session invariant for the static
-corruption case `0 ∈ C ∧ 1 ∉ C`.
+corruption case `0 ∈ C ∧ 1 ∉ C` in the library's call-bounded, static-corruption, pull-only UC
+execution model. The remaining honest party-`1` barrier/check/beaver transitions and full
+corrupt-`0` `CloseTo` / `Realizes` proof remain open under `#1212`.
 
 ## Main definitions
 
-* `C0CoinSpace`, `c0LensRow`, `c0LensChoice`: hidden choice-bit coin space and coordinate lenses
-  for honest party `1`.
+* `C0CoinSpace`, `c0LensChoice`: hidden choice-bit coin space and coordinate lens for honest party
+  `1`.
 * `c0OTOutput`, `c0BitR`, `c0BitMaskR`, `c0BitMaskU`, `c0ExtractU`: bank-`0` and OT view helpers.
 * `c0BaseOk`, `c0MaskOk`, `c0BranchOk`, `c0SessHonest`, `c0HonestIdx`, `c0BadChoices`, `c0BadChal1`:
   branch-honesty predicates and unique bad-event lists.
-* `c0Eff`, `c0Kernel`, `C0SessInv`, `C0Inv`, `c0Budget`: effective coins, simulation kernel,
-  per-session/global invariants, and error budget bounded by `c * (κ + 2) * 2⁻¹ ^ (κ + 1)`.
+* `c0Eff`, `c0Kernel`, `C0SessInv`, `C0OTInv`, `C0Inv`, `c0Budget`: effective coins, simulation
+  kernel, per-session/global invariants, and error budget bounded by `c * (κ + 2) * 2⁻¹ ^ (κ + 1)`.
 
 ## Main results
 
-* `c0_uniform_expose_row_except`: exposes all choice bits `j ≠ j*` at the `check0Com` barrier
-  while keeping the least honest sub-session `j*` uniform and hidden until `openE`.
-* `C0SessInv.frame`, `C0Inv.eff_eq_of_ext`, `C0Inv.abort1`: monotonicity and frame lemmas.
+* `C0SessInv.frame`, `C0Inv.eff_eq_of_ext`, `C0Inv.abort1`, `C0OTInv.otOutput_length`:
+  monotonicity, frame, and length lemmas.
 * `c0Budget_init_le`, `c0Budget_barrier_drop`, `c0Budget_chal1_drop`: error-budget bounds.
 * `populateP1Choices_spec`, `populateP1Choices_splitHCom`, `checkRecvPure_congr_expect`,
   `checkRecvPure_passed_imp`: shared `populateP1Choices` and `checkRecvPure` specifications.
@@ -45,65 +44,15 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.BitString Cslib.Probability
 open scoped ENNReal
 
-/-! ### Coin space, lenses, and partial row exposure -/
+/-! ### Coin space and choice-bit coordinate lens -/
 
 /-- Hidden choice-bit coin space for honest party `1` when `0 ∈ C ∧ 1 ∉ C`. -/
 abbrev C0CoinSpace (c κ : ℕ) : Type := Fin c → Fin (mulCheckReps κ) → Bool
 
-/-- Lens selecting session `m`'s row of `K` choice bits. -/
-@[expose] def c0LensRow (c κ : ℕ) (m : Fin c) :
-    StateLens (C0CoinSpace c κ) (Fin (mulCheckReps κ) → Bool) :=
-  StateLens.funUpdate m
-
 /-- Lens selecting a single choice bit `(m, j)`. -/
 @[expose] def c0LensChoice (c κ : ℕ) (m : Fin c) (j : Fin (mulCheckReps κ)) :
     StateLens (C0CoinSpace c κ) Bool :=
-  (c0LensRow c κ m).comp (StateLens.funUpdate j)
-
-/-- Exposing a fresh uniform row `cs` for all coordinates `j ≠ j*` while keeping `ω m j*` hidden
-preserves the uniform distribution on row `m`. -/
-theorem c0_uniform_expose_row_except {c κ : ℕ} {β : Type}
-    (m : Fin c) (jStar : Fin (mulCheckReps κ))
-    (G : (Fin (mulCheckReps κ) → Bool) → C0CoinSpace c κ → PMF β)
-    (hG : ∀ g ω x, G g ((c0LensRow c κ m).set ω x) = G g ω) :
-    (PMF.uniformOfFintype (C0CoinSpace c κ)).bind (fun ω => G (ω m) ω) =
-      (uniformList (mulCheckReps κ)).bind (fun cs =>
-        (PMF.uniformOfFintype (C0CoinSpace c κ)).bind fun ω =>
-          G (Function.update (fun k => cs.getD k.val false) jStar (ω m jStar)) ω) := by
-  have hget : ∀ g : Fin (mulCheckReps κ) → Bool,
-      (fun k : Fin (mulCheckReps κ) => (List.ofFn g).getD k.val false) = g :=
-    fun g => funext fun k => List.getD_ofFn_of_lt g k.isLt false
-  simp only [uniformList, PMF.bind_map, Function.comp_def, hget]
-  have hGj : ∀ g ω b, G g ((c0LensChoice c κ m jStar).set ω b) = G g ω :=
-    fun g ω b => hG g ω _
-  have hinner : ∀ g : Fin (mulCheckReps κ) → Bool,
-      (PMF.uniformOfFintype (C0CoinSpace c κ)).bind
-          (fun ω => G (Function.update g jStar (ω m jStar)) ω) =
-        (PMF.uniformOfFintype (C0CoinSpace c κ)).bind (fun ω =>
-          (PMF.uniformOfFintype Bool).bind fun b => G (Function.update g jStar b) ω) := fun g => by
-    rw [← (c0LensChoice c κ m jStar).uniform_bind_set
-      (fun ω => G (Function.update g jStar (ω m jStar)) ω)]
-    congr 1
-    funext ω
-    congr 1
-    funext b
-    have hgs : ((c0LensChoice c κ m jStar).set ω b) m jStar = b :=
-      (c0LensChoice c κ m jStar).get_set ω b
-    rw [hgs, hGj]
-  simp_rw [hinner]
-  rw [PMF.bind_comm]
-  have hcol : ∀ ω, (PMF.uniformOfFintype (Fin (mulCheckReps κ) → Bool)).bind (fun g =>
-        (PMF.uniformOfFintype Bool).bind fun b => G (Function.update g jStar b) ω) =
-      (PMF.uniformOfFintype (Fin (mulCheckReps κ) → Bool)).bind (fun g => G g ω) :=
-    fun ω => (StateLens.funUpdate jStar).uniform_bind_set (fun g => G g ω)
-  simp_rw [hcol]
-  rw [← (c0LensRow c κ m).uniform_bind_set (fun ω => G (ω m) ω)]
-  congr 1
-  funext ω
-  congr 1
-  funext g
-  have hgs : ((c0LensRow c κ m).set ω g) m = g := (c0LensRow c κ m).get_set ω g
-  rw [hgs, hG]
+  (StateLens.funUpdate m).comp (StateLens.funUpdate j)
 
 /-! ### Branch-honesty predicates and unique bad events -/
 
@@ -122,7 +71,7 @@ theorem mulCheck_error_iff (R r u₀ uₜ v₀ vₜ ch e : Bool) :
 @[expose] def c0OTOutput (κ : ℕ) (ot : MulOTSID → FixedLenOTState)
     (sp : MulSpec) (mId j : ℕ) (ch : Bool) : List Bool :=
   match (ot ⟨sp, mId, j⟩).ot.senderMsgs with
-  | some msgs => if ch then msgs.m₁ else msgs.m₀
+  | some msgs => msgs.select ch
   | none => List.replicate (mulOTLen κ) false
 
 /-- Party `0`'s committed base mask bit at `slotR c κ mId` (defaulting to `false` if absent). -/
@@ -181,7 +130,7 @@ theorem c0HonestIdx_some_imp {c κ mId j : ℕ} {sS : HComMulSimState} {sp : Mul
   simp only [c0HonestIdx, hreq] at h
   exact ⟨List.mem_range.mp (List.mem_of_find?_eq_some h), List.find?_some h⟩
 
-/-- Unique choice vector avoiding every cheated branch when `c0HonestIdx = none`. -/
+/-- Only choice vector that can avoid every cheated branch when `c0HonestIdx = none`. -/
 @[expose] def c0BadChoices (c κ : ℕ) (hcom : HComAndState) (ot : MulOTSID → FixedLenOTState)
     (sp : MulSpec) (mId : ℕ) : List Bool :=
   List.ofFn fun j : Fin (mulCheckReps κ) => !c0BranchOk c κ hcom ot sp mId j.val false
@@ -236,7 +185,8 @@ private theorem c0OTOutput_eq_of_ext {κ mId j : ℕ} {ot ot' : MulOTSID → Fix
   rcases Option.isSome_iff_exists.mp hs with ⟨msgs, hm⟩
   simp only [c0OTOutput, hm, hext _ _ hm]
 
-/-- Monotonicity of `c0BaseOk`, `c0MaskOk`, and `c0BranchOk` once bank-`0` and OT are committed. -/
+/-- Monotonicity of `c0BaseOk`, `c0MaskOk`, `c0BranchOk`, `c0SessHonest`, and `c0BadChal1` once
+bank-`0` and OT are committed. -/
 private theorem c0Preds_eq_of_ext {c κ mId j : ℕ} {h h' : HComAndState}
     {ot ot' : MulOTSID → FixedLenOTState} {sp : MulSpec}
     (hb0 : OptExt (h.hcom.bank 0).bits (h'.hcom.bank 0).bits)
@@ -261,38 +211,18 @@ private theorem c0Preds_eq_of_ext {c κ mId j : ℕ} {h h' : HComAndState}
         dsimp [mulOTLen]
         omega)),
       hb0.getD_eq (hmR t ht)]
+  have hall_congr : ∀ {f₁ f₂ : ℕ → Bool} {n : ℕ}, (∀ t < n, f₁ t = f₂ t) →
+      allNat f₁ n = allNat f₂ n := fun hfg =>
+    Bool.eq_iff_iff.mpr <| by
+      simp only [allNat_eq_true_iff]
+      exact ⟨fun h t ht => (hfg t ht).symm ▸ h t ht, fun h t ht => (hfg t ht) ▸ h t ht⟩
   have hall1 : ∀ ch, allNat (fun t => c0MaskOk c κ h' ot' sp mId j t ch) (mulCheckReps κ) =
-      allNat (fun t => c0MaskOk c κ h ot sp mId j t ch) (mulCheckReps κ) := fun ch => by
-    cases h1 : allNat (fun t => c0MaskOk c κ h ot sp mId j t ch) (mulCheckReps κ)
-    · by_contra ht
-      rw [Bool.not_eq_false, allNat_eq_true_iff] at ht
-      have : allNat (fun t => c0MaskOk c κ h ot sp mId j t ch) (mulCheckReps κ) = true :=
-        (allNat_eq_true_iff _ _).mpr fun t htl => by
-          rw [← hmask t (by omega) ch]
-          exact ht t htl
-      rw [this] at h1
-      cases h1
-    · exact (allNat_eq_true_iff _ _).mpr fun t htl => by
-        rw [hmask t (by omega) ch]
-        exact (allNat_eq_true_iff _ _).mp h1 t htl
+      allNat (fun t => c0MaskOk c κ h ot sp mId j t ch) (mulCheckReps κ) := fun ch =>
+    hall_congr fun t _ => hmask t (by omega) ch
   have hall2 : ∀ ch,
       allNat (fun t => c0MaskOk c κ h' ot' sp mId j (mulCheckReps κ + t) ch) (mulCheckReps κ) =
       allNat (fun t => c0MaskOk c κ h ot sp mId j (mulCheckReps κ + t) ch) (mulCheckReps κ) :=
-    fun ch => by
-      cases h1 : allNat (fun t => c0MaskOk c κ h ot sp mId j (mulCheckReps κ + t) ch)
-          (mulCheckReps κ)
-      · by_contra ht
-        rw [Bool.not_eq_false, allNat_eq_true_iff] at ht
-        have : allNat (fun t => c0MaskOk c κ h ot sp mId j (mulCheckReps κ + t) ch)
-            (mulCheckReps κ) = true :=
-          (allNat_eq_true_iff _ _).mpr fun t htl => by
-            rw [← hmask (mulCheckReps κ + t) (by omega) ch]
-            exact ht t htl
-        rw [this] at h1
-        cases h1
-      · exact (allNat_eq_true_iff _ _).mpr fun t htl => by
-          rw [hmask (mulCheckReps κ + t) (by omega) ch]
-          exact (allNat_eq_true_iff _ _).mp h1 t htl
+    fun ch => hall_congr fun t _ => hmask (mulCheckReps κ + t) (by omega) ch
   have hbr : ∀ ch, c0BranchOk c κ h' ot' sp mId j ch = c0BranchOk c κ h ot sp mId j ch :=
     fun ch => by simp only [c0BranchOk, hbase ch, hall1 ch, hall2 ch]
   refine ⟨hbase, hmask, hbr, by simp only [c0SessHonest, hbr], fun ch => ?_⟩
@@ -494,14 +424,7 @@ private theorem honestIdx_eq_of_ext (hs : C0SessInv c κ sS sF m)
   cases hr : sS.hyb.p1.req m with
   | none => rfl
   | some sp =>
-    have hcongr : ∀ (l : List ℕ) (P Q : ℕ → Bool), (∀ j ∈ l, P j = Q j) →
-        l.find? P = l.find? Q := by
-      intro l P Q h
-      induction l with
-      | nil => rfl
-      | cons x xs ih =>
-        simp only [List.find?, h x (.head _), ih fun j hj => h j (.tail _ hj)]
-    refine hcongr _ _ _ fun j hj => ?_
+    refine List.find?_congr rfl fun j hj => ?_
     have hj' := List.mem_range.mp hj
     have ⟨hrv, hR, hmR, hmU⟩ := hs.readyImp j ((allNat_eq_true_iff _ _).mp hall j hj')
     exact (c0Preds_eq_of_ext hb0 hot ((hs.recvImp j hrv).2.1 sp hr) hR hmR hmU).2.2.2.1
@@ -519,7 +442,7 @@ private theorem extractU_eq_of_ext (hs : C0SessInv c κ sS sF m)
       ((hs.readyImp j ((allNat_eq_true_iff _ _).mp hall j hj)).2.2.2 0 (by simp [mulOTLen])) _
   simp only [c0ExtractU, hR0, hU0]
 
-/-- Equality of all `MulP1State` fields at a single session `m`. -/
+/-- Equality of all per-session `MulP1State` fields at `m` (excluding slot-indexed `bits`). -/
 structure P1SameAt (p1 p1' : MulP1State) (m : ℕ) : Prop where
   req : p1'.req m = p1.req m
   choice : p1'.choice m = p1.choice m
@@ -694,6 +617,16 @@ structure C0OTInv (κ : ℕ) (p1 : MulP1State) (ot : MulOTSID → FixedLenOTStat
   recvImp : ∀ sid, (ot sid).ot.receiverChoice.isSome = true →
     (p1.choice sid.mId sid.rep).isSome = true
 
+theorem C0OTInv.otOutput_length {κ : ℕ} {p1 : MulP1State} {ot : MulOTSID → FixedLenOTState}
+    (h : C0OTInv κ p1 ot) (sp : MulSpec) (mId j : ℕ) (ch : Bool) :
+    (c0OTOutput κ ot sp mId j ch).length = mulOTLen κ := by
+  dsimp only [c0OTOutput]
+  cases hm : (ot ⟨sp, mId, j⟩).ot.senderMsgs with
+  | none => simp
+  | some msgs =>
+    obtain ⟨hl0, hl1⟩ := h.msgsLen _ _ hm
+    cases ch <;> simp [OTMessages.select, hl0, hl1]
+
 /-- Support invariant for honest bank-`1` auxiliary slots. -/
 @[expose] def C0Bank1Supp (c κ : ℕ) (p1 : MulP1State) (hS : HComAndState) : Prop :=
   ∀ id, c ≤ id → ((hS.hcom.bank 1).bits id).isSome = true →
@@ -777,15 +710,6 @@ theorem abort1 (h : C0Inv c κ C (sS, sF)) (mId : ℕ) :
           Function.update_of_ne hm _ _⟩
         (by simp [HComMulState.markAbort, HComMulState.setMul, hm])
         (OptExt.refl _) (OptExt.refl _) (OptExt.refl _) (fun _ _ => rfl) (fun _ _ _ _ => rfl)
-
-theorem otOutput_length (h : C0Inv c κ C (sS, sF)) (sp : MulSpec) (mId j : ℕ) (ch : Bool) :
-    (c0OTOutput κ sS.ot sp mId j ch).length = mulOTLen κ := by
-  dsimp only [c0OTOutput]
-  cases hm : (sS.ot ⟨sp, mId, j⟩).ot.senderMsgs with
-  | none => simp
-  | some msgs =>
-    obtain ⟨hl0, hl1⟩ := h.ot.msgsLen _ _ hm
-    cases ch <;> simp [hl0, hl1]
 
 end C0Inv
 
