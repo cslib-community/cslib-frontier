@@ -9996,6 +9996,7 @@ public import CslibFrontier.Computability.Complexity.Classes.NP.Projection
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixHybrid.Split
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.TwoParam
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.SpielmanEncoder
+public import CslibFrontier.Computability.WordRAM.Trace.JobChunks
 public import CslibFrontier.Computability.Distributed.CRDT.Basic
 public import CslibFrontier.Probability.StochasticDomination.SequentialUpper
 public import CslibFrontier.Algorithms.Lean.CDCL.Heap
