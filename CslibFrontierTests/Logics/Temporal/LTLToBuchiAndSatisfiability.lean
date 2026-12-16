@@ -72,6 +72,27 @@ example : toggleKripke.decideModels (.next (.atom ())) = true := by decide
 /-- `toggleKripke ⊭ p` (since initial state `false` has `label false () = false`). -/
 example : toggleKripke.decideModels (.atom ()) = false := by decide
 
+/-- A false label on an initial state with no successors. -/
+private def deadlock : KripkeStructure Unit Unit where
+  init := Set.univ
+  step _ := ∅
+  label _ _ := false
+
+private instance : DecidablePred (· ∈ deadlock.init) := fun _ => isTrue trivial
+
+private instance (s : Unit) : DecidablePred (· ∈ deadlock.step s) :=
+  fun _ => isFalse (fun h => h)
+
+-- The original model has no infinite paths. The completed one has a constant false trace.
+#guard deadlock.decideModels (.atom ()) = true
+#guard deadlock.withDeadlockLoops.decideModels (.atom ()) = false
+#guard deadlock.withDeadlockLoops.decideModels (.eventually (.atom ())) = false
+#guard toggleKripke.decideModels (.eventually (.atom ())) = true
+
+-- On the toggle, the right side first holds at time one. The left must hold at time zero.
+#guard toggleKripke.decideModels (.until (.neg (.atom ())) (.atom ())) = true
+#guard toggleKripke.decideModels (.until (.atom ()) (.atom ())) = false
+
 /-- Transfer to semantic `ModelsForall` via `decideModels_eq_true_iff`. -/
 example : toggleKripke.ModelsForall (.next (.atom ())) :=
   (toggleKripke.decideModels_eq_true_iff (.next (.atom ()))).mp (by decide)
@@ -112,7 +133,13 @@ example :
   (satisfiable_iff_small_lasso (Formula.next (.atom ()) : Formula Unit)).mp
     ((decideLTLSat_and_Valid_iff (Formula.next (.atom ()) : Formula Unit)).1.mp (by decide))
 
-/-- Concrete witness for `Formula.models_derived_and_until_unfold` on `F p` and `G p`. -/
+/-- The first true position of this trace discharges the eventuality. -/
+example : (Formula.eventually (.atom ()) : Formula Unit).Models
+    ⟨fun k _ => decide (k = 1)⟩ 0 :=
+  (Formula.models_derived_and_until_unfold ⟨fun k _ => decide (k = 1)⟩ 0 (.atom ()) .bot).1.mpr
+    ⟨1, Nat.zero_le 1, rfl⟩
+
+/-- Concrete witness for `Formula.models_derived_and_until_unfold` on `G p`. -/
 example : (Formula.always (.atom ()) : Formula Unit).Models ⟨fun _ _ => true⟩ 0 :=
   (Formula.models_derived_and_until_unfold ⟨fun _ _ => true⟩ 0 (.atom ()) .bot).2.1.mpr
     (fun _ _ => rfl)

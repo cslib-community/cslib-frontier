@@ -778,7 +778,27 @@ structure KripkeStructure (S AP : Type*) where
   /-- State labeling assigning each state its true atomic propositions. -/
   label : S → AP → Bool
 
-/-- Universal `LTL` model-checking relation `K ⊨ φ` over all initial infinite paths. -/
+/-- Add a self-loop at each deadlock and keep all other transitions unchanged.
+Checking `K.withDeadlockLoops` treats a finite maximal run as repeating its last state
+forever. Initial states are unchanged, so an empty initial set still gives no runs. -/
+@[expose] def KripkeStructure.withDeadlockLoops {S AP : Type*} (K : KripkeStructure S AP) :
+    KripkeStructure S AP where
+  init := K.init
+  step s := {t | t ∈ K.step s ∨ (t = s ∧ ∀ u, u ∉ K.step s)}
+  label := K.label
+
+instance KripkeStructure.instDecidableInitWithDeadlockLoops {S AP : Type*}
+    (K : KripkeStructure S AP) [h : DecidablePred (· ∈ K.init)] :
+    DecidablePred (· ∈ K.withDeadlockLoops.init) := h
+
+instance KripkeStructure.instDecidableStepWithDeadlockLoops {S AP : Type*} [Fintype S]
+    [DecidableEq S] (K : KripkeStructure S AP) [∀ s, DecidablePred (· ∈ K.step s)] (s : S) :
+    DecidablePred (· ∈ K.withDeadlockLoops.step s) := fun t =>
+  inferInstanceAs (Decidable (t ∈ K.step s ∨ (t = s ∧ ∀ u, u ∉ K.step s)))
+
+/-- Universal `LTL` model checking over initial infinite paths. If there are no such
+paths, every formula holds vacuously. Use `withDeadlockLoops` to include finite maximal
+runs by repeating their final label. -/
 @[expose] def KripkeStructure.ModelsForall {S AP : Type*} (K : KripkeStructure S AP)
     (φ : Formula AP) : Prop :=
   ∀ π : ℕ → S, π 0 ∈ K.init → (∀ i : ℕ, π (i + 1) ∈ K.step (π i)) →
