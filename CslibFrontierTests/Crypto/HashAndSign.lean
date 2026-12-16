@@ -180,10 +180,11 @@ example (n : ℕ) :
     Game.WithinAllQueries n 1
       (HashAndSign.baseForger (merkleDamgard xorCompress) id idCollisionForger) :=
   HashAndSign.withinAllQueries_baseForger (merkleDamgard xorCompress) id
-    (HashAndSign.withinAllQueries_fixedPairForger id [] [true] n)
+    fun pk => WordSignatureScheme.isQueryBounded_fixedPairForger id [] [true] n pk
 
--- `< 1` operating-regime check via `succWithin_eufCmaGame_lt_one_of_add_lt_one`:
-example {SigResource ColResource TargetResource : Type}
+-- Guarded `< 1` operating-regime check (`1 ≤ n`, finite-control collision profile) via
+-- `succWithin_eufCmaGame_lt_one_of_add_lt_one`:
+example {SigResource : Type}
     (S : SignatureScheme) (H : List Bool → List Bool → List Bool)
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
@@ -192,27 +193,32 @@ example {SigResource ColResource TargetResource : Type}
     (hbound : ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
       ∀ msg, msg.length = n →
         ∀ sig ∈ (ProbComp.eval (S.sign keys.2 msg)).support, sig.length ≤ bound n)
-    {TargetWithin : ℕ → TargetResource → Forger → Prop}
+    {TargetWithin : ℕ → ℕ × SigResource × ControlTime.ControlProfile → Forger → Prop}
     {SigWithin : ℕ → SigResource → Forger → Prop}
-    {ColWithin : ℕ → ColResource → CollisionFinder → Prop}
     (hSig : Game.SuccWithin (fun F m => ProbComp.eval (S.eufCmaGame F m))
-      SigWithin (fun _ _ => (1 / 4 : ℝ≥0)))
+      SigWithin (fun m _ => if m = 0 then 1 else (1 / 4 : ℝ≥0)))
     (hCol : Game.SuccWithin
       (fun A m => ProbComp.eval (collisionGame H (fun _ _ => true) A m))
-      ColWithin (fun _ _ => (1 / 4 : ℝ≥0)))
-    (mapSig : ℕ → TargetResource → SigResource)
-    (mapCol : ℕ → TargetResource → ColResource)
-    (hmapSig : ∀ n r A, TargetWithin n r A →
-      SigWithin n (mapSig n r) (HashAndSign.baseForger H bound A))
-    (hmapCol : ∀ n r A, TargetWithin n r A →
-      ColWithin n (mapCol n r) (HashAndSign.collisionFinder S H hH hlen A))
-    {n : ℕ} {r : TargetResource} {adversary : Forger} (hw : TargetWithin n r adversary) :
+      (WithinCollisionControl encBits) (fun m _ => if m = 0 then 1 else (1 / 4 : ℝ≥0)))
+    (hmapSig : ∀ n q r B A, TargetWithin n (q, r, B) A →
+      SigWithin n r (HashAndSign.baseForger H bound A))
+    (hmapCol : ∀ n q r B A, TargetWithin n (q, r, B) A →
+      WithinCollisionControl encBits n B (HashAndSign.collisionFinder S H hH hlen A))
+    {n q : ℕ} (hn : 1 ≤ n) {r : SigResource} {B : ControlTime.ControlProfile}
+    {adversary : Forger} (hw : TargetWithin n (q, r, B) adversary) :
     Game.succProbability
-      (ProbComp.eval ((HashAndSign.scheme S H hH hlen).eufCmaGame adversary n)) < 1 :=
-  HashAndSign.succWithin_eufCmaGame_lt_one_of_add_lt_one S H hH hlen hbound hSig hCol
-    mapSig mapCol hmapSig hmapCol hw (by norm_num)
+      (ProbComp.eval ((HashAndSign.scheme S H hH hlen).eufCmaGame adversary n)) < 1 := by
+  have hlt :
+      (if n = 0 then (1 : ℝ≥0) else 1 / 4) + (if n = 0 then (1 : ℝ≥0) else 1 / 4) < 1 := by
+    have hne : n ≠ 0 := by omega
+    simp only [hne, ↓reduceIte]
+    norm_num
+  exact HashAndSign.succWithin_eufCmaGame_lt_one_of_add_lt_one S H hH hlen hbound hSig hCol
+    (fun _ p => p.2.1) (fun _ p => p.2.2)
+    (fun n p A => hmapSig n p.1 p.2.1 p.2.2 A)
+    (fun n p A => hmapCol n p.1 p.2.1 p.2.2 A) hw hlt
 
--- Concrete Merkle–Damgård hash-and-sign reduction and finite-control wrapper overhead (`2 ≤ n`):
+-- Concrete Merkle–Damgård hash-and-sign reduction (`2 ≤ n`):
 example {n : ℕ} (hn : 2 ≤ n) :
     Game.succProbability (ProbComp.eval (mdEchoWordScheme.eufCmaGame idCollisionForger n)) ≤
       Game.succProbability
@@ -227,16 +233,6 @@ example {n : ℕ} (hn : 2 ≤ n) :
     computableInPolyTime_xorCompress (fun k x _ => length_xorCompress k x)
     sig_length_le_echoSignatureScheme idCollisionForger hn
 
-example :
-    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      ∀ (n : ℕ) (B : ControlTime.ControlProfile) (adversary : CollisionFinder),
-        WithinCollisionControl encBits n B adversary →
-        WithinCollisionControl encBits n
-          (ControlTime.wrapControlProfile kGlue sGlue c d B)
-          (merkleDamgardWrapper xorCompress adversary) :=
-  HashAndSign.exists_withinControlProfile_merkleDamgardWrapper
-    computableInPolyTime_xorCompress (fun k x _ => length_xorCompress k x)
-
 -- `1`-query concrete `< 1` refutation under `constHash` (`n = 3`, `ε = 1 / 2 < 1`):
 example :
     ¬ Game.SuccWithin
@@ -247,7 +243,8 @@ example :
   HashAndSign.not_succWithin_eufCmaGame_of_collision echoSignatureScheme constHash
     computableInPolyTime_constHash length_constHash 3
     (sig_length_le_echoSignatureScheme 3) 1 (List.cons_ne_nil true []) (fun _ _ => rfl)
-    (HashAndSign.withinAllQueries_fixedPairForger id [] [true] 3) (by norm_num)
+    (fun pk => WordSignatureScheme.isQueryBounded_fixedPairForger id [] [true] 3 pk)
+    (by norm_num)
 
 -- Unconditional `n = 0` refutation (`ε = 1 / 2 < 1`) for `mdEchoWordScheme`:
 example :
@@ -255,6 +252,7 @@ example :
       Game.WithinAllQueries (fun _ _ => (1 / 2 : ℝ≥0)) :=
   HashAndSign.not_succWithin_eufCmaGame_zero echoSignatureScheme (merkleDamgard xorCompress)
     computableInPolyTime_mdXor length_mdXor (sig_length_le_echoSignatureScheme 0) 1
-    (HashAndSign.withinAllQueries_fixedPairForger id [false] [true] 0) (by norm_num)
+    (fun pk => WordSignatureScheme.isQueryBounded_fixedPairForger id [false] [true] 0 pk)
+    (by norm_num)
 
 end CslibFrontierTests.Crypto.HashAndSign

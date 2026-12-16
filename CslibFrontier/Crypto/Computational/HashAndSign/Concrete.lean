@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Computational.MerkleDamgard.Concrete
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete security bounds, Merkle–Damgård composition, and sharpness for hash-and-sign
@@ -40,13 +39,12 @@ Original concrete-security infrastructure (`#4088`, `#5285`) building on
      `collisionResistantForOn_of_controlWithin`).
 2. **Concrete Merkle–Damgård composition (`merkleDamgard h`, `2 ≤ n`):**
    * `succProbability_eufCmaGame_merkleDamgard_le`,
-     `exists_withinControlProfile_merkleDamgardWrapper`,
      `exists_succProbability_eufCmaGame_merkleDamgard_le_of_control`,
      `wordEUFCMA_merkleDamgard_of_concrete`: compose `HashAndSign.succProbability_eufCmaGame_le`
-     with `succProbability_collisionGame_merkleDamgard_le` and fixed finite-control wrapper
-     overheads `ControlTime.wrapControlProfile` for `2 ≤ n`.
+     with `succProbability_collisionGame_merkleDamgard_le` and fixed finite-control bounds for
+     `merkleDamgardWrapper` at `2 ≤ n`.
 3. **`1`-query colliding-hash breaks, `n = 0` boundary, and sharpness witnesses:**
-   * `withinAllQueries_fixedPairForger`, `eval_eufCmaGame_fixedCollisionForger_at`,
+   * `eval_eufCmaGame_fixedCollisionForger_at`,
      `succProbability_eufCmaGame_fixedCollisionForger_at`, `not_succWithin_eufCmaGame_of_collision`:
      at any parameter `n`, a single `n`-bit-key collision `(m₀, m₁)` yields a `1`-query break
      winning with exact law `PMF.pure true` (probability `1`), refuting any `Game.SuccWithin`
@@ -68,12 +66,10 @@ Original concrete-security infrastructure (`#4088`, `#5285`) building on
   `Cslib.Crypto.HashAndSign.wordEUFCMA_of_concrete`: finite-control collision bound unpacking and
   asymptotic `EUFCMA` recovery.
 * `Cslib.Crypto.HashAndSign.succProbability_eufCmaGame_merkleDamgard_le`,
-  `Cslib.Crypto.HashAndSign.exists_withinControlProfile_merkleDamgardWrapper`,
   `Cslib.Crypto.HashAndSign.exists_succProbability_eufCmaGame_merkleDamgard_le_of_control`,
   `Cslib.Crypto.HashAndSign.wordEUFCMA_merkleDamgard_of_concrete`: concrete Merkle–Damgård
   hash-and-sign composition (`2 ≤ n`).
-* `Cslib.Crypto.HashAndSign.withinAllQueries_fixedPairForger`,
-  `Cslib.Crypto.HashAndSign.eval_eufCmaGame_fixedCollisionForger_at`,
+* `Cslib.Crypto.HashAndSign.eval_eufCmaGame_fixedCollisionForger_at`,
   `Cslib.Crypto.HashAndSign.succProbability_eufCmaGame_fixedCollisionForger_at`,
   `Cslib.Crypto.HashAndSign.not_succWithin_eufCmaGame_of_collision`,
   `Cslib.Crypto.HashAndSign.succProbability_eufCmaGame_zero`,
@@ -148,7 +144,7 @@ theorem succWithin_eufCmaGame_of_within
 /-- **`< 1` operating-regime corollary for `HashAndSign.scheme`:** under the concrete bounds of
 `succWithin_eufCmaGame_of_within`, every `(n, r)` with
 `εSig n (mapSig n r) + εCol n (mapCol n r) < 1` keeps the EUF-CMA success probability strictly
-below `1` (necessarily requiring `1 ≤ n` when `Within` admits `1`-query breaks; see
+below `1` (necessarily requiring `1 ≤ n` when `TargetWithin` admits `1`-query breaks; see
 `not_succWithin_eufCmaGame_zero`). -/
 theorem succWithin_eufCmaGame_lt_one_of_add_lt_one
     {TargetResource SigResource ColResource : Type*}
@@ -221,7 +217,7 @@ theorem exists_succProbability_eufCmaGame_le_of_control (S : SignatureScheme)
 
 /-- Asymptotic `CollisionResistantOn` recovery from finite-control `WithinCollisionControl encBits`
 bounds on `collisionGame`. -/
-theorem collisionResistantOn_of_controlWithin {H : List Bool → List Bool → List Bool}
+private theorem collisionResistantOn_of_controlWithin {H : List Bool → List Bool → List Bool}
     {valid : ℕ → List Bool → Bool} {ε : ℕ → ControlProfile → ℝ≥0}
     (hCR : Game.SuccWithin (fun A m => ProbComp.eval (collisionGame H valid A m))
       (WithinCollisionControl encBits) ε)
@@ -296,34 +292,6 @@ theorem succProbability_eufCmaGame_merkleDamgard_le (S : SignatureScheme)
   exact succProbability_collisionGame_merkleDamgard_le
     (fun k x hk hx => hlen k x (hk ▸ hx) |>.trans hk) _ hn
 
-/-- Fixed reduction overheads `(kGlue, sGlue, c, d)` depending only on `h` lift any finite-control
-`WithinCollisionControl encBits` collision finder through `merkleDamgardWrapper h` at profile
-`ControlTime.wrapControlProfile kGlue sGlue c d B`. -/
-theorem exists_withinControlProfile_merkleDamgardWrapper
-    {h : List Bool → List Bool → List Bool}
-    (hh : ComputableInPolyTime (fun p : List Bool × List Bool => h p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hlen : ∀ k x, x.length = 2 * k.length → (h k x).length = k.length) :
-    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      ∀ (n : ℕ) (B : ControlProfile) (adversary : CollisionFinder),
-        WithinCollisionControl encBits n B adversary →
-        WithinCollisionControl encBits n (wrapControlProfile kGlue sGlue c d B)
-          (merkleDamgardWrapper h adversary) := by
-  have hcompExt := computableInPolyTime_extractMerkleDamgardCollision hh hlen
-  let post : (ℕ × List Bool) × (List Bool × List Bool) → List Bool × List Bool :=
-    fun p => extractMerkleDamgardCollision h p.1.2 p.2.1 p.2.2
-  have hpost : ComputableInPolyTime post
-      (encProd (encProd encUnary encBits) (encProd encBits encBits)) (encProd encBits encBits) := by
-    have hp := hcompExt
-    realize_ppt [post]
-  obtain ⟨kGlue, sGlue, c, d, hc, hd, hwrap⟩ :=
-    exists_withinControlProfile_wrap (ComputableInPolyTime.id' (encIn := encProd encUnary encBits))
-      hpost
-  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B adversary hw => ?_⟩
-  refine (hwrap n B (fun p => adversary p.1 p.2) hw).congr fun p => ?_
-  simp only [merkleDamgardWrapper, post, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure]
-  rfl
-
 /-- **Finite-control Merkle–Damgård hash-and-sign bound (`2 ≤ n`):** extracts a single
 `n`-independent polynomially bounded `ControlProfile` `B` witnessing the `2n → n` compression
 collision term across all `n ≥ 2` against `WithinCollisionControl encBits`. -/
@@ -395,7 +363,7 @@ section SharpnessAndAttacks
 /-! ### `1`-query colliding-hash breaks, `n = 0` boundary, and sharpness witnesses -/
 
 /-- `WordSignatureScheme.fixedPairForger bound m₀ m₁` satisfies `Game.WithinAllQueries n 1`. -/
-theorem withinAllQueries_fixedPairForger (bound : ℕ → ℕ) (m₀ m₁ : List Bool) (n : ℕ) :
+private theorem withinAllQueries_fixedPairForger (bound : ℕ → ℕ) (m₀ m₁ : List Bool) (n : ℕ) :
     Game.WithinAllQueries n 1 (WordSignatureScheme.fixedPairForger bound m₀ m₁) := fun pk =>
   WordSignatureScheme.isQueryBounded_fixedPairForger bound m₀ m₁ n pk
 
@@ -430,7 +398,8 @@ theorem eval_eufCmaGame_fixedCollisionForger_at (S : SignatureScheme)
   rw [List.take_of_length_le (hbound keys hkeys (H s m₀) hlen_H0 sig hsig)]
   have hver : S.verify keys.1 (H s m₁) sig = true :=
     hcoll s hlen_s ▸ S.verify_sign n keys hkeys (H s m₀) hlen_H0 sig hsig
-  simp [hne, hver]
+  simp only [hver, List.contains_eq_mem, List.mem_cons, hne, List.not_mem_nil, or_self,
+    decide_false, Bool.not_false, Bool.and_self]
 
 /-- Parameter-`n` quantitative collision break: `WordSignatureScheme.fixedPairForger bound m₀ m₁`
 achieves success probability `1` at `n` using `1` query whenever every `n`-bit key collides on
