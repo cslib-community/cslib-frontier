@@ -262,6 +262,14 @@ theorem concrete_ρ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq 
     fun t => 1 - polynomialSwitch4 (1 / (128 * q) / 400 / 1000) (1 / (128 * q) / 400 / 500) t := by
   rfl
 
+/-- The preparation threshold of the concrete parameters. -/
+theorem concrete_θ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).θ =
+    1 / (128 * q) := by rfl
+
+/-- The second preparation threshold of the concrete parameters. -/
+theorem concrete_θ₂ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).θ₂ =
+    1 / (128 * q) + 3 * (1 / (384 * q)) := by rfl
+
 end Concrete
 
 /-- Concrete parameters with rational thresholds, for the constants of the hierarchy. -/

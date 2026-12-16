@@ -269,3 +269,27 @@ theorem kthLargest_min (hk : 0 < k) (ht : 0 ≤ t) :
         mem_filter.mpr ⟨(mem_filter.mp hx).1, le_min (min_le_left _ _) (mem_filter.mp hx).2⟩))
 
 end Finset
+
+open Finset
+
+namespace Cslib.ForMathlib.Finset
+
+variable {α R : Type*} [LinearOrder R] [Zero R] {k : ℕ} {s : Finset α} {h : α → R}
+
+/-- A strictly increasing map that preserves zero preserves the order statistic with zero
+padding. -/
+theorem kthLargest_map_zero {S : Type*} [LinearOrder S] [Zero S] {f : R → S}
+    (hf : StrictMono f) (hzero : f 0 = 0) :
+    kthLargest k s (fun x => f (h x)) = f (kthLargest k s h) := by
+  unfold kthLargest
+  simp only [hf.le_iff_le]
+  let candidates := s.filter fun x => k ≤ #{w ∈ s | h x ≤ h w}
+  have himage : (insert 0 (candidates.image h)).image f =
+      insert 0 (candidates.image fun x => f (h x)) := by
+    rw [image_insert, hzero, image_image]
+    rfl
+  change (insert 0 (candidates.image fun x => f (h x))).max' _ =
+    f ((insert 0 (candidates.image h)).max' _)
+  simp only [← himage, max'_image hf.monotone]
+
+end Cslib.ForMathlib.Finset
