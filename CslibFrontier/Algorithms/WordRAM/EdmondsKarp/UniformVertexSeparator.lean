@@ -13,6 +13,7 @@ public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
 public import CslibFrontier.Algorithms.WordRAM.Karger.Contract
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Bounds
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
+import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
@@ -52,7 +53,6 @@ namespace Cslib.Algorithms.WordRAM.EdmondsKarp
 open Cslib.Algorithms.Lean.MaxFlow Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.Algorithms.WordRAM.Karger
 open Cslib.ForMathlib.SimpleGraph (IsSeparator)
-open scoped Cslib.Algorithms.WordRAM.EdmondsKarp Cslib.Algorithms.WordRAM.EdmondsKarp.Internal
 
 /-! ### Uniform minimum vertex separator by vertex splitting -/
 
@@ -71,14 +71,14 @@ encodeBoolVec B ++ flattenMatrix (fun u v => if G.Adj u v then 1 else 0))`. Addr
   n :: (encodeBoolVec Z ++ encodeBoolVec A ++ encodeBoolVec B ++
     flattenMatrix (fun u v : Fin n => if G.Adj u v then 1 else 0))
 
-@[local grind =] private abbrev sepNodes (n : ℕ) : ℕ := n + n + 2
-@[local grind =] private abbrev sepMatBase (n : ℕ) : ℕ := 2 + 3 * n + n * n
-@[local grind =] private abbrev sepScrBase (n : ℕ) : ℕ :=
+private abbrev sepNodes (n : ℕ) : ℕ := n + n + 2
+private abbrev sepMatBase (n : ℕ) : ℕ := 2 + 3 * n + n * n
+private abbrev sepScrBase (n : ℕ) : ℕ :=
   sepMatBase n + sepNodes n * sepNodes n
-@[local grind =] private abbrev sepOutBase (n : ℕ) : ℕ :=
+private abbrev sepOutBase (n : ℕ) : ℕ :=
   sepScrBase n + ekScratch (sepNodes n)
-@[local grind =] private abbrev sepSideBase (n : ℕ) : ℕ := sepOutBase n + n
-@[local grind =] private abbrev sepScratch (n : ℕ) : ℕ :=
+private abbrev sepSideBase (n : ℕ) : ℕ := sepOutBase n + n
+private abbrev sepScratch (n : ℕ) : ℕ :=
   sepNodes n * sepNodes n + ekScratch (sepNodes n) + n + n
 
 /-- Output address of the separator indicator for `v` (`1` iff `v ∈ out.sep`). -/
@@ -89,24 +89,24 @@ encodeBoolVec B ++ flattenMatrix (fun u v => if G.Adj u v then 1 else 0))`. Addr
 @[expose, scoped grind =] def sepSideAddr (n v : ℕ) : ℕ :=
   2 + 3 * n + n * n + 2 * ((n + n + 2) * (n + n + 2)) + 2 * (n + n + 2) + n + v
 
-@[local grind =] private abbrev sepWorkspace (n : ℕ) : ℕ :=
+private abbrev sepWorkspace (n : ℕ) : ℕ :=
   2 + 3 * n + n * n + 2 * ((n + n + 2) * (n + n + 2)) + 2 * (n + n + 2) + n + n
 
 attribute [local wram_arith] sepWorkspace sepScratch sepOutAddr sepSideAddr sepSideBase sepOutBase
   sepScrBase sepMatBase sepNodes ekScratch ekBound CtxFits
 
-@[local simp, local grind =]
+@[local simp]
 private theorem length_encodeBoolVec {n : ℕ} (v : Vector Bool n) :
     (encodeBoolVec v).length = n := by
   simp [encodeBoolVec]
 
-@[local simp, local grind =]
+@[local simp]
 private theorem getElem_encodeBoolVec {n : ℕ} (v : Vector Bool n) (i : Fin n) :
     (encodeBoolVec v)[i.val]'((length_encodeBoolVec v).symm ▸ i.isLt) =
       if vget v i then 1 else 0 := by
   simp [encodeBoolVec]
 
-@[local simp, local grind =]
+@[local simp]
 private theorem length_encodeSepInput {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (Z A B : Vector Bool n) :
     (encodeSepInput G Z A B).length = 1 + 3 * n + n * n := by
@@ -117,56 +117,44 @@ private theorem length_encodeSepInput {n : ℕ} (G : SimpleGraph (Fin n)) [Decid
 private theorem sepInit_mem_Z {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (Z A B : Vector Bool n) (v : Fin n) :
     (Memory.State.init (encodeSepInput G Z A B)).mem (2 + v.val) =
-      if vget Z v then 1 else 0 := by
-  have h := Internal.mem_init_append_middle [n] (encodeBoolVec Z)
+      if vget Z v then 1 else 0 :=
+  (Data.init_mem_slice (r := 0) (encodeSepInput G Z A B) [n] (encodeBoolVec Z)
     (encodeBoolVec A ++ encodeBoolVec B ++
       flattenMatrix (fun u w : Fin n => if G.Adj u w then 1 else 0))
-    (i := v.val) (by simp)
-  simpa only [encodeSepInput, List.cons_append, List.nil_append, List.append_assoc,
-    List.length_cons, List.length_nil, getElem_encodeBoolVec] using h
+    (i := v.val) (by simp [encodeSepInput, List.append_assoc]) (by simp)).trans
+    (getElem_encodeBoolVec Z v)
 
 private theorem sepInit_mem_A {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (Z A B : Vector Bool n) (v : Fin n) :
     (Memory.State.init (encodeSepInput G Z A B)).mem (2 + n + v.val) =
-      if vget A v then 1 else 0 := by
-  have h := Internal.mem_init_append_middle (n :: encodeBoolVec Z) (encodeBoolVec A)
+      if vget A v then 1 else 0 :=
+  (Data.init_mem_slice (r := 0) (encodeSepInput G Z A B) (n :: encodeBoolVec Z) (encodeBoolVec A)
     (encodeBoolVec B ++ flattenMatrix (fun u w : Fin n => if G.Adj u w then 1 else 0))
-    (i := v.val) (by simp)
-  have hlen : 1 + (n :: encodeBoolVec Z).length = 2 + n := by
-    simp only [List.length_cons, length_encodeBoolVec]
-    omega
-  rw [hlen] at h
-  simpa only [encodeSepInput, List.cons_append, List.append_assoc, getElem_encodeBoolVec] using h
+    (i := v.val) (by simp [encodeSepInput, List.append_assoc]) (by simp)).trans
+    (getElem_encodeBoolVec A v)
 
 private theorem sepInit_mem_B {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (Z A B : Vector Bool n) (v : Fin n) :
     (Memory.State.init (encodeSepInput G Z A B)).mem (2 + 2 * n + v.val) =
-      if vget B v then 1 else 0 := by
-  have h := Internal.mem_init_append_middle (n :: (encodeBoolVec Z ++ encodeBoolVec A))
-    (encodeBoolVec B) (flattenMatrix (fun u w : Fin n => if G.Adj u w then 1 else 0))
-    (i := v.val) (by simp)
-  have hlen : 1 + (n :: (encodeBoolVec Z ++ encodeBoolVec A)).length = 2 + 2 * n := by
-    simp only [List.length_cons, List.length_append, length_encodeBoolVec]
-    omega
-  rw [hlen] at h
-  simpa only [encodeSepInput, List.cons_append, getElem_encodeBoolVec] using h
+      if vget B v then 1 else 0 :=
+  (Data.init_mem_slice (r := 0) (encodeSepInput G Z A B)
+    (n :: (encodeBoolVec Z ++ encodeBoolVec A)) (encodeBoolVec B)
+    (flattenMatrix (fun u w : Fin n => if G.Adj u w then 1 else 0))
+    (i := v.val) (by simp [encodeSepInput, List.append_assoc]) (by simp)).trans
+    (getElem_encodeBoolVec B v)
 
 private theorem sepInit_mem_edge {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (Z A B : Vector Bool n) (u v : Fin n) :
     (Memory.State.init (encodeSepInput G Z A B)).mem (2 + 3 * n + u.val * n + v.val) =
-      if G.Adj u v then 1 else 0 := by
-  have h := Internal.mem_init_append_middle
+      if G.Adj u v then 1 else 0 :=
+  (Data.init_mem_slice (r := 0) (encodeSepInput G Z A B)
     (n :: (encodeBoolVec Z ++ encodeBoolVec A ++ encodeBoolVec B))
     (flattenMatrix (fun a b : Fin n => if G.Adj a b then 1 else 0)) []
+    (i := u.val * n + v.val) (by simp [encodeSepInput, List.append_assoc])
     (by
       rw [length_flattenMatrix]
-      exact List.mul_add_lt_sq u.isLt v.isLt)
-  have hlen : 1 + (n :: (encodeBoolVec Z ++ encodeBoolVec A ++ encodeBoolVec B)).length =
-      2 + 3 * n := by
-    simp only [List.length_cons, List.length_append, length_encodeBoolVec]
-    omega
-  rw [hlen, List.append_nil, ← Nat.add_assoc] at h
-  simpa only [encodeSepInput, List.cons_append, getElem_flattenMatrix] using h
+      exact List.mul_add_lt_sq u.isLt v.isLt)).trans
+    (getElem_flattenMatrix (fun a b : Fin n => if G.Adj a b then 1 else 0) u v)
 
 private theorem inputFits_encodeSepInput {n w : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (Z A B : Vector Bool n) (hw : Fits w (sepWorkspace n)) :
@@ -330,7 +318,7 @@ private theorem sepCost_le (n : ℕ) :
     ((sepNodes n * sepNodes n + 6 * n + (1 + 2 * n) * n) +
       (ekCost (sepNodes n) + (5 * n + 0))) + (sepScratch n + 1) ≤ 5200 * (n + 1) ^ 5 := by
   set k := n + 1 with hk
-  have hek := Internal.ekCost_three_mul_le (nv := sepNodes n) (k := k) (by grind)
+  have hek := Internal.ekCost_three_mul_le (nv := sepNodes n) (k := k) (by wram_omega)
   dsimp only [sepScratch, sepNodes, ekScratch]
   have hk2 : k ^ 2 ≤ k ^ 5 := Nat.pow_le_pow_right (by omega) (by decide)
   have hk1 : 1 ≤ k ^ 5 := Nat.one_le_pow _ _ (by omega)
@@ -625,9 +613,10 @@ private theorem sepMain_framed {w n : ℕ} (G : SimpleGraph (Fin n)) [DecidableR
   have hfr0 : sepWorkspace n ≤ st0.frontier := by
     change sepWorkspace n ≤ st.frontier + sepScratch n
     wram_omega
-  have hlo0 : ∀ a < sepMatBase n, st0.mem a = st.mem a := fun a ha => by
-    dsimp only [st0, clear]
-    rw [ite_eq_right (by wram_omega)]
+  have hlo0 : ∀ a < sepMatBase n, st0.mem a = st.mem a := fun a ha =>
+    clear_of_not_owns fun h => by
+      have := h.1
+      wram_omega
   have hZ0 : ∀ v : Fin n, st0.mem (2 + v.val) = if vget Z v then 1 else 0 := fun v =>
     (hlo0 _ (by wram_omega [v.isLt])).trans (sepInit_mem_Z G Z A B v)
   have hA0 : ∀ v : Fin n, st0.mem (2 + n + v.val) = if vget A v then 1 else 0 := fun v =>

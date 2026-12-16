@@ -13,7 +13,6 @@ public import CslibFrontier.Algorithms.WordRAM.ResidualBfs
 public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
-import Mathlib.Tactic.Linarith
 
 /-!
 # Internal subroutines, realization, frames, and distance relation for Edmonds–Karp
@@ -30,8 +29,6 @@ public section
 namespace Cslib.Algorithms.WordRAM.EdmondsKarp.Internal
 
 open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
-open Cslib.Algorithms.WordRAM.EdmondsKarp
-open scoped Cslib.Algorithms.WordRAM.EdmondsKarp
 
 attribute [local client_simps] runClient_read runClient_write runClient_ite
   StateTransitionSpec.clientState
@@ -39,20 +36,10 @@ attribute [local client_simps] runClient_read runClient_write runClient_ite
 /-! ### Internal addresses and subroutines -/
 
 /-- Address of the capacity `W u v`. -/
-@[scoped grind =]
 abbrev capAddr (c : Ctx) (u v : ℕ) : ℕ := c.matBase + u * c.n + v
 
 /-- Address of the flow on the arc `(u, v)`. -/
-@[scoped grind =]
 abbrev flowAddr (c : Ctx) (u v : ℕ) : ℕ := c.scratchBase + u * c.n + v
-
-/-- Row-major address `base + a * n + b` lies strictly below `base + n * n` when `a, b < n`. -/
-theorem rowMajor_add_lt {base n a b : ℕ} (ha : a < n) (hb : b < n) :
-    base + a * n + b < base + n * n := by
-  have := List.mul_add_lt_sq ha hb
-  omega
-
-scoped grind_pattern rowMajor_add_lt => base + a * n + b
 
 /-- Any capacity cell `(u, v)` with `u, v < c.n` lies strictly below `c.scratchBase` when the
 capacity matrix precedes the scratch area. -/
@@ -60,17 +47,15 @@ theorem capAddr_lt_scratchBase {c : Ctx} {u v : ℕ}
     (hlay : c.matBase + c.n * c.n ≤ c.scratchBase) (hu : u < c.n) (hv : v < c.n) :
     capAddr c u v < c.scratchBase := by
   have := List.mul_add_lt_sq hu hv
-  grind
-
-scoped grind_pattern capAddr_lt_scratchBase => capAddr c u v
+  dsimp only [capAddr]
+  omega
 
 /-- Any flow cell `(u, v)` with `u, v < c.n` lies strictly below `distAddr c 0`. -/
 theorem flowAddr_lt_distAddr {c : Ctx} {u v : ℕ} (hu : u < c.n) (hv : v < c.n) :
     flowAddr c u v < distAddr c 0 := by
   have := List.mul_add_lt_sq hu hv
-  grind
-
-scoped grind_pattern flowAddr_lt_distAddr => flowAddr c u v
+  dsimp only [flowAddr, distAddr]
+  omega
 
 /-- `omega` after unfolding the layout abbreviations and reducing projections. -/
 scoped macro (name := ekOmega) "ek_omega" : tactic => `(tactic| (
@@ -80,15 +65,16 @@ scoped macro (name := ekOmega) "ek_omega" : tactic => `(tactic| (
 
 /-- Close the arithmetic side goals of `realize` for the solver's programs. -/
 local macro "ek_side" : tactic => `(tactic| (
-  dsimp -failIfUnchanged only [CtxFits, ekScratch, ekBound, Prod.fst, Prod.snd] at *
+  dsimp -failIfUnchanged only [CtxFits, ekScratch, ekBound, capAddr, flowAddr, distAddr,
+    predAddr, Prod.fst, Prod.snd] at *
   first
   | assumption
-  | grind
+  | omega
   | (constructor <;> first | assumption | (constructor <;> assumption))
   | (apply Fits.of_le ‹Fits _ (_ + (_ * _ + 2 * _))›
-     first | grind | nlinarith)
+     omega)
   | (apply Fits.of_le ‹Fits _ (_ * _ * _ + _ * _ * _ + 3 * _ + 1)›
-     first | grind | nlinarith)))
+     omega)))
 
 /-- Residual capacity `W u v - f u v + f v u` of the arc `(u, v)` (`d = ((c, u), v)`), guarded to
 be at most `2 * B`. -/
@@ -188,18 +174,18 @@ vertices when `u` is reached. -/
 
 /-! ### Client result equations -/
 
-@[simp, scoped grind =]
+@[simp]
 theorem clientResult_bfsInnerStep (d : ((Ctx × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (bfsInnerStep d) = d.2 + 1 := by
   simp only [bfsInnerStep, ResidualBfs.visitNeighbor, client_simps, ite_self]
 
-@[simp, scoped grind =]
+@[simp]
 theorem clientResult_bfsMidStep (d : (Ctx × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (bfsMidStep d) = d.2 + 1 := by
   simp only [bfsMidStep, ResidualBfs.visitVertex, client_simps, ite_self]
 
 /-- One layer of the residual search advances the layer index by one. -/
-@[simp, scoped grind =]
+@[simp]
 theorem clientResult_bfsLayerStep (d : Ctx × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (bfsLayerStep d) = d.2 + 1 := by
   simp only [bfsLayerStep, ResidualBfs.visitLayer, client_simps]
@@ -227,6 +213,9 @@ private theorem readResCap_realizes :
   all_goals
     obtain ⟨⟨hlay, hws, hwb⟩, hu, hv⟩ := h
     rcases d with ⟨⟨c, u⟩, v⟩
+    have := capAddr_lt_scratchBase hlay hu hv
+    have := flowAddr_lt_distAddr hu hv
+    have := flowAddr_lt_distAddr hv hu
     ek_side
 
 private theorem bfsInnerStep_realizes :
@@ -275,7 +264,7 @@ theorem bfsProg_realizes :
     obtain ⟨⟨hlay, hws, hwb⟩, hs⟩ := h
     try ek_side
   exact iterationSafe_of_stateless_step _ _
-    (fun _ hl _ => ⟨⟨hlay, hws, hwb⟩, by grind⟩)
+    (fun _ hl _ => ⟨⟨hlay, hws, hwb⟩, by ek_omega⟩)
     (fun _ _ _ => clientResult_bfsLayerStep _ _) _ _ _ (Nat.zero_add _).le
 
 private theorem bnStep_realizes :
@@ -297,7 +286,11 @@ private theorem augStep_realizes :
   all_goals
     obtain ⟨hlay, hws, hwb⟩ := h
     rcases d with ⟨⟨c, δ⟩, cur⟩
-    ek_side
+    first
+    | ek_side
+    | (have := flowAddr_lt_distAddr (c := c) (u := cur) ‹cur < c.n› ‹_ < c.n›
+       have := flowAddr_lt_distAddr (c := c) (v := cur) ‹_ < c.n› ‹cur < c.n›
+       ek_side)
 
 theorem roundStep_realizes :
     Realizes .exact roundStep (WordEncoding.encode (α := (Ctx × (ℕ × ℕ)) × ℕ))
@@ -322,6 +315,7 @@ private theorem cutInnerStep_realizes :
   realize
   all_goals
     obtain ⟨⟨hlay, hws, hwb⟩, hu, hv⟩ := h
+    have := capAddr_lt_scratchBase hlay hu hv
     ek_side
 
 theorem cutOuterStep_realizes :
@@ -338,26 +332,22 @@ theorem cutOuterStep_realizes :
 
 /-! ### State preservation and distance-monotonicity relation -/
 
-@[scoped grind =]
 theorem readResCap_state (d : (Ctx × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (readResCap d) = s := by
   simp only [readResCap, client_simps]
   split_ifs <;> rfl
 
-@[scoped grind =]
 theorem bnStep_state (d : Ctx × (ℕ × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (bnStep d) = s := by
   rw [bnStep]
   repeat (first | rfl | split_ifs | rw [clientState_bind_read] |
     rw [StateTransitionSpec.clientState_bind, readResCap_state])
 
-@[scoped grind =]
 theorem cutInnerStep_state (d : (Ctx × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (cutInnerStep d) = s := by
   simp only [cutInnerStep, client_simps]
   split_ifs <;> rfl
 
-@[scoped grind =]
 theorem cutOuterStep_state (d : Ctx × (ℕ × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (cutOuterStep d) = s := by
   simp only [cutOuterStep, client_simps]
@@ -369,9 +359,9 @@ theorem cutOuterStep_state (d : Ctx × (ℕ × ℕ)) (s : Memory.State) :
 theorem preservesAt_bfsProg {a : ℕ} {d : Ctx × ℕ} (hs : d.2 < d.1.n)
     (ha : a < distAddr d.1 0 ∨ predAddr d.1 d.1.n ≤ a) : PreservesAt a (bfsProg d) := by
   obtain ⟨c, src⟩ := d
-  refine preservesAt_bind (fun s => (fillConstProg_state _ _ _ s).2 _ (by grind)) fun _ =>
-    preservesAt_bind (preservesAt_write _ (by grind)) fun _ =>
-    preservesAt_bind (preservesAt_write _ (by grind)) fun _ =>
+  refine preservesAt_bind (fun s => (fillConstProg_state _ _ _ s).2 _ (by ek_omega)) fun _ =>
+    preservesAt_bind (preservesAt_write _ (by ek_omega)) fun _ =>
+    preservesAt_bind (preservesAt_write _ (by ek_omega)) fun _ =>
     preservesAt_bind (preservesAt_iterate (fun _ => ?_) _ _) fun _ => preservesAt_pure _ _
   refine preservesAt_bind (preservesAt_read _ _) fun _ =>
     preservesAt_bind (preservesAt_iterate_nat fun _ _ => ⟨?_, clientResult_bfsMidStep _⟩)
@@ -384,8 +374,8 @@ theorem preservesAt_bfsProg {a : ℕ} {d : Ctx × ℕ} (hs : d.2 < d.1.n)
   refine preservesAt_bind (preservesAt_read _ _) fun _ =>
     preservesAt_bind (fun t => congrArg (fun st => st.mem a) (readResCap_state _ t)) fun _ =>
     preservesAt_ite _ ?_ (preservesAt_pure _ _)
-  exact preservesAt_bind (preservesAt_write _ (by grind)) fun _ =>
-    preservesAt_map _ (preservesAt_write _ (by grind))
+  exact preservesAt_bind (preservesAt_write _ (by ek_omega)) fun _ =>
+    preservesAt_map _ (preservesAt_write _ (by ek_omega))
 
 /-- Between `t` and `t'`, every distance below `n` either is unchanged or went from `n` (unreached)
 to `layer + 1`. -/

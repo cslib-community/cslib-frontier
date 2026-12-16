@@ -13,6 +13,7 @@ public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
 public import CslibFrontier.Algorithms.WordRAM.Karger.Contract
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Bounds
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
+import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
@@ -49,7 +50,6 @@ namespace Cslib.Algorithms.WordRAM.EdmondsKarp
 
 open Cslib.Algorithms.Lean.MaxFlow Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.Algorithms.WordRAM.Karger
-open scoped Cslib.Algorithms.WordRAM.EdmondsKarp Cslib.Algorithms.WordRAM.EdmondsKarp.Internal
 
 /-! ### Uniform dense Edmonds–Karp flat program -/
 
@@ -61,14 +61,14 @@ sink at `3`, and row-major capacity matrix `N.cap u v` at `4 + u * n + v`. -/
   n :: N.s.val :: N.t.val :: flattenMatrix N.cap
 
 /-- Output address of the final flow value `f u v` left by `exists_edmondsKarp_program`. -/
-@[expose, scoped grind =] def ekFlowAddr (n u v : ℕ) : ℕ := 4 + n * n + u * n + v
+@[expose] def ekFlowAddr (n u v : ℕ) : ℕ := 4 + n * n + u * n + v
 
 /-- Output address of the final residual distance of `x` (`< n` iff `x` lies in the minimum cut)
 left by `exists_edmondsKarp_program`. -/
-@[expose, scoped grind =] def ekCutAddr (n x : ℕ) : ℕ := 4 + n * n + n * n + x
+@[expose] def ekCutAddr (n x : ℕ) : ℕ := 4 + n * n + n * n + x
 
 /-- Memory frontier required by `exists_edmondsKarp_program`: `4 + 2 * n^2 + 2 * n`. -/
-@[expose, scoped grind =] def ekWorkspace (n : ℕ) : ℕ := 4 + 2 * (n * n) + 2 * n
+@[expose] def ekWorkspace (n : ℕ) : ℕ := 4 + 2 * (n * n) + 2 * n
 
 attribute [local wram_arith] ekWorkspace ekScratch ekBound CtxFits
 
@@ -123,10 +123,9 @@ private theorem ekFullProg_realizes :
 
 private theorem flowInit_mem_matrix {n : ℕ} (N : Network (Fin n)) {i : ℕ} (hi : i < n * n) :
     (Memory.State.init (encodeFlowInput N)).mem (4 + i) =
-      (flattenMatrix N.cap)[i]'((length_flattenMatrix N.cap).symm ▸ hi) := by
-  simpa only [encodeFlowInput, List.cons_append, List.nil_append, List.append_nil, List.length_cons,
-    List.length_nil] using Internal.mem_init_append_middle [n, N.s.val, N.t.val]
-      (flattenMatrix N.cap) [] ((length_flattenMatrix N.cap).symm ▸ hi)
+      (flattenMatrix N.cap)[i]'((length_flattenMatrix N.cap).symm ▸ hi) :=
+  Data.init_mem_slice (r := 0) (encodeFlowInput N) [n, N.s.val, N.t.val] (flattenMatrix N.cap) []
+    (by simp [encodeFlowInput]) ((length_flattenMatrix N.cap).symm ▸ hi)
 
 private theorem flowInit_mat_eq {n : ℕ} (N : Network (Fin n)) (u v : Fin n) :
     (Memory.State.init (encodeFlowInput N)).mem (4 + u.val * n + v.val) = N.cap u v := by
@@ -189,11 +188,14 @@ private theorem ekFullProg_framed {n B w : ℕ} (N : Network (Fin n)) (hst : N.s
     set st1 : Memory.State := ⟨clear st.mem st.frontier (ekScratch n), st.frontier + ekScratch n⟩
     have hwf1 : Memory.WellFormed w st1 :=
       hwf.step (o := .alloc (ekScratch n)) (show Fits w (st.frontier + ekScratch n) by wram_omega)
-    have hlo1 : ∀ a < 4 + n * n, st1.mem a = st.mem a := fun a ha => by
-      dsimp only [st1, clear]
-      rw [ite_eq_right (by omega)]
+    have hlo1 : ∀ a < 4 + n * n, st1.mem a = st.mem a := fun a ha =>
+      clear_of_not_owns fun h => by
+        have : st.frontier ≤ a := h.1
+        omega
     have hmat1 : ∀ u v : Fin n, st1.mem (4 + u.val * n + v.val) = N.cap u v := fun u v =>
-      (hlo1 _ (Internal.rowMajor_add_lt u.isLt v.isLt)).trans (flowInit_mat_eq N u v)
+      (hlo1 _ (by
+        have := List.mul_add_lt_sq u.isLt v.isLt
+        omega)).trans (flowInit_mat_eq N u v)
     have hal : ∀ i < n * n, st1.mem (4 + i) ≤ B := fun i hi =>
       (hlo1 _ (by omega)).trans_le (flowInit_le hB hi)
     rw [ite_eq_left ⟨N.s.isLt, N.t.isLt⟩]

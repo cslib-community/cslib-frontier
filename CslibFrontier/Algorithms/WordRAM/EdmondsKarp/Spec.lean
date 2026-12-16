@@ -43,6 +43,8 @@ correctness (`ekProg_spec`).
   return value `N.cutCapacity C`).
 * `Cslib.Algorithms.WordRAM.EdmondsKarp.ekProg_spec`: correctness of `ekProg` for minimum `s`–`t`
   cuts (`IsMinCutBetween (cutWeight W)`).
+* `Cslib.Algorithms.WordRAM.EdmondsKarp.ekProg_framedTriple`: `Memory.FramedTriple` entry point
+  combining admissibility, cost, framing, and flow/cut correctness for `ekProg`.
 -/
 
 public section
@@ -52,9 +54,9 @@ namespace Cslib.Algorithms.WordRAM.EdmondsKarp
 open Cslib.Algorithms.Lean.MaxFlow Cslib.Algorithms.Lean.GomoryHu Cslib.WeightedCut
 open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.Algorithms.WordRAM.EdmondsKarp.Internal
-open scoped Cslib.Algorithms.WordRAM.EdmondsKarp Cslib.Algorithms.WordRAM.EdmondsKarp.Internal
+open scoped Cslib.Algorithms.WordRAM.EdmondsKarp.Internal
 open Cslib.Algorithms.WordRAM.ResidualBfs
-open StateTransitionSpec (clientResult_bind clientState_bind clientResult_pure clientState_pure)
+open StateTransitionSpec (clientResult_bind clientResult_pure)
 
 /-! ### Semantics: the augmenting path, its bottleneck, and the augmentation -/
 
@@ -102,16 +104,20 @@ private theorem iterate_bnStep_spec (hB : ∀ u v, W u v ≤ B) {t : Memory.Stat
       (by omega) (by omega)
     dsimp only at h1 h2 h3 ⊢
     rw [hred, pathArcs_buildPath_succ]
-    refine ⟨by grind, fun e he => ?_, ?_⟩
+    refine ⟨h1.trans (by
+      dsimp only [δ₁]
+      split_ifs <;> omega), fun e he => ?_, ?_⟩
     · rcases List.mem_append.mp he with he | he
       · exact h2 e he
       · obtain rfl := List.mem_singleton.mp he
-        grind
+        exact h1.trans (by
+          dsimp only [δ₁]
+          split_ifs <;> omega)
     · rcases h3 with h3 | ⟨e, he, h3⟩
       · by_cases hc : f.resCap (parOf cur) cur ≤ δ
         · exact Or.inr ⟨(parOf cur, cur), List.mem_append_right _ (List.mem_singleton_self _),
-            by grind⟩
-        · exact Or.inl (by grind)
+            h3.trans (ite_eq_left hc)⟩
+        · exact Or.inl (h3.trans (ite_eq_right hc))
       · exact Or.inr ⟨e, List.mem_append_left _ he, h3⟩
 
 end Walks
@@ -158,7 +164,9 @@ private theorem iterate_augStep_spec (hB : ∀ u v, W u v ≤ B) (f : (Network.m
   intro rem cur s hrem hcur hp_mem hf_sub
   refine (iterate_augment_spec augStep (c, δ) f δ parOf
     (fun x => predAddr c x.val) (fun x y => flowAddr c x.val y.val)
-    (Set.Ici (distAddr c 0)) (fun x => by grind)
+    (Set.Ici (distAddr c 0)) (fun x => by
+      simp only [Set.mem_Ici]
+      ek_omega)
     (fun _ _ ha => preservesAt_augStep (Or.inr ha)) hpar
     ?_ rem cur s hrem hcur hp_mem hf_sub).2
   intro t cur _ _ hparent hf_fwd hf_rev
@@ -254,7 +262,9 @@ private theorem roundStep_spec (hst : src ≠ snk) (hB : ∀ u v, W u v ≤ B)
     obtain ⟨hst_eq, hr_eq⟩ := Prod.mk.inj heval
     have hle : k ≤ n := (f.resDist_le_card snk).trans_eq (Fintype.card_fin n)
     have hpos : k ≠ 0 := fun h0 => hst (f.eq_source_of_resDist_eq_zero h0).symm
-    exact ⟨hr_eq, hst_eq ▸ hfb, hst_eq ▸ hb_dist, by grind⟩
+    exact ⟨hr_eq, hst_eq ▸ hfb, hst_eq ▸ hb_dist, by
+      dsimp only [c] at hreach
+      omega⟩
 
 end Round
 
@@ -388,17 +398,17 @@ theorem ekProg_realizes :
   realize [realizes_fillConstProg_of_fits, roundStep_realizes, cutOuterStep_realizes]
   all_goals
     obtain ⟨⟨hlay, hws, hwb⟩, hs, ht⟩ := h
-    try grind
     try
-      apply Fits.of_le hws
-      grind
-    try
-      apply Fits.of_le hwb
-      ek_omega
+      first
+      | ek_omega
+      | (apply Fits.of_le hws
+         ek_omega)
+      | (apply Fits.of_le hwb
+         ek_omega)
   · exact iterationSafe_of_stepInv _ _ w _ (fun _ _ _ => True)
       (fun _ _ _ _ => ⟨⟨⟨hlay, hws, hwb⟩, hs, ht⟩, trivial⟩) trivial
   · exact iterationSafe_of_stepInv _ _ w _ (fun rem (ua : ℕ × ℕ) _ => ua.1 + rem = d.1.n)
-      (fun _ _ _ hsum => ⟨⟨⟨hlay, hws, hwb⟩, by grind⟩, by grind⟩) (Nat.zero_add _)
+      (fun _ _ _ hsum => ⟨⟨⟨hlay, hws, hwb⟩, by ek_omega⟩, by grind⟩) (Nat.zero_add _)
 
 theorem memoryCost_ekProg_le (c : Ctx) (s t : ℕ) (st : Memory.State) :
     memoryCost (ekProg (c, (s, t))) st ≤ ekCost c.n := by
@@ -427,7 +437,7 @@ theorem validHistory_ekProg {w : ℕ} {c : Ctx} {src snk : ℕ} {s : Memory.Stat
   have hr : EkReady w c s := ⟨hwf, hfr⟩
   rw [ekProg]
   have hfill := validHistory_fillConstProg (base := flowAddr c 0 0) (val := 0) (count := c.n * c.n)
-    hwf (by grind) (fits_zero w)
+    hwf (by ek_omega) (fits_zero w)
   refine validHistory_bind_step hfill ?_
   have hr1 : EkReady w c _ := MonotoneMemInv.pres hr hfill
   have hrounds := validHistory_iterate_inv (EkReady w c) roundStep (c, (src, snk))
@@ -437,14 +447,14 @@ theorem validHistory_ekProg {w : ℕ} {c : Ctx} {src snk : ℕ} {s : Memory.Stat
   have hr2 : EkReady w c _ := MonotoneMemInv.pres hr1 hrounds
   exact validHistory_bind_step
     (validHistory_iterate_fst (Inv := EkReady w c) c.n 0 0
-      (fun u hu b t' ht' => ⟨validHistory_cutOuterStep (d := (c, (u, b))) hc.1 (by grind) ht',
+      (fun u hu b t' ht' => ⟨validHistory_cutOuterStep (d := (c, (u, b))) hc.1 (by omega) ht',
         clientResult_cutOuterStep_fst _ _ _⟩) hr2) (validHistory_pure _ _ _)
 
 theorem preservesAt_ekProg {a : ℕ} {c : Ctx} {src snk : ℕ} (hs : src < c.n)
     (ha : a < c.scratchBase ∨ c.scratchBase + ekScratch c.n ≤ a) :
     PreservesAt a (ekProg (c, (src, snk))) := by
   rw [ekProg]
-  refine preservesAt_bind (fun s => (fillConstProg_state _ _ _ s).2 _ (by grind)) fun _ =>
+  refine preservesAt_bind (fun s => (fillConstProg_state _ _ _ s).2 _ (by ek_omega)) fun _ =>
     preservesAt_bind (preservesAt_iterate
       (fun sv => preservesAt_roundStep (c := c) (src := src) (snk := snk) (sv := sv) hs ha) _ _)
       fun _ => preservesAt_bind (fun t => congrArg (fun st : Memory.State => st.mem a)
@@ -488,7 +498,7 @@ private theorem iterate_roundStep_spec {n mb sb B : ℕ} (N : Network (Fin n)) (
           have hWt' : MatLoaded n mb N.cap
               ((Memory.spec 0).clientState tt (roundStep ((c, (N.s.val, N.t.val)), 0))) :=
             fun u v => (preservesAt_roundStep (c := c) (src := N.s.val) (snk := N.t.val) (sv := 0)
-              N.s.isLt (Or.inl ((rowMajor_add_lt u.isLt v.isLt).trans_le hlay)) tt).trans
+              N.s.isLt (Or.inl (capAddr_lt_scratchBase (c := c) hlay u.isLt v.isLt)) tt).trans
                 (hWt u v)
           rcases roundStep_spec (B := B) hst hB hlay hWt (flows k) hft with
             ⟨hr, hf', hd, hrt⟩ | ⟨hr, p, hp, hf'⟩
@@ -550,11 +560,14 @@ theorem ekProg_flow_spec {n mb sb B : ℕ} (N : Network (Fin n)) (hst : N.s ≠ 
   have hs1 := fillConstProg_state (flowAddr c 0 0) 0 (n * n) st
   have hW1 : MatLoaded n mb N.cap s1 := fun u v =>
     (hs1.2 _ (Or.inl (by
-      have := rowMajor_add_lt (base := mb) u.isLt v.isLt
-      grind))).trans (hW u v)
+      have := capAddr_lt_scratchBase (c := c) hlay u.isLt v.isLt
+      dsimp only [c] at this ⊢
+      ek_omega))).trans (hW u v)
   have hf1 : FlowStored sb (Network.Flow.zero N) s1 := fun x y => by
     have h := hs1.1 (x.val * n + y.val) (List.mul_add_lt_sq x.isLt y.isLt)
-    rwa [show flowAddr c 0 0 + (x.val * n + y.val) = sb + x.val * n + y.val by grind] at h
+    rwa [show flowAddr c 0 0 + (x.val * n + y.val) = sb + x.val * n + y.val by
+      dsimp only [c]
+      ek_omega] at h
   obtain ⟨hW2, f, hf2, hdist, hres_t⟩ := iterate_roundStep_spec N hst hB hlay hW1 hf1
   set s2 := (Memory.spec 0).clientState s1 (iterate roundStep (c, (N.s.val, N.t.val)) (n * n * n) 0)
   have heval : clientEval st (ekProg (c, (N.s.val, N.t.val))) =
@@ -631,7 +644,7 @@ theorem ekProg_framedTriple {w n mb sb B : ℕ} (N : Network (Fin n)) (hst : N.s
       ⟨Memory.frontier_le_clientState st _, fun a _ ha =>
         hframe a (by
           simp only [Set.mem_Ico, not_and, not_lt] at ha
-          grind)⟩,
+          ek_omega)⟩,
       hpost⟩
 
 end Cslib.Algorithms.WordRAM.EdmondsKarp

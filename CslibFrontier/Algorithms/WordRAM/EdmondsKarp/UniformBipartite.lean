@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.Fin.Prefix
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Bounds
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
+import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
@@ -52,7 +53,6 @@ public section
 namespace Cslib.Algorithms.WordRAM.EdmondsKarp
 
 open Cslib.Algorithms.Lean.MaxFlow Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
-open scoped Cslib.Algorithms.WordRAM.EdmondsKarp Cslib.Algorithms.WordRAM.EdmondsKarp.Internal
 open StateTransitionSpec (clientResult_bind clientResult_pure)
 
 /-! ### Uniform bipartite matching, König vertex cover, and perfect matching -/
@@ -68,18 +68,18 @@ section UniformBipartite
 @[expose] def encodeBipartiteInput {m r : ℕ} (G : Fin m × Fin r → Bool) : List ℕ :=
   m :: r :: encodeBipartiteMatrix G
 
-@[local grind =] private abbrev bmNodes (m r : ℕ) : ℕ := 2 + (m + r)
-@[local grind =] private abbrev bmMatBase (m r : ℕ) : ℕ := 3 + m * r
-@[local grind =] private abbrev bmScrBase (m r : ℕ) : ℕ :=
+private abbrev bmNodes (m r : ℕ) : ℕ := 2 + (m + r)
+private abbrev bmMatBase (m r : ℕ) : ℕ := 3 + m * r
+private abbrev bmScrBase (m r : ℕ) : ℕ :=
   bmMatBase m r + bmNodes m r * bmNodes m r
-@[local grind =] private abbrev bmCovLBase (m r : ℕ) : ℕ :=
+private abbrev bmCovLBase (m r : ℕ) : ℕ :=
   bmScrBase m r + ekScratch (bmNodes m r)
-@[local grind =] private abbrev bmCovRBase (m r : ℕ) : ℕ := bmCovLBase m r + m
-@[local grind =] private abbrev bmScratch (m r : ℕ) : ℕ :=
+private abbrev bmCovRBase (m r : ℕ) : ℕ := bmCovLBase m r + m
+private abbrev bmScratch (m r : ℕ) : ℕ :=
   bmNodes m r * bmNodes m r + ekScratch (bmNodes m r) + m + r
 
 /-- Output address of the matching indicator for `(u, v)` (`1` iff `(u, v) ∈ M`). -/
-@[expose, scoped grind =] def bmMatchAddr (m r u v : ℕ) : ℕ :=
+@[expose] def bmMatchAddr (m r u v : ℕ) : ℕ :=
   3 + m * r + (2 + (m + r)) * (2 + (m + r)) + (2 + u) * (2 + (m + r)) + (2 + m + v)
 
 /-- Output address of the König left-cover indicator for `u` (`1` iff `u ∈ C.left`). -/
@@ -90,42 +90,21 @@ section UniformBipartite
 @[expose, scoped grind =] def bmCovRAddr (m r v : ℕ) : ℕ :=
   3 + m * r + 2 * ((2 + (m + r)) * (2 + (m + r))) + 2 * (2 + (m + r)) + m + v
 
-@[local grind =] private abbrev bmWorkspace (m r : ℕ) : ℕ :=
+private abbrev bmWorkspace (m r : ℕ) : ℕ :=
   3 + m * r + 2 * ((2 + (m + r)) * (2 + (m + r))) + 2 * (2 + (m + r)) + m + r
 
-@[local simp, local grind =]
+@[local simp]
 private theorem length_encodeBipartiteMatrix {m r : ℕ} (G : Fin m × Fin r → Bool) :
     (encodeBipartiteMatrix G).length = m * r := by
   rw [encodeBipartiteMatrix,
     List.length_flatMap_of_forall_length_eq (k := r) (fun _ _ => by simp), List.length_finRange]
 
-private theorem getElem_encodeBipartiteMatrix {m r : ℕ} (G : Fin m × Fin r → Bool)
-    (u : Fin m) (v : Fin r) :
-    (encodeBipartiteMatrix G)[u.val * r + v.val]'(by
-      rw [length_encodeBipartiteMatrix]
-      exact Nat.mul_comm r u.val ▸ Nat.mul_add_lt_mul_of_lt_of_lt u.isLt v.isLt) =
-      if G (u, v) then 1 else 0 := by
-  have hlt : u.val * r + v.val < (encodeBipartiteMatrix G).length := by
-    rw [length_encodeBipartiteMatrix]
-    exact Nat.mul_comm r u.val ▸ Nat.mul_add_lt_mul_of_lt_of_lt u.isLt v.isLt
-  have hq := List.getElem?_flatMap_mul_add (List.finRange m)
-    (fun x => (List.finRange r).map fun w => if G (x, w) then 1 else 0) r
-    (fun _ _ => by simp) (i := u.val) (j := v.val) (by simp [u.isLt]) v.isLt
-  have h1 : (encodeBipartiteMatrix G)[u.val * r + v.val]? = some (if G (u, v) then 1 else 0) := by
-    simpa [encodeBipartiteMatrix] using hq
-  rw [List.getElem?_eq_getElem hlt] at h1
-  exact Option.some.inj h1
-
 private theorem bmInit_mem_edge {m r : ℕ} (G : Fin m × Fin r → Bool) (u : Fin m) (v : Fin r) :
     (Memory.State.init (encodeBipartiteInput G)).mem (3 + u.val * r + v.val) =
       if G (u, v) then 1 else 0 := by
-  have hlt : u.val * r + v.val < (encodeBipartiteMatrix G).length := by
-    rw [length_encodeBipartiteMatrix]
-    exact Nat.mul_comm r u.val ▸ Nat.mul_add_lt_mul_of_lt_of_lt u.isLt v.isLt
-  rw [Nat.add_assoc, ← getElem_encodeBipartiteMatrix G u v]
-  simpa only [encodeBipartiteInput, List.cons_append, List.nil_append, List.append_nil,
-    List.length_cons, List.length_nil] using
-    Internal.mem_init_append_middle [m, r] (encodeBipartiteMatrix G) [] hlt
+  rw [Nat.add_assoc]
+  exact Data.init_mem_flatMap_finRange (r := 0) [m, r]
+    (fun u' v' => if G (u', v') then 1 else 0) u v
 
 local macro "bm_omega" : tactic => `(tactic| (
   dsimp -failIfUnchanged only [Fits, bmWorkspace, bmScratch, bmCovRAddr, bmCovLAddr, bmMatchAddr,
@@ -361,7 +340,7 @@ private theorem bmCost_le (m r : ℕ) :
       (ekCost (bmNodes m r) + (2 * r + ((2 + 3 * r) * m + 0)))) + (bmScratch m r + 1) ≤
       5200 * (m + r + 1) ^ 5 := by
   set k := m + r + 1
-  have hek := Internal.ekCost_three_mul_le (nv := bmNodes m r) (k := k) (by grind)
+  have hek := Internal.ekCost_three_mul_le (nv := bmNodes m r) (k := k) (by bm_omega)
   dsimp only [bmScratch, bmNodes, ekScratch]
   have hk2 : k ^ 2 ≤ k ^ 5 := Nat.pow_le_pow_right (by omega) (by decide)
   have hk1 : 1 ≤ k ^ 5 := Nat.one_le_pow _ _ (by omega)
@@ -753,11 +732,11 @@ private theorem bmMain_framed {w m r : ℕ} (G : Fin m × Fin r → Bool) {st : 
     change bmWorkspace m r ≤ st.frontier + bmScratch m r
     bm_omega
   have hG0 (u : Fin m) (v : Fin r) :
-      st0.mem (3 + u.val * r + v.val) = if G (u, v) then 1 else 0 := by
-    have := hlt_mr u v
-    dsimp only [st0, clear]
-    rw [ite_eq_right (by omega)]
-    exact hG u v
+      st0.mem (3 + u.val * r + v.val) = if G (u, v) then 1 else 0 :=
+    (clear_of_not_owns fun h => by
+      have := hlt_mr u v
+      have : st.frontier ≤ 3 + u.val * r + v.val := h.1
+      omega).trans (hG u v)
   have hbuild := bmBuild_spec G hwf0 hfr0 hw hG0
   obtain ⟨_, st4, -, hst4_eq, hbuild_eq, hmod_b, hfr4_eq, hmat4⟩ := hbuild.exists_eq
   refine hbuild_eq.call_eq (Set.subset_univ _) ?_

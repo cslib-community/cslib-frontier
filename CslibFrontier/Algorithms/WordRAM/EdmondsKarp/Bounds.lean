@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.Lean.MaxFlow.EdmondsKarp
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Internal
 import CslibFrontier.Algorithms.WordRAM.ResidualBfs.Semantics
+import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.ValidProg
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -21,11 +22,11 @@ import Mathlib.Tactic.Ring
 
 Memory-operation counts, `ValidHistory`, preservation frames, cut-accumulator bounds,
 residual-graph breadth-first search semantics (`MatLoaded`, `FlowStored`, `readResCap_spec`,
-`bfsProg_spec`), and shared uniform-reduction helpers (`clientEval`, `step_bound_of_cost_le`,
-`ekCost_three_mul_le`, `rowMajor_update_eq`) for `Cslib.Algorithms.WordRAM.EdmondsKarp`.
-Imported privately by `CslibFrontier.Algorithms.WordRAM.EdmondsKarp.{Spec,UniformFlow,
-UniformBipartite,UniformVertexSeparator}` and
-`CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Search`.
+`bfsProg_spec`), `clientEval` (used by `Spec`), and shared uniform-reduction helpers
+(`step_bound_of_cost_le`, `ekCost_three_mul_le`, `rowMajor_update_eq`) for
+`Cslib.Algorithms.WordRAM.EdmondsKarp`. Imported privately by
+`CslibFrontier.Algorithms.WordRAM.EdmondsKarp.{Spec,UniformFlow,UniformBipartite,
+UniformVertexSeparator}` and `CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Search`.
 -/
 
 public section
@@ -33,8 +34,6 @@ public section
 namespace Cslib.Algorithms.WordRAM.EdmondsKarp.Internal
 
 open Cslib.Algorithms.Lean.MaxFlow Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
-open Cslib.Algorithms.WordRAM.EdmondsKarp
-open scoped Cslib.Algorithms.WordRAM.EdmondsKarp Cslib.Algorithms.WordRAM.EdmondsKarp.Internal
 open StateTransitionSpec (clientResult_bind clientState_bind clientResult_pure clientState_pure)
 
 attribute [local client_simps] runClient_read runClient_write
@@ -191,17 +190,24 @@ theorem memoryCost_cutOuterStep_le (d : Ctx × (ℕ × ℕ)) (s : Memory.State) 
 /-! ### Admissibility (`ValidHistory`) -/
 
 /-- The solver's memory invariant: well-formed memory and an allocated scratch area. -/
-@[scoped grind =]
 abbrev EkReady (w : ℕ) (c : Ctx) (t : Memory.State) : Prop :=
   Memory.WellFormed w t ∧ c.scratchBase + ekScratch c.n ≤ t.frontier
+
+local macro "ek_ready_omega" : tactic => `(tactic| (
+  dsimp -failIfUnchanged only [EkReady, CtxFits, ekScratch, ekBound, capAddr, flowAddr, distAddr,
+    predAddr, Prod.fst, Prod.snd] at *
+  omega))
 
 private theorem validHistory_readResCap {w : ℕ} {d : (Ctx × ℕ) × ℕ} {t : Memory.State}
     (ht : EkReady w d.1.1 t) (hlay : d.1.1.matBase + d.1.1.n * d.1.1.n ≤ d.1.1.scratchBase)
     (hu : d.1.2 < d.1.1.n) (hv : d.2 < d.1.1.n) :
     (Memory.spec w).ValidHistory t ((Memory.spec w).clientHistory t (readResCap d)) := by
   rcases d with ⟨⟨c, u⟩, v⟩
+  have := capAddr_lt_scratchBase hlay hu hv
+  have := flowAddr_lt_distAddr hu hv
+  have := flowAddr_lt_distAddr hv hu
   rw [readResCap]
-  valid_prog <;> grind
+  valid_prog <;> ek_ready_omega
 
 /-- The residual search accesses valid words when the context fits and its scratch is allocated. -/
 theorem validHistory_bfsProg {w : ℕ} {d : Ctx × ℕ} {t : Memory.State}
@@ -211,20 +217,20 @@ theorem validHistory_bfsProg {w : ℕ} {d : Ctx × ℕ} {t : Memory.State}
   obtain ⟨hlay, hws, -⟩ := hc
   rw [bfsProg, ResidualBfs.search]
   refine validHistory_bind_inv ht (validHistory_fillConstProg (base := distAddr c 0) (val := c.n)
-    (count := c.n) ht.1 (by grind) (hws.of_le (by grind))) fun _ t1 ht1 => ?_
-  refine validHistory_bind_inv ht1 (validHistory_write (by grind) (fits_zero w))
+    (count := c.n) ht.1 (by ek_ready_omega) (hws.of_le (by ek_ready_omega))) fun _ t1 ht1 => ?_
+  refine validHistory_bind_inv ht1 (validHistory_write (by ek_ready_omega) (fits_zero w))
     fun _ t2 ht2 => ?_
   refine validHistory_bind_inv ht2
-    (validHistory_write (by grind) (hws.of_le (by grind))) fun _ t3 ht3 => ?_
+    (validHistory_write (by ek_ready_omega) (hws.of_le (by ek_ready_omega))) fun _ t3 ht3 => ?_
   refine validHistory_iterate_nat_bind ht3
     (fun layer hlayer t' ht' => ⟨?_, clientResult_bfsLayerStep _ _⟩)
     fun _ _ _ => validHistory_pure _ _ _
   rw [bfsLayerStep, ResidualBfs.visitLayer]
-  refine validHistory_read_bind (by grind) ?_
+  refine validHistory_read_bind (by ek_ready_omega) ?_
   refine validHistory_iterate_nat_bind ht' (fun u hu t'' ht'' => ⟨?_, clientResult_bfsMidStep _ _⟩)
     fun _ _ _ => validHistory_pure _ _ _
   rw [bfsMidStep, ResidualBfs.visitVertex]
-  refine validHistory_read_bind (by grind) ?_
+  refine validHistory_read_bind (by ek_ready_omega) ?_
   refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
   refine validHistory_iterate_nat_bind ht''
     (fun v hv t3 ht3 => ⟨?_, clientResult_bfsInnerStep _ _⟩)
@@ -232,14 +238,14 @@ theorem validHistory_bfsProg {w : ℕ} {d : Ctx × ℕ} {t : Memory.State}
   rw [bfsInnerStep, ResidualBfs.visitNeighbor]
   valid_prog [validHistory_readResCap (d := ((c, u), v)) ht3 hlay hu hv]
   all_goals first
-    | grind
-    | exact hws.of_le (by grind)
+    | ek_ready_omega
+    | exact hws.of_le (by ek_ready_omega)
 
 private theorem validHistory_bnStep {w : ℕ} {d : Ctx × (ℕ × ℕ)} {t : Memory.State}
     (hlay : d.1.matBase + d.1.n * d.1.n ≤ d.1.scratchBase) (hn : 0 < d.1.n) (ht : EkReady w d.1 t) :
     (Memory.spec w).ValidHistory t ((Memory.spec w).clientHistory t (bnStep d)) := by
   rw [bnStep]
-  valid_prog [validHistory_readResCap] <;> grind
+  valid_prog [validHistory_readResCap] <;> ek_ready_omega
 
 private theorem validHistory_augStep {w : ℕ} {d : (Ctx × ℕ) × ℕ} {t : Memory.State}
     (hc : CtxFits w d.1.1) (hn : 0 < d.1.1.n) (ht : EkReady w d.1.1 t) :
@@ -249,9 +255,12 @@ private theorem validHistory_augStep {w : ℕ} {d : (Ctx × ℕ) × ℕ} {t : Me
   rw [augStep]
   valid_prog
   all_goals first
-    | grind
+    | ek_ready_omega
     | exact (ht.1.mem_fits _).of_le (Nat.sub_le _ _)
-    | exact hwb.of_le (by split_ifs <;> ek_omega)
+    | exact hwb.of_le (by split_ifs <;> ek_ready_omega)
+    | (have := flowAddr_lt_distAddr (c := c) (u := cur) ‹cur < c.n› ‹_ < c.n›
+       have := flowAddr_lt_distAddr (c := c) (v := cur) ‹_ < c.n› ‹cur < c.n›
+       ek_ready_omega)
 
 theorem validHistory_roundStep {w : ℕ} {d : (Ctx × (ℕ × ℕ)) × ℕ} {t : Memory.State}
     (hc : let ((c, _), _) := d; CtxFits w c)
@@ -262,10 +271,10 @@ theorem validHistory_roundStep {w : ℕ} {d : (Ctx × (ℕ × ℕ)) × ℕ} {t :
   obtain ⟨⟨c, src, snk⟩, st⟩ := d
   have hn : 0 < c.n := by omega
   rw [roundStep]
-  refine validHistory_read_bind (by grind) ?_
+  refine validHistory_read_bind (by ek_ready_omega) ?_
   refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
   refine validHistory_bind_inv ht (validHistory_bfsProg (d := (c, src)) hc hs ht) fun _ t1 ht1 => ?_
-  refine validHistory_read_bind (by grind) ?_
+  refine validHistory_read_bind (by ek_ready_omega) ?_
   refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
   refine validHistory_bind_inv ht1
     (validHistory_iterate_inv (EkReady w c) bnStep c
@@ -281,13 +290,14 @@ theorem validHistory_cutOuterStep {w : ℕ} {d : Ctx × (ℕ × ℕ)} {t : Memor
     (ht : EkReady w d.1 t) :
     (Memory.spec w).ValidHistory t ((Memory.spec w).clientHistory t (cutOuterStep d)) := by
   rw [cutOuterStep]
-  refine validHistory_read_bind (by grind) ?_
+  refine validHistory_read_bind (by ek_ready_omega) ?_
   refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
   refine validHistory_bind_step
     (validHistory_iterate_fst (Inv := EkReady w d.1) d.1.n 0 _
       (fun v hv b t' ht' => ⟨?_, clientResult_cutInnerStep_fst _ _ _⟩) ht) (validHistory_pure _ _ _)
+  have := capAddr_lt_scratchBase hlay hu (by omega : v < d.1.n)
   rw [cutInnerStep]
-  valid_prog <;> grind
+  valid_prog <;> ek_ready_omega
 
 /-! ### Frame and result bound of internal subroutines -/
 
@@ -298,11 +308,13 @@ theorem preservesAt_augStep {a : ℕ} {c : Ctx} {δ cur : ℕ}
   split_ifs with hcur
   · refine preservesAt_bind (preservesAt_read _ _) fun p => ?_
     split_ifs with hp
-    · refine preservesAt_bind (preservesAt_read _ _) fun _ =>
+    · have := flowAddr_lt_distAddr (c := c) hcur hp
+      have := flowAddr_lt_distAddr (c := c) hp hcur
+      refine preservesAt_bind (preservesAt_read _ _) fun _ =>
         preservesAt_bind (preservesAt_read _ _) fun _ =>
         preservesAt_ite _ ?_ (preservesAt_pure _ _)
-      exact preservesAt_bind (preservesAt_write _ (by grind)) fun _ =>
-        preservesAt_map _ (preservesAt_write _ (by grind))
+      exact preservesAt_bind (preservesAt_write _ (by ek_omega)) fun _ =>
+        preservesAt_map _ (preservesAt_write _ (by ek_omega))
     · exact preservesAt_pure _ _
   · exact preservesAt_pure _ _
 
@@ -313,12 +325,12 @@ theorem preservesAt_roundStep {a : ℕ} {c : Ctx} {src snk sv : ℕ}
   rw [roundStep]
   refine preservesAt_bind (preservesAt_read _ _) fun _ =>
     preservesAt_ite _ ?_ (preservesAt_pure _ _)
-  refine preservesAt_bind (preservesAt_bfsProg (d := (c, src)) hs (by grind)) fun _ =>
+  refine preservesAt_bind (preservesAt_bfsProg (d := (c, src)) hs (by ek_omega)) fun _ =>
     preservesAt_bind (preservesAt_read _ _) fun _ =>
     preservesAt_ite _ ?_ (preservesAt_pure _ _)
   refine preservesAt_bind (fun t => congrArg (fun st : Memory.State => st.mem a)
     (clientState_iterate_eq_of _ _ (fun _ => bnStep_state _) _ _ t)) fun _ =>
-    preservesAt_bind (preservesAt_iterate (fun _ => preservesAt_augStep (c := c) (by grind)) _ _)
+    preservesAt_bind (preservesAt_iterate (fun _ => preservesAt_augStep (c := c) (by ek_omega)) _ _)
       fun _ => preservesAt_pure _ _
 
 private theorem cutInnerStep_acc_le (d : (Ctx × ℕ) × (ℕ × ℕ)) (t : Memory.State)
@@ -327,7 +339,7 @@ private theorem cutInnerStep_acc_le (d : (Ctx × ℕ) × (ℕ × ℕ)) (t : Memo
       d.1.1.n * d.1.1.n * d.1.1.capBound + d.1.1.capBound := by
   rcases d with ⟨⟨c, u⟩, ⟨v, acc⟩⟩
   simp only [cutInnerStep, client_simps, clientResult_bind_read]
-  split_ifs <;> grind
+  split_ifs <;> omega
 
 theorem cutOuterStep_acc_le (d : Ctx × (ℕ × ℕ)) (t : Memory.State)
     (h : let (c, (_, acc)) := d; acc ≤ c.n * c.n * c.capBound + c.capBound) :
@@ -358,12 +370,16 @@ variable {n mb sb B : ℕ} {W : Fin n → Fin n → ℕ} {src snk : Fin n}
 theorem MatLoaded.congr {t t' : Memory.State} (hlay : mb + n * n ≤ sb)
     (hW : MatLoaded n mb W t) (h : ∀ a < sb + n * n, t'.mem a = t.mem a) :
     MatLoaded n mb W t' :=
-  fun u v => (h (mb + u.val * n + v.val) (by grind)).trans (hW u v)
+  fun u v => (h (mb + u.val * n + v.val) (by
+    have := List.mul_add_lt_sq u.isLt v.isLt
+    omega)).trans (hW u v)
 
 theorem FlowStored.congr {N : Network (Fin n)} {f : N.Flow} {t t' : Memory.State}
     (hf : FlowStored sb f t) (h : ∀ a < sb + n * n, t'.mem a = t.mem a) :
     FlowStored sb f t' :=
-  fun x y => (h _ (rowMajor_add_lt x.isLt y.isLt)).trans (hf x y)
+  fun x y => (h _ (by
+    have := List.mul_add_lt_sq x.isLt y.isLt
+    omega)).trans (hf x y)
 
 theorem readResCap_spec (hB : ∀ u v, W u v ≤ B) {t : Memory.State}
     (hW : MatLoaded n mb W t) {f : (Network.mk W src snk).Flow} (hf : FlowStored sb f t)
@@ -404,7 +420,7 @@ section UniformHelpers
   ((Memory.spec 0).clientState s p, (Memory.spec 0).clientResult s p)
 
 /-- Bind reduction for `clientEval`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem clientEval_bind {α β : Type} (s : Memory.State) (p : Memory.Prog α)
     (k : α → Memory.Prog β) :
     clientEval s (p >>= k) =
@@ -412,27 +428,15 @@ theorem clientEval_bind {α β : Type} (s : Memory.State) (p : Memory.Prog α)
   rw [clientEval, clientEval, clientState_bind, clientResult_bind]
 
 /-- Read-bind reduction for `clientEval`. -/
-@[scoped grind =]
 theorem clientEval_bind_read {β : Type} (s : Memory.State) (a : ℕ) (k : ℕ → Memory.Prog β) :
     clientEval s (Memory.read a >>= k) = clientEval s (k (s.mem a)) := by
   rw [clientEval, clientEval, clientState_bind_read, clientResult_bind_read]
 
 /-- Pure reduction for `clientEval`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem clientEval_pure {α : Type} (s : Memory.State) (x : α) :
     clientEval s (pure x) = (s, x) := by
   rw [clientEval, clientState_pure, clientResult_pure]
-
-/-- Reading address `1 + pre.length + i` of `Memory.State.init (pre ++ mid ++ suf)` returns
-`mid[i]`. -/
-theorem mem_init_append_middle (pre mid suf : List ℕ) {i : ℕ} (hi : i < mid.length) :
-    (Memory.State.init (pre ++ mid ++ suf)).mem (1 + pre.length + i) = mid[i]'hi := by
-  change (if 1 + pre.length + i = 0 then (pre ++ mid ++ suf).length
-    else (pre ++ mid ++ suf).getD (1 + pre.length + i - 1) 0) = _
-  rw [ite_eq_right (by omega), show 1 + pre.length + i - 1 = pre.length + i by omega,
-    List.getD_eq_getElem?_getD, List.append_assoc,
-    List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left,
-    List.getElem?_append_left hi, List.getElem?_eq_getElem hi, Option.getD_some]
 
 /-- Convert a linear step bound in `memoryCost` and a polynomial `memoryCost ≤ K * p` bound into
 `steps + 1 ≤ (c₂ * C₀ + 1) * p`. -/
