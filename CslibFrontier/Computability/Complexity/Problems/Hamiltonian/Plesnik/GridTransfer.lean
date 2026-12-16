@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Complexity.Classes.Promise.Reduction
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.PowerTransfer
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridPlanarity
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Polygonal
@@ -53,17 +54,108 @@ theorem exists_reduce_grid (φ : CNF ℕ) (undirected : Bool) :
     exact planar.exists_split fits fun v hv =>
       (Degree.directedGraph_degree_pair F v hv).elim (fun h => Or.inl h.1) (fun h => Or.inr h.2)
 
-/-- Under SH, planar directed and undirected Hamiltonian cycle on the standard graph
-encoding admit no power-exponential solver at a fixed vertex exponent below one half. -/
+/-- The admissible class of the planar Hamiltonian cycle reduction. The
+directed class has in- and outdegree at most two, and the undirected class
+has degree at most three, counting listed edge occurrences. -/
+def AdmissibleGraph (undirected : Bool) (G : Graph) : Prop :=
+  (∃ d : Graph.PolygonalDrawing G, d.IsEmbedding) ∧
+    ∀ v ∈ G.vertices,
+      if undirected then G.edges.countP (fun e => e.1 == v || e.2 == v) ≤ 3
+      else G.edges.countP (fun e => e.1 == v) ≤ 2 ∧ G.edges.countP (fun e => e.2 == v) ≤ 2
+
+private theorem directedGraph_degree_le_two {n : ℕ} (F : Formula n) (v : ℕ)
+    (hv : v ∈ (Layout.directedGraph F).vertices) :
+    (Layout.directedGraph F).edges.countP (fun e => e.1 == v) ≤ 2 ∧
+    (Layout.directedGraph F).edges.countP (fun e => e.2 == v) ≤ 2 := by
+  rcases Degree.directedGraph_degree_pair F v hv with ⟨ho, hi⟩ | ⟨ho, hi⟩ <;> omega
+
+/-- Both compiler outputs meet their respective planar degree restrictions. -/
+theorem reduce_admissible (φ : CNF ℕ) (undirected : Bool) :
+    AdmissibleGraph undirected (if undirected then (reduce φ).split else reduce φ) := by
+  obtain ⟨_, planar, _⟩ := exists_reduce_grid φ undirected
+  refine ⟨⟨planar.polygonalDrawing, planar.isEmbedding_polygonalDrawing⟩, ?_⟩
+  obtain ⟨n, F, eq, _, _⟩ := reduce_eq_directedGraph φ
+  let G := Layout.directedGraph F
+  cases undirected
+  · intro v hv
+    change v ∈ (reduce φ).vertices at hv
+    rw [eq] at hv
+    change (reduce φ).edges.countP (fun e => e.1 == v) ≤ 2 ∧
+      (reduce φ).edges.countP (fun e => e.2 == v) ≤ 2
+    rw [eq]
+    exact directedGraph_degree_le_two F v hv
+  · intro w hw
+    change w ∈ (reduce φ).split.vertices at hw
+    change (reduce φ).split.edges.countP (fun e => e.1 == w || e.2 == w) ≤ 3
+    rw [eq] at hw ⊢
+    change w ∈ G.split.vertices at hw
+    change G.split.edges.countP (fun e => e.1 == w || e.2 == w) ≤ 3
+    obtain ⟨v, hv, r, hr, rfl⟩ := Graph.mem_split_fst_iff.mp hw
+    rw [G.split_count_incident (Layout.gridDrawing_planar F).labelsNodup v hv r hr]
+    have deg : G.edges.countP (fun e => e.1 == v) ≤ 2 ∧
+        G.edges.countP (fun e => e.2 == v) ≤ 2 := directedGraph_degree_le_two F v hv
+    obtain ⟨outdegree, indegree⟩ := deg
+    have slots : r = 0 ∨ r = 1 ∨ r = 2 := by omega
+    rcases slots with rfl | rfl | rfl <;> simp <;> omega
+
+/-- Hamiltonian cycle promised a degree-bounded planar input in the ordinary
+listed-graph encoding. The Boolean chooses the undirected interpretation. -/
+def planarHamiltonian (undirected : Bool) : PromiseProblem Graph where
+  yes := {G | G ∈ (if undirected then HamCycle else DirHamCycle) ∧ AdmissibleGraph undirected G}
+  no := {G | G ∉ (if undirected then HamCycle else DirHamCycle) ∧ AdmissibleGraph undirected G}
+  disjoint := Set.disjoint_left.mpr fun _ yes no => no.1 yes.1
+
+/-- Both planar Hamiltonicity problems are NP-hard with all outputs respecting
+the planar degree promise of [Plesnik1979] or its undirected split. -/
+theorem planarHamiltonian_npHard (undirected : Bool) :
+    PromiseProblem.NPHard encGraph (planarHamiltonian undirected) := by
+  let f (φ : CNF ℕ) := if undirected then (reduce φ).split else reduce φ
+  have time : ComputableInPolyTime f encCNF encGraph := by
+    cases undirected
+    · exact computableInPolyTime_reduce
+    · exact Graph.computableInPolyTime_split.comp computableInPolyTime_reduce
+  have correct (φ : CNF ℕ) :
+      f φ ∈ (if undirected then HamCycle else DirHamCycle) ↔ φ ∈ ThreeSAT := by
+    cases undirected
+    · exact reduce_mem_iff φ
+    · exact split_reduce_mem_iff φ
+  exact (PromiseProblem.npHard_ofSet_iff.mpr ThreeSAT_npHard).trans
+    ⟨f, time, fun φ h => ⟨(correct φ).mpr h, reduce_admissible φ undirected⟩,
+      fun φ h => ⟨fun yes => h ((correct φ).mp yes), reduce_admissible φ undirected⟩⟩
+
+/-- Both degree-bounded planar Hamiltonicity problems are in promise-NP by
+the ordinary graph and cycle verifier. -/
+theorem planarHamiltonian_mem_PromiseNP (undirected : Bool) :
+    planarHamiltonian undirected ∈ PromiseNP encGraph := by
+  refine ⟨if undirected then HamCycle else DirHamCycle, ?_, fun _ h => h.1, ?_⟩
+  · cases undirected
+    · exact DirHamCycle.mem_NP
+    · exact HamCycle.mem_NP
+  · exact Set.disjoint_left.mpr fun _ yes no => no.1 yes
+
+/-- Under SH, every language separating the yes- and no-instances of degree-bounded
+planar Hamiltonicity requires more than power-exponential time at a fixed vertex
+exponent below one half. The solver may answer arbitrarily outside the promise. -/
+theorem not_decidableInPowerExpTime_planar_of_completion
+    (hSH : SH) (undirected : Bool) {L : Set Graph} {p : ℝ}
+    (hp : 0 < p) (hp₂ : p < 1 / 2)
+    (yes : (planarHamiltonian undirected).yes ⊆ L)
+    (no : Disjoint L (planarHamiltonian undirected).no) :
+    ¬DecidableInPowerExpTime L encGraph (fun G => G.vertices.length) p := by
+  apply not_decidableInPowerExpTime_of_agreesOn_outputs hSH L undirected hp hp₂
+  intro φ
+  refine ⟨?_, fun mem => yes ⟨mem, reduce_admissible φ undirected⟩⟩
+  intro mem
+  by_contra miss
+  exact Set.disjoint_left.mp no mem ⟨miss, reduce_admissible φ undirected⟩
+
+/-- Under SH, the degree-bounded planar Hamiltonian-cycle languages admit no
+power-exponential solver at a fixed vertex exponent below one half. -/
 theorem not_decidableInPowerExpTime_planar
     (hSH : SH) (undirected : Bool) {p : ℝ} (hp : 0 < p) (hp₂ : p < 1 / 2) :
-    ¬DecidableInPowerExpTime
-      {G | G ∈ (if undirected then HamCycle else DirHamCycle) ∧
-        ∃ d : Graph.PolygonalDrawing G, d.IsEmbedding}
-      encGraph (fun G => G.vertices.length) p := by
-  refine not_decidableInPowerExpTime_of_contains_outputs hSH
-    (fun G => ∃ d : Graph.PolygonalDrawing G, d.IsEmbedding) undirected hp hp₂ fun φ => ?_
-  obtain ⟨_, planar, _⟩ := exists_reduce_grid φ undirected
-  exact ⟨planar.polygonalDrawing, planar.isEmbedding_polygonalDrawing⟩
+    ¬DecidableInPowerExpTime (planarHamiltonian undirected).yes
+      encGraph (fun G => G.vertices.length) p :=
+  not_decidableInPowerExpTime_planar_of_completion hSH undirected hp hp₂
+    (fun _ h => h) (planarHamiltonian undirected).disjoint
 
 end Cslib.Complexity.Plesnik

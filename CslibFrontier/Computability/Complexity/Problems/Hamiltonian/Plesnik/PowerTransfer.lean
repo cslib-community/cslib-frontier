@@ -35,14 +35,13 @@ private theorem quadratic_size (φ : CNF ℕ) :
     _ ≤ 5028 * (φ.length + 1) ^ 2 := by nlinarith
     _ ≤ _ := Nat.mul_le_mul_left _ h
 
-/-- Under SH, a graph class containing the directed or split-undirected Plesník outputs
-has no Hamiltonian-cycle solver in power-exponential time with exponent below one half. -/
-theorem not_decidableInPowerExpTime_of_contains_outputs (hSH : SH) (P : Graph → Prop)
+/-- Under SH, every listed-graph language agreeing with Hamiltonicity on the directed
+or split-undirected Plesník outputs has no power-exponential solver below exponent one half. -/
+theorem not_decidableInPowerExpTime_of_agreesOn_outputs (hSH : SH) (L : Set Graph)
     (undirected : Bool) {p : ℝ} (hp : 0 < p) (hp₂ : p < 1 / 2)
-    (hP : ∀ φ, P (if undirected then (reduce φ).split else reduce φ)) :
-    ¬DecidableInPowerExpTime
-      {G | G ∈ (if undirected then HamCycle else DirHamCycle) ∧ P G}
-      encGraph (fun G => G.vertices.length) p := by
+    (agrees : ∀ φ, let G := if undirected then (reduce φ).split else reduce φ
+      G ∈ L ↔ G ∈ (if undirected then HamCycle else DirHamCycle)) :
+    ¬DecidableInPowerExpTime L encGraph (fun G => G.vertices.length) p := by
   let f (φ : CNF ℕ) := if undirected then (reduce φ).split else reduce φ
   intro solver
   apply (SH_iff_KSAT (k := 3) le_rfl).mp hSH (2 * p) (by positivity) (by linarith)
@@ -57,7 +56,7 @@ theorem not_decidableInPowerExpTime_of_contains_outputs (hSH : SH) (P : Graph �
       cases undirected
       · exact reduce_mem_iff φ
       · exact split_reduce_mem_iff φ
-    exact ⟨fun h => ⟨hm.mpr h, hP φ⟩, fun h => hm.mp h.1⟩
+    exact ((agrees φ).trans hm).symm
   · intro φ
     have hspl : (f φ).vertices.length ≤ 3 * (reduce φ).vertices.length := by
       cases undirected
