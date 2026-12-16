@@ -1551,33 +1551,60 @@ private theorem mem_directedGraph_clauseExit (F : Formula n) (c : Fin F.length) 
     have h := c.isLt
     rw [Numbering.base_size]
     omega⟩
-  have ⟨enabled, dest⟩ := Numbering.baseClauseBridge_basic
+  have ⟨enabled, dest, _⟩ := Numbering.baseClauseBridge_basic
     (r := (relayNames F).length) (n := n) c
   exact mem_directedGraph_odd_base_slot F src (by change (24 * c.val + 17) % 2 = 1; omega)
     enabled dest
+
+private theorem placedClause_terminal_lookup (c : ℕ) (exit : Bool) :
+    (placedClause c).positions[if exit then 17 else 0]? =
+      some (-1, (laneHeight (3 * c + (if exit then 2 else 0)) exit : ℤ)) := by
+  cases exit
+  · simp only [Bool.false_eq_true, ite_false]
+    rw [placedClause, Graph.OrthogonalDrawing.translate, List.getElem?_map,
+      ThreeOr.capDrawing_entry]
+    change some (-1, 8 + 60 * (c : ℤ)) = _
+    congr 2
+    simp only [laneHeight, Bool.false_eq_true, ite_false]
+    push_cast
+    omega
+  · simp only [ite_true]
+    rw [placedClause, Graph.OrthogonalDrawing.translate, List.getElem?_map, ThreeOr.capDrawing_exit]
+    change some (-1, 51 + 60 * (c : ℤ)) = _
+    congr 2
+    simp only [laneHeight, ite_true]
+    push_cast
+    omega
 
 private theorem clauseTerminal_position (F : Formula n) (c : Fin F.length) (exit : Bool) :
     (gridVertexPositions F)[24 * c.val + (if exit then 17 else 0)]? =
       some (-1, (laneHeight (3 * c.val + (if exit then 2 else 0)) exit : ℤ)) := by
   cases exit
-  · refine (gridVertexPositions_clause F c 0).trans ?_
-    change (placedClause c.val).positions[0]? = some (-1, (laneHeight (3 * c.val) false : ℤ))
-    rw [placedClause, Graph.OrthogonalDrawing.translate, List.getElem?_map,
-      ThreeOr.capDrawing_entry]
-    change some (-1, 8 + 60 * (c.val : ℤ)) = _
-    congr 2
-    simp only [laneHeight, Bool.false_eq_true, ite_false]
-    push_cast
-    omega
-  · refine (gridVertexPositions_clause F c 17).trans ?_
-    change (placedClause c.val).positions[17]? = some (-1, (laneHeight (3 * c.val + 2) true : ℤ))
-    rw [placedClause, Graph.OrthogonalDrawing.translate, List.getElem?_map,
-      ThreeOr.capDrawing_exit]
-    change some (-1, 51 + 60 * (c.val : ℤ)) = _
-    congr 2
-    simp only [laneHeight, ite_true]
-    push_cast
-    omega
+  · exact (gridVertexPositions_clause F c 0).trans (placedClause_terminal_lookup c.val false)
+  · exact (gridVertexPositions_clause F c 17).trans (placedClause_terminal_lookup c.val true)
+
+/-- A cap route containing a cap's entry or exit meets it at an oriented endpoint. -/
+theorem capRoute_contact_at_terminal (c : ℕ) (i : Fin ThreeOr.capGraph.edges.length) (exit : Bool) :
+    let r := (Graph.OrthogonalDrawing.sourceRoute ThreeOr.capGraph (placedClause c) i.val).reverse
+    let a : Point := (-1, laneHeight (3 * c + (if exit then 2 else 0)) exit)
+    realPoint a ∈ support r → r.head? = some a ∨ r.getLast? = some a := by
+  intro r a hit
+  let label := if exit then 17 else 0
+  have hlabel : label < 24 := by cases exit <;> decide
+  have planar := placedClause_planar c
+  have pos : ThreeOr.capGraph.drawingPosition (placedClause c) label = a :=
+    Option.some.inj ((drawing_getElem?_eq_drawingPosition planar
+      ThreeOr.capGraph_vertices hlabel).symm.trans (placedClause_terminal_lookup c exit))
+  obtain ⟨_, ⟨start, finish⟩, trace⟩ :=
+    Graph.OrthogonalDrawing.sourceRoute_reverse_spec planar i.isLt
+  have mem : label ∈ ThreeOr.capGraph.vertices := by
+    rwa [ThreeOr.capGraph_vertices, List.mem_range]
+  have incident := planar.avoidsVertices i.val i.isLt label mem (trace ▸ pos.symm ▸ hit)
+  refine incident.imp ?_ ?_
+  · intro e
+    rwa [← e, pos] at start
+  · intro e
+    rwa [← e, pos] at finish
 
 /-- The connector between adjacent clause caps draws the basic exit arc of the
 earlier clause in the numbered graph. -/
@@ -1738,12 +1765,15 @@ theorem relayTurn_draws_arc (F : Formula n) (j : Fin (columns F))
     rw [alternate, Bool.bne_false, targetLabel] at h
     exact h
 
+/-- For a nonempty formula, the lower transfer starts at the last relay's exit label. -/
+abbrev relayToStationsSource (F : Formula n) : ℕ := 24 * F.length + 2 * (relayNames F).length - 1
+
 /-- For a nonempty formula, the lower transfer draws the last relay's basic
 exit arc to the first variable or spare station. -/
 theorem relayToStations_draws_arc (F : Formula n) (nonempty : F ≠ []) :
     let label := 24 * F.length + 2 * (relayNames F).length
-    (label - 1, label) ∈ (directedGraph F).edges ∧
-      (gridVertexPositions F)[label - 1]? = (relayToStations F).head? ∧
+    (relayToStationsSource F, label) ∈ (directedGraph F).edges ∧
+      (gridVertexPositions F)[relayToStationsSource F]? = (relayToStations F).head? ∧
       (gridVertexPositions F)[label]? = (relayToStations F).getLast? := by
   let lane : Fin (grouped F).length := ⟨0, by
     rw [grouped_length]
@@ -1753,8 +1783,8 @@ theorem relayToStations_draws_arc (F : Formula n) (nonempty : F ≠ []) :
   let label := 24 * F.length + 2 * (relayNames F).length
   have last : station.val = (relayNames F).length - 1 := relayId_final_first F nonempty
   have hlen := station.isLt
-  have source : 24 * F.length + 2 * station.val + 1 = label - 1 := by
-    dsimp only [label]
+  have source : 24 * F.length + 2 * station.val + 1 = relayToStationsSource F := by
+    dsimp only [relayToStationsSource]
     omega
   have dest : 24 * F.length + 2 * station.val + 1 + 1 = label := by
     dsimp only [label]
@@ -1928,7 +1958,7 @@ theorem relayExit_draws_arc (F : Formula n) (station : Fin (relayNames F).length
         omega
       have h := relayToStations_draws_arc F nonempty
       dsimp only at h
-      rw [label, Nat.add_sub_cancel] at h
+      simp only [relayToStationsSource, label, Nat.add_sub_cancel] at h
       have valid := relayToStations_valid F
       exact ⟨_, h.1, valid.1, valid.2, h.2.1, h.2.2, .toStations finalLane⟩
 
@@ -1974,16 +2004,8 @@ theorem clauseTurn_draws_arc (F : Formula n) (nonempty : F ≠ []) :
   have last : c.val + 1 = F.length := by change F.length - 1 + 1 = F.length; omega
   have arc := mem_directedGraph_clauseExit F c
   rw [last] at arc
-  have portHeight : (laneHeight (3 * c.val + 2) true : ℤ) = 60 * (c.val : ℤ) + 51 := by
-    simp only [laneHeight, ite_true]
-    push_cast
-    omega
-  refine ⟨arc, ?_, ?_⟩
-  · have h := clauseTerminal_position F c true
-    change (gridVertexPositions F)[24 * c.val + 17]? =
-      some (-1, (laneHeight (3 * c.val + 2) true : ℤ)) at h
-    change (gridVertexPositions F)[24 * c.val + 17]? = some (-1, 60 * (c.val : ℤ) + 51)
-    rw [h, portHeight]
+  obtain ⟨start, finish⟩ := clauseTurn_endpoints c.val
+  refine ⟨arc, (clauseTerminal_position F c true).trans start.symm, ?_⟩
   · have station := relayId_atLane F j lane
     change (relayId F j (orderAt F 1)[lane.val]).val =
       0 * (3 * F.length) + (if 0 % 2 = 0 then 3 * F.length - 1 - lane.val else lane.val)
@@ -1998,14 +2020,11 @@ theorem clauseTurn_draws_arc (F : Formula n) (nonempty : F ≠ []) :
       2 * (relayId F j (orderAt F 1)[lane.val]).val + 0]? =
       some (relayPoint 0 lane.val true) at h
     simp only [idx, Nat.mul_zero, Nat.add_zero] at h
-    change (gridVertexPositions F)[24 * F.length]? = some (46, 60 * (c.val : ℤ) + 51)
-    rw [h]
     have row : lane.val = 3 * c.val + 2 := by
       change 3 * F.length - 1 = 3 * (F.length - 1) + 2
       omega
-    rw [row]
-    change some (46, (laneHeight (3 * c.val + 2) true : ℤ)) = _
-    rw [portHeight]
+    rw [row] at h
+    exact h.trans finish.symm
 
 /-- The layout routes out of a clause, indexed by the source vertex inside its cap. -/
 inductive ClauseSourceRoute (F : Formula n) (c : Fin F.length) : Fin 24 → Route → Prop
@@ -2987,7 +3006,7 @@ private example :
     rw [columns_eq]
     decide
   have transfer : (65, 66) ∈ (directedGraph connectorFixture).edges := by
-    simpa [relay_count, columns_eq, connectorFixture] using
+    simpa [relayToStationsSource, relay_count, columns_eq, connectorFixture] using
       (relayToStations_draws_arc connectorFixture (by decide)).1
   obtain ⟨route, _, _, first, last, family⟩ :=
     relaySource_draws_arc connectorFixture station true (y := 66) transfer

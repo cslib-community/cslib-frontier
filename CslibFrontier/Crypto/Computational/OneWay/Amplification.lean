@@ -134,7 +134,7 @@ private theorem amplification_real_bound_add {n q p : ℕ} (hq : 0 < q) (hp : 0 
     (hweak : invProb.toReal ≤ 1 - 1 / (q : ℝ)) :
     famProb.toReal ≤ (1 / 2 : ℝ) ^ (n + 1) + 1 / (2 * (p : ℝ)) := by
   have hg_top : gProb ≠ ⊤ :=
-    ((hgood.trans (add_le_add_right (pow_le_one' tsub_le_self _) _)).trans_lt
+    ((hgood.trans (add_le_add_right (pow_le_one tsub_le_self _) _)).trans_lt
       (ENNReal.add_lt_top.mpr ⟨hinv_top.lt_top, ENNReal.one_lt_top⟩)).ne
   let k : ℕ := 2 * q * (n + 1)
   let m_np : ℕ := k * p
