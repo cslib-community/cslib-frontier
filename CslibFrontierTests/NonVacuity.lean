@@ -560,11 +560,14 @@ example : ∃ π : Layout (Fin 2),
   have hdeg : G.MaxDegreeLE 1 := fun v => (Set.ncard_le_card _).trans (by simp)
   obtain ⟨π, hπ⟩ := Multigraph.exists_width_le_cycleRank_add hconn hdeg
   refine ⟨π, hπ.trans ?_⟩
-  simp [Multigraph.connectedRank, Nat.log_eq_one_iff'.mpr (by decide : 2 ≤ 2 ∧ 2 < 2 * 2)]
+  have hrank : G.cycleRank = 0 := by
+    rw [G.cycleRank_eq_card_add_one_sub hconn]
+    simp [G]
+  simp [hrank, Nat.log_eq_one_iff'.mpr (by decide : 2 ≤ 2 ∧ 2 < 2 * 2)]
 
 -- The one-component formula would give one on the empty graph.
 example (G : Multigraph Empty Empty) : G.cycleRank = 0 := by
-  letI : IsEmpty G.toSimpleGraph.ConnectedComponent :=
+  let _ : IsEmpty G.toSimpleGraph.ConnectedComponent :=
     ⟨fun c => by obtain ⟨v, _⟩ := c.exists_rep; exact isEmptyElim v⟩
   simp [Multigraph.cycleRank]
 
