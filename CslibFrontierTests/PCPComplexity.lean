@@ -12,7 +12,6 @@ import CslibFrontier.Computability.Complexity.Classes.PCP.Adaptive
 import CslibFrontier.Computability.Complexity.Classes.PCP.Robustness
 import CslibFrontier.Computability.Complexity.Classes.PCP.ZeroRandomness
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Probability
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RotationMap.Walk
 import CslibFrontier.Probability.BitString.List.All
 import CslibFrontier.Tactic.PolyTime
@@ -391,7 +390,7 @@ private def adaptiveInputVerifier : AdaptivePCPVerifier Bool where
 example :
     IsOraclePPTOn encBool encBool adaptiveInputVerifier.toOracleComp ∧
     ((adaptiveInputVerifier.toNonAdaptive adaptiveInputVerifier.queryLimit).queries
-      (true, [])).length = 3 ∧
+      (true, [])).length ≤ 3 ∧
     (adaptiveInputVerifier.toNonAdaptive adaptiveInputVerifier.queryLimit).accepts true
       [true, true] [] = adaptiveInputVerifier.accepts true [true, true] [] ∧
     adaptiveInputVerifier.acceptCount true [true, true] = 1 ∧
@@ -400,7 +399,8 @@ example :
         (adaptiveInputVerifier.acceptCount true [true, true] : ℝ≥0∞) / 2 ^ 0 := by
   have hPT : adaptiveInputVerifier.PolyTime encBool := by
     constructor <;> unfold adaptiveInputVerifier <;> polytime
-  refine ⟨hPT.isOraclePPTOn_toOracleComp, by simp [adaptiveInputVerifier], ?_, ?_, ?_⟩
+  refine ⟨hPT.isOraclePPTOn_toOracleComp,
+    (adaptiveInputVerifier.length_queries_toNonAdaptive_le _ _).trans (by decide), ?_, ?_, ?_⟩
   · exact adaptiveInputVerifier.accepts_toNonAdaptive_queryLimit true [true, true] []
   · rw [AdaptivePCPVerifier.acceptCount_eq]
     rw [show adaptiveInputVerifier.coins true = 0 from rfl, Cslib.Complexity.acceptCount_zero]
@@ -410,17 +410,15 @@ example :
     simp only [encNat.injective.eq_iff]
     rcases pos with _ | _ | pos <;> simp
 
--- Super-constant `O(log n)`-query adaptive verifier exercising dynamic query-tree depth,
--- adaptive branching, early stopping, and polynomial-time non-adaptive simulation (#17502).
+-- Super-constant `O(log n)`-query adaptive verifier with 1 coin, exercising `depth = 0` (`n = 0`),
+-- dynamic query-tree depth, adaptive branching, tight `1/2` soundness, and polynomial-time
+-- non-adaptive simulation (#17502).
 private def logAdaptiveVerifier : AdaptivePCPVerifier (List Bool) where
-  coins _ := 0
-  queryLimit p := Nat.log 2 p.1.length + 1
+  coins _ := 1
+  queryLimit p := Nat.log 2 p.1.length
   nextQuery x :=
-    if x.answers.length = 0 then some 0
-    else if x.answers.getD 0 false then
-      if x.answers.getD 1 false then some (x.answers.length + 1) else some x.answers.length
-    else none
-  verdict x := x.input.getD 0 false && x.answers.all id
+    if x.answers.getD 0 false then some (x.answers.length + 1) else some x.answers.length
+  verdict x := (x.input.getD 0 false || x.random.getD 0 false) && x.answers.all id
 
 private theorem polyTime_logAdaptiveVerifier : logAdaptiveVerifier.PolyTime encBits := by
   refine ⟨by unfold logAdaptiveVerifier; polytime, by unfold logAdaptiveVerifier; polytime, ?_,
@@ -437,44 +435,46 @@ private theorem polyTime_logAdaptiveVerifier : logAdaptiveVerifier.PolyTime encB
 example :
     (logAdaptiveVerifier.toNonAdaptive logAdaptiveVerifier.queryLimit).PolyTime encBits ∧
     ((logAdaptiveVerifier.toNonAdaptive logAdaptiveVerifier.queryLimit).queries
-      ([], [])).length = 1 ∧
+      ([], [false])).length = 0 ∧
     ((logAdaptiveVerifier.toNonAdaptive logAdaptiveVerifier.queryLimit).queries
-      ([true, false], [])).length = 3 ∧
+      ([true, false], [false])).length ≤ 1 ∧
     ((logAdaptiveVerifier.toNonAdaptive logAdaptiveVerifier.queryLimit).queries
-      ([true, false, true, false], [])).length = 7 ∧
+      (List.replicate 8 true, [false])).length ≤ 7 ∧
     (logAdaptiveVerifier.toNonAdaptive logAdaptiveVerifier.queryLimit).accepts
-      [true, false, true, false] [false, true, true, true] [] =
-      logAdaptiveVerifier.accepts [true, false, true, false] [false, true, true, true] [] ∧
+      (List.replicate 8 true) [false, true, true, true] [false] =
+      logAdaptiveVerifier.accepts (List.replicate 8 true) [false, true, true, true] [false] ∧
     (logAdaptiveVerifier.toNonAdaptive logAdaptiveVerifier.queryLimit).acceptCount
-      [true, false, true, false] [true, true, false, true] =
-      logAdaptiveVerifier.acceptCount [true, false, true, false] [true, true, false, true] :=
-  ⟨polyTime_logAdaptiveVerifier.toNonAdaptive_of_le_log (c := 1) (b := 1)
+      (List.replicate 8 true) [true, true, true, true, true] =
+      logAdaptiveVerifier.acceptCount (List.replicate 8 true) [true, true, true, true, true] :=
+  ⟨polyTime_logAdaptiveVerifier.toNonAdaptive_of_le_log (c := 1) (b := 0)
       polyTime_logAdaptiveVerifier.queryLimit fun p => by simp [logAdaptiveVerifier],
-    by simp [logAdaptiveVerifier],
-    by rw [AdaptivePCPVerifier.length_queries_toNonAdaptive]; decide,
-    by rw [AdaptivePCPVerifier.length_queries_toNonAdaptive]; decide,
+    Nat.eq_zero_of_le_zero <|
+      (logAdaptiveVerifier.length_queries_toNonAdaptive_le _ _).trans (by decide),
+    (logAdaptiveVerifier.length_queries_toNonAdaptive_le _ _).trans (by decide),
+    (logAdaptiveVerifier.length_queries_toNonAdaptive_le _ _).trans (by decide),
     logAdaptiveVerifier.accepts_toNonAdaptive_queryLimit _ _ _,
     logAdaptiveVerifier.acceptCount_toNonAdaptive_queryLimit _ _⟩
 
 -- Concrete non-vacuity client: `logAdaptiveVerifier` places `{w | w.getD 0 false = true}` in
--- `AdaptivePCP (fun _ => 0) (fun n => Nat.log 2 n + 1) encBits`, and the non-adaptive simulation
--- transfers `IsAdaptivePCPVerifier` and `AdaptivePCP` membership with exact `2 ^ (log₂ n + 1) - 1`
--- and polynomial query bounds.
+-- `AdaptivePCP (fun _ => 1) (fun n => Nat.log 2 n) encBits` (with tight 1-coin soundness `≤ 1/2`),
+-- and the pruned non-adaptive simulation transfers `IsAdaptivePCPVerifier` and `AdaptivePCP`
+-- membership without requiring computability of `q`.
 example :
     let A : Set (List Bool) := {w | w.getD 0 false = true}
-    IsPCPVerifier encBits (fun _ => 0) (fun n => 2 ^ (Nat.log 2 n + 1) - 1)
+    IsPCPVerifier encBits (fun _ => 1) (fun n => 2 ^ Nat.log 2 n - 1)
       (logAdaptiveVerifier.toNonAdaptive logAdaptiveVerifier.queryLimit) A ∧
-    (∃ d : ℕ, A ∈ PCP (fun _ => 0) (fun n => 2 ^ (d * (Nat.log 2 n + 1)) - 1) encBits) ∧
-    (∃ k : ℕ, A ∈ PCP (fun _ => 0) (fun n => (n + 1) ^ k) encBits) := by
-  have his : IsAdaptivePCPVerifier encBits (fun _ => 0) (fun n => Nat.log 2 n + 1)
+    (∃ d : ℕ, A ∈ PCP (fun _ => 1) (fun n => 2 ^ (d * Nat.log 2 n) - 1) encBits) ∧
+    (∃ k : ℕ, A ∈ PCP (fun _ => 1) (fun n => (n + 1) ^ k) encBits) := by
+  have his : IsAdaptivePCPVerifier encBits (fun _ => 1) (fun n => Nat.log 2 n)
       logAdaptiveVerifier {w | w.getD 0 false = true} := by
-    refine ⟨fun _ => le_rfl, fun a π ρ _ => ?_, fun a ha => ?_, fun a ha π => ?_⟩
-    · rw [AdaptivePCPVerifier.answers_eq]
-      exact logAdaptiveVerifier.length_runAnswers_le a π ρ _
-    · let π := List.replicate (Nat.log 2 a.length + 3) true
+    refine ⟨fun _ => le_rfl, fun a π ρ _ => by
+        rw [AdaptivePCPVerifier.answers_eq]
+        exact logAdaptiveVerifier.length_runAnswers_le a π ρ _,
+      fun a ha => ?_, fun a ha π => ?_⟩
+    · let π := List.replicate (Nat.log 2 a.length + 2) true
       refine ⟨π, fun ρ _ => ?_⟩
-      have htrue : ∀ k ≤ Nat.log 2 a.length + 1,
-          ∀ b ∈ logAdaptiveVerifier.runAnswers a π ρ k, b = true := by
+      have hall : ∀ k ≤ Nat.log 2 a.length,
+          (logAdaptiveVerifier.runAnswers a π ρ k).all id = true := by
         intro k hk
         induction k with
         | zero => simp
@@ -482,47 +482,43 @@ example :
           rw [AdaptivePCPVerifier.runAnswers_succ]
           dsimp only
           split_ifs with hlen
-          · cases hq : logAdaptiveVerifier.nextQuery
-                ⟨a, ρ, logAdaptiveVerifier.runAnswers a π ρ k⟩ with
-            | none => exact ih (by omega)
-            | some pos =>
-              have hpos : pos < Nat.log 2 a.length + 3 := by
-                set r := logAdaptiveVerifier.runAnswers a π ρ k
-                change (if r.length = 0 then some 0
-                  else if r.getD 0 false then
-                    if r.getD 1 false then some (r.length + 1) else some r.length
-                  else none) = some pos at hq
-                rw [hlen] at hq
-                split_ifs at hq <;> simp at hq <;> omega
-              intro b hb
-              rcases List.mem_append.mp hb with hb | hb
-              · exact ih (by omega) b hb
-              · simp only [List.mem_singleton] at hb
-                subst hb
-                simp [π, List.getD_eq_getElem?_getD, hpos]
+          · set r := logAdaptiveVerifier.runAnswers a π ρ k
+            change (match (if r.getD 0 false then some (r.length + 1) else some r.length) with
+              | none => r | some pos => r ++ [π.getD pos false]).all id = true
+            rw [hlen]
+            split_ifs <;>
+              simp [ih (by omega), π, List.getD_eq_getElem?_getD,
+                show k < Nat.log 2 a.length + 2 by omega,
+                show k + 1 < Nat.log 2 a.length + 2 by omega]
           · exact ih (by omega)
-      have ha' : a.getD 0 false = true := ha
       rw [AdaptivePCPVerifier.accepts_eq, AdaptivePCPVerifier.answers_eq]
-      change (a.getD 0 false &&
-        (logAdaptiveVerifier.runAnswers a π ρ (Nat.log 2 a.length + 1)).all id) = true
-      rw [ha', Bool.true_and, List.all_eq_true]
-      simpa only [id_eq] using htrue _ le_rfl
-    · have hf : a.getD 0 false = false := Bool.eq_false_iff.mpr ha
-      rw [AdaptivePCPVerifier.acceptCount_eq,
-        show logAdaptiveVerifier.coins a = 0 from rfl, Cslib.Complexity.acceptCount_zero,
-        AdaptivePCPVerifier.accepts_eq]
-      change 2 * (if (a.getD 0 false && (logAdaptiveVerifier.answers a π []).all id) = true
-        then 1 else 0) ≤ 2 ^ 0
-      rw [hf]
-      simp
+      change ((a.getD 0 false || ρ.getD 0 false) &&
+        (logAdaptiveVerifier.runAnswers a π ρ (Nat.log 2 a.length)).all id) = true
+      rw [show a.getD 0 false = true from ha, hall _ le_rfl]
+      rfl
+    · rw [AdaptivePCPVerifier.acceptCount_eq, show logAdaptiveVerifier.coins a = 1 from rfl,
+        Cslib.Complexity.acceptCount]
+      have hle : (Finset.filter (fun w : Fin 1 → Bool =>
+          logAdaptiveVerifier.accepts a π (List.ofFn w) = true) Finset.univ).card ≤
+          ({fun _ => true} : Finset (Fin 1 → Bool)).card :=
+        Finset.card_le_card fun ρ hρ => by
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton] at hρ ⊢
+          funext i
+          fin_cases i
+          rw [AdaptivePCPVerifier.accepts_eq] at hρ
+          change ((a.getD 0 false || (List.ofFn ρ).getD 0 false) && _) = true at hρ
+          rw [Bool.eq_false_iff.mpr ha, List.ofFn_succ] at hρ
+          simp only [Bool.false_or, List.getD_cons_zero, Bool.and_eq_true] at hρ
+          exact hρ.1
+      simp only [Finset.card_singleton] at hle
+      dsimp only
+      omega
   have hmem : {w : List Bool | w.getD 0 false = true} ∈
-      AdaptivePCP (fun _ => 0) (fun n => Nat.log 2 n + 1) encBits :=
+      AdaptivePCP (fun _ => 1) (fun n => Nat.log 2 n) encBits :=
     mem_AdaptivePCP.mpr
       ⟨logAdaptiveVerifier, 1, 1, polyTime_logAdaptiveVerifier, by simpa using his⟩
-  refine ⟨his.toNonAdaptive logAdaptiveVerifier.queryLimit
-      (fun _ _ _ => Nat.min_le_left _ _) (fun _ _ _ => le_rfl),
-    exists_mem_PCP_two_pow_sub_one_of_mem_AdaptivePCP (c₀ := 1) (b₀ := 1)
-      (by polytime) (fun _ => by simp) hmem,
-    exists_mem_PCP_poly_of_mem_AdaptivePCP_log hmem⟩
+  refine ⟨his.toNonAdaptive logAdaptiveVerifier.queryLimit fun _ _ _ => Nat.min_le_left _ _,
+    exists_mem_PCP_two_pow_sub_one_of_mem_AdaptivePCP (c₀ := 1) (b₀ := 0) (fun _ => by simp) hmem,
+    exists_mem_PCP_poly_of_mem_AdaptivePCP_of_le_log (c₀ := 1) (b₀ := 0) (fun _ => by simp) hmem⟩
 
 end CslibFrontierTests.PCPComplexity
