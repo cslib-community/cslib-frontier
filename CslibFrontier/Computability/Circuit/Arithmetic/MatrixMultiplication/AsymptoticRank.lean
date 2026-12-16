@@ -18,7 +18,7 @@ At each fixed side `n ≥ 2`, the asymptotic rank of the matrix multiplication t
 rank bound at any larger exponent bounds the limit because taking roots removes its leading
 constant. [OpenAI][OpenAI2026MatrixExponentNineFourths], Corollary 1.2 and §2.4, evaluates
 this limit at `n ^ (9 / 4 : ℝ)` over every field. The identity here expresses it in terms
-of the native division-free circuit exponent of any nontrivial commutative ring.
+of the native division-free circuit exponent of any nontrivial commutative semiring.
 -/
 
 public section
@@ -36,8 +36,8 @@ private theorem root_rpow_side_pow (n j : ℕ) (hj : 0 < j) (s : ℝ) :
   field_simp
 
 /-- At every side `n ≥ 2`, the asymptotic rank of square matrix multiplication equals
-`n ^ omega K` over any nontrivial commutative ring. -/
-theorem asymptoticRank_mm (K : Type*) [CommRing K] [Nontrivial K] (n : ℕ) (hn : 2 ≤ n) :
+`n ^ omega K` over any nontrivial commutative semiring. -/
+theorem asymptoticRank_mm (K : Type*) [CommSemiring K] [Nontrivial K] (n : ℕ) (hn : 2 ≤ n) :
     asymptoticRank (mm n n n : Tensor K _ _ _) = (n : ℝ) ^ omega K := by
   let T := (mm n n n : Tensor K _ _ _)
   have hside (j : ℕ) :
@@ -68,12 +68,9 @@ theorem asymptoticRank_mm (K : Type*) [CommRing K] [Nontrivial K] (n : ℕ) (hn 
       root_rpow_side_pow n j hj] using hh
   · apply ge_of_tendsto (tendsto_rank_tpow T)
     filter_upwards [eventually_ge_atTop 1] with j hj
-    have hn' : 2 ≤ n ^ j := hn.trans (by simpa using pow_le_pow_right₀ (by lia : 1 ≤ n) hj)
     have hlow : ((n ^ j : ℕ) : ℝ) ^ omega K ≤ (rank (tpow j T) : ℝ) := by
-      by_contra! hs
-      apply (lt_irrefl (omega K)) ((omega_lt_iff_exists_rank K).mpr ⟨n ^ j, _, hn', ?_, hs⟩)
       rw [hside]
-      exact rank_spec _
+      exact rpow_omega_le_of_rank_mm (rank_spec _)
     simpa only [root_rpow_side_pow n j hj] using Real.rpow_le_rpow
       (Real.rpow_nonneg (Nat.cast_nonneg _) _) hlow (by positivity : (0 : ℝ) ≤ (j : ℝ)⁻¹)
 

@@ -140,7 +140,10 @@ outputs, zero-input constants and zero-gate wiring.
 
 ## Reverse-mode differentiation and lower-bound transfer
 
-[Circuit.withGradient](../../CslibFrontier/Computability/Circuit/Arithmetic/Gradient.lean) is the Baur–Strassen construction. It keeps every output of an `arithSignature K` circuit and appends the partial derivatives of one chosen output, scaled by a seed constant. The size is exactly `s + 2 + 2·#additions + 4·#multiplications`, so at most `5s + 2`; the two extra gates are the seed and zero constants. The multiplication count is exactly three times the original. That count includes multiplications by constants, which Baur and Strassen's nonscalar measure does not count. There is no subtraction, so correctness (`Circuit.polynomial_withGradient_natAdd`) holds formally over every commutative semiring. `Circuit.exists_gradient` packages the result as a circuit computing `f` and all `∂f/∂xᵢ`. To transfer a lower bound for the gradient of `f` to `f` itself, use `Circuit.le_five_mul_size_add_two_of_gradient` or `Circuit.le_three_mul_mulCost_of_gradient`. For the power sum `∑ X i ^ (d + 1)` with `d + 1` invertible, `Circuit.le_three_mul_mulCost_of_psum` reduces to the power map. Strassen's degree bound, which would supply the `n log d` hypothesis there, is not formalized. In [the adjugate module](../../CslibFrontier/Computability/Circuit/Arithmetic/Adjugate.lean), `pderiv_det_genericMatrix` identifies each partial derivative of the generic determinant with an adjugate entry, and `exists_circuit_adjugate_of_det` turns determinant circuits into adjugate circuits with the same `5s + 2` bound; `exists_circuit_adjugate` gives adjugate circuits with at most `15n⁴ + 22` gates over every commutative ring. Executable checks are in [the gradient tests](../../CslibFrontierTests/ArithmeticGradient.lean).
+[Circuit.withGradient](../../CslibFrontier/Computability/Circuit/Arithmetic/Gradient.lean) is the Baur–Strassen construction. It keeps every output of an `arithSignature K` circuit and appends the partial derivatives of one chosen output, scaled by a seed constant. The size is exactly `s + 2 + 2·#additions + 4·#multiplications`, so at most `5s + 2`; the two extra gates are the seed and zero constants. The multiplication count is exactly three times the original. That count includes multiplications by constants, which Baur and Strassen's nonscalar measure does not count. There is no subtraction, so correctness (`Circuit.polynomial_withGradient_natAdd`) holds formally over every commutative semiring. `Circuit.exists_gradient` packages the result as a circuit computing `f` and all `∂f/∂xᵢ`. To transfer a lower bound for the gradient of `f` to `f` itself, use `Circuit.le_five_mul_size_add_two_of_gradient` or `Circuit.le_three_mul_mulCost_of_gradient`. For the power sum `∑ X i ^ (d + 1)` with `d + 1` invertible, `Circuit.le_three_mul_mulCost_of_psum` reduces to the power map. Over an integral domain with the same invertibility assumption,
+[the degree bound](../../CslibFrontier/Computability/Circuit/Arithmetic/BaurStrassenDegreeBound.lean)
+gives `n * Nat.log 2 d ≤ 3 * c.nonscalarMulCost` directly
+(`Circuit.mul_log_le_three_mul_nonscalarMulCost_of_psum`). In [the adjugate module](../../CslibFrontier/Computability/Circuit/Arithmetic/Adjugate.lean), `pderiv_det_genericMatrix` identifies each partial derivative of the generic determinant with an adjugate entry, and `exists_circuit_adjugate_of_det` turns determinant circuits into adjugate circuits with the same `5s + 2` bound; `exists_circuit_adjugate` gives adjugate circuits with at most `15n⁴ + 22` gates over every commutative ring. Executable checks are in [the gradient tests](../../CslibFrontierTests/ArithmeticGradient.lean).
 
 ## Determinantal complexity
 
@@ -154,26 +157,151 @@ outputs, zero-input constants and zero-gate wiring.
 
 ## Matrix multiplication exponent
 
-Import [NineQuarters.lean](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/NineQuarters.lean) for the endpoint and [Exponent.lean](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/Exponent.lean) for the definitions. `ComputesMatMul K C` says that a circuit `C` over `arithSignature K` with `2 n ^ 2` inputs and `n ^ 2` outputs, fed the row-major entries of `A` followed by those of `B`, outputs the entries of `A * B` for **every** pair of `n × n` matrices over `K`. Correctness is exact matrix equality in the field, not formal polynomial identity, and the model is nonuniform: one circuit per `n`, with no generator. `AdmissibleExponent K τ` requires, for every `ε > 0`, a constant `c` and circuits of size at most `c * n ^ (τ + ε)` for every `n ≥ 1`; `omega K` is the infimum of the admissible exponents. Size is cslib's `Circuit.size`, the total number of gates: additions, multiplications **and** constants cost one each, while inputs and outputs are free. Every admissible exponent is at least `2`, one gate per output, so the infimum is over a set bounded below; the trivial algorithm gives `3`.
+[Exponent](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/Exponent.lean)
+defines `ComputesMatMul K C` by **formal polynomial identities**. The inputs are the row-major
+entries of two square matrices, left matrix first. The outputs give their product over every
+commutative `K`-algebra. Pointwise agreement over `K` suffices over an infinite integral domain
+(`computesMatMul_iff_eval`) and can fail to imply formal correctness over a finite field.
 
-The endpoint [omega_le_nine_quarters](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/NineQuarters.lean) states `omega K ≤ 9 / 4` for every `[Field K] [CharZero K]`, and `admissibleExponent_nine_quarters` supplies circuits of size `O(n ^ (9/4 + γ))` for every `γ > 0`, following [Pass's constructive proof](https://arxiv.org/abs/2610.28627) of OpenAI's bound. Characteristic zero is a genuine hypothesis: the interpolation nodes are the integers `0, 1, 2, …`, which must be distinct in `K`; the paper works over `ℚ`. The statement depends only on `propext`, `Classical.choice` and `Quot.sound`.
+The division-free exponent `omega K` is the infimum of `τ` such that for every `ε > 0` some
+constant `c > 0` works for all `n ≥ 1`. At each size a circuit of at most `c n^(τ + ε)` gates
+must compute the product. Each addition, multiplication and constant costs one gate. Inputs and
+outputs are free. No uniform generator is required.
 
-**Rank is not a gate count.** The tensor layer in [Tensor/Basic.lean](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Basic.lean) states bilinear algorithms: `Tensor.Rank r T` means that `T` is a restriction of the unit tensor `unit r`, a bilinear algorithm with `r` scalar multiplications and arbitrary, uncounted linear encodings of the inputs and decoding of the outputs. `Tensor.mm p q r` is the matrix multiplication tensor, `rank_mm` its trivial bound `p q r`, and `Rank 7 (mm 2 2 2)` is Strassen's algorithm. A rank bound therefore counts only the multiplications of the bilinear step and is not a bound on any circuit's gate count. The bridge is `admissibleExponent_of_rank`: from `Rank r (mm v v v)` with `2 ≤ v`, `r ≤ v ^ τ` and `2 < τ`, block recursion gives total-gate bounds `O(n ^ (τ + ε))` for every `ε > 0`, through the recursion `S (j + 1) ≤ r S j + 9 r (v ^ (j + 1)) ^ 2 + 1` and zero padding to the next power of `v`. Degenerations over `K[ε]` (`Tensor.IsDegen`, in [Tensor/Degeneration.lean](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Degeneration.lean)) and Bini's conversion `IsDegen.exists_rank_tpow` turn border-rank bounds into rank bounds on tensor powers; the `9/4` identity is obtained this way, so its side `v` and its multiplication count `r` are existential.
+**From circuits to rank and back.**
+A [rank decomposition](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Basic.lean)
+of length `r` uses `r` bilinear products with free linear encoders and decoder.
+`admissibleExponent_of_rank` pays for these linear maps by block recursion and padding.
+In the other direction, [StrassenRank](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/StrassenRank.lean)
+extracts a decomposition over any commutative semiring. Each
+[nonscalar multiplication](../../CslibFrontier/Computability/Circuit/Arithmetic/NonscalarCost.lean)
+contributes at most two products, one for each way of taking a left-linear part from one input
+and a right-linear part from the other. Scalar inputs contribute none. Over a nontrivial
+commutative semiring, `omega_eq_rankExponent` identifies the exponents and
+`ComputesMatMul.rpow_omega_le_two_mul_nonscalarMulCost` gives
+`n^(omega K) ≤ 2 * C.nonscalarMulCost` at every size.
 
-Complete clients: [MatrixMultiplicationExponent.lean](../../CslibFrontierTests/MatrixMultiplicationExponent.lean) checks `omega ℚ ≤ 9 / 4`, `omega ℝ ≤ 9 / 4`, `AdmissibleExponent ℚ (9 / 4 + 1 / 100)`, the trivial exponent `3` both directly and through block recursion from `Rank 8 (mm 2 2 2)`, and `2 ≤ omega ℚ`; [TensorBasic.lean](../../CslibFrontierTests/TensorBasic.lean) checks the bilinear maps of `mm` and of the polynomial product, Strassen's witness of `Rank 7 (mm 2 2 2)`, the interpolation bound `Rank 3 (full 2 2)` and an instance of the primal packing. Build them with
+**When can a formal circuit beat the cubic exponent?** Exactly when `1` has an additive
+inverse in the nontrivial commutative semiring (`omega_eq_three_iff`). That inverse gives
+subtraction, so Strassen’s seven bilinear products for side two suffice
+(`rank_seven_mm_two_iff`). Otherwise every decomposition of a rectangular matrix product
+needs all `p * q * r` terms (`mul_mul_le_of_rank_mm`). Even with zero divisors, multiplying
+the coefficient identities together selects one term for each of the `p * q * r` nonzero
+entries with a product that has no additive inverse. Reusing a term would let us exchange
+one leg between the two entries to get a summand of a zero entry, which has an additive inverse.
+Consequently the formal circuit needs at least `n³ / 2` nonscalar multiplications.
+This conclusion uses equality of formal polynomials. Agreement on the values of all inputs
+alone does not provide that hypothesis.
 
-```bash
-lake build CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.NineQuarters \
-  CslibFrontierTests.MatrixMultiplicationExponent CslibFrontierTests.TensorBasic
-```
+**Building tensor restrictions.** A shape `X` gives a basis `X p` at each party. A
+[local program](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/LocalMap.lean)
+`f : LocalMap K X Y` has input columns and output rows. If `hf : f.Computes t u` and
+`hg : g.Computes u v`, then `hf.comp hg` certifies `g.comp f` on `t`. Use `parallel`
+for independent products, `push` to group parties and
+[`copair`](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/DirectSum.lean)
+to add outputs from separate blocks of a direct sum.
 
-**Not certified here.** The paper's Theorem 1.1 is an integer algorithm with bit cost `O(n^(9/4+γ) M(B + log n))` on `B`-bit entries ([§4.3](https://arxiv.org/pdf/2610.28627v2#page=20)); the formalization proves the field-circuit statement only and says nothing about integer arithmetic, division by the cleared denominators or bit complexity. The paper's "computable" side `v` and count `r` are obtained here as existentials (`Tensor.exists_rank_mm_lt_rpow`), with no extraction procedure and no explicit constants; the parameters are galactic. Degenerations compose at the order `(h + 1) (k + 1) - 1` rather than the paper's additive bookkeeping, the gap parameter is `⌊w₀ / c ^ d⌋ ^ 4` rather than `⌊w / u⌋ ^ 2`, and the lengths of the rounds are bounded explicitly rather than by a limit argument; none of this changes the exponent. Positive characteristic, the rectangular and dual exponents and any lower bound beyond `2 ≤ omega K` are open; see [ROADMAP.md](../../ROADMAP.md).
+[Restriction](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Basic.lean)
+`s ≤ t` asks for a program computing `s.entry` from `t.entry`. A cover sums the
+outputs of one program per supplier. With at least one party, the
+[ordered semiring](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Semiring.lean)
+identifies mutually restricting tensors. Use `toAntisymmetrization_le_sum_iff` to switch
+between a cover and an inequality of classes. For example,
+[normalization](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Normalize.lean)
+groups words by their letter counts with a finite sum over fibers. Each multiplicity
+becomes the class of a diagonal tensor. With no parties there is no local map that can
+read a shared label, so this last identification requires the nonempty hypothesis.
 
-Until the formal abstracts were retired on 2026-11-08, the
-[matrix multiplication abstract](https://github.com/cslib-community/cslib-frontier/blob/f65cf6aabf60f13270367fea7d080141c7a910f5/abstracts/ComplexityAbstracts/MatrixMultiplicationAbstract.lean)
-restated the exact circuit bound and infimum with visible quantifiers. The current statements are
-those of [NineQuarters.lean](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/NineQuarters.lean),
-built by the command above.
+**Two parties over a field.**
+[Matrix rank](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/MatrixRank.lean)
+identifies the restriction classes with the natural numbers as an ordered semiring.
+A family covers a tensor exactly when the sum of its ranks reaches the target rank.
+For a spectral point with wire exponent `s`, a matrix of rank `r > 0` has value `r^s`.
+Rank zero always has value zero. Every `s` in `[0,1]` occurs exactly once. Only matrix
+rank itself is additive. In any space with
+[exact wire prices](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Price/Exact.lean),
+placing a nonzero tensor on two sites costs their distance times the base-two logarithm
+of the rank across that cut, even when the sites coincide.
+
+**From wire prices to lower bounds.**
+The [three wires](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/MatrixMultiplication.lean)
+of a rectangular product carry the row, inner and column indices. A common label of size `m`
+supplies all three exactly when the tensor has a rank decomposition of length `m`.
+[Perimeter](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/Perimeter.lean)
+bounds the perimeter of any spectral point by the product of the circuit exponent and
+the shared-label exponent over any commutative semiring. The existence of the spectral
+point itself guarantees that the semiring is nontrivial. Over a field, this leads to two
+further results.
+
+- For a compatible `SpectralSpace`, `perimeter_le_omega_mul_delta` bounds the perimeter of
+  three sites by `omega K` times their shared-bit price. This includes coincident sites.
+  [Compatibility](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Price/OfWirePrice.lean)
+  is equivalent to `IsPrice` for the distance. The
+  [CAT(0) realization](../../CslibFrontier/Computability/Circuit/Arithmetic/Separation/Curvature/Curvature.lean)
+  realizes the price as the pullback of a complete CAT(0) metric. Sites at distance zero
+  have the same image. Whether an arbitrary CAT(0) metric is a price is a separate question.
+- A `SpectralPoint` is subadditive under covers. An
+  [additive point](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/AdditiveSpectrum.lean)
+  adds exactly on block sums and assigns the shared bit price one on all three parties.
+  `isGreatest_perimeter` shows that one such point attains `omega K`. Its proof uses
+  [powers of binary wires](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/WirePower.lean)
+  and Strassen duality. [DirectSum](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/DirectSum.lean)
+  evaluates simultaneous rectangular products at that point and its cyclic rotations.
+  If a unit tensor of size `m` degenerates over `K` to the `k`-th power of their block sum,
+  then `(∑ i, (pᵢ qᵢ rᵢ)^(omega K / 3))^k ≤ m`. Exact restriction is the order-zero case.
+
+**A geometric criterion for the nonscalar cost.** Over a field, fix any real `τ`.
+[The CAT(0) criterion](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/CAT0.lean)
+equates these statements.
+
+- For every positive `n`, every division-free circuit that computes the square product
+  as formal polynomials has `n^τ ≤ 2M`, where `M` counts multiplication gates whose
+  two inputs are both nonconstant polynomials.
+- Some complete CAT(0) space carries a compatible spectral system over that field and
+  three sites of perimeter at least `τ` with shared-bit rate one.
+
+One triangle works for every size. In fact the maximum perimeter is attained at
+`omega K`. The key step in the
+[realization](../../CslibFrontier/Computability/Circuit/Arithmetic/Separation/Curvature/Curvature.lean)
+is the price-preserving extension of [OpenAI, Theorem 4.3](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/build/curvature.tex#L172-L178).
+A complete metric price space with midpoints satisfies the CAT(0) inequality.
+One complete CAT(0) spectral space preserves the distances and every price for
+all finite placements, even when the original set of sites is infinite. Each
+finite stage fixes the original spectral point while adjoining midpoints. Localizing on
+the submonoid of old classes with positive value preserves all prices simultaneously,
+including the binary diagonal that fixes normalization. The spectral point extension
+itself works over commutative semirings. At positive rate the
+normalized points are additive. Each binomial block is a restriction of a power
+of the sum, so its value is bounded by the value of that power. Summing over
+blocks loses only a linear factor, which disappears on taking roots. A bare CAT(0) triangle leaves
+the spectral system and the shared-bit rate to be constructed.
+
+The same realization gives a test for asymptotic restriction of arbitrary tensors
+over the field. On nonempty parties compare the two prices in
+bits at every placement in every complete CAT(0) spectral space. These inequalities
+are equivalent to restriction of power `k * r` with at most `C * 2 ^ r` copies of
+the supply power, for every `k` with a constant `C` independent of `r`. The forward
+direction realizes each additive spectral point and uses Strassen duality. The
+reverse direction uses the tensor-power argument twice to remove both overheads.
+Either tensor can vanish. The support point detects zero even in the single-party
+case where the additive spectrum is empty. The formulation in bits gives the zero
+tensor price minus infinity.
+
+**Numerical bounds.** [NineQuarters](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/NineQuarters.lean)
+proves `omega K ≤ 9 / 4` over **every field**. It uses
+[Pass's polynomial packings](https://arxiv.org/abs/2610.28627) over an algebraic closure
+and field-extension invariance. This is an existence theorem for field circuits.
+Pass’s integer bit complexity and explicit circuit generation require additional arguments.
+The [exponent](../../CslibFrontierTests/MatrixMultiplicationExponent.lean) and
+[tensor](../../CslibFrontierTests/TensorBasic.lean) tests illustrate the two cost models.
+
+The maximum characterization leaves the value of the maximum open. To deduce
+`9 / 4 ≤ omega K` via [Compression](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/Compression.lean),
+one still needs tensor-power compression from a strict saving and a joint volume lower bound
+for batches of element distinctness ([#9127](https://github.com/cslib-community/cslib-frontier/issues/9127)).
+The [diagonal estimate](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Price/SpectralDiagonal.lean)
+in the geometric development separately assumes submodularity and the Euclidean patch law
+([#8623](https://github.com/cslib-community/cslib-frontier/issues/8623)).
 
 ## Homogeneous depth-five circuits for iterated matrix multiplication
 
