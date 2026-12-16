@@ -86,6 +86,15 @@ def columnMultiplierExpr : Option ℕ → NumExpr (Option ℕ)
   | none => .const 1 1
   | some n => exprγ 0 (detectorMaxExpr n)
 
+/-- The multiplier is plain, with the detector leaves below the count. -/
+theorem plain_columnMultiplierExpr (n : Option ℕ) :
+    (columnMultiplierExpr n).Plain fun o => ∀ l, o = some l → ∀ k, n = some k → l < k := by
+  cases n with
+  | none => trivial
+  | some n =>
+    exact (plain_exprϕ_exprρ_exprγ_exprκ 0 (plain_detectorMaxExpr n)).2.2.1.mono
+      fun o h l hl k hk => by cases hk; exact h l hl
+
 /-- Read the detector digits at the terminal, or return the stream of one when no detector
 calls are needed. -/
 noncomputable def RowCallData.columnMultiplierDigits {m : ℕ} (r : RowCallData m) (rounds : ℕ)
@@ -153,6 +162,10 @@ theorem RowCallData.columnMultiplierDigits_value {P : ℕ} [Fact P.Prime]
 
 /-- The gate applied to a rank in the unit interval. -/
 def columnGateExpr : NumExpr Unit := .coSwitch (1 / 128) (1 / 64) 0 (.leaf ())
+
+/-- The gate is plain. -/
+theorem plain_columnGateExpr : columnGateExpr.Plain fun _ => True :=
+  NumExpr.plain_coSwitch _ _ _ trivial
 
 private theorem columnGateExpr_spec {a : Unit → ℝ} (ha : |a ()| ≤ 1) :
     columnGateExpr.Valid a ∧ columnGateExpr.eval a = concreteParams.incomingCutoff (a ()) := by

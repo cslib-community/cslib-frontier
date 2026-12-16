@@ -191,6 +191,15 @@ theorem detectorMaxExpr_spec {P : ℕ} {a : Option ℕ → ℝ}
     simp only [detectorMaxExpr, NumExpr.eval, hval, h, maxVec]
     rw [Finset.range_add_one, Finset.fold_insert Finset.notMem_range_self, max_comm]
 
+/-- The maximum of the first `n` detectors is plain with the detector leaves below `n`. -/
+theorem plain_detectorMaxExpr (n : ℕ) :
+    (detectorMaxExpr n).Plain fun o => ∀ l, o = some l → l < n := by
+  induction n with
+  | zero => trivial
+  | succ n ih =>
+    exact ⟨ih.mono fun o h l hl => (h l hl).trans (Nat.lt_succ_self n),
+      fun l hl => by cases hl; exact Nat.lt_succ_self n⟩
+
 /-- The value leaf `none` times the copy weight: one for the primary copy, and otherwise the copy
 cutoff of the maximum of the first `rounds` detector leaves. -/
 @[expose] def copyExpr (primary : Bool) (rounds : ℕ) : NumExpr (Option ℕ) :=
