@@ -710,8 +710,7 @@ private theorem kneser_descent_aux {G : Type u} [AddCommGroup G] [DecidableEq G]
       by_cases hba : b ∈ {a} + K
       · have hcos_eq : {b} + K = {a} + K := singleton_add_eq_of_mem hK hba
         have hXZ : (A ∪ B') ∩ ({a} + K) = (A ∩ ({a} + K)) ∪ (B' ∩ ({b} + K)) := by
-          rw [hcos_eq]
-          exact union_inter_distrib_right A B' ({a} + K)
+          rw [hcos_eq, union_inter_distrib_right]
         have hXZ_le : #(((A ∪ B') ∩ ({a} + K)) + K₂) ≤
             #((A ∩ ({a} + K)) + (B' ∩ ({b} + K))) + #K₂ := by
           rw [hXZ, union_add]
@@ -1191,7 +1190,117 @@ theorem exists_nonabelian_left_right_kneser_failure_perm4 :
     univ.filter fun σ =>
       (σ 2 = 1 ∧ σ 3 = 0) ∨ (σ 2 = 0 ∧ σ 3 = 2) ∨ (σ 2 = 2 ∧ σ 3 = 3)
   let B₀ : Finset (Equiv.Perm (Fin 4)) := {1, Equiv.swap 0 1}
-  exact ⟨⟨A₀, B₀, by decide⟩, ⟨B₀, A₀.image (·⁻¹), by decide⟩⟩
+  have hB₀_card : #B₀ = 2 := card_pair (by decide)
+  have hB₀_ne : B₀.Nonempty := ⟨1, mem_insert_self _ _⟩
+  have hA₀B₀ : A₀ * B₀ = A₀ := by
+    refine Subset.antisymm ?_ (fun σ hσ => mem_mul.mpr ⟨σ, hσ, 1, mem_insert_self _ _, mul_one σ⟩)
+    intro x hx
+    obtain ⟨σ, hσ, τ, hτ, rfl⟩ := mem_mul.mp hx
+    have hτ2 : τ 2 = 2 := by
+      rcases mem_insert.mp hτ with rfl | hτ
+      · rfl
+      · rw [mem_singleton.mp hτ]
+        decide
+    have hτ3 : τ 3 = 3 := by
+      rcases mem_insert.mp hτ with rfl | hτ
+      · rfl
+      · rw [mem_singleton.mp hτ]
+        decide
+    simpa only [A₀, mem_filter, mem_univ, true_and, Equiv.Perm.mul_apply, hτ2, hτ3] using hσ
+  let p10 : Equiv.Perm (Fin 4) := Equiv.swap 0 3 * Equiv.swap 1 2
+  let p02 : Equiv.Perm (Fin 4) := Equiv.swap 2 3 * Equiv.swap 0 2
+  let p23 : Equiv.Perm (Fin 4) := 1
+  have hp10 : p10 ∈ A₀ := by
+    simp only [A₀, p10, mem_filter, mem_univ, true_and]
+    decide
+  have hp02 : p02 ∈ A₀ := by
+    simp only [A₀, p02, mem_filter, mem_univ, true_and]
+    decide
+  have hp23 : p23 ∈ A₀ := by
+    simp only [A₀, p23, mem_filter, mem_univ, true_and]
+    decide
+  have hA₀_ne : A₀.Nonempty := ⟨p23, hp23⟩
+  have hHL : univ.filter (fun g : Equiv.Perm (Fin 4) => ∀ s ∈ A₀, g * s ∈ A₀) = {1} := by
+    ext g
+    simp only [mem_filter, mem_univ, true_and, mem_singleton]
+    refine ⟨fun hg => ?_, fun h => h ▸ fun s hs => by rwa [one_mul]⟩
+    have h10 := (mem_filter.mp (hg p10 hp10)).right
+    have h02 := (mem_filter.mp (hg p02 hp02)).right
+    have h23 := (mem_filter.mp (hg p23 hp23)).right
+    have hp10_2 : p10 2 = 1 := by decide
+    have hp10_3 : p10 3 = 0 := by decide
+    have hp02_2 : p02 2 = 0 := by decide
+    have hp02_3 : p02 3 = 2 := by decide
+    simp only [Equiv.Perm.mul_apply, hp10_2, hp10_3] at h10
+    simp only [Equiv.Perm.mul_apply, hp02_2, hp02_3] at h02
+    simp only [Equiv.Perm.mul_apply, p23, Equiv.Perm.one_apply] at h23
+    have h01 : g 0 ≠ g 1 := g.injective.ne (by decide)
+    have h02' : g 0 ≠ g 2 := g.injective.ne (by decide)
+    have h03 : g 0 ≠ g 3 := g.injective.ne (by decide)
+    have h12 : g 1 ≠ g 2 := g.injective.ne (by decide)
+    have h13 : g 1 ≠ g 3 := g.injective.ne (by decide)
+    have h23' : g 2 ≠ g 3 := g.injective.ne (by decide)
+    have hvals : g 0 = 0 ∧ g 1 = 1 ∧ g 2 = 2 ∧ g 3 = 3 := by
+      rcases h10 with ⟨h1, h0⟩ | ⟨h1, h0⟩ | ⟨h1, h0⟩ <;>
+        rcases h02 with ⟨h0a, h2⟩ | ⟨h0a, h2⟩ | ⟨h0a, h2⟩ <;>
+        rcases h23 with ⟨h2a, h3⟩ | ⟨h2a, h3⟩ | ⟨h2a, h3⟩ <;>
+        first
+        | exact ⟨h0, h1, h2, h3⟩
+        | (exfalso
+           grind)
+    refine Equiv.ext fun x => ?_
+    fin_cases x
+    · exact hvals.1
+    · exact hvals.2.1
+    · exact hvals.2.2.1
+    · exact hvals.2.2.2
+  have hB₀_inv : B₀.image (·⁻¹) = B₀ := by
+    ext x
+    simp only [B₀, mem_image, mem_insert, mem_singleton]
+    constructor
+    · rintro ⟨y, rfl | rfl, rfl⟩
+      · exact Or.inl inv_one
+      · exact Or.inr (Equiv.swap_inv 0 1)
+    · rintro (rfl | rfl)
+      · exact ⟨1, Or.inl rfl, inv_one⟩
+      · exact ⟨Equiv.swap 0 1, Or.inr rfl, Equiv.swap_inv 0 1⟩
+  have hBA : B₀ * A₀.image (·⁻¹) = A₀.image (·⁻¹) := by
+    calc
+      B₀ * A₀.image (·⁻¹) = B₀.image (·⁻¹) * A₀.image (·⁻¹) := by rw [hB₀_inv]
+      _ = (A₀ * B₀).image (·⁻¹) := by
+          ext x
+          simp only [mem_mul, mem_image]
+          constructor
+          · rintro ⟨_, ⟨b, hb, rfl⟩, _, ⟨a, ha, rfl⟩, rfl⟩
+            exact ⟨a * b, ⟨a, ha, b, hb, rfl⟩, mul_inv_rev a b⟩
+          · rintro ⟨_, ⟨a, ha, b, hb, rfl⟩, rfl⟩
+            exact ⟨b⁻¹, ⟨b, hb, rfl⟩, a⁻¹, ⟨a, ha, rfl⟩, (mul_inv_rev a b).symm⟩
+      _ = A₀.image (·⁻¹) := by rw [hA₀B₀]
+  have hHR : univ.filter (fun g : Equiv.Perm (Fin 4) =>
+      ∀ s ∈ A₀.image (·⁻¹), s * g ∈ A₀.image (·⁻¹)) = {1} := by
+    ext g
+    simp only [mem_filter, mem_univ, true_and, mem_singleton]
+    constructor
+    · intro hg
+      have hmem : g⁻¹ ∈ ({1} : Finset (Equiv.Perm (Fin 4))) := by
+        rw [← hHL, mem_filter]
+        refine ⟨mem_univ _, fun s hs => ?_⟩
+        obtain ⟨t, ht, htg⟩ := mem_image.mp (hg s⁻¹ (mem_image_of_mem _ hs))
+        have heq : g⁻¹ * s = t := by
+          have := congrArg (·⁻¹) htg
+          exact (by simpa only [mul_inv_rev, inv_inv] using this : t = g⁻¹ * s).symm
+        exact heq ▸ ht
+      exact inv_eq_one.mp (mem_singleton.mp hmem)
+    · rintro rfl s hs
+      rwa [mul_one]
+  refine ⟨⟨A₀, B₀, hA₀_ne, hB₀_ne, ?_, ?_⟩,
+    ⟨B₀, A₀.image (·⁻¹), hB₀_ne, hA₀_ne.image _, ?_, ?_⟩⟩
+  · rw [hA₀B₀, hHL, card_singleton]
+  · rw [hA₀B₀, hHL, card_singleton, hB₀_card]
+    omega
+  · rw [hBA, hHR, card_singleton]
+  · rw [hBA, hHR, card_singleton, hB₀_card]
+    omega
 
 /-! ### Part 3. Vosper's (1956) Complete Inverse Cauchy–Davenport Theorem in `ZMod p` -/
 
