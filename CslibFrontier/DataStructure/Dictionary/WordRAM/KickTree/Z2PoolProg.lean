@@ -175,6 +175,14 @@ instance : WordEncoding SlotRouterCtx := ⟨8, slotRouterCtxWords⟩
   Set.Ico (rc.base + rc.offReg 23)
     (rc.base + rc.offReg 23 + packedWords rc.z2Cap (6 * rc.ell) rc.w)
 
+/-- Read the 1-bit wrap flag `bWrap` of physical slot `slot` (`AuxRegion 4`). -/
+abbrev bWrapAt (rc : SlotRouterCtx) (mem : ℕ → ℕ) (slot : ℕ) : ℕ :=
+  readPacked (rc.base + rc.offReg 4) 1 rc.w mem slot
+
+/-- Read the owning cubby index `fc` of Zone-2 slot `z2Idx` (`AuxRegion 7`). -/
+abbrev z2SlotFcAt (rc : SlotRouterCtx) (mem : ℕ → ℕ) (z2Idx : ℕ) : ℕ :=
+  readPacked (rc.base + rc.offReg 7) rc.ptrB rc.w mem z2Idx
+
 /-- Read the preferred intra-cubby slot `sPref` of Zone-2 slot `z2Idx` (`AuxRegion 23`). -/
 abbrev z2SlotSPrefAt (rc : SlotRouterCtx) (mem : ℕ → ℕ) (z2Idx : ℕ) : ℕ :=
   readPacked (rc.base + rc.offReg 23) (6 * rc.ell) rc.w mem z2Idx
