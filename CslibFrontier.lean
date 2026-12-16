@@ -12137,6 +12137,7 @@ public import CslibFrontier.Foundations.Combinatorics.IndependentTrials
 public import CslibFrontier.Computability.BSS.HopcroftIncidenceLowerBound.CircuitLowerBounds
 public import CslibFrontier.Crypto.Computational.TreeSignature.Handlers
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.PolytopePRG.SmoothMax
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedExtension
 public import CslibFrontier.DataStructure.SplayTree.WilberSecond.FunnelBound
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
 public import CslibFrontier.Foundations.Data.MvPolynomial.Hessian
