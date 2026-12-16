@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.WordSize.AddressSpace.Encode
+public import CslibFrontier.Computability.WordRAM.WordSize.AddressSpace.Multi
+public import CslibFrontier.Computability.WordRAM.WordSize.AddressSpace.Single
 public import CslibFrontier.DataStructure.WordRAM.AddressSpace.Sim
 import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
 import CslibFrontier.Computability.WordRAM.AddressSpace.StepSimRename
