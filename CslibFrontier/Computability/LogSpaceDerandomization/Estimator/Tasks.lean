@@ -152,6 +152,26 @@ structure VecTask where
   | .corr i => 16 + 6 * T + 2 * i
   | .copyBin _ => 20 + 8 * T
 
+/-- The kind of the left factors of the products of a task of kind `kind`, with `rounds`
+correction rounds. -/
+@[expose] def RowKind.leftFactor {S : Type} (rounds : ℕ) : RowKind S → Option (RowKind S)
+  | .pilotCorr (i + 1) | .score (i + 1) => some (.pilotCorr i)
+  | .corr (i + 1) => some (.corr i)
+  | .copyBin _ => some (.corr (rounds - 1))
+  | _ => none
+
+/-- The correction kinds `pilotCorr` and `corr`, whose tasks have narrow multipliers. They are
+the kinds of the left factors of products. -/
+@[expose] def RowKind.isCorrection {S : Type} : RowKind S → Bool
+  | .pilotCorr _ | .corr _ => true
+  | _ => false
+
+/-- The left factor of a product has a correction kind. -/
+theorem RowKind.isCorrection_of_leftFactor {S : Type} {T : ℕ} {kind κ : RowKind S}
+    (h : kind.leftFactor T = some κ) : κ.isCorrection = true := by
+  rcases kind with _ | j | (_ | i) | (_ | i) | (_ | i) <;>
+    simp only [RowKind.leftFactor, Option.some.injEq, reduceCtorEq] at h <;> subst h <;> rfl
+
 /-- The distance of the ranks of two stages. -/
 @[expose] def stageLag (T : ℕ) : ℕ := 50 + 8 * T
 

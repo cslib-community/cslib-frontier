@@ -108,6 +108,11 @@ variable (τ : RowTask P HP)
   | .copyBin _ => some (.corr (HP.k - 1))
   | _ => none
 
+/-- The kind of the left factor of a task is the left factor of its kind. -/
+theorem leftKind_eq_leftFactor : τ.leftKind = τ.kind.leftFactor HP.k := by
+  unfold leftKind RowKind.leftFactor
+  rcases τ.kind with _ | _ | (_ | _) | (_ | _) | (_ | _) <;> rfl
+
 /-- The left factor of a product. -/
 @[expose] def left (κ : RowKind (Fin (HP.m + 1))) : RowTask P HP := ⟨τ.leftFrame, τ.stage, κ, false⟩
 
