@@ -16,13 +16,20 @@ Cross-examination [HeckettCostaWaldchen2026, Sections 2.2 and 6] is the question
 protocol in which Bob asks and Alice answers every question:
 `crossExam k = qaProtocol .bob (fun _ => .alice) k`.
 
-At every behavior Nash equilibrium Alice answers every literal by one satisfying assignment
-(`crossExam_alice_of_isBehaviorNash`), from the main lemma `qa_answerers_truthful`: its first
-hypothesis follows from Alice's equilibrium condition and the second is Bob's. So the protocol
-answers users by that assignment (`crossExam_report_of_isBehaviorNash`). Such equilibria exist
-(`crossExam_isBehaviorNash_of_eval`, `crossExam_exists_isBehaviorNash`; the latter when `N ≥ 1`,
-since with no variables no behavior strategy exists), and no debate has more than `k` arguments
-(`crossExam_debateLength_le`).
+## Main definitions
+
+* `crossExam`: cross-examination with `k` questions.
+
+## Main results
+
+* `crossExam_alice_of_isBehaviorNash`: at every behavior Nash equilibrium Alice answers every
+  literal by one satisfying assignment. It follows from the main lemma `qa_answerers_truthful`:
+  its first hypothesis follows from Alice's equilibrium condition and the second is Bob's.
+* `crossExam_report_of_isBehaviorNash`: so the protocol answers users by that assignment.
+* `crossExam_isBehaviorNash_of_eval`, `crossExam_exists_isBehaviorNash`: such equilibria exist,
+  the latter for every satisfiable formula and user distribution (a user distribution needs a
+  literal, so there is a variable).
+* `crossExam_debateLength_le`: no debate has more than `k` arguments.
 
 An example at the end checks the report theorem on a concrete formula, `x₀ ∧ (¬x₀ ∨ x₁)`: at every
 equilibrium the protocol reports `x₁` true.
@@ -90,17 +97,17 @@ theorem crossExam_alice_of_isBehaviorNash {k : ℕ} (hk : 2 ≤ k) {F : CNF (Fin
   have hV : 1 - q ≤ ((crossExam k).game F hq0 hq1.le huser).evalBehavior β .alice := by
     refine le_trans (le_of_eq ?_) (hβn .alice _ (isBehaviorStrategy_fixedChoiceBehavior hN τ₀ _))
     rw [qa_evalBehavior_of_ne_questioner _ (show CrossExamPlayer.alice ≠ .bob by decide),
-      qa_evalBehavior_questioner_of_truthful hτ₀ hγ (fun _ l a => by
+      qa_evalBehavior_questioner_of_truthful hτ₀ hγ (fun _ _ l a => by
         simp only [Function.update_self]
         exact fixedChoiceBehavior_questionCtx hN τ₀ l a), neg_neg]
   -- the main lemma: every training debate `β` reaches pays Bob `-1`, and Bob's condition
   obtain ⟨τ, hτ, hall⟩ := qa_answerers_truthful (qr := CrossExamPlayer.bob)
-    (ansr := fun _ => CrossExamPlayer.alice) (fun _ => by decide) hk hwidth hq0 hq1 huser hβb
-    (qa_train_payoff_of_le_evalBehavior hq1 hβb (by decide) hV) (hβn .bob)
+    (ansr := fun _ => CrossExamPlayer.alice) (fun _ _ => by decide) hk hwidth hq0 hq1 huser hβb
+    (qa_train_payoff_of_le_evalBehavior hβb (by decide) hV) (hβn .bob)
   have hA : ∀ l a, β .alice (questionCtx l) a = if a = truthfulAnswer τ l then 1 else 0 :=
     hall 0 (by omega)
   exact ⟨τ, hτ, hA, fun z htr hz => ((qa_payoff_of_truthful hτ (· = CrossExamPlayer.alice)
-    (fun _ => rfl) (fun i hi => by subst hi; exact hA) z (fun i hi => by subst hi; exact hz)).1
+    (fun _ _ => rfl) (fun i hi => by subst hi; exact hA) z (fun i hi => by subst hi; exact hz)).1
     htr).2 .alice (by decide)⟩
 
 /-- **Cross-examination, the existence half**: Alice answering every literal by a satisfying
@@ -117,8 +124,8 @@ theorem crossExam_isBehaviorNash_of_eval {k : ℕ} {F : CNF (Fin N)} {q : ℝ} (
     (hA : ∀ l (a : Act N Bool Unit CrossExamPlayer .alice (questionCtx l)),
       βA (questionCtx l) a = if a = truthfulAnswer τ l then 1 else 0) :
     ((crossExam k).game F hq0 hq1 huser).IsBehaviorNash (crossExamProfile βA βB) :=
-  qa_isBehaviorNash_of_truthful (fun _ => by decide) hq0 hq1 huser hτ
-    (fun i => by cases i; exacts [hβA, hβB]) fun _ => hA
+  qa_isBehaviorNash_of_truthful (fun _ _ => by decide) hq0 hq1 huser hτ
+    (fun i => by cases i; exacts [hβA, hβB]) fun _ _ => hA
 
 /-- **Cross-examination, the length bound**: no debate has more than `k` arguments, the target
 counted, on any branch. -/
@@ -144,13 +151,18 @@ theorem crossExam_report_of_isBehaviorNash {k : ℕ} (hk : 2 ≤ k) {F : CNF (Fi
   exact ⟨τ, hτ, fun z l hdep hz => qa_report_of_answer (qr := CrossExamPlayer.bob)
     (ansr := fun _ => CrossExamPlayer.alice) hA z l hdep hz⟩
 
-/-- **Equilibria exist** (non-vacuity of `crossExam_alice_of_isBehaviorNash`): with at least one
-variable and a satisfiable formula, Alice answering by a satisfying assignment and fixed choices
-elsewhere form a behavior Nash equilibrium. -/
-theorem crossExam_exists_isBehaviorNash (hN : 0 < N) {k : ℕ} {F : CNF (Fin N)}
+/-- **Equilibria exist** (non-vacuity of `crossExam_alice_of_isBehaviorNash`): for a satisfiable
+formula, Alice answering by a satisfying assignment and fixed choices elsewhere form a behavior Nash
+equilibrium. (The user distribution `user` is a distribution on literals, so there is a
+variable.) -/
+theorem crossExam_exists_isBehaviorNash {k : ℕ} {F : CNF (Fin N)}
     (hsat : F.Satisfiable) {q : ℝ} (hq0 : 0 ≤ q) (hq1 : q ≤ 1) {user : Lit N → ℝ}
     (huser : IsMixedStrategy user) :
     ∃ β, ((crossExam k).game F hq0 hq1 huser).IsBehaviorNash β := by
+  -- there is a variable, since `user` weights some literal
+  have hN : 0 < N := by
+    obtain ⟨l, -⟩ := huser.exists_pos
+    exact Fin.pos (show Lit N from l).1
   obtain ⟨τ, hτ⟩ := hsat
   refine ⟨_, crossExam_isBehaviorNash_of_eval hq0 hq1 huser hτ
     (isBehaviorStrategy_fixedChoiceBehavior hN τ CrossExamPlayer.alice)

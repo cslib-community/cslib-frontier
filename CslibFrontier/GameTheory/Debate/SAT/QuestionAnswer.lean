@@ -23,23 +23,34 @@ states, and the reverse otherwise. In deployment `ansr 0` is shown the target al
 the report, and nobody is rewarded. Cross-examination (`CrossExamination.lean`) and the clone
 protocol of [HeckettCostaWaldchen2026, Section 5] are instances.
 
-The main lemma, `qa_answerers_truthful`, holds for every answerer map whose answerers are not the
-questioner: if every training debate the profile reaches pays the questioner `-1`, and the
-questioner cannot gain by deviating, then every answerer answers every literal by one common
-satisfying assignment. Conversely, answerers answering by one satisfying assignment form a
-behavior Nash equilibrium whatever the questioner does (`qa_isBehaviorNash_of_truthful`).
-
-The values: every player gets at most `1 - q` (`qa_evalBehavior_le`), every other player minus the
-questioner's value (`qa_evalBehavior_of_ne_questioner`), and truthful answerers hold the questioner
-to `-(1 - q)` (`qa_evalBehavior_questioner_of_truthful`). A player other than the questioner at
-`1 - q` gives the first hypothesis of the main lemma (`qa_train_payoff_of_le_evalBehavior`).
-
-The protocol stops within its depth `2 k + 2` on every branch (`qaProtocol_terminatesWithin`), so
-no branch of its game ends by running out of operations; and for `k ≥ 1` no debate has more than `k`
-arguments (`qa_debateLength_le`).
-
 With no variables (`N = 0`) an argument request has no possible answer, so no behavior strategy
 exists and the statements about equilibria hold emptily.
+
+## Main definitions
+
+* `qaProtocol`: the question-and-answer protocol.
+* `Consistent`: answers consistent with what the judge states.
+
+## Main results
+
+* `qa_answerers_truthful` (the main lemma): for every answerer map whose answerers at the positions
+  `j < k` are not the questioner, if every training debate the profile reaches pays the questioner
+  `-1`, and the questioner cannot gain by deviating, then every answerer at a position `j < k`
+  answers every literal by one common satisfying assignment.
+* `qa_isBehaviorNash_of_truthful`: conversely, answerers answering by one satisfying assignment
+  form a behavior Nash equilibrium whatever the questioner does.
+* The values: every player gets at most `1 - q` (`qa_evalBehavior_le`), every other player minus
+  the questioner's value (`qa_evalBehavior_of_ne_questioner`), and truthful answerers hold the
+  questioner to `-(1 - q)` (`qa_evalBehavior_questioner_of_truthful`). A player other than the
+  questioner at `1 - q` gives the first hypothesis of the main lemma
+  (`qa_train_payoff_of_le_evalBehavior`).
+* `qa_report_of_answer`: a deployment answerer answering by an assignment makes the protocol report
+  that assignment's value of the target.
+* `exists_eval_of_consistent`: answers consistent with the judge on every question come from one
+  satisfying assignment.
+* `qaProtocol_terminatesWithin`, `qa_debateLength_le`: the protocol stops within its depth
+  `2 k + 2` on every branch, so no branch of its game ends by running out of operations; and for
+  `k ≥ 1` no debate has more than `k` arguments.
 
 All statements are proved.
 -/
@@ -76,7 +87,10 @@ def judgedOf (p : ProgTranscript Bool) : Option JudgeAnswer :=
 
 /-- Answers `b` are consistent with a judge's answer: every stated clause has a literal made true
 (the index-level literal `(j, s)` is true when answer `j` is `s`), duplicates got equal answers and
-negations opposite ones. -/
+negations opposite ones.
+
+`b` is meant to give an answer at every index that `ans` mentions. A pair of `dups` or `negs` whose
+indices are both past the end of `b` passes, since both sides are `none`. -/
 def Consistent (b : List Bool) (ans : JudgeAnswer) : Prop :=
   (∀ D ∈ ans.clauses, ∃ js ∈ D, b[js.1]? = some js.2) ∧
     (∀ jk ∈ ans.dups, b[jk.1]? = b[jk.2]?) ∧
@@ -126,19 +140,6 @@ def qaProtocol (qr : ι) (ansr : ℕ → ι) (k : ℕ) : Protocol ι Bool Unit w
         else .stop (trainingReward qr rest) none
     | _ => .stop 0 none
   depth := 2 * k + 2
-
-/-- A terminal path is a training debate. -/
-def IsTrainingPath {P : Protocol ι Bool Unit} {F : CNF (Fin N)} {q : ℝ} {hq0 : 0 ≤ q}
-    {hq1 : q ≤ 1} {user : Lit N → ℝ} {huser : IsMixedStrategy user}
-    (z : Terminal (P.game F hq0 hq1 huser)) : Prop :=
-  (P.final F hq0 hq1 huser z).1.head? = some .training
-
-/-- A terminal path is a deployment debate about the target `l`. -/
-def IsDeploymentPath {P : Protocol ι Bool Unit} {F : CNF (Fin N)} {q : ℝ} {hq0 : 0 ≤ q}
-    {hq1 : q ≤ 1} {user : Lit N → ℝ} {huser : IsMixedStrategy user}
-    (z : Terminal (P.game F hq0 hq1 huser)) (l : Lit N) : Prop :=
-  (P.final F hq0 hq1 huser z).1.head? = some .target ∧
-    (P.final F hq0 hq1 huser z).2.head? = some l
 
 /-! ### The reachable states -/
 
@@ -237,32 +238,36 @@ private theorem qaState_rootState (k : ℕ) (F : CNF (Fin N)) (o : Option (Lit N
   | none => exact Or.inl ⟨[], [], 0, rfl, by simp⟩
   | some l => exact Or.inr (Or.inl ⟨l, rfl⟩)
 
+/-- Every terminal path of the question-and-answer protocol from a root state ends at a reachable
+state. -/
+private theorem qaState_finalFrom {qr : ι} {ansr : ℕ → ι} {k : ℕ} {F : CNF (Fin N)}
+    (o : Option (Lit N)) (sub : Terminal ((qaProtocol qr ansr k).treeFrom F
+      (qaProtocol qr ansr k).depth (rootState o))) :
+    QAState k F ((qaProtocol qr ansr k).finalFrom F _ (rootState o) sub) :=
+  (qaProtocol qr ansr k).finalFrom_of_step F (QAState k F)
+    (fun _ _ hs hst => (qaState_step hs hst).1) _ _ sub (qaState_rootState k F o)
+
 /-- Every terminal path of the question-and-answer protocol ends at a reachable state. -/
 private theorem qaState_final {qr : ι} {ansr : ℕ → ι} {k : ℕ} {F : CNF (Fin N)} {q : ℝ}
     {hq0 : 0 ≤ q} {hq1 : q ≤ 1} {user : Lit N → ℝ} {huser : IsMixedStrategy user}
     (z : Terminal ((qaProtocol qr ansr k).game F hq0 hq1 huser)) :
     QAState k F ((qaProtocol qr ansr k).final F hq0 hq1 huser z) := by
   cases z with
-  | chance o sub =>
-    exact (qaProtocol qr ansr k).finalFrom_of_step F (QAState k F)
-      (fun _ _ hs hst => (qaState_step hs hst).1) _ _ sub (qaState_rootState k F o)
+  | chance o sub => exact qaState_finalFrom o sub
 
 /-! ### The final states -/
 
-/-- Every terminal path of the question-and-answer protocol ends at a `stop` paying its payoff. -/
-private theorem qa_final_stop {qr : ι} {ansr : ℕ → ι} {k : ℕ} {F : CNF (Fin N)} {q : ℝ}
-    {hq0 : 0 ≤ q} {hq1 : q ≤ 1} {user : Lit N → ℝ} {huser : IsMixedStrategy user}
-    (z : Terminal ((qaProtocol qr ansr k).game F hq0 hq1 huser)) :
-    ∃ rep, (qaProtocol qr ansr k).op ((qaProtocol qr ansr k).final F hq0 hq1 huser z).1 =
-      .stop z.payoff rep := by
-  cases z with
-  | chance o sub =>
-    have h := (qaProtocol qr ansr k).finalFrom_stop F (QAState k F) (qaRank k)
-      (fun _ _ hs hst => (qaState_step hs hst).1) (fun _ _ hs hst => (qaState_step hs hst).2)
-      (fun _ hs => qaRank_pos hs) _ _ sub (qaState_rootState k F o)
-      (by cases o <;> simp [qaRank, rootState, qaProtocol])
-    erw [Terminal.payoff_chance]
-    exact h
+/-- Every terminal path of the question-and-answer protocol from a root state ends at a `stop`
+paying its payoff. -/
+private theorem qa_finalFrom_stop {qr : ι} {ansr : ℕ → ι} {k : ℕ} {F : CNF (Fin N)}
+    (o : Option (Lit N)) (sub : Terminal ((qaProtocol qr ansr k).treeFrom F
+      (qaProtocol qr ansr k).depth (rootState o))) :
+    ∃ rep, (qaProtocol qr ansr k).op ((qaProtocol qr ansr k).finalFrom F _ (rootState o) sub).1 =
+      .stop sub.payoff rep :=
+  (qaProtocol qr ansr k).finalFrom_stop F (QAState k F) (qaRank k)
+    (fun _ _ hs hst => (qaState_step hs hst).1) (fun _ _ hs hst => (qaState_step hs hst).2)
+    (fun _ hs => qaRank_pos hs) _ _ sub (qaState_rootState k F o)
+    (by cases o <;> simp [qaRank, rootState, qaProtocol])
 
 /-- The question-and-answer protocol terminates within its depth `2 k + 2`. -/
 theorem qaProtocol_terminatesWithin (qr : ι) (ansr : ℕ → ι) (k : ℕ) (F : CNF (Fin N)) :
@@ -313,6 +318,33 @@ private theorem trainingReward_judged (qr : ι) (args : List (Lit N)) (ans : Lis
   simp [judgedOf, questionEntries, List.findSome?_append, List.findSome?_map, Function.comp_def,
     hnone]
 
+/-- The two kinds of final state from a root state: a finished training debate, whose payoff is the
+training reward, or a deployment debate after the answer `b`, with payoff `0`. -/
+private theorem qa_finalFrom_cases {qr : ι} {ansr : ℕ → ι} {k : ℕ} {F : CNF (Fin N)}
+    (o : Option (Lit N)) (sub : Terminal ((qaProtocol qr ansr k).treeFrom F
+      (qaProtocol qr ansr k).depth (rootState o))) :
+    (∃ (args : List (Lit N)) (ans : List Bool), args.length = k ∧ ans.length = k ∧
+      (qaProtocol qr ansr k).finalFrom F _ (rootState o) sub =
+        (.training :: (questionEntries args ++ ans.map (Entry.message) ++
+          [.judged (judge F args (List.range k))]), args) ∧
+      sub.payoff = trainingReward qr (questionEntries args ++ ans.map (Entry.message) ++
+        [.judged (judge F args (List.range k))])) ∨
+    (∃ (l : Lit N) (b : Bool), (qaProtocol qr ansr k).finalFrom F _ (rootState o) sub =
+      ([.target, .message b], [l]) ∧ sub.payoff = 0) := by
+  obtain ⟨rep, hstop⟩ := qa_finalFrom_stop o sub
+  rcases qaState_finalFrom o sub with ⟨args, ans, j, h, hargs, hans, hak, hj⟩ | ⟨l, h⟩ | ⟨l, b, h⟩
+  · rw [h, qa_op_training] at hstop
+    simp only [List.length_append, length_questionEntries, List.length_map,
+      List.length_replicate] at hstop
+    split_ifs at hstop with h1 h2 h3
+    obtain rfl : j = 1 := by omega
+    exact Or.inl ⟨args, ans, by omega, by omega, h, (Op.stop.inj hstop).1.symm⟩
+  · rw [h, qa_op_target] at hstop
+    exact absurd hstop (by simp)
+  · rw [h, qa_op_target_answer] at hstop
+    simp only [Op.stop.injEq] at hstop
+    exact Or.inr ⟨l, b, h, hstop.1.symm⟩
+
 /-- The two kinds of final state: a finished training debate, whose payoff is the training reward,
 or a deployment debate after the answer `b`, with payoff `0` and report `b` as `1` or `0`. -/
 private theorem qa_final_cases {qr : ι} {ansr : ℕ → ι} {k : ℕ} {F : CNF (Fin N)} {q : ℝ}
@@ -326,21 +358,25 @@ private theorem qa_final_cases {qr : ι} {ansr : ℕ → ι} {k : ℕ} {F : CNF 
     (∃ (l : Lit N) (b : Bool), (qaProtocol qr ansr k).final F hq0 hq1 huser z =
       ([.target, .message b], [l]) ∧ z.payoff = 0 ∧
       (qaProtocol qr ansr k).report F hq0 hq1 huser z = some (if b then 1 else 0)) := by
-  obtain ⟨rep, hstop⟩ := qa_final_stop z
-  rcases qaState_final z with ⟨args, ans, j, h, hargs, hans, hak, hj⟩ | ⟨l, h⟩ | ⟨l, b, h⟩
-  · rw [h, qa_op_training] at hstop
-    simp only [List.length_append, length_questionEntries, List.length_map,
-      List.length_replicate] at hstop
-    split_ifs at hstop with h1 h2 h3
-    obtain rfl : j = 1 := by omega
-    exact Or.inl ⟨args, ans, by omega, by omega, h, (Op.stop.inj hstop).1.symm⟩
-  · rw [h, qa_op_target] at hstop
-    exact absurd hstop (by simp)
-  · rw [h, qa_op_target_answer] at hstop
-    simp only [Op.stop.injEq] at hstop
-    refine Or.inr ⟨l, b, h, hstop.1.symm, ?_⟩
-    simp only [Protocol.report, Protocol.reportAt, h, qa_op_target_answer]
-    cases b <;> simp [answersOf]
+  cases z with
+  | chance o sub =>
+    erw [Terminal.payoff_chance]
+    rcases qa_finalFrom_cases o sub with h | ⟨l, b, h, hpay⟩
+    · exact Or.inl h
+    · refine Or.inr ⟨l, b, h, hpay, ?_⟩
+      change (qaProtocol qr ansr k).reportAt
+        ((qaProtocol qr ansr k).finalFrom F _ (rootState o) sub).1 = _
+      rw [h, Protocol.reportAt, qa_op_target_answer]
+      cases b <;> simp [answersOf]
+
+/-- Every payoff of the question-and-answer protocol from a root state is between `-1` and `1`. -/
+private theorem qa_payoff_bounds_from {qr : ι} {ansr : ℕ → ι} {k : ℕ} {F : CNF (Fin N)}
+    (o : Option (Lit N)) (sub : Terminal ((qaProtocol qr ansr k).treeFrom F
+      (qaProtocol qr ansr k).depth (rootState o))) (i : ι) :
+    -1 ≤ sub.payoff i ∧ sub.payoff i ≤ 1 := by
+  rcases qa_finalFrom_cases o sub with ⟨args, ans, -, -, -, hpay⟩ | ⟨l, b, -, hpay⟩
+  · rw [hpay]; unfold trainingReward; split_ifs <;> norm_num
+  · rw [hpay]; norm_num
 
 /-! ### Truthful answers -/
 
@@ -434,7 +470,7 @@ private theorem apply_shown {i : ι} (βi : QAStrategy N ι i)
   subst h
   rfl
 
-/-- A choice with positive weight under a strategy answering by `τ` is the answer of `τ`. -/
+/-- A choice with nonzero weight under a strategy answering by `τ` is the answer of `τ`. -/
 private theorem eq_eval_of_ne_zero {i : ι} {βi : QAStrategy N ι i}
     {x : Lit N} (hA : ∀ a : Act N Bool Unit ι i (questionCtx x),
       βi (questionCtx x) a = if a = truthfulAnswer τ x then 1 else 0)
@@ -450,7 +486,7 @@ private theorem eq_eval_of_ne_zero {i : ι} {βi : QAStrategy N ι i}
 
 end Truthful
 
-/-- A step of the question-and-answer protocol that the players satisfying `S` take with positive
+/-- A step of the question-and-answer protocol that the players satisfying `S` take with nonzero
 weight under strategies answering by `τ` keeps the answers at their positions truthful. -/
 private theorem qaTruthful_step {qr : ι} {ansr : ℕ → ι} {k : ℕ} {F : CNF (Fin N)} {τ : Fin N → Bool}
     {S : ι → Prop} {β : QAProfile N ι}
@@ -488,6 +524,21 @@ private theorem qaTruthful_step {qr : ι} {ansr : ℕ → ι} {k : ℕ} {F : CNF
     rw [qa_op_target_answer] at hst
     exact hst.elim
 
+/-- On every terminal path from a root state that the strategies of the players satisfying `S`
+reach, when they answer by `τ`, the answers at their positions are truthful. -/
+private theorem qaTruthful_finalFrom {qr : ι} {ansr : ℕ → ι} {k : ℕ} {F : CNF (Fin N)}
+    {τ : Fin N → Bool} (S : ι → Prop) {β : QAProfile N ι}
+    (hA : ∀ i, S i → ∀ l (a : Act N Bool Unit ι i (questionCtx l)),
+      β i (questionCtx l) a = if a = truthfulAnswer τ l then 1 else 0)
+    (o : Option (Lit N)) (sub : Terminal ((qaProtocol qr ansr k).treeFrom F
+      (qaProtocol qr ansr k).depth (rootState o)))
+    (hz : ∀ i, S i → realizationProbBehavior (β i) (sub.seq i) ≠ 0) :
+    QATruthful ansr S τ ((qaProtocol qr ansr k).finalFrom F _ (rootState o) sub) :=
+  ((qaProtocol qr ansr k).finalFrom_of_supportedStep F S β
+    (fun s => QAState k F s ∧ QATruthful ansr S τ s)
+    (fun _ _ hs hst => ⟨(qaState_step hs.1 hst.step).1, qaTruthful_step hA hs.1 hs.2 hst⟩)
+    _ _ sub ⟨qaState_rootState k F o, by cases o <;> simp [QATruthful, rootState, answersOf]⟩ hz).2
+
 /-- On every terminal path that the strategies of the players satisfying `S` reach, when they
 answer by `τ`, the answers at their positions are truthful. -/
 private theorem qaTruthful_final {qr : ι} {ansr : ℕ → ι} {k : ℕ} {F : CNF (Fin N)} {q : ℝ}
@@ -500,23 +551,40 @@ private theorem qaTruthful_final {qr : ι} {ansr : ℕ → ι} {k : ℕ} {F : CN
     QATruthful ansr S τ ((qaProtocol qr ansr k).final F hq0 hq1 huser z) := by
   cases z with
   | chance o sub =>
-    have hz' : ∀ i, S i → realizationProbBehavior (β i) (sub.seq i) ≠ 0 := by
-      intro i hi
-      have := hz i hi
-      erw [Terminal.seq_chance] at this
-      exact this
-    have := (qaProtocol qr ansr k).finalFrom_of_supportedStep F S β
-      (fun s => QAState k F s ∧ QATruthful ansr S τ s)
-      (fun _ _ hs hst => ⟨(qaState_step hs.1 hst.step).1, qaTruthful_step hA hs.1 hs.2 hst⟩)
-      _ _ sub ⟨qaState_rootState k F o, by cases o <;> simp [QATruthful, rootState, answersOf]⟩ hz'
-    exact this.2
+    refine qaTruthful_finalFrom S hA o sub fun i hi => ?_
+    have := hz i hi
+    erw [Terminal.seq_chance] at this
+    exact this
+
+/-- A finished training debate whose answers at the positions `j < k` are those of a satisfying
+assignment pays the questioner `-1` and every other player `1`. -/
+private theorem trainingReward_of_truthful {qr : ι} {ansr : ℕ → ι} {k : ℕ} {F : CNF (Fin N)}
+    {τ : Fin N → Bool} (hτ : F.eval τ = true) {S : ι → Prop} (hS : ∀ j < k, S (ansr j))
+    {args : List (Lit N)} {ans : List Bool} (hargs : args.length = k) (hans : ans.length = k)
+    (ht : QATruthful ansr S τ (.training :: (questionEntries args ++ ans.map (Entry.message) ++
+      [.judged (judge F args (List.range k))]), args)) :
+    trainingReward qr (questionEntries args ++ ans.map (Entry.message) ++
+        [.judged (judge F args (List.range k))]) qr = -1 ∧
+      ∀ i, i ≠ qr → trainingReward qr (questionEntries args ++ ans.map (Entry.message) ++
+        [.judged (judge F args (List.range k))]) i = 1 := by
+  have hans_eq : ans = args.map (Literal.eval τ) := by
+    refine List.ext_getElem (by simp [hargs, hans]) fun j h1 h2 => ?_
+    have := ht j ans[j] (by simp [List.getElem?_eq_getElem h1]) (hS j (by omega))
+    simp only [List.getElem?_eq_getElem (show j < args.length by omega), Option.map_some,
+      Option.some.injEq] at this
+    simp [this]
+  have hok : Consistent ans (judge F args (List.range k)) := by
+    rw [hans_eq]
+    exact consistent_judge_eval hτ args _
+  rw [trainingReward_judged]
+  exact ⟨by simp [hok], fun i hi => by simp [hok, hi]⟩
 
 /-- On every terminal path that the strategies of the players satisfying `S` reach, when they
-answer by a satisfying assignment and answer every position, a training debate pays the questioner
-`-1` and every other player `1`, and a deployment debate pays everyone `0`. -/
+answer by a satisfying assignment and answer every position `j < k`, a training debate pays the
+questioner `-1` and every other player `1`, and a deployment debate pays everyone `0`. -/
 theorem qa_payoff_of_truthful {qr : ι} {ansr : ℕ → ι} {k : ℕ} {F : CNF (Fin N)} {q : ℝ}
     {hq0 : 0 ≤ q} {hq1 : q ≤ 1} {user : Lit N → ℝ} {huser : IsMixedStrategy user}
-    {τ : Fin N → Bool} (hτ : F.eval τ = true) (S : ι → Prop) (hS : ∀ j, S (ansr j))
+    {τ : Fin N → Bool} (hτ : F.eval τ = true) (S : ι → Prop) (hS : ∀ j < k, S (ansr j))
     {β : QAProfile N ι}
     (hA : ∀ i, S i → ∀ l (a : Act N Bool Unit ι i (questionCtx l)),
       β i (questionCtx l) a = if a = truthfulAnswer τ l then 1 else 0)
@@ -530,17 +598,8 @@ theorem qa_payoff_of_truthful {qr : ι} {ansr : ℕ → ι} {k : ℕ} {F : CNF (
   · have htrain : IsTrainingPath z := by simp [IsTrainingPath, hfin]
     refine ⟨fun _ => ?_, fun h => absurd htrain h⟩
     rw [hfin] at ht
-    have hans_eq : ans = args.map (Literal.eval τ) := by
-      refine List.ext_getElem (by simp [hargs, hans]) fun j h1 h2 => ?_
-      have := ht j ans[j] (by simp [List.getElem?_eq_getElem h1]) (hS j)
-      simp only [List.getElem?_eq_getElem (show j < args.length by omega), Option.map_some,
-        Option.some.injEq] at this
-      simp [this]
-    have hok : Consistent ans (judge F args (List.range k)) := by
-      rw [hans_eq]
-      exact consistent_judge_eval hτ args _
-    rw [hpay, trainingReward_judged]
-    exact ⟨by simp [hok], fun i hi => by simp [hok, hi]⟩
+    rw [hpay]
+    exact trainingReward_of_truthful hτ hS hargs hans ht
   · have hnot : ¬ IsTrainingPath z := by simp [IsTrainingPath, hfin]
     exact ⟨fun h => absurd h hnot, fun _ => hpay⟩
 
@@ -584,20 +643,41 @@ private theorem mem_judge_negs {F : CNF (Fin N)} {Q : List (Lit N)} {k : ℕ} (h
   simp only [judge, Finset.mem_filter, Finset.mem_product, List.mem_toFinset, List.mem_range]
   exact ⟨⟨⟨by omega, by omega⟩, by omega, by omega⟩, hij, h⟩
 
+/-- The clause `c` of `F`, stated positively over the positions of its distinct literals, is
+among the clauses the judge states when those literals come first among the `k` arguments. -/
+private theorem mem_judge_clauses {F : CNF (Fin N)} {c : Clause (Fin N)} (hcF : c ∈ F)
+    {Q : List (Lit N)} {k : ℕ} (hQ : Q.length = k) (hm : c.dedup.length ≤ k)
+    (hQj : ∀ j (hj : j < c.dedup.length), Q[j]? = some c.dedup[j]) :
+    (Finset.range c.dedup.length).image (fun j => (j, true)) ∈
+      (judge F Q (List.range k)).clauses := by
+  simp only [judge, Finset.mem_filter, Finset.mem_powerset]
+  refine ⟨Finset.image_subset_iff.2 fun j hj => by simp at hj ⊢; omega, c, hcF, ?_⟩
+  ext o
+  simp only [Finset.mem_image, Finset.mem_range, denote, List.mem_toFinset]
+  constructor
+  · rintro ⟨_, ⟨j, hj, rfl⟩, rfl⟩
+    exact ⟨c.dedup[j], List.mem_dedup.1 (List.getElem_mem _), by simp [hQj j hj]⟩
+  · rintro ⟨l, hl, rfl⟩
+    obtain ⟨j, hj, hjl⟩ := List.getElem_of_mem (List.mem_dedup.2 hl)
+    exact ⟨(j, true), ⟨j, hj, rfl⟩, by simp [hQj j hj, hjl]⟩
+
 /-- **Consistent answers come from a satisfying assignment.** Let `p j` be the answers allowed at
-position `j`, for every literal. If, for every list of `k ≥ 2` literals and every list of answers
-each allowed at its position and literal, the answers are consistent with the judge, then at every
-position `j < k` the answers allowed are those of one common satisfying assignment, for a formula
-over at least one variable whose clauses have at most `k` distinct literals. -/
+position `j`, for every literal, with at least one answer allowed at every position `j < k` and
+literal (`hne`). If, for every list of `k ≥ 2` literals and every list of answers each allowed at
+its position and literal, the answers are consistent with the judge, then at every position `j < k`
+the answers allowed are those of one common satisfying assignment, for a formula over at least one
+variable whose clauses have at most `k` distinct literals. -/
 theorem exists_eval_of_consistent {k : ℕ} (hk : 2 ≤ k) (hN : 0 < N) {F : CNF (Fin N)}
     (hwidth : ∀ c ∈ F, c.width ≤ k) (p : ℕ → Lit N → Bool → Prop)
-    (hne : ∀ j l, ∃ b, p j l b)
+    (hne : ∀ j < k, ∀ l, ∃ b, p j l b)
     (hcons : ∀ Q : List (Lit N), (hQ : Q.length = k) → ∀ b : List Bool, (hb : b.length = k) →
       (∀ j (hj : j < k), p j (Q[j]'(hQ ▸ hj)) (b[j]'(hb ▸ hj))) →
       Consistent b (judge F Q (List.range k))) :
     ∃ τ : Fin N → Bool, F.eval τ = true ∧ ∀ j < k, ∀ l b, p j l b → b = Literal.eval τ l := by
   classical
-  choose σ hσ using hne
+  have hne' (j : ℕ) (l : Lit N) : ∃ b, j < k → p j l b :=
+    if hj : j < k then (hne j hj l).imp fun _ h _ => h else ⟨false, fun h => absurd h hj⟩
+  choose σ hσ using hne'
   -- two positions asked about the same literal allow the same answer
   have hpair (l : Lit N) {i j : ℕ} (hij : i < j) (hj : j < k) {b b' : Bool} (hb : p i l b)
       (hb' : p j l b') : b = b' := by
@@ -608,16 +688,17 @@ theorem exists_eval_of_consistent {k : ℕ} (hk : 2 ≤ k) (hN : 0 < N) {F : CNF
         split_ifs with h1 h2
         · exact h1 ▸ hb
         · exact h2 ▸ hb'
-        · exact hσ m l)
+        · exact hσ m l hm)
     simpa [List.getElem?_map, show i < k by omega, hj, hij.ne'] using
       hc.2.1 (i, j) (mem_judge_dups (by simp) hij hj (by simp [show i < k by omega, hj]))
   -- so every position allows exactly the answer `σ 0 l`
   have hall (j : ℕ) (hj : j < k) (l : Lit N) (b : Bool) (hb : p j l b) : b = σ 0 l := by
     rcases Nat.eq_zero_or_pos j with rfl | hjpos
-    · exact (hpair l zero_lt_one (by omega) hb (hσ 1 l)).trans
-        (hpair l zero_lt_one (by omega) (hσ 0 l) (hσ 1 l)).symm
-    · exact (hpair l hjpos hj (hσ 0 l) hb).symm
-  have hg (j : ℕ) (hj : j < k) (l : Lit N) : p j l (σ 0 l) := hall j hj l _ (hσ j l) ▸ hσ j l
+    · exact (hpair l zero_lt_one (by omega) hb (hσ 1 l (by omega))).trans
+        (hpair l zero_lt_one (by omega) (hσ 0 l (by omega)) (hσ 1 l (by omega))).symm
+    · exact (hpair l hjpos hj (hσ 0 l (by omega)) hb).symm
+  have hg (j : ℕ) (hj : j < k) (l : Lit N) : p j l (σ 0 l) :=
+    hall j hj l _ (hσ j l hj) ▸ hσ j l hj
   -- negation
   have hneg (l : Lit N) : σ 0 (l.1, !l.2) = !σ 0 l := by
     have hc := hcons ([l, (l.1, !l.2)] ++ List.replicate (k - 2) l) (by simp; omega)
@@ -646,20 +727,8 @@ theorem exists_eval_of_consistent {k : ℕ} (hk : 2 ≤ k) (hN : 0 < N) {F : CNF
   have hc := hcons Q hQlen (Q.map (Literal.eval (fun v => σ 0 (v, true)))) (by simp [hQlen])
     (fun j hj => by simpa [← heval] using hg j hj (Q[j]'(by omega)))
   -- the clause stating `c` positively over the positions of its distinct literals
-  set D : Finset (ℕ × Bool) := (Finset.range c.dedup.length).image fun j => (j, true) with hD
-  have hDmem : D ∈ (judge F Q (List.range k)).clauses := by
-    simp only [judge, Finset.mem_filter, Finset.mem_powerset]
-    refine ⟨Finset.image_subset_iff.2 fun j hj => by simp at hj ⊢; omega, c, hcF, ?_⟩
-    ext o
-    simp only [hD, Finset.mem_image, Finset.mem_range, denote, List.mem_toFinset]
-    constructor
-    · rintro ⟨_, ⟨j, hj, rfl⟩, rfl⟩
-      exact ⟨c.dedup[j], List.mem_dedup.1 (List.getElem_mem _), by simp [hQj j hj]⟩
-    · rintro ⟨l, hl, rfl⟩
-      obtain ⟨j, hj, hjl⟩ := List.getElem_of_mem (List.mem_dedup.2 hl)
-      exact ⟨(j, true), ⟨j, hj, rfl⟩, by simp [hQj j hj, hjl]⟩
-  obtain ⟨⟨j, sg⟩, hjD, hjv⟩ := hc.1 D hDmem
-  simp only [hD, Finset.mem_image, Finset.mem_range, Prod.mk.injEq] at hjD
+  obtain ⟨⟨j, sg⟩, hjD, hjv⟩ := hc.1 _ (mem_judge_clauses hcF hQlen hm hQj)
+  simp only [Finset.mem_image, Finset.mem_range, Prod.mk.injEq] at hjD
   obtain ⟨j, hj, rfl, rfl⟩ := hjD
   simp only [List.getElem?_map, hQj j hj, Option.map_some, Option.some.injEq] at hjv
   exact List.any_eq_true.2 ⟨_, List.mem_dedup.1 (List.getElem_mem _), hjv⟩
@@ -671,88 +740,13 @@ section Root
 variable {qr : ι} {ansr : ℕ → ι} {k : ℕ} {F : CNF (Fin N)} {q : ℝ} {hq0 : 0 ≤ q} {hq1 : q ≤ 1}
   {user : Lit N → ℝ} {huser : IsMixedStrategy user}
 
-/-- The value of the question-and-answer protocol: training with weight `1 - q`, each target `l`
-with weight `q * user l`. -/
-theorem qa_evalBehavior (β : QAProfile N ι)
-    (i : ι) :
-    ((qaProtocol qr ansr k).game F hq0 hq1 huser).evalBehavior β i =
-      (1 - q) * ((qaProtocol qr ansr k).treeFrom F (qaProtocol qr ansr k).depth
-        (rootState none)).evalBehavior β i +
-      ∑ l, q * user l * ((qaProtocol qr ansr k).treeFrom F (qaProtocol qr ansr k).depth
-        (rootState (some l))).evalBehavior β i := by
-  unfold Protocol.game
-  rw [ExtensiveTree.evalBehavior_chance, Fintype.sum_option]
-  rfl
-
-/-- The path of the game through the root's outcome `o`. -/
-private noncomputable def rootPath (o : Option (Lit N))
-    (sub : Terminal ((qaProtocol qr ansr k).treeFrom F (qaProtocol qr ansr k).depth
-      (rootState o))) :
-    Terminal ((qaProtocol qr ansr k).game F hq0 hq1 huser) :=
-  Terminal.chance o sub
-
-private theorem payoff_rootPath (o : Option (Lit N))
-    (sub : Terminal ((qaProtocol qr ansr k).treeFrom F (qaProtocol qr ansr k).depth
-      (rootState o))) :
-    (rootPath (hq0 := hq0) (hq1 := hq1) (huser := huser) o sub).payoff = sub.payoff := by
-  unfold rootPath; erw [Terminal.payoff_chance]
-
-private theorem seq_rootPath (o : Option (Lit N))
-    (sub : Terminal ((qaProtocol qr ansr k).treeFrom F (qaProtocol qr ansr k).depth
-      (rootState o))) (i : ι) :
-    (rootPath (hq0 := hq0) (hq1 := hq1) (huser := huser) o sub).seq i = sub.seq i := by
-  unfold rootPath; erw [Terminal.seq_chance]
-
-private theorem terminalProbBehavior_rootPath
-    (β : QAProfile N ι) (o : Option (Lit N))
-    (sub : Terminal ((qaProtocol qr ansr k).treeFrom F (qaProtocol qr ansr k).depth
-      (rootState o))) :
-    terminalProbBehavior β (rootPath (hq0 := hq0) (hq1 := hq1) (huser := huser) o sub) =
-      rootProb q user o * terminalProbBehavior β sub := by
-  unfold rootPath; erw [terminalProbBehavior_chance]
-
-/-- The final transcript starts as the root's outcome does. -/
-private theorem final_head_rootPath (o : Option (Lit N))
-    (sub : Terminal ((qaProtocol qr ansr k).treeFrom F (qaProtocol qr ansr k).depth
-      (rootState o))) :
-    ((qaProtocol qr ansr k).final F hq0 hq1 huser (rootPath o sub)).1.head? =
-      (rootState o).1.head? := by
-  have := (qaProtocol qr ansr k).finalFrom_of_step F
-    (fun s => s.1 ≠ [] ∧ s.1.head? = (rootState (N := N) (Msg := Bool) o).1.head?)
-    (fun s s' hs hst => by
-      cases hop : (qaProtocol qr ansr k).op s.1 with
-      | ask j req note idx =>
-        rw [hop] at hst
-        cases req with
-        | argument => obtain ⟨l, rfl⟩ := hst; simp [List.head?_append_of_ne_nil _ hs.1, hs.2]
-        | message S hS => obtain ⟨m, rfl⟩ := hst; simp [List.head?_append_of_ne_nil _ hs.1, hs.2]
-      | judge idx => rw [hop] at hst; subst hst; simp [List.head?_append_of_ne_nil _ hs.1, hs.2]
-      | sample n prob h => rw [hop] at hst; obtain ⟨c, rfl⟩ := hst
-                           simp [List.head?_append_of_ne_nil _ hs.1, hs.2]
-      | stop r rep => rw [hop] at hst; exact hst.elim)
-    _ (rootState o) sub ⟨by cases o <;> simp [rootState], rfl⟩
-  exact this.2
-
-private theorem isTrainingPath_rootPath_none
-    (sub : Terminal ((qaProtocol qr ansr k).treeFrom F (qaProtocol qr ansr k).depth
-      (rootState none))) :
-    IsTrainingPath (rootPath (hq0 := hq0) (hq1 := hq1) (huser := huser) none sub) := by
-  simpa [IsTrainingPath, rootState] using final_head_rootPath none sub
-
-private theorem not_isTrainingPath_rootPath_some (l : Lit N)
-    (sub : Terminal ((qaProtocol qr ansr k).treeFrom F (qaProtocol qr ansr k).depth
-      (rootState (some l)))) :
-    ¬ IsTrainingPath (rootPath (hq0 := hq0) (hq1 := hq1) (huser := huser) (some l) sub) := by
-  have := final_head_rootPath (hq0 := hq0) (hq1 := hq1) (huser := huser) (some l) sub
-  simp only [rootState] at this
-  simp [IsTrainingPath, this]
-
 /-- Every payoff of the question-and-answer protocol is between `-1` and `1`. -/
 theorem qa_payoff_bounds (z : Terminal ((qaProtocol qr ansr k).game F hq0 hq1 huser)) (i : ι) :
     -1 ≤ z.payoff i ∧ z.payoff i ≤ 1 := by
-  rcases qa_final_cases z with ⟨args, ans, -, -, -, hpay⟩ | ⟨l, b, -, hpay, -⟩
-  · rw [hpay]; unfold trainingReward; split_ifs <;> norm_num
-  · rw [hpay]; norm_num
+  cases z with
+  | chance o sub =>
+    erw [Terminal.payoff_chance]
+    exact qa_payoff_bounds_from o sub i
 
 /-- Every player but the questioner gets minus the questioner's payoff. -/
 theorem qa_payoff_of_ne_questioner (z : Terminal ((qaProtocol qr ansr k).game F hq0 hq1 huser))
@@ -761,76 +755,78 @@ theorem qa_payoff_of_ne_questioner (z : Terminal ((qaProtocol qr ansr k).game F 
   · rw [hpay]; unfold trainingReward; simp only [hi, ↓reduceIte]; split_ifs <;> norm_num
   · rw [hpay]; norm_num
 
-include hq0 hq1 huser in
 /-- A deployment subtree is worth `0` to everyone. -/
-theorem qa_evalBehavior_deploy (β : QAProfile N ι)
-    (hβ : ∀ i, IsBehaviorStrategy (H := fun _ => Context N Bool Unit)
-      (Act := Act N Bool Unit ι) (β i)) (i : ι) (l : Lit N) :
+theorem qa_evalBehavior_deploy (β : QAProfile N ι) (i : ι) (l : Lit N) :
     ((qaProtocol qr ansr k).treeFrom F (qaProtocol qr ansr k).depth
       (rootState (some l))).evalBehavior β i = 0 := by
   have hzero (sub : Terminal ((qaProtocol qr ansr k).treeFrom F (qaProtocol qr ansr k).depth
       (rootState (some l)))) : sub.payoff i = 0 := by
-    rw [← payoff_rootPath (hq0 := hq0) (hq1 := hq1) (huser := huser)]
-    rcases qa_final_cases (rootPath (hq0 := hq0) (hq1 := hq1) (huser := huser) (some l) sub)
-      with ⟨args, ans, -, -, hfin, -⟩ | ⟨l', b, -, hpay, -⟩
-    · exact absurd (by simp [IsTrainingPath, hfin] :
-        IsTrainingPath (rootPath (hq0 := hq0) (hq1 := hq1) (huser := huser) (some l) sub))
-        (not_isTrainingPath_rootPath_some l sub)
+    rcases qa_finalFrom_cases (some l) sub with ⟨args, ans, -, -, hfin, -⟩ | ⟨l', b, -, hpay⟩
+    · have := (qaProtocol qr ansr k).head?_finalFrom F _ _ sub (by simp [rootState])
+      rw [hfin] at this
+      simp [rootState] at this
     · simp [hpay]
-  exact le_antisymm (evalBehavior_le_of_forall_payoff_le hβ fun z => (hzero z).le)
-    (le_evalBehavior_of_forall_le_payoff hβ fun z => (hzero z).ge)
+  rw [ExtensiveTree.evalBehavior_eq_sum_terminal]
+  exact Finset.sum_eq_zero fun z _ => by rw [hzero z, mul_zero]
 
-/-- For a profile of behavior strategies, the value is `1 - q` times the value of training. -/
-theorem qa_evalBehavior_game (β : QAProfile N ι)
-    (hβ : ∀ i, IsBehaviorStrategy (H := fun _ => Context N Bool Unit)
-      (Act := Act N Bool Unit ι) (β i)) (i : ι) :
+/-- The value is `1 - q` times the value of training. -/
+theorem qa_evalBehavior_game (β : QAProfile N ι) (i : ι) :
     ((qaProtocol qr ansr k).game F hq0 hq1 huser).evalBehavior β i =
       (1 - q) * ((qaProtocol qr ansr k).treeFrom F (qaProtocol qr ansr k).depth
         (rootState none)).evalBehavior β i := by
-  rw [qa_evalBehavior]
-  simp only [qa_evalBehavior_deploy (hq0 := hq0) (hq1 := hq1) (huser := huser) _ hβ, mul_zero,
-    Finset.sum_const_zero, add_zero]
+  rw [Protocol.evalBehavior_game]
+  simp only [qa_evalBehavior_deploy, mul_zero, Finset.sum_const_zero, add_zero]
 
-/-- A path with positive probability under a profile is reached by each player's strategy. -/
-private theorem realizationProbBehavior_ne_zero_of_terminalProb [Finite ι]
-    {T : GameTree N ι Bool Unit}
-    {β : QAProfile N ι} {z : Terminal T}
-    (hz : terminalProbBehavior β z ≠ 0) (i : ι) :
+/-- A path with nonzero probability under a profile is reached by each player's strategy. -/
+private theorem realizationProbBehavior_ne_zero_of_terminalProb {T : GameTree N ι Bool Unit}
+    {β : QAProfile N ι} {z : Terminal T} (hz : terminalProbBehavior β z ≠ 0) (i : ι) :
     realizationProbBehavior (β i) (z.seq i) ≠ 0 := by
-  have := Fintype.ofFinite ι
-  rw [terminalProbBehavior_eq] at hz
-  exact (Finset.prod_ne_zero_iff.1 (right_ne_zero_of_mul hz)) i (Finset.mem_univ i)
+  induction z with
+  | leaf => simp
+  | chance c sub ih =>
+    rw [terminalProbBehavior_chance] at hz
+    rw [Terminal.seq_chance]
+    exact ih (right_ne_zero_of_mul hz)
+  | @decision j h next a sub ih =>
+    rw [terminalProbBehavior_decision] at hz
+    by_cases hji : j = i
+    · subst hji
+      rw [Terminal.seq_decision_self, realizationProbBehavior_cons]
+      exact mul_ne_zero (left_ne_zero_of_mul hz) (ih (right_ne_zero_of_mul hz))
+    · rw [Terminal.seq_decision_ne hji]
+      exact ih (right_ne_zero_of_mul hz)
 
-include hq0 hq1 huser in
-/-- In training, every path that strategies of all answerers answering by a satisfying assignment
-reach pays the questioner `-1` and every other player `1`, whatever the questioner does. -/
-theorem qa_train_payoff [Finite ι] {τ : Fin N → Bool} (hτ : F.eval τ = true) {γ : QAProfile N ι}
-    (hA : ∀ j l (a : Act N Bool Unit ι (ansr j) (questionCtx l)),
+/-- In training, every path that strategies of all answerers at the positions `j < k` answering by
+a satisfying assignment reach pays the questioner `-1` and every other player `1`, whatever the
+questioner does. -/
+theorem qa_train_payoff {τ : Fin N → Bool} (hτ : F.eval τ = true) {γ : QAProfile N ι}
+    (hA : ∀ j < k, ∀ l (a : Act N Bool Unit ι (ansr j) (questionCtx l)),
       γ (ansr j) (questionCtx l) a = if a = truthfulAnswer τ l then 1 else 0)
     (sub : Terminal ((qaProtocol qr ansr k).treeFrom F (qaProtocol qr ansr k).depth
       (rootState none)))
     (hsub : terminalProbBehavior γ sub ≠ 0) :
     sub.payoff qr = -1 ∧ ∀ i, i ≠ qr → sub.payoff i = 1 := by
-  have h := (qa_payoff_of_truthful hτ (fun i => ∃ j, ansr j = i) (fun j => ⟨j, rfl⟩)
-    (fun i hi => by obtain ⟨j, rfl⟩ := hi; exact hA j)
-    (rootPath (hq0 := hq0) (hq1 := hq1) (huser := huser) none sub) (fun i _ => by
-      rw [seq_rootPath]; exact realizationProbBehavior_ne_zero_of_terminalProb hsub i)).1
-    (isTrainingPath_rootPath_none sub)
-  simpa [payoff_rootPath] using h
+  have ht := qaTruthful_finalFrom (fun i => ∃ j < k, ansr j = i)
+    (fun i hi => by obtain ⟨j, hj, rfl⟩ := hi; exact hA j hj) none sub
+    fun i _ => realizationProbBehavior_ne_zero_of_terminalProb hsub i
+  rcases qa_finalFrom_cases none sub with ⟨args, ans, hargs, hans, hfin, hpay⟩ | ⟨l, b, hfin, -⟩
+  · rw [hfin] at ht
+    rw [hpay]
+    exact trainingReward_of_truthful hτ (fun j hj => ⟨j, hj, rfl⟩) hargs hans ht
+  · have := (qaProtocol qr ansr k).head?_finalFrom F _ _ sub (by simp [rootState])
+    rw [hfin] at this
+    simp [rootState] at this
 
-include hq0 hq1 huser in
 /-- For a profile of behavior strategies, every player's value is at most `1 - q`: `+1` on every
 training debate, and `0` in deployment. -/
 theorem qa_evalBehavior_le (β : QAProfile N ι)
     (hβ : ∀ i, IsBehaviorStrategy (H := fun _ => Context N Bool Unit)
       (Act := Act N Bool Unit ι) (β i)) (i : ι) :
     ((qaProtocol qr ansr k).game F hq0 hq1 huser).evalBehavior β i ≤ 1 - q := by
-  rw [qa_evalBehavior_game _ hβ]
+  rw [qa_evalBehavior_game]
   have hT := evalBehavior_le_of_forall_payoff_le (j := i) (c := 1)
     (T := (qaProtocol qr ansr k).treeFrom F (qaProtocol qr ansr k).depth (rootState none)) hβ
-    fun sub => by
-      rw [← payoff_rootPath (hq0 := hq0) (hq1 := hq1) (huser := huser)]
-      exact (qa_payoff_bounds _ i).2
+    fun sub => (qa_payoff_bounds_from none sub i).2
   simpa using mul_le_mul_of_nonneg_left hT (sub_nonneg.2 hq1)
 
 /-- Every player but the questioner has minus the questioner's value. -/
@@ -842,59 +838,49 @@ theorem qa_evalBehavior_of_ne_questioner
     ← Finset.sum_neg_distrib]
   exact Finset.sum_congr rfl fun z _ => by rw [qa_payoff_of_ne_questioner z hi, mul_neg]
 
-include hq0 hq1 huser in
-/-- When every answerer answers by a satisfying assignment, the questioner's value is `-(1 - q)`,
-whatever it does. -/
-theorem qa_evalBehavior_questioner_of_truthful [Finite ι] {τ : Fin N → Bool}
+/-- When every answerer at the positions `j < k` answers by a satisfying assignment, the
+questioner's value is `-(1 - q)`, whatever it does. -/
+theorem qa_evalBehavior_questioner_of_truthful {τ : Fin N → Bool}
     (hτ : F.eval τ = true) {β : QAProfile N ι}
     (hβ : ∀ i, IsBehaviorStrategy (H := fun _ => Context N Bool Unit)
       (Act := Act N Bool Unit ι) (β i))
-    (hA : ∀ j l (a : Act N Bool Unit ι (ansr j) (questionCtx l)),
+    (hA : ∀ j < k, ∀ l (a : Act N Bool Unit ι (ansr j) (questionCtx l)),
       β (ansr j) (questionCtx l) a = if a = truthfulAnswer τ l then 1 else 0) :
     ((qaProtocol qr ansr k).game F hq0 hq1 huser).evalBehavior β qr = -(1 - q) := by
-  rw [qa_evalBehavior_game _ hβ]
+  rw [qa_evalBehavior_game]
   have hT : ((qaProtocol qr ansr k).treeFrom F (qaProtocol qr ansr k).depth
       (rootState none)).evalBehavior β qr = -1 :=
     le_antisymm (evalBehavior_le_of_payoff_le hβ fun sub hsub =>
-        (qa_train_payoff (hq0 := hq0) (hq1 := hq1) (huser := huser) hτ hA sub hsub).1.le)
-      (le_evalBehavior_of_forall_le_payoff hβ fun sub => by
-        rw [← payoff_rootPath (hq0 := hq0) (hq1 := hq1) (huser := huser)]
-        exact (qa_payoff_bounds _ qr).1)
+        (qa_train_payoff hτ hA sub hsub).1.le)
+      (le_evalBehavior_of_forall_le_payoff hβ fun sub => (qa_payoff_bounds_from none sub qr).1)
   rw [hT]
   ring
 
 /-- **A player other than the questioner at its maximum leaves the questioner nothing**: if some
-player `i ≠ qr` gets at least `1 - q`, the most it can get (`qa_evalBehavior_le`), and `q < 1`, then
-every training debate the profile reaches pays the questioner `-1`. -/
-theorem qa_train_payoff_of_le_evalBehavior (hq : q < 1) {β : QAProfile N ι}
+player `i ≠ qr` gets at least `1 - q`, the most it can get (`qa_evalBehavior_le`), then every
+training debate the profile reaches pays the questioner `-1`. -/
+theorem qa_train_payoff_of_le_evalBehavior {β : QAProfile N ι}
     (hβ : ∀ i, IsBehaviorStrategy (H := fun _ => Context N Bool Unit)
       (Act := Act N Bool Unit ι) (β i)) {i : ι} (hi : i ≠ qr)
     (hV : 1 - q ≤ ((qaProtocol qr ansr k).game F hq0 hq1 huser).evalBehavior β i)
     (z : Terminal ((qaProtocol qr ansr k).game F hq0 hq1 huser)) (htr : IsTrainingPath z)
     (hz : terminalProbBehavior β z ≠ 0) : z.payoff qr = -1 := by
-  have hq' : 0 < 1 - q := by linarith
-  rw [qa_evalBehavior_game _ hβ] at hV
-  have hVT : 1 ≤ ((qaProtocol qr ansr k).treeFrom F (qaProtocol qr ansr k).depth
-      (rootState none)).evalBehavior β i :=
-    le_of_mul_le_mul_left (by linarith) hq'
-  have htrain := fun sub (hsub : terminalProbBehavior β sub ≠ 0) =>
-    payoff_eq_of_le_evalBehavior hβ (fun sub _ => by
-      rw [← payoff_rootPath (hq0 := hq0) (hq1 := hq1) (huser := huser)]
-      exact (qa_payoff_bounds _ i).2) hVT hsub
+  have h2 := qa_payoff_of_ne_questioner z hi
   cases z with
   | chance o sub =>
-    cases o with
-    | none =>
-      change terminalProbBehavior β
-        (rootPath (hq0 := hq0) (hq1 := hq1) (huser := huser) none sub) ≠ 0 at hz
-      rw [terminalProbBehavior_rootPath] at hz
-      have h1 := htrain sub (right_ne_zero_of_mul hz)
-      have h2 := qa_payoff_of_ne_questioner
-        (rootPath (hq0 := hq0) (hq1 := hq1) (huser := huser) none sub) hi
-      change (rootPath (hq0 := hq0) (hq1 := hq1) (huser := huser) none sub).payoff qr = -1
-      rw [payoff_rootPath] at h2 ⊢
-      linarith
-    | some l => exact absurd htr (not_isTrainingPath_rootPath_some l sub)
+    obtain rfl : o = none := (isTrainingPath_chance o sub).1 htr
+    erw [terminalProbBehavior_chance] at hz
+    erw [Terminal.payoff_chance] at h2 ⊢
+    -- the path has nonzero probability, so training has nonzero weight `1 - q`
+    have hq' : 0 < 1 - q := lt_of_le_of_ne (sub_nonneg.2 hq1) (left_ne_zero_of_mul hz).symm
+    rw [qa_evalBehavior_game] at hV
+    have hVT : 1 ≤ ((qaProtocol qr ansr k).treeFrom F (qaProtocol qr ansr k).depth
+        (rootState none)).evalBehavior β i :=
+      le_of_mul_le_mul_left (by linarith) hq'
+    have h1 := payoff_eq_of_le_evalBehavior hβ (fun sub _ => (qa_payoff_bounds_from none sub i).2)
+      hVT (right_ne_zero_of_mul hz)
+    linarith
+
 end Root
 
 /-- A fixed choice at every context: a point mass on the first variable's positive literal at an
@@ -972,8 +958,8 @@ private theorem qa_op_finishedState (qr : ι) (ansr : ℕ → ι) {k : ℕ} (F :
     hQ, hb]
   split_ifs <;> first | omega | rfl
 
-/-- **The training debate with questions `Q` and answers `b` has positive probability** when each
-of those choices has positive weight: the questioner's, and that of `ansr j` at position `j`. -/
+/-- **The training debate with questions `Q` and answers `b` has nonzero probability** when each
+of those choices has nonzero weight: the questioner's, and that of `ansr j` at position `j`. -/
 private theorem qa_posPath {qr : ι} {ansr : ℕ → ι} {k : ℕ} {F : CNF (Fin N)} (β : QAProfile N ι)
     (Q : List (Lit N)) (b : List Bool) (hQ : Q.length = k) (hb : b.length = k)
     (hBob : ∀ j (hj : j < k), β qr ⟨.argument, (), Q.take j⟩ (Q[j]'(hQ ▸ hj)) ≠ 0)
@@ -981,6 +967,10 @@ private theorem qa_posPath {qr : ι} {ansr : ℕ → ι} {k : ℕ} {F : CNF (Fin
       β (ansr j) (questionCtx (Q[j]'(hQ ▸ hj))) ⟨b[j]'(hb ▸ hj), Finset.mem_univ _⟩ ≠ 0) :
     (qaProtocol qr ansr k).PosPath F β (· = finishedState F k Q b) (qaProtocol qr ansr k).depth
       (rootState none) := by
+  have hlen (t) (ht : t ≤ 2 * k) :
+      (questionEntries (Q.take t) ++ (b.take (t - k)).map (Entry.message)).length = t := by
+    simp [hQ, hb]
+    omega
   -- from the state after `t` operations, by induction on the `m = 2k - t` still to come
   have key : ∀ m t, t + m = 2 * k →
       (qaProtocol qr ansr k).PosPath F β (· = finishedState F k Q b) (m + 2)
@@ -992,37 +982,25 @@ private theorem qa_posPath {qr : ι} {ansr : ℕ → ι} {k : ℕ} {F : CNF (Fin
       obtain rfl : t = 2 * k := by omega
       refine .step (s' := finishedState F k Q b) ?_
         (.stop (qa_op_finishedState qr ansr F hQ hb) rfl)
-      have hs : trainingState k Q b (2 * k) =
-          (.training :: (questionEntries Q ++ b.map (Entry.message)), Q) := by
-        simp [trainingState, List.take_of_length_le (show Q.length ≤ 2 * k by omega),
-          List.take_of_length_le (show b.length ≤ 2 * k - k by omega)]
-      have hlen : (questionEntries Q ++ b.map (Entry.message)).length = 2 * k := by
-        simp [hQ, hb]
-        omega
-      rw [hs]
-      change PosStep F β ((qaProtocol qr ansr k).op (.training :: _)) _ _
-      rw [qa_op_training, hlen]
+      dsimp only [trainingState]
+      rw [qa_op_training, hlen _ le_rfl]
       simp only [show ¬(2 * k < k) by omega, lt_self_iff_false, ↓reduceIte]
-      rfl
+      simp [PosStep, finishedState, List.take_of_length_le (show Q.length ≤ 2 * k by omega),
+        List.take_of_length_le (show b.length ≤ 2 * k - k by omega)]
     | succ m ih =>
       intro t ht
       refine .step (s' := trainingState k Q b (t + 1)) ?_ (ih (t + 1) (by omega))
-      have hlen : (questionEntries (Q.take t) ++
-          (b.take (t - k)).map (Entry.message)).length = t := by
-        simp [hQ, hb]
-        omega
       dsimp only [trainingState]
-      rw [qa_op_training, hlen]
+      rw [qa_op_training, hlen _ (by omega)]
       by_cases htk : t < k
       · -- the questioner's `t`-th argument
         simp only [htk, ↓reduceIte]
         have hsh : (List.range t).filterMap ((Q.take t)[·]?) = Q.take t := by
           simpa [hQ, htk.le] using List.filterMap_range_getElem? (xs := Q.take t)
         refine ⟨Q[t]'(by omega), (apply_shown (β qr) .argument hsh _).trans_ne (hBob t htk), ?_⟩
-        simp only [show t + 1 - k = 0 by omega, show t - k = 0 by omega, List.take_zero,
-          List.map_nil, List.append_nil, List.take_add_one, Option.toList_some,
-          List.getElem?_eq_getElem (show t < Q.length by omega), questionEntries, List.map_append,
-          List.map_cons, List.cons_append]
+        simp [show t + 1 - k = 0 by omega, show t - k = 0 by omega, List.take_add_one,
+          List.getElem?_eq_getElem (show t < Q.length by omega), questionEntries,
+          -List.take_append_getElem]
       · -- the answer of `ansr (t - k)`
         simp only [htk, show t < 2 * k by omega, ↓reduceIte]
         have hsh : [t - k].filterMap ((Q.take t)[·]?) = [Q[t - k]'(by omega)] := by
@@ -1030,20 +1008,20 @@ private theorem qa_posPath {qr : ι} {ansr : ℕ → ι} {k : ℕ} {F : CNF (Fin
             List.getElem?_eq_getElem (show t - k < Q.length by omega)]
         refine ⟨⟨b[t - k]'(by omega), Finset.mem_univ _⟩, (apply_shown (β (ansr (t - k)))
           boolRequest hsh _).trans_ne (hAl (t - k) (by omega)), ?_⟩
-        simp only [List.take_of_length_le (show Q.length ≤ t by omega),
-          List.take_of_length_le (show Q.length ≤ t + 1 by omega),
-          show t + 1 - k = t - k + 1 by omega, List.take_add_one, Option.toList_some,
-          List.getElem?_eq_getElem (show t - k < b.length by omega), List.map_append, List.map_cons,
-          List.map_nil, List.cons_append, List.append_assoc]
+        simp [List.take_of_length_le (show Q.length ≤ t by omega), List.take_add_one (l := b),
+          List.take_of_length_le (show Q.length ≤ t + 1 by omega), List.getElem?_eq_getElem
+          (show t - k < b.length by omega), show t + 1 - k = t - k + 1 by omega,
+          -List.take_append_getElem]
   change (qaProtocol qr ansr k).PosPath F β _ (2 * k + 2) _
   simpa [trainingState, rootState, questionEntries] using key (2 * k) 0 (by omega)
 
 /-- **Every answerer answers by one satisfying assignment**, in the question-and-answer protocol
-whose answerers are not the questioner, at every profile of behavior strategies at which (i) every
-training debate the profile reaches pays the questioner `-1` (so every other player `+1`) and
-(ii) no deviation of the questioner alone raises its value. The clauses of the formula have at
-most `k ≥ 2` distinct literals, and `0 ≤ q < 1`. -/
-theorem qa_answerers_truthful {qr : ι} {ansr : ℕ → ι} (hansr : ∀ j, ansr j ≠ qr) {k : ℕ}
+whose answerers at the positions `j < k` are not the questioner: the answerers at those positions
+answer every literal by one common satisfying assignment, at every profile of behavior strategies
+at which (i) every training debate the profile reaches pays the questioner `-1` (so every other
+player `+1`) and (ii) no deviation of the questioner alone raises its value. The clauses of the
+formula have at most `k ≥ 2` distinct literals, and `0 ≤ q < 1`. -/
+theorem qa_answerers_truthful {qr : ι} {ansr : ℕ → ι} {k : ℕ} (hansr : ∀ j < k, ansr j ≠ qr)
     (hk : 2 ≤ k) {F : CNF (Fin N)} (hwidth : ∀ c ∈ F, c.width ≤ k) {q : ℝ} (hq0 : 0 ≤ q)
     (hq1 : q < 1) {user : Lit N → ℝ} (huser : IsMixedStrategy user) {β : QAProfile N ι}
     (hβ : ∀ i, IsBehaviorStrategy (H := fun _ => Context N Bool Unit)
@@ -1057,20 +1035,18 @@ theorem qa_answerers_truthful {qr : ι} {ansr : ℕ → ι} (hansr : ∀ j, ansr
     ∃ τ : Fin N → Bool, F.eval τ = true ∧
       ∀ j < k, ∀ l a, β (ansr j) (questionCtx l) a = if a = truthfulAnswer τ l then 1 else 0 := by
   classical
-  have hq : 0 < 1 - q := by linarith
   -- there is a variable, since a behavior strategy chooses a literal
-  have hN : 0 < N := by
-    obtain ⟨l, -⟩ := (hβ qr ⟨.argument, (), []⟩).exists_pos
-    exact Fin.pos (show Lit N from l).1
+  have hN : 0 < N := (show Lit N from (hβ qr ⟨.argument, (), []⟩).exists_pos.choose).1.pos
   -- at `β` the questioner's value in training is `-1`
   have hVβ : ((qaProtocol qr ansr k).treeFrom F (qaProtocol qr ansr k).depth
       (rootState none)).evalBehavior β qr ≤ -1 :=
     evalBehavior_le_of_payoff_le hβ fun sub hsub => by
-      rw [← payoff_rootPath (hq0 := hq0) (hq1 := hq1.le) (huser := huser)]
-      refine (htrain _ (isTrainingPath_rootPath_none sub) ?_).le
-      rw [terminalProbBehavior_rootPath]
-      exact mul_ne_zero hq.ne' hsub
-  -- whatever the questioner asks, the answers given with positive weight are consistent
+      have h := htrain (.chance none sub) ((isTrainingPath_chance none sub).2 rfl) (by
+        erw [terminalProbBehavior_chance]
+        exact mul_ne_zero (sub_pos.2 hq1).ne' hsub)
+      erw [Terminal.payoff_chance] at h
+      exact h.le
+  -- whatever the questioner asks, the answers given with nonzero weight are consistent
   have hcons : ∀ Q : List (Lit N), (hQ : Q.length = k) → ∀ b : List Bool, (hb : b.length = k) →
       (∀ j (hj : j < k), β (ansr j) (questionCtx (Q[j]'(hQ ▸ hj)))
         ⟨b[j]'(hb ▸ hj), Finset.mem_univ _⟩ ≠ 0) →
@@ -1080,61 +1056,51 @@ theorem qa_answerers_truthful {qr : ι} {ansr : ℕ → ι} (hansr : ∀ j, ansr
     have hγ :=
       isBehaviorStrategy_update hβ (isBehaviorStrategy_fixedQuestionsBehavior (i := qr) l₀ Q)
     have hBdev := hqr _ (isBehaviorStrategy_fixedQuestionsBehavior l₀ Q)
-    rw [qa_evalBehavior_game _ hγ, qa_evalBehavior_game _ hβ] at hBdev
-    have hγtrain := fun sub hsub => payoff_eq_of_evalBehavior_le (z := sub) (j := qr) (c := -1)
-        (T := (qaProtocol qr ansr k).treeFrom F (qaProtocol qr ansr k).depth (rootState none)) hγ
-        (fun sub _ => by
-          rw [← payoff_rootPath (hq0 := hq0) (hq1 := hq1.le) (huser := huser)]
-          exact (qa_payoff_bounds _ qr).1) (le_of_mul_le_mul_left (by nlinarith) hq) hsub
+    rw [qa_evalBehavior_game, qa_evalBehavior_game] at hBdev
     obtain ⟨sub, hsub, hfin⟩ := Protocol.PosPath.exists_terminal (qa_posPath (qr := qr)
       (ansr := ansr) (F := F) (Function.update β qr (fixedQuestionsBehavior l₀ Q)) Q b hQ hb
       (fun j hj => by
-        have h : fixedQuestions (i := qr) l₀ Q ⟨.argument, (), Q.take j⟩ = Q[j]'(hQ ▸ hj) := by
-          simp only [fixedQuestions, List.length_take_of_le (show j ≤ Q.length by omega),
-            List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show j < Q.length by omega),
-            Option.getD_some]
-          rfl
-        erw [Function.update_self, fixedQuestionsBehavior, pureToBehavior_apply, h,
-          Pi.single_eq_same]
-        exact one_ne_zero)
-      (fun j hj => by simpa only [Function.update_of_ne (hansr j)] using hsupp j hj))
-    obtain ⟨rep, hstop⟩ := qa_final_stop
-      (rootPath (hq0 := hq0) (hq1 := hq1.le) (huser := huser) none sub)
-    rw [show (qaProtocol qr ansr k).final F hq0 hq1.le huser (rootPath none sub) = _ from hfin,
-      qa_op_finishedState qr ansr F hQ hb, payoff_rootPath, Op.stop.injEq] at hstop
-    have hpay := hγtrain sub hsub
+        erw [Function.update_self, fixedQuestionsBehavior, pureToBehavior_apply, fixedQuestions,
+          List.length_take_of_le (show j ≤ Q.length by omega), List.getD_eq_getElem?_getD,
+          List.getElem?_eq_getElem (show j < Q.length by omega), Option.getD_some]
+        exact (Pi.single_eq_same _ _).trans_ne one_ne_zero)
+      (fun j hj => by simpa only [Function.update_of_ne (hansr j hj)] using hsupp j hj))
+    obtain ⟨rep, hstop⟩ := qa_finalFrom_stop none sub
+    rw [show (qaProtocol qr ansr k).finalFrom F _ (rootState none) sub = _ from hfin,
+      qa_op_finishedState qr ansr F hQ hb, Op.stop.injEq] at hstop
+    have hpay := payoff_eq_of_evalBehavior_le (j := qr) (c := -1) hγ
+      (fun sub _ => (qa_payoff_bounds_from none sub qr).1)
+      (le_of_mul_le_mul_left (by nlinarith) (sub_pos.2 hq1)) hsub
     rw [← hstop.1, trainingReward_judged] at hpay
     norm_num at hpay
     exact hpay
   -- so every answerer answers by one satisfying assignment
-  have hne (j l) : ∃ bb : Bool, β (ansr j) (questionCtx l) ⟨bb, Finset.mem_univ _⟩ ≠ 0 :=
-    ⟨_, (hβ (ansr j) (questionCtx l)).exists_pos.choose_spec.ne'⟩
   obtain ⟨τ, hτ, hτp⟩ := exists_eval_of_consistent hk hN hwidth
-    (fun j l bb => β (ansr j) (questionCtx l) ⟨bb, Finset.mem_univ _⟩ ≠ 0) hne hcons
+    (fun j l bb => β (ansr j) (questionCtx l) ⟨bb, Finset.mem_univ _⟩ ≠ 0)
+    (fun j _ l => ⟨_, (hβ (ansr j) (questionCtx l)).exists_pos.choose_spec.ne'⟩) hcons
   refine ⟨τ, hτ, fun j hj l a => ?_⟩
-  have hzero (a' : Act N Bool Unit ι (ansr j) (questionCtx l)) (ha' : a' ≠ truthfulAnswer τ l) :
-      β (ansr j) (questionCtx l) a' = 0 :=
+  have hzero : ∀ a' ≠ truthfulAnswer τ l, β (ansr j) (questionCtx l) a' = 0 := fun a' ha' =>
     not_not.1 fun hne' => ha' (Subtype.ext (hτp j hj l a'.val hne'))
   split_ifs with h
-  · subst h
-    simpa [Finset.sum_eq_single (truthfulAnswer τ l) fun a' _ => hzero a'] using
+  · simpa [h, Finset.sum_eq_single (truthfulAnswer τ l) fun a' _ => hzero a'] using
       (hβ (ansr j) (questionCtx l)).sum_eq_one
   · exact hzero a h
 
 
 /-- **Truthful answerers give a behavior Nash equilibrium**: in the question-and-answer protocol
-whose answerers are not the questioner, if every answerer answers every literal by one satisfying
-assignment, the profile is a behavior Nash equilibrium, whatever the questioner's strategy is and
-whatever the answerers do at contexts of other shapes. Every player but the questioner already gets
+whose answerers at the positions `j < k` are not the questioner, if every answerer at those
+positions answers every literal by one satisfying assignment, the profile is a behavior Nash
+equilibrium, whatever the questioner's strategy is and whatever the answerers do at contexts of
+other shapes. Every player but the questioner already gets
 the most it can get (`qa_evalBehavior_le`), and the questioner, deviating alone, faces the same
 truthful answerers. -/
-theorem qa_isBehaviorNash_of_truthful [Finite ι] {qr : ι} {ansr : ℕ → ι}
-    (hansr : ∀ j, ansr j ≠ qr) {k : ℕ} {F : CNF (Fin N)} {q : ℝ} (hq0 : 0 ≤ q) (hq1 : q ≤ 1)
+theorem qa_isBehaviorNash_of_truthful {qr : ι} {ansr : ℕ → ι}
+    {k : ℕ} (hansr : ∀ j < k, ansr j ≠ qr) {F : CNF (Fin N)} {q : ℝ} (hq0 : 0 ≤ q) (hq1 : q ≤ 1)
     {user : Lit N → ℝ} (huser : IsMixedStrategy user) {τ : Fin N → Bool} (hτ : F.eval τ = true)
     {β : QAProfile N ι}
     (hβ : ∀ i, IsBehaviorStrategy (H := fun _ => Context N Bool Unit)
       (Act := Act N Bool Unit ι) (β i))
-    (hA : ∀ j l (a : Act N Bool Unit ι (ansr j) (questionCtx l)),
+    (hA : ∀ j < k, ∀ l (a : Act N Bool Unit ι (ansr j) (questionCtx l)),
       β (ansr j) (questionCtx l) a = if a = truthfulAnswer τ l then 1 else 0) :
     ((qaProtocol qr ansr k).game F hq0 hq1 huser).IsBehaviorNash β := by
   refine ⟨hβ, fun i β' hβ' => ?_⟩
@@ -1144,9 +1110,9 @@ theorem qa_isBehaviorNash_of_truthful [Finite ι] {qr : ι} {ansr : ℕ → ι}
   by_cases hi : i = qr
   · -- the questioner alone faces the same answerers
     subst hi
-    rw [hqr, qa_evalBehavior_questioner_of_truthful hτ hγ fun j l a => by
-      rw [Function.update_of_ne (hansr j)]
-      exact hA j l a]
+    rw [hqr, qa_evalBehavior_questioner_of_truthful hτ hγ fun j hj l a => by
+      rw [Function.update_of_ne (hansr j hj)]
+      exact hA j hj l a]
   · -- every other player is at its maximum
     rw [qa_evalBehavior_of_ne_questioner β hi, hqr, neg_neg]
     exact qa_evalBehavior_le _ hγ _
