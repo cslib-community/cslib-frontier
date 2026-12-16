@@ -7303,6 +7303,7 @@ public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentStep
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentEdge
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.CappedDescentEdge
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.LowerMove
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF
 public import CslibFrontier.Algorithms.Reachability.Savitch
 public import CslibFrontier.Computability.Languages.Code.KraftMaximal
