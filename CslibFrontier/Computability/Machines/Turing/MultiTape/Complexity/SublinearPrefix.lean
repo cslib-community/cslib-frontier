@@ -20,7 +20,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTa
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Sequential
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -276,7 +275,7 @@ theorem ComputableInO.takeAfterFrame {α : Type} {encA : α ↪ List Bool}
   let C : ℕ := 6 * c + 2 * k + 20
   have hC (n : ℕ) : C * n = 6 * (c * n) + 2 * k * n + 20 * n := by dsimp only [C]; ring
   refine ⟨C, ⟨k + 1, _, inferInstance, tm, fun ⟨a, v⟩ => ?_⟩, fun ⟨a, v⟩ => ?_⟩
-  · simp only [encProd_apply, encBits, Function.Embedding.refl_apply]
+  · simp only [encProd_apply, encBits_apply]
     set u := encA a
     have hphase1 := (htmL (a, v)).outputToWord
     obtain ⟨ws₁, em₁, ⟨hws₁, hem₁⟩, p₀, hp₀_head, hp₀_last, hp₀_time, hp₀_space⟩ :=

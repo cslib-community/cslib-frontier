@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDr
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Trim
 public import CslibFrontier.Foundations.Geometry.Orthogonal
 import Mathlib.Data.List.GetD
-import Mathlib.Data.List.Nodup
 
 /-!
 # Orientation-independent supplied incidence routes
@@ -131,6 +130,49 @@ theorem sourceRoute_regular {G : Graph} {d : Graph.OrthogonalDrawing}
   · exact ⟨hd.orthogonal i hi, hd.simple i hi⟩
   · exact ⟨(isOrthogonal_reverse_iff _).mpr (hd.orthogonal i hi),
       (isSimple_reverse_iff _).mpr (hd.simple i hi)⟩
+
+/-- In the first-to-second direction, a normalized incidence has the listed endpoint
+positions, remains orthogonal and simple, and has the supplied route's support. -/
+theorem sourceRoute_reverse_spec {G : Graph} {d : Graph.OrthogonalDrawing}
+    (hd : Graph.IsPlanarOrthogonalDrawing G d) {i : ℕ} (hi : i < G.edges.length) :
+    let r := (sourceRoute G d i).reverse
+    (IsOrthogonal r ∧ IsSimple r) ∧
+      (r.head? = some (G.drawingPosition d G.edges[i].1) ∧
+        r.getLast? = some (G.drawingPosition d G.edges[i].2)) ∧
+      support r = support (d.routes.getD i []) := by
+  obtain ⟨start, finish⟩ := sourceRoute_endpoints hd hi
+  obtain ⟨orthogonal, simple⟩ := sourceRoute_regular hd hi
+  simp only [sourceStart, sourceFinish, List.getD_eq_getElem _ _ hi] at start finish
+  exact ⟨⟨(isOrthogonal_reverse_iff _).mpr orthogonal, (isSimple_reverse_iff _).mpr simple⟩,
+    ⟨List.head?_reverse.trans finish, List.getLast?_reverse.trans start⟩,
+    (support_reverse _).trans (support_sourceRoute G d i)⟩
+
+/-- If each declared vertex is incident to an edge, each listed position belongs to
+the continuous support of a listed route. -/
+theorem exists_route_of_mem_positions {G : Graph} {d : Graph.OrthogonalDrawing}
+    (hd : G.IsPlanarOrthogonalDrawing d)
+    (incident : ∀ v ∈ G.vertices, ∃ e ∈ G.edges, v = e.1 ∨ v = e.2)
+    {p : Point} (hp : p ∈ d.positions) : ∃ r ∈ d.routes, realPoint p ∈ support r := by
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hp
+  have hv : i < G.vertices.length := hd.vertexCount ▸ hi
+  have position : G.drawingPosition d G.vertices[i] = d.positions[i] := by
+    rw [Graph.drawingPosition, hd.labelsNodup.idxOf_getElem, List.getD_eq_getElem _ _ hi]
+  obtain ⟨e, he, atEnd⟩ := incident _ (List.getElem_mem hv)
+  obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp he
+  have hr : j < d.routes.length := hd.edgeCount.symm ▸ hj
+  refine ⟨d.routes.getD j [], ?_, ?_⟩
+  · rw [List.getD_eq_getElem _ _ hr]
+    exact List.getElem_mem hr
+  · obtain ⟨_, ⟨start, finish⟩, trace⟩ := sourceRoute_reverse_spec hd hj
+    rw [← trace, ← position]
+    refine Or.inl ⟨_, ?_, rfl⟩
+    rcases atEnd with eq | eq
+    · rw [← eq] at start
+      exact List.mem_of_mem_head? (by simp [start])
+    · rw [← eq] at finish
+      obtain ⟨hne, read⟩ := List.mem_getLast?_eq_getLast (by simp [finish] :
+        G.drawingPosition d G.vertices[i] ∈ (sourceRoute G d j).reverse.getLast?)
+      exact read ▸ List.getLast_mem hne
 
 /-- A normalized incidence starts with its actual second endpoint and a proper next point. -/
 theorem sourceRoute_shape {G : Graph} {d : Graph.OrthogonalDrawing}

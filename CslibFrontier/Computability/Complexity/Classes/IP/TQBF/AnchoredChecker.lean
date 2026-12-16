@@ -187,7 +187,7 @@ private noncomputable def replyCap : Polynomial ℕ := (Polynomial.X + 1) ^ 2
 whether it accepts. -/
 private noncomputable def runAccepts (adv x r : List Bool) : Bool :=
   decide ((Interaction.directRunState M
-    (fun h q => (oracleG (adv, (h, q))).take (replyCap.eval x.length)) x r).1.tapes.output =
+    (fun h q => (oracleG (adv, (h, q))).take (replyCap.eval x.length)) x r).config.tapes.output =
       [true])
 
 /-- The value of the instance read from the circuit. -/
@@ -374,6 +374,7 @@ private theorem computableInPolyTime_oracleG :
     (g := fun z : List Bool × (Interaction.History × List Bool) => (z.1, z.2.2))
     computableInPolyTime_oracleReply (by polytime)
 
+open scoped Interaction in
 /-- The run against the oracle prover is computable in polynomial time. -/
 private theorem computableInPolyTime_runAccepts :
     ComputableInPolyTime (fun p : List Bool × List Bool × List Bool =>
@@ -1217,8 +1218,9 @@ theorem exists_checker_anchoredLanguage :
       (∀ y, y ∉ anchoredLanguage → ∀ w : List Bool,
         3 * #{ρ : BitString (q.eval y.length) | chk (y, w, List.ofFn ρ) = true} ≤
           2 ^ q.eval y.length) := by
-  obtain ⟨_, k, Control, hfin, M, cc, d, hreal⟩ := isOraclePPTOn_claimVerifier
-  have hM : Realizes M cc d := fun J S oracle s => hreal J S oracle s
+  obtain ⟨k, Control, hfin, M, cc, d, hreal⟩ := isOraclePPTOn_claimVerifier.exists_halting_polyClock
+  have hM : Realizes M cc d := fun J S oracle s => by
+    simpa only [ProbOracleComp.runWith_map] using (hreal J S oracle s).1
   obtain ⟨q, hq⟩ := exists_coin_bound cc d
   refine ⟨q, fun p => chk M cc d ⟨p.1, p.2.1, p.2.2⟩,
     (computableInPolyTime_chk M cc d).comp (by polytime), fun y C hC hy ρ => ?_, fun y hy w => ?_⟩

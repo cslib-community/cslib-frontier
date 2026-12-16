@@ -14,6 +14,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.PackedSlice
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop.Init
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.NatLog
+import Mathlib.Algebra.BigOperators.Intervals
 
 /-!
 # Pure Four-Russians Entries, Layout Parameters, and Representation Invariant
@@ -51,7 +52,7 @@ validity predicate, and the representation invariant `FRTablesRep` for contiguou
   program code.
 * Arithmetic consequences of `FRTablesParams.Valid` shared across initialization and queries are
   exposed as named dot-notation lemmas (`b_pos`, `w_pos`, `b_le_w`, `powB_mul_b_lt`,
-  `powBHalf_mul_cube_lt`, `two_pow_b_lt_two_pow_w`) rather than a bundled tuple.
+  `powBHalf_mul_cube_lt`, `two_pow_b_lt_two_pow_w`, `mono`) rather than a bundled tuple.
 -/
 
 public section
@@ -379,6 +380,13 @@ theorem FRTablesParams.Valid.two_pow_b_lt_two_pow_w (hv : p.Valid frontier) :
   have := hv.two_le_b
   have := hv.four_b_lt_w
   exact Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
+
+/-- `FRTablesParams.Valid` is monotone in the memory frontier. -/
+theorem FRTablesParams.Valid.mono (hv : p.Valid frontier) {f' : ℕ} (hle : frontier ≤ f') :
+    p.Valid f' :=
+  ⟨hv.two_le_b, hv.b_even, hv.four_b_lt_w, hv.powB_eq, hv.powBHalf_eq,
+    hv.pop_in_bounds.trans hle, hv.sel_in_bounds.trans hle, hv.kick_in_bounds.trans hle,
+    hv.disj_pop_sel, hv.disj_pop_kick, hv.disj_sel_kick⟩
 
 end ValidArith
 

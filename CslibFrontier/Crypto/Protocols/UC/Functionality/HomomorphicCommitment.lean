@@ -17,7 +17,7 @@ Deterministic zero-call two-party ideal functionalities in this library's call-b
 static-corruption, pull-based UC execution model
 (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`, adapting [Canetti2020], Section 4, and
 [CanettiFischlin2001], Figure 2; budgets bound oracle call counts only with unbounded local
-computation, while computational polynomial-time execution is open in #6043):
+computation, while computational polynomial-time execution is open in #11047):
 
 * `fHCom sender cap`: unidirectional XOR-homomorphic bit commitment with dynamic slot capacity
   `cap κ`; `sender` commits bits at unused slots `id < cap κ` and opens XOR linear combinations
@@ -40,7 +40,7 @@ persist after a later abort.
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.xorBits`, `HComInput`, `HComOutput`, `HComBackdoor`, `HComState`,
-  `fHCom`: unidirectional XOR-homomorphic bit commitment.
+  `HComState.BitsRel`, `HComState.PubEq`, `fHCom`: unidirectional XOR-homomorphic bit commitment.
 * `Cslib.Crypto.Protocols.UC.HCom2Backdoor`, `HCom2State`, `fHCom2`: bidirectional pairing.
 * `Cslib.Crypto.Protocols.UC.HComAndInput`, `HComAndOutput`, `HComAndBackdoor`, `AndSlotState`,
   `HComAndState`, `fHComAnd`: bidirectional XOR-homomorphic commitment with committed-AND checks.
@@ -48,6 +48,8 @@ persist after a later abort.
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.xorBits_append`: XOR linearity over list concatenation.
+* `Cslib.Crypto.Protocols.UC.HComState.BitsRel.stepBackdoor`, `HComState.PubEq.stepBackdoor`,
+  `HComAndState.stepBackdoor_bits`: backdoor equivalence preservation and frame lemmas.
 * `Cslib.Crypto.Protocols.UC.fHCom_polyBounded`, `fHCom2_polyBounded`, `fHComAnd_polyBounded`:
   zero-call budget bounds.
 
@@ -82,6 +84,47 @@ theorem xorBits_append (bits : ℕ → Option Bool) (l₁ l₂ : List ℕ) :
     xorBits bits (l₁ ++ l₂) = (xorBits bits l₁ ^^ xorBits bits l₂) := by
   simp only [xorBits, List.foldl_append]
   exact foldl_xor_init bits _ l₂
+
+/-- `List.all` commitment-status check depends only on `Option.isSome` at indices in `ids`. -/
+theorem allCommitted_congr {b₁ b₂ : ℕ → Option Bool} {ids : List ℕ}
+    (h : ∀ id ∈ ids, (b₁ id).isSome = (b₂ id).isSome) :
+    ids.all (fun id => (b₁ id).isSome) = ids.all (fun id => (b₂ id).isSome) := by
+  induction ids with
+  | nil => rfl
+  | cons a t ih =>
+    simp only [List.all_cons, h a (List.mem_cons_self ..),
+      ih (fun x hx => h x (List.mem_cons_of_mem a hx))]
+
+/-- `xorBits` depends only on the entries of `bits` at indices appearing in `ids`. -/
+theorem xorBits_congr {b₁ b₂ : ℕ → Option Bool} {ids : List ℕ}
+    (h : ∀ id ∈ ids, b₁ id = b₂ id) : xorBits b₁ ids = xorBits b₂ ids := by
+  induction ids with
+  | nil => rfl
+  | cons a t ih =>
+    rw [← List.singleton_append, xorBits_append, xorBits_append,
+      ih (fun x hx => h x (List.mem_cons_of_mem a hx))]
+    simp [xorBits, h a List.mem_cons_self]
+
+/-- Writing to an uncommitted slot leaves `xorBits` unchanged on any already-committed list. -/
+theorem xorBits_update_of_allCommitted {b : ℕ → Option Bool} {ids : List ℕ} {id₀ : ℕ}
+    {v : Bool} (hall : ids.all (fun id => (b id).isSome) = true) (hnone : (b id₀).isNone = true) :
+    xorBits (Function.update b id₀ (some v)) ids = xorBits b ids := by
+  refine xorBits_congr fun id hid => Function.update_of_ne ?_ _ _
+  rintro rfl
+  have hs := (List.all_eq_true.mp hall) id hid
+  cases h : b id <;> simp [h] at hs hnone
+
+/-- Committing a bit at any slot preserves `allCommitted` on any already-committed list. -/
+theorem allCommitted_update_of_allCommitted {b : ℕ → Option Bool} {ids : List ℕ} {id₀ : ℕ}
+    {v : Bool} (hall : ids.all (fun id => (b id).isSome) = true) :
+    ids.all (fun id => (Function.update b id₀ (some v) id).isSome) = true := by
+  rw [List.all_eq_true] at hall ⊢
+  intro id hid
+  by_cases heq : id = id₀
+  · subst heq
+    simp
+  · rw [Function.update_of_ne heq]
+    exact hall id hid
 
 /-! ### Unidirectional XOR-homomorphic bit commitment (`fHCom`) -/
 
@@ -301,6 +344,29 @@ structure HComAndState : Type where
   | some a, some b, some d => decide (d = (a && b))
   | _, _, _ => false
 
+/-- Extract the committed bit triple witnessing `bitsAndHolds bits idA idB idD = true`. -/
+theorem exists_bits_of_bitsAndHolds {bits : ℕ → Option Bool} {idA idB idD : ℕ}
+    (h : bitsAndHolds bits idA idB idD = true) :
+    ∃ a b, bits idA = some a ∧ bits idB = some b ∧ bits idD = some (a && b) := by
+  dsimp only [bitsAndHolds] at h
+  split at h <;> simp_all
+
+/-- `bitsAndHolds` is preserved under write-once extensions of the bit table. -/
+theorem bitsAndHolds_mono {bits bits' : ℕ → Option Bool} {idA idB idD : ℕ}
+    (hmono : ∀ id b, bits id = some b → bits' id = some b)
+    (h : bitsAndHolds bits idA idB idD = true) :
+    bitsAndHolds bits' idA idB idD = true := by
+  obtain ⟨a, b, ha, hb, hd⟩ := exists_bits_of_bitsAndHolds h
+  simp [bitsAndHolds, hmono _ _ ha, hmono _ _ hb, hmono _ _ hd]
+
+/-- Writing to an uncommitted slot preserves `bitsAndHolds`. -/
+theorem bitsAndHolds_update_of_isNone {bits : ℕ → Option Bool} {id idA idB idD : ℕ}
+    {v : Bool} (hh : bitsAndHolds bits idA idB idD = true) (hnone : (bits id).isNone = true) :
+    bitsAndHolds (Function.update bits id (some v)) idA idB idD = true :=
+  bitsAndHolds_mono (fun j _ hj => by
+    have hne : j ≠ id := fun e => by rw [← e, hj] at hnone; cases hnone
+    rwa [Function.update_of_ne hne]) hh
+
 /-- Whether slots `idA`, `idB`, `idD` are all committed in bank `sender` and satisfy
 `b_{idD} = (b_{idA} && b_{idB})`. -/
 @[expose] def HComAndState.andHolds (s : HComAndState) (sender : Fin 2) (idA idB idD : ℕ) : Bool :=
@@ -372,6 +438,166 @@ static-corruption, pull-based UC model (oracle call counts only; #6043). -/
   init κ _ := pure (HComAndState.init (cap κ))
   onInput i x s := pure (s.stepInput i x)
   onBackdoor q s := pure (s.stepBackdoor q)
+
+/-! ### Public equivalence and backdoor frame lemmas -/
+
+/-- Two `HComState` banks agree on all public metadata (`cap`, `comDelivered`, `opened`,
+`openDelivered`, `aborted`) and relate their committed bit tables via `P`. -/
+structure HComState.BitsRel (P : (ℕ → Option Bool) → (ℕ → Option Bool) → Prop)
+    (b₁ b₂ : HComState) : Prop where
+  /-- Equal slot capacities. -/
+  cap_eq : b₁.cap = b₂.cap
+  /-- Committed bit tables satisfy `P`. -/
+  bits_rel : P b₁.bits b₂.bits
+  /-- Equal delivered-commitment flags. -/
+  comDeliv_eq : b₁.comDelivered = b₂.comDelivered
+  /-- Equal opened linear-combination tables. -/
+  opened_eq : b₁.opened = b₂.opened
+  /-- Equal delivered-opening flags. -/
+  openDeliv_eq : b₁.openDelivered = b₂.openDelivered
+  /-- Equal sticky abort flags. -/
+  aborted_eq : b₁.aborted = b₂.aborted
+
+/-- Two `HComState.BitsRel`-related banks with equal `bits` tables are equal. -/
+theorem HComState.BitsRel.eq_of_bits_eq {P : (ℕ → Option Bool) → (ℕ → Option Bool) → Prop}
+    {b₁ b₂ : HComState} (h : b₁.BitsRel P b₂) (hb : b₁.bits = b₂.bits) : b₁ = b₂ :=
+  HComState.ext h.cap_eq hb h.comDeliv_eq h.opened_eq h.openDeliv_eq h.aborted_eq
+
+/-- Backdoor steps preserve `HComState.BitsRel P` and produce equal backdoor outputs whenever `P`
+implies equal slot occupancy (`Option.isSome`). -/
+theorem HComState.BitsRel.stepBackdoor {P : (ℕ → Option Bool) → (ℕ → Option Bool) → Prop}
+    (hIsSome : ∀ {x y}, P x y → ∀ id, (x id).isSome = (y id).isSome)
+    {b₁ b₂ : HComState} (h : b₁.BitsRel P b₂) (q : HComBackdoor) :
+    (b₁.stepBackdoor q).1 = (b₂.stepBackdoor q).1 ∧
+      (b₁.stepBackdoor q).2.BitsRel P (b₂.stepBackdoor q).2 := by
+  cases q with
+  | queryCommit id =>
+    exact ⟨by simp [HComState.stepBackdoor, hIsSome h.bits_rel id, h.aborted_eq], h⟩
+  | queryOpen _ =>
+    exact ⟨by simp [HComState.stepBackdoor, h.opened_eq, h.aborted_eq], h⟩
+  | deliverCommit id =>
+    dsimp only [HComState.stepBackdoor]
+    rw [h.aborted_eq, hIsSome h.bits_rel id]
+    split_ifs
+    · exact ⟨rfl, h.cap_eq, h.bits_rel, by simp [h.comDeliv_eq], h.opened_eq,
+        h.openDeliv_eq, rfl⟩
+    · exact ⟨rfl, h⟩
+  | deliverOpen _ =>
+    dsimp only [HComState.stepBackdoor]
+    rw [h.aborted_eq, h.opened_eq]
+    split_ifs
+    · exact ⟨rfl, h.cap_eq, h.bits_rel, h.comDeliv_eq, rfl,
+        by simp [h.openDeliv_eq], rfl⟩
+    · exact ⟨rfl, h⟩
+  | abort =>
+    exact ⟨rfl, h.cap_eq, h.bits_rel, h.comDeliv_eq, h.opened_eq, h.openDeliv_eq, rfl⟩
+
+/-- Two `HComState` banks agree on all public metadata and commitment occupancy
+(`Option.isSome`). -/
+abbrev HComState.PubEq (b₁ b₂ : HComState) : Prop :=
+  b₁.BitsRel (fun x y => ∀ id, (x id).isSome = (y id).isSome) b₂
+
+/-- Symmetry of `HComState.PubEq`. -/
+theorem HComState.PubEq.symm {b₁ b₂ : HComState} (h : b₁.PubEq b₂) : b₂.PubEq b₁ :=
+  ⟨h.cap_eq.symm, fun id => (h.bits_rel id).symm, h.comDeliv_eq.symm, h.opened_eq.symm,
+    h.openDeliv_eq.symm, h.aborted_eq.symm⟩
+
+/-- Transitivity of `HComState.PubEq`. -/
+theorem HComState.PubEq.trans {b₁ b₂ b₃ : HComState} (h₁ : b₁.PubEq b₂) (h₂ : b₂.PubEq b₃) :
+    b₁.PubEq b₃ :=
+  ⟨h₁.cap_eq.trans h₂.cap_eq, fun id => (h₁.bits_rel id).trans (h₂.bits_rel id),
+    h₁.comDeliv_eq.trans h₂.comDeliv_eq, h₁.opened_eq.trans h₂.opened_eq,
+    h₁.openDeliv_eq.trans h₂.openDeliv_eq, h₁.aborted_eq.trans h₂.aborted_eq⟩
+
+/-- Backdoor steps preserve `HComState.PubEq` and return equal backdoor outputs. -/
+theorem HComState.PubEq.stepBackdoor {b₁ b₂ : HComState} (h : b₁.PubEq b₂) (q : HComBackdoor) :
+    (b₁.stepBackdoor q).1 = (b₂.stepBackdoor q).1 ∧
+      (b₁.stepBackdoor q).2.PubEq (b₂.stepBackdoor q).2 :=
+  HComState.BitsRel.stepBackdoor (fun hP => hP) h q
+
+private theorem HComState.stepBackdoor_fields (s : HComState) (q : HComBackdoor) :
+    (s.stepBackdoor q).2.cap = s.cap ∧ (s.stepBackdoor q).2.bits = s.bits ∧
+      (s.stepBackdoor q).2.opened = s.opened := by
+  cases q <;> dsimp only [HComState.stepBackdoor] <;> (try split_ifs) <;> exact ⟨rfl, rfl, rfl⟩
+
+/-- Backdoor steps on `HComState` preserve `cap`. -/
+theorem HComState.stepBackdoor_cap (s : HComState) (q : HComBackdoor) :
+    (s.stepBackdoor q).2.cap = s.cap :=
+  (s.stepBackdoor_fields q).1
+
+/-- Backdoor steps on `HComState` preserve `bits`. -/
+theorem HComState.stepBackdoor_bits (s : HComState) (q : HComBackdoor) :
+    (s.stepBackdoor q).2.bits = s.bits :=
+  (s.stepBackdoor_fields q).2.1
+
+/-- Backdoor steps on `HComState` preserve `opened`. -/
+theorem HComState.stepBackdoor_opened (s : HComState) (q : HComBackdoor) :
+    (s.stepBackdoor q).2.opened = s.opened :=
+  (s.stepBackdoor_fields q).2.2
+
+/-- Non-abort backdoor steps on `HComState` preserve `aborted`. -/
+theorem HComState.stepBackdoor_aborted_of_ne (s : HComState) {q : HComBackdoor}
+    (hq : q ≠ .abort) : (s.stepBackdoor q).2.aborted = s.aborted := by
+  cases q with
+  | abort => exact (hq rfl).elim
+  | queryCommit _ | queryOpen _ => rfl
+  | deliverCommit _ | deliverOpen _ =>
+    dsimp only [HComState.stepBackdoor]
+    split_ifs <;> rfl
+
+private theorem HCom2State.stepBackdoor_bank_eq {s : HCom2State} {q : HCom2Backdoor} {k : Fin 2}
+    {α : Type*} (f : HComState → α) (hf : ∀ b cmd, f (b.stepBackdoor cmd).2 = f b) :
+    f ((s.stepBackdoor q).2.bank k) = f (s.bank k) := by
+  dsimp only [HCom2State.stepBackdoor]
+  by_cases hk : k = q.sender
+  · subst hk
+    simpa using hf (s.bank q.sender) q.cmd
+  · simp [hk]
+
+/-- Backdoor steps on `HCom2State` preserve each directional bank's `cap`. -/
+theorem HCom2State.stepBackdoor_cap (s : HCom2State) (q : HCom2Backdoor) (k : Fin 2) :
+    ((s.stepBackdoor q).2.bank k).cap = (s.bank k).cap :=
+  HCom2State.stepBackdoor_bank_eq HComState.cap HComState.stepBackdoor_cap
+
+/-- Backdoor steps on `HCom2State` preserve each directional bank's `bits`. -/
+theorem HCom2State.stepBackdoor_bits (s : HCom2State) (q : HCom2Backdoor) (k : Fin 2) :
+    ((s.stepBackdoor q).2.bank k).bits = (s.bank k).bits :=
+  HCom2State.stepBackdoor_bank_eq HComState.bits HComState.stepBackdoor_bits
+
+/-- Backdoor steps on `HCom2State` preserve each directional bank's `opened`. -/
+theorem HCom2State.stepBackdoor_opened (s : HCom2State) (q : HCom2Backdoor) (k : Fin 2) :
+    ((s.stepBackdoor q).2.bank k).opened = (s.bank k).opened :=
+  HCom2State.stepBackdoor_bank_eq HComState.opened HComState.stepBackdoor_opened
+
+private theorem HComAndState.stepBackdoor_hcom_eq {s : HComAndState} {q : HComAndBackdoor}
+    {k : Fin 2} {α : Type*} (f : HComState → α)
+    (hf : ∀ b cmd, f (b.stepBackdoor cmd).2 = f b) :
+    f ((s.stepBackdoor q).2.hcom.bank k) = f (s.hcom.bank k) := by
+  cases q with
+  | hcom bq => exact HCom2State.stepBackdoor_bank_eq f hf
+  | queryAnd _ _ | abortAnd _ _ =>
+    dsimp only [HComAndState.stepBackdoor]
+    cases s.andSlots _ _ <;> rfl
+  | deliverAnd _ _ =>
+    dsimp only [HComAndState.stepBackdoor]
+    split_ifs
+    · cases s.andSlots _ _ <;> rfl
+    · rfl
+
+/-- Backdoor steps on `HComAndState` preserve each directional bank's `cap`. -/
+theorem HComAndState.stepBackdoor_cap (s : HComAndState) (q : HComAndBackdoor) (k : Fin 2) :
+    ((s.stepBackdoor q).2.hcom.bank k).cap = (s.hcom.bank k).cap :=
+  HComAndState.stepBackdoor_hcom_eq HComState.cap HComState.stepBackdoor_cap
+
+/-- Backdoor steps on `HComAndState` preserve each directional bank's `bits`. -/
+theorem HComAndState.stepBackdoor_bits (s : HComAndState) (q : HComAndBackdoor) (k : Fin 2) :
+    ((s.stepBackdoor q).2.hcom.bank k).bits = (s.hcom.bank k).bits :=
+  HComAndState.stepBackdoor_hcom_eq HComState.bits HComState.stepBackdoor_bits
+
+/-- Backdoor steps on `HComAndState` preserve each directional bank's `opened`. -/
+theorem HComAndState.stepBackdoor_opened (s : HComAndState) (q : HComAndBackdoor) (k : Fin 2) :
+    ((s.stepBackdoor q).2.hcom.bank k).opened = (s.hcom.bank k).opened :=
+  HComAndState.stepBackdoor_hcom_eq HComState.opened HComState.stepBackdoor_opened
 
 /-! ### Zero-call budget bounds -/
 

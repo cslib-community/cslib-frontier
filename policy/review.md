@@ -37,7 +37,10 @@ another checkout) to verify that total proof-body lines across touched and added
 shrink rather than moving into single-use helpers, inspect the diff to confirm proof blocks were
 not shifted into `def` or `instance` bodies (which `proof_lengths.py` does not count), check that
 elaboration cost does not regress, and confirm that every refactored proof remaining over 100
-lines carries a brief rationale in the PR description.
+lines carries a brief rationale in the PR description. For a standalone `refactor` PR, check the
+[refactor ROI bar](workflow.md#refactor-roi-bar); while the open PR queue is elevated, ask for ROI
+justification or defer pure line-count leaf-file splits that add substantial net lines (for
+example, `> +100` lines) without deduplication or a hub-cone reduction.
 For changed APIs, new helpers and reuse refactors, follow
 [Check the API through its callers](workflow.md#check-the-api-through-its-callers) and
 [Placement and reuse](workflow.md#placement-and-reuse): inspect the actual caller and relevant
@@ -556,7 +559,9 @@ gh api graphql -f id="$(gh pr view <PR> --json id --jq .id)" -f query='
 Dequeueing merges nothing, so the author may do it; the new head is queued again only by a
 non-author, once the `check_restack.py` check below passes or the delta is reviewed.
 
-When the only conflicts with `main` are in the aggregates, `references.bib` or `manual/sources.md`,
+When the only conflicts with `main` are in the aggregates, `references.bib`, `manual/sources.md`,
+`manual/programs-crypto-and-probability/assumptions.md` or
+`scripts/reduction_witnesses_baseline.json`,
 `python3 scripts/restack_mechanical.py <PR> --approved-head <approved head>` does the whole restack
 without running the PR's code. It verifies the current head by exact approved-commit identity or
 the `check_restack.py` check below, merges `origin/main` with their drivers, writes the aggregates
@@ -571,10 +576,12 @@ passes and CI passes at the new head. The script replays the approved change ont
 the new head is based on, which is what the merge queue would have built from the approved head,
 and passes only when the new head's tree is exactly that replay. The one exception is the
 `mk_all` import aggregates, which must instead be exactly what `lake exe mk_all` writes for the new
-head's tree. A conflict in the replay elsewhere, and any other difference, fails it. The replay
-merges `references.bib` and `manual/sources.md` entry by entry, as
-`scripts/resolve_bib_conflict.py` and `scripts/resolve_sources_conflict.py` do, so a merge
-written by those scripts, with nothing else changed, passes. After
+head's tree. A conflict in the replay elsewhere, and any other difference, fails it. The replay merges `references.bib`, `manual/sources.md`,
+`manual/programs-crypto-and-probability/assumptions.md` and
+`scripts/reduction_witnesses_baseline.json` entry by entry, as
+`scripts/resolve_bib_conflict.py`, `scripts/resolve_sources_conflict.py`,
+`scripts/resolve_assumptions_conflict.py` and `scripts/resolve_witnesses_conflict.py` do, so a
+merge written by those scripts, with nothing else changed, passes. After
 `git fetch origin`, run the script from a checkout of current `origin/main`, not of the PR's
 branch, which could change it.
 An approval given while a PR is based on another branch also names that branch's head, and the
@@ -584,9 +591,10 @@ when the approved head had also merged a newer `main`: the script then replays f
 the lower head and that `main`, and names it in the result. Anyone, including
 the author, may post the script's result line, which names both heads and the exact command. The
 non-author who queues the new head runs that command again rather than relying on the posted line.
-A restack whose only differences from the approved head are entry-wise merges of `references.bib`
-or `manual/sources.md` keeps its approval whenever the script reports it identical (its docstring
-names the files it merges by entry): nobody reviews it again.
+A restack whose only differences from the approved head are entry-wise merges of `references.bib`,
+`manual/sources.md`, `manual/programs-crypto-and-probability/assumptions.md` or
+`scripts/reduction_witnesses_baseline.json` keeps its approval whenever the script reports it
+identical (its docstring names the files it merges by entry): nobody reviews it again.
 When the script reports differences, review the paths and diffs it prints as a delta, under the
 carry-forward rule above.
 

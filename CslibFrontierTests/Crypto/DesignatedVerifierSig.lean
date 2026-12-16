@@ -8,16 +8,20 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Init
-import CslibFrontier.Crypto.Protocols.DesignatedVerifierSig
 import CslibFrontier.Crypto.Protocols.HessIBS
 import CslibFrontier.Crypto.Protocols.LinkableRingSig
 import CslibFrontier.Crypto.Protocols.DLEQVRF
 import CslibFrontier.Crypto.Protocols.DLEQVRF.Security
 import CslibFrontier.Crypto.Protocols.HMQV
 import CslibFrontier.Crypto.Computational.DamgardJurik
+import CslibFrontier.Crypto.Computational.DesignatedVerifierSig
+import CslibFrontier.Crypto.Computational.DesignatedVerifierSig.Concrete
+import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
-import CslibFrontier.Crypto.Computational.KurosawaDesmedt
+import CslibFrontier.Crypto.Computational.KurosawaDesmedt.Concrete
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontierTests.Crypto.PrimeFieldGroups
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -146,6 +150,332 @@ theorem extract_eq_sk_of_fork_zmod7 :
       (realSig7.c₂ ≠ forkBranch1Sig7.c₂ ∧
         (realSig7.s₂ - forkBranch1Sig7.s₂) * (realSig7.c₂ - forkBranch1Sig7.c₂)⁻¹ = 5) :=
   extract_eq_sk_of_fork (g := (1 : ZMod 7)) (by decide) (by decide) (by decide)
+
+section Computational
+
+open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily
+open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.ROMSignature
+open Cslib.Crypto.Protocols.DesignatedVerifierSig Turing.MultiTapeTM
+open CslibFrontierTests.Crypto.PrimeFieldGroups
+open scoped NNReal
+
+/-- Prime modulus `7` for concrete `primeFields` smoke tests. -/
+private def d7 : primeFields.Desc := ⟨7, by decide⟩
+
+/-- Sample secret key `(skS = 3, pkS = 3, pkV = 5)` in `ZMod 7`. -/
+private noncomputable def sampleSK7 : DVSSecretKey :=
+  ⟨primeFields.encScalar d7 3, primeFields.encode d7 (3 : ZMod 7),
+    primeFields.encode d7 (5 : ZMod 7)⟩
+
+/-- Sample signing randomness `(r = 2, cSim = 4, sSim = 6)` mod `7`. -/
+private def sampleRand7 : Rand (primeFields.order d7) := ⟨2, 4, 6⟩
+
+/-- Sample random-oracle answer word representing `5`. -/
+private def roAnswer5 : List Bool := [true, false, true]
+
+/-- Sample real DVS signature word for `skS = 3`, `sampleRand7`, and `roAnswer5`. -/
+private noncomputable def compRealSig7 : List Bool :=
+  primeFields.dvsSignWords d7 sampleSK7 sampleRand7 roAnswer5
+
+/-- Sample simulated DVS signature word for `skV = 5`, `sampleRand7`, and `roAnswer5`. -/
+private noncomputable def compSimSig7 : List Bool :=
+  primeFields.dvsSimSignWords d7 (primeFields.encScalar d7 5) sampleRand7 roAnswer5
+
+/-- Real signatures produced by `dvsSignWords` pass `dvsVerifyBits` under matching RO output. -/
+private theorem realSig7_verifies :
+    primeFields.dvsVerifyBits d7 compRealSig7 roAnswer5 = true := by
+  dsimp only [compRealSig7, PrimeOrderGroupFamily.dvsSignWords,
+    PrimeOrderGroupFamily.dvsVerifyBits]
+  rw [dvsSigWordDecoder.decode_enc]
+  decide
+
+/-- Real signatures are rejected by `dvsVerifyBits` under mismatched RO output. -/
+private theorem realSig7_rejects_wrong_ro :
+    primeFields.dvsVerifyBits d7 compRealSig7 [false] = false := by
+  dsimp only [compRealSig7, PrimeOrderGroupFamily.dvsSignWords,
+    PrimeOrderGroupFamily.dvsVerifyBits]
+  rw [dvsSigWordDecoder.decode_enc]
+  decide
+
+/-- Simulated signatures produced by `dvsSimSignWords` pass `dvsVerifyBits` on matching RO. -/
+private theorem simSig7_verifies :
+    primeFields.dvsVerifyBits d7 compSimSig7 roAnswer5 = true := by
+  dsimp only [compSimSig7, PrimeOrderGroupFamily.dvsSimSignWords,
+    PrimeOrderGroupFamily.dvsVerifyBits]
+  rw [dvsSigWordDecoder.decode_enc]
+  decide
+
+/-- Simulated signatures are rejected by `dvsVerifyBits` under mismatched RO output. -/
+private theorem simSig7_rejects_wrong_ro :
+    primeFields.dvsVerifyBits d7 compSimSig7 [false] = false := by
+  dsimp only [compSimSig7, PrimeOrderGroupFamily.dvsSimSignWords,
+    PrimeOrderGroupFamily.dvsVerifyBits]
+  rw [dvsSigWordDecoder.decode_enc]
+  decide
+
+/-- First concrete accepting signature transcript over `ZMod 7` (`c₁=2, s₁=0, c₂=1, s₂=0`). -/
+private def forkSig1 : DVSSigWord := ⟨[false, true], [], [true], []⟩
+
+/-- Second concrete accepting signature transcript over `ZMod 7` (`c₁'=4, s₁'=6, c₂'=3, s₂'=3`). -/
+private def forkSig2 : DVSSigWord :=
+  ⟨[false, false, true], [false, true, true], [true, true], [true, true]⟩
+
+/-- When `side = false`, `dvsForkOutput` extracts signer secret `skS = 3` (`[true, true]`). -/
+private theorem forkSig_extract_false :
+    primeFields.dvsForkOutput d7 false (1, [true], encDVSSigWord forkSig1)
+      (1, [false], encDVSSigWord forkSig2) = [true, true] := by
+  dsimp only [PrimeOrderGroupFamily.dvsForkOutput]
+  rw [dvsSigWordDecoder.decode_enc, dvsSigWordDecoder.decode_enc]
+  decide
+
+/-- When `side = true`, `dvsForkOutput` extracts verifier secret `skV = 5`
+(`101` in LSB binary). -/
+private theorem forkSig_extract_true :
+    primeFields.dvsForkOutput d7 true (1, [true], encDVSSigWord forkSig1)
+      (1, [false], encDVSSigWord forkSig2) = [true, false, true] := by
+  dsimp only [PrimeOrderGroupFamily.dvsForkOutput]
+  rw [dvsSigWordDecoder.decode_enc, dvsSigWordDecoder.decode_enc]
+  decide
+
+/-- Minimal adaptive word forger making one signing query and one hash query. -/
+private def dvsTestForger (_ : ℕ) (_ : List Bool) :
+    FunctionOracleComp Bool (List Bool × List Bool) := do
+  let sig ← List.take 1 <$> ProbOracleComp.query (false, [])
+  let digest ← List.take 3 <$> ProbOracleComp.query (true, sig)
+  return (digest, sig)
+
+/-- `dvsTestForger` satisfies `IsOraclePPT`. -/
+private theorem dvsTestForger_ppt :
+    IsOraclePPT (encProd encBits encBits) dvsTestForger := by
+  unfold IsOraclePPT dvsTestForger
+  apply IsOraclePPTOn.bind_with (middle := encBits)
+  · fun_prop
+  apply IsOraclePPTOn.bind_with (middle := encBits)
+  · fun_prop
+  exact (ComputableInPolyTime.isOraclePPTOn (by fun_prop))
+
+/-- Existence of a Bertrand prime `2 ^ n < p ≤ 2 * 2 ^ n`. -/
+private theorem exists_bertrandPrime (n : ℕ) : ∃ p, p.Prime ∧ 2 ^ n < p ∧ p ≤ 2 * 2 ^ n :=
+  Nat.exists_prime_lt_and_le_two_mul (2 ^ n) (pow_ne_zero n two_ne_zero)
+
+/-- Unconditional Bertrand prime family `2 ^ n < p ≤ 2 ^ (n + 1)` over `primeFields`. -/
+private noncomputable def bertrandPrime (n : ℕ) : primeFields.Desc :=
+  ⟨(exists_bertrandPrime n).choose, (exists_bertrandPrime n).choose_spec.1⟩
+
+/-- The encoded Bertrand prime has linear length `O(n + 1)`. -/
+private theorem polynomiallyBounded_bertrandPrime :
+    PolynomiallyBounded fun n => (primeFields.encDesc (bertrandPrime n)).length := by
+  refine PolynomiallyBounded.of_forall_le 2 1 fun n => ?_
+  change (exists_bertrandPrime n).choose.bits.length ≤ _
+  have hle := (exists_bertrandPrime n).choose_spec.2.2
+  have hsize : (exists_bertrandPrime n).choose.size ≤ n + 2 := by
+    apply Nat.size_le.mpr
+    have hpos := Nat.two_pow_pos n
+    rw [pow_succ, pow_succ]
+    omega
+  rw [Nat.size_eq_bits_len, pow_one]
+  omega
+
+/-- Wide challenge space of bit-width `n + 2` (`2 ^ (n + 2)` strictly exceeds
+`order (bertrandPrime n)`) has negligible collision probability `2 ^ (-(n + 2))`. -/
+private theorem negligible_wide_challenge :
+    Negligible fun n => (1 / 2 ^ (n + 2) : ℝ≥0) := by
+  have hbound : ∀ n, ((1 / 2 ^ (n + 2) : ℝ≥0) : ℝ) ≤ (1 / 2 ^ n : ℝ≥0) := fun n => by
+    push_cast
+    refine div_le_div_of_nonneg_left zero_le_one (by positivity) ?_
+    exact_mod_cast Nat.pow_le_pow_right two_pos (by omega : n ≤ n + 2)
+  negligible using hbound
+
+/-- EUF-CMA of `dvsNativeROMScheme` over Bertrand primes with wide `n + 2`-bit challenges requires
+only `primeFields.DiscreteLog` (no `2 ^ w ≤ q` assumption), exercised on `dvsTestForger`. -/
+private theorem eufCma_bertrand_wide_forger
+    (hDL : primeFields.DiscreteLog fun n => PMF.pure (bertrandPrime n)) :
+    Negligible fun n => Game.succProbability (wordEufCmaGame (encBitString (n + 2))
+      (primeFields.dvsNativeROMScheme n (bertrandPrime n) (n + 2)) (dvsTestForger n)) :=
+  (DiscreteLog.eufCma_dvsNativeROMScheme hDL polynomiallyBounded_bertrandPrime
+    (width := fun n => n + 2) (by fun_prop) negligible_wide_challenge).negligible
+    dvsTestForger dvsTestForger_ppt
+
+example : dvsConcreteError 1 7 5 67 (1 / 64) < 1 :=
+  dvsConcreteError_lt_one (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
+example {εDL : ℕ → ControlTime.ControlProfile → ℝ≥0}
+    (hDL : Game.SuccWithin (primeFields.discreteLogGame fun m => PMF.pure (bertrandPrime m))
+      primeFields.WithinDiscreteLogControl εDL)
+    (hNeg : ∀ B : ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile → Negligible fun n => εDL n B) :
+    (∃ (c e keyC keyD : ℕ) (B : ControlTime.ControlProfile),
+      PolynomiallyBounded B.profile ∧
+      ∀ n : ℕ,
+        (Game.succProbability (wordEufCmaGame (encBitString (n + 2))
+            (primeFields.dvsNativeROMScheme n (bertrandPrime n) (n + 2))
+            (dvsTestForger n)) : ℝ) ≤
+          dvsConcreteError (savedCoinBudget c e keyC keyD n) n (n + 2)
+            (primeFields.order (bertrandPrime n)) (εDL n B)) ∧
+    ROMSignature.EUFCMA (fun n => encBitString (n + 2))
+      (fun n => primeFields.dvsNativeROMScheme n (bertrandPrime n) (n + 2)) := by
+  obtain ⟨c, e, keyC, keyD, B, hB, hbound⟩ :=
+    primeFields.exists_wordEufCmaGame_dvsNative_le_of_controlWithin
+      polynomiallyBounded_bertrandPrime (width := fun n => n + 2) (by fun_prop) dvsTestForger_ppt
+  exact ⟨⟨c, e, keyC, keyD, B, hB, fun n => hbound hDL n⟩,
+    primeFields.eufCma_dvsNativeROMScheme_of_controlWithin
+      polynomiallyBounded_bertrandPrime (width := fun n => n + 2) (by fun_prop)
+      negligible_wide_challenge hDL hNeg⟩
+
+example (n : ℕ) :
+    IsOraclePPT (encProd encBits encBits) dvsZeroQueryForger ∧
+    (1 / 4 : ℝ≥0) =
+      Game.succProbability (wordEufCmaGame (encBitString 2)
+        (primeFields.dvsNativeROMScheme n d7 2) (dvsZeroQueryForger n)) ∧
+    Game.succProbability (wordEufCmaGame (encBitString 4)
+        (primeFields.dvsNativeROMScheme n d7 4) (dvsZeroQueryForger n)) ≤
+      (1 / 7 + 1 / 16 : ℝ≥0) ∧
+    ¬ ROMSignature.EUFCMA (fun _ => encBitString 2)
+        (fun m => primeFields.dvsNativeROMScheme m d7 2) := by
+  have hinv4 : ((2 ^ 2 : ℝ≥0)⁻¹) = 1 / 4 := by
+    apply NNReal.coe_injective
+    push_cast
+    norm_num
+  have hwrapEq : (primeFields.order d7 : ℝ≥0)⁻¹ + (2 ^ 4 : ℝ≥0)⁻¹ = 1 / 7 + 1 / 16 := by
+    rw [show primeFields.order d7 = 7 from rfl]
+    apply NNReal.coe_injective
+    push_cast
+    norm_num
+  have hlo : (1 / 4 : ℝ≥0) ≤ Game.succProbability (wordEufCmaGame (encBitString 2)
+      (primeFields.dvsNativeROMScheme n d7 2) (dvsZeroQueryForger n)) :=
+    hinv4 ▸ primeFields.inv_two_pow_le_succProbability_wordEufCmaGame_dvsZeroQueryForger n d7 2
+  have hhi : Game.succProbability (wordEufCmaGame (encBitString 2)
+      (primeFields.dvsNativeROMScheme n d7 2) (dvsZeroQueryForger n)) ≤ (1 / 4 : ℝ≥0) :=
+    hinv4 ▸ primeFields.succProbability_wordEufCmaGame_dvsNative_zeroQuery_le_of_le n d7 2
+      (by decide) (dvsZeroQueryForger n) (isQueryBounded_dvsZeroQueryForger n)
+  have hwrap : Game.succProbability (wordEufCmaGame (encBitString 4)
+      (primeFields.dvsNativeROMScheme n d7 4) (dvsZeroQueryForger n)) ≤
+        (1 / 7 + 1 / 16 : ℝ≥0) :=
+    hwrapEq ▸ primeFields.succProbability_wordEufCmaGame_dvsNative_zeroQuery_le n d7 4
+      (dvsZeroQueryForger n) (isQueryBounded_dvsZeroQueryForger n)
+  exact ⟨isOraclePPT_dvsZeroQueryForger, le_antisymm hlo hhi, hwrap,
+    primeFields.not_wordEUFCMA_dvsNative_of_not_negligible (fun _ => d7) (fun _ => 2)
+      (Cslib.Crypto.not_negligible_const (c := (1 / 2 ^ 2 : ℝ≥0)) (by norm_num))⟩
+
+example (n : ℕ) :
+    IsOraclePPT (encProd encBits encBits)
+      (primeFields.dvsZeroKeyForger (fun _ => d7) (fun _ => 4)) ∧
+    (∀ pk, (primeFields.dvsZeroKeyForger (fun _ => d7) (fun _ => 4) n pk).IsQueryBounded 1) ∧
+    (13 / 49 : ℝ≥0) ≤
+      Game.succProbability (wordEufCmaGame (encBitString 4)
+        (primeFields.dvsEncodedROMScheme d7 4 (primeFields.dvsIdealKeyGen d7)
+          (primeFields.dvsSampledRand n d7))
+        (primeFields.dvsZeroKeyForger (fun _ => d7) (fun _ => 4) n)) ∧
+    (13 / 49 - 1 / 16 : ℝ≥0) ≤
+      Game.succProbability (wordEufCmaGame (encBitString 4)
+        (primeFields.dvsNativeROMScheme 5 d7 4)
+        (primeFields.dvsZeroKeyForger (fun _ => d7) (fun _ => 4) 5)) := by
+  have hdesc : ComputableInPolyTime (fun _ : ℕ => d7) encUnary primeFields.encDesc :=
+    ComputableInPolyTime.const _
+  have hid := primeFields.succProbability_wordEufCmaGame_dvsIdeal_dvsZeroKeyForger_ge
+    (fun _ => d7) (fun _ => 4) n
+  have hnat := primeFields.succProbability_wordEufCmaGame_dvsNative_dvsZeroKeyForger_ge
+    (fun _ => d7) (fun _ => 4) 5
+  have hq : primeFields.order d7 = 7 := rfl
+  rw [hq] at hid hnat
+  have h13 : (13 / 49 : ℝ≥0) = (2 * (7 : ℝ≥0) - 1) / (7 : ℝ≥0) ^ 2 := by
+    apply NNReal.coe_injective
+    push_cast [NNReal.coe_sub (by norm_num : (1 : ℝ≥0) ≤ 2 * 7)]
+    norm_num
+  have hsub : (13 / 49 - 1 / 16 : ℝ≥0) = (2 * (7 : ℝ≥0) - 1) / (7 : ℝ≥0) ^ 2 - 2 / 2 ^ 5 := by
+    apply NNReal.coe_injective
+    have hle1 : (1 / 16 : ℝ≥0) ≤ 13 / 49 := by
+      rw [← NNReal.coe_le_coe]
+      norm_num
+    have hle2 : (2 / 2 ^ 5 : ℝ≥0) ≤ (2 * (7 : ℝ≥0) - 1) / (7 : ℝ≥0) ^ 2 := by
+      rw [← h13, ← NNReal.coe_le_coe]
+      norm_num
+    rw [NNReal.coe_sub hle1, NNReal.coe_sub hle2, ← h13]
+    push_cast
+    norm_num
+  exact ⟨primeFields.isOraclePPT_dvsZeroKeyForger hdesc (by fun_prop),
+    primeFields.isQueryBounded_dvsZeroKeyForger (fun _ => d7) (fun _ => 4) n,
+    h13 ▸ hid, hsub ▸ hnat⟩
+
+example (n : ℕ) :
+    IsOraclePPT (encProd encBits encBits)
+      (primeFields.dvsBruteForger 7 (fun _ => d7) (fun _ => 4)) ∧
+    (∀ pk, (primeFields.dvsBruteForger 7 (fun _ => d7) (fun _ => 4) n pk).IsQueryBounded 1) ∧
+    wordEufCmaGame (encBitString 4)
+        (primeFields.dvsEncodedROMScheme d7 4 (primeFields.dvsIdealKeyGen d7)
+          (primeFields.dvsSampledRand n d7))
+        (primeFields.dvsBruteForger 7 (fun _ => d7) (fun _ => 4) n) = PMF.pure true ∧
+    (15 / 16 : ℝ≥0) ≤
+      Game.succProbability (wordEufCmaGame (encBitString 4)
+        (primeFields.dvsNativeROMScheme 5 d7 4)
+        (primeFields.dvsBruteForger 7 (fun _ => d7) (fun _ => 4) 5)) := by
+  have hdesc : ComputableInPolyTime (fun _ : ℕ => d7) encUnary primeFields.encDesc :=
+    ComputableInPolyTime.const _
+  have hnat := primeFields.succProbability_wordEufCmaGame_dvsNative_dvsBruteForger_ge 7
+    (fun _ => d7) (fun _ => 4) 5 (by decide)
+  have h15 : (15 / 16 : ℝ≥0) = 1 - 2 / 2 ^ 5 := by
+    apply NNReal.coe_injective
+    have hle : (2 / 2 ^ 5 : ℝ≥0) ≤ 1 := by
+      rw [← NNReal.coe_le_coe]
+      norm_num
+    rw [NNReal.coe_sub hle]
+    push_cast
+    norm_num
+  exact ⟨primeFields.isOraclePPT_dvsBruteForger 7 hdesc (by fun_prop),
+    primeFields.isQueryBounded_dvsBruteForger 7 (fun _ => d7) (fun _ => 4) n,
+    primeFields.wordEufCmaGame_dvsIdeal_dvsBruteForger_eq_pure_true 7 (fun _ => d7) (fun _ => 4) n
+      (by decide),
+    h15 ▸ hnat⟩
+
+example :
+    Game.IndistinguishableWithin
+      (fun D m => primeFields.dvsNonTransferRealGame m d7 3 2 4
+        (fun _ s => PMF.pure (fun _ => false, s)) () D)
+      (fun D m => primeFields.dvsNonTransferSimGame m d7 3 2 4
+        (fun _ s => PMF.pure (fun _ => false, s)) () D)
+      (fun _ (Q : ℕ) D => OracleComp.IsCostBounded
+        (Sum.elim (fun _ => 0) (signingCost (M := List Bool) (Query := List Bool))) D Q)
+      (fun m Q => 6 * (Q : ℝ≥0) / 2 ^ m) ∧
+    Game.advantage
+      (primeFields.dvsNonTransferRealGame 0 d7 3 1 1
+        (fun _ s => PMF.pure (fun _ => false, s)) () (dvsOneSignZeroS1Distinguisher 3))
+      (primeFields.dvsNonTransferSimGame 0 d7 3 1 1
+        (fun _ s => PMF.pure (fun _ => false, s)) () (dvsOneSignZeroS1Distinguisher 3)) =
+      (3 / 32 : ℝ≥0) ∧
+    0 < Game.advantage
+      (primeFields.dvsNonTransferRealGame 0 d7 3 1 1
+        (fun _ s => PMF.pure (fun _ => false, s)) () (dvsOneSignZeroS1Distinguisher 3))
+      (primeFields.dvsNonTransferSimGame 0 d7 3 1 1
+        (fun _ s => PMF.pure (fun _ => false, s)) () (dvsOneSignZeroS1Distinguisher 3)) ∧
+    ¬ Game.IndistinguishableWithin
+      (fun D m => primeFields.dvsNonTransferRealGame m d7 3 1 1
+        (fun _ s => PMF.pure (fun _ => false, s)) () D)
+      (fun D m => primeFields.dvsNonTransferSimGame m d7 3 1 1
+        (fun _ s => PMF.pure (fun _ => false, s)) () D)
+      (fun _ (Q : ℕ) D => OracleComp.IsCostBounded
+        (Sum.elim (fun _ => 0) (signingCost (M := List Bool) (Query := List Bool))) D Q)
+      (fun _ _ => (1 / 16 : ℝ≥0)) := by
+  have hraw := primeFields.advantage_dvsNonTransfer_oneSignZeroS1_eq 0 d7 3 (by decide)
+  have hpos := primeFields.advantage_dvsNonTransfer_oneSignZeroS1_pos 0 d7 3 (by decide)
+  have hlen : (encNat (primeFields.order d7)).length = 3 := by decide
+  have hval : (((((d7 : ℕ) - 2 ^ (0 + 3) % (d7 : ℕ)) *
+      (2 ^ (0 + 3) / (d7 : ℕ)) : ℕ) : ℝ≥0) / ((2 ^ (0 + 3) : ℕ) : ℝ≥0) ^ 2) = 3 / 32 := by
+    rw [show (d7 : ℕ) = 7 from rfl]
+    apply NNReal.coe_injective
+    push_cast
+    norm_num
+  dsimp only at hraw
+  rw [hlen, hval] at hraw
+  refine ⟨primeFields.dvsNonTransfer_indistinguishableWithin_of_signQueries d7 3 2 4
+      (fun _ s => PMF.pure (fun _ => false, s)) () _ (fun _ Q => Q) (fun _ _ _ h => h),
+    hraw, hpos, fun h => ?_⟩
+  have hle := h 0 1 (dvsOneSignZeroS1Distinguisher 3)
+    (isCostBounded_dvsOneSignZeroS1Distinguisher 3)
+  rw [hraw] at hle
+  rw [← NNReal.coe_le_coe] at hle
+  norm_num at hle
+
+end Computational
 
 end CslibFrontierTests.Crypto.DesignatedVerifierSig
 
@@ -672,8 +1002,8 @@ Concrete `decide` and numeric boundary tests in `ZMod 7` (`PrimeFieldGroups.prim
 
 namespace CslibFrontierTests.Crypto.KurosawaDesmedt
 
-open Cslib Cslib.Crypto Cslib.Crypto.KurosawaDesmedt Probability
-  CslibFrontierTests.Crypto.PrimeFieldGroups
+open Cslib Cslib.Crypto Cslib.Crypto.KurosawaDesmedt Cslib.Crypto.PrimeOrderGroupFamily
+  Probability Turing.MultiTapeTM CslibFrontierTests.Crypto.PrimeFieldGroups
 open scoped NNReal
 
 /-- The prime `7` as group parameters. -/
@@ -758,6 +1088,120 @@ example :
   refine ⟨hle, ?_⟩
   rw [hddh1, hddh2, hinv]
   norm_num
+
+/- ### Concrete finite-control slack, degenerate-KDF refutation, and order sharpness -/
+
+example :
+    kdRawSlack primeFields (fun _ => d₇) 5 < 1 ∧
+    kdKemSlack primeFields (fun _ => d₇) 6 < 1 ∧
+    (0 : ℝ≥0) < (primeFields.order d₇ : ℝ≥0)⁻¹ -
+      (primeFields.order d₇ : ℝ≥0)⁻¹ * (primeFields.order d₇ : ℝ≥0)⁻¹ ∧
+    ((primeFields.order d₇ : ℝ≥0)⁻¹ -
+      (primeFields.order d₇ : ℝ≥0)⁻¹ * (primeFields.order d₇ : ℝ≥0)⁻¹ =
+      Experiment.advantage
+        ((kdKEM primeFields d₇ tag₇).cpaExperiment
+          ((fun ζ : ZMod (primeFields.order d₇) => ζ • primeFields.generator d₇) <$>
+            ($ᵗ ZMod (primeFields.order d₇)))
+          (kdZeroCiphertextAdv primeFields 0 d₇) false)
+        ((kdKEM primeFields d₇ tag₇).cpaExperiment
+          ((fun ζ : ZMod (primeFields.order d₇) => ζ • primeFields.generator d₇) <$>
+            ($ᵗ ZMod (primeFields.order d₇)))
+          (kdZeroCiphertextAdv primeFields 0 d₇) true)) := by
+  refine ⟨?_, ?_, ?_, (advantage_kdKEM_zeroCiphertext_eq primeFields d₇ tag₇).symm⟩
+  · have hinv : (primeFields.order d₇ : ℝ≥0)⁻¹ = (7 : ℝ≥0)⁻¹ := rfl
+    simp only [kdRawSlack, hinv]
+    norm_num
+  · have hinv : (primeFields.order d₇ : ℝ≥0)⁻¹ = (7 : ℝ≥0)⁻¹ := rfl
+    simp only [kdKemSlack, hinv]
+    norm_num
+  · have hinv : (primeFields.order d₇ : ℝ≥0)⁻¹ = (7 : ℝ≥0)⁻¹ := rfl
+    rw [hinv]
+    norm_num
+
+example (tagNat : PrimeDesc × List Bool × List Bool → ℕ) :
+    IsPPT encBool (constKdfKEMDistinguisher 2) ∧
+    (kdZeroCiphertextAdv primeFields).IsPPT ∧
+    Game.advantage
+      (ProbComp.eval (Encryption.kemRealGame (kdKeyGenProb primeFields (fun _ => d₇))
+        (kdEncapsProb primeFields tagNat (fun _ => List.replicate 2 false) (fun _ => d₇))
+        (constKdfKEMDistinguisher 2) 0))
+      (ProbComp.eval (Encryption.kemIdealGame (fun _ => 2) (kdKeyGenProb primeFields (fun _ => d₇))
+        (kdEncapsProb primeFields tagNat (fun _ => List.replicate 2 false) (fun _ => d₇))
+        (constKdfKEMDistinguisher 2) 0)) = 1 - (1 : ℝ≥0) / 2 ^ 2 ∧
+    ∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ¬ Game.IndistinguishableWithin
+          (fun D m => ProbComp.eval (Encryption.kemRealGame (kdKeyGenProb primeFields (fun _ => d₇))
+            (kdEncapsProb primeFields tagNat (fun _ => List.replicate 2 false) (fun _ => d₇)) D m))
+          (fun D m => ProbComp.eval (Encryption.kemIdealGame (fun _ => 2)
+            (kdKeyGenProb primeFields (fun _ => d₇))
+            (kdEncapsProb primeFields tagNat (fun _ => List.replicate 2 false) (fun _ => d₇)) D m))
+          WithinDistinguisherControl
+          (fun _ B' => min (B'.profile 0 / 2 ^ 10 : ℝ≥0) (1 / 2 : ℝ≥0)) := by
+  refine ⟨isPPT_constKdfKEMDistinguisher 2, isPPT_kdZeroCiphertextAdv primeFields,
+    advantage_kemGame_constExtract_eq primeFields 2 tagNat (fun _ => d₇) 0, ?_⟩
+  obtain ⟨B, hB, hnot⟩ :=
+    not_kemEncapsProb_indistinguishableWithin_of_constExtract primeFields 2 tagNat (fun _ => d₇)
+  refine ⟨B, hB, hnot (ε := fun _ B' => min (B'.profile 0 / 2 ^ 10 : ℝ≥0) (1 / 2 : ℝ≥0)) 0 ?_⟩
+  refine (min_le_right _ _).trans_lt ?_
+  rw [← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)]
+  norm_num
+
+example (d : ℕ → PrimeDesc)
+    (hDDH : Game.IndistinguishableWithin (primeFields.ddhRealGame fun m => PMF.pure (d m))
+      (primeFields.ddhRandomGame fun m => PMF.pure (d m)) (WithinDDHControl primeFields)
+      (fun n _ => ((2 : ℝ≥0) ^ n)⁻¹))
+    (hKDF : Game.IndistinguishableWithin
+      (primeFields.kdfRealGame (fun m => PMF.pure (d m)) Prod.snd)
+      (primeFields.kdfIdealGame (fun m => PMF.pure (d m)) (fun _ => 2))
+      (WithinKDFControl primeFields) (fun n _ => ((2 : ℝ≥0) ^ n)⁻¹)) :
+    (∀ D : Distinguisher, IsPPT encBool D →
+      Negligible fun n =>
+        Game.advantage
+          (ProbComp.eval (Encryption.kemRealGame (kdKeyGenProb primeFields d)
+            (kdEncapsProb primeFields (fun p => p.2.1.length) Prod.snd d) D n))
+          (ProbComp.eval (kdRawIdealGame primeFields (fun p => p.2.1.length) Prod.snd d D n))) ∧
+    Encryption.KEMINDCPA (fun _ => 2) (kdKeyGenProb primeFields d)
+      (kdEncapsProb primeFields (fun p => p.2.1.length) Prod.snd d) := by
+  let tagLen : PrimeDesc × List Bool × List Bool → ℕ := fun p => p.2.1.length
+  have htag : ComputableInPolyTime tagLen (encTagInput primeFields) encNat := by
+    realize_ppt [tagLen]
+  have hH : ComputableInPolyTime (Prod.snd : PrimeDesc × List Bool → List Bool)
+      (encProd primeFields.encDesc encBits) encBits := ComputableInPolyTime.snd _ _
+  have hDDH₁ : Game.IndistinguishableWithin (primeFields.ddhRealGame fun _ => PMF.pure d₇)
+      (primeFields.ddhRandomGame fun _ => PMF.pure d₇) (WithinDDHControl primeFields)
+      (fun _ _ => 1) := fun _ _ _ _ => Game.advantage_le_one _ _
+  have hKDF₁ : Game.IndistinguishableWithin
+      (primeFields.kdfRealGame (fun _ => PMF.pure d₇) Prod.snd)
+      (primeFields.kdfIdealGame (fun _ => PMF.pure d₇) (fun _ => 2)) (WithinKDFControl primeFields)
+      (fun _ _ => 1) := fun _ _ _ _ => Game.advantage_le_one _ _
+  obtain ⟨kW, sW, cW, dW, _, _, _, _, _, _, _, _, hraw⟩ :=
+    kdRaw_indistinguishableWithin_of_control htag hH hDDH₁
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hkem⟩ :=
+    kdEncapsProb_indistinguishableWithin_of_control htag hH hDDH₁ hKDF₁
+  obtain ⟨B, hB, hwB⟩ := ControlTime.exists_withinControlProfile_of_isPPTOn
+    (isPPT_constKdfKEMDistinguisher 2)
+  have hW₁ : ∃ k₀ s₀ c₀ d₀ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧
+      WithinChallengeControl primeFields 0 (ControlTime.prepareControlProfile k₀ s₀ c₀ d₀ B)
+        (wordToChallengeAdv primeFields Prod.snd (constKdfKEMDistinguisher 2)) := by
+    obtain ⟨k₀, s₀, c₀, d₀, hc₀, hd₀, hlift⟩ :=
+      exists_withinControlProfile_wordToChallengeAdv primeFields hH
+    exact ⟨k₀, s₀, c₀, d₀, hc₀, hd₀, hlift 0 B _ (hwB 0)⟩
+  obtain ⟨_, _, _, _, _, _, hch⟩ := hW₁
+  obtain ⟨_, _, _, _, _, _, hddhA⟩ := exists_withinControlProfile_kdCPAToDDH primeFields htag
+  obtain ⟨_, _, _, _, _, _, hddhR⟩ := exists_withinControlProfile_kdCPAToDDHRand primeFields
+  obtain ⟨_, _, _, _, _, _, hkdfR⟩ := exists_withinControlProfile_kdRandToKDF primeFields
+  have _ := hddhA 0 _ _ hch
+  have _ := hddhR 0 _ _ hch
+  have _ := hkdfR 0 B _ (hwB 0)
+  have _ := ControlTime.polynomiallyBounded_samplePrepareSteps (c := 1) (d := 1)
+    (ControlTime.polynomiallyBounded_prepareSteps (c := cW) (d := dW) hB)
+  have _ := hraw 5 B (constKdfKEMDistinguisher 2) (hwB 5)
+  have _ := hkem 6 B (constKdfKEMDistinguisher 2) (hwB 6)
+  have hneg : ∀ b : ControlTime.ControlProfile, PolynomiallyBounded b.profile →
+      Negligible fun n => ((2 : ℝ≥0) ^ n)⁻¹ := fun _ _ => negligible_inv_two_pow
+  have _ := kdf_of_controlWithin hKDF hneg
+  exact ⟨kdRawKEM_indcpa_of_controlWithin hDDH hneg htag,
+    kemINDCPA_kdEncapsProb_of_controlWithin hDDH hneg hKDF hneg htag hH⟩
 
 end CslibFrontierTests.Crypto.KurosawaDesmedt
 

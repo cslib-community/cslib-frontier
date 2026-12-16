@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature
+import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Realize
 import CslibFrontier.Tactic.PPT
 
@@ -730,11 +731,12 @@ example :
         IsOraclePPTOn
           (Operation := (WordInterface.exec (jucPartyPort 2) (jucRealNetPort 2)).Channel)
           encEnvParam ((WordInterface.exec (jucPartyPort 2) (jucRealNetPort 2)).reply q)
-          (get q) := by
-      exact (WordInterface.exec (jucPartyPort 2)
-        (jucRealNetPort 2)).isOraclePPTOn_lowerWith_query
-        (query := fun _ : EnvParam => q) (limit := EnvParam.replyBound) (.const _) (.const _)
-        (by fun_prop)
+          (get q) :=
+      IsOraclePPTOn.iff_encoded.mpr <|
+        (WordInterface.exec (jucPartyPort 2)
+          (jucRealNetPort 2)).isOraclePPTOn_lowerWith_query
+          (query := fun _ : EnvParam => q) (limit := EnvParam.replyBound) (.const _) (.const _)
+          (by fun_prop)
     have hthen (q : (Fin 2 × SubSessionInput (Fin 2) SigInput) ⊕ JucRoutedQ 2)
         {rest : EnvParam → FunctionOracleComp
           (WordInterface.exec (jucPartyPort 2) (jucRealNetPort 2)).Channel Bool}
@@ -785,6 +787,26 @@ example :
   obtain ⟨Sim, w⟩ :=
     jucSig_emulatesOn_admissible 2 (jucRealNetPort 2) (dummyAdversary 2 _ _) hdummy
   exact ⟨Sim, w.eligible, w.close ∅ _ htest⟩
+
+/-- Concrete `0`-error `Game.IndistinguishableWithin` client on the 8-query environment
+`twoSessionEnv`, exercising both `jucSig_dummy_indistinguishableWithin` and
+`jucSig_indistinguishableWithin` across arbitrary static corruption `C` and sampler `draw`. -/
+example (C : Finset (Fin 2)) (draw : Computational.Sampler) (κ : ℕ) :
+    Game.advantage
+        (Computational.sampled (exec (jucSigProtocol 2) (dummyAdversary 2 _ _) C twoSessionEnv)
+          draw κ)
+        (Computational.sampled (exec (fsig.multiSession (Fin 2)).toProtocol (jucSigSim 2) C
+          twoSessionEnv) draw κ) = 0 ∧
+      Game.advantage
+          (Computational.sampled (exec (jucSigProtocol 2) (dummyAdversary 2 _ _) C twoSessionEnv)
+            draw κ)
+          (Computational.sampled (exec (fsig.multiSession (Fin 2)).toProtocol
+            (compSim (jucSigSim 2) (dummyAdversary 2 _ _)) C twoSessionEnv) draw κ) = 0 := by
+  have h1 := jucSig_dummy_indistinguishableWithin 2 C draw (fun _ (_ : Unit) _ => True)
+    κ () twoSessionEnv trivial
+  have h2 := jucSig_indistinguishableWithin 2 (dummyAdversary 2 _ _) C draw
+    (fun _ (_ : Unit) _ => True) κ () twoSessionEnv trivial
+  exact ⟨le_antisymm h1 zero_le, le_antisymm h2 zero_le⟩
 
 end Cslib.Crypto.Protocols.UC.JointStateSignaturePPTTests
 

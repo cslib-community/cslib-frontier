@@ -25,9 +25,15 @@ random bits and reads a constant number of proof bits, accepts some proof of eve
 random string, and accepts every proof of a non-member on at most half of the random strings. NP
 is the library's deterministic-verifier class.
 
+This is the nonadaptive verifier model of [Arora and Barak, January 2007 web draft,
+Definition 18.1 and Theorem 18.2][AroraBarak07]. Lean uses `Nat.log 2 n + 1` for the randomness
+bound to cover short inputs, allows any injective instance encoding and reads `false` beyond
+the end of a proof. Taking the identity encoding gives the language version.
+
 ## Proof overview
 
-The inclusion `NP ⊆ PCP(log n, 1)` follows Dinur [Dinur2007]. Every stage after Cook–Levin is a
+The inclusion `NP ⊆ PCP(log n, 1)` follows [Dinur, February 13, 2007 manuscript,
+Theorem 1.1, p. 2][Dinur2007]. Every stage after Cook–Levin is a
 program on explicit constraint graphs (`Cslib.PCP.Encoded.Graph`), with a polynomial-time
 certificate and an exact interpretation as a construction on mathematical constraint graphs
 (`Cslib.PCP.ConstraintGraph`), where its soundness is proved.
@@ -75,10 +81,11 @@ asymptotic.
 ## References
 
 * [I. Dinur, *The PCP theorem by gap amplification*][Dinur2007]
-* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Chapter 11][AroraBarak09]
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, January 2007 web draft,
+  Section 18.1, p. 18.3][AroraBarak07]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity
 
@@ -153,7 +160,7 @@ private theorem exists_pcpVerifier_of_gap {Input : Type} (input : Input ↪ List
       Graph.repeated_accepts_proofOfLabels width repeats encodeLabel decodeLabel
         decode_encodeLabel id (hwellFormed x) labels hlabels random⟩
   · intro x hx proofStr
-    apply (acceptCount_le_half_iff _ _ _).mpr
+    apply (acceptCount_le_half_iff (fun p : Unit × List Bool => V.accepts x proofStr p.2) () _).mpr
     change (((BitString.uniformList (repeats * Nat.clog 2 (graph x).edges.length)).map
       (fun random => (Graph.repeatedEdgeVerifier width repeats decodeLabel id).accepts
         (graph x) proofStr random)) true).toReal ≤ 1 / 2
