@@ -1290,7 +1290,8 @@ private theorem nonMultQ2_accepts_01 : nonMultQ2.Accepts {0, 1} := by
     | ⟨1, _⟩ => ![1, 0]
     | ⟨2, h⟩ => False.elim (by simp at h)
     | ⟨3, h⟩ => False.elim (by simp at h), ?_⟩
-  ext j; fin_cases j <;> decide
+  ext j
+  fin_cases j <;> decide
 
 private theorem nonMultQ2_accepts_12 : nonMultQ2.Accepts {1, 2} := by
   rw [MonotoneSpanProgram.accepts_iff_exists_vecMul]
@@ -1299,7 +1300,8 @@ private theorem nonMultQ2_accepts_12 : nonMultQ2.Accepts {1, 2} := by
     | ⟨1, _⟩ => ![0, 1]
     | ⟨2, _⟩ => ![4, 0]
     | ⟨3, h⟩ => False.elim (by simp at h), ?_⟩
-  ext j; fin_cases j <;> decide
+  ext j
+  fin_cases j <;> decide
 
 private theorem nonMultQ2_accepts_13 : nonMultQ2.Accepts {1, 3} := by
   rw [MonotoneSpanProgram.accepts_iff_exists_vecMul]
@@ -1308,7 +1310,8 @@ private theorem nonMultQ2_accepts_13 : nonMultQ2.Accepts {1, 3} := by
     | ⟨1, _⟩ => ![1, 0]
     | ⟨2, h⟩ => False.elim (by simp at h)
     | ⟨3, _⟩ => ![0, 4], ?_⟩
-  ext j; fin_cases j <;> decide
+  ext j
+  fin_cases j <;> decide
 
 private theorem nonMultQ2_accepts_23 : nonMultQ2.Accepts {2, 3} := by
   rw [MonotoneSpanProgram.accepts_iff_exists_vecMul]
@@ -1317,7 +1320,8 @@ private theorem nonMultQ2_accepts_23 : nonMultQ2.Accepts {2, 3} := by
     | ⟨1, h⟩ => False.elim (by simp at h)
     | ⟨2, _⟩ => ![4, 1]
     | ⟨3, _⟩ => ![4, 0], ?_⟩
-  ext j; fin_cases j <;> decide
+  ext j
+  fin_cases j <;> decide
 
 private theorem nonMultQ2_not_accepts_02 : ¬ nonMultQ2.Accepts {0, 2} := by
   refine MonotoneSpanProgram.not_accepts_of_exists_nullVector nonMultQ2 ![1, 0, 0, 4] rfl ?_
