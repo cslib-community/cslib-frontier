@@ -845,15 +845,15 @@ private theorem card_vertex_liveCircuit_le {σ : Signature.{v}} {n g : ℕ} {p :
   omega
 
 /-- A component `W` of the live network of a fan-in-two program with `se` inner gates has
-`connectedRank W + |readIn W| ≤ se + 1`. -/
-private theorem cycleRankOn_component_add_ncard_readIn_le {σ : Signature.{v}} {U : Type u}
+`connectedRankOn W + |readIn W| ≤ se + 1`. -/
+private theorem connectedRankOn_component_add_ncard_readIn_le {σ : Signature.{v}} {U : Type u}
     {n g : ℕ} {p : Program σ n g} (I : Interpretation σ U) (hfan : p.FanInAtMost 2)
     (v : Compiler.Vertex (liveCircuit p (fun _ => False))) :
     (Compiler.graph (liveCircuit p (fun _ => False))).connectedRankOn
         ((liveNetwork p (fun _ => False) U).component v) +
       ((liveNetwork p (fun _ => False) U).readIn
         ((liveNetwork p (fun _ => False) U).component v)).ncard ≤ p.innerGates.card + 1 :=
-  (Compiler.cycleRankOn_add_ncard_readIn_le (I.withConstants ((unitLedger p I).readout ()))
+  (Compiler.connectedRankOn_add_ncard_readIn_le (I.withConstants ((unitLedger p I).readout ()))
     (fun _ => univ) (fanInAtMost_liveCircuit hfan)
     ((liveNetwork p (fun _ => False) U).edgeCut_component v)
     ((liveNetwork p (fun _ => False) U).ncard_component_le_ncard_touching_add_one v)).trans_eq
@@ -1289,7 +1289,7 @@ private theorem eventually_agreement_thresholdTop_le_of_rate {A : ℝ} (hA : 0 <
           push_cast
           exact step_exponent_le hA hε₀.le hη (div_mul_cancel₀ _ (by positivity))
             (mul_div_cancel₀ _ (by positivity)) hsize hV_le (hlay s hs s le_rfl (by omega)).2
-            (cycleRankOn_component_add_ncard_readIn_le I hfan _)
+            (connectedRankOn_component_add_ncard_readIn_le I hfan _)
     · refine (Nat.cast_le_one.mpr <| (ncard_le_ncard (t := B₀.edges V)
         (image_subset_iff.mpr fun x hx => B₀.edgeOf_mem_edges hx V.lt_succ_self) (toFinite _)).trans
         (((L.network ()).ncard_edges_last_le lay).trans_eq <| by
@@ -1855,7 +1855,7 @@ theorem eventually_lt_innerSize_thresholdTree_quadForm_of_layoutBound {A : ℝ} 
           Fintype.card_fin]
       cast_linarith only [hsum_n, hclosed_small Wᶜ hWc_cut (by omega)]
   have hρW : ((Compiler.graph lc).connectedRankOn W : ℝ) ≤ p.innerGates.card - n + d n + 1 := by
-    cast_linarith only [cycleRankOn_component_add_ncard_readIn_le I hfan (lay.symm ⟨s, hs_lt⟩),
+    cast_linarith only [connectedRankOn_component_add_ncard_readIn_le I hfan (lay.symm ⟨s, hs_lt⟩),
       hW_large]
   have hAse : 2 * A * p.innerGates.card ≤ (2 * A + 1 - 2 * A * ε) * n := by
     have := mul_le_mul_of_nonneg_left hsize (by positivity : (0 : ℝ) ≤ 2 * A)

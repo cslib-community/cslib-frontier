@@ -760,9 +760,13 @@ private abbrev encIntCodePair : IntCodePair ↪ List Bool :=
 
 /-- Certificate for polynomial interpolation along a line through the input matrix. -/
 private structure LineCert where
+  /-- Candidate prime `p` for evaluating the numerator and denominator modulo `p`. -/
   modulus : ℕ
+  /-- Row-major entries of the direction matrix `R` in the line `A + tR`. -/
   direction : List ℕ
+  /-- Proposed strictly increasing values of `t` below `p` where the denominator is nonzero. -/
   nodes : List ℕ
+  /-- Claimed coefficients of `perm (A + tR)` modulo `p`, constant term first. -/
   coeffs : List ℕ
 
 private enc_structure encLineCert : LineCert where
@@ -779,8 +783,11 @@ private theorem encLineCert_eq (c : LineCert) :
 
 /-- Raw numerator/denominator chains, a denominator nonzero witness, and a line certificate. -/
 private structure RatWitness where
+  /-- Numerator and denominator circuit codes for each matrix size, starting at size zero. -/
   pairs : List IntCodePair
+  /-- Witness for the verifier that checks all denominator polynomials are nonzero. -/
   nonzero : List Bool
+  /-- Interpolation certificate for the pair at the input matrix size. -/
   line : LineCert
 
 private enc_structure encRatWitness : RatWitness where
@@ -1103,17 +1110,17 @@ private def decoderLineCert : Decoder encLineCert :=
     (Decoder.pair Decoder.nat
       (Decoder.pair (Decoder.list Decoder.nat)
         (Decoder.pair (Decoder.list Decoder.nat) (Decoder.list Decoder.nat))))
-    (fun p => { modulus := p.1, direction := p.2.1, nodes := p.2.2.1, coeffs := p.2.2.2 })
+    (fun (modulus, direction, nodes, coeffs) => { modulus, direction, nodes, coeffs })
     (fun c => (c.modulus, c.direction, c.nodes, c.coeffs))
-    (fun _ => rfl) (fun _ => rfl)
+    (fun _ => rfl) (fun (_, _, _, _) => rfl)
 
 private def decoderRatWitness : Decoder encRatWitness :=
   Decoder.map
     (Decoder.pair (Decoder.list (Decoder.pair intCodeDecoder intCodeDecoder))
       (Decoder.pair Decoder.bits decoderLineCert))
-    (fun p => { pairs := p.1, nonzero := p.2.1, line := p.2.2 })
+    (fun (pairs, nonzero, line) => { pairs, nonzero, line })
     (fun w => (w.pairs, w.nonzero, w.line))
-    (fun _ => rfl) (fun _ => rfl)
+    (fun _ => rfl) (fun (_, _, _) => rfl)
 
 private abbrev decoderPermInst : Decoder encPermInst :=
   Decoder.pair (Decoder.list (Decoder.list Decoder.bool)) Decoder.nat

@@ -356,10 +356,10 @@ private theorem eventually_compiledQuantumNet_contradiction {d : ℕ} {A : ℝ} 
     hsize_orig.trans (mul_le_mul_of_nonneg_right
       (by linarith [min_le_left ε (w_r / (2 * c_edge * A))]) (Nat.cast_nonneg n))
   have hρ_r (Comp : Set net.V) (hcut : net.G.edgeCut Comp = ∅)
-      (hconn : Comp.ncard ≤ (net.G.touching Comp).ncard + 1) :
+      (hcard : Comp.ncard ≤ (net.G.touching Comp).ncard + 1) :
       w_r * (net.G.connectedRankOn Comp : ℝ) + ({j | leaf j ∈ Comp}.ncard : ℝ) ≤
         w_r * ((twoQubitCount C : ℝ) + 1) := by
-    dsimp only [w_r]; exact_mod_cast hρ_comp Comp hcut hconn
+    dsimp only [w_r]; exact_mod_cast hρ_comp Comp hcut hcard
   obtain ⟨lay, hlay⟩ := hC_lay net.V net.E net.G net.loopless net.maxDeg
   have hn_nn : (0 : ℝ) ≤ n := Nat.cast_nonneg n
   have hm_pos : 1 ≤ m_fn n := mod_cast
@@ -424,10 +424,10 @@ private theorem eventually_hardMatrix_contradiction {d : ℕ} {A : ℝ} (hA : 0 
   filter_upwards [hev] with n ⟨hn24, hcontra⟩
   exact ⟨hn24, fun net leaf hsize hcr hρ =>
     hcontra net leaf (by simpa only [Nat.cast_one] using hsize) hcr
-      fun Comp hcut hconn => by simpa only [one_mul] using hρ Comp hcut hconn⟩
+      fun Comp hcut hcard => by simpa only [one_mul] using hρ Comp hcut hcard⟩
 
 /-- Shared exponential-decay driver on `hardMatrix n`: converts a single-cut inequality
-`val_sq * 2 ^ cutRank ≤ 4 * 2 ^ (c_edge * edgeCut)` and component cycle-rank bound into
+`val_sq * 2 ^ cutRank ≤ 4 * 2 ^ (c_edge * edgeCut)` and a bound on `connectedRankOn` into
 `val_sq ≤ 2 ^ (-γ_sq * n)` below `(1 + 1 / (2 * c_edge * A) - ε) * n` two-qubit gates. -/
 private theorem eventually_hardMatrix_sq_le_of_layoutBound {d : ℕ}
     {A : ℝ} (hA : 0 < A) (hlayout : LayoutBound d A) {c_edge ε : ℝ}
@@ -496,7 +496,7 @@ theorem eventually_abs_quantumCorrelation_hardForm_le_of_layoutBound {d : ℕ} (
     (fun P => by
       rw [Real.rpow_mul two_pos.le, show (2 : ℝ) ^ (2 : ℝ) = 4 by norm_num, Real.rpow_natCast]
       exact net.sq_quantumCorrelation_mul_le x₀ (hardMatrix n) P)
-    net.cycleRank_leafIn_le
+    net.connectedRankOn_leafIn_le
   have hrhs_sq : (2 : ℝ) ^ (-γ_sq * n) = ((2 : ℝ) ^ (-(γ_sq / 2) * n)) ^ 2 := by real_log
   exact (sq_le_sq.mp (hsq.trans_eq hrhs_sq)).trans_eq (abs_of_pos (by positivity))
 
@@ -641,7 +641,7 @@ theorem eventually_lt_twoQubitCount_uqp_hardForm_of_layoutBound {d : ℕ} (hd : 
   classical
   obtain ⟨net⟩ := exists_compiledQuantumNet hd e q_out hmodel
   refine hcontra net net.leafIn (by convert hsize using 3; ring) (fun P => ?_)
-    net.cycleRank_leafIn_le
+    net.connectedRankOn_leafIn_le
   have hsr_up := net.signRank_uqp_le x₀ huqp P
   change Communication.signRank
     (fun a b => BitString.quadForm (hardMatrix n)
@@ -730,7 +730,7 @@ theorem eventually_fidelity_phaseState_hardMatrix_le_of_layoutBound {d : ℕ} (h
     (fun P => by
       simpa only [one_mul, Real.rpow_natCast] using
         net.sq_fidelity_phaseState_mul_le x₀ (hardMatrix n) P)
-    net.cycleRank_leafOut_le
+    net.connectedRankOn_leafOut_le
 
 /-- **Median-switched quadratic phase-state preparation fidelity decay (`2.787986 n`).** -/
 theorem eventually_fidelity_phaseState_hardMatrix_le_switched {ε : ℝ} (hε : 0 < ε) :
@@ -812,7 +812,7 @@ theorem eventually_lt_twoQubitCount_linear_of_layoutBound {d : ℕ} (hd : d = 3 
   by_contra! hsize
   obtain ⟨net⟩ := exists_compiledQuantumNet hd e (e ⟨0, by omega⟩) hmodel
   refine hcontra net net.leaf2n (by convert hsize using 3; push_cast; field_simp) (fun P => ?_)
-    net.cycleRank_leaf2n_le
+    net.connectedRankOn_leaf2n_le
   simp only [one_mul, zero_mul, Nat.cast_zero, add_zero]
   exact_mod_cast net.cutRank_linBlockMatrix_le x₀ hlin P
 

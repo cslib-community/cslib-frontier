@@ -1360,7 +1360,7 @@ theorem eventually_slicing_surplus {r : ℕ} (hr : 2 ≤ r) {A : ℝ} (hA : 0 < 
       exact_mod_cast Compiler.ncard_frontier_union_add_ncard_readAt_le
         (allOpsInterpretation U) Acc' hr hfan_cq π ht_step
     have hρ : (N.connectedRankOn W : ℝ) + nW ≤ s' + 1 := by
-      have h1 := Compiler.cycleRankOn_add_ncard_readIn_le (allOpsInterpretation U) Acc' hfan_cq
+      have h1 := Compiler.connectedRankOn_add_ncard_readIn_le (allOpsInterpretation U) Acc' hfan_cq
         (N.edgeCut_component (π.symm ⟨t_step, ht_step⟩))
         (N.ncard_component_le_ncard_touching_add_one (π.symm ⟨t_step, ht_step⟩))
       have h : N.connectedRankOn W + nW ≤ (r - 1) * g' + 1 :=

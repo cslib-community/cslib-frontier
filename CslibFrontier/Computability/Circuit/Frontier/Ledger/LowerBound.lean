@@ -119,7 +119,7 @@ theorem eventually_lt_mul_card_of_ledger_min {r : ℕ} (hr : 2 ≤ r) {A : ℝ} 
     exact_mod_cast Compiler.ncard_frontier_union_add_ncard_readAt_le
       (I.withConstants (L.readout 1)) (fun _ => univ) hr hfan' π ht
   have hρ : (N.connectedRankOn W : ℝ) + nW ≤ s + 1 := by
-    have h := hse ▸ Compiler.cycleRankOn_add_ncard_readIn_le (I.withConstants (L.readout 1))
+    have h := hse ▸ Compiler.connectedRankOn_add_ncard_readIn_le (I.withConstants (L.readout 1))
       (fun _ => univ) hfan' (N.edgeCut_component (π.symm ⟨t, ht⟩))
       (N.ncard_component_le_ncard_touching_add_one (π.symm ⟨t, ht⟩))
     simp only [s]

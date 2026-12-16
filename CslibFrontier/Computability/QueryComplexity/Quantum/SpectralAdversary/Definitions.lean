@@ -56,18 +56,6 @@ insufficient for worst-case success `2/3`. -/
     (R : (ι → α) → β → Prop) (Γ : Matrix (ι → α) (ι → α) ℝ) : Prop :=
   ∀ x y, Γ x y ≠ 0 → P x ∧ P y ∧ x ≠ y ∧ ∀ b, ¬(R x b ∧ R y b)
 
-/-- Pairwise intersection of valid output sets forces every disjoint-output adversary to
-vanish, even if no one output is valid for every input. -/
-theorem IsRelAdversaryMatrix.eq_zero_of_pairwise_overlap {ι α β : Type*}
-    {P : (ι → α) → Prop} {R : (ι → α) → β → Prop}
-    {Γ : Matrix (ι → α) (ι → α) ℝ} (hΓ : IsRelAdversaryMatrix P R Γ)
-    (h : ∀ x y, P x → P y → ∃ b, R x b ∧ R y b) : Γ = 0 := by
-  ext x y
-  by_contra hne
-  obtain ⟨hx, hy, _, hdisj⟩ := hΓ x y hne
-  obtain ⟨b, hb⟩ := h x y hx hy
-  exact hdisj b hb
-
 /-- Support condition for an adversary matrix of a partial function `(P, f)` on `ι → α`: every
 nonzero entry `(x, y)` connects valid inputs with distinct outputs. -/
 @[expose] def IsAdversaryMatrix {ι α β : Type*} (P : (ι → α) → Prop) (f : (ι → α) → β)

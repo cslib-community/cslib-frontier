@@ -42,9 +42,10 @@ layouts whose width is at most a fixed multiple `A` of their cycle rank, up to l
 A set of vertices `W` is *closed* when no edge leaves it: `G.edgeCut W = ∅`. Connected
 components (`Multigraph.component`) are closed, and adding a disjoint closed set to a set of
 vertices does not change its edge cut (`Multigraph.edgeCut_union_of_edgeCut_eq_empty`).
-For a closed set `W`, the expression `|E(W)| + 1 - |W|` counts edges with an endpoint
-in `W` (`Multigraph.connectedRankOn`). It equals the connected rank expression for the
-induced graph (`Multigraph.induce`).
+Let `E(W)` denote the edges with an endpoint in `W`. For closed `W` these are exactly the edges of
+the induced graph. The expression `|E(W)| + 1 - |W|` (`Multigraph.connectedRankOn`) gives its
+cycle rank when it is connected. For two disjoint cycles the expression is one, but the cycle
+rank is two.
 
 ## Main definitions
 
@@ -237,7 +238,7 @@ theorem coe_incidence_ends [Fintype E] [DecidableEq V] (v : V) :
     Sym2.mk_isDiag_iff, mem_inter_iff, mem_incidenceSet, mem_ofPred_eq]
   exact and_congr_left' (or_congr eq_comm eq_comm)
 
-/-! ### Cycle rank of a set of vertices -/
+/-! ### The connected rank expression on a vertex set -/
 
 /-- The truncated expression `|E(W)| + 1 - |W|`, where `E(W)` are the edges with an endpoint
 in `W`. For a connected component it is the number of independent cycles of the component; it
