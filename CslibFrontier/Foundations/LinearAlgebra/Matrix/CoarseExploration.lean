@@ -19,42 +19,46 @@ import Mathlib.Tactic.Ring
 /-!
 # Coarse Exploration, Approximate Square Roots, and Definite-Operator Obstruction
 
-Mathematical bridge from the single-step noise-adjustment primitives of
-`CslibFrontier.Foundations.LinearAlgebra.Matrix.NoiseAdjustment` to the multi-epoch exploration
-loop and definite-operator analysis of [AnthropicLattices2026P04], Sections 4, 5.2, and 7.1
-(Definition 4.1, remark after Definition 4.2, Algorithm 5.5, Proposition 5.6, and Lemma 7.1,
-pp. 17–18, 20–23, 27–28):
+Abstract, deterministic (`noncomputable`) intermediate steps and helpers toward the multi-epoch
+exploration loop and definite-operator analysis of [AnthropicLattices2026P04], Sections 4, 5.2,
+and 7.1 (Definition 4.1, remark after Definition 4.2, Algorithm 5.5, Proposition 5.6, and Lemma 7.1,
+pp. 17–18, 22–23, 27), building on the single-step primitives of
+`CslibFrontier.Foundations.LinearAlgebra.Matrix.NoiseAdjustment`. These declarations do not
+formalize the probabilistic Lemma 4.9 expansion, an executable/polynomial-time Algorithm 5.5, or
+the full Proposition 5.6 / Lemma 7.1 endpoints; downstream integration is tracked in #16720:
 
-1. **Approximate matrix square roots (§4 Definition 4.1 and p. 18):** `Matrix.IsApproxSqrt α N Φ`
-   records `α • N ≤ Φ * Φᵀ ≤ N`. Every positive-definite `N` admits `CFC.sqrt N` as an exact
-   invertible witness (`Matrix.PosDef.isApproxSqrt_sqrt`), any approximate square root with `0 < α`
-   is automatically invertible (`Matrix.IsApproxSqrt.isUnit_det`), and for arbitrary `α : ℝ` every
-   approximate square root of a positive-definite matrix satisfies `α • 1 ≤ Φᵀ * N⁻¹ * Φ ≤ 1`
-   (`Matrix.IsApproxSqrt.inv_conj_bounds`), discharging the conditioning hypothesis of
-   `Matrix.PosDef.log_det_rankOne_gain_linear`.
-2. **Definite-operator obstruction to still directions (§7.1 Lemma 7.1, p. 27):** when `B` admits a
-   first-order PSD expansion `Matrix.HasFirstOrderExpansion B Θ C` (`0 < C`) and `Θ` is
-   `±γ`-definite, every unit vector `z` exhibits variation at least `γ² / (4 C)` at step size
-   `γ / (2 C)` (`Matrix.HasFirstOrderExpansion.le_abs_rankOne_of_definite`), ruling out `2ε`-still
-   unit directions whenever `γ = 3 / 4 * τ` and `ε ≤ τ² / (32 C)`
+1. **Approximate matrix square roots (after §4 Definition 4.1 and p. 18):**
+   `Matrix.IsApproxSqrt α N Φ` records `α • N ≤ Φ * Φᵀ ≤ N`. Every positive-definite `N` admits
+   `CFC.sqrt N` as an exact, `noncomputable` invertible witness (`Matrix.PosDef.isApproxSqrt_sqrt`),
+   any approximate square root with `0 < α` is invertible (`Matrix.IsApproxSqrt.isUnit_det`), and
+   for arbitrary `α : ℝ` every approximate square root of a positive-definite matrix satisfies
+   `α • 1 ≤ Φᵀ * N⁻¹ * Φ ≤ 1` (`Matrix.IsApproxSqrt.inv_conj_bounds`), discharging the
+   conditioning hypothesis of `Matrix.PosDef.log_det_rankOne_gain_linear`.
+2. **Definite-operator obstruction to still directions (steps toward §7.1 Lemma 7.1, p. 27):**
+   assuming the abstract first-order PSD expansion `Matrix.HasFirstOrderExpansion B Θ C` (`0 < C`)
+   and `±γ`-definiteness of `Θ`, every unit vector `z` exhibits variation at least `γ² / (4 C)` at
+   step size `γ / (2 C)` (`Matrix.HasFirstOrderExpansion.le_abs_rankOne_of_definite`), ruling out
+   `2ε`-still unit directions whenever `γ = 3 / 4 * τ` and `ε ≤ τ² / (32 C)`
    (`Matrix.HasFirstOrderExpansion.not_still_of_definite`).
-3. **Dyadic step sizing and single-step synthesis (§5.2 Algorithm 5.5 Steps 3–4, pp. 22–23):**
-   `Cslib.CoarseExploration.dyadicStepBelow` selects `2 ^ ⌊log₂ x⌋`, which lies in `(x / 2, x]` for
-   `x > 0` (`Cslib.CoarseExploration.dyadicStepBelow_bounds`). Combining finite-difference operator
-   recovery with spectral stability yields `(3 / 4) τ`-definiteness of `Θ` from `τ`-definiteness of
-   the polarization estimator (`Matrix.HasFirstOrderExpansion.definite_of_estimator_definite`),
-   while a flat-step dyadic update simultaneously bounds function drift by `2.35 ω τ` and increases
-   `log det N` by at least `0.4 ω` (`Matrix.HasFirstOrderExpansion.flatStep_bounds`).
-4. **Multi-epoch exploration traces and concrete parameter calibration (§5.2 Proposition 5.6(b),
-   pp. 22–23):** `Cslib.CoarseExploration.ExplorationTrace` tracks rank drops (basis trims),
-   flat-direction noise additions inside a potential window `W`, and general PSD updates across
-   epochs, proving the global `flatStep`-count bound `c ≤ n * (1 + W / g)`, cumulative drift bound
-   `δStep * c + (n - f) * ε`, and advantage preservation
-   (`Cslib.CoarseExploration.ExplorationTrace.count_and_drift_le`,
+3. **Dyadic step sizing and single-step synthesis (steps toward §5.2 Algorithm 5.5 Steps 3–4,
+   pp. 22–23):** `Cslib.CoarseExploration.dyadicStepBelow` selects `2 ^ ⌊log₂ x⌋`, which lies in
+   `(x / 2, x]` for `x > 0` (`Cslib.CoarseExploration.dyadicStepBelow_bounds`). Combining
+   finite-difference operator recovery with spectral stability transfers `±τ`-definiteness of the
+   polarization estimator to `±(3 / 4) τ`-definiteness of `Θ`
+   (`Matrix.HasFirstOrderExpansion.definite_of_estimator_definite`), while a flat-step dyadic
+   update bounds function drift by `2.35 ω τ` and increases `log det N` by at least `0.4 ω`
+   (`Matrix.HasFirstOrderExpansion.flatStep_bounds`).
+4. **Multi-epoch exploration traces and concrete parameter calibration (steps toward §5.2
+   Proposition 5.6(b), pp. 22–23):** `Cslib.CoarseExploration.ExplorationTrace` is an abstract
+   trace tracking rank drops (basis trims), flat-direction noise additions inside a potential window
+   `W`, and baseline-preserving monotone PSD noise additions (`psdNoise`, which enforces
+   `t.baseVal = s.baseVal` without incrementing `c`), proving the global `flatStep`-count bound
+   `c ≤ n * (1 + W / g)`, tracked cumulative drift bound `δStep * c + (n - f) * ε`, and endpoint
+   advantage retention (`Cslib.CoarseExploration.ExplorationTrace.count_and_drift_le`,
    `Cslib.CoarseExploration.ExplorationTrace.adv_gt_of_budget`).
    `Cslib.CoarseExploration.operator_and_step_calibration` and
-   `Cslib.CoarseExploration.round_and_drift_budget` verify all seven concrete parameter inequalities
-   of Algorithm 5.5 and Proposition 5.6(b).
+   `Cslib.CoarseExploration.round_and_drift_budget` verify seven concrete parameter inequalities
+   toward Algorithm 5.5 and Proposition 5.6(b).
 
 ## Main definitions
 
@@ -63,35 +67,36 @@ pp. 17–18, 20–23, 27–28):
   power of two not exceeding `x`).
 * `Cslib.CoarseExploration.ExplorationState`: abstract round state
   `(rank, pot, potLower, baseVal)`.
-* `Cslib.CoarseExploration.ExplorationTrace`: multi-epoch inductive trace of flat steps, rank trims,
-  and PSD noise.
+* `Cslib.CoarseExploration.ExplorationTrace`: abstract multi-epoch inductive trace of flat steps,
+  rank trims, and baseline-preserving monotone PSD noise additions.
 
 ## Main results
 
-* `Matrix.PosDef.isApproxSqrt_sqrt`, `Matrix.PosDef.transpose_mul_inv_mul_le_one`,
-  `Matrix.IsApproxSqrt.isUnit_det`, `Matrix.IsApproxSqrt.inv_conj_bounds`: existence, upper
-  inverse-conjugation bound, invertibility for `0 < α`, and two-sided inverse conjugation bounds
-  `α • 1 ≤ Φᵀ * N⁻¹ * Φ ≤ 1` for approximate square roots.
+* `Matrix.PosDef.isApproxSqrt_sqrt`, `Matrix.IsApproxSqrt.isUnit_det`,
+  `Matrix.IsApproxSqrt.inv_conj_bounds`: existence of an exact real witness, invertibility for
+  `0 < α`, and two-sided inverse-conjugation bounds `α • 1 ≤ Φᵀ * N⁻¹ * Φ ≤ 1` for approximate
+  square roots.
 * `Matrix.HasFirstOrderExpansion.le_abs_rankOne_of_definite`,
-  `Matrix.HasFirstOrderExpansion.not_still_of_definite`: lower bound on rank-one variation under
-  definiteness and obstruction to `2ε`-still unit directions (Lemma 7.1 core).
+  `Matrix.HasFirstOrderExpansion.not_still_of_definite`: abstract steps toward §7.1 Lemma 7.1
+  bounding rank-one variation under definiteness and ruling out `2ε`-still unit directions.
 * `Cslib.CoarseExploration.dyadicStepBelow_bounds`,
   `Matrix.HasFirstOrderExpansion.definite_of_estimator_definite`,
-  `Matrix.HasFirstOrderExpansion.flatStep_bounds`: dyadic step sizing, definite-termination
-  transfer (Proposition 5.6(a)), and single-step drift + determinant gain.
+  `Matrix.HasFirstOrderExpansion.flatStep_bounds`: dyadic step sizing and abstract steps toward
+  Proposition 5.6(a) and Algorithm 5.5 Step 4 (definite-termination transfer, single-step drift,
+  and determinant gain).
 * `Cslib.CoarseExploration.ExplorationTrace.abs_baseVal_sub_le`,
   `Cslib.CoarseExploration.ExplorationTrace.count_and_drift_le`,
   `Cslib.CoarseExploration.ExplorationTrace.adv_gt_of_budget`,
   `Cslib.CoarseExploration.operator_and_step_calibration`,
-  `Cslib.CoarseExploration.round_and_drift_budget`: multi-epoch `flatStep`-count/drift bounds,
-  advantage preservation, and concrete §5.2 parameter calibration (Proposition 5.6(b)).
+  `Cslib.CoarseExploration.round_and_drift_budget`: abstract multi-epoch trace steps and concrete
+  §5.2 parameter-calibration helpers toward Proposition 5.6(b).
 
 ## References
 
 * [Anthropic, *Public-key encryption from GapSVP within Õ(n), classically: an adaptive reduction
   to decision LWE in dimension kn with exponential modulus*][AnthropicLattices2026P04], Section 4
   (Definition 4.1 and remark after Definition 4.2, pp. 17–18), Section 5.2 (Algorithm 5.5 and
-  Proposition 5.6, pp. 20–23), and Section 7.1 (Lemma 7.1, pp. 27–28).
+  Proposition 5.6, pp. 22–23), and Section 7.1 (Lemma 7.1, p. 27).
 -/
 
 public section
@@ -102,8 +107,8 @@ open scoped MatrixOrder
 
 namespace Cslib.CoarseExploration
 
-/-- Power of two `2 ^ ⌊log₂ x⌋`: for `x > 0`, the largest power of two not exceeding `x` (used in
-[AnthropicLattices2026P04], Algorithm 5.5 Step 4, p. 22, to select
+/-- Power of two `2 ^ ⌊log₂ x⌋`: for `x > 0`, the largest power of two not exceeding `x`
+(real-valued helper after [AnthropicLattices2026P04], Algorithm 5.5 Step 4, p. 22, to select
 `c ∈ (ω / (2 ‖z‖²), ω / ‖z‖²]`). -/
 @[expose] noncomputable def dyadicStepBelow (x : ℝ) : ℝ :=
   (2 : ℝ) ^ ⌊Real.logb 2 x⌋
@@ -136,14 +141,15 @@ namespace Matrix
 
 section ApproxSqrt
 
-/-- `Φ` is an `α`-approximate square root of `N` when `α • N ≤ Φ * Φᵀ ≤ N`
-([AnthropicLattices2026P04], Definition 4.1, p. 17, where `α = 0.99`). -/
+/-- Abstract `α`-approximate square-root predicate `α • N ≤ Φ * Φᵀ ≤ N` (after
+[AnthropicLattices2026P04], Definition 4.1, p. 17, where `α = 0.99`). -/
 @[expose] def IsApproxSqrt {ι : Type*} [Fintype ι] (α : ℝ) (N Φ : Matrix ι ι ℝ) : Prop :=
   α • N ≤ Φ * Φᵀ ∧ Φ * Φᵀ ≤ N
 
-/-- For every real positive-definite matrix `N` and `α ≤ 1`, the principal square root `CFC.sqrt N`
-is invertible and satisfies `IsApproxSqrt α N (CFC.sqrt N)` ([AnthropicLattices2026P04],
-Section 4, p. 18). -/
+/-- Helper after [AnthropicLattices2026P04], Section 4 (p. 18; exact `noncomputable` real witness,
+not a rational or efficiently computable approximate square root, leaving #16720 open): for every
+real positive-definite matrix `N` and `α ≤ 1`, the principal square root `CFC.sqrt N` is
+invertible and satisfies `IsApproxSqrt α N (CFC.sqrt N)`. -/
 theorem PosDef.isApproxSqrt_sqrt {ι : Type*} [Fintype ι] [DecidableEq ι] {N : Matrix ι ι ℝ}
     (hN : N.PosDef) {α : ℝ} (hα : α ≤ 1) :
     IsUnit (CFC.sqrt N).det ∧ IsApproxSqrt α N (CFC.sqrt N) := by
@@ -171,7 +177,7 @@ theorem IsApproxSqrt.isUnit_det {ι : Type*} [Fintype ι] [DecidableEq ι] {α :
   exact isUnit_iff_ne_zero.mpr fun h0 => by simp [h0] at hdet
 
 /-- If `N.PosDef` and `Φ * Φᵀ ≤ N`, then `Φᵀ * N⁻¹ * Φ ≤ 1`. -/
-theorem PosDef.transpose_mul_inv_mul_le_one {ι : Type*} [Fintype ι] [DecidableEq ι]
+private theorem PosDef.transpose_mul_inv_mul_le_one {ι : Type*} [Fintype ι] [DecidableEq ι]
     {N Φ : Matrix ι ι ℝ} (hN : N.PosDef) (h : Φ * Φᵀ ≤ N) :
     Φᵀ * N⁻¹ * Φ ≤ 1 := by
   rcases isEmpty_or_nonempty ι with hEmpty | hNe
@@ -273,9 +279,9 @@ end ApproxSqrt
 
 section DefiniteObstruction
 
-/-- Lower bound on rank-one variation under a definite first-order operator
-([AnthropicLattices2026P04], Section 7.1, Lemma 7.1 core, p. 27): if `B` admits a first-order PSD
-expansion with symmetric operator `Θ` and constant `C > 0`, and `Θ` is `±γ`-definite (`0 ≤ γ`),
+/-- Abstract step toward [AnthropicLattices2026P04], Section 7.1, Lemma 7.1 (p. 27; conditional on
+`HasFirstOrderExpansion`, not Lemma 7.1 itself, leaving #16720 open): if `B` admits a first-order
+PSD expansion with symmetric operator `Θ` and constant `C > 0`, and `Θ` is `±γ`-definite (`0 ≤ γ`),
 then every unit vector `z` achieves variation at least `γ² / (4 C)` at step size `γ / (2 C)`. -/
 theorem HasFirstOrderExpansion.le_abs_rankOne_of_definite {ι : Type*} [Fintype ι] [DecidableEq ι]
     {B : Matrix ι ι ℝ → ℝ} {Θ : Matrix ι ι ℝ} {C γ : ℝ}
@@ -314,10 +320,11 @@ theorem HasFirstOrderExpansion.le_abs_rankOne_of_definite {ι : Type*} [Fintype 
   have hhalf : γ ^ 2 / (2 * C) - γ ^ 2 / (4 * C) = γ ^ 2 / (4 * C) := by ring
   linarith
 
-/-- Obstruction to `2ε`-still unit directions under `(3 / 4) τ`-definiteness
-([AnthropicLattices2026P04], Lemma 7.1, p. 27): if `HasFirstOrderExpansion B Θ C` (`0 < C`),
-`0 < τ`, `ε ≤ τ² / (32 C)`, and `Θ` is `±(3 / 4) τ`-definite, then no unit vector `z` satisfies
-`|B (ξ z zᵀ) - B 0| ≤ 2 ε` for all `ξ ≥ 0`. -/
+/-- Abstract step toward [AnthropicLattices2026P04], Section 7.1, Lemma 7.1 (p. 27; conditional on
+`HasFirstOrderExpansion`, not Lemma 7.1 itself, leaving #16720 open): if
+`HasFirstOrderExpansion B Θ C` (`0 < C`), `0 < τ`, `ε ≤ τ² / (32 C)`, and `Θ` is
+`±(3 / 4) τ`-definite, then no unit vector `z` satisfies `|B (ξ z zᵀ) - B 0| ≤ 2 ε` for all
+`ξ ≥ 0`. -/
 theorem HasFirstOrderExpansion.not_still_of_definite {ι : Type*} [Fintype ι] [DecidableEq ι]
     {B : Matrix ι ι ℝ → ℝ} {Θ : Matrix ι ι ℝ} {C τ ε : ℝ}
     (hB : HasFirstOrderExpansion B Θ C) (hC : 0 < C) (hτ : 0 < τ)
@@ -341,9 +348,11 @@ end DefiniteObstruction
 
 section SingleStep
 
-/-- Definite-termination transfer ([AnthropicLattices2026P04], Proposition 5.6(a), p. 22): when the
-finite-difference error bound `|ι| * (6 C δ + 6 ε / δ)` is at most `τ / 4` and the polarization
-estimator `Θ̂` is `±τ`-definite, the true symmetric operator `Θ` is `±(3 / 4) τ`-definite. -/
+/-- Abstract step toward [AnthropicLattices2026P04], Proposition 5.6(a) (p. 22; conditional on
+`HasFirstOrderExpansion` and caller-supplied `2ε`-accurate evaluations, not Proposition 5.6(a)
+itself, leaving #16720 open): when the finite-difference error bound `|ι| * (6 C δ + 6 ε / δ)` is
+at most `τ / 4` and the polarization estimator `Θ̂` is `±τ`-definite, the true symmetric operator
+`Θ` is `±(3 / 4) τ`-definite. -/
 theorem HasFirstOrderExpansion.definite_of_estimator_definite {ι : Type*} [Fintype ι]
     [LinearOrder ι] {B : Matrix ι ι ℝ → ℝ} {Θ : Matrix ι ι ℝ} {C δ ε b₀ τ : ℝ}
     (hB : HasFirstOrderExpansion B Θ C) (hδ : 0 < δ)
@@ -362,12 +371,14 @@ theorem HasFirstOrderExpansion.definite_of_estimator_definite {ι : Type*} [Fint
   · right
     simpa only [hcoef] using hB.1.le_neg_smul_one_of_opNorm_sub_le hop hneg
 
-/-- Single-step noise-adjustment bounds ([AnthropicLattices2026P04], Algorithm 5.5 Step 4 &
-Proposition 5.6 Steps 1 and 3, pp. 22–23): given `N.PosDef`, a `0.99`-approximate square root `Φ`
-of `N`, an estimate `Θ̂` within `τ / 4` of `Θ`, a flat direction `z ≠ 0` with
-`|zᵀ Θ̂ z| ≤ 1.1 τ ‖z‖²`, and `0 < ω ≤ 1 / 10` with `C ω ≤ τ`, the dyadic step
-`c = Cslib.CoarseExploration.dyadicStepBelow (ω / ‖z‖²)` satisfies `ω / 2 < c ‖z‖² ≤ ω`, drifts `B`
-by at most `2.35 ω τ`, and increases `log det N` by at least `0.4 ω`. -/
+/-- Abstract single-step helper toward [AnthropicLattices2026P04], Algorithm 5.5 Step 4 and
+Proposition 5.6 Steps 1 and 3 (pp. 22–23; conditional on `HasFirstOrderExpansion` and
+caller-supplied `Φ`, `Θ̂`, and `z`, not Algorithm 5.5 or Proposition 5.6 itself, leaving #16720
+open): given `N.PosDef`, a `0.99`-approximate square root `Φ` of `N`, an estimate `Θ̂` within
+`τ / 4` of `Θ`, a flat direction `z ≠ 0` with `|zᵀ Θ̂ z| ≤ 1.1 τ ‖z‖²`, and `0 < ω ≤ 1 / 10` with
+`C ω ≤ τ`, the dyadic step `c = Cslib.CoarseExploration.dyadicStepBelow (ω / ‖z‖²)` satisfies
+`ω / 2 < c ‖z‖² ≤ ω`, drifts `B` by at most `2.35 ω τ`, and increases `log det N` by at least
+`0.4 ω`. -/
 theorem HasFirstOrderExpansion.flatStep_bounds {ι : Type*} [Fintype ι] [DecidableEq ι]
     {B : Matrix ι ι ℝ → ℝ} {Θ Θhat N Φ : Matrix ι ι ℝ} {C τ ω : ℝ}
     (hB : HasFirstOrderExpansion B Θ C) (hN : N.PosDef)
@@ -413,9 +424,9 @@ namespace Cslib.CoarseExploration
 
 section ExplorationTrace
 
-/-- Abstract state tracked across rounds of Algorithm 5.5 ([AnthropicLattices2026P04],
-Section 5.2, pp. 21–23): active sublattice rank `rank`, logarithmic determinant potential `pot`,
-epoch lower bound `potLower`, and baseline acceptance value `baseVal`. -/
+/-- Abstract state interface used in trace steps toward Algorithm 5.5 of
+[AnthropicLattices2026P04], Section 5.2 (pp. 21–23): active sublattice rank `rank`, logarithmic
+determinant potential `pot`, epoch lower bound `potLower`, and tracked baseline value `baseVal`. -/
 structure ExplorationState where
   /-- Current sublattice rank `f ∈ {1, …, n}`. -/
   rank : ℕ
@@ -423,13 +434,15 @@ structure ExplorationState where
   pot : ℝ
   /-- Lower bound on `pot` valid throughout the current fixed-sublattice epoch. -/
   potLower : ℝ
-  /-- Current baseline value `B(0)`. -/
+  /-- Current tracked baseline value `B(0)`. -/
   baseVal : ℝ
 
-/-- Multi-epoch exploration trace for Algorithm 5.5 ([AnthropicLattices2026P04], Proposition 5.6(b),
-pp. 22–23), accumulating the number of flat-direction noise additions `c` and the cumulative drift
+/-- Abstract trace modeling multi-epoch invariants toward [AnthropicLattices2026P04],
+Proposition 5.6(b) (pp. 22–23; not Algorithm 5.5 or Proposition 5.6(b) itself, leaving #16720
+open), accumulating the number of `flatStep` noise additions `c` and the tracked cumulative drift
 budget `d` across rank trims (`trim`), flat-direction updates inside potential window `W`
-(`flatStep`), and monotone PSD noise additions (`psdNoise`). -/
+(`flatStep`), and baseline-preserving monotone PSD noise additions (`psdNoise`, which requires
+`t.baseVal = s.baseVal` and leaves `c` and `d` unchanged). -/
 inductive ExplorationTrace (n : ℕ) (W g δStep ε : ℝ) :
     ExplorationState → ExplorationState → ℕ → ℝ → Prop
   | refl (s : ExplorationState) (hrank : 1 ≤ s.rank ∧ s.rank ≤ n) (hlow : s.potLower ≤ s.pot) :
@@ -445,6 +458,9 @@ inductive ExplorationTrace (n : ℕ) (W g δStep ε : ℝ) :
       (hpos : 1 ≤ t.rank) (hdrop : t.rank < s.rank)
       (hlow : t.potLower ≤ t.pot) (hdrift : |t.baseVal - s.baseVal| ≤ ε) :
       ExplorationTrace n W g δStep ε s₀ t c (d + |t.baseVal - s.baseVal|)
+  /-- Baseline-preserving monotone PSD noise addition (`t.baseVal = s.baseVal`), left uncounted in
+  the `flatStep` counter `c` and tracked drift `d` (external PSD drift, if any, is bounded
+  separately by the caller). -/
   | psdNoise {s₀ s t : ExplorationState} {c : ℕ} {d : ℝ}
       (h : ExplorationTrace n W g δStep ε s₀ s c d)
       (hrank : t.rank = s.rank) (hlow : t.potLower = s.potLower)
@@ -498,9 +514,9 @@ private theorem ExplorationTrace.exists_epoch_inv {n : ℕ} {W g δStep ε : ℝ
     obtain ⟨c₁, hr1, hr2, hc1, hpot, hcnt, hchg⟩ := ih
     exact ⟨c₁, hrank ▸ hr1, hrank ▸ hr2, hc1, by linarith, hrank ▸ hcnt, hrank ▸ hchg⟩
 
-/-- Global `flatStep`-count and drift bounds along any multi-epoch exploration trace
-([AnthropicLattices2026P04], Proposition 5.6(b), Steps 3–4, p. 23): total flat-direction noise
-additions satisfy `c ≤ n * (1 + W / g)` and total baseline drift satisfies
+/-- Abstract trace step toward [AnthropicLattices2026P04], Proposition 5.6(b), Steps 3–4 (p. 23;
+conditional on `ExplorationTrace`, not Proposition 5.6(b) itself, leaving #16720 open): total
+`flatStep` noise additions satisfy `c ≤ n * (1 + W / g)` and total tracked baseline drift satisfies
 `|s.baseVal - s₀.baseVal| ≤ d ≤ δStep * c + (n - s.rank) * ε`. -/
 theorem ExplorationTrace.count_and_drift_le {n : ℕ} {W g δStep ε : ℝ}
     (hW : 0 ≤ W) (hg : 0 < g) (hε : 0 ≤ ε)
@@ -512,10 +528,10 @@ theorem ExplorationTrace.count_and_drift_le {n : ℕ} {W g δStep ε : ℝ}
   have hr1' : (1 : ℝ) ≤ s.rank := by exact_mod_cast hr1
   exact ⟨hr1, hr2, by nlinarith, hchg, ht.abs_baseVal_sub_le⟩
 
-/-- Advantage preservation along an exploration trace ([AnthropicLattices2026P04],
-Proposition 5.6(b), p. 23): if the initial advantage is at least `(3 / 4) θ`, cumulative drift
-satisfies `d < θ / 4`, and `ε ≤ θ / 2`, then every reachable state retains advantage strictly
-greater than `ε`. -/
+/-- Abstract trace step toward [AnthropicLattices2026P04], Proposition 5.6(b) (p. 23; conditional
+on `ExplorationTrace`, not Proposition 5.6(b) itself, leaving #16720 open): if the initial
+advantage is at least `(3 / 4) θ`, cumulative tracked drift satisfies `d < θ / 4`, and
+`ε ≤ θ / 2`, then the endpoint `s` retains advantage strictly greater than `ε`. -/
 theorem ExplorationTrace.adv_gt_of_budget {n : ℕ} {W g δStep ε θ bInf : ℝ}
     {s₀ s : ExplorationState} {c : ℕ} {d : ℝ} (ht : ExplorationTrace n W g δStep ε s₀ s c d)
     (hadv₀ : 3 / 4 * θ ≤ |s₀.baseVal - bInf|) (hdrift : d < θ / 4) (hεθ : ε ≤ θ / 2) :
@@ -569,10 +585,10 @@ private theorem log_ratio_le_M {k n : ℕ} {α M : ℝ} (hkn : 1 ≤ k * n) (hα
       _ ≤ M := hM
   exact ⟨by nlinarith [Nat.cast_nonneg (α := ℝ) n], by nlinarith, hlog_bound⟩
 
-/-- Concrete §5.2 operator-recovery and single-step parameter calibration
-([AnthropicLattices2026P04], Proposition 5.6 Step 1 and Step 3, pp. 22–23): under `1 ≤ k * n`,
-`0 < α < 1`, `0 < θ ≤ 1 / 2`, `2^30 * k * n * log₂(4 / α) ≤ M`, and `ε ≤ θ² / M^14`, setting
-`ω = θ / M^6`, `τ = θ / M^4`, and `δ = θ / M^8` yields `0 < ω ≤ 1 / 10`,
+/-- Scalar parameter-calibration helper toward [AnthropicLattices2026P04], Proposition 5.6 Step 1
+and Step 3 (pp. 22–23; algebraic inequalities only, not Proposition 5.6 itself, leaving #16720
+open): under `1 ≤ k * n`, `0 < α < 1`, `0 < θ ≤ 1 / 2`, `2^30 * k * n * log₂(4 / α) ≤ M`, and
+`ε ≤ θ² / M^14`, setting `ω = θ / M^6`, `τ = θ / M^4`, and `δ = θ / M^8` yields `0 < ω ≤ 1 / 10`,
 `n * (6 M² δ + 6 ε / δ) ≤ τ / 4`, and `M² ω ≤ τ`. -/
 theorem operator_and_step_calibration {k n : ℕ} {α θ M ε : ℝ}
     (hkn : 1 ≤ k * n) (hα0 : 0 < α) (hα1 : α < 1) (hθ0 : 0 < θ) (hθ1 : θ ≤ 1 / 2)
@@ -618,11 +634,11 @@ theorem operator_and_step_calibration {k n : ℕ} {α θ M ε : ℝ}
     rfl
   exact ⟨hω0, hω1, hrec, hCω⟩
 
-/-- Concrete §5.2 `flatStep`-count and cumulative drift budget ([AnthropicLattices2026P04],
-Proposition 5.6 Steps 3–4, p. 23): under the same parameter assumptions as
-`operator_and_step_calibration`, the multi-epoch `flatStep`-count bound `n * (1 + W / (0.4 ω))` is
-strictly below `M⁹ / θ`, the cumulative drift `2.35 ω τ * (M⁹ / θ) + n ε` is strictly below
-`θ / 4`, and `ε < θ / 2`. -/
+/-- Scalar parameter-calibration helper toward [AnthropicLattices2026P04], Proposition 5.6
+Steps 3–4 (p. 23; algebraic inequalities only, not Proposition 5.6 itself, leaving #16720 open):
+under the same parameter assumptions as `operator_and_step_calibration`, the multi-epoch
+`flatStep`-count bound `n * (1 + W / (0.4 ω))` is strictly below `M⁹ / θ`, the cumulative tracked
+drift `2.35 ω τ * (M⁹ / θ) + n ε` is strictly below `θ / 4`, and `ε < θ / 2`. -/
 theorem round_and_drift_budget {k n : ℕ} {α θ M ε : ℝ}
     (hkn : 1 ≤ k * n) (hα0 : 0 < α) (hα1 : α < 1) (hθ0 : 0 < θ) (hθ1 : θ ≤ 1 / 2)
     (hM : 2 ^ 30 * ((k : ℝ) * n * Real.logb 2 (4 / α)) ≤ M) (hε : ε ≤ θ ^ 2 / M ^ 14) :
