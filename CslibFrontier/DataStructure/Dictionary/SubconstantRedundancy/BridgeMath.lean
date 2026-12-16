@@ -68,8 +68,7 @@ public section
 namespace Cslib.DataStructure.Dictionary.SubconstantRedundancy
 
 open Cslib.Probability Finset
-open scoped BigOperators ENNReal WaitingList StorageTableMeta StorageTable TreeSchedule
-  TreeSchedule.SeedAssignment TreeSchedule.TreeState
+open scoped BigOperators ENNReal TreeSchedule TreeSchedule.SeedAssignment
 
 /-! ## Section 1: Seed-Independent `PrimId 1` Coordinates and Synthetic Lifting -/
 
@@ -90,7 +89,7 @@ variable (P : TreeSchedule)
 variable {P} (seeds : P.SeedAssignment) (h1d : 1 ≤ P.depth) (u : Fin (P.numNodes 1))
 
 /-- Every `SeedAssignment` assigns `prim1OfPaddedKey P x` as the `PrimId 1` coordinate of `x`. -/
-@[scoped grind =]
+@[local grind =]
 theorem primCoordAt_one_snd_eq (x : Fin P.paddedUniv) :
     (seeds.primCoordAt 1 h1d x).2 = prim1OfPaddedKey P x := by
   rw [TreeSchedule.SeedAssignment.primCoordAt_one,
@@ -119,14 +118,12 @@ private theorem injOn_prim1OfPaddedKey_nodeAt :
     (Prod.mk.inj ((P.paddedToPrimZeroEquiv.trans seeds.primZeroToOneEquiv).symm.injective h)).2
 
 /-- `primCoordAt 1` recovers `(u, p)` on `liftPrimOne seeds u p`. -/
-@[scoped grind =]
 theorem primCoordAt_one_liftPrimOne (p : P.PrimId 1) :
     seeds.primCoordAt 1 h1d (liftPrimOne seeds u p) = (u, p) := by
   rw [TreeSchedule.SeedAssignment.primCoordAt_one]
   exact (P.paddedToPrimZeroEquiv.trans seeds.primZeroToOneEquiv).apply_symm_apply (u, p)
 
 /-- Lifting `prim1OfPaddedKey P x` at `seeds.nodeAt 1 h1d x` recovers `x`. -/
-@[scoped grind =]
 theorem liftPrimOne_prim1OfPaddedKey {u} {x : Fin P.paddedUniv}
     (hx : seeds.nodeAt 1 h1d x = u) :
     liftPrimOne seeds u (prim1OfPaddedKey P x) = x := by
@@ -138,7 +135,6 @@ theorem liftPrimOne_prim1OfPaddedKey {u} {x : Fin P.paddedUniv}
   exact (P.paddedToPrimZeroEquiv.trans seeds.primZeroToOneEquiv).symm_apply_apply x
 
 /-- `primSetAt` of `A.map (liftPrimOne seeds u)` at `(1, u)` equals `A`. -/
-@[scoped grind =]
 theorem primSetAt_one_map_liftPrimOne (A : Finset (P.PrimId 1)) :
     seeds.primSetAt (A.map (liftPrimOne seeds u)) 1 h1d u = A := by
   have hnode (p : P.PrimId 1) : seeds.nodeAt 1 h1d (liftPrimOne seeds u p) = u :=
@@ -244,13 +240,11 @@ private theorem prefixBalanced_at (P : TreeSchedule) {θ : BridgeSeed P}
     rwa [Nat.sub_add_cancel hpos] at hbt
 
 /-- At round `0`, `curBridgeSet` equals `Ao u`. -/
-@[simp, scoped grind =]
 theorem curBridgeSet_zero : curBridgeSet P θ Ao An u 0 = Ao u := by
   ext p
   simp [curBridgeSet]
 
 /-- At round `2 ^ bridgeStepBits P`, `curBridgeSet` equals `An u`. -/
-@[simp, scoped grind =]
 theorem curBridgeSet_end : curBridgeSet P θ Ao An u (2 ^ bridgeStepBits P) = An u := by
   ext p; have := (bridgeRound P θ p).isLt
   simp only [curBridgeSet, Finset.mem_union, Finset.mem_filter]; grind
@@ -384,7 +378,7 @@ theorem bridge_two_bucket_pool_conservation (tL ov : Fin (P.numNodes 1) → ℕ)
       _ = ∑ v, (((tL v - P.branchFactor 1 * P.nLow 2) + ov v) +
             P.branchFactor 1 * P.nLow 2) := Finset.sum_add_distrib.symm
       _ = ∑ v, (tL v + ov v) := Finset.sum_congr rfl fun v _ => by have := hlo v; omega
-  grind
+  grind [TreeSchedule.rootValPoolCap]
 
 end BridgeSeed
 
@@ -1108,7 +1102,7 @@ private theorem nodeDom_deleteAndGetQuotient_of_lt (st' : P.TreeState)
     (st'.deleteAndGetQuotient scheme ℓ h1 hℓ u zId).1.nodeDom j h1j hj v =
       st'.nodeDom j h1j hj v := by
   have hunt := st'.deleteAndGetQuotient_untouched scheme ℓ h1 hℓ u zId
-  exact (TreeSchedule.TreeState.node_congr (scheme := scheme) _ _ h1j hj v
+  exact (TreeSchedule.TreeState.node_congr _ _ h1j hj v
     (fun h => by omega) (fun h2j hjd => hunt.2.1 h2j hjd v fun _ => by omega)
     (fun hd => congrFun (hunt.2.2 (hd ▸ hlt)) _)).1
 

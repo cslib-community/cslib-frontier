@@ -69,8 +69,7 @@ namespace Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open Cslib.DataStructure
 open Cslib.DataStructure.Dictionary
 open Finset
-open scoped WaitingList StorageTableMeta StorageTable TreeSchedule
-  TreeSchedule.SeedAssignment TreeSchedule.TreeState
+open scoped TreeSchedule TreeSchedule.SeedAssignment
 
 namespace TreeSchedule.TreeState
 
@@ -512,7 +511,7 @@ private theorem rehashSubtreeOfPre_untouched_roots
     (u₁ : Fin (P.numNodes 1)) (hnot_sub : ¬ P.InSubtree ℓ₀ u₀ 1 u₁)
     (hnot_anc : ∀ hlt₀ : 1 < ℓ₀, u₁ ≠ P.ancestorAt hlt₀.le u₀) :
     (st.rehashSubtreeOfPre hpre seeds' houtside hgood').roots u₁ = st.roots u₁ := by
-  have := one_le_of_not_inSubtree hnot_sub
+  have h1₀ := one_le_of_not_inSubtree hnot_sub
   dsimp only [rehashSubtreeOfPre]; rw [dite_eq_right (by omega)]
   split_ifs with h1
   · exact ite_eq_right hnot_sub
@@ -524,7 +523,7 @@ private theorem rehashSubtreeOfPre_untouched_inner
     (hnot_anc : ∀ hlt₀ : ℓ < ℓ₀, v ≠ P.ancestorAt hlt₀.le u₀) :
     (st.rehashSubtreeOfPre hpre seeds' houtside hgood').inner ℓ h2 hlt v =
       st.inner ℓ h2 hlt v := by
-  have := one_le_of_not_inSubtree hnot_sub
+  have h1₀ := one_le_of_not_inSubtree hnot_sub
   dsimp only [rehashSubtreeOfPre]; rw [dite_eq_right (by omega)]
   split_ifs with h1
   · exact ite_eq_right hnot_sub
@@ -537,7 +536,7 @@ private theorem rehashSubtreeOfPre_untouched_inner
 private theorem rehashSubtreeOfPre_untouched_leaves
     (v : Fin (P.numNodes P.depth)) (hnot_sub : ¬ P.InSubtree ℓ₀ u₀ P.depth v) :
     (st.rehashSubtreeOfPre hpre seeds' houtside hgood').leaves v = st.leaves v := by
-  have := one_le_of_not_inSubtree hnot_sub
+  have h1₀ := one_le_of_not_inSubtree hnot_sub
   dsimp only [rehashSubtreeOfPre]; rw [dite_eq_right (by omega)]
   split_ifs <;> simp [hnot_sub]
 
@@ -553,19 +552,18 @@ private theorem rehashSubtreeOfPre_node_inSubtree (h1₀ : 1 ≤ ℓ₀) {j : �
     let st' := st.rehashSubtreeOfPre hpre seeds' houtside hgood'
     let st_c := P.buildTreeFromSeeds scheme d st.sentCount seeds' hgood'
     st'.nodeDom j hj1 hj v = st_c.nodeDom j hj1 hj v ∧
-    (∀ k, st'.nodeQuery scheme j hj1 hj v k = st_c.nodeQuery scheme j hj1 hj v k) ∧
+    (∀ scheme' k, st'.nodeQuery scheme' j hj1 hj v k = st_c.nodeQuery scheme' j hj1 hj v k) ∧
     (∀ hj2 : 2 ≤ j, st'.nodeWait j hj2 hj v = st_c.nodeWait j hj2 hj v) :=
-  node_congr (scheme := scheme) (st.rehashSubtreeOfPre hpre seeds' houtside hgood')
+  node_congr (st.rehashSubtreeOfPre hpre seeds' houtside hgood')
     (P.buildTreeFromSeeds scheme d st.sentCount seeds' hgood') hj1 hj v
-    (fun h1 => by
-      subst h1
+    (by
+      rintro rfl
       obtain rfl : ℓ₀ = 1 := by have := hsub.1; omega
-      dsimp only [rehashSubtreeOfPre]
-      simp [hsub])
+      simp [rehashSubtreeOfPre, hsub])
     (fun hj2 hlt => st.rehashSubtreeOfPre_inner_inSubtree hpre seeds' houtside hgood' h1₀
       hj2 hlt v hsub)
-    (fun hd => by
-      subst hd
+    (by
+      rintro rfl
       dsimp only [rehashSubtreeOfPre]
       rw [dite_eq_right (by omega)]
       by_cases h1 : ℓ₀ = 1 <;> simp [h1, hsub])
@@ -575,16 +573,16 @@ private theorem rehashSubtreeOfPre_node_outside {j : ℕ} (hj1 : 1 ≤ j) (hj : 
     (hna : ∀ hlt : j < ℓ₀, v ≠ P.ancestorAt hlt.le u₀) :
     let st' := st.rehashSubtreeOfPre hpre seeds' houtside hgood'
     st'.nodeDom j hj1 hj v = st.nodeDom j hj1 hj v ∧
-    (∀ k, st'.nodeQuery scheme j hj1 hj v k = st.nodeQuery scheme j hj1 hj v k) ∧
+    (∀ scheme' k, st'.nodeQuery scheme' j hj1 hj v k = st.nodeQuery scheme' j hj1 hj v k) ∧
     (∀ hj2 : 2 ≤ j, st'.nodeWait j hj2 hj v = st.nodeWait j hj2 hj v) :=
-  node_congr (scheme := scheme) (st.rehashSubtreeOfPre hpre seeds' houtside hgood') st hj1 hj v
-    (fun h1 => by
-      subst h1
+  node_congr (st.rehashSubtreeOfPre hpre seeds' houtside hgood') st hj1 hj v
+    (by
+      rintro rfl
       exact st.rehashSubtreeOfPre_untouched_roots hpre seeds' houtside hgood' v hns hna)
     (fun hj2 hlt => st.rehashSubtreeOfPre_untouched_inner hpre seeds' houtside hgood'
       hj2 hlt v hns hna)
-    (fun hd => by
-      subst hd
+    (by
+      rintro rfl
       exact st.rehashSubtreeOfPre_untouched_leaves hpre seeds' houtside hgood' v hns)
 
 private theorem wellFormedPadded_rehash_pos {storeLvl' : Fin P.paddedUniv → ℕ}
@@ -637,7 +635,7 @@ private theorem wellFormedPadded_rehash_pos {storeLvl' : Fin P.paddedUniv → �
       query_eq_of_storeLvl := fun j hj1 hj v x vx hdx hnx hsl => by
         rw [hsf] at hnx ⊢
         have hx_act : x ∈ seeds'.activeAt (P.paddedDom d) j hj v :=
-          SeedAssignment.mem_activeAt_iff.mpr ⟨P.mem_paddedDom_of_eq_some hdx, hnx⟩
+          SeedAssignment.mem_activeAt_iff.mpr ⟨by simp [hdx], hnx⟩
         rcases tri v with hsub | ⟨hlt, rfl⟩ | ⟨hsub, hnot_anc⟩
         · rw [(hsub_node hj1 hj v hsub).2.1]
           have hq := hwf_c.query_eq_of_storeLvl j hj1 hj v x vx hdx (by rwa [hsc])

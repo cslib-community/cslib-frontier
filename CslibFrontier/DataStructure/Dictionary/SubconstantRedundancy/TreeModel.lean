@@ -111,8 +111,7 @@ open Cslib.DataStructure
 open Cslib.DataStructure.Dictionary
 open Cslib.Probability
 open Finset
-open scoped WaitingList StorageTableMeta StorageTable TreeSchedule
-  TreeSchedule.SeedAssignment TreeSchedule.TreeState
+open scoped TreeSchedule TreeSchedule.SeedAssignment
 
 namespace TreeSchedule
 
@@ -165,10 +164,9 @@ private theorem deletePrefixPost_storeLvl_bounds (hwf : st.WellFormedPadded sche
     (hpost : DeletePrefixPost scheme st st_mid d storeLvl storeLvl_mid m hm y)
     {w : Fin P.paddedUniv} (hw : w ∈ (P.paddedDom d).erase y) :
     1 ≤ storeLvl_mid w ∧ storeLvl_mid w ≤ P.depth := by
-  have := hpost.storeLvl_le_bounds w hw
-  have := hpost.storeLvl_gt_eq w hw
-  have := hwf.storeLvl_bounds w (mem_of_mem_erase hw)
-  omega
+  by_cases hle : storeLvl w ≤ m
+  · exact ⟨(hpost.storeLvl_le_bounds w hw hle).1, (hpost.storeLvl_le_bounds w hw hle).2.trans hm⟩
+  · exact hpost.storeLvl_gt_eq w hw (not_le.mp hle) ▸ hwf.storeLvl_bounds w (mem_of_mem_erase hw)
 
 private theorem preSpliceValid_deleteMem_le_one (hwf : st.WellFormedPadded scheme d storeLvl)
     {z : Fin P.paddedUniv} {ℓ₀ : ℕ} (hnot2 : ¬ 2 ≤ ℓ₀) (hℓ₀ : ℓ₀ ≤ P.depth)
@@ -384,10 +382,8 @@ private theorem deletePreMid_spec_pop (hwf : st.WellFormedPadded scheme d storeL
         fun w => ℓ₀ ≤ sl₁ w) = Insert.insert y₀ (F_old.erase z) := Finset.ext fun w => by
       have := fun hwy => (hpost.storeLvl_iff hwf (w := w) hwy hm_lt0).2
       dsimp only [F_old, sl₁]; grind
-    rw [hset_eq, card_insert_of_notMem hy_not_F, card_erase_of_mem hz_F,
+    rw [hset_eq, card_insert_of_notMem hy_not_F, card_erase_add_one hz_F,
       subtree_stored_card_eq_nLow hwf h2₀ hℓ₀ u₀]
-    have := P.nLow_pos hℓ₀
-    omega
   refine ⟨sl₁, deletePreMidSpec_of_post h2₀ hℓ₀ _ rfl
     (preSpliceValid_of_deletePrefix hwf h2₀ hℓ₀ hu₀ hny₀ hpost
       (fun w hw => by
@@ -796,7 +792,7 @@ theorem wellFormed_initTree (P : TreeSchedule) (hcr : P.ConcentrationReady)
   exact ⟨P.initPaddedDict, _, P.sentCount_buildTreeFromSeeds .. ▸ P.matchesExternal_initPaddedDict,
     P.wellFormedPadded_buildTreeFromSeeds scheme P.initPaddedDict P.cap _ _⟩
 
-@[simp, scoped grind =]
+@[simp]
 theorem query_initTree (P : TreeSchedule) (hcr : P.ConcentrationReady)
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (u : Fin P.univ) :
@@ -834,8 +830,8 @@ theorem MatchesExternal.insert_fresh_lt {P : TreeSchedule} {d : P.PaddedDict} {s
     P.MatchesExternal (Function.update d (P.embedReal u) (some v)) sc
       (Function.update dict u (some v.val)) := by
   have hdom' : #(P.paddedDom (Function.update d (P.embedReal u) (some v))) = P.cap := by
-    rw [P.paddedDom_update_some, card_insert_of_notMem hx_fresh]; have := hm.card_lo; grind
-  exact hm.update_real u (some v) (by grind) (by grind)
+    rw [P.paddedDom_update_some, card_insert_of_notMem hx_fresh]; have := hm.card_lo; omega
+  exact hm.update_real u (some v) (by omega) (by omega)
 
 /-- Under `MatchesExternal d sc dict`, sentinel key `i` lies in `paddedDom d` iff `i.val < sc`. -/
 theorem MatchesExternal.sentinelKey_mem_paddedDom_iff {P : TreeSchedule}

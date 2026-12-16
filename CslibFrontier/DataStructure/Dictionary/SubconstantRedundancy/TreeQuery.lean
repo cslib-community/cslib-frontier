@@ -46,8 +46,7 @@ namespace Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open Cslib.DataStructure
 open Cslib.DataStructure.Dictionary
 open Finset
-open scoped WaitingList StorageTableMeta StorageTable TreeSchedule
-  TreeSchedule.SeedAssignment TreeSchedule.TreeState
+open scoped StorageTable TreeSchedule TreeSchedule.SeedAssignment
 
 namespace TreeSchedule.TreeState
 
@@ -254,7 +253,7 @@ private theorem overwriteAtNode_cases
       exacts [Or.inr (Or.inr (Or.inr ⟨rfl, (st.leaves uL).overwrite scheme k qv,
         rfl, rfl, LeafNode.dom_overwrite scheme (st.leaves uL) k qv, rfl⟩)), Or.inl rfl]
 
-@[simp, scoped grind =]
+@[simp]
 theorem seeds_overwriteAtNode
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) {L : ℕ} (h1L : 1 ≤ L) (hLL : L ≤ P.depth)
@@ -267,7 +266,7 @@ theorem seeds_overwriteAtNode
   · exact st.seeds_updateInner_of_seed_eq h2 hlt _ _ hs
   · exact st.seeds_updateLeaf_of_seed_eq _ _ hs
 
-@[simp, scoped grind =]
+@[simp]
 theorem sentCount_overwriteAtNode
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) {L : ℕ} (h1L : 1 ≤ L) (hLL : L ≤ P.depth)
@@ -277,7 +276,7 @@ theorem sentCount_overwriteAtNode
   rcases st.overwriteAtNode_cases scheme h1L hLL uL k qv with
     h | ⟨_, _, _, _, h⟩ | ⟨_, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, h⟩ <;> rw [h] <;> rfl
 
-@[simp, scoped grind =]
+@[simp]
 theorem nodeDom_overwriteAtNode
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) {L : ℕ} (h1L : 1 ≤ L) (hLL : L ≤ P.depth)
@@ -300,7 +299,7 @@ theorem nodeDom_overwriteAtNode
     · exact st.nodeDom_updateInner_other h2 hlt uL nd h1 hℓ u hsame
     · exact st.nodeDom_updateLeaf_other uL ln h1 hℓ u hsame
 
-@[simp, scoped grind =]
+@[simp]
 theorem nodeWait_overwriteAtNode
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) {L : ℕ} (h1L : 1 ≤ L) (hLL : L ≤ P.depth)
@@ -404,7 +403,6 @@ private theorem rawOverwriteLoop_preserves
       · exact next hlt _
       · exact ⟨rfl, rfl, fun _ _ _ => rfl⟩
 
-@[simp, scoped grind =]
 theorem sentCount_rawOverwrite
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (x : Fin P.paddedUniv) (v_new : Fin P.valBound) :
@@ -412,7 +410,6 @@ theorem sentCount_rawOverwrite
   (st.rawOverwriteLoop_preserves scheme v_new 1 le_rfl
     (Nat.one_le_of_lt P.two_le_depth) _).1
 
-@[simp, scoped grind =]
 theorem seeds_rawOverwrite
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (x : Fin P.paddedUniv) (v_new : Fin P.valBound) :
@@ -421,7 +418,7 @@ theorem seeds_rawOverwrite
     (Nat.one_le_of_lt P.two_le_depth) _).2.1
 
 /-- Overwriting a key leaves every waiting list unchanged. -/
-@[simp, scoped grind =]
+@[simp]
 theorem nodeWait_rawOverwrite
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (x : Fin P.paddedUniv) (v_new : Fin P.valBound)
@@ -507,7 +504,7 @@ theorem wellFormedPadded_rawOverwrite
     · obtain ⟨rfl, rfl⟩ := hsame
       have hid_ne : st.seeds.idAt L h1' hℓ' y ≠ idL :=
         (st.seeds.injOn_idAt_activeAt hwf.goodSeeds hlo_x hhi_x uL).ne
-          (SeedAssignment.mem_activeAt_iff.mpr ⟨P.mem_paddedDom_of_eq_some hdy, hny⟩)
+          (SeedAssignment.mem_activeAt_iff.mpr ⟨by simp [hdy], hny⟩)
           (SeedAssignment.mem_activeAt_iff.mpr ⟨hx, rfl⟩) hyx
       rw [st.nodeQuery_overwriteAtNode_same _ _ _ _ _ _ _ hmemL,
         Function.update_of_ne hid_ne, hy_old]

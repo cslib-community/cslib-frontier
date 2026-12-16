@@ -67,7 +67,7 @@ open Cslib.DataStructure
 open Cslib.DataStructure.Dictionary
 open Finset
 
-open scoped WaitingList StorageTableMeta StorageTable TreeSchedule TreeSchedule.SeedAssignment
+open scoped StorageTable TreeSchedule TreeSchedule.SeedAssignment
 
 /-- Canonical `m`-element prefix subset of `A : Finset α` when `m ≤ #A`. -/
 noncomputable def takeFinset {α : Type*} [LinearOrder α] (A : Finset α) (m : ℕ) (hm : m ≤ #A) :
@@ -85,7 +85,7 @@ theorem takeFinset_subset {α : Type*} [LinearOrder α] (A : Finset α) (m : ℕ
 
 scoped grind_pattern takeFinset_subset => takeFinset A m hm
 
-@[simp, scoped grind =]
+@[simp]
 theorem card_takeFinset {α : Type*} [LinearOrder α] (A : Finset α) (m : ℕ) (hm : m ≤ #A) :
     #(takeFinset A m hm) = m := by
   simp [takeFinset, card_map, card_attach, Finset.card_range]
@@ -100,7 +100,6 @@ variable (P : TreeSchedule)
 abbrev LeafNode.dom {P : TreeSchedule} (ln : P.LeafNode) : Finset (Fin (2 ^ P.idBits P.depth)) :=
   Minimap.activeSet ln.toFixedEncoded
 
-@[scoped grind =]
 theorem LeafNode.card_dom {P : TreeSchedule} (ln : P.LeafNode) :
     ln.dom.card = P.nLow P.depth :=
   Minimap.card_activeSet ln.toFixedEncoded
@@ -174,7 +173,7 @@ private theorem LeafNode.query_eq_of_minimap_query {P : TreeSchedule}
     Option.map_id_fun']
   rfl
 
-@[simp, scoped grind =]
+@[simp]
 theorem LeafNode.seed_ofFinset {P : TreeSchedule}
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (seed : P.NodeSeed P.depth)
@@ -184,7 +183,7 @@ theorem LeafNode.seed_ofFinset {P : TreeSchedule}
     (LeafNode.ofFinset scheme seed wait S hS f).leafMeta.seed = seed := by
   rfl
 
-@[simp, scoped grind =]
+@[simp]
 theorem LeafNode.wait_ofFinset {P : TreeSchedule}
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (seed : P.NodeSeed P.depth)
@@ -194,7 +193,7 @@ theorem LeafNode.wait_ofFinset {P : TreeSchedule}
     (LeafNode.ofFinset scheme seed wait S hS f).leafMeta.wait = wait := by
   rfl
 
-@[simp, scoped grind =]
+@[simp]
 theorem LeafNode.dom_ofFinset {P : TreeSchedule}
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (seed : P.NodeSeed P.depth)
@@ -206,7 +205,7 @@ theorem LeafNode.dom_ofFinset {P : TreeSchedule}
   rw [toFixedEncoded_ofFixedEncoded, Minimap.activeSet_encode]
   ext k; by_cases hk : k ∈ S <;> simp [Dictionary.dom, hk]
 
-@[simp, scoped grind =]
+@[simp]
 theorem LeafNode.query_ofFinset {P : TreeSchedule}
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (seed : P.NodeSeed P.depth)
@@ -232,7 +231,7 @@ def LeafNode.overwrite {P : TreeSchedule}
   LeafNode.ofFixedEncoded P ln.leafMeta.seed ln.leafMeta.wait
     (Minimap.overwrite le_rfl scheme ln.toFixedEncoded k packed.val packed.isLt)
 
-@[simp, scoped grind =]
+@[simp]
 theorem LeafNode.dom_overwrite {P : TreeSchedule}
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (ln : P.LeafNode) (k : Fin (2 ^ P.idBits P.depth))
@@ -242,7 +241,7 @@ theorem LeafNode.dom_overwrite {P : TreeSchedule}
   rw [toFixedEncoded_ofFixedEncoded]
   exact Minimap.activeSet_overwrite le_rfl scheme ln.toFixedEncoded k _ _
 
-@[simp, scoped grind =]
+@[simp]
 theorem LeafNode.query_overwrite {P : TreeSchedule}
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (ln : P.LeafNode) (k : Fin (2 ^ P.idBits P.depth))
@@ -272,7 +271,7 @@ def LeafNode.replace {P : TreeSchedule}
   LeafNode.ofFixedEncoded P ln.leafMeta.seed wait'
     (Minimap.replace scheme ln.toFixedEncoded k_old k_new packed.val packed.isLt hold hnew)
 
-@[simp, scoped grind =]
+@[simp]
 theorem LeafNode.dom_replace {P : TreeSchedule}
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (ln : P.LeafNode)
@@ -286,7 +285,7 @@ theorem LeafNode.dom_replace {P : TreeSchedule}
   rw [toFixedEncoded_ofFixedEncoded]
   exact Minimap.activeSet_replace scheme ln.toFixedEncoded k_old k_new _ _ hold hnew
 
-@[simp, scoped grind =]
+@[simp]
 theorem LeafNode.query_replace {P : TreeSchedule}
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (ln : P.LeafNode)
@@ -345,25 +344,25 @@ def seeds (st : P.TreeState) : P.SeedAssignment where
       Eq.ndrec (motive := fun m => Fin (P.numNodes m) → P.NodeSeed m)
         (fun u' => (st.leaves u').leafMeta.seed) hd.symm u
 
-@[simp, scoped grind =]
+@[simp]
 theorem seeds_zero (st : P.TreeState) (hℓ : 0 ≤ P.depth) (u : Fin (P.numNodes 0)) :
     st.seeds.seed 0 hℓ u = st.topSeed := by
   simp [seeds]
 
-@[simp, scoped grind =]
+@[simp]
 theorem seeds_one (st : P.TreeState) (hℓ : 1 ≤ P.depth) (u : Fin (P.numNodes 1)) :
     st.seeds.seed 1 hℓ u = (st.roots u).seed := by
   dsimp only [seeds]
   rw [dite_eq_right (by omega), dite_eq_left rfl]
 
-@[simp, scoped grind =]
+@[simp]
 theorem seeds_inner (st : P.TreeState) {ℓ : ℕ} (h2 : 2 ≤ ℓ) (hlt : ℓ < P.depth)
     (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ)) :
     st.seeds.seed ℓ hℓ u = (st.inner ℓ h2 hlt u).seed := by
   dsimp only [seeds]
   rw [dite_eq_right (by omega), dite_eq_right (by omega), dite_eq_left hlt]
 
-@[simp, scoped grind =]
+@[simp]
 theorem seeds_depth (st : P.TreeState) (hℓ : P.depth ≤ P.depth)
     (u : Fin (P.numNodes P.depth)) :
     st.seeds.seed P.depth hℓ u = (st.leaves u).leafMeta.seed := by
@@ -389,7 +388,7 @@ theorem seeds_congr {st₁ st₂ : P.TreeState}
   · simp [seeds_inner _ (by omega) hlt hℓ, hinner]
   · simp [hleaves]
 
-@[simp, scoped grind =]
+@[simp]
 theorem seeds_withSentCount (st : P.TreeState) (sc : ℕ) :
     ({ st with sentCount := sc } : P.TreeState).seeds = st.seeds := by
   ext ℓ hℓ u; rfl
@@ -407,19 +406,19 @@ def nodeDom (st : P.TreeState) (ℓ : ℕ) (_h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.d
     Eq.ndrec (motive := fun m => Fin (P.numNodes m) → Finset (Fin (2 ^ P.idBits m)))
       (fun u' => (st.leaves u').dom) hd.symm u
 
-@[simp, scoped grind =]
+@[simp]
 theorem nodeDom_one (st : P.TreeState) (h1 : 1 ≤ 1) (hℓ : 1 ≤ P.depth)
     (u : Fin (P.numNodes 1)) :
     st.nodeDom 1 h1 hℓ u = (st.roots u).table.tableMeta.dom := by
   dsimp only [nodeDom]; rw [dite_eq_left rfl]
 
-@[simp, scoped grind =]
+@[simp]
 theorem nodeDom_inner (st : P.TreeState) {ℓ : ℕ} (h1 : 1 ≤ ℓ) (h2 : 2 ≤ ℓ)
     (hlt : ℓ < P.depth) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ)) :
     st.nodeDom ℓ h1 hℓ u = (st.inner ℓ h2 hlt u).table.tableMeta.dom := by
   dsimp only [nodeDom]; rw [dite_eq_right (by omega), dite_eq_left hlt]
 
-@[simp, scoped grind =]
+@[simp]
 theorem nodeDom_depth (st : P.TreeState) (h1 : 1 ≤ P.depth) (hℓ : P.depth ≤ P.depth)
     (u : Fin (P.numNodes P.depth)) :
     st.nodeDom P.depth h1 hℓ u = (st.leaves u).dom := by
@@ -445,21 +444,21 @@ def nodeQuery (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.
         Option (Fin (P.quotUniv m) × Fin P.valBound))
       (fun u' k' => (st.leaves u').query scheme k') hd.symm u k
 
-@[simp, scoped grind =]
+@[simp]
 theorem nodeQuery_one (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (h1 : 1 ≤ 1) (hℓ : 1 ≤ P.depth) (u : Fin (P.numNodes 1))
     (k : Fin (2 ^ P.idBits 1)) :
     st.nodeQuery scheme 1 h1 hℓ u k = (st.roots u).table.query k := by
   dsimp only [nodeQuery]; rw [dite_eq_left rfl]
 
-@[simp, scoped grind =]
+@[simp]
 theorem nodeQuery_inner (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) {ℓ : ℕ} (h1 : 1 ≤ ℓ) (h2 : 2 ≤ ℓ) (hlt : ℓ < P.depth)
     (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ)) (k : Fin (2 ^ P.idBits ℓ)) :
     st.nodeQuery scheme ℓ h1 hℓ u k = (st.inner ℓ h2 hlt u).table.query k := by
   dsimp only [nodeQuery]; rw [dite_eq_right (by omega), dite_eq_left hlt]
 
-@[simp, scoped grind =]
+@[simp]
 theorem nodeQuery_depth (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (h1 : 1 ≤ P.depth) (hℓ : P.depth ≤ P.depth)
     (u : Fin (P.numNodes P.depth)) (k : Fin (2 ^ P.idBits P.depth)) :
@@ -494,13 +493,13 @@ def nodeWait (st : P.TreeState) (ℓ : ℕ) (h2 : 2 ≤ ℓ) (hℓ : ℓ ≤ P.d
         WaitingList (P.idBits m) (P.idBits (m - 1)) (P.waitCap m))
       (fun u' => (st.leaves u').leafMeta.wait) hd.symm u
 
-@[simp, scoped grind =]
+@[simp]
 theorem nodeWait_inner (st : P.TreeState) {ℓ : ℕ} (h2 : 2 ≤ ℓ) (hlt : ℓ < P.depth)
     (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ)) :
     st.nodeWait ℓ h2 hℓ u = (st.inner ℓ h2 hlt u).wait := by
   dsimp only [nodeWait]; rw [dite_eq_left hlt]
 
-@[simp, scoped grind =]
+@[simp]
 theorem nodeWait_depth (st : P.TreeState) (h2 : 2 ≤ P.depth) (hℓ : P.depth ≤ P.depth)
     (u : Fin (P.numNodes P.depth)) :
     st.nodeWait P.depth h2 hℓ u = (st.leaves u).leafMeta.wait := by
@@ -509,53 +508,49 @@ theorem nodeWait_depth (st : P.TreeState) (h2 : 2 ≤ P.depth) (hℓ : P.depth �
 /-- If two `TreeState`s agree on the node component at `(ℓ, u)`, they agree on `nodeDom`,
 `nodeQuery`, and `nodeWait` at `(ℓ, u)`. -/
 theorem node_congr
-    {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
     (st₁ st₂ : P.TreeState) {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ))
     (hrt : ∀ h_eq : ℓ = 1, st₁.roots (h_eq ▸ u) = st₂.roots (h_eq ▸ u))
     (hin : ∀ (h2 : 2 ≤ ℓ) (hlt : ℓ < P.depth), st₁.inner ℓ h2 hlt u = st₂.inner ℓ h2 hlt u)
     (hlf : ∀ hd : ℓ = P.depth, st₁.leaves (hd ▸ u) = st₂.leaves (hd ▸ u)) :
     st₁.nodeDom ℓ h1 hℓ u = st₂.nodeDom ℓ h1 hℓ u ∧
-    (∀ k, st₁.nodeQuery scheme ℓ h1 hℓ u k = st₂.nodeQuery scheme ℓ h1 hℓ u k) ∧
+    (∀ (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)) k,
+      st₁.nodeQuery scheme ℓ h1 hℓ u k = st₂.nodeQuery scheme ℓ h1 hℓ u k) ∧
     (∀ h2 : 2 ≤ ℓ, st₁.nodeWait ℓ h2 hℓ u = st₂.nodeWait ℓ h2 hℓ u) := by
   rcases eq_or_ne ℓ 1 with rfl | h_one
-  · have := hrt rfl; exact ⟨by simp [this], fun _ => by simp [this], fun h2 => by omega⟩
+  · have := hrt rfl; exact ⟨by simp [this], fun _ _ => by simp [this], fun h2 => by omega⟩
   rcases lt_or_eq_of_le hℓ with hlt | rfl
   · have := hin (by omega) hlt
     exact ⟨by simp [nodeDom_inner _ h1 (by omega) hlt hℓ, this],
-      fun _ => by simp [nodeQuery_inner _ _ h1 (by omega) hlt hℓ, this],
+      fun _ _ => by simp [nodeQuery_inner _ _ h1 (by omega) hlt hℓ, this],
       fun h2 => by simp [nodeWait_inner _ h2 hlt hℓ, this]⟩
-  · have := hlf rfl; exact ⟨by simp [this], fun _ => by simp [this], fun _ => by simp [this]⟩
+  · have := hlf rfl; exact ⟨by simp [this], fun _ _ => by simp [this], fun _ => by simp [this]⟩
 
 /-- Changing `sentCount` leaves `nodeDom` unchanged. -/
-@[simp, scoped grind =]
+@[simp]
 theorem nodeDom_withSentCount (st : P.TreeState) (sc : ℕ) {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth)
     (u : Fin (P.numNodes ℓ)) :
-    ({ st with sentCount := sc } : P.TreeState).nodeDom ℓ h1 hℓ u = st.nodeDom ℓ h1 hℓ u := by
-  rcases eq_or_ne ℓ 1 with rfl | h_one
-  · simp
-  rcases lt_or_eq_of_le hℓ with hlt | rfl
-  · simp [nodeDom_inner _ h1 (by omega) hlt hℓ]
-  · simp
+    ({ st with sentCount := sc } : P.TreeState).nodeDom ℓ h1 hℓ u = st.nodeDom ℓ h1 hℓ u :=
+  (node_congr { st with sentCount := sc } st h1 hℓ u (fun _ => rfl) (fun _ _ => rfl)
+    (fun _ => rfl)).1
 
 /-- Changing `sentCount` leaves `nodeQuery` unchanged. -/
-@[simp, scoped grind =]
+@[simp]
 theorem nodeQuery_withSentCount
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (sc : ℕ) {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth)
     (u : Fin (P.numNodes ℓ)) (k : Fin (2 ^ P.idBits ℓ)) :
     ({ st with sentCount := sc } : P.TreeState).nodeQuery scheme ℓ h1 hℓ u k =
       st.nodeQuery scheme ℓ h1 hℓ u k :=
-  (node_congr (scheme := scheme) { st with sentCount := sc } st h1 hℓ u (fun _ => rfl)
-    (fun _ _ => rfl) (fun _ => rfl)).2.1 k
+  (node_congr { st with sentCount := sc } st h1 hℓ u (fun _ => rfl) (fun _ _ => rfl)
+    (fun _ => rfl)).2.1 scheme k
 
 /-- Changing `sentCount` leaves `nodeWait` unchanged. -/
-@[simp, scoped grind =]
+@[simp]
 theorem nodeWait_withSentCount (st : P.TreeState) (sc : ℕ) {ℓ : ℕ} (h2 : 2 ≤ ℓ) (hℓ : ℓ ≤ P.depth)
     (u : Fin (P.numNodes ℓ)) :
-    ({ st with sentCount := sc } : P.TreeState).nodeWait ℓ h2 hℓ u = st.nodeWait ℓ h2 hℓ u := by
-  rcases lt_or_eq_of_le hℓ with hlt | rfl
-  · simp [nodeWait_inner _ h2 hlt hℓ]
-  · simp
+    ({ st with sentCount := sc } : P.TreeState).nodeWait ℓ h2 hℓ u = st.nodeWait ℓ h2 hℓ u :=
+  (node_congr { st with sentCount := sc } st (Nat.one_le_of_lt h2) hℓ u (fun _ => rfl)
+    (fun _ _ => rfl) (fun _ => rfl)).2.2 h2
 
 /-- Update a single root node `u₀` in `st`. -/
 @[expose]
@@ -580,7 +575,7 @@ def updateLeaf (st : P.TreeState) (u₀ : Fin (P.numNodes P.depth)) (ln : P.Leaf
   { st with leaves := Function.update st.leaves u₀ ln }
 
 /-- Reading back the updated inner node `(ℓ₀, u₀)` after `updateInner` returns `nd`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem inner_updateInner_self (st : P.TreeState) {ℓ₀ : ℕ} (h2₀ : 2 ≤ ℓ₀)
     (hlt₀ : ℓ₀ < P.depth) (u₀ : Fin (P.numNodes ℓ₀)) (nd : P.InnerNode ℓ₀) :
     (st.updateInner ℓ₀ h2₀ hlt₀ u₀ nd).inner ℓ₀ h2₀ hlt₀ u₀ = nd := by
@@ -621,12 +616,9 @@ theorem seeds_updateLeaf_of_seed_eq (st : P.TreeState) (u₀ : Fin (P.numNodes P
 theorem nodeDom_updateRoot_other (st : P.TreeState) (u₀ : Fin (P.numNodes 1))
     (nd : P.RootNode) {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ))
     (hdiff : ∀ h_eq : ℓ = 1, h_eq ▸ u ≠ u₀) :
-    (st.updateRoot u₀ nd).nodeDom ℓ h1 hℓ u = st.nodeDom ℓ h1 hℓ u := by
-  rcases eq_or_ne ℓ 1 with rfl | h_one
-  · simp [updateRoot, hdiff rfl]
-  rcases lt_or_eq_of_le hℓ with hlt | rfl
-  · simp [nodeDom_inner _ h1 (by omega) hlt hℓ, updateRoot]
-  · simp [updateRoot]
+    (st.updateRoot u₀ nd).nodeDom ℓ h1 hℓ u = st.nodeDom ℓ h1 hℓ u :=
+  (node_congr (st.updateRoot u₀ nd) st h1 hℓ u
+    (fun h => by subst h; simp [updateRoot, hdiff rfl]) (fun _ _ => rfl) (fun _ => rfl)).1
 
 theorem nodeQuery_updateRoot_other
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
@@ -634,28 +626,24 @@ theorem nodeQuery_updateRoot_other
     {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ))
     (k : Fin (2 ^ P.idBits ℓ)) (hdiff : ∀ h_eq : ℓ = 1, h_eq ▸ u ≠ u₀) :
     (st.updateRoot u₀ nd).nodeQuery scheme ℓ h1 hℓ u k = st.nodeQuery scheme ℓ h1 hℓ u k :=
-  (node_congr (scheme := scheme) (st.updateRoot u₀ nd) st h1 hℓ u
-    (fun h => by subst h; simp [updateRoot, hdiff rfl]) (fun _ _ => rfl) (fun _ => rfl)).2.1 k
+  (node_congr (st.updateRoot u₀ nd) st h1 hℓ u
+    (fun h => by subst h; simp [updateRoot, hdiff rfl]) (fun _ _ => rfl) (fun _ => rfl)).2.1
+    scheme k
 
-@[simp, scoped grind =]
+@[simp]
 theorem nodeWait_updateRoot (st : P.TreeState) (u₀ : Fin (P.numNodes 1))
     (nd : P.RootNode) {ℓ : ℕ} (h2 : 2 ≤ ℓ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ)) :
-    (st.updateRoot u₀ nd).nodeWait ℓ h2 hℓ u = st.nodeWait ℓ h2 hℓ u := by
-  rcases lt_or_eq_of_le hℓ with hlt | rfl
-  · simp [nodeWait_inner _ h2 hlt hℓ, updateRoot]
-  · simp [updateRoot]
+    (st.updateRoot u₀ nd).nodeWait ℓ h2 hℓ u = st.nodeWait ℓ h2 hℓ u :=
+  (node_congr (st.updateRoot u₀ nd) st (Nat.one_le_of_lt h2) hℓ u
+    (fun h => by omega) (fun _ _ => rfl) (fun _ => rfl)).2.2 h2
 
 theorem nodeDom_updateInner_other (st : P.TreeState) {ℓ₀ : ℕ} (h2₀ : 2 ≤ ℓ₀)
     (hlt₀ : ℓ₀ < P.depth) (u₀ : Fin (P.numNodes ℓ₀)) (nd : P.InnerNode ℓ₀)
     {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ))
     (hdiff : ∀ h_eq : ℓ = ℓ₀, h_eq ▸ u ≠ u₀) :
-    (st.updateInner ℓ₀ h2₀ hlt₀ u₀ nd).nodeDom ℓ h1 hℓ u = st.nodeDom ℓ h1 hℓ u := by
-  rcases eq_or_ne ℓ 1 with rfl | h_one
-  · simp [updateInner]
-  rcases lt_or_eq_of_le hℓ with hlt | rfl
-  · simp [nodeDom_inner _ h1 (by omega) hlt hℓ,
-      st.inner_updateInner_of_ne h2₀ hlt₀ u₀ nd (by omega) hlt u hdiff]
-  · simp [updateInner]
+    (st.updateInner ℓ₀ h2₀ hlt₀ u₀ nd).nodeDom ℓ h1 hℓ u = st.nodeDom ℓ h1 hℓ u :=
+  (node_congr (st.updateInner ℓ₀ h2₀ hlt₀ u₀ nd) st h1 hℓ u (fun _ => rfl)
+    (fun h2 hlt => st.inner_updateInner_of_ne h2₀ hlt₀ u₀ nd h2 hlt u hdiff) (fun _ => rfl)).1
 
 theorem nodeQuery_updateInner_other
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
@@ -665,29 +653,25 @@ theorem nodeQuery_updateInner_other
     (k : Fin (2 ^ P.idBits ℓ)) (hdiff : ∀ h_eq : ℓ = ℓ₀, h_eq ▸ u ≠ u₀) :
     (st.updateInner ℓ₀ h2₀ hlt₀ u₀ nd).nodeQuery scheme ℓ h1 hℓ u k =
       st.nodeQuery scheme ℓ h1 hℓ u k :=
-  (node_congr (scheme := scheme) (st.updateInner ℓ₀ h2₀ hlt₀ u₀ nd) st h1 hℓ u (fun _ => rfl)
+  (node_congr (st.updateInner ℓ₀ h2₀ hlt₀ u₀ nd) st h1 hℓ u (fun _ => rfl)
     (fun h2 hlt => st.inner_updateInner_of_ne h2₀ hlt₀ u₀ nd h2 hlt u hdiff)
-    (fun _ => rfl)).2.1 k
+    (fun _ => rfl)).2.1 scheme k
 
 theorem nodeWait_updateInner_other (st : P.TreeState) {ℓ₀ : ℕ} (h2₀ : 2 ≤ ℓ₀)
     (hlt₀ : ℓ₀ < P.depth) (u₀ : Fin (P.numNodes ℓ₀)) (nd : P.InnerNode ℓ₀)
     {ℓ : ℕ} (h2 : 2 ≤ ℓ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ))
     (hdiff : ∀ h_eq : ℓ = ℓ₀, h_eq ▸ u ≠ u₀) :
-    (st.updateInner ℓ₀ h2₀ hlt₀ u₀ nd).nodeWait ℓ h2 hℓ u = st.nodeWait ℓ h2 hℓ u := by
-  rcases lt_or_eq_of_le hℓ with hlt | rfl
-  · simp [nodeWait_inner _ h2 hlt hℓ,
-      st.inner_updateInner_of_ne h2₀ hlt₀ u₀ nd h2 hlt u hdiff]
-  · simp [updateInner]
+    (st.updateInner ℓ₀ h2₀ hlt₀ u₀ nd).nodeWait ℓ h2 hℓ u = st.nodeWait ℓ h2 hℓ u :=
+  (node_congr (st.updateInner ℓ₀ h2₀ hlt₀ u₀ nd) st (Nat.one_le_of_lt h2) hℓ u (fun _ => rfl)
+    (fun h2' hlt => st.inner_updateInner_of_ne h2₀ hlt₀ u₀ nd h2' hlt u hdiff)
+    (fun _ => rfl)).2.2 h2
 
 theorem nodeDom_updateLeaf_other (st : P.TreeState) (u₀ : Fin (P.numNodes P.depth))
     (ln : P.LeafNode) {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ))
     (hdiff : ∀ h_eq : ℓ = P.depth, h_eq ▸ u ≠ u₀) :
-    (st.updateLeaf u₀ ln).nodeDom ℓ h1 hℓ u = st.nodeDom ℓ h1 hℓ u := by
-  rcases eq_or_ne ℓ 1 with rfl | h_one
-  · simp [updateLeaf]
-  rcases lt_or_eq_of_le hℓ with hlt | rfl
-  · simp [nodeDom_inner _ h1 (by omega) hlt hℓ, updateLeaf]
-  · simp [updateLeaf, hdiff rfl]
+    (st.updateLeaf u₀ ln).nodeDom ℓ h1 hℓ u = st.nodeDom ℓ h1 hℓ u :=
+  (node_congr (st.updateLeaf u₀ ln) st h1 hℓ u (fun _ => rfl) (fun _ _ => rfl)
+    (fun h => by subst h; simp [updateLeaf, hdiff rfl])).1
 
 theorem nodeQuery_updateLeaf_other
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
@@ -695,16 +679,15 @@ theorem nodeQuery_updateLeaf_other
     {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ))
     (k : Fin (2 ^ P.idBits ℓ)) (hdiff : ∀ h_eq : ℓ = P.depth, h_eq ▸ u ≠ u₀) :
     (st.updateLeaf u₀ ln).nodeQuery scheme ℓ h1 hℓ u k = st.nodeQuery scheme ℓ h1 hℓ u k :=
-  (node_congr (scheme := scheme) (st.updateLeaf u₀ ln) st h1 hℓ u (fun _ => rfl) (fun _ _ => rfl)
-    (fun h => by subst h; simp [updateLeaf, hdiff rfl])).2.1 k
+  (node_congr (st.updateLeaf u₀ ln) st h1 hℓ u (fun _ => rfl) (fun _ _ => rfl)
+    (fun h => by subst h; simp [updateLeaf, hdiff rfl])).2.1 scheme k
 
 theorem nodeWait_updateLeaf_other (st : P.TreeState) (u₀ : Fin (P.numNodes P.depth))
     (ln : P.LeafNode) {ℓ : ℕ} (h2 : 2 ≤ ℓ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ))
     (hdiff : ∀ h_eq : ℓ = P.depth, h_eq ▸ u ≠ u₀) :
-    (st.updateLeaf u₀ ln).nodeWait ℓ h2 hℓ u = st.nodeWait ℓ h2 hℓ u := by
-  rcases lt_or_eq_of_le hℓ with hlt | rfl
-  · simp [nodeWait_inner _ h2 hlt hℓ, updateLeaf]
-  · simp [updateLeaf, hdiff rfl]
+    (st.updateLeaf u₀ ln).nodeWait ℓ h2 hℓ u = st.nodeWait ℓ h2 hℓ u :=
+  (node_congr (st.updateLeaf u₀ ln) st (Nat.one_le_of_lt h2) hℓ u (fun _ => rfl) (fun _ _ => rfl)
+    (fun h => by subst h; simp [updateLeaf, hdiff rfl])).2.2 h2
 
 /-- Tagged node metadata item (`Section 5.6`, PDF pp. 35–36 / printed pp. 34–35) for DFS pre-order
 subtree metadata packing in Word-RAM M4. -/

@@ -48,8 +48,7 @@ namespace Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open Cslib.DataStructure
 open Cslib.DataStructure.Dictionary
 open Finset
-open scoped WaitingList StorageTableMeta StorageTable TreeSchedule
-  TreeSchedule.SeedAssignment TreeSchedule.TreeState
+open scoped TreeSchedule TreeSchedule.SeedAssignment
 
 namespace TreeSchedule
 
@@ -391,7 +390,7 @@ private theorem nodePayloadOf_eq {P : TreeSchedule} {d : P.PaddedDict}
     nodePayloadOf d seeds ℓ h1 hℓ u (seeds.idAt ℓ h1 hℓ x) =
       (seeds.quotAt ℓ h1 hℓ x, v) := by
   have hx_act : x ∈ seeds.activeAt (P.paddedDom d) ℓ hℓ u :=
-    SeedAssignment.mem_activeAt_iff.mpr ⟨P.mem_paddedDom_of_eq_some hdx, hnx⟩
+    SeedAssignment.mem_activeAt_iff.mpr ⟨by simp [hdx], hnx⟩
   have hex : ∃ y ∈ seeds.activeAt (P.paddedDom d) ℓ hℓ u,
       seeds.idAt ℓ h1 hℓ y = seeds.idAt ℓ h1 hℓ x := ⟨x, hx_act, rfl⟩
   dsimp only [nodePayloadOf]
@@ -433,7 +432,7 @@ noncomputable def buildRootOfStoreLvl {P : TreeSchedule} (d : P.PaddedDict)
       (P.quotUniv_pos 1) P.val_pos
       (nodePayloadOf d seeds 1 le_rfl h1d u₁) }
 
-@[simp, scoped grind =]
+@[simp]
 theorem seed_buildRootOfStoreLvl {P : TreeSchedule} (d : P.PaddedDict)
     (seeds : P.SeedAssignment) (storeLvl : Fin P.paddedUniv → ℕ)
     (u₁ : Fin (P.numNodes 1)) :
@@ -441,7 +440,7 @@ theorem seed_buildRootOfStoreLvl {P : TreeSchedule} (d : P.PaddedDict)
       seeds.seed 1 (Nat.one_le_of_lt P.two_le_depth) u₁ := by
   rfl
 
-@[simp, scoped grind =]
+@[simp]
 theorem dom_buildRootOfStoreLvl {P : TreeSchedule} (d : P.PaddedDict)
     (seeds : P.SeedAssignment) (hgood : seeds.AllGoodSeeds (P.paddedDom d))
     {storeLvl : Fin P.paddedUniv → ℕ} (hvsl : ValidStoreLvl seeds (P.paddedDom d) storeLvl)
@@ -465,7 +464,7 @@ theorem query_buildRootOfStoreLvl {P : TreeSchedule} {d : P.PaddedDict}
   dsimp only [buildRootOfStoreLvl]
   rw [StorageTable.query_ofFinset _ (hvsl.root_card_le hgood u₁),
     ite_eq_left (mem_image_of_mem _ (mem_filter.mpr
-      ⟨SeedAssignment.mem_activeAt_iff.mpr ⟨P.mem_paddedDom_of_eq_some hdx, hnx⟩, hsl⟩)),
+      ⟨SeedAssignment.mem_activeAt_iff.mpr ⟨by simp [hdx], hnx⟩, hsl⟩)),
     nodePayloadOf_eq hgood le_rfl (Nat.one_le_of_lt P.two_le_depth) u₁ hdx hnx]
 
 private noncomputable def buildWaitOfStoreLvl {P : TreeSchedule} (S : Finset (Fin P.paddedUniv))
@@ -491,7 +490,7 @@ noncomputable def buildInnerOfStoreLvl {P : TreeSchedule} (d : P.PaddedDict)
     table := StorageTable.ofFinset S_id (P.quotUniv_pos ℓ) P.val_pos
       (nodePayloadOf d seeds ℓ (by omega) hlt.le u) }
 
-@[simp, scoped grind =]
+@[simp]
 theorem seed_buildInnerOfStoreLvl {P : TreeSchedule} (d : P.PaddedDict)
     (seeds : P.SeedAssignment) (hgood : seeds.AllGoodSeeds (P.paddedDom d))
     {storeLvl : Fin P.paddedUniv → ℕ} (hvsl : ValidStoreLvl seeds (P.paddedDom d) storeLvl)
@@ -499,7 +498,7 @@ theorem seed_buildInnerOfStoreLvl {P : TreeSchedule} (d : P.PaddedDict)
     (buildInnerOfStoreLvl d seeds hgood hvsl ℓ h2 hlt u).seed = seeds.seed ℓ hlt.le u := by
   rfl
 
-@[simp, scoped grind =]
+@[simp]
 theorem dom_buildInnerOfStoreLvl {P : TreeSchedule} (d : P.PaddedDict)
     (seeds : P.SeedAssignment) (hgood : seeds.AllGoodSeeds (P.paddedDom d))
     {storeLvl : Fin P.paddedUniv → ℕ} (hvsl : ValidStoreLvl seeds (P.paddedDom d) storeLvl)
@@ -532,10 +531,10 @@ theorem query_buildInnerOfStoreLvl {P : TreeSchedule} {d : P.PaddedDict}
   dsimp only [buildInnerOfStoreLvl]
   rw [StorageTable.query_ofFinset _ (card_image_le.trans_eq (hvsl.inner_card ℓ h2 hlt u)),
     ite_eq_left (mem_image_of_mem _ (mem_filter.mpr
-      ⟨SeedAssignment.mem_activeAt_iff.mpr ⟨P.mem_paddedDom_of_eq_some hdx, hnx⟩, hsl⟩)),
+      ⟨SeedAssignment.mem_activeAt_iff.mpr ⟨by simp [hdx], hnx⟩, hsl⟩)),
     nodePayloadOf_eq hgood h1 hlt.le u hdx hnx]
 
-@[simp, scoped grind =]
+@[simp]
 theorem wait_dom_buildInnerOfStoreLvl {P : TreeSchedule} (d : P.PaddedDict)
     (seeds : P.SeedAssignment) (hgood : seeds.AllGoodSeeds (P.paddedDom d))
     {storeLvl : Fin P.paddedUniv → ℕ} (hvsl : ValidStoreLvl seeds (P.paddedDom d) storeLvl)
@@ -588,7 +587,7 @@ noncomputable def buildTreeFromSeeds
     leaves := buildLeafOfStoreLvl scheme d seeds hgood hvsl
     sentCount := sentCount }
 
-@[simp, scoped grind =]
+@[simp]
 theorem seeds_buildTreeFromSeeds {P : TreeSchedule}
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (d : P.PaddedDict) (sentCount : ℕ) (seeds : P.SeedAssignment)
@@ -603,7 +602,7 @@ theorem seeds_buildTreeFromSeeds {P : TreeSchedule}
   · simp [TreeState.seeds_inner _ (by omega) hlt hℓ, buildTreeFromSeeds]
   · simp [buildTreeFromSeeds, buildLeafOfStoreLvl]
 
-@[simp, scoped grind =]
+@[simp]
 theorem sentCount_buildTreeFromSeeds {P : TreeSchedule}
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (d : P.PaddedDict) (sentCount : ℕ) (seeds : P.SeedAssignment)
@@ -643,7 +642,7 @@ theorem wellFormedPadded_buildTreeFromSeeds {P : TreeSchedule}
           dsimp only [st, buildTreeFromSeeds, buildLeafOfStoreLvl]
           rw [LeafNode.query_ofFinset,
             ite_eq_left (mem_image_of_mem _ (mem_filter.mpr
-              ⟨SeedAssignment.mem_activeAt_iff.mpr ⟨P.mem_paddedDom_of_eq_some hdx, hnx⟩, hslx⟩)),
+              ⟨SeedAssignment.mem_activeAt_iff.mpr ⟨by simp [hdx], hnx⟩, hslx⟩)),
             nodePayloadOf_eq hgood h1 le_rfl u hdx hnx]
       inner_full := fun ℓ h2 hlt u => card_dom_buildInnerOfStoreLvl d seeds hgood hvsl ℓ h2 hlt u
       wait_dom_eq := fun ℓ h2 hℓ u => by

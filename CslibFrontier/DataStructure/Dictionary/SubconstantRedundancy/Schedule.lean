@@ -364,7 +364,7 @@ def cumBranchBits (P : TreeSchedule) : ℕ → ℕ
 def numNodes (ℓ : ℕ) : ℕ :=
   2 ^ P.cumBranchBits ℓ
 
-@[simp, scoped grind =]
+@[simp]
 theorem numNodes_zero : P.numNodes 0 = 1 := rfl
 
 theorem numNodes_succ (ℓ : ℕ) : P.numNodes (ℓ + 1) = P.numNodes ℓ * P.branchFactor ℓ :=
@@ -405,7 +405,7 @@ theorem nHigh_sub_nLow {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) :
   grind
 
 /-- Quotient remainder bit-shift `I_ℓ - s_ℓ - I_{ℓ + 1}` on edge `ℓ → ℓ + 1`. -/
-@[expose, wram_arith, scoped grind =]
+@[expose, wram_arith]
 def remBits (ℓ : ℕ) : ℕ :=
   P.idBits ℓ - P.branchBits ℓ - P.idBits (ℓ + 1)
 
@@ -483,7 +483,7 @@ def tableCap (ℓ : ℕ) : ℕ :=
   else P.nLow P.depth
 
 /-- Capacity `cap - N_2 * nLow 2` of the shared root value pool. -/
-@[expose, wram_arith, scoped grind =]
+@[expose, wram_arith]
 def rootValPoolCap : ℕ :=
   P.cap - P.numNodes 2 * P.nLow 2
 
@@ -512,25 +512,8 @@ theorem tableCap_add_branchFactor_mul_nLow_succ {ℓ : ℕ} (h1 : 2 ≤ ℓ) (hl
   have := P.branchFactor_mul_nLow_succ_le_nLow h1 hlt
   grind
 
-section GrindPatterns
-
 scoped grind_pattern two_le_cap => self.cap
 scoped grind_pattern two_le_depth => self.depth
-scoped grind_pattern val_pos => self.valBound
-scoped grind_pattern quotOne_pos => self.quotOne
-scoped grind_pattern delta_lt_nFloor => self.delta ℓ
-scoped grind_pattern nFloor_pos => self.nFloor ℓ
-scoped grind_pattern idBits_step_le => self.idBits ℓ
-scoped grind_pattern numNodes_pos => P.numNodes ℓ
-scoped grind_pattern branchFactor_pos => P.branchFactor ℓ
-scoped grind_pattern quotUniv_pos => P.quotUniv ℓ
-scoped grind_pattern nLow_pos => P.nLow ℓ
-scoped grind_pattern nLow_le_nHigh => P.nLow ℓ
-scoped grind_pattern nHigh_sub_nLow => P.waitCap ℓ
-scoped grind_pattern tableCap_add_branchFactor_mul_nLow_succ => P.tableCap ℓ
-scoped grind_pattern numNodes_two_mul_nLow_two_le_cap => P.rootValPoolCap
-
-end GrindPatterns
 
 /-- Telescoping slot identity across inner levels `2 .. depth - 1` and leaf level `depth`:
 `N_depth * nLow depth + ∑_{ℓ ∈ Ico 2 depth} N_ℓ * tableCap ℓ = N_2 * nLow 2`. -/
