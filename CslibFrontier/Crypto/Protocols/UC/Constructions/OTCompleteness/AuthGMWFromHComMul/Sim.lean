@@ -45,8 +45,8 @@ committed-bit bank of every corrupted party):
 * `Cslib.Crypto.Protocols.UC.AGMWSimState`, `AGMWIdealNetSpec`, `agmwSimStepBackdoor`,
   `agmwSetBankOpened`, `agmwSimCommit`, `agmwSimProveAnd`, `agmwCorruptVote`,
   `agmwSimStartWireBody`, `agmwSimNet`, `authGMW2Sim`: straight-line simulator and its helpers.
-* `Cslib.Crypto.Protocols.UC.AGMWRealState`, `AGMWIdealState`: shared real and ideal state
-  abbreviations.
+* `Cslib.Crypto.Protocols.UC.AGMWRealState`, `AGMWIdealState`, `AGMWBankPubEq`, `AGMWMulPubEq`:
+  shared real/ideal state abbreviations and public-equivalence predicates for `HComMulState`.
 
 ## Main results
 
@@ -699,6 +699,119 @@ theorem closeEval_authGMW2Real_subNet_of_ne_empty (cap : ℕ → ℕ) (κ : ℕ)
     dsimp only [routedPure]
     rw [agmw_stepBackdoor_eq_sim_of_ne_empty bq hm hC, ProbComp.eval_pure, PMF.pure_map]
     rfl
+
+/-! ### Shared `HComMulState` public-equivalence and backdoor-frame lemmas -/
+
+/-- Two directional `HComState` banks agree on all public metadata and commitment occupancy. -/
+structure AGMWBankPubEq (b₁ b₂ : HComState) : Prop where
+  /-- Equal slot capacities. -/
+  cap_eq : b₁.cap = b₂.cap
+  /-- Equal commitment occupancy at every slot. -/
+  bits_isSome : ∀ id, (b₁.bits id).isSome = (b₂.bits id).isSome
+  /-- Equal delivered-commitment flags. -/
+  comDeliv_eq : b₁.comDelivered = b₂.comDelivered
+  /-- Equal opened linear-combination tables. -/
+  opened_eq : b₁.opened = b₂.opened
+  /-- Equal delivered-opening flags. -/
+  openDeliv_eq : b₁.openDelivered = b₂.openDelivered
+  /-- Equal sticky abort flags. -/
+  aborted_eq : b₁.aborted = b₂.aborted
+
+/-- Two `HComMulState`s agree on all public metadata, commitment occupancy, openings, AND-proof
+slots, and multiplication-slot metadata. -/
+structure AGMWMulPubEq (s₁ s₂ : HComMulState) : Prop where
+  /-- Equal static corruption sets. -/
+  corrupt_eq : s₁.corrupt = s₂.corrupt
+  /-- Public equivalence of both directional banks. -/
+  bank_eq : ∀ i, AGMWBankPubEq (agmwBank s₁ i) (agmwBank s₂ i)
+  /-- Equal AND-proof slot tables. -/
+  and_eq : s₁.hcomAnd.andSlots = s₂.hcomAnd.andSlots
+  /-- Equal multiplication requests. -/
+  mul_req : ∀ mId, (s₁.mulSlots mId).req = (s₂.mulSlots mId).req
+  /-- Equal multiplication computed flags. -/
+  mul_isSome : ∀ mId, (s₁.mulSlots mId).shares.isSome = (s₂.mulSlots mId).shares.isSome
+  /-- Equal `outCommitted` flags. -/
+  mul_out : ∀ mId, (s₁.mulSlots mId).outCommitted = (s₂.mulSlots mId).outCommitted
+  /-- Equal `delivered` flags. -/
+  mul_deliv : ∀ mId, (s₁.mulSlots mId).delivered = (s₂.mulSlots mId).delivered
+  /-- Equal `aborted` flags. -/
+  mul_abort : ∀ mId, (s₁.mulSlots mId).aborted = (s₂.mulSlots mId).aborted
+
+theorem AGMWBankPubEq.stepBackdoor {b₁ b₂ : HComState} (h : AGMWBankPubEq b₁ b₂)
+    (cmd : HComBackdoor) :
+    (b₁.stepBackdoor cmd).1 = (b₂.stepBackdoor cmd).1 ∧
+      AGMWBankPubEq (b₁.stepBackdoor cmd).2 (b₂.stepBackdoor cmd).2 := by
+  cases cmd with
+  | queryCommit id =>
+    exact ⟨by simp [HComState.stepBackdoor, h.bits_isSome id, h.aborted_eq], h⟩
+  | queryOpen ids =>
+    exact ⟨by simp [HComState.stepBackdoor, h.opened_eq, h.aborted_eq], h⟩
+  | deliverCommit id =>
+    dsimp only [HComState.stepBackdoor]
+    rw [h.aborted_eq, h.bits_isSome id]
+    split_ifs
+    · exact ⟨rfl, h.cap_eq, h.bits_isSome, (by
+      dsimp
+      rw [h.comDeliv_eq]), h.opened_eq,
+        h.openDeliv_eq, rfl⟩
+    · exact ⟨rfl, h⟩
+  | deliverOpen ids =>
+    dsimp only [HComState.stepBackdoor]
+    rw [h.aborted_eq, h.opened_eq]
+    split_ifs
+    · exact ⟨rfl, h.cap_eq, h.bits_isSome, h.comDeliv_eq, rfl, (by
+      dsimp
+      rw [h.openDeliv_eq]), rfl⟩
+    · exact ⟨rfl, h⟩
+  | abort =>
+    exact ⟨rfl, h.cap_eq, h.bits_isSome, h.comDeliv_eq, h.opened_eq, h.openDeliv_eq, rfl⟩
+
+theorem AGMWMulPubEq.cap_eq {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂) :
+    s₁.cap = s₂.cap := (h.bank_eq 0).cap_eq
+
+theorem AGMWMulPubEq.extractMulShare_isSome {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂)
+    (i : Fin 2) (mId : ℕ) :
+    (agmwExtractMulShare (s₁.stepInput i (.queryMul mId)).1).isSome =
+      (agmwExtractMulShare (s₂.stepInput i (.queryMul mId)).1).isSome := by
+  dsimp only [HComMulState.stepInput]
+  rw [h.cap_eq, h.mul_deliv mId, h.mul_abort mId]
+  have hs := h.mul_isSome mId
+  by_cases hlt : mId < s₂.cap <;> simp only [hlt, ↓reduceIte]
+  by_cases hd : (s₂.mulSlots mId).delivered i = true <;> simp only [hd, ↓reduceIte]
+  · rcases h1 : (s₁.mulSlots mId).shares with _ | ⟨_, _⟩ <;>
+      rcases h2 : (s₂.mulSlots mId).shares with _ | ⟨_, _⟩ <;>
+      simp_all [agmwExtractMulShare]
+  · by_cases ha : (s₂.mulSlots mId).aborted i = true <;> simp [ha]
+
+private theorem agmw_hcom_stepBackdoor_bits (b : HComState) (cmd : HComBackdoor) :
+    (b.stepBackdoor cmd).2.bits = b.bits ∧ (b.stepBackdoor cmd).2.cap = b.cap ∧
+      (b.stepBackdoor cmd).2.opened = b.opened := by
+  cases cmd with
+  | deliverCommit _ | deliverOpen _ =>
+    dsimp only [HComState.stepBackdoor]
+    split_ifs <;> exact ⟨rfl, rfl, rfl⟩
+  | _ => exact ⟨rfl, rfl, rfl⟩
+
+theorem agmw_hcomAnd_stepBackdoor_bits (s : HComAndState) (bq : HComAndBackdoor) (k : Fin 2) :
+    ((s.stepBackdoor bq).2.hcom.bank k).bits = (s.hcom.bank k).bits ∧
+      ((s.stepBackdoor bq).2.hcom.bank k).cap = (s.hcom.bank k).cap ∧
+      ((s.stepBackdoor bq).2.hcom.bank k).opened = (s.hcom.bank k).opened := by
+  cases bq with
+  | hcom q =>
+    dsimp only [HComAndState.stepBackdoor, HCom2State.stepBackdoor]
+    by_cases hk : k = q.sender
+    · subst hk
+      simpa using agmw_hcom_stepBackdoor_bits (s.hcom.bank q.sender) q.cmd
+    · simp [hk]
+  | queryAnd sender idD =>
+    dsimp only [HComAndState.stepBackdoor]
+    cases s.andSlots sender idD <;> exact ⟨rfl, rfl, rfl⟩
+  | deliverAnd sender idD =>
+    dsimp only [HComAndState.stepBackdoor]
+    cases s.andSlots sender idD <;> dsimp only <;> split_ifs <;> exact ⟨rfl, rfl, rfl⟩
+  | abortAnd sender idD =>
+    dsimp only [HComAndState.stepBackdoor]
+    cases s.andSlots sender idD <;> exact ⟨rfl, rfl, rfl⟩
 
 /-! ### Both-corrupt exact simulation (`0 ∈ C ∧ 1 ∈ C`) -/
 
