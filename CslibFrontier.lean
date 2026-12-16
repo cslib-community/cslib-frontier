@@ -6387,6 +6387,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.SymC
 public import CslibFrontier.Computability.QueryComplexity.Quantum.AmbainisAdversary.Symmetric
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctProg
 public import CslibFrontier.Foundations.LinearAlgebra.GramVectors
+public import CslibFrontier.Computability.PCP.WrappedDeBruijnSATVerifier
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
 public import CslibFrontier.Foundations.Data.Code.ZeroSumSubsets
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Accounts
