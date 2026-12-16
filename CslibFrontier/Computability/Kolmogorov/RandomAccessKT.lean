@@ -510,20 +510,23 @@ structure Instance where
 enc_structure enc : Instance where
   word : encBits, threshold : encUnary
 
-/-- Decision language for `MKTP_U`: `(x, s) ∈ language U` iff `ktComplexity U x ≤ s`
+/-- Decision language for a fixed finite-control machine. Counting lemmas for `ktComplexity`
+allow arbitrary state spaces. Finiteness here excludes encoding a noneffective function in
+unbounded control. A universal-machine interpretation additionally needs universality of `U`.
+For this machine, `(x, s) ∈ language U` iff `ktComplexity U x ≤ s`
 ([Allender et al., Section 2][AllenderBuhrmanKouckyVanMelkebeekRonneburger2006]). -/
-def language {k : ℕ} {State : Type}
+def language {k : ℕ} {State : Type} [Finite State]
     (U : MultiTapeMachine k Bool State Unit Id) : Set Instance :=
   { inst | ktComplexity U inst.word ≤ (inst.threshold : ℕ∞) }
 
 /-- Membership characterization for `MKTP.language U`. -/
-theorem mem_language_iff {k : ℕ} {State : Type}
+theorem mem_language_iff {k : ℕ} {State : Type} [Finite State]
     (U : MultiTapeMachine k Bool State Unit Id) (inst : Instance) :
     inst ∈ language U ↔ ktComplexity U inst.word ≤ (inst.threshold : ℕ∞) :=
   Iff.rfl
 
 /-- `MKTP.language U` is monotone in the threshold. -/
-theorem mem_language_mono {k : ℕ} {State : Type}
+theorem mem_language_mono {k : ℕ} {State : Type} [Finite State]
     (U : MultiTapeMachine k Bool State Unit Id) {x : List Bool} {s s' : ℕ}
     (hmem : (⟨x, s⟩ : Instance) ∈ language U) (hs : s ≤ s') :
     (⟨x, s'⟩ : Instance) ∈ language U :=
@@ -531,16 +534,16 @@ theorem mem_language_mono {k : ℕ} {State : Type}
 
 /-- **Counting bound for `MKTP.language`:** at most `2 ^ s - 1` binary strings of length `n`
 satisfy `⟨x, s⟩ ∈ language U`. -/
-theorem encard_setOf_length_eq_mem_language_le {k : ℕ} {State : Type}
+theorem encard_setOf_length_eq_mem_language_le {k : ℕ} {State : Type} [Finite State]
     (U : MultiTapeMachine k Bool State Unit Id) (n s : ℕ) :
     {x : List Bool | x.length = n ∧ (⟨x, s⟩ : Instance) ∈ language U}.encard ≤
       ((2 ^ s - 1 : ℕ) : ℕ∞) :=
   encard_setOf_length_eq_ktComplexity_le_le U n s
 
-/-- **Incompressibility for `MKTP.language`:** for every deterministic oracle machine `U`,
+/-- **Incompressibility for `MKTP.language`:** for every finite-control machine `U`,
 length `n`, and threshold `s ≤ n`, there exists a string `x` of length `n` with
 `⟨x, s⟩ ∉ language U`. -/
-theorem exists_not_mem_language {k : ℕ} {State : Type}
+theorem exists_not_mem_language {k : ℕ} {State : Type} [Finite State]
     (U : MultiTapeMachine k Bool State Unit Id) {n s : ℕ} (hs : s ≤ n) :
     ∃ x : List Bool, x.length = n ∧ (⟨x, s⟩ : Instance) ∉ language U := by
   obtain ⟨x, hx_len, hx_kt⟩ := exists_length_eq_le_ktComplexity U n

@@ -413,9 +413,22 @@ theorem timeBounded_eq_timeBoundedAt (t : ℕ → ℕ) (x : List Bool) :
 
 /-- Time-bounded Kolmogorov complexity $K^t(x)$ as a natural number. Whenever a program outputs $x$
 within $t(|x|)$ steps (`timeBounded t x ≠ ⊤`), `(timeBoundedNat t x : ℕ∞) = timeBounded t x`
-(`natCast_timeBoundedNat`). -/
+(`natCast_timeBoundedNat`).
+
+**Warning**: this total projection sends an infeasible budget (`⊤`) to zero. For prediction
+and threshold questions, keep `timeBounded` or require a finite value before projecting. -/
 noncomputable def timeBoundedNat (t : ℕ → ℕ) (x : List Bool) : ℕ :=
   (timeBounded t x).toNat
+
+/-- Natural complexity with explicit evidence that the budget admits a program. -/
+noncomputable def timeBoundedNatOfFinite (t : ℕ → ℕ) (x : List Bool)
+    (_h : timeBounded t x ≠ ⊤) : ℕ :=
+  timeBoundedNat t x
+
+/-- Casting a checked complexity value never discards an infeasible budget. -/
+@[simp] theorem natCast_timeBoundedNatOfFinite {t : ℕ → ℕ} {x : List Bool}
+    (h : timeBounded t x ≠ ⊤) : (timeBoundedNatOfFinite t x h : ℕ∞) = timeBounded t x :=
+  ENat.natCast_toNat h
 
 /-! ### Equivalence bridges between `ℕ∞` and finite (`ℕ`) formulations -/
 

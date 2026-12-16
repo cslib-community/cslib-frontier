@@ -234,9 +234,23 @@ theorem condTimeBounded_eq_condTimeBoundedAt (t : ℕ → ℕ) (x y : List Bool)
     condTimeBounded t x y = condTimeBoundedAt (t x.length) x y :=
   rfl
 
-/-- Conditional time-bounded Kolmogorov complexity $K^t(x \mid y)$ as a natural number. -/
+/-- Conditional time-bounded Kolmogorov complexity $K^t(x \mid y)$ as a natural number.
+
+**Warning**: `⊤` projects to zero. Use `condTimeBounded` for comparisons unless the budget
+admits a program. -/
 noncomputable def condTimeBoundedNat (t : ℕ → ℕ) (x y : List Bool) : ℕ :=
   (condTimeBounded t x y).toNat
+
+/-- Natural conditional complexity with a feasible budget. -/
+noncomputable def condTimeBoundedNatOfFinite (t : ℕ → ℕ) (x y : List Bool)
+    (_h : condTimeBounded t x y ≠ ⊤) : ℕ :=
+  condTimeBoundedNat t x y
+
+/-- Casting a checked conditional complexity value recovers the original extended number. -/
+@[simp] theorem natCast_condTimeBoundedNatOfFinite {t : ℕ → ℕ} {x y : List Bool}
+    (h : condTimeBounded t x y ≠ ⊤) :
+    (condTimeBoundedNatOfFinite t x y h : ℕ∞) = condTimeBounded t x y :=
+  ENat.natCast_toNat h
 
 /-- Conditional Levin time-bounded Kolmogorov complexity
 $\mathrm{Kt}(x \mid y) = \inf_{s \in \mathbb{N}} \bigl(K^s(x \mid y) + \lceil \log_2 s \rceil\bigr)$

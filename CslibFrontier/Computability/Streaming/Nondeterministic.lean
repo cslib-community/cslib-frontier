@@ -181,10 +181,22 @@ possible between items during each pass, from its start to its end (before `endP
   {q | ∃ s : List α, s.length ≤ m ∧
     ∃ k < p, ∃ t, t <+: s ∧ ∃ q₀ ∈ A.passes s k, q ∈ A.statesFrom q₀ t}
 
-/-- `A` **uses at most `b` bits of memory during `p` passes over streams of length at most `m`**:
-the memory states it can reach have an injective encoding by `b`-bit strings. -/
+/-- The states held between items and before each `endPass` fit into `b` bits. The final
+`endPass` can generate fresh states. Use `PeakSpaceLE` to charge these too. -/
 @[expose] def SpaceLE (p m b : ℕ) : Prop :=
   ∃ enc : σ → BitString b, Set.InjOn enc (A.reachable p m)
+
+/-- A common encoding of all intermediate states and every possible terminal state,
+including output-stage nondeterministic choices and the initial state when `p = 0`. -/
+@[expose] def PeakSpaceLE (p m b : ℕ) : Prop :=
+  ∃ enc : σ → BitString b, Set.InjOn enc
+    (A.reachable p m ∪ {q | ∃ s : List α, s.length ≤ m ∧ q ∈ A.passes s p})
+
+/-- A peak memory bound suffices for the communication reduction. -/
+theorem PeakSpaceLE.spaceLE {A : Algorithm σ α β} {p m b : ℕ} (h : A.PeakSpaceLE p m b) :
+    A.SpaceLE p m b :=
+  let ⟨enc, hinj⟩ := h
+  ⟨enc, hinj.mono Set.subset_union_left⟩
 
 theorem mem_reachable_of_statesFrom {p m k : ℕ} {s t : List α} {q₀ q : σ} (hs : s.length ≤ m)
     (hk : k < p) (ht : t <+: s) (hq₀ : q₀ ∈ A.passes s k) (hq : q ∈ A.statesFrom q₀ t) :

@@ -88,6 +88,12 @@ def ComputableInO (f : α → β) (encIn : α ↪ List Bool) (encOut : β ↪ Li
   ∃ c, ComputableInTimeAndSpace f encIn encOut (fun a => c * (T a + 1)) (fun a => c * (S a + 1)) ∧
     ∀ a, (encOut (f a)).length ≤ c * (S a + 1)
 
+/-- Explicit name for the output-charged convention of `ComputableInO`. Use
+`ComputableInBigO` for independent time and work-space bounds on a transducer. -/
+abbrev ComputableInOIncludingOutput (f : α → β) (encIn : α ↪ List Bool)
+    (encOut : β ↪ List Bool) (T S : α → ℕ) : Prop :=
+  ComputableInO f encIn encOut T S
+
 /-- `f` is computable within space `O(S a)` on the input `a`, in some time, and its encoded value
 has length `O(S a)`: for a constant `c`, some machine computes `f` within some time and space
 `c (S a + 1)`, and `encOut (f a)` has length at most `c (S a + 1)`.
@@ -111,7 +117,7 @@ def ComputableInPolySpace (f : α → β) (encIn : α ↪ List Bool) (encOut : �
     ComputableInTimeAndSpace f encIn encOut t (fun a => s (encIn a).length) ∧
     ∀ a, (encOut (f a)).length ≤ s (encIn a).length
 
-/-- `f` is computable within time `O(T a)` and space `O(S a)` on the input `a`. -/
+/-- Time `O(T a)` and work space `O(S a)` with an uncharged output tape. -/
 def ComputableInBigO {α β : Type*} (f : α → β) (encIn : α ↪ List Bool)
     (encOut : β ↪ List Bool) (T S : α → ℕ) : Prop :=
   ∃ c, ComputableInTimeAndSpace f encIn encOut (fun a => c * (T a + 1)) fun a => c * (S a + 1)

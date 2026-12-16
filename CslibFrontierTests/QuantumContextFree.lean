@@ -142,6 +142,57 @@ example : IsQuantumContextFree ({[false]} : Language Bool) := by
   · rw [score_eq]
     simp [show w ≠ [false] from hw]
 
+-- Cancellation is distinguishable from the default value of a divergent sum.
+example : grammar.checkedScore [true] = some 0 := by
+  apply (grammar.checkedScore_eq_some_iff _ _).mpr
+  refine ⟨fun i => ?_, by simp [score_eq]⟩
+  fin_cases i
+  exact summable_of_ne_finset_zero (s := ({leftTrace, rightTrace, falseTrace} : Finset _))
+    (fun _ h => contribution_eq_zero_of_not_mem [true] h)
+
+private abbrev loopRule : ContextFreeRule Bool Unit := ⟨(), [.nonterminal ()]⟩
+private abbrev stopRule : ContextFreeRule Bool Unit := ⟨(), [.terminal true]⟩
+
+private noncomputable abbrev cyclic : QuantumContextFreeGrammar Bool where
+  grammar := ⟨Unit, (), {loopRule, stopRule}⟩
+  finiteNonterminals := inferInstance
+  channels := 1
+  channels_pos := by decide
+  weight _ _ := 1
+
+private noncomputable def loopTrace (n : ℕ) : List cyclic.grammar.rules :=
+  List.replicate n ⟨loopRule, by decide⟩ ++ [⟨stopRule, by decide⟩]
+
+open Filter in
+-- S → S repeated n times followed by S → true contributes one for every n.
+example : cyclic.checkedScore [true] = none := by
+  have hinj : Function.Injective loopTrace := by
+    intro m n h
+    simpa [loopTrace] using congrArg List.length h
+  have hreplay (n : ℕ) :
+      cyclic.replay (loopTrace n) = some ([true].map Symbol.terminal) := by
+    induction n with
+    | zero => simp [loopTrace, QuantumContextFreeGrammar.replay, ContextFreeRule.rewriteLeftmost]
+    | succ n ih =>
+      simpa [loopTrace, List.replicate_succ, QuantumContextFreeGrammar.replay,
+        ContextFreeRule.rewriteLeftmost] using ih
+  have hprod (s : List cyclic.grammar.rules) : (s.map (cyclic.weight 0)).prod = 1 := by
+    induction s with
+    | nil => rfl
+    | cons x xs ih =>
+      rw [List.map_cons, List.prod_cons, ih]
+      exact one_mul _
+  have hcontrib (n : ℕ) : cyclic.contribution 0 [true] (loopTrace n) = 1 := by
+    unfold QuantumContextFreeGrammar.contribution
+    rw [if_pos (hreplay n), hprod]
+  unfold QuantumContextFreeGrammar.checkedScore
+  refine if_neg fun h => ?_
+  have hs : Summable (fun n => cyclic.contribution 0 [true] (loopTrace n)) :=
+    (h 0).comp_injective hinj
+  simp only [hcontrib] at hs
+  exact (one_ne_zero : (1 : ℂ) ≠ 0)
+    (tendsto_nhds_unique tendsto_const_nhds hs.tendsto_atTop_zero)
+
 /-- Leftmost rewriting skips leading terminals and inspects only the first nonterminal. -/
 example :
     finishLeft.rewriteLeftmost [.terminal false, .nonterminal 1, .nonterminal 2] =
