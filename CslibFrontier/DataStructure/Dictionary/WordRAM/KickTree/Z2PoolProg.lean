@@ -35,8 +35,11 @@ frontier precondition `SlotRouterPre`, and the width-free Word-RAM subroutines
   `SlotRouterCtx.z2Cap`, `SlotRouterCtx.offReg`, `SlotRouterCtx.z2PoolCfg`,
   `SlotRouterCtx.sPrefRegion`: derived Zone-1/Zone-2 capacities, auxiliary region offsets, and
   `IntrusiveDListPool.DListPoolConfig` view.
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.z2SlotSPrefAt`: pure bit-packed reader for
-  `AuxRegion 23` storing per-slot preferred intra-cubby indices `sPref`.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.bWrapAt`,
+  `Cslib.DataStructure.Dictionary.WordRAM.KickTree.z2SlotFcAt`,
+  `Cslib.DataStructure.Dictionary.WordRAM.KickTree.z2SlotSPrefAt`: pure bit-packed readers for
+  `AuxRegions 4, 7, 23` storing per-slot wrap flags `bWrap`, Zone-2 owning cubby `fc`, and
+  preferred intra-cubby indices `sPref`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.SlotRouterEnv`, `SlotRouterPre`: word-size
   safety envelope and frontier allocation precondition.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.Z2PushInput`, `z2PushInputWords`: compact

@@ -12,10 +12,10 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.QuotientCo
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.VarBitArrayRead
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Z2PoolProg
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg -- shake: keep
 import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg.Init
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
+import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.Realize
-import Mathlib.Tactic.Linarith
 
 /-!
 # Large-Regime Physical-Slot `EncodedKey` Reconstruction and `O(1)` Match Checking
@@ -26,16 +26,18 @@ This module provides the runtime context (`SlotPayloadCtx`, bundling `FRTablesPa
 (`readSlotEKGenProg`) and `O(1)` key-match verification without inverse permutation
 (`checkSlotMatchGenProg`) for the large-capacity quotiented `k`-kick tree
 ([BenderFarachColtonKuszmaulKuszmaulLiu2022], `arXiv:2111.00602v2`, Sections 5.1–5.3), without
-assuming a specific layout constructor.
+assuming a specific layout constructor (deferred to `#5186` layout assembly).
 
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.SlotVBADims`, `slotVBADimsWords`,
   `SlotArrayOffsets`, `slotArrayOffsetsWords`, `SlotPayloadCtx`, `slotPayloadCtxWords`: compact
   `26`-word payload-access context and left-associated register encodings, with projections `.ltp`,
-  `.coVBA`, `.sPrefVBA`, and `.offVBA`.
+  `.coVBA`, and `.offVBA`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.SlotPayloadEnv`, `SlotPayloadPre`: word-size
-  safety envelope and frontier-bounded precondition.
+  safety envelope and frontier-bounded precondition (`SlotPayloadEnv` derives `LevelTabsEnv`
+  when `0 < numCubbies`; when `numCubbies = 0`, `z1Slots = 0` so `LevelTabs` is not read, and
+  `SlotPayloadPre.haOcc` bounds the accessed `nMax`-bit `Occupancy` span).
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.reconstructZ1SPref`, `slotRecordAt`: pure
   Zone-1 `sPref` reconstruction and physical-slot `(EncodedKey, val)` extraction.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.SlotReadOut`, `slotReadOutWords`,
@@ -43,7 +45,8 @@ assuming a specific layout constructor.
   key-match input records.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.readSlotEKGenProg`,
   `checkSlotMatchGenProg`: non-exposed irreducible `O(1)` Word-RAM slot reconstruction and match
-  checking subroutines (`cost ≤ 32`).
+  checking subroutines (`Memory.charge ≤ 32`; native `Basis.exact` cost scales as
+  `C * (memoryCost + 1)` via `RealizesBounded .exact`).
 
 ## Main results
 
@@ -54,7 +57,7 @@ assuming a specific layout constructor.
   (`¬ReadsWidth`) certificates.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.readSlotEKGenProg_framedTriple`,
   `checkSlotMatchGenProg_framedTriple`: read-only `Memory.FramedTriple` specifications (`∅` frame,
-  `cost ≤ 32`) matching `slotRecordAt`.
+  `Memory.charge ≤ 32`) matching `slotRecordAt` for all `slot : ℕ`.
 
 ## References
 
@@ -128,8 +131,8 @@ word_enc_structure slotArrayOffsetsWords : SlotArrayOffsets where
 
 instance : WordEncoding SlotArrayOffsets := ⟨6, slotArrayOffsetsWords⟩
 
-/-- Unified runtime context for physical-slot payload access and all three `VarBitArray` instances
-(`coVBA`, `sPrefVBA`, `offVBA`). -/
+/-- Unified runtime context for physical-slot payload access and `VarBitArray` instances
+(`coVBA` and `offVBA`). -/
 structure SlotPayloadCtx where
   /-- Four-Russians lookup table parameters (`AuxRegions 0, 2, 3`). -/
   frp : FRTablesParams
@@ -159,11 +162,6 @@ instance : WordEncoding SlotPayloadCtx := ⟨26, slotPayloadCtxWords⟩
   ⟨pcx.frp, pcx.dims.coDepthG, pcx.rc.ell, pcx.rc.numCubbies, pcx.rc.offReg 14,
     pcx.rc.regWords, pcx.arrs.offMeta, 0, pcx.dims.maxPages⟩
 
-/-- Router `VBAParams` (`instIdx = 1`, `AuxRegions 20..22`) projected from `pcx`. -/
-@[expose] def SlotPayloadCtx.sPrefVBA (pcx : SlotPayloadCtx) : VBAParams :=
-  ⟨pcx.frp, pcx.dims.baseG, pcx.rc.ell, pcx.rc.numCubbies, pcx.rc.offReg 20,
-    pcx.rc.regWords, pcx.arrs.offMeta, 1, pcx.dims.maxPages⟩
-
 /-- Slot-offset `VBAParams` (`instIdx = 2`, `AuxRegions 17..19`) projected from `pcx`. -/
 @[expose] def SlotPayloadCtx.offVBA (pcx : SlotPayloadCtx) : VBAParams :=
   ⟨pcx.frp, pcx.dims.baseG, pcx.rc.ell, pcx.rc.numCubbies, pcx.rc.offReg 17,
@@ -173,12 +171,8 @@ instance : WordEncoding SlotPayloadCtx := ⟨26, slotPayloadCtxWords⟩
 structure SlotPayloadEnv (w : ℕ) (pcx : SlotPayloadCtx) : Prop where
   /-- Embedded slot-router envelope. -/
   rcEnv : SlotRouterEnv w pcx.rc
-  /-- Embedded `LevelTabs` envelope. -/
-  ltpEnv : LevelTabsEnv w pcx.ltp
   /-- Embedded co-depth `VarBitArray` envelope. -/
   coEnv : VBAEnv w pcx.coVBA
-  /-- Embedded router `VarBitArray` envelope. -/
-  sPrefEnv : VBAEnv w pcx.sPrefVBA
   /-- Embedded slot-offset `VarBitArray` envelope. -/
   offEnv : VBAEnv w pcx.offVBA
   /-- Shared base word address between `frp` and `rc`. -/
@@ -204,8 +198,8 @@ structure SlotPayloadPre (w : ℕ) (pcx : SlotPayloadCtx) (s : Memory.State) : P
     s.frontier
   /-- Primary `Values` array lies below `s.frontier`. -/
   haVal : pcx.rc.base + pcx.arrs.offVal + packedWords pcx.rc.nMax pcx.arrs.valBits w ≤ s.frontier
-  /-- Primary `Occupancy` bitmap array lies below `s.frontier`. -/
-  haOcc : pcx.rc.base + pcx.arrs.offOcc + packedWords (4 * pcx.rc.nMax) 1 w ≤ s.frontier
+  /-- Primary `Occupancy` bitmap array (accessed over `< pcx.rc.nMax`) lies below `s.frontier`. -/
+  haOcc : pcx.rc.base + pcx.arrs.offOcc + packedWords pcx.rc.nMax 1 w ≤ s.frontier
   /-- Sliced `SlotMeta` region for all three `VarBitArray` instances lies below `s.frontier`. -/
   haMeta : pcx.rc.base + pcx.arrs.offMeta +
     ((3 * pcx.dims.maxPages) * vbaPageBits pcx.rc.ell) / w + 2 ≤ s.frontier
@@ -237,8 +231,9 @@ theorem reconstructZ1SPref_eq {P : BallsToSlots.KickTree.Params}
     rw [hin, Nat.mul_comm]
     exact Nat.div_add_mod _ _
 
-/-- Pure physical-slot extraction returning `none` on empty/uninitialized slots and `some (ek, val)`
-on occupied Zone-1 or Zone-2 slots. -/
+/-- Pure physical-slot extraction returning `some (ek, val)` on occupied Zone-1 or Zone-2 slots,
+and `none` on out-of-range `slot`, zero dimensions, empty occupancy (`occ = 0`),
+Zone-1 `co > P.depth`, or Zone-2 `fc ≥ numCubbies`. -/
 @[expose] def slotRecordAt (pcx : SlotPayloadCtx) (k : ℕ) (mem : ℕ → ℕ)
     (coArr : ℕ → MiniArray ℕ pcx.dims.coDepthG)
     (offArr : ℕ → MiniArray ℕ pcx.dims.baseG) (slot : ℕ) : Option (EncodedKey × ℕ) :=
@@ -314,59 +309,66 @@ private word_enc_structure slotSubInputWords : SlotSubInput where
   val : wordWords,
   bWrap : wordWords
 
-private theorem eight_mul_lt_two_pow {x : ℕ} (hx : 6 ≤ x) : 8 * x < 2 ^ x := by
-  induction x, hx using Nat.le_induction with
-  | base => decide
-  | succ k hk ih =>
-    have h8 : 8 ≤ 2 ^ k := (by decide : 8 ≤ 2 ^ 6).trans (Nat.pow_le_pow_right two_pos hk)
-    rw [Nat.pow_succ]
-    omega
+private theorem auxReg_le_frontier {w : ℕ} {pcx : SlotPayloadCtx} {s : Memory.State}
+    (hpre : SlotPayloadPre w pcx s) (r : ℕ) {span k : ℕ} (hspan : span ≤ k * pcx.rc.regWords)
+    (hrk : r + k ≤ 32) :
+    pcx.rc.base + pcx.rc.offReg r + span ≤ s.frontier := by
+  have hmul : r * pcx.rc.regWords + k * pcx.rc.regWords ≤ 32 * pcx.rc.regWords := by
+    rw [← Nat.add_mul]
+    exact Nat.mul_le_mul_right _ hrk
+  have := hpre.haAux
+  dsimp only [SlotRouterCtx.offReg]
+  omega
 
-private theorem haL_of_pre {w : ℕ} {pcx : SlotPayloadCtx} {s : Memory.State}
-    (hpre : SlotPayloadPre w pcx s) (hpos : 0 < pcx.rc.numCubbies) :
-    pcx.ltp.frp.base + pcx.ltp.offLvl +
-      packedWords (pcx.ltp.ell + 2) pcx.ltp.ell w ≤ s.frontier := by
-  have hrc := hpre.env.rcEnv
+private theorem ltp_packedWords_le {w : ℕ} {rc : SlotRouterCtx} (hrc : SlotRouterEnv w rc)
+    (hpos : 0 < rc.numCubbies) :
+    packedWords (rc.ell + 2) rc.ell w ≤ rc.regWords := by
   have hEq := hrc.w_eq
   have hell := hrc.ell_ge
-  have h16e := hrc.ell16_lt
-  have h8 := eight_mul_lt_two_pow (by omega : 6 ≤ pcx.rc.ell)
-  have hsq : (pcx.rc.ell + 2) * pcx.rc.ell ≤ 2 ^ (2 * pcx.rc.ell) := by
-    have h1 : pcx.rc.ell + 2 ≤ 8 * pcx.rc.ell := by omega
-    calc (pcx.rc.ell + 2) * pcx.rc.ell ≤ (8 * pcx.rc.ell) * (8 * pcx.rc.ell) :=
-          Nat.mul_le_mul h1 (by omega)
-      _ ≤ 2 ^ pcx.rc.ell * 2 ^ pcx.rc.ell := Nat.mul_le_mul h8.le h8.le
-      _ = 2 ^ (2 * pcx.rc.ell) := by rw [← Nat.pow_add, Nat.two_mul]
-  have hbits : (pcx.rc.ell + 2) * pcx.rc.ell ≤ pcx.rc.nMax := by
-    calc (pcx.rc.ell + 2) * pcx.rc.ell ≤ 2 ^ (2 * pcx.rc.ell) := hsq
-      _ ≤ 1 * 2 ^ (6 * pcx.rc.ell) := by
-          rw [one_mul]
-          exact Nat.pow_le_pow_right two_pos (by omega)
-      _ ≤ pcx.rc.z1Slots := Nat.mul_le_mul_right _ hpos
-      _ ≤ pcx.rc.nMax := hrc.z1Slots_le
-  have hpw : packedWords (pcx.rc.ell + 2) pcx.rc.ell w ≤ pcx.rc.regWords := by
-    refine (?_ : _ ≤ packedWords pcx.rc.nMax 1 w).trans (hEq ▸ hrc.reg_nMax_1)
-    unfold packedWords
-    exact Nat.add_le_add_right (Nat.div_le_div_right (by omega)) 2
-  have h2 : 2 * pcx.rc.regWords ≤ 32 * pcx.rc.regWords := Nat.mul_le_mul_right _ (by decide)
-  dsimp only [SlotPayloadCtx.ltp, SlotRouterCtx.offReg]
-  rw [hpre.env.frp_base_eq]
-  linarith [hpre.haAux]
+  have hsq : (rc.ell + 2) * rc.ell ≤ 2 ^ (2 * rc.ell) :=
+    (Nat.mul_le_mul (Nat.add_two_le_two_pow (by omega)) Nat.lt_two_pow_self.le).trans_eq
+      ((Nat.pow_add 2 rc.ell rc.ell).symm.trans (congrArg (2 ^ ·) (Nat.two_mul rc.ell).symm))
+  have hbits : (rc.ell + 2) * rc.ell ≤ rc.nMax :=
+    (hsq.trans (Nat.pow_le_pow_right two_pos (by omega))).trans
+      ((Nat.le_mul_of_pos_left _ hpos).trans hrc.z1Slots_le)
+  refine (?_ : _ ≤ packedWords rc.nMax 1 w).trans hrc.reg_nMax_1
+  unfold packedWords
+  exact Nat.add_le_add_right (Nat.div_le_div_right (by omega)) 2
+
+private theorem ltpEnv_of_env {w : ℕ} {pcx : SlotPayloadCtx} (henv : SlotPayloadEnv w pcx)
+    (hpos : 0 < pcx.rc.numCubbies) : LevelTabsEnv w pcx.ltp := by
+  have hrc := henv.rcEnv
+  have hell := hrc.ell_ge
+  have hpw := ltp_packedWords_le hrc hpos
+  have hle : pcx.ltp.frp.base + pcx.ltp.offLvl + packedWords (pcx.ltp.ell + 2) pcx.ltp.ell w ≤
+      pcx.rc.base + pcx.rc.offAux0 + 32 * pcx.rc.regWords := by
+    have h2 : 2 * pcx.rc.regWords ≤ 32 * pcx.rc.regWords := Nat.mul_le_mul_right _ (by decide)
+    dsimp only [SlotPayloadCtx.ltp, SlotRouterCtx.offReg]
+    rw [henv.frp_base_eq]
+    omega
+  have h8 : 8 * pcx.ltp.ell < pcx.ltp.frp.b := by
+    have := henv.coEnv.ell_mul_lt_b
+    dsimp only [SlotPayloadCtx.ltp, SlotPayloadCtx.coVBA] at *
+    omega
+  have h4 : 4 * pcx.ltp.frp.b < w := by
+    have := henv.coEnv.ptrBits_lt_w
+    dsimp only [SlotPayloadCtx.ltp, SlotPayloadCtx.coVBA] at *
+    omega
+  exact ⟨henv.coEnv.w_eq, hell, h8, h4, hrc.auxEnd_fits.of_le hle⟩
 
 private theorem vbaPre_of_pre {w : ℕ} {pcx : SlotPayloadCtx} {s : Memory.State}
     (hpre : SlotPayloadPre w pcx s) (hpos : 0 < pcx.rc.numCubbies) :
-    VBAPre w pcx.coVBA s ∧ VBAPre w pcx.offVBA s ∧
-      LevelTabsPre w pcx.ltp s := by
+    VBAPre w pcx.coVBA s ∧ VBAPre w pcx.offVBA s ∧ LevelTabsPre w pcx.ltp s := by
   have hbase := hpre.env.frp_base_eq
-  have haL := haL_of_pre hpre hpos
-  have hhaA := hpre.haAux
   have hhaM := hpre.haMeta
-  have hcoA : pcx.coVBA.frp.base + pcx.coVBA.offAux + 3 * pcx.coVBA.regWords ≤ s.frontier := by
-    dsimp only [SlotPayloadCtx.coVBA, SlotRouterCtx.offReg]
-    linarith
-  have hoffA : pcx.offVBA.frp.base + pcx.offVBA.offAux + 3 * pcx.offVBA.regWords ≤ s.frontier := by
-    dsimp only [SlotPayloadCtx.offVBA, SlotRouterCtx.offReg]
-    linarith
+  have haL : pcx.ltp.frp.base + pcx.ltp.offLvl +
+      packedWords (pcx.ltp.ell + 2) pcx.ltp.ell w ≤ s.frontier :=
+    hbase ▸ auxReg_le_frontier hpre 1 (k := 1)
+      ((ltp_packedWords_le hpre.env.rcEnv hpos).trans_eq (Nat.one_mul _).symm) (by decide)
+  have hcoA : pcx.coVBA.frp.base + pcx.coVBA.offAux + 3 * pcx.coVBA.regWords ≤ s.frontier :=
+    hbase ▸ auxReg_le_frontier hpre 14 (k := 3) le_rfl (by decide)
+  have hoffA : pcx.offVBA.frp.base + pcx.offVBA.offAux + 3 * pcx.offVBA.regWords ≤ s.frontier :=
+    hbase ▸ auxReg_le_frontier hpre 17 (k := 3) le_rfl (by decide)
   have hm0 : ((0 + 1) * pcx.dims.maxPages) * vbaPageBits pcx.rc.ell ≤
       (3 * pcx.dims.maxPages) * vbaPageBits pcx.rc.ell :=
     Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by decide))
@@ -384,13 +386,12 @@ private theorem vbaPre_of_pre {w : ℕ} {pcx : SlotPayloadCtx} {s : Memory.State
     omega
   exact ⟨⟨hpre.env.coEnv, hpre.frpValid, hcoA, hcoM⟩,
     ⟨hpre.env.offEnv, hpre.frpValid, hoffA, hoffM⟩,
-    ⟨hpre.env.ltpEnv, hpre.frpValid, haL⟩⟩
+    ⟨ltpEnv_of_env hpre.env hpos, hpre.frpValid, haL⟩⟩
 
-private theorem slot_lt_vbaTotal {G numCubbies ell slot : ℕ} (hG : 0 < G)
+private theorem slot_lt_vbaTotal {G numCubbies ell slot : ℕ}
     (hdvd : G ∣ 2 ^ (6 * ell)) (hslot : slot < numCubbies * 2 ^ (6 * ell)) :
     slot < numCubbies * (2 ^ (6 * ell) / G) * G := by
-  obtain ⟨m, hm⟩ := hdvd
-  rw [hm, Nat.mul_div_cancel_left _ hG, Nat.mul_assoc, mul_comm m G, ← hm]
+  rw [Nat.mul_assoc, Nat.div_mul_cancel hdvd]
   exact hslot
 
 private def readSlotZ1SubProg (d : SlotSubInput) : Memory.Prog SlotReadOut := do
@@ -450,30 +451,6 @@ private theorem vbaPre_after_ltp {w : ℕ} {vp : VBAParams} {p : Memory.Prog ℕ
   have hs := Memory.frontier_le_clientState (w := 0) s p
   ⟨hpre.1, hpre.2.1.mono hs, hpre.2.2.1.trans hs, hpre.2.2.2.trans hs⟩
 
-private theorem clientResult_readPackedGen_fit {w base off k idx : ℕ} (hkw : k ≤ w)
-    (s' : Memory.State) :
-    Fits w ((Memory.spec 0).clientResult s'
-      (readPackedGenProg (((base, off), (k, w)), idx))) := by
-  dsimp only [readPackedGenProg]
-  rw [clientResult_readPackedProg]
-  exact (BitPackedArray.readPacked_lt _ _ _ _ _).trans_le (Nat.pow_le_pow_right two_pos hkw)
-
-private theorem SlotPayloadPre.haBWrap {w : ℕ} {pcx : SlotPayloadCtx} {s : Memory.State}
-    (hpre : SlotPayloadPre w pcx s) :
-    pcx.rc.base + (pcx.rc.offAux0 + 4 * pcx.rc.regWords) +
-      packedWords pcx.rc.nMax 1 pcx.rc.w ≤ s.frontier := by
-  have hr4 := hpre.env.rcEnv.w_eq ▸ hpre.env.rcEnv.reg_nMax_1
-  have h5 : 5 * pcx.rc.regWords ≤ 32 * pcx.rc.regWords := Nat.mul_le_mul_right _ (by decide)
-  linarith [hpre.haAux]
-
-private theorem framedTriple_readPackedGen_rc {w w' : ℕ} (base offset N k idx : ℕ)
-    {s : Memory.State} (hw_eq : w' = w) (hw : 0 < w) (hidx : idx < N)
-    (hfr : base + offset + packedWords N k w' ≤ s.frontier) :
-    Memory.FramedTriple w s (readPackedGenProg (((base, offset), (k, w')), idx)) 2 ∅
-      fun r t => r = readPacked (base + offset) k w' s.mem idx ∧ t = s := by
-  subst hw_eq
-  exact framedTriple_readPackedGen hw hidx hfr
-
 private theorem slotRouter_realize_bounds {w : ℕ} {rc : SlotRouterCtx} (hrc : SlotRouterEnv w rc) :
     (0 < rc.w) ∧ (65 ≤ rc.ell) ∧ (16 * rc.ell < rc.w) ∧ (2 < 2 ^ rc.w) ∧
       (1 <<< (6 * rc.ell) = 2 ^ (6 * rc.ell)) ∧ (2 ^ (6 * rc.ell) < 2 ^ rc.w) ∧
@@ -487,53 +464,50 @@ private theorem slotRouter_realize_bounds {w : ℕ} {rc : SlotRouterCtx} (hrc : 
   subst hEq
   refine ⟨hw, hell, h16e,
     (by decide : 2 < 2 ^ 2).trans_le (Nat.pow_le_pow_right two_pos (by omega)),
-    (Nat.shiftLeft_eq 1 _).trans (one_mul _),
+    Nat.one_shiftLeft _,
     (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans_lt hcub,
     (Nat.mul_le_mul_right _ (Nat.le_succ _)).trans_lt hcub,
     hn, @Nat.lt_two_pow_self rc.w⟩
 
 private theorem realizesBounded_readSlotZ1Sub :
     RealizesBounded .exact readSlotZ1SubProg slotSubInputWords slotReadOutWords
-      (fun w d s => SlotPayloadPre w d.pcx s ∧ Fits w d.quot ∧ Fits w d.val ∧ Fits w d.bWrap)
-      (fun _ _ => 0) := by
+      (fun w d s => SlotPayloadPre w d.pcx s) (fun _ _ => 0) := by
   unfold readSlotZ1SubProg
   realize [realizesBounded_readCubbyDepthGen, realizesBounded_vbaReadGen,
     realizesBounded_readCubbyOptBinSizeGen]
   all_goals
-    obtain ⟨hpre, hfit_q, hfit_v, hfit_b⟩ := h
-    have hEq := hpre.env.rcEnv.w_eq
+    have hEq := h.env.rcEnv.w_eq
     subst hEq
     obtain ⟨hw, hell, h16e, hw2, h1_6e, hcub_w, hz1_w, _, hw_pow⟩ :=
-      slotRouter_realize_bounds hpre.env.rcEnv
+      slotRouter_realize_bounds h.env.rcEnv
     have hz1_prod : d.pcx.rc.numCubbies * 2 ^ (6 * d.pcx.rc.ell) < 2 ^ d.pcx.rc.w := hz1_w
-    have haAux := hpre.haAux
+    have haAux := h.haAux
     have hsf : s.frontier < 2 ^ d.pcx.rc.w := hmem.frontier_fits
     have h2_6e : 2 ^ (6 * d.pcx.rc.ell) + 2 ^ (6 * d.pcx.rc.ell) ≤ 2 ^ d.pcx.rc.w := by
       rw [show 2 ^ (6 * d.pcx.rc.ell) + 2 ^ (6 * d.pcx.rc.ell) =
         2 ^ (6 * d.pcx.rc.ell + 1) by rw [Nat.pow_succ, ← Nat.two_mul, Nat.mul_comm]]
       exact Nat.pow_le_pow_right two_pos (by omega)
-    have hmask_lt (y : ℕ) : y &&& (2 ^ (6 * d.pcx.rc.ell) - 1) < 2 ^ (6 * d.pcx.rc.ell) := by
-      rw [Nat.and_two_pow_sub_one_eq_mod]
-      exact Nat.mod_lt _ (Nat.two_pow_pos _)
   all_goals first
     | exact (by simpa only [SlotPayloadCtx.ltp, SlotRouterCtx.offReg, Nat.one_mul] using
-        hpre.env.ltpEnv)
+        ltpEnv_of_env h.env (Nat.pos_of_ne_zero fun h0 => by
+          simp only [h0, zero_mul, Nat.not_lt_zero] at *))
     | exact vbaPre_after_ltp (by simpa only [SlotPayloadCtx.coVBA, SlotRouterCtx.offReg] using
-        (vbaPre_of_pre hpre (Nat.pos_of_ne_zero fun h0 => by
+        (vbaPre_of_pre h (Nat.pos_of_ne_zero fun h0 => by
           simp only [h0, zero_mul, Nat.not_lt_zero] at *)).1)
     | exact vbaPre_after_ltp (vbaPre_after_ltp (by
         simpa only [SlotPayloadCtx.offVBA, SlotRouterCtx.offReg] using
-          (vbaPre_of_pre hpre (Nat.pos_of_ne_zero fun h0 => by
+          (vbaPre_of_pre h (Nat.pos_of_ne_zero fun h0 => by
             simp only [h0, zero_mul, Nat.not_lt_zero] at *)).2.1))
     | (rw [h1_6e] at *
        first
          | exact hcub_w
          | exact Nat.one_le_two_pow
-         | exact ((Nat.div_mul_le_self _ _).trans_lt (hmask_lt _)).trans hcub_w
-         | exact (Nat.add_lt_add ((Nat.div_mul_le_self _ _).trans_lt (hmask_lt _))
-             (hmask_lt _)).trans_le h2_6e
-         | (try change _ < 2 ^ _
-            omega))
+         | exact ((Nat.div_mul_le_self _ _).trans_lt
+             (Nat.and_two_pow_sub_one_lt _ _)).trans hcub_w
+         | exact (Nat.add_lt_add ((Nat.div_mul_le_self _ _).trans_lt
+             (Nat.and_two_pow_sub_one_lt _ _)) (Nat.and_two_pow_sub_one_lt _ _)).trans_le h2_6e
+         | fits
+         | omega)
 
 private theorem readSlotZ1SubProg_framedTriple {w : ℕ} {pcx : SlotPayloadCtx} {k : ℕ}
     {s : Memory.State} (hpre : SlotPayloadPre w pcx s)
@@ -564,8 +538,7 @@ private theorem readSlotZ1SubProg_framedTriple {w : ℕ} {pcx : SlotPayloadCtx} 
   obtain ⟨hcoPre, hoffPre, hltpPre⟩ := vbaPre_of_pre hpre hpos_nc
   have hcG : 0 < pcx.dims.coDepthG := (by decide : 0 < 2).trans_le hpre.env.coEnv.G_ge
   have hbG : 0 < pcx.dims.baseG := (by decide : 0 < 2).trans_le hpre.env.offEnv.G_ge
-  have h1_6e : 1 <<< (6 * pcx.rc.ell) = 2 ^ (6 * pcx.rc.ell) :=
-    (Nat.shiftLeft_eq 1 _).trans (one_mul _)
+  have h1_6e : 1 <<< (6 * pcx.rc.ell) = 2 ^ (6 * pcx.rc.ell) := Nat.one_shiftLeft _
   have hz1_prog : pcx.rc.numCubbies * (1 <<< (6 * pcx.rc.ell)) = pcx.rc.z1Slots :=
     congrArg (pcx.rc.numCubbies * ·) h1_6e
   have h16e := hrc.ell16_lt
@@ -581,11 +554,11 @@ private theorem readSlotZ1SubProg_framedTriple {w : ℕ} {pcx : SlotPayloadCtx} 
       fun _ _ h => ⟨h.2, h.1⟩) (Set.empty_subset _) (c₂ := 22) ?_
   refine Memory.FramedTriple.call_eq
     ((framedTriple_vbaReadGen hcoPre hfr_rep hco_rep
-      (slot_lt_vbaTotal hcG hpre.env.coEnv.G_dvd hz1)).mono le_rfl fun _ _ h => ⟨h.2, h.1⟩)
+      (slot_lt_vbaTotal hpre.env.coEnv.G_dvd hz1)).mono le_rfl fun _ _ h => ⟨h.2, h.1⟩)
     (Set.empty_subset _) (c₂ := 12) ?_
   refine Memory.FramedTriple.call_eq
     ((framedTriple_vbaReadGen hoffPre hfr_rep hoff_rep
-      (slot_lt_vbaTotal hbG hpre.env.offEnv.G_dvd hz1)).mono le_rfl fun _ _ h => ⟨h.2, h.1⟩)
+      (slot_lt_vbaTotal hpre.env.offEnv.G_dvd hz1)).mono le_rfl fun _ _ h => ⟨h.2, h.1⟩)
     (Set.empty_subset _) (c₂ := 2) ?_
   set P := BallsToSlots.KickTree.standardParams (6 * pcx.rc.ell) (cubbyKickDepth k)
   set co := (coArr (slot / pcx.dims.coDepthG)).read ⟨slot % pcx.dims.coDepthG, Nat.mod_lt _ hcG⟩
@@ -598,14 +571,13 @@ private theorem readSlotZ1SubProg_framedTriple {w : ℕ} {pcx : SlotPayloadCtx} 
         fun _ _ h => ⟨h.2, h.1⟩) (Set.empty_subset _) (c₂ := 0) ?_
     have hsh : slot >>> (6 * pcx.rc.ell) = slot / 2 ^ (6 * pcx.rc.ell) :=
       Nat.shiftRight_eq_div_pow _ _
+    unfold reconstructZ1SPref
     framed_triple
     · rename_i hopt0
       dsimp only [dFin, P, co] at hopt0
-      unfold reconstructZ1SPref
       simp only [hopt0, ↓reduceIte, h1_6e, hsh, and_self]
     · rename_i hopt_ne
       dsimp only [dFin, P, co] at hopt_ne
-      unfold reconstructZ1SPref
       simp only [ite_eq_right hopt_ne, h1_6e, hsh]
       refine ⟨trivial, ?_⟩
       congr 2
@@ -648,19 +620,14 @@ private def readSlotZ2SubProg (d : SlotSubInput) : Memory.Prog SlotReadOut := do
 
 private theorem realizesBounded_readSlotZ2Sub :
     RealizesBounded .exact readSlotZ2SubProg slotSubInputWords slotReadOutWords
-      (fun w d s => SlotPayloadPre w d.pcx s ∧ Fits w d.quot ∧ Fits w d.val ∧ Fits w d.bWrap)
-      (fun _ _ => 0) := by
+      (fun w d s => SlotPayloadPre w d.pcx s) (fun _ _ => 0) := by
   unfold readSlotZ2SubProg
   realize [realizesBounded_readPackedGen]
   all_goals
-    obtain ⟨hpre, hfit_q, hfit_v, hfit_b⟩ := h
-    have hrc := hpre.env.rcEnv
+    have hrc := h.env.rcEnv
     have hEq := hrc.w_eq
-    have h1_6e : 1 <<< (6 * d.pcx.rc.ell) = 2 ^ (6 * d.pcx.rc.ell) :=
-      (Nat.shiftLeft_eq 1 _).trans (one_mul _)
-    have hz1_eq : d.pcx.rc.numCubbies * (1 <<< (6 * d.pcx.rc.ell)) = d.pcx.rc.z1Slots := by
-      rw [h1_6e]
-      rfl
+    have hz1_eq : d.pcx.rc.numCubbies * (1 <<< (6 * d.pcx.rc.ell)) = d.pcx.rc.z1Slots :=
+      congrArg (d.pcx.rc.numCubbies * ·) (Nat.one_shiftLeft _)
     have hcap_eq : d.pcx.rc.nMax - d.pcx.rc.z1Slots = d.pcx.rc.z2Cap := rfl
     simp only [hz1_eq, hcap_eq] at *
     subst hEq
@@ -671,30 +638,22 @@ private theorem realizesBounded_readSlotZ2Sub :
     have hz2_w : d.pcx.rc.z2Cap < 2 ^ d.pcx.rc.w := by
       unfold SlotRouterCtx.z2Cap
       omega
-    have hnc_w : d.pcx.rc.numCubbies < 2 ^ d.pcx.rc.w :=
-      (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)).trans_lt hz1_w
-    have h7 : d.pcx.rc.base + (d.pcx.rc.offAux0 + 7 * d.pcx.rc.regWords) +
-        packedWords d.pcx.rc.z2Cap d.pcx.rc.ptrB d.pcx.rc.w ≤ s.frontier := by
-      have hr7 := hrc.reg_z2Cap_ptrB
-      have h8 : 8 * d.pcx.rc.regWords ≤ 32 * d.pcx.rc.regWords := Nat.mul_le_mul_right _ (by decide)
-      linarith [hpre.haAux]
-    have h23 : d.pcx.rc.base + (d.pcx.rc.offAux0 + 23 * d.pcx.rc.regWords) +
-        packedWords d.pcx.rc.z2Cap (6 * d.pcx.rc.ell) d.pcx.rc.w ≤ s.frontier := by
-      have hr23 := hrc.reg_z2Cap_6e
-      have h24 : 24 * d.pcx.rc.regWords ≤ 32 * d.pcx.rc.regWords :=
-        Nat.mul_le_mul_right _ (by decide)
-      linarith [hpre.haAux]
+    have hnc_w : d.pcx.rc.numCubbies < 2 ^ d.pcx.rc.w := h.env.coEnv.numCubbies_lt_two_pow_w
     have hfr7 : Fits d.pcx.rc.w (d.pcx.rc.base + (d.pcx.rc.offAux0 + 7 * d.pcx.rc.regWords) +
-        packedWords d.pcx.rc.z2Cap d.pcx.rc.ptrB d.pcx.rc.w) := hmem.frontier_fits.of_le h7
+        packedWords d.pcx.rc.z2Cap d.pcx.rc.ptrB d.pcx.rc.w) :=
+      hmem.frontier_fits.of_le (auxReg_le_frontier h 7 (k := 1)
+        (hrc.reg_z2Cap_ptrB.trans_eq (Nat.one_mul _).symm) (by decide))
     have hfr23 : Fits d.pcx.rc.w (d.pcx.rc.base + (d.pcx.rc.offAux0 + 23 * d.pcx.rc.regWords) +
-        packedWords d.pcx.rc.z2Cap (6 * d.pcx.rc.ell) d.pcx.rc.w) := hmem.frontier_fits.of_le h23
+        packedWords d.pcx.rc.z2Cap (6 * d.pcx.rc.ell) d.pcx.rc.w) :=
+      hmem.frontier_fits.of_le (auxReg_le_frontier h 23 (k := 1)
+        (hrc.reg_z2Cap_6e.trans_eq (Nat.one_mul _).symm) (by decide))
   all_goals first
     | (refine ⟨d.pcx.rc.z2Cap, rfl, hw, hpBw, by omega, ?_⟩
        exact hfr7)
     | (refine ⟨d.pcx.rc.z2Cap, rfl, hw, by omega, by omega, ?_⟩
        exact hfr23)
-    | (try change _ < 2 ^ _
-       omega)
+    | fits
+    | omega
 
 private theorem readSlotZ2SubProg_framedTriple {w : ℕ} {pcx : SlotPayloadCtx}
     {s : Memory.State} (hpre : SlotPayloadPre w pcx s) {z2Idx : ℕ} (quot val bWrap : ℕ)
@@ -710,40 +669,30 @@ private theorem readSlotZ2SubProg_framedTriple {w : ℕ} {pcx : SlotPayloadCtx}
   have hEq := hrc.w_eq
   have hw := hrc.w_pos
   have h16e := hrc.ell16_lt
-  have h1_6e : 1 <<< (6 * pcx.rc.ell) = 2 ^ (6 * pcx.rc.ell) := by rw [Nat.shiftLeft_eq, one_mul]
-  have hz1_prog : pcx.rc.numCubbies * (1 <<< (6 * pcx.rc.ell)) = pcx.rc.z1Slots := by
-    rw [h1_6e]
-    rfl
+  have hz1_prog : pcx.rc.numCubbies * (1 <<< (6 * pcx.rc.ell)) = pcx.rc.z1Slots :=
+    congrArg (pcx.rc.numCubbies * ·) (Nat.one_shiftLeft _)
   have hcap_prog : pcx.rc.nMax - pcx.rc.z1Slots = pcx.rc.z2Cap := rfl
-  have ha7 : pcx.rc.base + (pcx.rc.offAux0 + 7 * pcx.rc.regWords) +
-      packedWords pcx.rc.z2Cap pcx.rc.ptrB pcx.rc.w ≤ s.frontier := by
-    have hr7 := hEq ▸ hrc.reg_z2Cap_ptrB
-    have h8 : 8 * pcx.rc.regWords ≤ 32 * pcx.rc.regWords := Nat.mul_le_mul_right _ (by decide)
-    linarith [hpre.haAux]
-  have ha23 : pcx.rc.base + (pcx.rc.offAux0 + 23 * pcx.rc.regWords) +
-      packedWords pcx.rc.z2Cap (6 * pcx.rc.ell) pcx.rc.w ≤ s.frontier := by
-    have hr23 := hEq ▸ hrc.reg_z2Cap_6e
-    have h24 : 24 * pcx.rc.regWords ≤ 32 * pcx.rc.regWords := Nat.mul_le_mul_right _ (by decide)
-    linarith [hpre.haAux]
-  have hft7 := framedTriple_readPackedGen_rc pcx.rc.base (pcx.rc.offAux0 + 7 * pcx.rc.regWords)
-    pcx.rc.z2Cap pcx.rc.ptrB z2Idx hEq hw hz2 ha7
-  have hft23 := framedTriple_readPackedGen_rc pcx.rc.base (pcx.rc.offAux0 + 23 * pcx.rc.regWords)
-    pcx.rc.z2Cap (6 * pcx.rc.ell) z2Idx hEq hw hz2 ha23
-  have hw_lt : 6 * pcx.rc.ell < pcx.rc.w := hEq ▸ (by omega)
+  subst hEq
+  have ha7 := auxReg_le_frontier hpre 7 (k := 1)
+    (hrc.reg_z2Cap_ptrB.trans_eq (Nat.one_mul _).symm) (by decide)
+  have ha23 := auxReg_le_frontier hpre 23 (k := 1)
+    (hrc.reg_z2Cap_6e.trans_eq (Nat.one_mul _).symm) (by decide)
+  have hft7 := framedTriple_readPackedGen hw hz2 ha7
+  have hft23 := framedTriple_readPackedGen hw hz2 ha23
+  have hw_lt : 6 * pcx.rc.ell < pcx.rc.w := by omega
   unfold readSlotZ2SubProg
   dsimp only
   simp only [hpre.env.cPerFac_pos, hw_lt, hz1_prog, hrc.z1Slots_le, hcap_prog, hz2, pure_bind,
     ↓reduceIte]
   refine Memory.FramedTriple.call_eq hft7 (Set.empty_subset _) (c₂ := 2) ?_
+  have hfc_eq : readPacked (pcx.rc.base + pcx.rc.offReg 7)
+      pcx.rc.ptrB pcx.rc.w s.mem z2Idx = z2SlotFcAt pcx.rc s.mem z2Idx := rfl
+  rw [hfc_eq]
   by_cases hfc : z2SlotFcAt pcx.rc s.mem z2Idx < pcx.rc.numCubbies
-  · simp only [show readPacked (pcx.rc.base + (pcx.rc.offAux0 + 7 * pcx.rc.regWords))
-      pcx.rc.ptrB pcx.rc.w s.mem z2Idx = z2SlotFcAt pcx.rc s.mem z2Idx from rfl,
-      hfc, ↓reduceIte, SlotReadOut.ofRecord]
+  · simp only [hfc, ↓reduceIte, SlotReadOut.ofRecord]
     refine Memory.FramedTriple.call_eq hft23 (Set.empty_subset _) (c₂ := 0) ?_
     framed_triple
-  · simp only [show readPacked (pcx.rc.base + (pcx.rc.offAux0 + 7 * pcx.rc.regWords))
-      pcx.rc.ptrB pcx.rc.w s.mem z2Idx = z2SlotFcAt pcx.rc s.mem z2Idx from rfl,
-      hfc, ↓reduceIte, SlotReadOut.ofRecord]
+  · simp only [hfc, ↓reduceIte, SlotReadOut.ofRecord]
     framed_triple
 
 attribute [irreducible] readSlotZ2SubProg
@@ -797,7 +746,7 @@ theorem realizesBounded_readSlotEKGen :
     have hrc := h.env.rcEnv
     have hEq := hrc.w_eq
     have hz1_eq : pcx.rc.numCubbies * (1 <<< (6 * pcx.rc.ell)) = pcx.rc.z1Slots :=
-      congrArg (pcx.rc.numCubbies * ·) ((Nat.shiftLeft_eq 1 _).trans (one_mul _))
+      congrArg (pcx.rc.numCubbies * ·) (Nat.one_shiftLeft _)
     simp only [hz1_eq] at *
     subst hEq
     obtain ⟨hw, hell, h16e, hw2, _, hcub_w, hz1_w, hn_w, hw_pow⟩ :=
@@ -805,59 +754,27 @@ theorem realizesBounded_readSlotEKGen :
     have hqB_w := h.env.quotBits_le
     have hvB_w := h.env.valBits_le
     have hsf : s.frontier < 2 ^ pcx.rc.w := hmem.frontier_fits
-    have h4 := h.haBWrap
-    let s1 := (Memory.spec 0).clientState s
-      (readPackedGenProg (((pcx.rc.base, pcx.arrs.offOcc), (1, pcx.rc.w)), slot))
-    let s2 := (Memory.spec 0).clientState s1
-      (readPackedGenProg (((pcx.rc.base, pcx.arrs.offQuot), (pcx.arrs.quotBits, pcx.rc.w)),
-        slot))
-    let s3 := (Memory.spec 0).clientState s2
-      (readPackedGenProg (((pcx.rc.base, pcx.arrs.offVal), (pcx.arrs.valBits, pcx.rc.w)), slot))
+    have haB : pcx.rc.base + (pcx.rc.offAux0 + 4 * pcx.rc.regWords) +
+        packedWords pcx.rc.nMax 1 pcx.rc.w ≤ s.frontier :=
+      auxReg_le_frontier h 4 (k := 1)
+        (hrc.reg_nMax_1.trans_eq (Nat.one_mul _).symm) (by decide)
   all_goals first
-    | (refine ⟨4 * pcx.rc.nMax, rfl, hw, Nat.succ_le_of_lt hw, by omega, ?_⟩
+    | (refine ⟨pcx.rc.nMax, rfl, hw, Nat.succ_le_of_lt hw, by omega, ?_⟩
        exact hmem.frontier_fits.of_le h.haOcc)
     | (refine ⟨pcx.rc.nMax, rfl, hw, hqB_w, by omega, ?_⟩
        exact hmem.frontier_fits.of_le h.haQuot)
     | (refine ⟨pcx.rc.nMax, rfl, hw, hvB_w, by omega, ?_⟩
        exact hmem.frontier_fits.of_le h.haVal)
     | (refine ⟨pcx.rc.nMax, rfl, hw, Nat.succ_le_of_lt hw, by omega, ?_⟩
-       exact hmem.frontier_fits.of_le h4)
+       exact hmem.frontier_fits.of_le haB)
     | refine slotPayloadPre_mono ?_ h
-    | (try change _ < 2 ^ _
-       omega)
-    | exact @clientResult_readPackedGen_fit pcx.rc.w pcx.rc.base pcx.arrs.offQuot
-        pcx.arrs.quotBits slot hqB_w s1
-    | exact @clientResult_readPackedGen_fit pcx.rc.w pcx.rc.base pcx.arrs.offVal
-        pcx.arrs.valBits slot hvB_w s2
-    | exact @clientResult_readPackedGen_fit pcx.rc.w pcx.rc.base
-        (pcx.rc.offAux0 + 4 * pcx.rc.regWords) 1 slot (Nat.succ_le_of_lt hw) s3
+    | fits
+    | omega
   all_goals
     iterate 4 refine le_trans ?_ (Memory.frontier_le_clientState (w := 0) _ _)
     exact le_rfl
 
-private theorem readSlotEKGenProg_ft_empty {w : ℕ} {pcx : SlotPayloadCtx} {s : Memory.State}
-    (hpre : SlotPayloadPre w pcx s) {slot : ℕ} (hslot : slot < pcx.rc.nMax)
-    (hocc0 : readPacked (pcx.rc.base + pcx.arrs.offOcc) 1 pcx.rc.w s.mem slot = 0) :
-    Memory.FramedTriple w s (readSlotEKGenProg (pcx, slot)) 32 ∅ fun res t =>
-      t = s ∧ res = ⟨0, 0, ⟨0, 0, 0, 0, 0⟩⟩ ∧ res.val < 2 ^ pcx.arrs.valBits := by
-  have hrc := hpre.env.rcEnv
-  have hEq := hrc.w_eq
-  have hw := hrc.w_pos
-  have h16e := hrc.ell16_lt
-  have hz1_prog : pcx.rc.numCubbies * (1 <<< (6 * pcx.rc.ell)) = pcx.rc.z1Slots :=
-    congrArg (pcx.rc.numCubbies * ·) ((Nat.shiftLeft_eq 1 _).trans (one_mul _))
-  have hftO := framedTriple_readPackedGen_rc pcx.rc.base pcx.arrs.offOcc (4 * pcx.rc.nMax) 1 slot
-    hEq hw (by omega) (hEq ▸ hpre.haOcc)
-  have hw_lt : 6 * pcx.rc.ell < pcx.rc.w := hEq ▸ (by omega)
-  unfold readSlotEKGenProg
-  dsimp only
-  simp only [hslot, hpre.env.cPerFac_pos, hw_lt, hz1_prog, hrc.z1Slots_le, pure_bind, ↓reduceIte]
-  refine Memory.FramedTriple.call_eq hftO (Set.empty_subset _) (c₂ := 30) ?_
-  rw [ite_eq_left hocc0]
-  framed_triple
-  exact ⟨rfl, rfl, Nat.two_pow_pos _⟩
-
-private theorem slotReadOut_val_lt_dite {P : Prop} [Decidable P] {ek : P → EncodedKey}
+private theorem slotReadOut_val_lt {P : Prop} [Decidable P] {ek : P → EncodedKey}
     {v M : ℕ} (hv : v < M) :
     (SlotReadOut.ofRecord (if h : P then some (ek h, v) else none)).val < M := by
   by_cases h : P
@@ -866,82 +783,74 @@ private theorem slotReadOut_val_lt_dite {P : Prop} [Decidable P] {ek : P → Enc
   · simp only [h, ↓reduceDIte, SlotReadOut.ofRecord]
     exact Nat.zero_lt_of_lt hv
 
-private theorem slotReadOut_val_lt_ite {P : Prop} [Decidable P] {ek : EncodedKey} {v M : ℕ}
-    (hv : v < M) :
-    (SlotReadOut.ofRecord (if P then some (ek, v) else none)).val < M := by
-  by_cases h : P
-  · simp only [h, ↓reduceIte, SlotReadOut.ofRecord]
-    exact hv
-  · simp only [h, ↓reduceIte, SlotReadOut.ofRecord]
-    exact Nat.zero_lt_of_lt hv
-
 /-- **Read-only `Memory.FramedTriple` specification of `readSlotEKGenProg`**: preserves `s`,
-issues empty-frame read-only steps (`cost ≤ 32`), and returns
+issues empty-frame read-only steps (`Memory.charge ≤ 32`), and returns
 `SlotReadOut.ofRecord (slotRecordAt pcx k s.mem coArr offArr slot)` with
-`res.val < 2 ^ pcx.arrs.valBits`. -/
+`res.val < 2 ^ pcx.arrs.valBits` for every `slot : ℕ`. -/
 theorem readSlotEKGenProg_framedTriple {w : ℕ} {pcx : SlotPayloadCtx} {k : ℕ}
     {s : Memory.State} (hpre : SlotPayloadPre w pcx s)
     (hfr_rep : FRTablesRep pcx.frp s.mem) (hlvl_rep : LevelTabsRep pcx.ltp k s.mem)
     {coArr : ℕ → MiniArray ℕ pcx.dims.coDepthG} {offArr : ℕ → MiniArray ℕ pcx.dims.baseG}
     (hco_rep : VarBitArrayRep pcx.coVBA coArr s.mem)
-    (hoff_rep : VarBitArrayRep pcx.offVBA offArr s.mem)
-    {slot : ℕ} (hslot : slot < pcx.rc.nMax) :
+    (hoff_rep : VarBitArrayRep pcx.offVBA offArr s.mem) {slot : ℕ} :
     Memory.FramedTriple w s (readSlotEKGenProg (pcx, slot)) 32 ∅ fun res t =>
       t = s ∧ res = SlotReadOut.ofRecord (slotRecordAt pcx k s.mem coArr offArr slot) ∧
       res.val < 2 ^ pcx.arrs.valBits := by
-  have hcG := (by decide : 0 < 2).trans_le hpre.env.coEnv.G_ge
-  have hbG := (by decide : 0 < 2).trans_le hpre.env.offEnv.G_ge
-  by_cases hocc0 : readPacked (pcx.rc.base + pcx.arrs.offOcc) 1 pcx.rc.w s.mem slot = 0
-  · refine (readSlotEKGenProg_ft_empty hpre hslot hocc0).mono le_rfl fun _ _ ⟨ht, hres, hv⟩ => ?_
-    unfold slotRecordAt
-    rw [dite_eq_left ⟨hslot, hcG, hbG, hpre.env.cPerFac_pos⟩, ite_eq_left hocc0]
-    exact ⟨ht, hres, hv⟩
-  have hrc := hpre.env.rcEnv
-  have hEq := hrc.w_eq
-  have hw := hrc.w_pos
-  have hz1_prog : pcx.rc.numCubbies * (1 <<< (6 * pcx.rc.ell)) = pcx.rc.z1Slots :=
-    congrArg (pcx.rc.numCubbies * ·) ((Nat.shiftLeft_eq 1 _).trans (one_mul _))
-  set quot := readPacked (pcx.rc.base + pcx.arrs.offQuot) pcx.arrs.quotBits pcx.rc.w s.mem slot
-  set val := readPacked (pcx.rc.base + pcx.arrs.offVal) pcx.arrs.valBits pcx.rc.w s.mem slot
-  set bWrap := readPacked (pcx.rc.base + (pcx.rc.offAux0 + 4 * pcx.rc.regWords))
-    1 pcx.rc.w s.mem slot
-  have hv_lt : val < 2 ^ pcx.arrs.valBits := BitPackedArray.readPacked_lt _ _ _ _ _
-  have h16e := hrc.ell16_lt
-  have hw_lt : 6 * pcx.rc.ell < pcx.rc.w := by omega
-  unfold readSlotEKGenProg
+  unfold slotRecordAt readSlotEKGenProg
   dsimp only
-  simp only [hslot, hpre.env.cPerFac_pos, hw_lt, hz1_prog, hrc.z1Slots_le, pure_bind, ↓reduceIte]
-  refine Memory.FramedTriple.call_eq (framedTriple_readPackedGen_rc pcx.rc.base pcx.arrs.offOcc
-    (4 * pcx.rc.nMax) 1 slot hEq hw (by omega) (hEq ▸ hpre.haOcc)) (Set.empty_subset _)
-    (c₂ := 30) ?_
-  rw [ite_eq_right hocc0]
-  refine Memory.FramedTriple.call_eq (framedTriple_readPackedGen_rc pcx.rc.base pcx.arrs.offQuot
-    pcx.rc.nMax pcx.arrs.quotBits slot hEq hw hslot (hEq ▸ hpre.haQuot)) (Set.empty_subset _)
-    (c₂ := 28) ?_
-  refine Memory.FramedTriple.call_eq (framedTriple_readPackedGen_rc pcx.rc.base pcx.arrs.offVal
-    pcx.rc.nMax pcx.arrs.valBits slot hEq hw hslot (hEq ▸ hpre.haVal)) (Set.empty_subset _)
-    (c₂ := 26) ?_
-  refine Memory.FramedTriple.call_eq (framedTriple_readPackedGen_rc pcx.rc.base
-    (pcx.rc.offAux0 + 4 * pcx.rc.regWords) pcx.rc.nMax 1 slot hEq hw hslot (hEq ▸ hpre.haBWrap))
-    (Set.empty_subset _) (c₂ := 24) ?_
-  by_cases hz1 : slot < pcx.rc.z1Slots
-  · rw [ite_eq_left hz1]
-    refine (readSlotZ1SubProg_framedTriple hpre hfr_rep hlvl_rep hco_rep hoff_rep quot val bWrap
-      hz1).mono le_rfl fun _ _ ⟨ht, hres⟩ => ?_
-    unfold slotRecordAt
-    rw [dite_eq_left ⟨hslot, hcG, hbG, hpre.env.cPerFac_pos⟩, ite_eq_right hocc0, ite_eq_left hz1]
-    dsimp only [bWrapAt, SlotRouterCtx.offReg, bWrap] at hres ⊢
-    exact ⟨ht, hres, hres ▸ slotReadOut_val_lt_dite hv_lt⟩
-  · rw [ite_eq_right hz1]
-    have hz2 : slot - pcx.rc.z1Slots < pcx.rc.z2Cap := by
-      unfold SlotRouterCtx.z2Cap
-      omega
-    refine (readSlotZ2SubProg_framedTriple hpre quot val bWrap hz2).mono (by decide)
-      fun _ _ ⟨ht, hres⟩ => ?_
-    unfold slotRecordAt
-    rw [dite_eq_left ⟨hslot, hcG, hbG, hpre.env.cPerFac_pos⟩, ite_eq_right hocc0, ite_eq_right hz1]
-    dsimp only [bWrapAt, SlotRouterCtx.offReg, bWrap] at hres ⊢
-    exact ⟨ht, hres, hres ▸ slotReadOut_val_lt_ite hv_lt⟩
+  by_cases hslot : slot < pcx.rc.nMax
+  · have hcG : 0 < pcx.dims.coDepthG := (by decide : 0 < 2).trans_le hpre.env.coEnv.G_ge
+    have hbG : 0 < pcx.dims.baseG := (by decide : 0 < 2).trans_le hpre.env.offEnv.G_ge
+    have hrc := hpre.env.rcEnv
+    have hEq := hrc.w_eq
+    have hw := hrc.w_pos
+    have h16e := hrc.ell16_lt
+    have hz1_prog : pcx.rc.numCubbies * (1 <<< (6 * pcx.rc.ell)) = pcx.rc.z1Slots :=
+      congrArg (pcx.rc.numCubbies * ·) (Nat.one_shiftLeft _)
+    subst hEq
+    have hw_lt : 6 * pcx.rc.ell < pcx.rc.w := by omega
+    simp only [hslot, hcG, hbG, hpre.env.cPerFac_pos, hw_lt, hz1_prog, hrc.z1Slots_le, and_self,
+      pure_bind, ↓reduceDIte, ↓reduceIte]
+    refine Memory.FramedTriple.call_eq (framedTriple_readPackedGen hw hslot hpre.haOcc)
+      (Set.empty_subset _) (c₂ := 30) ?_
+    by_cases hocc0 : readPacked (pcx.rc.base + pcx.arrs.offOcc) 1 pcx.rc.w s.mem slot = 0
+    · rw [ite_eq_left hocc0, ite_eq_left hocc0]
+      framed_triple
+      exact ⟨rfl, rfl, Nat.two_pow_pos _⟩
+    · rw [ite_eq_right hocc0, ite_eq_right hocc0]
+      set quot := readPacked (pcx.rc.base + pcx.arrs.offQuot) pcx.arrs.quotBits pcx.rc.w s.mem slot
+      set val := readPacked (pcx.rc.base + pcx.arrs.offVal) pcx.arrs.valBits pcx.rc.w s.mem slot
+      set bWrap := readPacked (pcx.rc.base + (pcx.rc.offAux0 + 4 * pcx.rc.regWords))
+        1 pcx.rc.w s.mem slot
+      have hv_lt : val < 2 ^ pcx.arrs.valBits := BitPackedArray.readPacked_lt _ _ _ _ _
+      have haB := auxReg_le_frontier hpre 4 (k := 1)
+        (hrc.reg_nMax_1.trans_eq (Nat.one_mul _).symm) (by decide)
+      refine Memory.FramedTriple.call_eq (framedTriple_readPackedGen hw hslot hpre.haQuot)
+        (Set.empty_subset _) (c₂ := 28) ?_
+      refine Memory.FramedTriple.call_eq (framedTriple_readPackedGen hw hslot hpre.haVal)
+        (Set.empty_subset _) (c₂ := 26) ?_
+      refine Memory.FramedTriple.call_eq (framedTriple_readPackedGen hw hslot haB)
+        (Set.empty_subset _) (c₂ := 24) ?_
+      by_cases hz1 : slot < pcx.rc.z1Slots
+      · rw [ite_eq_left hz1, ite_eq_left hz1]
+        refine (readSlotZ1SubProg_framedTriple hpre hfr_rep hlvl_rep hco_rep hoff_rep quot val bWrap
+          hz1).mono le_rfl fun _ _ ⟨ht, hres⟩ => ?_
+        dsimp only [bWrapAt, SlotRouterCtx.offReg, bWrap] at hres ⊢
+        exact ⟨ht, hres, hres ▸ slotReadOut_val_lt hv_lt⟩
+      · rw [ite_eq_right hz1, ite_eq_right hz1]
+        have hz2 : slot - pcx.rc.z1Slots < pcx.rc.z2Cap := by
+          unfold SlotRouterCtx.z2Cap
+          omega
+        refine (readSlotZ2SubProg_framedTriple hpre quot val bWrap hz2).mono (by decide)
+          fun _ _ ⟨ht, hres⟩ => ?_
+        dsimp only [bWrapAt, SlotRouterCtx.offReg, bWrap] at hres ⊢
+        refine ⟨ht, hres, hres ▸ ?_⟩
+        dsimp only [SlotReadOut.ofRecord]
+        split_ifs <;> [exact hv_lt; exact Nat.two_pow_pos _]
+  · rw [dite_eq_right (fun h => hslot h.1)]
+    simp only [pure_bind, ite_eq_right hslot]
+    framed_triple
+    exact ⟨rfl, rfl, Nat.two_pow_pos _⟩
 
 attribute [irreducible] readSlotEKGenProg
 
@@ -951,7 +860,7 @@ attribute [irreducible] readSlotEKGenProg
 structure SlotMatchInput where
   /-- Slot-payload runtime context. -/
   pcx : SlotPayloadCtx
-  /-- Physical slot index `slot < pcx.rc.nMax`. -/
+  /-- Physical slot index. -/
   slot : ℕ
   /-- Target `EncodedKey` computed from the queried key. -/
   target : EncodedKey
@@ -966,7 +875,8 @@ word_enc_structure slotMatchInputWords : SlotMatchInput where
 instance : WordEncoding SlotMatchInput := ⟨32, slotMatchInputWords⟩
 
 /-- Non-exposed `O(1)` Word-RAM subroutine checking whether physical slot `d.slot` is occupied by
-`d.target` without calling `decodeKeyGenProg`, returning `some val` on match (`cost ≤ 32`). -/
+`d.target` without calling `decodeKeyGenProg`, returning `some val` on match
+(`Memory.charge ≤ 32`). -/
 def checkSlotMatchGenProg (d : SlotMatchInput) : Memory.Prog (Option ℕ) := do
   let res ← readSlotEKGenProg (d.pcx, d.slot)
   if res.found = 0 then
@@ -1000,21 +910,20 @@ theorem realizesBounded_checkSlotMatchGen :
     | exact hw_pow
 
 /-- **Read-only `Memory.FramedTriple` specification of `checkSlotMatchGenProg`**: preserves `s`,
-issues empty-frame read-only steps (`cost ≤ 32`), and returns `some val` iff
-`slotRecordAt d.pcx k s.mem coArr offArr d.slot = some (d.target, val)`. -/
+issues empty-frame read-only steps (`Memory.charge ≤ 32`), and returns `some val` iff
+`slotRecordAt d.pcx k s.mem coArr offArr d.slot = some (d.target, val)` for any `d.slot : ℕ`. -/
 theorem checkSlotMatchGenProg_framedTriple {w : ℕ} {d : SlotMatchInput} {k : ℕ}
     {s : Memory.State} (hpre : SlotPayloadPre w d.pcx s)
     (hfr_rep : FRTablesRep d.pcx.frp s.mem) (hlvl_rep : LevelTabsRep d.pcx.ltp k s.mem)
     {coArr : ℕ → MiniArray ℕ d.pcx.dims.coDepthG}
     {offArr : ℕ → MiniArray ℕ d.pcx.dims.baseG}
     (hco_rep : VarBitArrayRep d.pcx.coVBA coArr s.mem)
-    (hoff_rep : VarBitArrayRep d.pcx.offVBA offArr s.mem)
-    (hslot : d.slot < d.pcx.rc.nMax) :
+    (hoff_rep : VarBitArrayRep d.pcx.offVBA offArr s.mem) :
     Memory.FramedTriple w s (checkSlotMatchGenProg d) 32 ∅ fun res t =>
       t = s ∧ res = match slotRecordAt d.pcx k s.mem coArr offArr d.slot with
         | none => none
         | some (ek, val) => if ek = d.target then some val else none := by
-  have hft := readSlotEKGenProg_framedTriple hpre hfr_rep hlvl_rep hco_rep hoff_rep hslot
+  have hft := readSlotEKGenProg_framedTriple hpre hfr_rep hlvl_rep hco_rep hoff_rep (slot := d.slot)
   unfold checkSlotMatchGenProg
   refine Memory.FramedTriple.call_eq (hft.mono le_rfl fun _ _ h => ⟨h.2.1, h.1⟩)
     (Set.empty_subset _) (c₂ := 0) ?_
@@ -1043,303 +952,247 @@ attribute [irreducible] checkSlotMatchGenProg
 
 /-! ### 4. Closed non-vacuity witness -/
 
-private theorem witness_pw_le_regW {N k w rExp regW : ℕ} (hw : w = 266369) (hr : 4 ≤ rExp)
-    (hreg : regW = 2 ^ rExp) (hNk : N * k ≤ 2 ^ (rExp - 2)) :
-    packedWords N k w ≤ regW := by
-  have hpw : packedWords N k w ≤ N * k + 3 := by
-    unfold packedWords
-    exact Nat.add_le_add_right (Nat.div_le_of_le_mul (hw ▸ by omega)) 2
-  have h3 : N * k + 3 ≤ 2 ^ (rExp - 2) + 2 ^ (rExp - 2) :=
-    Nat.add_le_add hNk ((by decide : 3 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right two_pos (by omega)))
-  have hreg_le : 2 ^ (rExp - 2) + 2 ^ (rExp - 2) ≤ 2 ^ rExp :=
-    (Nat.two_mul _).symm.trans_le ((Nat.mul_le_mul_right _ (by decide : 2 ≤ 2 ^ 2)).trans_eq
-      ((Nat.pow_add 2 2 (rExp - 2)).symm.trans (congrArg (2 ^ ·) (by omega))))
-  exact (hpw.trans (h3.trans hreg_le)).trans_eq hreg.symm
+private abbrev witFRP (b powB powBH offPop w : ℕ) : FRTablesParams :=
+  ⟨0, offPop, offPop + packedWords powB b w,
+    offPop + packedWords powB b w + packedWords (powB * b) b w, b, powB, powBH, w⟩
+
+private abbrev witRC (w nMax ell pExp regW : ℕ) : SlotRouterCtx :=
+  ⟨0, w, nMax, ell, pExp, 64, regW, 1⟩
+
+private abbrev witPCX (b powB powBH w nMax ell pExp regW offMeta offPop : ℕ) : SlotPayloadCtx :=
+  ⟨witFRP b powB powBH offPop w, witRC w nMax ell pExp regW, ⟨1, 2, 2, 1⟩,
+    ⟨offMeta + regW, 1, offMeta + 2 * regW, 1, offMeta + 3 * regW, offMeta⟩⟩
 
 private theorem slotPayload_witness_fit {b powB powBH rExp regW offMeta offPop w : ℕ}
     (hb : b = 4162) (hpowB : powB = 2 ^ b) (hpowBH : powBH = 2 ^ (b / 2))
     (hrExp : rExp = 402) (hreg : regW = 2 ^ rExp) (hw : w = 266369)
-    (hoffM : offMeta = 64 + 32 * regW) (hoffP : offPop = offMeta + 3 + 3 * regW) :
+    (hoffM : offMeta = 64 + 32 * regW) (hoffP : offPop = offMeta + 4 * regW) :
     Fits w (offPop + packedWords powB b w + packedWords (powB * b) b w +
-      packedWords (powBH * b * b) b w) ∧ 64 + 32 * regW + 3 + 3 * regW ≤ offPop := by
+      packedWords (powBH * b * b) b w) := by
   have h123 := (Nat.add_le_add_right (packedWords_add_le powB b (powB * b) b w)
     (packedWords (powBH * b * b) b w)).trans (div_add_packedWords_le _ 5 (powBH * b * b) b w)
   have hdiv := Nat.add_le_add_right
     (Nat.div_le_self (powB * b + (powB * b) * b + (powBH * b * b) * b + w - 1) w) (5 + 3)
-  have hbh : powBH ≤ powB := by
-    rw [hpowBH, hpowB]
-    exact Nat.pow_le_pow_right two_pos (by omega)
+  have hbh : powBH ≤ powB := hpowBH ▸ hpowB ▸ Nat.pow_le_pow_right two_pos (by omega)
   have h3 : (powBH * b * b) * b ≤ powB * (b * b * b) := by
     rw [Nat.mul_assoc powBH b b, Nat.mul_assoc powBH (b * b) b]
     exact Nat.mul_le_mul_right _ hbh
   have hpow : powB * (b + b * b + b * b * b) ≤ 2 ^ (b + 40) := by
     rw [hpowB, Nat.pow_add]
     exact Nat.mul_le_mul_left _ (hb ▸ by decide)
-  have hoff_le : offPop ≤ 2 ^ (rExp + 7) := by
-    have h67 : 67 ≤ 2 ^ (rExp + 6) :=
-      (by decide : 67 ≤ 2 ^ 7).trans (Nat.pow_le_pow_right two_pos (by omega))
-    have h35 : 35 * 2 ^ rExp ≤ 2 ^ (rExp + 6) :=
-      (Nat.mul_le_mul_right _ (by decide : 35 ≤ 2 ^ 6)).trans_eq
-        ((Nat.pow_add 2 6 rExp).symm.trans (congrArg (2 ^ ·) (by omega)))
-    have h2r : 2 ^ (rExp + 6) + 2 ^ (rExp + 6) = 2 ^ (rExp + 7) :=
-      (Nat.two_mul _).symm.trans ((Nat.mul_comm 2 _).trans (Nat.pow_succ 2 (rExp + 6)).symm)
-    have hpop : offPop = 67 + 35 * 2 ^ rExp := by
+  have hoff : offPop ≤ 2 ^ (37 + rExp) := by
+    have hsum := Nat.add_le_two_pow_max_succ (by decide : 64 ≤ 2 ^ 6)
+      (Nat.mul_pow_le_pow_of_add_le le_rfl le_rfl : 36 * 2 ^ rExp ≤ 2 ^ (36 + rExp))
+    have hpop : offPop = 64 + 36 * 2 ^ rExp := by
       rw [hoffP, hoffM, hreg]
       omega
-    exact hpop ▸ (Nat.add_le_add h67 h35).trans_eq h2r
+    exact (hpop ▸ hsum).trans (Nat.pow_le_pow_right two_pos (by omega))
   rw [Nat.mul_assoc powB b b] at h123 hdiv
-  have hpack_le : packedWords powB b w + packedWords (powB * b) b w +
-      packedWords (powBH * b * b) b w ≤ 2 ^ (b + 40) + w + (5 + 3) := by
-    have hdist : powB * (b + b * b + b * b * b) =
-        powB * b + powB * (b * b) + powB * (b * b * b) := by
-      rw [Nat.mul_add, Nat.mul_add]
-    clear hpowB hpowBH hreg
-    exact h123.trans (hdiv.trans (Nat.add_le_add_right
-      ((by omega : powB * b + powB * (b * b) + powBH * b * b * b + w - 1 ≤
-        powB * (b + b * b + b * b * b) + w).trans (Nat.add_le_add_right hpow w)) (5 + 3)))
-  have h19 : w + (5 + 3) ≤ 2 ^ (rExp + 7) :=
-    (hw ▸ by decide : w + (5 + 3) ≤ 2 ^ 19).trans (Nat.pow_le_pow_right two_pos (by omega))
-  have h2r : 2 ^ (rExp + 7) + 2 ^ (rExp + 7) ≤ 2 ^ (b + 40) :=
-    ((Nat.two_mul _).symm.trans ((Nat.mul_comm 2 _).trans
-      (Nat.pow_succ 2 (rExp + 7)).symm)).trans_le (Nat.pow_le_pow_right two_pos (by omega))
-  have hadd := Nat.add_le_add hoff_le hpack_le
-  rw [← Nat.add_assoc, ← Nat.add_assoc, Nat.add_assoc (2 ^ (b + 40))] at hadd
-  have hrhs := (Nat.add_le_add_left (Nat.add_le_add_left h19 _) _).trans_eq
-    (Nat.add_left_comm (2 ^ (rExp + 7)) (2 ^ (b + 40)) (2 ^ (rExp + 7)))
-  have h2b := hrhs.trans ((Nat.add_le_add_left h2r _).trans_eq
-    ((Nat.two_mul _).symm.trans ((Nat.mul_comm 2 _).trans (Nat.pow_succ 2 (b + 40)).symm)))
+  have hdist : powB * (b + b * b + b * b * b) =
+      powB * b + powB * (b * b) + powB * (b * b * b) := by
+    rw [Nat.mul_add, Nat.mul_add]
+  have hw19 : w + (5 + 3) ≤ 2 ^ 19 := hw ▸ by decide
   clear hpowB hpowBH hreg
-  exact ⟨(hadd.trans h2b).trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two (by omega : b + 41 < w)),
-    by omega⟩
+  have hpack_le : packedWords powB b w + packedWords (powB * b) b w +
+      packedWords (powBH * b * b) b w ≤ 2 ^ (b + 41) := by
+    clear hoff
+    have hsum1 : powB * b + powB * (b * b) + powBH * b * b * b + w - 1 + (5 + 3) ≤
+        2 ^ (b + 40) + 2 ^ 19 := by omega
+    exact (h123.trans (hdiv.trans hsum1)).trans
+      ((Nat.add_le_two_pow_max_succ (d₀ := b + 40) (d₁ := 19) le_rfl le_rfl).trans
+        (Nat.pow_le_pow_right two_pos (by omega)))
+  rw [Nat.add_assoc offPop, Nat.add_assoc offPop]
+  exact ((Nat.add_le_add hoff hpack_le).trans
+    (Nat.add_le_two_pow_max_succ (d₀ := 37 + rExp) (d₁ := b + 41) le_rfl le_rfl)).trans_lt
+    (Nat.pow_lt_pow_right Nat.one_lt_two (by omega : max (37 + rExp) (b + 41) + 1 < w))
 
 private theorem witness_page_le {ell w rExp regW c : ℕ} (hell : ell = 65) (hw : w = 266369)
     (hrExp : 402 ≤ rExp) (hreg : regW = 2 ^ rExp) (hc : c ≤ 3) :
     c * vbaPageBits ell / w + 2 ≤ 3 * regW := by
   unfold vbaPageBits
   rw [hell, hw, hreg]
-  have hd : c * 2 ^ (3 * 65) / 266369 ≤ 2 ^ rExp :=
-    (Nat.div_le_self _ _).trans (((Nat.mul_le_mul (by omega) le_rfl).trans_eq
-      ((Nat.pow_add 2 2 195).symm.trans (congrArg (2 ^ ·) (by decide : 2 + 195 = 197)))).trans
-      (Nat.pow_le_pow_right two_pos (by omega)))
-  have h2 : 2 ≤ 2 * 2 ^ rExp := (by decide : 2 ≤ 2 * 2 ^ 0).trans
-    (Nat.mul_le_mul_left 2 (Nat.pow_le_pow_right two_pos (Nat.zero_le _)))
-  exact (Nat.add_le_add hd h2).trans_eq (show 2 ^ rExp + 2 * 2 ^ rExp = 3 * 2 ^ rExp by
-    rw [show (3 : ℕ) = 1 + 2 by decide, Nat.add_mul, Nat.one_mul])
+  have hc2 : c * 2 ^ (3 * 65) ≤ 2 ^ (3 + 3 * 65) :=
+    Nat.mul_pow_le_pow_of_add_le le_rfl (by omega)
+  have hsum := Nat.add_le_two_pow_max_succ ((Nat.div_le_self _ 266369).trans hc2)
+    (by decide : 2 ≤ 2 ^ 1)
+  exact (hsum.trans (Nat.pow_le_pow_right two_pos (by omega))).trans
+    (Nat.le_mul_of_pos_left _ (by decide))
 
-private theorem witness_vbaEnv {b powB powBH rExp regW offMeta offPop ell w : ℕ}
+private theorem witness_vbaEnv {b powB powBH rExp regW nMax pExp offMeta offPop ell w : ℕ}
     (hb : b = 4162) (hrExp : rExp = 402) (hreg : regW = 2 ^ rExp) (hell : ell = 65)
-    (hw : w = 266369) (hoffM : offMeta = 64 + 32 * regW)
+    (hw : w = 266369) (hoffM : offMeta = 64 + 32 * regW) (hoffP : offPop = offMeta + 4 * regW)
     (hfit_s : Fits w (offPop + packedWords powB b w +
       packedWords (powB * b) b w + packedWords (powBH * b * b) b w))
-    (hoff_le : 64 + 32 * regW + 3 + 3 * regW ≤ offPop)
-    {G offIdx inst : ℕ} (hG2 : 2 ≤ G) (hGb : G ≤ b / 2) (hGd : G ∣ 2 ^ (6 * ell))
-    (hoff32 : offIdx + 3 ≤ 32) (hinst : inst < 3)
-    (hdir : packedWords (1 * (2 ^ (6 * ell) / G)) (8 * ell) w ≤ regW) :
-    let frp : FRTablesParams := ⟨0, offPop, offPop + packedWords powB b w,
-      offPop + packedWords powB b w + packedWords (powB * b) b w, b, powB, powBH, w⟩
-    VBAEnv w ⟨frp, G, ell, 1, 64 + offIdx * regW, regW, offMeta, inst, 1⟩ := by
+    (hrc : SlotRouterEnv w (witRC w nMax ell pExp regW))
+    {offIdx inst : ℕ} (hoff32 : offIdx + 3 ≤ 32) (hinst : inst < 3)
+    (hdir : packedWords (1 * (2 ^ (6 * ell) / 2)) (8 * ell) w ≤ regW) :
+    VBAEnv w ⟨witFRP b powB powBH offPop w, 2, ell, 1, 64 + offIdx * regW,
+      regW, offMeta, inst, 1⟩ := by
+  have hpw {N k d : ℕ} (hNk : N * k ≤ 2 ^ d) (hd : max d 19 + 1 ≤ rExp) :
+      packedWords N k w ≤ regW := by
+    unfold packedWords
+    have h1 : N * k + w - 1 + 2 ≤ N * k + 2 ^ 19 := hw ▸ by omega
+    exact (((Nat.add_le_add_right (Nat.div_le_self _ _) 2).trans h1).trans
+      (Nat.add_le_two_pow_max_succ hNk le_rfl)).trans
+      ((Nat.pow_le_pow_right two_pos hd).trans_eq hreg.symm)
   have hp1 : packedWords (1 * (2 * vbaPLocal ell)) (10 * ell) w ≤ regW := by
-    refine witness_pw_le_regW hw (by omega) hreg ?_
+    refine hpw (d := 11 + 4 * ell) ?_ (by omega)
     unfold vbaPLocal
     rw [one_mul, Nat.mul_assoc 2, Nat.mul_comm (2 ^ (4 * ell)), ← Nat.mul_assoc]
-    have hmul : 2 * (10 * ell) ≤ 2 ^ 11 := hell ▸ by decide
-    have hadd := ((Nat.mul_le_mul_right _ hmul).trans_eq (Nat.pow_add 2 11 (4 * ell)).symm)
-    exact hadd.trans (Nat.pow_le_pow_right two_pos (by omega))
+    exact (Nat.mul_le_mul_right _ (hell ▸ by decide : 2 * (10 * ell) ≤ 2 ^ 11)).trans_eq
+      (Nat.pow_add 2 11 (4 * ell)).symm
   have hp2 : packedWords (1 * vbaPLocal ell) (64 * b) w ≤ regW := by
-    refine witness_pw_le_regW hw (by omega) hreg ?_
+    refine hpw (d := 4 * ell + 19) ?_ (by omega)
     unfold vbaPLocal
     rw [one_mul]
-    have h64 : 64 * b ≤ 2 ^ 19 := hb ▸ by decide
-    exact ((Nat.mul_le_mul_left _ h64).trans_eq (Nat.pow_add 2 (4 * ell) 19).symm).trans
-      (Nat.pow_le_pow_right two_pos (by omega))
-  have hmaxP : 1 + 1 < 2 ^ (64 * b) :=
-    (by decide : 1 + 1 < 2 ^ 2).trans_le (Nat.pow_le_pow_right two_pos (by omega))
-  have hcub : (1 + 1) * 2 ^ (6 * ell) < 2 ^ w :=
-    ((Nat.mul_comm 2 _ ▸ (by decide : 1 + 1 = 2) ▸ rfl :
-      (1 + 1) * 2 ^ (6 * ell) = 2 ^ (6 * ell) * 2).trans (Nat.pow_succ 2 (6 * ell)).symm).trans_lt
-      (Nat.pow_lt_pow_right Nat.one_lt_two (by omega))
+    exact (Nat.mul_le_mul_left _ (hb ▸ by decide : 64 * b ≤ 2 ^ 19)).trans_eq
+      (Nat.pow_add 2 (4 * ell) 19).symm
   have haux_fit : Fits w (0 + (64 + offIdx * regW) + 3 * regW) := hfit_s.of_le (by
     have hle : (offIdx + 3) * regW ≤ 32 * regW := Nat.mul_le_mul_right _ hoff32
     have hmul : offIdx * regW + 3 * regW = (offIdx + 3) * regW := (Nat.add_mul ..).symm
-    clear hreg hrExp hb hell hw hfit_s hdir hp1 hp2 hmaxP hcub
+    clear hreg hrExp hb hell hw hfit_s hdir hp1 hp2 hrc
     omega)
   have hmeta_fit : Fits w (0 + offMeta + ((inst + 1) * 1 * vbaPageBits ell) / w + 2) :=
     hfit_s.of_le (by
       have hpg := witness_page_le hell hw (by omega) hreg (c := (inst + 1) * 1) (by omega)
-      clear hreg hrExp hb hell hw hfit_s hdir hp1 hp2 hmaxP hcub
+      clear hreg hrExp hb hell hw hfit_s hdir hp1 hp2 hrc
       omega)
-  let frp : FRTablesParams := ⟨0, offPop, offPop + packedWords powB b w,
-    offPop + packedWords powB b w + packedWords (powB * b) b w, b, powB, powBH, w⟩
-  let vp : VBAParams := ⟨frp, G, ell, 1, 64 + offIdx * regW, regW, offMeta, inst, 1⟩
-  have hb_div : vp.frp.b ≤ 2 ^ vp.ell / 64 := by
-    dsimp only [vp, frp]
-    exact hb ▸ hell ▸ by decide
-  refine ⟨rfl, ?_, ?_, ?_, hb_div, hG2, hGb, hGd, hinst, hmaxP, hcub, hdir, hp1, hp2, ?_, ?_⟩
-  all_goals dsimp only [vp, frp]
+  have hb_div : (witFRP b powB powBH offPop w).b ≤ 2 ^ ell / 64 := by
+    dsimp only [witFRP]
+    rw [hb, hell]
+    decide
+  have hGb : 2 ≤ (witFRP b powB powBH offPop w).b / 2 := by
+    dsimp only [witFRP]
+    rw [hb]
+    decide
+  have hmaxP : 1 + 1 < 2 ^ (64 * b) :=
+    (by decide : 1 + 1 < 2 ^ 2).trans_le (Nat.pow_le_pow_right two_pos (by omega))
+  refine ⟨rfl, ?_, ?_, ?_, hb_div, le_rfl, hGb, ?_, hinst, ?_, ?_, hdir, hp1, hp2, haux_fit,
+    hmeta_fit⟩
+  all_goals dsimp only [witFRP, vbaPtrBits]
   all_goals first
-    | exact haux_fit
-    | exact hmeta_fit
+    | exact hrc.cubbiesSucc_lt
+    | exact hmaxP
+    | exact dvd_pow_self 2 (by omega)
     | omega
 
-private theorem witness_rc_ltp_env {b powB powBH rExp regW nExp pExp nMax offMeta offPop ell w : ℕ}
-    (hb : b = 4162) (hrExp : rExp = 402) (hreg : regW = 2 ^ rExp) (hnExp : nExp = 390)
-    (hpExp : pExp = 391) (hn : nMax = 2 ^ nExp) (hell : ell = 65) (hw : w = 266369)
-    (hoffM : offMeta = 64 + 32 * regW) (hoffP : offPop = offMeta + 3 + 3 * regW)
+private theorem witness_rcEnv {b powB powBH rExp regW nExp pExp nMax offMeta offPop ell w : ℕ}
+    (hrExp : rExp = 402) (hreg : regW = 2 ^ rExp) (hnExp : nExp = 390) (hpExp : pExp = 391)
+    (hn : nMax = 2 ^ nExp) (hell : ell = 65) (hw : w = 266369)
+    (hoffM : offMeta = 64 + 32 * regW) (hoffP : offPop = offMeta + 4 * regW)
     (hfit_s : Fits w (offPop + packedWords powB b w + packedWords (powB * b) b w +
       packedWords (powBH * b * b) b w)) :
-    let frp : FRTablesParams := ⟨0, offPop, offPop + packedWords powB b w,
-      offPop + packedWords powB b w + packedWords (powB * b) b w, b, powB, powBH, w⟩
-    let rc : SlotRouterCtx := ⟨0, w, nMax, ell, pExp, 64, regW, 1⟩
-    SlotRouterEnv w rc ∧ LevelTabsEnv w ⟨frp, rc.offReg 1, rc.ell⟩ := by
-  let p1 := packedWords powB b w
-  let p2 := packedWords (powB * b) b w
-  let frp : FRTablesParams := ⟨0, offPop, offPop + p1, offPop + p1 + p2, b, powB, powBH, w⟩
-  let rc : SlotRouterCtx := ⟨0, w, nMax, ell, pExp, 64, regW, 1⟩
-  have hreg_nMax : packedWords nMax 1 w ≤ regW :=
-    witness_pw_le_regW hw (by omega) hreg (by
-      rw [hn, mul_one]
-      exact Nat.pow_le_pow_right two_pos (by omega))
-  have hpw_sm : ∀ {N k : ℕ}, N * k ≤ 2600 → packedWords N k w ≤ regW := fun h =>
-    witness_pw_le_regW hw (by omega) hreg (h.trans ((by decide : 2600 ≤ 2 ^ 12).trans
-      (Nat.pow_le_pow_right two_pos (by omega))))
-  have hn_lt : nMax < 2 ^ pExp :=
-    hn ▸ (congrArg (2 ^ ·) (by omega : nExp + 1 = pExp) ▸
-      Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self nExp))
+    SlotRouterEnv w (witRC w nMax ell pExp regW) := by
+  have hpw {N k d : ℕ} (hNk : N * k ≤ 2 ^ d) (hd : max d 19 + 1 ≤ rExp) :
+      packedWords N k w ≤ regW := by
+    unfold packedWords
+    have h1 : N * k + w - 1 + 2 ≤ N * k + 2 ^ 19 := hw ▸ by omega
+    exact (((Nat.add_le_add_right (Nat.div_le_self _ _) 2).trans h1).trans
+      (Nat.add_le_two_pow_max_succ hNk le_rfl)).trans
+      ((Nat.pow_le_pow_right two_pos hd).trans_eq hreg.symm)
+  have hpw_sm {N k : ℕ} (h : N * k ≤ 2600) : packedWords N k w ≤ regW :=
+    hpw (h.trans (by decide : 2600 ≤ 2 ^ 12)) (by omega)
+  have hn_lt : nMax < 2 ^ pExp := hn ▸ (congrArg (2 ^ ·) (by omega : nExp + 1 = pExp) ▸
+    Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self nExp))
   have hz1_le : 1 * 2 ^ (6 * ell) ≤ nMax :=
-    hn ▸ (one_mul (2 ^ (6 * ell))).symm ▸ Nat.pow_le_pow_right two_pos (by omega)
+    hn ▸ (Nat.one_mul _).symm ▸ Nat.pow_le_pow_right two_pos (by omega)
   have hcub_lt : (1 + 1) * 2 ^ (6 * ell) < 2 ^ w :=
-    ((Nat.mul_comm 2 _ ▸ (by decide : 1 + 1 = 2) ▸ rfl :
-      (1 + 1) * 2 ^ (6 * ell) = 2 ^ (6 * ell) * 2).trans (Nat.pow_succ 2 (6 * ell)).symm).trans_lt
+    (Nat.mul_pow_le_pow_of_add_le le_rfl le_rfl : 2 * 2 ^ (6 * ell) ≤ 2 ^ (2 + 6 * ell)).trans_lt
       (Nat.pow_lt_pow_right Nat.one_lt_two (by omega))
-  have hz2_eq : rc.z2Cap = 0 := by
-    dsimp only [rc, SlotRouterCtx.z2Cap, SlotRouterCtx.z1Slots]
-    rw [hn, hell, one_mul, show 6 * 65 = nExp by omega, Nat.sub_self]
-  have haux_end : Fits w (0 + 64 + 32 * regW) := hfit_s.of_le (by
+  have hz2_eq : (witRC w nMax ell pExp regW).z2Cap = 0 := by
+    dsimp only [witRC, SlotRouterCtx.z2Cap, SlotRouterCtx.z1Slots]
+    rw [hn, hell, Nat.one_mul, show 6 * 65 = nExp by omega, Nat.sub_self]
+  have hn1 : (witRC w nMax ell pExp regW).nMax * 1 ≤ 2 ^ nExp := by
+    dsimp only [witRC]
+    rw [Nat.mul_one, hn]
+  have hz2_mul (k : ℕ) : (witRC w nMax ell pExp regW).z2Cap * k ≤ 2600 := by
+    rw [hz2_eq, Nat.zero_mul]
+    exact Nat.zero_le 2600
+  refine ⟨rfl, ?_, ?_, ?_, ?_, hn_lt, hz1_le, hcub_lt, ?_, hfit_s.of_le ?_,
+    hpw (d := nExp) hn1 (by omega),
+    hpw_sm (hell ▸ (by decide : 1 * (8 * 65) ≤ 2600)),
+    hpw_sm (hpExp ▸ (by decide : 1 * 391 ≤ 2600)),
+    hpw_sm (hz2_mul _),
+    hpw_sm (hz2_mul _)⟩
+  all_goals dsimp only [witRC]
+  all_goals
     clear hreg hrExp hn hfit_s hn_lt hz1_le hcub_lt
-    omega)
-  have hr_cub := hpw_sm (hell ▸ (by decide : 1 * (8 * 65) ≤ 2600))
-  have hr_ptr := hpw_sm (hpExp ▸ (by decide : 1 * 391 ≤ 2600))
-  have hrc_z2p : packedWords rc.z2Cap rc.ptrB w ≤ regW :=
-    hz2_eq ▸ witness_pw_le_regW hw (by omega) hreg ((Nat.zero_mul rc.ptrB).symm ▸ Nat.zero_le _)
-  have hrc_z2e : packedWords rc.z2Cap (6 * rc.ell) w ≤ regW :=
-    hz2_eq ▸ witness_pw_le_regW hw (by omega) hreg
-      ((Nat.zero_mul (6 * rc.ell)).symm ▸ Nat.zero_le _)
-  have hrc : SlotRouterEnv w rc := by
-    refine ⟨rfl, ?_, ?_, ?_, ?_, hn_lt, hz1_le, hcub_lt, ?_, haux_end, hreg_nMax, hr_cub, hr_ptr,
-      hrc_z2p, hrc_z2e⟩
-    all_goals dsimp only [rc]
-    all_goals
-      clear hreg hrExp hn hfit_s hn_lt hz1_le hcub_lt
-      omega
-  have hltp : LevelTabsEnv w ⟨frp, rc.offReg 1, rc.ell⟩ := by
-    refine ⟨rfl, ?_, ?_, ?_, hfit_s.of_le ?_⟩
-    all_goals dsimp only [frp, rc, SlotRouterCtx.offReg]
-    all_goals
-      have hpw : packedWords (ell + 2) ell w ≤ regW := by
-        rw [hell, hw, hreg]
-        exact (by decide : packedWords (65 + 2) 65 266369 ≤ 2 ^ 7).trans
-          (Nat.pow_le_pow_right two_pos (by omega))
-      clear hreg hrExp hn hfit_s hn_lt hz1_le hcub_lt
-      omega
-  exact ⟨hrc, hltp⟩
+    omega
 
 private theorem slotPayload_witness_pre
     {b powB powBH rExp regW nExp pExp nMax offMeta offPop ell w : ℕ}
     (hb : b = 4162) (hpowB : powB = 2 ^ b) (hpowBH : powBH = 2 ^ (b / 2))
     (hrExp : rExp = 402) (hreg : regW = 2 ^ rExp) (hnExp : nExp = 390) (hpExp : pExp = 391)
     (hn : nMax = 2 ^ nExp) (hell : ell = 65) (hw : w = 266369) (hoffM : offMeta = 64 + 32 * regW)
-    (hoffP : offPop = offMeta + 3 + 3 * regW) :
-    let p1 := packedWords powB b w
-    let p2 := packedWords (powB * b) b w
-    let p3 := packedWords (powBH * b * b) b w
-    let frp : FRTablesParams := ⟨0, offPop, offPop + p1, offPop + p1 + p2, b, powB, powBH, w⟩
-    let rc : SlotRouterCtx := ⟨0, w, nMax, ell, pExp, 64, regW, 1⟩
-    let pcx : SlotPayloadCtx := ⟨frp, rc, ⟨1, 2, 2, 1⟩,
-      ⟨offMeta + 3, 1, offMeta + 3 + regW, 1, offMeta + 3 + 2 * regW, offMeta⟩⟩
-    let s₀ : Memory.State := ⟨fun _ => 0, offPop + p1 + p2 + p3⟩
-    SlotPayloadPre w pcx s₀ ∧ Memory.WellFormed w s₀ ∧ Disjoint (pcx.ltp).region frp.allRegion ∧
-      offMeta + 3 + 3 * regW ≤ offPop := by
-  let p1 := packedWords powB b w
-  let p2 := packedWords (powB * b) b w
-  let p3 := packedWords (powBH * b * b) b w
-  let frp : FRTablesParams := ⟨0, offPop, offPop + p1, offPop + p1 + p2, b, powB, powBH, w⟩
-  let rc : SlotRouterCtx := ⟨0, w, nMax, ell, pExp, 64, regW, 1⟩
-  let pcx : SlotPayloadCtx := ⟨frp, rc, ⟨1, 2, 2, 1⟩,
-    ⟨offMeta + 3, 1, offMeta + 3 + regW, 1, offMeta + 3 + 2 * regW, offMeta⟩⟩
-  obtain ⟨hfit_s, hoff_le⟩ := slotPayload_witness_fit hb hpowB hpowBH hrExp hreg hw hoffM hoffP
-  obtain ⟨hrc, hltp⟩ := witness_rc_ltp_env hb hrExp hreg hnExp hpExp hn hell hw hoffM hoffP hfit_s
+    (hoffP : offPop = offMeta + 4 * regW) :
+    let pcx := witPCX b powB powBH w nMax ell pExp regW offMeta offPop
+    let s₀ : Memory.State := ⟨fun _ => 0, offPop + packedWords powB b w +
+      packedWords (powB * b) b w + packedWords (powBH * b * b) b w⟩
+    SlotPayloadPre w pcx s₀ ∧ Memory.WellFormed w s₀ ∧
+      Disjoint (pcx.ltp).region pcx.frp.allRegion := by
+  let frp := witFRP b powB powBH offPop w
+  let pcx := witPCX b powB powBH w nMax ell pExp regW offMeta offPop
+  have hfit_s := slotPayload_witness_fit hb hpowB hpowBH hrExp hreg hw hoffM hoffP
+  have hrc := witness_rcEnv (powB := powB) (powBH := powBH) hrExp hreg hnExp hpExp hn hell hw
+    hoffM hoffP hfit_s
   have hdir2 : packedWords (1 * (2 ^ (6 * ell) / 2)) (8 * ell) w ≤ regW := by
-    refine witness_pw_le_regW (rExp := rExp) hw (by omega) hreg ?_
     have hdiv : 2 ^ (6 * ell) / 2 = 2 ^ (nExp - 1) := by
       rw [show 6 * ell = (nExp - 1) + 1 by omega, Nat.pow_succ, Nat.mul_div_cancel _ (by decide)]
-    rw [one_mul, hdiv]
-    exact ((Nat.mul_le_mul_left _ (hell ▸ (by decide : 8 * 65 ≤ 2 ^ 10))).trans_eq
-      (Nat.pow_add 2 (nExp - 1) 10).symm).trans (Nat.pow_le_pow_right two_pos (by omega))
-  have hv0 : frp.Valid (offPop + p1 + p2 + p3) := by
+    have hle : 1 * (2 ^ (6 * ell) / 2) * (8 * ell) ≤ 2 ^ (nExp - 1 + 10) := by
+      rw [one_mul, hdiv]
+      exact (Nat.mul_le_mul_left _ (hell ▸ (by decide : 8 * 65 ≤ 2 ^ 10))).trans_eq
+        (Nat.pow_add 2 (nExp - 1) 10).symm
+    unfold packedWords
+    have h1 : 1 * (2 ^ (6 * ell) / 2) * (8 * ell) + w - 1 + 2 ≤
+        1 * (2 ^ (6 * ell) / 2) * (8 * ell) + 2 ^ 19 := hw ▸ by omega
+    exact (((Nat.add_le_add_right (Nat.div_le_self _ _) 2).trans h1).trans
+      (Nat.add_le_two_pow_max_succ hle le_rfl)).trans
+      ((Nat.pow_le_pow_right two_pos (by omega)).trans_eq hreg.symm)
+  have hv0 : frp.Valid (offPop + packedWords powB b w + packedWords (powB * b) b w +
+      packedWords (powBH * b * b) b w) := by
     refine ⟨?_, ?_, ?_, hpowB, hpowBH, ?_, ?_, ?_, Or.inl ?_, Or.inl ?_, Or.inl ?_⟩
-    all_goals dsimp only [frp]
+    all_goals dsimp only [frp, witFRP]
     all_goals first
       | exact hb ▸ by decide
       | (clear hreg hrExp hn hpowB hpowBH hfit_s hdir2
          omega)
   have hle1 : packedWords nMax 1 w ≤ regW := hrc.reg_nMax_1
-  have hle4 : packedWords (4 * nMax) 1 w ≤ regW :=
-    witness_pw_le_regW (rExp := rExp) hw (by omega) hreg (by
-      have hmul : 4 * nMax ≤ 2 ^ 2 * 2 ^ nExp := Nat.mul_le_mul_left _ (hn ▸ le_rfl)
-      rw [mul_one]
-      exact (hmul.trans_eq (Nat.pow_add 2 2 nExp).symm).trans
-        (Nat.pow_le_pow_right two_pos (by omega : 2 + nExp ≤ rExp - 2)))
   have hpg := witness_page_le hell hw (by omega) hreg (c := 3 * 1) (by decide)
-  have hvba {offIdx inst : ℕ} (hoff : offIdx + 3 ≤ 32) (hi : inst < 3) :=
-    witness_vbaEnv hb hrExp hreg hell hw hoffM hfit_s hoff_le (by decide) (by omega)
-      (dvd_pow_self 2 (by omega)) hoff hi hdir2
-  have hpre : SlotPayloadPre w pcx ⟨fun _ => 0, offPop + p1 + p2 + p3⟩ := by
-    refine ⟨⟨hrc, hltp, hvba (by decide) (by decide), hvba (by decide) (by decide),
-      hvba (by decide) (by decide), rfl, ?_, ?_, ?_⟩, hv0, ?_, ?_, ?_, ?_, ?_⟩
-    all_goals dsimp only [pcx, rc, frp, SlotRouterCtx.offReg]
+  have hco := witness_vbaEnv hb hrExp hreg hell hw hoffM hoffP hfit_s hrc (offIdx := 14)
+    (inst := 0) (by decide) (by decide) hdir2
+  have hoff := witness_vbaEnv hb hrExp hreg hell hw hoffM hoffP hfit_s hrc (offIdx := 17)
+    (inst := 2) (by decide) (by decide) hdir2
+  have hpre : SlotPayloadPre w pcx ⟨fun _ => 0, offPop + packedWords powB b w +
+      packedWords (powB * b) b w + packedWords (powBH * b * b) b w⟩ := by
+    refine ⟨⟨hrc, hco, hoff, rfl, ?_, ?_, ?_⟩, hv0, ?_, ?_, ?_, ?_, ?_⟩
+    all_goals dsimp only [pcx, witPCX, witRC, witFRP, SlotRouterCtx.offReg]
     all_goals first
       | exact hw ▸ by decide
       | decide
       | (clear hreg hrExp hn hpowB hpowBH hfit_s hdir2 hv0
          omega)
-  have hdisj : Disjoint (pcx.ltp).region frp.allRegion := Set.disjoint_left.mpr fun a ha hfr => by
-    simp only [LevelTabsParams.region, FRTablesParams.allRegion, FRTablesParams.popRegion,
-      FRTablesParams.selRegion, FRTablesParams.kickRegion, Set.mem_union, Set.mem_Ico] at ha hfr
-    dsimp only [pcx, SlotPayloadCtx.ltp, frp, rc, SlotRouterCtx.offReg] at ha hfr
-    have hlt_pw : packedWords (ell + 2) ell w ≤ 2 * regW := by
-      rw [hell, hw, hreg]
-      exact (by decide : packedWords (65 + 2) 65 266369 ≤ 2 ^ 7).trans
-        ((Nat.pow_le_pow_right two_pos (by omega)).trans (Nat.le_mul_of_pos_left _ (by decide)))
-    clear hreg hrExp hn hpowB hpowBH hfit_s hdir2 hv0 hle1 hle4 hpg hpre
-    rcases hfr with (h | h) | h <;> omega
-  exact ⟨hpre, ⟨hfit_s, fun _ => Nat.two_pow_pos _⟩, hdisj, hoffM ▸ hoff_le⟩
+  have hltp_pw := ltp_packedWords_le hrc Nat.one_pos
+  have hdisj : Disjoint (pcx.ltp).region frp.allRegion := by
+    refine Set.disjoint_left.mpr fun a ha hfr => ?_
+    dsimp only [pcx, witPCX, witRC, witFRP, frp, SlotPayloadCtx.ltp, SlotRouterCtx.offReg]
+      at ha hfr hltp_pw
+    region_omega
+  exact ⟨hpre, ⟨hfit_s, fun _ => Nat.two_pow_pos _⟩, hdisj⟩
 
 private theorem witness_zero_below {frp : FRTablesParams} {ltp : LevelTabsParams}
-    {s₀ t₁ t₂ : Memory.State} {rExp regW offPop ell w : ℕ} (hfrp_pop : frp.offPop = offPop)
-    (hfrp_sel : frp.offSel = offPop + packedWords frp.powB frp.b w)
-    (hfrp_kick : frp.offKick =
-      offPop + packedWords frp.powB frp.b w + packedWords (frp.powB * frp.b) frp.b w)
-    (hfrp_b : frp.base = 0) (hfrp_w : frp.w = w) (hltp_eq : ltp = ⟨frp, 64 + 1 * regW, ell⟩)
-    (hell : ell = 65) (hw : w = 266369) (hmod₁ : Memory.Modifies frp.allRegion s₀ t₁)
-    (hmod₂ : Memory.Modifies ltp.region t₁ t₂) (hfr₁ : t₁.frontier = s₀.frontier)
-    (hs₀_fr : offPop + packedWords frp.powB frp.b w +
-      packedWords (frp.powB * frp.b) frp.b w ≤ s₀.frontier)
-    (hrExp : 402 ≤ rExp) (hreg_eq : regW = 2 ^ rExp)
+    {s₀ t₁ t₂ : Memory.State} {regW offPop ell : ℕ} (hfrp_pop : frp.offPop = offPop)
+    (hpop_sel : frp.offPop ≤ frp.offSel) (hsel_kick : frp.offSel ≤ frp.offKick)
+    (hfrp_b : frp.base = 0) (hltp_eq : ltp = ⟨frp, 64 + 1 * regW, ell⟩)
+    (hpw : packedWords (ell + 2) ell frp.w ≤ regW)
+    (hmod₁ : Memory.Modifies frp.allRegion s₀ t₁) (hmod₂ : Memory.Modifies ltp.region t₁ t₂)
+    (hfr₁ : t₁.frontier = s₀.frontier) (hs₀_fr : offPop ≤ s₀.frontier)
     {a : ℕ} (ha_lt : a < offPop) (ha_not_lvl : ¬(64 + regW ≤ a ∧ a < 64 + 2 * regW)) :
     t₂.mem a = s₀.mem a := by
-  have hnot_fr : a ∉ frp.allRegion := fun hfr => by
-    simp only [FRTablesParams.allRegion, FRTablesParams.popRegion, FRTablesParams.selRegion,
-      FRTablesParams.kickRegion, Set.mem_union, Set.mem_Ico] at hfr
-    rcases hfr with (h | h) | h <;> omega
-  have hnot_lvl : a ∉ ltp.region := fun hl => by
-    simp only [LevelTabsParams.region, hltp_eq, Set.mem_Ico] at hl
-    have hpw : packedWords (ell + 2) ell frp.w ≤ regW := by
-      rw [hfrp_w, hell, hw, hreg_eq]
-      exact (by decide : packedWords (65 + 2) 65 266369 ≤ 2 ^ 7).trans
-        (Nat.pow_le_pow_right two_pos (by omega))
-    clear hreg_eq
-    omega
-  have ha_fr : a < s₀.frontier := ha_lt.trans_le (by omega)
+  have hnot_fr : a ∉ frp.allRegion := by region_omega
+  have hnot_lvl : a ∉ ltp.region := by
+    subst hltp_eq
+    region_omega
+  have ha_fr : a < s₀.frontier := ha_lt.trans_le hs₀_fr
   exact (hmod₂.mem_eq_of_not_mem (hfr₁ ▸ ha_fr) hnot_lvl).trans
     (hmod₁.mem_eq_of_not_mem ha_fr hnot_fr)
 
@@ -1356,58 +1209,52 @@ private theorem slotPayload_witness {b powB powBH rExp regW nExp pExp nMax offMe
     (hb : b = 4162) (hpowB : powB = 2 ^ b) (hpowBH : powBH = 2 ^ (b / 2))
     (hrExp : rExp = 402) (hreg : regW = 2 ^ rExp) (hnExp : nExp = 390) (hpExp : pExp = 391)
     (hn : nMax = 2 ^ nExp) (hell : ell = 65) (hw : w = 266369) (hoffM : offMeta = 64 + 32 * regW)
-    (hoffP : offPop = offMeta + 3 + 3 * regW) :
-    let p1 := packedWords powB b w
-    let p2 := packedWords (powB * b) b w
-    let frp : FRTablesParams := ⟨0, offPop, offPop + p1, offPop + p1 + p2, b, powB, powBH, w⟩
-    let rc : SlotRouterCtx := ⟨0, w, nMax, ell, pExp, 64, regW, 1⟩
-    let pcx : SlotPayloadCtx := ⟨frp, rc, ⟨1, 2, 2, 1⟩,
-      ⟨offMeta + 3, 1, offMeta + 3 + regW, 1, offMeta + 3 + 2 * regW, offMeta⟩⟩
+    (hoffP : offPop = offMeta + 4 * regW) :
+    let pcx := witPCX b powB powBH w nMax ell pExp regW offMeta offPop
     ∃ (t : Memory.State),
-      SlotPayloadPre w pcx t ∧ FRTablesRep pcx.frp t.mem ∧ LevelTabsRep pcx.ltp 2 t.mem ∧
+      SlotPayloadPre w pcx t ∧ Memory.WellFormed w t ∧ FRTablesRep pcx.frp t.mem ∧
+      LevelTabsRep pcx.ltp 2 t.mem ∧
       VarBitArrayRep pcx.coVBA (fun _ => MiniArray.init 0) t.mem ∧
       VarBitArrayRep pcx.offVBA (fun _ => MiniArray.init 0) t.mem ∧
       Memory.FramedTriple w t (readSlotEKGenProg (pcx, 0)) 32 ∅ (fun res s' =>
         s' = t ∧ res = SlotReadOut.ofRecord none ∧ res.val < 2 ^ pcx.arrs.valBits) ∧
       Memory.FramedTriple w t (checkSlotMatchGenProg ⟨pcx, 0, ⟨0, 0, 0, 0, 0⟩⟩) 32 ∅
         (fun res s' => s' = t ∧ res = none) := by
-  let p1 := packedWords powB b w
-  let p2 := packedWords (powB * b) b w
+  let pcx := witPCX b powB powBH w nMax ell pExp regW offMeta offPop
   let p3 := packedWords (powBH * b * b) b w
-  let frp : FRTablesParams := ⟨0, offPop, offPop + p1, offPop + p1 + p2, b, powB, powBH, w⟩
-  let rc : SlotRouterCtx := ⟨0, w, nMax, ell, pExp, 64, regW, 1⟩
-  let pcx : SlotPayloadCtx := ⟨frp, rc, ⟨1, 2, 2, 1⟩,
-    ⟨offMeta + 3, 1, offMeta + 3 + regW, 1, offMeta + 3 + 2 * regW, offMeta⟩⟩
-  obtain ⟨hpre0, hwf0, hdisj, hoff_le⟩ :=
+  obtain ⟨hpre0, hwf0, hdisj⟩ :=
     slotPayload_witness_pre hb hpowB hpowBH hrExp hreg hnExp hpExp hn hell hw hoffM hoffP
-  obtain ⟨_, t₁, _, _, _, hmod₁, hfr₁, hwf₁, hrep₁⟩ := (framedTriple_initFRTablesGen frp
-    ⟨fun _ => 0, offPop + p1 + p2 + p3⟩ hwf0 hpre0.frpValid).exists_eq
+  obtain ⟨_, t₁, _, _, _, hmod₁, hfr₁, hwf₁, hrep₁⟩ := (framedTriple_initFRTablesGen pcx.frp
+    ⟨fun _ => 0, offPop + packedWords powB b w + packedWords (powB * b) b w + p3⟩
+    hwf0 hpre0.frpValid).exists_eq
   have hpre₁ : SlotPayloadPre w pcx t₁ := slotPayloadPre_mono hfr₁.symm.le hpre0
   have hltp_pre₁ : LevelTabsPre w pcx.ltp t₁ := (vbaPre_of_pre hpre₁ (Nat.zero_lt_succ 0)).2.2
-  obtain ⟨_, t₂, _, _, _, hmod₂, hlvl₂, hfr₂, _, hrep₂⟩ :=
+  obtain ⟨_, t₂, _, _, _, hmod₂, hlvl₂, hfr₂, hwf₂, hrep₂⟩ :=
     (framedTriple_initLevelTabsGen (k := 2) hltp_pre₁ hrep₁ hwf₁ hdisj).exists_eq
   have hpre₂ : SlotPayloadPre w pcx t₂ := slotPayloadPre_mono hfr₂.symm.le hpre₁
-  have hs₀_fr : offPop + p1 + p2 ≤ ({ mem := fun _ => 0, frontier := offPop + p1 + p2 + p3 } :
-      Memory.State).frontier := Nat.le_add_right _ p3
   have hz {a : ℕ} (ha_lt : a < offPop) (hnl : ¬(64 + regW ≤ a ∧ a < 64 + 2 * regW)) :
       t₂.mem a = 0 :=
-    witness_zero_below (ltp := pcx.ltp) rfl rfl rfl rfl rfl rfl hell hw hmod₁ hmod₂ hfr₁ hs₀_fr
-      (by omega) hreg ha_lt hnl
+    witness_zero_below (offPop := offPop) rfl (Nat.le_add_right _ _) (Nat.le_add_right _ _) rfl rfl
+      (ltp_packedWords_le hpre0.env.rcEnv Nat.one_pos) hmod₁ hmod₂ hfr₁
+      (((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _))
+      ha_lt hnl
   have hreg_ge : 2 ≤ regW := hreg ▸ Nat.le_self_pow (by omega) 2
   clear hreg hrExp
   let zeroCo : ℕ → MiniArray ℕ pcx.dims.coDepthG := fun _ => MiniArray.init 0
   let zeroOff : ℕ → MiniArray ℕ pcx.dims.baseG := fun _ => MiniArray.init 0
   have hco_rep : VarBitArrayRep pcx.coVBA zeroCo t₂.mem := by
-    refine witness_vba_zero rfl hpre₂.env.coEnv (fun _ => hz) rfl ?_ ?_ ?_
-    all_goals dsimp only [SlotPayloadCtx.coVBA, SlotRouterCtx.offReg, pcx, rc]
-    all_goals first | decide | omega
+    refine witness_vba_zero (offPop := offPop) rfl hpre₂.env.coEnv (fun _ => hz) rfl
+      (by decide : (0 : ℕ) < 3) ?_ ?_
+    all_goals dsimp only [SlotPayloadCtx.coVBA, SlotRouterCtx.offReg, pcx, witPCX, witRC]
+    all_goals omega
   have hoff_rep : VarBitArrayRep pcx.offVBA zeroOff t₂.mem := by
-    refine witness_vba_zero rfl hpre₂.env.offEnv (fun _ => hz) rfl ?_ ?_ ?_
-    all_goals dsimp only [SlotPayloadCtx.offVBA, SlotRouterCtx.offReg, pcx, rc]
-    all_goals first | decide | omega
+    refine witness_vba_zero (offPop := offPop) rfl hpre₂.env.offEnv (fun _ => hz) rfl
+      (by decide : (2 : ℕ) < 3) ?_ ?_
+    all_goals dsimp only [SlotPayloadCtx.offVBA, SlotRouterCtx.offReg, pcx, witPCX, witRC]
+    all_goals omega
   have hwo0 : wordOffset 1 w 0 = 0 := by
     simp only [wordOffset, Nat.zero_div, Nat.zero_mod, Nat.zero_mul, Nat.zero_add]
-  have hocc0 : readPacked (0 + (offMeta + 3 + 2 * regW)) 1 w t₂.mem 0 = 0 := by
+  have hocc0 : readPacked (0 + (offMeta + 3 * regW)) 1 w t₂.mem 0 = 0 := by
     refine readPacked_zero ?_ ?_
     · rw [hwo0]
       exact hz (by omega) (by omega)
@@ -1418,31 +1265,31 @@ private theorem slotPayload_witness {b powB powBH rExp regW nExp pExp nMax offMe
     unfold slotRecordAt
     rw [dite_eq_left ⟨h0_lt, Nat.zero_lt_succ 1, Nat.zero_lt_succ 1, Nat.zero_lt_succ 0⟩,
       ite_eq_left hocc0]
-  have hft1 := readSlotEKGenProg_framedTriple hpre₂ hrep₂ hlvl₂ hco_rep hoff_rep (slot := 0) h0_lt
+  have hft1 := readSlotEKGenProg_framedTriple hpre₂ hrep₂ hlvl₂ hco_rep hoff_rep (slot := 0)
   have hft2 := checkSlotMatchGenProg_framedTriple (d := ⟨pcx, 0, ⟨0, 0, 0, 0, 0⟩⟩)
-    hpre₂ hrep₂ hlvl₂ hco_rep hoff_rep h0_lt
+    hpre₂ hrep₂ hlvl₂ hco_rep hoff_rep
   dsimp only at hft2
   simp only [hrec0] at hft1 hft2
-  exact ⟨t₂, hpre₂, hrep₂, hlvl₂, hco_rep, hoff_rep, hft1, hft2⟩
+  exact ⟨t₂, hpre₂, hwf₂, hrep₂, hlvl₂, hco_rep, hoff_rep, hft1, hft2⟩
 
-/-- Closed non-vacuity check inhabiting `SlotPayloadPre` and exercising both
-`readSlotEKGenProg_framedTriple` and `checkSlotMatchGenProg_framedTriple` over initialized
-`FRTablesRep`, `LevelTabsRep`, and `VarBitArrayRep`. -/
+/-- Closed non-vacuity check inhabiting `SlotPayloadPre` and `Memory.WellFormed` over disjoint
+primary regions and exercising both `readSlotEKGenProg_framedTriple` and
+`checkSlotMatchGenProg_framedTriple` (at empty slot `0`, `occ = 0`, and `z2Cap = 0`). -/
 private example :
     let b := 4162
     let regW := 2 ^ 402
     let offMeta := 64 + 32 * regW
-    let offPop := offMeta + 3 + 3 * regW
+    let offPop := offMeta + 4 * regW
     let p1 := packedWords (2 ^ b) b 266369
     let p2 := packedWords (2 ^ b * b) b 266369
     let frp : FRTablesParams :=
       ⟨0, offPop, offPop + p1, offPop + p1 + p2, b, 2 ^ b, 2 ^ (b / 2), 266369⟩
     let rc : SlotRouterCtx := ⟨0, 266369, 2 ^ 390, 65, 391, 64, regW, 1⟩
     let pcx : SlotPayloadCtx := ⟨frp, rc, ⟨1, 2, 2, 1⟩,
-      ⟨offMeta + 3, 1, offMeta + 3 + regW, 1, offMeta + 3 + 2 * regW, offMeta⟩⟩
+      ⟨offMeta + regW, 1, offMeta + 2 * regW, 1, offMeta + 3 * regW, offMeta⟩⟩
     ∃ (t : Memory.State),
-      SlotPayloadPre 266369 pcx t ∧ FRTablesRep pcx.frp t.mem ∧ LevelTabsRep pcx.ltp 2 t.mem ∧
-      VarBitArrayRep pcx.coVBA (fun _ => MiniArray.init 0) t.mem ∧
+      SlotPayloadPre 266369 pcx t ∧ Memory.WellFormed 266369 t ∧ FRTablesRep pcx.frp t.mem ∧
+      LevelTabsRep pcx.ltp 2 t.mem ∧ VarBitArrayRep pcx.coVBA (fun _ => MiniArray.init 0) t.mem ∧
       VarBitArrayRep pcx.offVBA (fun _ => MiniArray.init 0) t.mem ∧
       Memory.FramedTriple 266369 t (readSlotEKGenProg (pcx, 0)) 32 ∅ (fun res s' =>
         s' = t ∧ res = SlotReadOut.ofRecord none ∧ res.val < 2 ^ pcx.arrs.valBits) ∧
