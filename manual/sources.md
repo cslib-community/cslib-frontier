@@ -801,7 +801,7 @@ Read firsthand on 2026-12-15 UTC: Section 6.1 (Lemma 6.1 and preceding `14 J² b
 Read firsthand on 2026-12-15 UTC: Section 1.1 (Definition 1.1(a)–(b), pp. 1–2), Section 2.1 (Siegel- and LLL-reduced bases, pp. 7–8), and Section 2.2 (Lemma 2.4(a)–(d), eq. (2.1), and Lemma 2.5, pp. 9–10).
 Cited in [GapSVPHard.lean](../CslibFrontier/Crypto/Computational/Lattice/GapSVPHard.lean) for `GapSVP.WorstCaseHard`, in [RegevSample.lean](../CslibFrontier/Foundations/Probability/Gaussian/RegevSample.lean) for `roundedGaussian_eq_toPMF_map_floor`, in [NumericalDiff.lean](../CslibFrontier/Foundations/Analysis/Complex/NumericalDiff.lean) for `norm_deriv_sub_sum_weight_le`, `sum_abs_weight_le`, `OnDisk.norm_deriv_le`, `OnDisk.norm_deriv_le_of_values`, `exists_evenPart`, `exists_extends_evenPart`, and `exists_disk_of_strip`, in [RoundedGaussian.lean](../CslibFrontier/Crypto/Computational/LWE/Regev/RoundedGaussian.lean) for `decryptionError_roundedGaussian_le` and the Corollary 1.4 / Lemma 8.2 steps, and in [NormalizedDet.lean](../CslibFrontier/Foundations/Analysis/Lattice/NormalizedDet.lean) and [Algorithms/LatticeReduction/NormalizedDet.lean](../CslibFrontier/Algorithms/LatticeReduction/NormalizedDet.lean) for Definition 1.1(a) and Lemma 2.4(a), (c), (d); integration is tracked in [#16720](https://github.com/cslib-community/cslib-frontier/issues/16720).
 Read firsthand by `w5-verifier` on 2026-12-15: §1.1 Definition 1.1(c)–(d) (p. 2, rounded decision LWE with noise width `α q` and stateless distinguisher advantage), §1.2 (p. 5, `-E⁻¹` secret transform), §2.1 (p. 8, Gaussian width `w` convention and statistical distance), §3 / §3.1 Definition 3.1(b)–(c) and Lemma 3.2(a)–(b) (pp. 11–12, finite-tuple hybrid samples, block-unitriangular group `BlockUnitri`, and discrete re-randomization), and §3.2 Definition 3.5, equation (3.2), and Lemma 3.6 (p. 14, unknown-noise-rate distinguisher, hybrid-acceptance Lipschitz bound, and completeness/soundness).
-Cited in [Rerand.lean](../CslibFrontier/Crypto/Computational/LWE/AdaptiveHybrids/Rerand.lean) for Lemma 3.2(a–b) and in [Distinguisher.lean](../CslibFrontier/Crypto/Computational/LWE/AdaptiveHybrids/Distinguisher.lean) for Section 3.2 (Definition 3.5, equation (3.2), and Lemma 3.6); integration is tracked in [#16720](https://github.com/cslib-community/cslib-frontier/issues/16720).
+Cited in [Rerand.lean](../CslibFrontier/Crypto/Computational/LWE/AdaptiveHybrids/Rerand.lean) for Lemma 3.2(a–b) and in [Distinguisher.lean](../CslibFrontier/Crypto/Computational/LWE/AdaptiveHybrids/Distinguisher.lean) for Section 3.2 (Definition 3.5, the first inequality of equation (3.2), and Lemma 3.6); integration is tracked in [#16720](https://github.com/cslib-community/cslib-frontier/issues/16720).
 Read firsthand on 2026-12-13 UTC and rechecked on 2026-12-16 UTC: Section 4 (Definition 4.1 and the remark after Definition 4.2, pp. 17–18, and Lemma 4.9, p. 20, approximate square roots and first-order trace expansion on PSD perturbations), Section 5 (Definition 5.4, Algorithm 5.5, and Proposition 5.6, pp. 20–23, symmetric-operator finite-difference recovery, flat-direction existence, noise-step drift, rank-one logarithmic determinant potential, multi-epoch exploration trace, and parameter calibration), and Section 7.1 (Lemma 7.1, p. 27, definite-operator obstruction to still directions).
 Cited in [NoiseAdjustment.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/NoiseAdjustment.lean) and [CoarseExploration.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CoarseExploration.lean) for the abstract symmetric-operator recovery, flat-direction, rank-one determinant potential, approximate square-root, definite-obstruction, exploration-trace, and parameter-calibration steps; integration is tracked in [#16720](https://github.com/cslib-community/cslib-frontier/issues/16720).
 Read firsthand on 2026-12-16 UTC: Section 6.2 (pp. 24–26), verifying equation (6.1) and the probe set (p. 24), Algorithm 6.2 (pp. 24–25), Theorem 6.3 and its estimate-count, equation (6.2), node-error budget (`4 e² J e^{-2J} c ≤ ε`), equation (6.3), Hessian-closeness, and YES-instance margin bounds in part (a) (p. 25), and the level-descent advantage invariant in part (b) (p. 26).
@@ -948,6 +948,15 @@ Hagit Attiya, Amotz Bar-Noy and Danny Dolev.
 "Sharing Memory Robustly in Message-Passing Systems."
 *Journal of the ACM* 42(1), 124–142, 1995. https://doi.org/10.1145/200836.200869 ; author PDF https://groups.csail.mit.edu/tds/papers/Attiya/JACM95.pdf . Inspected on 2026-11-22 UTC for §1 (p. 127, split-partition / message-suspension motivation for majority resilience), §2.1–2.2 (pp. 128–129, complete-network asynchronous crash-fault message passing and single-writer multi-reader atomic register specification), §3 (pp. 130–131, Lemma 3.1 majority-acknowledgment `communicate` primitive), §4 (pp. 131–134, Figure 2, Lemmas 4.3–4.6, Propositions 4.7–4.8 and Theorem 4.9 on p. 134: unbounded SWMR atomic register emulator tolerating `⌊(n - 1)/2⌋` processor failures using one `communicate` phase for writes, two `communicate` phases with read write-back for reads, `O(n)` messages and `O(1)` time per operation), and §7 (pp. 140–141, obtaining multi-writer multi-reader atomic registers by composition over the SWMR emulator; §§5–6 bounded-timestamp and dynamic-link emulators are not formalized).
 In [ABD/Basic.lean](../CslibFrontier/Computability/Distributed/ABD/Basic.lean), [ABD/Protocol.lean](../CslibFrontier/Computability/Distributed/ABD/Protocol.lean) and [ABD/Impossibility.lean](../CslibFrontier/Computability/Distributed/ABD/Impossibility.lean), the asynchronous envelope model (`Fair F` delivering eventually to recipients outside `F`, without §3's ping-pong channel discipline or message/time cost bounds) and linearizability specification support the independent `(n - t)`-cardinality quorum envelope MWMR `(seq, writer)` specialization `abdProtocol` (after [lynchshvartsman1997](#lynchshvartsman1997), §4.1–4.2) together with Lean's quantified `2 ≤ n ≤ 2t` partition impossibility (`not_implementsAtomicRegister_of_partition`, `not_implementsAtomicRegister`, motivated by §1, p. 127) and `n ≤ 1 ∨ 2t < n` resilience characterization (`exists_linearizableRegister_iff`).
+
+<a id="autonne1915"></a>
+## autonne1915
+
+Léon Autonne.
+"Sur les matrices hypohermitiennes et sur les matrices unitaires."
+*Annales de l'Université de Lyon, Nouvelle Série I*, Fascicule 38, pp. 1–77, 1915 (bibliography key `Autonne1915`).
+Bibliographic metadata only; the full text was not inspected locally in this pass and no internal section or theorem numbers are attributed here.
+Cited in [AutonneTakagi.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/AutonneTakagi.lean) as the historical origin of unitary congruence diagonalization for complex symmetric matrices.
 
 <a id="azuma67"></a>
 ## azuma67
@@ -5840,6 +5849,15 @@ John Hopcroft, Wolfgang Paul and Leslie Valiant.
 "On Time Versus Space."
 *Journal of the ACM* 24(2), 332–337, 1977. https://doi.org/10.1145/322003.322015 . Bibliographic metadata only (`references.bib`, key `HopcroftPaulValiant1977`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [PPSTSpeedup.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/PPSTSpeedup.lean) for the block-graph decomposition of multi-tape Turing machine computations underlying the `Σ₄TIME` speedup.
+
+<a id="hornjohnson2013"></a>
+## hornjohnson2013
+
+Roger A. Horn and Charles R. Johnson.
+*Matrix Analysis*, 2nd edition.
+Cambridge University Press, 2013 (ISBN 978-0-521-54823-6, bibliography key `HornJohnson2013`).
+Bibliographic metadata and Section 4.4 topic (unitary congruence and Takagi factorization of complex symmetric matrices) checked against reference summaries; the print book was not inspected locally in this pass and internal proposition or corollary numbers are not attributed here.
+Cited in [AutonneTakagi.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/AutonneTakagi.lean) for Autonne–Takagi factorization and its singular-value and quadratic-form corollaries.
 
 <a id="hosseini2026gaphamming"></a>
 ## hosseini2026gaphamming
@@ -11311,6 +11329,22 @@ Endre Szemerédi and William T. Trotter.
 "Extremal problems in discrete geometry."
 *Combinatorica* 3(3–4), 381–392, 1983. https://doi.org/10.1007/BF02579194 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [SzemerediTrotter.lean](../CslibFrontier/Foundations/Combinatorics/Incidence/SzemerediTrotter.lean) for the point-line incidence bound `I(P, L) = O(|P|^(2/3) |L|^(2/3) + |P| + |L|)`.
+
+<a id="takagi1924"></a>
+## takagi1924
+
+Teiji Takagi.
+"On an Algebraic Problem Related to an Analytic Theorem of Carathéodory and Fejér and on an Allied Theorem of Landau."
+*Japanese Journal of Mathematics: Transactions and Abstracts* 1, 83–93, 1924 (bibliography key `Takagi1924`). https://doi.org/10.4099/jjm1924.1.0_83 . Bibliographic metadata only; the full article was not inspected locally in this pass and no internal theorem or page numbers are attributed here.
+Cited in [AutonneTakagi.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/AutonneTakagi.lean) for the complex-symmetric diagonalization theorem.
+
+<a id="takagi1925"></a>
+## takagi1925
+
+Teiji Takagi.
+"Remarks on an Algebraic Problem."
+*Japanese Journal of Mathematics: Transactions and Abstracts* 2, 13–17, 1925 (bibliography key `Takagi1925`). https://doi.org/10.4099/jjm1924.2.0_13 . Bibliographic metadata only; the full article was not inspected locally in this pass and no internal theorem or page numbers are attributed here.
+Cited in [AutonneTakagi.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/AutonneTakagi.lean) alongside [takagi1924](#takagi1924).
 
 <a id="talagrand1993"></a>
 ## talagrand1993
