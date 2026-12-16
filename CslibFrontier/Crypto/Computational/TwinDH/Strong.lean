@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
-public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
+public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
 public import CslibFrontier.Crypto.Computational.TwinDH
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
@@ -18,9 +18,10 @@ import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.ENNRealToReal
@@ -30,36 +31,59 @@ import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Strong Twin Diffie–Hellman to Computational Diffie–Hellman reduction
+# Word-level Strong Twin Diffie–Hellman to CDH reduction step (toward #11843)
 
-Over a `DecodablePrimeOrderGroupFamily`, this module defines the word-level Strong Twin
-Diffie–Hellman (`StrongTwinDH`) game and hardness notion, the explicit trapdoor-simulation CDH
-reduction `strongTwinDHToCDHWord` (and its typed lift `strongTwinDHToTypedCDH`), and proves:
+Over a `DecodablePrimeOrderGroupFamily`, this module defines an unregistered intermediate word-level
+step toward #11843: the framed word-level Strong Twin Diffie–Hellman (`StrongTwinDH`) game and
+hardness notion, explicit trapdoor-simulation CDH reductions (`strongTwinDHToCDHWord` and
+`strongTwinDHToTypedCDH`), uniform strict-PPT certificates, concrete `Q`-query bounds, and
+asymptotic reductions from the registered assumptions `WordCDH` and `CDH`. Specifically:
 
 1. **Direct efficiency certificates (`isPPTOn_strongTwinDHToCDHWord`,
    `isPPT_strongTwinDHToTypedCDH`):** whenever the word-level Strong Twin-DH adversary is uniform
    strict oracle-PPT on `encStrongTwinDHInput`, the CDH reduction `strongTwinDHToCDHWord` is
-   uniform strict PPT (`IsPPTOn`), reusing the finite-group Trapdoor Test oracle from
-   `CslibFrontier.Crypto.Computational.TwinDH` via `F.add`, `F.smul`, `F.isElem`, and
-   `F.sampleExp`.
+   uniform strict PPT (`IsPPTOn`), implementing the finite-group Trapdoor Test oracle from
+   `CslibFrontier.Crypto.Computational.TwinDH` via `F.add`, `F.smul`, `F.wordSub`, `F.isElem`,
+   and `F.sampleExp`.
 2. **Concrete `Q`-query bounds (`succProbability_strongTwinDHWordExp_le`,
-   `succProbability_strongTwinDHWordGame_le`, `succProbability_strongTwinDHWordGame_le_cdhGame`):**
-   for any `Q`-query-bounded adversary on a group of order `q` (or setup with minimum supported
-   order `m`), the Strong Twin-DH success probability exceeds the reduction's CDH success
-   probability by at most `Q / q + 2 / 2 ^ n` (or `Q / m + 2 / 2 ^ n`).
-3. **Asymptotic reductions (`WordCDH.strongTwinDH`, `CDH.strongTwinDH`):** when setup group
-   descriptions have polynomially bounded bit-length `≤ L n`, `F.WordCDH setup` (and `F.CDH setup`)
-   implies `F.StrongTwinDH setup` with no explicit minimum-order assumption, via
-   `CDH.negligible_expected_inv_order` (`CslibFrontier.Crypto.Computational.DiffieHellman.Order`).
-4. **Zero-query guessing lower bound (`inv_le_succProbability_strongTwinDHWordGame_zeroGuesser`):**
-   a concrete `0`-query oracle-PPT guesser succeeds with probability at least `(M : ℝ≥0)⁻¹` when
-   supported group orders are at most `M`.
+   `succProbability_strongTwinDHWordGame_le`, `succProbability_strongTwinDHWordGame_le_cdhGame`,
+   `succProbability_strongTwinDHWordGame_le_expected_inv_order`):** for any `Q`-query-bounded
+   adversary on a group of order `q` (or setup with minimum supported order `m`), the Strong
+   Twin-DH success probability exceeds the reduction's CDH success probability by at most
+   `Q / q + 2 / 2 ^ n` (or `Q / m + 2 / 2 ^ n`, or `Q * E[1 / q] + 2 / 2 ^ n`).
+3. **Asymptotic transfers from `WordCDH` / `CDH` (`WordCDH.strongTwinDH`, `CDH.strongTwinDH`):**
+   when setup group descriptions have polynomially bounded bit-length `≤ L n`, `F.WordCDH setup`
+   (and `F.CDH setup`) implies `F.StrongTwinDH setup` with no explicit minimum-order assumption,
+   via `CDH.negligible_expected_inv_order`
+   (`CslibFrontier.Crypto.Computational.DiffieHellman.Order`).
+4. **Zero-query guessing lower bound (`succProbability_strongTwinDHWordExp_zeroGuesser`,
+   `inv_le_succProbability_strongTwinDHWordGame_zeroGuesser`):** a concrete `0`-query oracle-PPT
+   guesser succeeds with probability `(q ^ 2 + q - 1) / q ^ 3 ≥ (M : ℝ≥0)⁻¹` when supported group
+   orders are at most `M`.
 
 ## Scope
 
-The reduction formalizes framed word-level Strong Twin-DH (`StrongTwinDHAdversary`) to
-word-level and typed CDH over a `DecodablePrimeOrderGroupFamily`, rather than an abstract typed
-oracle game over an arbitrary `PrimeOrderGroupFamily`.
+This module is an unregistered intermediate step toward #11843, not a registered cited result:
+primary-source Cash–Kiltz–Shoup bibliographic/locator verification (`references.bib`), registration
+of `StrongTwinDH` in `manual/programs-crypto-and-probability/assumptions.md`, a checked
+`CslibFrontierResults/` entry (with separate non-author primary-source review), and concrete Twin-DH
+PKE/KEM constructions are all deferred to #11843. Material model choices and deviations here:
+
+* Formalizes framed word-level `StrongTwinDHAdversary` to word-level and typed `CDH` over a
+  `DecodablePrimeOrderGroupFamily`, rather than an abstract typed oracle game over an arbitrary
+  `PrimeOrderGroupFamily`.
+* Uses uniform strict oracle-PPT (`IsOraclePPTOn`) and uniform strict PPT (`IsPPTOn`,
+  `CDHAdversary.IsPPT`) adversaries rather than non-uniform circuits or concrete `O(Q log q)`
+  runtime bounds (asymptotic PPT only).
+* Uses fair-coin finite-precision exponent sampling `F.sampleExp n d`, incurring an additive
+  `+ 2 / 2 ^ n` statistical-distance loss alongside `Q / q`.
+* Quantifies over an arbitrary `setup : ℕ → PMF F.Desc` subject to an efficient-setup polynomial
+  description-length bound `(F.encDesc d).length ≤ L n` (`hL`, `hDesc`), rather than assuming a
+  fixed parameter generator.
+* Frames oracle queries, responses, and inputs canonically (`encTwinOracleQuery`,
+  `encTwinDHResponse`, `encStrongTwinDHInput`) and answers malformed or out-of-group queries
+  (`F.decode` / `F.isElem`) with `encBool false` identically in both worlds.
+* Proves only the `CDH → StrongTwinDH` direction (no converse or KEM/PKE application).
 
 ## Main definitions
 
@@ -71,13 +95,14 @@ oracle game over an arbitrary `PrimeOrderGroupFamily`.
 * `Cslib.Crypto.StrongTwinDHInput`, `Cslib.Crypto.encStrongTwinDHInput`: word-level Strong
   Twin-DH challenge `(1^n, d, encode X₁, encode X₂, encode Y)`.
 * `Cslib.Crypto.queryTwinDHWord`: query helper for the word-level Twin-DH decision oracle.
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.twinDHFunctionOracle`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.trapdoorSecondWord`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.trapdoorFunctionOracle`: word-level real Twin-DH
-  oracle, trapdoor second public key word, and polynomial-time trapdoor test oracle.
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.strongTwinDHWordGame`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.StrongTwinDH`: word-level Strong Twin-DH game and
-  asymptotic hardness property.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.twinDHOraclePred`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.twinDHFunctionOracle`: word-level real Twin-DH
+  predicate and oracle.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.StrongTwinDHAdversary`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.strongTwinDHWordExperiment`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.strongTwinDHWordGame`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.StrongTwinDH`: word-level Strong Twin-DH adversary,
+  experiment, game, and asymptotic hardness property.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.strongTwinDHToCDHWord`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.strongTwinDHToTypedCDH`: certified word-level and
   typed CDH reductions from Strong Twin-DH.
@@ -87,25 +112,28 @@ oracle game over an arbitrary `PrimeOrderGroupFamily`.
 ## Main results
 
 * `Cslib.Crypto.isOraclePPTOn_queryTwinDHWord`: `queryTwinDHWord` preserves `IsOraclePPTOn`.
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.trapdoorSecondWord_encode`: `trapdoorSecondWord`
-  implements `TwinDH.trapdoorSecond` on canonical encodings.
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isPPTOn_strongTwinDHToCDHWord`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isPPT_strongTwinDHToTypedCDH`: direct uniform
-  strict-PPT reduction certificates.
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.succProbability_strongTwinDHWordExp_le`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.succProbability_strongTwinDHWordGame_le`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.succProbability_strongTwinDHWordGame_le_cdhGame`:
-  concrete `Q`-query Strong Twin-DH to CDH reduction bounds.
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.WordCDH.strongTwinDH`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.CDH.strongTwinDH`: asymptotic Strong Twin-DH
-  hardness from `WordCDH` and `CDH`.
-* `DecodablePrimeOrderGroupFamily.inv_le_succProbability_strongTwinDHWordGame_zeroGuesser`:
-  concrete `0`-query lower bound.
+* Under `Cslib.Crypto.DecodablePrimeOrderGroupFamily`:
+  * `twinDHOraclePred_encode`, `twinDHOraclePred_of_decode_eq_none`,
+    `twinDHFunctionOracle_encTwinOracleQuery`, `twinDHFunctionOracle_of_ne`,
+    `run_queryTwinDHWord_real`: real word-level oracle interface equations.
+  * `strongTwinDHWordGame_pure`: pure-setup specialization of `strongTwinDHWordGame`.
+  * `isPPTOn_strongTwinDHToCDHWord`, `isPPT_strongTwinDHToTypedCDH`: direct uniform strict-PPT
+    reduction certificates.
+  * `succProbability_strongTwinDHWordExp_le`, `succProbability_strongTwinDHWordGame_le`,
+    `succProbability_strongTwinDHWordGame_le_cdhGame`,
+    `succProbability_strongTwinDHWordGame_le_expected_inv_order`: concrete `Q`-query Strong
+    Twin-DH to CDH reduction bounds.
+  * `WordCDH.strongTwinDH`, `CDH.strongTwinDH`: intermediate asymptotic transfers from `WordCDH`
+    and `CDH` toward #11843.
+  * `isOraclePPTOn_strongTwinDHZeroGuesser`, `succProbability_strongTwinDHWordExp_zeroGuesser`,
+    `inv_le_succProbability_strongTwinDHWordGame_zeroGuesser`: PPT certificate, exact probability,
+    and `0`-query lower bound.
 
 ## References
 
-* Mathematical background context: D. Cash, E. Kiltz, and V. Shoup, *The Twin Diffie–Hellman
-  Problem and Applications*, EUROCRYPT 2008 / *J. Cryptology* 2009.
+* Mathematical background context (primary-source version, locator verification, and registration
+  deferred to #11843): D. Cash, E. Kiltz, and V. Shoup, *The Twin Diffie–Hellman Problem and
+  Applications*, EUROCRYPT 2008 / *J. Cryptology* 2009.
 -/
 
 @[expose] public section
@@ -196,7 +224,8 @@ theorem isOraclePPTOn_queryTwinDHWord {α : Type} {input : α ↪ List Bool}
   refine (IsOraclePPTOn.map htake Decoder.bool.computableInPolyTime).congr
     fun a State oracle s => ?_
   have hhead : ∀ w : List Bool, Decoder.bool.decode (List.take 1 w) = Decoder.bool.decode w := by
-    intro w; cases w <;> rfl
+    intro w
+    cases w <;> rfl
   simp only [queryTwinDHWord, Functor.map_map, hhead]
 
 namespace DecodablePrimeOrderGroupFamily
@@ -260,29 +289,28 @@ theorem twinDHFunctionOracle_of_ne (d : F.Desc) (X₁ X₂ : F.Carrier d) {w : L
     twinDHFunctionOracle_encTwinOracleQuery, Decoder.bool.decode_enc]
 
 /-- Polynomial-time word-level computation of the trapdoor second public key
-`X₂ = s • g - r • X₁ = s • g + (q - r % q) • X₁`. -/
-def trapdoorSecondWord (d : F.Desc) (x₁Word : List Bool) (rNat sNat : ℕ) : List Bool :=
-  F.add (d, F.smul (d, sNat, F.encode d (F.generator d)),
-    F.smul (d, F.order d - rNat % F.order d, x₁Word))
+`X₂ = s • g - r • X₁`. -/
+private def trapdoorSecondWord (d : F.Desc) (x₁Word : List Bool) (rNat sNat : ℕ) : List Bool :=
+  F.toPrimeOrderGroupFamily.wordSub d
+    (F.smul (d, sNat, F.encode d (F.generator d))) (F.smul (d, rNat, x₁Word))
 
 /-- On canonical encodings, `trapdoorSecondWord` computes `TwinDH.trapdoorSecond`. -/
-theorem trapdoorSecondWord_encode (d : F.Desc) (X₁ : F.Carrier d) (rNat sNat : ℕ) :
+private theorem trapdoorSecondWord_encode (d : F.Desc) (X₁ : F.Carrier d) (rNat sNat : ℕ) :
     F.trapdoorSecondWord d (F.encode d X₁) rNat sNat =
       F.encode d (TwinDH.trapdoorSecond (F.generator d) X₁
         (rNat : ZMod (F.order d)) (sNat : ZMod (F.order d))) := by
-  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-  unfold trapdoorSecondWord TwinDH.trapdoorSecond
-  rw [F.smul_encode, F.smul_encode, F.add_encode, ZMod.natCast_sub_mod_eq_neg, neg_smul,
-    sub_eq_add_neg]
+  simp only [trapdoorSecondWord, F.smul_encode, F.toPrimeOrderGroupFamily.wordSub_encode,
+    TwinDH.trapdoorSecond]
 
 /-- Word-level Trapdoor Test predicate checking canonical group membership of all three query
 words via `F.isElem` and verifying `Z₂ + r • Z₁ = s • Y` on words via `F.add` and `F.smul`. -/
-def trapdoorOraclePred (d : F.Desc) (rNat sNat : ℕ) (yWord z₁Word z₂Word : List Bool) : Bool :=
+private def trapdoorOraclePred (d : F.Desc) (rNat sNat : ℕ)
+    (yWord z₁Word z₂Word : List Bool) : Bool :=
   F.isElem (d, yWord) && F.isElem (d, z₁Word) && F.isElem (d, z₂Word) &&
     (F.add (d, z₂Word, F.smul (d, rNat, z₁Word)) == F.smul (d, sNat, yWord))
 
 /-- On canonical encodings, `trapdoorOraclePred` agrees with `TwinDH.trapdoorTestBool`. -/
-@[simp] theorem trapdoorOraclePred_encode (d : F.Desc) (rNat sNat : ℕ)
+private theorem trapdoorOraclePred_encode (d : F.Desc) (rNat sNat : ℕ)
     (Y Z₁ Z₂ : F.Carrier d) :
     F.trapdoorOraclePred d rNat sNat (F.encode d Y) (F.encode d Z₁) (F.encode d Z₂) =
       TwinDH.trapdoorTestBool (rNat : ZMod (F.order d)) (sNat : ZMod (F.order d))
@@ -292,40 +320,17 @@ def trapdoorOraclePred (d : F.Desc) (rNat sNat : ℕ) (yWord z₁Word z₂Word :
   rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq, (F.encode_injective d).eq_iff]
 
 /-- When any argument fails `F.isElem`, `trapdoorOraclePred` returns `false`. -/
-theorem trapdoorOraclePred_of_not_isElem (d : F.Desc) (rNat sNat : ℕ) {y z₁ z₂ : List Bool}
+private theorem trapdoorOraclePred_of_not_isElem (d : F.Desc) (rNat sNat : ℕ)
+    {y z₁ z₂ : List Bool}
     (h : F.isElem (d, y) = false ∨ F.isElem (d, z₁) = false ∨ F.isElem (d, z₂) = false) :
     F.trapdoorOraclePred d rNat sNat y z₁ z₂ = false := by
   rcases h with h | h | h <;> simp [trapdoorOraclePred, h]
 
 /-- Word-level Trapdoor Test oracle matching `twinDHFunctionOracle`'s framing and `F.isElem`
 validation. -/
-def trapdoorFunctionOracle (d : F.Desc) (rNat sNat : ℕ) (w : List Bool) : List Bool :=
+private def trapdoorFunctionOracle (d : F.Desc) (rNat sNat : ℕ) (w : List Bool) : List Bool :=
   let q := twinOracleQueryDecoder.decode w
   encBool (encTwinOracleQuery q == w && F.trapdoorOraclePred d rNat sNat q.base q.first q.second)
-
-/-- On a framed `TwinOracleQuery`, `trapdoorFunctionOracle` decides `trapdoorOraclePred`. -/
-theorem trapdoorFunctionOracle_encTwinOracleQuery (d : F.Desc) (rNat sNat : ℕ)
-    (y z₁ z₂ : List Bool) :
-    F.trapdoorFunctionOracle d rNat sNat (encTwinOracleQuery ⟨y, z₁, z₂⟩) =
-      encBool (F.trapdoorOraclePred d rNat sNat y z₁ z₂) := by
-  unfold trapdoorFunctionOracle
-  rw [twinOracleQueryDecoder.decode_enc]
-  simp only [beq_self_eq_true, Bool.true_and]
-
-/-- On an unframed word `w` failing the round-trip check, `trapdoorFunctionOracle` returns
-`encBool false`. -/
-theorem trapdoorFunctionOracle_of_ne (d : F.Desc) (rNat sNat : ℕ) {w : List Bool}
-    (hw : encTwinOracleQuery (twinOracleQueryDecoder.decode w) ≠ w) :
-    F.trapdoorFunctionOracle d rNat sNat w = encBool false := by
-  simp only [trapdoorFunctionOracle, beq_false_of_ne hw, Bool.false_and]
-
-@[simp] theorem run_queryTwinDHWord_trapdoor (d : F.Desc) (rNat sNat : ℕ)
-    (y z₁ z₂ : List Bool) :
-    (queryTwinDHWord y z₁ z₂).run
-        (fun req => pure (F.trapdoorFunctionOracle d rNat sNat req.2)) =
-      pure (F.trapdoorOraclePred d rNat sNat y z₁ z₂) := by
-  simp only [queryTwinDHWord, ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure,
-    trapdoorFunctionOracle_encTwinOracleQuery, Decoder.bool.decode_enc]
 
 /-! ### Strong Twin-DH experiment, assumption, and CDH reductions -/
 
@@ -335,7 +340,7 @@ abbrev StrongTwinDHAdversary : Type :=
   StrongTwinDHInput F.toPrimeOrderGroupFamily → FunctionOracleComp Unit (List Bool)
 
 /-- Fixed-group word-level Strong Twin-DH experiment at `(n, d)`. -/
-noncomputable def strongTwinDHWordExperiment (n : ℕ) (d : F.Desc)
+@[expose] noncomputable def strongTwinDHWordExperiment (n : ℕ) (d : F.Desc)
     (adversary : F.StrongTwinDHAdversary) : Game := ProbComp.eval do
   let x₁ ← $ᵗ ZMod (F.order d)
   let x₂ ← $ᵗ ZMod (F.order d)
@@ -351,7 +356,7 @@ uniform exponents `(x₁, x₂, y)`, answer Twin-DH oracle queries via `twinDHFu
 accept when the adversary outputs
 `encTwinDHResponse ⟨encode ((x₁ * y) • g), encode ((x₂ * y) • g)⟩`.
 -/
-noncomputable def strongTwinDHWordGame (setup : ℕ → PMF F.Desc)
+@[expose] noncomputable def strongTwinDHWordGame (setup : ℕ → PMF F.Desc)
     (adversary : F.StrongTwinDHAdversary) (n : ℕ) : Game :=
   (setup n).bind (F.strongTwinDHWordExperiment n · adversary)
 
@@ -361,8 +366,10 @@ noncomputable def strongTwinDHWordGame (setup : ℕ → PMF F.Desc)
       F.strongTwinDHWordExperiment n d adversary :=
   PMF.pure_bind _ _
 
-/-- The asymptotic word-level Strong Twin Diffie–Hellman assumption over `(F, setup)`: every
-uniform strict oracle-PPT adversary on `encStrongTwinDHInput` wins `strongTwinDHWordGame` with
+/-- Framed word-level Strong Twin Diffie–Hellman notion over `(F, setup)`: an unregistered
+intermediate step toward #11843 requiring every uniform strict oracle-PPT adversary on
+`encStrongTwinDHInput` (receiving malformed/out-of-group oracle answers as `encBool false` and
+checked against canonical `encTwinDHResponse` outputs) to win `strongTwinDHWordGame` with
 negligible probability. -/
 @[expose] def StrongTwinDH (setup : ℕ → PMF F.Desc) : Prop :=
   ∀ adversary : F.StrongTwinDHAdversary,
@@ -370,9 +377,9 @@ negligible probability. -/
       Negligible fun n => Game.succProbability (F.strongTwinDHWordGame setup adversary n)
 
 /-- Word-level CDH reduction from Strong Twin-DH: given `(n, d, X₁Word, YWord)`, sample trapdoor
-scalars `(r, s)` via `F.sampleExp n d`, synthesize `X₂Word = F.trapdoorSecondWord d X₁Word r s`,
-run `adversary` against `F.trapdoorFunctionOracle d r s`, and return the decoded first component
-`Z₁Word`. -/
+scalars `(r, s)` via `F.sampleExp n d`, synthesize the trapdoor second public key for
+`s • g - r • X₁`, run `adversary` against the framed Trapdoor Test oracle, and return the decoded
+first component `Z₁Word`. -/
 noncomputable def strongTwinDHToCDHWord (adversary : F.StrongTwinDHAdversary)
     (n : ℕ) (input : F.Desc × List Bool × List Bool) : ProbComp (List Bool) := do
   let (d, X₁Word, YWord) := input
@@ -391,7 +398,7 @@ noncomputable def strongTwinDHToTypedCDH (adversary : F.StrongTwinDHAdversary) :
 
 /-! ### Direct efficiency certificates (`IsPPTOn` / `CDHAdversary.IsPPT`) -/
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_trapdoorSecondWord {α : Type} {enc : α ↪ List Bool}
     {d : α → F.Desc} {x₁Word : α → List Bool} {rNat sNat : α → ℕ}
     (hd : ComputableInPolyTime d enc F.encDesc)
@@ -400,13 +407,9 @@ private theorem computableInPolyTime_trapdoorSecondWord {α : Type} {enc : α �
     (hs : ComputableInPolyTime sNat enc encNat) :
     ComputableInPolyTime (fun a => F.trapdoorSecondWord (d a) (x₁Word a) (rNat a) (sNat a))
       enc encBits := by
-  have hmod : ComputableInPolyTime (fun a => rNat a % F.order (d a)) enc encNat :=
-    ComputableInPolyTime.binary_mod.comp (hr.prod (F.computableInPolyTime_order_comp hd))
-  have _ : ComputableInPolyTime (fun a => F.order (d a) - rNat a % F.order (d a)) enc encNat :=
-    ComputableInPolyTime.binary_sub.comp ((F.computableInPolyTime_order_comp hd).prod hmod)
   polytime [trapdoorSecondWord]
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_trapdoorOraclePred {α : Type} {enc : α ↪ List Bool}
     {d : α → F.Desc} {rNat sNat : α → ℕ} {yWord z₁Word z₂Word : α → List Bool}
     (hd : ComputableInPolyTime d enc F.encDesc)
@@ -418,12 +421,12 @@ private theorem computableInPolyTime_trapdoorOraclePred {α : Type} {enc : α �
     ComputableInPolyTime
       (fun a => F.trapdoorOraclePred (d a) (rNat a) (sNat a) (yWord a) (z₁Word a) (z₂Word a))
       enc encBool := by
-  have _ := F.computableInPolyTime_isElem_app hd hy
-  have _ := F.computableInPolyTime_isElem_app hd hz₁
-  have _ := F.computableInPolyTime_isElem_app hd hz₂
+  have hiy := F.computableInPolyTime_isElem_app hd hy
+  have hiz₁ := F.computableInPolyTime_isElem_app hd hz₁
+  have hiz₂ := F.computableInPolyTime_isElem_app hd hz₂
   polytime [trapdoorOraclePred]
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_trapdoorFunctionOracle {α : Type} {enc : α ↪ List Bool}
     {d : α → F.Desc} {rNat sNat : α → ℕ} {w : α → List Bool}
     (hd : ComputableInPolyTime d enc F.encDesc)
@@ -435,13 +438,13 @@ private theorem computableInPolyTime_trapdoorFunctionOracle {α : Type} {enc : �
   have hdec := twinOracleQueryDecoder.computableInPolyTime
   have henc : ComputableInPolyTime encTwinOracleQuery (dec_enc% twinOracleQueryDecoder) encBits :=
     ComputableInPolyTime.id'.encoding_comp
-  have _ : ComputableInPolyTime (fun q : TwinOracleQuery => q.base)
+  have hbase : ComputableInPolyTime (fun q : TwinOracleQuery => q.base)
       (encTwinOracleQuery) encBits := by
     polytime
-  have _ : ComputableInPolyTime (fun q : TwinOracleQuery => q.first)
+  have hfirst : ComputableInPolyTime (fun q : TwinOracleQuery => q.first)
       (encTwinOracleQuery) encBits := by
     polytime
-  have _ : ComputableInPolyTime (fun q : TwinOracleQuery => q.second)
+  have hsecond : ComputableInPolyTime (fun q : TwinOracleQuery => q.second)
       (encTwinOracleQuery) encBits := by
     polytime
   polytime [trapdoorFunctionOracle]
@@ -466,9 +469,9 @@ theorem isPPTOn_strongTwinDHToCDHWord {adversary : F.StrongTwinDHAdversary}
   have horacle : IsPPTOn (encProd encCaller (encProd (encFinEnum Unit) encBits)) encBits
       fun ⟨caller, req⟩ => oracle caller req := by
     realize_ppt [oracle]
-  have _ := IsOraclePPTOn.isPPTOn_run (operationEncoding := encFinEnum Unit)
+  have hrun := IsOraclePPTOn.isPPTOn_run (operationEncoding := encFinEnum Unit)
     (oracle := oracle) hA hprepare horacle
-  have _ := twinDHResponseDecoder.computableInPolyTime
+  have hdec := twinDHResponseDecoder.computableInPolyTime
   have hword : IsPPTOn F.toPrimeOrderGroupFamily.encWordCDHInput encBits (fun x => do
       let r ← F.toPrimeOrderGroupFamily.sampleExp x.1 x.2.1
       let s ← F.toPrimeOrderGroupFamily.sampleExp x.1 x.2.1
@@ -506,18 +509,14 @@ private theorem isQueryBounded_liftToTypedTwinOracle (d : F.Desc)
   refine ProbOracleComp.IsQueryBounded.simulate (fun req => ?_) hQ
   dsimp only
   split_ifs
-  · cases F.decode d (twinOracleQueryDecoder.decode req.2).base with
-    | none => exact .pure _ 1
-    | some Y =>
-      cases F.decode d (twinOracleQueryDecoder.decode req.2).first with
-      | none => exact .pure _ 1
-      | some Z₁ =>
-        cases F.decode d (twinOracleQueryDecoder.decode req.2).second with
-        | none => exact .pure _ 1
-        | some Z₂ =>
-          exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-            (ProbOracleComp.IsQueryBounded.query
-              (spec := fun _ : TwinDH.TwinQuery (F.Carrier d) => Bool) ⟨Y, Z₁, Z₂⟩)
+  · cases F.decode d (twinOracleQueryDecoder.decode req.2).base <;>
+      cases F.decode d (twinOracleQueryDecoder.decode req.2).first <;>
+      cases F.decode d (twinOracleQueryDecoder.decode req.2).second
+    case some.some.some Y Z₁ Z₂ =>
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (ProbOracleComp.IsQueryBounded.query
+          (spec := fun _ : TwinDH.TwinQuery (F.Carrier d) => Bool) ⟨Y, Z₁, Z₂⟩)
+    all_goals exact .pure _ 1
   · exact .pure _ 1
 
 private theorem eval_run_liftToTypedTwinOracle_eq (d : F.Desc)
@@ -565,7 +564,7 @@ private theorem eval_run_liftToTypedTwinOracle_real (d : F.Desc) (X₁ X₂ : F.
       ProbComp.eval (prog.run fun req => pure (F.twinDHFunctionOracle d X₁ X₂ req.2)) :=
   F.eval_run_liftToTypedTwinOracle_eq d _ (F.twinDHOraclePred d X₁ X₂)
     (F.twinDHFunctionOracle d X₁ X₂) (fun _ => rfl) (F.twinDHOraclePred_encode d X₁ X₂)
-    (fun _ _ _ h => by rcases h with h | h | h <;> simp [twinDHOraclePred, h]) prog
+    (fun _ _ _ => F.twinDHOraclePred_of_decode_eq_none d X₁ X₂) prog
 
 private theorem eval_run_liftToTypedTwinOracle_trapdoor (d : F.Desc) (rNat sNat : ℕ)
     (prog : FunctionOracleComp Unit (List Bool)) :
@@ -575,130 +574,17 @@ private theorem eval_run_liftToTypedTwinOracle_trapdoor (d : F.Desc) (rNat sNat 
   classical
   exact F.eval_run_liftToTypedTwinOracle_eq d _ (F.trapdoorOraclePred d rNat sNat)
     (F.trapdoorFunctionOracle d rNat sNat) (fun _ => rfl) (F.trapdoorOraclePred_encode d rNat sNat)
-    (fun _ _ _ h => by rcases h with h | h | h <;> simp [trapdoorOraclePred, isElem, h]) prog
+    (fun _ _ _ h => F.trapdoorOraclePred_of_not_isElem d rNat sNat
+      (by simpa only [F.decode_eq_none_iff, ← F.isElem_eq_false_iff] using h))
+    prog
 
-private noncomputable def trapdoorRunGame (adversary : F.StrongTwinDHAdversary)
-    (n : ℕ) (d : F.Desc) (x₁ y : ZMod (F.order d)) (r s : ℕ) : Game :=
-  ProbComp.eval do
-    let x₂W := F.trapdoorSecondWord d (F.encode d (x₁ • F.generator d)) r s
-    let out ← (adversary ⟨n, d, F.encode d (x₁ • F.generator d), x₂W,
-      F.encode d (y • F.generator d)⟩).run
-      fun req => pure (F.trapdoorFunctionOracle d r s req.2)
-    return decide ((twinDHResponseDecoder.decode out).first =
-      F.encode d ((x₁ * y) • F.generator d))
-
-private theorem succProbability_strongTwinDHWordExp_le_realTyped (n : ℕ) (d : F.Desc)
-    (adversary : F.StrongTwinDHAdversary) :
-    let _ : Fintype (F.Carrier d) :=
-      Fintype.ofBijective _ (F.toPrimeOrderGroupFamily.smul_generator_bijective d)
-    let u := PMF.uniformOfFintype (ZMod (F.order d))
-    let g := F.generator d
-    let dist (x₁ y : ZMod (F.order d)) (X₁ X₂ : F.Carrier d) :
-        ProbOracleComp (fun _ : TwinDH.TwinQuery (F.Carrier d) => Bool) Bool := do
-      let out ← F.liftToTypedTwinOracle d
-        (adversary ⟨n, d, F.encode d X₁, F.encode d X₂, F.encode d (y • g)⟩)
-      return decide ((twinDHResponseDecoder.decode out).first = F.encode d ((x₁ * y) • g))
-    Game.succProbability (F.strongTwinDHWordExperiment n d adversary) ≤
-      Game.succProbability (u.bind fun x₁ => u.bind fun y => u.bind fun x₂ =>
-        ProbComp.eval ((dist x₁ y (x₁ • g) (x₂ • g)).run fun qry =>
-          pure (TwinDH.realTwinDHOracle (F.order d) g (x₁ • g) (x₂ • g) qry))) := by
-  classical
-  intro _ u g dist
-  refine Game.succProbability_mono ?_
-  simp only [strongTwinDHWordExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbComp.eval_pure]
-  refine PMF.bind_apply_mono_on_support _ _ fun x₁ _ => ?_
-  have hswap : (u.bind fun x₂ => u.bind fun y =>
-        (ProbComp.eval ((adversary ⟨n, d, F.encode d (x₁ • g), F.encode d (x₂ • g),
-          F.encode d (y • g)⟩).run
-          fun req => pure (F.twinDHFunctionOracle d (x₁ • g) (x₂ • g) req.2))).bind
-          fun guess => PMF.pure (decide (guess =
-            encTwinDHResponse ⟨F.encode d ((x₁ * y) • g), F.encode d ((x₂ * y) • g)⟩))) =
-      (u.bind fun y => u.bind fun x₂ =>
-        (ProbComp.eval ((adversary ⟨n, d, F.encode d (x₁ • g), F.encode d (x₂ • g),
-          F.encode d (y • g)⟩).run
-          fun req => pure (F.twinDHFunctionOracle d (x₁ • g) (x₂ • g) req.2))).bind
-          fun guess => PMF.pure (decide (guess =
-            encTwinDHResponse ⟨F.encode d ((x₁ * y) • g), F.encode d ((x₂ * y) • g)⟩))) := by
-    pmf_swap
-  change (_ : ℝ≥0∞) ≤ _
-  rw [hswap]
-  refine PMF.bind_apply_mono_on_support _ _ fun y _ =>
-    PMF.bind_apply_mono_on_support _ _ fun x₂ _ => ?_
-  simp only [dist, ProbOracleComp.run_bind, ProbOracleComp.run_pure, ProbComp.eval_bind,
-    ProbComp.eval_pure]
-  rw [eval_run_liftToTypedTwinOracle_real]
-  refine PMF.bind_apply_mono_on_support _ _ fun out _ => ?_
-  by_cases heq : out = encTwinDHResponse ⟨F.encode d ((x₁ * y) • g), F.encode d ((x₂ * y) • g)⟩
-  · rw [heq, twinDHResponseDecoder.decode_enc]
-    simp only [decide_true, PMF.pure_apply, ↓reduceIte, le_refl]
-  · rw [decide_eq_false heq]
-    simp
-
-private theorem succProbability_strongTwinDHWordExp_ideal_le (n : ℕ) (d : F.Desc)
-    (adversary : F.StrongTwinDHAdversary) {Q : ℕ}
-    (hQ : ∀ x₁ x₂ y : ZMod (F.order d),
-      (adversary ⟨n, d, F.encode d (x₁ • F.generator d), F.encode d (x₂ • F.generator d),
-        F.encode d (y • F.generator d)⟩).IsQueryBounded Q) :
-    Game.succProbability (F.strongTwinDHWordExperiment n d adversary) ≤
-      Game.succProbability
-        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun x₁ =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun y =>
-            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
-              (PMF.uniformOfFintype (ZMod (F.order d))).bind fun s =>
-                F.trapdoorRunGame adversary n d x₁ y r.val s.val) +
-      (Q : ℝ≥0) / (F.order d : ℝ≥0) := by
-  classical
-  let _ : Fintype (F.Carrier d) :=
-    Fintype.ofBijective _ (F.toPrimeOrderGroupFamily.smul_generator_bijective d)
-  have hcard : Fintype.card (F.Carrier d) = F.order d := by
-    simpa only [Nat.card_eq_fintype_card] using F.card_carrier d
-  let u := PMF.uniformOfFintype (ZMod (F.order d))
-  let g := F.generator d
-  let dist (x₁ y : ZMod (F.order d)) (X₁ X₂ : F.Carrier d) :
-      ProbOracleComp (fun _ : TwinDH.TwinQuery (F.Carrier d) => Bool) Bool := do
-    let out ← F.liftToTypedTwinOracle d
-      (adversary ⟨n, d, F.encode d X₁, F.encode d X₂, F.encode d (y • g)⟩)
-    return decide ((twinDHResponseDecoder.decode out).first = F.encode d ((x₁ * y) • g))
-  have hstep2 (x₁ y : ZMod (F.order d)) :
-      Game.advantage
-        (u.bind fun x₂ => ProbComp.eval ((dist x₁ y (x₁ • g) (x₂ • g)).run fun qry =>
-          pure (TwinDH.realTwinDHOracle (F.order d) g (x₁ • g) (x₂ • g) qry)))
-        (u.bind fun r => u.bind fun s =>
-          ProbComp.eval ((dist x₁ y (x₁ • g) (TwinDH.trapdoorSecond g (x₁ • g) r s)).run fun qry =>
-            pure (TwinDH.trapdoorTestBool r s qry))) ≤
-        (Q : ℝ≥0) / (F.order d : ℝ≥0) := by
-    refine TwinDH.advantage_adaptive_fullKey_le hcard (F.generator_ne_zero d) x₁ (dist x₁ y)
-      fun X₂ => ?_
-    obtain ⟨x₂, rfl⟩ := F.smul_generator_surjective d X₂
-    exact (F.isQueryBounded_liftToTypedTwinOracle d (hQ x₁ x₂ y)).bind fun _ => .pure _ 0
-  have havg :
-      Game.advantage
-        (u.bind fun x₁ => u.bind fun y => u.bind fun x₂ =>
-          ProbComp.eval ((dist x₁ y (x₁ • g) (x₂ • g)).run fun qry =>
-            pure (TwinDH.realTwinDHOracle (F.order d) g (x₁ • g) (x₂ • g) qry)))
-        (u.bind fun x₁ => u.bind fun y => u.bind fun r => u.bind fun s =>
-          F.trapdoorRunGame adversary n d x₁ y r.val s.val) ≤
-        (Q : ℝ≥0) / (F.order d : ℝ≥0) := by
-    have hreal_eq :
-        (u.bind fun x₁ => u.bind fun y => u.bind fun r => u.bind fun s =>
-          ProbComp.eval ((dist x₁ y (x₁ • g) (TwinDH.trapdoorSecond g (x₁ • g) r s)).run
-            fun qry => pure (TwinDH.trapdoorTestBool r s qry))) =
-        (u.bind fun x₁ => u.bind fun y => u.bind fun r => u.bind fun s =>
-          F.trapdoorRunGame adversary n d x₁ y r.val s.val) := by
-      refine congrArg (PMF.bind _) (funext fun x₁ => congrArg (PMF.bind _) (funext fun y =>
-        congrArg (PMF.bind _) (funext fun r => congrArg (PMF.bind _) (funext fun s => ?_))))
-      simp only [dist, trapdoorRunGame, ProbOracleComp.run_bind, ProbOracleComp.run_pure,
-        ProbComp.eval_bind]
-      conv_lhs =>
-        rw [← ZMod.natCast_zmod_val r, ← ZMod.natCast_zmod_val s,
-          ← F.trapdoorSecondWord_encode d (x₁ • g) r.val s.val,
-          eval_run_liftToTypedTwinOracle_trapdoor]
-    rw [← hreal_eq, ← NNReal.coe_le_coe]
-    peel_binds x₁ y
-    exact NNReal.coe_le_coe.mpr (hstep2 x₁ y)
-  exact (F.succProbability_strongTwinDHWordExp_le_realTyped n d adversary).trans
-    (Game.succProbability_le_add_of_advantage_le havg)
+private noncomputable def firstCoordTypedProg (n : ℕ) (d : F.Desc)
+    (adversary : F.StrongTwinDHAdversary) (x₁ y : ZMod (F.order d)) (X₁ X₂ : F.Carrier d) :
+    ProbOracleComp (fun _ : TwinDH.TwinQuery (F.Carrier d) => Bool) Bool := do
+  let out ← F.liftToTypedTwinOracle d
+    (adversary ⟨n, d, F.encode d X₁, F.encode d X₂, F.encode d (y • F.generator d)⟩)
+  return decide ((twinDHResponseDecoder.decode out).first =
+    F.encode d ((x₁ * y) • F.generator d))
 
 /-- **Fixed-group concrete `Q`-query Strong Twin-DH → CDH reduction bound**: for any fixed
 `(n, d)` and any word-level Strong Twin-DH adversary making at most `Q` oracle queries on valid
@@ -713,46 +599,107 @@ theorem succProbability_strongTwinDHWordExp_le (n : ℕ) (d : F.Desc)
       Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame (fun _ => PMF.pure d)
         (F.strongTwinDHToCDHWord adversary) n) +
       (Q : ℝ≥0) / (F.order d : ℝ≥0) + 2 / 2 ^ n := by
+  classical
   let u := PMF.uniformOfFintype (ZMod (F.order d))
-  let sE := ProbComp.eval (F.toPrimeOrderGroupFamily.sampleExp n d)
-  have hcdh_eq :
-      F.toPrimeOrderGroupFamily.cdhWordGame (fun _ => PMF.pure d)
-        (F.strongTwinDHToCDHWord adversary) n =
-      u.bind fun x₁ => u.bind fun y => sE.bind fun r => sE.bind fun s =>
-        F.trapdoorRunGame adversary n d x₁ y r s := by
-    simp only [PrimeOrderGroupFamily.cdhWordGame, Game.withSetup_pure, strongTwinDHToCDHWord,
-      trapdoorRunGame, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      PMF.pure_bind, bind_assoc]
-    rfl
-  have hsamp (x₁ y : ZMod (F.order d)) :
-      Game.advantage
-        (u.bind fun r => u.bind fun s => F.trapdoorRunGame adversary n d x₁ y r.val s.val)
-        (sE.bind fun r => sE.bind fun s => F.trapdoorRunGame adversary n d x₁ y r s) ≤
-        2 / 2 ^ n := by
-    have hcongr :
-        (sE.bind fun r => sE.bind fun s =>
-          F.trapdoorRunGame adversary n d x₁ y
-            (r : ZMod (F.order d)).val (s : ZMod (F.order d)).val) =
-        (sE.bind fun r => sE.bind fun s => F.trapdoorRunGame adversary n d x₁ y r s) :=
-      PMF.bind_congr_on_support _ _ _ fun r hr =>
-        PMF.bind_congr_on_support _ _ _ fun s hs => by
-          rw [ZMod.val_cast_of_lt (F.toPrimeOrderGroupFamily.lt_order_of_mem_support_sampleExp hr),
-            ZMod.val_cast_of_lt (F.toPrimeOrderGroupFamily.lt_order_of_mem_support_sampleExp hs)]
-    rw [← hcongr, Game.advantage_comm]
-    exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d
-      fun r s => F.trapdoorRunGame adversary n d x₁ y r.val s.val
-  have havg_samp :
-      Game.advantage
-        (u.bind fun x₁ => u.bind fun y => u.bind fun r => u.bind fun s =>
-          F.trapdoorRunGame adversary n d x₁ y r.val s.val)
-        (F.toPrimeOrderGroupFamily.cdhWordGame (fun _ => PMF.pure d)
-          (F.strongTwinDHToCDHWord adversary) n) ≤ 2 / 2 ^ n := by
-    rw [hcdh_eq, ← NNReal.coe_le_coe]
-    peel_binds x₁ y
-    exact NNReal.coe_le_coe.mpr (hsamp x₁ y)
-  have h1 := F.succProbability_strongTwinDHWordExp_ideal_le n d adversary hQ
-  have h2 := Game.succProbability_le_add_of_advantage_le havg_samp
-  exact h1.trans ((add_le_add h2 le_rfl).trans_eq (by ring))
+  let GReal : Game := u.bind fun x₁ => u.bind fun y => u.bind fun x₂ => ProbComp.eval
+    ((F.firstCoordTypedProg n d adversary x₁ y (x₁ • F.generator d) (x₂ • F.generator d)).run
+      fun qry => pure (TwinDH.realTwinDHOracle (F.order d) (F.generator d)
+        (x₁ • F.generator d) (x₂ • F.generator d) qry))
+  let trapGame (x₁ y r s : ZMod (F.order d)) : Game :=
+    ProbComp.eval ((F.firstCoordTypedProg n d adversary x₁ y (x₁ • F.generator d)
+      (TwinDH.trapdoorSecond (F.generator d) (x₁ • F.generator d) r s)).run fun qry =>
+        pure (TwinDH.trapdoorTestBool r s qry))
+  let GTrap : Game :=
+    u.bind fun x₁ => u.bind fun y => u.bind fun r => u.bind fun s => trapGame x₁ y r s
+  let GCDH : Game := F.toPrimeOrderGroupFamily.cdhWordGame (fun _ => PMF.pure d)
+    (F.strongTwinDHToCDHWord adversary) n
+  have hreal : Game.succProbability (F.strongTwinDHWordExperiment n d adversary) ≤
+      Game.succProbability GReal := by
+    refine Game.succProbability_mono ?_
+    simp only [strongTwinDHWordExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
+      ProbComp.eval_pure]
+    refine PMF.bind_apply_mono_on_support _ _ fun x₁ _ => ?_
+    conv_lhs => rw [PMF.bind_comm]
+    refine PMF.bind_apply_mono_on_support _ _ fun y _ =>
+      PMF.bind_apply_mono_on_support _ _ fun x₂ _ => ?_
+    simp only [firstCoordTypedProg, ProbOracleComp.run_bind, ProbOracleComp.run_pure,
+      ProbComp.eval_bind, ProbComp.eval_pure, eval_run_liftToTypedTwinOracle_real]
+    refine PMF.bind_apply_mono_on_support _ _ fun out _ => ?_
+    by_cases heq : out = encTwinDHResponse
+        ⟨F.encode d ((x₁ * y) • F.generator d), F.encode d ((x₂ * y) • F.generator d)⟩
+    · rw [heq, twinDHResponseDecoder.decode_enc]
+      simp
+    · rw [decide_eq_false heq]
+      simp
+  have hideal : Game.advantage GReal GTrap ≤ (Q : ℝ≥0) / (F.order d : ℝ≥0) := by
+    let instFin : Fintype (F.Carrier d) :=
+      Fintype.ofBijective _ (F.toPrimeOrderGroupFamily.smul_generator_bijective d)
+    have hcard : Fintype.card (F.Carrier d) = F.order d := by
+      simpa only [Nat.card_eq_fintype_card] using F.card_carrier d
+    refine Game.advantage_bind_le_nnreal u _ _ fun x₁ =>
+      Game.advantage_bind_le_nnreal u _ _ fun y => ?_
+    refine TwinDH.advantage_adaptive_fullKey_le hcard (F.generator_ne_zero d) x₁
+      (F.firstCoordTypedProg n d adversary x₁ y) fun X₂ => ?_
+    obtain ⟨x₂, rfl⟩ := F.smul_generator_surjective d X₂
+    exact (F.isQueryBounded_liftToTypedTwinOracle d (hQ x₁ x₂ y)).bind fun _ => .pure _ 0
+  have hsamp : Game.advantage GTrap GCDH ≤ 2 / 2 ^ n := by
+    have hcdh_eq : GCDH = u.bind fun x₁ => u.bind fun y => (F.sampleExp n d).eval.bind fun r =>
+        (F.sampleExp n d).eval.bind fun s =>
+          trapGame x₁ y (r : ZMod (F.order d)) (s : ZMod (F.order d)) := by
+      simp only [GCDH, u, PrimeOrderGroupFamily.cdhWordGame, Game.withSetup_pure,
+        strongTwinDHToCDHWord, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+        PMF.pure_bind, bind_assoc, trapGame, firstCoordTypedProg, ProbOracleComp.run_bind,
+        ProbOracleComp.run_pure, F.trapdoorSecondWord_encode,
+        eval_run_liftToTypedTwinOracle_trapdoor]
+    rw [hcdh_eq, Game.advantage_comm]
+    refine Game.advantage_bind_le_nnreal u _ _ fun x₁ =>
+      Game.advantage_bind_le_nnreal u _ _ fun y =>
+        F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d (trapGame x₁ y)
+  have hadv : Game.advantage GReal GCDH ≤ (Q : ℝ≥0) / (F.order d : ℝ≥0) + 2 / 2 ^ n := by
+    game_trans [GTrap] using [hideal, hsamp]
+  exact hreal.trans ((Game.succProbability_le_add_of_advantage_le hadv).trans_eq (by ring))
+
+/-- **Setup-averaged concrete `Q`-query Strong Twin-DH → expected-`1/order` Word-CDH bound**: for
+every setup distribution `setup`, adversary making at most `Q` oracle queries on valid challenges,
+`strongTwinDHWordGame` success exceeds `cdhWordGame` success by at most
+`Q * (∑' d, setup n d * (F.order d)⁻¹).toNNReal + 2 / 2 ^ n`. -/
+theorem succProbability_strongTwinDHWordGame_le_expected_inv_order
+    (setup : ℕ → PMF F.Desc) (adversary : F.StrongTwinDHAdversary) {n Q : ℕ}
+    (hQ : ∀ d ∈ (setup n).support, ∀ x₁ x₂ y : ZMod (F.order d),
+      (adversary ⟨n, d, F.encode d (x₁ • F.generator d), F.encode d (x₂ • F.generator d),
+        F.encode d (y • F.generator d)⟩).IsQueryBounded Q) :
+    Game.succProbability (F.strongTwinDHWordGame setup adversary n) ≤
+      Game.succProbability
+        (F.toPrimeOrderGroupFamily.cdhWordGame setup (F.strongTwinDHToCDHWord adversary) n) +
+      (Q : ℝ≥0) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal + 2 / 2 ^ n := by
+  have hinv_ne : ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ ≠ ⊤ :=
+    ne_top_of_le_ne_top ENNReal.one_ne_top <|
+      Probability.PMF.tsum_mul_le_of_support (setup n) fun d _ =>
+        ENNReal.inv_le_one.mpr (by exact_mod_cast (F.prime_order d).one_le)
+  have hcdh_bind :
+      (F.toPrimeOrderGroupFamily.cdhWordGame setup (F.strongTwinDHToCDHWord adversary) n) true =
+        ∑' d, setup n d * (F.toPrimeOrderGroupFamily.cdhWordGame (fun _ => PMF.pure d)
+          (F.strongTwinDHToCDHWord adversary) n) true := by
+    simp only [PrimeOrderGroupFamily.cdhWordGame, Game.withSetup, PMF.pure_bind, PMF.bind_apply]
+  rw [← ENNReal.coe_le_coe]
+  simp only [Game.coe_succProbability_ennreal, ENNReal.coe_add, ENNReal.coe_mul,
+    ENNReal.coe_natCast, ENNReal.coe_toNNReal hinv_ne, strongTwinDHWordGame, PMF.bind_apply,
+    hcdh_bind]
+  have hmono :
+      ∑' d, setup n d * F.strongTwinDHWordExperiment n d adversary true ≤
+        ∑' d, setup n d * ((F.toPrimeOrderGroupFamily.cdhWordGame (fun _ => PMF.pure d)
+            (F.strongTwinDHToCDHWord adversary) n) true +
+          ((Q : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹ + ((2 / 2 ^ n : ℝ≥0) : ℝ≥0∞))) := by
+    refine Probability.PMF.tsum_mul_mono_support (setup n) fun d hd => ?_
+    have hq_nn : (F.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero
+    have h1 := ENNReal.coe_le_coe.mpr
+      (F.succProbability_strongTwinDHWordExp_le n d adversary (hQ d hd))
+    simp only [Game.coe_succProbability_ennreal, ENNReal.coe_add, ENNReal.coe_div hq_nn,
+      ENNReal.coe_natCast] at h1
+    simpa only [div_eq_mul_inv, add_assoc] using h1
+  refine hmono.trans_eq ?_
+  rw [tsum_congr fun d => mul_add ((setup n) d) _ _, tsum_add,
+    Probability.PMF.tsum_mul_affine (setup n) (fun d => (F.order d : ℝ≥0∞)⁻¹) Q, add_assoc]
 
 /-- **Setup-averaged concrete `Q`-query Strong Twin-DH → Word-CDH bound**: when every supported
 group at parameter `n` has order at least `m > 0` and `adversary` makes at most `Q` oracle queries
@@ -768,34 +715,16 @@ theorem succProbability_strongTwinDHWordGame_le (setup : ℕ → PMF F.Desc)
       Game.succProbability
         (F.toPrimeOrderGroupFamily.cdhWordGame setup (F.strongTwinDHToCDHWord adversary) n) +
       (Q : ℝ≥0) / (m : ℝ≥0) + 2 / 2 ^ n := by
-  have hpt : ∀ d ∈ (setup n).support,
-      Game.succProbability (F.strongTwinDHWordExperiment n d adversary) ≤
-        Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame (fun _ => PMF.pure d)
-          (F.strongTwinDHToCDHWord adversary) n) +
-        (Q : ℝ≥0) / (m : ℝ≥0) + 2 / 2 ^ n := fun d hd => by
-    have h1 := F.succProbability_strongTwinDHWordExp_le n d adversary (hQ d hd)
-    have hdiv : (Q : ℝ≥0) / (F.order d : ℝ≥0) ≤ (Q : ℝ≥0) / (m : ℝ≥0) := by
-      rw [← NNReal.coe_le_coe]
-      push_cast
-      exact div_le_div_of_nonneg_left (Nat.cast_nonneg Q)
-        (by exact_mod_cast hm0) (by exact_mod_cast hm d hd)
-    exact h1.trans (by gcongr)
-  have hcdh_withSetup :
-      F.toPrimeOrderGroupFamily.cdhWordGame setup (F.strongTwinDHToCDHWord adversary) n =
-        (setup n).bind fun d =>
-          F.toPrimeOrderGroupFamily.cdhWordGame (fun _ => PMF.pure d)
-            (F.strongTwinDHToCDHWord adversary) n := by
-    simp only [PrimeOrderGroupFamily.cdhWordGame, Game.withSetup, PMF.pure_bind]
-  rw [← ENNReal.coe_le_coe]
-  simp only [strongTwinDHWordGame, hcdh_withSetup, Game.succProbability, ENNReal.coe_add]
-  rw [ENNReal.coe_toNNReal (PMF.apply_ne_top _ true),
-    ENNReal.coe_toNNReal (PMF.apply_ne_top _ true), add_assoc]
-  refine Probability.PMF.bind_apply_le_add_const_on_support (setup n) true fun d hd => ?_
-  have hd_le := ENNReal.coe_le_coe.mpr (hpt d hd)
-  simp only [Game.succProbability, ENNReal.coe_add] at hd_le
-  rw [ENNReal.coe_toNNReal (PMF.apply_ne_top _ true),
-    ENNReal.coe_toNNReal (PMF.apply_ne_top _ true), add_assoc] at hd_le
-  exact hd_le
+  have hexp := F.succProbability_strongTwinDHWordGame_le_expected_inv_order setup adversary hQ
+  have hm_ne : (m : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr hm0.ne'
+  have hsum_le : ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ ≤ (m : ℝ≥0∞)⁻¹ :=
+    Probability.PMF.tsum_mul_le_of_support (setup n) fun d hd =>
+      ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hm d hd))
+  rw [← ENNReal.coe_natCast m, ← ENNReal.coe_inv hm_ne] at hsum_le
+  have hinv_le : (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal ≤ (m : ℝ≥0)⁻¹ := by
+    simpa only [ENNReal.toNNReal_coe] using ENNReal.toNNReal_mono ENNReal.coe_ne_top hsum_le
+  rw [div_eq_mul_inv]
+  exact hexp.trans (by gcongr)
 
 /-- **Setup-averaged concrete `Q`-query Strong Twin-DH → typed CDH bound** using
 `F.strongTwinDHToTypedCDH adversary`. -/
@@ -811,9 +740,11 @@ theorem succProbability_strongTwinDHWordGame_le_cdhGame (setup : ℕ → PMF F.D
       (Q : ℝ≥0) / (m : ℝ≥0) + 2 / 2 ^ n := by
   have h1 := F.succProbability_strongTwinDHWordGame_le setup adversary hm0 hm hQ
   have h2 := F.succProbability_cdhWordGame_le_cdhGame setup (F.strongTwinDHToCDHWord adversary) n
-  exact h1.trans (by gcongr; exact h2)
+  refine h1.trans ?_
+  gcongr
+  exact h2
 
-/-! ### Asymptotic Strong Twin-DH security from `WordCDH` and `CDH` -/
+/-! ### Asymptotic Strong Twin-DH transfers from `WordCDH` and `CDH` (toward #11843) -/
 
 private theorem length_encStrongTwinDHInput_le (setup : ℕ → PMF F.Desc) {L : ℕ → ℕ}
     (hDesc : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ L n) :
@@ -822,9 +753,11 @@ private theorem length_encStrongTwinDHInput_le (setup : ℕ → PMF F.Desc) {L :
         ⟨n, d, F.encode d (x₁ • F.generator d), F.encode d (x₂ • F.generator d),
           F.encode d (y • F.generator d)⟩).length ≤ c * (L n + n + 1) ^ k := by
   obtain ⟨ce, ke, hlen⟩ := F.toPrimeOrderGroupFamily.exists_length_encode_le
-  have hpoly : PolynomiallyBounded (fun M =>
-      2 * M + 2 * M + 4 * (ce * (M + 1) ^ ke) + 4 * (ce * (M + 1) ^ ke) +
-        ce * (M + 1) ^ ke + 8) := by
+  let bound (M : ℕ) : ℕ :=
+    2 * M + 2 * M + 4 * (ce * (M + 1) ^ ke) + 4 * (ce * (M + 1) ^ ke) +
+      ce * (M + 1) ^ ke + 8
+  have hpoly : PolynomiallyBounded bound := by
+    dsimp only [bound]
     fun_prop
   obtain ⟨c, k, hck⟩ := polynomiallyBounded_iff_le.mp hpoly
   refine ⟨c, k, fun n d hd x₁ x₂ y => ?_⟩
@@ -832,66 +765,23 @@ private theorem length_encStrongTwinDHInput_le (setup : ℕ → PMF F.Desc) {L :
   have hdn : (F.encDesc d).length ≤ M := (hDesc n d hd).trans (Nat.le_add_right _ _)
   have he (e : ZMod (F.order d)) : (F.encode d (e • F.generator d)).length ≤ ce * (M + 1) ^ ke :=
     (hlen d _).trans (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (Nat.add_le_add_right hdn 1) ke))
-  have _ := he x₁; have _ := he x₂; have _ := he y
+  have hx₁ := he x₁
+  have hx₂ := he x₂
+  have hy := he y
   have htotal :
       (encStrongTwinDHInput F.toPrimeOrderGroupFamily
         ⟨n, d, F.encode d (x₁ • F.generator d), F.encode d (x₂ • F.generator d),
-          F.encode d (y • F.generator d)⟩).length ≤
-        2 * M + 2 * M + 4 * (ce * (M + 1) ^ ke) + 4 * (ce * (M + 1) ^ ke) +
-          ce * (M + 1) ^ ke + 8 := by
+          F.encode d (y • F.generator d)⟩).length ≤ bound M := by
+    dsimp only [bound]
     enc_len [encStrongTwinDHInput_apply]
   exact htotal.trans (hck M)
 
-private theorem succProbability_strongTwinDHWordGame_le_expected_inv_order
-    (setup : ℕ → PMF F.Desc) (adversary : F.StrongTwinDHAdversary) {n Q : ℕ}
-    (hQ : ∀ d ∈ (setup n).support, ∀ x₁ x₂ y : ZMod (F.order d),
-      (adversary ⟨n, d, F.encode d (x₁ • F.generator d), F.encode d (x₂ • F.generator d),
-        F.encode d (y • F.generator d)⟩).IsQueryBounded Q) :
-    Game.succProbability (F.strongTwinDHWordGame setup adversary n) ≤
-      Game.succProbability
-        (F.toPrimeOrderGroupFamily.cdhWordGame setup (F.strongTwinDHToCDHWord adversary) n) +
-      (Q : ℝ≥0) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal + 2 / 2 ^ n := by
-  have hinv_ne : ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ne_top_of_le_ne_top (by simp) (tsum_le_tsum fun d => mul_le_of_le_one_right zero_le
-      (ENNReal.inv_le_one.mpr (by exact_mod_cast (F.prime_order d).one_le)))
-  have hcdh_bind :
-      (F.toPrimeOrderGroupFamily.cdhWordGame setup (F.strongTwinDHToCDHWord adversary) n) true =
-        ∑' d, setup n d * (F.toPrimeOrderGroupFamily.cdhWordGame (fun _ => PMF.pure d)
-          (F.strongTwinDHToCDHWord adversary) n) true := by
-    simp only [PrimeOrderGroupFamily.cdhWordGame, Game.withSetup, PMF.pure_bind, PMF.bind_apply]
-  rw [← ENNReal.coe_le_coe]
-  simp only [Game.succProbability, ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast,
-    ENNReal.coe_toNNReal (PMF.apply_ne_top _ true), ENNReal.coe_toNNReal hinv_ne]
-  rw [strongTwinDHWordGame, PMF.bind_apply, hcdh_bind]
-  have hsum :
-      ∑' d, setup n d * F.strongTwinDHWordExperiment n d adversary true ≤
-        ∑' d, (setup n d * (F.toPrimeOrderGroupFamily.cdhWordGame (fun _ => PMF.pure d)
-            (F.strongTwinDHToCDHWord adversary) n) true +
-          (setup n d * ((Q : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹) +
-            setup n d * ((2 / 2 ^ n : ℝ≥0) : ℝ≥0∞))) := by
-    refine tsum_le_tsum fun d => ?_
-    by_cases hd : d ∈ (setup n).support
-    · have hpt : F.strongTwinDHWordExperiment n d adversary true ≤
-          (F.toPrimeOrderGroupFamily.cdhWordGame (fun _ => PMF.pure d)
-            (F.strongTwinDHToCDHWord adversary) n) true +
-            ((Q : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹ + ((2 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := by
-        have hq_nn : (F.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero
-        have h1 := ENNReal.coe_le_coe.mpr
-          (F.succProbability_strongTwinDHWordExp_le n d adversary (hQ d hd))
-        simp only [Game.succProbability, ENNReal.coe_add, ENNReal.coe_div hq_nn,
-          ENNReal.coe_natCast, ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)] at h1
-        simpa only [div_eq_mul_inv, add_assoc] using h1
-      simpa only [mul_add, add_assoc] using mul_le_mul_of_nonneg_left hpt zero_le
-    · have h0 : setup n d = 0 := not_not.mp ((PMF.mem_support_iff (setup n) d).not.mp hd)
-      simp [h0]
-  refine hsum.trans_eq ?_
-  rw [tsum_add, tsum_add]
-  simp_rw [mul_left_comm (setup n _) (Q : ℝ≥0∞), ENNReal.tsum_mul_left,
-    ENNReal.tsum_mul_right, (setup n).tsum_coe, one_mul, add_assoc]
-
-/-- **Asymptotic Strong Twin-DH hardness from `WordCDH`**: whenever `setup n` produces group
-descriptions of polynomially bounded bit-length `≤ L n`, `F.toPrimeOrderGroupFamily.WordCDH setup`
-implies `F.StrongTwinDH setup` (using `CDH.negligible_expected_inv_order`). -/
+/-- Unregistered intermediate step toward #11843, not a registered cited result:
+from the registered assumption `WordCDH setup`, derives `F.StrongTwinDH setup` whenever `setup n`
+produces group descriptions of polynomially bounded bit-length `≤ L n` (`hL`, `hDesc`), in the
+framed word-level `StrongTwinDHAdversary` model with uniform strict-PPT adversaries and fair-coin
+`sampleExp` draws (`+ 2 / 2 ^ n`), via `CDH.negligible_expected_inv_order` (`CDH → StrongTwinDH`
+direction only; Cash–Kiltz–Shoup citation/locators and registration deferred to #11843). -/
 theorem WordCDH.strongTwinDH {F : DecodablePrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc}
     (hWordCDH : F.toPrimeOrderGroupFamily.WordCDH setup)
@@ -921,9 +811,11 @@ theorem WordCDH.strongTwinDH {F : DecodablePrimeOrderGroupFamily}
   negligible using fun n =>
     F.succProbability_strongTwinDHWordGame_le_expected_inv_order setup adversary (hQ_bound n)
 
-/-- **Asymptotic Strong Twin-DH hardness from `CDH`**: for any `DecodablePrimeOrderGroupFamily`,
-`F.toPrimeOrderGroupFamily.CDH setup` implies `F.StrongTwinDH setup` under polynomially bounded
-group descriptions. -/
+/-- Unregistered intermediate step toward #11843, not a registered cited result:
+from the registered assumption `CDH setup`, derives `F.StrongTwinDH setup` under polynomially
+bounded group descriptions (`hL`, `hDesc`) via `cdh_iff_encoded` and `WordCDH.strongTwinDH`
+(framed word-level model, uniform strict PPT, fair-coin `sampleExp` draws, `CDH → StrongTwinDH`
+direction only; Cash–Kiltz–Shoup citation/locators and registration deferred to #11843). -/
 theorem CDH.strongTwinDH {F : DecodablePrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc}
     (hCDH : F.toPrimeOrderGroupFamily.CDH setup)
@@ -943,7 +835,7 @@ theorem CDH.strongTwinDH {F : DecodablePrimeOrderGroupFamily}
 theorem isOraclePPTOn_strongTwinDHZeroGuesser :
     IsOraclePPTOn (encStrongTwinDHInput F.toPrimeOrderGroupFamily) encBits
       F.strongTwinDHZeroGuesser := by
-  have _ := F.toPrimeOrderGroupFamily.computableInPolyTime_encode_zero
+  have hzero := F.toPrimeOrderGroupFamily.computableInPolyTime_encode_zero
     (enc := encStrongTwinDHInput F.toPrimeOrderGroupFamily)
     (d := fun x => x.groupParameters) (by fun_prop)
   have hdet : ComputableInPolyTime
@@ -983,7 +875,8 @@ theorem succProbability_strongTwinDHWordExp_zeroGuesser (n : ℕ) (d : F.Desc) :
       encTwinDHResponse.injective.eq_iff, TwinDHResponse.mk.injEq, hzero_enc,
       (F.encode_injective d).eq_iff,
       (F.toPrimeOrderGroupFamily.smul_generator_injective d).eq_iff, Bool.decide_and]
-    congr 1; pmf_swap
+    congr 1
+    pmf_swap
   have hsum :
       (F.strongTwinDHWordExperiment n d F.strongTwinDHZeroGuesser) true =
         (q : ℝ≥0∞)⁻¹ * (1 + ((q - 1 : ℕ) : ℝ≥0∞) * ((q : ℝ≥0∞) ^ 2)⁻¹) := by
@@ -1004,7 +897,8 @@ theorem succProbability_strongTwinDHWordExp_zeroGuesser (n : ℕ) (d : F.Desc) :
       by exact_mod_cast (show 1 ≤ F.order d ^ 2 + F.order d by nlinarith))]
   push_cast
   have hqr : (F.order d : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero
-  field_simp; ring
+  field_simp
+  ring
 
 /-- When every group in `(setup n).support` has order at most `M`, `F.strongTwinDHZeroGuesser`
 wins `F.strongTwinDHWordGame setup` with probability at least `(M : ℝ≥0)⁻¹`. -/

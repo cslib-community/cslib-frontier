@@ -35,9 +35,8 @@ Executable `decide` and adaptive `ProbOracleComp` tests exercising `Cslib.Crypto
     bound: false query `⟨1, 4, 2⟩` (`Z₁ - y * X₁ = 3`) passes for `{0, 2, 4}` (`card = 3 > 1`),
     and false query `⟨1, 3, 2⟩` (`Z₁ - y * X₁ = 2`) passes for `{0, 3}` (`card = 2 > 1`).
 * **Word-level Strong Twin-DH (`CslibFrontier.Crypto.Computational.TwinDH.Strong`) client checks:**
-  - Framing/decoding, `twinDHFunctionOracle`, `trapdoorSecondWord`, and `trapdoorFunctionOracle`
-    on `schnorrDecodableGroups` (`d23`, order `11` mod `23`) for honest, cheating, out-of-group,
-    and malformed queries.
+  - Framing/decoding and `twinDHFunctionOracle` on `schnorrDecodableGroups` (`d23`, order `11` mod
+    `23`) for honest, cheating, out-of-group, and malformed queries.
   - Concrete `1`-query `IsOraclePPTOn` adversary, direct `IsPPTOn`/`CDHAdversary.IsPPT`
     certificates, and `Q = 1` CDH reduction bounds (`1 / 11 + 2 / 2 ^ n`).
   - Exact `0`-query guesser probability (`131 / 1331`) on `d23`, `(11 : ℝ≥0)⁻¹` lower bound, and
@@ -203,9 +202,6 @@ private def oneQueryStrongAdv (F : DecodablePrimeOrderGroupFamily) :
 
 -- Wire codecs and `twinDHFunctionOracle` on `d23` (`x₁ = 3, x₂ = 7, y = 4`).
 example :
-    twinOracleQueryDecoder.decode (encTwinOracleQuery ⟨[true], [false], [true, false]⟩) =
-      ⟨[true], [false], [true, false]⟩ ∧
-    twinDHResponseDecoder.decode (encTwinDHResponse ⟨[true], [false]⟩) = ⟨[true], [false]⟩ ∧
     (queryTwinDHWord
         (schnorrDecodableGroups.encode d23
           ((4 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23))
@@ -244,16 +240,16 @@ example :
   let q := schnorrDecodableGroups.order d23
   have h5 : schnorrDecodableGroups.isElem (d23, (5 : ℕ).bits) = false :=
     (schnorrDecodableGroups_isElem _).trans (by decide)
-  have h5dec : schnorrDecodableGroups.decode d23 (5 : ℕ).bits = none := by
-    cases h : schnorrDecodableGroups.decode d23 (5 : ℕ).bits with
-    | none => rfl
-    | some x =>
-      have hbad := schnorrDecodableGroups.encode_eq_of_decode_eq_some h
-      rw [hbad, schnorrDecodableGroups.isElem_encode] at h5
-      contradiction
+  have h5dec : schnorrDecodableGroups.decode d23 (5 : ℕ).bits = none :=
+    schnorrDecodableGroups.decode_eq_none_iff.mpr
+      ((schnorrDecodableGroups.isElem_eq_false_iff _ _).mp h5)
   have hhon : isTwinDH q g ((3 : ZMod q) • g) ((7 : ZMod q) • g)
-      ⟨(4 : ZMod q) • g, ((3 * 4 : ZMod q)) • g, ((7 * 4 : ZMod q)) • g⟩ :=
-    ⟨4, rfl, by dsimp only; rw [mul_comm, mul_smul], by dsimp only; rw [mul_comm, mul_smul]⟩
+      ⟨(4 : ZMod q) • g, ((3 * 4 : ZMod q)) • g, ((7 * 4 : ZMod q)) • g⟩ := by
+    refine ⟨4, rfl, ?_, ?_⟩
+    · dsimp only
+      rw [mul_comm, mul_smul]
+    · dsimp only
+      rw [mul_comm, mul_smul]
   have hcheat : ¬ isTwinDH q g ((3 : ZMod q) • g) ((7 : ZMod q) • g)
       ⟨(4 : ZMod q) • g, ((3 * 4 : ZMod q)) • g, 0⟩ := by
     rintro ⟨y, hY, _, hZ₂⟩
@@ -268,7 +264,7 @@ example :
     revert hz
     change ((7 * 4 : ZMod 11) ≠ 0)
     decide
-  refine ⟨rfl, rfl, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
   · simp only [DecodablePrimeOrderGroupFamily.run_queryTwinDHWord_real,
       DecodablePrimeOrderGroupFamily.twinDHOraclePred_encode, PFunctor.FreeM.pure_inj,
       realTwinDHOracle_eq_true_iff]
@@ -280,74 +276,6 @@ example :
       DecodablePrimeOrderGroupFamily.twinDHOraclePred_encode, PFunctor.FreeM.pure_inj]
     rw [Bool.eq_false_iff, ne_eq, realTwinDHOracle_eq_true_iff]
     exact hcheat
-
--- `trapdoorSecondWord` and `trapdoorFunctionOracle` on `d23`
--- (`x₁ = 3, x₂ = 7, y = 4, r = 4, s = trapdoorShift 3 7 4 = 8`).
-example :
-    schnorrDecodableGroups.trapdoorSecondWord d23
-        (schnorrDecodableGroups.encode d23
-          ((3 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23))
-        4 8 =
-      schnorrDecodableGroups.encode d23
-        ((7 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23) ∧
-    (queryTwinDHWord
-        (schnorrDecodableGroups.encode d23
-          ((4 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23))
-        (schnorrDecodableGroups.encode d23
-          (((3 * 4 : ZMod (schnorrDecodableGroups.order d23))) •
-            schnorrDecodableGroups.generator d23))
-        (schnorrDecodableGroups.encode d23
-          (((7 * 4 : ZMod (schnorrDecodableGroups.order d23))) •
-            schnorrDecodableGroups.generator d23))).run
-      (fun req => pure (schnorrDecodableGroups.trapdoorFunctionOracle d23 4 8 req.2)) =
-      pure true ∧
-    (queryTwinDHWord (5 : ℕ).bits
-        (schnorrDecodableGroups.encode d23 (schnorrDecodableGroups.generator d23))
-        (schnorrDecodableGroups.encode d23 (schnorrDecodableGroups.generator d23))).run
-      (fun req => pure (schnorrDecodableGroups.trapdoorFunctionOracle d23 4 8 req.2)) =
-      pure false ∧
-    (queryTwinDHWord
-        (schnorrDecodableGroups.encode d23
-          ((4 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23))
-        (schnorrDecodableGroups.encode d23
-          (((3 * 4 : ZMod (schnorrDecodableGroups.order d23))) •
-            schnorrDecodableGroups.generator d23))
-        (schnorrDecodableGroups.encode d23 0)).run
-      (fun req => pure (schnorrDecodableGroups.trapdoorFunctionOracle d23 4 8 req.2)) =
-      pure false ∧
-    schnorrDecodableGroups.trapdoorFunctionOracle d23 4 8 [] = encBool false := by
-  let g := schnorrDecodableGroups.generator d23
-  let q := schnorrDecodableGroups.order d23
-  have h5 : schnorrDecodableGroups.isElem (d23, (5 : ℕ).bits) = false :=
-    (schnorrDecodableGroups_isElem _).trans (by decide)
-  have hhon : isTwinDH q g ((3 : ZMod q) • g) ((7 : ZMod q) • g)
-      ⟨(4 : ZMod q) • g, ((3 * 4 : ZMod q)) • g, ((7 * 4 : ZMod q)) • g⟩ :=
-    ⟨4, rfl, by dsimp only; rw [mul_comm, mul_smul], by dsimp only; rw [mul_comm, mul_smul]⟩
-  have hshift : (8 : ZMod q) = trapdoorShift (3 : ZMod q) 7 4 := by
-    change ((8 : ℕ) : ZMod 11) = (7 : ZMod 11) + 4 * 3
-    decide
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · rw [schnorrDecodableGroups.trapdoorSecondWord_encode]
-    change schnorrDecodableGroups.encode d23 (trapdoorSecond g ((3 : ZMod q) • g) 4 8) = _
-    rw [hshift, trapdoorSecond_trapdoorShift]
-  · rw [DecodablePrimeOrderGroupFamily.run_queryTwinDHWord_trapdoor,
-      DecodablePrimeOrderGroupFamily.trapdoorOraclePred_encode,
-      show ((4 : ℕ) : ZMod q) = (4 : ZMod q) by rfl,
-      show ((8 : ℕ) : ZMod q) = (8 : ZMod q) by rfl, hshift,
-      (trapdoorTestBool_eq_true_iff _ _ _).mpr (trapdoorTest_of_isTwinDH hhon 4)]
-  · simp only [DecodablePrimeOrderGroupFamily.run_queryTwinDHWord_trapdoor,
-      schnorrDecodableGroups.trapdoorOraclePred_of_not_isElem _ _ _ (Or.inl h5)]
-  · rw [DecodablePrimeOrderGroupFamily.run_queryTwinDHWord_trapdoor,
-      DecodablePrimeOrderGroupFamily.trapdoorOraclePred_encode, PFunctor.FreeM.pure_inj,
-      Bool.eq_false_iff, ne_eq, trapdoorTestBool_eq_true_iff, trapdoorTest]
-    intro heq
-    have hsc : ((0 + (4 : ℕ) * (3 * 4) : ZMod q)) = ((8 : ℕ) * 4 : ZMod q) := by
-      apply smul_left_injective (ZMod q) (schnorrDecodableGroups.generator_ne_zero d23)
-      simpa only [smul_zero, smul_smul, add_smul, zero_add] using heq
-    revert hsc
-    change ((0 + 4 * (3 * 4) : ZMod 11) ≠ (8 * 4 : ZMod 11))
-    decide
-  · exact schnorrDecodableGroups.trapdoorFunctionOracle_of_ne d23 4 8 (by decide)
 
 -- Certified `1`-query `IsOraclePPTOn` adversary, `IsPPTOn`/`CDHAdversary.IsPPT` witnesses, and
 -- concrete `Q = 1` Strong Twin-DH → WordCDH/CDH bounds on `d23` (`order d23 = 11`, nontrivial
@@ -376,7 +304,9 @@ example (n : ℕ) :
       (oneQueryStrongAdv schnorrDecodableGroups) := by
     realize_ppt [oneQueryStrongAdv]
   have hm : ∀ d ∈ (PMF.pure d23).support, 11 ≤ schnorrDecodableGroups.order d := fun d hd => by
-    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd; subst hd; rfl
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd
+    rfl
   have hQ : ∀ d ∈ (PMF.pure d23).support,
       ∀ x₁ x₂ y : ZMod (schnorrDecodableGroups.order d),
         (oneQueryStrongAdv schnorrDecodableGroups
@@ -420,7 +350,10 @@ example (n : ℕ) (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
     simpa [one_div] using
       schnorrDecodableGroups.inv_le_succProbability_strongTwinDHWordGame_zeroGuesser
         (fun _ => PMF.pure d23) (n := n) (M := 11)
-        (fun d hd => by simp only [PMF.support_pure, Set.mem_singleton_iff] at hd; subst hd; rfl)
+        fun d hd => by
+          simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+          subst hd
+          rfl
   have hnot (F' : DecodablePrimeOrderGroupFamily) (d' : F'.Desc) :
       ¬ F'.StrongTwinDH (fun _ => PMF.pure d') := by
     intro hstrong
