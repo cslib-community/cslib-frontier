@@ -10193,6 +10193,7 @@ public import CslibFrontier.Foundations.Data.BitString.TwoThresholdCover
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Descend
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingProfiles
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.HintlessPIR.Security
+public import CslibFrontier.Foundations.Data.Nat.Choose.Lower
 public import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.BoundaryElimination
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevTruncatedCircuit
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.TypingPolyTime
@@ -13888,6 +13889,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Support
 public import CslibFrontier.Computability.Complexity.Problems.SharpDNF
 public import CslibFrontier.Computability.Circuit.Boolean.SymmetricCircuit.SupportTheorem
 public import CslibFrontier.DataStructure.Queue.WordRAM.Model
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogRatio
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 public import CslibFrontier.Computability.WordRAM.WordSize.Oversample
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalStack

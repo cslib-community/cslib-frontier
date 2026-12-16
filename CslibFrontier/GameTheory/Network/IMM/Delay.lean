@@ -18,6 +18,10 @@ import Mathlib.Tactic.Ring
 
 /-!
 # A fixed probe controlling the tail of the IMM sampling length
+
+`exists_cutoff` fixes a probe independently of the samples. If this probe passes,
+`Schedule.length_le_cap` and `Schedule.cap_size` bound the total prefix lengths.
+Otherwise `delay_threshold` supplies the exponent for a lower-tail bound.
 -/
 
 public section
@@ -26,17 +30,19 @@ namespace Cslib.GameTheory.Network.IMM
 
 /-- Fix the first probe that reaches the analysis threshold, or the last available
 probe if that threshold is out of reach. The index is independent of the tape. -/
-theorem exists_cutoff {n : ℕ} {q : ℝ} (hn : 2 ≤ n) (hq : 0 < q) (hq1 : q ≤ 1) :
+theorem exists_cutoff {n : ℕ} {q : ℝ} (hq1 : q ≤ 1) :
     ∃ j : ℕ, j ≤ rounds n ∧ (2 : ℝ) ^ j * q ≤ 64 ∧
       ((j = rounds n ∧ (n : ℝ) * q ≤ 128) ∨ (0 < j ∧ 16 ≤ (2 : ℝ) ^ j * q)) := by
   rcases lt_or_ge ((2 : ℝ) ^ rounds n * q) 16 with h | h
   · refine ⟨rounds n, le_rfl, by linarith, .inl ⟨rfl, ?_⟩⟩
-    have h1 : 1 ≤ Nat.log 2 n := Nat.le_log_of_pow_le (by decide) (by simpa using hn)
+    rcases le_total q 0 with hq | hq
+    · exact (mul_nonpos_of_nonneg_of_nonpos (by positivity) hq).trans (by norm_num)
     have hpow : (n : ℝ) < 2 ^ (rounds n + 2) := by
-      rw [show rounds n + 2 = (Nat.log 2 n).succ by unfold rounds; omega]
-      exact_mod_cast Nat.lt_pow_succ_log_self (by decide : 1 < 2) n
+      have hn := Nat.lt_pow_succ_log_self (by decide : 1 < 2) n
+      exact_mod_cast hn.trans_le (Nat.pow_le_pow_right (by decide : 0 < 2)
+        (show Nat.log 2 n + 1 ≤ rounds n + 2 by unfold rounds; omega))
     rw [pow_add] at hpow
-    linarith only [h, mul_lt_mul_of_pos_right hpow hq]
+    linarith only [h, mul_le_mul_of_nonneg_right hpow.le hq]
   obtain ⟨j, hj, hjq, hmin⟩ := Nat.exists_least_le
     (P := fun i => 16 ≤ (2 : ℝ) ^ i * q) h
   obtain _ | j := j
@@ -49,23 +55,22 @@ theorem exists_cutoff {n : ℕ} {q : ℝ} (hn : 2 ≤ n) (hq : 0 < q) (hq1 : q �
 /-- At the fixed probe, failure to pass the test forces a lower-tail deviation
 whose Chernoff exponent is at least the prescribed logarithmic parameter. -/
 theorem delay_threshold (P : Schedule) {i : ℕ} {q A c : ℝ} (hd : 0 < P.d)
-    (hd' : P.d ≤ 2) (hb : P.pilot = probeScale A P.d) (hA : 0 < A) (hi : 0 < i)
+    (hd' : P.d ≤ 2) (hb : P.pilot = probeScale A P.d) (hi : 0 < i)
     (hq : 16 ≤ (2 : ℝ) ^ i * q)
     (hfail : (1 - Real.exp (-1)) * c / ((1 + P.d) * P.probe i) < 1 / (2 : ℝ) ^ i) :
     A ≤ (P.probe i : ℝ) * q * ((P.d / (1 + P.d)) ^ 2 / 2) ∧
       c ≤ (1 - P.d / (1 + P.d)) * ((P.probe i : ℝ) * q) := by
-  have hb0 : 0 < P.pilot := by rw [hb, probeScale]; positivity
-  have ht : P.pilot * 2 ^ i < P.probe i := by
-    rw [Schedule.probe, ite_eq_right hi.ne', Nat.cast_add_one]
-    exact Nat.lt_floor_add_one _
-  have ht0 : 0 < (P.probe i : ℝ) := lt_trans (by positivity) ht
+  have ht0 : 0 < (P.probe i : ℝ) := Nat.cast_pos.mpr (P.probe_pos hi)
   have hs : (1 + P.d) ^ 2 ≤ 9 := by nlinarith
   constructor
   · have hq0 : 0 < q := pos_of_mul_pos_right (by linarith only [hq] :
       0 < (2 : ℝ) ^ i * q) (by positivity)
+    rcases le_or_gt A 0 with hA | hA
+    · exact hA.trans (by positivity)
+    have hb0 : 0 ≤ P.pilot := by rw [hb, probeScale]; positivity
     have hmul : P.pilot * 16 ≤ (P.probe i : ℝ) * q := calc
-      _ ≤ P.pilot * (2 ^ i * q) := mul_le_mul_of_nonneg_left hq hb0.le
-      _ ≤ _ := by rw [← mul_assoc]; exact mul_le_mul_of_nonneg_right ht.le hq0.le
+      _ ≤ P.pilot * (2 ^ i * q) := mul_le_mul_of_nonneg_left hq hb0
+      _ ≤ _ := by rw [← mul_assoc]; exact mul_le_mul_of_nonneg_right (P.lt_probe hi).le hq0.le
     refine le_trans ?_ (mul_le_mul_of_nonneg_right hmul (by positivity))
     rw [hb, probeScale]
     field_simp
@@ -86,20 +91,12 @@ open Finset
 
 variable (P : Schedule)
 
-/-- Tape capacity for paths that stop by probe `j` with lower bound at least `1 / z`. -/
-@[expose] noncomputable def Schedule.cap (z : ℝ) (j : ℕ) : ℕ :=
-  max (P.probe j) (⌊P.target * z⌋₊ + 1)
-
-/-- The full horizon corresponds to a lower bound of one vertex. -/
-theorem Schedule.horizon_eq_cap (n : ℕ) : P.horizon n = P.cap n (rounds n) := by
-  simp [horizon, cap, div_eq_mul_inv]
-
 /-- Passing the test at any index bounds the length even if an earlier probe succeeded. -/
 theorem Schedule.length_le_cap {V : Type*} [DecidableEq V] [Fintype V] {N : ℕ}
     (xs : List V) (k : ℕ) (ω : Fin N → Finset V) {j : ℕ}
-    (hb : 0 ≤ P.pilot) (hf : 0 ≤ P.target) (hi : 0 < j)
+    (hi : 0 < j)
     (hj : j ≤ rounds (Fintype.card V)) (pass : 1 / (2 : ℝ) ^ j ≤ P.estimate xs k ω j) :
-    P.length xs k ω ≤ P.cap (2 ^ j) j := by
+    P.length xs k ω ≤ P.required j (1 / 2 ^ j) := by
   have hstop := P.stop_le_of_pass xs k ω hi hj pass
   have hpass : 0 < P.stop xs k ω ∧
       1 / (2 : ℝ) ^ P.stop xs k ω ≤ P.estimate xs k ω (P.stop xs k ω) := by
@@ -111,33 +108,32 @@ theorem Schedule.length_le_cap {V : Type*} [DecidableEq V] [Fintype V] {N : ℕ}
     simp only [lower, ite_eq_left hpass]
     exact le_trans (one_div_le_one_div_of_le (by positivity)
       (pow_le_pow_right₀ (by norm_num) hstop)) hpass.2
-  refine max_le_max (P.probe_mono hb hstop) (Nat.add_le_add_right (Nat.floor_mono ?_) _)
-  simpa only [one_div, div_inv_eq_mul] using
-    div_le_div_of_nonneg_left hf (by positivity) hbound
+  exact P.required_le hstop (by positivity) hbound
 
 /-- Cumulative number of records processed, including the full final prefix and
 the prefixes revisited by the first `j` probes. Integer rounding is included. -/
-theorem Schedule.cap_size {K z : ℝ} {j : ℕ} (hb : 0 ≤ P.pilot) (hf : 0 ≤ P.target)
+theorem Schedule.cap_size {K z : ℝ} {j : ℕ}
     (hK : 1 ≤ 2 * K) (hB : P.pilot ≤ 64 * K) (hF : P.target ≤ 64 * K)
     (hz : (2 : ℝ) ^ j ≤ z) :
-    (P.cap z j : ℝ) + ∑ i ∈ range (j + 1), (P.probe i : ℝ) ≤ 256 * K * z := by
+    (P.required j (1 / z) : ℝ) + ∑ i ∈ range (j + 1), (P.probe i : ℝ) ≤ 256 * K * z := by
   have hK0 : 0 < K := by linarith
-  have hround {x y : ℝ} (hx : 0 ≤ x) (hx' : x ≤ 64 * K) (hy : 1 ≤ y) :
+  have hround {x y : ℝ} (hx : x ≤ 64 * K) (hy : 1 ≤ y) :
       ((⌊x * y⌋₊ + 1 : ℕ) : ℝ) ≤ 66 * K * y := by
     rw [Nat.cast_add_one]
     have hy0 : 0 ≤ y := zero_le_one.trans hy
-    linarith only [Nat.floor_le (mul_nonneg hx hy0), mul_le_mul_of_nonneg_right hx' hy0,
+    have hf := (Nat.cast_le (α := ℝ)).mpr (Nat.floor_mono (mul_le_mul_of_nonneg_right hx hy0))
+    linarith only [hf.trans (Nat.floor_le (by positivity)),
       hK.trans (le_mul_of_one_le_right (by positivity) hy)]
   have hprobe (i : ℕ) : (P.probe i : ℝ) ≤ 66 * K * 2 ^ i := by
     rw [probe]
     split
     · simp only [Nat.cast_zero]
       positivity
-    · exact hround hb hB (one_le_pow₀ (by norm_num))
-  have hcap : (P.cap z j : ℝ) ≤ 66 * K * z := by
-    rw [cap, Nat.cast_max]
+    · exact hround hB (one_le_pow₀ (by norm_num))
+  have hcap : (P.required j (1 / z) : ℝ) ≤ 66 * K * z := by
+    rw [required, one_div, div_inv_eq_mul, Nat.cast_max]
     exact max_le ((hprobe j).trans (mul_le_mul_of_nonneg_left hz (by positivity)))
-      (hround hf hF ((one_le_pow₀ (by norm_num)).trans hz))
+      (hround hF ((one_le_pow₀ (by norm_num)).trans hz))
   refine le_trans (add_le_add hcap (sum_le_sum fun i _ => hprobe i)) ?_
   rw [← mul_sum]
   have hsum := geom_sum_mul (2 : ℝ) (j + 1)

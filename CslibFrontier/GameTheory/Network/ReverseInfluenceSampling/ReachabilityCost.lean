@@ -26,6 +26,7 @@ Claim 3.3, p. 7, to this representation.
 
 * `length_transcript_rrVisit` equates the number of queries with the increase in cost.
 * `rrCost_eq_sum_inDegree` recovers padded indegrees for exact rows.
+* `rrCost_univ_le_card_add_sum_inDegree` bounds all padded rows by the graph size.
 * `integral_rrCost_eq_sum` expresses the mean as a sum over vertices for any sample law.
 * `IndependentCascadeModel.integral_rrCost_bounds` bounds the mean cost using any seed set
   whose influence dominates all singletons.
@@ -108,6 +109,16 @@ theorem rrCost_eq_sum_inDegree {G : Digraph V} [DecidableRel G.Adj]
     simp [hadj]
   rw [← Digraph.card_inNeighbors, ← hv, List.toFinset_card_of_nodup (hn v), rrRow]
   cases incoming v <;> simp
+
+/-- Across all exact rows, padding adds at most one slot per vertex. -/
+theorem rrCost_univ_le_card_add_sum_inDegree {G : Digraph V} [DecidableRel G.Adj]
+    (hadj : ∀ v w, w ∈ incoming v ↔ G.Adj w v) (hn : ∀ v, (incoming v).Nodup) :
+    rrCost incoming univ ≤ Fintype.card V + ∑ v, G.inDegree v := by
+  rw [rrCost_eq_sum_inDegree incoming hadj hn]
+  calc
+    _ ≤ ∑ v, (1 + G.inDegree v) :=
+      sum_le_sum fun _ _ => max_le (Nat.le_add_right _ _) (Nat.le_add_left _ _)
+    _ = _ := by rw [sum_add_distrib, sum_const, card_univ, smul_eq_mul, mul_one]
 
 /-- Each visited row contributes its padded length with the probability of hitting its
 singleton. This holds for any law on vertex sets, including dependent row entries. -/

@@ -20,7 +20,10 @@ the same sequence. This module gives the random-tape semantics. A probe is index
 by `i` starting at one. Both sampling loops continue at equality, hence the strict
 rounding up even at integer targets. The last probe is retained in its entirety.
 
-The public bounds below are deterministic. They do not assume independent samples.
+`Schedule.required` is the requested prefix length at a probe and lower bound.
+`Schedule.length_le` bounds this length at the stopping time by the tape capacity.
+`Schedule.card_seeds` counts the distinct selected candidates even on a shorter tape.
+These bounds are independent of the sample law.
 -/
 
 public section
@@ -47,23 +50,33 @@ variable (P : Schedule)
 @[expose] noncomputable def Schedule.probe (i : ℕ) : ℕ :=
   if i = 0 then 0 else ⌊P.pilot * 2 ^ i⌋₊ + 1
 
+/-- The last probe is retained even if its size already exceeds the final target.
+An integer target requires one additional record. -/
+@[expose] noncomputable def Schedule.required (i : ℕ) (lower : ℝ) : ℕ :=
+  max (P.probe i) (⌊P.target / lower⌋₊ + 1)
+
+/-- The strict stopping rule covers the target even when the estimate is exact. -/
+theorem Schedule.target_lt_required_mul (i : ℕ) {l : ℝ} (hl : 0 < l) :
+    P.target < P.required i l * l := by
+  apply (div_lt_iff₀ hl).mp
+  refine (Nat.lt_floor_add_one _).trans_le ?_
+  rw [← Nat.cast_one (R := ℝ), ← Nat.cast_add]
+  exact Nat.cast_le.mpr (le_max_right _ _)
+
 /-- Tape capacity, independent of the samples. The initial lower bound is one vertex. -/
 @[expose] noncomputable def Schedule.horizon (n : ℕ) : ℕ :=
-  max (P.probe (rounds n)) (⌊P.target / (1 / (n : ℝ))⌋₊ + 1)
+  P.required (rounds n) (1 / n)
 
 variable {V : Type*} [DecidableEq V] {N : ℕ} (xs : List V) (k : ℕ)
   (ω : Fin N → Finset V)
-
-/-- NodeSelection, including ties and zero residual degrees, as in RIS. -/
-@[expose] noncomputable def select : Finset V :=
-  submodularGreedy (rrCoverage ω) xs k
 
 /-- The candidate lower bound divided by `n`. Out-of-tape probes are unreachable
 on the prescribed tape. -/
 @[expose] noncomputable def Schedule.estimate (i : ℕ) : ℝ :=
   if h : P.probe i ≤ N then
     let samples := Fin.take (P.probe i) h ω
-    rrCoverage samples (select xs k samples) / ((1 + P.d) * P.probe i)
+    let seeds := submodularGreedy (rrCoverage samples) xs k
+    rrCoverage samples seeds / ((1 + P.d) * P.probe i)
   else 0
 
 variable [Fintype V]
@@ -84,17 +97,42 @@ the normalized lower bound stays at `1/n`. -/
 
 /-- Sampling never truncates the current tape, even when the final target is smaller. -/
 @[expose] noncomputable def Schedule.length : ℕ :=
-  max (P.probe (P.stop xs k ω)) (⌊P.target / P.lower xs k ω⌋₊ + 1)
+  P.required (P.stop xs k ω) (P.lower xs k ω)
 
-theorem Schedule.probe_mono (hb : 0 ≤ P.pilot) : Monotone P.probe := by
+theorem Schedule.probe_pos {i : ℕ} (hi : 0 < i) : 0 < P.probe i := by
+  rw [probe, ite_eq_right hi.ne']
+  exact Nat.succ_pos _
+
+/-- The sampling loop draws through equality at a probe, including integer targets. -/
+theorem Schedule.lt_probe {i : ℕ} (hi : 0 < i) :
+    P.pilot * 2 ^ i < P.probe i := by
+  rw [probe, ite_eq_right hi.ne', Nat.cast_add_one]
+  exact Nat.lt_floor_add_one _
+
+-- Negative scales round to zero, so the tape invariants need no sign assumptions.
+private theorem floor_mul_mono {x y z : ℝ} (hy : 0 ≤ y) (hyz : y ≤ z) :
+    ⌊x * y⌋₊ ≤ ⌊x * z⌋₊ := by
+  rcases le_total x 0 with hx | hx
+  · rw [Nat.floor_of_nonpos (mul_nonpos_of_nonpos_of_nonneg hx hy)]
+    exact Nat.zero_le _
+  exact Nat.floor_mono (mul_le_mul_of_nonneg_left hyz hx)
+
+theorem Schedule.probe_mono : Monotone P.probe := by
   intro i j hij
   simp only [probe]
   split_ifs with hi hj
   · exact le_rfl
   · exact Nat.zero_le _
   · omega
-  · exact Nat.add_le_add_right (Nat.floor_mono
-      (mul_le_mul_of_nonneg_left (pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) hij) hb)) _
+  · exact Nat.add_le_add_right
+      (floor_mul_mono (by positivity) (pow_le_pow_right₀ (by norm_num) hij)) _
+
+/-- A later probe and a smaller positive lower bound can only increase the prefix. -/
+theorem Schedule.required_le {i j : ℕ} {a b : ℝ} (hij : i ≤ j) (hb : 0 < b) (hba : b ≤ a) :
+    P.required i a ≤ P.required j b := by
+  refine max_le_max (P.probe_mono hij) (Nat.add_le_add_right ?_ _)
+  rw [div_eq_mul_inv, div_eq_mul_inv]
+  exact floor_mul_mono (inv_nonneg.mpr (hb.le.trans hba)) (inv_anti₀ hb hba)
 
 theorem Schedule.stop_le : P.stop xs k ω ≤ rounds (Fintype.card V) :=
   min'_le _ _ (mem_insert_self _ _)
@@ -111,9 +149,8 @@ theorem Schedule.stop_pass (h : P.stop xs k ω < rounds (Fintype.card V)) :
   obtain ⟨hi, hp⟩ := mem_filter.mp ((mem_insert.mp hm).resolve_left h.ne)
   exact ⟨(mem_Icc.mp hi).1, hp⟩
 
-variable [Nonempty V]
-
-theorem Schedule.lower_ge : 1 / (Fintype.card V : ℝ) ≤ P.lower xs k ω := by
+/-- In a nonempty graph the initial lower bound represents one vertex. -/
+theorem Schedule.lower_ge [Nonempty V] : 1 / (Fintype.card V : ℝ) ≤ P.lower xs k ω := by
   simp only [lower]
   split
   · rename_i h
@@ -123,15 +160,35 @@ theorem Schedule.lower_ge : 1 / (Fintype.card V : ℝ) ≤ P.lower xs k ω := by
         (Nat.pow_log_le_self 2 Fintype.card_ne_zero)
   · exact le_rfl
 
-theorem Schedule.length_le (hb : 0 ≤ P.pilot) (hf : 0 ≤ P.target) :
-    P.length xs k ω ≤ P.horizon (Fintype.card V) :=
-  max_le_max (P.probe_mono hb (P.stop_le xs k ω))
-    (Nat.add_le_add_right (Nat.floor_mono
-      (div_le_div_of_nonneg_left hf (by positivity) (P.lower_ge xs k ω))) _)
+/-- The sample-independent capacity suffices on every tape. -/
+theorem Schedule.length_le [Nonempty V] : P.length xs k ω ≤ P.horizon (Fintype.card V) :=
+  P.required_le (P.stop_le xs k ω) (by positivity) (P.lower_ge xs k ω)
 
 /-- Seeds returned by Algorithm 3 on its input tape. -/
 @[expose] noncomputable def Schedule.seeds : Finset V :=
-  select xs k (Fin.take (min (P.length xs k ω) N) (min_le_right _ _) ω)
+  let samples := Fin.take (min (P.length xs k ω) N) (min_le_right _ _) ω
+  submodularGreedy (rrCoverage samples) xs k
+
+/-- NodeSelection exhausts either the budget or the distinct candidates. -/
+@[simp] theorem Schedule.card_seeds :
+    (P.seeds xs k ω).card = min k xs.toFinset.card :=
+  card_submodularGreedy_eq_min _ _ _
+
+/-- Sum of the costs of the first `t` records, truncated at the tape capacity. -/
+@[expose] noncomputable def scans
+    (cost : Finset V → ℕ) (ω : Fin N → Finset V) (t : ℕ) : ℝ :=
+  ∑ i : Fin N with i.val < t, (cost (ω i) : ℝ)
+
+/-- Total scan volume through probe `j` and a final prefix of length `T`. Probe zero is empty. -/
+@[expose] noncomputable def Schedule.work (P : Schedule) (cost : Finset V → ℕ)
+    (ω : Fin N → Finset V) (T j : ℕ) : ℝ :=
+  scans cost ω T + ∑ i ∈ range (j + 1), scans cost ω (P.probe i)
+
+/-- Sum of record weights for the probe selections and the final selection.
+This quantity counts sampled record costs, with multiplicity across invocations. -/
+@[expose] noncomputable def Schedule.volume (P : Schedule)
+    (cost : Finset V → ℕ) (xs : List V) (k : ℕ) (ω : Fin N → Finset V) : ℝ :=
+  P.work cost ω (P.length xs k ω) (P.stop xs k ω)
 
 -- The only probe has integer target 4. Its loop takes five draws and the final
 -- selection keeps them all, even though the final target alone needs just one.
@@ -143,7 +200,7 @@ private example (ω : Fin 5 → Finset (Fin 4)) :
   have hs : P.stop [0, 1, 2, 3] 1 ω = 1 :=
     le_antisymm (P.stop_le _ _ _) (le_of_not_gt fun h =>
       Nat.not_lt.mpr (P.stop_pass _ _ _ h).1 h)
-  rw [Schedule.length, hs, h]
+  rw [Schedule.length, Schedule.required, hs, h]
   norm_num [P]
 
 end Cslib.GameTheory.Network.IMM

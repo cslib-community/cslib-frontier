@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.Real.Sqrt
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogRatio
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -20,14 +21,19 @@ import Mathlib.Tactic.Ring
 /-!
 # Final sample scale for IMM
 
-The two error exponents use the same scale and the same split of the approximation error.
+`final_exponents` uses the scale in [TangShiXiao2015], equations (5)–(6). First split
+the error so that the two tails attain their nominal exponents at `α = 1 - 1/e`.
+For finite `k`, the greedy coefficient exceeds `α` by at least `1 / (2 e k)`.
+The log ratio bound turns this gap into an extra `log 2` in the upper-tail exponent
+when failure is possible. This leaves room for the probe error in the union bound
+without changing the confidence parameter.
 -/
 
 public section
 
 namespace Cslib.GameTheory.Network.IMM
 
-open Real
+open Real ForMathlib.Real
 
 /-- Final sample scale divided by the number of vertices. -/
 @[expose] noncomputable def finalScale (A B ε : ℝ) : ℝ :=
@@ -60,17 +66,6 @@ private theorem split_error {A B ε α : ℝ} (hA : 0 < A) (hB : 0 < B)
   · unfold T
     rw [hg, div_pow, mul_pow, sq_sqrt (by positivity : 0 ≤ α * B)]
     field_simp
-
-/-- A rational lower bound on the log likelihood ratio above one. -/
-theorem two_mul_sub_le_mul_log_div {x y : ℝ} (hy : 0 < y) (hxy : y ≤ x) :
-    2 * (x - y) ≤ (x + y) * log (x / y) := by
-  have hx := hy.trans_le hxy
-  have hh := le_log_one_add_of_nonneg (div_nonneg (sub_nonneg.mpr hxy) hy.le)
-  rw [show 1 + (x - y) / y = x / y by field_simp; ring] at hh
-  rw [← div_le_iff₀' (by positivity : 0 < x + y)]
-  convert hh using 1
-  field_simp
-  ring
 
 private theorem greedy_slack {k : ℕ} (hk : 0 < k) :
     let α := 1 - exp (-1)
@@ -197,15 +192,16 @@ private theorem upper_exponent {B T α αk y Y r : ℝ} (hB : 0 < B) (hT : 0 < T
 
 /-- Simultaneous exponents at the final sample scale. The finite greedy coefficient
 provides an extra factor of two in the probability bound for each bad candidate. -/
-theorem final_exponents {A B ε : ℝ} {k : ℕ} (hk : 0 < k) (hA : 0 < A) (hAB : A ≤ B)
+theorem final_exponents {A B ε : ℝ} {k : ℕ} (hk : 0 < k) (hA : 0 < A)
     (he : 0 < ε) (he' : ε < 1 - exp (-1))
     (hL : (k : ℝ) * log (1 / (1 - exp (-1) - ε)) ≤ B) :
     ∃ η : ℝ, 0 < η ∧ η < 1 ∧ A ≤ finalScale A B ε * (η ^ 2 / 2) ∧
       (let Y := (1 - (1 - 1 / (k : ℝ)) ^ k) * (1 - η)
        let r := 1 - exp (-1) - ε
        r < Y ∧ B + log 2 ≤ finalScale A B ε * ((Y - r) ^ 2 / (2 * Y))) := by
-  have hB := hA.trans_le hAB
   have ha := he.trans he'
+  have hB : 0 < B := lt_of_lt_of_le (mul_pos (Nat.cast_pos.mpr hk)
+    (log_pos ((one_lt_div (sub_pos.mpr he')).mpr (by linarith [exp_pos (-1)])))) hL
   obtain ⟨η, hη, hη', hA', hry, hB'⟩ := split_error hA hB he he'
   obtain ⟨hd, hslack⟩ := budget_slack hk (sub_pos.mpr he') (sub_lt_self _ he) hL
   refine ⟨η, hη, hη', hA'.le, ?_⟩

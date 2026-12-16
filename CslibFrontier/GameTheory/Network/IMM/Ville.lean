@@ -10,7 +10,7 @@ module
 public import CslibFrontier.GameTheory.Network.ReverseReachability
 public import Mathlib.Data.Fin.Tuple.Take
 public import Mathlib.MeasureTheory.Constructions.Pi
-import CslibFrontier.GameTheory.Network.IMM.FinalScale
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogRatio
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Tactic.FieldSimp
@@ -26,6 +26,8 @@ import Mathlib.Tactic.Ring
 
 We apply Ville's maximal inequality to the hit count of a fixed seed set. Keeping the
 exact one-step Bernoulli exponential moment permits both upper and lower boundaries.
+`measure_rrCoverage_ville` only requires that the chosen normalizer dominate this moment.
+`measure_low` and `measure_high` specialize the tilt for the two tails.
 -/
 
 public section
@@ -46,14 +48,17 @@ For positive `s`, `v` bounds the hit probability above. For negative `s` it boun
 theorem measure_rrCoverage_ville {V : Type*} [Finite V] [DecidableEq V]
     [MeasurableSpace (Finset V)] [MeasurableSingletonClass (Finset V)]
     (μ : PMF (Finset V)) (S : Finset V) {N : ℕ} {s v a : ℝ}
-    (hv : 0 ≤ v) (hv' : v ≤ 1)
     (hp : ((μ.toOuterMeasure {R | (S ∩ R).Nonempty}).toReal - v) * (exp s - 1) ≤ 0) :
     (Measure.pi (fun _ : Fin N => μ.toMeasure)).real
       {ω | ∃ (t : ℕ) (ht : t ≤ N), a ≤ s * rrCoverage (Fin.take t ht ω) S -
         t * log (1 + v * (exp s - 1))} ≤ exp (-a) := by
   let := Fintype.ofFinite V
   let z := 1 + v * (exp s - 1)
-  have hz : 0 < z := normalizer_pos hv hv' s
+  have hz : 0 < z := by
+    have h := normalizer_pos (v := (μ.toOuterMeasure {R | (S ∩ R).Nonempty}).toReal)
+      ENNReal.toReal_nonneg (toOuterMeasure_toReal_le_one μ _) s
+    unfold z
+    linarith only [h, hp]
   let X := fun (t : ℕ) (ω : Fin t → Finset V) => s * rrCoverage ω S - t * log z
   let Z := fun (t : ℕ) (ω : Fin t → Finset V) => ENNReal.ofReal (exp (X t ω))
   let step := fun (t : ℕ) (_ : Fin t → Finset V) => μ
@@ -118,7 +123,7 @@ theorem measure_low {q η a : ℝ}
   have hq0 : 0 ≤ q := hq ▸ ENNReal.toReal_nonneg
   have hq1 : q ≤ 1 := hq ▸ toOuterMeasure_toReal_le_one μ _
   refine le_trans (measureReal_mono ?_)
-    (measure_rrCoverage_ville μ S (s := -η) hq0 hq1 (by rw [hq, sub_self, zero_mul]))
+    (measure_rrCoverage_ville μ S (s := -η) (v := q) (by rw [hq, sub_self, zero_mul]))
   rintro ω ⟨t, ht, ha, hω⟩
   have hl : log (1 + q * (exp (-η) - 1)) ≤ q * (-η + η ^ 2 / 2) := by
     refine (log_le_sub_one_of_pos (normalizer_pos hq0 hq1 _)).trans ?_
@@ -132,20 +137,22 @@ theorem measure_low {q η a : ℝ}
 fraction `Y * q` at any sufficiently long prefix. -/
 theorem measure_high {q r Y a : ℝ}
     (hp : (μ.toOuterMeasure {R | (S ∩ R).Nonempty}).toReal ≤ r * q)
-    (hq : 0 ≤ q) (hr : 0 < r) (hrq : r * q ≤ 1) (hy : r < Y) :
+    (hr : 0 < r) (hy : r ≤ Y) :
     (Measure.pi (fun _ : Fin N => μ.toMeasure)).real
       {ω | ∃ (t : ℕ) (ht : t ≤ N), a ≤ t * q * ((Y - r) ^ 2 / (2 * Y)) ∧
         Y * (t * q) ≤ rrCoverage (Fin.take t ht ω) S} ≤ exp (-a) := by
-  have hY := hr.trans hy
-  have hs : 0 ≤ log (Y / r) := log_nonneg ((one_le_div hr).mpr hy.le)
-  have hm := mul_nonneg hr.le hq
+  have hY := hr.trans_le hy
+  have hs : 0 ≤ log (Y / r) := log_nonneg ((one_le_div hr).mpr hy)
+  have hm : 0 ≤ r * q := ENNReal.toReal_nonneg.trans hp
+  have hq : 0 ≤ q := nonneg_of_mul_nonneg_right hm hr
+  have hs' := sub_nonneg.mpr (one_le_exp hs)
   refine le_trans (measureReal_mono ?_)
-    (measure_rrCoverage_ville μ S (s := log (Y / r)) hm hrq
-      (mul_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr hp)
-        (sub_nonneg.mpr (one_le_exp hs))))
+    (measure_rrCoverage_ville μ S (s := log (Y / r)) (v := r * q)
+      (mul_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr hp) hs'))
   rintro ω ⟨t, ht, ha, hω⟩
   have hl : log (1 + r * q * (exp (log (Y / r)) - 1)) ≤ q * (Y - r) := by
-    refine (log_le_sub_one_of_pos (normalizer_pos hm hrq _)).trans_eq ?_
+    have hz := add_pos_of_pos_of_nonneg one_pos (mul_nonneg hm hs')
+    refine (log_le_sub_one_of_pos hz).trans_eq ?_
     rw [exp_log (by positivity : 0 < Y / r)]
     field_simp
     ring
@@ -155,7 +162,8 @@ theorem measure_high {q r Y a : ℝ}
         div_le_div_of_nonneg_left (sq_nonneg _) (by positivity) (by linarith)
       _ ≤ _ := by
         rw [div_le_iff₀ (by positivity)]
-        linarith only [mul_le_mul_of_nonneg_left (two_mul_sub_le_mul_log_div hr hy.le) hY.le]
+        linarith only [mul_le_mul_of_nonneg_left
+          (ForMathlib.Real.two_mul_sub_le_mul_log_div hr hy) hY.le]
   refine ⟨t, ht, ha.trans ((mul_le_mul_of_nonneg_left hkl (by positivity)).trans ?_)⟩
   linarith only [mul_le_mul_of_nonneg_left hl (Nat.cast_nonneg t),
     mul_le_mul_of_nonneg_left hω hs]

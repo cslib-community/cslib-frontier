@@ -41,6 +41,8 @@ Coordinate native graph-algorithm work with [CSLib's graph-algorithm directions]
 - **Graph search and shortest paths** ([#3053](https://github.com/cslib-community/cslib-frontier/issues/3053)): the Bellman–Ford predecessor tree, bridges and biconnectivity, linear-time acyclicity, and bridges to Dijkstra and matrix shortest paths.
 - **Minimum-cost arborescences** ([#3526](https://github.com/cslib-community/cslib-frontier/issues/3526)): sparse `O(n m)` implementations of the Chu–Liu/Edmonds algorithm, Tarjan's `O(m log n)` and the Gabow–Galil–Spencer–Tarjan `O(m + n log n)` implementations, and Edmonds' branching polytope (Theorem 2).
 - **Matroids:** weighted matroid intersection.
+- **Influence maximization under the triggering model** follows up on [the sampling milestone](https://github.com/cslib-community/cslib-frontier/issues/17647#issuecomment-7772956901).
+  Prove the expected machine running time of [IMM, Theorem 4](../manual/sources.md#tangshixiao2015) for the same sample-reusing algorithm, including the implementation of triggering draws, threshold arithmetic and greedy selection.
 - **Submodular optimization:** knapsack constraints and non-monotone objectives.
   Value-oracle and independence-oracle calls are charged separately from each other and from their concrete realizations.
 - **Stable matching** ([#2990](https://github.com/cslib-community/cslib-frontier/issues/2990)): ties, rotations and the stable-matching poset, and stable roommates.

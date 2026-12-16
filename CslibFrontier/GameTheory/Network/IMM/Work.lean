@@ -8,13 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Network.IMM.Algorithm
-public import Mathlib.MeasureTheory.Integral.Pi
+public import Mathlib.MeasureTheory.Constructions.Pi
+public import Mathlib.MeasureTheory.Integral.Bochner.Basic
+import Mathlib.MeasureTheory.Integral.Pi
 
 /-!
 # Expected scan volume for IMM
 
-Charge the returned prefix once and each probe prefix once. On all paths outside a rare
-event, replace both random cutoffs by deterministic bounds. This permits unconditioned
+`Schedule.volume` charges the returned prefix once and each probe prefix once.
+`Schedule.integral_volume_le` replaces both random cutoffs by deterministic bounds
+on an event and its complement separately. This permits unconditioned
 averaging of the sampled costs, including records that occur in several probes.
 -/
 
@@ -25,21 +28,6 @@ namespace Cslib.GameTheory.Network.IMM
 open Finset MeasureTheory
 
 variable {V : Type*} {N : ℕ}
-
-/-- Sum of the costs of the first `t` records, truncated at the tape capacity. -/
-@[expose] noncomputable def scans (cost : Finset V → ℕ) (ω : Fin N → Finset V) (t : ℕ) : ℝ :=
-  ∑ i : Fin N with i.val < t, (cost (ω i) : ℝ)
-
-/-- Total scan volume through probe `j` and a final prefix of length `T`. Probe zero is empty. -/
-@[expose] noncomputable def Schedule.work (P : Schedule) (cost : Finset V → ℕ)
-    (ω : Fin N → Finset V) (T j : ℕ) : ℝ :=
-  scans cost ω T + ∑ i ∈ range (j + 1), scans cost ω (P.probe i)
-
-/-- Volume of records scanned by selection at the successive probes and at the returned length.
-This quantity counts sampled record costs, with multiplicity across invocations. -/
-@[expose] noncomputable def Schedule.volume [Fintype V] [DecidableEq V] (P : Schedule)
-    (cost : Finset V → ℕ) (xs : List V) (k : ℕ) (ω : Fin N → Finset V) : ℝ :=
-  P.work cost ω (P.length xs k ω) (P.stop xs k ω)
 
 private theorem work_mono (P : Schedule) (cost : Finset V → ℕ) (ω : Fin N → Finset V)
     {T M j J : ℕ} (ht : T ≤ M) (hj : j ≤ J) :
@@ -72,7 +60,7 @@ theorem Schedule.integral_volume_le [Fintype V] [DecidableEq V]
     {N j T J M : ℕ} {D : Set (Fin N → Finset V)} {w q : ℝ}
     (hw : ∀ R, (cost R : ℝ) ≤ w) (hm : (∫ R, (cost R : ℝ) ∂μ.toMeasure) ≤ w * q)
     (hgood : ∀ ω, ω ∉ D → P.length xs k ω ≤ T ∧ P.stop xs k ω ≤ j)
-    (hall : ∀ ω : Fin N → Finset V, P.length xs k ω ≤ M ∧ P.stop xs k ω ≤ J) :
+    (hall : ∀ ω ∈ D, P.length xs k ω ≤ M ∧ P.stop xs k ω ≤ J) :
     let ν := Measure.pi (fun _ : Fin N => μ.toMeasure)
     (∫ ω, P.volume cost xs k ω ∂ν) ≤
       ((T : ℝ) + ∑ i ∈ range (j + 1), (P.probe i : ℝ)) * (w * q) +
@@ -85,7 +73,7 @@ theorem Schedule.integral_volume_le [Fintype V] [DecidableEq V]
       P.volume cost xs k ω ≤ P.work cost ω T j + D.indicator (fun _ => worst) ω := by
     by_cases hω : ω ∈ D
     · rw [Set.indicator_of_mem hω]
-      refine (work_mono P cost ω (hall ω).1 (hall ω).2).trans ?_
+      refine (work_mono P cost ω (hall ω hω).1 (hall ω hω).2).trans ?_
       have hnonneg : 0 ≤ P.work cost ω T j :=
         add_nonneg (sum_nonneg fun _ _ => Nat.cast_nonneg _)
           (sum_nonneg fun _ _ => sum_nonneg fun _ _ => Nat.cast_nonneg _)

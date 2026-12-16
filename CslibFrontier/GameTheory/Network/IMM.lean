@@ -7,11 +7,12 @@ Authors: Joonion Bae
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Network.IMM.Online
+public import CslibFrontier.GameTheory.Network.IMM.Execution
 public import CslibFrontier.GameTheory.Network.IMM.Parameters
-public import CslibFrontier.GameTheory.Network.TriggeringModel.Exploration
+public import CslibFrontier.GameTheory.Network.TriggeringModel
+import CslibFrontier.GameTheory.Network.IMM.Online
+import CslibFrontier.GameTheory.Network.TriggeringModel.Exploration
 import CslibFrontier.GameTheory.Network.IMM.Expectation
-import CslibFrontier.Probability.PMF.RealExpect
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -19,9 +20,10 @@ import Mathlib.Tactic.Positivity
 /-!
 # Influence maximization by martingales under the triggering model
 
-A step toward [TangShiXiao2015], Theorem 4, p. 1545. Algorithm 3 keeps the samples
-used to estimate the lower bound in Algorithm 2. Our proof controls all eligible
-prefixes simultaneously, so it also applies to the prefix selected by the algorithm.
+This module proves a step toward [TangShiXiao2015], Theorem 4, p. 1545.
+The machine running time remains open. Algorithm 3 keeps the samples used to estimate
+the lower bound in Algorithm 2. The proof controls all eligible prefixes simultaneously,
+including the one chosen by the algorithm.
 
 ## Main definitions
 
@@ -30,9 +32,19 @@ prefixes simultaneously, so it also applies to the prefix selected by the algori
 ## Main results
 
 * `TriggeringModel.imm_approx_and_expected_work` proves the approximation guarantee
-  and bounds the expected scan volume and candidate visits of the same run.
-  This count omits threshold arithmetic, indexing and the implementation of
-  triggering draws. The machine running time in Theorem 4 remains open.
+  and bounds the expected charge of the same run. A record has weight equal to
+  the sum of `max 1 (inDegree v)` over its vertices, as in `TriggeringModel.cost_rrDraw`.
+  We charge this once for generation and again for each selection using that record.
+  Every selection also incurs `n * k` candidate slots. These are abstract weights.
+  They omit input preparation, deduplication, indexing, threshold arithmetic and
+  the implementation of triggering draws.
+
+## Proof outline
+
+`Schedule.evalWith_online` transfers the joint law of seeds and counters to an independent
+tape. On this tape `measure_failure` bounds the probability of a bad stopped prefix and
+`integral_volume` bounds its expected selection charges. Generation costs at most another
+copy of that volume. The factor `66050 = 2 * 33024 + 2` also includes the candidate slots.
 
 ## References
 
@@ -52,21 +64,22 @@ variable {V : Type} [Fintype V] [Nonempty V] [DecidableEq V]
 /-- Algorithm 3 of [TangShiXiao2015], with ties resolved in the order of `xs`.
 Each draw opens entire triggering sets on first visit. For accounting we use the
 graph's predecessor lists, padding an empty row to one slot as in `cost_rrDraw`. -/
-@[expose] noncomputable def imm (xs : List V) (k : ℕ) (ε ℓ : ℝ) : PMF (Result V) :=
+noncomputable def imm (xs : List V) (k : ℕ) (ε ℓ : ℝ) : PMF (Result V) :=
   let n := Fintype.card V
   let P := schedule n k ε ℓ
   let incoming := fun v => (G.inNeighbors v).toList
   evalWith M.rrHandler (P.online (rrCost incoming) xs k (rrDraw G) (P.horizon n))
 
+omit [Nonempty V] in
 private theorem integral_charges [MeasurableSpace (Finset V)] [MeasurableSingletonClass (Finset V)]
-    (hxs : xs.toFinset = univ) (hn : 2 ≤ Fintype.card V)
-    (hk : 0 < k) (hkn : k ≤ Fintype.card V) (he : 0 < ε) (he' : ε ≤ 1) (hl : 0 < ℓ)
+    (hxs : O ⊆ xs.toFinset) (hn : 2 ≤ Fintype.card V)
+    (hk : 0 < k) (he : 0 < ε) (he' : ε ≤ 1) (hl : 0 ≤ ℓ)
     (hO : O.card = k) (hkq : (k : ℝ) ≤ Fintype.card V * hit μ O)
     (hs : ∀ v, hit μ {v} ≤ hit μ O) :
     let n := Fintype.card V
     let P := schedule n k ε ℓ
     let incoming := fun v => (G.inNeighbors v).toList
-    P.horizon n ≤ N →
+    P.probe (rounds n) ≤ N →
     (∫ ω, P.charges (rrCost incoming) xs k ω ∂Measure.pi (fun _ : Fin N => μ.toMeasure)) ≤
       66050 * ((n : ℝ) + ∑ v, (G.inDegree v : ℝ)) * (((k : ℝ) + ℓ) * log n / ε ^ 2) := by
   intro n P incoming hN
@@ -74,20 +87,15 @@ private theorem integral_charges [MeasurableSpace (Finset V)] [MeasurableSinglet
   let W := (n : ℝ) + ∑ v, (G.inDegree v : ℝ)
   let ν := Measure.pi (fun _ : Fin N => μ.toMeasure)
   let vol := P.volume (rrCost incoming) xs k (N := N)
-  obtain ⟨hK, hR, -, -⟩ := schedule_size hn hk hkn he he' hl
+  obtain ⟨hK, hR, -, -⟩ := schedule_size hn hk (hO.symm.le.trans (card_le_univ O)) he he' hl
   have hK0 : 0 ≤ K := by change 1 ≤ 2 * K at hK; linarith
   have hw : (rrCost incoming univ : ℝ) ≤ W := by
-    have rows : rrCost incoming univ ≤ Fintype.card V + ∑ v, G.inDegree v := by
-      rw [rrCost_eq_sum_inDegree incoming (G := G) (by simp [incoming])
-        (fun v => (G.inNeighbors v).nodup_toList)]
-      calc
-        _ ≤ ∑ v, (1 + G.inDegree v) :=
-          sum_le_sum fun _ _ => max_le (Nat.le_add_right _ _) (Nat.le_add_left _ _)
-        _ = _ := by rw [sum_add_distrib, sum_const, card_univ, smul_eq_mul, mul_one]
+    have rows := rrCost_univ_le_card_add_sum_inDegree incoming (G := G) (by simp [incoming])
+      (fun v => (G.inNeighbors v).nodup_toList)
     unfold W
     exact_mod_cast rows
   have hvol : (∫ ω, vol ω ∂ν) ≤ 33024 * W * K :=
-    (integral_volume incoming hxs hn hk hkn he he' hl hO hkq hs hN).trans
+    (integral_volume incoming hxs hn hk he he' hl hO hkq hs hN).trans
       (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hw (by norm_num)) hK0)
   have hpoint (ω : Fin N → Finset V) :
       P.charges (rrCost incoming) xs k ω ≤ 2 * vol ω + 2 * K * W := by
@@ -118,21 +126,21 @@ private theorem optimal (hkn : k ≤ Fintype.card V) :
   obtain ⟨U, hTU, hsU, hU⟩ := exists_subsuperset_card_eq (subset_univ T) hT hU
   exact (M.monotone_influence hTU).trans (hm U (mem_powersetCard.mpr ⟨hsU, hU⟩))
 
-private theorem confidence {n : ℕ} (hn : 2 ≤ n) (hl : 0 < ℓ) :
+private theorem confidence {n : ℕ} (hn : 2 ≤ n) (hl : 0 ≤ ℓ) :
     exp (-(ℓ * log (2 * n))) ≤ 1 / (n : ℝ) ^ ℓ := by
   have hn0 : (0 : ℝ) < n := Nat.cast_pos.mpr (by omega)
   rw [rpow_def_of_pos hn0, one_div, ← exp_neg, mul_comm ℓ]
   exact exp_le_exp.mpr (neg_le_neg (mul_le_mul_of_nonneg_right
-    (log_le_log hn0 (by linarith)) hl.le))
+    (log_le_log hn0 (by linarith)) hl))
 
-/-- Approximation and expected work for the original sample-reusing IMM algorithm.
-On every supported run it selects exactly `k` seeds. With probability at least
+/-- A step toward [TangShiXiao2015], Theorem 4. The machine running time remains open.
+On any finite triggering model on `n ≥ 2` vertices with `1 ≤ k ≤ n`, `0 < ε ≤ 1`
+and `ℓ ≥ 0`, Algorithm 3 selects exactly `k` seeds. With probability at least
 `1 - n^(-ℓ)` they achieve a `1 - 1/e - ε` fraction of the best influence.
-Work counts padded rows for generation and every selection, plus `n * k` candidate
-visits per selection. This proves the probability part of [TangShiXiao2015],
-Theorem 4 and gives a scan bound toward its expected running time. -/
+The confidence bound is informative for `ℓ > 0`. The expectation bounds the abstract
+`Schedule.charges` for generation, all selections and candidate slots. -/
 theorem imm_approx_and_expected_work (hxs : xs.toFinset = univ) (hn : 2 ≤ Fintype.card V)
-    (hk : 0 < k) (hkn : k ≤ Fintype.card V) (he : 0 < ε) (he' : ε ≤ 1) (hl : 0 < ℓ) :
+    (hk : 0 < k) (hkn : k ≤ Fintype.card V) (he : 0 < ε) (he' : ε ≤ 1) (hl : 0 ≤ ℓ) :
     let n := Fintype.card V
     let law := M.imm xs k ε ℓ
     (∀ out ∈ law.support, out.seeds.card = k ∧ 0 < out.samples ∧
@@ -144,8 +152,7 @@ theorem imm_approx_and_expected_work (hxs : xs.toFinset = univ) (hn : 2 ≤ Fint
         66050 * ((n : ℝ) + ∑ v, (G.inDegree v : ℝ)) * (((k : ℝ) + ℓ) * log n / ε ^ 2) := by
   intro n
   let P := schedule n k ε ℓ
-  obtain ⟨-, -, hb, hf⟩ := schedule_nonneg hn hkn he he' hl
-  simp only [imm, Schedule.evalWith_online _ _ _ _ _ _ _ hb, M.evalWith_rrDraw]
+  simp only [imm, Schedule.evalWith_online, M.evalWith_rrDraw]
   let μ := M.rrLaw
   have hhit (S : Finset V) : M.influence S = n * hit μ S := M.influence_eq_card_mul_rr_hit S
   let : MeasurableSpace (Finset V) := ⊤
@@ -154,6 +161,7 @@ theorem imm_approx_and_expected_work (hxs : xs.toFinset = univ) (hn : 2 ≤ Fint
   let ν := Measure.pi (fun _ : Fin N => μ.toMeasure)
   have hn0 : (0 : ℝ) < n := Nat.cast_pos.mpr Fintype.card_pos
   obtain ⟨O, hO, hmax⟩ := M.optimal hkn
+  have hx : O ⊆ xs.toFinset := hxs ▸ subset_univ O
   have hq (S : Finset V) (hS : S.card ≤ k) : hit μ S ≤ hit μ O := by
     apply (mul_le_mul_iff_right₀ hn0).mp
     rw [← hhit, ← hhit]
@@ -165,11 +173,19 @@ theorem imm_approx_and_expected_work (hxs : xs.toFinset = univ) (hn : 2 ≤ Fint
   · intro out hout
     rw [PMF.support_map] at hout
     obtain ⟨ω, -, rfl⟩ := hout
+    have ht : P.length xs k ω ≤ N := P.length_le xs k ω
     rw [Schedule.run_eq]
-    exact ⟨card_seeds P hxs hkn ω, lt_of_lt_of_le (Nat.succ_pos _) (le_max_right _ _),
-      P.length_le xs k ω hb hf⟩
-  · have fail := measure_failure (N := N) (μ := μ) hxs hn hk hkn he he' hl hO
-      (fun S h => hq S h.le) hbase le_rfl
+    refine ⟨(P.card_seeds xs k ω).trans (by rw [hxs, card_univ, min_eq_left hkn]), ?_⟩
+    change 0 < min (P.length xs k ω) N ∧ min (P.length xs k ω) N ≤ N
+    rw [min_eq_left ht]
+    exact ⟨lt_of_lt_of_le (Nat.succ_pos _) (le_max_right _ _), ht⟩
+  · have ht : P.target ≤ N * hit μ O := by
+      refine (P.target_lt_required_mul (rounds n)
+        (show 0 < 1 / (n : ℝ) by positivity)).le.trans ?_
+      exact mul_le_mul_of_nonneg_left ((div_le_iff₀' hn0).mpr
+        ((show (1 : ℝ) ≤ k by exact_mod_cast hk).trans (hbase O hO))) (Nat.cast_nonneg _)
+    have fail := measure_failure (N := N) (μ := μ) hx he hl hO
+      (fun S h => hq S h.le) hbase ht
     let E := {ω : Fin N → Finset V | hit μ (P.seeds xs k ω) < (1 - exp (-1) - ε) * hit μ O}
     have good : 1 - 1 / (n : ℝ) ^ ℓ ≤ ν.real Eᶜ := by
       rw [measureReal_compl (Set.toFinite _).measurableSet, probReal_univ]
@@ -188,8 +204,8 @@ theorem imm_approx_and_expected_work (hxs : xs.toFinset = univ) (hn : 2 ≤ Fint
     rw [hhit O, hhit, mul_left_comm]
     exact mul_le_mul_of_nonneg_left (le_of_not_gt hω) hn0.le
   · rw [PMF.tsum_map_toReal_mul _ (Set.toFinite _), tsum_fintype]
-    have hh := integral_charges (G := G) (μ := μ) (N := N) hxs hn hk hkn he he' hl hO
-      (hbase O hO) (fun v => hq {v} (by rw [card_singleton]; exact hk)) le_rfl
+    have hh := integral_charges (G := G) (μ := μ) (N := N) hx hn hk he he' hl hO
+      (hbase O hO) (fun v => hq {v} (by rw [card_singleton]; exact hk)) (le_max_left _ _)
     rw [← PMF.toMeasure_pi, _root_.PMF.integral_eq_sum] at hh
     simpa only [smul_eq_mul, Schedule.run_eq] using hh
 

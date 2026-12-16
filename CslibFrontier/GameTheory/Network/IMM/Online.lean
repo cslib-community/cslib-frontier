@@ -32,9 +32,9 @@ variable {Q : Type*} {spec : OracleSpec Q} {V : Type*} [Fintype V] [DecidableEq 
 
 /-- Sample one new block per probe, then complete the final prefix and select.
 The capacity `N` bounds the number of calls to `draw`. The schedule's horizon
-suffices for nonnegative parameters and nonempty vertex sets by `Schedule.length_le`.
-On a shorter tape, `Result.samples` records the requested length, as in `Schedule.run`. -/
-@[expose] noncomputable def Schedule.online : OracleComp spec (Result V) :=
+suffices for nonempty vertex sets by `Schedule.length_le`.
+On a shorter tape, `Result.samples` counts only the draws that fit. -/
+noncomputable def Schedule.online : OracleComp spec (Result V) :=
   loop (rounds (Fintype.card V)) 0 0 (fun _ => ∅)
 where
   /-- Append the requested number of draws starting at the current cursor. -/
@@ -47,7 +47,7 @@ where
       else pure ω
   /-- Extend the prefix to the final target if necessary, then select seeds. -/
   finish (i : ℕ) (lower spent : ℝ) (ω : Fin N → Finset V) : OracleComp spec (Result V) := do
-    let t := max (P.probe i) (⌊P.target / lower⌋₊ + 1)
+    let t := P.required i lower
     let tape ← fill (t - P.probe i) (P.probe i) ω
     return Schedule.run.finish P cost xs k tape i lower spent
   /-- Generate and test successive prefixes until success or exhaustion of the probes. -/
@@ -55,10 +55,9 @@ where
     | 0, i, spent, ω => finish i (1 / (Fintype.card V : ℝ)) spent ω
     | left + 1, i, spent, ω => do
       let tape ← fill (P.probe (i + 1) - P.probe i) (P.probe i) ω
-      let value := P.estimate xs k tape (i + 1)
-      let next := spent + scans cost tape (P.probe (i + 1)) + (Fintype.card V : ℝ) * k
-      if 1 / (2 : ℝ) ^ (i + 1) ≤ value then finish (i + 1) value next tape
-      else loop left (i + 1) next tape
+      P.afterProbe cost xs k tape (i + 1) spent
+        (fun value next => finish (i + 1) value next tape)
+        (fun next => loop left (i + 1) next tape)
 
 variable {N} (ω fresh : Fin N → Finset V)
 
@@ -125,14 +124,14 @@ private theorem evalWith_finish (i : ℕ) (lower spent : ℝ) :
       (PMF.iid (evalWith oracle draw) N).map fun ξ =>
         Schedule.run.finish P cost xs k (complete (P.probe i) ω ξ) i lower spent := by
   unfold Schedule.online.finish
-  refine evalWith_fill draw oracle ω (le_max_left _ _) _
+  refine evalWith_fill draw oracle ω (t := P.required i lower) (le_max_left _ _) _
     (fun τ => Schedule.run.finish P cost xs k τ i lower spent) ?_
   intro τ
   simp only [evalWith_pure, Schedule.run.finish, complete_scans,
     complete_take _ _ _ _ _ (min_le_left _ _)]
   exact (PMF.map_const _ _).symm
 
-private theorem evalWith_loop (hb : 0 ≤ P.pilot) (left i : ℕ) (spent : ℝ) :
+private theorem evalWith_loop (left i : ℕ) (spent : ℝ) :
     evalWith oracle (Schedule.online.loop P cost xs k draw N left i spent ω) =
       (PMF.iid (evalWith oracle draw) N).map fun ξ =>
         Schedule.run.loop P cost xs k (complete (P.probe i) ω ξ) left i spent := by
@@ -142,7 +141,7 @@ private theorem evalWith_loop (hb : 0 ≤ P.pilot) (left i : ℕ) (spent : ℝ) 
     exact evalWith_finish P cost xs k draw oracle ω _ _ _
   | succ left ih =>
     rw [Schedule.online.loop]
-    refine evalWith_fill draw oracle ω (P.probe_mono hb (Nat.le_succ i)) _
+    refine evalWith_fill draw oracle ω (P.probe_mono (Nat.le_succ i)) _
       (fun τ => Schedule.run.loop P cost xs k τ (left + 1) i spent) ?_
     intro τ
     have he (ξ) : P.estimate xs k (complete (P.probe (i + 1)) τ ξ) (i + 1) =
@@ -151,7 +150,7 @@ private theorem evalWith_loop (hb : 0 ≤ P.pilot) (left i : ℕ) (spent : ℝ) 
       split
       · rw [complete_take _ _ _ _ _ le_rfl]
       · rfl
-    simp only [Schedule.run.loop, complete_scans, he]
+    simp only [Schedule.run.loop, Schedule.afterProbe, complete_scans, he]
     split
     · exact evalWith_finish P cost xs k draw oracle τ _ _ _
     · exact ih τ _ _
@@ -160,10 +159,10 @@ variable (N)
 
 /-- The online algorithm and the independent tape yield the same joint law for
 the seed set, sample count, number of probes and accumulated charges. -/
-theorem Schedule.evalWith_online (hb : 0 ≤ P.pilot) :
+theorem Schedule.evalWith_online :
     evalWith oracle (P.online cost xs k draw N) =
       (PMF.pi (fun _ : Fin N => evalWith oracle draw)).map (P.run cost xs k) := by
-  have h := evalWith_loop P cost xs k draw oracle (fun _ : Fin N => ∅) hb
+  have h := evalWith_loop P cost xs k draw oracle (fun _ : Fin N => ∅)
     (rounds (Fintype.card V)) 0 0
   have h0 (ξ : Fin N → Finset V) : complete (P.probe 0) (fun _ => ∅) ξ = ξ := by
     funext j
