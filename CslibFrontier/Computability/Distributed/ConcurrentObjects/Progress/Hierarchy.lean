@@ -471,6 +471,16 @@ def atomicIncSystem (P : Type*) [DecidableEq P] : ProgressSystem P where
     intro s p q hact hqp
     simp only [hact, ↓reduceIte, Function.update_of_ne hqp]
 
+/-- Single-step atomic increment accepts calls initially and after any idle interval. -/
+theorem atomicIncSystem_acceptsInvocations (P : Type*) [DecidableEq P] :
+    (atomicIncSystem P).AcceptsInvocations := by
+  constructor
+  · intro p
+    exact Bool.false_ne_true
+  · intro s _ p hp
+    dsimp only [atomicIncSystem] at hp ⊢
+    exact ⟨_, Bool.eq_false_iff.mpr hp, rfl⟩
+
 /-- Single-step atomic increment is wait-free. -/
 theorem atomicIncSystem_isWaitFree (P : Type*) [DecidableEq P] :
     (atomicIncSystem P).IsWaitFree := by

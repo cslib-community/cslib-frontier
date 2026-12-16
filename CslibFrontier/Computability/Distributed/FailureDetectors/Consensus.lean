@@ -56,7 +56,7 @@ namespace Cslib.Distributed.FailureDetectors
 
 /-! ### Exact asynchronous-round resilience characterizations -/
 
-/-- Asynchronous-round step for #7503 (after
+/-- Shared-clock asynchronous-round step for #7503 (after
 [Chandra and Toueg, Theorems 6.2.3 and 6.3.1, pp. 246–248][ChandraToueg1996]): over
 `[Nontrivial V]`, `t`-resilient consensus in `FDAsyncRoundProtocol` under `IsEventuallyStrong`
 (`◇S`) is solvable if and only if `Fintype.card P ≤ 1 ∨ 2 * t < Fintype.card P`. -/
@@ -81,7 +81,7 @@ theorem exists_solvesFDAsyncRoundConsensus_eventuallyStrong_iff.{u, v} (P : Type
       exact ⟨CTState V, CTMsg V, ctRoundProtocol P V procs fallback,
         solvesFDAsyncRoundConsensus_ctRoundProtocol hprocs fallback h2t⟩
 
-/-- Asynchronous-round step for #7503 (after
+/-- Shared-clock asynchronous-round step for #7503 (after
 [Chandra and Toueg, Theorems 6.2.3 and 6.3.1, pp. 246–248][ChandraToueg1996]): over
 `[Nontrivial V]`, strengthening `◇S` to `◇P` (`IsEventuallyPerfect`) yields the identical
 asynchronous-round resilience threshold `Fintype.card P ≤ 1 ∨ 2 * t < Fintype.card P`. -/

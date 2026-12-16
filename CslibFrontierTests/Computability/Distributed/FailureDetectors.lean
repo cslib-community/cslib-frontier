@@ -203,6 +203,15 @@ theorem fin3Network_admissible :
         fin3Deliver]
       revert p; decide
 
+-- Process 2 crashes at tick 2. Uniform validity constrains its pre-crash decision too.
+example {S M : Type} {π : FDAsyncRoundProtocol (Fin 3) Bool S M}
+    (h : π.SolvesFDAsyncRoundConsensus 1 IsEventuallyStrong) :
+    π.decision fin3LateCrash2 fin3Detector id fin3Deliver (fun _ => false) 1 2 ≠ some true := by
+  intro hdec
+  obtain ⟨_, hf⟩ := h.validity fin3LateCrash2 fin3Detector id fin3Deliver (fun _ => false)
+    1 2 true hdec
+  exact Bool.false_ne_true hf
+
 theorem fin3Detector_isEventuallyStrong : IsEventuallyStrong fin3LateCrash2 fin3Detector := by
   refine ⟨⟨2, fun q hq p _ s hs => ?_⟩, ⟨2, 0, ?_, fun s hs p _ => ?_⟩⟩
   · obtain ⟨t_c, ht_c⟩ := hq

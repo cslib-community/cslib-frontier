@@ -104,8 +104,7 @@ private theorem isolated_half_decides {P V S M : Type*} [Fintype P] [DecidableEq
   obtain ⟨K, hK⟩ := hsol.termination F_c (fun _ => hC_le) H_c id partDeliver (fun _ => v)
     hadm hEP a ha_corr
   obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hK
-  obtain ⟨_, hw_eq⟩ := hsol.validity F_c (fun _ => hC_le) H_c id partDeliver (fun _ => v)
-    hadm hEP K a ha_corr w hw
+  obtain ⟨_, hw_eq⟩ := hsol.validity F_c H_c id partDeliver (fun _ => v) K a w hw
   exact ⟨K, hw_eq ▸ hw⟩
 
 /-- Transports an isolated-half decision on `A` (with complement `C` crashed) to a zero-crash run
