@@ -12,7 +12,10 @@ public import CslibFrontier.Computability.PCP.AffineProximityWordCheck
 public import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck.PathSampler
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnSAT
 import CslibFrontier.Computability.PCP.WrappedDeBruijnVerifier
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # The paired affine verifier for SAT
@@ -26,16 +29,22 @@ and the nearly linear constant-gap reduction remain under #8457.
 
 * `Cslib.PCP.wrappedDeBruijnSATVerifier`: the paired affine verifier on an input CNF.
 * `Cslib.PCP.wrappedDeBruijnSATVerifierOnTape`: its checks on a supplied tape.
+* `Cslib.PCP.wrappedDeBruijnSATVerifierRequests`: the reply-independent list of requests on
+  a supplied tape.
 * `Cslib.PCP.wrappedDeBruijnSATVerifierTapeLength`: the length of its shared tape.
 
 ## Main results
 
 * `Cslib.PCP.two_pow_wrappedDeBruijnSATVerifierTapeLength_le`: a nearly linear bound
   on the number of possible tapes.
+* `Cslib.PCP.exists_wrappedDeBruijnSATVerifierRequestCover`: nearly linearly many addresses
+  suffice to preserve the verifier's outcome distribution.
 * `Cslib.PCP.isOraclePPTOn_wrappedDeBruijnSATVerifier`: strict oracle polynomial time on
   the binary-variable CNF encoding.
 * `Cslib.PCP.eval_run_wrappedDeBruijnSATVerifier_eq_onTape`: the outcome law obtained by
   averaging the supplied-tape checks.
+* `Cslib.PCP.run_wrappedDeBruijnSATVerifierOnTape_congr`: the fixed-tape run depends only on
+  replies to the listed requests, with at most 276 entries.
 * `Cslib.PCP.wrappedDeBruijnSATVerifier_correct`: completeness and rejection in terms of SAT.
 * `Cslib.PCP.isCostBounded_wrappedDeBruijnSATVerifier`: the fair-bit and word-query budget.
 -/
@@ -92,6 +101,45 @@ def wrappedDeBruijnSATVerifierOnTape (φ : CNF ℕ)
   binaryAffineCanonicalPairedReedSolomonCheckOnTape
     wrappedDeBruijnSATVerifierInput (fun _ => 2) φ tape
 
+private theorem length_slots_wrappedDeBruijnSATVerifierInput (φ : CNF ℕ) :
+    (wrappedDeBruijnSATVerifierInput φ).slots.length = 18 := by
+  unfold wrappedDeBruijnSATVerifierInput
+  rw [wrappedDeBruijnCompiledAffineInput_eq_affineInput, wrappedDeBruijnAffineInput,
+    List.length_ofFn]
+
+/-- The formula and tape determine a list covering every query the verifier can make. -/
+def wrappedDeBruijnSATVerifierRequests (φ : CNF ℕ) (tape : List Bool) :
+    List (AffineProximityWordOp Bool Bool × List Bool) :=
+  binaryAffineCanonicalPairedRequests (wrappedDeBruijnSATVerifierInput φ) tape
+
+/-- The list has at most 276 entries. The vanishing and affine comparisons share their
+request to the comparison channel. -/
+theorem length_wrappedDeBruijnSATVerifierRequests_le (φ : CNF ℕ) (tape : List Bool) :
+    (wrappedDeBruijnSATVerifierRequests φ tape).length ≤ 276 := by
+  simpa only [wrappedDeBruijnSATVerifierRequests, length_slots_wrappedDeBruijnSATVerifierInput,
+    Nat.reduceAdd] using
+    length_binaryAffineCanonicalPairedRequests_le (wrappedDeBruijnSATVerifierInput φ) tape
+
+/-- Every oracle query of the fixed-tape SAT verifier belongs to the request list. -/
+theorem queriesSatisfy_wrappedDeBruijnSATVerifierOnTape (φ : CNF ℕ) (tape : List Bool) :
+    (wrappedDeBruijnSATVerifierOnTape φ tape).QueriesSatisfy
+      (· ∈ wrappedDeBruijnSATVerifierRequests φ tape) :=
+  queriesSatisfy_binaryAffineCanonicalPairedReedSolomonCheckOnTape
+    wrappedDeBruijnSATVerifierInput (fun _ => 2) φ tape
+
+/-- Two fixed oracles agreeing on the listed requests give identical runs on the supplied tape. -/
+theorem run_wrappedDeBruijnSATVerifierOnTape_congr (φ : CNF ℕ) (tape : List Bool)
+    {left right : AffineProximityWordOp Bool Bool × List Bool → List Bool}
+    (h : ∀ q ∈ wrappedDeBruijnSATVerifierRequests φ tape, left q = right q) :
+    (wrappedDeBruijnSATVerifierOnTape φ tape).run (fun q => pure (left q)) =
+      (wrappedDeBruijnSATVerifierOnTape φ tape).run (fun q => pure (right q)) := by
+  unfold ProbOracleComp.run
+  apply OracleComp.QueriesSatisfy.interpret_congr
+    (queriesSatisfy_wrappedDeBruijnSATVerifierOnTape φ tape)
+  rintro (q | q) hq
+  · rfl
+  · exact congrArg pure (h q hq)
+
 /-- For any fixed reply function, averaging the fixed-tape checks over uniform tapes gives
 the outcome distribution of the randomized SAT verifier. The tapes all have the declared
 shared-tape length. -/
@@ -108,17 +156,17 @@ theorem eval_run_wrappedDeBruijnSATVerifier_eq_onTape (φ : CNF ℕ)
     ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind,
     BitString.eval_sampleList]
 
+private def allVerifierRequests (φ : CNF ℕ) : List (AffineProximityWordOp Bool Bool × List Bool) :=
+  (BitString.enumList (wrappedDeBruijnSATVerifierTapeLength φ)).flatMap
+    (wrappedDeBruijnSATVerifierRequests φ)
+
 /-- Charge the shared fair-bit tape once and at most 277 external word queries. -/
 theorem isCostBounded_wrappedDeBruijnSATVerifier (φ : CNF ℕ)
     (coinCost : ℕ → ℕ) (queryCost : ℕ) :
     OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost)) (wrappedDeBruijnSATVerifier φ)
       (wrappedDeBruijnSATVerifierTapeLength φ * coinCost 1 + 277 * queryCost) := by
-  have hslots : (wrappedDeBruijnSATVerifierInput φ).slots.length = 18 := by
-    unfold wrappedDeBruijnSATVerifierInput
-    rw [wrappedDeBruijnCompiledAffineInput_eq_affineInput, wrappedDeBruijnAffineInput,
-      List.length_ofFn]
   unfold wrappedDeBruijnSATVerifier wrappedDeBruijnSATVerifierTapeLength
-  simpa only [hslots, Nat.reduceAdd] using
+  simpa only [length_slots_wrappedDeBruijnSATVerifierInput, Nat.reduceAdd] using
     isCostBounded_binaryAffineCanonicalPairedReedSolomonRandomCheck
       wrappedDeBruijnSATVerifierInput (fun _ => 2) φ coinCost queryCost
 
@@ -220,5 +268,34 @@ theorem two_pow_wrappedDeBruijnSATVerifierTapeLength_le :
       [[false], [true]] (wrappedDeBruijnSATVerifierAccepts φ) 0 0
   exact two_pow_reedSolomonTapeBudget_le_of_threshold_le (rank := rank) (size := size)
     (by decide : K.size ≤ 28) hpos hrank hthreshold
+
+/-- A set of nearly linearly many channel-address pairs suffices for the randomized verifier.
+Any two fixed reply functions agreeing on the set induce the same outcome distribution. -/
+theorem exists_wrappedDeBruijnSATVerifierRequestCover :
+    ∃ C : ℕ, ∀ φ : CNF ℕ,
+      let size := φ.length + φ.vars.length
+      ∃ requests : Finset (AffineProximityWordOp Bool Bool × List Bool),
+        requests.card ≤ C * (size + 1) * (size.size + 1) ^ 6 ∧
+        ∀ left right : AffineProximityWordOp Bool Bool × List Bool → List Bool,
+          (∀ q ∈ requests, left q = right q) →
+          ProbComp.eval ((wrappedDeBruijnSATVerifier φ).run (fun q => pure (left q))) =
+            ProbComp.eval ((wrappedDeBruijnSATVerifier φ).run (fun q => pure (right q))) := by
+  classical
+  obtain ⟨C, hC⟩ := two_pow_wrappedDeBruijnSATVerifierTapeLength_le
+  refine ⟨276 * C, fun φ => ⟨(allVerifierRequests φ).toFinset, ?_, ?_⟩⟩
+  · have hlength : (allVerifierRequests φ).length ≤
+        2 ^ wrappedDeBruijnSATVerifierTapeLength φ * 276 := by
+      simpa only [allVerifierRequests, BitString.length_enumList] using
+        List.length_flatMap_le (l := BitString.enumList (wrappedDeBruijnSATVerifierTapeLength φ))
+          (fun tape _ => length_wrappedDeBruijnSATVerifierRequests_le φ tape)
+    refine (List.toFinset_card_le _).trans (hlength.trans ?_)
+    simpa only [Nat.mul_comm _ 276, Nat.mul_assoc] using Nat.mul_le_mul_left 276 (hC φ)
+  · intro left right h
+    simp only [eval_run_wrappedDeBruijnSATVerifier_eq_onTape]
+    refine PMF.bind_congr_on_support _ _ _ fun tape htape => ?_
+    apply congrArg ProbComp.eval
+    refine run_wrappedDeBruijnSATVerifierOnTape_congr φ tape fun q hq => ?_
+    exact h q (List.mem_toFinset.mpr (List.mem_flatMap.mpr
+      ⟨tape, BitString.mem_enumList.mpr (BitString.length_of_mem_support_uniformList htape), hq⟩))
 
 end Cslib.PCP
