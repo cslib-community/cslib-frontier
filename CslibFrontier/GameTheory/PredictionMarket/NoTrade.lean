@@ -397,17 +397,6 @@ theorem infoWithPrice_eq_combinedPartition_of_isFullyRevealing {π : ι → Seto
 
 variable [Fintype Ω]
 
-/-- Price fixed point underlying **Rational Expectations Equilibrium**
-[PennockSami2007, Definition 26.2, p. 656]: given
-valuation functions `v : ι → Ω → ℝ` and a market-clearing operator
-`clearPrice : (ι → Ω → ℝ) → Ω → ℝ` computing the clearing price from agents' effective valuations
-`ṽ_i(ω) = E[v_i | π_i(ω), P*(ω)]`, a price mapping `Pstar : Ω → ℝ` is a rational expectations
-equilibrium if `clearPrice ṽ ω = Pstar ω` in every state `ω`. -/
-@[expose] def IsPriceFixedPoint (P : Ω → ℝ) (π : ι → Setoid Ω) (v : ι → Ω → ℝ)
-    (clearPrice : (ι → Ω → ℝ) → Ω → ℝ) (Pstar : Ω → ℝ) : Prop :=
-  ∀ ω : Ω,
-    clearPrice (fun i ω' => condExp P (infoCell (infoWithPrice π Pstar i) ω') (v i)) ω = Pstar ω
-
 /-- A pointwise rational expectations equilibrium has a full-support prior and a clearing
 operator respecting unanimous valuations. The fixed-point equation alone allows a constant
 operator returning the proposed price on every input. -/
@@ -415,12 +404,14 @@ structure IsREE (P : Ω → ℝ) (π : ι → Setoid Ω) (v : ι → Ω → ℝ)
     (clearPrice : (ι → Ω → ℝ) → Ω → ℝ) (Pstar : Ω → ℝ) : Prop where
   /-- The prior is a probability distribution. -/
   prior : IsMixedStrategy P
-  /-- Every information cell used in the pointwise equation has positive mass. -/
+  /-- Every state has positive prior probability (full support on the state space). -/
   fullSupport : ∀ ω, 0 < P ω
-  /-- A unanimous valuation clears at the agreed price. -/
+  /-- A unanimous valuation clears at the agreed price. This constrains unanimous profiles only;
+  it does not rule out a clearing operator that echoes `Pstar` on disagreement. -/
   unanimous : ∀ (g : ι → Ω → ℝ) ω c, (∀ i, g i ω = c) → clearPrice g ω = c
   /-- Posterior valuations clear at the proposed price. -/
-  fixed : IsPriceFixedPoint P π v clearPrice Pstar
+  fixed : ∀ ω : Ω,
+    clearPrice (fun i ω' => condExp P (infoCell (infoWithPrice π Pstar i) ω') (v i)) ω = Pstar ω
 
 /-- **Omniscient forecast and belief agreement under fully revealing prices**
 [PennockSami2007, §26.2.2.3, p. 657]: if `Pstar` is fully revealing, then every agent `i` assigns
@@ -434,7 +425,8 @@ theorem condExp_infoWithPrice_eq_omniscient_of_isFullyRevealing (P : Ω → ℝ)
 
 /-- **Strong-form efficient market characterization of a fully revealing REE**
 [PennockSami2007, §26.2.2.3, pp. 656–657]: for a common-value security `f` and any clearing
-operator that outputs `c` whenever all agents value the security at `c`, a fully revealing price
+full-support common prior and a clearing operator that outputs `c` whenever all agents value the
+security at `c`, a fully revealing price
 mapping `Pstar` is a rational expectations equilibrium if and only if `Pstar ω` equals the
 omniscient forecast `E[f | π̂(ω)]` in every state `ω`. -/
 theorem isREE_commonValue_iff_omniscient_of_isFullyRevealing {P : Ω → ℝ} {π : ι → Setoid Ω}

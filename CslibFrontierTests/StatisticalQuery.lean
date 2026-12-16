@@ -132,7 +132,7 @@ example (n : ℕ) (hn : 1 ≤ n) (A : Algorithm (Fin n → Bool)) (q : ℕ) (hq 
     (by
       rw [hcard]
       calc 2 = 2 ^ 1 := (pow_one 2).symm
-        _ ≤ 2 ^ n := Nat.pow_le_pow_right two_pos hn) hτ
+        _ ≤ 2 ^ n := Nat.pow_le_pow_right two_pos hn)
   rw [hcard, Nat.cast_pow, Nat.cast_ofNat] at h
   exact h
 
@@ -148,7 +148,7 @@ example (n : ℕ) (A : Algorithm (Fin n → Bool)) (q : ℕ) (hq : A.IsQueryBoun
   have h := hA.card_mul_sq_sub_one_le_two_mul_add_one hq
     (f := fun S : Finset (Fin n) => parityOn S) (fun S => ⟨S, rfl⟩) (fun S T hST => by
       rw [corr_uniformOfFintype_parityOn, ite_eq_right hST]
-      positivity) hτ (by linarith) (by linarith)
+      positivity) (by linarith) (by linarith)
   rw [hcard, Nat.cast_pow, Nat.cast_ofNat] at h
   exact h
 

@@ -242,7 +242,7 @@ private theorem contPayoff₂_grimK {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ 
 for `0 ≤ δ < 1`, `(grimK k, grimK k)` is an SPNE if and only if `1 + δ ^ (k + 1) ≤ 2 * δ`. -/
 theorem isSPNE_grimK_iff {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) (k : ℕ) :
     IsSPNE δ (grimK k) (grimK k) ↔ 1 + δ ^ (k + 1) ≤ 2 * δ := by
-  rw [isSPNE_iff_noOneShotDev hδ₀ hδ₁]
+  rw [isSPNE_iff_noOneShotDev]
   refine ⟨fun h => ?_, fun hδ => ?_⟩
   · have hosd := h.2.1 [] .defect
     rw [contPayoff₁_grimK hδ₀ hδ₁, contPayoff₁_grimK hδ₀ hδ₁, grimKState_snoc] at hosd
@@ -284,8 +284,10 @@ theorem isSPNE_grimK_iff {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) (k : �
 
 /-- Any finite punishment length `k` requires a strictly higher discount factor than Grim's
 `1 / 2` ([FriedmanResnickSami2007, §27.2, p. 681]). -/
-theorem half_lt_of_isSPNE_grimK {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) {k : ℕ}
+theorem half_lt_of_isSPNE_grimK {δ : ℝ} {k : ℕ}
     (h : IsSPNE δ (grimK k) (grimK k)) : 1 / 2 < δ := by
+  have hδ₀ := h.1.1
+  have hδ₁ := h.1.2
   have hle := (isSPNE_grimK_iff hδ₀ hδ₁ k).mp h
   have hpos : 0 < δ := by
     by_contra hle0
@@ -297,11 +299,14 @@ theorem half_lt_of_isSPNE_grimK {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1)
   linarith
 
 /-- One-period punishment (`k = 1`) is never an SPNE for any `0 ≤ δ < 1` on NRTV's payoffs. -/
-theorem not_isSPNE_grimK_one {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) :
+theorem not_isSPNE_grimK_one {δ : ℝ} :
     ¬ IsSPNE δ (grimK 1) (grimK 1) := by
-  rw [isSPNE_grimK_iff hδ₀ hδ₁]
+  intro h
+  have hδ₀ := h.1.1
+  have hδ₁ := h.1.2
+  have h := (isSPNE_grimK_iff hδ₀ hδ₁ 1).mp h
   simp only [Nat.reduceAdd]
-  nlinarith [sq_pos_of_pos (sub_pos.mpr hδ₁)]
+  nlinarith [h, sq_pos_of_pos (sub_pos.mpr hδ₁)]
 
 /-! ### Finite-state stationary Markov repeated-game framework -/
 

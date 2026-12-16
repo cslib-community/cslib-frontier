@@ -916,12 +916,12 @@ example : IsMonopolyPrice unif (1 / 2) := by
 reserve `φ⁻¹(1/3)` equals `2 / 3`, and `VA_{2/3}` dominates reserve-free Vickrey in expected seller
 profit. -/
 example :
-    reserveInfimum (fun z => virtualValue unif (fun _ => 1) z - 1 / 3) = 2 / 3 ∧
+    reservePrice (fun z => virtualValue unif (fun _ => 1) z - 1 / 3) = 2 / 3 ∧
       ∫ v : Fin 2 → ℝ, ((∑ i, Vickrey.mechanism.payment v i) -
           (1 / 3) * ∑ i, Vickrey.mechanism.allocation v i)
           ∂Measure.pi (fun _ => unif) ≤
         ∫ v : Fin 2 → ℝ,
-          ((∑ i, max (reserveInfimum fun z => virtualValue unif (fun _ => 1) z - 1 / 3)
+          ((∑ i, max (reservePrice fun z => virtualValue unif (fun _ => 1) z - 1 / 3)
               (highestOtherBid v i) *
             reserveAllocation (fun z => virtualValue unif (fun _ => 1) z - 1 / 3) v i) -
           (1 / 3) * ∑ i, reserveAllocation (fun z => virtualValue unif (fun _ => 1) z - 1 / 3) v i)
@@ -941,7 +941,7 @@ example :
         constructor <;> intro _ <;> linarith
     exact ⟨by norm_num, fun v hv => (hiff v (by linarith)).2 hv.le,
       fun v hv0 hv => (hiff v hv0.le).1 hv⟩
-  have hr : reserveInfimum φ₀ = 2 / 3 :=
+  have hr : reservePrice φ₀ = 2 / 3 :=
     (isReserveThreshold_reservePrice hmono ⟨2, by norm_num, hthresh23.2.1 2 (by norm_num)⟩).unique
       hthresh23
   exact ⟨hr, Vickrey.integral_profit_le_sellerReserve (ι := Fin 2) hasValueDensity_uniform
@@ -1148,7 +1148,7 @@ example :
       (∫ v, ((∑ i, halfLottery.payment v i) - (1 / 3) * ∑ i, halfLottery.allocation v i)
           ∂Measure.pi (fun _ => unif) ≤
         ∫ v : Fin 1 → ℝ, ((∑ i, max
-            (reserveInfimum fun z => virtualValue unif (fun _ => 1) z - 1 / 3)
+            (reservePrice fun z => virtualValue unif (fun _ => 1) z - 1 / 3)
             (highestOtherBid v i) *
           reserveAllocation (fun z => virtualValue unif (fun _ => 1) z - 1 / 3) v i) -
           (1 / 3) * ∑ i, reserveAllocation (fun z => virtualValue unif (fun _ => 1) z - 1 / 3) v i)

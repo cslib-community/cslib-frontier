@@ -81,23 +81,9 @@ variable {W Z : Type*}
 
 /-- The **true risk** `L_D(w) = ∫ ℓ w z ∂D` of a hypothesis `w` under a distribution `D` on
 examples: the expected loss [ShalevShwartzBenDavid2014, (3.3)]. It is `0` when `ℓ w` is not
-`D`-integrable. Use `extendedRisk` to compare nonnegative losses without integrability. -/
+`D`-integrable. -/
 noncomputable def trueRisk [MeasurableSpace Z] (ℓ : W → Z → ℝ) (D : Measure Z) (w : W) : ℝ :=
   ∫ z, ℓ w z ∂D
-
-/-- Expected nonnegative loss, retaining infinite risk. Supply nonnegativity when relating
-this integral of the positive part to the real-valued risk. -/
-noncomputable def extendedRisk [MeasurableSpace Z] (ℓ : W → Z → ℝ) (D : Measure Z)
-    (w : W) : ENNReal :=
-  ∫⁻ z, ENNReal.ofReal (ℓ w z) ∂D
-
-/-- Integrable nonnegative losses have the same risk in both interfaces. -/
-theorem ofReal_trueRisk [MeasurableSpace Z] {ℓ : W → Z → ℝ} {D : Measure Z} {w : W}
-    (hn : ∀ᵐ z ∂D, 0 ≤ ℓ w z) (hi : Integrable (ℓ w) D) :
-    ENNReal.ofReal (trueRisk ℓ D w) = extendedRisk ℓ D w := by
-  rw [trueRisk, extendedRisk, integral_eq_lintegral_of_nonneg_ae hn hi.aestronglyMeasurable,
-    ENNReal.ofReal_toReal ((lintegral_ofReal_ne_top_iff_integrable
-      hi.aestronglyMeasurable hn).2 hi)]
 
 theorem trueRisk_def [MeasurableSpace Z] (ℓ : W → Z → ℝ) (D : Measure Z) (w : W) :
     trueRisk ℓ D w = ∫ z, ℓ w z ∂D := by

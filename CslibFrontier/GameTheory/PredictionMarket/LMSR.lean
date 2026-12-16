@@ -300,8 +300,8 @@ theorem sub_lmsrCost_eq_mul_log_lmsrPrice [Nonempty Ω] {b : ℝ} (hb : 0 < b) (
 log-score gap) between the induced softmax distributions `lmsrPrice b q₁` and `lmsrPrice b q₂`. -/
 theorem lmsrCost_bregmanDivergence_eq [Nonempty Ω] {b : ℝ} (hb : 0 < b) (q₁ q₂ : Ω → ℝ) :
     bregmanDivergence (lmsrCost b) (lmsrPrice b) q₂ q₁ =
-      b * ((rawLogScore Ω).expectedScore (lmsrPrice b q₁) (lmsrPrice b q₁) -
-        (rawLogScore Ω).expectedScore (lmsrPrice b q₁) (lmsrPrice b q₂)) := by
+      b * ((logScore Ω).expectedScore (lmsrPrice b q₁) (lmsrPrice b q₁) -
+        (logScore Ω).expectedScore (lmsrPrice b q₁) (lmsrPrice b q₂)) := by
   rw [bregmanDivergence_apply, ← one_mul (lmsrCost b q₂ - lmsrCost b q₁), ← sum_lmsrPrice b q₁,
     sum_mul]
   simp only [dotProduct, Pi.sub_apply, ScoringRule.expectedScore_apply, logScore_score, mul_sub,
@@ -347,7 +347,7 @@ Hanson's scaled logarithmic market scoring rule from `lmsrPrice b q₁` to `lmsr
 theorem lmsrTraderPayoff_eq_msrStepPayoff [Nonempty Ω] {b : ℝ} (hb : 0 < b)
     (q₁ q₂ : Ω → ℝ) (ω : Ω) :
     lmsrTraderPayoff b q₁ q₂ ω =
-      msrStepPayoff ((rawLogScore Ω).affine b 0) (lmsrPrice b q₁) (lmsrPrice b q₂) ω := by
+      msrStepPayoff ((logScore Ω).affine b 0) (lmsrPrice b q₁) (lmsrPrice b q₂) ω := by
   simp only [lmsrTraderPayoff_apply, msrStepPayoff_apply, ScoringRule.affine_score,
     logScore_score, Pi.zero_apply, add_zero]
   linarith [sub_lmsrCost_eq_mul_log_lmsrPrice hb q₁ ω, sub_lmsrCost_eq_mul_log_lmsrPrice hb q₂ ω]
@@ -358,7 +358,7 @@ cumulative logarithmic MSR payoffs (and telescope to `lmsrTraderPayoff b (qs 0) 
 theorem sum_lmsrTraderPayoff_eq_msrTotalPayoff [Nonempty Ω] {b : ℝ} (hb : 0 < b)
     (qs : ℕ → Ω → ℝ) (T : ℕ) (ω : Ω) :
     ∑ t ∈ range T, lmsrTraderPayoff b (qs t) (qs (t + 1)) ω =
-      msrTotalPayoff ((rawLogScore Ω).affine b 0) (fun t => lmsrPrice b (qs t)) T ω :=
+      msrTotalPayoff ((logScore Ω).affine b 0) (fun t => lmsrPrice b (qs t)) T ω :=
   sum_congr rfl fun t _ => lmsrTraderPayoff_eq_msrStepPayoff hb (qs t) (qs (t + 1)) ω
 
 /-- Path independence of LMSR trading: cumulative net payoff across any sequence `qs 0, …, qs T`
@@ -380,7 +380,7 @@ theorem exists_shares_lmsrTraderPayoff_eq_msrStepPayoff [Nonempty Ω] {b : ℝ} 
     {ps : ℕ → Ω → ℝ} (hps : ∀ t, ps t ∈ openProbSimplex Ω) :
     ∃ qs : ℕ → Ω → ℝ, (∀ t, lmsrPrice b (qs t) = ps t) ∧
       ∀ t ω, lmsrTraderPayoff b (qs t) (qs (t + 1)) ω =
-        msrStepPayoff ((rawLogScore Ω).affine b 0) (ps t) (ps (t + 1)) ω := by
+        msrStepPayoff ((logScore Ω).affine b 0) (ps t) (ps (t + 1)) ω := by
   refine ⟨fun t ω => b * Real.log (ps t ω), fun t => lmsrPrice_log_eq hb (hps t), fun t ω => ?_⟩
   rw [lmsrTraderPayoff_eq_msrStepPayoff hb, lmsrPrice_log_eq hb (hps t),
     lmsrPrice_log_eq hb (hps (t + 1))]

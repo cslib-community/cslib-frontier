@@ -74,7 +74,7 @@ namespace Cslib.Privacy
 universe u v w
 
 /-- A mechanism `M : D → PMF R` is `(α, ε)`-Rényi differentially private relative to `Adj` when
-`1 < α`, `0 ≤ ε`, and `renyiDiv order (M x) (M y) ≤ ofReal ε` for all `Adj x y`
+`1 < α`, `0 ≤ ε`, and `renyiDiv α (M x) (M y) ≤ ofReal ε` for all `Adj x y`
 [Mironov2017, Definition 4]. -/
 structure RenyiDifferentiallyPrivate {D : Type u} {R : Type v}
     (Adj : D → D → Prop) (M : D → PMF R) (α ε : ℝ) : Prop where
@@ -83,7 +83,7 @@ structure RenyiDifferentiallyPrivate {D : Type u} {R : Type v}
   /-- The privacy budget is nonnegative. -/
   budget : 0 ≤ ε
   /-- Every adjacent pair meets the divergence bound. -/
-  bound : ∀ ⦃x y⦄, Adj x y → Probability.PMF.renyiDiv order (M x) (M y) ≤ ENNReal.ofReal ε
+  bound : ∀ ⦃x y⦄, Adj x y → Probability.PMF.renyiDiv α (M x) (M y) ≤ ENNReal.ofReal ε
 
 namespace RenyiDifferentiallyPrivate
 

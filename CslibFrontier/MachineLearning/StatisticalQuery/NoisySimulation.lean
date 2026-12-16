@@ -405,12 +405,12 @@ finite-sample semantic simulation step after [Kearns1998] and [AngluinLaird1988]
 `2 * q * exp (-m * (1 - 2 * η)² * τ² / 2)`. -/
 theorem Learns.toOuterMeasure_lt_disagreement_simulateNoisy_le [Fintype X] {A : Algorithm X}
     {D : PMF X} {C : ConceptClass X Bool} {τ ε : ℝ} (hA : Learns A D C τ ε) {q : ℕ}
-    (hq : OracleComp.IsQueryBounded A q) (hτ : 0 ≤ τ) {c : X → Bool} (hc : c ∈ C)
+    (hq : OracleComp.IsQueryBounded A q) {c : X → Bool} (hc : c ∈ C)
     {η : ℝ} (hη0 : 0 ≤ η) (hη1 : η ≤ 1) (hη : η ≠ 1 / 2) (m : ℕ) (hm : 0 < m) :
     (PMF.pi fun _ : Fin q => PMF.pi fun _ : Fin m => noisyLabelled D c η hη0 hη1).toOuterMeasure
       {b | ε < disagreement D c (simulateNoisy η q b A)} ≤
         q * ENNReal.ofReal (2 * Real.exp (-(m * (1 - 2 * η) ^ 2 * τ ^ 2) / 2)) :=
-  toOuterMeasure_lt_disagreement_simulateNoisy_of_bias_le hA hq hc hη0 hη1 hη0 hη1 hη hτ
+  toOuterMeasure_lt_disagreement_simulateNoisy_of_bias_le hA hq hc hη0 hη1 hη0 hη1 hη hA.1
     (by simp) m hm
 
 /-! ### Unknown-noise-rate simulation -/
@@ -591,8 +591,7 @@ theorem Learns.toOuterMeasure_lt_disagreement_simulateUnknownNoise_le [Fintype X
   have hη1 : η ≤ 1 := by linarith
   have hpos_b : 0 < 1 - 2 * η_b := by linarith
   have hKR : (0 : ℝ) < K := Nat.cast_pos.mpr hK
-  have hτ : 0 ≤ τ := nonneg_of_mul_nonneg_right (by linarith : 0 ≤ ((K : ℝ) * (1 - 2 * η_b)) * τ)
-    (mul_pos hKR hpos_b)
+  have hτ : 0 ≤ τ := hA.1
   have hε : 0 ≤ ε := by
     have hdis := hA.learnsStateless.2 c hc (expect D c) fun φ => by simp [hτ]
     linarith [disagreement_nonneg D c (run A (expect D c))]

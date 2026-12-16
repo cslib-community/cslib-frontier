@@ -896,7 +896,7 @@ theorem integrable_sellerCost {ι : Type*} [Fintype ι] {μ : ι → Measure ℝ
 
 When bidders are i.i.d. with a regular distribution `(μ, f, h)` and the seller values keeping the
 item at `v₀ ≥ 0` (so seller profit is `∑ᵢ pᵢ(v) − v₀ ∑ᵢ xᵢ(v)`), the deterministic Vickrey auction
-with shifted reserve `r = reserveInfimum (fun z => virtualValue μ f z - v₀)` (`VA_{φ⁻¹(v₀)}`) is
+with shifted reserve `r = reservePrice (fun z => virtualValue μ f z - v₀)` (`VA_{φ⁻¹(v₀)}`) is
 DSIC, IR, charges winners `max(r, highestOtherBid b i)`, and achieves expected seller profit at
 least that of every DSIC, IR (possibly randomized) single-item mechanism with allocations in
 `singleItemSimplex`. For irregular or asymmetric distributions, see
@@ -908,7 +908,7 @@ theorem integral_profit_le_sellerReserve {ι : Type*} [Fintype ι] [LinearOrder 
     (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemSimplex)
     (hMm : ∀ i, Measurable fun v => M.allocation v i) :
     ∫ v, ((∑ i, M.payment v i) - v₀ * ∑ i, M.allocation v i) ∂Measure.pi (fun _ : ι => μ) ≤
-      ∫ v, ((∑ i, max (reserveInfimum fun z => virtualValue μ f z - v₀) (highestOtherBid v i) *
+      ∫ v, ((∑ i, max (reservePrice fun z => virtualValue μ f z - v₀) (highestOtherBid v i) *
           reserveAllocation (fun z => virtualValue μ f z - v₀) v i) -
         v₀ * ∑ i, reserveAllocation (fun z => virtualValue μ f z - v₀) v i)
         ∂Measure.pi (fun _ : ι => μ) := by
@@ -921,7 +921,7 @@ theorem integral_profit_le_sellerReserve {ι : Type*} [Fintype ι] [LinearOrder 
     have hh_le : h ≤ max h 1 + v₀ := by linarith [le_max_left h 1]
     simp only [φ₀, hμ.virtualValue_eq_self hh_le]
     linarith [le_max_right h 1]
-  have hthresh : IsReserveThreshold φ₀ (reserveInfimum φ₀) :=
+  have hthresh : IsReserveThreshold φ₀ (reservePrice φ₀) :=
     isReserveThreshold_reservePrice hφ₀_mono hφ₀_ne
   have hB_M : ∀ v, 0 ≤ v → ∀ i, |M.allocation v i| ≤ 1 :=
     fun v hv => abs_le_one_of_mem_singleItemSimplex (hMX v hv)
@@ -937,7 +937,7 @@ theorem integral_profit_le_sellerReserve {ι : Type*} [Fintype ι] [LinearOrder 
   have heq_R := hdsic_R.integral_profit_eq_virtualSurplus_sub_cost
     (myerson_isNormalized _) (fun _ => hμ) hRm hB_R (c := fun y => v₀ * ∑ i, y i) hc_R
   dsimp only [myerson] at heq_R
-  have hpay_eq : ∫ v, ((∑ i, max (reserveInfimum φ₀) (highestOtherBid v i) *
+  have hpay_eq : ∫ v, ((∑ i, max (reservePrice φ₀) (highestOtherBid v i) *
         reserveAllocation φ₀ v i) - v₀ * ∑ i, reserveAllocation φ₀ v i)
         ∂Measure.pi (fun _ : ι => μ) =
       ∫ v, ((∑ i, myersonPayment (reserveAllocation φ₀) v i) -
@@ -980,13 +980,13 @@ density (`HasValueDensity`), `μ([p, ∞)) = μ((p, ∞)) = 1 − F(p)`. -/
   0 ≤ pStar ∧ ∀ p, 0 ≤ p → p * μ.real (Ici p) ≤ pStar * μ.real (Ici pStar)
 
 /-- For a regular distribution with density `f` on `[0, h]`, the virtual-valuation reserve price
-`reserveInfimum (virtualValue μ f)` (`φ⁻¹(0)`) is a monopoly sale price ([HartlineKarlin2007],
+`reservePrice (virtualValue μ f)` (`φ⁻¹(0)`) is a monopoly sale price ([HartlineKarlin2007],
 Example 13.16 and Theorem 13.18, p. 338: `opt(F) = φ⁻¹(0)`). -/
 theorem IsRegular.isMonopolyPrice_reservePrice {μ : Measure ℝ} [IsFiniteMeasure μ] {f : ℝ → NNReal}
     {h : ℝ} (hreg : IsRegular μ f h) (hμ : HasValueDensity μ f h) :
-    IsMonopolyPrice μ (reserveInfimum (virtualValue μ f)) := by
+    IsMonopolyPrice μ (reservePrice (virtualValue μ f)) := by
   have hnull := hμ.nullSingletonClass
-  set r := reserveInfimum (virtualValue μ f)
+  set r := reservePrice (virtualValue μ f)
   have hr : IsReserveThreshold (virtualValue μ f) r := hreg.isReserveThreshold hμ
   refine ⟨hr.1, fun p hp => ?_⟩
   rw [measureReal_congr (Ioi_ae_eq_Ici (μ := μ) (a := p)).symm,

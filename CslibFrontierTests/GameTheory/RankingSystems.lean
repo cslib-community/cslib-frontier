@@ -276,10 +276,10 @@ example :
         (asymmetricBinaryModel.scoringPeerTransfer (quadraticScore (Fin 2)) r)
         (PeerPredictionModel.truthfulStrategy (Fin 3)) {0} 1 1 h 0 ∧
     asymmetricBinaryModel.sequentialInterimTransfer
-        (asymmetricBinaryModel.sequentialScoringTransfer (rawLogScore (Fin 2)) obs r)
+        (asymmetricBinaryModel.sequentialScoringTransfer (logScore (Fin 2)) obs r)
         (PeerPredictionModel.truthfulStrategy (Fin 3)) (obs 1) 1 1 h 0 <
       asymmetricBinaryModel.sequentialInterimTransfer
-        (asymmetricBinaryModel.sequentialScoringTransfer (rawLogScore (Fin 2)) obs r)
+        (asymmetricBinaryModel.sequentialScoringTransfer (logScore (Fin 2)) obs r)
         (PeerPredictionModel.truthfulStrategy (Fin 3)) (obs 1) 1 1 h 1 ∧
     asymmetricBinaryModel.sequentialInterimTransfer
         (asymmetricBinaryModel.sequentialScoringTransfer (quadraticScore (Fin 2)) obs r)

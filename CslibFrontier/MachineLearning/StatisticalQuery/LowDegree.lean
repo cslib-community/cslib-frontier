@@ -252,7 +252,7 @@ theorem isQueryBounded_lowDegree (t : ℕ) :
 
 /-- **The low-degree algorithm learns from statistical queries** [LinialMansourNisan1993]
 [Kearns1998, Section 6]. Let `N` be the number of sets of at most `t` coordinates. Under the
-uniform distribution with tolerance `τ`, the low-degree algorithm of degree `t` learns, with error
+uniform distribution with nonnegative tolerance `τ`, the low-degree algorithm of degree `t` learns, with error
 `N τ² + κ`, every class of Boolean functions whose Fourier weight, read as signs, on the sets of
 more than `t` coordinates is at most `κ`. -/
 theorem learns_lowDegree (t : ℕ) {C : ConceptClass (ι → Bool) Bool} {τ κ : ℝ}
@@ -272,7 +272,7 @@ theorem learns_lowDegree (t : ℕ) {C : ConceptClass (ι → Bool) Bool} {τ κ 
   exact add_le_add le_rfl (hC c hc)
 
 /-- **Parities on at most `t` coordinates are learnable from statistical queries.** Under the
-uniform distribution with tolerance `τ`, the low-degree algorithm of degree `t` learns the parities
+uniform distribution with nonnegative tolerance `τ`, the low-degree algorithm of degree `t` learns the parities
 on at most `t` coordinates with error `N τ²`, where `N` is the number of sets of at most `t`
 coordinates: about `n ^ t` queries of tolerance about `n ^ {-t/2}` suffice, whereas the parities on
 all `n` coordinates need `2 ^ {Ω(n)}` queries or tolerance `2 ^ {-Ω(n)}`

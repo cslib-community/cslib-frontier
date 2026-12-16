@@ -48,7 +48,7 @@ example : PACLearning.IsPACLearnerFor (1 * 40) ⟨1 / 4, by norm_num, by norm_nu
     ⟨1 / 2, by norm_num, by norm_num⟩ constants (realizable (PMF.pure ()) constants) := by
   refine (signLearner_learns.mono subset_rfl (by norm_num) le_rfl
     (by norm_num : (0 : ℝ) ≤ (1 / 4 : ℝ≥0))
-    |>.isPACLearnerFor signLearner_isQueryBounded (by norm_num) ?_)
+    |>.isPACLearnerFor signLearner_isQueryBounded ?_)
   have h5 : (6 : ℝ) ≤ Real.exp 5 := by
     have := Real.add_one_le_exp (5 : ℝ)
     linarith
@@ -103,7 +103,7 @@ example (m : ℕ) (ε δ : Set.Ioo (0 : ℝ≥0) 1) (hε : (1 / 4 : ℝ) ≤ ε.
   have hq := isQueryBounded_lowDegree (ι := Fin 3) 1
   rw [card_filter_card_le_one] at hq
   refine (h.mono subset_rfl (by norm_num) le_rfl ?_).isPACLearnerFor hq
-    (by norm_num) (by exact_mod_cast hm)
+    (by exact_mod_cast hm)
   norm_num
   linarith
 

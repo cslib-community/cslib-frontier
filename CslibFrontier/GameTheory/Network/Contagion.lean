@@ -182,31 +182,51 @@ variable {V : Type*} (p : CoordinationPayoffs) (G : SimpleGraph V)
 
 /-- Payoff to vertex `v` from choosing old behavior `A` when the set of `B`-adopters is `S`. -/
 noncomputable def payoffA [G.LocallyFinite] (S : Set V) (v : V) : ℝ :=
-  p.uAA * ((G.neighborSet v \ S).ncard : ℝ) + p.uAB * ((G.neighborSet v ∩ S).ncard : ℝ)
+  p.uAA * (((G.neighborFinset v).filter fun w => w ∉ S).card : ℝ) +
+    p.uAB * (((G.neighborFinset v).filter fun w => w ∈ S).card : ℝ)
 
 /-- Payoff to vertex `v` from choosing new behavior `B` when the set of `B`-adopters is `S`. -/
 noncomputable def payoffB [G.LocallyFinite] (S : Set V) (v : V) : ℝ :=
-  p.uBA * ((G.neighborSet v \ S).ncard : ℝ) + p.uBB * ((G.neighborSet v ∩ S).ncard : ℝ)
+  p.uBA * (((G.neighborFinset v).filter fun w => w ∉ S).card : ℝ) +
+    p.uBB * (((G.neighborFinset v).filter fun w => w ∈ S).card : ℝ)
 
 variable [G.LocallyFinite]
 
 theorem payoffA_def (S : Set V) (v : V) :
     p.payoffA G S v =
       p.uAA * ((G.neighborSet v \ S).ncard : ℝ) + p.uAB * ((G.neighborSet v ∩ S).ncard : ℝ) := by
-  rfl
+  have hnot : ((G.neighborFinset v).filter fun w => w ∉ S).card =
+      (G.neighborSet v \ S).ncard := by
+    rw [← Set.ncard_coe_finset]
+    exact congrArg Set.ncard (Set.ext fun w => by simp [SimpleGraph.mem_neighborSet])
+  have hmem : ((G.neighborFinset v).filter fun w => w ∈ S).card =
+      (G.neighborSet v ∩ S).ncard := by
+    rw [← Set.ncard_coe_finset]
+    exact congrArg Set.ncard (Set.ext fun w => by simp [SimpleGraph.mem_neighborSet])
+  simp only [payoffA, hnot, hmem]
 
 theorem payoffB_def (S : Set V) (v : V) :
     p.payoffB G S v =
       p.uBA * ((G.neighborSet v \ S).ncard : ℝ) + p.uBB * ((G.neighborSet v ∩ S).ncard : ℝ) := by
-  rfl
+  have hnot : ((G.neighborFinset v).filter fun w => w ∉ S).card =
+      (G.neighborSet v \ S).ncard := by
+    rw [← Set.ncard_coe_finset]
+    exact congrArg Set.ncard (Set.ext fun w => by simp [SimpleGraph.mem_neighborSet])
+  have hmem : ((G.neighborFinset v).filter fun w => w ∈ S).card =
+      (G.neighborSet v ∩ S).ncard := by
+    rw [← Set.ncard_coe_finset]
+    exact congrArg Set.ncard (Set.ext fun w => by simp [SimpleGraph.mem_neighborSet])
+  simp only [payoffB, hnot, hmem]
 
 @[simp] theorem normalized_payoffA (q : ℝ) (S : Set V) (v : V) :
     (normalized q).payoffA G S v = q * ((G.neighborSet v \ S).ncard : ℝ) := by
-  simp only [payoffA, normalized, zero_mul, add_zero]
+  rw [payoffA_def]
+  simp only [normalized, zero_mul, add_zero]
 
 @[simp] theorem normalized_payoffB (q : ℝ) (S : Set V) (v : V) :
     (normalized q).payoffB G S v = (1 - q) * ((G.neighborSet v ∩ S).ncard : ℝ) := by
-  simp only [payoffB, normalized, zero_mul, zero_add]
+  rw [payoffB_def]
+  simp only [normalized, zero_mul, zero_add]
 
 /-- Synchronous best-response update for general edge payoffs `p`: a vertex adopts `B` iff its
 payoff from `B` is at least its payoff from `A` (ties broken in favor of `B`, [Kleinberg2007],

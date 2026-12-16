@@ -58,7 +58,7 @@ retains its norm for one step, but two steps erase all dependence on the initial
 example :
     let π := uniformOfFintype (Bool × Bool)
     shiftChain.IsStationary π ∧ ¬ shiftChain.IsReversible π ∧
-      shiftChain.contractionGap π = 0 ∧ shiftChain.distToStationary π 2 = 0 ∧
+      shiftChain.absSpectralGap π = 0 ∧ shiftChain.distToStationary π 2 = 0 ∧
       ∀ μ : ℝ, (∃ f : Bool × Bool → ℝ, f ≠ 0 ∧ (∑ x, (π x).toReal * f x) = 0 ∧
         shiftChain.stepOp f = μ • f) ↔ μ = 0 := by
   intro π
