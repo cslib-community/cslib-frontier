@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutputSummar
 public import Mathlib.Data.ZMod.Defs
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Logic.Equiv.Fin.Basic
+import Mathlib.Tactic.Linarith
 
 /-!
 # Interval tensors of a choice-string run

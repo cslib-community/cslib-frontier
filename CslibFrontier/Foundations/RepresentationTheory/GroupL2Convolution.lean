@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.RepresentationTheory.FiniteGroupPeterWeyl
 import Mathlib.Analysis.Complex.Polynomial.Basic
 import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 import CslibFrontier.Tactic.SumRing
 

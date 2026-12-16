@@ -15,6 +15,7 @@ public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Basic.NNReal.Basic
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
+import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
