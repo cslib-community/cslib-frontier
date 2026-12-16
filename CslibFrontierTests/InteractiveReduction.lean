@@ -288,7 +288,8 @@ theorem exists_computationalAuxHVZK_paired_nonzero_error
         (.of_support (fun _ => 0) (.const _) fun _ _ _ => ⟨[], [], (), rfl, le_rfl, le_rfl⟩)
         ⟨fun n => (1 : ℝ≥0) / 2 ^ n, negligible_inv_two_pow_of_le (fun _ => le_rfl),
           fun n i hi => ?_⟩
-      rw [setup, PMF.support_map, Set.mem_image] at hi
+      change i ∈ ((paramSetup n).map (n, ·)).support at hi
+      rw [PMF.support_map, Set.mem_image] at hi
       rcases hi with ⟨_, _, rfl⟩
       simp
     exact hc.computationalAuxHVZK (fun _ => encBits)

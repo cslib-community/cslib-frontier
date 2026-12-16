@@ -71,7 +71,7 @@ characterizing `NEXP` lower bounds across the canonical nonuniform circuit class
 `P/poly`, `TC⁰`, `NCᵏ` (`k ≥ 1`), and `NC/poly = ⋃ k, NC k`
 following [ImpagliazzoKabanetsWigderson2002] and [Williams2016]. Here the algorithmic
 side uses nondeterministic additive approximation with advice. Successful branches can
-return distinct rationals. For a constant-false circuit both `0` and `1 / 24` qualify.
+return distinct rationals. For a constant-false circuit both `0` and `-1 / 24` qualify.
 None of the four equivalences asserts single-valuedness.
 
 ## Architecture
@@ -188,7 +188,7 @@ arities `m`, every admitted `m`-input circuit `c` has some witness `π` of lengt
 `≤ 2 ^ Nat.nthRoot r m` with `(V ⟨m, α m, ⟨m, c⟩, π⟩).isSome`, and every witness `π` of length
 `≤ 2 ^ Nat.nthRoot r m` has time budget at most `C₀ * 2 ^ Nat.nthRoot r m + C₀` and (when returning
 `some μ`) satisfies `|μ - c.satCount I / 2 ^ m| ≤ 1 / 12`. The estimates need only be
-accurate, so they may depend on the successful witness. -/
+accurate, so they may depend on the successful witness and need not lie in `[0, 1]`. -/
 @[expose] def HasIOSubexpNondetCAPPAt {σ : Signature} (I : Interpretation σ Bool)
     (encOp : σ.Op ↪ List Bool) (P_adm : ∀ m : ℕ, Circuit σ m 1 → Prop) : Prop :=
   ∀ r : ℕ, 1 ≤ r →
