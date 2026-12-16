@@ -20,8 +20,9 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 # Bounded-query oracle classes and `P^{NP[O(log n)]}`
 
 `f` is computable in polynomial time relative to `A` with `r` requests
-(`Cslib.Complexity.ComputableInPolyTimeWithOracleQueries`) when it has the certificate of
-`Cslib.Complexity.ComputableInPolyTimeWithOracle` and the program, run against the oracle
+(`Cslib.Complexity.ComputableInPolyTimeWithOracleQueries`) when it has an `IsOraclePPTOn`
+certificate (equivalent to `Cslib.Complexity.IsOraclePolyTimeOn` via
+`Cslib.Complexity.isOraclePolyTimeOn_iff_isOraclePPTOn`) and the program, run against the oracle
 language `A`, makes at most `r n` requests on instances of encoded length `n`
 (`Cslib.OracleComp.queriesWith`). The requests are counted against `A` itself, as in the usual
 definition of a machine with oracle `A` making a bounded number of queries; the certificate's

@@ -116,8 +116,7 @@ theorem DTIME_subset_TISP {t : ℕ → ℕ} : DTIME enc t ⊆ TISP enc t t :=
   Set.Subset.rfl
 
 /-- With equal bounds, simultaneous time and space is deterministic time. -/
-theorem TISP_self_eq_DTIME {t : ℕ → ℕ} : TISP enc t t = DTIME enc t :=
-  Set.Subset.antisymm TISP_subset_DTIME DTIME_subset_TISP
+theorem TISP_self_eq_DTIME {t : ℕ → ℕ} : TISP enc t t = DTIME enc t := by rfl
 
 /-- `TISP` is closed under complement: negate the output. -/
 theorem compl_mem_TISP {t s : ℕ → ℕ} (h : A ∈ TISP enc t s) : Aᶜ ∈ TISP enc t s := by
