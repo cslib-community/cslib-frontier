@@ -67,7 +67,8 @@ half-L1 statistical distance of the paper is `tvDist R R' / 2`.
   `addGaussianNoise_uniformSample`, `addGaussianNoise_topHybrid`: noise addition commutes with
   `actSample · E`, preserves `uniformSample`, and shifts `topHybrid k n q Ω` to `Ω + w²`.
 * `Cslib.Crypto.LWE.AdaptiveHybrids.DistinguisherParams.abs_acceptProb_sub_le`: total variation
-  Lipschitz bound `|acc(R) - acc(R')| ≤ m_* · (tvDist R R' / 2)` (first inequality of equation (3.2)).
+  Lipschitz bound `|acc(R) - acc(R')| ≤ m_* · (tvDist R R' / 2)`
+  (first inequality of equation (3.2)).
 * `Cslib.Crypto.LWE.AdaptiveHybrids.DistinguisherParams.acceptProb_map_actSample`: invariance of
   `acc(R)` under `actSample · E` for any element `E ∈ BlockUnitri k n q` (Section 3.2).
 * `Cslib.Crypto.LWE.AdaptiveHybrids.DistinguisherParams.acceptProb_uniformSample_le` and
