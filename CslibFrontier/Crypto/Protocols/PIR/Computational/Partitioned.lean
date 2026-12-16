@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.PIR.Computational.Basic
 public import CslibFrontier.Languages.Probabilistic.Vector
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Crypto.Computational.Hybrid.Sequence
@@ -385,36 +384,18 @@ theorem isPPT_slotDistinguisher (S : PartitionedCPIR P ι β) (idx₀ idx₁ : (
     (hppt₁ : ∀ j, IsPPTOn encUnary encBits (fun n => (S.proto j).serverQuery n (idx₁ j))) :
     IsPPT encBool fun n q =>
       slotDistinguisher S idx₀ idx₁ (fun qs => D n (encFinFn P encBits qs)) n c q := by
-  let f : Fin P → ℕ → ProbComp (List Bool) := fun j n =>
-    if j.val < c.val then (S.proto j).serverQuery n (idx₁ j)
-    else (S.proto j).serverQuery n (idx₀ j)
-  have hf : ∀ j, IsPPTOn encUnary encBits (f j) := fun j => by
-    dsimp only [f]
-    split_ifs
-    · exact hppt₁ j
-    · exact hppt₀ j
-  have hlist : IsPPTOn encUnary (encList encBits)
-      (fun n => List.ofFn <$> OracleComp.pi fun j => f j n) := by
-    rw [isPPTOn_iff_encoded]
-    refine (isPPTOn_iff_encoded.mp (IsPPTOn.pi hf)).congr fun n => ?_
-    simp only [ProbComp.eval_map, PMF.map_comp, Function.comp_def]
-    rfl
-  have henc : ComputableInPolyTime (encList encBits) (encList encBits) encBits :=
+  have hreal : ∀ j, IsPPTOn (encProd encUnary encBits) encBits
+      (fun p => (S.proto j).serverQuery p.1 (idx₀ j)) :=
+    fun j => (hppt₀ j).preprocess (by realize_ppt)
+  have hideal : ∀ j, IsPPTOn (encProd encUnary encBits) encBits
+      (fun p => (S.proto j).serverQuery p.1 (idx₁ j)) :=
+    fun j => (hppt₁ j).preprocess (by realize_ppt)
+  have henc : ComputableInPolyTime (encFinFn P encBits) (encFinFn P encBits) encBits :=
     .of_eq fun _ => rfl
-  let prog : ℕ → List Bool → Experiment := fun n q => do
-    let xs ← List.ofFn <$> OracleComp.pi fun j => f j n
-    D n (encList encBits (xs.take c.val ++ q :: xs.drop (c.val + 1)))
-  have hppt : IsPPT encBool prog := by
-    have _ := hD.on
-    realize_ppt [prog]
-  refine hppt.congr fun n q => ?_
-  have hupd : ∀ qs : Fin P → List Bool,
-      List.ofFn (Function.update qs c q) =
-        (List.ofFn qs).take c.val ++ q :: (List.ofFn qs).drop (c.val + 1) := fun qs => by
-    rw [← List.set_ofFn, List.set_eq_take_append_cons_drop]
-    simp [c.isLt]
-  simp only [prog, slotDistinguisher, Game.piSlotDistinguisher, encFinFn_apply, f, pmf_norm, hupd]
-  rfl
+  have hD' : IsPPTOn (encProd (encProd encUnary encBits) (encFinFn P encBits)) encBool
+      (fun p => D p.1.1 (encFinFn P encBits p.2)) :=
+    hD.on.preprocess (ComputableInPolyTime.pair (by realize_ppt) (henc.comp (by realize_ppt)))
+  exact Game.isPPTOn_piSlotDistinguisher hreal hideal hD' (by realize_ppt) c
 
 /-- If every per-color server query sampler `fun n => (S.proto c).serverQuery n (idx c)` is uniform
 strict-PPT, then the framed parallel query sampler `batchServerQueryWord S · idx` is uniform

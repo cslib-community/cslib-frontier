@@ -15,7 +15,7 @@ public import Mathlib.Algebra.BigOperators.Fin
 
 Pure ring-algebra core for Gilboa-style 1-out-of-2 OT multiplication over an arbitrary additive
 basis `basis : Fin k → R` (supporting both binary decomposition `basis i = 2^i` over `ZMod q` and
-arbitrary field bases over characteristic-2 extension fields):
+arbitrary field bases over characteristic-2 extension fields).
 
 ## Main definitions
 
