@@ -133,8 +133,7 @@ private theorem close_push_inl_mul_le (a : PartyTensor K I) (x : PartyTensor K (
     (v : ∀ u, (push Sum.inl a * x).Index (.inr u) → K) :
     ∃ w, (push Sum.inl a * x).close v ≤ a * x.close w := by
   let _ (u : U) : Unique ((push Sum.inl a).Index (.inr u)) :=
-    ⟨⟨fun j => (Sum.inl_ne_inr j.property).elim⟩,
-      fun _ => funext fun j => (Sum.inl_ne_inr j.property).elim⟩
+    @Pi.uniqueOfIsEmpty {i : I // Sum.inl i = Sum.inr u} ⟨fun j => Sum.inl_ne_inr j.property⟩ _
   refine ⟨fun u y => v u (default, y), le_of_entry_eq (fun i c => (c.1 ⟨i, rfl⟩, c.2))
     fun y => ?_⟩
   change ∑ z, _ = a.entry (fun i => (y i).1 ⟨i, rfl⟩) * ∑ z, _
@@ -166,8 +165,8 @@ theorem pushInl_toAntisymmetrization (t : PartyTensor K I) :
 variable [Nonempty I]
 
 /-- `push Sum.inl` is a padding of the restriction semirings: on classes it preserves `0`, `1`,
-products and the order in both directions, it is subadditive, and restrictions of padded classes
-to sums and to products with a padded factor split. -/
+products and the order in both directions, and it is subadditive. If a padded class is a
+restriction of a sum or of a product with a padded factor, the restriction splits. -/
 theorem padding_pushInl : SemiringSpectrum.Padding (pushInl (K := K) (I := I) U) where
   apply_zero := by
     rw [← toAntisymmetrization_zero, pushInl_toAntisymmetrization]
@@ -198,9 +197,9 @@ theorem padding_pushInl : SemiringSpectrum.Padding (pushInl (K := K) (I := I) U)
     rw [pushInl_toAntisymmetrization, ← toAntisymmetrization_directSum,
       toAntisymmetrization_le_toAntisymmetrization_iff, le_directSum_iff, push_coveredBy_iff] at h
     obtain ⟨c, hc, hr⟩ := h
-    have h₂ : c = ![c 0, c 1] := funext (Fin.forall_fin_two.mpr ⟨rfl, rfl⟩)
-    exact ⟨toAntisymmetrization (· ≤ ·) (c 0), toAntisymmetrization (· ≤ ·) (c 1),
-      hr 0, hr 1, le_directSum_iff.2 (h₂ ▸ hc)⟩
+    refine ⟨toAntisymmetrization (· ≤ ·) (c 0), toAntisymmetrization (· ≤ ·) (c 1),
+      hr 0, hr 1, ?_⟩
+    simpa only [Fin.sum_univ_two] using toAntisymmetrization_le_sum_iff.mpr hc
   exists_of_le_mul {s a x} h := by
     induction s using Antisymmetrization.ind
     induction a using Antisymmetrization.ind

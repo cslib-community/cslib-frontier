@@ -60,7 +60,7 @@ of size `r` and the wire `wire K n p q` of dimension `n` between two parties.
   `Cslib.PartyTensor.CoveredBy.push`, `Cslib.PartyTensor.CoveredBy.mapEntries`:
   covers compose and are compatible with the operations.
 * `Cslib.PartyTensor.push_coveredBy_iff`: a cover after regrouping legs splits into a cover
-  before regrouping, with a restriction to each supplier after regrouping.
+  before regrouping. Each regrouped term is a restriction of its supplier.
 * `Cslib.PartyTensor.CoveredBy.exists_entry_ne_zero`: a cover of a tensor with a nonzero entry
   has a member with a nonzero entry.
 * `Cslib.PartyTensor.exists_push_entry_ne_zero_iff`: a push-forward has a nonzero entry exactly
@@ -403,7 +403,11 @@ theorem CoveredBy.push (π : J → I) {s : PartyTensor K J} {b : κ → PartyTen
 
 /-- A cover of a push-forward splits into a cover on the original parties whose terms,
 pushed forward separately, are restrictions of the corresponding suppliers. The placement
-may merge parties or leave some fibers empty. -/
+may merge parties or leave some fibers empty.
+
+The forward direction isolates the step before applying a retraction in
+[AnthropicVPVNP2026], `Paper/Extension.lean`, proof of `prop_extend_cover`, lines 48–62.
+Here we reuse the same local maps and also give the converse. -/
 theorem push_coveredBy_iff {π : J → I} {s : PartyTensor K J} {b : κ → PartyTensor K I} :
     (push π s).CoveredBy b ↔
       ∃ c : κ → PartyTensor K J, s.CoveredBy c ∧ ∀ k, push π (c k) ≤ b k := by
