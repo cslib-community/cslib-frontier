@@ -6368,6 +6368,7 @@ public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPo
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.FirstHit
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Modules
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeRehash
+public import CslibFrontier.GameTheory.Debate.SAT.PerfectInformation
 public import CslibFrontier.DataStructure.Memory.Frame
 public import CslibFrontier.Foundations.TermRewriting.WordRewrite
 public import CslibFrontier.Probability.KWiseIndependent.TugOfWar
