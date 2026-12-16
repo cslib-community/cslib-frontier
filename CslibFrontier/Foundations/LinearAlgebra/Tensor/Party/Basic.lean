@@ -406,7 +406,7 @@ pushed forward separately, are restrictions of the corresponding suppliers. The 
 may merge parties or leave some fibers empty.
 
 The forward direction isolates the step before applying a retraction in
-[AnthropicVPVNP2026], `Paper/Extension.lean`, proof of `prop_extend_cover`, lines 48–62.
+[AnthropicVPVNP2026], module `Paper.Extension`, proof of `prop_extend_cover`, lines 48–62.
 Here we reuse the same local maps and also give the converse. -/
 theorem push_coveredBy_iff {π : J → I} {s : PartyTensor K J} {b : κ → PartyTensor K I} :
     (push π s).CoveredBy b ↔
