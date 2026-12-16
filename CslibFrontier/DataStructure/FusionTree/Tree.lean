@@ -23,10 +23,11 @@ Singleton branches are collapsed, so leaves need not all have the same depth.
 
 ## Main definitions
 
-* `Tree`: singleton leaves and internal nodes with cached subtree minima.
-* `Tree.keys`, `Tree.minimum`, `Tree.height`, `Tree.slots`: stored keys, cached minimum, height
+* `Tree`: singleton leaves and internal nodes with cached first keys.
+* `Tree.keys`, `Tree.minimum`, `Tree.height`, `Tree.slots`: stored keys, cached first key, height
   and scalar-slot count of a tree.
-* `Tree.Valid`: occupancy and cached-minimum invariants.
+* `Tree.Valid`: occupancy and cached first-key invariants.
+* `Tree.OrderedValid`: the structural invariant together with nondecreasing keys.
 * `Tree.join`, `Tree.chunks`, `Tree.buildAux`: node formation, block splitting and recursive
   height-bounded tree construction.
 * `Tree.build`: executable construction from a list, with branching parameter `B`.
@@ -52,7 +53,7 @@ See [FredmanWillard1993] for fusion trees and their multiway outer search tree.
 namespace Cslib.DataStructure.FusionTree
 
 /-- A multiway tree representation. Well-formed leaves contain at most one key. The empty tree is
-represented by an empty leaf. Internal nodes store one cached minimum and their child pointers. -/
+represented by an empty leaf. Internal nodes store one cached first key and their child pointers. -/
 inductive Tree where
   | leaf (keys : List ℕ)
   | node (minimum : ℕ) (children : List Tree)
@@ -65,7 +66,7 @@ def keys : Tree → List ℕ
   | .leaf xs => xs
   | .node _ cs => cs.flatMap keys
 
-/-- Cached subtree minimum, with zero used for an empty leaf. -/
+/-- Cached first key, with zero used for an empty leaf. It is minimal under `OrderedValid`. -/
 def minimum : Tree → ℕ
   | .leaf xs => xs.headD 0
   | .node m _ => m
@@ -99,12 +100,16 @@ def slots : Tree → ℕ
   | .leaf xs => 2 + 3 * xs.length
   | .node _ cs => 3 + 3 * cs.length + (cs.map slots).sum
 
-/-- Occupancy and cached-minimum invariants. Every non-root child is nonempty. -/
+/-- Occupancy and cached first-key invariants. Every non-root child is nonempty. -/
 def Valid (B : ℕ) : Tree → Prop
   | .leaf xs => xs.length ≤ 1
   | .node m cs =>
     2 ≤ cs.length ∧ cs.length ≤ B ∧ m = (cs.flatMap keys).headD 0 ∧
       ∀ t ∈ cs, Valid B t ∧ t.keys ≠ []
+
+/-- A structurally valid tree with nondecreasing keys, as required for predecessor search. -/
+def OrderedValid (B : ℕ) (t : Tree) : Prop :=
+  Valid B t ∧ t.keys.Pairwise (· ≤ ·)
 
 /-- Form a node, collapsing groups of zero or one child. -/
 def join : List Tree → Tree
@@ -194,7 +199,7 @@ private theorem height_buildAux_le (B h : ℕ) (xs : List ℕ) : (buildAux B h x
 theorem keys_build {B : ℕ} (hB : 2 ≤ B) (xs : List ℕ) : (build B xs).keys = xs :=
   keys_buildAux (Nat.le_pow_clog hB xs.length)
 
-/-- Construction supplies the occupancy and cached-minimum invariants. -/
+/-- Construction supplies the occupancy and cached first-key invariants. -/
 theorem valid_build {B : ℕ} (hB : 2 ≤ B) (xs : List ℕ) : Valid B (build B xs) :=
   valid_buildAux (Nat.le_pow_clog hB xs.length)
 
@@ -260,7 +265,7 @@ theorem slots_build_le {B : ℕ} (hB : 2 ≤ B) (xs : List ℕ) :
   · have hs := slots_add_nine_le hv (by simp [keys_build hB])
     rw [keys_build hB] at hs; omega
 
-/-- Linear semantic node search: select the last child whose cached minimum is at most `q`.
+/-- Linear semantic node search: select the last child whose cached first key is at most `q`.
 Only the selected subtree is searched recursively. -/
 def selectChild (q : ℕ) : List Tree → Option Tree
   | [] => none
@@ -305,6 +310,19 @@ theorem minimum_eq_headD {B : ℕ} {t : Tree} (ht : Valid B t) :
   | node m cs =>
     simp only [Valid] at ht
     simpa only [minimum, keys] using ht.2.2.1
+
+/-- On an ordered valid tree the cached first key is at most every stored key. -/
+theorem OrderedValid.minimum_le {B k : ℕ} {t : Tree} (ht : OrderedValid B t)
+    (hk : k ∈ t.keys) : t.minimum ≤ k := by
+  rw [minimum_eq_headD ht.1]
+  have hs := ht.2
+  generalize t.keys = xs at hs hk ⊢
+  cases xs with
+  | nil => simp at hk
+  | cons x xs =>
+    rcases List.mem_cons.mp hk with rfl | hk
+    · exact le_rfl
+    · exact (List.pairwise_cons.mp hs).1 _ hk
 
 /-- `listPredecessor` returns `none` iff every element of the list exceeds `q`. -/
 theorem listPredecessor_eq_none_iff (q : ℕ) (xs : List ℕ) :

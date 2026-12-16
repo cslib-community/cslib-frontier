@@ -52,6 +52,7 @@ randomized strategies are not modelled.
   validity, total cost, and terminal configuration.
 * `Cslib.DataStructure.Online.DetStrategy`, `DetStrategy.ofHistory`: deterministic online
   strategies and prefix-history constructor.
+* `DetStrategy.HasCompetitiveRatioFrom`: a competitive ratio from an admissible start.
 * `DetStrategy.IsCompetitiveFrom`, `DetStrategy.IsCompetitive`, `DetStrategy.IsCompetitiveAnyInit`:
   competitive-ratio predicates with additive constants.
 * `Problem.offlineSpec`, `DetStrategy.Exec`, `DetStrategy.impl`: embedding into
@@ -463,11 +464,17 @@ theorem states_take (s₀ : P.State) (reqs : List P.Req) (k : Nat) :
 /-! ### Competitive ratio predicates -/
 
 /-- `A` is `(c, b)`-competitive from a fixed initial state `s₀` when its cost on every request
-sequence is at most `c` times any valid offline schedule's cost from `s₀`, plus `b`. -/
+sequence is at most `c` times any valid offline schedule's cost from `s₀`, plus `b`.
+This inequality accepts any start. Use `HasCompetitiveRatioFrom` for an admissible start. -/
 @[expose]
 def IsCompetitiveFrom (s₀ : P.State) (c b : Nat) : Prop :=
   ∀ reqs offStates, P.ValidSchedule s₀ reqs offStates →
     A.cost s₀ reqs ≤ c * P.scheduleCost s₀ reqs offStates + b
+
+/-- Ratio `c` from an admissible initial state, allowing a finite additive constant. -/
+@[expose]
+def HasCompetitiveRatioFrom (s₀ : P.State) (c : Nat) : Prop :=
+  P.ValidInit s₀ ∧ ∃ b, A.IsCompetitiveFrom s₀ c b
 
 /-- `A` is `(c, b)`-competitive when it is `(c, b)`-competitive from every admissible initial
 state `s₀` shared by the online and offline algorithms. -/

@@ -42,12 +42,10 @@ recover the deterministic notions (`RandStrategy.expectedCost_pure`,
 
 Lower bounds use the easy direction of Yao's principle [Yao1977]
 (`RandStrategy.exists_le_mul_expectedCost`): if, under a distribution `ν` on request sequences,
-every deterministic strategy has mean cost at least the mean of a benchmark `g`, then every
-randomized strategy has a single request sequence on which its expected cost is at least `g`. The
-general averaging lemmas of `CslibFrontier.Probability.Minimax` bound some outcome *above* by a
-mean;
-this one needs a sequence on which the expected cost is at least the benchmark, which is why it is
-proved here.
+every deterministic strategy has mean cost at least the **finite** mean of a benchmark `g`,
+then every randomized strategy has a request sequence on which its expected cost is at least `g`.
+The general averaging lemmas of `CslibFrontier.Probability.Minimax` bound some outcome *above*
+by a mean. Here we need a lower bound by a sequence-dependent benchmark.
 
 Adaptive adversaries, which choose each request after seeing the strategy's earlier actions, are
 not modelled.
@@ -57,6 +55,7 @@ not modelled.
 * `Cslib.DataStructure.Online.RandStrategy`: randomized online strategies, as distributions over
   deterministic strategies.
 * `RandStrategy.expectedCost`: expected online cost on a fixed request sequence.
+* `RandStrategy.HasCompetitiveRatioFrom`: a competitive ratio from an admissible start.
 * `RandStrategy.IsCompetitiveFrom`, `RandStrategy.IsCompetitive`,
   `RandStrategy.IsCompetitiveAnyInit`: competitiveness in expectation against an oblivious
   adversary, with `ℝ≥0∞` ratio and additive constant.
@@ -99,11 +98,17 @@ noncomputable def expectedCost (μ : RandStrategy P) (s₀ : P.State) (reqs : Li
 
 /-- `μ` is `(c, b)`-competitive from `s₀` against an oblivious adversary when its expected cost on
 every request sequence is at most `c` times any valid offline schedule's cost from `s₀`, plus
-`b`. -/
+`b`. This inequality accepts any start and extended coefficients. Use `HasCompetitiveRatioFrom`
+for an admissible start and finite coefficients. -/
 @[expose]
 def IsCompetitiveFrom (μ : RandStrategy P) (s₀ : P.State) (c b : ℝ≥0∞) : Prop :=
   ∀ reqs offStates, P.ValidSchedule s₀ reqs offStates →
     expectedCost μ s₀ reqs ≤ c * P.scheduleCost s₀ reqs offStates + b
+
+/-- Ratio `c` from an admissible initial state, allowing a finite additive constant. -/
+@[expose]
+def HasCompetitiveRatioFrom (μ : RandStrategy P) (s₀ : P.State) (c : ℝ≥0∞) : Prop :=
+  P.ValidInit s₀ ∧ c ≠ ⊤ ∧ ∃ b, b ≠ ⊤ ∧ IsCompetitiveFrom μ s₀ c b
 
 /-- `μ` is `(c, b)`-competitive against an oblivious adversary when it is `(c, b)`-competitive from
 every admissible initial state. -/
