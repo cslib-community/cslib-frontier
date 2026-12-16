@@ -444,7 +444,8 @@ theorem fastStep_pureArray {base c U V w n_max offW NW kW idxW valW : ℕ}
         (congrArg FastState.overmarsRole hfs : _), (congrArg FastState.overmarsActive hfs : _),
         (congrArg FastState.overmarsCursor hfs : _), (congrArg FastState.overmarsInsCount hfs : _),
         (congrArg FastState.rebDoneFlag hfs : _), (congrArg FastState.rebQueued hfs : _)]
-      exact bktMeta_congr_of_readPacked (fun k hk => hbm_all _ (by omega)) (hbmeta0 b hb))
+      exact bktMeta_congr_of_readPacked (fs := fs) (fun k hk => hbm_all _ (by omega))
+        (hbmeta0 b hb))
     (readPacked_writePacked_disj_or_2d hw hidxW hbptr0 hbptr)
     (fun j hj => ⟨hfree' j hj, hown' j hj⟩)
     (fun j hj => by

@@ -324,10 +324,12 @@ example : ¬ singleTurnProtocol.MutuallyExclusive := fun hme =>
 
 -- General 1-register impossibility instantiated on `Fin 3` (`Unit`) and `Fin 2` (`Empty` / `Unit`):
 example : ¬ singleTurnProtocol.DeadlockFreeMutex :=
-  not_deadlockFreeMutex_of_single_register (by decide) (by decide) singleTurnProtocol
+  fun h => not_deadlockFreeMutex_of_single_register (by decide) (by decide) singleTurnProtocol
+    ⟨h.1, h.2.1⟩
 
 example {Val State : Type*} [DecidableEq Val]
     (π : MutexProtocol (Fin 2) Unit Val State) : ¬ π.DeadlockFreeMutex :=
-  not_deadlockFreeMutex_of_single_register (by decide) (by decide) π
+  fun h => not_deadlockFreeMutex_of_single_register (by decide) (by decide) π
+    ⟨h.1, h.2.1⟩
 
 end CslibFrontierTests.Computability.Distributed.MutualExclusion
