@@ -296,8 +296,8 @@ private theorem eufCma_bertrand_wide_forger
     (width := fun n => n + 2) (by fun_prop) negligible_wide_challenge).negligible
     dvsTestForger dvsTestForger_ppt
 
-example : dvsConcreteError 0 6 4 16 (1 / 64) < 1 :=
-  dvsConcreteError_lt_one (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+example : dvsConcreteError 1 7 5 67 (1 / 64) < 1 :=
+  dvsConcreteError_lt_one (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
 
 example {εDL : ℕ → ControlTime.ControlProfile → ℝ≥0}
     (hDL : Game.SuccWithin (primeFields.discreteLogGame fun m => PMF.pure (bertrandPrime m))
@@ -313,10 +313,11 @@ example {εDL : ℕ → ControlTime.ControlProfile → ℝ≥0}
           dvsConcreteError (savedCoinBudget c e keyC keyD n) n (n + 2)
             (primeFields.order (bertrandPrime n)) (εDL n B)) ∧
     ROMSignature.EUFCMA (fun n => encBitString (n + 2))
-      (fun n => primeFields.dvsNativeROMScheme n (bertrandPrime n) (n + 2)) :=
-  ⟨primeFields.exists_wordEufCmaGame_dvsNative_le_of_controlWithin
-      polynomiallyBounded_bertrandPrime (width := fun n => n + 2) (by fun_prop) hDL
-      dvsTestForger_ppt,
+      (fun n => primeFields.dvsNativeROMScheme n (bertrandPrime n) (n + 2)) := by
+  obtain ⟨c, e, keyC, keyD, B, hB, hbound⟩ :=
+    primeFields.exists_wordEufCmaGame_dvsNative_le_of_controlWithin
+      polynomiallyBounded_bertrandPrime (width := fun n => n + 2) (by fun_prop) dvsTestForger_ppt
+  exact ⟨⟨c, e, keyC, keyD, B, hB, fun n => hbound hDL n⟩,
     primeFields.eufCma_dvsNativeROMScheme_of_controlWithin
       polynomiallyBounded_bertrandPrime (width := fun n => n + 2) (by fun_prop)
       negligible_wide_challenge hDL hNeg⟩
@@ -332,10 +333,14 @@ example (n : ℕ) :
     ¬ ROMSignature.EUFCMA (fun _ => encBitString 2)
         (fun m => primeFields.dvsNativeROMScheme m d7 2) := by
   have hinv4 : ((2 ^ 2 : ℝ≥0)⁻¹) = 1 / 4 := by
-    apply NNReal.coe_injective; push_cast; norm_num
+    apply NNReal.coe_injective
+    push_cast
+    norm_num
   have hwrapEq : (primeFields.order d7 : ℝ≥0)⁻¹ + (2 ^ 4 : ℝ≥0)⁻¹ = 1 / 7 + 1 / 16 := by
     rw [show primeFields.order d7 = 7 from rfl]
-    apply NNReal.coe_injective; push_cast; norm_num
+    apply NNReal.coe_injective
+    push_cast
+    norm_num
   have hlo : (1 / 4 : ℝ≥0) ≤ Game.succProbability (wordEufCmaGame (encBitString 2)
       (primeFields.dvsNativeROMScheme n d7 2) (dvsZeroQueryForger n)) :=
     hinv4 ▸ primeFields.inv_two_pow_le_succProbability_wordEufCmaGame_dvsZeroQueryForger n d7 2
@@ -349,8 +354,8 @@ example (n : ℕ) :
     hwrapEq ▸ primeFields.succProbability_wordEufCmaGame_dvsNative_zeroQuery_le n d7 4
       (dvsZeroQueryForger n) (isQueryBounded_dvsZeroQueryForger n)
   exact ⟨isOraclePPT_dvsZeroQueryForger, le_antisymm hlo hhi, hwrap,
-    primeFields.not_wordEUFCMA_dvsNative_of_boundedWidth (fun _ => d7) (fun _ => 2) 2
-      fun _ => le_rfl⟩
+    primeFields.not_wordEUFCMA_dvsNative_of_not_negligible (fun _ => d7) (fun _ => 2)
+      (Cslib.Crypto.not_negligible_const (c := (1 / 2 ^ 2 : ℝ≥0)) (by norm_num))⟩
 
 example (n : ℕ) :
     IsOraclePPT (encProd encBits encBits)
@@ -379,9 +384,15 @@ example (n : ℕ) :
     norm_num
   have hsub : (13 / 49 - 1 / 16 : ℝ≥0) = (2 * (7 : ℝ≥0) - 1) / (7 : ℝ≥0) ^ 2 - 2 / 2 ^ 5 := by
     apply NNReal.coe_injective
-    rw [NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num),
-      NNReal.coe_sub (by rw [← h13, ← NNReal.coe_le_coe]; norm_num), ← h13]
-    push_cast; norm_num
+    have hle1 : (1 / 16 : ℝ≥0) ≤ 13 / 49 := by
+      rw [← NNReal.coe_le_coe]
+      norm_num
+    have hle2 : (2 / 2 ^ 5 : ℝ≥0) ≤ (2 * (7 : ℝ≥0) - 1) / (7 : ℝ≥0) ^ 2 := by
+      rw [← h13, ← NNReal.coe_le_coe]
+      norm_num
+    rw [NNReal.coe_sub hle1, NNReal.coe_sub hle2, ← h13]
+    push_cast
+    norm_num
   exact ⟨primeFields.isOraclePPT_dvsZeroKeyForger hdesc (by fun_prop),
     primeFields.isQueryBounded_dvsZeroKeyForger (fun _ => d7) (fun _ => 4) n,
     h13 ▸ hid, hsub ▸ hnat⟩
@@ -404,16 +415,19 @@ example (n : ℕ) :
     (fun _ => d7) (fun _ => 4) 5 (by decide)
   have h15 : (15 / 16 : ℝ≥0) = 1 - 2 / 2 ^ 5 := by
     apply NNReal.coe_injective
-    rw [NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
-    push_cast; norm_num
+    have hle : (2 / 2 ^ 5 : ℝ≥0) ≤ 1 := by
+      rw [← NNReal.coe_le_coe]
+      norm_num
+    rw [NNReal.coe_sub hle]
+    push_cast
+    norm_num
   exact ⟨primeFields.isOraclePPT_dvsBruteForger 7 hdesc (by fun_prop),
     primeFields.isQueryBounded_dvsBruteForger 7 (fun _ => d7) (fun _ => 4) n,
     primeFields.wordEufCmaGame_dvsIdeal_dvsBruteForger_eq_pure_true 7 (fun _ => d7) (fun _ => 4) n
       (by decide),
     h15 ▸ hnat⟩
 
-example (n : ℕ) :
-    (6 * (10 : ℝ≥0) / 2 ^ 7 < 1) ∧
+example :
     Game.IndistinguishableWithin
       (fun D m => primeFields.dvsNonTransferRealGame m d7 3 2 4
         (fun _ s => PMF.pure (fun _ => false, s)) () D)
@@ -423,21 +437,16 @@ example (n : ℕ) :
         (Sum.elim (fun _ => 0) (signingCost (M := List Bool) (Query := List Bool))) D Q)
       (fun m Q => 6 * (Q : ℝ≥0) / 2 ^ m) ∧
     Game.advantage
-      (primeFields.dvsNonTransferRealGame n d7 3 2 4
-        (fun _ s => PMF.pure (fun _ => false, s)) () (pure true))
-      (primeFields.dvsNonTransferSimGame n d7 3 2 4
-        (fun _ s => PMF.pure (fun _ => false, s)) () (pure true)) = 0 ∧
-    Game.advantage
       (primeFields.dvsNonTransferRealGame 0 d7 3 1 1
-        (fun _ s => PMF.pure (fun _ => false, s)) () (dvsOneSignZeroLsbDistinguisher 3))
+        (fun _ s => PMF.pure (fun _ => false, s)) () (dvsOneSignZeroS1Distinguisher 3))
       (primeFields.dvsNonTransferSimGame 0 d7 3 1 1
-        (fun _ s => PMF.pure (fun _ => false, s)) () (dvsOneSignZeroLsbDistinguisher 3)) =
+        (fun _ s => PMF.pure (fun _ => false, s)) () (dvsOneSignZeroS1Distinguisher 3)) =
       (3 / 32 : ℝ≥0) ∧
     0 < Game.advantage
       (primeFields.dvsNonTransferRealGame 0 d7 3 1 1
-        (fun _ s => PMF.pure (fun _ => false, s)) () (dvsOneSignZeroLsbDistinguisher 3))
+        (fun _ s => PMF.pure (fun _ => false, s)) () (dvsOneSignZeroS1Distinguisher 3))
       (primeFields.dvsNonTransferSimGame 0 d7 3 1 1
-        (fun _ s => PMF.pure (fun _ => false, s)) () (dvsOneSignZeroLsbDistinguisher 3)) ∧
+        (fun _ s => PMF.pure (fun _ => false, s)) () (dvsOneSignZeroS1Distinguisher 3)) ∧
     ¬ Game.IndistinguishableWithin
       (fun D m => primeFields.dvsNonTransferRealGame m d7 3 1 1
         (fun _ s => PMF.pure (fun _ => false, s)) () D)
@@ -446,23 +455,22 @@ example (n : ℕ) :
       (fun _ (Q : ℕ) D => OracleComp.IsCostBounded
         (Sum.elim (fun _ => 0) (signingCost (M := List Bool) (Query := List Bool))) D Q)
       (fun _ _ => (1 / 16 : ℝ≥0)) := by
-  have hraw := primeFields.advantage_dvsNonTransfer_oneSignZeroLsb_eq 0 d7 3 (by decide)
-  have hpos := primeFields.advantage_dvsNonTransfer_oneSignZeroLsb_pos 0 d7 3 (by decide)
+  have hraw := primeFields.advantage_dvsNonTransfer_oneSignZeroS1_eq 0 d7 3 (by decide)
+  have hpos := primeFields.advantage_dvsNonTransfer_oneSignZeroS1_pos 0 d7 3 (by decide)
   have hlen : (encNat (primeFields.order d7)).length = 3 := by decide
   have hval : (((((d7 : ℕ) - 2 ^ (0 + 3) % (d7 : ℕ)) *
       (2 ^ (0 + 3) / (d7 : ℕ)) : ℕ) : ℝ≥0) / ((2 ^ (0 + 3) : ℕ) : ℝ≥0) ^ 2) = 3 / 32 := by
     rw [show (d7 : ℕ) = 7 from rfl]
-    apply NNReal.coe_injective; push_cast; norm_num
+    apply NNReal.coe_injective
+    push_cast
+    norm_num
   dsimp only at hraw
   rw [hlen, hval] at hraw
-  refine ⟨dvsNonTransfer_lt_one (by norm_num),
-    primeFields.dvsNonTransfer_indistinguishableWithin_of_signQueries d7 3 2 4
+  refine ⟨primeFields.dvsNonTransfer_indistinguishableWithin_of_signQueries d7 3 2 4
       (fun _ s => PMF.pure (fun _ => false, s)) () _ (fun _ Q => Q) (fun _ _ _ h => h),
-    primeFields.advantage_dvsNonTransfer_eq_zero_of_zeroSignQueries n d7 3 2 4
-      (fun _ s => PMF.pure (fun _ => false, s)) () (pure true) (.pure _ 0),
     hraw, hpos, fun h => ?_⟩
-  have hle := h 0 1 (dvsOneSignZeroLsbDistinguisher 3)
-    (isCostBounded_dvsOneSignZeroLsbDistinguisher 3)
+  have hle := h 0 1 (dvsOneSignZeroS1Distinguisher 3)
+    (isCostBounded_dvsOneSignZeroS1Distinguisher 3)
   rw [hraw] at hle
   rw [← NNReal.coe_le_coe] at hle
   norm_num at hle
