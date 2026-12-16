@@ -26,6 +26,9 @@ from pathlib import Path
 import check_docs
 
 ROOT = "./../../"
+# Layout can settle by a few pixels after a restore, depending on the fonts. A lost position is
+# off by hundreds of pixels.
+POSITION_TOLERANCE = 40
 DECLARATIONS = [f"My.thm{i}" for i in range(40)]
 # doc-gen4 calls these after the page is parsed; record what they find.
 JUMP_SRC = (
@@ -160,13 +163,13 @@ class PackedApiPageBrowserTests(unittest.TestCase):
         self.scroll_to(3000)
         self.page.reload()
         self.page.wait_for_function("window.jumpSrcSaw !== undefined")
-        self.assertAlmostEqual(self.scroll_y(), 3000, delta=2)
+        self.assertAlmostEqual(self.scroll_y(), 3000, delta=POSITION_TOLERANCE)
 
         self.scroll_to(2000)
         self.page.goto(self.base + "Other.html")
         self.page.go_back()
         self.page.wait_for_function("window.jumpSrcSaw !== undefined")
-        self.assertAlmostEqual(self.scroll_y(), 2000, delta=2)
+        self.assertAlmostEqual(self.scroll_y(), 2000, delta=POSITION_TOLERANCE)
 
     def test_reload_right_after_scrolling_keeps_the_latest_position(self):
         self.open(self.url)
@@ -175,14 +178,14 @@ class PackedApiPageBrowserTests(unittest.TestCase):
         self.page.evaluate("scrollTo(0, 3500)")
         self.page.reload()
         self.page.wait_for_function("window.jumpSrcSaw !== undefined")
-        self.assertAlmostEqual(self.scroll_y(), 3500, delta=2)
+        self.assertAlmostEqual(self.scroll_y(), 3500, delta=POSITION_TOLERANCE)
 
     def test_reload_with_a_fragment_keeps_the_reader_position(self):
         self.open(self.url + "#My.thm5")
         self.scroll_to(4000)
         self.page.reload()
         self.page.wait_for_function("window.jumpSrcSaw !== undefined")
-        self.assertAlmostEqual(self.scroll_y(), 4000, delta=2)
+        self.assertAlmostEqual(self.scroll_y(), 4000, delta=POSITION_TOLERANCE)
 
 
 if __name__ == "__main__":
