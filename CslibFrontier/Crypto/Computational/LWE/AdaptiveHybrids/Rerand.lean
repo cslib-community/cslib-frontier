@@ -101,8 +101,7 @@ private instance instDiscreteMeasurableSpaceMatrix {m n α : Type*} [Finite m] [
 
 section MeasureHelpers
 
-variable {α β γ δ : Type*} [MeasurableSpace α] [MeasurableSpace β] [MeasurableSpace γ]
-  [MeasurableSpace δ]
+variable {α β : Type*} [MeasurableSpace α] [MeasurableSpace β]
 
 /-- Pushing forward a finite uniform measure along a bijection on its support. -/
 private theorem uniformOn_map_bijOn [DiscreteMeasurableSpace α] [DiscreteMeasurableSpace β]
@@ -397,11 +396,14 @@ private theorem blockUnitri_mul_mem {E E'} (hE : E ∈ BlockUnitri k n q)
   rw [Matrix.mul_apply, Fintype.sum_eq_single a hoff, hE a a le_rfl, Matrix.one_apply_eq, one_mul,
     hE' a b hle]
 
-theorem blockUnitri_det {E} (hE : E ∈ BlockUnitri k n q) : E.det = 1 := by
-  have htri : E.BlockTriangular blockIndex := fun a b hlt => by
-    rw [hE a b hlt.le, Matrix.one_apply_ne fun e => hlt.ne (by rw [e])]
-  have hdiag (i) : E.toSquareBlock blockIndex i = 1 := ext fun a b => by
-    rw [Matrix.toSquareBlock_def, Matrix.toBlock_apply, hE a.val b.val
+private theorem blockTriangular_det_one {m α R : Type*} [Fintype m] [DecidableEq m]
+    [LinearOrder α] [CommRing R] (f : m → α) {M : Matrix m m R}
+    (hM : ∀ a b, f b ≤ f a → M a b = (1 : Matrix m m R) a b) : M.det = 1 := by
+  classical
+  have htri : M.BlockTriangular f := fun a b hlt => by
+    rw [hM a b hlt.le, Matrix.one_apply_ne fun e => hlt.ne (by rw [e])]
+  have hdiag (i) : M.toSquareBlock f i = 1 := ext fun a b => by
+    rw [Matrix.toSquareBlock_def, Matrix.toBlock_apply, hM a.val b.val
       (b.property.trans a.property.symm).le, Matrix.one_apply, Matrix.one_apply]
     by_cases hab : a = b
     · subst hab
@@ -409,6 +411,9 @@ theorem blockUnitri_det {E} (hE : E ∈ BlockUnitri k n q) : E.det = 1 := by
     · have hval : a.val ≠ b.val := fun h => hab (Subtype.ext h)
       simp [hab, hval]
   simp only [htri.det, hdiag, det_one, Finset.prod_const_one]
+
+theorem blockUnitri_det {E} (hE : E ∈ BlockUnitri k n q) : E.det = 1 :=
+  blockTriangular_det_one blockIndex hE
 
 private theorem blockUnitri_last_row {E} (hE : E ∈ BlockUnitri k n q) (b) :
     E (.inr ()) b = if b = .inr () then 1 else 0 := by
@@ -909,11 +914,13 @@ private theorem lastMeasure_of_ne [Fintype ι] [NeZero q]
     F.lastMeasure k q y = AddCircle.haarAddCircle :=
   ite_eq_right (not_exists.2 h)
 
+/-- `F.lastMeasure k q y` is a probability measure. -/
 instance isProbabilityMeasure_lastMeasure [Fintype ι] [NeZero q]
     (F : SublatticeFamily n ι) (y : ι → ℝ) : IsProbabilityMeasure (F.lastMeasure k q y) := by
   unfold lastMeasure
   split_ifs <;> infer_instance
 
+/-- `F.lastMeasure k q` is measurable as a function of coordinate values `y`. -/
 theorem measurable_lastMeasure [Fintype ι] [NeZero q]
     (F : SublatticeFamily n ι) : Measurable (F.lastMeasure k q) := by
   unfold lastMeasure
@@ -923,6 +930,7 @@ theorem measurable_lastMeasure [Fintype ι] [NeZero q]
         (Finset.measurable_sum _ fun a _ => measurable_pi_apply a))
   · exact measurable_const
 
+/-- `F.sampleGiven k q` is measurable as a function of coordinate values `y`. -/
 theorem measurable_sampleGiven [Fintype ι] [NeZero q]
     (F : SublatticeFamily n ι) : Measurable (F.sampleGiven k q) := by
   refine Measure.measurable_measure.2 fun A hA => ?_
@@ -933,6 +941,7 @@ theorem measurable_sampleGiven [Fintype ι] [NeZero q]
       (f := fun z : ι → ℤ => uniformOn (F.fiber k q fun b => z b) {a})).comp
     (Measurable.of_eval fun b => measurable_round.comp (measurable_pi_apply b))
 
+/-- For a valid sublattice family with `q ≠ 0`, `F.sampleGiven k q y` is a probability measure. -/
 theorem Valid.isProbabilityMeasure_sampleGiven [Fintype ι] [NeZero q]
     {F : SublatticeFamily n ι} (h : F.Valid k) (y : ι → ℝ) :
     IsProbabilityMeasure (F.sampleGiven k q y) := by
@@ -1025,7 +1034,7 @@ theorem bind_sampleGiven_map_actSample {k n q : ℕ} [NeZero q] {ι : Type*} [Fi
     [DecidableEq ι] {F : SublatticeFamily n ι} (hF : F.Valid k) {l i : ℕ} (hl : l < i)
     (Z : Matrix ι ι ℤ) (hZ : ∀ a b, Z a b ≠ 0 → F.lev a = l ∧ F.lev b = i)
     {T : Matrix ι ι ℝ} (eT : T = 1 + (Z.map (↑))ᵀ) :
-    IsUnit T.det ∧
+    T.det = 1 ∧
     (∀ y : ι → ℝ, (∀ a, F.lev a ≠ k → (round (y a) : ℝ) = y a) ↔
       ∀ a, F.lev a ≠ k → (round ((T *ᵥ y) a) : ℝ) = (T *ᵥ y) a) ∧
     ∃ E ∈ BlockUnitri k n q, ∀ (ν ν' : Measure (ι → ℝ)),
@@ -1047,15 +1056,27 @@ theorem bind_sampleGiven_map_actSample {k n q : ℕ} [NeZero q] {ι : Type*} [Fi
       change Z.map (Int.castRingHom ℝ) * Z.map (Int.castRingHom ℝ) = 0
       rw [← Matrix.map_mul, hsq, Matrix.map_zero _ (map_zero _)]
     simp [eT, add_mul, mul_add, Matrix.map_neg, ← transpose_mul, hcast]
+  have hdet : T.det = 1 :=
+    blockTriangular_det_one (fun a => OrderDual.toDual (F.lev a)) fun a b hle => by
+      have hZb : Z b a = 0 := by
+        by_contra h
+        have ⟨h1, h2⟩ := hZ b a h
+        have : F.lev a ≤ F.lev b := hle
+        omega
+      simp [eT, hZb]
+  have hact {X : Matrix ι ι ℤ} (hX : ∀ a b, ¬F.lev a < k → X a b = 0) {y : ι → ℝ}
+      (hy : ∀ a, F.lev a ≠ k → (round (y a) : ℝ) = y a) :
+      (1 + (X.map (↑))ᵀ) *ᵥ y = y + fun b => ((Xᵀ *ᵥ fun c => round (y c)) b : ℝ) := by
+    ext b
+    rw [add_mulVec, one_mulVec, Pi.add_apply, ← transpose_map,
+      round_mulVec (s := {c | F.lev c = k}) (fun c hc => hy c hc)
+        (fun c hc => hX c b (Eq.not_lt hc)), Pi.add_apply]
   have hinto {X : Matrix ι ι ℤ} (hX : ∀ a b, ¬F.lev a < k → X a b = 0) {y : ι → ℝ}
       (hy : ∀ a, F.lev a ≠ k → (round (y a) : ℝ) = y a) (a) (ha : F.lev a ≠ k) :
       (round (((1 + (X.map (↑))ᵀ) *ᵥ y) a) : ℝ) = ((1 + (X.map (↑))ᵀ) *ᵥ y) a := by
-    rw [add_mulVec, one_mulVec, Pi.add_apply, ← transpose_map,
-      round_mulVec (s := {b | F.lev b = k}) (fun b hb => hy b hb)
-        (fun c hc => hX c a (Eq.not_lt hc)),
-      round_add_intCast, Int.cast_add, hy a ha]
+    rw [hact hX hy, Pi.add_apply, round_add_intCast, Int.cast_add, hy a ha]
   obtain ⟨w, hw⟩ := hF.exists_dual q
-  refine ⟨isUnit_det_of_left_inverse hinv, fun y => ⟨fun hy => eT ▸ hinto hlow hy, fun hy => ?_⟩,
+  refine ⟨hdet, fun y => ⟨fun hy => eT ▸ hinto hlow hy, fun hy => ?_⟩,
     F.periodMatrix k Z w, SublatticeFamily.periodMatrix_mem hl hZ, fun ν ν' hν himg => ?_⟩
   · simpa only [mulVec_mulVec, hinv, one_mulVec] using
       hinto (X := -Z) (fun a b ha => neg_eq_zero.2 (hlow a b ha)) hy
@@ -1068,12 +1089,7 @@ theorem bind_sampleGiven_map_actSample {k n q : ℕ} [NeZero q] {ι : Type*} [Fi
     Measure.map_bind F.measurable_sampleGiven.aemeasurable hmeasAct.aemeasurable]
   refine Measure.bind_congr_right ?_
   filter_upwards [hν] with y hy
-  have hshear : T *ᵥ y = y + fun b => ((Zᵀ *ᵥ fun c => round (y c)) b : ℝ) := by
-    ext b
-    rw [eT, add_mulVec, one_mulVec, Pi.add_apply, ← transpose_map,
-      round_mulVec (s := {c | F.lev c = k}) (fun c hc => hy c hc)
-        (fun c hc => hlow c b (Eq.not_lt hc)), Pi.add_apply]
-  rw [hshear, hF.sampleGiven_add hw]
+  rw [eT, hact hlow hy, hF.sampleGiven_add hw]
   refine Measure.map_congr ?_
   filter_upwards [Measure.quasiMeasurePreserving_fst.ae
     (ae_mem_uniformOn (Set.toFinite (F.blocks k q y)))] with ϱ hϱ

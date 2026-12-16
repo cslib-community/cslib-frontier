@@ -28,16 +28,19 @@ register_result "lwe-adaptive-hybrids-rerand" where
     Cslib.Crypto.LWE.AdaptiveHybrids.map_roundSample_rerand_topHybrid,
     Cslib.Crypto.LWE.AdaptiveHybrids.map_roundSample_rerand_uniformSample
   ]
-  review := .agentReviewed
-  reviewNote := "Agent source check (0 human reviews) by w5-verifier on 2026-12-15 at \
-    5177a647b9abe56f466b09f2456d3d74d62bb72c against pinned PDF \
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check (0 human reviews) by \
+    coordinator-codex-edemaine at 3f7689b1b1847dfb0cf50f6af70d0d591dc218cb \
+    (https://github.com/cslib-community/cslib-frontier/pull/16787#pullrequestreview-6364491210), \
+    scoped to the three registered Lemma 3.2(a)–(b) statements (rerand_map_actSample, \
+    map_roundSample_rerand_topHybrid, map_roundSample_rerand_uniformSample) against pinned PDF \
     lattices/papers/04-pke-from-gapsvp-classical.pdf (SHA-256 \
-    a3722f255c79b4c4e604e0e5ec00971e133239b9bf83c14ed4bf6beb1bb38968; \
-    https://github.com/cslib-community/cslib-frontier/pull/16787#issuecomment-7748705137). \
-    Verified locators: §1.1 Def. 1.1(c) (p. 2), §1.2 (p. 5), §2.1 (p. 8), and §3 / §3.1 \
-    Def. 3.1(b)–(c) and Lemma 3.2(a)–(b) (pp. 11–12); printed pages equal PDF pages. Opened \
-    HybridSample, RoundedPair, blockIndex, widthGaussian, incl, roundModQ, roundSample, \
-    uniformSample, topHybrid, roundedLWE, BlockUnitri, actSample, and rerand."
+    a3722f255c79b4c4e604e0e5ec00971e133239b9bf83c14ed4bf6beb1bb38968; Def. 1.1(c) p. 2, p. 8, \
+    p. 11, Def. 3.1(b)–(c) and Lemma 3.2(a)–(b) p. 12), opening HybridSample, blockIndex, \
+    BlockUnitri, actSample, rerand, roundModQ, roundSample, uniformSample, topHybrid, \
+    widthGaussian, and roundedLWE (all unchanged in subsequent revision). Prior authoring-fleet \
+    check by w5-verifier at 5177a647b9abe56f466b09f2456d3d74d62bb72c \
+    (https://github.com/cslib-community/cslib-frontier/pull/16787#issuecomment-7748705137)."
   scope := "Finite-tuple discrete re-randomization map rerand on HybridSample k n q over ZMod q \
     (modulus q : ℕ with [NeZero q], block count k, rank n, sample count m : ℕ) under a fixed \
     lattice basis identification Hom(Lambda, ZMod q) with (Fin n -> ZMod q). \
