@@ -8,12 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.Threshold.AccountablePrivate
+public import CslibFrontier.Crypto.Protocols.Threshold.Coalition
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
-public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
@@ -46,7 +46,7 @@ This module provides the word-level uniform strict-PPT layer paired with the typ
     `WordVictimFramingAdversary.IsPPT`).
   * Neither `WordAccountableScheme.ThresholdStaticEUFCMA` nor
     `WordAccountableScheme.VictimFramingSecure` bundles efficiency of `numParties`, `keyGen`, or
-    `signShare`, `TraceSound`, or `0 < numParties n` into the predicate itself; those hypotheses
+    `signShare`, or `TraceSound` into the predicate itself; those hypotheses
     are taken explicitly by `WordAccountableScheme.VictimFramingSecure.thresholdStaticEUFCMA`.
   * `isPPT_wordToVictimFraming` assumes a deterministic polynomial-time share reply-length cap
     `replyCap : ℕ → ℕ → ℕ`, whereas `succProbability_wordVictimFraming_eq_mul_toVictimFraming` and
@@ -57,8 +57,8 @@ This module provides the word-level uniform strict-PPT layer paired with the typ
 
 ## Main definitions
 
-* `encCorruptAndState`, `encStaticForgeInput`, `encVictimState`, `decStaticForgeInput`,
-  `decVictimState`, `shareQueryDecoder`, `thresholdShareCodec`: prefix-free word codecs.
+* `encCorruptAndState`, `encStaticForgeInput`, `decStaticForgeInput`, `shareQueryDecoder`,
+  `thresholdShareCodec`: prefix-free word codecs.
 * `WordAccountableScheme`, `WordAccountableScheme.toAccountableScheme`: word-level scheme family
   and typed lifting.
 * `WordStaticForger`, `WordStaticForger.IsPPT`, `WordStaticForger.toTyped`,
@@ -83,7 +83,7 @@ This module provides the word-level uniform strict-PPT layer paired with the typ
 * `succProbability_wordThresholdEufCma_le_dyadic_mul`: concrete `dyadicSize (S.numParties n)`-loss
   unforgeability bound from single-victim framing security under `TraceSound`.
 * `WordAccountableScheme.VictimFramingSecure.thresholdStaticEUFCMA`: asymptotic Attack Game 22.9
-  unforgeability from Attack Game 22.3 victim-framing security, `TraceSound`, `0 < numParties n`,
+  unforgeability from Attack Game 22.3 victim-framing security, `TraceSound`,
   and uniform strict-PPT efficiency of `numParties`, `keyGen`, and `signShare`.
 
 ## References
@@ -111,7 +111,7 @@ abbrev encStaticForgeInput :
   encProd encBits (encProd encBits (encProd encBits (encList (encSilentOption encBits))))
 
 /-- Encoded internal reduction state `(corrupt, st, v)` carried from `choose` to `forge`. -/
-abbrev encVictimState : List ℕ × List Bool × ℕ ↪ List Bool :=
+private abbrev encVictimState : List ℕ × List Bool × ℕ ↪ List Bool :=
   encProd (encList encUnary) (encProd encBits encUnary)
 
 /-- Strict partial decoder for `encStaticForgeInput`. -/
@@ -121,8 +121,7 @@ abbrev encVictimState : List ℕ × List Bool × ℕ ↪ List Bool :=
       (PartialDecoder.pair (PartialDecoder.ofDecoder Decoder.bits)
         (PartialDecoder.list (PartialDecoder.ofDecoder (Decoder.option Decoder.bits)))))
 
-/-- Strict partial decoder for `encVictimState`. -/
-@[expose] def decVictimState : PartialDecoder encVictimState :=
+private def decVictimState : PartialDecoder encVictimState :=
   PartialDecoder.pair (PartialDecoder.list (PartialDecoder.ofDecoder Decoder.unary))
     (PartialDecoder.pair (PartialDecoder.ofDecoder Decoder.bits)
       (PartialDecoder.ofDecoder Decoder.unary))
@@ -211,21 +210,6 @@ structure WordVictimFramingAdversary.IsPPT (B : WordVictimFramingAdversary) : Pr
   /-- Stage 2 runs as a uniform strict oracle-PPT machine. -/
   forge : IsOraclePPT (encProd encBits encBits) B.forge
 
-/-- Canonical finset of in-range corrupted parties `< N` from a list of party indices. -/
-@[expose] def wordCorruptFinset (N : ℕ) (corrupt : List ℕ) : Finset (Fin N) :=
-  (corrupt.filterMap fun i => if hi : i < N then some ⟨i, hi⟩ else none).toFinset
-
-@[simp] theorem mem_wordCorruptFinset {N : ℕ} {corrupt : List ℕ} (i : Fin N) :
-    i ∈ wordCorruptFinset N corrupt ↔ i.val ∈ corrupt := by
-  simp only [wordCorruptFinset, List.mem_toFinset, List.mem_filterMap]
-  constructor
-  · rintro ⟨j, hj, h⟩
-    split_ifs at h with hlt
-    · obtain rfl := Option.some.inj h
-      exact hj
-  · intro hi
-    exact ⟨i.val, hi, by simp [i.isLt]⟩
-
 /-- Lift `WordAccountableScheme` at security parameter `n` to the typed `AccountableScheme`. -/
 @[expose] noncomputable def WordAccountableScheme.toAccountableScheme
     (S : WordAccountableScheme) (n : ℕ) :
@@ -242,9 +226,7 @@ structure WordVictimFramingAdversary.IsPPT (B : WordVictimFramingAdversary) : Pr
     | .signature sig => .signature sig
     | .blame culprits =>
       .blame (Finset.univ.filter fun i : Fin (S.numParties n) => i.val ∈ culprits)
-  trace vk m sig :=
-    (S.trace n vk m sig).map fun traced =>
-      Finset.univ.filter fun i : Fin (S.numParties n) => i.val ∈ traced
+  trace vk m sig := (S.trace n vk m sig).map (listToFinsetFin (S.numParties n))
 
 /-- Lift `WordStaticForger` at `(S, n)` to a typed `StaticForger` via `thresholdShareCodec`. -/
 @[expose] noncomputable def WordStaticForger.toTyped (A : WordStaticForger)
@@ -252,7 +234,7 @@ structure WordVictimFramingAdversary.IsPPT (B : WordVictimFramingAdversary) : Pr
     StaticForger (Fin (S.numParties n))
       (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) where
   choose :=
-    (fun (corrupt, st) => (wordCorruptFinset (S.numParties n) corrupt, st)) <$> A.choose n
+    (fun (corrupt, st) => (listToFinsetFin (S.numParties n) corrupt, st)) <$> A.choose n
   forge st vk pkc otherKeys :=
     (thresholdShareCodec (S.numParties n)).adapt
       (A.forge n (encStaticForgeInput (st, vk, pkc, List.ofFn otherKeys)))
@@ -290,13 +272,21 @@ structure WordVictimFramingAdversary.IsPPT (B : WordVictimFramingAdversary) : Pr
       (wordThresholdSigningOracle S n corrupt skList))
     (A.forge n (encStaticForgeInput (st, vk, pkc, corruptKeys)))).run []
   let fresh :=
-    (wordCorruptFinset (S.numParties n) corrupt).card +
+    (listToFinsetFin (S.numParties n) corrupt).card +
       (wordQueriedHonestFinset (S.numParties n) corrupt m log).card < S.threshold n
   return decide fresh && S.verify n vk m sig
 
 /-- Asymptotic gap-secure threshold unforgeability (`ThresholdStaticEUFCMA`, [BonehShoup2023],
-Version 0.6, Section 22.6.1, Attack Game 22.9 and Definition 22.25, printed pp. 988–989) for a
-word-level scheme against uniform strict-PPT `WordStaticForger` adversaries. -/
+Version 0.6, Section 22.6.1, Attack Game 22.9 and Definition 22.25, printed pp. 988–989 / PDF
+pp. 1002–1003) for a word-level scheme against uniform strict-PPT `WordStaticForger` adversaries.
+
+Deviations from [BonehShoup2023] Definition 22.25: `(S.numParties n, S.threshold n)` is a fixed
+schedule in `S` rather than adversary-chosen `(N, t)`; keys, messages, shares, and signatures use
+bitstring word representations against uniform strict-PPT `WordStaticForger` adversaries
+(`WordStaticForger.IsPPT`); `0 < S.threshold n ≤ S.numParties n` is not enforced by the predicate
+itself (`S.threshold n = 0` is vacuous); and efficiency of `S.numParties`, `S.keyGen`, and
+`S.signShare` and `TraceSound` are not bundled into the predicate (taken as explicit hypotheses by
+`WordAccountableScheme.VictimFramingSecure.thresholdStaticEUFCMA`). -/
 @[expose] def WordAccountableScheme.ThresholdStaticEUFCMA (S : WordAccountableScheme) : Prop :=
   Game.Indistinguishable
     (fun A n => ProbComp.eval (S.wordThresholdEufCmaGame A n))
@@ -333,7 +323,14 @@ word-level scheme against uniform strict-PPT `WordStaticForger` adversaries. -/
 
 /-- Asymptotic single-victim framing security (`VictimFramingSecure`, [BonehShoup2023], Version 0.6,
 Section 22.2.5, Attack Game 22.3 and Definition 22.9, printed p. 940 / PDF p. 954) for a
-word-level scheme against uniform strict-PPT `WordVictimFramingAdversary` adversaries. -/
+word-level scheme against uniform strict-PPT `WordVictimFramingAdversary` adversaries.
+
+Deviations from [BonehShoup2023] Definition 22.9: `S.numParties n` is a fixed schedule in `S`
+rather than adversary-chosen `N`; keys, messages, shares, and signatures use bitstring word
+representations against uniform strict-PPT `WordVictimFramingAdversary` adversaries
+(`WordVictimFramingAdversary.IsPPT`); `wordVictimFramingOracle` encodes each signing-share reply as
+`encSilentOption encBits (some σ)`; and efficiency of `S.numParties`, `S.keyGen`, and
+`S.signShare` and `TraceSound` are not bundled into the predicate itself. -/
 @[expose] def WordAccountableScheme.VictimFramingSecure (S : WordAccountableScheme) : Prop :=
   Game.Indistinguishable
     (fun B n => ProbComp.eval (S.wordVictimFramingGame B n))
@@ -344,9 +341,7 @@ end WordModel
 
 section WordReduction
 
-/-- Decoded-query branch of `wordToVictimFramingHandler`, reading at most `replyCap n m.length`
-bits from the external victim-signing oracle. -/
-@[expose] noncomputable def wordToVictimFramingQueryBranch (S : WordAccountableScheme)
+private noncomputable def wordToVictimFramingQueryBranch (S : WordAccountableScheme)
     (replyCap : ℕ → ℕ → ℕ) (n : ℕ) (corrupt : List ℕ) (v : ℕ)
     (otherKeys : List (Option (List Bool))) (i : ℕ) (m : List Bool) :
     FunctionOracleComp Unit (List Bool) :=
@@ -360,9 +355,7 @@ bits from the external victim-signing oracle. -/
       | none => pure (encSilentOption encBits none)
   else pure []
 
-/-- Stateless open oracle handler used by `wordToVictimFramingForge` to simulate
-`WordStaticForger` queries from `(n, corrupt, v, otherKeys)`. -/
-@[expose] noncomputable def wordToVictimFramingHandler (S : WordAccountableScheme)
+private noncomputable def wordToVictimFramingHandler (S : WordAccountableScheme)
     (replyCap : ℕ → ℕ → ℕ) (n : ℕ) (corrupt : List ℕ) (v : ℕ)
     (otherKeys : List (Option (List Bool))) (req : Unit × List Bool) :
     FunctionOracleComp Unit (List Bool) :=
@@ -370,8 +363,7 @@ bits from the external victim-signing oracle. -/
   | none => pure []
   | some (i, m) => wordToVictimFramingQueryBranch S replyCap n corrupt v otherKeys i m
 
-/-- Unpacked Stage-2 simulation helper for `wordToVictimFramingForge`. -/
-@[expose] noncomputable def wordToVictimFramingSimulate (S : WordAccountableScheme)
+private noncomputable def wordToVictimFramingSimulate (S : WordAccountableScheme)
     (replyCap : ℕ → ℕ → ℕ) (A : WordStaticForger) (n : ℕ) (corrupt : List ℕ) (v : ℕ)
     (st vk pkc : List Bool) (otherKeys : List (Option (List Bool))) :
     FunctionOracleComp Unit (List Bool × List Bool) :=
@@ -379,8 +371,7 @@ bits from the external victim-signing oracle. -/
     (A.forge n (encStaticForgeInput (st, vk, pkc,
       otherKeys.zipIdx.map fun (opt, i) => if corrupt.contains i then opt else none)))
 
-/-- Stage 2 of the certified word-level victim-guessing reduction `wordToVictimFraming`. -/
-@[expose] noncomputable def wordToVictimFramingForge (S : WordAccountableScheme)
+private noncomputable def wordToVictimFramingForge (S : WordAccountableScheme)
     (replyCap : ℕ → ℕ → ℕ) (A : WordStaticForger) (n : ℕ) (rawInput : List Bool) :
     FunctionOracleComp Unit (List Bool × List Bool) :=
   match decStaticForgeInput.decode rawInput with
@@ -393,9 +384,9 @@ bits from the external victim-signing oracle. -/
 
 /-- Certified uniform strict-PPT word-level randomized victim-guessing reduction pairing
 `Cslib.Crypto.Protocols.Threshold.Signature.toVictimFraming` (`sampleDyadicIndex (S.numParties n)`
-in Stage 1 and stateless open simulation via `wordToVictimFramingHandler` with reply cap
-`replyCap` in Stage 2). -/
-@[expose] noncomputable def wordToVictimFraming (S : WordAccountableScheme)
+in Stage 1 and stateless open simulation via an internal handler with reply cap `replyCap`
+in Stage 2). -/
+noncomputable def wordToVictimFraming (S : WordAccountableScheme)
     (replyCap : ℕ → ℕ → ℕ) (A : WordStaticForger) : WordVictimFramingAdversary where
   choose n := do
     let (corrupt, st) ← A.choose n
@@ -526,36 +517,28 @@ end WordReduction
 
 section SoundnessBridge
 
-private theorem stateT_pmf_pure {α S : Type} (a : α) (s : S) :
-    (pure a : StateT S PMF α) s = PMF.pure (a, s) :=
-  rfl
-
-private theorem stateT_pmf_map {α β S : Type} (f : α → β) (m : StateT S PMF α) (s : S) :
-    (f <$> m) s = (m s).map (fun x => (f x.1, x.2)) :=
-  PMF.bind_pure_comp _ (m s)
-
 private theorem list_ofFn_corruptKeys_eq {N : ℕ} (corrupt : List ℕ)
     (skList : List (List Bool)) :
     (List.range N).map (fun i => if corrupt.contains i then some (skList.getD i []) else none) =
       List.ofFn (fun i : Fin N =>
-        corruptKeys (wordCorruptFinset N corrupt) (fun j : Fin N => skList.getD j.val []) i) := by
+        corruptKeys (listToFinsetFin N corrupt) (fun j : Fin N => skList.getD j.val []) i) := by
   refine List.ext_getElem (by simp) fun i hi _ => ?_
   simp only [List.length_map, List.length_range] at hi
   simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, corruptKeys,
-    mem_wordCorruptFinset, List.contains_eq_mem, decide_eq_true_eq]
+    mem_listToFinsetFin, List.contains_eq_mem, decide_eq_true_eq]
 
 private theorem list_ofFn_victimOtherKeys_eq {N : ℕ} (v : Fin N) (corrupt : List ℕ)
     (skList : List (List Bool)) :
     ((List.range N).map fun i => if i = v.val then none else some (skList.getD i [])).zipIdx.map
         (fun (opt, i) => if corrupt.contains i then opt else none) =
       List.ofFn (fun i : Fin N =>
-        if i ∈ wordCorruptFinset N corrupt then
+        if i ∈ listToFinsetFin N corrupt then
           (if i ≠ v then some (skList.getD i.val []) else none)
         else none) := by
   refine List.ext_getElem (by simp) fun i hi _ => ?_
   simp only [List.length_map, List.length_zipIdx, List.length_range] at hi
   simp only [List.getElem_map, List.getElem_zipIdx, List.getElem_range, List.getElem_ofFn,
-    Nat.zero_add, mem_wordCorruptFinset, List.contains_eq_mem, decide_eq_true_eq, ne_eq,
+    Nat.zero_add, mem_listToFinsetFin, List.contains_eq_mem, decide_eq_true_eq, ne_eq,
     Fin.ext_iff]
   by_cases hc : i ∈ corrupt <;> by_cases hv : i = v.val <;> simp [hc, hv]
 
@@ -563,7 +546,7 @@ private theorem wordThresholdRun_map_state_eq (S : WordAccountableScheme) (n : �
     (corrupt : List ℕ) (skList : List (List Bool))
     (prog : FunctionOracleComp Unit (List Bool × List Bool)) :
     let N := S.numParties n
-    let corruptF := wordCorruptFinset N corrupt
+    let corruptF := listToFinsetFin N corrupt
     let skF : Fin N → List Bool := fun j => skList.getD j.val []
     let wOracle : Unit × List Bool → StateT (List (ℕ × List Bool)) PMF (List Bool) :=
       fun req log => ProbComp.eval (wordThresholdSigningOracle S n corrupt skList req log)
@@ -582,25 +565,30 @@ private theorem wordThresholdRun_map_state_eq (S : WordAccountableScheme) (n : �
   dsimp only [tOracle, wOracle, OracleCodec.functionOracle, wordThresholdSigningOracle]
   cases hd : shareQueryDecoder.decode req with
   | none =>
-    simp only [thresholdShareCodec, hd, stateT_pmf_pure, ProbComp.eval_pure, PMF.pure_map]
+    simp only [thresholdShareCodec, hd, ProbComp.eval_pure]
+    simp only [Pure.pure, StateT.pure, PMF.pure_map]
   | some p =>
     rcases p with ⟨i, qm⟩
     by_cases hlt : i < N
     · simp only [thresholdShareCodec, hd, hlt, ↓reduceDIte]
       by_cases hc : i ∈ corrupt
-      · have hmem : ⟨i, hlt⟩ ∈ corruptF := by simpa [corruptF] using hc
-        simp only [hlt, hc, List.contains_eq_mem, decide_true, Bool.not_true, ↓reduceIte,
-          show S.numParties n = N from rfl, ProbOracleComp.logOracle_run, signingSharePolicy, hmem,
-          not_true_eq_false, stateT_pmf_map, ProbComp.eval_pure, PMF.pure_map]
-        rfl
-      · have hmem : ⟨i, hlt⟩ ∉ corruptF := by simpa [corruptF] using hc
-        simp only [hlt, hc, List.contains_eq_mem, decide_false, Bool.not_false, and_self,
+      · simp only [hlt, hc, List.contains_eq_mem, decide_true, Bool.not_true, Bool.false_eq_true,
+          and_false, ↓reduceIte, show S.numParties n = N from rfl, ProbOracleComp.logOracle_run,
+          signingSharePolicy, show ⟨i, hlt⟩ ∈ corruptF from by simpa [corruptF] using hc,
+          not_true_eq_false, ProbComp.eval_pure]
+        simp only [Functor.map, StateT.map, Bind.bind, Pure.pure, pmf_norm, PMF.pure_map,
+          Option.default_eq_none, encSilentOption_none]
+      · simp only [hlt, hc, List.contains_eq_mem, decide_false, Bool.not_false, and_self,
           ↓reduceIte, show S.numParties n = N from rfl, ProbOracleComp.logOracle_run,
-          signingSharePolicy, hmem, not_false_eq_true, WordAccountableScheme.toAccountableScheme,
-          stateT_pmf_map, ProbComp.eval_map, PMF.map_comp, Function.comp_def, skF, mapLog,
-          List.filterMap_append, List.filterMap_cons, List.filterMap_nil]
+          signingSharePolicy, show ⟨i, hlt⟩ ∉ corruptF from by simpa [corruptF] using hc,
+          not_false_eq_true, WordAccountableScheme.toAccountableScheme, ProbComp.eval_map]
+        simp only [Functor.map, StateT.map, Bind.bind, Pure.pure, pmf_norm, hc, not_false_eq_true,
+          ↓reduceIte, PMF.map_comp, Function.comp_def, skF, mapLog, List.filterMap_append,
+          List.filterMap_cons, List.filterMap_nil]
+        exact PMF.bind_pure_comp _ _
     · simp only [thresholdShareCodec, hd, hlt, ↓reduceDIte, show S.numParties n = N from rfl,
-        false_and, ↓reduceIte, stateT_pmf_pure, ProbComp.eval_pure, PMF.pure_map]
+        false_and, ↓reduceIte, ProbComp.eval_pure]
+      simp only [Pure.pure, StateT.pure, PMF.pure_map]
 
 private theorem eval_wordThresholdRun_eq (S : WordAccountableScheme) (A : WordStaticForger)
     (n : ℕ) (corrupt : List ℕ) (st vk pkc : List Bool) (skList : List (List Bool)) :
@@ -612,15 +600,15 @@ private theorem eval_wordThresholdRun_eq (S : WordAccountableScheme) (A : WordSt
             if corrupt.contains i then some (skList.getD i []) else none)))).run [])).map
         (fun (res, log) => (res, wordQueriedHonestFinset (S.numParties n) corrupt res.1 log)) =
       (ProbComp.eval (((A.toTyped S n).forge st vk pkc
-        (corruptKeys (wordCorruptFinset (S.numParties n) corrupt)
+        (corruptKeys (listToFinsetFin (S.numParties n) corrupt)
           (fun j : Fin (S.numParties n) => skList.getD j.val []))).runLogWith
         (signingSharePolicy (S.toAccountableScheme n).toScheme
-          (wordCorruptFinset (S.numParties n) corrupt)
+          (listToFinsetFin (S.numParties n) corrupt)
           (fun j : Fin (S.numParties n) => skList.getD j.val [])))).map
         (fun (res, log) =>
-          (res, queriedHonestParties (wordCorruptFinset (S.numParties n) corrupt) res.1 log)) := by
+          (res, queriedHonestParties (listToFinsetFin (S.numParties n) corrupt) res.1 log)) := by
   let N := S.numParties n
-  let corruptF := wordCorruptFinset N corrupt
+  let corruptF := listToFinsetFin N corrupt
   let skF : Fin N → List Bool := fun j => skList.getD j.val []
   let prog := A.forge n (encStaticForgeInput (st, vk, pkc,
     List.ofFn (fun i : Fin N => corruptKeys corruptF skF i)))
@@ -628,45 +616,36 @@ private theorem eval_wordThresholdRun_eq (S : WordAccountableScheme) (A : WordSt
       PMF (Option (List Bool)) :=
     fun q log => ProbComp.eval ((ProbOracleComp.logOracle
       (signingSharePolicy (S.toAccountableScheme n).toScheme corruptF skF) q).run log)
-  have hstep := wordThresholdRun_map_state_eq S n corrupt skList prog
-  have hleft : ProbComp.eval ((OracleComp.interpret
-        (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-          (wordThresholdSigningOracle S n corrupt skList)) prog).run []) =
-      ProbOracleComp.runWith
-        (fun req log => ProbComp.eval (wordThresholdSigningOracle S n corrupt skList req log))
-        prog [] :=
-    ProbOracleComp.eval_runState prog (wordThresholdSigningOracle S n corrupt skList) []
-  have hright :
-      ProbComp.eval (((A.toTyped S n).forge st vk pkc (corruptKeys corruptF skF)).runLogWith
+  rw [list_ofFn_corruptKeys_eq,
+    show ProbComp.eval ((OracleComp.interpret (OracleComp.sumHandler (fun k => StateT.lift
+        (ProbComp.unifFin k)) (wordThresholdSigningOracle S n corrupt skList)) prog).run []) =
+      (ProbOracleComp.runWith ((thresholdShareCodec N).functionOracle tTypedOracle) prog []).map
+        (Prod.map id fun log =>
+          log.filterMap fun ((i, qm), _) => if i.val ∉ corrupt then some (i.val, qm) else none)
+      from (ProbOracleComp.eval_runState prog (wordThresholdSigningOracle S n corrupt skList)
+        []).trans (wordThresholdRun_map_state_eq S n corrupt skList prog),
+    show ProbComp.eval (((A.toTyped S n).forge st vk pkc (corruptKeys corruptF skF)).runLogWith
         (signingSharePolicy (S.toAccountableScheme n).toScheme corruptF skF)) =
-      ProbOracleComp.runWith ((thresholdShareCodec N).functionOracle tTypedOracle) prog [] := by
-    rw [ProbOracleComp.runLogWith, ProbOracleComp.eval_runState]
-    exact (thresholdShareCodec N).runWith_adapt tTypedOracle prog []
-  rw [list_ofFn_corruptKeys_eq, hleft, hright, hstep, PMF.map_comp]
+      ProbOracleComp.runWith ((thresholdShareCodec N).functionOracle tTypedOracle) prog [] from by
+        rw [ProbOracleComp.runLogWith, ProbOracleComp.eval_runState]
+        exact (thresholdShareCodec N).runWith_adapt tTypedOracle prog [],
+    PMF.map_comp]
   refine congrArg (PMF.map · (ProbOracleComp.runWith _ prog [])) ?_
   funext ⟨res, log⟩
-  simp only [Function.comp_def, Prod.map_apply, id_eq]
-  congr 1
-  ext j
-  simp only [wordQueriedHonestFinset, queriedHonestParties, List.mem_toFinset,
-    List.mem_filterMap]
+  refine congrArg (Prod.mk res) (Finset.ext fun j => ?_)
+  simp only [wordQueriedHonestFinset, queriedHonestParties, List.mem_toFinset, List.mem_filterMap]
   constructor
-  · rintro ⟨⟨i, qm⟩, hx, hh⟩
-    rcases hx with ⟨⟨⟨i', qm'⟩, r⟩, hmem, hmap⟩
+  · rintro ⟨⟨i, qm⟩, ⟨⟨⟨i', qm'⟩, r⟩, hmem, hmap⟩, hh⟩
     split_ifs at hmap with hni
-    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hmap)
-      split_ifs at hh with hlt hq
-      · obtain rfl := Option.some.inj hh
-        exact ⟨((i', qm'), r), hmem, by simpa [hni] using hq.2⟩
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hmap)
+    split_ifs at hh with hlt hq
+    obtain rfl := Option.some.inj hh
+    exact ⟨((i', qm'), r), hmem, by simpa [hni] using hq.2⟩
   · rintro ⟨⟨⟨i, qm⟩, r⟩, hmem, hh⟩
     split_ifs at hh with hc
-    · obtain rfl := Option.some.inj hh
-      dsimp only at hc
-      have hni : i.val ∉ corrupt := by simpa [mem_wordCorruptFinset] using hc.1
-      refine ⟨(i.val, qm), ⟨((i, qm), r), hmem, ?_⟩, ?_⟩
-      · simp [hni]
-      · simp only [i.isLt, hni, not_false_eq_true, true_and, hc.2, ↓reduceDIte, ↓reduceIte,
-          Fin.eta]
+    obtain rfl := Option.some.inj hh
+    simp only [mem_listToFinsetFin] at hc
+    exact ⟨(i.val, qm), ⟨((i, qm), r), hmem, by simp [hc.1]⟩, by simp [i.isLt, hc.1, hc.2]⟩
 
 /-- Exact law equivalence between the word-level `wordThresholdEufCmaGame` and the typed
 `thresholdEufCmaExperiment` of `S.toAccountableScheme n` and `A.toTyped S n`. -/
@@ -685,23 +664,20 @@ theorem eval_wordThresholdEufCmaGame_eq (S : WordAccountableScheme)
   rcases cst with ⟨corrupt, st⟩
   rcases keys with ⟨vk, pkc, skList⟩
   have hrun := congrArg (PMF.bind · fun (res, hq) =>
-      PMF.pure (decide ((wordCorruptFinset (S.numParties n) corrupt).card + hq.card <
+      PMF.pure (decide ((listToFinsetFin (S.numParties n) corrupt).card + hq.card <
         S.threshold n) && S.verify n vk res.1 res.2))
     (eval_wordThresholdRun_eq S A n corrupt st vk pkc skList)
   simp only [PMF.bind_map, Function.comp_def, ProbComp.eval_pure] at hrun ⊢
   rw [hrun]
-  congr 1; funext ⟨⟨m, sig⟩, log⟩
+  congr 1
+  funext ⟨⟨m, sig⟩, log⟩
   congr 1
   dsimp only [WordAccountableScheme.toAccountableScheme, AccountableScheme.toScheme,
     freshThresholdMsg]
-  have hlt : (wordCorruptFinset (S.numParties n) corrupt).card +
-      (queriedHonestParties (wordCorruptFinset (S.numParties n) corrupt) m log).card <
-        S.threshold n →
-      (wordCorruptFinset (S.numParties n) corrupt).card < S.threshold n := by omega
-  by_cases h : (wordCorruptFinset (S.numParties n) corrupt).card +
-      (queriedHonestParties (wordCorruptFinset (S.numParties n) corrupt) m log).card <
+  by_cases h : (listToFinsetFin (S.numParties n) corrupt).card +
+      (queriedHonestParties (listToFinsetFin (S.numParties n) corrupt) m log).card <
         S.threshold n
-  · simp [h, hlt h]
+  · simp [h, (by omega : (listToFinsetFin (S.numParties n) corrupt).card < S.threshold n)]
   · simp [h]
 
 private noncomputable def victimAtGame (S : WordAccountableScheme) (replyCap : ℕ → ℕ → ℕ)
@@ -720,129 +696,77 @@ private noncomputable def victimAtGame (S : WordAccountableScheme) (replyCap : �
   return !log.contains m && S.verify n vk m sig && tracedWin
 
 private theorem victimAtStep_map_state_eq (S : WordAccountableScheme) (replyCap : ℕ → ℕ → ℕ)
-    (n : ℕ) (corrupt : List ℕ) (v : Fin (S.numParties n)) (skList : List (List Bool))
+    (A : WordStaticForger) (n : ℕ) [Nonempty (Fin (S.numParties n))] (corrupt : List ℕ)
+    (st : List Bool) (v : Fin (S.numParties n)) (vk pkc : List Bool) (skList : List (List Bool))
     (hcap : ∀ m σ, σ ∈ (ProbComp.eval (S.signShare n (skList.getD v.val []) m)).support →
-      (encSilentOption encBits (some σ)).length ≤ replyCap n m.length)
-    (prog : FunctionOracleComp Unit (List Bool × List Bool)) :
+      (encSilentOption encBits (some σ)).length ≤ replyCap n m.length) :
     let N := S.numParties n
-    let corruptF := wordCorruptFinset N corrupt
+    let corruptF := listToFinsetFin N corrupt
     let skF : Fin N → List Bool := fun j => skList.getD j.val []
     let otherKeysL := (List.range N).map fun i =>
       if i = v.val then none else some (skList.getD i [])
-    let wOracle : Unit × List Bool → StateT (List (List Bool)) PMF (List Bool) :=
-      fun req log => ProbComp.eval (wordVictimFramingOracle S n (skList.getD v.val []) req log)
-    let tTypedOracle : List Bool → StateT (List (List Bool × List Bool)) PMF
-        (Option (List Bool)) :=
-      fun m log => PMF.map (fun σ => (some σ, log ++ [(m, σ)]))
-        (ProbComp.eval (S.signShare n (skF v) m))
-    let innerT : Fin N × List Bool → StateT (List (List Bool × List Bool)) PMF
-        (Option (List Bool)) :=
-      fun (i, m) log =>
-        if i ∈ corruptF then PMF.pure (none, log)
-        else if i = v then tTypedOracle m log
-        else if i ≠ v then PMF.map (fun σ => (some σ, log))
-          (ProbComp.eval (S.signShare n (skF i) m))
-        else PMF.pure (none, log)
-    let tWordOracle := (thresholdShareCodec N).functionOracle innerT
-    ProbOracleComp.runWith wOracle
+    let prog := A.forge n (encStaticForgeInput (st, vk, pkc, List.ofFn fun i : Fin N =>
+      if i ∈ corruptF then corruptKeys (Finset.univ.erase v) skF i else none))
+    ProbComp.eval ((OracleComp.interpret
+        (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
+          (wordVictimFramingOracle S n (skList.getD v.val [])))
         (ProbOracleComp.simulate (wordToVictimFramingHandler S replyCap n corrupt v.val otherKeysL)
-          prog) [] =
-      (ProbOracleComp.runWith tWordOracle prog []).map (Prod.map id (List.map Prod.fst)) := by
-  intro N corruptF skF otherKeysL wOracle tTypedOracle innerT tWordOracle
+          prog)).run []) =
+      (ProbComp.eval (((toVictimFraming (S.toAccountableScheme n).toScheme
+          (A.toTyped S n)).forge (corruptF, st, v) vk pkc
+          (corruptKeys (Finset.univ.erase v) skF)).runLog
+          ((S.toAccountableScheme n).signShare (skF v)))).map
+        (Prod.map id (List.map Prod.fst)) := by
+  intro N corruptF skF otherKeysL prog
+  refine (ProbOracleComp.eval_runState _ _ []).trans ?_
   rw [ProbOracleComp.runWith_simulate]
-  refine (ProbOracleComp.runWith_map_state tWordOracle _ (List.map Prod.fst) ?_ prog []).symm
+  symm
+  unfold ProbOracleComp.runLog
+  rw [ProbOracleComp.eval_runState]
+  dsimp only [toVictimFraming, WordStaticForger.toTyped]
+  rw [ProbOracleComp.runWith_simulate, (thresholdShareCodec N).runWith_adapt]
+  refine ProbOracleComp.runWith_map_state _ _ (List.map Prod.fst) ?_ prog []
   intro ⟨⟨⟩, req⟩ log
-  dsimp only [tWordOracle, OracleCodec.functionOracle, wordToVictimFramingHandler]
-  cases hd : shareQueryDecoder.decode req with
-  | none =>
-    simp only [thresholdShareCodec, hd, ProbOracleComp.runWith_pure, stateT_pmf_pure, PMF.pure_map]
-  | some p =>
-    rcases p with ⟨i, qm⟩
-    by_cases hlt : i < N
+  dsimp only [OracleCodec.functionOracle, wordToVictimFramingHandler]
+  rcases hd : shareQueryDecoder.decode req with _ | ⟨i, qm⟩
+  · simp only [thresholdShareCodec, hd, ProbOracleComp.runWith_pure]
+    simp only [Pure.pure, StateT.pure, PMF.pure_map]
+  · by_cases hlt : i < N
     · simp only [thresholdShareCodec, wordToVictimFramingQueryBranch, hd, hlt, ↓reduceDIte,
-        show S.numParties n = N from rfl, ↓reduceIte, innerT]
+        show S.numParties n = N from rfl, ↓reduceIte]
       by_cases hc : i ∈ corrupt
-      · have hmem : ⟨i, hlt⟩ ∈ corruptF := by simpa [corruptF] using hc
-        simp only [hc, List.contains_eq_mem, decide_true, ↓reduceIte, ProbOracleComp.runWith_pure,
-          hmem, stateT_pmf_map, PMF.pure_map]
+      · simp only [hc, show ⟨i, hlt⟩ ∈ corruptF from by simpa [corruptF] using hc,
+          List.contains_eq_mem, decide_true, ↓reduceIte, Functor.map, StateT.map,
+          ProbOracleComp.runWith_pure]
+        simp only [Pure.pure, Bind.bind, pmf_norm, PMF.pure_map]
       · have hmem : ⟨i, hlt⟩ ∉ corruptF := by simpa [corruptF] using hc
         by_cases hv : i = v.val
-        · have hvFin : (⟨i, hlt⟩ : Fin N) = v := Fin.ext hv
-          have hvc : v.val ∉ corrupt := hv ▸ hc
-          have hvf : v ∉ corruptF := hvFin ▸ hmem
-          rw [hvFin]
-          simp only [hv, hvc, hvf, List.contains_eq_mem, decide_false, Bool.false_eq_true,
-            ↓reduceIte, runWith_norm, pmf_norm, wOracle, tTypedOracle, wordVictimFramingOracle,
-            skF, stateT_pmf_map, PMF.map_comp, Function.comp_def]
-          refine PMF.map_congr_on_support _ _ _ fun σ hσ => ?_
-          simp only [List.take_of_length_le (hcap qm σ hσ), List.map_append, List.map_cons,
-            List.map_nil]
+        · obtain rfl : v = ⟨i, hlt⟩ := Fin.ext hv.symm
+          simp only [hc, hmem, List.contains_eq_mem, decide_false, Bool.false_eq_true, ↓reduceIte,
+            runWith_norm, wordVictimFramingOracle, Functor.map, StateT.map,
+            ProbOracleComp.runWith_freeMMap, ProbOracleComp.runWith_query,
+            WordAccountableScheme.toAccountableScheme, ProbComp.eval_freeMMap, Bind.bind, Pure.pure,
+            pmf_norm, PMF.map_comp, Prod.map_apply, id_eq, Function.comp_def, skF]
+          exact PMF.map_congr_on_support _ _ _ fun σ hσ => by
+            rw [List.take_of_length_le (hcap qm σ hσ)]
+            simp
         · have hvFin : (⟨i, hlt⟩ : Fin N) ≠ v := fun h => hv (congrArg Fin.val h)
           have hget : otherKeysL.getD i none = some (skList.getD i []) := by
             simp only [otherKeysL, List.getD_eq_getElem?_getD, List.getElem?_map,
               List.getElem?_range hlt, hv, ↓reduceIte, Option.map_some, Option.getD_some]
           simp only [hc, hmem, hv, hvFin, List.contains_eq_mem, decide_false, Bool.false_eq_true,
-            ↓reduceIte, hget, runWith_norm, pmf_norm, ne_eq, not_false_eq_true, skF, stateT_pmf_map,
-            PMF.map_comp, Function.comp_def]
+            ↓reduceIte, hget, runWith_norm, corruptKeys, Finset.mem_erase, Finset.mem_univ, ne_eq,
+            not_false_eq_true, and_true, Functor.map, StateT.map, ProbOracleComp.runWith_freeMMap,
+            ProbOracleComp.runWith_sample, WordAccountableScheme.toAccountableScheme, Bind.bind,
+            Pure.pure, pmf_norm, PMF.map_comp, Prod.map_apply, id_eq, Function.comp_def, skF]
+          exact (PMF.bind_pure_comp _ _).symm
     · simp only [thresholdShareCodec, wordToVictimFramingQueryBranch, hd, hlt, ↓reduceDIte,
-        show S.numParties n = N from rfl, ↓reduceIte, ProbOracleComp.runWith_pure, stateT_pmf_pure,
-        PMF.pure_map]
-
-private theorem eval_toVictimFramingForge_runLog (S : WordAccountableScheme) (A : WordStaticForger)
-    (n : ℕ) [hnon : Nonempty (Fin (S.numParties n))] (corrupt : List ℕ) (st : List Bool)
-    (v : Fin (S.numParties n)) (vk pkc : List Bool) (skList : List (List Bool)) :
-    let N := S.numParties n
-    let corruptF := wordCorruptFinset N corrupt
-    let skF : Fin N → List Bool := fun j => skList.getD j.val []
-    let prog := A.forge n (encStaticForgeInput (st, vk, pkc,
-      List.ofFn (fun i : Fin N =>
-        if i ∈ corruptF then corruptKeys (Finset.univ.erase v) skF i else none)))
-    let tTypedOracle : List Bool → StateT (List (List Bool × List Bool)) PMF
-        (Option (List Bool)) :=
-      fun m log => PMF.map (fun σ => (some σ, log ++ [(m, σ)]))
-        (ProbComp.eval (S.signShare n (skF v) m))
-    let innerT : Fin N × List Bool → StateT (List (List Bool × List Bool)) PMF
-        (Option (List Bool)) :=
-      fun (i, m) log =>
-        if i ∈ corruptF then PMF.pure (none, log)
-        else if i = v then tTypedOracle m log
-        else if i ≠ v then PMF.map (fun σ => (some σ, log))
-          (ProbComp.eval (S.signShare n (skF i) m))
-        else PMF.pure (none, log)
-    ProbComp.eval (((toVictimFraming (S.toAccountableScheme n).toScheme
-        (A.toTyped S n)).forge (corruptF, st, v) vk pkc
-        (corruptKeys (Finset.univ.erase v) skF)).runLog
-        ((S.toAccountableScheme n).signShare (skF v))) =
-      ProbOracleComp.runWith ((thresholdShareCodec N).functionOracle innerT) prog [] := by
-  intro N corruptF skF prog tTypedOracle innerT
-  unfold ProbOracleComp.runLog
-  rw [ProbOracleComp.eval_runState]
-  dsimp only [toVictimFraming, WordStaticForger.toTyped]
-  rw [ProbOracleComp.runWith_simulate, (thresholdShareCodec N).runWith_adapt]
-  congr 1; funext q stLog
-  rcases q with ⟨⟨⟩, req⟩
-  dsimp only [OracleCodec.functionOracle]
-  cases (thresholdShareCodec N).decodeQuery ((), req) with
-  | none =>
-    simp only [stateT_pmf_pure]
-  | some p =>
-    rcases p with ⟨i, qm⟩
-    by_cases hc : i ∈ corruptF
-    · simp only [innerT, hc, ↓reduceIte, ProbOracleComp.runWith_pure, stateT_pmf_map, PMF.pure_map]
-    · by_cases hv : i = v
-      · have hvc : v ∉ corruptF := hv ▸ hc
-        simp only [innerT, tTypedOracle, hvc, hv, ↓reduceIte, ProbOracleComp.runWith_map,
-          ProbOracleComp.runWith_query, WordAccountableScheme.toAccountableScheme, stateT_pmf_map,
-          ProbComp.eval_map, Prod.map_apply, id_eq, PMF.map_comp, Function.comp_def]
-      · simp only [innerT, hc, hv, ↓reduceIte, ProbOracleComp.runWith_map,
-          ProbOracleComp.runWith_sample, corruptKeys, Finset.mem_erase, ne_eq, not_false_eq_true,
-          Finset.mem_univ, and_self, WordAccountableScheme.toAccountableScheme, stateT_pmf_map,
-          PMF.map_comp, Function.comp_def]
-        rfl
+        show S.numParties n = N from rfl, ↓reduceIte, ProbOracleComp.runWith_pure]
+      simp only [Pure.pure, StateT.pure, PMF.pure_map]
 
 private theorem eval_wordVictimFramingAt_eq_typed (S : WordAccountableScheme)
     (replyCap : ℕ → ℕ → ℕ) (A : WordStaticForger) (n : ℕ)
-    [hnon : Nonempty (Fin (S.numParties n))]
+    [Nonempty (Fin (S.numParties n))]
     (hcap : ∀ vk pkc skList, (vk, pkc, skList) ∈ (ProbComp.eval (S.keyGen n)).support →
       ∀ v : Fin (S.numParties n), ∀ m σ,
         σ ∈ (ProbComp.eval (S.signShare n (skList.getD v.val []) m)).support →
@@ -852,54 +776,30 @@ private theorem eval_wordVictimFramingAt_eq_typed (S : WordAccountableScheme)
       ProbComp.eval (do
         let (vk, pkc, sk) ← (S.toAccountableScheme n).keyGen
         let ((m, sig), log) ← ((toVictimFraming (S.toAccountableScheme n).toScheme
-          (A.toTyped S n)).forge (wordCorruptFinset (S.numParties n) corrupt, st, v) vk pkc
+          (A.toTyped S n)).forge (listToFinsetFin (S.numParties n) corrupt, st, v) vk pkc
           (corruptKeys (Finset.univ.erase v) sk)).runLog
           ((S.toAccountableScheme n).signShare (sk v))
         return victimFramingWin (S.toAccountableScheme n) v vk m sig log) := by
-  let N := S.numParties n
-  let corruptF := wordCorruptFinset N corrupt
-  have hkey : (S.toAccountableScheme n).keyGen =
-      (fun (vk, pkc, skList) =>
-        (vk, pkc, fun i : Fin (S.numParties n) => skList.getD i.val [])) <$> S.keyGen n := rfl
-  simp only [victimAtGame, hkey, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map,
-    Function.comp_def]
+  simp only [victimAtGame, WordAccountableScheme.toAccountableScheme, ProbComp.eval_bind,
+    ProbComp.eval_map, PMF.bind_map, Function.comp_def]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨vk, pkc, skList⟩ hkeys => ?_
-  let skF : Fin N → List Bool := fun j => skList.getD j.val []
-  let otherKeysL := (List.range N).map fun i => if i = v.val then none else some (skList.getD i [])
-  let prog := A.forge n (encStaticForgeInput (st, vk, pkc,
-    List.ofFn (fun i : Fin N =>
-      if i ∈ corruptF then corruptKeys (Finset.univ.erase v) skF i else none)))
-  have hstep := victimAtStep_map_state_eq S replyCap n corrupt v skList
-    (hcap vk pkc skList hkeys v) prog
-  have hleft : ProbComp.eval ((OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-        (wordVictimFramingOracle S n (skList.getD v.val [])))
-      (wordToVictimFramingForge S replyCap A n
-        (encStaticForgeInput (encVictimState (corrupt, st, v.val), vk, pkc, otherKeysL)))).run []) =
-      ProbOracleComp.runWith
-        (fun req log => ProbComp.eval (wordVictimFramingOracle S n (skList.getD v.val []) req log))
-        (ProbOracleComp.simulate (wordToVictimFramingHandler S replyCap n corrupt v.val otherKeysL)
-          prog) [] := by
-    rw [wordToVictimFramingForge, decStaticForgeInput.decode_enc]
-    dsimp only
-    rw [decVictimState.decode_enc]
-    dsimp only [wordToVictimFramingSimulate]
-    have hcor : (fun i : Fin N => if i ∈ corruptF then (if i ≠ v then some (skF i) else none)
-        else none) = fun i : Fin N =>
-        if i ∈ corruptF then corruptKeys (Finset.univ.erase v) skF i else none := by
-      funext i; simp [corruptKeys]
-    rw [list_ofFn_victimOtherKeys_eq, hcor]
-    exact ProbOracleComp.eval_runState _ _ []
-  have hright := eval_toVictimFramingForge_runLog S A n corrupt st v vk pkc skList
-  rw [hleft, hright, hstep, PMF.bind_map]
+  simp only [wordToVictimFramingForge, decStaticForgeInput.decode_enc,
+    decVictimState.decode_enc, wordToVictimFramingSimulate]
+  rw [list_ofFn_victimOtherKeys_eq,
+    show (fun i : Fin (S.numParties n) => if i ∈ listToFinsetFin _ corrupt then
+        (if i ≠ v then some (skList.getD i.val []) else none) else none) =
+      fun i => if i ∈ listToFinsetFin _ corrupt then
+        corruptKeys (Finset.univ.erase v) (fun j => skList.getD j.val []) i else none from
+      funext fun i => by simp [corruptKeys],
+    victimAtStep_map_state_eq S replyCap A n corrupt st v vk pkc skList
+      (hcap vk pkc skList hkeys v),
+    PMF.bind_map]
   simp only [ProbComp.eval_pure]
-  congr 1; funext ⟨⟨m, sig⟩, log⟩
-  simp only [Function.comp_def, Prod.map_apply, id_eq, victimFramingWin,
-    WordAccountableScheme.toAccountableScheme, List.contains_eq_mem]
-  have hlog : (m ∈ log.map Prod.fst) ↔ ∃ a ∈ log, a.1 = m := by simp only [List.mem_map]
-  cases S.trace n vk m sig with
-  | none => simp [hlog]
-  | some traced => simp [hlog, Bool.and_comm, Bool.and_assoc]
+  congr 1
+  funext ⟨⟨m, sig⟩, log⟩
+  simp only [Function.comp_def, Prod.map_apply, id_eq, victimFramingWin, List.contains_eq_mem,
+    List.mem_map]
+  cases S.trace n vk m sig <;> simp [Bool.and_comm, Bool.and_assoc]
 
 private theorem eval_wordVictimFramingGame_wordToVictimFraming (S : WordAccountableScheme)
     (replyCap : ℕ → ℕ → ℕ) (A : WordStaticForger) (n : ℕ) :
@@ -921,7 +821,8 @@ private theorem eval_wordVictimFramingGame_wordToVictimFraming (S : WordAccounta
     simp [WordAccountableScheme.wordVictimFramingGame, wordToVictimFraming, victimAtGame,
       bind_assoc]
   rw [hL, hguard]
-  congr 1; funext k
+  congr 1
+  funext k
   by_cases hk : k.val < S.numParties n <;> simp [gameAt, hk]
 
 /-- Exact concrete identity linking the certified word reduction `wordToVictimFraming` (`dyadicSize`
@@ -940,11 +841,9 @@ theorem succProbability_wordVictimFraming_eq_mul_toVictimFraming
     (S.numParties n : ℝ) *
       (victimFramingExperiment (S.toAccountableScheme n)
         (toVictimFraming (S.toAccountableScheme n).toScheme (A.toTyped S n))).succProbability := by
-  have hpos : 0 < S.numParties n := Fin.pos_iff_nonempty.mpr hnon
   let N := S.numParties n
-  have hne : NeZero N := ⟨hpos.ne'⟩
-  let gameAt (k : ℕ) : Game :=
-    if k < N then
+  have hne : NeZero N := ⟨(Fin.pos_iff_nonempty.mpr hnon).ne'⟩
+  let gameAt (k : ℕ) : Game := if k < N then
       (ProbComp.eval (A.choose n)).bind fun (corrupt, st) =>
         ProbComp.eval (victimAtGame S replyCap A n corrupt st k)
     else PMF.pure false
@@ -955,14 +854,12 @@ theorem succProbability_wordVictimFraming_eq_mul_toVictimFraming
       ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map, Function.comp_def,
       ProbComp.eval_uniform, bind_assoc]
     rw [PMF.bind_comm]
-    refine congrArg (PMF.bind (PMF.uniformOfFintype (Fin N))) (funext fun v => ?_)
-    have hvlt : v.val < N := v.isLt
-    simp only [gameAt, hvlt, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind]
-    congr 1; funext ⟨corrupt, st⟩
-    dsimp only
-    simpa only [ProbComp.eval_bind, ProbComp.eval_pure, toVictimFraming,
-      WordStaticForger.toTyped] using
-      (eval_wordVictimFramingAt_eq_typed S replyCap A n hcap corrupt st v).symm
+    refine congrArg _ (funext fun v => ?_)
+    simp only [gameAt, show v.val < N from v.isLt, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind]
+    exact congrArg _ (funext fun ⟨corrupt, st⟩ => by
+      simpa only [ProbComp.eval_bind, ProbComp.eval_pure, toVictimFraming,
+        WordStaticForger.toTyped] using
+        (eval_wordVictimFramingAt_eq_typed S replyCap A n hcap corrupt st v).symm)
   have hsum (d : ℕ) [NeZero d] (hle : N ≤ d) :
       (d : ℝ) * Game.succProbability ((PMF.uniformOfFintype (Fin d)).bind fun k => gameAt k.val) =
         ∑ k ∈ Finset.range N, (Game.succProbability (gameAt k) : ℝ) := by
@@ -970,10 +867,8 @@ theorem succProbability_wordVictimFraming_eq_mul_toVictimFraming
     simp only [NNReal.coe_div, NNReal.coe_sum, NNReal.coe_natCast, Fintype.card_fin]
     rw [mul_div_cancel₀ _ (by exact_mod_cast NeZero.ne d : (d : ℝ) ≠ 0),
       Fin.sum_univ_eq_sum_range (fun k => (Game.succProbability (gameAt k) : ℝ)),
-      ← Finset.sum_range_add_sum_Ico _ hle,
-      Finset.sum_eq_zero (s := Finset.Ico N d) fun k hk => by
-        simp [gameAt, Nat.not_lt.mpr (Finset.mem_Ico.mp hk).1, Game.succProbability],
-      add_zero]
+      ← Finset.sum_range_add_sum_Ico _ hle, Finset.sum_eq_zero (s := Finset.Ico N d) fun k hk =>
+        by simp [gameAt, Nat.not_lt.mpr (Finset.mem_Ico.mp hk).1, Game.succProbability], add_zero]
   simp only [Experiment.succProbability]
   rw [eval_wordVictimFramingGame_wordToVictimFraming, htyped,
     hsum (dyadicSize N) (lt_dyadicSize N).le, hsum N le_rfl]
@@ -981,7 +876,7 @@ theorem succProbability_wordVictimFraming_eq_mul_toVictimFraming
 /-- Concrete threshold unforgeability bound for the certified word reduction
 `wordToVictimFraming`. -/
 theorem succProbability_wordThresholdEufCma_le_dyadic_mul (S : WordAccountableScheme)
-    {replyCap : ℕ → ℕ → ℕ} {n : ℕ} (hpos : 0 < S.numParties n)
+    {replyCap : ℕ → ℕ → ℕ} {n : ℕ}
     (hsound : (S.toAccountableScheme n).TraceSound)
     (hcap : ∀ vk pkc skList, (vk, pkc, skList) ∈ (ProbComp.eval (S.keyGen n)).support →
       ∀ v : Fin (S.numParties n), ∀ m σ,
@@ -991,28 +886,52 @@ theorem succProbability_wordThresholdEufCma_le_dyadic_mul (S : WordAccountableSc
     (S.wordThresholdEufCmaGame A n).succProbability ≤
       (dyadicSize (S.numParties n) : ℝ≥0) *
         (S.wordVictimFramingGame (wordToVictimFraming S replyCap A) n).succProbability := by
-  have : Nonempty (Fin (S.numParties n)) := Fin.pos_iff_nonempty.mp hpos
-  have heq : (S.wordThresholdEufCmaGame A n).succProbability =
-      (thresholdEufCmaExperiment (S.toAccountableScheme n).toScheme
-        (A.toTyped S n)).succProbability := by
-    simp [Experiment.succProbability, Game.succProbability, eval_wordThresholdEufCmaGame_eq]
-  have hle := succProbability_thresholdEufCma_le_card_mul (S.toAccountableScheme n) hsound
-    (A.toTyped S n)
-  have hscale := succProbability_wordVictimFraming_eq_mul_toVictimFraming S replyCap A n hcap
-  have hreal : ((S.wordThresholdEufCmaGame A n).succProbability : ℝ) ≤
-      (dyadicSize (S.numParties n) : ℝ) *
-        ((S.wordVictimFramingGame (wordToVictimFraming S replyCap A) n).succProbability : ℝ) := by
-    calc ((S.wordThresholdEufCmaGame A n).succProbability : ℝ)
-        = ((thresholdEufCmaExperiment (S.toAccountableScheme n).toScheme
-            (A.toTyped S n)).succProbability : ℝ) := by exact_mod_cast heq
-      _ ≤ (S.numParties n : ℝ) * ((victimFramingExperiment (S.toAccountableScheme n)
-            (toVictimFraming (S.toAccountableScheme n).toScheme
-              (A.toTyped S n))).succProbability : ℝ) := by
-          simpa [Fintype.card_fin] using (NNReal.coe_le_coe.mpr hle)
-      _ = (dyadicSize (S.numParties n) : ℝ) *
-            ((S.wordVictimFramingGame (wordToVictimFraming S replyCap A) n).succProbability : ℝ) :=
-          hscale.symm
-  exact_mod_cast hreal
+  by_cases hpos : 0 < S.numParties n
+  · have : Nonempty (Fin (S.numParties n)) := Fin.pos_iff_nonempty.mp hpos
+    have heq : (S.wordThresholdEufCmaGame A n).succProbability =
+        (thresholdEufCmaExperiment (S.toAccountableScheme n).toScheme
+          (A.toTyped S n)).succProbability := by
+      simp [Experiment.succProbability, Game.succProbability, eval_wordThresholdEufCmaGame_eq]
+    have hle := succProbability_thresholdEufCma_le_card_mul (S.toAccountableScheme n) hsound
+      (A.toTyped S n)
+    have hscale := succProbability_wordVictimFraming_eq_mul_toVictimFraming S replyCap A n hcap
+    have hreal : ((S.wordThresholdEufCmaGame A n).succProbability : ℝ) ≤
+        (dyadicSize (S.numParties n) : ℝ) *
+          ((S.wordVictimFramingGame (wordToVictimFraming S replyCap A) n).succProbability : ℝ) := by
+      calc ((S.wordThresholdEufCmaGame A n).succProbability : ℝ)
+          = ((thresholdEufCmaExperiment (S.toAccountableScheme n).toScheme
+              (A.toTyped S n)).succProbability : ℝ) := by exact_mod_cast heq
+        _ ≤ (S.numParties n : ℝ) * ((victimFramingExperiment (S.toAccountableScheme n)
+              (toVictimFraming (S.toAccountableScheme n).toScheme
+                (A.toTyped S n))).succProbability : ℝ) := by
+            simpa [Fintype.card_fin] using (NNReal.coe_le_coe.mpr hle)
+        _ = (dyadicSize (S.numParties n) : ℝ) *
+              ((S.wordVictimFramingGame
+                (wordToVictimFraming S replyCap A) n).succProbability : ℝ) :=
+            hscale.symm
+    exact_mod_cast hreal
+  · have hzero : S.numParties n = 0 := Nat.eq_zero_of_not_pos hpos
+    have heq : (S.wordThresholdEufCmaGame A n).succProbability =
+        (thresholdEufCmaExperiment (S.toAccountableScheme n).toScheme
+          (A.toTyped S n)).succProbability := by
+      simp [Experiment.succProbability, Game.succProbability, eval_wordThresholdEufCmaGame_eq]
+    have hle := succProbability_thresholdEufCma_le_multiVictim (S.toAccountableScheme n) hsound
+      (A.toTyped S n)
+    have hfalse : ∀ corrupt vk m sig log,
+        multiVictimFramingWin (S.toAccountableScheme n) corrupt vk m sig log = false := by
+      intro corrupt vk m sig log
+      simp only [multiVictimFramingWin]
+      cases (S.toAccountableScheme n).trace vk m sig with
+      | none => simp
+      | some J =>
+        simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not, not_exists]
+        exact Or.inr fun v => False.elim (Nat.not_lt_zero v.val (hzero ▸ v.isLt))
+    have hmv0 : (multiVictimFramingExperiment (S.toAccountableScheme n)
+        (A.toTyped S n)).succProbability = 0 := by
+      simp only [Experiment.succProbability, Game.succProbability, multiVictimFramingExperiment,
+        ProbComp.eval_bind, hfalse, PMF.bind_const, ProbComp.eval_pure, PMF.pure_apply,
+        Bool.true_eq_false, ↓reduceIte, ENNReal.toNNReal_zero]
+    exact (heq ▸ hle.trans hmv0.le).trans (by positivity)
 
 private theorem exists_signShare_replyCap {S : WordAccountableScheme}
     (hkey : IsPPTOn encUnary (encProd encBits (encProd encBits (encList encBits))) S.keyGen)
@@ -1053,12 +972,11 @@ private theorem exists_signShare_replyCap {S : WordAccountableScheme}
 
 /-- **Asymptotic Attack Game 22.3 → Attack Game 22.9 threshold unforgeability** for a word-level
 accountable threshold signature family: if `S` satisfies `TraceSound` at every parameter,
-`S.numParties` is unary polynomial time with `0 < S.numParties n`, `S.keyGen` and `S.signShare`
-are uniform strict PPT, and `S` is `WordAccountableScheme.VictimFramingSecure` against uniform
-strict-PPT victim-framing adversaries, then `S` satisfies
-`WordAccountableScheme.ThresholdStaticEUFCMA`. -/
+`S.numParties` is unary polynomial time, `S.keyGen` and `S.signShare` are uniform strict PPT, and
+`S` is `WordAccountableScheme.VictimFramingSecure` against uniform strict-PPT victim-framing
+adversaries, then `S` satisfies `WordAccountableScheme.ThresholdStaticEUFCMA`. -/
 theorem WordAccountableScheme.VictimFramingSecure.thresholdStaticEUFCMA
-    {S : WordAccountableScheme} (hpos : ∀ n, 0 < S.numParties n)
+    {S : WordAccountableScheme}
     (hN : ComputableInPolyTime S.numParties encUnary encUnary)
     (hkey : IsPPTOn encUnary (encProd encBits (encProd encBits (encList encBits))) S.keyGen)
     (hsign : IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
@@ -1090,7 +1008,7 @@ theorem WordAccountableScheme.VictimFramingSecure.thresholdStaticEUFCMA
     hB.polynomiallyBounded_mul hpoly
   refine negligible_of_le hmul fun n => ?_
   simpa only [Game.advantage_pure_false, Experiment.succProbability] using
-    succProbability_wordThresholdEufCma_le_dyadic_mul S (hpos n) (hsound n)
+    succProbability_wordThresholdEufCma_le_dyadic_mul S (hsound n)
       (fun vk pkc skList hkeys v m σ hσ => hcapLe n vk pkc skList hkeys v.val m σ hσ) A
 
 end SoundnessBridge

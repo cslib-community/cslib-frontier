@@ -26,7 +26,7 @@ import CslibFrontier.Tactic.SuppCases
 
 This module builds **Accountable Threshold Signatures (`ATS`)** and **Private Threshold Signatures
 (`PTS`)** from [BonehShoup2023], Version 0.6, Section 22.2.5 ("Accountability versus privacy",
-printed pp. 938–943 / PDF pp. 952–957) directly on top of
+printed pp. 938–942 / PDF pp. 952–956) directly on top of
 `Cslib.Crypto.Protocols.Threshold.Signature.Scheme` (Definition 22.3, with separate verification
 key `VK` and combiner public key `PKC`):
 
@@ -41,8 +41,9 @@ key `VK` and combiner public key `PKC`):
   keys outside `victim`), `victimFramingExperiment`, `multiVictimFramingExperiment`, exact
   embedding `VictimFramingAdversary.toStaticForger`, uniform randomized victim-guessing reduction
   `toVictimFraming`, concrete `Fintype.card Party`-factor reductions from both multi-victim framing
-  and gap-secure threshold unforgeability (`thresholdEufCmaExperiment`, Attack Game 22.9 / Remark
-  22.17) to single-victim framing, and asymptotic `VictimFramingSecure`.
+  and gap-secure threshold unforgeability (`thresholdEufCmaExperiment`, Attack Game 22.9 and
+  Definition 22.25, printed pp. 988–989 / PDF pp. 1002–1003) to single-victim framing, and
+  asymptotic `VictimFramingSecure`.
 * **Private threshold signatures (Attack Game 22.4 and Definition 22.10, fixed-parameter form)**:
   public-only `PTSAdversary` receiving only `vk` (never `pkc`), `Scheme.ptsExperiment` comparing
   `S` against a regular non-threshold `Cslib.Crypto.Signature.Scheme VK SK₁ M Sig`,
@@ -56,8 +57,8 @@ key `VK` and combiner public key `PKC`):
 
 This module models the typed program-level syntax, attack games, concrete reductions, asymptotic
 predicates, and original accountability-vs.-privacy separations of [BonehShoup2023], Version 0.6,
-Section 22.2.5 (Definitions 22.8–22.10, Attack Games 22.3–22.4; printed pp. 938–943 / PDF
-pp. 952–957), noting the following deviations from the source text:
+Section 22.2.5 (Definitions 22.8–22.10, Attack Games 22.3–22.4; printed pp. 938–942 / PDF
+pp. 952–956), noting the following deviations from the source text:
 
 * Inheriting `Signature.Scheme` fixes `(Party, threshold)` in the scheme type rather than letting
   adversaries choose `(N, t)` at setup. In particular, `Scheme.FixedParamsPrivate` compares each
@@ -124,8 +125,8 @@ pp. 952–957), noting the following deviations from the source text:
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
   Section 22.2.1, Definition 22.3 (printed p. 930 / PDF p. 944), Section 22.2.5 (Definitions
-  22.8–22.10, Attack Games 22.3–22.4; printed pp. 938–943 / PDF pp. 952–957), and Section 22.6.1
-  (Attack Game 22.9 / Remark 22.17; printed pp. 988–990 / PDF pp. 1002–1004).
+  22.8–22.10, Attack Games 22.3–22.4; printed pp. 938–942 / PDF pp. 952–956), and Section 22.6.1
+  (Attack Game 22.9 and Definition 22.25; printed pp. 988–989 / PDF pp. 1002–1003).
 -/
 
 public section
@@ -398,33 +399,15 @@ private def filterVictimLog [DecidableEq Party] (v : Party)
       entry.snd.map fun sh => (entry.fst.snd, sh)
     else none
 
-private theorem mem_map_filterVictimLog_of_notMem [DecidableEq Party]
-    (v : Party) (corrupt : Finset Party) (hv : v ∉ corrupt)
-    (S : Scheme Party VK PKC SK M Share Sig) (sk : Party → SK)
-    {α : Type} (prog : ProbOracleComp (fun _ : Party × M => Option Share) α)
-    (res : α × List ((Party × M) × Option Share))
-    (hres : res ∈ (ProbComp.eval (prog.runLogWith (signingSharePolicy S corrupt sk))).support)
-    (m : M) :
-    m ∈ (filterVictimLog v res.snd).map Prod.fst ↔ (v, m) ∈ res.snd.map Prod.fst := by
-  simp only [List.mem_map, filterVictimLog, List.mem_filterMap]
-  constructor
-  · rintro ⟨⟨m', sh⟩, ⟨⟨⟨i, m''⟩, opt⟩, hentry, hfilt⟩, rfl⟩
-    split_ifs at hfilt with hiv
-    obtain ⟨_, -, hpm⟩ := Option.map_eq_some_iff.mp hfilt
-    exact ⟨((i, m''), opt), hentry, Prod.ext hiv (Prod.mk.inj hpm).left⟩
-  · rintro ⟨⟨⟨i, m''⟩, opt⟩, hentry, heq⟩
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-    have hsome : opt.isSome = true := ProbOracleComp.forall_mem_runLogWith
-      (P := fun p : (Party × M) × Option Share => p.fst.fst = i → p.snd.isSome = true)
-      (fun _ ⟨j, qm⟩ _ h _ hr heq => by
-        simp only [signingSharePolicy] at h
-        rw [show j = i from heq, ite_eq_left hv] at h
-        obtain rfl := Option.some.inj h
-        supp_cases hr
-        rfl) prog hres ((i, m''), opt) hentry rfl
-    cases opt with
-    | none => simp at hsome
-    | some sh => exact ⟨(m'', sh), ⟨((i, m''), some sh), hentry, by simp⟩, rfl⟩
+private theorem mem_map_filterVictimLog [DecidableEq Party]
+    (v : Party) (log : List ((Party × M) × Option Share)) (m : M)
+    (hm : m ∈ (filterVictimLog v log).map Prod.fst) :
+    (v, m) ∈ log.map Prod.fst := by
+  simp only [List.mem_map, filterVictimLog, List.mem_filterMap] at hm ⊢
+  obtain ⟨⟨m', sh⟩, ⟨⟨⟨i, m''⟩, opt⟩, hentry, hfilt⟩, rfl⟩ := hm
+  split_ifs at hfilt with hiv
+  obtain ⟨_, -, hpm⟩ := Option.map_eq_some_iff.mp hfilt
+  exact ⟨((i, m''), opt), hentry, Prod.ext hiv (Prod.mk.inj hpm).left⟩
 
 private theorem eval_runLogWith_toVictimFraming [Fintype Party] [DecidableEq Party]
     (S : Scheme Party VK PKC SK M Share Sig)
@@ -491,16 +474,14 @@ private theorem multiVictim_fixed_le_sum [Fintype Party] [Nonempty Party] [Decid
     (E := fun ⟨⟨vk, _, _⟩, ⟨m, sig⟩, log⟩ => multiVictimFramingWin T corrupt vk m sig log)
     (F := fun v ⟨⟨vk, _, _⟩, ⟨m, sig⟩, log⟩ =>
       victimFramingWin T v vk m sig (filterVictimLog v log))
-    (fun ⟨⟨vk, pkc, sk⟩, ⟨m, sig⟩, log⟩ hsupp hx => by
-      simp only [joint] at hsupp
-      supp_cases hsupp with ⟨_, _, _, hres, rfl, rfl⟩
+    (fun ⟨⟨vk, _, _⟩, ⟨m, sig⟩, log⟩ _ hx => by
       simp only [multiVictimFramingWin, Bool.and_eq_true] at hx
       rcases htr_eq : T.trace vk m sig with _ | J
       · simp [htr_eq] at hx
       · simp only [htr_eq, decide_eq_true_eq] at hx
         obtain ⟨hver, v, hvJ, hvnot, hvm⟩ := hx
-        have hmem := (mem_map_filterVictimLog_of_notMem v corrupt hvnot T.toScheme sk
-          (A.forge st vk pkc (corruptKeys corrupt sk)) ((m, sig), log) hres m).not.mpr hvm
+        have hmem : m ∉ (filterVictimLog v log).map Prod.fst :=
+          fun hm => hvm (mem_map_filterVictimLog v log m hm)
         exact ⟨v, Finset.mem_filter.mpr ⟨Finset.mem_univ v, hvnot⟩, by
           simp [victimFramingWin, hver, htr_eq, hvJ, hmem]⟩)
   refine (show _ = ((ProbComp.eval joint).map
@@ -552,7 +533,8 @@ theorem succProbability_multiVictimFraming_le_card_mul [Fintype Party] [Nonempty
   ennreal_to_nnreal [Experiment.succProbability, Game.succProbability] using hmass
 
 /-- Concrete reduction step: under `TraceSound`, gap-secure threshold unforgeability
-(`thresholdEufCmaExperiment`, [BonehShoup2023], Attack Game 22.9 / Remark 22.17) reduces with
+(`thresholdEufCmaExperiment`, [BonehShoup2023], Attack Game 22.9 and Definition 22.25,
+printed pp. 988–989 / PDF pp. 1002–1003) reduces with
 factor `1` to the general corrupt-coalition framing game (`multiVictimFramingExperiment`). -/
 theorem succProbability_thresholdEufCma_le_multiVictim [DecidableEq Party] [DecidableEq M]
     (T : AccountableScheme Party VK PKC SK M Share Sig) (hsound : T.TraceSound)
