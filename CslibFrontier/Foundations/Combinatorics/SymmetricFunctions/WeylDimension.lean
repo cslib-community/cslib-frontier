@@ -296,10 +296,12 @@ private theorem weylDelta_eq_prod_sigma (R : Type*) [CommRing R] {n : ℕ} (μ :
   exact Finset.prod_sigma' Finset.univ (fun i => Finset.Ioi i)
     fun i j => (μ i - (i.val : R)) - (μ j - (j.val : R))
 
-/-- Contravariant weight negation and reversal `i ↦ -μ i.rev` preserves `weylDelta`. -/
-theorem weylDelta_neg_rev (R : Type*) [CommRing R] {n : ℕ} (μ : Fin n → R) :
-    weylDelta R (fun i => -μ i.rev) = weylDelta R μ := by
-  rw [weylDelta_eq_prod_sigma, weylDelta_eq_prod_sigma]
+private theorem prod_sigma_Ioi_rev {α : Type*} [CommMonoid α] {n : ℕ} (f g : Fin n → Fin n → α)
+    (h : ∀ i j : Fin n, i < j → f i j = g j.rev i.rev) :
+    (∏ i : Fin n, ∏ j ∈ Finset.Ioi i, f i j) =
+      ∏ i : Fin n, ∏ j ∈ Finset.Ioi i, g i j := by
+  rw [Finset.prod_sigma' Finset.univ (fun i => Finset.Ioi i) f,
+    Finset.prod_sigma' Finset.univ (fun i => Finset.Ioi i) g]
   refine Finset.prod_bij (fun p _ => ⟨p.2.rev, p.1.rev⟩) ?_ ?_ ?_ ?_
   · rintro ⟨i, j⟩ hp
     rw [Finset.mem_sigma, Finset.mem_Ioi] at hp ⊢
@@ -313,36 +315,34 @@ theorem weylDelta_neg_rev (R : Type*) [CommRing R] {n : ℕ} (μ : Fin n → R) 
     refine ⟨⟨j.rev, i.rev⟩, Finset.mem_sigma.mpr ⟨Finset.mem_univ _,
       Finset.mem_Ioi.mpr (Fin.rev_lt_rev.mpr hp.2)⟩, ?_⟩
     simp
-  · rintro ⟨i, j⟩ _
-    simp only [Fin.val_rev]
-    have hi : i.val + 1 ≤ n := i.isLt
-    have hj : j.val + 1 ≤ n := j.isLt
-    have hcast : ∀ a : ℕ, a + 1 ≤ n → ((n - (a + 1) : ℕ) : R) = (n : R) - ((a : R) + 1) :=
-      fun a ha => by rw [Nat.cast_sub ha, Nat.cast_add, Nat.cast_one]
-    rw [hcast i.val hi, hcast j.val hj]
-    ring
+  · rintro ⟨i, j⟩ hp
+    rw [Finset.mem_sigma, Finset.mem_Ioi] at hp
+    exact h i j hp.2
 
-/-- Box complement `i ↦ M - lam i.rev` of a bounded antitone partition preserves `weylDeltaNat`. -/
+/-- Contravariant weight negation and reversal `i ↦ -μ i.rev` preserves `weylDelta`. -/
+theorem weylDelta_neg_rev (R : Type*) [CommRing R] {n : ℕ} (μ : Fin n → R) :
+    weylDelta R (fun i => -μ i.rev) = weylDelta R μ := by
+  refine prod_sigma_Ioi_rev _ _ fun i j _ => ?_
+  simp only [Fin.val_rev]
+  have hi : i.val + 1 ≤ n := i.isLt
+  have hj : j.val + 1 ≤ n := j.isLt
+  have hcast : ∀ a : ℕ, a + 1 ≤ n → ((n - (a + 1) : ℕ) : R) = (n : R) - ((a : R) + 1) :=
+    fun a ha => by rw [Nat.cast_sub ha, Nat.cast_add, Nat.cast_one]
+  rw [hcast i.val hi, hcast j.val hj]
+  ring
+
+/-- Box complement `i ↦ M - lam i.rev` of an `M`-bounded `ℕ`-tuple preserves `weylDeltaNat`. -/
 theorem weylDeltaNat_boxComplement {n : ℕ} {lam : Fin n → ℕ} (M : ℕ)
-    (hlam : Antitone lam) (hM : ∀ i, lam i ≤ M) :
+    (hM : ∀ i, lam i ≤ M) :
     weylDeltaNat (fun i => M - lam i.rev) = weylDeltaNat lam := by
-  have hcomp : Antitone fun i : Fin n => M - lam i.rev := fun i j hij => by
-    have hrev : j.rev ≤ i.rev := Fin.rev_le_rev.mpr hij
-    have hle : lam i.rev ≤ lam j.rev := hlam hrev
-    have hMi := hM i.rev
-    have hMj := hM j.rev
-    dsimp only
-    omega
-  refine Int.ofNat.inj ?_
-  change (weylDeltaNat fun i => M - lam i.rev : ℤ) = (weylDeltaNat lam : ℤ)
-  rw [weylDelta_cast_nat hcomp, weylDelta_cast_nat hlam]
-  have hfun : (fun i : Fin n => ((M - lam i.rev : ℕ) : ℤ)) =
-      fun i => (-((lam i.rev : ℤ))) + (M : ℤ) := by
-    ext i
-    rw [Nat.cast_sub (hM i.rev)]
-    ring
-  rw [hfun, weylDelta_add_const]
-  exact weylDelta_neg_rev ℤ (fun i => (lam i : ℤ))
+  refine prod_sigma_Ioi_rev _ _ fun i j hij => ?_
+  have hi := i.isLt
+  have hj := j.isLt
+  have hlt : i.val < j.val := hij
+  have hMi := hM i.rev
+  have hMj := hM j.rev
+  simp only [Fin.val_rev]
+  omega
 
 /-- Pairwise difference dominance between antitone weights yields
 `weylDelta ℤ ν ≤ weylDelta ℤ μ`. -/
@@ -403,8 +403,9 @@ theorem weylDelta_int_lt_add_antitone {n : ℕ} {μ ν : Fin n → ℤ}
     (fun i j hij' => by have hle : ν j ≤ ν i := hν hij'.le; dsimp; linarith)
     hij (by dsimp; linarith)
 
-/-- Positive integer scaling bound `weylDelta ℤ (c • μ) ≤ c ^ (n * (n - 1) / 2) * weylDelta ℤ μ`
-for `1 ≤ c` and antitone `μ`. -/
+/-- Positive integer scaling bound
+`weylDelta ℤ (fun i => c * μ i) ≤ c ^ (n * (n - 1) / 2) * weylDelta ℤ μ` for `1 ≤ c` and
+antitone `μ`. -/
 theorem weylDelta_int_smul_le {n : ℕ} {μ : Fin n → ℤ} (hμ : Antitone μ) {c : ℤ} (hc : 1 ≤ c) :
     weylDelta ℤ (fun i => c * μ i) ≤ c ^ (n * (n - 1) / 2) * weylDelta ℤ μ := by
   have hcount :
@@ -462,32 +463,24 @@ theorem card_boundedSSYTFinset_mul_superfactorial {n : ℕ} (lam : YoungDiagram)
   have h := card_boundedSSYTFinset_mul_prod_diff lam hn
   rwa [prod_diff_eq_superfactorial n] at h
 
+private theorem card_boundedSSYTFinset_mul_superfactorial_int {n : ℕ} (lam : YoungDiagram)
+    (hn : lam.colLen 0 ≤ n) :
+    ((boundedSSYTFinset lam n).card : ℤ) * (superfactorial n : ℤ) =
+      weylDelta ℤ (fun i : Fin n => (lam.rowLen i.val : ℤ)) := by
+  have hanti : Antitone fun i : Fin n => lam.rowLen i.val :=
+    fun _ _ h => lam.rowLen_anti _ _ h
+  rw [← weylDelta_cast_nat hanti]
+  exact_mod_cast card_boundedSSYTFinset_mul_superfactorial lam hn
+
 /-- Weyl's `GL_n` dimension formula in `ℚ` on `boundedSSYTFinset lam n`. -/
 theorem card_boundedSSYTFinset_eq_weylDimRat {n : ℕ} (lam : YoungDiagram)
     (hn : lam.colLen 0 ≤ n) :
     ((boundedSSYTFinset lam n).card : ℚ) = weylDimRat lam n := by
-  have hnat := card_boundedSSYTFinset_mul_superfactorial lam hn
-  have hanti : Antitone fun i : Fin n => lam.rowLen i.val :=
-    fun _ _ h => lam.rowLen_anti _ _ h
-  have hcast : ((boundedSSYTFinset lam n).card : ℤ) * (superfactorial n : ℤ) =
-      weylDelta ℤ (fun i : Fin n => (lam.rowLen i.val : ℤ)) := by
-    rw [← weylDelta_cast_nat hanti]
-    exact_mod_cast hnat
   have hpos : (superfactorial n : ℚ) ≠ 0 := by
     exact_mod_cast (superfactorial_pos n).ne'
   unfold weylDimRat
   rw [eq_div_iff hpos]
-  exact_mod_cast hcast
-
-/-- Cleared-denominator divisibility of `weylDelta ℤ` by `superfactorial n` for any Young diagram
-with at most `n` rows. -/
-theorem superfactorial_dvd_weylDelta_int {n : ℕ} (lam : YoungDiagram) (hn : lam.colLen 0 ≤ n) :
-    (superfactorial n : ℤ) ∣ weylDelta ℤ (fun i : Fin n => (lam.rowLen i.val : ℤ)) := by
-  have hanti : Antitone fun i : Fin n => lam.rowLen i.val :=
-    fun _ _ h => lam.rowLen_anti _ _ h
-  refine ⟨((boundedSSYTFinset lam n).card : ℤ), ?_⟩
-  rw [← weylDelta_cast_nat hanti, mul_comm]
-  exact_mod_cast (card_boundedSSYTFinset_mul_superfactorial lam hn).symm
+  exact_mod_cast card_boundedSSYTFinset_mul_superfactorial_int lam hn
 
 /-- Weyl dimension identity for an antitone `ℕ`-tuple `lam : Fin n → ℕ` via
 `YoungTableaux.ofAntitone`. -/
@@ -496,6 +489,16 @@ theorem card_boundedSSYTFinset_ofAntitone_mul_superfactorial {n : ℕ} {lam : Fi
     (boundedSSYTFinset (ofAntitone hlam) n).card * superfactorial n = weylDeltaNat lam := by
   have h := card_boundedSSYTFinset_mul_superfactorial (ofAntitone hlam) (colLen_ofAntitone_le hlam)
   simpa [rowLen_ofAntitone] using h
+
+/-- Cleared-denominator divisibility of `weylDelta ℤ` by `superfactorial n` for any Young
+diagram. -/
+theorem superfactorial_dvd_weylDelta_int {n : ℕ} (lam : YoungDiagram) :
+    (superfactorial n : ℤ) ∣ weylDelta ℤ (fun i : Fin n => (lam.rowLen i.val : ℤ)) := by
+  have hanti : Antitone fun i : Fin n => lam.rowLen i.val :=
+    fun _ _ h => lam.rowLen_anti _ _ h
+  refine ⟨((boundedSSYTFinset (ofAntitone hanti) n).card : ℤ), ?_⟩
+  rw [← weylDelta_cast_nat hanti, mul_comm]
+  exact_mod_cast (card_boundedSSYTFinset_ofAntitone_mul_superfactorial hanti).symm
 
 /-- Specializing `schurPoly R n lam` at `(1, ..., 1)` yields `weylDelta R (rowLen lam)` after
 multiplying by `superfactorial n`. -/
@@ -514,14 +517,8 @@ theorem eval_one_schurPoly_mul_superfactorial (R : Type*) [CommRing R] {n : ℕ}
       exact Finset.prod_eq_one fun c _ => by simp
     rw [Finset.sum_congr rfl fun T _ => hterm T, Finset.sum_const, nsmul_eq_mul, mul_one,
       Finset.card_univ, Fintype.card_coe, ← card_boundedSSYTFinset_eq_card_finSSYT]
-  have hanti : Antitone fun i : Fin n => lam.rowLen i.val :=
-    fun _ _ h => lam.rowLen_anti _ _ h
-  have hnat := card_boundedSSYTFinset_mul_superfactorial lam hn
-  have hint : ((boundedSSYTFinset lam n).card : ℤ) * (superfactorial n : ℤ) =
-      weylDelta ℤ (fun i : Fin n => (lam.rowLen i.val : ℤ)) := by
-    rw [← weylDelta_cast_nat hanti]
-    exact_mod_cast hnat
-  have hcast := congrArg (Int.castRingHom R) hint
+  have hcast := congrArg (Int.castRingHom R)
+    (card_boundedSSYTFinset_mul_superfactorial_int lam hn)
   have hweyl : (Int.castRingHom R) (weylDelta ℤ (fun i : Fin n => (lam.rowLen i.val : ℤ))) =
       weylDelta R (fun i : Fin n => (lam.rowLen i.val : R)) := by
     unfold weylDelta
@@ -559,8 +556,18 @@ private example : weylDelta ℤ ![2, 1, 0] = 16 := by
   decide
 
 private example :
-    weylDeltaNat (fun i : Fin 3 => 2 - ![2, 1, 0] i.rev) = weylDeltaNat ![2, 1, 0] := by
-  decide
+    weylDeltaNat (fun i : Fin 3 => 2 - ![2, 1, 0] i.rev) = weylDeltaNat ![2, 1, 0] :=
+  weylDeltaNat_boxComplement (lam := ![2, 1, 0]) 2 (by decide)
+
+private example :
+    weylDeltaNat (fun i : Fin 3 => 2 - ![0, 2, 1] i.rev) = weylDeltaNat ![0, 2, 1] :=
+  weylDeltaNat_boxComplement (lam := ![0, 2, 1]) 2 (by decide)
+
+private example :
+    (superfactorial 2 : ℤ) ∣
+      weylDelta ℤ (fun i : Fin 2 =>
+        ((YoungDiagram.ofRowLens [2, 1, 1] (by decide)).rowLen i.val : ℤ)) :=
+  superfactorial_dvd_weylDelta_int (n := 2) (YoungDiagram.ofRowLens [2, 1, 1] (by decide))
 
 private example :
     let hanti : Antitone (![2, 1, 0] : Fin 3 → ℕ) := by decide
