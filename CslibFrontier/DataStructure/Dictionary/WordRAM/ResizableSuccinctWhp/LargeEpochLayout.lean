@@ -115,7 +115,8 @@ bridge theorems connecting `FastEpochLayout.Valid` to `BlockPoolLayout.Valid`,
 Non-vacuity concrete instance helpers `FastEpochLayout.exists_valid_witness` and
 `FastEpochLayout.exists_ready_wellFormed_witness` are kept public for downstream witness examples
 across the realization stack. Supporting layout facts `FastEpochLayout.Valid.two_pow_ge_2048`,
-`FastEpochLayout.Valid.fits_of_lt_2048`, `FastEpochLayout.Valid.trie_valid_w`, and
+`FastEpochLayout.Valid.fits_of_lt_2048`, `FastEpochLayout.Valid.trie_valid_w`,
+`FastEpochLayout.Valid.mp_footprint_bounds`, `FastEpochLayout.trie_owns`, and
 `trie_inFrontier` are factored here for downstream large-epoch operation modules.
 
 ## References
@@ -534,7 +535,9 @@ private theorem tailOwner_packed_le (w N : ℕ) :
     exact Nat.mul_le_mul_left 16 (Nat.le_add_right _ 4)
   exact packedWords_mono hcap le_rfl
 
-private theorem mp_footprint_bounds {fl : FastEpochLayout} {w fr addr : ℕ}
+/-- Any address in `fl.mp.footprint` lies in either `[metaBase + 10, metaBase + 18)` or
+`[metaBase + offBktMeta, metaBase + offBTreeMeta)`. -/
+theorem mp_footprint_bounds {fl : FastEpochLayout} {w fr addr : ℕ}
     (hv : fl.Valid w fr) (ha : addr ∈ fl.mp.footprint) :
     (fl.metaBase + 10 ≤ addr ∧ addr < fl.metaBase + 18) ∨
       (fl.metaBase + offBktMeta fl.c fl.w fl.N ≤ addr ∧
@@ -819,6 +822,22 @@ theorem sys_owns {fl : FastEpochLayout} {w fr addr : ℕ} (hv : fl.Valid w fr)
   · exact Or.inr (Or.inr (Or.inr hio))
 
 end Valid
+
+/-- Every address owned by `fl.trieL.toBufRt role` lies within `fl.OwnsFastAddr`. -/
+theorem trie_owns (fl : FastEpochLayout) (role addr : ℕ)
+    (ha : addr ∈ (fl.trieL.toBufRt role).ownedSet) : fl.OwnsFastAddr addr := by
+  simp only [BufRt.ownedSet, BufRt.hdrSet, BufRt.childSet, BufRt.metaSet, BufRt.itemsSet,
+    BufRt.seg, BufRt.childEntries, BufRt.metaEntries, BufRt.itemsEntries,
+    EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout, Set.mem_union,
+    Set.mem_insert_iff, Set.mem_singleton_iff, Set.mem_Ico] at ha
+  split_ifs at ha
+  all_goals
+    rcases ha with ((ha | ha) | ha) | ha
+    · rcases ha with rfl | rfl
+      all_goals exact Or.inr (Or.inl ⟨by omega, by omega⟩)
+    all_goals
+      dsimp only [offTrieChild, offTrieNode, offTrieItem] at ha
+      exact Or.inr (Or.inr (Or.inl ⟨by wram_omega, by wram_omega⟩))
 
 end FastEpochLayout
 
