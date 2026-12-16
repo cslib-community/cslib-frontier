@@ -48,7 +48,7 @@ private def SHTree.nodeEntries : SHTree → List (ℕ × ℕ × List SHItem)
       (id, ck, items) :: (match l with | none => [] | some c => c.nodeEntries) ++
         (match r with | none => [] | some c => c.nodeEntries)
 
-@[local simp, local grind =]
+@[local simp]
 private theorem SHTree.nodeEntries_node (id r ck : ℕ) (items : List SHItem)
     (l r' : Option SHTree) :
     (SHTree.node id r ck items l r').nodeEntries =
@@ -56,13 +56,13 @@ private theorem SHTree.nodeEntries_node (id r ck : ℕ) (items : List SHItem)
         r'.elim [] SHTree.nodeEntries := by
   cases l <;> cases r' <;> rfl
 
-@[local simp, local grind =]
+@[local simp]
 private theorem SHTree.nodeEntries_map_fst (t : SHTree) :
     t.nodeEntries.map Prod.fst = t.nodeIds := by
   induction t using SHTree.ind with
   | node _ _ _ _ l r' ihL ihR => cases l <;> cases r' <;> simp [ihL, ihR]
 
-@[local simp, local grind =]
+@[local simp]
 private theorem SHTree.nodeEntries_flatMap (t : SHTree) :
     (t.nodeEntries.flatMap (fun e => e.2.2.map (fun it => (it, e.2.1)))) =
       t.allEntries := by
@@ -72,12 +72,10 @@ private theorem SHTree.nodeEntries_flatMap (t : SHTree) :
 private def forestNodeEntries (roots : List SHTree) : List (ℕ × ℕ × List SHItem) :=
   roots.flatMap SHTree.nodeEntries
 
-@[local simp, local grind =]
 private theorem forestNodeEntries_map_fst (roots : List SHTree) :
     (forestNodeEntries roots).map Prod.fst = forestNodeIds roots := by
   simp [forestNodeEntries, forestNodeIds, List.map_flatMap]
 
-@[local simp, local grind =]
 private theorem forestNodeEntries_flatMap (roots : List SHTree) :
     ((forestNodeEntries roots).flatMap (fun e => e.2.2.map (fun it => (it, e.2.1)))) =
       forestEntries roots := by
@@ -112,10 +110,9 @@ private theorem list_filter_fst_eq_singleton {α : Type} {xs : List (ℕ × α)}
 private def corrVals (ck : ℕ) (items : List SHItem) : List ℕ :=
   (items.filter (fun it => decide (it.origKey < ck))).map SHItem.val
 
-@[local simp, local grind =]
 private theorem corrVals_nil (ck : ℕ) : corrVals ck [] = [] := rfl
 
-@[local simp, local grind =]
+@[local simp]
 private theorem corrVals_cons (ck : ℕ) (it : SHItem) (rest : List SHItem) :
     corrVals ck (it :: rest) =
       if it.origKey < ck then it.val :: corrVals ck rest else corrVals ck rest := by
@@ -200,18 +197,15 @@ private theorem collectItems_while_spec {w itemBase ck outBase outCap : ℕ}
       FramedTriple.pure ⟨rfl, rfl, fun _ hi => nomatch hi⟩⟩
   | cons it rest ih =>
     cases fuel with
-    | zero =>
-      simp only [List.length_cons] at hfuel
-      omega
+    | zero => simp at hfuel
     | succ fuel' =>
       have hid_ne : hd ≠ 0 := hil.head_ne_zero (List.cons_ne_nil _ _)
       rcases ItemListRep.pop hil with ⟨rfl, _, _, hrest⟩
       set nxt := s.mem (itemBase + 3 * it.id + 2)
-      set curOut₁ := curOut + if it.origKey < ck then 1 else 0
+      set curOut₁ := if it.origKey < ck then curOut + 1 else curOut
       have hlen_eq : (corrVals ck (it :: rest)).length =
           (if it.origKey < ck then 1 else 0) + (corrVals ck rest).length := by
-        by_cases hcor : it.origKey < ck <;> simp [hcor]
-        omega
+        by_cases hcor : it.origKey < ck <;> simp [hcor, Nat.add_comm]
       have hstep := collectItemsStep_spec (ck := ck) (outBase := outBase) (curOut := curOut)
         hwf hil (hlt_items it List.mem_cons_self) fun hcor => by
           simp only [hcor, ↓reduceIte] at hlen_eq
@@ -226,24 +220,21 @@ private theorem collectItems_while_spec {w itemBase ck outBase outCap : ℕ}
           split_ifs at hlen_eq h2
           · exact hdisj it' (.tail _ hit') k hk _ h1 (by omega) rfl
           · omega).symm
+      have hcurOut₁ : curOut₁ = curOut + if it.origKey < ck then 1 else 0 := by
+        dsimp only [curOut₁]
+        split_ifs <;> omega
       obtain ⟨hsafe_ih, hft_ih⟩ := ih nxt (if nxt = 0 then 0 else tail) curOut₁ fuel'
         hwf₁ (ItemListRep.congr hagree_rest hrest)
         (Nat.le_of_succ_le_succ hfuel) (by omega)
         (fun it' hit' => hfr_st ▸ hlt_items it' (.tail _ hit')) (hfr_st ▸ hout_lt)
         (fun it' hit' k hk a ha1 ha2 => hdisj it' (.tail _ hit') k hk a (by omega) ha2)
-      have hcur_eq : (if it.origKey < ck then curOut + 1 else curOut) = curOut₁ := by
-        dsimp only [curOut₁]
-        split_ifs <;> omega
       refine ⟨by
           simp only [whileSafe, hid_ne, ne_eq, not_false_eq_true, ↓reduceIte]
-          exact ⟨⟨h16, show Fits w (curOut + 1) by fits⟩, by
-            rw [hres_eq, hs₁_eq, hcur_eq]
-            exact hsafe_ih⟩, ?_⟩
+          exact ⟨⟨h16, show Fits w (curOut + 1) by fits⟩, hres_eq ▸ hs₁_eq ▸ hsafe_ih⟩, ?_⟩
       simp only [boundedWhile, ne_eq, hid_ne, not_false_eq_true, ↓reduceIte]
       refine FramedTriple.mono (c := 4 + 4 * rest.length) ?_
         (Nat.le_of_eq (by rw [List.length_cons, Nat.mul_succ, Nat.add_comm])) fun _ _ => id
       refine hft_st.call_eq (fun a ⟨h1, h2⟩ => ⟨h1, by omega⟩) ?_
-      rw [hcur_eq]
       refine hft_ih.weaken (fun a ⟨h1, h2⟩ => ⟨by omega, by omega⟩)
         fun r s₂ ⟨hr2, hfr₂, hget₂⟩ hmod₂ => ⟨by omega, hfr₂.trans hfr_st, fun i hi => ?_⟩
       by_cases hcor : it.origKey < ck
@@ -256,7 +247,7 @@ private theorem collectItems_while_spec {w itemBase ck outBase outCap : ℕ}
         | succ j =>
           rw [show outBase + curOut + (j + 1) = outBase + (curOut + 1) + j by omega]
           exact hget₂ j (Nat.lt_of_succ_lt_succ hi)
-      · simp only [corrVals_cons, curOut₁, hcor, ↓reduceIte, add_zero] at hi hget₂ ⊢
+      · simp only [corrVals_cons, curOut₁, hcor, ↓reduceIte] at hi hget₂ ⊢
         exact hget₂ i hi
 
 private theorem collectItems_spec {w itemBase ck outBase hd tail curOut fuel outCap : ℕ}

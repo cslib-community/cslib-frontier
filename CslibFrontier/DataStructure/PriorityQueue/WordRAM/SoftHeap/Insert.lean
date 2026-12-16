@@ -12,7 +12,6 @@ import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Defill
 import CslibFrontier.Foundations.Data.Nat.HalvingRecurrence
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.IntervalCases
 
 /-!
@@ -337,7 +336,7 @@ private theorem combineOne_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nod
   have hF : forestNodeIds ([] ++ [p] ++ rest) = (nc + 1) :: forestNodeIds (z :: y :: rest) := by
     simp [p]
   have hFi : forestItemIds ([] ++ [p] ++ rest) = forestItemIds (z :: y :: rest) := by
-    simp [p, SHTree.itemIds_node]
+    simp [p]
   have hFe : forestEntries (p :: rest) = forestEntries (z :: y :: rest) := by simp [p]
   have hp_val : ZipCurValid rt 0 p :=
     ⟨Nat.zero_le _, le_rfl, (fun _ h => nomatch h), (fun _ _ h => nomatch h), fun _ => .inl rfl,
@@ -609,7 +608,7 @@ private theorem shInsertLinkRoot_spec {rt w ic₀ nc₀ maxItems maxNodes itemBa
     simp +decide only [List.head?_nil, Option.elim_none, Matrix.cons_val_zero,
       Matrix.cons_val_one, Matrix.cons_val, ↓reduceIte]
     framed_triple
-    exact ⟨rfl, hinv.cont_zero_lt rfl, by simp, by simp, by simp, trivial⟩
+    exact ⟨rfl, hinv.cont_zero_lt rfl, by simp, by simp, by simp [suffixMinTree], trivial⟩
   | cons r0 rest =>
     obtain ⟨hr0_lo, hr0_hi, hr0_lt⟩ := hinv.root_slot (t := r0) (by simp)
     have hr0_ne0 : r0.rootId ≠ 0 := by omega
@@ -630,15 +629,13 @@ private theorem shInsertLinkRoot_spec {rt w ic₀ nc₀ maxItems maxNodes itemBa
           (nodeBase + 12 * z.rootId + 10) r0.rootId) (nodeBase + 12 * r0.rootId + 9) z.rootId)
           (nodeBase + 12 * z.rootId + 11) v) 0 (z :: r0 :: rest) := by
       rintro v rfl
-      refine ⟨hinv.cont_zero_lt rfl, by update_simp, by update_simp, by update_simp, hr0_rk,
-        by update_simp, ?_, ?_, RootListRep.congr (fun t ht j hj => ?_) htail⟩
-      · update_simp
-        exact hr0_10
-      · update_simp
-        exact hr0_11
-      · have hzt : t.rootId ≠ z.rootId := fun h => hnd.1.2 (h ▸ List.mem_map_of_mem ht)
-        have hr0t : t.rootId ≠ r0.rootId := fun h => hnd.2.1 (h ▸ List.mem_map_of_mem ht)
-        rcases hj with rfl | rfl | rfl <;> update_simp
+      refine ⟨hinv.cont_zero_lt rfl, ?_, ?_, Function.update_self _ _ _, hr0_rk, ?_, ?_, ?_,
+        RootListRep.congr (fun t ht j hj => ?_) htail⟩
+      any_goals simp (disch := omega) only [Function.update_of_ne, Function.update_self, hr0_10,
+        hr0_11, List.head?_cons, Option.elim_some]
+      have hzt : t.rootId ≠ z.rootId := fun h => hnd.1.2 (h ▸ List.mem_map_of_mem ht)
+      have hr0t : t.rootId ≠ r0.rootId := fun h => hnd.2.1 (h ▸ List.mem_map_of_mem ht)
+      rcases hj with rfl | rfl | rfl <;> simp (disch := omega) only [Function.update_of_ne]
     simp +decide only [List.head?_cons, Option.elim_some, Matrix.cons_val_zero,
       Matrix.cons_val_one, Matrix.cons_val, hr0_ne0, ↓reduceIte]
     framed_triple
@@ -743,7 +740,7 @@ theorem shInsert_spec {w ic₀ nc₀ maxItems maxNodes val origKey fuel : ℕ}
         split_ifs <;> omega,
       fun t ht => (List.mem_cons.mp ht).elim (fun h => h ▸ Nat.zero_le _) fun ht' =>
         (hinv.rank_le t ht').trans (by omega),
-      by simp [z₀, SHTree.allItems_node],
+      by simp [z₀],
       fun p hp => (List.mem_cons.mp (by simpa [z₀] using hp)).elim
         (fun h => .inl ⟨congrArg Prod.fst h, Nat.le_of_eq (congrArg Prod.snd h).symm⟩)
         fun h => .inr ⟨p.2, h, le_rfl⟩⟩

@@ -80,14 +80,10 @@ theorem mul_le_shFuelBound (r maxItems : ℕ) :
     100 * (maxItems + 1) ≤ shFuelBound r maxItems :=
   Nat.mul_le_mul_right _ (by omega)
 
-scoped grind_pattern mul_le_shFuelBound => shFuelBound r maxItems
-
 /-- Linear rank-threshold lower bound on `shFuelBound`: `50 * r + 100 ≤ shFuelBound r maxItems`. -/
 theorem rank_le_shFuelBound (r maxItems : ℕ) :
     50 * r + 100 ≤ shFuelBound r maxItems :=
   Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-
-scoped grind_pattern rank_le_shFuelBound => shFuelBound r maxItems
 
 /-- Lower-bound exponent check for `rankThresholdForEps`: `12 / ε ≤ 2 ^ rankThresholdForEps ε`. -/
 theorem twelve_div_le_two_pow_rankThresholdForEps (ε : ℚ) :
@@ -104,10 +100,8 @@ theorem targetSize_pos (r k : ℕ) : 0 < targetSize r k := by
   dsimp only [targetSize]
   split_ifs <;> positivity
 
-scoped grind_pattern targetSize_pos => targetSize r k
-
 /-- Target size equals `1` for all ranks at most `r`. -/
-@[simp, scoped grind =] theorem targetSize_le_threshold {r k : ℕ} (hk : k ≤ r) :
+@[simp] theorem targetSize_le_threshold {r k : ℕ} (hk : k ≤ r) :
     targetSize r k = 1 := by
   simp [targetSize, hk]
 
@@ -132,7 +126,6 @@ theorem targetSize_even_of_gt {r k : ℕ} (hk : r < k) : 2 ∣ targetSize r k :=
   simp only [targetSize, Nat.not_le.mpr hk, ↓reduceIte]
   exact dvd_pow_self 2 (by omega)
 
-@[local simp, local grind =]
 private theorem targetSize_even_step (r t : ℕ) : targetSize r (r + 2 * t) = 2 ^ t := by
   dsimp only [targetSize]
   split_ifs with hle
@@ -140,7 +133,6 @@ private theorem targetSize_even_step (r t : ℕ) : targetSize r (r + 2 * t) = 2 
     rfl
   · rw [show (r + 2 * t - r + 1) / 2 = t by omega]
 
-@[local simp, local grind =]
 private theorem targetSize_odd_step (r t : ℕ) : targetSize r (r + 2 * t + 1) = 2 * 2 ^ t := by
   simp only [targetSize, show ¬ (r + 2 * t + 1 ≤ r) by omega, ↓reduceIte,
     show (r + 2 * t + 1 - r + 1) / 2 = t + 1 by omega]
@@ -152,8 +144,8 @@ theorem rank_le_targetSize_add (r k : ℕ) : k ≤ targetSize r k + r := by
     induction t with
     | zero => omega
     | succ t ih =>
-      have := Nat.two_pow_pos t
       rw [Nat.pow_succ]
+      have := Nat.two_pow_pos t
       omega
   by_cases hk : k ≤ r
   · omega
@@ -161,15 +153,13 @@ theorem rank_le_targetSize_add (r k : ℕ) : k ≤ targetSize r k + r := by
     simp only [targetSize, hk, ↓reduceIte]
     omega
 
-scoped grind_pattern rank_le_targetSize_add => targetSize r k
-
 /-- Maximum number of items stored at a single soft-heap node of rank `k` under threshold `r`. -/
 @[expose] def sizeCap (r : ℕ) : ℕ → ℕ
   | 0 => 1
   | k + 1 => targetSize r (k + 1) - 1 + sizeCap r k
 
 /-- `sizeCap r k = 1` for all `k ≤ r`. -/
-@[simp, scoped grind =] theorem sizeCap_eq_one_of_le {r k : ℕ} (hk : k ≤ r) : sizeCap r k = 1 := by
+@[simp] theorem sizeCap_eq_one_of_le {r k : ℕ} (hk : k ≤ r) : sizeCap r k = 1 := by
   induction k with
   | zero => rfl
   | succ k ih => rw [sizeCap, targetSize_le_threshold hk, ih (by omega)]
@@ -190,7 +180,7 @@ private theorem sizeCap_even_odd_le (r t : ℕ) :
 
 private theorem sizeCap_le_four_mul_targetSize (r k : ℕ) : sizeCap r k ≤ 4 * targetSize r k := by
   by_cases hk : k ≤ r
-  · grind
+  · simp [hk]
   · rcases Nat.even_or_odd (k - r) with ⟨t, ht⟩ | ⟨t, ht⟩
     · rw [show k = r + 2 * t by omega, targetSize_even_step]
       exact (sizeCap_even_odd_le r t).1
@@ -295,16 +285,12 @@ theorem itemPhi_ge_threshold (r k : ℕ) : (r : ℚ) ≤ itemPhi r k := by
   · cast_linarith only [h1]
   all_goals exact le_add_of_nonneg_right (by positivity)
 
-scoped grind_pattern itemPhi_ge_threshold => itemPhi r k
-
 /-- Item potential is always non-negative. -/
 theorem itemPhi_nonneg (r k : ℕ) : 0 ≤ itemPhi r k :=
   le_trans (Nat.cast_nonneg r) (itemPhi_ge_threshold r k)
 
-scoped grind_pattern itemPhi_nonneg => itemPhi r k
-
 /-- Initial item potential at rank `0` equals `2 * r + 3`. -/
-@[simp, scoped grind =] theorem itemPhi_zero (r : ℕ) : itemPhi r 0 = 2 * (r : ℚ) + 3 := by
+@[simp] theorem itemPhi_zero (r : ℕ) : itemPhi r 0 = 2 * (r : ℚ) + 3 := by
   simp only [itemPhi, Nat.zero_le, ↓reduceIte, Nat.cast_zero, sub_zero, Nat.cast_add,
     Nat.cast_ofNat]
   ring
@@ -315,8 +301,9 @@ theorem itemPhi_le_zero (r k : ℕ) : itemPhi r k ≤ 2 * (r : ℚ) + 3 := by
   split_ifs with h1 h2
   · cast_linarith only
   · have h2 : 2 ≤ targetSize r k := by
+      have := targetSize_pos r k
       have := targetSize_even_of_gt (by omega : r < k)
-      grind
+      omega
     have hdiv2 : 4 / (targetSize r k : ℚ) ≤ 2 :=
       (div_le_iff₀ (by cast_linarith only [h2])).mpr (by cast_linarith only [h2])
     linarith only [hdiv2]
@@ -324,8 +311,6 @@ theorem itemPhi_le_zero (r k : ℕ) : itemPhi r k ≤ 2 * (r : ℚ) + 3 := by
     have hdiv : 3 / (targetSize r k : ℚ) ≤ 3 :=
       (div_le_iff₀ (by cast_linarith only [hpos])).mpr (by cast_linarith only [hpos])
     linarith only [hdiv]
-
-scoped grind_pattern itemPhi_le_zero => itemPhi r k
 
 /-- Exact telescoping drop `itemPhi r k - itemPhi r (k + 1) = 1 / targetSize r k`. -/
 theorem itemPhi_sub_succ (r k : ℕ) :

@@ -18,6 +18,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Absorb
 public import CslibFrontier.Computability.WordRAM.Realization.Loop
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.DataStructure.Memory.Frame -- shake: keep
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Foundations.Data.List.Counting
@@ -91,17 +92,17 @@ inductive SHOp where
   deriving DecidableEq
 
 /-- 3-word flat encoding of a batch operation (`[0, val, origKey]` or `[1, 0, 0]`). -/
-@[expose, simp, scoped grind =] def SHOp.encode : SHOp → List ℕ
+@[expose, simp] def SHOp.encode : SHOp → List ℕ
   | .insert v k => [0, v, k]
   | .extractMin => [1, 0, 0]
 
 /-- `true` iff the operation is an insertion. -/
-@[expose, simp, scoped grind =] def SHOp.isInsert : SHOp → Bool
+@[expose, simp] def SHOp.isInsert : SHOp → Bool
   | .insert _ _ => true
   | .extractMin => false
 
 /-- `true` iff the operation is a minimum extraction. -/
-@[expose, simp, scoped grind =] def SHOp.isExtract : SHOp → Bool
+@[expose, simp] def SHOp.isExtract : SHOp → Bool
   | .insert _ _ => false
   | .extractMin => true
 
@@ -152,7 +153,7 @@ private theorem flatMap_encode_length (ops : List SHOp) :
   exact List.length_flatMap_of_forall_length_eq fun op _ => by cases op <;> rfl
 
 /-- Length of `I.encode` (`2 + 3 * I.ops.length`). -/
-@[simp, scoped grind =] theorem encode_length (I : SHBatchInput) :
+theorem encode_length (I : SHBatchInput) :
     I.encode.length = 2 + 3 * I.ops.length := by
   simp only [encode, List.length_append, List.length_cons, List.length_nil,
     flatMap_encode_length]
@@ -167,7 +168,7 @@ theorem numInserts_add_numExtracts (I : SHBatchInput) :
     cases op <;> simp [List.countP_cons] <;> omega
 
 /-- Number of inserted items equals `I.numInserts`. -/
-@[simp, scoped grind =] theorem insertedItems_length (I : SHBatchInput) :
+theorem insertedItems_length (I : SHBatchInput) :
     I.insertedItems.length = I.numInserts := by
   dsimp only [insertedItems, numInserts]
   induction I.ops with
@@ -937,7 +938,8 @@ private theorem shBatch_extract_step {w : ℕ} (I : SHBatchInput) (hw : Fits w I
     have := FramedTriple.of_realization
       (S := {a | InSHPool 0 0 I.ops.length (2 * I.ops.length) st.handle a}) hv_ext hfr hmem_ext
     dsimp only [shBatchStep, env]
-    framed_triple [htag]).wellFormed hI.inv.wf)
+    framed_triple [htag]
+    exact Set.subset_union_left).wellFormed hI.inv.wf)
   refine ⟨⟨haddr_fit, hidx_fit, fun h => absurd h htag, fun _ => ⟨hsafe_ext, hslot_fit,
     hcnt_fit⟩⟩, hv, ?_⟩
   rw [hs'] at hmod hwf₁
@@ -1068,11 +1070,9 @@ theorem shBatchProg_spec {w : ℕ} (I : SHBatchInput) (hw : Fits w I.wordBound) 
       2 ^ I.rankThreshold * res.corCount ≤ 12 * I.numInserts := by
   have hfr₀ : (Memory.State.init I.encode).frontier = I.encode.length + 1 := rfl
   have hlen := I.encode_length
-  have hwf₀ : Memory.WellFormed w (Memory.State.init I.encode) :=
-    Memory.wellFormed_init (I.inputFits_encode hw) (by
-      dsimp only [SHBatchInput.wordBound] at hw
-      fits)
+  have hin := I.inputFits_encode hw
   dsimp only [SHBatchInput.wordBound] at hw
+  have hwf₀ := Memory.wellFormed_init hin (by fits)
   obtain ⟨hv_alloc, hmc_alloc, hpool1, hpool2, hs₁_fr, hs₁_mem, hwf₁⟩ :=
     allocPool_spec (maxItems := I.ops.length) (maxNodes := 2 * I.ops.length) hwf₀ (by fits)
   set pool := (Memory.spec 0).clientResult (Memory.State.init I.encode)
@@ -1137,10 +1137,8 @@ theorem shBatchProg_spec {w : ℕ} (I : SHBatchInput) (hw : Fits w I.wordBound) 
   obtain ⟨hv_col, hsafe_col, hnewOut, hs₅_fr, hmem_col, hinv₅, hperm_col, hcost_col⟩ :=
     shCollectCorrupted_spec (outBase := corBase) (outCount := 0) (outCap := I.ops.length)
       (fuel := shFuelBound I.rankThreshold I.ops.length) hI.inv
-      (by
-        have := hI.inv.ic_max
-        have := mul_le_shFuelBound I.rankThreshold I.ops.length
-        omega)
+      ((Nat.sub_le ..).trans <| hI.inv.ic_max.trans <|
+        (by omega : I.ops.length ≤ 100 * (I.ops.length + 1)).trans (mul_le_shFuelBound ..))
       (by simpa only [Nat.zero_add] using hcor_len_le) hI.fr_eq.ge (by fits)
       fun a h1 _ => hL.not_inPool hI.ib_eq hI.nb_eq (.inr (by omega))
   set corCount := (Memory.spec 0).clientResult s₄
