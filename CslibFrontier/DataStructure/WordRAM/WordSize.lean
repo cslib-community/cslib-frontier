@@ -27,7 +27,7 @@ Word-RAM data-structure interfaces while packing `S` logical `w₁`-bit words ti
 `packedWords S w₁ w₂ = (S * w₁ + w₂ - 1) / w₂` contiguous `w₂`-bit words:
 
 1. **Shared single-word lane bridge (`lane`, `packSelectedRegs`, `unpackSelectedRegs`,
-   `packedEndReg`, `packedEndWithWidthRule`, `setFrontierFromLimb`, `uniformInitPrefix`,
+   `packedEndReg`, `packedEndWithWidthRule`, `setFrontierFromLimb`,
    `uniformSpanPrefix`, `uniformAllocSpan`):** Reuses the upper `r` registers
    `Fin.natAdd (multiRegs r d) i` of `multiRegs r d + r` as caller-facing single-word I/O and
    initialization-parameter lanes, leaving the multi-limb logical registers, base register, and
@@ -71,7 +71,7 @@ Word-RAM data-structure interfaces while packing `S` logical `w₁`-bit words ti
   `fixedDecode`, `fixedRep`, `initBidirData`, `laneInput`, `laneEncode`, `laneArgMatch`,
   `laneDecode`: shared bidirectional multi-limb/lane representation and register-only I/O bridge.
 * `Cslib.DataStructure.WordRAM.WordSize.subWidthReg`, `uniformInitParams`, `SpanAccessHyp`,
-  `packedEndReg`, `packedEndWithWidthRule`, `setFrontierFromLimb`, `uniformInitPrefix`,
+  `packedEndReg`, `packedEndWithWidthRule`, `setFrontierFromLimb`,
   `uniformSpanPrefix`, `uniformAllocSpan`, `uniformInitSetupWith`: shared uniform runtime
   initialization and width-rule gadgets.
 * `Cslib.DataStructure.WordRAM.WordSize.wrapBidirBodyWith`: shared deterministic/randomized body
@@ -597,7 +597,8 @@ theorem unpackSelectedRegs_exec {r d base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂
     (o : O) (regs : Fin (multiRegs r d + r) → ℕ) : Option (Result o) :=
   decode o fun i => if i ∈ outRegs then regs (lane r d i) else 0
 
-private theorem laneInput_castAdd (r d : ℕ) (input : Fin r → Bool) (j : Fin (multiRegs r d)) :
+@[simp]
+theorem laneInput_castAdd (r d : ℕ) (input : Fin r → Bool) (j : Fin (multiRegs r d)) :
     laneInput r d input (Fin.castAdd r j) = false := by
   simp [laneInput, show ¬multiRegs r d ≤ j.val by omega]
 
@@ -804,7 +805,7 @@ theorem subIncCur_eval {r d w₂ : ℕ} {x : Data (multiRegs r d + r)}
 /-- Instruction bound for `setFrontierFromLimb`. -/
 abbrev setFrontierLimbSteps (d : ℕ) : ℕ := 10 * d + 37
 
-/-- Instruction bound for the shared uniform initialization prefix `uniformInitPrefix`. -/
+/-- Instruction bound for clearing `r * d` logical limbs and packing `k_init` parameters. -/
 abbrev uniformInitPrefixSteps (r d k_init : ℕ) : ℕ := r * d + packSteps d k_init
 
 /-- Additive overhead of `uniformAllocSpan` outside `detStepFactor * cert.spanTime`. -/
@@ -1023,7 +1024,7 @@ theorem setFrontierFromLimb_exec {r d base S N w₁ w₂ : ℕ} (frontierReg : F
 /-- Uniform register-only initialization prefix clearing all `r * d` logical limbs and packing
 `initParams` from caller-facing lanes (`r * d + packSteps d k_init` steps), leaving `subBaseReg`
 and `subWidthReg` untouched. -/
-def uniformInitPrefix (r d k_init : ℕ) (initParams : Fin k_init → Fin r) :
+private def uniformInitPrefix (r d k_init : ℕ) (initParams : Fin k_init → Fin r) :
     Code .exact (multiRegs r d + r) :=
   .seq (clearCode (List.ofFn (Fin.castLE (show r * d ≤ multiRegs r d + r by wram_omega))))
     (packSelectedRegs r d (List.ofFn initParams))
