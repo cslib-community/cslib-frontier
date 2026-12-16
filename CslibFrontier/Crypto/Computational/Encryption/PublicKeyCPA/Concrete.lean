@@ -17,9 +17,9 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Crypto.Computational.Encryption.Deterministic
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
@@ -328,51 +328,26 @@ theorem advantage_gameOn_parityMask_eq_zero_of_steps_le
     induction pre with
     | nil => simp
     | cons _ _ ih => simp [ih]
-  have heval (bit : Bool) :
+  rw [show ProbComp.eval (gameOn (fun n _ m₀ m₁ => valid n m₀ m₁)
+        parityMaskKeyGen parityMaskEncrypt A false n) =
       ProbComp.eval (gameOn (fun n _ m₀ m₁ => valid n m₀ m₁)
-          parityMaskKeyGen parityMaskEncrypt A bit n) =
-        (BitString.uniformList n).bind fun pre =>
-          (ProbComp.eval (A.choose n (pre ++ [false]))).bind fun choice =>
-            if valid n choice.msg₀ choice.msg₁ then
-              (PMF.uniformOfFintype Bool).bind fun b =>
-                ProbComp.eval (A.guess n choice.state
-                  [(if bit then choice.msg₁ else choice.msg₀).headD false ^^
-                    (BitString.wordParity pre ^^ b)])
-            else
-              PMF.pure false := by
-    simp only [gameOn, parityMaskKeyGen, parityMaskEncrypt, BitString.eval_sampleList,
+        parityMaskKeyGen parityMaskEncrypt A true n) from ?_]
+  · simp
+  · simp only [gameOn, parityMaskKeyGen, parityMaskEncrypt, BitString.eval_sampleList,
       BitString.uniformList_snoc, apply_ite ProbComp.eval, pmf_norm]
     refine PMF.bind_congr_on_support _ _ _ fun pre hpre => ?_
     have hlen : pre.length = n := BitString.length_of_mem_support_uniformList hpre
-    have hchoose : (PMF.uniformOfFintype Bool).bind (fun b =>
-        (ProbComp.eval (A.choose n (pre ++ [b]))).bind fun choice =>
-          if valid n choice.msg₀ choice.msg₁ then
-            ProbComp.eval (A.guess n choice.state
-              [(if bit then choice.msg₁ else choice.msg₀).headD false ^^
-                BitString.wordParity (pre ++ [b])])
-          else PMF.pure false) =
+    have hchoose (b : Bool) : ProbComp.eval (A.choose n (pre ++ [b])) =
+        ProbComp.eval (A.choose n (pre ++ [false])) :=
+      choose_parityMask_snoc_eq A hcomp hle hlen b
+    have hswap (f : ChoiceOut (List Bool) → Bool → Game) :
         (PMF.uniformOfFintype Bool).bind (fun b =>
-          (ProbComp.eval (A.choose n (pre ++ [false]))).bind fun choice =>
-            if valid n choice.msg₀ choice.msg₁ then
-              ProbComp.eval (A.guess n choice.state
-                [(if bit then choice.msg₁ else choice.msg₀).headD false ^^
-                  (BitString.wordParity pre ^^ b)])
-            else PMF.pure false) := by
-      congr 1
-      funext b
-      simp only [choose_parityMask_snoc_eq A hcomp hle hlen b, hpar]
-    rw [hchoose, PMF.bind_comm]
-    congr 1
-    funext choice
-    by_cases hv : valid n choice.msg₀ choice.msg₁ = true <;> simp [hv, PMF.bind_const]
-  have heq :
-      ProbComp.eval (gameOn (fun n _ m₀ m₁ => valid n m₀ m₁)
-          parityMaskKeyGen parityMaskEncrypt A false n) =
-        ProbComp.eval (gameOn (fun n _ m₀ m₁ => valid n m₀ m₁)
-          parityMaskKeyGen parityMaskEncrypt A true n) := by
-    rw [heval false, heval true]
-    congr 1
-    funext pre
+          (ProbComp.eval (A.choose n (pre ++ [false]))).bind fun c => f c b) =
+          (ProbComp.eval (A.choose n (pre ++ [false]))).bind fun c =>
+            (PMF.uniformOfFintype Bool).bind fun b => f c b := by
+      pmf_swap
+    simp_rw [hchoose, hpar]
+    rw [hswap, hswap]
     congr 1
     funext choice
     by_cases hv : valid n choice.msg₀ choice.msg₁ = true
@@ -382,8 +357,6 @@ theorem advantage_gameOn_parityMask_eq_zero_of_steps_le
       cases choice.msg₀.headD false <;> cases choice.msg₁.headD false <;>
         cases BitString.wordParity pre <;> cases b <;> rfl
     · simp [hv]
-  rw [heq]
-  simp
 
 /-- `detCPAOracleAdversary (fun _ => w₀) (fun _ => w₁).choose` halts in constant
 `(encChoiceOut encBits ⟨⟨w₀, w₁⟩, []⟩).length + 1` steps (`10` for `[false], [true]`, satisfying
