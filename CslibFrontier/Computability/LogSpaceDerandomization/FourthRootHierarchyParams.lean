@@ -270,6 +270,10 @@ theorem concrete_θ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq 
 theorem concrete_θ₂ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).θ₂ =
     1 / (128 * q) + 3 * (1 / (384 * q)) := by rfl
 
+/-- The copy cutoff of the concrete parameters. -/
+theorem concrete_κ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).κ =
+    polynomialSwitch4 (1 / 4) (1 / 2) := by rfl
+
 end Concrete
 
 /-- Concrete parameters with rational thresholds, for the constants of the hierarchy. -/

@@ -4979,6 +4979,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperserCore.Re
 public import CslibFrontier.Foundations.RingTheory.LaurentSeries.BoundaryMatrix
 public import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnSwitchSchedule
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorDigits
 public import CslibFrontier.Foundations.BooleanAnalysis.KirshnerSamorodnitsky
 public import CslibFrontier.Foundations.Combinatorics.Multidigraph.Basic
 public import CslibFrontier.Computability.Circuit.ScalarTropical.Basic
@@ -14236,6 +14237,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.StrictUpperTriangul
 public import CslibFrontier.Foundations.LinearAlgebra.WittQuadratic.Hyperbolic
 public import CslibFrontier.Algorithms.LatticeReduction.LLL
 public import CslibFrontier.Computability.Circuit.Arithmetic.TermSums
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.PortDigits
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.FirstWriteTable
 public import CslibFrontier.Computability.MCSP.AntiChecker.Generator
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.StateFlags

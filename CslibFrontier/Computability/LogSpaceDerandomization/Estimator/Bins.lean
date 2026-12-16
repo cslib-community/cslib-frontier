@@ -108,6 +108,39 @@ theorem binTail_mem {w : ℝ} (h0 : 0 ≤ w) (n : ℕ) {route : ℝ → ℝ}
   · rw [binTail, cutoff_one ((one_le_div hn).2 h.le)]
     simpa using hn.le
 
+/-- **The bins of a half-integer entry** `n / 2 ≤ 1`, as in the first matrix: the entry one lies
+in the bin zero with value one, and the entry one half lies in the bin one with value eight. -/
+theorem binFn_half (k n : ℕ) (hn : n ≤ 2) :
+    binFn HP k (fun _ => 1) (((n : ℝ) / 2) / rate k) =
+      if k = 0 ∧ n = 2 then 1 else if k = 1 ∧ n = 1 then 8 else 0 := by
+  have hn' : (n : ℝ) ≤ 2 := by exact_mod_cast hn
+  have hcap : (n : ℝ) / 2 ≤ entryCap HP := by linarith [one_le_entryCap HP]
+  have hr (j : ℕ) : rate j = ((16 : ℝ) ^ j)⁻¹ := by rw [rate_eq_source_grid, inv_pow]
+  have hone {w : ℝ} (j : ℕ) (hw : 1 ≤ w * 16 ^ j) : cutoff (w / rate j) = 1 := by
+    rw [hr, div_inv_eq_mul]
+    exact cutoff_one hw
+  have hpow (j : ℕ) : (16 : ℝ) ≤ 16 ^ (j + 1) := le_self_pow₀ (by norm_num) (by omega)
+  apply mul_left_cancel₀ (rate_pos k).ne'
+  rw [rate_mul_binFn HP (by positivity) hcap, mul_one]
+  interval_cases n
+  · simp
+  · rcases k with _ | _ | k
+    · have h := cutoff_zero (le_refl (1 / 2 : ℝ))
+      simp only [one_div] at h
+      simp [binWeight, hr, h]
+    · have h := cutoff_zero (le_refl (1 / 2 : ℝ))
+      rw [binWeight, hone 1 (by norm_num), zero_add, hr, pow_zero, inv_one, div_one,
+        Nat.cast_one, h, hr]
+      norm_num
+    · rw [binWeight, hone (k + 2) (by linarith [hpow (k + 1)]),
+        hone (k + 1) (by linarith [hpow k])]
+      simp
+  · rcases k with _ | k
+    · simp [binWeight, hr, cutoff_one (le_refl (1 : ℝ))]
+    · rw [binWeight, hone (k + 1) (by linarith [hpow k]),
+        hone k (by simpa using one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 16))]
+      simp
+
 /-- The support of a bin. -/
 theorem binFn_zero (k : ℕ) (route : ℝ → ℝ) {d : ℝ} (hd : d ≤ 1 / 2) : binFn HP k route d = 0 :=
   boundedRoutedBinCutoff_eq_zero (by linarith [one_le_entryCap HP]) (fun _ => cutoff_zero)
