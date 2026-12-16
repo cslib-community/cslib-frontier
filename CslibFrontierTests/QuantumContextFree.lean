@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 
 import CslibFrontier.Computability.Languages.QuantumContextFree
+import Mathlib.Analysis.SpecificLimits.Basic
 
 /-!
 # A quantum context-free grammar with interference
@@ -191,7 +192,7 @@ example : cyclic.checkedScore [true] = none := by
     (h 0).comp_injective hinj
   simp only [hcontrib] at hs
   exact (one_ne_zero : (1 : ℂ) ≠ 0)
-    (tendsto_nhds_unique tendsto_const_nhds hs.tendsto_atTop_zero)
+    (tendsto_nhds_unique tendsto_const_nhds hs.tendsto_cofinite_zero)
 
 /-- Leftmost rewriting skips leading terminals and inspects only the first nonterminal. -/
 example :

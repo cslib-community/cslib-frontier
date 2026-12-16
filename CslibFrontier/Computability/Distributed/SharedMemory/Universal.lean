@@ -204,7 +204,7 @@ def SlotActive {P Op : Type*} (slot : ℕ → ConsensusCell (P × Op))
   (∃ r, k < startSlot r) ∨
     ∃ r, startSlot r ≤ k ∧ ∀ j < k, ((slot j).propose (r, ops r)).1 ≠ r
 
-/-- Validity and real-time causality of a sequence of consensus slots `slot` for a family of
+/-- Validity and start-prefix order of a sequence of consensus slots `slot` for a family of
 invocations indexed by `P` with operations `ops` and start prefix lengths `startSlot`:
 at every active slot `k`, the agreed winner `(q, cmd) = (slot k).propose probe` carries `q`'s own
 operation `ops q`, `q` had already started by slot `k` (`startSlot q ≤ k`), and `q` had not already
