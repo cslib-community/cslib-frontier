@@ -230,14 +230,39 @@ example :
 
 example :
     (∀ op q, CloseTo (ProbComp.eval (otWorld Bool op q))
-      (ProbComp.eval (otBiasedWorld (-1) op q)) (Real.toNNReal ((-1 : ℚ) : ℝ) : ℝ≥0∞)) ∧
+      (ProbComp.eval (otBiasedWorld (-1) op q)) 0) ∧
       (∀ op q, CloseTo (ProbComp.eval (otWorld Bool op q))
-        (ProbComp.eval (otBiasedWorld 2 op q)) (Real.toNNReal ((2 : ℚ) : ℝ) : ℝ≥0∞)) ∧
+        (ProbComp.eval (otBiasedWorld 2 op q)) 2) ∧
       semiHonestAdvantage (bcrOT1NProtocol 0 Bool) (otBiasedWorld (-1))
         (ot1NFunctionality 2 Bool) {1} (bcrOT1NSim 0 Bool {1}) (bcrZeroGenInput 0)
-        (bcrOutBitDist 0 {1}) = Real.toNNReal ((-1 : ℚ) : ℝ) :=
-  ⟨closeTo_otWorld_otBiasedWorld, closeTo_otWorld_otBiasedWorld,
-    advantage_bcrOT1N_otBiasedWorld_eq 0 {1} (bcrOT1NSim 0 Bool {1}) (by norm_num)⟩
+        (bcrOutBitDist 0 {1}) = 0 ∧
+      (∀ S, semiHonestAdvantage (bcrOT1NProtocol 0 Bool) (otBiasedWorld (1 / 16))
+        (ot1NFunctionality 2 Bool) {1} S (bcrZeroGenInput 0)
+        (bcrOutBitDist 0 {1}) = (1 / 16 : ℝ≥0)) ∧
+      ((1 / 16 : ℝ≥0) = ((0 + 1 : ℕ) : ℝ≥0) * Real.toNNReal ((1 / 16 : ℚ) : ℝ)) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro op q
+    have h0 : Real.toNNReal ((-1 : ℚ) : ℝ) = 0 := Real.toNNReal_of_nonpos (by norm_num)
+    have h := closeTo_otWorld_otBiasedWorld (δ := -1) op q
+    rw [h0] at h
+    simpa using h
+  · intro op q
+    have h2 : Real.toNNReal ((2 : ℚ) : ℝ) = 2 := by ext; simp
+    have h := closeTo_otWorld_otBiasedWorld (δ := 2) op q
+    rw [h2] at h
+    simpa using h
+  · have h0 : Real.toNNReal ((-1 : ℚ) : ℝ) = 0 := Real.toNNReal_of_nonpos (by norm_num)
+    rw [advantage_bcrOT1N_otBiasedWorld_eq 0 {1} (bcrOT1NSim 0 Bool {1}) (by norm_num), h0]
+  · intro S
+    have h16 : Real.toNNReal ((1 / 16 : ℚ) : ℝ) = 1 / 16 := by
+      rw [← NNReal.coe_inj, Real.coe_toNNReal _ (by norm_num)]
+      norm_num
+    rw [advantage_bcrOT1N_otBiasedWorld_eq 0 {1} S (by norm_num), h16]
+  · have h16 : Real.toNNReal ((1 / 16 : ℚ) : ℝ) = 1 / 16 := by
+      rw [← NNReal.coe_inj, Real.coe_toNNReal _ (by norm_num)]
+      norm_num
+    rw [h16]
+    norm_num
 
 example :
     (Schedule.compose (fun _ => crepeauOTSchedule 18)
@@ -337,7 +362,7 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
       (seqBatchOTSchedule 3 Bool) (bcrOT1NOuterMsgEnc 2))
     {1} .id').of_enc_eq (encD := Turing.MultiTapeTM.encDPi (bcrOT1NOutEnc 2))
     (g := fun y => y.outputs) fun _ => rfl
-  have _ : Turing.MultiTapeTM.ComputableInPolyTime (fun y => y.outputs 1)
+  have hout1 : Turing.MultiTapeTM.ComputableInPolyTime (fun y => y.outputs 1)
       (encDDHOTComposedGuessInput (F := F) (fun _ => bcrOT1NInEnc 2)
         (fun _ => encUnitComposedCoins (sc₀ := seqBatchOTSchedule 3 Bool) (bcrOT1NCoinsEnc 2))
         (fun _ => bcrOT1NOutEnc 2)
@@ -361,5 +386,59 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
     Probability.ControlTime.exists_withinControlProfile_of_isPPTOn hD,
     bcrOT1NDDHProb_negligible_of_ddhControlWithin hDDH hneg 2 {1} hx hD,
     fun h => bcrOT1NDDHProb_negligible_of_ddh h 2 {1} hx hD⟩
+
+example :
+    ¬ ∃ (S : ℕ → CoalitionSimulator (seqBatchOTSchedule 2 Bool)
+        ((ot1NSpec 3 Bool).Query ()) (BCRCoins 1 Bool)
+        ((ot1NSpec 3 Bool).Answer ()) {1}),
+      ∀ x, Game.IndistinguishableWithin
+        (composeOuterIdealGame (fun _ => ot1NFunctionality 3 Bool) (fun _ => {1}) S
+          (fun _ => x))
+        (composeOuterRealGame (fun _ => bcrZeroMaskOT1NProtocol 1 Bool)
+          (fun _ => otWorld Bool) (fun _ => {1}) (fun _ => x))
+        (fun (_ : ℕ) (_ : Unit) D => D = fun _ => bcrZeroMaskTestDist 0 Bool)
+        (fun _ _ => (1 / 4 : ℝ≥0)) :=
+  not_bcrZeroMaskOT1N_indistinguishableWithin 0 Bool
+    (fun _ (_ : Unit) D => D = fun _ => bcrZeroMaskTestDist 0 Bool)
+    (n₀ := 0) (r₀ := ()) rfl (by norm_num)
+
+example :
+    (∀ S, semiHonestAdvantage
+      ((bcrOT1NProtocol 0 Bool).compose fun _ => bitOTOfGroupOT (0 : ZMod 5))
+      (otWorld (ZMod 5)) (ot1NFunctionality 2 Bool) {1} S (bcrZeroGenInput 0)
+      (bcrOutBitDist 0 {1}) = 1) ∧
+    ¬ ∃ (S : ℕ → CoalitionSimulator
+        (Schedule.compose (fun _ => seqBatchOTSchedule 1 (ZMod 5))
+          (seqBatchOTSchedule 1 Bool))
+        ((ot1NSpec 2 Bool).Query ())
+        (Schedule.ComposedCoins (fun _ _ => Unit) (BCRCoins 0 Bool)
+          (seqBatchOTSchedule 1 Bool))
+        ((ot1NSpec 2 Bool).Answer ()) {1}),
+      Game.IndistinguishableWithin
+        (composeOuterIdealGame (fun _ => ot1NFunctionality 2 Bool) (fun _ => {1}) S
+          (fun _ => bcrZeroGenInput 0))
+        (composeOuterRealGame
+          (fun _ => (bcrOT1NProtocol 0 Bool).compose fun _ => bitOTOfGroupOT (0 : ZMod 5))
+          (fun _ => otWorld (ZMod 5)) (fun _ => {1}) (fun _ => bcrZeroGenInput 0))
+        (fun (_ : ℕ) (_ : Unit) D => D = fun _ => bcrOutBitDist 0 {1})
+        (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  ⟨fun S => advantage_bcrOT1N_bitOTOfGroupOT_zero_eq_one 0 {1} S,
+    not_bcrOT1N_bitOTOfGroupOT_zero_indistinguishableWithin 0 {1}
+      (fun _ (_ : Unit) D => D = fun _ => bcrOutBitDist 0 {1})
+      (n₀ := 0) (r₀ := ()) rfl (by norm_num)⟩
+
+example :
+    ¬ ∃ (S : ℕ → CoalitionSimulator (seqBatchOTSchedule 1 Bool)
+        ((ot1NSpec 2 Bool).Query ()) (BCRCoins 0 Bool) ((ot1NSpec 2 Bool).Answer ()) {1}),
+      Game.IndistinguishableWithin
+        (composeOuterIdealGame (fun _ => ot1NFunctionality 2 Bool) (fun _ => {1}) S
+          (fun _ => bcrZeroGenInput 0))
+        (composeOuterRealGame (fun _ => bcrOT1NProtocol 0 Bool)
+          (fun _ => otBiasedWorld (1 / 16)) (fun _ => {1}) (fun _ => bcrZeroGenInput 0))
+        (fun (_ : ℕ) (_ : Unit) D => D = fun _ => bcrOutBitDist 0 {1})
+        (fun _ _ => (1 / 32 : ℝ≥0)) :=
+  not_bcrOT1N_otBiasedWorld_indistinguishableWithin_of_lt 0 {1} (δ := 1 / 16) (by norm_num)
+    (fun _ (_ : Unit) D => D = fun _ => bcrOutBitDist 0 {1}) (n₀ := 0) (r₀ := ()) rfl
+    (by rw [← NNReal.coe_lt_coe, Real.coe_toNNReal _ (by norm_num)]; norm_num)
 
 end CslibFrontierTests.Crypto.MPCOT1N

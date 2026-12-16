@@ -607,8 +607,8 @@ theorem bcrOT1NDDHProb_negligible_of_ddh {F : PrimeOrderGroupFamily} {setup : â„
     Negligible fun nSec =>
       setupSemiHonestAdvantage (setup nSec) (fun d => bcrOT1NDDHProbProtocol F nSec d k)
         (fun _ => noOracleWorld) (fun _ => ot1NFunctionality (k + 2) Bool) I
-        (fun d => bcrOT1NDDHProbSim F nSec d k I) (x nSec) (D nSec) := by
-  exact DDH.negligible_setupSemiHonestAdvantage_compose_bitOT_ddhOTProb hDDH
+        (fun d => bcrOT1NDDHProbSim F nSec d k I) (x nSec) (D nSec) :=
+  DDH.negligible_setupSemiHonestAdvantage_compose_bitOT_ddhOTProb hDDH
     (bcrOT1NProtocol k Bool) (bcrOT1NInEnc k) (bcrOT1NCoinsEnc k) (bcrOT1NOutEnc k)
     (bcrOT1NOuterMsgEnc k) (isPPTOn_bcrSampleCoins k)
     (otBoolStepsPolyTime_of_finite _ (bcrOT1NOutEnc k) (bcrOT1NOuterMsgEnc k)
