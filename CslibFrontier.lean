@@ -15624,6 +15624,7 @@ public import CslibFrontier.Crypto.Primitives.UHF.PrefixFreePRF.Concrete
 public import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotGridStep
 public import CslibFrontier.Probability.SaksZhou.Nisan
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzConstruction
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedReads
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.CSPCorrectness
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.IndepScan
 public import CslibFrontier.Crypto.Computational.Encryption.Circular
