@@ -299,19 +299,25 @@ theorem c0_step_inr_inl {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     subst hy
     exact ⟨hInv, le_rfl⟩
 
+/-- Replacing the single OT session `sid` by `st'` preserves `C0OTInv` and only extends
+`senderMsgs` (`OptExt`) when `st'` keeps `msgLen` and `receiverChoice`, any `senderMsgs` of `st'`
+have length `mulOTLen κ`, and `st'` retains `senderMsgs` already set at `sid`. -/
 private theorem c0OTInv_update {κ : ℕ} {p1 : MulP1State} {ot : MulOTSID → FixedLenOTState}
     (hot : C0OTInv κ p1 ot) (sid : MulOTSID) (st' : FixedLenOTState)
     (hml : st'.msgLen = (ot sid).msgLen)
-    (hsm : st'.ot.senderMsgs = (ot sid).ot.senderMsgs)
-    (hrc : st'.ot.receiverChoice = (ot sid).ot.receiverChoice) :
+    (hrc : st'.ot.receiverChoice = (ot sid).ot.receiverChoice)
+    (hlen : ∀ m, st'.ot.senderMsgs = some m →
+      m.m₀.length = mulOTLen κ ∧ m.m₁.length = mulOTLen κ)
+    (hsm : ∀ m, (ot sid).ot.senderMsgs = some m → st'.ot.senderMsgs = some m) :
     C0OTInv κ p1 (Function.update ot sid st') ∧
-      ∀ s, (Function.update ot sid st' s).ot.senderMsgs = (ot s).ot.senderMsgs :=
+      OptExt (fun s => (ot s).ot.senderMsgs)
+        (fun s => (Function.update ot sid st' s).ot.senderMsgs) :=
   ⟨⟨fun s => by by_cases h : s = sid <;> simp [h, hml, hot.msgLen],
     fun s m hm => by
       by_cases h : s = sid
       · subst h
-        rw [Function.update_self, hsm] at hm
-        exact hot.msgsLen _ m hm
+        rw [Function.update_self] at hm
+        exact hlen m hm
       · rw [Function.update_of_ne h] at hm
         exact hot.msgsLen s m hm,
     fun s hs => by
@@ -321,7 +327,11 @@ private theorem c0OTInv_update {κ : ℕ} {p1 : MulP1State} {ot : MulOTSID → F
         exact hot.recvImp _ hs
       · rw [Function.update_of_ne h] at hs
         exact hot.recvImp s hs⟩,
-   fun s => by by_cases h : s = sid <;> simp [h, hsm]⟩
+   fun s m hm => by
+     by_cases h : s = sid
+     · subst h
+       simpa using hsm m hm
+     · simpa [h] using hm⟩
 
 private theorem c0Inv_of_ot_ext {c κ : ℕ} {C : Finset (Fin 2)} {sS : HComMulSimState}
     {sF : HComMulState} (hInv : C0Inv c κ C (sS, sF)) {ot' : MulOTSID → FixedLenOTState}
@@ -344,30 +354,11 @@ private theorem c0OTInv_send0 {κ : ℕ} {p1 : MulP1State} {ot : MulOTSID → Fi
     cases hn : (ot sid).ot.senderMsgs with
     | none =>
       simp only [Option.isNone_none, ↓reduceIte]
-      refine ⟨⟨fun s => ?_, fun s m hm => ?_, fun s hs => ?_⟩, fun s m hm => ?_⟩
-      · by_cases h : s = sid
-        · simp [h, hot.msgLen sid]
-        · simp [h, hot.msgLen s]
-      · by_cases h : s = sid
-        · subst h
-          simp only [Function.update_self, Option.some.injEq] at hm
-          subst hm
-          simp [hot.msgLen]
-        · rw [Function.update_of_ne h] at hm
-          exact hot.msgsLen s m hm
-      · by_cases h : s = sid
-        · subst h
-          simp only [Function.update_self] at hs
-          exact hot.recvImp _ hs
-        · rw [Function.update_of_ne h] at hs
-          exact hot.recvImp s hs
-      · dsimp only at hm ⊢
-        by_cases h : s = sid
-        · subst h
-          rw [hn] at hm
-          cases hm
-        · rw [Function.update_of_ne h]
-          exact hm
+      refine c0OTInv_update hot sid _ rfl rfl (fun m hm => ?_) fun m hm => ?_
+      · obtain rfl := Option.some.inj hm
+        simp [hot.msgLen]
+      · rw [hn] at hm
+        cases hm
     | some _ =>
       simp only [Option.isNone_some, Bool.false_eq_true, ↓reduceIte, Function.update_eq_self]
       exact ⟨hot, OptExt.refl _⟩
@@ -379,18 +370,14 @@ private theorem c0OTInv_send0 {κ : ℕ} {p1 : MulP1State} {ot : MulOTSID → Fi
 private theorem c0OTInv_back {κ : ℕ} {p1 : MulP1State} {ot : MulOTSID → FixedLenOTState}
     (hot : C0OTInv κ p1 ot) (bq : SubSessionBackdoor MulOTSID OTBackdoor) :
     let ot' := (multiOTStepBack bq ot).2
-    C0OTInv κ p1 ot' ∧ (∀ s, (ot' s).ot.senderMsgs = (ot s).ot.senderMsgs) := by
+    C0OTInv κ p1 ot' ∧ OptExt (fun s => (ot s).ot.senderMsgs) (fun s => (ot' s).ot.senderMsgs) := by
   rcases bq with ⟨sid, cmd⟩
   dsimp only [multiOTStepBack, fotFixedLenBackdoor]
   cases cmd with
-  | query =>
-    have h : Function.update ot sid (ot sid) = ot := Function.update_eq_self _ _
-    dsimp only
-    rw [h]
-    exact ⟨hot, fun _ => rfl⟩
+  | query => exact c0OTInv_update hot sid _ rfl rfl (hot.msgsLen sid) fun _ h => h
   | deliver | abort =>
     split_ifs
-    all_goals exact c0OTInv_update hot sid _ rfl rfl rfl
+    all_goals exact c0OTInv_update hot sid _ rfl rfl (hot.msgsLen sid) fun _ h => h
 
 theorem c0_step_sub1 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (h1 : (1 : Fin 2) ∉ C)
     (subQ : RoutedNetQ 2 (SubSessionInput MulOTSID (OTInput (List Bool)))
@@ -426,10 +413,7 @@ theorem c0_step_sub1 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (h1 : (
       · erw [hComMulReal_handle_sub1]
         simp only [hi, ↓reduceIte]
         exact Machine.closeEval_pure _
-  · obtain ⟨hot', hsm⟩ := c0OTInv_back hInv.ot bq
-    have hext : OptExt (fun s => (sS.ot s).ot.senderMsgs)
-        (fun s => ((multiOTStepBack bq sS.ot).2 s).ot.senderMsgs) :=
-      fun s m hm => (hsm s).trans hm
+  · obtain ⟨hot', hext⟩ := c0OTInv_back hInv.ot bq
     refine c0Step_det (s' := ({ sS with ot := (multiOTStepBack bq sS.ot).2 }, sF))
       (r := .inr (.inr ⟨1, .inr (multiOTStepBack bq sS.ot).1⟩)) ?_ (fun ω => ?_)
       (c0Inv_of_ot_ext hInv hot' hext) le_rfl
@@ -786,14 +770,9 @@ private theorem c0_commitOT1_bank0 (c κ mId j : ℕ) (hS : HComAndState) :
     let hc2 := commitListPure 1 (slotRecvV c κ mId j) zs (mulOTLen κ) hc1
     hc2.hcom.bank 0 = hS.hcom.bank 0 := by
   intro zs hc1 hc2
-  have hOth := (commitListPure_frame 1 (slotRecvV c κ mId j) zs (mulOTLen κ) hc1).2.2.1 0
-    (by decide)
-  refine hOth.trans ?_
-  dsimp only [hc1]
-  rw [stepInput_commit_eq]
-  split_ifs
-  · exact setBit_bank_other hS 1 _ _
-  · rfl
+  exact ((commitListPure_frame 1 (slotRecvV c κ mId j) zs (mulOTLen κ) hc1).2.2.1 0
+    (by decide)).trans
+      ((commitListPure_frame 1 (fun _ => slotChoiceC c κ mId j) [false] 1 hS).2.2.1 0 (by decide))
 
 private theorem c0_commitOT1_bank1 {c κ mId j : ℕ} (hm : mId < c) (hj : j < mulCheckReps κ)
     (hS : HComAndState) (hcap : (hS.hcom.bank 1).cap = c + c * mulSlotStride κ) :
@@ -805,31 +784,15 @@ private theorem c0_commitOT1_bank1 {c κ mId j : ℕ} (hm : mId < c) (hj : j < m
     (∀ k, k ≠ slotChoiceC c κ mId j → (∀ t < mulOTLen κ, k ≠ slotRecvV c κ mId j t) →
       (hc2.hcom.bank 1).bits k = (hS.hcom.bank 1).bits k) := by
   intro zs hc1 hc2
-  have hcap_hc1 : (hc1.hcom.bank 1).cap = c + c * mulSlotStride κ := by
-    dsimp only [hc1]
-    rw [stepInput_commit_eq]
-    split_ifs
-    · simp [setBit_bank_self, hcap]
-    · exact hcap
+  obtain ⟨h1Cap, _, _, h1Ne, h1Some⟩ :=
+    commitListPure_frame 1 (fun _ => slotChoiceC c κ mId j) [false] 1 hS
   obtain ⟨_, _, _, h2Ne, h2Some⟩ :=
     commitListPure_frame 1 (slotRecvV c κ mId j) zs (mulOTLen κ) hc1
-  have h1Ne : ∀ k, k ≠ slotChoiceC c κ mId j →
-      (hc1.hcom.bank 1).bits k = (hS.hcom.bank 1).bits k := fun k hk => by
-    dsimp only [hc1]
-    rw [stepInput_commit_eq]
-    split_ifs
-    · simp [setBit_bank_self, Function.update_of_ne hk]
-    · rfl
-  have h1C : ((hc1.hcom.bank 1).bits (slotChoiceC c κ mId j)).isSome = true := by
-    dsimp only [hc1]
-    rw [stepInput_commit_eq, hcap]
-    cases hb : (hS.hcom.bank 1).bits (slotChoiceC c κ mId j)
-    · simp [slotChoiceC_lt hm hj, setBit_bank_self]
-    · simp [slotChoiceC_lt hm hj, hb]
-  refine ⟨(congrArg Option.isSome
-      (h2Ne _ (fun t ht => slotChoiceC_ne_slotRecvV hj hj ht))).trans h1C,
-    fun t ht => h2Some t ht (hcap_hc1 ▸ slotRecvV_lt hm hj ht),
-    fun k hkC hkV => (h2Ne k hkV).trans (h1Ne k hkC)⟩
+  exact ⟨(congrArg Option.isSome
+      (h2Ne _ (fun t ht => slotChoiceC_ne_slotRecvV hj hj ht))).trans
+        (h1Some 0 Nat.one_pos ((slotChoiceC_lt hm hj).trans_eq hcap.symm)),
+    fun t ht => h2Some t ht ((slotRecvV_lt hm hj ht).trans_eq ((h1Cap 1).trans hcap).symm),
+    fun k hkC hkV => (h2Ne k hkV).trans (h1Ne k fun _ _ => hkC)⟩
 
 private theorem c0_commitOT1_inv {c κ mId j : ℕ} {C : Finset (Fin 2)} (h1 : (1 : Fin 2) ∉ C)
     {sS : HComMulSimState} {sF : HComMulState} {sp : MulSpec}
@@ -865,13 +828,7 @@ private theorem c0_commitOT1_inv {c κ mId j : ℕ} {C : Finset (Fin 2)} (h1 : (
       · push Not at heV
         rw [h2Same id heC heV] at hid
         rcases hInv.bank1Supp id hge hid with ⟨m', hm', j', hj', hrv', hform⟩
-        refine ⟨m', hm', j', hj', ?_, hform⟩
-        by_cases hmm : m' = mId
-        · subst hmm
-          by_cases hjj : j' = j
-          · simp [hjj]
-          · simp [hjj, hrv']
-        · simp [Function.update_of_ne hmm, hrv']
+        exact ⟨m', hm', j', hj', isSome_update2 sS.hyb.p1.recvV mId j m' j' zs hrv', hform⟩
   · by_cases hmm : m = mId
     · subst hmm
       refine c0Sess_of_not_allReady hs hallF hs.reqSim hs.choiceImp
@@ -924,9 +881,8 @@ private theorem c0_commitOT1_deliver {cap : ℕ → ℕ} {κ : ℕ} {C : Finset 
     (hrc : (sS.ot ⟨sp, mId, j⟩).ot.receiverChoice = some bSim) :
     C0Step cap κ C (.inr (.inr (.outer (.commitOT1 mId j)))) (sS, sF) := by
   have hreqF : (sF.mulSlots mId).req 1 = some sp := (hInv.sess mId).reqSim sp hreqS
-  obtain ⟨hl0, hl1⟩ := hInv.ot.msgsLen _ _ hsm
-  have hselLen (b : Bool) : (msgs.select b).length = mulOTLen κ :=
-    Bool.casesOn b (by simp [OTMessages.select, hl0]) (by simp [OTMessages.select, hl1])
+  have hselLen (b : Bool) : (msgs.select b).length = mulOTLen κ := by
+    simpa [c0OTOutput, hsm] using hInv.ot.otOutput_length sp mId j b
   let zs := List.replicate (mulOTLen κ) false
   let hc1 := (sS.hcom.stepInput 1 (.commit (slotChoiceC (cap κ) κ mId j) false)).2
   let hc2 := commitListPure 1 (slotRecvV (cap κ) κ mId j) zs (mulOTLen κ) hc1
