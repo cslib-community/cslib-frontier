@@ -432,9 +432,6 @@ private theorem c1_deliver_state_inv {c κ mId j : ℕ} {C : Finset (Fin 2)}
       (fun k => hdelOth m k (fun he => hmm (Prod.mk.inj he).1))
       (OptExt.refl _) (OptExt.refl _) (OptExt.refl _)
 
-private theorem c1_xor_cancel_right (a b : Bool) : ((a ^^ b) ^^ b) = a := by
-  cases a <;> cases b <;> rfl
-
 private theorem c1_deliver_eff_props {c κ mId j : ℕ}
     {sS : HComMulSimState} (sF : HComMulState) {sp : MulSpec} {c' : Bool}
     (hm : mId < c) (hj : j < mulCheckReps κ) (hreq : sS.hyb.p0.req mId = some sp)
@@ -464,8 +461,8 @@ private theorem c1_deliver_eff_props {c κ mId j : ℕ}
       c1EffU0 c κ sS sF ω m k := fun m k => by
     by_cases hmk : (m, k) = (mId, j)
     · cases hmk
-      simp only [c1EffU0, hm, hj, ↓reduceDIte, hdelSelf, hdelOld, List.getD_cons_zero, hR]
-      exact c1_xor_cancel_right _ _
+      simp only [c1EffU0, hm, hj, ↓reduceDIte, hdelSelf, hdelOld, List.getD_cons_zero, hR, v0,
+        Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
     · simp only [c1EffU0, hdelOth m k hmk, hR]
   ext m k t
   · exact hR m
@@ -487,7 +484,7 @@ private theorem c1_deliver_eff_props {c κ mId j : ℕ}
             dsimp only
             rw [List.getD_append _ _ _ _ (hl1.symm ▸ ht1), hv1 hc1,
               List.getD_ofFn_of_lt _ ht1 false]
-            exact c1_xor_cancel_right _ _
+            erw [Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
         · by_cases ht2 : t - mulCheckReps κ < mulCheckReps κ
           · simp only [ht1, ht2, ↓reduceDIte, hdelSelf, hdelOld, List.getD_cons_succ, hU0']
             rw [show (c1DeliverState sS sp mId j v0 v1 v2).chal2Data = sS.chal2Data from rfl]
@@ -499,7 +496,7 @@ private theorem c1_deliver_eff_props {c κ mId j : ℕ}
               have htk : mulCheckReps κ + (t - mulCheckReps κ) = t := by omega
               rw [List.getD_append_right _ _ _ _ hge, hl1, hv2 hc2,
                 List.getD_ofFn_of_lt _ ht2 false, htk]
-              exact c1_xor_cancel_right _ _
+              erw [Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
           · simp only [ht1, ht2, ↓reduceDIte]
       · dsimp only [c1Eff, c1EffMU]
         have hdk := hdelOth m k hmk

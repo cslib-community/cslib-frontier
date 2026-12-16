@@ -32,8 +32,7 @@ corruption case `0 ∉ C ∧ 1 ∈ C`.
 ## Main results
 
 * `resample_subCoins`: 5-coordinate `startOT0` resampling lemma.
-* `c1Eff_eq_of_deliv_u`, `c1Eff_set_u0`, `c1Eff_set_u1`, `c1Eff_set_u2`: delivered `u`-lens
-  coin-frame lemmas.
+* `c1Eff_set_u0`, `c1Eff_set_u1`, `c1Eff_set_u2`: delivered `u`-lens coin-frame lemmas.
 * `c1_select_eq_vs`: agreement of selected real OT message with delivered corrupt-`1` output.
 * `C1SessInv.deliv_false_of_beaverU_none`, `C1SessInv.deliv_false_of_sessOk_none`,
   `C1SessInv.frame`, `C1Inv.init`, `C1Inv.toMulOutAgree`, `C1Inv.eff_eq_of_same`, `C1Inv.abort0`:
@@ -363,7 +362,7 @@ already delivered with `(c', vs[0]) = (c_com, v_com[0])`. -/
 
 /-- When `c1OTDeliv sS mId j = some _`, changing only `u0`/`u1`/`u2` at `(mId, j)` leaves
 `c1Eff` unchanged. -/
-theorem c1Eff_eq_of_deliv_u {c κ mId j : ℕ} (hm : mId < c) (hj : j < mulCheckReps κ)
+private theorem c1Eff_eq_of_deliv_u {c κ mId j : ℕ} (hm : mId < c) (hj : j < mulCheckReps κ)
     {sS : HComMulSimState} (sF : HComMulState)
     (hdel : (c1OTDeliv sS mId j).isSome = true) {ω' ω : C1CoinSpace c κ}
     (hR : ∀ m', (ω' m').1 = (ω m').1)
