@@ -15,23 +15,20 @@ public import CslibFrontier.Crypto.Computational.LWE.DualRegev.Security
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
-import CslibFrontier.Computability.Probabilistic.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Foundations.Data.BitString.List.Binary
+import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.Uniform.DyadicSum
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Computable Bit-Word Reduction and `IsPPT` Realization for `GPVIBE`
@@ -47,21 +44,25 @@ Realizes the eager `(m + 1)`-sample Decision-LWE distinguisher `gpvIBELWEAdv` fr
   `IsOraclePPTOn.isPPTOn_runState`;
 * exact dyadic target-slot sampling via `ProbComp.sampleDyadicIndex (q₁ κ + 1)` whose abort branch
   returns the fresh challenge bit `bit`, giving the exact scaling identity
-  `gpvIBELWEProb_eq_dyadic_mul_advantage`.
+  `gpvIBELWEProb_eq_dyadic_mul_advantage` via `Probability.mul_uniform_eq_padded_ite` and
+  `Game.advantage_eq_mul_of_sub_eq`.
 
 This implements the computable word-level LWE distinguisher and PPT reduction half of `#13801`
-item 1; concrete `gpvMPTrapdoor` PPT instantiation (`#13801` item 2) remains deferred alongside
-`#6861`, `#1213`, and `#640`.
+item 1; concrete `gpvMPTrapdoorIdeal` PPT instantiation, primary-source verification, and
+`CslibFrontierResults/` registration remain tracked in `#13801` items 2–3 alongside `#6861`,
+`#1213`, and `#640`.
 
 ## Main definitions
 
 * `Cslib.Crypto.GPVIBE.encGPVChallenge`: framed `enc_structure` encoding for
   `GPVIBEChallenge (List Bool)`.
-* `Cslib.Crypto.GPVIBE.gpvWordToTyped`: untruncated word-stage adapter compiling bit-word `(choose,
-  guess)` programs into a typed `GPVIBEAdversary n m w (List Bool)`.
+* `Cslib.Crypto.GPVIBE.GPVWordAdversary`, `Cslib.Crypto.GPVIBE.GPVWordAdversary.toTyped`:
+  word-level two-stage adaptive ROM adversary and canonical untruncated adapter compiling bit-word
+  `(choose, guess)` programs into a typed `GPVIBEAdversary n m w (List Bool)`.
 * `Cslib.Crypto.GPVIBE.GPVWordAdversaryFamily`,
+  `Cslib.Crypto.GPVIBE.GPVWordAdversaryFamily.atParam`,
   `Cslib.Crypto.GPVIBE.GPVWordAdversaryFamily.IsPPT`: parameter-indexed word-level `GPVIBE`
-  adversary family and its uniform strict oracle-PPT predicate.
+  adversary family, parameter specialization, and uniform strict oracle-PPT predicate.
 * `Cslib.Crypto.GPVIBE.gpvEncodeSyndrome`, `Cslib.Crypto.GPVIBE.gpvEncodePre`,
   `Cslib.Crypto.GPVIBE.gpvVecOfList`: canonical binary encodings and zero-padded list decoder.
 * `Cslib.Crypto.GPVIBE.gpvWordLWEDistinguisher`: computable `(m + 1)`-sample Decision-LWE
@@ -71,7 +72,8 @@ item 1; concrete `gpvMPTrapdoor` PPT instantiation (`#13801` item 2) remains def
 
 * `Cslib.Crypto.GPVIBE.isPPT_gpvWordLWEDistinguisher`: uniform strict-PPT certificate
   (`LWE.Distinguisher.IsPPT`) for `gpvWordLWEDistinguisher`.
-* `Cslib.Crypto.GPVIBE.gpvIBELWEProb_eq_dyadic_mul_advantage`: exact dyadic-scaling identity
+* `Cslib.Crypto.GPVIBE.gpvIBELWEProb_eq_dyadic_mul_advantage`,
+  `Cslib.Crypto.GPVIBE.mul_gpvIBELWEProb_le_advantage`: exact dyadic-scaling identity and bound
   relating `gpvIBELWEProb` on `(ProbComp.eval (D_prog κ)).map (gpvVecOfList (m κ))` to
   `LWE.advantage` of `gpvWordLWEDistinguisher`.
 -/
@@ -87,14 +89,20 @@ open scoped NNReal ENNReal
 enc_structure encGPVChallenge : GPVIBEChallenge (List Bool) where
   idStar : encBits, m₀ : encBool, m₁ : encBool, state : encBits
 
-/-- Untruncated word-stage adapter compiling bit-word `(choose, guess)` programs into a typed
-`GPVIBEAdversary n m w (List Bool)`. -/
-@[expose] def gpvWordToTyped (n m w : ℕ)
+/-- Word-level two-stage oracle adversary over `Operation := Bool` (`false` = `Extract`,
+`true` = `H`) for `GPVIBE`. -/
+structure GPVWordAdversary where
+  /-- Stage 1: given encoded public matrix `A`, query `Extract`/`H` and output a challenge. -/
+  choose : List Bool → FunctionOracleComp Bool (GPVIBEChallenge (List Bool))
+  /-- Stage 2: given `(state, serialized ct)`, query `Extract`/`H` and output a bit. -/
+  guess : List Bool → List Bool → FunctionOracleComp Bool Bool
+
+/-- Compile a `GPVWordAdversary` without state truncation to a typed
+`GPVIBEAdversary n m w (List Bool)` using preimage and digest encoders (`encodePre`, `encodeH`). -/
+@[expose] def GPVWordAdversary.toTyped (n m w : ℕ)
     (encodePre : (Fin m → ℤ) → List Bool)
     (encodeH : (Fin n → ZMod (2 ^ w)) → List Bool)
-    (choose : List Bool → FunctionOracleComp Bool (GPVIBEChallenge (List Bool)))
-    (guess : List Bool → List Bool → FunctionOracleComp Bool Bool) :
-    GPVIBEAdversary n m w (List Bool) where
+    (adv : GPVWordAdversary) : GPVIBEAdversary n m w (List Bool) where
   choose A := ProbOracleComp.simulate
     (fun (q : Bool × List Bool) =>
       if q.1 then
@@ -102,7 +110,7 @@ enc_structure encGPVChallenge : GPVIBEChallenge (List Bool) where
       else
         encodePre <$>
           ProbOracleComp.query (spec := GPVIBEOracleSpec n m w (List Bool)) (Sum.inl q.2))
-    (choose (Cslib.Matrix.toBinary A))
+    (adv.choose (Cslib.Matrix.toBinary A))
   guess st ct := ProbOracleComp.simulate
     (fun (q : Bool × List Bool) =>
       if q.1 then
@@ -110,7 +118,7 @@ enc_structure encGPVChallenge : GPVIBEChallenge (List Bool) where
       else
         encodePre <$>
           ProbOracleComp.query (spec := GPVIBEOracleSpec n m w (List Bool)) (Sum.inl q.2))
-    (guess st (DualRegev.serializeCiphertext ct))
+    (adv.guess st (DualRegev.serializeCiphertext ct))
 
 /-- Parameter-indexed word-level two-stage adaptive ROM adversary for `GPVIBE`. -/
 structure GPVWordAdversaryFamily where
@@ -120,6 +128,12 @@ structure GPVWordAdversaryFamily where
   /-- Stage 2: given unary security parameter, saved state, and serialized ciphertext, query
   `(Extract, H)` and output a distinguishing bit. -/
   guess : ℕ → List Bool → List Bool → FunctionOracleComp Bool Bool
+
+/-- Specialize a `GPVWordAdversaryFamily` at security parameter `κ` to a `GPVWordAdversary`. -/
+@[expose] def GPVWordAdversaryFamily.atParam (adv : GPVWordAdversaryFamily) (κ : ℕ) :
+    GPVWordAdversary where
+  choose := adv.choose κ
+  guess := adv.guess κ
 
 /-- Uniform strict oracle PPT admissibility for both stages of a `GPVWordAdversaryFamily`. -/
 @[expose] def GPVWordAdversaryFamily.IsPPT (adv : GPVWordAdversaryFamily) : Prop :=
@@ -257,32 +271,6 @@ private theorem gpvSyndromeWord_toBinary {n m w : ℕ}
   rw [hval, Cslib.BitString.lowBits_eq_ofFn]
   rfl
 
-private theorem gpvLWEExtractChallenge_toBinary {n m w : ℕ}
-    (M : _root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w))) (msg : Bool) :
-    DualRegev.lweExtractChallenge m n w (Cslib.Matrix.toBinary M) msg =
-      DualRegev.serializeCiphertext ⟨fun i => M i.succ 0, M 0 0 + LWE.encodeBit w msg⟩ := by
-  unfold DualRegev.lweExtractChallenge DualRegev.serializeCiphertext
-  conv_rhs => rw [Cslib.Matrix.toBinary_eq]
-  simp only [List.flatMap_def, List.map_range_eq_ofFn, List.ofFn_succ, List.ofFn_zero,
-    List.flatten_cons, List.flatten_nil, List.append_nil]
-  congr 1
-  · have h0 := Cslib.Matrix.binaryEntry_toBinary M 0 0
-    simp only [Fin.val_zero] at h0
-    have hcast :
-        (((Cslib.Matrix.binaryEntry (n + 1) w (Cslib.Matrix.toBinary M) 0 0 +
-            msg.toNat * 2 ^ (w - 1)) : ℕ) : ZMod (2 ^ w)) =
-          M 0 0 + LWE.encodeBit w msg := by
-      rw [Nat.cast_add, h0]
-      cases msg <;> simp [LWE.encodeBit]
-    rw [← ZMod.val_natCast, hcast, Cslib.BitString.lowBits_eq_ofFn]
-    rfl
-  · refine congrArg List.flatten (congrArg List.ofFn (funext fun i => ?_))
-    have hi := Cslib.Matrix.binaryEntry_toBinary M i.succ 0
-    simp only [Fin.val_zero] at hi
-    rw [← Cslib.BitString.lowBits_mod_two_pow, ← ZMod.val_natCast, ← Fin.val_succ i, hi,
-      Cslib.BitString.lowBits_eq_ofFn]
-    rfl
-
 private def gpvTargetSlotNat (q_1 : ℕ) (keys : List (List Bool)) (idStar : List Bool) : ℕ :=
   let rev := keys.reverse
   if rev.idxOf idStar < q_1 ∧ idStar ∈ keys then rev.idxOf idStar else q_1
@@ -382,19 +370,7 @@ private theorem computableInPolyTime_gpvSyndromeWord {n m w : α → ℕ} {aWord
     (hzs : ComputableInPolyTime zs input (encList encIntBin)) :
     ComputableInPolyTime (fun a => gpvSyndromeWord (n a) (m a) (w a) (aWord a) (zs a))
       input encBits := by
-  unfold gpvSyndromeWord
-  refine Turing.MultiTapeTM.ComputableInPolyTime.flatMapToBitsWithInput
-    (Turing.MultiTapeTM.ComputableInPolyTime.unary_range' hn) ?_
-  refine Turing.MultiTapeTM.ComputableInPolyTime.bitsLow (by fun_prop) ?_
-  refine Turing.MultiTapeTM.ComputableInPolyTime.intBin_emodNat' ?_
-    (Turing.MultiTapeTM.ComputableInPolyTime.binary_two_pow.comp (by fun_prop))
-  refine Turing.MultiTapeTM.ComputableInPolyTime.intBin_sum.comp ?_
-  refine Turing.MultiTapeTM.ComputableInPolyTime.listTabulate (by fun_prop) ?_
-  refine Turing.MultiTapeTM.ComputableInPolyTime.intBin_mul'
-    (Turing.MultiTapeTM.ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) 0) ?_
-  exact Turing.MultiTapeTM.ComputableInPolyTime.intBin_natCast.comp
-    (Turing.MultiTapeTM.ComputableInPolyTime.matrixBinaryEntry (by fun_prop) (by fun_prop)
-      (by fun_prop) (by fun_prop) (by fun_prop))
+  realize_ppt [gpvSyndromeWord]
 
 @[fun_prop]
 private theorem computableInPolyTime_gpvTargetSlotNat {q_1 : α → ℕ} {keys : α → List (List Bool)}
@@ -403,30 +379,21 @@ private theorem computableInPolyTime_gpvTargetSlotNat {q_1 : α → ℕ} {keys :
     (hid : ComputableInPolyTime idStar input encBits) :
     ComputableInPolyTime (fun a => gpvTargetSlotNat (q_1 a) (keys a) (idStar a))
       input encUnary := by
-  have hrev : ComputableInPolyTime (fun a => (keys a).reverse) input (encList encBits) :=
-    Turing.MultiTapeTM.ComputableInPolyTime.listReverseWithInput hkeys
   have hidx_find : ComputableInPolyTime
-      (fun a => (keys a).reverse.findIdx (fun x => decide (x = idStar a))) input encUnary :=
-    Turing.MultiTapeTM.ComputableInPolyTime.findIdxWithInput hrev
-      (Turing.MultiTapeTM.ComputableInPolyTime.decide_eq'
-        (Turing.MultiTapeTM.ComputableInPolyTime.snd _ _)
-        (hid.comp (Turing.MultiTapeTM.ComputableInPolyTime.fst _ _)))
+      (fun a => (keys a).reverse.findIdx (fun x => decide (x = idStar a))) input encUnary := by
+    polytime
   have hidx : ComputableInPolyTime (fun a => (keys a).reverse.idxOf (idStar a)) input encUnary :=
     hidx_find.of_enc_eq fun a => congrArg encUnary (by
       simp only [List.idxOf]; congr 1; funext x; by_cases hx : x = idStar a <;> simp [hx])
   have hmem : ComputableInPolyTime (fun a => decide (idStar a ∈ keys a)) input encBool := by
-    have hany := Turing.MultiTapeTM.ComputableInPolyTime.anyWithInput
-      (test := fun a k => decide (k = idStar a)) hkeys (by fun_prop)
+    have hany : ComputableInPolyTime (fun a => (keys a).any (fun k => decide (k = idStar a)))
+        input encBool := by
+      polytime
     exact hany.of_enc_eq fun a => congrArg encBool (by
       rw [Bool.eq_iff_iff]; simp only [decide_eq_true_eq, List.any_eq_true]
       exact ⟨fun hm => ⟨idStar a, hm, rfl⟩, fun ⟨_, hm, heq⟩ => heq ▸ hm⟩)
-  have hcond : ComputableInPolyTime
-      (fun a => decide ((keys a).reverse.idxOf (idStar a) < q_1 a) && decide (idStar a ∈ keys a))
-      input encBool :=
-    Turing.MultiTapeTM.ComputableInPolyTime.bool_and'
-      (Turing.MultiTapeTM.ComputableInPolyTime.unary_lt.comp (hidx.prod hq)) hmem
-  exact (hcond.ite' hidx hq).of_enc_eq fun a => congrArg encUnary (by
-    simp only [gpvTargetSlotNat, Bool.and_eq_true, decide_eq_true_eq])
+  unfold gpvTargetSlotNat
+  polytime
 
 end WordPolyTime
 
@@ -696,14 +663,8 @@ private def gpvWordOkCache (n m w : ℕ → ℕ) (cD dD : ℕ) (κ : ℕ) (s : G
     decide (p.2.1.length ≤ n κ * w κ) &&
       p.2.2.elim true fun e => decide (e.length ≤ m κ * (2 * (cD * (κ + 1) ^ dD) + 3))
 
-private theorem computableInPolyTime_gpvWordOkCache {n m w : ℕ → ℕ} (cD dD : ℕ)
-    (hn : ComputableInPolyTime n encUnary encUnary)
-    (hm : ComputableInPolyTime m encUnary encUnary)
-    (hw : ComputableInPolyTime w encUnary encUnary) :
-    ComputableInPolyTime (fun p : ℕ × GPVWordSimState => gpvWordOkCache n m w cD dD p.1 p.2)
-      (encProd encUnary encGPVWordSimState) encBool := by
-  unfold gpvWordOkCache
-  fun_prop
+private abbrev GPVWordStage2Input :=
+  ((ℕ × List Bool) × (Bool × ℕ)) × (GPVIBEChallenge (List Bool) × GPVWordSimState)
 
 private def gpvWordStage2Init (n m w : ℕ → ℕ) (cD dD κ : ℕ) (lweWord idStar : List Bool)
     (st₁ : GPVWordSimState) : GPVWordSimState :=
@@ -718,25 +679,17 @@ private theorem computableInPolyTime_gpvWordStage2Init {n m w : ℕ → ℕ} (cD
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary) :
     ComputableInPolyTime
-      (fun z : ((ℕ × List Bool) × (Bool × ℕ)) ×
-          (GPVIBEChallenge (List Bool) × GPVWordSimState) =>
+      (fun z : GPVWordStage2Input =>
         gpvWordStage2Init n m w cD dD z.1.1.1 z.1.1.2 z.2.1.idStar z.2.2)
       (encProd (encProd (encProd encUnary encBits) (encProd encBool encUnary))
         (encProd encGPVChallenge encGPVWordSimState))
       encGPVWordSimState := by
   have _ : ComputableInPolyTime
-      (fun z : ((ℕ × List Bool) × (Bool × ℕ)) ×
-          (GPVIBEChallenge (List Bool) × GPVWordSimState) =>
-        gpvWordOkCache n m w cD dD z.1.1.1 z.2.2)
+      (fun z : GPVWordStage2Input => gpvWordOkCache n m w cD dD z.1.1.1 z.2.2)
       (encProd (encProd (encProd encUnary encBits) (encProd encBool encUnary))
-        (encProd encGPVChallenge encGPVWordSimState)) encBool :=
-    (computableInPolyTime_gpvWordOkCache cD dD hn hm hw).comp
-      (by fun_prop : ComputableInPolyTime
-        (fun z : ((ℕ × List Bool) × (Bool × ℕ)) ×
-            (GPVIBEChallenge (List Bool) × GPVWordSimState) => (z.1.1.1, z.2.2))
-        (encProd (encProd (encProd encUnary encBits) (encProd encBool encUnary))
-          (encProd encGPVChallenge encGPVWordSimState))
-        (encProd encUnary encGPVWordSimState))
+        (encProd encGPVChallenge encGPVWordSimState)) encBool := by
+    unfold gpvWordOkCache
+    fun_prop
   unfold gpvWordStage2Init
   realize_ppt
 
@@ -764,154 +717,89 @@ private noncomputable def gpvWordDistSafe (n m w : ℕ → ℕ) (D : ℕ → Pro
   else
     return bit
 
-private theorem isPPTOn_gpvWordStage1 {n m w : ℕ → ℕ} {D : ℕ → ProbComp (List ℤ)}
-    {adv : GPVWordAdversaryFamily} {cD dD : ℕ}
-    (hn : ComputableInPolyTime n encUnary encUnary)
-    (hm : ComputableInPolyTime m encUnary encUnary)
-    (hw : ComputableInPolyTime w encUnary encUnary)
-    (hD : IsPPTOn encUnary (encList encIntBin) D)
-    (hD_len : ∀ κ zs, zs ∈ (ProbComp.eval (D κ)).support →
-      (encList encIntBin zs).length ≤ cD * (κ + 1) ^ dD)
-    (hchoose : IsOraclePPT encGPVChallenge adv.choose) :
-    IsPPTOn (encProd (encProd encUnary encBits) encUnary)
-      (encProd encGPVChallenge encGPVWordSimState)
-      (fun z : (ℕ × List Bool) × ℕ =>
-        (ProbOracleComp.runState
-          (adv.choose z.1.1 (gpvLWEExtractA (n z.1.1) (m z.1.1) (w z.1.1) z.1.2))
-          (gpvWordSimOracle (n z.1.1) (m z.1.1) (w z.1.1) (D z.1.1)
-            (gpvLWEExtractA (n z.1.1) (m z.1.1) (w z.1.1) z.1.2)
-            (gpvLWEExtractUSlot (n z.1.1) (w z.1.1) z.1.2) z.2 none)).run ⟨[], false⟩) := by
-  let caller₁ (z : (ℕ × List Bool) × ℕ) : GPVWordCaller :=
-    ⟨n z.1.1, m z.1.1, w z.1.1, gpvLWEExtractA (n z.1.1) (m z.1.1) (w z.1.1) z.1.2,
-      gpvLWEExtractUSlot (n z.1.1) (w z.1.1) z.1.2, z.2, none, z.1.1⟩
-  have hcaller₁_comp : ComputableInPolyTime caller₁
-      (encProd (encProd encUnary encBits) encUnary) encGPVWordCaller := by
-    unfold caller₁; fun_prop
-  have horacle₁ := (isPPTOn_gpvWordSimOracle hD).preprocess
-    (prepare := fun p : ((ℕ × List Bool) × ℕ) × (Bool × List Bool) × GPVWordSimState =>
-      (caller₁ p.1, p.2))
-    (by
-      dsimp only [encHandlerCall]
-      exact (hcaller₁_comp.comp (ComputableInPolyTime.fst _ _)).prod
-        (ComputableInPolyTime.snd _ _))
-  have hres_comp :
-      ComputableInPolyTime
-        (fun p : ((ℕ × List Bool) × ℕ) × List Bool =>
-          gpvWordOracleBound (caller₁ p.1).n (caller₁ p.1).w
-            ((caller₁ p.1).m * (2 * (cD * ((caller₁ p.1).secParam + 1) ^ dD) + 3)) p.2)
-        (encProd (encProd (encProd encUnary encBits) encUnary) encBits) encUnary := by
-    have hb : ComputableInPolyTime
-        (fun p : GPVWordCaller × List Bool =>
-          gpvWordOracleBound p.1.n p.1.w (p.1.m * (2 * (cD * (p.1.secParam + 1) ^ dD) + 3)) p.2)
-        (encProd encGPVWordCaller encBits) encUnary := by
-      unfold gpvWordOracleBound; fun_prop
-    exact hb.comp ((hcaller₁_comp.comp (ComputableInPolyTime.fst _ _)).prod
-      (ComputableInPolyTime.snd _ _))
-  have hprep₁_comp :
-      ComputableInPolyTime
-        (fun z : (ℕ × List Bool) × ℕ =>
-          (z.1.1, gpvLWEExtractA (n z.1.1) (m z.1.1) (w z.1.1) z.1.2))
-        (encProd (encProd encUnary encBits) encUnary) (encProd encUnary encBits) := by
-    fun_prop
-  have hinit₁_comp :
-      ComputableInPolyTime (fun _ : (ℕ × List Bool) × ℕ => (⟨[], false⟩ : GPVWordSimState))
-        (encProd (encProd encUnary encBits) encUnary) encGPVWordSimState := by
-    fun_prop
-  exact IsOraclePPTOn.isPPTOn_runState
-    (program := fun p : ℕ × List Bool => adv.choose p.1 p.2)
-    (oracle := fun z req state =>
-      gpvWordSimOracle (caller₁ z).n (caller₁ z).m (caller₁ z).w (D (caller₁ z).secParam)
-        (caller₁ z).aWord (caller₁ z).uSlotWord (caller₁ z).targetIdx (caller₁ z).phase2Target
-        req state)
-    hchoose.on hprep₁_comp horacle₁ hinit₁_comp
-    (fun z s => ∀ p ∈ s.cache, p.2.1.length ≤ (caller₁ z).n * (caller₁ z).w ∧
-      p.2.2.elim True (fun e =>
-        e.length ≤ (caller₁ z).m * (2 * (cD * ((caller₁ z).secParam + 1) ^ dD) + 3)))
-    (fun _ _ hp => by cases hp) hres_comp
-    (fun z req s hs res hres =>
-      gpvWordSimOracle_preserve hD_len (length_gpvLWEExtractUSlot _ _ _).le hs hres)
-
-private theorem isPPTOn_gpvWordStage2 {n m w : ℕ → ℕ} {D : ℕ → ProbComp (List ℤ)}
-    {adv : GPVWordAdversaryFamily} {cD dD : ℕ}
-    (hn : ComputableInPolyTime n encUnary encUnary)
-    (hm : ComputableInPolyTime m encUnary encUnary)
-    (hw : ComputableInPolyTime w encUnary encUnary)
-    (hD : IsPPTOn encUnary (encList encIntBin) D)
-    (hD_len : ∀ κ zs, zs ∈ (ProbComp.eval (D κ)).support →
-      (encList encIntBin zs).length ≤ cD * (κ + 1) ^ dD)
-    (hguess : IsOraclePPTOn (encProd encUnary (encProd encBits encBits)) encBool
-      (fun x => adv.guess x.1 x.2.1 x.2.2)) :
-    IsPPTOn
-      (encProd (encProd (encProd encUnary encBits) (encProd encBool encUnary))
-        (encProd encGPVChallenge encGPVWordSimState))
-      (encProd encBool encGPVWordSimState)
-      (fun z =>
-        (ProbOracleComp.runState
-          (adv.guess z.1.1.1 z.2.1.state
-            (DualRegev.lweExtractChallenge (m z.1.1.1) (n z.1.1.1) (w z.1.1.1) z.1.1.2
-              (if z.1.2.1 then z.2.1.m₁ else z.2.1.m₀)))
-          (gpvWordSimOracle (n z.1.1.1) (m z.1.1.1) (w z.1.1.1) (D z.1.1.1)
-            (gpvLWEExtractA (n z.1.1.1) (m z.1.1.1) (w z.1.1.1) z.1.1.2)
-            (gpvLWEExtractUSlot (n z.1.1.1) (w z.1.1.1) z.1.1.2) z.1.2.2
-            (some z.2.1.idStar))).run
-          (gpvWordStage2Init n m w cD dD z.1.1.1 z.1.1.2 z.2.1.idStar z.2.2)) := by
-  let caller₂ (z : ((ℕ × List Bool) × (Bool × ℕ)) ×
-      (GPVIBEChallenge (List Bool) × GPVWordSimState)) : GPVWordCaller :=
-    ⟨n z.1.1.1, m z.1.1.1, w z.1.1.1,
-      gpvLWEExtractA (n z.1.1.1) (m z.1.1.1) (w z.1.1.1) z.1.1.2,
-      gpvLWEExtractUSlot (n z.1.1.1) (w z.1.1.1) z.1.1.2, z.1.2.2,
-      some z.2.1.idStar, z.1.1.1⟩
-  have hcaller₂_comp : ComputableInPolyTime caller₂
-      (encProd (encProd (encProd encUnary encBits) (encProd encBool encUnary))
-        (encProd encGPVChallenge encGPVWordSimState)) encGPVWordCaller := by
-    unfold caller₂
-    fun_prop
-  have horacle₂ := (isPPTOn_gpvWordSimOracle hD).preprocess
-    (prepare := fun p : _ × (Bool × List Bool) × GPVWordSimState => (caller₂ p.1, p.2)) (by
-      dsimp only [encHandlerCall]
-      exact (hcaller₂_comp.comp (.fst _ _)).prod (.snd _ _))
-  have hres_comp : ComputableInPolyTime
-      (fun p : _ × List Bool => gpvWordOracleBound (caller₂ p.1).n (caller₂ p.1).w
-        ((caller₂ p.1).m * (2 * (cD * ((caller₂ p.1).secParam + 1) ^ dD) + 3)) p.2)
-      (encProd (encProd (encProd (encProd encUnary encBits) (encProd encBool encUnary))
-        (encProd encGPVChallenge encGPVWordSimState)) encBits) encUnary :=
-    (by
-      unfold gpvWordOracleBound
-      fun_prop :
-      ComputableInPolyTime (fun p : GPVWordCaller × List Bool => gpvWordOracleBound p.1.n p.1.w
-        (p.1.m * (2 * (cD * (p.1.secParam + 1) ^ dD) + 3)) p.2)
-        (encProd encGPVWordCaller encBits) encUnary).comp
-      ((hcaller₂_comp.comp (.fst _ _)).prod (.snd _ _))
-  have hprep₂_comp : ComputableInPolyTime
-      (fun z : ((ℕ × List Bool) × (Bool × ℕ)) × (GPVIBEChallenge (List Bool) × GPVWordSimState) =>
-        (z.1.1.1, z.2.1.state,
-          DualRegev.lweExtractChallenge (m z.1.1.1) (n z.1.1.1) (w z.1.1.1) z.1.1.2
-            (if z.1.2.1 then z.2.1.m₁ else z.2.1.m₀)))
-      (encProd (encProd (encProd encUnary encBits) (encProd encBool encUnary))
-        (encProd encGPVChallenge encGPVWordSimState))
-      (encProd encUnary (encProd encBits encBits)) := by
-    realize_ppt [DualRegev.lweExtractChallenge]
-  refine IsOraclePPTOn.isPPTOn_runState
-    (program := fun p : ℕ × List Bool × List Bool => adv.guess p.1 p.2.1 p.2.2)
-    (oracle := fun z req state =>
-      gpvWordSimOracle (caller₂ z).n (caller₂ z).m (caller₂ z).w (D (caller₂ z).secParam)
-        (caller₂ z).aWord (caller₂ z).uSlotWord (caller₂ z).targetIdx (caller₂ z).phase2Target
-        req state)
-    hguess hprep₂_comp horacle₂ (computableInPolyTime_gpvWordStage2Init cD dD hn hm hw)
-    (fun z s => ∀ p ∈ s.cache, p.2.1.length ≤ (caller₂ z).n * (caller₂ z).w ∧
-      p.2.2.elim True (fun e =>
-        e.length ≤ (caller₂ z).m * (2 * (cD * ((caller₂ z).secParam + 1) ^ dD) + 3)))
-    ?_ hres_comp (fun z req s hs res hres =>
-      gpvWordSimOracle_preserve hD_len (length_gpvLWEExtractUSlot _ _ _).le hs hres)
-  intro z
-  refine gpvWordInv_init_stage2 (length_gpvLWEExtractUSlot _ _ _).le ?_
-  by_cases hok : gpvWordOkCache n m w cD dD z.1.1.1 z.2.2 = true
+private theorem gpvWordInv_stage2Init {n m w : ℕ → ℕ} {cD dD κ : ℕ} {uSlotWord idStar : List Bool}
+    (huSlot : uSlotWord.length ≤ n κ * w κ) {st₁ : GPVWordSimState} :
+    ∀ p ∈ (if ((if gpvWordOkCache n m w cD dD κ st₁ then st₁.cache else []).lookup idStar).isSome
+        then (if gpvWordOkCache n m w cD dD κ st₁ then st₁.cache else [])
+        else (idStar, (uSlotWord, none)) ::
+          (if gpvWordOkCache n m w cD dD κ st₁ then st₁.cache else [])),
+      p.2.1.length ≤ n κ * w κ ∧
+        p.2.2.elim True (fun e => e.length ≤ m κ * (2 * (cD * (κ + 1) ^ dD) + 3)) := by
+  refine gpvWordInv_init_stage2 huSlot ?_
+  by_cases hok : gpvWordOkCache n m w cD dD κ st₁ = true
   · simp only [hok, ↓reduceIte]
     intro p hp
     have hall := List.all_eq_true.mp hok p hp
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hall
     exact ⟨hall.1, by cases h2 : p.2.2 with | none => trivial | some e => simpa [h2] using hall.2⟩
   · simp [hok]
+
+private theorem isPPTOn_gpvWordSimRun {ι α β : Type} {encι : ι ↪ List Bool}
+    {encα : α ↪ List Bool} {encβ : β ↪ List Bool}
+    {D : ℕ → ProbComp (List ℤ)} (cD dD : ℕ)
+    (hD : IsPPTOn encUnary (encList encIntBin) D)
+    (hD_len : ∀ κ zs, zs ∈ (ProbComp.eval (D κ)).support →
+      (encList encIntBin zs).length ≤ cD * (κ + 1) ^ dD)
+    (caller : ι → GPVWordCaller) (hcaller : ComputableInPolyTime caller encι encGPVWordCaller)
+    (huSlot : ∀ z, (caller z).uSlotWord.length ≤ (caller z).n * (caller z).w)
+    {program : α → FunctionOracleComp Bool β} (hprog : IsOraclePPTOn encα encβ program)
+    (prep : ι → α) (hprep : ComputableInPolyTime prep encι encα)
+    (init : ι → GPVWordSimState) (hinit : ComputableInPolyTime init encι encGPVWordSimState)
+    (hinit_inv : ∀ z, ∀ p ∈ (init z).cache, p.2.1.length ≤ (caller z).n * (caller z).w ∧
+      p.2.2.elim True (fun e =>
+        e.length ≤ (caller z).m * (2 * (cD * ((caller z).secParam + 1) ^ dD) + 3))) :
+    IsPPTOn encι (encProd encβ encGPVWordSimState) (fun z =>
+      (ProbOracleComp.runState (program (prep z))
+        (gpvWordSimOracle (caller z).n (caller z).m (caller z).w (D (caller z).secParam)
+          (caller z).aWord (caller z).uSlotWord (caller z).targetIdx
+          (caller z).phase2Target)).run (init z)) := by
+  have hprep_or : ComputableInPolyTime
+      (fun p : ι × (Bool × List Bool) × GPVWordSimState => (caller p.1, p.2))
+      (encProd encι (encProd (encProd encBool encBits) encGPVWordSimState))
+      (encProd encGPVWordCaller (encProd (encProd encBool encBits) encGPVWordSimState)) := by
+    fun_prop
+  have horacle := (isPPTOn_gpvWordSimOracle hD).preprocess
+    (prepare := fun p : ι × (Bool × List Bool) × GPVWordSimState => (caller p.1, p.2))
+    (by dsimp only [encHandlerCall]; exact hprep_or)
+  have hres : ComputableInPolyTime
+      (fun p : ι × List Bool => gpvWordOracleBound (caller p.1).n (caller p.1).w
+        ((caller p.1).m * (2 * (cD * ((caller p.1).secParam + 1) ^ dD) + 3)) p.2)
+      (encProd encι encBits) encUnary := by
+    unfold gpvWordOracleBound
+    fun_prop
+  exact IsOraclePPTOn.isPPTOn_runState (program := program)
+    (oracle := fun z req state =>
+      gpvWordSimOracle (caller z).n (caller z).m (caller z).w (D (caller z).secParam)
+        (caller z).aWord (caller z).uSlotWord (caller z).targetIdx (caller z).phase2Target
+        req state)
+    hprog hprep horacle hinit
+    (fun z s => ∀ p ∈ s.cache, p.2.1.length ≤ (caller z).n * (caller z).w ∧
+      p.2.2.elim True (fun e =>
+        e.length ≤ (caller z).m * (2 * (cD * ((caller z).secParam + 1) ^ dD) + 3)))
+    hinit_inv hres (fun z req s hs res hres => gpvWordSimOracle_preserve hD_len (huSlot z) hs hres)
+
+private theorem gpvWordOkCache_runState {n m w : ℕ → ℕ} {D : ℕ → ProbComp (List ℤ)}
+    {cD dD : ℕ} (hD_len : ∀ κ zs, zs ∈ (ProbComp.eval (D κ)).support →
+      (encList encIntBin zs).length ≤ cD * (κ + 1) ^ dD)
+    {α : Type} {prog : FunctionOracleComp Bool α} {κ : ℕ} {lweWord : List Bool}
+    {targetIdx : ℕ} {out : α × GPVWordSimState}
+    (hout : out ∈ (ProbOracleComp.runWith
+      (fun q s => ProbComp.eval (gpvWordSimOracle (n κ) (m κ) (w κ) (D κ)
+        (gpvLWEExtractA (n κ) (m κ) (w κ) lweWord)
+        (gpvLWEExtractUSlot (n κ) (w κ) lweWord) targetIdx none q s))
+      prog ⟨[], false⟩).support) :
+    gpvWordOkCache n m w cD dD κ out.2 = true := by
+  have hinv := ProbOracleComp.runWith_invariant _
+    (fun s : GPVWordSimState => ∀ p ∈ s.cache, p.2.1.length ≤ n κ * w κ ∧
+      p.2.2.elim True (fun e => e.length ≤ m κ * (2 * (cD * (κ + 1) ^ dD) + 3)))
+    (fun req s hs a s' hsupp =>
+      (gpvWordSimOracle_preserve hD_len (length_gpvLWEExtractUSlot _ _ _).le hs hsupp).1)
+    prog ⟨[], false⟩ (fun _ hp => by cases hp) out.1 out.2 hout
+  simp only [gpvWordOkCache, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+  intro p hp
+  obtain ⟨hp1, hp2⟩ := hinv p hp
+  refine ⟨hp1, ?_⟩
+  cases hopt : p.2.2 with | none => simp | some e => simpa [hopt] using hp2
 
 /-- Uniform strict-PPT admissibility of `gpvWordLWEDistinguisher` for any unary poly-time
 parameter tuple `(n, m, w, q₁)`, PPT sampler `D`, and `GPVWordAdversaryFamily.IsPPT` `adv`. -/
@@ -925,20 +813,40 @@ theorem isPPT_gpvWordLWEDistinguisher {n m w q₁ : ℕ → ℕ} {D : ℕ → Pr
     (gpvWordLWEDistinguisher n m w D q₁ adv).IsPPT := by
   obtain ⟨cD, dD, hD_len'⟩ := hD.length_le
   have hD_len : ∀ κ zs, zs ∈ (ProbComp.eval (D κ)).support →
-      (encList encIntBin zs).length ≤ cD * (κ + 1) ^ dD := by
-    intro κ zs hzs
-    have h1 := hD_len' κ zs hzs
-    have hlenκ : (encUnary κ).length = κ := by enc_len
-    rwa [hlenκ] at h1
-  have _ := isPPTOn_gpvWordStage1 hn hm hw hD hD_len hadv.1
-  have _ := isPPTOn_gpvWordStage2 hn hm hw hD hD_len hadv.2
+      (encList encIntBin zs).length ≤ cD * (κ + 1) ^ dD := fun κ zs hzs => by
+    simpa [(by enc_len : (encUnary κ).length = κ)] using hD_len' κ zs hzs
+  let caller₁ (z : (ℕ × List Bool) × ℕ) : GPVWordCaller :=
+    ⟨n z.1.1, m z.1.1, w z.1.1, gpvLWEExtractA (n z.1.1) (m z.1.1) (w z.1.1) z.1.2,
+      gpvLWEExtractUSlot (n z.1.1) (w z.1.1) z.1.2, z.2, none, z.1.1⟩
+  let caller₂ (z : GPVWordStage2Input) : GPVWordCaller :=
+    ⟨n z.1.1.1, m z.1.1.1, w z.1.1.1, gpvLWEExtractA (n z.1.1.1) (m z.1.1.1) (w z.1.1.1) z.1.1.2,
+      gpvLWEExtractUSlot (n z.1.1.1) (w z.1.1.1) z.1.1.2, z.1.2.2,
+      some z.2.1.idStar, z.1.1.1⟩
+  have h1 := isPPTOn_gpvWordSimRun (encι := encProd (encProd encUnary encBits) encUnary)
+    cD dD hD hD_len caller₁ (by unfold caller₁; fun_prop)
+    (fun _ => (length_gpvLWEExtractUSlot _ _ _).le) hadv.1.on
+    (fun z : (ℕ × List Bool) × ℕ => (z.1.1, gpvLWEExtractA (n z.1.1) (m z.1.1) (w z.1.1) z.1.2))
+    (by fun_prop) (fun _ => ⟨[], false⟩) (by fun_prop) (fun _ _ hp => by cases hp)
+  dsimp only [caller₁] at h1
+  have h2 := isPPTOn_gpvWordSimRun
+    (encι := encProd (encProd (encProd encUnary encBits) (encProd encBool encUnary))
+      (encProd encGPVChallenge encGPVWordSimState))
+    cD dD hD hD_len caller₂ (by unfold caller₂; fun_prop)
+    (fun _ => (length_gpvLWEExtractUSlot _ _ _).le) hadv.2
+    (fun z : GPVWordStage2Input =>
+      (z.1.1.1, z.2.1.state, DualRegev.lweExtractChallenge (m z.1.1.1) (n z.1.1.1)
+        (w z.1.1.1) z.1.1.2 (if z.1.2.1 then z.2.1.m₁ else z.2.1.m₀)))
+    (by realize_ppt [DualRegev.lweExtractChallenge])
+    (fun z : GPVWordStage2Input =>
+      gpvWordStage2Init n m w cD dD z.1.1.1 z.1.1.2 z.2.1.idStar z.2.2)
+    (computableInPolyTime_gpvWordStage2Init cD dD hn hm hw)
+    (fun _ => gpvWordInv_stage2Init (length_gpvLWEExtractUSlot _ _ _).le)
+  dsimp only [caller₂] at h2
   have hsafe_ppt : IsPPTOn (encProd encUnary encBits) encBool
       (fun p => gpvWordDistSafe n m w D q₁ adv cD dD p.1 p.2) := by
-    unfold gpvWordDistSafe
-    realize_ppt
-  have hcore_ppt :
-      IsPPTOn (encProd encUnary encBits) encBool
-        (fun p => gpvWordLWEDistinguisherCore n m w D q₁ adv p.1 p.2) := by
+    unfold gpvWordDistSafe; realize_ppt
+  have hcore_ppt : IsPPTOn (encProd encUnary encBits) encBool
+      (fun p => gpvWordLWEDistinguisherCore n m w D q₁ adv p.1 p.2) := by
     refine hsafe_ppt.congr fun ⟨κ, lweWord⟩ => ?_
     dsimp only [gpvWordLWEDistinguisherCore, gpvWordDistSafe, gpvWordStage2Init]
     simp only [ProbComp.eval_bind]
@@ -948,59 +856,22 @@ theorem isPPT_gpvWordLWEDistinguisher {n m w q₁ : ℕ → ℕ} {D : ℕ → Pr
     · simp only [hlt, ↓reduceIte, ProbComp.eval_bind]
       refine PMF.bind_congr_on_support _ _ _ fun out₁ hout₁ => ?_
       rw [ProbOracleComp.eval_runState] at hout₁
-      have hinv₁ : ∀ p ∈ out₁.2.cache, p.2.1.length ≤ n κ * w κ ∧
-          p.2.2.elim True (fun e => e.length ≤ m κ * (2 * (cD * (κ + 1) ^ dD) + 3)) :=
-        ProbOracleComp.runWith_invariant _
-          (fun s : GPVWordSimState => ∀ p ∈ s.cache, p.2.1.length ≤ n κ * w κ ∧
-            p.2.2.elim True (fun e => e.length ≤ m κ * (2 * (cD * (κ + 1) ^ dD) + 3)))
-          (fun req s hs a s' hsupp =>
-            (gpvWordSimOracle_preserve hD_len (length_gpvLWEExtractUSlot _ _ _).le hs hsupp).1)
-          _ ⟨[], false⟩ (fun _ hp => by cases hp) out₁.1 out₁.2 hout₁
-      have hok : gpvWordOkCache n m w cD dD κ out₁.2 = true := by
-        simp only [gpvWordOkCache, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq]
-        intro p hp
-        obtain ⟨hp1, hp2⟩ := hinv₁ p hp
-        refine ⟨hp1, ?_⟩
-        cases hopt : p.2.2 with
-        | none => simp
-        | some e => simpa [hopt] using hp2
-      simp only [hok, ↓reduceIte]
+      simp only [gpvWordOkCache_runState hD_len hout₁, ↓reduceIte]
     · simp only [hlt, ↓reduceIte]
   exact hcore_ppt.preprocess (prepare := LWE.Input.words)
     (ComputableInPolyTime.of_eq fun _ => rfl)
 
+private def gpvEncodeSimEntry (n m w : ℕ)
+    (p : (Fin n → ZMod (2 ^ w)) × Option (Fin m → ℤ)) : List Bool × Option (List Bool) :=
+  (gpvEncodeSyndrome n w p.1, p.2.map (gpvEncodePre m))
+
 private def gpvEncodeSimCache (n m w : ℕ) (c : GPVIBESimCache n m w (List Bool)) :
     List (List Bool × (List Bool × Option (List Bool))) :=
-  c.map fun ⟨id, (u, opt)⟩ => (id, (gpvEncodeSyndrome n w u, opt.map (gpvEncodePre m)))
+  c.map fun e => (e.1, gpvEncodeSimEntry n m w e.2)
 
 private def gpvEncodeSimState (n m w : ℕ) (st : GPVIBESimCache n m w (List Bool) × Bool) :
     GPVWordSimState :=
   ⟨gpvEncodeSimCache n m w st.1, st.2⟩
-
-private theorem length_gpvEncodeSimCache (n m w : ℕ) (c : GPVIBESimCache n m w (List Bool)) :
-    (gpvEncodeSimCache n m w c).length = c.length :=
-  List.length_map _
-
-private theorem map_fst_gpvEncodeSimCache (n m w : ℕ) (c : GPVIBESimCache n m w (List Bool)) :
-    (gpvEncodeSimCache n m w c).map Prod.fst = c.map Prod.fst := by
-  induction c with
-  | nil => rfl
-  | cons hd tl ih =>
-    rcases hd with ⟨id, u, opt⟩
-    simp [gpvEncodeSimCache]
-
-private theorem lookup_gpvEncodeSimCache (n m w : ℕ)
-    (c : GPVIBESimCache n m w (List Bool)) (k : List Bool) :
-    (gpvEncodeSimCache n m w c).lookup k =
-      (c.lookup k).map fun p => (gpvEncodeSyndrome n w p.1, p.2.map (gpvEncodePre m)) := by
-  induction c with
-  | nil => rfl
-  | cons hd tl ih =>
-    rcases hd with ⟨id, u, opt⟩
-    simp only [gpvEncodeSimCache, List.map_cons, List.lookup_cons]
-    by_cases h : k == id
-    · simp [h]
-    · simpa [gpvEncodeSimCache, h] using ih
 
 private theorem lookup_decidableEq_eq {α : Type} {d : DecidableEq (List Bool)}
     (k : List Bool) (l : List (List Bool × α)) :
@@ -1014,8 +885,7 @@ private theorem lookup_decidableEq_eq {α : Type} {d : DecidableEq (List Bool)}
     · subst h; simp
     · have h1 : (@BEq.beq (List Bool) (@instBEqOfDecidableEq (List Bool) d) k a) = false := by
         simp [BEq.beq, h]
-      have h2 : (k == a) = false := beq_false_of_ne h
-      simp [h1, h2, ih]
+      simp [h1, beq_false_of_ne h, ih]
 
 private noncomputable def gpvToTypedOracleHandler (n m w : ℕ) (q : Bool × List Bool) :
     ProbOracleComp (GPVIBEOracleSpec n m w (List Bool)) (List Bool) :=
@@ -1036,131 +906,79 @@ private theorem gpvWordSimOracle_sim1_step {n m w q₁ : ℕ} (D_prog : ProbComp
       ProbComp.eval (gpvWordSimOracle n m w D_prog (Cslib.Matrix.toBinary A)
         (gpvEncodeSyndrome n w uSlot) iStar.val none q (gpvEncodeSimState n m w st)) := by
   rcases st with ⟨c, ab⟩
-  cases hq : q.1 <;>
-    simp only [gpvToTypedOracleHandler, hq, ↓reduceIte, Bool.false_eq_true,
-      ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.map_comp,
-      Function.comp_def, gpvIBESimHandler1PMF, gpvWordSimOracle, gpvEncodeSimState,
-      Option.elim_none]
-  · rw [lookup_gpvEncodeSimCache, lookup_decidableEq_eq]
-    cases hlk : c.lookup q.2 with
-    | none =>
-      simp only [Option.map_none, Option.elim_none, length_gpvEncodeSimCache]
-      by_cases hlen : c.length = iStar.val
-      · simp [hlen, gpvEncodeSimCache, gpvEncodePreList_zero]
-      · simp [hlen, gpvEncodeSimCache, gpvSyndromeWord_toBinary, gpvEncodePreList_eq,
-          PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-    | some val =>
-      rcases val with ⟨u, opt⟩
-      cases opt <;> simp [gpvEncodePreList_zero]
-  · rw [lookup_gpvEncodeSimCache, lookup_decidableEq_eq]
-    cases hlk : c.lookup q.2 with
-    | none =>
-      simp only [Option.map_none, Option.elim_none, length_gpvEncodeSimCache]
-      by_cases hlen : c.length = iStar.val
-      · simp [hlen, gpvEncodeSimCache]
-      · simp [hlen, gpvEncodeSimCache, gpvSyndromeWord_toBinary, gpvEncodePreList_eq,
-          PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-    | some val =>
-      rcases val with ⟨u, opt⟩
-      cases opt <;> simp
+  (cases hq : q.1 <;> simp only [gpvToTypedOracleHandler, hq, ↓reduceIte, Bool.false_eq_true,
+    ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.map_comp, Function.comp_def,
+    gpvIBESimHandler1PMF, gpvWordSimOracle, gpvEncodeSimState, Option.elim_none]) <;>
+    (rw [gpvEncodeSimCache, List.lookup_map_snd, lookup_decidableEq_eq]
+     cases hlk : c.lookup q.2 with
+     | none =>
+       simp only [Option.map_none, Option.elim_none, List.length_map]
+       by_cases hlen : c.length = iStar.val
+       · simp [hlen, gpvEncodeSimCache, gpvEncodeSimEntry, gpvEncodePreList_zero]
+       · simp [hlen, gpvEncodeSimCache, gpvEncodeSimEntry, gpvSyndromeWord_toBinary,
+           gpvEncodePreList_eq, PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
+     | some val =>
+       rcases val with ⟨u, opt⟩
+       cases opt <;> simp [gpvEncodeSimCache, gpvEncodeSimEntry, gpvEncodePreList_zero])
 
 private theorem gpvWordSimOracle_sim2_step {n m w : ℕ} (D_prog : ProbComp (List ℤ))
-    (A : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w))) (idStar : List Bool)
+    (A : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w))) (uSlotWord idStar : List Bool)
     (targetIdx : ℕ) (q : Bool × List Bool)
     (st : GPVIBESimCache n m w (List Bool) × Bool) :
     ((ProbOracleComp.runWith (gpvIBESimHandler2PMF ((ProbComp.eval D_prog).map (gpvVecOfList m))
           A idStar) (gpvToTypedOracleHandler n m w q) st).map
         fun (ans, st') => (ans, gpvEncodeSimState n m w st')) =
       ProbComp.eval (gpvWordSimOracle n m w D_prog (Cslib.Matrix.toBinary A)
-        (gpvEncodeSyndrome n w 0) targetIdx (some idStar) q (gpvEncodeSimState n m w st)) := by
+        uSlotWord targetIdx (some idStar) q (gpvEncodeSimState n m w st)) := by
   rcases st with ⟨c, ab⟩
-  cases hq : q.1 <;>
-    simp only [gpvToTypedOracleHandler, hq, ↓reduceIte, Bool.false_eq_true,
-      ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.map_comp,
-      Function.comp_def, gpvIBESimHandler2PMF, gpvWordSimOracle, gpvEncodeSimState,
-      Option.elim_some]
-  · by_cases hid : q.2 = idStar
-    · subst hid; simp [gpvEncodePreList_zero]
-    · simp only [hid, decide_false, Bool.not_false, Bool.true_and, ↓reduceIte,
-        Bool.false_eq_true]
-      rw [lookup_gpvEncodeSimCache, lookup_decidableEq_eq]
-      cases hlk : c.lookup q.2 with
-      | none =>
-        simp [gpvEncodeSimCache, gpvSyndromeWord_toBinary,
-          gpvEncodePreList_eq, PMF.map, Function.comp_def]
-      | some val =>
-        rcases val with ⟨u, opt⟩
-        cases opt <;> simp [gpvEncodePreList_zero]
-  · simp only [Bool.not_true, Bool.false_and, ↓reduceIte, Bool.false_eq_true]
-    rw [lookup_gpvEncodeSimCache, lookup_decidableEq_eq]
-    cases hlk : c.lookup q.2 with
-    | none =>
-      simp [gpvEncodeSimCache, gpvSyndromeWord_toBinary,
-        gpvEncodePreList_eq, PMF.map, Function.comp_def]
-    | some val =>
-      rcases val with ⟨u, opt⟩
-      cases opt <;> simp
+  by_cases hid : q.1 = false ∧ q.2 = idStar
+  · rcases hid with ⟨hq, hid⟩; subst hid
+    simp [gpvToTypedOracleHandler, hq, gpvIBESimHandler2PMF, gpvWordSimOracle, gpvEncodeSimState,
+      gpvEncodePreList_zero]
+  · have hne : q.1 = false → q.2 ≠ idStar := fun hq he => hid ⟨hq, he⟩
+    (cases hq : q.1 <;>
+      [simp only [gpvToTypedOracleHandler, hq, Bool.false_eq_true, ↓reduceIte, hne hq,
+        decide_false, Bool.not_false, Bool.true_and, ProbOracleComp.runWith_map,
+        ProbOracleComp.runWith_query, PMF.map_comp, Function.comp_def, gpvIBESimHandler2PMF,
+        gpvWordSimOracle, gpvEncodeSimState, Option.elim_some];
+       simp only [gpvToTypedOracleHandler, hq, ↓reduceIte, ProbOracleComp.runWith_map,
+        ProbOracleComp.runWith_query, PMF.map_comp, Function.comp_def, gpvIBESimHandler2PMF,
+        gpvWordSimOracle, gpvEncodeSimState, Option.elim_some, Bool.not_true, Bool.false_and,
+        Bool.false_eq_true, ↓reduceIte]]) <;>
+      (rw [gpvEncodeSimCache, List.lookup_map_snd, lookup_decidableEq_eq]
+       cases hlk : c.lookup q.2 with
+       | none => simp [gpvEncodeSimCache, gpvEncodeSimEntry, gpvSyndromeWord_toBinary,
+           gpvEncodePreList_eq, PMF.map, Function.comp_def]
+       | some val =>
+         rcases val with ⟨u, opt⟩
+         cases opt <;> simp [gpvEncodeSimCache, gpvEncodeSimEntry, gpvEncodePreList_zero])
 
-private theorem gpvRunWith_sim1_eq {n m w q₁ : ℕ} (D_prog : ProbComp (List ℤ))
-    (A : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w))) (uSlot : Fin n → ZMod (2 ^ w))
-    (iStar : Fin (q₁ + 1)) (prog : FunctionOracleComp Bool (GPVIBEChallenge (List Bool))) :
-    (ProbOracleComp.runWith (gpvIBESimHandler1PMF ((ProbComp.eval D_prog).map (gpvVecOfList m))
-          A uSlot iStar) (ProbOracleComp.simulate (gpvToTypedOracleHandler n m w) prog)
-        ([], false)).map (fun (ch, st) => (ch, gpvEncodeSimState n m w st)) =
-      ProbComp.eval ((ProbOracleComp.runState prog
-        (gpvWordSimOracle n m w D_prog (Cslib.Matrix.toBinary A)
-          (gpvEncodeSyndrome n w uSlot) iStar.val none)).run ⟨[], false⟩) := by
-  rw [ProbOracleComp.runWith_simulate, ProbOracleComp.eval_runState]
-  have hsim := ProbOracleComp.runWith_simulation
-    (fun q => ProbOracleComp.runWith (gpvIBESimHandler1PMF
-      ((ProbComp.eval D_prog).map (gpvVecOfList m)) A uSlot iStar)
-      (gpvToTypedOracleHandler n m w q))
-    (fun q s => ProbComp.eval (gpvWordSimOracle n m w D_prog (Cslib.Matrix.toBinary A)
-      (gpvEncodeSyndrome n w uSlot) iStar.val none q s))
-    (fun st => PMF.pure (gpvEncodeSimState n m w st))
-    (fun q st => by
-      simp only [PMF.map, Function.comp_def, PMF.pure_bind] at *
-      change ((ProbOracleComp.runWith _ _ st).bind fun x =>
-          PMF.pure (x.1, gpvEncodeSimState n m w x.2)) = _
-      simpa only [PMF.map, Function.comp_def] using
-        gpvWordSimOracle_sim1_step D_prog A uSlot iStar q st)
-    prog ([], false)
-  simp only [PMF.map, Function.comp_def, PMF.pure_bind] at hsim ⊢
-  exact hsim
-
-private theorem gpvRunWith_sim2_eq {n m w : ℕ} (D_prog : ProbComp (List ℤ))
+private theorem gpvRunWith_sim_eq {n m w : ℕ} {β : Type} (D_prog : ProbComp (List ℤ))
     (A : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))
-    (uSlotWord : List Bool) (targetIdx : ℕ) (idStar : List Bool)
-    (prog : FunctionOracleComp Bool Bool)
-    (st : GPVIBESimCache n m w (List Bool) × Bool) :
-    (ProbOracleComp.runWith (gpvIBESimHandler2PMF ((ProbComp.eval D_prog).map (gpvVecOfList m))
-          A idStar) (ProbOracleComp.simulate (gpvToTypedOracleHandler n m w) prog) st).map
-        (fun (b, st') => (b, gpvEncodeSimState n m w st')) =
-      ProbComp.eval ((ProbOracleComp.runState prog
-        (gpvWordSimOracle n m w D_prog (Cslib.Matrix.toBinary A) uSlotWord targetIdx
-          (some idStar))).run (gpvEncodeSimState n m w st)) := by
+    (handler : (q : List Bool ⊕ List Bool) →
+      StateT (GPVIBESimCache n m w (List Bool) × Bool) PMF ((GPVIBEOracleSpec n m w (List Bool)) q))
+    (uSlotWord : List Bool) (targetIdx : ℕ) (phase2Target : Option (List Bool))
+    (prog : FunctionOracleComp Bool β) (st : GPVIBESimCache n m w (List Bool) × Bool)
+    (hstep : ∀ q s,
+      ((ProbOracleComp.runWith handler (gpvToTypedOracleHandler n m w q) s).map
+          fun (ans, s') => (ans, gpvEncodeSimState n m w s')) =
+        ProbComp.eval (gpvWordSimOracle n m w D_prog (Cslib.Matrix.toBinary A)
+          uSlotWord targetIdx phase2Target q (gpvEncodeSimState n m w s))) :
+    (ProbOracleComp.runWith handler (ProbOracleComp.simulate (gpvToTypedOracleHandler n m w) prog)
+        st).map (fun (ans, st') => (ans, gpvEncodeSimState n m w st')) =
+      ProbComp.eval ((ProbOracleComp.runState prog (gpvWordSimOracle n m w D_prog
+        (Cslib.Matrix.toBinary A) uSlotWord targetIdx phase2Target)).run
+        (gpvEncodeSimState n m w st)) := by
   rw [ProbOracleComp.runWith_simulate, ProbOracleComp.eval_runState]
   have hsim := ProbOracleComp.runWith_simulation
-    (fun q => ProbOracleComp.runWith (gpvIBESimHandler2PMF
-      ((ProbComp.eval D_prog).map (gpvVecOfList m)) A idStar)
-      (gpvToTypedOracleHandler n m w q))
+    (fun q => ProbOracleComp.runWith handler (gpvToTypedOracleHandler n m w q))
     (fun q s => ProbComp.eval (gpvWordSimOracle n m w D_prog (Cslib.Matrix.toBinary A)
-      uSlotWord targetIdx (some idStar) q s))
+      uSlotWord targetIdx phase2Target q s))
     (fun s => PMF.pure (gpvEncodeSimState n m w s))
     (fun q s => by
-      have h0 := gpvWordSimOracle_sim2_step D_prog A idStar targetIdx q s
-      have heq : gpvWordSimOracle n m w D_prog (Cslib.Matrix.toBinary A)
-          (gpvEncodeSyndrome n w 0) targetIdx (some idStar) q =
-          gpvWordSimOracle n m w D_prog (Cslib.Matrix.toBinary A) uSlotWord targetIdx
-            (some idStar) q := by
-        funext st'
-        simp [gpvWordSimOracle]
-      rw [heq] at h0
-      simp only [PMF.map, Function.comp_def, PMF.pure_bind] at *
-      exact h0)
+      simpa only [PMF.map, Function.comp_def, PMF.pure_bind] using hstep q s)
     prog st
-  simp only [PMF.map, Function.comp_def, PMF.pure_bind] at hsim ⊢
-  exact hsim
+  simpa only [PMF.map, Function.comp_def, PMF.pure_bind] using hsim
 
 private theorem gpvWordLWEDistinguisherCore_stage2_eq {n m w : ℕ}
     (D_prog : ProbComp (List ℤ))
@@ -1185,42 +1003,28 @@ private theorem gpvWordLWEDistinguisherCore_stage2_eq {n m w : ℕ}
       PMF.map (· ^^ bit) ((ProbOracleComp.runWith
         (gpvIBESimHandler2PMF ((ProbComp.eval D_prog).map (gpvVecOfList m))
           (fun i j => M i.succ j.succ) ch.idStar)
-        ((gpvWordToTyped n m w (gpvEncodePre m) (gpvEncodeSyndrome n w)
-          (fun _ => pure ch) guess).guess ch.state
-          ⟨fun i => M i.succ 0, M 0 0 + LWE.encodeBit w (if bit then ch.m₁ else ch.m₀)⟩)
+        (ProbOracleComp.simulate (gpvToTypedOracleHandler n m w) (guess ch.state
+          (DualRegev.serializeCiphertext
+            ⟨fun i => M i.succ 0, M 0 0 + LWE.encodeBit w (if bit then ch.m₁ else ch.m₀)⟩)))
         (c₁', false)).map fun x => if x.2.2 then false else x.1) := by
-  let A : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)) := fun i j => M i.succ j.succ
-  let uSlot : Fin n → ZMod (2 ^ w) := fun j => M 0 j.succ
-  let ct : DualRegev.Ciphertext m w :=
-    ⟨fun i => M i.succ 0, M 0 0 + LWE.encodeBit w (if bit then ch.m₁ else ch.m₀)⟩
-  have hcacheEq :
-      (⟨if ((gpvEncodeSimCache n m w cache₁).lookup ch.idStar).isSome then
-          gpvEncodeSimCache n m w cache₁
-        else (ch.idStar, (gpvEncodeSyndrome n w uSlot, none)) :: gpvEncodeSimCache n m w cache₁,
-        false⟩ : GPVWordSimState) = gpvEncodeSimState n m w (c₁', false) := by
-    subst hc₁'
-    simp only [gpvEncodeSimState, lookup_gpvEncodeSimCache, uSlot]
-    cases cache₁.lookup ch.idStar <;> simp [gpvEncodeSimCache]
-  have hsim2 := (gpvRunWith_sim2_eq D_prog A (gpvEncodeSyndrome n w uSlot)
-    iStarRaw ch.idStar (guess ch.state (DualRegev.serializeCiphertext ct)) (c₁', false)).symm
-  have h_op : gpvToTypedOracleHandler n m w = (fun q => if q.1 then
-      gpvEncodeSyndrome n w <$>
-        ProbOracleComp.query (spec := GPVIBEOracleSpec n m w (List Bool)) (.inr q.2)
-    else gpvEncodePre m <$>
-      ProbOracleComp.query (spec := GPVIBEOracleSpec n m w (List Bool)) (.inl q.2)) := rfl
-  rw [h_op] at hsim2
-  dsimp only [gpvWordToTyped] at hsim2 ⊢
-  rw [gpvLWEExtractChallenge_toBinary]
-  have harg := congrArg (fun st =>
-    (ProbComp.eval ((ProbOracleComp.runState (guess ch.state (DualRegev.serializeCiphertext ct))
-      (gpvWordSimOracle n m w D_prog (Cslib.Matrix.toBinary A) (gpvEncodeSyndrome n w uSlot)
-        iStarRaw (some ch.idStar))).run st)).bind
-      fun a => ProbComp.eval (pure ((if a.2.aborted then false else a.1) ^^ bit))) hcacheEq
-  have hstep := congrArg (fun p => p.bind
-    fun a => ProbComp.eval (pure ((if a.2.aborted then false else a.1) ^^ bit))) hsim2
-  refine (harg.trans hstep).trans ?_
-  simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind,
-    ProbComp.eval_pure, gpvEncodeSimState, A, ct]
+  have hsim2 := gpvRunWith_sim_eq D_prog (fun i j => M i.succ j.succ)
+    (gpvIBESimHandler2PMF ((ProbComp.eval D_prog).map (gpvVecOfList m))
+      (fun i j => M i.succ j.succ) ch.idStar)
+    (gpvEncodeSyndrome n w fun j => M 0 j.succ) iStarRaw (some ch.idStar)
+    (guess ch.state (DualRegev.serializeCiphertext
+      ⟨fun i => M i.succ 0, M 0 0 + LWE.encodeBit w (if bit then ch.m₁ else ch.m₀)⟩))
+    (c₁', false)
+    (gpvWordSimOracle_sim2_step D_prog _ (gpvEncodeSyndrome n w fun j => M 0 j.succ) ch.idStar
+      iStarRaw)
+  rw [DualRegev.lweExtractChallenge_toBinary, show (⟨if ((gpvEncodeSimCache n m w cache₁).lookup
+      ch.idStar).isSome then gpvEncodeSimCache n m w cache₁
+    else (ch.idStar, (gpvEncodeSyndrome n w fun j => M 0 j.succ, none)) ::
+      gpvEncodeSimCache n m w cache₁, false⟩ : GPVWordSimState) =
+      gpvEncodeSimState n m w (c₁', false) by subst hc₁'; simp only [gpvEncodeSimState,
+        gpvEncodeSimCache, List.lookup_map_snd]; cases cache₁.lookup ch.idStar <;>
+        simp [gpvEncodeSimEntry], ← hsim2]
+  simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, ProbComp.eval_pure,
+    gpvEncodeSimState]
 
 private theorem gpvWordLWEDistinguisherCore_eval_eq (n m w : ℕ → ℕ)
     (D_prog : ℕ → ProbComp (List ℤ)) (q₁ : ℕ → ℕ) (adv : GPVWordAdversaryFamily)
@@ -1232,8 +1036,8 @@ private theorem gpvWordLWEDistinguisherCore_eval_eq (n m w : ℕ → ℕ)
             fun i j => M i.succ j.succ
           let uSlot : Fin (n κ) → ZMod (2 ^ w κ) := fun j => M 0 j.succ
           let D_vec := (ProbComp.eval (D_prog κ)).map (gpvVecOfList (m κ))
-          let advT := gpvWordToTyped (n κ) (m κ) (w κ)
-            (gpvEncodePre (m κ)) (gpvEncodeSyndrome (n κ) (w κ)) (adv.choose κ) (adv.guess κ)
+          let advT := (adv.atParam κ).toTyped (n κ) (m κ) (w κ)
+            (gpvEncodePre (m κ)) (gpvEncodeSyndrome (n κ) (w κ))
           (PMF.uniformOfFintype Bool).bind fun bit =>
             (gpvIBESimPhase A uSlot ⟨iStarRaw, h⟩ D_vec advT fun ch =>
               PMF.pure ⟨fun i => M i.succ 0,
@@ -1249,76 +1053,37 @@ private theorem gpvWordLWEDistinguisherCore_eval_eq (n m w : ℕ → ℕ)
     rw [gpvLWEExtractA_toBinary, gpvLWEExtractUSlot_toBinary]
     let A : _root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ)) := fun i j => M i.succ j.succ
     let uSlot : Fin (n κ) → ZMod (2 ^ w κ) := fun j => M 0 j.succ
-    have hsim1 := (gpvRunWith_sim1_eq (D_prog κ) A uSlot ⟨iStarRaw, hlt⟩
-      (adv.choose κ (Cslib.Matrix.toBinary A))).symm
-    dsimp only [gpvWordToTyped, gpvToTypedOracleHandler] at hsim1 ⊢
+    have hsim1 := (gpvRunWith_sim_eq (D_prog κ) A
+      (gpvIBESimHandler1PMF ((ProbComp.eval (D_prog κ)).map (gpvVecOfList (m κ)))
+        A uSlot ⟨iStarRaw, hlt⟩)
+      (gpvEncodeSyndrome (n κ) (w κ) uSlot) iStarRaw none
+      (adv.choose κ (Cslib.Matrix.toBinary A)) ([], false)
+      (gpvWordSimOracle_sim1_step (D_prog κ) A uSlot ⟨iStarRaw, hlt⟩)).symm
+    dsimp only [GPVWordAdversary.toTyped, GPVWordAdversaryFamily.atParam,
+      gpvToTypedOracleHandler] at hsim1 ⊢
+    simp only [gpvEncodeSimState, gpvEncodeSimCache, List.map_nil] at hsim1
     rw [show _root_.Matrix.of (fun i j => M i.succ j.succ) = A from rfl,
       show (fun j => M 0 j.succ) = uSlot from rfl, hsim1]
     unfold gpvIBESimPhase
     simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
     refine PMF.bind_congr_on_support _ _ _ fun ⟨ch, ⟨cache₁, ab₁⟩⟩ _ => ?_
-    have hslot :
-        decide (gpvTargetSlotNat (q₁ κ)
-            ((gpvEncodeSimState (n κ) (m κ) (w κ) (cache₁, ab₁)).cache.map Prod.fst) ch.idStar =
-            iStarRaw) =
-          decide (gpvTargetSlot (q₁ κ) (cache₁.map Prod.fst) ch.idStar = ⟨iStarRaw, hlt⟩) := by
-      rw [Bool.eq_iff_iff]
-      simp only [decide_eq_true_eq, gpvEncodeSimState, map_fst_gpvEncodeSimCache,
-        ← gpvTargetSlot_val_eq, Fin.ext_iff]
+    have hslot : decide (gpvTargetSlotNat (q₁ κ) ((cache₁.map fun e => (e.1, gpvEncodeSimEntry
+          (n κ) (m κ) (w κ) e.2)).map Prod.fst) ch.idStar = iStarRaw) =
+        decide (gpvTargetSlot (q₁ κ) (cache₁.map Prod.fst) ch.idStar = ⟨iStarRaw, hlt⟩) := by
+      simp only [List.map_map, Function.comp_def, ← gpvTargetSlot_val_eq, Fin.ext_iff]
+    dsimp only at ⊢
     rw [hslot]
-    by_cases hab : ab₁ = true ∨ ¬gpvTargetSlot (q₁ κ) (cache₁.map Prod.fst) ch.idStar =
-        ⟨iStarRaw, hlt⟩
-    · have hb1 : (ab₁ || !decide (gpvTargetSlot (q₁ κ) (cache₁.map Prod.fst) ch.idStar =
-          ⟨iStarRaw, hlt⟩)) = true := by rcases hab with rfl | hne <;> simp [*]
-      simp [hb1, gpvEncodeSimState, ProbComp.eval_pure]
-    · push Not at hab
-      have hb1 : (ab₁ || !decide (gpvTargetSlot (q₁ κ) (cache₁.map Prod.fst) ch.idStar =
-          ⟨iStarRaw, hlt⟩)) = false := by simp [hab.1, hab.2]
-      simp only [hb1, gpvEncodeSimState, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind]
+    by_cases hcond :
+        (ab₁ || !decide (gpvTargetSlot (q₁ κ) (cache₁.map Prod.fst) ch.idStar = ⟨iStarRaw, hlt⟩)) =
+          true
+    · simp [hcond, ProbComp.eval_pure]
+    · simp only [Bool.eq_false_iff.mpr hcond, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind]
       refine (gpvWordLWEDistinguisherCore_stage2_eq (D_prog κ) (adv.guess κ) M bit iStarRaw ch
         cache₁ _ rfl).trans ?_
-      simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, gpvWordToTyped]
+      simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
       congr 1 with ⟨b₂, ⟨c₂, ab₂⟩⟩ : 1
       cases ab₂ <;> · dsimp only [A, uSlot]; congr 4; simp only [lookup_decidableEq_eq]
   · simp [hlt, ProbComp.eval_pure]
-
-private theorem dyadicGuard_true_prob {q₁ : ℕ} (f : Fin (q₁ + 1) → PMF Bool) (c : PMF Bool) :
-    ((ProbComp.eval (ProbComp.sampleDyadicIndex (q₁ + 1))).bind fun i =>
-        if h : i < q₁ + 1 then f ⟨i, h⟩ else c) true =
-      ((dyadicSize (q₁ + 1) : ℝ≥0∞)⁻¹ * (((q₁ + 1 : ℕ) : ℝ≥0∞) *
-        ((PMF.uniformOfFintype (Fin (q₁ + 1))).bind f true))) +
-      ((dyadicSize (q₁ + 1) - (q₁ + 1) : ℕ) : ℝ≥0∞) *
-        (dyadicSize (q₁ + 1) : ℝ≥0∞)⁻¹ * c true := by
-  let M := dyadicSize (q₁ + 1)
-  have hlt : q₁ + 1 < M := Probability.lt_dyadicSize (q₁ + 1)
-  have hqne : ((q₁ + 1 : ℕ) : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.succ_ne_zero q₁)
-  have hqtop : ((q₁ + 1 : ℕ) : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-  rw [ProbComp.eval_sampleDyadicIndex, PMF.bind_map, PMF.bind_apply, tsum_fintype]
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_fin, Function.comp_def]
-  change (∑ i : Fin M, (M : ℝ≥0∞)⁻¹ *
-      (if h : i.val < q₁ + 1 then f ⟨i.val, h⟩ else c) true) = _
-  rw [Fin.sum_univ_eq_sum_range (fun i =>
-      (M : ℝ≥0∞)⁻¹ * (if h : i < q₁ + 1 then f ⟨i, h⟩ else c) true),
-    show Finset.range M = Finset.range ((q₁ + 1) + (M - (q₁ + 1))) from
-      congrArg Finset.range (Nat.add_sub_of_le hlt.le).symm, Finset.sum_range_add]
-  have hleft : (∑ i ∈ Finset.range (q₁ + 1), (M : ℝ≥0∞)⁻¹ *
-        (if h : i < q₁ + 1 then f ⟨i, h⟩ else c) true) =
-      (M : ℝ≥0∞)⁻¹ * (((q₁ + 1 : ℕ) : ℝ≥0∞) *
-        ((PMF.uniformOfFintype (Fin (q₁ + 1))).bind f true)) := by
-    rw [PMF.bind_apply, tsum_fintype]
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_fin, ← Finset.mul_sum]
-    rw [← mul_assoc ((q₁ + 1 : ℕ) : ℝ≥0∞), ENNReal.mul_inv_cancel hqne hqtop, one_mul]
-    refine congrArg ((M : ℝ≥0∞)⁻¹ * ·) ?_
-    rw [← Fin.sum_univ_eq_sum_range (fun i => (if h : i < q₁ + 1 then f ⟨i, h⟩ else c) true)]
-    exact Finset.sum_congr rfl fun i _ => by simp [i.isLt]
-  have hright : (∑ j ∈ Finset.range (M - (q₁ + 1)), (M : ℝ≥0∞)⁻¹ *
-        (if h : q₁ + 1 + j < q₁ + 1 then f ⟨q₁ + 1 + j, h⟩ else c) true) =
-      ((M - (q₁ + 1) : ℕ) : ℝ≥0∞) * (M : ℝ≥0∞)⁻¹ * c true := by
-    have hc : ∀ j ∈ Finset.range (M - (q₁ + 1)), (M : ℝ≥0∞)⁻¹ *
-        (if h : q₁ + 1 + j < q₁ + 1 then f ⟨q₁ + 1 + j, h⟩ else c) true =
-        (M : ℝ≥0∞)⁻¹ * c true := fun j _ => by simp [show ¬(q₁ + 1 + j < q₁ + 1) by omega]
-    rw [Finset.sum_congr rfl hc, Finset.sum_const, Finset.card_range, nsmul_eq_mul]; ring
-  rw [hleft, hright]
 
 private theorem advantage_dyadicGuard_eq {q₁ : ℕ}
     (r u : Fin (q₁ + 1) → PMF Bool) (c : PMF Bool) :
@@ -1331,31 +1096,36 @@ private theorem advantage_dyadicGuard_eq {q₁ : ℕ}
         Game.advantage
           ((PMF.uniformOfFintype (Fin (q₁ + 1))).bind r)
           ((PMF.uniformOfFintype (Fin (q₁ + 1))).bind u) := by
-  let M := dyadicSize (q₁ + 1)
-  have hMne : (M : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (Probability.dyadicSize_pos (q₁ + 1)).ne'
-  have hqtop : ((q₁ + 1 : ℕ) : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-  have hne (f : Fin (q₁ + 1) → PMF Bool) : ((M : ℝ≥0∞)⁻¹ * (((q₁ + 1 : ℕ) : ℝ≥0∞) *
-      ((PMF.uniformOfFintype (Fin (q₁ + 1))).bind f true))) ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.inv_ne_top.mpr hMne)
-      (ENNReal.mul_ne_top hqtop ((PMF.coe_le_one _ true).trans_lt ENNReal.one_lt_top).ne)
-  have h3ne : ((M - (q₁ + 1) : ℕ) : ℝ≥0∞) * (M : ℝ≥0∞)⁻¹ * c true ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-      (ENNReal.inv_ne_top.mpr hMne)) ((PMF.coe_le_one c true).trans_lt ENNReal.one_lt_top).ne
-  ext1
-  rw [NNReal.coe_mul, NNReal.coe_div, NNReal.coe_add, NNReal.coe_one, Game.coe_advantage,
-    Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
-    Game.coe_succProbability, Game.coe_succProbability, dyadicGuard_true_prob r c,
-    dyadicGuard_true_prob u c, ENNReal.toReal_add (hne r) h3ne, ENNReal.toReal_add (hne u) h3ne]
-  simp only [ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-  have hqnonneg : (0 : ℝ) ≤ (q₁ + 1 : ℕ) / (M : ℝ) := by positivity
-  calc _ = |((q₁ + 1 : ℕ) / (M : ℝ)) *
-        (((PMF.uniformOfFintype (Fin (q₁ + 1))).bind r true).toReal -
-          ((PMF.uniformOfFintype (Fin (q₁ + 1))).bind u true).toReal)| := by congr 1; ring
-    _ = ((q₁ + 1 : ℕ) / (M : ℝ)) *
-        |((PMF.uniformOfFintype (Fin (q₁ + 1))).bind r true).toReal -
-          ((PMF.uniformOfFintype (Fin (q₁ + 1))).bind u true).toReal| := by
-        rw [abs_mul, abs_of_nonneg hqnonneg]
-    _ = _ := by push_cast; rfl
+  let N := q₁ + 1
+  let M := dyadicSize N
+  let pad (g : Fin N → PMF Bool) (i : Fin M) : PMF Bool :=
+    if h : i.val < N then g ⟨i.val, h⟩ else c
+  let f (i : ℕ) : ℝ :=
+    if h : i < N then (Game.succProbability (r ⟨i, h⟩) : ℝ) - Game.succProbability (u ⟨i, h⟩)
+    else 0
+  have hbind (g : Fin N → PMF Bool) :
+      ((ProbComp.eval (ProbComp.sampleDyadicIndex N)).bind fun i =>
+          if h : i < N then g ⟨i, h⟩ else c) = (PMF.uniformOfFintype (Fin M)).bind (pad g) := by
+    rw [ProbComp.eval_sampleDyadicIndex, PMF.bind_map]; rfl
+  have hM : (M : ℝ) ≠ 0 := by exact_mod_cast (Probability.dyadicSize_pos N).ne'
+  have hpad := Probability.mul_uniform_eq_padded_ite N M (Nat.succ_pos q₁)
+    (Probability.lt_dyadicSize N).le f
+  refine Game.advantage_eq_mul_of_sub_eq ?_
+  rw [hbind r, hbind u, Game.succProbability_uniform, Game.succProbability_uniform,
+    Game.succProbability_uniform, Game.succProbability_uniform]
+  simp only [NNReal.coe_div, NNReal.coe_sum, NNReal.coe_natCast, Fintype.card_fin, ← sub_div,
+    ← Finset.sum_sub_distrib, NNReal.coe_add, NNReal.coe_one]
+  rw [Finset.sum_congr rfl fun i _ => show (Game.succProbability (pad r i) : ℝ) -
+        Game.succProbability (pad u i) = if i.val < N then f i.val else 0 by
+      by_cases h : i.val < N <;> simp [pad, f, h],
+    Finset.sum_congr rfl fun i _ => show (Game.succProbability (r i) : ℝ) -
+        Game.succProbability (u i) = f i.val by dsimp only [f]; rw [dite_eq_left i.isLt],
+    div_eq_iff hM]
+  calc (∑ i : Fin M, if i.val < N then f i.val else 0)
+      = (M : ℝ) * ((∑ i : Fin M, if i.val < N then f i.val else 0) / M) := by field_simp
+    _ = (N : ℝ) * ((∑ i : Fin N, f i.val) / N) := hpad.symm
+    _ = (↑q₁ + 1) / ↑M * ((∑ i : Fin N, f i.val) / ↑(q₁ + 1)) * M := by
+        dsimp only [N]; field_simp [hM]; push_cast; ring
 
 /-- Exact dyadic-scaling identity relating `gpvIBELWEProb` (for the decoded sampler law
 `(ProbComp.eval (D_prog κ)).map (gpvVecOfList (m κ))`) to `LWE.advantage` of
@@ -1364,34 +1134,15 @@ theorem gpvIBELWEProb_eq_dyadic_mul_advantage (n m w η q₁ : ℕ → ℕ)
     (D_prog : ℕ → ProbComp (List ℤ)) (adv : GPVWordAdversaryFamily) (κ : ℕ) :
     ((q₁ κ + 1 : ℝ≥0) / dyadicSize (q₁ κ + 1)) *
         gpvIBELWEProb (η κ) (q₁ κ) ((ProbComp.eval (D_prog κ)).map (gpvVecOfList (m κ)))
-          (gpvWordToTyped (n κ) (m κ) (w κ) (gpvEncodePre (m κ))
-            (gpvEncodeSyndrome (n κ) (w κ)) (adv.choose κ) (adv.guess κ)) =
+          ((adv.atParam κ).toTyped (n κ) (m κ) (w κ)
+            (gpvEncodePre (m κ)) (gpvEncodeSyndrome (n κ) (w κ))) =
       LWE.advantage
         (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
         (PMF.pi fun _ : Fin (m κ + 1) => LWE.noiseLaw (w κ) (η κ))
         (gpvWordLWEDistinguisher n m w D_prog q₁ adv κ) := by
   let D_vec := (ProbComp.eval (D_prog κ)).map (gpvVecOfList (m κ))
-  let advT := gpvWordToTyped (n κ) (m κ) (w κ)
-    (gpvEncodePre (m κ)) (gpvEncodeSyndrome (n κ) (w κ)) (adv.choose κ) (adv.guess κ)
-  have hrealGame : LWE.realGame (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
-        (PMF.pi fun _ : Fin (m κ + 1) => LWE.noiseLaw (w κ) (η κ))
-        (gpvWordLWEDistinguisher n m w D_prog q₁ adv κ) =
-      (LWE.publicMatrixLaw (n κ) (m κ + 1) (LWE.noiseLaw (w κ) (η κ))).bind fun M =>
-        ProbComp.eval
-          (gpvWordLWEDistinguisherCore n m w D_prog q₁ adv κ (Cslib.Matrix.toBinary M)) := by
-    simpa [Cslib.Crypto.distinguishingGame_eq_bind, LWE.realEnsemble, PMF.bind_map,
-      Function.comp_def, gpvWordLWEDistinguisher] using
-      (LWE.distinguishingGame_realEnsemble (n := n) (m := fun κ => m κ + 1) (w := w)
-        (fun κ => LWE.noiseLaw (w κ) (η κ))
-        (gpvWordLWEDistinguisherCore n m w D_prog q₁ adv) κ).symm
-  have hrandGame : LWE.randomGame (gpvWordLWEDistinguisher n m w D_prog q₁ adv κ) =
-      (PMF.uniformOfFintype (_root_.Matrix (Fin (m κ + 1)) (Fin (n κ + 1)) (ZMod (2 ^ w κ)))).bind
-        fun M => ProbComp.eval
-          (gpvWordLWEDistinguisherCore n m w D_prog q₁ adv κ (Cslib.Matrix.toBinary M)) := by
-    simpa [Cslib.Crypto.distinguishingGame_eq_bind, LWE.uniformEnsemble, PMF.bind_map,
-      Function.comp_def, gpvWordLWEDistinguisher] using
-      (LWE.distinguishingGame_uniformEnsemble (n := n) (m := fun κ => m κ + 1) (w := w)
-        (gpvWordLWEDistinguisherCore n m w D_prog q₁ adv) κ).symm
+  let advT := (adv.atParam κ).toTyped (n κ) (m κ) (w κ)
+    (gpvEncodePre (m κ)) (gpvEncodeSyndrome (n κ) (w κ))
   let stepAdv (M : _root_.Matrix (Fin (m κ + 1)) (Fin (n κ + 1)) (ZMod (2 ^ w κ)))
       (iStar : Fin (q₁ κ + 1)) : PMF Bool :=
     (PMF.uniformOfFintype Bool).bind fun bit =>
@@ -1404,26 +1155,47 @@ theorem gpvIBELWEProb_eq_dyadic_mul_advantage (n m w η q₁ : ℕ → ℕ)
         (ProbComp.eval (ProbComp.sampleDyadicIndex (q₁ κ + 1))).bind fun iStarRaw =>
           if h : iStarRaw < q₁ κ + 1 then law.bind (fun M => stepAdv M ⟨iStarRaw, h⟩)
           else PMF.uniformOfFintype Bool := by
-    have heq : law.bind (fun M => ProbComp.eval
-          (gpvWordLWEDistinguisherCore n m w D_prog q₁ adv κ (Cslib.Matrix.toBinary M))) =
-        law.bind (fun M => (ProbComp.eval (ProbComp.sampleDyadicIndex (q₁ κ + 1))).bind
-          fun iStarRaw => if h : iStarRaw < q₁ κ + 1 then stepAdv M ⟨iStarRaw, h⟩
-            else PMF.uniformOfFintype Bool) :=
-      congrArg law.bind
-        (funext fun M => gpvWordLWEDistinguisherCore_eval_eq n m w D_prog q₁ adv κ M)
-    rw [heq, PMF.bind_comm]
-    congr 1 with iStarRaw : 1
-    by_cases hlt : iStarRaw < q₁ κ + 1 <;> simp [hlt, PMF.bind_const]
+    have hrhs : ((ProbComp.eval (ProbComp.sampleDyadicIndex (q₁ κ + 1))).bind fun iStarRaw =>
+        if h : iStarRaw < q₁ κ + 1 then law.bind (fun M => stepAdv M ⟨iStarRaw, h⟩)
+        else PMF.uniformOfFintype Bool) =
+        (ProbComp.eval (ProbComp.sampleDyadicIndex (q₁ κ + 1))).bind fun iStarRaw =>
+          law.bind fun M => if h : iStarRaw < q₁ κ + 1 then stepAdv M ⟨iStarRaw, h⟩
+            else PMF.uniformOfFintype Bool := by
+      congr 1 with iStarRaw : 1
+      by_cases h : iStarRaw < q₁ κ + 1
+      · simp [h]
+      · rw [show (if h' : iStarRaw < q₁ κ + 1 then law.bind (fun M => stepAdv M ⟨iStarRaw, h'⟩)
+            else PMF.uniformOfFintype Bool) = PMF.uniformOfFintype Bool from by simp [h]]
+        drop_uniform with M
+        simp [h]
+    rw [hrhs]
+    simp_rw [gpvWordLWEDistinguisherCore_eval_eq]
+    pmf_swap
   have hadv_unif (law : PMF (_root_.Matrix (Fin (m κ + 1)) (Fin (n κ + 1)) (ZMod (2 ^ w κ)))) :
       law.bind (gpvIBELWEAdv (q₁ κ) D_vec advT) =
         (PMF.uniformOfFintype (Fin (q₁ κ + 1))).bind fun iStar =>
           law.bind (fun M => stepAdv M iStar) := by
-    have h_swap : gpvIBELWEAdv (q₁ κ) D_vec advT =
-        fun M => (PMF.uniformOfFintype (Fin (q₁ κ + 1))).bind fun iStar => stepAdv M iStar := by
-      funext M; unfold gpvIBELWEAdv; simp only [PMF.map_bind, stepAdv]; exact PMF.bind_comm _ _ _
-    rw [h_swap]
-    exact PMF.bind_comm law (PMF.uniformOfFintype (Fin (q₁ κ + 1))) fun M iStar => stepAdv M iStar
-  rw [LWE.advantage, hrealGame, hrandGame, hwrap, hwrap, gpvIBELWEProb, hadv_unif, hadv_unif]
+    unfold gpvIBELWEAdv; simp only [PMF.map_bind, stepAdv]; pmf_swap
+  have hreal : LWE.realGame (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
+      (PMF.pi fun _ : Fin (m κ + 1) => LWE.noiseLaw (w κ) (η κ))
+      (gpvWordLWEDistinguisher n m w D_prog q₁ adv κ) =
+      (LWE.publicMatrixLaw (n κ) (m κ + 1) (LWE.noiseLaw (w κ) (η κ))).bind fun M =>
+        ProbComp.eval
+          (gpvWordLWEDistinguisherCore n m w D_prog q₁ adv κ (Cslib.Matrix.toBinary M)) := by
+    simpa [Cslib.Crypto.distinguishingGame_eq_bind, LWE.realEnsemble, PMF.bind_map,
+      Function.comp_def, gpvWordLWEDistinguisher] using
+      (LWE.distinguishingGame_realEnsemble (n := n) (m := fun κ => m κ + 1) (w := w)
+        (fun κ => LWE.noiseLaw (w κ) (η κ))
+        (gpvWordLWEDistinguisherCore n m w D_prog q₁ adv) κ).symm
+  have hrand : LWE.randomGame (gpvWordLWEDistinguisher n m w D_prog q₁ adv κ) =
+      (PMF.uniformOfFintype (_root_.Matrix (Fin (m κ + 1)) (Fin (n κ + 1)) (ZMod (2 ^ w κ)))).bind
+        fun M => ProbComp.eval
+          (gpvWordLWEDistinguisherCore n m w D_prog q₁ adv κ (Cslib.Matrix.toBinary M)) := by
+    simpa [Cslib.Crypto.distinguishingGame_eq_bind, LWE.uniformEnsemble, PMF.bind_map,
+      Function.comp_def, gpvWordLWEDistinguisher] using
+      (LWE.distinguishingGame_uniformEnsemble (n := n) (m := fun κ => m κ + 1) (w := w)
+        (gpvWordLWEDistinguisherCore n m w D_prog q₁ adv) κ).symm
+  rw [LWE.advantage, hreal, hrand, hwrap, hwrap, gpvIBELWEProb, hadv_unif, hadv_unif]
   exact (advantage_dyadicGuard_eq _ _ (PMF.uniformOfFintype Bool)).symm
 
 /-- Dyadic-range upper bound deriving
@@ -1432,8 +1204,8 @@ theorem mul_gpvIBELWEProb_le_advantage (n m w η q₁ : ℕ → ℕ)
     (D_prog : ℕ → ProbComp (List ℤ)) (adv : GPVWordAdversaryFamily) (κ : ℕ) :
     ((q₁ κ + 1 : ℕ) : ℝ≥0) *
         gpvIBELWEProb (η κ) (q₁ κ) ((ProbComp.eval (D_prog κ)).map (gpvVecOfList (m κ)))
-          (gpvWordToTyped (n κ) (m κ) (w κ) (gpvEncodePre (m κ))
-            (gpvEncodeSyndrome (n κ) (w κ)) (adv.choose κ) (adv.guess κ)) ≤
+          ((adv.atParam κ).toTyped (n κ) (m κ) (w κ)
+            (gpvEncodePre (m κ)) (gpvEncodeSyndrome (n κ) (w κ))) ≤
       2 * ((q₁ κ + 2 : ℕ) : ℝ≥0) *
         LWE.advantage
           (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
@@ -1446,13 +1218,13 @@ theorem mul_gpvIBELWEProb_le_advantage (n m w η q₁ : ℕ → ℕ)
     exact_mod_cast (Probability.dyadicSize_le (q₁ κ + 1)).trans_eq (by ring)
   calc ((q₁ κ + 1 : ℕ) : ℝ≥0) *
         gpvIBELWEProb (η κ) (q₁ κ) ((ProbComp.eval (D_prog κ)).map (gpvVecOfList (m κ)))
-          (gpvWordToTyped (n κ) (m κ) (w κ) (gpvEncodePre (m κ))
-            (gpvEncodeSyndrome (n κ) (w κ)) (adv.choose κ) (adv.guess κ))
+          ((adv.atParam κ).toTyped (n κ) (m κ) (w κ)
+            (gpvEncodePre (m κ)) (gpvEncodeSyndrome (n κ) (w κ)))
       = (dyadicSize (q₁ κ + 1) : ℝ≥0) *
           (((q₁ κ + 1 : ℝ≥0) / dyadicSize (q₁ κ + 1)) *
             gpvIBELWEProb (η κ) (q₁ κ) ((ProbComp.eval (D_prog κ)).map (gpvVecOfList (m κ)))
-              (gpvWordToTyped (n κ) (m κ) (w κ) (gpvEncodePre (m κ))
-                (gpvEncodeSyndrome (n κ) (w κ)) (adv.choose κ) (adv.guess κ))) := by
+              ((adv.atParam κ).toTyped (n κ) (m κ) (w κ)
+                (gpvEncodePre (m κ)) (gpvEncodeSyndrome (n κ) (w κ)))) := by
           push_cast
           rw [← mul_assoc, mul_div_cancel₀ _ hd_pos.ne']
     _ = (dyadicSize (q₁ κ + 1) : ℝ≥0) *
