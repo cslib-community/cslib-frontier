@@ -504,7 +504,7 @@ class HistoryCensusAndStatsHardeningTests(unittest.TestCase):
                 ["git", "-C", str(repo), "rev-parse", "HEAD:A.lean"], text=True
             ).strip()
 
-            cache_path = root / "cache" / "blobs.json"
+            cache_path = root / "cache" / "blobs.jsonl.gz"
             cache = viz_history.BlobCache(cache_path)
             # Missing SHA raises RuntimeError instead of IndexError and does not corrupt cache.
             with self.assertRaises(RuntimeError):
@@ -515,7 +515,7 @@ class HistoryCensusAndStatsHardeningTests(unittest.TestCase):
             cache.fill(repo, {real_sha})
             self.assertIn(real_sha, cache.data)
             self.assertTrue(cache_path.exists())
-            self.assertEqual([p.name for p in cache_path.parent.iterdir()], ["blobs.json"])
+            self.assertEqual([p.name for p in cache_path.parent.iterdir()], ["blobs.jsonl.gz"])
 
             # Non-zero git cat-file exit status raises RuntimeError.
             class FakeProc:
@@ -533,17 +533,17 @@ class HistoryCensusAndStatsHardeningTests(unittest.TestCase):
                 def kill(self):
                     pass
 
-            cache2 = viz_history.BlobCache(root / "cache" / "blobs2.json")
+            cache2 = viz_history.BlobCache(root / "cache" / "blobs2.jsonl.gz")
             with mock.patch.object(viz_history.subprocess, "Popen", return_value=FakeProc()):
                 with self.assertRaisesRegex(RuntimeError, "exited with status 128"):
                     cache2.fill(repo, {"a" * 40})
-            self.assertFalse((root / "cache" / "blobs2.json").exists())
+            self.assertFalse((root / "cache" / "blobs2.jsonl.gz").exists())
 
             # Failed atomic replace cleans up temporary file.
             with mock.patch.object(viz_history.os, "replace", side_effect=OSError("disk full")):
                 with self.assertRaises(OSError):
                     cache.save()
-            self.assertEqual([p.name for p in cache_path.parent.iterdir()], ["blobs.json"])
+            self.assertEqual([p.name for p in cache_path.parent.iterdir()], ["blobs.jsonl.gz"])
 
     def test_lean_census_atomic_compile_empty_stdout_and_retries(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -699,7 +699,7 @@ class HistoryCensusAndStatsHardeningTests(unittest.TestCase):
             # viz_history.read_commits passes --end-of-options and rejects option-like refs.
             with self.assertRaises(subprocess.CalledProcessError):
                 viz_history.read_commits(repo, "--all")
-            hist = viz_history.History(repo, ref="HEAD", cache=root / "viz_blobs.json")
+            hist = viz_history.History(repo, ref="HEAD", cache=root / "viz_blobs.jsonl.gz")
             self.assertEqual(hist.ref, "HEAD")
 
             # stats_build.daily_snapshots clamps epoch-0 timestamps and scales linearly.
