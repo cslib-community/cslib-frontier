@@ -20,12 +20,13 @@ import CslibFrontier.Tactic.UpdateSimp
 
 Specializes deterministic and randomized three-address-space Four-Russians elimination
 (`FourRussians.AddressSpace.StateTransition`) to two friendly-operation regimes, uniformly over
-`rm : ResizeMode` (`.fixed` and `.full`) for any persistent `.state` cell width `stateWidth ≥ w`:
+`rm : ResizeMode` (`.fixed` and `.full`) for any persistent `.state` cell width `stateWidth`
+(requiring `w ≤ stateWidth` only when initialization fits):
 
 1. **Log-width friendly (`Lc = 0`, `Lf = L`):** achieves `O((max M 1) ^ δ)` table space and
    initialization-build time whenever `L ≤ logWidth Cw M`, appending `[0, L, w]` to `C.initInput`
-   (requiring `Fits C.initInput.width w` and `Fits w (C.initInput.frontier + 3)` on `C.initInput`)
-   and preserving `¬ReadsWidth` on both `initCode` and `opCode`.
+   (requiring `Fits C.initInput.width w`, plus `Fits w (C.initInput.frontier + 3)` when
+   initialization fits) and preserving `¬ReadsWidth` on both `initCode` and `opCode`.
 2. **Full-word friendly (`Lc = 0`, `Lf = w`):** under `FullWordFriendly`, loads `(0, w, w)` directly
    via `initFullWordParamsCode` (lifted port-free via `Code.ofCodeRegOnly`, valid even when
    `initFrontier = 0`), leaving `C.initInput` unchanged with no `Fits` bound on `C.initInput`, and
@@ -82,8 +83,9 @@ private theorem logWidth_eps_pos (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) :
 
 /-- **Log-width friendly deterministic three-address-space Four-Russians elimination** (`Lc = 0`,
 `Lf = L`). Scopes `L ≤ logWidth Cw M` strictly to the `(extra L, build L)` bounds (independent of
-`Fits`), appends `[0, L, w]` to `C.initInput`, and preserves `¬ReadsWidth` on both `initCode` and
-`opCode`. -/
+`Fits`), guards `w ≤ stateWidth` and `Fits w (C.initInput.frontier + 3)` by
+`Fits w (wrapInitPeak ...)`, appends `[0, L, w]` to `C.initInput`, and preserves `¬ReadsWidth` on
+both `initCode` and `opCode`. -/
 theorem elimFriendly_space_stateTransition (F : MixedOpFamily) {rm : ResizeMode} {r_ds : ℕ}
     (P : DSCode rm (F.toBasis .standard none none) r_ds) (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) :
     ∃ (rAux aMax wMin K C_bd : ℕ) (len extra build : ℕ → ℕ)
@@ -96,8 +98,11 @@ theorem elimFriendly_space_stateTransition (F : MixedOpFamily) {rm : ResizeMode}
         ((build L : ℕ) : ℝ) ≤ (C_bd : ℝ) * (max M 1 : ℝ) ^ δ) ∧
       ∀ {D : StateTransitionSpec.{u, v, z}} {w stateWidth L : ℕ} {s₀ : D.State}
         (C : WordRAM.AddressSpace.StateTransitionImpl (capDSCode 0 L P) D w stateWidth s₀),
-        w ≤ stateWidth → max (aMax * L) wMin ≤ w →
-        Fits C.initInput.width w → Fits w (C.initInput.frontier + 3) →
+        (Fits w (wrapInitPeak rm (len L) (extra L) C.initFrontier C.initPeak) → w ≤ stateWidth) →
+        max (aMax * L) wMin ≤ w →
+        Fits C.initInput.width w →
+        (Fits w (wrapInitPeak rm (len L) (extra L) C.initFrontier C.initPeak) →
+          Fits w (C.initInput.frontier + 3)) →
         ∃ C' : WordRAM.AddressSpace.StateTransitionImpl P' D w stateWidth s₀,
           (∀ s, C'.spaceBound s = len L + C.spaceBound s) ∧
           (∀ s o, C'.peakSpaceBound s o = len L + C.peakSpaceBound s o) ∧
@@ -114,13 +119,17 @@ theorem elimFriendly_space_stateTransition (F : MixedOpFamily) {rm : ResizeMode}
   let ⟨rAux, aMax, _, wMin, K, C₀, len, extra, build, P', hnw1, hnw2, hbd, helim⟩ :=
     elimMixed_stateTransition F P (logWidth_eps_pos Cw hδ)
   ⟨rAux, aMax, wMin, K, 3 * C₀, len 0, extra 0, build 0, P', hnw1, hnw2,
-    fun L => (hbd 0 L).1, fun hL => friendly_rpow_pair hδ hL (hbd 0 _).2,
-    fun C hsw haw hw_in hfit => helim C hsw haw (fits_zero _) (fits_zero _) hw_in hfit⟩
+    fun L => (hbd 0 L).1, fun {L _} hL => by
+      have h0 := (hbd 0 L).2
+      simp only [Nat.mul_zero, pow_zero] at h0
+      exact ⟨bound_of_logWidth hδ hL h0.1, bound_of_logWidth hδ hL h0.2⟩,
+    fun C hsw haw hw_in hfit => helim C hsw haw (fits_zero _) hw_in hfit⟩
 
 /-- **Log-width friendly randomized three-address-space Four-Russians elimination** (`Lc = 0`,
 `Lf = L`). Scopes `L ≤ logWidth Cw M` strictly to the `(extra L, build L)` bounds (independent of
-`Fits`), appends `[0, L, w]` to `C.initInput`, and preserves `Seed`, `seedLaw`, `seedSlack`,
-`singleState`, and `¬ReadsWidth` on both `initCode` and `opCode`. -/
+`Fits`), guards `w ≤ stateWidth` and `Fits w (C.initInput.frontier + 3)` by
+`Fits w (wrapInitPeak ...)`, appends `[0, L, w]` to `C.initInput`, and preserves `Seed`, `seedLaw`,
+`seedSlack`, `singleState`, and `¬ReadsWidth` on both `initCode` and `opCode`. -/
 theorem elimFriendly_space_randStateTransition (F : MixedOpFamily) {rm : ResizeMode} {r_ds : ℕ}
     (P : DSCode rm (F.toBasis .standard none none) r_ds) (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) :
     ∃ (rAux aMax wMin K C_bd : ℕ) (len extra build : ℕ → ℕ)
@@ -133,8 +142,11 @@ theorem elimFriendly_space_randStateTransition (F : MixedOpFamily) {rm : ResizeM
         ((build L : ℕ) : ℝ) ≤ (C_bd : ℝ) * (max M 1 : ℝ) ^ δ) ∧
       ∀ {D : StateTransitionSpec.{u, v, z}} {w stateWidth L : ℕ} {s₀ : D.State}
         (C : Randomized.StateTransitionImpl (capDSCode 0 L P) D w stateWidth s₀),
-        w ≤ stateWidth → max (aMax * L) wMin ≤ w →
-        Fits C.initInput.width w → Fits w (C.initInput.frontier + 3) →
+        (Fits w (wrapInitPeak rm (len L) (extra L) C.initFrontier C.initPeak) → w ≤ stateWidth) →
+        max (aMax * L) wMin ≤ w →
+        Fits C.initInput.width w →
+        (Fits w (wrapInitPeak rm (len L) (extra L) C.initFrontier C.initPeak) →
+          Fits w (C.initInput.frontier + 3)) →
         ∃ C' : Randomized.StateTransitionImpl P' D w stateWidth s₀,
           C'.Seed = C.Seed ∧ HEq C'.seedLaw C.seedLaw ∧
           C'.seedSlack = C.seedSlack ∧ C'.singleState = C.singleState ∧
@@ -153,8 +165,11 @@ theorem elimFriendly_space_randStateTransition (F : MixedOpFamily) {rm : ResizeM
   let ⟨rAux, aMax, _, wMin, K, C₀, len, extra, build, P', hnw1, hnw2, hbd, helim⟩ :=
     elimMixed_randStateTransition F P (logWidth_eps_pos Cw hδ)
   ⟨rAux, aMax, wMin, K, 3 * C₀, len 0, extra 0, build 0, P', hnw1, hnw2,
-    fun L => (hbd 0 L).1, fun hL => friendly_rpow_pair hδ hL (hbd 0 _).2,
-    fun C hsw haw hw_in hfit => helim C hsw haw (fits_zero _) (fits_zero _) hw_in hfit⟩
+    fun L => (hbd 0 L).1, fun {L _} hL => by
+      have h0 := (hbd 0 L).2
+      simp only [Nat.mul_zero, pow_zero] at h0
+      exact ⟨bound_of_logWidth hδ hL h0.1, bound_of_logWidth hδ hL h0.2⟩,
+    fun C hsw haw hw_in hfit => helim C hsw haw (fits_zero _) hw_in hfit⟩
 
 private def loadFullWordParamsCode (rm : ResizeMode) (r_ds qTab mScr : ℕ) :
     Code (ThreeAddressSpaceSig (.readWrite rm)) .standard (r_ds + subAuxCount qTab mScr) :=
@@ -203,9 +218,10 @@ private theorem exists_fw_ctx (rm : ResizeMode) (F : MixedOpFamily)
       exact ⟨max_le (Nat.one_mul w).le hw0, hw0B, hprog⟩⟩
 
 /-- **Full-word (`L = w`) friendly deterministic three-address-space Four-Russians elimination**
-under `FullWordFriendly`. Leaves `C.initInput` unchanged, preserves `¬ReadsWidth` on `opCode`
-(`initCode` reads `w` via `initFullWordParamsCode`), and scopes `w ≤ logWidth Cw M` strictly to the
-`(extra w, build w)` bounds. -/
+under `FullWordFriendly`. Leaves `C.initInput` unchanged, guards `w ≤ stateWidth` by
+`Fits w (wrapInitPeak ...)`, preserves `¬ReadsWidth` on `opCode` (`initCode` reads `w` via
+`initFullWordParamsCode`), and scopes `w ≤ logWidth Cw M` strictly to the `(extra w, build w)`
+bounds. -/
 theorem elimFriendly_fullWord_stateTransition (F : MixedOpFamily)
     (hfull : ∀ j, FullWordFriendly (F.friendly j)) {rm : ResizeMode} {r_ds : ℕ}
     (P : DSCode rm (F.toBasis .standard none none) r_ds) (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) :
@@ -218,7 +234,8 @@ theorem elimFriendly_fullWord_stateTransition (F : MixedOpFamily)
         ((build w : ℕ) : ℝ) ≤ (C_bd : ℝ) * (max M 1 : ℝ) ^ δ) ∧
       ∀ {D : StateTransitionSpec.{u, v, z}} {w stateWidth : ℕ} {s₀ : D.State}
         (C : WordRAM.AddressSpace.StateTransitionImpl (capDSCode 0 w P) D w stateWidth s₀),
-        w ≤ stateWidth → wMin ≤ w →
+        (Fits w (wrapInitPeak rm (len w) (extra w) C.initFrontier C.initPeak) → w ≤ stateWidth) →
+        wMin ≤ w →
         ∃ C' : WordRAM.AddressSpace.StateTransitionImpl P' D w stateWidth s₀,
           (∀ s, C'.spaceBound s = len w + C.spaceBound s) ∧
           (∀ s o, C'.peakSpaceBound s o = len w + C.peakSpaceBound s o) ∧
@@ -240,17 +257,19 @@ theorem elimFriendly_fullWord_stateTransition (F : MixedOpFamily)
     wrapDSCode_op_not_readsWidth L hmB hmS _ 0, hlen, hbd, fun C hsw hwm => ?_⟩
   obtain ⟨haw, hw0, hprog⟩ := hpar hwm
   exact ⟨DSSim.liftDet C
-      (tableBankDSSim (inPad := []) L hmB hmS hsw haw hw0 hprog
-        (fun _ h => nomatch h) (fun h => nomatch h) (loadFullWordParamsCode_loads _))
+      (tableBankDSSim (inPad := []) L hmB hmS haw
+        (fun _ h => nomatch h) (fun _ _ hf => hsw hf) (fun _ _ _ => hw0) (fun _ _ _ => hprog)
+        (fun _ _ _ h => nomatch h) (fun _ _ _ => ⟨0, rfl, loadFullWordParamsCode_loads _⟩))
       (fun h => by cases rm <;> dsimp only [tableBankDSSim, wrapInitPeak] at h <;> fits)
       (fun _ _ _ _ _ h => ⟨h.of_le (Nat.le_add_left _ _), trivial⟩),
     fun _ => rfl, fun _ _ => rfl, rfl, rfl, le_rfl, rfl, fun _ _ => rfl,
     rfl, appendWords_nil C.initInput_bounded.2, rfl, rfl, rfl, rfl, fun _ => rfl⟩
 
 /-- **Full-word (`L = w`) friendly randomized three-address-space Four-Russians elimination** under
-`FullWordFriendly`. Leaves `C.initInput` unchanged, preserves `Seed`, `seedLaw`, `seedSlack`,
-`singleState`, and `¬ReadsWidth` on `opCode` (`initCode` reads `w` via `initFullWordParamsCode`),
-and scopes `w ≤ logWidth Cw M` strictly to the `(extra w, build w)` bounds. -/
+`FullWordFriendly`. Leaves `C.initInput` unchanged, guards `w ≤ stateWidth` by
+`Fits w (wrapInitPeak ...)`, preserves `Seed`, `seedLaw`, `seedSlack`, `singleState`, and
+`¬ReadsWidth` on `opCode` (`initCode` reads `w` via `initFullWordParamsCode`), and scopes
+`w ≤ logWidth Cw M` strictly to the `(extra w, build w)` bounds. -/
 theorem elimFriendly_fullWord_randStateTransition (F : MixedOpFamily)
     (hfull : ∀ j, FullWordFriendly (F.friendly j)) {rm : ResizeMode} {r_ds : ℕ}
     (P : DSCode rm (F.toBasis .standard none none) r_ds) (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) :
@@ -263,7 +282,8 @@ theorem elimFriendly_fullWord_randStateTransition (F : MixedOpFamily)
         ((build w : ℕ) : ℝ) ≤ (C_bd : ℝ) * (max M 1 : ℝ) ^ δ) ∧
       ∀ {D : StateTransitionSpec.{u, v, z}} {w stateWidth : ℕ} {s₀ : D.State}
         (C : Randomized.StateTransitionImpl (capDSCode 0 w P) D w stateWidth s₀),
-        w ≤ stateWidth → wMin ≤ w →
+        (Fits w (wrapInitPeak rm (len w) (extra w) C.initFrontier C.initPeak) → w ≤ stateWidth) →
+        wMin ≤ w →
         ∃ C' : Randomized.StateTransitionImpl P' D w stateWidth s₀,
           C'.Seed = C.Seed ∧ HEq C'.seedLaw C.seedLaw ∧
           C'.seedSlack = C.seedSlack ∧ C'.singleState = C.singleState ∧
@@ -288,8 +308,9 @@ theorem elimFriendly_fullWord_randStateTransition (F : MixedOpFamily)
     wrapDSCode_op_not_readsWidth L hmB hmS _ 0, hlen, hbd, fun C hsw hwm => ?_⟩
   obtain ⟨haw, hw0, hprog⟩ := hpar hwm
   exact ⟨DSSim.liftRand C
-      (tableBankDSSim (inPad := []) L hmB hmS hsw haw hw0 hprog
-        (fun _ h => nomatch h) (fun h => nomatch h) (loadFullWordParamsCode_loads _))
+      (tableBankDSSim (inPad := []) L hmB hmS haw
+        (fun _ h => nomatch h) (fun _ _ hf => hsw hf) (fun _ _ _ => hw0) (fun _ _ _ => hprog)
+        (fun _ _ _ h => nomatch h) (fun _ _ _ => ⟨0, rfl, loadFullWordParamsCode_loads _⟩))
       (K : ℝ≥0∞) K (by simp [tableBankDSSim, K]) (by simp [tableBankDSSim, K])
       (fun h => by cases rm <;> dsimp only [tableBankDSSim, wrapInitPeak] at h <;> fits)
       (fun _ _ _ _ _ _ h _ => ⟨h.of_le (Nat.le_add_left _ _), fun _ _ => trivial⟩),
@@ -765,7 +786,7 @@ theorem popcountStack (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) :
     exact ⟨hshift _ 1 (Nat.le_add_left 1 _) hex,
       by simpa only [Nat.mul_one, Nat.add_comm] using hshift _ K₀ (Nat.le_succ _) hbt⟩
   · obtain ⟨C', hsp, hpk, hif, hipk, hit, hip, hch, how, hii, hiol, henc, hol, hdec, hpot⟩ :=
-      helim (popcountStackRawImpl ((le_max_left 2 wMin₀).trans hwm)) le_rfl
+      helim (popcountStackRawImpl ((le_max_left 2 wMin₀).trans hwm)) (fun _ => le_rfl)
         ((le_max_right 2 wMin₀).trans hwm)
     refine ⟨C', fun s => by
         rw [hsp s]
@@ -949,11 +970,13 @@ private example :
   obtain ⟨C₁, _, hpk₁, _, hipk₁, _, _, hch₁, _, _, _, _, _, hdec₁, _⟩ :=
     hel₁ (popCellImpl .fixed (w := w₁) (stateWidth := w₁ + 2) (Lc := 1) (L := 4)
         (by omega) (by omega) (by omega))
-      (by omega) (by omega) (by fits) (show Fits w₁ 1 by fits) hw₁ (show Fits w₁ 4 by fits)
+      (fun _ => by omega) (by omega) (show Fits w₁ 1 by fits) hw₁
+      (fun _ => show Fits w₁ 4 by fits)
   obtain ⟨C₂, _, _, _, _, _, _, _, hipk₂, _⟩ :=
     hel₂ (popCellImpl .fixed (w := w₂) (stateWidth := w₂ + 2) (Lc := 1) (L := 4)
         (by omega) (by omega) (by omega)).toRandomized
-      (by omega) (by omega) (by fits) (show Fits w₂ 1 by fits) hw₂ (show Fits w₂ 4 by fits)
+      (fun _ => by omega) (by omega) (show Fits w₂ 1 by fits) hw₂
+      (fun _ => show Fits w₂ 4 by fits)
   have hle₁ := (hbd₁ 1 4).1
   have hle₂ := (hbd₂ 1 4).1
   have hfi₁ : Fits w₁ C₁.initPeak := by
@@ -1017,11 +1040,11 @@ private example :
   have hw₂ : Fits w₂ w₂ := fits_self w₂
   obtain ⟨C₁, _, _, _, hipk₁, hit₁, _⟩ :=
     hel₁ (popCellImpl .full (w := w₁) (Lc := 0) (L := 4) (by omega) le_rfl (by omega))
-      le_rfl (by omega) hw₁ (show Fits w₁ 4 by fits)
+      (fun _ => le_rfl) (by omega) hw₁ (fun _ => show Fits w₁ 4 by fits)
   obtain ⟨C₂, _, _, _, _, _, hpk₂, _, hipk₂, hit₂, _⟩ :=
     hel₂ (popCellImpl .fixed (w := w₂) (Lc := 0) (L := 4)
         (by omega) le_rfl (by omega)).toRandomized
-      le_rfl (by omega) hw₂ (show Fits w₂ 4 by fits)
+      (fun _ => le_rfl) (by omega) hw₂ (fun _ => show Fits w₂ 4 by fits)
   have hle₁ := hlen₁ 4
   have hle₂ := hlen₂ 4
   have hcp₁ : C₁.initPeak = 1 + ex₁ 4 := by
@@ -1110,7 +1133,7 @@ private example :
   obtain ⟨w, hw, hfit⟩ := exists_fits_sqrt (wMin := wm) (C_bd := Cbd) (slack := 2)
     (fun h => (hlog h).1)
   obtain ⟨C, _, _, _, _, _, hpk, _, hipk, _⟩ :=
-    hel (popcountStackRawImpl (w := w) (by omega)).toRandomized le_rfl
+    hel (popcountStackRawImpl (w := w) (by omega)).toRandomized (fun _ => le_rfl)
       ((le_max_right 4 wm).trans hw)
   have h11 : Fits w 11 := Fits.mono (by decide : Fits 4 11) ((le_max_left 4 wm).trans hw)
   have hle := hlen w
