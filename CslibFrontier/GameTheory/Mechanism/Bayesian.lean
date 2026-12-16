@@ -286,7 +286,7 @@ theorem IsDSIC.isBayesNash_id (hM : M.IsDSIC) (hμ : ∀ i, ∀ᵐ v ∂μ i, v 
     (hp : ∀ i z, 0 ≤ z →
       Integrable (fun w => M.payment (Function.update w i z) i) (Measure.pi μ)) :
     M.IsBayesNash μ h (fun _ v => v) :=
-  ⟨fun i => inferInstance, hμ, hx, hp,
+  ⟨fun _ => inferInstance, hμ, hx, hp,
     hM.interimOptimal_id (fun i => (hμ i).mono fun _ hv => hv.1) hx hp⟩
 
 /-- Bidder `i`'s expected payment is the expectation of its interim payment `pᵢ(vᵢ)` over its own

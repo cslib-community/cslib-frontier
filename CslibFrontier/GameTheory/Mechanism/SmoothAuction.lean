@@ -97,7 +97,7 @@ We instantiate this framework on the two canonical single-item auctions:
   unconditional `1 - 1 / e` price of anarchy of the first-price auction.
 * `Cslib.GameTheory.SingleParameter.Vickrey.utility_truthful_ge`,
   `Cslib.GameTheory.SingleParameter.Vickrey.welfare_ge_half_of_noOverbidding`,
-  `Cslib.GameTheory.SingleParameter.Vickrey.integral_welfare_ge_half_of_interimOptimal_noOverbidding`,
+  `Vickrey.integral_welfare_ge_half_of_interimOptimal_noOverbidding`,
   `Cslib.GameTheory.SingleParameter.Vickrey.exists_overbidding_isPureNash_welfare_zero`:
   `1 / 2` price of anarchy of the second-price auction under no-overbidding and zero-welfare
   overbidding pure Nash witness.
