@@ -196,8 +196,9 @@ theorem not_oneTimeSUFCMA_trivialOTS : ¬ trivialOTS.OneTimeSUFCMA := by
 /-! ### Concrete reductions, finite-control transfers, and sharp Lamport boundaries -/
 
 -- Concrete instantiation of `succWithin_inversionGame_sigKeyFunction_of_control`,
--- `exists_controlProfile_sigToOwfForgerBody`, and `succProbability_inversionGame_sigKeyFunction_le`
--- on `trivialSignatureScheme`.
+-- `polynomiallyBounded_sigToOwfControlProfile`, `withinAllQueries_sigToOwfForger`,
+-- `isOraclePPT_sigToOwfForger`, and `succProbability_inversionGame_sigKeyFunction_le` on
+-- `trivialSignatureScheme`.
 example :
     ∃ (kG sG cG dG : ℕ) (B₀ : Probability.ControlTime.ControlProfile),
       PolynomiallyBounded
@@ -265,11 +266,11 @@ example :
       (fun _ _ _ => by simp [evalConst, trivialSignatureScheme])
       hlaw hS (fun _ B => B) hctrl⟩
 
--- Existential Lamport bridge (`succProbability_eufOneTimeGame_lamport_le_of_controlWithin`):
--- negligible concrete `WithinInversionControl` error yields negligible (and eventually `< 1`)
--- forgery probability against any halting oracle forger with a polynomial clock envelope over
--- honest keys; concretely at `n = 7`, `dyadicSize (2 * 7) = 16` and `16 * (1 / 32) < 1` (while
--- blind guessing gives `2 ^ (-7) = 1 / 128 ≤ 1 / 32`).
+-- Existential Lamport bridge (`exists_succProbability_eufOneTimeGame_lamport_le_of_controlWithin`):
+-- negligible concrete `WithinInversionControl` error yields negligible forgery probability against
+-- any halting oracle forger with a polynomial clock envelope over honest keys (arithmetically, at
+-- `n = 7` the loss factor is `dyadicSize (2 * 7) = 16`, so an inversion bound `< 1 / 16` would make
+-- the bound `< 1`).
 example {f : List Bool → List Bool} (hf : ComputableInPolyTime f encBits encBits)
     {T : ℕ → ℕ → ℕ} {clock : ℕ → List Bool → ℕ} {A : Forger}
     (hA : Probability.ComputesOracleInTime (encProd encBits encBits) T A)
@@ -283,85 +284,63 @@ example {f : List Bool → List Bool} (hf : ComputableInPolyTime f encBits encBi
       WithinInversionControl ε)
     (hneg : ∀ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile →
       Negligible fun n => ε n B) :
-    Negligible (fun n =>
-        Game.succProbability (ProbComp.eval ((lamportScheme f hf).eufOneTimeGame A n))) ∧
-      (dyadicSize (2 * 7) : ℝ≥0) * (1 / 32 : ℝ≥0) < 1 := by
+    Negligible fun n =>
+      Game.succProbability (ProbComp.eval ((lamportScheme f hf).eufOneTimeGame A n)) := by
   obtain ⟨prof, hprof, hbound⟩ :=
-    succProbability_eufOneTimeGame_lamport_le_of_controlWithin hf hA hclock hle
+    exists_succProbability_eufOneTimeGame_lamport_le_of_controlWithin hf hA hclock hle
   have hscaled : Negligible fun n => (dyadicSize (2 * n) : ℝ≥0) * ε n prof :=
     (hneg prof hprof).polynomiallyBounded_mul
       (Probability.dyadicSize_polynomiallyBounded.comp
         ((PolynomiallyBounded.const 2).mul .id))
-  have hlamNeg := negligible_of_le hscaled fun n =>
-    hbound (fun _ _ h => by simp [h]) hconc n
-  have h14 : dyadicSize (2 * 7) = 16 := by decide
-  refine ⟨hlamNeg, ?_⟩
-  rw [h14]
-  norm_num
+  exact negligible_of_le hscaled fun n => hbound (fun _ _ h => by simp [h]) hconc n
 
 -- Sharp concrete attacks and refutations on `lamportScheme`:
--- `0`-query `n = 0` break (`lamportConstForger`), `0`-query right-inverse break
--- (`List.map Bool.not` at `n = 2`), unconditional `2`-query `eufCmaGame` break (`n = 2`,
--- refuting `EUFCMA`), and unconditional `1`-query framing-tail SUF-CMA break (`n = 1`).
+-- `0`-query `n = 0` break (`lamportConstForger` + `not_succWithin_eufOneTimeGame_lamport_zero`
+-- scoped to `m = 0`), `0`-query right-inverse break (`List.map Bool.not` at `n = 2`),
+-- unconditional `2`-query `eufCmaGame` break (`n = 2`, refuting `EUFCMA`), and unconditional
+-- `1`-query framing-tail SUF-CMA break (`n = 1`).
 example :
+    let invNot : ℕ → List Bool → List Bool := fun _ y => y.map Bool.not
     ¬ (lamportScheme id .id').EUFCMA ∧
-    ¬ (lamportScheme (List.map Bool.not) (by ppt)).EUFCMA ∧
+    Game.WithinAllQueries 0 0 lamportConstForger ∧
+    IsOraclePPT (encProd encBits encBits) lamportConstForger ∧
+    Game.succProbability
+      (ProbComp.eval ((lamportScheme id .id').eufOneTimeGame lamportConstForger 0)) = 1 ∧
     ¬ Game.SuccWithin
         (fun A m => ProbComp.eval ((lamportScheme id .id').eufOneTimeGame A m))
-        (fun m q F => q = 0 ∧ Game.WithinAllQueries m q F ∧ IsOraclePPT (encProd encBits encBits) F)
-        (fun _ _ => (1 / 2 : ℝ≥0)) ∧
-    ¬ Game.SuccWithin
-        (fun A m => ProbComp.eval
-          ((lamportScheme (List.map Bool.not) (by ppt)).eufOneTimeGame A m))
-        (fun m q F => q = 0 ∧ Game.WithinAllQueries m q F ∧ IsOraclePPT (encProd encBits encBits) F)
-        (fun _ _ => (1 / 2 : ℝ≥0)) ∧
-    ¬ Game.SuccWithin
-        (fun A m => ProbComp.eval ((lamportScheme id .id').eufCmaGame A m))
-        (fun m q F => q ≤ 2 ∧ Game.WithinAllQueries m q F ∧ IsOraclePPT (encProd encBits encBits) F)
-        (fun _ _ => (1 / 2 : ℝ≥0)) ∧
-    ¬ Game.SuccWithin
-        (fun (A : Forger) m => ProbComp.eval
-          (((lamportScheme (List.map Bool.not) (by ppt)).toScheme m).oneTimeSufCmaExperiment
-            (A.toTyped m)))
-        (fun m q F => q ≤ 1 ∧ Game.WithinAllQueries m q F ∧ IsOraclePPT (encProd encBits encBits) F)
-        (fun _ _ => (1 / 2 : ℝ≥0)) := by
+        Game.WithinAllQueries
+        (fun m _ => if m = 0 then (1 / 2 : ℝ≥0) else 1) ∧
+    Game.WithinAllQueries 2 0 (lamportRightInverseForger invNot) ∧
+    IsOraclePPT (encProd encBits encBits) (lamportRightInverseForger invNot) ∧
+    ProbComp.eval
+      ((lamportScheme (List.map Bool.not) (by ppt)).eufOneTimeGame
+        (lamportRightInverseForger invNot) 2) = PMF.pure true ∧
+    Game.WithinAllQueries 2 2 lamportTwoQueryForger ∧
+    IsOraclePPT (encProd encBits encBits) lamportTwoQueryForger ∧
+    ProbComp.eval ((lamportScheme id .id').eufCmaGame lamportTwoQueryForger 2) = PMF.pure true ∧
+    Game.WithinAllQueries 1 1 lamportMalleableForger ∧
+    IsOraclePPT (encProd encBits encBits) lamportMalleableForger ∧
+    ProbComp.eval
+      (((lamportScheme (List.map Bool.not) (by ppt)).toScheme 1).oneTimeSufCmaExperiment
+        (lamportMalleableForger.toTyped 1)) = PMF.pure true := by
+  intro invNot
   have hnot_ppt : ComputableInPolyTime (List.map Bool.not) encBits encBits := by ppt
-  let invNot : ℕ → List Bool → List Bool := fun _ y => y.map Bool.not
   have hinvNot_ppt : ComputableInPolyTime (fun p : ℕ × List Bool => invNot p.1 p.2)
       (encProd encUnary encBits) encBits := by
     dsimp only [invNot]; ppt
-  have hzero_one : Game.succProbability
-      (ProbComp.eval ((lamportScheme id .id').eufOneTimeGame lamportConstForger 0)) = 1 :=
-    succProbability_eufOneTimeGame_lamport_zero .id'
-  have hrinv_one : Game.succProbability (ProbComp.eval
-      ((lamportScheme (List.map Bool.not) hnot_ppt).eufOneTimeGame
-        (lamportRightInverseForger invNot) 2)) = 1 :=
-    Game.succProbability_eq_one_iff.mpr
-      (eval_eufOneTimeGame_lamportRightInverseForger_eq_one hnot_ppt invNot 2 fun x hx => by
-        simp [invNot, hx, List.map_map, Function.comp_def, Bool.not_not])
-  have htwo_one : Game.succProbability (ProbComp.eval
-      ((lamportScheme id .id').eufCmaGame lamportTwoQueryForger 2)) = 1 :=
-    Game.succProbability_eq_one_iff.mpr
-      (eval_eufCmaGame_lamportTwoQueryForger_eq_one .id' (n := 2) (by decide))
-  have hsuf_one : Game.succProbability (ProbComp.eval
-      (((lamportScheme (List.map Bool.not) hnot_ppt).toScheme 1).oneTimeSufCmaExperiment
-        (lamportMalleableForger.toTyped 1))) = 1 :=
-    Game.succProbability_eq_one_iff.mpr
-      (eval_oneTimeSufCmaExperiment_lamportMalleableForger_eq_one hnot_ppt (n := 1) (by decide))
-  refine ⟨not_eufCMA_lamport .id', not_eufCMA_lamport hnot_ppt,
-    Game.SuccWithin.not_of_lt 0 0 lamportConstForger
-      ⟨rfl, withinAllQueries_lamportConstForger 0, isOraclePPT_lamportConstForger⟩
-      (by rw [hzero_one]; norm_num),
-    Game.SuccWithin.not_of_lt 2 0 (lamportRightInverseForger invNot)
-      ⟨rfl, withinAllQueries_lamportRightInverseForger invNot 2,
-        isOraclePPT_lamportRightInverseForger hinvNot_ppt⟩
-      (by rw [hrinv_one]; norm_num),
-    Game.SuccWithin.not_of_lt 2 2 lamportTwoQueryForger
-      ⟨le_rfl, withinAllQueries_lamportTwoQueryForger 2, isOraclePPT_lamportTwoQueryForger⟩
-      (by rw [htwo_one]; norm_num),
-    Game.SuccWithin.not_of_lt 1 1 lamportMalleableForger
-      ⟨le_rfl, withinAllQueries_lamportMalleableForger 1, isOraclePPT_lamportMalleableForger⟩
-      (by rw [hsuf_one]; norm_num)⟩
+  refine ⟨not_eufCMA_lamport .id', withinAllQueries_lamportConstForger 0,
+    isOraclePPT_lamportConstForger, succProbability_eufOneTimeGame_lamport_zero .id',
+    not_succWithin_eufOneTimeGame_lamport_zero .id' 0
+      (withinAllQueries_lamportConstForger 0) (by norm_num),
+    withinAllQueries_lamportRightInverseForger invNot 2,
+    isOraclePPT_lamportRightInverseForger hinvNot_ppt,
+    eval_eufOneTimeGame_lamportRightInverseForger_eq_pure_true hnot_ppt invNot 2
+      fun x hx => by simp [invNot, hx, List.map_map, Function.comp_def, Bool.not_not],
+    withinAllQueries_lamportTwoQueryForger 2, isOraclePPT_lamportTwoQueryForger,
+    eval_eufCmaGame_lamportTwoQueryForger_eq_pure_true .id' (n := 2) (by decide),
+    withinAllQueries_lamportMalleableForger 1, isOraclePPT_lamportMalleableForger,
+    eval_oneTimeSufCmaExperiment_lamportMalleableForger_eq_pure_true hnot_ppt (n := 1)
+      (by decide)⟩
 
 /-! ### Concrete one-time SUF/EUF transfers, `1`-query malleability, and `0`-query breaks -/
 
