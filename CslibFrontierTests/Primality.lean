@@ -184,7 +184,7 @@ example : ZMod.unitOfCoprime 8 (by norm_num : Nat.Coprime 8 9) ∈ ZMod.eulerLia
   have h := (SolovayStrassen.passes_eq_true_iff 9 8).1 (by decide)
   exact h.2
 
--- Edge inputs (`0`, `1`, `2`, even `10`) and concrete `9`-bit-length (`8`-coin) words on `9`:
+-- Edge inputs (`0`, `1`, `2`, even `10`) and concrete `8`-coin (`2 * |9| = 2 * 4`) words on `9`:
 -- value `1` gives witness base `2` (accepted), value `7` gives Euler liar base `8` (rejected).
 example : SolovayStrassen.verifier (0, []) = true ∧ SolovayStrassen.verifier (1, []) = true := by
   decide

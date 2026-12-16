@@ -24,10 +24,11 @@ of `2 |n|` bits on an odd candidate `n > 2`, form the base `1 + (ofBits r mod (n
 
 Reducing a uniform `2 |n|`-bit word modulo `n - 1` hits each residue `v < n - 1` at least
 `2 ^ (2 |n|) / (n - 1)` times and at most `2 ^ (2 |n|) / (n - 1) + 1` times. Because
-`2 ^ (2 |n|) ≥ n ^ 2`, the modular-reduction bias is absorbed whenever at most `(n - 2) / c`
-residues pass the round (`mul_card_filter_ofBits_mod_le`). Wrapping any round test with one-sided
-error on odd primes and at most `(n - 2) / 2` passing bases on odd composites yields a
-`DecidesWithOneSidedError` verifier for `{n | ¬ n.Prime}` (`decidesWithOneSidedError_of_round`).
+`2 ^ (2 |n|) ≥ n ^ 2`, the modular-reduction bias is absorbed whenever
+`c * #{v < n - 1 | p v = true} ≤ n - 2` (`mul_card_filter_ofBits_mod_le`, yielding
+`c * #{r | p (ofBits r % (n - 1)) = true} ≤ 2 ^ (2 |n|)` for all `c : ℕ`). Wrapping any round test
+with one-sided error on odd primes and at most `(n - 2) / 2` passing bases on odd composites yields
+a `DecidesWithOneSidedError` verifier for `{n | ¬ n.Prime}` (`decidesWithOneSidedError_of_round`).
 
 ## Main results
 
@@ -104,10 +105,11 @@ private theorem succ_mul_pred_le {Q N : ℕ} (h : N - 1 ≤ Q) : (Q + 1) * (N - 
   · rw [Nat.add_sub_cancel] at h ⊢
     nlinarith
 
-/-- For `1 < n` and any predicate `p : ℕ → Bool` satisfied by at most `(n - 2) / c` residues in
-`{0, …, n - 2}`, at most `2 ^ (2 * n.size) / c` words of `2 * n.size` bits reduce modulo `n - 1`
-into `{v | p v = true}`. The modular-reduction bias is absorbed because `2 ^ (2 * n.size) ≥ n ^ 2`.
--/
+/-- For `1 < n`, any `c : ℕ`, and any predicate `p : ℕ → Bool` with
+`c * #{v < n - 1 | p v = true} ≤ n - 2`, `c` times the number of `2 * n.size`-bit words reducing
+modulo `n - 1` into `{v | p v = true}` is at most `2 ^ (2 * n.size)` (holding trivially at
+`c = 0`, and corresponding to `(n - 2) / c` and `2 ^ (2 * n.size) / c` for `c > 0`). The
+modular-reduction bias is absorbed because `2 ^ (2 * n.size) ≥ n ^ 2`. -/
 theorem mul_card_filter_ofBits_mod_le {c n : ℕ} (h1 : 1 < n) {p : ℕ → Bool}
     (hle : c * ((Finset.range (n - 1)).filter fun v => p v = true).card ≤ n - 2) :
     c * (Finset.univ.filter fun r : Fin (2 * n.size) → Bool =>

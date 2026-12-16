@@ -157,6 +157,7 @@ import CslibFrontierResults.Entries.UnrestrictedThreeSumWordRAM
 import CslibFrontierResults.Entries.EditDistance
 import CslibFrontierResults.Entries.PCRProjection
 import CslibFrontierResults.Entries.MonotoneRealCliqueColoring
+import CslibFrontierResults.Entries.SolovayStrassen
 import CslibFrontierResults.Entries.SignedHypercontractivity
 import CslibFrontierResults.Entries.SaksWigdersonAndOrTree
 import CslibFrontierResults.Entries.SponsoredSearch

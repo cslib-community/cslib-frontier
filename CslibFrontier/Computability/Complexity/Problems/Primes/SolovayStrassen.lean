@@ -17,22 +17,24 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# The Solovay–Strassen test: PRIMES is in coRP
+# The Solovay–Strassen primality verifier
 
-The Solovay–Strassen test [Solovay and Strassen][SolovayStrassen1977] is a polynomial-time
-verifier that puts the non-primes (composite numbers, `0`, and `1`), given in binary, in `RP`, and
-so the primes in `coRP`. On an odd `n > 2`, it reads a random word `r` of `2 |n|` bits (where `|n|`
-is the binary length of `n`), takes the base `a = 1 + (ofBits r mod (n - 1))` in `[1, n - 1]`, and
-accepts, declaring `n` composite, when `a` fails the Solovay–Strassen round
-(`SolovayStrassen.passes n a`). Numbers below `2` and even numbers other than `2` are accepted
-outright, and `2` is rejected.
+The Solovay–Strassen test [Solovay and Strassen][SolovayStrassen1977] (Abstract, *SIAM J. Comput.*
+6(1), 1977, p. 84, public abstract at DOI `10.1137/0206006`) is a polynomial-time one-sided-error
+verifier for the non-primes (composite numbers, `0`, and `1`) given in binary (`encNat`), placing
+the non-primes in `RP` and the primes in `coRP`. On an odd `n > 2`, it reads a random word `r` of
+`2 |n|` bits (where `|n|` is the binary length of `n`), takes the base
+`a = 1 + (ofBits r mod (n - 1))` in `[1, n - 1]`, and accepts, declaring `n` composite, when `a`
+fails the Solovay–Strassen round (`SolovayStrassen.passes n a`). Numbers below `2` and even
+numbers other than `2` are accepted outright, and `2` is rejected.
 
 One round `SolovayStrassen.passes n a` checks BOTH `Nat.gcd a n = 1` AND Euler's congruence
 `a ^ ((n - 1) / 2) ≡ J(a | n) (mod n)`, where `J(a | n)` is computed by the counted binary
 reciprocity loop (`Turing.MultiTapeTM.BinaryJacobi`) and modular exponentiation by `powMod`. The
-coprimality check is essential for correctness, not merely an optimization: `ZMod.eulerLiars n`
-consists only of units, whereas a non-unit can satisfy Euler's congruence modulo a non-squarefree
-composite (for example, `3 ^ 4 ≡ 0 = J(3 | 9) (mod 9)`).
+coprimality check matches `gcd(a, n) = 1` in [SolovayStrassen1977] and is essential for
+correctness, not merely an optimization: `ZMod.eulerLiars n` consists only of units, whereas a
+non-unit can satisfy Euler's congruence modulo a non-squarefree composite (for example,
+`3 ^ 4 ≡ 0 = J(3 | 9) (mod 9)`).
 
 * A prime is never accepted: every base `1 ≤ a < p` modulo an odd prime `p` is coprime to `p` and
   an Euler liar by Euler's criterion (`ZMod.eulerLiars_eq_top`).
@@ -42,10 +44,32 @@ composite (for example, `3 ^ 4 ≡ 0 = J(3 | 9) (mod 9)`).
   modular-reduction bias (`Primes.decidesWithOneSidedError_of_round`), in place of the idealized
   uniform base draw over `{1, …, n - 1}`.
 
-Membership of the primes in `coRP` also follows from Miller–Rabin
-(`Cslib.Complexity.MillerRabin.primes_mem_coRP`) and from AKS (`Cslib.Complexity.primes_mem_P` with
-`P_subset_coRP`). This module exhibits the explicit Solovay–Strassen verifier, its polynomial-time
-certificate, and its one-sided error analysis independently of both.
+## Source mapping and model conventions
+
+Compared with the single-round specification in the public abstract of [SolovayStrassen1977]
+(*SIAM J. Comput.* 6(1), 1977, p. 84, DOI `10.1137/0206006`; the 2-page journal body pp. 84–85,
+the 1978 erratum *SIAM J. Comput.* 7(1):118, DOI `10.1137/0207009`, and the textbook exposition
+[MotwaniRaghavan95] §14.6 are paywalled and not inspected directly):
+
+* **Total binary input domain:** Solovay–Strassen states the test on odd integers `n`. Here
+  `verifier` accepts arbitrary binary naturals (`encNat`), handling `n < 2` and even `n`
+  deterministically (`2` rejected, other even `n` and `n < 2` accepted).
+* **Fixed-length coin reduction:** in place of an idealized uniform draw over `{1, …, n - 1}`,
+  `verifier` consumes `2 |n|` fair coin bits (`2 * Polynomial.X`) and reduces via
+  `1 + (ofBits r % (n - 1))`, absorbing the modular bias via `2 ^ (2 |n|) ≥ n ^ 2`.
+* **Single-round error bound:** `decidesWithOneSidedError` establishes the single-round error
+  `0` on primes and `≤ 1/2` on non-primes (`DecidesWithOneSidedError`). Repeating independently
+  `m` times to reach error `≤ 2 ^ (-m)` is provided generically by `Cslib.Complexity` `RP`
+  amplification rather than re-proved here.
+* **Runtime model:** `passes_polyTime` and `verifier_polyTime` certify multi-tape Turing machine
+  polynomial time (`ComputableInPolyTime`) on `encNat` and `encBits`, rather than the abstract's
+  `< 6 log₂ n` multiprecision-operation count.
+
+The `Prop`-valued class membership `{n : ℕ | n.Prime} ∈ coRP encNat` is already stated as
+`Cslib.Complexity.MillerRabin.primes_mem_coRP` (and also follows from AKS via
+`Cslib.Complexity.primes_mem_P` with `P_subset_coRP`). This module exhibits the explicit
+Solovay–Strassen verifier, its polynomial-time certificate, and its one-sided error analysis
+independently of both.
 
 ## Main definitions
 
@@ -61,12 +85,13 @@ certificate, and its one-sided error analysis independently of both.
   liars (`ZMod.eulerLiars n`).
 * `Cslib.Complexity.SolovayStrassen.decidesWithOneSidedError`: the verifier decides the non-primes
   with one-sided error, using `2 |n|` random bits.
-* `Cslib.Complexity.SolovayStrassen.primes_mem_coRP`: the primes are in `coRP`.
 
 ## References
 
 * [R. Solovay, V. Strassen, *A Fast Monte-Carlo Test for Primality*][SolovayStrassen1977]
-* [R. Motwani, P. Raghavan, *Randomized Algorithms*][MotwaniRaghavan95]
+  (Abstract, *SIAM J. Comput.* 6(1), 1977, p. 84, DOI `10.1137/0206006`)
+* [R. Motwani, P. Raghavan, *Randomized Algorithms*][MotwaniRaghavan95] (secondary textbook
+  context, §14.6, paywalled)
 -/
 
 public section
@@ -139,39 +164,24 @@ theorem passes_eq_true_iff (n a : ℕ) :
       subst ha
       simp [powMod]
   · have : NeZero n := ⟨hn.ne'⟩
-    have hJlt : (J((a : ℤ) | n) % (n : ℤ)).toNat < n := by
-      have hpos : (0 : ℤ) < (n : ℤ) := Int.natCast_pos.2 hn
-      have := Int.emod_lt_of_pos (J((a : ℤ) | n)) hpos
-      have := Int.emod_nonneg (J((a : ℤ) | n)) hpos.ne'
-      omega
-    have hJcast :
-        (((J((a : ℤ) | n) % (n : ℤ)).toNat : ℕ) : ZMod n) = (J((a : ℤ) | n) : ZMod n) := by
-      rw [← Int.cast_natCast,
-        Int.toNat_of_nonneg (Int.emod_nonneg _ (Int.natCast_ne_zero.2 hn.ne')), ZMod.intCast_mod]
-    have hpowlt : powMod n a ((n - 1) / 2) < n := by
-      rw [powMod_of_ne_zero hn.ne']
-      exact Nat.mod_lt _ hn
-    constructor
-    · rintro ⟨hcop, hcong⟩
-      refine ⟨hcop, ZMod.mem_eulerLiars.2 ?_⟩
-      have hcast := congrArg (Nat.cast : ℕ → ZMod n) hcong
-      rw [natCast_powMod hn.ne', hJcast] at hcast
-      rw [ZMod.coe_unitOfCoprime, ZMod.val_natCast, Int.natCast_emod, ← jacobiSym.mod_left]
-      exact hcast
-    · rintro ⟨hcop, hmem⟩
-      refine ⟨hcop, ?_⟩
-      have hliar := ZMod.mem_eulerLiars.1 hmem
-      rw [ZMod.coe_unitOfCoprime, ZMod.val_natCast, Int.natCast_emod, ← jacobiSym.mod_left] at hliar
-      have hcast : ((powMod n a ((n - 1) / 2) : ℕ) : ZMod n) =
-          (((J((a : ℤ) | n) % (n : ℤ)).toNat : ℕ) : ZMod n) := by
-        rw [natCast_powMod hn.ne', hJcast]
-        exact hliar
-      have hmod := (ZMod.natCast_eq_natCast_iff' _ _ _).1 hcast
-      rwa [Nat.mod_eq_of_lt hpowlt, Nat.mod_eq_of_lt hJlt] at hmod
+    have hpow : powMod n a ((n - 1) / 2) = ((a : ZMod n) ^ ((n - 1) / 2)).val := by
+      rw [powMod_of_ne_zero hn.ne', ← Nat.cast_pow, ZMod.val_natCast]
+    have hjac : (J((a : ℤ) | n) % (n : ℤ)).toNat = (J((a : ℤ) | n) : ZMod n).val := by
+      rw [← ZMod.val_intCast, Int.toNat_natCast]
+    rw [hpow, hjac, (ZMod.val_injective n).eq_iff]
+    change Nat.Coprime a n ∧ _ ↔ _
+    rw [← exists_prop]
+    exact exists_congr fun _ => by
+      rw [ZMod.mem_eulerLiars, ZMod.coe_unitOfCoprime, ZMod.val_natCast, Int.natCast_emod,
+        ← jacobiSym.mod_left]
 
 /-- **The Solovay–Strassen test** decides the non-primes with one-sided error, reading `2 |n|`
-random bits on the input `n`: `0`, `1`, and even composites are always accepted, an odd composite
-is accepted on at least half of the random words, and a prime on none. -/
+random bits on the binary input `n`: every non-prime (including `0`, `1`, and even composites,
+which `verifier` accepts outright, and every odd composite) is accepted on at least half of the
+random words, and no prime is accepted. Together with `verifier_polyTime`, this formalizes the
+single-round Solovay–Strassen test [SolovayStrassen1977] (Abstract, p. 84, DOI
+`10.1137/0206006`) using `2 |n|`-bit modular base reduction in place of an ideal uniform draw on
+`{1, …, n - 1}`. -/
 theorem decidesWithOneSidedError :
     DecidesWithOneSidedError encNat (2 * Polynomial.X) verifier {n | ¬ n.Prime} := by
   refine Primes.decidesWithOneSidedError_of_round (round := passes) (fun n hodd h1 hn => ?_)
@@ -207,10 +217,9 @@ theorem decidesWithOneSidedError :
       rw [ZMod.eulerLiars_eq_top (by obtain ⟨k, rfl⟩ := hodd; omega)]
       trivial⟩
 
-/-- **PRIMES is in coRP**, by the Solovay–Strassen test. This membership also follows from
-Miller–Rabin (`MillerRabin.primes_mem_coRP`) and from AKS (`primes_mem_P` with `P_subset_coRP`);
-this proof uses only the Solovay–Strassen verifier. -/
-theorem primes_mem_coRP : {n : ℕ | n.Prime} ∈ coRP encNat := by
+-- Compile-time check that `verifier_polyTime` and `decidesWithOneSidedError` place `PRIMES` in
+-- `coRP encNat` independently of `MillerRabin.primes_mem_coRP` and AKS (`primes_mem_P`).
+example : {n : ℕ | n.Prime} ∈ coRP encNat := by
   rw [mem_coRP, Set.compl_ofPred]
   exact ⟨_, _, verifier_polyTime, decidesWithOneSidedError⟩
 
