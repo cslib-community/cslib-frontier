@@ -2451,7 +2451,6 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.
 public import CslibFrontier.Foundations.NumberTheory.ZsigmondyWolstenholmeAndPepinKorselt
 public import CslibFrontier.MachineLearning.StatisticalQuery.Distributional.StatDim
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Implementation
-public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.Concrete
 public import CslibFrontier.Computability.Circuit.Monotone.BipartiteMatching.Negative
 public import CslibFrontier.Crypto.Primitives.Garbling.Projective
 public import CslibFrontier.Computability.GenericRAM.Signed

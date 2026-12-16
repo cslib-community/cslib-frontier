@@ -14,8 +14,8 @@ import CslibFrontier.Computability.Probabilistic.BoundedUniform
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.HybridInterval
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
@@ -27,20 +27,19 @@ Original library infrastructure equipping `Cslib.Crypto.Encryption.bitwiseEncryp
 `(keyGen, encrypt)` with:
 
 1. **Zero-loss single-bit converse** (`singleToWordAdversary`, `indcpa_of_indcpaOn_bitwiseEncrypt`).
-2. **Finite-control stage composition** (`SampleKeepStageOverhead`, `BitwiseStageOverhead`,
-   `exists_withinControlProfile_sampleKeepPrepPost`) built directly on
-   `ControlTime.exists_withinControlProfile_samplePrepare` and
-   `ControlTime.exists_withinControlProfile_keepPrepPost`.
-3. **Exact dyadic finite-control transfer** (`exists_withinStageControl_bitwiseToSingle`,
+2. **Bitwise finite-control stage overheads** (`BitwiseStageOverhead`), built from
+   `ControlTime.SampleKeepStageOverhead` and
+   `ControlTime.exists_withinControlProfile_sampleKeepPrepPost`.
+3. **Zero-error dyadic finite-control transfer** (`exists_withinStageControl_bitwiseToSingle`,
    `indcpaControlWithin_bitwiseEncrypt`): lifts single-bit finite-control security
-   (`WithinStageControl encBool`) through `bitwiseToSingle` with exact multiplicative loss
+   (`WithinStageControl encBool`) through `bitwiseToSingle` with multiplicative loss
    `dyadicSize (maxLen n)` and zero additive error.
 4. **Direct non-dyadic bounded-rejection transfer** (`bitwiseToSingleInterval`,
    `exists_withinStageControl_bitwiseToSingleInterval`, `isPPT_bitwiseToSingleInterval`,
    `advantage_bitwiseEncrypt_interval_le`, `indcpaControlWithin_bitwiseEncrypt_interval`): direct
    `m₀ → m₁` coordinate hybrid via `ProbComp.sampleUniformInterval` paying
-   `maxLen n * ε₁ + (2 ^ attempts n)⁻¹`, beating `dyadicSize (maxLen n) * ε₁` whenever
-   `(2 ^ attempts n)⁻¹ < (dyadicSize (maxLen n) - maxLen n) * ε₁`.
+   `maxLen n * ε₁ + (2 ^ attempts n)⁻¹`, beating `dyadicSize (maxLen n) * ε₁` at any common
+   scalar `ε₁` whenever `(2 ^ attempts n)⁻¹ < (dyadicSize (maxLen n) - maxLen n) * ε₁`.
 5. **Asymptotic recovery** (`indcpaOn_bitwiseEncrypt_of_controlWithin`,
    `wordINDCPA_bitwiseEncrypt_of_controlWithin`) and **equal-length necessity refutation**
    (`lengthDiffWordAdversary`, `isPPT_lengthDiffWordAdversary`,
@@ -50,8 +49,7 @@ Original library infrastructure equipping `Cslib.Crypto.Encryption.bitwiseEncryp
 
 * `Cslib.Crypto.Encryption.singleToWordAdversary`: lifts any single-bit `Adversary` to a `1`-bit
   `WordAdversary`.
-* `Cslib.Crypto.Encryption.SampleKeepStageOverhead`,
-  `Cslib.Crypto.Encryption.BitwiseStageOverhead`: bundled finite-control overhead constants for
+* `Cslib.Crypto.Encryption.BitwiseStageOverhead`: bundled finite-control overhead constants for
   `samplePrepareControlProfile ∘ keepPrepPostControlProfile` stage lifts.
 * `Cslib.Crypto.Encryption.bitwiseToSingleInterval`: direct `m₀ → m₁` coordinate hybrid reduction
   sampling the coordinate with `ProbComp.sampleUniformInterval`.
@@ -63,11 +61,10 @@ Original library infrastructure equipping `Cslib.Crypto.Encryption.bitwiseEncryp
 * `Cslib.Crypto.Encryption.isPPT_singleToWordAdversary`,
   `Cslib.Crypto.Encryption.eval_gameOn_singleToWordAdversary`,
   `Cslib.Crypto.Encryption.indcpa_of_indcpaOn_bitwiseEncrypt`: zero-loss single-bit converse.
-* `Cslib.Crypto.Encryption.exists_withinControlProfile_sampleKeepPrepPost`: reusable finite-control
-  composition of `samplePrepare` with `keepPrepPost`.
 * `Cslib.Crypto.Encryption.exists_withinStageControl_bitwiseToSingle`,
-  `Cslib.Crypto.Encryption.indcpaControlWithin_bitwiseEncrypt`: adversary- and error-independent
-  finite-control lift and exact `dyadicSize (maxLen n) * ε₁` concrete transfer.
+  `Cslib.Crypto.Encryption.indcpaControlWithin_bitwiseEncrypt`: adversary-, `n`-, and
+  `B`-independent finite-control lift and zero-error `dyadicSize (maxLen n) * ε₁` concrete
+  transfer.
 * `Cslib.Crypto.Encryption.exists_withinStageControl_bitwiseToSingleInterval`,
   `Cslib.Crypto.Encryption.isPPT_bitwiseToSingleInterval`,
   `Cslib.Crypto.Encryption.advantage_bitwiseEncrypt_interval_le`,
@@ -78,8 +75,8 @@ Original library infrastructure equipping `Cslib.Crypto.Encryption.bitwiseEncryp
   `WordINDCPA` recovery from negligible finite-control single-bit bounds.
 * `Cslib.Crypto.Encryption.isPPT_lengthDiffWordAdversary`,
   `Cslib.Crypto.Encryption.advantage_game_bitwiseEncrypt_lengthDiff_eq_one`,
-  `Cslib.Crypto.Encryption.not_indcpaOf_bitwiseEncrypt`: equal-length admissibility is necessary
-  for `bitwiseEncrypt` on every `(keyGen, encrypt)`.
+  `Cslib.Crypto.Encryption.not_indcpaOf_bitwiseEncrypt`: unrestricted `INDCPAOf encBits` fails
+  for `bitwiseEncrypt` on every `(keyGen, encrypt)` via `([], [false])`.
 
 ## References
 
@@ -161,39 +158,7 @@ theorem indcpa_of_indcpaOn_bitwiseEncrypt
     eval_gameOn_singleToWordAdversary valid keyGen encrypt D true _ (h1 _)] using
     h (singleToWordAdversary D) (isPPT_singleToWordAdversary hD)
 
-/-! ### Reusable `samplePrepare ∘ keepPrepPost` finite-control stage overheads -/
-
-/-- Finite-control overhead constants for one stage lifted through
-`samplePrepareControlProfile ∘ keepPrepPostControlProfile`. -/
-structure SampleKeepStageOverhead where
-  /-- Extra tapes for `keep`/`prepare`/`post`. -/
-  kPrep : ℕ
-  /-- Extra control states for `keep`/`prepare`/`post`. -/
-  sPrep : ℕ
-  /-- Polynomial coefficient for `keepPrepPostSteps`. -/
-  cPrep : ℕ
-  /-- Polynomial degree for `keepPrepPostSteps`. -/
-  dPrep : ℕ
-  /-- Extra tapes for leading `samplePrepare`. -/
-  kSamp : ℕ
-  /-- Extra control states for leading `samplePrepare`. -/
-  sSamp : ℕ
-  /-- Polynomial coefficient for `samplePrepareSteps`. -/
-  cSamp : ℕ
-  /-- Polynomial degree for `samplePrepareSteps`. -/
-  dSamp : ℕ
-
-/-- Lift a `ControlProfile` through `SampleKeepStageOverhead`. -/
-@[expose] def SampleKeepStageOverhead.controlProfile (ov : SampleKeepStageOverhead)
-    (B : ControlProfile) : ControlProfile :=
-  samplePrepareControlProfile ov.kSamp ov.sSamp ov.cSamp ov.dSamp
-    (keepPrepPostControlProfile ov.kPrep ov.sPrep ov.cPrep ov.dPrep B)
-
-/-- Polynomial closure of `SampleKeepStageOverhead.controlProfile`. -/
-theorem SampleKeepStageOverhead.polynomiallyBounded_profile (ov : SampleKeepStageOverhead)
-    {B : ControlProfile} (hB : PolynomiallyBounded B.profile) :
-    PolynomiallyBounded (ov.controlProfile B).profile :=
-  polynomiallyBounded_samplePrepareSteps (polynomiallyBounded_keepPrepPostSteps hB)
+/-! ### Bitwise finite-control stage overheads -/
 
 /-- Paired `(choose, guess)` finite-control overheads for bitwise-to-single-bit reductions. -/
 structure BitwiseStageOverhead where
@@ -220,35 +185,7 @@ theorem BitwiseStageOverhead.polynomiallyBounded_guess (ov : BitwiseStageOverhea
     PolynomiallyBounded (ov.controlProfile B).guess.profile :=
   ov.guess.polynomiallyBounded_profile hB
 
-/-- Compose `ControlTime.exists_withinControlProfile_samplePrepare` with
-`ControlTime.exists_withinControlProfile_keepPrepPost` for any stage of the form
-`samp x >>= fun m => stage (prep (x, m)) >>= fun res => pure (post ((x, m), res))`. -/
-theorem exists_withinControlProfile_sampleKeepPrepPost
-    {X M I C Out : Type} {encX : X ↪ List Bool} {encM : M ↪ List Bool}
-    {encI : I ↪ List Bool} {encC : C ↪ List Bool} {encOut : Out ↪ List Bool}
-    {samp : X → ProbComp M} {prep : X × M → I} {post : (X × M) × C → Out}
-    (hsamp : IsPPTOn encX encM samp)
-    (hprep : ComputableInPolyTime prep (encProd encX encM) encI)
-    (hpost : ComputableInPolyTime post (encProd (encProd encX encM) encC) encOut) :
-    ∃ ov : SampleKeepStageOverhead,
-      ∀ (n : ℕ) (B : ControlProfile) (stage : I → ProbComp C),
-        WithinControlProfile encI encC n B stage →
-        WithinControlProfile encX encOut n (ov.controlProfile B)
-          (fun x => do
-            let m ← samp x
-            let res ← stage (prep (x, m))
-            return post ((x, m), res)) := by
-  obtain ⟨k₁, s₁, c₁, d₁, _, _, h1⟩ :=
-    exists_withinControlProfile_keepPrepPost
-      (ComputableInPolyTime.of_eq (f := id) (encIn := encProd encX encM) fun _ => rfl)
-      hprep hpost
-  obtain ⟨k₂, s₂, c₂, d₂, _, _, h2⟩ :=
-    exists_withinControlProfile_samplePrepare hsamp
-      (ComputableInPolyTime.of_eq (f := id) (encIn := encProd encX encM) fun _ => rfl)
-  exact ⟨⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂⟩, fun n B stage hstage =>
-    h2 n _ _ (h1 n B stage hstage)⟩
-
-/-! ### Exact dyadic finite-control transfer via `bitwiseToSingle` -/
+/-! ### Zero-error dyadic finite-control transfer via `bitwiseToSingle` -/
 
 private theorem exists_withinControlProfile_bitwiseToSingle_guess
     {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
@@ -263,13 +200,13 @@ private theorem exists_withinControlProfile_bitwiseToSingle_guess
             (bitwiseToSingle valid encrypt maxLen adversary).guess k st ct) := by
   obtain ⟨samp, prep, post, hsamp, hprep, hpost, hdecomp⟩ :=
     exists_bitwiseToSingle_guess_decomp hencrypt
-  obtain ⟨ovG, hG⟩ := exists_withinControlProfile_sampleKeepPrepPost hsamp hprep hpost
+  obtain ⟨ovG, _, _, _, _, hG⟩ := exists_withinControlProfile_sampleKeepPrepPost hsamp hprep hpost
   exact ⟨ovG, fun valid maxLen n adversary B hguess =>
     (hG n B (fun ⟨k, st, ct⟩ => adversary.guess k st ct) hguess).congr fun ⟨k, st, ct⟩ =>
       (hdecomp valid maxLen adversary k st ct).symm⟩
 
 /-- **Finite-control reduction lift for `bitwiseToSingle`:** fixed overheads independent of
-`adversary`, `n`, and `ε₁` lift `WithinStageControl encBits` to `WithinStageControl encBool`. -/
+`adversary`, `n`, and `B` lift `WithinStageControl encBits` to `WithinStageControl encBool`. -/
 theorem exists_withinStageControl_bitwiseToSingle
     {valid : ℕ → List Bool → List Bool → List Bool → Bool}
     {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)} {maxLen : ℕ → ℕ}
@@ -286,7 +223,7 @@ theorem exists_withinStageControl_bitwiseToSingle
   have hsampC : IsPPTOn (encProd encUnary encBits) encUnary
       (fun x => ProbComp.sampleDyadicIndex (maxLen x.1)) :=
     isPPTOn_sampleDyadicIndex (hmax.comp (by fun_prop))
-  obtain ⟨ovC, hC⟩ := exists_withinControlProfile_sampleKeepPrepPost hsampC
+  obtain ⟨ovC, _, _, _, _, hC⟩ := exists_withinControlProfile_sampleKeepPrepPost hsampC
     (by fun_prop : ComputableInPolyTime (fun z : (ℕ × List Bool) × ℕ => z.1) _ _) hpostC
   obtain ⟨ovG, hG⟩ := exists_withinControlProfile_bitwiseToSingle_guess hencrypt
   refine ⟨⟨ovC, ovG⟩, fun n adversary B ⟨hchoose, hguess⟩ => ⟨?_, ?_⟩⟩
@@ -297,9 +234,9 @@ theorem exists_withinStageControl_bitwiseToSingle
       simpa only [ProbComp.eval_bind] using (hdecompC encrypt adversary split k pk).symm)
   · exact hG valid maxLen n adversary B.guess hguess
 
-/-- **Exact dyadic finite-control IND-CPA transfer for `bitwiseEncrypt`:** lifts any single-bit
-finite-control bound `ε₁` into `(dyadicSize (maxLen n)) * ε₁ n (ov.controlProfile B)` with zero
-additive error and fixed `ε₁`-independent overheads `ov`. -/
+/-- **Zero-error dyadic finite-control IND-CPA transfer for `bitwiseEncrypt`:** lifts any
+single-bit finite-control bound `ε₁` into `(dyadicSize (maxLen n)) * ε₁ n (ov.controlProfile B)`
+with zero additive error and fixed `ε₁`-independent overheads `ov`. -/
 theorem indcpaControlWithin_bitwiseEncrypt
     {valid : ℕ → List Bool → List Bool → List Bool → Bool}
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
@@ -347,7 +284,7 @@ noncomputable def bitwiseToSingleInterval
   guess := (bitwiseToSingle valid encrypt maxLen adversary).guess
 
 /-- **Finite-control reduction lift for `bitwiseToSingleInterval`:** fixed overheads independent of
-`adversary`, `n`, and `ε₁` lift `WithinStageControl encBits` to `WithinStageControl encBool`. -/
+`adversary`, `n`, and `B` lift `WithinStageControl encBits` to `WithinStageControl encBool`. -/
 theorem exists_withinStageControl_bitwiseToSingleInterval
     {valid : ℕ → List Bool → List Bool → List Bool → Bool}
     {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
@@ -367,15 +304,15 @@ theorem exists_withinStageControl_bitwiseToSingleInterval
       (fun x => ProbComp.sampleUniformInterval (maxLen x.1) (attempts x.1)) :=
     isPPTOn_sampleUniformInterval (hmax.comp (by fun_prop)) (hattempts.comp (by fun_prop))
   have hpostI : ComputableInPolyTime
-      (fun z : ((ℕ × List Bool) × Option ℕ) × ChoiceOut (List Bool) =>
-        postC (((z.1.1, z.1.2.getD (maxLen z.1.1.1))), z.2))
+      (fun ⟨⟨⟨n, pk⟩, split?⟩, choice⟩ =>
+        postC (((n, pk), split?.getD (maxLen n)), choice))
       (encProd (encProd (encProd encUnary encBits) (encSilentOption encUnary))
         (encChoiceOut encBits))
       (encChoiceOut encBool) := by
     have _ := hpostC
     have _ := hmax
     realize_ppt
-  obtain ⟨ovC, hC⟩ := exists_withinControlProfile_sampleKeepPrepPost hsampC
+  obtain ⟨ovC, _, _, _, _, hC⟩ := exists_withinControlProfile_sampleKeepPrepPost hsampC
     (by fun_prop : ComputableInPolyTime (fun z : (ℕ × List Bool) × Option ℕ => z.1) _ _) hpostI
   obtain ⟨ovG, hG⟩ := exists_withinControlProfile_bitwiseToSingle_guess hencrypt
   refine ⟨⟨ovC, ovG⟩, fun n adversary B ⟨hchoose, hguess⟩ => ⟨?_, ?_⟩⟩
@@ -615,8 +552,8 @@ theorem advantage_game_bitwiseEncrypt_lengthDiff_eq_one
   unfold advantage
   rw [h0, h1, Game.advantage_pure_of_ne (by decide)]
 
-/-- Equal-length admissibility is necessary: unrestricted `INDCPAOf encBits` fails for
-`bitwiseEncrypt encrypt` on every `(keyGen, encrypt)`. -/
+/-- Unrestricted `INDCPAOf encBits` fails for `bitwiseEncrypt encrypt` on every `(keyGen, encrypt)`
+via the unequal-length pair `([], [false])`. -/
 theorem not_indcpaOf_bitwiseEncrypt
     (keyGen : ℕ → ProbComp (List Bool × List Bool))
     (encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)) :
@@ -624,6 +561,6 @@ theorem not_indcpaOf_bitwiseEncrypt
   intro h
   have hneg := h lengthDiffWordAdversary isPPT_lengthDiffWordAdversary
   simp_rw [advantage_game_bitwiseEncrypt_lengthDiff_eq_one keyGen encrypt] at hneg
-  exact not_negligible_const (by norm_num : (1 : ℝ≥0) ≠ 0) hneg
+  exact not_negligible_const one_ne_zero hneg
 
 end Cslib.Crypto.Encryption
