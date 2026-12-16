@@ -23,11 +23,12 @@ The layers of the list approximation are sampled from a hash `H ω : F → F` an
 `sel 0 ⊇ sel 1 ⊇ ⋯` with `#(sel k) = |F| / 2^k`: coordinate `i` lies in layer `k` when
 `H ω (ι i) ∈ sel k`. For a `2r`-wise independent hash family the count of a fixed set `T` in layer
 `k` deviates from `#T / 2^k` by at least `a` only on a small fraction of seeds
-(`dens_layer_deviation_le`, from the variance-aware tail bound
+(from the variance-aware tail bound
 `Cslib.Probability.IsKWiseIndependentHash.dens_filter_le_abs_sum_sub_expect_of_Icc`). A union
 bound over the layers gives the failure probability of the list approximation on a subcube
 (`dens_layerPoly_ne_le`): this is item 2 of [Chen, Tal, Wang, Lemma 5.1][ChenTalWang2026] for an
-arbitrary limited-independence sampler, with an explicit error.
+arbitrary limited-independence sampler, with an explicit error. The clause that the advice
+`a(X, r)` is computable in polynomial time is omitted.
 
 ## Main definitions
 
@@ -56,36 +57,6 @@ def sampledLayer (ι : Fin m ↪ F) (sel : ℕ → Finset F) (H : Ω → F → F
     Finset (Fin m) :=
   {i | H ω (ι i) ∈ sel k}
 
-/-- **Deviation of a layer count.** For a `2r`-wise independent hash family, the count of `T` in
-layer `k` deviates from its mean `#T · #(sel k) / |F|` by at least `a` on at most a
-`r (r² max(mean, 1) / a²)^r` fraction of seeds. -/
-private theorem dens_layer_deviation_le {H : Ω → F → F} {r : ℕ} (hr : 1 ≤ r)
-    (hH : IsKWiseIndependentHash (2 * r) H) (ι : Fin m ↪ F) (sel : ℕ → Finset F) (k : ℕ)
-    (T : Finset (Fin m)) {a : ℝ} (ha : 0 < a) :
-    (dens {ω | a ≤ |(#(T ∩ sampledLayer ι sel H ω k) : ℝ) -
-        #T * ((#(sel k) : ℝ) / Fintype.card F)|} : ℝ) ≤
-      r * (r ^ 2 * max (#T * ((#(sel k) : ℝ) / Fintype.card F)) 1 / a ^ 2) ^ r := by
-  set p : ℝ := (#(sel k) : ℝ) / Fintype.card F
-  have hE : 𝔼 y, (if y ∈ sel k then (1 : ℝ) else 0) = p := by
-    rw [Finset.expect_eq_sum_div_card, Finset.sum_boole, card_univ]
-    simp only [p, filter_mem_eq_inter, univ_inter]
-  have hsum : ∀ ω, ∑ x ∈ T.map ι, ((if H ω x ∈ sel k then (1 : ℝ) else 0) -
-      𝔼 y, (if y ∈ sel k then (1 : ℝ) else 0)) =
-        (#(T ∩ sampledLayer ι sel H ω k) : ℝ) - #T * p := by
-    intro ω
-    rw [hE, Finset.sum_sub_distrib, Finset.sum_map, Finset.sum_boole, sum_const, card_map,
-      nsmul_eq_mul]
-    congr 3
-    ext i
-    simp [sampledLayer]
-  have hmean : ∑ x ∈ T.map ι, 𝔼 y, (if y ∈ sel k then (1 : ℝ) else 0) = #T * p := by
-    rw [hE, sum_const, card_map, nsmul_eq_mul]
-  have h := hH.dens_filter_le_abs_sum_sub_expect_of_Icc hr (T.map ι)
-    (fun _ y => if y ∈ sel k then (1 : ℝ) else 0)
-    (fun _ _ y => by split_ifs <;> simp) ha
-  simp only [hsum, hmean] at h
-  exact h
-
 /-- The free coordinates of `ρ` on which `x` is `1`. -/
 private def onesFree (ρ : PartialAssignment (Fin m)) (x : BitString m) : Finset (Fin m) :=
   {i ∈ ρ.free | x i = true}
@@ -106,7 +77,6 @@ seeds on which some output of the layer polynomial with advice `subcubeAdvice` d
 `1hotSUM(x)` is at most `(K + 1) · r (r² max(|J|, 1) / (w/3)²)^r`. -/
 theorem dens_layerPoly_ne_le {H : Ω → F → F} {r K : ℕ} (hr : 1 ≤ r)
     (hH : IsKWiseIndependentHash (2 * r) H) (ι : Fin m ↪ F) (sel : ℕ → Finset F)
-    (hsel0 : sel 0 = univ)
     (hsel : ∀ k ≤ K, (#(sel k) : ℝ) / Fintype.card F = 1 / 2 ^ k)
     (ρ : PartialAssignment (Fin m)) (x : BitString m) (hx : ρ.Agrees x) (w : ℕ) (hw : 0 < w)
     (hμ : (#ρ.free : ℝ) / 2 ^ K ≤ 2 * w / 3) :
@@ -117,11 +87,14 @@ theorem dens_layerPoly_ne_le {H : Ω → F → F} {r K : ℕ} (hr : 1 ≤ r)
   classical
   set T := onesFree ρ x
   set a : ℝ := (w : ℝ) / 3 with ha_def
-  have ha : 0 < a := by
-    rw [ha_def]
-    positivity
+  have ha : 0 < a := div_pos (by exact_mod_cast hw) (by norm_num)
   set dev : Ω → ℕ → ℝ := fun ω k =>
     (#(T ∩ sampledLayer ι sel H ω k) : ℝ) - #T * ((#(sel k) : ℝ) / Fintype.card F)
+  have hsel0 : sel 0 = univ := by
+    have h := hsel 0 (Nat.zero_le K)
+    have hF : (Fintype.card F : ℝ) ≠ 0 := fun h0 => by simp [h0] at h
+    rw [pow_zero, div_one, div_eq_one_iff_eq hF] at h
+    exact eq_univ_of_card _ (by exact_mod_cast h)
   have hTJ : (#T : ℝ) ≤ #ρ.free := by exact_mod_cast card_filter_le _ _
   -- bad seeds lie in the union of the deviation events
   have hsub : ({ω | ∃ s, eval (fun i => bitVal (ZMod 2) (x i))
@@ -151,43 +124,52 @@ theorem dens_layerPoly_ne_le {H : Ω → F → F} {r K : ℕ} (hr : 1 ≤ r)
       have h2 := (abs_lt.1 (hdev K le_rfl)).2
       have h3 : (#T : ℝ) / 2 ^ K ≤ 2 * w / 3 :=
         le_trans (div_le_div_of_nonneg_right hTJ (by positivity)) hμ
-      have : (weightOn (sampledLayer ι sel H ω K ∩ ρ.free) x : ℝ) ≤ w := by
-        rw [h1]
-        rw [ha_def] at h2
-        linarith
-      exact_mod_cast this
+      exact_mod_cast (show (weightOn (sampledLayer ι sel H ω K ∩ ρ.free) x : ℝ) ≤ w by linarith)
     · have h1 := hcnt k (by omega)
       have h2 := hcnt (k + 1) (by omega)
       have e1 := abs_lt.1 (hdev k (by omega))
       have e2 := abs_lt.1 (hdev (k + 1) (by omega))
-      have hT2 : (#T : ℝ) / 2 ^ k = 2 * ((#T : ℝ) / 2 ^ (k + 1)) := by
-        rw [pow_succ]
-        field_simp
       have key : ((weightOn (sampledLayer ι sel H ω k ∩ ρ.free) x : ℤ) : ℝ) -
           2 * (weightOn (sampledLayer ι sel H ω (k + 1) ∩ ρ.free) x : ℤ) =
             dev ω k - 2 * dev ω (k + 1) := by
         push_cast
-        rw [h1, h2, hT2]
+        rw [h1, h2]
         ring
       have : |((weightOn (sampledLayer ι sel H ω k ∩ ρ.free) x : ℤ) : ℝ) -
           2 * (weightOn (sampledLayer ι sel H ω (k + 1) ∩ ρ.free) x : ℤ)| ≤ (w : ℝ) := by
         rw [key, abs_le]
-        rw [ha_def] at e1 e2
         constructor <;> linarith
       exact_mod_cast this
   -- union bound
   have hbound : ∀ k ∈ range (K + 1), ((({ω | a ≤ |dev ω k|} : Finset Ω)).dens : ℝ) ≤
       r * (r ^ 2 * max (#ρ.free : ℝ) 1 / a ^ 2) ^ r := by
     intro k hk
-    refine (dens_layer_deviation_le hr hH ι sel k T ha).trans ?_
+    set p : ℝ := (#(sel k) : ℝ) / Fintype.card F with hp
+    have hE : 𝔼 y, (if y ∈ sel k then (1 : ℝ) else 0) = p := by
+      rw [Finset.expect_eq_sum_div_card, Finset.sum_boole, card_univ]
+      simp only [p, filter_mem_eq_inter, univ_inter]
+    have hsum : ∀ ω, ∑ x ∈ T.map ι, ((if H ω x ∈ sel k then (1 : ℝ) else 0) -
+        𝔼 y, (if y ∈ sel k then (1 : ℝ) else 0)) =
+          (#(T ∩ sampledLayer ι sel H ω k) : ℝ) - #T * p := by
+      intro ω
+      rw [hE, Finset.sum_sub_distrib, Finset.sum_map, Finset.sum_boole, sum_const, card_map,
+        nsmul_eq_mul]
+      congr 3
+      ext i
+      simp [sampledLayer]
+    have hmean : ∑ x ∈ T.map ι, 𝔼 y, (if y ∈ sel k then (1 : ℝ) else 0) = #T * p := by
+      rw [hE, sum_const, card_map, nsmul_eq_mul]
+    have h := hH.dens_filter_le_abs_sum_sub_expect_of_Icc hr (T.map ι)
+      (fun _ y => if y ∈ sel k then (1 : ℝ) else 0)
+      (fun _ _ y => by split_ifs <;> simp) ha
+    simp only [hsum, hmean] at h
+    refine h.trans ?_
     gcongr
-    rw [hsel k (Nat.lt_succ_iff.1 (mem_range.1 hk))]
+    rw [hp, hsel k (Nat.lt_succ_iff.1 (mem_range.1 hk))]
     calc (#T : ℝ) * (1 / 2 ^ k) ≤ #T * 1 := by
           gcongr
           exact div_le_one_of_le₀ (one_le_pow₀ (by norm_num)) (by positivity)
-      _ ≤ #ρ.free := by
-          rw [mul_one]
-          exact hTJ
+      _ ≤ #ρ.free := by simpa using hTJ
   calc _ ≤ ((((range (K + 1)).biUnion (fun k => ({ω | a ≤ |dev ω k|} : Finset Ω))).dens : ℝ)) := by
         exact_mod_cast dens_le_dens hsub
     _ ≤ ∑ k ∈ range (K + 1), ((({ω | a ≤ |dev ω k|} : Finset Ω)).dens : ℝ) := by

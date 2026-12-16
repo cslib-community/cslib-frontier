@@ -28,7 +28,6 @@ that the last advice `a_K` is arbitrary rather than `0`.
 
 ## Main definitions
 
-* `Cslib.Circuits.Boolean.ChenTalWang.windowIndicator`: the window polynomial `E_{L,c,s}`.
 * `Cslib.Circuits.Boolean.ChenTalWang.layerPoly`: the recursion `A`.
 * `Cslib.Circuits.Boolean.ChenTalWang.LayerCondition`: condition (4) at layer `k`.
 
@@ -52,16 +51,16 @@ variable {m : ℕ}
 
 /-- Window polynomial `E_{L,c,s}`: total degree at most `2w`, and the indicator of
 `weightOn L x = s` whenever `|weightOn L x - c| ≤ w`. -/
-noncomputable def windowIndicator (L : Finset (Fin m)) (w : ℕ) (c : ℤ) (s : ℕ) :
+private noncomputable def windowIndicator (L : Finset (Fin m)) (w : ℕ) (c : ℤ) (s : ℕ) :
     MvPolynomial (Fin m) (ZMod 2) :=
   Classical.choose (exists_window_poly L (fun u => if u = s then 1 else 0) (c - w).toNat (2 * w))
 
-theorem totalDegree_windowIndicator_le (L : Finset (Fin m)) (w : ℕ) (c : ℤ) (s : ℕ) :
+private theorem totalDegree_windowIndicator_le (L : Finset (Fin m)) (w : ℕ) (c : ℤ) (s : ℕ) :
     (windowIndicator L w c s).totalDegree ≤ 2 * w :=
   (Classical.choose_spec
     (exists_window_poly L (fun u => if u = s then 1 else 0) (c - w).toNat (2 * w))).1
 
-theorem eval_windowIndicator (L : Finset (Fin m)) (w : ℕ) (c : ℤ) (s : ℕ) (x : BitString m)
+private theorem eval_windowIndicator (L : Finset (Fin m)) (w : ℕ) (c : ℤ) (s : ℕ) (x : BitString m)
     (h : |(weightOn L x : ℤ) - c| ≤ w) :
     eval (fun i => bitVal (ZMod 2) (x i)) (windowIndicator L w c s) =
       if weightOn L x = s then 1 else 0 := by

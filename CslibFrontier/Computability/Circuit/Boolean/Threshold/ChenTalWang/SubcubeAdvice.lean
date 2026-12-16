@@ -23,7 +23,6 @@ the choice of `a(X, r)` in the proof of [Chen, Tal, Wang, Lemma 5.1][ChenTalWang
 
 ## Main definitions
 
-* `Cslib.Circuits.Boolean.ChenTalWang.fixedWeight`: ones fixed by `ρ` on `L`.
 * `Cslib.Circuits.Boolean.ChenTalWang.subcubeAdvice`: the advice `a(X, r)`.
 
 ## Main results
@@ -45,7 +44,7 @@ open Finset MvPolynomial Cslib.BitString Cslib.BitString.PartialAssignment
 variable {m : ℕ}
 
 /-- Number of coordinates of `L` that `ρ` fixes to `1`. -/
-def fixedWeight (L : Finset (Fin m)) (ρ : PartialAssignment (Fin m)) : ℕ :=
+private def fixedWeight (L : Finset (Fin m)) (ρ : PartialAssignment (Fin m)) : ℕ :=
   #{i ∈ L | ρ i = some true}
 
 private theorem fixedWeight_le (L : Finset (Fin m)) (ρ : PartialAssignment (Fin m)) :

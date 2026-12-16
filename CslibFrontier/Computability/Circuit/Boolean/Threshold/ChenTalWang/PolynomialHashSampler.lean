@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.LayerSampler
-public import CslibFrontier.Probability.KWiseIndependent.Polynomial
+import CslibFrontier.Probability.KWiseIndependent.Polynomial
 
 /-!
 # Layers sampled by the polynomial hash over a field of size `2^L`
@@ -23,7 +23,6 @@ the proof of [Chen, Tal, Wang, Lemma 5.1][ChenTalWang2026].
 
 ## Main definitions
 
-* `Cslib.Circuits.Boolean.ChenTalWang.dyadicSel`
 * `Cslib.Circuits.Boolean.ChenTalWang.polyHashLayer`
 
 ## Main results
@@ -45,7 +44,7 @@ variable {F : Type*} [Fintype F] {m : ℕ}
 
 /-- Selector set `k`: the elements of `F` whose index in a fixed enumeration is below
 `2^(L - k)`. -/
-noncomputable def dyadicSel (F : Type*) [Fintype F] (L k : ℕ) : Finset F :=
+private noncomputable def dyadicSel (F : Type*) [Fintype F] (L k : ℕ) : Finset F :=
   {y | ((Fintype.equivFin F y : Fin (Fintype.card F)) : ℕ) < 2 ^ (L - k)}
 
 private theorem card_dyadicSel (L : ℕ) (hF : Fintype.card F = 2 ^ L) (k : ℕ) :
@@ -61,11 +60,6 @@ private theorem card_dyadicSel (L : ℕ) (hF : Fintype.card F = 2 ^ L) (k : ℕ)
       exact ⟨(Fintype.equivFin F).symm i, by simpa using hi, by simp⟩
   rw [← card_map (Fintype.equivFin F).toEmbedding, h, Fin.card_filter_val_lt, hF]
   exact min_eq_right (Nat.pow_le_pow_right (by norm_num) (Nat.sub_le L k))
-
-private theorem dyadicSel_zero (L : ℕ) (hF : Fintype.card F = 2 ^ L) : dyadicSel F L 0 = univ := by
-  ext y
-  simp only [dyadicSel, mem_filter, mem_univ, true_and, Nat.sub_zero, iff_true]
-  exact hF ▸ (Fintype.equivFin F y).isLt
 
 /-- The coordinates `Fin m` embedded into `F` along the fixed enumeration. -/
 private noncomputable def enumEmbedding (F : Type*) [Fintype F] (hm : m ≤ Fintype.card F) :
@@ -92,7 +86,7 @@ theorem dens_polyHashLayerPoly_ne_le (L r K : ℕ) (hF : Fintype.card F = 2 ^ L)
           ≠ if weight x = s then 1 else 0} : ℝ) ≤
       (K + 1) * (r * (r ^ 2 * max (#ρ.free : ℝ) 1 / ((w : ℝ) / 3) ^ 2) ^ r) := by
   refine dens_layerPoly_ne_le hr (isKWiseIndependentHash_polynomialHash (2 * r))
-    (enumEmbedding F hm) (dyadicSel F L) (dyadicSel_zero L hF) (fun k hk => ?_) ρ x hx w hw hμ
+    (enumEmbedding F hm) (dyadicSel F L) (fun k hk => ?_) ρ x hx w hw hμ
   rw [card_dyadicSel L hF k, hF]
   push_cast
   rw [div_eq_div_iff (by positivity) (by positivity), one_mul, ← pow_add,
