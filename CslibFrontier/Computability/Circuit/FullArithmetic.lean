@@ -19,7 +19,7 @@ at most two arguments is one gate. This module records the synthesis rules used 
 algebraic computations over a carrier `U`: an operation with one or two available arguments costs
 one gate (`Synthesis.full_unary`, `Synthesis.full_binary_mem`), a sum of `N` available
 functions over an additive commutative monoid costs `N + 1` gates, one of them for the constant
-zero (`Synthesis.full_finset_sum`), and a sum of `N` products of available functions over a semiring costs
+zero (`Synthesis.full_finset_sum`), and a sum of `N` products over a semiring costs
 `2 * N + 1` gates (`Synthesis.full_dot`). A *chain* `v 0 = c`, `v (i + 1) = op i (v i) (g i x)`
 of length `len`, fed by available functions `g i`, costs `len + 1` gates for all of its values
 (`Synthesis.full_chain`); chains compute prefix tests such as the first nonzero entry of a vector.
