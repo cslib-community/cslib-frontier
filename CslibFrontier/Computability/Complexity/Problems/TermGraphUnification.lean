@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.TermGraphUnification.Membership
-public import CslibFrontier.Computability.Complexity.Problems.TermGraphUnification.Translation
+public import CslibFrontier.Computability.Complexity.Problems.TermGraphUnification.Inverse
 import CslibFrontier.Computability.Complexity.Problems.Unification.Hardness
 
 /-!
@@ -23,7 +23,9 @@ many-one reductions. The bounds are in bits on multitape machines.
 
 * §2.1, pp. 37–38. `TermGraphQuery` uses the same words as one-sided matching.
   `toDAG` translates two explicit prefix terms over the fixed signature into one
-  simple DAG. The two terms may share variable leaves. The selected vertices
+  simple DAG. `fromDAG` recovers the original bits and also works on other
+  simple DAGs whose two terms use that signature.
+  The two terms may share variable leaves. The selected vertices
   may coincide or have incoming edges.
 * §§2.2–3, pp. 39–42. DKM cite the polynomial upper bound on p. 40.
   Our reduction `equations` assigns a fresh variable to each vertex and
