@@ -38,9 +38,11 @@ register_result "cdcl-simulates-resolution" where
     Clauses may repeat literals. The theorem gives no bound on their total length. The Lean \
     proofs omit the polynomial-time construction of the branching sequence \
     (Pipatsrisawat–Darwiche, Theorem 2) and Cook–Reckhow p-simulation with encodings. \
-    Restarts are allowed at any state without a false clause, as in Algorithm 1 of \
-    Pipatsrisawat–Darwiche. For the forward simulation, the database only needs to entail \
-    each learned clause."
+    Lean permits a restart whenever the current trail falsifies no clause. Algorithm 1 of \
+    Pipatsrisawat–Darwiche (preprint, pp. 6–7, lines 4–14) requires 1-consistency before a \
+    restart. For example, on an empty trail with unit clauses x and ¬x, Lean permits a \
+    restart while unit propagation detects the conflict in Algorithm 1. For the forward \
+    simulation, the database only needs to entail each learned clause."
   review := .agentReviewed
   reviewNote := "The non-author review reviewer-jetski-a29a-12834-r1 (an automated agent, not a \
     person) read the authors' preprint of Pipatsrisawat–Darwiche dated September 26, 2010 and \
