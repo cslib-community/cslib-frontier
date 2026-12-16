@@ -26,6 +26,8 @@ their values only.
 
 * `Cslib.SignedDigitStream.NumExpr`: expressions, with their values `NumExpr.eval` and the condition
   `NumExpr.Valid` that they are normalized.
+* `Cslib.SignedDigitStream.NumExpr.Plain`: expressions without reciprocals whose scaled sums
+  never halve the average of their summands, with a property of the leaves.
 
 ## Main results
 
@@ -86,6 +88,32 @@ shifted, so the average must be a step of the evaluation. -/
   | maximum x y => Valid a x ∧ Valid a y
   | minimum x y => Valid a x ∧ Valid a y
   | recip x => Valid a x ∧ eval a x ∈ Set.Icc (1 / 4 : ℝ) 1
+
+/-- **A plain expression** with leaves in `p`: it has no reciprocal, every leaf `i` has `p i`,
+and every scaled sum `add v r` doubles the average of its summands `v + 1 - r` times
+(`r ≤ v + 1`), never halves it. -/
+@[expose] def Plain (p : ι → Prop) : NumExpr ι → Prop
+  | leaf i => p i
+  | const _ _ => True
+  | neg x => Plain p x
+  | add v r x y => r ≤ v + 1 ∧ Plain p x ∧ Plain p y
+  | mul x y => Plain p x ∧ Plain p y
+  | maximum x y => Plain p x ∧ Plain p y
+  | minimum x y => Plain p x ∧ Plain p y
+  | recip _ => False
+
+/-- A plain expression is plain for a weaker property of the leaves. -/
+theorem Plain.mono {p q : ι → Prop} (h : ∀ i, p i → q i) {e : NumExpr ι} (he : e.Plain p) :
+    e.Plain q := by
+  induction e with
+  | leaf i => exact h i he
+  | const => trivial
+  | neg _ ih => exact ih he
+  | add _ _ _ _ ihx ihy => exact ⟨he.1, ihx he.2.1, ihy he.2.2⟩
+  | mul _ _ ihx ihy => exact ⟨ihx he.1, ihy he.2⟩
+  | maximum _ _ ihx ihy => exact ⟨ihx he.1, ihy he.2⟩
+  | minimum _ _ ihx ihy => exact ⟨ihx he.1, ihy he.2⟩
+  | recip => exact he.elim
 
 theorem abs_eval_le_one {a : ι → ℝ} : ∀ {e : NumExpr ι}, e.Valid a → |e.eval a| ≤ 1
   | leaf _, h => h
