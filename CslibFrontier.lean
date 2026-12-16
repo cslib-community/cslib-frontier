@@ -2580,9 +2580,11 @@ public import CslibFrontier.Foundations.Data.Code.SelfCorrection
 public import CslibFrontier.Algorithms.Lean.MaxFlow.EDCS
 public import CslibFrontier.Crypto.Primitives.SLHDSA.WOTS.Chain
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.Space
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.NormalizeCalls
 public import CslibFrontier.Crypto.Computational.Encryption.CCA
 public import CslibFrontier.Crypto.Computational.Encryption.RandomFunctionHybrid.Concrete
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Listing
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalTester
 public import CslibFrontier.Foundations.GroupTheory.GowersQuasirandom.ThreeCycleSpectral
 public import CslibFrontier.Algorithms.PlantedClique.Final
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.Security
@@ -6844,6 +6846,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Schedule
 public import CslibFrontier.Crypto.Computational.TreeSignature.Reduction
 public import CslibFrontier.Computability.MCSP.CommunicationCut
+public import CslibFrontier.Languages.Probabilistic.Oracle.BatchSamples
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateCycles
 public import CslibFrontier.Computability.WordRAM.Notation
 public import CslibFrontier.Computability.WordRAM.Randomized.ExpectedCalls
@@ -14969,6 +14972,7 @@ public import CslibFrontier.Computability.Communication.GapHamming.LowerBound
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Copy
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.BatchVolume
 public import CslibFrontier.DataStructure.WordRAM.Resizable.Randomized.ObliviousSequence
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.NormalizeDevice
 public import CslibFrontier.Computability.MCSP.SharpMagnification.ExpanderWalkHash
 public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.Distinguisher
 public import CslibFrontier.Computability.Complexity.ProofSystem.Optimal
