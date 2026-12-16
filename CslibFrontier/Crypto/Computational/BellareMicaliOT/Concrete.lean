@@ -13,8 +13,8 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.WithKey.ControlCo
 public import CslibFrontier.Crypto.Computational.DiffieHellman.WordControlConcrete
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Crypto.Game.UniformGuess
+import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -838,11 +838,8 @@ theorem bmOTZeroCRSEnv_advantage_lower (F : DecodablePrimeOrderGroupFamily) (d :
       (fun c => PMF.pure (decide (c = 0)))
   have hu : Game.advantage Preal Pideal =
       nnDist (F.order d : ℝ≥0)⁻¹ ((F.order d : ℝ≥0)⁻¹ * (F.order d : ℝ≥0)⁻¹) := by
-    have hPreal : Preal = U.map fun c => decide (c = 0) := (PMF.bind_pure_comp _ U).symm
-    have hPideal : Pideal = U.bind fun c => U.map fun u => decide (c = 0) && decide (u = 1) := by
-      dsimp only [Pideal]
-      exact congrArg U.bind (funext fun c => (PMF.bind_pure_comp _ U).symm)
-    rw [hPreal, hPideal]
+    change Game.advantage (U.map fun c => decide (c = 0))
+        (U.bind fun c => U.map fun u => decide (c = 0) && decide (u = 1)) = _
     simpa only [U, ZMod.card] using
       Game.advantage_uniformOfFintype_single_vs_pair_eq_nnDist (0 : ZMod (F.order d)) 0 1
   have htri : Game.advantage Preal Pideal ≤

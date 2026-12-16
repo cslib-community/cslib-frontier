@@ -25,19 +25,20 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # Concrete security, finite-control reduction bounds, and sharpness for Naor–Pinkas OPE
 
-Establishes explicit concrete security surfaces, `< 1` regime criteria, finite-control reduction
-overhead lifts (`WithinOPEExpControl` to `WithinDDHControl`), asymptotic recovery, and certified
-concrete sharpness separations across all protocol layers of
+Establishes explicit concrete security surfaces, a `< 1` parameter-regime criterion, finite-control
+reduction overhead lifts (`WithinOPEExpControl` to `WithinDDHControl`), asymptotic recovery, and
+certified concrete sharpness separations across all protocol layers of
 `CslibFrontier.Crypto.Computational.ObliviousPolyEval.Security` (Naor–Pinkas, STOC 1999 / SICOMP
 2006; [BonehShoup2023]):
 
 1. **Unconditional statistical concrete bounds:**
-   `opeOTHybridSenderPrivacy_indistinguishableWithin`,
-   `opeLocalReceiverPrivacy_indistinguishableWithin`, and
-   `opeExpReceiverKeysPrivacy_indistinguishableWithin` certify explicit `(2 * dR) / 2 ^ n`,
-   `(4 * k) / 2 ^ n`, and `(2 * m) / 2 ^ n` concrete `Game.IndistinguishableWithin` bounds against
-   unbounded distinguishers.
-2. **Plain-model finite-control reduction overhead & `OPEExpSenderPrivacy`:**
+   `opeOTHybridSenderPrivacy_indistinguishableWithin` (semi-honest OT-hybrid sender privacy),
+   `opeLocalReceiverPrivacy_indistinguishableWithin` (`≤ k`-row local receiver privacy requiring
+   `k n < (pts n d).length` and distinct nonzero points on `(setup n).support`), and
+   `opeExpReceiverKeysPrivacy_indistinguishableWithin` (OT choice-bit privacy) certify explicit
+   `(2 * dR) / 2 ^ n`, `(4 * k) / 2 ^ n`, and `(2 * m) / 2 ^ n` concrete
+   `Game.IndistinguishableWithin` bounds against unbounded distinguishers.
+2. **Plain-model finite-control reduction overhead & semi-honest `OPEExpSenderPrivacy`:**
    `WithinOPEExpControl` assigns separate finite-control `Encryption.StageControlProfile`
    resources `(choose, guess)` to two-stage `OPEExpSenderAdversary` attackers.
    `exists_withinControlProfile_opeExpToDDHDistinguisher` proves that `opeExpToDDHDistinguisher`
@@ -45,12 +46,13 @@ concrete sharpness separations across all protocol layers of
    tape/state constants and polynomial step schedule `Encryption.twoStageWrapperSteps`
    independent of the adversary and `n`. `opeExpSender_indistinguishableWithin_of_control` and
    `opeExpSender_indistinguishableWithin_of_control_of_order_ge` yield explicit concrete security
-   bounds and `opeExpOrderConcreteError_lt_one_of_bounds`, and
-   `ddh_opeExpSenderPrivacy_of_controlWithin` recovers asymptotic `OPEExpSenderPrivacy`.
+   bounds (with constants hoisted outside `setup`, `qMin`, and `εDDH`) and
+   `opeExpOrderConcreteError_lt_one_of_bounds`, and `ddh_opeExpSenderPrivacy_of_controlWithin`
+   recovers asymptotic `OPEExpSenderPrivacy` from single-stage `WithinDDHControl`.
 3. **Certified concrete sharpness & necessity separations:**
    * `advantage_opeOTHybridLowDeg_eq_one` and
-     `not_opeOTHybridSenderPrivacy_indistinguishableWithin_of_maskDeg_zero` refute OT-hybrid
-     sender privacy with exact advantage `1` at `dR = 0 < dP * k = 1 * 1`.
+     `not_opeOTHybridSenderPrivacy_indistinguishableWithin_of_maskDeg_zero` refute semi-honest
+     OT-hybrid sender privacy with exact advantage `1` at `dR = 0 < dP * k = 1 * 1`.
    * `advantage_opeChaffTable_full_ge` and
      `not_opeLocalReceiverPrivacy_indistinguishableWithin_of_card_succ` upgrade
      `opeChaffTable_full_ne_of_ne` to a quantitative `k + 1`-row Lagrange distinguishing bound
@@ -58,6 +60,48 @@ concrete sharpness separations across all protocol layers of
    * `advantage_opeExpSenderGame_zeroBranch_ge` and
      `not_opeExpSender_indistinguishableWithin_const` certify a concrete fixed-group
      `WithinOPEExpControl` attacker achieving advantage at least `(q - 1) / q ^ 2 - 3 / 2 ^ n`.
+
+These theorems are original standalone concrete-security, finite-control reduction, and sharpness
+formalizations in this library's `PrimeOrderGroupFamily` / `Game.IndistinguishableWithin`
+framework following Naor–Pinkas (STOC 1999; SICOMP 2006); no proceedings page or theorem locators
+are claimed.
+
+## Main definitions
+
+* `Cslib.Crypto.ObliviousPolyEval.opeOTHybridConcreteError`,
+  `Cslib.Crypto.ObliviousPolyEval.opeLocalReceiverConcreteError`,
+  `Cslib.Crypto.ObliviousPolyEval.opeExpReceiverKeysConcreteError`,
+  `Cslib.Crypto.ObliviousPolyEval.opeExpConcreteError`,
+  `Cslib.Crypto.ObliviousPolyEval.opeExpOrderConcreteError`: explicit concrete error bounds.
+* `Cslib.Crypto.ObliviousPolyEval.WithinOPEExpControl`: two-stage finite-control admissibility
+  predicate for plain-model `OPEExpSenderAdversary` attackers.
+* `Cslib.Crypto.ObliviousPolyEval.opeOTHybridLowDegDistinguisher`,
+  `Cslib.Crypto.ObliviousPolyEval.opeFullChaffLagrangeDistinguisher`,
+  `Cslib.Crypto.ObliviousPolyEval.opeExpZeroBranchChoice`,
+  `Cslib.Crypto.ObliviousPolyEval.opeExpEmptyOTPair`,
+  `Cslib.Crypto.ObliviousPolyEval.opeExpZeroBranchDistinguisher`: explicit separation
+  distinguishers and concrete fixed-group witness.
+
+## Main results
+
+* `Cslib.Crypto.ObliviousPolyEval.opeOTHybridSenderPrivacy_indistinguishableWithin`,
+  `Cslib.Crypto.ObliviousPolyEval.opeLocalReceiverPrivacy_indistinguishableWithin`,
+  `Cslib.Crypto.ObliviousPolyEval.opeExpReceiverKeysPrivacy_indistinguishableWithin`: concrete
+  unconditional `Game.IndistinguishableWithin` bounds.
+* `Cslib.Crypto.ObliviousPolyEval.exists_withinControlProfile_opeExpToDDHDistinguisher`,
+  `Cslib.Crypto.ObliviousPolyEval.opeExpSender_indistinguishableWithin_of_control`,
+  `Cslib.Crypto.ObliviousPolyEval.opeExpSender_indistinguishableWithin_of_control_of_order_ge`,
+  `Cslib.Crypto.ObliviousPolyEval.opeExpOrderConcreteError_lt_one_of_bounds`,
+  `Cslib.Crypto.ObliviousPolyEval.ddh_opeExpSenderPrivacy_of_controlWithin`: finite-control DDH
+  reduction transfer, `< 1` regime criterion, and asymptotic recovery.
+* `Cslib.Crypto.ObliviousPolyEval.advantage_opeOTHybridLowDeg_eq_one`,
+  `ObliviousPolyEval.not_opeOTHybridSenderPrivacy_indistinguishableWithin_of_maskDeg_zero`,
+  `Cslib.Crypto.ObliviousPolyEval.advantage_opeChaffTable_full_ge`,
+  `Cslib.Crypto.ObliviousPolyEval.not_opeLocalReceiverPrivacy_indistinguishableWithin_of_card_succ`,
+  `Cslib.Crypto.ObliviousPolyEval.advantage_opeExpSenderGame_zeroBranch_ge`,
+  `Cslib.Crypto.ObliviousPolyEval.not_opeExpSender_indistinguishableWithin_const_at`,
+  `Cslib.Crypto.ObliviousPolyEval.not_opeExpSender_indistinguishableWithin_const`: quantitative
+  sharpness bounds and refutations.
 
 ## References
 
@@ -86,17 +130,21 @@ public section
 @[expose] noncomputable def opeOTHybridConcreteError (dR n : ℕ) : ℝ≥0 :=
   ((2 * dR : ℕ) : ℝ≥0) / 2 ^ n
 
-/-- **Concrete unconditional OT-hybrid sender privacy:** against arbitrary (unbounded)
-distinguishers `D`, `opeOTHybridReceiverView` and `opeSimEvalView` are concretely
-indistinguishable within error `opeOTHybridConcreteError (dR n) n = (2 * dR n : ℝ≥0) / 2 ^ n`. -/
+/-- **Concrete unconditional semi-honest OT-hybrid sender privacy:** an original standalone concrete
+bound in this library's framework following Naor–Pinkas (STOC 1999; SICOMP 2006), without
+claiming a cited theorem locator. Against arbitrary (unbounded) distinguishers `D`, the semi-honest
+OT-hybrid receiver view `opeOTHybridReceiverView` (honest chaff pairs and OT selections from the
+chosen coins) and `opeSimEvalView` are concretely indistinguishable within error
+`opeOTHybridConcreteError (dR n) n = (2 * dR n : ℝ≥0) / 2 ^ n` whenever the degree and input
+length bounds hold on `(setup n).support`. -/
 theorem opeOTHybridSenderPrivacy_indistinguishableWithin (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (dP k dR : ℕ → ℕ) (hdeg : ∀ n, dP n * k n ≤ dR n)
     (pCoeffs sTail pts chaff : ℕ → F.Desc → List ℕ) (α : ℕ → F.Desc → ℕ)
     (bits : ℕ → F.Desc → List Bool)
-    (hP : ∀ n d, (pCoeffs n d).length ≤ dP n + 1)
-    (hS : ∀ n d, (sTail n d).length ≤ k n)
-    (hchaff : ∀ n d, (pts n d).length ≤ (chaff n d).length)
-    (hbits : ∀ n d, (pts n d).length ≤ (bits n d).length) :
+    (hP : ∀ n, ∀ d ∈ (setup n).support, (pCoeffs n d).length ≤ dP n + 1)
+    (hS : ∀ n, ∀ d ∈ (setup n).support, (sTail n d).length ≤ k n)
+    (hchaff : ∀ n, ∀ d ∈ (setup n).support, (pts n d).length ≤ (chaff n d).length)
+    (hbits : ∀ n, ∀ d ∈ (setup n).support, (pts n d).length ≤ (bits n d).length) :
     Game.IndistinguishableWithin
       (fun (D : ℕ → (d : F.Desc) → List ℕ → Game) n =>
         (setup n).bind fun d =>
@@ -109,25 +157,30 @@ theorem opeOTHybridSenderPrivacy_indistinguishableWithin (F : PrimeOrderGroupFam
       (fun (_ : ℕ) (_ : Unit) _ => True)
       (fun n _ => opeOTHybridConcreteError (dR n) n) := by
   intro n _ D _
-  exact Game.advantage_bind_le_nnreal (setup n) _ _ fun d =>
-    ENNReal.coe_le_coe.mp (Game.coe_advantage_bind_le_of_closeTo
-      (closeTo_opeOTHybridReceiverView_sim F n d (hP n d) (hS n d) (hdeg n)
-        (hchaff n d) (hbits n d)) (D n d))
+  exact Game.advantage_bind_le_of_support (setup n) _ _ fun d hd =>
+    Game.advantage_bind_le_of_closeTo
+      (closeTo_opeOTHybridReceiverView_sim F n d (hP n d hd) (hS n d hd) (hdeg n)
+        (hchaff n d hd) (hbits n d hd)) (D n d)
 
 /-- Explicit concrete local `≤ k`-row receiver-privacy error `(4 * k : ℝ≥0) / 2 ^ n`. -/
 @[expose] noncomputable def opeLocalReceiverConcreteError (k n : ℕ) : ℝ≥0 :=
   ((4 * k : ℕ) : ℝ≥0) / 2 ^ n
 
-/-- **Concrete unconditional local `≤ k`-row receiver privacy:** against arbitrary (unbounded)
-distinguishers `D` inspecting at most `k n` distinct nonzero evaluation coordinates, secrets `α₀`
-and `α₁` are concretely indistinguishable within `opeLocalReceiverConcreteError (k n) n`. -/
+/-- **Concrete unconditional local `≤ k`-row receiver privacy:** an original standalone concrete
+bound in this library's framework following Naor–Pinkas (STOC 1999; SICOMP 2006), without
+claiming a cited theorem locator. Against arbitrary (unbounded) distinguishers `D` inspecting at
+most `k n` coordinates (`(I n d).card ≤ k n`), provided `k n < (pts n d).length` and `pts n d`
+consists of distinct nonzero elements modulo `F.order d` for every `d ∈ (setup n).support`, secrets
+`α₀` and `α₁` are concretely indistinguishable within `opeLocalReceiverConcreteError (k n) n`. -/
 theorem opeLocalReceiverPrivacy_indistinguishableWithin (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (k : ℕ → ℕ)
     (pts : ℕ → F.Desc → List ℕ) (α₀ α₁ : ℕ → F.Desc → ℕ)
-    (hklt : ∀ n d, k n < (pts n d).length)
-    (hpts : ∀ n d, ((pts n d).map (Nat.cast : ℕ → ZMod (F.order d))).Nodup)
-    (hnonzero : ∀ n d, ∀ x ∈ pts n d, (x : ZMod (F.order d)) ≠ 0)
-    (I : ∀ n d, Finset (Fin (pts n d).length)) (hI : ∀ n d, (I n d).card ≤ k n) :
+    (hklt : ∀ n, ∀ d ∈ (setup n).support, k n < (pts n d).length)
+    (hpts : ∀ n, ∀ d ∈ (setup n).support,
+      ((pts n d).map (Nat.cast : ℕ → ZMod (F.order d))).Nodup)
+    (hnonzero : ∀ n, ∀ d ∈ (setup n).support, ∀ x ∈ pts n d, (x : ZMod (F.order d)) ≠ 0)
+    (I : ∀ n d, Finset (Fin (pts n d).length))
+    (hI : ∀ n, ∀ d ∈ (setup n).support, (I n d).card ≤ k n) :
     Game.IndistinguishableWithin
       (fun (D : ∀ n d, (I n d → ZMod (F.order d) × ZMod (F.order d)) → Game) n =>
         (setup n).bind fun d =>
@@ -144,11 +197,11 @@ theorem opeLocalReceiverPrivacy_indistinguishableWithin (F : PrimeOrderGroupFami
       (fun (_ : ℕ) (_ : Unit) _ => True)
       (fun n _ => opeLocalReceiverConcreteError (k n) n) := by
   intro n _ D _
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-  have hc0 := closeTo_opeChaffTable_restrict_uniform F n d (hklt n d) (hpts n d) (hnonzero n d)
-    (I n d) (hI n d) (α := α₀ n d)
-  have hc1 := closeTo_opeChaffTable_restrict_uniform F n d (hklt n d) (hpts n d) (hnonzero n d)
-    (I n d) (hI n d) (α := α₁ n d)
+  refine Game.advantage_bind_le_of_support (setup n) _ _ fun d hd => ?_
+  have hc0 := closeTo_opeChaffTable_restrict_uniform F n d (hklt n d hd) (hpts n d hd)
+    (hnonzero n d hd) (I n d) (hI n d hd) (α := α₀ n d)
+  have hc1 := closeTo_opeChaffTable_restrict_uniform F n d (hklt n d hd) (hpts n d hd)
+    (hnonzero n d hd) (I n d) (hI n d hd) (α := α₁ n d)
   have htri := Game.coe_advantage_bind_le_of_closeTo (hc0.trans hc1.symm) (D n d)
   rw [← ENNReal.coe_add] at htri
   refine (ENNReal.coe_le_coe.mp htri).trans ?_
@@ -156,7 +209,7 @@ theorem opeLocalReceiverPrivacy_indistinguishableWithin (F : PrimeOrderGroupFami
   unfold opeLocalReceiverConcreteError
   dsimp only
   gcongr
-  have hi := hI n d
+  have hi := hI n d hd
   exact (Nat.add_le_add (Nat.add_le_add_left hi (k n)) (Nat.add_le_add_left hi (k n))).trans
     (by omega)
 
@@ -176,13 +229,16 @@ private theorem closeTo_opeExpReceiverKeys_len (F : PrimeOrderGroupFamily) (n : 
   subst hb
   exact closeTo_opeExpReceiverKeys_uniform F n d u bits
 
-/-- **Concrete unconditional OT choice-bit privacy for plain-model OPE:** against arbitrary
-(unbounded) distinguishers `D`, the receiver's Round-2 key vectors `(u, pk₀)` for any two bit
-vectors `bits₀, bits₁` of length `m n` are concretely indistinguishable within error
+/-- **Concrete unconditional OT choice-bit privacy for plain-model OPE:** an original standalone
+concrete bound in this library's framework following Naor–Pinkas (STOC 1999; SICOMP 2006), without
+claiming a cited theorem locator. Against arbitrary (unbounded) distinguishers `D`, the receiver's
+Round-2 key vectors `(u, pk₀)` for any two bit vectors `bits₀, bits₁` of length `m n` on
+`(setup n).support` are concretely indistinguishable within error
 `opeExpReceiverKeysConcreteError (m n) n = (2 * m n : ℝ≥0) / 2 ^ n`. -/
 theorem opeExpReceiverKeysPrivacy_indistinguishableWithin (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (m : ℕ → ℕ) (bits₀ bits₁ : ℕ → F.Desc → List Bool)
-    (hb0 : ∀ n d, (bits₀ n d).length = m n) (hb1 : ∀ n d, (bits₁ n d).length = m n) :
+    (hb0 : ∀ n, ∀ d ∈ (setup n).support, (bits₀ n d).length = m n)
+    (hb1 : ∀ n, ∀ d ∈ (setup n).support, (bits₁ n d).length = m n) :
     Game.IndistinguishableWithin
       (fun (D : ℕ → (d : F.Desc) → List Bool × List (List Bool) → Game) n =>
         (setup n).bind fun d =>
@@ -205,7 +261,7 @@ theorem opeExpReceiverKeysPrivacy_indistinguishableWithin (F : PrimeOrderGroupFa
         let uWord := F.encode d ((a : ZMod (F.order d)) • F.generator d)
         (PMF.uniformOfFintype (Fin (m n) → ZMod (F.order d))).bind fun r =>
           D n d (uWord, List.ofFn fun i : Fin (m n) => F.encode d (r i • F.generator d))
-  have hhop (bits : F.Desc → List Bool) (hb : ∀ d, (bits d).length = m n) :
+  have hhop (bits : F.Desc → List Bool) (hb : ∀ d ∈ (setup n).support, (bits d).length = m n) :
       Game.advantage
         ((setup n).bind fun d =>
           (ProbComp.eval (F.sampleExp n d)).bind fun a =>
@@ -213,12 +269,13 @@ theorem opeExpReceiverKeysPrivacy_indistinguishableWithin (F : PrimeOrderGroupFa
             (ProbComp.eval (OracleComp.replicate (m n) (F.sampleExp n d))).bind fun coins =>
               D n d (uWord, opeExpReceiverKeys F d uWord (bits d) coins))
         mid ≤ ((m n : ℝ≥0) / 2 ^ n) := by
+    refine Game.advantage_bind_le_of_support (setup n) _ _ fun d hd => ?_
     peel_binds
     let u := (a : ZMod (F.order d)) • F.generator d
-    have hc := Game.coe_advantage_bind_le_of_closeTo
-      (closeTo_opeExpReceiverKeys_len F n d u (bits d) (hb d))
+    have hc := Game.advantage_bind_le_of_closeTo
+      (closeTo_opeExpReceiverKeys_len F n d u (bits d) (hb d hd))
       (fun pk0s => D n d (F.encode d u, pk0s))
-    simpa [PMF.bind_map, Function.comp_def, u] using ENNReal.coe_le_coe.mp hc
+    simpa [PMF.bind_map, Function.comp_def, u] using hc
   game_trans mid using [hhop (bits₀ n) (hb0 n), hhop (bits₁ n) (hb1 n)]
   refine le_of_eq ?_
   rw [← add_div]
@@ -388,61 +445,72 @@ theorem exists_withinControlProfile_opeExpToDDHDistinguisher (F : PrimeOrderGrou
     (fun x => A.guess x.secParam x.desc x.state x.senderKey x.ctPairs)
     hchoose hguess).congr fun x => (eval_opeExpToDDHDistinguisher_eq F dP k dR m A x).symm
 
-/-- **Concrete plain-model exponent-domain OPE sender privacy (general setup):** under
-finite-control DDH security `PrimeOrderGroupFamily.WithinDDHControl`,
-there exist adversary-independent constants `(kGlue, sGlue, c, d)` such that every
-`WithinOPEExpControl` attacker has advantage at most
-`opeExpConcreteError (εDDH n (Encryption.twoStageWrapperControlProfile ... B))` plus expected
-inverse order and sampling loss. -/
+/-- **Concrete plain-model exponent-domain semi-honest OPE sender privacy (general setup):**
+an original standalone formalization in this library's `PrimeOrderGroupFamily` /
+`WithinOPEExpControl` framework following Naor–Pinkas (STOC 1999; SICOMP 2006), without claiming
+a cited theorem locator. There exist constants `(kGlue, sGlue, c, d)` (independent of `setup`,
+`εDDH`, `n`, and the adversary) such that under single-stage finite-control DDH security
+`PrimeOrderGroupFamily.WithinDDHControl`, every `WithinOPEExpControl` semi-honest receiver
+adversary has advantage at most
+`opeExpConcreteError (εDDH n (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B))
+(∑' desc, setup n desc * (F.order desc : ℝ≥0∞)⁻¹).toNNReal (m n) (dR n) n` (summing the DDH
+error, expected inverse group order, and `(2 + 7 * m n + 2 * dR n) / 2 ^ n` sampling loss). -/
 theorem opeExpSender_indistinguishableWithin_of_control (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc) (dP k dR m : ℕ → ℕ)
+    (dP k dR m : ℕ → ℕ)
     (hdP : ComputableInPolyTime dP encUnary encUnary)
     (hk : ComputableInPolyTime k encUnary encUnary)
     (hdR : ComputableInPolyTime dR encUnary encUnary)
     (hm : ComputableInPolyTime m encUnary encUnary)
-    (hdeg : ∀ n, dP n * k n ≤ dR n)
-    {εDDH : ℕ → ControlProfile → ℝ≥0}
-    (hDDH : Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
-      (PrimeOrderGroupFamily.WithinDDHControl F) εDDH) :
-    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ Game.IndistinguishableWithin
-      (opeExpSenderRealGame F setup dP k dR m)
-      (opeExpSenderIdealGame F setup dP k dR m)
-      WithinOPEExpControl
-      (fun n B => opeExpConcreteError
-        (εDDH n (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B))
-        (∑' desc, setup n desc * (F.order desc : ℝ≥0∞)⁻¹).toNNReal (m n) (dR n) n) := by
+    (hdeg : ∀ n, dP n * k n ≤ dR n) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ {setup : ℕ → PMF F.Desc} {εDDH : ℕ → ControlProfile → ℝ≥0},
+        Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
+          (PrimeOrderGroupFamily.WithinDDHControl F) εDDH →
+        Game.IndistinguishableWithin
+          (opeExpSenderRealGame F setup dP k dR m)
+          (opeExpSenderIdealGame F setup dP k dR m)
+          WithinOPEExpControl
+          (fun n B => opeExpConcreteError
+            (εDDH n (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B))
+            (∑' desc, setup n desc * (F.order desc : ℝ≥0∞)⁻¹).toNNReal (m n) (dR n) n) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ :=
     exists_withinControlProfile_opeExpToDDHDistinguisher F hdP hk hdR hm
-  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A hA => ?_⟩
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun {setup εDDH} hDDH n B A hA => ?_⟩
   have h1 := advantage_opeExpSenderPrivacy_le F setup dP k dR m A n (hdeg n)
   have h2 := hDDH n (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B)
     (opeExpToDDHDistinguisher F dP k dR m A) (hmap n B A hA)
   exact h1.trans (add_le_add (add_le_add h2 le_rfl) le_rfl)
 
-/-- **Concrete plain-model exponent-domain OPE sender privacy (order-bounded setup):** replaces the
-expected-inverse-order `tsum` by `(qMin n)⁻¹` when all descriptors sampled at security parameter
-`n` have order at least `qMin n` (`0 < qMin n`). -/
+/-- **Concrete plain-model exponent-domain semi-honest OPE sender privacy (order-bounded setup):**
+an original standalone formalization in this library's framework following Naor–Pinkas (STOC 1999;
+SICOMP 2006), without claiming a cited theorem locator. Replaces the expected-inverse-order `tsum`
+in `opeExpConcreteError` by `(qMin n)⁻¹` (`opeExpOrderConcreteError`) when all descriptors in
+`(setup n).support` have order at least `qMin n` (`0 < qMin n`), with reduction constants
+`(kGlue, sGlue, c, d)` hoisted outside `setup`, `qMin`, and `εDDH`. -/
 theorem opeExpSender_indistinguishableWithin_of_control_of_order_ge (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc) (dP k dR m qMin : ℕ → ℕ)
+    (dP k dR m : ℕ → ℕ)
     (hdP : ComputableInPolyTime dP encUnary encUnary)
     (hk : ComputableInPolyTime k encUnary encUnary)
     (hdR : ComputableInPolyTime dR encUnary encUnary)
     (hm : ComputableInPolyTime m encUnary encUnary)
-    (hdeg : ∀ n, dP n * k n ≤ dR n)
-    (hq : ∀ n, 0 < qMin n) (hge : ∀ n, ∀ desc ∈ (setup n).support, qMin n ≤ F.order desc)
-    {εDDH : ℕ → ControlProfile → ℝ≥0}
-    (hDDH : Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
-      (PrimeOrderGroupFamily.WithinDDHControl F) εDDH) :
-    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ Game.IndistinguishableWithin
-      (opeExpSenderRealGame F setup dP k dR m)
-      (opeExpSenderIdealGame F setup dP k dR m)
-      WithinOPEExpControl
-      (fun n B => opeExpOrderConcreteError
-        (εDDH n (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B))
-        (qMin n) (m n) (dR n) n) := by
+    (hdeg : ∀ n, dP n * k n ≤ dR n) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ {setup : ℕ → PMF F.Desc} (qMin : ℕ → ℕ)
+        (_hq : ∀ n, 0 < qMin n) (_hge : ∀ n, ∀ desc ∈ (setup n).support, qMin n ≤ F.order desc)
+        {εDDH : ℕ → ControlProfile → ℝ≥0},
+        Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
+          (PrimeOrderGroupFamily.WithinDDHControl F) εDDH →
+        Game.IndistinguishableWithin
+          (opeExpSenderRealGame F setup dP k dR m)
+          (opeExpSenderIdealGame F setup dP k dR m)
+          WithinOPEExpControl
+          (fun n B => opeExpOrderConcreteError
+            (εDDH n (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B))
+            (qMin n) (m n) (dR n) n) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hconc⟩ :=
-    opeExpSender_indistinguishableWithin_of_control F setup dP k dR m hdP hk hdR hm hdeg hDDH
-  refine ⟨kGlue, sGlue, c, d, hc, hd, hconc.mono fun n B => ?_⟩
+    opeExpSender_indistinguishableWithin_of_control F dP k dR m hdP hk hdR hm hdeg
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun {setup} qMin hq hge {εDDH} hDDH =>
+    (hconc hDDH).mono fun n B => ?_⟩
   unfold opeExpConcreteError opeExpOrderConcreteError
   have hord : (∑' desc, setup n desc * (F.order desc : ℝ≥0∞)⁻¹).toNNReal ≤ (qMin n : ℝ≥0)⁻¹ := by
     have _ := hq n
@@ -453,9 +521,12 @@ theorem opeExpSender_indistinguishableWithin_of_control_of_order_ge (F : PrimeOr
     ennreal_to_nnreal using htsum
   exact add_le_add (add_le_add le_rfl hord) le_rfl
 
-/-- **Concrete-to-asymptotic recovery for plain-model OPE:** finite-control `DDH` security
-(`PrimeOrderGroupFamily.WithinDDHControl`) that is negligible for every polynomially bounded profile
-implies full asymptotic `OPEExpSenderPrivacy` (`DDH.opeExpSenderPrivacy`). -/
+/-- **Concrete-to-asymptotic recovery for plain-model semi-honest OPE sender privacy:** an original
+standalone formalization in this library's framework following Naor–Pinkas (STOC 1999; SICOMP
+2006), without claiming a cited theorem locator. Single-stage finite-control `DDH` security
+(`PrimeOrderGroupFamily.WithinDDHControl F`) that is negligible for every polynomially bounded
+single-stage `ControlProfile` implies full asymptotic semi-honest `OPEExpSenderPrivacy`
+(`DDH.opeExpSenderPrivacy`). -/
 theorem ddh_opeExpSenderPrivacy_of_controlWithin {F : PrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} {dP k dR m : ℕ → ℕ} {εDDH : ℕ → ControlProfile → ℝ≥0}
     (hDDH : Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
@@ -472,14 +543,15 @@ theorem ddh_opeExpSenderPrivacy_of_controlWithin {F : PrimeOrderGroupFamily}
 
 /-! ### Section 3: Certified concrete sharpness and necessity separations -/
 
-/-- Constant-time OT-hybrid distinguisher testing whether the first two evaluation coordinates
-agree: `vals.getD 0 0 = vals.getD 1 0`. -/
+/-- OT-hybrid distinguisher testing whether the first two evaluation coordinates agree:
+`vals.getD 0 0 = vals.getD 1 0`. -/
 @[expose] noncomputable def opeOTHybridLowDegDistinguisher : List ℕ → Game :=
   fun vals => PMF.pure (decide (vals.getD 0 0 = vals.getD 1 0))
 
-/-- **Certified concrete sharpness of the OT-hybrid degree requirement `dP * k ≤ dR`:** at
-`dP = 1, k = 1, dR = 0` (`pCoeffs = [0, 1]`, `sTail = [1]`, `pts = [1, 2]`), the real and
-simulated OT-hybrid receiver views are separated with exact distinguishing advantage `1` for every
+/-- **Certified concrete sharpness of the OT-hybrid degree requirement `dP * k ≤ dR`:** an
+original standalone concrete bound in this library's framework at `dP = 1, k = 1, dR = 0`
+(`pCoeffs = [0, 1]`, `sTail = [1]`, `pts = [1, 2]`), separating the semi-honest OT-hybrid real
+and simulated receiver views with exact distinguishing advantage `1` for every
 `PrimeOrderGroupFamily`, every descriptor `d`, every secret `α`, and every `n`. -/
 theorem advantage_opeOTHybridLowDeg_eq_one (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     (α : ℕ) :
@@ -514,8 +586,8 @@ theorem advantage_opeOTHybridLowDeg_eq_one (F : PrimeOrderGroupFamily) (n : ℕ)
   rw [hreal_false, hsim_eq]
   simp [opeOTHybridLowDegDistinguisher, Game.advantage, Game.succProbability, hne, heq_sim]
 
-/-- Refutes concrete OT-hybrid `IndistinguishableWithin` at `dR = 0 < dP * k = 1 * 1` for every
-error bound `< 1`. -/
+/-- Refutes concrete semi-honest OT-hybrid `IndistinguishableWithin` at `dR = 0 < dP * k = 1 * 1`
+for every error bound `< 1`. -/
 theorem not_opeOTHybridSenderPrivacy_indistinguishableWithin_of_maskDeg_zero
     (F : PrimeOrderGroupFamily) (d : F.Desc) (α : ℕ) {ε : ℝ≥0} (hε : ε < 1) :
     ¬ Game.IndistinguishableWithin
@@ -539,19 +611,6 @@ selections on the first `k + 1` rows of `pts` interpolates at `0` modulo `q` to 
       (List.ofFn fun i : Fin (k + 1) =>
         let p := tbl.getD i.val (0, 0)
         if mask i then p.2 else p.1) = α₀ % q
-
-private theorem lagrangeWeightNat_zero_ne_zero {q : ℕ} [Fact q.Prime] {nodes : List ℕ}
-    (hnonzero : ∀ x ∈ nodes, (x : ZMod q) ≠ 0) {j : ℕ} :
-    (PrimeOrderGroupFamily.lagrangeWeightNat q nodes j 0 : ZMod q) ≠ 0 := by
-  rw [PrimeOrderGroupFamily.lagrangeWeightNat_cast]
-  refine List.prod_ne_zero fun hy => ?_
-  obtain ⟨j', hj', h0⟩ := List.mem_map.mp hy
-  by_cases heq : (j' : ZMod q) = j
-  · simp [heq] at h0
-  · simp only [heq, ↓reduceIte, Nat.cast_zero, zero_sub, div_eq_zero_iff, neg_eq_zero] at h0
-    rcases h0 with h0 | h0
-    · exact hnonzero j' hj' h0
-    · exact heq (sub_eq_zero.mp h0).symm
 
 private theorem opeInterpolateZeroNat_ofFn_cast {q : ℕ} (pts : List ℕ) {n : ℕ}
     (hlen : pts.length = n) (f : Fin n → ℕ) :
@@ -620,7 +679,8 @@ private theorem bind_opeFullChaffLagrangeDistinguisher_eq_zmod
     opeFullChaffLagrangeDistinguisher_eq_zmod (q := F.order d) hcard _
 
 private theorem opeLagrange_sum_poly_eq {q k α : ℕ} [Fact q.Prime] {pts : List ℕ}
-    (hcard : k + 1 ≤ pts.length) (hpts : (pts.map (Nat.cast : ℕ → ZMod q)).Nodup)
+    (hcard : k + 1 ≤ pts.length)
+    (hpts : ((pts.take (k + 1)).map (Nat.cast : ℕ → ZMod q)).Nodup)
     (sTail : List ℕ) (hsLen : sTail.length = k) :
     ∑ i : Fin (k + 1),
       (PrimeOrderGroupFamily.lagrangeWeightNat q (pts.take (k + 1))
@@ -629,8 +689,7 @@ private theorem opeLagrange_sum_poly_eq {q k α : ℕ} [Fact q.Prime] {pts : Lis
         (opePolyOfList q (α :: sTail)).eval (pts[i.val]'(by omega) : ZMod q) = (α : ZMod q) := by
   let pts' := pts.take (k + 1)
   have hpts'_len : pts'.length = k + 1 := List.length_take_of_le hcard
-  have h0 := PrimeOrderGroupFamily.eval_eq_sum_lagrangeWeightNat_mul_eval
-    (hpts.sublist ((List.take_sublist (k + 1) pts).map _))
+  have h0 := PrimeOrderGroupFamily.eval_eq_sum_lagrangeWeightNat_mul_eval hpts
     (f := opePolyOfList q (α :: sTail)) (Polynomial.degree_le_natDegree.trans_lt
       (WithBot.coe_lt_coe.mpr ((natDegree_opePolyOfList_le q _).trans_lt (by
         simp [hsLen]; omega)))) 0
@@ -656,7 +715,8 @@ private noncomputable def opeLagrangePolyTest {q k : ℕ} (α₀ α : ℕ) (pts 
     (fun i => (opePolyOfList q (α :: sTail)).eval (pts[i.val] : ZMod q)) u bits)
 
 private theorem opeLagrangePolyTest_self {q k α : ℕ} [Fact q.Prime] {pts : List ℕ}
-    (hcard : k + 1 ≤ pts.length) (hpts : (pts.map (Nat.cast : ℕ → ZMod q)).Nodup)
+    (hcard : k + 1 ≤ pts.length)
+    (hpts : ((pts.take (k + 1)).map (Nat.cast : ℕ → ZMod q)).Nodup)
     (sTail : List ℕ) (hsLen : sTail.length = k)
     (u : ↥(Finset.univ.image (Fin.castLE hcard) : Finset (Fin pts.length)) → ZMod q)
     (bits : List Bool) : opeLagrangePolyTest (q := q) α α pts hcard sTail u bits = true := by
@@ -667,8 +727,8 @@ private theorem opeLagrangePolyTest_self {q k α : ℕ} [Fact q.Prime] {pts : Li
   by_cases hb : bits[x.val]?.getD false = true <;> simp [hb]
 
 private theorem succProbability_opeLagrangeZMod_uniform_le {q k α₀ α₁ : ℕ} [Fact q.Prime]
-    {pts : List ℕ} (hcard : k + 1 ≤ pts.length) (hpts : (pts.map (Nat.cast : ℕ → ZMod q)).Nodup)
-    (hnonzero : ∀ x ∈ pts, (x : ZMod q) ≠ 0) (hne : (α₀ : ZMod q) ≠ α₁)
+    {pts : List ℕ} (hcard : k + 1 ≤ pts.length)
+    (hpts : ((pts.take (k + 1)).map (Nat.cast : ℕ → ZMod q)).Nodup) (hne : (α₀ : ZMod q) ≠ α₁)
     (sTail : List ℕ) (hsLen : sTail.length = k) (bits : List Bool) :
     let I : Finset (Fin pts.length) := Finset.univ.image (Fin.castLE hcard)
     Game.succProbability ((PMF.uniformOfFintype (I → ZMod q)).map fun u =>
@@ -689,8 +749,7 @@ private theorem succProbability_opeLagrangeZMod_uniform_le {q k α₀ α₁ : �
       Finset.sum_congr rfl fun i _ => congrArg (lam i * ·) <| by
         simp only [mask₀, v, Fin.getElem_fin, opePrefixEquiv_val hcard i,
           List.getD_eq_getElem?_getD]
-        by_cases b : bits[i.val]?.getD false = true <;>
-          by_cases m : mask i = true <;> simp [eIdx, b, m]
+        cases bits[i.val]?.getD false <;> cases mask i <;> simp [eIdx]
   let μ := PMF.uniformOfFintype (I → ZMod q)
   have hsum := Cslib.Probability.PMF.sum_exists_eq_true_bind_le (β := ↥(Finset.univ.erase mask₀))
     μ (fun u mask => pred u mask.val) (fun u => decide (∃ mask, pred u mask = true)) fun u hu =>
@@ -698,45 +757,51 @@ private theorem succProbability_opeLagrangeZMod_uniform_le {q k α₀ α₁ : �
       ⟨⟨mask, Finset.mem_erase.mpr ⟨fun heq => hne.symm (by
         simpa only [pred, heq, ↓reduceIte, opeLagrange_sum_poly_eq hcard hpts sTail hsLen,
           lam, v, decide_eq_true_eq] using hm), Finset.mem_univ _⟩⟩, hm⟩
-  have hterm : ∀ mask : ↥(Finset.univ.erase mask₀),
-      (μ.bind fun u => PMF.pure (pred u mask.val)) true = (q : ℝ≥0∞)⁻¹ := fun mask => by
-    obtain ⟨j, hj⟩ : ∃ j : Fin (k + 1), mask.val j ≠ mask₀ j :=
-      not_forall.mp fun h => (Finset.mem_erase.mp mask.property).1 (funext h)
+  have hterm (mask : ↥(Finset.univ.erase mask₀)) :
+      (μ.bind fun u => PMF.pure (pred u mask.val)) true ≤ (q : ℝ≥0∞)⁻¹ := by
     let dCoeff : I → ZMod q := fun i =>
       if mask.val (eIdx.symm i) = mask₀ (eIdx.symm i) then 0 else lam (eIdx.symm i)
-    let tgt : ZMod q := (α₀ : ZMod q) -
-      ∑ i : Fin (k + 1), if mask.val i = mask₀ i then lam i * v i else 0
-    have hd_nz : dCoeff (eIdx j) ≠ 0 := by
-      simp only [dCoeff, Equiv.symm_apply_apply, hj, ↓reduceIte, ne_eq]
-      exact lagrangeWeightNat_zero_ne_zero fun x hx => hnonzero x (List.mem_of_mem_take hx)
-    have hlin (u : I → ZMod q) : pred u mask.val = decide (∑ i : I, u i * dCoeff i = tgt) :=
-      decide_eq_decide.mpr <| by
-        simp only [tgt, eq_sub_iff_add_eq]
-        rw [← Fintype.sum_equiv eIdx (fun i => if mask.val i = mask₀ i then 0 else
-            lam i * u (eIdx i)) _ (fun i => by simp [dCoeff, mul_comm]), ← Finset.sum_add_distrib]
-        exact iff_of_eq <| congrArg (· = (α₀ : ZMod q)) <| Finset.sum_congr rfl fun i _ => by
-          by_cases hmi : mask.val i = mask₀ i <;> simp [hmi]
-    change (μ.bind (PMF.pure ∘ fun u => pred u mask.val)) true = _
-    rw [PMF.bind_pure_comp, show (fun u => pred u mask.val) =
-        (fun z => decide (z = tgt)) ∘ (fun u => ∑ i : I, u i * dCoeff i) from funext hlin,
-      ← PMF.map_comp, uniformOfFintype_map_linearComb hd_nz, PMF.map_decide_eq_apply_true,
-      PMF.uniformOfFintype_apply, ZMod.card]
-  rw [Finset.sum_congr rfl fun mask _ => hterm mask, Finset.sum_const, Finset.card_univ,
-    Fintype.card_coe, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ,
-    Fintype.card_fun, Fintype.card_fin, Fintype.card_bool, nsmul_eq_mul, ← div_eq_mul_inv] at hsum
+    by_cases hnz : ∃ j : I, dCoeff j ≠ 0
+    · obtain ⟨j, hj⟩ := hnz
+      let tgt : ZMod q := (α₀ : ZMod q) -
+        ∑ i : Fin (k + 1), if mask.val i = mask₀ i then lam i * v i else 0
+      have hlin (u : I → ZMod q) : pred u mask.val = decide (∑ i : I, u i * dCoeff i = tgt) :=
+        decide_eq_decide.mpr <| by
+          simp only [tgt, eq_sub_iff_add_eq]
+          rw [← Fintype.sum_equiv eIdx (fun i => if mask.val i = mask₀ i then 0 else
+              lam i * u (eIdx i)) _ (fun i => by simp [dCoeff, mul_comm]), ← Finset.sum_add_distrib]
+          exact iff_of_eq <| congrArg (· = (α₀ : ZMod q)) <| Finset.sum_congr rfl fun i _ => by
+            by_cases hmi : mask.val i = mask₀ i <;> simp [hmi]
+      change (μ.bind (PMF.pure ∘ fun u => pred u mask.val)) true ≤ _
+      rw [PMF.bind_pure_comp, show (fun u => pred u mask.val) =
+          (fun z => decide (z = tgt)) ∘ (fun u => ∑ i : I, u i * dCoeff i) from funext hlin,
+        ← PMF.map_comp, uniformOfFintype_map_linearComb hj, PMF.map_decide_eq_apply_true,
+        PMF.uniformOfFintype_apply, ZMod.card]
+    · have hfalse (u : I → ZMod q) : pred u mask.val = false := decide_eq_false fun heq =>
+        hne (heq.symm.trans <| (Finset.sum_congr rfl fun i _ => by
+          by_cases hmi : mask.val i = mask₀ i
+          · simp [hmi, lam, v]
+          · have h0 := not_exists.mp hnz (eIdx i)
+            simp only [dCoeff, Equiv.symm_apply_apply, hmi, ↓reduceIte, ne_eq, not_not, lam,
+              List.getElem_take] at h0
+            simp [hmi, lam, h0]).trans (opeLagrange_sum_poly_eq hcard hpts sTail hsLen))
+      simp [hfalse]
+  have hsum' := hsum.trans (Finset.sum_le_sum fun mask _ => hterm mask)
+  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_coe,
+    Finset.card_erase_of_mem (Finset.mem_univ _), Fintype.card_fun, Fintype.card_fin,
+    Fintype.card_bool, nsmul_eq_mul, ← div_eq_mul_inv] at hsum'
   rw [congrArg (fun f => PMF.map f (PMF.uniformOfFintype (I → ZMod q))) (funext hpred_eq)]
-  ennreal_to_nnreal [Game.succProbability, PMF.map, Function.comp_def] using hsum
+  ennreal_to_nnreal [Game.succProbability, PMF.map, Function.comp_def] using hsum'
 
-/-- **Quantitative `k + 1`-row chaff-table separation (upgrading `opeChaffTable_full_ne_of_ne`):**
-for any `k + 1` distinct nonzero coordinates modulo `q = F.order d` (assuming `hnonzero` to match
-the domain of `opeLocalReceiverPrivacy_indistinguishableWithin`) and distinct secrets
-`(α₀ : ZMod q) ≠ α₁`, `opeFullChaffLagrangeDistinguisher` achieves distinguishing advantage at least
+/-- **Quantitative `k + 1`-row chaff-table separation (an original standalone sharpening of
+`opeChaffTable_full_ne_of_ne`):** for any `pts` whose first `k + 1` coordinates are distinct
+modulo `q = F.order d` and distinct secrets `(α₀ : ZMod q) ≠ α₁`,
+`opeFullChaffLagrangeDistinguisher` achieves distinguishing advantage at least
 `1 - (2 ^ (k + 1) - 1) / q - (k + 1) / 2 ^ n`. -/
 theorem advantage_opeChaffTable_full_ge (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     {k α₀ α₁ : ℕ} {pts : List ℕ}
     (hcard : k + 1 ≤ pts.length)
-    (hpts : (pts.map (Nat.cast : ℕ → ZMod (F.order d))).Nodup)
-    (hnonzero : ∀ x ∈ pts, (x : ZMod (F.order d)) ≠ 0)
+    (hpts : ((pts.take (k + 1)).map (Nat.cast : ℕ → ZMod (F.order d))).Nodup)
     (hne : (α₀ : ZMod (F.order d)) ≠ (α₁ : ZMod (F.order d))) :
     (1 : ℝ≥0) - ((2 ^ (k + 1) - 1 : ℕ) : ℝ≥0) / (F.order d : ℝ≥0) -
         ((k + 1 : ℕ) : ℝ≥0) / 2 ^ n ≤
@@ -755,19 +820,15 @@ theorem advantage_opeChaffTable_full_ge (F : PrimeOrderGroupFamily) (n : ℕ) (d
         fun chaff => (ProbComp.eval (BitString.sampleList pts.length)).bind fun bits =>
           PMF.pure (opeLagrangePolyTest α₀ α pts hcard sTail
             (fun i => (chaff.getD i.val.val 0 : ZMod q)) bits) := by
-    dsimp only [g, q]
-    rw [bind_opeFullChaffLagrangeDistinguisher_eq_zmod F n d hcard,
+    rw [show g α = _ from bind_opeFullChaffLagrangeDistinguisher_eq_zmod F n d hcard,
       opeChaffTable_restrict_eq_bind F n d I]
     simp only [pmf_norm, Function.comp_def]
     rfl
   have h0 : Game.succProbability (g α₀) = 1 := by
-    rw [hdecomp α₀]
-    refine (congrArg Game.succProbability (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true)
-      fun sTail hsTail => (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun _ _ =>
-        (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun bits _ => congrArg PMF.pure
-          (opeLagrangePolyTest_self hcard hpts sTail ((ProbComp.mem_support_replicate_iff _ _ _
-            ).mp hsTail).1 _ bits)).trans (PMF.bind_const _ _)).trans (PMF.bind_const _ _))).trans
-      (by simp [PMF.bind_const, Game.succProbability])
+    rw [hdecomp α₀, PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun s hs => by
+      simp [opeLagrangePolyTest_self hcard hpts s ((ProbComp.mem_support_replicate_iff _ _ _
+        ).mp hs).1, PMF.bind_const], PMF.bind_const]
+    simp [Game.succProbability]
   have h1 : Game.succProbability (g α₁) ≤
       ((2 ^ (k + 1) - 1 : ℕ) : ℝ≥0) / q + ((k + 1 : ℕ) : ℝ≥0) / 2 ^ n := by
     let f (sTail : List ℕ) (u : I → ZMod q) : Game := (ProbComp.eval (BitString.sampleList
@@ -785,22 +846,20 @@ theorem advantage_opeChaffTable_full_ge (F : PrimeOrderGroupFamily) (n : ℕ) (d
     rw [PMF.bind_comm]
     refine Game.succProbability_bind_le_of_support _ _ fun bits _ => ?_
     simpa only [← PMF.bind_pure_comp, Function.comp_def] using
-      succProbability_opeLagrangeZMod_uniform_le hcard hpts hnonzero hne sTail
+      succProbability_opeLagrangeZMod_uniform_le hcard hpts hne sTail
         ((ProbComp.mem_support_replicate_iff _ _ _).mp hsTail).1 bits
   refine tsub_le_iff_right.mpr <| tsub_le_iff_right.mpr ?_
-  dsimp only [g, q] at h0 h1
   exact (h0.symm.trans_le ((Game.succProbability_le_add_of_advantage_le le_rfl).trans
     (add_le_add h1 le_rfl))).trans_eq (by ring)
 
-/-- Refutes concrete local receiver `IndistinguishableWithin` as soon as the inspected index set
-`I` covers the first `k + 1` coordinates (`pts.length ≥ k + 1`, violating `I.card ≤ k`) and
-`ε < 1 - (2 ^ (k + 1) - 1) / q - (k + 1) / 2 ^ n` (assuming `hnonzero` to match the domain of
-`opeLocalReceiverPrivacy_indistinguishableWithin`). -/
+/-- Refutes concrete local receiver `IndistinguishableWithin` when the inspected index set `I`
+equals the first `k + 1` coordinates (`pts.length ≥ k + 1`, violating `I.card ≤ k`), the first
+`k + 1` coordinates of `pts` are distinct modulo `F.order d`, and
+`ε < 1 - (2 ^ (k + 1) - 1) / q - (k + 1) / 2 ^ n`. -/
 theorem not_opeLocalReceiverPrivacy_indistinguishableWithin_of_card_succ
     (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) {k α₀ α₁ : ℕ} {pts : List ℕ}
     (hcard : k + 1 ≤ pts.length)
-    (hpts : (pts.map (Nat.cast : ℕ → ZMod (F.order d))).Nodup)
-    (hnonzero : ∀ x ∈ pts, (x : ZMod (F.order d)) ≠ 0)
+    (hpts : ((pts.take (k + 1)).map (Nat.cast : ℕ → ZMod (F.order d))).Nodup)
     (hne : (α₀ : ZMod (F.order d)) ≠ (α₁ : ZMod (F.order d)))
     {ε : ℝ≥0}
     (hε : ε < (1 : ℝ≥0) - ((2 ^ (k + 1) - 1 : ℕ) : ℝ≥0) / (F.order d : ℝ≥0) -
@@ -824,7 +883,7 @@ theorem not_opeLocalReceiverPrivacy_indistinguishableWithin_of_card_succ
   refine Game.IndistinguishableWithin.not_of_lt n () D trivial ?_
   rw [← bind_opeFullChaffLagrangeDistinguisher_eq_zmod F n d (α := α₀) hcard,
     ← bind_opeFullChaffLagrangeDistinguisher_eq_zmod F n d (α := α₁) hcard]
-  exact hε.trans_le (advantage_opeChaffTable_full_ge F n d hcard hpts hnonzero hne)
+  exact hε.trans_le (advantage_opeChaffTable_full_ge F n d hcard hpts hne)
 
 /-- Fixed valid input choice for plain-model fixed-group separation (`dP = 1, k = 0, dR = 0,
 m = 1`): `P(y) = y`, `α = 0`, `pts = [1]`, `chaff = [1]`, `bits = [false]`, `recvCoins = [0]`. -/
@@ -915,10 +974,11 @@ private theorem eval_opeExpSenderIdealGame_zeroBranch (F : PrimeOrderGroupFamily
       (b := 1)
   simp only [h1]
 
-/-- **Quantitative concrete fixed-group separation for plain-model OPE (`WithinOPEExpControl`):**
-against the constant-group setup `fun _ => PMF.pure d`, `opeExpZeroBranchDistinguisher F`
-achieves distinguishing advantage at least `(F.order d - 1) / (F.order d) ^ 2 - 3 / 2 ^ n` at
-every security parameter `n`. -/
+/-- **Quantitative concrete fixed-group separation for plain-model semi-honest OPE
+(`WithinOPEExpControl`):** an original standalone concrete bound in this library's framework.
+Against the constant-group setup `fun _ => PMF.pure d`, `opeExpZeroBranchDistinguisher F` achieves
+distinguishing advantage at least `(F.order d - 1) / (F.order d) ^ 2 - 3 / 2 ^ n` at every
+security parameter `n`. -/
 theorem advantage_opeExpSenderGame_zeroBranch_ge (F : PrimeOrderGroupFamily) (d : F.Desc)
     (n : ℕ) :
     ((F.order d - 1 : ℕ) : ℝ≥0) / (F.order d : ℝ≥0) ^ 2 - (3 : ℝ≥0) / 2 ^ n ≤
@@ -952,7 +1012,7 @@ theorem advantage_opeExpSenderGame_zeroBranch_ge (F : PrimeOrderGroupFamily) (d 
   norm_num
 
 /-- Concrete single-parameter refutation of fixed-group `IndistinguishableWithin` for
-plain-model OPE whenever `ε n B < (F.order d - 1) / (F.order d) ^ 2 - 3 / 2 ^ n` at a
+plain-model semi-honest OPE whenever `ε n B < (F.order d - 1) / (F.order d) ^ 2 - 3 / 2 ^ n` at a
 certified profile `B` of `opeExpZeroBranchDistinguisher`. -/
 theorem not_opeExpSender_indistinguishableWithin_const_at (F : PrimeOrderGroupFamily) (d : F.Desc)
     {ε : ℕ → Encryption.StageControlProfile → ℝ≥0}

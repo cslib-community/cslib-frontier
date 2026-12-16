@@ -59,7 +59,7 @@ theorem succProbability_bind_uniformOfFintype_decide_eq {α β : Type} [Fintype 
 /-- Distinguishing advantage between testing one draw from `PMF.uniformOfFintype α` for equality
 with `a₀` and testing two independent uniform draws for `(a₁, b₁)` equals
 `nnDist (|α|⁻¹) (|α|⁻¹ * |α|⁻¹)`. -/
-theorem advantage_uniformOfFintype_single_vs_pair_eq_nnDist {α : Type} [Fintype α] [Nonempty α]
+theorem advantage_uniformOfFintype_single_vs_pair_eq_nnDist {α : Type*} [Fintype α] [Nonempty α]
     [DecidableEq α] (a₀ a₁ b₁ : α) :
     advantage ((PMF.uniformOfFintype α).map fun a => decide (a = a₀))
       ((PMF.uniformOfFintype α).bind fun a =>
@@ -79,19 +79,15 @@ theorem advantage_uniformOfFintype_single_vs_pair_eq_nnDist {α : Type} [Fintype
     change ((PMF.uniformOfFintype α).bind fun a =>
       (PMF.uniformOfFintype α).bind fun b => PMF.pure (decide (a = a₁) && decide (b = b₁))) true =
         _ at h
-    have hcoe : ((Fintype.card α : ℝ≥0∞)⁻¹ * (Fintype.card α : ℝ≥0∞)⁻¹) =
-        (((Fintype.card α : ℝ≥0)⁻¹ * (Fintype.card α : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-      have hc : (Fintype.card α : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-      rw [ENNReal.coe_mul, ENNReal.coe_inv hc, ENNReal.coe_natCast]
     rw [succProbability, show ((PMF.uniformOfFintype α).bind fun a =>
       (PMF.uniformOfFintype α).map fun b => decide (a = a₁) && decide (b = b₁)) true = _
-      from h.trans hcoe, ENNReal.toNNReal_coe]
+      from h, ENNReal.toNNReal_mul, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
   rw [advantage, h1, h2]
 
 /-- Distinguishing advantage between testing one draw from `PMF.uniformOfFintype α` for equality
 with `a₀` and testing two independent uniform draws for `(a₁, b₁)` equals
 `(|α| - 1) / |α| ^ 2`. -/
-theorem advantage_uniformOfFintype_single_vs_pair_eq {α : Type} [Fintype α] [Nonempty α]
+theorem advantage_uniformOfFintype_single_vs_pair_eq {α : Type*} [Fintype α] [Nonempty α]
     [DecidableEq α] (a₀ a₁ b₁ : α) :
     advantage ((PMF.uniformOfFintype α).map fun a => decide (a = a₀))
       ((PMF.uniformOfFintype α).bind fun a =>

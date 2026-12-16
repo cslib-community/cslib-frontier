@@ -30,7 +30,7 @@ Concrete execution and boundary checks over the order-11 Schnorr subgroup modulo
 3. **Full-table non-hiding witness:** instantiating `opeChaffTable_full_ne_of_ne` on `d23` with
    `k = 1`, `pts = [1, 2]`, and `n = 4` separates secrets `0` and `1`.
 4. **Fixed-group non-vacuity (`not_opeExpSenderPrivacy_const`):** for every
-   `PrimeOrderGroupFamily F` and every fixed `d : F.Desc`, the constant-time PPT adversary
+   `PrimeOrderGroupFamily F` and every fixed `d : F.Desc`, the uniform strict-PPT adversary
    `opeExpZeroBranchDistinguisher` distinguishes `opeExpSenderRealGame` (probability `1 / q` up
    to `1 / 2ⁿ`) from `opeExpSenderIdealGame` (probability `1 / q²` up to `2 / 2ⁿ`), refuting
    `OPEExpSenderPrivacy F (fun _ => PMF.pure d) (fun _ => 1) (fun _ => 0) (fun _ => 0)`
@@ -189,6 +189,35 @@ example : opeExpOrderConcreteError (1 / 2) 11 1 2 7 < 1 :=
   opeExpOrderConcreteError_lt_one_of_bounds (by norm_num) le_rfl (by norm_num)
 
 example :
+    Game.IndistinguishableWithin
+      (fun (D : ∀ _ d,
+          (({0} : Finset (Fin ([1, 2] : List ℕ).length)) →
+            ZMod (schnorrGroups.order d) × ZMod (schnorrGroups.order d)) → Game) n =>
+        (PMF.pure d23).bind fun d =>
+          ((ProbComp.eval (opeReceiverPrepare schnorrGroups n d 1 0 [1, 2])).map
+            fun res (i : ({0} : Finset (Fin ([1, 2] : List ℕ).length))) =>
+              let p := res.2.getD i.val.val (0, 0)
+              ((p.1 : ZMod (schnorrGroups.order d)), (p.2 : ZMod (schnorrGroups.order d)))).bind
+            (D n d))
+      (fun (D : ∀ _ d,
+          (({0} : Finset (Fin ([1, 2] : List ℕ).length)) →
+            ZMod (schnorrGroups.order d) × ZMod (schnorrGroups.order d)) → Game) n =>
+        (PMF.pure d23).bind fun d =>
+          ((ProbComp.eval (opeReceiverPrepare schnorrGroups n d 1 1 [1, 2])).map
+            fun res (i : ({0} : Finset (Fin ([1, 2] : List ℕ).length))) =>
+              let p := res.2.getD i.val.val (0, 0)
+              ((p.1 : ZMod (schnorrGroups.order d)), (p.2 : ZMod (schnorrGroups.order d)))).bind
+            (D n d))
+      (fun (_ : ℕ) (_ : Unit) _ => True)
+      (fun n _ => opeLocalReceiverConcreteError 1 n) :=
+  opeLocalReceiverPrivacy_indistinguishableWithin schnorrGroups (fun _ => PMF.pure d23)
+    (fun _ => 1) (fun _ _ => [1, 2]) (fun _ _ => 0) (fun _ _ => 1)
+    (fun _ _ _ => by decide)
+    (fun _ d hd => by rw [PMF.support_pure, Set.mem_singleton_iff] at hd; subst hd; decide)
+    (fun _ d hd => by rw [PMF.support_pure, Set.mem_singleton_iff] at hd; subst hd; decide)
+    (fun _ _ => {0}) (fun _ _ _ => by decide)
+
+example :
     (1 : ℝ≥0) - ((2 ^ (1 + 1) - 1 : ℕ) : ℝ≥0) / (schnorrGroups.order d23 : ℝ≥0) -
         ((1 + 1 : ℕ) : ℝ≥0) / 2 ^ 4 ≤
       Game.advantage
@@ -215,13 +244,14 @@ example :
             D)
         (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
   have hnodup :
-      (([1, 2] : List ℕ).map (Nat.cast : ℕ → ZMod (schnorrGroups.order d23))).Nodup := by decide
-  have hnz : ∀ x ∈ ([1, 2] : List ℕ), (x : ZMod (schnorrGroups.order d23)) ≠ 0 := by decide
+      ((([1, 2] : List ℕ).take (1 + 1)).map
+        (Nat.cast : ℕ → ZMod (schnorrGroups.order d23))).Nodup := by
+    decide
   have hne : (0 : ZMod (schnorrGroups.order d23)) ≠ (1 : ZMod (schnorrGroups.order d23)) := by
     decide
-  refine ⟨advantage_opeChaffTable_full_ge schnorrGroups 4 d23 (by decide) hnodup hnz hne, ?_⟩
+  refine ⟨advantage_opeChaffTable_full_ge schnorrGroups 4 d23 (by decide) hnodup hne, ?_⟩
   refine not_opeLocalReceiverPrivacy_indistinguishableWithin_of_card_succ schnorrGroups 4 d23
-    (by decide) hnodup hnz hne ?_
+    (by decide) hnodup hne ?_
   rw [lt_tsub_iff_right, lt_tsub_iff_right]
   dsimp only [d23, schnorrGroups]
   norm_num
