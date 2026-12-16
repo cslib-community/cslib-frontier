@@ -44,7 +44,9 @@ theorem signLearner_isQueryBounded : signLearner.IsQueryBounded 1 :=
   .liftBind signQuery _ 0 fun _ => .pure _ 0
 
 -- A single query with no admissible answers cannot certify the constant wrong output.
-example : ¬ Learns (OracleComp.query signQuery >>= fun _ => pure (fun _ => false))
+example : ¬ Learns
+    (OracleComp.query signQuery >>= fun _ => pure (fun _ => false) :
+      OracleComp (spec Unit) (Unit → Bool))
     (PMF.pure ()) {fun _ => true} (-1) 0 := by
   intro h
   exact (by norm_num : ¬ (0 : ℝ) ≤ -1) h.1

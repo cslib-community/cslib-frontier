@@ -186,7 +186,7 @@ noncomputable def reserveInfimum (φ : ℝ → ℝ) : ℝ :=
   sInf {v | 0 < v ∧ 0 ≤ φ v}
 
 /-- The **reserve price** requires at least one qualifying bid. -/
-noncomputable def reservePrice (φ : ℝ → ℝ) (_hne : ∃ v, 0 < v ∧ 0 ≤ φ v) : ℝ :=
+noncomputable abbrev reservePrice (φ : ℝ → ℝ) (_hne : ∃ v, 0 < v ∧ 0 ≤ φ v) : ℝ :=
   reserveInfimum φ
 
 /-- If `φ` is nondecreasing on `(0, ∞)` and nonnegative somewhere there, `reservePrice φ` is its

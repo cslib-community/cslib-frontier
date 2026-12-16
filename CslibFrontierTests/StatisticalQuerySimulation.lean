@@ -46,7 +46,8 @@ example : simulate 1 (fun _ _ => ((), false) : Fin 1 → Fin 2 → Unit × Bool)
 `1/4` and confidence `1/2`: `2 exp (-40 (1/2)² / 2) = 2 exp (-5) ≤ 1/2`. -/
 example : PACLearning.IsPACLearnerFor (1 * 40) ⟨1 / 4, by norm_num, by norm_num⟩
     ⟨1 / 2, by norm_num, by norm_num⟩ constants (realizable (PMF.pure ()) constants) := by
-  refine (signLearner_learns.mono subset_rfl le_rfl (by norm_num : (0 : ℝ) ≤ (1 / 4 : ℝ≥0))
+  refine (signLearner_learns.mono subset_rfl (by norm_num) le_rfl
+    (by norm_num : (0 : ℝ) ≤ (1 / 4 : ℝ≥0))
     |>.isPACLearnerFor signLearner_isQueryBounded (by norm_num) ?_)
   have h5 : (6 : ℝ) ≤ Real.exp 5 := by
     have := Real.add_one_le_exp (5 : ℝ)

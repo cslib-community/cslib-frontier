@@ -397,7 +397,7 @@ negative budgets `ε < 0` even on a constant point-mass mechanism (`renyiDiv_sel
 `PMF.pure` on adjacent distinct inputs at every order `1 < α`. -/
 example {α : ℝ} (hα : α ≤ 1) (ε : ℝ) :
     ¬ RenyiDifferentiallyPrivate (fun _ _ : Bool => True) _root_.PMF.pure α ε :=
-  fun h => not_lt_of_ge hα h.1
+  fun h => not_lt_of_ge hα h.order
 
 example {α ε : ℝ} (hε : ε < 0) :
     ¬ RenyiDifferentiallyPrivate (fun _ _ : Bool => True)
@@ -408,7 +408,7 @@ example (ε : ℝ) :
     ¬ RenyiDifferentiallyPrivate (fun _ _ : Bool => True) _root_.PMF.pure 1 ε ∧
       ∀ α : ℝ, 1 < α →
         ¬ RenyiDifferentiallyPrivate (fun _ _ : Bool => True) _root_.PMF.pure α ε := by
-  refine ⟨fun h => lt_irrefl 1 h.1, fun α hα h => ?_⟩
+  refine ⟨fun h => lt_irrefl 1 h.order, fun α hα h => ?_⟩
   have hle := h.bound (x := true) (y := false) trivial
   have htop : renyiDiv hα (_root_.PMF.pure true) (_root_.PMF.pure false) = ⊤ := by
     rw [renyiDiv_eq_top_iff, renyiMoment, tsum_fintype, Fintype.sum_bool]

@@ -198,7 +198,6 @@ theorem pi {ι X Y : Type*} [Fintype ι] [Finite Y] {M : ι → X → PMF Y} {α
     · rw [Function.update_of_ne hji, hxy.eq_of_ne hi hji]
   have hR := Probability.PMF.pi_bind_update (Function.update (fun j => M j (x j)) i (M i (y i))) i
   simp only [Function.update_self, Function.update_idem] at hR
-  dsimp only
   rw [hupdate, ← Probability.PMF.pi_bind_update (fun j => M j (x j)) i, ← hR]
   exact ((h i).bind _).bound trivial
 

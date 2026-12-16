@@ -594,7 +594,7 @@ theorem Learns.toOuterMeasure_lt_disagreement_simulateUnknownNoise_le [Fintype X
   have hτ : 0 ≤ τ := nonneg_of_mul_nonneg_right (by linarith : 0 ≤ ((K : ℝ) * (1 - 2 * η_b)) * τ)
     (mul_pos hKR hpos_b)
   have hε : 0 ≤ ε := by
-    have hdis := hA.learnsStateless c hc (expect D c) fun φ => by simp [hτ]
+    have hdis := hA.learnsStateless.2 c hc (expect D c) fun φ => by simp [hτ]
     linarith [disagreement_nonneg D c (run A (expect D c))]
   obtain ⟨j₀, hj₀⟩ := exists_abs_noiseRateGrid_sub_le hη0 hη hK
   set η₀ := noiseRateGrid η_b K j₀

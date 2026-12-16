@@ -146,7 +146,7 @@ example (ω : Fin 2) :
 -- The point mass cannot be submitted as a log report. The fair report remains admissible.
 example : e1 ∉ openProbSimplex (Fin 2) ∧
     logScore ⟨u2, u2_mem_open⟩ 0 = Real.log (1 / 2) := by
-  refine ⟨fun h => ?_, by simp [logScore, u2]⟩
+  refine ⟨fun h => ?_, by simp [logScore_eq_raw, logScore_score, u2]⟩
   have := h.2 0
   norm_num [e1] at this
 

@@ -184,8 +184,7 @@ and advice `α : ℕ → List Bool` with `|α m| ≤ Nat.nthRoot r m`, such that
 arities `m`, every admitted `m`-input circuit `c` has some witness `π` of length
 `≤ 2 ^ Nat.nthRoot r m` with `(V ⟨m, α m, ⟨m, c⟩, π⟩).isSome`, and every witness `π` of length
 `≤ 2 ^ Nat.nthRoot r m` runs within `C₀ * 2 ^ Nat.nthRoot r m + C₀` steps and (whenever returning
-`some μ`) satisfies `|μ - c.satCount I / 2 ^ m| ≤ 1 / 12`. The rational estimate `μ` need
-not lie in `[0, 1]`. -/
+`some μ`) satisfies `|μ - c.satCount I / 2 ^ m| ≤ 1 / 12`. -/
 @[expose] def HasIOSubexpNondetCAPPAt {σ : Signature} (I : Interpretation σ Bool)
     (encOp : σ.Op ↪ List Bool) (P_adm : ∀ m : ℕ, Circuit σ m 1 → Prop) : Prop :=
   ∀ r : ℕ, 1 ≤ r →

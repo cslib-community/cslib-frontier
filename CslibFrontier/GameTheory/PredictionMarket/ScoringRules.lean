@@ -514,7 +514,8 @@ noncomputable def rawLogScore (Ω : Type*) : ScoringRule Ω where
 
 /-- Algebraic log scores agree with the scoring rule on its report domain. -/
 theorem logScore_eq_raw {Ω : Type*} [Fintype Ω] (p : openProbSimplex Ω) (ω : Ω) :
-    logScore p ω = (rawLogScore Ω).score p.val ω := rfl
+    logScore p ω = (rawLogScore Ω).score p.val ω := by
+  rfl
 
 @[simp]
 theorem logScore_score {Ω : Type*} (p : Ω → ℝ) (ω : Ω) :
