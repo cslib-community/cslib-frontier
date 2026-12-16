@@ -551,7 +551,8 @@ theorem memoryResizable_refinement_and_frame (w : ℕ) (b : Block)
   have hi : ref.inv s := trivial
   have hrun : (Memory.Resizable.spec w).ClientRun s (ref.methods (.growDirty 8))
       s.frontier s' [⟨.growDirty 8, s.frontier, s'⟩] :=
-    .liftBind (.growDirty 8) (fun a => .pure a) s.frontier hfit rfl (.pure s' s.frontier)
+    .liftBind (D := Memory.Resizable.spec w) (s₁ := s') (.growDirty 8) (fun a => .pure a)
+      s.frontier hfit rfl (.pure (D := Memory.Resizable.spec w) s' s.frontier)
   refine ⟨hi, rfl, fun _ => rfl, (ref.correct (.growDirty 8) hi hfit hrun).1,
     Memory.Resizable.canonical_step hcan hfit, ?_⟩
   refine Memory.Resizable.Block.realizes_of_unchangedOutside b hb ?_
