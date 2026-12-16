@@ -290,9 +290,41 @@ private theorem halfSum_spec {a : ℕ → ℝ} {n : ℕ} (ha : ∀ i < n, |a i| 
     field_simp
     ring
 
-/-- The sum of the first `n` leaves, for `n ≤ 2 ^ (w + 1)`, scaled by `2 ^ v / 2 ^ (w + 1)`. -/
+/-- The expression `e` doubled `k` times. Each doubling is the scaled sum `add 1 1` of two copies,
+so its digits are the shifted average of the digits of the copy, with a shift by one place that
+does not depend on `k`. -/
+@[expose] def doubled (e : NumExpr ι) : ℕ → NumExpr ι
+  | 0 => e
+  | k + 1 => add 1 1 (doubled e k) (doubled e k)
+
+/-- A doubled expression is normalized if `e` is and the last doubling is, with the value of `e`
+times `2 ^ k`. -/
+theorem doubled_spec {a : ι → ℝ} {e : NumExpr ι} (he : e.Valid a) {k : ℕ}
+    (hk : |(2 : ℝ) ^ k * e.eval a| ≤ 1) :
+    (doubled e k).Valid a ∧ (doubled e k).eval a = 2 ^ k * e.eval a := by
+  induction k with
+  | zero => simpa [doubled] using he
+  | succ k ih =>
+    have hk' : |(2 : ℝ) ^ k * e.eval a| ≤ 1 := by
+      refine le_trans ?_ hk
+      rw [abs_mul, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < 2 ^ k),
+        abs_of_pos (by positivity : (0 : ℝ) < 2 ^ (k + 1))]
+      exact mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num) (Nat.le_succ k))
+        (abs_nonneg _)
+    obtain ⟨hv, he'⟩ := ih hk'
+    have hval : (doubled e (k + 1)).eval a = 2 ^ (k + 1) * e.eval a := by
+      simp only [doubled, eval, he']
+      ring
+    refine ⟨⟨hv, hv, le_rfl, ?_⟩, hval⟩
+    rw [← eval, ← doubled, hval]
+    exact hk
+
+/-- The sum of the first `n` leaves, for `n ≤ 2 ^ (w + 1)`, scaled by `2 ^ v / 2 ^ (w + 1)`: the
+average of the leaves `0, …, 2 ^ (w + 1) - 1` (`halfSum`) doubled `v` times. Every node shifts
+by a constant number of places, so a digit procedure needs the depths `v` and `w` only as counters
+in global registers. -/
 @[expose] def scaledSumExpr (v n w : ℕ) : NumExpr ℕ :=
-  add v 1 (halfSum n w 0) (halfSum n w (2 ^ w))
+  doubled (halfSum n (w + 1) 0) v
 
 /-- **A scaled sum of normalized leaves** with a normalized value is normalized, with the value
 of the scaled sum. -/
@@ -301,28 +333,23 @@ theorem scaledSumExpr_spec {a : ℕ → ℝ} {v n w : ℕ} (hn : n ≤ 2 ^ (w + 
     (hsum : |(2 : ℝ) ^ v / 2 ^ (w + 1) * ∑ i ∈ Finset.range n, a i| ≤ 1) :
     (scaledSumExpr v n w).Valid a ∧
       (scaledSumExpr v n w).eval a = (2 : ℝ) ^ v / 2 ^ (w + 1) * ∑ i ∈ Finset.range n, a i := by
-  obtain ⟨hl, hlv⟩ := halfSum_spec ha w 0
-  obtain ⟨hr, hrv⟩ := halfSum_spec ha w (2 ^ w)
-  have hval : (scaledSumExpr v n w).eval a =
-      (2 : ℝ) ^ v / 2 ^ (w + 1) * ∑ i ∈ Finset.range n, a i := by
-    rw [scaledSumExpr, eval, hlv, hrv]
-    have hsplit : ∑ i ∈ Finset.range (2 ^ (w + 1)), (if i < n then a i else 0) =
-        ∑ i ∈ Finset.range n, a i := by
-      rw [← Finset.sum_filter]
-      congr 1
-      ext i
-      simp only [Finset.mem_filter, Finset.mem_range]
-      omega
-    have h2 : (2 : ℕ) ^ (w + 1) = 2 ^ w + 2 ^ w := by ring
-    rw [← hsplit, h2, Finset.sum_range_add]
+  obtain ⟨hh, hhv⟩ := halfSum_spec ha (w + 1) 0
+  have hsplit : ∑ i ∈ Finset.range (2 ^ (w + 1)), (if 0 + i < n then a (0 + i) else 0) =
+      ∑ i ∈ Finset.range n, a i := by
     simp only [zero_add]
-    field_simp
+    rw [← Finset.sum_filter]
+    congr 1
+    ext i
+    simp only [Finset.mem_filter, Finset.mem_range]
+    omega
+  have heq : (2 : ℝ) ^ v * (halfSum n (w + 1) 0).eval a =
+      (2 : ℝ) ^ v / 2 ^ (w + 1) * ∑ i ∈ Finset.range n, a i := by
+    rw [hhv, hsplit]
     ring
-  refine ⟨⟨hl, hr, le_rfl, ?_⟩, hval⟩
-  rw [← eval, ← scaledSumExpr, hval]
-  exact hsum
+  obtain ⟨hv, hval⟩ := doubled_spec hh (k := v) (by rw [heq]; exact hsum)
+  exact ⟨hv, hval.trans heq⟩
 
-/-- The sum of the first `n` leaves, for `n ≤ 2 ^ (w + 1)`: twice the scaled sum of two halves. -/
+/-- The sum of the first `n` leaves, for `n ≤ 2 ^ (w + 1)`: their average doubled `w + 1` times. -/
 @[expose] def sumExpr (n w : ℕ) : NumExpr ℕ :=
   scaledSumExpr (w + 1) n w
 
