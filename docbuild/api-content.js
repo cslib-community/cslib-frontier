@@ -6,17 +6,30 @@
 
 const packed = document.getElementById("docgen-packed-main");
 const SCROLL_KEY = "docgenScrollY";
+const RELOAD_KEY = `docgen-scroll:${location.pathname}${location.search}`;
 
-/** Whether the browser is returning to this page rather than following a link to it. */
-function isReturnVisit() {
+/**
+ * The reader's position when the browser returns to this page, or `undefined` when following a
+ * link to it. A reload can ignore history changes made while the page unloads, but keeps
+ * session storage, so a reload reads the position from there.
+ */
+function savedPosition() {
   const type = performance.getEntriesByType("navigation")[0]?.type;
-  return type === "reload" || type === "back_forward";
+  if (type === "reload") {
+    try {
+      const stored = sessionStorage.getItem(RELOAD_KEY);
+      if (stored !== null) return Number(stored);
+    } catch {
+      // Storage can be unavailable, for example when the reader blocks it.
+    }
+  }
+  if (type === "reload" || type === "back_forward") return history.state?.[SCROLL_KEY] ?? null;
+  return undefined;
 }
 
 if (packed) {
   // The page is too short for the browser to restore its position before the declarations
-  // arrive, so remember the position and restore it below. A reload can ignore history changes
-  // made while the page unloads, so also record the position once the reader stops scrolling.
+  // arrive, so remember the position and restore it below.
   const remember = () => {
     history.replaceState({ ...history.state, [SCROLL_KEY]: scrollY }, "");
   };
@@ -25,7 +38,15 @@ if (packed) {
     clearTimeout(timer);
     timer = setTimeout(remember, 200);
   }, { passive: true });
-  addEventListener("pagehide", remember);
+  addEventListener("pagehide", () => {
+    remember();
+    try {
+      sessionStorage.setItem(RELOAD_KEY, String(scrollY));
+    } catch {
+      // Without storage, a reload falls back to the position recorded while scrolling.
+    }
+  });
+  const saved = savedPosition();
 
   const status = packed.querySelector('[role="status"]');
   status.textContent = "Loading declarations…";
@@ -39,10 +60,9 @@ if (packed) {
     declarations.innerHTML = await new Response(stream).text();
     packed.replaceWith(declarations.content);
 
-    const saved = history.state?.[SCROLL_KEY];
-    if (isReturnVisit()) {
+    if (saved !== undefined) {
       // Without a recorded position, leave the restoration to the browser.
-      if (typeof saved === "number") scrollTo(0, saved);
+      if (Number.isFinite(saved)) scrollTo(0, saved);
     } else {
       // The browser may have tried to resolve the fragment before its declaration was inserted.
       const fragment = location.hash.slice(1);

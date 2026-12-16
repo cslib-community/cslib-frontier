@@ -218,7 +218,7 @@ HTML, and gzip-compresses `declarations/declaration-data.bmp` once the generator
 The module shell and introduction remain in static HTML. The browser decompresses the declaration
 content in place at the existing module URL and decompresses the index for API search. Viewing
 packed declarations and searching require JavaScript and the browser's `DecompressionStream`
-(Chrome and Edge 80, Firefox 113, Safari 16.4 or later).
+(Chrome and Edge 89, Firefox 113, Safari 16.4 or later).
 [test_packed_api_browser.py](../scripts/test_packed_api_browser.py) checks a packed page in
 headless Chromium in the site browser smoke workflow. The workflow logs a per-directory size
 breakdown before publishing. Setting the

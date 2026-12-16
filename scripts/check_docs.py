@@ -2071,6 +2071,9 @@ def main():
         parser.error("--ref requires --base")
     if args.allow_toolchain_lag and not args.config_only:
         parser.error("--allow-toolchain-lag requires --config-only")
+    if args.trim_only and (args.pack_api_pages or args.pack_search_index):
+        parser.error("--pack-api-pages and --pack-search-index pack the checked site; "
+                     "they cannot be combined with --trim-only")
     try:
         if args.pr_chatter:
             report_pr_chatter(

@@ -168,6 +168,15 @@ class PackedApiPageBrowserTests(unittest.TestCase):
         self.page.wait_for_function("window.jumpSrcSaw !== undefined")
         self.assertAlmostEqual(self.scroll_y(), 2000, delta=2)
 
+    def test_reload_right_after_scrolling_keeps_the_latest_position(self):
+        self.open(self.url)
+        self.scroll_to(2500)
+        # Reload before the page records the new position while scrolling.
+        self.page.evaluate("scrollTo(0, 3500)")
+        self.page.reload()
+        self.page.wait_for_function("window.jumpSrcSaw !== undefined")
+        self.assertAlmostEqual(self.scroll_y(), 3500, delta=2)
+
     def test_reload_with_a_fragment_keeps_the_reader_position(self):
         self.open(self.url + "#My.thm5")
         self.scroll_to(4000)
