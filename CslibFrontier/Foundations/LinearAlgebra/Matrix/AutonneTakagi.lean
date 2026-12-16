@@ -111,31 +111,28 @@ private theorem exists_takagi_vector {m : ℕ} (A : Matrix (Fin (m + 1)) (Fin (m
       0 ≤ d₀ ∧ (∑ i, star (u i) * u i = 1) ∧ A *ᵥ star u = (d₀ : ℂ) • u := by
   let B : Matrix (Fin (m + 1)) (Fin (m + 1)) ℝ := A.map Complex.re
   let C : Matrix (Fin (m + 1)) (Fin (m + 1)) ℝ := A.map Complex.im
-  let M : Matrix (Fin (m + 1) ⊕ Fin (m + 1)) (Fin (m + 1) ⊕ Fin (m + 1)) ℝ :=
-    fromBlocks B C C (-B)
+  let M := fromBlocks B C C (-B)
   have hM : M.IsHermitian := by
     ext i j
     rcases i with i | i <;> rcases j with j | j <;>
       simp [M, B, C, conjTranspose_apply, hA.apply]
-  let k₀ : Fin (m + 1) ⊕ Fin (m + 1) := Sum.inl 0
-  let μ : ℝ := hM.eigenvalues k₀
-  let w : Fin (m + 1) ⊕ Fin (m + 1) → ℝ := ⇑(hM.eigenvectorBasis k₀)
-  have hwMul : M *ᵥ w = μ • w := hM.mulVec_eigenvectorBasis k₀
+  let μ : ℝ := hM.eigenvalues (Sum.inl 0)
+  let w : Fin (m + 1) ⊕ Fin (m + 1) → ℝ := ⇑(hM.eigenvectorBasis (Sum.inl 0))
+  have hwMul : M *ᵥ w = μ • w := hM.mulVec_eigenvectorBasis (Sum.inl 0)
   have hwNorm : ∑ a, w a * w a = 1 := by
-    have h1 := orthonormal_iff_ite.mp hM.eigenvectorBasis.orthonormal k₀ k₀
+    have h1 := orthonormal_iff_ite.mp hM.eigenvectorBasis.orthonormal (Sum.inl 0) (Sum.inl 0)
     simp only [↓reduceIte, PiLp.inner_apply, RCLike.inner_apply] at h1
     simpa [w, pow_two] using h1
   let x : Fin (m + 1) → ℝ := fun i => w (Sum.inl i)
   let y : Fin (m + 1) → ℝ := fun i => w (Sum.inr i)
   have hxyNorm : ∑ i, (x i * x i + y i * y i) = 1 := by
     simpa [Finset.sum_add_distrib, Fintype.sum_sum_type, x, y] using hwNorm
-  have hInl : ∀ i, ∑ j, (B i j * x j + C i j * y j) = μ * x i := fun i => by
-    have hi := congrFun hwMul (Sum.inl i)
-    simpa [M, mulVec, dotProduct, Fintype.sum_sum_type, Finset.sum_add_distrib, x, y] using hi
-  have hInr : ∀ i, ∑ j, (C i j * x j - B i j * y j) = μ * y i := fun i => by
-    have hi := congrFun hwMul (Sum.inr i)
+  have hInl (i) : ∑ j, (B i j * x j + C i j * y j) = μ * x i := by
+    simpa [M, mulVec, dotProduct, Fintype.sum_sum_type, Finset.sum_add_distrib, x, y] using
+      congrFun hwMul (Sum.inl i)
+  have hInr (i) : ∑ j, (C i j * x j - B i j * y j) = μ * y i := by
     simpa [M, mulVec, dotProduct, Fintype.sum_sum_type, Finset.sum_add_distrib, sub_eq_add_neg,
-      neg_mul, x, y] using hi
+      neg_mul, x, y] using congrFun hwMul (Sum.inr i)
   let u₀ : Fin (m + 1) → ℂ := fun i => ⟨x i, y i⟩
   have hu₀ : ∑ i, star (u₀ i) * u₀ i = 1 := by
     have hterm : ∀ i, star (u₀ i) * u₀ i = ((x i * x i + y i * y i : ℝ) : ℂ) := fun i => by
@@ -144,29 +141,26 @@ private theorem exists_takagi_vector {m : ℕ} (A : Matrix (Fin (m + 1)) (Fin (m
     simp_rw [hterm, ← Complex.ofReal_sum, hxyNorm, Complex.ofReal_one]
   have hAu₀ : A *ᵥ star u₀ = (μ : ℂ) • u₀ := by
     ext i
-    apply Complex.ext
-    · simp only [mulVec, dotProduct, Pi.star_apply, Pi.smul_apply, Complex.re_sum,
-        Complex.star_def, Complex.mul_re, Complex.conj_re, Complex.conj_im, Complex.ofReal_re,
-        Complex.ofReal_im, smul_eq_mul, zero_mul, sub_zero, u₀]
-      simpa [B, C, sub_neg_eq_add] using hInl i
-    · simp only [mulVec, dotProduct, Pi.star_apply, Pi.smul_apply, Complex.im_sum,
-        Complex.star_def, Complex.mul_im, Complex.conj_re, Complex.conj_im, Complex.ofReal_re,
-        Complex.ofReal_im, smul_eq_mul, zero_mul, add_zero, u₀]
-      simpa [B, C, sub_eq_add_neg, add_comm, mul_neg] using hInr i
+    apply Complex.ext <;>
+      simp only [mulVec, dotProduct, Pi.star_apply, Pi.smul_apply, Complex.re_sum, Complex.im_sum,
+        Complex.star_def, Complex.mul_re, Complex.mul_im, Complex.conj_re, Complex.conj_im,
+        Complex.ofReal_re, Complex.ofReal_im, smul_eq_mul, zero_mul, sub_zero, add_zero, u₀]
+    · simpa [B, C, sub_neg_eq_add] using hInl i
+    · simpa [B, C, sub_eq_add_neg, add_comm, mul_neg] using hInr i
   rcases le_or_gt 0 μ with hμ | hμ
   · exact ⟨u₀, μ, hμ, hu₀, hAu₀⟩
   · refine ⟨Complex.I • u₀, -μ, neg_nonneg.mpr hμ.le, ?_, ?_⟩
-    · have h1 : ∀ z : ℂ, star (Complex.I * z) * (Complex.I * z) = star z * z := fun z => by
-        rw [star_mul', Complex.star_def, Complex.conj_I]
-        calc
-          -Complex.I * star z * (Complex.I * z) = -(Complex.I * Complex.I) * (star z * z) := by
-            ring
-          _ = star z * z := by rw [Complex.I_mul_I]; ring
+    · have h1 (z : ℂ) : star (Complex.I * z) * (Complex.I * z) = star z * z := by
+        rw [star_mul', Complex.star_def, Complex.conj_I,
+          show -Complex.I * starRingEnd ℂ z * (Complex.I * z) =
+            -(Complex.I * Complex.I) * (starRingEnd ℂ z * z) from by ring,
+          Complex.I_mul_I]
+        ring
       simp_rw [Pi.smul_apply, smul_eq_mul, h1, hu₀]
-    · have hstar : star (Complex.I • u₀) = (-Complex.I) • star u₀ := by
-        ext i; simp
+    · have hstar : star (Complex.I • u₀) = (-Complex.I) • star u₀ := funext fun _ => by simp
       rw [hstar, mulVec_smul, hAu₀, smul_smul, smul_smul, Complex.ofReal_neg]
-      congr 1; ring
+      congr 1
+      ring
 
 private theorem exists_unitary_with_first_col {m : ℕ} (u : Fin (m + 1) → ℂ)
     (hu : ∑ i, star (u i) * u i = 1) :
