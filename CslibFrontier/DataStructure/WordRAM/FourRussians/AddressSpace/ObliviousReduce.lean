@@ -44,13 +44,16 @@ For dynamic dual-bank rebuilding, because CPU registers are cleared between `DSC
 `copyEnvMemCode` copies a `(4 * qTab + 1)`-word `TableBank.env` header inside `.state` from
 `shadowEnvBase` to a disjoint `activeEnvBase` using `2` registers (independent of the epoch
 implementation's register count `r`) in `4 * (4 * qTab + 1)` pre-`halt` instructions, and
-`dualBank_execSteps_swap` composes that flat `CodeExecStore` transition with `C.steps_exec`. All
-addresses in `dualBank_execSteps_swap` (`activeEnvBase`, `shadowEnvBase`, and `slot.shadowBase` in
-`slot.shadowBank.Rep t.data.mem`) are 0-indexed raw backing-`.state` coordinates. In a `concatBank`
-layout where `.state[0]` stores `L` and the table bank occupies `[1, 1 + L)`, table-bank-relative
-offsets are shifted by `+ 1` (so the active environment header starts at backing `.state` cell `1`),
-and `slot.shadowBase` must likewise be expressed in backing-`.state` coordinates. All results are
-original library infrastructure.
+`dualBank_execSteps_swap` composes that flat `CodeExecStore` transition with `C.steps_exec`. In
+`dualBank_execSteps_swap`, `bankBase` and `shadowEnvBase` are 0-indexed backing-`.state` addresses
+(`bankBase` is the start of the table bank and its active environment header, matching
+`TableBankRep.mem_env`), while `slot.shadowBase` (and thus `slot.shadowBank.env`) is a 0-indexed
+table-bank-local offset, with `slot.shadowBank.Rep` evaluated on `fun a => st.mem (bankBase + a)`.
+In a `concatBank` layout where `.state[0]` stores `L` and the table bank occupies `[1, 1 + L)`,
+callers pass `bankBase = 1` and keep `slot.shadowBase` and `slot.shadowBank.env` unshifted,
+matching `TableBankRep` over `st.slice 1 L` (and preserving `.state[0]` and `dropBank (1 + L) st`
+whenever `4 * qTab + 1 ≤ L`); an unheaded table bank at the front of `.state` uses `bankBase = 0`.
+All results are original library infrastructure.
 
 ## Main definitions
 
@@ -378,27 +381,32 @@ private theorem copyStateWordsCode_exec {rm : ResizeMode} {w src dst : ℕ}
       hy_st, hy_as, Function.update_idem, copyPrefix_succ, st]
 
 /-- **In-`.state` dynamic `DualBankSlot` epoch swap.** Copies a completed shadow-bank environment
-(`4 * qTab + 1` words) from `shadowEnvBase` to a disjoint `activeEnvBase` inside `.state` using the
-2-register `copyEnvMemCode` (`4 * (4 * qTab + 1)` pre-`halt` instructions, matching flat
-`CodeExecStore`), preserving `.state` boundedness, cell width `stateWidth`, frontier,
-`slot.shadowBank.Rep`, and all cells outside `[activeEnvBase, activeEnvBase + (4 * qTab + 1))`, and
-composes directly with `C.steps_exec` for the new epoch (with `T_ops` likewise pre-`halt`).
+(`4 * qTab + 1` words) from backing-`.state` `shadowEnvBase` into the active environment header
+`[bankBase, bankBase + (4 * qTab + 1))` using the 2-register `copyEnvMemCode`
+(`4 * (4 * qTab + 1)` pre-`halt` instructions, matching flat `CodeExecStore`), preserving `.state`
+boundedness, cell width `stateWidth`, frontier,
+`slot.shadowBank.Rep (fun a => st.mem (bankBase + a))`, and all cells outside
+`[bankBase, bankBase + (4 * qTab + 1))`, and composes directly with `C.steps_exec` for the new
+epoch (with `T_ops` likewise pre-`halt`).
 
-All coordinates (`activeEnvBase`, `shadowEnvBase`, and `slot.shadowBase` in
-`slot.shadowBank.Rep t.data.mem`) are 0-indexed raw backing-`.state` addresses. When `.state` holds
-a `concatBank` prefix (`L` at cell `0`, table bank in `[1, 1 + L)`), the active environment starts
-at backing cell `1`, and `slot.shadowBase` must include the same `+ 1` shift relative to
-table-bank-local offsets (while remaining disjoint from
-`[activeEnvBase, activeEnvBase + (4 * qTab + 1))`). Applies to any `slot.wordWidth` and
-`stateWidth`: destination-width fit follows from `t.data.Bounded`, while `henv_fit` covers
-CPU-register loads when `slot.wordWidth < stateWidth`. -/
+Here `bankBase` and `shadowEnvBase` are 0-indexed backing-`.state` coordinates, while
+`slot.shadowBase` (and the embedded `base` and `tableEnd` entries of `slot.shadowBank.env`) is a
+0-indexed table-bank-local offset relative to `bankBase`. In a `concatBank` prefix (`L` at cell
+`0`, table bank `st.slice 1 L` in `[1, 1 + L)`), pass `bankBase = 1` and keep `slot.shadowBase`
+and `slot.shadowBank.env` unshifted: `copyEnvMemCode` writes the unshifted environment to
+`[1, 1 + (4 * qTab + 1))`, `slot.shadowBank.Rep` tracks `[1 + slot.shadowBase, ...)` matching
+`TableBankRep` over `st.slice 1 L`, and cell `0` (as well as `dropBank (1 + L) st` when
+`4 * qTab + 1 ≤ L`) is preserved. An unheaded table bank at the front of `.state` uses
+`bankBase = 0`. Applies to any `slot.wordWidth` and `stateWidth`: destination-width fit follows
+from `t.data.Bounded`, while `henv_fit` covers CPU-register loads when
+`slot.wordWidth < stateWidth`. -/
 theorem dualBank_execSteps_swap {rm : ResizeMode} {qTab r stateWidth L_peak : ℕ}
-    (B : BankSpec qTab) (slot : DualBankSlot B) (activeEnvBase shadowEnvBase : ℕ)
-    (hdis_env : activeEnvBase + (4 * qTab + 1) ≤ shadowEnvBase ∨
-      shadowEnvBase + (4 * qTab + 1) ≤ activeEnvBase)
-    (hdis_tab : activeEnvBase + (4 * qTab + 1) ≤ slot.shadowBase ∨
-      slot.shadowBase + B.tableWords slot.shadowLc slot.shadowLf ≤ activeEnvBase)
-    (hfit_act : Fits slot.wordWidth (activeEnvBase + 4 * qTab))
+    (B : BankSpec qTab) (slot : DualBankSlot B) (bankBase shadowEnvBase : ℕ)
+    (hdis_env : bankBase + (4 * qTab + 1) ≤ shadowEnvBase ∨
+      shadowEnvBase + (4 * qTab + 1) ≤ bankBase)
+    (hdis_tab : 4 * qTab + 1 ≤ slot.shadowBase ∨
+      B.tableWords slot.shadowLc slot.shadowLf = 0)
+    (hfit_act : Fits slot.wordWidth (bankBase + 4 * qTab))
     (hfit_sh : Fits slot.wordWidth (shadowEnvBase + 4 * qTab))
     (henv_fit : ∀ i : Fin (4 * qTab + 1), Fits slot.wordWidth (slot.shadowBank.env i))
     {P : DSCode rm .standard r} {S : ObliviousSequenceSpec.{u, v}}
@@ -408,19 +416,19 @@ theorem dualBank_execSteps_swap {rm : ResizeMode} {qTab r stateWidth L_peak : �
     (ν_pre : PMF (LatentState C.Latent WordRAM.AddressSpace))
     (hpre : ∀ t ∈ ν_pre.support,
       t.data.Bounded ∧ t.data.width = stateWidth ∧ t.data.frontier ≤ L_peak ∧
-      activeEnvBase + (4 * qTab + 1) ≤ t.data.frontier ∧
+      bankBase + (4 * qTab + 1) ≤ t.data.frontier ∧
       shadowEnvBase + (4 * qTab + 1) ≤ t.data.frontier ∧
       (∀ i : Fin (4 * qTab + 1),
         t.data.mem (shadowEnvBase + i.val) = slot.shadowBank.env i) ∧
-      slot.shadowBank.Rep t.data.mem)
+      slot.shadowBank.Rep (fun a => t.data.mem (bankBase + a)))
     (hinv_post : ∀ swapState : WordRAM.AddressSpace → WordRAM.AddressSpace,
       (∀ t ∈ ν_pre.support,
         (swapState t.data).Bounded ∧ (swapState t.data).width = stateWidth ∧
         (swapState t.data).frontier = t.data.frontier ∧
         (∀ i : Fin (4 * qTab + 1),
-          (swapState t.data).mem (activeEnvBase + i.val) = slot.shadowBank.env i) ∧
-        slot.shadowBank.Rep (swapState t.data).mem ∧
-        ∀ a, ¬(activeEnvBase ≤ a ∧ a < activeEnvBase + (4 * qTab + 1)) →
+          (swapState t.data).mem (bankBase + i.val) = slot.shadowBank.env i) ∧
+        slot.shadowBank.Rep (fun a => (swapState t.data).mem (bankBase + a)) ∧
+        ∀ a, ¬(bankBase ≤ a ∧ a < bankBase + (4 * qTab + 1)) →
           (swapState t.data).mem a = t.data.mem a) →
       C.initInv (ν_pre.map fun t => ⟨t.latent, swapState t.data⟩)) :
     ∃ (swapState : WordRAM.AddressSpace → WordRAM.AddressSpace)
@@ -432,7 +440,7 @@ theorem dualBank_execSteps_swap {rm : ResizeMode} {qTab r stateWidth L_peak : �
           C.outWidth 0⟩) ∧
       (∀ t ∈ ν_pre.support,
         Randomized.CodeExecStore slot.wordWidth
-          (copyEnvMemCode rm qTab shadowEnvBase activeEnvBase)
+          (copyEnvMemCode rm qTab shadowEnvBase bankBase)
           (callStore t.data (WordRAM.AddressSpace.empty slot.wordWidth) C.outWidth 0)
           (threeAddressSpacePeak L_peak 0 0)
           ((4 * (4 * qTab + 1) : ℕ) : ℝ≥0∞)
@@ -441,9 +449,9 @@ theorem dualBank_execSteps_swap {rm : ResizeMode} {qTab r stateWidth L_peak : �
         (swapState t.data).Bounded ∧ (swapState t.data).width = stateWidth ∧
         (swapState t.data).frontier = t.data.frontier ∧
         (∀ i : Fin (4 * qTab + 1),
-          (swapState t.data).mem (activeEnvBase + i.val) = slot.shadowBank.env i) ∧
-        slot.shadowBank.Rep (swapState t.data).mem ∧
-        ∀ a, ¬(activeEnvBase ≤ a ∧ a < activeEnvBase + (4 * qTab + 1)) →
+          (swapState t.data).mem (bankBase + i.val) = slot.shadowBank.env i) ∧
+        slot.shadowBank.Rep (fun a => (swapState t.data).mem (bankBase + a)) ∧
+        ∀ a, ¬(bankBase ≤ a ∧ a < bankBase + (4 * qTab + 1)) →
           (swapState t.data).mem a = t.data.mem a) ∧
       Randomized.ExecSteps P S C.Latent slot.wordWidth stateWidth C.outWidth
         C.spaceBound C.peakSpaceBound C.encodeOp C.outLen C.decodeOp
@@ -453,7 +461,7 @@ theorem dualBank_execSteps_swap {rm : ResizeMode} {qTab r stateWidth L_peak : �
         ((4 * (4 * qTab + 1) : ℕ) : ℝ≥0∞) + (C.initPotential : ℝ≥0∞) +
           (C.totalCharge ops : ℝ≥0∞) := by
   let swapState (st : WordRAM.AddressSpace) : WordRAM.AddressSpace :=
-    ⟨st.width, st.frontier, copyPrefix st.mem shadowEnvBase activeEnvBase (4 * qTab + 1)⟩
+    ⟨st.width, st.frontier, copyPrefix st.mem shadowEnvBase bankBase (4 * qTab + 1)⟩
   let emp := WordRAM.AddressSpace.empty slot.wordWidth
   let ν_swap : PMF (LatentState C.Latent Store) :=
     ν_pre.map fun t => ⟨t.latent, callStore (swapState t.data) emp C.outWidth 0⟩
@@ -461,9 +469,9 @@ theorem dualBank_execSteps_swap {rm : ResizeMode} {qTab r stateWidth L_peak : �
       (swapState t.data).Bounded ∧ (swapState t.data).width = stateWidth ∧
       (swapState t.data).frontier = t.data.frontier ∧
       (∀ i : Fin (4 * qTab + 1),
-        (swapState t.data).mem (activeEnvBase + i.val) = slot.shadowBank.env i) ∧
-      slot.shadowBank.Rep (swapState t.data).mem ∧
-      ∀ a, ¬(activeEnvBase ≤ a ∧ a < activeEnvBase + (4 * qTab + 1)) →
+        (swapState t.data).mem (bankBase + i.val) = slot.shadowBank.env i) ∧
+      slot.shadowBank.Rep (fun a => (swapState t.data).mem (bankBase + a)) ∧
+      ∀ a, ¬(bankBase ≤ a ∧ a < bankBase + (4 * qTab + 1)) →
         (swapState t.data).mem a = t.data.mem a := by
     intro t ht
     obtain ⟨hbd, hwid, _, hact_le, hsh_le, henv, hrep⟩ := hpre t ht
@@ -486,10 +494,10 @@ theorem dualBank_execSteps_swap {rm : ResizeMode} {qTab r stateWidth L_peak : �
       add_le_add le_rfl hcost⟩
   obtain ⟨hbd, _, hfr_le, hact_le, hsh_le, henv, _⟩ := hpre t ht
   obtain ⟨y, hy, hy_as⟩ := copyStateWordsCode_exec (rm := rm) (w := slot.wordWidth)
-    (src := shadowEnvBase) (dst := activeEnvBase)
+    (src := shadowEnvBase) (dst := bankBase)
     (Data.init (callStore t.data emp C.outWidth 0)) (4 * qTab + 1) fun j hj =>
       ⟨by fits, by fits, show shadowEnvBase + j < t.data.frontier by omega,
-        show activeEnvBase + j < t.data.frontier by omega,
+        show bankBase + j < t.data.frontier by omega,
         show Fits slot.wordWidth (t.data.mem (shadowEnvBase + j)) from
           (henv ⟨j, hj⟩).symm ▸ henv_fit ⟨j, hj⟩,
         hbd.1 _ (by omega), by rcases hdis_env with h | h <;> omega⟩
@@ -721,81 +729,207 @@ private example :
 private abbrev nvSwapBank : BankSpec 1 :=
   { cMax := 2, hc2 := le_rfl, rSplit := 1, w₀ := 2, hr1 := le_rfl, hrw := by decide,
     isCompat := fun _ => true, slack := fun _ => 0, hsl := fun _ => by decide,
-    subOps := fun _ _ _ => 0, nRegs := fun _ => 1, prog := fun _ => [.halt 0],
+    subOps := fun _ _ _ => 1, nRegs := fun _ => 1, prog := fun _ => [.op (.const 0 1), .halt 0],
     hnw := fun _ ⟨_, hw, hr⟩ => by
-      rcases List.mem_singleton.mp hw with rfl
-      exact hr,
-    hrun := fun _ _ _ => ⟨1, Nat.one_le_two_pow, WordRAM.Executes.of_run (fuel := 1) rfl⟩ }
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+      rcases hw with rfl | rfl <;> exact hr,
+    hrun := fun _ k _ => by
+      have hf : Fits (2 * (k + 1)) 1 := Nat.one_lt_two_pow_iff.mpr (by omega)
+      exact ⟨2, Nat.pow_le_pow_right two_pos (show 1 ≤ 2 * (k + 1) by omega),
+        WordRAM.Executes.of_run (fuel := 2) (by
+          simp [WordRAM.run, WordRAM.step, WordRAM.State.init, WordRAM.Op.eval,
+            WordRAM.Data.put, hf, WordRAM.Data.set])⟩ }
 
 private abbrev nvSwapSlot : DualBankSlot nvSwapBank := ⟨0, 8, 0, 0, 10, 0, 0⟩
 
-private theorem nvSwap_env_fits (u : Fin 5) : Fits 8 (nvSwapSlot.shadowBank.env u) :=
-  TableBank.env_bounded (nvSwapBank.bank_ok 10 8 0 0 (by
+private abbrev nvSwapTail : WordRAM.AddressSpace := WordRAM.AddressSpace.ofList 10 [77]
+
+private theorem nvSwap_bank_ok : nvSwapSlot.shadowBank.Ok 8 :=
+  nvSwapBank.bank_ok 10 8 0 0 (by
     simp only [BankSpec.tableWords, BankSpec.cap, Fin.sum_univ_one, ↓reduceIte]
-    decide) (Fin.forall_fin_one.mpr (by decide))) u
+    decide) (Fin.forall_fin_one.mpr (by decide))
+
+private theorem nvSwap_state_rep {st : WordRAM.AddressSpace}
+    (hbd : st.Bounded) (hw : st.width = 10) (hfr : st.frontier = 14) (h0 : st.mem 0 = 12)
+    (henv : ∀ u : Fin 5, st.mem (1 + u.val) = nvSwapSlot.shadowBank.env u)
+    (htab : st.mem 12 = 1) (hfit : ∀ a : Fin 12, Fits 8 (st.mem (1 + a.val)))
+    (htail : ∀ a, st.mem (a + 13) = nvSwapTail.mem a) :
+    st.Bounded ∧ st.width = 10 ∧ st.frontier = 14 ∧ HasConcatHeader 12 st ∧
+      TableBankRep 8 nvSwapSlot.shadowBank (st.slice 1 12) ∧ dropBank 13 st = nvSwapTail :=
+  let hs (a : ℕ) (ha : a < 12) : (st.slice 1 12).mem a = st.mem (1 + a) := by
+    simp only [WordRAM.AddressSpace.slice, hfr, ha, show 1 + a < 14 by omega, and_self, ↓reduceIte]
+  have hsfr : (st.slice 1 12).frontier = 12 := by simp [WordRAM.AddressSpace.slice, hfr]
+  ⟨hbd, hw, hfr, ⟨hfr ▸ by decide, h0⟩,
+    ⟨hbd.slice 1 12, (by decide : hdrW 1 ≤ 12).trans_eq hsfr.symm, by decide,
+      (by decide : nvSwapSlot.shadowBank.tableEnd ≤ 12).trans_eq hsfr.symm, nvSwap_bank_ok,
+      fun u => (hs u.val (by omega)).trans (henv u),
+      fun i k x hk => by
+        obtain rfl : i = 0 := Fin.eq_zero i
+        obtain rfl : k = 0 := Nat.eq_zero_of_le_zero hk
+        obtain rfl : x = ⟨0, Nat.zero_lt_one⟩ := Fin.eq_zero x
+        simpa [StorageBackend.wordAligned_read, nvSwapSlot, DualBankSlot.shadowBank, BankSpec.bank,
+          BankSpec.tableOffset, nvSwapBank, prefixIndex, hs 11 (by decide)] using htab,
+      fun a ha => (hs a (hsfr ▸ ha)).symm ▸ hfit ⟨a, hsfr ▸ ha⟩⟩,
+    WordRAM.AddressSpace.ext hw (by simp [dropBank, hfr, nvSwapTail, WordRAM.AddressSpace.ofList])
+      (funext htail)⟩
 
 private abbrev nvSwapSpec : StateTransitionSpec :=
-  StateTransitionSpec.ofFn (Result := fun _ : Unit => ℕ)
-    (fun (_ : Unit) (_ : Unit) => ((), nvSwapSlot.shadowBank.env 0))
+  StateTransitionSpec.ofFn (Result := fun _ : Unit => ℕ) (fun (_ : Unit) (_ : Unit) => ((), 1))
     (fun _ _ => True)
 
+private def nvWriteList :
+    List (ℕ × ℕ) → Code (ThreeAddressSpaceSig (.readWrite .full)) .standard 2
+  | [] => .skip
+  | (a, v) :: rest =>
+    .seq (nvWriteList rest) <| .seq (.op (.const 0 a)) <|
+      .seq (.op (.const 1 v)) (.op (.store .state rfl 0 1))
+
+private theorem nvWriteList_exec (x : Data ThreeAddressSpacePort 2) :
+    ∀ ps : List (ℕ × ℕ),
+      (x.addressSpaces .state).width = 10 → (x.addressSpaces .state).frontier = 14 →
+      (∀ p ∈ ps, p.1 < 14 ∧ Fits 8 p.2) →
+      ∃ y : Data ThreeAddressSpacePort 2,
+        CodeExecPeak 8 (nvWriteList ps) x
+          (fun z pk => z = y ∧ ∀ p, pk p = (x.addressSpaces p).frontier) (3 * ps.length) ∧
+        y.addressSpaces = Function.update x.addressSpaces .state
+          ⟨10, 14, ps.foldr (fun p m => Function.update m p.1 p.2) (x.addressSpaces .state).mem⟩
+  | [], hw, hfr, _ =>
+    ⟨x, .skip ⟨rfl, fun _ => rfl⟩, by
+      funext p
+      rcases p with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;> simp [WordRAM.AddressSpace.ext_iff, hw, hfr]⟩
+  | (a, v) :: rest, hw, hfr, hps => by
+    obtain ⟨y, hy, hy_as⟩ := nvWriteList_exec x rest hw hfr fun p hp =>
+      hps p (List.mem_cons_of_mem _ hp)
+    obtain ⟨ha, hv⟩ := hps (a, v) List.mem_cons_self
+    have hy_st : (y.addressSpaces .state).width = 10 ∧ (y.addressSpaces .state).frontier = 14 := by
+      simp [hy_as]
+    have hy_fr (p : ThreeAddressSpacePort) :
+        (y.addressSpaces p).frontier = (x.addressSpaces p).frontier := by
+      rcases p with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;> simp [hy_as, hfr]
+    refine ⟨((y.set 0 a).set 1 v).write .state a v,
+      (CodeExecPeak.seq_eq_same hy (fun p => (hy_fr p).ge) <|
+        CodeExecPeak.seq_eq_same (CodeExecPeak.const (x := y) (d := 0) (by fits)) (fun _ => le_rfl)
+          <| CodeExecPeak.seq_eq_same (CodeExecPeak.const (x := y.set 0 a) (d := 1) hv)
+            (fun _ => le_rfl) <|
+        (CodeExecPeak.store (w := 8) (x := (y.set 0 a).set 1 v) (t := .state) (ht := rfl)
+          (a := 0) (s := 1) (by simpa [Data.set] using hy_st.2.symm ▸ ha)
+          (by simpa [Data.set, hy_st.1] using hv.mono (by decide : 8 ≤ 10))).mono
+          (fun _ _ ⟨hz, hp⟩ => ⟨by simpa [Data.set] using hz, fun p => (hp p).trans (hy_fr p)⟩)
+          le_rfl).mono_bound (by
+            simp only [List.length_cons]
+            omega),
+      ?_⟩
+    simp [Data.write, Data.setAddressSpace, Data.set_addressSpaces, hy_as, Function.update_idem]
+
+private abbrev nvInitWrites : List (ℕ × ℕ) :=
+  [(0, 12), (1, 10), (2, 2), (3, 2), (4, 8), (5, 12), (12, 1), (13, 77)]
+
 private def nvSwapCode : DSCode .full .standard 2 where
-  initCode := .seq (.op (.const 1 (nvSwapSlot.shadowBank.env 0))) (.op (.store .state rfl 0 1))
-  opCode := .seq (.op (.load 1 .state 0)) (.op (.store .output rfl 0 1))
+  initCode := nvWriteList nvInitWrites
+  opCode :=
+    .seq (.op (.const 0 1)) <|
+    .seq (.op (.load 1 .state 0)) <|
+    .seq (.op (.const 0 2)) <|
+    .seq (.op (.alu (.bin .add) 0 ![1, 0])) <|
+    .seq (.op (.load 1 .state 0)) <|
+    .seq (.op (.const 0 0)) <|
+    .op (.store .output rfl 0 1)
 
 private theorem nvSwap_init :
     ∃ y : Data ThreeAddressSpacePort 2,
       CodeExecPeak 8 nvSwapCode.initCode
-        (Data.init (callStore (zeroAddressSpace 10 12) (WordRAM.AddressSpace.empty 8) 8 0))
-        (fun z pk => z = y ∧ ∀ p, pk p ≤ threeAddressSpacePeak 12 0 0 p) 2 ∧
-      (y.addressSpaces .state).Bounded ∧ (y.addressSpaces .state).width = 10 ∧
-      (y.addressSpaces .state).frontier = 12 ∧
-      (y.addressSpaces .state).mem 0 = nvSwapSlot.shadowBank.env 0 := by
-  let sh0 := nvSwapSlot.shadowBank.env 0
+        (Data.init (callStore (zeroAddressSpace 10 14) (WordRAM.AddressSpace.empty 8) 8 0))
+        (fun z pk => z = y ∧ ∀ p, pk p ≤ threeAddressSpacePeak 14 0 0 p) 24 ∧
+      let st := y.addressSpaces .state
+      st.Bounded ∧ st.width = 10 ∧ st.frontier = 14 ∧ HasConcatHeader 12 st ∧
+      TableBankRep 8 nvSwapSlot.shadowBank (st.slice 1 12) ∧ dropBank 13 st = nvSwapTail := by
   let x₀ : Data ThreeAddressSpacePort 2 :=
-    Data.init (callStore (zeroAddressSpace 10 12) (WordRAM.AddressSpace.empty 8) 8 0)
-  have hf : Fits 8 sh0 := nvSwap_env_fits 0
+    Data.init (callStore (zeroAddressSpace 10 14) (WordRAM.AddressSpace.empty 8) 8 0)
+  obtain ⟨y, hy, hy_as⟩ := nvWriteList_exec x₀ nvInitWrites rfl rfl (by
+    intro p hp
+    simp only [nvInitWrites, List.mem_cons, List.not_mem_nil, or_false] at hp
+    rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide)
   have hex : CodeExecPeak 8 nvSwapCode.initCode x₀
-      (fun z pk => z = (x₀.set 1 sh0).write .state 0 sh0 ∧
-        ∀ p, pk p ≤ threeAddressSpacePeak 12 0 0 p) 2 :=
-    CodeExecPeak.seq_eq_same
-      (CodeExecPeak.const (x := x₀) (d := 1) hf) (fun _ => le_rfl) <|
-    (CodeExecPeak.store (w := 8) (x := x₀.set 1 sh0) (t := .state) (ht := rfl) (a := 0)
-      (s := 1) (by decide : 0 < 12) (hf.mono (by decide : 8 ≤ 10))).mono
-      (fun _ _ ⟨hz, hp⟩ => ⟨hz, fun p => by
-        rw [hp p]
-        rcases p with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;> exact le_rfl⟩) le_rfl
-  obtain ⟨_, _, ⟨rfl, _⟩, hbd⟩ := (hex.post_bounded (Data.bounded_init 8
-    (bounded_callStore (bounded_zeroAddressSpace 10 12)
+      (fun z pk => z = y ∧ ∀ p, pk p ≤ threeAddressSpacePeak 14 0 0 p) 24 :=
+    hy.mono (fun _ _ ⟨hz, hp⟩ => ⟨hz, fun p => by
+      rw [hp p]
+      rcases p with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;> exact le_rfl⟩) le_rfl
+  obtain ⟨z, _, ⟨hzy, _⟩, hbd⟩ := (hex.post_bounded (Data.bounded_init 8
+    (bounded_callStore (bounded_zeroAddressSpace 10 14)
       (WordRAM.AddressSpace.bounded_empty 8)))).exists_post
-  exact ⟨_, hex, hbd.2 .state, Data.write_width _ _ _ _ _, Data.write_frontier _ _ _ _ _,
-    by simp [sh0]⟩
+  rw [hzy] at hbd
+  let initMem := nvInitWrites.foldr (fun p m => Function.update m p.1 p.2) (fun _ => 0)
+  have hst_mem : ∀ a, (y.addressSpaces .state).mem a = initMem a := fun a => by
+    have hx : (x₀.addressSpaces .state).mem = fun _ => 0 := rfl
+    simp [hy_as, hx, initMem]
+  have hst_wf : (y.addressSpaces .state).width = 10 ∧ (y.addressSpaces .state).frontier = 14 := by
+    simp [hy_as]
+  have hinit_ok : (∀ u : Fin 5, initMem (1 + u.val) = nvSwapSlot.shadowBank.env u) ∧
+      ∀ a : Fin 12, Fits 8 (initMem (1 + a.val)) := by decide
+  refine ⟨y, hex, nvSwap_state_rep (hbd.2 .state) hst_wf.1 hst_wf.2
+    ((hst_mem 0).trans (by decide)) (fun u => (hst_mem _).trans (hinit_ok.1 u))
+    ((hst_mem 12).trans (by decide)) (fun a => (hst_mem _).symm ▸ hinit_ok.2 a) fun a => by
+      simp only [hst_mem, initMem, nvSwapTail, WordRAM.AddressSpace.ofList, List.foldr,
+        Function.update]
+      cases a <;> simp⟩
 
 private theorem nvSwap_step {st : WordRAM.AddressSpace}
-    (hfr : st.frontier = 12) (hm : st.mem 0 = nvSwapSlot.shadowBank.env 0) :
+    (hfr : st.frontier = 14) (htab : TableBankRep 8 nvSwapSlot.shadowBank (st.slice 1 12)) :
     ∃ y : Data ThreeAddressSpacePort 2,
       CodeExecPeak 8 nvSwapCode.opCode
         (Data.init (callStore st (WordRAM.AddressSpace.empty 8) 8 1))
-        (fun z pk => z = y ∧ ∀ p, pk p ≤ threeAddressSpacePeak 12 0 1 p) 2 ∧
-      (y.addressSpaces .output).read? 0 = some (nvSwapSlot.shadowBank.env 0) ∧
+        (fun z pk => z = y ∧ ∀ p, pk p ≤ threeAddressSpacePeak 14 0 1 p) 7 ∧
+      (y.addressSpaces .output).read? 0 = some 1 ∧
       y.addressSpaces .state = st := by
-  let sh0 := nvSwapSlot.shadowBank.env 0
+  have hm1 : st.mem 1 = 10 := by
+    simpa [WordRAM.AddressSpace.slice, hfr] using (htab.mem_env 0).trans (by decide)
+  have hm12 : st.mem 12 = 1 := by
+    have h0 := htab.bank_rep 0 0 ⟨0, Nat.zero_lt_one⟩ le_rfl
+    simpa [StorageBackend.wordAligned_read, nvSwapSlot, DualBankSlot.shadowBank, BankSpec.bank,
+      BankSpec.tableOffset, nvSwapBank, prefixIndex, WordRAM.AddressSpace.slice, hfr] using h0
   let x₀ : Data ThreeAddressSpacePort 2 :=
     Data.init (callStore st (WordRAM.AddressSpace.empty 8) 8 1)
-  have hf : Fits 8 sh0 := nvSwap_env_fits 0
-  have hl := CodeExecPeak.load (σ := ThreeAddressSpaceSig (.readWrite .full)) (B := .standard)
-    (x := x₀) (d := 1) (a := 0) (t := .state)
-    (show 0 < st.frontier by omega) (show Fits 8 (st.mem 0) from hm.symm ▸ hf)
-  rw [show (x₀.addressSpaces .state).mem (x₀.regs 0) = sh0 from hm] at hl
-  refine ⟨(x₀.set 1 sh0).write .output 0 sh0,
-    CodeExecPeak.seq_eq_same hl (fun _ => le_rfl) <|
-      (CodeExecPeak.store (w := 8) (x := x₀.set 1 sh0) (t := .output) (ht := rfl) (a := 0)
-        (s := 1) Nat.zero_lt_one hf).mono (fun _ _ ⟨hz, hp⟩ => ⟨hz, fun p => by
-          rw [hp p]
-          rcases p with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;> first | exact hfr.le | exact le_rfl⟩) le_rfl,
+  let x₁ := x₀.set 0 1
+  let x₂ := x₁.set 1 10
+  let x₃ := x₂.set 0 2
+  let x₄ := x₃.set 0 12
+  let x₅ := x₄.set 1 1
+  let x₆ := x₅.set 0 0
+  have ld : ∀ {x : Data ThreeAddressSpacePort 2} {a v : ℕ},
+      x.addressSpaces .state = st → x.regs 0 = a → a < 14 → st.mem a = v → Fits 8 v →
+      CodeExecPeak (σ := ThreeAddressSpaceSig (.readWrite .full)) (B := .standard) 8
+        (.op (.load 1 .state 0)) x
+        (fun z pk => z = x.set 1 v ∧ ∀ p, pk p = (x.addressSpaces p).frontier) 1 :=
+    fun {x a v} hs hr ha hm hv => by
+      simpa only [hs, hr, hm] using CodeExecPeak.load (σ := ThreeAddressSpaceSig (.readWrite .full))
+        (B := .standard) (w := 8) (x := x) (d := 1) (a := 0) (t := .state)
+        (by rw [hs, hr, hfr]
+            exact ha)
+        (by rw [hs, hr, hm]
+            exact hv)
+  have e4 : CodeExecPeak (σ := ThreeAddressSpaceSig (.readWrite .full)) (B := .standard) 8
+      (.op (.alu (.bin .add) 0 ![1, 0])) x₃
+      (fun z pk => z = x₄ ∧ ∀ p, pk p = (x₃.addressSpaces p).frontier) 1 :=
+    CodeExecPeak.op (by
+      simp [Op.eval, WordRAM.Basis.standard, WordRAM.StandardOp.eval, WordRAM.BinOp.eval,
+        Data.put, Data.set, Fits, x₄, x₃, x₂, x₁]) ⟨rfl, fun _ => max_self _⟩
+  refine ⟨x₆.write .output 0 1,
+    CodeExecPeak.seq_eq_same (CodeExecPeak.const (x := x₀) (d := 0) (show Fits 8 1 by decide))
+      (fun _ => le_rfl) <|
+    CodeExecPeak.seq_eq_same (ld (a := 1) rfl rfl (by decide) hm1 (by decide)) (fun _ => le_rfl) <|
+    CodeExecPeak.seq_eq_same (CodeExecPeak.const (x := x₂) (d := 0) (show Fits 8 2 by decide))
+      (fun _ => le_rfl) <|
+    CodeExecPeak.seq_eq_same e4 (fun _ => le_rfl) <|
+    CodeExecPeak.seq_eq_same (ld (a := 12) rfl rfl (by decide) hm12 (by decide))
+      (fun _ => le_rfl) <|
+    CodeExecPeak.seq_eq_same (CodeExecPeak.const (x := x₅) (d := 0) (show Fits 8 0 by decide))
+      (fun _ => le_rfl) <|
+    (CodeExecPeak.store (w := 8) (x := x₆) (t := .output) (ht := rfl) (a := 0) (s := 1)
+      Nat.zero_lt_one (show Fits 8 1 by decide)).mono (fun _ _ ⟨hz, hp⟩ => ⟨hz, fun p => by
+        rw [hp p]
+        rcases p with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;> first | exact hfr.le | exact le_rfl⟩) le_rfl,
     WordRAM.AddressSpace.read?_eq_some.mpr
-      ⟨Nat.zero_lt_one.trans_eq (Data.write_frontier (x₀.set 1 sh0) .output 0 sh0 .output).symm,
-        by simp [sh0]⟩,
+      ⟨Nat.zero_lt_one.trans_eq (Data.write_frontier x₆ .output 0 1 .output).symm, by simp⟩,
     Data.write_addressSpaces_ne _
       (fun h : ThreeAddressSpacePort.state = ThreeAddressSpacePort.output => nomatch h) _ _⟩
 
@@ -803,14 +937,15 @@ private noncomputable def nvSwapImpl :
     Randomized.ObliviousSequenceImpl.{0, 0, 0} nvSwapCode
       (nvSwapSpec.toObliviousSequenceSpec ()) 8 10 :=
   let D : WordRAM.AddressSpace.StateTransitionImpl nvSwapCode nvSwapSpec 8 10 () :=
-    { spaceBound := fun _ => 12
-      peakSpaceBound := fun _ _ => 12
-      initFrontier := 12
-      initPeak := 12
-      initTime := 2
-      charge := fun _ _ => 2
-      rep := fun _ st => st.Bounded ∧ st.width = 10 ∧ st.frontier = 12 ∧
-        st.mem 0 = nvSwapSlot.shadowBank.env 0
+    { spaceBound := fun _ => 14
+      peakSpaceBound := fun _ _ => 14
+      initFrontier := 14
+      initPeak := 14
+      initTime := 24
+      charge := fun _ _ => 7
+      rep := fun _ st => st.Bounded ∧ st.width = 10 ∧ st.frontier = 14 ∧
+        HasConcatHeader 12 st ∧ TableBankRep 8 nvSwapSlot.shadowBank (st.slice 1 12) ∧
+        dropBank 13 st = nvSwapTail
       initInput := WordRAM.AddressSpace.empty 8
       encodeOp := fun _ => WordRAM.AddressSpace.empty 8
       outLen := fun _ => 1
@@ -823,24 +958,26 @@ private noncomputable def nvSwapImpl :
         let ⟨y, hex, hrep⟩ := nvSwap_init
         ⟨y.addressSpaces, toHaltsPeak hex, hrep, le_rfl⟩
       step_exec := fun _ hr _ _ =>
-        let ⟨y, hex, hdec, hst⟩ := nvSwap_step hr.2.2.1 hr.2.2.2
-        ⟨y.addressSpaces, (), nvSwapSlot.shadowBank.env 0, 2, toHaltsPeak hex, rfl, hdec,
-          hst.symm ▸ hr, le_rfl⟩ }
-  D.toRandomized.toObliviousSequenceImpl (fun _ => 12) (fun _ _ => 12) (fun _ => 2)
+        let ⟨y, hex, hdec, hst⟩ := nvSwap_step hr.2.2.1 hr.2.2.2.2.1
+        ⟨y.addressSpaces, (), 1, 7, toHaltsPeak hex, rfl, hdec, hst.symm ▸ hr, le_rfl⟩ }
+  D.toRandomized.toObliviousSequenceImpl (fun _ => 14) (fun _ _ => 14) (fun _ => 7)
     (fun _ _ _ => le_rfl) (fun _ _ _ _ _ => le_rfl) (fun _ _ _ => le_rfl)
 
--- `dualBank_execSteps_swap` with `qTab = 1`, `slot.wordWidth = 8 < 10 = stateWidth`,
--- `activeEnvBase = 0`, `shadowEnvBase = 5`, `shadowBase = 10`, and non-empty `ops = [()]`.
+-- `dualBank_execSteps_swap` in a `concatBank` layout (`bankBase = 1`, header `L = 12` at cell `0`,
+-- `shadowEnvBase = 6`, unshifted table-bank-local `shadowBase = 10`, suffix `[77]` at cell `13`),
+-- establishing `TableBankRep 8 nvSwapSlot.shadowBank (st₁.slice 1 12)` and reading `st₁[12] = 1`.
 private example :
     ∃ (st₀ st₁ : WordRAM.AddressSpace)
       (ν_swap : PMF (LatentState nvSwapImpl.Latent Store))
       (ν_f : PMF (SeqOutcome nvSwapImpl.Latent (fun _ : Unit => ℕ) Store)) (T_ops : ℝ≥0∞),
-      ¬(copyEnvMemCode .full 1 5 0).ReadsWidth ∧
-      (copyEnvMemCode .full 1 5 0).size = 20 ∧
-      st₀.mem 0 = 99 ∧ st₁.mem 0 = nvSwapSlot.shadowBank.env 0 ∧
-      st₁.Bounded ∧ st₁.width = 10 ∧ st₁.frontier = 12 ∧ nvSwapSlot.shadowBank.Rep st₁.mem ∧
-      Randomized.CodeExecStore 8 (copyEnvMemCode .full 1 5 0)
-        (callStore st₀ (WordRAM.AddressSpace.empty 8) 8 0) (threeAddressSpacePeak 12 0 0) 20
+      ¬(copyEnvMemCode .full 1 6 1).ReadsWidth ∧ (copyEnvMemCode .full 1 6 1).size = 20 ∧
+      HasConcatHeader 12 st₀ ∧ st₀.mem 1 = 99 ∧
+      HasConcatHeader 12 st₁ ∧ st₁.mem 0 = 12 ∧ st₁.mem 1 = 10 ∧ st₁.mem 5 = 12 ∧
+      nvSwapSlot.shadowBank.env 0 = 10 ∧ nvSwapSlot.shadowBank.env 4 = 12 ∧
+      TableBankRep 8 nvSwapSlot.shadowBank (st₁.slice 1 12) ∧ dropBank 13 st₁ = nvSwapTail ∧
+      st₁.Bounded ∧ st₁.width = 10 ∧ st₁.frontier = 14 ∧
+      Randomized.CodeExecStore 8 (copyEnvMemCode .full 1 6 1)
+        (callStore st₀ (WordRAM.AddressSpace.empty 8) 8 0) (threeAddressSpacePeak 14 0 0) 20
         (PMF.pure (callStore st₁ (WordRAM.AddressSpace.empty 8) 8 0)) ∧
       ν_swap = PMF.pure ⟨⟨(), (), []⟩, callStore st₁ (WordRAM.AddressSpace.empty 8) 8 0⟩ ∧
       Randomized.ExecSteps nvSwapCode (nvSwapSpec.toObliviousSequenceSpec ()) nvSwapImpl.Latent
@@ -848,59 +985,63 @@ private example :
         nvSwapImpl.encodeOp nvSwapImpl.outLen nvSwapImpl.decodeOp
         [] [()] (ν_swap.map SeqOutcome.ofLatentState) ν_f T_ops ∧
       (nvSwapSpec.toObliviousSequenceSpec ()).Contract [()] (ν_f.map SeqOutcome.transcript) ∧
-      (20 : ℝ≥0∞) + T_ops ≤ 22 := by
-  let st₀ : WordRAM.AddressSpace :=
-    ⟨10, 12, fun a => if a < 5 then 99 else if h : a < 10 then
-      nvSwapSlot.shadowBank.env ⟨a - 5, by omega⟩ else 0⟩
-  have hst₀ : st₀.Bounded := ⟨fun a _ => by
-      dsimp only [st₀]
-      split_ifs
-      · decide
-      · exact (nvSwap_env_fits _).mono (by decide : 8 ≤ 10)
-      · exact fits_zero 10,
-    fun a ha => by
-      dsimp only [st₀] at ha ⊢
-      split_ifs <;> omega⟩
+      (20 : ℝ≥0∞) + T_ops ≤ 27 := by
+  let tab₀ := WordRAM.AddressSpace.ofList 10 [99, 99, 99, 99, 99, 10, 2, 2, 8, 12, 0, 1]
+  let st₀ := concatBank tab₀ nvSwapTail
+  have hst₀_fr : st₀.frontier = 14 := rfl
+  have hfit₀ : ∀ a : Fin 12, Fits 8 (tab₀.mem a.val) ∧ Fits 8 (st₀.mem (1 + a.val)) := by decide
+  have henv₀ : ∀ i : Fin 5, st₀.mem (6 + i.val) = nvSwapSlot.shadowBank.env i := by decide
+  have hst₀ : st₀.Bounded := Bounded.concatBank (by simp [nvSwapTail, Fits])
+    (fun a ha => (hfit₀ ⟨a, ha⟩).1.mono (by decide : 8 ≤ 10)) (by decide)
   let t₀ : LatentState nvSwapImpl.Latent WordRAM.AddressSpace := ⟨⟨(), (), []⟩, st₀⟩
+  let mkPost (st : WordRAM.AddressSpace) (hb : st.Bounded) (hw : st.width = 10)
+      (hfr : st.frontier = st₀.frontier)
+      (he : ∀ i : Fin 5, st.mem (1 + i.val) = nvSwapSlot.shadowBank.env i)
+      (ho : ∀ a, ¬(1 ≤ a ∧ a < 6) → st.mem a = st₀.mem a) :=
+    nvSwap_state_rep hb hw (hfr.trans hst₀_fr) (ho 0 (by decide)) he (ho 12 (by decide))
+      (fun a => if h5 : a.val < 5 then
+        (he ⟨a.val, h5⟩).symm ▸ TableBank.env_bounded nvSwap_bank_ok ⟨a.val, h5⟩
+        else (ho (1 + a.val) (by omega)).symm ▸ (hfit₀ a).2)
+      (fun a => (ho (a + 13) (by omega)).trans
+        (congrFun (congrArg WordRAM.AddressSpace.mem (dropBank_concatBank tab₀ nvSwapTail)) a))
   obtain ⟨swapState, ν_swap, ν_f, T_ops, hν_swap, hsw, hsteps, hcon, hcost⟩ :=
-    dualBank_execSteps_swap (rm := .full) (L_peak := 12) nvSwapBank nvSwapSlot 0 5
-      (Or.inl (by decide)) (Or.inl (by decide)) (by decide) (by decide) nvSwap_env_fits
-      nvSwapImpl [()] ⟨trivial, fun _ _ _ => trivial⟩
-      ⟨(by decide : Fits 8 12), trivial⟩ (PMF.pure t₀)
+    dualBank_execSteps_swap (rm := .full) (L_peak := 14) nvSwapBank nvSwapSlot 1 6
+      (Or.inl (by decide)) (Or.inl (by decide)) (by decide) (by decide)
+      (TableBank.env_bounded nvSwap_bank_ok) nvSwapImpl [()] ⟨trivial, fun _ _ _ => trivial⟩
+      ⟨(by decide : Fits 8 14), trivial⟩ (PMF.pure t₀)
       (fun _ ht => by
         rw [(PMF.mem_support_pure_iff _ _).mp ht]
-        refine ⟨hst₀, rfl, le_rfl, by decide, by decide, fun i => ?_, fun _ _ _ _ => ?_⟩
-        · have hi := i.isLt
-          simp only [t₀, st₀, show ¬(5 + i.val < 5) by omega, ↓reduceIte,
-            show 5 + i.val < 10 by omega, ↓reduceDIte, Nat.add_sub_cancel_left, Fin.eta]
-        · rw [StorageBackend.wordAligned_read]
-          dsimp only [t₀, st₀, nvSwapSlot, DualBankSlot.shadowBank, BankSpec.bank, nvSwapBank]
-          split_ifs <;> omega)
+        refine ⟨hst₀, rfl, le_rfl, by decide, by decide, henv₀, fun i k x hk => ?_⟩
+        obtain rfl : i = 0 := Fin.eq_zero i
+        obtain rfl : k = 0 := Nat.eq_zero_of_le_zero hk
+        obtain rfl : x = ⟨0, Nat.zero_lt_one⟩ := Fin.eq_zero x
+        rw [StorageBackend.wordAligned_read]
+        rfl)
       (fun swapS hp => by
-        obtain ⟨hb, hw, hfr, henv, _, _⟩ := hp t₀ ((PMF.mem_support_pure_iff _ _).mpr rfl)
+        obtain ⟨hb, hw, hfr, henv, _, hout⟩ := hp t₀ ((PMF.mem_support_pure_iff _ _).mpr rfl)
         refine ⟨fun θ => ?_, fun _ ht => ?_⟩
         · rw [PMF.pure_map]
-          have h := PMF.pure_map
+          exact (congrArg (fun p : PMF Unit => p θ) (PMF.pure_map
             (fun t : LatentState (SeedCoupled.TraceLatent nvSwapSpec Unit) WordRAM.AddressSpace =>
-              t.latent.seed) ⟨⟨(), (), []⟩, swapS st₀⟩
-          exact (congrArg (fun p : PMF Unit => p θ) h).le.trans_eq (one_mul _).symm
+              t.latent.seed) ⟨⟨(), (), []⟩, swapS st₀⟩)).le.trans_eq (one_mul _).symm
         · supp_cases ht with rfl
-          exact ⟨rfl, rfl, ⟨hb, hw, hfr, henv 0⟩, le_rfl⟩)
-  obtain ⟨hex, hb₁, hw₁, hfr₁, henv₁, hrep₁, _⟩ := hsw t₀ ((PMF.mem_support_pure_iff _ _).mpr rfl)
-  have hcost' : (20 : ℝ≥0∞) + T_ops ≤ 22 := by
-    have h1 : ((4 * (4 * 1 + 1) : ℕ) : ℝ≥0∞) = 20 := by norm_num
-    have h2 : (nvSwapImpl.initPotential : ℝ≥0∞) = 0 := Nat.cast_zero
-    have h3 : (nvSwapImpl.totalCharge [()] : ℝ≥0∞) = 2 := by
-      change ((2 : ℕ) : ℝ≥0∞) = 2
-      norm_num
-    rw [h1, h2, h3, add_zero] at hcost
+          exact ⟨rfl, rfl, mkPost _ hb hw hfr henv hout, le_rfl⟩)
+  obtain ⟨hex, hb₁, hw₁, hfr₁, henv₁, _, hout₁⟩ := hsw t₀ ((PMF.mem_support_pure_iff _ _).mpr rfl)
+  obtain ⟨_, _, _, hhdr₁, hrep₁, hdrop₁⟩ := mkPost _ hb₁ hw₁ hfr₁ henv₁ hout₁
+  have h20 : ((4 * (4 * 1 + 1) : ℕ) : ℝ≥0∞) = 20 := by norm_num
+  have h7 : (nvSwapImpl.totalCharge [()] : ℝ≥0∞) = 7 := by
+    change ((7 : ℕ) : ℝ≥0∞) = 7
+    norm_num
+  have hcost' : (20 : ℝ≥0∞) + T_ops ≤ 27 := by
+    rw [h20, show (nvSwapImpl.initPotential : ℝ≥0∞) = 0 from Nat.cast_zero, add_zero, h7] at hcost
     exact hcost.trans_eq (by norm_num)
   have how : nvSwapImpl.outWidth = 8 := rfl
-  exact ⟨st₀, swapState st₀, ν_swap, ν_f, T_ops, copyEnvMemCode_not_readsWidth .full 1 5 0,
-    copyEnvMemCode_size .full 1 5 0, rfl, henv₁ 0, hb₁, hw₁, hfr₁, hrep₁,
-    by simpa only [t₀, how, show ((4 * (4 * 1 + 1) : ℕ) : ℝ≥0∞) = 20 by norm_num] using hex,
-    by simpa only [PMF.pure_map, t₀, how] using hν_swap,
-    hsteps, hcon, hcost'⟩
+  exact ⟨st₀, swapState st₀, ν_swap, ν_f, T_ops, copyEnvMemCode_not_readsWidth .full 1 6 1,
+    copyEnvMemCode_size .full 1 6 1, hasConcatHeader_concatBank tab₀ nvSwapTail, rfl,
+    hhdr₁, hout₁ 0 (by decide), (henv₁ 0).trans (by decide), (henv₁ 4).trans (by decide),
+    by decide, by decide, hrep₁, hdrop₁, hb₁, hw₁, hfr₁.trans hst₀_fr,
+    by simpa only [t₀, how, h20] using hex,
+    by simpa only [PMF.pure_map, t₀, how] using hν_swap, hsteps, hcon, hcost'⟩
 
 end NonVacuity
 

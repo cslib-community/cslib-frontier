@@ -2679,7 +2679,6 @@ public import CslibFrontier.Computability.Complexity.Classes.Advice.LogSpace
 public import CslibFrontier.Probability.OptimalStopping.FullInfoSecretary
 public import CslibFrontier.Crypto.Primitives.Garbling.Games
 public import CslibFrontier.Computability.Communication.GapHamming.BinomialMass
-public import CslibFrontier.DataStructure.WordRAM.FourRussians.ObliviousReduce
 public import CslibFrontier.Languages.Probabilistic.Sampling.F4
 public import CslibFrontier.Foundations.BooleanAnalysis.LargeCoefficient
 public import CslibFrontier.Computability.Languages.GrammarForm
@@ -7530,7 +7529,6 @@ public import CslibFrontier.DataStructure.BallsToSlots.Spec
 public import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.SymplecticBasic
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Restoration
 public import CslibFrontier.Computability.PCP.ParallelRepetition.AnalyticalNorm.Basic
-public import CslibFrontier.DataStructure.WordRAM.FourRussians.StateTransitionFriendly
 public import CslibFrontier.Logics.Propositional.Resolution.ExactWidth
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledTwoBlockDecision
 public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.ClaimVerifier
