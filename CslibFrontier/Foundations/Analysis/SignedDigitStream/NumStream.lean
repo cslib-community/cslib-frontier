@@ -28,6 +28,8 @@ an approximation of its value. This is a pure specification; no procedure comput
   `Cslib.SignedDigitStream.delayDigits`: shifted and clipped digits, a single bit, and delayed
   digits.
 * `Cslib.SignedDigitStream.sumDigits`: the digits of a sum, by a balanced tree of averages.
+* `Cslib.SignedDigitStream.scaledSumDigits`: the digits of a sum, scaled by a power of two.
+* `Cslib.SignedDigitStream.negDig`: the negated digit.
 
 ## Main results
 
@@ -36,6 +38,8 @@ an approximation of its value. This is a pure specification; no procedure comput
 * `Cslib.SignedDigitStream.streamVal_rankDigits`: the rank digits represent the order statistic.
 * `Cslib.SignedDigitStream.mul_streamVal_shiftClipDigit`: shifting and clipping changes the unit.
 * `Cslib.SignedDigitStream.streamVal_sumDigits`: the digits of a sum represent the sum.
+* `Cslib.SignedDigitStream.streamVal_scaledSumDigits`: the digits of a scaled sum represent it.
+* `Cslib.SignedDigitStream.streamVal_negDig`: negating the digits negates the value.
 -/
 
 public section
@@ -160,6 +164,18 @@ theorem streamVal_delayDigits (d : ℕ) (x : ℕ → Dig) :
 private theorem streamVal_neg (x : ℕ → ℤ) : (streamVal fun j => -x j) = -streamVal x := by
   simp only [streamVal, Int.cast_neg, neg_div, tsum_neg]
 
+/-- The negated digit. -/
+@[expose] def negDig (d : Dig) : Dig := toDig (-d.val)
+
+/-- Negating each digit negates the value of the stream. -/
+theorem streamVal_negDig (x : ℕ → Dig) :
+    (streamVal fun t => (negDig (x t)).val) = -streamVal (fun t => (x t).val) := by
+  have h (t : ℕ) : (negDig (x t)).val = -(x t).val := by
+    refine toDig_val ?_
+    rw [IsSignedDigit, abs_neg]
+    exact isSignedStream_val x t
+  simp only [h, streamVal_neg]
+
 namespace NumExpr
 
 variable {ι : Type}
@@ -274,19 +290,22 @@ private theorem halfSum_spec {a : ℕ → ℝ} {n : ℕ} (ha : ∀ i < n, |a i| 
     field_simp
     ring
 
-/-- The sum of the first `n` leaves, for `n ≤ 2 ^ (w + 1)`: twice the scaled sum of two halves. -/
-@[expose] def sumExpr (n w : ℕ) : NumExpr ℕ :=
-  add (w + 1) 1 (halfSum n w 0) (halfSum n w (2 ^ w))
+/-- The sum of the first `n` leaves, for `n ≤ 2 ^ (w + 1)`, scaled by `2 ^ v / 2 ^ (w + 1)`. -/
+@[expose] def scaledSumExpr (v n w : ℕ) : NumExpr ℕ :=
+  add v 1 (halfSum n w 0) (halfSum n w (2 ^ w))
 
-/-- **A sum of normalized leaves** with a normalized total is normalized, with the value of the
-sum. -/
-theorem sumExpr_spec {a : ℕ → ℝ} {n w : ℕ} (hn : n ≤ 2 ^ (w + 1)) (ha : ∀ i < n, |a i| ≤ 1)
-    (hsum : |∑ i ∈ Finset.range n, a i| ≤ 1) :
-    (sumExpr n w).Valid a ∧ (sumExpr n w).eval a = ∑ i ∈ Finset.range n, a i := by
+/-- **A scaled sum of normalized leaves** with a normalized value is normalized, with the value
+of the scaled sum. -/
+theorem scaledSumExpr_spec {a : ℕ → ℝ} {v n w : ℕ} (hn : n ≤ 2 ^ (w + 1))
+    (ha : ∀ i < n, |a i| ≤ 1)
+    (hsum : |(2 : ℝ) ^ v / 2 ^ (w + 1) * ∑ i ∈ Finset.range n, a i| ≤ 1) :
+    (scaledSumExpr v n w).Valid a ∧
+      (scaledSumExpr v n w).eval a = (2 : ℝ) ^ v / 2 ^ (w + 1) * ∑ i ∈ Finset.range n, a i := by
   obtain ⟨hl, hlv⟩ := halfSum_spec ha w 0
   obtain ⟨hr, hrv⟩ := halfSum_spec ha w (2 ^ w)
-  have hval : (sumExpr n w).eval a = ∑ i ∈ Finset.range n, a i := by
-    rw [sumExpr, eval, hlv, hrv]
+  have hval : (scaledSumExpr v n w).eval a =
+      (2 : ℝ) ^ v / 2 ^ (w + 1) * ∑ i ∈ Finset.range n, a i := by
+    rw [scaledSumExpr, eval, hlv, hrv]
     have hsplit : ∑ i ∈ Finset.range (2 ^ (w + 1)), (if i < n then a i else 0) =
         ∑ i ∈ Finset.range n, a i := by
       rw [← Finset.sum_filter]
@@ -300,10 +319,39 @@ theorem sumExpr_spec {a : ℕ → ℝ} {n w : ℕ} (hn : n ≤ 2 ^ (w + 1)) (ha 
     field_simp
     ring
   refine ⟨⟨hl, hr, le_rfl, ?_⟩, hval⟩
-  rw [← eval, ← sumExpr, hval]
+  rw [← eval, ← scaledSumExpr, hval]
   exact hsum
 
+/-- The sum of the first `n` leaves, for `n ≤ 2 ^ (w + 1)`: twice the scaled sum of two halves. -/
+@[expose] def sumExpr (n w : ℕ) : NumExpr ℕ :=
+  scaledSumExpr (w + 1) n w
+
+/-- **A sum of normalized leaves** with a normalized total is normalized, with the value of the
+sum. -/
+theorem sumExpr_spec {a : ℕ → ℝ} {n w : ℕ} (hn : n ≤ 2 ^ (w + 1)) (ha : ∀ i < n, |a i| ≤ 1)
+    (hsum : |∑ i ∈ Finset.range n, a i| ≤ 1) :
+    (sumExpr n w).Valid a ∧ (sumExpr n w).eval a = ∑ i ∈ Finset.range n, a i := by
+  have h1 : (2 : ℝ) ^ (w + 1) / 2 ^ (w + 1) = 1 := div_self (by positivity)
+  have h := scaledSumExpr_spec (v := w + 1) hn ha (by rwa [h1, one_mul])
+  rwa [h1, one_mul] at h
+
 end NumExpr
+
+/-- **The digits of a scaled sum** of `n ≤ 2 ^ (w + 1)` digit streams, in the unit
+`2 ^ (w + 1) / 2 ^ v`. -/
+@[expose] def scaledSumDigits (v n w : ℕ) (x : ℕ → ℕ → Dig) : ℕ → Dig :=
+  (NumExpr.scaledSumExpr v n w).digits x
+
+/-- The digits of a scaled sum of normalized streams with a normalized value represent the
+scaled sum. -/
+theorem streamVal_scaledSumDigits {v n w : ℕ} (x : ℕ → ℕ → Dig) (hn : n ≤ 2 ^ (w + 1))
+    (hx : ∀ i < n, |streamVal fun t => (x i t).val| ≤ 1)
+    (hsum : |(2 : ℝ) ^ v / 2 ^ (w + 1) * ∑ i ∈ Finset.range n, streamVal fun t => (x i t).val|
+      ≤ 1) :
+    (streamVal fun t => (scaledSumDigits v n w x t).val) =
+      (2 : ℝ) ^ v / 2 ^ (w + 1) * ∑ i ∈ Finset.range n, streamVal fun t => (x i t).val := by
+  obtain ⟨hv, he⟩ := NumExpr.scaledSumExpr_spec hn hx hsum
+  rw [scaledSumDigits, NumExpr.streamVal_digits x hv, he]
 
 /-- **The digits of a sum** of `n ≤ 2 ^ (w + 1)` digit streams. -/
 @[expose] def sumDigits (n w : ℕ) (x : ℕ → ℕ → Dig) : ℕ → Dig :=

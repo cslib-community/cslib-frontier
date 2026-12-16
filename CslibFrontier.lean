@@ -7496,6 +7496,7 @@ public import CslibFrontier.Probability.HashFamily
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBox.Width
 public import CslibFrontier.DataStructure.DisjointSet.Spec
 public import CslibFrontier.Computability.PointerMachine.Simulation
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorWalkTerms
 public import CslibFrontier.Crypto.Protocols.MAC.GHASH
 public import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter.Barycentric
 public import CslibFrontier.Foundations.Combinatorics.SymmetricFunctions.JacobiTrudiAndMacMahon
@@ -7873,6 +7874,7 @@ public import CslibFrontier.Computability.Automata.Weighted.Hat
 public import CslibFrontier.Foundations.Algebra.MvPolynomial.FewnomialCircuitsAndTrinomials
 public import CslibFrontier.Foundations.Combinatorics.FewBadRounds
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.RebScan
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorEstimateDigits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Recursion
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.LowerBound

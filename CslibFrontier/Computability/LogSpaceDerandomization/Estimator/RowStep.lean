@@ -150,6 +150,15 @@ theorem groups_slack (M : ℕ) : M < 2 * dyadicSlack (groups M) 0 := by
   have h := Nat.lt_pow_succ_log_self (b := 2) (by norm_num) M
   simpa [dyadicSlack, groups, pow_succ, mul_comm] using h
 
+/-- Every group slack is at most the budget plus one, including at a zero budget. -/
+theorem dyadicSlack_groups_le (M j : ℕ) : dyadicSlack (groups M) j ≤ M + 1 := by
+  unfold dyadicSlack groups
+  refine (Nat.pow_le_pow_right (by decide : 0 < 2)
+    (show Nat.log 2 M + 1 - (j + 1) ≤ Nat.log 2 M by omega)).trans ?_
+  by_cases h : M = 0
+  · simp [h]
+  · exact (Nat.pow_log_le_self 2 h).trans (Nat.le_succ _)
+
 /-- The powers `2 ^ (3 * dyadicSlack m i)` of the groups after `j` sum to at most the power of
 the group `j`. -/
 theorem sum_slack_le {m : ℕ} (j : ℕ) : ∑ i ∈ Ico (j + 1) m, (2 : ℝ) ^ (3 * dyadicSlack m i) ≤

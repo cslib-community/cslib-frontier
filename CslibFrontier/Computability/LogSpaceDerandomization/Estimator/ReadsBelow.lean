@@ -32,8 +32,9 @@ themselves.
 
 * `DescriptorRead.Agrees.mono`, `DescriptorRead.Agrees.of_pos_eq`: agreement at a larger slack,
   and with a port system having the same ports at the clocks read.
-* `DescriptorRead.ofSteps_position`, `DescriptorRead.ofSteps_row`: where the step's positions
-  (rows) are local, the limit answers each position (row) by the step applied to the limit.
+* `DescriptorRead.ofSteps_position`, `DescriptorRead.ofSteps_row`,
+  `DescriptorRead.ofSteps_vector`: where the step's positions (rows, vectors) are local, the
+  limit answers each position (row, vector) by the step applied to the limit.
 * `Desc.encodedEndpoint_congr`, `Desc.portDigits_congr`, `DescriptorRead.incrementDigits_congr`:
   the endpoint, value digits and increment at budget `M` depend only on the reads below `M`.
 * `encodedRowDigits_congr`: so do the digits of the final clamped row of a task at budget `M`.
@@ -165,6 +166,19 @@ theorem ofSteps_row {basePort : ℕ → ℕ → Option ℕ} {baseCount : ℕ →
   change (readBelow basePort baseCount step (r.clock + 1)).row r = _
   simp only [readBelow.eq_2, splice, lt_irrefl, ↓reduceIte]
   exact h _ _ _ (readBelow_eqBelow basePort baseCount step r.clock) r rfl
+
+/-- Where the step's vector digits at each clock `L` read only the base ports and the calls below
+`L`, the built vector digits at clock `k` are the step's answers from the reads themselves. -/
+theorem ofSteps_vector {basePort : ℕ → ℕ → Option ℕ} {baseCount : ℕ → ℕ → ℕ}
+    {step : ℕ → DescriptorRead m → DescriptorRead m}
+    (h : ∀ L (read read' : DescriptorRead m), read.EqBelow read' L →
+      ∀ v : VecCallData, v.clock = L → (step L read).vector v = (step L read').vector v)
+    (v : VecCallData) :
+    (ofSteps basePort baseCount step).vector v =
+      (step v.clock (ofSteps basePort baseCount step)).vector v := by
+  change (readBelow basePort baseCount step (v.clock + 1)).vector v = _
+  simp only [readBelow.eq_2, splice, lt_irrefl, ↓reduceIte]
+  exact h _ _ _ (readBelow_eqBelow basePort baseCount step v.clock) v rfl
 
 end DescriptorRead
 
