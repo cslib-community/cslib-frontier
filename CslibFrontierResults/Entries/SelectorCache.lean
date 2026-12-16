@@ -14,7 +14,8 @@ import CslibFrontier.Logics.Propositional.CNF.SelectorCache
 -/
 
 register_result "exhaustive-selector-cache-cardinality" where
-  title := "Exponential cache cardinality for exhaustive selector branching under occurrence renaming"
+  title := "Exponential cache cardinality for exhaustive selector branching \
+    under occurrence renaming"
   topic := "SAT and exponential algorithms"
   sources := [
     { paper := Manoharan2026SatRenamingCache, theorem := "SatRenamingCache.exponentialRenamedKeys",
