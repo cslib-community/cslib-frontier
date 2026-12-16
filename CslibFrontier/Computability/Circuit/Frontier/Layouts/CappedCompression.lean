@@ -390,7 +390,7 @@ private theorem external_bound [Finite V] [Finite E] {d : ℕ} (c : CappedCompre
 
 /-- Contracting connected blocks never increases the cycle rank, even with loops. -/
 private theorem quotient_cycleRank_le [Finite V] [Finite E] {d : ℕ}
-    (c : CappedCompression G w d M) : c.quotient.cycleRank ≤ G.cycleRank := by
+    (c : CappedCompression G w d M) : c.quotient.connectedRank ≤ G.connectedRank := by
   have h := c.external_bound (fun _ => 1) fun B => by
     have hb := (G.induce {v | v ∈ B.val}).card_le_card_add_one_of_connected
       (c.connected B.val B.property)
@@ -398,7 +398,7 @@ private theorem quotient_cycleRank_le [Finite V] [Finite E] {d : ℕ}
     exact hb
   simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_one,
     ← Nat.card_eq_fintype_card] at h
-  unfold cycleRank
+  unfold connectedRank
   omega
 
 /-- Partition `c.blocks` by quotient degree `0, 1, 2, 3`, and relate `2 * |c.external|` to the
@@ -448,11 +448,11 @@ twice the cycle rank plus the number of leaves. -/
 theorem card_deg_three_le_of_connected [Finite V] [Finite E]
     (hconn : G.toSimpleGraph.Connected) :
     (Finset.univ.filter fun B : c.blocks => (c.quotient.incidenceSet B).ncard = 3).card ≤
-      2 * G.cycleRank +
+      2 * G.connectedRank +
         (Finset.univ.filter fun B : c.blocks => (c.quotient.incidenceSet B).ncard = 1).card := by
   classical
   have hint := c.quotient_cycleRank_le
-  unfold cycleRank at hint ⊢
+  unfold connectedRank at hint ⊢
   obtain ⟨hcard, htotal, hdeg⟩ := c.degree_partition_identities
   by_cases two : 1 < Nat.card c.blocks
   case neg => omega
@@ -487,8 +487,8 @@ number of marks without expanding a block. -/
 theorem exists_unit_quotient [Fintype V] [Finite E] (hconn : G.toSimpleGraph.Connected)
     (hdeg : G.MaxDegreeLE 3) (hw : ∀ v, w v ≤ 1) :
     ∃ c : CappedCompression G w 3 1, c.quotient.toSimpleGraph.Connected ∧
-      c.quotient.cycleRank ≤ G.cycleRank ∧
-      Nat.card c.blocks ≤ max 1 (2 * G.cycleRank + 8 * ∑ v, w v) := by
+      c.quotient.connectedRank ≤ G.connectedRank ∧
+      Nat.card c.blocks ≤ max 1 (2 * G.connectedRank + 8 * ∑ v, w v) := by
   classical
   obtain ⟨c, hc⟩ := exists_saturated hdeg hw
   refine ⟨c, quotient_connected c.toCompressionBlocks hconn, c.quotient_cycleRank_le, ?_⟩

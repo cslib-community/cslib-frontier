@@ -57,8 +57,8 @@ universe v
 private theorem eventually_witness_width {d : ℕ} (hd : 1 ≤ d) (L : ℕ) :
     ∀ᶠ n : ℕ in atTop, ∀ (V E : Type) [Finite V] [Finite E] (G : Multigraph V E),
       G.toSimpleGraph.Connected → G.Loopless → G.MaxDegreeLE 3 →
-      ∀ s N a w : ℕ, G.cycleRank + n + w ≤ s + 1 + Nat.log 2 d + a →
-      G.cycleRank + Nat.card V ≤ L * n →
+      ∀ s N a w : ℕ, G.connectedRank + n + w ≤ s + 1 + Nat.log 2 d + a →
+      G.connectedRank + Nat.card V ≤ L * n →
       (d : ℝ) * ((s : ℝ) - w - N) ≤ 90001 / 50000 * N →
       (d : ℝ) * ((N : ℝ) - n) ≤ (n : ℝ) / 600000 →
       (d : ℝ) * a ≤ (n : ℝ) / 600000 →
@@ -81,11 +81,11 @@ private theorem eventually_witness_width {d : ℕ} (hd : 1 ≤ d) (L : ℕ) :
     rcases le_total (N : ℝ) n with h | h
     · linarith
     · linarith only [mul_le_mul_of_nonneg_right hd' (sub_nonneg.mpr h), hseed]
-  have hc : (G.cycleRank : ℝ) + n + w ≤ s + 1 + (Nat.log 2 d : ℝ) + a := by
+  have hc : (G.connectedRank : ℝ) + n + w ≤ s + 1 + (Nat.log 2 d : ℝ) + a := by
     exact_mod_cast hcycle
-  have hv : (G.cycleRank : ℝ) + Nat.card V ≤ (L + 1 : ℝ) * n := by
+  have hv : (G.connectedRank : ℝ) + Nat.card V ≤ (L + 1 : ℝ) * n := by
     exact_mod_cast hV.trans (Nat.mul_le_mul_right n (Nat.le_succ L))
-  have hβ : (d : ℝ) * G.cycleRank ≤
+  have hβ : (d : ℝ) * G.connectedRank ≤
       18000264 / 10000000 * n + d * (1 + (Nat.log 2 d : ℝ)) := by
     linarith only [mul_le_mul_of_nonneg_left hc (Nat.cast_nonneg d), ha, hseed, hN, hsize, hn]
   unfold Gaussian.PairBound.pairBoundCoefficient at hπ
@@ -286,7 +286,7 @@ private theorem witness_rate {d : ℕ} (hd : 1 ≤ d) :
 private theorem eventually_witness_cut {d : ℕ} (hd : 1 ≤ d) :
     ∀ᶠ n : ℕ in atTop, ∀ (k w a s : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool)
       (Acc : Set Bool) (c : Circuit σ ((n + k) + w) 1), c.FanInAtMost 2 →
-      (Compiler.graph c).cycleRank + (Compiler.hiddenNetwork c I fun _ => Acc).read.ncard + w ≤
+      (Compiler.graph c).connectedRank + (Compiler.hiddenNetwork c I fun _ => Acc).read.ncard + w ≤
         s + 1 + Nat.log 2 d →
       (d : ℝ) * ((s : ℝ) - w - ↑(n + k : ℕ)) ≤ 90001 / 50000 * ↑(n + k : ℕ) →
       600000 * d * k ≤ n → (d : ℝ) * a ≤ (n : ℝ) / 600000 → a ≤ n / 2 →
@@ -310,7 +310,7 @@ private theorem eventually_witness_cut {d : ℕ} (hd : 1 ≤ d) :
   have hr : D.read.ncard + D.readᶜ.ncard = n :=
     (ncard_add_ncard_compl D.read).trans (Nat.card_fin _)
   change D.readᶜ.ncard < a at hmiss
-  change D.cycleRank + N.read.ncard + w ≤ s + 1 + Nat.log 2 d at hc
+  change D.connectedRank + N.read.ncard + w ≤ s + 1 + Nat.log 2 d at hc
   classical
   let _ := Fintype.ofFinite (Compiler.Vertex c)
   have hsum : ∑ v, (D.readAt v).ncard = D.read.ncard := by
@@ -319,7 +319,7 @@ private theorem eventually_witness_cut {d : ℕ} (hd : 1 ≤ d) :
   obtain ⟨Q, hconn, hβ, hcard⟩ := Multigraph.CappedCompression.exists_unit_quotient
     (G := D.toMultigraph) (Compiler.connected c) (Compiler.maxDegreeLE le_rfl hfan) hsite
   rw [hsum] at hcard
-  have hV : Q.quotient.cycleRank + Nat.card Q.blocks ≤ 32 * n := by
+  have hV : Q.quotient.connectedRank + Nat.card Q.blocks ≤ 32 * n := by
     have hk0 := Nat.mul_le_mul_right k (show 1 ≤ 600000 * d by omega)
     have hsize : s ≤ w + 3 * (n + k) := by
       have hd' : (1 : ℝ) ≤ d := by exact_mod_cast hd

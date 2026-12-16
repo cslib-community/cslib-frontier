@@ -76,7 +76,7 @@ are read. With fan-in two their reads decrease the cycle-rank budget one for one
 theorem cycleRank_add_visible_add_hidden_le_of_few_witnesses (hfan : c.FanInAtMost 2)
     (x : Fin n → Bool) (y : Fin k → Bool) (hy : c.eval I (Fin.append x y) 0 ∈ Acc)
     {d : ℕ} (hd : {z : Fin k → Bool | c.eval I (Fin.append x z) 0 ∈ Acc}.ncard ≤ d) :
-    (Compiler.graph c).cycleRank +
+    (Compiler.graph c).connectedRank +
       (Compiler.hiddenNetwork c I fun _ => Acc).read.ncard + k ≤
         c.multiarySize + 1 + Nat.log 2 d := by
   let R := (Compiler.network c I fun _ => Acc).read
@@ -97,7 +97,7 @@ theorem cycleRank_add_visible_add_hidden_le_of_few_witnesses (hfan : c.FanInAtMo
   have hv : (Compiler.hiddenNetwork c I fun _ => Acc).read = V := by
     ext i
     simp [Compiler.hiddenNetwork, Network.read_hide, Network.read_reindex, V, R]
-  have hc : (Compiler.graph c).cycleRank + R.ncard ≤ c.multiarySize + 1 := by
+  have hc : (Compiler.graph c).connectedRank + R.ncard ≤ c.multiarySize + 1 := by
     simpa using Compiler.cycleRank_add_ncard_read_le_multiarySize I (fun _ => Acc)
       hfan (Compiler.connected c)
   have hh : H.ncard + Hᶜ.ncard = k := (ncard_add_ncard_compl H).trans (Nat.card_fin k)
@@ -139,7 +139,7 @@ theorem correlation_or_cycleRank_of_witnessDensity (hfan : c.FanInAtMost 2)
           2 * ({x : Fin n → Bool |
             d < {y : Fin k → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard}.ncard : ℝ) /
               2 ^ n ∨
-      (Compiler.graph c).cycleRank +
+      (Compiler.graph c).connectedRank +
         (Compiler.hiddenNetwork c I fun _ => Acc).read.ncard + k ≤
           c.multiarySize + 1 + Nat.log 2 d := by
   by_cases h : ∃ (x : Fin n → Bool) (y : Fin k → Bool),
@@ -173,7 +173,7 @@ theorem correlation_or_cycleRank_of_witnessTail (hfan : c.FanInAtMost 2)
         δ * 2 ^ n) :
     |correlation S {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}| ≤
         |correlation S ∅| + 2 * δ ∨
-      (Compiler.graph c).cycleRank +
+      (Compiler.graph c).connectedRank +
         (Compiler.hiddenNetwork c I fun _ => Acc).read.ncard + k ≤
           c.multiarySize + 1 + Nat.log 2 d := by
   classical

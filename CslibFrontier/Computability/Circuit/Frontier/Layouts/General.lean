@@ -116,7 +116,7 @@ layout of width at most `β₁ + d log₂ |V|`, where `β₁` is its cycle rank:
 and put back the `β₁` edges outside it. -/
 theorem exists_width_le_cycleRank_add [Finite V] [Finite E] {d : ℕ}
     (hG : G.toSimpleGraph.Connected) (hd : G.MaxDegreeLE d) :
-    ∃ π : Layout V, G.width π ≤ G.cycleRank + d * Nat.log 2 (Nat.card V) := by
+    ∃ π : Layout V, G.width π ≤ G.connectedRank + d * Nat.log 2 (Nat.card V) := by
   obtain ⟨F, hF, hFcard⟩ := exists_spanningTree hG
   obtain ⟨π, hπ⟩ := exists_width_le_of_card_add_one_eq hF hFcard (hd.edgeRestrict F)
   refine ⟨π, (G.width_le_iff π).2 fun t => ?_⟩
@@ -125,10 +125,10 @@ theorem exists_width_le_cycleRank_add [Finite V] [Finite E] {d : ℕ}
     by_cases heF : e ∈ F
     · exact Or.inl ⟨⟨e, heF⟩, he, rfl⟩
     · exact Or.inr heF
-  have hcompl : Fᶜ.ncard = G.cycleRank := by
+  have hcompl : Fᶜ.ncard = G.connectedRank := by
     have := ncard_add_ncard_compl F
     rw [← Nat.card_coe_set_eq F] at this
-    rw [cycleRank]
+    rw [connectedRank]
     omega
   have := (G.edgeRestrict F).ncard_frontier_le_width π t
   have := (ncard_le_ncard hsub).trans (ncard_union_le _ _)
@@ -143,7 +143,7 @@ theorem layoutBound_one (d : ℕ) : LayoutBound d 1 :=
   LayoutBound.of_natLog (D := d) fun η hη => ⟨0, fun V E _ _ G hG _ hd => by
     obtain ⟨π, hπ⟩ := G.exists_width_le_cycleRank_add hG hd
     refine ⟨π, ?_⟩
-    have := mul_nonneg hη.le (Nat.cast_nonneg (α := ℝ) G.cycleRank)
+    have := mul_nonneg hη.le (Nat.cast_nonneg (α := ℝ) G.connectedRank)
     cast_linarith [hπ]⟩
 
 end Cslib.Circuits.Frontier

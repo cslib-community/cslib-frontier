@@ -51,7 +51,7 @@ private theorem eventually_shiftedHankel_layout :
     ∀ᶠ m : ℕ in atTop, ∀ (V E : Type) [Finite V] [Finite E] (G : Multigraph V E),
       G.toSimpleGraph.Connected → G.Loopless → G.MaxDegreeLE 3 →
       ∀ s : ℕ, 5 * s ≤ 14 * (16777243 * m) →
-      G.cycleRank + 16777216 * m ≤ s + 1 + 5 * (m / 1000000) * 16777216 →
+      G.connectedRank + 16777216 * m ≤ s + 1 + 5 * (m / 1000000) * 16777216 →
       Nat.card V ≤ 20 * s + 16 * (16777243 * m) + 11 →
       ∃ π : Layout V, G.width π + 1 + 2 * (m / 1000000) ≤
         2 ^ 24 * (499998 * (m / 1000000)) := by
@@ -66,7 +66,7 @@ private theorem eventually_shiftedHankel_layout :
   have hv : (Nat.card V : ℝ) ≤ 20 * s + 16 * (16777243 * (m : ℝ)) + 11 := by
     exact_mod_cast hV
   set l := m / 1000000
-  have hc : (G.cycleRank : ℝ) + 16777216 * m ≤ s + 1 + 5 * (l : ℝ) * 16777216 := by
+  have hc : (G.connectedRank : ℝ) + 16777216 * m ≤ s + 1 + 5 * (l : ℝ) * 16777216 := by
     exact_mod_cast hβ
   have hl : (m : ℝ) ≤ 1000000 * (l : ℝ) + 1000000 := by
     exact_mod_cast (by omega : m ≤ 1000000 * l + 1000000)
@@ -110,13 +110,13 @@ private theorem cycleRank_add_data_le_of_few_unread {σ : Signature.{v}} {n k : 
     (c : Circuit σ (n + k) 1) (I : Interpretation σ Bool) (Acc : Set Bool)
     (hfan : c.FanInAtMost 2) {d : ℕ}
     (hread : (Fin.castAdd k ⁻¹' (Compiler.network c I fun _ => Acc).read)ᶜ.ncard < d) :
-    (Compiler.graph c).cycleRank + n ≤ c.multiarySize + 1 + d := by
+    (Compiler.graph c).connectedRank + n ≤ c.multiarySize + 1 + d := by
   let R := (Compiler.network c I fun _ => Acc).read
   let Y : Set (Fin n) := Fin.castAdd k ⁻¹' R
   have hi : Y.ncard ≤ R.ncard := Set.ncard_le_ncard_of_injOn (Fin.castAdd k)
     (fun _ h => h) (Fin.castAdd_injective n k).injOn
   have hy : Y.ncard + Yᶜ.ncard = n := (ncard_add_ncard_compl Y).trans (Nat.card_fin _)
-  have hb : (Compiler.graph c).cycleRank + R.ncard ≤ c.multiarySize + 1 := by
+  have hb : (Compiler.graph c).connectedRank + R.ncard ≤ c.multiarySize + 1 := by
     simpa using Compiler.cycleRank_add_ncard_read_le_multiarySize I (fun _ => Acc)
       hfan (Compiler.connected c)
   change Yᶜ.ncard < d at hread

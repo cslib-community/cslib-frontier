@@ -497,7 +497,7 @@ theorem exists_graph_of_isTotallyRegular (hN : 0 < N) (hr : 2 ≤ r) (hfan : c.F
     ∃ (V E : Type) (_ : Finite V) (_ : Finite E) (G : Multigraph V E),
       G.toSimpleGraph.Connected ∧ G.Loopless ∧ G.MaxDegreeLE (r + 1) ∧
       Nat.card V ≤ 2 * r * c.innerSize + 3 * N ∧
-      G.cycleRank + N ≤ (r - 1) * c.innerSize + 1 ∧
+      G.connectedRank + N ≤ (r - 1) * c.innerSize + 1 ∧
       ∀ π : Layout V, N ≤ G.width π := by
   have hconn := Compiler.connected_of_isTotallyRegular hN hM hc
   have hrank := Compiler.cycleRank_add_ncard_read_le I (fun _ => univ) hfan hconn
@@ -545,7 +545,7 @@ theorem eventually_lt_mul_innerSize_of_isTotallyRegular (hr : 2 ≤ r) {A : ℝ}
       Real.log_nonneg (by linarith [Nat.cast_nonneg (α := ℝ) (Nat.card V)])
     cast_linarith [hwidth π]
   · -- The supply: the layout hypothesis, with the cycle rank of the reduction.
-    have hrank' : (G.cycleRank : ℝ) ≤ s - N + 1 := by cast_linarith [hrank]
+    have hrank' : (G.connectedRank : ℝ) ≤ s - N + 1 := by cast_linarith [hrank]
     have := mul_le_mul_of_nonneg_left hrank' (by linarith : 0 ≤ A + η)
     linarith
 

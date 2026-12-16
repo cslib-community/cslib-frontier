@@ -25,7 +25,7 @@ single-qubit `U(2)` gates (`g.arity ≤ 1`), as well as idle or one-qubit-only a
 2. **Active-qubit decoupling and degree-capped tensor networks** (`exists_compiledQuantumNet`).
    Decoupling qubits touched only by `≤ 1`-qubit gates leaves an active wire network on `Aset` of
    size `|V| ≤ 2 n + 6 · twoQubitCount C + 2` whose closed components `Comp` satisfy
-   `cycleRankOn Comp + |leafIn ∩ Comp| ≤ twoQubitCount C + 1` (and analogously for `leafOut` and
+   `connectedRankOn Comp + |leafIn ∩ Comp| ≤ twoQubitCount C + 1` (and analogously for `leafOut` and
    the joint `2 n` input/output leaves `leaf2n`).
 3. **Single-cut rank, correlation, fidelity, and output-support bounds** (`CompiledQuantumNet`).
    Cutting `P ⊆ V` factors transition amplitudes into `2 ^ |G.edgeCut P|` rank-`1` complex terms

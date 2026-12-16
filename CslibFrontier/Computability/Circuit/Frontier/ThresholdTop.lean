@@ -845,11 +845,11 @@ private theorem card_vertex_liveCircuit_le {σ : Signature.{v}} {n g : ℕ} {p :
   omega
 
 /-- A component `W` of the live network of a fan-in-two program with `se` inner gates has
-`cycleRank W + |readIn W| ≤ se + 1`. -/
+`connectedRank W + |readIn W| ≤ se + 1`. -/
 private theorem cycleRankOn_component_add_ncard_readIn_le {σ : Signature.{v}} {U : Type u}
     {n g : ℕ} {p : Program σ n g} (I : Interpretation σ U) (hfan : p.FanInAtMost 2)
     (v : Compiler.Vertex (liveCircuit p (fun _ => False))) :
-    (Compiler.graph (liveCircuit p (fun _ => False))).cycleRankOn
+    (Compiler.graph (liveCircuit p (fun _ => False))).connectedRankOn
         ((liveNetwork p (fun _ => False) U).component v) +
       ((liveNetwork p (fun _ => False) U).readIn
         ((liveNetwork p (fun _ => False) U).component v)).ncard ≤ p.innerGates.card + 1 :=
@@ -1833,7 +1833,7 @@ theorem eventually_lt_innerSize_thresholdTree_quadForm_of_layoutBound {A : ℝ} 
   have hW_cut : Nnet.edgeCut W = ∅ := Nnet.edgeCut_component _
   have hfront_W : Nnet.frontier lay s ⊆ Nnet.touching W := (hlay s hs_lt s le_rfl (by omega)).1
   have hfront_le : ((Nnet.frontier lay s).ncard : ℝ) ≤
-      (A + η) * (Compiler.graph lc).cycleRankOn W + η * Nat.card (Compiler.Vertex lc) + C :=
+      (A + η) * (Compiler.graph lc).connectedRankOn W + η * Nat.card (Compiler.Vertex lc) + C :=
     (hlay s hs_lt s le_rfl (by omega)).2
   have hW_large : (n : ℝ) - d n ≤ (Nnet.readIn W).ncard := by
     by_cases hhalf : (Nnet.readIn W).ncard ≤ n / 2
@@ -1854,7 +1854,7 @@ theorem eventually_lt_innerSize_thresholdTree_quadForm_of_layoutBound {A : ℝ} 
         rw [readIn_compl_liveNetwork p W, ncard_add_ncard_compl, Nat.card_eq_fintype_card,
           Fintype.card_fin]
       cast_linarith only [hsum_n, hclosed_small Wᶜ hWc_cut (by omega)]
-  have hρW : ((Compiler.graph lc).cycleRankOn W : ℝ) ≤ p.innerGates.card - n + d n + 1 := by
+  have hρW : ((Compiler.graph lc).connectedRankOn W : ℝ) ≤ p.innerGates.card - n + d n + 1 := by
     cast_linarith only [cycleRankOn_component_add_ncard_readIn_le I hfan (lay.symm ⟨s, hs_lt⟩),
       hW_large]
   have hAse : 2 * A * p.innerGates.card ≤ (2 * A + 1 - 2 * A * ε) * n := by

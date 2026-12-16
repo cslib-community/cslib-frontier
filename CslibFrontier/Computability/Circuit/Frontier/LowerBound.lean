@@ -234,7 +234,7 @@ private theorem eventually_lt_of_graph_of_bound {r : ℕ} (hr : 2 ≤ r) {A M : 
     ∀ᶠ n : ℕ in atTop, ∀ (g : ℕ) (V E : Type) [Finite V] [Finite E] (G : Multigraph V E),
       G.toSimpleGraph.Connected → G.Loopless → G.MaxDegreeLE (r + 1) →
       (Nat.card V : ℝ) ≤ M * (n + (r - 1) * g + 1) →
-      (G.cycleRank : ℝ) ≤ (r - 1) * g - n + Real.logb (Nat.card U) (K n) + 1 →
+      (G.connectedRank : ℝ) ≤ (r - 1) * g - n + Real.logb (Nat.card U) (K n) + 1 →
       (∀ π : Layout V, Real.logb (Nat.card U) (S n).ncard ≤
         G.width π + (r + 2) + 3 * Real.logb (Nat.card U) (K n) +
           Real.logb (Nat.card U) (Nat.card V + 1)) →
@@ -255,7 +255,7 @@ private theorem eventually_lt_of_graph_of_bound {r : ℕ} (hr : 2 ≤ r) {A M : 
     div_nonneg (Real.log_natCast_nonneg _) (Real.log_nonneg hq.le)
   have hlogV : 0 ≤ Real.logb q (Nat.card V + 1) :=
     Real.logb_nonneg hq (by linarith [Nat.cast_nonneg (α := ℝ) (Nat.card V)])
-  refine hn ((r - 1) * g) (Nat.card V) G.cycleRank (G.width π)
+  refine hn ((r - 1) * g) (Nat.card V) G.connectedRank (G.width π)
     (mul_nonneg (by linarith) (Nat.cast_nonneg g)) (Nat.cast_nonneg _) hV ?_
     (by simpa using hwidth π) hπ
   linarith [show (0 : ℕ → ℝ) n = 0 from rfl]
@@ -274,7 +274,7 @@ theorem eventually_lt_of_graph {r : ℕ} (hr : 2 ≤ r) {A : ℝ} (hA : 0 < A)
     ∀ᶠ n : ℕ in atTop, ∀ (g : ℕ) (V E : Type) [Finite V] [Finite E] (G : Multigraph V E),
       G.toSimpleGraph.Connected → G.Loopless → G.MaxDegreeLE (r + 1) →
       Nat.card V ≤ 2 * r * g + 3 →
-      (G.cycleRank : ℝ) ≤ (r - 1) * g - n + Real.logb (Nat.card U) (K n) + 1 →
+      (G.connectedRank : ℝ) ≤ (r - 1) * g - n + Real.logb (Nat.card U) (K n) + 1 →
       (∀ π : Layout V, Real.logb (Nat.card U) (S n).ncard ≤
         G.width π + (r + 2) + 3 * Real.logb (Nat.card U) (K n) +
           Real.logb (Nat.card U) (Nat.card V + 1)) →

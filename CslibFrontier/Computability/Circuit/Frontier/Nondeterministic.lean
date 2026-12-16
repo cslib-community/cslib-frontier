@@ -155,7 +155,7 @@ cycle rank and the number of ordinary inputs read by the hidden network add up t
 `(r - 1) s + 1`, where `s` counts the inner gates. -/
 theorem cycleRank_add_ncard_read_hiddenNetwork_le {r : ℕ} (hfan : c.FanInAtMost r)
     (hconn : (graph c).toSimpleGraph.Connected) :
-    (graph c).cycleRank + (hiddenNetwork c I Acc).read.ncard ≤ (r - 1) * c.innerSize + 1 :=
+    (graph c).connectedRank + (hiddenNetwork c I Acc).read.ncard ≤ (r - 1) * c.innerSize + 1 :=
   (Nat.add_le_add_left (ncard_read_hiddenNetwork_le c I Acc) _).trans
     (cycleRank_add_ncard_read_le I Acc hfan hconn)
 
@@ -185,7 +185,7 @@ where `s` counts the inner gates. Only the `n` ordinary inputs are subtracted. -
 theorem cycleRank_le_of_nondeterministicDecides (hfan : c.FanInAtMost r)
     (hS : c.NondeterministicDecides I Acc S) (hfree : RectangleFree S K)
     (hbig : Nat.card U * K ^ 2 ≤ S.ncard) :
-    ((Compiler.graph c).cycleRank : ℝ) ≤
+    ((Compiler.graph c).connectedRank : ℝ) ≤
       (r - 1) * c.innerSize - n + Real.logb (Nat.card U) K + 1 := by
   set H := Compiler.hiddenNetwork c I fun _ => Acc
   -- The support lemma: the hidden network reads all but `log_q K` ordinary inputs.
@@ -224,7 +224,7 @@ theorem exists_graph_of_nondeterministicDecides (hr : 2 ≤ r) (hfan : c.FanInAt
     ∃ (V E : Type) (_ : Finite V) (_ : Finite E) (G : Multigraph V E),
       G.toSimpleGraph.Connected ∧ G.Loopless ∧ G.MaxDegreeLE (r + 1) ∧
       Nat.card V ≤ 2 * r * c.innerSize + 3 ∧
-      (G.cycleRank : ℝ) ≤ (r - 1) * c.innerSize - n + Real.logb (Nat.card U) K + 1 ∧
+      (G.connectedRank : ℝ) ≤ (r - 1) * c.innerSize - n + Real.logb (Nat.card U) K + 1 ∧
       ∀ π : Layout V, Real.logb (Nat.card U) S.ncard ≤
         G.width π + (r + 2) + 3 * Real.logb (Nat.card U) K +
           Real.logb (Nat.card U) (Nat.card V + 1) :=

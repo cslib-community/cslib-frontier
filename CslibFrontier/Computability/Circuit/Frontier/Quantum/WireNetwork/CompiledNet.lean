@@ -72,13 +72,13 @@ structure CompiledQuantumNet {n N : ℕ} (d : ℕ) (e : Fin n ↪ Fin N) (q_extr
   leaf2n_inr : ∀ j : Fin n, leaf2n (inr2n n j) = leafOut j
   cycleRank_leafIn_le : ∀ Comp : Set V, G.edgeCut Comp = ∅ →
     Comp.ncard ≤ (G.touching Comp).ncard + 1 →
-    G.cycleRankOn Comp + {i : Fin n | leafIn i ∈ Comp}.ncard ≤ twoQubitCount C + 1
+    G.connectedRankOn Comp + {i : Fin n | leafIn i ∈ Comp}.ncard ≤ twoQubitCount C + 1
   cycleRank_leafOut_le : ∀ Comp : Set V, G.edgeCut Comp = ∅ →
     Comp.ncard ≤ (G.touching Comp).ncard + 1 →
-    G.cycleRankOn Comp + {i : Fin n | leafOut i ∈ Comp}.ncard ≤ twoQubitCount C + 1
+    G.connectedRankOn Comp + {i : Fin n | leafOut i ∈ Comp}.ncard ≤ twoQubitCount C + 1
   cycleRank_leaf2n_le : ∀ Comp : Set V, G.edgeCut Comp = ∅ →
     Comp.ncard ≤ (G.touching Comp).ncard + 1 →
-    2 * G.cycleRankOn Comp + {k : Fin (2 * n) | leaf2n k ∈ Comp}.ncard ≤
+    2 * G.connectedRankOn Comp + {k : Fin (2 * n) | leaf2n k ∈ Comp}.ncard ≤
       2 * (twoQubitCount C + 1)
   sq_quantumCorrelation_mul_le : ∀ (x₀ : Fin N → Bool) (Q : Matrix (Fin n) (Fin n) (ZMod 2))
     (P : Set V),

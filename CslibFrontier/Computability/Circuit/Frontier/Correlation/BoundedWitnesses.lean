@@ -228,7 +228,7 @@ private theorem eventually_narrow_layout (hd : 1 ≤ d) {γ : ℝ} (hγ : 0 < γ
     (hγd : (d : ℝ) * γ = 1 / 1000000) :
     ∀ᶠ n : ℕ in atTop, ∀ (V E : Type) [Finite V] [Finite E] (G : Multigraph V E),
       G.toSimpleGraph.Connected → G.Loopless → G.MaxDegreeLE 3 →
-      ∀ s r : ℕ, G.cycleRank + r ≤ s + 1 → Nat.card V ≤ 4 * s + 3 →
+      ∀ s r : ℕ, G.connectedRank + r ≤ s + 1 → Nat.card V ≤ 4 * s + 3 →
       (d : ℝ) * (s - (n : ℝ)) ≤ 90001 / 50000 * n → (n : ℝ) - r ≤ 21 / 10 * γ * n →
       ∃ π : Layout V,
         (d : ℝ) + 3 + (((G.width π + 1) * d : ℕ) : ℝ) + γ / 100 * n - ((n / 2 : ℕ) : ℝ) ≤
@@ -245,17 +245,17 @@ private theorem eventually_narrow_layout (hd : 1 ≤ d) {γ : ℝ} (hγ : 0 < γ
     rcases le_total (s : ℝ) n with h | h
     · linarith
     · linarith only [mul_le_mul_of_nonneg_right hd' (sub_nonneg.mpr h), hsize, hn]
-  have hβ : (G.cycleRank : ℝ) + r ≤ s + 1 := by exact_mod_cast hcycle
-  have hβ' : (G.cycleRank : ℝ) ≤ 3 * n + 1 := by linarith [Nat.cast_nonneg (α := ℝ) r]
+  have hβ : (G.connectedRank : ℝ) + r ≤ s + 1 := by exact_mod_cast hcycle
+  have hβ' : (G.connectedRank : ℝ) ≤ 3 * n + 1 := by linarith [Nat.cast_nonneg (α := ℝ) r]
   have hv : (Nat.card V : ℝ) ≤ 4 * s + 3 := by exact_mod_cast hV
-  have hdβ : (d : ℝ) * G.cycleRank ≤ (90001 / 50000 + 21 / 10000000) * n + d := by
+  have hdβ : (d : ℝ) * G.connectedRank ≤ (90001 / 50000 + 21 / 10000000) * n + d := by
     linarith only [mul_le_mul_of_nonneg_left hβ (Nat.cast_nonneg d),
       mul_le_mul_of_nonneg_left hread (Nat.cast_nonneg d), hsize,
       congrArg (· * (n : ℝ)) hγd]
   have hw : (d : ℝ) * G.width π ≤ 4999977 / 10000000 * n + d * (C + 1) + 1 := by
     unfold Gaussian.PairBound.pairBoundCoefficient at hπ
     linarith only [mul_le_mul_of_nonneg_left hπ (Nat.cast_nonneg d), hdβ, hβ', hv,
-      hs, hd', hn, congrArg (· * (G.cycleRank : ℝ)) hγd,
+      hs, hd', hn, congrArg (· * (G.connectedRank : ℝ)) hγd,
       congrArg (· * (Nat.card V : ℝ)) hγd]
   have hhalf : (n : ℝ) ≤ 2 * ((n / 2 : ℕ) : ℝ) + 1 := by
     exact_mod_cast (show n ≤ 2 * (n / 2) + 1 by omega)

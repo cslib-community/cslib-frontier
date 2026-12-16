@@ -99,10 +99,10 @@ end Gaussian
 /-- In a saturated compression of budget `d ≥ 3` of a connected multigraph into at least two blocks,
 the quotient has at most `3 d / (2 d - 3) β₁` external edges. -/
 theorem Multigraph.Compression.Saturated.card_external_le_div_mul_cycleRank
-    {V E : Type*} [Finite E] {G : Multigraph V E} {d : ℕ} (hd : 3 ≤ d)
+    {V E : Type*} [Finite V] [Finite E] {G : Multigraph V E} {d : ℕ} (hd : 3 ≤ d)
     {Q : G.Compression d} (hQ : Q.Saturated) (hG : G.toSimpleGraph.Connected)
     (two : 1 < Nat.card Q.blocks) :
-    (Nat.card Q.external : ℝ) ≤ 3 * d / (2 * d - 3) * G.cycleRank := by
+    (Nat.card Q.external : ℝ) ≤ 3 * d / (2 * d - 3) * G.connectedRank := by
   have h := Nat.cast_le (α := ℝ).mpr (hQ.mul_card_external_le hG two)
   push_cast [Nat.cast_sub (by omega : 3 ≤ 2 * d)] at h
   rw [div_mul_eq_mul_div, le_div_iff₀ (by cast_linarith [hd])]
@@ -111,12 +111,12 @@ theorem Multigraph.Compression.Saturated.card_external_le_div_mul_cycleRank
 /-- Since `3 d / (2 d - 3) ≤ 3` for `d ≥ 3`, a saturated quotient has at most `3 β₁` external edges
 and at most `3 β₁` blocks. -/
 theorem Multigraph.Compression.Saturated.card_external_and_blocks_le_three_mul_cycleRank
-    {V E : Type*} [Finite E] {G : Multigraph V E} {d : ℕ} (hd : 3 ≤ d)
+    {V E : Type*} [Finite V] [Finite E] {G : Multigraph V E} {d : ℕ} (hd : 3 ≤ d)
     {Q : G.Compression d} (hQ : Q.Saturated) (hG : G.toSimpleGraph.Connected)
     (two : 1 < Nat.card Q.blocks) :
-    (Nat.card Q.external : ℝ) ≤ 3 * G.cycleRank ∧
-      (Nat.card Q.blocks : ℝ) ≤ 3 * G.cycleRank := by
-  have hE3 : (Nat.card Q.external : ℝ) ≤ 3 * G.cycleRank := by
+    (Nat.card Q.external : ℝ) ≤ 3 * G.connectedRank ∧
+      (Nat.card Q.blocks : ℝ) ≤ 3 * G.connectedRank := by
+  have hE3 : (Nat.card Q.external : ℝ) ≤ 3 * G.connectedRank := by
     refine (hQ.card_external_le_div_mul_cycleRank hd hG two).trans
       (mul_le_mul_of_nonneg_right ?_ (Nat.cast_nonneg _))
     rw [div_le_iff₀ (by cast_linarith [hd])]

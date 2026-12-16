@@ -133,7 +133,7 @@ private theorem OpenState.toCappedWireNet {d : ℕ} (hd : d = 3 ∨ d = 4) {W : 
     rw [Fintype.card_sum]
     obtain ⟨hc1, hc2⟩ := S.card_V
     rcases hd with rfl | rfl <;> omega
-  · -- Component cycle-rank bound: `G_fin.cycleRankOn Comp + {q | inV q ∈ Comp}.ncard ≤ s + 1`
+  · -- Component cycle-rank bound: `G_fin.connectedRankOn Comp + {q | inV q ∈ Comp}.ncard ≤ s + 1`
     intro Comp hComp_cut hComp_conn
     have hloopless_ind : (G_fin.induce Comp).Loopless :=
       (capGraph_loopless S.loopless S.tip).induce Comp
@@ -198,7 +198,7 @@ private theorem OpenState.toCappedWireNet {d : ℕ} (hd : d = 3 ∨ d = 4) {W : 
       simp only [Finset.sum_const, smul_eq_mul, mul_one, hcardW, hcardI]
       omega
     obtain ⟨hc1, hc2⟩ := S.card_V
-    rw [Multigraph.cycleRankOn]
+    rw [Multigraph.connectedRankOn]
     rcases hd with rfl | rfl <;> omega
   · -- Contraction identity
     intro y x

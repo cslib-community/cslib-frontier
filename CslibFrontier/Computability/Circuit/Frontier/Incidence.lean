@@ -231,9 +231,9 @@ theorem two_mul_card_lt (S : κ → Finset ι) {T k : ℕ}
     simp [Nat.card_eq_fintype_card]
   have hc := (graph S).card_le_card_add_one_of_connected hconn
   rw [hv] at hc
-  have hr : (graph S).cycleRank + (Fintype.card ι + Fintype.card κ) ≤
+  have hr : (graph S).connectedRank + (Fintype.card ι + Fintype.card κ) ≤
       3 * Fintype.card κ + 1 := by
-    rw [Multigraph.cycleRank, hv]
+    rw [Multigraph.connectedRank, hv]
     omega
   rw [hv] at hπ
   omega

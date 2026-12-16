@@ -41,18 +41,18 @@ layouts whose width is at most a fixed multiple `A` of their cycle rank, up to l
 
 A set of vertices `W` is *closed* when no edge leaves it: `G.edgeCut W = ∅`. Connected
 components (`Multigraph.component`) are closed, and adding a disjoint closed set to a set of
-vertices does not change its edge cut (`Multigraph.edgeCut_union_of_edgeCut_eq_empty`). The cycle
-rank of a closed set `W` is `|E(W)| + 1 - |W|`, where `E(W)` are the edges with an endpoint in
-`W` (`Multigraph.cycleRankOn`); it is the cycle rank of the subgraph induced on `W`
-(`Multigraph.induce`).
+vertices does not change its edge cut (`Multigraph.edgeCut_union_of_edgeCut_eq_empty`).
+For a closed set `W`, the expression `|E(W)| + 1 - |W|` counts edges with an endpoint
+in `W` (`Multigraph.connectedRankOn`). It equals the connected rank expression for the
+induced graph (`Multigraph.induce`).
 
 ## Main definitions
 
 * `Cslib.Circuits.Frontier.Multigraph`: a multigraph, with `incidenceSet`, `MaxDegreeLE`,
   `Loopless`, `toSimpleGraph` (whose connectivity is that of the multigraph), `edgeCut`, and
-  `cycleRank`.
+  `cycleRank` for general finite graphs and `connectedRank` for the layout expression.
 * `Cslib.Circuits.Frontier.Layout V`: a numbering of the vertices, with `Layout.initial`.
-* `Cslib.Circuits.Frontier.Multigraph.cycleRankOn`: the cycle rank of a set of vertices.
+* `Cslib.Circuits.Frontier.Multigraph.connectedRankOn`: the expression on a vertex set.
 * `Cslib.Circuits.Frontier.Multigraph.component`: the connected component of a vertex.
 * `Cslib.Circuits.Frontier.Multigraph.induce`: the subgraph induced on a set of vertices.
 * `Cslib.Circuits.Frontier.Multigraph.frontier`, `Multigraph.width`: the frontiers of a layout
@@ -135,11 +135,23 @@ def edgeCut (L : Set V) : Set E :=
 def touching (L : Set V) : Set E :=
   {e | G.src e ∈ L ∨ G.tgt e ∈ L}
 
-/-- The *cycle rank* `|E| + 1 - |V|`. For a nonempty connected multigraph this is the number of
-independent cycles, the dimension of its cycle space; on disconnected graphs it is not the sum of
-the cycle ranks of the components. -/
-noncomputable def cycleRank (_G : Multigraph V E) : ℕ :=
+/-- Cycle rank of a finite multigraph, with one term per connected component.
+In particular the empty graph has rank zero. -/
+@[nolint unusedArguments]
+noncomputable def cycleRank [Finite V] [Finite E] : ℕ :=
+  Nat.card E + Nat.card G.toSimpleGraph.ConnectedComponent - Nat.card V
+
+/-- The connected-graph expression `|E| + 1 - |V|`. For a nonempty connected multigraph
+this counts independent cycles. On a disconnected graph `cycleRank` uses the component
+count in place of the constant one. -/
+@[nolint unusedArguments]
+noncomputable def connectedRank [Finite V] [Finite E] (_G : Multigraph V E) : ℕ :=
   Nat.card E + 1 - Nat.card V
+
+/-- The layout expression agrees with the graph's cycle rank when connected. -/
+theorem cycleRank_eq_connectedRank [Finite V] [Finite E] (h : G.toSimpleGraph.Connected) :
+    G.cycleRank = G.connectedRank := by
+  rw [cycleRank, SimpleGraph.card_connectedComponent_eq_one_iff.mpr h, connectedRank]
 
 variable {G}
 
@@ -230,7 +242,8 @@ theorem coe_incidence_ends [Fintype E] [DecidableEq V] (v : V) :
 /-- The truncated expression `|E(W)| + 1 - |W|`, where `E(W)` are the edges with an endpoint
 in `W`. For a connected component it is the number of independent cycles of the component; it
 need not be additive over components. -/
-noncomputable def cycleRankOn (W : Set V) : ℕ :=
+@[nolint unusedArguments]
+noncomputable def connectedRankOn [Finite V] [Finite E] (W : Set V) : ℕ :=
   (G.touching W).ncard + 1 - W.ncard
 
 /-! ### Closed sets -/
@@ -336,10 +349,10 @@ theorem connected_induce_component (v : V) :
   rw [toSimpleGraph_induce]
   exact (G.toSimpleGraph.connectedComponentMk v).connected_toSimpleGraph
 
-/-- The subgraph induced on a closed set `W` has the cycle rank of `W`. -/
-theorem cycleRank_induce {W : Set V} (hW : G.edgeCut W = ∅) :
-    (G.induce W).cycleRank = G.cycleRankOn W := by
-  rw [cycleRankOn, G.touching_eq_of_edgeCut_eq_empty hW, ← Nat.card_coe_set_eq,
+/-- On a closed set, the connected rank expression agrees with that of the induced graph. -/
+theorem connectedRank_induce [Finite V] [Finite E] {W : Set V} (hW : G.edgeCut W = ∅) :
+    (G.induce W).connectedRank = G.connectedRankOn W := by
+  rw [connectedRankOn, G.touching_eq_of_edgeCut_eq_empty hW, ← Nat.card_coe_set_eq,
     ← Nat.card_coe_set_eq]
   rfl
 
@@ -476,6 +489,6 @@ in the number of vertices may be absorbed into `η |V| + C`. -/
 def LayoutBound (d : ℕ) (A : ℝ) : Prop :=
   ∀ η > 0, ∃ C : ℝ, ∀ (V E : Type) [Finite V] [Finite E] (G : Multigraph V E),
     G.toSimpleGraph.Connected → G.Loopless → G.MaxDegreeLE d →
-      ∃ π : Layout V, (G.width π : ℝ) ≤ (A + η) * G.cycleRank + η * Nat.card V + C
+      ∃ π : Layout V, (G.width π : ℝ) ≤ (A + η) * G.connectedRank + η * Nat.card V + C
 
 end Cslib.Circuits.Frontier
