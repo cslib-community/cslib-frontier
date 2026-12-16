@@ -74,14 +74,11 @@ theorem activeSetProb_eq_of_survival
           Set.ext fun x => and_iff_left_of_imp fun hx => (closed x hx).trans hBA
         rw [he, PMF.toOuterMeasure_pi_forall, ENNReal.toReal_prod, ← prod_compl_mul_prod B,
           prod_eq_one (s := B) (fun w hw => by
-            rw [(PMF.toOuterMeasure_apply_eq_one_iff (M.trigger w) (E w)).2
-                (fun _ _ hn => (hn hw).elim),
-              ENNReal.toReal_one]), mul_one]
-        exact prod_congr rfl fun w hw => by
-          simpa only [E, mem_compl.mp hw, not_false_eq_true, true_implies] using
-            hs w (T w) (fun h => (mem_compl.mp hw)
-              (mem_inter.mp (hT w (mem_compl.mp hw) ▸ h)).1)
-              (by rw [hT w (mem_compl.mp hw)]; exact inter_subset_right)
+            simpa [E, hw] using congrArg ENNReal.toReal (M.trigger w).tsum_coe), mul_one]
+        refine prod_congr rfl fun w hw => ?_
+        have hn := mem_compl.mp hw
+        simpa only [E, hn, not_false_eq_true, true_implies, hT w hn] using
+          hs w (B ∩ G.inNeighbors w) (fun h => hn (mem_inter.mp h).1) inter_subset_right
       next hBA =>
         have he : event G A B T = ∅ := Set.eq_empty_of_forall_notMem fun x hx =>
           hBA ((closed x hx.1).symm.trans hx.2)
