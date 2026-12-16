@@ -517,7 +517,7 @@ open Cslib.Logic.PL Cslib.Logic.PL.CuttingPlanes
 
 example :
     let I : Ineq (Fin 2) := ⟨Finsupp.single 0 3 + Finsupp.single 1 (-5), 7⟩
-    I.l1Norm = 8 ∧ I.maxCoeff = 5 ∧ I.maxWeight = 7 ∧ I.bitLength = 11 := by
+    I.l1Norm = 8 ∧ I.maxCoeff = 5 ∧ I.maxWeight = 7 ∧ I.coefficientBits = 11 := by
   intro I
   have hsup : I.coeff.support = {0, 1} := by
     ext v; fin_cases v <;> simp [I, Finsupp.mem_support_iff]
@@ -526,7 +526,7 @@ example :
   refine ⟨?_, hmc, ?_, ?_⟩
   · rw [Ineq.l1Norm_eq_sum, hsup, Finset.sum_pair (by decide)]; simp [I]
   · rw [Ineq.maxWeight, hmc]; decide
-  · rw [Ineq.bitLength, Finsupp.sum, hsup, Finset.sum_pair (by decide)]
+  · rw [Ineq.coefficientBits, Finsupp.sum, hsup, Finset.sum_pair (by decide)]
     simp only [I, Finsupp.add_apply, Finsupp.single_apply]
     norm_num [show Nat.log 2 7 = 2 by decide, show Nat.log 2 3 = 1 by decide,
       show Nat.log 2 5 = 2 by decide]

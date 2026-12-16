@@ -99,7 +99,7 @@ register_result "bounded-depth-frege-grid-tseitin" where
 
 register_result "res-lin-tseitin-and-separations" where
   title := "Res(lin_R) simulation of Resolution, polynomial Res(⊕) Tseitin refutations, and \
-    bit-size separations"
+    symbol-count separations"
   topic := "proof complexity"
   sources := [
     { paper := RazTzameret2008,
@@ -113,7 +113,7 @@ register_result "res-lin-tseitin-and-separations" where
   ]
   theorems := [
     Cslib.Logic.PL.ResLin.toResLin_of_resolution,
-    Cslib.Logic.PL.ResLin.refutableInBitSize_resXor_tseitin,
+    Cslib.Logic.PL.ResLin.refutableInSymbols_resXor_tseitin,
     Cslib.Logic.PL.ResLin.not_exists_polynomiallyBounded_resolution_simulates_resXor,
     Cslib.Logic.PL.ResLin.not_exists_polynomiallyBounded_bdFrege_simulates_resXor_3cnf
   ]
@@ -128,14 +128,14 @@ register_result "res-lin-tseitin-and-separations" where
     (DAG-like p = 2 weakening of Thm. 16). APAL 2008 journal pagination was not inspected \
     directly."
   scope := "Full contraction-enabled DAG-like Res(lin_R) with syntactic weakening over an \
-    arbitrary commutative ring R (and Res(⊕) at R = ZMod 2), measured in Cook–Reckhow bit-size \
-    ResXorRefutableInBitSize (summing 1 + ∑ e ∈ C, (1 + e.coeff.support.card) across clauses C, \
+    arbitrary commutative ring R (and Res(⊕) at R = ZMod 2), measured in symbols by \
+    ResXorRefutableInSymbols (summing 1 + ∑ e ∈ C, (1 + e.coeff.support.card) across clauses C, \
     matching Part–Tzameret ITCS 2020 §3 prose pp. 19:13–19:14): linearly simulates Resolution, \
-    refutes odd-charge Tseitin CNFs of max degree Δ in bit-size ≤ (|V| * (7 * 2^Δ + 2) + 2) * \
-    ((|V| + 2) * Δ + 5) (and 3-CNF grid3TseitinCNF in polynomial bit-size, matching \
+    refutes odd-charge Tseitin CNFs of max degree Δ in symbols ≤ (|V| * (7 * 2^Δ + 2) + 2) * \
+    ((|V| + 2) * Δ + 5) (and 3-CNF grid3TseitinCNF in polynomial symbols, matching \
     Part–Tzameret ITCS 2020 §3.2 Theorem 16 at p = 2 in DAG-like Res(lin_{ZMod 2}) and analogous \
     to Raz–Tzameret arXiv:0708.1529v1 §6.2 Theorem 19 in R⁰(lin) over ℤ), and unconditionally \
-    separates Res(⊕) in Cook–Reckhow bit-size from both Resolution (on expanders) and \
+    separates Res(⊕) in symbol count from both Resolution (on expanders) and \
     bounded-depth Hilbert AC⁰-Frege (on 3-CNF grid3TseitinCNF). Related work not formalized \
     here: Part–Tzameret Proposition 6 also states implicational completeness (only soundness is \
     proved here), Part–Tzameret ITCS 2020 Theorem 16 proves the strictly stronger tree-like \
@@ -144,7 +144,7 @@ register_result "res-lin-tseitin-and-separations" where
     fortiori)."
 
 register_result "res-lin-subset-sum-bit-size" where
-  title := "Exponential DAG Res(lin_ℚ) Cook–Reckhow bit-size lower bound for Binary Value \
+  title := "Exponential DAG Res(lin_ℚ) coefficient cost lower bound for Binary Value \
     Principle and CP ≰ Res(lin_ℚ)"
   topic := "proof complexity"
   original := true
@@ -161,13 +161,13 @@ register_result "res-lin-subset-sum-bit-size" where
     not_exists_polynomiallyBounded_simulates_cuttingPlanes_bvp. Confirmed faithful \
     binary-coefficient Cook–Reckhow bit-size lower bound and separation, with honest distinction \
     from Part–Tzameret ITCS 2020 Thm. 21 clause-count lower bound."
-  scope := "Library-original Cook–Reckhow binary coefficient bit-size (proofBitSize) lower bound \
+  scope := "Library-original coefficient magnitude cost (proofBitSize) lower bound \
     for full contraction-enabled DAG-like Res(lin_ℚ) refuting BVP_0(n): \
     1 + ∑_{i=0}^{n-1} 2^i x_i = 0. Proves 2^(n - 1) ≤ 24 * (proofBitSize ls)^2 for all n ≥ 2 via \
     an elementary mod-p Cramer-pivot / Hadamard bit-length argument (using weights \
-    2^0, …, 2^{n-1}), paired with an O(n^3)-bit Cutting Planes refutation yielding \
-    CP ≰ Res(lin_ℚ) in bit-size. Does not formalize Part–Tzameret (ITCS 2020 Theorem 21 p. 19:22; \
-    arXiv:1806.09383 Theorem 23 p. 23), which proves the strictly stronger clause-count lower \
+    2^0, …, 2^{n-1}), paired with an O(n^3) coefficient cost Cutting Planes refutation yielding \
+    CP ≰ Res(lin_ℚ) in coefficient cost. Does not formalize Part–Tzameret (ITCS 2020 Thm. 21; \
+    arXiv:1806.09383 Theorem 23 p. 23), which proves a separate clause-count lower \
     bound 2^((1 - 0.5 log₂ 3) n) independent of coefficient magnitudes on \
     1 + 2 x_1 + … + 2^n x_n = 0 via Lemma 19 (|I(g)| · |K(g)| ≤ 3^n) and fat-clause translation \
     (Theorem 18); that clause-count lower bound remains open."
@@ -198,7 +198,9 @@ register_result "stabbing-planes-tseitin-quasipoly" where
     faithful."
   scope := "Stabbing Planes binary decision trees (StabbingPlanes.Tree) with full multi-clause \
     integer [0, 1]^V-Farkas leaf infeasibility certificates (FarkasCert): linearly simulates \
-    Cutting Planes and polynomially simulates Resolution, refutes odd-charge Tseitin CNFs on \
+    Cutting Planes in nodes and depth, and simulates Resolution in these measures with a \
+    factor linear in the number of occurring variables. These bounds exclude certificate \
+    encoding length and translator time. Refutes odd-charge Tseitin CNFs on \
     arbitrary finite multigraphs with unit coefficients (maxCoeff ≤ 1) in quasipolynomial size \
     and O(log² |V|) depth, and separates unit-coefficient quasipolynomial SP from linear PC \
     degree and exponential Resolution size on expanders."
