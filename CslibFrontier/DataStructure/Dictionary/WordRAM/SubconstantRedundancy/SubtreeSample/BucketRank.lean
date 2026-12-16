@@ -18,7 +18,9 @@ import CslibFrontier.Tactic.ValidProg.Cost
 # Stable Bucket-Rank Permutation and Exclusive Prefix-Sum Loop for Subtree Sampling
 
 Pure counting-sort permutation definitions and in-place bitstream exclusive prefix-sum loop over
-`SeedSampleBase.BucketCntEnv` ([LiLiangYuZhou2024], Section 5.6, `arXiv:2310.20536v1`):
+`SeedSampleBase.BucketCntEnv`. In [LiLiangYuZhou2024] (`arXiv:2310.20536v1`, Section 5.5,
+Algorithm 4, line 6), keys in a node's slice are distributed to child buckets; this formalization
+implements that redistribution step via stable counting sort and a packed exclusive prefix scan:
 
 1. **Bucket-rank permutation (`§1`):** defines `bucketCount`, `bucketPrefix`, `bucketRank`, and the
    canonical stable bucket-grouping permutation `bucketRankPerm : Equiv.Perm (Fin len)` with
@@ -173,17 +175,6 @@ private theorem bucketRank_lt_of_lt {len numB : ℕ} (bkt : Fin len → Fin numB
 
 /-! ## Section 2: In-Place Exclusive Prefix-Sum Loop -/
 
-private theorem prefixSum_step_bounds {w totalBits b : ℕ} {e : BucketCntEnv}
-    {s : Memory.State} (hv : BucketCntValid w totalBits e s) (hb_lt : b < e.numBuckets) :
-    e.w = w ∧ 0 < w ∧ e.cntBits ≤ w ∧
-    e.cntBitOff + b * e.cntBits < totalBits ∧
-    e.streamBase + packedWords totalBits 1 w ≤ s.frontier ∧
-    Fits w (e.cntBitOff + b * e.cntBits) ∧ Fits w (b + 1) := by
-  obtain ⟨rfl, hcb1, hcbw, hfit_tb, hbd, hfr⟩ := hv
-  have hbd' : e.cntBitOff + b * e.cntBits + e.cntBits ≤ totalBits := by stride_omega
-  have hb1_le : b + 1 ≤ e.numBuckets * e.cntBits := by stride_omega
-  exact ⟨rfl, by omega, hcbw, by omega, hfr, by wram_omega, by wram_omega⟩
-
 private def prefixSumStepProg : BucketCntEnv × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
   | (e, (b, acc)) => do
     let off := e.cntBitOff + b * e.cntBits
@@ -209,8 +200,7 @@ private theorem realizes_prefixSumStep :
   all_goals (
     rcases d with ⟨e, ⟨b, acc⟩⟩
     obtain ⟨totalBits, hv, hb_lt, hsum_lt⟩ := h
-    obtain ⟨hew, hw, hcbw, hpos_lt, hfr, hfit_pos, hfit_b⟩ :=
-      prefixSum_step_bounds hv hb_lt
+    obtain ⟨hew, hw, hcbw, hpos_lt, hfr, hfit_pos, hfit_b⟩ := hv.step_bounds hb_lt
     have hpow_le : 2 ^ e.cntBits ≤ 2 ^ w := Nat.pow_le_pow_right Nat.two_pos hcbw
     have hsum' : acc + readBitsAt e.streamBase (e.cntBitOff + b * e.cntBits) e.cntBits e.w
         s.mem < 2 ^ e.cntBits := hew ▸ hsum_lt
@@ -248,7 +238,7 @@ private theorem prefixSumStep_ft {w totalBits b acc : ℕ} {e : BucketCntEnv} {s
       r = (b + 1, acc + rd) ∧
       t = { mem := writeBitsAt e.streamBase (e.cntBitOff + b * e.cntBits) e.cntBits w s.mem acc,
             frontier := s.frontier } := by
-  obtain ⟨rfl, hw, hcbw, hpos_lt, hfr, _, _⟩ := prefixSum_step_bounds hv hb_lt
+  obtain ⟨rfl, hw, hcbw, hpos_lt, hfr, _, _⟩ := hv.step_bounds hb_lt
   have hrf := readBitsAtGenProg_framedTriple
     (a := ⟨e.streamBase, e.cntBitOff + b * e.cntBits, e.cntBits, e.w⟩) rfl hw hpos_lt hfr
   have hwf_ft := writeBitsAtGenProg_framedTriple_unit (w := e.w) (base := e.streamBase)
@@ -355,23 +345,12 @@ theorem realizes_prefixSumLoop :
 
 private theorem sum_fin_lt_eq_Ico {n k : ℕ} (hk : k ≤ n) (f : ℕ → ℕ) :
     ∑ c : Fin n, (if c.val < k then f c.val else 0) = ∑ c ∈ Finset.Ico 0 k, f c := by
-  induction k with
-  | zero => simp only [Nat.not_lt_zero, ↓reduceIte, Finset.sum_const_zero, Finset.Ico_self,
-      Finset.sum_empty]
-  | succ k ih =>
-    rw [Finset.sum_Ico_succ_top (Nat.zero_le k), ← ih (Nat.le_of_lt hk)]
-    have hsplit : ∑ c : Fin n, (if c.val < k + 1 then f c.val else 0) =
-        ∑ c : Fin n, ((if c.val < k then f c.val else 0) +
-          (if c = ⟨k, hk⟩ then f c.val else 0)) := by
-      refine Finset.sum_congr rfl fun c _ => ?_
-      by_cases hc : c = ⟨k, hk⟩
-      · subst hc
-        simp only [lt_self_iff_false, ↓reduceIte, zero_add, Nat.lt_succ_self]
-      · have hne : c.val ≠ k := fun h => hc (Fin.ext h)
-        by_cases hlt : c.val < k
-        · simp only [hc, ↓reduceIte, add_zero, hlt, Nat.lt_succ_of_lt hlt]
-        · simp only [hc, ↓reduceIte, add_zero, hlt, show ¬ c.val < k + 1 by omega]
-    rw [hsplit, Finset.sum_add_distrib, Finset.sum_ite_eq', ite_eq_left (Finset.mem_univ _)]
+  rw [Fin.sum_univ_eq_sum_range (fun c => if c < k then f c else 0),
+    ← Finset.sum_filter, ← Finset.range_eq_Ico]
+  congr 1
+  ext c
+  simp only [Finset.mem_filter, Finset.mem_range]
+  omega
 
 /-- Functional specification for `prefixSumLoopProg ((e, (0, 0)), e.numBuckets)`: replaces each
 bucket count `cnt[b]` in place by the exclusive prefix sum `∑_{c < b} cnt₀ c` with
