@@ -7,25 +7,25 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Probabilistic.Oracle.Time
+public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Basic
 public import CslibFrontier.Crypto.Computational.Encryption.PublicKeyCPA
 public import CslibFrontier.Foundations.Data.BitString.ListParity
 public import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PrefixLocality
+import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Crypto.Computational.Encryption.Deterministic
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Foundations.Data.BitString.Flip
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Concrete Deterministic CPA-Oracle Attacks and Sublinear-Step Separation
+# Concrete Deterministic CPA-Oracle Attacks and Input-Reading Step Separation
 
 Complements `CslibFrontier/Crypto/Computational/Encryption/PublicKeyCPA.lean` with:
 
@@ -38,8 +38,8 @@ Complements `CslibFrontier/Crypto/Computational/Encryption/PublicKeyCPA.lean` wi
    it achieves exact advantage `1` whenever `m₀ n` encrypts deterministically and its ciphertext
    support is disjoint from `m₁ n`'s under supported keys, refuting `WordINDCPAOracleOn` without
    requiring `encrypt` to be `IsPPTOn` or `PKE.Correct`.
-2. **Sublinear-step eavesdropper vs. `1`-query oracle separation (`parityMask`, `#4088`, `#5285`,
-   original library construction):** defines the `1`-bit-correct scheme
+2. **`(3 * n + 1)`-step input-reading eavesdropper vs. `1`-query oracle separation (`parityMask`,
+   `#4088`, `#5285`, original library construction):** defines the `1`-bit-correct scheme
    `(parityMaskKeyGen, parityMaskEncrypt, parityMaskDecrypt)` masking `msg.headD false` with the
    parity of a uniform `(n + 1)`-bit public key `pk` (correct on `1`-bit messages `[b]`, not on
    arbitrary `List Bool` plaintexts).
@@ -48,14 +48,17 @@ Complements `CslibFrontier/Crypto/Computational/Encryption/PublicKeyCPA.lean` wi
      `(n + 1)`-bit `pk` cannot inspect the last bit of `pk` and obtains exact `gameOn` advantage
      `0` against every `pk`-independent admissibility predicate `valid`
      (`advantage_gameOn_parityMask_eq_zero_of_steps_le`), regardless of how `guess` behaves.
-     Because `|encChoiceOut encBits c| ≥ 3`, `ComputesInTimeOn.length_le` makes this bound vacuous
-     at `n = 0` (`3 > 1`).
-   - Conversely, for `n ≥ 3` (`10 ≤ 3 * n + 1`), `detCPAOracleAdversary (fun _ => [false])
-     (fun _ => [true])` runs `choose` in constant `10` steps (`0` queries) and makes `1` oracle
-     query in `guess`, achieving equal-length `cpaOracleGameOn` advantage `1` at every `n` and
-     refuting `WordINDCPAOracle`. This is an input-reading step separation: no `(3 * n + 2)`-step
-     eavesdropper upper bound is proved, and `detCPAOracleAdversary.guess` is certified
-     `IsOraclePPTOn` rather than bounded by `3 * n + 1` steps.
+     Because `|(encChoiceOut encBits c)| ≥ 3`, `ComputesInTimeOn.length_le` makes this bound
+     vacuous at `n = 0` (`3 > 1`); at `n = 1, 2`, `3 * n + 1 ∈ {4, 7}` is already non-vacuous for
+     equal/empty choices such as `⟨⟨[], []⟩, []⟩` (encoded length `3`, halting in `4` steps),
+     whereas distinct equal-length challenge pairs (`m₀.length = m₁.length ≥ 1`, hence
+     `|(encChoiceOut encBits c)| ≥ 9`) require `n ≥ 3` (`10 ≤ 3 * n + 1`).
+   - Conversely, `detCPAOracleAdversary (fun _ => [false]) (fun _ => [true])` runs `choose` in
+     constant `10` steps (`0` queries, satisfying `10 ≤ 3 * n + 1` for `n ≥ 3`) and makes `1`
+     oracle query in `guess`, achieving equal-length `cpaOracleGameOn` advantage `1` at every `n`
+     and refuting `WordINDCPAOracle`. This is an input-reading step separation: no
+     `(3 * n + 2)`-step eavesdropper upper bound is proved, and `detCPAOracleAdversary.guess` is
+     certified `IsOraclePPTOn` rather than bounded by `3 * n + 1` steps.
 
 ## Main definitions
 
@@ -81,9 +84,9 @@ Complements `CslibFrontier/Crypto/Computational/Encryption/PublicKeyCPA.lean` wi
 * `Cslib.Crypto.Encryption.advantage_gameOn_parityMask_eq_zero_of_steps_le`,
   `Cslib.Crypto.Encryption.computesOracleInTimeOn_detCPAOracle_choose`,
   `Cslib.Crypto.Encryption.advantage_cpaOracleGameOn_parityMask_detCPAOracleAdversary`,
-  `Cslib.Crypto.Encryption.not_wordINDCPAOracle_parityMask`: sublinear-step eavesdropper `= 0`
-  bound, `10`-step `choose` realization, equal-length `cpaOracleGameOn` advantage `1`, and
-  asymptotic `WordINDCPAOracle` refutation.
+  `Cslib.Crypto.Encryption.not_wordINDCPAOracle_parityMask`: `(3 * n + 1)`-step input-reading
+  eavesdropper `= 0` bound, constant-step `choose` realization, equal-length `cpaOracleGameOn`
+  advantage `1`, and asymptotic `WordINDCPAOracle` refutation.
 
 ## References
 
@@ -216,7 +219,9 @@ theorem not_wordINDCPAOracleOn_of_deterministic
         (hvalid n hn) (hdet n hn) (hne n hn)).symm⟩
   exact not_negligible_const (c := 1) one_ne_zero (negligible_of_eventually_le hneg hev)
 
-/-! ### 2. Sublinear-Step Eavesdropper vs. `1`-Query Oracle Separation (`parityMask`) -/
+/-!
+### 2. `(3 * n + 1)`-Step Input-Reading Eavesdropper vs. `1`-Query Oracle Separation (`parityMask`)
+-/
 
 /-- Original key generator sampling a uniform `(n + 1)`-bit public key (copied to the secret
 key). -/
@@ -274,86 +279,39 @@ private theorem parityMask_encrypt_disjoint (n : ℕ) (keys : List Bool × List 
   subst hc₁
   cases BitString.wordParity keys.1 <;> simp at hc₀
 
-private theorem choose_parityMask_flipOn_eq
-    (A : WordAdversary) {t : ℕ × List Bool → ℕ} (n : ℕ)
+private theorem choose_parityMask_snoc_eq
+    (A : WordAdversary) {t : ℕ × List Bool → ℕ} {n : ℕ}
     (hcomp : ComputesInTimeOn (encProd encUnary encBits) (encChoiceOut encBits) t
       (fun p => A.choose p.1 p.2))
     (hle : ∀ pk : List Bool, pk.length = n + 1 → t (n, pk) ≤ 3 * n + 1)
-    (r : BitString (n + 1)) :
-    ProbComp.eval (A.choose n (List.ofFn r)) =
-      ProbComp.eval (A.choose n (List.ofFn (BitString.flipOn {Fin.last n} r))) := by
+    {pre : List Bool} (hpre : pre.length = n) (b : Bool) :
+    ProbComp.eval (A.choose n (pre ++ [b])) =
+      ProbComp.eval (A.choose n (pre ++ [false])) := by
   obtain ⟨k, State, hfin, machine, hm⟩ := hcomp
   let _ := hfin
-  let pk := List.ofFn r
-  let pk' := List.ofFn (BitString.flipOn {Fin.last n} r)
-  have htake_pk : pk'.take n = pk.take n := by
-    refine List.ext_getElem (by simp [pk, pk']) fun i hi _ => ?_
-    simp only [pk', List.length_take, List.length_ofFn, min_eq_left (Nat.le_succ n)] at hi
-    rw [List.getElem_take, List.getElem_take, List.getElem_ofFn, List.getElem_ofFn]
-    exact BitString.flipOn_singleton_of_ne
-      (fun h => by have := congrArg Fin.val h; simp at this; omega) r
   have htake_in :
-      (encProd encUnary encBits (n, pk)).take (3 * n + 1) =
-        (encProd encUnary encBits (n, pk')).take (3 * n + 1) := by
+      (encProd encUnary encBits (n, pre ++ [b])).take (3 * n + 1) =
+        (encProd encUnary encBits (n, pre ++ [false])).take (3 * n + 1) := by
     have hdu : (delimit (encUnary n)).length = 2 * n + 1 := by enc_len
     simp only [encProd_apply, encBits_apply, List.take_append, hdu,
-      show 3 * n + 1 - (2 * n + 1) = n by omega, htake_pk]
+      show 3 * n + 1 - (2 * n + 1) = n by omega, List.take_left' hpre]
   have hpad (x : List Bool) (hx : x.length = n + 1) :
       ProbComp.eval (machine.runClosed (3 * n + 1) (encProd encUnary encBits (n, x))) =
         ProbComp.eval (machine.runClosed (t (n, x)) (encProd encUnary encBits (n, x))) :=
     machine.eval_runClosed_eq_of_halted _ (hle x hx) (hm (n, x)).2
-  have hclosed :
-      ProbComp.eval (machine.runClosed (3 * n + 1) (encProd encUnary encBits (n, pk))) =
-        ProbComp.eval (machine.runClosed (3 * n + 1) (encProd encUnary encBits (n, pk'))) := by
-    rw [← machine.runClosed_take (3 * n + 1) (encProd encUnary encBits (n, pk)),
-      ← machine.runClosed_take (3 * n + 1) (encProd encUnary encBits (n, pk')), htake_in]
   refine Probability.PMF.map_injective (EmbeddingLike.injective (encChoiceOut encBits)) ?_
-  rw [(hm (n, pk)).1, (hm (n, pk')).1, ← hpad pk (by simp [pk]), ← hpad pk' (by simp [pk']),
-    hclosed]
-
-private noncomputable def parityMaskBody (valid : ℕ → List Bool → List Bool → Bool)
-    (A : WordAdversary) (n : ℕ) (bit : Bool) (pk : List Bool) : Game :=
-  (ProbComp.eval (A.choose n pk)).bind fun choice =>
-    if valid n choice.msg₀ choice.msg₁ then
-      (ProbComp.eval (parityMaskEncrypt n pk (if bit then choice.msg₁ else choice.msg₀))).bind
-        fun ct => ProbComp.eval (A.guess n choice.state ct)
-    else
-      PMF.pure false
-
-private theorem parityMaskBody_pair_eq (valid : ℕ → List Bool → List Bool → Bool)
-    (A : WordAdversary) (n : ℕ)
-    (hinv : ∀ r : BitString (n + 1),
-      ProbComp.eval (A.choose n (List.ofFn r)) =
-        ProbComp.eval (A.choose n (List.ofFn (BitString.flipOn {Fin.last n} r))))
-    (r : BitString (n + 1)) (out : Bool) :
-    parityMaskBody valid A n false (List.ofFn r) out +
-        parityMaskBody valid A n false (List.ofFn (BitString.flipOn {Fin.last n} r)) out =
-      parityMaskBody valid A n true (List.ofFn r) out +
-        parityMaskBody valid A n true (List.ofFn (BitString.flipOn {Fin.last n} r)) out := by
-  have hpar : BitString.wordParity (List.ofFn (BitString.flipOn {Fin.last n} r)) =
-      !(BitString.wordParity (List.ofFn r)) := by
-    rw [BitString.flipOn_singleton, BitString.wordParity_ofFn,
-      Cslib.parityOn_update_not (Finset.mem_univ _), ← BitString.wordParity_ofFn]
-  simp only [parityMaskBody, parityMaskEncrypt, ProbComp.eval_pure, PMF.pure_bind, ite_true,
-    Bool.false_eq_true, ite_false, hpar]
-  rw [← hinv r, PMF.bind_apply, PMF.bind_apply, PMF.bind_apply, PMF.bind_apply, ← tsum_add,
-    ← tsum_add]
-  refine tsum_congr fun choice => ?_
-  rw [← mul_add, ← mul_add]
-  refine congrArg (ProbComp.eval (A.choose n (List.ofFn r)) choice * ·) ?_
-  by_cases hv : valid n choice.msg₀ choice.msg₁ = true
-  · simp only [hv, ↓reduceIte]
-    cases choice.msg₀.headD false <;> cases choice.msg₁.headD false <;>
-      cases BitString.wordParity (List.ofFn r) <;>
-      simp only [Bool.not_false, Bool.not_true, Bool.xor_false, Bool.xor_true]
-    all_goals rw [add_comm]
-  · simp [hv]
+  rw [(hm (n, pre ++ [b])).1, (hm (n, pre ++ [false])).1,
+    ← hpad _ (by simp [hpre]), ← hpad _ (by simp [hpre]),
+    ← machine.runClosed_take (3 * n + 1) (encProd encUnary encBits (n, pre ++ [b])),
+    ← machine.runClosed_take (3 * n + 1) (encProd encUnary encBits (n, pre ++ [false])),
+    htake_in]
 
 /-- Any eavesdropping `WordAdversary` whose `choose` runs in at most `3 * n + 1` steps on
-`(n + 1)`-bit public keys (encoded length `(1ⁿ, pk)` is `3 * n + 2`) achieves exact `gameOn`
+`(n + 1)`-bit public keys (encoded length of `(1ⁿ, pk)` is `3 * n + 2`) achieves exact `gameOn`
 advantage `0` against `parityMaskEncrypt` under any `pk`-independent `valid`, regardless of how
-`A.guess` behaves. Vacuous at `n = 0` (`3 > 1` by `ComputesInTimeOn.length_le`); non-vacuous for
-`n ≥ 3`. -/
+`A.guess` behaves. Vacuous at `n = 0` (`3 > 1` by `ComputesInTimeOn.length_le`); at `n = 1, 2`,
+non-vacuous for equal/empty choices (`|(encChoiceOut encBits ⟨⟨[], []⟩, []⟩)| = 3`, halting in `4`
+steps), while distinct equal-length pairs (`|encChoiceOut| ≥ 9`) require `n ≥ 3`. -/
 theorem advantage_gameOn_parityMask_eq_zero_of_steps_le
     (valid : ℕ → List Bool → List Bool → Bool) (A : WordAdversary) {t : ℕ × List Bool → ℕ}
     (n : ℕ)
@@ -365,58 +323,77 @@ theorem advantage_gameOn_parityMask_eq_zero_of_steps_le
           parityMaskKeyGen parityMaskEncrypt A false n))
         (ProbComp.eval (gameOn (fun n _ m₀ m₁ => valid n m₀ m₁)
           parityMaskKeyGen parityMaskEncrypt A true n)) = 0 := by
-  have hinv := choose_parityMask_flipOn_eq A n hcomp hle
-  have hgame (bit : Bool) :
+  have hpar (pre : List Bool) (b : Bool) :
+      BitString.wordParity (pre ++ [b]) = (BitString.wordParity pre ^^ b) := by
+    induction pre with
+    | nil => simp
+    | cons _ _ ih => simp [ih]
+  have heval (bit : Bool) :
       ProbComp.eval (gameOn (fun n _ m₀ m₁ => valid n m₀ m₁)
           parityMaskKeyGen parityMaskEncrypt A bit n) =
-        (PMF.uniformOfFintype (BitString (n + 1))).bind
-          fun r => parityMaskBody valid A n bit (List.ofFn r) := by
-    simp only [gameOn, parityMaskKeyGen, parityMaskBody, BitString.eval_sampleList,
-      BitString.uniformList, apply_ite ProbComp.eval, pmf_norm]
-  have hflip (bit : Bool) :
-      ProbComp.eval (gameOn (fun n _ m₀ m₁ => valid n m₀ m₁)
-          parityMaskKeyGen parityMaskEncrypt A bit n) =
-        (PMF.uniformOfFintype (BitString (n + 1))).bind
-          fun r => parityMaskBody valid A n bit (List.ofFn (BitString.flipOn {Fin.last n} r)) := by
-    rw [hgame bit]
-    relabel_uniform (Equiv.mk (BitString.flipOn ({Fin.last n} : Finset (Fin (n + 1))))
-      (BitString.flipOn {Fin.last n}) (BitString.flipOn_involutive _)
-      (BitString.flipOn_involutive _))
+        (BitString.uniformList n).bind fun pre =>
+          (ProbComp.eval (A.choose n (pre ++ [false]))).bind fun choice =>
+            if valid n choice.msg₀ choice.msg₁ then
+              (PMF.uniformOfFintype Bool).bind fun b =>
+                ProbComp.eval (A.guess n choice.state
+                  [(if bit then choice.msg₁ else choice.msg₀).headD false ^^
+                    (BitString.wordParity pre ^^ b)])
+            else
+              PMF.pure false := by
+    simp only [gameOn, parityMaskKeyGen, parityMaskEncrypt, BitString.eval_sampleList,
+      BitString.uniformList_snoc, apply_ite ProbComp.eval, pmf_norm]
+    refine PMF.bind_congr_on_support _ _ _ fun pre hpre => ?_
+    have hlen : pre.length = n := BitString.length_of_mem_support_uniformList hpre
+    have hchoose : (PMF.uniformOfFintype Bool).bind (fun b =>
+        (ProbComp.eval (A.choose n (pre ++ [b]))).bind fun choice =>
+          if valid n choice.msg₀ choice.msg₁ then
+            ProbComp.eval (A.guess n choice.state
+              [(if bit then choice.msg₁ else choice.msg₀).headD false ^^
+                BitString.wordParity (pre ++ [b])])
+          else PMF.pure false) =
+        (PMF.uniformOfFintype Bool).bind (fun b =>
+          (ProbComp.eval (A.choose n (pre ++ [false]))).bind fun choice =>
+            if valid n choice.msg₀ choice.msg₁ then
+              ProbComp.eval (A.guess n choice.state
+                [(if bit then choice.msg₁ else choice.msg₀).headD false ^^
+                  (BitString.wordParity pre ^^ b)])
+            else PMF.pure false) := by
+      congr 1
+      funext b
+      simp only [choose_parityMask_snoc_eq A hcomp hle hlen b, hpar]
+    rw [hchoose, PMF.bind_comm]
+    congr 1
+    funext choice
+    by_cases hv : valid n choice.msg₀ choice.msg₁ = true <;> simp [hv, PMF.bind_const]
   have heq :
       ProbComp.eval (gameOn (fun n _ m₀ m₁ => valid n m₀ m₁)
           parityMaskKeyGen parityMaskEncrypt A false n) =
         ProbComp.eval (gameOn (fun n _ m₀ m₁ => valid n m₀ m₁)
           parityMaskKeyGen parityMaskEncrypt A true n) := by
-    ext out
-    have hdouble (bit : Bool) :
-        2 * ProbComp.eval (gameOn (fun n _ m₀ m₁ => valid n m₀ m₁)
-            parityMaskKeyGen parityMaskEncrypt A bit n) out =
-          ∑' r : BitString (n + 1), PMF.uniformOfFintype (BitString (n + 1)) r *
-            (parityMaskBody valid A n bit (List.ofFn r) out +
-              parityMaskBody valid A n bit (List.ofFn (BitString.flipOn {Fin.last n} r)) out) := by
-      rw [two_mul]
-      conv_lhs => arg 1; rw [hgame bit, PMF.bind_apply]
-      conv_lhs => arg 2; rw [hflip bit, PMF.bind_apply]
-      rw [← tsum_add]
-      refine tsum_congr fun r => by rw [← mul_add]
-    have hsum := (hdouble false).trans ((tsum_congr fun r => by
-      rw [parityMaskBody_pair_eq valid A n hinv r out]).trans (hdouble true).symm)
-    exact (ENNReal.mul_right_inj (by norm_num) (by norm_num)).mp hsum
+    rw [heval false, heval true]
+    congr 1
+    funext pre
+    congr 1
+    funext choice
+    by_cases hv : valid n choice.msg₀ choice.msg₁ = true
+    · simp only [hv, ↓reduceIte, Bool.false_eq_true]
+      relabel_uniform (fun b : Bool => b ^^ (choice.msg₀.headD false ^^ choice.msg₁.headD false))
+        with b
+      cases choice.msg₀.headD false <;> cases choice.msg₁.headD false <;>
+        cases BitString.wordParity pre <;> cases b <;> rfl
+    · simp [hv]
   rw [heq]
   simp
 
-/-- `detCPAOracleAdversary (fun _ => [false]) (fun _ => [true]).choose` halts in constant `10`
-steps (independent of `n` and `pk`, satisfying `10 ≤ 3 * n + 1` for `n ≥ 3`) with `0` queries. -/
-theorem computesOracleInTimeOn_detCPAOracle_choose :
+/-- `detCPAOracleAdversary (fun _ => w₀) (fun _ => w₁).choose` halts in constant
+`(encChoiceOut encBits ⟨⟨w₀, w₁⟩, []⟩).length + 1` steps (`10` for `[false], [true]`, satisfying
+`10 ≤ 3 * n + 1` for `n ≥ 3`) with `0` queries. -/
+theorem computesOracleInTimeOn_detCPAOracle_choose (w₀ w₁ : List Bool) :
     ComputesOracleInTimeOn (encProd encUnary encBits) (encChoiceOut encBits)
-      (fun _ => 10)
-      (fun p => (detCPAOracleAdversary (fun _ => [false]) (fun _ => [true])).choose p.1 p.2) := by
-  let w : ChoiceOut (List Bool) := ⟨⟨[false], [true]⟩, []⟩
-  have hw : (10 : ℕ) = (encChoiceOut encBits w).length + 1 := by decide
-  rw [show (fun _ : ℕ × List Bool => (10 : ℕ)) = fun _ => (encChoiceOut encBits w).length + 1
-    from funext fun _ => hw]
-  exact (Internal.NativeCompiler.const (encProd encUnary encBits) (encChoiceOut encBits)
-    w).computableInTimeAndSpace.computesOracleInTimeOn
+      (fun _ => (encChoiceOut encBits ⟨⟨w₀, w₁⟩, []⟩).length + 1)
+      (fun p => (detCPAOracleAdversary (fun _ => w₀) (fun _ => w₁)).choose p.1 p.2) :=
+  (Internal.NativeCompiler.const (encProd encUnary encBits) (encChoiceOut encBits)
+    ⟨⟨w₀, w₁⟩, []⟩).computableInTimeAndSpace.computesOracleInTimeOn
 
 /-- `detCPAOracleAdversary (fun _ => [false]) (fun _ => [true])` breaks `parityMaskEncrypt` in
 equal-length `cpaOracleGameOn` with exact advantage `1` at every `n` (`10`-step `choose` and `1`
