@@ -562,7 +562,7 @@ example : ∃ π : Layout (Fin 2),
   refine ⟨π, hπ.trans ?_⟩
   have hrank : G.cycleRank = 0 := by
     rw [G.cycleRank_eq_card_add_one_sub hconn]
-    simp [G]
+    simp
   simp [hrank, Nat.log_eq_one_iff'.mpr (by decide : 2 ≤ 2 ∧ 2 < 2 * 2)]
 
 -- The one-component formula would give one on the empty graph.

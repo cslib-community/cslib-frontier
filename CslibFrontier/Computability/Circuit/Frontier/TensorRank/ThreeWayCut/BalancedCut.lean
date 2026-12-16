@@ -191,7 +191,8 @@ theorem exists_balanced_threeWayCut {ξ : ℝ} (hξ : 0 < ξ) :
           (Nat.add_le_add_left h12 _)
       have hβ : (G.cycleRank : ℝ) ≤ 3 * h := by
         have hcard := G.card_le_mul_card hdeg
-        have hV : 0 < Nat.card V := Nat.card_pos.mpr hconn.nonempty
+        letI : Nonempty V := hconn.nonempty
+        have hV : 0 < Nat.card V := Nat.card_pos
         have hrank : G.cycleRank ≤ 3 * Nat.card V := by
           rw [G.cycleRank_eq_card_add_one_sub hconn]
           omega
