@@ -107,6 +107,26 @@ class CheckOutputTests(unittest.TestCase):
                 db.execute("INSERT INTO modules (name) VALUES (?)", (name,))
         self.check()
 
+    def test_pack_declaration_index_round_trip(self):
+        path = self.docs / check_docs.DECLARATION_INDEX
+        source = json.dumps(self.index)
+        self.write(path, source)
+        loader = self.docs / "declaration-data.js"
+        with self.assertRaisesRegex(ValueError, "loader changed"):
+            check_docs.pack_declaration_index(self.docs)
+        self.assertEqual(path.read_text(), source)
+        self.write(loader, "const data = await dataListRes.json();")
+        with redirect_stdout(io.StringIO()):
+            check_docs.pack_declaration_index(self.docs)
+            check_docs.check_output()
+        packed, script = path.read_bytes(), loader.read_text()
+        self.assertTrue(packed.startswith(b"\x1f\x8b"))
+        self.assertLess(len(packed), len(source))
+        self.assertEqual(check_docs.read_declaration_index(path), self.index)
+        self.assertIn('new DecompressionStream("gzip")', script)
+        check_docs.pack_declaration_index(self.docs)
+        self.assertEqual((path.read_bytes(), loader.read_text()), (packed, script))
+
     def test_obsolete_intermediate_data_only(self):
         for name in reversed(self.obsolete_modules):
             self.write(self.module_data(name), "{}")
@@ -1474,8 +1494,15 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
         self.assertIn("\n;(() => {", js_once)
         check_docs.check_internal_links(self.docs)
 
-        # Missing external target encoded via data-m is still caught by check_internal_links.
-        self.write(self.docs / "CslibFrontier/A/Bad.html", '<a data-m=Init/Prelude.html#Missing>x</a>')
+        # The link checker follows compacted Mathlib targets as well as ordinary data-m links.
+        repeated = '<a data-m=Init/Prelude.html#Missing>x</a>' * 8
+        packed = check_docs.deduplicate_mathlib_links(f"<body>{repeated}</body>")
+        self.assertEqual(packed.count("<a data-m=!0>"), 8)
+        self.assertLess(len(packed), len(repeated))
+        self.assertEqual(check_docs.deduplicate_mathlib_links(packed), packed)
+        self.assertEqual(check_docs._scan_html_page(packed).hrefs,
+                         [check_docs.MATHLIB_DOCS_URL + "Init/Prelude.html#Missing"] * 8)
+        self.write(self.docs / "CslibFrontier/A/Bad.html", packed)
         with self.assertRaisesRegex(ValueError, "Missing"):
             check_docs.check_internal_links(self.docs)
         (self.docs / "CslibFrontier/A/Bad.html").unlink()

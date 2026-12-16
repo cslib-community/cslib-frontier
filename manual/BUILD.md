@@ -211,8 +211,10 @@ moves the stock `doc-gen4` index to `api.html`, generates the project landing pa
 renders the maintained [workflow and registry pages](https://www.cslib.io/cslib-frontier/workflows/)
 under `workflows/`, writes the unified search index `site-search.json` (absorbing any
 `<subsite>/search-index.json` files), and injects the shared navigation bar and Command/Control-K
-search palette. A final `python3 scripts/check_docs.py --guide` verifies every internal link
-across the assembled site and logs a per-directory size breakdown before uploading. Setting the
+search palette. A final `python3 scripts/check_docs.py --guide --pack-search-index` checks internal
+links and gzip-compresses `declarations/declaration-data.bmp` once the generators have read it.
+The browser decompresses the index for API search. The workflow logs a per-directory size
+breakdown before publishing. Setting the
 repository variables `DOCS_DEPLOY_TARGET=s3` and `DOCS_S3_BUCKET` (with optional
 `DOCS_S3_ENDPOINT_URL`, `DOCS_AWS_REGION` and `DOCS_AWS_*` secrets) syncs the assembled site to
 object storage, and `DOCS_PAGES_DISABLE=true` turns off GitHub Pages deployment once the site

@@ -2,6 +2,7 @@
 """Check documentation pins, module/search coverage and the guide's links (Python 3.11+)."""
 
 import argparse
+from collections import Counter
 from contextlib import closing
 import gzip
 import html
@@ -72,7 +73,8 @@ LOCAL_DECLARATION_PREFIXES = (
 API_DOCS_URL = "https://www.cslib.io/cslib-frontier/"
 API_DOCS_PATH = urlsplit(API_DOCS_URL).path  # "/cslib-frontier/"
 MATHLIB_DOCS_URL = "https://leanprover-community.github.io/mathlib4_docs/"
-PUBLISHED_INDEX_URL = f"{MATHLIB_DOCS_URL}declarations/declaration-data.bmp"
+DECLARATION_INDEX = "declarations/declaration-data.bmp"
+PUBLISHED_INDEX_URL = MATHLIB_DOCS_URL + DECLARATION_INDEX
 EXTERNAL_TARGETS_FILE = "external-doc-targets.json"
 KERNEL_RECURSOR_ANCHORS = frozenset({
     ("Init/Prelude.html", "Eq.rec"),
@@ -182,6 +184,9 @@ COMPACT_CSS_BLOCK = (
     ".dt{margin-top:2px;margin-left:4ex}\n"
     ".nl{overflow-wrap:break-word}.internal_nav .nl{text-indent:-2ex;padding-left:2ex}\n"
 )
+MATHLIB_LINK_TABLE_ID = "docgen-mathlib-links"
+MATHLIB_LINK_TABLE_START = f'<script id="{MATHLIB_LINK_TABLE_ID}" type="application/json">'
+MATHLIB_LINK_RE = re.compile(r'<a data-m=(?:"([^"]+)"|([^\s>]+))>')
 COMPACT_JS_MARKER = "// cslib-frontier:compact-docgen links"
 COMPACT_JS_BLOCK = (
     f"\n{COMPACT_JS_MARKER}\n"
@@ -192,8 +197,11 @@ COMPACT_JS_BLOCK = (
     '      a.href = gh + "#" + a.dataset.l;\n'
     "    }\n"
     "  }\n"
+    f'  const table = document.getElementById("{MATHLIB_LINK_TABLE_ID}");\n'
+    "  const targets = table ? JSON.parse(table.textContent) : [];\n"
     '  for (const a of document.querySelectorAll("a[data-m]")) {\n'
-    f'    a.href = "{MATHLIB_DOCS_URL}" + a.dataset.m;\n'
+    "    const target = a.dataset.m;\n"
+    f'    a.href = "{MATHLIB_DOCS_URL}" + (target.startsWith("!") ? targets[target.slice(1)] : target);\n'
     "  }\n"
     "})();\n"
 )
@@ -442,8 +450,9 @@ class _HTMLPageScanner(HTMLParser):
         "script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes",
     )
 
-    def __init__(self):
+    def __init__(self, mathlib_links=()):
         super().__init__(convert_charrefs=True)
+        self.mathlib_links = mathlib_links
         self.anchors = set()
         self.hrefs = []
         self.srcs = []
@@ -467,6 +476,11 @@ class _HTMLPageScanner(HTMLParser):
                 else:
                     self.hrefs.append(value)
             elif key == "data-m" and tag == "a":
+                if value.startswith("!"):
+                    index = value[1:]
+                    require(index.isdecimal() and int(index) < len(self.mathlib_links),
+                            f"Invalid compact Mathlib link index: {value}")
+                    value = self.mathlib_links[int(index)]
                 self.hrefs.append(MATHLIB_DOCS_URL + value)
             elif key == "src" and tag in ASSET_SRC_TAGS:
                 self.srcs.append(value)
@@ -487,7 +501,9 @@ class _HTMLPageScanner(HTMLParser):
 
 
 def _scan_html_page(text):
-    scanner = _HTMLPageScanner()
+    _, marker, tail = text.rpartition(MATHLIB_LINK_TABLE_START)
+    mathlib_links = json.loads(tail.split("</script>", 1)[0]) if marker else ()
+    scanner = _HTMLPageScanner(mathlib_links)
     scanner.feed(text)
     scanner.close()
     return scanner
@@ -1022,8 +1038,9 @@ def ensure_compact_js(docs):
     if not js_path.is_file():
         return False
     js = js_path.read_text()
-    if COMPACT_JS_MARKER not in js:
-        js_path.write_text(js.rstrip("\n") + COMPACT_JS_BLOCK)
+    if not js.endswith(COMPACT_JS_BLOCK):
+        upstream = js.partition(COMPACT_JS_MARKER)[0].rstrip("\n")
+        js_path.write_text(upstream + COMPACT_JS_BLOCK)
     return True
 
 
@@ -1119,6 +1136,41 @@ def compact_docgen_spans(text):
     return "".join(out)
 
 
+def deduplicate_mathlib_links(text):
+    """Store repeated already-hydrated Mathlib link targets once per page."""
+    body_end = text.rfind("</body>")
+    if "<a data-m=" not in text or MATHLIB_LINK_TABLE_START in text or body_end < 0:
+        return text
+    links = []
+    for match in TAG_OR_SKIP_RE.finditer(text):
+        tag = match.group(1)
+        if tag is not None and (link := MATHLIB_LINK_RE.fullmatch(tag)):
+            target = html.unescape(link.group(1) or link.group(2))
+            if target.startswith("!"):
+                continue
+            links.append((match.start(), match.end(), target))
+    table = {}
+    for target, count in Counter(target for _, _, target in links).items():
+        if count > 1:
+            index = len(table)
+            entry_size = len(json.dumps(target, ensure_ascii=False)) + 1
+            if count * (len(target) - len(str(index)) - 1) > entry_size:
+                table[target] = index
+    if not table:
+        return text
+    out = []
+    pos = 0
+    for start, end, target in links:
+        if target in table:
+            out.extend((text[pos:start], f"<a data-m=!{table[target]}>"))
+            pos = end
+    # Escape the script end delimiter even in targets taken from user-written docstrings.
+    payload = json.dumps(list(table), separators=(",", ":"), ensure_ascii=False).replace("<", "\\u003c")
+    out.extend((text[pos:body_end], MATHLIB_LINK_TABLE_START, payload, "</script>", text[body_end:]))
+    result = "".join(out)
+    return result if len(result.encode("utf-8")) < len(text.encode("utf-8")) else text
+
+
 def compact_docgen_page(rel_page, text, *, alias_classes=False, hydrate_links=False,
                         instances_for=None):
     """Apply lossless, link-preserving HTML compaction to a generated doc-gen4 page."""
@@ -1199,6 +1251,8 @@ def compact_docgen_page(rel_page, text, *, alias_classes=False, hydrate_links=Fa
     updated = TAG_OR_SKIP_RE.sub(rewrite_tag, updated)
     if alias_classes:
         updated = compact_docgen_spans(updated)
+    if can_hydrate:
+        updated = deduplicate_mathlib_links(updated)
     return updated
 
 
@@ -1245,9 +1299,9 @@ def compact_docgen_site(docs, instances_for=None):
 
 def trim_output():
     docs = ROOT / "docbuild/.lake/build/doc"
-    index_path = docs / "declarations/declaration-data.bmp"
-    require(index_path.is_file(), "Missing documentation output: declarations/declaration-data.bmp")
-    index = json.loads(index_path.read_text())
+    index_path = docs / DECLARATION_INDEX
+    require(index_path.is_file(), f"Missing documentation output: {DECLARATION_INDEX}")
+    index = read_declaration_index(index_path)
     modules = index["modules"]
     kept_modules = {
         module for module in modules
@@ -1469,13 +1523,55 @@ def check_intermediate_modules(build, expected):
             check_module_inventory(names, expected, "documentation database")
 
 
+def read_declaration_index(path):
+    with path.open("rb") as source:
+        if source.peek(2).startswith(b"\x1f\x8b"):
+            with gzip.GzipFile(fileobj=source) as expanded:
+                return json.load(expanded)
+        return json.load(source)
+
+
+def pack_declaration_index(docs):
+    """Pack the validated index for publishing and adapt the pinned doc-gen4 browser loader."""
+    path = docs / DECLARATION_INDEX
+    loader_path = docs / "declaration-data.js"
+    loader = loader_path.read_text()
+    original = "const data = await dataListRes.json();"
+    replacement = """if (!dataListRes.ok) {
+        throw new Error(`Could not load the declaration index: ${dataListRes.status}`);
+      }
+      const payload = await dataListRes.blob();
+      const magic = new Uint8Array(await payload.slice(0, 2).arrayBuffer());
+      // An HTTP server may already have decoded the gzip response.
+      const body = magic[0] === 0x1f && magic[1] === 0x8b
+        ? payload.stream().pipeThrough(new DecompressionStream("gzip"))
+        : payload.stream();
+      const data = await new Response(body).json();"""
+    require(loader.count(original) == 1 or replacement in loader,
+            "The pinned doc-gen4 declaration index loader changed.")
+    if original in loader:
+        loader_path.write_text(loader.replace(original, replacement))
+    with path.open("rb") as source:
+        if source.peek(2).startswith(b"\x1f\x8b"):
+            return
+        with tempfile.TemporaryDirectory(dir=path.parent) as temp_dir:
+            packed = Path(temp_dir) / path.name
+            with packed.open("wb") as target, gzip.GzipFile(
+                fileobj=target, filename="", mode="wb", compresslevel=6, mtime=0,
+            ) as compressed:
+                shutil.copyfileobj(source, compressed)
+            saved = path.stat().st_size - packed.stat().st_size
+            packed.replace(path)
+            print(f"Compressed declaration index: saved {saved:,} bytes.")
+
+
 def check_output():
     docs = ROOT / "docbuild/.lake/build/doc"
     for name in ("index.html", "search.html", "search.js", "declaration-data.js",
                  "references.html", "references.bib", "find/index.html"):
         require((docs / name).is_file(), f"Missing documentation output: {name}")
-    # doc-gen4 uses a .bmp extension for its JSON search index.
-    index = json.loads((docs / "declarations/declaration-data.bmp").read_text())
+    # doc-gen4 uses a .bmp extension for its search index.
+    index = read_declaration_index(docs / DECLARATION_INDEX)
     expected_modules = expected_local_modules()
     sources = [ROOT / (module.replace(".", "/") + ".lean") for module in sorted(expected_modules)]
     # Reused doc-gen4 caches can retain removed modules. Dependency docs are allowed.
@@ -1829,6 +1925,8 @@ def main():
                         help="externalize dependency pages, compact HTML and trim declaration data before checking")
     parser.add_argument("--trim-only", action="store_true",
                         help="externalize dependency pages, compact HTML and trim declaration data without checking")
+    parser.add_argument("--pack-search-index", action="store_true",
+                        help="gzip the validated index for publishing after checking the assembled site")
     parser.add_argument("--guide", action="store_true",
                         help="also check the built guide's links into the built documentation")
     parser.add_argument("--pr-chatter", action="store_true",
@@ -1882,6 +1980,8 @@ def main():
             check_output()
             if args.guide:
                 check_guide_links()
+            if args.pack_search_index:
+                pack_declaration_index(ROOT / "docbuild/.lake/build/doc")
     except (
         OSError,
         ValueError,
