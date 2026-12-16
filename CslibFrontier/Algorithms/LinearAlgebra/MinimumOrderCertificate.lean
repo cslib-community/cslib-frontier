@@ -95,7 +95,7 @@ where the upper bound in `MeetsGainSpec.pass` makes it a maximum. -/
 @[expose] def LowPassSpec.SatisfiesAtPeak (spec : LowPassSpec) (P Q : ℝ[X]) : Prop :=
   ∃ c > 0, MeetsGainSpec P Q spec.passEdge spec.stopEdge (10 ^ ((spec.ripple : ℝ) / 10))
     (10 ^ ((spec.atten : ℝ) / 10)) c ∧
-    ∃ ω ∈ Set.Icc (0 : ℝ) spec.passEdge, Complex.gainSq P Q ω = c
+    ∃ ω ∈ Set.Icc (0 : ℝ) spec.passEdge, gainSq P Q ω = c
 
 /-- An attained passband peak supplies a witness for the arbitrary-reference specification. -/
 theorem LowPassSpec.SatisfiesAtPeak.satisfies {spec : LowPassSpec} {P Q : ℝ[X]}

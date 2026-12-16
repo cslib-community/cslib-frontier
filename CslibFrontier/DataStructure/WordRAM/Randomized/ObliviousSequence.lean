@@ -415,7 +415,7 @@ abbrev toStandard {P : SubroutineCode .exact r_ds k_init}
 /-- Lifting the certificate to the standard basis preserves the initialization budget. -/
 theorem toStandard_initTime {P : SubroutineCode .exact r_ds k_init}
     (C : ObliviousSequenceImpl.{u, v, z} P S w base params) :
-    C.toStandard.initTime = C.initTime := rfl
+    C.toStandard.initTime = C.initTime := by rfl
 
 /-- Expected-time execution of `P.initFresh` when `[base, base + C.space)` already holds zeros. -/
 theorem initFresh_exec (C : ObliviousSequenceImpl.{u, v, z} P S w base params)
