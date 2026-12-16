@@ -76,13 +76,19 @@ private def core (n : Nat) : CNF (Vertex n) :=
 private def expectedResidual {n : Nat} (s : State n) : CNF (Vertex n) :=
   (List.finRange n).flatMap (fun i => block i (s i)) ++ (bridge n :: core n)
 
-private def assigned {n : Nat} (s : State n) : Vertex n → Option Bool
+/-- The anchored selector formula before any selector is assigned. -/
+def base (n : Nat) : CNF (Vertex n) :=
+  expectedResidual (fun _ => none)
+
+/-- Extend a selector state to a partial assignment on all vertices, leaving the other
+vertices unassigned. -/
+@[expose] def assigned {n : Nat} (s : State n) : Vertex n → Option Bool
   | .selector i => s i
   | _ => none
 
 /-- The residual of the anchored selector formula under a partial assignment of its selectors. -/
-def residual {n : Nat} (s : State n) : CNF (Vertex n) :=
-  (expectedResidual (fun _ => none)).restrictBy (assigned s)
+@[expose] def residual {n : Nat} (s : State n) : CNF (Vertex n) :=
+  (base n).restrictBy (assigned s)
 
 private theorem residual_eq_expected {n : Nat} (s : State n) :
     residual s = expectedResidual s := by
@@ -107,7 +113,7 @@ private theorem residual_eq_expected {n : Nat} (s : State n) :
     induction indices with
     | nil => rfl
     | cons i indices ih => simp only [List.flatMap_cons, CNF.restrictBy_append, localBlock, ih]
-  rw [residual, expectedResidual, expectedResidual, CNF.restrictBy_append, blocks]
+  rw [residual, base, expectedResidual, expectedResidual, CNF.restrictBy_append, blocks]
   simp [CNF.restrictBy, bridge, core, assigned, pos, neg]
 
 private def degree {n : Nat} (f : CNF (Vertex n)) (l : Literal (Vertex n)) : Nat :=
@@ -225,71 +231,55 @@ private theorem tailNegBound {n : Nat} (v : Vertex n) :
     degree (bridge n :: core n) (neg v) ≤ 2 := by
   cases v <;> simp [degree, bridge, core, pos, neg]
 
+private theorem degree_residual_of_single_block {n : Nat} (s : State n)
+    (l : Literal (Vertex n)) (i : Fin n) (weight : Nat)
+    (inBlock : ∀ j, degree (block j (s j)) l = if j = i then weight else 0) :
+    degree (residual s) l = weight + degree (bridge n :: core n) l := by
+  rw [residual_eq_expected, expectedResidual, degreeAppend, degreeFlatMap]
+  simp only [inBlock]
+  simp [sumSingle (List.finRange n) (List.nodup_finRange n) i weight, List.mem_finRange]
+
 private theorem anchorNeg {n : Nat} (s : State n) (i : Fin n) :
-    degree (expectedResidual s) (neg (.anchor i)) = tagCount i + extraNeg (s i) := by
-  have tail : degree (bridge n :: core n) (neg (.anchor i)) = 0 := by
-    simp [degree, bridge, core, pos, neg]
-  unfold expectedResidual
-  rw [degreeAppend, tail, Nat.add_zero, degreeFlatMap]
-  have reduce (j : Fin n) : degree (block j (s j)) (neg (.anchor i)) =
+    degree (residual s) (neg (.anchor i)) = tagCount i + extraNeg (s i) := by
+  have inBlock (j : Fin n) : degree (block j (s j)) (neg (.anchor i)) =
       if j = i then tagCount i + extraNeg (s i) else 0 := by
-    rw [blockNegDegree]
     by_cases same : j = i
-    · subst j
-      simp
-    · simp [same, Ne.symm same]
-  simp only [reduce]
-  simpa [List.mem_finRange] using sumSingle (List.finRange n) (List.nodup_finRange n)
-    i (tagCount i + extraNeg (s i))
+    · simp [blockNegDegree, same]
+    · simp [blockNegDegree, same, Ne.symm same]
+  rw [degree_residual_of_single_block s _ i _ inBlock]
+  simp [degree, bridge, core, pos, neg]
 
 private theorem anchorPos {n : Nat} (s : State n) (i : Fin n) :
-    degree (expectedResidual s) (pos (.anchor i)) = 1 + extraPos (s i) := by
-  have tail : degree (bridge n :: core n) (pos (.anchor i)) = 0 := by
-    simp [degree, bridge, core, pos, neg]
-  unfold expectedResidual
-  rw [degreeAppend, tail, Nat.add_zero, degreeFlatMap]
-  have reduce (j : Fin n) : degree (block j (s j)) (pos (.anchor i)) =
+    degree (residual s) (pos (.anchor i)) = 1 + extraPos (s i) := by
+  have inBlock (j : Fin n) : degree (block j (s j)) (pos (.anchor i)) =
       if j = i then 1 + extraPos (s i) else 0 := by
-    rw [blockAnchorPosDegree]
-    by_cases same : j = i <;> simp [same]
-  simp only [reduce]
-  simpa [List.mem_finRange] using sumSingle (List.finRange n) (List.nodup_finRange n)
-    i (1 + extraPos (s i))
+    by_cases same : j = i <;> simp [blockAnchorPosDegree, same]
+  rw [degree_residual_of_single_block s _ i _ inBlock]
+  simp [degree, bridge, core, pos, neg]
 
 private theorem notAnchorSmall {n : Nat} (s : State n) (v : Vertex n)
     (notAnchor : ∀ i, v ≠ .anchor i) :
-    degree (expectedResidual s) (neg v) ≤ 2 := by
-  unfold expectedResidual
-  rw [degreeAppend, degreeFlatMap]
-  have zeroWhen (notSelector : ∀ i, v ≠ .selector i) :
-      (List.map (fun x => degree (block x (s x)) (neg v)) (List.finRange n)).sum = 0 := by
+    degree (residual s) (neg v) ≤ 2 := by
+  have noBlock (notSelector : ∀ i, v ≠ .selector i) :
+      degree (residual s) (neg v) ≤ 2 := by
+    rw [residual_eq_expected, expectedResidual, degreeAppend, degreeFlatMap]
     simp only [blockNegDegree, ite_eq_right (notAnchor _), ite_eq_right (notSelector _)]
-    simp
+    simpa using tailNegBound v
   cases v with
   | selector i =>
-      have tail : degree (bridge n :: core n) (neg (.selector i)) = 0 := by
-        simp [degree, bridge, core, pos, neg]
-      rw [tail, Nat.add_zero]
-      have reduce (j : Fin n) :
-          degree (block j (s j)) (neg (.selector i)) = if j = i then undecided (s i) else 0 := by
-        rw [blockNegDegree]
+      have inBlock (j : Fin n) : degree (block j (s j)) (neg (.selector i)) =
+          if j = i then undecided (s i) else 0 := by
         by_cases same : j = i
-        · subst j
-          simp
-        · simp [same, Ne.symm same]
-      simp only [reduce]
-      have count := sumSingle (List.finRange n) (List.nodup_finRange n) i (undecided (s i))
-      simp only [List.mem_finRange, ite_true] at count
-      rw [count]
-      cases s i <;> simp [undecided]
-  | anchor i => exact False.elim (notAnchor i rfl)
-  | marker _ | tag _ _ | hub | conflictA | conflictB =>
-      rw [zeroWhen (by simp), Nat.zero_add]
-      exact tailNegBound _
+        · simp [blockNegDegree, same]
+        · simp [blockNegDegree, same, Ne.symm same]
+      rw [degree_residual_of_single_block s _ i _ inBlock]
+      cases s i <;> simp [degree, bridge, core, pos, neg, undecided]
+  | anchor i => exact (notAnchor i rfl).elim
+  | marker _ | tag _ _ | hub | conflictA | conflictB => exact noBlock (by simp)
 
 /-- An injective variable relabeling, followed by permutation of clauses and by a
 permutation of literals within every clause. Both permutations retain multiplicities. -/
-def Renames {V : Type*} (f g : CNF V) : Prop :=
+@[expose] def Renames {V : Type*} (f g : CNF V) : Prop :=
   ∃ r : V → V, Function.Injective r ∧ ∃ ordered : CNF V,
     (f.relabel r).Perm ordered ∧ List.Forall₂ List.Perm ordered g
 
@@ -301,67 +291,61 @@ private theorem flatten_perm_of_forall₂ {V : Type*} {f g : CNF V}
 
 private theorem flatten_relabel {V : Type*} (f : CNF V) (r : V → V) :
     (f.relabel r).flatten = f.flatten.map (fun l => (r l.1, l.2)) := by
-  have clause (c : Clause V) : c.relabel r = c.map (fun l => (r l.1, l.2)) := by
-    rfl
+  have clause (c : Clause V) : c.relabel r = c.map (fun l => (r l.1, l.2)) := rfl
   rw [CNF.relabel, List.map_flatten]
   exact congrArg List.flatten (List.map_congr_left fun c _ => clause c)
+
+/-- A renaming preserves the multiplicity of every literal at its relabeled variable. -/
+theorem Renames.exists_count_eq {V : Type*} [DecidableEq V] {f g : CNF V}
+    (h : Renames f g) : ∃ r : V → V, Function.Injective r ∧
+      ∀ (v : V) (sign : Bool), f.flatten.count (v, sign) = g.flatten.count (r v, sign) := by
+  obtain ⟨r, inj, ordered, outer, inner⟩ := h
+  have perm := outer.flatten.trans (flatten_perm_of_forall₂ inner)
+  rw [flatten_relabel] at perm
+  have litInj : Function.Injective (fun l : Literal V => (r l.1, l.2)) := by
+    intro a b eq
+    change (r a.1, a.2) = (r b.1, b.2) at eq
+    exact Prod.ext (inj (Prod.mk.inj eq).1) (Prod.mk.inj eq).2
+  refine ⟨r, inj, fun v sign => ?_⟩
+  have count := perm.count_eq (r v, sign)
+  rwa [List.count_map_of_injective _ _ litInj (v, sign)] at count
 
 /-- Matching residuals under an injective relabeling and reordering forces the selector
 assignments to agree. -/
 theorem eq_of_renames {n : Nat} {s t : State n}
     (iso : Renames (residual s) (residual t)) : s = t := by
-  obtain ⟨r, inj, ordered, outer, inner⟩ := iso
-  have perm := outer.flatten.trans (flatten_perm_of_forall₂ inner)
-  rw [flatten_relabel, residual_eq_expected, residual_eq_expected] at perm
-  have relabel_injective : Function.Injective (fun l : Literal (Vertex n) => (r l.1, l.2)) := by
-    intro a b h
-    change (r a.1, a.2) = (r b.1, b.2) at h
-    exact Prod.ext (inj (Prod.mk.inj h).1) (Prod.mk.inj h).2
+  obtain ⟨r, _, counts⟩ := iso.exists_count_eq
   have preserved (v : Vertex n) (sign : Bool) :
-      degree (expectedResidual s) (v, sign) = degree (expectedResidual t) (r v, sign) := by
-    have count := perm.count_eq (r v, sign)
-    rw [List.count_map_of_injective _ _ relabel_injective (v, sign)] at count
-    simpa only [degree, List.count_flatten] using count
+      degree (residual s) (v, sign) = degree (residual t) (r v, sign) := by
+    simpa only [degree, List.count_flatten] using counts v sign
   funext i
-  have negative := preserved (.anchor i) false
-  change degree (expectedResidual s) (neg (.anchor i)) =
-    degree (expectedResidual t) (neg (r (.anchor i))) at negative
+  have negative : degree (residual s) (neg (.anchor i)) =
+      degree (residual t) (neg (r (.anchor i))) := preserved (.anchor i) false
   have identified : ∃ j, r (.anchor i) = .anchor j := by
-    classical
-    apply Classical.byContradiction
-    intro no
-    have small := notAnchorSmall t (r (.anchor i)) (fun j eq => no ⟨j, eq⟩)
-    rw [← negative, anchorNeg] at small
-    simp [tagCount] at small
-    omega
-  obtain ⟨j, atAnchor⟩ := identified
-  rw [atAnchor, anchorNeg, anchorNeg] at negative
+    cases image : r (.anchor i) with
+    | anchor j => exact ⟨j, rfl⟩
+    | selector _ | marker _ | tag _ _ | hub | conflictA | conflictB =>
+        have small := notAnchorSmall t (r (.anchor i)) (by simp [image])
+        rw [← negative, anchorNeg] at small
+        unfold tagCount at small
+        omega
+  obtain ⟨j, image⟩ := identified
+  rw [image, anchorNeg, anchorNeg] at negative
   have bitLe (state : Option Bool) : extraNeg state ≤ 1 := by
-    cases state with
-    | none => decide
-    | some b => cases b <;> decide
-  have ij : i = j := by
-    apply Fin.ext
+    rcases state with _ | (_ | _) <;> decide
+  have same : i = j := Fin.ext (by
     have first := bitLe (s i)
     have second := bitLe (t j)
     unfold tagCount at negative
-    omega
+    omega)
   subst j
-  have positive := preserved (.anchor i) true
-  change degree (expectedResidual s) (pos (.anchor i)) =
-    degree (expectedResidual t) (pos (r (.anchor i))) at positive
-  rw [atAnchor, anchorPos, anchorPos] at positive
+  have positive : degree (residual s) (pos (.anchor i)) =
+      degree (residual t) (pos (r (.anchor i))) := preserved (.anchor i) true
+  rw [image, anchorPos, anchorPos] at positive
   have matchNeg : extraNeg (s i) = extraNeg (t i) := by omega
   have matchPos : extraPos (s i) = extraPos (t i) := by omega
-  cases left : s i with
-  | none =>
-      cases right : t i with
-      | none => rfl
-      | some b => cases b <;> simp_all [extraNeg, extraPos]
-  | some b =>
-      cases right : t i with
-      | none => cases b <;> simp_all [extraNeg, extraPos]
-      | some c => cases b <;> cases c <;> simp_all [extraNeg, extraPos]
+  rcases left : s i with _ | (_ | _) <;> rcases right : t i with _ | (_ | _) <;>
+    simp_all [extraNeg, extraPos]
 
 /-- The two-selector residual with both selectors false cannot be relabeled to the
 residual with the second selector true. -/
