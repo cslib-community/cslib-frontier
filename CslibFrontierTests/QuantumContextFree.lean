@@ -185,9 +185,9 @@ example : cyclic.checkedScore [true] = none := by
       exact one_mul _
   have hcontrib (n : ℕ) : cyclic.contribution 0 [true] (loopTrace n) = 1 := by
     unfold QuantumContextFreeGrammar.contribution
-    rw [if_pos (hreplay n), hprod]
+    rw [ite_eq_left (hreplay n), hprod]
   unfold QuantumContextFreeGrammar.checkedScore
-  refine if_neg fun h => ?_
+  refine ite_eq_right fun h => ?_
   have hs : Summable (fun n => cyclic.contribution 0 [true] (loopTrace n)) :=
     (h 0).comp_injective hinj
   simp only [hcontrib] at hs

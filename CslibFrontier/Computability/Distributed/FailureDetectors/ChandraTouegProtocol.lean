@@ -676,7 +676,7 @@ theorem solvesFDAsyncRoundConsensus_ctRoundProtocol
     ctRoundProtocol_irrevocable F H tick deliver x hk p v hdec
   agreement F _ H tick deliver x _ _ _ _ _ _ _ _ _ _ h₁ h₂ :=
     ctRoundProtocol_uniform_agreement F H tick deliver x h₁ h₂
-  validity F H tick deliver x _ _ _ hdec :=
+  validity F _ H tick deliver x _ _ _ _ _ hdec :=
     ctRoundProtocol_validity F H tick deliver x hdec
   termination _ _ _ _ _ x hadm hES p hp :=
     (ctRoundProtocol_terminates_of_isEventuallyStrong hprocs fallback ht hadm hES x).imp

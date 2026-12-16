@@ -80,16 +80,15 @@ arbitrary `s_opt`; not the full cited theorem, which also covers FIFO): for
 `(k_lru - k_opt + 1) * lruIOCost P_lru s_lru reqs ≤
   k_lru * idealIOCost P_opt s_opt reqs + (k_lru - k_opt + 1) * k_opt`. -/
 theorem lruIOCost_resource_augmented {P_lru P_opt : Params}
-    (hcap : P_opt.cacheBlocks ≤ P_lru.cacheBlocks) {s_lru : Finset ℕ}
-    (hs_lru : ValidCache P_lru.cacheBlocks s_lru) (s_opt : Finset ℕ) (reqs : List ℕ) :
+    (hcap : P_opt.cacheBlocks ≤ P_lru.cacheBlocks) (s_lru : LRUState P_lru)
+    (s_opt : Finset ℕ) (reqs : List ℕ) :
     ((P_lru.cacheBlocks - P_opt.cacheBlocks + 1 : ℕ) : ℕ∞) * lruIOCost P_lru s_lru reqs ≤
       P_lru.cacheBlocks * idealIOCost P_opt s_opt reqs +
         ((P_lru.cacheBlocks - P_opt.cacheBlocks + 1 : ℕ) : ℕ∞) * P_opt.cacheBlocks := by
   by_cases hs_opt : ValidCache P_opt.cacheBlocks s_opt
   · obtain ⟨states, hv, hcost⟩ := exists_validSchedule_idealIOCost P_opt hs_opt reqs
     rw [← hcost]
-    have h := lruStrategy_resource_augmented P_opt.cacheBlocks_pos hcap hs_lru hs_opt hv
-    rw [← lruIOCost] at h
+    have h := lruFaults_resource_augmented P_opt.cacheBlocks_pos hcap s_lru.nodup hs_opt hv
     rw [← ENat.natCast_mul, ← ENat.natCast_mul, ← ENat.natCast_mul, ← ENat.natCast_add]
     exact ENat.natCast_le_natCast.mpr h
   · rw [(idealIOCost_eq_top_iff P_opt s_opt reqs).mpr hs_opt,

@@ -190,31 +190,33 @@ structure SolvesFDAsyncRoundConsensus [Fintype P] (t : ℕ)
       ∀ k₁ k₂, ∀ p₁ ∈ F.Correct, ∀ p₂ ∈ F.Correct, ∀ v₁ v₂,
         π.decision F H tick deliver x k₁ p₁ = some v₁ →
         π.decision F H tick deliver x k₂ p₂ = some v₂ → v₁ = v₂
-  /-- Uniform validity includes decisions by processes that later crash. We require input
-  provenance even on prefixes with arbitrary suspicions and deliveries. -/
-  validity : ∀ F H tick deliver x k p v,
-    π.decision F H tick deliver x k p = some v → ∃ q, x q = v
+  /-- On admissible runs, every decision comes from an input, including decisions of processes
+  that later crash. -/
+  validity : ∀ F : FailurePattern P, (∀ s, (F s).card ≤ t) →
+    ∀ H tick deliver x, AdmissibleFDNetwork F H t tick deliver → DetPred F H →
+      ∀ k p v, π.decision F H tick deliver x k p = some v → ∃ q, x q = v
   /-- Every correct process eventually decides under any admissible schedule and `DetPred`
   detector. -/
   termination : ∀ F : FailurePattern P, (∀ s, (F s).card ≤ t) →
     ∀ H tick deliver x, AdmissibleFDNetwork F H t tick deliver → DetPred F H →
       ∀ p ∈ F.Correct, ∃ k, (π.decision F H tick deliver x k p).isSome = true
 
-/-- Monotonicity in the detector predicate: if `DetPred₁` implies `DetPred₂` (e.g. `◇P → ◇S`), any
-protocol solving consensus under the weaker class `DetPred₂` also solves it under `DetPred₁`. -/
+/-- A detector implication on failure patterns within budget transports the consensus contract.
+It must cover patterns without survivors as well, since uniform validity still applies. -/
 theorem SolvesFDAsyncRoundConsensus.mono [Fintype P] {π : FDAsyncRoundProtocol P V S M} {t : ℕ}
     {DetPred₁ DetPred₂ : FailurePattern P → DetectorHistory P → Prop}
     (h : π.SolvesFDAsyncRoundConsensus t DetPred₂)
-    (himp : ∀ F, F.Correct.Nonempty → ∀ H, DetPred₁ F H → DetPred₂ F H) :
+    (himp : ∀ F : FailurePattern P, (∀ s, (F s).card ≤ t) → ∀ H, DetPred₁ F H → DetPred₂ F H) :
     π.SolvesFDAsyncRoundConsensus t DetPred₁ where
-  realizable F hF hcorr H hdet := h.realizable F hF hcorr H (himp F hcorr H hdet)
+  realizable F hF hcorr H hdet := h.realizable F hF hcorr H (himp F hF H hdet)
   irrevocable F hF H tick deliver x hadm hdet k₁ k₂ hk p hp v hdec :=
-    h.irrevocable F hF H tick deliver x hadm (himp F ⟨p, hp⟩ H hdet) k₁ k₂ hk p hp v hdec
+    h.irrevocable F hF H tick deliver x hadm (himp F hF H hdet) k₁ k₂ hk p hp v hdec
   agreement F hF H tick deliver x hadm hdet k₁ k₂ p₁ hp₁ p₂ hp₂ v₁ v₂ h₁ h₂ :=
-    h.agreement F hF H tick deliver x hadm (himp F ⟨p₁, hp₁⟩ H hdet) k₁ k₂ p₁ hp₁ p₂ hp₂ v₁ v₂ h₁ h₂
-  validity := h.validity
+    h.agreement F hF H tick deliver x hadm (himp F hF H hdet) k₁ k₂ p₁ hp₁ p₂ hp₂ v₁ v₂ h₁ h₂
+  validity F hF H tick deliver x hadm hdet :=
+    h.validity F hF H tick deliver x hadm (himp F hF H hdet)
   termination F hF H tick deliver x hadm hdet p hp :=
-    h.termination F hF H tick deliver x hadm (himp F ⟨p, hp⟩ H hdet) p hp
+    h.termination F hF H tick deliver x hadm (himp F hF H hdet) p hp
 
 end FDAsyncRoundProtocol
 
@@ -258,7 +260,7 @@ theorem solvesFDAsyncRoundConsensus_ownInput {P V : Type*} [Fintype P] [Decidabl
   agreement F _ H tick deliver x _ _ k₁ k₂ p₁ _ p₂ _ v₁ v₂ h₁ h₂ := by
     rw [ownInputFDProtocol_decision, Option.some.injEq] at h₁ h₂
     rw [← h₁, ← h₂, Subsingleton.elim p₁ p₂]
-  validity F H tick deliver x k p v hdec := by
+  validity F _ H tick deliver x _ _ k p v hdec := by
     rw [ownInputFDProtocol_decision, Option.some.injEq] at hdec
     exact ⟨p, hdec⟩
   termination F _ H tick deliver x _ _ p _ :=

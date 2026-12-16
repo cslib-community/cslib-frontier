@@ -88,12 +88,6 @@ def ComputableInO (f : α → β) (encIn : α ↪ List Bool) (encOut : β ↪ Li
   ∃ c, ComputableInTimeAndSpace f encIn encOut (fun a => c * (T a + 1)) (fun a => c * (S a + 1)) ∧
     ∀ a, (encOut (f a)).length ≤ c * (S a + 1)
 
-/-- Explicit name for the output-charged convention of `ComputableInO`. Use
-`ComputableInBigO` for independent time and work-space bounds on a transducer. -/
-abbrev ComputableInOIncludingOutput (f : α → β) (encIn : α ↪ List Bool)
-    (encOut : β ↪ List Bool) (T S : α → ℕ) : Prop :=
-  ComputableInO f encIn encOut T S
-
 /-- `f` is computable within space `O(S a)` on the input `a`, in some time, and its encoded value
 has length `O(S a)`: for a constant `c`, some machine computes `f` within some time and space
 `c (S a + 1)`, and `encOut (f a)` has length at most `c (S a + 1)`.

@@ -420,16 +420,6 @@ and threshold questions, keep `timeBounded` or require a finite value before pro
 noncomputable def timeBoundedNat (t : ℕ → ℕ) (x : List Bool) : ℕ :=
   (timeBounded t x).toNat
 
-/-- Natural complexity with explicit evidence that the budget admits a program. -/
-noncomputable def timeBoundedNatOfFinite (t : ℕ → ℕ) (x : List Bool)
-    (_h : timeBounded t x ≠ ⊤) : ℕ :=
-  timeBoundedNat t x
-
-/-- Casting a checked complexity value never discards an infeasible budget. -/
-@[simp] theorem natCast_timeBoundedNatOfFinite {t : ℕ → ℕ} {x : List Bool}
-    (h : timeBounded t x ≠ ⊤) : (timeBoundedNatOfFinite t x h : ℕ∞) = timeBounded t x :=
-  ENat.natCast_toNat h
-
 /-! ### Equivalence bridges between `ℕ∞` and finite (`ℕ`) formulations -/
 
 /-- At `0` steps, `timeBoundedAt 0 x = ⊤`. -/

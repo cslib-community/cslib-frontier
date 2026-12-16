@@ -35,7 +35,9 @@ indistinguishability replay and Lemma 5.4's covering-write argument, pp. 177, 18
   `Cslib.Distributed.MutualExclusion.MutexConfig`,
   `Cslib.Distributed.MutualExclusion.MutexAction`: general deterministic asynchronous atomic
   read/write register mutual-exclusion protocols and their `Cslib.LTS` semantics
-  (`MutuallyExclusive`, `WeakFair`, `CSEventuallyExits`, `EntryProgress`, `DeadlockFreeMutex`).
+  (`MutuallyExclusive`, `WeakFair`, `CSEventuallyExits`, `EntryProgress`, `ExitProgress`,
+  `DeadlockFreeMutex`). Exit progress requires a region change by some process when an exit
+  is pending. The impossibility proof only needs mutual exclusion and entry progress.
 
 ## Main results
 
@@ -324,14 +326,14 @@ def EntryProgress [DecidableEq P] [DecidableEq Reg] (π : MutexProtocol P Reg Va
     π.WeakFair ss μs → π.CSEventuallyExits ss μs →
     (∃ p, (ss 0).isTrying π p) → ∃ k q, (ss k).inCS π q
 
-/-- Each exit protocol must return to the remainder region under the same fairness hypotheses.
-This excludes an infinite fair solo loop in the exit protocol even when nobody is trying. -/
+/-- Whenever an exit is pending, some process must eventually change regions. This rules out
+a fair exit-only livelock without requiring starvation freedom of each individual process. -/
 @[expose]
 def ExitProgress [DecidableEq P] [DecidableEq Reg] (π : MutexProtocol P Reg Val State) : Prop :=
   ∀ ss μs, π.Reachable (ss 0) → π.lts.OmegaExecution ss μs →
     π.WeakFair ss μs → π.CSEventuallyExits ss μs →
-    ∀ p i, π.sectionOf p ((ss i).localState p) = .exit →
-      ∃ j > i, π.sectionOf p ((ss j).localState p) = .remainder
+    ∀ i, (∃ p, π.sectionOf p ((ss i).localState p) = .exit) →
+      ∃ j > i, ∃ q, π.sectionOf q ((ss j).localState q) ≠ π.sectionOf q ((ss i).localState q)
 
 /-- Mutual exclusion with both entry and exit progress. -/
 @[expose]
@@ -527,8 +529,8 @@ private theorem run_second_solo_into_cs {π : MutexProtocol P Reg Val State}
 /-- Intermediate 1-register covering-write base step toward the `Fintype.card P ≤ Fintype.card Reg`
 space lower bound of [BurnsLynch1993] (Theorem 5.1, p. 177; tracked in #7296): for
 `2 ≤ Fintype.card P` processes and `Fintype.card Reg ≤ 1` atomic multi-writer read/write registers,
-no deterministic asynchronous `MutexProtocol` satisfies `DeadlockFreeMutex` (`MutuallyExclusive`,
-`EntryProgress` and `ExitProgress`).
+no deterministic asynchronous `MutexProtocol` has both mutual exclusion and entry progress.
+In particular, `DeadlockFreeMutex` is impossible even without using its exit guarantee.
 
 Here `MutexProtocol` includes `.remainder`, `.trying`, `.cs`, and `.exit` (`MutexSection`), and
 `MutexProtocol.EntryProgress` asks for some process to reach `.cs` from an initially trying state
@@ -541,8 +543,8 @@ theorem not_deadlockFreeMutex_of_single_register
     {P Reg Val State : Type*} [Fintype P] [Fintype Reg] [DecidableEq P] [DecidableEq Reg]
     (hP : 2 ≤ Fintype.card P) (hReg : Fintype.card Reg ≤ 1)
     (π : MutexProtocol P Reg Val State) :
-    ¬ π.DeadlockFreeMutex := by
-  rintro ⟨hme, hdf, _⟩
+    ¬ (π.MutuallyExclusive ∧ π.EntryProgress) := by
+  rintro ⟨hme, hdf⟩
   obtain ⟨p₀, p₁, hp_ne⟩ := Fintype.exists_pair_of_one_lt_card (by omega : 1 < Fintype.card P)
   have : Subsingleton Reg := Fintype.card_le_one_iff_subsingleton.mp hReg
   let c_enter₀ : MutexConfig P Reg Val State :=

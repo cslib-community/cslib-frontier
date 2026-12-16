@@ -67,8 +67,8 @@ theorem exists_solvesFDAsyncRoundConsensus_eventuallyStrong_iff.{u, v} (P : Type
       Fintype.card P ≤ 1 ∨ 2 * t < Fintype.card P := by
   refine ⟨fun ⟨S, M, π, hsol⟩ => ?_, ?_⟩
   · by_contra! h
-    exact not_solvesFDAsyncRoundConsensus_eventuallyPerfect π (by omega) h.2
-      (hsol.mono fun _ hcorr _ hEP => hEP.toEventuallyStrong hcorr)
+    exact not_solvesFDAsyncRoundConsensus_eventuallyPerfect_with_survivor π (by omega) h.2
+      (hsol.mono fun _ _ _ hEP => hEP.2.toEventuallyStrong hEP.1)
   · rintro (h1 | h2t)
     · have : Subsingleton P := Fintype.card_le_one_iff_subsingleton.mp h1
       exact ⟨V, PUnit.{v + 1}, ownInputFDProtocol P V,
@@ -99,6 +99,15 @@ theorem exists_solvesFDAsyncRoundConsensus_eventuallyPerfect_iff.{u, v} (P : Typ
         solvesFDAsyncRoundConsensus_ownInput t IsEventuallyPerfect⟩
     · obtain ⟨S, M, π, hsol⟩ :=
         (exists_solvesFDAsyncRoundConsensus_eventuallyStrong_iff P V t).mpr (Or.inr h2t)
-      exact ⟨S, M, π, hsol.mono fun _ hcorr _ hEP => hEP.toEventuallyStrong hcorr⟩
+      refine ⟨S, M, π, hsol.mono ?_⟩
+      intro F hF H hEP
+      apply hEP.toEventuallyStrong
+      obtain ⟨k, hk⟩ := F.exists_stabilize
+      by_contra hempty
+      have hall : F k = Finset.univ := Finset.eq_univ_of_forall fun p =>
+        Classical.byContradiction fun hp => hempty ⟨p, ((hk k le_rfl).2 p).mp hp⟩
+      have hcard := hF k
+      rw [hall, Finset.card_univ] at hcard
+      omega
 
 end Cslib.Distributed.FailureDetectors

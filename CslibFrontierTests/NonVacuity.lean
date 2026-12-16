@@ -66,7 +66,7 @@ open Turing Turing.MultiTapeTM Cslib.Complexity Cslib.Circuits.Boolean Finset Cs
 /-- A copy transducer uses no work space, but its output cannot fit a constant bound. -/
 example :
     ComputableInBigO id encBits encBits List.length (fun _ => 0) ∧
-    ¬ ComputableInOIncludingOutput id encBits encBits List.length (fun _ => 0) := by
+    ¬ ComputableInO id encBits encBits List.length (fun _ => 0) := by
   constructor
   · have h := (computableTidilyInTimeAndSpace_id (enc := encBits)).computableInTimeAndSpace
     refine ⟨4, h.mono (fun w => ?_) (fun _ => Nat.zero_le _)⟩

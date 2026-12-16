@@ -203,15 +203,6 @@ theorem fin3Network_admissible :
         fin3Deliver]
       revert p; decide
 
--- Process 2 crashes at tick 2. Uniform validity constrains its pre-crash decision too.
-example {S M : Type} {π : FDAsyncRoundProtocol (Fin 3) Bool S M}
-    (h : π.SolvesFDAsyncRoundConsensus 1 IsEventuallyStrong) :
-    π.decision fin3LateCrash2 fin3Detector id fin3Deliver (fun _ => false) 1 2 ≠ some true := by
-  intro hdec
-  obtain ⟨_, hf⟩ := h.validity fin3LateCrash2 fin3Detector id fin3Deliver (fun _ => false)
-    1 2 true hdec
-  exact Bool.false_ne_true hf
-
 theorem fin3Detector_isEventuallyStrong : IsEventuallyStrong fin3LateCrash2 fin3Detector := by
   refine ⟨⟨2, fun q hq p _ s hs => ?_⟩, ⟨2, 0, ?_, fun s hs p _ => ?_⟩⟩
   · obtain ⟨t_c, ht_c⟩ := hq
@@ -231,6 +222,19 @@ theorem fin3Detector_isEventuallyStrong : IsEventuallyStrong fin3LateCrash2 fin3
   · have hslt : ¬ s < 2 := by omega
     simp only [fin3Detector, hslt, ↓reduceIte, mem_singleton]
     decide
+
+-- Process 2 crashes at tick 2. Uniform validity constrains its pre-crash decision too.
+example {S M : Type} {π : FDAsyncRoundProtocol (Fin 3) Bool S M}
+    (h : π.SolvesFDAsyncRoundConsensus 1 IsEventuallyStrong) :
+    π.decision fin3LateCrash2 fin3Detector id fin3Deliver (fun _ => false) 1 2 ≠ some true := by
+  intro hdec
+  have hbudget : ∀ k, (fin3LateCrash2 k).card ≤ 1 := by
+    intro k
+    simp only [fin3LateCrash2, FailurePattern.ofSucc_apply]
+    split <;> simp
+  obtain ⟨_, hf⟩ := h.validity fin3LateCrash2 hbudget fin3Detector id fin3Deliver
+    (fun _ => false) fin3Network_admissible fin3Detector_isEventuallyStrong 1 2 true hdec
+  exact Bool.false_ne_true hf
 
 -- Round `0` (`k = 0..4`): coordinator `0` gathers `{0, 1, 2}`'s estimates and proposes `(0, true)`.
 -- `0` adopts `(est = true, ts = 1)` and `ack`s (`some (0, true)`), `2` also adopts and crashes at
