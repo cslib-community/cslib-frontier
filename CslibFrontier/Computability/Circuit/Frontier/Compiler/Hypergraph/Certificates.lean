@@ -689,11 +689,12 @@ private theorem hyperEdgeBound_pairwise_of_check {r k : ℕ} {s_lo θ a b : ℚ}
     (mul_arccos_le_of_qCosUpper hθ0 hθ2 hcos hρ_m1 hρ_lo hρ_lt.le hp)
 
 private def checkStarCone (r k : ℕ) (s_lo s_hi θ a b : ℚ) : Bool :=
+  let Q₀ : ℚ := (r + 1 : ℚ) / (r * k)
   checkCosBounds θ ((2 * s_lo + ((k : ℚ) - 2)) / (((r * (k - 1) : ℕ) : ℚ) + k - 1)) &&
     decide (2 ≤ r ∧ 3 ≤ k ∧ 0 ≤ s_lo ∧ s_lo ^ 2 ≤ ((r * (k - 1) : ℕ) : ℚ) ∧
       0 < s_hi ∧ ((r * (k - 1) : ℕ) : ℚ) ≤ s_hi ^ 2 ∧
-      1 < ((r + 1 : ℚ) / (r * k)) ^ 2 * ((r * (k - 1) : ℕ) : ℚ) ∧
-      max 0 (((r + 1 : ℚ) / (r * k)) * s_hi - 1) ^ 2 < 4 * ((r + 1 : ℚ) / (r * k)) ∧
+      1 < Q₀ ^ 2 * ((r * (k - 1) : ℕ) : ℚ) ∧
+      (Q₀ * s_hi - 1) ^ 2 < 4 * Q₀ ∧
       0 ≤ θ ∧ θ ≤ 2 ∧ (k : ℚ) / 2 * (θ / piLo) ≤ a * (k : ℕ) + b)
 
 private theorem hyperEdgeBound_starCone_of_check {r k : ℕ} {s_lo s_hi θ a b : ℚ}
@@ -720,13 +721,9 @@ private theorem hyperEdgeBound_starCone_of_check {r k : ℕ} {s_lo s_hi θ a b :
     have hq_ge : 1 / (s_hi : ℝ) ≤ 1 / √(m : ℝ) :=
       one_div_le_one_div_of_le (sqrt_pos.mpr hm_pos) hsm_le
     have hmul_lt : (Q₀ : ℝ) * (s_hi : ℝ) - 1 < 2 * √(Q₀ : ℝ) := by
-      by_cases hneg : (Q₀ : ℝ) * (s_hi : ℝ) - 1 ≤ 0
-      · exact hneg.trans_lt (by positivity)
-      · push Not at hneg
-        refine lt_of_pow_lt_pow_left₀ 2 (by positivity) ?_
-        rw [mul_pow, sq_sqrt (Rat.cast_nonneg.mpr hQ₀_pos.le)]
-        have h0 : 0 < Q₀ * s_hi - 1 := by exact_mod_cast hneg
-        exact_mod_cast (pow_le_pow_left₀ h0.le (le_max_right 0 _) 2).trans_lt hcone_hi
+      refine (abs_lt.mp (abs_lt_of_sq_lt_sq ?_ (by positivity))).2
+      rw [mul_pow, sq_sqrt (Rat.cast_nonneg.mpr hQ₀_pos.le)]
+      exact_mod_cast hcone_hi
     have hshiR : 0 < (s_hi : ℝ) := Rat.cast_pos.mpr hshi0
     have hdiv := div_lt_div_of_pos_right hmul_lt hshiR
     rw [sub_div, mul_div_cancel_right₀ _ hshiR.ne'] at hdiv
@@ -748,9 +745,10 @@ private theorem hyperEdgeBound_starCone_of_check {r k : ℕ} {s_lo s_hi θ a b :
     exact mul_arccos_le_of_qCosUpper hθ0 hθ2 hcos hρ_m1 hρ_lo hρ_le1 hp
 
 private def checkCap (r k : ℕ) (s_hi θ a b : ℚ) : Bool :=
-  checkCosBounds θ (((k : ℚ) * (4 * s_hi / (s_hi + 1) ^ 2) - 1) / ((k : ℚ) - 1)) &&
+  let c : ℚ := 4 * s_hi / (s_hi + 1) ^ 2
+  checkCosBounds θ (((k : ℚ) * c - 1) / ((k : ℚ) - 1)) &&
     decide (2 ≤ r ∧ 3 ≤ k ∧ 1 ≤ s_hi ∧ ((r * (k - 1) : ℕ) : ℚ) ≤ s_hi ^ 2 ∧
-      1 / 2 < 4 * s_hi / (s_hi + 1) ^ 2 ∧ 0 ≤ θ ∧ θ ≤ 2 ∧
+      1 / 2 < c ∧ 0 ≤ θ ∧ θ ≤ 2 ∧
       (k : ℚ) / 2 * (θ / piLo) ≤ a * (k : ℕ) + b)
 
 private theorem hyperEdgeBound_cap_of_check {r k : ℕ} {s_hi θ a b : ℚ}
@@ -795,28 +793,6 @@ private theorem hyperEdgeBound_cap_of_check {r k : ℕ} {s_hi θ a b : ℚ}
     have hkQ : (3 : ℚ) ≤ k := by exact_mod_cast hk
     linarith [mul_le_mul_of_nonneg_left hcap_gt.le (Nat.cast_nonneg (α := ℚ) k)]
   exact mul_arccos_le_of_qCosUpper hθ0 hθ2 hcos hρ_m1 hρ_lo hρ_le1 hp
-
-private def checkSlepianThree (r : ℕ) (s_lo θ a b : ℚ) : Bool :=
-  checkCosBounds θ (2 * s_lo / ((r * 2 : ℕ) + 1)) &&
-    decide (2 ≤ r ∧ 0 ≤ s_lo ∧ s_lo ^ 2 ≤ ((r * 2 : ℕ) : ℚ) ∧ 0 ≤ θ ∧ θ ≤ 2 ∧
-      3 / 2 * (θ / piLo) ≤ a * (3 : ℕ) + b)
-
-private theorem hyperEdgeBound_slepian_three_of_check {r : ℕ} {s_lo θ a b : ℚ}
-    (hc : checkSlepianThree r s_lo θ a b = true) :
-    HyperEdgeBound r 3 ((a : ℝ) * (3 : ℕ) + (b : ℝ)) := by
-  simp only [checkSlepianThree, Bool.and_eq_true] at hc
-  have hcos := cosBounds_of_check hc.1
-  obtain ⟨hr, hs0, hsq, hθ0, hθ2, hp⟩ := of_decide_eq_true hc.2
-  obtain ⟨hρ_lo, hρ_lt⟩ := le_twoStepCorr_and_lt_one hr (k := 3) (by decide) hs0 hsq
-  have hρ0 : 0 ≤ twoStepCorr r 3 :=
-    le_trans (by positivity) hρ_lo
-  have hρ_m1 : (-1 : ℚ) ≤ 2 * s_lo / ((r * 2 : ℕ) + 1) :=
-    le_trans (b := 0) (by norm_num) (by positivity)
-  refine HyperEdgeBound.slepian ?_
-  rw [equicorrStraddle_three hρ0 hρ_lt]
-  simpa only [Nat.cast_ofNat] using
-    mul_arccos_le_of_qCosUpper (k := 3) hθ0 hθ2 hcos hρ_m1 hρ_lo hρ_lt.le
-      (by simpa only [Nat.cast_ofNat] using hp)
 
 private def checkSlepian (r k m_in m_out S_out : ℕ)
     (s_lo θ γ_lo B I4_lo I6_lo a b : ℚ) : Bool :=
@@ -887,7 +863,6 @@ private inductive EdgeCert where
   | pairwise (s_lo θ : ℚ)
   | starCone (s_lo s_hi θ : ℚ)
   | cap (s_hi θ : ℚ)
-  | slepian3 (s_lo θ : ℚ)
   | slepian (m_in m_out S_out : ℕ) (s_lo θ γ_lo B I4_lo I6_lo : ℚ)
 
 private def checkEdge (r k : ℕ) (a b : ℚ) : EdgeCert → Bool
@@ -895,7 +870,6 @@ private def checkEdge (r k : ℕ) (a b : ℚ) : EdgeCert → Bool
   | .pairwise s_lo θ => checkPairwise r k s_lo θ a b
   | .starCone s_lo s_hi θ => checkStarCone r k s_lo s_hi θ a b
   | .cap s_hi θ => checkCap r k s_hi θ a b
-  | .slepian3 s_lo θ => decide (k = 3) && checkSlepianThree r s_lo θ a b
   | .slepian m_in m_out S_out s_lo θ γ_lo B I4_lo I6_lo =>
       checkSlepian r k m_in m_out S_out s_lo θ γ_lo B I4_lo I6_lo a b
 
@@ -909,10 +883,6 @@ private theorem hyperEdgeBound_of_check {r k : ℕ} {a b : ℚ} {e : EdgeCert}
   | pairwise s_lo θ => exact hyperEdgeBound_pairwise_of_check hc
   | starCone s_lo s_hi θ => exact hyperEdgeBound_starCone_of_check hc
   | cap s_hi θ => exact hyperEdgeBound_cap_of_check hc
-  | slepian3 s_lo θ =>
-    simp only [checkEdge, Bool.and_eq_true] at hc
-    obtain rfl := of_decide_eq_true hc.1
-    exact hyperEdgeBound_slepian_three_of_check hc.2
   | slepian m_in m_out S_out s_lo θ γ_lo B I4_lo I6_lo =>
     exact hyperEdgeBound_slepian_of_check hc
 
@@ -1014,7 +984,7 @@ theorem cert_r64_slepian :
     HyperDualCert 64 7 (2318347 / 50000000 : ℚ) (16272637 / 25000000 : ℚ) :=
   mkCert [
     .pairwise 8 (66104337 / 50000000),
-    .slepian3 (565685424949 / 50000000000) (5577913 / 4000000),
+    .pairwise (565685424949 / 50000000000) (5577913 / 4000000),
     .slepian 1 1 1 (277128129211 / 20000000000) (142670897 / 100000000) (20473 / 50000) (3 / 5)
       (67244281 / 2000000000000) 0,
     .slepian 2 3 7 16 (144595881 / 100000000) (333 / 883) (47 / 10)
