@@ -5601,6 +5601,7 @@ public import CslibFrontier.GameTheory.Mechanism.Online.ExpiringItems
 public import CslibFrontier.DataStructure.FenwickTree.WordRAM
 public import CslibFrontier.Computability.QueryComplexity.AdjacentPair.Local
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.DartSequenceReplacement
+public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.CandidateRoute
 public import CslibFrontier.Crypto.Protocols.MAC.VariableLength
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition.Concrete
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.MAWithAdvice

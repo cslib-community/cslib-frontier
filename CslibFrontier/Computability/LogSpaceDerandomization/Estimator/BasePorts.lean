@@ -21,6 +21,8 @@ the entries after division by two.
 * `Cslib.Complexity.PairedTimeLayerFamily.baseOut`: the target and incoming port of an outgoing
   port, on the field.
 * `Cslib.Complexity.PairedTimeLayerFamily.basePort`: the target of an outgoing port.
+* `Cslib.Complexity.PairedTimeLayerFamily.baseIn`: the source and outgoing port of an incoming
+  port, on the field.
 
 ## Main results
 
@@ -28,6 +30,9 @@ the entries after division by two.
   `Cslib.Complexity.PairedTimeLayerFamily.basePort_cover`: the ports cover the nonzero entries,
   with different targets.
 * `Cslib.Complexity.PairedTimeLayerFamily.stage_basePort`: the entry at a port.
+* `Cslib.Complexity.PairedTimeLayerFamily.baseOut_eq_some_iff`,
+  `Cslib.Complexity.PairedTimeLayerFamily.basePort_eq_some_iff`: an outgoing port is undone by
+  the incoming port at its target, so a vertex is reached through fewer than `dIn` ports.
 -/
 
 public section
@@ -47,7 +52,49 @@ variable {α : Type} {enc : α ↪ List Bool} (F : PairedTimeLayerFamily enc)
 @[expose] def basePort (P : ℕ) (x : ZMod P) (p : ℕ) : Option (ZMod P) :=
   (F.baseOut a P x p).map Prod.fst
 
+/-- The source vertex and outgoing port of an incoming port, on the field. -/
+@[expose] def baseIn (P : ℕ) (y : ZMod P) (q : ℕ) : Option (ZMod P × ℕ) :=
+  (F.inPortNat a y.val q).map fun (u, p) => ((u : ZMod P), p)
+
 variable {F a} {P : ℕ}
+
+/-- **An outgoing port is undone by its incoming port**, for a modulus covering the vertices. -/
+theorem baseOut_eq_some_iff [NeZero P] (hP : F.dim a ≤ P) {x y : ZMod P} {p q : ℕ} :
+    F.baseOut a P x p = some (y, q) ↔ F.baseIn a P y q = some (x, p) := by
+  have hcast {u : ℕ} (hu : u < F.dim a) : ((u : ZMod P)).val = u :=
+    ZMod.val_natCast_of_lt (hu.trans_le hP)
+  unfold baseOut baseIn
+  constructor
+  · intro h
+    obtain ⟨⟨v, q'⟩, hv, he⟩ := Option.map_eq_some_iff.1 h
+    obtain ⟨-, -, hvd, -⟩ := F.bounds_of_outPortNat_eq_some a hv
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
+    rw [hcast hvd, (F.outPortNat_eq_some_iff a _ _ _ _).1 hv]
+    simp
+  · intro h
+    obtain ⟨⟨u, p'⟩, hu, he⟩ := Option.map_eq_some_iff.1 h
+    have hout := (F.outPortNat_eq_some_iff a _ _ _ _).2 hu
+    obtain ⟨hud, -, -, -⟩ := F.bounds_of_outPortNat_eq_some a hout
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
+    rw [hcast hud, hout]
+    simp
+
+/-- **The sources of a target through its incoming ports**: an outgoing port reaches `y` exactly
+when an incoming port of `y` below `dIn` leads back through it. -/
+theorem basePort_eq_some_iff [NeZero P] (hP : F.dim a ≤ P) {x y : ZMod P} {p : ℕ} :
+    F.basePort a P x p = some y ↔ ∃ q < F.dIn, F.baseIn a P y q = some (x, p) := by
+  constructor
+  · intro h
+    obtain ⟨⟨y', q⟩, hv, he⟩ := Option.map_eq_some_iff.1 h
+    obtain rfl : y' = y := he
+    have hq : q < F.dIn := by
+      obtain ⟨⟨v, q'⟩, hv', he'⟩ := Option.map_eq_some_iff.1 hv
+      obtain ⟨-, -, -, hq'⟩ := F.bounds_of_outPortNat_eq_some a hv'
+      exact (Prod.mk.inj he').2 ▸ hq'
+    exact ⟨q, hq, (baseOut_eq_some_iff hP).1 hv⟩
+  · rintro ⟨q, -, h⟩
+    rw [basePort, (baseOut_eq_some_iff hP).2 h]
+    rfl
 
 private theorem basePort_eq_outPortNat (x : ZMod P) (p : ℕ) :
     F.basePort a P x p = (F.outPortNat a x.val p).map (fun (v, _) => (v : ZMod P)) := by
