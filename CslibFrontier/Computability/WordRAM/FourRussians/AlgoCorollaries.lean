@@ -50,6 +50,9 @@ full-word (`L = w`) regimes, and instantiates an end-to-end witness for array po
 
 ## Implementation notes
 
+* `Cslib.WordRAM.FourRussians.friendly_rpow_pair` specializes a paired `Lc = 0` mixed-lowering
+  bound to `O((max M 1) ^ δ)` via `bound_of_logWidth`, shared with
+  `DataStructure.WordRAM.FourRussians.AddressSpace.StateTransitionFriendly`.
 * `Cslib.WordRAM.FourRussians.popcountFamily_op_eval` provides shared `capMixedOp` evaluation
   for the friendly `popcountBitOp` instruction of `popcountFamily`, used by the inline
   distributional check and by downstream `DataStructure/WordRAM/FourRussians` modules.
@@ -64,7 +67,9 @@ open scoped ENNReal
 
 /-! ## §1. Friendly `L = w` & Log-Space Corollaries -/
 
-private theorem friendly_rpow_pair {C cMax val₁ val₂ w Cw M : ℕ} {δ : ℝ} (hδ : 0 < δ)
+/-- Specialize a paired `Lc = 0` mixed-lowering bound at `ε = min δ 1 / max Cw 1` to
+`3 * C * (max M 1) ^ δ` whenever `w ≤ logWidth Cw M`. -/
+theorem friendly_rpow_pair {C cMax val₁ val₂ w Cw M : ℕ} {δ : ℝ} (hδ : 0 < δ)
     (hw_log : w ≤ logWidth Cw M)
     (h0 : ((val₁ : ℕ) : ℝ) ≤ (C : ℝ) * ((2 : ℝ) ^ ((cMax + 1) * 0) +
         (2 : ℝ) ^ ((min δ 1 / (max Cw 1 : ℕ)) * (w : ℝ))) ∧
