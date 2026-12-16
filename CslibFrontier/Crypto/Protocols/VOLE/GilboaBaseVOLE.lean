@@ -8,18 +8,23 @@ module
 -- upstream: candidate
 
 public import Cslib.Crypto.Primitives.PRG.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Game.PiHybrid
 public import CslibFrontier.Crypto.Protocols.MPC.OTMultiplication.Basis
 public import CslibFrontier.Crypto.Protocols.OT.BaseOT
 public import CslibFrontier.Crypto.Protocols.VOLE.Basic
 public import CslibFrontier.Languages.Probabilistic.Sharing
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
+import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Primitives.PRG.Game
-import CslibFrontier.Crypto.Protocols.OT.BaseOTFromKEM
-import CslibFrontier.Crypto.Protocols.OT.BaseOTFromMPC
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Data.ZMod.Basic -- shake: keep
@@ -33,7 +38,8 @@ Formalizes two complementary semi-honest interactive Base-VOLE protocols produci
 (`∀ j, corr.w j = corr.u j * corr.delta + corr.v j`) from
 `Cslib.Crypto.Protocols.OT.BaseOTScheme`, matching the party roles of
 `CslibFrontier/Crypto/Protocols/VOLE/Basic.lean`: the **VOLE Sender** holds `(u, v)`
-(`corr.senderView`) and the **VOLE Receiver** holds `(Δ, w)` (`corr.receiverView`).
+(`corr.senderView`) and the **VOLE Receiver** holds `(Δ, w)` (`corr.receiverView`), together with
+direct `IsPPTOn` efficiency certificates for every computational reduction.
 
 1. **Forward Gilboa Base-VOLE (VOLE Sender acts as OT-Sender, `d`-OT reuse; `[Gilboa1999]`,
    extended across `t` coordinates with a generator `G : PRG.Generator Seed (Fin t → F)`
@@ -49,24 +55,21 @@ Formalizes two complementary semi-honest interactive Base-VOLE protocols produci
      `w j = ∑ i, (G (chosen i) j + if δ i then cw i j else 0)`.
    * Correctness fails with probability at most `ot.failProb` (`gilboaBaseVole_correct_prob`, exact
      when `ot.failProb = 0` via `gilboaBaseVole_correct`).
-   * **Concrete view-and-output comparison games** (fixed-parameter bounds; no hypothesis
-     quantifies over distinguishers, each bound holds for every `D`, and no computational or
-     asymptotic hardness assumption is applied here — every reduction is `@[expose]` so downstream
-     concrete bounds or future word-level certified wrappers can read it directly). Note that the
-     sender and receiver theorems below are **separate view-and-output comparison games**, not a
-     two-sided realization of a common independent `voleIdealDist` (which samples uniform `v`):
-     - Corrupted VOLE Sender (`gilboaBaseVole_corruptSenderAdv_le`): compares the real execution
-       against `gilboaSenderSim`, which chooses the sender's share `v` as a sum of `d` generator
-       outputs (`gilboaComputeV G k`), bounded by the uniform average of `ot.corruptSenderAdv` on
-       `gilboaToOTSenderDist`.
+   * **Separate view-and-output comparison games** (fixed-parameter bounds with PPT-certified
+     reductions; note that Forward Gilboa's sender and receiver theorems are separate comparison
+     games rather than a two-sided realization of independent uniform-`v` `voleIdealDist`):
+     - Corrupted VOLE Sender (`gilboaBaseVole_corruptSenderAdvantage_le`): compares the real
+       execution against `gilboaSenderSim`, which chooses the sender's share `v` as a sum of `d`
+       generator outputs (`gilboaComputeV G k`), bounded by the uniform average of
+       `ot.corruptSenderAdvantage` on `gilboaToOTSenderDist`.
      - Corrupted VOLE Receiver when `∃ i, δ i = true`
-       (`gilboaBaseVole_corruptReceiverAdv_le_of_exists_true`): compares the real execution against
-       an independent uniform `w ←$ (Fin t → F)` handed to `gilboaReceiverSim`, bounded by the
-       uniform average of `ot.corruptReceiverAdv` on `gilboaToOTRecvDist` plus
+       (`gilboaBaseVole_corruptReceiverAdvantage_le_of_exists_true`): compares the real execution
+       against an independent uniform `w ←$ (Fin t → F)` handed to `gilboaReceiverSim`, bounded by
+       the uniform average of `ot.corruptReceiverAdvantage` on `gilboaToOTRecvDist` plus
        `∑ j : Fin d, G.advantage (gilboaToPRGAdv ... j)`.
      - Corrupted VOLE Receiver for uniform `Δ ←$ F`
-       (`gilboaBaseVole_corruptReceiverAdv_uniform_delta_le`): averages the active-bit reduction
-       bound over `F \ {0}` plus `|F|⁻¹`.
+       (`gilboaBaseVole_corruptReceiverAdvantage_uniform_delta_le`): sums the active-bit concrete
+       reduction bound over `F \ {0}` and divides by `|F|`, plus `|F|⁻¹`.
      - All-false choice-vector lower bound (`gilboaBaseVole_allFalse_lower_bound`): when
        `δ = fun _ => false`, the explicit test `gilboaAllFalseDist` achieves advantage at least
        `1 - |Seed| ^ d / |F| ^ t` against every simulator, separating the all-false choice vector
@@ -91,24 +94,26 @@ Formalizes two complementary semi-honest interactive Base-VOLE protocols produci
      Sender, as OT-Receiver, send the first message).
    * Correctness fails with probability at most `t * ot.failProb`
      (`revGilboaBaseVole_correct_prob`, exact via `revGilboaBaseVole_correct`).
-   * Concrete security reductions for both corrupted VOLE Receiver (for **every `Δ : F`
-     including `Δ = 0`**, `[NeZero d]`, `revGilboaBaseVole_corruptReceiverAdv_le`) and corrupted
-     VOLE Sender (for every `(Δ, γ)`, `revGilboaBaseVole_corruptSenderAdv_le`) summing `t` block
-     averages of `ot.corruptSenderAdv` / `ot.corruptReceiverAdv` over `Game.piSlotDistinguisher`.
+   * Separate corrupted-party comparison games against ideal uniform-share VOLE correlations
+     (`VOLE.voleSample` with `[NeZero d]`): both corrupted VOLE Receiver (for **every `Δ : F`
+     including `Δ = 0`**, `revGilboaBaseVole_corruptReceiverAdvantage_le`, taking uniform `w`) and
+     corrupted VOLE Sender (for every `(Δ, γ)`, `revGilboaBaseVole_corruptSenderAdvantage_le`,
+     taking uniform `v`) are bounded by the sum of `t` block averages of
+     `ot.corruptSenderAdvantage` / `ot.corruptReceiverAdvantage` over `Game.piSlotDistinguisher`.
 
 ## Scope and relation to existing modules
 
+* **Downstream consumers and tracking:** Provides the interactive Base-VOLE layer for follow-up
+  punctured-PRF / Silent-VOLE and subfield-VOLE protocols tracked under #13167. Every reduction in
+  this file carries a direct `IsPPTOn` efficiency certificate; uniform asymptotic family wrappers
+  over growing security parameters are tracked under #5293 and #13167.
 * `CslibFrontier/Crypto/Protocols/MPC/OTMultiplication/Basis.lean` and
   `CslibFrontier/Crypto/Protocols/MPC/OTMultiplication.lean`
   formalize scalar Gilboa multiplication over `ZMod q` with binary basis `2^i` and
   `PerfectSemiHonestPrivate` in ideal `batchOTWorld`. This module reuses the arbitrary-basis
-  ring-algebra core (`MPC.otMul2BasisPairs`, `MPC.otMul2Basis_correct`,
-  `MPC.otMul2BasisMaskEquiv`, `MPC.otMul2Basis_share0_maskEquiv`) for arbitrary field bases
-  (including characteristic-2 extension fields where `2^i = 0`), adds multi-coordinate PRG-reused
-  Gilboa and Reverse-Gilboa producing `VOLECorrelation F t`, and works over schedule-free
-  computational fallible `BaseOTScheme` (which connects to any `MPC.Protocol` for
-  `MPC.batchOTFunctionality` via `BaseOTScheme.ofMPCProtocol` in
-  `CslibFrontier/Crypto/Protocols/OT/BaseOTFromMPC.lean`).
+  ring-algebra core for arbitrary field bases (including characteristic-2 extension fields where
+  `2^i = 0`), adds multi-coordinate PRG-reused Gilboa and Reverse-Gilboa producing
+  `VOLECorrelation F t`, and works over schedule-free computational fallible `BaseOTScheme`.
 * Complements the non-interactive PCG expansion in
   `CslibFrontier/Crypto/Protocols/VOLE/PCG/SubfieldVOLE.lean`. Original concrete-security
   formalization grounded in [Gilboa1999] and [BoyleCGIKS2019]; it does not state a numbered result
@@ -123,17 +128,19 @@ Formalizes two complementary semi-honest interactive Base-VOLE protocols produci
   `Cslib.Crypto.Protocols.VOLE.gilboaCorrectionWords`,
   `Cslib.Crypto.Protocols.VOLE.gilboaComputeV`, `Cslib.Crypto.Protocols.VOLE.gilboaComputeW`,
   `Cslib.Crypto.Protocols.VOLE.gilboaBaseVoleExec`,
-  `Cslib.Crypto.Protocols.VOLE.gilboaFindActive`, `Cslib.Crypto.Protocols.VOLE.gilboaSimCW`,
+  `Cslib.Crypto.Protocols.VOLE.gilboaSimCW`,
   `Cslib.Crypto.Protocols.VOLE.gilboaSenderSim`, `Cslib.Crypto.Protocols.VOLE.gilboaReceiverSim`,
   `Cslib.Crypto.Protocols.VOLE.gilboaToOTSenderDist`,
   `Cslib.Crypto.Protocols.VOLE.gilboaToOTRecvDist`, `Cslib.Crypto.Protocols.VOLE.gilboaHybOut`,
-  `Cslib.Crypto.Protocols.VOLE.gilboaToPRGAdv`,
+  `Cslib.Crypto.Protocols.VOLE.gilboaToPRGDist`, `Cslib.Crypto.Protocols.VOLE.gilboaToPRGAdv`,
   `Cslib.Crypto.Protocols.VOLE.gilboaAllFalseDist`: forward Gilboa Base-VOLE execution,
   deterministic share/correction-word helpers, simulators, exposed reductions, and all-false
   distinguisher.
 * `Cslib.Crypto.Protocols.VOLE.RevGilboaReceiverView`,
   `Cslib.Crypto.Protocols.VOLE.RevGilboaSenderView`,
   `Cslib.Crypto.Protocols.VOLE.RevGilboaExecOut`,
+  `Cslib.Crypto.Protocols.VOLE.RevGilboaRecvBlock`,
+  `Cslib.Crypto.Protocols.VOLE.RevGilboaSendBlock`,
   `Cslib.Crypto.Protocols.VOLE.revGilboaComputeW`,
   `Cslib.Crypto.Protocols.VOLE.revGilboaComputeV`,
   `Cslib.Crypto.Protocols.VOLE.revGilboaBaseVoleExec`,
@@ -145,22 +152,28 @@ Formalizes two complementary semi-honest interactive Base-VOLE protocols produci
   `Cslib.Crypto.Protocols.VOLE.revGilboaSendBlockSim`,
   `Cslib.Crypto.Protocols.VOLE.revGilboaToOTSenderDist`,
   `Cslib.Crypto.Protocols.VOLE.revGilboaToOTRecvDist`: Reverse-Gilboa execution, deterministic
-  share helpers, per-block hybrid programs, simulators, and exposed reductions.
+  share helpers, named per-block hybrid records/programs, simulators, and exposed reductions.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.VOLE.gilboaBaseVole_correct_prob`,
   `Cslib.Crypto.Protocols.VOLE.gilboaBaseVole_correct`: correctness of forward Gilboa Base-VOLE.
-* `Cslib.Crypto.Protocols.VOLE.gilboaBaseVole_corruptSenderAdv_le`,
-  `Cslib.Crypto.Protocols.VOLE.gilboaBaseVole_corruptReceiverAdv_le_of_exists_true`,
-  `Cslib.Crypto.Protocols.VOLE.gilboaBaseVole_corruptReceiverAdv_uniform_delta_le`,
+* `Cslib.Crypto.Protocols.VOLE.gilboaBaseVole_corruptSenderAdvantage_le`,
+  `Cslib.Crypto.Protocols.VOLE.gilboaBaseVole_corruptReceiverAdvantage_le_of_exists_true`,
+  `Cslib.Crypto.Protocols.VOLE.gilboaBaseVole_corruptReceiverAdvantage_uniform_delta_le`,
   `Cslib.Crypto.Protocols.VOLE.gilboaBaseVole_allFalse_lower_bound`: concrete semi-honest
   view-and-output comparison bounds and all-false choice-vector lower bound for forward Gilboa.
 * `Cslib.Crypto.Protocols.VOLE.revGilboaBaseVole_correct_prob`,
   `Cslib.Crypto.Protocols.VOLE.revGilboaBaseVole_correct`: correctness of Reverse-Gilboa Base-VOLE.
-* `Cslib.Crypto.Protocols.VOLE.revGilboaBaseVole_corruptReceiverAdv_le`,
-  `Cslib.Crypto.Protocols.VOLE.revGilboaBaseVole_corruptSenderAdv_le`: concrete semi-honest
-  security reductions for Reverse-Gilboa Base-VOLE over arbitrary finite commutative rings.
+* `Cslib.Crypto.Protocols.VOLE.revGilboaBaseVole_corruptReceiverAdvantage_le`,
+  `Cslib.Crypto.Protocols.VOLE.revGilboaBaseVole_corruptSenderAdvantage_le`: concrete semi-honest
+  comparison bounds for Reverse-Gilboa Base-VOLE over arbitrary finite commutative rings.
+* `Cslib.Crypto.Protocols.VOLE.isPPTOn_gilboaToOTSenderDist`,
+  `Cslib.Crypto.Protocols.VOLE.isPPTOn_gilboaToOTRecvDist`,
+  `Cslib.Crypto.Protocols.VOLE.isPPTOn_gilboaToPRGDist`,
+  `Cslib.Crypto.Protocols.VOLE.isPPTOn_revGilboaToOTSenderDist`,
+  `Cslib.Crypto.Protocols.VOLE.isPPTOn_revGilboaToOTRecvDist`: direct strict-PPT efficiency
+  certificates for all five computational reductions.
 
 ## References
 
@@ -181,12 +194,12 @@ open scoped BigOperators ENNReal NNReal
 section BitDecomposition
 
 /-- Reconstruct a ring element from bits `δ : Fin d → Bool` and basis `pow2 : Fin d → F`. -/
-@[expose] def toDelta {F : Type} [AddCommMonoid F] {d : ℕ} (pow2 : Fin d → F)
+@[expose] def toDelta {F : Type*} [AddCommMonoid F] {d : ℕ} (pow2 : Fin d → F)
     (δ : Fin d → Bool) : F :=
   ∑ i : Fin d, if δ i then pow2 i else 0
 
 /-- Bit-basis decomposition of `F` of width `d`. -/
-structure BitDecomp (F : Type) [AddCommMonoid F] (d : ℕ) where
+structure BitDecomp (F : Type*) [AddCommMonoid F] (d : ℕ) where
   /-- Basis elements `pow2 i`. -/
   pow2 : Fin d → F
   /-- Bit extraction `F → Fin d → Bool`. -/
@@ -195,7 +208,7 @@ structure BitDecomp (F : Type) [AddCommMonoid F] (d : ℕ) where
   sum_bits : ∀ x : F, toDelta pow2 (bits x) = x
 
 /-- Every nonzero element `x : F` has at least one `true` bit under `BitDecomp F d`. -/
-theorem BitDecomp.exists_true_of_ne_zero {F : Type} [AddCommMonoid F] {d : ℕ} (bd : BitDecomp F d)
+theorem BitDecomp.exists_true_of_ne_zero {F : Type*} [AddCommMonoid F] {d : ℕ} (bd : BitDecomp F d)
     {x : F} (hx : x ≠ 0) : ∃ i : Fin d, bd.bits x i = true := by
   by_contra h
   push Not at h
@@ -286,22 +299,45 @@ choosing the sender's share `v = gilboaComputeV G k`. -/
   let trS ← simOT_S k
   return ⟨u, k, trS, gilboaComputeV G k⟩
 
-/-- First active index `i : Fin d` with `δ i = true`. -/
-@[expose] def gilboaFindActive {d : ℕ} (δ : Fin d → Bool) : Option (Fin d) :=
-  (List.finRange d).find? fun i => δ i
-
 /-- Simulated correction words adjusting the first active coordinate `iStar` with `δ iStar = true`
 so that over a characteristic-2 ring (`CharP F 2`), `gilboaComputeW` reproduces the target vector
 `w` (returning `cwRand` unchanged when `δ` is all-false). -/
 @[expose] def gilboaSimCW {F Seed : Type} [AddCommMonoid F] {d t : ℕ}
     (G : PRG.Generator Seed (Fin t → F)) (δ : Fin d → Bool) (kAct : Fin d → Seed) (w : Fin t → F)
     (cwRand : Fin d → Fin t → F) : Fin d → Fin t → F :=
-  match gilboaFindActive δ with
+  match (List.finRange d).find? δ with
   | some iStar =>
       fun i j => if i = iStar then w j + (∑ l : Fin d, G (kAct l) j) +
         ∑ l ∈ Finset.univ.erase iStar, (if δ l then cwRand l j else 0)
       else cwRand i j
   | none => cwRand
+
+/-- When `δ` has an active bit, `gilboaComputeW` recovers the target share `w` from
+`gilboaSimCW G δ kAct w cwRand` over any characteristic-2 commutative ring. -/
+theorem gilboaComputeW_gilboaSimCW {F Seed : Type} [CommRing F] [CharP F 2] {d t : ℕ}
+    (G : PRG.Generator Seed (Fin t → F)) (δ : Fin d → Bool) (kAct : Fin d → Seed)
+    (w : Fin t → F) (cwRand : Fin d → Fin t → F) (hδ : ∃ iStar : Fin d, δ iStar = true) :
+    gilboaComputeW G δ kAct (gilboaSimCW G δ kAct w cwRand) = w := by
+  have hSome : ((List.finRange d).find? δ).isSome :=
+    List.find?_isSome.mpr (let ⟨i, hi⟩ := hδ; ⟨i, List.mem_finRange i, hi⟩)
+  obtain ⟨iStar, hFind⟩ := Option.isSome_iff_exists.mp hSome
+  have hStar : δ iStar = true := List.find?_some hFind
+  funext j
+  dsimp only [gilboaComputeW, gilboaSimCW]
+  rw [hFind, ← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ iStar)]
+  simp only [↓reduceIte, hStar]
+  have hRest : (∑ l ∈ Finset.univ.erase iStar, (G (kAct l) j + if δ l then if l = iStar then
+        w j + ∑ l₁, G (kAct l₁) j +
+          ∑ l₁ ∈ Finset.univ.erase iStar, (if δ l₁ then cwRand l₁ j else 0)
+        else cwRand l j else 0)) =
+      (∑ l ∈ Finset.univ.erase iStar, G (kAct l) j) +
+        ∑ l ∈ Finset.univ.erase iStar, (if δ l then cwRand l j else 0) :=
+    (Finset.sum_congr rfl fun l hl => by simp [(Finset.mem_erase.mp hl).1]).trans
+      Finset.sum_add_distrib
+  rw [hRest, ← Finset.add_sum_erase Finset.univ (fun l => G (kAct l) j) (Finset.mem_univ iStar)]
+  linear_combination CharTwo.add_self_eq_zero (G (kAct iStar) j) +
+    CharTwo.add_self_eq_zero (∑ l ∈ Finset.univ.erase iStar, G (kAct l) j) +
+    CharTwo.add_self_eq_zero (∑ l ∈ Finset.univ.erase iStar, if δ l then cwRand l j else 0)
 
 /-- Explicit simulator for a corrupted VOLE Receiver (OT-Receiver) taking only `(δ, w)`. -/
 @[expose] noncomputable def gilboaReceiverSim {F Seed TrR : Type} [AddCommMonoid F]
@@ -315,7 +351,7 @@ so that over a characteristic-2 ring (`CharP F 2`), `gilboaComputeW` reproduces 
   return ⟨δ, kAct, trR, gilboaSimCW G δ kAct w cwRand, w⟩
 
 /-- Explicit OT-Sender distinguisher constructed from a Gilboa corrupted-Sender distinguisher `D`
-at fixed seed pairs `k`. -/
+at seed pairs `k`. -/
 @[expose] def gilboaToOTSenderDist {F Seed TrS : Type} [CommRing F] {d t : ℕ}
     (pow2 : Fin d → F) (G : PRG.Generator Seed (Fin t → F)) (δ : Fin d → Bool) (u : Fin t → F)
     (D : GilboaSenderView d t F Seed TrS × VOLECorrelation F t → ProbComp Bool)
@@ -325,7 +361,7 @@ at fixed seed pairs `k`. -/
       gilboaComputeW G δ p.2 (gilboaCorrectionWords pow2 G k u)⟩)
 
 /-- Explicit OT-Receiver distinguisher built from a Gilboa corrupted-Receiver distinguisher `D`
-at fixed seed pairs `k`. -/
+at seed pairs `k`. -/
 @[expose] def gilboaToOTRecvDist {F Seed TrR : Type} [CommRing F] {d t : ℕ}
     (pow2 : Fin d → F) (G : PRG.Generator Seed (Fin t → F)) (δ : Fin d → Bool) (u : Fin t → F)
     (D : VOLECorrelation F t × GilboaReceiverView d t F Seed TrR → ProbComp Bool)
@@ -344,21 +380,29 @@ transcript `trR`, and unchosen-branch vectors `oppVecs`. -/
   let w := gilboaComputeW G δ kAct cw
   (⟨u, fun j => w j + u j * toDelta pow2 δ, toDelta pow2 δ, w⟩, ⟨δ, kAct, trR, cw, w⟩)
 
-/-- Explicit slot-`j` PRG adversary constructed from a Gilboa corrupted-Receiver distinguisher `D`
-using `Game.piSlotDistinguisher`. -/
-@[expose] noncomputable def gilboaToPRGAdv {F Seed TrR : Type} [CommRing F]
+/-- Explicit `ProbComp`-level slot-`j` PRG distinguisher constructed from a Gilboa
+corrupted-Receiver distinguisher `D` using `Game.piSlotDistinguisher`. -/
+@[expose] noncomputable def gilboaToPRGDist {F Seed TrR : Type} [CommRing F]
+    [Fintype Seed] [Nonempty Seed] [Fintype F] {d t : ℕ}
+    (pow2 : Fin d → F) (G : PRG.Generator Seed (Fin t → F)) (δ : Fin d → Bool) (u : Fin t → F)
+    (simOT_R : (Fin d → Bool) → (Fin d → Seed) → ProbComp TrR)
+    (D : VOLECorrelation F t × GilboaReceiverView d t F Seed TrR → ProbComp Bool)
+    (j : Fin d) (v : Fin t → F) : ProbComp Bool := do
+  let kAct ← ProbComp.uniform (Fin d → Seed)
+  let trR ← simOT_R δ kAct
+  Game.piSlotDistinguisher
+    (fun _ : Fin d => G <$> ProbComp.uniform Seed)
+    (fun _ : Fin d => ProbComp.uniform (Fin t → F))
+    (fun opp => D (gilboaHybOut pow2 G δ u kAct trR opp)) j v
+
+/-- Slot-`j` `PRG.Adversary` obtained by evaluating `gilboaToPRGDist`. -/
+noncomputable abbrev gilboaToPRGAdv {F Seed TrR : Type} [CommRing F]
     [Fintype Seed] [Nonempty Seed] [Fintype F] {d t : ℕ}
     (pow2 : Fin d → F) (G : PRG.Generator Seed (Fin t → F)) (δ : Fin d → Bool) (u : Fin t → F)
     (simOT_R : (Fin d → Bool) → (Fin d → Seed) → ProbComp TrR)
     (D : VOLECorrelation F t × GilboaReceiverView d t F Seed TrR → ProbComp Bool)
     (j : Fin d) : PRG.Adversary (Fin t → F) := fun v =>
-  ProbComp.eval do
-    let kAct ← ProbComp.uniform (Fin d → Seed)
-    let trR ← simOT_R δ kAct
-    Game.piSlotDistinguisher
-      (fun _ : Fin d => G <$> ProbComp.uniform Seed)
-      (fun _ : Fin d => ProbComp.uniform (Fin t → F))
-      (fun opp => D (gilboaHybOut pow2 G δ u kAct trR opp)) j v
+  ProbComp.eval (gilboaToPRGDist pow2 G δ u simOT_R D j v)
 
 /-- Deterministic all-false choice-vector distinguisher testing whether
 `corr.w = fun j => ∑ i, G (otChosen i) j`. -/
@@ -375,16 +419,16 @@ private theorem gilboaComputeW_eq {F Seed : Type} [CommRing F] [CharP F 2] {d t 
     (pow2 : Fin d → F) (G : PRG.Generator Seed (Fin t → F)) (δ : Fin d → Bool)
     (k : Fin d → Bool → Seed) (u : Fin t → F) :
     gilboaComputeW G δ (fun i => k i (δ i)) (gilboaCorrectionWords pow2 G k u) =
-      fun j => gilboaComputeV G k j + u j * toDelta pow2 δ := by
+      fun j => u j * toDelta pow2 δ + gilboaComputeV G k j := by
   funext j
   simp only [gilboaComputeW, gilboaComputeV, gilboaCorrectionWords, toDelta, Finset.mul_sum,
     ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun i _ => ?_
   cases δ i
-  · simp
+  · simp [add_comm]
   · simp only [↓reduceIte]
     have h : G (k i true) j + (G (k i false) j + G (k i true) j + pow2 i * u j) =
-        G (k i false) j + u j * pow2 i + (G (k i true) j + G (k i true) j) := by ring
+        u j * pow2 i + G (k i false) j + (G (k i true) j + G (k i true) j) := by ring
     rw [h, CharTwo.add_self_eq_zero, add_zero]
 
 /-- **Gilboa Base-VOLE Correctness (general `ot.failProb`):** the correlation invariant
@@ -410,7 +454,7 @@ theorem gilboaBaseVole_correct_prob {F Seed TrS TrR : Type} [CommRing F] [CharP 
     apply hmem
     intro j
     dsimp only
-    rw [heq, gilboaComputeW_eq, add_comm]
+    rw [heq, gilboaComputeW_eq]
   change ((ProbComp.eval (ot.exec k δ)).map _).toOuterMeasure _ ≤ _
   rw [PMF.toOuterMeasure_map_apply]
   exact (MeasureTheory.measure_mono hsub).trans (ot.toOuterMeasure_chosen_ne_le k δ)
@@ -431,10 +475,11 @@ theorem gilboaBaseVole_correct {F Seed TrS TrR : Type} [CommRing F] [CharP F 2]
 
 /-- **Semi-Honest Corrupted VOLE-Sender Comparison Bound (Zero Reuse Loss):** compares the real
 execution against `gilboaSenderSim`, which chooses the sender's share `v` as a sum of `d`
-generator outputs and pairs it with `w j = v j + u j * Δ`, bounded unconditionally by the uniform
-average of `ot.corruptSenderAdv` on `gilboaToOTSenderDist`. (This is a sender-view comparison game
-with PRG-summed `v`, not a realization of independent uniform-`v` `voleIdealDist`.) -/
-theorem gilboaBaseVole_corruptSenderAdv_le {F Seed TrS TrR : Type} [CommRing F] [CharP F 2]
+generator outputs and pairs it with `voleSample u viewS.v Δ`, bounded unconditionally by the
+uniform average of `ot.corruptSenderAdvantage` on `gilboaToOTSenderDist`. (This is a sender-view
+comparison game with PRG-summed `v`, not a realization of independent uniform-`v`
+`voleIdealDist`.) -/
+theorem gilboaBaseVole_corruptSenderAdvantage_le {F Seed TrS TrR : Type} [CommRing F] [CharP F 2]
     [Fintype Seed] [Nonempty Seed] {d t : ℕ} (pow2 : Fin d → F)
     (G : PRG.Generator Seed (Fin t → F)) (ot : BaseOTScheme d Seed TrS TrR)
     (simOT_S : (Fin d → Bool → Seed) → ProbComp TrS) (δ : Fin d → Bool) (u : Fin t → F)
@@ -445,17 +490,16 @@ theorem gilboaBaseVole_corruptSenderAdv_le {F Seed TrS TrR : Type} [CommRing F] 
         D (out.senderView, out.corr))
       (ProbComp.eval do
         let viewS ← gilboaSenderSim G simOT_S u
-        let Δ := toDelta pow2 δ
-        D (viewS, ⟨u, viewS.v, Δ, fun j => viewS.v j + u j * Δ⟩)) ≤
+        D (viewS, voleSample u viewS.v (toDelta pow2 δ))) ≤
       (∑ k : Fin d → Bool → Seed,
-        ot.corruptSenderAdv simOT_S k δ (gilboaToOTSenderDist pow2 G δ u D k)) /
+        ot.corruptSenderAdvantage simOT_S k δ (gilboaToOTSenderDist pow2 G δ u D k)) /
         Fintype.card (Fin d → Bool → Seed) := by
   simp only [gilboaBaseVoleExec, gilboaSenderSim, pmf_norm, ProbComp.eval_uniform]
   refine (Game.advantage_bind_uniformOfFintype_le_avg _ _).trans_eq ?_
   congr 1
   refine Finset.sum_congr rfl fun k _ => ?_
-  simp only [BaseOTScheme.corruptSenderAdv, gilboaToOTSenderDist, ProbComp.eval_bind,
-    gilboaComputeW_eq]
+  simp only [BaseOTScheme.corruptSenderAdvantage, gilboaToOTSenderDist, voleSample,
+    ProbComp.eval_bind, gilboaComputeW_eq]
 
 private def otPairEquiv {d : ℕ} (δ : Fin d → Bool) (Seed : Type) :
     (Fin d → Bool → Seed) ≃ (Fin d → Seed) × (Fin d → Seed) where
@@ -474,16 +518,16 @@ private theorem gilboaHybOut_eq_real {F Seed TrR : Type} [CommRing F] [CharP F 2
       (⟨u, gilboaComputeV G k, toDelta pow2 δ, w⟩, ⟨δ, kAct, trR, cw, w⟩) := by
   dsimp only [gilboaHybOut]
   set k := (otPairEquiv δ Seed).symm (kAct, kOpp)
-  have hact : kAct = fun i => k i (δ i) := funext fun i => by simp [k, otPairEquiv]
+  have hact : (fun i => k i (δ i)) = kAct := congrArg Prod.fst ((otPairEquiv δ Seed).right_inv _)
   have hcw : (fun i j => G (kAct i) j + G (kOpp i) j + pow2 i * u j) =
       gilboaCorrectionWords pow2 G k u := funext fun i => funext fun j => by
     simp only [k, gilboaCorrectionWords, otPairEquiv, Equiv.coe_fn_symm_mk]
     cases δ i <;> simp; ring
   have hw := gilboaComputeW_eq pow2 G δ k u
-  rw [← hact] at hw
+  rw [hact] at hw
   rw [hcw, hw]
   congr 2
-  exact funext fun _ => CharTwo.add_cancel_right _ _
+  exact funext fun j => by linear_combination CharTwo.add_self_eq_zero (u j * toDelta pow2 δ)
 
 private theorem gilboa_ot_hop_le {F Seed TrS TrR : Type} [CommRing F] [CharP F 2]
     [Fintype Seed] [Nonempty Seed] {d t : ℕ}
@@ -500,7 +544,7 @@ private theorem gilboa_ot_hop_le {F Seed TrS TrR : Type} [CommRing F] [CharP F 2
         let opp ← OracleComp.pi fun _ : Fin d => G <$> ProbComp.uniform Seed
         D (gilboaHybOut pow2 G δ u kAct trR opp)) ≤
       (∑ k : Fin d → Bool → Seed,
-        ot.corruptReceiverAdv simOT_R k δ (gilboaToOTRecvDist pow2 G δ u D k)) /
+        ot.corruptReceiverAdvantage simOT_R k δ (gilboaToOTRecvDist pow2 G δ u D k)) /
         Fintype.card (Fin d → Bool → Seed) := by
   have hR : ProbComp.eval (do
         let kAct ← ProbComp.uniform (Fin d → Seed); let trR ← simOT_R δ kAct
@@ -515,7 +559,7 @@ private theorem gilboa_ot_hop_le {F Seed TrS TrR : Type} [CommRing F] [CharP F 2
     refine congrArg _ (funext fun kA => ?_)
     pmf_swap with kO
     have hactA : (fun i => (otPairEquiv δ Seed).symm (kA, kO) i (δ i)) = kA :=
-      funext fun _ => by simp [otPairEquiv]
+      congrArg Prod.fst ((otPairEquiv δ Seed).right_inv (kA, kO))
     rw [hactA]
     exact congrArg _ (funext fun trR =>
       congrArg (fun x => ProbComp.eval (D x)) (gilboaHybOut_eq_real pow2 G δ u kA kO trR))
@@ -527,65 +571,6 @@ private theorem gilboa_ot_hop_le {F Seed TrS TrR : Type} [CommRing F] [CharP F 2
     simp only [gilboaBaseVoleExec, gilboaToOTRecvDist, pmf_norm, ProbComp.eval_uniform]
   rw [hL, hR]
   exact Game.advantage_bind_uniformOfFintype_le_avg _ _
-
-private theorem sum_subtype_erase {α : Type*} [AddCommMonoid α] {d : ℕ} (i₀ : Fin d)
-    (f : Fin d → α) :
-    (∑ l : {i : Fin d // i ≠ i₀}, f l.val) = ∑ l ∈ Finset.univ.erase i₀, f l :=
-  (Finset.sum_subtype (Finset.univ.erase i₀)
-    (fun l => Finset.mem_erase.trans (and_iff_left (Finset.mem_univ l))) f).symm
-
-private theorem gilboaHybOut_d_eq_sim {F Seed TrR : Type} [CommRing F] [CharP F 2] {d t : ℕ}
-    (pow2 : Fin d → F) (G : PRG.Generator Seed (Fin t → F)) (δ : Fin d → Bool) (u : Fin t → F)
-    (kAct : Fin d → Seed) (trR : TrR) {iStar : Fin d}
-    (hFind : gilboaFindActive δ = some iStar) (hStar : δ iStar = true)
-    (w r0 : Fin t → F) (cwRest : {i : Fin d // i ≠ iStar} → Fin t → F) :
-    let cwR := (Equiv.piSplitAt iStar (fun _ : Fin d => Fin t → F)).symm (r0, cwRest)
-    let oppStar : Fin t → F := fun j => pow2 iStar * u j +
-      ∑ l : {i : Fin d // i ≠ iStar}, (G (kAct l.val) j + if δ l.val then cwRest l j else 0) + w j
-    let oppRest : {i : Fin d // i ≠ iStar} → Fin t → F :=
-      fun l j => G (kAct l.val) j + pow2 l.val * u j + cwRest l j
-    gilboaHybOut pow2 G δ u kAct trR
-        ((Equiv.piSplitAt iStar (fun _ : Fin d => Fin t → F)).symm (oppStar, oppRest)) =
-      (⟨u, fun j => w j + u j * toDelta pow2 δ, toDelta pow2 δ, w⟩,
-        ⟨δ, kAct, trR, gilboaSimCW G δ kAct w cwR, w⟩) := by
-  intro cwR oppStar oppRest
-  have hcw : (fun i j => G (kAct i) j +
-        ((Equiv.piSplitAt iStar (fun _ : Fin d => Fin t → F)).symm (oppStar, oppRest)) i j +
-        pow2 i * u j) = gilboaSimCW G δ kAct w cwR := funext fun i => funext fun j => by
-    simp only [gilboaSimCW, hFind, oppStar, oppRest]
-    by_cases hi : i = iStar
-    · subst hi
-      simp only [↓reduceIte, Equiv.piSplitAt_symm_apply, ↓reduceDIte]
-      have hSub : (∑ l : {l : Fin d // l ≠ i},
-            (G (kAct l.val) j + if δ l.val then cwRest l j else 0)) =
-          (∑ l ∈ Finset.univ.erase i, G (kAct l) j) +
-            ∑ l ∈ Finset.univ.erase i, (if δ l then cwR l j else 0) := by
-        rw [Finset.sum_add_distrib, sum_subtype_erase i (fun l => G (kAct l) j),
-          ← sum_subtype_erase i (fun l => if δ l then cwR l j else 0)]
-        exact congrArg _ (Finset.sum_congr rfl fun l _ => by
-          simp only [cwR, Equiv.piSplitAt_symm_apply, l.property, ↓reduceDIte])
-      rw [hSub, ← Finset.add_sum_erase Finset.univ (fun l => G (kAct l) j) (Finset.mem_univ i)]
-      linear_combination CharTwo.add_self_eq_zero (pow2 i * u j)
-    · simp only [cwR, hi, ↓reduceIte, Equiv.piSplitAt_symm_apply, ↓reduceDIte]
-      linear_combination CharTwo.add_self_eq_zero (G (kAct i) j) +
-        CharTwo.add_self_eq_zero (pow2 i * u j)
-  have hw : gilboaComputeW G δ kAct (gilboaSimCW G δ kAct w cwR) = w := funext fun j => by
-    dsimp only [gilboaComputeW, gilboaSimCW]
-    rw [hFind, ← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ iStar)]
-    simp only [↓reduceIte, hStar]
-    have hRest : (∑ l ∈ Finset.univ.erase iStar, (G (kAct l) j + if δ l then if l = iStar then
-          w j + ∑ l₁, G (kAct l₁) j +
-            ∑ l₁ ∈ Finset.univ.erase iStar, (if δ l₁ then cwR l₁ j else 0)
-          else cwR l j else 0)) =
-        (∑ l ∈ Finset.univ.erase iStar, G (kAct l) j) +
-          ∑ l ∈ Finset.univ.erase iStar, (if δ l then cwR l j else 0) :=
-      (Finset.sum_congr rfl fun l hl => by simp [(Finset.mem_erase.mp hl).1]).trans
-        Finset.sum_add_distrib
-    rw [hRest, ← Finset.add_sum_erase Finset.univ (fun l => G (kAct l) j) (Finset.mem_univ iStar)]
-    linear_combination CharTwo.add_self_eq_zero (G (kAct iStar) j) +
-      CharTwo.add_self_eq_zero (∑ l ∈ Finset.univ.erase iStar, G (kAct l) j) +
-      CharTwo.add_self_eq_zero (∑ l ∈ Finset.univ.erase iStar, if δ l then cwR l j else 0)
-  simp only [gilboaHybOut, hcw, hw]
 
 private theorem gilboaHyb_ideal_eq_sim {F Seed TrR : Type} [CommRing F] [CharP F 2]
     [Fintype Seed] [Nonempty Seed] [Fintype F] {d t : ℕ}
@@ -603,32 +588,58 @@ private theorem gilboaHyb_ideal_eq_sim {F Seed TrR : Type} [CommRing F] [CharP F
         let viewR ← gilboaReceiverSim G simOT_R δ w
         let Δ := toDelta pow2 δ
         D (⟨u, fun j => w j + u j * Δ, Δ, w⟩, viewR)) := by
-  have hSome : (gilboaFindActive δ).isSome :=
-    List.find?_isSome.mpr (let ⟨i, hi⟩ := hδ; ⟨i, List.mem_finRange i, hi⟩)
-  obtain ⟨iStar, hFind⟩ := Option.isSome_iff_exists.mp hSome
-  have hStar : δ iStar = true := List.find?_some hFind
+  obtain ⟨iStar, hFind⟩ := Option.isSome_iff_exists.mp
+    (List.find?_isSome.mpr (let ⟨i, hi⟩ := hδ; ⟨i, List.mem_finRange i, hi⟩))
   simp only [gilboaReceiverSim, ProbComp.eval_pi_uniform, pmf_norm, ProbComp.eval_uniform]
   pmf_swap with kAct; pmf_swap with trR
+  have hrel (f : (Fin d → Fin t → F) → PMF Bool) :
+      (PMF.uniformOfFintype (Fin d → Fin t → F)).bind f =
+        (PMF.uniformOfFintype (Fin d → Fin t → F)).bind fun cw =>
+          f ((fun i j => G (kAct i) j + pow2 i * u j) + cw) := by
+    relabel_uniform ((fun i j => G (kAct i) j + pow2 i * u j) + ·) with cw
+  rw [hrel]
+  have hcwSimp (cw : Fin d → Fin t → F) : (fun i j => G (kAct i) j +
+      ((fun i j => G (kAct i) j + pow2 i * u j) + cw) i j + pow2 i * u j) = cw :=
+    funext fun i => funext fun j => by
+      simp only [Pi.add_apply]
+      linear_combination CharTwo.add_self_eq_zero (G (kAct i) j) +
+        CharTwo.add_self_eq_zero (pow2 i * u j)
+  simp only [gilboaHybOut, hcwSimp]
   let eSplit := Equiv.piSplitAt iStar (fun _ : Fin d => Fin t → F)
   rw [← PMF.uniformOfFintype_bind_bind_equiv eSplit.symm, PMF.bind_comm]
   symm
   rw [PMF.bind_comm, ← PMF.uniformOfFintype_bind_bind_equiv eSplit.symm, PMF.bind_comm]
-  relabel_uniform (Equiv.addLeft fun (l : {i : Fin d // i ≠ iStar}) j =>
-    G (kAct l.val) j + pow2 l.val * u j) with cwRest
-  rw [PMF.bind_comm]
-  relabel_uniform (Equiv.addLeft fun j => pow2 iStar * u j +
-    ∑ l : {i : Fin d // i ≠ iStar}, (G (kAct l.val) j + if δ l.val then cwRest l j else 0)) with w
-  have hc (r0 : Fin t → F) := congrArg (fun x => ProbComp.eval (D x))
-    (gilboaHybOut_d_eq_sim pow2 G δ u kAct trR hFind hStar w r0 cwRest).symm
-  exact (congrArg _ (funext hc)).trans (PMF.bind_const _ _)
+  symm
+  refine congrArg _ (funext fun cwRest => ?_)
+  let shift : Fin t → F := fun j => (∑ l : Fin d, G (kAct l) j) +
+    ∑ l ∈ Finset.univ.erase iStar, (if δ l then eSplit.symm (0, cwRest) l j else 0)
+  conv_rhs => rw [PMF.bind_comm]
+  relabel_uniform ← (shift + ·) with w
+  have heq (r0 : Fin t → F) :
+      gilboaSimCW G δ kAct w (eSplit.symm (r0, cwRest)) = eSplit.symm (shift + w, cwRest) := by
+    funext i j
+    simp only [gilboaSimCW, hFind, eSplit]
+    by_cases hi : i = iStar
+    · subst hi
+      have hRest : ∀ l ∈ Finset.univ.erase i,
+          (if δ l then (Equiv.piSplitAt i (fun _ : Fin d => Fin t → F)).symm (r0, cwRest) l j
+            else 0) = if δ l then eSplit.symm (0, cwRest) l j else 0 := fun l hl => by
+        simp only [eSplit, Equiv.piSplitAt_symm_apply, (Finset.mem_erase.mp hl).1, ↓reduceDIte]
+      simp only [↓reduceIte, shift]
+      rw [Equiv.piSplitAt_symm_apply, Finset.sum_congr rfl hRest]
+      simp only [↓reduceDIte, Pi.add_apply]; ring
+    · simp only [hi, ↓reduceIte, Equiv.piSplitAt_symm_apply, ↓reduceDIte]
+  have hw' : gilboaComputeW G δ kAct (eSplit.symm (shift + w, cwRest)) = w := by
+    rw [← heq 0, gilboaComputeW_gilboaSimCW G δ kAct _ _ hδ]
+  simp only [heq, hw', PMF.bind_const]
 
 /-- **Semi-Honest Corrupted VOLE-Receiver Concrete Reduction (`∃ i, δ i = true`):** compares the
 real execution against an independent uniform `w ←$ (Fin t → F)` passed to `gilboaReceiverSim`
 with `v j = w j + u j * Δ`, bounded for every distinguisher `D` by the uniform average of
-`ot.corruptReceiverAdv` on `gilboaToOTRecvDist` plus the sum of `d` single-slot PRG advantages on
-`gilboaToPRGAdv`. -/
-theorem gilboaBaseVole_corruptReceiverAdv_le_of_exists_true {F Seed TrS TrR : Type} [CommRing F]
-    [CharP F 2] [Fintype Seed] [Nonempty Seed] [Fintype F] {d t : ℕ}
+`ot.corruptReceiverAdvantage` on `gilboaToOTRecvDist` plus the sum of `d` single-slot PRG
+advantages on `gilboaToPRGAdv`. -/
+theorem gilboaBaseVole_corruptReceiverAdvantage_le_of_exists_true {F Seed TrS TrR : Type}
+    [CommRing F] [CharP F 2] [Fintype Seed] [Nonempty Seed] [Fintype F] {d t : ℕ}
     (pow2 : Fin d → F) (G : PRG.Generator Seed (Fin t → F)) (ot : BaseOTScheme d Seed TrS TrR)
     (simOT_R : (Fin d → Bool) → (Fin d → Seed) → ProbComp TrR)
     (δ : Fin d → Bool) (hδ : ∃ iStar : Fin d, δ iStar = true) (u : Fin t → F)
@@ -643,7 +654,7 @@ theorem gilboaBaseVole_corruptReceiverAdv_le_of_exists_true {F Seed TrS TrR : Ty
         let Δ := toDelta pow2 δ
         D (⟨u, fun j => w j + u j * Δ, Δ, w⟩, viewR)) : ℝ) ≤
       (∑ k : Fin d → Bool → Seed,
-        (ot.corruptReceiverAdv simOT_R k δ (gilboaToOTRecvDist pow2 G δ u D k) : ℝ)) /
+        (ot.corruptReceiverAdvantage simOT_R k δ (gilboaToOTRecvDist pow2 G δ u D k) : ℝ)) /
         Fintype.card (Fin d → Bool → Seed) +
       ∑ j : Fin d, G.advantage (gilboaToPRGAdv pow2 G δ u simOT_R D j) := by
   let realF : Fin d → ProbComp (Fin t → F) := fun _ => G <$> ProbComp.uniform Seed
@@ -659,10 +670,13 @@ theorem gilboaBaseVole_corruptReceiverAdv_le_of_exists_true {F Seed TrS TrR : Ty
         let opp ← OracleComp.pi f
         D (gilboaHybOut pow2 G δ u kAct trR opp)) =
       ProbComp.eval (OracleComp.pi f >>= D') := by
-    simp only [D', pmf_norm]
-    pmf_swap with opp
-    pmf_swap with kAct
-    rfl
+    simp only [D', pmf_norm]; pmf_swap with opp; pmf_swap with kAct; rfl
+  have hPrg (j : Fin d) (v : Fin t → F) :
+      ProbComp.eval (Game.piSlotDistinguisher realF idealF D' j v) =
+        gilboaToPRGAdv pow2 G δ u simOT_R D j v := by
+    simp only [realF, idealF, D', gilboaToPRGAdv, gilboaToPRGDist, Game.piSlotDistinguisher,
+      pmf_norm]
+    pmf_swap with opp kAct; rfl
   have h0 := hSwap realF ▸ gilboa_ot_hop_le pow2 G δ u ot simOT_R D
   rw [← gilboaHyb_ideal_eq_sim pow2 G δ u simOT_R hδ D, hSwap idealF]
   game_trans (ProbComp.eval (OracleComp.pi realF >>= D'))
@@ -671,24 +685,15 @@ theorem gilboaBaseVole_corruptReceiverAdv_le_of_exists_true {F Seed TrS TrR : Ty
   · simp only [NNReal.coe_sum]
     refine le_of_eq (congrArg _ (Finset.sum_congr rfl fun j _ => ?_))
     rw [PRG.Generator.advantage_eq_game]
-    congr 2
-    · simp only [realF, idealF, D', gilboaToPRGAdv, Game.piSlotDistinguisher,
-        PRG.Generator.realExperiment, PRG.Generator.outputDist, pmf_norm, ProbComp.eval_uniform]
-      refine congrArg _ (funext fun s => ?_)
-      pmf_swap with opp kAct
-      rfl
-    · simp only [realF, idealF, D', Game.piSlotDistinguisher,
-        PRG.Generator.idealExperiment, pmf_norm, ProbComp.eval_uniform]
-      refine congrArg _ (funext fun v => ?_)
-      simp only [gilboaToPRGAdv, Game.piSlotDistinguisher, pmf_norm, ProbComp.eval_uniform]
-      pmf_swap with opp kAct
-      rfl
+    simp only [PRG.Generator.realExperiment, PRG.Generator.idealExperiment,
+      PRG.Generator.outputDist,
+      realF, idealF, pmf_norm, ProbComp.eval_uniform, hPrg]
 
 /-- **Uniform-`Δ` Corrupted VOLE-Receiver Concrete Reduction:** sampling `Δ ←$ F` uniformly and
-isolating the `Δ = 0` event gives an unconditional bound averaging the active-bit concrete
-reduction over `F \ {0}` plus `|F|⁻¹`. -/
-theorem gilboaBaseVole_corruptReceiverAdv_uniform_delta_le {F Seed TrS TrR : Type} [CommRing F]
-    [CharP F 2] [Fintype Seed] [Nonempty Seed] [Fintype F] [DecidableEq F] {d t : ℕ}
+isolating the `Δ = 0` event gives an unconditional bound summing the active-bit concrete reduction
+over `F \ {0}` and dividing by `|F|`, plus `|F|⁻¹`. -/
+theorem gilboaBaseVole_corruptReceiverAdvantage_uniform_delta_le {F Seed TrS TrR : Type}
+    [CommRing F] [CharP F 2] [Fintype Seed] [Nonempty Seed] [Fintype F] [DecidableEq F] {d t : ℕ}
     (bd : BitDecomp F d) (G : PRG.Generator Seed (Fin t → F)) (ot : BaseOTScheme d Seed TrS TrR)
     (simOT_R : (Fin d → Bool) → (Fin d → Seed) → ProbComp TrR) (u : Fin t → F)
     (D : VOLECorrelation F t × GilboaReceiverView d t F Seed TrR → ProbComp Bool) :
@@ -704,7 +709,7 @@ theorem gilboaBaseVole_corruptReceiverAdv_uniform_delta_le {F Seed TrS TrR : Typ
         D (⟨u, fun j => w j + u j * delta, delta, w⟩, viewR)) : ℝ) ≤
       (∑ d0 : F, if d0 = 0 then (0 : ℝ) else
         (∑ k : Fin d → Bool → Seed,
-          (ot.corruptReceiverAdv simOT_R k (bd.bits d0)
+          (ot.corruptReceiverAdvantage simOT_R k (bd.bits d0)
             (gilboaToOTRecvDist bd.pow2 G (bd.bits d0) u D k) : ℝ)) /
           Fintype.card (Fin d → Bool → Seed) +
         ∑ j : Fin d, G.advantage (gilboaToPRGAdv bd.pow2 G (bd.bits d0) u simOT_R D j)) /
@@ -723,14 +728,14 @@ theorem gilboaBaseVole_corruptReceiverAdv_uniform_delta_le {F Seed TrS TrR : Typ
   have hSum : (∑ d0 : F, (Game.advantage (g1 d0) (g2 d0) : ℝ)) ≤
       (∑ d0 : F, if d0 = 0 then (0 : ℝ) else
         (∑ k : Fin d → Bool → Seed,
-          (ot.corruptReceiverAdv simOT_R k (bd.bits d0)
+          (ot.corruptReceiverAdvantage simOT_R k (bd.bits d0)
             (gilboaToOTRecvDist bd.pow2 G (bd.bits d0) u D k) : ℝ)) /
           Fintype.card (Fin d → Bool → Seed) +
         ∑ j : Fin d, G.advantage (gilboaToPRGAdv bd.pow2 G (bd.bits d0) u simOT_R D j)) + 1 := by
     calc (∑ d0 : F, (Game.advantage (g1 d0) (g2 d0) : ℝ))
         ≤ ∑ d0 : F, ((if d0 = 0 then (0 : ℝ) else
             (∑ k : Fin d → Bool → Seed,
-              (ot.corruptReceiverAdv simOT_R k (bd.bits d0)
+              (ot.corruptReceiverAdvantage simOT_R k (bd.bits d0)
                 (gilboaToOTRecvDist bd.pow2 G (bd.bits d0) u D k) : ℝ)) /
               Fintype.card (Fin d → Bool → Seed) +
             ∑ j : Fin d, G.advantage (gilboaToPRGAdv bd.pow2 G (bd.bits d0) u simOT_R D j)) +
@@ -742,7 +747,7 @@ theorem gilboaBaseVole_corruptReceiverAdv_uniform_delta_le {F Seed TrS TrR : Typ
             exact_mod_cast Game.advantage_le_one (g1 0) (g2 0)
           · simp only [hd0, ↓reduceIte, add_zero]
             simpa only [bd.sum_bits d0] using
-              gilboaBaseVole_corruptReceiverAdv_le_of_exists_true bd.pow2 G ot simOT_R
+              gilboaBaseVole_corruptReceiverAdvantage_le_of_exists_true bd.pow2 G ot simOT_R
                 (bd.bits d0) (bd.exists_true_of_ne_zero hd0) u D
       _ = _ := by simp [Finset.sum_add_distrib, Finset.sum_ite_eq']
   have hDiv := (hAvg.trans (div_le_div_of_nonneg_right hSum (Nat.cast_nonneg _))).trans_eq
@@ -760,47 +765,37 @@ private theorem gilboaAllFalseDist_sim_prob_le {F Seed TrR : Type} [CommRing F]
       (Fintype.card Seed : ℝ≥0) ^ d / (Fintype.card F : ℝ≥0) ^ t := by
   let fZ : (Fin d → Seed) → (Fin t → F) := fun kAct j => ∑ i : Fin d, G (kAct i) j
   let img : Finset (Fin t → F) := Finset.univ.image fZ
+  let g : (Fin t → F) → Game := fun w =>
+    ProbComp.eval (simR (fun _ => false) w >>= fun viewR =>
+      gilboaAllFalseDist G (⟨u, w, 0, w⟩, viewR))
+  have hagree : ∀ w, w ∉ img → g w = PMF.pure false := fun w hw => by
+    simp only [g, gilboaAllFalseDist, ProbComp.eval_bind, ProbComp.eval_pure]
+    refine (PMF.bind_congr_on_support _ _ _ fun rView _ => ?_).trans (PMF.bind_const _ _)
+    have hne : w ≠ fZ rView.otChosen := fun h =>
+      hw (Finset.mem_image.mpr ⟨rView.otChosen, Finset.mem_univ _, h.symm⟩)
+    simp [fZ, hne]
+  have hbound := Game.advantage_bind_uniformOfFintype_of_notMem_le img g (fun _ => PMF.pure false)
+    hagree
+  rw [PMF.bind_const, Game.advantage_pure_false] at hbound
   have hNN : (img.card : ℝ≥0) ≤ (Fintype.card Seed : ℝ≥0) ^ d := by
     exact_mod_cast (Finset.card_image_le.trans_eq
       (by simp only [Finset.card_univ, Fintype.card_fun, Fintype.card_fin]))
-  have hpt (w : Fin t → F) :
-      ((ProbComp.eval (simR (fun _ => false) w)).bind fun rView =>
-        PMF.pure (decide (w = fZ rView.otChosen))) true ≤ if w ∈ img then 1 else 0 := by
-    by_cases hw : w ∈ img
-    · simp only [hw, ↓reduceIte]; exact PMF.coe_le_one _ _
-    · simp only [hw, ↓reduceIte, PMF.bind_apply, PMF.pure_apply]
-      refine le_of_eq (tsum_eq_zero_iff.mpr fun rView => ?_)
-      have hne : w ≠ fZ rView.otChosen := fun h =>
-        hw (Finset.mem_image.mpr ⟨rView.otChosen, Finset.mem_univ _, h.symm⟩)
-      simp [eq_comm (a := true), hne]
-  have hprob : (ProbComp.eval do
-        let w ← ProbComp.uniform (Fin t → F)
-        let viewR ← simR (fun _ => false) w
-        gilboaAllFalseDist G (⟨u, w, 0, w⟩, viewR)) true ≤
-      ((img.card : ℝ≥0) / (Fintype.card F : ℝ≥0) ^ t : ℝ≥0) := by
-    simp only [gilboaAllFalseDist, pmf_norm, ProbComp.eval_uniform, PMF.bind_apply]
-    calc ∑' w, (PMF.uniformOfFintype (Fin t → F)) w *
-            ((ProbComp.eval (simR (fun _ => false) w)).bind fun rView =>
-              PMF.pure (decide (w = fZ rView.otChosen))) true
-        ≤ ∑' w, (PMF.uniformOfFintype (Fin t → F)) w * (if w ∈ img then (1 : ℝ≥0∞) else 0) :=
-          tsum_le_tsum fun w => mul_le_mul_of_nonneg_left (hpt w) zero_le
-      _ = ∑ w ∈ img, (Fintype.card (Fin t → F) : ℝ≥0∞)⁻¹ := by
-          simp only [tsum_fintype, mul_ite, mul_one, mul_zero, ← Finset.sum_filter,
-            Finset.filter_mem_eq_inter, Finset.univ_inter, PMF.uniformOfFintype_apply]
-      _ = ((img.card : ℝ≥0) / (Fintype.card F : ℝ≥0) ^ t : ℝ≥0) := by
-          have hcard : (Fintype.card F : ℝ≥0) ^ t ≠ 0 :=
-            pow_ne_zero t (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-          rw [Finset.sum_const, nsmul_eq_mul, Fintype.card_fun, Fintype.card_fin,
-            ENNReal.coe_div hcard, div_eq_mul_inv]
-          simp [ENNReal.coe_pow]
-  refine le_trans ?_ (div_le_div_of_nonneg_right hNN zero_le)
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal]
-  exact hprob
+  have hcard : (Fintype.card (Fin t → F) : ℝ≥0) = (Fintype.card F : ℝ≥0) ^ t := by
+    simp only [Fintype.card_fun, Fintype.card_fin, Nat.cast_pow]
+  rw [hcard] at hbound
+  have hEq : (ProbComp.eval do
+      let w ← ProbComp.uniform (Fin t → F)
+      let viewR ← simR (fun _ => false) w
+      gilboaAllFalseDist G (⟨u, w, 0, w⟩, viewR)) = (PMF.uniformOfFintype (Fin t → F)).bind g := by
+    simp only [g, pmf_norm, ProbComp.eval_uniform]
+  rw [hEq]
+  exact hbound.trans (div_le_div_of_nonneg_right hNN zero_le)
 
 /-- **All-False Choice-Vector Lower Bound for Forward Gilboa Base-VOLE:** when `δ = fun _ => false`,
 for every simulator `simR`, the explicit distinguisher `gilboaAllFalseDist` achieves advantage at
 least `1 - |Seed| ^ d / |F| ^ t`. For length-increasing generators (`|Seed| ^ d ≪ |F| ^ t`), this
-separates the all-false choice vector from `gilboaBaseVole_corruptReceiverAdv_le_of_exists_true`. -/
+separates the all-false choice vector from
+`gilboaBaseVole_corruptReceiverAdvantage_le_of_exists_true`. -/
 theorem gilboaBaseVole_allFalse_lower_bound {F Seed TrS TrR : Type} [CommRing F]
     [Fintype Seed] [Nonempty Seed] [Fintype F] [DecidableEq F] {d t : ℕ}
     (pow2 : Fin d → F) (G : PRG.Generator Seed (Fin t → F)) (ot : BaseOTScheme d Seed TrS TrR)
@@ -824,16 +819,11 @@ theorem gilboaBaseVole_allFalse_lower_bound {F Seed TrS TrR : Type} [CommRing F]
       intro out hout
       supp_cases hout [gilboaBaseVoleExec] with ⟨k, otRes, _, rfl⟩
       simp only [gilboaAllFalseDist, ProbComp.eval_pure]
-      congr 1
-      rw [decide_eq_true_iff]
-      funext j
-      simp [gilboaComputeW]
+      congr 1; rw [decide_eq_true_iff]; funext j; simp [gilboaComputeW]
     rw [PMF.bind_congr_on_support _ _ _ hconst, PMF.bind_const]
-  have hSim := gilboaAllFalseDist_sim_prob_le G u simR
-  rw [hReal, Game.advantage, NNReal.nnDist_eq]
-  have h1 : Game.succProbability (PMF.pure true) = 1 := by simp [Game.succProbability]
-  rw [h1]
-  exact (tsub_le_tsub_left hSim 1).trans (le_max_left _ _)
+  rw [hReal]
+  exact Game.tsub_le_advantage_of_le (by simp [Game.succProbability])
+    (gilboaAllFalseDist_sim_prob_le G u simR)
 
 end GilboaProofs
 
@@ -877,6 +867,26 @@ section ReverseGilboaDefinitions
   receiverView : RevGilboaReceiverView d t F TrS
   deriving DecidableEq
 
+/-- Per-block record for the Reverse-Gilboa corrupted-Receiver hybrid. -/
+@[ext] structure RevGilboaRecvBlock (d : ℕ) (F TrS : Type) where
+  /-- Per-bit OT-Sender mask vector `r k : Fin d → F`. -/
+  masks : Fin d → F
+  /-- Per-block OT-Sender transcript. -/
+  trOT : TrS
+  /-- Per-block sender VOLE mask share `v k`. -/
+  shareV : F
+  deriving DecidableEq
+
+/-- Per-block record for the Reverse-Gilboa corrupted-Sender hybrid. -/
+@[ext] structure RevGilboaSendBlock (d : ℕ) (F TrR : Type) where
+  /-- Per-bit OT-Receiver chosen vector `chosen k : Fin d → F`. -/
+  chosen : Fin d → F
+  /-- Per-block OT-Receiver transcript. -/
+  trOT : TrR
+  /-- Per-block receiver VOLE tag share `w k`. -/
+  shareW : F
+  deriving DecidableEq
+
 /-- Deterministic VOLE-Receiver share `w j = ∑ i, r j i`. -/
 @[expose] def revGilboaComputeW {F : Type} [AddCommMonoid F] {d t : ℕ}
     (r : Fin t → Fin d → F) : Fin t → F :=
@@ -902,8 +912,8 @@ Receiver acting as OT-Sender and feeding `MPC.otMul2BasisPairs pow2 delta (r j)`
   return ⟨⟨u, v, delta, w⟩, ⟨γ, chosen, fun j => (otRes j).receiverTranscript, v⟩,
     ⟨delta, r, fun j => (otRes j).senderTranscript, w⟩⟩
 
-/-- Explicit corrupted VOLE-Receiver (OT-Sender) simulator taking only `(delta, w)` — works for
-every `delta` including `delta = 0`, using `ProbComp.sampleAdditiveShares` and zero PRGs. -/
+/-- Explicit corrupted VOLE-Receiver (OT-Sender) simulator taking `(delta, w)` — works for every
+`delta` including `delta = 0`, using `ProbComp.sampleAdditiveShares` and zero PRGs. -/
 @[expose] noncomputable def revGilboaReceiverSim {F TrS : Type} [CommRing F]
     [Fintype F] {d t : ℕ} (pow2 : Fin d → F)
     (simOT_S : (Fin d → Bool → F) → ProbComp TrS) (delta : F) (w : Fin t → F) :
@@ -912,51 +922,54 @@ every `delta` including `delta = 0`, using `ProbComp.sampleAdditiveShares` and z
   let trOT ← OracleComp.pi fun j => simOT_S (otMul2BasisPairs pow2 delta (r j))
   return ⟨delta, r, trOT, w⟩
 
-/-- Explicit corrupted VOLE-Sender (OT-Receiver) simulator taking only `γ` and `simOT_R`
-(independent of `Δ`). -/
+/-- Explicit corrupted VOLE-Sender (OT-Receiver) simulator taking `(γ, v)` (independent of `Δ`),
+sampling additive shares of `-v j` via `ProbComp.sampleAdditiveShares` so `revGilboaComputeV`
+reproduces the externally supplied ideal share `v`. -/
 @[expose] noncomputable def revGilboaSenderSim {F TrR : Type} [AddCommGroup F]
     [Fintype F] {d t : ℕ}
-    (simOT_R : (Fin d → Bool) → (Fin d → F) → ProbComp TrR) (γ : Fin t → Fin d → Bool) :
-    ProbComp (RevGilboaSenderView d t F TrR) := do
-  let chosen ← ProbComp.uniform (Fin t → Fin d → F)
+    (simOT_R : (Fin d → Bool) → (Fin d → F) → ProbComp TrR) (γ : Fin t → Fin d → Bool)
+    (v : Fin t → F) : ProbComp (RevGilboaSenderView d t F TrR) := do
+  let chosen ← OracleComp.pi fun j => ProbComp.sampleAdditiveShares d (-v j)
   let trOT ← OracleComp.pi fun j => simOT_R (γ j) (chosen j)
-  return ⟨γ, chosen, trOT, revGilboaComputeV chosen⟩
+  return ⟨γ, chosen, trOT, v⟩
 
 /-- Real single-block program for the Reverse-Gilboa corrupted-Receiver hybrid. -/
 @[expose] noncomputable def revGilboaRecvBlockReal {F TrS TrR : Type} [CommRing F]
     [Fintype F] {d : ℕ} (pow2 : Fin d → F) (ot : BaseOTScheme d F TrS TrR)
-    (delta : F) (γk : Fin d → Bool) : ProbComp ((Fin d → F) × TrS × F) := do
+    (delta : F) (γk : Fin d → Bool) : ProbComp (RevGilboaRecvBlock d F TrS) := do
   let rk ← ProbComp.uniform (Fin d → F)
   let res ← ot.exec (otMul2BasisPairs pow2 delta rk) γk
-  return (rk, res.senderTranscript, -(∑ i : Fin d, res.chosen i))
+  return ⟨rk, res.senderTranscript, -(∑ i : Fin d, res.chosen i)⟩
 
 /-- Simulated single-block program for the Reverse-Gilboa corrupted-Receiver hybrid, drawing
 additive mask shares via `ProbComp.sampleAdditiveShares`. -/
 @[expose] noncomputable def revGilboaRecvBlockSim {F TrS : Type} [CommRing F]
     [Fintype F] {d : ℕ} (pow2 : Fin d → F)
     (simOT_S : (Fin d → Bool → F) → ProbComp TrS) (delta : F) (γk : Fin d → Bool) :
-    ProbComp ((Fin d → F) × TrS × F) := do
+    ProbComp (RevGilboaRecvBlock d F TrS) := do
   let wk ← ProbComp.uniform F
   let rk ← ProbComp.sampleAdditiveShares d wk
   let trS ← simOT_S (otMul2BasisPairs pow2 delta rk)
-  return (rk, trS, wk - toDelta pow2 γk * delta)
+  return ⟨rk, trS, wk - toDelta pow2 γk * delta⟩
 
 /-- Real single-block program for the Reverse-Gilboa corrupted-Sender hybrid. -/
 @[expose] noncomputable def revGilboaSendBlockReal {F TrS TrR : Type} [CommRing F]
     [Fintype F] {d : ℕ} (pow2 : Fin d → F) (ot : BaseOTScheme d F TrS TrR)
-    (delta : F) (γk : Fin d → Bool) : ProbComp ((Fin d → F) × TrR × F) := do
+    (delta : F) (γk : Fin d → Bool) : ProbComp (RevGilboaSendBlock d F TrR) := do
   let rk ← ProbComp.uniform (Fin d → F)
   let res ← ot.exec (otMul2BasisPairs pow2 delta rk) γk
-  return (res.chosen, res.receiverTranscript, ∑ i : Fin d, rk i)
+  return ⟨res.chosen, res.receiverTranscript, ∑ i : Fin d, rk i⟩
 
-/-- Simulated single-block program for the Reverse-Gilboa corrupted-Sender hybrid. -/
+/-- Simulated single-block program for the Reverse-Gilboa corrupted-Sender hybrid, sampling
+additive shares of `-vk` via `ProbComp.sampleAdditiveShares`. -/
 @[expose] noncomputable def revGilboaSendBlockSim {F TrR : Type} [CommRing F]
     [Fintype F] {d : ℕ} (pow2 : Fin d → F)
     (simOT_R : (Fin d → Bool) → (Fin d → F) → ProbComp TrR) (delta : F) (γk : Fin d → Bool) :
-    ProbComp ((Fin d → F) × TrR × F) := do
-  let chosenk ← ProbComp.uniform (Fin d → F)
+    ProbComp (RevGilboaSendBlock d F TrR) := do
+  let vk ← ProbComp.uniform F
+  let chosenk ← ProbComp.sampleAdditiveShares d (-vk)
   let trR ← simOT_R γk chosenk
-  return (chosenk, trR, toDelta pow2 γk * delta + -(∑ i : Fin d, chosenk i))
+  return ⟨chosenk, trR, toDelta pow2 γk * delta + vk⟩
 
 /-- Explicit block-`j` OT-Sender distinguisher constructed from a Reverse-Gilboa corrupted-Receiver
 distinguisher `D` at mask vector `rj`, via `Game.piSlotDistinguisher`. -/
@@ -970,11 +983,11 @@ distinguisher `D` at mask vector `rj`, via `Game.piSlotDistinguisher`. -/
     (fun k => revGilboaRecvBlockReal pow2 ot delta (γ k))
     (fun k => revGilboaRecvBlockSim pow2 simOT_S delta (γ k))
     (fun blocks =>
-      let r : Fin t → Fin d → F := fun k => match blocks k with | (rk, _, _) => rk
+      let r : Fin t → Fin d → F := fun k => (blocks k).masks
       let w := revGilboaComputeW r
-      D (⟨fun k => toDelta pow2 (γ k), fun k => match blocks k with | (_, _, vk) => vk, delta, w⟩,
-        ⟨delta, r, fun k => match blocks k with | (_, trS, _) => trS, w⟩))
-    j (rj, p.1, -(∑ i : Fin d, p.2 i))
+      D (⟨fun k => toDelta pow2 (γ k), fun k => (blocks k).shareV, delta, w⟩,
+        ⟨delta, r, fun k => (blocks k).trOT, w⟩))
+    j ⟨rj, p.1, -(∑ i : Fin d, p.2 i)⟩
 
 /-- Explicit block-`j` OT-Receiver distinguisher constructed from a Reverse-Gilboa corrupted-Sender
 distinguisher `D` at mask vector `rj`, via `Game.piSlotDistinguisher`. -/
@@ -988,11 +1001,11 @@ distinguisher `D` at mask vector `rj`, via `Game.piSlotDistinguisher`. -/
     (fun k => revGilboaSendBlockReal pow2 ot delta (γ k))
     (fun k => revGilboaSendBlockSim pow2 simOT_R delta (γ k))
     (fun blocks =>
-      let chosen : Fin t → Fin d → F := fun k => match blocks k with | (ck, _, _) => ck
-      D (⟨γ, chosen, fun k => match blocks k with | (_, trR, _) => trR, revGilboaComputeV chosen⟩,
+      let chosen : Fin t → Fin d → F := fun k => (blocks k).chosen
+      D (⟨γ, chosen, fun k => (blocks k).trOT, revGilboaComputeV chosen⟩,
         ⟨fun k => toDelta pow2 (γ k), revGilboaComputeV chosen, delta,
-          fun k => match blocks k with | (_, _, wk) => wk⟩))
-    j (p.1, p.2, ∑ i : Fin d, rj i)
+          fun k => (blocks k).shareW⟩))
+    j ⟨p.1, p.2, ∑ i : Fin d, rj i⟩
 
 end ReverseGilboaDefinitions
 
@@ -1061,11 +1074,12 @@ theorem revGilboaBaseVole_correct {F TrS TrR : Type} [CommRing F] [Fintype F]
   exact Set.disjoint_left.mp hle hout hbad
 
 /-- **Semi-Honest Corrupted VOLE-Receiver Concrete Reduction for Reverse-Gilboa Base-VOLE:**
-realizes the ideal experiment where `w ←$ (Fin t → F)` is sampled uniformly and passed to
-`revGilboaReceiverSim` with `v j = w j - u j * Δ`, holding for **every `Δ : F` including `Δ = 0`**
-over any finite commutative ring `F` (`[NeZero d]`), bounded for every distinguisher `D` by the sum
-over `j : Fin t` of uniform averages of `ot.corruptSenderAdv` on `revGilboaToOTSenderDist`. -/
-theorem revGilboaBaseVole_corruptReceiverAdv_le {F TrS TrR : Type} [CommRing F] [Fintype F]
+compares the real execution against the ideal experiment where `w ←$ (Fin t → F)` is sampled
+uniformly and passed to `revGilboaReceiverSim` with `v j = w j - u j * Δ`, holding for **every
+`Δ : F` including `Δ = 0`** over any finite commutative ring `F` (`[NeZero d]`), bounded for every
+distinguisher `D` by the sum over `j : Fin t` of uniform averages of `ot.corruptSenderAdvantage` on
+`revGilboaToOTSenderDist`. -/
+theorem revGilboaBaseVole_corruptReceiverAdvantage_le {F TrS TrR : Type} [CommRing F] [Fintype F]
     {d t : ℕ} [NeZero d] (pow2 : Fin d → F) (ot : BaseOTScheme d F TrS TrR)
     (simOT_S : (Fin d → Bool → F) → ProbComp TrS) (delta : F) (γ : Fin t → Fin d → Bool)
     (D : VOLECorrelation F t × RevGilboaReceiverView d t F TrS → ProbComp Bool) :
@@ -1080,16 +1094,16 @@ theorem revGilboaBaseVole_corruptReceiverAdv_le {F TrS TrR : Type} [CommRing F] 
         D (⟨u, fun j => w j - u j * delta, delta, w⟩, viewR)) ≤
       ∑ j : Fin t,
         (∑ rj : Fin d → F,
-          ot.corruptSenderAdv simOT_S (otMul2BasisPairs pow2 delta rj) (γ j)
+          ot.corruptSenderAdvantage simOT_S (otMul2BasisPairs pow2 delta rj) (γ j)
             (revGilboaToOTSenderDist pow2 ot simOT_S delta γ D j rj)) /
           Fintype.card (Fin d → F) := by
   let fReal := fun j => revGilboaRecvBlockReal pow2 ot delta (γ j)
   let fSim := fun j => revGilboaRecvBlockSim pow2 simOT_S delta (γ j)
-  let K : (Fin t → (Fin d → F) × TrS × F) → ProbComp Bool := fun p =>
-    let r : Fin t → Fin d → F := fun j => (p j).1
+  let K : (Fin t → RevGilboaRecvBlock d F TrS) → ProbComp Bool := fun p =>
+    let r : Fin t → Fin d → F := fun j => (p j).masks
     let w := revGilboaComputeW r
-    D (⟨fun j => toDelta pow2 (γ j), fun j => (p j).2.2, delta, w⟩,
-      ⟨delta, r, fun j => (p j).2.1, w⟩)
+    D (⟨fun j => toDelta pow2 (γ j), fun j => (p j).shareV, delta, w⟩,
+      ⟨delta, r, fun j => (p j).trOT, w⟩)
   have hL : ProbComp.eval (do
         let out ← revGilboaBaseVoleExec pow2 ot delta γ; D (out.corr, out.receiverView)) =
       ProbComp.eval (OracleComp.pi fReal >>= K) := by
@@ -1118,7 +1132,7 @@ theorem revGilboaBaseVole_corruptReceiverAdv_le {F TrS TrR : Type} [CommRing F] 
     let F_cont : (Fin d → F) × F → PMF Bool := fun p =>
       (ProbComp.eval (simOT_S (otMul2BasisPairs pow2 delta p.1))).bind fun trS =>
         ProbComp.eval (Game.piSlotDistinguisher fReal fSim K j
-          (p.1, trS, p.2 - toDelta pow2 (γ j) * delta))
+          ⟨p.1, trS, p.2 - toDelta pow2 (γ j) * delta⟩)
     have hL' : ProbComp.eval (fSim j >>= Game.piSlotDistinguisher fReal fSim K j) =
         ((ProbComp.eval (ProbComp.uniform F)).bind fun wk =>
           (ProbComp.eval (ProbComp.sampleAdditiveShares d wk)).map fun rk => (rk, wk)).bind
@@ -1137,17 +1151,19 @@ theorem revGilboaBaseVole_corruptReceiverAdv_le {F TrS TrR : Type} [CommRing F] 
           revGilboaToOTSenderDist pow2 ot simOT_S delta γ D j rj
             (res.senderTranscript, res.chosen)) := by
     simp only [fReal, revGilboaRecvBlockReal, revGilboaToOTSenderDist, pmf_norm,
-      ProbComp.eval_uniform]; rfl
+      ProbComp.eval_uniform]
+    rfl
   rw [hRealEq, hSimEq]
   exact Game.advantage_bind_uniformOfFintype_le_avg _ _
 
 /-- **Semi-Honest Corrupted VOLE-Sender Concrete Reduction for Reverse-Gilboa Base-VOLE:**
-realizes the ideal experiment where `revGilboaSenderSim` draws uniform OT answers (independent of
-`Δ`) and sets `w j = u j * Δ + viewS.v j`, holding for every `(Δ, γ)` over any finite commutative
-ring `F`, bounded for every distinguisher `D` by the sum over `j : Fin t` of uniform averages of
-`ot.corruptReceiverAdv` on `revGilboaToOTRecvDist`. -/
-theorem revGilboaBaseVole_corruptSenderAdv_le {F TrS TrR : Type} [CommRing F] [Fintype F]
-    {d t : ℕ} (pow2 : Fin d → F) (ot : BaseOTScheme d F TrS TrR)
+compares the real execution against the ideal experiment where `v ←$ (Fin t → F)` is sampled
+uniformly and passed to `revGilboaSenderSim` alongside `voleSample u v delta`, holding for every
+`(Δ, γ)` over any finite commutative ring `F` (`[NeZero d]`), bounded for every distinguisher `D`
+by the sum over `j : Fin t` of uniform averages of `ot.corruptReceiverAdvantage` on
+`revGilboaToOTRecvDist`. -/
+theorem revGilboaBaseVole_corruptSenderAdvantage_le {F TrS TrR : Type} [CommRing F] [Fintype F]
+    {d t : ℕ} [NeZero d] (pow2 : Fin d → F) (ot : BaseOTScheme d F TrS TrR)
     (simOT_R : (Fin d → Bool) → (Fin d → F) → ProbComp TrR) (delta : F)
     (γ : Fin t → Fin d → Bool)
     (D : RevGilboaSenderView d t F TrR × VOLECorrelation F t → ProbComp Bool) :
@@ -1156,33 +1172,40 @@ theorem revGilboaBaseVole_corruptSenderAdv_le {F TrS TrR : Type} [CommRing F] [F
         let out ← revGilboaBaseVoleExec pow2 ot delta γ
         D (out.senderView, out.corr))
       (ProbComp.eval do
-        let viewS ← revGilboaSenderSim simOT_R γ
-        let u : Fin t → F := fun j => toDelta pow2 (γ j)
-        D (viewS, ⟨u, viewS.v, delta, fun j => u j * delta + viewS.v j⟩)) ≤
+        let v ← ProbComp.uniform (Fin t → F)
+        let viewS ← revGilboaSenderSim simOT_R γ v
+        D (viewS, voleSample (fun j => toDelta pow2 (γ j)) v delta)) ≤
       ∑ j : Fin t,
         (∑ rj : Fin d → F,
-          ot.corruptReceiverAdv simOT_R (otMul2BasisPairs pow2 delta rj) (γ j)
+          ot.corruptReceiverAdvantage simOT_R (otMul2BasisPairs pow2 delta rj) (γ j)
             (revGilboaToOTRecvDist pow2 ot simOT_R delta γ D j rj)) /
           Fintype.card (Fin d → F) := by
   let fReal := fun j => revGilboaSendBlockReal pow2 ot delta (γ j)
   let fSim := fun j => revGilboaSendBlockSim pow2 simOT_R delta (γ j)
-  let K : (Fin t → (Fin d → F) × TrR × F) → ProbComp Bool := fun p =>
-    let chosen : Fin t → Fin d → F := fun j => (p j).1
-    D (⟨γ, chosen, fun j => (p j).2.1, revGilboaComputeV chosen⟩,
-      ⟨fun j => toDelta pow2 (γ j), revGilboaComputeV chosen, delta, fun j => (p j).2.2⟩)
+  let K : (Fin t → RevGilboaSendBlock d F TrR) → ProbComp Bool := fun p =>
+    let chosen : Fin t → Fin d → F := fun j => (p j).chosen
+    D (⟨γ, chosen, fun j => (p j).trOT, revGilboaComputeV chosen⟩,
+      ⟨fun j => toDelta pow2 (γ j), revGilboaComputeV chosen, delta, fun j => (p j).shareW⟩)
   have hL : ProbComp.eval (do
         let out ← revGilboaBaseVoleExec pow2 ot delta γ; D (out.senderView, out.corr)) =
       ProbComp.eval (OracleComp.pi fReal >>= K) := by
     simp only [revGilboaBaseVoleExec, fReal, revGilboaSendBlockReal, K, pmf_norm,
-      ProbComp.eval_uniform, ProbComp.eval_pi_bind, ProbComp.eval_pi_uniform, ProbComp.eval_pi_pure]
+      ProbComp.eval_uniform, ProbComp.eval_pi_bind, ProbComp.eval_pi_uniform,
+      ProbComp.eval_pi_pure]
     rfl
   have hR : ProbComp.eval (do
-        let viewS ← revGilboaSenderSim simOT_R γ
-        let u : Fin t → F := fun j => toDelta pow2 (γ j)
-        D (viewS, ⟨u, viewS.v, delta, fun j => u j * delta + viewS.v j⟩)) =
+        let v ← ProbComp.uniform (Fin t → F)
+        let viewS ← revGilboaSenderSim simOT_R γ v
+        D (viewS, voleSample (fun j => toDelta pow2 (γ j)) v delta)) =
       ProbComp.eval (OracleComp.pi fSim >>= K) := by
-    simp only [revGilboaSenderSim, fSim, revGilboaSendBlockSim, K, revGilboaComputeV, pmf_norm,
+    simp only [revGilboaSenderSim, fSim, revGilboaSendBlockSim, K, voleSample, pmf_norm,
       ProbComp.eval_uniform, ProbComp.eval_pi_bind, ProbComp.eval_pi_uniform, ProbComp.eval_pi_pure]
+    refine congrArg _ (funext fun v => PMF.bind_congr_on_support _ _ _ fun chosen hc => ?_)
+    have hv : revGilboaComputeV chosen = v := funext fun j => by
+      simpa only [revGilboaComputeV, neg_neg] using
+        congrArg Neg.neg (ProbComp.sum_sampleAdditiveShares (-v j)
+          ((ProbComp.mem_support_pi_iff _ chosen).mp hc j))
+    rw [hv]
   rw [hL, hR]
   refine (Game.advantage_pi_le_sum fReal fSim K).trans (Finset.sum_le_sum fun j _ => ?_)
   have hSimEq : ProbComp.eval (fSim j >>= Game.piSlotDistinguisher fReal fSim K j) =
@@ -1190,78 +1213,567 @@ theorem revGilboaBaseVole_corruptSenderAdv_le {F TrS TrR : Type} [CommRing F] [F
         ProbComp.eval (simOT_R (γ j) (fun i => otMul2BasisPairs pow2 delta rj i (γ j i)) >>=
           fun trR => revGilboaToOTRecvDist pow2 ot simOT_R delta γ D j rj
             (fun i => otMul2BasisPairs pow2 delta rj i (γ j i), trR)) := by
-    simp only [fSim, revGilboaSendBlockSim, revGilboaToOTRecvDist, pmf_norm, ProbComp.eval_uniform]
+    let F_cont : (Fin d → F) × F → PMF Bool := fun p =>
+      (ProbComp.eval (simOT_R (γ j) p.1)).bind fun trR =>
+        ProbComp.eval (Game.piSlotDistinguisher fReal fSim K j
+          ⟨p.1, trR, toDelta pow2 (γ j) * delta - p.2⟩)
+    have hL' : ProbComp.eval (fSim j >>= Game.piSlotDistinguisher fReal fSim K j) =
+        ((ProbComp.eval (ProbComp.uniform F)).bind fun s =>
+          (ProbComp.eval (ProbComp.sampleAdditiveShares d s)).map fun ck => (ck, s)).bind
+            F_cont := by
+      simp only [fSim, revGilboaSendBlockSim, F_cont, pmf_norm, ProbComp.eval_uniform]
+      relabel_uniform (Equiv.neg F) with vk
+      simp only [Equiv.neg_apply, neg_neg, sub_eq_add_neg]
+    rw [hL', ← ProbComp.eval_uniform_pi_sum_eq_bind_sampleAdditiveShares d (G := F)]
+    simp only [ProbComp.eval_uniform, pmf_norm, F_cont, revGilboaToOTRecvDist]
     symm
     relabel_uniform (otMul2BasisMaskEquiv pow2 delta (γ j)) with rj
-    have hsum : toDelta pow2 (γ j) * delta +
-        -(∑ i : Fin d, otMul2BasisMaskEquiv pow2 delta (γ j) rj i) = ∑ i : Fin d, rj i := by
+    have hsum : toDelta pow2 (γ j) * delta -
+        ∑ i : Fin d, otMul2BasisMaskEquiv pow2 delta (γ j) rj i = ∑ i : Fin d, rj i := by
       have hm := otMul2Basis_share0_maskEquiv pow2 delta (γ j) rj
-      rw [← toDelta, mul_comm] at hm
-      linear_combination -hm
+      rw [← toDelta, mul_comm] at hm; linear_combination -hm
     rw [hsum]; rfl
   have hRealEq : ProbComp.eval (fReal j >>= Game.piSlotDistinguisher fReal fSim K j) =
       (PMF.uniformOfFintype (Fin d → F)).bind fun rj =>
         ProbComp.eval (ot.exec (otMul2BasisPairs pow2 delta rj) (γ j) >>= fun res =>
           revGilboaToOTRecvDist pow2 ot simOT_R delta γ D j rj
             (res.chosen, res.receiverTranscript)) := by
-    simp only [fReal, revGilboaSendBlockReal, revGilboaToOTRecvDist, pmf_norm,
-      ProbComp.eval_uniform]; rfl
+    simp only [fReal, fSim, K, revGilboaSendBlockReal, revGilboaToOTRecvDist, pmf_norm,
+      ProbComp.eval_uniform]
   rw [hRealEq, hSimEq]
   exact Game.advantage_bind_uniformOfFintype_le_avg _ _
 
 end ReverseGilboaProofs
 
-/-! ## 4. Concrete Non-Vacuity Witnesses -/
+/-! ## 4. Strict-PPT Efficiency Certificates for All Five Reductions -/
+
+section EfficiencyCertificates
+
+open Turing.MultiTapeTM
+
+noncomputable section Encodings
+
+variable {F Seed TrS TrR : Type}
+
+/-- Framed encoding of `VOLECorrelation F t`. -/
+enc_structure encVOLECorrelation (t : ℕ) (eF : F ↪ List Bool) : VOLECorrelation F t where
+  u : (encFinFn t eF), v : (encFinFn t eF), delta : eF, w : (encFinFn t eF)
+
+/-- Framed encoding of `GilboaSenderView d t F Seed TrS`. -/
+enc_structure encGilboaSenderView (d : ℕ) (t : ℕ) (eF : F ↪ List Bool) (eSeed : Seed ↪ List Bool)
+    (eTrS : TrS ↪ List Bool) : GilboaSenderView d t F Seed TrS where
+  u : (encFinFn t eF), otPairs : (encFinFn d (encPi (Index := Bool) eSeed)), trOT : eTrS,
+  v : (encFinFn t eF)
+
+/-- Framed encoding of `GilboaReceiverView d t F Seed TrR`. -/
+enc_structure encGilboaReceiverView (d : ℕ) (t : ℕ) (eF : F ↪ List Bool) (eSeed : Seed ↪ List Bool)
+    (eTrR : TrR ↪ List Bool) : GilboaReceiverView d t F Seed TrR where
+  deltaBits : (encFinFn d encBool), otChosen : (encFinFn d eSeed), trOT : eTrR,
+  cw : (encFinFn d (encFinFn t eF)), w : (encFinFn t eF)
+
+/-- Framed encoding of `RevGilboaReceiverView d t F TrS`. -/
+enc_structure encRevGilboaReceiverView (d : ℕ) (t : ℕ) (eF : F ↪ List Bool)
+    (eTrS : TrS ↪ List Bool) : RevGilboaReceiverView d t F TrS where
+  delta : eF, masks : (encFinFn t (encFinFn d eF)), trOT : (encFinFn t eTrS), w : (encFinFn t eF)
+
+/-- Framed encoding of `RevGilboaSenderView d t F TrR`. -/
+enc_structure encRevGilboaSenderView (d : ℕ) (t : ℕ) (eF : F ↪ List Bool) (eTrR : TrR ↪ List Bool) :
+    RevGilboaSenderView d t F TrR where
+  uBits : (encFinFn t (encFinFn d encBool)), otChosen : (encFinFn t (encFinFn d eF)),
+  trOT : (encFinFn t eTrR), v : (encFinFn t eF)
+
+private enc_structure encRevGilboaRecvBlock (d : ℕ) (eF : F ↪ List Bool) (eTrS : TrS ↪ List Bool) :
+    RevGilboaRecvBlock d F TrS where
+  masks : (encFinFn d eF), trOT : eTrS, shareV : eF
+
+private enc_structure encRevGilboaSendBlock (d : ℕ) (eF : F ↪ List Bool) (eTrR : TrR ↪ List Bool) :
+    RevGilboaSendBlock d F TrR where
+  chosen : (encFinFn d eF), trOT : eTrR, shareW : eF
+
+end Encodings
+
+private theorem computableInPolyTime_finSum {α F : Type} [AddCommMonoid F]
+    {eIn : α ↪ List Bool} {eF : F ↪ List Bool}
+    (hadd : ComputableInPolyTime (fun p : F × F => p.1 + p.2) (encProd eF eF) eF) :
+    ∀ {n : ℕ} {f : α → Fin n → F},
+      (∀ i, ComputableInPolyTime (fun a => f a i) eIn eF) →
+      ComputableInPolyTime (fun a => ∑ i : Fin n, f a i) eIn eF
+  | 0, _, _ => by
+      simpa only [Finset.univ_eq_empty, Finset.sum_empty] using
+        ComputableInPolyTime.const (encIn := eIn) (encOut := eF) (0 : F)
+  | _ + 1, f, hf => by
+      have htl := computableInPolyTime_finSum hadd (fun i => hf i.succ)
+      simpa only [Fin.sum_univ_succ, Function.comp_def] using
+        hadd.comp (ComputableInPolyTime.pair (hf 0) htl)
+
+private theorem isPPTOn_uniformFinFn {β : Type} [Fintype β] [Nonempty β]
+    {eB : β ↪ List Bool} (n : ℕ)
+    (huni : IsPPTOn encUnit eB (fun _ : Unit => ProbComp.uniform β)) :
+    IsPPTOn encUnit (encFinFn n eB) (fun _ : Unit => ProbComp.uniform (Fin n → β)) :=
+  (IsPPTOn.pi (fun _ : Fin n => huni)).congr fun _ => by
+    simp only [ProbComp.eval_pi_uniform, ProbComp.eval_uniform]
+
+private theorem polyAdd {α F : Type} [Add F] {eIn : α ↪ List Bool} {eF : F ↪ List Bool}
+    (hadd : ComputableInPolyTime (fun p : F × F => p.1 + p.2) (encProd eF eF) eF)
+    {f g : α → F} (hf : ComputableInPolyTime f eIn eF) (hg : ComputableInPolyTime g eIn eF) :
+    ComputableInPolyTime (fun x => f x + g x) eIn eF :=
+  hadd.comp (hf.pair hg)
+
+private theorem polySub {α F : Type} [Sub F] {eIn : α ↪ List Bool} {eF : F ↪ List Bool}
+    (hsub : ComputableInPolyTime (fun p : F × F => p.1 - p.2) (encProd eF eF) eF)
+    {f g : α → F} (hf : ComputableInPolyTime f eIn eF) (hg : ComputableInPolyTime g eIn eF) :
+    ComputableInPolyTime (fun x => f x - g x) eIn eF :=
+  hsub.comp (hf.pair hg)
+
+private theorem isPPTOn_sampleAdditiveShares {F : Type} [AddCommGroup F] [Fintype F]
+    {eF : F ↪ List Bool} (m : ℕ)
+    (huni : IsPPTOn encUnit eF (fun _ : Unit => ProbComp.uniform F))
+    (hadd : ComputableInPolyTime (fun p : F × F => p.1 + p.2) (encProd eF eF) eF)
+    (hsub : ComputableInPolyTime (fun p : F × F => p.1 - p.2) (encProd eF eF) eF) :
+    IsPPTOn eF (encFinFn m eF) (ProbComp.sampleAdditiveShares m) := by
+  have h1 := (isPPTOn_uniformFinFn (m - 1) huni).preprocess
+    (ComputableInPolyTime.const (encIn := eF) ())
+  have hsum : ComputableInPolyTime (fun p : F × (Fin (m - 1) → F) => ∑ j : Fin (m - 1), p.2 j)
+      (encProd eF (encFinFn (m - 1) eF)) eF :=
+    computableInPolyTime_finSum hadd fun j =>
+      (ComputableInPolyTime.finFn_apply eF j).comp (by realize_ppt)
+  have hcomp : ComputableInPolyTime
+      (fun p : F × (Fin (m - 1) → F) => ProbComp.completeShares m p.1 p.2)
+      (encProd eF (encFinFn (m - 1) eF)) (encFinFn m eF) :=
+    ComputableInPolyTime.finFn fun i => by
+      dsimp only [ProbComp.completeShares]
+      split_ifs with hi
+      · exact (ComputableInPolyTime.finFn_apply eF ⟨i.val, hi⟩).comp (by realize_ppt)
+      · exact polySub hsub (by realize_ppt) hsum
+  exact (h1.map_pair hcomp).congr fun _ => by
+    simp only [ProbComp.sampleAdditiveShares, pmf_norm, PMF.map]
+
+private theorem computableInPolyTime_gilboaComputeV {α F Seed : Type} [AddCommMonoid F] {d t : ℕ}
+    {eIn : α ↪ List Bool} {eF : F ↪ List Bool} {eSeed : Seed ↪ List Bool}
+    (G : PRG.Generator Seed (Fin t → F))
+    (hG : ComputableInPolyTime G eSeed (encFinFn t eF))
+    (hadd : ComputableInPolyTime (fun p : F × F => p.1 + p.2) (encProd eF eF) eF)
+    {k : α → Fin d → Bool → Seed}
+    (hk : ComputableInPolyTime k eIn (encFinFn d (encPi eSeed))) :
+    ComputableInPolyTime (fun a => gilboaComputeV G (k a)) eIn (encFinFn t eF) :=
+  ComputableInPolyTime.finFn fun j => computableInPolyTime_finSum hadd fun i => by
+    have hk' := (ComputableInPolyTime.pi_apply eSeed false).comp
+      ((ComputableInPolyTime.finFn_apply (encPi eSeed) i).comp hk)
+    exact (ComputableInPolyTime.finFn_apply eF j).comp (by realize_ppt)
+
+private theorem computableInPolyTime_gilboaComputeW {α F Seed : Type} [AddCommMonoid F] {d t : ℕ}
+    {eIn : α ↪ List Bool} {eF : F ↪ List Bool} {eSeed : Seed ↪ List Bool}
+    (G : PRG.Generator Seed (Fin t → F)) (δ : Fin d → Bool)
+    (hG : ComputableInPolyTime G eSeed (encFinFn t eF))
+    (hadd : ComputableInPolyTime (fun p : F × F => p.1 + p.2) (encProd eF eF) eF)
+    {chosen : α → Fin d → Seed} {cw : α → Fin d → Fin t → F}
+    (hch : ComputableInPolyTime chosen eIn (encFinFn d eSeed))
+    (hcw : ComputableInPolyTime cw eIn (encFinFn d (encFinFn t eF))) :
+    ComputableInPolyTime (fun a => gilboaComputeW G δ (chosen a) (cw a)) eIn (encFinFn t eF) :=
+  ComputableInPolyTime.finFn fun j => computableInPolyTime_finSum hadd fun i => by
+    have hgi := (ComputableInPolyTime.finFn_apply eF j).comp
+      (hG.comp ((ComputableInPolyTime.finFn_apply eSeed i).comp hch))
+    cases hδi : δ i
+    · simpa only [Bool.false_eq_true, ↓reduceIte, Function.comp_def] using
+        polyAdd hadd hgi (by realize_ppt)
+    · simpa only [↓reduceIte, Function.comp_def] using polyAdd hadd hgi
+        ((ComputableInPolyTime.finFn_apply eF j).comp
+          ((ComputableInPolyTime.finFn_apply (encFinFn t eF) i).comp hcw))
+
+private theorem computableInPolyTime_gilboaCorrectionWords {α F Seed : Type} [CommRing F] {d t : ℕ}
+    {eIn : α ↪ List Bool} {eF : F ↪ List Bool} {eSeed : Seed ↪ List Bool}
+    (pow2 : Fin d → F) (G : PRG.Generator Seed (Fin t → F)) (u : Fin t → F)
+    (hG : ComputableInPolyTime G eSeed (encFinFn t eF))
+    (hadd : ComputableInPolyTime (fun p : F × F => p.1 + p.2) (encProd eF eF) eF)
+    {k : α → Fin d → Bool → Seed}
+    (hk : ComputableInPolyTime k eIn (encFinFn d (encPi eSeed))) :
+    ComputableInPolyTime (fun a => gilboaCorrectionWords pow2 G (k a) u) eIn
+      (encFinFn d (encFinFn t eF)) :=
+  ComputableInPolyTime.finFn fun i => ComputableInPolyTime.finFn fun j => by
+    have h0 := (ComputableInPolyTime.finFn_apply eF j).comp (hG.comp
+      ((ComputableInPolyTime.pi_apply eSeed false).comp
+        ((ComputableInPolyTime.finFn_apply (encPi eSeed) i).comp hk)))
+    have h1 := (ComputableInPolyTime.finFn_apply eF j).comp (hG.comp
+      ((ComputableInPolyTime.pi_apply eSeed true).comp
+        ((ComputableInPolyTime.finFn_apply (encPi eSeed) i).comp hk)))
+    exact polyAdd hadd (polyAdd hadd h0 h1) (by realize_ppt)
+
+/-- **Strict-PPT efficiency certificate for `gilboaToOTSenderDist`:** uniform in `(k, p)` whenever
+`G`, addition in `F`, and `D` are polynomial-time / strict-PPT. -/
+theorem isPPTOn_gilboaToOTSenderDist {F Seed TrS : Type} [CommRing F] {d t : ℕ}
+    {eF : F ↪ List Bool} {eSeed : Seed ↪ List Bool} {eTrS : TrS ↪ List Bool}
+    (pow2 : Fin d → F) (G : PRG.Generator Seed (Fin t → F)) (δ : Fin d → Bool) (u : Fin t → F)
+    (D : GilboaSenderView d t F Seed TrS × VOLECorrelation F t → ProbComp Bool)
+    (hG : ComputableInPolyTime G eSeed (encFinFn t eF))
+    (hadd : ComputableInPolyTime (fun p : F × F => p.1 + p.2) (encProd eF eF) eF)
+    (hD : IsPPTOn (encProd (encGilboaSenderView d t eF eSeed eTrS) (encVOLECorrelation t eF))
+      encBool D) :
+    IsPPTOn (encProd (encFinFn d (encPi eSeed)) (encProd eTrS (encFinFn d eSeed))) encBool
+      (fun p => gilboaToOTSenderDist pow2 G δ u D p.1 p.2) := by
+  let eIn := encProd (encFinFn d (encPi (Index := Bool) eSeed)) (encProd eTrS (encFinFn d eSeed))
+  have hk : ComputableInPolyTime (fun p : (Fin d → Bool → Seed) × (TrS × (Fin d → Seed)) => p.1)
+      eIn (encFinFn d (encPi eSeed)) := by realize_ppt
+  have hv := computableInPolyTime_gilboaComputeV G hG hadd hk
+  have hcw := computableInPolyTime_gilboaCorrectionWords pow2 G u hG hadd hk
+  have hch : ComputableInPolyTime (fun p : (Fin d → Bool → Seed) × (TrS × (Fin d → Seed)) => p.2.2)
+      eIn (encFinFn d eSeed) := by realize_ppt
+  have hw := computableInPolyTime_gilboaComputeW G δ hG hadd hch hcw
+  have harg : ComputableInPolyTime
+      (fun p : (Fin d → Bool → Seed) × (TrS × (Fin d → Seed)) =>
+        ((⟨u, p.1, p.2.1, gilboaComputeV G p.1⟩ : GilboaSenderView d t F Seed TrS),
+         (⟨u, gilboaComputeV G p.1, toDelta pow2 δ,
+            gilboaComputeW G δ p.2.2 (gilboaCorrectionWords pow2 G p.1 u)⟩ :
+              VOLECorrelation F t)))
+      eIn (encProd (encGilboaSenderView d t eF eSeed eTrS) (encVOLECorrelation t eF)) :=
+    ComputableInPolyTime.pair
+      (encGilboaSenderView_mk_polyTime d t eF eSeed eTrS (by realize_ppt) hk (by realize_ppt) hv)
+      (encVOLECorrelation_mk_polyTime t eF (by realize_ppt) hv (by realize_ppt) hw)
+  exact hD.preprocess harg
+
+/-- **Strict-PPT efficiency certificate for `gilboaToOTRecvDist`:** uniform in `(k, p)` whenever
+`G`, addition in `F`, and `D` are polynomial-time / strict-PPT. -/
+theorem isPPTOn_gilboaToOTRecvDist {F Seed TrR : Type} [CommRing F] {d t : ℕ}
+    {eF : F ↪ List Bool} {eSeed : Seed ↪ List Bool} {eTrR : TrR ↪ List Bool}
+    (pow2 : Fin d → F) (G : PRG.Generator Seed (Fin t → F)) (δ : Fin d → Bool) (u : Fin t → F)
+    (D : VOLECorrelation F t × GilboaReceiverView d t F Seed TrR → ProbComp Bool)
+    (hG : ComputableInPolyTime G eSeed (encFinFn t eF))
+    (hadd : ComputableInPolyTime (fun p : F × F => p.1 + p.2) (encProd eF eF) eF)
+    (hD : IsPPTOn (encProd (encVOLECorrelation t eF) (encGilboaReceiverView d t eF eSeed eTrR))
+      encBool D) :
+    IsPPTOn (encProd (encFinFn d (encPi eSeed)) (encProd (encFinFn d eSeed) eTrR)) encBool
+      (fun p => gilboaToOTRecvDist pow2 G δ u D p.1 p.2) := by
+  let eIn := encProd (encFinFn d (encPi (Index := Bool) eSeed)) (encProd (encFinFn d eSeed) eTrR)
+  have hk : ComputableInPolyTime (fun p : (Fin d → Bool → Seed) × ((Fin d → Seed) × TrR) => p.1)
+      eIn (encFinFn d (encPi eSeed)) := by realize_ppt
+  have hv := computableInPolyTime_gilboaComputeV G hG hadd hk
+  have hcw := computableInPolyTime_gilboaCorrectionWords pow2 G u hG hadd hk
+  have hch : ComputableInPolyTime (fun p : (Fin d → Bool → Seed) × ((Fin d → Seed) × TrR) => p.2.1)
+      eIn (encFinFn d eSeed) := by realize_ppt
+  have hw := computableInPolyTime_gilboaComputeW G δ hG hadd hch hcw
+  have harg : ComputableInPolyTime
+      (fun p : (Fin d → Bool → Seed) × ((Fin d → Seed) × TrR) =>
+        let cw := gilboaCorrectionWords pow2 G p.1 u
+        let w := gilboaComputeW G δ p.2.1 cw
+        ((⟨u, gilboaComputeV G p.1, toDelta pow2 δ, w⟩ : VOLECorrelation F t),
+         (⟨δ, p.2.1, p.2.2, cw, w⟩ : GilboaReceiverView d t F Seed TrR)))
+      eIn (encProd (encVOLECorrelation t eF) (encGilboaReceiverView d t eF eSeed eTrR)) :=
+    ComputableInPolyTime.pair
+      (encVOLECorrelation_mk_polyTime t eF (by realize_ppt) hv (by realize_ppt) hw)
+      (encGilboaReceiverView_mk_polyTime d t eF eSeed eTrR
+        (by realize_ppt) hch (by realize_ppt) hcw hw)
+  exact hD.preprocess harg
+
+/-- **Strict-PPT efficiency certificate for `gilboaToPRGDist` (and hence `gilboaToPRGAdv`):**
+uniform in the challenge vector `v : Fin t → F` whenever `G`, uniform `Seed`/`F` sampling,
+`simOT_R`, addition in `F`, and `D` are polynomial-time / strict-PPT. -/
+theorem isPPTOn_gilboaToPRGDist {F Seed TrR : Type} [CommRing F]
+    [Fintype Seed] [Nonempty Seed] [Fintype F] {d t : ℕ}
+    {eF : F ↪ List Bool} {eSeed : Seed ↪ List Bool} {eTrR : TrR ↪ List Bool}
+    (pow2 : Fin d → F) (G : PRG.Generator Seed (Fin t → F)) (δ : Fin d → Bool) (u : Fin t → F)
+    (simOT_R : (Fin d → Bool) → (Fin d → Seed) → ProbComp TrR)
+    (D : VOLECorrelation F t × GilboaReceiverView d t F Seed TrR → ProbComp Bool) (j : Fin d)
+    (hG : ComputableInPolyTime G eSeed (encFinFn t eF))
+    (hadd : ComputableInPolyTime (fun p : F × F => p.1 + p.2) (encProd eF eF) eF)
+    (huniSeed : IsPPTOn encUnit eSeed (fun _ : Unit => ProbComp.uniform Seed))
+    (huniF : IsPPTOn encUnit eF (fun _ : Unit => ProbComp.uniform F))
+    (hsimR : IsPPTOn (encFinFn d eSeed) eTrR (simOT_R δ))
+    (hD : IsPPTOn (encProd (encVOLECorrelation t eF) (encGilboaReceiverView d t eF eSeed eTrR))
+      encBool D) :
+    IsPPTOn (encFinFn t eF) encBool (gilboaToPRGDist pow2 G δ u simOT_R D j) := by
+  let eV := encFinFn t eF
+  let e1 := encProd eV (encFinFn d eSeed)
+  let e2 := encProd e1 eTrR
+  let e3 := encProd e2 (encFinFn d eV)
+  have h1 := (isPPTOn_uniformFinFn d huniSeed).preprocess
+    (ComputableInPolyTime.const (encIn := eV) ())
+  have h2 : IsPPTOn e1 eTrR (fun p => simOT_R δ p.2) := hsimR.preprocess (by realize_ppt)
+  have hreal : IsPPTOn e2 eV (fun _ => G <$> ProbComp.uniform Seed) :=
+    (huniSeed.map hG).preprocess (ComputableInPolyTime.const (encIn := e2) ())
+  have hideal : IsPPTOn e2 eV (fun _ => ProbComp.uniform (Fin t → F)) :=
+    (isPPTOn_uniformFinFn t huniF).preprocess (ComputableInPolyTime.const (encIn := e2) ())
+  have hkAct : ComputableInPolyTime
+      (fun p : (((Fin t → F) × (Fin d → Seed)) × TrR) × (Fin d → Fin t → F) => p.1.1.2)
+      e3 (encFinFn d eSeed) := by realize_ppt
+  have hcw : ComputableInPolyTime
+      (fun p : (((Fin t → F) × (Fin d → Seed)) × TrR) × (Fin d → Fin t → F) =>
+        fun i k => G (p.1.1.2 i) k + p.2 i k + pow2 i * u k) e3 (encFinFn d eV) :=
+    ComputableInPolyTime.finFn fun i => ComputableInPolyTime.finFn fun k => by
+      have hg := (ComputableInPolyTime.finFn_apply eF k).comp
+        (hG.comp ((ComputableInPolyTime.finFn_apply eSeed i).comp hkAct))
+      have ho : ComputableInPolyTime
+          (fun p : (((Fin t → F) × (Fin d → Seed)) × TrR) × (Fin d → Fin t → F) => p.2 i k)
+          e3 eF :=
+        (ComputableInPolyTime.finFn_apply eF k).comp
+          ((ComputableInPolyTime.finFn_apply eV i).comp (by realize_ppt))
+      exact polyAdd hadd (polyAdd hadd hg ho) (by realize_ppt)
+  have hw := computableInPolyTime_gilboaComputeW G δ hG hadd hkAct hcw
+  have hvv : ComputableInPolyTime
+      (fun p : (((Fin t → F) × (Fin d → Seed)) × TrR) × (Fin d → Fin t → F) =>
+        fun k => (gilboaHybOut pow2 G δ u p.1.1.2 p.1.2 p.2).1.v k) e3 eV :=
+    ComputableInPolyTime.finFn fun k =>
+      polyAdd hadd ((ComputableInPolyTime.finFn_apply eF k).comp hw) (by realize_ppt)
+  have hhyb : ComputableInPolyTime
+      (fun p : (((Fin t → F) × (Fin d → Seed)) × TrR) × (Fin d → Fin t → F) =>
+        gilboaHybOut pow2 G δ u p.1.1.2 p.1.2 p.2)
+      e3 (encProd (encVOLECorrelation t eF) (encGilboaReceiverView d t eF eSeed eTrR)) :=
+    ComputableInPolyTime.pair
+      (encVOLECorrelation_mk_polyTime t eF (by realize_ppt) hvv (by realize_ppt) hw)
+      (encGilboaReceiverView_mk_polyTime d t eF eSeed eTrR
+        (by realize_ppt) hkAct (by realize_ppt) hcw hw)
+  have hx : ComputableInPolyTime
+      (fun p : ((Fin t → F) × (Fin d → Seed)) × TrR => p.1.1) e2 eV := by realize_ppt
+  have h3 := Game.isPPTOn_piSlotDistinguisher (fun _ => hreal) (fun _ => hideal)
+    (hD.preprocess hhyb) hx j
+  exact h1.bind_pair (h2.bind_pair h3)
+
+private theorem computableInPolyTime_otMul2BasisPairs {α F : Type} [CommRing F] {d : ℕ}
+    {eIn : α ↪ List Bool} {eF : F ↪ List Bool} (pow2 : Fin d → F) (delta : F)
+    (hsub : ComputableInPolyTime (fun p : F × F => p.1 - p.2) (encProd eF eF) eF)
+    {r : α → Fin d → F} (hr : ComputableInPolyTime r eIn (encFinFn d eF)) :
+    ComputableInPolyTime (fun a => otMul2BasisPairs pow2 delta (r a)) eIn
+      (encFinFn d (encPi eF)) :=
+  ComputableInPolyTime.finFn fun i => ComputableInPolyTime.pi fun _ =>
+    polySub hsub (by realize_ppt) ((ComputableInPolyTime.finFn_apply eF i).comp hr)
+
+private theorem isPPTOn_revGilboaRealStep {α F TrS TrR β : Type} [CommRing F] [Fintype F]
+    {d : ℕ} {eIn : α ↪ List Bool} {eF : F ↪ List Bool} {eTrS : TrS ↪ List Bool}
+    {eTrR : TrR ↪ List Bool} {eOut : β ↪ List Bool}
+    (pow2 : Fin d → F) (ot : BaseOTScheme d F TrS TrR) (delta : F) (γk : Fin d → Bool)
+    (huniF : IsPPTOn encUnit eF (fun _ : Unit => ProbComp.uniform F))
+    (hsub : ComputableInPolyTime (fun p : F × F => p.1 - p.2) (encProd eF eF) eF)
+    (hot : IsPPTOn (encFinFn d (encPi eF)) (encProd eTrS (encProd (encFinFn d eF) eTrR))
+      (fun m => (fun r => (r.senderTranscript, r.chosen, r.receiverTranscript)) <$>
+        ot.exec m γk))
+    {ret : (α × (Fin d → F)) × (TrS × (Fin d → F) × TrR) → β}
+    (hret : ComputableInPolyTime ret
+      (encProd (encProd eIn (encFinFn d eF)) (encProd eTrS (encProd (encFinFn d eF) eTrR)))
+      eOut) :
+    IsPPTOn eIn eOut (fun a => do
+      let r ← ProbComp.uniform (Fin d → F)
+      let res ← ot.exec (otMul2BasisPairs pow2 delta r) γk
+      pure (ret ((a, r), (res.senderTranscript, res.chosen, res.receiverTranscript)))) := by
+  have h1 := (isPPTOn_uniformFinFn d huniF).preprocess
+    (ComputableInPolyTime.const (encIn := eIn) ())
+  have h2 := hot.preprocess (computableInPolyTime_otMul2BasisPairs pow2 delta hsub
+    (ComputableInPolyTime.snd eIn (encFinFn d eF)))
+  exact (h1.bind_pair (h2.map_pair hret)).congr fun _ => by simp only [pmf_norm]
+
+/-- **Strict-PPT efficiency certificate for `revGilboaToOTSenderDist`:** uniform in `(rj, p)`
+whenever `ot.exec`, `simOT_S`, uniform `F` sampling, ring `+`/`-`/negation, and `D` are
+polynomial-time / strict-PPT. -/
+theorem isPPTOn_revGilboaToOTSenderDist {F TrS TrR : Type} [CommRing F] [Fintype F] {d t : ℕ}
+    {eF : F ↪ List Bool} {eTrS : TrS ↪ List Bool} {eTrR : TrR ↪ List Bool}
+    (pow2 : Fin d → F) (ot : BaseOTScheme d F TrS TrR)
+    (simOT_S : (Fin d → Bool → F) → ProbComp TrS) (delta : F) (γ : Fin t → Fin d → Bool)
+    (D : VOLECorrelation F t × RevGilboaReceiverView d t F TrS → ProbComp Bool) (j : Fin t)
+    (huniF : IsPPTOn encUnit eF (fun _ : Unit => ProbComp.uniform F))
+    (hadd : ComputableInPolyTime (fun p : F × F => p.1 + p.2) (encProd eF eF) eF)
+    (hsub : ComputableInPolyTime (fun p : F × F => p.1 - p.2) (encProd eF eF) eF)
+    (hneg : ComputableInPolyTime (fun x : F => -x) eF eF)
+    (hot : ∀ k : Fin t, IsPPTOn (encFinFn d (encPi eF))
+      (encProd eTrS (encProd (encFinFn d eF) eTrR))
+      (fun m => (fun r => (r.senderTranscript, r.chosen, r.receiverTranscript)) <$>
+        ot.exec m (γ k)))
+    (hsimS : IsPPTOn (encFinFn d (encPi eF)) eTrS simOT_S)
+    (hD : IsPPTOn (encProd (encVOLECorrelation t eF) (encRevGilboaReceiverView d t eF eTrS))
+      encBool D) :
+    IsPPTOn (encProd (encFinFn d eF) (encProd eTrS (encFinFn d eF))) encBool
+      (fun p => revGilboaToOTSenderDist pow2 ot simOT_S delta γ D j p.1 p.2) := by
+  let eIn := encProd (encFinFn d eF) (encProd eTrS (encFinFn d eF))
+  let eBlk := encRevGilboaRecvBlock d eF eTrS
+  have hreal (k : Fin t) :
+      IsPPTOn eIn eBlk (fun _ => revGilboaRecvBlockReal pow2 ot delta (γ k)) := by
+    let eR2 := encProd (encProd eIn (encFinFn d eF)) (encProd eTrS (encProd (encFinFn d eF) eTrR))
+    have hnegS : ComputableInPolyTime
+        (fun p : (((Fin d → F) × (TrS × (Fin d → F))) × (Fin d → F)) ×
+          (TrS × (Fin d → F) × TrR) => -(∑ i : Fin d, p.2.2.1 i)) eR2 eF :=
+      hneg.comp (computableInPolyTime_finSum hadd fun i =>
+        (ComputableInPolyTime.finFn_apply eF i).comp (by realize_ppt))
+    have hret : ComputableInPolyTime
+        (fun p : (((Fin d → F) × (TrS × (Fin d → F))) × (Fin d → F)) ×
+          (TrS × (Fin d → F) × TrR) =>
+          (⟨p.1.2, p.2.1, -(∑ i : Fin d, p.2.2.1 i)⟩ : RevGilboaRecvBlock d F TrS)) eR2 eBlk :=
+      encRevGilboaRecvBlock_mk_polyTime d eF eTrS (by realize_ppt) (by realize_ppt) hnegS
+    exact isPPTOn_revGilboaRealStep pow2 ot delta (γ k) huniF hsub (hot k) hret
+  have hsim (k : Fin t) :
+      IsPPTOn eIn eBlk (fun _ => revGilboaRecvBlockSim pow2 simOT_S delta (γ k)) := by
+    have h1 := huniF.preprocess (ComputableInPolyTime.const (encIn := eIn) ())
+    have h2 := (isPPTOn_sampleAdditiveShares d huniF hadd hsub).preprocess
+      (ComputableInPolyTime.snd eIn eF)
+    have h3 := hsimS.preprocess (computableInPolyTime_otMul2BasisPairs pow2 delta hsub
+      (ComputableInPolyTime.snd (encProd eIn eF) (encFinFn d eF)))
+    have hret : ComputableInPolyTime
+        (fun p : ((((Fin d → F) × (TrS × (Fin d → F))) × F) × (Fin d → F)) × TrS =>
+          (⟨p.1.2, p.2, p.1.1.2 - toDelta pow2 (γ k) * delta⟩ : RevGilboaRecvBlock d F TrS))
+        (encProd (encProd (encProd eIn eF) (encFinFn d eF)) eTrS) eBlk :=
+      encRevGilboaRecvBlock_mk_polyTime d eF eTrS (by realize_ppt) (by realize_ppt)
+        (polySub hsub (by realize_ppt) (by realize_ppt))
+    exact h1.bind_pair (h2.bind_pair (h3.map_pair hret))
+  have hK : ComputableInPolyTime
+      (fun p : ((Fin d → F) × (TrS × (Fin d → F))) × (Fin t → RevGilboaRecvBlock d F TrS) =>
+        let r : Fin t → Fin d → F := fun k => (p.2 k).masks
+        let w := revGilboaComputeW r
+        ((⟨fun k => toDelta pow2 (γ k), fun k => (p.2 k).shareV, delta, w⟩ : VOLECorrelation F t),
+         (⟨delta, r, fun k => (p.2 k).trOT, w⟩ : RevGilboaReceiverView d t F TrS)))
+      (encProd eIn (encFinFn t eBlk))
+      (encProd (encVOLECorrelation t eF) (encRevGilboaReceiverView d t eF eTrS)) := by
+    have hblks : ComputableInPolyTime
+        (fun p : ((Fin d → F) × (TrS × (Fin d → F))) × (Fin t → RevGilboaRecvBlock d F TrS) =>
+          p.2) (encProd eIn (encFinFn t eBlk)) (encFinFn t eBlk) := by realize_ppt
+    have hr := ComputableInPolyTime.finFn fun k => encRevGilboaRecvBlock_masks_polyTime d eF eTrS
+      ((ComputableInPolyTime.finFn_apply eBlk k).comp hblks)
+    have hw := ComputableInPolyTime.finFn fun k => computableInPolyTime_finSum hadd fun i =>
+      (ComputableInPolyTime.finFn_apply eF i).comp
+        ((ComputableInPolyTime.finFn_apply (encFinFn d eF) k).comp hr)
+    have hv := ComputableInPolyTime.finFn fun k => encRevGilboaRecvBlock_shareV_polyTime d eF eTrS
+      ((ComputableInPolyTime.finFn_apply eBlk k).comp hblks)
+    have htr := ComputableInPolyTime.finFn fun k => encRevGilboaRecvBlock_trOT_polyTime d eF eTrS
+      ((ComputableInPolyTime.finFn_apply eBlk k).comp hblks)
+    exact ComputableInPolyTime.pair
+      (encVOLECorrelation_mk_polyTime t eF (by realize_ppt) hv (by realize_ppt) hw)
+      (encRevGilboaReceiverView_mk_polyTime d t eF eTrS (by realize_ppt) hr htr hw)
+  have hx : ComputableInPolyTime
+      (fun p : (Fin d → F) × (TrS × (Fin d → F)) =>
+        (⟨p.1, p.2.1, -(∑ i : Fin d, p.2.2 i)⟩ : RevGilboaRecvBlock d F TrS)) eIn eBlk :=
+    encRevGilboaRecvBlock_mk_polyTime d eF eTrS (by realize_ppt) (by realize_ppt)
+      (hneg.comp (computableInPolyTime_finSum hadd fun i =>
+        (ComputableInPolyTime.finFn_apply eF i).comp (by realize_ppt)))
+  exact Game.isPPTOn_piSlotDistinguisher hreal hsim (hD.preprocess hK) hx j
+
+/-- **Strict-PPT efficiency certificate for `revGilboaToOTRecvDist`:** uniform in `(rj, p)`
+whenever `ot.exec`, `simOT_R`, uniform `F` sampling, ring `+`/`-`/negation, and `D` are
+polynomial-time / strict-PPT. -/
+theorem isPPTOn_revGilboaToOTRecvDist {F TrS TrR : Type} [CommRing F] [Fintype F] {d t : ℕ}
+    {eF : F ↪ List Bool} {eTrS : TrS ↪ List Bool} {eTrR : TrR ↪ List Bool}
+    (pow2 : Fin d → F) (ot : BaseOTScheme d F TrS TrR)
+    (simOT_R : (Fin d → Bool) → (Fin d → F) → ProbComp TrR) (delta : F)
+    (γ : Fin t → Fin d → Bool)
+    (D : RevGilboaSenderView d t F TrR × VOLECorrelation F t → ProbComp Bool) (j : Fin t)
+    (huniF : IsPPTOn encUnit eF (fun _ : Unit => ProbComp.uniform F))
+    (hadd : ComputableInPolyTime (fun p : F × F => p.1 + p.2) (encProd eF eF) eF)
+    (hsub : ComputableInPolyTime (fun p : F × F => p.1 - p.2) (encProd eF eF) eF)
+    (hneg : ComputableInPolyTime (fun x : F => -x) eF eF)
+    (hot : ∀ k : Fin t, IsPPTOn (encFinFn d (encPi eF))
+      (encProd eTrS (encProd (encFinFn d eF) eTrR))
+      (fun m => (fun r => (r.senderTranscript, r.chosen, r.receiverTranscript)) <$>
+        ot.exec m (γ k)))
+    (hsimR : ∀ k : Fin t, IsPPTOn (encFinFn d eF) eTrR (simOT_R (γ k)))
+    (hD : IsPPTOn (encProd (encRevGilboaSenderView d t eF eTrR) (encVOLECorrelation t eF))
+      encBool D) :
+    IsPPTOn (encProd (encFinFn d eF) (encProd (encFinFn d eF) eTrR)) encBool
+      (fun p => revGilboaToOTRecvDist pow2 ot simOT_R delta γ D j p.1 p.2) := by
+  let eIn := encProd (encFinFn d eF) (encProd (encFinFn d eF) eTrR)
+  let eBlk := encRevGilboaSendBlock d eF eTrR
+  have hreal (k : Fin t) :
+      IsPPTOn eIn eBlk (fun _ => revGilboaSendBlockReal pow2 ot delta (γ k)) := by
+    let eR2 := encProd (encProd eIn (encFinFn d eF)) (encProd eTrS (encProd (encFinFn d eF) eTrR))
+    have hsumR : ComputableInPolyTime
+        (fun p : (((Fin d → F) × ((Fin d → F) × TrR)) × (Fin d → F)) ×
+          (TrS × (Fin d → F) × TrR) => ∑ i : Fin d, p.1.2 i) eR2 eF :=
+      computableInPolyTime_finSum hadd fun i =>
+        (ComputableInPolyTime.finFn_apply eF i).comp (by realize_ppt)
+    have hret : ComputableInPolyTime
+        (fun p : (((Fin d → F) × ((Fin d → F) × TrR)) × (Fin d → F)) ×
+          (TrS × (Fin d → F) × TrR) =>
+          (⟨p.2.2.1, p.2.2.2, ∑ i : Fin d, p.1.2 i⟩ : RevGilboaSendBlock d F TrR)) eR2 eBlk :=
+      encRevGilboaSendBlock_mk_polyTime d eF eTrR (by realize_ppt) (by realize_ppt) hsumR
+    exact isPPTOn_revGilboaRealStep pow2 ot delta (γ k) huniF hsub (hot k) hret
+  have hsim (k : Fin t) :
+      IsPPTOn eIn eBlk (fun _ => revGilboaSendBlockSim pow2 simOT_R delta (γ k)) := by
+    have h1 := huniF.preprocess (ComputableInPolyTime.const (encIn := eIn) ())
+    have h2 := (isPPTOn_sampleAdditiveShares d huniF hadd hsub).preprocess
+      (hneg.comp (ComputableInPolyTime.snd eIn eF))
+    have h3 := (hsimR k).preprocess (ComputableInPolyTime.snd (encProd eIn eF) (encFinFn d eF))
+    have hret : ComputableInPolyTime
+        (fun p : ((((Fin d → F) × ((Fin d → F) × TrR)) × F) × (Fin d → F)) × TrR =>
+          (⟨p.1.2, p.2, toDelta pow2 (γ k) * delta + p.1.1.2⟩ : RevGilboaSendBlock d F TrR))
+        (encProd (encProd (encProd eIn eF) (encFinFn d eF)) eTrR) eBlk :=
+      encRevGilboaSendBlock_mk_polyTime d eF eTrR (by realize_ppt) (by realize_ppt)
+        (polyAdd hadd (by realize_ppt) (by realize_ppt))
+    exact h1.bind_pair (h2.bind_pair (h3.map_pair hret))
+  have hK : ComputableInPolyTime
+      (fun p : ((Fin d → F) × ((Fin d → F) × TrR)) × (Fin t → RevGilboaSendBlock d F TrR) =>
+        let chosen : Fin t → Fin d → F := fun k => (p.2 k).chosen
+        ((⟨γ, chosen, fun k => (p.2 k).trOT, revGilboaComputeV chosen⟩ :
+            RevGilboaSenderView d t F TrR),
+         (⟨fun k => toDelta pow2 (γ k), revGilboaComputeV chosen, delta,
+            fun k => (p.2 k).shareW⟩ : VOLECorrelation F t)))
+      (encProd eIn (encFinFn t eBlk))
+      (encProd (encRevGilboaSenderView d t eF eTrR) (encVOLECorrelation t eF)) := by
+    have hblks : ComputableInPolyTime
+        (fun p : ((Fin d → F) × ((Fin d → F) × TrR)) × (Fin t → RevGilboaSendBlock d F TrR) =>
+          p.2) (encProd eIn (encFinFn t eBlk)) (encFinFn t eBlk) := by realize_ppt
+    have hch := ComputableInPolyTime.finFn fun k => encRevGilboaSendBlock_chosen_polyTime d eF eTrR
+      ((ComputableInPolyTime.finFn_apply eBlk k).comp hblks)
+    have hv := ComputableInPolyTime.finFn fun k => hneg.comp (computableInPolyTime_finSum hadd
+      fun i => (ComputableInPolyTime.finFn_apply eF i).comp
+        ((ComputableInPolyTime.finFn_apply (encFinFn d eF) k).comp hch))
+    have hw := ComputableInPolyTime.finFn fun k => encRevGilboaSendBlock_shareW_polyTime d eF eTrR
+      ((ComputableInPolyTime.finFn_apply eBlk k).comp hblks)
+    have htr := ComputableInPolyTime.finFn fun k => encRevGilboaSendBlock_trOT_polyTime d eF eTrR
+      ((ComputableInPolyTime.finFn_apply eBlk k).comp hblks)
+    exact ComputableInPolyTime.pair
+      (encRevGilboaSenderView_mk_polyTime d t eF eTrR (by realize_ppt) hch htr hv)
+      (encVOLECorrelation_mk_polyTime t eF (by realize_ppt) hv (by realize_ppt) hw)
+  have hx : ComputableInPolyTime
+      (fun p : (Fin d → F) × ((Fin d → F) × TrR) =>
+        (⟨p.2.1, p.2.2, ∑ i : Fin d, p.1 i⟩ : RevGilboaSendBlock d F TrR)) eIn eBlk :=
+    encRevGilboaSendBlock_mk_polyTime d eF eTrR (by realize_ppt) (by realize_ppt)
+      (computableInPolyTime_finSum hadd fun i =>
+        (ComputableInPolyTime.finFn_apply eF i).comp (by realize_ppt))
+  exact Game.isPPTOn_piSlotDistinguisher hreal hsim (hD.preprocess hK) hx j
+
+end EfficiencyCertificates
+
+/-! ## 5. Concrete Non-Vacuity Witnesses -/
 
 section Witnesses
 
-/-- Concrete Forward-Gilboa witness exercising `BitDecomp` (over `ZMod 2`), a genuinely failing
-`BaseOTScheme` (`0 < badProb ≤ 1 / 4` via `gilboaBaseVole_correct_prob`), `gilboaBaseVole_correct`,
-`gilboaBaseVole_corruptSenderAdv_le`, `gilboaBaseVole_corruptReceiverAdv_le_of_exists_true` with
-two active bits (`d = 2`, `δ = fun _ => true`), `gilboaBaseVole_corruptReceiverAdv_uniform_delta_le`
-and `gilboaBaseVole_allFalse_lower_bound`. -/
+private def witnessIdealOT (d : ℕ) (Msg : Type) : BaseOTScheme d Msg Unit Unit where
+  exec m γ := pure ⟨(), fun i => m i (γ i), ()⟩
+  failProb := 0
+  correct _ _ := by
+    simp only [ProbComp.eval_pure, PMF.pure_map, ENNReal.coe_zero]
+    exact CloseTo.refl _
+
+private noncomputable def witnessFailOT {d : ℕ} {R : Type} [AddMonoidWithOne R] :
+    BaseOTScheme d R Unit Unit where
+  exec m γ := do
+    let b ← ProbComp.uniform (ZMod 4)
+    return ⟨(), fun i => if b = 0 ∧ i.val = 0 then m i (γ i) + 1 else m i (γ i), ()⟩
+  failProb := 1 / 4
+  correct m γ := by
+    rw [closeTo_pure_iff, ProbComp.eval_bind, ProbComp.eval_uniform,
+      PMF.map_bind, PMF.toOuterMeasure_bind_apply]
+    simp only [ProbComp.eval_pure, PMF.pure_map, PMF.toOuterMeasure_pure_apply]
+    rw [tsum_fintype, Finset.sum_eq_single (0 : ZMod 4)]
+    · simp only [PMF.uniformOfFintype_apply, ZMod.card, Nat.cast_ofNat, mul_ite, mul_one, mul_zero]
+      split_ifs <;> norm_num
+    · intro b _ hb; simp [hb]
+    · intro h; exact absurd (Finset.mem_univ _) h
+
+/-- Concrete Forward-Gilboa witness over `ZMod 2` exercising `BitDecomp`, a genuinely failing
+`BaseOTScheme` (`0 < badProb ≤ 1 / 4`), exact correctness, sender/receiver comparison bounds
+(including `d = 2` with two active bits and `Δ = 1 ≠ 0`), uniform-`Δ` bound `≤ 1 / 2`, and the
+all-false lower bound `≥ 1 / 2`. -/
 private example :
     let bd2 : BitDecomp (ZMod 2) 1 :=
       { pow2 := fun _ => 1
         bits := fun x _ => match x with | ⟨0, _⟩ => false | ⟨1, _⟩ => true
-        sum_bits := fun ⟨v, hv⟩ => by
-          match v, hv with
-          | 0, _ => simp [toDelta]; rfl
-          | 1, _ => simp [toDelta]; rfl }
+        sum_bits := fun x => by
+          fin_cases x <;> simp only [toDelta, Fin.sum_univ_one] <;> rfl }
     let GId : PRG.Generator (Fin 2 → ZMod 2) (Fin 2 → ZMod 2) := ⟨id⟩
     let GExp : PRG.Generator (ZMod 2) (Fin 2 → ZMod 2) := ⟨fun s _ => s⟩
-    let otId := idealBaseOTScheme 1 (Fin 2 → ZMod 2)
-    let otId2 := idealBaseOTScheme 2 (Fin 2 → ZMod 2)
-    let ot2 := idealBaseOTScheme 1 (ZMod 2)
-    let otFail1 : BaseOTScheme 1 (ZMod 2) Unit Unit :=
-      { exec := fun m γ => do
-          let b ← ProbComp.uniform (ZMod 4)
-          return ⟨(), fun i => if b = 0 then m i (γ i) + 1 else m i (γ i), ()⟩
-        failProb := 1 / 4
-        correct := fun m γ => by
-          rw [closeTo_pure_iff, ProbComp.eval_bind, ProbComp.eval_uniform,
-            PMF.map_bind, PMF.toOuterMeasure_bind_apply]
-          simp only [ProbComp.eval_pure, PMF.pure_map, PMF.toOuterMeasure_pure_apply,
-            Set.mem_compl_iff, Set.mem_singleton_iff]
-          have hne : (fun i => m i (γ i) + 1) ≠ (fun i => m i (γ i)) := fun h => by
-            have := congrFun h 0
-            exact absurd (add_left_cancel (this.trans (add_zero _).symm)) (by decide)
-          have hcond : ∀ b : ZMod 4,
-              ((fun i : Fin 1 => if b = 0 then m i (γ i) + 1 else m i (γ i)) ≠
-                fun i => m i (γ i)) ↔ b = 0 := fun b => by
-            by_cases hb : b = 0
-            · subst hb; simpa using hne
-            · simp [hb]
-          simp only [hcond]
-          rw [tsum_fintype, Finset.sum_eq_single (0 : ZMod 4)]
-          · simp [PMF.uniformOfFintype_apply, ZMod.card]
-          · intro b _ hb; simp [hb]
-          · intro h; exact absurd (Finset.mem_univ _) h }
-    let pow2d : Fin 2 → ZMod 2 := fun _ => 1
+    let otId := witnessIdealOT 1 (Fin 2 → ZMod 2)
+    let otId2 := witnessIdealOT 2 (Fin 2 → ZMod 2)
+    let ot2 := witnessIdealOT 1 (ZMod 2)
+    let otFail1 : BaseOTScheme 1 (ZMod 2) Unit Unit := witnessFailOT
+    let pow2d : Fin 2 → ZMod 2 := ![1, 0]
     let badProb := (ProbComp.eval
       (gilboaBaseVoleExec bd2.pow2 GExp otFail1 (fun _ => true) 1)).toOuterMeasure
       {out | ¬out.corr.Valid}
     (0 < badProb ∧ badProb ≤ ((1 / 4 : ℝ≥0) : ℝ≥0∞)) ∧
+    toDelta pow2d (fun _ => true) = 1 ∧
     (∀ out ∈ (ProbComp.eval (gilboaBaseVoleExec bd2.pow2 GExp ot2 (fun _ => true) 1)).support,
         out.corr.Valid) ∧
     (∀ D : _ → ProbComp Bool, Game.advantage
@@ -1270,8 +1782,7 @@ private example :
           D (out.senderView, out.corr))
         (ProbComp.eval do
           let viewS ← gilboaSenderSim GId (fun _ => pure ()) 1
-          D (viewS, ⟨1, viewS.v, toDelta bd2.pow2 (fun _ => true),
-            fun j => viewS.v j + (1 : Fin 2 → ZMod 2) j * toDelta bd2.pow2 (fun _ => true)⟩)) = 0) ∧
+          D (viewS, voleSample 1 viewS.v (toDelta bd2.pow2 (fun _ => true)))) = 0) ∧
     (∀ D : _ → ProbComp Bool, Game.advantage
         (ProbComp.eval do
           let out ← gilboaBaseVoleExec pow2d GId otId2 (fun _ => true) 1
@@ -1305,36 +1816,36 @@ private example :
     rw [PRG.Generator.advantage_eq_game]
     simp [GId, PRG.Generator.realExperiment, PRG.Generator.idealExperiment,
       PRG.Generator.outputDist, pmf_norm]
-  have hotIdR : ∀ k γj D', otId.corruptReceiverAdv (fun _ _ => pure ()) k γj D' = 0 :=
-    fun _ _ _ => by simp [otId, idealBaseOTScheme, BaseOTScheme.corruptReceiverAdv]
-  have hotId2R : ∀ k γj D', otId2.corruptReceiverAdv (fun _ _ => pure ()) k γj D' = 0 :=
-    fun _ _ _ => by simp [otId2, idealBaseOTScheme, BaseOTScheme.corruptReceiverAdv]
-  refine ⟨⟨?_, gilboaBaseVole_correct_prob bd2.pow2 GExp otFail1 (fun _ => true) 1⟩,
+  have hotIdR : ∀ k γj D', otId.corruptReceiverAdvantage (fun _ _ => pure ()) k γj D' = 0 :=
+    fun _ _ _ => by simp [otId, witnessIdealOT, BaseOTScheme.corruptReceiverAdvantage]
+  have hotId2R : ∀ k γj D', otId2.corruptReceiverAdvantage (fun _ _ => pure ()) k γj D' = 0 :=
+    fun _ _ _ => by simp [otId2, witnessIdealOT, BaseOTScheme.corruptReceiverAdvantage]
+  refine ⟨⟨?_, gilboaBaseVole_correct_prob bd2.pow2 GExp otFail1 (fun _ => true) 1⟩, by decide,
     fun out hout => gilboaBaseVole_correct bd2.pow2 GExp ot2 rfl _ 1 hout,
     fun D => ?_, fun D => ?_, fun D => ?_, fun simR => ?_⟩
   · rw [pos_iff_ne_zero, ne_eq, PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
     push Not
     refine ⟨⟨⟨1, 0, toDelta bd2.pow2 (fun _ => true), 0⟩,
         ⟨1, 0, (), 0⟩, ⟨fun _ => true, fun _ => 1, (), 1, 0⟩⟩, ?_, ?_⟩
-    · simp only [gilboaBaseVoleExec, otFail1, bd2, GExp, pmf_norm, ProbComp.eval_uniform,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, PMF.mem_support_uniformOfFintype]
+    · simp only [gilboaBaseVoleExec, otFail1, witnessFailOT, bd2, GExp, pmf_norm,
+        ProbComp.eval_uniform, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
+        PMF.mem_support_uniformOfFintype]
       refine ⟨fun _ _ => 0, trivial, 0, trivial, ?_⟩
       ext <;> decide +revert
     · intro hv; have h0 := hv 0; revert h0; decide
-  · have h := gilboaBaseVole_corruptSenderAdv_le bd2.pow2 GId otId (fun _ => pure ())
+  · have h := gilboaBaseVole_corruptSenderAdvantage_le bd2.pow2 GId otId (fun _ => pure ())
       (fun _ => true) 1 D
-    exact le_antisymm (by simpa [otId, idealBaseOTScheme, BaseOTScheme.corruptSenderAdv] using h)
-      zero_le
-  · have h := gilboaBaseVole_corruptReceiverAdv_le_of_exists_true pow2d GId otId2
+    exact le_antisymm
+      (by simpa [otId, witnessIdealOT, BaseOTScheme.corruptSenderAdvantage] using h) zero_le
+  · have h := gilboaBaseVole_corruptReceiverAdvantage_le_of_exists_true pow2d GId otId2
       (fun _ _ => pure ()) (fun _ => true) ⟨0, rfl⟩ 1 D
     simp only [hotId2R, hGId, NNReal.coe_zero, Finset.sum_const_zero, zero_div, add_zero] at h
     exact le_antisymm (by exact_mod_cast h) zero_le
-  · have h := gilboaBaseVole_corruptReceiverAdv_uniform_delta_le bd2 GId otId
+  · have h := gilboaBaseVole_corruptReceiverAdvantage_uniform_delta_le bd2 GId otId
       (fun _ _ => pure ()) 1 D
     simp only [hotIdR, hGId, NNReal.coe_zero, Finset.sum_const_zero, zero_div, add_zero, ite_self,
       zero_add, ZMod.card, Nat.cast_ofNat] at h
-    rw [← NNReal.coe_le_coe]
-    simpa [one_div] using h
+    rw [← NNReal.coe_le_coe]; simpa [one_div] using h
   · have h := gilboaBaseVole_allFalse_lower_bound bd2.pow2 GExp ot2 1 simR
     have hcard : (1 : ℝ≥0) - ((Fintype.card (ZMod 2) : ℝ≥0) ^ 1 /
         (Fintype.card (ZMod 2) : ℝ≥0) ^ 2) = 1 / 2 := by
@@ -1343,58 +1854,13 @@ private example :
     exact hcard ▸ h
 
 /-- Concrete Reverse-Gilboa witness over `ZMod 5` exercising a genuinely failing `BaseOTScheme`
-(`0 < badProb ≤ 1 / 2` via `revGilboaBaseVole_correct_prob`), `revGilboaBaseVole_correct` and
-`revGilboaBaseVole_corruptReceiverAdv_le` (at `Δ = 0`) composed with
-`ObliviousKEM.toTwoMsgBaseOTScheme`, and `revGilboaBaseVole_corruptSenderAdv_le` (at `Δ = 3`)
-composed with `BaseOTScheme.ofMPCProtocol (MPC.seqBatchOT 2 (ZMod 5))` via
-`corruptReceiverAdv_ofMPCProtocol`. -/
+(`0 < badProb ≤ 1 / 2` via `revGilboaBaseVole_correct_prob`), exact support correctness,
+`revGilboaBaseVole_corruptReceiverAdvantage_le` at `Δ = 0`, and
+`revGilboaBaseVole_corruptSenderAdvantage_le` at `Δ = 3` against `VOLE.voleSample`. -/
 private example :
-    let kemS : ObliviousKEM Unit Unit Unit (ZMod 5) (ZMod 5) :=
-      { keyGen := pure ((), ())
-        encaps := fun _ => do let k ← ProbComp.uniform (ZMod 5); return (k, k)
-        decaps := fun _ ct => some ct
-        obliviousPk := fun _ => ()
-        failProb := 0
-        decapsCorrect := KEM.decapsCorrect_zero_of_correct
-          { keyGen := pure ((), ())
-            encaps := fun _ => do let k ← ProbComp.uniform (ZMod 5); return (k, k)
-            decaps := fun _ ct => some ct } fun _ _ ck hck => by
-          supp_cases hck with ⟨k, _, rfl⟩; rfl }
-    let ot5 := (kemS.toTwoMsgBaseOTScheme 2).toBaseOTScheme
-    let otSeq5 := BaseOTScheme.ofMPCProtocol (d := 2) (Msg := ZMod 5)
-      (MPC.seqBatchOT 2 (ZMod 5)) (MPC.otWorld (ZMod 5)) 0
-      (mpcBatchOTCorrect_seqBatchOT 2 (ZMod 5))
-    let simSeqR : (Fin 2 → Bool) → (Fin 2 → ZMod 5) →
-        ProbComp (MPC.PartyView ((MPC.batchOTSpec 2 (ZMod 5)).Query ()) (fun _ => Unit)
-          (MPC.seqBatchOTSchedule 2 (ZMod 5)) 1) :=
-      fun γ chosen => pure ⟨γ, (), MPC.seqOTReceived 2 1 (MPC.batchOTRoundAnswers 1 chosen)⟩
-    let otFail2 : BaseOTScheme 2 (ZMod 5) Unit Unit :=
-      { exec := fun m γ => do
-          let b ← ProbComp.uniform (ZMod 4)
-          return ⟨(), fun i => if b = 0 ∧ i.val = 0 then m i (γ i) + 1 else m i (γ i), ()⟩
-        failProb := 1 / 4
-        correct := fun m γ => by
-          rw [closeTo_pure_iff, ProbComp.eval_bind, ProbComp.eval_uniform,
-            PMF.map_bind, PMF.toOuterMeasure_bind_apply]
-          simp only [ProbComp.eval_pure, PMF.pure_map, PMF.toOuterMeasure_pure_apply,
-            Set.mem_compl_iff, Set.mem_singleton_iff]
-          have hne : (fun i : Fin 2 => if i.val = 0 then m i (γ i) + 1 else m i (γ i)) ≠
-              (fun i => m i (γ i)) := fun h => by
-            have := congrFun h 0
-            simp only [Fin.val_zero, ↓reduceIte] at this
-            exact absurd (add_left_cancel (this.trans (add_zero _).symm)) (by decide)
-          have hcond : ∀ b : ZMod 4,
-              ((fun i : Fin 2 => if b = 0 ∧ i.val = 0 then m i (γ i) + 1 else m i (γ i)) ≠
-                fun i => m i (γ i)) ↔ b = 0 := fun b => by
-            by_cases hb : b = 0
-            · subst hb; simpa using hne
-            · simp [hb]
-          simp only [hcond]
-          rw [tsum_fintype, Finset.sum_eq_single (0 : ZMod 4)]
-          · simp [PMF.uniformOfFintype_apply, ZMod.card]
-          · intro b _ hb; simp [hb]
-          · intro h; exact absurd (Finset.mem_univ _) h }
-    let pow5 : Fin 2 → ZMod 5 := fun i => if i.val = 0 then 1 else 2
+    let ot5 := witnessIdealOT 2 (ZMod 5)
+    let otFail2 : BaseOTScheme 2 (ZMod 5) Unit Unit := witnessFailOT
+    let pow5 : Fin 2 → ZMod 5 := ![1, 2]
     let γ5 : Fin 2 → Fin 2 → Bool := fun j i => decide (j.val = i.val)
     let badProb := (ProbComp.eval (revGilboaBaseVoleExec pow5 otFail2 3 γ5)).toOuterMeasure
       {out | ¬out.corr.Valid}
@@ -1406,29 +1872,21 @@ private example :
           D (out.corr, out.receiverView))
         (ProbComp.eval do
           let w ← ProbComp.uniform (Fin 2 → ZMod 5)
-          let viewR ← revGilboaReceiverSim pow5 (fun _ => kemS.simOTSender 2) 0 w
+          let viewR ← revGilboaReceiverSim pow5 (fun _ => pure ()) 0 w
           let u : Fin 2 → ZMod 5 := fun j => toDelta pow5 (γ5 j)
           D (⟨u, fun j => w j - u j * 0, 0, w⟩, viewR)) = 0) ∧
     (∀ D : _ → ProbComp Bool, Game.advantage
         (ProbComp.eval do
-          let out ← revGilboaBaseVoleExec pow5 otSeq5 3 γ5
+          let out ← revGilboaBaseVoleExec pow5 ot5 3 γ5
           D (out.senderView, out.corr))
         (ProbComp.eval do
-          let viewS ← revGilboaSenderSim simSeqR γ5
-          let u : Fin 2 → ZMod 5 := fun j => toDelta pow5 (γ5 j)
-          D (viewS, ⟨u, viewS.v, 3, fun j => u j * 3 + viewS.v j⟩)) = 0) := by
-  intro kemS ot5 otSeq5 simSeqR otFail2 pow5 γ5 badProb
-  have hotS : ∀ k γj D', ot5.corruptSenderAdv (fun _ => kemS.simOTSender 2) k γj D' = 0 :=
-    fun k γj D' => by
-      have h := kemS.corruptSenderAdv_toTwoMsgBaseOTScheme_le (d := 2) k γj D'
-      have h0 : ∀ j : Fin 2, kemS.obliviousPkAdv (kemS.senderHybridDist k γj D' j) = 0 :=
-        fun _ => by simp [ObliviousKEM.obliviousPkAdv, kemS, pmf_norm, PMF.uniformOfFintype_unit]
-      simp only [h0, Finset.sum_const_zero, add_zero] at h
-      exact le_antisymm (by simpa [ot5, kemS] using h) zero_le
+          let v ← ProbComp.uniform (Fin 2 → ZMod 5)
+          let viewS ← revGilboaSenderSim (fun _ _ => pure ()) γ5 v
+          D (viewS, voleSample (fun j => toDelta pow5 (γ5 j)) v 3)) = 0) := by
+  intro ot5 otFail2 pow5 γ5 badProb
   refine ⟨⟨?_, (revGilboaBaseVole_correct_prob pow5 otFail2 3 γ5).trans_eq (by
-      congr 1; simp only [otFail2]; norm_num)⟩,
-    fun out hout => revGilboaBaseVole_correct pow5 ot5
-      (by simp [ot5, TwoMsgBaseOTScheme.toBaseOTScheme, kemS]) 0 γ5 hout,
+      congr 1; simp only [otFail2, witnessFailOT]; norm_num)⟩,
+    fun out hout => revGilboaBaseVole_correct pow5 ot5 rfl 0 γ5 hout,
     fun D => ?_, fun D => ?_⟩
   · rw [pos_iff_ne_zero, ne_eq, PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
     push Not
@@ -1442,31 +1900,17 @@ private example :
       refine ⟨0, trivial, fun j => ⟨(), chosen0 j, ()⟩, ?_, ?_⟩
       · rw [ProbComp.mem_support_pi_iff]
         intro j
-        simp only [otFail2, pmf_norm, ProbComp.eval_uniform, PMF.mem_support_bind_iff,
-          PMF.mem_support_pure_iff, PMF.mem_support_uniformOfFintype]
+        simp only [otFail2, witnessFailOT, pmf_norm, ProbComp.eval_uniform,
+          PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, PMF.mem_support_uniformOfFintype]
         exact ⟨0, trivial, by simp [chosen0]⟩
       · ext <;> simp [revGilboaComputeW]
     · intro hv; have h0 := hv 0; revert h0; decide
-  · have h := revGilboaBaseVole_corruptReceiverAdv_le pow5 ot5 (fun _ => kemS.simOTSender 2) 0 γ5 D
-    simp only [hotS, Finset.sum_const_zero, zero_div] at h
-    exact le_antisymm h zero_le
-  · have h := revGilboaBaseVole_corruptSenderAdv_le pow5 otSeq5 simSeqR 3 γ5 D
-    have h0 : ∀ j : Fin 2, ∀ r : Fin 2 → ZMod 5,
-        otSeq5.corruptReceiverAdv simSeqR (otMul2BasisPairs pow5 3 r) (γ5 j)
-          (revGilboaToOTRecvDist pow5 otSeq5 simSeqR 3 γ5 D j r) = 0 := fun j r => by
-      rw [BaseOTScheme.corruptReceiverAdv_ofMPCProtocol]
-      have hsim : (fun xI outI => MPC.singletonView <$>
-            simSeqR (xI ⟨1, Finset.mem_singleton_self 1⟩)
-              (outI ⟨1, Finset.mem_singleton_self 1⟩)) =
-          MPC.seqBatchOTSim 2 (ZMod 5) {1} := by
-        funext xI outI
-        simp only [simSeqR, MPC.seqBatchOTSim, map_pure]
-        congr 1; funext ⟨i, hi⟩
-        rw [Finset.mem_singleton] at hi; subst hi; rfl
-      rw [hsim]
-      exact (MPC.perfectSemiHonestPrivate_seqBatchOT 2 (ZMod 5)).semiHonestAdvantage_eq_zero _ _ _
-    simp only [h0, Finset.sum_const_zero, zero_div] at h
-    exact le_antisymm h zero_le
+  · have h := revGilboaBaseVole_corruptReceiverAdvantage_le pow5 ot5 (fun _ => pure ()) 0 γ5 D
+    exact le_antisymm
+      (by simpa [ot5, witnessIdealOT, BaseOTScheme.corruptSenderAdvantage] using h) zero_le
+  · have h := revGilboaBaseVole_corruptSenderAdvantage_le pow5 ot5 (fun _ _ => pure ()) 3 γ5 D
+    exact le_antisymm
+      (by simpa [ot5, witnessIdealOT, BaseOTScheme.corruptReceiverAdvantage] using h) zero_le
 
 end Witnesses
 

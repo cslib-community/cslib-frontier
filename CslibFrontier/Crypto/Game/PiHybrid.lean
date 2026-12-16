@@ -7,25 +7,32 @@ Authors: Abdulrahman Diaa, Karn Seth
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Probabilistic.Vector
 public import CslibFrontier.Crypto.Game.Hybrid
 public import CslibFrontier.Languages.Probabilistic.Vector
-import CslibFrontier.Crypto.Game.Mixture
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Parallel `OracleComp.pi` Hybrid Steps and Uniform Game Averaging
+# Parallel `OracleComp.pi` Hybrid Steps
 
 Shared concrete-security helpers for multi-coordinate (`OracleComp.pi`) hybrid arguments and
-uniform-key averaging of `Game.advantage`:
+their strict-PPT certification.
+
+## Main definitions
 
 * `Cslib.Crypto.Game.piSlotDistinguisher`: single-slot distinguisher embedding a challenge draw at
   coordinate `j : Fin m` inside `Game.hybridFamily real ideal j.val`.
+
+## Main results
+
 * `Cslib.Crypto.Game.advantage_pi_le_sum`: concrete `m`-slot parallel hybrid inequality bounding
   `Game.advantage` between `OracleComp.pi real >>= D` and `OracleComp.pi ideal >>= D` by the sum
   of single-slot advantages against `piSlotDistinguisher`.
-* `Cslib.Crypto.Game.advantage_bind_uniformOfFintype_le_avg`: averaging bound for `Game.advantage`
-  over `PMF.uniformOfFintype α`, specializing `Game.coe_advantage_bind_le_tsum` from
-  `CslibFrontier/Crypto/Game/Mixture.lean`.
+* `Cslib.Crypto.Game.isPPTOn_piSlotDistinguisher`: strict-PPT efficiency certificate for
+  `piSlotDistinguisher` on fixed-length `Fin m → β` tuples under `encFinFn`.
 -/
 
 public section
@@ -79,20 +86,40 @@ theorem advantage_pi_le_sum {m : ℕ} {α : Fin m → Type}
   rw [eval_piSlotDistinguisher, eval_piSlotDistinguisher,
     Game.update_hybridFamily_real real ideal j, Game.update_hybridFamily_ideal real ideal j]
 
-/-- Averaging bound for `Game.advantage` over a uniform finite draw: the distinguishing advantage
-between `(PMF.uniformOfFintype α).bind f` and `(PMF.uniformOfFintype α).bind g` is at most the
-average of the pointwise advantages `Game.advantage (f a) (g a)` (specializing
-`Game.coe_advantage_bind_le_tsum`). -/
-theorem advantage_bind_uniformOfFintype_le_avg {α : Type*} [Fintype α] [Nonempty α]
-    (f g : α → Game) :
-    Game.advantage ((PMF.uniformOfFintype α).bind f) ((PMF.uniformOfFintype α).bind g) ≤
-      (∑ a : α, Game.advantage (f a) (g a)) / Fintype.card α := by
-  rw [← ENNReal.coe_le_coe]
-  refine (Game.coe_advantage_bind_le_tsum (PMF.uniformOfFintype α) f g).trans_eq ?_
-  rw [tsum_fintype, ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), div_eq_mul_inv,
-    mul_comm]
-  push_cast
-  rw [Finset.mul_sum]
-  exact Finset.sum_congr rfl fun a _ => by rw [PMF.uniformOfFintype_apply]
+/-- Strict-PPT efficiency certificate for `piSlotDistinguisher` on fixed-length `Fin m → β`
+tuples under `encFinFn m encB`. -/
+theorem isPPTOn_piSlotDistinguisher {γ β : Type} {m : ℕ}
+    {encIn : γ ↪ List Bool} {encB : β ↪ List Bool}
+    {real ideal : Fin m → γ → ProbComp β}
+    {D : γ × (Fin m → β) → ProbComp Bool}
+    {x : γ → β}
+    (hreal : ∀ i, IsPPTOn encIn encB (real i))
+    (hideal : ∀ i, IsPPTOn encIn encB (ideal i))
+    (hD : IsPPTOn (Turing.MultiTapeTM.encProd encIn (Turing.MultiTapeTM.encFinFn m encB))
+      Turing.MultiTapeTM.encBool D)
+    (hx : Turing.MultiTapeTM.ComputableInPolyTime x encIn encB) (j : Fin m) :
+    IsPPTOn encIn Turing.MultiTapeTM.encBool fun a =>
+      piSlotDistinguisher (fun i => real i a) (fun i => ideal i a)
+        (fun xs => D (a, xs)) j (x a) := by
+  let f : Fin m → γ → ProbComp β := fun i a =>
+    if i.val < j.val then ideal i a else real i a
+  have hf : ∀ i, IsPPTOn encIn encB (f i) := fun i => by
+    dsimp only [f]
+    split_ifs
+    · exact hideal i
+    · exact hreal i
+  have hpi := IsPPTOn.pi hf
+  have hupd : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun p : γ × (Fin m → β) => (p.1, Function.update p.2 j (x p.1)))
+      (Turing.MultiTapeTM.encProd encIn (Turing.MultiTapeTM.encFinFn m encB))
+      (Turing.MultiTapeTM.encProd encIn (Turing.MultiTapeTM.encFinFn m encB)) :=
+    Turing.MultiTapeTM.ComputableInPolyTime.pair (by realize_ppt)
+      (Turing.MultiTapeTM.ComputableInPolyTime.finFn fun i => by
+        by_cases h : i = j
+        · subst h
+          simpa only [Function.update_self, Function.comp_def] using hx.comp (by realize_ppt)
+        · simpa only [Function.update_of_ne h, Function.comp_def] using
+            (Turing.MultiTapeTM.ComputableInPolyTime.finFn_apply encB i).comp (by realize_ppt))
+  exact hpi.bind_pair (hD.preprocess hupd)
 
 end Cslib.Crypto.Game

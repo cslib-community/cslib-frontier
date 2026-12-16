@@ -16,33 +16,30 @@ import CslibFrontier.Languages.Probabilistic.Norm
 # Abstract Batched 1-out-of-2 Base-OT Interface
 
 Definitions only: provides the schedule-independent batched `d`-instance 1-out-of-2 oblivious
-transfer interface (`BaseOTResult`, `BaseOTScheme`, `idealBaseOTScheme`,
-`BaseOTScheme.corruptSenderAdv`, `BaseOTScheme.corruptReceiverAdv`) and its 2-message
-Receiver-first specialization (`TwoMsgBaseOTScheme`, `TwoMsgBaseOTScheme.toBaseOTScheme`), allowing
-downstream VOLE and MPC protocols to abstract over ideal hybrids, 2-message KEM-based OTs
-(`CslibFrontier.Crypto.Protocols.OT.BaseOTFromKEM`), and `MPC.Protocol` batched-OT realizations
-(`CslibFrontier.Crypto.Protocols.OT.BaseOTFromMPC`) without pulling KEM or MPC composition modules
-into their public import cone.
+transfer interface (`BaseOTResult`, `BaseOTScheme`, `BaseOTScheme.corruptSenderAdvantage`,
+`BaseOTScheme.corruptReceiverAdvantage`) and its 2-message Receiver-first specialization
+(`TwoMsgBaseOTReceiverTranscript`, `TwoMsgBaseOTScheme`, `TwoMsgBaseOTScheme.toBaseOTScheme`),
+allowing downstream VOLE and MPC protocols (tracked under #13167) to abstract over 2-message
+KEM-based OTs (`CslibFrontier.Crypto.Protocols.OT.BaseOTFromKEM`) and other batched-OT
+realizations without pulling KEM or MPC composition modules into their public import cone.
 
 `BaseOTScheme` sits above `MPC.Protocol` rather than replacing it: `MPC.Protocol` fixes up-front
 coin sampling (`sampleCoins`) and deterministic transitions, whereas `Cslib.Crypto.KEM.encaps` is a
-`ProbComp` invoked on a received public key. Any `MPC.Protocol` realizing
-`MPC.batchOTFunctionality` lifts into `BaseOTScheme` via `BaseOTScheme.ofMPCProtocol` in
-`CslibFrontier/Crypto/Protocols/OT/BaseOTFromMPC.lean`, while
-`BaseOTScheme.toOuterMeasure_chosen_ne_le` is the direct `closeTo_pure_iff` projection of
-`BaseOTScheme.correct`.
+`ProbComp` invoked on a received public key. `BaseOTScheme.toOuterMeasure_chosen_ne_le` is the
+direct `closeTo_pure_iff` projection of `BaseOTScheme.correct`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.OT.BaseOTResult`, `Cslib.Crypto.Protocols.OT.BaseOTScheme`,
-  `Cslib.Crypto.Protocols.OT.idealBaseOTScheme`: abstract `d`-instance 1-out-of-2 Base-OT
-  interface with general `failProb` (`toOuterMeasure_chosen_ne_le`) and its ideal hybrid.
-* `Cslib.Crypto.Protocols.OT.BaseOTScheme.corruptSenderAdv`,
-  `Cslib.Crypto.Protocols.OT.BaseOTScheme.corruptReceiverAdv`: semi-honest distinguishing
+* `Cslib.Crypto.Protocols.OT.BaseOTResult`, `Cslib.Crypto.Protocols.OT.BaseOTScheme`: abstract
+  `d`-instance 1-out-of-2 Base-OT interface with general `failProb`
+  (`toOuterMeasure_chosen_ne_le`).
+* `Cslib.Crypto.Protocols.OT.BaseOTScheme.corruptSenderAdvantage`,
+  `Cslib.Crypto.Protocols.OT.BaseOTScheme.corruptReceiverAdvantage`: semi-honest distinguishing
   advantages against a corrupted OT-Sender and a corrupted OT-Receiver.
-* `Cslib.Crypto.Protocols.OT.TwoMsgBaseOTScheme`,
+* `Cslib.Crypto.Protocols.OT.TwoMsgBaseOTReceiverTranscript`,
+  `Cslib.Crypto.Protocols.OT.TwoMsgBaseOTScheme`,
   `Cslib.Crypto.Protocols.OT.TwoMsgBaseOTScheme.toBaseOTScheme`: 2-message Receiver-first
-  Base-OT interface retaining declared receiver state.
+  Base-OT interface retaining the declared receiver state `StR`.
 -/
 
 public section
@@ -84,17 +81,8 @@ theorem BaseOTScheme.toOuterMeasure_chosen_ne_le {d : ℕ} {Msg TrS TrR : Type}
   have h := closeTo_pure_iff.mp (ot.correct m γ)
   rwa [PMF.toOuterMeasure_map_apply] at h
 
-/-- Ideal `d`-instance 1-out-of-2 Base-OT hybrid (`TrS = TrR = Unit`, `failProb = 0`) for
-hybrid-model reductions and non-vacuity witnesses. -/
-@[expose] def idealBaseOTScheme (d : ℕ) (Msg : Type) : BaseOTScheme d Msg Unit Unit where
-  exec m γ := pure ⟨(), fun i => m i (γ i), ()⟩
-  failProb := 0
-  correct _ _ := by
-    simp only [ProbComp.eval_pure, PMF.pure_map, ENNReal.coe_zero]
-    exact CloseTo.refl _
-
 /-- Semi-honest distinguishing advantage against a corrupted OT-Sender (`m` known, hiding `γ`). -/
-@[expose] noncomputable def BaseOTScheme.corruptSenderAdv {d : ℕ} {Msg TrS TrR : Type}
+@[expose] noncomputable def BaseOTScheme.corruptSenderAdvantage {d : ℕ} {Msg TrS TrR : Type}
     (ot : BaseOTScheme d Msg TrS TrR) (simS : (Fin d → Bool → Msg) → ProbComp TrS)
     (m : Fin d → Bool → Msg) (γ : Fin d → Bool)
     (D : TrS × (Fin d → Msg) → ProbComp Bool) : ℝ≥0 :=
@@ -104,13 +92,24 @@ hybrid-model reductions and non-vacuity witnesses. -/
 
 /-- Semi-honest distinguishing advantage against a corrupted OT-Receiver (`γ` and chosen
 messages known, hiding unchosen messages). -/
-@[expose] noncomputable def BaseOTScheme.corruptReceiverAdv {d : ℕ} {Msg TrS TrR : Type}
+@[expose] noncomputable def BaseOTScheme.corruptReceiverAdvantage {d : ℕ} {Msg TrS TrR : Type}
     (ot : BaseOTScheme d Msg TrS TrR) (simR : (Fin d → Bool) → (Fin d → Msg) → ProbComp TrR)
     (m : Fin d → Bool → Msg) (γ : Fin d → Bool)
     (D : (Fin d → Msg) × TrR → ProbComp Bool) : ℝ≥0 :=
   Game.advantage
     (ProbComp.eval (ot.exec m γ >>= fun res => D (res.chosen, res.receiverTranscript)))
     (ProbComp.eval (simR γ (fun i => m i (γ i)) >>= fun trR => D (fun i => m i (γ i), trR)))
+
+/-- Declared OT-Receiver transcript of a 2-message Receiver-first Base-OT: the receiver's declared
+local state `state : StR` alongside both protocol messages `(msg1, msg2)`. -/
+@[ext] structure TwoMsgBaseOTReceiverTranscript (Msg1 StR Msg2 : Type) where
+  /-- Receiver's declared state output by `recvFlight1` (omits internal `ProbComp` coins). -/
+  state : StR
+  /-- First protocol message sent by the OT-Receiver. -/
+  msg1 : Msg1
+  /-- Second protocol message returned by the OT-Sender. -/
+  msg2 : Msg2
+  deriving DecidableEq
 
 /-- A 2-message (1-round) Receiver-first `d`-instance 1-out-of-2 Base-OT scheme: the OT-Receiver
 sends `msg1` while retaining `stR`, the OT-Sender replies `msg2`, and the OT-Receiver locally
@@ -134,24 +133,26 @@ structure TwoMsgBaseOTScheme (d : ℕ) (Msg Msg1 StR Msg2 : Type) where
       (PMF.pure fun i => m i (γ i)) (failProb : ℝ≥0∞)
 
 /-- View a 2-message Receiver-first Base-OT as a `BaseOTScheme` whose OT-Sender transcript is the
-incoming flight `Msg1` (omitting the sender's locally generated flight-2 randomness and reply
-`Msg2`) and whose OT-Receiver transcript is `StR × Msg1 × Msg2` (retaining full semi-honest
-receiver state). -/
+incoming flight `Msg1` (omitting the sender's locally generated `sendFlight2` coins and reply
+`Msg2`) and whose OT-Receiver transcript is `TwoMsgBaseOTReceiverTranscript Msg1 StR Msg2`
+(retaining only the declared receiver state `StR`; internal `ProbComp` coins of `recvFlight1` are
+omitted). -/
 @[expose] noncomputable def TwoMsgBaseOTScheme.toBaseOTScheme {d : ℕ} {Msg Msg1 StR Msg2 : Type}
     (ot : TwoMsgBaseOTScheme d Msg Msg1 StR Msg2) :
-    BaseOTScheme d Msg Msg1 (StR × Msg1 × Msg2) where
+    BaseOTScheme d Msg Msg1 (TwoMsgBaseOTReceiverTranscript Msg1 StR Msg2) where
   exec m γ := do
     let (msg1, stR) ← ot.recvFlight1 γ
     let msg2 ← ot.sendFlight2 m msg1
-    return ⟨msg1, ot.recvFinalize stR msg2, (stR, msg1, msg2)⟩
+    return ⟨msg1, ot.recvFinalize stR msg2, ⟨stR, msg1, msg2⟩⟩
   failProb := ot.failProb
   correct m γ := by
     have hEq :
         (ProbComp.eval do
           let (msg1, stR) ← ot.recvFlight1 γ
           let msg2 ← ot.sendFlight2 m msg1
-          return (⟨msg1, ot.recvFinalize stR msg2, (stR, msg1, msg2)⟩ :
-            BaseOTResult d Msg Msg1 (StR × Msg1 × Msg2))).map BaseOTResult.chosen =
+          return (⟨msg1, ot.recvFinalize stR msg2, ⟨stR, msg1, msg2⟩⟩ :
+            BaseOTResult d Msg Msg1 (TwoMsgBaseOTReceiverTranscript Msg1 StR Msg2))).map
+            BaseOTResult.chosen =
         ProbComp.eval do
           let (msg1, stR) ← ot.recvFlight1 γ
           let msg2 ← ot.sendFlight2 m msg1

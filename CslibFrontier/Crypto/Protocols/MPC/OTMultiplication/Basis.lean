@@ -29,8 +29,6 @@ arbitrary field bases over characteristic-2 extension fields):
 * `Cslib.Crypto.Protocols.MPC.otMul2Basis_correct`: exact additive reconstruction
   `(∑ i, r i) + (∑ i, otMul2BasisPairs basis a r i (bits i))`
   `= a * ∑ i, if bits i then basis i else 0`.
-* `Cslib.Crypto.Protocols.MPC.otMul2BasisPairs_maskEquiv`: applying `otMul2BasisPairs` to
-  `otMul2BasisMaskEquiv basis a bits t` recovers `t`.
 * `Cslib.Crypto.Protocols.MPC.otMul2Basis_share0_maskEquiv`: sum of the inverted mask vector under
   `otMul2BasisMaskEquiv`.
 -/
