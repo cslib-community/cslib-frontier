@@ -4113,7 +4113,6 @@ register_result "kolaitis-vardi-zero-one-law" where
     { paper := KolaitisVardi1992, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    Cslib.Logic.FO.infinitary_zero_one_law_of_finset,
     Cslib.Logic.FO.graph.isPebbleBackAndForth_of_satisfies_extensionAxiom_lt,
     Cslib.Logic.FO.graph.binomialRandom_infinitary_zero_one_law,
     Cslib.Logic.FO.graph.tendsto_binomialRandom_real_infinitary_one_iff_radoGraph,
@@ -4130,19 +4129,29 @@ register_result "kolaitis-vardi-zero-one-law" where
     Cslib.Logic.FO.Relational.tendsto_infinitaryProb_bernoulliStructure_one_iff_uniformStructure,
     Cslib.Logic.FO.Relational.not_exists_infinitaryFormula_even_card
   ]
+  corollaries := [
+    Cslib.Logic.FO.infinitary_zero_one_law_of_finset
+  ]
   scope := "Closed formulas of the k-variable infinitary logic L^k_∞ω (at any disjunction index \
     universe w and any quantifier depth) over Mathlib's language of graphs under G(Fin n, p) \
     (0 < p < 1) and G(n, 1/2), and over finite relational vocabularies with no nullary symbols \
-    under uniformStructure n and bernoulliStructure p n (0 < p R < 1). Because moving one of k \
+    under uniformStructure n and bernoulliStructure p n (0 < p R < 1). The listed corollary \
+    infinitary_zero_one_law_of_finset is a transfer step, not the 0-1 law: for any measures it \
+    assumes a finite set of almost-sure sentences whose nonempty finite models are all k-pebble \
+    back-and-forth equivalent to one structure. Because moving one of k \
     pebbles leaves at most k - 1 fixed pebbles, the finitely many extension axioms of arity \
     strictly below k make PartialIsoOn a k-pebble back-and-forth invariant. In G(Fin n, p), the \
     limit is 1 iff the sentence holds in SimpleGraph.radoGraph (independent of p), yielding \
     almost-sure connectivity as a corollary of L^3_∞ω definability. KolaitisVardi1992 is cited \
     for the uniform L^k_∞ω 0-1 law; the constant-probability G(Fin n, p) and per-symbol \
     bernoulliStructure extensions combine their pebble-game argument with the repository's \
-    constant-probability extension bounds. Fixed-point 0-1 laws (not needed separately once \
-    FO(LFP) embeds into L^ω_∞ω, which is not yet formalized), probabilities depending on n, and \
-    unlabelled structures are not covered."
+    constant-probability extension bounds. The theorems listed here do not include the 0-1 laws \
+    for FO(LFP), FO(PFP), FO(TC) and FO(DTC). Those are proved in ZeroOneLaw.FixedPoint, for \
+    closed sentences under G(n, 1/2) and under uniformStructure n for the same vocabularies. \
+    They rest on embeddings into L^ω_∞ω for relational languages, which preserve truth on all \
+    structures for FO(PFP), FO(TC) and FO(DTC), and on finite structures for FO(LFP) \
+    (LFP.realize_toInfinitarySentence). Probabilities depending on n and unlabelled structures \
+    are not covered."
 
 register_result "buchi-elgot-trakhtenbrot" where
   title := "Büchi–Elgot–Trakhtenbrot: MSO-definable languages are the regular languages"
@@ -4374,7 +4383,8 @@ register_result "cai-furer-immerman-graphs" where
     the infinite (k + 1)-pebble bijective game on cfiEven k and cfiOdd k, so they agree on all \
     C^(k+1) and FO^(k+1) sentences and have identical d-WL histograms in every round for all \
     d ≤ k. Using K_(2k+4) avoids degree-3 expanders at the cost of graphs of size exponential \
-    in k rather than O(k); the linear-size expander lower bound is not formalized."
+    in k rather than O(k). The lower bound with k linear in the number of vertices, over \
+    bounded-degree expander base graphs, is in cai-furer-immerman-linear-width."
 
 register_result "infinitary-fo-pebble-games" where
   title := "Pebble-game characterizations and expressiveness of L^k_∞ω and C^k_∞ω"
@@ -4663,8 +4673,9 @@ register_result "cai-furer-immerman-isomorphism" where
     without vertex colors. Twisting f along an edge of K_m yields an isomorphic graph, and for \
     3 ≤ m two graphs cfiGraph m f and cfiGraph m g are isomorphic iff ∑ v, f v = ∑ v, g v; in \
     particular cfiEven k and cfiOdd k over K_(2k+4) are non-isomorphic. Indistinguishability \
-    in C^(k+1) and k-WL is in cai-furer-immerman-graphs; expander base graphs of size O(k) are \
-    not formalized."
+    in C^(k+1) and k-WL is in cai-furer-immerman-graphs. Only complete base graphs are covered \
+    here; the family over bounded-degree expander base graphs is in \
+    cai-furer-immerman-linear-width."
 
 register_result "native-sublinear-time-collapse" where
   title := "Sublinear native algorithms have constant runtime"
@@ -5052,8 +5063,8 @@ register_result "chaitin-incompleteness" where
     an additive constant worse than every partial recursive decoder. Formal systems are r.e. \
     predicates on Primcodable sentences with a computable reading of n <= C(x), and soundness \
     is a hypothesis. The quantitative bound is C(encode e) + c for a code e semi-deciding the \
-    collection. Prefix-free complexity, Chaitin's Omega and logic-level theories are not \
-    formalized."
+    collection. That some true statement is missing is proved for infinite types. Prefix-free \
+    complexity, Chaitin's Omega and logic-level theories are not formalized."
 
 register_result "goldreich-kolmogorov-universal" where
   title := "Kolmogorov complexity with respect to a universal machine"
@@ -5915,7 +5926,9 @@ register_result "randomized-marking-paging" where
     |s₀| ≤ k over any [DecidableEq α] page type. Local adaptations relative to \
     arXiv:cs/0205038v1 Section 3: allows arbitrary page types α, initializes from any |s₀| ≤ k \
     via non-evicting warmup while |cache| < k, and bounds clean requests by 2 * OPT directly \
-    against arbitrary (not necessarily lazy) valid offline schedules."
+    against arbitrary demand-paging offline schedules, which may evict several pages on a \
+    miss. Offline schedules that prefetch, charged per page loaded, reduce to these by \
+    Paging.exists_validSchedule_scheduleCost_le."
 
 
 register_result "quantum-weighted-adversaries" where
@@ -7844,7 +7857,8 @@ register_result "dh-anonymous-key-exchange-iff-cdh" where
     hA = x·g and hB = y·g, and output x·hB and y·hA. Correctness and honest-party efficiency \
     are proved on the same protocol in KeyExchange.lean (dhKeyExchangeProb_correct and \
     isPPTOn_dhExecutionProb). AnonKESecure (Attack Game 10.1 and Definition 10.1, p. 400, \
-    called 'secure against an eavesdropper' in the book) requires every uniform strict PPT \
+    called 'secure against an eavesdropper' in the book) admits a PPT guesser (for example, \
+    returning the public Alice share) and requires every uniform strict PPT \
     KeyGuesser reading (1^n, transcript) to guess Alice's key with negligible probability; \
     F.CDH setup is Attack Game 10.5 and Definition 10.7 (pp. 409–410, asymptotic form with \
     Section 10.5.2, pp. 413–414). advantage_anonKEGame_dhKeyExchangeProb_cdhGame_le bounds \

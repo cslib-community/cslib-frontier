@@ -10,7 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridBounds
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Degree
+import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridArcs
+import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridClauseContacts
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridReturnContacts
+import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridTransferContacts
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.Range
 import Mathlib.Data.List.GetD
@@ -20,13 +23,20 @@ import Mathlib.Data.List.GetD
 
 The concrete route families rule out singleton routes. The exact endpoint lookups and
 nonzero outdegrees reduce certification of the drawing to its pairwise route contacts.
-The closing route occurs at a unique index and already has the required contacts.
+The closing route, inter-clause bridges, and transfers between the clause, relay and
+variable regions occur at unique indices and already have the required contacts.
+Clause-cap arcs also have unique indices and the required contacts.
 
 ## Main results
 
 * `directedGraph_loopless`: every numbered arc joins distinct vertices.
 * `gridDrawing_existsUnique_hostReturn`: exactly one edge occurrence uses the closing route.
-* `gridDrawing_planar_of_routeContacts`: endpoint contacts of distinct non-closing routes
+* `gridDrawing_existsUnique_relayToStations`: the lower transfer also occurs exactly once
+  when the formula has a clause.
+* `gridDrawing_existsUnique_clauseBridge`: each inter-clause bridge occurs exactly once.
+* `gridDrawing_existsUnique_clauseTurn`: the turn to the first relay occurs exactly once
+  when the formula has a clause.
+* `gridDrawing_planar_of_routeContacts`: endpoint contacts of the remaining listed route pairs
   suffice for a planar orthogonal drawing of the numbered graph.
 -/
 
@@ -268,28 +278,53 @@ private theorem gridDrawing_position_inj (F : Formula n) {u v : ℕ}
   rw [List.getElem?_eq_getElem hi, List.getElem?_eq_getElem hj, Option.some.injEq] at h
   exact nodup.getElem_inj_iff.mp h
 
-private theorem directedGraph_count_hostReturn (F : Formula n) :
-    (directedGraph F).edges.countP (fun e => e.1 == hostReturnSource F) = 1 := by
+private theorem directedGraph_count_base_source (F : Formula n)
+    (src : Fin (Numbering.baseNumbering F.length (relayNames F).length n).size)
+    (basic : (Base.base F.length (relayNames F).length n).enabled
+      ((Numbering.baseNumbering F.length (relayNames F).length n).decode src) false = true)
+    (alternate : (Base.base F.length (relayNames F).length n).enabled
+      ((Numbering.baseNumbering F.length (relayNames F).length n).decode src) true = false) :
+    (directedGraph F).edges.countP (fun e => e.1 == src.val) = 1 := by
   let g := Base.base F.length (relayNames F).length n
   let a := Numbering.baseNumbering F.length (relayNames F).length n
-  have size : a.size = hostReturnSource F + 1 := Numbering.base_size _ _ _
-  let src : Fin a.size := ⟨a.size - 1, by omega⟩
   let u := a.decode src
   let v := (numbering F).encode ((routedGraph F).original u)
-  have label : v.val = hostReturnSource F := by
-    have h : v.val = src.val := (Numbering.program_old_val _ _ _ _ u).trans
-      (congrArg Fin.val (a.right src))
-    change v.val = a.size - 1 at h
-    omega
+  have label : v.val = src.val := (Numbering.program_old_val _ _ _ _ u).trans
+    (congrArg Fin.val (a.right src))
   have flags (b : Bool) : (numberedGraph F).enabled v b = g.enabled u b := by
     change (routedGraph F).graph.enabled ((numbering F).decode v) b = _
     rw [(numbering F).left]
     exact SlotGraph.patchProgram_enabled _ _ _ _ _
-  obtain ⟨basic, _, alternate⟩ := Numbering.baseReturn_basic F.length (relayNames F).length n
   have basic' : (numberedGraph F).enabled v false = true := (flags false).trans basic
   have alternate' : (numberedGraph F).enabled v true = false := (flags true).trans alternate
   rw [← label, Degree.directedGraph_count_outgoing]
   simp [basic', alternate']
+
+private theorem directedGraph_count_hostReturn (F : Formula n) :
+    (directedGraph F).edges.countP (fun e => e.1 == hostReturnSource F) = 1 := by
+  let a := Numbering.baseNumbering F.length (relayNames F).length n
+  have size : a.size = hostReturnSource F + 1 := Numbering.base_size _ _ _
+  let src : Fin a.size := ⟨a.size - 1, by omega⟩
+  obtain ⟨basic, _, alternate⟩ := Numbering.baseReturn_basic F.length (relayNames F).length n
+  have label : src.val = hostReturnSource F := by
+    change a.size - 1 = _
+    omega
+  simpa only [label] using directedGraph_count_base_source F src basic alternate
+
+private theorem directedGraph_count_relayToStations (F : Formula n)
+    (h : 0 < (relayNames F).length) :
+    (directedGraph F).edges.countP (fun e => e.1 == relayToStationsSource F) = 1 := by
+  let station : Fin (relayNames F).length := ⟨(relayNames F).length - 1, by omega⟩
+  let a := Numbering.baseNumbering F.length (relayNames F).length n
+  let src : Fin a.size := ⟨24 * F.length + 2 * station.val + 1, by
+    rw [show a.size = _ from Numbering.base_size _ _ _]
+    have := station.isLt
+    omega⟩
+  obtain ⟨basic, _, alternate⟩ := Numbering.baseRelayBridge_basic (m := F.length) (n := n) station
+  have label : src.val = relayToStationsSource F := by
+    dsimp only [src, station, relayToStationsSource]
+    omega
+  simpa only [label] using directedGraph_count_base_source F src basic alternate
 
 private theorem GridSourceRoute.eq_hostReturn_of_source {F : Formula n} {r : Route}
     (kind : GridSourceRoute F (hostReturnSource F) r) : r = hostReturn F := by
@@ -317,17 +352,57 @@ private theorem GridSourceRoute.eq_hostReturn_of_source {F : Formula n} {r : Rou
     rw [Numbering.base_size] at label
     omega
 
-/-- Exactly one listed edge occurrence uses the closing route. The return's source
-has one enabled slot, even though the graph encoding preserves slot multiplicities. -/
-theorem gridDrawing_existsUnique_hostReturn (F : Formula n) :
-    ∃! i : Fin (directedGraph F).edges.length,
-      (gridDrawing F).routes.getD i.val [] = hostReturn F := by
-  obtain ⟨i, source, unique⟩ := List.existsUnique_fin_of_countP_eq_one
-    (directedGraph_count_hostReturn F)
-  have label : (directedGraph F).edges[i.val].1 = hostReturnSource F := beq_iff_eq.mp source
+private theorem GridSourceRoute.eq_relayToStations_of_source {F : Formula n}
+    (relays : 0 < (relayNames F).length) {r : Route}
+    (kind : GridSourceRoute F (relayToStationsSource F) r) : r = relayToStations F := by
+  generalize label : relayToStationsSource F = u at kind
+  dsimp only [relayToStationsSource] at label
+  cases kind with
+  | clause c i _ =>
+    have := c.isLt
+    have := i.isLt
+    omega
+  | station v positive exit _ =>
+    rw [Numbering.branchNumber_signedVariable] at label
+    omega
+  | column _ _ before _ _ i _ | fan _ before _ _ i _ | complement _ before _ _ i _ =>
+    dsimp only [tileVertexLabel] at label
+    rw [Numbering.base_size] at label
+    omega
+  | relay station exit route =>
+    have final : exit = true ∧ station.val + 1 = (relayNames F).length := by
+      cases exit
+      · simp only [Bool.toNat_false, Nat.add_zero] at label
+        omega
+      · simp only [Bool.toNat_true] at label
+        exact ⟨rfl, by omega⟩
+    obtain ⟨rfl, atEnd⟩ := final
+    cases route with
+    | bridge j lane near source =>
+      have beforeColumnEnd : station.val + 1 < (j.val + 1) * (3 * F.length) := by
+        rw [source, Nat.add_mul, Nat.one_mul]
+        split <;> omega
+      have bound := Nat.mul_le_mul_right (3 * F.length) (Nat.succ_le_of_lt j.isLt)
+      rw [← relay_count F] at bound
+      exact ((beforeColumnEnd.trans_le bound).ne atEnd).elim
+    | turn j next source =>
+      have positive : 0 < 3 * F.length := by
+        rw [relay_count F] at relays
+        exact Nat.pos_of_mul_pos_left relays
+      have rest := Nat.mul_lt_mul_of_pos_right next positive
+      rw [← source, ← relay_count F] at rest
+      exact (rest.ne atEnd).elim
+    | toStations => rfl
+
+private theorem gridDrawing_existsUnique_of_source_count (F : Formula n) {source : ℕ} {r : Route}
+    (count : (directedGraph F).edges.countP (fun e => e.1 == source) = 1)
+    (identify : ∀ s, GridSourceRoute F source s → s = r) :
+    ∃! i : Fin (directedGraph F).edges.length, (gridDrawing F).routes.getD i.val [] = r := by
+  obtain ⟨i, atSource, unique⟩ := List.existsUnique_fin_of_countP_eq_one count
+  have label : (directedGraph F).edges[i.val].1 = source := beq_iff_eq.mp atSource
   have kind := (gridDrawing_route F i.isLt).2.2.2.2
   rw [label] at kind
-  have route := kind.eq_hostReturn_of_source
+  have route := identify _ kind
   refine ⟨i, route, fun j hj => unique j (beq_iff_eq.mpr ?_)⟩
   obtain ⟨hi, _⟩ := directedGraph_endpoints_declared F (List.getElem_mem i.isLt)
   obtain ⟨hj', _⟩ := directedGraph_endpoints_declared F (List.getElem_mem j.isLt)
@@ -338,21 +413,212 @@ theorem gridDrawing_existsUnique_hostReturn (F : Formula n) :
   have same := gridDrawing_position_inj F hj' hi (Option.some.inj (headJ.symm.trans headI))
   exact same.trans label
 
-/-- A planar drawing follows from endpoint contacts for distinct listed routes other
-than the closing route. The closing-route case and vertex avoidance follow from the
-concrete layout and the existence of an outgoing edge at each vertex. -/
+/-- Exactly one listed edge occurrence uses the closing route. The return's source
+has one enabled slot, even though the graph encoding preserves slot multiplicities. -/
+theorem gridDrawing_existsUnique_hostReturn (F : Formula n) :
+    ∃! i : Fin (directedGraph F).edges.length,
+      (gridDrawing F).routes.getD i.val [] = hostReturn F :=
+  gridDrawing_existsUnique_of_source_count F (directedGraph_count_hostReturn F)
+    fun _ kind => kind.eq_hostReturn_of_source
+
+/-- When a clause is present, exactly one listed edge occurrence uses the lower transfer. -/
+theorem gridDrawing_existsUnique_relayToStations (F : Formula n) (nonempty : F ≠ []) :
+    ∃! i : Fin (directedGraph F).edges.length,
+      (gridDrawing F).routes.getD i.val [] = relayToStations F := by
+  have hlen := List.length_pos_iff.mpr nonempty
+  have relays : 0 < (relayNames F).length := by
+    rw [relay_count F, columns_eq F]
+    positivity
+  exact gridDrawing_existsUnique_of_source_count F (directedGraph_count_relayToStations F relays)
+    fun _ kind => kind.eq_relayToStations_of_source relays
+
+private theorem directedGraph_count_clauseExit (F : Formula n) (a : Fin F.length) :
+    (directedGraph F).edges.countP (fun e => e.1 == 24 * a.val + 17) = 1 := by
+  let num := Numbering.baseNumbering F.length (relayNames F).length n
+  let src : Fin num.size := ⟨24 * a.val + 17, by
+    rw [show num.size = _ from Numbering.base_size _ _ _]
+    have := a.isLt
+    omega⟩
+  obtain ⟨basic, _, alternate⟩ :=
+    Numbering.baseClauseBridge_basic (r := (relayNames F).length) (n := n) a
+  exact directedGraph_count_base_source F src basic alternate
+
+private theorem capGraph_source_ne_exit {e : ℕ × ℕ} (mem : e ∈ ThreeOr.capGraph.edges) :
+    e.1 ≠ 17 := by
+  rw [ThreeOr.capGraph_edges] at mem
+  obtain ⟨u, _, arcs⟩ := List.mem_flatMap.mp mem
+  obtain ⟨v, near, eq⟩ := List.mem_map.mp arcs
+  have h := (ThreeOr.mem_capNext_iff u v).mp near
+  rw [← eq]
+  exact fun hu => h.1 (Fin.ext hu)
+
+private theorem GridSourceRoute.eq_clauseConnector_of_source {F : Formula n}
+    (a : Fin F.length) {r : Route} (kind : GridSourceRoute F (24 * a.val + 17) r) :
+    r = if a.val + 1 < F.length then clauseBridge a.val else clauseTurn a.val := by
+  generalize label : 24 * a.val + 17 = u at kind
+  have ha := a.isLt
+  cases kind with
+  | clause c i route =>
+    have hi := i.isLt
+    have same : c = a := Fin.ext (by omega)
+    subst c
+    have exit : i.val = 17 := by omega
+    cases route with
+    | cap _ k source =>
+      exact (capGraph_source_ne_exit (List.getElem_mem k.isLt) (source.trans exit)).elim
+    | bridge next => rw [ite_eq_left next]
+    | turn last => rw [ite_eq_right (by omega)]
+    | arm literal _ _ _ _ _ _ _ _ =>
+      have ne : ∀ l : Fin 3, (ThreeOr.site l).val ≠ 17 := by decide
+      exact (ne literal exit).elim
+  | relay _ _ _ => omega
+  | station v positive exit _ =>
+    rw [Numbering.branchNumber_signedVariable] at label
+    omega
+  | column _ _ before _ _ i _ | fan _ before _ _ i _ | complement _ before _ _ i _ =>
+    dsimp only [tileVertexLabel] at label
+    rw [Numbering.base_size] at label
+    omega
+
+/-- The bridge from a clause to the next occurs at exactly one listed edge index. -/
+theorem gridDrawing_existsUnique_clauseBridge (F : Formula n) (a : Fin F.length)
+    (next : a.val + 1 < F.length) :
+    ∃! i : Fin (directedGraph F).edges.length,
+      (gridDrawing F).routes.getD i.val [] = clauseBridge a.val :=
+  gridDrawing_existsUnique_of_source_count F (directedGraph_count_clauseExit F a)
+    fun _ kind => (kind.eq_clauseConnector_of_source a).trans (ite_eq_left next)
+
+/-- The upper transfer from the final clause occurs at one listed edge index if a clause exists. -/
+theorem gridDrawing_existsUnique_clauseTurn (F : Formula n) (nonempty : F ≠ []) :
+    ∃! i : Fin (directedGraph F).edges.length,
+      (gridDrawing F).routes.getD i.val [] = clauseTurn (F.length - 1) := by
+  have pos := List.length_pos_iff.mpr nonempty
+  let a : Fin F.length := ⟨F.length - 1, by omega⟩
+  have last : a.val + 1 = F.length := Nat.sub_add_cancel pos
+  exact gridDrawing_existsUnique_of_source_count F (directedGraph_count_clauseExit F a)
+    fun _ kind => (kind.eq_clauseConnector_of_source a).trans (ite_eq_right (by omega))
+
+private theorem gridDrawing_indices_eq_of_clauseCap (F : Formula n) (c : Fin F.length)
+    (k : Fin ThreeOr.capGraph.edges.length) {i j : Fin (directedGraph F).edges.length}
+    (hi : (gridDrawing F).routes.getD i.val [] =
+      (sourceRoute ThreeOr.capGraph (placedClause c.val) k.val).reverse)
+    (hj : (gridDrawing F).routes.getD j.val [] =
+      (sourceRoute ThreeOr.capGraph (placedClause c.val) k.val).reverse) : i = j := by
+  let e := ThreeOr.capGraph.edges[k.val]
+  let u := 24 * c.val + e.1
+  let v := 24 * c.val + e.2
+  let cap := (sourceRoute ThreeOr.capGraph (placedClause c.val) k.val).reverse
+  have listedCap : e ∈ ThreeOr.capGraph.edges := List.getElem_mem k.isLt
+  rw [ThreeOr.capGraph_edges] at listedCap
+  obtain ⟨a, _, ha⟩ := List.mem_flatMap.mp listedCap
+  obtain ⟨b, hb, he⟩ := List.mem_map.mp ha
+  have count : (directedGraph F).edges.countP (· == (u, v)) = 1 := by
+    dsimp only [u, v]
+    rw [← he]
+    exact directedGraph_count_clause_cap_arc F c hb
+  obtain ⟨_, _, unique⟩ := List.existsUnique_fin_of_countP_eq_one count
+  obtain ⟨edge, _, _, head, last, _⟩ := clauseCapRoute_draws_arc F c k
+  rw [← gridDrawing_positions] at head last
+  obtain ⟨hu, hv⟩ := directedGraph_endpoints_declared F edge
+  have identify (t : Fin (directedGraph F).edges.length)
+      (atCap : (gridDrawing F).routes.getD t.val [] = cap) :
+      (directedGraph F).edges[t.val] = (u, v) := by
+    obtain ⟨onU, onV⟩ := directedGraph_endpoints_declared F (List.getElem_mem t.isLt)
+    obtain ⟨start, finish⟩ := gridDrawing_endpoints F t.isLt
+    rw [atCap] at start finish
+    exact Prod.ext
+      (gridDrawing_position_inj F onU hu
+        (Option.some.inj (start.symm.trans (head.trans (gridDrawing_position_lookup F hu)))))
+      (gridDrawing_position_inj F onV hv
+        (Option.some.inj (finish.symm.trans (last.trans (gridDrawing_position_lookup F hv)))))
+  exact (unique i (beq_iff_eq.mpr (identify i hi))).trans
+    (unique j (beq_iff_eq.mpr (identify j hj))).symm
+
+private inductive CheckedRoute (F : Formula n) : Route → Prop
+  | closing : CheckedRoute F (hostReturn F)
+  | transfer (nonempty : F ≠ []) : CheckedRoute F (relayToStations F)
+  | clause (a : Fin F.length) (next : a.val + 1 < F.length) :
+      CheckedRoute F (clauseBridge a.val)
+  | clauseTurn (nonempty : F ≠ []) : CheckedRoute F (Layout.clauseTurn (F.length - 1))
+  | cap (c : Fin F.length) (k : Fin ThreeOr.capGraph.edges.length) :
+      CheckedRoute F (sourceRoute ThreeOr.capGraph (placedClause c.val) k.val).reverse
+
+private theorem CheckedRoute.index_eq {F : Formula n} {r : Route}
+    (checked : CheckedRoute F r) {i j : Fin (directedGraph F).edges.length}
+    (hi : (gridDrawing F).routes.getD i.val [] = r)
+    (hj : (gridDrawing F).routes.getD j.val [] = r) : i = j := by
+  have ofUnique (one : ∃! k : Fin (directedGraph F).edges.length,
+      (gridDrawing F).routes.getD k.val [] = r) : i = j := by
+    obtain ⟨_, _, unique⟩ := one
+    exact (unique i hi).trans (unique j hj).symm
+  cases checked with
+  | closing => exact ofUnique (gridDrawing_existsUnique_hostReturn F)
+  | transfer nonempty => exact ofUnique (gridDrawing_existsUnique_relayToStations F nonempty)
+  | clause a next => exact ofUnique (gridDrawing_existsUnique_clauseBridge F a next)
+  | clauseTurn nonempty => exact ofUnique (gridDrawing_existsUnique_clauseTurn F nonempty)
+  | cap c k => exact gridDrawing_indices_eq_of_clauseCap F c k hi hj
+
+private abbrev SharedRouteEndpoint (r s : Route) (p : ℝ × ℝ) : Prop :=
+  ∃ a : Point, p = realPoint a ∧ (r.head? = some a ∨ r.getLast? = some a) ∧
+    (s.head? = some a ∨ s.getLast? = some a)
+
+private theorem CheckedRoute.contact {F : Formula n} {t : Route}
+    (connector : CheckedRoute F t) {u : ℕ} {r : Route}
+    (kind : GridSourceRoute F u r) (ne : r ≠ t)
+    {p : ℝ × ℝ} (hp : p ∈ support t) (hq : p ∈ support r) : SharedRouteEndpoint r t p := by
+  cases connector with
+  | closing => exact kind.hostReturn_contact ne hp hq
+  | transfer nonempty =>
+    have present : F.isEmpty = false := by cases F <;> simp_all
+    exact kind.relayToStations_contact present ne hp hq
+  | clause a next => exact kind.clauseBridge_contact a next ne hp hq
+  | clauseTurn nonempty =>
+    have pos := List.length_pos_iff.mpr nonempty
+    exact kind.clauseTurn_contact ⟨F.length - 1, by omega⟩ (Nat.sub_add_cancel pos) ne hp hq
+  | cap c k => exact kind.clauseCap_contact c k ne hp hq
+
+private theorem gridDrawing_contact_or_remaining (F : Formula n)
+    {i j : Fin (directedGraph F).edges.length} (ne : i ≠ j) {p : ℝ × ℝ}
+    (hp : p ∈ support ((gridDrawing F).routes.getD i.val []))
+    (hq : p ∈ support ((gridDrawing F).routes.getD j.val [])) :
+    let r := (gridDrawing F).routes.getD i.val []
+    let s := (gridDrawing F).routes.getD j.val []
+    (¬CheckedRoute F r → ¬CheckedRoute F s → SharedRouteEndpoint r s p) →
+      SharedRouteEndpoint r s p := by
+  intro r s other
+  by_cases hr : CheckedRoute F r
+  · have apart : s ≠ r := fun eq => ne (hr.index_eq rfl eq)
+    obtain ⟨a, point, hs, he⟩ := hr.contact (gridDrawing_route F j.isLt).2.2.2.2 apart hp hq
+    exact ⟨a, point, he, hs⟩
+  · by_cases hs : CheckedRoute F s
+    · have apart : r ≠ s := fun eq => hr (eq.symm ▸ hs)
+      exact hs.contact (gridDrawing_route F i.isLt).2.2.2.2 apart hq hp
+    · exact other hr hs
+
+/-- A planar drawing follows from endpoint contacts for the remaining distinct route
+pairs. The clause caps, closing route, inter-clause bridges, and the two transfers used
+for nonempty formulas already have the required contacts. Outgoing edges then give vertex
+avoidance. -/
 theorem gridDrawing_planar_of_routeContacts (F : Formula n)
     (routeContacts : ∀ i < (directedGraph F).edges.length,
       ∀ j < (directedGraph F).edges.length, i ≠ j →
       let r := (gridDrawing F).routes.getD i []
       let s := (gridDrawing F).routes.getD j []
-      r ≠ hostReturn F → s ≠ hostReturn F → ∀ p ∈ support r, p ∈ support s → ∃ a : Point,
+      r ≠ hostReturn F → s ≠ hostReturn F →
+      (F ≠ [] → r ≠ relayToStations F) → (F ≠ [] → s ≠ relayToStations F) →
+      (∀ a : Fin F.length, a.val + 1 < F.length → r ≠ clauseBridge a.val) →
+      (∀ a : Fin F.length, a.val + 1 < F.length → s ≠ clauseBridge a.val) →
+      (F ≠ [] → r ≠ clauseTurn (F.length - 1)) → (F ≠ [] → s ≠ clauseTurn (F.length - 1)) →
+      (∀ (c : Fin F.length) (k : Fin ThreeOr.capGraph.edges.length),
+        r ≠ (sourceRoute ThreeOr.capGraph (placedClause c.val) k.val).reverse) →
+      (∀ (c : Fin F.length) (k : Fin ThreeOr.capGraph.edges.length),
+        s ≠ (sourceRoute ThreeOr.capGraph (placedClause c.val) k.val).reverse) →
+      ∀ p ∈ support r, p ∈ support s → ∃ a : Point,
         p = realPoint a ∧ (r.head? = some a ∨ r.getLast? = some a) ∧
           (s.head? = some a ∨ s.getLast? = some a)) :
     (directedGraph F).IsPlanarOrthogonalDrawing (gridDrawing F) := by
   let G := directedGraph F
   let d := gridDrawing F
-  obtain ⟨closing, _, unique⟩ := gridDrawing_existsUnique_hostReturn F
   have endpoint {i : ℕ} (hi : i < G.edges.length) {a : Point}
       (atEnd : let r := d.routes.getD i []; r.head? = some a ∨ r.getLast? = some a) :
       ∃ v ∈ G.vertices, (v = G.edges[i].1 ∨ v = G.edges[i].2) ∧
@@ -369,21 +635,20 @@ theorem gridDrawing_planar_of_routeContacts (F : Formula n)
         (v = G.edges[j].1 ∨ v = G.edges[j].2) ∧ p = realPoint (G.drawingPosition d v) := by
     let r := d.routes.getD i []
     let s := d.routes.getD j []
-    have atEnds : ∃ a : Point, p = realPoint a ∧ (r.head? = some a ∨ r.getLast? = some a) ∧
-        (s.head? = some a ∨ s.getLast? = some a) := by
-      change p ∈ support r at hp
-      change p ∈ support s at hq
-      by_cases first : r = hostReturn F
-      · have other : s ≠ hostReturn F := fun second =>
-          ne (congrArg Fin.val ((unique ⟨i, hi⟩ first).trans (unique ⟨j, hj⟩ second).symm))
-        have kind := (gridDrawing_route F hj).2.2.2.2
-        obtain ⟨a, point, hs, hr⟩ := kind.hostReturn_contact other (first ▸ hp) hq
-        exact ⟨a, point, first ▸ hr, hs⟩
-      · by_cases second : s = hostReturn F
-        · have kind := (gridDrawing_route F hi).2.2.2.2
-          obtain ⟨a, point, hr, hs⟩ := kind.hostReturn_contact first (second ▸ hq) hp
-          exact ⟨a, point, hr, second ▸ hs⟩
-        · exact routeContacts i hi j hj ne first second p hp hq
+    have atEnds : SharedRouteEndpoint r s p := by
+      have indices : (⟨i, hi⟩ : Fin G.edges.length) ≠ ⟨j, hj⟩ := fun h => ne (congrArg Fin.val h)
+      apply gridDrawing_contact_or_remaining F indices hp hq
+      intro hr hs
+      exact routeContacts i hi j hj ne
+        (fun eq => hr (eq.symm ▸ .closing)) (fun eq => hs (eq.symm ▸ .closing))
+        (fun present eq => hr (eq.symm ▸ .transfer present))
+        (fun present eq => hs (eq.symm ▸ .transfer present))
+        (fun a next eq => hr (eq.symm ▸ .clause a next))
+        (fun a next eq => hs (eq.symm ▸ .clause a next))
+        (fun present eq => hr (eq.symm ▸ .clauseTurn present))
+        (fun present eq => hs (eq.symm ▸ .clauseTurn present))
+        (fun c k eq => hr (eq.symm ▸ .cap c k))
+        (fun c k eq => hs (eq.symm ▸ .cap c k)) p hp hq
     obtain ⟨a, rfl, hr, hs⟩ := atEnds
     obtain ⟨u, hu, ends, atA⟩ := endpoint hi hr
     obtain ⟨v, hv, ends', atA'⟩ := endpoint hj hs

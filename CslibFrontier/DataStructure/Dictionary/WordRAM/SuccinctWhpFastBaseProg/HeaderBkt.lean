@@ -225,7 +225,7 @@ theorem writeHdrProg_fastStep {c U V w n_max base hdrOff val : ℕ} {θ : SeedWh
         (hrp32 hi (by omega)).trans (hqv0 i hi).2⟩)
       (fun b hb loc hl =>
         (hrp32 (mul_add_lt_mul_bound hb hl) (by omega)).trans (hloc0 b hb loc hl))
-      (fun b hb => bktMeta_congr_of_readPacked
+      (fun b hb => bktMeta_congr_of_readPacked (fs := fs)
         (fun k hk => hrp32 (show 16 * b + k < 16 * numBucketsWhp n_max by omega) (by omega))
         (hbmeta0 b hb))
       (fun b hb k hk =>
@@ -629,7 +629,7 @@ theorem pushDirtyBucketGenProg_fastStep {c U V w n_max base b : ℕ}
         (hrp_pre hi (by omega) (by omega)).trans (hqv0 i hi).2⟩)
       (fun b' hb' loc hl =>
         (hrp_pre (mul_add_lt_mul_bound hb' hl) (by omega) (by omega)).trans (hloc0 b' hb' loc hl))
-      (fun b' hb' => bktMeta_congr_of_readPacked
+      (fun b' hb' => bktMeta_congr_of_readPacked (fs := fs)
         (fun k hk => hrp_pre (show 16 * b' + k < 16 * numBucketsWhp n_max by omega)
           (by omega) (by omega))
         (hbmeta0 b' hb'))

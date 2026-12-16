@@ -503,7 +503,9 @@ theorem initFastGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max}
       fun sIdx hsIdx => ⟨Nat.zero_le _, ?_, ?_, fun _ h => absurd h (Nat.not_lt_zero _)⟩,
       hbuf 0 (.inl rfl), hbuf 1 (.inr rfl), fun _ h => absurd h (Nat.not_lt_zero _)⟩⟩
     -- The remaining entries are bucket-metadata words: `overmarsRole` is `1`, the rest `0`.
-    all_goals rw [hbm _ (by omega)]; split_ifs <;> omega
+    all_goals
+      rw [hbm _ (by omega)]
+      split_ifs <;> (first | rfl | omega)
   · unfold initFastGenProg
     simp only [memoryCost_bind', hmk.1, hmk.2.1, hmk.2.2.1]
     dsimp only [mkInitFastRt, ifrBase, ifrM, ifrPoolSize, p1, p2, s1, s2, rt] at hmc1 hmc2 hmc3 ⊢
