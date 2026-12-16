@@ -20,7 +20,8 @@ equivalent on every row conforming to `Γ` (`Expr.Equiv`), and `Query.equiv_simp
 `q.simplify` are ordered-equivalent on every conforming instance (`Query.Equiv .ordered`), so a
 fact about the result of one transfers to the other at every level. Equivalence observes failure
 under strict evaluation, so no rewrite turns a failing expression or query into a succeeding one,
-or the reverse.
+or the reverse. For well-typed queries, `Query.typeOf_simplify` separately guarantees that
+the output schema is unchanged.
 
 Every rewrite is one of the laws of `Cslib.SQL.Expr.Equiv` or `Cslib.SQL.Query`. A rewrite whose
 law has a side condition is guarded by the decidable check of that condition (a type from
@@ -56,7 +57,7 @@ conforming instance.)
 
 ## Queries
 
-`Query.simplify` also works bottom up, in one pass. At each node it simplifies the expressions of
+`Query.simplifyRows` builds a candidate bottom up. At each node it simplifies the expressions of
 the node in the typing context of the node's input, when that input is well-typed, and then:
 
 * `WHERE p` over another `WHERE c` merges into `WHERE c AND p` when `p`, after simplification, is
@@ -366,16 +367,33 @@ substitution, and the result fuses further down. Where it stops, it is simplifie
   | _, _, es, unionAll q₁ q₂ => simpProject es (unionAll q₁ q₂)
   | _, _, es, distinct q => simpProject es (distinct q)
 
-/-- The query simplifier: simplify the inputs of each node, then move its `WHERE` down, fuse its
-projections or simplify its join predicate. `Query.equiv_simplify` certifies it on every
-conforming instance. -/
-@[expose] def simplify : {n : ℕ} → Query S n → Query S n
+/-- Build a runtime-equivalent candidate by pushing selections, fusing projections and
+simplifying join predicates. `Query.simplify` also checks its output schema. -/
+@[expose] def simplifyRows : {n : ℕ} → Query S n → Query S n
   | _, table t => table t
-  | _, select p q => pushSelect p q.simplify
-  | _, project es q => fuseProject es q.simplify
-  | _, join θ q₁ q₂ => simpJoin θ q₁.simplify q₂.simplify
-  | _, unionAll q₁ q₂ => unionAll q₁.simplify q₂.simplify
-  | _, distinct q => distinct q.simplify
+  | _, select p q => pushSelect p q.simplifyRows
+  | _, project es q => fuseProject es q.simplifyRows
+  | _, join θ q₁ q₂ => simpJoin θ q₁.simplifyRows q₂.simplifyRows
+  | _, unionAll q₁ q₂ => unionAll q₁.simplifyRows q₂.simplifyRows
+  | _, distinct q => distinct q.simplifyRows
+
+/-- Retain the candidate for a well-typed input only when its output schema agrees.
+An ill-typed input can still benefit from the runtime rewrites. -/
+@[expose] def simplify (q : Query S n) : Query S n :=
+  let candidate := q.simplifyRows
+  if q.typeOf = none ∨ candidate.typeOf = q.typeOf then candidate else q
+
+/-- A well-typed query keeps its output schema after simplification. -/
+theorem typeOf_simplify {q : Query S n} {Γ : Fin n → SqlType} (h : q.typeOf = some Γ) :
+    q.simplify.typeOf = some Γ := by
+  simp only [simplify]
+  split
+  next hc =>
+    rcases hc with hbad | heq
+    · rw [h] at hbad
+      contradiction
+    · exact heq.trans h
+  next => exact h
 
 theorem equiv_simpSelect (p : Expr n) (q : Query S n) :
     Equiv .ordered (select p q) (simpSelect p q) := by
@@ -476,7 +494,7 @@ theorem equiv_fuseProject (es : Fin k → Expr n) (q : Query S n) :
 
 /-- The query simplifier is sound: on every conforming instance, a query and its simplification
 both fail or both succeed with the same list of rows. -/
-theorem equiv_simplify (q : Query S n) : Equiv .ordered q q.simplify := by
+theorem equiv_simplifyRows (q : Query S n) : Equiv .ordered q q.simplifyRows := by
   induction q with
   | table t => rfl
   | select p q ih => exact (Equiv.select p ih).trans (equiv_pushSelect p _)
@@ -484,6 +502,13 @@ theorem equiv_simplify (q : Query S n) : Equiv .ordered q q.simplify := by
   | join θ q₁ q₂ ih₁ ih₂ => exact (Equiv.join θ ih₁ ih₂).trans (equiv_simpJoin θ _ _)
   | unionAll q₁ q₂ ih₁ ih₂ => exact Equiv.unionAll ih₁ ih₂
   | distinct q ih => exact Equiv.distinct ih
+
+/-- The schema check preserves the ordered runtime guarantee, including failures. -/
+theorem equiv_simplify (q : Query S n) : Equiv .ordered q q.simplify := by
+  simp only [simplify]
+  split
+  · exact equiv_simplifyRows q
+  · exact Equiv.refl q
 
 end Query
 
