@@ -700,7 +700,7 @@ example :
   refine ⟨h, by simpa [c] using hsz, ?_, ?_, ?_, ?_⟩
   · change h.polynomial (finProdFinEquiv (0, 0)) = 1
     rw [hh' 0 0, hc0]
-    simp [homogeneousComponent_zero, coeff_X]
+    simp [homogeneousComponent_zero, coeff_X, (Finsupp.single_ne_zero.mpr one_ne_zero).symm]
   · change h.polynomial (finProdFinEquiv (0, 1)) = X 0
     rw [hh' 0 1, hc0, Fin.val_one, map_add, homogeneousComponent_of_mem (isHomogeneous_X ℚ 0),
       homogeneousComponent_eq_zero 1 1 (by simp)]
