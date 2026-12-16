@@ -382,16 +382,15 @@ private theorem stride_pos (κ : ℕ) : 0 < mulSlotStride κ := by
 private theorem two_mulOTLen_pos (κ : ℕ) : 0 < 2 * mulOTLen κ := by
   unfold mulOTLen mulCheckReps; omega
 
-/-- Shared stride decomposition for non-head auxiliary slot indices. -/
-theorem decodeAux_slot_bounds {c κ id : ℕ} (hr0 : (id - c) % mulSlotStride κ ≠ 0) :
+/-- Shared stride decomposition for non-head auxiliary slot indices `id ≥ c`. -/
+theorem decodeAux_slot_bounds {c κ id : ℕ} (hid : c ≤ id)
+    (hr0 : (id - c) % mulSlotStride κ ≠ 0) :
     let m := (id - c) / mulSlotStride κ
     let r := (id - c) % mulSlotStride κ - 1
     let j := r / (2 * mulOTLen κ)
     let off := r % (2 * mulOTLen κ)
     j < mulCheckReps κ ∧
       id = c + m * mulSlotStride κ + 1 + j * (2 * mulOTLen κ) + off := by
-  have hid : c ≤ id := Nat.le_of_not_lt fun h =>
-    hr0 (by rw [Nat.sub_eq_zero_of_le h.le, Nat.zero_mod])
   have hSpos := stride_pos κ
   have hWpos := two_mulOTLen_pos κ
   have hdiv := Nat.div_add_mod (id - c) (mulSlotStride κ)

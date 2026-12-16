@@ -1241,14 +1241,17 @@ theorem deliverF_cap (sF : HComMulState) (mId : ℕ) (i : Fin 2) :
 
 theorem stepBackdoor_deliverMul_eq {sF : HComMulState} {mId : ℕ} {i : Fin 2} {sp : MulSpec}
     {u v : Bool} (hm : mId < sF.cap) (hab : (sF.mulSlots mId).aborted i = false)
-    (hdel : (sF.mulSlots mId).delivered i = false) (hq0 : (sF.mulSlots mId).req 0 = some sp)
-    (hsh : (sF.mulSlots mId).shares = some (u, v))
+    (hq0 : (sF.mulSlots mId).req 0 = some sp) (hsh : (sF.mulSlots mId).shares = some (u, v))
     (hoc0 : (0 : Fin 2) ∈ sF.corrupt ∨ (sF.mulSlots mId).outCommitted 0 = true)
     (hoc1 : (1 : Fin 2) ∈ sF.corrupt ∨ (sF.mulSlots mId).outCommitted 1 = true)
     (hb0 : (sF.hcomAnd.hcom.bank 0).bits sp.idU = some u)
     (hb1 : (sF.hcomAnd.hcom.bank 1).bits sp.idV = some v) :
     sF.stepBackdoor (.deliverMul mId i) = pure (.ack, sF.deliverF mId i) := by
-  simp [HComMulState.stepBackdoor, HComMulState.deliverF, hm, hab, hdel, hq0, hsh, hoc0, hoc1,
-    hb0, hb1]
+  cases hdel : (sF.mulSlots mId).delivered i
+  · simp [HComMulState.stepBackdoor, HComMulState.deliverF, hm, hab, hdel, hq0, hsh, hoc0, hoc1,
+      hb0, hb1]
+  · have hupd : Function.update (sF.mulSlots mId).delivered i true = (sF.mulSlots mId).delivered :=
+      Function.update_eq_self_iff.mpr hdel.symm
+    simp [HComMulState.stepBackdoor, HComMulState.deliverF, HComMulState.setMul, hm, hdel, hupd]
 
 end Cslib.Crypto.Protocols.UC
