@@ -100,7 +100,7 @@ theorem pruneFamily_potential_le {U : Type*} [DecidableEq U] (F : WeightedFamily
   Finset.sum_le_sum_of_subset (pruneFamily_dom_sub F)
 
 /-- Pruning preserves the evaluated weighted-max function `WeightedFamily.eval` identically. -/
-@[simp, scoped grind =]
+@[simp]
 theorem pruneFamily_eval {U : Type*} [DecidableEq U] (F : WeightedFamily U) (x : Finset U) :
     (pruneFamily F).eval x = F.eval x := by
   classical
@@ -120,12 +120,10 @@ private def initSeg {U : Type*} [DecidableEq U] (L : List (Finset U)) (m : ℕ) 
     Finset (Finset U) :=
   (L.take m).toFinset
 
-@[local simp]
 private theorem initSeg_zero {U : Type*} [DecidableEq U] (L : List (Finset U)) :
     initSeg L 0 = ∅ := by
   simp only [initSeg, List.take_zero, List.toFinset_nil]
 
-@[local simp]
 private theorem initSeg_length {U : Type*} [DecidableEq U] (L : List (Finset U)) :
     initSeg L L.length = L.toFinset := by
   simp only [initSeg, List.take_length]
@@ -292,14 +290,12 @@ private noncomputable def pluckedFamily {U : Type*} [DecidableEq U]
       ⟨F.empty_mem, fun h => Finset.not_ssubset_empty K h.1⟩)
   weight := fun T => if T = K then θ else F.weight T
 
-@[local simp]
 private theorem mem_pluckedFamily_dom {U : Type*} [DecidableEq U]
     {F : WeightedFamily U} {K : Finset U} {θ : ℝ} {T : Finset U} :
     T ∈ (pluckedFamily F K θ).dom ↔ T = K ∨ (T ∈ F.dom ∧ ¬ (K ⊂ T ∧ F.weight T ≤ θ)) := by
   classical
   simp only [pluckedFamily, Finset.mem_insert, Finset.mem_filter]
 
-@[local simp]
 private theorem pluckedFamily_weight {U : Type*} [DecidableEq U]
     (F : WeightedFamily U) (K : Finset U) (θ : ℝ) (T : Finset U) :
     (pluckedFamily F K θ).weight T = if T = K then θ else F.weight T := rfl

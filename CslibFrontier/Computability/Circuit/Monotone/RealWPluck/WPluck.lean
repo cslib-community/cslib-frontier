@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Defs
 public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.WPluckCore
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Push
 
 /-!
 # Deterministic Locally-Pruned Weighted-Max Spread Plucking (`WPluck`)
@@ -53,14 +52,12 @@ private def chainSeq {U : Type*} [DecidableEq U] {ℓ : ℕ} {r : ℝ}
     Fin (steps.length + 1) → WeightedFamily U :=
   fun i => if h : i.val < steps.length then (steps[i.val]'h).famBefore else F_end
 
-@[local simp]
 private theorem chainSeq_zero_cons {U : Type*} [DecidableEq U] {ℓ : ℕ} {r : ℝ}
     (st : StepData U ℓ r) (rest : List (StepData U ℓ r)) (F_end : WeightedFamily U) :
     chainSeq (st :: rest) F_end 0 = st.famBefore := by
   simp only [chainSeq, Fin.val_zero, List.length_cons, Nat.zero_lt_succ, ↓reduceDIte,
     List.getElem_cons_zero]
 
-@[local simp]
 private theorem chainSeq_cons_succ {U : Type*} [DecidableEq U] {ℓ : ℕ} {r : ℝ}
     (st : StepData U ℓ r) (rest : List (StepData U ℓ r)) (F_end : WeightedFamily U)
     (i : Fin (rest.length + 1)) :
@@ -68,29 +65,10 @@ private theorem chainSeq_cons_succ {U : Type*} [DecidableEq U] {ℓ : ℕ} {r : 
   simp only [chainSeq, Fin.val_succ, List.length_cons, Nat.add_lt_add_iff_right,
     List.getElem_cons_succ]
 
-@[local simp]
 private theorem chainSeq_last {U : Type*} [DecidableEq U] {ℓ : ℕ} {r : ℝ}
     (steps : List (StepData U ℓ r)) (F_end : WeightedFamily U) :
     chainSeq steps F_end ⟨steps.length, Nat.lt_succ_self _⟩ = F_end := by
   simp only [chainSeq, lt_self_iff_false, ↓reduceDIte]
-
-private theorem seq_eval_mono {U : Type*} [DecidableEq U] {m : ℕ}
-    (seq : Fin (m + 1) → WeightedFamily U)
-    (hstep : ∀ j : Fin m, ∀ x,
-      (seq ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩).eval x ≤
-        (seq ⟨j.val + 1, Nat.succ_lt_succ j.isLt⟩).eval x)
-    {a b : Fin (m + 1)} (hab : a ≤ b) (x : Finset U) :
-    (seq a).eval x ≤ (seq b).eval x := by
-  induction hb : b.val generalizing b with
-  | zero =>
-    have : a = b := Fin.ext (by have : a.val ≤ b.val := hab; omega)
-    rw [this]
-  | succ k ih =>
-    by_cases hlt : a.val ≤ k
-    · have hk : k < m := by omega
-      rw [show b = ⟨k + 1, Nat.succ_lt_succ hk⟩ from Fin.ext hb]
-      exact (ih (b := ⟨k, Nat.lt_succ_of_lt hk⟩) hlt rfl).trans (hstep ⟨k, hk⟩ x)
-    · rw [show a = b from Fin.ext (by have : a.val ≤ b.val := hab; omega)]
 
 private theorem build_wpluck_chain {U : Type*} [DecidableEq U]
     {ℓ : ℕ} {r : ℝ} (hr : 0 < r) :
@@ -268,8 +246,8 @@ theorem exists_wpluck_trace {U : Type*} [DecidableEq U]
       rw [(hlink j).1, (hlink j).2] at hlt
       exact (steps[j.val]'j.isLt).step_upward y hlt
     theta_antitone := chain_theta_antitone steps F_end hlink
-    core_injective := chain_core_injective steps F_end hlink
-      (fun a b hab x => seq_eval_mono seq hstep_mono hab x)
+    core_injective := chain_core_injective steps F_end hlink fun _ _ hab x =>
+      (Fin.monotone_iff_le_succ (f := fun i => (seq i).eval x)).mpr (fun j => hstep_mono j x) hab
   }⟩
 
 private theorem exists_step_lt_of_lt {m : ℕ} (f : Fin (m + 1) → ℝ)
@@ -303,7 +281,9 @@ theorem lemma2_wpluck {U : Type*} [Fintype U] [DecidableEq U]
             p ^ (tr.core j).card *
               bernProb Finset.univ p (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y) := by
   obtain ⟨tr⟩ := exists_wpluck_trace hr F_init hwidth
-  refine ⟨tr, fun x => tr.init_eval x ▸ seq_eval_mono tr.seq tr.step_mono (Nat.zero_le _) x,
+  refine ⟨tr, fun x => tr.init_eval x ▸
+      (Fin.monotone_iff_le_succ (f := fun i => (tr.seq i).eval x)).mpr
+        (fun j => tr.step_mono j x) (Fin.zero_le _),
     fun p hp0 hp1 => ?_⟩
   have himp : ∀ Y : Finset U,
       F_init.eval Y < (tr.seq ⟨tr.steps, Nat.lt_succ_self _⟩).eval Y →

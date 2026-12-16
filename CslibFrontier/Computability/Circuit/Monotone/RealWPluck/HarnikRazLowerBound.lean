@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazApprox
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazParams
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
+import Mathlib.Algebra.Order.Field.GeomSum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -181,11 +182,8 @@ private theorem hrPolyProb_unspread_le_geom {k ℓ s₀ : ℕ} (hk : 2 ≤ k) (h
       _ ≤ ((1 : ℝ) / 8) ^ s := pow_le_pow_left₀ (by positivity) (hrR_div_hrQ_le_eighth hk) s
   have hgeom :
       ∑ s ∈ Finset.Icc s₀ ℓ, ((1 : ℝ) / 8) ^ s ≤ ((1 : ℝ) / 8) ^ s₀ * ((8 : ℝ) / 7) := by
-    rw [← Finset.Ico_succ_right_eq_Icc, Finset.sum_Ico_eq_sum_range, Order.succ_eq_add_one,
-      show ∑ j ∈ Finset.range (ℓ + 1 - s₀), ((1 : ℝ) / 8) ^ (s₀ + j) =
-        ((1 : ℝ) / 8) ^ s₀ * ∑ j ∈ Finset.range (ℓ + 1 - s₀), ((1 : ℝ) / 8) ^ j by
-      rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun _ _ => pow_add _ _ _]
-    exact mul_le_mul_of_nonneg_left (geom_sum_eighth_le _) (by positivity)
+    rw [← Finset.Ico_succ_right_eq_Icc]
+    exact (geom_sum_Ico_le_of_lt_one (by norm_num) (by norm_num)).trans_eq (by ring)
   have hcmp : ((1 : ℝ) / 8) ^ s₀ * ((8 : ℝ) / 7) ≤ ((1 : ℝ) / 4) ^ s₀ := by
     have hhalf : ((1 : ℝ) / 2) ^ s₀ ≤ (1 : ℝ) / 2 := by
       simpa only [pow_one] using pow_le_pow_of_le_one (by norm_num) (by norm_num) hs₀
@@ -247,7 +245,7 @@ theorem harnikRaz_pointwise_advantage_kary {k N S : ℕ}
   have hℓ : max 10 k ≤ ℓ := (hrEll_spec hk hN).left
   have hℓ1 : 1 ≤ ℓ := by omega
   have hr1 : (1 : ℝ) < (hrR k ℓ : ℝ) := by
-    have : 2 ≤ hrR k ℓ := by grind
+    have : 2 ≤ hrR k ℓ := hrR_ge_two hℓ1
     cast_linarith
   obtain ⟨F, E_yes, E_no, hU, hV, hPyes, hPno, hEvalYes, hEvalNo⟩ :=
     circuit_pref_approx hk hN C S le_rfl

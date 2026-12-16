@@ -98,7 +98,6 @@ theorem evalPrefix_eq {k N S : ℕ} (C : MonotoneRealCircuit k N S) (x : Finset 
     (g : Fin S) : ℝ :=
   C.evalPrefix x S le_rfl g
 
-@[local simp]
 private theorem evalWire_gate_eq_evalGate {k N S : ℕ} (C : MonotoneRealCircuit k N S)
     (x : Finset (Fin N)) {g : ℕ} (hg : g ≤ S) (prev : Fin g) :
     C.evalWire x hg (Wire.gate prev) = evalGate C x ⟨prev.val, lt_of_lt_of_le prev.isLt hg⟩ := rfl
@@ -179,7 +178,7 @@ private lemma adjWire_mono {N k : ℕ} (g₀ : ℕ) {ψ : ℝ → ℝ} (hψ : Mo
 private def embFin {m : ℕ} (g₀ : Fin (m + 1)) (i : Fin m) : Fin (m + 1) :=
   if _ : i.val < g₀.val then ⟨i.val, by omega⟩ else ⟨i.val + 1, by omega⟩
 
-@[local simp, local grind =]
+@[local grind =]
 private theorem embFin_val {m : ℕ} (g₀ : Fin (m + 1)) (i : Fin m) :
     (embFin g₀ i).val = if i.val < g₀.val then i.val else i.val + 1 := by
   dsimp only [embFin]
@@ -236,6 +235,10 @@ private theorem eliminate_gate {n m : ℕ} {U V : Finset (Finset (Fin n))}
     (g₀ : Fin (m + 1)) (u : Wire n g₀.val) (ψ : ℝ → ℝ) (hψ : Monotone ψ)
     (heq : ∀ x, evalGate C x g₀ = ψ (C.evalWire x (Nat.le_of_lt g₀.isLt) u)) :
     ∃ C' : MonotoneRealCircuit 2 n m, Separates C' U V := by
+  have hk1 (i : Fin m) : ∀ p < (embFin g₀ i).val, p < g₀.val → p < i.val := fun _ _ _ => by grind
+  have hk2 (i : Fin m) : g₀.val < (embFin g₀ i).val → g₀.val ≤ i.val := fun _ => by grind
+  have hk3 (i : Fin m) : ∀ p < (embFin g₀ i).val, g₀.val < p → p - 1 < i.val :=
+    fun _ _ _ => by grind
   let C' : MonotoneRealCircuit 2 n m := {
     gateFn := fun i v =>
       C.gateFn (embFin g₀ i) (fun j => adjWire g₀.val ψ (C.gateIn (embFin g₀ i) j) (v j))
@@ -243,8 +246,7 @@ private theorem eliminate_gate {n m : ℕ} {U V : Finset (Finset (Fin n))}
       C.gateMono (embFin g₀ i) _ _ fun j =>
         adjWire_mono g₀.val hψ (C.gateIn (embFin g₀ i) j) (hab j)
     gateIn := fun i j =>
-      remWire g₀.val i.val u (fun _ _ _ => by grind) (fun _ => by grind) (fun _ _ _ => by grind)
-        (C.gateIn (embFin g₀ i) j)
+      remWire g₀.val i.val u (hk1 i) (hk2 i) (hk3 i) (C.gateIn (embFin g₀ i) j)
     out := remWire g₀.val m u (fun _ _ _ => by omega) (fun _ => by omega)
       (fun _ _ _ => by omega) C.out
   }
@@ -257,7 +259,7 @@ private theorem eliminate_gate {n m : ℕ} {U V : Finset (Finset (Fin n))}
       funext j
       exact remWire_eval C C' g₀ u ψ heq x (embFin g₀ i).val i.val
         (Nat.le_of_lt (embFin g₀ i).isLt) (Nat.le_of_lt i.isLt)
-        (fun _ _ _ => by grind) (fun _ => by grind) (fun _ _ _ => by grind)
+        (hk1 i) (hk2 i) (hk3 i)
         (fun p => ih p.val (hi ▸ p.isLt) ⟨p.val, lt_trans p.isLt i.isLt⟩ rfl)
         (C.gateIn (embFin g₀ i) j)
   refine ⟨C', fun x hx y hy => ?_⟩
@@ -403,7 +405,6 @@ private noncomputable def triCand {n S : ℕ} {U V : Finset (Finset (Fin n))}
         v 0 ≤ triBVal T (Nat.le_of_lt g.isLt) (T.left g) y ∧
         v 1 ≤ triBVal T (Nat.le_of_lt g.isLt) (T.right g) y)).image (T.lower g))
 
-@[local simp]
 private theorem mem_triCand {n S : ℕ} {U V : Finset (Finset (Fin n))}
     (hU : U.Nonempty) (hV : V.Nonempty) (T : TriangleDAG n S U V)
     (g : Fin S) (v : Fin 2 → ℝ) {r : ℝ} :

@@ -64,13 +64,13 @@ open scoped BigOperators
 /-! ### Transcendental-free Harnik–Raz integer parameters -/
 
 /-- `L(ℓ) = ⌊log_2 ℓ⌋`. -/
-@[expose, scoped grind =] def hrL (ℓ : ℕ) : ℕ := Nat.log 2 ℓ
+@[expose] def hrL (ℓ : ℕ) : ℕ := Nat.log 2 ℓ
 
 /-- `M(k, ℓ) = L(ℓ) + k + 12`. -/
 @[expose, scoped grind =] def hrM (k ℓ : ℕ) : ℕ := hrL ℓ + k + 12
 
 /-- `B(k, ℓ) = ⌊log_2 M(k, ℓ)⌋`. -/
-@[expose, scoped grind =] def hrB (k ℓ : ℕ) : ℕ := Nat.log 2 (hrM k ℓ)
+@[expose] def hrB (k ℓ : ℕ) : ℕ := Nat.log 2 (hrM k ℓ)
 
 /-- Integer spread parameter `r_k(ℓ) = 24 ℓ (M + B)`. -/
 @[expose] def hrR (k ℓ : ℕ) : ℕ := 24 * ℓ * (hrM k ℓ + hrB k ℓ)
@@ -80,8 +80,6 @@ open scoped BigOperators
 
 /-- The field extension degree `hrBits k ℓ` is always at least `2`. -/
 theorem hrBits_ge_two (k ℓ : ℕ) : 2 ≤ hrBits k ℓ := by grind
-
-scoped grind_pattern hrBits_ge_two => hrBits k ℓ
 
 /-- Finite field order `q_k(ℓ) = 2^{b_k(ℓ)}`. -/
 @[expose] def hrQ (k ℓ : ℕ) : ℕ := 2 ^ hrBits k ℓ
@@ -125,7 +123,7 @@ scoped grind_pattern hrBits_ge_two => hrBits k ℓ
   Finset.univ.image (fun i : Fin (hrCol k ℓ) => (i, hrPolyEval k ℓ P (hrColElem k ℓ i)))
 
 /-- Membership characterization for the polynomial graph `hrGraph k ℓ P`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem mem_hrGraph {k ℓ : ℕ} {P : Fin (hrD k ℓ) → Fin (hrQ k ℓ)}
     {p : Fin (hrCol k ℓ) × Fin (hrQ k ℓ)} :
     p ∈ hrGraph k ℓ P ↔ hrPolyEval k ℓ P (hrColElem k ℓ p.1) = p.2 := by
@@ -138,7 +136,7 @@ coordinates `≥ m * q` with `0` (exact injection whenever `m * q ≤ N`). -/
     ∃ (i : Fin m) (j : Fin q), (i, j) ∈ z ∧ i.val * q + j.val = idx.val)
 
 /-- Membership characterization for the padded subset `padToN N z`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem mem_padToN {m q N : ℕ} {z : Finset (Fin m × Fin q)} {idx : Fin N} :
     idx ∈ padToN N z ↔
       ∃ (i : Fin m) (j : Fin q), (i, j) ∈ z ∧ i.val * q + j.val = idx.val := by
@@ -156,8 +154,6 @@ theorem mem_padToN {m q N : ℕ} {z : Finset (Fin m × Fin q)} {idx : Fin N} :
 /-- The finite field order `hrQ k ℓ = 2^{hrBits k ℓ}` is strictly positive. -/
 theorem hrQ_pos (k ℓ : ℕ) : 0 < hrQ k ℓ :=
   Nat.pow_pos (by norm_num)
-
-scoped grind_pattern hrQ_pos => hrQ k ℓ
 
 /-- Uniform polynomial event probability is nonnegative. -/
 theorem hrPolyProb_nonneg (k ℓ : ℕ) (E : (Fin (hrD k ℓ) → Fin (hrQ k ℓ)) → Prop) :
@@ -180,12 +176,12 @@ theorem hrPolyProb_mono (k ℓ : ℕ) {E₁ E₂ : (Fin (hrD k ℓ) → Fin (hrQ
   split_ifs <;> first | exact le_rfl | exact zero_le_one | exact absurd (h P ‹_›) ‹_›
 
 /-- Uniform probability of `False` is `0`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem hrPolyProb_false (k ℓ : ℕ) : hrPolyProb k ℓ (fun _ => False) = 0 := by
   simp only [hrPolyProb, ↓reduceIte, Finset.sum_const_zero, zero_div]
 
 /-- Uniform probability of `True` is `1`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem hrPolyProb_true (k ℓ : ℕ) : hrPolyProb k ℓ (fun _ => True) = 1 := by
   have hpos : (0 : ℝ) < (hrQ k ℓ : ℝ) := Nat.cast_pos.mpr (hrQ_pos k ℓ)
   simp only [hrPolyProb, ↓reduceIte, Finset.sum_const, Finset.card_univ, Fintype.card_pi,

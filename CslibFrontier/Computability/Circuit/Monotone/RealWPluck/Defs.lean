@@ -237,7 +237,7 @@ structure WPluckTrace {U : Type*} [DecidableEq U]
   (D₁ ×ˢ D₂).image (fun p => p.1 ∪ p.2)
 
 /-- Membership characterization for `pairUnionFamily`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem mem_pairUnionFamily {U : Type*} [DecidableEq U]
     {D₁ D₂ : Finset (Finset U)} {T : Finset U} :
     T ∈ pairUnionFamily D₁ D₂ ↔ ∃ T₁ ∈ D₁, ∃ T₂ ∈ D₂, T₁ ∪ T₂ = T := by
@@ -250,7 +250,7 @@ theorem mem_pairUnionFamily {U : Type*} [DecidableEq U]
   (Fintype.piFinset D).image (fun ts => Finset.biUnion Finset.univ ts)
 
 /-- Membership characterization for `kUnionFamily`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem mem_kUnionFamily {U : Type*} [DecidableEq U] {k : ℕ}
     {D : Fin k → Finset (Finset U)} {T : Finset U} :
     T ∈ kUnionFamily k D ↔
@@ -262,7 +262,7 @@ theorem mem_kUnionFamily {U : Type*} [DecidableEq U] {k : ℕ}
   D.filter (fun T => T.card = t)
 
 /-- Membership characterization for `sizeLayer`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem mem_sizeLayer {U : Type*} {D : Finset (Finset U)} {t : ℕ} {T : Finset U} :
     T ∈ sizeLayer D t ↔ T ∈ D ∧ T.card = t :=
   Finset.mem_filter
@@ -276,7 +276,7 @@ theorem mem_sizeLayer {U : Type*} {D : Finset (Finset U)} {t : ℕ} {T : Finset 
     ∑ u ∈ Finset.Icc (t - ℓ) (min t ((j + 1) * ℓ)), interBoundA ℓ (j + 1) u * 2 ^ u
 
 /-- Base value `interBoundA ℓ 1 t = if t ≤ ℓ then 1 else 0`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem interBoundA_one (ℓ t : ℕ) : interBoundA ℓ 1 t = if t ≤ ℓ then 1 else 0 := rfl
 
 /-! ### Fan-in-`k` monotone real circuits and Triangle-DAGs -/
@@ -319,7 +319,7 @@ structure MonotoneRealCircuit (k N S : ℕ) where
         | Wire.gate prev => C.evalPrefix x m (Nat.le_of_succ_le hm) prev)
 
 /-- Evaluating `evalPrefix` at `m + 1` on an earlier index `i < m` agrees with prefix `m`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem MonotoneRealCircuit.evalPrefix_succ_lt {k N S : ℕ} (C : MonotoneRealCircuit k N S)
     (x : Finset (Fin N)) {m : ℕ} (hm : m + 1 ≤ S) (i : Fin (m + 1)) (hi : i.val < m) :
     C.evalPrefix x (m + 1) hm i = C.evalPrefix x m (Nat.le_of_succ_le hm) ⟨i.val, hi⟩ := by
@@ -333,13 +333,13 @@ theorem MonotoneRealCircuit.evalPrefix_succ_lt {k N S : ℕ} (C : MonotoneRealCi
   | Wire.gate prev => C.evalPrefix x S le_rfl ⟨prev.val, lt_of_lt_of_le prev.isLt hg⟩
 
 /-- Evaluating a constant wire `Wire.const c` returns `c`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem MonotoneRealCircuit.evalWire_const {k N S : ℕ} (C : MonotoneRealCircuit k N S)
     (x : Finset (Fin N)) {g : ℕ} (hg : g ≤ S) (c : ℝ) :
     C.evalWire x hg (Wire.const c) = c := rfl
 
 /-- Evaluating an input wire `Wire.input idx` returns the `{0, 1}` indicator of `idx ∈ x`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem MonotoneRealCircuit.evalWire_input {k N S : ℕ} (C : MonotoneRealCircuit k N S)
     (x : Finset (Fin N)) {g : ℕ} (hg : g ≤ S) (idx : Fin N) :
     C.evalWire x hg (Wire.input idx) = if idx ∈ x then 1 else 0 := rfl

@@ -16,7 +16,7 @@ import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.SpreadLemma
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.TriangleDAG
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.WPluck
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Field.GeomSum
+import Mathlib.Algebra.Order.Field.GeomSum
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -77,7 +77,6 @@ private def constFamily {U : Type*} [DecidableEq U] (c : ℝ) : WeightedFamily U
   empty_mem := Finset.mem_singleton_self ∅
   weight := fun _ => c
 
-@[local simp]
 private theorem constFamily_eval {U : Type*} [DecidableEq U] (c : ℝ) (x : Finset U) :
     (constFamily c).eval x = c :=
   le_antisymm (WeightedFamily.eval_le_iff.mpr fun _ _ _ => le_rfl)
@@ -107,10 +106,9 @@ private theorem constFamily_valid {m q : ℕ} (c : ℝ) :
 
 private def varFamily {U : Type*} [DecidableEq U] (e : U) : WeightedFamily U where
   dom := {∅, {e}}
-  empty_mem := Finset.mem_insert_self ∅ {{e}}
+  empty_mem := Finset.mem_insert_self ∅ _
   weight := fun T => if T = ∅ then 0 else 1
 
-@[local simp]
 private theorem varFamily_eval {U : Type*} [DecidableEq U] (e : U) (x : Finset U) :
     (varFamily e).eval x = if e ∈ x then 1 else 0 := by
   refine le_antisymm (WeightedFamily.eval_le_iff.mpr fun T hTm hTx => ?_) ?_
@@ -193,7 +191,7 @@ theorem approxWire_valid {k ℓ N g : ℕ}
   | gate prev => exact hF prev
 
 /-- Evaluation of `approxWire` on a constant wire `Wire.const c`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem approxWire_eval_const {k ℓ N g : ℕ}
     (F : Fin g → WeightedFamily (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)))
     (c : ℝ) (z : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ))) :
@@ -201,7 +199,7 @@ theorem approxWire_eval_const {k ℓ N g : ℕ}
   constFamily_eval c z
 
 /-- Evaluation of `approxWire` on `Wire.input idx` matches membership in `padToN N z`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem approxWire_eval_input {k ℓ N g : ℕ}
     (F : Fin g → WeightedFamily (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)))
     (idx : Fin N) (z : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ))) :
@@ -215,7 +213,7 @@ theorem approxWire_eval_input {k ℓ N g : ℕ}
       not_mem_padToN_of_ge z idx hge, ↓reduceIte]
 
 /-- Evaluation of `approxWire` on an internal gate wire `Wire.gate prev`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem approxWire_eval_gate {k ℓ N g : ℕ}
     (F : Fin g → WeightedFamily (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)))
     (prev : Fin g) (z : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ))) :
@@ -237,14 +235,6 @@ theorem approxWire_rel_evalWire {k ℓ N S m : ℕ} {R : ℝ → ℝ → Prop} (
 
 /-! ### Per-Gate YES/NO Error Bounds and Inductive Prefix Approximation -/
 
-/-- Geometric series bound `∑_{j < n} (1 / 8)^j ≤ 8 / 7`. -/
-theorem geom_sum_eighth_le (n : ℕ) :
-    ∑ j ∈ Finset.range n, ((1 : ℝ) / 8) ^ j ≤ (8 : ℝ) / 7 := by
-  rw [geom_sum_eq (by norm_num : ((1 : ℝ) / 8) ≠ 1) n,
-    show ((1 : ℝ) / 8) - 1 = -(7 : ℝ) / 8 by norm_num]
-  have : (0 : ℝ) ≤ ((1 : ℝ) / 8) ^ n := by positivity
-  linarith
-
 private noncomputable def truncValidFamily {m q : ℕ} (ℓ : ℕ)
     (F : WeightedFamily (Fin m × Fin q)) : WeightedFamily (Fin m × Fin q) where
   dom := open Classical in F.dom.filter (fun T => IsValid T ∧ T.card ≤ ℓ)
@@ -253,17 +243,11 @@ private noncomputable def truncValidFamily {m q : ℕ} (ℓ : ℕ)
     exact Finset.mem_filter.mpr ⟨F.empty_mem, isValid_empty, Nat.zero_le ℓ⟩
   weight := F.weight
 
-@[local simp]
 private theorem mem_truncValidFamily_dom {m q : ℕ} {ℓ : ℕ}
     {F : WeightedFamily (Fin m × Fin q)} {T : Finset (Fin m × Fin q)} :
     T ∈ (truncValidFamily ℓ F).dom ↔ T ∈ F.dom ∧ IsValid T ∧ T.card ≤ ℓ := by
   classical
   simp only [truncValidFamily, Finset.mem_filter]
-
-@[local simp]
-private theorem truncValidFamily_weight {m q : ℕ} (ℓ : ℕ)
-    (F : WeightedFamily (Fin m × Fin q)) :
-    (truncValidFamily ℓ F).weight = F.weight := rfl
 
 open Classical in
 private theorem hrPolyProb_truncValid_lt_le {k ℓ : ℕ}
@@ -301,27 +285,20 @@ private theorem sum_Icc_hrR_div_hrQ_le {k ℓ : ℕ} (hk : 2 ≤ k) :
     ∑ t ∈ Finset.Icc (ℓ + 1) (k * ℓ), ((hrR k ℓ : ℝ) / (hrQ k ℓ : ℝ)) ^ t ≤
       ((4 * (2 : ℝ) ^ (k * (k - 1) / 2))⁻¹) ^ (ℓ + 1) * ((8 : ℝ) / 7) := by
   set c := k * (k - 1) / 2
-  have hq_pos : (0 : ℝ) < (hrQ k ℓ : ℝ) := Nat.cast_pos.mpr (hrQ_pos k ℓ)
-  have hrq_c : (hrR k ℓ : ℝ) / (hrQ k ℓ : ℝ) ≤ (4 * (2 : ℝ) ^ c)⁻¹ := by
-    rw [div_le_iff₀ hq_pos, inv_mul_eq_div, le_div_iff₀ (by positivity)]
+  set x : ℝ := (hrR k ℓ : ℝ) / (hrQ k ℓ : ℝ)
+  have hx0 : 0 ≤ x := by positivity
+  have hx8 : x ≤ (1 : ℝ) / 8 := hrR_div_hrQ_le_eighth hk
+  have hrq_c : x ≤ (4 * (2 : ℝ) ^ c)⁻¹ := by
+    rw [div_le_iff₀ (Nat.cast_pos.mpr (hrQ_pos k ℓ)), inv_mul_eq_div, le_div_iff₀ (by positivity)]
     have hnat : 4 * (2 : ℝ) ^ c * (hrR k ℓ : ℝ) ≤ (hrQ k ℓ : ℝ) := by
       exact_mod_cast hrQ_ge_four_mul (k := k) (ℓ := ℓ)
     linarith
-  rw [← Finset.Ico_succ_right_eq_Icc, Finset.sum_Ico_eq_sum_range, Order.succ_eq_add_one]
-  calc ∑ j ∈ Finset.range (k * ℓ + 1 - (ℓ + 1)),
-          ((hrR k ℓ : ℝ) / (hrQ k ℓ : ℝ)) ^ (ℓ + 1 + j)
-      ≤ ∑ j ∈ Finset.range (k * ℓ + 1 - (ℓ + 1)),
-          ((4 * (2 : ℝ) ^ c)⁻¹) ^ (ℓ + 1) * ((1 : ℝ) / 8) ^ j :=
-        Finset.sum_le_sum fun j _ => by
-          rw [pow_add]
-          exact mul_le_mul (pow_le_pow_left₀ (by positivity) hrq_c _)
-            (pow_le_pow_left₀ (by positivity) (hrR_div_hrQ_le_eighth hk) _)
-            (by positivity) (by positivity)
-    _ = ((4 * (2 : ℝ) ^ c)⁻¹) ^ (ℓ + 1) *
-          ∑ j ∈ Finset.range (k * ℓ + 1 - (ℓ + 1)), ((1 : ℝ) / 8) ^ j :=
-        (Finset.mul_sum _ _ _).symm
-    _ ≤ ((4 * (2 : ℝ) ^ c)⁻¹) ^ (ℓ + 1) * ((8 : ℝ) / 7) :=
-        mul_le_mul_of_nonneg_left (geom_sum_eighth_le _) (by positivity)
+  rw [← Finset.Ico_succ_right_eq_Icc]
+  calc ∑ t ∈ Finset.Ico (ℓ + 1) (k * ℓ + 1), x ^ t
+      ≤ x ^ (ℓ + 1) / (1 - x) := geom_sum_Ico_le_of_lt_one hx0 (by linarith)
+    _ ≤ ((4 * (2 : ℝ) ^ c)⁻¹) ^ (ℓ + 1) / (7 / 8 : ℝ) :=
+        div_le_div₀ (by positivity) (pow_le_pow_left₀ hx0 hrq_c _) (by norm_num) (by linarith)
+    _ = ((4 * (2 : ℝ) ^ c)⁻¹) ^ (ℓ + 1) * ((8 : ℝ) / 7) := by ring
 
 private theorem step_gate_yes_bound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ)
     (φ : (Fin k → ℝ) → ℝ)
@@ -444,10 +421,8 @@ private theorem step_gate_no_bound {U : Type*} [Fintype U] [DecidableEq U]
     have hspread := lemma0_spread_eps (by norm_num) (by norm_num) hε0 (tr.link_spread j) hcond
     have hcompl :
         bernProb Finset.univ ((1 : ℝ) / 4) (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y) =
-        1 - bernProb Finset.univ ((1 : ℝ) / 4) (fun Y => ∃ A ∈ tr.link j, A ⊆ Y) := by
-      rw [show (fun Y : Finset U => ∀ A ∈ tr.link j, ¬ A ⊆ Y) =
-          (fun Y => ¬ ∃ A ∈ tr.link j, A ⊆ Y) from funext fun _ => propext (by push Not; rfl),
-        bernProb_compl]
+        1 - bernProb Finset.univ ((1 : ℝ) / 4) (fun Y => ∃ A ∈ tr.link j, A ⊆ Y) :=
+      (bernProb_congr fun _ _ => by push Not; rfl).trans (bernProb_compl _ _ _)
     exact (mul_le_mul (pow_le_one₀ (by norm_num) (by norm_num)) (by rw [hcompl]; linarith)
       (bernProb_nonneg Finset.univ (by norm_num) (by norm_num) _) (by norm_num)).trans_eq
       (one_mul _)

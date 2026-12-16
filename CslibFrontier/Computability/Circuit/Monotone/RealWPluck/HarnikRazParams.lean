@@ -99,9 +99,7 @@ private theorem hrR_lt_pow {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ
 
 /-- Lower bound `2 ≤ hrR k ℓ` for `ℓ ≥ 1`. -/
 theorem hrR_ge_two {k ℓ : ℕ} (hℓ : 1 ≤ ℓ) : 2 ≤ hrR k ℓ := by
-  have hM : 12 ≤ hrM k ℓ := by grind
-  rw [hrR]
-  nlinarith only [hℓ, hM]
+  rw [hrR, hrM]; nlinarith only [hℓ]
 
 scoped grind_pattern hrR_ge_two => hrR k ℓ
 
@@ -184,7 +182,7 @@ theorem hrCol_lt_hrQ {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ) :
   exact (Nat.mul_lt_mul_of_pos_left hkb (by omega)).trans_le hq
 
 /-- Every polynomial graph `hrGraph k ℓ P` has exact cardinality `hrCol k ℓ`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem hrGraph_card (k ℓ : ℕ) (P : Fin (hrD k ℓ) → Fin (hrQ k ℓ)) :
     (hrGraph k ℓ P).card = hrCol k ℓ := by
   rw [hrGraph, Finset.card_image_of_injective _ fun _ _ hij => (Prod.mk.inj hij).left,
@@ -213,8 +211,7 @@ theorem hrP2_no_sound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : 10 ≤ ℓ) :
             Finset.prod_const, nsmul_eq_mul, Nat.cast_pow]
       _ = ((hrQ k ℓ : ℝ) ^ (hrD k ℓ))⁻¹ := by
           have hq_eq : (hrQ k ℓ : ℝ) ^ (hrD k ℓ) = (2 : ℝ) ^ (hrCol k ℓ) := by
-            rw [hrQ, hrD, hrCol, Nat.cast_pow, Nat.cast_ofNat, ← pow_mul]
-            congr 1; ring
+            rw [hrQ, hrD, hrCol, Nat.cast_pow, Nat.cast_ofNat, ← pow_mul, mul_comm]
           have h4_eq : ((1 : ℝ) / 4) ^ hrCol k ℓ = (((2 : ℝ) ^ (hrCol k ℓ)) ^ 2)⁻¹ := by
             rw [one_div, inv_pow, ← pow_mul, mul_comm, pow_mul]; norm_num
           rw [hq_eq, h4_eq]
@@ -373,11 +370,10 @@ theorem hrEll_ge_of_hrN_le {k m N : ℕ} (hk : 2 ≤ k) (hm : max 10 k ≤ m)
 /-- Left inverse property `hrEll k (hrN k ℓ) = ℓ` for `ℓ ≥ max 10 k`. -/
 theorem hrEll_hrN {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ) :
     hrEll k (hrN k ℓ) = ℓ := by
-  obtain ⟨hge, hle, hlt⟩ := hrEll_spec hk (hrN_mono_from hk le_rfl hℓ)
-  by_contra hne
-  rcases lt_or_gt_of_ne hne with h1 | h2
-  · have := hrN_mono_from hk (by omega) (by omega : hrEll k (hrN k ℓ) + 1 ≤ ℓ); omega
-  · have := hrN_strictMono_from hk hℓ h2; omega
+  have hge : ℓ ≤ hrEll k (hrN k ℓ) := hrEll_ge_of_hrN_le hk hℓ le_rfl
+  have hle : hrN k (hrEll k (hrN k ℓ)) ≤ hrN k ℓ :=
+    (hrEll_spec hk (hrN_mono_from hk le_rfl hℓ)).2.1
+  exact le_antisymm (le_of_not_gt fun hlt => (hrN_strictMono_from hk hℓ hlt).not_ge hle) hge
 
 private theorem prod_idx_lt {m q : ℕ} (i : Fin m) (j : Fin q) :
     i.val * q + j.val < m * q := by

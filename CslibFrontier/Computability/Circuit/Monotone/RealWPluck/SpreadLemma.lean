@@ -119,13 +119,11 @@ private def sliceEquiv {U : Type*} [Fintype U] [DecidableEq U] (t : ℕ) :
   left_inv Y := by ext ⟨u, i⟩; simp only [Finset.mem_filter, Finset.mem_univ, true_and]
   right_inv f := by ext i u; simp only [Finset.mem_filter, Finset.mem_univ, true_and]
 
-@[local simp]
 private lemma mem_sliceEquiv_iff {U : Type*} [Fintype U] [DecidableEq U]
     (t : ℕ) (Y : Finset (U × Fin t)) (i : Fin t) (u : U) :
     u ∈ sliceEquiv t Y i ↔ (u, i) ∈ Y := by
   simp only [sliceEquiv, Equiv.coe_fn_mk, Finset.mem_filter, Finset.mem_univ, true_and]
 
-@[local simp]
 private lemma mem_sliceEquiv_symm_iff {U : Type*} [Fintype U] [DecidableEq U]
     (t : ℕ) (f : Fin t → Finset U) (x : U × Fin t) :
     x ∈ (sliceEquiv t).symm f ↔ x.fst ∈ f x.snd := by
@@ -188,21 +186,18 @@ private def tensorFamily {U : Type*} [Fintype U] [DecidableEq U]
     (H : Finset (Finset U)) (t : ℕ) : Finset (Finset (U × Fin t)) :=
   (Fintype.piFinset (fun _ : Fin t => H)).image (sliceEquiv t).symm
 
-@[local simp]
 private lemma tensorFamily_card {U : Type*} [Fintype U] [DecidableEq U]
     (H : Finset (Finset U)) (t : ℕ) :
     (tensorFamily H t).card = H.card ^ t := by
   rw [tensorFamily, Finset.card_image_of_injective _ (sliceEquiv t).symm.injective,
     Fintype.card_piFinset, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
 
-@[local simp]
 private lemma sliceEquiv_symm_subset_iff {U : Type*} [Fintype U] [DecidableEq U]
     (t : ℕ) (f : Fin t → Finset U) (Y : Finset (U × Fin t)) :
     (sliceEquiv t).symm f ⊆ Y ↔ ∀ i : Fin t, f i ⊆ sliceEquiv t Y i := by
   simp only [Finset.subset_iff, Prod.forall, mem_sliceEquiv_symm_iff, mem_sliceEquiv_iff]
   exact ⟨fun h i u hu => h u i hu, fun h u i hu => h i hu⟩
 
-@[local simp]
 private lemma subset_sliceEquiv_symm_iff {U : Type*} [Fintype U] [DecidableEq U]
     (t : ℕ) (S : Finset (U × Fin t)) (f : Fin t → Finset U) :
     S ⊆ (sliceEquiv t).symm f ↔ ∀ i : Fin t, sliceEquiv t S i ⊆ f i := by
@@ -278,11 +273,9 @@ theorem lemma0_spread_eps {U : Type*} [Fintype U] [DecidableEq U]
   have hhalf := lemma0_spread_half hp0 hp1 (tensorFamily_isSpread t hH) hr
   have hprob_eq :
       bernProb Finset.univ p (fun Y : Finset (U × Fin t) => ∃ A ∈ tensorFamily H t, A ⊆ Y) =
-      (bernProb Finset.univ p (fun Y : Finset U => ∃ A ∈ H, A ⊆ Y)) ^ t := by
-    rw [show (fun Y : Finset (U × Fin t) => ∃ A ∈ tensorFamily H t, A ⊆ Y) =
-      fun Y => ∀ i : Fin t, ∃ A ∈ H, A ⊆ sliceEquiv t Y i from
-        funext fun Y => propext (tensorFamily_hit_iff H t Y)]
-    exact bernProb_forall_slices t p (fun Y => ∃ A ∈ H, A ⊆ Y)
+      (bernProb Finset.univ p (fun Y : Finset U => ∃ A ∈ H, A ⊆ Y)) ^ t :=
+    (bernProb_congr fun Y _ => tensorFamily_hit_iff H t Y).trans
+      (bernProb_forall_slices t p (fun Y => ∃ A ∈ H, A ⊆ Y))
   rw [hprob_eq] at hhalf
   set P : ℝ := bernProb Finset.univ p (fun Y : Finset U => ∃ A ∈ H, A ⊆ Y)
   have hP0 : 0 ≤ P := bernProb_nonneg Finset.univ hp0.le hp1 _
