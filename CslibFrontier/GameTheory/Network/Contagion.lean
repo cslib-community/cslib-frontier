@@ -297,14 +297,14 @@ private theorem payoff_update_bool [DecidableEq V] (b : Bool) (v : V) (s : V →
 `payoffA` at `{w | s w = true}`. -/
 theorem payoff_update_false [DecidableEq V] (v : V) (s : V → Bool) :
     p.payoff G v (Function.update s v false) = p.payoffA G {w | s w = true} v := by
-  simpa only [payoffA, edgePayoff_false_false, edgePayoff_false_true] using
+  simpa only [payoffA_def, edgePayoff_false_false, edgePayoff_false_true] using
     payoff_update_bool p G false v s
 
 /-- Evaluating `payoff` when `v` chooses `B` (`true`) against the rest of profile `s` yields
 `payoffB` at `{w | s w = true}`. -/
 theorem payoff_update_true [DecidableEq V] (v : V) (s : V → Bool) :
     p.payoff G v (Function.update s v true) = p.payoffB G {w | s w = true} v := by
-  simpa only [payoffB, edgePayoff_true_false, edgePayoff_true_true] using
+  simpa only [payoffB_def, edgePayoff_true_false, edgePayoff_true_true] using
     payoff_update_bool p G true v s
 
 /-- Every fixed point of `p.bestResponseStep G` defines a pure Nash equilibrium of the networked
