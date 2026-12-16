@@ -1221,7 +1221,9 @@ theorem advantage_thresholdPRFWordRealGame_idealGame_le (setup : ℕ → PMF F.D
             hlen hnz hnodup
   game_trans using [hreal_eq, hhop1, le_rfl, hhop3, hhop4]
 
-private theorem exists_query_poly_bound {parties corrupt : F.Desc → List ℕ}
+/-- Polynomial query bound on `ThresholdPRFWordAdversary.IsOraclePPT` adversaries evaluated on
+valid threshold-PRF inputs. -/
+theorem exists_query_poly_bound {parties corrupt : F.Desc → List ℕ}
     (hparties : ComputableInPolyTime parties F.encDesc (encList encNat))
     (hcorrupt : ComputableInPolyTime corrupt F.encDesc (encList encNat))
     {A : ThresholdPRFWordAdversary F} (hA : A.IsOraclePPT) :
