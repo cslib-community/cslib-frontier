@@ -32,7 +32,7 @@ Exercises the public theorems and explicit reductions of
   `decodablePrimeFields : DecodablePrimeOrderGroupFamily`, leaving only `DiscreteLog`.
 * Dishonest original-signer proxy-protection counterexample via `not_proxyProtected_kpw97`.
 * Concrete `< 1` regime parameters (`proxyConcreteError_lt_one`), finite-control transfers
-  (`WithinDiscreteLogControl`, `WithinProxyWarrantControl`, `proxyWarrantEUFCMA_of_controlWithin`,
+  (`WithinDiscreteLogControl`,
   `succProbability_wordProxyWarrantEufCmaGame_le_of_controlWithin`), KPW97 query bounds, and
   `zeroChallengeWarrantForger` necessity witnesses (`ConcreteTests`).
 -/
@@ -242,30 +242,6 @@ example : proxyConcreteError 1 (2 ^ 20) 21 21 0 < 1 := by
   refine proxyConcreteError_lt_one 1 (2 ^ 20) 21 21 0 (by norm_num) (by norm_num) ?_
   norm_num
 
-example {k : ℕ} {Control : Type} [Finite Control]
-    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (clock keysLen : ℕ) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n, schnorrDecodableGroups.toPrimeOrderGroupFamily.WithinDiscreteLogControl n B
-        (schnorrDecodableGroups.proxyConcreteForkingAdversary machine (fun _ => 3)
-          clock keysLen) :=
-  schnorrDecodableGroups.exists_withinDiscreteLogControl_proxyConcreteForkingAdversary machine
-    (ComputableInPolyTime.const 3) clock keysLen
-
-example (description : ℕ → schnorrDecodableGroups.Desc) {ε : ℕ → ControlProfile → ℝ≥0}
-    (hsec : Game.SuccWithin
-      (fun forger n => wordProxyWarrantEufCmaGame (encBitString (n + 1))
-        (schnorrDecodableGroups.proxyWarrantNativeROMScheme n (description n) (n + 1))
-        (forger n))
-      WithinProxyWarrantControl ε)
-    (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
-    schnorrDecodableGroups.ProxyWarrantEUFCMA description (fun n => n + 1) ∧
-      (Negligible fun n => Game.succProbability (wordProxyWarrantEufCmaGame
-        (encBitString (n + 1))
-        (schnorrDecodableGroups.proxyWarrantNativeROMScheme n (description n) (n + 1))
-        (warrantForger n))) :=
-  let hpw := schnorrDecodableGroups.proxyWarrantEUFCMA_of_controlWithin hsec hneg
-  ⟨hpw, hpw.negligible_succProbability warrantForger warrantForger_ppt⟩
-
 example {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
     (n clock keysLen : ℕ)
     (hkeys : ∀ keys ∈ (ProbComp.eval
@@ -284,11 +260,6 @@ example {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool 
             clock keysLen) n)) :=
   schnorrDecodableGroups.succProbability_wordProxyWarrantEufCmaGame_le_of_runOracle
     (fun _ => d23) (fun _ => 3) machine n clock keysLen (by decide) hkeys (warrantForger n) hadv
-
-example :
-    ∃ b : ControlProfile, PolynomiallyBounded b.profile ∧
-      ∀ n, WithinProxyWarrantControl n b warrantForger :=
-  withinProxyWarrantControl_of_isOraclePPTOn warrantForger_ppt.on
 
 example (description : ℕ → schnorrDecodableGroups.Desc)
     (hdescription : PolynomiallyBounded fun n =>

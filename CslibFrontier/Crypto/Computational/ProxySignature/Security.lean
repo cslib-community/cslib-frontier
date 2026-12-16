@@ -61,7 +61,7 @@ The reduction partitions winning executions by query order:
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isPPTOn_proxyForkingAdversary`: strict-PPT
   certificate for `proxyForkingAdversary`.
 * `DecodablePrimeOrderGroupFamily.succProbability_wordProxyWarrantEufCmaGame_of_closeTo`:
-  concrete saved-coin EUF-CMA reduction bound at fixed `(n, d)` and replay parameters.
+  conditional saved-coin helper at fixed `(n, d)` and replay parameters.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.succProbability_wordProxyWarrantEufCmaGame_le`:
   concrete quantitative EUF-CMA advantage bound in terms of `discreteLogGame` and `2 ^ (-m)`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.warrantEufCma_proxyNativeROMScheme`:
@@ -2564,8 +2564,8 @@ private theorem succProbability_typedProxy_ideal_le {k : ℕ} {Control : Type}
   have htsum := F.tsum_wonProb_proxySample_le n d width hm machine c e keyC keyD
   linarith [hbase, htsum]
 
-/-- **Concrete saved-coin word-ROM EUF-CMA reduction bound** at a single security parameter `n`,
-given statistical closeness between `adv` and `savedCoinForger machine`. -/
+/-- Conditional saved-coin word-ROM EUF-CMA helper at a single security parameter `n`: transports
+statistical closeness between `adv` and `savedCoinForger machine` to the two-order forking bound. -/
 theorem succProbability_wordProxyWarrantEufCmaGame_of_closeTo
     (description : ℕ → F.Desc) (width : ℕ → ℕ)
     {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control Bool)
