@@ -678,17 +678,13 @@ theorem gridVertexPositions_bounds (F : Formula n) {p : Point} (hp : p ∈ gridV
     rcases hrail with rfl | rfl
     · exact bound false
     · exact bound true
-  · have hd : tile.drawing ∈ (placedPatches F).map PlacedPatch.drawing :=
-      List.mem_map.mpr ⟨tile, ht, rfl⟩
-    have hm : p ∈ tile.drawing.positions := List.mem_of_mem_drop hp
-    rw [placedPatches_drawings] at hd
-    simp only [List.mem_append, List.mem_flatMap, List.mem_map] at hd
-    rcases hd with (⟨j, _, i, _, he⟩ | ⟨i, _, he⟩) | ⟨i, _, he⟩
-    · have h := (placedTile_fits F j i).1 p (he ▸ hm)
+  · have hm : p ∈ tile.drawing.positions := List.mem_of_mem_drop hp
+    rcases placedPatches_cases F ht with ⟨j, i, rfl⟩ | ⟨i, rfl⟩ | ⟨i, rfl⟩
+    · have h := (placedTile_fits F j i).1 p hm
       omega
-    · have h := (placedFanTile_fits F i).1 p (he ▸ hm)
+    · have h := (placedFanTile_fits F i).1 p hm
       omega
-    · have h := (variableComplement_fits F i).1 p (he ▸ hm)
+    · have h := (variableComplement_fits F i).1 p hm
       omega
 
 -- With no clauses or variables, the two spare stations still have four host labels.
