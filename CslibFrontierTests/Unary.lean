@@ -148,17 +148,26 @@ open Cslib.Circuits Cslib.Circuits.Boolean.UnaryPrefix
 private def ChecksPrefixes (n s : ℕ)
     (c : Circuit (fullSignature 2 Bool) (n + (s * (n + 2) + (s + 1) * (n + 1))) 1) : Prop :=
   ∀ (x : Cslib.BitString n) (f : Fin s → Option (Fin (n + 1))),
-    ((∃ mark, c.eval fullInterpretation (pack x f mark) 0 = true) →
+    (((∃ mark, c.eval fullInterpretation (pack x f mark) 0 = true) →
       (List.ofFn f).flatMap emit <+: List.ofFn x) ∧
     ((List.ofFn f).flatMap emit <+: List.ofFn x →
-      ∃! mark, c.eval fullInterpretation (pack x f mark) 0 = true)
+      ∃! mark, c.eval fullInterpretation (pack x f mark) 0 = true)) ∧
+    ∀ mark, c.eval fullInterpretation (pack x f mark) 0 = true ↔
+      ∃ e : Fin (s + 1) → Fin (n + 1),
+        (e 0 = 0 ∧ ∀ i,
+          (e i.succ).val = (e i.castSucc).val + (emit (f i)).length ∧
+          emit (f i) <+: (List.ofFn x).drop (e i.castSucc).val) ∧
+        ∀ i j, mark i j = true ↔ j = e i
 
 example : ∃ c : Circuit (fullSignature 2 Bool) 13 1, ChecksPrefixes 1 2 c ∧
-    ∃! mark, c.eval fullInterpretation
+    c.eval fullInterpretation
       (pack (n := 1) (s := 2) (fun _ => false)
-        (fun i => if i = 0 then none else some 0) mark) 0 = true := by
+        (fun i => if i = 0 then none else some 0)
+        (fun i j => decide (j = if i = 2 then 1 else 0))) 0 = true := by
   obtain ⟨c, _, hc⟩ := exists_packed_verifier 1 2
-  exact ⟨c, hc, (hc _ _).2 (by decide)⟩
+  refine ⟨c, hc, ((hc _ _).2 _).mpr ⟨fun i => if i = 2 then 1 else 0, ?_, ?_⟩⟩
+  · decide
+  · simp
 
 example : ∃ c : Circuit (fullSignature 2 Bool) 8 1, ChecksPrefixes 1 1 c ∧
     (∀ mark, c.eval fullInterpretation
@@ -167,27 +176,27 @@ example : ∃ c : Circuit (fullSignature 2 Bool) 8 1, ChecksPrefixes 1 1 c ∧
       (pack (n := 1) (s := 1) (fun _ => true) (fun _ => some 1) mark) 0 = false) := by
   obtain ⟨c, _, hc⟩ := exists_packed_verifier 1 1
   refine ⟨c, hc, fun mark => Bool.eq_false_iff.mpr fun h =>
-      (by decide : ¬ [false] <+: [true]) ((hc _ _).1 ⟨mark, h⟩),
+      (by decide : ¬ [false] <+: [true]) ((hc _ _).1.1 ⟨mark, h⟩),
     fun mark => Bool.eq_false_iff.mpr fun h =>
-      (by decide : ¬ [true, false] <+: [true]) ((hc _ _).1 ⟨mark, h⟩)⟩
+      (by decide : ¬ [true, false] <+: [true]) ((hc _ _).1.1 ⟨mark, h⟩)⟩
 
 example : ∃ c : Circuit (fullSignature 2 Bool) 2 1,
-    c.eval fullInterpretation (fun j => decide (j = 0)) 0 = true ∧
-    c.eval fullInterpretation (fun _ => true) 0 = false := by
+    ∀ x : Cslib.BitString 2, c.eval fullInterpretation x 0 = true ↔
+      ∀ j, x j = true ↔ j = 0 := by
   let W : Wires 1 0 2 := ⟨fun _ => 0, Fin.elim0, fun _ j => j⟩
   obtain ⟨c, _, hc⟩ := exists_verifier W
-  refine ⟨c, ?_, Bool.eq_false_iff.mpr fun h => ?_⟩
-  · apply (hc _ Fin.elim0 (fun i => i.elim0)).mpr
-    exact ⟨fun _ => 0, ⟨rfl, fun i => i.elim0⟩, fun _ j => decide_eq_true_iff⟩
-  obtain ⟨e, he, hm⟩ := (hc _ Fin.elim0 (fun i => i.elim0)).mp h
-  have hbad : (1 : Fin 2) = 0 := ((hm 0 1).mp rfl).trans he.1
-  exact (by decide : (1 : Fin 2) ≠ 0) hbad
+  refine ⟨c, fun x => (hc x Fin.elim0 (fun i => i.elim0)).trans ?_⟩
+  constructor
+  · rintro ⟨e, he, hm⟩ j
+    exact (hm 0 j).trans (by rw [he.1])
+  · intro hx
+    exact ⟨fun _ => 0, ⟨rfl, fun i => i.elim0⟩, fun _ j => hx j⟩
 
 example : ∃ c : Circuit (fullSignature 2 Bool) 4 1, ChecksPrefixes 0 1 c ∧
-    ∃! mark, c.eval fullInterpretation
-      (pack (n := 0) (s := 1) Fin.elim0 (fun _ => none) mark) 0 = true := by
+    c.eval fullInterpretation
+      (pack (n := 0) (s := 1) Fin.elim0 (fun _ => none) (fun _ _ => true)) 0 = true := by
   obtain ⟨c, _, hc⟩ := exists_packed_verifier 0 1
-  exact ⟨c, hc, (hc _ _).2 (by decide)⟩
+  refine ⟨c, hc, ((hc _ _).2 _).mpr ⟨fun _ => 0, ?_, ?_⟩⟩ <;> decide
 
 end PrefixCircuit
 

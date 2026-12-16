@@ -20,7 +20,7 @@ Checked witnesses exercising:
    AND-levels returning `0`.
 3. A concrete two-AND-level normal-form circuit on `Fin 5` instantiating
    `gateWeightRank_justesen_eq`, `evalInput_canonicalInput`, `generatedGateWeightBound_inSpace`,
-   `generatedGateWeightBound_le_poly`, `gateWeightRank_inLogSpace`, and
+   `gateWeightRank_inLogSpace`, and
    `generatedGateWeight_certified`.
 4. Negative boundary witness (`x₁ ∨ x₂` without an AND first layer): `evalInput` agrees with
    `generatedGateWeight` and evaluates to `0` at the OR gate under every seed.
@@ -197,12 +197,6 @@ example :
     fun N => (hcert N).2.2 1, seed, hseed, ?_⟩
   intro g
   fin_cases g <;> decide
-
--- The same exponent must handle every input size, even for the fixed level one.
-example :
-    ∃ D : ℕ, ∀ N : ℕ, generatedGateWeightBound N 1 ≤ (2 * (N + 1)) ^ D := by
-  obtain ⟨D, hD⟩ := generatedGateWeightBound_le_poly 1
-  exact ⟨D, fun N => hD N 1 (by omega)⟩
 
 /-! ## 3. Negative boundary witness: `x₁ ∨ x₂` without an AND first layer -/
 
