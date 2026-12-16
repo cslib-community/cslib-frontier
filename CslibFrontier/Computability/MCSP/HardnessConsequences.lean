@@ -18,7 +18,6 @@ import CslibFrontier.Computability.Complexity.Classes.Padding
 import CslibFrontier.Computability.Complexity.Problems.BoundedHalting
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.BitString.ShortWords
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -345,8 +344,6 @@ private theorem NEXP_subset_EXP_of_sparseNP_reduces_MCSP_of_EXP_subset_PPoly
   let g (n : ℕ) : ℕ := certLength (m_bound n) (s_bound n) + n
   have harity (x : List Bool) : (R (z x)).arity ≤ m_bound x.length := by
     set n := x.length
-    have h2_arity : 2 ^ (R (z x)).arity ≤ (MCSP.encInstance (R (z x))).length := by
-      enc_len [MCSP.encInstance_apply, List.length_ofFn]
     have hn_le : n + 1 ≤ 2 ^ f n :=
       (Nat.lt_two_pow_self (n := n)).trans_le (Nat.pow_le_pow_right (by norm_num) (hnf n))
     have hzx_len : (z x).length + 1 ≤ 2 ^ (f n + 2) := by
@@ -355,7 +352,7 @@ private theorem NEXP_subset_EXP_of_sparseNP_reduces_MCSP_of_EXP_subset_PPoly
       omega
     have hpow_le : 2 ^ (R (z x)).arity ≤ 2 ^ m_bound n := by
       calc 2 ^ (R (z x)).arity
-          ≤ (MCSP.encInstance (R (z x))).length := h2_arity
+          ≤ (MCSP.encInstance (R (z x))).length := MCSP.two_pow_le_length_encInstance _
         _ ≤ c_R * ((z x).length + 1) ^ d_R := hR_len (z x)
         _ ≤ 2 ^ c_R * (2 ^ (f n + 2)) ^ d_R :=
             Nat.mul_le_mul Nat.lt_two_pow_self.le (Nat.pow_le_pow_left hzx_len d_R)
