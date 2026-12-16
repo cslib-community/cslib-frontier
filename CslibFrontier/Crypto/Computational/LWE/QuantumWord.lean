@@ -17,7 +17,8 @@ import CslibFrontier.Crypto.Computational.QuantumSampleBridge
 
 ## Main definitions
 
-`NonuniformQPTDecisionLWE` is a parameterized assumption for one classical sample.
+`NonuniformQPTDecisionLWE` concerns one draw of an encoded augmented matrix.
+The `m k` rows share one uniform secret.
 The strict clock charges the entire encoded matrix and the advice. A clock polynomial
 in the security parameter alone also requires polynomially bounded sample length.
 
@@ -31,18 +32,29 @@ Neither implication selects parameters or derives hardness from a worst-case
 lattice problem.
 -/
 
-public noncomputable section
+public section
 
 namespace Cslib.Crypto
 
 open Protocols.UC Protocols.UC.Quantum Cslib.Probability
 
-/-- Indistinguishability of the two encoded decision-LWE ensembles by closed
-strict-QPT tests with polynomial-length classical advice. This assumption is novel
-to this library. It uses the sample law of `DecisionLWE` with a different class of
-tests. Each draw is a row-major binary encoding of one augmented matrix over the
-power-of-two residue ring. Uniform errors mask the response vector completely,
-so both ensembles coincide in that case. -/
+/-- Decision LWE for closed strict-QPT word tests with polynomial-length classical
+advice and no quantum advice. This assumption is novel to this library. It strengthens
+`DecisionLWE` by admitting these tests. It implies `DecisionLWE` by
+`NonuniformQPTDecisionLWE.toDecisionLWE`. No converse is claimed.
+
+As in `DecisionLWE`, a draw encodes exactly `m k` equations in row-major order over
+the ring of residues modulo `2 ^ w k`, with a uniform secret and independent errors
+from the supplied law. The clock charges the whole encoded input including advice.
+With no rows or modulus one the laws coincide, as they do for uniform errors.
+
+A heuristic for suitable parameters in growing dimension with polynomially many
+rows is that a linear combination cancelling the secret also combines the errors.
+Even for small errors, a combination using many independent terms may leave little
+detectable bias. Finding a relation that retains bias may be difficult for a fresh
+random matrix, which the advice cannot depend on. This motivates the conjecture
+but does not address all quantum tests. No worst-case reduction is claimed.
+The noise law is unrestricted and each proposed instantiation needs justification. -/
 @[expose] def NonuniformQPTDecisionLWE (n m w : ℕ → ℕ)
     (noise : ∀ k, PMF (ZMod (2 ^ w k))) : Prop :=
   NonuniformQPTIndistinguishable (LWE.realEnsemble n m w noise) (LWE.uniformEnsemble n m w)
@@ -50,8 +62,10 @@ so both ensembles coincide in that case. -/
 variable {n m w : ℕ → ℕ} {noise : ∀ k, PMF (ZMod (2 ^ w k))}
 
 /-- Reading an efficiently prepared view of one matrix, even repeatedly, gives
-negligible advantage. The reader and the preprocessing each receive polynomial-length
-classical advice fixed independently of the draw. -/
+negligible advantage. The uniform strict-QPT reader starts with zeroed wires.
+Deterministic preprocessing supplies the same encoded reply to every request.
+Both the reader and preprocessing use polynomial-length classical advice fixed
+independently of the draw. -/
 theorem NonuniformQPTDecisionLWE.readOnly (h : NonuniformQPTDecisionLWE n m w noise)
     {ι : Type} {Y : ℕ → Type} {port : DepWordInterface (fun k (_ : ι) => Y k)}
     {lend : ∀ _ : ℕ, ι → Empty ≃ Fin 0}
@@ -62,9 +76,10 @@ theorem NonuniformQPTDecisionLWE.readOnly (h : NonuniformQPTDecisionLWE n m w no
     (hz : PolynomiallyBounded (fun k => (z k).length))
     (hv : HasPolyTimeView (fun _ => Matrix.toBinary) port view) :
     Negligible fun k =>
-      let test := fun M => readOnlyTest (D k) k (z k) (view k M)
-      Game.advantage ((LWE.publicMatrixLaw (n k) (m k) (noise k)).bind test)
-        ((PMF.uniformOfFintype _).bind test) :=
+      Game.advantage
+        ((LWE.publicMatrixLaw (n k) (m k) (noise k)).bind fun M =>
+          readOnlyTest (D k) k (z k) (view k M))
+        ((PMF.uniformOfFintype _).bind fun M => readOnlyTest (D k) k (z k) (view k M)) :=
   NonuniformQPTIndistinguishable.readOnly (enc := fun _ => Matrix.toBinary)
     (p := fun k => LWE.publicMatrixLaw (n k) (m k) (noise k))
     (q := fun k => PMF.uniformOfFintype (Matrix (Fin (m k)) (Fin (n k + 1)) (ZMod (2 ^ w k))))

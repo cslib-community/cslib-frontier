@@ -13,11 +13,15 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Proj
 import CslibFrontier.Crypto.Computational.Encryption.Authenticated
 import CslibFrontier.Crypto.Computational.LWE.Nonuniform
 import CslibFrontier.Crypto.Computational.LWE.QuantumWord
+import CslibFrontier.Crypto.Computational.OneWay
 import CslibFrontier.Crypto.Computational.SchnorrProtocol
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Primitives.PRG.NextBit
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.Composition
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.Computational
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction.Efficient
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction.Sound
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Efficient
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
