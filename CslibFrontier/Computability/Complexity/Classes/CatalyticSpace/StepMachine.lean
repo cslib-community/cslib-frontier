@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepModel
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram
+public import Mathlib.Algebra.Polynomial.Degree.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.SpaceNormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsTapes
@@ -37,12 +38,16 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileCond
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileInput
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
+import Mathlib.Algebra.Polynomial.Eval.Degree
 
 /-!
 # Clean-space catalytic step machines and catalytic counter programs
 
 This module provides two reusable abstractions compiling directly into native deterministic
-catalytic multi-tape Turing machines (`Cslib.Complexity.CSPACE` and `Cslib.Complexity.CL`):
+catalytic multi-tape Turing machines (`Cslib.Complexity.CatalyticStep.CSPACE` and
+`Cslib.Complexity.CatalyticStep.CL`). These are not the `Cslib.Complexity.CSPACE`/`CL` of
+`CatalyticSpace.lean`: unlike `Cslib.Complexity.CSPACE`, they impose no addressability bound
+`c ≤ 2 ^ s`, and the two models are not unified (#12546).
 
 1. **`Cslib.Complexity.CatalyticStepMachine`**: an abstract two-way machine with clean state `σ`
    whose macro-step inspects `(state, inSym, catSym)` and either halts with a Boolean answer or

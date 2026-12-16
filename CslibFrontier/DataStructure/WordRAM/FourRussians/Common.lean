@@ -61,8 +61,9 @@ bodies (`initFullWordParamsCode`, `wrapAllocSpanBody`, `wrapInitPrefixBody`) ove
   `compileMixedSubCode_not_readsWidth`: deterministic and distributional lowering (plus width
   independence) for memory-confined capped code.
 - `initFullWordParamsCode_execWithin`, `wrapAllocSpanBody_execWithin`,
-  `wrapInitPrefix_execWithin`, `exists_fw_lower`: parameter-setup, allocation-span,
-  prefix-initialization, and shared `L = w` lowering-context lemmas.
+  `buildBankCode_sub_execBounded`, `wrapInitPrefix_execWithin`, `exists_mixed_lower`,
+  `exists_fw_lower`: parameter-setup, allocation-span, frame-instantiated bank-building,
+  prefix-initialization, and shared mixed `(Lc, Lf)` and `L = w` lowering-context lemmas.
 -/
 
 public section
@@ -674,6 +675,11 @@ theorem subAuxRegs_eq_of {r_ds qTab mScr tabBase space' w Lc Lf : ℕ} (B : Bank
     · omega
   · exact (hz j (Nat.le_of_not_lt hj)).trans (subAuxRegs_of_ge B (Nat.le_of_not_lt hj)).symm
 
+/-- `subEnvReg` is injective on the `4 * qTab + 1` bank-environment indices. -/
+theorem subEnvReg_inj {r_ds qTab mScr : ℕ} :
+    Function.Injective (subEnvReg r_ds qTab mScr) :=
+  fun _ _ h => Fin.ext (Nat.add_left_cancel (congrArg Fin.val h))
+
 /-- `subScrReg` is injective on the active scratch indices. -/
 theorem subScrReg_inj {r_ds qTab mScr n : ℕ} (hn : n ≤ mScr) :
     Function.Injective (subScrReg r_ds qTab mScr hn) := fun _ _ h =>
@@ -719,6 +725,8 @@ structure MixedSubLower (F : MixedOpFamily) (qTab nScr K aMax w₀ : ℕ) where
     Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') → Code .standard r'
   /-- Emitted operation code never inspects the machine word width. -/
   hnw : ∀ {r'} env i rk rx dst scr, ¬(emitOp (r' := r') env i rk rx dst scr).ReadsWidth
+  /-- Emitted operation code contains no `Op.store`. -/
+  hstoreFree : ∀ {r'} env i rk rx dst scr, (emitOp (r' := r') env i rk rx dst scr).StoreFree
   /-- Frontier-bounded correctness contract for `emitOp` against any valid represented bank. -/
   hstep : ∀ {r' w' Lc' Lf'} (bank : TableBank StorageBackend.wordAligned qTab)
     (env : Fin (4 * qTab + 1) → Fin r') (i : Fin (F.qCompat + F.qFriendly))
@@ -1271,6 +1279,45 @@ theorem wrapAllocSpanBody_execWithin {F : MixedOpFamily} {r_ds k_init qTab mScr 
     Data.extend_regs_of_eq (Fin.castAdd_injective _ _) y₄ _ (P.initParams j) _ rfl]
   exact hy₄p j
 
+/-- Execute `buildBankCode` on the canonical auxiliary register frame (`subEnvReg`, `subBaseReg`,
+`subLcReg`, `subLfReg`, `subWReg`, and `subScrReg`). -/
+theorem buildBankCode_sub_execBounded {qTab r_ds mScr w tabBase Lc Lf : ℕ}
+    (B : BankSpec qTab) (hmB : B.buildScr ≤ mScr)
+    {x : Data (r_ds + subAuxCount qTab mScr)}
+    (hw0 : B.w₀ ≤ w) (hfit_ext : Fits w (tabBase + B.extraWords Lc Lf))
+    (hprog : ∀ t, (B.prog t).length ≤ 2 ^ w)
+    (hBase : x.regs (subBaseReg r_ds qTab mScr) = tabBase)
+    (hLc : x.regs (subLcReg r_ds qTab mScr) = Lc)
+    (hLf : x.regs (subLfReg r_ds qTab mScr) = Lf)
+    (hW : x.regs (subWReg r_ds qTab mScr) = w)
+    (hzero : ∀ a, tabBase + B.tableWords Lc Lf ≤ a → a < tabBase + B.extraWords Lc Lf →
+      x.mem a = 0) :
+    ∃ y, ExecBounded w (tabBase + B.extraWords Lc Lf)
+        (buildBankCode B (subEnvReg r_ds qTab mScr) (subBaseReg r_ds qTab mScr)
+          (subLcReg r_ds qTab mScr) (subLfReg r_ds qTab mScr) (subWReg r_ds qTab mScr)
+          (subScrReg r_ds qTab mScr hmB)) x y (B.buildTime Lc Lf) ∧
+      y.regs ∘ subEnvReg r_ds qTab mScr = (B.bank tabBase w Lc Lf).env ∧
+      (B.bank tabBase w Lc Lf).Rep y.mem ∧
+      (∀ a, tabBase + B.tableWords Lc Lf ≤ a → a < tabBase + B.extraWords Lc Lf → y.mem a = 0) ∧
+      (∀ a, a < tabBase ∨ tabBase + B.extraWords Lc Lf ≤ a → y.mem a = x.mem a) ∧
+      y.regs (subBaseReg r_ds qTab mScr) = tabBase ∧ y.regs (subLcReg r_ds qTab mScr) = Lc ∧
+      y.regs (subLfReg r_ds qTab mScr) = Lf ∧ y.regs (subWReg r_ds qTab mScr) = w ∧
+      ∀ reg, (∀ u, subEnvReg r_ds qTab mScr u ≠ reg) →
+        (∀ j, subScrReg r_ds qTab mScr hmB j ≠ reg) → y.regs reg = x.regs reg := by
+  have hlt (k : ℕ) (hk : k < 5) : r_ds + k < r_ds + 5 := Nat.add_lt_add_left hk r_ds
+  exact buildBankCode_execBounded B (subEnvReg r_ds qTab mScr) (subBaseReg r_ds qTab mScr)
+    (subLcReg r_ds qTab mScr) (subLfReg r_ds qTab mScr) (subWReg r_ds qTab mScr)
+    (subScrReg r_ds qTab mScr hmB) hw0 hfit_ext hprog subEnvReg_inj (subScrReg_inj hmB)
+    (fun u j => (subScr_ne_env hmB j u).symm)
+    (fun u => ⟨(sub_lt5_ne_env (hlt 2 (by decide)) u).symm,
+      (sub_lt5_ne_env (hlt 0 (by decide)) u).symm, (sub_lt5_ne_env (hlt 1 (by decide)) u).symm,
+      (sub_lt5_ne_env (hlt 3 (by decide)) u).symm⟩)
+    (fun j => ⟨(sub_lt5_ne_scr hmB (hlt 2 (by decide)) j).symm,
+      (sub_lt5_ne_scr hmB (hlt 0 (by decide)) j).symm,
+      (sub_lt5_ne_scr hmB (hlt 1 (by decide)) j).symm,
+      (sub_lt5_ne_scr hmB (hlt 3 (by decide)) j).symm⟩)
+    hBase hLc hLf hW hzero
+
 private theorem wrapInitPrefix_bank {qTab r_ds mScr w base space' Lc Lf : ℕ}
     (B : BankSpec qTab) (hmB : B.buildScr ≤ mScr)
     {x₁ : Data (r_ds + subAuxCount qTab mScr)}
@@ -1292,18 +1339,9 @@ private theorem wrapInitPrefix_bank {qTab r_ds mScr w base space' Lc Lf : ℕ}
       x₂.regs (subLfReg r_ds qTab mScr) = Lf ∧ x₂.regs (subWReg r_ds qTab mScr) = w ∧
       ∀ reg, (∀ u, subEnvReg r_ds qTab mScr u ≠ reg) →
         (∀ j, subScrReg r_ds qTab mScr hmB j ≠ reg) → x₂.regs reg = x₁.regs reg := by
-  have hlt (k : ℕ) (hk : k < 5 := by decide) : r_ds + k < r_ds + 5 := Nat.add_lt_add_left hk r_ds
   obtain ⟨x₂, hx₂, henv₂, hrep₂, hz₂, hout₂, hb₂, hlc₂, hlf₂, hw₂, hpres₂⟩ :=
-    buildBankCode_execBounded B (subEnvReg r_ds qTab mScr) (subBaseReg r_ds qTab mScr)
-      (subLcReg r_ds qTab mScr) (subLfReg r_ds qTab mScr) (subWReg r_ds qTab mScr)
-      (subScrReg r_ds qTab mScr hmB) hw0 (by fits) hprog
-      (fun _ _ h => Fin.ext (Nat.add_left_cancel (congrArg Fin.val h))) (subScrReg_inj hmB)
-      (fun _ j => (subScr_ne_env hmB j _).symm)
-      (fun u => ⟨(sub_lt5_ne_env (hlt 2) u).symm, (sub_lt5_ne_env (hlt 0) u).symm,
-        (sub_lt5_ne_env (hlt 1) u).symm, (sub_lt5_ne_env (hlt 3) u).symm⟩)
-      (fun j => ⟨(sub_lt5_ne_scr hmB (hlt 2) j).symm, (sub_lt5_ne_scr hmB (hlt 0) j).symm,
-        (sub_lt5_ne_scr hmB (hlt 1) j).symm, (sub_lt5_ne_scr hmB (hlt 3) j).symm⟩)
-      hBase hLc hLf hW (fun a ha1 ha2 => hzero a (by omega) (by omega))
+    buildBankCode_sub_execBounded B hmB hw0 (by fits) hprog hBase hLc hLf hW
+      (fun a ha1 ha2 => hzero a (by omega) (by omega))
   refine ⟨x₂, hx₂.toExecWithin, henv₂, hrep₂, fun a ha1 ha2 => ?_, fun a ha => ?_, hb₂, hlc₂,
     hlf₂, hw₂, hpres₂⟩
   · by_cases ha_ext : a < base + B.extraWords Lc Lf
@@ -1443,6 +1481,39 @@ theorem wrapInitPrefix_execWithin {F : MixedOpFamily} {r_ds k_init qTab mScr : �
   refine ⟨y₄, ?_, hy₄m ▸ hrep₂, hy₄_bd, hy₄b, hy₄f, hy₄p, hy₄m ▸ hz₂, hy₄m ▸ hmod₂⟩
   exact heq ▸ (hx₂.seq (hx₃.seq (hx₄.seq (hy₄.seq hx₅.toExecWithin)))).mono (by omega)
 
+/-- Shared mixed `(Lc, Lf)` lowering context construction parameterized by `buildOff`
+(constant overhead added to `buildTime Lc Lf + bankSpanTime qTab + mScr`). -/
+theorem exists_mixed_lower (F : MixedOpFamily) {ε : ℝ} (hε : 0 < ε) (buildOff : ℕ) :
+    ∃ (qTab nScr K₀ aMax cMax w₀ : ℕ) (L : MixedSubLower F qTab nScr K₀ aMax w₀)
+      (mScr C_bd wMin : ℕ) (_ : L.B.buildScr ≤ mScr) (_ : nScr ≤ mScr),
+      (∀ Lc Lf, L.B.tableWords Lc Lf ≤ L.B.extraWords Lc Lf ∧
+        ((L.B.extraWords Lc Lf : ℕ) : ℝ) ≤
+          (C_bd : ℝ) * ((2 : ℝ) ^ ((cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf)) ∧
+        ((L.B.buildTime Lc Lf + bankSpanTime qTab + mScr + buildOff : ℕ) : ℝ) ≤
+          (C_bd : ℝ) * ((2 : ℝ) ^ ((cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf))) ∧
+      ∀ {w Lf : ℕ}, max (aMax * Lf) wMin ≤ w →
+        max (aMax * Lf) w₀ ≤ w ∧ L.B.w₀ ≤ w ∧
+          (∀ t, (L.B.prog t).length ≤ 2 ^ w) ∧ Lf ≤ w := by
+  obtain ⟨L₀, hsf⟩ := F.exists_lowering_wordAligned hε
+  obtain ⟨C_sum, hsum⟩ := L₀.size_bound
+  let B := mixedBankSpec L₀
+  let mScr := max B.buildScr L₀.nScr
+  let L : MixedSubLower F L₀.qTab L₀.nScr L₀.K L₀.aMax L₀.w₀ :=
+    ⟨B, L₀.emitOp, L₀.not_readsWidth, hsf, fun bank env i rk rx dst scr d v ho hc hok hrep haw =>
+      L₀.execBounded bank env i rk rx dst scr d v ho
+        (hc.trans (funext fun t => (L₀.subCap_eq _ _ t).symm)) hok hrep haw⟩
+  let extraBuild := bankSpanTime L₀.qTab + mScr + buildOff
+  refine ⟨L₀.qTab, L₀.nScr, L₀.K, L₀.aMax, L₀.cMax, L₀.w₀, L, mScr,
+    2 * C_sum + B.buildCostConst * (C_sum + 1) + extraBuild, mixedWMin L₀,
+    le_max_left _ _, le_max_right _ _,
+    fun Lc Lf => ⟨Nat.le_add_right _ _, by
+      simpa only [L, B, extraBuild, Nat.add_assoc] using
+        sum_pow_bound_extra_build L₀ hsum extraBuild Lc Lf⟩,
+    fun {w Lf} haw => ?_⟩
+  obtain ⟨hw0, hw0B, _, hprog⟩ := mixedWMin_bounds L₀ ((le_max_right _ _).trans haw)
+  exact ⟨max_le ((le_max_left _ _).trans haw) hw0, hw0B, hprog,
+    (Nat.le_mul_of_pos_left Lf L₀.one_le_aMax).trans ((le_max_left _ _).trans haw)⟩
+
 /-- Shared full-word `L = w` lowering context construction parameterized by `buildOff`
 (constant overhead added to `buildTime 0 w + bankSpanTime qTab + mScr`). -/
 theorem exists_fw_lower (F : MixedOpFamily) (hfull : ∀ j, FullWordFriendly (F.friendly j))
@@ -1457,14 +1528,14 @@ theorem exists_fw_lower (F : MixedOpFamily) (hfull : ∀ j, FullWordFriendly (F.
       ∀ {w : ℕ}, wMin ≤ w → w₀ ≤ w ∧ L.B.w₀ ≤ w ∧ ∀ t, (L.B.prog t).length ≤ 2 ^ w := by
   let ε : ℝ := min δ 1 / (max Cw 1 : ℕ)
   have hε : 0 < ε := div_pos (lt_min hδ zero_lt_one) (by positivity)
-  obtain ⟨L₀, ha1⟩ := F.exists_lowering_widthOne StorageBackend.wordAligned hfull hε
+  obtain ⟨L₀, ha1, hsf⟩ := F.exists_lowering_widthOne_wordAligned hfull hε
   obtain ⟨C_sum, hsum⟩ := L₀.size_bound
   let B := mixedBankSpec L₀
   let mScr := max B.buildScr L₀.nScr
   have hmB : B.buildScr ≤ mScr := le_max_left _ _
   have hm1 : 1 ≤ mScr := Nat.le_trans (by decide : 1 ≤ 16) ((Nat.le_add_left 16 _).trans hmB)
   let L : MixedSubLower F L₀.qTab L₀.nScr L₀.K 1 L₀.w₀ := ⟨B, L₀.emitOp,
-    L₀.not_readsWidth, fun bank env i rk rx dst scr d v ho hc hok hrep haw' =>
+    L₀.not_readsWidth, hsf, fun bank env i rk rx dst scr d v ho hc hok hrep haw' =>
       L₀.execBounded bank env i rk rx dst scr d v ho (by
         rw [hc]
         exact funext fun t => (L₀.subCap_eq _ _ t).symm)
@@ -1568,6 +1639,7 @@ private def dsTestSubLower : MixedSubLower dsTestConstFamily 1 0 1 0 2 where
   B := dsTestBankSpec
   emitOp _ _ _ _ dst _ := .op (.const dst 0)
   hnw _ _ _ _ _ _ := id
+  hstoreFree _ _ _ _ _ _ := trivial
   hstep _ _ i _ _ dst _ d v _ _ _ _ _ _ _ _ _ hv := by
     fin_cases i
     dsimp only [dsTestConstFamily, MixedOpFamily.toBasis, extendBitOps] at hv
