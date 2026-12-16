@@ -16971,6 +16971,7 @@ public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Factoria
 public import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.Logics.Propositional.Algebraic.BitPigeonhole
 public import CslibFrontier.Computability.Circuit.Iteration
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedPorts
 public import CslibFrontier.Tactic.Realize.Core
 public import CslibFrontier.Algorithms.WordRAM.Quicksort.PointerPivot
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSharpSAT.PolyCompile

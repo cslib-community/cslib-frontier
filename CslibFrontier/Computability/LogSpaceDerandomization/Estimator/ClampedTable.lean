@@ -192,6 +192,13 @@ theorem prepEst_mem {E : ℕ → Estimates P HP} {m : ℕ} (hE : (E m).Shaped) (
 
 variable (p : EstimatorParams) (B : HierarchyBase HP) (E : ℕ → Estimates P HP) (M : ℕ)
 
+open Classical in
+/-- The final clamped state shared by all row decoders of a task. -/
+noncomputable abbrev taskClampedState (b : ℕ) (τ : RowTask P HP) (σ : Environment P 3)
+    (x : ZMod P) : State (ZMod P) :=
+  clampedState τ.frame (copyBase P HP) p.walk HP.K p.η p.ζ
+    (lineSet p.roof p.pad τ) (lineOf B p.roof E τ) (prepEst E τ) b M σ x (groups M)
+
 /-- The table of a row function on the clamped rows of a task. -/
 @[expose] noncomputable def taskClamped (b : ℕ) (τ : RowTask P HP) (H : ℝ → ℝ → ℝ → ℝ) :
     Environment P 3 → ZMod P → ZMod P → ℝ :=
