@@ -52,8 +52,9 @@ previous one, keeping at most `n` bits of the reply.
   Here every whole-block length is admitted, which implies the statement for every `ℓ`.
 * **Two fixed-bit distinguishers.** As for `prfCipher`, the bound uses the PRF advantages of
   `ofbToPrfDistinguisher adversary false` and `ofbToPrfDistinguisher adversary true`. Its collision
-  term is `2 (Q B) (Q B + B) / 2 ^ n` for `Q` requests of at most `B` blocks, from the typed bound
-  `K (K + ℓ) / 2 ^ n` with `K = Q B` blocks in total and at most `ℓ = B` per request.
+  term is `2 (Q B) (Q B + B) / 2 ^ n` for `Q` requests whose left messages have at most `B` blocks,
+  from the typed bound `K (K + ℓ) / 2 ^ n` with `K = Q B` blocks in total and at most `ℓ = B` per
+  request.
 
 ## Main definitions
 
