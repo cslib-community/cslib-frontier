@@ -16,6 +16,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.RabinOT.Concrete
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Negligible.Exp
+import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.GameHop
 
 /-!
@@ -34,12 +35,11 @@ and exact separations isolating `F_ZK^Ω` and pre-coin-toss input commitment (`F
    `δ`-`CloseTo` world `W₂` adds at most `(∑ i, ε_ct i) + sc.oracleRounds * δ` to active
    malicious-with-abort distinguishing error.
 2. **Full-circuit malicious GMW over statistical Rabin OT (`gmwRabinOTProtocol`,
-   `gmwRabinOTRandomizedProtocol`, `biasedRationalRabinOTWorld`):** converts uniform `≤ ε`
-   semi-honest advantage (`closeTo_idealJoint_of_forall_semiHonestAdvantage_le`) into `CloseTo`
-   distance, instantiates `idealHybridRealModel` on arbitrary deterministic (`≤ m` corruptions) and
-   randomized (`≤ t < m` corruptions) Boolean circuits in `rabinOTWorld` and
-   `biasedRationalRabinOTWorld a b`, lifts to `Game.IndistinguishableWithin`, proves `Negligible`
-   decay in `k`, and gives the explicit non-vacuous `< 1` threshold
+   `biasedRationalRabinOTWorld`):** converts uniform `≤ ε` semi-honest advantage
+   (`closeTo_idealJoint_of_forall_semiHonestAdvantage_le`) into `CloseTo` distance, instantiates
+   `idealHybridRealModel` on arbitrary deterministic Boolean circuits (`≤ m` corruptions) in
+   `rabinOTWorld` and `biasedRationalRabinOTWorld a b`, lifts to `Game.IndistinguishableWithin`,
+   proves `Negligible` decay in `k`, and gives the explicit non-vacuous `< 1` threshold
    `6 * Real.log (2 * oracleRounds) < k`.
 3. **Individual necessity of `F_ZK^Ω` and pre-coin-toss `F_Com` (`realHybridExecNoZK`,
    `realHybridExecNoCom`):** complements `uncompiled_twoPartyAnd_advantage_eq_one` and
@@ -77,7 +77,6 @@ and exact separations isolating `F_ZK^Ω` and pre-coin-toss input commitment (`F
   variational lift from unbounded semi-honest distinguishing advantage to `CloseTo`.
 * `Cslib.Crypto.Protocols.MPC.MaliciousGMW.idealHybrid_gmwRabinOT_maliciousSecure`,
   `Cslib.Crypto.Protocols.MPC.MaliciousGMW.idealHybrid_gmwRabinOT_biased_maliciousSecure`,
-  `Cslib.Crypto.Protocols.MPC.MaliciousGMW.idealHybrid_gmwRabinOTRandomized_maliciousSecure`,
   `Cslib.Crypto.Protocols.MPC.MaliciousGMW.gmwRabinOT_malicious_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.MaliciousGMW.gmwRabinOT_malicious_negligible`,
   `Cslib.Crypto.Protocols.MPC.MaliciousGMW.gmwRabinOT_error_lt_one_of_gt_log`:
@@ -95,7 +94,7 @@ and exact separations isolating `F_ZK^Ω` and pre-coin-toss input commitment (`F
 
 ## Scope
 
-* Positive `gmwRabinOTProtocol` / `gmwRabinOTRandomizedProtocol` results stay in the
+* Positive `gmwRabinOTProtocol` results stay in the
   `(F_CT, F_Com, F_ZK^Ω, rabinOTWorld)`-hybrid model with unrestricted `noncomputable`
   simulators and fixed Boolean circuits (`#1212`, `#5293`).
 * `idealHybrid_perturbed_statisticallyMaliciousSecure` models an independent, non-adaptive
@@ -158,19 +157,6 @@ theorem closeTo_execSteps_of_oracle {m : ℕ} {spec : MultiOracleSpec}
           rw [add_mul, one_mul, add_comm]
       · exact (CloseTo.refl _).mono bot_le
 
-private theorem closeTo_eval_pi {m : ℕ} {α : Fin m → Type}
-    (p₁ p₂ : (i : Fin m) → ProbComp (α i)) (ε : Fin m → ℝ≥0∞)
-    (h : ∀ i, CloseTo (ProbComp.eval (p₁ i)) (ProbComp.eval (p₂ i)) (ε i)) :
-    CloseTo (ProbComp.eval (OracleComp.pi p₁)) (ProbComp.eval (OracleComp.pi p₂))
-      (∑ i : Fin m, ε i) := by
-  induction m with
-  | zero =>
-    simp only [OracleComp.pi_zero, ProbComp.eval_pure, Finset.univ_eq_empty, Finset.sum_empty,
-      CloseTo.refl]
-  | succ m ih =>
-    simp only [OracleComp.pi_succ, ProbComp.eval_bind, ProbComp.eval_map, Fin.sum_univ_succ]
-    exact (h 0).bind fun _ _ => (ih _ _ _ fun i => h i.succ).map _
-
 /-- Re-wrap an `ActiveAdversary` after replacing a protocol's `sampleCoins` field while preserving
 its `steps` schedule. -/
 @[expose] def ActiveAdversary.withSampleCoins {m : ℕ} {spec : MultiOracleSpec}
@@ -204,7 +190,10 @@ theorem closeTo_realHybridExec_of_sampleCoins_and_oracle {m : ℕ} {spec : Multi
         (A.withSampleCoins sampleCoins') x)
       (realHybridExec proto W₂ C A x)
       ((∑ i : Fin m, ε_ct i) + (sc.oracleRounds : ℝ≥0∞) * δ) := by
-  have hpi := closeTo_eval_pi sampleCoins' proto.sampleCoins ε_ct hct
+  have hpi : CloseTo (ProbComp.eval (OracleComp.pi sampleCoins'))
+      (ProbComp.eval (OracleComp.pi proto.sampleCoins)) (∑ i : Fin m, ε_ct i) := by
+    rw [ProbComp.eval_pi_eq_piFin, ProbComp.eval_pi_eq_piFin]
+    exact CloseTo.piFin_sum hct
   rw [realHybridExec_eq, realHybridExec_eq]
   dsimp only [ActiveAdversary.withSampleCoins]
   peel_binds commitOut
@@ -331,32 +320,6 @@ theorem idealHybrid_gmwRabinOT_biased_maliciousSecure (m n out k a b : ℕ)
       obtain rfl := PUnit.ext op ()
       exact (closeTo_rabinOTWorld_biasedRational a b q).symm
   simpa [gmwRabinOTProtocol, gmwRabinOTSchedule, oracleRounds_gmwRabinOTSchedule] using hpert
-
-/-- **Randomized GMW over Crépeau's `3 * k`-Rabin-OT in `(F_CT, F_Com, F_ZK^Ω, rabinOTWorld)`:**
-for every randomized Boolean circuit `C`, security parameter `k`, and threshold `t < m` (ensuring
-every coalition `C_corrupt` with `C_corrupt.card ≤ t` is proper), achieves statistical
-malicious-with-abort security (`#1212`, `#5293`). -/
-theorem idealHybrid_gmwRabinOTRandomized_maliciousSecure
-    (m coins n out k t : ℕ) [NeZero m] (ht : t < m)
-    (C : Circuit Boolean.signature (m * n + coins) (m * out))
-    (defaultIn : (i : Fin m) → BitString n) :
-    StatisticallyMaliciousSecure .withAbort t
-      ((gmwRabinOTError m (n + coins) out k (C.comp (xorPreludeCircuit m n coins)) : ℝ≥0) : ℝ≥0∞)
-      (idealHybridRealModel (gmwRabinOTRandomizedProtocol m coins n out k C) rabinOTWorld)
-      (OptFunctionality.ofTotalFunctionality defaultIn
-        (randomizedCircuitFunctionality m coins n out C)) := by
-  refine idealHybrid_statisticallyMaliciousSecure (gmwRabinOTRandomizedProtocol m coins n out k C)
-    rabinOTWorld (randomizedCircuitFunctionality m coins n out C) _
-    (optAgreesOnSome_ofTotalFunctionality _ _) (gmwRabinOTRandomizedSim m coins n out k C)
-    fun I hI x => ?_
-  have hprop : I ≠ Finset.univ := fun huniv => by
-    have hcard : I.card = m := by simp [huniv]
-    omega
-  refine closeTo_idealJoint_of_forall_semiHonestAdvantage_le _ _ _ _ _ _ fun D => ?_
-  refine NNReal.coe_le_coe.mp ?_
-  have h := semiHonestAdvantage_gmwRabinOTRandomized_le m coins n out k C I hprop x D
-  simpa only [gmwRabinOTError, NNReal.coe_mul, NNReal.coe_natCast,
-    Real.coe_toNNReal _ (by positivity : 0 ≤ 2 * Real.exp (-(k : ℝ) / 6))] using h
 
 /-- Concrete `Game.IndistinguishableWithin` lift for deterministic `gmwRabinOTProtocol` in
 `idealHybridRealModel ... rabinOTWorld` over arbitrary `{Resource, Within}` (`#1212`, `#5293`). -/
