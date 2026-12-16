@@ -1095,6 +1095,78 @@ private theorem route_spec (a : ColumnArmJoin F) :
       List.head?_reverse, lastArm] at trace start finish ⊢
     exact ⟨trace, finish, start⟩
 
+private theorem wall_mem_stub (a : ColumnArmJoin F) :
+    realPoint a.arm.wall ∈ support a.stub.route := by
+  rw [stub_route, ← a.wall_eq]
+  exact a.tile.wall_mem_stub a.port a.exit
+
+private theorem eq_tile_of_stub_contact {tile other : PlacedPatch (Name F)}
+    (mem : tile ∈ placedPatches F) (mem' : other ∈ placedPatches F) {u v x y : ℕ}
+    (r : tile.Arc u v) (s : other.Arc x y) {p : ℝ × ℝ}
+    (hp : p ∈ support r.route) (hq : p ∈ support s.route) : tile = other := by
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp mem
+  obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp mem'
+  by_contra different
+  have hij : i ≠ j := fun eq => different (by subst j; rfl)
+  exact hij (placedPatches_arcs_contact F hi hj r s (Or.inl hij) hp hq).1
+
+private theorem join_eq_of_terminal {tile other : PlacedPatch (Name F)}
+    (tileEq : tile = other) {a b : ColumnArm F} (armEq : a = b)
+    {port : Fin tile.instruction.portCount} {port' : Fin other.instruction.portCount}
+    {exit exit' : Bool}
+    (atA : (patchTemplateGraph tile.instruction).drawingPosition tile.drawing
+      (2 * port.val + exit.toNat) = a.wall)
+    (atB : (patchTemplateGraph other.instruction).drawingPosition other.drawing
+      (2 * port'.val + exit'.toNat) = b.wall) :
+    (if exit then (tile.exitArc port).route ++ a.route.tail
+      else a.route.reverse ++ (tile.entryArc port).route.tail) =
+      (if exit' then (other.exitArc port').route ++ b.route.tail
+        else b.route.reverse ++ (other.entryArc port').route.tail) := by
+  subst other b
+  have declared (i : Fin tile.instruction.portCount) (e : Bool) :
+      2 * i.val + e.toNat ∈ (patchTemplateGraph tile.instruction).vertices := by
+    rw [patchTemplateGraph_vertices, List.mem_range]
+    exact (patchTerminal_lt i e).trans_le (Nat.le_add_right _ _)
+  have same := Graph.OrthogonalDrawing.drawingPosition_injOn tile.planar
+    (declared port exit) (declared port' exit') (atA.trans atB.symm)
+  have tags : port = port' ∧ exit = exit' := by
+    cases exit <;> cases exit' <;>
+      simp only [Bool.toNat, Bool.cond_true, Bool.cond_false] at same <;>
+      first | exact ⟨Fin.ext (by omega), rfl⟩ | omega
+  obtain ⟨rfl, rfl⟩ := tags
+  rfl
+
+/-- An arm's wall point fixes the tile, port, and orientation of its joined route. -/
+theorem route_eq_of_wall_eq (a b : ColumnArmJoin F) (same : a.arm.wall = b.arm.wall) :
+    a.route = b.route := by
+  have arms := ColumnArm.wall_injective same
+  have tile := eq_tile_of_stub_contact (columnPatch_mem F a.col a.piece)
+    (columnPatch_mem F b.col b.piece) a.stub b.stub a.wall_mem_stub (same.symm ▸ b.wall_mem_stub)
+  rw [a.route_eq, b.route_eq]
+  exact join_eq_of_terminal tile arms a.wall_eq b.wall_eq
+
+/-- The internal endpoint of a joined route is the position of an added vertex,
+at the head for a tile exit and at the end for a tile entry. -/
+theorem internal_endpoint_lookup (a : ColumnArmJoin F) :
+    ∃ v, (Numbering.baseNumbering F.length (relayNames F).length n).size ≤ v ∧
+      (if a.exit then a.route.head? else a.route.getLast?) = (gridVertexPositions F)[v]? ∧
+      v < (gridVertexPositions F).length := by
+  let num := Numbering.baseNumbering F.length (relayNames F).length n
+  obtain ⟨i, hi, item⟩ := List.mem_iff_getElem.mp (columnPatch_mem F a.col a.piece)
+  let k := if a.exit then a.tile.instruction.exitOffset a.port
+    else a.tile.instruction.entryOffset a.port
+  let v := num.size + (((routedProgram F).take i).map Numbering.added).sum + k.val
+  have position := gridVertexPositions_internal_at_index F hi (k := k.val)
+    (by rw [item]; exact k.isLt)
+  rw [item] at position
+  change (gridVertexPositions F)[v]? = some _ at position
+  refine ⟨v, by dsimp only [v, num]; omega, a.route_spec.2.1.trans ?_, ?_⟩
+  · rw [position]
+    by_cases h : a.exit = true
+    · simpa only [h, ite_true, k, internalLabel] using a.stub.start
+    · simpa only [h, Bool.false_eq_true, ite_false, k, internalLabel] using a.stub.finish
+  · exact List.getElem?_eq_some_iff.mp position |>.choose
+
 /-- Distinct wall ports force any contact of two joined column arms to be
 a shared endpoint of the assembled routes. -/
 theorem contact_of_wall_ne (a b : ColumnArmJoin F) (different : a.arm.wall ≠ b.arm.wall)
