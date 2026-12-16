@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.PPT.WordCodec
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 
 /-!
@@ -73,11 +72,8 @@ private theorem digits_ppt (d : ℕ) :
   induction d with
   | zero => exact const []
   | succ d ih =>
-    have t := fst encUnary encUnary
-    have x := snd encUnary encUnary
-    have b := unary_add' t (const 1)
-    exact (((unary_mod' x b).encoding_comp).prod
-      (ih.comp (t.prod (unary_div' x b)))).encoding_comp
+    simp only [digits]
+    polytime
 
 open ComputableInPolyTime in
 private theorem number_ppt (d : ℕ) :
@@ -86,11 +82,8 @@ private theorem number_ppt (d : ℕ) :
   induction d with
   | zero => exact const 0
   | succ d ih =>
-    have t := fst encUnary encBits
-    have w := snd encUnary encBits
-    exact unary_add' (length_bits.comp (ComputableInPolyTime.undelimit.comp w))
-      (unary_mul' (unary_add' t (const 1)) (ih.comp
-        (t.prod (ComputableInPolyTime.dropDelimited.comp w))))
+    simp only [number]
+    polytime
 
 /-- For every fixed degree `d`, a state word shorter than `(t + 1) ^ d` admits a
 polynomial-time encoding of length at most `p(k) * (t + 1)`. The scale `t` is given
@@ -119,8 +112,8 @@ theorem Fits.counter (h : ∀ k s, ∃ i, (c k).enc s = encUnary i) :
   intro d
   refine ⟨Polynomial.C (3 * d), fun x => digits x.1 d x.2.length,
     fun x => encUnary (number x.1 d x.2), ?_, (number_ppt d).encoding_comp, ?_⟩
-  · exact (digits_ppt d).comp ((ComputableInPolyTime.fst _ _).prod
-      (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd _ _)))
+  · have hd := digits_ppt d
+    polytime
   · intro k s t hi
     obtain ⟨i, h⟩ := h k s
     rw [h, encUnary_apply, List.length_replicate] at hi
@@ -139,11 +132,8 @@ theorem Fits.prod (hc : Fits c) (he : Fits e) :
       (ha : ComputableInPolyTime a (encProd encUnary encBits) encBits)
       (hb : ComputableInPolyTime b (encProd encUnary encBits) encBits) :
       ComputableInPolyTime (combine a b) (encProd encUnary encBits) encBits := by
-    have t := ComputableInPolyTime.fst encUnary encBits
-    have s := ComputableInPolyTime.snd encUnary encBits
-    exact
-      ((ha.comp (t.prod (ComputableInPolyTime.undelimit.comp s))).prod
-        (hb.comp (t.prod (ComputableInPolyTime.dropDelimited.comp s)))).encoding_comp
+    unfold combine
+    polytime
   refine ⟨Polynomial.C 2 * p + 1 + q, combine u w, combine v y,
     hp _ _ hu hw, hp _ _ hv hy, ?_⟩
   rintro k ⟨a, b⟩ t

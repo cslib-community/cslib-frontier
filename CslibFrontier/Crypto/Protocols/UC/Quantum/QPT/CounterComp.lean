@@ -93,14 +93,13 @@ private theorem normalize :
     ComputableInPolyTime (fun x : PPTParam n × List Bool =>
       let c := packed a b r valid x.1.secParam x.1.corrupted
       c.enc (c.decode x.2)) (encProd (encPPTParam n) encBits) encBits := by
-  have hpg := ComputableInPolyTime.fst (encPPTParam n) encBits
-  have hmid := (WordCodec.normalize_prod (fun p : PPTParam n => a.codec p.secParam p.corrupted)
-      (fun p : PPTParam n => b.codec p.secParam p.corrupted) a.normalize b.normalize).comp
-      (hpg.prod r.unpack_ppt)
-  have h := r.pack_ppt.comp (hpg.prod hmid)
-  dsimp only [Function.comp_def] at h
-  dsimp only [packed]
-  exact h
+  have h := WordCodec.normalize_prod (fun p : PPTParam n => a.codec p.secParam p.corrupted)
+    (fun p : PPTParam n => b.codec p.secParam p.corrupted) a.normalize b.normalize
+  have hm := h.comp ((ComputableInPolyTime.fst _ _).prod r.unpack_ppt)
+  dsimp only [Function.comp_def] at hm
+  have hp := r.pack_ppt
+  dsimp only [packed, DepQStateCodec.comp]
+  polytime
 
 private theorem handle (hr : QMachine.IsDepReplyBounded B iI iJ li) :
     IsOraclePPTOn (encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits)
@@ -113,19 +112,15 @@ private theorem handle (hr : QMachine.IsDepReplyBounded B iI iJ li) :
   let prep := fun x : PPTParam n × (iE.Channel × List Bool) × List Bool =>
     (x.1, x.2.1, r.unpack x.1.corrupted x.2.2)
   have hp : ComputableInPolyTime prep input input := by
-    have l := ComputableInPolyTime.fst (encPPTParam n)
-      (encProd (encProd (encFinite iE.Channel) encBits) encBits)
-    have g := ComputableInPolyTime.snd (encPPTParam n)
-      (encProd (encProd (encFinite iE.Channel) encBits) encBits)
-    exact l.prod (g.fst'.prod (r.unpack_ppt.comp (l.prod g.snd')))
+    have hu := r.unpack_ppt
+    polytime [prep, input, encHandlerCall]
   let post := fun (x : PPTParam n × (iE.Channel × List Bool) × List Bool)
       (y : List Bool × List Bool) =>
     (y.1, r.pack x.1.secParam x.1.corrupted y.2)
   have hf : ComputableInPolyTime (fun x => post x.1 x.2)
       (encProd input (encProd encBits encBits)) (encProd encBits encBits) := by
-    have l := ComputableInPolyTime.fst input (encProd encBits encBits)
-    have g := ComputableInPolyTime.snd input (encProd encBits encBits)
-    exact g.fst'.prod (r.pack_ppt.comp (l.fst'.prod g.snd'))
+    have hp := r.pack_ppt
+    polytime [post, input, encHandlerCall]
   refine ((h.preprocess hp).map_with (f := post) hf).of_eq ?_
   intro x
   simp only [qWordHandleDep, qWordHandle, Functor.map_map]

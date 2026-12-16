@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.PPT.CounterCodec
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Amortized encoding of a pair of machine states
@@ -73,16 +72,10 @@ theorem scale_le {d a b a' b' g h : ℕ} (ha : a' ≤ a + g)
       rw [pow_succ]
       exact Nat.mul_le_mul (Nat.pow_le_pow_left (by omega) _) (by omega)
 
-open ComputableInPolyTime in
 /-- For fixed degree, bounded search computes the scale on unary inputs. -/
 theorem scale_ppt (d : ℕ) : ComputableInPolyTime (fun x : ℕ × ℕ => scale d x.1 x.2)
     (encProd encUnary encUnary) encUnary := by
-  have r := snd encUnary encUnary
-  have hi : ComputableInPolyTime (fun x : ℕ => x) encUnary encUnary := by fun_prop
-  exact unary_max.comp ((fst encUnary encUnary).prod ((findGreatest
-    (predicate := fun b i => i ^ (d + 1) ≤ b)
-    hi
-    (unary_le' ((unary_pow (d + 1)).comp r) (fst _ _))).comp r))
+  polytime [scale]
 
 variable {n : ℕ}
 
@@ -162,23 +155,11 @@ open ComputableInPolyTime in
 theorem pack_ppt :
     ComputableInPolyTime (fun x : PPTParam n × List Bool =>
       p.pack x.1.secParam x.1.corrupted x.2) (encProd (encPPTParam n) encBits) encBits := by
-  have hk : ComputableInPolyTime (fun x : PPTParam n × List Bool => x.1.secParam)
-      (encProd (encPPTParam n) encBits) encUnary := by fun_prop
   have hc : ComputableInPolyTime (fun x : PPTParam n × List Bool => x.1.corrupted)
-      (encProd (encPPTParam n) encBits) (encFinite _) := by fun_prop
-  have w := snd (encPPTParam n) encBits
-  have a := ComputableInPolyTime.undelimit.comp w
-  have b := ComputableInPolyTime.dropDelimited.comp w
-  have t := (scale_ppt d).comp ((length_bits.comp a).prod (length_bits.comp b))
-  have y := finite_cases (branch := fun C (x : PPTParam n × List Bool) => p.put C
-    (scale d (Encoding.undelimit x.2).length (Encoding.dropDelimited x.2).length,
-      Encoding.dropDelimited x.2)) hc (fun C => (p.put_ppt C).comp (t.prod b))
-  have m := (a.prod y).encoding_comp
-  have l := unary_mul' (unary_add' (const 3) ((unary_eval p.width).comp hk))
-    (unary_add' t (const 1))
-  have padding := (bitsReplicate false).comp (unary_mul' (const 2)
-    (unary_sub' l (length_bits.comp m)))
-  exact (t.encoding_comp.prod (m.prod padding).encoding_comp).encoding_comp
+      (encProd (encPPTParam n) encBits) (encFinite _) := by polytime
+  refine finite_cases (branch := fun C x => p.pack x.1.secParam C x.2) hc (fun C => ?_)
+  have hs := scale_ppt d
+  polytime [pack]
 
 open ComputableInPolyTime in
 /-- Read the scale from the input word and decode the two state components. -/
@@ -186,13 +167,9 @@ theorem unpack_ppt :
     ComputableInPolyTime (fun x : PPTParam n × List Bool =>
       p.unpack x.1.corrupted x.2) (encProd (encPPTParam n) encBits) encBits := by
   have hc : ComputableInPolyTime (fun x : PPTParam n × List Bool => x.1.corrupted)
-      (encProd (encPPTParam n) encBits) (encFinite _) := by fun_prop
-  have w := snd (encPPTParam n) encBits
-  have a := length_bits.comp (ComputableInPolyTime.undelimit.comp w)
-  have b := ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.dropDelimited.comp w)
+      (encProd (encPPTParam n) encBits) (encFinite _) := by polytime
   refine finite_cases (branch := fun C x => p.unpack C x.2) hc (fun C => ?_)
-  exact ((ComputableInPolyTime.undelimit.comp b).prod
-    ((p.get_ppt C).comp (a.prod (ComputableInPolyTime.dropDelimited.comp b)))).encoding_comp
+  polytime [unpack]
 
 end Packing
 end Cslib.Crypto.Protocols.UC.CounterCodec
