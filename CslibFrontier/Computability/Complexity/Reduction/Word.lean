@@ -23,7 +23,8 @@ the edited problem to the original one.
 
 * `Cslib.Complexity.polyTimeReducible_take`, `Cslib.Complexity.polyTimeReducible_drop`: keeping or
   dropping the first `N a` bits of the word, for `N` computable in polynomial time in unary.
-* `Cslib.Complexity.polyTimeReducible_append`: appending a second word to the word. -/
+* `Cslib.Complexity.polyTimeReducible_append`: appending a second word to the word.
+-/
 
 public section
 
