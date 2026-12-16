@@ -29,8 +29,8 @@ descriptor, so they are not constants of the program. Here they are read from gl
 * `termBody`: the product of the constant with an operand
   (`Turing.CounterProgram.WithCalls.Digits.prodBody`), negated
   (`Turing.CounterProgram.WithCalls.Digits.negBody`) if a flag in a global register is set.
-* `gateBody`: a digit procedure asked only if a test procedure answers `1`, and the zero digit
-  otherwise.
+* `gateBody`: a digit procedure asked only if a test procedure (`TestProc`, a value procedure
+  `ValProc` answering `0` or `1`) answers `1`, and the zero digit otherwise.
 
 ## Main results
 
@@ -303,14 +303,19 @@ theorem termBody_digitProc {a : TermIdx} {pl J J' D b B V : ℕ} {Ok : List ℕ 
 
 /-! ### Gates -/
 
-/-- `TestProc P w W G pl d Ok T J n`: procedure `d` answers whether `T` holds. For global
-registers `g` with `Ok g` and a place `j ≤ J` in the place register `pl`, started without
-arguments, it returns `1` if `T g` and `0` otherwise, and ends with the same global registers,
-within the budget `n`. -/
+/-- `ValProc P w W G pl d Ok v J n`: procedure `d` answers the value `v`. For global registers
+`g` with `Ok g` and a place `j ≤ J` in the place register `pl`, started without arguments, it
+returns `v g` and ends with the same global registers, within the budget `n`. -/
+@[expose] def ValProc (P : WithCalls) (w : List Bool) (W G pl d : ℕ) (Ok : List ℕ → Prop)
+    (v : List ℕ → ℕ) (J n : ℕ) : Prop :=
+  ∀ g, Ok g → ∀ j ≤ J, P.Triple w W G n (· = (write g pl j, [])) (P.body d)
+    fun y => y.1 = write g pl j ∧ y.2.getD 0 0 = v g
+
+/-- `TestProc P w W G pl d Ok T J n`: procedure `d` answers whether `T` holds: it answers `1` if
+`T g` and `0` otherwise (`ValProc`). -/
 @[expose] def TestProc (P : WithCalls) (w : List Bool) (W G pl d : ℕ) (Ok : List ℕ → Prop)
     (T : List ℕ → Bool) (J n : ℕ) : Prop :=
-  ∀ g, Ok g → ∀ j ≤ J, P.Triple w W G n (· = (write g pl j, [])) (P.body d)
-    fun y => y.1 = write g pl j ∧ y.2.getD 0 0 = if T g then 1 else 0
+  ValProc P w W G pl d Ok (fun g => if T g then 1 else 0) J n
 
 /-- Ask the test procedure `tst`; if it answers `1`, ask the digit procedure `d`, and answer the
 code `6` of the zero digit otherwise. -/

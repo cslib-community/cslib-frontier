@@ -27,20 +27,24 @@ the procedures that read them:
   (`Desc.visitPrelude_of_encodedEndpoint`), and the operand is the line of the descriptor
   (`Desc.portDigits_of_visit`), chosen by the kind of the descriptor
   (`lineDispatch_digitProc`, by `Turing.CounterProgram.WithCalls.Digits.branchBody`);
-* the lines of exact kind (`exactLine_digitProc`, by
-  `Turing.CounterProgram.WithCalls.Digits.unitVarBody`) and of copy kind (`copyLine_digitProc`,
-  by the compiled copies of `copyDigits_digitProc`).
+* the lines of exact kind (`exactLine_digitProc`: the test of a base entry
+  `Turing.CounterProgram.WithCalls.Digits.baseTestBody` on the count of the base port, then
+  `Turing.CounterProgram.WithCalls.Digits.unitVarBody`), of product kind
+  (`productLine_digitProc`: `Turing.CounterProgram.WithCalls.Digits.scaleBody` with the midpoint
+  constant over the product of the two rows), of copy kind (`copyLine_digitProc`, by the compiled
+  copies of `copyDigits_digitProc`) and of the other kinds (`otherLine_digitProc`: a gated row
+  read).
 
-The lines of product kind (the product port and `Turing.CounterProgram.WithCalls.Digits.scaleBody`,
-`productDigits_val`) and of the other kinds (a row read) enter as digit procedures, as do the
-endpoint test and the rows and detectors read by a copy.
+The count of the base port, the product of the two rows (the product port), the endpoint test,
+and the rows and detectors read by the lines enter as procedures.
 
 ## Main results
 
 * `gatedTerm_digitProc`, `contributionDigits_digitProc`: the gated term answers the contribution
   digits.
 * `lineDispatch_digitProc`: the line chosen by the kind.
-* `exactLine_digitProc`, `copyLine_digitProc`: the lines of exact and of copy kind.
+* `exactLine_digitProc`, `productLine_digitProc`, `copyLine_digitProc`, `otherLine_digitProc`:
+  the lines of each kind.
 -/
 
 public section
@@ -253,24 +257,125 @@ theorem lineDispatch_digitProc {m : ℕ} {self s₁ s₂ fe fp fc de dp dc dr pl
 
 /-! ### Exact lines -/
 
-/-- **An exact line** is a single digit at a place read from a global register
-(`unitVarBody`): the flag `fr` is set for the base entries of the bin, and the place `pr` is `c`
-or `c - 3` by the exponent `k g`. -/
-theorem exactLine_digitProc {self pl fr pr c J D b V : ℕ} {Ok : List ℕ → Prop}
-    {k n : List ℕ → ℕ} (hself : P.body self = unitVarBody pl fr pr) (hpl : pl ≠ fr ∧ pl ≠ pr)
-    (hregs : ∀ g, Ok g → g.getD fr 0 = (if k g = 0 ∧ n g = 2 ∨ k g = 1 ∧ n g = 1 then 1 else 0) ∧
+/-- **An exact line** asks the test of a base entry (`baseTestBody`) on the count `n g` of the
+base port, answered by `cnt`, and the exponent `k g` in the global register `fk`, and then the
+single digit (`unitVarBody`) with the flag `fe` set, at the place `pr`, which is `c` or `c - 3`
+by the exponent. -/
+theorem exactLine_digitProc {self tst u cnt pl fe fk pr c J D b nc V : ℕ} {Ok : List ℕ → Prop}
+    {k n : List ℕ → ℕ} (hself : P.body self = gateBody tst u)
+    (htst : P.body tst = baseTestBody cnt fk) (hu : P.body u = unitVarBody pl fe pr)
+    (hcnt : ValProc P w W G pl cnt Ok n J nc) (hpl : pl ≠ fe ∧ pl ≠ fk ∧ pl ≠ pr)
+    (hregs : ∀ g, Ok g → g.getD fe 0 = 1 ∧ g.getD fk 0 = k g ∧
       g.getD pr 0 = if k g = 0 then c else c - 3)
-    (hc : c ≤ V) (hJ : J + 7 ≤ V) (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G)
-    (hWV : 2 * (2 * (encNat V).length + 1) ≤ W) :
-    DigitProc P w W G pl self Ok (fun g t => (exactBinDigit c (k g) (n g) t).val) J D b := by
-  refine (unitVarBody_digitProc hself hpl (fun g hg => ?_) hJ hG hWV).congr fun g hg => ?_
-  · obtain ⟨h1, h2⟩ := hregs g hg
-    rw [h1, h2]
-    constructor <;> split <;> omega
-  · funext t
-    obtain ⟨h1, h2⟩ := hregs g hg
-    rw [exactBinDigit_val]
-    simp only [unitVarX, h1, h2, List.getD_cons_zero, List.getD_cons_succ]
+    (hV : ∀ g, Ok g → n g ≤ V ∧ k g ≤ V) (hc : c ≤ V) (hJ : J + 7 ≤ V)
+    (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G)
+    (hWV : 2 * (2 * (encNat V).length + 1) ≤ W) (hW12 : 2 * (encNat 12).length + 1 ≤ W) :
+    DigitProc P w W G pl self Ok (fun g t => (exactBinDigit c (k g) (n g) t).val) J D
+      (max b (nc + 1) + 4) := by
+  have ht := baseTestBody_testProc htst hcnt hpl.2.1
+    (fun g hg => ⟨(hV g hg).1, (hregs g hg).2.1 ▸ (hV g hg).2⟩) hG hWV
+  have hd := unitVarBody_digitProc (P := P) (w := w) (D := D) (b := b)
+    (Ok := fun g => Ok g ∧ decide (g.getD fk 0 < 2 ∧ g.getD fk 0 + n g = 2) = true) hu
+    ⟨hpl.1, hpl.2.2⟩
+    (fun g hg => by
+      obtain ⟨h1, -, h3⟩ := hregs g hg.1
+      rw [h1, h3]
+      constructor
+      · omega
+      · split <;> omega) hJ (fun g hg => hG g hg.1) hWV
+  refine (gateBody_digitProc hself ht hd (fun g _ _ t => by
+    simp only [unitVarX]; split <;> simp [IsSignedDigit]) hG hW12).congr fun g hg => ?_
+  funext t
+  obtain ⟨h1, h2, h3⟩ := hregs g hg
+  rw [exactBinDigit_val]
+  simp only [unitVarX, h1, h2, h3, List.getD_cons_zero, List.getD_cons_succ]
+  by_cases hk0 : k g = 0 <;> by_cases hk1 : k g = 1 <;> split <;> simp_all <;> omega
+
+/-! ### Product lines -/
+
+/-- **A product line** scales (`scaleBody`) the product of a left row and a right row at a
+position, answered by `a.opnd` (the product port), with the midpoint constant
+`P' ^ 4 / (2 ^ l * sideData P' l) ^ 4` from the global registers and the shift `c + 1`: it
+answers the product digits (`productDigits`) at the position, or zero if there is none. -/
+theorem productLine_digitProc {a : ScaleIdx} {pl c P' l J J' D b B M V : ℕ} {Ok : List ℕ → Prop}
+    {pos : List ℕ → Option ℕ} {left : List ℕ → ℕ → Dig} {right : List ℕ → ℕ → ℕ → Dig}
+    (hself : P.body a.self = clipBody pl a.avg (c + 1))
+    (havg : P.body a.avg = avgBody pl a.mul a.zero) (hzero : P.body a.zero = constBody pl 0 1)
+    (hmul : P.body a.mul = prodBody pl a.cst a.opnd)
+    (hcst : P.body a.cst = constVarBody pl a.num a.den) (hpl : pl ≠ a.num ∧ pl ≠ a.den)
+    (hy : DigitProc P w W G pl a.opnd Ok (fun g t => (((pos g).map fun z =>
+      NumExpr.digits (fun b => if b then right g z else left g) (.mul (.leaf false) (.leaf true))
+        t).getD zeroDig).val) J D b)
+    (hvL : ∀ g, Ok g → |streamVal fun t => (left g t).val| ≤ 1)
+    (hvR : ∀ g z, Ok g → |streamVal fun t => (right g z t).val| ≤ 1)
+    (hq : ∀ g, Ok g → g.getD a.num 0 = P' ^ 4 ∧ g.getD a.den 0 = (2 ^ l * sideData P' l) ^ 4)
+    (hden : 0 < 2 ^ l * sideData P' l) (hmid : P' ^ 4 ≤ (2 ^ l * sideData P' l) ^ 4)
+    (hV : (2 ^ l * sideData P' l) ^ 4 ≤ V) (hJV : J + 7 ≤ V)
+    (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G)
+    (hWV : 3 * (2 * (encNat V).length + 1) ≤ W) (hD : 8 ≤ D) (hWB : 16 * (2 * B + 1) ≤ W)
+    (hJB : J < 2 ^ B) (hB : J / 4 + 24 ≤ B) (hM : J + 1024 ≤ 2 ^ M)
+    (hWM : 12 * (2 * M + 1) ≤ W) (hJ : J' + c + 29 ≤ J) :
+    DigitProc P w W G pl a.self Ok (fun g t => (((pos g).map fun z =>
+      productDigits c P' l (left g) (right g z)).getD (fun _ => zeroDig) t).val) J' D
+      (b + (c + 27) * D + 2182) := by
+  have hmv : ∀ g, Ok g → ∀ z, |streamVal fun t => (NumExpr.digits
+      (fun b => if b then right g z else left g) (.mul (.leaf false) (.leaf true)) t).val| ≤ 1 :=
+    fun g hg z => by
+      have hv : (NumExpr.mul (.leaf false) (.leaf true) : NumExpr Bool).Valid
+          fun i => streamVal fun j => ((if i then right g z else left g) j).val :=
+        ⟨by simpa [NumExpr.Valid] using hvL g hg, by simpa [NumExpr.Valid] using hvR g z hg⟩
+      rw [NumExpr.streamVal_digits _ hv]
+      exact NumExpr.abs_eval_le_one hv
+  have hs := scaleBody_digitProc (J' := J') hself havg hzero hmul hcst hpl hy
+    (fun g _ => isSignedStream_val _)
+    (fun g hg => by
+      rcases pos g with _ | z
+      · simp [zeroDig, streamVal]
+      · exact hmv g hg z)
+    (fun g hg => by
+      obtain ⟨h1, h2⟩ := hq g hg
+      rw [h1, h2]
+      exact ⟨by positivity, hmid, hV⟩) hJV hG hWV hD hWB hJB hB hM hWM (by omega)
+  refine (hs.mono (by rw [show c + 1 + 26 = c + 27 by omega])).congr fun g hg => ?_
+  funext t
+  obtain ⟨h1, h2⟩ := hq g hg
+  rcases hp : pos g with _ | z
+  · rw [scaleX_of_eq_zero a (c + 1) (funext fun t => by simp [hp, zeroDig])]
+    simp [zeroDig]
+  · simp only [Option.map_some, Option.getD_some]
+    rw [productDigits_val c P' l hmid _ _ (hmv g hg z) t]
+    simp only [scaleX, h1, h2, hp, Option.map_some, Option.getD_some]
+    push_cast
+    rfl
+
+/-! ### Lines of the other kinds -/
+
+/-- The line of a descriptor of another kind than exact, product and copy reads the row of its
+first row task, if there is one. -/
+theorem Desc.lineDigits_of_other {m : ℕ} (D : Desc m) (read : DescriptorRead m) (c : ℕ)
+    (τ : RowTaskData m) (rounds N d P' : ℕ) (v : DescVisitData) (x : ℕ)
+    (he : D.kind ≠ .exact) (hp : D.kind ≠ .product) (hc : D.kind.isCopy = false) :
+    D.lineDigits read c τ rounds N d P' v x =
+      (D.kind.firstRowTask τ rounds P' (D.exponent τ.frame.a d)).elim (fun _ => zeroDig)
+        fun task => read.row ⟨task, v.tableBudget, v.environment, D.left % N⟩ x := by
+  rw [lineDigits]
+  cases hk : D.kind <;> simp_all [DescKind.isCopy]
+
+/-- **A line of another kind** asks the test `tst` whether the first row task `task g` exists,
+and then the row procedure `dr`, which answers the row `row g` of that task. -/
+theorem otherLine_digitProc {m self tst dr pl J D b n : ℕ} {Ok : List ℕ → Prop}
+    {task : List ℕ → Option (RowTaskData m)} {row : List ℕ → RowTaskData m → ℕ → Dig}
+    (hself : P.body self = gateBody tst dr)
+    (htst : TestProc P w W G pl tst Ok (fun g => (task g).isSome) J n)
+    (hdr : DigitProc P w W G pl dr (fun g => Ok g ∧ (task g).isSome)
+      (fun g t => ((task g).elim (fun _ => zeroDig) (row g) t).val) J D b)
+    (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G)
+    (hW12 : 2 * (encNat 12).length + 1 ≤ W) :
+    DigitProc P w W G pl self Ok (fun g t => ((task g).elim (fun _ => zeroDig) (row g) t).val)
+      J D (max b n + 4) :=
+  (gateBody_digitProc hself htst hdr (fun g _ _ => isSignedStream_val _) hG hW12).congr
+    fun g _ => funext fun t => by
+      rcases task g with _ | r <;> simp [zeroDig]
 
 /-! ### Copy lines -/
 

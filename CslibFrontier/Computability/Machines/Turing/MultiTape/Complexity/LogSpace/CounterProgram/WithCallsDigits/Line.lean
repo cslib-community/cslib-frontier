@@ -27,6 +27,9 @@ with calls (`Turing.CounterProgram.WithCalls`):
   `NumExpr.add v 1 (NumExpr.mul (NumExpr.const p q) e) (NumExpr.const 0 1)`
   (`digits_scale_val`). With the product of two rows as `e`, this is the product of a product
   line.
+* `baseTestBody`: the test of a base entry of an exact line, on a count answered by a value
+  procedure (`Turing.CounterProgram.WithCalls.Digits.ValProc`) and an exponent in a global
+  register.
 
 ## Main results
 
@@ -35,6 +38,8 @@ with calls (`Turing.CounterProgram.WithCalls`):
   `b + (v + 26) * D + 2182` at the places `J'` with `J' + v + 28 ≤ J`.
 * `Turing.CounterProgram.WithCalls.Digits.digits_scale_val`: the digits of the expression are
   those answered by `scaleBody`.
+* `Turing.CounterProgram.WithCalls.Digits.scaleX_of_eq_zero`: the scaled zero stream is zero.
+* `Turing.CounterProgram.WithCalls.Digits.baseTestBody_testProc`: the test of a base entry.
 -/
 
 public section
@@ -251,5 +256,94 @@ theorem digits_scale_val {ι : Type} (x : ι → ℕ → Dig) {p q : ℕ} (hpq :
     norm_num
   rw [digits_add_val x v 1 ha hb t, hm, hz]
   norm_num
+
+/-- The scaled operand of the zero stream is the zero stream. -/
+theorem scaleX_of_eq_zero (a : ScaleIdx) (v : ℕ) {y : List ℕ → ℕ → ℤ} {g : List ℕ}
+    (hy : y g = 0) : scaleX a v y g = 0 := by
+  have hd : diffDigit (0 : ℕ → ℤ) = 0 := funext fun t => by cases t <;> simp [diffDigit]
+  have hf : ∀ (r : ℕ → ℤ) t k, bandFold r 0 t k = 0 := fun r t k => by
+    induction k with
+    | zero => rfl
+    | succ k ih => simp [bandFold, bandSum, ih]
+  have hm : ∀ r : ℕ → ℤ, mulApprox r 0 = 0 := fun r => funext fun t => by simp [mulApprox, hf]
+  have hr : ratStream ((0 : ℕ) / (1 : ℕ) : ℚ) = 0 := by
+    rw [ratStream, show ratApprox ((0 : ℕ) / (1 : ℕ) : ℚ) = 0 from
+      funext fun t => by simp [ratApprox], hd]
+  have hp : pairAvgApprox 0 0 = 0 := funext fun t => by simp [pairAvgApprox, intPrefix]
+  have hs : shiftClipApprox (v : ℤ) 0 = 0 := funext fun t => by
+    simp only [shiftClipApprox, intPrefix, Pi.zero_apply, zero_mul, Finset.sum_const_zero]
+    split
+    · rfl
+    · rw [min_eq_right (by positivity), max_eq_right (by simp)]
+      rfl
+  simp only [scaleX, hy, hm, hd, hr, hp, hs]
+
+/-! ### The test of a base entry -/
+
+/-- Ask the value procedure `cnt` for a count `n`, load the exponent `k` from the global register
+`fk`, and answer whether `k < 2` and `k + n = 2`: the base entries `k = 0, n = 2` and
+`k = 1, n = 1` of an exact line. -/
+@[expose] def baseTestBody (cnt fk : ℕ) : Stmt :=
+  .seq (.call 0 cnt []) <| .seq (.load 1 fk) <|
+  .ite (.reg 1) (.const 2)
+    (.ite (.add (.reg 0) (.reg 1)) (.const 3) (.assign 0 (.sub (.add (.reg 0) (.reg 1)) (.const 1)))
+      (.assign 0 (.const 0)))
+    (.assign 0 (.const 0))
+
+/-- **The test of a base entry.** If `cnt` answers the count `v`, then `baseTestBody cnt fk`
+tests whether the exponent `k` in the global register `fk` and the count are a base entry,
+`k < 2` and `k + v = 2`, if two local registers with values up to `V` fit. -/
+theorem baseTestBody_testProc {self cnt fk pl J n V : ℕ} {Ok : List ℕ → Prop}
+    {v : List ℕ → ℕ} (hb : P.body self = baseTestBody cnt fk)
+    (hcnt : ValProc P w W G pl cnt Ok v J n) (hpl : pl ≠ fk)
+    (hV : ∀ g, Ok g → v g ≤ V ∧ g.getD fk 0 ≤ V)
+    (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G)
+    (hWV : 2 * (2 * (encNat V).length + 1) ≤ W) :
+    TestProc P w W G pl self Ok (fun g => decide (g.getD fk 0 < 2 ∧ g.getD fk 0 + v g = 2))
+      J (n + 1) := by
+  intro g hg t ht _ rfl
+  rw [hb]
+  obtain ⟨hvV, hkV⟩ := hV g hg
+  set k := g.getD fk 0 with hkdef
+  have hk₀ : (write g pl t).getD fk 0 = k := by
+    rw [getD_write, ite_eq_right_iff.2 fun h => absurd h hpl.symm]
+  have hF : ∀ r : List ℕ, r.length ≤ 2 → (∀ v ∈ r, v ≤ V) → Fits W G (write g pl t, r) :=
+    fun r hl hr => ⟨hG g hg t ht, width_le_of_le hr ((Nat.mul_le_mul_right _ hl).trans hWV)⟩
+  obtain ⟨⟨g', r'⟩, hr, hg', hv⟩ := hcnt g hg t ht _ rfl
+  dsimp only at hg' hv
+  subst hg'
+  have r₁ : P.Runs w W G (.call 0 cnt []) (write g pl t, []) (n + 1) (write g pl t, [v g]) := by
+    have := Runs.call (P := P) (w := w) (i := 0) (p := cnt) (args := []) (r := []) (n := n + 1)
+      (hF _ (by simp) (by simp)) hr
+      (by rw [hv]; exact hF _ (by simp [write]) (by simp [write, hvV]))
+      (by simp [width]; omega)
+    simpa [write, hv] using this
+  have r₂ : P.Runs w W G (.load 1 fk) (write g pl t, [v g]) (n + 1) (write g pl t, [v g, k]) :=
+    runs_load_eq (hF _ (by simp) (by bound_entries)) (hF _ (by simp) (by bound_entries))
+      (by simp [write, hk₀])
+  have hz : ∀ a, a ≤ V → P.Runs w W G (.assign 0 (.const a)) (write g pl t, [v g, k]) (n + 1)
+      (write g pl t, [a, k]) := fun a ha =>
+    runs_assign_eq (hF _ (by simp) (by bound_entries)) (hF _ (by simp) (by bound_entries))
+      (by simp [write, Expr.eval])
+  by_cases hk : k < 2
+  · by_cases hs : v g + k < 3
+    · refine ⟨_, .seq r₁ (.seq r₂ (.ite_lt (by simpa [Expr.eval] using hk)
+        (.ite_lt (by simpa [Expr.eval] using hs) (runs_assign_eq (r' := [v g + k - 1, k])
+          (hF _ (by simp) (by bound_entries)) (hF _ (by simp) (by bound_entries))
+          (by simp [write, Expr.eval]))))), rfl, ?_⟩
+      simp only [List.getD_cons_zero]
+      split <;> simp_all <;> omega
+    · refine ⟨_, .seq r₁ (.seq r₂ (.ite_lt (by simpa [Expr.eval] using hk)
+        (.ite_ge (by simp [Expr.eval]; omega) (hz 0 (Nat.zero_le _))))), rfl, ?_⟩
+      simp only [List.getD_cons_zero]
+      split
+      · simp_all; omega
+      · simp_all
+  · refine ⟨_, .seq r₁ (.seq r₂ (.ite_ge (by simp [Expr.eval]; omega) (hz 0 (Nat.zero_le _)))),
+      rfl, ?_⟩
+    simp only [List.getD_cons_zero]
+    split
+    · simp_all; omega
+    · simp_all
 
 end Turing.CounterProgram.WithCalls.Digits
