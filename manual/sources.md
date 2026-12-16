@@ -506,6 +506,7 @@ Noga Alon, Raphael Yuster, Uri Zwick.
 "Color-Coding."
 *Journal of the ACM* 42(4), 844–856, 1995. https://doi.org/10.1145/210332.210337 . Bibliographic data from the DOI record.
 The locator Lemma 3.1 (colorful paths by dynamic programming over color sets) was taken from secondary descriptions; the full text was not inspected in this pass.
+The randomized color-coding bound and algorithm cited in [ColorCoding/Randomized.lean](../CslibFrontier/Computability/Complexity/Parameterized/ColorCoding/Randomized.lean) and [parameterized complexity](machines-and-classes/parameterized-complexity.md) are likewise cited locator-free from secondary descriptions without inspecting the full text.
 
 <a id="alrabiahgoodmanmosheiffribeiro2025"></a>
 ## alrabiahgoodmanmosheiffribeiro2025
@@ -1142,6 +1143,14 @@ Libor Barto and Marcin Kozik.
 "Absorbing Subalgebras, Cyclic Terms, and the Constraint Satisfaction Problem."
 *Logical Methods in Computer Science* 8(1), 1:07, 1–26, 2012 (bibliography key `BartoKozik2012`). https://doi.org/10.2168/lmcs-8(1:7)2012 ; open LMCS/arXiv copy arXiv:1201.0557v3, https://arxiv.org/pdf/1201.0557 . Inspected in the published LMCS PDF arXiv:1201.0557v3 (27 pp., SHA-256 `f367c162d8971d124a0367e26034de9c4aa5cc22630b05c4b6fbb0e6e6bb7d5e`) on 2026-12-07 UTC: Section 1.2 (pp. 4–5, subalgebras, congruences, subdirect products), Section 2.1 Definitions 2.1–2.2 & Theorem 2.3 (pp. 7–8, absorbing subalgebras, linked relations, and Absorption Theorem), Section 2.2 Proposition 2.4, Lemma 2.5, & Theorem 2.11 (pp. 8–12, proof of the Absorption Theorem for linked subdirect products), and Section 3.1 (pp. 14–15, smooth digraphs and cycles).
 Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean) and [SymmetricAbsorption.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAbsorption.lean).
+
+<a id="bartokrokhinwillard2017"></a>
+## bartokrokhinwillard2017
+
+Libor Barto, Andrei Krokhin and Ross Willard.
+"Polymorphisms, and How to Use Them."
+In *The Constraint Satisfaction Problem: Complexity and Approximability*, Dagstuhl Follow-Ups 7, 1–44, 2017 (bibliography key `BartoKrokhinWillard2017`). https://doi.org/10.4230/DFU.Vol7.15301.1 ; open volume PDF at https://drops.dagstuhl.de/storage/02dagstuhl-follow-ups/dfu-vol007/DFU.Vol7.15301/DFU.Vol7.15301.pdf . Inspected in that volume PDF (SHA-256 `948670b57b6afac5022446081b373fab318160876f20540e5c342b41d91c8cd4`) on 2026-12-16 UTC: Definition 56 and Theorem 57 (p. 26, width 1 if and only if there are totally symmetric polymorphisms of all arities), Theorem 58 (p. 27, decided by the canonical LP relaxation if and only if there are symmetric polymorphisms of all arities), and the remark closing Section 5.2 (p. 28, the two conditions are not equivalent, contrary to [Kun et al.](#kunodonnelltamakiyoshidazhou2012)).
+Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean).
 
 <a id="baryossefjayramkerenidis2004"></a>
 ## baryossefjayramkerenidis2004
@@ -3457,6 +3466,7 @@ Inspected the authors' companion PDF dated 2016-05-30: Definitions 1.2–1.3 (p.
 On 2026-11-08 the same PDF returned HTTP 403, so the crown material of Section 2.3 cited by [Crown](../CslibFrontier/Foundations/Combinatorics/SimpleGraph/Crown.lean) was not inspected.
 Secondary sources number the crown lemma Lemma 2.14 and the `3k` kernel Theorem 2.16; these numbers are unverified and are not used in the Lean docstrings.
 The color-coding locators Section 5.2 and Lemma 5.5, the fpt-reduction locator Section 13.1, and the tree-decomposition locator Section 7.3.1 (weighted independent set, stated for `n`-vertex graphs), used in [parameterized complexity](machines-and-classes/parameterized-complexity.md), were not re-inspected.
+The randomized color-coding probability bound and algorithm cited in [ColorCoding/Randomized.lean](../CslibFrontier/Computability/Complexity/Parameterized/ColorCoding/Randomized.lean) and [parameterized complexity](machines-and-classes/parameterized-complexity.md) are taken from secondary descriptions; the primary PDF was not inspected, so [ColorCoding/Randomized.lean](../CslibFrontier/Computability/Complexity/Parameterized/ColorCoding/Randomized.lean) uses locator-free `[CyganEtAl2015]` citations without unverified section or lemma numbers.
 Section 4.4 (iterative compression for odd cycle transversal), cited by [OddCycleTransversal](../CslibFrontier/Foundations/Combinatorics/SimpleGraph/OddCycleTransversal.lean) and its algorithm, was not inspected either; its locator comes from secondary sources.
 Likewise, nice tree-decomposition normalization (Lemma 7.4, p. 161) and the clause-grouping `3-SAT`-to-`Clique` ETH lower bound (Theorem 14.21, p. 485) were inspected in the companion PDF and verified.
 The Word-RAM nice-tree CSP dynamic program in [WordRAM/TreeDecomposition/CSP.lean](../CslibFrontier/Algorithms/WordRAM/TreeDecomposition/CSP.lean) takes a pre-serialized nice tree decomposition and pre-materialized constraint tables (with `R.toNiceTreePruned` external to the machine and exact counting qualified for single-word `w > F.numVars · log₂ q` arithmetic), so it is not registered under Lemma 7.4; genuine Word-RAM Lemma 7.4 normalization and logarithmic-word multi-word counting remain open ([#9170](https://github.com/cslib-community/cslib-frontier/issues/9170)).
@@ -4254,7 +4264,7 @@ John Fearnley, Spencer Gordon, Ruta Mehta and Rahul Savani.
 Amos Fiat, Richard M. Karp, Michael Luby, Lyle A. McGeoch, Daniel D. Sleator and Neal E. Young.
 "Competitive Paging Algorithms."
 *Journal of Algorithms* 12(4), 685–699, 1991. https://doi.org/10.1016/0196-6774(91)90040-6 . Checked on 2026-11-11 and 2026-11-24 against the arXiv TeX source of `arXiv:cs/0205038v1` (https://arxiv.org/abs/cs/0205038 , submitted 24 May 2002; tarball SHA-256 `d07934f721cafd79cbe10d70ca1f19ad9efb78ab239b3edc41a446c24ed80c6d`, `marking.tex`): Section 3 ("The marking algorithm", Theorem 1 `\label{markingthm1}` for `2 H_k`-competitiveness on `n` vertices, Theorem 2 `\label{markingthm2}` for `H_{n-1}`-competitiveness of `(n - 1)`-server uniform paging on `n` vertices, and the `k = 2, n = 4` non-`H_2`-competitiveness example) and Section 5 ("A lower bound", Theorem 4 and Corollary 5 stating that no randomized algorithm for the uniform `k`-server problem on `n` vertices is `c`-competitive with `c < H_k` when `1 ≤ k ≤ n - 1`).
-`CslibFrontier/DataStructure/Paging/Marking.lean` formalizes Theorem 1 over `Paging.problem α k` via `Online.BehavioralStrategy` with three local adaptations: (1) pages range over any `[DecidableEq α]` type rather than a finite `n`-vertex uniform metric; (2) initialization covers any admissible cache `|s₀| ≤ k` (inserting without eviction while `|cache| < k`) with additive constant `0`, rather than only a full initial cache `{1, …, k}`; and (3) `cleanCount_le_two_mul_scheduleCost` proves `#clean ≤ 2 · OPT` directly against arbitrary (not necessarily lazy) valid offline schedules without invoking the Manasse–McGeoch–Sleator lazy-schedule reduction.
+`CslibFrontier/DataStructure/Paging/Marking.lean` formalizes Theorem 1 over `Paging.problem α k` via `Online.BehavioralStrategy` with three local adaptations: (1) pages range over any `[DecidableEq α]` type rather than a finite `n`-vertex uniform metric; (2) initialization covers any admissible cache `|s₀| ≤ k` (inserting without eviction while `|cache| < k`) with additive constant `0`, rather than only a full initial cache `{1, …, k}`; and (3) `cleanCount_le_two_mul_scheduleCost` proves `#clean ≤ 2 · OPT` directly against arbitrary demand-paging offline schedules, which may evict several pages on a miss; `exists_validSchedule_scheduleCost_le` in `Paging/Basic.lean` reduces offline schedules that prefetch, charged per page loaded, to these.
 `CslibFrontier/DataStructure/Paging/RandomizedLowerBound.lean` formalizes Section 5 (Theorem 4 and Corollary 5) via the oblivious subphase/phase nemesis construction for both `Online.BehavioralStrategy` and `Online.RandStrategy` from any admissible initial cache (`not_isCompetitiveFrom_behavioral_of_lt`, `not_isCompetitiveFrom_rand_of_lt`), Section 3 Theorem 2 (`markingStrategy_isCompetitive_of_card_le`, `(H_k, 0)`-competitiveness when `Fintype.card α ≤ k + 1`), and the `k = 2, n = 4` separation (`markingStrategy_not_isCompetitive_harmonic_two_fin_four`).
 Algorithm EATR (Section 4, Theorem 3), combining online algorithms (Section 6), unequal-capacity bounds, and the published journal's pagination were not formalized or separately checked.
 
@@ -4620,6 +4630,14 @@ D. R. Fulkerson.
 *Proceedings of the American Mathematical Society* 7(4), 701–702, 1956. https://doi.org/10.1090/S0002-9939-1956-0078334-6 . Bibliographic metadata from search summaries, checked on 2026-11-08.
 The publisher PDF returned HTTP 403 and was not inspected.
 The Dilworth module credits this note with the reduction of Dilworth's theorem to König's theorem through the bipartite graph of the strict order, following the customary attribution; the paper's own formulation is unverified.
+
+<a id="fulton1997"></a>
+## fulton1997
+
+William Fulton.
+*Young Tableaux: With Applications to Representation Theory and Geometry*.
+London Mathematical Society Student Texts, vol. 35, Cambridge University Press, 1997 (bibliography key `Fulton1997`). https://doi.org/10.1017/CBO9780511626241 . Bibliographic metadata verified via search records on 2026-12-16 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [WeylDimension.lean](../CslibFrontier/Foundations/Combinatorics/SymmetricFunctions/WeylDimension.lean).
 
 <a id="furstenberg1967"></a>
 ## furstenberg1967
@@ -6601,6 +6619,33 @@ David Kempe, Jon Kleinberg and Éva Tardos.
 *Automata, Languages and Programming (ICALP 2005)*, 1127–1138, 2005. https://doi.org/10.1007/11523468_91 . Bibliographic metadata taken from [kleinberg07](#kleinberg07) (Bibliography, p. 632) and the DOI record; the conference text was not inspected firsthand, so internal theorem and page locators are left unverified.
 Cited through [kleinberg07](#kleinberg07), Sections 24.3–24.4, for the equivalence of the General Threshold Model and the order-independent Cascade Model over final active-set distributions (pp. 620–621) and submodularity of influence for diminishing-returns cascade models (Theorem 24.4, pp. 624, 626).
 
+<a id="kempekleinbergtardos2015"></a>
+## kempekleinbergtardos2015
+
+David Kempe, Jon Kleinberg and Éva Tardos.
+“Maximizing the Spread of Influence through a Social Network.”
+[Theory of Computing 11(4), 105–147 (2015)](https://doi.org/10.4086/toc.2015.v011a004), bibliography key `KempeKleinbergTardos2015`.
+Checked §§4.1–4.3 on 2026-12-16 in the journal PDF (SHA-256 `446f5dc59413aafe9dab7fe6bddbb329d7ecde13b7d1d12a1aca5c62567b72c5`).
+The numbering below refers to the expanded journal article.
+
+[TriggeringModel.lean](../CslibFrontier/GameTheory/Network/TriggeringModel.lean) uses the live-edge characterization immediately following Definition 4.3 (p. 120).
+On a finite directed graph each vertex independently samples a subset of its incoming neighbors, with arbitrary dependence within that subset.
+The final active set consists of the vertices reachable from the seeds, including the seeds themselves.
+`TriggeringModel.isSubmodular_influence` proves Lemma 4.4 (pp. 120–121) for the expected number of active vertices.
+The extension to nonnegative node weights in footnote 5 is outside this statement.
+
+Theorems 4.5 (p. 121) and 4.6 (pp. 122–123) state submodularity, proved in [InfluenceMaximization.lean](../CslibFrontier/GameTheory/Network/InfluenceMaximization.lean) as `IndependentCascadeModel.isSubmodular_influence` and `LinearThresholdModel.isSubmodular_influence`.
+[Instances.lean](../CslibFrontier/GameTheory/Network/TriggeringModel/Instances.lean) formalizes the two constructions from their proofs.
+For IC each incoming edge is selected independently with probability `IC.edgeProb u v`.
+[EdgeTrials.lean](../CslibFrontier/GameTheory/Network/EdgeTrials.lean) identifies independent edge trials with the existing graph weights.
+Grouping the trials by target gives `liveGraphLaw_toTriggeringModel`, so the IC conversion applies the existing `activeSetProb_eq_sum_liveGraphWeight` for every valid attempt order.
+For Linear Threshold the weight $b_{v,u}$ is `L.weight u v`, the probability of choosing the singleton $\{u\}$, with the remaining mass assigned to the empty set.
+The bound on the sum of incoming weights is a field of `LinearThresholdModel`.
+For every seed set and every possible final set, each `activeSetProb_toTriggeringModel` proves equality of probabilities, and `influence_toTriggeringModel` gives equality of expectations.
+[Cascade.lean](../CslibFrontier/GameTheory/Network/TriggeringModel/Cascade.lean) compares local survival probabilities for any valid cascade schedule.
+The LT conversion applies it through the existing general threshold equivalence, including on cyclic graphs.
+The comparison concerns the final distribution and makes no claim about matching activation times.
+
 <a id="kerr1970"></a>
 ## kerr1970
 
@@ -7175,9 +7220,13 @@ Fabian Kuhn and Roger Wattenhofer.
 
 Gábor Kun, Ryan O'Donnell, Suguru Tamaki, Yuichi Yoshida and Yuan Zhou.
 "Linear Programming, Width-1 CSPs, and Robust Satisfaction."
-*Proceedings of the 3rd Innovations in Theoretical Computer Science Conference*, 484–495, ACM, 2012 (bibliography key `KunODonnellTamakiYoshidaZhou2012`). https://doi.org/10.1145/2090236.2090274 ; author-hosted manuscript PDF (June 16, 2012) at https://www.cs.cmu.edu/~odonnell/papers/width1.pdf . Inspected in `width1.pdf` (SHA-256 `4b3c515b22359ef83c78dcd80eae4bdda4f68b436d249d46e251f3ff16db8126`) on 2026-12-07 UTC: Section 1.1 Theorem 1.2 (p. 3, equivalence of width 1, set operations, and symmetric polymorphisms of every arity) and Section 2.3 (pp. 5–6, polymorphisms, idempotency, symmetric operations, and subdirect relations).
+*Proceedings of the 3rd Innovations in Theoretical Computer Science Conference*, 484–495, ACM, 2012 (bibliography key `KunODonnellTamakiYoshidaZhou2012`). https://doi.org/10.1145/2090236.2090274 ; author-hosted manuscript PDF (June 16, 2012) at https://www.cs.cmu.edu/~odonnell/papers/width1.pdf . Inspected in `width1.pdf` (SHA-256 `4b3c515b22359ef83c78dcd80eae4bdda4f68b436d249d46e251f3ff16db8126`) on 2026-12-07 UTC: Section 1.1 Theorem 1.2 (p. 3, claimed equivalence of width 1, set operations, symmetric polymorphisms of every arity, and decidability by the basic LP relaxation; false as stated, see below) and Section 2.3 (pp. 5–6, polymorphisms, idempotency, symmetric operations, and subdirect relations).
 ITCS 2012 proceedings pagination was not inspected locally.
-Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean) and [SymmetricAbsorption.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAbsorption.lean).
+Correction to Theorem 1.2: O'Donnell's [publication page](https://www.cs.cmu.edu/~odonnell/) (read on 2026-12-16 UTC) says: "Note (Sep. '13): Theorem 4.1 in this paper is false; there is a counterexample."
+Theorem 4.1 (p. 7) says that a CSP decided by the basic LP relaxation has width 1, and Theorem 1.2 relies on it.
+It still holds that width 1 implies robust decidability by the basic LP (Theorem 3.1, p. 6), that width 1 is equivalent to having a set operation, and that items 5 and 6 of Theorem 1.2 (symmetric polymorphisms of every arity, and decidability by the basic LP) are equivalent; the last two are Theorems 57 and 58 of [Barto, Krokhin and Willard](#bartokrokhinwillard2017).
+The counterexample is due to Kun: the template on `{-1, 0, 1}` with relations `a + b + c ≥ 1` and `a + b + c ≤ -1`, given as Example 1.6.7 (p. 82) of Zarathustra Brady, *Notes on CSPs and Polymorphisms*, [arXiv:2210.07383v2](https://arxiv.org/abs/2210.07383v2), where Theorem 1.6.17 (pp. 80–81) also proves the equivalence of items 5 and 6.
+Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean), [SymmetricAbsorption.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAbsorption.lean) and [SymmetricSubdirect.lean](../CslibFrontier/Logics/Polymorphism/SymmetricSubdirect.lean).
 
 <a id="kunreutherheal03"></a>
 ## kunreutherheal03
@@ -8664,7 +8713,9 @@ Ofer Neiman and Shay Solomon.
 "Simple Deterministic Algorithms for Fully Dynamic Maximal Matching."
 *ACM Transactions on Algorithms* 12(1), Article 7, 7:1–7:15, 2016 (bibliography key `NeimanSolomon2016`). https://doi.org/10.1145/2700206 ; preprint arXiv:1207.1277v2 (2013-02-18), https://arxiv.org/pdf/1207.1277.pdf (14 pp., printed pp. 1–13 after title page, SHA-256 `752e5e6d5602a132392b34973705fac2ef7b81f0c4034dd1fb6c6c05705327a0`).
 Checked firsthand against arXiv:1207.1277v2 on 2026-12-11 UTC: §2 (p. 3 [PDF p. 4], citing Hopcroft–Karp 1973 `[13]` for no augmenting paths of length `≤ 2k - 3` implying `(k/(k-1))`-approximate MCM, and `3/2`-approximate MCM at `k = 3`), §3 Theorem 3.2 (pp. 3–8 [PDF pp. 4–9], worst-case `O(√(n + m))` `3/2`-approximate matching using non-linear `F(v)` space), and §5 Theorem 5.1 (p. 12 [PDF p. 13], optimal `O(n + m)`-space amortized `O(√m)` maximal matching); ACM TALG pagination was not inspected locally.
-Cited in [DecrementalSSSPAndMatching.lean](../CslibFrontier/DataStructure/DynamicGraph/WordRAM/DecrementalSSSPAndMatching.lean) for `two_mul_opt_le_three_mul_card_of_no_len3_aug` (§2's `3/2`-approximation invariant) and `neimanSolomonImpl` (which maintains that invariant with amortized `O(√(|E| + 1))` updates via epoch rebuilds in static-capacity `O(n + mCap)` space `5 * n + 12 * mCap`, rather than §3 Theorem 3.2's worst-case update bound or §5 Theorem 5.1's dynamic `O(n + |E|)` space).
+Cited in [DecrementalSSSPAndMatching.lean](../CslibFrontier/DataStructure/DynamicGraph/WordRAM/DecrementalSSSPAndMatching.lean) for `two_mul_opt_le_three_mul_card_of_no_len3_aug` (§2's `3/2`-approximation invariant) and, as the source of the approach only, for the variant `neimanSolomonImpl`.
+That variant maintains the invariant with amortized `O(√(|E| + 1))` updates (`neimanSolomon_runsOps_amortized`) via epoch rebuilds, in static-capacity `O(n + mCap)` space `5 * n + 12 * mCap`.
+It does not prove §3 Theorem 3.2's worst-case update bound or §5 Theorem 5.1's dynamic `O(n + |E|)` space.
 
 <a id="nepomnjascii1970"></a>
 ## nepomnjascii1970
@@ -9756,8 +9807,9 @@ Also inspected on 2026-11-26 UTC from the typeset JACM article PDF for Section 2
 Toward [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624), the minimum spanning forest decision-tree framework is formalized as intermediate steps in [DecisionTree.lean](../CslibFrontier/Algorithms/Lean/Query/MinimumSpanningForest/DecisionTree.lean) ([Basic.lean](../CslibFrontier/Algorithms/Lean/Query/MinimumSpanningForest/DecisionTree/Basic.lean), [Canonical.lean](../CslibFrontier/Algorithms/Lean/Query/MinimumSpanningForest/DecisionTree/Canonical.lean), [Decomp.lean](../CslibFrontier/Algorithms/Lean/Query/MinimumSpanningForest/DecisionTree/Decomp.lean)) toward Theorem 5.8, proving exact-`m` equivalence for `optDepthMN` (`optDepthMN_eq_exact`), `MSFDecomposes` (Property 5.3), and the Corollary 5.6 component depth sum (`sum_optDepth_le_optDepthMN`).
 Also toward [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624), the threshold-partition and contraction steps are formalized in [Contraction.lean](../CslibFrontier/Algorithms/Lean/Query/MinimumSpanningForest/Contraction.lean) ([Threshold.lean](../CslibFrontier/Algorithms/Lean/Query/MinimumSpanningForest/Contraction/Threshold.lean), [Robust.lean](../CslibFrontier/Algorithms/Lean/Query/MinimumSpanningForest/Contraction/Robust.lean)), where `WeaklySupported` adapts `Cslib.Multigraph.Supported` (`KhannaPuttermanSong2026`, Section 1.2 and Section 3.1) to `WeightedEdge` lists allowing duplicate weights, `DynamicDJPTree` and `weaklySupported_of_dynamicDJPTree` adapt Lemma 2.1, Definition 3.1, and Lemma 3.2 to dynamic Soft-Heap contractions with duplicate `ℕ` weights, and `maxsize_le_card_biUnion_of_stop` abstracts the stopping-rule step toward Lemma 3.3(c) without formalizing `Partition` and generalizing to disconnected graphs via an isolated-singleton disjunct.
 The independent source check inspected the typeset JACM article [§2, p. 18](https://www.cs.utexas.edu/~vlr/papers/jacm02.pdf#page=3) and [§5.1, pp. 25–27](https://www.cs.utexas.edu/~vlr/papers/jacm02.pdf#page=12), including Proposition 5.1 and Theorem 5.8, where the paper treats connected undirected graphs with distinct real weights and counts deterministic time against the worst-case decision-tree depth at exact `m, n`.
-In [Driver.lean](../CslibFrontier/Algorithms/WordRAM/MinimumSpanningForest/OptimalMSF/Driver.lean), `optimalMSF_simpleGraph_isMST_spec` (registered as `pettie-ramachandran-optimal-mst-wordram`) realizes Theorem 5.8 via one deterministic, width-blind, random-free standard-basis Word-RAM program independent of word width on connected simple graphs `G : SimpleGraph (Fin n)` with word-representable natural weights that may tie, returning an encoded minimum spanning tree (`Kruskal.encode` / `Kruskal.encodeEdges`, `ExecutesList`) certifying both `IsMinSpanningForest (graphEdges G wt) msfEs` and `SimpleGraph.IsMST` in `C * (optDepthMN m n + 1)` instructions whenever logarithmic sufficient width fits `optimalMSFWordBound n m` and edge weights (with `optDepthMN_eq_exact` matching exact `(m, n)` decision-tree depth and any larger word width allowed).
-The underlying raw-multigraph driver result `optimalMSF_wordRAM_spec` computes a minimum spanning forest in `C * (optDepthMN m n + m + n + 1)` instructions (accounting for `m > n.choose 2` saturation and isolated vertices), while the downstream word-sized natural-weight Word-RAM linear-time composition in [LinearTime.lean](../CslibFrontier/Algorithms/WordRAM/MinimumSpanningForest/LinearTime.lean) remains unregistered toward [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624), and the comparison-only opaque-key linear-time objective and Section 6's pointer-machine realization remain open under [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624).
+In [Driver.lean](../CslibFrontier/Algorithms/WordRAM/MinimumSpanningForest/OptimalMSF/Driver.lean), `optimalMSF_simpleGraph_isMST_spec` is an unregistered step towards, not, Theorem 5.8: it gives one deterministic, width-blind, random-free standard-basis Word-RAM program independent of word width on connected simple graphs `G : SimpleGraph (Fin n)` with word-representable natural weights that may tie, returning an encoded minimum spanning tree (`Kruskal.encode` / `Kruskal.encodeEdges`, `ExecutesList`) certifying both `IsMinSpanningForest (graphEdges G wt) msfEs` and `SimpleGraph.IsMST` in `C * (optDepthMN m n + 1)` instructions whenever logarithmic sufficient width fits `optimalMSFWordBound n m` and edge weights (with `optDepthMN_eq_exact` matching exact `(m, n)` decision-tree depth and any larger word width allowed).
+It admits any `Program .standard` on word-sized natural weights, with no opaque-key or comparison-only condition; on these parameters the bound is equivalent to `O(m + 1)` (`le_two_mul_optDepthMN`, `exists_optDepthMN_le_linear`), so it does not express optimality, and Theorem 5.8 remains open in [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624).
+The underlying raw-multigraph driver result `optimalMSF_wordRAM_spec` computes a minimum spanning forest in `C * (optDepthMN m n + m + n + 1)` instructions (accounting for `m > n.choose 2` saturation and isolated vertices), while the downstream word-sized natural-weight Word-RAM linear-time composition in [LinearTime.lean](../CslibFrontier/Algorithms/WordRAM/MinimumSpanningForest/LinearTime.lean) remains unregistered toward [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624), and the comparison-only opaque-key objectives (optimal and linear-time) and Section 6's pointer-machine realization remain open under [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624).
 [Independent optimal MSF Word-RAM source check](https://github.com/cslib-community/cslib-frontier/pull/8967#pullrequestreview-6088523312).
 
 <a id="pick1899"></a>
@@ -11194,6 +11246,7 @@ Richard P. Stanley (with an appendix by Sergey Fomin).
 *Enumerative Combinatorics, Volume 2*.
 Cambridge Studies in Advanced Mathematics, vol. 62, Cambridge University Press, 1999 (bibliography key `Stanley1999`). https://doi.org/10.1017/cbo9780511609589 . Bibliographic metadata verified via Crossref on 2026-12-10; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
 Cited in [ImplicitRootSeries.lean](../CslibFrontier/Foundations/RingTheory/PowerSeries/ImplicitRootSeries.lean) as background for characteristic-zero Lagrange inversion and implicit fixed-point power series (`hasFormalSum_fixedPoint_charZero` and `hasFormalSum_implicit_root_charZero`).
+Also cited at topic level in [WeylDimension.lean](../CslibFrontier/Foundations/Combinatorics/SymmetricFunctions/WeylDimension.lean) as background for Weyl denominator and `GL_n` dimension / Schur specialization identities.
 
 <a id="stanton1980"></a>
 ## stanton1980
@@ -11388,6 +11441,19 @@ Itzhak Tamo.
 Checked firsthand on 2026-12-01 against the arXiv:2312.17097v1 PDF (`2312.17097.pdf`, SHA-256 `298c9f1e760982cd7cb5e2fcf07a8a96a1cd11cb997823071b7e8381a738f599`): Section 2.1 (p. 6, closed-ball list-decoding definition `dist(c, w) ≤ ρ`), Lemma 3.1 (p. 8, `(ℓ / ε)^r` list-size bound for a linear code of relative minimum distance `δ` whose list at radius `δ - ε` lies in an `r`-dimensional subspace), and Observation 3.2 (p. 8).
 [CertificateBound.lean](../CslibFrontier/Foundations/Data/Code/ListDecoding/CertificateBound.lean) (`Cslib.Code.encard_affineSubspace_inter_le_of_finrank_le`, `Cslib.Code.isListDecodable_of_forall_affineSubspace_finrank_le`) formalizes the combinatorial list-decoding (`ℓ = 1`) bound over arbitrary fields and affine subspaces; list recovery (`ℓ > 1`) and the randomized pruning algorithm of Lemma 3.1 are not formalized.
 Journal metadata (DOI, volume, issue, and pages) was verified against Crossref on 2026-12-01; the published IEEE PDF was not inspected.
+
+<a id="tangshixiao2015"></a>
+## tangshixiao2015
+
+Youze Tang, Yanchen Shi and Xiaokui Xiao.
+“Influence Maximization in Near-Linear Time: A Martingale Approach.”
+[SIGMOD 2015, pp. 1539–1554](https://doi.org/10.1145/2723372.2723734), bibliography key `TangShiXiao2015`.
+Checked the proceedings PDF on 2026-12-16 (SHA-256 `e1852a32ec1af431aa0081f0868b884d5b0605233fa441994fbe9422b03ff76e`).
+[TriggeringModel.lean](../CslibFrontier/GameTheory/Network/TriggeringModel.lean) follows §§2.2–2.3, pp. 1540–1541, including Definition 1 and Lemma 1.
+Each vertex draws a joint subset of its predecessors independently of the other vertices.
+[Exploration.lean](../CslibFrontier/GameTheory/Network/TriggeringModel/Exploration.lean) samples the row on first visit in a reverse search from a uniform root.
+The resulting law agrees with that of $R$ in a presampled graph, so $\sigma_{\mathcal M}(S)=n\Pr[S\cap R\ne\varnothing]$.
+The independent cascade specialization uses the same edge trials as [RIS](#borgsbrautbarchayeslucier2016).
 
 <a id="tao2010"></a>
 ## tao2010
@@ -12100,6 +12166,13 @@ Jake Wellens.
 The paper states the earlier certificate bound and describes the matching order conjectured in the monotone case.
 [`AddressComposition.lean`](../CslibFrontier/Computability/QueryComplexity/AddressComposition.lean) uses an even address length and replaces the single bit at each address in the construction on p. 17 by an independent copy of a monotone function.
 Its formula for sensitivity and the resulting four-bit example are derived here.
+
+<a id="weyl1946"></a>
+## weyl1946
+
+Hermann Weyl.
+*The Classical Groups: Their Invariants and Representations*. 2nd ed., Princeton Mathematical Series, vol. 1, Princeton University Press, Princeton, 1946 (bibliography key `Weyl1946`). https://doi.org/10.1515/9781400883905 . Bibliographic metadata verified via search records on 2026-12-16 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [WeylDimension.lean](../CslibFrontier/Foundations/Combinatorics/SymmetricFunctions/WeylDimension.lean).
 
 <a id="wiedemann1986"></a>
 ## wiedemann1986
