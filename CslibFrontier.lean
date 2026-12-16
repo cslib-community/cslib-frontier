@@ -2328,6 +2328,7 @@ public import CslibFrontier.Computability.Communication.Operations
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Envelope
 public import CslibFrontier.Foundations.Quantum.TableRegister
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.LWEFamily
+public import CslibFrontier.Crypto.Computational.RLWE.Automorphism.Native
 public import CslibFrontier.Computability.Complexity.Reduction.CountingTuring
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Space
 public import CslibFrontier.Algorithms.Lean.KCenter.DominatingSet

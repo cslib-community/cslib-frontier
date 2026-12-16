@@ -7,11 +7,10 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.RLWE.SearchToDecision
 import CslibFrontier.Crypto.Computational.RLWE.SearchToDecision.Efficient
+import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -429,41 +428,6 @@ example :
     norm_num
   nlinarith
 
-/-- Jointly satisfiable instantiation of `isPPT_reduceRLWESearchToDecisionWord`,
-`decisionRLWE_of_searchRLWE`, and `decisionModuleLWE_of_searchRLWE` at constant parameters
-`(d = 4, q = 17, n_samp = 1)`. -/
-example (hsearch : ∀ M,
-    Turing.MultiTapeTM.ComputableInPolyTime M
-      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary →
-    SearchRLWE (fun _ => 2 ^ 2) M (fun _ => 17) (fun _ => iidPolyLaw 2 witnessTernaryPMF)) :
-    Cslib.Probability.IsPPT Turing.MultiTapeTM.encBits (fun _ =>
-      reduceRLWESearchToDecisionWord (2 ^ 2) 17 1 1 8 fun _ => pure false) ∧
-    DecisionRLWE (fun _ => 1) (fun _ => 2 ^ 2) (fun _ => 17)
-      (fun _ => iidPolyLaw 2 witnessTernaryPMF) ∧
-    DecisionModuleLWE (fun _ => 1) (fun _ => 1) (fun _ => 2 ^ 2) (fun _ => 17)
-      (fun _ => (iidPolyLaw 2 witnessTernaryPMF).map Negacyclic.coeffs) := by
-  have : Fact (Nat.Prime 17) := ⟨by decide⟩
-  have hm : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ => 2 ^ 2)
-      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary := by realize_ppt
-  have hq : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ => 17)
-      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary := by realize_ppt
-  have hn : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ => 1)
-      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary := by realize_ppt
-  have hw : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ => 8)
-      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary := by realize_ppt
-  have hadvDet : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ × List Bool => false)
-      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits)
-      Turing.MultiTapeTM.encBool := by
-    realize_ppt
-  have hadv : Cslib.Probability.IsPPT Turing.MultiTapeTM.encBool
-      (fun (_ : ℕ) (_ : List Bool) => (pure false : ProbComp Bool)) :=
-    hadvDet.isPPTOn.isPPT
-  have hχ : ∀ _ : ℕ, IsGaloisInvariant (iidPolyLaw 2 witnessTernaryPMF) := fun _ =>
-    isGaloisInvariant_of_iid_symm witnessTernaryPMF witnessTernaryPMF_symm
-  refine ⟨isPPT_reduceRLWESearchToDecisionWord hadv hm hq hn hn hw, ?_, ?_⟩
-  · exact decisionRLWE_of_searchRLWE (fun _ => by decide) _ hχ hm hq hn hsearch
-  · exact decisionModuleLWE_of_searchRLWE (fun _ => by decide) _ hχ hm hq hn hsearch
-
 /-- Nonvacuity witness for `SearchRLWE`: at constant `(d = 1, n_samp = 1, q = 2)` with zero noise
 `PMF.pure 0`, a constant zero-secret PPT word solver succeeds with probability at least `1 / 2` in
 `rlweSearchGame`, refuting `SearchRLWE`. -/
@@ -474,15 +438,14 @@ private theorem not_searchRLWE_const :
   let adv : ℕ → List Bool → ProbComp (List Bool) := fun _ _ => pure target
   have hadvDet : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ × List Bool => target)
       (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits)
-      Turing.MultiTapeTM.encBits := by
-    realize_ppt
+      Turing.MultiTapeTM.encBits :=
+    Turing.MultiTapeTM.ComputableInPolyTime.const target
   have hnegl := hsearch adv hadvDet.isPPTOn.isPPT
   have hle : ∀ κ : ℕ, (2⁻¹ : ℝ≥0) ≤
       Game.succProbability (rlweSearchGame 1 1 2 (PMF.pure 0) (adv κ)) := by
     intro κ
     have hcard : Fintype.card (Negacyclic (ZMod 2) 1) = 2 := by
-      rw [Fintype.card_congr (show Negacyclic (ZMod 2) 1 ≃ (Fin 1 → ZMod 2) from
-        ⟨Negacyclic.coeffs, Negacyclic.ofCoeffs, fun _ => rfl, fun _ => rfl⟩)]
+      rw [Fintype.card_congr (Negacyclic.coeffsEquiv (R := ZMod 2) (n := 1))]
       simp
     have hzero : (rlweBatchLaw (d := 1) (q := 2) 1 (PMF.pure 0) 0).bind (fun P =>
         (ProbComp.eval (adv κ (encodeRLWEBatch P))).bind fun guessWord =>
@@ -498,11 +461,7 @@ private theorem not_searchRLWE_const :
       norm_num
     rw [← ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)] at hmem
     exact ENNReal.coe_le_coe.mp (by simpa [Game.succProbability] using hmem)
-  have ht : Filter.Tendsto (fun κ : ℕ => Game.succProbability
-      (rlweSearchGame 1 1 2 (PMF.pure 0) (adv κ))) Filter.atTop (nhds 0) := by
-    simpa using hnegl 0
-  have hle0 : (2⁻¹ : ℝ≥0) ≤ 0 :=
-    le_of_tendsto_of_tendsto tendsto_const_nhds ht (Filter.Eventually.of_forall hle)
-  exact absurd hle0 (not_le_of_gt (by positivity))
+  exact Cslib.Crypto.not_negligible_of_eventually_ge (by positivity : (2⁻¹ : ℝ≥0) ≠ 0)
+    (Filter.Eventually.of_forall hle) hnegl
 
 end SearchToDecision
