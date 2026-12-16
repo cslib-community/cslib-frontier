@@ -20,7 +20,9 @@ transfer function `P / Q` **satisfies** it (`Cslib.LinearAlgebra.LowPassSpec.Sat
 some reference level `c > 0`, `Q (i ω) ≠ 0` on both bands and its squared gain `G` lies in
 `[c / 10 ^ (r / 10), c]` on `[0, ω_p]` and is at most `c / 10 ^ (a / 10)` on `[ω_s, ∞)`
 (`Complex.MeetsGainSpec`). The reference level is existential, so a specification read relative to
-the passband maximum and one read relative to any other level are both covered. The condition
+the passband maximum and one read relative to any other level are both covered.
+`LowPassSpec.SatisfiesAtPeak` additionally requires that the reference level be attained
+on the passband. Ruling out the existential specification rules out both readings. The condition
 `Q (i ω) ≠ 0` is on the given pair `P, Q`, not on the reduced fraction: `X / X`, whose
 singularity at DC is removable, satisfies no specification with `0 ≤ ω_p`, although its reduced
 form `1` has no pole there. Cancel common factors before applying it.
@@ -48,7 +50,8 @@ here.
 ## Main definitions
 
 * `Cslib.LinearAlgebra.LowPassSpec`, `Cslib.LinearAlgebra.LowPassSpec.Satisfies`: the
-  specification and its meaning.
+  specification with an arbitrary reference level.
+* `Cslib.LinearAlgebra.LowPassSpec.SatisfiesAtPeak`: reference fixed at the passband peak.
 * `Cslib.LinearAlgebra.MinOrderCert`, `Cslib.LinearAlgebra.minOrderCheck`: the certificate and the
   check.
 
@@ -86,6 +89,19 @@ satisfy it, even when the reduced fraction has no pole there. -/
 @[expose] def LowPassSpec.Satisfies (spec : LowPassSpec) (P Q : ℝ[X]) : Prop :=
   ∃ c > 0, MeetsGainSpec P Q spec.passEdge spec.stopEdge (10 ^ ((spec.ripple : ℝ) / 10))
     (10 ^ ((spec.atten : ℝ) / 10)) c
+
+/-- Peak-relative ripple and attenuation. The reference level must be attained in the passband,
+where the upper bound in `MeetsGainSpec.pass` makes it a maximum. -/
+@[expose] def LowPassSpec.SatisfiesAtPeak (spec : LowPassSpec) (P Q : ℝ[X]) : Prop :=
+  ∃ c > 0, MeetsGainSpec P Q spec.passEdge spec.stopEdge (10 ^ ((spec.ripple : ℝ) / 10))
+    (10 ^ ((spec.atten : ℝ) / 10)) c ∧
+    ∃ ω ∈ Set.Icc (0 : ℝ) spec.passEdge, Complex.gainSq P Q ω = c
+
+/-- An attained passband peak supplies a witness for the arbitrary-reference specification. -/
+theorem LowPassSpec.SatisfiesAtPeak.satisfies {spec : LowPassSpec} {P Q : ℝ[X]}
+    (h : spec.SatisfiesAtPeak P Q) : spec.Satisfies P Q := by
+  obtain ⟨c, hc, hs, _⟩ := h
+  exact ⟨c, hc, hs⟩
 
 /-- A **minimum-order certificate**: an upper bound `e2` on the passband ratio minus one, a lower
 bound `a2` on the stopband ratio, and the Landen certificate of `filterCertOk`. -/

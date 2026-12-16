@@ -35,12 +35,14 @@ import Mathlib.Tactic.Positivity
 /-!
 # Deterministic Subquadratic Unrestricted-Universe Convolution-3SUM on the Word RAM
 
-This module reduces unrestricted `W`-bit signed one-array Convolution-3SUM on length `N` to
+This module reduces signed integer one-array Convolution-3SUM on length `N` to
 `2 * (⌊√N⌋ + 1)` instances of `t × t` unrestricted Zero-Weight Triangle (`t = ⌊√N⌋ + 1`),
 dispatched in-place to `chanDomZeroTriangleSub` via register renaming (`Fin 44 ↪ Fin 52`).
-Because every shifted matrix entry stays bounded by `2 * M + 1` where `M = max |input[i]|`, the
-reduction works uniformly over arbitrary `W`-bit signed integers with zero word-width reads and
-runs in `O(n^2 (log log n)^2 / log n) = o(n^2)` instructions.
+The reduction admits arbitrary integer inputs by choosing a sufficiently large `W`. At fixed
+width it requires `W ≥ max 8 (6 * ⌈log₂(N + 2)⌉)` and every magnitude below `2 ^ (W - 6)`
+(`conv3SumAdmissible`), leaving room for shifted matrix entries up to `2 * max |input[i]| + 1`.
+The program uses no word-width reads and runs in `O(n^2 (log log n)^2 / log n) = o(n^2)`
+instructions.
 
 ## Main definitions
 
