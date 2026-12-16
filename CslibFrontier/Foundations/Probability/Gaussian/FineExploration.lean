@@ -167,20 +167,25 @@ variable {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq
       ((Finset.Icc 1 J ×ˢ (Finset.univ : Finset ((ι × κ) × (ι × κ)))).image fun ⟨i, p, q⟩ =>
         -(((i : ℝ) / (2 * J)) • unitMat p q)))
 
+/-- `0` belongs to `probeSet J`. -/
 theorem zero_mem_probeSet (J : ℕ) : (0 : Matrix ι κ ℝ) ∈ probeSet (ι := ι) (κ := κ) J :=
   Finset.mem_insert_self 0 _
 
+/-- Positive scaled matrix-unit probes `(i / (2 * J)) • unitMat p q` belong to `probeSet J` for
+`1 ≤ i ≤ J`. -/
 theorem pos_smul_unitMat_mem_probeSet {J i : ℕ} (hi : i ∈ Finset.Icc 1 J) (p q : ι × κ) :
     ((i : ℝ) / (2 * J)) • unitMat p q ∈ probeSet (ι := ι) (κ := κ) J :=
   Finset.mem_insert_of_mem (Finset.mem_union_left _ (Finset.mem_image.mpr
     ⟨(i, (p, q)), Finset.mem_product.mpr ⟨hi, Finset.mem_univ _⟩, rfl⟩))
 
+/-- Negated scaled matrix-unit probes `-((i / (2 * J)) • unitMat p q)` belong to `probeSet J`
+for `1 ≤ i ≤ J`. -/
 theorem neg_smul_unitMat_mem_probeSet {J i : ℕ} (hi : i ∈ Finset.Icc 1 J) (p q : ι × κ) :
     -(((i : ℝ) / (2 * J)) • unitMat p q) ∈ probeSet (ι := ι) (κ := κ) J :=
   Finset.mem_insert_of_mem (Finset.mem_union_right _ (Finset.mem_image.mpr
     ⟨(i, (p, q)), Finset.mem_product.mpr ⟨hi, Finset.mem_univ _⟩, rfl⟩))
 
-/-- Size bound for `probeSet` (Paper 4, Section 6.2, `length_points`):
+/-- Size bound for `probeSet` (Paper 4, Section 6.2, pp. 24–25; upstream: `length_points`):
 `#𝒫 ≤ 2 * J * (|ι| * |κ|)² + 1`. -/
 theorem card_probeSet_le (J : ℕ) :
     (probeSet (ι := ι) (κ := κ) J).card ≤ 2 * J * (Fintype.card ι * Fintype.card κ) ^ 2 + 1 := by
@@ -194,19 +199,22 @@ theorem card_probeSet_le (J : ℕ) :
     (Nat.add_le_add Finset.card_image_le Finset.card_image_le)) 1).trans ?_
   rw [hprod, mul_assoc 2 J, two_mul]
 
+private theorem abs_div_two_mul_le_half {J i : ℕ} (hi : i ∈ Finset.Icc 1 J) :
+    |(i : ℝ) / (2 * J)| ≤ 1 / 2 := by
+  have hJ : 0 < (J : ℝ) :=
+    Nat.cast_pos.mpr ((Finset.mem_Icc.mp hi).1.trans (Finset.mem_Icc.mp hi).2)
+  have hiJ : (i : ℝ) ≤ J := Nat.cast_le.mpr (Finset.mem_Icc.mp hi).2
+  rw [abs_of_nonneg (by positivity), div_le_div_iff₀ (by positivity) two_pos]
+  linarith
+
 /-- Every element of `probeSet` has Frobenius norm squared at most `1 / 2` (Paper 4, Section 6.2,
-`norm_points_le`, p. 24). -/
+p. 24; upstream: `norm_points_le`). -/
 theorem trace_transpose_mul_le_half_of_mem_probeSet {J : ℕ} {x : Matrix ι κ ℝ}
     (hx : x ∈ probeSet (ι := ι) (κ := κ) J) : (xᵀ * x).trace ≤ 1 / 2 := by
   have hscaled {i : ℕ} (hi : i ∈ Finset.Icc 1 J) (p q : ι × κ) :
       ((((i : ℝ) / (2 * J)) • unitMat p q)ᵀ * (((i : ℝ) / (2 * J)) • unitMat p q)).trace ≤
         1 / 2 := by
-    have hJ : 0 < (J : ℝ) :=
-      Nat.cast_pos.mpr ((Finset.mem_Icc.mp hi).1.trans (Finset.mem_Icc.mp hi).2)
-    have hiJ : (i : ℝ) ≤ J := Nat.cast_le.mpr (Finset.mem_Icc.mp hi).2
-    have hratio : (i : ℝ) / (2 * J) ≤ 1 / 2 := by
-      rw [div_le_div_iff₀ (by positivity) two_pos]
-      linarith
+    have hratio : (i : ℝ) / (2 * J) ≤ 1 / 2 := (le_abs_self _).trans (abs_div_two_mul_le_half hi)
     have hsq : ((i : ℝ) / (2 * J)) ^ 2 ≤ 1 / 4 := by
       calc ((i : ℝ) / (2 * J)) ^ 2 ≤ (1 / 2) ^ 2 :=
             pow_le_pow_left₀ (by positivity) hratio 2
@@ -248,19 +256,20 @@ standing in for Paper 4, Lemma 6.1 (not proved here) applied to
       |1 / 2 * (a (((i : ℝ) / (2 * J)) • u) + a (-(((i : ℝ) / (2 * J)) • u))) - a 0| ≤ b) →
     |1 / 2 * iteratedDeriv 2 (fun t : ℝ => a (t • u)) 0| ≤ 14 * (J : ℝ) ^ 2 * b + η
 
-/-- Conditional step toward equation (6.3) of Paper 4 (p. 25, `hess_flat`): given the order-`J`
-node bound `HasNodeSecondDerivBound a J η v`, an `ε`-flat function along `v` has
-`|(1 / 2) ∂_v² a(0)| ≤ 14 * J² * ε + η`. -/
+/-- Conditional step toward equation (6.3) of Paper 4 (p. 25; upstream: `hess_flat`): given the
+order-`J` node bound `HasNodeSecondDerivBound a J η v`, a function `ε`-flat along `v` on
+`|t| ≤ 1 / 2` satisfies `|(1 / 2) ∂_v² a(0)| ≤ 14 * J² * ε + η`. -/
 theorem abs_half_second_deriv_le_of_flat {a : Matrix ι κ ℝ → ℝ} {J : ℕ} {η ε : ℝ}
     {v : Matrix ι κ ℝ} (hnode : HasNodeSecondDerivBound a J η v)
-    (hflat : ∀ t : ℝ, |a (t • v) - a 0| ≤ ε) :
+    (hflat : ∀ t : ℝ, |t| ≤ 1 / 2 → |a (t • v) - a 0| ≤ ε) :
     |1 / 2 * iteratedDeriv 2 (fun t : ℝ => a (t • v)) 0| ≤ 14 * (J : ℝ) ^ 2 * ε + η := by
   have hε0 : 0 ≤ ε := by
-    have h0 := hflat 0
+    have h0 := hflat 0 (by norm_num)
     simpa only [zero_smul, sub_self, abs_zero] using h0
-  refine hnode ε hε0 fun i _ => ?_
-  have hpos := hflat ((i : ℝ) / (2 * J))
-  have hneg := hflat (-((i : ℝ) / (2 * J)))
+  refine hnode ε hε0 fun i hi => ?_
+  have hle : |(i : ℝ) / (2 * J)| ≤ 1 / 2 := abs_div_two_mul_le_half hi
+  have hpos := hflat ((i : ℝ) / (2 * J)) hle
+  have hneg := hflat (-((i : ℝ) / (2 * J))) (by rwa [abs_neg])
   rw [neg_smul] at hneg
   have hrew : 1 / 2 * (a (((i : ℝ) / (2 * J)) • v) + a (-(((i : ℝ) / (2 * J)) • v))) - a 0 =
       ((a (((i : ℝ) / (2 * J)) • v) - a 0) + (a (-(((i : ℝ) / (2 * J)) • v)) - a 0)) / 2 := by
@@ -278,10 +287,10 @@ private theorem quad_symmPart (E : Matrix (ι × κ) (ι × κ) ℝ) (w : ι × 
   rw [dotProduct_comm w (w ᵥ* E), ← Matrix.dotProduct_mulVec]
   ring
 
-/-- Hessian closeness from probe-set closeness (Paper 4, Section 6.2, `hess_close`, p. 25):
-if `aG` and `aU` differ by at most `δ` on `probeSet J`, the halved second derivative of `aG - aU`
-at `0` is the quadratic form of a matrix `E`, and `aG - aU` satisfies `HasNodeSecondDerivBound` on
-all matrix-unit pairs `unitMat p q`, then along every `v`,
+/-- Hessian closeness from probe-set closeness (Paper 4, Section 6.2, p. 25;
+upstream: `hess_close`): if `aG` and `aU` differ by at most `δ` on `probeSet J`, the halved second
+derivative of `aG - aU` at `0` is the quadratic form of a matrix `E`, and `aG - aU` satisfies
+`HasNodeSecondDerivBound` on all matrix-unit pairs `unitMat p q`, then along every `v`,
 `|(1 / 2) ∂_v² (aG - aU)(0)| ≤ (|ι| * |κ|) * (3 / 2 * (28 * J² * δ + η)) * tr(vᵀ v)`. -/
 theorem abs_half_second_deriv_sub_le_of_probeSet [DecidableEq ι] [DecidableEq κ]
     {aG aU : Matrix ι κ ℝ → ℝ} {E : Matrix (ι × κ) (ι × κ) ℝ}
@@ -331,11 +340,12 @@ theorem abs_half_second_deriv_sub_le_of_probeSet [DecidableEq ι] [DecidableEq �
   exact abs_quad_le_of_abs_entry
     (abs_entry_le_of_quad_unitSum ((isSymm_add_transpose_self E).smul _) hat_unit) _
 
-/-- Step toward Theorem 6.3(a) (Paper 4, Section 6.2, p. 25, `State.not_close`): assuming the
-Lemma 6.1 interface `HasNodeSecondDerivBound` for `aG` along `v` and for `aG - aU` along all
-matrix-unit pairs, and a caller-supplied quadratic form `E` representing the halved Hessian of
-`aG - aU`, Eq. (6.2) (`aU` definite), Eq. (6.3) (`aG` flat along `v`), and probe-set Hessian
-recovery yield a probe `x ∈ probeSet J` where `|aG x - aU x| > δ`. -/
+/-- Step toward Theorem 6.3(a) (Paper 4, Section 6.2, p. 25; upstream: `State.not_close`):
+assuming the Lemma 6.1 interface `HasNodeSecondDerivBound` for `aG` along `v` and for
+`aG - aU` along all matrix-unit pairs, and a caller-supplied quadratic form `E` representing the
+halved Hessian of `aG - aU`, Eq. (6.2) (`aU` definite), Eq. (6.3) (`aG` flat along `v` on
+`|t| ≤ 1 / 2`), and probe-set Hessian recovery yield a probe `x ∈ probeSet J` where
+`|aG x - aU x| > δ`. -/
 theorem exists_probeSet_gap_of_definite_and_flat [DecidableEq ι] [DecidableEq κ]
     {B : Matrix κ κ ℝ → ℝ} {Θ : Matrix κ κ ℝ} {C_B κ_val τ ε δ ηG ηDiff : ℝ}
     (hκ : 0 ≤ κ_val)
@@ -349,7 +359,7 @@ theorem exists_probeSet_gap_of_definite_and_flat [DecidableEq ι] [DecidableEq �
     {J : ℕ} {v : Matrix ι κ ℝ} (hv : (vᵀ * v).trace = 1)
     (hG2 : ContDiffAt ℝ 2 (fun t : ℝ => aG (t • v)) 0)
     (hU2 : ContDiff ℝ 2 (fun t : ℝ => aU (t • v)))
-    (hflat : ∀ t : ℝ, |aG (t • v) - aG 0| ≤ ε)
+    (hflat : ∀ t : ℝ, |t| ≤ 1 / 2 → |aG (t • v) - aG 0| ≤ ε)
     (hnodeG : HasNodeSecondDerivBound aG J ηG v)
     (hnodeDiff : ∀ p q : ι × κ, HasNodeSecondDerivBound (aG - aU) J ηDiff (unitMat p q))
     (hmargin : (14 * (J : ℝ) ^ 2 * ε + ηG) +
@@ -387,8 +397,8 @@ end HessianRecovery
 
 section ParameterBudget
 
-/-- Lemma 6.1 node-error budget (Paper 4, Section 6.2, `nodes_error_le`, p. 25): for `0 ≤ ε`,
-`c ≤ 4`, `e^(-2J) ≤ ε²`, and `16 e² J ε ≤ 1`, we have `4 e² J e^(-2J) c ≤ ε`. -/
+/-- Lemma 6.1 node-error budget (Paper 4, Section 6.2, p. 25; upstream: `nodes_error_le`): for
+`0 ≤ ε`, `c ≤ 4`, `e^(-2J) ≤ ε²`, and `16 e² J ε ≤ 1`, we have `4 e² J e^(-2J) c ≤ ε`. -/
 theorem four_mul_exp_two_mul_le {J : ℕ} {c ε : ℝ} (hε : 0 ≤ ε) (hc : c ≤ 4)
     (hdecay : exp (-2 * (J : ℝ)) ≤ ε ^ 2) (hsmall : 16 * exp 2 * J * ε ≤ 1) :
     4 * exp 2 * (J : ℝ) * exp (-2 * (J : ℝ)) * c ≤ ε := by
@@ -403,13 +413,15 @@ theorem four_mul_exp_two_mul_le {J : ℕ} {c ε : ℝ} (hε : 0 ≤ ε) (hc : c 
     _ = ε := one_mul ε
 
 /-- The geometric threshold ladder `θ_ℓ = (1 / 2) * M ^ (-(11 * (k - ℓ)))` of Paper 4,
-equation (6.1) (p. 24). -/
+equation (6.1) (p. 24); uses `Nat.sub`, so values for `ℓ > k` clamp to `1 / 2`. -/
 @[expose] def fineThreshold (M : ℝ) (k ℓ : ℕ) : ℝ :=
   1 / 2 * M ^ (-(11 * ((k - ℓ : ℕ) : ℤ)))
 
+/-- At the top level `ℓ = k`, `fineThreshold M k k = 1 / 2`. -/
 theorem fineThreshold_top (M : ℝ) (k : ℕ) : fineThreshold M k k = 1 / 2 := by
   simp only [fineThreshold, Nat.sub_self, Nat.cast_zero, mul_zero, neg_zero, zpow_zero, mul_one]
 
+/-- `fineThreshold M k ℓ` is positive whenever `0 < M`. -/
 theorem fineThreshold_pos {M : ℝ} (hM : 0 < M) (k ℓ : ℕ) : 0 < fineThreshold M k ℓ := by
   unfold fineThreshold
   positivity
@@ -423,8 +435,8 @@ theorem fineThreshold_step {M : ℝ} (hM : M ≠ 0) {k ℓ : ℕ} (h1 : 1 ≤ �
   rw [hexp, zpow_sub₀ hM, zpow_ofNat]
   field_simp [pow_ne_zero 11 hM]
 
-/-- Paper 4, Section 6.2 (`Fine.eps_mul_le`): `ε * M^11 ≤ 2 * θ_ℓ` for `ε = M^(-22 k)`, `1 ≤ k`,
-`1 ≤ M`, and any `ℓ : ℕ`. -/
+/-- Paper 4, Section 6.2 (p. 24; upstream: `Fine.eps_mul_le`): `ε * M^11 ≤ 2 * θ_ℓ` for
+`ε = M^(-22 k)`, `1 ≤ k`, `1 ≤ M`, and any `ℓ : ℕ`. -/
 theorem fineEps_mul_pow_eleven_le {M : ℝ} (hM : 1 ≤ M) {k ℓ : ℕ} (hk : 1 ≤ k) :
     M ^ (-(22 * k : ℤ)) * M ^ 11 ≤ 2 * fineThreshold M k ℓ := by
   have hM0 : M ≠ 0 := (zero_lt_one.trans_le hM).ne'
@@ -432,7 +444,7 @@ theorem fineEps_mul_pow_eleven_le {M : ℝ} (hM : 1 ≤ M) {k ℓ : ℕ} (hk : 1
     M ^ (-(11 * ((k - ℓ : ℕ) : ℤ))) by ring, ← zpow_natCast M 11, ← zpow_add₀ hM0]
   exact zpow_le_zpow_right₀ hM (by omega)
 
-/-- Paper 4, Section 6.2 YES-instance margin (p. 25, `State.not_close`):
+/-- Paper 4, Section 6.2 YES-instance margin (p. 25; upstream: `State.not_close`):
 `M³ ε + θ_ℓ / M⁶ < (3 / 4) (θ_ℓ / M⁵)` for `ε = M^(-22 k)`, `2 < M`, `1 ≤ k`, and any `ℓ : ℕ`. -/
 theorem fine_yes_margin_lt {M : ℝ} (hM : 2 < M) {k ℓ : ℕ} (hk : 1 ≤ k) :
     M ^ 3 * M ^ (-(22 * k : ℤ)) + fineThreshold M k ℓ / M ^ 6 <
@@ -460,8 +472,8 @@ theorem fine_yes_margin_lt {M : ℝ} (hM : 2 < M) {k ℓ : ℕ} (hk : 1 ≤ k) :
     _ < fineThreshold M k ℓ * (3 / 4 / M ^ 5) := mul_lt_mul_of_pos_left hcomb hθpos
     _ = 3 / 4 * (fineThreshold M k ℓ / M ^ 5) := by ring
 
-/-- Pure `ℕ` inequality matching the per-level estimate count of Paper 4, Theorem 6.3 (p. 25,
-`Par.count_body`; no algorithm count is defined here): for `1 ≤ ℓ`, `3 ≤ n`, and `J ≤ n`,
+/-- Pure `ℕ` inequality matching the per-level estimate count of Paper 4, Theorem 6.3 (p. 25;
+upstream: `Par.count_body`; no algorithm count is defined here): for `1 ≤ ℓ`, `3 ≤ n`, and `J ≤ n`,
 `(2 M^(11(k - ℓ) + 9) + 1)(n² + 6) + ((2 J n⁴ + 1) · 2 + 2) ≤ 2 n² (2 M^(11(k - 1) + 9)) + 5 n⁵`. -/
 theorem perLevel_estimates_le {M n k ℓ J : ℕ} (h1 : 1 ≤ ℓ) (hn : 3 ≤ n) (hJ : J ≤ n) :
     (2 * M ^ (11 * (k - ℓ) + 9) + 1) * (n ^ 2 + 6) + ((2 * J * (n * n) ^ 2 + 1) * 2 + 2) ≤
@@ -491,8 +503,8 @@ theorem perLevel_estimates_le {M n k ℓ J : ℕ} (h1 : 1 ≤ ℓ) (hn : 3 ≤ n
   generalize M ^ (11 * (k - 1) + 9) = Y at *
   nlinarith
 
-/-- Pure `ℕ` inequality matching the total estimate count of Paper 4, Theorem 6.3 (p. 25,
-`Par.Fine.count_le`; no algorithm count is defined here):
+/-- Pure `ℕ` inequality matching the total estimate count of Paper 4, Theorem 6.3 (p. 25;
+upstream: `Par.Fine.count_le`; no algorithm count is defined here):
 `2 k (2 n² (2 M^(11(k - 1) + 9)) + 5 n⁵) ≤ M^(22 k)` whenever `2 ≤ M` and `n ≤ M`. -/
 theorem total_estimates_le {M n k : ℕ} (hM : 2 ≤ M) (hn : n ≤ M) :
     2 * k * (2 * n ^ 2 * (2 * M ^ (11 * (k - 1) + 9)) + 5 * n ^ 5) ≤ M ^ (22 * k) := by
@@ -537,12 +549,12 @@ from level `ℓ` and state `s`, returning `none` if any intermediate step termin
   | ℓ, m + 1, s => (step ℓ s).bind (descentRun step (ℓ - 1) m)
 
 /-- Generic level-descent termination for `descentRun` (a step toward Paper 4, Theorem 6.3(b),
-p. 26): start from level `ℓ ≥ 1` with `θ ℓ ≤ adv s`. If every step from a level `j ≥ 1` that fires
+p. 26): start from level `ℓ ≥ 1` with `θ ℓ ≤ adv s`. If every step from a level `j ≥ 2` that fires
 preserves `θ (j - 1) ≤ adv`, and no step fires from level `1` while `θ 1 ≤ adv`, then within
 `m < ℓ` steps `descentRun` reaches a state `t` with `step (ℓ - m) t = none`. -/
 theorem descentRun_terminates {State : Type*} (adv : State → ℝ) (θ : ℕ → ℝ)
     (step : ℕ → State → Option State)
-    (hstep : ∀ j s s', 1 ≤ j → θ j ≤ adv s → step j s = some s' → θ (j - 1) ≤ adv s')
+    (hstep : ∀ j s s', 2 ≤ j → θ j ≤ adv s → step j s = some s' → θ (j - 1) ≤ adv s')
     (hbase : ∀ s s', θ 1 ≤ adv s → step 1 s ≠ some s') :
     ∀ ℓ s, 1 ≤ ℓ → θ ℓ ≤ adv s →
       ∃ m < ℓ, ∃ t, descentRun step ℓ m s = some t ∧ step (ℓ - m) t = none := by
@@ -625,7 +637,7 @@ private example :
     (v := (1 : Matrix (Fin 1) (Fin 1) ℝ)) zero_le_one hB0
     (Or.inl (by simp only [one_smul, le_rfl])) (fun x => by simp only [aU, one_smul])
     hquad (by simp) contDiffAt_const
-    ((contDiff_id.pow 2).mul contDiff_const |> (hfunU 1 ▸ ·)) (fun _ => by simp [aG])
+    ((contDiff_id.pow 2).mul contDiff_const |> (hfunU 1 ▸ ·)) (fun _ _ => by simp [aG])
     (fun b hb _ => by
       rw [show (fun t : ℝ => aG (t • (1 : Matrix (Fin 1) (Fin 1) ℝ))) = 0 from rfl,
         iteratedDeriv_const_zero]
