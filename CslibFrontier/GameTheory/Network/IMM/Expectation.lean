@@ -10,7 +10,7 @@ module
 public import CslibFrontier.GameTheory.Network.IMM.Approximation
 public import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling.ReachabilityCost
 import CslibFrontier.GameTheory.Network.IMM.Delay
-import CslibFrontier.GameTheory.Network.IMM.Ville
+import CslibFrontier.GameTheory.Network.IMM.Concentration
 import CslibFrontier.GameTheory.Network.IMM.Work
 import CslibFrontier.Foundations.Data.Nat.Choose.Lower
 import CslibFrontier.Probability.PMF.ToReal

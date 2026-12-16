@@ -13604,6 +13604,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Occurr
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.ThreeLeafTree
 public import CslibFrontier.Crypto.Computational.ThresholdRSA.Scheme
 public import CslibFrontier.Computability.Circuit.Arithmetic.FormulaInterpolation
+public import CslibFrontier.GameTheory.Network.IMM.Concentration
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.VenkateswaranSAC1
 public import CslibFrontier.Computability.BranchingProgram.Erasure.PairPacking
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.AtomBoundary
@@ -13874,7 +13875,6 @@ public import CslibFrontier.Probability.MinEntropy
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Window
 public import CslibFrontier.GameTheory.Market.Core
 public import CslibFrontier.Computability.Communication.Protocol
-public import CslibFrontier.GameTheory.Network.IMM.Ville
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.Drawing
 public import CslibFrontier.Crypto.Game.Quantum
 public import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff

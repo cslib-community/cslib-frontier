@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Network.IMM.Parameters
 public import Mathlib.MeasureTheory.Constructions.Pi
-import CslibFrontier.GameTheory.Network.IMM.Ville
+import CslibFrontier.GameTheory.Network.IMM.Concentration
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Tactic.FieldSimp
