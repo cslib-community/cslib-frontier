@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.BucketRank
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.ItemBuf
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Foundations.Data.Fin.Prefix
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg.Cost
@@ -18,13 +19,13 @@ import CslibFrontier.Tactic.ValidProg.Cost
 /-!
 # Target Permutation Array Construction for Subtree Sampling
 
-Word-RAM loop constructing the target-index permutation array `tgt[0 .. len - 1]` from packed
-exclusive bucket prefix sums over `ItemBufEnv` and `SeedSampleBase.BucketCntEnv`. In
-[LiLiangYuZhou2024] (`arXiv:2310.20536v1`, Section 5.5, Algorithm 4, line 6), keys in a node's
-slice are distributed to child buckets; this formalization implements that redistribution by
-building the stable target-index array `tgt[i] := (bucketRankPerm bkt i).val` in
-`cost ≤ 12 * e.len` memory operations (`O(memoryCost + 1)` native Word-RAM instructions,
-`¬ReadsWidth`):
+Intermediate Word-RAM realization step toward `#5349`, paired with `cyclePermItemsGenProg` (which
+applies the resulting target permutation array in place). In [LiLiangYuZhou2024]
+(`arXiv:2310.20536v1`, Section 5.5, Algorithm 4, line 6), keys in a node's slice are distributed to
+child buckets; this formalization implements that redistribution by constructing the target-index
+array `tgt[i] := (bucketRankPerm bkt i).val` from packed exclusive bucket prefix sums over
+`ItemBufEnv` and `SeedSampleBase.BucketCntEnv` in `cost ≤ 12 * e.len` memory operations
+(`O(memoryCost + 1)` native Word-RAM instructions, `¬ReadsWidth`):
 
 1. **`BuildTgtEnv` (`15`-word `WordEncoding`)**: pairs `ItemBufEnv` (`5` words) and `BucketCntEnv`
    (`5` words) with slice parameters `(lo, len, baseChild, tgtBitOff, ptrBits)`.
@@ -177,7 +178,8 @@ private theorem realizes_buildTgtPermStep :
       | exact hfit_uf
       | exact ⟨totalBits, hew, hw, hfbw, huf_lt, hfr⟩
       | exact hbc_le'
-      | (rw [hu_eq]; fits)
+      | (rw [hu_eq]
+         fits)
       | (rw [hu_eq]
          exact ⟨totalBits, hcew, hw, hcbw, hcnt_lt, hcfr⟩)
       | exact hfit_tg
@@ -189,7 +191,8 @@ private theorem realizes_buildTgtPermStep :
 
 /-! ## Section 2: Target-Permutation Loop and Functional Specification -/
 
-/-- Safety domain for `buildTgtPermLoopProg`. -/
+/-- Safety domain for `buildTgtPermLoopProg`; callers discharge it at `((e, 0), e.len)` via
+`buildTgtPermLoop_spec`. -/
 def BuildTgtPermLoopPre (w : ℕ) : (BuildTgtEnv × ℕ) × ℕ → Memory.State → Prop
   | ((e, i), fuel), s =>
     iterationSafe buildTgtPermStepProg BuildTgtPermStepPre w e fuel i s
@@ -213,29 +216,6 @@ theorem realizes_buildTgtPermLoop :
 private def seen {len numB : ℕ} (bkt : Fin len → Fin numB) (i : ℕ) (b : Fin numB) : ℕ :=
   (Finset.univ.filter fun j : Fin len => j.val < i ∧ bkt j = b).card
 
-private theorem seen_succ {len numB : ℕ} (bkt : Fin len → Fin numB) (i : Fin len)
-    (b : Fin numB) :
-    seen bkt (i.val + 1) b = if b = bkt i then seen bkt i.val b + 1 else seen bkt i.val b := by
-  dsimp only [seen]
-  by_cases hbi : b = bkt i
-  · subst hbi
-    rw [ite_eq_left rfl, ← Finset.card_insert_of_notMem (a := i) (by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, lt_self_iff_false, false_and,
-        not_false_eq_true])]
-    congr 1
-    ext j
-    simp only [Finset.mem_insert, Finset.mem_filter, Finset.mem_univ, true_and]
-    exact ⟨fun ⟨h1, h2⟩ => (eq_or_ne j i).imp_right fun hne =>
-      ⟨by have := Fin.val_ne_of_ne hne; omega, h2⟩,
-      Or.rec (fun h => h ▸ ⟨Nat.lt_succ_self _, rfl⟩) fun ⟨h1, h2⟩ => ⟨by omega, h2⟩⟩
-  · rw [ite_eq_right hbi]
-    congr 1
-    ext j
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    refine ⟨fun ⟨h1, h2⟩ => ⟨?_, h2⟩, fun ⟨h1, h2⟩ => ⟨by omega, h2⟩⟩
-    have hne : j.val ≠ i.val := fun h => hbi (h2 ▸ congrArg bkt (Fin.ext h))
-    omega
-
 private theorem buildTgtPermStep_ft {w totalBits cap i pos : ℕ} {e : BuildTgtEnv}
     {s : Memory.State} (he : ItemBufValid w totalBits cap e.buf s)
     (hce : BucketCntValid w totalBits e.cnt s) (hsb : e.cnt.streamBase = e.buf.streamBase)
@@ -253,55 +233,31 @@ private theorem buildTgtPermStep_ft {w totalBits cap i pos : ℕ} {e : BuildTgtE
     Memory.FramedTriple w s (buildTgtPermStepProg (e, i)) 12
       (Set.Ico e.buf.streamBase (e.buf.streamBase + packedWords totalBits 1 w)) fun r t =>
       r = i + 1 ∧ t = { mem := mem2, frontier := s.frontier } := by
-  obtain ⟨rfl, hw, hfbw, huf_lt, hfr, htg_lt, _, _, _, _⟩ :=
+  obtain ⟨rfl, hw, _, huf_lt, hfr, htg_lt, _, _, _, _⟩ :=
     buildTgtStep_buf_bounds he hlo hi hpb1 htbd
   obtain ⟨hcew, _, hcbw, hcnt_lt, _, _, _⟩ := hce.step_bounds b.isLt
-  have hrf1 := (readBitsAtGenProg_framedTriple
-    (a := ⟨e.buf.streamBase, itemSlotBitOff e.buf (e.lo + i) + 3 * e.buf.fieldBits,
-      e.buf.fieldBits, e.buf.w⟩) rfl hw huf_lt hfr).mono
-    (Q' := fun r t => r = e.baseChild + b.val ∧ t = s) le_rfl
-    fun _ _ ⟨hr, ht⟩ => ⟨hr.trans hu, ht⟩
-  have hrf2 := (readBitsAtGenProg_framedTriple
-    (a := ⟨e.buf.streamBase, e.cnt.cntBitOff + b.val * e.cnt.cntBits, e.cnt.cntBits, e.cnt.w⟩)
-    hcew hw hcnt_lt hfr).mono (Q' := fun r t => r = pos ∧ t = s) le_rfl
-    fun _ _ ⟨hr, ht⟩ => ⟨hr.trans (hsb ▸ hpos), ht⟩
+  unfold buildTgtPermStepProg
+  refine readBitsAtGenProg_framedTriple_bind (c₂ := 10) hw e.buf.streamBase _ e.buf.fieldBits
+    huf_lt hfr ?_
+  dsimp only
+  rw [hu, Nat.add_sub_cancel_left, hsb, hcew]
+  refine readBitsAtGenProg_framedTriple_bind (c₂ := 8) hw e.buf.streamBase _ e.cnt.cntBits
+    hcnt_lt hfr ?_
+  rw [hsb] at hpos
+  rw [hpos]
   have hwf1 := writeBitsAtGenProg_framedTriple_unit (w := e.buf.w) (base := e.buf.streamBase)
     (endBit := totalBits) (bitPos := e.tgtBitOff + i * e.ptrBits) (width := e.ptrBits)
     (val := pos) hpbw htg_lt hwf hfr
-  let mem1 := writeBitsAt e.buf.streamBase (e.tgtBitOff + i * e.ptrBits)
-    e.ptrBits e.buf.w s.mem pos
-  let mem2 := writeBitsAt e.buf.streamBase (e.cnt.cntBitOff + b.val * e.cnt.cntBits)
-    e.cnt.cntBits e.buf.w mem1 (pos + 1)
-  have hwf2 := (writeBitsAtGenProg_framedTriple
-    (a := ⟨e.buf.streamBase, e.cnt.cntBitOff + b.val * e.cnt.cntBits, e.cnt.cntBits, e.cnt.w⟩)
-    (val := pos + 1) hcew hcbw hcnt_lt
+  have hwf2 := writeBitsAtGenProg_framedTriple_unit (w := e.buf.w) (base := e.buf.streamBase)
+    (endBit := totalBits) (bitPos := e.cnt.cntBitOff + b.val * e.cnt.cntBits)
+    (width := e.cnt.cntBits) (val := pos + 1) hcbw hcnt_lt
     (hwf.writeBitsAt (base := e.buf.streamBase) (bitPos := e.tgtBitOff + i * e.ptrBits) hpbw pos)
-    hfr).mono (Q' := fun r t => r = () ∧ t = { mem := mem2, frontier := s.frontier })
-    le_rfl fun _ _ h => ⟨rfl, h⟩
-  unfold buildTgtPermStepProg
-  framed_triple [Nat.add_sub_cancel_left, hsb]
-
-private theorem writeTgtCnt_disjoint {w base tOff tLen tBits cOff cLen cBits off width i pos : ℕ}
-    {b val : ℕ} {mem : ℕ → ℕ} (hw : 0 < w)
-    (ht_lt : (i + 1) * tBits ≤ tLen * tBits) (hc_lt : (b + 1) * cBits ≤ cLen * cBits)
-    (ht_disj : off + width ≤ tOff ∨ tOff + tLen * tBits ≤ off)
-    (hc_disj : off + width ≤ cOff ∨ cOff + cLen * cBits ≤ off) :
-    let mem1 := writeBitsAt base (tOff + i * tBits) tBits w mem pos
-    let mem2 := writeBitsAt base (cOff + b * cBits) cBits w mem1 val
-    readBitsAt base off width w mem2 = readBitsAt base off width w mem := by
-  have h1 := readBitsAt_writeBitsAt_of_disjoint (base := base) (bitPos := cOff + b * cBits)
-    (k := cBits) (bitPos' := off) (k' := width) hw
-    (by rcases hc_disj with h | h <;> [right; left] <;> stride_omega)
-    (writeBitsAt base (tOff + i * tBits) tBits w mem pos) val
-  have h2 := readBitsAt_writeBitsAt_of_disjoint (base := base) (bitPos := tOff + i * tBits)
-    (k := tBits) (bitPos' := off) (k' := width) hw
-    (by rcases ht_disj with h | h <;> [right; left] <;> stride_omega) mem pos
-  exact h1.trans h2
+    hfr
+  framed_triple
 
 private theorem writeTgtCnt_tgt_eq {w base tOff tLen tBits cOff cLen cBits k pos : ℕ}
     {b : ℕ} {mem : ℕ → ℕ} {perm : Fin tLen → ℕ} (hw : 0 < w)
-    (ht_disj : ∀ j : Fin tLen,
-      tOff + j.val * tBits + tBits ≤ cOff ∨ cOff + cLen * cBits ≤ tOff + j.val * tBits)
+    (htc : tOff + tLen * tBits ≤ cOff ∨ cOff + cLen * cBits ≤ tOff)
     (hpos_lt : pos < 2 ^ tBits) (hb_lt : (b + 1) * cBits ≤ cLen * cBits)
     (htg : ∀ j : Fin tLen, j.val < k → readBitsAt base (tOff + j.val * tBits) tBits w mem = perm j)
     (j : Fin tLen) (hj : j.val < k + 1) (hk : k < tLen) (hpk : pos = perm ⟨k, hk⟩) :
@@ -310,7 +266,7 @@ private theorem writeTgtCnt_tgt_eq {w base tOff tLen tBits cOff cLen cBits k pos
     readBitsAt base (tOff + j.val * tBits) tBits w mem2 = perm j := by
   dsimp only
   rw [readBitsAt_writeBitsAt_of_disjoint hw
-    (by rcases ht_disj j with h | h <;> [right; left] <;> stride_omega)]
+    (by rcases htc with h | h <;> [right; left] <;> stride_omega)]
   rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hlt | rfl
   · rw [readBitsAt_writeBitsAt_of_disjoint hw (Or.inr (by stride_omega))]
     exact htg j hlt
@@ -330,45 +286,26 @@ private theorem writeTgtCnt_cnt_eq {w base tOff tLen tBits cOff cBits : ℕ}
     readBitsAt base (cOff + c.val * cBits) cBits w mem2 =
       bucketPrefix bkt c + seen bkt (k + 1) c := by
   dsimp only
-  rw [seen_succ bkt ⟨k, hk⟩ c]
-  by_cases hcb : c = bkt ⟨k, hk⟩
+  have hstep : seen bkt (k + 1) c = seen bkt k c + if bkt ⟨k, hk⟩ = c then 1 else 0 := by
+    simpa only [seen, Finset.card_eq_sum_ones] using
+      Fin.sum_filter_val_lt_succ hk (fun j => bkt j = c) (fun _ => (1 : ℕ))
+  rw [hstep]
+  by_cases hcb : bkt ⟨k, hk⟩ = c
   · subst hcb
     rw [ite_eq_left rfl, ← Nat.add_assoc, ← hp]
     exact readBitsAt_writeBitsAt_self _ _ _ _ _ hpos1
-  · rw [ite_eq_right hcb]
-    have hne : c.val ≠ (bkt ⟨k, hk⟩).val := fun h => hcb (Fin.ext h)
+  · rw [ite_eq_right hcb, Nat.add_zero]
+    have hne : c.val ≠ (bkt ⟨k, hk⟩).val := fun h => hcb (Fin.ext h.symm)
     rw [readBitsAt_writeBitsAt_of_disjoint hw
       (by rcases lt_or_gt_of_ne hne with h | h <;> [right; left] <;> stride_omega)]
     rw [readBitsAt_writeBitsAt_of_disjoint hw
       (by rcases htc with h | h <;> [left; right] <;> stride_omega)]
     exact hcnt c
 
-private theorem read_f3_of_disjoint {e : BuildTgtEnv} {s s₀ : Memory.State} {k v : ℕ}
-    (hst : e.buf.stride = 6 * e.buf.fieldBits + 1) (hfb : 1 ≤ e.buf.fieldBits) (hk : k < e.len)
-    (hbi : e.buf.itemsBitOff + (e.lo + e.len) * e.buf.stride ≤ e.tgtBitOff ∨
-      e.tgtBitOff + e.len * e.ptrBits ≤ e.buf.itemsBitOff + e.lo * e.buf.stride)
-    (hbc : e.buf.itemsBitOff + (e.lo + e.len) * e.buf.stride ≤ e.cnt.cntBitOff ∨
-      e.cnt.cntBitOff + e.cnt.numBuckets * e.cnt.cntBits ≤
-        e.buf.itemsBitOff + e.lo * e.buf.stride)
-    (hout : ∀ off width,
-      (off + width ≤ e.tgtBitOff ∨ e.tgtBitOff + e.len * e.ptrBits ≤ off) →
-      (off + width ≤ e.cnt.cntBitOff ∨
-        e.cnt.cntBitOff + e.cnt.numBuckets * e.cnt.cntBits ≤ off) →
-      readBitsAt e.buf.streamBase off width e.buf.w s.mem =
-        readBitsAt e.buf.streamBase off width e.buf.w s₀.mem)
-    (hf3 : readBitsAt e.buf.streamBase
-      (itemSlotBitOff e.buf (e.lo + k) + 3 * e.buf.fieldBits) e.buf.fieldBits e.buf.w s₀.mem = v) :
-    readBitsAt e.buf.streamBase
-      (itemSlotBitOff e.buf (e.lo + k) + 3 * e.buf.fieldBits) e.buf.fieldBits e.buf.w s.mem =
-      v := by
-  dsimp only [itemSlotBitOff] at *
-  refine (hout _ _ ?_ ?_).trans hf3
-  · rcases hbi with h | h <;> [left; right] <;> stride_omega
-  · rcases hbc with h | h <;> [left; right] <;> stride_omega
-
 /-- Functional specification for `buildTgtPermLoopProg ((e, 0), e.len)`: starting from exclusive
 bucket prefix sums in `e.cnt`, fills `tgt[i] := (bucketRankPerm bkt i).val` in
-`[e.tgtBitOff, e.tgtBitOff + e.len * e.ptrBits)` with `cost ≤ 12 * e.len` confined to
+`[e.tgtBitOff, e.tgtBitOff + e.len * e.ptrBits)` while overwriting `e.cnt` in place, with
+`cost ≤ 12 * e.len` confined to
 `[e.buf.streamBase, e.buf.streamBase + packedWords totalBits 1 w)`. -/
 theorem buildTgtPermLoop_spec {w totalBits cap : ℕ} {e : BuildTgtEnv} {s₀ : Memory.State}
     (he : ItemBufValid w totalBits cap e.buf s₀)
@@ -434,11 +371,14 @@ theorem buildTgtPermLoop_spec {w totalBits cap : ℕ} {e : BuildTgtEnv} {s₀ : 
       let iF : Fin e.len := ⟨k, hk⟩
       let b : Fin e.cnt.numBuckets := bkt iF
       set pos := bucketPrefix bkt b + seen bkt k b
-      have hpos_lt : pos < e.len := by
-        have h1 : seen bkt k b < bucketCount bkt b := bucketRank_lt_count bkt iF
-        have h2 := bucketPrefix_add_count_le_len bkt b
-        omega
-      have hu_s := read_f3_of_disjoint hst hfb1 hk hdisj_bi hdisj_bc hout (hf3 iF)
+      have hpos_lt : pos < e.len := (bucketRankPerm bkt iF).isLt
+      have hu_s : readBitsAt e.buf.streamBase
+          (itemSlotBitOff e.buf (e.lo + k) + 3 * e.buf.fieldBits) e.buf.fieldBits e.buf.w s.mem =
+          e.baseChild + b.val := by
+        dsimp only [itemSlotBitOff]
+        exact (hout _ _
+          (by rcases hdisj_bi with h | h <;> [left; right] <;> stride_omega)
+          (by rcases hdisj_bc with h | h <;> [left; right] <;> stride_omega)).trans (hf3 iF)
       have he_s : ItemBufValid e.buf.w totalBits cap e.buf s :=
         ⟨rfl, hfb1, hfbw, hst, hbd, hfit_tb, hsfr.symm ▸ hfr⟩
       have hce_s : BucketCntValid e.buf.w totalBits e.cnt s :=
@@ -452,13 +392,15 @@ theorem buildTgtPermLoop_spec {w totalBits cap : ℕ} {e : BuildTgtEnv} {s₀ : 
       framed_triple
       refine ⟨rfl, hsfr, (hwf.writeBitsAt hpbw _).writeBitsAt hcbw _, fun j hj => ?_, fun c => ?_,
         fun off width ht_d hc_d => ?_⟩
-      · exact writeTgtCnt_tgt_eq (cLen := e.cnt.numBuckets) hw
-          (fun j' => by rcases hdisj_tc with h | h <;> [left; right] <;> stride_omega)
+      · exact writeTgtCnt_tgt_eq (cLen := e.cnt.numBuckets) hw hdisj_tc
           (lt_of_lt_of_le hpos_lt hlen_p) (by stride_omega) htg j hj hk rfl
       · exact writeTgtCnt_cnt_eq bkt hk hw (lt_of_le_of_lt hpos_lt hlen_c) (by stride_omega)
           hdisj_tc hcnt rfl c
-      · exact (writeTgtCnt_disjoint hw (by stride_omega) (by stride_omega) ht_d hc_d).trans
-          (hout off width ht_d hc_d))
+      · rw [readBitsAt_writeBitsAt_of_disjoint hw
+          (by rcases hc_d with h | h <;> [right; left] <;> stride_omega)]
+        rw [readBitsAt_writeBitsAt_of_disjoint hw
+          (by rcases ht_d with h | h <;> [right; left] <;> stride_omega)]
+        exact hout off width ht_d hc_d)
     fun _ _ ⟨_, hsfr, hwf, htg, _, hout⟩ _ =>
       ⟨hsfr, hwf, fun i => htg i i.isLt, hout⟩
 
