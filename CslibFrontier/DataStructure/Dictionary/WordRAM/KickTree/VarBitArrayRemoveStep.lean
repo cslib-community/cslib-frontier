@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.VarBitArrayRead
+import CslibFrontier.Foundations.Data.Nat.Fields
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -120,10 +121,6 @@ theorem VBAWriteCtx.of_mod {w : ℕ} {vp : VBAParams} {s s₁ : Memory.State}
     (hctx : VBAWriteCtx w vp s.frontier) (hmod : VBAModifiesOnly vp s s₁) :
     VBAWriteCtx w vp s₁.frontier :=
   hmod.1.symm ▸ hctx
-
-private example : ∃ (w : ℕ) (vp : VBAParams), VBADisjoint w vp :=
-  ⟨1, ⟨⟨0, 0, 0, 0, 0, 0, 0, 1⟩, 2, 1, 1, 32, 1, 35, 0, 1⟩,
-    by decide, by decide, Or.inl (by decide)⟩
 
 /-! ## Section 2: Region Non-Interference Lemmas -/
 
@@ -257,14 +254,6 @@ theorem vba_readPacked_of_write_slice {vp : VBAParams} (hw : 0 < vp.frp.w)
       vba_aux_meta_word_ne hw hdisj hr hpw hg hb ha (d := 0) (by decide)).symm
   · exact (vba_aux_meta_word_ne hw hdisj hr hpw hg hb ha (d := 1) (by decide)).symm
 
-private theorem vba_pageSlice_disjoint_of_lt {P g₁ g₂ b₁ l₁ b₂ : ℕ} (hlt : g₁ < g₂)
-    (hb₁ : b₁ + l₁ ≤ P) : g₁ * P + b₁ + l₁ ≤ g₂ * P + b₂ := by
-  have hmul := Nat.mul_le_mul_right P (by omega : g₁ + 1 ≤ g₂)
-  calc g₁ * P + b₁ + l₁ ≤ g₁ * P + P := by omega
-    _ = (g₁ + 1) * P := by rw [Nat.add_mul, Nat.one_mul]
-    _ ≤ g₂ * P := hmul
-    _ ≤ g₂ * P + b₂ := Nat.le_add_right _ _
-
 /-- Writing a `SlotMeta` slice at `(g₂, b₂, len₂)` preserves `vbaReadPageSlice` at `(g₁, b₁, len₁)`
 whenever the two slices occupy different pages or disjoint bit ranges within the same page. -/
 theorem vba_readSlice_of_write_slice_disjoint {vp : VBAParams} (hw : 0 < vp.frp.w)
@@ -293,16 +282,12 @@ theorem vba_readSlice_of_write_slice_disjoint {vp : VBAParams} (hw : 0 < vp.frp.
     · left
       omega
   · rcases lt_or_gt_of_ne hgg with h1 | h2
-    · exact Or.inr (vba_pageSlice_disjoint_of_lt (by omega) hb₁)
-    · exact Or.inl (vba_pageSlice_disjoint_of_lt (by omega) hb₂)
+    · have hlt : vp.instIdx * vp.maxPages + g₁ < vp.instIdx * vp.maxPages + g₂ := by omega
+      exact Or.inr (by stride_omega)
+    · have hlt : vp.instIdx * vp.maxPages + g₂ < vp.instIdx * vp.maxPages + g₁ := by omega
+      exact Or.inl (by stride_omega)
 
 /-! ## Section 3: Directory Pack/Decode Helpers -/
-
-private theorem vba_pack2_lt {lo hi a b c : ℕ} (hlo : lo < 2 ^ a) (hhi : hi < 2 ^ b)
-    (hab : a + b ≤ c) : lo + hi * 2 ^ a < 2 ^ c := by
-  rw [Nat.add_comm, Nat.mul_comm hi]
-  exact (Nat.mul_add_lt_mul_of_lt_of_lt hhi hlo).trans_le
-    ((Nat.pow_add 2 b a).symm ▸ Nat.pow_le_pow_right Nat.two_pos (by omega))
 
 /-- Bound and decode a 3-field `vbaScDir` word `c + lp * 2 ^ ell + sl * 2 ^ (5 * ell)`. -/
 theorem scDir_pack_decode {ell c lp sl : ℕ}
@@ -313,10 +298,11 @@ theorem scDir_pack_decode {ell c lp sl : ℕ}
       (h / 2 ^ ell) % vbaPLocal ell = lp ∧
       (h / 2 ^ (5 * ell)) % vbaPageBits ell = sl := by
   intro h
-  have hlow_lt : c + lp * 2 ^ ell < 2 ^ (5 * ell) :=
-    vba_pack2_lt (a := ell) (b := 4 * ell) (c := 5 * ell) hc hlp (by omega)
-  have hh_lt : h < 2 ^ (8 * ell) :=
-    vba_pack2_lt (a := 5 * ell) (b := 3 * ell) (c := 8 * ell) hlow_lt hsl (by omega)
+  have hlow_lt : c + lp * 2 ^ ell < 2 ^ (5 * ell) := vbaScDir_low_lt hc hlp
+  have hh_lt : h < 2 ^ (8 * ell) := by
+    dsimp only [h]
+    rw [show 8 * ell = 5 * ell + 3 * ell by omega, Nat.mul_comm sl]
+    exact Nat.add_two_pow_mul_lt hlow_lt hsl
   have hrew : h = c + (lp + sl * 2 ^ (4 * ell)) * 2 ^ ell := by
     dsimp only [h]
     rw [show 5 * ell = ell + 4 * ell by omega, Nat.pow_add, Nat.add_assoc,
