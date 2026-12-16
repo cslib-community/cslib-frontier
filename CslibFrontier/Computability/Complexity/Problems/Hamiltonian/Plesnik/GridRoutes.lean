@@ -251,6 +251,63 @@ private theorem placedPatches_stub_contact_internal (F : Formula n)
       rw [eq]
       exact r.finish
 
+/-- Two stubs at different wall points can meet only at their internal endpoints.
+Each stub has a terminal at the indicated end and a fresh vertex at its other end. -/
+theorem placedPatches_stubs_contact (F : Formula n)
+    {a b : PlacedPatch (Name F)}
+    (ha : a ∈ placedPatches F) (hb : b ∈ placedPatches F)
+    {u v x y : ℕ} (r : a.Arc u v) (s : b.Arc x y) (exitR exitS : Bool)
+    (wallR : (if exitR then v else u) < patchTerminalCount a.instruction)
+    (wallS : (if exitS then y else x) < patchTerminalCount b.instruction)
+    (insideR : patchTerminalCount a.instruction ≤ if exitR then u else v)
+    (insideS : patchTerminalCount b.instruction ≤ if exitS then x else y)
+    (distinct : (patchTemplateGraph a.instruction).drawingPosition a.drawing
+        (if exitR then v else u) ≠
+      (patchTemplateGraph b.instruction).drawingPosition b.drawing (if exitS then y else x))
+    {p : ℝ × ℝ} (hp : p ∈ support r.route) (hq : p ∈ support s.route) :
+    ∃ q : Point, p = realPoint q ∧
+      (if exitR then r.route.head? else r.route.getLast?) = some q ∧
+      (if exitS then s.route.head? else s.route.getLast?) = some q := by
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp ha
+  obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hb
+  have apart : i ≠ j ∨ (u, v) ≠ (x, y) := by
+    by_cases same : i = j
+    · subst j
+      refine Or.inr fun pair => ?_
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj pair
+      have exits : exitR = exitS := by
+        cases exitR <;> cases exitS <;>
+          simp only [Bool.false_eq_true, ite_false, ite_true] at wallR wallS insideR insideS ⊢ <;>
+          omega
+      exact distinct (by rw [exits])
+    · exact Or.inl same
+  obtain ⟨rfl, k, _, incidenceR, incidenceS, point⟩ :=
+    placedPatches_arcs_contact F hi hj r s apart hp hq
+  let terminals := patchTerminalCount (placedPatches F)[i].instruction
+  have beyond : terminals ≤ k := by
+    by_contra! near
+    have wall_label (u v : ℕ) (exit : Bool) (atEnd : k = u ∨ k = v)
+        (inside : terminals ≤ if exit then u else v) : k = if exit then v else u := by
+      cases exit <;> simp only [Bool.false_eq_true, ite_false, ite_true] at inside ⊢ <;> omega
+    apply distinct
+    rw [← wall_label u v exitR incidenceR insideR, ← wall_label x y exitS incidenceS insideS]
+  change patchTerminalCount (placedPatches F)[i].instruction ≤ k at beyond
+  refine ⟨_, point, ?_, ?_⟩
+  · cases exitR
+    · simp only [Bool.false_eq_true, ite_false] at wallR ⊢
+      rw [incidenceR.resolve_left (fun eq => by omega)]
+      exact r.finish
+    · simp only [ite_true] at wallR ⊢
+      rw [incidenceR.resolve_right (fun eq => by omega)]
+      exact r.start
+  · cases exitS
+    · simp only [Bool.false_eq_true, ite_false] at wallS ⊢
+      rw [incidenceS.resolve_left (fun eq => by omega)]
+      exact s.finish
+    · simp only [ite_true] at wallS ⊢
+      rw [incidenceS.resolve_right (fun eq => by omega)]
+      exact s.start
+
 private theorem PlacedPatch.Arc.last_append_tail {tile : PlacedPatch V} {u v : ℕ}
     (arc : tile.Arc u v) (approach : Route) :
     (approach ++ arc.route.tail).getLast? = arc.route.getLast? := by
@@ -965,6 +1022,130 @@ theorem ColumnArm.joined_column_contact_cases {F : Formula n} (a b : ColumnArm F
       rw [(b.columnStub_contact j i pa exitA hb ha).2, ← wallB]
       exact (columnPatch F k l).wall_mem_stub pb exitB
   · exact Or.inl ⟨ha, hb⟩
+
+/-- A column entry or exit specified by its tile port and its attached wall arm. -/
+structure ColumnArmJoin (F : Formula n) where
+  /-- The column holding the stub. -/
+  col : Fin (columns F)
+  /-- The tile in that column. -/
+  piece : Fin (column F col).length
+  /-- The slot's port on the tile. -/
+  port : Fin (columnPatch F col piece).instruction.portCount
+  /-- Whether the route leaves the tile. -/
+  exit : Bool
+  /-- The arm attached to the tile wall. -/
+  arm : ColumnArm F
+  /-- The numbered terminal is exactly the arm's wall endpoint. -/
+  wall_eq : (patchTemplateGraph (columnPatch F col piece).instruction).drawingPosition
+    (columnPatch F col piece).drawing (2 * port.val + exit.toNat) = arm.wall
+
+namespace ColumnArmJoin
+
+variable {F : Formula n}
+
+/-- The column tile whose port serves the arm. -/
+abbrev tile (a : ColumnArmJoin F) := columnPatch F a.col a.piece
+private abbrev wallLabel (a : ColumnArmJoin F) := 2 * a.port.val + a.exit.toNat
+
+private abbrev internalLabel (a : ColumnArmJoin F) :=
+  patchTerminalCount a.tile.instruction +
+    (if a.exit then (a.tile.instruction.exitOffset a.port).val
+      else (a.tile.instruction.entryOffset a.port).val)
+
+private def stub (a : ColumnArmJoin F) :
+    a.tile.Arc (if a.exit then a.internalLabel else a.wallLabel)
+      (if a.exit then a.wallLabel else a.internalLabel) := by
+  rcases a with ⟨j, l, port, exit, arm, wall⟩
+  cases exit
+  · exact (columnPatch F j l).entryArc port
+  · exact (columnPatch F j l).exitArc port
+
+private theorem stub_route (a : ColumnArmJoin F) :
+    a.stub.route =
+      if a.exit then (a.tile.exitArc a.port).route else (a.tile.entryArc a.port).route := by
+  rcases a with ⟨j, l, port, exit, arm, wall⟩
+  cases exit <;> rfl
+
+/-- The oriented route formed by joining the tile stub to the arm. -/
+def route (a : ColumnArmJoin F) : Route :=
+  if a.exit then a.stub.route ++ a.arm.route.tail
+  else a.arm.route.reverse ++ a.stub.route.tail
+
+/-- Read the joined route in the explicit entry or exit form used by the layout. -/
+theorem route_eq (a : ColumnArmJoin F) :
+    a.route = if a.exit then (a.tile.exitArc a.port).route ++ a.arm.route.tail
+      else a.arm.route.reverse ++ (a.tile.entryArc a.port).route.tail := by
+  by_cases h : a.exit = true <;> simp [route, stub_route, h]
+
+private theorem route_spec (a : ColumnArmJoin F) :
+    support a.route = support a.arm.route ∪ support a.stub.route ∧
+      (if a.exit then a.route.head? else a.route.getLast?) =
+        (if a.exit then a.stub.route.head? else a.stub.route.getLast?) ∧
+      (if a.exit then a.route.getLast? else a.route.head?) = some a.arm.outer := by
+  obtain ⟨headArm, lastArm⟩ := a.arm.route_endpoints
+  obtain ⟨ortho, simple⟩ := a.arm.route_valid
+  obtain ⟨_, trace, start, finish, _⟩ := extend_tile_port a.tile a.port a.exit
+    a.arm.route.reverse a.arm.wall (List.getLast?_reverse.trans headArm)
+    ⟨(isOrthogonal_reverse_iff _).mpr ortho, (isSimple_reverse_iff _).mpr simple⟩ a.wall_eq
+  by_cases h : a.exit = true
+  · simp only [route, stub_route, h, ite_true, List.reverse_reverse, support_reverse,
+      List.head?_reverse, lastArm] at trace start finish ⊢
+    exact ⟨trace, start, finish⟩
+  · simp only [route, stub_route, h, support_reverse,
+      List.head?_reverse, lastArm] at trace start finish ⊢
+    exact ⟨trace, finish, start⟩
+
+/-- Distinct wall ports force any contact of two joined column arms to be
+a shared endpoint of the assembled routes. -/
+theorem contact_of_wall_ne (a b : ColumnArmJoin F) (different : a.arm.wall ≠ b.arm.wall)
+    {p : ℝ × ℝ} (hp : p ∈ support a.route) (hq : p ∈ support b.route) :
+    ∃ q : Point, p = realPoint q ∧
+      (a.route.head? = some q ∨ a.route.getLast? = some q) ∧
+      (b.route.head? = some q ∨ b.route.getLast? = some q) := by
+  have either {x y : Option Point} {q : Point} {b : Bool}
+      (atSelected : (if b then x else y) = some q) : x = some q ∨ y = some q := by
+    split at atSelected
+    · exact Or.inl atSelected
+    · exact Or.inr atSelected
+  obtain ⟨traceA, innerA, outerA⟩ := a.route_spec
+  obtain ⟨traceB, innerB, outerB⟩ := b.route_spec
+  rw [stub_route] at traceA traceB
+  rw [traceA] at hp
+  rw [traceB] at hq
+  rcases a.arm.joined_column_contact_cases b.arm a.col b.col a.piece b.piece
+    a.port b.port a.exit b.exit (Or.inl a.wall_eq) different hp hq
+      with ⟨ha, hb⟩ | ⟨point, shared⟩
+  · rw [← stub_route] at ha hb
+    have wallLabel_eq (z : ColumnArmJoin F) :
+        (if z.exit then (if z.exit then z.wallLabel else z.internalLabel)
+          else (if z.exit then z.internalLabel else z.wallLabel)) = z.wallLabel := by
+      cases z.exit <;> rfl
+    have internalLabel_eq (z : ColumnArmJoin F) :
+        (if z.exit then (if z.exit then z.internalLabel else z.wallLabel)
+          else (if z.exit then z.wallLabel else z.internalLabel)) = z.internalLabel := by
+      cases z.exit <;> rfl
+    have wall_bound (z : ColumnArmJoin F) : z.wallLabel < patchTerminalCount z.tile.instruction :=
+      patchTerminal_lt z.port z.exit
+    have internal_bound (z : ColumnArmJoin F) :
+        patchTerminalCount z.tile.instruction ≤ z.internalLabel := Nat.le_add_right _ _
+    have pins :
+        (patchTemplateGraph a.tile.instruction).drawingPosition a.tile.drawing
+          (if a.exit then (if a.exit then a.wallLabel else a.internalLabel)
+            else (if a.exit then a.internalLabel else a.wallLabel)) ≠
+        (patchTemplateGraph b.tile.instruction).drawingPosition b.tile.drawing
+          (if b.exit then (if b.exit then b.wallLabel else b.internalLabel)
+            else (if b.exit then b.internalLabel else b.wallLabel)) := by
+      rw [wallLabel_eq, wallLabel_eq, a.wall_eq, b.wall_eq]
+      exact different
+    obtain ⟨q, point, endA, endB⟩ := placedPatches_stubs_contact F
+      (columnPatch_mem F a.col a.piece) (columnPatch_mem F b.col b.piece)
+      a.stub b.stub a.exit b.exit ((wallLabel_eq a).symm ▸ wall_bound a)
+      ((wallLabel_eq b).symm ▸ wall_bound b) ((internalLabel_eq a).symm ▸ internal_bound a)
+      ((internalLabel_eq b).symm ▸ internal_bound b) pins ha hb
+    exact ⟨q, point, either (innerA.trans endA), either (innerB.trans endB)⟩
+  · exact ⟨_, point, (either outerA).symm, (either (outerB.trans (congrArg some shared.symm))).symm⟩
+
+end ColumnArmJoin
 
 /-- The arm between a clause cap and its first-column tile draws the entry or
 exit arc of that literal's bypass slot in the numbered graph. Its support is

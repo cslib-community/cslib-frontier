@@ -745,6 +745,17 @@ private theorem GridInternalRoute.contact_columnArm {F : Formula n}
       columnRelayExit_contact_internal F mem port gap lane east arc supportEq hq hp
     exact ⟨q, point, endArc, Or.inl endArm⟩
 
+/-- Each route is obtained by joining a correctly placed column stub to an arm,
+and the two arms use different wall points. -/
+def GridColumnArmRoute.distinctWalls (F : Formula n) (r s : Route) : Prop :=
+  ∃ a b : ColumnArmJoin F, r = a.route ∧ s = b.route ∧ a.arm.wall ≠ b.arm.wall
+
+private theorem GridColumnArmRoute.contact_of_distinctWalls {F : Formula n} {r s : Route}
+    (h : GridColumnArmRoute.distinctWalls F r s) {p : ℝ × ℝ}
+    (hp : p ∈ support r) (hq : p ∈ support s) : SharedRouteEndpoint r s p := by
+  obtain ⟨a, b, rfl, rfl, different⟩ := h
+  exact a.contact_of_wall_ne b different hp hq
+
 private theorem gridDrawing_contact_or_remaining (F : Formula n)
     {i j : Fin (directedGraph F).edges.length} (ne : i ≠ j) {p : ℝ × ℝ}
     (hp : p ∈ support ((gridDrawing F).routes.getD i.val []))
@@ -753,7 +764,8 @@ private theorem gridDrawing_contact_or_remaining (F : Formula n)
     let s := (gridDrawing F).routes.getD j.val []
     (¬CheckedRoute F r → ¬CheckedRoute F s →
       ¬((GridInternalRoute F i ∧ (GridInternalRoute F j ∨ GridColumnArmRoute F s)) ∨
-        (GridColumnArmRoute F r ∧ GridInternalRoute F j)) → SharedRouteEndpoint r s p) →
+        (GridColumnArmRoute F r ∧ GridInternalRoute F j) ∨
+        GridColumnArmRoute.distinctWalls F r s) → SharedRouteEndpoint r s p) →
       SharedRouteEndpoint r s p := by
   intro r s other
   by_cases hr : CheckedRoute F r
@@ -764,19 +776,22 @@ private theorem gridDrawing_contact_or_remaining (F : Formula n)
     · have apart : r ≠ s := fun eq => hr (eq.symm ▸ hs)
       exact hs.contact (gridDrawing_route F i.isLt).2.2.2.2 apart hq hp
     · by_cases known : (GridInternalRoute F i ∧ (GridInternalRoute F j ∨ GridColumnArmRoute F s)) ∨
-          (GridColumnArmRoute F r ∧ GridInternalRoute F j)
-      · rcases known with ⟨internal, otherInternal | arm⟩ | ⟨arm, internal⟩
+          (GridColumnArmRoute F r ∧ GridInternalRoute F j) ∨
+          GridColumnArmRoute.distinctWalls F r s
+      · rcases known with ⟨internal, otherInternal | arm⟩ | ⟨arm, internal⟩ | both
         · exact internal.contact ne otherInternal hp hq
         · exact internal.contact_columnArm arm hp hq
         · obtain ⟨q, point, atS, atR⟩ := internal.contact_columnArm arm hq hp
           exact ⟨q, point, atR, atS⟩
+        · exact GridColumnArmRoute.contact_of_distinctWalls both hp hq
       · exact other hr hs known
 
 /-- A planar drawing follows from endpoint contacts for the remaining distinct route
 pairs. The clause caps, closing route, inter-clause bridges, and the two transfers used
 for nonempty formulas already have the required contacts. An internal tile arc also has
 the required contacts with another internal tile arc or a route joining a column to a
-clause or relay. Outgoing edges then give vertex avoidance. -/
+clause or relay. Two joined column arms at distinct wall points also have the required
+contacts. Outgoing edges then give vertex avoidance. -/
 theorem gridDrawing_planar_of_routeContacts (F : Formula n)
     (routeContacts : ∀ (i : ℕ) (hi : i < (directedGraph F).edges.length),
       ∀ (j : ℕ) (hj : j < (directedGraph F).edges.length), i ≠ j →
@@ -792,7 +807,8 @@ theorem gridDrawing_planar_of_routeContacts (F : Formula n)
       (∀ (c : Fin F.length) (k : Fin ThreeOr.capGraph.edges.length),
         s ≠ (sourceRoute ThreeOr.capGraph (placedClause c.val) k.val).reverse) →
       ¬((GridInternalRoute F ⟨i, hi⟩ ∧ (GridInternalRoute F ⟨j, hj⟩ ∨ GridColumnArmRoute F s)) ∨
-        (GridColumnArmRoute F r ∧ GridInternalRoute F ⟨j, hj⟩)) →
+        (GridColumnArmRoute F r ∧ GridInternalRoute F ⟨j, hj⟩) ∨
+        GridColumnArmRoute.distinctWalls F r s) →
       ∀ p ∈ support r, p ∈ support s → ∃ a : Point,
         p = realPoint a ∧ (r.head? = some a ∨ r.getLast? = some a) ∧
           (s.head? = some a ∨ s.getLast? = some a)) :
