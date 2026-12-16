@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentLiftCert
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Crypto.Protocols.UC.PPT.WordCodec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -231,8 +232,7 @@ private theorem pair_preserve (p : PPTParam n) (req : (iA.sum iB).Channel × Lis
     have hv : normalState b p v = v :=
       congrArg _ ((b.codec p.secParam p.corrupted).decode_enc t)
     change (encProd encBits encBits (r.2, normalState b p v)).length ≤ _
-    simp only [hv, length_encProd, encBits_apply]
-    omega
+    enc_len [hv]
   · rw [pairRight_word, splitL, splitR, OracleComp.mem_supportWith_map_iff] at hout
     obtain ⟨r, hr, rfl⟩ := hout
     have hb : r.2.length ≤ v.length + b.growth p word :=
@@ -240,8 +240,7 @@ private theorem pair_preserve (p : PPTParam n) (req : (iA.sum iB).Channel × Lis
     have hu : normalState a p u = u :=
       congrArg _ ((a.codec p.secParam p.corrupted).decode_enc s)
     change (encProd encBits encBits (normalState a p u, r.2)).length ≤ _
-    simp only [hu, length_encProd, encBits_apply]
-    omega
+    enc_len [hu]
 
 /-- The paired machines keep both codecs and lending orders. -/
 def DepQPTCertificate.parallelPair :
