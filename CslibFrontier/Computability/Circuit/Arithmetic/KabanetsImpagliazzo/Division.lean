@@ -102,7 +102,9 @@ from `IntPIT`, without needing modular PIT):
   `VPDiv_eq_VP`, `HasPolyBitSizeIntCircuits` / `HasSubexpBitSizeIntCircuits` embed with at
   most a factor-`3` encoding blowup, and `hasPolyBitSizeRatDivCircuits_iff_signType` /
   `hasSubexpBitSizeRatDivCircuits_iff_signType` equate encoded bit size with circuit size over
-  constants `{0, 1, -1}` (`SignType`) together with polynomially / subexponentially many inputs.
+  constants `{0, 1, -1}` (`SignType`) together with polynomially / subexponentially many inputs
+  (so combining them with `kabanets_impagliazzo_ratDiv_of_*` directly rules out polynomial /
+  subexponential-size `arithDivSignature SignType` permanent circuits).
 * **Division validity and 0/1 permanent oracle (#16470, #891).** Every division gate of a circuit
   (including any unreachable gate) must have a formally nonzero denominator
   (`Circuit.IsDivisionValid`). The verification theorems target
@@ -152,11 +154,9 @@ from `IntPIT`, without needing modular PIT):
   `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_ratDiv_of_coRP_subset_NP`,
   `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_ratDiv_of_BPP_eq_P`: intermediate
   encoded-bit-size disjunction steps yielding
-  `NEXP ⊄ P/poly ∨ ¬ (permFamily ℚ).HasSubexpBitSizeRatDivCircuits`.
-* `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_ratDiv_signType_of_IntPIT_mem_NSUBEXP`,
-  `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_ratDiv_signType_of_IntPIT_mem_NP`,
-  `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_ratDiv_signType_of_BPP_eq_P`: `{0, 1, -1}`
-  (`SignType`)-constant division-circuit formulations via the bit-size/sign-constant equivalences.
+  `NEXP ⊄ P/poly ∨ ¬ (permFamily ℚ).HasSubexpBitSizeRatDivCircuits` (combining these with
+  `hasPolyBitSizeRatDivCircuits_iff_signType` / `hasSubexpBitSizeRatDivCircuits_iff_signType`
+  rules out `{0, 1, -1}`-constant division circuits for `permFamily ℚ`).
 
 ## References
 
@@ -1938,57 +1938,6 @@ theorem kabanets_impagliazzo_ratDiv_of_BPP_eq_P (h : BPP encBits = P encBits) :
       ¬ (permFamily ℚ).HasSubexpBitSizeRatDivCircuits :=
   kabanets_impagliazzo_ratDiv_of_PITInP
     (PITInP_of_coRP_subset_P (coRP_subset_BPP.trans h.subset))
-
-/-- `{0, 1, -1}` (`SignType`)-constant specialization of
-`kabanets_impagliazzo_ratDiv_of_IntPIT_mem_NSUBEXP`: if `IntPIT ∈ NSUBEXP`, then either
-`NEXP ⊄ P/poly` or `permFamily ℚ` has no polynomial-size division-valid circuits over
-`arithDivSignature SignType`. Unrestricted-constant `VPDiv ℚ` remains open (#16470, #891). -/
-theorem kabanets_impagliazzo_ratDiv_signType_of_IntPIT_mem_NSUBEXP
-    (hPIT : IntPIT ∈ NSUBEXP (encIntArithCircuit 1)) :
-    (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
-      ¬ ∃ c : ∀ n, Circuit (arithDivSignature SignType) (n * n) 1,
-        PolynomiallyBounded (fun n => (c n).size) ∧
-        (∀ n, ((c n).mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).IsDivisionValid) ∧
-        ∀ n, ((c n).mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).rationalFunction 0 =
-          algebraMap (MvPolynomial (Fin (n * n)) ℚ)
-            (FractionRing (MvPolynomial (Fin (n * n)) ℚ)) (genericMatrix ℚ n).permanent :=
-  (kabanets_impagliazzo_ratDiv_of_IntPIT_mem_NSUBEXP hPIT).imp_right fun hno hc =>
-    hno (PolynomialFamily.hasPolyBitSizeRatDivCircuits_iff_signType.mpr
-      ⟨PolynomiallyBounded.id.mul PolynomiallyBounded.id, hc⟩)
-
-/-- `{0, 1, -1}` (`SignType`)-constant specialization of
-`kabanets_impagliazzo_ratDiv_of_IntPIT_mem_NP`: if `IntPIT ∈ NP`, then either `NEXP ⊄ P/poly`
-or `permFamily ℚ` has no subexponential-size division-valid circuits over
-`arithDivSignature SignType`. Unrestricted-constant `VPDiv ℚ` remains open (#16470, #891). -/
-theorem kabanets_impagliazzo_ratDiv_signType_of_IntPIT_mem_NP
-    (hPIT : IntPIT ∈ NP (encIntArithCircuit 1)) :
-    (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
-      ¬ ∃ c : ∀ n, Circuit (arithDivSignature SignType) (n * n) 1,
-        (∀ ε : ℝ, 0 < ε → ∀ᶠ n : ℕ in atTop, (c n).size ≤ 2 ^ ⌈(n : ℝ) ^ ε⌉₊) ∧
-        (∀ n, ((c n).mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).IsDivisionValid) ∧
-        ∀ n, ((c n).mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).rationalFunction 0 =
-          algebraMap (MvPolynomial (Fin (n * n)) ℚ)
-            (FractionRing (MvPolynomial (Fin (n * n)) ℚ)) (genericMatrix ℚ n).permanent :=
-  (kabanets_impagliazzo_ratDiv_of_IntPIT_mem_NP hPIT).imp_right fun hno hc =>
-    hno (PolynomialFamily.hasSubexpBitSizeRatDivCircuits_iff_signType.mpr
-      ⟨fun _ hε => (PolynomiallyBounded.id.mul
-        PolynomiallyBounded.id).eventually_le_two_pow_ceil_rpow hε, hc⟩)
-
-/-- `{0, 1, -1}` (`SignType`)-constant specialization of
-`kabanets_impagliazzo_ratDiv_of_BPP_eq_P`: if `BPP encBits = P encBits`, then either
-`NEXP ⊄ P/poly` or `permFamily ℚ` has no subexponential-size division-valid circuits over
-`arithDivSignature SignType`. Unrestricted-constant `VPDiv ℚ` remains open (#16470, #891). -/
-theorem kabanets_impagliazzo_ratDiv_signType_of_BPP_eq_P (h : BPP encBits = P encBits) :
-    (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
-      ¬ ∃ c : ∀ n, Circuit (arithDivSignature SignType) (n * n) 1,
-        (∀ ε : ℝ, 0 < ε → ∀ᶠ n : ℕ in atTop, (c n).size ≤ 2 ^ ⌈(n : ℝ) ^ ε⌉₊) ∧
-        (∀ n, ((c n).mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).IsDivisionValid) ∧
-        ∀ n, ((c n).mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).rationalFunction 0 =
-          algebraMap (MvPolynomial (Fin (n * n)) ℚ)
-            (FractionRing (MvPolynomial (Fin (n * n)) ℚ)) (genericMatrix ℚ n).permanent :=
-  kabanets_impagliazzo_ratDiv_signType_of_IntPIT_mem_NP
-    (polyTimeReducible_IntPIT_PIT.mem_NP (P_subset_NP (PITInP_of_coRP_subset_P
-      (coRP_subset_BPP.trans h.subset))))
 
 end Arithmetic
 

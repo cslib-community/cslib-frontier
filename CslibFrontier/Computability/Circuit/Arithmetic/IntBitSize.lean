@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Encoding
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Basic.Sign.Defs
 import CslibFrontier.Computability.Circuit.Arithmetic.EncodingSize
+import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
 import CslibFrontier.Computability.Circuit.Encoding.MapOp
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
@@ -62,8 +63,6 @@ polynomial bit size (`powTwoPowFamily_hasPolyBitSizeIntCircuits`) and is not in 
   bit size is subexponential bit size.
 * `Cslib.Circuits.Arithmetic.powTwoPowFamily_hasPolyBitSizeIntCircuits`: `X ^ 2 ^ n` has polynomial
   bit size.
-* `Cslib.Circuits.Arithmetic.cost_length_le_length_encList`: the gate-list encoding bounds the
-  sum of operation encoding lengths.
 * `Cslib.Circuits.Arithmetic.exists_signCircuit_int`: every integer constant is built from
   `SignType` constants with at most `3 * z.natAbs.size + 3` gates.
 -/
@@ -163,18 +162,6 @@ private theorem simulatesWithCost_sign (R : Type*) [Ring R] :
 
 end SignConstants
 
-/-- The encoded gate list is at least as long as its encoded operations together. -/
-theorem cost_length_le_length_encList {σ : Signature} (encOp : σ.Op ↪ List Bool)
-    {n g : ℕ} (p : Program σ n g) :
-    p.cost (fun op => (encOp op).length) ≤ (encList (Circuit.encGate encOp) p.code).length := by
-  induction p with
-  | empty => simp
-  | gate p line ih =>
-    rw [Program.cost_gate, Program.code_gate, encList_append, List.length_append]
-    have h : (encOp line.op).length ≤ (encList (Circuit.encGate encOp) [line.code]).length := by
-      enc_len [Circuit.encGate, Line.code_fst]
-    omega
-
 /-- An integer constant `z` is computed by a `0`-input circuit over `arithSignature SignType`
 with at most `3 * z.natAbs.size + 3` gates. -/
 theorem exists_signCircuit_int (z : ℤ) :
@@ -186,7 +173,9 @@ theorem exists_signCircuit_int (z : ℤ) :
     (s := inputs 0) z).exists_circuit
   refine ⟨d, ?_, hsize⟩
   have hJ : (C ∘ ((↑) : SignType → ℤ) : SignType → MvPolynomial (Fin 0) ℤ) =
-      fun t : SignType => ((t : ℤ) : MvPolynomial (Fin 0) ℤ) := by rw [hC]; rfl
+      fun t : SignType => ((t : ℤ) : MvPolynomial (Fin 0) ℤ) := by
+    rw [hC]
+    rfl
   rw [Circuit.polynomial_mapOp, hJ, congrFun (hd X) 0]
   exact (eq_intCast C z).symm
 
@@ -205,7 +194,7 @@ private theorem exists_signCircuit {N : ℕ} (c : Circuit (arithSignature ℤ) N
     rw [Circuit.polynomial_mapOp, hJ, congrFun (congrFun hd X) 0, Circuit.polynomial, hC]
   · rw [Program.cost_eq_sum, ← Finset.mul_sum,
       ← Program.cost_eq_sum c.program fun op => (ArithOp.encoding encIntBin op).length]
-    refine Nat.mul_le_mul_left 3 ((cost_length_le_length_encList _ c.program).trans ?_)
+    refine Nat.mul_le_mul_left 3 ((Program.cost_length_le_length_encList _ c.program).trans ?_)
     rw [Circuit.encCircuit_apply, length_encProd, Circuit.encCode, length_encProd]
     change _ ≤ _ + (2 * (encList (Circuit.encGate (ArithOp.encoding encIntBin))
       c.program.code).length + 1 + _)
