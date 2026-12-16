@@ -252,6 +252,15 @@ theorem placedPatches_cases (F : Formula n) {tile : PlacedPatch (Name F)}
   · exact Or.inr (Or.inl ⟨lane, rfl⟩)
   · exact Or.inr (Or.inr ⟨v, rfl⟩)
 
+/-- All placed tiles fit within the bounds of the column, fan, and complement layout. -/
+theorem placedPatch_fits (F : Formula n) {tile : PlacedPatch (Name F)}
+    (mem : tile ∈ placedPatches F) :
+    Graph.drawingFits tile.drawing (288 * F.length + 100) (60 * F.length + 40 * n + 36) := by
+  rcases placedPatches_cases F mem with ⟨j, i, rfl⟩ | ⟨lane, rfl⟩ | ⟨v, rfl⟩
+  · exact Graph.drawingFits_mono (placedTile_fits F j i) (by omega) (by omega)
+  · exact Graph.drawingFits_mono (placedFanTile_fits F lane) (by omega) (by omega)
+  · exact variableComplement_fits F v
+
 /-- Each column tile occurs in the placed program. -/
 theorem columnPatch_mem (F : Formula n) (j : Fin (columns F)) (i : Fin (column F j).length) :
     columnPatch F j i ∈ placedPatches F := by
@@ -678,14 +687,8 @@ theorem gridVertexPositions_bounds (F : Formula n) {p : Point} (hp : p ∈ gridV
     rcases hrail with rfl | rfl
     · exact bound false
     · exact bound true
-  · have hm : p ∈ tile.drawing.positions := List.mem_of_mem_drop hp
-    rcases placedPatches_cases F ht with ⟨j, i, rfl⟩ | ⟨i, rfl⟩ | ⟨i, rfl⟩
-    · have h := (placedTile_fits F j i).1 p hm
-      omega
-    · have h := (placedFanTile_fits F i).1 p hm
-      omega
-    · have h := (variableComplement_fits F i).1 p hm
-      omega
+  · have h := (placedPatch_fits F ht).1 p (List.mem_of_mem_drop hp)
+    omega
 
 -- With no clauses or variables, the two spare stations still have four host labels.
 private example :
