@@ -84,14 +84,43 @@ private instance (s : Unit) : DecidablePred (· ∈ deadlock.step s) :=
   fun _ => isFalse (fun h => h)
 
 -- The original model has no infinite paths. The completed one has a constant false trace.
-#guard deadlock.decideModels (.atom ()) = true
-#guard deadlock.withDeadlockLoops.decideModels (.atom ()) = false
-#guard deadlock.withDeadlockLoops.decideModels (.eventually (.atom ())) = false
-#guard toggleKripke.decideModels (.eventually (.atom ())) = true
+example : deadlock.decideModels (.atom ()) = true := by decide
+example : deadlock.withDeadlockLoops.decideModels (.atom ()) = false := by decide
+
+example : deadlock.withDeadlockLoops.decideModels (.eventually (.atom ())) = false := by
+  apply Bool.eq_false_iff.mpr
+  intro h
+  obtain ⟨_, _, hp, _⟩ := (deadlock.withDeadlockLoops.decideModels_eq_true_iff _).mp h
+    (fun _ => ()) trivial (fun _ => Or.inr ⟨rfl, fun _ h => h⟩)
+  exact Bool.false_ne_true hp
+
+example : toggleKripke.decideModels (.eventually (.atom ())) = true := by
+  apply (toggleKripke.decideModels_eq_true_iff _).mpr
+  intro π h0 hstep
+  refine ⟨1, Nat.zero_le _, ?_, fun _ _ _ => not_false⟩
+  change π 1 = true
+  exact (show π 1 = !π 0 from hstep 0).trans (by rw [show π 0 = false from h0]; rfl)
 
 -- On the toggle, the right side first holds at time one. The left must hold at time zero.
-#guard toggleKripke.decideModels (.until (.neg (.atom ())) (.atom ())) = true
-#guard toggleKripke.decideModels (.until (.atom ()) (.atom ())) = false
+example : toggleKripke.decideModels (.until (.neg (.atom ())) (.atom ())) = true := by
+  apply (toggleKripke.decideModels_eq_true_iff _).mpr
+  intro π h0 hstep
+  refine ⟨1, Nat.zero_le _, ?_, ?_⟩
+  · change π 1 = true
+    exact (show π 1 = !π 0 from hstep 0).trans (by rw [show π 0 = false from h0]; rfl)
+  · intro k _ hk
+    change π k ≠ true
+    rw [show k = 0 by omega, show π 0 = false from h0]
+    decide
+
+example : toggleKripke.decideModels (.until (.atom ()) (.atom ())) = false := by
+  apply Bool.eq_false_iff.mpr
+  intro h
+  let π : ℕ → Bool := Nat.rec false (fun _ b => !b)
+  obtain ⟨j, _, hp, hpre⟩ := (toggleKripke.decideModels_eq_true_iff _).mp h π rfl (fun _ => rfl)
+  cases j with
+  | zero => exact Bool.false_ne_true hp
+  | succ j => exact Bool.false_ne_true (hpre 0 le_rfl (Nat.succ_pos j))
 
 /-- Transfer to semantic `ModelsForall` via `decideModels_eq_true_iff`. -/
 example : toggleKripke.ModelsForall (.next (.atom ())) :=

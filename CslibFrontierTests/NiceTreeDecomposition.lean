@@ -8,6 +8,8 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Nice
+-- The exact node count needs the unexposed bodies of prune and contractStep.
+import all CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Nice
 public import Mathlib.Combinatorics.SimpleGraph.Hasse
 public import Mathlib.Data.Fin.VecNotation
 
@@ -133,7 +135,7 @@ example : pathNicePruned.size ≤ 40 := by
   exact h1
 
 -- Two duplicate bags and a subset leaf contract away, leaving three nodes.
-#guard bloatedPathRooted.prune.1 = 2
+example : bloatedPathRooted.prune.1 = 2 := by decide +kernel
 
 /-- The subsequent nice conversion keeps width at most one and size at most forty. -/
 example :

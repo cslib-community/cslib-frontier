@@ -133,6 +133,8 @@ For arbitrary coordinate types, use `lowDegree` directly to express a degree bou
 noncomputable def totalDegree [Finite ι] (f : (ι → Bool) → R) : ℕ :=
   sInf {D | f ∈ lowDegree R ι D}
 
+section
+
 variable [Finite ι]
 
 /-- Membership in `lowDegree R ι D` bounds `totalDegree f` above by `D`. -/
@@ -150,16 +152,17 @@ combination of monomials of at most `D` coordinates. -/
 theorem totalDegree_le_iff_mem_lowDegree : totalDegree f ≤ D ↔ f ∈ lowDegree R ι D :=
   ⟨fun h => lowDegree_mono h (mem_lowDegree_totalDegree f), totalDegree_le_of_mem_lowDegree⟩
 
-omit [Finite ι] in
-/-- The total degree is at most the number of coordinates. -/
-theorem totalDegree_le_card [Fintype ι] (f : (ι → Bool) → R) : totalDegree f ≤ Fintype.card ι :=
-  totalDegree_le_of_mem_lowDegree (mem_lowDegree_self f)
-
 /-- Negating every input bit preserves the total degree. -/
 theorem totalDegree_comp_not (f : (ι → Bool) → R) :
     totalDegree (fun x => f fun i => !x i) = totalDegree f := by
   refine congrArg sInf (Set.ext fun D => ⟨fun h => ?_, comp_not_mem_lowDegree⟩)
   simpa only [Set.mem_ofPred_eq, Bool.not_not] using comp_not_mem_lowDegree h
+
+end
+
+/-- The total degree is at most the number of coordinates. -/
+theorem totalDegree_le_card [Fintype ι] (f : (ι → Bool) → R) : totalDegree f ≤ Fintype.card ι :=
+  totalDegree_le_of_mem_lowDegree (mem_lowDegree_self f)
 
 end CommRing
 

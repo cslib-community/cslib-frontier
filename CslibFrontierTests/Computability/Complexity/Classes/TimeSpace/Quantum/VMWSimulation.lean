@@ -79,7 +79,8 @@ private theorem bell :
   simp only [ChannelOp.evalDM, RealChannelStep.evalDM, List.map_cons, List.map_nil,
     ChannelOp.toRealChannelStep, RealChannelStep.runDM_cons, RealChannelStep.runDM_nil,
     gate_pure, Circuit.ofCodes, List.filterMap_cons, List.filterMap_nil, hH, hC,
-    Circuit.eval_cons, Circuit.eval_nil, hFirst, map_smul, map_add, hSecond, pureState_smul, hhalf]
+    Circuit.eval_cons, Circuit.eval_nil, hFirst, map_smul, map_add, hSecond]
+  rw [pureState_smul, hhalf]
 
 private theorem projectSecond (b x y : Bool) :
     projBitMat 2 1 b *ᵥ (ket (bits x y)).ofLp =

@@ -103,8 +103,8 @@ smooth at width `s` relative to `ε`. -/
 @[expose] noncomputable def smoothTerm (ε : ℝ) (L : Submodule ℤ E) (s : ℝ) : Submodule ℤ E :=
   sSup {Λ | Λ ≤ L ∧ IsSmooth ε s Λ}
 
-/-- Nonpositive widths admit no smooth subgroup, so the filtration term is trivial. -/
-theorem smoothTerm_eq_bot_of_nonpos (ε : ℝ) (L : Submodule ℤ E) {s : ℝ} (hs : s ≤ 0) :
+-- Nonpositive widths admit no smooth subgroup, so the filtration term is trivial.
+private example (ε : ℝ) (L : Submodule ℤ E) {s : ℝ} (hs : s ≤ 0) :
     smoothTerm ε L s = ⊥ := by
   apply le_bot_iff.mp
   unfold smoothTerm
