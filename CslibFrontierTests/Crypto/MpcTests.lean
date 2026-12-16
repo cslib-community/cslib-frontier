@@ -13,7 +13,6 @@ import CslibFrontier.Crypto.Protocols.MPC.Beaver
 import CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.DaBit.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.Malicious.Concrete
-import CslibFrontier.Crypto.Protocols.MPC.MaliciousGMW.ActiveSeparation
 import CslibFrontier.Crypto.Protocols.MPC.MaliciousGMW.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.OTCombiner.Concrete
@@ -1976,7 +1975,9 @@ private theorem witness_maliciousGMW_gmwRabinOT_concrete :
     norm_num at h12 ⊢
     linarith
   have hlt : (gmwRabinOTError 2 1 1 67 C : ℝ) < 1 :=
-    gmwRabinOT_error_lt_one_of_gt_log 2 1 1 67 C (by rw [hrounds]; norm_num) hlog
+    gmwRabinOT_error_lt_one_of_gt_log 2 1 1 67 C (by
+      rw [hrounds]
+      norm_num) hlog
   refine ⟨hlt, gmwRabinOT_malicious_negligible 2 1 1 C, ?_, ⟨?_, ?_⟩, ?_, ?_⟩
   · simpa using idealHybrid_gmwRabinOT_biased_maliciousSecure 2 1 1 67 1 2 C (fun _ => 0)
   · have h2 : (2 : ℝ) < Real.exp 1 := by
@@ -2068,7 +2069,7 @@ private theorem witness_maliciousGMW_perturbed_and_closeTo :
   · refine closeTo_idealJoint_of_forall_semiHonestAdvantage_le _ _ _ _ _ _ fun D => ?_
     rw [perfectSemiHonestPrivate_twoPartyAnd.semiHonestAdvantage_eq_zero]
 
-/-- Witness 5: instantiating `idealHybrid_twoPartyAnd_malicious_secure`, `noZK_breaks_twoPartyAnd`,
+/-- Witness 5: instantiating `idealHybrid_twoPartyAnd_maliciousSecure`, `noZK_breaks_twoPartyAnd`,
 and `noComBeforeCT_breaks_twoPartyMul` on concrete refusing `AbortSimulator`s. -/
 private theorem witness_maliciousGMW_noZK_and_noCom_separations :
     (∀ o ∈ (realHybridExecNoZK twoPartyAndProtocol ot14World ({0} : Finset (Fin 2))
@@ -2098,7 +2099,7 @@ private theorem witness_maliciousGMW_noZK_and_noCom_separations :
     ⟨Unit, fun _ => PMF.pure (fun _ => none, ()), fun _ _ => PMF.pure (fun _ _ => false, ())⟩
   have hnc := noComBeforeCT_breaks_twoPartyMul
     ⟨Unit, fun _ => PMF.pure (fun _ => none, ()), fun _ _ => PMF.pure (fun _ _ => false, ())⟩
-  obtain ⟨S, hS⟩ := idealHybrid_twoPartyAnd_malicious_secure ({0} : Finset (Fin 2)) (by decide)
+  obtain ⟨S, hS⟩ := idealHybrid_twoPartyAnd_maliciousSecure ({0} : Finset (Fin 2)) (by decide)
     ⟨Unit, otFlipNoZKAdversary⟩
   refine ⟨fun o ho => ?_, ?_, hzk, hnc, S, hS andAttackInput⟩
   · have h1 : Game.succProbability ((realHybridExecNoZK twoPartyAndProtocol ot14World

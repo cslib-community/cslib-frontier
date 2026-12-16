@@ -404,9 +404,9 @@ private theorem ideal_twoPartyMul_honest1_le (x : Fin 2 → Bool × Bool) (b : B
   · exact (mul_le_of_le_one_right zero_le (PMF.coe_le_one _ _)).trans_eq (by simp [hy])
   · simp [hy, PMF.bind_map, PMF.bind_apply]
 
-/-- Any real execution matching `twoPartyMulProtocol`'s output distinguisher to `PMF.pure true`
-achieves distinguishing advantage at least `1 / 2` against every `AbortSimulator` for
-`twoPartyMulOptFunctionality` on `x`. -/
+/-- Any real execution whose honest-party-1 bit-`b` output distinguisher evaluates to
+`PMF.pure true` achieves distinguishing advantage at least `1 / 2` against every `AbortSimulator`
+for `twoPartyMulOptFunctionality` on `x`. -/
 theorem twoPartyMul_half_le_advantage_of_eval_true (x : Fin 2 → Bool × Bool) (b : Bool)
     {realExp : PMF (ExecutionOutcome (Fin 2) (fun _ => Bool) ({0} : Finset (Fin 2)) Unit)}
     (hreal : (realExp.bind fun o =>
@@ -425,7 +425,9 @@ theorem twoPartyMul_half_le_advantage_of_eval_true (x : Fin 2 → Bool × Bool) 
     rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal]
     simpa [ENNReal.coe_inv] using ideal_twoPartyMul_honest1_le x b S
   have hsub := tsub_le_tsub_left hsucc (1 : ℝ≥0)
-  have h12 : (1 : ℝ≥0) - 1 / 2 = 1 / 2 := by ext; norm_num
+  have h12 : (1 : ℝ≥0) - 1 / 2 = 1 / 2 := by
+    ext
+    norm_num
   rwa [h12] at hsub
 
 /-- **Mandatory `F_CT` Counterexample**: omitting `F_CT` from the compiler breaks malicious

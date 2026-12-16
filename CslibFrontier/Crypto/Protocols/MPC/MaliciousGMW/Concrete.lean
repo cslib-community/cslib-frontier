@@ -85,17 +85,21 @@ and exact separations isolating `F_ZK^Ω` and pre-coin-toss input commitment (`F
   GMW over Crépeau's `3 * k`-Rabin-OT (in both `rabinOTWorld` and
   `biasedRationalRabinOTWorld a b`), with concrete `Game.IndistinguishableWithin`, `Negligible`
   decay in `k`, and `< 1` threshold.
-* `Cslib.Crypto.Protocols.MPC.MaliciousGMW.idealHybrid_twoPartyAnd_malicious_secure`,
+* `Cslib.Crypto.Protocols.MPC.MaliciousGMW.idealHybrid_twoPartyAnd_maliciousSecure`,
+  `Cslib.Crypto.Protocols.MPC.MaliciousGMW.realHybridExecNoZK_eq`,
+  `Cslib.Crypto.Protocols.MPC.MaliciousGMW.realHybridExecNoCom_eq`,
   `Cslib.Crypto.Protocols.MPC.MaliciousGMW.noZK_breaks_twoPartyAnd`,
   `Cslib.Crypto.Protocols.MPC.MaliciousGMW.noComBeforeCT_breaks_twoPartyMul`: positive
-  `twoPartyAndProtocol` malicious security and necessity separations for `F_ZK^Ω` (`= 1`) and
-  pre-coin-toss `F_Com` (`≥ 1 / 2`).
+  `twoPartyAndProtocol` malicious security, unfolding equations for the ablated execution
+  models, and necessity separations for `F_ZK^Ω` (`= 1`) and pre-coin-toss `F_Com` (`≥ 1 / 2`).
 
 ## Scope
 
 * Positive `gmwRabinOTProtocol` / `gmwRabinOTRandomizedProtocol` results stay in the
   `(F_CT, F_Com, F_ZK^Ω, rabinOTWorld)`-hybrid model with unrestricted `noncomputable`
   simulators and fixed Boolean circuits (`#1212`, `#5293`).
+* `idealHybrid_perturbed_statisticallyMaliciousSecure` models an independent, non-adaptive
+  per-party Phase-2 coin sampler perturbation (`OracleComp.pi sampleCoins'`).
 -/
 
 public section
@@ -303,13 +307,13 @@ theorem idealHybrid_gmwRabinOT_maliciousSecure (m n out k : ℕ) [NeZero m]
     fun I _ x => gmwRabinOT_semiHonest_closeTo m n out k C I x
 
 /-- **Deterministic GMW over a `biasedRationalRabinOTWorld a b` channel:** composes the
-`2 * exp (-k / 6)` Crépeau OT error with `3 * k * oracleRounds` biased Rabin-OT channel hops
-(`|((min a b : ℕ) : ℝ) / b - 1 / 2|`). -/
+`oracleRounds * (2 * exp (-k / 6))` Crépeau OT error with `3 * k * oracleRounds` biased Rabin-OT
+channel hops (`|((min a b : ℕ) : ℝ) / b - 1 / 2|`). -/
 theorem idealHybrid_gmwRabinOT_biased_maliciousSecure (m n out k a b : ℕ)
     [NeZero m] [NeZero b] (C : Circuit Boolean.signature (m * n) (m * out))
     (defaultIn : (i : Fin m) → BitString n) :
     StatisticallyMaliciousSecure .withAbort m
-      ((gmwRabinOTError m n out k C : ℝ≥0∞) +
+      (((gmwRabinOTError m n out k C : ℝ≥0) : ℝ≥0∞) +
         ((3 * k * (gmwOT12Schedule m n out C).oracleRounds : ℕ) : ℝ≥0∞) *
           ENNReal.ofReal |((min a b : ℕ) : ℝ) / b - 1 / 2|)
       (idealHybridRealModel (gmwRabinOTProtocol m n out k C) (biasedRationalRabinOTWorld a b))
@@ -422,7 +426,7 @@ theorem gmwRabinOT_error_lt_one_of_gt_log (m n out k : ℕ)
 /-- Positive idealized `(F_CT, F_Com, F_ZK^Ω)`-hybrid malicious-with-abort security of
 `twoPartyAndProtocol` in `ot14World` against every static coalition `C : Finset (Fin 2)`
 (counterpart to `uncompiled_twoPartyAnd_advantage_eq_one` and `noZK_breaks_twoPartyAnd`). -/
-theorem idealHybrid_twoPartyAnd_malicious_secure :
+theorem idealHybrid_twoPartyAnd_maliciousSecure :
     PerfectMaliciousSecure .withAbort 2 (idealHybridRealModel twoPartyAndProtocol ot14World)
       twoPartyAndOptFunctionality :=
   idealHybrid_perfectMaliciousSecure twoPartyAndProtocol ot14World twoPartyAndFunctionality _
@@ -449,6 +453,26 @@ noncomputable def realHybridExecNoZK {m : ℕ} {spec : MultiOracleSpec} {sc : Sc
     else
       (A.onAbort1 st1).map fun a => ⟨fun _ _ => none, a⟩
 
+/-- Unfolding equation for `realHybridExecNoZK` matching `HybridModel.realHybridExec_eq`. -/
+theorem realHybridExecNoZK_eq {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
+    {In Coins Out : Fin m → Type} (proto : Protocol m spec sc In Coins Out)
+    (W : MultiOracleWorld spec) (C : Finset (Fin m)) {AdvOut : Type}
+    (A : ActiveAdversary proto C AdvOut) (x : (i : Fin m) → In i) :
+    realHybridExecNoZK proto W C A x =
+      (A.phase1Commit (C.restrict x)).bind fun ⟨comC, st1⟩ =>
+        if hcom : ∀ i : C, (comC i).isSome then
+          let x'C : (i : C) → In i.val := fun i => (comC i).get (hcom i)
+          (ProbComp.eval (OracleComp.pi proto.sampleCoins)).bind fun comR =>
+            (A.phase2CoinToss st1 (fun i => comR i.val)).bind fun ⟨ok2, st2⟩ =>
+              if allCorruptTrue C ok2 then
+                execSteps (fun _ {_ _} _ _ _ _ _ _ => true) proto.steps W (patchInput C x x'C)
+                  comR (fun _ xi ri => (xi, ri)) A.phase3 st2
+              else
+                (A.onAbort2 st2).map fun a => ⟨fun _ _ => none, a⟩
+        else
+          (A.onAbort1 st1).map fun a => ⟨fun _ _ => none, a⟩ := by
+  rfl
+
 private def otFlipNoZKQuery (c₀ : Bool) (s : Fin (ot14Spec.arity ()))
     (hs : Function.Embedding.refl (Fin 2) s ∈ ({0} : Finset (Fin 2))) :
     Option (ot14Spec.Query () s × (Bool × Fin.cases Bool (fun _ => Unit)
@@ -458,7 +482,9 @@ private def otFlipNoZKQuery (c₀ : Bool) (s : Fin (ot14Spec.arity ()))
       let q0 : ot14Spec.Query () 0 := fun idx =>
         !(twoPartyMulResidual (fin4ToBoolPair idx) (false, false) c₀)
       some (q0, (false, c₀)))
-    (fun j hj => absurd hj (by fin_cases j; decide)) s hs
+    (fun j hj => absurd hj (by
+      fin_cases j
+      decide)) s hs
 
 /-- Active adversary against `twoPartyAndProtocol` at `C = {0}` that commits `false` honestly in
 `F_Com` and accepts `F_CT`, then flips its `ot14Spec` query when `F_ZK^Ω` is omitted. -/
@@ -521,7 +547,8 @@ private theorem noZK_otFlip_eval :
           Fin.cases
             (fun idx => !(twoPartyMulResidual (fin4ToBoolPair idx) (false, false) c₀))
             (fun _ => boolPairToFin4 (false, false)) := by
-        funext s; fin_cases s <;> rfl
+        funext s
+        fin_cases s <;> rfl
       rw [hq]
       have h01 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) ∧
           (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by
@@ -584,6 +611,22 @@ noncomputable def realHybridExecNoCom {m : ℕ} {spec : MultiOracleSpec} {sc : S
           (fun _ xi ri => (xi, ri)) A.phase3 st
       else
         (A.onAbort st).map fun a => ⟨fun _ _ => none, a⟩
+
+/-- Unfolding equation for `realHybridExecNoCom` matching `HybridModel.realHybridExec_eq`. -/
+theorem realHybridExecNoCom_eq {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
+    {In Coins Out : Fin m → Type} (proto : Protocol m spec sc In Coins Out)
+    (W : MultiOracleWorld spec) (C : Finset (Fin m)) {AdvOut : Type}
+    (A : ActiveAdversaryNoCom proto C AdvOut) (x : (i : Fin m) → In i) :
+    realHybridExecNoCom proto W C A x =
+      (ProbComp.eval (OracleComp.pi proto.sampleCoins)).bind fun comR =>
+        (A.chooseAfterCT (C.restrict x) (fun i => comR i.val)).bind fun ⟨comC, ok2, st⟩ =>
+          if h : (∀ i : C, (comC i).isSome) ∧ allCorruptTrue C ok2 = true then
+            let x'C : (i : C) → In i.val := fun i => (comC i).get (h.1 i)
+            execSteps (verifyHybrid In Coins) proto.steps W (patchInput C x x'C) comR
+              (fun _ xi ri => (xi, ri)) A.phase3 st
+          else
+            (A.onAbort st).map fun a => ⟨fun _ _ => none, a⟩ := by
+  rfl
 
 /-- Concrete input `(true, true)` for the `F_Com`-after-`F_CT` attack on `twoPartyMulProtocol`. -/
 @[expose] def mulNoComInput : Fin 2 → Bool × Bool := fun _ => (true, true)
