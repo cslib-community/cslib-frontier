@@ -365,6 +365,7 @@ class GraphQLAndHttpHardeningTests(unittest.TestCase):
         with mock.patch.object(github_prs.urllib.request, "urlopen", side_effect=err404) as opener, \
              mock.patch.object(github_prs.time, "sleep") as sleeper:
             self.assertEqual(github_prs.load_previous("https://example.invalid/prs.json"), [])
+        self.assertTrue(err404.closed)
         self.assertEqual(opener.call_count, 1)
         sleeper.assert_not_called()
 
@@ -383,6 +384,7 @@ class GraphQLAndHttpHardeningTests(unittest.TestCase):
              contextlib.redirect_stderr(io.StringIO()):
             out = github_prs.load_previous("https://example.invalid/prs.json")
         self.assertEqual(out, [{"number": 7}])
+        self.assertTrue(err503.closed)
         self.assertEqual(opener.call_count, 3)
         self.assertEqual(sleeper.call_count, 2)
 
@@ -397,10 +399,12 @@ class GraphQLAndHttpHardeningTests(unittest.TestCase):
         self.assertEqual(sleeper.call_count, 5)
 
         err401 = urllib.error.HTTPError("https://example.invalid/prs.json", 401, "Unauthorized", {}, None)
+        self.addCleanup(err401.close)
         with mock.patch.object(github_prs.urllib.request, "urlopen", side_effect=err401) as opener, \
              mock.patch.object(github_prs.time, "sleep") as sleeper:
             with self.assertRaises(urllib.error.HTTPError):
                 github_prs.load_previous("https://example.invalid/prs.json")
+        self.assertFalse(err401.closed)
         self.assertEqual(opener.call_count, 1)
         sleeper.assert_not_called()
 
@@ -608,11 +612,13 @@ class HistoryCensusAndStatsHardeningTests(unittest.TestCase):
             side_effect=[err502, FakeResp(b'{"entries": [{"sha": "abc"}]}')],
         ), mock.patch.object(github_prs.time, "sleep"), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(lean_census.load_previous("https://example.invalid/h.json"), [{"sha": "abc"}])
+        self.assertTrue(err502.closed)
 
         err404 = urllib.error.HTTPError("https://example.invalid/h.json", 404, "Not Found", {}, None)
         with mock.patch.object(lean_census.urllib.request, "urlopen", side_effect=err404), \
              mock.patch.object(github_prs.time, "sleep") as sleeper:
             self.assertEqual(lean_census.load_previous("https://example.invalid/h.json"), [])
+        self.assertTrue(err404.closed)
         sleeper.assert_not_called()
 
     def test_stats_build_empty_commits_option_injection_and_atomic_write(self):
