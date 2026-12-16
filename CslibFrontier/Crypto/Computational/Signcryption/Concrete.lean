@@ -51,14 +51,17 @@ This module complements `CslibFrontier.Crypto.Computational.Signcryption.Securit
 * **Universal `1`-query and insider sharpness witnesses:**
   - `signcryptZeroKeyAdversary`: setup-independent `1`-query `IsPPT` zero-receiver-key attack
     reading `groupParameters` dynamically, achieving exact advantage
-    `(ProbComp.eval (F.sampleExp n d) 0).toNNReal` on `PMF.pure d` and
+    `(ProbComp.eval (F.sampleExp n d) 0).toNNReal` on `PMF.pure d` and advantage at least
     `(∑' d, setup n d * (F.order d)⁻¹).toNNReal - 1 / 2 ^ n` for arbitrary `setup`, refuting
-    `SigncryptROMOneTimeINDCPA` on every constant group setup whenever `1 ≤ msgLen n` frequently
+    `SigncryptROMOneTimeINDCPA` on every constant group setup whenever `msgLen` is computable in
+    unary polynomial time and `1 ≤ msgLen n` frequently
     (`not_signcryptROMOneTimeINDCPA_constSetup`).
   - `signcryptInsiderROMGame`, `signcryptInsiderAdversary`: `1`-query `IsPPT` honest-key
-    sender-exposure attack achieving advantage at least `1 - (∑' d, setup n d * (F.order d)⁻¹)` for
-    both `SDSS1` and `SDSS2` across all prime-order groups whenever `1 ≤ msgLen n` frequently
-    (`not_signcryptInsiderROMOneTimeINDCPA`).
+    sender-exposure attack achieving advantage at least
+    `1 - (∑' d, setup n d * (F.order d)⁻¹).toNNReal` for both `SDSS1` and `SDSS2` across all
+    prime-order groups whenever `1 ≤ msgLen n` (`advantage_signcryptInsiderROMGame_ge`), refuting
+    `SigncryptInsiderROMOneTimeINDCPA` whenever `msgLen` is computable in unary polynomial time and
+    `1 ≤ msgLen n` frequently (`not_signcryptInsiderROMOneTimeINDCPA`).
 
 ## Main definitions
 
@@ -209,17 +212,6 @@ end ConcreteBounds
 
 section ZeroQueryAndEmptyMsg
 
-private theorem snd_eq_of_mem_support_runWith_zero {State α : Type}
-    (oracle : SigncryptOp × List Bool → StateT State PMF (List Bool))
-    {program : FunctionOracleComp SigncryptOp α} (h : program.IsQueryBounded 0) (s : State)
-    {res : α × State} (hm : res ∈ (ProbOracleComp.runWith oracle program s).support) :
-    res.2 = s := by
-  rw [ProbOracleComp.runWith_eq_run_interpret] at hm
-  exact (ProbOracleComp.IsQueryBounded.run_interpret_invariant oracle (fun r s' => r = 0 ∧ s' = s)
-    (fun r _ ⟨hr, _⟩ => absurd hr (Nat.succ_ne_zero r))
-    (fun rem _ _ ⟨hr, _⟩ => absurd hr (Nat.succ_ne_zero rem))
-    h ⟨rfl, rfl⟩ res.1 res.2 hm).2
-
 /-- **Unconditional `0`-query exact boundary:** any adversary over any `PrimeOrderGroupFamily`
 that makes `0` random-oracle queries in both `choose` and `guess` achieves distinguishing
 advantage `0` regardless of computational runtime. -/
@@ -246,7 +238,7 @@ theorem advantage_signcryptROMGame_zeroQuery (F : PrimeOrderGroupFamily)
       PMF.bind_congr_on_support _ _ _ fun kpA hkpA =>
       PMF.bind_congr_on_support _ _ _ fun kpB hkpB =>
       PMF.bind_congr_on_support _ _ _ fun ⟨choice, cache₁⟩ hch => ?_
-    obtain ⟨xA, _, hxA⟩ := (PMF.mem_support_iff _ _).mpr hkpA |> fun _ => by
+    obtain ⟨xA, _, hxA⟩ := by
       simpa [signcryptKeyGenProb, ProbComp.eval_bind, ProbComp.eval_pure] using hkpA
     obtain ⟨xB, _, hxB⟩ := by
       simpa [signcryptKeyGenProb, ProbComp.eval_bind, ProbComp.eval_pure] using hkpB
@@ -254,7 +246,7 @@ theorem advantage_signcryptROMGame_zeroQuery (F : PrimeOrderGroupFamily)
     dsimp only at hch ⊢
     rw [F.smul_encode, F.smul_encode] at hch ⊢
     have hcache : cache₁ = fun _ => none :=
-      snd_eq_of_mem_support_runWith_zero _ (hQ₁ d hd _ _) _ hch
+      ProbOracleComp.snd_eq_of_mem_support_runWith_zero _ (hQ₁ d hd _ _) _ hch
     subst hcache
     by_cases hlen : choice.leftMessage.length = msgLen n ∧ choice.rightMessage.length = msgLen n
     · simp only [hlen, and_self, ↓reduceIte]
