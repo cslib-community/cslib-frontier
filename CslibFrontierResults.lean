@@ -176,6 +176,7 @@ import CslibFrontierResults.Entries.AdaptiveHybridsRerand
 import CslibFrontierResults.Entries.AlmostEntropicCone
 import CslibFrontierResults.Entries.PlanarBooleanCSP
 import CslibFrontierResults.Entries.LowBasis
+import CslibFrontierResults.Entries.NivatRationalRelations
 import CslibFrontierResults.Entries.UniversalRelation
 import CslibFrontierResults.Entries.YaoNextBit
 import CslibFrontierResults.Entries.BodeFano
@@ -525,6 +526,7 @@ import CslibFrontierResults.Entries.BernoulliSubset
 import CslibFrontierResults.Entries.AlmostSynchronous
 import CslibFrontierResults.Entries.LearningDistinguishers
 import CslibFrontierResults.Entries.StringTableConversions
+import CslibFrontierResults.Entries.ReverseInfluenceSampling
 import CslibFrontierResults.Entries.ValiantSeparation
 import CslibFrontierResults.Entries.ExternalRegret
 import CslibFrontierResults.Entries.MinimalDFANerodeClasses
