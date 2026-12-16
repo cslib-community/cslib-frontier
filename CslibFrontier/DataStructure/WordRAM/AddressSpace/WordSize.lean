@@ -76,7 +76,7 @@ frontier when `rm = .full`.
 * `Cslib.DataStructure.WordRAM.AddressSpace.WordSize.adjustDSCode`: uniform word-size-adjusted
   `DSCode` dispatching at runtime between `compileMulti` and `compileSingle`.
 * `Cslib.DataStructure.WordRAM.AddressSpace.WordSize.adjustDSSim`: computable strict (`q = 0`)
-  `DSSim` certificate backing `adjustDSCode` for deterministic runs (with `HaltsPeak` guards when
+  `DSSim` certificate backing `adjustDSCode` for deterministic runs (with `Halts` guards when
   `w₂ < w₁`).
 * `Cslib.DataStructure.WordRAM.AddressSpace.WordSize.adjustStateTransition`: computable
   universe-polymorphic `StateTransitionImpl` reduction from width `w₁` to width `w₂` via
@@ -754,8 +754,7 @@ private theorem wrapFromInit_sim {isExact : Bool} {rm : ResizeMode} {readState :
       (compileSingle isExact portIdx (callBase rm readState) c)
       (compileMulti isExact C portIdx (callBase rm readState) c)).size]? = some .halt)
     (hpre : ∃ k ≤ cPre₀, DetReach w₂ p₂ (fun t => (tgt t).frontier) s₂₀ ⟨pc₀, .init tgt⟩ k)
-    (hhalts : w₂ < w₁ → ∃ (fin : AddressSpaceStore ThreeAddressSpacePort) (T : ℕ),
-      HaltsPeak w₁ c.program ⟨0, .init src⟩ (fun store _ => store = fin) T) :
+    (hhalts : w₂ < w₁ → ∃ T : ℕ, Halts w₁ c.program ⟨0, .init src⟩ (fun _ => True) T) :
     ∃ W : WrappedSim w₁ w₂ c.program p₂ (.init src) s₂₀,
       W.sim.c ≤ adjustStepFactor C w₁ w₂ (asMaxConstBits c) ∧
       W.cPre + W.sim.cHalt ≤ cPre₀ + ((if readState then 14 else 13) + stateBase rm) + 1 ∧
@@ -806,13 +805,11 @@ private theorem wrapFromInit_sim {isExact : Bool} {rm : ResizeMode} {readState :
     exact wrapArm_sim (le_max_right _ _) hw₂_pos hfix₀ htgt_le (contains_branch_pos hbr)
       (fun _ => ⟨0, Nat.zero_le 1, Nat.add_right_comm _ 2 pos.size ▸ .refl le_rfl⟩) hhalt'
       (hdisp (by simp [step, hbr.head, hcond.mpr hlt])) hload fun hpad =>
-        let ⟨_, T, hh⟩ := hhalts hlt
         ⟨compileMultiSubprogSim portIdx_injective _ (fun t => (tgt t).mem) (fun _ => 0) hw₂
             (hC hlt) hpad, le_rfl, le_rfl, rfl, hfitEnd, fun _ => le_rfl,
           fun _ _ ⟨hr, hs, _, _⟩ => ⟨⟨hr.src_bounded.2, hr.tgt_bounded.2, hr.src_width,
             hr.tgt_width, hr.frontier_eq, hr.packed⟩, hr.tgt_bounded, hs.2.2.1, hr.size_eq .state⟩,
-          ⟨CodeMacro.Sound.blockRel_entry _ (multiArm_rel hp hu), T,
-            hh.mono (fun _ _ _ => trivial) le_rfl⟩⟩
+          CodeMacro.Sound.blockRel_entry _ (multiArm_rel hp hu), hhalts hlt⟩
   · simp only [adjustStepFactor, Nat.not_lt.mp hlt, ↓reduceIte]
     obtain ⟨u, hload, hu⟩ := mkLoad (singleLayout r)
     exact wrapArm_sim (le_max_left _ _) hw₂_pos hfix₀ htgt_le hbr.cons_tail.append_left
@@ -896,10 +893,9 @@ private theorem adjust_init_sim {isExact : Bool} {rm : ResizeMode}
     (hinitOut_fit : PackedPortFits 0 w₁ w₂ initOutLen₁)
     (hinitIn_b : initIn₁.Bounded) (hfr_le : initFr₁ ≤ initPk₁)
     (hfit₂ : Fits w₂ (stateBase rm + packedWords initPk₁ w₁ w₂)) (hfit₁ : Fits w₁ initPk₁)
-    (hhalts : w₂ < w₁ → ∃ (fin : AddressSpaceStore ThreeAddressSpacePort) (T : ℕ),
-      HaltsPeak w₁ c.program
-        ⟨0, .init (callStore (zeroAddressSpace w₁ initFr₁) initIn₁ outW₁ initOutLen₁)⟩
-        (fun store _ => store = fin) T) :
+    (hhalts : w₂ < w₁ → ∃ T : ℕ, Halts w₁ c.program
+      ⟨0, .init (callStore (zeroAddressSpace w₁ initFr₁) initIn₁ outW₁ initOutLen₁)⟩
+      (fun _ => True) T) :
     let inp' := packInput true w₁ w₂ initOutLen₁ initFr₁ initIn₁
     let p₂ := (Code.seq (initStateHeaderCode rm (dispReg1 r C).isLt)
       (wrapFromInit rm true
@@ -963,10 +959,9 @@ private theorem adjust_op_sim {isExact : Bool} {rm : ResizeMode}
     (hin_fit : PackedPortFits (inputBase (opReadState rm)) w₁ w₂ inp₁.frontier)
     (hout_fit : PackedPortFits 0 w₁ w₂ outL₁)
     (hfit₂ : Fits w₂ (stateBase rm + packedWords pk₁ w₁ w₂))
-    (hhalts : w₂ < w₁ → ∃ (fin : AddressSpaceStore ThreeAddressSpacePort) (T : ℕ),
-      HaltsPeak w₁ c.program
-        ⟨0, .init (callStore (unpackState rm w₁ w₂ initFr₁ st₂) inp₁ outW₁ outL₁)⟩
-        (fun store _ => store = fin) T) :
+    (hhalts : w₂ < w₁ → ∃ T : ℕ, Halts w₁ c.program
+      ⟨0, .init (callStore (unpackState rm w₁ w₂ initFr₁ st₂) inp₁ outW₁ outL₁)⟩
+      (fun _ => True) T) :
     let inp' := packInput (opReadState rm) w₁ w₂ outL₁ initFr₁ inp₁
     let p₂ := (wrapFromInit rm (opReadState rm)
       (compileSingle isExact portIdx (callBase rm (opReadState rm)) c)
@@ -1014,7 +1009,7 @@ Uses `stateInv := PackedStateInv rm w₁ w₂ initFr₁`, `decodeState := unpack
 `spaceMap := fun s => stateBase rm + packedWords s w₁ w₂`, `initFr₂ := packedWords initFr₁ w₁ w₂`,
 `initPk₂ := stateBase rm + packedWords initPk₁ w₁ w₂`, dilation `adjustStepFactor`, and additive
 overhead `adjustCallOverhead`. Because `compileMulti` installs a faulting placeholder for
-`Atom.rand`, `hinit_halts` and `opCallOk` require a deterministic `HaltsPeak` witness when
+`Atom.rand`, `hinit_halts` and `opCallOk` require a deterministic `Halts` witness when
 `w₂ < w₁` (allowing unreached `Atom.rand` nodes in untaken branches). -/
 @[expose] def adjustDSSim {isExact : Bool} {rm : ResizeMode} {C r w₁ w₂ : ℕ}
     (P : DSCode rm (wordBasis isExact) r)
@@ -1026,11 +1021,11 @@ overhead `adjustCallOverhead`. Because `compileMulti` installs a faulting placeh
     (hinitIn_fit : PackedPortFits (inputBase true) w₁ w₂ initIn₁.frontier)
     (hinitOut_fit : Fits w₂ (stateBase rm + packedWords initPk₁ w₁ w₂) →
       PackedPortFits 0 w₁ w₂ initOutLen₁)
-    (hinit_halts : w₂ < w₁ → Fits w₁ initPk₁ →
-      ∃ (fin : AddressSpaceStore ThreeAddressSpacePort) (T : ℕ),
-        HaltsPeak w₁ P.initProg
-          ⟨0, .init (callStore (zeroAddressSpace w₁ initFr₁) initIn₁ outW₁ initOutLen₁)⟩
-          (fun store _ => store = fin) T) :
+    (hinit_halts : w₂ < w₁ → initIn₁.Bounded → initFr₁ ≤ initPk₁ →
+      Fits w₂ (stateBase rm + packedWords initPk₁ w₁ w₂) → Fits w₁ initPk₁ →
+      ∃ T : ℕ, Halts w₁ P.initProg
+        ⟨0, .init (callStore (zeroAddressSpace w₁ initFr₁) initIn₁ outW₁ initOutLen₁)⟩
+        (fun _ => True) T) :
     DSSim w₁ w₂ w₁ w₂ outW₁ w₂ P (adjustDSCode isExact C P)
       initFr₁ initPk₁ initOutLen₁ initIn₁ where
   spaceMap s := stateBase rm + packedWords s w₁ w₂
@@ -1063,12 +1058,11 @@ overhead `adjustCallOverhead`. Because `compileMulti` installs a faulting placeh
     inp₁.width = w₁ ∧
       PackedPortFits (inputBase (opReadState rm)) w₁ w₂ inp₁.frontier ∧
       PackedPortFits 0 w₁ w₂ outL₁ ∧
-      (w₂ < w₁ → ∃ (fin : AddressSpaceStore ThreeAddressSpacePort) (T : ℕ),
-        HaltsPeak w₁ P.opProg ⟨0, .init (callStore st₁ inp₁ outW₁ outL₁)⟩
-          (fun store _ => store = fin) T)
+      (w₂ < w₁ → ∃ T : ℕ,
+        Halts w₁ P.opProg ⟨0, .init (callStore st₁ inp₁ outW₁ outL₁)⟩ (fun _ => True) T)
   init_sim hinb hfr hfit₂ hfit₁ := by
     exact adjust_init_sim hC hw₁_fit hinitIn_width hout_width hinitIn_fit (hinitOut_fit hfit₂)
-      hinb hfr hfit₂ hfit₁ fun hlt => hinit_halts hlt hfit₁
+      hinb hfr hfit₂ hfit₁ fun hlt => hinit_halts hlt hinb hfr hfit₂ hfit₁
   op_sim hinv hstb hstw hfr hinb hok hfit₂ _ := by
     obtain ⟨hinw, hin_fit, hout_fit, hhalts⟩ := hok
     exact adjust_op_sim (Nat.le_of_lt (two_lt_of_initIn_fit hinitIn_fit)) hC hw₁_fit hout_width
@@ -1117,9 +1111,9 @@ both `hC` and `hw₁_fit` are guarded by `w₂ < w₁` (when `w₁ ≤ w₂`, th
     StateTransitionImpl (adjustDSCode isExact C P) D w₂ w₂ s₀ :=
   (adjustDSSim P cert.outWidth cert.initFrontier cert.initPeak cert.initOutLen cert.initInput
     hC hw₁_fit hinitIn_width hout_width hinitIn_fit hinitOut_fit
-    (fun _ hf =>
-      let ⟨fin, he, _⟩ := cert.init_exec hf
-      ⟨fin, cert.initTime + 1, he.mono (fun _ _ h => h.1) le_rfl⟩)).liftDet cert
+    (fun _ _ _ _ hf =>
+      let ⟨_, he, _⟩ := cert.init_exec hf
+      ⟨cert.initTime + 1, he.mono (fun _ _ _ => trivial) le_rfl⟩)).liftDet cert
     (fun hfit₀ => by
       exact (fits_src_and_tgt (Nat.zero_lt_of_lt (two_lt_of_initIn_fit hinitIn_fit))
         hfit₀ (fun hlt => hfit₀_w₁ hlt hfit₀)).1)
@@ -1127,8 +1121,8 @@ both `hC` and `hw₁_fit` are guarded by `w₂ < w₁` (when `w₁ ≤ w₂`, th
       have hfit₁ := (fits_src_and_tgt (Nat.zero_lt_of_lt (two_lt_of_initIn_fit hinitIn_fit))
         hfit (fun hlt => hpeak_w₁ hlt o hrep hv hfit)).1
       refine ⟨hfit₁, henc_width o hv, hopIn_fit o hv hfit, hopOut_fit o hv hfit, fun _ => ?_⟩
-      obtain ⟨fin, _, _, n, he, _⟩ := cert.step_exec o hrep hv hfit₁
-      exact ⟨fin, n + 1, he.mono (fun _ _ h => h.1) le_rfl⟩)
+      obtain ⟨_, _, _, n, he, _⟩ := cert.step_exec o hrep hv hfit₁
+      exact ⟨n + 1, he.mono (fun _ _ _ => trivial) le_rfl⟩)
 
 /-! ## Non-vacuity and boundary witnesses -/
 

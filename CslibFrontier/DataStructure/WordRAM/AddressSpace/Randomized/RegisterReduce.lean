@@ -69,7 +69,7 @@ over `resizeMode`, via `reduceDSSim` and `DSSim.liftRand`. Preserves `Seed`, `se
   (reduceDSSim φ hArity hwid P C.outWidth C.initFrontier C.initPeak C.initOutLen
     C.initInput).liftRand C dilation dilation (by simp [reduceDSSim]) (by simp [reduceDSSim])
     (fun h => h.of_le (Nat.le_add_right _ _))
-    (fun _ _ _ _ _ _ h => ⟨h.of_le (Nat.le_add_right _ _), trivial⟩)
+    (fun _ _ _ _ _ _ h _ => ⟨h.of_le (Nat.le_add_right _ _), fun _ _ => trivial⟩)
 
 /-- Variant of `reduceRandStateTransition` for `.full` resizable `.state` banks that allocates the
 `r` zeroed prefix cells on entry via `growZeroPrefix`, restoring `initFrontier := C.initFrontier`
@@ -84,7 +84,7 @@ at expected initialization time
     C.initInput).liftRand C dilation dilation
     (by simp [reduceGrowDSSim, reduceDSSim]) (by simp [reduceGrowDSSim, reduceDSSim])
     (fun h => h.of_le (Nat.le_add_right _ _))
-    (fun _ _ _ _ _ _ h => ⟨h.of_le (Nat.le_add_right _ _), trivial⟩)
+    (fun _ _ _ _ _ _ h _ => ⟨h.of_le (Nat.le_add_right _ _), fun _ _ => trivial⟩)
 
 /-! ## Randomized `ObliviousSequenceImpl` reduction -/
 
@@ -105,7 +105,8 @@ and `initPeak` by `+ r`, scales `initPotential` and costs by `dilation`, sets
     C.initInput).liftObliv C dilation dilation (by simp [reduceDSSim]) (by simp [reduceDSSim])
     (fun h => h.of_le (Nat.le_add_right _ _))
     (fun _ _ hfit =>
-      ⟨hfit.of_imp fun _ _ h => h.of_le (Nat.le_add_right _ _), fun _ _ _ _ => trivial⟩)
+      ⟨hfit.of_imp fun _ _ h => h.of_le (Nat.le_add_right _ _),
+        fun _ _ _ _ _ _ _ _ _ => trivial⟩)
 
 /-- Variant of `reduceObliviousSequence` for `.full` resizable `.state` banks that allocates the
 `r` zeroed prefix cells on entry via `growZeroPrefix`, restoring `initFrontier := C.initFrontier`
@@ -121,7 +122,8 @@ at expected initialization time
     (by simp [reduceGrowDSSim, reduceDSSim]) (by simp [reduceGrowDSSim, reduceDSSim])
     (fun h => h.of_le (Nat.le_add_right _ _))
     (fun _ _ hfit =>
-      ⟨hfit.of_imp fun _ _ h => h.of_le (Nat.le_add_right _ _), fun _ _ _ _ => trivial⟩)
+      ⟨hfit.of_imp fun _ _ h => h.of_le (Nat.le_add_right _ _),
+        fun _ _ _ _ _ _ _ _ _ => trivial⟩)
 
 end Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce
 

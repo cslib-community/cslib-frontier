@@ -7,9 +7,10 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.AddressSpace.CodeMacro
 public import CslibFrontier.Computability.WordRAM.AddressSpace.ExactAdditive
+public import CslibFrontier.Computability.WordRAM.AddressSpace.StepSim
 public import CslibFrontier.Computability.WordRAM.RegisterReduce.ExactAdditive
+import CslibFrontier.Computability.WordRAM.AddressSpace.CodeMacro
 import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
 import CslibFrontier.Tactic.Fits
 import Mathlib.Tactic.FinCases
@@ -64,12 +65,13 @@ and subtracts `r` from the returned index. Ports other than `t_park` are untouch
   `Cslib.WordRAM.AddressSpace.RegisterReduce.emb_bounded`: unconditional left inverse and
   injectivity plus boundedness transport when `w ≤ (x.addressSpaces t_park).width`.
 * `Cslib.WordRAM.AddressSpace.RegisterReduce.compileCode_size_le`,
+  `Cslib.WordRAM.AddressSpace.RegisterReduce.clearPrefix_size`,
   `Cslib.WordRAM.AddressSpace.RegisterReduce.growZeroPrefix_size`,
   `Cslib.WordRAM.AddressSpace.RegisterReduce.compileCode_not_readsWidth`,
   `Cslib.WordRAM.AddressSpace.RegisterReduce.clearPrefix_not_readsWidth`,
   `Cslib.WordRAM.AddressSpace.RegisterReduce.compileWithClear_not_readsWidth`,
   `Cslib.WordRAM.AddressSpace.RegisterReduce.growZeroPrefix_not_readsWidth`: assembled-size
-  bound/equation and CPU word-width independence preservation.
+  bound/equations and CPU word-width independence preservation.
 * `Cslib.WordRAM.AddressSpace.RegisterReduce.clearPrefix_execPeak`,
   `Cslib.WordRAM.AddressSpace.RegisterReduce.growZeroPrefix_init_execPeak`: forward `CodeExecPeak`
   specifications for the prefix-clear epilogue (for all `r ≤ 2 ^ w`) and prefix-grow prologue.
@@ -304,6 +306,7 @@ private def reduceMacro [DecidableEq ι] (t_park : ι) (hwp : (σ t_park).canWri
   fCond := .gadget (loadCond t_park) condOp clearScratch
 
 /-- Compile structured `Code σ B r` to `Code σ B 2` parking virtual registers in `t_park`. -/
+@[nospecialize, noinline]
 def compileCode [DecidableEq ι] (t_park : ι) (hwp : (σ t_park).canWrite = true)
     (φ : exactAdditive.Simulates B) (c : Code σ B r) : Code σ B 2 :=
   (reduceMacro t_park hwp φ).compileCode c
@@ -954,7 +957,7 @@ end Exec
 
 /-- Clear parked prefix `[0, k)` in descending order assuming `r0 = 0`. Storing slot `0` last leaves
 `r1 = 0` when `0 < k`, while `k = 0` is `.skip` and leaves `r1` unchanged. -/
-def clearPrefix (t_park : ι) (hwp : (σ t_park).canWrite = true) : ℕ → Code σ B 2
+@[expose] def clearPrefix (t_park : ι) (hwp : (σ t_park).canWrite = true) : ℕ → Code σ B 2
   | 0 => .skip
   | k + 1 =>
     .seq (.seq (.op (.const r1 k)) (.op (.store t_park hwp r1 r0)))
@@ -963,8 +966,17 @@ def clearPrefix (t_park : ι) (hwp : (σ t_park).canWrite = true) : ℕ → Code
 /-- Step cost and assembled size of `clearPrefix t_park hwp r`. -/
 @[expose] def clearCost (r : ℕ) : ℕ := 2 * r
 
+/-- The assembled size of `clearPrefix t_park hwp k` equals `clearCost k`. -/
+theorem clearPrefix_size (t_park : ι) (hwp : (σ t_park).canWrite = true) (k : ℕ) :
+    (clearPrefix (B := B) t_park hwp k).size = clearCost k := by
+  induction k with
+  | zero => rfl
+  | succ _ ih =>
+    simp only [clearPrefix, clearCost, Cslib.Program.Code.size, ih]
+    omega
+
 /-- Compile `c` and then zero the parked register prefix `[0, r)`. -/
-def compileWithClear [DecidableEq ι] (t_park : ι) (hwp : (σ t_park).canWrite = true)
+@[expose] def compileWithClear [DecidableEq ι] (t_park : ι) (hwp : (σ t_park).canWrite = true)
     (φ : exactAdditive.Simulates B) (c : Code σ B r) : Code σ B 2 :=
   .seq (compileCode t_park hwp φ c) (clearPrefix t_park hwp r)
 

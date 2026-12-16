@@ -549,8 +549,15 @@ private theorem liftRand_step_exec
     (kOp : ℕ) (hkOp : (M.cOp : ℝ≥0∞) / (1 - M.qOp) ≤ kOp)
     (hop_ok : ∀ θ s st₁ o, C.rep θ s st₁ → D.valid s o →
       Fits w₂ (M.spaceMap (C.peakSpaceBound s o)) →
+      (C.singleState → 0 < C.seedSlack * C.seedLaw s θ) →
       Fits w₁ (C.peakSpaceBound s o) ∧
-        M.opCallOk st₁ (C.encodeOp o) (C.outLen o) (C.peakSpaceBound s o))
+        (st₁.frontier ≤ C.peakSpaceBound s o →
+          (∃ (T : ℝ≥0∞) (μ : PMF Store),
+            CodeExecStore w₁ P₁.opCode
+              (callStore st₁ (C.encodeOp o) C.outWidth (C.outLen o))
+              (threeAddressSpacePeak (C.peakSpaceBound s o) (C.encodeOp o).frontier
+                (C.outLen o)) T μ) →
+          M.opCallOk st₁ (C.encodeOp o) (C.outLen o) (C.peakSpaceBound s o)))
     (o : D.Op) (ν' : PMF (CoupledState C.Seed D.State WordRAM.AddressSpace))
     (hsingle' : C.singleState → ∃ s, ∀ t ∈ ν'.support, t.state = s)
     (hseed' : ∀ s, (∀ t ∈ ν'.support, t.state = s) →
@@ -584,24 +591,30 @@ private theorem liftRand_step_exec
       CoupledState C.Seed D.State WordRAM.AddressSpace := ⟨t.seed, t.state, M.decodeState t.data⟩
   let decQ (q : CoupledState C.Seed D.State Store) : CoupledState C.Seed D.State Store :=
     ⟨q.seed, q.state, decodeStore M.decodeState M.decodeOut (C.encodeOp o) (C.outLen o) q.data⟩
+  have hpos {t} (ht : t ∈ ν'.support) (hss : C.singleState) :=
+    let ⟨_, hs⟩ := hsingle' hss
+    (pos_iff_ne_zero.mpr <| (PMF.mem_support_iff _ _).mp <|
+      (PMF.mem_support_map_iff CoupledState.seed ν' _).mpr ⟨t, ht, rfl⟩).trans_le
+      (hseed' t.state (fun u hu => (hs u hu).trans (hs t ht).symm) t.seed)
   obtain ⟨μ, T, hstep, hseed, hsingle, hamort⟩ := C.step_exec o (ν'.map lower)
     (SingleStateSupport.map lower (fun _ => rfl) hsingle')
     (SeedConstraint.Holds.map (sc := .stateConditional C.seedLaw C.seedSlack)
       lower (fun _ => rfl) (fun _ => rfl) hseed')
-    (fun _ ht => by
-      supp_cases ht with ⟨t, ht', rfl⟩
-      obtain ⟨hv, ⟨_, hr⟩, hfit₂⟩ := hsupp' t ht'
-      exact ⟨hv, hr, (hop_ok t.seed t.state (M.decodeState t.data) o hr hv hfit₂).1⟩)
+    (fun _ ht =>
+      let ⟨t, ht', he⟩ := (PMF.mem_support_map_iff lower ν' _).mp ht
+      let ⟨hv, ⟨_, hr⟩, hfit₂⟩ := hsupp' t ht'
+      he ▸ ⟨hv, hr, (hop_ok t.seed t.state (M.decodeState t.data) o hr hv hfit₂ (hpos ht')).1⟩)
   have hmem {t} (ht : t ∈ ν'.support) := (PMF.mem_support_map_iff lower ν' _).mpr ⟨t, ht, rfl⟩
   have hex (t) (ht : t ∈ ν'.support) :=
     let ⟨hv, ⟨hinv, hr⟩, hfit₂⟩ := hsupp' t ht
-    let ⟨hfit₁, hcall⟩ := hop_ok t.seed t.state (M.decodeState t.data) o hr hv hfit₂
+    let ⟨hfit₁, hcall⟩ := hop_ok t.seed t.state (M.decodeState t.data) o hr hv hfit₂ (hpos ht)
+    let he := (hstep (lower t) (hmem ht)).1
     let ⟨hb₁, hw₁⟩ := C.bounded hr
-    M.lift_op_execStore hkOp hinv hb₁ hw₁ (C.encodeOp_bounded o hv) hcall hfit₂ hfit₁
+    M.lift_op_execStore hkOp hinv hb₁ hw₁ (C.encodeOp_bounded o hv)
+      (hcall (codeExecStore_state_frontier_le he) ⟨_, _, he⟩) hfit₂ hfit₁
       CoupledState.data (fun q s₂ => ⟨q.seed, q.state, s₂⟩)
-      (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl) (hstep (lower t) (hmem ht)).1
-  obtain ⟨t₀, ht₀⟩ := ν'.support_nonempty
-  have : Nonempty (PMF (CoupledState C.Seed D.State Store)) := ⟨(hex t₀ ht₀).choose⟩
+      (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl) he
+  have : Nonempty _ := ⟨(hex _ ν'.support_nonempty.choose_spec).choose⟩
   choose! μ' hμ' using hex
   have hbind : (ν'.bind μ').map decQ = (ν'.map lower).bind μ :=
     ((RepInv.of_eq (d₁ := ν') (rep := lower) rfl).bind fun t ht _ => (hμ' t ht).2).map_eq
@@ -613,23 +626,19 @@ private theorem liftRand_step_exec
     obtain ⟨a, hst, hdec, hr'⟩ := (hstep (lower t) (hmem ht)).2 (decQ q) hqm
     exact ⟨a, hst, hdec, (hμ' t ht).2.support_inv q hq, hr'⟩
   · have hsd : (ν'.bind μ').map CoupledState.seed =
-        ((ν'.map lower).bind μ).map CoupledState.seed := by
-      rw [← hbind, PMF.map_comp]
-      rfl
-    refine hsd ▸ hseed s' (fun _ hq => ?_) θ'
-    obtain ⟨q', hq', rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp (hbind ▸ hq)
-    exact hs' q' hq'
+        ((ν'.map lower).bind μ).map CoupledState.seed :=
+      ((congrArg (PMF.map CoupledState.seed) hbind.symm).trans (PMF.map_comp ..)).symm
+    exact hsd ▸ hseed s' (fun _ hq =>
+      let ⟨q', hq', he⟩ := (PMF.mem_support_map_iff _ _ _).mp (hbind ▸ hq)
+      he ▸ hs' q' hq') θ'
   · let Φ (q : CoupledState C.Seed D.State Store) : ℝ≥0∞ := C.potential q.seed (q.data .state)
     refine (tsum_mul_congr_support ν' (g := fun t =>
       (kOp : ℝ≥0∞) * (T (lower t) + ∑' q, μ (lower t) q * Φ q) + M.ovOp) fun t ht => ?_).trans_le ?_
-    · have hpot : (∑' q, μ' t q * ((kOp : ℝ≥0∞) * Φ (decQ q))) =
-          ∑' q, μ (lower t) q * ((kOp : ℝ≥0∞) * Φ q) := by
-        rw [← (hμ' t ht).2.map_eq, tsum_map_mul]
-      simp only [Nat.cast_mul]
-      change _ + ∑' q, μ' t q * ((kOp : ℝ≥0∞) * Φ (decQ q)) = _
-      rw [hpot]
-      simp_rw [mul_left_comm _ (kOp : ℝ≥0∞), ENNReal.tsum_mul_left]
-      rw [mul_add, add_right_comm]
+    · rw [show (∑' q, μ' t q * ((kOp * C.potential q.seed (M.decodeState (q.data .state)) : ℕ) :
+          ℝ≥0∞)) = (kOp : ℝ≥0∞) * ∑' q, μ (lower t) q * Φ q from by
+        rw [← (hμ' t ht).2.map_eq, tsum_map_mul, ← ENNReal.tsum_mul_left]
+        simp_rw [Nat.cast_mul, mul_left_comm _ (kOp : ℝ≥0∞), Φ]
+        rfl, mul_add, add_right_comm]
     · rw [tsum_map_mul, tsum_map_mul] at hamort
       rw [tsum_mul_affine]
       refine (add_le_add (mul_le_mul_right hamort _) le_rfl).trans_eq ?_
@@ -653,8 +662,15 @@ bounds `kInit : ℝ≥0∞` on `(M.cInit : ℝ≥0∞) / (1 - M.qInit)` and `kOp
     (hinit_fit : Fits w₂ M.initPk₂ → Fits w₁ C.initPeak)
     (hop_ok : ∀ θ s st₁ o, C.rep θ s st₁ → D.valid s o →
       Fits w₂ (M.spaceMap (C.peakSpaceBound s o)) →
+      (C.singleState → 0 < C.seedSlack * C.seedLaw s θ) →
       Fits w₁ (C.peakSpaceBound s o) ∧
-        M.opCallOk st₁ (C.encodeOp o) (C.outLen o) (C.peakSpaceBound s o)) :
+        (st₁.frontier ≤ C.peakSpaceBound s o →
+          (∃ (T : ℝ≥0∞) (μ : PMF (AddressSpaceStore ThreeAddressSpacePort)),
+            CodeExecStore w₁ P₁.opCode
+              (callStore st₁ (C.encodeOp o) C.outWidth (C.outLen o))
+              (threeAddressSpacePeak (C.peakSpaceBound s o) (C.encodeOp o).frontier
+                (C.outLen o)) T μ) →
+          M.opCallOk st₁ (C.encodeOp o) (C.outLen o) (C.peakSpaceBound s o))) :
     Randomized.StateTransitionImpl P₂ D w₂ sw₂ s₀ where
   Seed := C.Seed
   seedLaw := C.seedLaw
@@ -703,12 +719,21 @@ private theorem liftExecSteps {outW₁ initFr₁ initPk₁ initOutLen₁ : ℕ}
     {decodeOp : (o : S.Op) → WordRAM.AddressSpace → Option (S.Result o)}
     {kOp : ℕ} (hkOp : (M.cOp : ℝ≥0∞) / (1 - M.qOp) ≤ kOp)
     {prefOps remOps : List S.Op}
-    {ν ν_final : PMF (SeqOutcome Latent S.Result Store)} {T_ops : ℝ≥0∞}
+    {ν_init ν ν_final : PMF (SeqOutcome Latent S.Result Store)} {T_pref T_ops : ℝ≥0∞}
     (hex : Randomized.ExecSteps P₁ S Latent w₁ sw₁ outW₁ spaceBound peakSpaceBound encodeOp outLen
       decodeOp prefOps remOps ν ν_final T_ops)
+    (hreach : Randomized.ExecSteps P₁ S Latent w₁ sw₁ outW₁ spaceBound peakSpaceBound encodeOp
+      outLen decodeOp [] prefOps ν_init ν T_pref)
     (hfit₂ : ObliviousPeakFits w₂ (fun p o => M.spaceMap (peakSpaceBound p o)) prefOps remOps)
     (hfit₁ : ObliviousPeakFits w₁ peakSpaceBound prefOps remOps)
     (hok : ∀ pref o st₁, pref ++ [o] <+: prefOps ++ remOps →
+      st₁.Bounded → st₁.width = sw₁ → (encodeOp o).Bounded →
+      (∃ (T : ℝ≥0∞) (μ : PMF Store), CodeExecStore w₁ P₁.opCode
+        (callStore st₁ (encodeOp o) outW₁ (outLen o))
+        (threeAddressSpacePeak (peakSpaceBound pref o) (encodeOp o).frontier (outLen o)) T μ) →
+      (∃ ν_p T_p t, Randomized.ExecSteps P₁ S Latent w₁ sw₁ outW₁ spaceBound peakSpaceBound
+        encodeOp outLen decodeOp [] pref ν_init ν_p T_p ∧
+        t ∈ ν_p.support ∧ t.data .state = st₁) →
       M.opCallOk st₁ (encodeOp o) (outLen o) (peakSpaceBound pref o))
     {dec : Store → Store} (hdec_st : ∀ s₂, dec s₂ .state = M.decodeState (s₂ .state))
     {ν' : PMF (SeqOutcome Latent S.Result Store)}
@@ -723,7 +748,7 @@ private theorem liftExecSteps {outW₁ initFr₁ initPk₁ initOutLen₁ : ℕ}
         ((kOp : ℝ≥0∞) * T_ops + ((remOps.length * M.ovOp : ℕ) : ℝ≥0∞)) ∧
       ν_final'.map SeqOutcome.transcript = ν_final.map SeqOutcome.transcript := by
   classical
-  induction hex generalizing dec ν' with
+  induction hex generalizing T_pref dec ν' with
   | nil pref _ =>
     refine ⟨ν', by simpa using PrefixExecSteps.nil pref ν', ?_⟩
     rw [← hrep.map_eq, PMF.map_comp]
@@ -736,14 +761,14 @@ private theorem liftExecSteps {outW₁ initFr₁ initPk₁ initOutLen₁ : ℕ}
         StepOutcome Latent (S.Result o) Store := ⟨q.latent, decS q.data, q.result⟩
     have hmem {t'} (ht' : t' ∈ ν'.support) : lowerS t' ∈ ν_cur.support :=
       hrep.map_eq ▸ (PMF.mem_support_map_iff lowerS ν' _).mpr ⟨t', ht', rfl⟩
-    have hcall (st₁ : WordRAM.AddressSpace) :=
-      hok pref o st₁ ⟨rest, by simp [List.append_assoc]⟩
     have hlift (t') (ht' : t' ∈ ν'.support) := by
       obtain ⟨hb₁, hw₁, hinp, he₁, _⟩ := hstep (lowerS t') (hmem ht')
       dsimp only [lowerS] at hb₁ hw₁ he₁
       rw [hdec_st] at hb₁ hw₁ he₁
+      have hcall := hok pref o _ ⟨rest, by simp [List.append_assoc]⟩ hb₁ hw₁ hinp ⟨_, _, he₁⟩
+        ⟨ν_cur, T_pref, lowerS t', hreach, hmem ht', hdec_st t'.data⟩
       exact M.lift_op_execStore hkOp (hrep.support_inv t' ht') hb₁ hw₁ hinp
-        (hcall (M.decodeState (t'.data .state))) hfit₂.1 hfit₁.1
+        hcall hfit₂.1 hfit₁.1
         StepOutcome.data (fun q s₂ => ⟨q.latent, s₂, q.result⟩)
         (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl) he₁
     obtain ⟨t₀, ht₀⟩ := ν'.support_nonempty
@@ -754,11 +779,10 @@ private theorem liftExecSteps {outW₁ initFr₁ initPk₁ initOutLen₁ : ℕ}
         (fun t' => ⟨t'.latent, decS t'.data, t'.transcript⟩)
         (fun t' => M.stateInv (t'.data .state)) :=
       hrep.bind fun t' ht' _ => (hμ' t' ht').2.map fun _ _ hinv => ⟨rfl, hinv⟩
-    have hok' : ∀ p o' st₁, p ++ [o'] <+: (pref ++ [o]) ++ rest →
-        M.opCallOk st₁ (encodeOp o') (outLen o') (peakSpaceBound p o') :=
-      fun p o' st₁ hp => hok p o' st₁ (by simpa only [List.append_assoc, List.singleton_append]
-        using hp)
-    obtain ⟨ν_final', hrest', htr⟩ := ih hfit₂.2 hfit₁.2 hok' (fun _ => rfl) hrep'
+    obtain ⟨ν_final', hrest', htr⟩ := ih (hreach.snoc hstep) hfit₂.2 hfit₁.2
+      (fun p o' st₁ hp => hok p o' st₁ (by
+        simpa only [List.append_assoc, List.singleton_append] using hp))
+      (fun _ => rfl) hrep'
     let T' (t' : SeqOutcome Latent S.Result Store) : ℝ≥0∞ :=
       (kOp : ℝ≥0∞) * T_step (lowerS t') + (M.ovOp : ℝ≥0∞)
     have htime : (∑' t', ν' t' * T' t') +
@@ -819,6 +843,18 @@ private theorem liftObliv_steps_exec
       ObliviousPeakFits w₂ (fun pref o => M.spaceMap (C.peakSpaceBound pref o)) [] ops →
       ObliviousPeakFits w₁ C.peakSpaceBound [] ops ∧
         ∀ pref o st₁, pref ++ [o] <+: ops →
+          st₁.Bounded → st₁.width = sw₁ → (C.encodeOp o).Bounded →
+          (∃ (T : ℝ≥0∞) (μ : PMF Store), CodeExecStore w₁ P₁.opCode
+            (callStore st₁ (C.encodeOp o) C.outWidth (C.outLen o))
+            (threeAddressSpacePeak (C.peakSpaceBound pref o) (C.encodeOp o).frontier
+              (C.outLen o)) T μ) →
+          (∃ (ν₀ : PMF (LatentState C.Latent Store))
+            (ν : PMF (SeqOutcome C.Latent S.Result Store)) (T_pref : ℝ≥0∞)
+            (t : SeqOutcome C.Latent S.Result Store),
+            C.initInv (ν₀.map latentStatePort) ∧
+            Randomized.ExecSteps P₁ S C.Latent w₁ sw₁ C.outWidth C.spaceBound C.peakSpaceBound
+              C.encodeOp C.outLen C.decodeOp [] pref (ν₀.map SeqOutcome.ofLatentState) ν T_pref ∧
+            t ∈ ν.support ∧ t.data .state = st₁) →
           M.opCallOk st₁ (C.encodeOp o) (C.outLen o) (C.peakSpaceBound pref o))
     (ops : List S.Op) (ν₀' : PMF (LatentState C.Latent Store))
     (hv : S.ValidOpSeq ops)
@@ -853,8 +889,10 @@ private theorem liftObliv_steps_exec
       rfl,
      forall_support_map_ofLatentState fun t ht =>
       hinv'.1 (latentStatePort t) ((PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩)⟩
-  obtain ⟨ν_final', hex', htr⟩ :=
-    M.liftExecSteps hkOp hex hfit₂ hfit₁ hok (fun _ => rfl) hrep₀
+  obtain ⟨ν_final', hex', htr⟩ := M.liftExecSteps hkOp hex (.nil [] _) hfit₂ hfit₁
+    (fun p o st₁ hp hb hw hi he ⟨ν, Tp, t, hr, ht, hst⟩ =>
+      hok p o st₁ hp hb hw hi he ⟨ν₀, ν, Tp, t, hinv₀, hr, ht, hst⟩)
+    (fun _ => rfl) hrep₀
   refine ⟨ν_final', _, hex', htr ▸ hcon, ?_⟩
   rw [List.sum_map_add, List.sum_map_mul_left, List.map_const', List.sum_replicate, smul_eq_mul]
   simp only [Nat.cast_add, Nat.cast_mul]
@@ -878,6 +916,20 @@ and sets `initInv` to require `M.stateInv` on the support together with `C.initI
       ObliviousPeakFits w₂ (fun pref o => M.spaceMap (C.peakSpaceBound pref o)) [] ops →
       ObliviousPeakFits w₁ C.peakSpaceBound [] ops ∧
         ∀ pref o st₁, pref ++ [o] <+: ops →
+          st₁.Bounded → st₁.width = sw₁ → (C.encodeOp o).Bounded →
+          (∃ (T : ℝ≥0∞) (μ : PMF (AddressSpaceStore ThreeAddressSpacePort)),
+            CodeExecStore w₁ P₁.opCode
+              (callStore st₁ (C.encodeOp o) C.outWidth (C.outLen o))
+              (threeAddressSpacePeak (C.peakSpaceBound pref o) (C.encodeOp o).frontier
+                (C.outLen o)) T μ) →
+          (∃ (ν₀ : PMF (LatentState C.Latent (AddressSpaceStore ThreeAddressSpacePort)))
+            (ν : PMF (SeqOutcome C.Latent S.Result (AddressSpaceStore ThreeAddressSpacePort)))
+            (T_pref : ℝ≥0∞)
+            (t : SeqOutcome C.Latent S.Result (AddressSpaceStore ThreeAddressSpacePort)),
+            C.initInv (ν₀.map latentStatePort) ∧
+            Randomized.ExecSteps P₁ S C.Latent w₁ sw₁ C.outWidth C.spaceBound C.peakSpaceBound
+              C.encodeOp C.outLen C.decodeOp [] pref (ν₀.map SeqOutcome.ofLatentState) ν T_pref ∧
+            t ∈ ν.support ∧ t.data .state = st₁) →
           M.opCallOk st₁ (C.encodeOp o) (C.outLen o) (C.peakSpaceBound pref o)) :
     Randomized.ObliviousSequenceImpl.{u, v, z} P₂ S w₂ sw₂ where
   Latent := C.Latent
@@ -1163,7 +1215,7 @@ private example :
 private example :
     let C' := exPadSim.liftRand exDetCert.{u, v, z}.toRandomized 1 1
       (by simp [exPadSim]) (by simp [exPadSim])
-      (fun _ => fits_zero 4) (fun _ _ _ _ _ _ _ => ⟨fits_zero 4, trivial⟩)
+      (fun _ => fits_zero 4) (fun _ _ _ _ _ _ _ _ => ⟨fits_zero 4, fun _ _ => trivial⟩)
     C'.initTime = 1 ∧ C'.charge .unit .unit = 1 ∧
     ∃ (ν₀ : PMF (Unit × Store))
       (ν_final : PMF (CoupledState Unit PUnit.{u + 1} Store)) (T_prog C_ops : ℝ≥0∞),
@@ -1189,7 +1241,8 @@ private example :
       (fun _ _ _ => le_rfl) (fun _ _ _ _ _ => le_rfl) (fun _ _ _ => le_rfl)
     let C' := exPadSim.liftObliv C₀ 1 1 (by simp [exPadSim]) (by simp [exPadSim])
       (fun _ => fits_zero 4)
-      (fun _ _ hfit => ⟨hfit.of_imp fun _ _ _ => fits_zero 4, fun _ _ _ _ => trivial⟩)
+      (fun _ _ hfit =>
+        ⟨hfit.of_imp fun _ _ _ => fits_zero 4, fun _ _ _ _ _ _ _ _ _ => trivial⟩)
     C'.initTime = 1 ∧ C'.charge .unit = 1 ∧
     ∃ (ν₀ : PMF (LatentState C'.Latent Store))
       (ν_final : PMF (SeqOutcome C'.Latent exSpec.{u, v, z}.Result Store)) (T_prog : ℝ≥0∞),
