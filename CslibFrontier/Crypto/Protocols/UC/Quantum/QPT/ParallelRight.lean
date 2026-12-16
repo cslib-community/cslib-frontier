@@ -25,11 +25,13 @@ normalization, reply bound, lending order, state codec and growth allowance.
 ## Main definitions
 
 `DepQPTCertificate.keepRight` certifies a closed backend serving a security-dependent right port
-while forwarding the left port with the supplied uniform normalization and lending certificates.
+while forwarding the left port. The forwarded port needs uniform polynomial-time request and
+reply normalization and a polynomial-time unary count of the lent wires for each request.
 
 ## Main results
 
-`QMachine.IsDepQPTFamily.keepRight` gives the corresponding closure theorem for families.
+`QMachine.IsDepQPTFamily.keepRight` preserves strict QPT on growing ports. The forwarding
+branch charges the reply prefix to the activation's unary reply limit.
 -/
 
 public noncomputable section

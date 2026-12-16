@@ -20,7 +20,6 @@ import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Wrappers
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.HybridWrap
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Finite
-import CslibFrontier.Crypto.Protocols.UC.Quantum.Parallel
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ParallelBase
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ParallelPair
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ParallelRight

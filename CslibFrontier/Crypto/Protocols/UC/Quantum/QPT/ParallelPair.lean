@@ -22,7 +22,9 @@ import CslibFrontier.Tactic.RealizePPT
 The called component retains the positions of the lent wires. Only its private wires move,
 to the even or odd positions after the lent block. The other component keeps its decoded
 state. On malformed state words the inactive half is also normalized. On encoded states the
-first word is delimited, so growth on that side counts twice.
+first word is delimited. For a common parameter and request, the additive bit allowance
+is twice the left machine's growth allowance plus the right machine's allowance. Each
+certificate supplies a polynomial-time unary count of its lent wires.
 
 ## Main definitions
 
@@ -32,7 +34,7 @@ and lent registers that depend on the security parameter.
 ## Main results
 
 `QMachine.IsDepQPTFamily.parallelPair` preserves strict QPT for a pair of closed machines
-with growing ports and registers.
+with growing ports and registers, given a strict QPT certificate for each component.
 -/
 
 public noncomputable section
@@ -203,6 +205,44 @@ private theorem pairHandle_ppt :
     exact (branch_ppt true hprog hlen hs).of_eq fun x =>
       (pairRight_word a b x.param ch x.request.payload x.stateWord).symm
 
+private theorem pair_preserve (p : PPTParam n) (req : (iA.sum iB).Channel × List Bool)
+    (st : (pairMachine A B p.secParam p.corrupted).State) (out : List Bool × List Bool)
+    (hout : out ∈ OracleComp.support
+      (pairHandle a b p req ((pairCodec a b p.secParam p.corrupted).enc st))) :
+    out.2.length ≤ ((pairCodec a b p.secParam p.corrupted).enc st).length +
+      (2 * a.growth p req.2 + b.growth p req.2) := by
+  have splitL (u v : List Bool) : undelimit (encProd encBits encBits (u, v)) = u :=
+    undelimit_delimit_append _ _
+  have splitR (u v : List Bool) : dropDelimited (encProd encBits encBits (u, v)) = v :=
+    dropDelimited_delimit_append _ _
+  rcases req with ⟨tag, word⟩
+  rcases st with ⟨s, t⟩
+  let u := (a.codec p.secParam p.corrupted).enc s
+  let v := (b.codec p.secParam p.corrupted).enc t
+  change out ∈ OracleComp.support
+    (pairHandle a b p (tag, word) (encProd encBits encBits (u, v))) at hout
+  change out.2.length ≤ (encProd encBits encBits (u, v)).length +
+    (2 * a.growth p word + b.growth p word)
+  rcases tag with ch | ch
+  · rw [pairLeft_word, splitL, splitR, OracleComp.mem_supportWith_map_iff] at hout
+    obtain ⟨r, hr, rfl⟩ := hout
+    have ha : r.2.length ≤ u.length + a.growth p word :=
+      a.preserve p (ch, word) s r (ProbOracleComp.support_simulate_subset _ _ hr)
+    have hv : normalState b p v = v :=
+      congrArg _ ((b.codec p.secParam p.corrupted).decode_enc t)
+    change (encProd encBits encBits (r.2, normalState b p v)).length ≤ _
+    simp only [hv, length_encProd, encBits_apply]
+    omega
+  · rw [pairRight_word, splitL, splitR, OracleComp.mem_supportWith_map_iff] at hout
+    obtain ⟨r, hr, rfl⟩ := hout
+    have hb : r.2.length ≤ v.length + b.growth p word :=
+      b.preserve p (ch, word) t r (ProbOracleComp.support_simulate_subset _ _ hr)
+    have hu : normalState a p u = u :=
+      congrArg _ ((a.codec p.secParam p.corrupted).decode_enc s)
+    change (encProd encBits encBits (normalState a p u, r.2)).length ≤ _
+    simp only [hu, length_encProd, encBits_apply]
+    omega
+
 /-- The paired machines keep both codecs and lending orders. -/
 def DepQPTCertificate.parallelPair :
     DepQPTCertificate (fun κ C => pair (A κ C) (B κ C))
@@ -221,37 +261,7 @@ def DepQPTCertificate.parallelPair :
     have ha := a.growth_poly
     have hb := b.growth_poly
     growth_poly
-  preserve := by
-    have splitL (u v : List Bool) : undelimit (encProd encBits encBits (u, v)) = u :=
-      undelimit_delimit_append _ _
-    have splitR (u v : List Bool) : dropDelimited (encProd encBits encBits (u, v)) = v :=
-      dropDelimited_delimit_append _ _
-    rintro p ⟨tag, word⟩ ⟨s, t⟩ out hout
-    let u := (a.codec p.secParam p.corrupted).enc s
-    let v := (b.codec p.secParam p.corrupted).enc t
-    change out ∈ OracleComp.support
-      (pairHandle a b p (tag, word) (encProd encBits encBits (u, v))) at hout
-    change out.2.length ≤ (encProd encBits encBits (u, v)).length +
-      (2 * a.growth p word + b.growth p word)
-    rcases tag with ch | ch
-    · rw [pairLeft_word, splitL, splitR, OracleComp.mem_supportWith_map_iff] at hout
-      obtain ⟨r, hr, rfl⟩ := hout
-      have ha : r.2.length ≤ u.length + a.growth p word :=
-        a.preserve p (ch, word) s r (ProbOracleComp.support_simulate_subset _ _ hr)
-      have hv : normalState b p v = v :=
-        congrArg _ ((b.codec p.secParam p.corrupted).decode_enc t)
-      change (encProd encBits encBits (r.2, normalState b p v)).length ≤ _
-      simp only [hv, length_encProd, encBits_apply]
-      omega
-    · rw [pairRight_word, splitL, splitR, OracleComp.mem_supportWith_map_iff] at hout
-      obtain ⟨r, hr, rfl⟩ := hout
-      have hb : r.2.length ≤ v.length + b.growth p word :=
-        b.preserve p (ch, word) t r (ProbOracleComp.support_simulate_subset _ _ hr)
-      have hu : normalState a p u = u :=
-        congrArg _ ((a.codec p.secParam p.corrupted).decode_enc s)
-      change (encProd encBits encBits (normalState a p u, r.2)).length ≤ _
-      simp only [hu, length_encProd, encBits_apply]
-      omega
+  preserve := pair_preserve a b
   elementary κ C q s := by
     rcases q with q | q <;>
       simp only [QMachine.Parallel.pair, StateT.run, OracleComp.queriesSatisfy_map_iff]
