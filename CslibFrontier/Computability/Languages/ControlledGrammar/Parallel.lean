@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Languages.RightLinearGrammar
 public import Mathlib.Computability.ContextFreeGrammar
 import Mathlib.Tactic.IntervalCases
 import CslibFrontier.Computability.Languages.ContextFreePumping
@@ -247,6 +248,15 @@ abbrev ContextFreeGrammar.IndianParallelDerives (g : ContextFreeGrammar T) :
 /-- A context-free grammar is linear when every rule right-hand side has at most one nonterminal. -/
 @[expose] def ContextFreeGrammar.IsLinear (g : ContextFreeGrammar T) : Prop :=
   ∀ r ∈ g.rules, nonterminalCount r.output ≤ 1
+
+/-- A right-linear grammar is linear. -/
+theorem Cslib.isLinear_of_isRightLinear {g : ContextFreeGrammar T} (hg : g.IsRightLinear) :
+    g.IsLinear := fun r hr => by
+  rcases hg r hr with ⟨w, hw⟩ | ⟨w, B, hw⟩
+  · rw [hw, nonterminalCount_map_terminal]
+    exact zero_le_one
+  · rw [hw, nonterminalCount_append, nonterminalCount_map_terminal,
+      nonterminalCount_nonterminal]
 
 private lemma count_nonterminal_le_nonterminalCount [DecidableEq T] [DecidableEq N]
     (u : List (Symbol T N)) (A : N) :

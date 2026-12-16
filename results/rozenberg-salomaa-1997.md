@@ -16,7 +16,8 @@ sample rather than every numbered item, it is kept standalone (not pooled into t
 [rozenberg-salomaa-1997-audited-chapters.md](rozenberg-salomaa-1997-audited-chapters.md), which
 the `Books` scorecard does count; Chapter I.2 is there. Consecutive chapter numbers (I: 1–12,
 II: 13–23, III: 24–33) are listed alongside the original volume and chapter in each heading. See
-also the companion section map for Chapter II.9 in
+also the companion section maps for Chapter II.6 in
+[handbook-2-6-contextual-grammars.md](handbook-2-6-contextual-grammars.md) and Chapter II.9 in
 [handbook-2-9-automata-for-matching-patterns.md](handbook-2-9-automata-for-matching-patterns.md) and
 the [Handbook project issue](https://github.com/cslib-community/cslib-frontier/issues/9974), which
 tracks all 33 chapters and remaining targets.

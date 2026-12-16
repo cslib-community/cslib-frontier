@@ -309,4 +309,35 @@ theorem IsRegular.not_of_distinguishing {ι : Type*} [LinearOrder ι] [Infinite 
   exact Set.infinite_range_of_injective hinj
     (hreg.finite_range_leftQuotient.subset (Set.range_comp_subset_range p L.leftQuotient))
 
+/-! ### Two-sided quotients -/
+
+/-- The two-sided quotient `{z | xzy ∈ L}`. -/
+@[expose] def twoSidedQuotient (L : _root_.Language Symbol) (x y : List Symbol) :
+    _root_.Language Symbol :=
+  {z | x ++ z ++ y ∈ L}
+
+theorem twoSidedQuotient_twoSidedQuotient (L : _root_.Language Symbol) (x y u v : List Symbol) :
+    twoSidedQuotient (twoSidedQuotient L x y) u v = twoSidedQuotient L (x ++ u) (v ++ y) := by
+  ext z
+  change x ++ (u ++ z ++ v) ++ y ∈ L ↔ x ++ u ++ z ++ (v ++ y) ∈ L
+  simp only [List.append_assoc]
+
+theorem twoSidedQuotient_nil_nil (L : _root_.Language Symbol) : twoSidedQuotient L [] [] = L := by
+  ext z
+  change [] ++ z ++ [] ∈ L ↔ z ∈ L
+  simp
+
+/-- A regular language has finitely many two-sided quotients. -/
+theorem finite_twoSidedQuotients_of_isRegular {L : _root_.Language Symbol} (h : L.IsRegular) :
+    {Q | ∃ x y, Q = twoSidedQuotient L x y}.Finite := by
+  obtain ⟨σ, _, M, rfl⟩ := h
+  refine (Set.finite_range fun p : σ × Set σ =>
+    ({z | M.evalFrom p.1 z ∈ p.2} : _root_.Language Symbol)).subset ?_
+  rintro Q ⟨x, y, rfl⟩
+  refine ⟨(M.eval x, {s | M.evalFrom s y ∈ M.accept}), ?_⟩
+  ext z
+  simp only [twoSidedQuotient, DFA.mem_accepts, DFA.eval, DFA.evalFrom_of_append]
+  rfl
+
+
 end Cslib.Language

@@ -327,6 +327,14 @@ grammar with selectors in `F` generates it in mode `m`. -/
     (L : Language T) : Prop :=
   ∃ G : ContextualGrammar T, G.HasSelectorFamily F ∧ G.language m = L
 
+/-- A context-free grammar is *simple linear* (`LIN₁`) if it has at most one nonterminal and
+every rule produces a terminal word `x` or a word `uSv` with terminal `u, v`. -/
+@[expose] def IsLinOneGrammar {T : Type*} (g : ContextFreeGrammar T) : Prop :=
+  Subsingleton g.NT ∧ ∀ r ∈ g.rules,
+    (∃ x : List T, r.output = x.map Symbol.terminal) ∨
+    ∃ (u v : List T) (n : g.NT),
+      r.output = u.map Symbol.terminal ++ [Symbol.nonterminal n] ++ v.map Symbol.terminal
+
 namespace IsContextualLanguage
 
 variable {T : Type*}
@@ -369,13 +377,11 @@ theorem of_finite {m : ContextualMode} {F : Language T → Prop} {L : Language T
   · intro hw
     exact ⟨w, Finset.mem_toList.mpr hw, .refl⟩
 
-/-- Foundational containment property formalized directly in the contextual-grammar framework of
-[Ehrenfeucht, Păun and Rozenberg][EhrenfeuchtPaunRozenberg1997] (stated as an intermediate
-structural lemma without claiming a specific internal chapter theorem locator): every external
-contextual language with unrestricted choice (`selector = ⊤`) is context-free, witnessed by a
-single-nonterminal linear context-free grammar. -/
-theorem isContextFree_of_external_unrestricted {L : Language T}
-    (hL : IsContextualLanguage .external (· = ⊤) L) : L.IsContextFree := by
+/-- **`EC ⊆ LIN₁`** [EhrenfeuchtPaunRozenberg1997, Lemma 2.9, p. 247].
+Axioms give rules `S → x`, and the unrestricted contexts give rules `S → uSv`. -/
+theorem exists_isLinOneGrammar {L : Language T}
+    (hL : IsContextualLanguage .external (· = ⊤) L) :
+    ∃ cfg : ContextFreeGrammar T, IsLinOneGrammar cfg ∧ cfg.language = L := by
   classical
   obtain ⟨G, hG, rfl⟩ := hL
   let cfg : ContextFreeGrammar T :=
@@ -393,7 +399,12 @@ theorem isContextFree_of_external_unrestricted {L : Language T}
       change ({[t]} : Language T) * eval (xs.map Symbol.terminal) = {t :: xs}
       rw [ih, Language.mul_def]
       exact Set.image2_singleton
-  refine ⟨cfg, Language.ext fun w => ?_⟩
+  refine ⟨cfg, ⟨inferInstanceAs (Subsingleton Unit), ?_⟩, Language.ext fun w => ?_⟩
+  · intro r hr
+    simp only [cfg, Finset.mem_union, List.mem_toFinset, List.mem_map] at hr
+    rcases hr with ⟨a, _, rfl⟩ | ⟨cr, _, rfl⟩
+    · exact Or.inl ⟨a, rfl⟩
+    · exact Or.inr ⟨cr.context.left, cr.context.right, (), rfl⟩
   rw [ContextFreeGrammar.mem_language_iff]
   constructor
   · intro hder
@@ -433,6 +444,11 @@ theorem isContextFree_of_external_unrestricted {L : Language T}
     simpa [WordContext.adjoin, List.append_assoc] using
       (ih.append_left (cr.context.left.map Symbol.terminal)).append_right
         (cr.context.right.map Symbol.terminal)
+
+/-- External contextual languages without choice are context-free. -/
+theorem isContextFree_of_external_unrestricted {L : Language T}
+    (hL : IsContextualLanguage .external (· = ⊤) L) : L.IsContextFree :=
+  hL.exists_isLinOneGrammar.imp fun _ h => h.2
 
 end IsContextualLanguage
 

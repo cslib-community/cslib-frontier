@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.List.Basic
 public import Mathlib.Data.List.DropRight
+import Mathlib.Data.List.Forall2
 
 /-!
 # List append boundaries and unary delimiters
@@ -161,3 +162,11 @@ theorem List.eq_replicate_idxOf_true {l : List Bool} (hl : true ∈ l) :
     · rw [List.idxOf_cons_ne _ (by decide), List.replicate_succ, List.cons_append,
         List.drop_succ_cons, ← ih (by simpa using hl)]
     · simp
+
+/-- Split the right list of a `Forall₂` proof at the append boundary on the left. -/
+theorem List.Forall₂.exists_append_right {α β : Type*} {R : α → β → Prop}
+    {u v : List α} {ys : List β} (h : List.Forall₂ R (u ++ v) ys) :
+    ∃ ys₁ ys₂, ys = ys₁ ++ ys₂ ∧ List.Forall₂ R u ys₁ ∧ List.Forall₂ R v ys₂ := by
+  have h' : List.Forall₂ (_root_.flip R) ys (u ++ v) := h.flip
+  exact ⟨ys.take u.length, ys.drop u.length, (List.take_append_drop _ _).symm,
+    (List.forall₂_take_append _ _ _ h').flip, (List.forall₂_drop_append _ _ _ h').flip⟩
