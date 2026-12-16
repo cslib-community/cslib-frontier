@@ -10,11 +10,13 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.BoundedExec
 public import CslibFrontier.Computability.WordRAM.Multiword.Digits
+public import CslibFrontier.Computability.WordRAM.StoreFree
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.StrideOmega
+import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
 /-!
@@ -65,6 +67,8 @@ and transfer to `Basis.standard` via `Basis.Simulates.exactStandard` (`ExecBound
 * `readWordSingleCode_execBounded`, `writeWordSingleCode_execBounded`,
   `readWordLimbsCode_execBounded`, `writeWordLimbsCode_execBounded`: frontier-bounded `ExecBounded`
   specifications under the tight limit `base + packedWords S w₁ w₂`.
+* `readWordSingleCode_storeFree`, `readWordLimbsCode_storeFree`: `readWordSingleCode` and
+  `readWordLimbsCode d` contain no `store` instruction.
 * `clearTailMem_spec`, `readWord_clearTailMem_eq`, `packedEndCode_execBounded`,
   `maskTailCode_execBounded`: tail-clearing invariants and `ExecBounded` boundary specifications.
 -/
@@ -601,28 +605,33 @@ retaining `bgMem` outside that range. -/
   | 0 => fun a => if base ≤ a ∧ a < base + packedWords S w₁ w₂ then 0 else bgMem a
   | k + 1 => writeWord base w₁ w₂ (packMemPrefix base S w₁ w₂ srcMem bgMem k) k (srcMem k)
 
-/-- Packing the first `k ≤ S` `w₁`-bit words of `srcMem` yields a valid `PackedMem` image zeroed
-on `[k, S)`, keeps all `w₂`-bit memory words bounded, and preserves `bgMem` outside
+/-- Packing the first `k ≤ S` words of `srcMem` yields a valid `PackedMem` image zeroed on `[k, S)`
+whenever those `k` source words fit in `w₁` bits, and unconditionally keeps all `w₂`-bit memory
+words bounded (given bounded `bgMem` outside the packed range) and preserves `bgMem` outside
 `[base, base + packedWords S w₁ w₂)`. -/
 theorem packMemPrefix_spec {base S w₁ w₂ : ℕ} (hw₂ : 0 < w₂) {srcMem bgMem : ℕ → ℕ} :
-    ∀ k ≤ S, (∀ i < k, Fits w₁ (srcMem i)) →
-      PackedMem base S w₁ w₂ (fun i => if i < k then srcMem i else 0)
-          (packMemPrefix base S w₁ w₂ srcMem bgMem k) ∧
+    ∀ k ≤ S,
+      ((∀ i < k, Fits w₁ (srcMem i)) →
+        PackedMem base S w₁ w₂ (fun i => if i < k then srcMem i else 0)
+          (packMemPrefix base S w₁ w₂ srcMem bgMem k)) ∧
         ((∀ a, a < base ∨ base + packedWords S w₁ w₂ ≤ a → Fits w₂ (bgMem a)) →
           ∀ a, Fits w₂ (packMemPrefix base S w₁ w₂ srcMem bgMem k a)) ∧
         (∀ a, a < base ∨ base + packedWords S w₁ w₂ ≤ a →
           packMemPrefix base S w₁ w₂ srcMem bgMem k a = bgMem a)
-  | 0, _, _ =>
-    ⟨packedMem_zero hw₂ fun a h1 h2 => by simp [packMemPrefix, h1, h2],
+  | 0, _ =>
+    ⟨fun _ => packedMem_zero hw₂ fun a h1 h2 => by simp [packMemPrefix, h1, h2],
       fun hbg a => by
         dsimp only [packMemPrefix]
         split_ifs with h
         · exact fits_zero w₂
         · exact hbg a (by omega),
       fun a ha => by dsimp only [packMemPrefix]; rw [ite_eq_right_iff]; intro h; omega⟩
-  | k + 1, hk, hsrc => by
-    obtain ⟨hp, hb, hout⟩ := packMemPrefix_spec (base := base) (S := S) (bgMem := bgMem) hw₂ k
-      (Nat.le_of_succ_le hk) fun i hi => hsrc i (Nat.lt_succ_of_lt hi)
+  | k + 1, hk => by
+    obtain ⟨hp, hb, hout⟩ := packMemPrefix_spec (base := base) (S := S) (w₁ := w₁)
+      (srcMem := srcMem) (bgMem := bgMem) hw₂ k (Nat.le_of_succ_le hk)
+    refine ⟨fun hsrc => ?_,
+      fun hbg a => writeWord_lt_two_pow hw₂ k (srcMem k) (hb hbg a),
+      fun a ha => (writeWord_outside hw₂ _ hk _ ha).trans (hout a ha)⟩
     have hupd : Function.update (fun i => if i < k then srcMem i else 0) k (srcMem k) =
         fun i => if i < k + 1 then srcMem i else 0 := funext fun i => by
       by_cases hik : i = k
@@ -630,9 +639,8 @@ theorem packMemPrefix_spec {base S w₁ w₂ : ℕ} (hw₂ : 0 < w₂) {srcMem b
         simp
       · rw [Function.update_of_ne hik]
         split_ifs <;> first | rfl | omega
-    exact ⟨hupd ▸ hp.write hw₂ hk (hsrc k (Nat.lt_succ_self k)),
-      fun hbg a => writeWord_lt_two_pow hw₂ k (srcMem k) (hb hbg a),
-      fun a ha => (writeWord_outside hw₂ _ hk _ ha).trans (hout a ha)⟩
+    exact hupd ▸ (hp fun i hi => hsrc i (Nat.lt_succ_of_lt hi)).write hw₂ hk
+      (hsrc k (Nat.lt_succ_self k))
 
 /-! ## Section 4: Guarded tight two-word slice programs (`Code .exact 10`) -/
 
@@ -1038,6 +1046,9 @@ private theorem sliceBounds_of_interval {base S w₁ w₂ pos k : ℕ} (hw₂ : 
 def readWordSingleCode : Code .exact 10 :=
   .seq wideOffsetCode readSliceCode
 
+/-- `readWordSingleCode` contains no `store` instruction and thus lifts onto read-only ports. -/
+theorem readWordSingleCode_storeFree : readWordSingleCode.StoreFree := by decide
+
 /-- Runtime-width single-register `w₁`-bit word store (`w₁ ≤ w₂`) on `Data 10`. Inputs:
 `reg 0 = base`, `reg 1 = idx`, `reg 2 = val`, `reg 9 = w₁`. -/
 def writeWordSingleCode : Code .exact 10 :=
@@ -1156,6 +1167,21 @@ private def seqLimbs {r : ℕ} (step : Fin r → Code .exact r) : List (Fin r) �
 little-endian `Multiword.radix w₂` digits in `limbRegs d`, preserving `mem` and regs `0, 1, 10`. -/
 def readWordLimbsCode (d : ℕ) : Code .exact (14 + d) :=
   .seq (limbsSetupCode d) (seqLimbs (readLimbStep d) (limbRegs d))
+
+/-- `readWordLimbsCode d` contains no `store` instruction and thus lifts onto read-only ports. -/
+theorem readWordLimbsCode_storeFree (d : ℕ) : (readWordLimbsCode d).StoreFree := by
+  have ⟨hwo, hrs⟩ : wideOffsetCode.StoreFree ∧ readSliceCode.StoreFree :=
+    readWordSingleCode_storeFree
+  have hsetup : (limbsSetupCode d).StoreFree :=
+    ⟨by simp [Code.StoreFree, Op.StoreFree, Op.exactBin, Op.exactWidth], hwo.rename⟩
+  have hstep (reg : Fin (14 + d)) : (readLimbStep d reg).StoreFree := by
+    simp [readLimbStep, limbStepCode, minRemCode, advanceCursorCode, Code.StoreFree, Op.StoreFree,
+      Op.exactBin, hrs.rename]
+  have hseq (gs : List (Fin (14 + d))) : (seqLimbs (readLimbStep d) gs).StoreFree := by
+    induction gs with
+    | nil => trivial
+    | cons g _ ih => exact ⟨hstep g, ih⟩
+  exact ⟨hsetup, hseq _⟩
 
 /-- Runtime-width `d`-limb store on `Data (14 + d)`. Given `reg 0 = base`, `reg 1 = idx`,
 `reg 10 = w₁` (`2 ≤ w₂`, `w₁ ≤ d * (w₂ / 2)`), and bounded `Multiword.radix w₂` digits in

@@ -585,7 +585,7 @@ example (g : Polynomial ℕ) :
         ((fsmtGroupAdaptive schnorrDecodableGroups constD23).withWriteOnce .nonErasing)
         g (fun _ _ _ => 9 / 10) :=
   not_adaptiveEmulatesWithin_bhOTP_withWriteOnce_of_bound schnorrDecodableGroups constD23 g
-    (fun _ _ _ => 9 / 10) (M := 11) 0 (by decide) (by simp [constD23, order_d23])
+    (fun _ _ _ => 9 / 10) (M := 11) 0 (by simp [constD23, order_d23])
     (lt_tsub_iff_right.mpr (by
       rw [PNat.val_ofNat, Nat.cast_ofNat, ← NNReal.coe_lt_coe]
       push_cast
@@ -750,7 +750,7 @@ private theorem trivialIdProto_adaptiveConcrete_roundTrip :
       (A : AdaptiveAdversary 1 Unit Bool (Unit ⊕ RoutedNetQ 1 Unit Unit)
         (Unit ⊕ RoutedNetR Bool Unit) (AdaptiveHybridView Unit Unit) AdvQ AdvR)
       (qA : ℕ → ℕ), (∀ κ, (A.machine κ).IsBounded (qA κ)) →
-      ∃ S, (∀ κ, (S.machine κ).IsBounded (ucCompSimBound 2 (qA κ))) ∧
+      ∃ S, (∀ κ, (S.machine κ).IsBounded (adaptiveCompSimBound 2 (qA κ))) ∧
         Game.IndistinguishableWithin
           (adaptiveWorld .adaptive (composeAdaptive idleErasingHybrid trivialIdProto) A)
           (adaptiveWorld .adaptive (composeAdaptive idleErasingHybrid trivialIdProto) S)
