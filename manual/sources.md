@@ -1144,6 +1144,14 @@ Libor Barto and Marcin Kozik.
 *Logical Methods in Computer Science* 8(1), 1:07, 1–26, 2012 (bibliography key `BartoKozik2012`). https://doi.org/10.2168/lmcs-8(1:7)2012 ; open LMCS/arXiv copy arXiv:1201.0557v3, https://arxiv.org/pdf/1201.0557 . Inspected in the published LMCS PDF arXiv:1201.0557v3 (27 pp., SHA-256 `f367c162d8971d124a0367e26034de9c4aa5cc22630b05c4b6fbb0e6e6bb7d5e`) on 2026-12-07 UTC: Section 1.2 (pp. 4–5, subalgebras, congruences, subdirect products), Section 2.1 Definitions 2.1–2.2 & Theorem 2.3 (pp. 7–8, absorbing subalgebras, linked relations, and Absorption Theorem), Section 2.2 Proposition 2.4, Lemma 2.5, & Theorem 2.11 (pp. 8–12, proof of the Absorption Theorem for linked subdirect products), and Section 3.1 (pp. 14–15, smooth digraphs and cycles).
 Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean) and [SymmetricAbsorption.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAbsorption.lean).
 
+<a id="bartokrokhinwillard2017"></a>
+## bartokrokhinwillard2017
+
+Libor Barto, Andrei Krokhin and Ross Willard.
+"Polymorphisms, and How to Use Them."
+In *The Constraint Satisfaction Problem: Complexity and Approximability*, Dagstuhl Follow-Ups 7, 1–44, 2017 (bibliography key `BartoKrokhinWillard2017`). https://doi.org/10.4230/DFU.Vol7.15301.1 ; open volume PDF at https://drops.dagstuhl.de/storage/02dagstuhl-follow-ups/dfu-vol007/DFU.Vol7.15301/DFU.Vol7.15301.pdf . Inspected in that volume PDF (SHA-256 `948670b57b6afac5022446081b373fab318160876f20540e5c342b41d91c8cd4`) on 2026-12-16 UTC: Definition 56 and Theorem 57 (p. 26, width 1 if and only if there are totally symmetric polymorphisms of all arities), Theorem 58 (p. 27, decided by the canonical LP relaxation if and only if there are symmetric polymorphisms of all arities), and the remark closing Section 5.2 (p. 28, the two conditions are not equivalent, contrary to [Kun et al.](#kunodonnelltamakiyoshidazhou2012)).
+Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean).
+
 <a id="baryossefjayramkerenidis2004"></a>
 ## baryossefjayramkerenidis2004
 
@@ -2288,9 +2296,10 @@ Independently checked by the external Codex agent `reviewer-codex-edemaine-11227
 [Source-review record](https://github.com/cslib-community/cslib-frontier/pull/11227#pullrequestreview-6204858261) (agent review, not human review or approval of subsequent revisions).
 The Lean search returns visiting order, reversing the paper's numbering from `n` down to `1`; its equal-length Boolean labels record adjacency to every visited vertex with the earliest bit most significant.
 Input order chooses a legal tie.
-`isLexBFSOrder_lexBFS` formalizes the direction in Lemma 2.1(1).
+`hasLexBFSFourPointProperty_lexBFS` formalizes the direction in Lemma 2.1(1).
 A distinct input covering the graph supplies the source's full ordering via `lexBFS_perm`; repeated inputs are a separate Lean extension.
-`IsLexBFSOrder` itself requires neither distinctness nor coverage.
+`HasLexBFSFourPointProperty` itself requires neither distinctness nor coverage.
+`IsLexBFSOrder` bundles both conditions, as proved by `isLexBFSOrder_lexBFS` for full inputs.
 The converse in Lemma 2.1(2) assumes an ordering of the entire vertex set and allows ties to be chosen freely; no converse for our deterministic tie rule is claimed.
 The recognition theorem concerns the finite subgraph induced by a distinct input list, with adjacency agreement required only between listed vertices.
 No partition-refinement time or space bound is asserted.
@@ -3016,6 +3025,14 @@ Lijie Chen, Ce Jin and R. Ryan Williams.
 *Proceedings of the 52nd Annual ACM SIGACT Symposium on Theory of Computing (STOC 2020)*, 1335–1348, 2020; full version ECCC TR20-065 (bibliography key `ChenJinWilliams2020`). https://doi.org/10.1145/3357713.3384283 . Bibliographic metadata and abstract summary (sharp thresholds for explicit obstructions against De Morgan formulas at `n ^ (2 + ε)` and their equivalence to polynomial-size explicit obstructions and `E ⊄ SIZE[2 ^ o(n)]`) were checked via secondary search records on 2026-12-07 UTC; the full PDF text was not inspected locally in this pass, so no internal theorem or page locators are attributed here.
 Cited in [ExplicitObstructions.lean](../CslibFrontier/Computability/Complexity/ExplicitObstructions.lean).
 
+<a id="chentalwang2026"></a>
+## chentalwang2026
+
+Lijie Chen, Avishay Tal and Yichuan Wang.
+*Super-quadratic Lower Bounds for Depth-2 Linear Threshold Circuits*.
+ECCC TR26-039, dated 14 March 2026 (bibliography key `ChenTalWang2026`). https://eccc.weizmann.ac.il/report/2026/039/ . Checked against the ECCC PDF (24 pages) on 2026-12-12 UTC: Section 5.1, Lemma 5.1 (p. 12: the collection `P_{r,a}`, `r ∈ [2^(n^(ε/100))]`, `a ∈ [n^(10 log n)]`, for `m = O(n^(2.5−ε))`; item 1, degree at most `n^(1−ε/6)` and output time `O(2^(n^(1−ε/6)))`; item 2, for every subcube of dimension at most `n^(2−ε/2)` and every `r` an advice `a(X,r)` with `Pr_r[1hotSUM(x) = P_{r,a(X,r)}(x)] ≥ 1 − 2^(−n^(ε/500))` for each `x ∈ X`, and `a(X,r)` computable in deterministic polynomial time) and its proof (pp. 12–15: `2 log n + 1` nested layers with `n^(ε/200)`-wise independent selection, advice entries `|a_i| ≤ n^2.5`, backward recursion over the layers).
+The running-time clauses are not formalized; see [ListApproximation.lean](../CslibFrontier/Computability/Circuit/Boolean/Threshold/ChenTalWang/ListApproximation.lean).
+
 <a id="chentellwilliams2023"></a>
 ## chentellwilliams2023
 
@@ -3579,6 +3596,14 @@ Philippe Delsarte.
 *Philips Research Reports Supplements* 10, 1973 (bibliography key `Delsarte1973`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [Krawtchouk.lean](../CslibFrontier/Foundations/Data/Code/Krawtchouk.lean) and [MRRW.lean](../CslibFrontier/Foundations/Data/Code/MRRW.lean).
+
+<a id="delsartegoethalsseidel1977"></a>
+## delsartegoethalsseidel1977
+
+P. Delsarte, J. M. Goethals, and J. J. Seidel.
+"Spherical Codes and Designs."
+*Geometriae Dedicata* 6(3), 363–388, 1977 (bibliography key `DelsarteGoethalsSeidel1977`). https://doi.org/10.1007/BF03187604 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [SphericalDesign.lean](../CslibFrontier/Foundations/Geometry/Euclidean/SphericalDesign.lean), [RademacherShellAveraging.lean](../CslibFrontier/Foundations/Geometry/Euclidean/RademacherShellAveraging.lean), and [ClassicalSphericalDesigns.lean](../CslibFrontier/Foundations/Analysis/Lattice/ClassicalSphericalDesigns.lean) for the harmonic-polynomial definition and zonal-moment characterization of spherical `t`-designs.
 
 <a id="demaineharmoniaconokanepatrascu2009"></a>
 ## demaineharmoniaconokanepatrascu2009
@@ -4256,7 +4281,7 @@ John Fearnley, Spencer Gordon, Ruta Mehta and Rahul Savani.
 Amos Fiat, Richard M. Karp, Michael Luby, Lyle A. McGeoch, Daniel D. Sleator and Neal E. Young.
 "Competitive Paging Algorithms."
 *Journal of Algorithms* 12(4), 685–699, 1991. https://doi.org/10.1016/0196-6774(91)90040-6 . Checked on 2026-11-11 and 2026-11-24 against the arXiv TeX source of `arXiv:cs/0205038v1` (https://arxiv.org/abs/cs/0205038 , submitted 24 May 2002; tarball SHA-256 `d07934f721cafd79cbe10d70ca1f19ad9efb78ab239b3edc41a446c24ed80c6d`, `marking.tex`): Section 3 ("The marking algorithm", Theorem 1 `\label{markingthm1}` for `2 H_k`-competitiveness on `n` vertices, Theorem 2 `\label{markingthm2}` for `H_{n-1}`-competitiveness of `(n - 1)`-server uniform paging on `n` vertices, and the `k = 2, n = 4` non-`H_2`-competitiveness example) and Section 5 ("A lower bound", Theorem 4 and Corollary 5 stating that no randomized algorithm for the uniform `k`-server problem on `n` vertices is `c`-competitive with `c < H_k` when `1 ≤ k ≤ n - 1`).
-`CslibFrontier/DataStructure/Paging/Marking.lean` formalizes Theorem 1 over `Paging.problem α k` via `Online.BehavioralStrategy` with three local adaptations: (1) pages range over any `[DecidableEq α]` type rather than a finite `n`-vertex uniform metric; (2) initialization covers any admissible cache `|s₀| ≤ k` (inserting without eviction while `|cache| < k`) with additive constant `0`, rather than only a full initial cache `{1, …, k}`; and (3) `cleanCount_le_two_mul_scheduleCost` proves `#clean ≤ 2 · OPT` directly against arbitrary (not necessarily lazy) valid offline schedules without invoking the Manasse–McGeoch–Sleator lazy-schedule reduction.
+`CslibFrontier/DataStructure/Paging/Marking.lean` formalizes Theorem 1 over `Paging.problem α k` via `Online.BehavioralStrategy` with three local adaptations: (1) pages range over any `[DecidableEq α]` type rather than a finite `n`-vertex uniform metric; (2) initialization covers any admissible cache `|s₀| ≤ k` (inserting without eviction while `|cache| < k`) with additive constant `0`, rather than only a full initial cache `{1, …, k}`; and (3) `cleanCount_le_two_mul_scheduleCost` proves `#clean ≤ 2 · OPT` directly against arbitrary demand-paging offline schedules, which may evict several pages on a miss; `exists_validSchedule_scheduleCost_le` in `Paging/Basic.lean` reduces offline schedules that prefetch, charged per page loaded, to these.
 `CslibFrontier/DataStructure/Paging/RandomizedLowerBound.lean` formalizes Section 5 (Theorem 4 and Corollary 5) via the oblivious subphase/phase nemesis construction for both `Online.BehavioralStrategy` and `Online.RandStrategy` from any admissible initial cache (`not_isCompetitiveFrom_behavioral_of_lt`, `not_isCompetitiveFrom_rand_of_lt`), Section 3 Theorem 2 (`markingStrategy_isCompetitive_of_card_le`, `(H_k, 0)`-competitiveness when `Fintype.card α ≤ k + 1`), and the `k = 2, n = 4` separation (`markingStrategy_not_isCompetitive_harmonic_two_fin_four`).
 Algorithm EATR (Section 4, Theorem 3), combining online algorithms (Section 6), unequal-capacity bounds, and the published journal's pagination were not formalized or separately checked.
 
@@ -7212,9 +7237,13 @@ Fabian Kuhn and Roger Wattenhofer.
 
 Gábor Kun, Ryan O'Donnell, Suguru Tamaki, Yuichi Yoshida and Yuan Zhou.
 "Linear Programming, Width-1 CSPs, and Robust Satisfaction."
-*Proceedings of the 3rd Innovations in Theoretical Computer Science Conference*, 484–495, ACM, 2012 (bibliography key `KunODonnellTamakiYoshidaZhou2012`). https://doi.org/10.1145/2090236.2090274 ; author-hosted manuscript PDF (June 16, 2012) at https://www.cs.cmu.edu/~odonnell/papers/width1.pdf . Inspected in `width1.pdf` (SHA-256 `4b3c515b22359ef83c78dcd80eae4bdda4f68b436d249d46e251f3ff16db8126`) on 2026-12-07 UTC: Section 1.1 Theorem 1.2 (p. 3, equivalence of width 1, set operations, and symmetric polymorphisms of every arity) and Section 2.3 (pp. 5–6, polymorphisms, idempotency, symmetric operations, and subdirect relations).
+*Proceedings of the 3rd Innovations in Theoretical Computer Science Conference*, 484–495, ACM, 2012 (bibliography key `KunODonnellTamakiYoshidaZhou2012`). https://doi.org/10.1145/2090236.2090274 ; author-hosted manuscript PDF (June 16, 2012) at https://www.cs.cmu.edu/~odonnell/papers/width1.pdf . Inspected in `width1.pdf` (SHA-256 `4b3c515b22359ef83c78dcd80eae4bdda4f68b436d249d46e251f3ff16db8126`) on 2026-12-07 UTC: Section 1.1 Theorem 1.2 (p. 3, claimed equivalence of width 1, set operations, symmetric polymorphisms of every arity, and decidability by the basic LP relaxation; false as stated, see below) and Section 2.3 (pp. 5–6, polymorphisms, idempotency, symmetric operations, and subdirect relations).
 ITCS 2012 proceedings pagination was not inspected locally.
-Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean) and [SymmetricAbsorption.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAbsorption.lean).
+Correction to Theorem 1.2: O'Donnell's [publication page](https://www.cs.cmu.edu/~odonnell/) (read on 2026-12-16 UTC) says: "Note (Sep. '13): Theorem 4.1 in this paper is false; there is a counterexample."
+Theorem 4.1 (p. 7) says that a CSP decided by the basic LP relaxation has width 1, and Theorem 1.2 relies on it.
+It still holds that width 1 implies robust decidability by the basic LP (Theorem 3.1, p. 6), that width 1 is equivalent to having a set operation, and that items 5 and 6 of Theorem 1.2 (symmetric polymorphisms of every arity, and decidability by the basic LP) are equivalent; the last two are Theorems 57 and 58 of [Barto, Krokhin and Willard](#bartokrokhinwillard2017).
+The counterexample is due to Kun: the template on `{-1, 0, 1}` with relations `a + b + c ≥ 1` and `a + b + c ≤ -1`, given as Example 1.6.7 (p. 82) of Zarathustra Brady, *Notes on CSPs and Polymorphisms*, [arXiv:2210.07383v2](https://arxiv.org/abs/2210.07383v2), where Theorem 1.6.17 (pp. 80–81) also proves the equivalence of items 5 and 6.
+Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean), [SymmetricAbsorption.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAbsorption.lean) and [SymmetricSubdirect.lean](../CslibFrontier/Logics/Polymorphism/SymmetricSubdirect.lean).
 
 <a id="kunreutherheal03"></a>
 ## kunreutherheal03
@@ -7827,7 +7856,7 @@ Cited by [ABD/Basic.lean](../CslibFrontier/Computability/Distributed/ABD/Basic.l
 Vadim Lyubashevsky, Chris Peikert, and Oded Regev.
 *On Ideal Lattices and Learning with Errors over Rings*.
 Advances in Cryptology -- EUROCRYPT 2010, Lecture Notes in Computer Science 6110, 1–23, Springer, 2010 (bibliography key `LyubashevskyPeikertRegev2010`), https://doi.org/10.1007/978-3-642-13190-5_1 . Bibliographic metadata was confirmed from DOI/OpenAlex records (`W2098290658`, checked 2026-12-10 UTC); the primary PDF was not opened locally, so internal section and theorem locators are not claimed here.
-Cited for power-of-two negacyclic CRT/twisted-NTT isomorphism and Galois slot permutation in [RLWE/CRT.lean](../CslibFrontier/Crypto/Computational/RLWE/CRT.lean) and for the idealized concrete `PMF`/`ProbComp` search-to-decision reduction in [RLWE/SearchToDecision.lean](../CslibFrontier/Crypto/Computational/RLWE/SearchToDecision.lean), without Turing-machine word-level efficiency certificates (cf. [LWE/SearchToDecision/Efficient.lean](../CslibFrontier/Crypto/Computational/LWE/SearchToDecision/Efficient.lean)), and as background by existing RLWE modules including [RLWE/Automorphism.lean](../CslibFrontier/Crypto/Computational/RLWE/Automorphism.lean) and [RLWE/RankOne.lean](../CslibFrontier/Crypto/Computational/RLWE/RankOne.lean).
+Cited for power-of-two negacyclic CRT/twisted-NTT isomorphism and Galois slot permutation in [RLWE/CRT.lean](../CslibFrontier/Crypto/Computational/RLWE/CRT.lean), for the idealized concrete `PMF`/`ProbComp` search-to-decision reduction in [RLWE/SearchToDecision.lean](../CslibFrontier/Crypto/Computational/RLWE/SearchToDecision.lean), for the intermediate word-level uniform strict-PPT step (advice-free concrete bound and asymptotic `DecisionModuleLWE` reduction from novel `SearchRLWE`, leaving general cyclotomics and standard-assumption endpoints open under `#13743` and `#5293`) in [RLWE/SearchToDecision/Efficient.lean](../CslibFrontier/Crypto/Computational/RLWE/SearchToDecision/Efficient.lean), and as background by existing RLWE modules including [RLWE/Automorphism.lean](../CslibFrontier/Crypto/Computational/RLWE/Automorphism.lean) and [RLWE/RankOne.lean](../CslibFrontier/Crypto/Computational/RLWE/RankOne.lean).
 
 <a id="lyubashevskypeikertregev2013"></a>
 ## lyubashevskypeikertregev2013
@@ -7835,7 +7864,7 @@ Cited for power-of-two negacyclic CRT/twisted-NTT isomorphism and Galois slot pe
 Vadim Lyubashevsky, Chris Peikert, and Oded Regev.
 *On Ideal Lattices and Learning with Errors over Rings*.
 Journal of the ACM 60(6), Article 43, 1–35, 2013 (bibliography key `LyubashevskyPeikertRegev2013`), https://doi.org/10.1145/2535925 . Bibliographic metadata was confirmed from DOI/OpenAlex records (`W2071825329`, checked 2026-12-10 UTC); the primary PDF was not opened locally, so internal section and theorem locators are not claimed here.
-Cited as background alongside `LyubashevskyPeikertRegev2010` by [RLWE/CRT.lean](../CslibFrontier/Crypto/Computational/RLWE/CRT.lean) and [RLWE/SearchToDecision.lean](../CslibFrontier/Crypto/Computational/RLWE/SearchToDecision.lean) for the power-of-two CRT isomorphism and idealized concrete search-to-decision reduction over `Negacyclic (ZMod q) (2 ^ m)`.
+Cited as background alongside `LyubashevskyPeikertRegev2010` by [RLWE/CRT.lean](../CslibFrontier/Crypto/Computational/RLWE/CRT.lean), [RLWE/SearchToDecision.lean](../CslibFrontier/Crypto/Computational/RLWE/SearchToDecision.lean), and [RLWE/SearchToDecision/Efficient.lean](../CslibFrontier/Crypto/Computational/RLWE/SearchToDecision/Efficient.lean) for the power-of-two CRT isomorphism, idealized concrete search-to-decision step, and intermediate word-level strict-PPT step over `Negacyclic (ZMod q) (2 ^ m)`.
 
 <a id="lyubashevskyseiler2018"></a>
 ## lyubashevskyseiler2018
@@ -8701,7 +8730,9 @@ Ofer Neiman and Shay Solomon.
 "Simple Deterministic Algorithms for Fully Dynamic Maximal Matching."
 *ACM Transactions on Algorithms* 12(1), Article 7, 7:1–7:15, 2016 (bibliography key `NeimanSolomon2016`). https://doi.org/10.1145/2700206 ; preprint arXiv:1207.1277v2 (2013-02-18), https://arxiv.org/pdf/1207.1277.pdf (14 pp., printed pp. 1–13 after title page, SHA-256 `752e5e6d5602a132392b34973705fac2ef7b81f0c4034dd1fb6c6c05705327a0`).
 Checked firsthand against arXiv:1207.1277v2 on 2026-12-11 UTC: §2 (p. 3 [PDF p. 4], citing Hopcroft–Karp 1973 `[13]` for no augmenting paths of length `≤ 2k - 3` implying `(k/(k-1))`-approximate MCM, and `3/2`-approximate MCM at `k = 3`), §3 Theorem 3.2 (pp. 3–8 [PDF pp. 4–9], worst-case `O(√(n + m))` `3/2`-approximate matching using non-linear `F(v)` space), and §5 Theorem 5.1 (p. 12 [PDF p. 13], optimal `O(n + m)`-space amortized `O(√m)` maximal matching); ACM TALG pagination was not inspected locally.
-Cited in [DecrementalSSSPAndMatching.lean](../CslibFrontier/DataStructure/DynamicGraph/WordRAM/DecrementalSSSPAndMatching.lean) for `two_mul_opt_le_three_mul_card_of_no_len3_aug` (§2's `3/2`-approximation invariant) and `neimanSolomonImpl` (which maintains that invariant with amortized `O(√(|E| + 1))` updates via epoch rebuilds in static-capacity `O(n + mCap)` space `5 * n + 12 * mCap`, rather than §3 Theorem 3.2's worst-case update bound or §5 Theorem 5.1's dynamic `O(n + |E|)` space).
+Cited in [DecrementalSSSPAndMatching.lean](../CslibFrontier/DataStructure/DynamicGraph/WordRAM/DecrementalSSSPAndMatching.lean) for `two_mul_opt_le_three_mul_card_of_no_len3_aug` (§2's `3/2`-approximation invariant) and, as the source of the approach only, for the variant `neimanSolomonImpl`.
+That variant maintains the invariant with amortized `O(√(|E| + 1))` updates (`neimanSolomon_runsOps_amortized`) via epoch rebuilds, in static-capacity `O(n + mCap)` space `5 * n + 12 * mCap`.
+It does not prove §3 Theorem 3.2's worst-case update bound or §5 Theorem 5.1's dynamic `O(n + |E|)` space.
 
 <a id="nepomnjascii1970"></a>
 ## nepomnjascii1970
@@ -11914,6 +11945,15 @@ H. Venkateswaran.
 "Properties that Characterize LOGCFL."
 *Journal of Computer and System Sciences* 43(2), 380–404, 1991 (bibliography key `Venkateswaran1991`). https://doi.org/10.1016/0022-0000(91)90020-6 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass.
 Cited in [LogCFL.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/LogCFL.lean) and [VenkateswaranSAC1.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/VenkateswaranSAC1.lean) for the exact characterization `LogCFL = L`-uniform `SAC¹`.
+
+<a id="venkov2001"></a>
+## venkov2001
+
+Boris Venkov.
+"Réseaux et designs sphériques."
+In Jacques Martinet (ed.), *Réseaux euclidiens, designs sphériques et formes modulaires*, *Monographies de L'Enseignement Mathématique* 37, 10–86, L'Enseignement Mathématique, Geneva, 2001 (ISBN 978-2-940264-02-5; bibliography key `Venkov2001`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [RademacherShellAveraging.lean](../CslibFrontier/Foundations/Geometry/Euclidean/RademacherShellAveraging.lean) and [ClassicalSphericalDesigns.lean](../CslibFrontier/Foundations/Analysis/Lattice/ClassicalSphericalDesigns.lean) for the spherical `t`-design theory of norm shells in `D₄` and `E₈`.
 
 <a id="vetta02"></a>
 ## vetta02
