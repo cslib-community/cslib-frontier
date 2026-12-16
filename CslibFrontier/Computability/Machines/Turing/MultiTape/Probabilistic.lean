@@ -30,13 +30,6 @@ Adapted from the cslib `crypto` branch at `5ff69ca93402e7c947208dc56396d6d86203c
 * `Turing.MultiTapePTM`: the Boolean-indexed specialization of the common machine.
 * `Turing.MultiTapePTM.runConfigFrom`: the run program with explicit coin and query programs.
 * `Turing.MultiTapePTM.runClosed`: a closed fair-coin run using the finite-uniform interface.
-* `Turing.MultiTapePTM.withCoin`: fix one Boolean coin branch of a fair-coin table.
-
-## Main results
-
-* `Turing.MultiTapePTM.runConfigFrom_withCoin`, `Turing.MultiTapePTM.run_withCoin`: running
-  `withCoin bit` deterministically equals running the fair-coin machine with coin program
-  `pure bit`.
 -/
 
 @[expose] public section
@@ -134,59 +127,6 @@ def toNondeterministic (machine : MultiTapePTM k Symbol State Oracle) :
     MultiTapeMachine k Symbol State Oracle Set where
   initial := machine.initial
   tr state symbol work answer := Set.range (machine.tr state symbol work answer)
-
-omit [DecidableEq Oracle] in
-/-- Fix one Boolean branch of a fair-coin table, retaining its original states, tapes, and oracle
-channels. -/
-def withCoin (machine : MultiTapePTM k Symbol State Oracle) (bit : Bool) :
-    MultiTapeMachine k Symbol State Oracle Id where
-  initial := machine.initial
-  tr state symbol work answer := machine.tr state symbol work answer bit
-
-omit [DecidableEq Oracle] in
-/-- Fixing a coin bit preserves the initial control state. -/
-@[simp, scoped grind =]
-theorem withCoin_initial (machine : MultiTapePTM k Symbol State Oracle) (bit : Bool) :
-    (machine.withCoin bit).initial = machine.initial := rfl
-
-omit [DecidableEq Oracle] in
-/-- Fixing a coin bit selects that coin branch of the transition table. -/
-@[simp, scoped grind =]
-theorem withCoin_tr (machine : MultiTapePTM k Symbol State Oracle) (bit : Bool)
-    (state : State) (symbol : Option Symbol) (work : Fin k → Option Symbol)
-    (answer : Oracle → Option Symbol) :
-    (machine.withCoin bit).tr state symbol work answer =
-      machine.tr state symbol work answer bit := rfl
-
-/-- Running `withCoin bit` deterministically produces the same `OracleComp` tree as running the
-fair-coin machine with coin program `pure bit`. -/
-theorem runConfigFrom_withCoin (machine : MultiTapePTM k Symbol State Oracle) (bit : Bool)
-    (query : Oracle → List Symbol → OracleComp spec (List Symbol))
-    (fuel : ℕ) (cfg : Config k Symbol State Oracle input) :
-    (machine.withCoin bit).runConfigFrom pure query fuel cfg =
-      machine.runConfigFrom (pure bit) query fuel cfg := by
-  induction fuel generalizing cfg with
-  | zero => rfl
-  | succ fuel ih =>
-    cases hs : cfg.tapes.state with
-    | none => simp [runConfigFrom, MultiTapeMachine.runConfigFrom, hs]
-    | some state =>
-      simp only [runConfigFrom, MultiTapeMachine.runConfigFrom, hs, withCoin_tr,
-        map_pure, pure_bind]
-      cases machine.tr state cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
-          cfg.answerSymbols bit with
-      | step action symbol move => exact ih _
-      | query op next =>
-        exact congrArg (query op (cfg.channels op).queryBuffer >>= ·) (funext fun answer => ih _)
-
-/-- Output-level form of `runConfigFrom_withCoin`. -/
-theorem run_withCoin (machine : MultiTapePTM k Symbol State Oracle) (bit : Bool)
-    (query : Oracle → List Symbol → OracleComp spec (List Symbol))
-    (fuel : ℕ) (input : List Symbol) :
-    (machine.withCoin bit).run pure query fuel input =
-      machine.run (pure bit) query fuel input := by
-  simp only [MultiTapeMachine.run, MultiTapeMachine.runFrom, run, runFrom,
-    MultiTapeMachine.initialConfig, withCoin_initial, runConfigFrom_withCoin]
 
 end MultiTapePTM
 

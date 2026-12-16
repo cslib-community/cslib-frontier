@@ -163,7 +163,7 @@ theorem iff_encoded {program : α → WordQueryComp Operation β} :
       IsOraclePolyTimeOn input encBits (fun a => output <$> program a) := by
   simp only [IsOraclePolyTimeOn, coe_encBits, id_map]
 
-/-- Every encoded output has polynomial length, independently of all oracle replies. -/
+/-- Every encoded output has polynomial length, under every stateless answer function. -/
 theorem length_le {program : α → WordQueryComp Operation β}
     (h : IsOraclePolyTimeOn input output program) :
     ∃ c d : ℕ, ∀ a (answer : Operation × List Bool → List Bool),
