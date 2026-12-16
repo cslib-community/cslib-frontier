@@ -406,7 +406,7 @@ def shamir33ATS :
   toyTagCoalition shamir33Scheme
 
 /-- At `t = n = 3`, `TraceCorrect` and fixed-parameter coalition privacy (`ptsAdvantage = 0`
-against `regularOfCoalitionIndep`, plus `Scheme.FixedParamsPrivate.of_unanimous`) coexist. -/
+against `regularOfCoalitionIndep`) coexist. -/
 theorem shamir33ATS_coexistence
     (A : PTSAdversary (Fin 3) (ZMod 5) (ZMod 5) (Finset (Fin 3) × ZMod 5)) :
     shamir33ATS.TraceCorrect ∧

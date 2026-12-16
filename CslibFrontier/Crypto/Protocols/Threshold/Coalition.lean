@@ -32,8 +32,8 @@ uncorrupted indices from `List.range N`.
 
 * `Cslib.Crypto.Protocols.Threshold.extendCorruptList_nodup`, `.extendCorruptList_lt`,
   `.extendCorruptList_length`: structural properties of the extended coalition list.
-* `Cslib.Crypto.Protocols.Threshold.mem_listToFinsetFin`, `.card_listToFinsetFin`,
-  `.subset_extendCorruptList_finset`: membership, cardinality, and coalition-extension lemmas for
+* `Cslib.Crypto.Protocols.Threshold.card_listToFinsetFin`,
+  `.subset_extendCorruptList_finset`: cardinality and coalition-extension lemmas for
   `listToFinsetFin`.
 * `Cslib.Crypto.Protocols.Threshold.computableInPolyTime_extendCorruptList`,
   `.computableInPolyTime_extendCorruptList_unary`: uniform polynomial-time certificates for binary

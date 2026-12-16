@@ -63,9 +63,8 @@ pp. 952–956), noting the following deviations from the source text:
 * Inheriting `Signature.Scheme` fixes `(Party, threshold)` in the scheme type rather than letting
   adversaries choose `(N, t)` at setup. In particular, `Scheme.FixedParamsPrivate` compares each
   security parameter `κ` against a `κ`-indexed regular scheme `S₁ κ`, so it models fixed-parameter
-  coalition hiding (dropping Definition 22.10's `(N, t)`-hiding requirement, which is why
-  unanimous `t = N` coexistence `FixedParamsPrivate.of_unanimous` holds even when `vk` reveals
-  `N`). Refuting `FixedParamsPrivate` is therefore strictly stronger than refuting `(N, t)`-hiding
+  coalition hiding (dropping Definition 22.10's `(N, t)`-hiding requirement). Refuting
+  `FixedParamsPrivate` is therefore strictly stronger than refuting `(N, t)`-hiding
   PTS privacy at any fixed schedule `(N(κ), t(κ))`.
 * `AccountableScheme.TraceSound` requires `T.threshold ≤ J.card` (allowing traced coalitions of
   size `≥ t` rather than exact size `t`), and `TraceSubsetCorrect` generalizes `TraceCorrect` from
@@ -112,10 +111,9 @@ pp. 952–956), noting the following deviations from the source text:
   `succProbability_thresholdEufCma_le_card_mul`: concrete uniform randomized victim-guessing
   reduction steps from multi-victim framing and gap-secure threshold unforgeability (Attack Game
   22.9) to Attack Game 22.3 under `TraceSound`.
-* `Cslib.Crypto.Protocols.Threshold.Signature.Scheme.ptsAdvantage_regularOfCoalitionIndep_eq_zero`,
-  `Scheme.FixedParamsPrivate.of_coalitionIndep`, `Scheme.FixedParamsPrivate.of_unanimous`:
-  coalition-independent signing and unanimous `t = N` schemes achieve exact advantage `0` in
-  fixed-parameter Attack Game 22.4.
+* `Cslib.Crypto.Protocols.Threshold.Signature.Scheme.ptsAdvantage_regularOfCoalitionIndep_eq_zero`:
+  coalition-independent signing achieves exact advantage `0` in fixed-parameter Attack Game 22.4
+  against `Scheme.regularOfCoalitionIndep`.
 * `AccountableScheme.ptsAdvantage_traceSubsetAdversary_ge`,
   `AccountableScheme.not_fixedParamsPrivate_of_coalition_pair`,
   `AccountableScheme.not_fixedParamsPrivate_of_threshold`: original quantitative accountability vs.
@@ -411,7 +409,7 @@ private theorem mem_map_filterVictimLog [DecidableEq Party]
 
 private theorem eval_runLogWith_toVictimFraming [Fintype Party] [DecidableEq Party]
     (S : Scheme Party VK PKC SK M Share Sig)
-    (corrupt : Finset Party) (sk : Party → SK) (v : Party) (hv : v ∉ corrupt)
+    (corrupt : Finset Party) (sk : Party → SK) (v : Party)
     {α : Type} (prog : ProbOracleComp (fun _ : Party × M => Option Share) α) :
     (ProbComp.eval (prog.runLogWith (signingSharePolicy S corrupt sk))).map
       (fun res => (res.fst, filterVictimLog v res.snd)) =
@@ -500,7 +498,7 @@ private theorem multiVictim_fixed_le_sum [Fintype Party] [Nonempty Party] [Decid
     by_cases hic : i ∈ corrupt
     · simp [corruptKeys, hic, show i ≠ v from fun h => hvnot (h ▸ hic)]
     · simp [corruptKeys, hic]
-  rw [hkeys, ← eval_runLogWith_toVictimFraming T.toScheme corrupt sk v hvnot, PMF.bind_map]
+  rw [hkeys, ← eval_runLogWith_toVictimFraming T.toScheme corrupt sk v, PMF.bind_map]
   rfl
 
 /-- Concrete uniform randomized victim-guessing reduction step (after [BonehShoup2023], Version 0.6,
@@ -591,8 +589,10 @@ Deviations from [BonehShoup2023] Definition 22.9: `(Party κ, (T κ).threshold)`
 security parameter rather than adversary-chosen `(N, t)`; `(Party, VK, PKC, SK, M, Share, Sig)` are
 arbitrary types without fixed polynomial-time encodings or efficiency certificates; `Admissible` is
 an open caller-supplied predicate matching Definition 22.9 only when instantiated with efficient
-adversaries (cited headlines cannot leave `Admissible` open); and `0 < (T κ).threshold ≤
-Fintype.card (Party κ)` is not enforced. -/
+adversaries (cited headlines cannot leave `Admissible` open); `IsEmpty (Party κ₀)` at even a single
+`κ₀` makes `VictimFramingAdversary (Party κ₀) ...` uninhabited and hence makes the entire predicate
+vacuously true across all `κ`; `TraceSound` and correctness are not bundled into the predicate; and
+`0 < (T κ).threshold ≤ Fintype.card (Party κ)` is not enforced. -/
 @[expose] def VictimFramingSecure
     {Party VK PKC SK M Share Sig : ℕ → Type}
     [∀ κ, Fintype (Party κ)] [∀ κ, DecidableEq (Party κ)] [∀ κ, DecidableEq (M κ)]
@@ -847,10 +847,12 @@ printed pp. 941–942 / PDF pp. 955–956): there exists a `κ`-indexed regular 
 such that no admissible public-only adversary distinguishes `S κ` from `S₁ κ` in `ptsExperiment`.
 
 Deviation from [BonehShoup2023] Definition 22.10: fixing `(Party κ, (S κ).threshold)` per security
-parameter with a `κ`-indexed `S₁ κ` drops Definition 22.10's `(N, t)`-hiding requirement — only
-the signing coalition `J` is hidden, not `(N, t)`. Consequently, unanimous `t = N` coexistence
-(`of_unanimous`) holds even if `vk` reveals `N`, while any refutation of `FixedParamsPrivate`
-rules out full `(N, t)`-hiding PTS privacy as well. -/
+parameter with a `κ`-indexed `S₁ κ` drops Definition 22.10's `(N, t)`-hiding requirement (only the
+signing coalition `J` is hidden, not `(N, t)`, so any refutation of `FixedParamsPrivate` rules out
+full `(N, t)`-hiding PTS privacy as well); the existentially quantified regular scheme `S₁` is not
+required to be efficient, satisfy `Cslib.Crypto.Signature.Scheme.Correct`, or share `(S κ).verify`;
+`Admissible` is an open caller-supplied predicate; and `ptsExperiment` accepts `(S κ).threshold ≤
+J.card` rather than only exact `J.card = (S κ).threshold`. -/
 @[expose] def Scheme.FixedParamsPrivate
     {Party VK PKC SK M Share Sig : ℕ → Type} [∀ κ, DecidableEq (Party κ)]
     (S : (κ : ℕ) → Scheme (Party κ) (VK κ) (PKC κ) (SK κ) (M κ) (Share κ) (Sig κ))
@@ -860,48 +862,6 @@ rules out full `(N, t)`-hiding PTS privacy as well. -/
     Game.Indistinguishable
       (fun A κ => ProbComp.eval ((S κ).ptsExperiment (S₁ κ) (A κ) false))
       (fun A κ => ProbComp.eval ((S κ).ptsExperiment (S₁ κ) (A κ) true)) Admissible
-
-/-- Coalition-independent signing distributions (with `Scheme.Correct`) imply `FixedParamsPrivate`
-against every adversary class `Admissible`. -/
-theorem Scheme.FixedParamsPrivate.of_coalitionIndep
-    {Party VK PKC SK M Share Sig : ℕ → Type}
-    [∀ κ, Finite (Party κ)] [∀ κ, DecidableEq (Party κ)] [∀ κ, Inhabited (Sig κ)]
-    {S : (κ : ℕ) → Scheme (Party κ) (VK κ) (PKC κ) (SK κ) (M κ) (Share κ) (Sig κ)}
-    (hcorr : ∀ κ, (S κ).Correct)
-    (hindep : ∀ κ vk pkc sk, (vk, pkc, sk) ∈ (ProbComp.eval (S κ).keyGen).support →
-      ∀ J₀ J₁ : Finset (Party κ), (S κ).threshold ≤ J₀.card → (S κ).threshold ≤ J₁.card → ∀ m,
-        ProbComp.eval ((S κ).signCoalition pkc sk J₀ m) =
-          ProbComp.eval ((S κ).signCoalition pkc sk J₁ m))
-    (Admissible : ((κ : ℕ) → PTSAdversary (Party κ) (VK κ) (M κ) (Sig κ)) → Prop) :
-    Scheme.FixedParamsPrivate S Admissible := by
-  have : ∀ κ, Fintype (Party κ) := fun κ => Fintype.ofFinite (Party κ)
-  refine ⟨fun κ => PKC κ × (Party κ → SK κ), fun κ => (S κ).regularOfCoalitionIndep, fun A _ => ?_⟩
-  have h0 : ∀ κ, Game.advantage
-      (ProbComp.eval ((S κ).ptsExperiment (S κ).regularOfCoalitionIndep (A κ) false))
-      (ProbComp.eval ((S κ).ptsExperiment (S κ).regularOfCoalitionIndep (A κ) true)) = 0 :=
-    fun κ => (S κ).ptsAdvantage_regularOfCoalitionIndep_eq_zero (hcorr κ) (hindep κ) (A κ)
-  simp only [h0]
-  exact negligible_zero
-
-/-- Unanimous `t = N` edge case: when `(S κ).threshold = Fintype.card (Party κ)` so only
-`Finset.univ` is authorized, any correct scheme family satisfies `FixedParamsPrivate Admissible`
-(coalition-hiding privacy for fixed `(Party κ, threshold)`; note this does not assert
-`(N, t)`-hiding if `vk` reveals `N`). -/
-theorem Scheme.FixedParamsPrivate.of_unanimous
-    {Party VK PKC SK M Share Sig : ℕ → Type}
-    [∀ κ, Fintype (Party κ)] [∀ κ, DecidableEq (Party κ)] [∀ κ, Inhabited (Sig κ)]
-    {S : (κ : ℕ) → Scheme (Party κ) (VK κ) (PKC κ) (SK κ) (M κ) (Share κ) (Sig κ)}
-    (hcorr : ∀ κ, (S κ).Correct)
-    (huniv : ∀ κ, (S κ).threshold = Fintype.card (Party κ))
-    (Admissible : ((κ : ℕ) → PTSAdversary (Party κ) (VK κ) (M κ) (Sig κ)) → Prop) :
-    Scheme.FixedParamsPrivate S Admissible := by
-  apply Scheme.FixedParamsPrivate.of_coalitionIndep hcorr
-  intro κ vk pkc sk _ J₀ J₁ h₀ h₁ m
-  have h0' : J₀ = Finset.univ := Finset.eq_univ_of_card J₀
-    (Nat.le_antisymm (Finset.card_le_univ J₀) (huniv κ ▸ h₀))
-  have h1' : J₁ = Finset.univ := Finset.eq_univ_of_card J₁
-    (Nat.le_antisymm (Finset.card_le_univ J₁) (huniv κ ▸ h₁))
-  rw [h0', h1']
 
 /-- **Original quantitative Accountability vs. Privacy Separation (general coalition pair)**: given
 explicit coalitions `J₀ κ, J₁ κ` of size at least `(T κ).threshold` with `(J₀ κ ∩ J₁ κ).card <

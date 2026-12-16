@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.Threshold.Coalition
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
-public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 public import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
@@ -58,7 +57,7 @@ This module provides the word-level uniform strict-PPT layer paired with the typ
 ## Main definitions
 
 * `encCorruptAndState`, `encStaticForgeInput`, `decStaticForgeInput`, `shareQueryDecoder`,
-  `thresholdShareCodec`: prefix-free word codecs.
+  `thresholdShareCodec`: injective framed-pair word encodings/codecs.
 * `WordAccountableScheme`, `WordAccountableScheme.toAccountableScheme`: word-level scheme family
   and typed lifting.
 * `WordStaticForger`, `WordStaticForger.IsPPT`, `WordStaticForger.toTyped`,
@@ -100,12 +99,15 @@ open scoped ENNReal NNReal
 
 section Encodings
 
-/-- Encoded Stage-1 static-forger output `(corrupt, st)` with unary party indices. -/
+/-- Encoded Stage-1 static-forger output `(corrupt, st)` (`encList encUnary` framed via `encProd`,
+trailing `st : List Bool` unframed), with unary party indices. -/
 abbrev encCorruptAndState : List ℕ × List Bool ↪ List Bool :=
   encProd (encList encUnary) encBits
 
 /-- Encoded Stage-2 public input `(st, vk, pkc, otherKeys)` shared by `WordStaticForger` and
-`WordVictimFramingAdversary`. -/
+`WordVictimFramingAdversary`; `st`, `vk`, and `pkc` are framed by nested `encProd`, trailing
+`otherKeys : List (Option (List Bool))` is unframed, and `encSilentOption encBits` encodes `none`
+as `[]` and `some w` as `true :: w`. -/
 abbrev encStaticForgeInput :
     List Bool × List Bool × List Bool × List (Option (List Bool)) ↪ List Bool :=
   encProd encBits (encProd encBits (encProd encBits (encList (encSilentOption encBits))))
@@ -126,13 +128,14 @@ private def decVictimState : PartialDecoder encVictimState :=
     (PartialDecoder.pair (PartialDecoder.ofDecoder Decoder.bits)
       (PartialDecoder.ofDecoder Decoder.unary))
 
-/-- Strict partial decoder for per-party signing-share queries `(i, m)`. -/
+/-- Strict partial decoder for per-party signing-share queries `(i, m)` with unary-encoded party
+indices `i`. -/
 @[expose] def shareQueryDecoder : PartialDecoder (encProd encUnary encBits) :=
   PartialDecoder.pair
     (PartialDecoder.ofDecoder Decoder.unary) (PartialDecoder.ofDecoder Decoder.bits)
 
 /-- Oracle codec embedding typed `(Fin N × List Bool) → Option (List Bool)` signing-share queries
-on the single word channel `Unit`. -/
+with unary-encoded party indices on the single word channel `Unit`. -/
 @[expose] def thresholdShareCodec (N : ℕ) :
     OracleCodec Unit (Fin N × List Bool) (fun _ => Option (List Bool)) where
   encodeQuery q := ((), encProd encUnary encBits (q.1.val, q.2))
@@ -325,12 +328,14 @@ itself (`S.threshold n = 0` is vacuous); and efficiency of `S.numParties`, `S.ke
 Section 22.2.5, Attack Game 22.3 and Definition 22.9, printed p. 940 / PDF p. 954) for a
 word-level scheme against uniform strict-PPT `WordVictimFramingAdversary` adversaries.
 
-Deviations from [BonehShoup2023] Definition 22.9: `S.numParties n` is a fixed schedule in `S`
-rather than adversary-chosen `N`; keys, messages, shares, and signatures use bitstring word
-representations against uniform strict-PPT `WordVictimFramingAdversary` adversaries
-(`WordVictimFramingAdversary.IsPPT`); `wordVictimFramingOracle` encodes each signing-share reply as
-`encSilentOption encBits (some σ)`; and efficiency of `S.numParties`, `S.keyGen`, and
-`S.signShare` and `TraceSound` are not bundled into the predicate itself. -/
+Deviations from [BonehShoup2023] Definition 22.9: `(S.numParties n, S.threshold n)` are fixed
+schedules in `S` rather than adversary-chosen `(N, t)`; `S.numParties n = 0` rejects every
+adversary (returning `false`); the hidden victim index `v` is unary-encoded, and keys, messages,
+shares, and signatures use bitstring word representations against uniform strict-PPT
+`WordVictimFramingAdversary` adversaries (`WordVictimFramingAdversary.IsPPT`);
+`wordVictimFramingOracle` encodes each signing-share reply as `encSilentOption encBits (some σ)`;
+and efficiency of `S.numParties`, `S.keyGen`, and `S.signShare` and `TraceSound` are not bundled
+into the predicate itself. -/
 @[expose] def WordAccountableScheme.VictimFramingSecure (S : WordAccountableScheme) : Prop :=
   Game.Indistinguishable
     (fun B n => ProbComp.eval (S.wordVictimFramingGame B n))
