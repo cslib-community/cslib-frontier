@@ -96,8 +96,7 @@ example :
     have h := hrev.spectralContraction_pow_le_two_mul_distToStationary
       (fun x => by simp [π, uniformOfFintype_apply]) 2
     norm_num [hnorm, hd] at h
-  · change shiftChain.absSpectralGap π = 0
-    linarith [shiftChain.one_sub_absSpectralGap π]
+  · linarith [shiftChain.one_sub_absSpectralGap π]
   · intro μ
     constructor
     · rintro ⟨f, hf, hm, heig⟩

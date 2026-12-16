@@ -182,11 +182,13 @@ variable {V : Type*} (p : CoordinationPayoffs) (G : SimpleGraph V)
 
 /-- Payoff to vertex `v` from choosing old behavior `A` when the set of `B`-adopters is `S`. -/
 noncomputable def payoffA [G.LocallyFinite] (S : Set V) (v : V) : ℝ :=
+  open Classical in
   p.uAA * (((G.neighborFinset v).filter fun w => w ∉ S).card : ℝ) +
     p.uAB * (((G.neighborFinset v).filter fun w => w ∈ S).card : ℝ)
 
 /-- Payoff to vertex `v` from choosing new behavior `B` when the set of `B`-adopters is `S`. -/
 noncomputable def payoffB [G.LocallyFinite] (S : Set V) (v : V) : ℝ :=
+  open Classical in
   p.uBA * (((G.neighborFinset v).filter fun w => w ∉ S).card : ℝ) +
     p.uBB * (((G.neighborFinset v).filter fun w => w ∈ S).card : ℝ)
 

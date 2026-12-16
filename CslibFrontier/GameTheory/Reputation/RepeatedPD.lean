@@ -299,15 +299,15 @@ theorem abs_contPayoff₂_le_two {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1
   abs_discountedPayoff_le hδ₀ hδ₁ fun _ => abs_pdPayoff_le_two _ _
 
 /-- Strategy pair `(σ₁, σ₂)` is a **subgame-perfect Nash equilibrium (SPNE)** at discount factor
-`δ ∈ [0, 1)` if neither player can strictly increase their continuation payoff after any finite public
-history `h` [FriedmanResnickSami2007, §27.2, p. 681]. -/
+`δ ∈ [0, 1)` if neither player can strictly increase their continuation payoff after any finite
+public history `h` [FriedmanResnickSami2007, §27.2, p. 681]. -/
 def IsSPNE (δ : ℝ) (σ₁ σ₂ : PDStrategy) : Prop :=
   δ ∈ Set.Ico (0 : ℝ) 1 ∧
   (∀ h : PDHistory, ∀ σ₁' : PDStrategy, contPayoff₁ δ σ₁' σ₂ h ≤ contPayoff₁ δ σ₁ σ₂ h) ∧
     ∀ h : PDHistory, ∀ σ₂' : PDStrategy, contPayoff₂ δ σ₁ σ₂' h ≤ contPayoff₂ δ σ₁ σ₂ h
 
-/-- For `δ ∈ [0, 1)`, absence of profitable one-shot deviations for both players at every finite public history `h`
-[FriedmanResnickSami2007, §27.2, p. 681]. -/
+/-- For `δ ∈ [0, 1)`, neither player has a profitable one-shot deviation at any finite public
+history `h` [FriedmanResnickSami2007, §27.2, p. 681]. -/
 @[expose] def NoOneShotDev (δ : ℝ) (σ₁ σ₂ : PDStrategy) : Prop :=
   δ ∈ Set.Ico (0 : ℝ) 1 ∧
   (∀ h : PDHistory, ∀ a : PDAction,

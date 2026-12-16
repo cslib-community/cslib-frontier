@@ -314,7 +314,7 @@ private theorem renyiDiv_bernoulli_exact_and_off_support :
   have hdiv : renyiDiv 2 (coin threeQuarterProb) (coin quarterProb) =
       ENNReal.ofReal (Real.log (7 / 3)) := by
     have h73 : (7 / 3 : ℝ≥0∞) ≠ ⊤ := ENNReal.div_ne_top (by norm_num) (by norm_num)
-    rw [renyiDiv_of_ne_top one_lt_two (hmom.trans_ne h73), hmom]
+    rw [renyiDiv_of_ne_top (hmom.trans_ne h73), hmom]
     have htr : ((7 / 3 : ℝ≥0∞)).toReal = 7 / 3 := by norm_num
     rw [htr, show (2 : ℝ) - 1 = 1 by norm_num, div_one]
   have htop : renyiDiv 2 (_root_.PMF.pure true) (_root_.PMF.pure false) = ⊤ := by

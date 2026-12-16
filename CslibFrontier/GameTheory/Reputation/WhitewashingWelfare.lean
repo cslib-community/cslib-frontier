@@ -286,8 +286,7 @@ theorem isSPNE_grimK_iff {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) (k : �
 `1 / 2` ([FriedmanResnickSami2007, §27.2, p. 681]). -/
 theorem half_lt_of_isSPNE_grimK {δ : ℝ} {k : ℕ}
     (h : IsSPNE δ (grimK k) (grimK k)) : 1 / 2 < δ := by
-  rcases h with ⟨⟨hδ₀, hδ₁⟩, hdev⟩
-  have h : IsSPNE δ (grimK k) (grimK k) := ⟨⟨hδ₀, hδ₁⟩, hdev⟩
+  obtain ⟨hδ₀, hδ₁⟩ := ((isSPNE_iff_noOneShotDev _ _).mp h).1
   have hle := (isSPNE_grimK_iff hδ₀ hδ₁ k).mp h
   have hpos : 0 < δ := by
     by_contra hle0
@@ -302,10 +301,9 @@ theorem half_lt_of_isSPNE_grimK {δ : ℝ} {k : ℕ}
 theorem not_isSPNE_grimK_one {δ : ℝ} :
     ¬ IsSPNE δ (grimK 1) (grimK 1) := by
   intro h
-  rcases h with ⟨⟨hδ₀, hδ₁⟩, hdev⟩
-  have h : IsSPNE δ (grimK 1) (grimK 1) := ⟨⟨hδ₀, hδ₁⟩, hdev⟩
+  obtain ⟨hδ₀, hδ₁⟩ := ((isSPNE_iff_noOneShotDev _ _).mp h).1
   have h := (isSPNE_grimK_iff hδ₀ hδ₁ 1).mp h
-  simp only [Nat.reduceAdd]
+  simp only [Nat.reduceAdd] at h
   nlinarith [h, sq_pos_of_pos (sub_pos.mpr hδ₁)]
 
 /-! ### Finite-state stationary Markov repeated-game framework -/

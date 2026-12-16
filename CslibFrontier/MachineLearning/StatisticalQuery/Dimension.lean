@@ -536,7 +536,7 @@ theorem tfae_polynomiallyBounded_sqDim {X : ℕ → Type} [∀ n, Fintype (X n)]
       ⟨hA.1, fun c hc answer hanswer => (hA.2 c hc answer hanswer).trans (le_max_left _ _)⟩
     have hετ : 1 / P ≤ 1 - 2 * max (1 / 2 - 1 / P) 0 := by
       have : 1 / P ≤ 1 := div_le_one_of_le₀ hP1 (by linarith)
-      rcases max_cases (1 / 2 - 1 / P) 0 with ⟨h, -⟩ | ⟨h, -⟩ <;> rw [h] <;> linarith
+      rcases max_cases (1 / 2 - 1 / P) 0 with ⟨h, -⟩ | ⟨h, -⟩ <;> rw [h] <;> linarith [hA.1]
     have hbound := hA'.sqDimOneSided_mul_sq_le hAq (le_max_right _ _) hετ
     rw [one_div_pow, mul_one_div, div_le_iff₀ (by positivity), hP] at hbound
     exact_mod_cast hbound

@@ -120,7 +120,7 @@ example : corr (PMF.uniformOfFintype (Fin 3 → Bool)) (parityOn {0}) (parityOn 
 /-- The statistical query dimension bound for the `2 ^ n` parities, which have pairwise correlation
 `0 ≤ 1 / 2 ^ n`: exact learning from `q` queries of tolerance `τ` needs `2 ^ n τ ^ 2 - 1 ≤ 2 q`. -/
 example (n : ℕ) (hn : 1 ≤ n) (A : Algorithm (Fin n → Bool)) (q : ℕ) (hq : A.IsQueryBounded q)
-    (τ : ℝ) (hτ : 0 ≤ τ)
+    (τ : ℝ)
     (hA : LearnsStateless A (PMF.uniformOfFintype (Fin n → Bool)) {f | ∃ S, f = parityOn S} τ 0) :
     (2 : ℝ) ^ n * τ ^ 2 - 1 ≤ 2 * q := by
   have hcard : Fintype.card (Finset (Fin n)) = 2 ^ n := by
@@ -139,7 +139,7 @@ example (n : ℕ) (hn : 1 ≤ n) (A : Algorithm (Fin n → Bool)) (q : ℕ) (hq 
 /-- The statistical query dimension bound with accuracy `τ` for the `2 ^ n` parities: learning them
 with error `(1 - τ) / 2` from `q` queries of tolerance `τ` needs `2 ^ n τ ^ 2 - 1 ≤ 2 q + 1`. -/
 example (n : ℕ) (A : Algorithm (Fin n → Bool)) (q : ℕ) (hq : A.IsQueryBounded q)
-    (τ : ℝ) (hτ : 0 ≤ τ) (hτ1 : τ ≤ 1)
+    (τ : ℝ) (hτ1 : τ ≤ 1)
     (hA : LearnsStateless A (PMF.uniformOfFintype (Fin n → Bool)) {f | ∃ S, f = parityOn S} τ
       ((1 - τ) / 2)) :
     (2 : ℝ) ^ n * τ ^ 2 - 1 ≤ 2 * q + 1 := by
