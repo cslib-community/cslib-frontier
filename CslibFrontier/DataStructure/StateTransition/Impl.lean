@@ -28,8 +28,10 @@ For deterministic specifications (`[D.HasStepFn f]`), `StateTransitionImpl.ofFn`
 
 * `Execution`: one native operation with typed answer and execution evidence.
 * `Executes`: sequential adaptive execution, retaining native evidence in order.
-* `StateTransitionImpl`: angelic representation simulation and existence without resource
-  assumptions.
+* `StateTransitionImpl`: angelic simulation relative to a representation relation, which may
+  be empty. Existence of this record alone gives no initial execution.
+* `StateTransitionImpl.RealizableFrom`: implementation existence with a represented initial
+  state. Use `RealizableFrom.exists_run` to obtain an execution from that state.
 * `StateTransitionImpl.ofFn`: constructor for deterministic specifications (`[D.HasStepFn f]`).
 
 ## Main results
@@ -64,7 +66,9 @@ inductive Executes (exec : Execution S C τ) : S.FreeM α → C → α → C →
       exec c o a c' trace → Executes exec (k a) c' b c'' traces →
       Executes exec (.liftBind o k) c b c'' (trace :: traces)
 
-/-- Angelic semantic implementation of a relational specification `D : StateTransitionSpec`:
+/-- Angelic simulation of a relational specification `D : StateTransitionSpec`. Both obligations
+are conditional on `rep`. For existence from a given state use `StateTransitionImpl.RealizableFrom`.
+
 * `total`: every represented state and admissible operation admits a native execution;
 * `correct`: every native execution from a represented state on an admissible operation realizes
   *some* permitted abstract post-state `s'` with `D.step s o s' a ∧ rep s' c'`. -/
@@ -129,6 +133,22 @@ theorem exists_demonic (p : D.Client α) {s : D.State} {c : C} (hr : R.rep s c)
       ih res hr₁ (hv_k s₁ res hstep)
     exact ⟨b, c₂, trace :: traces, s₂, ⟨o, res, s₁⟩ :: tr,
       .call ho hes, .liftBind o k res hv_o hstep hrun, hr₂, congrArg (· + 1) hlen⟩
+
+/-- There is an implementation of `D` by `exec` relating the prescribed initial states.
+An empty representation relation cannot witness this property. -/
+def RealizableFrom (D : StateTransitionSpec.{u, v, w}) (exec : Execution D C τ)
+    (s : D.State) (c : C) : Prop :=
+  ∃ impl : StateTransitionImpl D exec, impl.rep s c
+
+/-- An admissible client can run from the specified pair, and the resulting pair is again
+a valid starting point for an implementation of the same specification. -/
+theorem RealizableFrom.exists_run {s : D.State} {c : C} (h : RealizableFrom D exec s c)
+    (p : D.Client α) (hv : D.DemonicValid s p) :
+    ∃ a c' traces s' tr, Executes exec p c a c' traces ∧
+      D.ClientRun s p a s' tr ∧ RealizableFrom D exec s' c' ∧ traces.length = tr.length := by
+  obtain ⟨impl, hr⟩ := h
+  obtain ⟨a, c', traces, s', tr, he, hrun, hr', hlen⟩ := impl.exists_demonic p hr hv
+  exact ⟨a, c', traces, s', tr, he, hrun, ⟨impl, hr'⟩, hlen⟩
 
 section HasStepFn
 
