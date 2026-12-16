@@ -557,10 +557,10 @@ Non-vacuity witnesses for `Cslib.Crypto.Protocols.ThresholdPRF`:
    concrete input-reading `ThresholdPRFWordAdversary.IsOraclePPT` witness, game unfolding checks
    (`thresholdPRFWordRealGame` / `thresholdPRFWordIdealGame`), and
    `DDH.indistinguishable_thresholdPRFWord` instantiation for `(2, 3)`.
-3. **Concrete word-level threshold DDH-PRF bounds and sharpness witnesses
+3. **Concrete word-level threshold DDH-PRF bounds and attack witnesses
    (`ThresholdPRF.Concrete`):** `< 1` error regime and monotonicity, finite-control
-   `WithinDDHControl` transfers (`exists_query_poly_bound`), Schnorr-group `(23, 11, 2)`
-   over-threshold coalition break (`≥ 10 / 11`), and `(order d)⁻¹` zero-hash sharpness (`10 / 121`).
+   `WithinDDHControl` transfers, Schnorr-group `(23, 11, 2)` over-threshold coalition break
+   (`≥ 10 / 11`), and fixed-group zero-hash lower-bound and refutation witness (`10 / 121`).
 -/
 
 section
@@ -724,60 +724,82 @@ example :
         thresholdPRFWordError 2 4 8 (1 / 4) (1 / 4) :=
   ⟨thresholdPRFWordError_lt_one (by norm_num) (by norm_num),
     thresholdPRFWordError_mono (by norm_num) (by norm_num) (by norm_num)
-      (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)
-      (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)⟩
+      (by
+        rw [← NNReal.coe_le_coe]
+        push_cast
+        norm_num)
+      (by
+        rw [← NNReal.coe_le_coe]
+        push_cast
+        norm_num)⟩
 
-/-- External `module` check on `advantage_thresholdPRFWord_le_of_queryBounded_ddhControlWithin`,
-`advantage_thresholdPRFWord_le_of_ddhControlWithin`, and `exists_query_poly_bound` for a
-`(2, 3)` static-corruption schedule under finite-control `WithinDDHControl`. -/
-example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
-    (εDDH : ℕ → ControlTime.ControlProfile → ℝ≥0)
-    (hDDH : Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
-      F.WithinDDHControl εDDH)
-    (A : ThresholdPRFWordAdversary F) (hA : A.IsOraclePPT)
-    (hq : ∀ inp, Cslib.ProbOracleComp.IsQueryBounded (A inp) 2) :
-    (∃ C deg : ℕ, ∀ n d, ∀ inp : ThresholdPRFWordInput F,
-      inp.secParam = n → inp.groupParameters = d →
-      inp.corruptShares.length = ([1] : List ℕ).length →
-      (∀ c ∈ inp.corruptShares, c < F.order d) →
-      inp.verificationKeys.length = ([1, 2, 3] : List ℕ).length →
-      (∀ vk ∈ inp.verificationKeys, vk ∈ Set.range (F.encode d)) →
-      Cslib.ProbOracleComp.IsQueryBounded (A inp) (C * (n + (F.encDesc d).length + 1) ^ deg)) ∧
-    (∃ B B₀ : ControlTime.ControlProfile,
-      Cslib.PolynomiallyBounded B.profile ∧
+/-- External `module` check on `advantage_thresholdPRFWord_le_of_queryBounded_ddhControlWithin`
+and `advantage_thresholdPRFWord_le_of_ddhControlWithin` for a `(2, 3)` static-corruption schedule
+under finite-control `WithinDDHControl` (with hoisted `B₀` and `B`). -/
+example (F : PrimeOrderGroupFamily) :
+    (∃ B₀ : ControlTime.ControlProfile,
       Cslib.PolynomiallyBounded B₀.profile ∧
-      (∀ n, F.WithinDDHControl n B
-        (thresholdPRFToDDHWord F (fun _ => [1, 2, 3]) (fun _ => [1]) A)) ∧
-      ∀ n, Game.advantage
-        (thresholdPRFWordRealGame F setup (fun _ => [1, 2, 3]) (fun _ => 1) (fun _ => [1]) A n)
-        (thresholdPRFWordIdealGame F setup (fun _ => [1, 2, 3]) (fun _ => 1) (fun _ => [1]) A n) ≤
-        thresholdPRFWordError 2 0 n (2 * εDDH n B₀) (εDDH n B)) ∧
-    (∃ C K deg : ℕ, ∃ B B₀ : ControlTime.ControlProfile,
-      Cslib.PolynomiallyBounded B.profile ∧
+      (∀ n, F.WithinDDHControl n B₀ (PrimeOrderGroupFamily.ddhZeroDistinguisher F)) ∧
+      ∀ (A : ThresholdPRFWordAdversary F), A.IsOraclePPT →
+        ∃ B : ControlTime.ControlProfile,
+          Cslib.PolynomiallyBounded B.profile ∧
+          (∀ n, F.WithinDDHControl n B
+            (thresholdPRFToDDHWord F (fun _ => [1, 2, 3]) (fun _ => [1]) A)) ∧
+          ∀ (setup : ℕ → PMF F.Desc) (εDDH : ℕ → ControlTime.ControlProfile → ℝ≥0),
+            Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
+              F.WithinDDHControl εDDH →
+            (∀ inp, Cslib.ProbOracleComp.IsQueryBounded (A inp) 2) →
+            ∀ n, Game.advantage
+              (thresholdPRFWordRealGame F setup
+                (fun _ => [1, 2, 3]) (fun _ => 1) (fun _ => [1]) A n)
+              (thresholdPRFWordIdealGame F setup
+                (fun _ => [1, 2, 3]) (fun _ => 1) (fun _ => [1]) A n) ≤
+              thresholdPRFWordError 2 0 n (2 * εDDH n B₀) (εDDH n B)) ∧
+    (∃ B₀ : ControlTime.ControlProfile,
       Cslib.PolynomiallyBounded B₀.profile ∧
-      (∀ n, F.WithinDDHControl n B
-        (thresholdPRFToDDHWord F (fun _ => [1, 2, 3]) (fun _ => [1]) A)) ∧
-      ∀ n, Game.advantage
-        (thresholdPRFWordRealGame F setup (fun _ => [1, 2, 3]) (fun _ => 1) (fun _ => [1]) A n)
-        (thresholdPRFWordIdealGame F setup (fun _ => [1, 2, 3]) (fun _ => 1) (fun _ => [1]) A n) ≤
-        thresholdPRFWordError (C * K * (n + 1) ^ deg) 0 n (2 * εDDH n B₀) (εDDH n B)) := by
+      (∀ n, F.WithinDDHControl n B₀ (PrimeOrderGroupFamily.ddhZeroDistinguisher F)) ∧
+      ∀ (A : ThresholdPRFWordAdversary F), A.IsOraclePPT →
+        ∃ C deg : ℕ, ∃ B : ControlTime.ControlProfile,
+          Cslib.PolynomiallyBounded B.profile ∧
+          (∀ n, F.WithinDDHControl n B
+            (thresholdPRFToDDHWord F (fun _ => [1, 2, 3]) (fun _ => [1]) A)) ∧
+          ∀ (setup : ℕ → PMF F.Desc) (εDDH : ℕ → ControlTime.ControlProfile → ℝ≥0),
+            Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
+              F.WithinDDHControl εDDH →
+            ∀ n, Game.advantage
+              (thresholdPRFWordRealGame F setup
+                (fun _ => [1, 2, 3]) (fun _ => 1) (fun _ => [1]) A n)
+              (thresholdPRFWordIdealGame F setup
+                (fun _ => [1, 2, 3]) (fun _ => 1) (fun _ => [1]) A n) ≤
+              thresholdPRFWordError (C * (n + 1) ^ deg) 0 n (2 * εDDH n B₀) (εDDH n B)) := by
   have hc1 : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : F.Desc => ([1, 2, 3] : List ℕ))
       F.encDesc (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat) :=
     Turing.MultiTapeTM.ComputableInPolyTime.const [1, 2, 3]
   have hc2 : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : F.Desc => ([1] : List ℕ))
       F.encDesc (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat) :=
     Turing.MultiTapeTM.ComputableInPolyTime.const [1]
-  have hvalid : ∀ n, ∀ d ∈ (setup n).support,
+  have hvalid : ∀ (setup : ℕ → PMF F.Desc) n, ∀ d ∈ (setup n).support,
       ([1] : List ℕ).length = 1 ∧
       (∀ x ∈ ([1] : List ℕ), (x : ZMod (F.order d)) ≠ 0) ∧
       (([1] : List ℕ).map (Nat.cast : ℕ → ZMod (F.order d))).Nodup := by
-    intro _ d _
+    intro _ _ d _
     have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-    exact ⟨rfl, fun x hx => by rcases List.mem_singleton.mp hx with rfl; simp, by simp⟩
-  refine ⟨exists_query_poly_bound F hc1 hc2 hA, ?_, ?_⟩
-  · exact advantage_thresholdPRFWord_le_of_queryBounded_ddhControlWithin hDDH hc1 hc2 hvalid hA
-      (fun _ _ _ inp _ _ _ _ _ _ => hq inp) (fun _ _ _ => Nat.zero_le _)
-  · exact advantage_thresholdPRFWord_le_of_ddhControlWithin hDDH hc1 hc2 hvalid hA
+    refine ⟨rfl, fun x hx => ?_, by simp⟩
+    rcases List.mem_singleton.mp hx with rfl
+    simp
+  constructor
+  · obtain ⟨B₀, hB₀, hwB₀, hmain⟩ :=
+      advantage_thresholdPRFWord_le_of_queryBounded_ddhControlWithin (F := F)
+    refine ⟨B₀, hB₀, hwB₀, fun A hA => ?_⟩
+    obtain ⟨B, hB, hwB, hbound⟩ := hmain hc1 hc2 hA
+    exact ⟨B, hB, hwB, fun setup εDDH hDDH hq n =>
+      hbound hDDH (hvalid setup) (fun _ _ _ inp _ _ _ _ _ _ => hq inp)
+        (fun _ _ _ => Nat.zero_le _) n⟩
+  · obtain ⟨B₀, hB₀, hwB₀, hmain⟩ :=
+      advantage_thresholdPRFWord_le_of_ddhControlWithin (F := F)
+    refine ⟨B₀, hB₀, hwB₀, fun A hA => ?_⟩
+    obtain ⟨C, deg, B, hB, hwB, hbound⟩ := hmain hc1 hc2 hA
+    exact ⟨C, deg, B, hB, hwB, fun setup εDDH hDDH n => hbound hDDH (hvalid setup) n⟩
 
 /-- Concrete Schnorr-group `(23, 11, 2)` over-threshold coalition break (`threshold = 1`,
 `corrupt = [1, 2]`, `iStar = 3`): `thresholdPRFOverThresholdDistinguisher` uses at most `2`
@@ -849,10 +871,10 @@ example :
   rw [htsum, ← hval] at hsub
   exact hsub
 
-/-- Concrete Schnorr-group `(23, 11, 2)` zero-hash sharpness witness under a valid `(2, 3)`
-corruption (`threshold = 1`, `corrupt = [1]`, `iStar = 3`): `thresholdPRFZeroHashDistinguisher`
-makes at most `2` queries, is uniform strict oracle-PPT, achieves exact advantage `10 / 121`, and
-refutes fixed-group asymptotic security. -/
+/-- Concrete Schnorr-group `(23, 11, 2)` zero-hash lower-bound and refutation witness under a
+valid `(2, 3)` corruption (`threshold = 1`, `corrupt = [1]`, `iStar = 3`):
+`thresholdPRFZeroHashDistinguisher` makes at most `2` queries, is uniform strict oracle-PPT,
+achieves exact advantage `10 / 121`, and refutes fixed-group asymptotic security. -/
 example :
     let d : schnorrGroups.Desc :=
       ⟨23, 11, 2, by decide, by decide, by decide, by decide, by decide⟩
@@ -886,7 +908,7 @@ example :
       (Turing.MultiTapeTM.ComputableInPolyTime.const 3),
     fun n => ?_,
     not_indistinguishable_thresholdPRFWord_of_fixedGroup schnorrGroups d parties corrupt threshold
-      iStar (Turing.MultiTapeTM.ComputableInPolyTime.const 3) (by decide) hinot⟩
+      3 (by decide) hinot⟩
   rw [advantage_thresholdPRFWord_zeroHash_pure schnorrGroups d parties corrupt threshold iStar n
     (by decide) hinot, hord]
   rw [← NNReal.coe_inj]
