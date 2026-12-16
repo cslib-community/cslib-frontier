@@ -51,73 +51,41 @@ open Cslib.Query.MinimumSpanningForest
 @[expose] def edgePairNat {n : ℕ} (e : IndexedEdge n) : ℕ × ℕ :=
   if e.u.val < e.v.val then (e.u.val, e.v.val) else (e.v.val, e.u.val)
 
-/-- First component of `edgePairNat e` equals `min e.u.val e.v.val`. -/
-@[scoped grind =] theorem edgePairNat_fst {n : ℕ} (e : IndexedEdge n) :
+@[local grind =] private theorem edgePairNat_fst {n : ℕ} (e : IndexedEdge n) :
     (edgePairNat e).1 = min e.u.val e.v.val := by
   dsimp only [edgePairNat]; split_ifs <;> omega
 
-/-- Second component of `edgePairNat e` equals `max e.u.val e.v.val`. -/
-@[scoped grind =] theorem edgePairNat_snd {n : ℕ} (e : IndexedEdge n) :
+@[local grind =] private theorem edgePairNat_snd {n : ℕ} (e : IndexedEdge n) :
     (edgePairNat e).2 = max e.u.val e.v.val := by
   dsimp only [edgePairNat]; split_ifs <;> omega
 
 private def weightedPairNat {n : ℕ} (e : WeightedEdge n ℕ) : ℕ × ℕ :=
   if e.u.val < e.v.val then (e.u.val, e.v.val) else (e.v.val, e.u.val)
 
-@[local simp, local grind =]
-private theorem weightedPairNat_toWeighted {n : ℕ} (e : IndexedEdge n) :
-    weightedPairNat e.toWeighted = edgePairNat e := rfl
-
 private theorem sym2_eq_iff_edgePairNat_eq {n : ℕ} {e₁ e₂ : IndexedEdge n} :
     s(e₁.u, e₁.v) = s(e₂.u, e₂.v) ↔ edgePairNat e₁ = edgePairNat e₂ := by
   simp only [Sym2.eq_iff, Prod.ext_iff, Fin.ext_iff]; grind
 
 /-- Strict co-lexicographic order on endpoint pairs, matching `allPairs n`. -/
-@[expose] def pairOrderLT (p₁ p₂ : ℕ × ℕ) : Prop :=
+@[expose, local grind] def pairOrderLT (p₁ p₂ : ℕ × ℕ) : Prop :=
   p₁.2 < p₂.2 ∨ (p₁.2 = p₂.2 ∧ p₁.1 < p₂.1)
-
-/-- Characterization of `pairOrderLT` for `grind`. -/
-@[scoped grind =] theorem pairOrderLT_iff (p₁ p₂ : ℕ × ℕ) :
-    pairOrderLT p₁ p₂ ↔ p₁.2 < p₂.2 ∨ (p₁.2 = p₂.2 ∧ p₁.1 < p₂.1) := Iff.rfl
 
 /-- Endpoint pair `(r 0, r 1)` stored in a 3-word normalized edge row. -/
 abbrev rowPair (r : Fin 3 → ℕ) : ℕ × ℕ := (r 0, r 1)
 
 /-- Strict order on 3-word normalized edge rows: `pairOrderLT` on `(r 0, r 1)`, breaking ties by
 original edge index `r 2`. -/
-@[expose] def pairIdxLT (r₁ r₂ : Fin 3 → ℕ) : Prop :=
+@[expose, local grind] def pairIdxLT (r₁ r₂ : Fin 3 → ℕ) : Prop :=
   pairOrderLT (r₁ 0, r₁ 1) (r₂ 0, r₂ 1) ∨ ((r₁ 0, r₁ 1) = (r₂ 0, r₂ 1) ∧ r₁ 2 < r₂ 2)
-
-/-- Characterization of `pairIdxLT` for `grind`. -/
-@[scoped grind =] theorem pairIdxLT_iff (r₁ r₂ : Fin 3 → ℕ) :
-    pairIdxLT r₁ r₂ ↔
-      pairOrderLT (r₁ 0, r₁ 1) (r₂ 0, r₂ 1) ∨ ((r₁ 0, r₁ 1) = (r₂ 0, r₂ 1) ∧ r₁ 2 < r₂ 2) :=
-  Iff.rfl
 
 /-- 3-word normalized row `![min u v, max u v, i]` for edge `e` at index `i`. -/
 @[expose] def edgeRow {n : ℕ} (e : IndexedEdge n) (i : ℕ) : Fin 3 → ℕ :=
   ![(edgePairNat e).1, (edgePairNat e).2, i]
 
-/-- Column `0` of `edgeRow e i` is `(edgePairNat e).1`. -/
-@[simp, scoped grind =] theorem edgeRow_zero {n : ℕ} (e : IndexedEdge n) (i : ℕ) :
-    edgeRow e i 0 = (edgePairNat e).1 := rfl
-
-/-- Column `1` of `edgeRow e i` is `(edgePairNat e).2`. -/
-@[simp, scoped grind =] theorem edgeRow_one {n : ℕ} (e : IndexedEdge n) (i : ℕ) :
-    edgeRow e i 1 = (edgePairNat e).2 := rfl
-
-/-- Column `2` of `edgeRow e i` is `i`. -/
-@[simp, scoped grind =] theorem edgeRow_two {n : ℕ} (e : IndexedEdge n) (i : ℕ) :
-    edgeRow e i 2 = i := rfl
-
 /-- Non-loop normalized edge rows from the first `k` entries of `es`. -/
 @[expose] def prepRows {n : ℕ} (es : List (IndexedEdge n)) (k : ℕ) : List (Fin 3 → ℕ) :=
   ((List.finRange es.length).take k).filterMap fun i =>
     if es[i.val].u = es[i.val].v then none else some (edgeRow es[i.val] i.val)
-
-/-- `prepRows` over `0` edges is empty. -/
-@[simp, scoped grind =] theorem prepRows_zero {n : ℕ} (es : List (IndexedEdge n)) :
-    prepRows es 0 = [] := rfl
 
 /-- One-step recurrence for `prepRows`. -/
 theorem prepRows_succ {n : ℕ} (es : List (IndexedEdge n)) {k : ℕ} (hk : k < es.length) :
@@ -136,8 +104,6 @@ theorem prepRows_length_le {n : ℕ} (es : List (IndexedEdge n)) (k : ℕ) :
     (prepRows es k).length ≤ k :=
   (List.length_filterMap_le _ _).trans (by simp)
 
-scoped grind_pattern prepRows_length_le => (prepRows es k).length
-
 /-- Full `prepRows es es.length` is strictly increasing in edge index column `2`. -/
 theorem prepRows_pairwise_idx {n : ℕ} (es : List (IndexedEdge n)) :
     (prepRows es es.length).Pairwise (fun r₁ r₂ => r₁ 2 < r₂ 2) := by
@@ -154,7 +120,10 @@ theorem prepRows_mem {n : ℕ} {es : List (IndexedEdge n)} {r : Fin 3 → ℕ}
   rw [prepRows, List.take_of_length_le (by simp), List.mem_filterMap] at hr
   obtain ⟨i, _, hfi⟩ := hr
   split_ifs at hfi with heq; cases hfi
-  exact ⟨i.isLt, heq, rfl, by grind [Fin.val_ne_of_ne heq]⟩
+  refine ⟨i.isLt, heq, rfl, ?_⟩
+  change (edgePairNat es[i.val]).1 < (edgePairNat es[i.val]).2 ∧
+    (edgePairNat es[i.val]).1 < n ∧ (edgePairNat es[i.val]).2 < n
+  grind [Fin.val_ne_of_ne heq]
 
 /-- Every non-loop edge `i` appears as `edgeRow es[i] i` in `prepRows es es.length`. -/
 theorem mem_prepRows_of_ne {n : ℕ} {es : List (IndexedEdge n)}
@@ -188,7 +157,6 @@ private theorem weighted_match_iff {n : ℕ} {p : Fin n × Fin n} (hp : p.1.val 
     ((if e.toWeighted.u.val < e.toWeighted.v.val then (e.toWeighted.u, e.toWeighted.v)
       else (e.toWeighted.v, e.toWeighted.u)) = p) ↔
       (e.u ≠ e.v ∧ edgePairNat e = (p.1.val, p.2.val)) := by
-  simp only [IndexedEdge.toWeighted_u, IndexedEdge.toWeighted_v]
   split_ifs <;> simp only [Prod.ext_iff, Fin.ext_iff, ne_eq] <;> grind
 
 private theorem isPairMin_cons_zero {n : ℕ} {e : IndexedEdge n} {rest : List (IndexedEdge n)}
@@ -199,7 +167,7 @@ private theorem isPairMin_cons_zero {n : ℕ} {e : IndexedEdge n} {rest : List (
   ⟨he.1, he.2, fun j hj1 hj2 => by
     cases j using Fin.cases with
     | zero => exact .inr ⟨rfl, le_rfl⟩
-    | succ j' => have := hle j' hj1 hj2; grind⟩
+    | succ j' => exact (Nat.lt_or_eq_of_le (hle j' hj1 hj2)).imp id fun h => ⟨h, Nat.zero_le _⟩⟩
 
 private theorem isPairMin_cons_succ {n : ℕ} {e : IndexedEdge n} {rest : List (IndexedEdge n)}
     {p : ℕ × ℕ} {q' : Fin rest.length} (hq' : IsPairMin rest p q')
@@ -207,8 +175,8 @@ private theorem isPairMin_cons_succ {n : ℕ} {e : IndexedEdge n} {rest : List (
     IsPairMin (e :: rest) p q'.succ :=
   ⟨hq'.1, hq'.2.1, fun j hj1 hj2 => by
     cases j using Fin.cases with
-    | zero => grind
-    | succ j' => have := hq'.2.2 j' hj1 hj2; grind⟩
+    | zero => exact hhead.elim (fun h => absurd ⟨hj1, hj2⟩ h) .inl
+    | succ j' => exact (hq'.2.2 j' hj1 hj2).imp id fun ⟨h1, h2⟩ => ⟨h1, Nat.succ_le_succ h2⟩⟩
 
 private theorem minFoldPair_eq_none_iff {n : ℕ} {p : Fin n × Fin n} (hp : p.1.val < p.2.val) :
     ∀ es : List (IndexedEdge n),
@@ -301,15 +269,22 @@ private theorem eq_dedupSimpleEdges_of_pairMin {n : ℕ} {es : List (IndexedEdge
     fun p₁ p₂ ⟨hp₁, hp₂, hlt⟩ ew₁ hew₁ ew₂ hew₂ => by
       obtain ⟨q₁, hq₁, rfl⟩ := (minFoldPair_eq_some_iff hp₁ es ew₁).mp hew₁
       obtain ⟨q₂, hq₂, rfl⟩ := (minFoldPair_eq_some_iff hp₂ es ew₂).mp hew₂
-      dsimp only [wLT]; simp only [weightedPairNat_toWeighted]; grind [hq₁.2.1, hq₂.2.1]
-  have hnd₁ : L₁.Nodup := hpw₁.imp fun h he => by subst he; grind
-  have hnd₂ : L₂.Nodup := hpw₂.imp fun h he => by subst he; grind
+      change pairOrderLT (edgePairNat es[q₁.val]) (edgePairNat es[q₂.val])
+      rwa [hq₁.2.1, hq₂.2.1]
+  have hnd₁ : L₁.Nodup := hpw₁.imp fun h he => by grind only [pairOrderLT]
+  have hnd₂ : L₂.Nodup := hpw₂.imp fun h he => by grind only [pairOrderLT]
   have hmem : ∀ ew, ew ∈ L₁ ↔ ew ∈ L₂ := fun ew => ⟨fun h => by
       obtain ⟨q, hq, rfl⟩ := List.mem_map.mp h
       have hmin_q := hmin q hq
-      let a : Fin n := ⟨(edgePairNat es[q.val]).1, by grind⟩
-      let b : Fin n := ⟨(edgePairNat es[q.val]).2, by grind⟩
-      have hab : a.val < b.val := by grind [Fin.val_ne_of_ne hmin_q.1]
+      let a : Fin n := ⟨(edgePairNat es[q.val]).1,
+        edgePairNat_fst es[q.val] ▸ lt_of_le_of_lt (Nat.min_le_left _ _) (Fin.isLt _)⟩
+      let b : Fin n := ⟨(edgePairNat es[q.val]).2,
+        edgePairNat_snd es[q.val] ▸ max_lt (Fin.isLt _) (Fin.isLt _)⟩
+      have hab : a.val < b.val := by
+        have hne := Fin.val_ne_of_ne hmin_q.1
+        dsimp only [a, b]
+        rw [edgePairNat_fst, edgePairNat_snd]
+        omega
       rw [hL2_eq, List.mem_filterMap]
       exact ⟨(a, b), mem_allPairs_iff.mpr hab,
         (minFoldPair_eq_some_iff hab es _).mpr ⟨q, hmin_q, rfl⟩⟩,
@@ -322,7 +297,7 @@ private theorem eq_dedupSimpleEdges_of_pairMin {n : ℕ} {es : List (IndexedEdge
       rw [heq, hq_min.2.1] at hq'_min
       exact isPairMin_unique hq_min hq'_min ▸ List.mem_map.mpr ⟨q', hq', rfl⟩⟩
   exact ((List.perm_ext_iff_of_nodup hnd₁ hnd₂).mpr hmem).eq_of_pairwise
-    (fun _ _ _ _ h₁ h₂ => by grind) hpw₁ hpw₂
+    (fun _ _ _ _ h₁ h₂ => by grind only [pairOrderLT]) hpw₁ hpw₂
 
 /-- When `prepRows es es.length` is empty, `dedupSimpleEdges` is the empty list. -/
 theorem dedupSimpleEdges_nil_of_prepRows_empty {n : ℕ} {es : List (IndexedEdge n)}
@@ -342,11 +317,13 @@ private theorem pairIdxLT_pair_lt_of_step {rows : List (Fin 3 → ℕ)} {r : ℕ
       pairOrderLT (rowPair (rows[r]'(Nat.lt_of_succ_lt hr1))) (rowPair (rows[j]'hjl)) := by
   have hr_lt := Nat.lt_of_succ_lt hr1
   have hlex : pairOrderLT (rowPair (rows[r]'hr_lt)) (rowPair (rows[r + 1]'hr1)) := by
-    have := List.pairwise_iff_getElem.mp hsorted r (r + 1) hr_lt hr1 (Nat.lt_succ_self r); grind
+    have := List.pairwise_iff_getElem.mp hsorted r (r + 1) hr_lt hr1 (Nat.lt_succ_self r)
+    grind only [pairIdxLT, pairOrderLT]
   refine ⟨hlex, fun j hj hjl => ?_⟩
   rcases Nat.eq_or_lt_of_le (Nat.succ_le_of_lt hj) with rfl | hjgt
   · exact hlex
-  · have := List.pairwise_iff_getElem.mp hsorted (r + 1) j hr1 hjl hjgt; grind
+  · have := List.pairwise_iff_getElem.mp hsorted (r + 1) j hr1 hjl hjgt
+    grind only [pairIdxLT, pairOrderLT]
 
 private theorem idList_step_aux {n : ℕ} {es : List (IndexedEdge n)}
     {idPref : List (Fin es.length)} {bestIdx : Fin es.length} {p : ℕ × ℕ}
@@ -449,7 +426,7 @@ theorem DedupScanPrefix.step_samePair {n r : ℕ} {es : List (IndexedEdge n)}
     have := hbp_pair_row.trans (hpre.best_pair.trans heq_pair.symm)
     have := List.pairwise_iff_getElem.mp hsorted bestPos (r + 1) hbp_lt hr1
       (Nat.lt_succ_of_le hpre.bp_le)
-    grind [hpre.bp_idx]
+    grind only [pairIdxLT, pairOrderLT, hpre.bp_idx]
   have hmk {nb : Fin es.length} {np : ℕ} (hle : np ≤ r + 1)
       (hnp : (rows[np]'(Nat.lt_of_le_of_lt hle hr1)) 2 = nb.val)
       (hcp : edgePairNat es[nb.val] = rowPair (rows[r]'hr_lt))
@@ -473,10 +450,10 @@ theorem DedupScanPrefix.step_samePair {n r : ℕ} {es : List (IndexedEdge n)}
   by_cases hw_lt : es[nextIdx.val].weight < es[bestIdx.val].weight
   · simp only [hw_lt, not_true_eq_false, ↓reduceIte]
     exact hmk le_rfl hnext_idx (hnext_pair.trans heq_pair)
-      (fun idx hqr q hqv hpid => by have := hpre.cur_min idx hqr q hqv hpid; grind)
+      (fun idx hqr q hqv hpid => by have := hpre.cur_min idx hqr q hqv hpid; omega)
       (.inr ⟨rfl, le_rfl⟩)
   · simp only [hw_lt, not_false_eq_true, ↓reduceIte]
-    exact hmk (Nat.le_succ_of_le hpre.bp_le) hpre.bp_idx hpre.best_pair hpre.cur_min (by grind)
+    exact hmk (Nat.le_succ_of_le hpre.bp_le) hpre.bp_idx hpre.best_pair hpre.cur_min (by omega)
 
 /-- Advances `DedupScanPrefix` by one row when `rows[r + 1]` begins a new endpoint pair, flushing
 `bestIdx` onto `idPref`. -/
@@ -499,16 +476,18 @@ theorem DedupScanPrefix.step_newPair {n r : ℕ} {es : List (IndexedEdge n)}
     simpa only [hnext_idx] using hp
   obtain ⟨hlex, hlt_after⟩ := pairIdxLT_pair_lt_of_step hsorted hr1 hne_pair
   have hbi_min := isPairMin_of_prefix hr_lt hperm bestIdx hbp_ne hpre.best_pair hpre.cur_min
-    fun j hj hjl heqj => by have := hlt_after j hj hjl; grind
+    fun j hj hjl heqj => by grind only [pairOrderLT, hlt_after j hj hjl]
   obtain ⟨hpw_new, hmin_new⟩ := idList_step_aux hpre.pref_pairwise hpre.pref_lt hpre.pref_min
     hpre.best_pair hbi_min
   refine ⟨le_rfl, hnext_idx, by simp; have := hpre.len_le; omega, hnext_pair, hpw_new,
-    fun q hq => (List.mem_append.mp hq).elim (fun h => by have := hpre.pref_lt q h; grind)
+    fun q hq => (List.mem_append.mp hq).elim
+      (fun h => by grind only [pairOrderLT, hpre.pref_lt q h])
       (fun h => by rcases List.mem_singleton.mp h; exact hpre.best_pair ▸ hlex),
     hmin_new, fun idx hidx q hqv hpid => ?_, fun idx hidx hpne => ?_⟩
   · rcases Nat.lt_or_eq_of_le hidx with hlt | rfl
     · rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hlt) with hir | rfl
-      · have := List.pairwise_iff_getElem.mp hsorted idx r (hir.trans hr_lt) hr_lt hir; grind
+      · have := List.pairwise_iff_getElem.mp hsorted idx r (hir.trans hr_lt) hr_lt hir
+        grind only [pairIdxLT, pairOrderLT]
       · exact absurd hpid.symm hne_pair
     · exact (Fin.ext (hnext_idx.symm.trans hqv) : nextIdx = q) ▸ .inr ⟨rfl, le_rfl⟩
   · rcases Nat.lt_or_eq_of_le hidx with hlt | rfl
@@ -565,10 +544,7 @@ theorem dedup_out_spec_of_scan {n : ℕ} {es : List (IndexedEdge n)}
     ∀ e ∈ es, e.u ≠ e.v →
       ∃ e' ∈ esOut, s(e'.u, e'.v) = s(e.u, e.v) ∧ e'.weight ≤ e.weight := by
   obtain ⟨hpw_full, hmin_full⟩ := idList_step_aux hpw_lt hall_lt hpref_min hbi_cp hbi_min
-  have hnd : (idPref ++ [bestIdx]).Nodup :=
-    hpw_full.imp fun h heq => by
-      subst heq
-      grind only [pairOrderLT_iff]
+  have hnd : (idPref ++ [bestIdx]).Nodup := hpw_full.imp fun h heq => by grind only [pairOrderLT]
   refine ⟨by simpa [List.map_getElem_finRange] using
       (List.subperm_map (fun q : Fin es.length => es[q])
         (List.subperm_of_subset hnd fun q _ => List.mem_finRange q)),

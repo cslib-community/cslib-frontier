@@ -157,19 +157,19 @@ private theorem dedupPrep_framed {w n edgeBase normBase : ℕ} {es : List (Index
     unfold dedupPrepStep
     by_cases huv : es[i].u.val = es[i].v.val
     · have hrows_eq : prepRows es (i + 1) = prepRows es i := by rw [hsucc]; simp [Fin.ext huv]
-      framed_triple [hu, hv, ite_eq_left huv]
+      framed_walk [hu, hv, ite_eq_left huv]
       exact ⟨by rw [hrows_eq], htfr, hrows_eq ▸ hrows⟩
     · have hne_u : es[i].u ≠ es[i].v := fun h => huv (congrArg Fin.val h)
       by_cases huv_lt : es[i].u.val < es[i].v.val
       · have hrows_eq :
             prepRows es (i + 1) = prepRows es i ++ [![es[i].u.val, es[i].v.val, i]] := by
           rw [hsucc]; simp [hne_u, edgeRow, edgePairNat, huv_lt]
-        framed_triple [hu, hv, ite_eq_right huv, ite_eq_left huv_lt]
+        framed_walk [hu, hv, ite_eq_right huv, ite_eq_left huv_lt]
         exact ⟨by simp [hrows_eq], htfr, hrows_eq ▸ holdsRecords_append_triple hrows⟩
       · have hrows_eq :
             prepRows es (i + 1) = prepRows es i ++ [![es[i].v.val, es[i].u.val, i]] := by
           rw [hsucc]; simp [hne_u, edgeRow, edgePairNat, huv_lt]
-        framed_triple [hu, hv, ite_eq_right huv, ite_eq_right huv_lt]
+        framed_walk [hu, hv, ite_eq_right huv, ite_eq_right huv_lt]
         exact ⟨by simp [hrows_eq], htfr, hrows_eq ▸ holdsRecords_append_triple hrows⟩
   exact ⟨hsafe, (hft_step.wellFormed hwt).weaken subset_rfl
     fun _ _ ⟨⟨hres, ht'fr, ht'rows⟩, ht'wf⟩ hmod_step =>
@@ -313,24 +313,21 @@ private theorem copy_append_pref_framed {w n edgeBase outBase rowsLen : ℕ}
         t'.frontier = t.frontier ∧ Memory.WellFormed w t' ∧
         HoldsIndexedEdges outBase ((idPref ++ [bestIdx]).map fun q => es[q.val]) t'.mem := by
   have hb_lt := bestIdx.isLt
+  have hlen_m : (idPref.map fun q => es[q.val]).length = idPref.length := List.length_map _
   have hcp := (holdsIndexedEdges_frame_mem
     (copyIndexedEdge_spec hwf (srcBase := edgeBase) (dstBase := outBase)
       (srcIdx := bestIdx.val) (dstIdx := idPref.length) (by omega) (by omega) (.inl (by omega)))
-    hpref (Set.disjoint_left.mpr fun _ _ _ => by
-      simp only [List.length_map] at *
-      region_omega)
-    (by
-      rw [List.length_map]
-      omega)).frame_mono
+    hpref (Set.disjoint_left.mpr fun _ _ _ => by region_omega)
+    (by omega)).frame_mono
     (S' := Set.Ico outBase (outBase + 4 * rowsLen)) (fun _ _ => by region_omega)
   obtain ⟨hbu, hbv, hbw, hbid⟩ := hin bestIdx.val hb_lt
-  refine hcp.mono le_rfl fun _ t' ⟨⟨ht'fr, ht'wf, ht'copy⟩, ht'pref⟩ => ⟨ht'fr, ht'wf, ?_⟩
-  rw [List.map_append, List.map_singleton]
-  exact ht'pref.append_singleton
-    (by simpa only [List.length_map, Nat.add_zero] using (ht'copy 0 (by decide)).trans hbu)
-    (by simpa only [List.length_map] using (ht'copy 1 (by decide)).trans hbv)
-    (by simpa only [List.length_map] using (ht'copy 2 (by decide)).trans hbw)
-    (by simpa only [List.length_map] using (ht'copy 3 (by decide)).trans hbid)
+  exact hcp.mono le_rfl fun _ t' ⟨⟨ht'fr, ht'wf, ht'copy⟩, ht'pref⟩ => ⟨ht'fr, ht'wf, by
+    rw [List.map_append, List.map_singleton]
+    exact ht'pref.append_singleton
+      (by simpa only [hlen_m, Nat.add_zero] using (ht'copy 0 (by decide)).trans hbu)
+      (hlen_m.symm ▸ (ht'copy 1 (by decide)).trans hbv)
+      (hlen_m.symm ▸ (ht'copy 2 (by decide)).trans hbw)
+      (hlen_m.symm ▸ (ht'copy 3 (by decide)).trans hbid)⟩
 
 private def dedupScanInv {n : ℕ} (outBase : ℕ) (es : List (IndexedEdge n))
     (rows : List (Fin 3 → ℕ)) (r : ℕ) (hr : r < rows.length)
@@ -391,7 +388,7 @@ private theorem dedupScanStep_framed {w n edgeBase sortedBase outBase s0Front r 
     have hnr1 : (rows[r + 1]'hr1_lt) 1 = (rows[r]'hr_lt) 1 := congrArg Prod.snd heq_pair
     have hnext_pre :=
       hpre.step_samePair hsorted hbp_pair_row (nextIdx := nextIdx) rfl hx_cp heq_pair
-    framed_triple [ha, hb, hi, hwn, hnr0, hnr1]
+    framed_walk [ha, hb, hi, hwn, hnr0, hnr1]
     · rename_i hw_lt
       simp only [hw_lt, not_true_eq_false, ↓reduceIte] at hnext_pre
       exact ⟨hwt, htfr, idPref, nextIdx, r + 1, by rw [hnr0, hnr1], hpref_mem, hnext_pre⟩
@@ -410,9 +407,10 @@ private theorem dedupScanStep_framed {w n edgeBase sortedBase outBase s0Front r 
         by simp only [List.length_append, List.length_singleton]; rfl, ht'pref, hnext_pre⟩
     by_cases h1 : (rows[r + 1]'hr1_lt) 0 = (rows[r]'hr_lt) 0
     · have h2 : (rows[r + 1]'hr1_lt) 1 ≠ (rows[r]'hr_lt) 1 := fun h => heq_pair (Prod.ext h1 h)
-      framed_triple [ha, hb, hi, hwn, h1, h2]
+      framed_walk [ha, hb, hi, hwn, h1, h2]
       exact h1 ▸ hpost
-    · framed_triple [ha, hb, hi, hwn, h1]
+    · framed_walk [ha, hb, hi, hwn, h1]
+      exact hpost
 
 private theorem dedupScan_framed {w n edgeBase sortedBase outBase : ℕ} {es : List (IndexedEdge n)}
     {rows : List (Fin 3 → ℕ)} {s₀ : Memory.State}

@@ -210,7 +210,10 @@ private theorem contractEdgesProg_word_spec {w n n' : ℕ} {d : ContractEdgesArg
       d.edgeBase + 4 * j + 3 < s.frontier ∧
       d.compBase + s.mem (d.edgeBase + 4 * j) < s.frontier ∧
       d.compBase + s.mem (d.edgeBase + 4 * j + 1) < s.frontier := fun j hj => by
-    obtain ⟨hu, hv, _, _⟩ := hin j (hm ▸ hj); grind
+    obtain ⟨hu, hv, _, _⟩ := hin j (hm ▸ hj)
+    have := (es[j]'(hm ▸ hj)).u.isLt
+    have := (es[j]'(hm ▸ hj)).v.isLt
+    exact ⟨by omega, by rw [hu]; omega, by rw [hv]; omega⟩
   have hft_it := contractEdges_loop_spec hwf (hm ▸ hfit) hbounds
   rw [hm] at hft_it
   obtain ⟨_, _, -, -, hft_it_eq, -, hfr, hwf', _, hvals⟩ := hft_it.exists_eq
@@ -327,8 +330,7 @@ private theorem compactMark_spec {w n edgeBase markBase : ℕ}
     ⟨⟨rfl, fun x => .inl (hinit x), fun x =>
       ⟨fun h => by rw [hinit x] at h; omega, fun ⟨_, h, _⟩ => absurd h (Nat.not_lt_zero _)⟩⟩, hwf⟩
     (fun k hk t ⟨⟨htfr, h01, hmark⟩, hwt⟩ hmod => by
-      obtain ⟨hu, hv, _, _⟩ :=
-        hin.of_modifies hmod (by omega) (fun _ _ _ => by region_omega) k hk
+      obtain ⟨hu, hv, _, _⟩ := hin.of_modifies_Ico hmod (by omega) (by omega) k hk
       let ek := es[k]'hk
       refine Memory.FramedTriple.wellFormed hwt ?_
       unfold compactMarkBody
@@ -339,13 +341,16 @@ private theorem compactMark_spec {w n edgeBase markBase : ℕ}
       have hup (x : Fin n) : Function.update (Function.update t.mem (markBase + ek.u.val) 1)
           (markBase + ek.v.val) 1 (markBase + x.val) =
           if x = ek.v ∨ x = ek.u then 1 else t.mem (markBase + x.val) := by
-        simp only [Function.update_apply, Nat.add_left_cancel_iff, Fin.val_inj]; grind
+        simp only [Function.update_apply, Nat.add_left_cancel_iff, Fin.val_inj]
+        by_cases hxv : x = ek.v <;> by_cases hxu : x = ek.u <;> simp [hxv, hxu]
       refine ⟨htfr, fun x => by rw [hup x]; split <;> [exact .inr rfl; exact h01 x], fun x => ?_⟩
       rw [hup x]
       split_ifs with hor
-      · exact iff_of_true rfl ⟨k, Nat.lt_succ_self k, hk, by grind⟩
+      · exact iff_of_true rfl ⟨k, Nat.lt_succ_self k, hk, hor.elim (· ▸ .inr rfl) (· ▸ .inl rfl)⟩
       · exact (hmark x).trans ⟨fun ⟨i, hi, hl, h⟩ => ⟨i, Nat.lt_succ_of_lt hi, hl, h⟩,
-          fun ⟨i, hi, hl, h⟩ => ⟨i, by grind, hl, h⟩⟩)
+          fun ⟨i, hi, hl, h⟩ => ⟨i, Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hi) fun hki => by
+            subst hki
+            exact hor (h.elim (fun h => .inr h.symm) (fun h => .inl h.symm)), hl, h⟩⟩)
     fun _ h _ => h
   obtain ⟨_, s', -, hs', hft', -, ⟨hfr, h01_end, hmark_end⟩, hwf'⟩ := hft.exists_eq
   subst hs'
@@ -429,21 +434,27 @@ private theorem compactAssign_spec {w n markBase : ℕ} {s : Memory.State}
       · rename_i htf
         have hf : s.mem (markBase + k) = 1 := htx₀ ▸ htf
         refine ⟨htfr, active ++ [x₀], by simp,
-          List.nodup_append.mpr ⟨hnd, List.nodup_singleton x₀, by grind⟩,
-          fun x hx => by grind,
+          List.nodup_append.mpr ⟨hnd, List.nodup_singleton x₀, fun a ha _ hb h =>
+            hx₀_not (List.mem_singleton.mp hb ▸ h ▸ ha)⟩,
+          fun x hx => (List.mem_append.mp hx).elim (Nat.lt_succ_of_lt ∘ hlt_k x)
+            (fun h => List.mem_singleton.mp h ▸ Nat.lt_succ_self k),
           fun x hx => by
             rw [List.mem_append, List.mem_singleton]
             rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hx) with hxk | hxk
-            · exact (hact_iff x hxk).trans (by grind)
-            · obtain rfl : x = x₀ := Fin.ext hxk; simp [x₀, hf],
+            · exact (hact_iff x hxk).trans
+                (by simp [show x ≠ x₀ from fun h => by rw [h] at hxk; exact Nat.lt_irrefl k hxk])
+            · obtain rfl : x = x₀ := Fin.ext hxk
+              simp [x₀, hf],
           fun i hi => by
             simp only [List.length_append, List.length_singleton] at hi
             rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hi) with hi_old | rfl
             · rw [List.getElem_append_left hi_old]
               have := hlt_k (active[i]'hi_old) (List.getElem_mem hi_old)
-              update_simp; exact hvals i hi_old
+              update_simp
+              exact hvals i hi_old
             · rw [List.getElem_append_right le_rfl]
-              simp only [Nat.sub_self, List.getElem_singleton, x₀]; update_simp,
+              simp only [Nat.sub_self, List.getElem_singleton, x₀]
+              update_simp,
           fun x hx => by update_simp; exact htail x (by omega)⟩
       · rename_i htf
         have hf : s.mem (markBase + k) ≠ 1 := htx₀ ▸ htf
@@ -651,7 +662,6 @@ theorem compactVerticesProg_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n)
   (compactVerticesProg_word_spec h16 hwf hin hin_lt hfit).2.2.2
 
 /-- Contracting a mapped `IndexedEdge` list commutes with `IndexedEdge.toWeighted`. -/
-@[simp, scoped grind =]
 theorem contractEdgeList_map_toWeighted {n₁ n₂ : ℕ} (f : Fin n₁ → Fin n₂)
     (es : List (IndexedEdge n₁)) :
     contractEdgeList f (es.map IndexedEdge.toWeighted) =
@@ -661,7 +671,7 @@ theorem contractEdgeList_map_toWeighted {n₁ n₂ : ℕ} (f : Fin n₁ → Fin 
     IndexedEdge.toWeighted]
 
 /-- `edgeEnds` of `es.map IndexedEdge.toWeighted` reads the endpoints of `es[i]`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem edgeEnds_map_toWeighted {n : ℕ} (es : List (IndexedEdge n))
     (i : Fin (es.map IndexedEdge.toWeighted).length) :
     edgeEnds (es.map IndexedEdge.toWeighted) i =

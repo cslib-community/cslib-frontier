@@ -356,14 +356,25 @@ theorem boruvkaPartitionProg_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n
       exact ⟨idx, (show (⟨s₁.mem (minIdxBase + x.val), hlt⟩ : Fin es.length) = idx from
         Fin.ext heq) ▸ hcov x hlt, hne_idx, hinc_idx, hbest⟩
   unfold boruvkaPartitionProg
-  framed_triple
-  dsimp only
-  exact ⟨by omega, by omega, by omega, by omega, by omega,
-    hsel_cn, hsel_cm, hcc_le, hwf₃, selIdxs, fun u => ⟨s₃.mem (cc.compBase + u.val), hcc_lt u⟩,
-    hsl_len, hnd, hsel_sub, hsel_msf, hsel_holds3,
-    fun x hx => let ⟨idx, hmem, hm⟩ := hcov_min x hx; ⟨idx, hmem, hm.1, hm.2.1⟩,
-    fun _ => rfl, fun c => let ⟨u, hu⟩ := hcc_surj c; ⟨u, Fin.ext hu⟩,
-    fun x y => Fin.ext_iff.trans (hcc_rel x y), hsel_sound, hcov_min⟩
+  refine (Memory.FramedTriple.call_eq hmin_eq Set.Subset.rfl
+    (Memory.FramedTriple.call_eq hsel_eq Set.Subset.rfl
+      (Memory.FramedTriple.call_eq (c₂ := 0)
+        (k := fun cc => pure (BoruvkaPartitionResult.mk sel.selBase sel.selCount cc.compBase
+          cc.numComps))
+        hcc_eq Set.Subset.rfl (Memory.FramedTriple.pure ?_)))).mono ?_ fun _ _ h => h
+  · exact ⟨by omega,
+      show s.frontier ≤ sel.selBase by omega,
+      show sel.selBase + 4 * sel.selCount ≤ s₃.frontier by omega,
+      show s.frontier ≤ cc.compBase by omega,
+      show cc.compBase + n ≤ s₃.frontier by omega,
+      hsel_cn, hsel_cm, hcc_le, hwf₃, selIdxs, fun u => ⟨s₃.mem (cc.compBase + u.val), hcc_lt u⟩,
+      hsl_len, hnd, hsel_sub, hsel_msf, hsel_holds3,
+      fun x hx => let ⟨idx, hmem, hm⟩ := hcov_min x hx; ⟨idx, hmem, hm.1, hm.2.1⟩,
+      fun _ => rfl,
+      fun c => let ⟨u, hu⟩ := hcc_surj c; ⟨u, Fin.ext hu⟩,
+      fun x y => Fin.ext_iff.trans (hcc_rel x y),
+      hsel_sound, hcov_min⟩
+  · omega
 
 private theorem boruvkaPartition_word_posts {w : ℕ} {d : GraphSlice} {s : Memory.State}
     (hwf : Memory.WellFormed w s) (h16 : Fits w 16)
@@ -412,11 +423,16 @@ theorem realizes_boruvkaPartitionProg : Realizes .exact
     (fun _ _ => 0) := by
   unfold boruvkaPartitionProg
   realize [realizes_boruvkaMinProg, realizes_boruvkaSelectProg, realizes_connectedComponentsProg]
-  all_goals
-    have hp := boruvkaPartition_word_posts hmem h.1 h.2.1 h.2.2.1 h.2.2.2
-    first
-    | fits [h.2.2.1] | exact h.2.1 | exact h.2.2.2
-    | exact hp.1.1 | exact hp.1.2.1 | exact hp.2.1 | exact hp.2.2.2
+  · exact h.1
+  · exact h.2.1
+  · fits [h.2.2.1]
+  · exact h.2.2.2
+  · exact (boruvkaPartition_word_posts hmem h.1 h.2.1 h.2.2.1 h.2.2.2).1.1
+  · exact (boruvkaPartition_word_posts hmem h.1 h.2.1 h.2.2.1 h.2.2.2).1.2.1
+  · exact (boruvkaPartition_word_posts hmem h.1 h.2.1 h.2.2.1 h.2.2.2).1.2.2
+  · exact (boruvkaPartition_word_posts hmem h.1 h.2.1 h.2.2.1 h.2.2.2).2.1
+  · exact (boruvkaPartition_word_posts hmem h.1 h.2.1 h.2.2.1 h.2.2.2).2.2.1
+  · exact (boruvkaPartition_word_posts hmem h.1 h.2.1 h.2.2.1 h.2.2.2).2.2.2
 
 /-- Phase 2 of Borůvka contraction: remaps edge endpoints along component labels, removes
 self-loops and duplicate parallel edges, and compacts isolated vertices in `O(m + nComp)` time. -/
@@ -478,16 +494,22 @@ theorem boruvkaShrinkProg_spec {w n nComp edgeBase compBase : ℕ}
   obtain ⟨comp, s₃, -, -, hcmp_eq, -, _, hcmp_eb, hcmp_nv, hfr₃, hwf₃, lift, esOut, hlift_inj,
     hlen_out, hout_holds, _, hout_cover, hes_compact⟩ := hcmp.exists_eq
   unfold boruvkaShrinkProg
-  framed_triple [hlen_con, hlen_ded]
-  dsimp only
-  exact ⟨by rw [hfr₃, hlen_ded]; omega, by rw [hcmp_eb]; omega, by rw [hfr₃, hcmp_eb, hlen_ded],
-    hcmp_nv, hded_le, hwf₃, esCon, esDedup, lift, esOut,
-    List.ext_getElem (by simp only [List.length_map, hlen_con]) fun i hi₁ hi₂ => by
-      obtain ⟨hu, hv, hw, hid⟩ := hel_con i (by simpa only [List.length_map] using hi₁) hi₂
-      simp only [List.getElem_map]
-      exact IndexedEdge.ext (Fin.ext hu.symm) (Fin.ext hv.symm) hw.symm hid.symm,
-    hded_sub, hded_eq, hded_simp, hlift_inj, hlen_out.trans hlen_ded, hout_holds,
-    hout_cover, hes_compact⟩
+  refine (Memory.FramedTriple.call_eq hcon_eq Set.Subset.rfl
+    (Memory.FramedTriple.call_eq hded_eq_ft Set.Subset.rfl
+      (Memory.FramedTriple.call_eq (c₂ := 0)
+        (k := fun comp => pure (GraphSlice.mk comp.numVertices dedup.numEdges comp.edgeBase))
+        hcmp_eq Set.Subset.rfl (Memory.FramedTriple.pure ?_)))).mono ?_ fun _ _ h => h
+  · exact ⟨by rw [hfr₃, hlen_ded]; omega,
+      by dsimp only; rw [hcmp_eb]; omega,
+      by dsimp only; rw [hfr₃, hcmp_eb, hlen_ded], hcmp_nv, hded_le, hwf₃, esCon, esDedup, lift,
+      esOut, List.ext_getElem (by simp only [List.length_map, hlen_con]) fun i hi₁ hi₂ => by
+        obtain ⟨hu, hv, hw, hid⟩ := hel_con i (by simpa only [List.length_map] using hi₁) hi₂
+        simp only [List.getElem_map]
+        exact IndexedEdge.ext (Fin.ext hu.symm) (Fin.ext hv.symm) hw.symm hid.symm,
+      hded_sub, hded_eq, hded_simp, hlift_inj, hlen_out.trans hlen_ded, hout_holds,
+      hout_cover, hes_compact⟩
+  · rw [hlen_con, hlen_ded]
+    omega
 
 private theorem boruvkaShrink_word_posts {w : ℕ} {d : BoruvkaShrinkArgs} {s : Memory.State}
     (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
@@ -544,12 +566,19 @@ theorem realizes_boruvkaShrinkProg : Realizes .exact
     (fun _ _ => 0) := by
   unfold boruvkaShrinkProg
   realize [realizes_contractEdgesProg, realizes_dedupSimpleEdgesProg, realizes_compactVerticesProg]
-  all_goals
-    have hp := boruvkaShrink_word_posts h.1 hmem h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2
-    first
-    | fits [h.2.2.2.1]
-    | (intro j hj; have := h.2.1; have := h.2.2.1; have := h.2.2.2.2.1 j hj; omega)
-    | exact hp.1.1 | exact hp.1.2.2 | exact hp.2.1 | exact hp.2.2.2
+  · exact h.1
+  · fits [h.2.2.2.1]
+  · intro j hj
+    have h1 := h.2.1
+    have h2 := h.2.2.1
+    have h3 := h.2.2.2.2.1 j hj
+    exact ⟨by omega, by omega, by omega⟩
+  · exact (boruvkaShrink_word_posts h.1 hmem h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2).1.1
+  · exact (boruvkaShrink_word_posts h.1 hmem h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2).1.2.1
+  · exact (boruvkaShrink_word_posts h.1 hmem h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2).1.2.2
+  · exact (boruvkaShrink_word_posts h.1 hmem h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2).2.1
+  · exact (boruvkaShrink_word_posts h.1 hmem h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2).2.2.1
+  · exact (boruvkaShrink_word_posts h.1 hmem h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2).2.2.2
 
 /-- Executes one complete Borůvka contraction round on `g`: runs `boruvkaPartitionProg` and
 `boruvkaShrinkProg` in `O(m + n)` time. -/
@@ -648,11 +677,15 @@ theorem realizes_boruvkaStepProg : Realizes .exact
     (fun _ _ => 0) := by
   unfold boruvkaStepProg
   realize [realizes_boruvkaPartitionProg, realizes_boruvkaShrinkProg]
-  all_goals
-    have hp := boruvkaStep_word_post h.1 hmem h.2.1 h.2.2.1 h.2.2.2
-    first
-    | fits [h.2.2.1] | exact h.2.1 | exact h.2.2.2
-    | exact hp.1 | exact hp.2.1 | exact hp.2.2.2.1 | exact hp.2.2.2.2
+  · exact h.1
+  · exact h.2.1
+  · fits [h.2.2.1]
+  · exact h.2.2.2
+  · exact (boruvkaStep_word_post h.1 hmem h.2.1 h.2.2.1 h.2.2.2).1
+  · exact (boruvkaStep_word_post h.1 hmem h.2.1 h.2.2.1 h.2.2.2).2.1
+  · exact (boruvkaStep_word_post h.1 hmem h.2.1 h.2.2.1 h.2.2.2).2.2.1
+  · exact (boruvkaStep_word_post h.1 hmem h.2.1 h.2.2.1 h.2.2.2).2.2.2.1
+  · exact (boruvkaStep_word_post h.1 hmem h.2.1 h.2.2.1 h.2.2.2).2.2.2.2
 
 /-- Framed specification for `boruvkaStepProg`: executes one Borůvka contraction round
 ([PettieRamachandran2002], Section 2.1, p. 18) in at most `76 * es.length + 61 * n + 34` memory
@@ -729,20 +762,25 @@ theorem boruvkaStepProg_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n)}
     exact isSimple_indexed_ne hes_out_simp hj (hlift_inj ((congrArg IndexedEdge.u he_eq).trans
       (hcomp_eq.trans (congrArg IndexedEdge.v he_eq).symm)))
   unfold boruvkaStepProg
-  framed_triple
-  exact ⟨by omega, hsel_ge, Nat.le_trans hsel_fr1 hmod₂.1,
-    Nat.le_trans hmod₁.1 hout_ge, hout_fr2,
-    boruvkaStep_two_mul_le hes_con hded_sub hlift_inj hout_cover hes_compact hes_out_simp
-      hcov_nonloop hcomp_rel,
-    hne_le, hsel_cn, hsel_cm, hwf₂, selIdxs, outIdxs, esOut, hsl_len, hnd_sel, hout_len,
-    hout_sub_range.nodup (List.nodup_finRange _), hlen_out, hdisj_idx, hsel_holds2,
-    hout_holds, hes_out_simp,
-    by simpa only [List.map_map, Function.comp_def, remapper] using
-      congrArg (List.map IndexedEdge.weight) hmap_eq,
-    by simpa only [List.map_map, Function.comp_def, remapper] using
-      congrArg (List.map IndexedEdge.id) hmap_eq,
-    fun L_out hL_sub hL_msf => boruvkaStepProg_lift_msf hsel_sub hsel_msf hcomp_surj hcomp_rel
-      hes_con hded_sub hded_eq hded_simp hlift_inj hes_compact hL_sub hL_msf,
-    hsel_sound, hcov_min⟩
+  refine (Memory.FramedTriple.call_eq hpart_eq Set.Subset.rfl
+    (Memory.FramedTriple.call_eq (c₂ := 0)
+      (k := fun out => pure (BoruvkaStepResult.mk p.selBase p.selCount out.numVertices
+        out.numEdges out.edgeBase))
+      hshr_eq Set.Subset.rfl (Memory.FramedTriple.pure ?_))).mono ?_ fun _ _ h => h
+  · exact ⟨by omega, hsel_ge, Nat.le_trans hsel_fr1 hmod₂.1,
+      Nat.le_trans hmod₁.1 hout_ge, hout_fr2,
+      boruvkaStep_two_mul_le hes_con hded_sub hlift_inj hout_cover hes_compact hes_out_simp
+        hcov_nonloop hcomp_rel,
+      hne_le, hsel_cn, hsel_cm, hwf₂, selIdxs, outIdxs, esOut, hsl_len, hnd_sel, hout_len,
+      hout_sub_range.nodup (List.nodup_finRange _), hlen_out, hdisj_idx, hsel_holds2,
+      hout_holds, hes_out_simp,
+      by simpa only [List.map_map, Function.comp_def, remapper] using
+        congrArg (List.map IndexedEdge.weight) hmap_eq,
+      by simpa only [List.map_map, Function.comp_def, remapper] using
+        congrArg (List.map IndexedEdge.id) hmap_eq,
+      fun L_out hL_sub hL_msf => boruvkaStepProg_lift_msf hsel_sub hsel_msf hcomp_surj hcomp_rel
+        hes_con hded_sub hded_eq hded_simp hlift_inj hes_compact hL_sub hL_msf,
+      hsel_sound, hcov_min⟩
+  · omega
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest

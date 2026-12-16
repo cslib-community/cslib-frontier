@@ -206,7 +206,7 @@ private theorem realizes_boruvkaMinStep : Realizes .exact
              (k, s.mem (edgeBase + 4 * k + 2), s.mem (edgeBase + 4 * k))))).mem
              (minIdxBase + s.mem (edgeBase + 4 * k + 1)) =
            s.mem (minIdxBase + s.mem (edgeBase + 4 * k + 1)) :=
-         hst ▸ hu_mod.mem_eq_of_not_mem (hne hc).2.1 (by region_omega)
+         hst ▸ hu_mod.mem_eq_of_not_mem (hne hc).2.1 (by simp only [Set.mem_Ico]; omega)
        dsimp only [boruvkaUpdateEndSafe]
        refine ⟨h16, hm, by fits, hmem.mem_fits (edgeBase + 4 * k + 2),
          by rw [hst, hu_fr]; exact (hne hc).2.1, fun hne2 => ?_⟩
@@ -245,7 +245,7 @@ private theorem vertOpt_step_upd {n minIdxBase edgeBase k : ℕ} {es : List (Ind
         fun j hj _ hne_j hinc_j => ?_⟩
     by_cases hjk : j = k
     · subst j; exact .inr ⟨rfl, le_rfl⟩
-    · have := hnone j hj (by omega) hne_j; grind
+    · have h0 := hnone j hj (by omega) hne_j; exact hinc_j.elim (absurd · h0.1) (absurd · h0.2)
   · have him : mem₁ (minIdxBase + z.val) ≠ es.length := by omega
     have hwt_cur : mem₁ (edgeBase + 4 * mem₁ (minIdxBase + z.val) + 2) = (es[i]'hl).weight :=
       heq ▸ (hin i hl).2.2.1
@@ -254,11 +254,11 @@ private theorem vertOpt_step_upd {n minIdxBase edgeBase k : ℕ} {es : List (Ind
         hne_uv, hinc_z, fun j hj _ hne_j hinc_j => ?_⟩
       by_cases hjk : j = k
       · subst j; exact .inr ⟨rfl, le_rfl⟩
-      · have := hbest j hj (by omega) hne_j hinc_j; grind
+      · have := hbest j hj (by omega) hne_j hinc_j; omega
     · refine .inr ⟨i, by omega, hl, ((hlt_upd him).2 (hwt_cur ▸ hlt_w)).trans heq,
         hne_i, hinc_i, fun j hj _ hne_j hinc_j => ?_⟩
       by_cases hjk : j = k
-      · subst j; grind
+      · subst j; omega
       · exact hbest j hj (by omega) hne_j hinc_j
 
 private theorem vertOpt.congr {n minIdxBase k : ℕ} {es : List (IndexedEdge n)}
@@ -278,7 +278,9 @@ private theorem vertOpt_step_skip {n minIdxBase k : ℕ} {es : List (IndexedEdge
       · exact hn j hj (by omega) hne⟩
   · exact .inr ⟨i, by omega, hl, heq_x.trans heq, hne, hinc, fun j hj _ hnej hincj => by
       by_cases hjk : j = k
-      · subst j; grind
+      · subst j
+        exact hincj.elim (fun h => absurd h.symm (hskip hnej).1)
+          (fun h => absurd h.symm (hskip hnej).2)
       · exact hb j hj (by omega) hnej hincj⟩
 
 private theorem boruvkaUpdateEnd_vertOpt {w n edgeBase minIdxBase k : ℕ}
@@ -289,7 +291,6 @@ private theorem boruvkaUpdateEnd_vertOpt {w n edgeBase minIdxBase k : ℕ}
     (hin_t : HoldsIndexedEdges edgeBase es t.mem)
     (hin_lt : edgeBase + 4 * es.length ≤ minIdxBase)
     (hmin_lt : minIdxBase + n ≤ t.frontier)
-    (hfit_m1 : Fits w (es.length + 1)) (hwt_fit : Fits w (es[k]'hk).weight)
     (hopt_z : vertOpt minIdxBase k es t.mem z) :
     ∃ t' : Memory.State,
       Memory.FramedTriple w t
@@ -300,16 +301,16 @@ private theorem boruvkaUpdateEnd_vertOpt {w n edgeBase minIdxBase k : ℕ}
       (∀ a < t.frontier, a ≠ minIdxBase + z.val → t'.mem a = t.mem a) ∧
       HoldsIndexedEdges edgeBase es t'.mem ∧
       vertOpt minIdxBase (k + 1) es t'.mem z := by
+  have hz := z.isLt
   have hcur : t.mem (minIdxBase + z.val) ≠ es.length →
       edgeBase + 4 * t.mem (minIdxBase + z.val) + 2 < t.frontier := fun hne =>
     hopt_z.elim (fun h => absurd h.1 hne) fun ⟨_, _, _, heq, _⟩ => by rw [heq]; omega
   obtain ⟨⟨⟩, t', -, -, hft, hmod, ⟨hfr, hm, hlt⟩, hwf'⟩ :=
     (boruvkaUpdateEnd_ft (m := es.length) (k := k) (x := z.val) h16 hwt (by fits) (by fits)
-      hwt_fit (by omega) hcur).2.exists_eq
+      ((hin_t k hk).2.2.1 ▸ hwt.mem_fits _) (by omega) hcur).2.exists_eq
   have hne : ∀ a < t.frontier, a ≠ minIdxBase + z.val → t'.mem a = t.mem a :=
     fun a ha hna => hmod.mem_eq_of_not_mem ha (by region_omega)
-  exact ⟨t', hft, hfr, hwf', hne, hin_t.of_eq_below (lim := minIdxBase)
-    (fun a ha => hne a (by omega) (by omega)) hin_lt,
+  exact ⟨t', hft, hfr, hwf', hne, hin_t.of_modifies_Ico hmod (by omega) (by omega),
     vertOpt_step_upd hk hne_uv hin_t hopt_z hinc_z hm hlt⟩
 
 private theorem boruvkaMin_iter_spec {w n edgeBase minIdxBase : ℕ}
@@ -359,13 +360,12 @@ private theorem boruvkaMin_iter_spec {w n edgeBase minIdxBase : ℕ}
         vertOpt_step_skip hk (fun h => absurd heq_uv h) rfl (hopt x)⟩
     · have huv : t.mem (edgeBase + 4 * k) ≠ t.mem (edgeBase + 4 * k + 1) := by
         rw [hu, hv]; exact Fin.val_ne_of_ne heq_uv
-      have hwt_fit : Fits w ek.weight := hw ▸ hwt.mem_fits _
       obtain ⟨t₁, hu_eq, hfr1, hwf1, ht1_ne, hin1, hopt_u1⟩ := boruvkaUpdateEnd_vertOpt ek.u hk
-        heq_uv (.inl rfl) h16 hwt hin_t hin_lt (htfr ▸ hmin_lt) hfit_m1 hwt_fit (hopt ek.u)
+        heq_uv (.inl rfl) h16 hwt hin_t hin_lt (htfr ▸ hmin_lt) (hopt ek.u)
       have hv_keep : t₁.mem (minIdxBase + ek.v.val) = t.mem (minIdxBase + ek.v.val) :=
         ht1_ne _ (by rw [htfr]; omega) (fun h => heq_uv (Fin.ext (by omega)))
       obtain ⟨t₂, hv_eq, hfr2, hwf2, ht2_ne, hin2, hopt_v2⟩ := boruvkaUpdateEnd_vertOpt ek.v hk
-        heq_uv (.inr rfl) h16 hwf1 hin1 hin_lt (hfr1 ▸ htfr ▸ hmin_lt) hfit_m1 hwt_fit
+        heq_uv (.inr rfl) h16 hwf1 hin1 hin_lt (hfr1 ▸ htfr ▸ hmin_lt)
         ((hopt ek.v).congr hv_keep)
       unfold boruvkaMinStep
       framed_triple [huv, hu, hv, hw]

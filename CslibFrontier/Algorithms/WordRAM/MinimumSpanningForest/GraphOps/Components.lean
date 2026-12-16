@@ -229,12 +229,17 @@ private theorem BfsInv.push {n compBase queueBase cid : ℕ} {es : List (Indexed
       t'.mem (compBase + x.val) = if x = v then cid else t.mem (compBase + x.val) := fun x => by
     dsimp only [t']; rw [Function.update_of_ne (by omega), Function.update_apply]
     simp only [Nat.add_left_cancel_iff, Fin.val_inj]
-  refine ⟨hv_not_q, hq_len, fun x => by rw [ht_c x]; split_ifs <;> grind,
-    ⟨List.nodup_append.mpr ⟨hb.nd, List.nodup_singleton v, by grind⟩,
+  refine ⟨hv_not_q, hq_len, fun x => by
+      rw [ht_c x]; split_ifs with hxv
+      · subst hxv; exact ⟨⟨by omega, by omega⟩, by omega⟩
+      · exact ⟨Iff.rfl, fun _ => rfl⟩,
+    ⟨List.nodup_append.mpr ⟨hb.nd, List.nodup_singleton v, fun a ha _ hb' h =>
+      hv_not_q (List.mem_singleton.mp hb' ▸ h ▸ ha)⟩,
     fun i hi => ?_,
     fun x => by rw [ht_c x]; split_ifs <;> [exact .inr le_rfl; exact hb.comp_range x],
-    fun x => by rw [ht_c x]; split_ifs <;> grind [hb.comp_cid x],
-    fun x hx => by grind [hb.q_rel x]⟩⟩
+    fun x => by rw [ht_c x]; split_ifs with hxv <;> simp [hxv, hb.comp_cid x],
+    fun x hx => (List.mem_append.mp hx).elim (hb.q_rel x) fun h =>
+      List.mem_singleton.mp h ▸ hrel_rv⟩⟩
   dsimp only [t']; simp only [List.length_append, List.length_singleton] at hi
   by_cases hi_old : i < q.length
   · rw [List.getElem_append_left hi_old]; update_simp; exact hb.q_mem i hi_old
@@ -740,14 +745,16 @@ private theorem ccOuter_spec {w n offBase adjBase compBase queueBase : ℕ}
                  exact ⟨h16, by fits, by fits, by rw [htfr]; omega,
                    fun _ => ⟨by rw [htfr]; omega, hsafe_bw⟩⟩, 3 + memoryCost bwProg s₀, ?_⟩
       unfold ccOuterStep; dsimp only [cfg]
-      framed_triple
+      framed_walk [hcv]
       refine ⟨⟨hfr_bw.trans htfr, hwf', cid + 1, rfl, by omega, hcr', fun x hx => ?_,
         fun c hc => ?_, fun x hx y => ?_⟩, by
           dsimp only [s₀, mem₁, bwProg, pot, r] at hm_pot ⊢; omega⟩
       · by_cases hxk : x.val < k
-        · have hx_old := hvis x hxk; have := (hold_bw x).2 hx_old; grind
+        · have hx_old := hvis x hxk; have hhold := (hold_bw x).2 hx_old
+          dsimp only [s₀, mem₁, bwProg, r] at hhold ⊢; omega
         · have hxr : x = r := Fin.ext (by dsimp only [r]; omega)
-          subst hxr; have := (hrel' r).mpr ((edgePartition _).refl r); grind
+          subst hxr; have hr_cid := (hrel' r).mpr ((edgePartition _).refl r)
+          dsimp only [s₀, mem₁, bwProg, r] at hr_cid ⊢; omega
       · rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hc) with hc_lt | rfl
         · obtain ⟨x, hx⟩ := hsurj c hc_lt
           exact ⟨x, by rw [(hold_bw x).2 (by omega), hx]⟩
@@ -766,7 +773,7 @@ private theorem ccOuter_spec {w n offBase adjBase compBase queueBase : ℕ}
       refine ⟨by dsimp only [ccOuterStepSafe, cfg]
                  exact ⟨h16, by fits, by fits, by rw [htfr]; omega, fun h => absurd h hcv⟩, 1, ?_⟩
       unfold ccOuterStep; dsimp only [cfg]
-      framed_triple [hcv]
+      framed_walk [hcv]
       refine ⟨⟨htfr, hwt, cid, rfl, by omega, hcr, fun x hx => ?_, hsurj, hconn⟩,
         by dsimp only [pot]; omega⟩
       by_cases hxk : x.val < k
@@ -878,7 +885,7 @@ private theorem connectedComponentsProg_word_spec {w n edgeBase : ℕ}
   clear hft_out_raw
   apply Memory.FramedTriple.drop_fresh
   unfold connectedComponentsProg
-  framed_triple [hcsr_off, hcsr_adj, hfit_c1, hfit_c2]
+  framed_walk [hcsr_off, hcsr_adj, hfit_c1, hfit_c2]
   exact ⟨hcfr, hcid_o, by wram_omega [hfr_o], hwf_o,
     hcfr.symm ▸ hvis_o, fun c => hcfr.symm ▸ hsurj_o c.val c.isLt,
     fun x y => hcfr.symm ▸ hconn_o x y, hnum_comps⟩

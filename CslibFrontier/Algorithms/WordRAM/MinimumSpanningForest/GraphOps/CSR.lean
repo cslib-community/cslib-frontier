@@ -35,8 +35,8 @@ Constructs an undirected CSR adjacency representation (`UndirCSR`, `HoldsUndirCS
 ## Main results
 
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.HoldsUndirCSR.offset_le_end`,
-  `HoldsUndirCSR.congr`, `HoldsUndirCSR.of_modifies_Ico`, `HoldsUndirCSR.mem_slice_iff`,
-  `HoldsUndirCSR.slot`, `HoldsUndirCSR.exists_slot`
+  `HoldsUndirCSR.congr`, `HoldsUndirCSR.of_eq_below`, `HoldsUndirCSR.of_modifies_Ico`,
+  `HoldsUndirCSR.mem_slice_iff`, `HoldsUndirCSR.slot`, `HoldsUndirCSR.exists_slot`
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.realizes_buildUndirCSR`, `buildUndirCSR_spec`
 -/
 
@@ -82,9 +82,6 @@ structure HoldsUndirCSR {n : ℕ} (offBase adjBase : ℕ) (es : List (IndexedEdg
         (fun i => (es[i.val].v.val, i.val)) ++
        ((List.finRange es.length).filter (fun i => decide (es[i.val].v = u))).map
         (fun i => (es[i.val].u.val, i.val)))
-
-scoped grind_pattern HoldsUndirCSR.off_zero => HoldsUndirCSR offBase adjBase es mem
-scoped grind_pattern HoldsUndirCSR.off_end => HoldsUndirCSR offBase adjBase es mem
 
 /-- In `HoldsUndirCSR`, every offset `k ≤ n` is bounded by `2 * es.length`. -/
 theorem HoldsUndirCSR.offset_le_end {n : ℕ} {offBase adjBase : ℕ} {es : List (IndexedEdge n)}
@@ -185,12 +182,11 @@ private def edgeDegPrefix {n : ℕ} (es : List (IndexedEdge n)) (k : ℕ) (u : F
   (es.take k).countP (fun e => decide (e.u = u)) +
   (es.take k).countP (fun e => decide (e.v = u))
 
-@[local simp, local grind =]
+@[local simp]
 private theorem edgeDegPrefix_zero {n : ℕ} (es : List (IndexedEdge n)) (u : Fin n) :
     edgeDegPrefix es 0 u = 0 := by
   simp only [edgeDegPrefix, List.take_zero, List.countP_nil]
 
-@[local simp, local grind =]
 private theorem edgeDegPrefix_succ {n : ℕ} (es : List (IndexedEdge n)) {k : ℕ}
     (hk : k < es.length) (u : Fin n) :
     edgeDegPrefix es (k + 1) u =
@@ -274,8 +270,7 @@ private theorem csrCount_framed {w n edgeBase offBase : ℕ} {es : List (Indexed
     ⟨rfl, fun u => (hzero u (by omega)).trans (edgeDegPrefix_zero es u).symm,
       hzero n (by omega)⟩
     (fun k hk t ⟨htfr, hdeg, hend⟩ hmod => by
-      obtain ⟨hu, hv, _, _⟩ :=
-        hin₀.of_modifies hmod (by omega) (fun _ _ _ => by region_omega) k hk
+      obtain ⟨hu, hv, _, _⟩ := hin₀.of_modifies_Ico hmod hdisj (by omega) k hk
       have hcu : t.mem (offBase + t.mem (edgeBase + 4 * k)) = edgeDegPrefix es k es[k].u :=
         hu ▸ hdeg _
       have hcu_le := edgeDegPrefix_le es k hk.le es[k].u
@@ -346,7 +341,6 @@ private def edgeHalves {n : ℕ} (es : List (IndexedEdge n)) (k : ℕ) (u : Fin 
     (if es[i.val].u = u then [(es[i.val].v.val, i.val)] else []) ++
       (if es[i.val].v = u then [(es[i.val].u.val, i.val)] else [])
 
-@[local simp, local grind =]
 private theorem edgeHalves_succ {n : ℕ} (es : List (IndexedEdge n)) {k : ℕ} (hk : k < es.length)
     (u : Fin n) :
     edgeHalves es (k + 1) u = edgeHalves es k u ++
@@ -357,7 +351,6 @@ private theorem edgeHalves_succ {n : ℕ} (es : List (IndexedEdge n)) {k : ℕ} 
     List.getElem_finRange, edgeHalves]
   rfl
 
-@[local simp, local grind =]
 private theorem length_edgeHalves {n : ℕ} (es : List (IndexedEdge n)) {k : ℕ}
     (hk : k ≤ es.length) (u : Fin n) : (edgeHalves es k u).length = edgeDegPrefix es k u := by
   induction k with
@@ -455,18 +448,26 @@ private theorem csrScatter_framed {w n edgeBase adj cur fEnd : ℕ}
           inv₃ (k + 1) t' := by
     rintro k hk t ⟨htfr, hslots⟩ hmod
     obtain ⟨hu, hv, _, _⟩ :=
-      ht₂_in.of_modifies hmod (by omega) (fun _ _ _ => by region_omega) k hk
+      ht₂_in.congr (fun _ _ _ => hmod.mem_eq_of_not_mem (by omega) (by region_omega)) k hk
     -- Edge `k` pushes `(v, k)` onto `u`'s slots, then `(u, k)` onto `v`'s.
     let L₁ := Function.update (edgeHalves es k) es[k].u
       (edgeHalves es k es[k].u ++ [(es[k].v.val, k)])
     have hL₂ : Function.update L₁ es[k].v (L₁ es[k].v ++ [(es[k].u.val, k)]) =
-        edgeHalves es (k + 1) := funext fun u => by grind
+        edgeHalves es (k + 1) := funext fun u => by
+      rw [edgeHalves_succ es hk]
+      by_cases hu' : es[k].u = u <;> by_cases hv' : es[k].v = u
+      · subst hu'; simp [L₁, hv']
+      · subst hu'; simp [L₁, hv', Ne.symm hv']
+      · subst hv'; simp [L₁, hu', Ne.symm hu']
+      · simp [L₁, hu', hv', Ne.symm hu', Ne.symm hv']
     have hcap : ∀ u, offFn u.castSucc + (edgeHalves es (k + 1) u).length ≤ offFn u.succ :=
       fun u => by
         have := edgeDegPrefix_mono es hk le_rfl u
-        have := hoffFn_diff u; have := hoffFn_mono u; grind
+        have := hoffFn_diff u
+        have := hoffFn_mono u
+        rw [length_edgeHalves es hk]; omega
     have hle₁ : ∀ u, (L₁ u).length ≤ (edgeHalves es (k + 1) u).length := fun u => by
-      rw [← hL₂]; grind
+      rw [← hL₂, Function.update_apply]; split_ifs with h <;> simp [h]
     obtain ⟨hpos₁, hslots₁⟩ := hslots.push hmono hadj_cur es[k].u (es[k].v.val, k)
       fun u => (Nat.add_le_add_left (hle₁ u) _).trans (hcap u)
     obtain ⟨hpos₂, hslots₂⟩ :=
@@ -528,7 +529,8 @@ private theorem buildUndirCSR_word_spec {w n edgeBase : ℕ} {es : List (Indexed
   have hfit_off : Fits w (off + (n + 1)) := by fits
   let s₀ : Memory.State := ⟨clear s.mem off (n + 1), adj⟩
   have hwf₀ : Memory.WellFormed w s₀ := hwf.step (o := .alloc (n + 1)) hfit_off
-  have hin₀ : HoldsIndexedEdges edgeBase es s₀.mem := hin.of_clear hin_lt
+  have hin₀ : HoldsIndexedEdges edgeBase es s₀.mem :=
+    hin.congr fun _ _ _ => clear_of_not_owns (by dsimp only [Block.Owns]; omega)
   have hzero₀ : ∀ j < n + 1, s₀.mem (off + j) = 0 := fun j hj =>
     clear_of_owns (Block.owns_add (b := ⟨off, n + 1⟩) hj)
   obtain ⟨_, s₁, -, hs₁_def, hft_cnt, hmod₁, hs₁_fr, hwf₁, hdeg₁, hend₁⟩ :=
@@ -567,8 +569,8 @@ private theorem buildUndirCSR_word_spec {w n edgeBase : ℕ} {es : List (Indexed
         show degAt u.val = edgeDegPrefix es m u from dite_eq_left u.isLt]
       omega
   have hs₂_in_pre : HoldsIndexedEdges edgeBase es s₂_pre.mem :=
-    (hin₀.of_modifies hmod₁ (by wram_omega) (fun _ _ _ => by region_omega)
-      |>.of_modifies hmod_ps (by rw [hs₁_fr]; wram_omega) (fun _ _ _ => by region_omega))
+    (hin₀.of_modifies_Ico hmod₁ hin_lt (by wram_omega)).of_modifies_Ico
+      hmod_ps hin_lt (by rw [hs₁_fr]; wram_omega)
   let s₂_cur : Memory.State := ⟨s₂_pre.mem, fEnd⟩
   have hwf₂_cur : Memory.WellFormed w s₂_cur :=
     ⟨by
@@ -580,8 +582,7 @@ private theorem buildUndirCSR_word_spec {w n edgeBase : ℕ} {es : List (Indexed
       (.inl (by omega)) (by wram_omega) (by wram_omega)
       (fun _ _ => hwf₂_pre.mem_fits _) rfl).wellFormed hwf₂_cur).exists_eq
   have hs₂_in : HoldsIndexedEdges edgeBase es (ArrayCopy.copyPrefix s₂_cur.mem off cur n) :=
-    hs₂_in_pre.of_eq_below (lim := cur) (fun _ _ => ArrayCopy.copyPrefix_outside (by omega))
-      (by omega)
+    hs₂_in_pre.congr fun _ _ _ => ArrayCopy.copyPrefix_outside (by omega)
   have hs₂_cur_eq : ∀ u : Fin n,
       ArrayCopy.copyPrefix s₂_cur.mem off cur n (cur + u.val) = offFn u.castSucc := fun u =>
     (ArrayCopy.copyPrefix_read u.isLt).trans (hoffFn_eq u.val (by omega))
@@ -596,7 +597,7 @@ private theorem buildUndirCSR_word_spec {w n edgeBase : ℕ} {es : List (Indexed
   rw [← hfr_s2pre] at hcp hft_sc
   apply Memory.FramedTriple.drop_fresh
   unfold buildUndirCSR
-  framed_triple [hfit_adj, hfit_cur]
+  framed_walk [hfit_adj, hfit_cur]
   dsimp only
   rw [hfr_s2pre]
   have hoff : ∀ j (hj : j < n + 1), t₃.mem (off + j) = offFn ⟨j, hj⟩ := fun j hj => by

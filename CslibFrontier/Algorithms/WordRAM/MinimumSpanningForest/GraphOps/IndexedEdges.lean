@@ -63,7 +63,7 @@ open Cslib.Algorithms.Lean.Kruskal Cslib.Algorithms.WordRAM.Kruskal
 /-! ## Edge Records, Layouts, and Shared Argument Structures -/
 
 /-- Weighted graph edge on `Fin n` tagged with its original input edge identifier `id`. -/
-structure IndexedEdge (n : ℕ) where
+@[ext] structure IndexedEdge (n : ℕ) where
   /-- First endpoint vertex. -/
   u : Fin n
   /-- Second endpoint vertex. -/
@@ -78,23 +78,19 @@ structure IndexedEdge (n : ℕ) where
 @[expose] def IndexedEdge.toWeighted {n : ℕ} (e : IndexedEdge n) : WeightedEdge n ℕ :=
   ⟨e.u, e.v, e.weight⟩
 
-/-- Structural extensionality for `IndexedEdge`. -/
-@[ext] theorem IndexedEdge.ext {n : ℕ} {e₁ e₂ : IndexedEdge n}
-    (hu : e₁.u = e₂.u) (hv : e₁.v = e₂.v) (hw : e₁.weight = e₂.weight) (hid : e₁.id = e₂.id) :
-    e₁ = e₂ := by
-  cases e₁; cases e₂; simp_all
-
 /-- First endpoint projection of `IndexedEdge.toWeighted`. -/
-@[simp, scoped grind =] theorem IndexedEdge.toWeighted_u {n : ℕ} (e : IndexedEdge n) :
+@[simp] theorem IndexedEdge.toWeighted_u {n : ℕ} (e : IndexedEdge n) :
     e.toWeighted.u = e.u := rfl
 
 /-- Second endpoint projection of `IndexedEdge.toWeighted`. -/
-@[simp, scoped grind =] theorem IndexedEdge.toWeighted_v {n : ℕ} (e : IndexedEdge n) :
+@[simp] theorem IndexedEdge.toWeighted_v {n : ℕ} (e : IndexedEdge n) :
     e.toWeighted.v = e.v := rfl
 
 /-- Weight projection of `IndexedEdge.toWeighted`. -/
-@[simp, scoped grind =] theorem IndexedEdge.toWeighted_weight {n : ℕ} (e : IndexedEdge n) :
+@[simp] theorem IndexedEdge.toWeighted_weight {n : ℕ} (e : IndexedEdge n) :
     e.toWeighted.weight = e.weight := rfl
+
+attribute [scoped grind =] IndexedEdge.toWeighted_u IndexedEdge.toWeighted_v
 
 /-- Memory `mem` stores `es` in stride-4 `(u, v, weight, id)` layout starting at `base`. -/
 abbrev HoldsIndexedEdges {n : ℕ} (base : ℕ) (es : List (IndexedEdge n)) (mem : ℕ → ℕ) : Prop :=
@@ -110,7 +106,8 @@ theorem HoldsIndexedEdges.congr {n : ℕ} {base : ℕ} {es : List (IndexedEdge n
     (heq : ∀ a, base ≤ a → a < base + 4 * es.length → m₂ a = m₁ a)
     (h : HoldsIndexedEdges base es m₁) : HoldsIndexedEdges base es m₂ := fun i hi => by
   rcases h i hi with ⟨hu, hv, hw, hid⟩
-  grind
+  exact ⟨(heq _ (by omega) (by omega)).trans hu, (heq _ (by omega) (by omega)).trans hv,
+    (heq _ (by omega) (by omega)).trans hw, (heq _ (by omega) (by omega)).trans hid⟩
 
 /-- Both endpoints of every edge stored in a stride-4 `HoldsIndexedEdges` array are `< n`. -/
 theorem HoldsIndexedEdges.endpoints_lt {n base : ℕ} {es : List (IndexedEdge n)}
@@ -126,7 +123,7 @@ theorem holdsIndexedEdges_append {n : ℕ} {base : ℕ} {xs ys : List (IndexedEd
     HoldsIndexedEdges base (xs ++ ys) mem := fun i hi => by
   by_cases hlt : i < xs.length
   · simpa only [List.getElem_append_left hlt] using hx i hlt
-  · have hlt2 : i - xs.length < ys.length := by grind
+  · have hlt2 : i - xs.length < ys.length := by rw [List.length_append] at hi; omega
     simpa only [List.getElem_append_right (Nat.le_of_not_lt hlt),
       show base + 4 * xs.length + 4 * (i - xs.length) = base + 4 * i by omega] using
       hy (i - xs.length) hlt2
@@ -153,29 +150,6 @@ theorem exists_indexedEdges_of_mem_lt {n base m : ℕ} {mem : ℕ → ℕ}
      ⟨mem (base + 4 * k.val + 1), (h k.val k.isLt).2⟩,
      mem (base + 4 * k.val + 2), mem (base + 4 * k.val + 3)⟩, by simp, fun i hi => by
     simp only [List.getElem_ofFn]; trivial⟩
-
-/-- Preserves `HoldsIndexedEdges base es` across memory equality below `lim`. -/
-theorem HoldsIndexedEdges.of_eq_below {n base lim : ℕ} {es : List (IndexedEdge n)}
-    {m₁ m₂ : ℕ → ℕ} (h : HoldsIndexedEdges base es m₁)
-    (heq : ∀ a < lim, m₂ a = m₁ a) (hle : base + 4 * es.length ≤ lim) :
-    HoldsIndexedEdges base es m₂ :=
-  h.congr fun _ _ ha => heq _ (by omega)
-
-/-- Preserves `HoldsIndexedEdges base es` across `Memory.Modifies S s s'` when `S` misses
-`[base, base + 4 * es.length)` below `s.frontier`. -/
-theorem HoldsIndexedEdges.of_modifies {n base : ℕ} {S : Set ℕ} {es : List (IndexedEdge n)}
-    {s s' : Memory.State} (h : HoldsIndexedEdges base es s.mem)
-    (hmod : Memory.Modifies S s s') (hfr : base + 4 * es.length ≤ s.frontier)
-    (hdisj : ∀ a, base ≤ a → a < base + 4 * es.length → a ∉ S) :
-    HoldsIndexedEdges base es s'.mem :=
-  h.congr fun a ha₁ ha₂ => hmod.mem_eq_of_not_mem (by omega) (hdisj a ha₁ ha₂)
-
-/-- Preserves `HoldsIndexedEdges base es` across `clear mem clrBase len` when
-`base + 4 * es.length ≤ clrBase`. -/
-theorem HoldsIndexedEdges.of_clear {n base clrBase len : ℕ} {es : List (IndexedEdge n)}
-    {mem : ℕ → ℕ} (h : HoldsIndexedEdges base es mem) (hle : base + 4 * es.length ≤ clrBase) :
-    HoldsIndexedEdges base es (clear mem clrBase len) :=
-  h.congr fun _ _ _ => clear_of_not_owns (by dsimp only [Block.Owns]; omega)
 
 /-- Builds `HoldsIndexedEdges dstBase (idxs.map fun i => es[i.val]) m₂` from a stride-4
 word-by-word copy out of `HoldsIndexedEdges srcBase es m₁`. -/
@@ -211,7 +185,7 @@ theorem HoldsIndexedEdges.of_modifies_Ico {n base lo hi : ℕ} {es : List (Index
     (hmod : Memory.Modifies (Set.Ico lo hi) s s')
     (hlt : base + 4 * es.length ≤ lo) (hfr : base + 4 * es.length ≤ s.frontier) :
     HoldsIndexedEdges base es s'.mem :=
-  h.of_modifies hmod hfr fun _ _ _ => by region_omega
+  h.congr fun _ _ _ => hmod.mem_eq_of_not_mem (by omega) (by region_omega)
 
 /-- Arguments for copying one stride-4 `IndexedEdge` record from `srcBase + 4 * srcIdx` to
 `dstBase + 4 * dstIdx`. -/
@@ -486,11 +460,11 @@ private theorem realizes_emitEdgeLoop (copyId : Bool) : Realizes .exact
     (fun ⟨_, _⟩ _ => by rw [emitEdgeBody, memoryCost_bind']; exact Nat.le_add_right 1 _)
     fun _ _ _ _ _ h16 _ _ _ => h16
 
-@[local simp] private abbrev emitDstOff (b : Bool) : ℕ := cond b 0 1
+private abbrev emitDstOff (b : Bool) : ℕ := cond b 0 1
 
-@[local simp] private abbrev emitStride (b : Bool) : ℕ := cond b 4 3
+private abbrev emitStride (b : Bool) : ℕ := cond b 4 3
 
-@[local simp] private abbrev emitStepCost (b : Bool) : ℕ := cond b 9 7
+private abbrev emitStepCost (b : Bool) : ℕ := cond b 9 7
 
 private theorem emitEdgeBody_forRange_framed (copyId : Bool) {w : ℕ}
     (srcBase selBase outBase count : ℕ) {s : Memory.State}
@@ -584,7 +558,7 @@ private theorem emitMSFEdges_word_spec {w : ℕ} {d : SelectedEdgesArgs} {s : Me
       omega)
     (by wram_omega)
     (fun j hj => by
-      simp only [emitDstOff, emitStride, cond]
+      dsimp only [emitDstOff, emitStride, cond]
       region_omega)
     (fun j hj => by
       have := hsrc_lt j hj
@@ -593,7 +567,7 @@ private theorem emitMSFEdges_word_spec {w : ℕ} {d : SelectedEdgesArgs} {s : Me
       wram_omega)
     (fun j hj q hq => by
       have := hsrc_lt j hj
-      simp only [emitDstOff, emitStride, cond] at hq ⊢
+      dsimp only [emitDstOff, emitStride, cond] at hq ⊢
       rw [hs₁_sel j hj]
       region_omega)
   obtain ⟨_, t', _, _, hft_it, hm, hfr', hwt', hvals⟩ := hft_it.exists_eq
@@ -676,11 +650,11 @@ private theorem emitIndexedEdgesFromIdxs_word_spec {w : ℕ} {d : SelectedEdgesA
         s'.mem (outBase + 4 * j + q) = s.mem (d.srcBase + 4 * s.mem (d.selBase + j) + q) := by
   have hft_it := emitEdgeBody_forRange_framed true d.srcBase d.selBase s.frontier d.count
     (s := ⟨s.mem, s.frontier + 4 * d.count⟩) ⟨hfit, hwf.mem_fits⟩
-    (by simp only [emitDstOff, emitStride, cond]; omega) (by dsimp only; omega)
-    (fun j hj => by simp only [emitDstOff, emitStride, cond]; region_omega)
+    (by dsimp only [emitDstOff, emitStride, cond]; omega) (by dsimp only; omega)
+    (fun j hj => by dsimp only [emitDstOff, emitStride, cond]; region_omega)
     (fun j hj => by have := hsrc_lt j hj; dsimp only [emitStride, cond]; omega)
     (fun j hj q hq => by
-      have := hsrc_lt j hj; simp only [emitDstOff, emitStride, cond] at hq ⊢; region_omega)
+      have := hsrc_lt j hj; dsimp only [emitDstOff, emitStride, cond] at hq ⊢; region_omega)
   obtain ⟨_, _, _, _, hft_it, _, hfr', hwt', hvals⟩ := hft_it.exists_eq
   dsimp only [emitDstOff, emitStride, emitStepCost, cond] at hft_it hvals
   rw [Nat.add_zero] at hft_it hvals
