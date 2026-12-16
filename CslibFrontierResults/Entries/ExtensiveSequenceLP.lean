@@ -78,7 +78,9 @@ register_result "extensive-sequence-form-lp-minimax" where
     [∀ i, DecidableEq (H i)] in isMixedNash_toCostGame_iff_isSeqNash), proves KKT/LCP \
     best-response and Nash complementarity characterizations (isSeqNash_iff_complementarity), \
     equivalences between mixed, behavioral, and sequence-form Nash equilibria, existence of \
-    sequence-form and behavioral Nash equilibria (exists_isSeqNash, exists_isBehaviorNash), and, \
-    under ExtensiveTree.IsZeroSum (z.payoff false + z.payoff true = 0 at every leaf), LP minimax \
-    duality and minimax behavioral Nash equilibria (exists_seq_lp_minimax, \
-    exists_behavior_minimax). Lemke's LCP pivoting algorithm remains open in #7789."
+    sequence-form Nash equilibria (exists_isSeqNash), and, under ExtensiveTree.IsZeroSum \
+    (z.payoff false + z.payoff true = 0 at every leaf), LP minimax duality and minimax \
+    behavioral Nash equilibria (exists_seq_lp_minimax, exists_behavior_minimax). For any \
+    [Finite ι] players with [DecidableEq ι], information-set types H i of any size, and \
+    PerfectRecall T i for every player, a behavioral Nash equilibrium exists \
+    (exists_isBehaviorNash). Lemke's LCP pivoting algorithm remains open in #7789."
