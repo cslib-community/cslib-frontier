@@ -3638,7 +3638,6 @@ public import CslibFrontier.Languages.Electrical.PortWiring.OpenSemantics
 public import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.GarnerCRT
 public import CslibFrontier.Logics.RealArithmetic.Encoding
 public import CslibFrontier.Computability.DecisionTree.NormalForm
-public import CslibFrontier.Probability.InsertionCount
 public import CslibFrontier.Computability.MCSP.FormulaMagnification
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.ReconnectContext
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.Hintikka
@@ -16008,6 +16007,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Lupanov.FormulaSelecto
 public import CslibFrontier.Foundations.Order.FiniteFixedPoint
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Last
 public import CslibFrontier.GameTheory.RandomAssignment.Basic
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.InsertionCount
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.Composition
 public import CslibFrontier.Computability.Circuit.KernelVector
 public import CslibFrontier.Foundations.Algebra.Module.TwoRepresentations
