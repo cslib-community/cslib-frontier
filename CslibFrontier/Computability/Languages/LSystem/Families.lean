@@ -597,7 +597,7 @@ theorem not_is0L_closed_add :
 theorem not_is0L_closed_mul :
     ∃ L₁ L₂ : _root_.Language Unit, IsPD0L L₁ ∧ IsPD0L L₂ ∧ ¬ Is0L (L₁ * L₂) := by
   refine ⟨{[()]}, pow2D0L.language, isPD0L_singleton [()],
-    ⟨pow2D0L, pow2D0L_isPropagating, rfl⟩, ?_⟩
+    ⟨inferInstance, pow2D0L, pow2D0L_isPropagating, rfl⟩, ?_⟩
   rintro ⟨_, G, hG⟩
   have h2 : [(), ()] ∈ G.language :=
     hG.symm ▸ _root_.Language.mem_mul.mpr ⟨[()], rfl, [()], ⟨0, rfl⟩, rfl⟩
