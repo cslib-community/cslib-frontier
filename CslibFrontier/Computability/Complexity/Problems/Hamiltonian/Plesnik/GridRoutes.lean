@@ -132,6 +132,18 @@ theorem PlacedPatch.Arc.disjoint_of_supporting_routes {tile : PlacedPatch V} {u 
   rw [trace]
   exact apart s hs
 
+private theorem PlacedPatch.Arc.incident_of_terminal {tile : PlacedPatch V} {u v : ℕ}
+    (arc : tile.Arc u v) (port : Fin tile.instruction.portCount) (exit : Bool)
+    {q : Point}
+    (pos : (patchTemplateGraph tile.instruction).drawingPosition tile.drawing
+      (2 * port.val + exit.toNat) = q) (hit : realPoint q ∈ support arc.route) :
+    2 * port.val + exit.toNat = u ∨ 2 * port.val + exit.toNat = v := by
+  have bit : exit.toNat ≤ 1 := by cases exit <;> decide
+  have hp := port.isLt
+  apply arc.incident_of_vertex_mem_support _ (pos.symm ▸ hit)
+  rw [patchTemplateGraph_vertices, List.mem_range, patchTerminalCount]
+  omega
+
 private theorem PlacedPatch.Arc.avoids {tile : PlacedPatch V} {u v w : ℕ}
     (arc : tile.Arc u v) (hw : w ∈ (patchTemplateGraph tile.instruction).vertices)
     (hu : w ≠ u) (hv : w ≠ v) :
@@ -218,6 +230,34 @@ private theorem extend_tile_port (tile : PlacedPatch V) (port : Fin tile.instruc
       exact isSimple_join finish start arc.simple ((isSimple_reverse_iff _).mpr regular.2)
         (fun p hp hq => contact arc p (support_reverse arm ▸ hq) hp)
 
+/-- A relay arm meeting an oriented column arc meets the terminal on its side of
+the gap, on the lane served by the arm. -/
+theorem relayArm_columnArc_contact (F : Formula n) (k : Fin (columns F))
+    (row : ℕ) (upper east : Bool) (j : Fin (columns F)) (i : Fin (column F j).length)
+    {u v : ℕ} (arc : (columnPatch F j i).Arc u v) {p : ℝ × ℝ}
+    (arm : p ∈ support (relayArm k.val row upper east)) (hit : p ∈ support arc.route) :
+    let tile := columnPatch F j i
+    let exit := (k.val % 2 == 0) != upper
+    ∃ (lane : Fin ((column F j)[i.val].before).length) (port : Fin tile.instruction.portCount),
+      columnLane F j i.val + lane.val = row ∧
+      tile.instruction.port port = columnLaneTag F j i lane (!east) ∧
+      (2 * port.val + exit.toNat = u ∨ 2 * port.val + exit.toNat = v) ∧
+      p = realPoint (relayWall k.val row upper east) := by
+  let exit : Bool := (k.val % 2 == 0) != upper
+  obtain ⟨s, listed, trace⟩ := arc.supporting_route
+  obtain ⟨side, ⟨lane, align⟩, point⟩ :=
+    relayArm_tile_contact F k.val row upper east j i listed (trace ▸ hit) arm
+  have adjacent : j.val = k.val + (if !east then 0 else 1) := by
+    cases east <;> exact side
+  obtain ⟨port, tag, pos⟩ := columnPatch_relay_port F j k (!east) exit adjacent i lane
+  have upper_eq : ((k.val % 2 == 0) != exit) = upper := by
+    dsimp [exit]
+    cases (k.val % 2 == 0) <;> cases upper <;> rfl
+  dsimp only at pos
+  rw [align, upper_eq, Bool.not_not] at pos
+  have tag' := tag.trans (columnLaneTag_relay F j k (!east) adjacent i lane).symm
+  exact ⟨lane, port, align, tag', arc.incident_of_terminal port exit pos (point ▸ hit), point⟩
+
 private theorem relayArm_join_tile (F : Formula n) (j k : Fin (columns F)) (east exit : Bool)
     (adjacent : j.val = k.val + (if east then 0 else 1))
     (i : Fin (column F j).length) (lane : Fin ((column F j)[i.val].before).length) :
@@ -243,9 +283,9 @@ private theorem relayArm_join_tile (F : Formula n) (j k : Fin (columns F)) (east
   let wall := relayWall k.val row upper !east
   have contact {u v : ℕ} (arc : tile.Arc u v) {p : ℝ × ℝ}
       (hp : p ∈ support arm.reverse) (hq : p ∈ support arc.route) : p = realPoint wall := by
-    obtain ⟨r, hr, same⟩ := arc.supporting_route
-    exact (relayArm_tile_contact F k.val row upper (!east) j i hr
-      (same ▸ hq) (support_reverse arm ▸ hp)).2.2
+    obtain ⟨_, _, _, _, _, point⟩ :=
+      relayArm_columnArc_contact F k row upper (!east) j i arc (support_reverse arm ▸ hp) hq
+    exact point
   have armRegular := relayArm_valid k.val row upper !east
   have ⟨orthogonal, supportEq, start, finish, simple⟩ :=
     extend_tile_port tile port exit arm.reverse wall rfl
@@ -679,6 +719,23 @@ private theorem draw_unique_port_arc (F : Formula n) (tile : PlacedPatch (Name F
         (head.trans (tile.exitArc port).start).symm, last.symm,
       ⟨before, after, plan, rfl⟩, fun h => by contradiction⟩
 
+/-- A clause arm meeting an oriented column arc meets the matching literal terminal.
+The incident template label identifies which arc endpoints can participate. -/
+theorem clauseArm_columnArc_contact (F : Formula n) (c : Fin F.length) (literal : Fin 3)
+    (upper : Bool) (j : Fin (columns F)) (i : Fin (column F j).length) {u v : ℕ}
+    (arc : (columnPatch F j i).Arc u v) {p : ℝ × ℝ}
+    (arm : p ∈ support (clauseArm c.val literal upper)) (hit : p ∈ support arc.route) :
+    let tile := columnPatch F j i
+    ∃ port : Fin tile.instruction.portCount,
+      tile.instruction.port port = (.literal c literal, false) ∧
+      (2 * port.val + upper.toNat = u ∨ 2 * port.val + upper.toNat = v) ∧
+      p = realPoint (0, laneHeight (3 * c.val + literal.val) upper) := by
+  obtain ⟨s, listed, trace⟩ := arc.supporting_route
+  obtain ⟨first, ⟨lane, align⟩, point⟩ :=
+    clauseArm_tile_contact F c literal upper j i listed (trace ▸ hit) arm
+  obtain ⟨port, tag, pos⟩ := columnPatch_clause_port F j first i lane c literal align upper
+  exact ⟨port, tag, arc.incident_of_terminal port upper pos (point ▸ hit), point⟩
+
 /-- The arm between a clause cap and its first-column tile draws the entry or
 exit arc of that literal's bypass slot in the numbered graph. Its support is
 the union of the arm and the selected tile arc. -/
@@ -709,8 +766,8 @@ theorem clauseArm_draws_arc (F : Formula n) (j : Fin (columns F)) (first : j.val
   let wall : Point := (0, laneHeight (3 * c.val + literal.val) exit)
   have contact {u v : ℕ} (arc : tile.Arc u v) (p : ℝ × ℝ)
       (hp : p ∈ support arm) (hq : p ∈ support arc.route) : p = realPoint wall := by
-    obtain ⟨r, hr, same⟩ := arc.supporting_route
-    exact (clauseArm_tile_contact F c literal exit j i hr (same ▸ hq) hp).2.2
+    obtain ⟨_, _, _, point⟩ := clauseArm_columnArc_contact F c literal exit j i arc hp hq
+    exact point
   have ⟨orthogonal, supportEq, start, finish, simple⟩ := extend_tile_port tile port exit
     arm wall rfl (clauseArm_valid c.val literal exit) position
   have unique : ((routedProgram F).flatMap Patch.ports).count (op.port port) ≤ 1 := by
