@@ -38,8 +38,9 @@ callers on `ℕ` or on any sequence `f → ∞` compose via `Tendsto.eventually`
 * `Real.eventually_mul_rpow_le_rpow_rpow`: `C * x ^ a ≤ r ^ (c * x ^ d)` eventually for `r > 1`
   and `c, d > 0`.
 * `Real.eventually_mul_pow_lt`: `C * r ^ n < ε` eventually for `|r| < 1` and `ε > 0`.
-* `Real.le_of_mul_log_le_mul_log_mul`: if `a log q ≤ b log (C q)` for all positive integers `q`
-  and `C ≠ 0`, then `a ≤ b`; a constant factor does not change the logarithmic growth rate.
+* `Cslib.ForMathlib.Real.le_of_mul_log_le_mul_log_mul`: if `a log q ≤ b log (C q)` for all
+  positive integers `q` and `C ≠ 0`, then `a ≤ b`; a constant factor does not change the
+  logarithmic growth rate.
 -/
 
 public section
@@ -124,6 +125,12 @@ theorem eventually_mul_pow_lt (C r : ℝ) {ε : ℝ} (hr : |r| < 1) (hε : 0 < �
     simpa only [mul_zero] using (tendsto_pow_atTop_nhds_zero_of_abs_lt_one hr).const_mul C
   exact h.eventually (gt_mem_nhds hε)
 
+end Real
+
+namespace Cslib.ForMathlib.Real
+
+open _root_.Real
+
 /-- A constant factor `C` contributes only the bounded term `b log |C|`, so comparing
 `a log q` with `b log (C q)` at every positive integer `q` compares the rates `a` and `b`. -/
 theorem le_of_mul_log_le_mul_log_mul {a b C : ℝ} (hC : C ≠ 0)
@@ -136,4 +143,4 @@ theorem le_of_mul_log_le_mul_log_mul {a b C : ℝ} (hC : C ≠ 0)
   have large := (div_lt_iff₀ (sub_pos.mpr bad)).mp ((lt_log_iff_exp_lt hpos).mpr hq)
   linarith
 
-end Real
+end Cslib.ForMathlib.Real

@@ -193,7 +193,7 @@ private theorem delta_image_insert_le [Infinite K] [Finite I] [DecidableEq I] (z
   suffices S.delta ((insert j A).image z) + S.delta (R.image z) - S.delta (A.image z) ≤
       S.delta ((insert j R).image z) by linarith
   let C := 2 * ((R.erase i).card + 1)
-  apply Real.le_of_mul_log_le_mul_log_mul (C := (C + 1 : ℕ)) (by positivity)
+  apply Cslib.ForMathlib.Real.le_of_mul_log_le_mul_log_mul (C := (C + 1 : ℕ)) (by positivity)
   intro q hq
   refine (S.price_increment_scaled z R A hRA i hi j hq).trans
     (mul_le_mul_of_nonneg_left (Real.log_le_log (by positivity) ?_) (S.delta_nonneg _))
