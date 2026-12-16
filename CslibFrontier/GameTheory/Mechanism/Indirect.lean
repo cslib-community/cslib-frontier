@@ -104,8 +104,8 @@ choose actions `xᵢ ∈ Xᵢ`:
   `IndirectMechanism.exists_truthful_of_implementsInExPostNash`,
   `IndirectMechanism.revelation_isDSICOn_of_isExPostNash`: **Corollary 9.26 (Ex-Post-Nash
   Revelation Principle)** of [Nisan2007].
-* `BayesianGame.interimOptimal_of_isExPostNash`: ex-post Nash equilibria are Bayes–Nash under
-  integrability ([Nisan2007], §9.6.1).
+* `BayesianGame.interimOptimal_of_isExPostNash`: under integrability, ex-post Nash implies the
+  interim inequalities without requiring probability priors ([Nisan2007], §9.6.1).
 * `SingleParameter.Mechanism.interimOptimal_iff_toBayesianGame`: bridge between
   `SingleParameter.Mechanism.InterimOptimal` and `BayesianGame.InterimOptimalOn`.
 * `BayesianMechanism.revelation_isTruthful`, `BayesianMechanism.revelation_interimPayment_eq`,
@@ -687,8 +687,9 @@ probability expectations. -/
     M.toBayesianGame.InterimOptimal s ∧
     ∀ t, M.outcome (fun j => s j (t j)) = f t
 
-/-- A direct `BayesianMechanism` (`X = T`) is **truthful in the Bayesian sense** if the truthful
-strategies `fun _ => id` form a Bayes–Nash equilibrium ([Nisan2007], Definition 9.43). -/
+/-- Truthful play in a direct mechanism satisfies the raw interim comparisons associated with
+[Nisan2007], Definition 9.43. This predicate assumes neither `IsProbabilityMeasure` on the
+priors nor `HasIntegrableUtility` for deviations. -/
 @[expose] def IsTruthful (D : BayesianMechanism ι T T Ω) : Prop :=
   D.toBayesianGame.InterimOptimal fun _ => id
 
@@ -861,7 +862,7 @@ end Implementation
 
 end BayesianMechanism
 
-/-! ### Bayesian incentive compatibility (`InterimTruthfulOn`) directly on `Mechanism ι Ω` -/
+/-! ### Interim truthfulness and Bayesian incentive compatibility on `Mechanism ι Ω` -/
 
 namespace Mechanism
 

@@ -19,15 +19,15 @@ A single item is awarded to the highest bidder (ties going to the smallest index
 whether it wins or loses ([Hartline2021], Chapter 2).
 
 For `n` i.i.d. bidders drawn from a common valuation distribution `μ` with density `f` positive on
-`(0, h)`, the symmetric Bayes–Nash equilibrium strategy is
+`(0, h)`, consider the symmetric bidding strategy
 `b_AP(v) = v · F(v)^(n − 1) − ∫₀^v F(z)^(n − 1) dz`, where `F(z) = μ((-∞, z])`
 (`AllPay.equilibriumBid`). Equivalently, each type `v` bids its expected payment in the
 first-price or Vickrey auction (`AllPay.equilibriumBid_eq_firstPrice_mul`). We prove:
 
-* `AllPay.interimOptimal_equilibriumBid`: `AllPay.equilibriumBid μ n` is a symmetric Bayes–Nash
-  equilibrium via `Mechanism.interimOptimal_iff`.
-* `AllPay.eq_equilibriumBid_of_interimOptimal`: for `n ≥ 2`, it is the unique strictly increasing
-  symmetric Bayes–Nash equilibrium on `[0, h]`.
+* `AllPay.interimOptimal_equilibriumBid` proves the interim inequalities for this strategy via
+  `Mechanism.interimOptimal_iff`. Integrability for all deviations is a separate condition.
+* `AllPay.eq_equilibriumBid_of_interimOptimal` proves uniqueness on `[0, h]` among strictly
+  increasing symmetric strategies satisfying those inequalities when `n ≥ 2`.
 * `AllPay.equilibriumBid_uniform`: for `n ≥ 1` bidders under the uniform distribution on `[0, 1]`,
   `b_AP(v) = (n − 1) / n · v^n`.
 * `AllPay.integral_sum_payment_equilibriumBid_eq_vickrey` and
@@ -37,16 +37,16 @@ first-price or Vickrey auction (`AllPay.equilibriumBid_eq_firstPrice_mul`). We p
 ## Main definitions
 
 * `SingleParameter.AllPay.mechanism`: the all-pay auction.
-* `SingleParameter.AllPay.equilibriumBid μ n`: the symmetric Bayes–Nash equilibrium bid function
+* `SingleParameter.AllPay.equilibriumBid μ n`: the symmetric all-pay bid function
   `v ↦ v · F(v)^(n − 1) − ∫₀^v F(z)^(n − 1) dz`.
 
 ## Main results
 
 * `SingleParameter.AllPay.interimPayment_eq`: the interim payment at bid `z` is `z`.
-* `SingleParameter.AllPay.interimOptimal_equilibriumBid`: symmetric Bayes–Nash equilibrium for
-  general i.i.d. priors with densities.
+* `SingleParameter.AllPay.interimOptimal_equilibriumBid`: interim optimality for general
+  i.i.d. priors with densities.
 * `SingleParameter.AllPay.eq_equilibriumBid_of_interimOptimal`: uniqueness among strictly increasing
-  symmetric equilibria on `[0, h]` for `n ≥ 2`.
+  symmetric interim-optimal strategies on `[0, h]` for `n ≥ 2`.
 * `SingleParameter.AllPay.equilibriumBid_uniform`: uniform specialization `(n − 1) / n · v^n` for
   `n ≥ 1`.
 * `SingleParameter.AllPay.integral_sum_payment_equilibriumBid_eq_vickrey`,

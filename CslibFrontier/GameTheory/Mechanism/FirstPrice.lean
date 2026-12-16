@@ -58,15 +58,15 @@ probability `min(z / c, 1)^(n − 1)` where `c = (n − 1) / n`
   equilibrium bid equals the conditional expectation of the highest other valuation given that
   it is at most `v` ([Hartline2021], §2.8).
 * `SingleParameter.FirstPrice.interimOptimal_equilibriumBid`: for `n` i.i.d. bidders with a common
-  distribution `μ` having density `f` positive on `(0, h)`, all bidding `equilibriumBid μ n` is
-  a Bayes–Nash equilibrium ([Hartline2021], §2.8).
+  distribution `μ` having density `f` positive on `(0, h)`, bidding `equilibriumBid μ n` satisfies
+  the interim inequalities ([Hartline2021], §2.8). Deviation integrability is separate.
 * `SingleParameter.FirstPrice.integral_sum_payment_equilibriumBid_eq_vickrey`: **revenue
   equivalence of the first- and second-price auctions** for general i.i.d. priors with densities
   ([Hartline2021], Corollary 2.7.2).
-* `SingleParameter.FirstPrice.eq_equilibriumBid_of_interimOptimal`: **uniqueness of the symmetric
-  first-price equilibrium** ([Hartline2021], §2.9): with `n ≥ 2` i.i.d. bidders, any symmetric
-  Bayes–Nash equilibrium that is strictly increasing on `[0, h]` agrees with `equilibriumBid μ n`
-  on all of `[0, h]` (no continuity or zero-boundary hypothesis is needed).
+* `SingleParameter.FirstPrice.eq_equilibriumBid_of_interimOptimal`: with `n ≥ 2` i.i.d. bidders,
+  any strictly increasing symmetric strategy satisfying the interim inequalities on `[0, h]`
+  agrees there with `equilibriumBid μ n` ([Hartline2021], §2.9). No continuity or zero-boundary
+  hypothesis is needed.
 * `SingleParameter.FirstPrice.equilibriumBid_uniform`: for `n ≥ 1` bidders on `[0, 1]` under the
   uniform distribution, `equilibriumBid` specializes to `uniformBid n`.
 * `SingleParameter.FirstPrice.interimOptimal_uniformBid`: for `n` bidders with values uniform on

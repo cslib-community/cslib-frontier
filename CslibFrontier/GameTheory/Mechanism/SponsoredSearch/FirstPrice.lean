@@ -67,7 +67,7 @@ covering both continuous bids `Set.Ici 0` and discretized bid grids (Exercise 28
   the top slot to the lower-value bidder (strictly suboptimal welfare `29 < 31`) in 4 of every 10
   periods (`sawtoothBid_periodic`, `sawtoothBid_strictBestResponse`, `sawtoothBid_inefficient`).
 
-## Symmetric Bayes–Nash equilibrium, efficiency, and revenue equivalence
+## Symmetric bidding, efficiency, and revenue equivalence
 
 Modeling the deterministic tie-broken GFP auction as a single-parameter mechanism
 `gfpMechanism μ : SingleParameter.Mechanism ι` (ranking bidders by `(b j, toDual j)` via `bidRank`,
@@ -79,10 +79,10 @@ specializing to `SingleParameter.FirstPrice.mechanism` when `k = 1` and `μ = ![
   (`interimAllocation_gfp_of_strictMonoOn`).
 * Under weakly decreasing nonnegative CTRs with `0 < slotCtr μ 0` and a strict drop among the top
   `n` ranks (`k < n ∨ (2 ≤ k ∧ StrictAnti μ)` when `n ≥ 2`), the explicit bid function
-  `gfpEquilibriumBid μ ν n` is continuous and strictly increasing on `[0, h]`, forms a pure
-  symmetric Bayes–Nash equilibrium (`interimOptimal_gfpEquilibriumBid`, §28.3.2, p. 705), is unique
-  among strictly increasing symmetric equilibria (`eq_gfpEquilibriumBid_of_interimOptimal`),
-  implements
+  `gfpEquilibriumBid μ ν n` is continuous and strictly increasing on `[0, h]`, satisfies the
+  interim inequalities (`interimOptimal_gfpEquilibriumBid`, §28.3.2, p. 705), is unique among
+  strictly increasing symmetric strategies satisfying them
+  (`eq_gfpEquilibriumBid_of_interimOptimal`), implements
   the ex-post welfare-optimal assignment on `[0, h]^n` (`gfpEquilibriumBid_isOptimal`), and earns
   the exact same expected revenue as both the DSIC Myerson slot auction
   (`integral_sum_payment_gfpEquilibriumBid_eq_myerson`) and any welfare-maximizing VCG mechanism
@@ -115,11 +115,11 @@ No running-time claim is made.
 * `Cslib.GameTheory.SponsoredSearch.sawtoothBid_strictBestResponse`, `sawtoothBid_periodic`,
   `sawtoothBid_inefficient`: dynamic best-response cycling and allocative inefficiency (§28.3.2).
 * `Cslib.GameTheory.SponsoredSearch.interimOptimal_gfpEquilibriumBid`,
-  `eq_gfpEquilibriumBid_of_interimOptimal`, `gfpEquilibriumBid_isOptimal`: existence, uniqueness,
-  and
-  ex-post efficiency of the symmetric i.i.d. Bayes–Nash equilibrium (§28.3.2, p. 705).
+  `eq_gfpEquilibriumBid_of_interimOptimal`, `gfpEquilibriumBid_isOptimal`: interim optimality,
+  uniqueness among strictly increasing symmetric strategies satisfying the interim inequalities,
+  and ex-post efficiency (§28.3.2, p. 705). Integrability of deviations is separate.
 * `Cslib.GameTheory.SponsoredSearch.integral_sum_payment_gfpEquilibriumBid_eq_myerson`,
-  `integral_sum_payment_gfpEquilibriumBid_eq_vcg`: revenue equivalence of GFP in its symmetric BNE
+  `integral_sum_payment_gfpEquilibriumBid_eq_vcg`: revenue equivalence of this GFP profile
   with Myerson's DSIC slot auction and with VCG (§28.3.2, p. 705).
 * `Cslib.GameTheory.SponsoredSearch.not_interimOptimal_gfp_id`: truthful bidding is not a BNE.
 
