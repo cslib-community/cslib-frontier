@@ -203,7 +203,8 @@ modules is regenerated, which can take substantial time even with warm library b
 
 In hosted builds, `python3 scripts/check_docs.py --trim-only` rewrites external dependency links to
 published Mathlib documentation, prunes the declaration index to `CslibFrontier` and `Cslib`, and
-applies lossless HTML compaction to the remaining API pages. After copying `guide/`, `stats/` and
+compacts the remaining API pages. The browser rebuilds the declaration sidebar from the
+heading links when the two lists match exactly. After copying `guide/`, `stats/` and
 `viz/`, building [complexity-class inclusion tables](https://www.cslib.io/cslib-frontier/class-inclusions/)
 with [build.py](../tools/class_inclusions/build.py) (plus `tools/maps/` and `tools/playground/`
 when present), and copying [404.html](../docbuild/404.html), [site_shell.py](../scripts/site_shell.py)

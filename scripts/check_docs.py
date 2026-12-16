@@ -187,6 +187,10 @@ COMPACT_CSS_BLOCK = (
 MATHLIB_LINK_TABLE_ID = "docgen-mathlib-links"
 MATHLIB_LINK_TABLE_START = f'<script id="{MATHLIB_LINK_TABLE_ID}" type="application/json">'
 MATHLIB_LINK_RE = re.compile(r'<a data-m=(?:"([^"]+)"|([^\s>]+))>')
+DECLARATION_NAV = '<nav class="internal_nav">'
+DECLARATION_NAME_LINK = r'<a class=bw href=(?:"#[^"]+"|#[^\s>]+)>(?:[^<]|<x-n>[^<]*</x-n>)*</a>'
+DECLARATION_NAV_ITEM_RE = re.compile(r'<div class=nl>(' + DECLARATION_NAME_LINK + r')</div>')
+DECLARATION_HEADING_RE = re.compile(r'<span class=dn> (' + DECLARATION_NAME_LINK + r') </span>')
 COMPACT_JS_MARKER = "// cslib-frontier:compact-docgen links"
 COMPACT_JS_BLOCK = (
     f"\n{COMPACT_JS_MARKER}\n"
@@ -203,11 +207,21 @@ COMPACT_JS_BLOCK = (
     "    const target = a.dataset.m;\n"
     f'    a.href = "{MATHLIB_DOCS_URL}" + (target.startsWith("!") ? targets[target.slice(1)] : target);\n'
     "  }\n"
+    '  const nav = document.querySelector(".internal_nav[data-decl-nav]");\n'
+    "  if (nav) {\n"
+    '    for (const link of document.querySelectorAll("main .dn > a.bw")) {\n'
+    '      const item = document.createElement("div");\n'
+    '      item.className = "nl";\n'
+    "      item.append(link.cloneNode(true));\n"
+    "      nav.append(item);\n"
+    "    }\n"
+    "  }\n"
     "})();\n"
 )
 JUMP_SRC_SCRIPT_RE = re.compile(
     r'<script\b(?=[^>]*\btype=(?:"module"|module)(?=[\s/>]))'
-    r'(?=[^>]*\bsrc=(?:"[^"]*jump-src\.js"|[^\s"\'`<>=]*jump-src\.js)(?=[\s/>]))[^>]*>',
+    r'(?=[^>]*\bsrc=(?:"[^"]*jump-src\.js(?:\?compact-v2)?"'
+    r'|[^\s"\'`<>=]*jump-src\.js(?:\?compact-v2)?)(?=[\s/>]))[^>]*>',
     re.IGNORECASE,
 )
 GH_LINK_OPEN_RE = re.compile(
@@ -1171,6 +1185,29 @@ def deduplicate_mathlib_links(text):
     return result if len(result.encode("utf-8")) < len(text.encode("utf-8")) else text
 
 
+def deduplicate_declaration_nav(text):
+    """Reuse the declaration heading links when they exactly match the sidebar entries."""
+    before, nav_open, rest = text.partition(DECLARATION_NAV)
+    if not nav_open:
+        return text
+    nav_body, nav_close, after = rest.partition("</nav>")
+    _, main_open, main_and_after = after.partition("<main>")
+    if not nav_close or not main_open:
+        return text
+    main = main_and_after.partition("</main>")[0]
+    entries = list(DECLARATION_NAV_ITEM_RE.finditer(nav_body))
+    headings = DECLARATION_HEADING_RE.findall(main)
+    if not entries or len(headings) != main.count("<span class=dn>"):
+        return text
+    if headings != [entry[1] for entry in entries]:
+        return text
+    # Leave the imports and any custom sidebar content in their original positions.
+    start = entries[0].start()
+    if "".join(entry[0] for entry in entries) != nav_body[start:]:
+        return text
+    return before + '<nav class="internal_nav" data-decl-nav>' + nav_body[:start] + nav_close + after
+
+
 def compact_docgen_page(rel_page, text, *, alias_classes=False, hydrate_links=False,
                         instances_for=None):
     """Apply lossless, link-preserving HTML compaction to a generated doc-gen4 page."""
@@ -1252,7 +1289,15 @@ def compact_docgen_page(rel_page, text, *, alias_classes=False, hydrate_links=Fa
     if alias_classes:
         updated = compact_docgen_spans(updated)
     if can_hydrate:
-        updated = deduplicate_mathlib_links(updated)
+        before_hydrating = updated
+        updated = deduplicate_declaration_nav(deduplicate_mathlib_links(updated))
+        if updated != before_hydrating:
+            # Pages with browser-rendered markup need the corresponding script after a deploy.
+            updated = JUMP_SRC_SCRIPT_RE.sub(
+                lambda m: re.sub(r"jump-src\.js(?:\?compact-v2)?", "jump-src.js?compact-v2",
+                                 m[0], count=1),
+                updated,
+            )
     return updated
 
 
