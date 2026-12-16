@@ -17136,6 +17136,7 @@ public import CslibFrontier.Probability.IngletonConeFour.ExtremeRays
 public import CslibFrontier.Computability.Circuit.OutputDistribution
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.CountingClasses
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Padding
+public import CslibFrontier.Foundations.RingTheory.LaurentSeries.JacobianHilbert
 public import CslibFrontier.Foundations.Data.Finset.TopSelection
 public import CslibFrontier.MachineLearning.Kernel.Generalization
 public import CslibFrontier.Computability.Complexity.Classes.P.Complement
