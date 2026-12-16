@@ -210,37 +210,38 @@ theorem placedPatches_arcs_contact (F : Formula n) {i j u v w z : ℕ}
     exact (Set.disjoint_left.mp (placedPatches_routes_disjoint F hi hj eq ha hb)
       (traceA ▸ hp) (traceB ▸ hq)).elim
 
-private theorem placedPatches_exit_contact_internal (F : Formula n)
+private theorem placedPatches_stub_contact_internal (F : Formula n)
     {a b : PlacedPatch (Name F)}
     (ha : a ∈ placedPatches F) (hb : b ∈ placedPatches F)
-    (port : Fin a.instruction.portCount) {u v : ℕ}
+    {x y : ℕ} (stub : a.Arc x y) (exit : Bool)
+    (boundary : (if exit then y else x) < patchTerminalCount a.instruction) {u v : ℕ}
     (r : b.Arc (patchTerminalCount b.instruction + u) (patchTerminalCount b.instruction + v))
-    {p : ℝ × ℝ} (hp : p ∈ support (a.exitArc port).route) (hq : p ∈ support r.route) :
-    ∃ q : Point, p = realPoint q ∧ (a.exitArc port).route.head? = some q ∧
+    {p : ℝ × ℝ} (hp : p ∈ support stub.route) (hq : p ∈ support r.route) :
+    ∃ q : Point, p = realPoint q ∧
+      (if exit then stub.route.head? else stub.route.getLast?) = some q ∧
       (r.route.head? = some q ∨ r.route.getLast? = some q) := by
   obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp ha
   obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hb
-  have boundary : 2 * port.val + 1 < patchTerminalCount (placedPatches F)[i].instruction :=
-    patchTerminal_lt port true
-  have apart : i ≠ j ∨
-      (patchTerminalCount (placedPatches F)[i].instruction +
-        ((placedPatches F)[i].instruction.exitOffset port).val, 2 * port.val + 1) ≠
-      (patchTerminalCount (placedPatches F)[j].instruction + u,
-        patchTerminalCount (placedPatches F)[j].instruction + v) := by
+  have apart : i ≠ j ∨ (x, y) ≠ (patchTerminalCount (placedPatches F)[j].instruction + u,
+      patchTerminalCount (placedPatches F)[j].instruction + v) := by
     by_cases eq : i = j
     · subst j
       exact Or.inr fun pair => by
-        have same := congrArg Prod.snd pair
-        omega
+        obtain ⟨left, right⟩ := Prod.mk.inj pair
+        cases exit <;> simp only [ite_true, Bool.false_eq_true, ite_false] at boundary <;> omega
     · exact Or.inl eq
   obtain ⟨rfl, k, _, atStub, atArc, point⟩ :=
-    placedPatches_arcs_contact F hi hj ((placedPatches F)[i].exitArc port) r apart hp hq
+    placedPatches_arcs_contact F hi hj stub r apart hp hq
   have internal : patchTerminalCount (placedPatches F)[i].instruction ≤ k :=
     atArc.elim (fun eq => by rw [eq]; omega) (fun eq => by rw [eq]; omega)
-  have atStart := atStub.resolve_right (fun eq => by omega)
   refine ⟨_, point, ?_, ?_⟩
-  · rw [atStart]
-    exact ((placedPatches F)[i].exitArc port).start
+  · cases exit
+    · simp only [Bool.false_eq_true, ite_false] at boundary ⊢
+      rw [atStub.resolve_left (fun eq => by omega)]
+      exact stub.finish
+    · simp only [ite_true] at boundary ⊢
+      rw [atStub.resolve_right (fun eq => by omega)]
+      exact stub.start
   · refine atArc.imp ?_ ?_
     · intro eq
       rw [eq]
@@ -248,6 +249,22 @@ private theorem placedPatches_exit_contact_internal (F : Formula n)
     · intro eq
       rw [eq]
       exact r.finish
+
+private theorem PlacedPatch.Arc.last_append_tail {tile : PlacedPatch V} {u v : ℕ}
+    (arc : tile.Arc u v) (approach : Route) :
+    (approach ++ arc.route.tail).getLast? = arc.route.getLast? := by
+  obtain ⟨i, edge, _⟩ := arc.listedSupport
+  have distinct := Graph.OrthogonalDrawing.sourceStart_ne_finish tile.planar i.isLt
+  rw [Graph.OrthogonalDrawing.sourceStart, Graph.OrthogonalDrawing.sourceFinish,
+    List.getD_eq_getElem _ _ i.isLt, edge] at distinct
+  have ne : arc.route.getLast? ≠ arc.route.head? := fun eq =>
+    distinct (Option.some.inj (arc.finish.symm.trans (eq.trans arc.start)))
+  rcases shape : arc.route with _ | ⟨a, _ | ⟨b, tail⟩⟩
+  · simp [shape] at ne
+  · simp [shape] at ne
+  · change (approach ++ b :: tail).getLast? = (a :: b :: tail).getLast?
+    rw [List.getLast?_append_of_ne_nil approach (by simp : b :: tail ≠ [])]
+    rfl
 
 private theorem columnExit_contact_internal (F : Formula n) {j k : Fin (columns F)}
     {i : Fin (column F j).length} {l : Fin (column F k).length}
@@ -265,10 +282,33 @@ private theorem columnExit_contact_internal (F : Formula n) {j k : Fin (columns 
         (r.route.head? = some q ∨ r.route.getLast? = some q) := by
   rw [trace] at hp
   have stub := hp.resolve_left (fun outside => Set.disjoint_left.mp away outside hq)
-  obtain ⟨q, point, start, ends⟩ := placedPatches_exit_contact_internal F
-    (columnPatch_mem F j i) (columnPatch_mem F k l) port r stub hq
+  obtain ⟨q, point, start, ends⟩ := placedPatches_stub_contact_internal F
+    (columnPatch_mem F j i) (columnPatch_mem F k l) ((columnPatch F j i).exitArc port)
+    true (patchTerminal_lt port true) r stub hq
   have nonempty := List.ne_nil_of_mem (List.mem_of_head? start)
   exact ⟨q, point, (List.head?_append_of_ne_nil _ nonempty).trans start, ends⟩
+
+private theorem columnEntry_contact_internal (F : Formula n) {j k : Fin (columns F)}
+    {i : Fin (column F j).length} {l : Fin (column F k).length}
+    (port : Fin (columnPatch F j i).instruction.portCount) {u v : ℕ}
+    (r : (columnPatch F k l).Arc (patchTerminalCount (columnPatch F k l).instruction + u)
+      (patchTerminalCount (columnPatch F k l).instruction + v))
+    {arm approach : Route}
+    (trace : support (approach ++ ((columnPatch F j i).entryArc port).route.tail) =
+      support arm ∪ support ((columnPatch F j i).entryArc port).route)
+    (away : Disjoint (support arm) (support r.route))
+    {p : ℝ × ℝ} (hp : p ∈ support (approach ++ ((columnPatch F j i).entryArc port).route.tail))
+    (hq : p ∈ support r.route) :
+    ∃ q : Point, p = realPoint q ∧
+      (approach ++ ((columnPatch F j i).entryArc port).route.tail).getLast? = some q ∧
+        (r.route.head? = some q ∨ r.route.getLast? = some q) := by
+  rw [trace] at hp
+  have stub := hp.resolve_left (fun outside => Set.disjoint_left.mp away outside hq)
+  obtain ⟨q, point, finish, ends⟩ := placedPatches_stub_contact_internal F
+    (columnPatch_mem F j i) (columnPatch_mem F k l) ((columnPatch F j i).entryArc port)
+    false (patchTerminal_lt port false) r stub hq
+  have last := ((columnPatch F j i).entryArc port).last_append_tail approach
+  exact ⟨q, point, last.trans finish, ends⟩
 
 private theorem extend_tile_port (tile : PlacedPatch V) (port : Fin tile.instruction.portCount)
     (exit : Bool) (arm : Route) (wall : Point) (armEnd : arm.getLast? = some wall)
@@ -2439,6 +2479,50 @@ inductive ColumnTileSourceRoute (F : Formula n) (j : Fin (columns F))
       ColumnTileSourceRoute F j i ((columnPatch F j i).instruction.exitOffset port)
         (((columnPatch F j i).exitArc port).route ++
           (relayArm k.val (columnLane F j i.val + lane.val) ((k.val % 2 == 0) != true) !east).tail)
+
+/-- A clause-to-column route meets a wholly internal column arc only at the
+arrival vertex of the route entering the column, which is also an endpoint of the arc. -/
+theorem columnClauseEntry_contact_internal (F : Formula n) {j k : Fin (columns F)}
+    {i : Fin (column F j).length} {l : Fin (column F k).length}
+    (port : Fin (columnPatch F j i).instruction.portCount) (c : Fin F.length) (literal : Fin 3)
+    {u v : ℕ}
+    (r : (columnPatch F k l).Arc (patchTerminalCount (columnPatch F k l).instruction + u)
+      (patchTerminalCount (columnPatch F k l).instruction + v))
+    (trace : let stub := ((columnPatch F j i).entryArc port).route
+      let arm := clauseArm c.val literal false
+      support (arm ++ stub.tail) = support arm ∪ support stub)
+    {p : ℝ × ℝ}
+    (hp : p ∈ support (clauseArm c.val literal false ++
+      ((columnPatch F j i).entryArc port).route.tail)) (hq : p ∈ support r.route) :
+    let entry := clauseArm c.val literal false ++ ((columnPatch F j i).entryArc port).route.tail
+    ∃ q : Point, p = realPoint q ∧ entry.getLast? = some q ∧
+      (r.route.head? = some q ∨ r.route.getLast? = some q) := by
+  refine columnEntry_contact_internal F port r trace (Set.disjoint_left.mpr fun _ ha hr => ?_) hp hq
+  obtain ⟨pin, _, incident, _⟩ := clauseArm_columnArc_contact F c literal false k l r ha hr
+  exact terminal_not_incident_internal pin false u v incident
+
+/-- A relay-to-column route meets a wholly internal column arc only at the
+arrival vertex of the route entering the column, which is also an endpoint of the arc. -/
+theorem columnRelayEntry_contact_internal (F : Formula n) {j k : Fin (columns F)}
+    {i : Fin (column F j).length} {l : Fin (column F k).length}
+    (port : Fin (columnPatch F j i).instruction.portCount) (gap : Fin (columns F))
+    (lane : ℕ) (east : Bool) {u v : ℕ}
+    (r : (columnPatch F k l).Arc (patchTerminalCount (columnPatch F k l).instruction + u)
+      (patchTerminalCount (columnPatch F k l).instruction + v))
+    (trace : let stub := ((columnPatch F j i).entryArc port).route
+      let arm := relayArm gap.val lane (gap.val % 2 == 0) east
+      support (arm.reverse ++ stub.tail) = support arm ∪ support stub)
+    {p : ℝ × ℝ}
+    (hp : p ∈ support ((relayArm gap.val lane (gap.val % 2 == 0) east).reverse ++
+      ((columnPatch F j i).entryArc port).route.tail)) (hq : p ∈ support r.route) :
+    let entry := (relayArm gap.val lane (gap.val % 2 == 0) east).reverse ++
+      ((columnPatch F j i).entryArc port).route.tail
+    ∃ q : Point, p = realPoint q ∧ entry.getLast? = some q ∧
+      (r.route.head? = some q ∨ r.route.getLast? = some q) := by
+  refine columnEntry_contact_internal F port r trace (Set.disjoint_left.mpr fun _ ha hr => ?_) hp hq
+  obtain ⟨_, pin, _, _, incident, _⟩ :=
+    relayArm_columnArc_contact F gap lane (gap.val % 2 == 0) east k l r ha hr
+  exact terminal_not_incident_internal pin _ u v incident
 
 /-- A column-to-clause route meets a wholly internal column arc only at a
 common endpoint, which is the source of the route leaving the column. -/
