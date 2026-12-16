@@ -1120,7 +1120,7 @@ theorem fourQubitLogicalX_not_mem_connectedTransversalSubgroup :
       Subgroup.closure (connectedTransversalSet fourQubitProjector) := by
   intro hmem
   exact fourQubitLogicalX_not_actsTrivially
-    (eastin_knill_connected_subgroup_trivial_projective fourQubitProjector_isCodeProjector
+    (eastin_knill_connected_subgroup_trivial_projective
       fourQubitProjector_hasDistance (by omega) hmem)
 
 /-- **Eastin-Knill sharpness**: the discrete transversal logical `Z` on `[[4, 2, 2]]` lies outside
@@ -1132,7 +1132,7 @@ theorem fourQubitLogicalZ_not_mem_connectedTransversalSubgroup :
       Subgroup.closure (connectedTransversalSet fourQubitProjector) := by
   intro hmem
   exact fourQubitLogicalZ_not_actsTrivially
-    (eastin_knill_connected_subgroup_trivial_projective fourQubitProjector_isCodeProjector
+    (eastin_knill_connected_subgroup_trivial_projective
       fourQubitProjector_hasDistance (by omega) hmem)
 
 end FourQubitCode

@@ -111,7 +111,7 @@ def nullspace (tight : Set Row) (usable : Set Coord) : Submodule ℝ (Vec Coord)
 
 /-- A set of active rows is certified for `(viable, limit)` when it is supported on some viable
 coordinate subset whose restricted nullspace has dimension at most `limit`. -/
-def certified [Finite Coord] (viable : Set Coord → Prop) (limit : ℕ) (tight : Set Row) : Prop :=
+def certified (viable : Set Coord → Prop) (limit : ℕ) (tight : Set Row) : Prop :=
   ∃ usable, viable usable ∧ (∀ row ∈ tight, block.support row ⊆ usable) ∧
     finrank ℝ (block.nullspace tight usable) ≤ limit
 

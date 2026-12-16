@@ -192,7 +192,7 @@ to a subspace `V ≤ F[X]`. -/
 
 /-- Hereditary nullity (polymatroid) condition for a weighted subspace family. -/
 @[expose] noncomputable def IsHereditarilyBounded {F V ι : Type*} [Field F] [AddCommGroup V]
-    [Module F V] [FiniteDimensional F V] (D : Finset ι) (K : ι → Submodule F V)
+    [Module F V] (D : Finset ι) (K : ι → Submodule F V)
     (c : ι → ℝ) (M : ℝ) : Prop :=
   (∀ α ∈ D, 0 ≤ c α) ∧ 0 ≤ M ∧
   ∀ U : Submodule F V,

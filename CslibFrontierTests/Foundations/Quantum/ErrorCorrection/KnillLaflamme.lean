@@ -370,20 +370,19 @@ example :
           L ∉ Subgroup.closure (connectedTransversalSet fourQubitProjector) := by
   have hnot3 : ¬ HasDistance fourQubitProjector 3 := by
     intro hd3
-    have hle := quantum_singleton_bound fourQubitProjector_isCodeProjector hd3 (by omega)
+    have hle := quantum_singleton_bound hd3 (by omega)
     rw [fourQubitProjector_codeDim] at hle
     norm_num at hle
   exact ⟨fourQubitProjector_codeDim, fourQubitProjector_hasDistance, hnot3,
-    exists_logical_not_mem_connectedTransversalSubgroup
-      fourQubitProjector_isCodeProjector fourQubitProjector_hasDistance le_rfl⟩
+    exists_logical_not_mem_connectedTransversalSubgroup fourQubitProjector_hasDistance le_rfl⟩
 
 -- `[[5, 1, 3]]` satisfies Shor–Laflamme weight-enumerator agreement `A_j = B_j` for `j < 3`, and
 -- Quantum Singleton excludes any distance-2 code on a single qubit.
-example (P : QuditOp 1 2) (hP : IsCodeProjector P) :
+example (P : QuditOp 1 2) :
     (∀ j < 3, shorLaflammeA fiveQubitProjector j = shorLaflammeB fiveQubitProjector j) ∧
       ¬ HasDistance P 2 :=
   ⟨(hasDistance_iff_weightEnumerator_eq fiveQubitProjector_isCodeProjector
       (by rw [fiveQubitProjector_codeDim])).mp fiveQubitProjector_hasDistance,
-    quantum_singleton_bound_lt hP (by omega) (by omega)⟩
+    quantum_singleton_bound_lt (by omega) (by omega)⟩
 
 end CslibFrontierTests.Foundations.Quantum.ErrorCorrection.KnillLaflamme

@@ -653,7 +653,7 @@ def IsSubdirect {α : Type u} {β : Type v} (R : Set (α × β)) : Prop :=
 /-- For a finite left carrier, linkedness is witnessed by one positive power of `R.comp R.inv`
 covering every pair [Barto and Kozik][BartoKozik2012]. On an infinite left carrier this
 uniform diameter condition could be stronger than connectivity. -/
-def IsLinked {α : Type u} {β : Type v} [Finite α] (R : Set (α × β)) : Prop :=
+def IsLinked {α : Type u} {β : Type v} (R : Set (α × β)) : Prop :=
   ∃ d : ℕ, 0 < d ∧ relPow (SetRel.comp R (SetRel.inv R)) d = Set.univ
 
 /-- Inductive arity extension of common right neighbors when `A` is `IsAbsFree23`: if every

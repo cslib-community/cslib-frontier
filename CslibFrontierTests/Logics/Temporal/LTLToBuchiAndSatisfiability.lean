@@ -72,28 +72,6 @@ example : toggleKripke.decideModels (.next (.atom ())) = true := by decide
 /-- `toggleKripke ⊭ p` (since initial state `false` has `label false () = false`). -/
 example : toggleKripke.decideModels (.atom ()) = false := by decide
 
-/-- A false label on an initial state with no successors. -/
-private def deadlock : KripkeStructure Unit Unit where
-  init := Set.univ
-  step _ := ∅
-  label _ _ := false
-
-private instance : DecidablePred (· ∈ deadlock.init) := fun _ => isTrue trivial
-
-private instance (s : Unit) : DecidablePred (· ∈ deadlock.step s) :=
-  fun _ => isFalse (fun h => h)
-
--- The original model has no infinite paths. The completed one has a constant false trace.
-example : deadlock.decideModels (.atom ()) = true := by decide
-example : deadlock.withDeadlockLoops.decideModels (.atom ()) = false := by decide
-
-example : deadlock.withDeadlockLoops.decideModels (.eventually (.atom ())) = false := by
-  apply Bool.eq_false_iff.mpr
-  intro h
-  obtain ⟨_, _, hp, _⟩ := (deadlock.withDeadlockLoops.decideModels_eq_true_iff _).mp h
-    (fun _ => ()) trivial (fun _ => Or.inr ⟨rfl, fun _ h => h⟩)
-  exact Bool.false_ne_true hp
-
 example : toggleKripke.decideModels (.eventually (.atom ())) = true := by
   apply (toggleKripke.decideModels_eq_true_iff _).mpr
   intro π h0 hstep

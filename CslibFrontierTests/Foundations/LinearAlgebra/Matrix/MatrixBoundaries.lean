@@ -346,7 +346,7 @@ exact minimax ratio `optQuadRatio Φ id = 1` and `minQuadSpecCorr Φ id = 1`. -/
 example :
     let boolFeature : Bool → (Fin 2 → ℝ) := fun b => ![1, signVal b]
     ∃ h : HasQuadPTF boolFeature id,
-      optQuadRatio boolFeature id h = 1 ∧ minQuadSpecCorr boolFeature id = 1 := by
+      optQuadRatio boolFeature id = 1 ∧ minQuadSpecCorr boolFeature id = 1 := by
   intro boolFeature
   let P : _root_.Matrix (Fin 2) (Fin 2) ℝ := vecMulVec ![1, 1] ![1, 1]
   let Q : _root_.Matrix (Fin 2) (Fin 2) ℝ := vecMulVec ![1, -1] ![1, -1]
@@ -377,9 +377,9 @@ example :
     cases b <;> simp [P, Q, boolFeature, dotProduct, mulVec, Fin.sum_univ_two]
   obtain ⟨cert⟩ := quadPTFCert_of_loewner hB.1 hB.2 hm hr
   have hhas : HasQuadPTF boolFeature id := ⟨1, le_rfl, ⟨cert⟩⟩
-  have hopt_le : optQuadRatio boolFeature id hhas ≤ 1 :=
+  have hopt_le : optQuadRatio boolFeature id ≤ 1 :=
     optQuadRatio_le_of_cert le_rfl ⟨cert⟩
-  have hle_opt : 1 ≤ optQuadRatio boolFeature id hhas :=
+  have hle_opt : 1 ≤ optQuadRatio boolFeature id :=
     le_optQuadRatio ⟨1, le_rfl, ⟨cert⟩⟩ fun _ hρ _ => hρ
   have hmin_ge : 1 ≤ minQuadSpecCorr boolFeature id := by
     obtain ⟨μ₀, -, heq⟩ := exists_isMin_quadSpecCorr boolFeature id

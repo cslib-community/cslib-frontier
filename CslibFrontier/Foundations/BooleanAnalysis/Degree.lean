@@ -130,7 +130,7 @@ variable {R : Type*} [CommRing R] {ι : Type*} {f : (ι → Bool) → R} {D : �
 /-- The total degree of a function on the cube: the least `D` such that `f` is an `R`-linear
 combination of monomials of at most `D` coordinates, the degree of its multilinear representation.
 For arbitrary coordinate types, use `lowDegree` directly to express a degree bound. -/
-noncomputable def totalDegree [Finite ι] (f : (ι → Bool) → R) : ℕ :=
+noncomputable def totalDegree (f : (ι → Bool) → R) : ℕ :=
   sInf {D | f ∈ lowDegree R ι D}
 
 section

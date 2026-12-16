@@ -107,7 +107,7 @@ theorem active_slice (pt : Timed Coord) :
 
 /-- Spacetime points of `block.system.body` whose time-slice tangent space has dimension at most
 `limit`. -/
-def thin [Finite Coord] (limit : ℕ) : Set (Timed Coord) :=
+def thin (limit : ℕ) : Set (Timed Coord) :=
   {pt ∈ block.system.body |
     finrank ℝ ((block.slice pt.1).directions (block.system.active pt)) ≤ limit}
 

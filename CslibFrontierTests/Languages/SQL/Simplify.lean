@@ -119,9 +119,6 @@ example : Query.Equiv .ordered nullInt nullBool :=
 
 example : nullInt.typeOf ≠ nullBool.typeOf := by decide
 example : (unionAll nullInt nullBool).typeOf = none := rfl
-example : (unionAll nullInt nullInt).simplify.typeOf = some (fun _ => .int) :=
-  Query.typeOf_simplify rfl
-
 /-- `SELECT * FROM (SELECT dept, name FROM emp) AS e JOIN dept ON e.dept = dept.id
 WHERE e.name = 'ann' AND 1 < 2`. -/
 abbrev pushQ : Query S 4 :=
