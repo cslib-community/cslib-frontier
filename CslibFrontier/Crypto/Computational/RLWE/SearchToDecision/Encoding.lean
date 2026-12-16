@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.LWE.Module.Native
 public import CslibFrontier.Crypto.Computational.LWE.PrimeModulus
 public import CslibFrontier.Crypto.Computational.RLWE.SearchToDecision
 public import CslibFrontier.Crypto.Computational.RLWE.SearchToDecision.Native
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -205,14 +206,10 @@ private theorem rlweRealBatchLaw_map_symm {d q n_samp : ℕ} [NeZero q]
       invFun := fun v => Negacyclic.ofCoeffs (v 0)
       left_inv := fun s => by ext; rfl
       right_inv := fun v => by ext i j; fin_cases i; rfl }
-  have hsec : (PMF.uniformOfFintype (Negacyclic (ZMod q) d)).map sEquiv =
-      PMF.uniformOfFintype (Fin 1 → Fin d → ZMod q) :=
-    PMF.uniformOfFintype_map_equiv sEquiv
-  rw [rlweRealBatchLaw, PMF.map_bind, ← hsec]
-  simp only [ModuleLWE.sampleLaw, rlweBatchLaw, rlweSampleLaw, PMF.monad_bind_eq_bind,
-    PMF.bind_map, Function.comp_def]
-  refine congrArg _ (funext fun s => ?_)
-  simpa [sEquiv] using rlweBatchLaw_map_symm_at_secret χ s
+  rw [rlweRealBatchLaw, ModuleLWE.sampleLaw, PMF.map_bind]
+  relabel_uniform sEquiv with s
+  simpa [sEquiv, rlweBatchLaw, rlweSampleLaw, ModuleLWE.sampleLaw, Function.comp_def] using
+    rlweBatchLaw_map_symm_at_secret χ s
 
 private theorem rlweUniformBatchLaw_map_symm {d q n_samp : ℕ} [NeZero q] :
     (rlweUniformBatchLaw (d := d) (q := q) n_samp).map
@@ -300,8 +297,13 @@ noncomputable def rlweSearchGame (d n_samp q : ℕ) [NeZero q] (χ : PMF (Negacy
   let guessWord ← ProbComp.eval (adversary (encodeRLWEBatch P))
   return guessWord = PrimeLWE.encZModVec d q s.coeffs
 
-/-- Asymptotic Search-RLWE assumption: every uniform strict PPT solver has negligible success
-probability in `rlweSearchGame`. -/
+/-- Asymptotic word-level Search-RLWE assumption (novel to this library): draws a uniform secret
+`s : Negacyclic (ZMod (q κ)) (d κ)` and requires every uniform strict PPT solver
+(`IsPPT encBits`) on `n_samp κ` encoded samples to have `Negligible` success probability in
+`rlweSearchGame`. Analogous in shape to `PrimeLWE.PrimeSearchLWE` at rank-`1` ring structure
+and stronger than fixed-modulus bounded-error textbook LPR Search-RLWE for growing nondegenerate
+parameter and error regimes; implies `DecisionRLWE` (and rank-`1` `DecisionModuleLWE`) under
+`decisionRLWE_of_searchRLWE`. -/
 def SearchRLWE (d n_samp q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (χ : (κ : ℕ) → PMF (Negacyclic (ZMod (q κ)) (d κ))) : Prop :=
   ∀ adversary : ℕ → List Bool → ProbComp (List Bool),
@@ -430,26 +432,17 @@ theorem decodeRLWEBatchResidues_encodeRLWEBatch {d q n_samp : ℕ}
 private theorem take_drop_flatten_ofFn_const {α : Type*} {n d : ℕ} (L : Fin n → List α)
     (hlen : ∀ t : Fin n, (L t).length = d) (t : Fin n) :
     ((List.ofFn L).flatten.drop (t.val * d)).take d = L t := by
-  have hflat_len : (List.ofFn L).flatten.length = n * d := length_flatten_ofFn_const L hlen
+  have hflat : (List.ofFn L).flatten.length = n * d := length_flatten_ofFn_const L hlen
   apply List.ext_getElem
-  · rw [List.length_take, List.length_drop, hflat_len, hlen t]
+  · rw [List.length_take, List.length_drop, hflat, hlen t]
     exact min_eq_left (Nat.le_sub_of_add_le
       (by rw [add_comm, ← Nat.succ_mul]; exact Nat.mul_le_mul_right _ t.isLt))
   · intro j hj _
-    have hjd : j < d := by
-      rw [List.length_take] at hj
-      exact lt_of_lt_of_le hj (min_le_left _ _)
-    rw [List.getElem_take, List.getElem_drop]
-    have hidx : t.val * d + j = j + d * t.val := by ring
+    have hjd : j < d := lt_of_lt_of_le hj (by rw [List.length_take]; exact min_le_left _ _)
     have hlt_flat : j + d * t.val < (List.ofFn L).flatten.length := by
-      rw [hflat_len]
-      calc j + d * t.val < d + d * t.val := Nat.add_lt_add_right hjd _
-        _ = d * (t.val + 1) := by ring
-        _ ≤ d * n := Nat.mul_le_mul_left _ t.isLt
-        _ = n * d := mul_comm _ _
-    have hget := getElem_flatten_ofFn_eq_len L hlen t ⟨j, hjd⟩ hlt_flat
-    simp_rw [← hidx] at hget
-    exact hget
+      rw [hflat]; nlinarith [t.isLt]
+    rw [List.getElem_take, List.getElem_drop]
+    simpa [Nat.mul_comm, Nat.add_comm] using getElem_flatten_ofFn_eq_len L hlen t ⟨j, hjd⟩ hlt_flat
 
 theorem rlweTrialTransformResidues_eq {m q n_samp : ℕ} [Fact q.Prime] (ζ : ZMod q)
     (hprim : IsPrimitiveRoot ζ (2 * 2 ^ m)) (i₀ : Fin (2 ^ m)) {k : ℕ} (hk : Odd k) (g : ZMod q)
@@ -473,16 +466,14 @@ theorem rlweTrialTransformResidues_eq {m q n_samp : ℕ} [Fact q.Prime] (ζ : ZM
     have hval := congrArg ZMod.val heq
     rwa [ZMod.val_natCast_of_lt (Nat.mod_lt _ (NeZero.pos q))] at hval
   have huSlice (t : Fin n_samp) :
-      (((List.ofFn fun t' : Fin n_samp => polyResidues (u t')).flatten.drop (t.val * (2 ^ m))).take
-          (2 ^ m)) =
+      (((List.ofFn fun t' : Fin n_samp => polyResidues (u t')).flatten.drop (t.val * d)).take d) =
         polyResidues (u t) :=
     take_drop_flatten_ofFn_const (fun t' => polyResidues (u t'))
-      (fun _ => by simp [polyResidues]) t
+      (fun _ => by simp [d, polyResidues]) t
   have hslot (ft : Fin n_samp) :
       rlweSlotShiftDetResidues d q ζ.val i₀.val
           ((g.val + crtEvalSlot d q ζ.val i₀.val (polyResidues s'.coeffs)) % q) (r ft).val
-          (((List.ofFn fun t' => polyResidues (u t')).flatten.drop (ft.val * (2 ^ m))).take
-            (2 ^ m))
+          (((List.ofFn fun t' => polyResidues (u t')).flatten.drop (ft.val * d)).take d)
           (rlweRerandomizeResidues d q (polyResidues s'.coeffs)
             (galoisAutomorphResidues d q k (polyResidues (B ft).mask.coeffs))
             (galoisAutomorphResidues d q k (polyResidues (B ft).body.coeffs))).1
@@ -506,15 +497,15 @@ theorem rlweTrialTransformResidues_eq {m q n_samp : ℕ} [Fact q.Prime] (ζ : ZM
     rw [rlweRerandomizeResidues_eq, rlweSlotShiftDetResidues_eq]
   rw [rlweTrialTransformResidues]
   simp only [List.length_ofFn, ← encodeRLWEBatchResidues_polyResidues]
-  congr 1 <;> apply List.ext_getElem (by simp) fun t ht _ => ?_
-  · have htn : t < n_samp := by simpa using ht
-    simpa [List.getElem_map, List.getElem_range, List.getElem_ofFn,
-      List.getD_eq_getElem?_getD, List.getElem?_ofFn, htn, Option.getD_some] using
-      congrArg Prod.fst (hslot ⟨t, htn⟩)
-  · have htn : t < n_samp := by simpa using ht
-    simpa [List.getElem_map, List.getElem_range, List.getElem_ofFn,
-      List.getD_eq_getElem?_getD, List.getElem?_ofFn, htn, Option.getD_some] using
-      congrArg Prod.snd (hslot ⟨t, htn⟩)
+  congr 1 <;> apply List.ext_getElem (by simp) fun t ht _ => by
+    have htn : t < n_samp := by simpa using ht
+    first
+    | simpa [List.getElem_map, List.getElem_range, List.getElem_ofFn,
+        List.getD_eq_getElem?_getD, List.getElem?_ofFn, htn, Option.getD_some] using
+        congrArg Prod.fst (hslot ⟨t, htn⟩)
+    | simpa [List.getElem_map, List.getElem_range, List.getElem_ofFn,
+        List.getD_eq_getElem?_getD, List.getElem?_ofFn, htn, Option.getD_some] using
+        congrArg Prod.snd (hslot ⟨t, htn⟩)
 
 /-- Canonical equivalence indexing `(slot, guess, repetition, sample)` blocks into a flat batch
 of size `rlweS2DSamples d q N n_samp`. -/

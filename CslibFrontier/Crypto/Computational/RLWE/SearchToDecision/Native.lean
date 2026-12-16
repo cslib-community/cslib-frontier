@@ -500,6 +500,20 @@ def maxCountGuess (q : ℕ) (counts : List ℕ) : ℕ :=
   ((List.range q).filter fun g =>
     (List.range q).all fun g' => decide (counts.getD g' 0 ≤ counts.getD g 0)).headD 0
 
+private theorem maxCountGuess_mem_filter {q : ℕ} (counts : List ℕ) {x : ℕ}
+    (hx : x ∈ (List.range q).filter fun g =>
+      (List.range q).all fun g' => decide (counts.getD g' 0 ≤ counts.getD g 0)) :
+    maxCountGuess q counts ∈ (List.range q).filter fun g =>
+      (List.range q).all fun g' => decide (counts.getD g' 0 ≤ counts.getD g 0) := by
+  have hne : ((List.range q).filter fun g =>
+      (List.range q).all fun g' => decide (counts.getD g' 0 ≤ counts.getD g 0)) ≠ [] :=
+    List.ne_nil_of_mem hx
+  rw [maxCountGuess, List.headD_eq_head?_getD]
+  cases hl : (List.range q).filter fun g =>
+      (List.range q).all fun g' => decide (counts.getD g' 0 ≤ counts.getD g 0) with
+  | nil => exact absurd hl hne
+  | cons a as => simp
+
 theorem maxCountGuess_lt {q : ℕ} (hq : 0 < q) (counts : List ℕ) :
     maxCountGuess q counts < q := by
   obtain ⟨gmax, hgmax, hmax⟩ := Finset.exists_max_image (Finset.range q)
@@ -509,17 +523,7 @@ theorem maxCountGuess_lt {q : ℕ} (hq : 0 < q) (counts : List ℕ) :
     rw [List.mem_filter, List.mem_range, List.all_eq_true]
     exact ⟨Finset.mem_range.mp hgmax, fun g' hg' =>
       decide_eq_true (hmax g' (Finset.mem_range.mpr (List.mem_range.mp hg')))⟩
-  have hne : ((List.range q).filter fun g =>
-      (List.range q).all fun g' => decide (counts.getD g' 0 ≤ counts.getD g 0)) ≠ [] :=
-    List.ne_nil_of_mem hmem
-  have hhead : maxCountGuess q counts ∈ (List.range q).filter fun g =>
-      (List.range q).all fun g' => decide (counts.getD g' 0 ≤ counts.getD g 0) := by
-    rw [maxCountGuess, List.headD_eq_head?_getD]
-    cases hl : (List.range q).filter fun g =>
-        (List.range q).all fun g' => decide (counts.getD g' 0 ≤ counts.getD g 0) with
-    | nil => exact absurd hl hne
-    | cons a as => simp
-  exact List.mem_range.mp (List.mem_filter.mp hhead).1
+  exact List.mem_range.mp (List.mem_filter.mp (maxCountGuess_mem_filter counts hmem)).1
 
 theorem maxCountGuess_eq_of_strict_max {q : ℕ} (counts : List ℕ)
     {g₀ : ℕ} (hg₀ : g₀ < q) (hstrict : ∀ g < q, g ≠ g₀ → counts.getD g 0 < counts.getD g₀ 0) :
@@ -531,16 +535,7 @@ theorem maxCountGuess_eq_of_strict_max {q : ℕ} (counts : List ℕ)
     by_cases heq : g' = g₀
     · subst heq; exact le_rfl
     · exact (hstrict g' (List.mem_range.mp hg') heq).le
-  have hne : ((List.range q).filter fun g =>
-      (List.range q).all fun g' => decide (counts.getD g' 0 ≤ counts.getD g 0)) ≠ [] :=
-    List.ne_nil_of_mem hmem
-  have hhead : maxCountGuess q counts ∈ (List.range q).filter fun g =>
-      (List.range q).all fun g' => decide (counts.getD g' 0 ≤ counts.getD g 0) := by
-    rw [maxCountGuess, List.headD_eq_head?_getD]
-    cases hl : (List.range q).filter fun g =>
-        (List.range q).all fun g' => decide (counts.getD g' 0 ≤ counts.getD g 0) with
-    | nil => exact absurd hl hne
-    | cons a as => simp
+  have hhead := maxCountGuess_mem_filter counts hmem
   rw [List.mem_filter, List.mem_range, List.all_eq_true] at hhead
   by_contra hne_g
   have hle : counts.getD g₀ 0 ≤ counts.getD (maxCountGuess q counts) 0 :=

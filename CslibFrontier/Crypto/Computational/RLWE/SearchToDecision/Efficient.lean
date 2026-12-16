@@ -22,6 +22,8 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UniformNat.LowerBound
 import CslibFrontier.Probability.Concentration
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.FieldTheory.Finite.Basic
 
@@ -103,30 +105,19 @@ private theorem pmf_pi_succ {α : Type*} [Finite α] (μ : PMF α) (k : ℕ) :
       μ.bind fun x => (PMF.pi fun _ : Fin k => μ).map fun xs => Fin.cons x xs := by
   ext f
   rw [PMF.bind_apply, PMF.pi_apply, Fin.prod_univ_succ]
-  have huniq : ∀ x : α, ∀ xs : Fin k → α,
-      f = Fin.cons x xs ↔ x = f 0 ∧ xs = Fin.tail f := by
-    intro x xs
-    constructor
-    · intro h
-      subst h
-      exact ⟨rfl, rfl⟩
-    · rintro ⟨rfl, rfl⟩
-      exact (Fin.cons_self_tail f).symm
+  have huniq (x : α) (xs : Fin k → α) : f = Fin.cons x xs ↔ x = f 0 ∧ xs = Fin.tail f :=
+    ⟨fun h => h ▸ ⟨rfl, rfl⟩, fun ⟨hx, hxs⟩ => hx ▸ hxs ▸ (Fin.cons_self_tail f).symm⟩
   rw [tsum_eq_single (f 0)]
   · rw [PMF.map_apply, tsum_eq_single (Fin.tail f)]
     · simp only [PMF.pi_apply, Fin.cons_self_tail]
       rfl
     · intro xs hxs
-      rw [ite_eq_right]
-      intro h
-      exact hxs ((huniq (f 0) xs).mp h).2
+      simp [show f ≠ Fin.cons (f 0) xs from fun h => hxs ((huniq (f 0) xs).mp h).2]
   · intro x hx
     rw [PMF.map_apply, tsum_eq_zero_iff.mpr]
     · simp
     · intro xs
-      rw [ite_eq_right]
-      intro h
-      exact hx ((huniq x xs).mp h).1
+      simp [show f ≠ Fin.cons x xs from fun h => hx ((huniq x xs).mp h).1]
 
 private theorem closeTo_replicate_map {α : Type*} {β : Type} [Finite α] (ideal : PMF α)
     (prog : ProbComp β) (dflt : β) (dec : β → α) (ε : ENNReal)
@@ -681,13 +672,8 @@ theorem isPPT_reduceRLWESearchToDecisionWord
       reduceRLWESearchToDecisionWord (d κ) (q κ) (n_samp κ) (N κ) (width κ)
         (adversary κ) batchWord :=
   (isPPTOn_reduceRLWESearchToDecisionWord hadv
-    (ComputableInPolyTime.fst encUnary encBits)
-    (hd.comp (ComputableInPolyTime.fst encUnary encBits))
-    (hq.comp (ComputableInPolyTime.fst encUnary encBits))
-    (hn.comp (ComputableInPolyTime.fst encUnary encBits))
-    (hN.comp (ComputableInPolyTime.fst encUnary encBits))
-    (hw.comp (ComputableInPolyTime.fst encUnary encBits))
-    (ComputableInPolyTime.snd encUnary encBits)).isPPT
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)).isPPT
 
 /-! ### Part 3: Block partitioning, exact solver analysis, concrete and asymptotic reductions -/
 
@@ -946,16 +932,14 @@ private theorem rlweS2DSolverWithAdviceExact_ne_le {m q n_samp : ℕ} [Fact q.Pr
   by_cases hcase : N = 0 ∨ δ = 0
   · let μ := (rlweBatchLaw (rlweS2DSamples (2 ^ m) q N n_samp) χ s).bind
       (rlweS2DSolverWithAdviceExact ζ hprim n_samp N D i₀ flip)
-    have h_le_one : (μ.toOuterMeasure {s' | s' ≠ s}).toReal ≤ 1 := by
-      have h1 : μ.toOuterMeasure {s' | s' ≠ s} ≤ 1 :=
-        (μ.toOuterMeasure.mono (Set.subset_univ _)).trans_eq (pmf_toOuterMeasure_univ_eq_one μ)
-      exact ENNReal.toReal_mono ENNReal.one_ne_top h1
-    have hexp : Real.exp (-↑N * δ ^ 2 / 2) = 1 := by
-      rcases hcase with rfl | rfl <;> simp
-    have hq1 : (1 : ℝ) ≤ q := by exact_mod_cast (Fact.out : Nat.Prime q).one_lt.le
-    have hm1 : (1 : ℝ) ≤ 2 ^ m := by exact_mod_cast Nat.one_le_two_pow
+    have h_le_one : (μ.toOuterMeasure {s' | s' ≠ s}).toReal ≤ 1 :=
+      ENNReal.toReal_mono ENNReal.one_ne_top
+        ((μ.toOuterMeasure.mono (Set.subset_univ _)).trans_eq (pmf_toOuterMeasure_univ_eq_one μ))
+    have hexp : Real.exp (-↑N * δ ^ 2 / 2) = 1 := by rcases hcase with rfl | rfl <;> simp
+    have hq1 : 1 ≤ q := (Fact.out : Nat.Prime q).one_lt.le
+    have hm1 : 1 ≤ 2 ^ m := Nat.one_le_two_pow
     rw [hexp, mul_one]
-    nlinarith
+    cast_nlinarith [hq1, hm1]
   push Not at hcase
   exact rlweS2DSolverWithAdviceExact_ne_le_of_pos ζ hprim χ hχ D i₀ flip
     (lt_of_le_of_ne hδ_nonneg (Ne.symm hcase.2)) hgap (Nat.pos_of_ne_zero hcase.1) s
@@ -968,19 +952,18 @@ private theorem pmf_pi_snoc {α : Type*} [Finite α] {k : ℕ} (μ : Fin (k + 1)
   rw [PMF.bind_apply, tsum_eq_single (fun i : Fin k => z i.castSucc)]
   · rw [PMF.map_apply, tsum_eq_single (z (Fin.last k))]
     · have hz : z = Fin.snoc (fun i : Fin k => z i.castSucc) (z (Fin.last k)) := by
-        funext i; refine Fin.lastCases ?_ (fun j => ?_) i <;> simp
+        funext i
+        refine Fin.lastCases ?_ (fun j => ?_) i <;> simp
       rw [← hz]
       simp only [↓reduceIte, PMF.pi_apply]
       exact Fin.prod_univ_castSucc fun i => μ i (z i)
     · intro y hy
-      have hz : z ≠ Fin.snoc (fun i : Fin k => z i.castSucc) y := fun h =>
-        hy (by have := congrFun h (Fin.last k); simpa using this.symm)
-      simp [hz]
+      simp [show z ≠ Fin.snoc (fun i : Fin k => z i.castSucc) y from fun h =>
+        hy (by simpa using (congrFun h (Fin.last k)).symm)]
   · intro xs hxs
-    have hz : ∀ y : α, z ≠ Fin.snoc xs y := fun y h => hxs (by
-      funext i; have := congrFun h i.castSucc; simpa using this.symm)
     rw [PMF.map_apply]
-    simp [hz]
+    simp [show ∀ y : α, z ≠ Fin.snoc xs y from fun y h =>
+      hxs (funext fun i => by simpa using (congrFun h i.castSucc).symm)]
 
 private theorem closeTo_mapM_range {α : Type*} {β : Type} [Finite α]
     (k : ℕ) (ideal : Fin k → PMF α) (enc : α → β) (prog : ℕ → ProbComp β)
@@ -1034,21 +1017,16 @@ private theorem closeTo_mapM_range {α : Type*} {β : Type} [Finite α]
 private theorem rlweTrueCount_eq_filter_length {N : ℕ} (x : Fin N → Bool) :
     ((List.ofFn x).filter fun b => b).length = rlweTrueCount x := by
   classical
-  have h1 : ((List.ofFn x).filter fun b => b).length = (List.ofFn x).count true := by
-    rw [List.count_eq_length_filter]
-    simp
-  rw [h1, rlweTrueCount]
-  clear h1
   induction N with
-  | zero => simp
+  | zero => simp [rlweTrueCount]
   | succ N ih =>
-    rw [List.ofFn_succ, List.count_cons, ih (fun i => x i.succ)]
-    have hcard : (Finset.univ.filter fun t : Fin (N + 1) => x t = true).card =
-        (Finset.univ.filter fun t : Fin N => x t.succ = true).card +
-          if x 0 = true then 1 else 0 := by
-      simp only [Finset.card_filter, Fin.sum_univ_succ]
+    rw [List.ofFn_succ, List.filter_cons]
+    have hcard : rlweTrueCount x =
+        rlweTrueCount (fun i => x i.succ) + if x 0 = true then 1 else 0 := by
+      simp only [rlweTrueCount, Finset.card_filter, Fin.sum_univ_succ]
       ring_nf
-    rw [hcard]; cases x 0 <;> simp
+    rw [hcard, ← ih fun i => x i.succ]
+    cases x 0 <;> simp [Nat.add_comm]
 
 private theorem encList_polyResidues_eq_encZModVec {d q : ℕ} [NeZero q] (v : Fin d → ZMod q) :
     encList encIntBin ((polyResidues v).map Nat.cast) = PrimeLWE.encZModVec d q v := by
@@ -1103,62 +1081,42 @@ private theorem closeTo_rlweS2DSolverWithAdvice_inner {m q : ℕ} [Fact q.Prime]
         ((q : ENNReal) / 2 ^ width))) := by
   let k := findGaloisK (2 ^ m) i₀.val j.val
   let hk := (findGaloisK_spec m i₀ j).1
+  let idealTrial := fun rep : Fin N => (rlweS2DTrial ζ hprim (orientDistinguisher flip D) i₀
+    k hk g fun t => P (rlweBlockEquiv (2 ^ m) q N n_samp (j, g, rep, t))).eval
+  let progTrial := fun rep : ℕ =>
+    let ab := decodeRLWEBatchResidues (rlweS2DSamples (2 ^ m) q N n_samp) (2 ^ m)
+      (encodeRLWEBatch P)
+    let offset := ((j.val * q + g.val) * N + rep) * n_samp
+    rlweS2DTrialWord (2 ^ m) q ζ.val i₀.val k g.val flip width adv
+      ((ab.1.drop offset).take n_samp) ((ab.2.drop offset).take n_samp)
   have hrep : ∀ rep : Fin N,
-      CloseTo
-        (((rlweS2DTrial ζ hprim (orientDistinguisher flip D) i₀ k hk g
-          (fun t => P (rlweBlockEquiv (2 ^ m) q N n_samp (j, g, rep, t)))).eval).map id)
-        (let ab := decodeRLWEBatchResidues (rlweS2DSamples (2 ^ m) q N n_samp) (2 ^ m)
-          (encodeRLWEBatch P)
-         let offset := ((j.val * q + g.val) * N + rep.val) * n_samp
-         rlweS2DTrialWord (2 ^ m) q ζ.val i₀.val k g.val flip width adv
-           ((ab.1.drop offset).take n_samp) ((ab.2.drop offset).take n_samp)).eval
+      CloseTo ((idealTrial rep).map id) (progTrial rep.val).eval
         (((2 ^ m + n_samp + n_samp * 2 ^ m : ℕ) : ENNReal) * ((q : ENNReal) / 2 ^ width)) := by
     intro rep
     rw [PMF.map_id]
-    have hD' : ∀ B : Fin n_samp → Ciphertext (2 ^ m) q,
-        (orientDistinguisher flip D B).eval =
-          (orientDistinguisher flip (fun P => adv (encodeRLWEBatch P)) B).eval := by
-      intro B; cases flip <;> simp [orientDistinguisher, hD]
-    rw [rlweS2DTrial_eval_congr ζ hprim _ _ hD']
-    have hab := decodeRLWEBatchResidues_encodeRLWEBatch P
+    have hD' : ∀ B, (orientDistinguisher flip D B).eval =
+        (orientDistinguisher flip (fun P => adv (encodeRLWEBatch P)) B).eval := by
+      intro B
+      cases flip <;> simp [orientDistinguisher, hD]
+    dsimp only [idealTrial, progTrial]
+    rw [rlweS2DTrial_eval_congr ζ hprim _ _ hD', decodeRLWEBatchResidues_encodeRLWEBatch]
     dsimp only
-    rw [hab]
-    change CloseTo _
-      (rlweS2DTrialWord (2 ^ m) q ζ.val i₀.val k g.val flip width adv
-        (((List.ofFn fun t => polyResidues (P t).mask.coeffs).drop
-          (((j.val * q + g.val) * N + rep.val) * n_samp)).take n_samp)
-        (((List.ofFn fun t => polyResidues (P t).body.coeffs).drop
-          (((j.val * q + g.val) * N + rep.val) * n_samp)).take n_samp)).eval _
-    rw [slice_list_ofFn_rlweBlock (fun idx => polyResidues (P idx).mask.coeffs) j g rep]
-    rw [slice_list_ofFn_rlweBlock (fun idx => polyResidues (P idx).body.coeffs) j g rep]
+    rw [slice_list_ofFn_rlweBlock (fun idx => polyResidues (P idx).mask.coeffs) j g rep,
+      slice_list_ofFn_rlweBlock (fun idx => polyResidues (P idx).body.coeffs) j g rep]
     have hct := closeTo_rlweS2DTrial_word ζ hprim i₀ hk (g : ZMod q) flip width adv
-      (fun t => P (rlweBlockEquiv (2 ^ m) q N n_samp (j, g, rep, t)))
-    have hgv : ((g : ZMod q) : ZMod q).val = g.val := ZMod.val_natCast_of_lt g.isLt
-    have herr : (((2 ^ m : ENNReal) + (n_samp : ENNReal) + (n_samp : ENNReal) * (2 ^ m : ENNReal)) *
-        ((q : ENNReal) / 2 ^ width)) =
-        (((2 ^ m + n_samp + n_samp * 2 ^ m : ℕ) : ENNReal) * ((q : ENNReal) / 2 ^ width)) := by
-      simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
-    rw [hgv] at hct
-    exact closeTo_congr rfl rfl herr.symm hct
-  have hmapM := closeTo_mapM_range N
-    (fun rep : Fin N =>
-      (rlweS2DTrial ζ hprim (orientDistinguisher flip D) i₀ k hk g
-        (fun t => P (rlweBlockEquiv (2 ^ m) q N n_samp (j, g, rep, t)))).eval)
-    id
-    (fun rep =>
-      let ab := decodeRLWEBatchResidues (rlweS2DSamples (2 ^ m) q N n_samp) (2 ^ m)
-        (encodeRLWEBatch P)
-      let offset := ((j.val * q + g.val) * N + rep) * n_samp
-      rlweS2DTrialWord (2 ^ m) q ζ.val i₀.val k g.val flip width adv
-        ((ab.1.drop offset).take n_samp) ((ab.2.drop offset).take n_samp))
-    hrep
-  have hcnt := CloseTo.map hmapM (fun results => (results.filter fun b => b).length)
+      fun t => P (rlweBlockEquiv (2 ^ m) q N n_samp (j, g, rep, t))
+    rw [ZMod.val_natCast_of_lt g.isLt] at hct
+    refine closeTo_congr rfl rfl ?_ hct
+    push_cast
+    rfl
+  have hmapM := closeTo_mapM_range N idealTrial id progTrial hrep
+  have hcnt := CloseTo.map hmapM fun results => (results.filter fun b => b).length
   refine closeTo_congr ?_ ?_ rfl hcnt
   · rw [PMF.map_comp]
-    congr 1; funext res
+    congr 1
+    funext res
     exact (rlweTrueCount_eq_filter_length res).symm
-  · dsimp only [k]
-    simp [PMF.map]
+  · simp [progTrial, k, PMF.map]
 
 private theorem closeTo_rlweS2DSolverWithAdvice_slot {m q : ℕ} [Fact q.Prime] (ζ : ZMod q)
     (hprim : IsPrimitiveRoot ζ (2 * 2 ^ m)) (n_samp N width : ℕ)
@@ -1272,20 +1230,18 @@ private theorem word_solver_advice_term_le {m q n_samp N width : ℕ}
         i₀.val flip (encodeRLWEBatch P)).eval target) ≤
       (reduceRLWESearchToDecisionWord (2 ^ m) q n_samp N width adv (encodeRLWEBatch P)).eval
         target := by
-  let ζ := findNegacyclicRoot (2 ^ m) q
   unfold reduceRLWESearchToDecisionWord
   simp only [ProbComp.eval_bind, PMF.bind_apply]
   refine le_trans ?_ (le_tsum (fun i₀Raw =>
     (ProbComp.sampleModNat width (2 ^ m)).eval i₀Raw *
       ∑' flip', (ProbComp.sampleDyadicCoin 0 1).eval flip' *
-        (rlweS2DSolverWithAdviceWord (2 ^ m) q ζ n_samp N width adv
+        (rlweS2DSolverWithAdviceWord (2 ^ m) q (findNegacyclicRoot (2 ^ m) q) n_samp N width adv
           (toUnaryBounded (2 ^ m) i₀Raw) flip' (encodeRLWEBatch P)).eval target) i₀.val)
   rw [mul_assoc]
-  refine mul_le_mul_of_nonneg_left ?_ (zero_le : (0 : ENNReal) ≤ _)
-  refine le_trans ?_ (le_tsum (fun flip' =>
+  refine mul_le_mul_of_nonneg_left (le_trans ?_ (le_tsum (fun flip' =>
     (ProbComp.sampleDyadicCoin 0 1).eval flip' *
-      (rlweS2DSolverWithAdviceWord (2 ^ m) q ζ n_samp N width adv
-        (toUnaryBounded (2 ^ m) i₀.val) flip' (encodeRLWEBatch P)).eval target) flip)
+      (rlweS2DSolverWithAdviceWord (2 ^ m) q (findNegacyclicRoot (2 ^ m) q) n_samp N width adv
+        (toUnaryBounded (2 ^ m) i₀.val) flip' (encodeRLWEBatch P)).eval target) flip)) zero_le
   rw [eval_sampleDyadicCoin_0_1, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_two,
     one_div, toUnaryBounded_eq (Nat.two_pow_pos m), Nat.mod_eq_of_lt i₀.isLt]
 
@@ -1334,18 +1290,14 @@ private theorem word_solver_succ_ge_of_advice {m q n_samp N width : ℕ} [Fact q
     simpa [PMF.bind_apply, bind, pure] using
       (word_solver_advice_term_le adv i₀ flip P (PrimeLWE.encZModVec (2 ^ m) q s.coeffs)).trans_eq
         (hmap _ (PrimeLWE.encZModVec (2 ^ m) q s.coeffs)).symm
-  have hreal := ENNReal.toReal_mono (PMF.apply_ne_top _ true) henn
   have hgame : (Game.succProbability
       (rlweSearchGame (2 ^ m) (rlweS2DSamples (2 ^ m) q N n_samp) q χ
         (reduceRLWESearchToDecisionWord (2 ^ m) q n_samp N width adv)) : ℝ) =
       (rlweSearchGame (2 ^ m) (rlweS2DSamples (2 ^ m) q N n_samp) q χ
         (reduceRLWESearchToDecisionWord (2 ^ m) q n_samp N width adv) true).toReal := rfl
   rw [hgame]
-  refine le_trans ?_ hreal
-  rw [ENNReal.toReal_mul, ENNReal.toReal_mul, ENNReal.toReal_div, ENNReal.toReal_one,
-    ENNReal.toReal_ofNat, ENNReal.toReal_sum fun s _ =>
-      ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-  refine le_of_eq (congrArg _ (Finset.sum_congr rfl fun s _ => ENNReal.toReal_mul.symm))
+  ennreal_to_real at henn
+  exact henn
 
 private theorem exact_apply_eq_one_sub_ne {α : Type*} [Finite α]
     (μ : PMF α) (s : α) :
@@ -1361,8 +1313,7 @@ private theorem exact_apply_eq_one_sub_ne {α : Type*} [Finite α]
   have hne_top : μ.toOuterMeasure {s' | s' ≠ s} ≠ ⊤ :=
     ne_top_of_le_ne_top ENNReal.one_ne_top
       ((μ.toOuterMeasure.mono (Set.subset_univ _)).trans_eq (pmf_toOuterMeasure_univ_eq_one μ))
-  have hreal := congrArg ENNReal.toReal hpart
-  rw [ENNReal.toReal_add (PMF.apply_ne_top _ _) hne_top, ENNReal.toReal_one] at hreal
+  ennreal_to_real at hpart
   linarith
 
 private theorem rlwe_searchToDecision_word_advice_win {m q n_samp : ℕ} [Fact q.Prime]
@@ -1393,8 +1344,7 @@ private theorem rlwe_searchToDecision_word_advice_win {m q n_samp : ℕ} [Fact q
   have hTV_real : TV.toReal =
       ((2 ^ m * q * N * (2 ^ m + n_samp + n_samp * 2 ^ m) : ℕ) : ℝ) * ((q : ℝ) / 2 ^ width) := by
     dsimp only [TV]
-    rw [ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_div,
-      ENNReal.toReal_natCast, ENNReal.toReal_pow, ENNReal.toReal_ofNat]
+    ennreal_to_real
   let exactS := (rlweBatchLaw (rlweS2DSamples (2 ^ m) q N n_samp) χ s).bind
     (rlweS2DSolverWithAdviceExact ζ hprim n_samp N D i₀ flip)
   let wordS := (rlweBatchLaw (rlweS2DSamples (2 ^ m) q N n_samp) χ s).bind fun P =>
@@ -1464,20 +1414,19 @@ theorem rlwe_searchToDecision_word_concrete {m q n_samp : ℕ} [Fact q.Prime]
       (PMF.uniformOfFintype (Negacyclic (ZMod q) (2 ^ m)) s).toReal = 1 := by
     have hsum := (PMF.uniformOfFintype (Negacyclic (ZMod q) (2 ^ m))).tsum_coe
     rw [tsum_fintype] at hsum
-    rw [← ENNReal.toReal_sum fun s _ => PMF.apply_ne_top _ _, hsum, ENNReal.toReal_one]
+    ennreal_to_real at hsum
+    exact hsum
   have hp_le_one : p_win ≤ 1 := by
-    calc p_win ≤ ∑ s : Negacyclic (ZMod q) (2 ^ m),
-          (PMF.uniformOfFintype (Negacyclic (ZMod q) (2 ^ m)) s).toReal * 1 :=
-          Finset.sum_le_sum fun s _ => mul_le_mul_of_nonneg_left
-            (ENNReal.toReal_mono ENNReal.one_ne_top (PMF.coe_le_one _ _)) ENNReal.toReal_nonneg
-      _ = 1 := by simp
+    refine le_trans (Finset.sum_le_sum fun s _ => mul_le_mul_of_nonneg_left
+      (ENNReal.toReal_mono ENNReal.one_ne_top (PMF.coe_le_one _ _)) ENNReal.toReal_nonneg) ?_
+    simp
   have hp_ge : 1 - 2 * (2 ^ m : ℝ) * q * Real.exp (-↑N * (ε / 2 ^ m) ^ 2 / 2) - TV_real ≤
       p_win := by
-    have hmul_sum := Finset.sum_mul Finset.univ (fun s =>
-        (PMF.uniformOfFintype (Negacyclic (ZMod q) (2 ^ m)) s).toReal)
+    have hmul := Finset.sum_mul (Finset.univ : Finset (Negacyclic (ZMod q) (2 ^ m)))
+      (fun s => (PMF.uniformOfFintype (Negacyclic (ZMod q) (2 ^ m)) s).toReal)
       (1 - 2 * (2 ^ m : ℝ) * q * Real.exp (-↑N * (ε / 2 ^ m) ^ 2 / 2) - TV_real)
-    rw [hsum_unif, one_mul] at hmul_sum
-    rw [hmul_sum]
+    rw [hsum_unif, one_mul] at hmul
+    rw [hmul]
     exact Finset.sum_le_sum fun s _ => mul_le_mul_of_nonneg_left (by
       simpa only [hζ_val] using rlwe_searchToDecision_word_advice_win ζ hprim χ hχ D adv hD
         i₀ flip (div_nonneg hε_nonneg (by positivity)) hgap N width s) ENNReal.toReal_nonneg
@@ -1551,28 +1500,24 @@ private theorem exp_neg_poly_bound {d q N C k κ : ℕ} (hd : 0 < d) (hq : 0 < q
     let ε : ℝ := 1 / (C * ((κ : ℝ) + 1) ^ k)
     2 * (d : ℝ) * q * Real.exp (-↑N * (ε / d) ^ 2 / 2) ≤ 1 / 8 := by
   intro ε
-  have hd_pos : (0 : ℝ) < d := Nat.cast_pos.mpr hd
-  have hq_pos : (0 : ℝ) < q := Nat.cast_pos.mpr hq
-  have hC_pos : (0 : ℝ) < C := Nat.cast_pos.mpr hC
   let x : ℝ := ↑N * (ε / d) ^ 2 / 2
   have hx_ge : 16 * (d : ℝ) * q ≤ x := by
     have hN_real : (32 * (d : ℝ) ^ 3 * q * C ^ 2 * ((κ : ℝ) + 1) ^ (2 * k)) ≤ N := by
       exact_mod_cast hN
     have hpow2 : ((κ : ℝ) + 1) ^ (2 * k) = (((κ : ℝ) + 1) ^ k) ^ 2 := by rw [mul_comm, pow_mul]
-    have hdiv_eq : 16 * (d : ℝ) * q =
-        (32 * (d : ℝ) ^ 3 * q * C ^ 2 * ((κ : ℝ) + 1) ^ (2 * k)) * (ε / d) ^ 2 / 2 := by
-      dsimp only [ε]; rw [hpow2]; field_simp; ring
-    rw [hdiv_eq]
+    rw [show 16 * (d : ℝ) * q =
+        (32 * (d : ℝ) ^ 3 * q * C ^ 2 * ((κ : ℝ) + 1) ^ (2 * k)) * (ε / d) ^ 2 / 2 by
+      dsimp only [ε]
+      rw [hpow2]
+      field_simp
+      ring]
     exact div_le_div_of_nonneg_right
       (mul_le_mul_of_nonneg_right hN_real (sq_nonneg _)) (by norm_num)
   have hexp : Real.exp (-x) ≤ 1 / (16 * (d : ℝ) * q) := by
     rw [Real.exp_neg, one_div]
     exact inv_anti₀ (by positivity) (by linarith [Real.add_one_le_exp x])
-  have hmul := mul_le_mul_of_nonneg_left hexp (by positivity : (0 : ℝ) ≤ 2 * (d : ℝ) * q)
-  have hEq : 2 * (d : ℝ) * q * (1 / (16 * (d : ℝ) * q)) = 1 / 8 := by field_simp; ring
-  have hx_eq : -↑N * (ε / d) ^ 2 / 2 = -x := by dsimp only [x]; ring
-  rw [hx_eq]
-  exact hmul.trans_eq hEq
+  rw [show -↑N * (ε / d) ^ 2 / 2 = -x from by dsimp only [x]; ring]
+  exact (mul_le_mul_of_nonneg_left hexp (by positivity)).trans_eq (by field_simp; ring)
 
 private theorem decisionRLWE_succ_lower_of_poly_adv {m q n_samp : ℕ → ℕ}
     [∀ κ, Fact (q κ).Prime]
@@ -1605,30 +1550,24 @@ private theorem decisionRLWE_succ_lower_of_poly_adv {m q n_samp : ℕ → ℕ}
     (fun _ => rfl) (by positivity) (hadv_eq ▸ hpoly_le) N width
   have hfail : 2 * (2 ^ m κ : ℝ) * q κ * Real.exp (-↑N * (ε / 2 ^ m κ) ^ 2 / 2) ≤ 1 / 8 := by
     simpa [N, ε] using exp_neg_poly_bound (Nat.two_pow_pos (m κ))
-      (Fact.out : Nat.Prime (q κ)).pos hC_pos
-      (Nat.le_add_right (32 * (2 ^ m κ) ^ 3 * q κ * C ^ 2 * (κ + 1) ^ (2 * k)) 1)
+      (Fact.out : Nat.Prime (q κ)).pos hC_pos (Nat.le_add_right _ 1)
   have hTV : ((2 ^ m κ * q κ * N * (2 ^ m κ + n_samp κ + n_samp κ * 2 ^ m κ) : ℕ) : ℝ) *
       ((q κ : ℝ) / 2 ^ width) ≤ 1 / 8 := by
     have hnat : 8 * (2 ^ m κ * q κ * N * (2 ^ m κ + n_samp κ + n_samp κ * 2 ^ m κ) * q κ) ≤
         2 ^ width := (poly_bound_width_ineq (2 ^ m κ) (q κ) N
           (2 ^ m κ + n_samp κ + n_samp κ * 2 ^ m κ) (q κ)).trans
           (Nat.pow_le_pow_right (by norm_num) (Nat.le_add_right _ _))
-    have hreal : (8 : ℝ) * (((2 ^ m κ * q κ * N *
-        (2 ^ m κ + n_samp κ + n_samp κ * 2 ^ m κ) : ℕ) : ℝ) * q κ) ≤ 2 ^ width := by
-      exact_mod_cast hnat
     rw [← mul_div_assoc, div_le_iff₀ (by positivity)]
-    linarith
+    cast_nlinarith [hnat]
   have hw2 : 1 / (2 * (2 ^ width : ℝ)) ≤ 1 / (16 * (2 ^ m κ : ℝ)) := by
     have hm_le : 8 * 2 ^ m κ ≤ 2 ^ width := by
-      have hw_ge : 3 + 2 ^ m κ ≤ width := by
-        dsimp only [width]
-        simp only [add_assoc]
-        exact Nat.add_le_add (by norm_num) (Nat.le_add_right _ _)
       calc 8 * 2 ^ m κ ≤ 2 ^ 3 * 2 ^ (2 ^ m κ) := Nat.mul_le_mul le_rfl Nat.lt_two_pow_self.le
         _ = 2 ^ (3 + 2 ^ m κ) := (Nat.pow_add 2 3 _).symm
-        _ ≤ 2 ^ width := Nat.pow_le_pow_right (by norm_num) hw_ge
-    exact one_div_le_one_div_of_le (by positivity)
-      (by exact_mod_cast (show 16 * 2 ^ m κ ≤ 2 * 2 ^ width by linarith))
+        _ ≤ 2 ^ width := Nat.pow_le_pow_right (by norm_num) (by
+            dsimp only [width]
+            simp only [add_assoc]
+            exact Nat.add_le_add (by norm_num) (Nat.le_add_right _ _))
+    exact one_div_le_one_div_of_le (by positivity) (by cast_nlinarith [hm_le])
   have hm_pos : (0 : ℝ) < 2 ^ m κ := by positivity
   have hinner : (1 : ℝ) / (2 * 2 ^ m κ) * (1 - 1 / 8 - 1 / 8) ≤
       (1 / (2 * 2 ^ m κ)) *
@@ -1638,11 +1577,13 @@ private theorem decisionRLWE_succ_lower_of_poly_adv {m q n_samp : ℕ → ℕ}
     mul_le_mul_of_nonneg_left (by linarith) (by positivity)
   have harith : (1 : ℝ) / (4 * 2 ^ m κ) ≤
       1 / (2 * 2 ^ m κ) * (1 - 1 / 8 - 1 / 8) - 1 / (16 * 2 ^ m κ) := by
-    field_simp; norm_num
+    field_simp
+    norm_num
   linarith
 
-/-- Asymptotic word-level RLWE search-to-decision reduction: if Search-RLWE holds for every
-polynomial-time unary batch schedule, then Decision-RLWE holds for `(n_samp, 2^m, q, χ)`. -/
+/-- Asymptotic word-level RLWE search-to-decision reduction from `SearchRLWE`: if `SearchRLWE`
+holds for every polynomial-time unary batch schedule, then `DecisionRLWE` holds for
+`(n_samp, 2 ^ m, q, χ)`. -/
 theorem decisionRLWE_of_searchRLWE {m q n_samp : ℕ → ℕ} [∀ κ, Fact (q κ).Prime]
     (hsplit : ∀ κ, 2 * 2 ^ m κ ∣ q κ - 1)
     (χ : ∀ κ, PMF (Negacyclic (ZMod (q κ)) (2 ^ m κ)))

@@ -464,4 +464,45 @@ example (hsearch : ∀ M,
   · exact decisionRLWE_of_searchRLWE (fun _ => by decide) _ hχ hm hq hn hsearch
   · exact decisionModuleLWE_of_searchRLWE (fun _ => by decide) _ hχ hm hq hn hsearch
 
+/-- Nonvacuity witness for `SearchRLWE`: at constant `(d = 1, n_samp = 1, q = 2)` with zero noise
+`PMF.pure 0`, a constant zero-secret PPT word solver succeeds with probability at least `1 / 2` in
+`rlweSearchGame`, refuting `SearchRLWE`. -/
+private theorem not_searchRLWE_const :
+    ¬ SearchRLWE (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure 0) := by
+  intro hsearch
+  let target : List Bool := PrimeLWE.encZModVec 1 2 (0 : Fin 1 → ZMod 2)
+  let adv : ℕ → List Bool → ProbComp (List Bool) := fun _ _ => pure target
+  have hadvDet : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ × List Bool => target)
+      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits)
+      Turing.MultiTapeTM.encBits := by
+    realize_ppt
+  have hnegl := hsearch adv hadvDet.isPPTOn.isPPT
+  have hle : ∀ κ : ℕ, (2⁻¹ : ℝ≥0) ≤
+      Game.succProbability (rlweSearchGame 1 1 2 (PMF.pure 0) (adv κ)) := by
+    intro κ
+    have hcard : Fintype.card (Negacyclic (ZMod 2) 1) = 2 := by
+      rw [Fintype.card_congr (show Negacyclic (ZMod 2) 1 ≃ (Fin 1 → ZMod 2) from
+        ⟨Negacyclic.coeffs, Negacyclic.ofCoeffs, fun _ => rfl, fun _ => rfl⟩)]
+      simp
+    have hzero : (rlweBatchLaw (d := 1) (q := 2) 1 (PMF.pure 0) 0).bind (fun P =>
+        (ProbComp.eval (adv κ (encodeRLWEBatch P))).bind fun guessWord =>
+          PMF.pure (decide (guessWord = PrimeLWE.encZModVec 1 2
+            (0 : Negacyclic (ZMod 2) 1).coeffs))) true = 1 := by
+      simp [adv, target]
+    have hmem : (2⁻¹ : ENNReal) ≤ rlweSearchGame 1 1 2 (PMF.pure 0) (adv κ) true := by
+      rw [rlweSearchGame]
+      simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+      rw [PMF.bind_apply]
+      refine le_trans ?_ (le_tsum _ (0 : Negacyclic (ZMod 2) 1))
+      rw [hzero, mul_one, PMF.uniformOfFintype_apply, hcard]
+      norm_num
+    rw [← ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)] at hmem
+    exact ENNReal.coe_le_coe.mp (by simpa [Game.succProbability] using hmem)
+  have ht : Filter.Tendsto (fun κ : ℕ => Game.succProbability
+      (rlweSearchGame 1 1 2 (PMF.pure 0) (adv κ))) Filter.atTop (nhds 0) := by
+    simpa using hnegl 0
+  have hle0 : (2⁻¹ : ℝ≥0) ≤ 0 :=
+    le_of_tendsto_of_tendsto tendsto_const_nhds ht (Filter.Eventually.of_forall hle)
+  exact absurd hle0 (not_le_of_gt (by positivity))
+
 end SearchToDecision
