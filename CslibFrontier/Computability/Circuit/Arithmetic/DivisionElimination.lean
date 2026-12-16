@@ -7,14 +7,20 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
 public import CslibFrontier.Computability.Circuit.Arithmetic.Encoding
 public import CslibFrontier.Computability.Circuit.Arithmetic.VP
 public import CslibFrontier.Computability.Circuit.MapOp
+public import Mathlib.Basic.Sign.Defs
 public import Mathlib.RingTheory.Localization.FractionRing
 public import Mathlib.RingTheory.MvPolynomial.Basic
 import CslibFrontier.Computability.Circuit.Arithmetic.EncodingSize
 import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
+import CslibFrontier.Computability.Circuit.Arithmetic.IntBitSize
+import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
+import CslibFrontier.Computability.Circuit.CompositionLines
 import CslibFrontier.Computability.Circuit.FanIn
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
@@ -93,6 +99,7 @@ result of [Strassen1973b], and keeping #16470 and #891 open):
 * `Cslib.Circuits.arithDivInterpretationWith`: interpretation of `arithDivSignature` into a carrier
   with addition, multiplication, and division.
 * `Cslib.Circuits.ArithDivOp.ofArith`: embedding of `arithSignature` into `arithDivSignature`.
+* `Cslib.Circuits.ArithDivOp.map`: relabeling constant symbols in `arithDivSignature`.
 * `Cslib.Circuits.ArithDivOp.equivSum`, `Cslib.Circuits.ArithDivOp.encoding`,
   `Cslib.Circuits.encRatDivArithCircuit`: tagged binary encoding extending `ArithOp.encoding`.
 * `Cslib.Circuits.arithDivRatInterpretation`, `Cslib.Circuits.ratVar`,
@@ -107,6 +114,13 @@ result of [Strassen1973b], and keeping #16470 and #891 open):
 
 * `Cslib.Circuits.Program.isDivisionValid_gate_iff`: appending a gate preserves division validity
   iff a division gate has a formally nonzero denominator.
+* `Cslib.Circuits.Program.isDivisionValid_append`: continuing a program preserves division validity
+  iff every appended division gate has a formally nonzero denominator under the feed trace.
+* `Cslib.Circuits.Circuit.length_encRatDiv_le`: quadratic upper bound on `encRatDivArithCircuit 1`
+  given an operation-encoding length bound.
+* `Cslib.Circuits.Circuit.exists_signRatDivCircuit`,
+  `Cslib.Circuits.Circuit.length_encRatDiv_mapOp_sign_le`: single-circuit equivalence between
+  bounded bit size with division and circuit size with constants `{0, 1, -1}` (`SignType`).
 * `Cslib.Circuits.Circuit.isDivisionValid_mapOp_ofArith`,
   `Cslib.Circuits.Circuit.rationalFunction_mapOp_ofArith`: division-free circuits embed faithfully.
 * `Cslib.Circuits.Circuit.exists_numDen`: single-division `(N, D)` simulation over any field `F`
@@ -136,7 +150,7 @@ namespace Cslib.Circuits
 
 open MvPolynomial Turing.MultiTapeTM
 
-universe u
+universe u v
 
 /-! ### The arithmetic signature with division -/
 
@@ -206,6 +220,35 @@ instance ArithDivOp.ofArith_preserves {F : Type u} {R : Type*} [Add R] [Mul R] [
     (constant : F → R) :
     (ArithDivOp.ofArith (F := F)).Preserves (arithInterpretationWith F constant)
       (arithDivInterpretationWith F constant) :=
+  ⟨fun op _ => by cases op <;> rfl⟩
+
+/-- Map the constant symbols of `arithDivSignature F` along `f : F → L`. -/
+@[expose] def ArithDivOp.map {F : Type u} {L : Type v} (f : F → L) :
+    (arithDivSignature F).Hom (arithDivSignature L) where
+  toFun
+    | .add => .add
+    | .mul => .mul
+    | .div => .div
+    | .const a => .const (f a)
+  arity_eq op := by cases op <;> rfl
+
+/-- Mapping constant symbols twice is mapping them along the composite. -/
+theorem ArithDivOp.map_comp {F : Type u} {L : Type v} {M : Type*} (f : F → L) (f' : L → M) :
+    (ArithDivOp.map f').comp (ArithDivOp.map f) = ArithDivOp.map (f' ∘ f) :=
+  Signature.Hom.ext fun op => by cases op <;> rfl
+
+/-- Mapping constant symbols commutes with embedding division-free arithmetic operations. -/
+theorem ArithDivOp.map_ofArith {F L : Type*} (f : F → L) :
+    (ArithDivOp.map f).comp (ArithDivOp.ofArith (F := F)) =
+      (ArithDivOp.ofArith (F := L)).comp (ArithOp.map f) :=
+  Signature.Hom.ext fun op => by cases op <;> rfl
+
+/-- Mapping constant symbols along `f` and interpreting them by `constant` means interpreting
+them by `constant ∘ f`. -/
+instance ArithDivOp.map_preserves {F : Type u} {L : Type v} {R : Type*} [Add R] [Mul R] [Div R]
+    (f : F → L) (constant : L → R) :
+    (ArithDivOp.map f).Preserves (arithDivInterpretationWith F (constant ∘ f))
+      (arithDivInterpretationWith L constant) :=
   ⟨fun op _ => by cases op <;> rfl⟩
 
 /-- `ArithDivOp F` is `Unit ⊕ ArithOp F`, tagging `.div` on the left and division-free operations
@@ -310,6 +353,54 @@ theorem Program.isDivisionValid_gate_iff (p : Program (arithDivSignature F) n g)
           cases hk; rfl
         rw [hws, Program.trace_gate_castSucc]
         exact hp j ws' hlj
+
+/-- Appending `q` to `p` along `feed` is division-valid iff `p` is division-valid and every
+division gate of `q`, traced on the feed values, has a formally nonzero denominator. -/
+theorem Program.isDivisionValid_append {k g₂ : ℕ} (p : Program (arithDivSignature F) n g)
+    (feed : Fin k → Wire n g) (q : Program (arithDivSignature F) k g₂) :
+    (p.append feed q).IsDivisionValid ↔
+      p.IsDivisionValid ∧
+        ∀ (j : Fin g₂) (ws : Fin 2 → Wire k g₂), q.lines j = ⟨.div, ws⟩ →
+          q.trace (arithDivRatInterpretation F n)
+            (fun s => p.trace (arithDivRatInterpretation F n) (ratVar F n) (feed s))
+            (ws 1) ≠ 0 := by
+  induction q with
+  | empty => exact ⟨fun hp => ⟨hp, fun j => j.elim0⟩, fun h => h.1⟩
+  | @gate g₂ q line ih =>
+    rw [Program.append, Program.isDivisionValid_gate_iff, ih, and_assoc]
+    refine and_congr_right fun _ => ⟨fun ⟨hq, hl⟩ j ws hj => ?_, fun h => ⟨?_, ?_⟩⟩
+    · refine Fin.lastCases (fun hj => ?_) (fun j' hj => ?_) j hj
+      · rw [Program.lines_gate_last] at hj
+        rcases line with ⟨op, ws'⟩
+        cases op with
+        | add | mul | const _ => cases hj
+        | div =>
+          have hws : ws = fun s => (ws' s).castSucc := by cases hj; rfl
+          rw [hws, Program.trace_gate_castSucc, ← Program.trace_append_appendedWire]
+          exact hl (fun s => Program.appendedWire feed (ws' s)) rfl
+      · rw [Program.lines_gate_castSucc] at hj
+        rcases hlj : q.lines j' with ⟨op, ws'⟩
+        rw [hlj] at hj
+        cases op with
+        | add | mul | const _ => cases hj
+        | div =>
+          have hws : ws = fun s => (ws' s).castSucc := by cases hj; rfl
+          rw [hws, Program.trace_gate_castSucc]
+          exact hq j' ws' hlj
+    · intro j ws hj
+      have h' := h j.castSucc (fun s => (ws s).castSucc) (by
+        rw [Program.lines_gate_castSucc, hj]; rfl)
+      rwa [Program.trace_gate_castSucc] at h'
+    · intro ws hl
+      rcases line with ⟨op, ws'⟩
+      cases op with
+      | add | mul | const _ => cases hl
+      | div =>
+        have hws : ws = fun s => Program.appendedWire feed (ws' s) := by cases hl; rfl
+        rw [hws, Program.trace_append_appendedWire]
+        have h' := h (Fin.last g₂) (fun s => (ws' s).castSucc) (by
+          rw [Program.lines_gate_last]; rfl)
+        rwa [Program.trace_gate_castSucc] at h'
 
 /-- Every division-free arithmetic circuit, embedded via `ArithDivOp.ofArith`, is
 division-valid. -/
@@ -755,6 +846,347 @@ theorem Circuit.exists_intNumDen_of_ratDiv {n : ℕ}
     length_encIntArithCode_of_allConsts D hnL (by dsimp only [D]; omega) hPq,
     fun h0 => hd (by change φ (D.polynomial 0) = 0; rw [h0, map_zero]),
     hrat, hdn, hdd⟩
+
+/-- Quadratic bound on `encRatDivArithCircuit 1` when every gate operation encodes in at most
+`P` bits. -/
+theorem Circuit.length_encRatDiv_le {n P : ℕ} (c : Circuit (arithDivSignature ℚ) n 1)
+    (hop : ∀ k : Fin c.size, (ArithDivOp.encoding encRat (c.program.lines k).op).length ≤ P) :
+    (encRatDivArithCircuit 1 ⟨n, c⟩).length ≤
+      2 * n + 1 + (2 * (c.size * (2 * (2 * P + 1 + 2 * (2 * (n + c.size) + 1)) + 1)) + 1 +
+        1 * (2 * (n + c.size) + 1)) := by
+  have hwire : ∀ w : Wire n c.size, (encNat w.toNat).length ≤ n + c.size := fun w =>
+    (length_encNat_le_self _).trans (Wire.toNat_lt w).le
+  have hgate : ∀ g ∈ c.code.1, (Circuit.encGate (ArithDivOp.encoding encRat) g).length ≤
+      2 * P + 1 + 2 * (2 * (n + c.size) + 1) := by
+    intro g hg
+    change g ∈ c.program.code at hg
+    rw [Program.code_eq_ofFn_lines] at hg
+    obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hg
+    set ln := c.program.lines k
+    have hopk : (ArithDivOp.encoding encRat ln.op).length ≤ P := hop k
+    have hlen : (encList encNat ln.code.2).length ≤ 2 * (2 * (n + c.size) + 1) :=
+      (Boolean.length_encList_encNat_wires_le ln.wires fun j => hwire (ln.wires j)).trans
+        (Nat.mul_le_mul_right _ (by cases ln.op <;> simp))
+    enc_len [Circuit.encGate, Line.code_fst]
+  have hg := length_encList_le_mul (Circuit.encGate (ArithDivOp.encoding encRat))
+    (Circuit.length_code_fst c).le hgate
+  have ho : (encList encNat c.code.2).length ≤ 1 * (2 * (n + c.size) + 1) :=
+    Boolean.length_encList_encNat_wires_le c.outputs fun j => hwire (c.outputs j)
+  rw [encRatDivArithCircuit, Circuit.encCircuit_apply, length_encProd,
+    encUnary_apply, List.length_replicate]
+  enc_len [Circuit.encCode]
+
+private theorem program_mapOp_append {σ τ : Signature} (φ : σ.Hom τ) {n k g₁ g₂ : ℕ}
+    (p : Program σ n g₁) (feed : Fin k → Wire n g₁) (q : Program σ k g₂) :
+    (p.append feed q).mapOp φ = (p.mapOp φ).append feed (q.mapOp φ) := by
+  induction q with
+  | empty => rfl
+  | gate q line ih => rw [Program.append, Program.mapOp_gate, ih]; rfl
+
+private theorem eval_signArith_ofArith_eq {z : ℤ} {c : Circuit (arithSignature SignType) 0 1}
+    (hc : (c.mapOp (ArithOp.map ((↑) : SignType → ℤ))).polynomial 0 = C z)
+    (n : ℕ) (x : Fin 0 → FractionRing (MvPolynomial (Fin n) ℚ)) :
+    ((c.mapOp ArithDivOp.ofArith).mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).eval
+        (arithDivRatInterpretation ℚ n) x 0 =
+      algebraMap (MvPolynomial (Fin n) ℚ)
+        (FractionRing (MvPolynomial (Fin n) ℚ)) (C (z : ℚ)) := by
+  let φn : ℚ →+* FractionRing (MvPolynomial (Fin n) ℚ) :=
+    (algebraMap (MvPolynomial (Fin n) ℚ) (FractionRing (MvPolynomial (Fin n) ℚ))).comp C
+  let hom : MvPolynomial (Fin 0) ℤ →+* FractionRing (MvPolynomial (Fin n) ℚ) :=
+    (φn.comp (Int.castRingHom ℚ)).comp (MvPolynomial.eval Fin.elim0)
+  have hcast : (hom ∘ C) ∘ ((↑) : SignType → ℤ) = φn ∘ ((↑) : SignType → ℚ) :=
+    funext fun t => by cases t <;> simp [hom]
+  let Idiv := arithDivInterpretationWith SignType (φn ∘ ((↑) : SignType → ℚ))
+  let Iarith := arithInterpretationWith SignType (φn ∘ ((↑) : SignType → ℚ))
+  have h0 : ((c.mapOp ArithDivOp.ofArith).mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).eval
+      (arithDivRatInterpretation ℚ n) x 0 = c.eval Iarith x 0 := by
+    change ((c.mapOp ArithDivOp.ofArith).mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).eval
+        (arithDivInterpretationWith ℚ φn) x 0 = _
+    rw [Circuit.eval_mapOp (I := Idiv), Circuit.eval_mapOp (I := Iarith)]
+  have h1 : hom (C z) = (c.mapOp (ArithOp.map ((↑) : SignType → ℤ))).eval
+      (arithInterpretationWith ℤ (hom ∘ C)) (hom ∘ X) 0 := by
+    rw [← hc, Circuit.polynomial, Circuit.map_eval_arith hom]
+  have : (ArithOp.map ((↑) : SignType → ℤ)).Preserves
+      (arithInterpretationWith SignType ((hom ∘ C) ∘ ((↑) : SignType → ℤ)))
+      (arithInterpretationWith ℤ (hom ∘ C)) :=
+    ⟨fun op _ => by cases op <;> rfl⟩
+  have h2 : (c.mapOp (ArithOp.map ((↑) : SignType → ℤ))).eval
+      (arithInterpretationWith ℤ (hom ∘ C)) (hom ∘ X) 0 = c.eval Iarith x 0 := by
+    rw [Circuit.eval_mapOp
+        (I := arithInterpretationWith SignType ((hom ∘ C) ∘ ((↑) : SignType → ℤ))),
+      hcast]
+    exact congrArg (fun f => c.eval Iarith f 0) (funext fun i => i.elim0)
+  rw [h0, ← h2, ← h1]
+  simp [hom, φn]
+
+private theorem map_ofArith_line_ne_div (c : Circuit (arithSignature SignType) 0 1)
+    (j : Fin c.size) :
+    ArithDivOp.map ((↑) : SignType → ℚ) ((c.program.mapOp ArithDivOp.ofArith).lines j).op ≠
+      .div := by
+  rw [Program.lines_mapOp, Line.mapOp_op]
+  cases (c.program.lines j).op <;> simp [ArithDivOp.ofArith, ArithDivOp.map]
+
+private theorem no_div_append_ofArith (cn cd : Circuit (arithSignature SignType) 0 1)
+    (k : Fin ((cn.mapOp ArithDivOp.ofArith).size + (cd.mapOp ArithDivOp.ofArith).size)) :
+    ((((cn.mapOp ArithDivOp.ofArith).program.append Fin.elim0
+      (cd.mapOp ArithDivOp.ofArith).program).mapOp
+        (ArithDivOp.map ((↑) : SignType → ℚ))).lines k).op ≠ .div := by
+  rw [Program.lines_mapOp, Line.mapOp_op]
+  revert k
+  refine Fin.addCases (fun j => ?_) (fun j => ?_)
+  · rw [Program.lines_append_castAdd, Line.mapWires_op]
+    exact map_ofArith_line_ne_div cn j
+  · rw [Program.lines_append_natAdd, Line.mapWires_op]
+    exact map_ofArith_line_ne_div cd j
+
+private theorem exists_signRatConst (q : ℚ) :
+    ∃ d : Circuit (arithDivSignature SignType) 0 1,
+      d.size ≤ 3 * (ArithDivOp.encoding encRat (.const q)).length ∧
+      ∀ (n : ℕ) (x : Fin 0 → FractionRing (MvPolynomial (Fin n) ℚ)),
+        (d.mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).eval
+            (arithDivRatInterpretation ℚ n) x 0 =
+          algebraMap (MvPolynomial (Fin n) ℚ)
+            (FractionRing (MvPolynomial (Fin n) ℚ)) (C q) ∧
+        ∀ (j : Fin d.size) (ws : Fin 2 → Wire 0 d.size),
+          (d.program.mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).lines j = ⟨.div, ws⟩ →
+            (d.program.mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).trace
+              (arithDivRatInterpretation ℚ n) x (ws 1) ≠ 0 := by
+  obtain ⟨cn, hcn_poly, hcn_sz⟩ := Arithmetic.exists_signCircuit_int q.num
+  obtain ⟨cd, hcd_poly, hcd_sz⟩ := Arithmetic.exists_signCircuit_int (q.den : ℤ)
+  let cn' := cn.mapOp ArithDivOp.ofArith
+  let cd' := cd.mapOp ArithDivOp.ofArith
+  let p₁ := cn'.program.append Fin.elim0 cd'.program
+  let wNum : Wire 0 (cn'.size + cd'.size) := (cn'.outputs 0).castAdd cd'.size
+  let wDen : Wire 0 (cn'.size + cd'.size) := Program.appendedWire Fin.elim0 (cd'.outputs 0)
+  let d : Circuit (arithDivSignature SignType) 0 1 :=
+    ⟨p₁.gate ⟨.div, ![wNum, wDen]⟩, fun _ => .gate (Fin.last (cn'.size + cd'.size))⟩
+  refine ⟨d, ?_, fun n x => ?_⟩
+  · have hlen : (ArithDivOp.encoding encRat (.const q)).length = (encRat q).length + 2 := by
+      simp [ArithDivOp.encoding, ArithDivOp.equivSum, ArithOp.encoding, ArithOp.equivSum]
+    rw [hlen, length_encRat]
+    change cn.size + cd.size + 1 ≤ _
+    rw [Int.natAbs_natCast] at hcd_sz
+    omega
+  · let φ := ArithDivOp.map ((↑) : SignType → ℚ)
+    let I := arithDivRatInterpretation ℚ n
+    let φn : ℚ →+* FractionRing (MvPolynomial (Fin n) ℚ) :=
+      (algebraMap (MvPolynomial (Fin n) ℚ) (FractionRing (MvPolynomial (Fin n) ℚ))).comp C
+    have hpmap := program_mapOp_append φ cn'.program Fin.elim0 cd'.program
+    have hwnum : (p₁.mapOp φ).trace I x wNum = φn q.num := by
+      rw [hpmap, Program.trace_append_castAdd]
+      exact eval_signArith_ofArith_eq hcn_poly n x
+    have hwden : (p₁.mapOp φ).trace I x wDen = φn q.den := by
+      rw [hpmap, Program.trace_append_appendedWire]
+      exact eval_signArith_ofArith_eq hcd_poly n _
+    refine ⟨?_, fun j ws hj => ?_⟩
+    · change ((p₁.mapOp φ).gate (Line.mapOp φ ⟨.div, ![wNum, wDen]⟩)).trace I x
+          (.gate (Fin.last _)) = φn q
+      rw [Program.trace_gate_last]
+      change (p₁.mapOp φ).trace I x wNum / (p₁.mapOp φ).trace I x wDen = φn q
+      rw [hwnum, hwden, ← map_div₀ φn, Rat.num_div_den]
+    · refine Fin.lastCases (fun hj => ?_) (fun k hk => ?_) j hj
+      · rw [Program.mapOp_gate, Program.lines_gate_last] at hj
+        have hws : ws 1 = wDen.castSucc := by cases hj; rfl
+        rw [hws, Program.mapOp_gate, Program.trace_gate_castSucc, hwden]
+        exact (map_ne_zero φn).mpr (Nat.cast_ne_zero.mpr q.den_nz)
+      · rw [Program.mapOp_gate, Program.lines_gate_castSucc] at hk
+        exact absurd (congrArg Line.op hk) (no_div_append_ofArith cn cd k)
+
+private def signRatImpl (constC : ℚ → Circuit (arithDivSignature SignType) 0 1) :
+    ∀ op : ArithDivOp ℚ, Circuit (arithDivSignature SignType) (ArithDivOp.arity ℚ op) 1
+  | .add => ⟨Program.empty.gate ⟨.add, .input⟩, fun _ => .gate 0⟩
+  | .mul => ⟨Program.empty.gate ⟨.mul, .input⟩, fun _ => .gate 0⟩
+  | .div => ⟨Program.empty.gate ⟨.div, .input⟩, fun _ => .gate 0⟩
+  | .const q => constC q
+
+private theorem isDivisionValid_signRatImpl_gate
+    {constC : ℚ → Circuit (arithDivSignature SignType) 0 1}
+    (hconst_spec : ∀ q (n : ℕ) (x : Fin 0 → FractionRing (MvPolynomial (Fin n) ℚ)),
+      (constC q |>.mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).eval
+          (arithDivRatInterpretation ℚ n) x 0 =
+        algebraMap (MvPolynomial (Fin n) ℚ) (FractionRing (MvPolynomial (Fin n) ℚ)) (C q) ∧
+      ∀ (j : Fin (constC q).size) (ws : Fin 2 → Wire 0 (constC q).size),
+        ((constC q).program.mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).lines j = ⟨.div, ws⟩ →
+          ((constC q).program.mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).trace
+            (arithDivRatInterpretation ℚ n) x (ws 1) ≠ 0)
+    {n g : ℕ} (q : Program (arithDivSignature ℚ) n g)
+    (op : ArithDivOp ℚ) (lws : Fin ((arithDivSignature ℚ).Arity op) → Wire n g)
+    (ihv : ((q.simulateProgram (signRatImpl constC)).mapOp
+      (ArithDivOp.map ((↑) : SignType → ℚ))).IsDivisionValid)
+    (iht : ((q.simulateProgram (signRatImpl constC)).mapOp
+          (ArithDivOp.map ((↑) : SignType → ℚ))).trace
+        (arithDivRatInterpretation ℚ n) (ratVar ℚ n) ∘
+        q.simulateRenaming (signRatImpl constC) =
+      q.trace (arithDivRatInterpretation ℚ n) (ratVar ℚ n))
+    (hlv : ∀ ws : Fin 2 → Wire n g,
+      (⟨op, lws⟩ : Line (arithDivSignature ℚ) n g) = ⟨ArithDivOp.div, ws⟩ →
+      q.trace (arithDivRatInterpretation ℚ n) (ratVar ℚ n) (ws 1) ≠ 0) :
+    (((q.gate ⟨op, lws⟩).simulateProgram (signRatImpl constC)).mapOp
+      (ArithDivOp.map ((↑) : SignType → ℚ))).IsDivisionValid := by
+  let φ := ArithDivOp.map ((↑) : SignType → ℚ)
+  let impl := signRatImpl constC
+  let r := (q.simulateProgram impl).mapOp φ
+  let ρ := q.simulateRenaming impl
+  let feed := ρ ∘ lws
+  have hr : ((q.gate ⟨op, lws⟩).simulateProgram impl).mapOp φ =
+      r.append feed ((impl op).program.mapOp φ) :=
+    program_mapOp_append φ _ feed _
+  change ((q.gate ⟨op, lws⟩).simulateProgram impl |>.mapOp φ).IsDivisionValid
+  rw [hr]
+  change (r.append feed ((impl op).program.mapOp φ)).IsDivisionValid
+  rw [Program.isDivisionValid_append]
+  refine ⟨ihv, ?_⟩
+  cases op with
+  | add | mul =>
+    intro j ws hj
+    dsimp only [impl, signRatImpl] at j hj
+    have hop := congrArg Line.op hj
+    rw [Program.lines_mapOp, Line.mapOp_op, show j = Fin.last 0 from Fin.ext (by omega),
+      Program.lines_gate_last] at hop
+    dsimp only [Line.mapWires_op, φ, ArithDivOp.map] at hop
+    cases hop
+  | const a =>
+    intro j ws hj
+    dsimp only [impl, signRatImpl, arithDivSignature, ArithDivOp.arity] at j ws hj ⊢
+    exact (hconst_spec a n _).2 j ws hj
+  | div =>
+    intro j ws hj
+    have hws : ws 1 = .input 1 := by
+      dsimp only [impl, signRatImpl, arithDivSignature, ArithDivOp.arity] at j ws hj
+      have hj0 : j = Fin.last 0 := Fin.ext (by omega)
+      subst hj0
+      rw [Program.lines_mapOp, Program.lines_gate_last] at hj
+      cases hj
+      rfl
+    rw [hws, Program.trace_input]
+    change r.trace (arithDivRatInterpretation ℚ n) (ratVar ℚ n) (ρ.apply (lws 1)) ≠ 0
+    have ht : r.trace (arithDivRatInterpretation ℚ n) (ratVar ℚ n) (ρ.apply (lws 1)) =
+        q.trace (arithDivRatInterpretation ℚ n) (ratVar ℚ n) (lws 1) :=
+      congrFun iht (lws 1)
+    rw [ht]
+    exact hlv lws rfl
+
+private theorem simulate_signRatDiv_prog
+    {constC : ℚ → Circuit (arithDivSignature SignType) 0 1}
+    (hconst_spec : ∀ q (n : ℕ) (x : Fin 0 → FractionRing (MvPolynomial (Fin n) ℚ)),
+      (constC q |>.mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).eval
+          (arithDivRatInterpretation ℚ n) x 0 =
+        algebraMap (MvPolynomial (Fin n) ℚ) (FractionRing (MvPolynomial (Fin n) ℚ)) (C q) ∧
+      ∀ (j : Fin (constC q).size) (ws : Fin 2 → Wire 0 (constC q).size),
+        ((constC q).program.mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).lines j = ⟨.div, ws⟩ →
+          ((constC q).program.mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).trace
+            (arithDivRatInterpretation ℚ n) x (ws 1) ≠ 0)
+    {n : ℕ} :
+    ∀ {g : ℕ} (p : Program (arithDivSignature ℚ) n g), p.IsDivisionValid →
+      ((p.simulateProgram (signRatImpl constC)).mapOp
+          (ArithDivOp.map ((↑) : SignType → ℚ))).IsDivisionValid ∧
+        ((p.simulateProgram (signRatImpl constC)).mapOp
+            (ArithDivOp.map ((↑) : SignType → ℚ))).trace
+          (arithDivRatInterpretation ℚ n) (ratVar ℚ n) ∘
+          p.simulateRenaming (signRatImpl constC) =
+          p.trace (arithDivRatInterpretation ℚ n) (ratVar ℚ n)
+  | _, .empty, _ => ⟨fun k => k.elim0, funext fun w => by cases w <;> rfl⟩
+  | _, .gate q ⟨op, lws⟩, hp => by
+    let φ := ArithDivOp.map ((↑) : SignType → ℚ)
+    let impl := signRatImpl constC
+    let line : Line (arithDivSignature ℚ) n _ := ⟨op, lws⟩
+    obtain ⟨hqv, hlv⟩ := (Program.isDivisionValid_gate_iff q line).mp hp
+    obtain ⟨ihv, iht⟩ := simulate_signRatDiv_prog hconst_spec q hqv
+    let r := (q.simulateProgram impl).mapOp φ
+    let ρ := q.simulateRenaming impl
+    let feed := ρ ∘ line.wires
+    have heval (op' : ArithDivOp ℚ) (x : Fin (ArithDivOp.arity ℚ op') → _) :
+        ((impl op').mapOp φ).eval (arithDivRatInterpretation ℚ n) x 0 =
+          arithDivRatInterpretation ℚ n op' x := by
+      cases op' with
+      | add | mul | div => rfl
+      | const a => exact (hconst_spec a n x).1
+    refine ⟨isDivisionValid_signRatImpl_gate hconst_spec q op lws ihv iht hlv, ?_⟩
+    funext w
+    dsimp only [Program.simulateProgram, Program.simulateRenaming, Program.simulate,
+      Program.cost_gate, Function.comp_apply]
+    refine Wire.lastCases ?_ (fun w => ?_) w
+    · simp only [Wire.Renaming.apply_gate, Wire.Renaming.skipLast_gates_last,
+        program_mapOp_append, Program.trace_append_appendedWire]
+      change ((impl line.op).mapOp φ).eval (arithDivRatInterpretation ℚ n)
+        (fun i => r.trace (arithDivRatInterpretation ℚ n) (ratVar ℚ n) (feed i)) 0 = _
+      rw [heval line.op, show (fun i => r.trace (arithDivRatInterpretation ℚ n) (ratVar ℚ n)
+          (feed i)) = q.trace (arithDivRatInterpretation ℚ n) (ratVar ℚ n) ∘ line.wires from
+        funext fun i => congrFun iht (line.wires i)]
+      exact (Program.eval_gate_last q line _ _).symm
+    · rw [Wire.Renaming.skipLast_castSucc, Program.trace_gate_castSucc, program_mapOp_append]
+      have hold := (Program.trace_append_castAdd r feed (arithDivRatInterpretation ℚ n)
+        (ratVar ℚ n) ((impl line.op).program.mapOp φ) (ρ w)).trans (congrFun iht w)
+      cases w <;> exact hold
+
+/-- Simulate a division-valid rational circuit `c` by a circuit over `arithDivSignature SignType`
+(constants `0`, `1`, and `-1` only) whose cast circuit is division-valid, computes the same
+rational function, and has size at most `3 * (encRatDivArithCircuit 1 ⟨n, c⟩).length`. -/
+theorem Circuit.exists_signRatDivCircuit {n : ℕ} (c : Circuit (arithDivSignature ℚ) n 1)
+    (hv : c.IsDivisionValid) :
+    ∃ d : Circuit (arithDivSignature SignType) n 1,
+      ((d.mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).IsDivisionValid) ∧
+      (d.mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).rationalFunction 0 =
+        c.rationalFunction 0 ∧
+      d.size ≤ 3 * (encRatDivArithCircuit 1 ⟨n, c⟩).length := by
+  choose constC hconst_sz hconst_spec using exists_signRatConst
+  let impl := signRatImpl constC
+  obtain ⟨hdv, hdt⟩ := simulate_signRatDiv_prog hconst_spec c.program hv
+  refine ⟨c.simulate impl, hdv, ?_, ?_⟩
+  · change ((c.program.simulateProgram impl).mapOp _).trace (arithDivRatInterpretation ℚ n)
+        (ratVar ℚ n) ((c.program.simulateRenaming impl) (c.outputs 0)) =
+      c.program.trace (arithDivRatInterpretation ℚ n) (ratVar ℚ n) (c.outputs 0)
+    exact congrFun hdt (c.outputs 0)
+  · have himpl (op : ArithDivOp ℚ) :
+        (impl op).size ≤ 3 * (ArithDivOp.encoding encRat op).length := by
+      cases op with
+      | add | mul => simp [impl, signRatImpl, ArithDivOp.encoding, ArithDivOp.equivSum,
+          ArithOp.encoding, ArithOp.equivSum]
+      | div => simp [impl, signRatImpl, ArithDivOp.encoding, ArithDivOp.equivSum]
+      | const a => exact hconst_sz a
+    rw [Circuit.size_simulate, Program.cost_eq_sum]
+    have hsum : ∑ k, (impl (c.program.lines k).op).size ≤
+        3 * c.program.cost fun op => (ArithDivOp.encoding encRat op).length := by
+      rw [Program.cost_eq_sum, Finset.mul_sum]
+      exact Finset.sum_le_sum fun k _ => himpl (c.program.lines k).op
+    refine hsum.trans (Nat.mul_le_mul_left 3
+      ((Arithmetic.cost_length_le_length_encList _ c.program).trans ?_))
+    rw [encRatDivArithCircuit, Circuit.encCircuit_apply, length_encProd, Circuit.encCode,
+      length_encProd]
+    change _ ≤ _ + (2 * (encList (Circuit.encGate (ArithDivOp.encoding encRat))
+      c.program.code).length + 1 + _)
+    omega
+
+/-- A circuit over `arithDivSignature SignType`, read as a rational division circuit, has encoded
+length quadratic in its numbers of inputs and gates. -/
+theorem Circuit.length_encRatDiv_mapOp_sign_le {N : ℕ}
+    (d : Circuit (arithDivSignature SignType) N 1) :
+    (encRatDivArithCircuit 1
+        ⟨N, d.mapOp (ArithDivOp.map ((↑) : SignType → ℚ))⟩).length ≤
+      128 * (N + d.size + 1) ^ 2 := by
+  have hop (k : Fin (d.mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).size) :
+      (ArithDivOp.encoding encRat
+        ((d.mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).program.lines k).op).length ≤ 8 := by
+    let k' : Fin d.size := k
+    change (ArithDivOp.encoding encRat
+      ((d.program.mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).lines k').op).length ≤ 8
+    rw [Program.lines_mapOp, Line.mapOp_op]
+    rcases (d.program.lines k').op with _ | _ | _ | t
+    · change (ArithDivOp.encoding encRat .add).length ≤ 8
+      simp [ArithDivOp.encoding, ArithDivOp.equivSum, ArithOp.encoding, ArithOp.equivSum]
+    · change (ArithDivOp.encoding encRat .mul).length ≤ 8
+      simp [ArithDivOp.encoding, ArithDivOp.equivSum, ArithOp.encoding, ArithOp.equivSum]
+    · change (ArithDivOp.encoding encRat .div).length ≤ 8
+      simp [ArithDivOp.encoding, ArithDivOp.equivSum]
+    · have ht : (encRat (t : ℚ)).length ≤ 6 := by
+        cases t <;> simp
+      change (encSum encUnit (ArithOp.encoding encRat) (.inr (.const (t : ℚ)))).length ≤ 8
+      simp only [encSum_inr, List.length_cons, ArithOp.encoding, ArithOp.equivSum,
+        Function.Embedding.trans_apply, Equiv.coe_toEmbedding, Equiv.coe_fn_mk]
+      omega
+  have hraw := Circuit.length_encRatDiv_le _ hop
+  rw [Circuit.size_mapOp] at hraw
+  nlinarith
 
 end NumDen
 

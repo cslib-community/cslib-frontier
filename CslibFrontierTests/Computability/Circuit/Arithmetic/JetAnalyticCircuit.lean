@@ -712,4 +712,169 @@ example :
     rw [hh' 1 1, hc1, homogeneousComponent_of_mem h2]
     simp
 
+section SignTypeTests
+
+open Cslib Cslib.Complexity Cslib.Circuits.Boolean
+
+/-- Concrete `{0, 1, -1}` (`SignType`) constant synthesis, homomorphism laws, encoding bounds,
+and `Program.isDivisionValid_append` on `(X 0 * X 0 - 1) / (X 0 - 1)`. -/
+example :
+    (∃ d : Circuit (arithSignature SignType) 0 1,
+      (d.mapOp (ArithOp.map ((↑) : SignType → ℤ))).polynomial 0 = C (-5) ∧ d.size ≤ 12 ∧
+      (d.mapOp (ArithOp.map ((↑) : SignType → ℤ))).program.cost
+          (fun op => (ArithOp.encoding encIntBin op).length) ≤
+        (encList (Circuit.encGate (ArithOp.encoding encIntBin))
+          (d.mapOp (ArithOp.map ((↑) : SignType → ℤ))).program.code).length) ∧
+    ((ArithDivOp.map (Int.cast : ℤ → ℚ)).comp (ArithDivOp.map ((↑) : SignType → ℤ)) =
+      ArithDivOp.map (fun t : SignType => ((t : ℤ) : ℚ))) ∧
+    ((ArithDivOp.map ((↑) : SignType → ℚ)).comp (ArithDivOp.ofArith (F := SignType)) =
+      (ArithDivOp.ofArith (F := ℚ)).comp (ArithOp.map ((↑) : SignType → ℚ))) ∧
+    (∃ d : Circuit (arithDivSignature SignType) 1 1,
+      (d.mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).IsDivisionValid ∧
+      (d.mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).rationalFunction 0 =
+        algebraMap (MvPolynomial (Fin 1) ℚ) (FractionRing (MvPolynomial (Fin 1) ℚ)) (X 0 + 1) ∧
+      d.size ≤ 3 * (encRatDivArithCircuit 1 ⟨1, diffSqDivCircuit ℚ⟩).length ∧
+      (encRatDivArithCircuit 1
+        ⟨1, d.mapOp (ArithDivOp.map ((↑) : SignType → ℚ))⟩).length ≤
+        128 * (1 + d.size + 1) ^ 2) ∧
+    (encRatDivArithCircuit 1 ⟨1, diffSqDivCircuit ℚ⟩).length ≤ 887 ∧
+    ((divSelfCircuit ℚ).program.append (divSelfCircuit ℚ).outputs
+      (divSelfCircuit ℚ).program).IsDivisionValid := by
+  obtain ⟨dz, hdz_poly, hdz_sz⟩ := exists_signCircuit_int (-5)
+  have hcost := cost_length_le_length_encList (ArithOp.encoding encIntBin)
+    (dz.mapOp (ArithOp.map ((↑) : SignType → ℤ))).program
+  have hcast_diff : (diffSqDivCircuit SignType).mapOp (ArithDivOp.map ((↑) : SignType → ℚ)) =
+      diffSqDivCircuit ℚ := by
+    simp only [diffSqDivCircuit, Circuit.mapOp, Circuit.mapLines, Program.mapLines_gate,
+      Program.mapLines_empty, Line.mapOp, ArithDivOp.map]
+    rfl
+  have hlen_map := Circuit.length_encRatDiv_le
+    ((diffSqDivCircuit SignType).mapOp (ArithDivOp.map ((↑) : SignType → ℚ))) (P := 8) fun k => by
+      let k' : Fin (diffSqDivCircuit SignType).size := k
+      have hk : ((diffSqDivCircuit SignType).mapOp
+          (ArithDivOp.map ((↑) : SignType → ℚ))).program.lines k =
+          (((diffSqDivCircuit SignType).program.mapOp
+            (ArithDivOp.map ((↑) : SignType → ℚ))).lines k') := rfl
+      rw [hk, Program.lines_mapOp, Line.mapOp_op]
+      rcases ((diffSqDivCircuit SignType).program.lines k').op with _ | _ | _ | t
+      · change (ArithDivOp.encoding encRat .add).length ≤ 8
+        simp [ArithDivOp.encoding, ArithDivOp.equivSum, ArithOp.encoding, ArithOp.equivSum]
+      · change (ArithDivOp.encoding encRat .mul).length ≤ 8
+        simp [ArithDivOp.encoding, ArithDivOp.equivSum, ArithOp.encoding, ArithOp.equivSum]
+      · change (ArithDivOp.encoding encRat .div).length ≤ 8
+        simp [ArithDivOp.encoding, ArithDivOp.equivSum]
+      · change (ArithDivOp.encoding encRat (.const (t : ℚ))).length ≤ 8
+        cases t <;> simp [ArithDivOp.encoding, ArithDivOp.equivSum, ArithOp.encoding,
+          ArithOp.equivSum, encSum]
+  have hlen : (encRatDivArithCircuit 1 ⟨1, diffSqDivCircuit ℚ⟩).length ≤ 887 := by
+    rw [← hcast_diff]
+    exact hlen_map.trans (by decide)
+  obtain ⟨d, hdv, hdrat, hdsz⟩ := Circuit.exists_signRatDivCircuit (diffSqDivCircuit ℚ)
+    (diffSqDiv_spec ℚ).1
+  have happend : ((divSelfCircuit ℚ).program.append (divSelfCircuit ℚ).outputs
+      (divSelfCircuit ℚ).program).IsDivisionValid := by
+    rw [Program.isDivisionValid_append]
+    refine ⟨(divSelf_spec ℚ).1, fun k ws hk => ?_⟩
+    dsimp only [divSelfCircuit] at k hk
+    have hk0 : k = Fin.last 0 := Fin.ext (by omega)
+    subst hk0
+    rw [Program.lines_gate_last] at hk
+    have hws : ws 1 = .input 0 := by
+      cases hk
+      rfl
+    rw [hws, Program.trace_input]
+    change (divSelfCircuit ℚ).rationalFunction 0 ≠ 0
+    rw [(divSelf_spec ℚ).2, map_one]
+    exact one_ne_zero
+  exact ⟨⟨dz, hdz_poly, hdz_sz.trans (by decide), hcost⟩, ArithDivOp.map_comp _ _,
+    ArithDivOp.map_ofArith _, ⟨d, hdv, hdrat.trans (diffSqDiv_spec ℚ).2, hdsz,
+      Circuit.length_encRatDiv_mapOp_sign_le d⟩, hlen, happend⟩
+
+/-- Concrete `{0, 1, -1}` (`SignType`) round-trip on `(X 0 ^ 2 - 1) / (X 0 - 1) = X 0 + 1` via
+`hasPolyBitSizeRatDivCircuits_iff_signType` / `hasSubexpBitSizeRatDivCircuits_iff_signType`,
+negative exponential-width boundary via `polynomiallyBounded_vars`, and the three KI `SignType`
+specializations. -/
+example :
+    (let f : PolynomialFamily ℚ := { vars := fun _ => 1, poly := fun _ => X 0 + 1 }
+     f.HasPolyBitSizeRatDivCircuits ∧ f.HasSubexpBitSizeRatDivCircuits) ∧
+    (¬ ({ vars := fun n => 2 ^ n, poly := fun _ => 0 } :
+      PolynomialFamily ℚ).HasPolyBitSizeRatDivCircuits) ∧
+    (IntPIT ∈ NSUBEXP (encIntArithCircuit 1) →
+      (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
+        ¬ ∃ c : ∀ n, Circuit (arithDivSignature SignType) (n * n) 1,
+          PolynomiallyBounded (fun n => (c n).size) ∧
+          (∀ n, ((c n).mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).IsDivisionValid) ∧
+          ∀ n, ((c n).mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).rationalFunction 0 =
+            algebraMap (MvPolynomial (Fin (n * n)) ℚ)
+              (FractionRing (MvPolynomial (Fin (n * n)) ℚ)) (genericMatrix ℚ n).permanent) ∧
+    (IntPIT ∈ NP (encIntArithCircuit 1) →
+      (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
+        ¬ ∃ c : ∀ n, Circuit (arithDivSignature SignType) (n * n) 1,
+          (∀ ε : ℝ, 0 < ε → ∀ᶠ n : ℕ in Filter.atTop, (c n).size ≤ 2 ^ ⌈(n : ℝ) ^ ε⌉₊) ∧
+          (∀ n, ((c n).mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).IsDivisionValid) ∧
+          ∀ n, ((c n).mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).rationalFunction 0 =
+            algebraMap (MvPolynomial (Fin (n * n)) ℚ)
+              (FractionRing (MvPolynomial (Fin (n * n)) ℚ)) (genericMatrix ℚ n).permanent) ∧
+    (BPP encBits = P encBits →
+      (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
+        ¬ ∃ c : ∀ n, Circuit (arithDivSignature SignType) (n * n) 1,
+          (∀ ε : ℝ, 0 < ε → ∀ᶠ n : ℕ in Filter.atTop, (c n).size ≤ 2 ^ ⌈(n : ℝ) ^ ε⌉₊) ∧
+          (∀ n, ((c n).mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).IsDivisionValid) ∧
+          ∀ n, ((c n).mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).rationalFunction 0 =
+            algebraMap (MvPolynomial (Fin (n * n)) ℚ)
+              (FractionRing (MvPolynomial (Fin (n * n)) ℚ)) (genericMatrix ℚ n).permanent) := by
+  have hcast : (diffSqDivCircuit SignType).mapOp (ArithDivOp.map ((↑) : SignType → ℚ)) =
+      diffSqDivCircuit ℚ := by
+    simp only [diffSqDivCircuit, Circuit.mapOp, Circuit.mapLines, Program.mapLines_gate,
+      Program.mapLines_empty, Line.mapOp, ArithDivOp.map]
+    rfl
+  have hsz_const : PolynomiallyBounded fun _ => (diffSqDivCircuit SignType).size :=
+    ⟨1, Filter.eventually_atTop.mpr ⟨(diffSqDivCircuit SignType).size, fun _ hn =>
+      by simpa using hn⟩⟩
+  have hpoly : ({ vars := fun _ => 1, poly := fun _ => X 0 + 1 } :
+      PolynomialFamily ℚ).HasPolyBitSizeRatDivCircuits :=
+    PolynomialFamily.hasPolyBitSizeRatDivCircuits_iff_signType.mpr
+      ⟨by fun_prop, fun _ => diffSqDivCircuit SignType, hsz_const,
+        fun _ => hcast ▸ (diffSqDiv_spec ℚ).1, fun _ => hcast ▸ (diffSqDiv_spec ℚ).2⟩
+  have hconst_sub : ∀ {M : ℕ} (ε : ℝ), 0 < ε →
+      ∀ᶠ n : ℕ in Filter.atTop, M ≤ 2 ^ ⌈(n : ℝ) ^ ε⌉₊ := by
+    intro M ε hε
+    filter_upwards [tendsto_natCast_atTop_atTop.eventually
+      ((tendsto_rpow_atTop hε).eventually_ge_atTop (M : ℝ))] with n hn
+    have hle : M ≤ ⌈(n : ℝ) ^ ε⌉₊ := Nat.cast_le.mp (hn.trans (Nat.le_ceil _))
+    exact hle.trans Nat.lt_two_pow_self.le
+  have hsub : ({ vars := fun _ => 1, poly := fun _ => X 0 + 1 } :
+      PolynomialFamily ℚ).HasSubexpBitSizeRatDivCircuits :=
+    PolynomialFamily.hasSubexpBitSizeRatDivCircuits_iff_signType.mpr
+      ⟨fun _ hε => hconst_sub _ hε, fun _ => diffSqDivCircuit SignType,
+        fun _ hε => hconst_sub _ hε,
+        fun _ => hcast ▸ (diffSqDiv_spec ℚ).1, fun _ => hcast ▸ (diffSqDiv_spec ℚ).2⟩
+  have hneg : ¬ ({ vars := fun n => 2 ^ n, poly := fun _ => 0 } :
+      PolynomialFamily ℚ).HasPolyBitSizeRatDivCircuits := by
+    intro h
+    obtain ⟨d, hd⟩ := h.polynomiallyBounded_vars
+    obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp hd
+    let m := max N (max d 5)
+    have hsq : ∀ k, 5 ≤ k → k ^ 2 < 2 ^ k := by
+      intro k hk
+      induction k, hk using Nat.le_induction with
+      | base => decide
+      | succ k hk ih =>
+        have hstep : 2 * k + 1 < k ^ 2 := by nlinarith
+        nlinarith [pow_succ 2 k]
+    have h5 : 5 ≤ m := le_trans (le_max_right _ _) (le_max_right _ _)
+    have hbig := hN (2 ^ m) (le_trans (le_max_left _ _) (Nat.lt_two_pow_self.le))
+    dsimp only at hbig
+    have hdm : d ≤ m := le_trans (le_max_left _ _) (le_max_right _ _)
+    have hpow : (2 ^ m) ^ d < 2 ^ (2 ^ m) := calc
+      (2 ^ m) ^ d = 2 ^ (m * d) := by rw [← pow_mul]
+      _ ≤ 2 ^ (m ^ 2) := Nat.pow_le_pow_right two_pos (by rw [sq]; exact Nat.mul_le_mul_left m hdm)
+      _ < 2 ^ (2 ^ m) := Nat.pow_lt_pow_right one_lt_two (hsq m h5)
+    omega
+  exact ⟨⟨hpoly, hsub⟩, hneg, kabanets_impagliazzo_ratDiv_signType_of_IntPIT_mem_NSUBEXP,
+    kabanets_impagliazzo_ratDiv_signType_of_IntPIT_mem_NP,
+    kabanets_impagliazzo_ratDiv_signType_of_BPP_eq_P⟩
+
+end SignTypeTests
+
 end CslibFrontierTests.ArithmeticDivisionElimination

@@ -62,6 +62,10 @@ polynomial bit size (`powTwoPowFamily_hasPolyBitSizeIntCircuits`) and is not in 
   bit size is subexponential bit size.
 * `Cslib.Circuits.Arithmetic.powTwoPowFamily_hasPolyBitSizeIntCircuits`: `X ^ 2 ^ n` has polynomial
   bit size.
+* `Cslib.Circuits.Arithmetic.cost_length_le_length_encList`: the gate-list encoding bounds the
+  sum of operation encoding lengths.
+* `Cslib.Circuits.Arithmetic.exists_signCircuit_int`: every integer constant is built from
+  `SignType` constants with at most `3 * z.natAbs.size + 3` gates.
 -/
 
 public section
@@ -160,7 +164,7 @@ private theorem simulatesWithCost_sign (R : Type*) [Ring R] :
 end SignConstants
 
 /-- The encoded gate list is at least as long as its encoded operations together. -/
-private theorem cost_length_le_length_encList {σ : Signature} (encOp : σ.Op ↪ List Bool)
+theorem cost_length_le_length_encList {σ : Signature} (encOp : σ.Op ↪ List Bool)
     {n g : ℕ} (p : Program σ n g) :
     p.cost (fun op => (encOp op).length) ≤ (encList (Circuit.encGate encOp) p.code).length := by
   induction p with
@@ -170,6 +174,21 @@ private theorem cost_length_le_length_encList {σ : Signature} (encOp : σ.Op �
     have h : (encOp line.op).length ≤ (encList (Circuit.encGate encOp) [line.code]).length := by
       enc_len [Circuit.encGate, Line.code_fst]
     omega
+
+/-- An integer constant `z` is computed by a `0`-input circuit over `arithSignature SignType`
+with at most `3 * z.natAbs.size + 3` gates. -/
+theorem exists_signCircuit_int (z : ℤ) :
+    ∃ d : Circuit (arithSignature SignType) 0 1,
+      (d.mapOp (ArithOp.map ((↑) : SignType → ℤ))).polynomial 0 = C z ∧
+        d.size ≤ 3 * z.natAbs.size + 3 := by
+  have hC : (C : ℤ → MvPolynomial (Fin 0) ℤ) = Int.cast := funext fun a => eq_intCast C a
+  obtain ⟨d, hd, hsize⟩ := (synthesis_intCast (R := MvPolynomial (Fin 0) ℤ)
+    (s := inputs 0) z).exists_circuit
+  refine ⟨d, ?_, hsize⟩
+  have hJ : (C ∘ ((↑) : SignType → ℤ) : SignType → MvPolynomial (Fin 0) ℤ) =
+      fun t : SignType => ((t : ℤ) : MvPolynomial (Fin 0) ℤ) := by rw [hC]; rfl
+  rw [Circuit.polynomial_mapOp, hJ, congrFun (hd X) 0]
+  exact (eq_intCast C z).symm
 
 /-- An integer circuit is computed by a circuit whose constants are signs, with at most three
 gates per bit of its encoding. -/
