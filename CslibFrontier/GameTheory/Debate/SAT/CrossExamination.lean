@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Debate.SAT.QuestionAnswer
+import CslibFrontier.GameTheory.Extensive.BehaviorValue
 
 /-!
 # Cross-examination
@@ -34,10 +35,12 @@ protocol in which Bob asks and Alice answers every question:
 An example at the end checks the report theorem on a concrete formula, `x₀ ∧ (¬x₀ ∨ x₁)`: at every
 equilibrium the protocol reports `x₁` true.
 
-All statements are proved.
+## References
+
+* [HeckettCostaWaldchen2026]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.GameTheory.Debate.SAT
 
@@ -63,7 +66,7 @@ abbrev crossExam (k : ℕ) : Protocol CrossExamPlayer Bool Unit :=
   qaProtocol .bob (fun _ => .alice) k
 
 /-- The profile in which Alice plays `βA` and Bob `βB`. -/
-def crossExamProfile (βA : QAStrategy N CrossExamPlayer .alice)
+@[expose] def crossExamProfile (βA : QAStrategy N CrossExamPlayer .alice)
     (βB : QAStrategy N CrossExamPlayer .bob) : QAProfile N CrossExamPlayer
   | .alice => βA
   | .bob => βB
@@ -102,13 +105,12 @@ theorem crossExam_alice_of_isBehaviorNash {k : ℕ} (hk : 2 ≤ k) {F : CNF (Fin
         exact fixedChoiceBehavior_questionCtx hN τ₀ l a), neg_neg]
   -- the main lemma: every training debate `β` reaches pays Bob `-1`, and Bob's condition
   obtain ⟨τ, hτ, hall⟩ := qa_answerers_truthful (qr := CrossExamPlayer.bob)
-    (ansr := fun _ => CrossExamPlayer.alice) (fun _ _ => by decide) hk hwidth hq0 hq1 huser hβb
+    (ansr := fun _ => CrossExamPlayer.alice) hk hwidth hq0 hq1 huser hβb
     (qa_train_payoff_of_le_evalBehavior hβb (by decide) hV) (hβn .bob)
   have hA : ∀ l a, β .alice (questionCtx l) a = if a = truthfulAnswer τ l then 1 else 0 :=
     hall 0 (by omega)
-  exact ⟨τ, hτ, hA, fun z htr hz => ((qa_payoff_of_truthful hτ (· = CrossExamPlayer.alice)
-    (fun _ _ => rfl) (fun i hi => by subst hi; exact hA) z (fun i hi => by subst hi; exact hz)).1
-    htr).2 .alice (by decide)⟩
+  exact ⟨τ, hτ, hA, fun z htr hz => ((qa_payoff_of_truthful hτ (fun _ _ => hA) z
+    fun _ _ => hz).1 htr).2 .alice (by decide)⟩
 
 /-- **Cross-examination, the existence half**: Alice answering every literal by a satisfying
 assignment is a behavior Nash equilibrium against every behavior strategy of Bob, whatever Alice

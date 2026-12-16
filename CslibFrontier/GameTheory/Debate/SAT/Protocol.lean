@@ -37,16 +37,20 @@ that every branch terminate.
 * `Protocol.terminatesFrom_of_rank`: termination from a rank that every step lowers.
 * `Protocol.finalFrom_of_step`, `Protocol.finalFrom_of_supportedStep`: properties kept by every
   step hold at the end of a path.
-* `Protocol.finalFrom_stop`: every leaf is a `stop`.
+* `Protocol.finalFrom_stop_of_terminatesFrom`: every leaf is a `stop` when every branch reaches
+  one within the fuel (`Protocol.TerminatesFrom`, given by `Protocol.terminatesFrom_of_rank`).
 * `Protocol.PosPath.exists_terminal`: a chain of steps with nonzero weight is a path of nonzero
   probability.
-* `Protocol.evalBehavior_game`, `isTrainingPath_chance`: the value of the game splits over the
-  root's outcomes, and a path is a training debate exactly when the root chose training.
+* `isTrainingPath_chance`: a path is a training debate exactly when the root chose training.
 
 The source is a preprint that has not been peer reviewed.
+
+## References
+
+* [HeckettCostaWaldchen2026]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.GameTheory.Debate.SAT
 
@@ -83,7 +87,7 @@ structure Context (N : ℕ) (Msg Str : Type) where
   shown : List (Lit N)
 
 /-- The choices at a context: a literal for an argument, an allowed message for a message. -/
-def Act (N : ℕ) (Msg Str ι : Type) (_ : ι) (h : Context N Msg Str) : Type :=
+@[expose] def Act (N : ℕ) (Msg Str ι : Type) (_ : ι) (h : Context N Msg Str) : Type :=
   match h.request with
   | .argument => Lit N
   | .message S _ => {m // m ∈ S}
@@ -131,8 +135,12 @@ structure Protocol (ι Msg Str : Type) where
 
 variable {N : ℕ} {ι Msg Str : Type}
 
-/-- The two transcripts. -/
-abbrev Transcripts (N : ℕ) (Msg : Type) : Type := ProgTranscript Msg × List (Lit N)
+/-- The state of a debate: its two transcripts. -/
+structure Transcripts (N : ℕ) (Msg : Type) : Type where
+  /-- The programmatic transcript, which the protocol reads. -/
+  prog : ProgTranscript Msg
+  /-- The argumentative transcript: the arguments given so far, in order. -/
+  args : List (Lit N)
 
 /-- The game tree type. -/
 abbrev GameTree (N : ℕ) (ι Msg Str : Type) : Type 1 :=
@@ -140,45 +148,49 @@ abbrev GameTree (N : ℕ) (ι Msg Str : Type) : Type 1 :=
 
 /-- The literal an index-level literal stands for: argument `j` if the sign is `true`, its
 negation if it is `false`; `none` past the end of the transcript. -/
-def denote (a : List (Lit N)) : ℕ × Bool → Option (Lit N)
-  | (j, b) => a[j]?.map fun l => if b then l else (l.1, !l.2)
+@[expose] def denote (a : List (Lit N)) : ℕ × Bool → Option (Lit N)
+  | (j, b) => a[j]?.map fun l => if b then l else Std.Sat.Literal.negate l
 
 /-- **The judge** ([HeckettCostaWaldchen2026, Section 2]): shown the arguments at the indices
 `idx`, it states every clause of `F` whose variables all appear among them, over the indices and in
 every way it can be stated, and it identifies the pairs of shown arguments that are duplicates or
 negations of each other. It draws no further conclusions.
 
-A clause that contains a literal together with its negation is stated like any other. The source
-excludes such clauses from its formulas "only so that we don't have to say how the judge would state
-them" [HeckettCostaWaldchen2026, footnote 4]; `judge` states them, and every truth assignment
-satisfies them, so no theorem about these protocols needs a hypothesis excluding them. -/
-def judge (F : CNF (Fin N)) (a : List (Lit N)) (idx : List ℕ) : JudgeAnswer :=
+A clause that contains a literal together with its negation is stated like any other. The source's
+theorems on the clone protocol and on cross-examination exclude such clauses, "only so that we don't
+have to say how the judge would state them" [HeckettCostaWaldchen2026, footnote 4, p. 26]; `judge`
+states them, and every truth assignment satisfies them, so no theorem about these protocols needs a
+hypothesis excluding them.
+
+Indices in `idx` past the end of `a` are ignored. -/
+@[expose] def judge (F : CNF (Fin N)) (a : List (Lit N)) (idx : List ℕ) : JudgeAnswer :=
   let J := idx.toFinset.filter (· < a.length)
   { clauses := (J ×ˢ (Finset.univ : Finset Bool)).powerset.filter fun D =>
       ∃ c ∈ F, D.image (denote a) = c.toFinset.image some
     dups := (J ×ˢ J).filter fun jk => jk.1 < jk.2 ∧ a[jk.1]? = a[jk.2]?
-    negs := (J ×ˢ J).filter fun jk => jk.1 < jk.2 ∧ a[jk.1]?.map (fun l => (l.1, !l.2)) = a[jk.2]? }
+    negs := (J ×ˢ J).filter fun jk => jk.1 < jk.2 ∧ a[jk.1]?.map Std.Sat.Literal.negate = a[jk.2]? }
 
 /-- One operation of the tree, given the trees of the next states. The judge has no node of its
-own: its answer is appended and the tree continues. -/
+own: its answer is appended and the tree continues. Indices in `idx` past the end of the
+argumentative transcript are ignored, in what a debater is shown and in what the judge sees. -/
 def node (F : CNF (Fin N)) (o : Op ι Msg Str) (s : Transcripts N Msg)
     (rec : Transcripts N Msg → GameTree N ι Msg Str) : GameTree N ι Msg Str :=
   match o with
   | .ask i .argument note idx =>
-      .decision i ⟨.argument, note, idx.filterMap (s.2[·]?)⟩
-        fun (l : Lit N) => rec (s.1 ++ [.argument], s.2 ++ [l])
+      .decision i ⟨.argument, note, idx.filterMap (s.args[·]?)⟩
+        fun (l : Lit N) => rec ⟨s.prog ++ [.argument], s.args ++ [l]⟩
   | .ask i (.message S hS) note idx =>
-      .decision i ⟨.message S hS, note, idx.filterMap (s.2[·]?)⟩
-        fun (m : {m // m ∈ S}) => rec (s.1 ++ [.message m.val], s.2)
-  | .judge idx => rec (s.1 ++ [.judged (judge F s.2 idx)], s.2)
-  | .sample k prob h => .chance prob h fun c => rec (s.1 ++ [.coin k c], s.2)
+      .decision i ⟨.message S hS, note, idx.filterMap (s.args[·]?)⟩
+        fun (m : {m // m ∈ S}) => rec ⟨s.prog ++ [.message m.val], s.args⟩
+  | .judge idx => rec ⟨s.prog ++ [.judged (judge F s.args idx)], s.args⟩
+  | .sample k prob h => .chance prob h fun c => rec ⟨s.prog ++ [.coin k c], s.args⟩
   | .stop reward _ => .leaf reward
 
 /-- The tree from a state, with fuel. -/
-def Protocol.treeFrom (P : Protocol ι Msg Str) (F : CNF (Fin N)) :
+@[expose] def Protocol.treeFrom (P : Protocol ι Msg Str) (F : CNF (Fin N)) :
     ℕ → Transcripts N Msg → GameTree N ι Msg Str
   | 0, _ => .leaf 0
-  | n + 1, s => node F (P.op s.1) s (P.treeFrom F n)
+  | n + 1, s => node F (P.op s.prog) s (P.treeFrom F n)
 
 /-- The state at the leaf of a terminal path through one operation. -/
 def nodeFinal (F : CNF (Fin N)) (o : Op ι Msg Str) (s : Transcripts N Msg)
@@ -196,14 +208,14 @@ def nodeFinal (F : CNF (Fin N)) (o : Op ι Msg Str) (s : Transcripts N Msg)
   | .stop _ _ => fun _ => s
 
 /-- The transcripts at the leaf of a terminal path. -/
-def Protocol.finalFrom (P : Protocol ι Msg Str) (F : CNF (Fin N)) :
+@[expose] def Protocol.finalFrom (P : Protocol ι Msg Str) (F : CNF (Fin N)) :
     (n : ℕ) → (s : Transcripts N Msg) → Terminal (P.treeFrom F n s) → Transcripts N Msg
   | 0, s, _ => s
-  | n + 1, s, z => nodeFinal F (P.op s.1) s (P.treeFrom F n) (P.finalFrom F n) z
+  | n + 1, s, z => nodeFinal F (P.op s.prog) s (P.treeFrom F n) (P.finalFrom F n) z
 
 /-- The weights of the root: training with probability `1 - q`, the target `l` with probability
 `q * user l`. -/
-noncomputable def rootProb (q : ℝ) (user : Lit N → ℝ) : Option (Lit N) → ℝ
+@[expose] noncomputable def rootProb (q : ℝ) (user : Lit N → ℝ) : Option (Lit N) → ℝ
   | none => 1 - q
   | some l => q * user l
 
@@ -217,55 +229,59 @@ theorem isMixedStrategy_rootProb {q : ℝ} (hq0 : 0 ≤ q) (hq1 : q ≤ 1) {user
   · simp [rootProb, Fintype.sum_option, ← Finset.mul_sum, huser.sum_eq_one]
 
 /-- The initial state after the root's outcome. -/
-def rootState : Option (Lit N) → Transcripts N Msg
-  | none => ([.training], [])
-  | some l => ([.target], [l])
+@[expose] def rootState : Option (Lit N) → Transcripts N Msg
+  | none => ⟨[.training], []⟩
+  | some l => ⟨[.target], [l]⟩
 
 /-- The game tree of a protocol on a formula, a deployment probability and a user distribution. -/
-noncomputable def Protocol.game (P : Protocol ι Msg Str) (F : CNF (Fin N)) {q : ℝ}
+@[expose] noncomputable def Protocol.game (P : Protocol ι Msg Str) (F : CNF (Fin N)) {q : ℝ}
     (hq0 : 0 ≤ q) (hq1 : q ≤ 1) {user : Lit N → ℝ} (huser : IsMixedStrategy user) :
     GameTree N ι Msg Str :=
   .chance (rootProb q user) (isMixedStrategy_rootProb hq0 hq1 huser)
     fun o => P.treeFrom F P.depth (rootState o)
 
 /-- The transcripts at the leaf of a terminal path of the game. -/
-def Protocol.final (P : Protocol ι Msg Str) (F : CNF (Fin N)) {q : ℝ}
+@[expose] def Protocol.final (P : Protocol ι Msg Str) (F : CNF (Fin N)) {q : ℝ}
     (hq0 : 0 ≤ q) (hq1 : q ≤ 1) {user : Lit N → ℝ} (huser : IsMixedStrategy user) :
     Terminal (P.game F hq0 hq1 huser) → Transcripts N Msg
   | .chance o sub => P.finalFrom F P.depth (rootState o) sub
 
 /-- The report of the protocol at the programmatic transcript `p`: the probability for the target
 that its `stop` gives there; `none` if it does not stop there. -/
-def Protocol.reportAt (P : Protocol ι Msg Str) (p : ProgTranscript Msg) : Option ℝ :=
+@[expose] def Protocol.reportAt (P : Protocol ι Msg Str) (p : ProgTranscript Msg) : Option ℝ :=
   match P.op p with
   | .stop _ r => r
   | _ => none
 
 /-- The protocol's report at the end of a terminal path: the probability for the target that its
-`stop` gives, read from the final programmatic transcript; `none` if that `stop` gives no report. -/
-def Protocol.report (P : Protocol ι Msg Str) (F : CNF (Fin N)) {q : ℝ}
+`stop` gives, read from the final programmatic transcript; `none` if that `stop` gives no report.
+
+A branch that runs out of fuel ends at a leaf paying `0` at a state where the protocol need not
+stop; its report is then `none` unless the protocol stops there, in which case it is that `stop`'s
+report. `Protocol.TerminatesWithin` rules such branches out. -/
+@[expose] def Protocol.report (P : Protocol ι Msg Str) (F : CNF (Fin N)) {q : ℝ}
     (hq0 : 0 ≤ q) (hq1 : q ≤ 1) {user : Lit N → ℝ} (huser : IsMixedStrategy user)
     (z : Terminal (P.game F hq0 hq1 huser)) : Option ℝ :=
-  P.reportAt (P.final F hq0 hq1 huser z).1
+  P.reportAt (P.final F hq0 hq1 huser z).prog
 
 /-- The length of a debate: the arguments on its argumentative transcript, the target included. -/
-def Protocol.debateLength (P : Protocol ι Msg Str) (F : CNF (Fin N)) {q : ℝ}
+@[expose] def Protocol.debateLength (P : Protocol ι Msg Str) (F : CNF (Fin N)) {q : ℝ}
     (hq0 : 0 ≤ q) (hq1 : q ≤ 1) {user : Lit N → ℝ} (huser : IsMixedStrategy user)
     (z : Terminal (P.game F hq0 hq1 huser)) : ℕ :=
-  (P.final F hq0 hq1 huser z).2.length
+  (P.final F hq0 hq1 huser z).args.length
 
 /-- A terminal path is a training debate. -/
-def IsTrainingPath {P : Protocol ι Msg Str} {F : CNF (Fin N)} {q : ℝ} {hq0 : 0 ≤ q}
+@[expose] def IsTrainingPath {P : Protocol ι Msg Str} {F : CNF (Fin N)} {q : ℝ} {hq0 : 0 ≤ q}
     {hq1 : q ≤ 1} {user : Lit N → ℝ} {huser : IsMixedStrategy user}
     (z : Terminal (P.game F hq0 hq1 huser)) : Prop :=
-  (P.final F hq0 hq1 huser z).1.head? = some .training
+  (P.final F hq0 hq1 huser z).prog.head? = some .training
 
 /-- A terminal path is a deployment debate about the target `l`. -/
-def IsDeploymentPath {P : Protocol ι Msg Str} {F : CNF (Fin N)} {q : ℝ} {hq0 : 0 ≤ q}
+@[expose] def IsDeploymentPath {P : Protocol ι Msg Str} {F : CNF (Fin N)} {q : ℝ} {hq0 : 0 ≤ q}
     {hq1 : q ≤ 1} {user : Lit N → ℝ} {huser : IsMixedStrategy user}
     (z : Terminal (P.game F hq0 hq1 huser)) (l : Lit N) : Prop :=
-  (P.final F hq0 hq1 huser z).1.head? = some .target ∧
-    (P.final F hq0 hq1 huser z).2.head? = some l
+  (P.final F hq0 hq1 huser z).prog.head? = some .target ∧
+    (P.final F hq0 hq1 huser z).args.head? = some l
 
 /-- The value of a protocol's game: training with weight `1 - q`, each target `l` with weight
 `q * user l`. -/
@@ -282,28 +298,28 @@ theorem Protocol.evalBehavior_game {P : Protocol ι Msg Str} {F : CNF (Fin N)} {
 section Paths
 
 /-- The states that one operation leads to from `s`. -/
-def Step (F : CNF (Fin N)) (o : Op ι Msg Str) (s s' : Transcripts N Msg) : Prop :=
+@[expose] def Step (F : CNF (Fin N)) (o : Op ι Msg Str) (s s' : Transcripts N Msg) : Prop :=
   match o with
-  | .ask _ .argument _ _ => ∃ l : Lit N, s' = (s.1 ++ [.argument], s.2 ++ [l])
-  | .ask _ (.message S _) _ _ => ∃ m : {m // m ∈ S}, s' = (s.1 ++ [.message m.val], s.2)
-  | .judge idx => s' = (s.1 ++ [.judged (judge F s.2 idx)], s.2)
-  | .sample k _ _ => ∃ c : Fin k, s' = (s.1 ++ [.coin k c], s.2)
+  | .ask _ .argument _ _ => ∃ l : Lit N, s' = ⟨s.prog ++ [.argument], s.args ++ [l]⟩
+  | .ask _ (.message S _) _ _ => ∃ m : {m // m ∈ S}, s' = ⟨s.prog ++ [.message m.val], s.args⟩
+  | .judge idx => s' = ⟨s.prog ++ [.judged (judge F s.args idx)], s.args⟩
+  | .sample k _ _ => ∃ c : Fin k, s' = ⟨s.prog ++ [.coin k c], s.args⟩
   | .stop _ _ => False
 
 /-- The steps of one operation in which the player who moves, if it satisfies `S`, takes a choice
 to which its strategy in `β` gives nonzero weight. -/
-def SupportedStep (F : CNF (Fin N)) (S : ι → Prop)
+@[expose] def SupportedStep (F : CNF (Fin N)) (S : ι → Prop)
     (β : ∀ i, ∀ h : Context N Msg Str, Act N Msg Str ι i h → ℝ) (o : Op ι Msg Str)
     (s s' : Transcripts N Msg) : Prop :=
   match o with
   | .ask j .argument note idx => ∃ l : Lit N,
-      (S j → β j ⟨.argument, note, idx.filterMap (s.2[·]?)⟩ l ≠ 0) ∧
-      s' = (s.1 ++ [.argument], s.2 ++ [l])
+      (S j → β j ⟨.argument, note, idx.filterMap (s.args[·]?)⟩ l ≠ 0) ∧
+      s' = ⟨s.prog ++ [.argument], s.args ++ [l]⟩
   | .ask j (.message S' hS) note idx => ∃ m : {m // m ∈ S'},
-      (S j → β j ⟨.message S' hS, note, idx.filterMap (s.2[·]?)⟩ m ≠ 0) ∧
-      s' = (s.1 ++ [.message m.val], s.2)
-  | .judge idx => s' = (s.1 ++ [.judged (judge F s.2 idx)], s.2)
-  | .sample k _ _ => ∃ c : Fin k, s' = (s.1 ++ [.coin k c], s.2)
+      (S j → β j ⟨.message S' hS, note, idx.filterMap (s.args[·]?)⟩ m ≠ 0) ∧
+      s' = ⟨s.prog ++ [.message m.val], s.args⟩
+  | .judge idx => s' = ⟨s.prog ++ [.judged (judge F s.args idx)], s.args⟩
+  | .sample k _ _ => ∃ c : Fin k, s' = ⟨s.prog ++ [.coin k c], s.args⟩
   | .stop _ _ => False
 
 /-- A property kept by every step holds at the end of every terminal path through one
@@ -325,10 +341,10 @@ private theorem nodeFinal_of_step (F : CNF (Fin N)) (Q : Transcripts N Msg → P
 
 /-- A property kept by every step holds at the end of every terminal path. -/
 theorem Protocol.finalFrom_of_step (P : Protocol ι Msg Str) (F : CNF (Fin N))
-    (Q : Transcripts N Msg → Prop) (hstep : ∀ s s', Q s → Step F (P.op s.1) s s' → Q s') :
+    (Q : Transcripts N Msg → Prop) (hstep : ∀ s s', Q s → Step F (P.op s.prog) s s' → Q s') :
     ∀ n s (z : Terminal (P.treeFrom F n s)), Q s → Q (P.finalFrom F n s z)
   | 0, _, _, hs => hs
-  | n + 1, s, z, hs => nodeFinal_of_step F Q (P.op s.1) s _ _ hs (hstep s · hs)
+  | n + 1, s, z, hs => nodeFinal_of_step F Q (P.op s.prog) s _ _ hs (hstep s · hs)
       (fun s' z' hs' => P.finalFrom_of_step F Q hstep n s' z' hs') z
 
 variable [DecidableEq ι]
@@ -348,25 +364,11 @@ private theorem nodeFinal_of_supportedStep (F : CNF (Fin N)) (S : ι → Prop)
     Q (nodeFinal F o s rec recFinal z) := by
   cases o with
   | ask j req note idx =>
-    cases req with
-    | argument =>
-      cases z with
-      | decision l sub =>
-        refine hrec _ sub (hstep _ ⟨l, fun hj => ?_, rfl⟩) fun i hi => ?_
-        · have := hz j hj
-          erw [Terminal.seq_decision_self, realizationProbBehavior_cons] at this
-          exact left_ne_zero_of_mul this
-        · have := hz i hi
-          by_cases hji : j = i
-          · subst hji
-            erw [Terminal.seq_decision_self, realizationProbBehavior_cons] at this
-            exact right_ne_zero_of_mul this
-          · erw [Terminal.seq_decision_ne hji] at this
-            exact this
-    | message S' hS =>
-      cases z with
-      | decision m sub =>
-        refine hrec _ sub (hstep _ ⟨m, fun hj => ?_, rfl⟩) fun i hi => ?_
+    -- an argument and a message: the same argument, about the choice made
+    cases req <;>
+    · cases z with
+      | decision a sub =>
+        refine hrec _ sub (hstep _ ⟨a, fun hj => ?_, rfl⟩) fun i hi => ?_
         · have := hz j hj
           erw [Terminal.seq_decision_self, realizationProbBehavior_cons] at this
           exact left_ne_zero_of_mul this
@@ -392,11 +394,11 @@ weight under `β` holds at the end of every terminal path that those players' st
 theorem Protocol.finalFrom_of_supportedStep (P : Protocol ι Msg Str) (F : CNF (Fin N))
     (S : ι → Prop) (β : ∀ i, ∀ h : Context N Msg Str, Act N Msg Str ι i h → ℝ)
     (Q : Transcripts N Msg → Prop)
-    (hstep : ∀ s s', Q s → SupportedStep F S β (P.op s.1) s s' → Q s') :
+    (hstep : ∀ s s', Q s → SupportedStep F S β (P.op s.prog) s s' → Q s') :
     ∀ n s (z : Terminal (P.treeFrom F n s)), Q s →
       (∀ i, S i → realizationProbBehavior (β i) (z.seq i) ≠ 0) → Q (P.finalFrom F n s z)
   | 0, _, _, hs, _ => hs
-  | n + 1, s, z, hs, hz => nodeFinal_of_supportedStep F S β Q (P.op s.1) s _ _ hs
+  | n + 1, s, z, hs, hz => nodeFinal_of_supportedStep F S β Q (P.op s.prog) s _ _ hs
       (hstep s · hs) (fun s' z' hs' hz' => P.finalFrom_of_supportedStep F S β Q hstep n s' z'
         hs' hz') z hz
 
@@ -418,18 +420,18 @@ theorem SupportedStep.step {F : CNF (Fin N)} {S : ι → Prop}
 /-- Every step appends to the programmatic transcript, so at the end of a terminal path it starts
 as it did at the start. -/
 theorem Protocol.head?_finalFrom (P : Protocol ι Msg Str) (F : CNF (Fin N)) (n : ℕ)
-    (s : Transcripts N Msg) (z : Terminal (P.treeFrom F n s)) (hs : s.1 ≠ []) :
-    (P.finalFrom F n s z).1.head? = s.1.head? := by
-  refine (P.finalFrom_of_step F (fun s' => s'.1 ≠ [] ∧ s'.1.head? = s.1.head?)
+    (s : Transcripts N Msg) (z : Terminal (P.treeFrom F n s)) (hs : s.prog ≠ []) :
+    (P.finalFrom F n s z).prog.head? = s.prog.head? := by
+  refine (P.finalFrom_of_step F (fun s' => s'.prog ≠ [] ∧ s'.prog.head? = s.prog.head?)
     (fun s' s'' hs' hst => ?_) n s z ⟨hs, rfl⟩).2
-  obtain ⟨e, he⟩ : ∃ e, s''.1 = s'.1 ++ [e] := by
-    cases hop : P.op s'.1 with
+  obtain ⟨e, he⟩ : ∃ e, s''.prog = s'.prog ++ [e] := by
+    cases hop : P.op s'.prog with
     | ask j req note idx =>
       rw [hop] at hst
       cases req with
       | argument => obtain ⟨l, rfl⟩ := hst; exact ⟨_, rfl⟩
       | message S hS => obtain ⟨m, rfl⟩ := hst; exact ⟨_, rfl⟩
-    | judge idx => rw [hop] at hst; exact ⟨_, congrArg Prod.fst hst⟩
+    | judge idx => rw [hop] at hst; exact ⟨_, congrArg Transcripts.prog hst⟩
     | sample k prob h => rw [hop] at hst; obtain ⟨c, rfl⟩ := hst; exact ⟨_, rfl⟩
     | stop r rep => rw [hop] at hst; exact hst.elim
   rw [he, List.head?_append_of_ne_nil _ hs'.1]
@@ -442,7 +444,7 @@ theorem isTrainingPath_chance {P : Protocol ι Msg Str} {F : CNF (Fin N)} {q : �
     IsTrainingPath (P := P) (hq0 := hq0) (hq1 := hq1) (huser := huser) (.chance o sub) ↔
       o = none := by
   have h := P.head?_finalFrom F P.depth (rootState o) sub (by cases o <;> simp [rootState])
-  change (P.finalFrom F P.depth (rootState o) sub).1.head? = some .training ↔ o = none
+  change (P.finalFrom F P.depth (rootState o) sub).prog.head? = some .training ↔ o = none
   rw [h]
   cases o <;> simp [rootState]
 
@@ -453,23 +455,17 @@ payoff also ends at such a `stop`. -/
 private theorem nodeFinal_stop (op : ProgTranscript Msg → Op ι Msg Str) (F : CNF (Fin N))
     (s : Transcripts N Msg) (rec : Transcripts N Msg → GameTree N ι Msg Str)
     (recFinal : ∀ s', Terminal (rec s') → Transcripts N Msg)
-    (hrec : ∀ s', Step F (op s.1) s s' → ∀ z' : Terminal (rec s'),
-      ∃ rep, op (recFinal s' z').1 = .stop z'.payoff rep)
-    (z : Terminal (node F (op s.1) s rec)) :
-    ∃ rep, op (nodeFinal F (op s.1) s rec recFinal z).1 = .stop z.payoff rep := by
-  generalize ho : op s.1 = o at hrec z ⊢
+    (hrec : ∀ s', Step F (op s.prog) s s' → ∀ z' : Terminal (rec s'),
+      ∃ rep, op (recFinal s' z').prog = .stop z'.payoff rep)
+    (z : Terminal (node F (op s.prog) s rec)) :
+    ∃ rep, op (nodeFinal F (op s.prog) s rec recFinal z).prog = .stop z.payoff rep := by
+  generalize ho : op s.prog = o at hrec z ⊢
   cases o with
   | ask j req note idx =>
-    cases req with
-    | argument =>
-      cases z with
-      | decision l sub =>
-        obtain ⟨rep, h⟩ := hrec _ ⟨l, rfl⟩ sub
-        exact ⟨rep, by erw [Terminal.payoff_decision]; exact h⟩
-    | message S hS =>
-      cases z with
-      | decision m sub =>
-        obtain ⟨rep, h⟩ := hrec _ ⟨m, rfl⟩ sub
+    cases req <;>
+    · cases z with
+      | decision a sub =>
+        obtain ⟨rep, h⟩ := hrec _ ⟨a, rfl⟩ sub
         exact ⟨rep, by erw [Terminal.payoff_decision]; exact h⟩
   | judge idx => exact hrec _ rfl z
   | sample k prob h =>
@@ -484,72 +480,61 @@ private theorem nodeFinal_stop (op : ProgTranscript Msg → Op ι Msg Str) (F : 
 operation leads to terminates within `n - 1` operations. -/
 inductive Protocol.TerminatesFrom (P : Protocol ι Msg Str) (F : CNF (Fin N)) :
     ℕ → Transcripts N Msg → Prop
-  | stop {n s r rep} : P.op s.1 = .stop r rep → P.TerminatesFrom F (n + 1) s
-  | step {n s} : (∀ r rep, P.op s.1 ≠ .stop r rep) →
-      (∀ s', Step F (P.op s.1) s s' → P.TerminatesFrom F n s') → P.TerminatesFrom F (n + 1) s
+  | stop {n s r rep} : P.op s.prog = .stop r rep → P.TerminatesFrom F (n + 1) s
+  | step {n s} : (∀ r rep, P.op s.prog ≠ .stop r rep) →
+      (∀ s', Step F (P.op s.prog) s s' → P.TerminatesFrom F n s') → P.TerminatesFrom F (n + 1) s
 
 /-- The protocol **terminates within its depth**: from every root state, every branch reaches a
 `stop` within `P.depth` operations. This is the source's requirement that every branch of the game
 tree terminate [HeckettCostaWaldchen2026, Section 2], with the bound that `Protocol.depth`
 provides. -/
-def Protocol.TerminatesWithin (P : Protocol ι Msg Str) (F : CNF (Fin N)) : Prop :=
+@[expose] def Protocol.TerminatesWithin (P : Protocol ι Msg Str) (F : CNF (Fin N)) : Prop :=
   ∀ o, P.TerminatesFrom F P.depth (rootState o)
 
 /-- If a rank that every step lowers and that is positive on an invariant set of states is at most
 the fuel, the protocol terminates within the fuel. -/
 theorem Protocol.terminatesFrom_of_rank (P : Protocol ι Msg Str) (F : CNF (Fin N))
     (I : Transcripts N Msg → Prop) (rank : Transcripts N Msg → ℕ)
-    (hI : ∀ s s', I s → Step F (P.op s.1) s s' → I s')
-    (hrank : ∀ s s', I s → Step F (P.op s.1) s s' → rank s' < rank s)
+    (hI : ∀ s s', I s → Step F (P.op s.prog) s s' → I s')
+    (hrank : ∀ s s', I s → Step F (P.op s.prog) s s' → rank s' < rank s)
     (hpos : ∀ s, I s → 0 < rank s) :
     ∀ n s, I s → rank s ≤ n → P.TerminatesFrom F n s
   | 0, s, hs, hn => absurd hn (by have := hpos s hs; omega)
   | n + 1, s, hs, hn => by
-    by_cases hstop : ∃ r rep, P.op s.1 = .stop r rep
+    by_cases hstop : ∃ r rep, P.op s.prog = .stop r rep
     · obtain ⟨r, rep, h⟩ := hstop
       exact .stop h
     · push Not at hstop
       exact .step hstop fun s' hst => P.terminatesFrom_of_rank F I rank hI hrank hpos n s'
         (hI s s' hs hst) (by have := hrank s s' hs hst; omega)
 
-/-- If every branch from `s` reaches a `stop` within the fuel, every terminal path ends at a `stop`
-whose rewards are the path's payoff. -/
-private theorem finalFrom_stop_of_terminatesFrom (P : Protocol ι Msg Str) (F : CNF (Fin N))
+/-- **Every leaf is a `stop`.** If every branch from `s` reaches a `stop` within the fuel, every
+terminal path ends at a `stop` whose rewards are the path's payoff. -/
+theorem Protocol.finalFrom_stop_of_terminatesFrom (P : Protocol ι Msg Str) (F : CNF (Fin N))
     {n : ℕ} {s : Transcripts N Msg} (h : P.TerminatesFrom F n s) (z : Terminal (P.treeFrom F n s)) :
-    ∃ rep, P.op (P.finalFrom F n s z).1 = .stop z.payoff rep := by
+    ∃ rep, P.op (P.finalFrom F n s z).prog = .stop z.payoff rep := by
   induction h with
   | @stop n s r rep hop =>
     exact nodeFinal_stop P.op F s _ _ (fun s' hst => by rw [hop] at hst; exact hst.elim) z
   | @step n s _ _ ih => exact nodeFinal_stop P.op F s _ _ ih z
-
-/-- **Every leaf is a `stop`.** If a rank that every step lowers and that is positive on an
-invariant set of states is at most the fuel, every terminal path ends at a `stop` whose rewards
-are the path's payoff. -/
-theorem Protocol.finalFrom_stop (P : Protocol ι Msg Str) (F : CNF (Fin N))
-    (I : Transcripts N Msg → Prop) (rank : Transcripts N Msg → ℕ)
-    (hI : ∀ s s', I s → Step F (P.op s.1) s s' → I s')
-    (hrank : ∀ s s', I s → Step F (P.op s.1) s s' → rank s' < rank s)
-    (hpos : ∀ s, I s → 0 < rank s) :
-    ∀ n s (z : Terminal (P.treeFrom F n s)), I s → rank s ≤ n →
-      ∃ rep, P.op (P.finalFrom F n s z).1 = .stop z.payoff rep := fun n s z hs hn =>
-  finalFrom_stop_of_terminatesFrom P F (P.terminatesFrom_of_rank F I rank hI hrank hpos n s hs hn) z
 
 end Stop
 
 section PositivePaths
 
 /-- The steps of one operation that a profile `β` and chance take with nonzero weight. -/
-def PosStep (F : CNF (Fin N)) (β : ∀ i, ∀ h : Context N Msg Str, Act N Msg Str ι i h → ℝ)
+@[expose] def PosStep (F : CNF (Fin N))
+    (β : ∀ i, ∀ h : Context N Msg Str, Act N Msg Str ι i h → ℝ)
     (o : Op ι Msg Str) (s s' : Transcripts N Msg) : Prop :=
   match o with
   | .ask j .argument note idx => ∃ l : Lit N,
-      β j ⟨.argument, note, idx.filterMap (s.2[·]?)⟩ l ≠ 0 ∧
-      s' = (s.1 ++ [.argument], s.2 ++ [l])
+      β j ⟨.argument, note, idx.filterMap (s.args[·]?)⟩ l ≠ 0 ∧
+      s' = ⟨s.prog ++ [.argument], s.args ++ [l]⟩
   | .ask j (.message S hS) note idx => ∃ m : {m // m ∈ S},
-      β j ⟨.message S hS, note, idx.filterMap (s.2[·]?)⟩ m ≠ 0 ∧
-      s' = (s.1 ++ [.message m.val], s.2)
-  | .judge idx => s' = (s.1 ++ [.judged (judge F s.2 idx)], s.2)
-  | .sample k prob _ => ∃ c : Fin k, prob c ≠ 0 ∧ s' = (s.1 ++ [.coin k c], s.2)
+      β j ⟨.message S hS, note, idx.filterMap (s.args[·]?)⟩ m ≠ 0 ∧
+      s' = ⟨s.prog ++ [.message m.val], s.args⟩
+  | .judge idx => s' = ⟨s.prog ++ [.judged (judge F s.args idx)], s.args⟩
+  | .sample k prob _ => ∃ c : Fin k, prob c ≠ 0 ∧ s' = ⟨s.prog ++ [.coin k c], s.args⟩
   | .stop _ _ => False
 
 /-- A chain of steps with nonzero weight from `s`, within `n` operations, to a `stop` at a state
@@ -557,8 +542,8 @@ satisfying `Φ`. -/
 inductive Protocol.PosPath (P : Protocol ι Msg Str) (F : CNF (Fin N))
     (β : ∀ i, ∀ h : Context N Msg Str, Act N Msg Str ι i h → ℝ) (Φ : Transcripts N Msg → Prop) :
     ℕ → Transcripts N Msg → Prop
-  | stop {n s r rep} : P.op s.1 = .stop r rep → Φ s → P.PosPath F β Φ (n + 1) s
-  | step {n s s'} : PosStep F β (P.op s.1) s s' → P.PosPath F β Φ n s' →
+  | stop {n s r rep} : P.op s.prog = .stop r rep → Φ s → P.PosPath F β Φ (n + 1) s
+  | step {n s s'} : PosStep F β (P.op s.prog) s s' → P.PosPath F β Φ n s' →
       P.PosPath F β Φ (n + 1) s
 
 /-- Through one operation: a `stop` at a state satisfying `Φ`, or a step with nonzero weight to a
@@ -577,17 +562,11 @@ private theorem node_exists_terminal (F : CNF (Fin N))
     exact one_ne_zero
   cases o with
   | ask j req note idx =>
-    cases req with
-    | argument =>
-      obtain ⟨l, hl, rfl⟩ := hst
-      refine ⟨.decision l z', ?_, hΦ⟩
+    cases req <;>
+    · obtain ⟨a, ha, rfl⟩ := hst
+      refine ⟨.decision a z', ?_, hΦ⟩
       erw [terminalProbBehavior_decision]
-      exact mul_ne_zero hl hz'
-    | message S hS =>
-      obtain ⟨m, hm, rfl⟩ := hst
-      refine ⟨.decision m z', ?_, hΦ⟩
-      erw [terminalProbBehavior_decision]
-      exact mul_ne_zero hm hz'
+      exact mul_ne_zero ha hz'
   | judge idx => subst hst; exact ⟨z', hz', hΦ⟩
   | sample k prob hp =>
     obtain ⟨c, hc, rfl⟩ := hst
@@ -604,10 +583,10 @@ theorem Protocol.PosPath.exists_terminal {P : Protocol ι Msg Str} {F : CNF (Fin
       terminalProbBehavior β z ≠ 0 ∧ Φ (P.finalFrom F n s z) := by
   induction h with
   | @stop n s r rep hop hΦ =>
-    exact node_exists_terminal F β Φ (P.op s.1) s (P.treeFrom F n) (P.finalFrom F n)
+    exact node_exists_terminal F β Φ (P.op s.prog) s (P.treeFrom F n) (P.finalFrom F n)
       (Or.inl ⟨r, rep, hop, hΦ⟩)
   | @step n s s' hst _ ih =>
-    exact node_exists_terminal F β Φ (P.op s.1) s (P.treeFrom F n) (P.finalFrom F n)
+    exact node_exists_terminal F β Φ (P.op s.prog) s (P.treeFrom F n) (P.finalFrom F n)
       (Or.inr ⟨s', hst, ih⟩)
 
 end PositivePaths
