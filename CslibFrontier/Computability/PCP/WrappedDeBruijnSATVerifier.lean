@@ -25,6 +25,7 @@ and the nearly linear constant-gap reduction remain under #8457.
 ## Main definitions
 
 * `Cslib.PCP.wrappedDeBruijnSATVerifier`: the paired affine verifier on an input CNF.
+* `Cslib.PCP.wrappedDeBruijnSATVerifierOnTape`: its checks on a supplied tape.
 * `Cslib.PCP.wrappedDeBruijnSATVerifierTapeLength`: the length of its shared tape.
 
 ## Main results
@@ -33,6 +34,8 @@ and the nearly linear constant-gap reduction remain under #8457.
   on the number of possible tapes.
 * `Cslib.PCP.isOraclePPTOn_wrappedDeBruijnSATVerifier`: strict oracle polynomial time on
   the binary-variable CNF encoding.
+* `Cslib.PCP.eval_run_wrappedDeBruijnSATVerifier_eq_onTape`: the outcome law obtained by
+  averaging the supplied-tape checks.
 * `Cslib.PCP.wrappedDeBruijnSATVerifier_correct`: completeness and rejection in terms of SAT.
 * `Cslib.PCP.isCostBounded_wrappedDeBruijnSATVerifier`: the fair-bit and word-query budget.
 -/
@@ -82,6 +85,28 @@ theorem wrappedDeBruijnSATVerifierTapeLength_eq (φ : CNF ℕ) :
   rw [length_wrappedDeBruijnVerifierModulusTail (show 1 < points from
     Nat.one_lt_two_pow (by omega))]
   rfl
+
+/-- Run the compiled SAT verifier's checks using the supplied tape. -/
+def wrappedDeBruijnSATVerifierOnTape (φ : CNF ℕ)
+    (tape : List Bool) : FunctionOracleComp (AffineProximityWordOp Bool Bool) Bool :=
+  binaryAffineCanonicalPairedReedSolomonCheckOnTape
+    wrappedDeBruijnSATVerifierInput (fun _ => 2) φ tape
+
+/-- For any fixed reply function, averaging the fixed-tape checks over uniform tapes gives
+the outcome distribution of the randomized SAT verifier. The tapes all have the declared
+shared-tape length. -/
+theorem eval_run_wrappedDeBruijnSATVerifier_eq_onTape (φ : CNF ℕ)
+    (reply : AffineProximityWordOp Bool Bool × List Bool → List Bool) :
+    let width := wrappedDeBruijnSATVerifierTapeLength φ
+    ProbComp.eval ((wrappedDeBruijnSATVerifier φ).run
+      (fun q => pure (reply q))) =
+      (BitString.uniformList width).bind (fun tape =>
+        ProbComp.eval ((wrappedDeBruijnSATVerifierOnTape φ tape).run
+          (fun q => pure (reply q)))) := by
+  simp only [wrappedDeBruijnSATVerifier, wrappedDeBruijnSATVerifierTapeLength,
+    wrappedDeBruijnSATVerifierOnTape, binaryAffineCanonicalPairedReedSolomonRandomCheck_eq_sample,
+    ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind,
+    BitString.eval_sampleList]
 
 /-- Charge the shared fair-bit tape once and at most 277 external word queries. -/
 theorem isCostBounded_wrappedDeBruijnSATVerifier (φ : CNF ℕ)
