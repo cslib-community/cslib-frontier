@@ -1513,11 +1513,11 @@ theorem continuousOn_gfpEquilibriumBid {μ : Fin k → ℝ} (hμ : Antitone μ) 
     filter_upwards [nhdsWithin_le_nhds hmem_nhds] with x hx
     simp only [gfpEquilibriumBid, not_le.2 hx, ↓reduceIte]
 
-/-- **Symmetric i.i.d. Bayes–Nash equilibrium of multi-slot GFP**
+/-- **Symmetric i.i.d. interim optimality for multi-slot GFP**
 ([LahaiePennockSaberiVohra2007], §28.3.2, p. 705): for `n ≥ 2` i.i.d. bidders drawn from `ν`
 (with density positive on `(0, h)`) and weakly decreasing nonnegative CTRs with `0 < slotCtr μ 0`
 and either `k < n` or `(2 ≤ k ∧ StrictAnti μ)`, every bidder playing `gfpEquilibriumBid μ ν n`
-is a pure Bayes–Nash equilibrium of `gfpMechanism μ`. -/
+satisfies the interim optimality inequalities of `gfpMechanism μ`. -/
 theorem interimOptimal_gfpEquilibriumBid {ι : Type*} [Fintype ι] [LinearOrder ι]
     {μ : Fin k → ℝ} (hμ : Antitone μ) (hμ_nn : ∀ i, 0 ≤ μ i) (hμ0 : 0 < slotCtr μ 0)
     (hcase : k < Fintype.card ι ∨ (2 ≤ k ∧ StrictAnti μ))

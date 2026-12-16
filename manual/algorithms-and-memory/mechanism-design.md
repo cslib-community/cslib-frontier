@@ -200,7 +200,8 @@ Hartline's interim rules indexed by values are their compositions with `β i`.
 `CslibFrontier.GameTheory.Mechanism.FirstPrice` defines the first-price auction
 (`FirstPrice.mechanism`, Vickrey's winner, who pays its bid) and the strategy
 `uniformBid n v = (n - 1) v / n`. `interimOptimal_uniformBid` proves that for `n` bidders with values
-uniform on `[0, 1]` this is a Bayes–Nash equilibrium. Its expected revenue is `(n - 1) / (n + 1)`
+uniform on `[0, 1]` this satisfies the interim optimality inequalities. Full Bayes–Nash equilibrium
+also requires integrability for all legal deviations. Expected revenue is `(n - 1) / (n + 1)`
 (`integral_sum_payment_uniformBid`), equal to the second-price auction's
 (`integral_sum_payment_uniformBid_eq_vickrey`, Corollary 2.7.2 for the uniform distribution;
 `integral_sum_payment_vickrey`). `not_interimOptimal_id` shows that truthful bidding is not an

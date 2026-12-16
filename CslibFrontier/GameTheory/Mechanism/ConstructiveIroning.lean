@@ -1237,7 +1237,7 @@ private theorem myerson_integrable_update (hμ : ∀ i, HasValueDensity (μ i) (
     exact hle
 
 /-- For any measurable, bounded, monotone allocation rule `x` with `0 ≤ x ≤ 1`, Myerson's mechanism
-`myerson x` is Bayesian incentive-compatible (`InterimOptimal μ h (fun _ v => v)`). -/
+`myerson x` satisfies the interim inequalities `InterimOptimal μ h (fun _ v => v)`. -/
 theorem myerson_interimOptimal_id (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
     {x : (ι → ℝ) → ι → ℝ} (hmono : IsMonotone x)
     (hxm : ∀ i, Measurable fun v => x v i) (hx01 : ∀ v, 0 ≤ v → ∀ i, 0 ≤ x v i ∧ x v i ≤ 1) :

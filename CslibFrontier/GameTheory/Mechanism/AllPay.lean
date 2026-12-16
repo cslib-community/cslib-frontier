@@ -173,9 +173,9 @@ theorem interimPayment_eq (μ : ι → Measure ℝ) [∀ i, IsProbabilityMeasure
   simp only [Mechanism.interimPayment, mechanism, Function.update_self, integral_const,
     probReal_univ, one_smul]
 
-/-- **General i.i.d. all-pay Bayes–Nash equilibrium**: for `n` i.i.d. bidders drawn from a common
+/-- **General i.i.d. all-pay interim optimality**: for `n` i.i.d. bidders drawn from a common
 distribution `μ` with density `f` positive on `(0, h)`, every bidder playing `AllPay.equilibriumBid
-μ n` is a Bayes–Nash equilibrium of `AllPay.mechanism`. -/
+μ n` satisfies the interim optimality inequalities of `AllPay.mechanism`. -/
 theorem interimOptimal_equilibriumBid {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal}
     {h : ℝ} (hμ : HasValueDensity μ f h) :
     mechanism.InterimOptimal (fun _ : ι => μ) (fun _ => h)

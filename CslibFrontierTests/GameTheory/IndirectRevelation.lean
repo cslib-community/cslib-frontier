@@ -44,7 +44,7 @@ This `module` tests the public surface (without unfolding unexposed bodies) of:
   `BayesianMechanism.interimUtility_eq_sub_interimPayment`,
   `SingleParameter.Mechanism.interimOptimal_iff_toBayesianGame`,
   `IndirectMechanism.revelation_hasIntegrableUtilityOn`, and
-  `IndirectMechanism.revelation_interimTruthfulOn`);
+  `IndirectMechanism.revelation_isBICOn`);
 * `CslibFrontier.GameTheory.Mechanism.MultiUnit` (2-unit, 3-bidder `(k + 1)`-st price vs
   discriminatory `(j + 1)`-st price shading on `![10, 8, 5]`, plus excess supply `k > |ι|`).
 -/
@@ -706,7 +706,7 @@ theorem integrable_of_ae_mem_finite {α : Type*} [MeasurableSpace α] [Measurabl
 `BayesianMechanism.revelation_integral_payment_eq`,
 `SingleParameter.Mechanism.interimOptimal_iff_toBayesianGame`,
 `IndirectMechanism.revelation_hasIntegrableUtilityOn`, and
-`IndirectMechanism.revelation_interimTruthfulOn` with independent uniform priors on `{1, 2} ⊆ [0,
+`IndirectMechanism.revelation_isBICOn` with independent uniform priors on `{1, 2} ⊆ [0,
 2]`:
 1. `BayesianGame.ofPMF` and `BayesianMechanism.exists_truthful_of_implementsInBayesNash` turn
    `doubledSignalAuction` into a 2-player Bayesian implementation of highest-value allocation via
@@ -717,7 +717,7 @@ theorem integrable_of_ae_mem_finite {α : Type*} [MeasurableSpace α] [Measurabl
    (fun _ v => v)` and `(Vickrey.mechanism.toBayesianGame μ).InterimOptimalOn`, while refuting
    `InterimOptimal` for constant zero bidding `fun _ _ => 0` via the 2-player interim utility.
 3. `IndirectMechanism.revelation_hasIntegrableUtilityOn` and
-   `IndirectMechanism.revelation_interimTruthfulOn` produce a Bayesian incentive-compatible direct
+   `IndirectMechanism.revelation_isBICOn` produce a Bayesian incentive-compatible direct
    `Mechanism (Fin 2) (Fin 2)` with integrable interim utilities under probability priors `μVal` on
    the 2-point single-item domains `V i`. -/
 example :
@@ -775,7 +775,7 @@ example :
       ¬ Vickrey.mechanism.InterimOptimal μ (fun _ => 2) (fun _ _ => 0) ∧
       (∀ i, MeasureTheory.IsProbabilityMeasure (μVal i)) ∧
       Mechanism.HasIntegrableUtilityOn (doubledSignalAuction.revelation sVal) μVal V ∧
-      Mechanism.InterimTruthfulOn (doubledSignalAuction.revelation sVal) μVal V ∧
+      Mechanism.IsBICOn (doubledSignalAuction.revelation sVal) μVal V ∧
       (doubledSignalAuction.revelation sVal).payment
         ![twoBidderSingleItemVal 0 1, twoBidderSingleItemVal 1 2] 1 = 1 := by
   intro d μ G B M2 f2 V dVal μVal sVal
@@ -920,7 +920,7 @@ example :
       simp only [SingleParameter.Mechanism.interimPayment, hpay1, MeasureTheory.integral_zero]
     rw [hA0, hP0, hA1, hP1] at hdev
     norm_num at hdev
-  -- 3. `IndirectMechanism.revelation_interimTruthfulOn` on 2-player `doubledSignalAuction`.
+  -- 3. `IndirectMechanism.revelation_isBICOn` on 2-player `doubledSignalAuction`.
   have hVal_ae : ∀ j : Fin 2, ∀ᵐ v ∂μVal j, v ∈ V j := fun j => by
     have hsuppVal : (dVal j).support = V j := by
       ext v
@@ -944,8 +944,9 @@ example :
   have hint_piVal : ∀ f : (Fin 2 → Fin 2 → ℝ) → ℝ,
       MeasureTheory.Integrable f (MeasureTheory.Measure.pi μVal) :=
     integrable_of_ae_mem_finite hpiVal_fin hpiVal_ae
-  have hBIC : Mechanism.InterimTruthfulOn (doubledSignalAuction.revelation sVal) μVal V := by
-    refine doubledSignalAuction.revelation_interimTruthfulOn μVal V ?_
+  have hBIC : Mechanism.IsBICOn (doubledSignalAuction.revelation sVal) μVal V := by
+    refine doubledSignalAuction.revelation_isBICOn μVal V
+      ⟨hVal_prob, hVal_ae, fun _ _ _ _ => hint_piVal _, ?_⟩
     intro i v hv xi'
     rw [BayesianGame.interimUtility_def, BayesianGame.interimUtility_def]
     refine MeasureTheory.integral_mono (hint_piVal _) (hint_piVal _) fun b => ?_

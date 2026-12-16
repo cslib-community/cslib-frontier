@@ -58,8 +58,8 @@ integrals over the product prior `Measure.pi μ` in which coordinate `i` is over
   `SingleParameter.IsTruthfulOn.monotoneOn`). This specializes the general interval
   characterization in `CslibFrontier.GameTheory.Mechanism.Myerson` to `[0, h]`.
 * `SingleParameter.Mechanism.InterimOptimal.monotoneOn`,
-  `SingleParameter.Mechanism.InterimOptimal.interimPayment_eq`: **characterization of Bayes–Nash
-  equilibrium** ([Hartline2021], Theorem 2.5.1, "only if"): each interim allocation rule
+  `SingleParameter.Mechanism.InterimOptimal.interimPayment_eq`: **interim optimality**
+  ([Hartline2021], Theorem 2.5.1, "only if"): each interim allocation rule
   `xᵢ` is monotone on `[0, hᵢ]` and `pᵢ(v) = pᵢ(0) + v xᵢ(v) − ∫₀ᵛ xᵢ`.
 * `SingleParameter.Mechanism.interimOptimal_iff`: the converse (Theorem 2.5.1, "if"). Hartline
   assumes
@@ -69,9 +69,11 @@ integrals over the product prior `Measure.pi μ` in which coordinate `i` is over
   equilibrium (compare [Hartline2021], Example 2.8.1 (v)(b)).
 * `SingleParameter.Mechanism.IsDSIC.interimOptimal_id`: in every DSIC mechanism, under any product
   prior supported on `[0, ∞)` for which the interim allocation and payment integrands are
-  integrable, truthful bidding `fun _ v => v` is a Bayes–Nash equilibrium.
+  integrable, truthful bidding satisfies the interim inequalities.
+* `SingleParameter.Mechanism.IsDSIC.isBayesNash_id`: with probability priors supported on
+  `[0, hᵢ]` and integrability for every legal deviation, truthfulness is a Bayes–Nash equilibrium.
 * `SingleParameter.Mechanism.InterimOptimal.integral_payment_eq_integral_interimAllocation`,
-  `SingleParameter.Mechanism.InterimOptimal.integral_sum_payment_eq`: in a Bayes–Nash equilibrium
+  `SingleParameter.Mechanism.InterimOptimal.integral_sum_payment_eq`: under interim optimality
   bidder `i`'s expected payment is `pᵢ(0) + E[φᵢ(vᵢ) xᵢ(vᵢ)]` for its interim allocation rule `xᵢ`,
   and the expected revenue is `∑ᵢ pᵢ(0) + E[∑ᵢ φᵢ(vᵢ) xᵢ(β(v))]`, where `φᵢ` is the virtual
   valuation ([Myerson1981]; the Bayes–Nash form of [Roughgarden2013CS364A], Lecture 5, eq. (6)).
@@ -230,8 +232,8 @@ theorem interimOptimal_iff_isTruthfulOn :
   obtain ⟨w, hw, hle⟩ := (H i).2.2 v hv z hz
   exact hle.trans ((H i).2.1 v hv w hw)
 
-/-- **Characterization of Bayes–Nash equilibrium** ([Hartline2021], Theorem 2.5.1, both
-directions): a strategy profile prescribing legal bids is a Bayes–Nash equilibrium iff each
+/-- **Characterization of the interim inequalities** ([Hartline2021], Theorem 2.5.1, both
+directions): a strategy profile prescribing legal bids satisfies `InterimOptimal` iff each
 interim allocation rule is monotone on the support, the payment identity holds, and every legal bid
 is weakly dominated by the bid of some type in the support. Hartline's converse assumes onto
 strategies, which satisfy the domination condition with equality. -/
