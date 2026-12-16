@@ -838,13 +838,15 @@ private def gmwWireCmd {n wIn : ℕ} (i : Fin n) (x : BitString wIn) :
   | (w, .input owner) => .commitInput w owner (gmwInputBit i x w)
   | (w, .gate g) => .gate w g
 
-private def gmwPartyCmds (n wIn wOut : ℕ)
+/-- Full list of `fAuthGMW` input, gate, and open-vote commands issued by party `i` on `x`. -/
+def gmwPartyCmds (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (i : Fin n) (x : BitString wIn) :
     List (AuthGMWInput n) :=
   (gmwWireSpec n wIn wOut C).map (gmwWireCmd i x) ++
     (gmwOpenSpec n wIn wOut C).map fun p => .openTo p.1 p.2
 
-private def sendAuthCmds {n : ℕ} (i : Fin n) :
+/-- Issue a list of `AuthGMWInput` commands for party `i` sequentially. -/
+@[expose] def sendAuthCmds {n : ℕ} (i : Fin n) :
     List (AuthGMWInput n) → ProbOracleComp (partySpec n (AuthGMWInput n) AuthGMWOutput) Unit
   | [] => pure ()
   | cmd :: rest => do
@@ -855,7 +857,8 @@ private def applyAuthCmds {n : ℕ} (i : Fin n) (cmds : List (AuthGMWInput n))
     (s : AuthGMWState n) : AuthGMWState n :=
   cmds.foldl (fun st cmd => (st.onInput i cmd).2) s
 
-private def pollOpenList {n : ℕ} (i : Fin n) :
+/-- Poll `queryOpen` sequentially across party `i`'s opening wires and combine the bits. -/
+@[expose] def pollOpenList {n : ℕ} (i : Fin n) :
     List ℕ → ProbOracleComp (partySpec n (AuthGMWInput n) AuthGMWOutput)
       (Option (SFEOutput (List Bool)))
   | [] => pure (some (.output []))
@@ -872,7 +875,7 @@ private def pollOpenList {n : ℕ} (i : Fin n) :
 /-- Malicious `n`-party Boolean-circuit GMW hybrid protocol in the `fAuthGMW`-hybrid model.
 Each honest party `i` maintains only its own `Bool` submission flag (strict honest-party
 isolation) and uses no extra network channel (`Unit`). -/
-def maliciousGMWAuthHybrid (n wIn wOut : ℕ)
+@[expose] def maliciousGMWAuthHybrid (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
     HybridProtocol n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
       Unit Unit (AuthGMWInput n) AuthGMWOutput := fun _ _ => {

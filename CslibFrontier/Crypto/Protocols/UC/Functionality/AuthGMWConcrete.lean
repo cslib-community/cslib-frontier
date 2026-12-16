@@ -67,9 +67,15 @@ Results live in the static-corruption, fixed-`n`-party, pull-only UC execution m
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.authGMWPartyPort`, `Cslib.Crypto.Protocols.UC.authGMWBackPort`,
-  `Cslib.Crypto.Protocols.UC.authGMWIdealNetPort`: certified polynomial-time binary `WordPort`
-  presentations for `fAuthGMW`.
+* `Cslib.Crypto.Protocols.UC.authGMWGateOpEquiv`,
+  `Cslib.Crypto.Protocols.UC.encAuthGMWGateOp`,
+  `Cslib.Crypto.Protocols.UC.authGMWWireOpEquiv`,
+  `Cslib.Crypto.Protocols.UC.authGMWInputEquiv`,
+  `Cslib.Crypto.Protocols.UC.authGMWBackQEquiv`,
+  `Cslib.Crypto.Protocols.UC.authGMWInputPort`,
+  `Cslib.Crypto.Protocols.UC.authGMWPartyPort`, `Cslib.Crypto.Protocols.UC.authGMWBackPort`,
+  `Cslib.Crypto.Protocols.UC.authGMWIdealNetPort`: shared binary encodings, query
+  equivalences, and certified polynomial-time `WordPort` presentations for `fAuthGMW`.
 * `Cslib.Crypto.Protocols.UC.authGMWBackReplyBound`,
   `Cslib.Crypto.Protocols.UC.authGMWDummyReplyBound`,
   `Cslib.Crypto.Protocols.UC.authGMWRuntimeProfile`: uniform reply-length caps and `RuntimeBudget`
@@ -129,19 +135,31 @@ open scoped ENNReal NNReal
 
 section WordPorts
 
-private port_equiv authGMWGateOpEquiv :
-    AuthGMWGateOp ≃ Bool ⊕ (ℕ ⊕ ((ℕ × ℕ) ⊕ (ℕ × ℕ))) where
-  | .const b <=> .inl b
-  | .not w₁ <=> .inr (.inl w₁)
-  | .xor w₁ w₂ <=> .inr (.inr (.inl (w₁, w₂)))
-  | .and w₁ w₂ <=> .inr (.inr (.inr (w₁, w₂)))
+/-- Sum equivalence for `AuthGMWGateOp`. -/
+@[expose] def authGMWGateOpEquiv :
+    AuthGMWGateOp ≃ Bool ⊕ (ℕ ⊕ ((ℕ × ℕ) ⊕ (ℕ × ℕ))) :=
+  port_equiv% (AuthGMWGateOp ≃ Bool ⊕ (ℕ ⊕ ((ℕ × ℕ) ⊕ (ℕ × ℕ))))
+    | .const b <=> .inl b
+    | .not w₁ <=> .inr (.inl w₁)
+    | .xor w₁ w₂ <=> .inr (.inr (.inl (w₁, w₂)))
+    | .and w₁ w₂ <=> .inr (.inr (.inr (w₁, w₂)))
 
-private def authGMWWireOpEquiv (n : ℕ) : AuthGMWWireOp n ≃ Fin n ⊕ AuthGMWGateOp :=
+/-- Binary encoding for `AuthGMWGateOp`: leading `encSum` tag bits (`false` for `const`,
+`true :: false` for `not`, `true :: true :: false` for `xor`, `true :: true :: true` for `and`),
+little-endian binary `encNat` wire indices, and `encProd` framing on only the first operand of
+`xor`/`and` (not prefix-free across unframed trailing `encNat` operands). -/
+abbrev encAuthGMWGateOp : AuthGMWGateOp ↪ List Bool :=
+  authGMWGateOpEquiv.toEmbedding.trans
+    (encSum encBool (encSum encNat (encSum (encProd encNat encNat) (encProd encNat encNat))))
+
+/-- Sum equivalence between `AuthGMWWireOp n` and `Fin n ⊕ AuthGMWGateOp`. -/
+@[expose] def authGMWWireOpEquiv (n : ℕ) : AuthGMWWireOp n ≃ Fin n ⊕ AuthGMWGateOp :=
   port_equiv% (AuthGMWWireOp n ≃ Fin n ⊕ AuthGMWGateOp)
     | .input owner <=> .inl owner
     | .gate op <=> .inr op
 
-private def authGMWInputEquiv (n : ℕ) :
+/-- Sum equivalence for `AuthGMWInput n`. -/
+@[expose] def authGMWInputEquiv (n : ℕ) :
     AuthGMWInput n ≃ (ℕ × Fin n × Bool) ⊕ ((ℕ × AuthGMWGateOp) ⊕ ((ℕ × Fin n) ⊕ (ℕ ⊕ ℕ))) :=
   port_equiv% (AuthGMWInput n ≃
       (ℕ × Fin n × Bool) ⊕ ((ℕ × AuthGMWGateOp) ⊕ ((ℕ × Fin n) ⊕ (ℕ ⊕ ℕ))))
@@ -157,7 +175,8 @@ private port_equiv AuthGMWOutput.equivOptionOptionBool :
   | .aborted <=> some none
   | .opened b <=> some (some b)
 
-private def authGMWBackQEquiv (n : ℕ) :
+/-- Sum equivalence for `AuthGMWBackQ n`. -/
+@[expose] def authGMWBackQEquiv (n : ℕ) :
     AuthGMWBackQ n ≃
       Option (((ℕ × AuthGMWWireOp n) ⊕ (ℕ × Fin n)) ⊕ ((ℕ × AuthGMWWireOp n) ⊕ (ℕ × Fin n))) :=
   port_equiv% (AuthGMWBackQ n ≃
@@ -222,18 +241,17 @@ private def authGMWBackREquiv (n : ℕ) :
   left_inv x := by cases x <;> simp
   right_inv x := by rcases x with _ | (⟨⟨d, a⟩, v⟩ | ⟨⟨o, a⟩, v⟩) <;> simp
 
-private def authGMWGateOpDecoder :=
+private def authGMWGateOpDecoder : Decoder encAuthGMWGateOp :=
   (Decoder.bool.sum (Decoder.nat.sum ((Decoder.nat.pair Decoder.nat).sum
     (Decoder.nat.pair Decoder.nat)))).mapEquiv authGMWGateOpEquiv
 
 private def authGMWWireOpDecoder (n : ℕ) [NeZero n] :=
   ((WordPort.finDecoder n).sum authGMWGateOpDecoder).mapEquiv (authGMWWireOpEquiv n)
 
-/-- Certified binary word port for `fAuthGMW` party interactions (`Fin n × AuthGMWInput n` to
-`Option AuthGMWOutput`, requiring `n ≥ 1` via `[NeZero n]`). Every party reply encodes in at most
-`4` bits under this codec. -/
-def authGMWPartyPort (n : ℕ) [NeZero n] :
-    WordPort (Fin n × AuthGMWInput n) (Option AuthGMWOutput) :=
+/-- Certified binary word port for single-party `AuthGMWInput n` / `AuthGMWOutput` messages,
+using binary `encNat` for wire indices (`[NeZero n]`). -/
+def authGMWInputPort (n : ℕ) [NeZero n] :
+    WordPort (AuthGMWInput n) AuthGMWOutput :=
   let dIn : Decoder _ :=
     ((Decoder.nat.pair ((WordPort.finDecoder n).pair Decoder.bool)).sum
       ((Decoder.nat.pair authGMWGateOpDecoder).sum
@@ -241,7 +259,23 @@ def authGMWPartyPort (n : ℕ) [NeZero n] :
       (authGMWInputEquiv n)
   let dOut : Decoder _ :=
     (Decoder.option (Decoder.option Decoder.bool)).mapEquiv AuthGMWOutput.equivOptionOptionBool
-  WordPort.party (WordPort.ofDecoder dIn dOut)
+  WordPort.ofDecoder dIn dOut
+
+/-- Query-encoding formula for `authGMWInputPort n`. -/
+theorem authGMWInputPort_query_apply (n : ℕ) [NeZero n] (x : AuthGMWInput n) :
+    (authGMWInputPort n).query x =
+      encSum (encProd encNat (encProd (encFinEnum (Fin n)) encBool))
+        (encSum (encProd encNat encAuthGMWGateOp)
+          (encSum (encProd encNat (encFinEnum (Fin n))) (encSum encNat encNat)))
+        (authGMWInputEquiv n x) := by
+  rfl
+
+/-- Certified binary word port for `fAuthGMW` party interactions (`Fin n × AuthGMWInput n` to
+`Option AuthGMWOutput`, requiring `n ≥ 1` via `[NeZero n]`). Every party reply encodes in at most
+`4` bits under this codec. -/
+abbrev authGMWPartyPort (n : ℕ) [NeZero n] :
+    WordPort (Fin n × AuthGMWInput n) (Option AuthGMWOutput) :=
+  WordPort.party (authGMWInputPort n)
 
 /-- Certified binary word port for the `fAuthGMW` backdoor (`AuthGMWBackQ n` to
 `AuthGMWBackR n`). Every backdoor reply encodes in at most `3 * n + 11` bits. -/
@@ -253,6 +287,15 @@ def authGMWBackPort (n : ℕ) [NeZero n] :
   let dStatus := (Decoder.bool.pair Decoder.bool).pair (finBoolTupleDecoder n)
   let dR : Decoder _ := (Decoder.option (dStatus.sum dStatus)).mapEquiv (authGMWBackREquiv n)
   WordPort.ofDecoder dQ dR
+
+/-- Query-encoding formula for `authGMWBackPort n`. -/
+theorem authGMWBackPort_query_apply (n : ℕ) [NeZero n] (q : AuthGMWBackQ n) :
+    (authGMWBackPort n).query q =
+      let eWireOp :=
+        (authGMWWireOpEquiv n).toEmbedding.trans (encSum (encFinEnum (Fin n)) encAuthGMWGateOp)
+      let eBranch := encSum (encProd encNat eWireOp) (encProd encNat (encFinEnum (Fin n)))
+      encSilentOption (encSum eBranch eBranch) (authGMWBackQEquiv n q) := by
+  rfl
 
 /-- Certified routed ideal network word port for `fAuthGMW n cap`. -/
 abbrev authGMWIdealNetPort (n : ℕ) [NeZero n] :
@@ -271,8 +314,9 @@ abbrev authGMWIdealNetPort (n : ℕ) [NeZero n] :
 codec, independently of `n`, `κ`, and `cap κ`. -/
 theorem length_authGMWPartyPort_reply_le (n : ℕ) [NeZero n] (r : Option AuthGMWOutput) :
     ((authGMWPartyPort n).reply r).length ≤ 4 := by
-  simp only [authGMWPartyPort, WordPort.party, WordPort.ofDecoder, Decoder.mapEquiv, Decoder.map,
-    Function.Embedding.trans_apply, Equiv.coe_toEmbedding, encSilentOption]
+  simp only [authGMWPartyPort, authGMWInputPort, WordPort.party, WordPort.ofDecoder,
+    Decoder.mapEquiv, Decoder.map, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
+    encSilentOption]
   rcases r with _ | (_ | b | _)
   · decide
   · decide
@@ -1259,8 +1303,9 @@ theorem authGMWPartyPort_reply_sharp (n : ℕ) [NeZero n] :
       ((authGMWPartyPort n).reply (some (.opened false))).length = 4 ∧
       (authGMWPartyPort n).reply (some (.opened false)) ≠
         (authGMWPartyPort n).reply (some (.opened true)) := by
-  simp only [authGMWPartyPort, WordPort.party, WordPort.ofDecoder, Decoder.mapEquiv, Decoder.map,
-    Function.Embedding.trans_apply, Equiv.coe_toEmbedding, encSilentOption]
+  simp only [authGMWPartyPort, authGMWInputPort, WordPort.party, WordPort.ofDecoder,
+    Decoder.mapEquiv, Decoder.map, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
+    encSilentOption]
   refine ⟨fun k hk => ?_, by decide, by decide⟩
   interval_cases k <;> decide
 
