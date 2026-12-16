@@ -10,7 +10,6 @@ module
 
 public import CslibFrontier.DataStructure.WordRAM.FourRussians.ResizableReloc
 public import CslibFrontier.DataStructure.WordRAM.Resizable.StateTransition
-import CslibFrontier.Computability.WordRAM.FourRussians.BankLowering
 import CslibFrontier.Tactic.Fits
 
 /-!
@@ -58,8 +57,10 @@ Internal subroutine wrappers (`wrapInitParams`, `wrapInitParams_castAdd`, `wrapR
 (`exists_mixed_resiz_ctx`, `fits_lc_of_aux`, `fits_lc_of_wrapInit`, `lifted_arguments_fit`,
 `lifted_encode_matches`, `lifted_frontier_le`, `lifted_proj_noninput_eq`, `lifted_rep_supported`,
 `unshifted_rep_of_embed`, `reloc_rep_of_emb`, `mixed_resiz_bank_ok`,
-`mixed_resiz_init_pref`) are exported so downstream elimination modules
-(`StateTransitionResizableRand`) share the exact same prefix and parameter infrastructure.
+`mixed_resiz_init_pref`, `liftedDetImpl`, `unshiftedDet_step_exec`,
+`relocZeroDet_step_exec`) are exported so downstream elimination modules
+(`StateTransitionResizableRand`, `StateTransitionFriendly`) share the exact same prefix and
+parameter infrastructure.
 -/
 
 public section
@@ -259,38 +260,22 @@ theorem exists_mixed_resiz_ctx (F : MixedOpFamily) {ε : ℝ} (hε : 0 < ε) :
       ∀ {w Lf : ℕ}, max (aMax * Lf) wMin ≤ w →
         max (aMax * Lf) w₀ ≤ w ∧ L.B.w₀ ≤ w ∧
           (∀ t, (L.B.prog t).length ≤ 2 ^ w) ∧ Fits w Lf := by
-  obtain ⟨L₀⟩ := F.exists_lowering StorageBackend.wordAligned hε
-  obtain ⟨C_sum, hsum⟩ := L₀.size_bound
-  let B := mixedBankSpec L₀
-  let mScr := max B.buildScr L₀.nScr
-  let hmB : B.buildScr ≤ mScr := le_max_left _ _
-  let L : MixedSubLower F L₀.qTab L₀.nScr L₀.K L₀.aMax L₀.w₀ := ⟨B, L₀.emitOp,
-    L₀.not_readsWidth, fun bank env i rk rx dst scr d v ho hc hok hrep haw =>
-      L₀.execBounded bank env i rk rx dst scr d v ho (by
-        rw [hc]
-        funext t
-        exact (L₀.subCap_eq _ _ t).symm) hok hrep haw⟩
-  let extraBuild := bankSpanTime L₀.qTab + mScr + 16
-  let C₀ := 2 * C_sum + B.buildCostConst * (C_sum + 1) + extraBuild
-  refine ⟨L₀.qTab, L₀.nScr, L₀.K, L₀.aMax, L₀.cMax, L₀.w₀, L, mScr, C₀, mixedWMin L₀, hmB,
-    le_max_right _ _, fun Lc Lf => ?_, fun {w Lf} haw => ?_⟩
-  · obtain ⟨hex, hb⟩ := sum_pow_bound_extra_build L₀ hsum extraBuild Lc Lf
-    let X : ℝ := (2 : ℝ) ^ ((L₀.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf)
-    have ha : (1 : ℝ) ≤ (2 : ℝ) ^ ((L₀.cMax + 1) * Lc) := one_le_pow₀ (by norm_num)
-    have h1le : (1 : ℝ) ≤ X := le_add_of_le_of_nonneg ha (by positivity)
-    have hc1 : (1 : ℝ) ≤ (C₀ : ℝ) := by
-      exact_mod_cast (show 1 ≤ C₀ by
-        dsimp only [C₀, extraBuild]
-        omega)
-    have hext1 : ((max 1 (B.extraWords Lc Lf) : ℕ) : ℝ) ≤ (C₀ : ℝ) * X := by
-      rw [Nat.cast_max, Nat.cast_one]
-      exact max_le (one_le_mul_of_one_le_of_one_le hc1 h1le) hex
-    exact ⟨(Nat.le_add_right _ _).trans (le_max_right 1 _), hext1, by
-      simpa only [extraBuild, Nat.add_assoc, C₀, L, B] using hb⟩
-  · obtain ⟨hw0, hw0B, _, hprog⟩ := mixedWMin_bounds L₀ ((le_max_right _ _).trans haw)
-    exact ⟨max_le ((le_max_left _ _).trans haw) hw0, hw0B, hprog,
-      ((Nat.le_mul_of_pos_left Lf L₀.one_le_aMax).trans
-        ((le_max_left _ _).trans haw)).trans_lt Nat.lt_two_pow_self⟩
+  obtain ⟨qTab, nScr, K₀, aMax, cMax, w₀, L, mScr, C_bd, wMin, hmB, hmS, hbd, hpar⟩ :=
+    exists_mixed_lower F hε 16
+  refine ⟨qTab, nScr, K₀, aMax, cMax, w₀, L, mScr, max 1 C_bd, wMin, hmB, hmS,
+    fun Lc Lf => ?_, fun haw => ?_⟩
+  · obtain ⟨htab, hex, hb⟩ := hbd Lc Lf
+    have h1le : (1 : ℝ) ≤ (2 : ℝ) ^ ((cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf) :=
+      le_add_of_le_of_nonneg (one_le_pow₀ (by norm_num)) (by positivity)
+    have hC1 : (1 : ℝ) ≤ (max 1 C_bd : ℕ) := by exact_mod_cast le_max_left 1 C_bd
+    have hCle : (C_bd : ℝ) ≤ (max 1 C_bd : ℕ) := by exact_mod_cast le_max_right 1 C_bd
+    refine ⟨htab.trans (le_max_right 1 _), ?_,
+      hb.trans (mul_le_mul_of_nonneg_right hCle (by positivity))⟩
+    rw [Nat.cast_max, Nat.cast_one]
+    exact max_le (one_le_mul_of_one_le_of_one_le hC1 h1le)
+      (hex.trans (mul_le_mul_of_nonneg_right hCle (by positivity)))
+  · obtain ⟨haw', hw0B, hprog, hLf⟩ := hpar haw
+    exact ⟨haw', hw0B, hprog, hLf.trans_lt Nat.lt_two_pow_self⟩
 
 /-- Extract `Fits w Lc` from the auxiliary parameter register invariant. -/
 theorem fits_lc_of_aux {qTab mScr r_ds w tabBase space' Lc Lf : ℕ}
@@ -484,7 +469,9 @@ end SharedInfrastructure
 
 section DetElim
 
-private def liftedDetImpl {F : MixedOpFamily} {qTab mScr r_ds k_init k' : ℕ} (B : BankSpec qTab)
+/-- Build a standard-basis deterministic `Resizable.StateTransitionImpl` over `P'` from lifted
+init and step executions, shared by resizable and full-word elimination theorems. -/
+@[expose] def liftedDetImpl {F : MixedOpFamily} {qTab mScr r_ds k_init k' : ℕ} (B : BankSpec qTab)
     (P : Resizable.SubroutineCode (F.toBasis .standard none none) r_ds k_init)
     (P' : Resizable.SubroutineCode .standard (r_ds + subAuxCount qTab mScr) k')
     (hb_eq : P'.baseReg = subBaseReg r_ds qTab mScr)
@@ -571,7 +558,8 @@ private def liftedDetImpl {F : MixedOpFamily} {qTab mScr r_ds k_init k' : ℕ} (
         hstep o hfe ⟨hx1, hx2, hx3, hx4, hx5⟩ hv harg hfit
       ⟨y, s', a, n, he, hs, hd, ⟨hy1, hy2, hy3, hy4, hy5, hfe⟩, hm, ham⟩ }
 
-private theorem unshiftedDet_step_exec {F : MixedOpFamily}
+/-- Lift a deterministic `ResizableDetStepAbove` specification across unshifted compilation. -/
+theorem unshiftedDet_step_exec {F : MixedOpFamily}
     {qTab nScr K₀ aMax w₀ r_ds k_init k' : ℕ}
     (L : MixedSubLower F qTab nScr K₀ aMax w₀) (mScr : ℕ) (hmS : nScr ≤ mScr)
     {P : Resizable.SubroutineCode (F.toBasis .standard none none) r_ds k_init}
@@ -716,7 +704,8 @@ theorem elimMixed_resizableStateTransition (F : MixedOpFamily) {r_ds k_init : �
       exact RData.comap_frontier _ _ ▸ And.left (And.right (C.frontier_le hrep)),
     le_rfl, rfl, fun _ _ => rfl, rfl, rfl, fun _ => rfl⟩
 
-private theorem relocZeroDet_step_exec {F : MixedOpFamily}
+/-- Lift a deterministic `ResizableDetStepAbove` specification across zero-base relocation. -/
+theorem relocZeroDet_step_exec {F : MixedOpFamily}
     {qTab nScr K₀ aMax w₀ r_ds k_init k' : ℕ}
     (L : MixedSubLower F qTab nScr K₀ aMax w₀) (mScr : ℕ) (hm1 : 1 ≤ mScr) (hmS : nScr ≤ mScr)
     {P : Resizable.SubroutineCode (F.toBasis .standard none none) r_ds k_init}

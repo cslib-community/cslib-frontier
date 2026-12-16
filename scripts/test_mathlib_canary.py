@@ -99,6 +99,55 @@ class CanaryOutcomeAndReportTests(unittest.TestCase):
         self.assertEqual(res, "closed #9")
         self.assertEqual(out_mock.call_args.args[0][:4], ["gh", "issue", "close", "9"])
 
+    def test_setup_failure_and_zero_failure_timeout_deduplicate_across_revs_and_tails(self) -> None:
+        rev_a, rev_b = "2" * 40, "3" * 40
+        # Consecutive cache misses on different mathlib4 tips produce the exact same marker.
+        miss_a = mc.CanaryOutcome(
+            base_branch="bump/next", base_sha=BASE_SHA, mathlib_rev=rev_a,
+            toolchain="leanprover/lean4:v4.38.0-rc1", status="setup_failure",
+            reason="cache-miss", detail=f"cache miss at {rev_a[:12]}",
+        )
+        miss_b = mc.CanaryOutcome(
+            base_branch="bump/next", base_sha=BASE_SHA, mathlib_rev=rev_b,
+            toolchain="leanprover/lean4:v4.38.0-rc1", status="setup_failure",
+            reason="cache-miss", detail=f"cache miss at {rev_b[:12]} (extra output)",
+        )
+        update_fail = mc.CanaryOutcome(
+            base_branch="bump/next", base_sha=BASE_SHA, mathlib_rev=rev_b,
+            toolchain="leanprover/lean4:v4.38.0-rc1", status="setup_failure",
+            reason="lake-update", detail="lake update error",
+        )
+        self.assertEqual(miss_a.marker, "setup:cache-miss")
+        self.assertEqual(miss_a.marker, miss_b.marker)
+        self.assertEqual(miss_a.fingerprint, miss_b.fingerprint)
+        self.assertEqual(update_fail.marker, "setup:lake-update")
+        self.assertNotEqual(miss_a.marker, update_fail.marker)
+
+        # Consecutive 0-failure timeouts on the same toolchain deduplicate despite different tails.
+        to_a = mc.CanaryOutcome(
+            base_branch="bump/next", base_sha=BASE_SHA, mathlib_rev=rev_a,
+            toolchain="leanprover/lean4:v4.38.0-rc1", status="timeout",
+            detail="[10/500] Building Mathlib.A",
+        )
+        to_b = mc.CanaryOutcome(
+            base_branch="bump/next", base_sha=BASE_SHA, mathlib_rev=rev_b,
+            toolchain="leanprover/lean4:v4.38.0-rc1", status="timeout",
+            detail="[19/500] Building Mathlib.B",
+        )
+        to_next_tc = mc.CanaryOutcome(
+            base_branch="bump/next", base_sha=BASE_SHA, mathlib_rev=rev_b,
+            toolchain="leanprover/lean4:v4.39.0-rc1", status="timeout",
+            detail="[19/500] Building Mathlib.B",
+        )
+        self.assertEqual(to_a.marker, "timeout:0:v4.38.0-rc1")
+        self.assertEqual(to_a.marker, to_b.marker)
+        self.assertEqual(to_a.fingerprint, to_b.fingerprint)
+        self.assertEqual(to_next_tc.marker, "timeout:0:v4.39.0-rc1")
+        self.assertNotEqual(to_a.marker, to_next_tc.marker)
+        # All markers match MARKER regex.
+        for outcome in (miss_a, update_fail, to_a, to_next_tc):
+            self.assertEqual(mc.MARKER.findall(outcome.format_markdown()), [outcome.marker])
+
     def test_format_markdown_sanitizes_fences_and_markers(self) -> None:
         setup_fail = mc.CanaryOutcome(
             base_branch="bump/next", base_sha=BASE_SHA, mathlib_rev=MATHLIB_SHA,
@@ -149,6 +198,7 @@ class CanaryOutcomeAndReportTests(unittest.TestCase):
 
         def fake_out(cmd, *, cwd, env=None, timeout=3600):
             if cmd[:3] == ["gh", "issue", "list"]:
+                self.assertEqual(cmd[cmd.index("--json") + 1], "number,title")
                 return json.dumps(listed)
             if cmd[:4] == ["gh", "api", "--paginate", "--slurp"]:
                 self.assertEqual(cmd[4], "repos/o/r/issues/88/comments?per_page=100")
@@ -262,6 +312,8 @@ class ExecuteCanaryTests(unittest.TestCase):
                         build_fn=build_called,
                     )
                 self.assertEqual(outcome.status, "setup_failure")
+                self.assertEqual(outcome.reason, "cache-miss")
+                self.assertEqual(outcome.marker, "setup:cache-miss")
                 self.assertIn(MATHLIB_SHA[:12], outcome.detail)
                 self.assertIn("cold Mathlib", outcome.detail)
                 build_called.assert_not_called()
@@ -270,7 +322,7 @@ class ExecuteCanaryTests(unittest.TestCase):
         fake_proc = mock.Mock(stdout=mock.Mock(), returncode=0)
         with mock.patch.object(mc.subprocess, "Popen", return_value=fake_proc) as popen_mock, \
                 mock.patch.object(
-                    bump_next, "_read_bounded_stream", return_value=(b"ok\n", True, False)
+                    bump_next, "read_bounded_stream", return_value=(b"ok\n", True, False)
                 ) as read_mock:
             rc, text, truncated, timed_out = mc.run_build(
                 ROOT, env={"PATH": os.environ.get("PATH", "")}, timeout=60, max_bytes=128
@@ -279,6 +331,47 @@ class ExecuteCanaryTests(unittest.TestCase):
         self.assertTrue(popen_mock.call_args.kwargs["start_new_session"])
         self.assertFalse(read_mock.call_args.kwargs["terminate_on_truncate"])
         self.assertTrue(read_mock.call_args.kwargs["kill_process_group"])
+
+    def test_write_summary_and_print_failures_include_full_module_list(self) -> None:
+        failures = tuple((f"CslibFrontier.M{i:03d}", f"err {i}") for i in range(35))
+        outcome = mc.CanaryOutcome(
+            base_branch="bump/next", base_sha=BASE_SHA, mathlib_rev=MATHLIB_SHA,
+            toolchain="leanprover/lean4:v4.38.0-rc1", status="failure", failures=failures,
+        )
+        # Issue body stays capped at MAX_REPORTED_MODULES (20).
+        issue_body = outcome.format_markdown()
+        self.assertIn("`CslibFrontier.M019`", issue_body)
+        self.assertNotIn("`CslibFrontier.M020`", issue_body)
+        self.assertIn("and 15 more failing modules", issue_body)
+
+        # Step summary includes all failing modules up to MAX_SUMMARY_MODULES.
+        with tempfile.TemporaryDirectory() as tmp:
+            summary_file = pathlib.Path(tmp) / "summary.md"
+            with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary_file)}):
+                mc.write_summary(outcome, run_url="https://github.com/o/r/actions/runs/77")
+            summary_text = summary_file.read_text()
+        self.assertIn("`CslibFrontier.M000`", summary_text)
+        self.assertIn("`CslibFrontier.M034`", summary_text)
+        self.assertNotIn("more failing module", summary_text)
+
+        # Stdout helper emits all failing modules up to its limit and redacts secrets.
+        secret_tok = "ghp_0123456789abcdef0123456789abcdef0123"
+        secret_outcome = mc.CanaryOutcome(
+            base_branch="bump/next", base_sha=BASE_SHA, mathlib_rev=MATHLIB_SHA,
+            toolchain="leanprover/lean4:v4.38.0-rc1", status="failure",
+            failures=(("CslibFrontier.Secret", f"token {secret_tok}"),),
+        )
+        lines: list[str] = []
+        with mock.patch.dict(os.environ, {"GH_TOKEN": secret_tok}), \
+                mock.patch("builtins.print", side_effect=lambda *a, **kw: lines.append(" ".join(map(str, a)))):
+            mc.print_failures(outcome, limit=25)
+            mc.print_failures(secret_outcome)
+        joined = "\n".join(lines)
+        self.assertIn("CslibFrontier.M024", joined)
+        self.assertNotIn("CslibFrontier.M025", joined)
+        self.assertIn("10 more failing modules", joined)
+        self.assertNotIn(secret_tok, joined)
+        self.assertIn("***", joined)
 
     def test_workflow_invariants(self) -> None:
         wf = (ROOT / ".github/workflows/mathlib-canary.yml").read_text()
