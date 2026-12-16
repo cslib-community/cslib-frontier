@@ -314,7 +314,7 @@ theorem oneSidedTestable_of_size (U : Set ℕ) :
   · simp [hG]
   · have hn : n ∉ U := fun hn =>
       not_isFar_of_property (P := fun _ => n ∈ U) (G := G) hn hε.le hfar
-    rw [acceptProb_pure, decide_eq_false hn, if_neg (by decide)]
+    rw [acceptProb_pure, decide_eq_false hn, ite_eq_right (by decide)]
     positivity
 
 /-- A one-sided tester never rejects a graph with the property. -/

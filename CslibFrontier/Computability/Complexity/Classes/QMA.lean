@@ -88,7 +88,7 @@ def PromiseQMAAt (c s : ℕ → ℝ) (enc : α ↪ List Bool) : Set (PromiseProb
 
 /-- The uniform promise class with completeness at least two thirds and soundness at most
 one third. -/
-abbrev PromiseQMA (enc : α ↪ List Bool) : Set (PromiseProblem α) :=
+noncomputable abbrev PromiseQMA (enc : α ↪ List Bool) : Set (PromiseProblem α) :=
   PromiseQMAAt (fun _ => 2 / 3) (fun _ => 1 / 3) enc
 
 /-- **`QMA`**: the decision problems decided by a polynomial-time uniform family of quantum

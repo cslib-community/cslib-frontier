@@ -117,7 +117,8 @@ theorem geographyWins_cons_visited (G : Graph) (u : ℕ) {vis : List ℕ} (hu : 
   fun_induction GeographyWins G vis v with
   | case1 vis v ih =>
     intro hu
-    rw [geographyWins_iff (G := G), geographyWins_iff (G := Graph.mk (u :: G.vertices) G.edges)]
+    rw [geographyWins_iff (G := Graph.mk (u :: G.vertices) G.edges)]
+    simp only [exists_prop, and_assoc]
     constructor
     · rintro ⟨w, he, hw, hv, hl⟩
       exact ⟨w, he, List.mem_cons_of_mem _ hw, hv,

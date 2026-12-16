@@ -183,7 +183,7 @@ theorem Reduction.EfficientHVZK.reencode
       (ComputableInPolyTime.fst (encProd wire.index encBits) encBits)).prod
       (ComputableInPolyTime.snd (encProd wire.index encBits) encBits))
   refine ⟨h.hvzk, _, (hppt.preprocess hp).map_with
-    (f := fun p w => finish (p.1, w)) hconvert, fun i x => ?_⟩
+    (f := fun (p : I × List Bool) w => finish (p.1, w)) hconvert, fun i x => ?_⟩
   have heq : (fun w => finish (i, w)) ∘ enc.transcript i = wire.transcript i :=
     funext (houtput i)
   have hclose := (hreal i x).map (fun w => finish (i, w))
