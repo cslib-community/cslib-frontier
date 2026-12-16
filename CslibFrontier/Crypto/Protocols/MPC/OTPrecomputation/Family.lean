@@ -224,7 +224,7 @@ abbrev OTPrecompOutputWords : Fin 2 → Type :=
   fun i => Fin.cases (motive := fun _ => Type) Unit (fun _ => List (List Bool)) i
 
 /-- Machine encoding of `otPrecompFamily k w` (`BitString (w n)` strings). -/
-noncomputable def otPrecompEncoding (k w : ℕ → ℕ) : (otPrecompFamily k w).Encoding where
+@[expose] noncomputable def otPrecompEncoding (k w : ℕ → ℕ) : (otPrecompFamily k w).Encoding where
   desc := encUnit
   input :=
     { Rep := OTPrecompInputWords
