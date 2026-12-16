@@ -157,6 +157,18 @@ theorem submodularGreedy_rrCoverage_succ (xs : List V) {k : ℕ} (hk : k < xs.to
   rw [marginalGain, marginalGain, sub_le_sub_iff_right, ← heq]
   exact submodularGreedyStep_max _ _ _ (List.mem_eraseDups.mpr hw) hwS
 
+/-- Finite-budget coverage bound on an arbitrary indexed family. The comparison set
+need only lie in the candidate list, and may be smaller than the budget. -/
+theorem one_sub_pow_mul_le_greedy_rrCoverage {xs : List V} {k : ℕ} (hk : 0 < k)
+    {T : Finset V} (hT : T ⊆ xs.toFinset) (hTk : T.card ≤ k) :
+    (1 - (1 - 1 / (k : ℝ)) ^ k) * rrCoverage samples T ≤
+      rrCoverage samples (submodularGreedy (rrCoverage samples) xs k) := by
+  classical
+  exact one_sub_pow_mul_le_submodularGreedy
+    (isSubmodular_weightedCoverage _ fun _ => zero_le_one)
+    (monotone_weightedCoverage _ fun _ => zero_le_one) (weightedCoverage_empty _ _).ge
+    hk hT hTk
+
 /-- Deterministic coverage guarantee for the `BuildSeedSet` step of Algorithm 1
 in [BorgsBrautbarChayesLucier2016], p. 6. With all vertices available, the greedy
 set has size `k` and covers at least `1 - 1/e` times as many sample indices as any

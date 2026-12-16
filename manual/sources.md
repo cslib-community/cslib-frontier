@@ -11440,6 +11440,14 @@ Each vertex draws a joint subset of its predecessors independently of the other 
 The resulting law agrees with that of $R$ in a presampled graph, so $\sigma_{\mathcal M}(S)=n\Pr[S\cap R\ne\varnothing]$.
 The independent cascade specialization uses the same edge trials as [RIS](#borgsbrautbarchayeslucier2016).
 
+[IMM.lean](../CslibFrontier/GameTheory/Network/IMM.lean) proves the approximation part of Theorem 4 (p. 1545) for the triggering model, with $n\ge 2$, $1\le k\le n$, $0<\epsilon\le 1$ and $\ell>0$.
+[The schedule](../CslibFrontier/GameTheory/Network/IMM/Parameters.lean) uses equations (5), (6) and (9) with the multiplicative confidence adjustment of Algorithm 3.
+In Algorithm 2 (p. 1544), we use the real quotient on line 11 and follow the two $\le$ loop guards literally, sampling through $\lfloor\theta\rfloor+1$ and retaining every earlier record, including repetitions.
+[The online algorithm](../CslibFrontier/GameTheory/Network/IMM/Online.lean) draws additional samples only as needed.
+Our [probability proof](../CslibFrontier/GameTheory/Network/IMM/Approximation.lean) uses a simultaneous bound over prefixes and the finite greedy coefficient to handle reuse of samples at the selected length.
+The same run has a bound on expected padded row scans and candidate visits, including every intermediate selection.
+The expected machine running time in Theorem 4 remains open.
+
 <a id="tao2010"></a>
 ## tao2010
 
