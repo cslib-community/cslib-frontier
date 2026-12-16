@@ -157,7 +157,7 @@ theorem LayoutBound.mono {d : ℕ} {A A' : ℝ} (h : LayoutBound d A) (hAA' : A 
   refine ⟨C, fun V E _ _ G hconn hloop hdeg => ?_⟩
   obtain ⟨π, hπ⟩ := hC V E G hconn hloop hdeg
   refine ⟨π, hπ.trans ?_⟩
-  have : (A + η) * G.connectedRank ≤ (A' + η) * G.connectedRank := by gcongr
+  have : (A + η) * G.cycleRank ≤ (A' + η) * G.cycleRank := by gcongr
   linarith
 
 /-- **Logarithmic error terms.** To prove the layout hypothesis it suffices to find, for every
@@ -167,7 +167,7 @@ theorem LayoutBound.of_natLog {d D : ℕ} {A : ℝ}
     (h : ∀ η > 0, ∃ C : ℝ, ∀ (V E : Type) [Finite V] [Finite E] (G : Multigraph V E),
       G.toSimpleGraph.Connected → G.Loopless → G.MaxDegreeLE d →
         ∃ π : Layout V, (G.width π : ℝ) ≤
-          (A + η) * G.connectedRank + D * Nat.log 2 (Nat.card V) + C) :
+          (A + η) * G.cycleRank + D * Nat.log 2 (Nat.card V) + C) :
     LayoutBound d A := by
   intro η hη
   obtain ⟨C, hC⟩ := h η hη

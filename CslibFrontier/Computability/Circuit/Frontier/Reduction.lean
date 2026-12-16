@@ -176,9 +176,9 @@ theorem pow_ncard_compl_read_lt (hS : c.Decides I Acc S) (hfree : RectangleFree 
 
 private theorem cycleRank_le_of_read_bound {k s : ℕ} {C : Circuit σ k 1}
     (hs0 : r = 0 → s = 0) (R : Set (Fin n))
-    (hrank : (Compiler.graph C).connectedRank + R.ncard ≤ (r - 1) * s + 1)
+    (hrank : (Compiler.graph C).cycleRank + R.ncard ≤ (r - 1) * s + 1)
     (hunread : Nat.card U ^ Rᶜ.ncard < K) :
-    ((Compiler.graph C).connectedRank : ℝ) ≤
+    ((Compiler.graph C).cycleRank : ℝ) ≤
       (r - 1) * s - n + Real.logb (Nat.card U) K + 1 := by
   have hq : (1 : ℝ) < Nat.card U := mod_cast Finite.one_lt_card
   have hcast : (((r - 1) * s : ℕ) : ℝ) = (r - 1) * s := by
@@ -193,14 +193,14 @@ private theorem cycleRank_le_of_read_bound {k s : ℕ} {C : Circuit σ k 1}
     (by rw [Nat.card_eq_fintype_card, Fintype.card_fin])]
 
 /-- **The cycle rank from a set of read inputs, charging only multiary gates.** Let `C` have fan-in
-at most `r` and `s` multiary gates. Let `R ⊆ Fin n` satisfy `connectedRank + |R| ≤ (r - 1) s + 1`.
+at most `r` and `s` multiary gates. Let `R ⊆ Fin n` satisfy `cycleRank + |R| ≤ (r - 1) s + 1`.
 If the coordinates outside `R` carry fewer than `K` assignments, then the cycle rank is at most
 `(r - 1) s - n + log_q K + 1`. -/
 theorem cycleRank_le_of_read_multiarySize {k : ℕ} {C : Circuit σ k 1} (hfan : C.FanInAtMost r)
     (R : Set (Fin n))
-    (hrank : (Compiler.graph C).connectedRank + R.ncard ≤ (r - 1) * C.multiarySize + 1)
+    (hrank : (Compiler.graph C).cycleRank + R.ncard ≤ (r - 1) * C.multiarySize + 1)
     (hunread : Nat.card U ^ Rᶜ.ncard < K) :
-    ((Compiler.graph C).connectedRank : ℝ) ≤
+    ((Compiler.graph C).cycleRank : ℝ) ≤
       (r - 1) * C.multiarySize - n + Real.logb (Nat.card U) K + 1 :=
   cycleRank_le_of_read_bound
     (fun hr0 => Nat.le_zero.mp (C.multiarySize_le_innerSize.trans_eq
@@ -208,16 +208,16 @@ theorem cycleRank_le_of_read_multiarySize {k : ℕ} {C : Circuit σ k 1} (hfan :
     R hrank hunread
 
 /-- **The cycle rank from a set of read inputs.** Let `C` have fan-in at most `r` and `s` inner
-gates, and let `R ⊆ Fin n` satisfy `connectedRank + |R| ≤ (r - 1) s + 1`. If the coordinates outside
+gates, and let `R ⊆ Fin n` satisfy `cycleRank + |R| ≤ (r - 1) s + 1`. If the coordinates outside
 `R` carry fewer than `K` assignments, then the cycle rank is at most
 `(r - 1) s - n + log_q K + 1`. The read set of the compiled network qualifies
 (`Compiler.cycleRank_add_ncard_read_le`), and so does the read set of the hidden network of a
 nondeterministic circuit, over its ordinary inputs. -/
 theorem cycleRank_le_of_read {k : ℕ} {C : Circuit σ k 1} (hfan : C.FanInAtMost r)
     (R : Set (Fin n))
-    (hrank : (Compiler.graph C).connectedRank + R.ncard ≤ (r - 1) * C.innerSize + 1)
+    (hrank : (Compiler.graph C).cycleRank + R.ncard ≤ (r - 1) * C.innerSize + 1)
     (hunread : Nat.card U ^ Rᶜ.ncard < K) :
-    ((Compiler.graph C).connectedRank : ℝ) ≤
+    ((Compiler.graph C).cycleRank : ℝ) ≤
       (r - 1) * C.innerSize - n + Real.logb (Nat.card U) K + 1 :=
   cycleRank_le_of_read_bound (fun hr0 => C.innerSize_eq_zero_of_fanInAtMost_zero (hr0 ▸ hfan))
     R hrank hunread
@@ -227,7 +227,7 @@ theorem cycleRank_le_of_read {k : ℕ} {C : Circuit σ k 1} (hfan : C.FanInAtMos
 the inputs the circuit does not read carry fewer than `K` assignments. -/
 theorem cycleRank_le_multiarySize (hfan : c.FanInAtMost r)
     (hunread : Nat.card U ^ (Compiler.network c I fun _ => Acc).readᶜ.ncard < K) :
-    ((Compiler.graph c).connectedRank : ℝ) ≤
+    ((Compiler.graph c).cycleRank : ℝ) ≤
       (r - 1) * c.multiarySize - n + Real.logb (Nat.card U) K + 1 :=
   cycleRank_le_of_read_multiarySize hfan _
     (Compiler.cycleRank_add_ncard_read_le_multiarySize I _ hfan (Compiler.connected c)) hunread
@@ -238,7 +238,7 @@ carry fewer than `K` assignments. By the support lemma this is so for a circuit 
 `K`-rectangle-free set (`pow_ncard_compl_read_lt`). -/
 theorem cycleRank_le (hfan : c.FanInAtMost r)
     (hunread : Nat.card U ^ (Compiler.network c I fun _ => Acc).readᶜ.ncard < K) :
-    ((Compiler.graph c).connectedRank : ℝ) ≤
+    ((Compiler.graph c).cycleRank : ℝ) ≤
       (r - 1) * c.innerSize - n + Real.logb (Nat.card U) K + 1 :=
   cycleRank_le_of_read hfan _
     (Compiler.cycleRank_add_ncard_read_le I _ hfan (Compiler.connected c)) hunread
@@ -272,7 +272,7 @@ theorem exists_graph_of_decides_multiarySize (hr : 2 ≤ r) (hfan : c.FanInAtMos
       G.toSimpleGraph.Connected ∧ G.Loopless ∧ G.MaxDegreeLE (r + 1) ∧
       Nat.card V ≤ 2 * r * (c.multiarySize + Nat.card U +
         (c.multiarySize + n) * Nat.card U ^ Nat.card U) + 3 ∧
-      (G.connectedRank : ℝ) ≤ (r - 1) * c.multiarySize - n + Real.logb (Nat.card U) K + 1 ∧
+      (G.cycleRank : ℝ) ≤ (r - 1) * c.multiarySize - n + Real.logb (Nat.card U) K + 1 ∧
       ∀ π : Layout V, Real.logb (Nat.card U) S.ncard ≤
         G.width π + (r + 2) + 3 * Real.logb (Nat.card U) K +
           Real.logb (Nat.card U) (Nat.card V + 1) := by
@@ -304,7 +304,7 @@ theorem exists_graph_of_decides (hr : 2 ≤ r) (hfan : c.FanInAtMost r) (hS : c.
     ∃ (V E : Type) (_ : Finite V) (_ : Finite E) (G : Multigraph V E),
       G.toSimpleGraph.Connected ∧ G.Loopless ∧ G.MaxDegreeLE (r + 1) ∧
       Nat.card V ≤ 2 * r * c.innerSize + 3 ∧
-      (G.connectedRank : ℝ) ≤ (r - 1) * c.innerSize - n + Real.logb (Nat.card U) K + 1 ∧
+      (G.cycleRank : ℝ) ≤ (r - 1) * c.innerSize - n + Real.logb (Nat.card U) K + 1 ∧
       ∀ π : Layout V, Real.logb (Nat.card U) S.ncard ≤
         G.width π + (r + 2) + 3 * Real.logb (Nat.card U) K +
           Real.logb (Nat.card U) (Nat.card V + 1) :=

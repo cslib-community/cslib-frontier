@@ -142,7 +142,7 @@ theorem eventually_abs_correlation_quadForm_le_multiarySize {A c τ γ : ℝ} (h
     push Not at hd
     have hread : n / 2 ≤ N.read.ncard := by
       exact_mod_cast (show ((n / 2 : ℕ) : ℝ) < N.read.ncard by linarith).le
-    have hrank : ((Compiler.graph C').connectedRank : ℝ) + N.read.ncard ≤ s + 1 := by
+    have hrank : ((Compiler.graph C').cycleRank : ℝ) + N.read.ncard ≤ s + 1 := by
       have H := Compiler.cycleRank_add_ncard_read_le_multiarySize I (fun _ => Acc) hfan2
         (Compiler.connected C')
       simp only [Nat.add_one_sub_one, one_mul] at H
@@ -154,13 +154,13 @@ theorem eventually_abs_correlation_quadForm_le_multiarySize {A c τ γ : ℝ} (h
       exact_mod_cast (by omega : Nat.card (Compiler.Vertex C') ≤ 20 * s + 16 * n + 11)
     obtain ⟨π, hπ⟩ := hC₀ _ _ (Compiler.graph C') (Compiler.connected C') Compiler.loopless
       (Compiler.maxDegreeLE le_rfl hfan2)
-    set B := (A + η) * (Compiler.graph C').connectedRank + η * Nat.card (Compiler.Vertex C') + C₀
+    set B := (A + η) * (Compiler.graph C').cycleRank + η * Nat.card (Compiler.Vertex C') + C₀
     have hB : 0 ≤ B := (Nat.cast_nonneg _).trans hπ
     have hw : (Compiler.graph C').width π ≤ ⌊B⌋₊ := Nat.le_floor hπ
     have H := sq_correlation_quadForm_le_of_layout I Acc C' (Q n) hQn π hw hread
     refine H.trans (Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_)
     have hfloor : (⌊B⌋₊ : ℝ) ≤ B := Nat.floor_le hB
-    have hcycle : ((Compiler.graph C').connectedRank : ℝ) ≤ (c - 1 + θ) * n + 1 := by
+    have hcycle : ((Compiler.graph C').cycleRank : ℝ) ≤ (c - 1 + θ) * n + 1 := by
       nlinarith only [hrank, hcompl, hd, hsize]
     have hBle : B ≤ (A + η) * ((c - 1 + θ) * n + 1) + η * ((20 * c + 16) * n + 11) + C₀ := by
       have hV' : (Nat.card (Compiler.Vertex C') : ℝ) ≤ (20 * c + 16) * n + 11 := by

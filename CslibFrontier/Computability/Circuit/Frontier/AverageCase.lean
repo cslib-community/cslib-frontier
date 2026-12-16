@@ -334,16 +334,16 @@ gates. -/
 private theorem exists_layout_le_multiarySize {A η C : ℝ} (hAη : 0 ≤ A + η)
     (hC : ∀ (V E : Type) [Finite V] [Finite E] (G : Multigraph V E),
       G.toSimpleGraph.Connected → G.Loopless → G.MaxDegreeLE 3 →
-        ∃ π : Layout V, (G.width π : ℝ) ≤ (A + η) * G.connectedRank + η * Nat.card V + C)
+        ∃ π : Layout V, (G.width π : ℝ) ≤ (A + η) * G.cycleRank + η * Nat.card V + C)
     (hfan : c.FanInAtMost 2) {K : ℕ}
     (hu : Nat.card U ^ (Compiler.network c I fun _ => Acc).readᶜ.ncard < K) :
     ∃ π : Layout (Compiler.Vertex c),
       ((Compiler.graph c).width π : ℝ) ≤
         (A + η) * (c.multiarySize - n + Real.logb (Nat.card U) K + 1) +
           η * Nat.card (Compiler.Vertex c) + C := by
-  have hrank : ((Compiler.graph c).connectedRank : ℝ) ≤
+  have hrank : ((Compiler.graph c).cycleRank : ℝ) ≤
       c.multiarySize - n + Real.logb (Nat.card U) K + 1 := by
-    calc ((Compiler.graph c).connectedRank : ℝ)
+    calc ((Compiler.graph c).cycleRank : ℝ)
         ≤ ((2 : ℕ) - 1) * c.multiarySize - n + Real.logb (Nat.card U) K + 1 :=
           cycleRank_le_multiarySize (r := 2) hfan hu
       _ = c.multiarySize - n + Real.logb (Nat.card U) K + 1 := by push_cast; ring

@@ -142,7 +142,8 @@ theorem exists_pos_not_isBigO_formulaSize_of_approxMCSP_hard
     (polynomiallyBounded_approxMCSPQueryEncLength hs₂_poly hk_poly).exists_pos_rpow_isLittleO
   refine ⟨δ, hδ, fun L hag hsize => ?_⟩
   obtain ⟨N, hN⟩ := eventually_atTop.mp
-    (eventually_exists_formula_separating_approxMCSP_of_isBigO (k := k) hs hδ.le hquery hag hsize hε)
+    (eventually_exists_formula_separating_approxMCSP_of_isBigO
+      (k := k) hs hδ.le hquery hag hsize hε)
   obtain ⟨n, hn, hhardn⟩ := hhard N
   obtain ⟨F, hF, hyes, hno⟩ := hN n hn
   exact (hhardn F hyes hno).not_ge hF

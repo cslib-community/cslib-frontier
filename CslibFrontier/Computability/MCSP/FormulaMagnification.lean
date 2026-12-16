@@ -119,17 +119,22 @@ yes-instance fraction is at most `1/2`, modulo the formula encoding of three-val
 1. **Circuit-Size Thresholds (`s` vs. `s₁ ≤ s₂`)**: ECCC Lemma 16 and Theorem 17 use a single
    circuit-size threshold `s(n)` for both `Π^yes_N` and `Π^no_N`. Here we allow distinct yes/no
    thresholds `s₁ n ≤ s₂ n` (`s₁ = s₂ = s` recovers the source setting).
-2. **Error Parameter (`δ(n) ∈ [0, 1/2)` vs. `1 / k n` with `1 ≤ k n`)**: ECCC Lemma 16 takes a
+2. **Error Parameter (`δ(n) ∈ [0, 1/2)` vs. `1 / k n`)**: ECCC Lemma 16 takes a
    real-valued function `δ : ℕ → [0, 1/2)`. In the end-to-end theorems we parameterize the error
-   by an integer function `k : ℕ → ℕ` with `1 ≤ k n` corresponding to `δ(n) = 1 / k n` (and also
-   provide the real-parameter Stage 2 amplification `exists_seed_tuple_of_one_sided_error_real` and
-   `exists_formula_separating_gapMCSP_of_succinctMCSP_real` using `⌈1 / δ⌉₊`).
+   by an integer function `k : ℕ → ℕ` corresponding to `δ(n) = 1 / k n`.
+   Positivity is part of
+   `ApproxMCSP.noSet`, so its slice is empty when `k n = 0`; theorem-level positivity assumptions
+   are only needed by the standalone sampling bound. We also provide the real-parameter Stage 2
+   amplification `exists_seed_tuple_of_one_sided_error_real` and
+   `exists_formula_separating_gapMCSP_of_succinctMCSP_real` using `⌈1 / δ⌉₊`.
 3. **Strict vs. Non-Strict No-Instances**: In ECCC Definition 41 (Appendix A, p. 34), "`(1 - δ(n))`-
    approximates" means agreement on at least `(1 - δ(n)) ⋅ 2^n` inputs, so `Π^no_N` requires every
    circuit of size `≤ s(n)` to agree with `fn(y)` on strictly fewer than `(1 - δ(n)) ⋅ 2^n` inputs.
-   Here `ApproxMCSP.noSet s₂ k` requires `k n * card(Agree) ≤ (k n - 1) * 2 ^ n` (non-strict `≤`),
-   which contains the strict no-set, making the separation and contrapositive magnification
-   theorems at least as strong.
+   Here `ApproxMCSP.noSet s₂ k` requires `1 ≤ k n` and
+   `k n * card(Agree) ≤ (k n - 1) * 2 ^ n` (non-strict `≤`). Thus the slice is empty at
+   `k n = 0`;
+   for positive `k n` it contains the strict no-set, making the separation and contrapositive
+   magnification theorems at least as strong.
 4. **Target Representation (`Succinct-Π[s, t]` vs. `Finset` Samples in `SuccinctMCSP`)**: The proof
    of ECCC Lemma 16 (p. 14) reduces `Π[s, δ]` to `Succinct-Π[s, t]`, an explicit Succinct-MCSP
    encoding of `t(n) = 3 s(n) log s(n) / δ(n)` input-output samples (with possible repetition).

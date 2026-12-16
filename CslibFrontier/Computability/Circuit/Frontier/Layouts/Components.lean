@@ -78,7 +78,8 @@ theorem LayoutBound.exists_layout_componentwise {d : ℕ} {A : ℝ} (h : LayoutB
       (hG.induce _) (hd.induce _)
     refine ⟨ρ, fun s =>
       ((Nat.cast_le.2 ((G.induce _).ncard_frontier_le_width ρ s)).trans hρ).trans ?_⟩
-    rw [G.connectedRank_induce (G.edgeCut_component v)]
+    rw [G.cycleRank_induce_eq_connectedRankOn (G.edgeCut_component v)
+      (G.connected_induce_component v)]
     have : (Nat.card (G.component v) : ℝ) ≤ Nat.card V := by
       exact_mod_cast Finite.card_subtype_le _
     change _ ≤ (A + η) * G.connectedRankOn (G.component v) + η * Nat.card V + C

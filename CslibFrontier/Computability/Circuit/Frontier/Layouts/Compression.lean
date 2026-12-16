@@ -301,16 +301,16 @@ theorem LayoutBound.of_saturated {d : ℕ} {A : ℝ} (hA : 0 ≤ A)
     (h : ∀ η > 0, ∃ N₀ : ℕ, ∀ (V E : Type) [Finite V] [Finite E] (G : Multigraph V E)
       (Q : G.Compression d), G.toSimpleGraph.Connected → Q.Saturated →
         1 < Nat.card Q.blocks → N₀ < Nat.card Q.blocks →
-        ∃ σ : Layout Q.blocks, (Q.quotient.width σ : ℝ) ≤ (A + η) * G.connectedRank) :
+        ∃ σ : Layout Q.blocks, (Q.quotient.width σ : ℝ) ≤ (A + η) * G.cycleRank) :
     LayoutBound d A := by
   refine LayoutBound.of_natLog (D := d) fun η hη => ?_
   obtain ⟨N₀, hN₀⟩ := h η hη
   refine ⟨d * (N₀ + 1), fun V E _ _ G hG _ hdeg => ?_⟩
   obtain ⟨Q, hQ⟩ := Multigraph.Compression.exists_saturated hdeg
-  have hβ : 0 ≤ (A + η) * G.connectedRank := mul_nonneg (by linarith) (Nat.cast_nonneg _)
+  have hβ : 0 ≤ (A + η) * G.cycleRank := mul_nonneg (by linarith) (Nat.cast_nonneg _)
   -- A layout of the quotient.
   obtain ⟨σ, hσ⟩ : ∃ σ : Layout Q.blocks,
-      (Q.quotient.width σ : ℝ) ≤ (A + η) * G.connectedRank + d * (N₀ + 1) := by
+      (Q.quotient.width σ : ℝ) ≤ (A + η) * G.cycleRank + d * (N₀ + 1) := by
     by_cases hbig : 1 < Nat.card Q.blocks ∧ N₀ < Nat.card Q.blocks
     · obtain ⟨σ, hσ⟩ := hN₀ V E G Q hG hQ hbig.1 hbig.2
       exact ⟨σ, hσ.trans (le_add_of_nonneg_right (by positivity))⟩

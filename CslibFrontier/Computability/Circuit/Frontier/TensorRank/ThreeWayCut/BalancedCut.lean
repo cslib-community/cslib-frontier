@@ -134,7 +134,7 @@ theorem exists_balanced_threeWayCut {ξ : ℝ} (hξ : 0 < ξ) :
             ξ * Nat.card V + C₀) ∧
         (∀ c : Fin 3,
           ((G.edgeCut {v | col v = c} ∩ G.edgeCut {v | col v = c + 1}).ncard : ℝ) ≤
-            2 / 3 * threeWayCapCoefficient * (G.connectedRank : ℝ) + ξ * Nat.card V + C₀) := by
+            2 / 3 * threeWayCapCoefficient * (G.cycleRank : ℝ) + ξ * Nat.card V + C₀) := by
   obtain ⟨q, R, ρ₀, η, M, hρ₀, hρ_lt, hρ, hη, hM1, hcap_le, hslack⟩ :=
     exists_threeWay_params hξ
   set D_blk := vertexOverlap 3 R
@@ -169,7 +169,7 @@ theorem exists_balanced_threeWayCut {ξ : ℝ} (hξ : 0 < ξ) :
     -- Expected pairwise cut bound for each `c : Fin 3`.
     have hexp_cutPair (c : Fin 3) :
         ∑ e : cmp.external, P.real (cutPairEvent Q q R c e) ≤
-          2 / 3 * threeWayCapCoefficient * (G.connectedRank : ℝ) +
+          2 / 3 * threeWayCapCoefficient * (G.cycleRank : ℝ) +
             (ξ / 2 + 16 / (M : ℝ)) * h := by
       set Q12 := Finset.univ.filter fun B : cmp.blocks =>
         1 ≤ (Q.incidenceSet B).ncard ∧ (Q.incidenceSet B).ncard ≤ 2
@@ -183,17 +183,18 @@ theorem exists_balanced_threeWayCut {ξ : ℝ} (hξ : 0 < ξ) :
         rw [le_div_iff₀ (by positivity)]
         dsimp only [h]
         exact_mod_cast (by linarith : Q12.card * M ≤ 8 * Nat.card V)
-      have hQ3 : (Q3.card : ℝ) ≤ 2 * (G.connectedRank : ℝ) + (Q12.card : ℝ) := by
+      have hQ3 : (Q3.card : ℝ) ≤ 2 * (G.cycleRank : ℝ) + (Q12.card : ℝ) := by
         have h12 : (Finset.univ.filter fun B : cmp.blocks => (Q.incidenceSet B).ncard = 1).card ≤
             Q12.card := Finset.card_le_card fun B hB => by
           simp only [Q12, Finset.mem_filter, Finset.mem_univ, true_and] at hB ⊢; omega
         exact_mod_cast (cmp.card_deg_three_le_of_connected hconn).trans
           (Nat.add_le_add_left h12 _)
-      have hβ : (G.connectedRank : ℝ) ≤ 3 * h := by
+      have hβ : (G.cycleRank : ℝ) ≤ 3 * h := by
         have := G.card_le_mul_card hdeg
         dsimp only [h]
-        exact_mod_cast (by unfold Multigraph.connectedRank; omega :
-          G.connectedRank ≤ 3 * Nat.card V)
+        rw [G.cycleRank_eq_card_add_one_sub hconn]
+        exact_mod_cast (by omega :
+          G.cycleRank ≤ 3 * Nat.card V)
       have hcap_nonneg : 0 ≤ capAt ρ₀ := by
         unfold capAt straddleBound
         linarith [mul_nonneg (by positivity : (0 : ℝ) ≤ 3 / (2 * π))
@@ -201,7 +202,7 @@ theorem exists_balanced_threeWayCut {ξ : ℝ} (hξ : 0 < ξ) :
           sqrt_le_one.mpr (show (1 + ρ₀) / 2 ≤ 1 by linarith)]
       have h16 : (ξ / 2 + 16 / (M : ℝ)) * h = ξ / 2 * h + 2 * (8 * h / M) := by ring
       nlinarith only [hcutAny, hQ12, hQ3, hβ, hcap_nonneg, capAt_le_three ρ₀, hcap_le, h16, hξ,
-        Nat.cast_nonneg (α := ℝ) G.connectedRank, Nat.cast_nonneg (α := ℝ) Q12.card]
+        Nat.cast_nonneg (α := ℝ) G.cycleRank, Nat.cast_nonneg (α := ℝ) Q12.card]
     -- Apply `WeightedSecondMoment` to the `6` local block/edge sums.
     set thr : ℝ := η * h
     let aWt (B : cmp.blocks) : ℝ :=

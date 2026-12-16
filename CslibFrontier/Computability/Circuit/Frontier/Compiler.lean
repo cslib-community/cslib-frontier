@@ -586,10 +586,10 @@ connected (as it is for one output), its cycle rank and the number of inputs rea
 add up to at most `(r - 1) s + 1`, where `s` counts the multiary gates (`arity ≥ 2`). -/
 theorem cycleRank_add_ncard_read_le_multiarySize {r : ℕ} (hfan : c.FanInAtMost r)
     (hconn : (graph c).toSimpleGraph.Connected) :
-    (graph c).connectedRank + (network c I Acc).read.ncard ≤ (r - 1) * c.multiarySize + 1 := by
+    (graph c).cycleRank + (network c I Acc).read.ncard ≤ (r - 1) * c.multiarySize + 1 := by
   have h := card_edge_add_ncard_read_le_multiarySize I Acc hfan
   have hV := (graph c).card_le_card_add_one_of_connected hconn
-  unfold Multigraph.connectedRank
+  rw [(graph c).cycleRank_eq_card_add_one_sub hconn]
   omega
 
 /-- **The cycle rank.** For fan-in at most `r`, if the graph is connected (as it is for one
@@ -597,7 +597,7 @@ output), its cycle rank and the number of inputs read by the network add up to a
 `(r - 1) s + 1`, where `s` counts the inner gates. -/
 theorem cycleRank_add_ncard_read_le {r : ℕ} (hfan : c.FanInAtMost r)
     (hconn : (graph c).toSimpleGraph.Connected) :
-    (graph c).connectedRank + (network c I Acc).read.ncard ≤ (r - 1) * c.innerSize + 1 :=
+    (graph c).cycleRank + (network c I Acc).read.ncard ≤ (r - 1) * c.innerSize + 1 :=
   (cycleRank_add_ncard_read_le_multiarySize I Acc hfan hconn).trans
     (Nat.add_le_add_right (Nat.mul_le_mul_left _ c.multiarySize_le_innerSize) 1)
 

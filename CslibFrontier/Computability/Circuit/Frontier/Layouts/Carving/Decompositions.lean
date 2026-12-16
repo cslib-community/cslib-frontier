@@ -845,10 +845,10 @@ when `E` is empty or infinite. -/
 noncomputable def ebranchwidth (G : Multigraph V E) : ℕ∞ :=
   ⨅ D : (Σ n : ℕ, G.BranchDecomposition (Fin n)), (D.2.width : ℕ∞)
 
-/-- Branchwidth of a finite graph. By convention the empty edge set has width zero.
+/-- Branchwidth of a finite-edge graph. By convention the empty edge set has width zero.
 Use `ebranchwidth` to distinguish absence of a finite decomposition from zero width. -/
 @[nolint unusedArguments]
-noncomputable def branchwidth [Finite V] [Finite E] (G : Multigraph V E) : ℕ :=
+noncomputable def branchwidth [Finite E] (G : Multigraph V E) : ℕ :=
   G.ebranchwidth.toNat
 
 theorem ebranchwidth_le_width (G : Multigraph V E) [Fintype ι]
@@ -857,7 +857,7 @@ theorem ebranchwidth_le_width (G : Multigraph V E) [Fintype ι]
   simp
 
 /-- Bound `G.branchwidth` from a `BinTree E` partitioning `Set.univ`. -/
-theorem branchwidth_le_of_binTree [Finite V] [Finite E] (G : Multigraph V E) {t : BinTree E}
+theorem branchwidth_le_of_binTree [Finite E] (G : Multigraph V E) {t : BinTree E}
     (hp : t.IsPartition Set.univ) {k : ℕ} (hk : ∀ A, t.IsSubtreeSet A → (G.middleSet A).ncard ≤ k) :
     G.branchwidth ≤ k := by
   obtain ⟨ι, hfin, D, hD⟩ := t.exists_subcubicLeafTree_of_binTree hp
