@@ -137,8 +137,8 @@ theorem eventually_exists_oneHotSum_listApprox {ε : ℝ} (hε : 0 < ε) (hε4 :
                 ≠ if weight x = s then 1 else 0} : ℝ) ≤ 2 ^ (-(n : ℝ) ^ (ε / 500)) := by
   have hT := tendsto_natCast_atTop_atTop (R := ℝ)
   have e2 : ∀ᶠ X : ℝ in atTop, 4 * C * X ^ (5 / 2 - ε) + 1 ≤ X ^ ((3 : ℕ) : ℝ) :=
-    Real.eventually_mul_rpow_add_le_rpow (by rw [Nat.cast_ofNat]; linarith) (by norm_num) _ _
-  have e3 : ∀ᶠ X : ℝ in atTop, Real.logb 2 X ≤ 102⁻¹ * X ^ (ε / 200) :=
+    Real.eventually_mul_rpow_add_le_rpow (by cast_linarith) (by norm_num) _ _
+  have e3 : ∀ᶠ X : ℝ in atTop, Real.logb 2 X ≤ 108⁻¹ * X ^ (ε / 200) :=
     Real.eventually_logb_le_mul_rpow (by norm_num) (by positivity) (by norm_num)
   have e6 : ∀ᶠ X : ℝ in atTop, 1 * X ^ (ε / 500) + 1 ≤ X ^ (ε / 200) :=
     Real.eventually_mul_rpow_add_le_rpow (by linarith) (by positivity) _ _
@@ -152,13 +152,13 @@ theorem eventually_exists_oneHotSum_listApprox {ε : ℝ} (hε : 0 < ε) (hε4 :
   have hkℓ : (Nat.log 2 n : ℝ) ≤ Real.logb 2 X := hX ▸ Real.natLog_le_logb n 2
   have hn2 : n < 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self one_lt_two n
   obtain ⟨K, hK⟩ : ∃ K, K = (Nat.log 2 n + 1) * 2 := ⟨_, rfl⟩
-  have hK1 : (K : ℝ) + 1 = 2 * Nat.log 2 n + 3 := by rw [hK]; push_cast; ring
+  have hK1 : (K : ℝ) = (Nat.log 2 n + 1) * 2 := by exact_mod_cast hK
   obtain ⟨L, hL⟩ : ∃ L, L = (Nat.log 2 n + 1) * 3 := ⟨_, rfl⟩
   have h4m : 4 * (m : ℝ) + 1 ≤ X ^ 3 := by nlinarith
   have hmL : m < 2 ^ L := by
     rw [hL, pow_mul]
     refine lt_of_lt_of_le ?_ (Nat.pow_le_pow_left hn2.le 3)
-    exact_mod_cast (show (m : ℝ) < (n : ℝ) ^ 3 by rw [← hX]; linarith)
+    exact_mod_cast (show (m : ℝ) < (n : ℝ) ^ 3 by linarith)
   set A := X ^ (ε / 200) with hA
   obtain ⟨r, hr⟩ : ∃ r, r = ⌊A⌋₊ := ⟨_, rfl⟩
   have hr_le : (r : ℝ) ≤ A := hr ▸ Nat.floor_le (Real.rpow_nonneg (by linarith) _)
@@ -177,21 +177,21 @@ theorem eventually_exists_oneHotSum_listApprox {ε : ℝ} (hε : 0 < ε) (hε4 :
     ⟨GaloisField 2 L, inferInstance, Fintype.ofFinite _, by
       rw [Fintype.card_eq_nat_card, GaloisField.card 2 L (by omega)]⟩
   have hm : m ≤ Fintype.card F := hF ▸ hmL.le
+  have hAA : X ^ (ε / 100) = A * A := by
+    rw [hA, ← Real.rpow_add (by linarith)]
+    ring_nf
   refine ⟨Fin (2 * r) → F, Fin (K + 1) → Fin (4 * m + 1), inferInstance, inferInstance,
     inferInstance, listApproxPoly L r K w hm, ?_, ?_, ?_, ?_⟩
   · -- seeds: `2rL ≤ A² = n^(ε/100)`
     rw [Fintype.card_fun, Fintype.card_fin, hF, ← pow_mul, hL, Nat.cast_pow, Nat.cast_ofNat,
-      ← Real.rpow_natCast,
-      show X ^ (ε / 100) = A * A by rw [hA, ← Real.rpow_add (by linarith)]; ring_nf]
+      ← Real.rpow_natCast, hAA]
     refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
     cast_nlinarith [mul_le_mul_of_nonneg_left hr_le (by positivity : (0 : ℝ) ≤ Nat.log 2 n + 1)]
   · -- advice: `(4m + 1)^(K+1) ≤ n^(3(K+1)) ≤ n^(10 log₂ n)`
-    rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_fin]
-    push_cast
+    push_cast [Fintype.card_fun, Fintype.card_fin]
     calc (4 * (m : ℝ) + 1) ^ (K + 1) ≤ (X ^ 3) ^ (K + 1) := pow_le_pow_left₀ (by positivity) h4m _
       _ = X ^ (((3 * (K + 1) : ℕ)) : ℝ) := by rw [Real.rpow_natCast, pow_mul]
-      _ ≤ X ^ (10 * Real.logb 2 X) :=
-        Real.rpow_le_rpow_of_exponent_le hX1 (by cast_linarith)
+      _ ≤ X ^ (10 * Real.logb 2 X) := Real.rpow_le_rpow_of_exponent_le hX1 (by cast_linarith)
   · -- degree: `(K+1) · 2w ≤ D = n^(1-ε/6)`
     intro c a s
     refine (Nat.cast_le.mpr (totalDegree_listApproxPoly_le L r K w hm c a s)).trans ?_
@@ -210,22 +210,19 @@ theorem eventually_exists_oneHotSum_listApprox {ε : ℝ} (hε : 0 < ε) (hε4 :
       exact (hρ.trans hX2).trans (le_mul_of_one_le_left (by positivity) (by linarith))
     refine (dens_listApproxPoly_ne_le L r K hF (by omega) hr1 hm ρ x hx w (by exact_mod_cast
       (by linarith : (0 : ℝ) < w)) hμ).trans ?_
-    set G := X ^ (47 * ε / 600)
-    have hDD : D ^ 2 = A * A * X ^ (2 - ε / 2) * (G * G) := by
+    have hDD : A * A * X ^ (2 - ε / 2) * (A * A) ≤ D ^ 2 := by
       rw [hD, hA, ← Real.rpow_natCast, ← Real.rpow_mul (by linarith),
-        ← Real.rpow_add (by linarith), ← Real.rpow_add (by linarith),
-        ← Real.rpow_add (by linarith), ← Real.rpow_add (by linarith)]
-      ring_nf
-    have hAG : A ≤ G := hA ▸ Real.rpow_le_rpow_of_exponent_le hX1 (by linarith)
+        ← Real.rpow_add (by linarith), ← Real.rpow_add (by linarith), ← Real.rpow_add (by linarith)]
+      exact Real.rpow_le_rpow_of_exponent_le hX1 (by cast_linarith)
     have hM := max_le hρ (Real.one_le_rpow hX1 (by linarith) : (1 : ℝ) ≤ X ^ (2 - ε / 2))
     have hrM := mul_le_mul (mul_self_le_mul_self (Nat.cast_nonneg r) hr_le) hM
       (le_max_of_le_right zero_le_one) (by positivity)
-    have hGK := mul_self_le_mul_self (by positivity) (show 34 * ((K : ℝ) + 1) ≤ G by linarith)
+    have hGK := mul_self_le_mul_self (by positivity) (show 36 * ((K : ℝ) + 1) ≤ A by linarith)
     have hDw := mul_self_le_mul_self hD0 hw4
     have hR : (r : ℝ) ^ 2 * max (#ρ.free : ℝ) 1 / ((w : ℝ) / 3) ^ 2 ≤ 1 / 8 := by
       rw [div_le_iff₀ (by positivity)]
       nlinarith [mul_le_mul hGK hrM
-        (mul_nonneg (mul_self_nonneg _) (le_max_of_le_right zero_le_one)) (mul_self_nonneg G),
+        (mul_nonneg (mul_self_nonneg _) (le_max_of_le_right zero_le_one)) (mul_self_nonneg A),
         pow_pos (by positivity : (0 : ℝ) < K + 1) 2]
     have h2r : (r : ℝ) + 1 ≤ 2 ^ r := by exact_mod_cast r.lt_two_pow_self
     calc ((K : ℝ) + 1) * (r * ((r : ℝ) ^ 2 * max (#ρ.free : ℝ) 1 / ((w : ℝ) / 3) ^ 2) ^ r)
