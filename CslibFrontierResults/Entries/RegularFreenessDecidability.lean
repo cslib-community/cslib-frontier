@@ -26,9 +26,6 @@ register_result "regular-prefix-suffix-infix-decidability" where
     Cslib.Language.isSuffixFree_accepts_iff,
     Cslib.Language.isInfixFree_accepts_iff
   ]
-  corollaries := [
-    DFA.evalFrom_inter_self
-  ]
   review := .recorded
   scope := "For any Mathlib DFA M over a finite alphabet with finitely many states, decidable \
     state equality and decidable acceptance, the properties IsPrefixFree, IsSuffixFree and \
@@ -36,7 +33,7 @@ register_result "regular-prefix-suffix-infix-decidability" where
     product M.inter M, and the computable instances \
     Cslib.Language.instDecidableIsPrefixFreeAccepts, instDecidableIsSuffixFreeAccepts and \
     instDecidableIsInfixFreeAccepts decide them using the reachable-state computation of \
-    DFA.reachSet. The table's prefix-code row states the condition as emptiness of L ∩ LX⁺; the \
+    DFA.reachFinset. The table's prefix-code row states the condition as emptiness of L ∩ LX⁺; the \
     formalization uses an equivalent state-reachability condition and does not construct an \
     automaton for L ∩ LX⁺. The undecidability entries of the table for linear languages are not \
     formalized. The language may contain the empty word, which the table excludes by assuming \

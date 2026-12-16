@@ -21,22 +21,13 @@ register_result "regular-code-decidability" where
       theorem := "Theorem 3.2 (case η = *)",
       locator := "Vol. 1, Ch. 8, §3, p. 527" }
   ]
-  theorems := [
-    Cslib.Language.isUniquelyDecodable_accepts_iff,
-    DFA.exists_mem_accepts_iff_reachSet
-  ]
-  corollaries := [
-    Cslib.Language.mem_accepts_cutDFA,
-    Cslib.Language.encodeCuts_injective,
-    DFA.exists_mem_accepts_length_lt,
-    DFA.mem_reachSet
-  ]
+  theorems := [Cslib.Language.isUniquelyDecodable_accepts_iff]
   review := .recorded
   scope := "For any Mathlib DFA M over a finite alphabet with finitely many states, decidable \
     state equality and decidable acceptance, InformationTheory.IsUniquelyDecodable M.accepts \
     holds iff M.start is not accepting and the product automaton pairDFA M, which reads two \
     cut-marked factorizations of one word and records whether they differ, accepts nothing; \
-    nonemptiness is decided by the reachable-state computation DFA.reachSet, giving the \
+    nonemptiness is decided by the reachable-state computation DFA.reachFinset, giving the \
     computable instance Cslib.Language.instDecidableIsUniquelyDecodableAccepts. Covers \
     unrestricted concatenation (*-codes) only; the ω- and bi-infinite cases of the theorem are \
     not formalized. The language may contain the empty word, which the theorem excludes by \

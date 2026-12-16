@@ -19,7 +19,7 @@ register_result "regular-bifix-outfix-decidability" where
   sources := [
     { paper := JurgensenKonstantinidis1997,
       theorem := "Table 9.1 (bifix and outfix rows, regular languages)",
-      locator := "Section 9, p. 576" }
+      locator := "Vol. 1, Ch. 8, §9, p. 576" }
   ]
   theorems := [
     Cslib.Language.isOutfixFree_accepts_iff
@@ -30,5 +30,6 @@ register_result "regular-bifix-outfix-decidability" where
     `Cslib.Language.instDecidableIsBiprefixAccepts` and \
     `Cslib.Language.instDecidableIsOutfixFreeAccepts` for `IsBiprefix M.accepts` and \
     `IsOutfixFree M.accepts`, the latter through the automaton characterization \
-    `isOutfixFree_accepts_iff` by reachability in `M` and in `M.inter M`. Regular languages are \
-    represented by DFAs; translating other descriptions is not covered."
+    `isOutfixFree_accepts_iff` by reachability in `M` and in `M.inter M`. Both Lean predicates \
+    admit the singleton empty-word language. The table assumes `L ⊆ X⁺`, which corresponds to \
+    `M.start ∉ M.accept`. The two entries covered here concern decidability for DFA inputs."

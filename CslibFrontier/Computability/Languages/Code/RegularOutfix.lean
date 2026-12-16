@@ -15,15 +15,27 @@ public import CslibFrontier.Computability.Languages.Code.RegularFreeness
 Table 9.1 of Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, §9, p. 576] lists the
 classes of bifix codes and outfix codes as decidable for regular languages. For a finite DFA `M`
 over a finite alphabet this module decides whether `M.accepts` is biprefix (from the prefix and
-suffix procedures of `RegularFreeness`) and whether it is outfix-free.
+suffix decision procedures) and whether it is outfix-free. Both predicates admit `{[]}`.
+The table's convention of codes in `X⁺` additionally requires `M.start ∉ M.accept`.
 
 `M.accepts` fails to be outfix-free exactly when it contains words `u w` and `u v w` with `v`
 nonempty. In automaton terms: from a state `p` reachable from the start state, some nonempty word
 leads to a state `q` such that a common word `w` leads both `p` and `q` to accepting states
 (`isOutfixFree_accepts_iff`).
+
+## Main results
+
+* `Cslib.Language.isOutfixFree_accepts_iff`: the product-automaton characterization.
+* `Cslib.Language.instDecidableIsBiprefixAccepts` and
+  `Cslib.Language.instDecidableIsOutfixFreeAccepts`: the two decision procedures.
+
+## References
+
+* [H. Jürgensen, S. Konstantinidis, *Codes*][JurgensenKonstantinidis1997], in *Handbook of Formal
+  Languages*, Vol. 1, Ch. 8, pp. 511–607, 1997.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Language
 
@@ -39,7 +51,7 @@ theorem isOutfixFree_accepts_iff :
       ¬(M.inter M).ReachesFrom (p, q) (fun s => s.1 ∈ M.accept ∧ s.2 ∈ M.accept) := by
   constructor
   · rintro h _ ⟨u, rfl⟩ a _ ⟨v, rfl⟩ ⟨w, hw⟩
-    rw [evalFrom_inter_self] at hw
+    rw [evalFrom_inter] at hw
     have hx : u ++ w ∈ M.accepts := by
       rw [mem_accepts, eval, evalFrom_of_append]
       exact hw.1
@@ -57,19 +69,19 @@ theorem isOutfixFree_accepts_iff :
       rw [eval, evalFrom_of_append] at hx
       rw [eval, evalFrom_of_append, evalFrom_of_append, evalFrom_cons] at hy
       refine (h _ ⟨u, rfl⟩ a _ ⟨v, rfl⟩ ⟨w, ?_⟩).elim
-      rw [evalFrom_inter_self]
+      rw [evalFrom_inter]
       exact ⟨hx, hy⟩
 
 variable [Fintype α] [Fintype σ] [DecidableEq σ] [DecidablePred (· ∈ M.accept)]
 
 /-- **[JurgensenKonstantinidis1997, Table 9.1]** It is decidable whether a regular language is a
-bifix (biprefix) code. -/
+biprefix language. The predicate admits `{[]}`. -/
 instance instDecidableIsBiprefixAccepts : Decidable (IsBiprefix M.accepts) :=
   instDecidableAnd (dp := instDecidableIsPrefixFreeAccepts M)
     (dq := instDecidableIsSuffixFreeAccepts M)
 
 /-- **[JurgensenKonstantinidis1997, Table 9.1]** It is decidable whether a regular language is
-an outfix code (outfix-free). -/
+outfix-free. The predicate admits `{[]}`. -/
 instance instDecidableIsOutfixFreeAccepts : Decidable (IsOutfixFree M.accepts) :=
   decidable_of_iff _ (isOutfixFree_accepts_iff M).symm
 
