@@ -43,8 +43,9 @@ yields the basic closure rules for `NSUBEXP` mirroring those for `NP`:
 
 * `Cslib.Complexity.mem_NSUBEXP_of_guard`: guarding a problem in `NSUBEXP` by a polynomial-time
   Boolean test.
-* `Cslib.Complexity.PolyTimeCTTReducible.mem_NSUBEXP`: closure under polynomial-time conjunctive
-  truth-table reductions.
+* `Cslib.Complexity.PolyTimeCTTReducible.mem_NSUBEXP` and
+  `Cslib.Complexity.PolyTimeReducible.mem_NSUBEXP`: closure under polynomial-time
+  conjunctive truth-table and many-one reductions.
 * `Cslib.Complexity.mem_NSUBEXP_setOf_exists_mem`: closure under polynomially bounded existential
   quantification over a decoded witness type.
 * `Cslib.Complexity.mem_NSUBEXP_of_NP_subexp_witness`: projecting an `NP` witness relation whose
@@ -54,9 +55,12 @@ yields the basic closure rules for `NSUBEXP` mirroring those for `NP`:
 
 ## Main results
 
+* `Cslib.Complexity.eventually_mul_ceil_rpow_add_le_ceil_rpow`: affine bounds on `⌈n ^ α⌉₊` are
+  eventually dominated by `⌈n ^ ε⌉₊` for `α < ε` and `0 < ε`.
 * `Cslib.Complexity.mem_NSUBEXP_of_guard`: guarded `NSUBEXP` membership.
-* `Cslib.Complexity.PolyTimeCTTReducible.mem_NSUBEXP`: `NSUBEXP` is closed under polynomial-time
-  conjunctive truth-table reductions.
+* `Cslib.Complexity.PolyTimeCTTReducible.mem_NSUBEXP` and
+  `Cslib.Complexity.PolyTimeReducible.mem_NSUBEXP`: `NSUBEXP` is closed under polynomial-time
+  conjunctive truth-table and many-one reductions.
 * `Cslib.Complexity.mem_NSUBEXP_setOf_exists_mem`: `NSUBEXP` is closed under polynomially bounded
   existential quantification.
 * `Cslib.Complexity.mem_NSUBEXP_of_NP_subexp_witness`: `NP` relations with subexponential decoded
@@ -76,7 +80,9 @@ private theorem mul_two_pow_le (k e : ℕ) : k * 2 ^ e ≤ 2 ^ (e + k) := calc
   k * 2 ^ e ≤ 2 ^ k * 2 ^ e := Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le
   _ = 2 ^ (e + k) := by rw [← pow_add, add_comm]
 
-private theorem eventually_mul_ceil_rpow_add_le_ceil_rpow
+/-- For `α < ε` with `0 < ε`, any affine multiple `M * ⌈n ^ α⌉₊ + K` is eventually at most
+`⌈n ^ ε⌉₊`. -/
+theorem eventually_mul_ceil_rpow_add_le_ceil_rpow
     {α ε : ℝ} (hαε : α < ε) (hε : 0 < ε) (M K : ℕ) :
     ∀ᶠ n : ℕ in atTop, M * ⌈(n : ℝ) ^ α⌉₊ + K ≤ ⌈(n : ℝ) ^ ε⌉₊ := by
   filter_upwards [tendsto_natCast_atTop_atTop.eventually
@@ -563,5 +569,11 @@ accepted immediately, and valid encodings are checked with the verifier for `B�
 theorem compl_image_mem_NSUBEXP {β : Type} {encB : β ↪ List Bool} (D : Decoder encB) {B : Set β}
     (hB : Bᶜ ∈ NSUBEXP encB) : (encB '' B)ᶜ ∈ NSUBEXP encBits :=
   image_mem_NSUBEXP_aux D false hB
+
+/-- **`NSUBEXP` is closed under polynomial-time many-one reductions.** -/
+theorem PolyTimeReducible.mem_NSUBEXP {α β : Type} {encA : α ↪ List Bool}
+    {encB : β ↪ List Bool} {L : Set α} {B : Set β} (h : PolyTimeReducible encA encB L B)
+    (hB : B ∈ NSUBEXP encB) : L ∈ NSUBEXP encA :=
+  h.polyTimeCTTReducible.mem_NSUBEXP hB
 
 end Cslib.Complexity

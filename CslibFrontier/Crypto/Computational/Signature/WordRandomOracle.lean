@@ -816,6 +816,41 @@ private theorem capRawWord_eq_self {α : Type} {q : ℕ} {p : OracleComp RawWord
       exact congrArg (PFunctor.FreeM.liftBind req)
         (funext fun ans => ih ans (by simpa using hcont ans))
 
+/-- Interpreting a raw-word computation under a query-capped pure step handler that increments
+`used s` by `1` per handled query agrees with interpreting the uncapped step handler on
+`capRawWord (q - used st) p`. -/
+theorem run_interpret_capStep_eq_capRawWord {S α : Type} {m : Type → Type} [Monad m] [LawfulMonad m]
+    (used : S → ℕ) (step : Bool × List Bool → S → List Bool × S)
+    (hused : ∀ req s, used (step req s).2 = used s + 1)
+    (q : ℕ) (p : OracleComp RawWordSpec α) (st : S) :
+    (OracleComp.interpret (m := StateT S m)
+        (fun req s => pure (if used s < q then step req s else ([], s))) p).run st =
+      (OracleComp.interpret (m := StateT S m)
+        (fun req s => pure (step req s)) (capRawWord (q - used st) p)).run st := by
+  induction p generalizing st with
+  | pure a => rfl
+  | liftBind req cont ih =>
+    have hql : ∀ (r : Bool × List Bool) (k : List Bool → OracleComp RawWordSpec α),
+        (PFunctor.FreeM.liftBind r k : OracleComp RawWordSpec α) = OracleComp.query r >>= k :=
+      fun _ _ => rfl
+    by_cases hlt : used st < q
+    · have hsub : q - used st = (q - (used st + 1)) + 1 := by omega
+      have hhead : (if used st < q then step req st else ([], st)) = step req st :=
+        ite_eq_left_of_eq_true _ _ (eq_true hlt)
+      rw [hsub, capRawWord, hql, hql]
+      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind]
+      dsimp only [StateT.run]
+      rw [hhead, pure_bind, pure_bind, ← hused req st]
+      exact ih _ _
+    · have hzero : q - used st = 0 := by omega
+      have hhead : (if used st < q then step req st else ([], st)) = ([], st) :=
+        ite_eq_right_of_eq_false _ _ (eq_false hlt)
+      rw [hzero, capRawWord, hql]
+      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind]
+      dsimp only [StateT.run]
+      rw [hhead, pure_bind, ← hzero]
+      exact ih [] st
+
 /-- Interpreting saved-coin replay through a sum handler drops the unused private-sampling branch
 and interprets the raw-call replay directly through the external handler. -/
 theorem interpret_sumHandler_runCoins {k : ℕ} {Control : Type}
@@ -839,27 +874,6 @@ theorem interpret_sumHandler_runCoins {k : ℕ} {Control : Type}
   congr 1 with q
   exact ProbOracleComp.interpret_query left right q
 
-private theorem runWith_machine_runOracle_eq_bind_runCoins {k : ℕ} {Control State : Type}
-    (machine : MultiTapePTM k Bool Control Bool)
-    (oracle : Bool × List Bool → StateT State PMF (List Bool))
-    (clock : ℕ) (input : List Bool) (s : State) :
-    ProbOracleComp.runWith oracle (machine.runOracle clock input) s =
-      (BitString.uniformList clock).bind fun coins =>
-        (OracleComp.interpret oracle (machine.runCoins (fun op word =>
-          OracleComp.query (spec := RawWordSpec) (op, word)) coins input)).run s := by
-  have hc := machine.run_interpret_runConfigFrom_eq_coins
-    (ProbOracleComp.sample (ProbComp.uniform Bool))
-    (fun op word => ProbOracleComp.query (op, word))
-    (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) oracle)
-    (fun _ => by simp only [ProbOracleComp.run_interpret_sample, ProbComp.eval_uniform])
-    clock (machine.initialConfig input) s
-  have hout := congrArg (PMF.map (fun result => (result.1.tapes.output, result.2))) hc
-  simp_rw [← interpret_sumHandler_runCoins machine (fun n => StateT.lift (ProbComp.unifOracle n))
-    oracle]
-  simpa only [ProbOracleComp.runWith_eq_run_interpret, MultiTapePTM.runOracle, MultiTapePTM.run,
-    MultiTapePTM.runFrom, runCoins, runFromCoins, OracleComp.interpret_map, StateT.run_map,
-    PMF.monad_map_eq_map, PMF.map_bind, pmf_norm] using hout
-
 private theorem runWith_eq_bind_capRawWord {k : ℕ} {Control : Type}
     (machine : MultiTapePTM k Bool Control Bool)
     {adv : FunctionOracleComp Bool (List Bool × List Bool)} {input : List Bool} {clock q : ℕ}
@@ -873,7 +887,8 @@ private theorem runWith_eq_bind_capRawWord {k : ℕ} {Control : Type}
         (OracleComp.interpret oracle (capRawWord q
           (machine.runCoins (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
             coins input))).run s := by
-  rw [hadv State oracle s, runWith_machine_runOracle_eq_bind_runCoins]
+  rw [hadv State oracle s, machine.runOracle_eq_bind_runCoins]
+  simp only [ProbOracleComp.runWith_eq_run_interpret, interpret_sumHandler_runCoins]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun coins hmem => ?_
   have hprob_q : ProbOracleComp.IsQueryBounded
       (machine.runCoins (fun op word => ProbOracleComp.query (spec := RawWordSpec) (op, word))
@@ -883,11 +898,8 @@ private theorem runWith_eq_bind_capRawWord {k : ℕ} {Control : Type}
     have hmem' : (result, ts', tr) ∈ (ProbOracleComp.runWith (OracleComp.withTranscript toracle)
         ((encProd encBits encBits) <$> adv) (ts, [])).support := by
       rw [hadv (TState × OracleComp.Transcript RawWordSpec) (OracleComp.withTranscript toracle)
-          (ts, []),
-        runWith_machine_runOracle_eq_bind_runCoins, PMF.mem_support_bind_iff]
-      refine ⟨coins, hmem, ?_⟩
-      rw [ProbOracleComp.runWith_eq_run_interpret] at htr
-      rwa [interpret_sumHandler_runCoins] at htr
+          (ts, []), machine.runOracle_eq_bind_runCoins, PMF.mem_support_bind_iff]
+      exact ⟨coins, hmem, htr⟩
     exact ProbOracleComp.IsQueryBounded.length_transcript_le
       ((OracleComp.isCostBounded_map_iff _ _ _).mpr hq) toracle hmem'
   have hcap : capRawWord q (machine.runCoins (fun op word =>
