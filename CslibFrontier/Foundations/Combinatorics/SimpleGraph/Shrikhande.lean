@@ -24,20 +24,31 @@ This file defines the `4 × 4` rook graph `SimpleGraph.rookGraph` (`L₂(4)`) an
 graph `SimpleGraph.shrikhandeGraph` ([Shrikhande1959]), proves that both are strongly regular
 graphs with parameters `SRG(16, 6, 2, 2)`, and formalizes their Weisfeiler–Leman (`k-WL`)
 equivalence/separation profile ([CaiFurerImmerman1992]) together with the induced lattice
-non-isometry of their `13 I + A` Gram matrices:
+non-isometry of their `13 I + A` Gram matrices.
 
-* **General `2-WL` indistinguishability of strongly regular graphs:** Any two strongly regular
-  graphs `G`, `H` sharing the same `(v, k, λ, μ)` parameters agree identically on `2-WL` tuple
-  colors (`SimpleGraph.isStronglyRegular_wlColoring_two_eq`) and histograms
-  (`SimpleGraph.isStronglyRegular_wlHistogram_two_eq`) in every round `n : ℕ`. Specializing to
-  `SRG(16, 6, 2, 2)` yields `rookGraph.wlHistogram 2 n = shrikhandeGraph.wlHistogram 2 n` for
-  all `n`.
-* **`K_4` / `3-WL` separation and non-isomorphism:** `rookGraph` contains exactly `8` copies of
-  `K_4` (the `4` rows and `4` columns, `(rookGraph.cliqueFinset 4).card = 8`), whereas
-  `shrikhandeGraph` is `K_4`-free (`shrikhandeGraph.CliqueFree 4`) because the neighborhood of
-  `0` is a triangle-free `6`-cycle. Consequently, `3-WL` separates them at round `1`
-  (`rookGraph.wlHistogram 3 1 ≠ shrikhandeGraph.wlHistogram 3 1`), yielding non-isomorphism and
-  non-equivalence of their `13 I + A` positive-definite integer Gram lattices.
+## Main definitions
+
+* `SimpleGraph.rookGraph`: the `4 × 4` rook graph on `Fin 4 × Fin 4`.
+* `SimpleGraph.shrikhandeDiffs`, `SimpleGraph.shrikhandeGraph`: the difference set
+  `{±(1, 0), ±(0, 1), ±(1, 1)}` and resulting Cayley graph on `ZMod 4 × ZMod 4`.
+
+## Main results
+
+* `SimpleGraph.isStronglyRegular_rookGraph`, `SimpleGraph.isStronglyRegular_shrikhandeGraph`:
+  both graphs are strongly regular with parameters `SRG(16, 6, 2, 2)`.
+* `SimpleGraph.isStronglyRegular_wlColoring_two_eq`,
+  `SimpleGraph.isStronglyRegular_wlHistogram_two_eq`,
+  `SimpleGraph.rookGraph_wlHistogram_two_eq_shrikhandeGraph`: any two strongly regular graphs
+  sharing `(v, k, λ, μ)` agree on `2-WL` tuple colors and histograms in every round `n`, so
+  `rookGraph.wlHistogram 2 n = shrikhandeGraph.wlHistogram 2 n`.
+* `SimpleGraph.card_cliqueFinset_rookGraph_four`, `SimpleGraph.shrikhandeGraph_cliqueFree_four`:
+  `rookGraph` has `8` copies of `K_4`, whereas `shrikhandeGraph` is `K_4`-free.
+* `SimpleGraph.rookGraph_wlHistogram_three_one_ne_shrikhandeGraph`,
+  `SimpleGraph.isEmpty_iso_rookGraph_shrikhandeGraph`: round-`1` `3-WL` separation and
+  non-isomorphism of `rookGraph` and `shrikhandeGraph`.
+* `SimpleGraph.posDef_latticeGram_thirteen_rook_and_shrikhande`,
+  `SimpleGraph.not_exists_gramIsometry_thirteen_rookGraph_shrikhandeGraph`: positive definiteness
+  and non-isometry of their `13 I + A` integer Gram lattices.
 
 ## References
 
@@ -107,40 +118,24 @@ private theorem shrikhandeGraph_adj_sub (u v x : ZMod 4 × ZMod 4) :
   change (v - x) - (u - x) ∈ shrikhandeDiffs ↔ v - u ∈ shrikhandeDiffs
   rw [sub_sub_sub_cancel_right]
 
+private theorem card_filter_subRight (u : ZMod 4 × ZMod 4)
+    (p q : ZMod 4 × ZMod 4 → Prop) [DecidablePred p] [DecidablePred q]
+    (hpq : ∀ y, p y ↔ q (y - u)) :
+    (Finset.univ.filter p).card = (Finset.univ.filter q).card := by
+  simp only [Finset.card_filter, hpq]
+  exact Fintype.sum_equiv (Equiv.subRight u) _ _ fun _ => rfl
+
 private theorem shrikhandeGraph_filter_card_eq_zero (u : ZMod 4 × ZMod 4) :
     (Finset.univ.filter (shrikhandeGraph.Adj u)).card =
-      (Finset.univ.filter (shrikhandeGraph.Adj 0)).card := by
-  refine Finset.card_bij (fun y _ => y - u) ?_ ?_ ?_
-  · intro y hy
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hy ⊢
-    simpa only [sub_self] using (shrikhandeGraph_adj_sub u y u).2 hy
-  · intro a _ b _ h
-    exact sub_left_inj.1 h
-  · intro z hz
-    refine ⟨z + u, ?_, add_sub_cancel_right z u⟩
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hz ⊢
-    have h1 := (shrikhandeGraph_adj_sub u (z + u) u).1
-    rw [sub_self, add_sub_cancel_right] at h1
-    exact h1 hz
+      (Finset.univ.filter (shrikhandeGraph.Adj 0)).card :=
+  card_filter_subRight u _ _ fun y => by
+    simpa only [sub_self] using (shrikhandeGraph_adj_sub u y u).symm
 
 private theorem shrikhandeGraph_commonNeighborCard_eq_zero (u w : ZMod 4 × ZMod 4) :
     commonNeighborCard shrikhandeGraph u w =
-      commonNeighborCard shrikhandeGraph 0 (w - u) := by
-  refine Finset.card_bij (fun y _ => y - u) ?_ ?_ ?_
-  · intro y hy
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hy ⊢
-    exact ⟨by simpa only [sub_self] using (shrikhandeGraph_adj_sub u y u).2 hy.1,
-      (shrikhandeGraph_adj_sub w y u).2 hy.2⟩
-  · intro a _ b _ h
-    exact sub_left_inj.1 h
-  · intro z hz
-    refine ⟨z + u, ?_, add_sub_cancel_right z u⟩
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hz ⊢
-    have h1 := (shrikhandeGraph_adj_sub u (z + u) u).1
-    rw [sub_self, add_sub_cancel_right] at h1
-    have h2 := (shrikhandeGraph_adj_sub w (z + u) u).1
-    rw [add_sub_cancel_right] at h2
-    exact ⟨h1 hz.1, h2 hz.2⟩
+      commonNeighborCard shrikhandeGraph 0 (w - u) :=
+  card_filter_subRight u _ _ fun y => by
+    simp only [← shrikhandeGraph_adj_sub u y u, ← shrikhandeGraph_adj_sub w y u, sub_self]
 
 /-- `rookGraph` is strongly regular with parameters `SRG(16, 6, 2, 2)`. -/
 theorem isStronglyRegular_rookGraph : IsStronglyRegular rookGraph 16 6 2 2 where
@@ -194,233 +189,186 @@ private def srgRelCount (v k lam mu : ℕ) (same adj : Bool) (b : Bool × Bool �
 
 private theorem srg_inter_card {V : Type*} [Fintype V] [DecidableEq V]
     {G : SimpleGraph V} [DecidableRel G.Adj] {v k lam mu : ℕ}
-    (hG : IsStronglyRegular G v k lam mu) (u : Fin 2 → V) :
-    (Finset.univ.filter (fun x => G.Adj (u 0) x ∧ G.Adj (u 1) x)).card =
-      if decide (u 0 = u 1) then k else if decide (G.Adj (u 0) (u 1)) then lam else mu := by
-  by_cases h01 : u 0 = u 1
-  · simp only [h01, decide_true, ↓reduceIte, and_self]
-    simpa only [← degree_eq_card_filter_univ] using hG.regular (u 1)
-  · by_cases hadj : G.Adj (u 0) (u 1)
-    · simp only [h01, decide_false, Bool.false_eq_true, ↓reduceIte, hadj, decide_true]
-      exact hG.adj_common (u 0) (u 1) hadj
-    · simp only [h01, decide_false, Bool.false_eq_true, ↓reduceIte, hadj]
-      exact hG.nonadj_common (u 0) (u 1) h01 hadj
+    (hG : IsStronglyRegular G v k lam mu) (a b : V) :
+    (G.neighborFinset a ∩ G.neighborFinset b).card =
+      if a = b then k else if G.Adj a b then lam else mu := by
+  rw [← Cslib.Combinatorics.MooreAndFriendship.commonNeighborCard_eq_card_inter]
+  by_cases hab : a = b
+  · subst hab
+    simp only [↓reduceIte, Cslib.Combinatorics.MooreAndFriendship.commonNeighborCard_eq_card_inter,
+      Finset.inter_self, G.card_neighborFinset_eq_degree, hG.regular a]
+  · by_cases hadj : G.Adj a b
+    · simp only [hab, ↓reduceIte, hadj, hG.adj_common a b hadj]
+    · simp only [hab, ↓reduceIte, hadj, hG.nonadj_common a b hab hadj]
 
 private theorem srg_onlyLeft_card {V : Type*} [Fintype V] [DecidableEq V]
     {G : SimpleGraph V} [DecidableRel G.Adj] {v k lam mu : ℕ}
     (hG : IsStronglyRegular G v k lam mu) (a b : V) :
     (Finset.univ.filter (fun x => x ≠ b ∧ G.Adj a x ∧ ¬ G.Adj b x)).card =
-      if decide (a = b) then 0 else if decide (G.Adj a b) then k - lam - 1 else k - mu := by
-  let A := Finset.univ.filter (G.Adj a)
-  let B := Finset.univ.filter (G.Adj b)
-  have hA : A.card = k := by rw [← degree_eq_card_filter_univ]; exact hG.regular a
-  have hAB : (A ∩ B).card =
-      if decide (a = b) then k else if decide (G.Adj a b) then lam else mu := by
-    have heq : A ∩ B =
-        Finset.univ.filter (fun x => G.Adj (![a, b] 0) x ∧ G.Adj (![a, b] 1) x) := by
-      ext x
-      simp only [A, B, Finset.mem_inter, Finset.mem_filter, Finset.mem_univ, true_and]
-      rfl
-    rw [heq]
-    exact srg_inter_card hG ![a, b]
+      if a = b then 0 else if G.Adj a b then k - lam - 1 else k - mu := by
+  have heq : Finset.univ.filter (fun x => x ≠ b ∧ G.Adj a x ∧ ¬ G.Adj b x) =
+      (G.neighborFinset a \ G.neighborFinset b).erase b := Finset.ext fun x => by
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_erase, Finset.mem_sdiff,
+      G.mem_neighborFinset]
+  have hsdiff := Finset.card_sdiff_add_card_inter (G.neighborFinset a) (G.neighborFinset b)
+  rw [G.card_neighborFinset_eq_degree, hG.regular a, srg_inter_card hG a b] at hsdiff
+  rw [heq]
   by_cases hab : a = b
   · subst hab
-    simp only [decide_true, ↓reduceIte, Finset.card_eq_zero]
-    ext x
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty, iff_false]
-    rintro ⟨_, h1, h2⟩
-    exact h2 h1
-  · have hdisj : Disjoint (A \ B) (A ∩ B) := Finset.disjoint_left.2 fun _ hx hy =>
-      (Finset.mem_sdiff.1 hx).2 (Finset.mem_inter.1 hy).2
-    have hunion : (A \ B) ∪ (A ∩ B) = A := Finset.sdiff_union_inter A B
-    have hcard_sdiff : (A \ B).card = A.card - (A ∩ B).card := by
-      have h := Finset.card_union_of_disjoint hdisj
-      rw [hunion] at h
+    simp only [sdiff_self, Finset.bot_eq_empty, Finset.erase_empty, Finset.card_empty, ↓reduceIte]
+  · by_cases hadj : G.Adj a b
+    · have hb : b ∈ G.neighborFinset a \ G.neighborFinset b := Finset.mem_sdiff.2
+        ⟨(G.mem_neighborFinset a b).2 hadj, G.notMem_neighborFinset_self b⟩
+      rw [Finset.card_erase_of_mem hb]
+      simp only [hab, ↓reduceIte, hadj] at hsdiff ⊢
       omega
-    by_cases hadj : G.Adj a b
-    · have hbmem : b ∈ A \ B := by
-        simp only [A, B, Finset.mem_sdiff, Finset.mem_filter, Finset.mem_univ, true_and]
-        exact ⟨hadj, G.loopless.irrefl b⟩
-      have heq : Finset.univ.filter (fun x => x ≠ b ∧ G.Adj a x ∧ ¬ G.Adj b x) =
-          (A \ B).erase b := by
-        ext x
-        simp only [A, B, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_erase,
-          Finset.mem_sdiff]
-      rw [heq, Finset.card_erase_of_mem hbmem, hcard_sdiff, hA, hAB]
-      simp only [hab, decide_false, Bool.false_eq_true, ↓reduceIte, hadj, decide_true]
-    · have heq : Finset.univ.filter (fun x => x ≠ b ∧ G.Adj a x ∧ ¬ G.Adj b x) = A \ B := by
-        ext x
-        simp only [A, B, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_sdiff]
-        exact ⟨fun h => ⟨h.2.1, h.2.2⟩, fun ⟨h1, h2⟩ => ⟨fun he => hadj (he ▸ h1), h1, h2⟩⟩
-      rw [heq, hcard_sdiff, hA, hAB]
-      simp only [hab, decide_false, Bool.false_eq_true, ↓reduceIte, hadj, Bool.false_eq_true]
+    · have hb : b ∉ G.neighborFinset a \ G.neighborFinset b := fun h =>
+        hadj ((G.mem_neighborFinset a b).1 (Finset.mem_sdiff.1 h).1)
+      rw [Finset.erase_eq_self.2 hb]
+      simp only [hab, ↓reduceIte, hadj] at hsdiff ⊢
+      omega
 
-private theorem srg_none_card {V : Type*} [Fintype V] [DecidableEq V]
+private theorem card_filter_eq_ite {V : Type*} [Fintype V] {P : V → Prop} [DecidablePred P]
+    (a : V) (ha : ∀ x, P x → x = a) :
+    (Finset.univ.filter P).card = if P a then 1 else 0 := by
+  by_cases h : P a
+  · have : Finset.univ.filter P = {a} := Finset.ext fun x => by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
+      exact ⟨ha x, fun hx => hx ▸ h⟩
+    simp only [this, Finset.card_singleton, h, ↓reduceIte]
+  · have : Finset.univ.filter P = ∅ := Finset.ext fun x => by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty, iff_false]
+      exact fun hx => h (ha x hx ▸ hx)
+    simp only [this, Finset.card_empty, h, ↓reduceIte]
+
+private theorem card_filter_pairRel_ne {V : Type*} [Fintype V] [DecidableEq V]
     {G : SimpleGraph V} [DecidableRel G.Adj] {v k lam mu : ℕ}
-    (hG : IsStronglyRegular G v k lam mu) (u : Fin 2 → V) :
-    (Finset.univ.filter
-        (fun x => x ≠ u 0 ∧ x ≠ u 1 ∧ ¬ G.Adj (u 0) x ∧ ¬ G.Adj (u 1) x)).card =
-      if decide (u 0 = u 1) then v - (k + 1)
-      else if decide (G.Adj (u 0) (u 1)) then v - (2 * k - lam)
-      else v - (2 + (2 * k - mu)) := by
-  let A := Finset.univ.filter (G.Adj (u 0))
-  let B := Finset.univ.filter (G.Adj (u 1))
-  let S : Finset V := {u 0, u 1} ∪ (A ∪ B)
-  have hcomp : Finset.univ.filter
-      (fun x => x ≠ u 0 ∧ x ≠ u 1 ∧ ¬ G.Adj (u 0) x ∧ ¬ G.Adj (u 1) x) = Finset.univ \ S := by
-    ext x
-    simp only [S, A, B, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_sdiff,
-      Finset.mem_union, Finset.mem_insert, Finset.mem_singleton]
-    tauto
-  rw [hcomp, Finset.card_sdiff, Finset.inter_univ, Finset.card_univ, hG.card_eq]
-  have hA : A.card = k := (G.degree_eq_card_filter_univ (u 0)).symm.trans (hG.regular (u 0))
-  have hB : B.card = k := (G.degree_eq_card_filter_univ (u 1)).symm.trans (hG.regular (u 1))
-  have hAB : (A ∩ B).card =
-      if decide (u 0 = u 1) then k else if decide (G.Adj (u 0) (u 1)) then lam else mu := by
-    have heq : A ∩ B = Finset.univ.filter (fun x => G.Adj (u 0) x ∧ G.Adj (u 1) x) := by
-      ext x
-      simp only [A, B, Finset.mem_inter, Finset.mem_filter, Finset.mem_univ, true_and]
-    rw [heq]
-    exact srg_inter_card hG u
-  have hAuB : (A ∪ B).card = A.card + B.card - (A ∩ B).card := by
-    have h := Finset.card_union_add_card_inter A B
-    omega
-  by_cases h01 : u 0 = u 1
-  · have hS : S = insert (u 0) A := by
-      ext x
-      simp only [S, A, B, h01, Finset.mem_union, Finset.mem_insert, Finset.mem_singleton,
-        Finset.mem_filter, Finset.mem_univ, true_and, or_self]
-    have hnot : u 0 ∉ A := by
-      simp only [A, Finset.mem_filter, Finset.mem_univ, true_and, G.loopless.irrefl,
-        not_false_eq_true]
-    rw [hS, Finset.card_insert_of_notMem hnot, hA, h01]
-    simp only [decide_true, ↓reduceIte]
-  · by_cases hadj : G.Adj (u 0) (u 1)
-    · have hS : S = A ∪ B := by
-        ext x
-        simp only [S, A, B, Finset.mem_union, Finset.mem_insert, Finset.mem_singleton,
+    (hG : IsStronglyRegular G v k lam mu) (u : Fin 2 → V) {b : Bool × Bool × Bool × Bool}
+    (hb : b ≠ (false, false, false, false)) :
+    (Finset.univ.filter (fun x => pairRel G u x = b)).card =
+      srgRelCount v k lam mu (decide (u 0 = u 1)) (decide (G.Adj (u 0) (u 1))) b := by
+  rcases b with ⟨⟨⟩, ⟨⟩, ⟨⟩, ⟨⟩⟩
+  · exact absurd rfl hb
+  · have heq : Finset.univ.filter (fun x => pairRel G u x = (false, false, false, true)) =
+        Finset.univ.filter (fun x => x ≠ u 0 ∧ G.Adj (u 1) x ∧ ¬ G.Adj (u 0) x) :=
+      Finset.ext fun x => by
+        simp only [pairRel, Prod.mk.injEq, decide_eq_false_iff_not, decide_eq_true_eq,
           Finset.mem_filter, Finset.mem_univ, true_and]
-        exact ⟨fun h => h.elim (fun h' => h'.elim (fun h0 => by subst h0; exact Or.inr hadj.symm)
-          (fun h1 => by subst h1; exact Or.inl hadj)) id, Or.inr⟩
-      rw [hS, hAuB, hA, hB, hAB]
-      simp only [h01, decide_false, Bool.false_eq_true, ↓reduceIte, hadj, decide_true, two_mul]
-    · have hdisj : Disjoint ({u 0, u 1} : Finset V) (A ∪ B) := by
-        rw [Finset.disjoint_left]
-        intro x hx hmem
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hx
-        simp only [A, B, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and] at hmem
-        rcases hx with rfl | rfl <;> rcases hmem with h | h <;>
-          first | exact G.loopless.irrefl _ h | exact hadj h | exact hadj h.symm
-      simp only [S, Finset.card_union_of_disjoint hdisj, Finset.card_pair h01, hAuB, hA, hB, hAB,
-        h01, decide_false, Bool.false_eq_true, ↓reduceIte, hadj, two_mul]
+        exact ⟨fun ⟨h0, _, h2, h3⟩ => ⟨h0, h3, h2⟩,
+          fun ⟨h0, h3, h2⟩ => ⟨h0, fun he => G.loopless.irrefl _ (he ▸ h3), h2, h3⟩⟩
+    rw [heq, srg_onlyLeft_card hG (u 1) (u 0)]
+    simp only [srgRelCount, eq_comm (a := u 1), G.adj_comm (u 1) (u 0), decide_eq_true_eq]
+  · have heq : Finset.univ.filter (fun x => pairRel G u x = (false, false, true, false)) =
+        Finset.univ.filter (fun x => x ≠ u 1 ∧ G.Adj (u 0) x ∧ ¬ G.Adj (u 1) x) :=
+      Finset.ext fun x => by
+        simp only [pairRel, Prod.mk.injEq, decide_eq_false_iff_not, decide_eq_true_eq,
+          Finset.mem_filter, Finset.mem_univ, true_and]
+        exact ⟨fun ⟨_, h1, h2, h3⟩ => ⟨h1, h2, h3⟩,
+          fun ⟨h1, h2, h3⟩ => ⟨fun he => G.loopless.irrefl _ (he ▸ h2), h1, h2, h3⟩⟩
+    rw [heq, srg_onlyLeft_card hG (u 0) (u 1)]
+    simp only [srgRelCount, decide_eq_true_eq]
+  · have heq : Finset.univ.filter (fun x => pairRel G u x = (false, false, true, true)) =
+        G.neighborFinset (u 0) ∩ G.neighborFinset (u 1) := Finset.ext fun x => by
+      simp only [pairRel, Prod.mk.injEq, decide_eq_false_iff_not, decide_eq_true_eq,
+        Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_inter, G.mem_neighborFinset]
+      exact ⟨fun ⟨_, _, h2, h3⟩ => ⟨h2, h3⟩, fun ⟨h2, h3⟩ =>
+        ⟨fun he => G.loopless.irrefl _ (he ▸ h2), fun he => G.loopless.irrefl _ (he ▸ h3), h2, h3⟩⟩
+    rw [heq, srg_inter_card hG (u 0) (u 1)]
+    simp only [srgRelCount, decide_eq_true_eq]
+  all_goals
+    first
+    | (rw [card_filter_eq_ite (u 0) (fun x hx => of_decide_eq_true (congrArg Prod.fst hx))]
+       have h0 : pairRel G u (u 0) =
+           (true, decide (u 0 = u 1), false, decide (G.Adj (u 0) (u 1))) := by
+         simp [pairRel, decide_eq_decide.2 (G.adj_comm (u 1) (u 0))]
+       rw [h0]
+       cases decide (u 0 = u 1) <;> cases decide (G.Adj (u 0) (u 1)) <;> rfl)
+    | (rw [card_filter_eq_ite (u 1)
+           (fun x hx => of_decide_eq_true (congrArg (fun p => p.2.1) hx))]
+       have h1 : pairRel G u (u 1) =
+           (decide (u 0 = u 1), true, decide (G.Adj (u 0) (u 1)), false) := by
+         simp [pairRel, eq_comm (a := u 1)]
+       rw [h1]
+       cases decide (u 0 = u 1) <;> cases decide (G.Adj (u 0) (u 1)) <;> rfl)
 
-private theorem card_filter_pairRel_first_true {V : Type*} [Fintype V] [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] (v k lam mu : ℕ)
-    (u : Fin 2 → V) (b1 b2 b3 : Bool) :
-    (Finset.univ.filter (fun x => pairRel G u x = (true, b1, b2, b3))).card =
-      srgRelCount v k lam mu (decide (u 0 = u 1)) (decide (G.Adj (u 0) (u 1)))
-        (true, b1, b2, b3) := by
-  have hcond : ∀ x : V, (pairRel G u x = (true, b1, b2, b3)) ↔
-      (x = u 0 ∧
-        (!b2 && (b1 == decide (u 0 = u 1)) && (b3 == decide (G.Adj (u 0) (u 1)))) = true) := by
-    intro x
-    simp only [pairRel, Prod.mk.injEq, decide_eq_true_eq, Bool.and_eq_true, Bool.not_eq_true',
-      beq_iff_eq]
-    have hl : decide (G.Adj (u 0) (u 0)) = false := decide_eq_false (G.loopless.irrefl (u 0))
-    have hc : decide (G.Adj (u 1) (u 0)) = decide (G.Adj (u 0) (u 1)) :=
-      decide_eq_decide.2 (G.adj_comm (u 1) (u 0))
-    constructor
-    · rintro ⟨rfl, hb1, hb2, hb3⟩
-      rw [hl] at hb2
-      rw [hc] at hb3
-      exact ⟨rfl, ⟨hb2.symm, hb1.symm⟩, hb3.symm⟩
-    · rintro ⟨rfl, ⟨hb2, hb1⟩, hb3⟩
-      rw [hl, hc]
-      exact ⟨rfl, hb1.symm, hb2.symm, hb3.symm⟩
-  simp_rw [hcond]
-  by_cases hc : (!b2 && (b1 == decide (u 0 = u 1)) && (b3 == decide (G.Adj (u 0) (u 1)))) = true
-  · simp only [hc, and_true, Finset.filter_eq', Finset.mem_univ, ↓reduceIte, Finset.card_singleton,
-      srgRelCount]
-  · have hcf : (!b2 && (b1 == decide (u 0 = u 1)) && (b3 == decide (G.Adj (u 0) (u 1)))) = false :=
-      Bool.eq_false_iff.2 hc
-    simp only [hcf, Bool.false_eq_true, and_false, Finset.filter_false, Finset.card_empty,
-      srgRelCount, ↓reduceIte]
-
-private theorem card_filter_pairRel_second_true {V : Type*} [Fintype V] [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] (v k lam mu : ℕ)
-    (u : Fin 2 → V) (b2 b3 : Bool) :
-    (Finset.univ.filter (fun x => pairRel G u x = (false, true, b2, b3))).card =
-      srgRelCount v k lam mu (decide (u 0 = u 1)) (decide (G.Adj (u 0) (u 1)))
-        (false, true, b2, b3) := by
-  have hcond : ∀ x : V, (pairRel G u x = (false, true, b2, b3)) ↔
-      (x = u 1 ∧ (!decide (u 0 = u 1) && !b3 && (b2 == decide (G.Adj (u 0) (u 1)))) = true) := by
-    intro x
-    simp only [pairRel, Prod.mk.injEq, decide_eq_true_eq, decide_eq_false_iff_not,
-      Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq]
-    have hl : decide (G.Adj (u 1) (u 1)) = false := decide_eq_false (G.loopless.irrefl (u 1))
-    constructor
-    · rintro ⟨hx0, rfl, hb2, hb3⟩
-      rw [hl] at hb3
-      exact ⟨rfl, ⟨Ne.symm hx0, hb3.symm⟩, hb2.symm⟩
-    · rintro ⟨rfl, ⟨h01, hb3⟩, hb2⟩
-      rw [hl]
-      exact ⟨Ne.symm h01, rfl, hb2.symm, hb3.symm⟩
-  simp_rw [hcond]
-  by_cases hc : (!decide (u 0 = u 1) && !b3 && (b2 == decide (G.Adj (u 0) (u 1)))) = true
-  · simp only [hc, and_true, Finset.filter_eq', Finset.mem_univ, ↓reduceIte, Finset.card_singleton,
-      srgRelCount]
-  · have hcf : (!decide (u 0 = u 1) && !b3 && (b2 == decide (G.Adj (u 0) (u 1)))) = false :=
-      Bool.eq_false_iff.2 hc
-    simp only [hcf, Bool.false_eq_true, and_false, Finset.filter_false, Finset.card_empty,
-      srgRelCount, ↓reduceIte]
+private theorem sum_srgRelCount_ne_none (v k lam mu : ℕ) (s a : Bool) :
+    (∑ c ∈ Finset.univ.erase (false, false, false, false), srgRelCount v k lam mu s a c) =
+      if s then 1 + k
+      else if a then 2 + lam + 2 * (k - lam - 1) else 2 + mu + 2 * (k - mu) := by
+  have hconv :
+      (∑ c ∈ Finset.univ.erase (false, false, false, false), srgRelCount v k lam mu s a c) =
+      ∑ c : Bool × Bool × Bool × Bool,
+        if c = (false, false, false, false) then 0 else srgRelCount v k lam mu s a c := by
+    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ (false, false, false, false)),
+      ite_eq_left rfl, zero_add]
+    exact Finset.sum_congr rfl fun c hc => (ite_eq_right (Finset.ne_of_mem_erase hc)).symm
+  have h1 : (∑ c : Bool × Bool × Bool,
+      if (true, c) = (false, false, false, false) then 0
+      else srgRelCount v k lam mu s a (true, c)) = 1 := by
+    simp only [srgRelCount]
+    cases s <;> cases a <;> decide
+  have h2 : (∑ c : Bool × Bool,
+      if (false, true, c) = (false, false, false, false) then 0
+      else srgRelCount v k lam mu s a (false, true, c)) = if s then 0 else 1 := by
+    simp only [srgRelCount]
+    cases s <;> cases a <;> decide
+  rw [hconv, Fintype.sum_prod_type, Fintype.sum_bool]
+  conv_lhs => arg 2; rw [Fintype.sum_prod_type, Fintype.sum_bool]
+  rw [h1, h2]
+  cases s <;> cases a <;>
+    simp only [Fintype.sum_prod_type, Fintype.sum_bool, srgRelCount, Prod.mk.injEq,
+      Bool.false_eq_true, Bool.true_eq_false, and_self, and_false, false_and, ↓reduceIte] <;>
+    omega
 
 private theorem card_filter_pairRel_eq {V : Type*} [Fintype V] [DecidableEq V]
     {G : SimpleGraph V} [DecidableRel G.Adj] {v k lam mu : ℕ}
     (hG : IsStronglyRegular G v k lam mu) (u : Fin 2 → V) (b : Bool × Bool × Bool × Bool) :
     (Finset.univ.filter (fun x => pairRel G u x = b)).card =
       srgRelCount v k lam mu (decide (u 0 = u 1)) (decide (G.Adj (u 0) (u 1))) b := by
-  rcases b with ⟨b0, b1, b2, b3⟩
-  cases b0
-  · cases b1
-    · cases b2 <;> cases b3
-      · simp only [pairRel, srgRelCount, Prod.mk.injEq, decide_eq_false_iff_not]
-        exact srg_none_card hG u
-      · simp only [pairRel, srgRelCount, Prod.mk.injEq, decide_eq_false_iff_not, decide_eq_true_eq]
-        have heq : Finset.univ.filter
-            (fun x => x ≠ u 0 ∧ x ≠ u 1 ∧ ¬ G.Adj (u 0) x ∧ G.Adj (u 1) x) =
-            Finset.univ.filter (fun x => x ≠ u 0 ∧ G.Adj (u 1) x ∧ ¬ G.Adj (u 0) x) := by
-          ext x
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-          exact ⟨fun ⟨h0, h1, h2, h3⟩ => ⟨h0, h3, h2⟩,
-            fun ⟨h0, h3, h2⟩ => ⟨h0, fun he => G.loopless.irrefl _ (he ▸ h3), h2, h3⟩⟩
-        rw [heq, srg_onlyLeft_card hG (u 1) (u 0)]
-        have hc : decide (u 1 = u 0) = decide (u 0 = u 1) := decide_eq_decide.2 eq_comm
-        have ha : decide (G.Adj (u 1) (u 0)) = decide (G.Adj (u 0) (u 1)) :=
-          decide_eq_decide.2 (G.adj_comm (u 1) (u 0))
-        simp only [hc, ha, decide_eq_true_eq]
-      · simp only [pairRel, srgRelCount, Prod.mk.injEq, decide_eq_false_iff_not, decide_eq_true_eq]
-        have heq : Finset.univ.filter
-            (fun x => x ≠ u 0 ∧ x ≠ u 1 ∧ G.Adj (u 0) x ∧ ¬ G.Adj (u 1) x) =
-            Finset.univ.filter (fun x => x ≠ u 1 ∧ G.Adj (u 0) x ∧ ¬ G.Adj (u 1) x) := by
-          ext x
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-          exact ⟨fun ⟨h0, h1, h2, h3⟩ => ⟨h1, h2, h3⟩,
-            fun ⟨h1, h2, h3⟩ => ⟨fun he => G.loopless.irrefl _ (he ▸ h2), h1, h2, h3⟩⟩
-        rw [heq, srg_onlyLeft_card hG (u 0) (u 1)]
-        simp only [decide_eq_true_eq]
-      · simp only [pairRel, srgRelCount, Prod.mk.injEq, decide_eq_false_iff_not, decide_eq_true_eq]
-        have heq : Finset.univ.filter
-            (fun x => x ≠ u 0 ∧ x ≠ u 1 ∧ G.Adj (u 0) x ∧ G.Adj (u 1) x) =
-            Finset.univ.filter (fun x => G.Adj (u 0) x ∧ G.Adj (u 1) x) := by
-          ext x
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-          exact ⟨fun ⟨_, _, h2, h3⟩ => ⟨h2, h3⟩,
-            fun ⟨h2, h3⟩ => ⟨fun he => G.loopless.irrefl _ (he ▸ h2),
-              fun he => G.loopless.irrefl _ (he ▸ h3), h2, h3⟩⟩
-        rw [heq, srg_inter_card hG u]
-        simp only [decide_eq_true_eq]
-    · exact card_filter_pairRel_second_true G v k lam mu u b2 b3
-  · exact card_filter_pairRel_first_true G v k lam mu u b1 b2 b3
+  by_cases hb : b = (false, false, false, false)
+  · subst hb
+    have htot := Finset.card_eq_sum_card_fiberwise (f := pairRel G u)
+      (s := Finset.univ) (t := Finset.univ) (fun _ _ => Finset.mem_univ _)
+    rw [Finset.card_univ, hG.card_eq,
+      ← Finset.add_sum_erase _ _ (Finset.mem_univ (false, false, false, false)),
+      Finset.sum_congr rfl (fun c hc =>
+        card_filter_pairRel_ne hG u (Finset.ne_of_mem_erase hc)),
+      sum_srgRelCount_ne_none] at htot
+    have hlam : G.Adj (u 0) (u 1) → lam + 1 ≤ k := fun hadj => by
+      have hcard := Finset.card_lt_card (Finset.ssubset_iff_subset_ne.2
+        ⟨Finset.inter_subset_left, fun h => by
+          have hm : u 1 ∈ G.neighborFinset (u 0) ∩ G.neighborFinset (u 1) :=
+            h.symm ▸ (G.mem_neighborFinset (u 0) (u 1)).2 hadj
+          exact G.notMem_neighborFinset_self (u 1) (Finset.mem_inter.1 hm).2⟩)
+      rw [srg_inter_card hG (u 0) (u 1), G.card_neighborFinset_eq_degree, hG.regular (u 0)] at hcard
+      simp only [G.ne_of_adj hadj, ↓reduceIte, hadj] at hcard
+      exact hcard
+    have hmu : u 0 ≠ u 1 → ¬ G.Adj (u 0) (u 1) → mu ≤ k := fun hne hnadj => by
+      have hcard := Finset.card_le_card
+        (Finset.inter_subset_left : G.neighborFinset (u 0) ∩ G.neighborFinset (u 1) ⊆ _)
+      rw [srg_inter_card hG (u 0) (u 1), G.card_neighborFinset_eq_degree, hG.regular (u 0)] at hcard
+      simp only [hne, ↓reduceIte, hnadj] at hcard
+      exact hcard
+    by_cases h01 : u 0 = u 1
+    · simp only [h01, decide_true, ↓reduceIte, srgRelCount] at htot ⊢
+      omega
+    · by_cases hadj : G.Adj (u 0) (u 1)
+      · have := hlam hadj
+        simp only [h01, hadj, decide_false, decide_true, Bool.false_eq_true, ↓reduceIte,
+          srgRelCount] at htot ⊢
+        omega
+      · have := hmu h01 hadj
+        simp only [h01, hadj, decide_false, Bool.false_eq_true, ↓reduceIte, srgRelCount] at htot ⊢
+        omega
+  · exact card_filter_pairRel_ne hG u hb
+
+private theorem update_eq_snoc_comp {U : Type*} (t : Fin 2 → U) (i : Fin 2) (z : U) :
+    Function.update t i z =
+      Fin.snoc t z ∘ fun j => if j = i then Fin.last 2 else j.castSucc := by
+  ext j
+  by_cases hj : j = i
+  · simp only [hj, ↓reduceIte, Function.update_self, Function.comp_apply, Fin.snoc_last]
+  · simp only [hj, ↓reduceIte, Function.update_of_ne hj, Function.comp_apply, Fin.snoc_castSucc]
 
 private theorem wlStepProfile_eq_of_pairRel_eq {V W : Type*} [DecidableEq V] [DecidableEq W]
     {G : SimpleGraph V} {H : SimpleGraph W} [DecidableRel G.Adj] [DecidableRel H.Adj]
@@ -428,61 +376,34 @@ private theorem wlStepProfile_eq_of_pairRel_eq {V W : Type*} [DecidableEq V] [De
     (h0 : G.tupleAtom u = H.tupleAtom w) (hrel : pairRel G u x = pairRel H w y) :
     G.wlStepProfile G.tupleAtom u x = H.wlStepProfile H.tupleAtom w y := by
   have hatom := tupleAtom_eq_iff.1 h0
-  have h01 : (u 0 = u 1 ↔ w 0 = w 1) ∧ (G.Adj (u 0) (u 1) ↔ H.Adj (w 0) (w 1)) := hatom 0 1
-  have hr : (x = u 0 ↔ y = w 0) ∧ (x = u 1 ↔ y = w 1) ∧
-      (G.Adj (u 0) x ↔ H.Adj (w 0) y) ∧ (G.Adj (u 1) x ↔ H.Adj (w 1) y) := by
-    have h1 := congrArg Prod.fst hrel
-    have h2 := congrArg (fun p => p.2.1) hrel
-    have h3 := congrArg (fun p => p.2.2.1) hrel
-    have h4 := congrArg (fun p => p.2.2.2) hrel
-    simp only [pairRel, decide_eq_decide] at h1 h2 h3 h4
-    exact ⟨h1, h2, h3, h4⟩
-  have h0_comm : (u 1 = u 0 ↔ w 1 = w 0) ∧ (G.Adj (u 1) (u 0) ↔ H.Adj (w 1) (w 0)) :=
-    ⟨by rw [eq_comm (a := u 1), eq_comm (a := w 1)]; exact h01.1,
-     by rw [G.adj_comm, H.adj_comm]; exact h01.2⟩
-  have hx0_sym : (u 0 = x ↔ w 0 = y) ∧ (G.Adj (u 0) x ↔ H.Adj (w 0) y) :=
-    ⟨by rw [eq_comm (a := u 0), eq_comm (a := w 0)]; exact hr.1, hr.2.2.1⟩
-  have hx0_rev : (x = u 0 ↔ y = w 0) ∧ (G.Adj x (u 0) ↔ H.Adj y (w 0)) :=
-    ⟨hr.1, by rw [G.adj_comm, H.adj_comm]; exact hr.2.2.1⟩
-  have hx1_sym : (u 1 = x ↔ w 1 = y) ∧ (G.Adj (u 1) x ↔ H.Adj (w 1) y) :=
-    ⟨by rw [eq_comm (a := u 1), eq_comm (a := w 1)]; exact hr.2.1, hr.2.2.2⟩
-  have hx1_rev : (x = u 1 ↔ y = w 1) ∧ (G.Adj x (u 1) ↔ H.Adj y (w 1)) :=
-    ⟨hr.2.1, by rw [G.adj_comm, H.adj_comm]; exact hr.2.2.2⟩
+  have heq0 : x = u 0 ↔ y = w 0 := by
+    simpa only [pairRel, decide_eq_decide] using congrArg Prod.fst hrel
+  have heq1 : x = u 1 ↔ y = w 1 := by
+    simpa only [pairRel, decide_eq_decide] using congrArg (fun p => p.2.1) hrel
+  have hadj0 : G.Adj (u 0) x ↔ H.Adj (w 0) y := by
+    simpa only [pairRel, decide_eq_decide] using congrArg (fun p => p.2.2.1) hrel
+  have hadj1 : G.Adj (u 1) x ↔ H.Adj (w 1) y := by
+    simpa only [pairRel, decide_eq_decide] using congrArg (fun p => p.2.2.2) hrel
+  have heq : ∀ i : Fin 2, x = u i ↔ y = w i := fun i => by
+    fin_cases i
+    · exact heq0
+    · exact heq1
+  have hadj : ∀ i : Fin 2, G.Adj (u i) x ↔ H.Adj (w i) y := fun i => by
+    fin_cases i
+    · exact hadj0
+    · exact hadj1
   have hsnoc : G.tupleAtom (Fin.snoc u x) = H.tupleAtom (Fin.snoc w y) := by
-    refine tupleAtom_eq_iff.2 fun i j => ?_
-    fin_cases i <;> fin_cases j
-    · exact hatom 0 0
-    · exact h01
-    · exact hx0_sym
-    · exact h0_comm
-    · exact hatom 1 1
-    · exact hx1_sym
-    · exact hx0_rev
-    · exact hx1_rev
-    · exact ⟨iff_of_true rfl rfl, by simp only [G.loopless.irrefl, H.loopless.irrefl]⟩
+    refine tupleAtom_eq_iff.2 (Fin.lastCases ?_ (fun i => Fin.lastCases ?_ (fun j => ?_)))
+    · refine Fin.lastCases
+        ⟨iff_of_true rfl rfl, by simp only [G.loopless.irrefl, H.loopless.irrefl]⟩ fun j => ?_
+      simp only [Fin.snoc_last, Fin.snoc_castSucc, G.adj_comm _ (u j), H.adj_comm _ (w j)]
+      exact ⟨heq j, hadj j⟩
+    · simp only [Fin.snoc_castSucc, Fin.snoc_last, eq_comm (a := u i), eq_comm (a := w i)]
+      exact ⟨heq i, hadj i⟩
+    · simpa only [Fin.snoc_castSucc] using hatom i j
   refine wlStepProfile_eq_iff.2 ⟨hsnoc, fun i => ?_⟩
-  refine tupleAtom_eq_iff.2 fun j₁ j₂ => ?_
-  fin_cases i <;> fin_cases j₁ <;> fin_cases j₂ <;>
-    simp only [Function.update_apply, Fin.mk.injEq, Nat.one_ne_zero, Nat.zero_ne_one, ↓reduceIte]
-  · exact ⟨trivial, by simp only [G.loopless.irrefl, H.loopless.irrefl]⟩
-  · exact hx1_rev
-  · exact hx1_sym
-  · exact ⟨trivial, (hatom 1 1).2⟩
-  · exact ⟨trivial, (hatom 0 0).2⟩
-  · exact hx0_sym
-  · exact hx0_rev
-  · exact ⟨trivial, by simp only [G.loopless.irrefl, H.loopless.irrefl]⟩
-
-private theorem card_subtype_eq_card_filter {U β : Type*} [Fintype U] [DecidableEq β]
-    (f : U → β) (b : β) :
-    Nat.card { x : U // f x = b } = (Finset.univ.filter (fun x : U => f x = b)).card := by
-  classical
-  rw [Nat.card_eq_fintype_card, ← Fintype.card_coe (Finset.univ.filter (fun x : U => f x = b))]
-  exact Fintype.card_congr
-    { toFun := fun ⟨x, hx⟩ => ⟨x, Finset.mem_filter.2 ⟨Finset.mem_univ _, hx⟩⟩
-      invFun := fun ⟨x, hx⟩ => ⟨x, (Finset.mem_filter.1 hx).2⟩
-      left_inv := fun ⟨_, _⟩ => rfl
-      right_inv := fun ⟨_, _⟩ => rfl }
+  rw [update_eq_snoc_comp u i x, update_eq_snoc_comp w i y]
+  exact tupleAtom_comp_eq hsnoc _
 
 private theorem wlRefine_tupleAtom_eq_of_isStronglyRegular
     {V W : Type*} [Fintype V] [Fintype W]
@@ -496,17 +417,13 @@ private theorem wlRefine_tupleAtom_eq_of_isStronglyRegular
   have hatom := tupleAtom_eq_iff.1 h0 0 1
   have hm : (Finset.univ : Finset V).val.map (pairRel G u) =
       (Finset.univ : Finset W).val.map (pairRel H w) := by
-    rw [Multiset.ext]
-    intro b
-    rw [Multiset.count_map_univ, Multiset.count_map_univ, card_subtype_eq_card_filter,
-      card_subtype_eq_card_filter, card_filter_pairRel_eq hG u b, card_filter_pairRel_eq hH w b]
-    have hs : decide (u 0 = u 1) = decide (w 0 = w 1) := decide_eq_decide.2 hatom.1
-    have ha : decide (G.Adj (u 0) (u 1)) = decide (H.Adj (w 0) (w 1)) :=
-      decide_eq_decide.2 hatom.2
-    rw [hs, ha]
+    ext b
+    simp only [Multiset.count_map_univ, Nat.card_eq_fintype_card, Fintype.card_subtype,
+      card_filter_pairRel_eq hG u b, card_filter_pairRel_eq hH w b,
+      decide_eq_decide.2 hatom.1, decide_eq_decide.2 hatom.2]
   obtain ⟨f, hf⟩ := Equiv.exists_apply_eq_iff_map_univ_eq.2 hm
-  refine Equiv.exists_apply_eq_iff_map_univ_eq.1 ⟨f, fun x => ?_⟩
-  exact (wlStepProfile_eq_of_pairRel_eq h0 (hf x).symm).symm
+  exact Equiv.exists_apply_eq_iff_map_univ_eq.1
+    ⟨f, fun x => (wlStepProfile_eq_of_pairRel_eq h0 (hf x).symm).symm⟩
 
 /-- **Folklore `2-WL` equivalence of strongly regular graphs.** Any two strongly regular graphs
 sharing parameters `(v, k, λ, μ)` assign identical `2-WL` tuple colors in every round `n`
@@ -528,38 +445,6 @@ private def pairKind {V : Type*} (G : SimpleGraph V) [DecidableEq V] [DecidableR
     (u : Fin 2 → V) : Bool × Bool :=
   (decide (u 0 = u 1), decide (G.Adj (u 0) (u 1)))
 
-private theorem card_filter_pairKind_nonadj {V : Type*} [Fintype V] [DecidableEq V]
-    {G : SimpleGraph V} [DecidableRel G.Adj] {v k lam mu : ℕ}
-    (hG : IsStronglyRegular G v k lam mu) :
-    (Finset.univ.filter (fun q : V × V => q.1 ≠ q.2 ∧ ¬ G.Adj q.1 q.2)).card =
-      v * (v - (k + 1)) := by
-  have hp : Finset.univ.filter (fun q : V × V => q.1 ≠ q.2 ∧ ¬ G.Adj q.1 q.2) =
-      (Finset.univ.sigma (fun x : V => Finset.univ.filter (fun y : V => y ≠ x ∧ ¬ G.Adj x y))).map
-        ⟨fun s => (s.1, s.2), fun a b h => Sigma.ext (Prod.mk.inj h).1
-          (heq_of_eq (Prod.mk.inj h).2)⟩ := by
-    ext ⟨x, y⟩
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map, Finset.mem_sigma,
-      Sigma.exists]
-    exact ⟨fun ⟨hne, hadj⟩ => ⟨x, y, ⟨hne.symm, hadj⟩, rfl⟩,
-      fun ⟨a, b, ⟨hne, hadj⟩, h⟩ => by cases h; exact ⟨hne.symm, hadj⟩⟩
-  have hrow : ∀ x : V, (Finset.univ.filter (fun y : V => y ≠ x ∧ ¬ G.Adj x y)).card =
-      v - (k + 1) := by
-    intro x
-    have hcomp : Finset.univ.filter (fun y : V => y ≠ x ∧ ¬ G.Adj x y) =
-        Finset.univ \ (insert x (Finset.univ.filter (G.Adj x))) := by
-      ext y
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_sdiff,
-        Finset.mem_insert]
-      tauto
-    rw [hcomp, Finset.card_sdiff, Finset.inter_univ, Finset.card_univ, hG.card_eq,
-      Finset.card_insert_of_notMem (by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, G.loopless.irrefl,
-          not_false_eq_true]),
-      ← degree_eq_card_filter_univ, hG.regular x]
-  rw [hp, Finset.card_map, Finset.card_sigma,
-    Finset.sum_congr rfl (fun x _ => hrow x), Finset.sum_const, Finset.card_univ, hG.card_eq,
-    smul_eq_mul]
-
 private theorem card_filter_pairKind_eq {V : Type*} [Fintype V] [DecidableEq V]
     {G : SimpleGraph V} [DecidableRel G.Adj] {v k lam mu : ℕ}
     (hG : IsStronglyRegular G v k lam mu) (p : Bool × Bool) :
@@ -569,51 +454,43 @@ private theorem card_filter_pairKind_eq {V : Type*} [Fintype V] [DecidableEq V]
       | (true, false) => v
       | (false, true) => v * k
       | (false, false) => v * (v - (k + 1)) := by
-  let e2 : (Fin 2 → V) ≃ V × V :=
-    ⟨fun u => (u 0, u 1), fun q => ![q.1, q.2],
-      fun u => by ext i; fin_cases i <;> rfl, fun ⟨_, _⟩ => rfl⟩
-  have hbij : (Finset.univ.filter (fun u : Fin 2 → V => pairKind G u = p)).card =
-      (Finset.univ.filter (fun q : V × V =>
-        (decide (q.1 = q.2), decide (G.Adj q.1 q.2)) = p)).card := by
-    refine Finset.card_bij (fun u _ => e2 u) ?_ (fun _ _ _ _ h => e2.injective h) ?_
-    · intro u hu
-      exact (Finset.mem_filter.2 ⟨Finset.mem_univ _, (Finset.mem_filter.1 hu).2⟩)
-    · intro q hq
-      exact ⟨e2.symm q, Finset.mem_filter.2 ⟨Finset.mem_univ _, (Finset.mem_filter.1 hq).2⟩,
-        e2.apply_symm_apply q⟩
-  rw [hbij]
+  rw [Finset.card_filter, ← (finTwoArrowEquiv V).symm.sum_comp, Fintype.sum_prod_type]
+  simp only [finTwoArrowEquiv_symm_apply, pairKind, Matrix.cons_val_zero, Matrix.cons_val_one,
+    ← Finset.card_filter]
   rcases p with ⟨⟨⟩, ⟨⟩⟩
-  · simpa only [Prod.mk.injEq, decide_eq_false_iff_not] using card_filter_pairKind_nonadj hG
-  · have hp : Finset.univ.filter (fun q : V × V => (decide (q.1 = q.2), decide (G.Adj q.1 q.2)) =
-        (false, true)) = (Finset.univ.sigma (fun x : V => Finset.univ.filter (G.Adj x))).map
-          ⟨fun s => (s.1, s.2), fun a b h => Sigma.ext (Prod.mk.inj h).1
-            (heq_of_eq (Prod.mk.inj h).2)⟩ := by
-      ext ⟨x, y⟩
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Prod.mk.injEq,
-        decide_eq_false_iff_not, decide_eq_true_eq, Finset.mem_map, Finset.mem_sigma,
-        Sigma.exists]
-      exact ⟨fun ⟨_, hadj⟩ => ⟨x, y, hadj, rfl⟩,
-        fun ⟨a, b, hadj, h⟩ => by cases h; exact ⟨G.ne_of_adj hadj, hadj⟩⟩
-    rw [hp, Finset.card_map, Finset.card_sigma]
-    have hrow : ∀ x : V, (Finset.univ.filter (G.Adj x)).card = k := fun x => by
-      rw [← degree_eq_card_filter_univ]; exact hG.regular x
-    simp only [Finset.sum_congr rfl fun x _ => hrow x, Finset.sum_const, Finset.card_univ,
-      hG.card_eq, smul_eq_mul]
-  · refine Eq.trans (Finset.card_bij (fun q _ => q.1) (fun _ _ => Finset.mem_univ _) ?_ ?_)
-      hG.card_eq
-    · intro ⟨a₁, a₂⟩ ha ⟨b₁, b₂⟩ hb h
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Prod.mk.injEq,
-        decide_eq_true_eq, decide_eq_false_iff_not] at ha hb
-      ext <;> [exact h; exact ha.1.symm.trans (h.trans hb.1)]
-    · intro x _
-      refine ⟨(x, x), ?_, rfl⟩
-      simp only [Finset.mem_filter, Finset.mem_univ, Prod.mk.injEq, decide_true,
-        decide_eq_false_iff_not, G.loopless.irrefl, not_false_eq_true, and_self]
-  · rw [Finset.card_eq_zero]
-    ext ⟨x, y⟩
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Prod.mk.injEq, decide_eq_true_eq,
-      Finset.notMem_empty, iff_false]
-    rintro ⟨rfl, hadj⟩
+  · have hrow : ∀ x : V, (Finset.univ.filter (fun y : V =>
+        (decide (x = y), decide (G.Adj x y)) = (false, false))).card = v - (k + 1) := fun x => by
+      have heq : Finset.univ.filter (fun y : V =>
+          (decide (x = y), decide (G.Adj x y)) = (false, false)) =
+          (insert x (G.neighborFinset x))ᶜ := Finset.ext fun y => by
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Prod.mk.injEq,
+          decide_eq_false_iff_not, Finset.mem_compl, Finset.mem_insert, G.mem_neighborFinset,
+          not_or, eq_comm (a := x)]
+      rw [heq, Finset.card_compl, Finset.card_insert_of_notMem (G.notMem_neighborFinset_self x),
+        G.card_neighborFinset_eq_degree, hG.regular x, hG.card_eq]
+    simp only [hrow, Finset.sum_const, Finset.card_univ, hG.card_eq, smul_eq_mul]
+  · have hrow : ∀ x : V, (Finset.univ.filter (fun y : V =>
+        (decide (x = y), decide (G.Adj x y)) = (false, true))).card = k := fun x => by
+      have heq : Finset.univ.filter (fun y : V =>
+          (decide (x = y), decide (G.Adj x y)) = (false, true)) = G.neighborFinset x :=
+        Finset.ext fun y => by
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Prod.mk.injEq,
+            decide_eq_false_iff_not, decide_eq_true_eq, G.mem_neighborFinset]
+          exact ⟨And.right, fun h => ⟨G.ne_of_adj h, h⟩⟩
+      rw [heq, G.card_neighborFinset_eq_degree, hG.regular x]
+    simp only [hrow, Finset.sum_const, Finset.card_univ, hG.card_eq, smul_eq_mul]
+  · have hrow : ∀ x : V, (Finset.univ.filter (fun y : V =>
+        (decide (x = y), decide (G.Adj x y)) = (true, false))).card = 1 := fun x => by
+      have heq : Finset.univ.filter (fun y : V =>
+          (decide (x = y), decide (G.Adj x y)) = (true, false)) = {x} := Finset.ext fun y => by
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Prod.mk.injEq,
+          decide_eq_true_eq, decide_eq_false_iff_not, Finset.mem_singleton]
+        exact ⟨fun ⟨h, _⟩ => h.symm, fun h => ⟨h.symm, h ▸ G.loopless.irrefl x⟩⟩
+      rw [heq, Finset.card_singleton]
+    simp only [hrow, Finset.sum_const, Finset.card_univ, hG.card_eq, smul_eq_mul, mul_one]
+  · simp only [Finset.sum_eq_zero_iff, Finset.mem_univ, forall_true_left, Finset.card_eq_zero,
+      Finset.filter_eq_empty_iff, Prod.mk.injEq, decide_eq_true_eq]
+    rintro x y ⟨rfl, hadj⟩
     exact G.loopless.irrefl x hadj
 
 /-- **Folklore `2-WL` histogram equivalence of strongly regular graphs.** Any two strongly
@@ -630,8 +507,9 @@ theorem isStronglyRegular_wlHistogram_two_eq
       (Finset.univ : Finset (Fin 2 → W)).val.map (pairKind H) := by
     rw [Multiset.ext]
     intro p
-    rw [Multiset.count_map_univ, Multiset.count_map_univ, card_subtype_eq_card_filter,
-      card_subtype_eq_card_filter, card_filter_pairKind_eq hG p, card_filter_pairKind_eq hH p]
+    rw [Multiset.count_map_univ, Multiset.count_map_univ, Nat.card_eq_fintype_card,
+      Nat.card_eq_fintype_card, Fintype.card_subtype, Fintype.card_subtype,
+      card_filter_pairKind_eq hG p, card_filter_pairKind_eq hH p]
   obtain ⟨e, he⟩ := Equiv.exists_apply_eq_iff_map_univ_eq.2 hm
   rw [wlHistogram_eq, wlHistogram_eq]
   refine Equiv.exists_apply_eq_iff_map_univ_eq.1 ⟨e, fun u => ?_⟩
@@ -700,12 +578,10 @@ theorem shrikhandeGraph_cliqueFree_four : shrikhandeGraph.CliqueFree 4 := by
       (shrikhandeGraph_adj_sub x z a).2 (hs.isClique hxs hzs hzx.symm),
       (shrikhandeGraph_adj_sub y z a).2 (hs.isClique hys hzs hzy.symm)⟩
 
-/-- Row `r` of `Fin 4 × Fin 4` as a `4`-element vertex set. -/
-@[expose] def rookRowSet (r : Fin 4) : Finset (Fin 4 × Fin 4) :=
+private def rookRowSet (r : Fin 4) : Finset (Fin 4 × Fin 4) :=
   Finset.univ.image (Prod.mk r)
 
-/-- Column `c` of `Fin 4 × Fin 4` as a `4`-element vertex set. -/
-@[expose] def rookColSet (c : Fin 4) : Finset (Fin 4 × Fin 4) :=
+private def rookColSet (c : Fin 4) : Finset (Fin 4 × Fin 4) :=
   Finset.univ.image (fun r => (r, c))
 
 private theorem rookRowSet_isNClique (r : Fin 4) : rookGraph.IsNClique 4 (rookRowSet r) := by
@@ -863,12 +739,9 @@ theorem not_exists_gramIsometry_thirteen_rookGraph_shrikhandeGraph :
         dotProduct (T y) (latticeGram rookGraph 13 *ᵥ T y) =
           dotProduct y (latticeGram shrikhandeGraph 13 *ᵥ y) := by
   rw [← nonempty_iso_iff_exists_gramIsometry
-    (fun v => (isStronglyRegular_rookGraph.regular v).le)
-    (fun w => (isStronglyRegular_shrikhandeGraph.regular w).le) (by omega)]
+    (fun v => (isStronglyRegular_rookGraph.regular v).le) (by omega)]
   exact not_nonempty_iff.2 isEmpty_iso_rookGraph_shrikhandeGraph
 
 end SeparationAndLattice
 
 end SimpleGraph
-
-

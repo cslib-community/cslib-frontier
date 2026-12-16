@@ -22,23 +22,29 @@ import Mathlib.Tactic.Ring
 
 For a finite simple graph `G : SimpleGraph V` of maximum degree at most `d` and an integer diagonal
 shift `c : ℤ`, consider the symmetric integer Gram matrix
-`SimpleGraph.latticeGram c G = c • 1 + G.adjMatrix ℤ`.
+`SimpleGraph.latticeGram G c = c • 1 + G.adjMatrix ℤ`.
 
-* **Rayleigh bound and positive definiteness.** Completing the edgewise sum of squares
-  `∑ G.Adj u v, (x u + x v) ^ 2 ≥ 0` yields the algebraic identity
-  `SimpleGraph.two_mul_dotProduct_gram_eq` over any commutative ring, and hence the Rayleigh lower
-  bound `((c - d : ℤ) : ℝ) * dotProduct x x ≤ dotProduct x ((latticeGram c G).map Int.cast *ᵥ x)`.
-  Whenever `d < c`, the real matrix `(latticeGram c G).map Int.cast` is positive definite
-  (`SimpleGraph.posDef_latticeGram`).
-* **Minimal-vector classification.** When `(2 * d + 1 : ℤ) ≤ c` (notably `c = 7` for `3`-regular
-  graphs, `SimpleGraph.cfiGram`, and `c = 13` for `6`-regular graphs), every nonzero integer vector
-  `y : V → ℤ` with `dotProduct y (latticeGram c G *ᵥ y) = c` is a signed coordinate basis vector
-  `± Pi.single v 1` (`SimpleGraph.dotProduct_latticeGram_eq_iff`).
-* **Graph isomorphism as lattice isometry.** Two graphs `G₀`, `G₁` of maximum degree at most `d`
-  are isomorphic if and only if their `latticeGram c` quadratic forms are equivalent over `ℤ`
-  (`SimpleGraph.nonempty_iso_iff_exists_gramIsometry`), equivalently congruent by a unimodular
-  matrix (`SimpleGraph.nonempty_iso_iff_exists_gramCongruence`), specialized to `3`-regular graphs
-  and `cfiGram` in `SimpleGraph.nonempty_iso_iff_exists_cfiGramIsometry`.
+## Main definitions
+
+* `SimpleGraph.latticeGram`: the symmetric integer Gram matrix `c • 1 + G.adjMatrix ℤ`.
+* `SimpleGraph.cfiGram`: the `7 I + A` specialization `latticeGram G 7` for `3`-regular graphs.
+
+## Main results
+
+* `SimpleGraph.two_mul_dotProduct_gram_eq`: edgewise sum-of-squares identity over `[CommRing R]`.
+* `SimpleGraph.mul_dotProduct_self_le_latticeGram_int`,
+  `SimpleGraph.mul_dotProduct_self_le_latticeGram_real`: integer and real Rayleigh lower bounds
+  `((c - d : ℤ) : ℝ) * dotProduct x x ≤ dotProduct x ((latticeGram G c).map Int.cast *ᵥ x)`.
+* `SimpleGraph.posDef_latticeGram`: positive definiteness of `(latticeGram G c).map Int.cast`
+  whenever `d < c`.
+* `SimpleGraph.dotProduct_latticeGram_eq_iff`: for `(2 * d + 1 : ℤ) ≤ c`, every integer vector
+  `y : V → ℤ` with `dotProduct y (latticeGram G c *ᵥ y) = c` is a signed coordinate basis vector
+  `± Pi.single v 1`.
+* `SimpleGraph.nonempty_iso_iff_exists_gramIsometry`,
+  `SimpleGraph.nonempty_iso_iff_exists_gramCongruence`,
+  `SimpleGraph.nonempty_iso_iff_exists_cfiGramIsometry`: when `G₀` has maximum degree at most `d`
+  (or is `3`-regular), `G₀` and `G₁` are isomorphic if and only if their `latticeGram · c`
+  quadratic forms are equivalent over `ℤ` (equivalently, congruent by a unimodular matrix).
 
 ## References
 
@@ -67,17 +73,21 @@ variable {V : Type*} [DecidableEq V] (G : SimpleGraph V) [DecidableRel G.Adj]
 /-- The `7 I + A` integer Gram matrix for `3`-regular graphs. -/
 abbrev cfiGram : Matrix V V ℤ := latticeGram G 7
 
+/-- `latticeGram G c` equals its own transpose. -/
 theorem latticeGram_transpose (c : ℤ) : (latticeGram G c)ᵀ = latticeGram G c := by
   simp only [latticeGram, Matrix.transpose_add, Matrix.transpose_smul, Matrix.transpose_one,
     G.transpose_adjMatrix]
 
+/-- `latticeGram G c` is a symmetric matrix. -/
 theorem isSymm_latticeGram (c : ℤ) : (latticeGram G c).IsSymm :=
   latticeGram_transpose G c
 
+/-- The diagonal entries of `latticeGram G c` equal `c`. -/
 @[simp] theorem latticeGram_apply_self (c : ℤ) (v : V) : latticeGram G c v v = c := by
   simp only [latticeGram, Matrix.add_apply, Matrix.smul_apply, Matrix.one_apply_eq, smul_eq_mul,
     mul_one, G.adjMatrix_apply, G.loopless.irrefl v, ↓reduceIte, add_zero]
 
+/-- Off-diagonal entries of `latticeGram G c` are `1` on edges and `0` on non-edges. -/
 @[simp] theorem latticeGram_apply_ne (c : ℤ) {u v : V} (h : u ≠ v) :
     latticeGram G c u v = if G.Adj u v then 1 else 0 := by
   simp only [latticeGram, Matrix.add_apply, Matrix.smul_apply, Matrix.one_apply_ne h, smul_eq_mul,
@@ -87,6 +97,8 @@ end MatrixDef
 
 variable {V : Type*} [Fintype V] [DecidableEq V] (G : SimpleGraph V) [DecidableRel G.Adj]
 
+/-- Evaluating the `latticeGram G c` bilinear form on standard basis vectors extracts the
+`(u, v)` entry. -/
 theorem dotProduct_single_latticeGram_single (c : ℤ) (u v : V) :
     dotProduct (Pi.single u (1 : ℤ)) (latticeGram G c *ᵥ Pi.single v 1) = latticeGram G c u v := by
   rw [Matrix.mulVec_single_one, single_dotProduct, one_mul, Matrix.col_apply]
@@ -212,7 +224,7 @@ theorem posDef_latticeGram {d : ℕ} (hdeg : ∀ v, G.degree v ≤ d) {c : ℤ} 
   refine Matrix.posDef_iff_dotProduct_mulVec.2 ⟨?_, fun x hx => ?_⟩
   · ext u v
     simp only [Matrix.conjTranspose_apply, star_trivial, Matrix.map_apply]
-    exact congrArg (Int.cast : ℤ → ℝ) (congrFun (congrFun (latticeGram_transpose G c) u) v)
+    exact congrArg (Int.cast : ℤ → ℝ) ((isSymm_latticeGram G c).apply u v)
   · have hpos : 0 < dotProduct x x := by
       rw [dotProduct]
       obtain ⟨v, hv⟩ := Function.ne_iff.mp hx
@@ -314,36 +326,16 @@ private theorem sigma_inj_of_isometry {V W : Type*} [DecidableEq V] [DecidableEq
     smul_eq_mul, mul_one, mul_zero, sub_zero, Pi.zero_apply] at hcoord
   rcases hε j₂ with h1 | h1 <;> omega
 
-private theorem sigma_surj_of_isometry {V W : Type*} [Finite W] [DecidableEq V] [DecidableEq W]
-    {T : (W → ℤ) ≃ₗ[ℤ] (V → ℤ)}
-    {σ : W → V} {ε : W → ℤ} (hTe : ∀ j, T (Pi.single j 1) = ε j • Pi.single (σ j) 1) :
-    Function.Surjective σ := by
-  let _ := Fintype.ofFinite W
-  intro v
-  obtain ⟨y, hy⟩ := T.surjective (Pi.single v 1)
-  have hdecomp : y = ∑ j : W, y j • Pi.single j (1 : ℤ) := by
-    ext j
-    simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.single_apply, mul_ite, mul_one,
-      mul_zero]
-    rw [Finset.sum_ite_eq]
-    simp only [Finset.mem_univ, ↓reduceIte]
-  have hy' : ∑ j : W, y j • T (Pi.single j 1) = Pi.single v 1 := by
-    calc
-      ∑ j : W, y j • T (Pi.single j 1) = T (∑ j : W, y j • Pi.single j 1) := by
-        simp only [map_sum, map_smul]
-      _ = T y := by rw [← hdecomp]
-      _ = Pi.single v 1 := hy
-  have hsum := congrFun hy' v
-  simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.single_eq_same] at hsum
-  by_contra hnot
-  have hzero : (∑ j : W, y j * (T (Pi.single j 1)) v) = 0 := Finset.sum_eq_zero fun j _ => by
-    rw [hTe j, Pi.smul_apply, Pi.single_eq_of_ne (fun h => hnot ⟨j, h.symm⟩), smul_eq_mul,
-      mul_zero, mul_zero]
-  omega
+private theorem dotProduct_add_mulVec_add {U : Type*} [Fintype U]
+    {M : Matrix U U ℤ} (hM : M.IsSymm) (a b : U → ℤ) :
+    dotProduct (a + b) (M *ᵥ (a + b)) =
+      dotProduct a (M *ᵥ a) + 2 * dotProduct a (M *ᵥ b) + dotProduct b (M *ᵥ b) := by
+  have hcomm : dotProduct b (M *ᵥ a) = dotProduct a (M *ᵥ b) := by
+    rw [dotProduct_comm, Matrix.dotProduct_mulVec, ← Matrix.mulVec_transpose, hM.eq]
+  simp only [Matrix.mulVec_add, dotProduct_add, add_dotProduct, hcomm]
+  ring
 
-private theorem sigma_adj_iff_of_isometry {d : ℕ} {c : ℤ}
-    (h₀ : ∀ v, G₀.degree v ≤ d) (hc : (2 * d + 1 : ℤ) ≤ c)
-    {T : (W → ℤ) ≃ₗ[ℤ] (V → ℤ)}
+private theorem sigma_adj_iff_of_isometry {c : ℤ} {T : (W → ℤ) ≃ₗ[ℤ] (V → ℤ)}
     (hT : ∀ y : W → ℤ,
       dotProduct (T y) (latticeGram G₀ c *ᵥ T y) = dotProduct y (latticeGram G₁ c *ᵥ y))
     {σ : W → V} {ε : W → ℤ} (hσ : Function.Injective σ)
@@ -353,46 +345,22 @@ private theorem sigma_adj_iff_of_isometry {d : ℕ} {c : ℤ}
   by_cases hj : j₁ = j₂
   · subst hj
     simp only [G₀.loopless.irrefl, G₁.loopless.irrefl]
-  · have hσne : σ j₁ ≠ σ j₂ := hσ.ne hj
-    have hpair := hT (Pi.single j₁ 1 + Pi.single j₂ 1)
-    have hd : ∀ j : W, dotProduct (ε j • Pi.single (σ j) (1 : ℤ))
-        (latticeGram G₀ c *ᵥ (ε j • Pi.single (σ j) 1)) = c := fun j =>
-      (dotProduct_latticeGram_eq_iff h₀ hc (ε j • Pi.single (σ j) 1)).2 ⟨σ j, ε j, hε j, rfl⟩
-    have hexpand₀ :
-        dotProduct (T (Pi.single j₁ 1 + Pi.single j₂ 1))
-          (latticeGram G₀ c *ᵥ T (Pi.single j₁ 1 + Pi.single j₂ 1)) =
-          2 * c + 2 * (ε j₁ * ε j₂) * latticeGram G₀ c (σ j₁) (σ j₂) := by
-      rw [map_add, hTe j₁, hTe j₂]
-      have hsq : ∀ j : W, ε j * ε j = 1 := fun j => by
-        rcases hε j with h | h <;> rw [h] <;> norm_num
-      have hd1 : ε j₁ ^ 2 * latticeGram G₀ c (σ j₁) (σ j₁) = c := by
-        rw [sq, hsq j₁, one_mul, latticeGram_apply_self]
-      have hd2 : ε j₂ ^ 2 * latticeGram G₀ c (σ j₂) (σ j₂) = c := by
-        rw [sq, hsq j₂, one_mul, latticeGram_apply_self]
-      have hsym : latticeGram G₀ c (σ j₂) (σ j₁) = latticeGram G₀ c (σ j₁) (σ j₂) :=
-        congrFun (congrFun (latticeGram_transpose G₀ c) (σ j₁)) (σ j₂)
-      simp only [Matrix.mulVec_add, dotProduct_add, add_dotProduct, Matrix.mulVec_smul,
-        dotProduct_smul, smul_dotProduct, smul_eq_mul, dotProduct_single_latticeGram_single]
-      rw [hsym]
-      linarith [hd1, hd2]
-    have hexpand₁ :
-        dotProduct (Pi.single j₁ 1 + Pi.single j₂ 1)
-          (latticeGram G₁ c *ᵥ (Pi.single j₁ 1 + Pi.single j₂ 1)) =
-          2 * c + 2 * latticeGram G₁ c j₁ j₂ := by
-      have hsym : latticeGram G₁ c j₂ j₁ = latticeGram G₁ c j₁ j₂ :=
-        congrFun (congrFun (latticeGram_transpose G₁ c) j₁) j₂
-      simp only [Matrix.mulVec_add, dotProduct_add, add_dotProduct,
-        dotProduct_single_latticeGram_single, latticeGram_apply_self, hsym]
-      ring
-    rw [hexpand₀, hexpand₁, latticeGram_apply_ne G₀ c hσne, latticeGram_apply_ne G₁ c hj] at hpair
+  · have hpair := hT (Pi.single j₁ 1 + Pi.single j₂ 1)
+    have hsq : ∀ j : W, ε j * ε j = 1 := fun j => by rcases hε j with h | h <;> simp [h]
+    rw [map_add, hTe j₁, hTe j₂, dotProduct_add_mulVec_add (isSymm_latticeGram G₀ c),
+      dotProduct_add_mulVec_add (isSymm_latticeGram G₁ c)] at hpair
+    simp only [Matrix.mulVec_smul, dotProduct_smul, smul_dotProduct, smul_eq_mul,
+      dotProduct_single_latticeGram_single, latticeGram_apply_self,
+      latticeGram_apply_ne G₀ c (hσ.ne hj), latticeGram_apply_ne G₁ c hj] at hpair
+    have hdiag₁ : ε j₁ * (ε j₁ * c) = c := by rw [← mul_assoc, hsq j₁, one_mul]
+    have hdiag₂ : ε j₂ * (ε j₂ * c) = c := by rw [← mul_assoc, hsq j₂, one_mul]
+    rw [hdiag₁, hdiag₂] at hpair
     rcases hε j₁ with h1 | h1 <;> rcases hε j₂ with h2 | h2 <;>
-      rw [h1, h2] at hpair <;> by_cases hg0 : G₀.Adj (σ j₁) (σ j₂) <;>
-      by_cases hg1 : G₁.Adj j₁ j₂ <;>
-      simp only [hg0, hg1, ↓reduceIte, iff_true, iff_false] at hpair ⊢ <;>
-      norm_num at hpair
+      by_cases hg0 : G₀.Adj (σ j₁) (σ j₂) <;> by_cases hg1 : G₁.Adj j₁ j₂ <;>
+      simp only [h1, h2, hg0, hg1, ↓reduceIte, iff_true, iff_false] at hpair ⊢ <;> omega
 
 private theorem latticeGram_iso_of_isometry {d : ℕ} {c : ℤ}
-    (h₀ : ∀ v, G₀.degree v ≤ d) (h₁ : ∀ w, G₁.degree w ≤ d) (hc : (2 * d + 1 : ℤ) ≤ c)
+    (h₀ : ∀ v, G₀.degree v ≤ d) (hc : (2 * d + 1 : ℤ) ≤ c)
     (T : (W → ℤ) ≃ₗ[ℤ] (V → ℤ))
     (hT : ∀ y : W → ℤ,
       dotProduct (T y) (latticeGram G₀ c *ᵥ T y) = dotProduct y (latticeGram G₁ c *ᵥ y)) :
@@ -400,14 +368,24 @@ private theorem latticeGram_iso_of_isometry {d : ℕ} {c : ℤ}
   have hmin : ∀ j : W, ∃ v : V, ∃ s : ℤ,
       (s = 1 ∨ s = -1) ∧ T (Pi.single j 1) = s • Pi.single v 1 := fun j =>
     (dotProduct_latticeGram_eq_iff h₀ hc (T (Pi.single j 1))).1 <| by
-      rw [hT (Pi.single j 1)]
-      exact (dotProduct_latticeGram_eq_iff h₁ hc (Pi.single j 1)).2
-        ⟨j, 1, Or.inl rfl, (one_smul ℤ _).symm⟩
+      rw [hT (Pi.single j 1), dotProduct_single_latticeGram_single, latticeGram_apply_self]
   choose σ ε hε hTe using hmin
   have hσ_inj := sigma_inj_of_isometry hε hTe
-  let e : V ≃ W := (Equiv.ofBijective σ ⟨hσ_inj, sigma_surj_of_isometry hTe⟩).symm
+  have hσ_surj : Function.Surjective σ := by
+    intro v
+    obtain ⟨y, hy⟩ := T.surjective (Pi.single v 1)
+    by_contra hnot
+    have hzero : (T y) v = 0 := by
+      conv_lhs => rw [pi_eq_sum_univ' y, map_sum]
+      simp only [Finset.sum_apply, map_smul, hTe, Pi.smul_apply, smul_eq_mul]
+      exact Finset.sum_eq_zero fun j _ => by
+        rw [Pi.single_eq_of_ne (fun h => hnot ⟨j, h.symm⟩), mul_zero, mul_zero]
+    have hv := congrFun hy v
+    simp only [hzero, Pi.single_eq_same] at hv
+    omega
+  let e : V ≃ W := (Equiv.ofBijective σ ⟨hσ_inj, hσ_surj⟩).symm
   refine ⟨⟨e, fun {u v} => ?_⟩⟩
-  have h := (sigma_adj_iff_of_isometry h₀ hc hT hσ_inj hε hTe (e u) (e v)).symm
+  have h := (sigma_adj_iff_of_isometry hT hσ_inj hε hTe (e u) (e v)).symm
   have hs : ∀ x : V, σ (e x) = x := fun x => e.symm_apply_apply x
   rwa [hs u, hs v] at h
 
@@ -441,23 +419,23 @@ private theorem equivLinearEquiv_isometry (e : G₀ ≃g G₁) (c : ℤ) (y : W 
     _ = ∑ w : W, y w * ∑ w' : W, latticeGram G₁ c w w' * y w' := by
           simp only [← Finset.mul_sum]
 
-/-- **Graph isomorphism via integer Gram-lattice isometry.** Two finite simple graphs `G₀, G₁` of
-maximum degree at most `d` are isomorphic if and only if for `c ≥ 2 * d + 1` there is a `ℤ`-linear
+/-- **Graph isomorphism via integer Gram-lattice isometry.** When `G₀` has maximum degree at most
+`d`, `G₀` and `G₁` are isomorphic if and only if for `c ≥ 2 * d + 1` there is a `ℤ`-linear
 isomorphism preserving the `latticeGram · c` quadratic form. -/
 theorem nonempty_iso_iff_exists_gramIsometry {d : ℕ} {c : ℤ}
-    (h₀ : ∀ v, G₀.degree v ≤ d) (h₁ : ∀ w, G₁.degree w ≤ d) (hc : (2 * d + 1 : ℤ) ≤ c) :
+    (h₀ : ∀ v, G₀.degree v ≤ d) (hc : (2 * d + 1 : ℤ) ≤ c) :
     Nonempty (G₀ ≃g G₁) ↔
       ∃ T : (W → ℤ) ≃ₗ[ℤ] (V → ℤ),
         ∀ y : W → ℤ,
           dotProduct (T y) (latticeGram G₀ c *ᵥ T y) = dotProduct y (latticeGram G₁ c *ᵥ y) :=
   ⟨fun ⟨e⟩ => ⟨equivLinearEquiv e, equivLinearEquiv_isometry e c⟩,
-   fun ⟨T, hT⟩ => latticeGram_iso_of_isometry h₀ h₁ hc T hT⟩
+   fun ⟨T, hT⟩ => latticeGram_iso_of_isometry h₀ hc T hT⟩
 
-/-- **Graph isomorphism via unimodular Gram congruence.** Equivalently, `G₀` and `G₁` are
-isomorphic if and only if `latticeGram G₁ c = Uᵀ * latticeGram G₀ c * U` for a unimodular integer
-matrix `U : Matrix V W ℤ`. -/
+/-- **Graph isomorphism via unimodular Gram congruence.** When `G₀` has maximum degree at most `d`,
+`G₀` and `G₁` are isomorphic if and only if `latticeGram G₁ c = Uᵀ * latticeGram G₀ c * U` for a
+unimodular integer matrix `U : Matrix V W ℤ`. -/
 theorem nonempty_iso_iff_exists_gramCongruence {d : ℕ} {c : ℤ}
-    (h₀ : ∀ v, G₀.degree v ≤ d) (h₁ : ∀ w, G₁.degree w ≤ d) (hc : (2 * d + 1 : ℤ) ≤ c) :
+    (h₀ : ∀ v, G₀.degree v ≤ d) (hc : (2 * d + 1 : ℤ) ≤ c) :
     Nonempty (G₀ ≃g G₁) ↔
       ∃ (U : Matrix V W ℤ) (Uinv : Matrix W V ℤ),
         U * Uinv = 1 ∧ Uinv * U = 1 ∧ Uᵀ * latticeGram G₀ c * U = latticeGram G₁ c := by
@@ -505,7 +483,7 @@ theorem nonempty_iso_iff_exists_gramCongruence {d : ℕ} {c : ℤ}
         right_inv := fun x => by
           dsimp only
           rw [Matrix.mulVec_mulVec, hUU, Matrix.one_mulVec] }
-    refine (nonempty_iso_iff_exists_gramIsometry h₀ h₁ hc).2 ⟨T, fun y => ?_⟩
+    refine (nonempty_iso_iff_exists_gramIsometry h₀ hc).2 ⟨T, fun y => ?_⟩
     have hTy : T y = U *ᵥ y := rfl
     calc
       dotProduct (T y) (latticeGram G₀ c *ᵥ T y)
@@ -520,14 +498,13 @@ theorem nonempty_iso_iff_exists_gramCongruence {d : ℕ} {c : ℤ}
       _ = dotProduct y (latticeGram G₁ c *ᵥ y) := by
             rw [hcong]
 
-/-- Specialization of `nonempty_iso_iff_exists_gramIsometry` to `3`-regular graphs and `cfiGram`
+/-- Specialization of `nonempty_iso_iff_exists_gramIsometry` to `3`-regular `G₀` and `cfiGram`
 (`7 I + A`). -/
-theorem nonempty_iso_iff_exists_cfiGramIsometry
-    (h₀ : G₀.IsRegularOfDegree 3) (h₁ : G₁.IsRegularOfDegree 3) :
+theorem nonempty_iso_iff_exists_cfiGramIsometry (h₀ : G₀.IsRegularOfDegree 3) :
     Nonempty (G₀ ≃g G₁) ↔
       ∃ T : (W → ℤ) ≃ₗ[ℤ] (V → ℤ),
         ∀ y : W → ℤ, dotProduct (T y) (cfiGram G₀ *ᵥ T y) = dotProduct y (cfiGram G₁ *ᵥ y) :=
-  nonempty_iso_iff_exists_gramIsometry (fun v => (h₀ v).le) (fun w => (h₁ w).le) (le_refl 7)
+  nonempty_iso_iff_exists_gramIsometry (fun v => (h₀ v).le) (le_refl 7)
 
 end Isometry
 
@@ -554,30 +531,26 @@ private instance : DecidableRel prism3Graph.Adj := fun i j =>
   decidable_of_iff ((i.val / 3 = j.val / 3 ∧ i ≠ j) ∨
     (i.val / 3 ≠ j.val / 3 ∧ i.val % 3 = j.val % 3)) Iff.rfl
 
-private theorem k33Graph_regular : k33Graph.IsRegularOfDegree 3 := fun x => by
-  rw [← k33Graph.card_neighborFinset_eq_degree]
-  have hset : k33Graph.neighborFinset x = Finset.univ.filter (k33Graph.Adj x) := by
-    ext y
-    simp only [SimpleGraph.mem_neighborFinset, Finset.mem_filter, Finset.mem_univ, true_and]
-  rw [hset]
-  revert x
-  decide
+private theorem isRegular_of_filter_card {V : Type*} [Fintype V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] {d : ℕ}
+    (h : ∀ x : V, (Finset.univ.filter (G.Adj x)).card = d) : G.IsRegularOfDegree d := fun x => by
+  rw [← G.card_neighborFinset_eq_degree]
+  convert h x using 2
+  ext y
+  simp only [SimpleGraph.mem_neighborFinset, Finset.mem_filter, Finset.mem_univ, true_and]
 
-private theorem prism3Graph_regular : prism3Graph.IsRegularOfDegree 3 := fun x => by
-  rw [← prism3Graph.card_neighborFinset_eq_degree]
-  have hset : prism3Graph.neighborFinset x = Finset.univ.filter (prism3Graph.Adj x) := by
-    ext y
-    simp only [SimpleGraph.mem_neighborFinset, Finset.mem_filter, Finset.mem_univ, true_and]
-  rw [hset]
-  revert x
-  decide
+private theorem k33Graph_regular : k33Graph.IsRegularOfDegree 3 :=
+  isRegular_of_filter_card k33Graph (by decide)
+
+private theorem prism3Graph_regular : prism3Graph.IsRegularOfDegree 3 :=
+  isRegular_of_filter_card prism3Graph (by decide)
 
 /-- The `3`-regular graphs `K_{3,3}` and `K_3 □ K_2` have non-isometric `7 I + A` lattices. -/
 private example :
     ¬ ∃ T : (Fin 6 → ℤ) ≃ₗ[ℤ] (Fin 6 → ℤ),
       ∀ y : Fin 6 → ℤ, dotProduct (T y) (cfiGram k33Graph *ᵥ T y) =
         dotProduct y (cfiGram prism3Graph *ᵥ y) := by
-  rw [← nonempty_iso_iff_exists_cfiGramIsometry k33Graph_regular prism3Graph_regular]
+  rw [← nonempty_iso_iff_exists_cfiGramIsometry k33Graph_regular]
   rintro ⟨e⟩
   have htri : prism3Graph.Adj 0 1 ∧ prism3Graph.Adj 0 2 ∧ prism3Graph.Adj 1 2 := by decide
   have h01 : k33Graph.Adj (e.symm 0) (e.symm 1) := e.symm.map_adj_iff.2 htri.1
@@ -605,29 +578,8 @@ private example :
         · intro hab
           exact ⟨(Equiv.swap (0 : Fin 6) 1).injective.ne (prism3Graph.ne_of_adj hab),
             a, b, hab, rfl, rfl⟩ }
-  refine (nonempty_iso_iff_exists_gramCongruence (fun v => (prism3Graph_regular v).le)
-    (fun w => ?_) (le_refl 7)).1 ⟨e⟩
-  have hdeg : (prism3Graph.map (Equiv.swap (0 : Fin 6) 1).toEmbedding).degree w =
-      prism3Graph.degree ((Equiv.swap (0 : Fin 6) 1).symm w) := by
-    rw [← SimpleGraph.card_neighborFinset_eq_degree, ← SimpleGraph.card_neighborFinset_eq_degree]
-    refine Finset.card_bij (fun x _ => (Equiv.swap (0 : Fin 6) 1).symm x) ?_ ?_ ?_
-    · intro x hx
-      simp only [SimpleGraph.mem_neighborFinset, Equiv.coe_toEmbedding] at hx ⊢
-      rcases hx with ⟨_, a, b, hab, ha, hb⟩
-      have ha' : a = (Equiv.swap (0 : Fin 6) 1).symm w :=
-        (Equiv.eq_symm_apply _).2 ha
-      have hb' : b = (Equiv.swap (0 : Fin 6) 1).symm x :=
-        (Equiv.eq_symm_apply _).2 hb
-      exact ha' ▸ hb' ▸ hab
-    · intro a _ b _ h; exact (Equiv.swap (0 : Fin 6) 1).symm.injective h
-    · intro y hy
-      simp only [SimpleGraph.mem_neighborFinset] at hy ⊢
-      have hne : w ≠ Equiv.swap (0 : Fin 6) 1 y := fun h =>
-        prism3Graph.ne_of_adj hy ((Equiv.eq_symm_apply _).2 h.symm).symm
-      exact ⟨Equiv.swap (0 : Fin 6) 1 y, ⟨hne, _, y, hy, (Equiv.apply_symm_apply _ _), rfl⟩,
-        Equiv.symm_apply_apply _ _⟩
-  rw [hdeg]
-  exact (prism3Graph_regular _).le
+  exact (nonempty_iso_iff_exists_gramCongruence (fun v => (prism3Graph_regular v).le)
+    (le_refl 7)).1 ⟨e⟩
 
 /-- At `c = d = 3`, `latticeGram k33Graph 3` fails positive definiteness (`-3 + 3 = 0`). -/
 private example :
