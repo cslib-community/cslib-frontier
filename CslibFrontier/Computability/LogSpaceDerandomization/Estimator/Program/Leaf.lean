@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Prog
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Copy
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Decode
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.ProductPort
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.RowCall
 
 /-!
 # The contribution of a descriptor as a digit procedure
@@ -37,7 +38,8 @@ the procedures that read them:
   read).
 
 The count of the base port, the product of the two rows (the product port with rows read from the
-global registers, `productPort_digitProc_of_rows`), the endpoint test,
+global registers, `productPort_digitProc_of_rows`, and with rows named by the row-call interface,
+`productPort_digitProc_of_args`), the endpoint test,
 and the rows and detectors read by the lines enter as procedures.
 
 ## Main results
@@ -435,6 +437,43 @@ theorem productPort_digitProc_of_rows {m : ℕ} {σ : Type} {read : DescriptorRe
         (hvR g _ hg) t)).symm
   exact fun g hg t ht => ((hself' g hg t ht).mono (by omega)).conseq (fun _ h => h) fun y hy =>
     ⟨hy.1, hy.2.trans (by beta_reduce; rw [heq g hg t])⟩
+
+/-- **The product port with rows named by their arguments.** `productPort_digitProc_of_rows`
+for the rows `RowArgIdx.call` of the row-call interface (`RowCall.ofArgs`): the left and right
+rows are decoded from argument registers `AL` and `AR` and the shared global registers `Y`. The
+move must keep the registers that the right row reads (`hset`); it moves only the cursor. -/
+theorem productPort_digitProc_of_args {m : ℕ} {σ : Type} {read : DescriptorRead m}
+    {Y : RowCallIdx} {AL AR : RowArgIdx} {a : ProductPortIdx} {pl J J' D b B p K nM : ℕ}
+    {Ok : List ℕ → Prop} {get : List ℕ → σ} {set : List ℕ → σ → List ℕ} {cur : σ → ℕ}
+    {up : σ → Option (ℕ × σ)} {SM : Spec}
+    (hself : P.body a.self = probeBody ⟨a.move, a.prod, a.port⟩)
+    (hprod : P.body a.prod = prodBody pl a.left a.mid)
+    (hmid : P.body a.mid = movedBody ⟨a.move, a.right, a.port⟩)
+    (hM : ∀ d, MovedHyp P w W G ⟨a.move, d, a.port⟩ pl Ok get set up p K SM nM)
+    (hup : ∀ g, Ok g →
+      (up (get g)).map (fun r => cur r.2) = read.position (AL.call m Y g) (cur (get g)))
+    (hget : ∀ g z, cur (get (set g z)) = cur z)
+    (hset : ∀ g q z, Ok g → up (get g) = some (q, z) →
+      ∀ r ∈ AR.regs Y, (set g z).getD r 0 = g.getD r 0)
+    (hL : DigitProc P w W G pl a.left (fun g => Ok g ∧ (up (get g)).isSome)
+      (fun g j => (read.row (AL.call m Y g) (cur (get g)) j).val) J D b)
+    (hR : DigitProc P w W G pl a.right (MovedOk (fun g => Ok g ∧ (up (get g)).isSome) get set up)
+      (fun g j => (read.row (AR.call m Y g) (cur (get g)) j).val) J D b)
+    (hvL : ∀ g x, Ok g → |streamVal fun j => (read.row (AL.call m Y g) x j).val| ≤ 1)
+    (hvR : ∀ g z, Ok g → |streamVal fun j => (read.row (AR.call m Y g) z j).val| ≤ 1)
+    (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G)
+    (hWK : 2 * (2 * (encNat (K + 12)).length + 1) ≤ W)
+    (hW : 16 * (2 * B + 1) ≤ W) (hD : 8 ≤ D) (hJB : J < 2 ^ B) (hB : J / 4 + 24 ≤ B)
+    (hJ : J' + 18 ≤ J) :
+    DigitProc P w W G pl a.self Ok (fun g j =>
+      (((read.position (AL.call m Y g) (cur (get g))).map fun z =>
+        NumExpr.digits (fun b => if b then read.row (AR.call m Y g) z
+          else read.row (AL.call m Y g) (cur (get g)))
+          (.mul (.leaf false) (.leaf true)) j).getD zeroDig).val) J' D
+      (max b nM + 2 * movedCost K + 16 * D + 2000) :=
+  productPort_digitProc_of_rows hself hprod hmid hM hup hget
+    (fun g q z hg hu => RowArgIdx.call_congr (hset g q z hg hu)) hL hR hvL hvR hG hWK hW hD hJB
+    hB hJ
 
 /-! ### Lines of the other kinds -/
 
