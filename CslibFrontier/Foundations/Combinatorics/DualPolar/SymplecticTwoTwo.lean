@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.DualPolar.IntersectionArray
-public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Combinatorics.SimpleGraph.StronglyRegular
-public import Mathlib.Data.Fin.VecNotation
+public import Mathlib.Data.ZMod.Basic
 public import Mathlib.FieldTheory.Minpoly.Basic
 import Mathlib.Tactic.NoncommRing
 import Mathlib.Tactic.NormNum
@@ -22,15 +21,14 @@ import Mathlib.Tactic.NormNum
 The space `𝔽₂⁴` with the symplectic form `ω(x, y) = x₀ y₁ + x₁ y₀ + x₂ y₃ + x₃ y₂` has `15`
 Lagrangian subspaces, the sets `S` with `S = S^⊥`; these are its maximal totally isotropic
 subspaces, each a plane of `4` vectors. The dual polar graph `C_2(2)` has them as vertices, two
-being adjacent when they meet in a line [BrouwerCohenNeumaier1989, Section 9.4].
+being adjacent when they meet in a line [BrouwerCohenNeumaier1989].
 
 This file lists the Lagrangian subspaces as `Cslib.DualPolar.lagrangian : Fin 15 → Finset _`,
 proves that the list is exhaustive and without repetition, and defines the graph on `Fin 15`. The
 graph is strongly regular with parameters `(15, 6, 1, 3)`, and the minimal polynomial of its
 adjacency matrix is `(X - 6) (X - 1) (X + 3) = ∏_{j ≤ 2} (X - θ_j)` for the eigenvalues
 `θ_j = Cslib.DualPolar.eigenvalue 2 2 2 j` of the dual polar array with `m = 2`, `q = 2`,
-`s = q ^ e = 2`: for this graph the adjacency eigenvalues are those of
-[BrouwerCohenNeumaier1989, Theorem 9.4.3].
+`s = q ^ e = 2`, matching the dual polar eigenvalue formula [BrouwerCohenNeumaier1989].
 
 ## Main definitions
 

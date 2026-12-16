@@ -51,6 +51,12 @@ namespace Cslib
 
 open Finset
 
+/-- `q`-numbers add: `[a + b]_q = [a]_q + q ^ a * [b]_q`. -/
+theorem geom_sum_add {R : Type*} [Semiring R] (q : R) (a b : ℕ) :
+    ∑ i ∈ range (a + b), q ^ i = ∑ i ∈ range a, q ^ i + q ^ a * ∑ i ∈ range b, q ^ i := by
+  rw [sum_range_add, mul_sum]
+  simp only [pow_add]
+
 variable {R : Type*} [CommSemiring R]
 
 /-- The Gaussian binomial coefficient `[n choose k]_q` evaluated at `q`, by the `q`-Pascal rule
@@ -93,12 +99,6 @@ theorem gaussBinom_one_right (n : ℕ) : gaussBinom q n 1 = ∑ i ∈ range n, q
   induction n with
   | zero => rfl
   | succ n ih => rw [gaussBinom_succ_succ, ih, geom_sum_succ, gaussBinom_zero_right]; ring
-
-/-- `q`-numbers add: `[a + b]_q = [a]_q + q ^ a * [b]_q`. -/
-theorem geom_sum_add (a b : ℕ) :
-    ∑ i ∈ range (a + b), q ^ i = ∑ i ∈ range a, q ^ i + q ^ a * ∑ i ∈ range b, q ^ i := by
-  rw [sum_range_add, mul_sum]
-  simp only [pow_add]
 
 /-- The second `q`-Pascal rule. Both sides vanish when `n < k`. -/
 theorem gaussBinom_succ_succ' (n k : ℕ) :

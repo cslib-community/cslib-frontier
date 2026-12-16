@@ -28,8 +28,8 @@ distance-regular of diameter `m` with intersection numbers
 `b_j = q ^ (j + e) [m - j]_q` and `c_j = [j]_q`, where `[n]_q = 1 + q + ⋯ + q ^ (n - 1)` and `e`
 depends on the type: `e = 0` for `D_m(q)`, `e = 1` for `B_m(q)` and `C_m(q)`, `e = 2` for
 `²D_{m+1}(q)`, and `e = 1/2`, `e = 3/2` for the Hermitian graphs `²A_{2m-1}(√q)`, `²A_{2m}(√q)`
-[BrouwerCohenNeumaier1989, Section 9.4]. Its eigenvalues are `θ_j = q ^ e [m - j]_q - [j]_q`
-for `0 ≤ j ≤ m` [Stanton1980], [BrouwerCohenNeumaier1989, Theorem 9.4.3].
+[BrouwerCohenNeumaier1989]. Its eigenvalues are `θ_j = q ^ e [m - j]_q - [j]_q`
+for `0 ≤ j ≤ m` [Stanton1980], [BrouwerCohenNeumaier1989].
 
 This file works with the parameter array alone, for `q` and `s = q ^ e` in a commutative ring: `s`
 replaces `q ^ e` so that the half-integral `e` of the Hermitian graphs need no roots. It proves
@@ -139,7 +139,7 @@ theorem a_eq {j : ℕ} (hj : j ≤ m) : a m q s j = (s - 1) * c q j := by
   ring
 
 /-- The eigenvalue `θ_j = s [m - j]_q - [j]_q` of the dual polar array
-[BrouwerCohenNeumaier1989, Theorem 9.4.3]. -/
+[BrouwerCohenNeumaier1989]. -/
 @[expose] def eigenvalue (j : ℕ) : R := s * ∑ i ∈ range (m - j), q ^ i - ∑ i ∈ range j, q ^ i
 
 /-- The largest eigenvalue is the valency `b_0 = s [m]_q`. -/
@@ -163,7 +163,7 @@ theorem eigenvalue_sub_eigenvalue {l j : ℕ} (hlj : l ≤ j) (hjm : j ≤ m) :
 /-- The eigenvector of `θ_j` as a sequence in the distance `i`:
 `u_j(i) = ∑_{l ≤ j} (-1) ^ l [m - l choose j - l]_q ∏_{t < l} (s q ^ (m - j) + q ^ t)
 [m - i choose l]_q`. -/
-def eigenvector (j i : ℕ) : R :=
+@[expose] def eigenvector (j i : ℕ) : R :=
   ∑ l ∈ range (j + 1), (-1) ^ l * gaussBinom q (m - l) (j - l) *
     (∏ t ∈ range l, (s * q ^ (m - j) + q ^ t)) * gaussBinom q (m - i) l
 
@@ -309,7 +309,7 @@ private lemma sum_tridiagonal (C A B : R) (u : ℕ → R) {i : ℕ} (hi : i ≤ 
 
 /-- The tridiagonal intersection matrix of the dual polar array, with rows and columns indexed by
 the distances `0, …, m`: row `i` has `c_i`, `a_i`, `b_i` in columns `i - 1`, `i`, `i + 1`. -/
-def intersectionMatrix : Matrix (Fin (m + 1)) (Fin (m + 1)) R :=
+@[expose] def intersectionMatrix : Matrix (Fin (m + 1)) (Fin (m + 1)) R :=
   Matrix.of fun i j =>
     if (j : ℕ) + 1 = i then c q i
     else if (j : ℕ) = i then a m q s i
@@ -326,9 +326,11 @@ theorem intersectionMatrix_mulVec (u : ℕ → R) (i : Fin (m + 1)) :
 
 end CommRing
 
-section Field
+section OrderedCommRing
 
-variable {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K] (m : ℕ) {q s : K}
+section PartialOrder
+
+variable {K : Type*} [CommRing K] [PartialOrder K] [IsStrictOrderedRing K] (m : ℕ) {q s : K}
 
 /-- **Eigenvalues of the dual polar array**: for `j ≤ m`, `θ_j = s [m - j]_q - [j]_q` is an
 eigenvalue of the intersection matrix, with eigenvector `eigenvector m q s j`. -/
@@ -349,6 +351,28 @@ theorem eigenvalue_strictAntiOn (hq : 0 < q) (hs : 0 ≤ s) :
   rw [← sub_pos, eigenvalue_sub_eigenvalue m q s hlj.le hj]
   exact mul_pos (geom_sum_pos hq.le (Nat.sub_ne_zero_of_lt hlj))
     (add_pos_of_nonneg_of_pos (mul_nonneg hs (pow_nonneg hq.le _)) (pow_pos hq _))
+
+end PartialOrder
+
+section LinearOrder
+
+variable {K : Type*} [CommRing K] [LinearOrder K] [IsStrictOrderedRing K] (m : ℕ) {q s : K}
+
+/-- `θ_m = -θ_0` exactly when `s = 1`: among the dual polar arrays only that of the bipartite graph
+`D_m(q)` has a spectrum symmetric about `0`. -/
+theorem eigenvalue_self_eq_neg_eigenvalue_zero_iff (hq : 0 ≤ q) (hm : m ≠ 0) :
+    eigenvalue m q s m = -eigenvalue m q s 0 ↔ s = 1 := by
+  have hpos := geom_sum_pos hq hm
+  rw [← mul_eigenvalue_self, eq_comm, mul_eq_right₀]
+  simp [eigenvalue, hpos.ne']
+
+end LinearOrder
+
+end OrderedCommRing
+
+section Field
+
+variable {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K] (m : ℕ) {q s : K}
 
 /-- **Spectrum of the dual polar array**: the eigenvalues of the intersection matrix are exactly
 `θ_0, …, θ_m`. -/
@@ -375,14 +399,6 @@ theorem spectrum_intersectionMatrix (hq : 0 < q) (hs : 0 ≤ s) :
   · rintro _ ⟨j, hj, rfl⟩
     exact (Module.End.hasEigenvalue_of_hasEigenvector
       (hasEigenvector_intersectionMatrix m hq.le hj)).mem_spectrum
-
-/-- `θ_m = -θ_0` exactly when `s = 1`: among the dual polar arrays only that of the bipartite graph
-`D_m(q)` has a spectrum symmetric about `0`. -/
-theorem eigenvalue_self_eq_neg_eigenvalue_zero_iff (hq : 0 ≤ q) (hm : m ≠ 0) :
-    eigenvalue m q s m = -eigenvalue m q s 0 ↔ s = 1 := by
-  have hpos := geom_sum_pos hq hm
-  rw [← mul_eigenvalue_self, eq_comm, mul_eq_right₀]
-  simp [eigenvalue, hpos.ne']
 
 /-- The normalized spectral gap `1 - θ_1 / θ_0` of the dual polar array. -/
 @[expose] def spectralGap (q s : K) : K := 1 - eigenvalue m q s 1 / eigenvalue m q s 0

@@ -412,8 +412,11 @@ example : DualPolar.vertexCount 2 (2 : ℕ) 2 = 15 ∧
 example : (List.range 3).map (DualPolar.eigenvalue 2 (2 : ℤ) 2) = [6, 1, -3] ∧
     (List.range 3).map (DualPolar.a 2 (2 : ℤ) 2) = [0, 1, 3] := by decide
 
-example : DualPolar.spectralGap 2 (2 : ℚ) 2 = 5 / 6 := by
-  norm_num [DualPolar.spectralGap, DualPolar.eigenvalue, Finset.sum_range_succ]
+example : DualPolar.spectralGap 2 (2 : ℚ) 2 = 5 / 6 ∧
+    1 - (2 : ℚ)⁻¹ < DualPolar.spectralGap 2 2 2 := by
+  refine ⟨?_, DualPolar.one_sub_inv_lt_spectralGap 2 (by norm_num) (by norm_num) (by decide)⟩
+  rw [DualPolar.spectralGap_eq 2 (by norm_num) (by norm_num) (by decide)]
+  norm_num [Finset.sum_range_succ]
 
 -- The eigenvectors are `(1, 1, 1)`, `(-12, -2, 3)` and `(4, -2, 1)`, multiples of the standard
 -- sequences `(1, θ / 6, …)`; they are orthogonal for the weights `1, 6, 8` of the shells.
@@ -424,10 +427,32 @@ example : (List.range 3).map (DualPolar.eigenvector 2 (2 : ℤ) 2 0) = [1, 1, 1]
 example : ∀ j l : Fin 3, j ≠ l → ∑ i ∈ range 3, DualPolar.shellSize 2 (2 : ℤ) 2 i *
     DualPolar.eigenvector 2 2 2 j i * DualPolar.eigenvector 2 2 2 l i = 0 := by decide
 
--- The graph `symplecticTwoTwo` realizes the array: `(v, k, μ) = (N, b_0, c_2)` and `λ = a_1 = 1`.
-example : DualPolar.symplecticTwoTwo.IsSRGWith (DualPolar.vertexCount 2 2 2) (DualPolar.b 2 2 2 0)
-    1 (DualPolar.c 2 2) :=
-  DualPolar.isSRGWith_symplecticTwoTwo
+-- Over `ℤ` (no field needed), `hasEigenvector_intersectionMatrix` verifies that `![-12, -2, 3]`
+-- is a `1`-eigenvector of `C_2(2)`'s intersection matrix, `eigenvalue_strictAntiOn` orders its
+-- spectrum, and `eigenvalue_self_eq_neg_eigenvalue_zero_iff` distinguishes `D_3(2)` (`s = 1`)
+-- from `C_2(2)` (`s = 2`).
+example :
+    (DualPolar.intersectionMatrix 2 (2 : ℤ) 2).mulVec ![-12, -2, 3] = ![-12, -2, 3] ∧
+    DualPolar.eigenvalue 2 (2 : ℤ) 2 2 < DualPolar.eigenvalue 2 (2 : ℤ) 2 0 ∧
+    DualPolar.eigenvalue 3 (2 : ℤ) 1 3 = -DualPolar.eigenvalue 3 (2 : ℤ) 1 0 ∧
+    DualPolar.eigenvalue 2 (2 : ℤ) 2 2 ≠ -DualPolar.eigenvalue 2 (2 : ℤ) 2 0 := by
+  have hev := DualPolar.hasEigenvector_intersectionMatrix 2 (q := (2 : ℤ)) (s := 2)
+    (by decide) (by decide : 1 ≤ 2)
+  have hmem := Module.End.mem_eigenspace_iff.mp hev.1
+  have h1 : DualPolar.eigenvalue 2 (2 : ℤ) 2 1 = 1 := by decide
+  have hvec : (fun i : Fin 3 => DualPolar.eigenvector 2 (2 : ℤ) 2 1 i) = ![-12, -2, 3] := by
+    decide
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simpa [Matrix.mulVecLin_apply, h1, hvec] using hmem
+  · exact DualPolar.eigenvalue_strictAntiOn 2 (by decide) (by decide)
+      (by decide) (by decide) (by decide)
+  · exact (DualPolar.eigenvalue_self_eq_neg_eigenvalue_zero_iff 3 (q := (2 : ℤ)) (s := 1)
+      (by decide) (by decide)).mpr rfl
+  · intro h
+    have h21 : (2 : ℤ) = 1 :=
+      (DualPolar.eigenvalue_self_eq_neg_eigenvalue_zero_iff 2 (q := (2 : ℤ)) (s := 2)
+        (by decide) (by decide)).mp h
+    omega
 
 -- The Hermitian graph `²A_3(2)` (`m = 2`, `q = 4`, `s = q ^ (1 / 2) = 2`) has the parameters of
 -- a strongly regular graph `(27, 10, 1, 5)`.

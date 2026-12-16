@@ -2389,9 +2389,9 @@ The manual credits it with the MinHash identity `Pr[min σ(A) = min σ(B)] = |A 
 
 Andries E. Brouwer, Arjeh M. Cohen, and Arnold Neumaier.
 *Distance-Regular Graphs*.
-Ergebnisse der Mathematik und ihrer Grenzgebiete (3), vol. 18, Springer, 1989 (bibliography key `BrouwerCohenNeumaier1989`). https://doi.org/10.1007/978-3-642-74341-2 . Bibliographic metadata as reported by search indexes on 2026-12-16 UTC; the book's text was not accessible in this pass, so the locators "Section 9.4" (dual polar graphs and their intersection array `b_j = q^(j+e) [d - j]`, `c_j = [j]`) and "Theorem 9.4.3" (their eigenvalues `q^e [d - j] - [j]`), which come from secondary summaries, are not verified.
-Cited in [IntersectionArray.lean](../CslibFrontier/Foundations/Combinatorics/DualPolar/IntersectionArray.lean) for that array and those eigenvalues, with `s` in place of `q^e`, and in [SymplecticTwoTwo.lean](../CslibFrontier/Foundations/Combinatorics/DualPolar/SymplecticTwoTwo.lean) for the definition of the dual polar graph `C_2(2)`.
-The Lean statements are proved from the formulas alone: the intersection matrix of the array has exactly the eigenvalues `θ_0 > … > θ_m` (`Cslib.DualPolar.spectrum_intersectionMatrix`), and the adjacency matrix of `C_2(2)` has minimal polynomial `∏_{j ≤ 2} (X - θ_j)` (`Cslib.DualPolar.minpoly_adjMatrix_symplecticTwoTwo`).
+Ergebnisse der Mathematik und ihrer Grenzgebiete (3), vol. 18, Springer, 1989 (bibliography key `BrouwerCohenNeumaier1989`). https://doi.org/10.1007/978-3-642-74341-2 . Bibliographic metadata as reported by search indexes on 2026-12-16 UTC; the book's text was not read, and no internal locator is asserted.
+Cited at book level in [IntersectionArray.lean](../CslibFrontier/Foundations/Combinatorics/DualPolar/IntersectionArray.lean) for the dual polar intersection array (`b_j = q^(j+e) [m - j]_q`, `c_j = [j]_q`) and eigenvalues (`θ_j = q^e [m - j]_q - [j]_q`), with `s` in place of `q^e`, and in [SymplecticTwoTwo.lean](../CslibFrontier/Foundations/Combinatorics/DualPolar/SymplecticTwoTwo.lean) for the dual polar graph `C_2(2)`.
+The Lean statements are proved from the formulas alone: the intersection matrix of the array has exactly the eigenvalues `θ_0 > … > θ_m` (`Cslib.DualPolar.spectrum_intersectionMatrix`), and the adjacency matrix of `C_2(2)` over `ℚ` has minimal polynomial `∏_{j ≤ 2} (X - θ_j)` (`Cslib.DualPolar.minpoly_adjMatrix_symplecticTwoTwo`).
 That every dual polar graph is distance-regular with this array, and the eigenvalue multiplicities, are not formalized.
 
 <a id="brown1966"></a>
