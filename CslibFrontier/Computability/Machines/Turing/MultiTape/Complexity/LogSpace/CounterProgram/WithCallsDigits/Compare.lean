@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Elementary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import Mathlib.Tactic.IntervalCases
 
 /-!
 # Prefix comparison, maximum, minimum and clipping as digit procedures
