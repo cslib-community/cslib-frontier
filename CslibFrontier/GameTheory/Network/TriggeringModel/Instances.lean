@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Network.TriggeringModel
+import CslibFrontier.GameTheory.Network.EdgeTrials
 import CslibFrontier.GameTheory.Network.TriggeringModel.Cascade
-import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling.Exploration
+import CslibFrontier.Probability.Product.Reindex
+import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
@@ -30,8 +32,9 @@ entire distribution of the final active set on finite digraphs, including direct
 
 For each model, `prob_disjoint_trigger` computes the probability of avoiding a given set.
 `activeSetProb_toTriggeringModel` proves equality of final-set probabilities.
-Rewriting by `influence_toTriggeringModel` transfers the submodularity of triggering influence
-(Lemma 4.4) to the original model.
+`IndependentCascadeModel.liveGraphLaw_toTriggeringModel` identifies the IC graph law with
+the product of the edge laws. The IC comparison uses the existing graph-weight formula.
+The LT comparison uses the cascade recursion and the probability of avoiding tried neighbors.
 
 ## References
 
@@ -88,6 +91,26 @@ theorem prob_disjoint_trigger (v : V) (X : Finset V) :
   · simp only [E, ha, and_false, ite_false, PMF.toOuterMeasure_apply, Set.indicator_univ,
       PMF.tsum_coe, ENNReal.toReal_one, IC.edgeProb_eq_zero_of_not_adj u v ha, sub_zero]
 
+/-- Grouping independent edge trials by target preserves the entire live-graph law. -/
+theorem liveGraphLaw_toTriggeringModel [DecidableEq V] :
+    IC.toTriggeringModel.liveGraphLaw =
+      PMF.ofRealWeights ⟨liveGraphWeight_nonneg IC, IC.sum_liveGraphWeight⟩ := by
+  classical
+  let e := Equiv.prodComm V V
+  have swap := PMF.pi_map_piCongrLeft_symm (α := fun _ => Bool) IC.edgeTrial e
+  rw [TriggeringModel.liveGraphLaw, toTriggeringModel, PMF.pi_map]
+  erw [← PMF.pi_map_curry (fun p : V × V => IC.edgeTrial (e p)), ← swap,
+    ← IC.map_edgeTrial_eq_liveGraphLaw]
+  simp only [PMF.map_comp]
+  refine PMF.map_congr_on_support _ _ _ fun x hx => ?_
+  ext u v
+  change u ∈ univ.filter (fun a => G.Adj a v ∧ x (a, v) = true) ↔ x (u, v) = true
+  simp only [mem_filter, mem_univ, true_and]
+  refine and_iff_right_of_imp fun hu => ?_
+  by_contra ha
+  have hn := (PMF.mem_support_iff _ _).mp ((PMF.mem_support_pi_iff _ _).mp hx (u, v))
+  simp [hu, edgeTrial, edgeBias, PMF.coin_apply, IC.edgeProb_eq_zero_of_not_adj u v ha] at hn
+
 variable [DecidableEq V] [DecidableRel G.Adj]
 
 /-- The triggering representation preserves the final-set law for every valid order
@@ -95,10 +118,11 @@ of edge attempts, as required in the proof of [KempeKleinbergTardos2015], Theore
 theorem activeSetProb_toTriggeringModel
     {nextEdge : Finset V → (V → Finset V) → Option (V × V)}
     (hvalid : CascadeModel.ValidNextEdge G nextEdge) (S A : Finset V) :
-    IC.toTriggeringModel.activeSetProb S A = IC.toCascadeModel.activeSetProb nextEdge S A :=
-  IC.toTriggeringModel.activeSetProb_eq_of_survival IC.toCascadeModel
-    (fun v X _ _ => (IC.prob_disjoint_trigger v X).trans
-      (IC.survivalProb_toCascadeModel v X).symm) hvalid S A
+    IC.toTriggeringModel.activeSetProb S A = IC.toCascadeModel.activeSetProb nextEdge S A := by
+  classical
+  rw [IC.activeSetProb_eq_sum_liveGraphWeight hvalid, TriggeringModel.activeSetProb,
+    IC.liveGraphLaw_toTriggeringModel, PMF.toOuterMeasure_apply_toReal, Finset.sum_filter]
+  simp [PMF.ofRealWeights_toReal]
 
 /-- The triggering representation preserves Independent Cascade influence. -/
 theorem influence_toTriggeringModel (S : Finset V) :

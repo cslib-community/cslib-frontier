@@ -39,9 +39,6 @@ open Cslib.Probability Finset
 
 variable {V : Type*} [Fintype V] [DecidableEq V] {G : Digraph V} (M : TriggeringModel G)
 
-private def graph (x : ∀ v, Reply G v) : Digraph V :=
-  ⟨fun u v => u ∈ (x v).val⟩
-
 /-- Inactive vertices have avoided all attempts so far and the process ends at `A`. -/
 private def event (G : Digraph V) (A B : Finset V) (T : V → Finset V) :
     Set (∀ v, Reply G v) :=
@@ -130,9 +127,7 @@ theorem activeSetProb_eq_of_survival
         · apply propext
           change x ∈ F ↔ y ∈ F
           rw [hf, hf, liveReachable_congr_inEdges (H₁ := graph x) (H₂ := graph y)
-            (B := insert v B) (fun a b hb => by
-              have hne : b ≠ v := fun heq => hb (mem_insert.mpr (Or.inl heq))
-              simp only [graph, h b hne])]
+            (mem_insert_self v B) (fun a b hb => by simp only [graph, h b hb])]
           exact and_congr_left' (forall_congr' fun w => forall_congr' fun hw =>
             by rw [h w hw])
       have hp : μ.toOuterMeasure P = (M.trigger v).toOuterMeasure R := by
@@ -161,6 +156,6 @@ theorem activeSetProb_eq_of_survival
       ennreal_to_real
       rw [hp, hr])
   rw [h, activeSetProb, liveGraphLaw, PMF.toOuterMeasure_map_apply]
-  simp [μ, event, graph, Set.preimage]
+  simp [μ, event, Set.preimage]
 
 end Cslib.GameTheory.Network.TriggeringModel

@@ -188,12 +188,13 @@ theorem isSubmodular_sum_liveReachable {V : Type*} [DecidableEq V] [Fintype V]
     using isSubmodular_sum Finset.univ fun H _ =>
       isSubmodular_weightedCoverage (liveReachableFrom H) fun _ => hp H
 
-/-- Changing edges entering any seed leaves the reachable set unchanged. -/
+/-- Modifying incoming edges into a vertex `v ∈ B` already in the seed set `B` leaves
+`liveReachable · B` unchanged. -/
 theorem liveReachable_congr_inEdges {V : Type*} [DecidableEq V] [Fintype V]
-    {H₁ H₂ : Digraph V} {B : Finset V}
-    (hother : ∀ x y, y ∉ B → (H₁.Adj x y ↔ H₂.Adj x y)) :
+    {H₁ H₂ : Digraph V} {v : V} {B : Finset V} (hv : v ∈ B)
+    (hother : ∀ x y, y ≠ v → (H₁.Adj x y ↔ H₂.Adj x y)) :
     liveReachable H₁ B = liveReachable H₂ B := by
-  have dir : ∀ {G₁ G₂ : Digraph V}, (∀ x y, y ∉ B → G₁.Adj x y → G₂.Adj x y) →
+  have dir : ∀ {G₁ G₂ : Digraph V}, (∀ x y, y ≠ v → G₁.Adj x y → G₂.Adj x y) →
       liveReachable G₁ B ⊆ liveReachable G₂ B := by
     intro G₁ G₂ hG z hz
     rcases mem_liveReachable.mp hz with ⟨s, hsB, hp⟩
@@ -202,8 +203,8 @@ theorem liveReachable_congr_inEdges {V : Type*} [DecidableEq V] [Fintype V]
     | refl => exact subset_liveReachable G₂ B hsB
     | @tail a b _ hab ih =>
       rcases mem_liveReachable.mp ih with ⟨s', hs'B, hp'⟩
-      by_cases hbv : b ∈ B
-      · exact subset_liveReachable G₂ B hbv
+      rcases eq_or_ne b v with rfl | hbv
+      · exact subset_liveReachable G₂ B hv
       · exact mem_liveReachable.mpr ⟨s', hs'B, hp'.tail (hG a b hbv hab)⟩
   exact Finset.Subset.antisymm
     (dir fun x y hy => (hother x y hy).mp)
@@ -219,8 +220,7 @@ seed set `S` ([Kleinberg2007], Section 24.4, p. 623). -/
 @[expose] noncomputable def influence (S : Finset V) : ℝ :=
   IC.toCascadeModel.influence S
 
-/-- Independent attempts fail jointly with the product of their failure probabilities. -/
-theorem survivalProb_toCascadeModel (w : V) (X : Finset V) :
+private theorem survivalProb_toCascadeModel (w : V) (X : Finset V) :
     IC.toCascadeModel.survivalProb w X = ∏ u ∈ X, (1 - IC.edgeProb u w) := by
   induction X using Finset.induction with
   | empty => simp
@@ -403,8 +403,7 @@ theorem activeSetProb_eq_sum_liveGraphWeight
           intro H₁ H₂ heq
           have heq' : ∀ x y, y ≠ v → (H₁.Adj x y ↔ H₂.Adj x y) := fun x y hy =>
             heq (x, y) (by simp [F, hy])
-          have hr := liveReachable_congr_inEdges (B := insert v active) (H₁ := H₁) (H₂ := H₂)
-            fun x y hy => heq' x y (fun h => hy (Finset.mem_insert.mpr (Or.inl h)))
+          have hr := liveReachable_congr_inEdges (Finset.mem_insert_self v active) heq'
           exact and_congr (forall_congr' fun w => imp_congr_right fun hw =>
             forall₂_congr fun x _ => not_congr
               (heq' x w fun h => hw (Finset.mem_insert.mpr (Or.inl h))))

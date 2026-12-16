@@ -142,8 +142,8 @@ noncomputable def rrDraw : ProbOracleComp (Reply G) (Finset V) := do
   return s.visited
 
 /-- On every supported run, the sum of the padded row lengths charged to the actual
-requests equals the RIS cost of the returned set. For exact adjacency lists this
-charges each request by the padded indegree. This does not bound machine time. -/
+requests equals the RIS cost of the returned set. For exact, duplicate-free
+lists this charges each request by the padded indegree. This does not bound machine time. -/
 theorem cost_rrDraw {σ : Type} (incoming : V → List V)
     (oracle : (v : V) → StateT σ PMF (Reply G v)) {a b : σ}
     {r : Transcript (Reply G)} {R : Finset V}
@@ -179,7 +179,7 @@ theorem evalWith_rrDraw : evalWith M.rrHandler (rrDraw G) = M.rrLaw := by
   apply congrArg PMF.pure
   let adj (v : V) := (rows v).val.toList
   change (DFS.dfs adj (Fintype.card V) [u]).visited = _
-  have hadj : DFS.Edge adj = (Digraph.mk fun a b => a ∈ (rows b).val).reverse.Adj := by
+  have hadj : DFS.Edge adj = (graph rows).reverse.Adj := by
     funext v w
     exact propext Finset.mem_toList
   ext v

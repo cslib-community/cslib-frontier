@@ -666,8 +666,7 @@ private noncomputable def paired : TriggeringModel veeDigraph where
 
 private example : paired.activeSetProb {0, 1} {0, 1} = 1 / 2 := by
   let B : Finset (Fin 3) := {0, 1}
-  let H (x : ∀ v, TriggeringModel.Reply veeDigraph v) : Digraph (Fin 3) :=
-    ⟨fun u v => u ∈ (x v).val⟩
+  let H := TriggeringModel.graph (G := veeDigraph)
   have he : H ⁻¹' {g | liveReachable g B = B} =
       (fun x => x 2) ⁻¹' {r : TriggeringModel.Reply veeDigraph 2 | r.val = ∅} := by
     ext x
@@ -720,7 +719,8 @@ private example :
     rw [he, CascadeModel.survivalProb_empty]
     rw [selfTrigger, PMF.toOuterMeasure_pure_apply]
     simp
-  · rw [never.survivalProb_toCascadeModel]
+  · rw [show ({()} : Finset Unit) = insert () ∅ from rfl,
+      never.toCascadeModel.survivalProb_insert () (notMem_empty _), CascadeModel.survivalProb_empty]
     rw [selfTrigger, PMF.toOuterMeasure_pure_apply]
     simp [never]
 

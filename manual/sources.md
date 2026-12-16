@@ -6584,11 +6584,14 @@ The extension to nonnegative node weights in footnote 5 is outside this statemen
 
 Theorems 4.5 (p. 121) and 4.6 (pp. 122–123) state submodularity, proved in [InfluenceMaximization.lean](../CslibFrontier/GameTheory/Network/InfluenceMaximization.lean) as `IndependentCascadeModel.isSubmodular_influence` and `LinearThresholdModel.isSubmodular_influence`.
 [Instances.lean](../CslibFrontier/GameTheory/Network/TriggeringModel/Instances.lean) formalizes the two constructions from their proofs.
-For Independent Cascade each incoming edge is selected independently with probability `IC.edgeProb u v`.
+For IC each incoming edge is selected independently with probability `IC.edgeProb u v`.
+[EdgeTrials.lean](../CslibFrontier/GameTheory/Network/EdgeTrials.lean) identifies independent edge trials with the existing graph weights.
+Grouping the trials by target gives `liveGraphLaw_toTriggeringModel`, so the IC conversion applies the existing `activeSetProb_eq_sum_liveGraphWeight` for every valid attempt order.
 For Linear Threshold the weight $b_{v,u}$ is `L.weight u v`, the probability of choosing the singleton $\{u\}$, with the remaining mass assigned to the empty set.
 The bound on the sum of incoming weights is a field of `LinearThresholdModel`.
 For every seed set and every possible final set, each `activeSetProb_toTriggeringModel` proves equality of probabilities, and `influence_toTriggeringModel` gives equality of expectations.
-[Cascade.lean](../CslibFrontier/GameTheory/Network/TriggeringModel/Cascade.lean) gives a common proof using local survival probabilities and the existing cascade recursion for any valid schedule, including on cyclic graphs.
+[Cascade.lean](../CslibFrontier/GameTheory/Network/TriggeringModel/Cascade.lean) compares local survival probabilities for any valid cascade schedule.
+The LT conversion applies it through the existing general threshold equivalence, including on cyclic graphs.
 The comparison concerns the final distribution and makes no claim about matching activation times.
 
 <a id="kerr1970"></a>

@@ -57,12 +57,16 @@ structure TriggeringModel (G : Digraph V) where
 
 namespace TriggeringModel
 
+/-- A reply at the target vertex determines all incoming live edges. -/
+@[expose] def graph {G : Digraph V} (rows : ∀ v, Reply G v) : Digraph V :=
+  ⟨fun u v => u ∈ (rows v).val⟩
+
 variable [Fintype V] {G : Digraph V} (M : TriggeringModel G)
 
 /-- Retain precisely the edges selected by independent vertex draws, as in
 [KempeKleinbergTardos2015], Definition 4.3, p. 120. -/
 @[expose] noncomputable def liveGraphLaw : PMF (Digraph V) :=
-  (PMF.pi M.trigger).map fun rows => ⟨fun u v => u ∈ (rows v).val⟩
+  (PMF.pi M.trigger).map graph
 
 /-- The reverse reachable set of an independent uniform root, as in
 [TangShiXiao2015], Definition 1, p. 1541. -/

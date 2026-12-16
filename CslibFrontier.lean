@@ -7395,6 +7395,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Concrete
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Collect
 public import CslibFrontier.Computability.Machines.RISCV.RV64I.StaticTranslation
+public import CslibFrontier.GameTheory.Network.EdgeTrials
 public import CslibFrontier.Probability.UniformNat
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.CoNP
 public import CslibFrontier.Crypto.Computational.LWE.ReductionParams
