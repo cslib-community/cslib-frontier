@@ -564,7 +564,7 @@ theorem exists_logical_not_mem_connectedTransversalSubgroup {P : QuditOp n q}
       L.val * P = P * L.val ∧
       ¬ ActsTriviallyOnCode P L.val ∧
       L ∉ Subgroup.closure (connectedTransversalSet P) := by
-  have hdim : 2 ≤ codeDim P := hd.1
+  have hdim : 2 ≤ codeDim P := hd.nontrivial
   obtain ⟨v, hv_orth, hv_mem, _⟩ := hP.exists_orthonormalBasis
   let r0 : Fin (codeDim P) := ⟨0, by omega⟩
   let r1 : Fin (codeDim P) := ⟨1, by omega⟩

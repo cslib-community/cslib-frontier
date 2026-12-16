@@ -53,8 +53,8 @@ open Finset
 variable {α A : Type*} [Fintype α] [Ring A] [StarRing A] [PartialOrder A] [StarOrderedRing A]
   [Algebra ℂ A]
 
-/-- The probability `∑_a Re φ(P_a Q_a)` that the measurements `P` and `Q` agree in the state
-`φ`. -/
+/-- The real overlap `∑_a Re φ(P_a Q_a)` of `P` and `Q` in state `φ`. It is the probability
+of equal outcomes for commuting measurements. Without commutation it may be negative. -/
 noncomputable def agreement (φ : AlgState A) (P Q : Measurement α A) : ℝ :=
   ∑ a, (φ (P.effect a * Q.effect a)).re
 
@@ -114,6 +114,12 @@ theorem agreement_le_one (φ : AlgState A) (P Q : Measurement α A)
       exact sum_le_sum fun a _ => single_le_sum
         (fun b _ => φ.re_apply_nonneg ((h a b).mul_nonneg (P.nonneg a) (Q.nonneg b))) (mem_univ a)
     _ = _ := sum_re_effect_mul_effect φ P Q
+
+/-- With pairwise commuting effects the real overlap belongs to the probability interval. -/
+theorem agreement_mem_Icc (φ : AlgState A) (P Q : Measurement α A)
+    (h : ∀ a b, Commute (P.effect a) (Q.effect b)) : agreement φ P Q ∈ Set.Icc 0 1 := by
+  refine ⟨?_, agreement_le_one φ P Q h⟩
+  exact sum_nonneg fun a _ => φ.re_apply_nonneg ((h a a).mul_nonneg (P.nonneg a) (Q.nonneg a))
 
 /-- An element between `0` and `1` satisfies `e² ≤ e`. -/
 theorem _root_.Cslib.Quantum.mul_self_le_self_of_nonneg_of_le_one {e : A} (h0 : 0 ≤ e)

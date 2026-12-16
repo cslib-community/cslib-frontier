@@ -111,16 +111,16 @@ def nullspace (tight : Set Row) (usable : Set Coord) : Submodule ℝ (Vec Coord)
 
 /-- A set of active rows is certified for `(viable, limit)` when it is supported on some viable
 coordinate subset whose restricted nullspace has dimension at most `limit`. -/
-def certified (viable : Set Coord → Prop) (limit : ℕ) (tight : Set Row) : Prop :=
+def certified [Finite Coord] (viable : Set Coord → Prop) (limit : ℕ) (tight : Set Row) : Prop :=
   ∃ usable, viable usable ∧ (∀ row ∈ tight, block.support row ⊆ usable) ∧
     finrank ℝ (block.nullspace tight usable) ≤ limit
 
 /-- Spacetime points of `block.system.body` whose active rows are certified for
 `(viable, limit)`. -/
-def admissible (viable : Set Coord → Prop) (limit : ℕ) : Set (Timed Coord) :=
+def admissible [Finite Coord] (viable : Set Coord → Prop) (limit : ℕ) : Set (Timed Coord) :=
   {pt ∈ block.system.body | block.certified viable limit (block.system.active pt)}
 
-variable {viable : Set Coord → Prop} {limit : ℕ}
+variable [Finite Coord] {viable : Set Coord → Prop} {limit : ℕ}
 
 /-- Every `limit`-thin point is admissible whenever the full coordinate set `univ` is viable. -/
 theorem thin_admissible (hv : viable univ) :
@@ -134,7 +134,7 @@ theorem thin_admissible (hv : viable univ) :
 
 /-- If every viable coordinate set has cardinality strictly larger than `limit`, then every
 admissible point has at least one active row. -/
-theorem exists_tight [Finite Coord] (hv : ∀ usable, viable usable → limit < usable.ncard)
+theorem exists_tight (hv : ∀ usable, viable usable → limit < usable.ncard)
     {pt : Timed Coord} (hp : pt ∈ block.admissible viable limit) :
     (block.system.active pt).Nonempty := by
   obtain ⟨_, usable, hu, _, hd⟩ := hp

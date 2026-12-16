@@ -206,8 +206,9 @@ section SmoothClosure
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
 
 omit [FiniteDimensional ℝ E] in
-/-- The trivial lattice `⊥` is smooth at every width `s` and parameter `ε`. -/
-theorem isSmooth_bot (ε s : ℝ) : IsSmooth ε s (⊥ : Submodule ℤ E) := by
+/-- The trivial lattice `⊥` is smooth at every positive width `s` and parameter `ε`. -/
+theorem isSmooth_bot (ε s : ℝ) (hs : 0 < s) : IsSmooth ε s (⊥ : Submodule ℤ E) := by
+  refine ⟨hs, ?_⟩
   intro W hW
   have hbot : W = ⊥ := (Submodule.eq_bot_iff _).2 fun _ hy ↦ by
     simpa using (mem_spanDual.1 (hW hy)).1
@@ -224,7 +225,7 @@ theorem isSmooth_span_singleton_iff {ε s : ℝ} (hε : 0 < ε) (hs : 0 < s) {x 
       smoothingParameter intLatticeReal ε * ‖x‖ ≤ s := by
   rcases eq_or_ne x 0 with rfl | hx
   · simp only [Submodule.span_zero_singleton, norm_zero, mul_zero, hs.le, iff_true]
-    exact isSmooth_bot ε s
+    exact isSmooth_bot ε s hs
   refine ⟨fun hS ↦ ?_, isSmooth_span_singleton hε hx⟩
   have hxpos : 0 < ‖x‖ := norm_pos_iff.2 hx
   let y : E := (‖x‖ ^ 2)⁻¹ • x
@@ -244,7 +245,7 @@ theorem isSmooth_span_singleton_iff {ε s : ℝ} (hε : 0 < ε) (hs : 0 < s) {x 
     simpa [← Int.cast_smul_eq_zsmul ℝ, real_inner_smul_left] using (hinner_k k).symm
   have hWrk : spanRank W = 1 := by
     rw [spanRank, Submodule.span_span_of_tower ℤ ℝ, finrank_span_singleton hy0]
-  have hmass_le : gaussianMass W (1 / s) 0 ≤ 1 + ε := by simpa [hWrk] using hS W hW_le
+  have hmass_le : gaussianMass W (1 / s) 0 ≤ 1 + ε := by simpa [hWrk] using hS.2 W hW_le
   let e : intLatticeReal ≃ W := {
     toFun := fun k ↦ ⟨⌊(k : ℝ)⌋ • y, Submodule.smul_mem _ _ (Submodule.mem_span_singleton_self y)⟩
     invFun := fun w ↦ ⟨⟪(w : E), x⟫, by
@@ -282,6 +283,7 @@ theorem IsSmooth.of_linearImage {E' : Type*} [NormedAddCommGroup E'] [InnerProdu
     (hspan : ∀ y ∈ Λ', y ∈ Submodule.span ℝ
       ((Λ.map (A.restrictScalars ℤ) : Submodule ℤ E') : Set E')) :
     IsSmooth ε (μ * s) Λ' := by
+  refine ⟨mul_pos hμ hs, ?_⟩
   set V := Submodule.span ℝ (Λ : Set E)
   set A' : E' →ₗ[ℝ] E := (V.starProjection : E →ₗ[ℝ] E).comp (LinearMap.adjoint A)
   have hadj (w : E') {x : E} (hx : x ∈ V) : ⟪A' w, x⟫ = ⟪w, A x⟫ := by
@@ -339,7 +341,7 @@ theorem IsSmooth.of_linearImage {E' : Type*} [NormedAddCommGroup E'] [InnerProdu
     refine Real.exp_le_exp.2 ?_
     rw [div_pow, div_pow, one_pow, one_div, one_div, div_inv_eq_mul, div_inv_eq_mul, mul_pow]
     linarith [mul_le_mul_of_nonneg_left hsq (show 0 ≤ Real.pi * s ^ 2 by positivity)]
-  exact hmass.trans (hrk ▸ hΛ W' hW'_le)
+  exact hmass.trans (hrk ▸ hΛ.2 W' hW'_le)
 
 /-- Step toward [AnthropicLattices2026P02], Lemma 3.2 (Extensions, p. 23; #16720): if `Λ₁ ≤ Λ`
 and both `Λ₁` and `Λ / Λ₁` are `s`-smooth, then `Λ` is `s`-smooth (weakening primitivity of `Λ₁`
@@ -348,6 +350,7 @@ theorem IsSmooth.extend {ε s : ℝ} (hε : 0 < ε) (hs : 0 < s) {Λ₁ Λ : Sub
     [DiscreteTopology Λ] (hle : Λ₁ ≤ Λ)
     (hΛ₁ : IsSmooth ε s Λ₁) (hq : IsSmooth ε s (quotientLattice Λ₁ Λ)) :
     IsSmooth ε s Λ := by
+  refine ⟨hs, ?_⟩
   have : DiscreteTopology (spanDual Λ) := discreteTopology_spanDual Λ
   have : DiscreteTopology Λ₁ := DiscreteTopology.of_subset inferInstance hle
   have : DiscreteTopology (spanDual Λ₁) := discreteTopology_spanDual Λ₁
@@ -386,8 +389,8 @@ theorem IsSmooth.extend {ε s : ℝ} (hε : 0 < ε) (hs : 0 < s) {Λ₁ Λ : Sub
       ≤ gaussianMass Q (1 / s) 0 * gaussianMass W₀ (1 / s) 0 :=
         gaussianMass_le_mul_starProjection (W := W) (one_div_pos.2 hs) V₁
     _ ≤ (1 + ε) ^ spanRank Q * (1 + ε) ^ spanRank W₀ :=
-        mul_le_mul (hΛ₁ Q hQ_le) (hq W₀ hW₀_le) (tsum_nonneg fun _ ↦ (gaussianWeight_pos _ _).le)
-          (by positivity)
+        mul_le_mul (hΛ₁.2 Q hQ_le) (hq.2 W₀ hW₀_le)
+          (tsum_nonneg fun _ ↦ (gaussianWeight_pos _ _).le) (by positivity)
     _ = (1 + ε) ^ (spanRank Q + spanRank W₀) := (pow_add _ _ _).symm
     _ ≤ (1 + ε) ^ spanRank W := pow_le_pow_right₀ (by linarith) hrk
 
@@ -401,17 +404,18 @@ theorem IsSmooth.of_spanRank_eq {ε s : ℝ} {Λ Λ₂ : Submodule ℤ E}
   have hdual : spanDual Λ₂ ≤ spanDual Λ := fun y hy ↦ by
     rw [mem_spanDual] at hy ⊢
     exact ⟨hsp.symm ▸ hy.1, fun x hx ↦ hy.2 x (hle hx)⟩
-  exact fun W hW ↦ hΛ W (hW.trans hdual)
+  exact ⟨hΛ.1, fun W hW ↦ hΛ.2 W (hW.trans hdual)⟩
 
 /-- Step toward [AnthropicLattices2026P02], Lemma 3.2(a) (width monotonicity, p. 23; #16720):
 smoothness is monotone in the width `s`. -/
 theorem IsSmooth.mono {ε s s' : ℝ} (hs : 0 < s) {Λ : Submodule ℤ E} [DiscreteTopology Λ]
     (hΛ : IsSmooth ε s Λ) (hle : s ≤ s') : IsSmooth ε s' Λ := by
+  refine ⟨hs.trans_le hle, ?_⟩
   have : DiscreteTopology (spanDual Λ) := discreteTopology_spanDual Λ
   intro W hW
   have : DiscreteTopology W := DiscreteTopology.of_subset inferInstance hW
   exact (gaussianMass_le_of_le W (one_div_pos.2 (hs.trans_le hle))
-    (one_div_le_one_div_of_le hs hle) 0).trans (hΛ W hW)
+    (one_div_le_one_div_of_le hs hle) 0).trans (hΛ.2 W hW)
 
 /-- Step toward [AnthropicLattices2026P02], Lemma 3.2(b) (p. 23; #16720): the sum `Λ₁ ⊔ Λ₂` of two
 `s`-smooth sublattices of a discrete lattice `Λ` is `s`-smooth (for arbitrary `ε > 0`). -/
@@ -440,6 +444,7 @@ theorem IsSmooth.sup {ε s : ℝ} (hε : 0 < ε) (hs : 0 < s) {Λ Λ₁ Λ₂ : 
 is `s'`-smooth for all `s' > s > 0`, then `Λ` is `s`-smooth (omitting `0 < ε`). -/
 theorem IsSmooth.of_forall_gt {ε s : ℝ} (hs : 0 < s) {Λ : Submodule ℤ E} [DiscreteTopology Λ]
     (hΛ : ∀ s' > s, IsSmooth ε s' Λ) : IsSmooth ε s Λ := by
+  refine ⟨hs, ?_⟩
   have : DiscreteTopology (spanDual Λ) := discreteTopology_spanDual Λ
   intro W hW
   have : DiscreteTopology W := DiscreteTopology.of_subset inferInstance hW
@@ -457,7 +462,7 @@ theorem IsSmooth.of_forall_gt {ε s : ℝ} (hs : 0 < s) {Λ : Submodule ℤ E} [
       exact gaussianWeight_le_of_le (one_div_pos.2 (hs.trans hs'))
         (one_div_le_one_div_of_le hs hs'.le) ((w : E) - 0)
   refine le_of_tendsto hlim ?_
-  filter_upwards [self_mem_nhdsWithin] with s' hs' using hΛ s' hs' W hW
+  filter_upwards [self_mem_nhdsWithin] with s' hs' using (hΛ s' hs').2 W hW
 
 /-- Step toward [AnthropicLattices2026P02], Lemma 3.2(c) (p. 23; #16720): if `b : Fin k → E` is a
 `ℤ`-basis of `Λ` and `η_ε(ℤ) · ‖b*ᵢ‖ ≤ s` for all `i`, then `Λ` is `s`-smooth (for arbitrary
@@ -467,7 +472,7 @@ theorem IsSmooth.of_basis_gramSchmidt {ε s : ℝ} (hε : 0 < ε) (hs : 0 < s) {
     (hgs : ∀ i, smoothingParameter intLatticeReal ε * ‖gramSchmidt ℝ b i‖ ≤ s) :
     IsSmooth ε s (Submodule.span ℤ (Set.range b)) := by
   induction k with
-  | zero => simpa using isSmooth_bot (E := E) ε s
+  | zero => simpa using isSmooth_bot (E := E) ε s hs
   | succ k ih =>
     have : DiscreteTopology (Submodule.span ℤ (Set.range b)) := discreteTopology_span_int hli
     let Λ := Submodule.span ℤ (Set.range b)
@@ -523,7 +528,7 @@ private theorem smoothTerm_spec {ε s : ℝ} (hε : 0 < ε) (hs : 0 < s) {X : Su
   have hbdd : BddAbove (spanRank '' S) :=
     ⟨spanRank X, Set.forall_mem_image.2 fun _ hΛ ↦
       Submodule.finrank_mono (Submodule.span_mono (show (_ : Set E) ⊆ X from hΛ.1))⟩
-  have hne : (spanRank '' S).Nonempty := ⟨0, ⊥, ⟨bot_le, isSmooth_bot ε s⟩, by simp [spanRank]⟩
+  have hne : (spanRank '' S).Nonempty := ⟨0, ⊥, ⟨bot_le, isSmooth_bot ε s hs⟩, by simp [spanRank]⟩
   obtain ⟨Λ₀, ⟨hΛ₀_le, hΛ₀_sm⟩, hmax⟩ := Nat.sSup_mem hne hbdd
   let M := X ⊓ (Submodule.span ℝ (Λ₀ : Set E)).restrictScalars ℤ
   have hsat : IsSaturated M X := isSaturated_inf X _

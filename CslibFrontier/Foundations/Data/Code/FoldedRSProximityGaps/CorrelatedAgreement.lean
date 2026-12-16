@@ -73,7 +73,8 @@ open Polynomial Finset
 polymatroid hereditary condition `IsHereditarilyBounded` with constant `MStar k s d`. -/
 theorem isHereditarilyBounded_of_nullity_bound {F ι : Type*} [Field F] [Fintype ι]
     {s k d : ℕ} (hs : 1 ≤ s) (hdk : d ≤ k) (hds : d ≤ s)
-    (V : Submodule F F[X]) (hV : V ≤ Polynomial.degreeLT F k) (hd : Module.finrank F V = d)
+    (V : Submodule F F[X]) [FiniteDimensional F V] (hV : V ≤ Polynomial.degreeLT F k)
+    (hd : Module.finrank F V = d)
     (localKer : ι → (W : Submodule F F[X]) → Submodule F W)
     (Pker : ι → F[X] → Prop)
     (hmem : ∀ (α : ι) (W : Submodule F F[X]) (w : W), w ∈ localKer α W ↔ Pker α w.val)
@@ -82,10 +83,6 @@ theorem isHereditarilyBounded_of_nullity_bound {F ι : Type*} [Field F] [Fintype
         (s - u + 1) * ∑ α : ι, Module.finrank F (localKer α U') ≤ u * (k - u))
     (μ : ι → ℝ) (hμ : ∀ α, 0 ≤ μ α ∧ μ α ≤ 1) :
     IsHereditarilyBounded (Finset.univ : Finset ι) (fun α => localKer α V) μ (MStar k s d) := by
-  have hdegLT := degreeLT_finiteDimensional F k
-  have : FiniteDimensional F (Polynomial.degreeLT F k) := hdegLT.left
-  have : FiniteDimensional F V :=
-    FiniteDimensional.of_injective (Submodule.inclusion hV) (Submodule.inclusion_injective hV)
   refine ⟨fun α _ => (hμ α).left, MStar_nonneg hs, fun U => ?_⟩
   let u := Module.finrank F U
   by_cases hu0 : u = 0

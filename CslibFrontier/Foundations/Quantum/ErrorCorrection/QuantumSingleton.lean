@@ -392,7 +392,7 @@ theorem refCodeReducedOn_eq_kronecker {d : ℕ} {P : QuditOp n q}
     refCodeReducedOn v S =
         (((codeDim P : ℂ)⁻¹ • (1 : Matrix (Fin (codeDim P)) (Fin (codeDim P)) ℂ)) ⊗ₖ σ) ∧
       σ.trace = 1 ∧ 1 ≤ σ.rank := by
-  have hK : 0 < codeDim P := Nat.lt_of_lt_of_le (by decide) hd.1
+  have hK : 0 < codeDim P := Nat.lt_of_lt_of_le (by decide) hd.nontrivial
   have hKpos : (0 : ℝ) < (codeDim P : ℝ) := by exact_mod_cast hK
   have hK_ne : (codeDim P : ℂ) ≠ 0 := by exact_mod_cast Nat.ne_of_gt hK
   have hproj (u₁ : S → Fin q) (w : (Sᶜ : Finset (Fin n)) → Fin q) :
@@ -414,7 +414,7 @@ theorem refCodeReducedOn_eq_kronecker {d : ℕ} {P : QuditOp n q}
         refCodeReducedOn v S (r, u) (r', u') =
           (codeDim P : ℂ)⁻¹ * (if r = r' then 1 else 0) * c := by
     intro u u'
-    obtain ⟨c, hc⟩ := hd.2 S hS (liftOp S (Matrix.single u' u 1)) ⟨Matrix.single u' u 1, rfl⟩
+    obtain ⟨c, hc⟩ := hd.detects S hS (liftOp S (Matrix.single u' u 1)) ⟨Matrix.single u' u 1, rfl⟩
     refine ⟨c, fun r r' => ?_⟩
     have hinner_eq :
         star (v r').ofLp ⬝ᵥ (liftOp S (Matrix.single u' u 1) *ᵥ (v r).ofLp) =
@@ -530,7 +530,7 @@ private theorem codeDim_mul_rank_le_rank_mul_pow
     (hcov : A ∪ B ∪ C' = Finset.univ) (hA : A.card < d) :
     codeDim P * (partialTraceLeft (refCodeReducedOn v A)).rank ≤
       (partialTraceLeft (refCodeReducedOn v B)).rank * q ^ C'.card := by
-  have hK : 0 < codeDim P := Nat.lt_of_lt_of_le (by decide) hd.1
+  have hK : 0 < codeDim P := Nat.lt_of_lt_of_le (by decide) hd.nontrivial
   have hK_ne : (codeDim P : ℂ)⁻¹ ≠ 0 := inv_ne_zero (by exact_mod_cast Nat.ne_of_gt hK)
   obtain ⟨hfacA, _, _⟩ := refCodeReducedOn_eq_kronecker hP hd hv_orth hv_mem A hA
   have hrank_RA : (refCodeReducedOn v A).rank =
@@ -697,7 +697,7 @@ theorem quantum_singleton_bound_lt {P : QuditOp n q}
   have h := quantum_singleton_bound hP hd hd1
   have hsub : n - 2 * (d - 1) = 0 := Nat.sub_eq_zero_of_le (le_of_lt hnd)
   rw [hsub, pow_zero] at h
-  have hdim := hd.1
+  have hdim := hd.nontrivial
   omega
 
 /-- **No-cloning / bipartition erasure obstruction**: if `Fin n` admits a disjoint bipartition
@@ -713,7 +713,7 @@ theorem not_hasDistance_of_bipartition_lt {P : QuditOp n q}
     (Finset.disjoint_empty_right A) (Finset.disjoint_empty_right B)
     (by rwa [Finset.union_empty]) hA hB
   rw [Finset.card_empty, pow_zero] at h
-  have hdim := hd.1
+  have hdim := hd.nontrivial
   omega
 
 end QuantumSingleton
@@ -1148,10 +1148,10 @@ theorem codeDim_mul_card_le_of_nondegenerate {ι α : Type*}
     Module.finrank_self, mul_one, Fintype.card_prod, Fintype.card_fin] at hle
   rwa [Nat.mul_comm] at hle
 
-/-- A quantum code `P` of distance `d` is **non-degenerate** if the Knill-Laflamme Gram matrix `c`
-for all Weyl-Heisenberg errors of weight at most `⌊(d - 1) / 2⌋` is injective (non-singular). -/
+/-- A quantum code `P` of distance at least `d` is **non-degenerate** if the Knill-Laflamme
+Gram matrix for all Weyl-Heisenberg errors of weight at most `⌊(d - 1) / 2⌋` is injective. -/
 structure IsNonDegenerate {n q : ℕ} [NeZero q] (P : QuditOp n q) (d : ℕ) : Prop where
-  /-- The code has distance `d`. -/
+  /-- The orthogonal projector encodes a nontrivial code of distance at least `d`. -/
   hasDistance : HasDistance P d
   /-- The Weyl-Heisenberg errors of weight at most `(d - 1) / 2` admit an injective
   Knill-Laflamme Gram matrix. -/
@@ -1182,10 +1182,10 @@ theorem isNonDegenerate_of_orthogonal {n q d : ℕ} [NeZero q] {P : QuditOp n q}
 any non-degenerate `((n, K, d))_q` quantum code satisfies
 `K * ∑_{j=0}^{⌊(d-1)/2⌋} (q^2 - 1)^j * C(n, j) ≤ q^n`. -/
 theorem quantum_hamming_bound_nondegenerate {n q d : ℕ} [NeZero q] {P : QuditOp n q}
-    (hP : IsCodeProjector P) (hnd : IsNonDegenerate P d) :
+    (hnd : IsNonDegenerate P d) :
     codeDim P * ∑ j ∈ Finset.range ((d - 1) / 2 + 1), (q ^ 2 - 1) ^ j * n.choose j ≤ q ^ n := by
   obtain ⟨c, hc, hinj⟩ := hnd.exists_injective_gram
-  have hpack := codeDim_mul_card_le_of_nondegenerate hP hc hinj
+  have hpack := codeDim_mul_card_le_of_nondegenerate hnd.hasDistance.projector hc hinj
   rw [Fintype.card_subtype, card_errorWeight_le n q ((d - 1) / 2),
     Fintype.card_fun, Fintype.card_fin, Fintype.card_fin] at hpack
   exact hpack

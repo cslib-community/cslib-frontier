@@ -439,12 +439,12 @@ private theorem liftOp_eq_sum_hermPauliN {n : ℕ} (S : Finset (Fin n))
   rw [liftOp_smul, liftOp_subPauli, smul_smul]
 
 /-- **Pauli vanishing criterion for distance**: if `2 ≤ codeDim P` and every nontrivial `n`-qubit
-Hermitian Pauli of weight `< d` satisfies `P * E * P = 0`, then `P` has distance `d`. -/
+Hermitian Pauli of weight `< d` satisfies `P * E * P = 0`, then `P` has distance at least `d`. -/
 theorem hasDistance_of_hermPauliN_sandwich_eq_zero {n d : ℕ} {P : QuditOp n 2}
     (hP : IsCodeProjector P) (hdim : 2 ≤ codeDim P)
     (hvan : ∀ σ : Fin n → Fin 2 × Fin 2, σ ≠ 0 → errorWeight σ < d → P * hermPauliN n σ * P = 0) :
     HasDistance P d := by
-  refine ⟨hdim, fun S hS O hO => ?_⟩
+  refine ⟨hP, hdim, fun S hS O hO => ?_⟩
   obtain ⟨A, rfl⟩ := hO
   obtain ⟨c, hA⟩ := liftOp_eq_sum_hermPauliN S A
   refine ⟨c 0, ?_⟩
@@ -473,8 +473,8 @@ theorem hasDistance_of_hermPauliN_sandwich_eq_zero {n d : ℕ} {P : QuditOp n 2}
   · intro h0; exact absurd (Finset.mem_univ _) h0
 
 /-- **Pauli vanishing criterion for non-degeneracy**: if `2 ≤ codeDim P`, `1 ≤ d`, and every
-nontrivial Hermitian Pauli of weight `< d` satisfies `P * E * P = 0`, then `P` is non-degenerate of
-distance `d`. -/
+nontrivial Hermitian Pauli of weight `< d` satisfies `P * E * P = 0`, then `P` is non-degenerate
+with distance at least `d`. -/
 theorem isNonDegenerate_of_hermPauliN_sandwich_eq_zero {n d : ℕ} {P : QuditOp n 2}
     (hP : IsCodeProjector P) (hdim : 2 ≤ codeDim P) (hd1 : 1 ≤ d)
     (hvan : ∀ σ : Fin n → Fin 2 × Fin 2, σ ≠ 0 → errorWeight σ < d → P * hermPauliN n σ * P = 0) :

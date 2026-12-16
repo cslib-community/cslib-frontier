@@ -113,13 +113,11 @@ structure QuadPTFCert (Φ : X → (Fin d → ℝ)) (f : X → Bool) (ρ : ℝ) w
     ℝ :=
   sInf (Set.range (quadSpecCorr Φ f))
 
-/-- Optimal arbitrary-rank quadratic energy-to-margin ratio `ρ*_Φ(f)`. Returns `0` when
-unfeasible (`¬ HasQuadPTF Φ f`). -/
-@[expose] noncomputable def optQuadRatio (Φ : X → (Fin d → ℝ)) (f : X → Bool) : ℝ := by
-  classical
-  exact if _h : HasQuadPTF Φ f then
-    sInf {ρ : ℝ | 1 ≤ ρ ∧ Nonempty (QuadPTFCert Φ f ρ)}
-  else 0
+/-- Optimal arbitrary-rank quadratic energy-to-margin ratio for a feasible feature
+representation. Feasibility witnesses the nonemptiness of the set of ratios. -/
+@[expose] noncomputable def optQuadRatio (Φ : X → (Fin d → ℝ)) (f : X → Bool)
+    (_ : HasQuadPTF Φ f) : ℝ :=
+  sInf {ρ : ℝ | 1 ≤ ρ ∧ Nonempty (QuadPTFCert Φ f ρ)}
 
 end Definitions
 
@@ -580,27 +578,27 @@ section OptRatio
 
 variable {Y : Type*} {d' : ℕ}
 
-/-- Monotonicity lower bound on `optQuadRatio`: every certificate with `1 ≤ ρ` bounds
+/-- Upper bound on `optQuadRatio`: every certificate with `1 ≤ ρ` bounds
 `optQuadRatio Φ f ≤ ρ`. -/
 theorem optQuadRatio_le_of_cert {Φ : Y → (Fin d' → ℝ)} {f : Y → Bool} {ρ : ℝ}
     (hρ : 1 ≤ ρ) (hcert : Nonempty (QuadPTFCert Φ f ρ)) :
-    optQuadRatio Φ f ≤ ρ := by
-  have hhas : HasQuadPTF Φ f := ⟨ρ, hρ, hcert⟩
-  simp only [optQuadRatio, hhas, ↓reduceDIte]
+    optQuadRatio Φ f ⟨ρ, hρ, hcert⟩ ≤ ρ := by
+  unfold optQuadRatio
   exact csInf_le ⟨1, fun _ h => h.1⟩ ⟨hρ, hcert⟩
 
 /-- Lower bound for `optQuadRatio` from pointwise certificate bounds. -/
 theorem le_optQuadRatio {Φ : Y → (Fin d' → ℝ)} {f : Y → Bool} {c : ℝ}
     (hhas : HasQuadPTF Φ f)
     (hc : ∀ ρ : ℝ, 1 ≤ ρ → Nonempty (QuadPTFCert Φ f ρ) → c ≤ ρ) :
-    c ≤ optQuadRatio Φ f := by
-  simp only [optQuadRatio, hhas, ↓reduceDIte]
+    c ≤ optQuadRatio Φ f hhas := by
+  unfold optQuadRatio
   obtain ⟨ρ₀, hρ₀, hcert₀⟩ := hhas
   exact le_csInf ⟨ρ₀, hρ₀, hcert₀⟩ fun ρ ⟨h1, hcert⟩ => hc ρ h1 hcert
 
 end OptRatio
 
-private theorem hasQuadPTF_of_minQuadSpecCorr_pos [Nonempty X] (Φ : X → (Fin d → ℝ)) (f : X → Bool)
+/-- Strict positivity of the minimax spectral correlation gives a feasible certificate. -/
+theorem hasQuadPTF_of_minQuadSpecCorr_pos [Nonempty X] (Φ : X → (Fin d → ℝ)) (f : X → Bool)
     (hpos : 0 < minQuadSpecCorr Φ f) : HasQuadPTF Φ f := by
   have hhalf_pos : 0 < minQuadSpecCorr Φ f / 2 := half_pos hpos
   have h1_lt : 1 ≤ 1 / (minQuadSpecCorr Φ f / 2) := by
@@ -613,10 +611,12 @@ private theorem hasQuadPTF_of_minQuadSpecCorr_pos [Nonempty X] (Φ : X → (Fin 
 `(minQuadSpecCorr Φ f)⁻¹ = optQuadRatio Φ f`. -/
 theorem minQuadSpecCorr_inv_eq_optQuadRatio [Nonempty X] (Φ : X → (Fin d → ℝ)) (f : X → Bool)
     (hpos : 0 < minQuadSpecCorr Φ f) :
-    (minQuadSpecCorr Φ f)⁻¹ = optQuadRatio Φ f := by
+    (minQuadSpecCorr Φ f)⁻¹ =
+      optQuadRatio Φ f (hasQuadPTF_of_minQuadSpecCorr_pos Φ f hpos) := by
   have h1_inv : 1 ≤ (minQuadSpecCorr Φ f)⁻¹ :=
     (one_le_inv₀ hpos).mpr (minQuadSpecCorr_mem_Icc Φ f).2
-  have hUpper : ∀ r : ℝ, (minQuadSpecCorr Φ f)⁻¹ < r → optQuadRatio Φ f ≤ r := by
+  have hUpper : ∀ r : ℝ, (minQuadSpecCorr Φ f)⁻¹ < r →
+      optQuadRatio Φ f (hasQuadPTF_of_minQuadSpecCorr_pos Φ f hpos) ≤ r := by
     intro r hr
     have hr_pos : 0 < r := lt_of_le_of_lt zero_le_one (h1_inv.trans_lt hr)
     have hcert := strong_duality_quadPTF Φ f (inv_pos.mpr hr_pos) ((inv_lt_comm₀ hpos hr_pos).mp hr)

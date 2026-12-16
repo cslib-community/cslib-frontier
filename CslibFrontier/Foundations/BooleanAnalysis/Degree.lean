@@ -129,15 +129,15 @@ variable {R : Type*} [CommRing R] {ι : Type*} {f : (ι → Bool) → R} {D : �
 
 /-- The total degree of a function on the cube: the least `D` such that `f` is an `R`-linear
 combination of monomials of at most `D` coordinates, the degree of its multilinear representation.
-It is `0` when there is no such `D`, which can only happen over infinitely many coordinates. -/
-noncomputable def totalDegree (f : (ι → Bool) → R) : ℕ :=
+For arbitrary coordinate types, use `lowDegree` directly to express a degree bound. -/
+noncomputable def totalDegree [Finite ι] (f : (ι → Bool) → R) : ℕ :=
   sInf {D | f ∈ lowDegree R ι D}
+
+variable [Finite ι]
 
 /-- Membership in `lowDegree R ι D` bounds `totalDegree f` above by `D`. -/
 theorem totalDegree_le_of_mem_lowDegree (h : f ∈ lowDegree R ι D) : totalDegree f ≤ D :=
   Nat.sInf_le h
-
-variable [Finite ι]
 
 /-- A function on finitely many coordinates is a combination of monomials of at most its total
 degree coordinates. -/
@@ -155,7 +155,6 @@ omit [Finite ι] in
 theorem totalDegree_le_card [Fintype ι] (f : (ι → Bool) → R) : totalDegree f ≤ Fintype.card ι :=
   totalDegree_le_of_mem_lowDegree (mem_lowDegree_self f)
 
-omit [Finite ι] in
 /-- Negating every input bit preserves the total degree. -/
 theorem totalDegree_comp_not (f : (ι → Bool) → R) :
     totalDegree (fun x => f fun i => !x i) = totalDegree f := by
@@ -233,7 +232,7 @@ theorem signVal_comp_mem_lowDegree_iff {g : (ι → Bool) → Bool} :
 omit [Fintype ι] [DecidableEq ι] in
 /-- Reading the values of a Boolean function as `0` and `1` or as the signs `±1` gives the same
 total degree: `signVal b = 1 - 2 bitVal ℝ b`. -/
-theorem totalDegree_signVal_comp (g : (ι → Bool) → Bool) :
+theorem totalDegree_signVal_comp [Finite ι] (g : (ι → Bool) → Bool) :
     totalDegree (fun x => signVal (g x)) = totalDegree (fun x => bitVal ℝ (g x)) :=
   congrArg sInf (Set.ext fun _ => signVal_comp_mem_lowDegree_iff)
 
