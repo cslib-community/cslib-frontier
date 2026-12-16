@@ -14,8 +14,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.BitString.List.Rows
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
+import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -96,8 +96,10 @@ width `E.blockLen n` on `adversary n []`, answering each admissible pair by draw
   `Cslib.Crypto.BlockCipher.computableInPolyTime_cbcDecrypt`: efficiency of the honest algorithms.
 * `Cslib.Crypto.run_cbcBodyQueries`: `cbcBodyQueries` computes `cbcWordBody` against any
   deterministic oracle.
-* `Cslib.Crypto.BlockCipher.isOraclePPT_cbcToPrpDistinguisher`: the reduction is uniform strict
-  oracle PPT.
+* `Cslib.Crypto.BlockCipher.isOraclePPT_cbcToPrpDistinguisher`,
+  `Cslib.Crypto.isQueryBounded_cbcBodyQueries`,
+  `Cslib.Crypto.BlockCipher.isQueryBounded_cbcToPrpDistinguisher`: strict oracle-PPT and
+  oracle-query certificates for `cbcBodyQueries` and the block-cipher reduction.
 * `Cslib.Crypto.BlockCipher.eval_prpRealGame_cbcToPrpDistinguisher`: exact real-game bridge.
 * `Cslib.Crypto.BlockCipher.advantage_cbcEncrypt_le`: concrete word-level CPA bound (after
   Theorem 5.4, (5.22)).
@@ -444,30 +446,16 @@ theorem run_cbcBodyQueries {n : ℕ} (g : List Bool → List Bool) (iv msg : Lis
 /-- `cbcBodyQueries n iv msg` makes at most `msg.length / n` queries to its function oracle. -/
 theorem isQueryBounded_cbcBodyQueries (n : ℕ) (iv msg : List Bool) :
     (cbcBodyQueries n iv msg).IsQueryBounded (msg.length / n) := by
-  have hlen : (BitString.listRows (msg.length / n) n msg).length = msg.length / n :=
-    BitString.length_listRows (msg.length / n) n msg
-  have hiter : ∀ (k : ℕ) (st : List (List Bool) × List Bool × List Bool),
-      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1))
-        (OracleComp.iterate k (cbcBodyStep n) st) k := by
-    intro k
-    induction k with
-    | zero =>
-      intro st
-      simpa [OracleComp.iterate_zero] using OracleComp.IsCostBounded.pure st 0
-    | succ k ih =>
-      intro st
-      rw [OracleComp.iterate_succ_bind]
-      have hstep : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1))
-          (cbcBodyStep n st) 1 := by
-        unfold cbcBodyStep
-        rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
-        exact ProbOracleComp.IsQueryBounded.query _
-      simpa only [add_comm 1 k] using hstep.bind ih
-  rw [cbcBodyQueries]
-  change OracleComp.IsCostBounded _ (_ <$> _) _
-  rw [OracleComp.isCostBounded_map_iff]
-  simpa only [hlen] using hiter (BitString.listRows (msg.length / n) n msg).length
+  unfold cbcBodyQueries
+  refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
+  have h := OracleComp.IsCostBounded.iterate (step := cbcBodyStep n)
+    (fun st => by
+      unfold cbcBodyStep
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)))
+    (BitString.listRows (msg.length / n) n msg).length
     (BitString.listRows (msg.length / n) n msg, iv, [])
+  simpa only [BitString.length_listRows, Nat.mul_one] using h
 
 private theorem cbcChainWords_congr_of_length {g₁ g₂ : List Bool → List Bool} {n : ℕ}
     (hg₁ : ∀ x : List Bool, x.length = n → (g₁ x).length = n)
@@ -579,8 +567,9 @@ theorem BlockCipher.isQueryBounded_cbcToPrpDistinguisher (E : BlockCipher)
     (hL : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ L) :
     ((E.cbcToPrpDistinguisher adversary bit) n []).IsQueryBounded (Q * (L / E.blockLen n)) := by
   rw [BlockCipher.cbcToPrpDistinguisher]
-  exact isQueryBounded_ivModeToPrfDistinguisher bit hQ hL fun iv msg hmsg =>
-    (isQueryBounded_cbcBodyQueries (E.blockLen n) iv msg).mono (Nat.div_le_div_right hmsg)
+  exact isQueryBounded_ivModeToPrfDistinguisher (K := id)
+    (isQueryBounded_cbcBodyQueries (E.blockLen n)) bit [] hQ
+    (hL.mono fun _ h _ => Nat.div_le_div_right ((length_undelimit_le _).trans h))
 
 /-- **Real block-cipher game.** Against `E.prpRealGame`, `E.cbcToPrpDistinguisher adversary bit` has
 the exact output law of `adversary` in the random-IV CBC CPA game for `E.cbcEncrypt` with challenge
