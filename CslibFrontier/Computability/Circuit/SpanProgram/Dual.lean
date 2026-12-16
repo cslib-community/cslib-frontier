@@ -74,6 +74,8 @@ private theorem rowCombMap_dotProduct (P : MonotoneSpanProgram F Party)
   rw [rowCombMap_apply, sum_dotProduct]
   exact Finset.sum_congr rfl fun i _ => Matrix.dotProduct_mulVec (w i) (P.matrix i) x
 
+-- Kept definitionally identical to the `Classical.choose` witness in `dual.matrix` below so
+-- downstream `rfl` steps hold without exposing `univWeights`.
 private noncomputable def univWeights (P : MonotoneSpanProgram F Party)
     (hU : P.Accepts Finset.univ) : (i : Party) → Fin (P.rowDim i) → F :=
   fun i => Classical.choose ((P.accepts_iff_exists_vecMul Finset.univ).mp hU) ⟨i, Finset.mem_univ i⟩
@@ -94,6 +96,7 @@ same per-party row dimensions `P.rowDim`. -/
   rowDim := P.rowDim
   matrix i r :=
     Fin.cons
+      -- Intentionally identical to `univWeights P hU i r` so `dual_mulVec_eq` holds by `rfl`.
       (Classical.choose ((P.accepts_iff_exists_vecMul Finset.univ).mp hU)
         ⟨i, Finset.mem_univ i⟩ r)
       fun j => ((Module.finBasis F (LinearMap.ker (rowCombMap P)) j :
@@ -223,10 +226,6 @@ private theorem sum_vecMul_dual_succ (P : MonotoneSpanProgram F Party)
   simp only [Finset.sum_apply, Matrix.vecMul, dotProduct]
   rfl
 
-private theorem dual_target_zero (P : MonotoneSpanProgram F Party) (hU : P.Accepts Finset.univ) :
-    (P.dual hU).target 0 = 1 := by
-  simp [target]
-
 private theorem dual_target_succ (P : MonotoneSpanProgram F Party) (hU : P.Accepts Finset.univ)
     (j : Fin (P.dual hU).tailDim) :
     (P.dual hU).target j.succ = 0 := by
@@ -257,7 +256,7 @@ private theorem not_accepts_compl_of_dual_accepts [DecidableEq Party]
     simp [map_sum, map_smul, dotProduct, x]
   have hx0 : x 0 = 1 := by
     have h0 := congrFun hvec 0
-    rw [sum_vecMul_dual_zero, dual_target_zero] at h0
+    rw [sum_vecMul_dual_zero, target_zero] at h0
     change rowFunctional P wExt (univWeights P hU) = 1 at h0
     rwa [← hψ, rowCombMap_univWeights P hU, hψ_dot, target, single_one_dotProduct] at h0
   refine P.not_accepts_of_exists_nullVector x hx0 fun i hi => ?_
@@ -301,7 +300,7 @@ private theorem dual_accepts_of_not_accepts_compl [DecidableEq Party]
   ext c
   induction c using Fin.cases with
   | zero =>
-    rw [sum_vecMul_dual_zero, dual_target_zero, hrow, rowCombMap_univWeights, target,
+    rw [sum_vecMul_dual_zero, target_zero, hrow, rowCombMap_univWeights, target,
       single_one_dotProduct, hx0]
   | succ j =>
     rw [sum_vecMul_dual_succ, dual_target_succ, hrow,

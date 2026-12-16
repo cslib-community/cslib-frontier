@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.MPC.CDM
 import CslibFrontier.Crypto.Protocols.MPC.CDM.Multiplicative
 import CslibFrontier.Crypto.Protocols.SecretSharing.AsmuthBloom
 import CslibFrontier.Crypto.Protocols.SecretSharing.BenalohLeichterConcrete
