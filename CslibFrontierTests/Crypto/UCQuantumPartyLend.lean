@@ -7,11 +7,12 @@ Authors: Peter Rindal
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalComposition
+import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalDummyCertificate
+import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalTester
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Reply
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Classical
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalClassical
+import CslibFrontier.Crypto.Protocols.UC.Quantum.Constructions.CoinTossing.Certificates
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalExecution
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Link
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentAbsorb
@@ -20,8 +21,10 @@ import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Wrappers
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.HybridWrap
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Finite
-import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Execution
-import CslibFrontier.Crypto.Protocols.UC.Quantum.Parallel
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ParallelBase
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ParallelPair
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ParallelRight
+import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
 import CslibFrontierTests.Crypto.UCPPT
 
@@ -264,6 +267,40 @@ example : ¬ (QMachine.Parallel.pair probe probe).IsBounded 1 := by
   exact Nat.not_succ_le_zero 0 (OracleComp.IsCostBounded.liftBind_iff.mp (first.2 0)).1
 
 end Paired
+
+/-! A private Hadamard followed by measurement. The second machine moves the measured
+wire to the other half of the register and stores the complement of the classical bit. -/
+
+namespace Reversed
+
+private abbrev wires := Fin 1 ⊕ Fin 1
+private abbrev ports := QPorts (wires ⊕ Empty) (fun _ : Empty => Empty) OracleSpec.empty
+
+private noncomputable abbrev read (i : Fin 1 ↪ wires) : ProbOracleComp ports Bool := do
+  let _ ← ProbOracleComp.query (spec := ports)
+    (.inl ⟨1, i.trans Function.Embedding.inl, .unitary Gate.hadamard⟩)
+  let m ← ProbOracleComp.query (spec := ports) (.inl ⟨1, i.trans Function.Embedding.inl, .measure⟩)
+  pure (m 0)
+
+private noncomputable abbrev first :
+    QMachine.Parallel.Closed wires (fun _ : Unit => Empty) (fun _ => Bool) where
+  State := Bool
+  init := pure false
+  handle _ s := (fun b => (s && b, !s)) <$> read Function.Embedding.inl
+
+private noncomputable abbrev second :
+    QMachine.Parallel.Closed wires (fun _ : Unit => Empty) (fun _ => Bool) where
+  State := Bool
+  init := pure true
+  handle _ s := (fun b => (!s && b, !s)) <$> read Function.Embedding.inr
+
+example : QMachine.RunEq first second := by
+  apply QMachine.runEq_of_place (Equiv.sumComm _ _) Bool.not
+  · simp [first, second]
+  · intro q s
+    cases s <;> rfl
+
+end Reversed
 
 end CslibFrontierTests.Crypto.UCQuantumPartyLend
 
@@ -526,19 +563,26 @@ private theorem attacker_eligible_for {card : ℕ → RoutedNetQ 1 Bool Bool →
 private theorem attacker_eligible : (Profile.bounded w).Eligible attacker :=
   attacker_eligible_for order
 
-private noncomputable abbrev reader : Tester boundaryBit :=
+private noncomputable abbrev inputReader {n : ℕ} (B : Boundary n) : Tester B :=
   fun _ => { Reg := fun _ => Empty
              init := fun _ _ => basis fun _ => false
              prog := fun _ z => pure (z.headD false) }
 
-private theorem reader_admitted (C : Corruptions 1) :
-    (Profile.bounded w).Tests attacker C reader := by
+private theorem inputReader_admitted {n : ℕ} {B : Boundary n} {N : Network}
+    (port : RoutedPort B N) (A : Adversary B N) (C : Corruptions n) :
+    (Profile.bounded port).Tests A C (inputReader B) := by
   refine ⟨⟨fun _ => Function.Embedding.ofIsEmpty, ?_,
     fun _ _ => OracleComp.QueriesSatisfy.pure _, fun _ _ => rfl⟩,
     fun _ _ => ⟨0, fun _ => .pure _ _⟩⟩
   have h : ComputableInPolyTime (fun e : EnvParam => e.aux.headD false) encEnvParam encBool := by
     polytime
   exact h.isOraclePPTOn
+
+private noncomputable abbrev reader := inputReader boundaryBit
+
+private theorem reader_admitted (C : Corruptions 1) :
+    (Profile.bounded w).Tests attacker C reader :=
+  inputReader_admitted w attacker C
 
 example (C : Corruptions 1) :
     (Profile.importBounded w).Eligible attacker ∧
@@ -570,7 +614,7 @@ private noncomputable abbrev storeFamily :=
   Family.ofProtocol coinPartyPort ctrl coinStore.toProtocol
 private abbrev dummy : ExecAdversary 2 Bool (List Bool) Unit Unit
     (RoutedNetQ 2 Bool Unit) (RoutedNetR (List Bool) Unit) :=
-  dummyAdversary 2 _ _
+  Cslib.Crypto.Protocols.UC.dummyAdversary 2 _ _
 private abbrev auxReader : Environment 2 Bool (List Bool)
     (RoutedNetQ 2 Bool Unit) (RoutedNetR (List Bool) Unit) :=
   fun _ z => pure (z.headD false)
@@ -645,6 +689,48 @@ private theorem bitProtocol_isQPT :
     · exact OracleComp.QueriesSatisfy.pure _
     · exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
         ⟨trivial, fun _ => OracleComp.QueriesSatisfy.pure _⟩
+
+open CslibFrontierTests.Crypto.UCQuantumPartyLend.Paired in
+private theorem placedProbe_isQPT (e : ℕ → Equiv.Perm (Fin 2)) :
+    QMachine.IsQPTFamily (n := 1) (fun k _ => probe.place (e k)) WordInterface.empty
+      (.net bitPort) (cardI := fun _ _ => 0) (fun _ i => i.elim)
+      (cardE := fun _ _ => 1) (fun _ _ => Equiv.refl _) := by
+  let _ : ∀ i, Finite (OracleSpec.empty i) := fun i => i.elim
+  let _ : Finite probe.State := inferInstanceAs (Finite (Fin 2))
+  apply QMachine.IsQPTFamily.place (M := fun _ _ => probe) e
+  refine ⟨fixedFiniteQPTCertificate (fun _ => probe) WordInterface.empty
+    (.net bitPort) (cardI := fun _ => 0) (fun i => i.elim) (fun _ => Equiv.refl _)
+    Fin.valEmbedding ?_ ?_ ?_⟩
+  · intro C
+    exact OracleComp.QueriesSatisfy.query (q := 1) ⟨1, rfl⟩
+  all_goals
+    intro C q s
+    exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
+      ⟨trivial, fun _ => OracleComp.QueriesSatisfy.pure _⟩
+
+/-! ### Parallel pairing and forwarding
+
+The left request forwards a bit while lending κ wires. The right request starts either the
+one-wire echo service or the relabeled probe. The probe measures its private wires and the
+wire on loan, then updates its state.
+-/
+
+open CslibFrontierTests.Crypto.UCQuantumPartyLend.Paired in
+example (e : ℕ → Equiv.Perm (Fin 2)) :
+    let msgs := DepWordInterface.const (WordInterface.net msgPort)
+    let bits := DepWordInterface.const (WordInterface.net bitPort)
+    QMachine.IsDepQPTFamily (fun κ C =>
+      QMachine.Parallel.keepRight (QMachine.Parallel.pair (echo.machine κ C) (probe.place (e κ)))
+        (fun _ => Fin κ) (netSpec Bool (List Bool)))
+      pass (pass.sum (msgs.sum bits)) passLend
+      (lendSum passLend (lendSum (cardL := fun _ _ => 1) (fun _ _ => Equiv.refl _)
+        (cardR := fun _ _ => 1) (fun _ _ => Equiv.refl _))) := by
+  intro msgs bits
+  have h := QMachine.IsDepQPTFamily.parallelPair
+    (iA := msgs) (iB := bits) echo_isQPT (placedProbe_isQPT e)
+  refine QMachine.IsDepQPTFamily.keepRight h (.const (WordInterface.net coinInputPort)) ?_
+  unfold HasLendCard
+  polytime
 
 private abbrev routeRequest (b : Bool) : RoutedNetQ 1 Bool Bool :=
   if b then .inl (0, b) else .inr b
@@ -752,6 +838,33 @@ example :
       coinPartyPort unitPort (cardP := fun κ _ => κ) (fun _ _ => Equiv.refl _)
       (cardN := fun κ _ => κ) (fun _ _ => Equiv.refl _) :=
   coinStore_toQ_isQPT.toQProtocol
+
+/-! ### Placing a single gate in a two-wire register with a new port -/
+
+private noncomputable abbrev gateCall : ProbOracleComp
+    (QPorts (Fin 1) (fun _ : Empty => Empty) OracleSpec.empty) Unit :=
+  ProbOracleComp.query (spec := QPorts (Fin 1) (fun _ : Empty => Empty) OracleSpec.empty)
+    (.inl ⟨1, Function.Embedding.refl _, .unitary Gate.hadamard⟩)
+
+open FullParallel in
+example (f : Fin 1 ↪ Fin 2) :
+    let prog := ProbOracleComp.simulate
+      (deviceAt (L := fun _ => Fin 0) (E := netSpec Unit Unit) f) gateCall
+    OracleComp.QueriesSatisfy IsElementaryReq prog ∧
+    IsOraclePPTOn encUnit encUnit (fun _ =>
+      qLowerWith (.net unitPort) (lendCard := fun _ => 0) (fun _ => Equiv.refl _)
+        Fin.valEmbedding 0 prog) := by
+  intro prog
+  have hh : Elementary Gate.hadamard := ⟨1, ⟨false, true, 0, []⟩, _, rfl, rfl⟩
+  constructor
+  · apply elementary_deviceAt
+    exact OracleComp.QueriesSatisfy.query (q := Sum.inr (Sum.inl _)) hh
+  · simp only [prog, qLowerWith_deviceAt]
+    refine renameQuery_ppt ?_ _
+    refine (DeviceProgram.isOraclePPTOn_gate (Operation := WordInterface.empty.Channel)
+      encUnit (gateCodeAt Gate.hadamard (fun i => (f i).val))).of_eq fun _ => ?_
+    rw [gateCall, qLowerWith_query_inl, lowerOp_unitary _ _ hh]
+    rfl
 
 /-! ### A reachable reply cap for two calls
 
@@ -924,15 +1037,8 @@ private abbrev relays := fun κ C =>
 
 private theorem relay_reply_bound (w : ℕ → ℕ) :
     QMachine.IsReplyBounded (activationRelay w) (.net msgPort) (.net msgPort)
-      (cardI := fun _ _ => 0) (fun _ _ => Equiv.refl _) := by
-  obtain ⟨bound, hpoly, fits⟩ := Machine.isReplyBounded_id (n := 1) (.net msgPort)
-  refine ⟨bound, hpoly, fun p q pos s x hx => ?_⟩
-  apply fits p q s x
-  change x ∈ OracleComp.support (qLowerWith (.net msgPort) (fun _ => Equiv.refl (Fin 0))
-    pos p.replyBound (ProbOracleComp.simulate liftC
-      (((Machine.id (netSpec (List Bool) (List Bool))).handle q).run s))) at hx
-  rw [qLowerWith_simulate_liftC] at hx
-  exact ProbOracleComp.support_simulate_subset _ _ hx
+      (cardI := fun _ _ => 0) (fun _ _ => Equiv.refl _) :=
+  (Machine.isReplyBounded_id (n := 1) (.net msgPort)).toQ (fun _ _ => Equiv.refl _)
 
 -- The relays leave their state unchanged, so a threshold of zero suffices.
 example : QMachine.IsQPTFamily relays (.net msgPort) (.net msgPort)
@@ -989,6 +1095,96 @@ example :
     attacker_eligible.importBounded controller hr ⟨m, hg⟩ p hp, m, _,
     hg.compOfImportedBound hr hg p hp, m.compOfImportedBound_codec m hr hg p hp⟩
 
+-- The input-reading tester remains admissible when it runs the forwarding adversary.
+example (C : Corruptions 1) :
+    (Profile.all (B := dummyBoundary w) w).Tests (dummyAdversary w) C
+      (absorbAdversary w C attacker reader) :=
+  ⟨(reader_admitted C).absorb attacker_eligible attacker_eligible.2.1
+    (.const (.net partyBit)) (ComputableInPolyTime.const 0) C, trivial⟩
+
+-- The lifting rule supplies a simulator for every eligible adversary from one forwarder.
+example (X : Family boundaryBit networkBit) :
+    EmulatesOn (Profile.importBounded w) (Profile.importBounded w) X X := by
+  have norm : w.words.UniformNormalization := .const (.net routedBit)
+  have card : HasLendCard 1 w.words w.card := ComputableInPolyTime.const 0
+  obtain ⟨m, hg, _⟩ := exists_forwardCertificate (lend := w.lend) norm card
+  refine EmulatesOn.of_dummy (D := dummyAdversary w) (w := w) (w' := w)
+    ?_ (dummyAdversary_replyBounded w norm) ⟨m, hg⟩ (.const (.net partyBit))
+    (ComputableInPolyTime.const 0) 1 ?_
+  · exact ⟨Profile.eligible_all_dummy w norm card,
+      fun _ _ hz => hz, fun _ _ _ => Close.of_eval_eq fun _ _ => rfl⟩
+  · intro k C x s
+    rw [Polynomial.eval_one]
+    exact OracleComp.IsCostBounded.liftBind_iff.mpr ⟨le_rfl, fun _ => .pure _ _⟩
+
+example : ¬ ImportedBound (dummyAdversary w 0 0 ∅) 0 := by
+  intro h
+  exact Nat.not_succ_le_zero 0 (OracleComp.IsCostBounded.liftBind_iff.mp (h (.inr true) ())).1
+
+-- A bounded witness suffices even when the final environment has no call budget.
+example (X : Family boundaryBit networkBit) :
+    ∃ S, Witness (Profile.all (B := dummyBoundary w) w) (Profile.all (B := dummyBoundary w) w)
+      (X.onDummy w) (X.onDummy w) (dummyAdversary w) S ∧
+      ∃ p, Adversary.ImportedCalls (B := dummyBoundary w) (N := networkBit) S p := by
+  obtain ⟨r, hr⟩ := (Set.finite_range (fun x => (routedBit.reply x).length)).bddAbove
+  obtain ⟨s, hs⟩ := (Set.finite_range (fun x => (partyBit.reply x).length)).bddAbove
+  refine dummy_of_bounded (w := w) (w' := w) (X := X) (F := X) (rel := Close)
+    (Polynomial.C (s + r)) ?_ (.const (.net routedBit)) (ComputableInPolyTime.const 0) ?_
+  · intro k q y
+    rw [Polynomial.eval_C]
+    cases q with
+    | inl => exact (hs (Set.mem_range_self y)).trans (Nat.le_add_right _ _)
+    | inr => exact (hr (Set.mem_range_self y)).trans (Nat.le_add_left _ _)
+  · intro A ha
+    exact ⟨A, ha.importBounded, fun _ _ hz => hz, fun _ _ _ => Close.of_eval_eq fun _ _ => rfl⟩
+
 end Computational
+
+/-! ### A two-party coin toss against the forwarding adversary -/
+
+namespace Computational.CoinTossing
+
+-- The forwarder belongs to the source profile. At each corruption set, the resulting
+-- simulator satisfies the security relation for a tester that reads its auxiliary input.
+example (C : Corruptions 2) :
+    let coinCtl : Presentation (fun _ (_ : Fin 2 × CoinTossInput) => Empty)
+        (fun _ => netSpec (Fin 2 × CoinTossInput) (Option CoinTossOutput)) :=
+      ⟨.const (.net coinTossPartyPort), fun _ _ => 0, noLend⟩
+    let real := qCoinTossSource (L := fun _ _ _ => Empty) coinCtl
+    let ideal := qCoinTossTarget (L := fun _ _ _ => Empty) coinCtl
+    let p := Profile.all (B := dummyBoundary real.network) real.network
+    let t := Profile.all (B := dummyBoundary real.network) ideal.network
+    let X :=
+      (Family.const qCoinTossProtocol coinTossPartyPort coinTossPartyPort noLend noLend).onDummy
+        real.network
+    let F :=
+      (Family.const qCoinTossIdeal coinTossPartyPort coinTossPartyPort noLend noLend).onDummy
+        real.network
+    let Z := inputReader (dummyBoundary real.network)
+    ∃ D, Witness p t X F (dummyAdversary real.network) D ∧
+      p.Tests (dummyAdversary real.network) C Z ∧ t.Tests D C Z ∧
+      Close (run X (dummyAdversary real.network) C Z) (run F D C Z) := by
+  intro coinCtl real ideal p t X F Z
+  have ha := Profile.eligible_all_dummy real.network (.const (.net coinTossRealNetPort))
+    qCoinTossReal_lendCard
+  have hz : p.Tests (dummyAdversary real.network) C Z :=
+    ⟨(inputReader_admitted (B := dummyBoundary real.network) real.network
+      (dummyAdversary real.network) C).1, trivial⟩
+  obtain ⟨D, hD⟩ := qCoinToss_emulatesOn
+    (L := fun _ _ => Sum.elim (fun _ => Empty) (fun _ => Empty)) real.network _ ha
+  exact ⟨D, hD, hz, hD.carry C Z hz, hD.close C Z hz⟩
+
+-- Specialize the growing-control theorem back to a fixed classical control port.
+example {Q R : Type} (control : WordPort Q R) :
+    let ctl : Presentation (fun _ (_ : Q) => Empty) (fun _ => netSpec Q R) :=
+      ⟨DepWordInterface.const (WordInterface.net control), fun _ _ => 0, noLend⟩
+    EmulatesOn (qCoinTossSource (L := fun _ _ _ => Empty) ctl)
+      (qCoinTossTarget (L := fun _ _ _ => Empty) ctl)
+      (Family.const qCoinTossProtocol coinTossPartyPort control noLend noLend)
+      (Family.const qCoinTossIdeal coinTossPartyPort control noLend noLend) := by
+  intro ctl
+  exact qCoinToss_emulatesOn (L := fun _ _ _ => Empty) ctl
+
+end Computational.CoinTossing
 
 end Cslib.Crypto.Protocols.UC.Quantum
