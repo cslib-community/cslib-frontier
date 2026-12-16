@@ -317,7 +317,7 @@ theorem readBktFieldGenProg_spec {c U V w n_max base b field : ℕ} {fs : FastSt
   have hw := henv.2.1
   have hbm_le := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.1
   have hidx : 16 * b + field < 16 * numBucketsWhp n_max := by omega
-  obtain ⟨_, _, _, _, _, _, _, _, _, _⟩ := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 b hb
+  obtain ⟨_, _, _, _, _, _, _, _, _, _⟩ := hrep.bucket b hb
   unfold readBktFieldGenProg
   simp only [wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth, pure_bind]
   refine ⟨rfl, ?_, rfl, validProg_readPacked hw hidx hbm_le⟩
@@ -505,13 +505,13 @@ theorem readDirtyBucketGenProg_spec {c U V w n_max base j : ℕ} {fs : FastState
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   have hth := henv.2.2.2.1
   have hw := henv.2.1
-  have hdc_le := hrep.1
+  have hdc_le := hrep.header.dirtyCount_le
   have hidx : 3 * qEpochWhp n_max + j < 6 * qEpochWhp n_max + 6 := by omega
   unfold readDirtyBucketGenProg
   simp only [wp_large_qEpoch hth, wp_large_offTrieItems0 hth, wp_large_globalPtrBits hth,
     wp_large_w hth, pure_bind]
   exact ⟨rfl, (clientResult_readPackedGen _ _ _ _ _ _).trans
-    (hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 j hj), rfl,
+    (hrep.arrays.dirtyBuckets j hj), rfl,
     validProg_readPacked hw hidx (dirtyBuckets_seg_le c U V w n_max base)⟩
 
 /-- Append bucket `b` at `dirtyBuckets[dirtyCount]` and increment `dirtyCount`

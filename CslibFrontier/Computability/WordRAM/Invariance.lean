@@ -119,6 +119,17 @@ private theorem inputFits_map_toNat {k : ℕ} (hk : 0 < k) {w : ℕ} (a : α)
   · obtain ⟨b, -, rfl⟩ := List.mem_map.1 hv
     exact (Bool.toNat_le b).trans_lt (Nat.one_lt_two_pow_iff.2 (by omega))
 
+/-- For the bit-per-word input convention every positive threshold itself fits, so the
+relative uniform decision certificate gives a bounded logarithmic execution. -/
+theorem UniformDecidableInTimeLogWord.bounded_of_bits {A : Set α} {time : α → ℕ → ℕ}
+    (h : UniformDecidableInTimeLogWord B A (fun _ a => (encIn a).map Bool.toNat)
+      (fun a => (encIn a).length) time) :
+    UniformDecidableInTimeBoundedLogWord B A (fun _ a => (encIn a).map Bool.toNat)
+      (fun a => (encIn a).length) time := by
+  obtain ⟨k, hk, hd⟩ := h
+  exact ⟨k, k, hk, hd, fun a =>
+    ⟨logWidth k (encIn a).length, le_rfl, le_rfl, inputFits_map_toNat (encIn := encIn) hk a le_rfl⟩⟩
+
 /-- **A uniform polynomial-time word-RAM function has polynomially bounded values.** At the
 smallest admitted word size, `logWidth k |encIn a|`, the output `f a` is one word, so
 `f a < 2 ^ logWidth k |encIn a| ≤ 2 ^ k (|encIn a| + 1) ^ k`. -/

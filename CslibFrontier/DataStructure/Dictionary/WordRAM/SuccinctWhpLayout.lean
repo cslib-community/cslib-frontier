@@ -548,6 +548,160 @@ allocated prefix `0 .. sl.alloc - 1`. -/
   (∀ j < fs.dirtyCount,
     readPacked (base + offTrieItems0 c U V w n_max) gBits w mem (3 * qEp + j) = fs.dirtyBuckets j)
 
+/-! ### Field views of the fast layout
+
+Bulk initialization and frame arguments build the flat conjunction in memory order.
+Readers can use the following three views without depending on that order. -/
+
+/-- Header words of the fast layout and the bound on the dirty stack cursor. -/
+structure FastHeaderRep (base n_max : ℕ) (fs : FastState) (mem : ℕ → ℕ) : Prop where
+  /-- Number of entries in the dirty stack. -/
+  dirtyCount_le : fs.dirtyCount ≤ qEpochWhp n_max
+  /-- The tag is the fast-mode tag. -/
+  mode : mem (base + hdrMode) = 1
+  /-- Index of the next unused pool entry. -/
+  poolFreeTop : mem (base + hdrPoolFreeTop) = fs.poolFreeTop
+  /-- Current epoch. -/
+  curEp : mem (base + hdrCurEp) = fs.curEp
+  /-- Epoch clock. -/
+  epochClock : mem (base + hdrEpochClock) = fs.epochClock
+  /-- Rebuild stage. -/
+  rebStage : mem (base + hdrRebStage) = fs.rebStage
+  /-- Rebuild stage cursor. -/
+  stageCursor : mem (base + hdrStageCursor) = fs.stageCursor
+  /-- Dirty stack count. -/
+  dirtyCount : mem (base + hdrDirtyCount) = fs.dirtyCount
+  /-- Dirty stack index. -/
+  dirtyIdx : mem (base + hdrDirtyIdx) = fs.dirtyIdx
+  /-- Candidate rebuild salt. -/
+  rebCandSalt : mem (base + hdrRebCandSalt) = fs.rebCandSalt
+  /-- Rebuild scan cursor. -/
+  rebScanCursor : mem (base + hdrRebScanCursor) = fs.rebScanCursor
+  /-- Rebuild insertion count. -/
+  rebInsCount : mem (base + hdrRebInsCount) = fs.rebInsCount
+  /-- Rebuild collision flag. -/
+  rebCollision : mem (base + hdrRebCollision) = fs.rebCollision
+
+/-- Packed arrays, tree slices and buffer tries in the fast layout. -/
+structure FastArrayRep (base c U V w n_max : ℕ) (fs : FastState) (mem : ℕ → ℕ) : Prop where
+  /-- Quotient and value of a slot. -/
+  slot : ∀ i < n_max,
+    readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w mem i = fs.quotArr i ∧
+    readPacked (base + offValWhp c U w n_max) (valBits V) w mem i = fs.valArr i
+  /-- Location status in a bucket. -/
+  locState : ∀ b < numBucketsWhp n_max, ∀ loc < totalLocalCoordsWhp n_max,
+    readPacked (base + offLocState c U V w n_max) 2 w mem (b * totalLocalCoordsWhp n_max + loc) =
+      fs.locState b loc
+  /-- Bucket back pointers. -/
+  backPtr : ∀ b < numBucketsWhp n_max, ∀ k < capBackWhp n_max,
+    readPacked (base + offBackPtr c U V w n_max) (globalPtrBits n_max) w mem
+      (b * capBackWhp n_max + k) = fs.backPtr b k
+  /-- Pool free stack and owners. -/
+  pool : ∀ j < poolSizeWhp n_max,
+    readPacked (base + offPoolFreeStack c U V w n_max) (globalPtrBits n_max) w mem j =
+      fs.poolFreeStack j ∧
+    readPacked (base + offPoolOwner c U V w n_max) (globalPtrBits n_max) w mem j = fs.poolOwner j
+  /-- Tree slices. -/
+  slices : ∀ j < 3 * numBucketsWhp n_max, BTreeSliceMemRep base c U V w n_max j (fs.slices j) mem
+  /-- Buffer for epoch zero. -/
+  buf0 : BufTrieMemRep base c U V w n_max 0 (fs.buf 0) mem
+  /-- Buffer for epoch one. -/
+  buf1 : BufTrieMemRep base c U V w n_max 1 (fs.buf 1) mem
+  /-- Dirty bucket indices. -/
+  dirtyBuckets : ∀ j < fs.dirtyCount,
+    readPacked (base + offTrieItems0 c U V w n_max) (globalPtrBits n_max) w mem
+      (3 * qEpochWhp n_max + j) = fs.dirtyBuckets j
+
+/-- The ten live fields of a packed metadata record at bucket `b`. -/
+structure FastBucketRep (base c U V w n_max : ℕ) (fs : FastState) (mem : ℕ → ℕ) (b : ℕ) :
+    Prop where
+  /-- Bucket count. -/
+  bktCount :
+    readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem (16 * b + 0) =
+      fs.bktCount b
+  /-- Bucket salt. -/
+  bktSalt :
+    readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem (16 * b + 1) =
+      fs.bktSalt b
+  /-- Live role. -/
+  liveRole :
+    readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem (16 * b + 2) =
+      fs.liveRole b
+  /-- Live insertion count. -/
+  liveInsCount :
+    readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem (16 * b + 3) =
+      fs.liveInsCount b
+  /-- Overmars role. -/
+  overmarsRole :
+    readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem (16 * b + 4) =
+      fs.overmarsRole b
+  /-- Overmars activity flag. -/
+  overmarsActive :
+    readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem (16 * b + 5) =
+      fs.overmarsActive b
+  /-- Overmars cursor. -/
+  overmarsCursor :
+    readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem (16 * b + 6) =
+      fs.overmarsCursor b
+  /-- Overmars insertion count. -/
+  overmarsInsCount :
+    readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem (16 * b + 7) =
+      fs.overmarsInsCount b
+  /-- Rebuild completion flag. -/
+  rebDoneFlag :
+    readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem (16 * b + 8) =
+      fs.rebDoneFlag b
+  /-- Rebuild queue flag. -/
+  rebQueued :
+    readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem (16 * b + 9) =
+      fs.rebQueued b
+
+namespace FastMemRep
+
+variable {base c U V w n_max : ℕ} {fs : FastState} {mem : ℕ → ℕ}
+
+/-- Reading the fast header is independent of all bucket and array obligations. -/
+theorem header (h : FastMemRep base c U V w n_max fs mem) : FastHeaderRep base n_max fs mem := by
+  obtain ⟨cap, mode, top, epoch, clock, stage, cursor, count, idx, salt, scan, ins, coll, _⟩ := h
+  exact ⟨cap, mode, top, epoch, clock, stage, cursor, count, idx, salt, scan, ins, coll⟩
+
+/-- Extract packed arrays, tree slices and buffer tries. -/
+theorem arrays (h : FastMemRep base c U V w n_max fs mem) :
+    FastArrayRep base c U V w n_max fs mem := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, slot, loc, _, back, pool, slices,
+    buf0, buf1, dirty⟩ := h
+  exact ⟨slot, loc, back, pool, slices, buf0, buf1, dirty⟩
+
+/-- All packed metadata fields for a bucket in range. -/
+theorem bucket (h : FastMemRep base c U V w n_max fs mem) (b : ℕ) (hb : b < numBucketsWhp n_max) :
+    FastBucketRep base c U V w n_max fs mem b := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, buckets, _⟩ := h
+  obtain ⟨cnt, salt, live, ins, role, active, cursor, oins, doneFlag, queued⟩ := buckets b hb
+  exact ⟨cnt, salt, live, ins, role, active, cursor, oins, doneFlag, queued⟩
+
+/-- Direct read of the Overmars role at offset four of a sixteen-field record. -/
+theorem read_overmarsRole (h : FastMemRep base c U V w n_max fs mem) (b : ℕ)
+    (hb : b < numBucketsWhp n_max) :
+    readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem (16 * b + 4) =
+      fs.overmarsRole b :=
+  (h.bucket b hb).overmarsRole
+
+/-- The three named views suffice to reconstruct the full layout. -/
+theorem of_views (hdr : FastHeaderRep base n_max fs mem)
+    (arr : FastArrayRep base c U V w n_max fs mem)
+    (buckets : ∀ b < numBucketsWhp n_max, FastBucketRep base c U V w n_max fs mem b) :
+    FastMemRep base c U V w n_max fs mem := by
+  refine ⟨hdr.dirtyCount_le, hdr.mode, hdr.poolFreeTop, hdr.curEp, hdr.epochClock,
+    hdr.rebStage, hdr.stageCursor, hdr.dirtyCount, hdr.dirtyIdx, hdr.rebCandSalt,
+    hdr.rebScanCursor, hdr.rebInsCount, hdr.rebCollision, arr.slot, arr.locState, ?_,
+    arr.backPtr, arr.pool, arr.slices, arr.buf0, arr.buf1, arr.dirtyBuckets⟩
+  intro b hb
+  have r := buckets b hb
+  exact ⟨r.bktCount, r.bktSalt, r.liveRole, r.liveInsCount, r.overmarsRole, r.overmarsActive,
+    r.overmarsCursor, r.overmarsInsCount, r.rebDoneFlag, r.rebQueued⟩
+
+end FastMemRep
+
 /-- Memory representation of the two static double-tabulation seeds `θ.bkt` and `θ.fp` in the large
 regime. -/
 @[expose] def SeedWhpMemRep (base c U w n_max : ℕ) (θ : SeedWhp c U n_max)

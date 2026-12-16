@@ -305,9 +305,9 @@ theorem fastStep_nonSliceNonBuf {base c U V w n_max : ℕ} {θ : SeedWhp c U n_m
   have hseed' : SeedWhpMemRep base c U w n_max θ s'.mem :=
     hseed.congr_hash hw fun a ha1 ha2 =>
       (hfence a (Or.inr (Or.inl ⟨by dsimp [offHashBkt] at ha1; omega, ha2⟩))).symm
-  have hslices0 := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hbuf0 := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hbuf1 := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hslices0 := hrep.arrays.slices
+  have hbuf0 := hrep.arrays.buf0
+  have hbuf1 := hrep.arrays.buf1
   have hbuf_c : ∀ ep, ep = 0 ∨ ep = 1 →
       BufTrieMemRep base c U V w n_max ep (fs.buf ep) s.mem →
       BufTrieMemRep base c U V w n_max ep (fs'.buf ep) s'.mem := fun ep hep htr => by

@@ -41,6 +41,7 @@ deterministic step counts (`Executes.expectedTime_eq`).
 For structured `Code B r` programs, `expectedCodeTime` measures the expected instruction count of
 `codeComp w c x` when a finite, fault-free `ExecRand` tree exists, and is `⊤` otherwise. Thus
 unbounded almost-surely terminating loops can receive a conservative infinite structured cost.
+`compiledExpectedTime` gives the tail sum including the final halt, even on these loops.
 It satisfies exact sequential
 additivity (`expectedCodeTime_seq`), branch laws (`expectedCodeTime_branch_pos`,
 `expectedCodeTime_branch_neg`, `expectedCodeTime_branch_le`), and a potential/drift bound for
@@ -468,8 +469,13 @@ theorem codeComp_execRand {w : ℕ} {c : Code B r} {x : Data r}
   obtain ⟨m, hm⟩ := hex
   rwa [hm.codeComp_eq]
 
-/-- Expected instruction count of a structured program `c` from data `x` at word size `w`, or `⊤`
-if `c` can fault or diverge on some path from `x`. -/
+/-- Tail-sum expected time of compiled structured code, including the final halt on successful
+paths. As with `expectedTime`, a fault stops the clock. Safety needs a separate fault-free proof. -/
+noncomputable def compiledExpectedTime (w : ℕ) (c : Code B r) (x : Data r) (out : Fin r) : ℝ≥0∞ :=
+  expectedTime w (c.program out) ⟨0, x⟩
+
+/-- Structured instruction count excluding the final halt. This finite-tree convention assigns
+`⊤` when there is no finite fault-free `ExecRand` tree, even for a loop of finite mean cost. -/
 noncomputable def expectedCodeTime (w : ℕ) (c : Code B r) (x : Data r) : ℝ≥0∞ :=
   open Classical in
   if ∃ m, ExecRand w c x m then
@@ -497,6 +503,12 @@ theorem expectedCodeTime_program {w : ℕ} {c : Code B r} {x : Data r}
     {m : ProbComp (Data r × ℕ)} (h : ExecRand w c x m) (out : Fin r) :
     expectedTime w (c.program out) ⟨0, x⟩ = expectedCodeTime w c x + 1 := by
   rw [h.expectedTime_program, h.expectedCodeTime_eq]
+
+/-- On finite fault-free execution trees the tail sum adds exactly one halt instruction. -/
+theorem ExecRand.compiledExpectedTime_eq {w : ℕ} {c : Code B r} {x : Data r}
+    {m : ProbComp (Data r × ℕ)} (h : ExecRand w c x m) (out : Fin r) :
+    compiledExpectedTime w c x out = expectedCodeTime w c x + 1 :=
+  expectedCodeTime_program h out
 
 @[simp]
 theorem expectedCodeTime_op {w : ℕ} {o : Op B r} {x y : Data r} (ho : o.eval w x = some y) :
@@ -1803,6 +1815,11 @@ theorem program_halts (h : ExecCodeDist w c x μ T) (out : Fin r) :
   exact (hμ.trans (le_tsum (f := fun z => μ z *
       ⨆ T_hor : ℕ, evalRand w (c.program out) T_hor ⟨0 + c.size, z⟩ (.halted (y.regs out) y))
     y)).trans (h.le_iSup_evalRand_halted hp (y.regs out) y)
+
+/-- Distributional bounds apply to the tail sum without a finite execution tree. -/
+theorem compiledExpectedTime_le (h : ExecCodeDist w c x μ T) (out : Fin r) :
+    compiledExpectedTime w c x out ≤ T + 1 :=
+  (h.program_halts out).1
 
 end ExecCodeDist
 

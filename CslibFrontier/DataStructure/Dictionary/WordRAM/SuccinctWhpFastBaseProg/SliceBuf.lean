@@ -138,7 +138,7 @@ theorem fastStep_of_bufEpFrame {base c U V w n_max ep : ℕ} {θ : SeedWhp c U n
     (hbfr : BufEpFrame base c U V w n_max ep s.mem s'.mem) :
     FastStateStep base c U V w n_max θ
       { fs with buf := Function.update fs.buf ep tr' } s s' := by
-  have hdc_le := hrep.1
+  have hdc_le := hrep.header.dirtyCount_le
   have hpre_tc0 : ∀ a < base + offTrieChild0 c U V w n_max,
       (∀ h, 12 ≤ h → h < 16 → a ≠ base + h) → s'.mem a = s.mem a := fun a ha hne => by
     refine hbfr.mem_outside hep (Or.inl ⟨ha, ?_, ?_⟩) <;>
@@ -202,7 +202,7 @@ private theorem fastStep_of_sliceUpdate {base c U V w n_max sIdx : ℕ} {θ : Se
       { fs with slices := Function.update fs.slices sIdx sl' } s s' := by
   have hti1_sp : offTrieItems1 c U V w n_max ≤ largeSpaceWhp c U V w n_max := by
     rw [← largeOffsets_eq c U V w n_max]; exact addLe
-  have hdc_le := hrep.1
+  have hdc_le := hrep.header.dirtyCount_le
   have hbuf_c : ∀ ep, ep = 0 ∨ ep = 1 → ∀ tr,
       BufTrieMemRep base c U V w n_max ep tr s.mem →
       BufTrieMemRep base c U V w n_max ep tr s'.mem :=
@@ -291,7 +291,7 @@ theorem btreeDeleteGenProg_fastStep {c U V w n_max base sIdx insCount q : ℕ}
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
     FastStateStep base c U V w n_max θ
       { fs with slices := Function.update fs.slices sIdx sl' } s s' := by
-  have hsl_rep := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 sIdx hsIdx
+  have hsl_rep := hrep.arrays.slices sIdx hsIdx
   obtain ⟨hfr, hmc, hvp, hsl', hoth, hout⟩ :=
     btreeDeleteGenProg_spec henv hsIdx hins hsl_rep hv hq (s := s)
   exact ⟨hmc, hvp, fastStep_of_btreeInPlace henv.2.1 hsIdx hfr hseed hrep hsl' hoth hout⟩
@@ -313,7 +313,7 @@ theorem btreeUpdateGenProg_fastStep {c U V w n_max base sIdx insCount q newVal :
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
     FastStateStep base c U V w n_max θ
       { fs with slices := Function.update fs.slices sIdx sl' } s s' := by
-  have hsl_rep := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 sIdx hsIdx
+  have hsl_rep := hrep.arrays.slices sIdx hsIdx
   obtain ⟨hfr, hmc, hvp, hsl', hoth, hout⟩ :=
     btreeUpdateGenProg_spec henv hsIdx hins hsl_rep hv hq hval (s := s)
   exact ⟨hmc, hvp, fastStep_of_btreeInPlace henv.2.1 hsIdx hfr hseed hrep hsl' hoth hout⟩
@@ -335,7 +335,7 @@ theorem btreeInsertGenProg_fastStep {c U V w n_max base sIdx insCount q val : �
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
     FastStateStep base c U V w n_max θ
       { fs with slices := Function.update fs.slices sIdx sl' } s s' := by
-  have hsl_rep := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 sIdx hsIdx
+  have hsl_rep := hrep.arrays.slices sIdx hsIdx
   obtain ⟨hfr, hmc, hvp, hsl', _, hoth, hbm, hout⟩ :=
     btreeInsertGenProg_spec henv hsIdx hins hsl_rep hv hq hval (s := s)
   exact ⟨hmc, hvp, fastStep_of_sliceUpdate henv.2.1 hsIdx hfr hseed hrep hsl' hoth hbm hout⟩
