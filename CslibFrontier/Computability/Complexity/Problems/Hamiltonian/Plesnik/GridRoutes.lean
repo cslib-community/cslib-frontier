@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.PatchPorts
-import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
+public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridArcs
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.RoutedPorts
 import CslibFrontier.Foundations.Data.List.Range
@@ -38,6 +38,7 @@ Each clause arc retains its cap support, bypass arm, bridge, or turn to the rela
 The host-cycle connectors trace numbered basic exit arcs between clauses, relay
 columns and variable stations, and back to the first station.
 Every numbered arc has a route with its grid endpoints and a layout case for its source.
+Two distinct tile arcs can meet only at a common endpoint of the same placed tile.
 -/
 
 public section
@@ -100,35 +101,90 @@ def PlacedPatch.exitArc (tile : PlacedPatch V) (i : Fin tile.instruction.portCou
       (2 * i.val + 1) :=
   tile.orient _ (patchTemplate_port_edges _ i).2
 
+/-- A template vertex on a placed arc is one of its two oriented endpoints. -/
+theorem PlacedPatch.Arc.incident_of_vertex_mem_support
+    {tile : PlacedPatch V} {u v w : ℕ} (arc : tile.Arc u v)
+    (hw : w ∈ (patchTemplateGraph tile.instruction).vertices)
+    (h : realPoint (Graph.drawingPosition (patchTemplateGraph tile.instruction) tile.drawing w) ∈
+      support arc.route) : w = u ∨ w = v := by
+  obtain ⟨i, edge, support_eq⟩ := arc.listedSupport
+  have ends := tile.planar.avoidsVertices i.val i.isLt w hw (support_eq ▸ h)
+  rwa [edge] at ends
+
+/-- A supported template vertex gives both the incident label and the oriented endpoint. -/
+theorem PlacedPatch.Arc.contact_at_vertex {tile : PlacedPatch V} {u v w : ℕ}
+    (arc : tile.Arc u v) (hw : w ∈ (patchTemplateGraph tile.instruction).vertices) {q : Point}
+    (pos : (patchTemplateGraph tile.instruction).drawingPosition tile.drawing w = q)
+    (hit : realPoint q ∈ support arc.route) :
+    (w = u ∨ w = v) ∧ (arc.route.head? = some q ∨ arc.route.getLast? = some q) := by
+  have incident := arc.incident_of_vertex_mem_support hw (pos.symm ▸ hit)
+  refine ⟨incident, ?_⟩
+  rcases incident with rfl | rfl
+  · exact Or.inl (arc.start.trans (congrArg some pos))
+  · exact Or.inr (arc.finish.trans (congrArg some pos))
+
+/-- A common disjointness bound for the listed local routes applies to their oriented arcs. -/
+theorem PlacedPatch.Arc.disjoint_of_supporting_routes {tile : PlacedPatch V} {u v : ℕ}
+    (arc : tile.Arc u v) {S : Set (ℝ × ℝ)}
+    (apart : ∀ s ∈ tile.drawing.routes, Disjoint S (support s)) :
+    Disjoint S (support arc.route) := by
+  obtain ⟨s, hs, trace⟩ := arc.supporting_route
+  rw [trace]
+  exact apart s hs
+
 private theorem PlacedPatch.Arc.avoids {tile : PlacedPatch V} {u v w : ℕ}
     (arc : tile.Arc u v) (hw : w ∈ (patchTemplateGraph tile.instruction).vertices)
     (hu : w ≠ u) (hv : w ≠ v) :
     realPoint (Graph.drawingPosition (patchTemplateGraph tile.instruction) tile.drawing w) ∉
-      support arc.route := by
-  obtain ⟨i, edge, support_eq⟩ := arc.listedSupport
-  rw [support_eq]
-  intro h
-  have ends := tile.planar.avoidsVertices i.val i.isLt w hw h
-  rw [edge] at ends
-  exact ends.elim hu hv
+      support arc.route := fun h => (arc.incident_of_vertex_mem_support hw h).elim hu hv
+
+private theorem PlacedPatch.Arc.contact_of_ne {tile : PlacedPatch V} {u v w z : ℕ}
+    (r : tile.Arc u v) (s : tile.Arc w z) (ne : (u, v) ≠ (w, z)) {p : ℝ × ℝ}
+    (hp : p ∈ support r.route) (hq : p ∈ support s.route) :
+    ∃ k ∈ (patchTemplateGraph tile.instruction).vertices,
+      (k = u ∨ k = v) ∧ (k = w ∨ k = z) ∧
+        p = realPoint ((patchTemplateGraph tile.instruction).drawingPosition tile.drawing k) := by
+  obtain ⟨i, ei, sri⟩ := r.listedSupport
+  obtain ⟨j, ej, ssj⟩ := s.listedSupport
+  have distinct : i.val ≠ j.val := by
+    intro h
+    have eq : i = j := Fin.ext h
+    subst j
+    exact ne (ei.symm.trans ej)
+  rw [sri] at hp
+  rw [ssj] at hq
+  obtain ⟨k, hk, hr, hs, atK⟩ := tile.planar.contacts i.val i.isLt j.val j.isLt distinct p hp hq
+  rw [ei] at hr
+  rw [ej] at hs
+  exact ⟨k, hk, hr, hs, atK⟩
 
 private theorem PlacedPatch.Arc.disjoint_of_endpoints {tile : PlacedPatch V} {u v w z : ℕ}
     (r : tile.Arc u v) (s : tile.Arc w z)
     (apart : ∀ k, (k = u ∨ k = v) → (k = w ∨ k = z) → False) :
     Disjoint (support r.route) (support s.route) := by
-  obtain ⟨i, ei, sri⟩ := r.listedSupport
-  obtain ⟨j, ej, ssj⟩ := s.listedSupport
-  have ne : i.val ≠ j.val := by
-    intro h
-    have eq : i = j := Fin.ext h
-    subst j
-    exact apart u (Or.inl rfl) (Or.inl (congrArg Prod.fst (ei.symm.trans ej)))
-  rw [sri, ssj]
+  have ne : (u, v) ≠ (w, z) := fun eq => apart u (Or.inl rfl) (Or.inl (congrArg Prod.fst eq))
   refine Set.disjoint_left.mpr fun p hp hq => ?_
-  obtain ⟨k, _, hr, hs, _⟩ := tile.planar.contacts i.val i.isLt j.val j.isLt ne p hp hq
-  rw [ei] at hr
-  rw [ej] at hs
+  obtain ⟨k, _, hr, hs, _⟩ := r.contact_of_ne s ne hp hq
   exact apart k hr hs
+
+/-- Distinct placed tile arcs can meet only at a common endpoint in the same tile.
+The argument applies to internal arcs and to the terminal stubs of joined routes. -/
+theorem placedPatches_arcs_contact (F : Formula n) {i j u v w z : ℕ}
+    (hi : i < (placedPatches F).length) (hj : j < (placedPatches F).length)
+    (r : (placedPatches F)[i].Arc u v) (s : (placedPatches F)[j].Arc w z)
+    (ne : i ≠ j ∨ (u, v) ≠ (w, z)) {p : ℝ × ℝ}
+    (hp : p ∈ support r.route) (hq : p ∈ support s.route) :
+    i = j ∧ ∃ k ∈ (patchTemplateGraph (placedPatches F)[i].instruction).vertices,
+      (k = u ∨ k = v) ∧ (k = w ∨ k = z) ∧
+        p = realPoint ((patchTemplateGraph (placedPatches F)[i].instruction).drawingPosition
+          (placedPatches F)[i].drawing k) := by
+  by_cases eq : i = j
+  · subst j
+    exact ⟨rfl, r.contact_of_ne s (ne.resolve_left (fun h => h rfl)) hp hq⟩
+  · obtain ⟨a, ha, traceA⟩ := r.supporting_route
+    obtain ⟨b, hb, traceB⟩ := s.supporting_route
+    exact (Set.disjoint_left.mp (placedPatches_routes_disjoint F hi hj eq ha hb)
+      (traceA ▸ hp) (traceB ▸ hq)).elim
 
 private theorem extend_tile_port (tile : PlacedPatch V) (port : Fin tile.instruction.portCount)
     (exit : Bool) (arm : Route) (wall : Point) (armEnd : arm.getLast? = some wall)
@@ -491,10 +547,11 @@ theorem clauseCapRoute_draws_arc (F : Formula n) (c : Fin F.length)
     let e := ThreeOr.capGraph.edges[i.val]
     let u := 24 * c.val + e.1
     let v := 24 * c.val + e.2
-    (u, v) ∈ (directedGraph F).edges ∧
-      ∃ route : Route, IsOrthogonal route ∧ IsSimple route ∧
-        route.head? = (gridVertexPositions F)[u]? ∧ route.getLast? = (gridVertexPositions F)[v]? ∧
-        support route = support ((placedClause c.val).routes.getD i.val []) := by
+    let route := (Graph.OrthogonalDrawing.sourceRoute ThreeOr.capGraph (placedClause c.val)
+      i.val).reverse
+    (u, v) ∈ (directedGraph F).edges ∧ IsOrthogonal route ∧ IsSimple route ∧
+      route.head? = (gridVertexPositions F)[u]? ∧ route.getLast? = (gridVertexPositions F)[v]? ∧
+      support route = support ((placedClause c.val).routes.getD i.val []) := by
   let e := ThreeOr.capGraph.edges[i.val]
   have mem : e ∈ ThreeOr.capGraph.edges := List.getElem_mem _
   rw [ThreeOr.capGraph_edges] at mem
@@ -512,7 +569,7 @@ theorem clauseCapRoute_draws_arc (F : Formula n) (c : Fin F.length)
   change (u.val, v.val) = ThreeOr.capGraph.edges[i.val] at hv
   rw [← hv] at start finish ⊢
   rw [position u, position v]
-  exact ⟨mem_directedGraph_clause_cap_arc F c arc, _, orthogonal, simple, start, finish, trace⟩
+  exact ⟨mem_directedGraph_clause_cap_arc F c arc, orthogonal, simple, start, finish, trace⟩
 
 private theorem gridVertexPositions_clause_pin (F : Formula n) (c : Fin F.length)
     (literal : Fin 3) (exit : Bool) :
@@ -1084,11 +1141,6 @@ theorem fanLink_disjoint_stationFanLinkRoute_exit (F : Formula n)
       (fun e => (al.ne e.symm).elim) (fun _ => by decide),
     fanVariableEntryExit_disjoint F order⟩
 
-private theorem targetRank_lt (key : Fin n × Bool) : bucketRank key < 2 * n := by
-  have h := key.1.isLt
-  unfold bucketRank
-  split <;> omega
-
 /-- The joins at the ends of a fan chain lie in the same linear-size grid box
 as all variable-station terminals. -/
 theorem stationFanLinkRoute_point_bounds (F : Formula n)
@@ -1097,7 +1149,7 @@ theorem stationFanLinkRoute_point_bounds (F : Formula n)
     0 ≤ p.1 ∧ p.1 ≤ (288 * F.length + 92 : ℕ) ∧
       0 ≤ p.2 ∧ p.2 ≤ (60 * F.length + 40 * n + 36 : ℕ) := by
   let rank := bucketRank (target F (grouped F)[lane.val])
-  have hrank := targetRank_lt (target F (grouped F)[lane.val])
+  have hrank := bucketRank_lt (target F (grouped F)[lane.val])
   have railBounds : p = variableRailPoint F rank exit →
       0 ≤ p.1 ∧ p.1 ≤ (288 * F.length + 92 : ℕ) ∧
         0 ≤ p.2 ∧ p.2 ≤ (60 * F.length + 40 * n + 36 : ℕ) := by
@@ -1247,7 +1299,8 @@ private theorem complementPort_tag (F : Formula n) (v : Fin (n + 1)) (positive :
       (Base.signedVariable v positive, false) := by
   cases positive <;> rfl
 
-private theorem complementTerminal (F : Formula n) (v : Fin (n + 1)) (positive exit : Bool) :
+/-- The numbered complement terminal is the corresponding signed station rail point. -/
+theorem complementTerminal (F : Formula n) (v : Fin (n + 1)) (positive exit : Bool) :
     Graph.drawingPosition ExclusiveOr.slabGraph (variableComplement F v)
       (2 * (!positive).toNat + exit.toNat) =
       variableRailPoint F (2 * v.val + (!positive).toNat) exit := by
@@ -1956,11 +2009,11 @@ theorem clauseTurn_draws_arc (F : Formula n) (nonempty : F ≠ []) :
 
 /-- The layout routes out of a clause, indexed by the source vertex inside its cap. -/
 inductive ClauseSourceRoute (F : Formula n) (c : Fin F.length) : Fin 24 → Route → Prop
-  /-- An arc retained in the cap uses the support of its listed cap route. -/
+  /-- An arc retained in the cap uses its listed route oriented from source to destination. -/
   | cap (u : Fin 24) (i : Fin ThreeOr.capGraph.edges.length)
-      (source : ThreeOr.capGraph.edges[i.val].1 = u.val) (route : Route)
-      (trace : support route = support ((placedClause c.val).routes.getD i.val [])) :
-      ClauseSourceRoute F c u route
+      (source : ThreeOr.capGraph.edges[i.val].1 = u.val) :
+      ClauseSourceRoute F c u
+        (Graph.OrthogonalDrawing.sourceRoute ThreeOr.capGraph (placedClause c.val) i.val).reverse
   /-- An inter-clause bridge leaves the cap's exit and enters the next cap. -/
   | bridge (next : c.val + 1 < F.length) : ClauseSourceRoute F c 17 (clauseBridge c.val)
   /-- The last cap's exit takes the turn to the first relay column. -/
@@ -1995,9 +2048,8 @@ theorem clauseSource_draws_arc (F : Formula n) (c : Fin F.length) (u : Fin 24) {
     dsimp only at h
     rw [eq] at h
     rw [← dest] at h
-    obtain ⟨route, orthogonal, simple, start, finish, trace⟩ := h
-    exact ⟨route, orthogonal, simple, start, finish,
-      .cap u ⟨i, hi⟩ (congrArg Prod.fst eq) route trace⟩
+    obtain ⟨orthogonal, simple, start, finish, _⟩ := h
+    exact ⟨_, orthogonal, simple, start, finish, .cap u ⟨i, hi⟩ (congrArg Prod.fst eq)⟩
   · by_cases next : c.val + 1 < F.length
     · have ⟨_, start, finish⟩ := clauseBridge_draws_arc F c next
       exact ⟨_, (clauseBridge_valid c.val).1, (clauseBridge_valid c.val).2, start.symm,
@@ -2067,21 +2119,25 @@ theorem variableBridge_disjoint_fanTileLinkRoute (F : Formula n) (rank : ℕ)
   exact ⟨⟨variableBridge_disjoint_tile F rank a hx,
     variableBridge_disjoint_fanRail F rank hab same⟩, variableBridge_disjoint_tile F rank b hy⟩
 
+/-- The source label of the closing arc is the final spare station's exit. -/
+abbrev hostReturnSource (F : Formula n) : ℕ :=
+  24 * F.length + 2 * (relayNames F).length + 4 * n + 3
+
 /-- The return route draws the last spare station's arc back to label zero.
 With no clauses, label zero belongs to the first variable or spare station. -/
 theorem hostReturn_draws_arc (F : Formula n) :
-    let label := 24 * F.length + 2 * (relayNames F).length + 4 * n + 3
+    let label := hostReturnSource F
     (label, 0) ∈ (directedGraph F).edges ∧
       (gridVertexPositions F)[label]? = (hostReturn F).head? ∧
       (gridVertexPositions F)[0]? = (hostReturn F).getLast? ∧
       ∀ y, (label, y) ∈ (directedGraph F).edges → y = 0 := by
   let num := Numbering.baseNumbering F.length (relayNames F).length n
-  let label := 24 * F.length + 2 * (relayNames F).length + 4 * n + 3
+  let label := hostReturnSource F
   have size : num.size = label + 1 := Numbering.base_size _ _ _
   let src : Fin num.size := ⟨num.size - 1, by omega⟩
   obtain ⟨enabled, dest, disabled⟩ := Numbering.baseReturn_basic F.length (relayNames F).length n
   have source : src.val = label := by dsimp only [src]; omega
-  have odd : src.val % 2 = 1 := by rw [source]; dsimp only [label]; omega
+  have odd : src.val % 2 = 1 := by rw [source]; dsimp only [label, hostReturnSource]; omega
   have edges (y : ℕ) : (label, y) ∈ (directedGraph F).edges ↔ y = 0 := by
     rw [← source]
     exact mem_directedGraph_odd_base_slot_iff F src odd enabled dest disabled
@@ -2089,7 +2145,7 @@ theorem hostReturn_draws_arc (F : Formula n) :
   · rw [(hostReturn_endpoints F).1]
     have h := gridVertexPositions_rail F ⟨2 * n + 1, by omega⟩ true
     have idx : label = 24 * F.length + 2 * (relayNames F).length + 2 * (2 * n + 1) + 1 := by
-      dsimp only [label]
+      dsimp only [label, hostReturnSource]
       omega
     change (gridVertexPositions F)[label]? = _
     rw [idx]
@@ -2135,8 +2191,8 @@ theorem signedVariableSource_draws_arc (F : Formula n) (v : Fin (n + 1))
         · exact (next (Or.inr rfl)).elim
       have label : 24 * F.length + 2 * (relayNames F).length +
           2 * (2 * v.val + (!positive).toNat) + 1 =
-          24 * F.length + 2 * (relayNames F).length + 4 * n + 3 := by
-        simp only [last, negative, Bool.not_false, Bool.toNat_true]
+          hostReturnSource F := by
+        simp only [hostReturnSource, last, negative, Bool.not_false, Bool.toNat_true]
         omega
       rw [label] at edge ⊢
       obtain ⟨_, start, finish, unique⟩ := hostReturn_draws_arc F
@@ -2961,7 +3017,7 @@ private example :
   have bridge : (3, 4) ∈ (directedGraph F).edges := by
     simpa [F, relay_count] using (variableBridge_draws_arc F 0 false (Or.inl (by decide))).1
   have ret : (7, 0) ∈ (directedGraph F).edges := by
-    simpa [F, relay_count] using (hostReturn_draws_arc F).1
+    simpa [F, hostReturnSource, relay_count] using (hostReturn_draws_arc F).1
   obtain ⟨r, _, _, start, finish, bridgeRoute⟩ :=
     signedVariableSource_draws_arc F 0 false true (y := 4)
       (by simpa [F, Numbering.branchNumber_signedVariable, relay_count] using bridge)
@@ -3037,7 +3093,7 @@ private example :
       route.head? = (gridVertexPositions F)[3]? ∧ route.getLast? = (gridVertexPositions F)[0]? := by
   intro F
   have edge : (3, 0) ∈ (directedGraph F).edges := by
-    simpa [F, relay_count] using (hostReturn_draws_arc F).1
+    simpa [F, hostReturnSource, relay_count] using (hostReturn_draws_arc F).1
   obtain ⟨route, _, _, start, finish, kind⟩ := gridSource_draws_arc F edge
   exact ⟨route, kind, start, finish⟩
 
