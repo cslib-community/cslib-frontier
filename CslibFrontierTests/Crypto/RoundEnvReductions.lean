@@ -61,10 +61,10 @@ A client of `Composition.ForallChallenge`, `composeRoundEnvProg`, `Protocol.real
 * External `module` non-vacuity witnesses for `CompositionSystem`
   (`CompositionSystem.isPPT_composeRoundEnvToSubEnv`,
   `CompositionSystem.eval_composeRoundEnvToSubEnv_eq`,
-  `ProtocolFamily.SemiHonestSecure.compose`): both a generic 1-oracle-round pass-through witness
-  over an arbitrary 2-party subprotocol family `Sub` (supplying `hSub` only for the single
-  occurring sub-coalition `I`) and a 0-hypothesis concrete `Bool`-valued pass-through instance
-  over `noOracleWorld` with a non-constant input-reading PPT environment `Z`.
+  `ProtocolFamily.SemiHonestSecure.compose_fixedSchedule`): both a generic 1-oracle-round
+  pass-through witness over an arbitrary 2-party subprotocol family `Sub` (supplying `hSub` only
+  for the single occurring sub-coalition `I`) and a 0-hypothesis concrete `Bool`-valued pass-through
+  instance over `noOracleWorld` with a non-constant input-reading PPT environment `Z`.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -645,8 +645,8 @@ private noncomputable def passThroughStepsPPT {Desc : Type}
 
 /-- External `module` non-vacuity witness for `CompositionSystem`: a concrete 1-oracle-round
 pass-through outer protocol over an arbitrary 2-party subprotocol family `Sub` instantiating
-`isPPT_composeRoundEnvToSubEnv` and `ProtocolFamily.SemiHonestSecure.compose` using only
-subprotocol security for the single occurring sub-coalition `I`. -/
+`isPPT_composeRoundEnvToSubEnv` and `ProtocolFamily.SemiHonestSecure.compose_fixedSchedule`
+using only subprotocol security for the single occurring sub-coalition `I`. -/
 example (Sub : ProtocolFamily 2) (E_Sub : SubProtocolEncoding Sub)
     (W₂ : (n : ℕ) → (d : Sub.Desc) → MultiOracleWorld (Sub.spec n d))
     (f₂ : FunctionalityFamily Sub) (setup : ℕ → PMF Sub.Desc) (I : Finset (Fin 2))
@@ -692,8 +692,8 @@ example (Sub : ProtocolFamily 2) (E_Sub : SubProtocolEncoding Sub)
       fun _ => hSubReal, fun _ => hFunc⟩
   refine ⟨fun Z hZ => S.isPPT_composeRoundEnvToSubEnv E W₂ (fun _ => f₂)
       (fun _ J => if h : J = I then some (h ▸ S₂) else none) I hComp Z hZ 0 Nat.zero_lt_one,
-    fun hOuter => ProtocolFamily.SemiHonestSecure.compose S E W₂ f₂ (fun _ => f₂) setup I hComp
-      hOuter fun j hj => by
+    fun hOuter => ProtocolFamily.SemiHonestSecure.compose_fixedSchedule S E W₂ f₂ (fun _ => f₂)
+      setup I hComp hOuter fun j hj => by
         obtain rfl : j = 0 := Nat.lt_one_iff.mp hj
         have hJ : S.sc₁.nthSubCoalition I 0 hj = I := by
           ext x
@@ -849,9 +849,9 @@ private theorem boolPassThroughOuterSecure :
 
 /-- Zero-hypothesis concrete external-`module` non-vacuity witness for `CompositionSystem`:
 instantiates `isPPT_composeRoundEnvToSubEnv`, `eval_composeRoundEnvToSubEnv_eq`, and
-`ProtocolFamily.SemiHonestSecure.compose` (supplying `hSub` only for the occurring sub-coalition
-`{1}`) on the non-degenerate 2-party `Bool`-valued pass-through protocol over `noOracleWorld` with
-a non-constant input-reading PPT environment `Z`. -/
+`ProtocolFamily.SemiHonestSecure.compose_fixedSchedule` (supplying `hSub` only for the occurring
+sub-coalition `{1}`) on the non-degenerate 2-party `Bool`-valued pass-through protocol over
+`noOracleWorld` with a non-constant input-reading PPT environment `Z`. -/
 example :
     let W₂ : (n : ℕ) → (d : Unit) → MultiOracleWorld noOracleSpec := fun _ _ => noOracleWorld
     let f₂ : FunctionalityFamily (boolPassThroughSystem.subFamily ()) :=
@@ -921,8 +921,9 @@ example :
     boolPassThroughSystem.eval_composeRoundEnvToSubEnv_eq boolPassThroughEnc W₂ (fun _ => f₂)
       boolPassThroughSubSim {1} hS₂ boolPassThroughCompPPT Z hZ 0 Nat.zero_lt_one setup 0
       (fun d op J q => (boolPassThroughSystem.sub op 0 d).realJoint (W₂ 0 d) J q),
-    ProtocolFamily.SemiHonestSecure.compose boolPassThroughSystem boolPassThroughEnc W₂ f₂
-      (fun _ => f₂) setup {1} boolPassThroughCompPPT boolPassThroughOuterSecure fun j hj => by
+    ProtocolFamily.SemiHonestSecure.compose_fixedSchedule boolPassThroughSystem
+      boolPassThroughEnc W₂ f₂ (fun _ => f₂) setup {1} boolPassThroughCompPPT
+      boolPassThroughOuterSecure fun j hj => by
         obtain rfl : j = 0 := Nat.lt_one_iff.mp hj
         change (boolPassThroughSystem.subFamily ()).SemiHonestSecure W₂ f₂ setup
           (boolPassThroughSystem.sc₁.nthSubCoalition {1} 0 hj) (boolPassThroughEnc.subEncoding ())

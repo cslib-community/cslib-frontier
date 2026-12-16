@@ -44,7 +44,7 @@ open Cslib Cslib.Probability Cslib.ProbComp Cslib.Crypto
 open _root_.Cslib.Crypto.Protocols.MPC.Composition Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### Part 1: Parameterized records and word-extension helpers -/
+/-! ### Parameterized records and embedded-schedule injectivity -/
 
 /-- A `(n, d)`-dependent value bundled with its security parameter and public parameters. -/
 structure ParamValue (Desc : Type) (Val : ℕ → Desc → Type) where
@@ -92,7 +92,7 @@ end Detail
 
 open Detail
 
-/-! ### Part 2: `ScheduleFamily`, slot encodings, and `SubProtocolEncoding` -/
+/-! ### `ScheduleFamily`, slot encodings, and `SubProtocolEncoding` -/
 
 /-- The `MultiOracleSpec` at `(n, d)` with fixed operation set `Op` and arities `arity`, and
 `(n, d)`-dependent query and answer types. -/
@@ -160,14 +160,6 @@ variable {m : ℕ} {Desc Op : Type} {arity : Op → ℕ}
   | .oracle _ parties _, 0, _ => parties
   | .oracle _ _ rest, j + 1, hj => rest.nthParties j (Nat.lt_of_succ_lt_succ hj)
 
-/-- Remaining schedule after the `j`-th oracle round (`j < sc.oracleRounds`). -/
-@[expose, reducible] def nthRest : (sc : ScheduleFamily m Desc Op arity Query Answer) →
-    (j : ℕ) → j < sc.oracleRounds → ScheduleFamily m Desc Op arity Query Answer
-  | .nil, _, hj => absurd hj (Nat.not_lt_zero _)
-  | .message _ _ _ rest, j, hj => rest.nthRest j hj
-  | .oracle _ _ rest, 0, _ => rest
-  | .oracle _ _ rest, j + 1, hj => rest.nthRest j (Nat.lt_of_succ_lt_succ hj)
-
 /-- Corrupted sub-coalition of the `j`-th oracle round (`j < sc.oracleRounds`). -/
 @[expose, reducible] def nthSubCoalition (I : Finset (Fin m))
     (sc : ScheduleFamily m Desc Op arity Query Answer) (j : ℕ) (hj : j < sc.oracleRounds) :
@@ -204,7 +196,8 @@ word: the word of the unique slot mapped to `i`, or `[]` when `i` is outside the
     rw [slotOf_eq_some parties hs] at h
     exact (encF s).injective h
 
-theorem encSlotTuple_apply {k m : ℕ} (parties : Fin k ↪ Fin m) {F : Fin k → Type}
+/-- Unfolding equation for `encSlotTuple` in terms of `slotOf`. -/
+@[simp] theorem encSlotTuple_apply {k m : ℕ} (parties : Fin k ↪ Fin m) {F : Fin k → Type}
     (encF : (s : Fin k) → F s ↪ List Bool) (i : Fin m) (f : (s : Fin k) → parties s = i → F s) :
     encSlotTuple parties encF i f = match slotOf parties i with
       | none => []
@@ -239,7 +232,8 @@ oracle-hybrid) subschedules `sc`. -/
       exact pullScheduleReceived_injective parties hs sc ((encR s).injective h)
     · exact subsingleton_embedded_received parties (fun s hs => hex ⟨s, hs⟩) sc r₁ r₂
 
-theorem encEmbeddedReceived_apply {k m : ℕ} {spec : MultiOracleSpec}
+/-- Unfolding equation for `encEmbeddedReceived` in terms of `slotOf` and `pullScheduleReceived`. -/
+@[simp] theorem encEmbeddedReceived_apply {k m : ℕ} {spec : MultiOracleSpec}
     (parties : Fin k ↪ Fin m) (sc : Schedule k spec)
     (encR : (s : Fin k) → sc.Received s ↪ List Bool) (i : Fin m)
     (r : Schedule.Received (sc.map (Round.embed parties)) i) :
@@ -296,7 +290,7 @@ structure SubProtocolEncoding {k : ℕ} (Sub : ProtocolFamily k) where
               ((E.coins.rep n d s).injective ((E.coins.enc s).injective hc))
               ((E.received.rep n d s).injective ((E.received.enc s).injective hr)) } }
 
-/-! ### Part 3: Structural composed-view encodings and `OuterStepsPPT` -/
+/-! ### Structural composed-view encodings and `OuterStepsPPT` -/
 
 /-- Step-by-step polynomial-time witness and message-encoding bundle for a family of `Steps`
 along a `ScheduleFamily`: supplies an encoding `encMsg` for each `.message` round alongside
@@ -438,7 +432,8 @@ along `Schedule.compose (fun op => sc₂ op n d) (sc.atParam n d)`. -/
             ← Schedule.Received.append_split (sc₁ := (sc₂ op n d).map (Round.embed parties)) r₂]
         exact congrArg₂ Schedule.Received.append (eR.injective hr) hrt }
 
-theorem encComposedSubView_message
+/-- Unfolding equation for `encComposedSubView` at a `.message` round. -/
+@[simp] theorem encComposedSubView_message
     {spec₂ : ℕ → Desc → MultiOracleSpec}
     (sc₂ : (op : Op) → (n : ℕ) → (d : Desc) → Schedule (arity op) (spec₂ n d))
     (Coins₂ : (op : Op) → (n : ℕ) → (d : Desc) → Fin (arity op) → Type)
@@ -473,6 +468,7 @@ theorem encComposedSubView_message
         (encRoundMessageReceived (encMsg n d) i msg,
          next.encComposedSubView sc₂ Coins₂ cEnc rEnc n d i (c, rTail)) := rfl
 
+/-- Unfolding equation for `encComposedSubView` at an `.oracle` round on an appended transcript. -/
 theorem encComposedSubView_oracle
     {spec₂ : ℕ → Desc → MultiOracleSpec}
     (sc₂ : (op : Op) → (n : ℕ) → (d : Desc) → Schedule (arity op) (spec₂ n d))
@@ -517,39 +513,9 @@ theorem encComposedSubView_oracle
      next.encComposedSubView sc₂ Coins₂ cEnc rEnc n d i (cTail, (rHead.append rTail).split.2)) = _
   rw [Schedule.Received.split_append]
 
-/-- Bundled continuation state, encoding, steps, and `OuterStepsPPT` witness for a suffix. -/
-structure SuffixSteps (encDesc : Desc ↪ List Bool)
-    (qEnc : (op : Op) → PartyEncoding Desc (arity op) (fun n d => Query n d op))
-    (aEnc : (op : Op) → PartyEncoding Desc (arity op) (fun n d => Answer n d op))
-    (outEnc : PartyEncoding Desc m Out)
-    (rest : ScheduleFamily m Desc Op arity Query Answer) : Type 1 where
-  /-- Per-party state type of the suffix steps. -/
-  State : ℕ → Desc → Fin m → Type
-  /-- Structural encoding of each party's suffix state. -/
-  encState : (n : ℕ) → (d : Desc) → (i : Fin m) → State n d i ↪ List Bool
-  /-- Outer protocol steps along the remaining schedule `rest`. -/
-  steps : (n : ℕ) → (d : Desc) → Steps (State n d) (Out n d) (rest.atParam n d)
-  /-- Polynomial-time witness for the suffix steps. -/
-  witness : OuterStepsPPT encDesc qEnc aEnc outEnc rest State encState steps
-
-/-- Continuation witness immediately after the `j`-th oracle round (`j < sc.oracleRounds`). -/
-@[expose] noncomputable def nthSuffix :
-    {sc : ScheduleFamily m Desc Op arity Query Answer} →
-    {State : ℕ → Desc → Fin m → Type} →
-    {encState : (n : ℕ) → (d : Desc) → (i : Fin m) → State n d i ↪ List Bool} →
-    {steps : (n : ℕ) → (d : Desc) → Steps (State n d) (Out n d) (sc.atParam n d)} →
-    OuterStepsPPT encDesc qEnc aEnc outEnc sc State encState steps →
-    (j : ℕ) → (hj : j < sc.oracleRounds) →
-    SuffixSteps encDesc qEnc aEnc outEnc (sc.nthRest j hj)
-  | .nil, _, _, _, .done _ _, _, hj => absurd hj (Nat.not_lt_zero _)
-  | .message _ _ _ _, _, _, _, .message _ _ _ next, j, hj => nthSuffix next j hj
-  | .oracle _ _ _, _, _, _, .oracle _ _ next, 0, _ => ⟨_, _, _, next⟩
-  | .oracle _ _ _, _, _, _, .oracle _ _ next, j + 1, hj =>
-    nthSuffix next j (Nat.lt_of_succ_lt_succ hj)
-
 end OuterStepsPPT
 
-/-! ### Part 4: Composed protocol family, encodings, and component efficiency -/
+/-! ### Composed protocol family, encodings, and component efficiency -/
 
 /-- Bundle of a `ScheduleFamily`-shaped outer protocol family and compatible subprotocol families
 sharing public parameters `Desc` and lower oracle spec `spec₂`. -/
@@ -669,24 +635,18 @@ variable {S} (E : S.Encoding)
   (E.subProtocolEncoding op).toEncoding
 
 /-- `ProtocolFamily.Encoding` for `S.outerFamily`. -/
-@[expose, reducible] noncomputable def outerEncoding : S.outerFamily.Encoding where
-  desc := E.desc
-  input := E.input
-  output := E.output
-  view :=
-    { Rep := fun _ => SubViewWords
-      enc := fun _ => encSubViewWords
-      rep := fun n d i =>
-        { toFun v := ⟨E.input.enc i (E.input.rep n d i v.input),
-            E.coins₁.enc i (E.coins₁.rep n d i v.coins),
-            E.stepsPPT.encOuterReceived n d i v.received⟩
-          inj' v₁ v₂ h := by
-            rcases SubViewWords.mk.inj h with ⟨hi, hc, hr⟩
-            exact PartyView.ext ((E.input.rep n d i).injective ((E.input.enc i).injective hi))
-              ((E.coins₁.rep n d i).injective ((E.coins₁.enc i).injective hc))
-              ((E.stepsPPT.encOuterReceived n d i).injective hr) } }
+@[expose, reducible] noncomputable def outerEncoding : S.outerFamily.Encoding :=
+  (⟨E.desc, E.input, E.output, E.coins₁,
+    { Rep := fun _ => List Bool
+      enc := fun _ => encBits
+      rep := fun n d i => E.stepsPPT.encOuterReceived n d i }⟩ :
+    SubProtocolEncoding S.outerFamily).toEncoding
 
-/-- `ProtocolFamily.Encoding` for `S.composedFamily`. -/
+/-- `ProtocolFamily.Encoding` for `S.composedFamily`.
+
+`SubViewWords.coins` stores only the outer party's coins `v.coins.1`, while
+`SubViewWords.received` stores the interleaved `(v.coins.2, v.received)` via
+`OuterStepsPPT.encComposedSubView` (so nested composition requires encoding transport). -/
 @[expose, reducible] noncomputable def composedEncoding : S.composedFamily.Encoding where
   desc := E.desc
   input := E.input

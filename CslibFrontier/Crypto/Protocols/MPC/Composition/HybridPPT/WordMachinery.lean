@@ -7,10 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridPPT.System
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Extension
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
@@ -24,12 +25,14 @@ hybrid environment `composeRoundEnvToSubEnv`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.MPC.detWordExt`: total word-level extension of a deterministic
-  polynomial-time map into `encBits`.
+* `Cslib.Crypto.Protocols.MPC.Detail.decSubViewWords`: total decoder for `encSubViewWords`.
 * `Cslib.Crypto.Protocols.MPC.CompositionSystem.expandSimWord`: word-level simulator expansion
   along an `OuterStepsPPT` schedule.
 * `Cslib.Crypto.Protocols.MPC.CompositionSystem.kernelSuffixWord`: word-level ideal kernel suffix
   execution along an `OuterStepsPPT` schedule.
+* `Cslib.Crypto.Protocols.MPC.CompositionSystem.choosePrefix`,
+  `Cslib.Crypto.Protocols.MPC.CompositionSystem.choosePrefixWord`: real-execution prefix runner
+  and its word-level mirror certifying `composeRoundEnvToSubEnv.choose`.
 -/
 
 public section
@@ -42,50 +45,19 @@ open scoped NNReal
 
 namespace Detail
 
-/-- Decode a framed finite table `encPi encBits f : List Bool` back to `Index → List Bool`. -/
-noncomputable def decodePiBits (Index : Type) [Fintype Index] (w : List Bool) :
-    Index → List Bool :=
-  fun i => (frames w).getD (Fintype.equivFin Index i).val []
-
-/-- `decodePiBits` is a left inverse to `encPi encBits`. -/
-theorem decodePiBits_encPi (Index : Type) [Fintype Index] (f : Index → List Bool) :
-    decodePiBits Index (encPi encBits f) = f := by
-  funext i
-  simp only [decodePiBits, encPi_apply, frames_encList, List.map_ofFn, Function.comp_def,
-    encBits_apply, List.getD_eq_getElem?_getD, List.getElem?_ofFn, Fin.isLt, ↓reduceDIte,
-    Option.getD_some, Fin.eta, Equiv.symm_apply_apply]
-
-/-- `decodePiBits` is computable in polynomial time. -/
-theorem decodePiBits_polyTime (Index : Type) [Fintype Index] :
-    ComputableInPolyTime (decodePiBits Index) encBits (encPi encBits) :=
-  ComputableInPolyTime.pi fun i => by dsimp only [decodePiBits]; polytime
-
 /-- Unfold `PartyEncoding.encAll` as `encPi encBits` of the per-party encoded words. -/
 theorem encAll_eq_encPi {Desc : Type} {m : ℕ} {Val : ℕ → Desc → Fin m → Type}
     (e : PartyEncoding Desc m Val) (n : ℕ) (d : Desc) (x : (i : Fin m) → Val n d i) :
     e.encAll n d x = encPi (Index := Fin m) encBits fun i => e.enc i (e.rep n d i (x i)) := by
   simp only [PartyEncoding.encAll, Function.Embedding.coeFn_mk, encDPi_apply]
 
-/-- Unfold `PartyEncoding.encCoalition` as `encPi encBits` of the coalition's encoded words. -/
-private theorem encCoalition_eq_encPi {Desc : Type} {m : ℕ} {Val : ℕ → Desc → Fin m → Type}
-    (e : PartyEncoding Desc m Val) (n : ℕ) (d : Desc) (I : Finset (Fin m))
-    (x : (i : I) → Val n d i.val) :
-    e.encCoalition n d I x =
-      encPi (Index := I) encBits fun i => e.enc i.val (e.rep n d i.val (x i)) := by
-  simp only [PartyEncoding.encCoalition, Function.Embedding.coeFn_mk, encDPi_apply]
-
-/-- `decodePiBits` recovers party `s`'s encoded word from `PartyEncoding.encAll`. -/
-theorem decodePiBits_encAll {Desc : Type} {m : ℕ} {X : ℕ → Desc → Fin m → Type}
+/-- `(Decoder.pi Decoder.bits).decode` recovers party `s`'s encoded word from
+`PartyEncoding.encAll`. -/
+private theorem decodePi_bits_encAll {Desc : Type} {m : ℕ} {X : ℕ → Desc → Fin m → Type}
     (e : PartyEncoding Desc m X) (n : ℕ) (d : Desc) (x : (i : Fin m) → X n d i) (s : Fin m) :
-    decodePiBits (Fin m) (e.encAll n d x) s = e.enc s (e.rep n d s (x s)) := by
-  rw [encAll_eq_encPi, decodePiBits_encPi]
-
-/-- `decodePiBits` recovers party `s`'s encoded word from `PartyEncoding.encCoalition`. -/
-theorem decodePiBits_encCoalition {Desc : Type} {m : ℕ} {X : ℕ → Desc → Fin m → Type}
-    (e : PartyEncoding Desc m X) (n : ℕ) (d : Desc) (I : Finset (Fin m))
-    (x : (i : I) → X n d i.val) (s : I) :
-    decodePiBits I (e.encCoalition n d I x) s = e.enc s.val (e.rep n d s.val (x s)) := by
-  rw [encCoalition_eq_encPi, decodePiBits_encPi]
+    (Decoder.pi (Index := Fin m) Decoder.bits).decode (e.encAll n d x) s =
+      e.enc s (e.rep n d s (x s)) := by
+  rw [encAll_eq_encPi, (Decoder.pi Decoder.bits).decode_enc]
 
 /-- Total word-level extension of a strict-PPT program into `encBits`. -/
 private noncomputable def pptWordExt {α : Type} {enc : α ↪ List Bool}
@@ -113,27 +85,22 @@ private theorem decode_encProd_bits {α β : Type} (e₁ : α ↪ List Bool) (e�
   simpa only [encProd_apply, encBits_apply] using
     (Decoder.pair Decoder.bits Decoder.bits).decode_enc (e₁ p.1, e₂ p.2)
 
-
-end Detail
-
-open Detail
-
 /-- Total word-level extension of a deterministic polynomial-time function into `encBits`. -/
-noncomputable def detWordExt {α : Type} {enc : α ↪ List Bool} {f : α → List Bool}
+private noncomputable def detWordExt {α : Type} {enc : α ↪ List Bool} {f : α → List Bool}
     (hf : ComputableInPolyTime f enc encBits) : List Bool → List Bool :=
   Classical.choose hf.exists_bits_extension
 
-theorem detWordExt_polyTime {α : Type} {enc : α ↪ List Bool} {f : α → List Bool}
+private theorem detWordExt_polyTime {α : Type} {enc : α ↪ List Bool} {f : α → List Bool}
     (hf : ComputableInPolyTime f enc encBits) :
     ComputableInPolyTime (detWordExt hf) encBits encBits :=
   (Classical.choose_spec hf.exists_bits_extension).1
 
-theorem detWordExt_apply {α : Type} {enc : α ↪ List Bool} {f : α → List Bool}
+private theorem detWordExt_apply {α : Type} {enc : α ↪ List Bool} {f : α → List Bool}
     (hf : ComputableInPolyTime f enc encBits) (a : α) :
     detWordExt hf (enc a) = f a :=
   (Classical.choose_spec hf.exists_bits_extension).2 a
 
-theorem detWordExt_param_apply {Desc : Type} {encDesc : Desc ↪ List Bool}
+private theorem detWordExt_param_apply {Desc : Type} {encDesc : Desc ↪ List Bool}
     {Val : ℕ → Desc → Type} {encVal : (n : ℕ) → (d : Desc) → Val n d ↪ List Bool}
     {f : ParamValue Desc Val → List Bool}
     (hf : ComputableInPolyTime f (encParamValue encDesc encVal) encBits)
@@ -142,55 +109,39 @@ theorem detWordExt_param_apply {Desc : Type} {encDesc : Desc ↪ List Bool}
       f ⟨n, d, v⟩ :=
   detWordExt_apply hf ⟨n, d, v⟩
 
-
 /-- Total decoder for `encSubViewWords`. -/
-private def decSubViewWords : Decoder encSubViewWords :=
+def decSubViewWords : Decoder encSubViewWords :=
   (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)).map
     (fun (i, c, r) => ⟨i, c, r⟩)
     (fun s => (s.input, (s.coins, s.received)))
     (fun _ => rfl) fun _ => rfl
 
-
-/-- Extract a corrupted slot's `SubViewWords` from a coalition view word encoded by
+/-- `(Decoder.pi decSubViewWords).decode` recovers a corrupted slot's encoded view components from
 `E.toEncoding.view.encCoalition`. -/
-noncomputable def Detail.decodeSubViewWords {k : ℕ} (J : Finset (Fin k))
-    (s : J) (vWord : List Bool) : SubViewWords :=
-  decSubViewWords.decode (decodePiBits J vWord s)
-
-/-- `Detail.decodeSubViewWords` recovers a corrupted slot's encoded view components. -/
-theorem Detail.decodeSubViewWords_encCoalition {k : ℕ} {Sub : ProtocolFamily k}
+private theorem decodePi_decSubViewWords_encCoalition {k : ℕ} {Sub : ProtocolFamily k}
     (E : SubProtocolEncoding Sub) (n : ℕ) (d : Sub.Desc) (J : Finset (Fin k))
     (v : (s : J) → PartyView (Sub.In n d) (Sub.Coins n d) (Sub.sc n d) s) (s : J) :
-    decodeSubViewWords J s (E.toEncoding.view.encCoalition n d J v) =
+    (Decoder.pi (Index := J) decSubViewWords).decode (E.toEncoding.view.encCoalition n d J v) s =
       ⟨E.input.enc s (E.input.rep n d s (v s).input),
        E.coins.enc s (E.coins.rep n d s (v s).coins),
        E.received.enc s (E.received.rep n d s (v s).received)⟩ := by
-  simp only [decodeSubViewWords, PartyEncoding.encCoalition, Function.Embedding.coeFn_mk,
-    encDPi_apply, decodePiBits_encPi]
-  exact decSubViewWords.decode_enc _
-
-/-- `Detail.decodeSubViewWords` is computable in polynomial time. -/
-theorem Detail.decodeSubViewWords_polyTime {k : ℕ} (J : Finset (Fin k)) (s : J) :
-    ComputableInPolyTime (decodeSubViewWords J s) encBits encSubViewWords :=
-  decSubViewWords.computableInPolyTime.comp
-    ((ComputableInPolyTime.pi_apply encBits s).comp (decodePiBits_polyTime J))
-
-
-/-- `Detail.decodeSubViewWords` is a left inverse to `encPi encSubViewWords`. -/
-theorem Detail.decodeSubViewWords_encPi {k : ℕ} (J : Finset (Fin k))
-    (f : J → SubViewWords) (s : J) :
-    decodeSubViewWords J s (encPi encSubViewWords f) = f s := by
-  have hpi : encPi encSubViewWords f = encPi encBits fun i : J => encSubViewWords (f i) := by
-    rw [encPi_apply, encPi_apply, encList_eq_encList_bits_map encSubViewWords, List.map_ofFn]
+  have hpi : E.toEncoding.view.encCoalition n d J v =
+      encPi (Index := J) encSubViewWords fun t => E.toEncoding.view.rep n d t.val (v t) := by
+    simp only [PartyEncoding.encCoalition, Function.Embedding.coeFn_mk, encDPi_apply,
+      encPi_apply, encList_eq_encList_bits_map encSubViewWords, List.map_ofFn]
     rfl
-  rw [hpi, decodeSubViewWords, decodePiBits_encPi]
-  exact decSubViewWords.decode_enc _
+  rw [hpi, (Decoder.pi decSubViewWords).decode_enc]
+  rfl
+
+end Detail
+
+open Detail
 
 namespace CompositionSystem
 
 variable {m : ℕ} (S : CompositionSystem m)
 
-/-! ### Part 5: Word-level step transformers -/
+/-! ### Word-level step transformers -/
 
 noncomputable section WordMachinery
 
@@ -201,11 +152,12 @@ def prependSubViewWord {k m : ℕ} (parties : Fin k ↪ Fin m) (I : Finset (Fin 
   let cr := match slotOf parties i.val with
     | none => ([], [])
     | some ⟨s, hs⟩ =>
-      let w := decodeSubViewWords (subCoalition parties I)
-        ⟨s, mem_subCoalition.2 (hs.symm ▸ i.property)⟩ vWord
+      let w := (Decoder.pi (Index := subCoalition parties I) decSubViewWords).decode vWord
+        ⟨s, mem_subCoalition.2 (hs.symm ▸ i.property)⟩
       (w.coins, w.received)
   encProd (encProd encBits encBits) encBits (cr, tailWord i)
 
+/-- `prependSubViewWord` is computable in polynomial time. -/
 theorem prependSubViewWord_polyTime {k m : ℕ} (parties : Fin k ↪ Fin m)
     (I : Finset (Fin m)) :
     ComputableInPolyTime
@@ -218,9 +170,11 @@ theorem prependSubViewWord_polyTime {k m : ℕ} (parties : Fin k ↪ Fin m)
   cases hslot : slotOf parties i.val with
   | none => polytime
   | some s =>
-    have hdec := (decodeSubViewWords_polyTime (subCoalition parties I)
-      ⟨s.val, mem_subCoalition.2 (s.property.symm ▸ i.property)⟩).comp
-      (ComputableInPolyTime.fst encBits (encPi (Index := I) encBits))
+    have hdec := (ComputableInPolyTime.pi_apply encSubViewWords
+      (⟨s.val, mem_subCoalition.2 (s.property.symm ▸ i.property)⟩ :
+        subCoalition parties I)).comp
+      ((Decoder.pi (Index := subCoalition parties I) decSubViewWords).computableInPolyTime.comp
+        (ComputableInPolyTime.fst encBits (encPi (Index := I) encBits)))
     have _ := encSubViewWords_coins_polyTime hdec
     have _ := encSubViewWords_received_polyTime hdec
     polytime
@@ -247,7 +201,7 @@ private theorem prependSubViewWord_eq {k m : ℕ} {Sub : ProtocolFamily k}
     rcases i with ⟨iVal, hi⟩
     dsimp only at hs ⊢
     subst hs
-    rw [decodeSubViewWords_encCoalition, pullScheduleReceived_pushScheduleReceivedRestrict]
+    rw [decodePi_decSubViewWords_encCoalition, pullScheduleReceived_pushScheduleReceivedRestrict]
     rfl
 
 /-- Prepend one message round's word `msgWord` onto `r₀`'s composed sub-view word in `I`. -/
@@ -255,6 +209,7 @@ def prependMsgSubViewWord {m : ℕ} (r₀ : Fin m) (I : Finset (Fin m))
     (msgWord : List Bool) (tailWord : (i : I) → List Bool) (i : I) : List Bool :=
   encProd encBits encBits (if i.val = r₀ then msgWord else [], tailWord i)
 
+/-- `prependMsgSubViewWord` is computable in polynomial time. -/
 theorem prependMsgSubViewWord_polyTime {m : ℕ} (r₀ : Fin m) (I : Finset (Fin m)) :
     ComputableInPolyTime
       (fun p : List Bool × ((i : I) → List Bool) => prependMsgSubViewWord r₀ I p.1 p.2)
@@ -265,6 +220,8 @@ theorem prependMsgSubViewWord_polyTime {m : ℕ} (r₀ : Fin m) (I : Finset (Fin
   dsimp only [prependMsgSubViewWord]
   by_cases h : i.val = r₀ <;> simp only [h, ↓reduceIte] <;> polytime
 
+/-- `prependMsgSubViewWord` on an encoded message matches `encRoundMessageReceived` on
+`Round.deliverMessage`. -/
 theorem prependMsgSubViewWord_eq {m : ℕ} {spec : MultiOracleSpec} {s₀ r₀ : Fin m}
     {Msg : Type} (encMsg : Msg ↪ List Bool) (I : Finset (Fin m)) (msg : Msg)
     (tailWord : (i : I) → List Bool) (i : I) :
@@ -276,11 +233,11 @@ theorem prependMsgSubViewWord_eq {m : ℕ} {spec : MultiOracleSpec} {s₀ r₀ :
   by_cases hi : i.val = r₀ <;> simp only [hi, ↓reduceIte, ↓reduceDIte] <;> rfl
 
 /-- Deliver a message word `msgWord` to party `r₀` in the encoded state tuple `stWords`. -/
-def deliverMsgStateWord {m : ℕ} (r₀ : Fin m) (stWords : Fin m → List Bool)
+private def deliverMsgStateWord {m : ℕ} (r₀ : Fin m) (stWords : Fin m → List Bool)
     (msgWord : List Bool) (i : Fin m) : List Bool :=
   encProd encBits encBits (stWords i, if i = r₀ then msgWord else [])
 
-theorem deliverMsgStateWord_eq {m : ℕ} {spec : MultiOracleSpec} {s₀ r₀ : Fin m}
+private theorem deliverMsgStateWord_eq {m : ℕ} {spec : MultiOracleSpec} {s₀ r₀ : Fin m}
     {Msg : Type} {State : Fin m → Type} (encState : (i : Fin m) → State i ↪ List Bool)
     (encMsg : Msg ↪ List Bool) (st : (i : Fin m) → State i) (msg : Msg) :
     deliverMsgStateWord r₀ (fun i => encState i (st i)) (encMsg msg) =
@@ -290,7 +247,7 @@ theorem deliverMsgStateWord_eq {m : ℕ} {spec : MultiOracleSpec} {s₀ r₀ : F
     dsimp only [deliverMsgStateWord, encRoundMessageReceived, Round.deliverMessage]
     by_cases hi : i = r₀ <;> simp only [hi, ↓reduceIte, ↓reduceDIte] <;> rfl
 
-theorem deliverMsgStateWord_polyTime {m : ℕ} (r₀ : Fin m) :
+private theorem deliverMsgStateWord_polyTime {m : ℕ} (r₀ : Fin m) :
     ComputableInPolyTime
       (fun p : (Fin m → List Bool) × List Bool => deliverMsgStateWord r₀ p.1 p.2)
       (encProd (encPi encBits) encBits) (encPi encBits) := by
@@ -305,8 +262,9 @@ def deliverOracleStateWord {k m : ℕ} (parties : Fin k ↪ Fin m)
     (stWords : Fin m → List Bool) (ansAllWord : List Bool) (i : Fin m) : List Bool :=
   encProd encBits encBits (stWords i, match slotOf parties i with
     | none => []
-    | some ⟨s, _⟩ => decodePiBits (Fin k) ansAllWord s)
+    | some ⟨s, _⟩ => (Decoder.pi (Index := Fin k) Decoder.bits).decode ansAllWord s)
 
+/-- `deliverOracleStateWord` is computable in polynomial time. -/
 theorem deliverOracleStateWord_polyTime {k m : ℕ} (parties : Fin k ↪ Fin m) :
     ComputableInPolyTime
       (fun p : (Fin m → List Bool) × List Bool => deliverOracleStateWord parties p.1 p.2)
@@ -319,11 +277,11 @@ theorem deliverOracleStateWord_polyTime {k m : ℕ} (parties : Fin k ↪ Fin m) 
   | none => polytime
   | some s =>
     have _ := (ComputableInPolyTime.pi_apply encBits s.val).comp
-      ((decodePiBits_polyTime (Fin k)).comp
+      ((Decoder.pi (Index := Fin k) Decoder.bits).computableInPolyTime.comp
         (ComputableInPolyTime.snd (encPi (Index := Fin m) encBits) encBits))
     polytime
 
-theorem deliverOracleStateWord_eq {k m : ℕ} {Desc : Type}
+private theorem deliverOracleStateWord_eq {k m : ℕ} {Desc : Type}
     {Ans : ℕ → Desc → Fin k → Type} (aEnc : PartyEncoding Desc k Ans) (n : ℕ) (d : Desc)
     (parties : Fin k ↪ Fin m) (stWords : Fin m → List Bool) (ans : (s : Fin k) → Ans n d s)
     (i : Fin m) :
@@ -332,10 +290,8 @@ theorem deliverOracleStateWord_eq {k m : ℕ} {Desc : Type}
         encSlotTuple parties (fun s => ((aEnc.rep n d s).trans (aEnc.enc s))) i
           (Round.deliverOracle (spec := indexedOracleSpec Unit (fun _ => k)
             (fun _ _ _ _ => Unit) (fun n d _ => Ans n d) n d) (op := ()) parties ans i)) := by
-  rw [deliverOracleStateWord, encSlotTuple_apply]
-  have ha : aEnc.encAll n d ans = encPi encBits fun t => aEnc.enc t (aEnc.rep n d t (ans t)) := by
-    simp only [PartyEncoding.encAll, Function.Embedding.coeFn_mk, encDPi_apply]
-  rw [ha, decodePiBits_encPi]
+  rw [deliverOracleStateWord, encSlotTuple_apply, encAll_eq_encPi,
+    (Decoder.pi Decoder.bits).decode_enc]
   cases hslot : slotOf parties i with
   | none => rfl
   | some s => rcases s with ⟨s, hs⟩; rfl
@@ -359,6 +315,8 @@ def subSimWord (E : S.Encoding)
             simp only [ProbComp.eval_map, PMF.map_comp]; rfl))
     else fun _ => pure []
 
+/-- `subSimWord` is uniform strict PPT on raw bit words for every optional simulator collection
+`S₂`. -/
 theorem isPPTOn_subSimWord (E : S.Encoding)
     (S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
       Option (SimulatorFamily (S.subFamily op) J))
@@ -374,10 +332,6 @@ theorem isPPTOn_subSimWord (E : S.Encoding)
     · exact isPPTOn_pptWordExt _
     · exact (ComputableInPolyTime.const []).isPPTOn
 
-theorem option_get_eq {α : Type*} {o : Option α} {a : α} (h : o = some a)
-    (hs : o.isSome) : o.get hs = a := by
-  subst h; rfl
-
 private theorem eval_subSimWord_of_isPPT (E : S.Encoding)
     (S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
       Option (SimulatorFamily (S.subFamily op) J))
@@ -392,7 +346,7 @@ private theorem eval_subSimWord_of_isPPT (E : S.Encoding)
         ((E.subEncoding op).view.encCoalition n d J) := by
   classical
   obtain ⟨sim, hopt⟩ := Option.isSome_iff_exists.mp hsome
-  rw [option_get_eq hopt] at h ⊢
+  rw [Option.get_of_eq_some _ hopt] at h ⊢
   dsimp only [subSimWord]
   rw [hopt]
   dsimp only
@@ -416,6 +370,7 @@ strict-PPT simulator for `E.subEncoding op`. -/
     ∃ sim, S₂ (sc.nthOp j hj) (sc.nthSubCoalition I j hj) = some sim ∧
       sim.IsPPT (E.subEncoding (sc.nthOp j hj))
 
+/-- Every occurring oracle round `(op, J)` under `PartialSubSimIsPPT` has `isSome` on `S₂`. -/
 theorem PartialSubSimIsPPT.isSome {S : CompositionSystem m} {E : S.Encoding}
     {I : Finset (Fin m)} {sc : ScheduleFamily m S.Desc S.Op S.arity S.Query S.Answer}
     {S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
@@ -435,6 +390,7 @@ private theorem PartialSubSimIsPPT.get_isPPT {S : CompositionSystem m} {E : S.En
   rcases h j hj with ⟨_, hsim, hSim⟩
   simpa only [hsim, Option.get_some] using hSim
 
+/-- A total `SubSimulatorsIsPPT` collection lifts to `PartialSubSimIsPPT` via `some`. -/
 theorem partialSubSimIsPPT_some (E : S.Encoding) (I : Finset (Fin m))
     {S₂ : S.SubSimulators} (hS₂ : S.SubSimulatorsIsPPT E I S₂) :
     S.PartialSubSimIsPPT E I S.sc₁ (fun op J => some (S₂ op J)) :=
@@ -475,6 +431,8 @@ invoking optional subprotocol simulators `S₂` only on `(op, J)` pairs occurrin
           (pushScheduleReceivedRestrict parties I (S.sc₂ op n d) (fun s => (v_sub s).received) i)
           (tail i).2)
 
+/-- On a total simulator collection lifted via `some`, `expandSimStepsOpt` agrees with
+`expandSimSteps`. -/
 theorem expandSimStepsOpt_some {sc : ScheduleFamily m S.Desc S.Op S.arity S.Query S.Answer}
     {State : Fin m → Type} (I : Finset (Fin m)) (S₂ : S.SubSimulators)
     (n : ℕ) (d : S.Desc) (steps : Steps State (S.Out n d) (sc.atParam n d))
@@ -490,6 +448,8 @@ theorem expandSimStepsOpt_some {sc : ScheduleFamily m S.Desc S.Op S.arity S.Quer
     cases steps with
     | oracle _ next => simp only [expandSimStepsOpt, expandSimSteps, Option.get_some, ih]
 
+/-- Running `steps.evalWith W₁` and then expanding with `expandSimStepsOpt` equals `kernelRun`
+against any kernel `μ` agreeing with `idealJoint` on occurring rounds. -/
 theorem evalWith_bind_expandSimStepsOpt_eq_kernelRun
     {sc : ScheduleFamily m S.Desc S.Op S.arity S.Query S.Answer} {State : Fin m → Type}
     {n : ℕ} {d : S.Desc}
@@ -545,6 +505,7 @@ def idealFuncWord (E : S.Encoding)
     (hComp : S.ComponentsPPT E W₂ f₂) (op : S.Op) : List Bool → ProbComp (List Bool) :=
   pptWordExt (hComp.idealFunc op)
 
+/-- `idealFuncWord` is uniform strict PPT on raw bit words. -/
 theorem isPPTOn_idealFuncWord (E : S.Encoding)
     (W₂ : (n : ℕ) → (d : S.Desc) → MultiOracleWorld (S.spec₂ n d))
     (f₂ : (op : S.Op) → FunctionalityFamily (S.subFamily op))
@@ -571,8 +532,8 @@ private theorem eval_idealFuncWord (E : S.Encoding)
   rw [idealFuncWord, ← S.encParamValue_query_eq E op n d q, eval_pptWordExt]
   exact ProbComp.eval_map _ _
 
-/-- Word-level real joint subprotocol program for `op`, returning `(vUnivWord, ansAllWord)` encoded
-as a pair word. -/
+/-- Word-level real joint subprotocol program for `op`, returning the decoded pair
+`(vUnivWord, ansAllWord) : List Bool × List Bool`. -/
 def subRealWord (E : S.Encoding)
     (W₂ : (n : ℕ) → (d : S.Desc) → MultiOracleWorld (S.spec₂ n d))
     (f₂ : (op : S.Op) → FunctionalityFamily (S.subFamily op))
@@ -580,6 +541,7 @@ def subRealWord (E : S.Encoding)
   fun w => (Decoder.pair Decoder.bits Decoder.bits).decode <$>
     pptWordExt (isPPTOn_iff_encoded.mp (hComp.subReal op)) w
 
+/-- `subRealWord` is uniform strict PPT from `encBits` to `encProd encBits encBits`. -/
 theorem isPPTOn_subRealWord (E : S.Encoding)
     (W₂ : (n : ℕ) → (d : S.Desc) → MultiOracleWorld (S.spec₂ n d))
     (f₂ : (op : S.Op) → FunctionalityFamily (S.subFamily op))
@@ -587,7 +549,7 @@ theorem isPPTOn_subRealWord (E : S.Encoding)
     IsPPTOn encBits (encProd encBits encBits) (S.subRealWord E W₂ f₂ hComp op) :=
   (isPPTOn_pptWordExt _).map (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime
 
-theorem eval_subRealWord (E : S.Encoding)
+private theorem eval_subRealWord (E : S.Encoding)
     (W₂ : (n : ℕ) → (d : S.Desc) → MultiOracleWorld (S.spec₂ n d))
     (f₂ : (op : S.Op) → FunctionalityFamily (S.subFamily op))
     (hComp : S.ComponentsPPT E W₂ f₂) (op : S.Op)
@@ -688,6 +650,8 @@ private theorem expandSimNext_polyTime {Desc : Type} (encDesc : Desc ↪ List Bo
       polytime
   polytime
 
+/-- `expandSimWord` is uniform strict PPT whenever every simulator word program `simW op J` is
+uniform strict PPT. -/
 theorem isPPTOn_expandSimWord {Desc Op : Type} {arity : Op → ℕ}
     {Query Answer : ℕ → Desc → (op : Op) → Fin (arity op) → Type}
     {encDesc : Desc ↪ List Bool}
@@ -761,6 +725,8 @@ theorem isPPTOn_expandSimWord {Desc Op : Type} {arity : Op → ℕ}
       return prependSubViewWord parties I vWord tail
     realize_ppt
 
+/-- `prependSubViewWord` on an encoded subprotocol coalition view and encoded continuation
+sub-views equals `encComposedSubView` at an `.oracle` round. -/
 theorem prependSubViewWord_oracle_eq (E : S.Encoding) (op : S.Op)
     (parties : Fin (S.arity op) ↪ Fin m) (I : Finset (Fin m))
     {rest : ScheduleFamily m S.Desc S.Op S.arity S.Query S.Answer}
@@ -793,6 +759,8 @@ theorem prependSubViewWord_oracle_eq (E : S.Encoding) (op : S.Op)
   funext fun i => (prependSubViewWord_eq (E.subProtocolEncoding op) n d parties I v_sub _ i).trans
     (OuterStepsPPT.encComposedSubView_oracle ..).symm
 
+/-- `deliverOracleStateWord` on encoded states and an encoded answer tuple produces the next-round
+product state encoding for `Round.deliverOracle`. -/
 theorem deliverOracleStateWord_eq' (E : S.Encoding) (op : S.Op)
     (parties : Fin (S.arity op) ↪ Fin m) {State : Fin m → Type}
     (encState : (i : Fin m) → State i ↪ List Bool) (n : ℕ) (d : S.Desc)
@@ -805,6 +773,8 @@ theorem deliverOracleStateWord_eq' (E : S.Encoding) (op : S.Op)
           parties ans i) :=
   funext fun i => deliverOracleStateWord_eq (E.answer op) n d parties _ ans i
 
+/-- Exact distribution equality between `expandSimWord` and encoded `expandSimStepsOpt` whenever
+`S₂` satisfies `PartialSubSimIsPPT`. -/
 theorem eval_expandSimWord_eq (E : S.Encoding) (I : Finset (Fin m))
     (S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
       Option (SimulatorFamily (S.subFamily op) J))
@@ -876,7 +846,7 @@ theorem eval_expandSimWord_eq (E : S.Encoding) (I : Finset (Fin m))
 
 /-! #### Word-level ideal kernel suffix (`kernelSuffixWord`) -/
 
-/-- Word-level input record for `kernelSuffixWord`. -/
+/-- Word-level input record for `kernelSuffixWord` and `choosePrefixWord`. -/
 structure KernelSuffixInput (Desc : Type) (m : ℕ) where
   /-- Security parameter, encoded in unary. -/
   secParam : ℕ
@@ -937,12 +907,13 @@ def kernelSuffixWord {Desc Op : Type} {arity : Op → ℕ}
     let J := subCoalition parties I
     let vWord ← simW op J (encProd encUnary (encProd encDesc (encProd encBits encBits))
       (inp.secParam, inp.desc, encPi encBits (fun s : J => qWords s.val),
-        encPi encBits (fun s : J => decodePiBits (Fin (arity op)) ansAll s.val)))
+        encPi encBits (fun s : J =>
+          (Decoder.pi (Index := Fin (arity op)) Decoder.bits).decode ansAll s.val)))
     let res ← kernelSuffixWord I funcW simW next
       ⟨inp.secParam, inp.desc, deliverOracleStateWord parties inp.st ansAll⟩
     return ⟨prependSubViewWord parties I vWord res.subViews, res.outputs⟩
 
-theorem kernelQueryWords_polyTime {Desc : Type} {encDesc : Desc ↪ List Bool}
+private theorem kernelQueryWords_polyTime {Desc : Type} {encDesc : Desc ↪ List Bool}
     {m : ℕ} {Index : Type} [Fintype Index] (parties : Index → Fin m)
     {State : ℕ → Desc → Fin m → Type}
     {encState : (n : ℕ) → (d : Desc) → (i : Fin m) → State n d i ↪ List Bool}
@@ -959,6 +930,7 @@ theorem kernelQueryWords_polyTime {Desc : Type} {encDesc : Desc ↪ List Bool}
       (encKernelSuffixInput_st_polyTime Desc encDesc ComputableInPolyTime.id')
     polytime
 
+/-- `kernelSuffixWord` is uniform strict PPT whenever `funcW` and `simW` are uniform strict PPT. -/
 theorem isPPTOn_kernelSuffixWord {Desc Op : Type} {arity : Op → ℕ}
     {Query Answer : ℕ → Desc → (op : Op) → Fin (arity op) → Type}
     {encDesc : Desc ↪ List Bool}
@@ -1004,10 +976,11 @@ theorem isPPTOn_kernelSuffixWord {Desc Op : Type} {arity : Op → ℕ}
         (fun s => hquery s.val)).comp (.fst (encKernelSuffixInput Desc encDesc) encBits)
     have _ : ComputableInPolyTime
         (fun q : KernelSuffixInput Desc m × List Bool => fun s : subCoalition parties I =>
-          decodePiBits (Fin (arity op)) q.2 s.val)
+          (Decoder.pi (Index := Fin (arity op)) Decoder.bits).decode q.2 s.val)
         (encProd (encKernelSuffixInput Desc encDesc) encBits) (encPi encBits) :=
       ComputableInPolyTime.pi fun s => (ComputableInPolyTime.pi_apply encBits s.val).comp
-        ((decodePiBits_polyTime (Fin (arity op))).comp (.snd _ encBits))
+        ((Decoder.pi (Index := Fin (arity op)) Decoder.bits).computableInPolyTime.comp
+          (.snd _ encBits))
     have _ := hfuncW op
     have _ := hsimW op (subCoalition parties I)
     have _ := deliverOracleStateWord_polyTime parties
@@ -1019,6 +992,8 @@ theorem isPPTOn_kernelSuffixWord {Desc Op : Type} {arity : Op → ℕ}
       return ⟨prependSubViewWord parties I vWord res.subViews, res.outputs⟩
     realize_ppt
 
+/-- Exact distribution equality between `kernelSuffixWord` and encoded `kernelRun` against any
+kernel `μ` agreeing with `idealJoint` on occurring rounds. -/
 theorem eval_kernelSuffixWord_eq (E : S.Encoding)
     (W₂ : (n : ℕ) → (d : S.Desc) → MultiOracleWorld (S.spec₂ n d))
     (f₂ : (op : S.Op) → FunctionalityFamily (S.subFamily op))
@@ -1068,7 +1043,7 @@ theorem eval_kernelSuffixWord_eq (E : S.Encoding)
     rw [S.eval_idealFuncWord E W₂ f₂ hComp op n d q]
     simp only [pmf_norm]
     refine congrArg (PMF.bind _) (funext fun ans => ?_)
-    simp only [decodePiBits_encAll]
+    simp only [decodePi_bits_encAll]
     rw [S.eval_subSimWord_of_isPPT E S₂ op (subCoalition parties I)
       (hSub.isSome 0 (Nat.zero_lt_succ _)) (hSub.get_isPPT 0 (Nat.zero_lt_succ _))
       n d (fun s => q s.val) (fun s => ans s.val)]
@@ -1082,6 +1057,207 @@ theorem eval_kernelSuffixWord_eq (E : S.Encoding)
       (congrArg (KernelSuffixResult.mk · _)
         (S.prependSubViewWord_oracle_eq E op parties I next n d v_sub res.1)))
 
+/-! #### Word-level real-execution prefix (`choosePrefix`, `choosePrefixWord`) -/
+
+/-- Restrict a full `Finset.univ`-indexed word table to a sub-coalition `J`. -/
+private def restrictWordTable {k : ℕ} (J : Finset (Fin k)) (w : List Bool) : List Bool :=
+  encPi encBits fun s : J =>
+    (Decoder.pi (Index := (Finset.univ : Finset (Fin k))) Decoder.bits).decode w
+      ⟨s.val, Finset.mem_univ _⟩
+
+private theorem restrictWordTable_polyTime {k : ℕ} (J : Finset (Fin k)) :
+    ComputableInPolyTime (restrictWordTable J) encBits encBits := by
+  have hpi : ComputableInPolyTime (fun w : List Bool => fun s : J =>
+      (Decoder.pi (Index := (Finset.univ : Finset (Fin k))) Decoder.bits).decode w
+        ⟨s.val, Finset.mem_univ _⟩)
+      encBits (encPi encBits) :=
+    ComputableInPolyTime.pi fun s =>
+      (ComputableInPolyTime.pi_apply encBits
+        (⟨s.val, Finset.mem_univ _⟩ : (Finset.univ : Finset (Fin k)))).comp
+        (Decoder.pi (Index := (Finset.univ : Finset (Fin k))) Decoder.bits).computableInPolyTime
+  exact hpi.encoding_comp
+
+/-- Result of running the first `j` oracle rounds of `S.outer` on real subprotocol executions. -/
+structure PrefixResult (S : CompositionSystem m) (op : S.Op) (n : ℕ) (d : S.Desc) where
+  /-- Typed query tuple for the `j`-th oracle round. -/
+  query : (s : Fin (S.arity op)) → S.Query n d op s
+  /-- Encoded party states immediately before the `j`-th oracle round. -/
+  stWords : Fin m → List Bool
+  /-- Encoded prefix transcript of earlier messages and real subprotocol views. -/
+  prefWord : List Bool
+
+/-- Run the first `j` oracle rounds of `S.outer` using real subprotocol executions `realJointProg`,
+returning the `j`-th oracle round's typed query tuple alongside encoded states and prefix word. -/
+@[expose] def choosePrefix (E : S.Encoding)
+    (W₂ : (n : ℕ) → (d : S.Desc) → MultiOracleWorld (S.spec₂ n d)) (I : Finset (Fin m)) :
+    {sc : ScheduleFamily m S.Desc S.Op S.arity S.Query S.Answer} →
+    {State : ℕ → S.Desc → Fin m → Type} →
+    {encState : (n : ℕ) → (d : S.Desc) → (i : Fin m) → State n d i ↪ List Bool} →
+    {steps : (n : ℕ) → (d : S.Desc) → Steps (State n d) (S.Out n d) (sc.atParam n d)} →
+    OuterStepsPPT E.desc E.query E.answer E.output sc State encState steps →
+    (j : ℕ) → (hj : j < sc.oracleRounds) → (n : ℕ) → (d : S.Desc) →
+    ((i : Fin m) → State n d i) → ProbComp (PrefixResult S (sc.nthOp j hj) n d)
+  | .nil, _, _, _, .done _ _, _, hj, _, _, _ => absurd hj (Nat.not_lt_zero _)
+  | .message s₀ _ _ _, _, _, _, .message encMsg send _ next, j, hj, n, d, st => do
+    let msg := send n d (st s₀)
+    let res ← choosePrefix E W₂ I next j hj n d (fun i => (st i, Round.deliverMessage msg i))
+    return ⟨res.query, res.stWords, encProd encBits encBits (encMsg n d msg, res.prefWord)⟩
+  | .oracle _ parties _, _, encState, _, .oracle query _ _, 0, _, n, d, st =>
+    pure ⟨fun s => query n d s (st (parties s)), fun i => encState n d i (st i), []⟩
+  | .oracle op parties _, _, _, _, .oracle query _ next, j + 1, hj, n, d, st => do
+    let q : (s : Fin (S.arity op)) → S.Query n d op s := fun s => query n d s (st (parties s))
+    let r ← (S.sub op n d).realJointProg (W₂ n d) Finset.univ q
+    let vJWord := (E.subEncoding op).view.encCoalition n d (subCoalition parties I)
+      (fun s => r.1 ⟨s.val, Finset.mem_univ _⟩)
+    let res ← choosePrefix E W₂ I next j (Nat.lt_of_succ_lt_succ hj) n d
+      (fun i => (st i, Round.deliverOracle
+        (spec := indexedOracleSpec S.Op S.arity S.Query S.Answer n d) (op := op) parties r.2 i))
+    return ⟨res.query, res.stWords, encProd encBits encBits (vJWord, res.prefWord)⟩
+
+/-- Word-level output record for `choosePrefixWord`. -/
+structure PrefixWordResult (m : ℕ) where
+  /-- Encoded query tuple word for the `j`-th oracle round. -/
+  queryWord : List Bool
+  /-- Encoded party states immediately before the `j`-th oracle round. -/
+  stWords : Fin m → List Bool
+  /-- Encoded prefix transcript of earlier messages and real subprotocol views. -/
+  prefWord : List Bool
+
+/-- Structural encoding for `PrefixWordResult`. -/
+enc_structure encPrefixWordResult : PrefixWordResult m where
+  queryWord : encBits, stWords : (encPi (Index := Fin m) encBits), prefWord : encBits
+
+/-- Word-level mirror of `choosePrefix`, certifying `choose` in `composeRoundEnvToSubEnv`. -/
+def choosePrefixWord {Desc Op : Type} {arity : Op → ℕ}
+    {Query Answer : ℕ → Desc → (op : Op) → Fin (arity op) → Type}
+    {encDesc : Desc ↪ List Bool}
+    {qEnc : (op : Op) → PartyEncoding Desc (arity op) (fun n d => Query n d op)}
+    {aEnc : (op : Op) → PartyEncoding Desc (arity op) (fun n d => Answer n d op)}
+    {Out : ℕ → Desc → Fin m → Type} {outEnc : PartyEncoding Desc m Out}
+    (I : Finset (Fin m))
+    (subW : (op : Op) → List Bool → ProbComp (List Bool × List Bool)) :
+    {sc : ScheduleFamily m Desc Op arity Query Answer} →
+    {State : ℕ → Desc → Fin m → Type} →
+    {encState : (n : ℕ) → (d : Desc) → (i : Fin m) → State n d i ↪ List Bool} →
+    {steps : (n : ℕ) → (d : Desc) → Steps (State n d) (Out n d) (sc.atParam n d)} →
+    OuterStepsPPT encDesc qEnc aEnc outEnc sc State encState steps →
+    (j : ℕ) → j < sc.oracleRounds → KernelSuffixInput Desc m → ProbComp (PrefixWordResult m)
+  | .nil, _, _, _, .done _ _, _, hj, _ => absurd hj (Nat.not_lt_zero _)
+  | .message s₀ r₀ _ _, _, _, _, .message _ _ hsend next, j, hj, inp => do
+    let msgWord := detWordExt hsend
+      (encProd encUnary (encProd encDesc encBits) (inp.secParam, inp.desc, inp.st s₀))
+    let res ← choosePrefixWord I subW next j hj
+      ⟨inp.secParam, inp.desc, deliverMsgStateWord r₀ inp.st msgWord⟩
+    return ⟨res.queryWord, res.stWords, encProd encBits encBits (msgWord, res.prefWord)⟩
+  | .oracle op parties _, _, _, _, .oracle _ hquery _, 0, _, inp =>
+    pure ⟨encPi encBits fun s : Fin (arity op) => detWordExt (hquery s)
+        (encProd encUnary (encProd encDesc encBits) (inp.secParam, inp.desc, inp.st (parties s))),
+      inp.st, []⟩
+  | .oracle op parties _, _, _, _, .oracle _ hquery next, j + 1, hj, inp => do
+    let qWords : Fin (arity op) → List Bool := fun s => detWordExt (hquery s)
+      (encProd encUnary (encProd encDesc encBits) (inp.secParam, inp.desc, inp.st (parties s)))
+    let r ← subW op
+      (encProd encUnary (encProd encDesc encBits) (inp.secParam, inp.desc, encPi encBits qWords))
+    let vJWord := restrictWordTable (subCoalition parties I) r.1
+    let res ← choosePrefixWord I subW next j (Nat.lt_of_succ_lt_succ hj)
+      ⟨inp.secParam, inp.desc, deliverOracleStateWord parties inp.st r.2⟩
+    return ⟨res.queryWord, res.stWords, encProd encBits encBits (vJWord, res.prefWord)⟩
+
+/-- `choosePrefixWord` is uniform strict PPT whenever `subW` is uniform strict PPT. -/
+theorem isPPTOn_choosePrefixWord {Desc Op : Type} {arity : Op → ℕ}
+    {Query Answer : ℕ → Desc → (op : Op) → Fin (arity op) → Type}
+    {encDesc : Desc ↪ List Bool}
+    {qEnc : (op : Op) → PartyEncoding Desc (arity op) (fun n d => Query n d op)}
+    {aEnc : (op : Op) → PartyEncoding Desc (arity op) (fun n d => Answer n d op)}
+    {Out : ℕ → Desc → Fin m → Type} {outEnc : PartyEncoding Desc m Out}
+    (I : Finset (Fin m))
+    (subW : (op : Op) → List Bool → ProbComp (List Bool × List Bool))
+    (hsubW : ∀ op, IsPPTOn encBits (encProd encBits encBits) (subW op))
+    {sc : ScheduleFamily m Desc Op arity Query Answer}
+    {State : ℕ → Desc → Fin m → Type}
+    {encState : (n : ℕ) → (d : Desc) → (i : Fin m) → State n d i ↪ List Bool}
+    {steps : (n : ℕ) → (d : Desc) → Steps (State n d) (Out n d) (sc.atParam n d)}
+    (w : OuterStepsPPT encDesc qEnc aEnc outEnc sc State encState steps)
+    (j : ℕ) (hj : j < sc.oracleRounds) :
+    IsPPTOn (encKernelSuffixInput Desc encDesc) encPrefixWordResult
+      (choosePrefixWord I subW w j hj) := by
+  induction w generalizing j with
+  | done _ _ => exact absurd hj (Nat.not_lt_zero _)
+  | @message s₀ r₀ _ _ _ _ _ _ _ hsend next ih =>
+    have _ := detWordExt_polyTime hsend
+    have _ := (ComputableInPolyTime.pi_apply encBits s₀).comp
+      (encKernelSuffixInput_st_polyTime Desc encDesc .id')
+    have _ := deliverMsgStateWord_polyTime r₀
+    have _ := ih j hj
+    change IsPPTOn (encKernelSuffixInput Desc encDesc) encPrefixWordResult fun _ => do
+      let res ← choosePrefixWord I subW next j hj _
+      return ⟨res.queryWord, res.stWords, encProd encBits encBits (_, res.prefWord)⟩
+    realize_ppt
+  | @oracle op parties _ _ _ _ _ hquery next ih =>
+    have _ := kernelQueryWords_polyTime parties hquery
+    cases j with
+    | zero =>
+      change IsPPTOn (encKernelSuffixInput Desc encDesc) encPrefixWordResult fun inp =>
+        pure ⟨encPi encBits _, inp.st, []⟩
+      realize_ppt
+    | succ j =>
+      have _ := hsubW op
+      have _ := deliverOracleStateWord_polyTime parties
+      have _ := restrictWordTable_polyTime (subCoalition parties I)
+      have _ := ih j (Nat.lt_of_succ_lt_succ hj)
+      change IsPPTOn (encKernelSuffixInput Desc encDesc) encPrefixWordResult fun _ => do
+        let r ← subW op _
+        let res ← choosePrefixWord I subW next j (Nat.lt_of_succ_lt_succ hj) _
+        return ⟨res.queryWord, res.stWords,
+          encProd encBits encBits (restrictWordTable (subCoalition parties I) r.1, res.prefWord)⟩
+      realize_ppt
+
+/-- Exact distribution equality between `choosePrefixWord` on `subRealWord` and encoded
+`choosePrefix`. -/
+theorem eval_choosePrefixWord_eq (E : S.Encoding)
+    (W₂ : (n : ℕ) → (d : S.Desc) → MultiOracleWorld (S.spec₂ n d))
+    (f₂ : (op : S.Op) → FunctionalityFamily (S.subFamily op))
+    (hComp : S.ComponentsPPT E W₂ f₂) (I : Finset (Fin m))
+    {sc : ScheduleFamily m S.Desc S.Op S.arity S.Query S.Answer}
+    {State : ℕ → S.Desc → Fin m → Type}
+    {encState : (n : ℕ) → (d : S.Desc) → (i : Fin m) → State n d i ↪ List Bool}
+    {steps : (n : ℕ) → (d : S.Desc) → Steps (State n d) (S.Out n d) (sc.atParam n d)}
+    (w : OuterStepsPPT E.desc E.query E.answer E.output sc State encState steps)
+    (j : ℕ) (hj : j < sc.oracleRounds) (n : ℕ) (d : S.Desc)
+    (st : (i : Fin m) → State n d i) :
+    ProbComp.eval (choosePrefixWord I (S.subRealWord E W₂ f₂ hComp) w j hj
+        ⟨n, d, fun i => encState n d i (st i)⟩) =
+      (ProbComp.eval (S.choosePrefix E W₂ I w j hj n d st)).map
+        (fun r => ⟨(E.query (sc.nthOp j hj)).encAll n d r.query, r.stWords, r.prefWord⟩) := by
+  induction w generalizing j with
+  | done _ _ => exact absurd hj (Nat.not_lt_zero _)
+  | @message s₀ r₀ Msg rest State encState encMsg send _ hsend next ih =>
+    have hst := deliverMsgStateWord_eq
+      (spec := indexedOracleSpec S.Op S.arity S.Query S.Answer n d) (s₀ := s₀) (r₀ := r₀)
+      (encState n d) (encMsg n d) st (send n d (st s₀))
+    simp only [choosePrefixWord, choosePrefix, detWordExt_param_apply hsend, hst, pmf_norm, ih j hj]
+  | @oracle op parties rest State encState query _ hquery next ih =>
+    let q (s : Fin (S.arity op)) := query n d s (st (parties s))
+    have hq (s : Fin (S.arity op)) := detWordExt_param_apply (hquery s) n d (st (parties s))
+    cases j with
+    | zero =>
+      simp only [choosePrefixWord, choosePrefix, hq, pmf_norm, ScheduleFamily.nthOp,
+        PartyEncoding.encAll]
+      rfl
+    | succ j =>
+      simp only [choosePrefixWord, choosePrefix, hq, pmf_norm]
+      rw [S.eval_subRealWord E W₂ f₂ hComp op n d q]
+      simp only [pmf_norm]
+      refine congrArg (PMF.bind _) (funext fun r => ?_)
+      have hvJ : restrictWordTable (subCoalition parties I)
+            ((E.subEncoding op).view.encCoalition n d Finset.univ r.1) =
+          (E.subEncoding op).view.encCoalition n d (subCoalition parties I)
+            (fun s => r.1 ⟨s.val, Finset.mem_univ _⟩) := by
+        simp only [restrictWordTable, PartyEncoding.encCoalition, Function.Embedding.coeFn_mk,
+          encDPi_apply, (Decoder.pi Decoder.bits).decode_enc]
+      rw [hvJ, S.deliverOracleStateWord_eq' E op parties (encState n d) n d st r.2,
+        ih j (Nat.lt_of_succ_lt_succ hj)]
+      simp only [pmf_norm]
 
 end WordMachinery
 
