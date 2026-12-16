@@ -14,7 +14,7 @@ import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 
 /-!
-# Uniform Strict-PPT Word-Port UC Realization for `fAuthGMW`-Hybrid Malicious GMW
+# Fixed-Circuit Uniform Strict-PPT Word-Port UC Realization for `fAuthGMW`-Hybrid Malicious GMW
 
 Pairs the exact zero-error execution theorem (`exec_maliciousGMWAuth_eq` in `Simulation.lean`)
 with the uniform strict-PPT certificates (`Certificates.lean`) to establish computational word-port
@@ -25,8 +25,8 @@ UC realization (`Computational.Witness`, `Computational.EmulatesOn`) of
   (with `Protocol.IsPPT` certificate `maliciousGMWAuthBoundedProtocol_isPPT`),
 
 in this library's static-corruption, fixed-rank (`n ≥ 1`, `[NeZero n]`), pull-based, uniform
-strict-PPT word model (`CslibFrontier/Crypto/Protocols/UC/Computational.lean`), for arbitrary
-control word ports `ctl : WordPort AdvQ AdvR`.
+strict-PPT word model (`CslibFrontier/Crypto/Protocols/UC/Computational.lean`) at fixed
+`(n, wIn, wOut, C)`, for arbitrary control word ports `ctl : WordPort AdvQ AdvR`.
 
 Also provides the `ExecCap`-hardened target profile `maliciousGMWAuthExecCutTarget` (via
 `Computational.Profile.execCut`) together with uniform strict-PPT closed-execution laws for both
@@ -35,9 +35,16 @@ the ideal and real worlds (`isPPT_ideal_exec_maliciousGMWAuth`, `isPPT_real_exec
 ## Model boundary
 
 Security holds in Frontier's static-corruption, pull-based, uniform strict-PPT word model over
-fixed `(n, wIn, wOut, C)`. No equivalence with interactive Turing machine UC ([Canetti2020]) is
-claimed, and `fAuthGMW` itself remains an ideal hybrid functionality (its OT-hybrid realization
-is tracked separately under `#1212`).
+fixed `(n, wIn, wOut, C)` — uniformity is in `(κ, replyBound, Cset, req, state)` (and
+`(1^κ, z)` for closed executions), not uniformly or `poly(n, wIn, wOut, |C|)` across growing
+circuit families (remaining open under `#1212` / `#5285`), as the `encFinite`/`of_finite` and
+`noncomputable` unary-rank `Decoder.finite` witnesses scale with `Nat.card _`. Because `fAuthGMW`
+stores uncountable `ℕ`-indexed wire tables (`AuthGMWState`) and cannot carry a `WordCodec`,
+`maliciousGMWAuthProtocol` itself has no `Protocol.IsPPT` certificate; instead, `Protocol.IsPPT` is
+proved for `maliciousGMWAuthBoundedProtocol` and transferred via `exec_maliciousGMWAuthBounded_eq`.
+No equivalence with interactive Turing machine UC ([Canetti2020]) is claimed, and `fAuthGMW`
+itself remains an ideal hybrid functionality (its OT-hybrid realization is tracked separately under
+`#1212`).
 
 ## Main definitions
 
@@ -46,8 +53,8 @@ is tracked separately under `#1212`).
   (`Computational.Profile.all`) over `gmwAuthRealNetPort n wIn wOut` and
   `gmwAuthIdealNetPort n wIn wOut`.
 * `Cslib.Crypto.Protocols.UC.maliciousGMWAuthExecCutSource`,
-  `Cslib.Crypto.Protocols.UC.maliciousGMWAuthExecCutTarget`: reply-bounded adversary source and
-  `ExecCap`-capped target profiles.
+  `Cslib.Crypto.Protocols.UC.maliciousGMWAuthExecCutTarget`: globally reply-bounded adversary
+  source and `ExecCap`-capped target profiles.
 
 ## Main results
 
@@ -65,7 +72,9 @@ is tracked separately under `#1212`).
   `Cslib.Crypto.Protocols.UC.maliciousGMWAuth_emulatesOn_execCut`,
   `Cslib.Crypto.Protocols.UC.isPPT_ideal_exec_maliciousGMWAuth`,
   `Cslib.Crypto.Protocols.UC.isPPT_real_exec_maliciousGMWAuth`: `ExecCap`-hardened realization and
-  strict-PPT closed execution laws for both ideal and real executions.
+  strict-PPT closed-execution output-law (`ProbComp.eval`) certificates stated for
+  `maliciousGMWAuthProtocol` (transferring to `maliciousGMWAuthBoundedProtocol` via
+  `exec_maliciousGMWAuthBounded_eq`).
 
 ## References
 
@@ -175,10 +184,12 @@ private theorem eval_exec_maliciousGMWAuth_compSim_eq (n wIn wOut : ℕ)
       (SFEBackdoor n) (SFEBackdoorReply n) AdvQ AdvR :=
   Computational.Profile.all (gmwAuthIdealNetPort n wIn wOut)
 
-/-- Uniform strict-PPT `Computational.Witness` for `maliciousGMWAuthProtocol n wIn wOut C`
-realizing `(fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol` with unrestricted baseline
-profiles (#1212; static-corruption, fixed-rank, pull-based word model, not ITM UC [Canetti2020]).
--/
+/-- Intermediate step toward `#1212` (not uniform across growing circuit families, `#5285`):
+uniform strict-PPT `Computational.Witness` for the `fAuthGMW`-hybrid protocol
+`maliciousGMWAuthProtocol n wIn wOut C` realizing
+`(fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol` at fixed `(n, wIn, wOut, C)` (`#1212`;
+static-corruption, fixed-rank, pull-based word model, unrestricted baseline profiles, not ITM UC
+[Canetti2020]). -/
 theorem maliciousGMWAuth_witness (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut))
     {AdvQ AdvR : Type} (ctl : WordPort AdvQ AdvR)
@@ -197,11 +208,13 @@ theorem maliciousGMWAuth_witness (n wIn wOut : ℕ) [NeZero n]
     fun Cset Z _ => Computational.Close.of_eval_eq
       (eval_exec_maliciousGMWAuth_compSim_eq n wIn wOut C A Cset Z)⟩
 
-/-- Uniform strict-PPT computational UC emulation (`Computational.EmulatesOn`) of
-`(fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol` by `maliciousGMWAuthProtocol n wIn wOut
-C` over arbitrary control word port `ctl : WordPort AdvQ AdvR` with zero hardness assumption and
-unrestricted baseline profiles (#1212; static-corruption, fixed-rank, pull-based word model, not
-ITM UC [Canetti2020]). -/
+/-- Intermediate step toward `#1212` (not uniform across growing circuit families, `#5285`):
+uniform strict-PPT computational UC emulation (`Computational.EmulatesOn`) of
+`(fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol` by the ideal `fAuthGMW`-hybrid
+protocol `maliciousGMWAuthProtocol n wIn wOut C` at fixed `(n, wIn, wOut, C)` over arbitrary
+control word port `ctl : WordPort AdvQ AdvR` with zero hardness assumption and unrestricted baseline
+profiles (`#1212`; static-corruption, fixed-rank, pull-based word model, not ITM UC
+[Canetti2020]). -/
 theorem maliciousGMWAuth_emulatesOn (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut))
     {AdvQ AdvR : Type} (ctl : WordPort AdvQ AdvR) :
@@ -213,10 +226,12 @@ theorem maliciousGMWAuth_emulatesOn (n wIn wOut : ℕ) [NeZero n]
   fun _ hA => ⟨compSim (maliciousGMWAuthSim n wIn wOut C) _,
     maliciousGMWAuth_witness n wIn wOut C ctl hA⟩
 
-/-- Uniform strict-PPT `Computational.Witness` for `maliciousGMWAuthBoundedProtocol n wIn wOut C`
-(the finite-state variant certified `Protocol.IsPPT` by `maliciousGMWAuthBoundedProtocol_isPPT`)
-realizing `(fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol` (#1212; static-corruption,
-fixed-rank, pull-based word model, not ITM UC [Canetti2020]). -/
+/-- Intermediate step toward `#1212` (not uniform across growing circuit families, `#5285`):
+uniform strict-PPT `Computational.Witness` for the `fAuthGMWBounded`-hybrid protocol
+`maliciousGMWAuthBoundedProtocol n wIn wOut C` (the finite-state variant certified
+`Protocol.IsPPT` by `maliciousGMWAuthBoundedProtocol_isPPT`) realizing
+`(fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol` at fixed `(n, wIn, wOut, C)` (`#1212`;
+static-corruption, fixed-rank, pull-based word model, not ITM UC [Canetti2020]). -/
 theorem maliciousGMWAuthBounded_witness (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut))
     {AdvQ AdvR : Type} (ctl : WordPort AdvQ AdvR)
@@ -236,10 +251,12 @@ theorem maliciousGMWAuthBounded_witness (n wIn wOut : ℕ) [NeZero n]
       (congrArg ProbComp.eval (exec_maliciousGMWAuthBounded_eq n wIn wOut C A Cset Z κ z)).trans
         (eval_exec_maliciousGMWAuth_compSim_eq n wIn wOut C A Cset Z κ z)⟩
 
-/-- Uniform strict-PPT computational UC emulation (`Computational.EmulatesOn`) of
+/-- Intermediate step toward `#1212` (not uniform across growing circuit families, `#5285`):
+uniform strict-PPT computational UC emulation (`Computational.EmulatesOn`) of
 `(fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol` by the `Protocol.IsPPT`-certified
-protocol `maliciousGMWAuthBoundedProtocol n wIn wOut C` (#1212; static-corruption, fixed-rank,
-pull-based word model, not ITM UC [Canetti2020]). -/
+`fAuthGMWBounded`-hybrid protocol `maliciousGMWAuthBoundedProtocol n wIn wOut C` at fixed
+`(n, wIn, wOut, C)` (`#1212`; static-corruption, fixed-rank, pull-based word model, not ITM UC
+[Canetti2020]). -/
 theorem maliciousGMWAuthBounded_emulatesOn (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut))
     {AdvQ AdvR : Type} (ctl : WordPort AdvQ AdvR) :
@@ -253,8 +270,10 @@ theorem maliciousGMWAuthBounded_emulatesOn (n wIn wOut : ℕ) [NeZero n]
 
 /-! ### `ExecCap`-hardened target profile and strict-PPT closed execution laws -/
 
-/-- Reply-bounded strict-PPT real-world profile over `gmwAuthRealNetPort n wIn wOut` and control
-port `ctl`. -/
+/-- Real-world profile over `gmwAuthRealNetPort n wIn wOut` and control port `ctl` restricting the
+source adversary to a *global* (state- and request-independent) `Machine.IsReplyBounded` bound on
+`A` (stronger than `Profile.execCut` / `Profile.withAdversaryCap`'s caller-relative
+`AdversaryCap`). -/
 @[expose] def maliciousGMWAuthExecCutSource (n wIn wOut : ℕ) [NeZero n] {AdvQ AdvR : Type}
     (ctl : WordPort AdvQ AdvR) :
     Computational.Profile n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
@@ -276,11 +295,14 @@ built via `Computational.Profile.execCut`. -/
   Computational.Profile.execCut (sfePartyPort n wIn wOut) (sfeBackPort n) ctl
     (fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol
 
-/-- `ExecCap`-hardened `Computational.Witness` for `maliciousGMWAuthProtocol n wIn wOut C`
-realizing `(fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol`. Every reply-bounded
-strict-PPT `ExecAdversary` yields `ExecCap` for `compSim (maliciousGMWAuthSim n wIn wOut C) A`
-against `fsfe` automatically via `maliciousGMWAuthSim_isReplyBounded` and
-`fsfe_circuitFunctionality_isReplyBounded`. -/
+/-- Intermediate step toward `#1212` (not uniform across growing circuit families, `#5285`):
+`ExecCap`-hardened `Computational.Witness` for the `fAuthGMW`-hybrid protocol
+`maliciousGMWAuthProtocol n wIn wOut C` realizing
+`(fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol` at fixed `(n, wIn, wOut, C)` in the
+static-corruption, fixed-rank, pull-based word model (not ITM UC [Canetti2020]). Every globally
+reply-bounded strict-PPT `ExecAdversary` yields `ExecCap` for
+`compSim (maliciousGMWAuthSim n wIn wOut C) A` against `fsfe` automatically via
+`maliciousGMWAuthSim_isReplyBounded` and `fsfe_circuitFunctionality_isReplyBounded`. -/
 theorem maliciousGMWAuth_execCut_witness (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut))
     {AdvQ AdvR : Type} (ctl : WordPort AdvQ AdvR)
@@ -311,9 +333,11 @@ theorem maliciousGMWAuth_execCut_witness (n wIn wOut : ℕ) [NeZero n]
       (absorbAdversary Cset (compSim (maliciousGMWAuthSim n wIn wOut C) A) Z) Cset
       (fsfe_circuitFunctionality_isReplyBounded n wIn wOut C).routeCorrupt⟩
 
-/-- `ExecCap`-hardened `Computational.EmulatesOn` for `maliciousGMWAuthProtocol n wIn wOut C` from
-`maliciousGMWAuthExecCutSource` (which restricts the source adversary to
-`Machine.IsReplyBounded`). -/
+/-- Intermediate step toward `#1212` (not uniform across growing circuit families, `#5285`):
+`ExecCap`-hardened `Computational.EmulatesOn` for the `fAuthGMW`-hybrid protocol
+`maliciousGMWAuthProtocol n wIn wOut C` from `maliciousGMWAuthExecCutSource` (which restricts the
+source adversary to global `Machine.IsReplyBounded`) at fixed `(n, wIn, wOut, C)` in the
+static-corruption, fixed-rank, pull-based word model (not ITM UC [Canetti2020]). -/
 theorem maliciousGMWAuth_emulatesOn_execCut (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut))
     {AdvQ AdvR : Type} (ctl : WordPort AdvQ AdvR) :
@@ -325,8 +349,10 @@ theorem maliciousGMWAuth_emulatesOn_execCut (n wIn wOut : ℕ) [NeZero n]
   fun _ hA => ⟨compSim (maliciousGMWAuthSim n wIn wOut C) _,
     maliciousGMWAuth_execCut_witness n wIn wOut C ctl hA⟩
 
-/-- Under `maliciousGMWAuthExecCutSource`, the untruncated ideal execution against `fsfe` is
-realized by one uniform closed strict-PPT machine in `(1^κ, z)` via `Witness.isPPT_ideal_exec`. -/
+/-- Under `maliciousGMWAuthExecCutSource`, the output law (`ProbComp.eval`) of the untruncated ideal
+execution against `fsfe` is realized by one uniform closed strict-PPT machine in `(1^κ, z)` for
+fixed `(n, wIn, wOut, C, ctl, A, Cset, Z)` via `Witness.isPPT_ideal_exec` (`#1212`,
+static-corruption, pull-based word model; not ITM UC [Canetti2020]). -/
 theorem isPPT_ideal_exec_maliciousGMWAuth (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut))
     {AdvQ AdvR : Type} (ctl : WordPort AdvQ AdvR)
@@ -344,11 +370,13 @@ theorem isPPT_ideal_exec_maliciousGMWAuth (n wIn wOut : ℕ) [NeZero n]
     (fun h => (Computational.Profile.tests_execCut_iff (sfePartyPort n wIn wOut) (sfeBackPort n)
       ctl (fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol _ Cset Z).mp h |>.2)
     (WordPort.computable_partyIndex (sfeInputPort wIn wOut))
-    (fsfe_circuitFunctionality_toProtocol_isPPT n wIn wOut C) hZ
+    (fsfe_circuitFunctionality_isPPT n wIn wOut C).toProtocol hZ
 
-/-- Under `maliciousGMWAuthExecCutSource`, the untruncated real execution of
-`maliciousGMWAuthProtocol` (equivalently `maliciousGMWAuthBoundedProtocol`) is realized by one
-uniform closed strict-PPT machine in `(1^κ, z)`. -/
+/-- Under `maliciousGMWAuthExecCutSource`, the output law (`ProbComp.eval`) of the untruncated real
+execution of `maliciousGMWAuthProtocol` (equivalently `maliciousGMWAuthBoundedProtocol`) is realized
+by one uniform closed strict-PPT machine in `(1^κ, z)` for fixed
+`(n, wIn, wOut, C, ctl, A, Cset, Z)` (`#1212`, static-corruption, pull-based word model; not ITM UC
+[Canetti2020]). -/
 theorem isPPT_real_exec_maliciousGMWAuth (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut))
     {AdvQ AdvR : Type} (ctl : WordPort AdvQ AdvR)

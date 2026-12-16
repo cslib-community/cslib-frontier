@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.SimStep
 import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
+import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
 
 /-!
 # Strict-PPT Certificates for `fAuthGMW`-Hybrid Malicious GMW, `fsfe`, and Simulator
@@ -31,11 +32,13 @@ Every certificate targets this library's static-corruption, fixed-rank (`n ≥ 1
 pull-based, uniform strict-PPT word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`) for
 *fixed* `(n, wIn, wOut, C)` and fixed `M`. Strict-PPT uniformity holds in `(κ, replyBound, Cset,
 req, state)` at fixed `(n, wIn, wOut, C, M)` — not uniformly or `poly(n, wIn, wOut, |C|, M)` across
-growing circuit families, as the `encFinite`/`of_finite` witnesses scale with `Nat.card _`. Because
-`fAuthGMW` carries unbounded `ℕ`-indexed tables (`AuthGMWState`), honest-protocol `Protocol.IsPPT`
-is certified for the capacity-matched finite-state equivalent `maliciousGMWAuthBoundedProtocol`
-(whose `UC.exec` distribution equals `maliciousGMWAuthProtocol` identically, proved in
-`MaliciousGMW.Realize`). No equivalence with interactive Turing machine UC ([Canetti2020]) is
+growing circuit families (remaining open under `#1212` / `#5285`), as the `encFinite`/`of_finite`
+witnesses and `noncomputable` unary-rank `Decoder.finite` state codecs scale with `Nat.card _`.
+Because `fAuthGMW` carries unbounded `ℕ`-indexed tables (`AuthGMWState`), honest-protocol
+`Protocol.IsPPT` is certified for the capacity-matched finite-state equivalent
+`maliciousGMWAuthBoundedProtocol` (whose `UC.exec` distribution equals `maliciousGMWAuthProtocol`
+identically, proved in `MaliciousGMW.Realize`). Realizing `fAuthGMW` in the OT-hybrid model also
+remains open under `#1212`. No equivalence with interactive Turing machine UC ([Canetti2020]) is
 claimed.
 
 ## Main definitions
@@ -48,24 +51,23 @@ claimed.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.fsfe_circuitFunctionality_isPPT`,
-  `Cslib.Crypto.Protocols.UC.fsfe_circuitFunctionality_toProtocol_isPPT`: strict-PPT certificates
-  for `fsfe (MPC.circuitFunctionality n wIn wOut C)`.
-* `Cslib.Crypto.Protocols.UC.fAuthGMWBounded_isPPT`,
-  `Cslib.Crypto.Protocols.UC.fAuthGMWBounded_toProtocol_isPPT`: strict-PPT certificates for
-  `fAuthGMWBounded n M`.
+* `Cslib.Crypto.Protocols.UC.fsfe_circuitFunctionality_isPPT`: strict-PPT certificate for
+  `fsfe (MPC.circuitFunctionality n wIn wOut C)` at fixed `(n, wIn, wOut, C)`.
+* `Cslib.Crypto.Protocols.UC.fAuthGMWBounded_isPPT`: strict-PPT certificate for
+  `fAuthGMWBounded n M` at fixed `(n, M)`.
 * `Cslib.Crypto.Protocols.UC.maliciousGMWAuthHybrid_isPPT`,
   `Cslib.Crypto.Protocols.UC.maliciousGMWAuthBoundedProtocol_isPPT`: strict-PPT certificates for
-  the hybrid and composed GMW protocols.
+  the hybrid and composed GMW protocols at fixed `(n, wIn, wOut, C)`.
 * `Cslib.Crypto.Protocols.UC.maliciousGMWAuthSim_isPPT`,
   `Cslib.Crypto.Protocols.UC.isPPT_compSim_maliciousGMWAuthSim`: strict-PPT simulator certificate
-  and unrestricted `compSim` closure.
+  and unrestricted `compSim` closure at fixed `(n, wIn, wOut, C)`.
 * `Cslib.Crypto.Protocols.UC.fsfe_circuitFunctionality_isReplyBounded`,
   `Cslib.Crypto.Protocols.UC.maliciousGMWAuthHybrid_isReplyBounded`,
   `Cslib.Crypto.Protocols.UC.maliciousGMWAuthBoundedProtocol_isReplyBounded`,
-  `Cslib.Crypto.Protocols.UC.maliciousGMWAuthSim_isReplyBounded`: constant reply-length bounds
-  (`Machine.IsReplyBounded`) for the ideal protocol, the hybrid, the bounded composed protocol,
-  and the simulator.
+  `Cslib.Crypto.Protocols.UC.maliciousGMWAuthSim_isReplyBounded`: `Machine.IsReplyBounded`
+  (existential `PolyBounded` reply-length bound in `(encPPTParam n p).length`, witnessed by a
+  constant at fixed `(n, wOut)`) for the ideal protocol, hybrid, bounded composed protocol, and
+  simulator.
 
 ## References
 
@@ -127,22 +129,20 @@ private noncomputable def fsfeCircuitPPTCertificate (n wIn wOut : ℕ) [NeZero n
         (Nat.le_add_left _ _) }
 
 /-- `fsfe (MPC.circuitFunctionality n wIn wOut C)` is uniform strict PPT over
-`sfePartyPort n wIn wOut` and `sfeBackPort n` (`[NeZero n]`). -/
+`sfePartyPort n wIn wOut` and `sfeBackPort n` at fixed `(n, wIn, wOut, C)` (`[NeZero n]`), in the
+static-corruption, pull-based word model (`#1212` / `#5285`; not uniform or `poly(|C|)` across
+growing circuit families, and does not certify `poly(|C|)` circuit evaluation, as it uses
+`ComputableInPolyTime.of_finite` / `noncomputable` unary-rank `Decoder.finite` witnesses scaling
+with `Nat.card _`; not ITM UC [Canetti2020]). -/
 theorem fsfe_circuitFunctionality_isPPT (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
     (fsfe (MPC.circuitFunctionality n wIn wOut C)).IsPPT
       (sfePartyPort n wIn wOut) (sfeBackPort n) :=
   ⟨fsfeCircuitPPTCertificate n wIn wOut C⟩
 
-/-- The ideal protocol `(fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol` is uniform
-strict PPT over `sfePartyPort n wIn wOut` and `sfeBackPort n` (`[NeZero n]`). -/
-theorem fsfe_circuitFunctionality_toProtocol_isPPT (n wIn wOut : ℕ) [NeZero n]
-    (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
-    (fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol.IsPPT
-      (sfePartyPort n wIn wOut) (sfeBackPort n) :=
-  (fsfe_circuitFunctionality_isPPT n wIn wOut C).toProtocol
-
-/-- Constant reply-length bound for `(fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol` on
+/-- `Machine.IsReplyBounded` (existential `PolyBounded` reply-length bound in
+`(encPPTParam n p).length`, witnessed by a constant at fixed `(n, wOut)`) for
+`(fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol` on
 `WordInterface.protocol (sfePartyPort n wIn wOut) (sfeBackPort n)`. -/
 theorem fsfe_circuitFunctionality_isReplyBounded (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
@@ -176,16 +176,13 @@ private noncomputable def fAuthGMWBoundedPPTCertificate (n M : ℕ) [NeZero n] :
       (length_encFinite_lt (α := BoundedAuthState n M) _).le.trans (Nat.le_add_left _ _) }
 
 /-- `fAuthGMWBounded n M` is uniform strict PPT over `authGMWPartyPort n` and
-`authGMWBackPort n` (`[NeZero n]`). -/
+`authGMWBackPort n` at fixed `(n, M)` (`[NeZero n]`), in the static-corruption, pull-based word
+model (`#1212` / `#5285`; not uniform across growing circuit/capacity families, using
+`ComputableInPolyTime.of_finite` / `noncomputable` unary-rank `Decoder.finite` witnesses scaling
+with `Nat.card (BoundedAuthState n M)`; not ITM UC [Canetti2020]). -/
 theorem fAuthGMWBounded_isPPT (n M : ℕ) [NeZero n] :
     (fAuthGMWBounded n M).IsPPT (authGMWPartyPort n) (authGMWBackPort n) :=
   ⟨fAuthGMWBoundedPPTCertificate n M⟩
-
-/-- The ideal protocol `(fAuthGMWBounded n M).toProtocol` is uniform strict PPT over
-`authGMWPartyPort n` and `authGMWBackPort n` (`[NeZero n]`). -/
-theorem fAuthGMWBounded_toProtocol_isPPT (n M : ℕ) [NeZero n] :
-    (fAuthGMWBounded n M).toProtocol.IsPPT (authGMWPartyPort n) (authGMWBackPort n) :=
-  (fAuthGMWBounded_isPPT n M).toProtocol
 
 private theorem fAuthGMWBounded_routed_isReplyBounded (n M : ℕ) [NeZero n] :
     Machine.IsReplyBounded
@@ -219,7 +216,11 @@ private noncomputable def maliciousGMWAuthHybridCert (n wIn wOut : ℕ) [NeZero 
     exact (length_encFinite_lt (α := Fin n → Bool) _).le.trans (Nat.le_add_left _ _)
 
 /-- `maliciousGMWAuthHybrid n wIn wOut C` is uniform strict PPT over `sfePartyPort n wIn wOut`,
-`WordPort.ofDecoder Decoder.unit Decoder.unit`, and `authGMWPartyPort n` (`[NeZero n]`). -/
+`WordPort.ofDecoder Decoder.unit Decoder.unit`, and `authGMWPartyPort n` at fixed
+`(n, wIn, wOut, C)` (`[NeZero n]`), in the static-corruption, pull-based word model (`#1212` /
+`#5285`; not uniform across growing circuit families, using `ComputableInPolyTime.of_finite` /
+`noncomputable` unary-rank `Decoder.finite (Fin n → Bool)` witnesses scaling with `2 ^ n`; not ITM
+UC [Canetti2020]). -/
 theorem maliciousGMWAuthHybrid_isPPT (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
     (maliciousGMWAuthHybrid n wIn wOut C).IsPPT
@@ -227,7 +228,9 @@ theorem maliciousGMWAuthHybrid_isPPT (n wIn wOut : ℕ) [NeZero n]
       (authGMWPartyPort n) :=
   ⟨maliciousGMWAuthHybridCert n wIn wOut C⟩
 
-/-- Constant reply-length bound for `maliciousGMWAuthHybrid n wIn wOut C`. -/
+/-- `Machine.IsReplyBounded` (existential `PolyBounded` reply-length bound in
+`(encPPTParam n p).length`, witnessed by a constant at fixed `wOut`) for
+`maliciousGMWAuthHybrid n wIn wOut C`. -/
 theorem maliciousGMWAuthHybrid_isReplyBounded (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
     Machine.IsReplyBounded (maliciousGMWAuthHybrid n wIn wOut C)
@@ -253,7 +256,10 @@ direct finite-state `Protocol.IsPPT` certificate. -/
     (fAuthGMWBounded n (gmwCapVal n wIn wOut C)).toProtocol
 
 /-- `maliciousGMWAuthBoundedProtocol n wIn wOut C` is uniform strict PPT over
-`sfePartyPort n wIn wOut` and `gmwAuthComposeNetPort n` (`[NeZero n]`). -/
+`sfePartyPort n wIn wOut` and `gmwAuthComposeNetPort n` at fixed `(n, wIn, wOut, C)`
+(`[NeZero n]`), in the static-corruption, pull-based word model (`#1212` / `#5285`; not uniform
+across growing circuit families, using `ComputableInPolyTime.of_finite` / `noncomputable`
+unary-rank `Decoder.finite` witnesses scaling with `Nat.card _`; not ITM UC [Canetti2020]). -/
 theorem maliciousGMWAuthBoundedProtocol_isPPT (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
     (maliciousGMWAuthBoundedProtocol n wIn wOut C).IsPPT
@@ -273,7 +279,9 @@ theorem maliciousGMWAuthBoundedProtocol_isPPT (n wIn wOut : ℕ) [NeZero n]
   exact (length_encFinite_lt (α := BoundedAuthState n (gmwCapVal n wIn wOut C)) _).le.trans
     (le_max_left _ _)
 
-/-- Constant reply-length bound for `maliciousGMWAuthBoundedProtocol n wIn wOut C`. -/
+/-- `Machine.IsReplyBounded` (existential `PolyBounded` reply-length bound in
+`(encPPTParam n p).length`, witnessed by a constant at fixed `(n, wOut)`) for
+`maliciousGMWAuthBoundedProtocol n wIn wOut C`. -/
 theorem maliciousGMWAuthBoundedProtocol_isReplyBounded (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
     Machine.IsReplyBounded (maliciousGMWAuthBoundedProtocol n wIn wOut C)
@@ -313,7 +321,9 @@ private noncomputable def maliciousGMWAuthSimCert (n wIn wOut : ℕ) [NeZero n]
       obtain ⟨y, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp h
       exact (length_encFinite_lt (α := BoundedAuthState n M) _).le.trans (Nat.le_add_left _ _) }
 
-/-- Constant reply-length bound for `maliciousGMWAuthSim n wIn wOut C` (#1212; static-corruption,
+/-- `Machine.IsReplyBounded` (existential `PolyBounded` reply-length bound in
+`(encPPTParam n p).length`, witnessed by a constant at fixed `(n, wOut)`) for
+`maliciousGMWAuthSim n wIn wOut C` at fixed `(n, wIn, wOut, C)` (`#1212`; static-corruption,
 pull-based word model, not ITM UC [Canetti2020]). -/
 theorem maliciousGMWAuthSim_isReplyBounded (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
@@ -324,8 +334,10 @@ theorem maliciousGMWAuthSim_isReplyBounded (n wIn wOut : ℕ) [NeZero n]
     length_gmwAuthRealNetPort_reply_le n wIn wOut y.1⟩
 
 /-- `maliciousGMWAuthSim n wIn wOut C` is uniform strict PPT over `gmwAuthIdealNetPort n wIn wOut`
-and `gmwAuthRealNetPort n wIn wOut` (#1212; static-corruption, pull-based word model, not ITM UC
-[Canetti2020]). -/
+and `gmwAuthRealNetPort n wIn wOut` at fixed `(n, wIn, wOut, C)` (`[NeZero n]`), in the
+static-corruption, pull-based word model (`#1212` / `#5285`; not uniform across growing circuit
+families, using `ComputableInPolyTime.of_finite` / `noncomputable` unary-rank `Decoder.finite`
+witnesses scaling with `Nat.card _`; not ITM UC [Canetti2020]). -/
 theorem maliciousGMWAuthSim_isPPT (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
     (maliciousGMWAuthSim n wIn wOut C).IsPPT
@@ -333,9 +345,11 @@ theorem maliciousGMWAuthSim_isPPT (n wIn wOut : ℕ) [NeZero n]
   ⟨maliciousGMWAuthSimCert n wIn wOut C⟩
 
 /-- Composing `maliciousGMWAuthSim n wIn wOut C` with any uniform strict-PPT real adversary `A`
-yields a uniform strict-PPT ideal adversary `compSim (maliciousGMWAuthSim n wIn wOut C) A` with no
-admissibility condition on `A` (#1212; static-corruption, pull-based word model, not ITM UC
-[Canetti2020]). -/
+at fixed `(n, wIn, wOut, C)` (`[NeZero n]`) yields a uniform strict-PPT ideal adversary
+`compSim (maliciousGMWAuthSim n wIn wOut C) A` with no admissibility condition on `A` (`#1212` /
+`#5285`; static-corruption, pull-based word model, not uniform across growing circuit families as
+`maliciousGMWAuthSim` uses `of_finite` / `noncomputable` unary-rank `Decoder.finite` witnesses
+scaling with `Nat.card _`; not ITM UC [Canetti2020]). -/
 theorem isPPT_compSim_maliciousGMWAuthSim (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) {Q R : Type} (ctl : WordPort Q R)
     {A : ExecAdversary n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))

@@ -872,7 +872,7 @@ private example
     isPPT_ideal_exec_maliciousGMWAuth 2 1 1 C ctl hA ∅ ⟨hZ, trivial⟩⟩
 
 private example :
-    (fAuthGMWBounded 2 4).toProtocol.IsPPT (authGMWPartyPort 2) (authGMWBackPort 2) ∧
+    (fAuthGMWBounded 2 4).IsPPT (authGMWPartyPort 2) (authGMWBackPort 2) ∧
     (maliciousGMWAuthHybrid 2 1 1 andCircuit).IsPPT (sfePartyPort 2 1 1)
       (WordPort.ofDecoder Turing.MultiTapeTM.Decoder.unit Turing.MultiTapeTM.Decoder.unit)
       (authGMWPartyPort 2) ∧
@@ -880,7 +880,7 @@ private example :
       (WordInterface.net (authGMWPartyPort 2))
       (WordInterface.protocol (sfePartyPort 2 1 1)
         (WordPort.ofDecoder Turing.MultiTapeTM.Decoder.unit Turing.MultiTapeTM.Decoder.unit)) :=
-  ⟨fAuthGMWBounded_toProtocol_isPPT 2 4, maliciousGMWAuthHybrid_isPPT 2 1 1 andCircuit,
+  ⟨fAuthGMWBounded_isPPT 2 4, maliciousGMWAuthHybrid_isPPT 2 1 1 andCircuit,
     maliciousGMWAuthHybrid_isReplyBounded 2 1 1 andCircuit⟩
 
 end CslibFrontierTests.Crypto.OTCompletenessConcrete

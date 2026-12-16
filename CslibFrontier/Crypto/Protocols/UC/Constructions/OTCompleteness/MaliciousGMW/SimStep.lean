@@ -55,9 +55,6 @@ state codecs scale with `Nat.card _`. No equivalence with interactive Turing mac
   `Cslib.Crypto.Protocols.UC.maliciousGMWAuthHybrid_handle_isOraclePPT`,
   `Cslib.Crypto.Protocols.UC.maliciousGMWAuthSim_handle_isOraclePPT`: lowered word-step strict-PPT
   certificates.
-* `Cslib.Crypto.Protocols.UC.wordStep_pure_of_narrow_isPPT`: strict-PPT certificate for a pure
-  finite-state word step that reads its query through a finite polynomial-time tag, shared by the
-  `fAuthGMWBounded` steps here and the `fsfe` steps in `MaliciousGMW.Certificates`.
 
 ## References
 
@@ -495,41 +492,6 @@ private theorem onBackdoor_unnarrow_eq {n M : ℕ} {a : AuthGMWState n} (hcap : 
     rw [hcap]
     by_cases hw : w < M <;> simp [hw, evalNarrowNat_of_lt, narrowNat_lt_iff]
   | abort => rfl
-
-/-- A pure finite-state word step is strict PPT under the `noncomputable` unary-rank
-`Decoder.finite S` state codec whenever it depends on the query only through a finite tag
-`narrowQ q` that is polynomial-time computable from the query word (`hnarrow`, `heq`); a finite
-query type takes `narrowQ = unnarrowQ = id`. The step table is a fixed
-`ComputableInPolyTime.of_finite` witness, so the certificate is not uniform in `Nat.card QT` or
-`Nat.card S` (`#5285`). -/
-theorem wordStep_pure_of_narrow_isPPT {Q R S QT : Type}
-    [Finite S] [Nonempty S] [Finite QT] {encQT : QT ↪ List Bool}
-    (port : WordPort Q R) (narrowQ : Q → QT) (unnarrowQ : QT → Q)
-    (step : Q → S → R × S)
-    (hnarrow : ComputableInPolyTime (fun w : List Bool => narrowQ (port.queryDecoder.decode w))
-      encBits encQT)
-    (heq : ∀ (q : Q) (s : S), step q s = step (unnarrowQ (narrowQ q)) s) :
-    IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
-      (IdealFunctionality.wordStep port (WordCodec.ofDecoder (Decoder.finite S))
-        fun q s => pure (step q s)) := by
-  let dec := Decoder.finite S
-  let codec := WordCodec.ofDecoder dec
-  let fn : QT × S → List Bool × List Bool := fun (qt, s) =>
-    let res := step (unnarrowQ qt) s
-    (port.reply res.1, codec.enc res.2)
-  have hfn : ComputableInPolyTime fn (encProd encQT (encFinite S))
-      (encProd encBits encBits) := ComputableInPolyTime.of_finite _
-  have _ : ComputableInPolyTime codec.decode encBits (encFinite S) := dec.computableInPolyTime
-  have hcomp : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        fn (narrowQ (port.queryDecoder.decode p.1), codec.decode p.2))
-      (encProd encBits encBits) (encProd encBits encBits) := by
-    realize_ppt
-  refine hcomp.isPPTOn.congr fun p => ?_
-  dsimp only [IdealFunctionality.wordStep, StateT.run, fn]
-  rw [map_pure, ProbComp.eval_pure]
-  conv_rhs => rw [heq]
-  rfl
 
 /-- Single-activation word-level `onInput` step certificate for `fAuthGMWBounded n M` at fixed
 `(n, M)` (not across growing circuit/capacity families, `#1212` / `#5285`). Uniform strict PPT
