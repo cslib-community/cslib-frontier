@@ -446,12 +446,12 @@ private theorem false_of_io_nondet_advice_decider_adviceDiagonal
   let eSc : State_c ↪ ℕ := (Fintype.equivFin State_c).toEmbedding.trans Fin.valEmbedding
   let d_c : Universal.Desc := Universal.desc eSc Universal.eBit tm_c
   let C_tm : ℕ := C_step + (c_chk + 2).size + 2
-  obtain ⟨c₁_nb, c₂_nb, s_nb, hdec_nb⟩ := hNBA
+  obtain ⟨c₁_nb, c₂_nb, hdec_nb⟩ := hNBA
   obtain ⟨g_nb, ⟨k_nb, State_nb, hfin_nb, tm_nb, htm_nb⟩, hg_nb⟩ :=
     decidableInTimeAndSpace_iff.mp hdec_nb
   have hnb_O : ComputableInO g_nb encNEXPBoundedAcceptanceInstance encBool
       (fun a => 2 ^ (encNEXPBoundedAcceptanceInstance a).length ^ a₀)
-      (fun a => s_nb (encNEXPBoundedAcceptanceInstance a).length) :=
+      (fun a => c₁_nb * 2 ^ (encNEXPBoundedAcceptanceInstance a).length ^ a₀ + c₂_nb) :=
     ⟨max c₁_nb c₂_nb + 1, ⟨k_nb, State_nb, hfin_nb, tm_nb, fun a =>
       ⟨(htm_nb a).1,
         (htm_nb a).2.1.mono (by
@@ -1571,7 +1571,8 @@ private theorem exists_mem_NEXP_notMem_NC_of_ioSubexpNondetCAPP {k : ℕ} (hk : 
     exists_ma_bucket_setup_of_NEXP_subset_PPoly fun L hL =>
       mem_PPolyOn_encBits_iff.mpr (NC_subset_PPoly k (hAll L hL))
   obtain ⟨cE, sE_raw, hsE_poly, hU_NC⟩ :=
-    hAll circuitEvalLanguage (EXP_subset_NEXP (E_subset_EXP (P_subset_E circuitEvalLanguage_mem_P)))
+    PolylogDepth.mem_iff.1 (hAll circuitEvalLanguage
+      (EXP_subset_NEXP (E_subset_EXP (P_subset_E circuitEvalLanguage_mem_P))))
   obtain ⟨CE, dE, hsE_le⟩ := polynomiallyBounded_iff_le.mp hsE_poly
   let sE_fn (N : ℕ) : ℕ := CE * (N + 1) ^ dE
   let dE_fn (N : ℕ) : ℕ := cE * (Nat.log 2 N + 1) ^ k
