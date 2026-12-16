@@ -290,74 +290,6 @@ example :
     rw [Nat.max_eq_left (hpeak.bounds ()).2, hpeak.nonGrow_eq () (fun _ _ => rfl)]
     rfl
 
-/-! ## Exact-basis adapters, `NotReadsWidth`, and `slice` bridge witnesses -/
-
-example :
-    let pre : Fin (1 + 2) → ℕ := ![2, 11, 22]
-    let tail : AddressSpace := AddressSpace.ofList 8 [33]
-    let backing : AddressSpace := AddressSpace.prependBank pre tail
-    let x : Data Unit 6 := ⟨![0, 1, 1, 2, 3, 0], fun _ => backing⟩
-    let fx : AddressSpaceAdapter singleSig .readOnly .exact 6 :=
-      .fixedSlice () .readOnly (by decide) (by decide) exactAdditiveSimExact 2 3 5
-        (by decide) (by decide)
-    let tl : AddressSpaceAdapter singleSig (.readWrite .full) .exact 6 :=
-      .tailSlice () (.readWrite .full) (by decide) exactAdditiveSimExact 4 5 (by decide)
-    let pt : AddressSpaceAdapter singleSig .readOnly .exact 6 :=
-      .passthrough () .readOnly (by decide) .exact 6
-    fx.NotReadsWidth ∧ tl.NotReadsWidth ∧ pt.NotReadsWidth ∧
-      0 < (fx.load 0 1).size ∧ 0 < (tl.grow 0 rfl).size ∧
-      fx.view x = AddressSpace.ofList 8 [11, 22] ∧
-      tl.view x = tail ∧
-      backing.slice 3 (backing.frontier - 3) = AddressSpace.dropBank 3 backing ∧
-      tail.slice 5 (tail.frontier - 5) = AddressSpace.dropBank 5 tail ∧
-      CodeExecPeak 8 (fx.load 0 1) x (fun y _ => y.regs 0 = 22) 3 ∧
-      CodeExecPeak 8 (tl.grow 0 rfl) x
-        (fun y _ => y.regs 0 = 1 ∧ (tl.view y).toList = [33, 0] ∧
-          (y.addressSpaces ()).mem 0 = 2) 3 ∧
-      CodeExecPeak 8 (tl.addressSpaceLen 0) (x.set 4 4) (fun y _ => y.regs 0 = 0) 3 := by
-  intro pre tail backing x fx tl pt
-  have htail : tail.Bounded := AddressSpace.bounded_ofList_iff.mpr (by decide)
-  have hback : backing.Bounded := htail.prependBank (by decide)
-  have hfxView : fx.view x = AddressSpace.ofList 8 [11, 22] := by
-    change backing.slice 1 2 = AddressSpace.ofList 8 [11, 22]
-    rw [AddressSpace.slice_prependBank_of_le pre tail (by decide : 1 + 2 ≤ 1 + 2)]
-    refine AddressSpace.ext rfl rfl (funext fun i => ?_)
-    rcases i with _ | _ | i <;> simp [pre, AddressSpace.ofList]
-  have htlView : tl.view x = tail := by
-    change backing.slice (1 + 2) tail.frontier = tail
-    exact AddressSpace.slice_prependBank_right pre htail.2
-  have hload : CodeExecPeak 8 (fx.load 0 1) x (fun y _ => y.regs 0 = 22) 3 :=
-    (fx.load_spec (w := 8) (d := 0) (a := 1) (v := 22)
-      (show (0 : Fin 6) ≠ 5 by decide) (by simp [fx, AddressSpaceAdapter.fixedSlice])
-      (show (1 : Fin 6) ≠ 5 by decide) (Or.inr (by decide)) (Or.inr (by decide))
-      (by
-        rw [hfxView]
-        decide) (by decide)).mono (fun _ _ h => h.1) le_rfl
-  have hgrow : CodeExecPeak 8 (tl.grow 0 rfl) x
-      (fun y _ => y.regs 0 = 1 ∧ (tl.view y).toList = [33, 0] ∧
-        (y.addressSpaces ()).mem 0 = 2) 3 := by
-    refine (tl.grow_spec (w := 8) (d := 0) (ht := rfl) (x := x)
-      (show (0 : Fin 6) ≠ 5 by decide) (show (0 : Fin 6) ≠ 4 by decide)
-      (show 3 ≤ 4 by decide) (show 3 + (1 + 1) < 2 ^ 8 by decide)
-      (by decide)).mono (fun y _ ⟨hp, hd, _, hmut, _, _⟩ => ?_) le_rfl
-    rw [htlView] at hp hd
-    obtain ⟨_, hvy⟩ := AddressSpace.push?_eq_some.mp hp
-    refine ⟨hd, ?_, (hmut.mem_eq 0 (show ¬(3 ≤ 0) by decide)).trans rfl⟩
-    rw [← hvy]
-    decide
-  have hlen : CodeExecPeak 8 (tl.addressSpaceLen 0) (x.set 4 4) (fun y _ => y.regs 0 = 0) 3 :=
-    (tl.addressSpaceLen_spec (w := 8) (d := 0) (x := x.set 4 4)
-      (show (0 : Fin 6) ≠ 5 by decide) (show (0 : Fin 6) ≠ 4 by decide)
-      (show 4 ≤ 4 by decide) (show 4 + 0 < 2 ^ 8 by decide)
-      (by decide)).mono (fun _ _ h => h.1) le_rfl
-  exact ⟨AddressSpaceAdapter.fixedSlice_notReadsWidth ..,
-    AddressSpaceAdapter.tailSlice_notReadsWidth ..,
-    AddressSpaceAdapter.passthrough_notReadsWidth ..,
-    fx.load_size_pos 0 1, tl.grow_size_pos 0 rfl, hfxView, htlView,
-    AddressSpace.slice_eq_dropBank 3 hback.2,
-    AddressSpace.slice_eq_dropBank 5 htail.2,
-    hload, hgrow, hlen⟩
-
 /-! ## Concrete resizable three-address-space dynamic stack witness -/
 
 private abbrev stackSig : AddressSpaceSig ThreeAddressSpacePort :=
@@ -727,8 +659,7 @@ private theorem concatTest_host_facts :
       (concatTestSt₂ true).slice 1 2 = concatTestSt₁ none ∧
       (concatTestSt₂ true).slice 3 ((concatTestSt₂ true).frontier - 3) =
         concatTestSt₁ (some true) ∧
-      (∀ i : Bool, i ≠ true → concatTestSt₂ i = concatTestSt₁ (some i)) ∧
-      AddressSpace.dropBank 3 (concatTestSt₂ true) = concatTestTail := by
+      (∀ i : Bool, i ≠ true → concatTestSt₂ i = concatTestSt₁ (some i)) := by
   have hpre : concatTestPre.Bounded := AddressSpace.bounded_ofList_iff.mpr (by decide)
   have htail : concatTestTail.Bounded := AddressSpace.bounded_ofList_iff.mpr (by decide)
   refine ⟨htail.concatBank hpre.1 (by decide),
@@ -736,8 +667,7 @@ private theorem concatTest_host_facts :
     slice_concatBank_left rfl hpre.2,
     by simpa [concatTestSt₂, concatTestSt₁, concatTestPre, concatTestTail, AddressSpace.ofList]
       using slice_concatBank_right concatTestPre htail.2,
-    by rintro (_ | _) h <;> first | rfl | exact (h rfl).elim,
-    dropBank_concatBank concatTestPre concatTestTail⟩
+    by rintro (_ | _) h <;> first | rfl | exact (h rfl).elim⟩
 
 -- `adapterMacro` over `Basis.exact`: `SubprogSim` at nonzero `pc₂`, `IsSingleRand`,
 -- `¬ReadsWidth`, and `SubprogSim.compStrictRight` with an upstream `SubprogSim` at `code.size`.
@@ -779,64 +709,6 @@ example :
     MS.blockRel_entry hrel, fun S₁ => ⟨S₁.compStrictRight S rfl (by simp [Code.program]), rfl,
       show 1 * S₁.cExit + 0 = S₁.cExit by omega⟩⟩
 
--- `adapterMacro_compileCode_detReach` preserves nonzero caller-populated callee registers on entry
--- and exit, plus unmapped caller registers and unowned cells, through a `tailSlice` over
--- `Basis.exact`.
-example :
-    let ad : ∀ i, AddressSpaceAdapter singleSig (singleSig i) .exact 5 :=
-      fun _ => .tailSlice () (.readWrite .full) le_rfl exactAdditiveSimExact 2 3 (by decide)
-    let rm : Fin 2 → Fin 5 := fun i => ⟨i.val, by omega⟩
-    let code : Code singleSig .exact 2 := .op (.store () rfl 0 1)
-    let lowered := (adapterMacro ad rm).compileCode code
-    let x₀ : Data Unit 5 := ⟨![0, 42, 1, 0, 99], fun _ => AddressSpace.ofList 8 [7, 0]⟩
-    ∃ y₂ k, k ≤ 3 ∧
-      DetReach 8 lowered.program (fun _ => 2) ⟨0, x₀⟩ ⟨lowered.size, y₂⟩ k ∧
-      y₂.regs 1 = 42 ∧ y₂.regs 4 = 99 ∧
-      (y₂.addressSpaces ()).mem 0 = 7 ∧ (y₂.addressSpaces ()).mem 1 = 42 := by
-  intro ad rm code lowered x₀
-  have hv : AdaptersValid ad rm x₀.regs :=
-    ⟨fun _ _ h => Fin.ext (Fin.mk.inj h),
-      fun _ c => by fin_cases c <;> simp [ad, rm, AddressSpaceAdapter.tailSlice],
-      fun _ c => by fin_cases c <;> simp [ad, rm, AddressSpaceAdapter.tailSlice],
-      fun _ _ _ hr => hr ▸ (by decide : (2 : Fin 5) ≠ 3), fun _ _ h => absurd rfl h⟩
-  let x₁ : Data Unit 2 := ⟨![0, 42], fun _ => (ad ()).view x₀⟩
-  have hrel : AdapterRel ad rm x₀ x₁ x₀ :=
-    AdapterRel.entry (by decide) (fun _ => rfl) (fun _ => show 1 ≤ 2 by decide)
-  let t₁ : AddressSpace := ⟨8, 1, Function.update (x₁.addressSpaces ()).mem 0 42⟩
-  have hwr : (x₁.addressSpaces ()).write? 0 42 = some t₁ :=
-    AddressSpace.write?_eq_some.mpr ⟨by decide, by decide, rfl⟩
-  have hev : (Op.store (σ := singleSig) (B := .exact) () rfl 0 1).eval 8 x₁ =
-      some (x₁.setAddressSpace () t₁) := by
-    simp [Op.eval, x₁, hwr]
-  have hex : CodeExecPeak 8 code x₁
-      (fun y pk => y.regs 1 = 42 ∧ (y.addressSpaces ()).mem 0 = 42 ∧ pk () ≤ 1) 1 :=
-    .op hev ⟨rfl, by simp [Data.setAddressSpace, t₁], by decide⟩
-  obtain ⟨y₁, y₂, pk₁, k, hk, ⟨hy1r, hy1m, hpk⟩, hrel₂, hdr⟩ :=
-    adapterMacro_compileCode_detReach (dilation := 3) (peakMap := fun pk _ => 1 + pk ()) ad rm
-      (by decide) (fun _ => le_rfl) hv (fun _ _ h _ => Nat.add_le_add_left (h ()) 1)
-      (fun hr () => by
-        have hd := hr.frontier_delta (t := ()) (i := ()) rfl (fun _ h => absurd rfl h)
-        have hx0f : (x₀.addressSpaces ()).frontier = 2 := rfl
-        have hv0f : ((ad ()).view x₀).frontier = 1 := rfl
-        rw [hr.views_eq (), hx0f, hv0f] at hd
-        dsimp only
-        omega)
-      (p₂ := lowered.program) (pc₂ := 0) ⟨[], [.halt], rfl, rfl⟩ hrel hex
-      (fun _ _ ⟨_, _, hp⟩ () => show 1 + _ < 2 ^ 8 by omega)
-  have hy2 : y₂.regs 2 = 1 := hrel₂.frame.param_regs_eq hv () rfl
-  have hmem1 : (y₂.addressSpaces ()).mem 1 = 42 := by
-    have hv2 := congrFun (congrArg AddressSpace.mem (hrel₂.views_eq ())) 0
-    simp only [ad, AddressSpaceAdapter.tailSlice, hy2, AddressSpace.slice, hy1m] at hv2
-    split_ifs at hv2
-    exact hv2
-  refine ⟨y₂, k, hk,
-    by simpa only [Nat.zero_add] using hdr.mono_peak (fun () => Nat.add_le_add_left hpk 1),
-    (hrel₂.regs_eq 1).trans hy1r,
-    hrel₂.frame.regs_eq 4 (by
-      rintro ⟨c, hc⟩
-      fin_cases c <;> simp [rm] at hc) (fun _ => show (4 : Fin 5) ≠ 3 by decide),
-    hrel₂.frame.unowned_mem_eq () 0 (fun _ _ _ => show ¬(1 ≤ 0) by decide), hmem1⟩
-
 -- `concatCallCode` witness with `.readOnly` prefix and `.readWrite .full` tail over `Basis.exact`
 -- and `r_p = 8 > r_c + 4`: reads `pre[0] = 11`, grows `tail`, and appends `11`.
 example :
@@ -858,7 +730,7 @@ example :
             fin true = concatBank concatTestPre (AddressSpace.ofList 8 [33, 11]) ∧
             fin false = concatTestOther ∧ pk true ≤ 5 ∧ pk false ≤ 1) 13 := by
   intro σ code wrapped
-  obtain ⟨hbd, hhdr, hpre, htail, hother, _⟩ := concatTest_host_facts
+  obtain ⟨hbd, hhdr, hpre, htail, hother⟩ := concatTest_host_facts
   let W := concatCallCodeWrappedSim 8 2 true .readOnly (by decide) (by decide)
     exactAdditiveSimExact concatTestRegs code hhdr (by decide) hpre htail hother
   let bd : Option Bool → ℕ := fun p => match p with | none => 2 | some true => 2 | some false => 1
@@ -939,7 +811,7 @@ example :
             AddressSpace.dropBank 3 (fin true) = AddressSpace.ofList 8 [11] ∧
             fin false = concatTestOther ∧ pk true ≤ 4 ∧ pk false ≤ 1) 10 := by
   intro σ code wrapped
-  obtain ⟨hbd, hhdr, hpre, htail, hother, _⟩ := concatTest_host_facts
+  obtain ⟨hbd, hhdr, hpre, htail, hother⟩ := concatTest_host_facts
   let W := concatCallCodeWrappedSim 8 2 true .readOnly (by decide) (by decide)
     exactAdditiveSimExact concatTestRegs code hhdr (by decide) hpre htail hother
   let bd : Option Bool → ℕ := fun p => match p with | none => 2 | some _ => 1

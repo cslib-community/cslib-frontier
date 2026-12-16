@@ -28,7 +28,7 @@ strict (`q = 0`, `cExit = 0`) single-`rand` `SubprogSim` directly from
 `Cslib.WordRAM.AddressSpace.adapterMacroSound` and
 `Cslib.WordRAM.AddressSpace.adapterMacro_singleRand` using `CodeMacro.Sound.toSubprogSim`,
 `CodeMacro.Sound.blockRel_entry`, and `CodeMacro.Sound.toSubprogSim_isSingleRand`, or lift
-deterministic runs via `Cslib.WordRAM.AddressSpace.adapterMacro_compileCode_detReach`. Flat lowering
+deterministic runs via `CodeMacro.Sound.compileCode_detReach`. Flat lowering
 (`Cslib.WordRAM.AddressSpace.compileCall`) prepends a register-clearing prologue, delegates body
 lowering to `CodeMacro.compileProg`, and appends a trailing self-loop trap for out-of-bounds
 control flow, preserving `CallFrame` and `CallPeak` in `compileCall_sound`.
@@ -61,10 +61,8 @@ of `Cslib.DataStructure.StateTransitionSpec` and `Cslib.WordRAM.Resizable`.
 
 * `Cslib.WordRAM.AddressSpace.adapterMacro_singleRand`: single-`rand` lowering certificate for
   `adapterMacro` within `dilation` total steps.
-* `Cslib.WordRAM.AddressSpace.adapterMacro_compileCode_not_readsWidth`,
-  `Cslib.WordRAM.AddressSpace.adapterMacro_compileCode_detReach`: preservation of `¬Code.ReadsWidth`
-  and deterministic `CodeExecPeak`-to-`DetReach` transfer preserving `AdapterRel` (including callee
-  registers) for `(adapterMacro adapters regMap).compileCode`.
+* `Cslib.WordRAM.AddressSpace.adapterMacro_compileCode_not_readsWidth`: preservation of
+  `¬Code.ReadsWidth` for `(adapterMacro adapters regMap).compileCode`.
 * `Cslib.WordRAM.AddressSpace.length_compileCall`,
   `Cslib.WordRAM.AddressSpace.compileCall_sound`: exact instruction count emitted by `compileCall`
   and `HaltsPeak`-to-`HaltsPeak` simulation within `r_c + dilation * bound + contBound` steps
@@ -667,48 +665,6 @@ tight target peak bounds. -/
   condSound := .direct fun {cd _ x₂} hrel =>
     (Cond.holds_rename cd ⟨x₂.regs, fun _ => 0⟩).trans
       (iff_of_eq (congrArg (fun f => cd.Holds ⟨f, fun _ => 0⟩) (funext hrel.regs_eq)))
-
-/-- Lift a deterministic `CodeExecPeak` derivation of `code` through
-`(adapterMacro adapters regMap).compileCode` into a `DetReach` trace in any enclosing program `p₂`,
-preserving `AdapterRel` (including final callee registers) and bounding steps by `dilation * T`. -/
-theorem adapterMacro_compileCode_detReach {ι_c ι_p : Type*} [DecidableEq ι_c] [DecidableEq ι_p]
-    {σ_c : AddressSpaceSig ι_c} {σ_p : AddressSpaceSig ι_p} {B : Basis}
-    {r_c r_p w pc₂ T dilation : ℕ}
-    (adapters : ∀ i, AddressSpaceAdapter σ_p (σ_c i) B r_p) (regMap : Fin r_c → Fin r_p)
-    {code : Code σ_c B r_c} {p₂ : Program σ_p B r_p}
-    {x₀ x₂ : Data ι_p r_p} {x₁ : Data ι_c r_c}
-    {post : Data ι_c r_c → (ι_c → ℕ) → Prop} {peakMap : (ι_c → ℕ) → (ι_p → ℕ)}
-    (hdil : 1 ≤ dilation) (hsteps : ∀ i, (adapters i).maxSteps ≤ dilation)
-    (hvalid : AdaptersValid adapters regMap x₀.regs)
-    (hpm_mono : Monotone peakMap)
-    (hpm : ∀ {u₁ u₂}, AdapterRel adapters regMap x₀ u₁ u₂ →
-      (fun t => (u₂.addressSpaces t).frontier) ≤
-        peakMap (fun i => (u₁.addressSpaces i).frontier))
-    (hp₂ : Contains p₂ pc₂ (((adapterMacro adapters regMap).compileCode code).assemble pc₂))
-    (hrel : AdapterRel adapters regMap x₀ x₁ x₂)
-    (hexec : CodeExecPeak w code x₁ post T)
-    (hhr : ∀ y₁ pk₁, post y₁ pk₁ → ∀ i, (adapters i).headroom w x₀.regs (pk₁ i)) :
-    ∃ y₁ y₂ pk₁ k, k ≤ dilation * T ∧ post y₁ pk₁ ∧
-      AdapterRel adapters regMap x₀ y₁ y₂ ∧
-      DetReach w p₂ (peakMap pk₁) ⟨pc₂, x₂⟩
-        ⟨pc₂ + ((adapterMacro adapters regMap).compileCode code).size, y₂⟩ k := by
-  obtain ⟨y₁, pk₁, k₁, hk₁, _, hpost, hdr₁⟩ :=
-    DetReach.of_codeExecPeak (p := code.program) (pc := 0) hexec ⟨[], [.halt], rfl, rfl⟩
-  rw [Nat.zero_add] at hdr₁
-  let MS := adapterMacroSound adapters regMap x₀ w dilation hdil hsteps hvalid peakMap hpm_mono hpm
-  let S := MS.toSubprogSim hp₂ (fun _ _ => trivial) (fun _ _ _ => trivial)
-  have hentry : S.Rel ⟨0, x₁⟩ ⟨pc₂, x₂⟩ := MS.blockRel_entry hrel
-  have hok : S.peakOk pk₁ := hhr y₁ pk₁ hpost
-  obtain ⟨s₂', k₂, _, hk₂, hdr₂, hrel'⟩ := S.toStepSimCore.lift_detReach hdr₁ hentry hok
-  have hhalt : step w code.program ⟨code.size, y₁⟩ = .halt y₁.addressSpaces := by
-    simp [step, Code.program]
-  obtain ⟨y₂, k₃, hk₃, hdr₃, hexit⟩ :=
-    S.exit_step hrel' hhalt (S.peakOk_anti hdr₁.frontier_le_end hok)
-  have hk₃0 : k₃ = 0 := Nat.le_zero.mp hk₃
-  refine ⟨y₁, y₂, pk₁, k₂ + k₃, ?_, hpost, hexit,
-    hdr₂.trans (hdr₃.mono_peak (S.peakMap_mono hdr₁.frontier_le_end))⟩
-  rw [hk₃0, Nat.add_zero]
-  exact hk₂.trans (Nat.mul_le_mul_left dilation hk₁)
 
 /-- **Subroutine call soundness.** If `caller` embeds `compileCall adapters regMap callee entryPc`
 at `entryPc`, `adapters` and `regMap` satisfy `AdaptersValid`, each adapter starts satisfying `inv`,

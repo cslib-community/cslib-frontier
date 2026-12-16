@@ -3788,6 +3788,7 @@ public import CslibFrontier.MachineLearning.PACLearning.HausslerPacking
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Binarize
 public import CslibFrontier.Computability.Circuit.Complexity
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment
+public import CslibFrontier.Computability.WordRAM.AddressSpace.ExactAdditive
 public import CslibFrontier.Computability.PCP.TwoProverGame.ProjectiveAgreement
 public import CslibFrontier.Foundations.Combinatorics.Digraph.Connectivity
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.ParityComposition

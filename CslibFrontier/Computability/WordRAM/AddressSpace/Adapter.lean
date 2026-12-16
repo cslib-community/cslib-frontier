@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Program.Assemble
+public import CslibFrontier.Computability.WordRAM.AddressSpace.ExactAdditive
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Structured
 public import CslibFrontier.Computability.WordRAM.RegisterReduce.ExactAdditive
 
@@ -54,8 +55,6 @@ This module is original infrastructure for tracking issue `#13293` and stays ind
   `Cslib.WordRAM.AddressSpace.AddressSpaceAdapter.fixedSlice`,
   `Cslib.WordRAM.AddressSpace.AddressSpaceAdapter.tailSlice`: built-in verbatim, fixed-slice, and
   resizable-tail adapters.
-* `Cslib.WordRAM.AddressSpace.exactAddOp`: simulated exact addition instruction for any basis
-  simulating `exactAdditive` (with `eval_exactAddOp`).
 
 ## Main results
 
@@ -296,22 +295,6 @@ private theorem slice_pop? {bank bank' t' : AddressSpace} {base : ℕ}
       · simp [show ¬ j < bank.frontier - 1 - base by omega,
           show ¬ j < bank.frontier - base by omega, hne]
 
-local macro "mapAddBinOp" φ:term:arg op:term:arg d:term:arg a:term:arg b:term:arg : term =>
-  `((Op.alu (B := exactAdditive) ⟨.bin $op, by decide⟩ $d ![$a, $b]).mapSimulates $φ)
-
-/-- Simulated exact addition instruction `d ← a + b` in any basis simulating `exactAdditive`. -/
-@[expose] def exactAddOp {ι : Type*} {σ : AddressSpaceSig ι} {B : Basis} {r : ℕ}
-    (φ : exactAdditive.Simulates B) (d a b : Fin r) : Op σ B r :=
-  mapAddBinOp φ .add d a b
-
-/-- Evaluate `exactAddOp` when `x.regs a + x.regs b` fits in `w` bits. -/
-theorem eval_exactAddOp {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι} {B : Basis}
-    {r w : ℕ} (φ : exactAdditive.Simulates B) {d a b : Fin r} {x : Data ι r}
-    (hfit : Fits w (x.regs a + x.regs b)) :
-    (exactAddOp (σ := σ) φ d a b).eval w x = some (x.set d (x.regs a + x.regs b)) :=
-  Op.eval_mapSimulates_of_some φ <| by
-    simp [Op.eval, exactAdditive, Basis.restrict, StandardOp.evalExact, Data.put, hfit]
-
 local macro "oobFaultCode" tmp:term:arg target:term:arg : term =>
   `(.seq (.op (.addressSpaceLen $tmp $target)) (.op (.load $tmp $target $tmp)))
 
@@ -471,14 +454,6 @@ private theorem mutatesOnly_pop {target : ι_p}
     simp [hbank, Function.update_of_ne hne]
   · simp only [hbank, Function.update_self] at hj
     exact hsuf j (by omega)
-
-private theorem eval_tailSub (φ : exactAdditive.Simulates B) {d base : Fin r_p}
-    {x : Data ι_p r_p} {f b : ℕ} (hd : x.regs d = f) (hb : x.regs base = b) (hle : b ≤ f)
-    (hfit : f - b < 2 ^ w) :
-    (mapAddBinOp φ .sub d d base : Op σ_p B r_p).eval w x = some (x.set d (f - b)) :=
-  Op.eval_mapSimulates_of_some φ <| by
-    simp [Op.eval, exactAdditive, Basis.restrict, StandardOp.evalExact, Data.put, hd, hb, hle, hfit,
-      Fits]
 
 private theorem exec_two {o₁ o₂ : Op σ_p B r_p} {x y z : Data ι_p r_p}
     {post : Data ι_p r_p → Prop} (h₁ : o₁.eval w x = some y) (h₂ : o₂.eval w y = some z)
@@ -722,7 +697,7 @@ private theorem tailSlice_grow_spec {target : ι_p}
     (hd_p : d ∉ ({base} : Set (Fin r_p))) (hinv : x.regs base ≤ (x.addressSpaces target).frontier)
     (hh : Fits w (x.regs base + ((x.addressSpaces target).frontier - x.regs base + 1))) :
     CodeExecPeak w (σ := σ_p)
-      (.seq (.op (.grow d target hgrow)) (.op (mapAddBinOp φ .sub d d base))) x
+      (.seq (.op (.grow d target hgrow)) (.op (exactSubOp φ d d base))) x
       (fun y pk =>
         ((x.addressSpaces target).slice (x.regs base)
           ((x.addressSpaces target).frontier - x.regs base)).push? 0 =
@@ -741,9 +716,10 @@ private theorem tailSlice_grow_spec {target : ι_p}
   have hp := (AddressSpace.push?_eq_some (t := x.addressSpaces target)).mpr ⟨fits_zero _, rfl⟩
   obtain ⟨t', hsp, hview⟩ := slice_push? hinv hp
   have hbd1 : x1.regs base = x.regs base := by simp [hx1, Data.set, Data.setAddressSpace, hbd]
-  have hsub := eval_tailSub (σ_p := σ_p) (w := w) φ (d := d) (base := base) (x := x1)
-    (f := (x.addressSpaces target).frontier) (b := x.regs base) (by simp [hx1, Data.set]) hbd1
-    hinv (by omega)
+  have hd1 : x1.regs d = (x.addressSpaces target).frontier := by simp [hx1, Data.set]
+  have hsub := eval_exactSubOp (σ := σ_p) (w := w) φ (d := d) (a := d) (b := base) (x := x1)
+    (by omega) (show x1.regs d - x1.regs base < 2 ^ w by omega)
+  rw [hd1, hbd1] at hsub
   have hbd2 : (x1.set d ((x.addressSpaces target).frontier - x.regs base)).regs base =
       x.regs base := by
     simp [Data.set, Function.update_of_ne hbd, hbd1]
@@ -815,7 +791,7 @@ private theorem tailSlice_addressSpaceLen_spec {target : ι_p} (φ : exactAdditi
     (hinv : x.regs base ≤ (x.addressSpaces target).frontier)
     (hh : Fits w (x.regs base + ((x.addressSpaces target).frontier - x.regs base))) :
     CodeExecPeak w (σ := σ_p)
-      (.seq (.op (.addressSpaceLen d target)) (.op (mapAddBinOp φ .sub d d base))) x
+      (.seq (.op (.addressSpaceLen d target)) (.op (exactSubOp φ d d base))) x
       (fun y pk => y.regs d = (x.addressSpaces target).frontier - x.regs base ∧
         y.addressSpaces = x.addressSpaces ∧
         (∀ r, r ≠ d → r ∉ ({tmp} : Set (Fin r_p)) → y.regs r = x.regs r) ∧
@@ -824,9 +800,11 @@ private theorem tailSlice_addressSpaceLen_spec {target : ι_p} (φ : exactAdditi
   have hfitF : Fits w (x.addressSpaces target).frontier := Nat.lt_of_le_of_lt (by omega) hh
   have hbd : base ≠ d := fun h => hd_p (h ▸ rfl)
   let x1 := x.set d (x.addressSpaces target).frontier
-  have hsub := eval_tailSub (σ_p := σ_p) (w := w) φ (d := d) (base := base) (x := x1)
-    (f := (x.addressSpaces target).frontier) (b := x.regs base) (by simp [x1, Data.set])
-    (by simp [x1, Data.set, hbd]) hinv (by omega)
+  have hd1 : x1.regs d = (x.addressSpaces target).frontier := by simp [x1, Data.set]
+  have hbd1 : x1.regs base = x.regs base := by simp [x1, Data.set, hbd]
+  have hsub := eval_exactSubOp (σ := σ_p) (w := w) φ (d := d) (a := d) (b := base) (x := x1)
+    (by omega) (show x1.regs d - x1.regs base < 2 ^ w by omega)
+  rw [hd1, hbd1] at hsub
   have hlenEv : (Op.addressSpaceLen (σ := σ_p) (B := B) d target).eval w x = some x1 :=
     Data.put_eq_some.mpr ⟨hfitF, rfl⟩
   refine (exec_two (post := fun y => y.regs d = (x.addressSpaces target).frontier - x.regs base ∧
@@ -975,13 +953,13 @@ out-of-bounds read on `target` if the tail is empty (or faulting earlier at
     .seq (.op (exactAddOp φ tmp base a)) (.op (.store target (hwrite ht) tmp s))
   grow d ht :=
     let ⟨_, hgrow, _⟩ := hcompat
-    .seq (.op (.grow d target (hgrow ht))) (.op (mapAddBinOp φ .sub d d base))
+    .seq (.op (.grow d target (hgrow ht))) (.op (exactSubOp φ d d base))
   shrink ht :=
     let ⟨_, _, hshrink⟩ := hcompat
     .seq (.op (.addressSpaceLen tmp target))
       (.branch (.lt base tmp) (.op (.shrink target (hshrink ht))) (.op (.load tmp target tmp)))
   addressSpaceLen d :=
-    .seq (.op (.addressSpaceLen d target)) (.op (mapAddBinOp φ .sub d d base))
+    .seq (.op (.addressSpaceLen d target)) (.op (exactSubOp φ d d base))
   addressSpaceWidth d := .op (.addressSpaceWidth d target)
   load_size_pos _ _ := Nat.succ_pos _
   store_size_pos _ _ _ := Nat.succ_pos _
@@ -1057,11 +1035,11 @@ theorem tailSlice_notReadsWidth {ι_p : Type*} [DecidableEq ι_p] {σ_p : Addres
     simpa [tailSlice, exactAddOp, Op.mapSimulates, Op.ReadsWidth] using
       not_readsWidth_exactAdditive φ ⟨.bin .add, by decide⟩
   grow _ _ := by
-    simpa [tailSlice, Op.mapSimulates, Op.ReadsWidth] using
+    simpa [tailSlice, exactSubOp, Op.mapSimulates, Op.ReadsWidth] using
       not_readsWidth_exactAdditive φ ⟨.bin .sub, by decide⟩
   shrink _ := by simp [tailSlice, Op.ReadsWidth]
   addressSpaceLen _ := by
-    simpa [tailSlice, Op.mapSimulates, Op.ReadsWidth] using
+    simpa [tailSlice, exactSubOp, Op.mapSimulates, Op.ReadsWidth] using
       not_readsWidth_exactAdditive φ ⟨.bin .sub, by decide⟩
   addressSpaceWidth _ := by simp [tailSlice, Op.ReadsWidth]
 

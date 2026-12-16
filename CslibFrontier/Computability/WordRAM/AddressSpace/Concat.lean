@@ -924,8 +924,7 @@ theorem concatInitPrefix_detReach {ι : Type*} [DecidableEq ι] {σ : AddressSpa
     fun pk t => if t = tHost then 1 + pk () else (x.addressSpaces t).frontier
   have hpMid := contains_seq_right hp₂
   obtain ⟨y₁, y₂, pkb, k₂, hk₂, ⟨hy₁h, hy₁r, hpkb⟩, hrel₂, hdr₂⟩ :=
-    adapterMacro_compileCode_detReach (dilation := 3) (peakMap := pkMap) tailAd regs.regMap
-      (by decide) (fun _ => le_rfl) hvalid
+    (adapterMacroSound tailAd regs.regMap x₁ w 3 (by decide) (fun _ => le_rfl) hvalid pkMap
       (fun _ _ hfg t => by by_cases hte : t = tHost <;> simp [pkMap, hte, hfg ()])
       (fun hr t => by
         by_cases hte : t = tHost
@@ -936,11 +935,12 @@ theorem concatInitPrefix_detReach {ι : Type*} [DecidableEq ι] {σ : AddressSpa
           simp only [pkMap, ↓reduceIte]
           omega
         · simp [pkMap, hte, hr.frame.untouched_addressSpaces t (fun _ _ h => hte h.symm),
-            hx₁o t hte])
-      hpMid.append_left hrel₁ hbuild
+            hx₁o t hte])).compileCode_detReach
+      hpMid.append_left (fun _ _ => trivial) hrel₁ hbuild
       (fun _ pk ⟨_, _, hp⟩ () => by
         simpa [tailAd, AddressSpaceAdapter.tailSlice, hx₁1] using
           (show Fits w (1 + pk ()) by fits))
+  dsimp only [adapterMacroSound] at hk₂ hdr₂
   obtain ⟨hy₂1, hy₂fr, hslice⟩ := htail hrel₂
   have hy₂T : y₂.regs regs.rTail = 0 :=
     (hrel₂.frame.regs_eq _ (fun ⟨c, hc⟩ => (regs.regMap_ne_all c).2.2.1 hc)
