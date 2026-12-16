@@ -23,7 +23,8 @@ certificates for `fAuthGMWBounded`, `maliciousGMWAuthHybrid`, and `maliciousGMWA
 `fAuthGMWBounded` is introduced alongside `fAuthGMW` because `AuthGMWState n` stores uncountable
 `ℕ → Option Bool` wire tables and therefore cannot carry a `WordCodec`; only step-level coupling
 (`toAuthState_empty`, `toAuthState_stepInput`, `toAuthState_stepBackdoor`) is proved here, while
-full `exec` equivalence, `PPTCertificate` packaging, and UC realization remain open under `#1212`.
+full `exec` equivalence, `PPTCertificate` packaging, and fixed-circuit UC realization are in
+`MaliciousGMW.Certificates` and `MaliciousGMW.Realize`.
 
 ## Model boundary
 
@@ -54,6 +55,9 @@ state codecs scale with `Nat.card _`. No equivalence with interactive Turing mac
   `Cslib.Crypto.Protocols.UC.maliciousGMWAuthHybrid_handle_isOraclePPT`,
   `Cslib.Crypto.Protocols.UC.maliciousGMWAuthSim_handle_isOraclePPT`: lowered word-step strict-PPT
   certificates.
+* `Cslib.Crypto.Protocols.UC.wordStep_pure_of_narrow_isPPT`: strict-PPT certificate for a pure
+  finite-state word step that reads its query through a finite polynomial-time tag, shared by the
+  `fAuthGMWBounded` steps here and the `fsfe` steps in `MaliciousGMW.Certificates`.
 
 ## References
 
@@ -492,7 +496,13 @@ private theorem onBackdoor_unnarrow_eq {n M : ℕ} {a : AuthGMWState n} (hcap : 
     by_cases hw : w < M <;> simp [hw, evalNarrowNat_of_lt, narrowNat_lt_iff]
   | abort => rfl
 
-private theorem wordStep_pure_of_narrow_isPPT {Q R S QT : Type}
+/-- A pure finite-state word step is strict PPT under the `noncomputable` unary-rank
+`Decoder.finite S` state codec whenever it depends on the query only through a finite tag
+`narrowQ q` that is polynomial-time computable from the query word (`hnarrow`, `heq`); a finite
+query type takes `narrowQ = unnarrowQ = id`. The step table is a fixed
+`ComputableInPolyTime.of_finite` witness, so the certificate is not uniform in `Nat.card QT` or
+`Nat.card S` (`#5285`). -/
+theorem wordStep_pure_of_narrow_isPPT {Q R S QT : Type}
     [Finite S] [Nonempty S] [Finite QT] {encQT : QT ↪ List Bool}
     (port : WordPort Q R) (narrowQ : Q → QT) (unnarrowQ : QT → Q)
     (step : Q → S → R × S)
