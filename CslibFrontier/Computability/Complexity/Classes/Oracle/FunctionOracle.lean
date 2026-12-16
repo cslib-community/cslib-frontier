@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 public import CslibFrontier.Computability.Probabilistic.Oracle
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Tactic.PolyTime
 
@@ -37,7 +36,8 @@ substitution (`Cslib.Probability.IsOraclePPTOn.interpret_preprocess_open`) repla
 * `Cslib.Complexity.NPWithFunctionOracle`: nondeterministic polynomial time with replies that are
   words.
 * `Cslib.Complexity.canonicalFunctionOracle`: canonical word-returning oracle answering canonical
-  inputs and rejecting malformed words with `[]`.
+  inputs and returning `[]` on non-canonical words (colliding with `encγ (f b)` whenever
+  `[] ∈ Set.range encγ`, e.g. `encNat 0 = []`).
 
 ## Main results
 
@@ -128,20 +128,18 @@ theorem NPWithFunctionOracle_subset_NPWithOracle {α : Type} {A : Set (List Bool
 
 /-! ### Canonical word-returning function oracles and simulation of `P^O` -/
 
-open _root_.Turing.MultiTapeTM in
 /-- Canonical word-returning oracle for `f : β → γ`: canonical encodings `encβ b` are answered
-with `encγ (f b)`, and non-canonical words are rejected with `[]`. -/
-@[expose] def canonicalFunctionOracle {β γ : Type} {encβ : β ↪ List Bool}
+with `encγ (f b)`, and non-canonical words return `[]` (which collides with `encγ (f b)` whenever
+`[] ∈ Set.range encγ`, e.g. `encNat 0 = []`). -/
+def canonicalFunctionOracle {β γ : Type} {encβ : β ↪ List Bool}
     (decβ : Decoder encβ) (f : β → γ) (encγ : γ ↪ List Bool) (w : List Bool) : List Bool :=
   if encβ (decβ.decode w) = w then encγ (f (decβ.decode w)) else []
 
-open _root_.Turing.MultiTapeTM in
 @[simp] theorem canonicalFunctionOracle_enc {β γ : Type} {encβ : β ↪ List Bool}
     (decβ : Decoder encβ) (f : β → γ) (encγ : γ ↪ List Bool) (b : β) :
     canonicalFunctionOracle decβ f encγ (encβ b) = encγ (f b) := by
   simp [canonicalFunctionOracle, decβ.decode_enc]
 
-open _root_.Turing.MultiTapeTM in
 theorem canonicalFunctionOracle_nonCanonical {β γ : Type} {encβ : β ↪ List Bool}
     (decβ : Decoder encβ) (f : β → γ) (encγ : γ ↪ List Bool) {w : List Bool}
     (hw : ∀ b, encβ b ≠ w) : canonicalFunctionOracle decβ f encγ w = [] := by
@@ -150,7 +148,6 @@ theorem canonicalFunctionOracle_nonCanonical {β γ : Type} {encβ : β ↪ List
   · exact (hw _ h).elim
   · rfl
 
-open _root_.Turing.MultiTapeTM in
 /-- Any word-returning oracle `V` that agrees with `f : β → γ` on canonical encodings `encβ b`
 and with a polynomial-time fallback on non-canonical words is computable in polynomial time
 relative to any oracle `A` that computes `f` in polynomial time. -/
@@ -168,7 +165,7 @@ theorem ComputableInPolyTimeWithOracle.of_agreeOnCanonical {β γ : Type} {A : S
     (hf.preprocess decβ.computableInPolyTime).map
       (ComputableInPolyTime.of_eq (f := encγ) fun _ => rfl)
   have henc : ComputableInPolyTime (fun w => encβ (decβ.decode w)) encBits encBits :=
-    (ComputableInPolyTime.of_eq (f := encβ) fun _ => rfl).comp decβ.computableInPolyTime
+    decβ.computableInPolyTime.encoding_comp
   have hpost : ComputableInPolyTime
       (fun p : List Bool × List Bool => if decide (encβ (decβ.decode p.1) = p.1) then p.2 else
         fallback p.1) (encProd encBits encBits) encBits := by
@@ -184,7 +181,6 @@ theorem ComputableInPolyTimeWithOracle.of_agreeOnCanonical {β γ : Type} {A : S
   exact hEq ▸ hval.map_with
     (g := fun w y => if decide (encβ (decβ.decode w) = w) then y else fallback w) hpost
 
-open _root_.Turing.MultiTapeTM in
 /-- The canonical word-returning oracle for an `FP^A` function is computable in polynomial time
 relative to `A`. -/
 theorem ComputableInPolyTimeWithOracle.canonicalFunctionOracle {β γ : Type}
@@ -213,14 +209,32 @@ theorem PWithOracle_subset_PWithFunctionOracle {α : Type} {O : Set (List Bool)}
     PWithOracle O enc ⊆ PWithFunctionOracle V enc := by
   classical
   rintro L ⟨f, hf, hL⟩
+  obtain ⟨inner, hinner, hinner_eq⟩ := hf
   obtain ⟨prog, hprog, hO_eq⟩ := hO
-  have hhandler : ∀ w, OracleComp.interpret (m := Id) (fun q => V q.2) (prog w) =
-      decide (w ∈ O) := fun w => by
-    rw [Bool.eq_iff_iff, decide_eq_true_iff]
-    exact (hO_eq w).symm
-  obtain ⟨outer, houter, heq⟩ :=
-    exists_wordProgram_of_computableInPolyTimeWithOracle hf hprog (fun q => V q.2) hhandler
-  exact ⟨outer, houter, fun a => (hL a).trans (by rw [heq])⟩
+  refine ⟨fun a => OracleComp.interpret (fun q => encBool <$> prog q.2) (inner a), ?_, fun a => ?_⟩
+  · have hprog_enc : IsOraclePPTOn encBits encBits
+        (fun w => OracleComp.interpret ProbOracleComp.query (encBool <$> prog w)) := by
+      simpa only [OracleComp.interpret_map] using IsOraclePPTOn.iff_encoded.1 hprog
+    have hhandler : IsOraclePPTOn (encStatelessHandlerCall enc encUnit) encBits
+        fun p : α × (Unit × List Bool) =>
+          OracleComp.interpret ProbOracleComp.query (encBool <$> prog p.2.2) :=
+      hprog_enc.preprocess (by polytime)
+    simpa only [id, OracleComp.interpret_interpret, ProbOracleComp.interpret_query] using
+      hinner.isOraclePPTOn.interpret_preprocess_open (operationEncoding := encUnit)
+        (handler := fun _ q => OracleComp.interpret ProbOracleComp.query (encBool <$> prog q.2))
+        (prepare := id) .id' hhandler
+  · have hstep : (fun q : Unit × List Bool =>
+        OracleComp.interpret (m := Id) (fun q' => V q'.2) (encBool <$> prog q.2)) =
+        languageOracle O := funext fun q => by
+      rw [OracleComp.interpret_map, languageOracle_apply]
+      change encBool (OracleComp.interpret (m := Id) (fun q' => V q'.2) (prog q.2)) =
+        [decide (q.2 ∈ O)]
+      rw [encBool_apply]
+      congr 1
+      rw [Bool.eq_iff_iff, decide_eq_true_iff]
+      exact (hO_eq q.2).symm
+    rw [OracleComp.interpret_interpret, hstep, hinner_eq a]
+    exact hL a
 
 /-- If an oracle language `O` is decided in polynomial time using a word-returning function oracle
 `V`, then `NP^O ⊆ NP^V`. -/

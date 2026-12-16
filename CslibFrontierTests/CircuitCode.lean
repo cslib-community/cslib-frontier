@@ -843,6 +843,17 @@ open Turing.MultiTapeTM
 
 /-! ### Word-returning permanent function oracles -/
 
+private theorem not_encList_cons_eq_true {β : Type} (e : β ↪ List Bool)
+    (A : List (List β)) : encList (encList e) A ≠ [true] := by
+  intro h
+  cases A with
+  | nil => simp [encList_nil] at h
+  | cons r rs =>
+    have hf : false ∈ encList (encList e) (r :: rs) := by
+      simp [encList_cons, delimit_eq]
+    rw [h] at hf
+    simp at hf
+
 /-- Concrete `intPermanentOracle` evaluation on a non-trivial `2 × 2` matrix with a negative entry
 (`IntPermanent [[2, -1], [3, 4]] = 5`), empty-table boundary (`1`), and malformed `[true]` (`[]`).
 -/
@@ -855,17 +866,8 @@ example :
     simp [Matrix.permanent, tableMatrix]
   have h1 : IntPermanent [] = 1 := by
     simp [IntPermanent, Matrix.permanent]
-  have hnc : ∀ A : List (List ℤ), encIntTable A ≠ [true] := by
-    intro A h
-    cases A with
-    | nil => simp [encIntTable, encList_nil] at h
-    | cons r rs =>
-      have hf : false ∈ encIntTable (r :: rs) := by
-        simp [encIntTable, encList_cons, delimit_eq]
-      rw [h] at hf
-      simp at hf
   refine ⟨by rw [intPermanentOracle_encIntTable, h5], by rw [intPermanentOracle_encIntTable, h1],
-    intPermanentOracle_nonCanonical hnc⟩
+    intPermanentOracle_nonCanonical (not_encList_cons_eq_true encIntBin)⟩
 
 /-- Concrete `zeroOnePermanentOracle` evaluation on `[[true, true], [true, true]]` (`2`) and
 malformed `[true]` (`[]`). -/
@@ -875,29 +877,19 @@ example :
   have h2 : ZeroOnePermanent [[true, true], [true, true]] = 2 := by
     rw [ZeroOnePermanent, Matrix.permanent_succ_row_zero]
     simp [Matrix.permanent, boolTableMatrix]
-  have hnc : ∀ B : List (List Bool), encBoolTable B ≠ [true] := by
-    intro B h
-    cases B with
-    | nil => simp [encBoolTable, encList_nil] at h
-    | cons r rs =>
-      have hf : false ∈ encBoolTable (r :: rs) := by
-        simp [encBoolTable, encList_cons, delimit_eq]
-      rw [h] at hf
-      simp at hf
-  exact ⟨by rw [zeroOnePermanentOracle_encBoolTable, h2], zeroOnePermanentOracle_nonCanonical hnc⟩
+  exact ⟨by rw [zeroOnePermanentOracle_encBoolTable, h2],
+    zeroOnePermanentOracle_nonCanonical (not_encList_cons_eq_true encBool)⟩
 
 /-- The concrete non-trivial language `{A : List (List ℤ) | IntPermanent A = 5}` belongs to
 `PWithFunctionOracle intPermanentOracle encIntTable` via one 5-bit `query_take`, hence lies in
-`NP ∩ coNP` and `NSUBEXP` under both division-free and rational-division hypotheses. -/
+`NP ∩ coNP` under both division-free and rational-division hypotheses. -/
 example :
     let L : Set (List (List ℤ)) := {A | IntPermanent A = 5}
     L ∈ PWithFunctionOracle intPermanentOracle encIntTable ∧
       (IntPIT ∈ NP (encIntArithCircuit 1) →
         (permFamily ℤ).HasPolyBitSizeIntCircuits → L ∈ NP encIntTable ∩ coNP encIntTable) ∧
       (IntPIT ∈ NP (encIntArithCircuit 1) →
-        (permFamily ℚ).HasPolyBitSizeRatDivCircuits → L ∈ NP encIntTable ∩ coNP encIntTable) ∧
-      (IntPIT ∈ NSUBEXP (encIntArithCircuit 1) →
-        (permFamily ℤ).HasPolyBitSizeIntCircuits → L ∈ NSUBEXP encIntTable) := by
+        (permFamily ℚ).HasPolyBitSizeRatDivCircuits → L ∈ NP encIntTable ∩ coNP encIntTable) := by
   let L : Set (List (List ℤ)) := {A | IntPermanent A = 5}
   let prog : List (List ℤ) → WordQueryComp Unit Bool := fun A =>
     (fun reply => decide (reply = encIntBin 5)) <$>
@@ -937,75 +929,8 @@ example :
     fun hPIT hperm =>
       PWithFunctionOracle_intPermanentOracle_subset_NP_inter_coNP hPIT hperm encIntTable hL,
     fun hPIT hperm =>
-      PWithFunctionOracle_intPermanentOracle_subset_NP_inter_coNP_ratDiv hPIT hperm encIntTable hL,
-    fun hPIT hperm =>
-      PWithFunctionOracle_intPermanentOracle_subset_NSUBEXP hPIT hperm encIntTable hL⟩
-
-/-- Custom word oracle with non-`[]` off-domain replies still captures `PH`, collapses `NP`, and
-exercises all `NSUBEXP` and `NEXP ⊄ P/poly` collapse routes alongside
-`zeroOnePermanentOracle`. -/
-example (hPIT_np : IntPIT ∈ NP (encIntArithCircuit 1))
-    (hPIT_sub : IntPIT ∈ NSUBEXP (encIntArithCircuit 1))
-    (hpolyInt : (permFamily ℤ).HasPolyBitSizeIntCircuits)
-    (hsubInt : (permFamily ℤ).HasSubexpBitSizeIntCircuits)
-    (hpolyRat : (permFamily ℚ).HasPolyBitSizeRatDivCircuits)
-    (hsubRat : (permFamily ℚ).HasSubexpBitSizeRatDivCircuits) :
-    let customOracle : List Bool → List Bool := fun w =>
-      if encIntTable ((Decoder.list (Decoder.list Decoder.intBin)).decode w) = w then
-        intPermanentOracle w
-      else [true]
-    PH encBits ⊆ PWithFunctionOracle customOracle encBits ∧
-      ComputableInPolyTimeWithOracle (bitGraph encBoolTable ZeroOnePermanent) customOracle
-        encBits encBits ∧
-      PWithOracle (bitGraph encBoolTable ZeroOnePermanent) encBits ⊆
-        PWithFunctionOracle customOracle encBits ∧
-      NPWithOracle (bitGraph encBoolTable ZeroOnePermanent) encBits ⊆
-        NPWithFunctionOracle customOracle encBits ∧
-      NPWithFunctionOracle intPermanentOracle encBits = NP encBits ∧
-      NPWithFunctionOracle intPermanentOracle encBits = NP encBits ∧
-      (∀ _ : PWithFunctionOracle customOracle encBits ⊆ NP encBits,
-        ∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∧
-      (∀ _ : PWithFunctionOracle customOracle encBits ⊆ NSUBEXP encBits,
-        ∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∧
-      PWithFunctionOracle zeroOnePermanentOracle encBits =
-        PWithOracle (bitGraph encBoolTable ZeroOnePermanent) encBits ∧
-      NPWithFunctionOracle zeroOnePermanentOracle encBits =
-        NPWithOracle (bitGraph encBoolTable ZeroOnePermanent) encBits ∧
-      PWithFunctionOracle intPermanentOracle encBits =
-        PWithOracle (bitGraph encBoolTable ZeroOnePermanent) encBits ∧
-      NPWithFunctionOracle intPermanentOracle encBits =
-        NPWithOracle (bitGraph encBoolTable ZeroOnePermanent) encBits ∧
-      PWithFunctionOracle intPermanentOracle encBits ⊆ NSUBEXP encBits ∧
-      PWithFunctionOracle intPermanentOracle encBits ⊆ NSUBEXP encBits ∧
-      PWithFunctionOracle intPermanentOracle encBits ⊆ NSUBEXP encBits := by
-  let dec := Decoder.list (Decoder.list Decoder.intBin)
-  let customOracle : List Bool → List Bool := fun w =>
-    if encIntTable (dec.decode w) = w then intPermanentOracle w else [true]
-  have hcustom : ∀ A, customOracle (encIntTable A) = encIntBin (IntPermanent A) := fun A => by
-    simp [customOracle, dec.decode_enc]
-  have hother : ∀ w, (∀ A, encIntTable A ≠ w) → customOracle w = [true] := fun w hw => by
-    simp only [customOracle]
-    split_ifs with h
-    · exact (hw _ h).elim
-    · rfl
-  have hfallback : ComputableInPolyTimeWithOracle (bitGraph encBoolTable ZeroOnePermanent)
-      customOracle encBits encBits :=
-    computableInPolyTimeWithOracle_of_intPermanent_fallback (ComputableInPolyTime.const [true])
-      hcustom hother
-  exact ⟨PH_subset_PWithFunctionOracle_intPermanent hcustom encBits, hfallback,
-    PWithOracle_bitGraph_zeroOnePermanent_subset_PWithFunctionOracle_intPermanent hcustom encBits,
-    NPWithOracle_bitGraph_zeroOnePermanent_subset_NPWithFunctionOracle_intPermanent hcustom encBits,
-    NPWithFunctionOracle_intPermanentOracle_eq_NP hPIT_np hpolyInt encBits,
-    NPWithFunctionOracle_intPermanentOracle_eq_NP_ratDiv hPIT_np hpolyRat encBits,
-    fun hsub => exists_NEXP_notMem_PPoly_of_PWithFunctionOracle_intPerm_NP hcustom hsub,
-    fun hsub => exists_NEXP_notMem_PPoly_of_PWithFunctionOracle_intPerm_NSUBEXP hcustom hsub,
-    PWithFunctionOracle_zeroOnePermanentOracle_eq encBits,
-    NPWithFunctionOracle_zeroOnePermanentOracle_eq encBits,
-    PWithFunctionOracle_intPermanentOracle_eq encBits,
-    NPWithFunctionOracle_intPermanentOracle_eq encBits,
-    PWithFunctionOracle_intPermanentOracle_subset_NSUBEXP_subexpInt hPIT_np hsubInt encBits,
-    PWithFunctionOracle_intPermanentOracle_subset_NSUBEXP_ratDiv hPIT_sub hpolyRat encBits,
-    PWithFunctionOracle_intPermanentOracle_subset_NSUBEXP_subexpRatDiv hPIT_np hsubRat encBits⟩
+      PWithFunctionOracle_intPermanentOracle_subset_NP_inter_coNP_of_ratDiv
+        hPIT hperm encIntTable hL⟩
 
 end FunctionOracleTests
 

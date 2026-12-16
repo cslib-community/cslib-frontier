@@ -1138,6 +1138,7 @@ public import CslibFrontier.Crypto.Computational.SIS.MR07Reduction.IncGDD
 public import CslibFrontier.Computability.Distributed.OrientedCycle.RoundComplexity
 public import CslibFrontier.Crypto.Computational.Pseudouniform
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.InitialChunkCorrect
+public import CslibFrontier.Computability.Complexity.Problems.Permanent.FunctionOracle
 public import CslibFrontier.Tactic.UpdateSimp
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.ClauseCheck
 public import CslibFrontier.Computability.Complexity.ProofSystem.Automatability
