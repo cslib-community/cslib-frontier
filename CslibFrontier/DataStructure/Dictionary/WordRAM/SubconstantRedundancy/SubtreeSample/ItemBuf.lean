@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg.Cost
 import CslibFrontier.Tactic.WramOmega
 
@@ -21,28 +22,29 @@ import CslibFrontier.Tactic.WramOmega
 
 Intermediate Word-RAM realization step toward `#5349` ([LiLiangYuZhou2024],
 [arXiv:2310.20536v1, Section 5.5](https://arxiv.org/html/2310.20536v1#S5)).
-Provides the packed 6-field item record buffer (`ItemTuple`, `ItemBufEnv`, `readItemTupleGenProg`,
+Provides original formalization infrastructure over `Bitstream` and `Memory.FramedTriple`: the
+packed 6-field item record buffer (`ItemTuple`, `ItemBufEnv`, `readItemTupleGenProg`,
 `writeItemTupleGenProg`) and the linear-time in-place cycle-following permutation
-(`CyclePermEnv`, `cyclePermItemsGenProg`) over `Bitstream` and `Memory.FramedTriple`:
+(`CyclePermEnv`, `cyclePermItemsGenProg`):
 
 1. **Packed item-record buffer (`ItemTuple`, `ItemBufEnv`)**: each record occupies
    `stride = 6 * fieldBits + 1` bits inside a padded `w`-bit bitstream (six `fieldBits`-bit
-   fields `f0..f5` plus one `1`-bit `done` flag). Provides parameter-free (`¬ReadsWidth`)
-   `readItemTupleGenProg` (`cost = 12`) and `writeItemTupleGenProg` (`cost = 24`) with
-   `Realizes .exact` certificates and `Memory.FramedTriple` specs.
+   generic payload fields `f0..f5` plus one `1`-bit `done` flag). Provides parameter-free
+   (`¬ReadsWidth`) `readItemTupleGenProg` (`cost ≤ 12`) and `writeItemTupleGenProg` (`cost ≤ 24`)
+   with `Realizes .exact` certificates and `Memory.FramedTriple` specs.
 2. **In-place cycle-following permutation (`cyclePermItemsGenProg`)**: zeroes `done[lo .. lo + len)`
-   via `ForRange`, then executes `3 * len` steps of cycle-following swaps (`cost = 130 * len`),
+   via `ForRange`, then executes `3 * len` steps of cycle-following swaps (`cost ≤ 130 * len`),
    writing `orig i` to slot `lo + (π i).val` for any `π : Equiv.Perm (Fin len)` without changing
    bits outside `[itemSlotBitOff e.buf e.lo, itemSlotBitOff e.buf (e.lo + e.len))`.
 
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.ItemTuple`,
-  `encItemTuple`, `ItemTuple.ltPow`: `6`-field item record (`6`-word `WordEncoding`) and field
-  width bound.
+  `encItemTuple`, `ItemTuple.ltPow`: `6`-field generic packed payload record (`6`-word
+  `WordEncoding`) and field width bound.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.ItemBufEnv`,
-  `encItemBufEnv`, `itemSlotBitOff`, `itemFieldBitOff`, `itemDoneBitOff`, `readItemTuple`,
-  `ItemBufValid`: packed buffer layout, pure accessor, and validity predicate.
+  `encItemBufEnv`, `itemSlotBitOff`, `itemDoneBitOff`, `readItemTuple`, `ItemBufValid`: packed
+  buffer layout, pure accessor, and validity predicate.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.readItemTupleGenProg`,
   `ReadItemTuplePre`, `writeItemTupleGenProg`, `WriteItemTuplePre`: parameter-free item read and
   write programs and safety domains.
@@ -52,13 +54,12 @@ Provides the packed 6-field item record buffer (`ItemTuple`, `ItemBufEnv`, `read
 
 ## Main results
 
-* `readItemTuple_ltPow`: every field of `readItemTuple` lies below `2 ^ e.fieldBits`.
 * `realizes_readItemTupleGen`, `readItemTupleGenProg_framedTriple`: `Realizes .exact` and
-  `Memory.FramedTriple` (`∅` frame, `cost = 12`) for `readItemTupleGenProg`.
+  `Memory.FramedTriple` (`∅` frame, `cost ≤ 12`) for `readItemTupleGenProg`.
 * `realizes_writeItemTupleGen`, `writeItemTupleGenProg_framedTriple`: `Realizes .exact` and
-  `Memory.FramedTriple` (`cost = 24`) for `writeItemTupleGenProg`.
+  `Memory.FramedTriple` (`cost ≤ 24`) for `writeItemTupleGenProg`.
 * `realizes_cyclePermItemsGen`, `cyclePermItemsGenProg_framedTriple`: `Realizes .exact` and
-  `Memory.FramedTriple` (`cost = 130 * e.len`) for `cyclePermItemsGenProg` under any
+  `Memory.FramedTriple` (`cost ≤ 130 * e.len`) for `cyclePermItemsGenProg` under any
   `π : Equiv.Perm (Fin e.len)`.
 
 ## References
@@ -77,7 +78,8 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 
 /-! ## Section 1: Packed `ItemTuple` Buffer -/
 
-/-- Six-field payload of a packed workspace item record (`f0..f5`, each `< 2 ^ fieldBits`). -/
+/-- Six-field generic packed payload of a workspace item record (`f0..f5`, reused across phases,
+each `< 2 ^ fieldBits`). -/
 structure ItemTuple where
   /-- Field `0` of the item record. -/
   f0 : ℕ
@@ -139,13 +141,14 @@ instance : WordEncoding ItemBufEnv := ⟨5, encItemBufEnv⟩
 abbrev itemSlotBitOff (e : ItemBufEnv) (idx : ℕ) : ℕ :=
   e.itemsBitOff + idx * e.stride
 
-/-- Starting bit offset of field `f ∈ {0..5}` inside item record `idx`. -/
-abbrev itemFieldBitOff (e : ItemBufEnv) (idx f : ℕ) : ℕ :=
-  e.itemsBitOff + idx * e.stride + f * e.fieldBits
-
 /-- Bit offset of the `1`-bit `done` flag inside item record `idx`. -/
 abbrev itemDoneBitOff (e : ItemBufEnv) (idx : ℕ) : ℕ :=
   e.itemsBitOff + idx * e.stride + 6 * e.fieldBits
+
+private abbrev SliceEq (e : ItemBufEnv) (lo len w : ℕ) (mem' mem : ℕ → ℕ) : Prop :=
+  ∀ off width,
+    (off + width ≤ itemSlotBitOff e lo ∨ itemSlotBitOff e (lo + len) ≤ off) →
+    readBitsAt e.streamBase off width w mem' = readBitsAt e.streamBase off width w mem
 
 /-- Read the `6`-field `ItemTuple` of item record `idx`. -/
 @[expose] def readItemTuple (e : ItemBufEnv) (mem : ℕ → ℕ) (idx : ℕ) : ItemTuple :=
@@ -159,6 +162,10 @@ abbrev itemDoneBitOff (e : ItemBufEnv) (idx : ℕ) : ℕ :=
 
 private def readItemDone (e : ItemBufEnv) (mem : ℕ → ℕ) (idx : ℕ) : ℕ :=
   readBitsAt e.streamBase (itemDoneBitOff e idx) 1 e.w mem
+
+private theorem readItemDone_lt_two (e : ItemBufEnv) (mem : ℕ → ℕ) (idx : ℕ) :
+    readItemDone e mem idx < 2 :=
+  readBitsAt_lt _ _ _ _ _
 
 /-- Every field returned by `readItemTuple` lies strictly below `2 ^ e.fieldBits`. -/
 theorem readItemTuple_ltPow (e : ItemBufEnv) (mem : ℕ → ℕ) (idx : ℕ) :
@@ -200,15 +207,7 @@ private theorem itemSlot_field_pos {totalBits idx : ℕ} {e : ItemBufEnv}
     (∀ k ≤ 5, itemSlotBitOff e idx + k * e.fieldBits < totalBits) ∧
     itemSlotBitOff e idx + 5 * e.fieldBits < totalBits := by
   dsimp only [itemSlotBitOff]
-  have hbd' : e.itemsBitOff + idx * e.stride + 6 * e.fieldBits + 1 ≤ totalBits := by
-    calc e.itemsBitOff + idx * e.stride + 6 * e.fieldBits + 1
-        = e.itemsBitOff + (idx + 1) * e.stride := by
-            rw [hst]
-            ring
-      _ ≤ totalBits := hbd
-  exact ⟨by omega, fun k hk => by
-    have hmul : k * e.fieldBits ≤ 5 * e.fieldBits := Nat.mul_le_mul_right _ hk
-    omega, by omega⟩
+  exact ⟨by stride_omega, fun k hk => by stride_omega, by stride_omega⟩
 
 private theorem ReadItemTuplePre.field_bounds {w : ℕ} {e : ItemBufEnv} {idx : ℕ}
     {s : Memory.State} (hpre : ReadItemTuplePre w (e, idx) s) :
@@ -218,15 +217,7 @@ private theorem ReadItemTuplePre.field_bounds {w : ℕ} {e : ItemBufEnv} {idx : 
       Fits w (itemSlotBitOff e idx + 5 * e.fieldBits) ∧ Fits w 5 := by
   obtain ⟨totalBits, hew, hfb1, hfbw, hst, hbd, hfit, hfr⟩ := hpre
   obtain ⟨_, _, h5⟩ := itemSlot_field_pos hst hbd
-  have hw3 : 3 ≤ w := by
-    by_contra hlt
-    have hpow : 2 ^ w ≤ 2 ^ 2 := Nat.pow_le_pow_right Nat.two_pos (by omega)
-    dsimp only [Fits] at hfit
-    omega
-  have hfit5 : Fits w 5 := by
-    dsimp only [Fits]
-    exact lt_of_lt_of_le (by decide : 5 < 2 ^ 3) (Nat.pow_le_pow_right Nat.two_pos hw3)
-  exact ⟨totalBits, hew, by omega, hfbw, h5, hfr, by fits, hfit5⟩
+  exact ⟨totalBits, hew, by omega, hfbw, h5, hfr, by fits, by fits⟩
 
 private theorem ItemBufValid.of_frontier {w totalBits cap : ℕ} {e : ItemBufEnv}
     {s t : Memory.State} (hv : ItemBufValid w totalBits cap e s) (hfr : t.frontier = s.frontier) :
@@ -238,22 +229,29 @@ private theorem ItemBufValid.fits_three_len {w totalBits cap lo len : ℕ} {e : 
     {s : Memory.State} (hv : ItemBufValid w totalBits cap e s) (hlo : lo + len ≤ cap) :
     Fits w (3 * len) ∧ Fits w len := by
   obtain ⟨_, hfb1, _, hst, hbd, hfit, _⟩ := hv
-  have h3 : 3 * len ≤ len * e.stride := by
-    simpa only [Nat.mul_comm len 3] using
-      Nat.mul_le_mul_left len (by omega : 3 ≤ e.stride)
-  have hcap : (lo + len) * e.stride ≤ cap * e.stride := Nat.mul_le_mul_right _ hlo
-  have hlen : len * e.stride ≤ (lo + len) * e.stride :=
-    Nat.mul_le_mul_right _ (Nat.le_add_left _ _)
+  have hcap : len * e.stride ≤ cap * e.stride := by stride_omega
   exact ⟨by fits, by fits⟩
 
 private theorem ItemBufValid.totalBits_pos {w totalBits cap lo len : ℕ} {e : ItemBufEnv}
     {s : Memory.State} (hv : ItemBufValid w totalBits cap e s) (hlo : lo + len ≤ cap)
     (hlen : 0 < len) : 0 < totalBits := by
   obtain ⟨_, hfb1, _, hst, hbd, _, _⟩ := hv
-  have hpos : 1 ≤ (lo + len) * e.stride :=
-    Nat.mul_pos (by omega) (by omega)
-  have hcap : (lo + len) * e.stride ≤ cap * e.stride := Nat.mul_le_mul_right _ hlo
+  have hpos : 0 < cap * e.stride := Nat.mul_pos (by omega) (by omega)
   omega
+
+private theorem itemBuf_idx_bounds {totalBits cap lo len i : ℕ} {e : ItemBufEnv}
+    (hst : e.stride = 6 * e.fieldBits + 1)
+    (hbd : e.itemsBitOff + cap * e.stride ≤ totalBits) (hlolen : lo + len ≤ cap)
+    (hi : i < len) :
+    e.itemsBitOff + (lo + i + 1) * e.stride ≤ totalBits ∧
+    itemDoneBitOff e (lo + i) < totalBits ∧
+    itemSlotBitOff e lo ≤ itemSlotBitOff e (lo + i) ∧
+    itemSlotBitOff e (lo + i + 1) ≤ itemSlotBitOff e (lo + len) ∧
+    itemSlotBitOff e lo ≤ itemDoneBitOff e (lo + i) ∧
+    itemDoneBitOff e (lo + i) + 1 ≤ itemSlotBitOff e (lo + len) := by
+  dsimp only [itemSlotBitOff, itemDoneBitOff]
+  exact ⟨by stride_omega, by stride_omega, by stride_omega,
+    by stride_omega, by stride_omega, by stride_omega⟩
 
 /-- Parameter-free `Realizes .exact` certificate for `readItemTupleGenProg`. -/
 theorem realizes_readItemTupleGen :
@@ -284,15 +282,14 @@ private theorem readBitsAt_e_ft {w totalBits pos width : ℕ} {e : ItemBufEnv}
   dsimp only
   rw [hew]
 
-/-- Exact framed execution specification for `readItemTupleGenProg` (`∅` frame, cost `12`). -/
+/-- Framed execution specification for `readItemTupleGenProg` (`∅` frame, cost `≤ 12`). -/
 theorem readItemTupleGenProg_framedTriple {w totalBits idx : ℕ} {e : ItemBufEnv}
-    {s : Memory.State} (hew : e.w = w) (hfb1 : 1 ≤ e.fieldBits) (hfbw : e.fieldBits ≤ w)
+    {s : Memory.State} (hew : e.w = w) (hw : 0 < w)
     (hst : e.stride = 6 * e.fieldBits + 1)
     (hbd : e.itemsBitOff + (idx + 1) * e.stride ≤ totalBits)
     (hfr : e.streamBase + packedWords totalBits 1 w ≤ s.frontier) :
     Memory.FramedTriple w s (readItemTupleGenProg (e, idx)) 12 ∅ fun r t =>
       r = readItemTuple e s.mem idx ∧ t = s := by
-  have hw : 0 < w := by omega
   obtain ⟨hpos0, hpos, _⟩ := itemSlot_field_pos hst hbd
   unfold readItemTupleGenProg
   have h0 := readBitsAt_e_ft (width := e.fieldBits) hew hw hpos0 hfr
@@ -372,7 +369,7 @@ private theorem writeItemTriple_ft {totalBits : ℕ} (e : ItemBufEnv)
   exact ⟨rfl, rfl, hwf2.writeBitsAt hfbw v2⟩
 
 private theorem writeItemTupleGenProg_framedTriple_mem {w totalBits idx : ℕ} {e : ItemBufEnv}
-    {t : ItemTuple} {s : Memory.State} (hew : e.w = w) (hfb1 : 1 ≤ e.fieldBits)
+    {t : ItemTuple} {s : Memory.State} (hew : e.w = w)
     (hfbw : e.fieldBits ≤ w) (hst : e.stride = 6 * e.fieldBits + 1)
     (hbd : e.itemsBitOff + (idx + 1) * e.stride ≤ totalBits)
     (hwf : Memory.WellFormed w s)
@@ -385,7 +382,7 @@ private theorem writeItemTupleGenProg_framedTriple_mem {w totalBits idx : ℕ} {
           off + width ≤ itemSlotBitOff e idx ∨ itemDoneBitOff e idx ≤ off →
           readBitsAt e.streamBase off width w s'.mem =
             readBitsAt e.streamBase off width w s.mem) := by
-  have hw : 0 < w := by omega
+  have hw : 0 < w := pos_of_packedWords_le hwf hfr
   obtain ⟨hpos0, hpos, _⟩ := itemSlot_field_pos hst hbd
   unfold writeItemTupleGenProg
   dsimp only
@@ -417,9 +414,8 @@ private theorem writeItemTupleGenProg_framedTriple_mem {w totalBits idx : ℕ} {
     Nat.le_add_right _ _
   have hhi : ∀ k ≤ 5, itemSlotBitOff e idx + k * e.fieldBits + e.fieldBits ≤ itemDoneBitOff e idx :=
     fun k hk => by
-      have hmul : k * e.fieldBits ≤ 5 * e.fieldBits := Nat.mul_le_mul_right _ hk
       dsimp only [itemSlotBitOff, itemDoneBitOff]
-      omega
+      stride_omega
   refine ⟨rfl, rfl, hwf6, fun ht => ?_, fun off width hd => by
     rw [hpreserve (hlo 5) (hhi 5 (by decide)) hd, hpreserve (hlo 4) (hhi 4 (by decide)) hd,
       hpreserve (hlo 3) (hhi 3 (by decide)) hd, hpreserve (hlo 2) (hhi 2 (by decide)) hd,
@@ -450,9 +446,9 @@ private theorem clientState_frontier_writeItemTupleGenProg (e : ItemBufEnv) (idx
   iterate 5 rw [StateTransitionSpec.clientState_bind, clientState_writeBitsAtGenProg]
   rw [clientState_writeBitsAtGenProg]
 
-/-- Exact framed execution specification for `writeItemTupleGenProg` (`cost = 24`). -/
+/-- Framed execution specification for `writeItemTupleGenProg` (`cost ≤ 24`). -/
 theorem writeItemTupleGenProg_framedTriple {w totalBits idx : ℕ} {e : ItemBufEnv}
-    {t : ItemTuple} {s : Memory.State} (hew : e.w = w) (hfb1 : 1 ≤ e.fieldBits)
+    {t : ItemTuple} {s : Memory.State} (hew : e.w = w)
     (hfbw : e.fieldBits ≤ w) (hst : e.stride = 6 * e.fieldBits + 1)
     (hbd : e.itemsBitOff + (idx + 1) * e.stride ≤ totalBits)
     (hwf : Memory.WellFormed w s)
@@ -466,7 +462,7 @@ theorem writeItemTupleGenProg_framedTriple {w totalBits idx : ℕ} {e : ItemBufE
           off + width ≤ itemSlotBitOff e idx ∨ itemDoneBitOff e idx ≤ off →
           readBitsAt e.streamBase off width w s'.mem =
             readBitsAt e.streamBase off width w s.mem) :=
-  (writeItemTupleGenProg_framedTriple_mem hew hfb1 hfbw hst hbd hwf hfr).mono le_rfl
+  (writeItemTupleGenProg_framedTriple_mem hew hfbw hst hbd hwf hfr).mono le_rfl
     fun _ _ ⟨hr, hfr', hwf', hread, hpres⟩ => ⟨hr, hfr', hwf', hread ht, hpres⟩
 
 /-! ## Section 2: In-Place Cycle-Following Permutation (`cyclePermItemsGenProg`) -/
@@ -480,42 +476,33 @@ private theorem readItemTuple_congr {e : ItemBufEnv} {mem mem' : ℕ → ℕ} {i
   dsimp only [readItemTuple, itemSlotBitOff, itemDoneBitOff] at heq ⊢
   congr 1 <;> exact heq _ _ (by omega) (by omega)
 
+private theorem itemSlot_disjoint_of_ne {e : ItemBufEnv} {idx target : ℕ}
+    (hst : e.stride = 6 * e.fieldBits + 1) (hne : idx ≠ target) :
+    itemDoneBitOff e idx + 1 ≤ itemSlotBitOff e target ∨
+    itemDoneBitOff e target + 1 ≤ itemSlotBitOff e idx := by
+  dsimp only [itemSlotBitOff, itemDoneBitOff]
+  rcases lt_or_gt_of_ne hne with hlt | hgt
+  · exact Or.inl (by stride_omega)
+  · exact Or.inr (by stride_omega)
+
 private theorem readItemTuple_writeDone {e : ItemBufEnv} {mem : ℕ → ℕ} {i j v : ℕ}
     (hw : 0 < e.w) (hst : e.stride = 6 * e.fieldBits + 1) :
     readItemTuple e (writeBitsAt e.streamBase (itemDoneBitOff e i) 1 e.w mem v) j =
       readItemTuple e mem j := by
   refine readItemTuple_congr fun off width hlo hhi => ?_
-  dsimp only [itemSlotBitOff, itemDoneBitOff] at *
   refine readBitsAt_writeBitsAt_of_disjoint hw ?_ _ _
-  rcases lt_trichotomy j i with hlt | rfl | hgt
-  · have hmul : (j + 1) * e.stride ≤ i * e.stride := Nat.mul_le_mul_right _ hlt
-    rw [Nat.add_mul, Nat.one_mul] at hmul
-    exact Or.inr (by omega)
-  · exact Or.inr (by omega)
-  · have hmul : (i + 1) * e.stride ≤ j * e.stride := Nat.mul_le_mul_right _ hgt
-    rw [Nat.add_mul, Nat.one_mul] at hmul
-    exact Or.inl (by omega)
+  rcases eq_or_ne j i with rfl | hne
+  · exact Or.inr hhi
+  · have hle : itemSlotBitOff e i ≤ itemDoneBitOff e i := Nat.le_add_right _ _
+    have hslot := itemSlot_disjoint_of_ne hst hne.symm
+    exact hslot.elim (fun h => Or.inl (le_trans h hlo)) (fun h => Or.inr (by omega))
 
 private theorem readItemDone_writeDone_self {e : ItemBufEnv} {mem : ℕ → ℕ} {i : ℕ} :
     readItemDone e (writeBitsAt e.streamBase (itemDoneBitOff e i) 1 e.w mem 1) i = 1 :=
   readBitsAt_writeBitsAt_self _ _ _ _ _ (by decide)
 
-private theorem itemSlot_disjoint_of_ne {e : ItemBufEnv} {idx target : ℕ}
-    (hst : e.stride = 6 * e.fieldBits + 1) (hne : idx ≠ target) :
-    itemDoneBitOff e idx + 1 ≤ itemSlotBitOff e target ∨
-    itemDoneBitOff e target ≤ itemSlotBitOff e idx := by
-  dsimp only [itemSlotBitOff, itemDoneBitOff]
-  rcases lt_or_gt_of_ne hne with hlt | hgt
-  · have hm : (idx + 1) * e.stride ≤ target * e.stride := Nat.mul_le_mul_right _ hlt
-    rw [Nat.add_mul, Nat.one_mul] at hm
-    exact Or.inl (by omega)
-  · have hm : (target + 1) * e.stride ≤ idx * e.stride := Nat.mul_le_mul_right _ hgt
-    rw [Nat.add_mul, Nat.one_mul] at hm
-    exact Or.inr (by omega)
-
 private theorem readItemDone_writeDone_ne {e : ItemBufEnv} {mem : ℕ → ℕ} {i j v : ℕ}
-    (hw : 0 < e.w) (hfb1 : 1 ≤ e.fieldBits) (hst : e.stride = 6 * e.fieldBits + 1)
-    (hne : j ≠ i) :
+    (hw : 0 < e.w) (hst : e.stride = 6 * e.fieldBits + 1) (hne : j ≠ i) :
     readItemDone e (writeBitsAt e.streamBase (itemDoneBitOff e i) 1 e.w mem v) j =
       readItemDone e mem j := by
   have hslot := itemSlot_disjoint_of_ne hst hne
@@ -539,20 +526,9 @@ private theorem realizes_zeroDoneStep :
   all_goals
     rcases d with ⟨⟨e, lo⟩, k⟩
     obtain ⟨totalBits, cap, ⟨hew, hfb1, hfbw, hst, hbd, hfit, hfr⟩, hlk⟩ := h
-    dsimp only [itemDoneBitOff] at *
     have hw : 0 < w := by omega
-    have hcap : cap ≤ cap * e.stride := Nat.le_mul_of_pos_right _ (by omega)
-    have hmul : (lo + k + 1) * e.stride ≤ cap * e.stride :=
-      Nat.mul_le_mul_right _ hlk
-    have hdone_lt : e.itemsBitOff + (lo + k) * e.stride + 6 * e.fieldBits < totalBits := by
-      have : (lo + k + 1) * e.stride = (lo + k) * e.stride + e.stride := by
-        rw [Nat.add_mul, Nat.one_mul]
-      omega
-    have h1_lt : Fits w 1 := by
-      dsimp only [Fits]
-      exact lt_of_lt_of_le (by decide : 1 < 2 ^ 1) (Nat.pow_le_pow_right Nat.two_pos hw)
+    obtain ⟨_, hdone_lt, _, _, _, _⟩ := itemBuf_idx_bounds hst hbd hlk (Nat.lt_succ_self k)
     first
-      | exact h1_lt
       | fits
       | exact ⟨totalBits, hew, hw, hw, hdone_lt, hfr⟩
 
@@ -565,33 +541,19 @@ private theorem zeroDoneLoop_framed {w totalBits cap lo len : ℕ} {e : ItemBufE
       t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧
       (∀ j < len, readItemDone e t.mem (lo + j) = 0) ∧
       (∀ idx, readItemTuple e t.mem idx = readItemTuple e s₀.mem idx) ∧
-      (∀ off width,
-        (off + width ≤ itemSlotBitOff e lo ∨ itemSlotBitOff e (lo + len) ≤ off) →
-        readBitsAt e.streamBase off width w t.mem =
-          readBitsAt e.streamBase off width w s₀.mem) := by
+      SliceEq e lo len w t.mem s₀.mem := by
   obtain ⟨rfl, hfb1, hfbw, hst, hbd, hfit, hfr⟩ := hv
   have hw : 0 < e.w := by omega
   let inv (k : ℕ) (t : Memory.State) : Prop :=
     t.frontier = s₀.frontier ∧ Memory.WellFormed e.w t ∧
     (∀ j < k, readItemDone e t.mem (lo + j) = 0) ∧
     (∀ idx, readItemTuple e t.mem idx = readItemTuple e s₀.mem idx) ∧
-    (∀ off width,
-      (off + width ≤ itemSlotBitOff e lo ∨ itemSlotBitOff e (lo + len) ≤ off) →
-      readBitsAt e.streamBase off width e.w t.mem =
-        readBitsAt e.streamBase off width e.w s₀.mem)
+    SliceEq e lo len e.w t.mem s₀.mem
   refine forRangeProg_framed (body := zeroDoneStepProg) (bodySafe := ZeroDoneStepPre)
     (env := (e, lo)) (n := len) (c := 4) inv
     ⟨rfl, hwf₀, fun _ h => absurd h (Nat.not_lt_zero _), fun _ => rfl, fun _ _ _ => rfl⟩
     (fun k hk t ⟨hfr_t, hwf_t, hz_k, htup_k, hdis_k⟩ _ => by
-      dsimp only [itemSlotBitOff, itemDoneBitOff] at *
-      have hmul : (lo + k + 1) * e.stride ≤ cap * e.stride :=
-        Nat.mul_le_mul_right _ (by omega)
-      have hmul' : (lo + k + 1) * e.stride ≤ (lo + len) * e.stride :=
-        Nat.mul_le_mul_right _ (by omega)
-      have hstep_mul : (lo + k + 1) * e.stride = (lo + k) * e.stride + e.stride := by
-        rw [Nat.add_mul, Nat.one_mul]
-      have hlo_mul : lo * e.stride ≤ (lo + k) * e.stride := Nat.mul_le_mul_right _ (by omega)
-      have hpos_lt : e.itemsBitOff + (lo + k) * e.stride + 6 * e.fieldBits < totalBits := by omega
+      obtain ⟨_, hpos_lt, _, _, hdone_lo, hdone_hi⟩ := itemBuf_idx_bounds hst hbd hlo hk
       have hft := writeBitsAtGenProg_framedTriple_unit (base := e.streamBase)
         (bitPos := itemDoneBitOff e (lo + k)) (width := 1) (val := 0)
         (endBit := totalBits) hw hpos_lt hwf_t (hfr_t.symm ▸ hfr)
@@ -602,10 +564,9 @@ private theorem zeroDoneLoop_framed {w totalBits cap lo len : ℕ} {e : ItemBufE
       refine ⟨hfr_t, hwf_t.writeBitsAt hw 0, fun j hj => ?_,
         fun idx => (readItemTuple_writeDone hw hst).trans (htup_k idx), fun off width hd => ?_⟩
       · rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hlt | rfl
-        · exact (readItemDone_writeDone_ne hw hfb1 hst (Nat.ne_of_lt (by omega))).trans (hz_k j hlt)
+        · exact (readItemDone_writeDone_ne hw hst (Nat.ne_of_lt (by omega))).trans (hz_k j hlt)
         · exact readBitsAt_writeBitsAt_self _ _ _ _ _ (by decide : 0 < 2 ^ 1)
-      · dsimp only [itemSlotBitOff, itemDoneBitOff] at hd ⊢
-        rw [readBitsAt_writeBitsAt_of_disjoint hw
+      · rw [readBitsAt_writeBitsAt_of_disjoint hw
           (hd.elim (fun h => Or.inr (by omega)) (fun h => Or.inl (by omega)))]
         exact hdis_k off width hd)
     fun _ h _ => h
@@ -662,11 +623,7 @@ private def cyclePermStepProg :
         else do
           let nxt ← readBitsAtGenProg
             ⟨e.buf.streamBase, e.tgtBitOff + st.k * e.ptrBits, e.ptrBits, e.buf.w⟩
-          if nxt = st.k then do
-            writeBitsAtGenProg
-              (⟨e.buf.streamBase, itemDoneBitOff e.buf (e.lo + st.k), 1, e.buf.w⟩, 1)
-            pure { st with k := st.k + 1 }
-          else if nxt < e.len then do
+          if nxt < e.len then do
             let sv ← readItemTupleGenProg (e.buf, e.lo + st.k)
             pure ⟨1, st.k, st.k, nxt, sv⟩
           else
@@ -698,8 +655,8 @@ private def CyclePermStepPre (w : ℕ) :
       e.lo + e.len ≤ cap ∧
       1 ≤ e.ptrBits ∧ e.ptrBits ≤ w ∧
       e.tgtBitOff + e.len * e.ptrBits ≤ totalBits ∧
-      (st.mode = 0 → st.k ≤ e.len) ∧
-      (st.mode ≠ 0 → st.cur < e.len ∧ st.start < e.len ∧ st.k ≤ e.len)
+      st.k ≤ e.len ∧
+      (st.mode ≠ 0 → st.cur < e.len ∧ st.start < e.len)
 
 private theorem CyclePermStepPre.bounds {w : ℕ} {e : CyclePermEnv} {st : CyclePermState}
     {s : Memory.State} (h : CyclePermStepPre w (e, st) s) :
@@ -711,50 +668,22 @@ private theorem CyclePermStepPre.bounds {w : ℕ} {e : CyclePermEnv} {st : Cycle
       e.lo + e.len ≤ cap ∧ 1 ≤ e.ptrBits ∧ e.ptrBits ≤ w ∧
       e.tgtBitOff + e.len * e.ptrBits ≤ totalBits ∧ Fits w e.len ∧
       Fits w 1 ∧
-      (st.mode = 0 → st.k ≤ e.len) ∧
-      (st.mode ≠ 0 → st.cur < e.len ∧ st.start < e.len ∧ st.k ≤ e.len) := by
-  obtain ⟨totalBits, cap, hv, hlen, hlolen, hpb1, hpbw, htbd, hm0, hm1⟩ := h
+      st.k ≤ e.len ∧
+      (st.mode ≠ 0 → st.cur < e.len ∧ st.start < e.len) := by
+  obtain ⟨totalBits, cap, hv, hlen, hlolen, hpb1, hpbw, htbd, hk_le, hm1⟩ := h
   have htb := hv.totalBits_pos hlolen hlen
   have hfit_len := (hv.fits_three_len hlolen).2
   obtain ⟨hew, hfb1, hfbw, hst, hbd, hfit, hfr⟩ := hv
   have hw : 0 < w := by omega
-  have hfit1 : Fits w 1 := by
-    dsimp only [Fits]
-    exact lt_of_lt_of_le (by decide : 1 < 2 ^ 1) (Nat.pow_le_pow_right Nat.two_pos hw)
   exact ⟨totalBits, cap, hew, hw, hfb1, hfbw, hst, htb, hbd, hfit, hfr,
-    hlolen, hpb1, hpbw, htbd, hfit_len, hfit1, hm0, hm1⟩
-
-private theorem itemBuf_idx_bounds {totalBits cap lo len i : ℕ} {e : ItemBufEnv}
-    (hst : e.stride = 6 * e.fieldBits + 1)
-    (hbd : e.itemsBitOff + cap * e.stride ≤ totalBits) (hlolen : lo + len ≤ cap)
-    (hi : i < len) :
-    e.itemsBitOff + (lo + i + 1) * e.stride ≤ totalBits ∧
-    itemDoneBitOff e (lo + i) < totalBits ∧
-    itemSlotBitOff e lo ≤ itemSlotBitOff e (lo + i) ∧
-    itemSlotBitOff e (lo + i + 1) ≤ itemSlotBitOff e (lo + len) ∧
-    itemSlotBitOff e lo ≤ itemDoneBitOff e (lo + i) ∧
-    itemDoneBitOff e (lo + i) + 1 ≤ itemSlotBitOff e (lo + len) := by
-  have hmul : (lo + i + 1) * e.stride ≤ cap * e.stride :=
-    Nat.mul_le_mul_right _ (by omega)
-  have hlo_b : lo * e.stride ≤ (lo + i) * e.stride :=
-    Nat.mul_le_mul_right _ (by omega)
-  have hhi_b : (lo + i + 1) * e.stride ≤ (lo + len) * e.stride :=
-    Nat.mul_le_mul_right _ (by omega)
-  have hstep_b : (lo + i + 1) * e.stride = (lo + i) * e.stride + e.stride := by
-    rw [Nat.add_mul, Nat.one_mul]
-  dsimp only [itemSlotBitOff, itemDoneBitOff]
-  exact ⟨by omega, by omega, by omega, by omega, by omega, by omega⟩
+    hlolen, hpb1, hpbw, htbd, hfit_len, by fits, hk_le, hm1⟩
 
 private theorem tgt_idx_bounds {totalBits i : ℕ} {e : CyclePermEnv}
     (hpb1 : 1 ≤ e.ptrBits) (htbd : e.tgtBitOff + e.len * e.ptrBits ≤ totalBits)
     (hi : i < e.len) :
     e.tgtBitOff + i * e.ptrBits < totalBits ∧
-    e.tgtBitOff + i * e.ptrBits + e.ptrBits ≤ e.tgtBitOff + e.len * e.ptrBits := by
-  have hmul_p : (i + 1) * e.ptrBits ≤ e.len * e.ptrBits :=
-    Nat.mul_le_mul_right _ (by omega)
-  have hstep_p : (i + 1) * e.ptrBits = i * e.ptrBits + e.ptrBits := by
-    rw [Nat.add_mul, Nat.one_mul]
-  exact ⟨by omega, by omega⟩
+    e.tgtBitOff + i * e.ptrBits + e.ptrBits ≤ e.tgtBitOff + e.len * e.ptrBits :=
+  ⟨by stride_omega, by stride_omega⟩
 
 private theorem realizes_cyclePermStep :
     Realizes .exact cyclePermStepProg WordEncoding.encode WordEncoding.encode
@@ -765,23 +694,17 @@ private theorem realizes_cyclePermStep :
   all_goals
     rcases d with ⟨e, st⟩
     obtain ⟨totalBits, cap, hew, hw, hfb1, hfbw, hst, htb, hbd, hfit, hfr,
-      hlolen, hpb1, hpbw, htbd, hfit_len, hfit1, hm0, hm1⟩ := h.bounds
+      hlolen, hpb1, hpbw, htbd, hfit_len, hfit1, hk_le, hm1⟩ := h.bounds
     dsimp only [itemDoneBitOff] at *
     repeat rw [clientState_readBitsAtGenProg]
     repeat rw [clientState_writeBitsAtGenProg]
     have hcap : cap ≤ cap * e.buf.stride := Nat.le_mul_of_pos_right _ (by omega)
-    have hk_le : st.k ≤ e.len := by
-      by_cases hm : st.mode = 0
-      · exact hm0 hm
-      · exact (hm1 hm).2.2
     first
       | exact hfit1
       | fits
       | (dsimp only [BitAccessPre]
          exact ⟨totalBits, hew, hw, hw, htb, hfr⟩)
       | (obtain ⟨hbd_k, hdone_k, _, _, _, _⟩ := itemBuf_idx_bounds hst hbd hlolen ‹st.k < e.len›
-         have hlo_k : e.lo + st.k ≤ (e.lo + st.k) * e.buf.stride :=
-           Nat.le_mul_of_pos_right _ (by omega)
          first
            | (dsimp only [BitAccessPre]
               exact ⟨totalBits, hew, hw, hw, hdone_k, hfr⟩)
@@ -793,14 +716,12 @@ private theorem realizes_cyclePermStep :
               exact ⟨totalBits, hew, hw, hpbw, htgt_k, hfr⟩)
            | fits)
       | (have hlt : st.cur < e.len := (hm1 ‹st.mode ≠ 0›).1
-         have hst_lt : st.start < e.len := (hm1 ‹st.mode ≠ 0›).2.1
+         have hst_lt : st.start < e.len := (hm1 ‹st.mode ≠ 0›).2
          obtain ⟨hbd_c, hdone_c, _, _, _, _⟩ := itemBuf_idx_bounds hst hbd hlolen hlt
          have hrt_pre : ReadItemTuplePre w (e.buf, e.lo + st.cur) s :=
            ⟨totalBits, hew, hfb1, hfbw, hst, hbd_c, hfit, hfr⟩
          repeat rw [clientState_readItemTupleGenProg]
          obtain ⟨htgt_c, _⟩ := tgt_idx_bounds hpb1 htbd hlt
-         have hlo_c : e.lo + st.cur ≤ (e.lo + st.cur) * e.buf.stride :=
-           Nat.le_mul_of_pos_right _ (by omega)
          first
            | exact hrt_pre
            | (dsimp only [BitAccessPre]
@@ -833,10 +754,9 @@ attribute [irreducible] cyclePermItemsGenProg
     1 ≤ e.ptrBits ∧ e.ptrBits ≤ w ∧
     e.tgtBitOff + e.len * e.ptrBits ≤ totalBits
 
-private theorem cyclePermStep_cost_le (e : CyclePermEnv) (st : CyclePermState)
+private theorem cyclePermStep_cost_pos (e : CyclePermEnv) (st : CyclePermState)
     (s : Memory.State) :
-    1 ≤ memoryCost (cyclePermStepProg (e, st)) s ∧
-    memoryCost (cyclePermStepProg (e, st)) s ≤ 42 := by
+    1 ≤ memoryCost (cyclePermStepProg (e, st)) s := by
   dsimp only [cyclePermStepProg]
   split_ifs
   all_goals
@@ -860,12 +780,12 @@ private theorem cyclePermStep_mode0_safe {w totalBits cap : ℕ} {e : CyclePermE
     (hlen : 0 < e.len) (hlolen : e.lo + e.len ≤ cap) (hpb1 : 1 ≤ e.ptrBits)
     (htbd : e.tgtBitOff + e.len * e.ptrBits ≤ totalBits)
     (hfr_t : t.frontier = s₀.frontier) (hwf_t : Memory.WellFormed w t)
-    (hm : st.mode = 0) (hm0 : st.k ≤ e.len) :
+    (hm : st.mode = 0) (hk_le : st.k ≤ e.len) :
     Memory.FramedTriple w t (cyclePermStepProg (e, st)) 42
       (Set.Ico e.buf.streamBase (e.buf.streamBase + packedWords totalBits 1 w)) fun st' t' =>
       t'.frontier = s₀.frontier ∧ Memory.WellFormed w t' ∧
-      (st'.mode = 0 → st'.k ≤ e.len) ∧
-      (st'.mode ≠ 0 → st'.cur < e.len ∧ st'.start < e.len ∧ st'.k ≤ e.len) := by
+      st'.k ≤ e.len ∧
+      (st'.mode ≠ 0 → st'.cur < e.len ∧ st'.start < e.len) := by
   have htb := hv.totalBits_pos hlolen hlen
   obtain ⟨hew, hfb1, hfbw, hst, hbd, _, hfr⟩ := hv
   have hw : 0 < w := by omega
@@ -878,13 +798,8 @@ private theorem cyclePermStep_mode0_safe {w totalBits cap : ℕ} {e : CyclePermE
     obtain ⟨htgt_k, _⟩ := tgt_idx_bounds hpb1 htbd hk
     have h1 := readBitsAt_e_ft (width := 1) hew hw hdone_k hfr'
     have h2 := readBitsAt_e_ft (width := e.ptrBits) hew hw htgt_k hfr'
-    have h3 := writeBitsAt_unit_e_ft hew hw hdone_k hwf_t hfr'
-    have h4 := readItemTupleGenProg_framedTriple (idx := e.lo + st.k) hew hfb1 hfbw hst hbd_k hfr'
+    have h4 := readItemTupleGenProg_framedTriple (idx := e.lo + st.k) hew hw hst hbd_k hfr'
     framed_triple
-    · refine ⟨hfr_t, hew ▸ hwf_t.writeBitsAt (by omega : 1 ≤ w) 1, fun _ => ?_,
-        fun h => absurd rfl h⟩
-      dsimp only
-      omega
   · simp only [hk, ↓reduceIte]
     have h0 := readBitsAt_e_ft (pos := 0) (width := 1) hew hw htb hfr'
     framed_triple
@@ -907,23 +822,19 @@ private theorem mode1_mem_step {w totalBits cap cur : ℕ} {e : CyclePermEnv}
         (∀ idx, idx ≠ e.lo + cur →
           readItemTuple e.buf s'.mem idx = readItemTuple e.buf s.mem idx ∧
           readItemDone e.buf s'.mem idx = readItemDone e.buf s.mem idx) ∧
-        (∀ off width,
-          (off + width ≤ itemSlotBitOff e.buf (e.lo + cur) ∨
-            itemSlotBitOff e.buf (e.lo + cur + 1) ≤ off) →
-          readBitsAt e.buf.streamBase off width w s'.mem =
-            readBitsAt e.buf.streamBase off width w s.mem) := by
+        SliceEq e.buf (e.lo + cur) 1 w s'.mem s.mem := by
   obtain ⟨hew, hfb1, hfbw, hst, hbd, _, hfr⟩ := hv
   have hw : 0 < w := by omega
   obtain ⟨hbd_c, hdone_c, _, _, _, _⟩ := itemBuf_idx_bounds hst hbd hlolen hcur
   have hfr' : e.buf.streamBase + packedWords totalBits 1 w ≤ s.frontier := hsfr.symm ▸ hfr
-  have hwt := writeItemTupleGenProg_framedTriple_mem (idx := e.lo + cur) hew hfb1 hfbw hst
+  have hwt := writeItemTupleGenProg_framedTriple_mem (idx := e.lo + cur) hew hfbw hst
     hbd_c hwf hfr' (t := saved)
-  refine FramedTriple.bind_same (c₂ := 4) (hwt.mono le_rfl ?_)
-  rintro ⟨⟩ s₁ ⟨_, hfr1, hwf1, hread1, hpres1⟩
+  obtain ⟨⟨⟩, s₁, _, _, hwt_eq, _, _, hfr1, hwf1, hread1, hpres1⟩ := hwt.exists_eq
   have hfr1' : e.buf.streamBase + packedWords totalBits 1 w ≤ s₁.frontier := hfr1.symm ▸ hfr'
   have hwd := writeBitsAt_unit_e_ft (pos := itemDoneBitOff e.buf (e.lo + cur))
     hew hw hdone_c hwf1 hfr1'
-  refine hwd.mono le_rfl fun _ s₂ ⟨_, hs2⟩ => ?_
+  obtain ⟨⟨⟩, s₂, _, _, hwd_eq, _, _, hs2⟩ := hwd.exists_eq
+  framed_triple
   subst hs2
   have hdone2 : readItemDone e.buf (writeBitsAt e.buf.streamBase
       (itemDoneBitOff e.buf (e.lo + cur)) 1 e.buf.w s₁.mem 1) (e.lo + cur) = 1 :=
@@ -940,7 +851,7 @@ private theorem mode1_mem_step {w totalBits cap cur : ℕ} {e : CyclePermEnv}
       refine hpres1 off width ?_
       dsimp only [itemSlotBitOff, itemDoneBitOff] at hlo hhi hslot ⊢
       exact hslot.elim (fun h => Or.inl (by omega)) (fun h => Or.inr (by omega))
-    · rw [readItemDone_writeDone_ne (hew ▸ hw) hfb1 hst hne]
+    · rw [readItemDone_writeDone_ne (hew ▸ hw) hst hne]
       dsimp only [readItemDone]
       rw [hew]
       refine hpres1 (itemDoneBitOff e.buf idx) 1 ?_
@@ -964,64 +875,45 @@ private theorem cyclePermStep_mode1_safe {w totalBits cap : ℕ} {e : CyclePermE
     (hlolen : e.lo + e.len ≤ cap) (hpb1 : 1 ≤ e.ptrBits)
     (htbd : e.tgtBitOff + e.len * e.ptrBits ≤ totalBits)
     (hfr_t : t.frontier = s₀.frontier) (hwf_t : Memory.WellFormed w t)
-    (hm : st.mode ≠ 0) (hm1 : st.cur < e.len ∧ st.start < e.len ∧ st.k ≤ e.len) :
+    (hm : st.mode ≠ 0) (hk_le : st.k ≤ e.len) (hm1 : st.cur < e.len ∧ st.start < e.len) :
     Memory.FramedTriple w t (cyclePermStepProg (e, st)) 42
       (Set.Ico e.buf.streamBase (e.buf.streamBase + packedWords totalBits 1 w)) fun st' t' =>
       t'.frontier = s₀.frontier ∧ Memory.WellFormed w t' ∧
-      (st'.mode = 0 → st'.k ≤ e.len) ∧
-      (st'.mode ≠ 0 → st'.cur < e.len ∧ st'.start < e.len ∧ st'.k ≤ e.len) := by
+      st'.k ≤ e.len ∧
+      (st'.mode ≠ 0 → st'.cur < e.len ∧ st'.start < e.len) := by
   have hv' := hv
-  obtain ⟨hew, hfb1, hfbw, hst, hbd, _, hfr⟩ := hv'
+  obtain ⟨hew, _, _, hst, hbd, _, hfr⟩ := hv'
   have hw : 0 < w := by omega
   have hfr' : e.buf.streamBase + packedWords totalBits 1 w ≤ t.frontier := hfr_t.symm ▸ hfr
-  obtain ⟨hcur, hstart, hk_le⟩ := hm1
+  obtain ⟨hcur, hstart⟩ := hm1
   obtain ⟨hbd_c, _, _, _, _, _⟩ := itemBuf_idx_bounds hst hbd hlolen hcur
   obtain ⟨htgt_c, _⟩ := tgt_idx_bounds hpb1 htbd hcur
-  unfold cyclePermStepProg
-  simp only [hm, ↓reduceIte]
-  have h1 := readItemTupleGenProg_framedTriple (idx := e.lo + st.cur) hew hfb1 hfbw hst hbd_c hfr'
-  refine (FramedTriple.bind_same (c₂ := 30)
-    ((h1.frame_mono (Set.empty_subset _)).mono (c' := 12) le_rfl ?_)).mono (by omega)
-    fun _ _ h => h
-  rintro tmp _ ⟨rfl, rfl⟩
-  rw [← bind_assoc]
-  refine FramedTriple.bind_same (c₂ := 2)
-    ((mode1_mem_step hv hlolen hfr_t hwf_t hcur).mono le_rfl ?_)
-  rintro ⟨⟩ s₂ ⟨hfr2, hwf2, _, _, _, _⟩
-  refine FramedTriple.ite
-    (fun _ =>
-      (FramedTriple.pure ⟨hfr2, hwf2, fun _ => by
-        dsimp only
-        omega, fun h => absurd rfl h⟩).mono (Nat.zero_le _) fun _ _ h => h)
-    fun _ => ?_
+  have h1 := readItemTupleGenProg_framedTriple (idx := e.lo + st.cur) hew hw hst hbd_c hfr'
+  obtain ⟨⟨⟩, s₂, _, _, hmem_eq, _, hfr2, hwf2, _, _, _, _⟩ :=
+    (mode1_mem_step hv hlolen hfr_t hwf_t hcur).exists_eq
   have h4 := readBitsAt_e_ft (pos := e.tgtBitOff + st.cur * e.ptrBits) (width := e.ptrBits)
     hew hw htgt_c (hfr2.symm ▸ hfr)
-  refine FramedTriple.bind_same (c₂ := 0) ((h4.frame_mono (Set.empty_subset _)).mono le_rfl ?_)
-  intro nxt s₃ ⟨rfl, hs₃⟩
-  rw [hs₃]
-  refine FramedTriple.ite
-    (fun hnxt => (FramedTriple.pure
-      ⟨hfr2, hwf2, fun h => absurd h Nat.one_ne_zero, fun _ => ⟨hnxt, hstart, hk_le⟩⟩).mono
-      (Nat.zero_le _) fun _ _ h => h)
-    fun _ => (FramedTriple.pure ⟨hfr2, hwf2, fun _ => by
-      dsimp only
-      omega, fun h => absurd rfl h⟩).mono (Nat.zero_le _) fun _ _ h => h
+  unfold cyclePermStepProg
+  simp only [hm, ↓reduceIte]
+  refine FramedTriple.call_eq (c₂ := 30) h1 (Set.empty_subset _) ?_
+  rw [← bind_assoc]
+  framed_triple
 
 private theorem cyclePermStep_safe_framed {w totalBits cap : ℕ} {e : CyclePermEnv}
     {st : CyclePermState} {s₀ t : Memory.State} (hv : ItemBufValid w totalBits cap e.buf s₀)
     (hlen : 0 < e.len) (hlolen : e.lo + e.len ≤ cap) (hpb1 : 1 ≤ e.ptrBits)
     (htbd : e.tgtBitOff + e.len * e.ptrBits ≤ totalBits)
     (hfr_t : t.frontier = s₀.frontier) (hwf_t : Memory.WellFormed w t)
-    (hm0 : st.mode = 0 → st.k ≤ e.len)
-    (hm1 : st.mode ≠ 0 → st.cur < e.len ∧ st.start < e.len ∧ st.k ≤ e.len) :
+    (hk_le : st.k ≤ e.len)
+    (hm1 : st.mode ≠ 0 → st.cur < e.len ∧ st.start < e.len) :
     Memory.FramedTriple w t (cyclePermStepProg (e, st)) 42
       (Set.Ico e.buf.streamBase (e.buf.streamBase + packedWords totalBits 1 w)) fun st' t' =>
       t'.frontier = s₀.frontier ∧ Memory.WellFormed w t' ∧
-      (st'.mode = 0 → st'.k ≤ e.len) ∧
-      (st'.mode ≠ 0 → st'.cur < e.len ∧ st'.start < e.len ∧ st'.k ≤ e.len) := by
+      st'.k ≤ e.len ∧
+      (st'.mode ≠ 0 → st'.cur < e.len ∧ st'.start < e.len) := by
   rcases eq_or_ne st.mode 0 with hm | hm
-  · exact cyclePermStep_mode0_safe hv hlen hlolen hpb1 htbd hfr_t hwf_t hm (hm0 hm)
-  · exact cyclePermStep_mode1_safe hv hlolen hpb1 htbd hfr_t hwf_t hm (hm1 hm)
+  · exact cyclePermStep_mode0_safe hv hlen hlolen hpb1 htbd hfr_t hwf_t hm hk_le
+  · exact cyclePermStep_mode1_safe hv hlolen hpb1 htbd hfr_t hwf_t hm hk_le (hm1 hm)
 
 private theorem cyclePermLoop_iterSafe {w totalBits cap : ℕ} {e : CyclePermEnv}
     {s : Memory.State} (hv : ItemBufValid w totalBits cap e.buf s)
@@ -1032,17 +924,17 @@ private theorem cyclePermLoop_iterSafe {w totalBits cap : ℕ} {e : CyclePermEnv
       ⟨0, 0, 0, 0, ⟨0, 0, 0, 0, 0, 0⟩⟩ s := by
   let inv (m : ℕ) (st : CyclePermState) (t : Memory.State) : Prop :=
     t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
-    (st.mode = 0 → st.k ≤ e.len) ∧
-    (st.mode ≠ 0 → st.cur < e.len ∧ st.start < e.len ∧ st.k ≤ e.len)
+    st.k ≤ e.len ∧
+    (st.mode ≠ 0 → st.cur < e.len ∧ st.start < e.len)
   have hiter := Memory.FramedTriple.iterate (c := 42) (n := 3 * e.len)
     (a₀ := ⟨0, 0, 0, 0, ⟨0, 0, 0, 0, 0, 0⟩⟩)
     (S := Set.Ico e.buf.streamBase (e.buf.streamBase + packedWords totalBits 1 w))
-    inv ⟨rfl, hwf, fun _ => Nat.zero_le _, fun h => absurd rfl h⟩
-    (fun m hm st t ⟨hfr_t, hwf_t, hm0, hm1⟩ _ => by
+    inv ⟨rfl, hwf, Nat.zero_le _, fun h => absurd rfl h⟩
+    (fun m hm st t ⟨hfr_t, hwf_t, hk_le, hm1⟩ _ => by
       have hlen : 0 < e.len := by omega
       have hpre : CyclePermStepPre w (e, st) t :=
-        ⟨totalBits, cap, hv.of_frontier hfr_t, hlen, hlolen, hpb1, hpbw, htbd, hm0, hm1⟩
-      exact ⟨hpre, cyclePermStep_safe_framed hv hlen hlolen hpb1 htbd hfr_t hwf_t hm0 hm1⟩)
+        ⟨totalBits, cap, hv.of_frontier hfr_t, hlen, hlolen, hpb1, hpbw, htbd, hk_le, hm1⟩
+      exact ⟨hpre, cyclePermStep_safe_framed hv hlen hlolen hpb1 htbd hfr_t hwf_t hk_le hm1⟩)
     fun _ _ _ _ => trivial
   exact hiter.1
 
@@ -1062,7 +954,7 @@ theorem realizes_cyclePermItemsGen :
         iterationSafe cyclePermStepProg CyclePermStepPre w e fuel st s)
       (fun _ _ => 0) :=
     Realizes.iterate₀ WordEncoding.encode WordEncoding.encode
-      realizes_cyclePermStep fun ⟨e, st⟩ s => (cyclePermStep_cost_le e st s).1
+      realizes_cyclePermStep fun ⟨e, st⟩ s => cyclePermStep_cost_pos e st s
   unfold cyclePermItemsGenProg
   realize [hzero, hlp]
   all_goals
@@ -1093,8 +985,6 @@ private structure CyclePermInv (e : CyclePermEnv) (orig : Fin e.len → ItemTupl
     (π : Equiv.Perm (Fin e.len)) (st : CyclePermState) (mem : ℕ → ℕ) : Prop where
   mode_ok : st.mode = 0 ∨ st.mode = 1
   k_le : st.k ≤ e.len
-  done_01 : ∀ j : Fin e.len, readItemDone e.buf mem (e.lo + j.val) = 0 ∨
-    readItemDone e.buf mem (e.lo + j.val) = 1
   done_lt_k : ∀ j : Fin e.len, j.val < st.k → readItemDone e.buf mem (e.lo + j.val) = 1
   done_one_eq : ∀ j : Fin e.len, readItemDone e.buf mem (e.lo + j.val) = 1 →
     readItemTuple e.buf mem (e.lo + j.val) = orig (π.symm j)
@@ -1126,16 +1016,22 @@ private theorem cyclePermPot_mode1 {e : CyclePermEnv} {st : CyclePermState} {mem
 
 private theorem card_lt_len_of_zero {e : CyclePermEnv} {mem : ℕ → ℕ} {j : Fin e.len}
     (hj0 : readItemDone e.buf mem (e.lo + j.val) = 0) :
-    doneCard e mem < e.len := by
-  have hss : (Finset.univ.filter fun i : Fin e.len =>
-      readItemDone e.buf mem (e.lo + i.val) = 1) ⊂ Finset.univ := by
-    rw [Finset.ssubset_iff_subset_ne]
-    refine ⟨Finset.filter_subset _ _, fun heq => ?_⟩
-    have hmem : j ∈ Finset.univ.filter fun i : Fin e.len =>
-        readItemDone e.buf mem (e.lo + i.val) = 1 := heq.symm ▸ Finset.mem_univ j
-    have := (Finset.mem_filter.mp hmem).2
-    omega
-  exact (Finset.card_lt_card hss).trans_eq (Finset.card_fin e.len)
+    doneCard e mem < e.len :=
+  (Finset.card_lt_card
+    (Finset.filter_ssubset.mpr ⟨j, Finset.mem_univ j, by omega⟩)).trans_eq
+    (Finset.card_fin e.len)
+
+private theorem done_insert_iff {e : CyclePermEnv} {mem mem' : ℕ → ℕ} {cur : Fin e.len}
+    (hdone_cur : readItemDone e.buf mem' (e.lo + cur.val) = 1)
+    (hdone_ne : ∀ j : Fin e.len, j ≠ cur →
+      readItemDone e.buf mem' (e.lo + j.val) = readItemDone e.buf mem (e.lo + j.val))
+    (x : Fin e.len) :
+    readItemDone e.buf mem' (e.lo + x.val) = 1 ↔
+      (x = cur ∨ readItemDone e.buf mem (e.lo + x.val) = 1) := by
+  rcases eq_or_ne x cur with rfl | hne
+  · exact ⟨fun _ => Or.inl rfl, fun _ => hdone_cur⟩
+  · rw [hdone_ne x hne]
+    exact ⟨fun h => Or.inr h, fun h => h.elim (fun h => absurd h hne) id⟩
 
 private theorem card_filter_insert_done {e : CyclePermEnv} {mem mem' : ℕ → ℕ}
     {cur : Fin e.len}
@@ -1150,10 +1046,7 @@ private theorem card_filter_insert_done {e : CyclePermEnv} {mem mem' : ℕ → �
         readItemDone e.buf mem (e.lo + j.val) = 1) := by
     ext j
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert]
-    rcases eq_or_ne j cur with rfl | hne_j
-    · exact ⟨fun _ => Or.inl rfl, fun _ => h1⟩
-    · rw [hne j hne_j]
-      exact ⟨fun h => Or.inr h, fun h => h.elim (fun heq => absurd heq hne_j) id⟩
+    exact done_insert_iff h1 hne j
   have hnot : cur ∉ Finset.univ.filter fun j : Fin e.len =>
       readItemDone e.buf mem (e.lo + j.val) = 1 := by
     simp only [Finset.mem_filter, Finset.mem_univ, true_and]
@@ -1163,9 +1056,6 @@ private theorem card_filter_insert_done {e : CyclePermEnv} {mem mem' : ℕ → �
 
 private theorem cyclePermInv_done_step {e : CyclePermEnv} {orig : Fin e.len → ItemTuple}
     {π : Equiv.Perm (Fin e.len)} {mem mem' : ℕ → ℕ} {cur : Fin e.len}
-    (hd01 : ∀ j : Fin e.len,
-      readItemDone e.buf mem (e.lo + j.val) = 0 ∨
-      readItemDone e.buf mem (e.lo + j.val) = 1)
     (hd1 : ∀ j : Fin e.len, readItemDone e.buf mem (e.lo + j.val) = 1 →
       readItemTuple e.buf mem (e.lo + j.val) = orig (π.symm j))
     (hd0 : ∀ j : Fin e.len, readItemDone e.buf mem (e.lo + j.val) = 0 →
@@ -1175,18 +1065,11 @@ private theorem cyclePermInv_done_step {e : CyclePermEnv} {orig : Fin e.len → 
     (hne_cur : ∀ j : Fin e.len, j ≠ cur →
       readItemTuple e.buf mem' (e.lo + j.val) = readItemTuple e.buf mem (e.lo + j.val) ∧
       readItemDone e.buf mem' (e.lo + j.val) = readItemDone e.buf mem (e.lo + j.val)) :
-    (∀ j : Fin e.len,
-      readItemDone e.buf mem' (e.lo + j.val) = 0 ∨
-      readItemDone e.buf mem' (e.lo + j.val) = 1) ∧
     (∀ j : Fin e.len, readItemDone e.buf mem' (e.lo + j.val) = 1 →
       readItemTuple e.buf mem' (e.lo + j.val) = orig (π.symm j)) ∧
     (∀ j : Fin e.len, readItemDone e.buf mem' (e.lo + j.val) = 0 →
       readItemTuple e.buf mem' (e.lo + j.val) = orig j) := by
-  refine ⟨fun j => ?_, fun j hj => ?_, fun j hj => ?_⟩
-  · rcases eq_or_ne j cur with rfl | hne
-    · exact Or.inr hdone_cur
-    · rw [(hne_cur j hne).2]
-      exact hd01 j
+  refine ⟨fun j hj => ?_, fun j hj => ?_⟩
   · rcases eq_or_ne j cur with rfl | hne
     · exact hread_cur
     · rw [(hne_cur j hne).1]
@@ -1197,56 +1080,6 @@ private theorem cyclePermInv_done_step {e : CyclePermEnv} {orig : Fin e.len → 
     · rw [(hne_cur j hne).1]
       rw [(hne_cur j hne).2] at hj
       exact hd0 j hj
-
-private theorem mode0_fp_inv {e : CyclePermEnv} {orig : Fin e.len → ItemTuple}
-    {π : Equiv.Perm (Fin e.len)} {st : CyclePermState} {s : Memory.State}
-    (hw : 0 < e.buf.w) (hst : e.buf.stride = 6 * e.buf.fieldBits + 1)
-    (hfb1 : 1 ≤ e.buf.fieldBits) (hm : st.mode = 0) (hk : st.k < e.len)
-    (hinv : CyclePermInv e orig π st s.mem)
-    (hd_zero : readItemDone e.buf s.mem (e.lo + st.k) = 0)
-    (hfp : (π ⟨st.k, hk⟩).val = st.k) :
-    let mem' :=
-      writeBitsAt e.buf.streamBase (itemDoneBitOff e.buf (e.lo + st.k)) 1 e.buf.w s.mem 1
-    CyclePermInv e orig π ⟨0, st.k + 1, st.start, st.cur, st.saved⟩ mem' ∧
-    cyclePermPot e st s.mem + 1 ≤
-      cyclePermPot e ⟨0, st.k + 1, st.start, st.cur, st.saved⟩ mem' := by
-  intro mem'
-  have hsymm_k : π.symm ⟨st.k, hk⟩ = ⟨st.k, hk⟩ :=
-    (Equiv.symm_apply_eq π).mpr (Fin.ext hfp.symm)
-  have hne_cur : ∀ j : Fin e.len, j ≠ ⟨st.k, hk⟩ →
-      readItemTuple e.buf mem' (e.lo + j.val) = readItemTuple e.buf s.mem (e.lo + j.val) ∧
-      readItemDone e.buf mem' (e.lo + j.val) = readItemDone e.buf s.mem (e.lo + j.val) :=
-    fun j hne => ⟨readItemTuple_writeDone hw hst,
-      readItemDone_writeDone_ne hw hfb1 hst fun h => hne (Fin.ext (Nat.add_left_cancel h))⟩
-  have hdone_ne : ∀ j : Fin e.len, j ≠ ⟨st.k, hk⟩ →
-      readItemDone e.buf mem' (e.lo + j.val) = readItemDone e.buf s.mem (e.lo + j.val) :=
-    fun j hne => (hne_cur j hne).2
-  have hread_k : readItemTuple e.buf mem' (e.lo + st.k) = orig (π.symm ⟨st.k, hk⟩) := by
-    rw [readItemTuple_writeDone hw hst, hsymm_k]
-    exact hinv.done_zero_eq ⟨st.k, hk⟩ hd_zero
-  obtain ⟨hd01', hd1', hd0'⟩ := cyclePermInv_done_step hinv.done_01 hinv.done_one_eq
-    hinv.done_zero_eq hread_k readItemDone_writeDone_self hne_cur
-  have hcard := card_filter_insert_done (e := e) (cur := ⟨st.k, hk⟩) hd_zero
-    readItemDone_writeDone_self hdone_ne
-  refine ⟨⟨Or.inl rfl, by
-      dsimp only
-      omega, hd01', fun j hj => ?_, hd1', hd0', fun _ j => ?_,
-      fun h => absurd h Nat.zero_ne_one⟩, ?_⟩
-  · rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hlt | hjeq
-    · rcases eq_or_ne j ⟨st.k, hk⟩ with rfl | hne
-      · exact readItemDone_writeDone_self
-      · rw [hdone_ne j hne]
-        exact hinv.done_lt_k j hlt
-    · exact (Fin.ext hjeq : j = ⟨st.k, hk⟩) ▸ readItemDone_writeDone_self
-  · rcases eq_or_ne j ⟨st.k, hk⟩ with rfl | hne
-    · rw [hsymm_k]
-    · have hne' : π.symm j ≠ ⟨st.k, hk⟩ := fun h => hne (by
-        simpa only [Equiv.apply_symm_apply] using (congrArg π h).trans (Fin.ext hfp))
-      rw [hdone_ne j hne, hdone_ne (π.symm j) hne']
-      exact hinv.mode0_inv hm j
-  · rw [cyclePermPot_mode0 hm, cyclePermPot_mode0 rfl, hcard]
-    exact (fun k d : ℕ => by omega : ∀ k d, k + 2 * d + 1 ≤ k + 1 + 2 * (d + 1))
-      st.k (doneCard e s.mem)
 
 private theorem mode0_enter_inv {e : CyclePermEnv} {orig : Fin e.len → ItemTuple}
     {π : Equiv.Perm (Fin e.len)} {st : CyclePermState} {s : Memory.State}
@@ -1260,24 +1093,41 @@ private theorem mode0_enter_inv {e : CyclePermEnv} {orig : Fin e.len → ItemTup
   have hlt_len : (π ⟨st.k, hk⟩).val < e.len := (π ⟨st.k, hk⟩).isLt
   have hsymm_nxt : π.symm (π ⟨st.k, hk⟩) = ⟨st.k, hk⟩ := π.symm_apply_apply _
   have hd_nxt : readItemDone e.buf s.mem (e.lo + (π ⟨st.k, hk⟩).val) = 0 := by
+    have hlt2 := readItemDone_lt_two e.buf s.mem (e.lo + (π ⟨st.k, hk⟩).val)
     have hc := hinv.mode0_inv hm (π ⟨st.k, hk⟩)
     rw [hsymm_nxt] at hc
-    rcases hinv.done_01 (π ⟨st.k, hk⟩) with h0 | h1_eq
-    · exact h0
-    · exact absurd ((hc.mp h1_eq).symm.trans hd_zero) Nat.one_ne_zero
-  refine ⟨⟨Or.inr rfl, hk.le, hinv.done_01, hinv.done_lt_k, hinv.done_one_eq, hinv.done_zero_eq,
+    have hne1 : readItemDone e.buf s.mem (e.lo + (π ⟨st.k, hk⟩).val) ≠ 1 :=
+      fun h => absurd ((hc.mp h).symm.trans hd_zero) Nat.one_ne_zero
+    omega
+  refine ⟨⟨Or.inr rfl, hk.le, hinv.done_lt_k, hinv.done_one_eq, hinv.done_zero_eq,
       fun h => absurd h Nat.one_ne_zero,
       fun _ => ⟨hk, hlt_len, rfl, hd_zero, hd_nxt, ?_, readItemTuple_ltPow _ _ _, fun j => ?_⟩⟩,
       ?_⟩
   · rw [hsymm_nxt]
     exact hinv.done_zero_eq ⟨st.k, hk⟩ hd_zero
   · have heq_j : (j = π ⟨st.k, hk⟩) ↔ (π.symm j = ⟨st.k, hk⟩) :=
-      ⟨fun h => h ▸ π.symm_apply_apply _, fun h => h ▸ (π.apply_symm_apply _).symm⟩
+      (Equiv.symm_apply_eq π).symm
     have hce := hinv.mode0_inv hm j
     tauto
   · rw [cyclePermPot_mode0 hm, cyclePermPot_mode1 rfl]
     dsimp only
     omega
+
+private theorem tgt_read_eq {w totalBits i : ℕ} {e : CyclePermEnv}
+    {s₀ s : Memory.State} {π : Equiv.Perm (Fin e.len)}
+    (hew : e.buf.w = w) (hpb1 : 1 ≤ e.ptrBits)
+    (htbd : e.tgtBitOff + e.len * e.ptrBits ≤ totalBits)
+    (hdisj_tgt : e.tgtBitOff + e.len * e.ptrBits ≤ itemSlotBitOff e.buf e.lo ∨
+      itemSlotBitOff e.buf (e.lo + e.len) ≤ e.tgtBitOff)
+    (htgt : ∀ j : Fin e.len,
+      readBitsAt e.buf.streamBase (e.tgtBitOff + j.val * e.ptrBits) e.ptrBits w s₀.mem =
+        (π j).val)
+    (hdisj_s : SliceEq e.buf e.lo e.len w s.mem s₀.mem) (hi : i < e.len) :
+    readBitsAt e.buf.streamBase (e.tgtBitOff + i * e.ptrBits) e.ptrBits e.buf.w s.mem =
+      (π ⟨i, hi⟩).val := by
+  have ⟨_, htgt_hi⟩ := tgt_idx_bounds hpb1 htbd hi
+  rw [hew, hdisj_s _ _ (hdisj_tgt.elim (fun h => Or.inl (by omega)) (fun h => Or.inr (by omega)))]
+  exact htgt ⟨i, hi⟩
 
 private theorem cyclePermStep_mode0_framed {w totalBits cap : ℕ} {e : CyclePermEnv}
     {st : CyclePermState} {s₀ s : Memory.State} {orig : Fin e.len → ItemTuple}
@@ -1291,73 +1141,40 @@ private theorem cyclePermStep_mode0_framed {w totalBits cap : ℕ} {e : CyclePer
       readBitsAt e.buf.streamBase (e.tgtBitOff + i.val * e.ptrBits) e.ptrBits w s₀.mem =
         (π i).val)
     (hsfr : s.frontier = s₀.frontier) (hwf : Memory.WellFormed w s)
-    (hdisj_s : ∀ off width,
-      (off + width ≤ itemSlotBitOff e.buf e.lo ∨
-        itemSlotBitOff e.buf (e.lo + e.len) ≤ off) →
-      readBitsAt e.buf.streamBase off width w s.mem =
-        readBitsAt e.buf.streamBase off width w s₀.mem)
+    (hdisj_s : SliceEq e.buf e.lo e.len w s.mem s₀.mem)
     (hm : st.mode = 0) (hk : st.k < e.len) (hinv : CyclePermInv e orig π st s.mem) :
     Memory.FramedTriple w s (cyclePermStepProg (e, st)) 42
       (Set.Ico e.buf.streamBase (e.buf.streamBase + packedWords totalBits 1 w)) fun st' s' =>
         CyclePermInv e orig π st' s'.mem ∧ s'.frontier = s₀.frontier ∧
         Memory.WellFormed w s' ∧
-        (∀ off width,
-          (off + width ≤ itemSlotBitOff e.buf e.lo ∨
-            itemSlotBitOff e.buf (e.lo + e.len) ≤ off) →
-          readBitsAt e.buf.streamBase off width w s'.mem =
-            readBitsAt e.buf.streamBase off width w s₀.mem) ∧
+        SliceEq e.buf e.lo e.len w s'.mem s₀.mem ∧
         cyclePermPot e st s.mem + 1 ≤ cyclePermPot e st' s'.mem := by
   obtain ⟨hew, hfb1, hfbw, hst, hbd, _, hfr⟩ := hv
   have hw : 0 < w := by omega
   have hfr' : e.buf.streamBase + packedWords totalBits 1 w ≤ s.frontier := hsfr.symm ▸ hfr
-  obtain ⟨hbd_k, hdone_k, _, _, hdone_lo, hdone_hi⟩ := itemBuf_idx_bounds hst hbd hlolen hk
-  obtain ⟨htgt_k, htgt_hi⟩ := tgt_idx_bounds hpb1 htbd hk
-  have hnxt_eq : readBitsAt e.buf.streamBase (e.tgtBitOff + st.k * e.ptrBits)
-      e.ptrBits e.buf.w s.mem = (π ⟨st.k, hk⟩).val := by
-    rw [hew, hdisj_s _ _ (hdisj_tgt.elim (fun h => Or.inl (by omega)) (fun h => Or.inr (by omega)))]
-    exact htgt ⟨st.k, hk⟩
+  obtain ⟨hbd_k, hdone_k, _, _, _, _⟩ := itemBuf_idx_bounds hst hbd hlolen hk
+  obtain ⟨htgt_k, _⟩ := tgt_idx_bounds hpb1 htbd hk
+  have hnxt_eq := tgt_read_eq hew hpb1 htbd hdisj_tgt htgt hdisj_s hk
   unfold cyclePermStepProg
   simp only [hm, hk, ↓reduceIte]
   have h1 := readBitsAt_e_ft (width := 1) hew hw hdone_k hfr'
   have h2 := readBitsAt_e_ft (width := e.ptrBits) hew hw htgt_k hfr'
-  have h3 := writeBitsAt_unit_e_ft hew hw hdone_k hwf hfr'
-  have h4 := readItemTupleGenProg_framedTriple (idx := e.lo + st.k) hew hfb1 hfbw hst hbd_k hfr'
-  framed_triple
-  · refine ⟨⟨Or.inl rfl, by
-        dsimp only
-        omega, hinv.done_01, fun j hj => ?_,
-        hinv.done_one_eq, hinv.done_zero_eq, fun _ => hinv.mode0_inv hm,
-        fun h => absurd h Nat.zero_ne_one⟩,
+  have h4 := readItemTupleGenProg_framedTriple (idx := e.lo + st.k) hew hw hst hbd_k hfr'
+  framed_walk [hnxt_eq, eq_true (π ⟨st.k, hk⟩).isLt]
+  · refine ⟨⟨Or.inl rfl, hk, fun j hj => ?_, hinv.done_one_eq, hinv.done_zero_eq,
+        fun _ => hinv.mode0_inv hm, fun h => absurd h Nat.zero_ne_one⟩,
       hsfr, hwf, hdisj_s, ?_⟩
     · exact (Nat.lt_succ_iff_lt_or_eq.mp hj).elim (hinv.done_lt_k j)
         fun hjeq => (Fin.ext hjeq : j = ⟨st.k, hk⟩) ▸ ‹_›
     · rw [cyclePermPot_mode0 hm, cyclePermPot_mode0 rfl]
       dsimp only
       omega
-  · obtain ⟨hinv', hpot'⟩ := mode0_fp_inv (hew ▸ hw) hst hfb1 hm hk hinv
-      ((hinv.done_01 ⟨st.k, hk⟩).resolve_right ‹_›) (hnxt_eq.symm.trans ‹_›)
-    refine ⟨hinv', hsfr, hew ▸ hwf.writeBitsAt (by omega : 1 ≤ w) 1,
-      fun off width hsep => ?_, hpot'⟩
-    rw [← hew, readBitsAt_writeBitsAt_of_disjoint (hew ▸ hw)
-      (hsep.elim (fun h => Or.inr (by omega)) (fun h => Or.inl (by omega))), hew]
-    exact hdisj_s off width hsep
-  · obtain ⟨hinv', hpot'⟩ := mode0_enter_inv hm hk hinv
-      ((hinv.done_01 ⟨st.k, hk⟩).resolve_right ‹_›)
-    rw [hnxt_eq]
+  · have hlt2 := readItemDone_lt_two e.buf s.mem (e.lo + st.k)
+    have hd0 : readItemDone e.buf s.mem (e.lo + st.k) = 0 := by
+      dsimp only [readItemDone] at hlt2 ⊢
+      omega
+    obtain ⟨hinv', hpot'⟩ := mode0_enter_inv hm hk hinv hd0
     exact ⟨hinv', hsfr, hwf, hdisj_s, hpot'⟩
-
-private theorem done_insert_iff {e : CyclePermEnv} {mem mem' : ℕ → ℕ} {cur tgt : Fin e.len}
-    (hdone_cur : readItemDone e.buf mem' (e.lo + cur.val) = 1)
-    (hdone_ne : ∀ j : Fin e.len, j ≠ cur →
-      readItemDone e.buf mem' (e.lo + j.val) = readItemDone e.buf mem (e.lo + j.val))
-    (htgt : cur = tgt) (x : Fin e.len) :
-    readItemDone e.buf mem' (e.lo + x.val) = 1 ↔
-      (x = tgt ∨ readItemDone e.buf mem (e.lo + x.val) = 1) := by
-  subst htgt
-  rcases eq_or_ne x cur with rfl | hne
-  · exact ⟨fun _ => Or.inl rfl, fun _ => hdone_cur⟩
-  · rw [hdone_ne x hne]
-    exact ⟨fun h => Or.inr h, fun h => h.elim (fun e => absurd e hne) id⟩
 
 private theorem mode1_done_ne {e : CyclePermEnv} {s s₂ : Memory.State} {cur : Fin e.len}
     (hne_cur : ∀ idx, idx ≠ e.lo + cur.val →
@@ -1375,22 +1192,26 @@ private theorem mode1_done_step_of_ne {e : CyclePermEnv} {orig : Fin e.len → I
     (hne_cur : ∀ idx, idx ≠ e.lo + cur.val →
       readItemTuple e.buf s₂.mem idx = readItemTuple e.buf s.mem idx ∧
       readItemDone e.buf s₂.mem idx = readItemDone e.buf s.mem idx) :
-    (∀ j : Fin e.len,
-      readItemDone e.buf s₂.mem (e.lo + j.val) = 0 ∨
-      readItemDone e.buf s₂.mem (e.lo + j.val) = 1) ∧
     (∀ j : Fin e.len, readItemDone e.buf s₂.mem (e.lo + j.val) = 1 →
       readItemTuple e.buf s₂.mem (e.lo + j.val) = orig (π.symm j)) ∧
     (∀ j : Fin e.len, readItemDone e.buf s₂.mem (e.lo + j.val) = 0 →
       readItemTuple e.buf s₂.mem (e.lo + j.val) = orig j) :=
-  cyclePermInv_done_step hinv.done_01 hinv.done_one_eq hinv.done_zero_eq hread_cur hdone_cur
+  cyclePermInv_done_step hinv.done_one_eq hinv.done_zero_eq hread_cur hdone_cur
     fun j hj => hne_cur (e.lo + j.val) fun h => hj (Fin.ext (Nat.add_left_cancel h))
+
+private theorem mode1_doneCard_step {e : CyclePermEnv} {s s₂ : Memory.State} {cur : Fin e.len}
+    (hd_cur : readItemDone e.buf s.mem (e.lo + cur.val) = 0)
+    (hdone_cur : readItemDone e.buf s₂.mem (e.lo + cur.val) = 1)
+    (hne_cur : ∀ idx, idx ≠ e.lo + cur.val →
+      readItemTuple e.buf s₂.mem idx = readItemTuple e.buf s.mem idx ∧
+      readItemDone e.buf s₂.mem idx = readItemDone e.buf s.mem idx) :
+    doneCard e s₂.mem = doneCard e s.mem + 1 :=
+  card_filter_insert_done hd_cur hdone_cur (mode1_done_ne hne_cur)
 
 private theorem mode1_close_inv {e : CyclePermEnv} {orig : Fin e.len → ItemTuple}
     {π : Equiv.Perm (Fin e.len)} {st : CyclePermState} {s s₂ : Memory.State}
     {tmp : ItemTuple}
-    (hm : st.mode = 1) (hinv : CyclePermInv e orig π st s.mem)
-    (hs : st.start < e.len) (hc : st.cur < e.len) (hk_eq : st.k = st.start)
-    (hsaved : st.saved = orig (π.symm ⟨st.cur, hc⟩))
+    (hinv : CyclePermInv e orig π st s.mem) (hm1 : CyclePermMode1 e orig π st s.mem)
     (hread_cur : readItemTuple e.buf s₂.mem (e.lo + st.cur) = st.saved)
     (hdone_cur : readItemDone e.buf s₂.mem (e.lo + st.cur) = 1)
     (hne_cur : ∀ idx, idx ≠ e.lo + st.cur →
@@ -1398,11 +1219,11 @@ private theorem mode1_close_inv {e : CyclePermEnv} {orig : Fin e.len → ItemTup
       readItemDone e.buf s₂.mem idx = readItemDone e.buf s.mem idx)
     (hcs : st.cur = st.start) :
     CyclePermInv e orig π ⟨0, st.start + 1, st.start, st.cur, tmp⟩ s₂.mem := by
-  have hclos := (hinv.mode1_inv hm).clos
+  obtain ⟨hs, hc, hk_eq, _, _, hsaved, _, hclos⟩ := hm1
   have hdone_ne := mode1_done_ne (cur := ⟨st.cur, hc⟩) hne_cur
-  obtain ⟨hd01', hd1', hd0'⟩ := mode1_done_step_of_ne (cur := ⟨st.cur, hc⟩)
+  obtain ⟨hd1', hd0'⟩ := mode1_done_step_of_ne (cur := ⟨st.cur, hc⟩)
     hinv (hread_cur.trans hsaved) hdone_cur hne_cur
-  refine ⟨Or.inl rfl, hs, hd01', fun j hj => ?_, hd1', hd0', fun _ j => ?_,
+  refine ⟨Or.inl rfl, hs, fun j hj => ?_, hd1', hd0', fun _ j => ?_,
       fun h => absurd h Nat.zero_ne_one⟩
   · rcases eq_or_ne j ⟨st.cur, hc⟩ with rfl | hne
     · exact hdone_cur
@@ -1410,34 +1231,16 @@ private theorem mode1_close_inv {e : CyclePermEnv} {orig : Fin e.len → ItemTup
       rw [hdone_ne j hne]
       exact hinv.done_lt_k j
         (lt_of_lt_of_le (Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hj) hne_s) hk_eq.ge)
-  · have hL := done_insert_iff (cur := ⟨st.cur, hc⟩) hdone_cur hdone_ne rfl j
-    have hR := done_insert_iff (cur := ⟨st.cur, hc⟩) (tgt := ⟨st.start, hs⟩)
-      hdone_cur hdone_ne (Fin.ext hcs) (π.symm j)
+  · have hL := done_insert_iff (cur := ⟨st.cur, hc⟩) hdone_cur hdone_ne j
+    have hR := done_insert_iff (cur := ⟨st.cur, hc⟩) hdone_cur hdone_ne (π.symm j)
+    have hcur_eq : (⟨st.cur, hc⟩ : Fin e.len) = ⟨st.start, hs⟩ := Fin.ext hcs
+    rw [hcur_eq] at hR
     exact hL.trans ((hclos j).trans hR.symm)
-
-private theorem mode1_close_pot {e : CyclePermEnv} {st : CyclePermState} {s s₂ : Memory.State}
-    {tmp : ItemTuple} (hm : st.mode = 1) (hc : st.cur < e.len) (hk_eq : st.k = st.start)
-    (hd_cur : readItemDone e.buf s.mem (e.lo + st.cur) = 0)
-    (hdone_cur : readItemDone e.buf s₂.mem (e.lo + st.cur) = 1)
-    (hne_cur : ∀ idx, idx ≠ e.lo + st.cur →
-      readItemTuple e.buf s₂.mem idx = readItemTuple e.buf s.mem idx ∧
-      readItemDone e.buf s₂.mem idx = readItemDone e.buf s.mem idx) :
-    cyclePermPot e st s.mem + 1 ≤
-      cyclePermPot e ⟨0, st.start + 1, st.start, st.cur, tmp⟩ s₂.mem := by
-  have hcard := card_filter_insert_done (e := e) (cur := ⟨st.cur, hc⟩)
-    hd_cur hdone_cur (mode1_done_ne (cur := ⟨st.cur, hc⟩) hne_cur)
-  rw [cyclePermPot_mode1 hm, hk_eq, cyclePermPot_mode0 rfl, hcard]
-  exact (fun k d : ℕ => by omega : ∀ k d, k + 1 + 2 * d + 1 ≤ k + 1 + 2 * (d + 1))
-    st.start (doneCard e s.mem)
 
 private theorem mode1_cont_inv {e : CyclePermEnv} {orig : Fin e.len → ItemTuple}
     {π : Equiv.Perm (Fin e.len)} {st : CyclePermState} {s s₂ : Memory.State}
     {tmp : ItemTuple}
-    (hm : st.mode = 1) (hinv : CyclePermInv e orig π st s.mem)
-    (hs : st.start < e.len) (hc : st.cur < e.len) (hk_eq : st.k = st.start)
-    (hd_start : readItemDone e.buf s.mem (e.lo + st.start) = 0)
-    (hd_cur : readItemDone e.buf s.mem (e.lo + st.cur) = 0)
-    (hsaved : st.saved = orig (π.symm ⟨st.cur, hc⟩))
+    (hinv : CyclePermInv e orig π st s.mem) (hm1 : CyclePermMode1 e orig π st s.mem)
     (htmp : tmp = readItemTuple e.buf s.mem (e.lo + st.cur))
     (hread_cur : readItemTuple e.buf s₂.mem (e.lo + st.cur) = st.saved)
     (hdone_cur : readItemDone e.buf s₂.mem (e.lo + st.cur) = 1)
@@ -1445,15 +1248,15 @@ private theorem mode1_cont_inv {e : CyclePermEnv} {orig : Fin e.len → ItemTupl
       readItemTuple e.buf s₂.mem idx = readItemTuple e.buf s.mem idx ∧
       readItemDone e.buf s₂.mem idx = readItemDone e.buf s.mem idx)
     (hcs : st.cur ≠ st.start) :
-    let nxt := (π ⟨st.cur, hc⟩).val
+    let nxt := (π ⟨st.cur, hm1.cur_lt⟩).val
     CyclePermInv e orig π ⟨1, st.k, st.start, nxt, tmp⟩ s₂.mem := by
-  have hclos := (hinv.mode1_inv hm).clos
+  obtain ⟨hs, hc, hk_eq, hd_start, hd_cur, hsaved, _, hclos⟩ := hm1
   have hlt_len : (π ⟨st.cur, hc⟩).val < e.len := (π ⟨st.cur, hc⟩).isLt
   have hsymm_nxt : π.symm (π ⟨st.cur, hc⟩) = ⟨st.cur, hc⟩ := π.symm_apply_apply _
   have hne_start : (⟨st.start, hs⟩ : Fin e.len) ≠ ⟨st.cur, hc⟩ :=
     fun h => hcs (congrArg Fin.val h).symm
   have hdone_ne := mode1_done_ne (cur := ⟨st.cur, hc⟩) hne_cur
-  obtain ⟨hd01', hd1', hd0'⟩ := mode1_done_step_of_ne (cur := ⟨st.cur, hc⟩)
+  obtain ⟨hd1', hd0'⟩ := mode1_done_step_of_ne (cur := ⟨st.cur, hc⟩)
     hinv (hread_cur.trans hsaved) hdone_cur hne_cur
   have hd_nxt2 : readItemDone e.buf s₂.mem (e.lo + (π ⟨st.cur, hc⟩).val) = 0 := by
     have hfalse : ¬(π.symm (π ⟨st.cur, hc⟩) = ⟨st.start, hs⟩ ∨
@@ -1464,9 +1267,12 @@ private theorem mode1_cont_inv {e : CyclePermEnv} {orig : Fin e.len → ItemTupl
       · exact absurd (hd_cur.symm.trans h) Nat.zero_ne_one
     have hc2 := (hclos (π ⟨st.cur, hc⟩)).not.mpr hfalse
     have hne_cur2 : π ⟨st.cur, hc⟩ ≠ ⟨st.cur, hc⟩ := fun h => hc2 (Or.inl h)
+    have hlt2 := readItemDone_lt_two e.buf s.mem (e.lo + (π ⟨st.cur, hc⟩).val)
+    have hne1 : readItemDone e.buf s.mem (e.lo + (π ⟨st.cur, hc⟩).val) ≠ 1 :=
+      fun h => hc2 (Or.inr h)
     rw [hdone_ne (π ⟨st.cur, hc⟩) hne_cur2]
-    exact (hinv.done_01 (π ⟨st.cur, hc⟩)).resolve_right fun h => hc2 (Or.inr h)
-  refine ⟨Or.inr rfl, hinv.k_le, hd01', fun j hj => ?_, hd1', hd0',
+    omega
+  refine ⟨Or.inr rfl, hinv.k_le, fun j hj => ?_, hd1', hd0',
       fun h => absurd h Nat.one_ne_zero, fun _ => ?_⟩
   · have hne : j ≠ ⟨st.cur, hc⟩ := fun h =>
       absurd ((h ▸ hinv.done_lt_k j hj).symm.trans hd_cur) Nat.one_ne_zero
@@ -1478,29 +1284,11 @@ private theorem mode1_cont_inv {e : CyclePermEnv} {orig : Fin e.len → ItemTupl
       exact hd_start
     · rw [htmp, hsymm_nxt]
       exact hinv.done_zero_eq ⟨st.cur, hc⟩ hd_cur
-    · have hsymm_eq : (j = π ⟨st.cur, hc⟩) ↔ (π.symm j = ⟨st.cur, hc⟩) :=
-        ⟨fun h => h ▸ π.symm_apply_apply _, fun h => h ▸ (π.apply_symm_apply _).symm⟩
-      rw [hsymm_eq, done_insert_iff (cur := ⟨st.cur, hc⟩) hdone_cur hdone_ne rfl j,
-        done_insert_iff (cur := ⟨st.cur, hc⟩) hdone_cur hdone_ne rfl (π.symm j)]
+    · rw [← Equiv.symm_apply_eq π,
+        done_insert_iff (cur := ⟨st.cur, hc⟩) hdone_cur hdone_ne j,
+        done_insert_iff (cur := ⟨st.cur, hc⟩) hdone_cur hdone_ne (π.symm j)]
       have hcj := hclos j
-      refine ⟨fun h => h.elim (fun h1 => Or.inr (Or.inl h1)) fun h1 =>
-          (hcj.mp h1).elim Or.inl fun h2 => Or.inr (Or.inr h2),
-        fun h => h.elim (fun h1 => Or.inr (hcj.mpr (Or.inl h1))) fun h1 =>
-          h1.elim Or.inl fun h2 => Or.inr (hcj.mpr (Or.inr h2))⟩
-
-private theorem mode1_cont_pot {e : CyclePermEnv} {st : CyclePermState} {s s₂ : Memory.State}
-    {tmp : ItemTuple} (hm : st.mode = 1) (hc : st.cur < e.len)
-    (hd_cur : readItemDone e.buf s.mem (e.lo + st.cur) = 0)
-    (hdone_cur : readItemDone e.buf s₂.mem (e.lo + st.cur) = 1)
-    (hne_cur : ∀ idx, idx ≠ e.lo + st.cur →
-      readItemTuple e.buf s₂.mem idx = readItemTuple e.buf s.mem idx ∧
-      readItemDone e.buf s₂.mem idx = readItemDone e.buf s.mem idx) (nxt : ℕ) :
-    cyclePermPot e st s.mem + 1 ≤ cyclePermPot e ⟨1, st.k, st.start, nxt, tmp⟩ s₂.mem := by
-  have hcard := card_filter_insert_done (e := e) (cur := ⟨st.cur, hc⟩)
-    hd_cur hdone_cur (mode1_done_ne (cur := ⟨st.cur, hc⟩) hne_cur)
-  rw [cyclePermPot_mode1 hm, cyclePermPot_mode1 rfl, hcard]
-  exact (fun k d : ℕ => by omega : ∀ k d, k + 1 + 2 * d + 1 ≤ k + 1 + 2 * (d + 1))
-    st.k (doneCard e s.mem)
+      tauto
 
 private theorem cyclePermStep_mode1_framed {w totalBits cap : ℕ} {e : CyclePermEnv}
     {st : CyclePermState} {s₀ s : Memory.State} {orig : Fin e.len → ItemTuple}
@@ -1514,69 +1302,50 @@ private theorem cyclePermStep_mode1_framed {w totalBits cap : ℕ} {e : CyclePer
       readBitsAt e.buf.streamBase (e.tgtBitOff + i.val * e.ptrBits) e.ptrBits w s₀.mem =
         (π i).val)
     (hsfr : s.frontier = s₀.frontier) (hwf : Memory.WellFormed w s)
-    (hdisj_s : ∀ off width,
-      (off + width ≤ itemSlotBitOff e.buf e.lo ∨
-        itemSlotBitOff e.buf (e.lo + e.len) ≤ off) →
-      readBitsAt e.buf.streamBase off width w s.mem =
-        readBitsAt e.buf.streamBase off width w s₀.mem)
+    (hdisj_s : SliceEq e.buf e.lo e.len w s.mem s₀.mem)
     (hm : st.mode = 1) (hinv : CyclePermInv e orig π st s.mem) :
     Memory.FramedTriple w s (cyclePermStepProg (e, st)) 42
       (Set.Ico e.buf.streamBase (e.buf.streamBase + packedWords totalBits 1 w)) fun st' s' =>
         CyclePermInv e orig π st' s'.mem ∧ s'.frontier = s₀.frontier ∧
         Memory.WellFormed w s' ∧
-        (∀ off width,
-          (off + width ≤ itemSlotBitOff e.buf e.lo ∨
-            itemSlotBitOff e.buf (e.lo + e.len) ≤ off) →
-          readBitsAt e.buf.streamBase off width w s'.mem =
-            readBitsAt e.buf.streamBase off width w s₀.mem) ∧
+        SliceEq e.buf e.lo e.len w s'.mem s₀.mem ∧
         cyclePermPot e st s.mem + 1 ≤ cyclePermPot e st' s'.mem := by
   have hv' := hv
-  obtain ⟨hew, hfb1, hfbw, hst, hbd, _, hfr⟩ := hv'
+  obtain ⟨hew, _, _, hst, hbd, _, hfr⟩ := hv'
   have hw : 0 < w := by omega
-  obtain ⟨hs, hc, hk_eq, hd_start, hd_cur, hsaved, hsaved_lt, _⟩ := hinv.mode1_inv hm
+  have hm1 := hinv.mode1_inv hm
+  obtain ⟨_, hc, hk_eq, _, hd_cur, _, hsaved_lt, _⟩ := hm1
   obtain ⟨hbd_c, _, hlo_b, hhi_b, _, _⟩ := itemBuf_idx_bounds hst hbd hlolen hc
-  obtain ⟨htgt_c, htgt_hi⟩ := tgt_idx_bounds hpb1 htbd hc
-  unfold cyclePermStepProg
-  simp only [hm, show (1 : ℕ) ≠ 0 by decide, ↓reduceIte]
-  have hrt := readItemTupleGenProg_framedTriple (idx := e.lo + st.cur) hew hfb1 hfbw hst
+  obtain ⟨htgt_c, _⟩ := tgt_idx_bounds hpb1 htbd hc
+  have hrt := readItemTupleGenProg_framedTriple (idx := e.lo + st.cur) hew hw hst
     hbd_c (hsfr.symm ▸ hfr)
-  refine FramedTriple.bind_same (c₂ := 30) ((hrt.frame_mono (Set.empty_subset _)).mono le_rfl ?_)
-  rintro tmp s₁ ⟨htmp, hs₁⟩
-  rw [hs₁]
-  rw [← bind_assoc]
-  refine FramedTriple.bind_same (c₂ := 2)
-    ((mode1_mem_step hv hlolen hsfr hwf hc).mono le_rfl ?_)
-  rintro ⟨⟩ s₂ ⟨hfr2, hwf2, hread_cur, hdone_cur, hne_cur, hpres2⟩
-  have hdisj2 : ∀ off width,
-      (off + width ≤ itemSlotBitOff e.buf e.lo ∨
-        itemSlotBitOff e.buf (e.lo + e.len) ≤ off) →
-      readBitsAt e.buf.streamBase off width w s₂.mem =
-        readBitsAt e.buf.streamBase off width w s₀.mem := fun off width hsep => by
+  obtain ⟨⟨⟩, s₂, _, _, hmem_eq, _, hfr2, hwf2, hread_cur, hdone_cur, hne_cur, hpres2⟩ :=
+    (mode1_mem_step hv hlolen hsfr hwf hc).exists_eq
+  have hdisj2 : SliceEq e.buf e.lo e.len w s₂.mem s₀.mem := fun off width hsep => by
     rw [hpres2 off width (hsep.elim (fun h => Or.inl (le_trans h hlo_b))
       (fun h => Or.inr (le_trans hhi_b h)))]
     exact hdisj_s off width hsep
-  refine FramedTriple.ite (fun hcs => ?_) (fun hcs => ?_)
-  · have hinv' := mode1_close_inv (tmp := tmp) hm hinv hs hc hk_eq hsaved
-      (hread_cur hsaved_lt) hdone_cur hne_cur hcs
-    have hpot' := mode1_close_pot (tmp := tmp) hm hc hk_eq hd_cur hdone_cur hne_cur
-    exact (FramedTriple.pure ⟨hinv', hfr2, hwf2, hdisj2, hpot'⟩).mono
-      (Nat.zero_le _) fun _ _ h => h
-  · have hrb := readBitsAt_e_ft (pos := e.tgtBitOff + st.cur * e.ptrBits) (width := e.ptrBits)
-      hew hw htgt_c (hfr2.symm ▸ hfr)
-    refine FramedTriple.bind_same (c₂ := 0) ((hrb.frame_mono (Set.empty_subset _)).mono le_rfl ?_)
-    rintro nxt s₃ ⟨hnxt, hs₃⟩
-    rw [hs₃]
-    have hnxt_eq2 : readBitsAt e.buf.streamBase (e.tgtBitOff + st.cur * e.ptrBits)
-        e.ptrBits e.buf.w s₂.mem = (π ⟨st.cur, hc⟩).val := by
-      rw [hew, hdisj2 _ _
-        (hdisj_tgt.elim (fun h => Or.inl (by omega)) (fun h => Or.inr (by omega)))]
-      exact htgt ⟨st.cur, hc⟩
-    rw [hnxt, hnxt_eq2]
-    refine FramedTriple.ite (fun _ => ?_) fun h => absurd (π ⟨st.cur, hc⟩).isLt h
-    have hinv' := mode1_cont_inv hm hinv hs hc hk_eq hd_start hd_cur hsaved htmp
-      (hread_cur hsaved_lt) hdone_cur hne_cur hcs
-    have hpot' := mode1_cont_pot (tmp := tmp) hm hc hd_cur hdone_cur hne_cur (π ⟨st.cur, hc⟩).val
-    exact FramedTriple.pure ⟨hinv', hfr2, hwf2, hdisj2, hpot'⟩
+  have hnxt_eq2 := tgt_read_eq hew hpb1 htbd hdisj_tgt htgt hdisj2 hc
+  have hrb := readBitsAt_e_ft (pos := e.tgtBitOff + st.cur * e.ptrBits) (width := e.ptrBits)
+    hew hw htgt_c (hfr2.symm ▸ hfr)
+  have hcard := mode1_doneCard_step (cur := ⟨st.cur, hc⟩) hd_cur hdone_cur hne_cur
+  unfold cyclePermStepProg
+  simp only [hm, show (1 : ℕ) ≠ 0 by decide, ↓reduceIte]
+  refine FramedTriple.call_eq (c₂ := 30) hrt (Set.empty_subset _) ?_
+  rw [← bind_assoc]
+  framed_walk [hnxt_eq2, eq_true (π ⟨st.cur, hc⟩).isLt]
+  · refine ⟨mode1_close_inv hinv (hinv.mode1_inv hm) (hread_cur hsaved_lt) hdone_cur
+        hne_cur ‹_›,
+      hfr2, hwf2, hdisj2, ?_⟩
+    rw [cyclePermPot_mode1 hm, hk_eq, cyclePermPot_mode0 rfl, hcard]
+    dsimp only
+    omega
+  · refine ⟨mode1_cont_inv hinv (hinv.mode1_inv hm) rfl (hread_cur hsaved_lt) hdone_cur
+        hne_cur ‹_›,
+      hfr2, hwf2, hdisj2, ?_⟩
+    rw [cyclePermPot_mode1 hm, cyclePermPot_mode1 rfl, hcard]
+    dsimp only
+    omega
 
 private theorem cyclePermStep_framed {w totalBits cap : ℕ} {e : CyclePermEnv}
     {st : CyclePermState} {s₀ s : Memory.State} {orig : Fin e.len → ItemTuple}
@@ -1590,21 +1359,13 @@ private theorem cyclePermStep_framed {w totalBits cap : ℕ} {e : CyclePermEnv}
       readBitsAt e.buf.streamBase (e.tgtBitOff + i.val * e.ptrBits) e.ptrBits w s₀.mem =
         (π i).val)
     (hsfr : s.frontier = s₀.frontier) (hwf : Memory.WellFormed w s)
-    (hdisj_s : ∀ off width,
-      (off + width ≤ itemSlotBitOff e.buf e.lo ∨
-        itemSlotBitOff e.buf (e.lo + e.len) ≤ off) →
-      readBitsAt e.buf.streamBase off width w s.mem =
-        readBitsAt e.buf.streamBase off width w s₀.mem)
+    (hdisj_s : SliceEq e.buf e.lo e.len w s.mem s₀.mem)
     (hinv : CyclePermInv e orig π st s.mem) :
     Memory.FramedTriple w s (cyclePermStepProg (e, st)) 42
       (Set.Ico e.buf.streamBase (e.buf.streamBase + packedWords totalBits 1 w)) fun st' s' =>
         CyclePermInv e orig π st' s'.mem ∧ s'.frontier = s₀.frontier ∧
         Memory.WellFormed w s' ∧
-        (∀ off width,
-          (off + width ≤ itemSlotBitOff e.buf e.lo ∨
-            itemSlotBitOff e.buf (e.lo + e.len) ≤ off) →
-          readBitsAt e.buf.streamBase off width w s'.mem =
-            readBitsAt e.buf.streamBase off width w s₀.mem) ∧
+        SliceEq e.buf e.lo e.len w s'.mem s₀.mem ∧
         ((¬(st.mode = 0 ∧ st.k = e.len) →
             cyclePermPot e st s.mem + 1 ≤ cyclePermPot e st' s'.mem) ∧
           ((st.mode = 0 ∧ st.k = e.len) → st'.mode = 0 ∧ st'.k = e.len)) := by
@@ -1618,16 +1379,11 @@ private theorem cyclePermStep_framed {w totalBits cap : ℕ} {e : CyclePermEnv}
       have htb := hv.totalBits_pos hlolen hlen
       obtain ⟨hew, _, _, _, _, _, hfr⟩ := hv
       have hw : 0 < w := by omega
+      have h0 := readBitsAt_e_ft (pos := 0) (width := 1) hew hw htb (hsfr.symm ▸ hfr)
       unfold cyclePermStepProg
       simp only [hm, hk, ↓reduceIte]
-      have h0 := readBitsAt_e_ft (pos := 0) (width := 1) hew hw htb (hsfr.symm ▸ hfr)
-      refine (FramedTriple.bind_same (c₂ := 0) ((h0.frame_mono (Set.empty_subset _)).mono le_rfl
-        fun _ t ⟨_, ht⟩ => by
-          rw [ht]
-          exact FramedTriple.pure
-            ⟨hinv, hsfr, hwf, hdisj_s, fun h => absurd ⟨trivial, hkeq⟩ h,
-              fun _ => ⟨hm, hkeq⟩⟩)).mono
-        (by omega) fun _ _ h => h
+      framed_triple
+      exact ⟨hinv, hsfr, hwf, hdisj_s, fun h => absurd ⟨trivial, hkeq⟩ h, fun _ => ⟨hm, hkeq⟩⟩
   · exact (cyclePermStep_mode1_framed hv hlolen hpb1 htbd hdisj_tgt htgt hsfr hwf hdisj_s
       hm hinv).mono le_rfl fun _ _ ⟨h1, h2, h3, h4, h5⟩ =>
         ⟨h1, h2, h3, h4, fun _ => h5, fun hd => absurd (hm.symm.trans hd.1) Nat.one_ne_zero⟩
@@ -1641,7 +1397,7 @@ private theorem cyclePermInv_init {e : CyclePermEnv} {orig : Fin e.len → ItemT
   subst horig
   have hdone_inv : ∀ j : Fin e.len, readItemDone e.buf s₁.mem (e.lo + j.val) = 0 :=
     fun j => hdone1 j.val j.isLt
-  refine ⟨Or.inl rfl, Nat.zero_le _, fun j => Or.inl (hdone_inv j),
+  refine ⟨Or.inl rfl, Nat.zero_le _,
     fun _ h => absurd h (Nat.not_lt_zero _),
     fun j hj => absurd (hj.symm.trans (hdone_inv j)) Nat.one_ne_zero,
     fun j _ => htup1 (e.lo + j.val),
@@ -1667,8 +1423,8 @@ private theorem cyclePermInv_done_of_pot {e : CyclePermEnv} {orig : Fin e.len �
       omega
   · exact hdone
 
-/-- Exact framed execution specification for `cyclePermItemsGenProg` under any
-`π : Equiv.Perm (Fin e.len)` (`cost = 130 * e.len`). -/
+/-- Framed execution specification for `cyclePermItemsGenProg` under any
+`π : Equiv.Perm (Fin e.len)` (`cost ≤ 130 * e.len`). -/
 theorem cyclePermItemsGenProg_framedTriple {w totalBits cap : ℕ} {e : CyclePermEnv}
     {s₀ : Memory.State} (hv : ItemBufValid w totalBits cap e.buf s₀)
     (hwf₀ : Memory.WellFormed w s₀) (hlolen : e.lo + e.len ≤ cap)
@@ -1694,43 +1450,25 @@ theorem cyclePermItemsGenProg_framedTriple {w totalBits cap : ℕ} {e : CyclePer
   intro orig
   refine ⟨⟨totalBits, cap, hv, hlolen, hpb1, hpbw, htbd⟩, ?_⟩
   obtain ⟨_, hzero_ft⟩ := zeroDoneLoop_framed hv hwf₀ hlolen
+  obtain ⟨⟨⟩, s₁, _, _, hz_eq, _, hfr1, hwf1, hdone1, htup1, hdisj1⟩ := hzero_ft.exists_eq
   let inv (m : ℕ) (st : CyclePermState) (s : Memory.State) : Prop :=
     CyclePermInv e orig π st s.mem ∧ s.frontier = s₀.frontier ∧
     Memory.WellFormed w s ∧
-    (∀ off width,
-      (off + width ≤ itemSlotBitOff e.buf e.lo ∨
-        itemSlotBitOff e.buf (e.lo + e.len) ≤ off) →
-      readBitsAt e.buf.streamBase off width w s.mem =
-        readBitsAt e.buf.streamBase off width w s₀.mem) ∧
+    SliceEq e.buf e.lo e.len w s.mem s₀.mem ∧
     (m ≤ cyclePermPot e st s.mem ∨ (st.mode = 0 ∧ st.k = e.len))
-  unfold cyclePermItemsGenProg
-  refine (FramedTriple.bind_same (c₂ := 126 * e.len)
-    (hzero_ft.mono (c' := 4 * e.len) le_rfl ?_)).mono (by omega) fun _ _ h => h
-  rintro ⟨⟩ s₁ ⟨hfr1, hwf1, hdone1, htup1, hdisj1⟩
   have hinv1 : inv 0 ⟨0, 0, 0, 0, ⟨0, 0, 0, 0, 0, 0⟩⟩ s₁ :=
     ⟨cyclePermInv_init hdone1 htup1 rfl, hfr1, hwf1, hdisj1, Or.inl (Nat.zero_le _)⟩
-  have hloop := Memory.FramedTriple.iterate (c := 42) (n := 3 * e.len)
+  have hloop := Memory.FramedTriple.iterate (safe := fun _ _ _ => True) (c := 42) (n := 3 * e.len)
     (Q := fun _ s' =>
       s'.frontier = s₀.frontier ∧ Memory.WellFormed w s' ∧
       (∀ i : Fin e.len, readItemTuple e.buf s'.mem (e.lo + (π i).val) = orig i) ∧
-      (∀ off width,
-        (off + width ≤ itemSlotBitOff e.buf e.lo ∨
-          itemSlotBitOff e.buf (e.lo + e.len) ≤ off) →
-        readBitsAt e.buf.streamBase off width w s'.mem =
-          readBitsAt e.buf.streamBase off width w s₀.mem))
+      SliceEq e.buf e.lo e.len w s'.mem s₀.mem)
     (S := Set.Ico e.buf.streamBase (e.buf.streamBase + packedWords totalBits 1 w))
     inv hinv1
     (fun m hm st s ⟨hinv_st, hfr_st, hwf_st, hdisj_st, hpot_st⟩ _ => by
       have hlen : 0 < e.len := by omega
-      have hpre : CyclePermStepPre w (e, st) s :=
-        ⟨totalBits, cap, hv.of_frontier hfr_st, hlen,
-          hlolen, hpb1, hpbw, htbd, fun _ => hinv_st.k_le, fun hm => by
-            rcases hinv_st.mode_ok with h0 | h1
-            · exact absurd h0 hm
-            · have hm1 := hinv_st.mode1_inv h1
-              exact ⟨hm1.cur_lt, hm1.start_lt, hinv_st.k_le⟩⟩
-      refine ⟨hpre, (cyclePermStep_framed hv hlen hlolen hpb1 htbd hdisj_tgt htgt hfr_st hwf_st
-        hdisj_st hinv_st).mono le_rfl fun st' s' ⟨h1, h2, h3, h4, h5⟩ =>
+      refine ⟨trivial, (cyclePermStep_framed hv hlen hlolen hpb1 htbd hdisj_tgt htgt hfr_st
+        hwf_st hdisj_st hinv_st).mono le_rfl fun st' s' ⟨h1, h2, h3, h4, h5⟩ =>
           ⟨h1, h2, h3, h4, ?_⟩⟩
       by_cases hdone_st : st.mode = 0 ∧ st.k = e.len
       · exact Or.inr (h5.2 hdone_st)
@@ -1742,8 +1480,10 @@ theorem cyclePermItemsGenProg_framedTriple {w totalBits cap : ℕ} {e : CyclePer
       refine ⟨hfr_s, hwf_s, fun i => ?_, hdisj_s⟩
       have hd1 := hinv_s.done_lt_k (π i) (lt_of_lt_of_eq (π i).isLt hfin.2.symm)
       simpa only [Equiv.symm_apply_apply] using hinv_s.done_one_eq (π i) hd1
-  exact FramedTriple.bind_same (c₂ := 0)
-    ((hloop.2).mono (c' := 126 * e.len) (by omega) fun _ _ h => FramedTriple.pure h)
+  obtain ⟨st₂, s₂, _, _, hloop_eq, _, hq₂⟩ := hloop.2.exists_eq
+  unfold cyclePermItemsGenProg
+  framed_walk
+  exact hq₂
 
 private example :
     let buf : ItemBufEnv :=
