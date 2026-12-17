@@ -18,9 +18,12 @@ import CslibFrontier.Computability.Interactive.GKR.WiringSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -101,10 +104,10 @@ for log-space-uniform families via `WiringSpace` (`lineSpaceBound`) and `DSPACE`
   `poly((S w.length).log2 + msg.length)` reply-length bound for `primeHistoryReply`.
 * `Cslib.Interactive.GKR.exists_computableInO_primeHistoryReply`: native
   `ComputableInOWithOutput` per-round time and space certificate for `primeHistoryReply`.
-* `Cslib.Interactive.GKR.exists_doublyEfficientGKR_of_paddedWiring`: end-to-end doubly-efficient
-  GKR theorem combining verifier time, round-count, per-message length, total two-way
-  communication, per-round and total deterministic prover time, perfect completeness, and
-  soundness over an abstract `DelegatedLineProver`.
+* `Cslib.Interactive.GKR.exists_doublyEfficientGKR_of_paddedWiring`: intermediate
+  padded-`LayeredCircuit` step (tracking #892) combining verifier time, round-count, per-message
+  length, honest-prover total two-way communication, per-round and total deterministic prover time,
+  perfect completeness, and soundness over an abstract `DelegatedLineProver`.
 * `Cslib.Interactive.GKR.exists_doublyEfficientGKR_of_paddedLogSpaceWiring`: intermediate
   padded-`LayeredCircuit` step (tracking #892) instantiating doubly-efficient delegated GKR for
   compact log-space-uniform padded `LayeredCircuit` families via `WiringSpace` and `DSPACE`.
@@ -186,34 +189,17 @@ private theorem honestPrime_le_of_sizeBound (C : ℕ → LayeredCircuit) {n S : 
   have := layerCost_le_of_sizeBound (C n) hd hw
   omega
 
-private theorem encNat_length_le_log2_succ (x : ℕ) : (encNat x).length ≤ x.log2 + 1 := by
-  rw [encNat_apply, Nat.size_eq_bits_len, Nat.size_le, Nat.log2_eq_log_two]
-  exact Nat.lt_pow_succ_log_self Nat.one_lt_two x
-
 private theorem width_le_log2_of_pow_le {w S : ℕ} (h : 2 ^ w ≤ S) : w ≤ S.log2 := by
   rw [Nat.log2_eq_log_two]
   exact Nat.le_log_of_pow_le Nat.one_lt_two h
 
-private theorem encNat_length_le_two_log2_add_eight {s p : ℕ}
-    (hp : p ≤ 40 * (s + 1) ^ 2) :
-    (encNat p).length ≤ 2 * s.log2 + 8 := by
-  rw [encNat_apply, Nat.size_eq_bits_len, Nat.size_le, Nat.log2_eq_log_two]
-  have hs : s + 1 ≤ 2 ^ (Nat.log 2 s + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two s
-  calc p ≤ 40 * (s + 1) ^ 2 := hp
-    _ ≤ 40 * (2 ^ (Nat.log 2 s + 1)) ^ 2 := by gcongr
-    _ < 64 * 2 ^ (2 * (Nat.log 2 s + 1)) := by
-      rw [← Nat.pow_mul, Nat.mul_comm (Nat.log 2 s + 1) 2]
-      exact Nat.mul_lt_mul_of_pos_right (by norm_num) (Nat.pow_pos Nat.two_pos)
-    _ = 2 ^ (2 * Nat.log 2 s + 8) := by
-      rw [show (64 : ℕ) = 2 ^ 6 by norm_num, ← Nat.pow_add]
-      congr 1
-      omega
-
-private theorem elemWidth_le_two_log2_add_nine {s p : ℕ} (hp : p ≤ 40 * (s + 1) ^ 2) :
-    elemWidth p ≤ 2 * s.log2 + 9 := by
+private theorem elemWidth_le_mul_log2_add {s p : ℕ} (hp : p ≤ 40 * (s + 1) ^ 2) :
+    elemWidth p ≤ 11 * s.log2 + 12 := by
   have hlog : Nat.log 2 p ≤ (encNat p).length := by
     simpa only [encNat_apply, Nat.size_eq_bits_len, Nat.log2_eq_log_two] using Nat.log2_le_size p
-  have hlen := encNat_length_le_two_log2_add_eight hp
+  have hlen := length_encNat_le_of_le_mul_pow hp
+  have hsz40 : Nat.size 40 = 6 := by decide
+  rw [hsz40] at hlen
   dsimp only [elemWidth]
   omega
 
@@ -378,30 +364,25 @@ theorem exists_time_primeGKRVerifier (C : ℕ → LayeredCircuit)
     (fun n _ oracle s z hz => (primeOpenInst_support C n oracle s z hz).1)
     S hn
 
-private theorem primeOpenInst_transcript (C : ℕ → LayeredCircuit) (n : ℕ)
-    {State : Type} (oracle : Unit × List Bool → StateT State PMF (List Bool))
-    {s s₁ : State} {inst : Instance ℕ}
-    {tr : OracleComp.Transcript (fun _ : Unit × List Bool => List Bool)}
-    (hmem : (inst, s₁, tr) ∈ (ProbOracleComp.runWith (OracleComp.withTranscript oracle)
-      (primeOpenInst C n) (s, [])).support) :
-    inst.index = n ∧ inst.modulus ≤ 8 * layerCost (C n) ∧
-      tr.length = 1 ∧ ∀ e ∈ tr, e.1.2 = encNat n := by
-  have hsup : (inst, s₁) ∈ (ProbOracleComp.runWith oracle (primeOpenInst C n) s).support := by
-    rw [← ProbOracleComp.run_interpret_withTranscript oracle (primeOpenInst C n) s [],
-      PMF.mem_support_map_iff]
-    exact ⟨(inst, s₁, tr), hmem, rfl⟩
-  obtain ⟨hidx, _, _, hmod, _⟩ := primeOpenInst_support C n oracle s (inst, s₁) hsup
-  simp only [primeOpenInst] at hmem
-  obtain ⟨raw, s₀, tr₀, tr', hq, hpure, rfl⟩ :=
-    ProbOracleComp.mem_support_withTranscript_bind oracle _ _ hmem
-  obtain ⟨resp, -, hmap⟩ := ProbOracleComp.mem_support_withTranscript_map oracle _ _ hq
-  simp only [ProbOracleComp.runWith_query, OracleComp.withTranscript,
-    PMF.mem_support_map_iff, Prod.mk.injEq] at hmap
-  obtain ⟨⟨r, s'⟩, _, -, rfl, rfl⟩ := hmap
-  split_ifs at hpure <;>
-    · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hpure
-      rcases hpure with ⟨_, _, rfl⟩
-      exact ⟨hidx, hmod, rfl, fun _ h => by simp_all⟩
+private theorem primeOpenInst_queryBounds (C : ℕ → LayeredCircuit) {S : ℕ → ℕ}
+    (hn : ∀ n, n ≤ S n) (n : ℕ) :
+    (primeOpenInst C n).IsQueryBounded 1 ∧
+      (primeOpenInst C n).QueriesSatisfy (fun req => req.2.length ≤ (S n).log2 + 1) ∧
+      ∀ inst ∈ OracleComp.support (primeOpenInst C n),
+        inst.index = n ∧ inst.modulus ≤ 8 * layerCost (C n) := by
+  refine ⟨ProbOracleComp.isCostBounded_query_map_bind (n := 0) fun _ => by
+      dsimp only
+      split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0,
+    OracleComp.QueriesSatisfy.bind ((OracleComp.queriesSatisfy_map_iff _ _).mpr
+      (ProbOracleComp.QueriesSatisfy.query (length_encNat_le_log2 (hn n)))) fun _ => by
+      dsimp only
+      split_ifs <;> exact OracleComp.QueriesSatisfy.pure _, fun inst hmem => ?_⟩
+  dsimp only [primeOpenInst] at hmem
+  supp_cases hmem with ⟨raw, -, hmem⟩
+  rcases hmem with ⟨hcond, rfl⟩ | ⟨_, rfl⟩
+  · simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
+    exact ⟨rfl, by dsimp only; omega⟩
+  · exact ⟨rfl, Nat.zero_le _⟩
 
 private theorem length_encLineEquation_le_of_sizeBound {C : ℕ → LayeredCircuit}
     {q : LineEquation ℕ} {n S : ℕ}
@@ -415,20 +396,21 @@ private theorem length_encLineEquation_le_of_sizeBound {C : ℕ → LayeredCircu
     (hcl : q.claim < q.modulus) (hz : q.atZero < q.modulus) (ho : q.atOne < q.modulus) :
     (encLineEquation ℕ encNat q).length ≤ 5000 * (S.log2 + 1) ^ 2 := by
   set L := S.log2
-  set M := L * (4 * L + 17) + 2 * L + 8
-  have hm := encNat_length_le_two_log2_add_eight hmod
-  have hsc {v : ℕ} (hv : v < q.modulus) : (encNat v).length ≤ M := by
-    have := (length_encNat_mono hv.le).trans hm
+  set M := L * (22 * L + 23) + 11 * L + 11
+  have hm : (encNat q.modulus).length ≤ 11 * L + 11 := by
+    have hm' := length_encNat_le_of_le_mul_pow hmod
+    have hsz : Nat.size 40 = 6 := by decide
+    rw [hsz] at hm'
     omega
-  have hi : (encNat q.index).length ≤ M := by
-    have := (length_encNat_mono (hidx ▸ hn)).trans (encNat_length_le_log2_succ S)
-    omega
-  have hla : (encNat q.layer).length ≤ M := by
-    have := (length_encNat_mono (hlay.le.trans hd)).trans (encNat_length_le_log2_succ S)
-    omega
+  have hsc {v : ℕ} (hv : v < q.modulus) : (encNat v).length ≤ M :=
+    ((length_encNat_mono hv.le).trans hm).trans (by dsimp only [M]; nlinarith)
+  have hi : (encNat q.index).length ≤ M :=
+    (length_encNat_le_log2 (hidx ▸ hn)).trans (by dsimp only [M]; nlinarith)
+  have hla : (encNat q.layer).length ≤ M :=
+    (length_encNat_le_log2 (hlay.le.trans hd)).trans (by dsimp only [M]; nlinarith)
   have hvec {xs : List ℕ} (hxs : xs.length ≤ L) (hxm : ∀ v ∈ xs, v < q.modulus) :
       (encNatList xs).length ≤ M := by
-    have := length_encList_le_mul encNat hxs fun v hv =>
+    have hlen := length_encList_le_mul encNat hxs fun v hv =>
       (length_encNat_mono (hxm v hv).le).trans hm
     dsimp only [M] at *
     nlinarith
@@ -438,42 +420,51 @@ private theorem length_encLineEquation_le_of_sizeBound {C : ℕ → LayeredCircu
   have hclm := hsc hcl
   have hzm := hsc hz
   have hom := hsc ho
-  have hbound : (encLineEquation ℕ encNat q).length ≤ 512 * M + 512 := by
-    simp only [encLineEquation_apply, encLineEquationFields, length_encProd]
-    omega
+  have hbound : (encLineEquation ℕ encNat q).length ≤ 17 * M + 8 := by
+    enc_len [encLineEquation_apply, encLineEquationFields]
   dsimp only [M] at hbound
   nlinarith
 
 private theorem queryBounds_verifierWithLineCheck_of_sizeBound (C : ℕ → LayeredCircuit)
-    (check : LineEquation ℕ → FunctionOracleComp Unit Bool) {c d S : ℕ}
+    (check : LineEquation ℕ → FunctionOracleComp Unit Bool) {c d n S : ℕ}
     (hq : ∀ q : LineEquation ℕ,
       (check q).IsQueryBounded (c * ((encLineEquation ℕ encNat q).length + 1) ^ d) ∧
         (check q).QueriesSatisfy fun r =>
           r.2.length ≤ c * ((encLineEquation ℕ encNat q).length + 1) ^ d)
-    (inst : Instance ℕ) (hn : inst.index ≤ S) (hd : (C inst.index).depth ≤ S)
-    (hw : ∀ i ≤ (C inst.index).depth, 2 ^ (C inst.index).width i ≤ S)
+    (inst : Instance ℕ) (hidx : inst.index = n) (hn : n ≤ S) (hd : (C n).depth ≤ S)
+    (hw : ∀ i ≤ (C n).depth, 2 ^ (C n).width i ≤ S)
     (hmod : inst.modulus ≤ 40 * (S + 1) ^ 2) (Q₀ : ℕ)
     (hQ₀ : c * (5000 * (S.log2 + 1) ^ 2 + 1) ^ d ≤ Q₀) :
     (verifierWithLineCheck C check inst).IsQueryBounded
-      (1 + (C inst.index).depth * (4 * S.log2 + 2 + Q₀)) ∧
-    (verifierWithLineCheck C check inst).QueriesSatisfy fun req => req.2.length ≤
-      max Q₀ (max 1 ((C inst.index).width (C inst.index).depth) *
-        (2 * (encNat inst.modulus).length + 1)) := by
-  have hqb := queryBounds_verifierWithLineCheck C check inst Q₀ Q₀
+      (1 + (C n).depth * (4 * S.log2 + 2 + Q₀)) ∧
+    (verifierWithLineCheck C check inst).QueriesSatisfy fun req =>
+      req.2.length ≤ max Q₀ ((S.log2 + 1) * (22 * S.log2 + 23)) := by
+  rcases inst with ⟨idx, mod, inp, clm⟩
+  dsimp only at hidx hmod ⊢
+  subst hidx
+  have hqb := queryBounds_verifierWithLineCheck C check ⟨idx, mod, inp, clm⟩ Q₀ Q₀
     fun q hqidx hqlay hqmod hqpt hql hqr hqv hqlv hqrv hqcl hqz hqo =>
       have hlen := length_encLineEquation_le_of_sizeBound hn hd hw hqidx hqlay (hqmod ▸ hmod)
         hqpt hql hqr (hqmod ▸ hqv) (hqmod ▸ hqlv) (hqmod ▸ hqrv)
         (hqmod ▸ hqcl) (hqmod ▸ hqz) (hqmod ▸ hqo)
       have hle := hQ₀.trans' (Nat.mul_le_mul_left c
         (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) d))
-      ⟨(hq q).1.mono hle, ProbOracleComp.queriesSatisfy_of_forall_mem_transcript
-        fun _ o _ _ _ t ht e he => ((hq q).2.forall_mem_transcript o ht e he).trans hle⟩
-  have hsum := Finset.sum_le_card_nsmul (Finset.range (C inst.index).depth)
-    (fun i => 4 * (C inst.index).width i + 2 + Q₀) (4 * S.log2 + 2 + Q₀) fun i hi => by
-      have := width_le_log2_of_pow_le (hw i (Finset.mem_range.mp hi).le)
+      ⟨(hq q).1.mono hle, (hq q).2.mono fun _ hr => hr.trans hle⟩
+  have hsum := Finset.sum_le_card_nsmul (Finset.range (C idx).depth)
+    (fun i => 4 * (C idx).width i + 2 + Q₀) (4 * S.log2 + 2 + Q₀) fun i hi => by
+      have hwi := width_le_log2_of_pow_le (hw i (Finset.mem_range.mp hi).le)
       omega
   simp only [Finset.card_range, smul_eq_mul] at hsum
-  exact ⟨hqb.1.mono (Nat.add_le_add_left hsum 1), hqb.2⟩
+  have hmod_len := length_encNat_le_of_le_mul_pow hmod
+  have hsz40 : Nat.size 40 = 6 := by decide
+  rw [hsz40] at hmod_len
+  have hwd := width_le_log2_of_pow_le (hw (C idx).depth le_rfl)
+  refine ⟨hqb.1.mono (Nat.add_le_add_left hsum 1), hqb.2.mono fun _ h => ?_⟩
+  rcases le_max_iff.mp h with h | h
+  · exact h.trans (le_max_left _ _)
+  · have hmul := Nat.mul_le_mul (show max 1 ((C idx).width (C idx).depth) ≤ S.log2 + 1 by omega)
+      (show 2 * (encNat mod).length + 1 ≤ 22 * S.log2 + 23 by omega)
+    exact h.trans (hmul.trans (le_max_right _ _))
 
 /-- Round-count and verifier-query-length budgets for `primeGKRVerifier` against arbitrary
 stateful provers: the verifier makes at most `((C w.length).depth + 1) * Q ((S w.length).log2)`
@@ -494,60 +485,37 @@ theorem queryBounds_primeGKRVerifier (C : ℕ → LayeredCircuit)
           req.2.length ≤ Q (S w.length).log2 := by
   obtain ⟨c, d, hq⟩ := hc.query_bounds
   let Q₀ (L : ℕ) : ℕ := c * (5000 * (L + 1) ^ 2 + 1) ^ d
-  let Q (L : ℕ) : ℕ := 4 * L + 2 + Q₀ L + (L + 1) * (4 * L + 17) + L + 4
-  have htr : ∀ (w : List Bool) {State : Type}
-      (oracle : Unit × List Bool → StateT State PMF (List Bool)) {s s' : State} {res : Bool}
-      {tr : OracleComp.Transcript (fun _ : Unit × List Bool => List Bool)},
-      (res, s', tr) ∈ (ProbOracleComp.runWith (OracleComp.withTranscript oracle)
-        (primeGKRVerifier C check prefixInput w) (s, [])).support →
-      tr.length ≤ ((C w.length).depth + 1) * Q (S w.length).log2 ∧
-        ∀ e ∈ tr, e.1.2.length ≤ Q (S w.length).log2 := by
-    intro w State oracle s s' res tr hmem
-    rw [primeGKRVerifier] at hmem
-    obtain ⟨inst, s₁, tr₁, tr₂, h₁, h₂', rfl⟩ :=
-      ProbOracleComp.mem_support_withTranscript_bind oracle _ _ hmem
-    obtain ⟨hidx, hmod, htr₁_len, htr₁_msg⟩ := primeOpenInst_transcript C w.length oracle h₁
-    set L := (S w.length).log2
-    have hmod_bound : inst.modulus ≤ 40 * (S w.length + 1) ^ 2 := by
+  let Q (L : ℕ) : ℕ := 4 * L + 2 + Q₀ L + (L + 1) * (22 * L + 23) + L + 4
+  have hstep (w : List Bool) (inst : Instance ℕ)
+      (hi : inst ∈ OracleComp.support (primeOpenInst C w.length)) :=
+    have h := (primeOpenInst_queryBounds C hn w.length).2.2 inst hi
+    have hmod_b : inst.modulus ≤ 40 * (S w.length + 1) ^ 2 := by
       linarith [layerCost_le_of_sizeBound (C w.length) (hdepth w.length) (hwidth w.length)]
-    have hqb := queryBounds_verifierWithLineCheck_of_sizeBound C check hq
-      { inst with input := prefixInput inst.modulus ++ w.map Bool.toNat } (hidx ▸ hn w.length)
-      (hidx ▸ hdepth w.length) (hidx ▸ hwidth w.length) hmod_bound (Q₀ L) le_rfl
-    have htr₂_len : tr₂.length ≤ 1 + (C w.length).depth * (4 * L + 2 + Q₀ L) :=
-      hidx ▸ hqb.1.length_transcript_le oracle h₂'
-    have htr₂_msg := hidx ▸ hqb.2.forall_mem_transcript oracle h₂'
-    dsimp only at htr₂_msg
-    have hw_len := (length_encNat_mono (hn _)).trans (encNat_length_le_log2_succ (S w.length))
-    have hwd := width_le_log2_of_pow_le (hwidth w.length (C w.length).depth le_rfl)
-    have hmod_len := encNat_length_le_two_log2_add_eight hmod_bound
-    have hQ : 4 * L + 2 + Q₀ L ≤ Q L ∧ (L + 1) * (4 * L + 17) + 1 ≤ Q L ∧ L + 2 ≤ Q L := by
-      dsimp only [Q]
-      omega
-    refine ⟨?_, fun e he => ?_⟩
-    · have := Nat.mul_le_mul_left (C w.length).depth hQ.1
-      have := Nat.add_mul (C w.length).depth 1 (Q L)
-      simp only [List.length_append, htr₁_len]
-      omega
-    · rcases List.mem_append.mp he with he | he
-      · rcases le_max_iff.mp (htr₂_msg e he) with hle | hle
-        · omega
-        · have := Nat.mul_le_mul
-            (show max 1 ((C w.length).width (C w.length).depth) ≤ L + 1 by omega)
-            (show 2 * (encNat inst.modulus).length + 1 ≤ 4 * L + 17 by omega)
-          omega
-      · rw [htr₁_msg e he]
-        omega
+    queryBounds_verifierWithLineCheck_of_sizeBound C check hq
+      { inst with input := prefixInput inst.modulus ++ w.map Bool.toNat }
+      h.1 (hn w.length) (hdepth w.length) (hwidth w.length) hmod_b (Q₀ (S w.length).log2) le_rfl
   have hpb : Cslib.PolynomiallyBounded Q := by
     dsimp only [Q, Q₀]
     fun_prop
   have hmono : Monotone Q := fun _ _ h => by
     dsimp only [Q, Q₀]
     gcongr
-  exact ⟨Q, hpb, hmono,
-    fun w => ProbOracleComp.isQueryBounded_of_length_transcript_le fun _ o _ _ _ _ hm =>
-      (htr w o hm).1,
-    fun w => ProbOracleComp.queriesSatisfy_of_forall_mem_transcript fun _ o _ _ _ _ hm =>
-      (htr w o hm).2⟩
+  refine ⟨Q, hpb, hmono, fun w => ?_, fun w => ?_⟩
+  · refine (OracleComp.IsCostBounded.bind_on_support (primeOpenInst_queryBounds C hn w.length).1
+      fun inst hi => (hstep w inst hi).1).mono ?_
+    have hq1 := Nat.mul_le_mul_left (C w.length).depth
+      (show 4 * (S w.length).log2 + 2 + Q₀ (S w.length).log2 ≤ Q (S w.length).log2 from
+        ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _))
+    rw [Nat.add_mul, Nat.one_mul]
+    dsimp only [Q] at hq1 ⊢
+    omega
+  · refine OracleComp.IsCostBounded.bind_on_support (m := 0)
+      ((primeOpenInst_queryBounds C hn w.length).2.1.mono fun _ h => by
+        dsimp only [Q]
+        omega)
+      fun inst hi => (hstep w inst hi).2.mono fun _ h => by
+        dsimp only [Q]
+        omega
 
 /-! ### Computable multiplexed honest prover and perfect completeness -/
 
@@ -1068,18 +1036,21 @@ theorem length_primeHistoryReply_le (C : ℕ → LayeredCircuit)
       ∀ w h msg, (primeHistoryReply C wiring dl prefixInput w h msg).length ≤
         R ((S w.length).log2 + msg.length) := by
   obtain ⟨cL, dL, hL⟩ := dl.limit_polyTime.polyBounded_length.exists_le
-  let R (m : ℕ) : ℕ := (m + 3) * (2 * m + 9) + cL * (m + 1) ^ dL + 1
+  let R (m : ℕ) : ℕ := (m + 3) * (11 * m + 12) + cL * (m + 1) ^ dL + 1
   refine ⟨R, by dsimp only [R]; fun_prop, fun _ _ h => by dsimp only [R]; gcongr,
     fun w h msg => ?_⟩
   set m := (S w.length).log2 + msg.length
   have hp_le := honestPrime_le_of_sizeBound C (hdepth w.length) (hwidth w.length)
-  have hp_len : (encNat (honestPrime C w.length)).length ≤ 2 * m + 8 :=
-    (encNat_length_le_two_log2_add_eight hp_le).trans (by omega)
-  have hew : elemWidth (honestPrime C w.length) ≤ 2 * m + 9 :=
-    (elemWidth_le_two_log2_add_nine hp_le).trans (by omega)
+  have hp_len : (encNat (honestPrime C w.length)).length ≤ 11 * m + 11 := by
+    have hp_raw := length_encNat_le_of_le_mul_pow hp_le
+    have hsz40 : Nat.size 40 = 6 := by decide
+    rw [hsz40] at hp_raw
+    omega
+  have hew : elemWidth (honestPrime C w.length) ≤ 11 * m + 12 :=
+    (elemWidth_le_mul_log2_add hp_le).trans (by omega)
   cases h with
   | nil =>
-    have hprod : 2 * m + 8 ≤ (m + 3) * (2 * m + 9) := by nlinarith
+    have hprod : 11 * m + 11 ≤ (m + 3) * (11 * m + 12) := by nlinarith
     dsimp only [primeHistoryReply, R]
     omega
   | cons _ rest =>
@@ -1207,7 +1178,7 @@ private theorem totalTime_primeHistoryProver_le {C : ℕ → LayeredCircuit} {S 
     _ = out.2.length * P_prov (s + EncMax s) := by simp
     _ ≤ Vt s * P_prov (s + EncMax s) := Nat.mul_le_mul_right _ (hlen.trans hv_le)
 
-/-! ### Headline doubly-efficient GKR theorem -/
+/-! ### Intermediate padded doubly-efficient GKR theorem (delegated line oracle) -/
 
 private theorem roundComm_primeHistoryProver_le {C : ℕ → LayeredCircuit} {S : ℕ → ℕ}
     {vTime : List Bool → ℕ} {Q_v Q_qb R : ℕ → ℕ}
@@ -1241,8 +1212,7 @@ private theorem roundComm_primeHistoryProver_le {C : ℕ → LayeredCircuit} {S 
   refine ⟨Q, by dsimp only [Q]; fun_prop, fun w => (hvTime w).trans
       (Nat.mul_le_mul_left _ (hQle (S w.length).log2).2.2),
     fun w => (hqb w).mono (Nat.mul_le_mul_left _ (hQle (S w.length).log2).1),
-    fun w => ProbOracleComp.queriesSatisfy_of_forall_mem_transcript fun _ o _ _ _ t ht e he =>
-      ((hms w).forall_mem_transcript o ht e he).trans (hQle (S w.length).log2).1,
+    fun w => (hms w).mono fun _ h => h.trans (hQle (S w.length).log2).1,
     fun w out hout => ?_⟩
   set L := (S w.length).log2
   obtain ⟨hlen, hall⟩ := support_runWith_ofHistoryFun_bounds (reply w)
@@ -1269,11 +1239,12 @@ private theorem roundComm_primeHistoryProver_le {C : ℕ → LayeredCircuit} {S 
         gcongr
         exact (Nat.mul_le_mul_right _ (Nat.le_succ _)).trans (Nat.le_add_right _ _)
 
-/-- **Doubly-efficient delegated GKR with internal AKS-verified prime selection**:
-for any padded uniform `LayeredCircuit` family `C` with binary-layer / unary-index polynomial-time
-wiring, polynomial-time `p`-dependent input prefix `prefixInput`, size bound `S`, and
-`poly(S n, p)`-time delegated line-equation checker `dl`, `primeGKRVerifier` paired with
-`primeHistoryProver` achieves for a single `PolynomiallyBounded Q`:
+/-- **Intermediate padded doubly-efficient GKR step** (tracking #892 ahead of
+instantiation by a concrete log-space line prover and `BooleanLayering`):
+for any padded uniform `LayeredCircuit` family `C` with binary-layer / unary-index
+polynomial-time wiring, polynomial-time `p`-dependent input prefix `prefixInput`, size bound `S`,
+and caller-supplied `poly(S n, p)`-time delegated line-equation checker `dl`, `primeGKRVerifier`
+paired with `primeHistoryProver` achieves for a single `PolynomiallyBounded Q`:
 1. verifier oracle-machine time `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)`,
 2. round count `((C w.length).depth + 1) * Q ((S w.length).log2)` and per-query message
    bit-length `Q ((S w.length).log2)` against every stateful `Complexity.Prover Unit` (no factor

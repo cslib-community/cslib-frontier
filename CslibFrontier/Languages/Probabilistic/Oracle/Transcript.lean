@@ -23,11 +23,6 @@ the log recovers the original execution, and an existing log is an untouched suf
 
 * `Cslib.ProbOracleComp.run_interpret_withTranscript`: forgetting the log preserves full state.
 * `Cslib.ProbOracleComp.run_interpret_withTranscript_append`: retain an existing transcript suffix.
-* `Cslib.ProbOracleComp.mem_support_withTranscript_bind`: split a logged `bind` into prefix and
-  suffix logs.
-* `Cslib.ProbOracleComp.mem_support_withTranscript_map`: extract the unmapped run from a logged
-  `map`.
-* `Cslib.ProbOracleComp.mem_support_withTranscript_sample`: private samples log no external call.
 
 ## References
 
@@ -67,55 +62,5 @@ theorem run_interpret_withTranscript_append
     (fun state => (state.1, state.2 ++ transcript))
   intro q state
   simp [withTranscript, PMF.map_comp, Function.comp_def]
-
-/-- Every supported run of `p >>= k` against a logged oracle splits into a logged prefix of `p`
-from the initial state and a logged suffix of `k a` from the intermediate state (`tr₂ ++ tr₁`
-since `withTranscript` prepends fresh entries). -/
-theorem mem_support_withTranscript_bind {β : Type}
-    (oracle : (q : Query) → StateT State PMF (Response q))
-    (p : ProbOracleComp Response α) (k : α → ProbOracleComp Response β)
-    {s s' : State} {res : β} {tr : Transcript Response}
-    (hmem : (res, s', tr) ∈
-      (ProbOracleComp.runWith (withTranscript oracle) (p >>= k) (s, [])).support) :
-    ∃ a s₁ tr₁ tr₂,
-      (a, s₁, tr₁) ∈ (ProbOracleComp.runWith (withTranscript oracle) p (s, [])).support ∧
-      (res, s', tr₂) ∈
-        (ProbOracleComp.runWith (withTranscript oracle) (k a) (s₁, [])).support ∧
-      tr = tr₂ ++ tr₁ := by
-  rw [ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hmem
-  obtain ⟨⟨a, s₁, tr₁⟩, h₁, h₂⟩ := hmem
-  change (res, s', tr) ∈
-    (ProbOracleComp.runWith (withTranscript oracle) (k a) (s₁, tr₁)).support at h₂
-  rw [run_interpret_withTranscript_append, PMF.mem_support_map_iff] at h₂
-  obtain ⟨⟨res', s₂, tr₂⟩, h₂', heq⟩ := h₂
-  simp only [Prod.mk.injEq] at heq
-  rcases heq with ⟨rfl, rfl, rfl⟩
-  exact ⟨a, s₁, tr₁, tr₂, h₁, h₂', rfl⟩
-
-/-- Mapping over a program against a logged oracle preserves the final state and transcript. -/
-theorem mem_support_withTranscript_map {β : Type}
-    (oracle : (q : Query) → StateT State PMF (Response q))
-    (f : α → β) (p : ProbOracleComp Response α) {s s' : State} {res : β}
-    {tr : Transcript Response}
-    (hmem : (res, s', tr) ∈
-      (ProbOracleComp.runWith (withTranscript oracle) (f <$> p) (s, [])).support) :
-    ∃ a, f a = res ∧ (a, s', tr) ∈
-      (ProbOracleComp.runWith (withTranscript oracle) p (s, [])).support := by
-  rw [ProbOracleComp.runWith_map, PMF.mem_support_map_iff] at hmem
-  obtain ⟨⟨a, s₁, tr₁⟩, h₁, heq⟩ := hmem
-  simp only [Prod.map, id_eq, Prod.mk.injEq] at heq
-  obtain ⟨hfa, rfl, rfl⟩ := heq
-  exact ⟨a, hfa, h₁⟩
-
-/-- A private sample against a logged oracle logs no external call and preserves the state. -/
-theorem mem_support_withTranscript_sample
-    (oracle : (q : Query) → StateT State PMF (Response q))
-    (c : ProbComp α) {s s' : State} {a : α} {tr : Transcript Response}
-    (hmem : (a, s', tr) ∈
-      (ProbOracleComp.runWith (withTranscript oracle) (sample c) (s, [])).support) :
-    a ∈ (ProbComp.eval c).support ∧ s' = s ∧ tr = [] := by
-  simp only [ProbOracleComp.runWith_sample, PMF.mem_support_map_iff, Prod.mk.injEq] at hmem
-  obtain ⟨a', ha', rfl, rfl, rfl⟩ := hmem
-  exact ⟨ha', rfl, rfl⟩
 
 end Cslib.ProbOracleComp

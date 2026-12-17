@@ -26,6 +26,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Str
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Languages.Probabilistic.Vector
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
@@ -3272,39 +3273,48 @@ theorem acceptProb_verifierWithLineCheck_of_honestProver_withCheck {I : Type}
   rw [tsum_bool, hFalse, zero_add] at hSum
   exact hSum
 
+private theorem roundStep_queryBounds {p cw lim n cap : ℕ} {α : Type}
+    (hp : 0 < p) (hm : (encNat p).length ≤ cap)
+    {cont : List Bool → ℕ → ProbOracleComp (fun _ : Unit × List Bool => List Bool) α}
+    (hcnt : ∀ raw r, (cont raw r).IsQueryBounded n)
+    (hmsg : ∀ raw, ∀ r < p,
+      (cont raw r).QueriesSatisfy fun req : Unit × List Bool => req.2.length ≤ cap) :
+    (do
+      let raw ← List.take lim <$> ProbOracleComp.query
+        (spec := fun _ : Unit × List Bool => List Bool) ((), [])
+      let r ← ProbOracleComp.sample (sampleModNat cw p)
+      let _ ← List.take 0 <$> ProbOracleComp.query
+        (spec := fun _ : Unit × List Bool => List Bool) ((), encNat r)
+      cont raw r).IsQueryBounded (2 + n) ∧
+      (do
+        let raw ← List.take lim <$> ProbOracleComp.query
+          (spec := fun _ : Unit × List Bool => List Bool) ((), [])
+        let r ← ProbOracleComp.sample (sampleModNat cw p)
+        let _ ← List.take 0 <$> ProbOracleComp.query
+          (spec := fun _ : Unit × List Bool => List Bool) ((), encNat r)
+        cont raw r).QueriesSatisfy fun req : Unit × List Bool => req.2.length ≤ cap := by
+  refine ⟨?_, ?_⟩
+  · rw [show 2 + n = n + 1 + 1 by omega]
+    exact ProbOracleComp.isCostBounded_query_map_bind (n := n + 1) fun raw =>
+      ProbOracleComp.isCostBounded_sample_bind fun r =>
+        ProbOracleComp.isCostBounded_query_map_bind (n := n) fun _ => hcnt raw r
+  · refine OracleComp.QueriesSatisfy.bind
+      ((OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query (by simp)))
+      fun raw => OracleComp.IsCostBounded.bind_on_support (m := 0)
+        (ProbOracleComp.QueriesSatisfy.sample _) fun r hr => ?_
+    change r ∈ OracleComp.support _ at hr
+    rw [ProbOracleComp.support_sample] at hr
+    have hr_lt := support_sampleModNat_lt hp hr
+    exact OracleComp.QueriesSatisfy.bind ((OracleComp.queriesSatisfy_map_iff _ _).mpr
+      (ProbOracleComp.QueriesSatisfy.query ((length_encNat_mono hr_lt.le).trans hm)))
+      fun _ => hmsg raw r hr_lt
+
 private theorem sumcheckStep_queryBounds {p cw : ℕ} (hp : 0 < p) (sc : WordState) :
     (sumcheckStep p cw sc).IsQueryBounded 2 ∧
       (sumcheckStep p cw sc).QueriesSatisfy fun req => req.2.length ≤ (encNat p).length := by
   dsimp only [sumcheckStep]
-  have hq₁_cnt : (List.take (polyLimit p 2) <$> ProbOracleComp.query
-      (spec := fun _ : Unit × List Bool => List Bool) ((), [])).IsQueryBounded 1 :=
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-  have hq₁_msg : (List.take (polyLimit p 2) <$> ProbOracleComp.query
-      (spec := fun _ : Unit × List Bool => List Bool) ((), [])).QueriesSatisfy fun req =>
-        req.2.length ≤ (encNat p).length :=
-    (OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query (by simp))
-  have hq₂ : ∀ r ∈ (ProbOracleComp.sample (spec := fun _ : Unit × List Bool => List Bool)
-      (sampleModNat cw p)).support,
-      (List.take 0 <$> ProbOracleComp.query
-        (spec := fun _ : Unit × List Bool => List Bool) ((), encNat r)).QueriesSatisfy fun req =>
-          req.2.length ≤ (encNat p).length := by
-    intro r hr
-    rw [ProbOracleComp.support_sample] at hr
-    exact (OracleComp.queriesSatisfy_map_iff _ _).mpr
-      (ProbOracleComp.QueriesSatisfy.query (length_encNat_mono (support_sampleModNat_lt hp hr).le))
-  refine ⟨?_, ?_⟩
-  · have hq_cnt : (sumcheckStep p cw sc).IsQueryBounded (1 + (0 + (1 + 0))) :=
-      hq₁_cnt.bind fun _ =>
-        (ProbOracleComp.IsQueryBounded.sample _).bind fun r =>
-          ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-            (ProbOracleComp.IsQueryBounded.query _)).bind fun _ =>
-              OracleComp.IsCostBounded.pure _ _
-    exact hq_cnt.mono (by omega)
-  · refine OracleComp.IsCostBounded.bind_on_support (m := 0) hq₁_msg fun _ _ => ?_
-    refine OracleComp.IsCostBounded.bind_on_support (m := 0)
-      (ProbOracleComp.QueriesSatisfy.sample _) fun r hr => ?_
-    exact OracleComp.IsCostBounded.bind_on_support (m := 0) (hq₂ r hr) fun _ _ =>
-      OracleComp.QueriesSatisfy.pure _
+  exact roundStep_queryBounds hp le_rfl (fun _ _ => OracleComp.IsCostBounded.pure _ 0)
+    fun _ _ _ => OracleComp.QueriesSatisfy.pure _
 
 private theorem iterate_sumcheckStep_support_bounds {p cw : ℕ} (hp : 0 < p) (k : ℕ) (sc : WordState)
     (hcl : sc.claim < p) (hch : ∀ v ∈ sc.challenges, v < p) :
@@ -3362,39 +3372,9 @@ private theorem lineStepExecWith_queryBounds {I : Type}
         Polynomial.evalCoeffListMod_lt inst.modulus 0 rs)
       (by simpa only [max_eq_left (Nat.succ_le_of_lt hp)] using
         Polynomial.evalCoeffListMod_lt inst.modulus 1 rs)
-  refine ⟨?_, ?_⟩
-  · have hq₁ : (List.take (polyLimit inst.modulus
-        ((circuit inst.index).width (st.remaining - 1))) <$>
-        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-          ((), [])).IsQueryBounded 1 :=
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-    have hq_cnt : (lineStepExecWith circuit check inst cw st sc).IsQueryBounded
-        (1 + (0 + (1 + qCap))) :=
-      hq₁.bind fun raw =>
-        (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
-          ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-            (ProbOracleComp.IsQueryBounded.query _)).bind fun _ =>
-            (OracleComp.isCostBounded_map_iff _ _ _).mpr (hq_b raw).1
-    exact hq_cnt.mono (by omega)
-  · have hq₁ : (List.take (polyLimit inst.modulus
-        ((circuit inst.index).width (st.remaining - 1))) <$>
-        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-          ((), [])).QueriesSatisfy fun req =>
-          req.2.length ≤ max mCap (encNat inst.modulus).length :=
-      (OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query (by simp))
-    refine OracleComp.IsCostBounded.bind_on_support (m := 0) hq₁ fun raw _ => ?_
-    refine OracleComp.IsCostBounded.bind_on_support (m := 0)
-      (ProbOracleComp.QueriesSatisfy.sample _) fun t ht => ?_
-    change t ∈ OracleComp.support (ProbOracleComp.sample _) at ht
-    rw [ProbOracleComp.support_sample] at ht
-    have ht_lt := support_sampleModNat_lt hp ht
-    have hq₂ : (List.take 0 <$> ProbOracleComp.query
-        (spec := fun _ : Unit × List Bool => List Bool) ((), encNat t)).QueriesSatisfy fun req =>
-          req.2.length ≤ max mCap (encNat inst.modulus).length :=
-      (OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query
-        ((length_encNat_mono ht_lt.le).trans (le_max_right _ _)))
-    refine OracleComp.IsCostBounded.bind_on_support (m := 0) hq₂ fun _ _ => ?_
-    exact (OracleComp.queriesSatisfy_map_iff _ _).mpr
+  exact roundStep_queryBounds hp (le_max_right _ _)
+    (fun raw _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (hq_b raw).1)
+    fun raw _ _ => (OracleComp.queriesSatisfy_map_iff _ _).mpr
       ((hq_b raw).2.mono fun _ h => h.trans (le_max_left _ _))
 
 private theorem layerExecWith_step_support_and_queryBounds {I : Type}
@@ -3510,20 +3490,15 @@ private theorem iterate_layerExecWith_queryBounds {I : Type}
       have hsub := layerExecWith_step_support_and_queryBounds circuit check inst hp cw qCap mCap hc
         hlayer_lt hmpt' hmv hmval
       rwa [show mid.remaining - 1 = (circuit inst.index).depth - (k + 1) by omega] at hsub
-    have hico : Finset.Ico ((circuit inst.index).depth - (k + 1)) (circuit inst.index).depth =
-        insert ((circuit inst.index).depth - (k + 1))
-          (Finset.Ico ((circuit inst.index).depth - k) (circuit inst.index).depth) := by
-      ext j
-      simp only [Finset.mem_Ico, Finset.mem_insert]
-      omega
     have hsum : ∑ j ∈ Finset.Ico ((circuit inst.index).depth - (k + 1))
           (circuit inst.index).depth, (4 * (circuit inst.index).width j + 2 + qCap) =
         ∑ j ∈ Finset.Ico ((circuit inst.index).depth - k) (circuit inst.index).depth,
           (4 * (circuit inst.index).width j + 2 + qCap) +
           (4 * (circuit inst.index).width ((circuit inst.index).depth - (k + 1)) + 2 + qCap) := by
-      rw [hico, Finset.sum_insert, Nat.add_comm]
-      simp only [Finset.mem_Ico]
-      omega
+      rw [Finset.sum_eq_sum_Ico_succ_bot (by omega :
+          (circuit inst.index).depth - (k + 1) < (circuit inst.index).depth),
+        show (circuit inst.index).depth - (k + 1) + 1 = (circuit inst.index).depth - k by omega,
+        Nat.add_comm]
     refine ⟨?_, ?_, fun res hres => ?_⟩
     · rw [OracleComp.iterate_succ, hsum]
       exact OracleComp.IsCostBounded.bind_on_support ih_cnt fun mid hmid => (hstep mid hmid).1
@@ -3565,9 +3540,8 @@ theorem queryBounds_verifierWithLineCheck {I : Type} (circuit : I → LayeredCir
     have hq₁_cnt : (outputPrefix (circuit inst.index) inst.modulus cw
         inst.claimedOutput).IsQueryBounded 1 := by
       dsimp only [outputPrefix]
-      refine ((ProbOracleComp.IsQueryBounded.sample _).bind fun r =>
-        ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-          (ProbOracleComp.IsQueryBounded.query _)).bind fun _ => .pure _ 0).mono (by omega)
+      exact ProbOracleComp.isCostBounded_sample_bind fun _ =>
+        ProbOracleComp.isCostBounded_query_map_bind fun _ => OracleComp.IsCostBounded.pure _ _
     have hq₁_msg : (outputPrefix (circuit inst.index) inst.modulus cw
         inst.claimedOutput).QueriesSatisfy fun req => req.2.length ≤ B := by
       dsimp only [outputPrefix]
@@ -3581,9 +3555,9 @@ theorem queryBounds_verifierWithLineCheck {I : Type} (circuit : I → LayeredCir
         ((length_encList_le_mul encNat hr_len.le fun v hv =>
           length_encNat_mono (hr_lt v hv).le).trans
             (Nat.mul_le_mul_right _ (le_max_right _ _))).trans (le_max_right _ _)
-      exact OracleComp.IsCostBounded.bind_on_support (m := 0)
+      exact OracleComp.QueriesSatisfy.bind
         ((OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query hlen))
-        fun _ _ => OracleComp.QueriesSatisfy.pure _
+        fun _ => OracleComp.QueriesSatisfy.pure _
     have hinit : ∀ init ∈ OracleComp.support
         (outputPrefix (circuit inst.index) inst.modulus cw inst.claimedOutput),
         init.remaining = (circuit inst.index).depth ∧
