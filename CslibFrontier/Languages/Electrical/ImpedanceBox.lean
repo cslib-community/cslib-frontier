@@ -331,7 +331,8 @@ theorem norm_le_of_lsectionOk {Zr : ZRegion} {E : ImmittanceBounds} {g cr ci γ 
   | box rlo rhi xlo xhi =>
     obtain ⟨hR, hX⟩ := hz
     simp only [List.all_eq_true, decide_eq_true_eq] at h
-    refine Cslib.ForMathlib.IsMultiaffine.le_of_rat_corners (isMultiaffine_proj₄ g cr ci γ) (lo := ![rlo, xlo, a, c])
+    refine Cslib.ForMathlib.IsMultiaffine.le_of_rat_corners
+      (isMultiaffine_proj₄ g cr ci γ) (lo := ![rlo, xlo, a, c])
       (hi := ![rhi, xhi, b, d]) (u := ![z.re, z.im, zc.re, zc.im])
       (fun i => by fin_cases i <;> simp [hR.1, hR.2, hX.1, hX.2, hre.1, hre.2, him.1, him.2])
       fun v hv => ?_
@@ -342,7 +343,8 @@ theorem norm_le_of_lsectionOk {Zr : ZRegion} {E : ImmittanceBounds} {g cr ci γ 
     simp only [List.all_eq_true, decide_eq_true_eq] at h
     set M : ℚ := onePlusBound g a b c d
     have hcorner : (H : ℝ) + γ * r * M ≤ γ * lsectionProj (g : ℝ) cr ci zr zi zc.re zc.im := by
-      refine Cslib.ForMathlib.IsMultiaffine.le_of_rat_corners (isMultiaffine_proj₂ g cr ci γ zr zi) (lo := ![a, c])
+      refine Cslib.ForMathlib.IsMultiaffine.le_of_rat_corners
+        (isMultiaffine_proj₂ g cr ci γ zr zi) (lo := ![a, c])
         (hi := ![b, d]) (u := ![zc.re, zc.im])
         (fun i => by fin_cases i <;> simp [hre.1, hre.2, him.1, him.2]) fun v hv => ?_
       have := h _ (mem (hv 0)) _ (mem (hv 1))
