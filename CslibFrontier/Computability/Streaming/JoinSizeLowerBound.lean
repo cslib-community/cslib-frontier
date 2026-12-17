@@ -29,20 +29,24 @@ import Mathlib.Tactic.Ring
 /-!
 # Space lower bounds for join-size estimation, heavy hitters, and distinct elements
 
-This module proves three complementary one-pass streaming space lower bounds directly on canonical
-`Cslib.Streaming.Randomized` algorithms (`CslibFrontier.Computability.Streaming.Basic`):
+This module proves signature-level and one-pass streaming space lower bounds, with the streaming
+bounds stated directly on canonical `Cslib.Streaming.Randomized` algorithms
+(`CslibFrontier.Computability.Streaming.Basic`):
 
 1. **Alon–Gibbons–Matias–Szegedy join-size space lower bounds:**
    For tagged equijoin streams `s : List (α ⊕ α)` (matching
    `CslibFrontier.Computability.Streaming.JoinSize`, where `Sum.inl` populates the left relation
    `s.filterMap Sum.getLeft?` and `Sum.inr` populates the right relation
    `s.filterMap Sum.getRight?`):
-   * **Sanity-bound lower bound (`joinSize_sanity_signature_lower_bound`)**
-     [AlonGibbonsMatiasSzegedy1999, Theorem 4.3]: signatures of relations of `M` tuples that
+   * **Asymptotic sanity-bound step (`joinSize_sanity_signature_lower_bound`)**
+     (an asymptotic `Ω(min(|α|, M² / B))` lower-bound step toward, not the finite endpoint of,
+     [AlonGibbonsMatiasSzegedy1999, Theorem 4.3]): signatures of relations of `M` tuples that
      estimate every join size `≥ B` within relative error `ε < 1 / 3`, except with probability
-     `1 / 3`, need `Ω(min(|α|, M² / B))` bits when `M ≤ B`, precisely
-     `min |α| (M ^ 2 / (4 * max B M)) ≤ 50 * b + 132`. `joinSize_sanity_space_lower_bound` is the
-     form for one-pass streaming algorithms. The proof reduces one-way INDEX
+     `1 / 3`, satisfy `min |α| (M ^ 2 / (4 * max B M)) ≤ 50 * b + 132` (forcing `b ≥ 1` once
+     `532 * max B M ≤ M ^ 2` and `133 ≤ |α|`). `joinSize_sanity_space_lower_bound` is the form for
+     one-pass streaming algorithms. This does not prove the source's finite bound
+     `b ≥ (M - √B) ^ 2 / B` throughout `M ≤ B ≤ M ^ 2 / 2`, which remains open in
+     `roadmap/models.md`. The proof reduces one-way INDEX
      (`Cslib.Streaming.oneWay_index_lower_bound_exp`): Alice repeats key `i` about `B / M` times
      when her bit `i` is set, Bob repeats one key about `M` times, and a common key keeps every
      join size at least `B`, so that the bit decides between join sizes `J` and at least `2 J`.
@@ -71,10 +75,12 @@ This module proves three complementary one-pass streaming space lower bounds dir
 
 ## Scope
 
-* **Insert-only streams:** All lower bounds in this module and its re-exported submodules
-  (`HeavyHittersLowerBound`, `SeedChargedMomentLowerBound`) are proved on canonical insert-only
-  `Cslib.Streaming.Randomized` algorithms over `List α` (without deletions or turnstile updates);
-  turnstile join sketches and turnstile heavy-hitter algorithms are outside this module.
+* **Signature schemes and insert-only streams:** `joinSize_sanity_signature_lower_bound` is proved
+  for randomized one-way `b`-bit signature schemes on length-`M` relations. All streaming lower
+  bounds in this module and its re-exported submodules (`HeavyHittersLowerBound`,
+  `SeedChargedMomentLowerBound`) are proved on canonical insert-only `Cslib.Streaming.Randomized`
+  algorithms over `List α` (without deletions or turnstile updates); turnstile join sketches and
+  turnstile heavy-hitter algorithms are outside this module.
 * **Tagged equijoin streams (`α ⊕ α`):** Join-size lower bounds follow
   `CslibFrontier.Computability.Streaming.JoinSize`, representing the two relations as
   `s.filterMap Sum.getLeft?` and `s.filterMap Sum.getRight?` on a single tagged stream
@@ -82,9 +88,10 @@ This module proves three complementary one-pass streaming space lower bounds dir
 
 ## Main results
 
-* `Cslib.Streaming.joinSize_sanity_signature_lower_bound`: the AGMS `Ω(min(|α|, M² / B))` lower
-  bound on signatures for estimating join sizes `≥ B ≥ M` [AlonGibbonsMatiasSzegedy1999,
-  Theorem 4.3], and `Cslib.Streaming.joinSize_sanity_space_lower_bound`, its streaming form.
+* `Cslib.Streaming.joinSize_sanity_signature_lower_bound`: an asymptotic `Ω(min(|α|, M² / B))`
+  lower-bound step on signatures for estimating join sizes `≥ B ≥ M` (after
+  [AlonGibbonsMatiasSzegedy1999, Theorem 4.3]; the source's finite `(M - √B)² / B` bound stays
+  open), and `Cslib.Streaming.joinSize_sanity_space_lower_bound`, its streaming form.
 * `Cslib.Streaming.joinSize_multiplicative_space_lower_bound`: `Ω(|α|)` lower bound for any
   multiplicative join-size approximation without a sanity bound.
 * `Cslib.Streaming.joinSize_approx_space_lower_bound`,
@@ -147,8 +154,7 @@ private theorem oneWay_index_lower_bound_one_third {r b : ℕ}
     rw [Probability.PMF.toOuterMeasure_uniformOfFintype_toReal, div_le_iff₀ (by positivity)] at hp
     simp only [Set.mem_ofPred_eq, hcount, Fintype.card_prod, Fintype.card_fun, Fintype.card_bool,
       Fintype.card_fin] at hp
-    push_cast at hp
-    linarith
+    cast_linarith
   have h := oneWay_index_lower_bound_exp (by norm_num) (by norm_num) p.1 p.2 hsum
   have hlog : (r : ℝ) / 72 ≤ b * Real.log 2 + Real.log 6 := by
     rw [← Real.log_pow, ← Real.log_mul (by positivity) (by norm_num),
@@ -234,19 +240,21 @@ private theorem exists_indexRelation_sizes {M D r : ℕ} (hMD : M ≤ D) (hD : 5
   rw [mul_add, mul_one]
   omega
 
-/-- **AGMS sanity-bound lower bound on signatures for join-size estimation**
-[AlonGibbonsMatiasSzegedy1999, Theorem 4.3]: if a randomized scheme `ν` assigns `b`-bit strings to
-relations so that, for all relations `u` and `v` of `M` tuples with `B ≤ joinSize u v`, the string
-of `u` together with `v` gives an estimate of `joinSize u v` within relative error `ε < 1 / 3`,
-except with probability `1 / 3`, then `min |α| (M ^ 2 / (4 * max B M)) ≤ 50 * b + 132`. For the
-source's range `M ≤ B ≤ M ^ 2 / 2` and a large enough key type this is its `Ω(M ^ 2 / B)`; no
-accuracy is asked of the scheme below the sanity bound `B`.
+/-- **Asymptotic `Ω(min(|α|, M² / B))` sanity-bound lower-bound step on signatures for join-size
+estimation** (an asymptotic step toward, not the finite endpoint of,
+[AlonGibbonsMatiasSzegedy1999, Theorem 4.3]): if a randomized scheme `ν` assigns `b`-bit strings
+to relations so that, for all relations `u` and `v` of `M` tuples with `B ≤ joinSize u v`, the
+string of `u` together with `v` gives an estimate of `joinSize u v` within relative error
+`ε < 1 / 3`, except with probability `1 / 3`, then
+`min |α| (M ^ 2 / (4 * max B M)) ≤ 50 * b + 132`. No accuracy is asked below the sanity bound `B`,
+and the bound forces `b ≥ 1` once `532 * max B M ≤ M ^ 2` and `133 ≤ |α|`.
 
-The source compresses both relations, `D (Φ u) (Φ v)`, with relative error `1%` and probability
-`99%`; that is the special case `p.2 m v = D m (Φ v)`. It states the bound as
-`(M - √B) ^ 2 / B` bits for an unrestricted key domain; the constants here are weaker, and
-`|α|` enters because the key type is fixed. The proof is by one-way INDEX rather than the source's
-set system. -/
+This step captures the growing `M ^ 2 / B` scale (via one-way INDEX rather than the source's
+set-system proof) and leaves open the source's finite bound `b ≥ (M - √B) ^ 2 / B` throughout
+`M ≤ B ≤ M ^ 2 / 2` (for example, at `M = 1000`, `B = 10000`, Theorem 4.3 gives `81` bits while
+this bound is consistent with `b = 0`). The source compresses both relations, `D (Φ u) (Φ v)`,
+with `1%` relative error and `99%` probability over an unrestricted key domain, which is the
+special case `p.2 m v = D m (Φ v)`; `|α|` enters here because the key type is fixed. -/
 theorem joinSize_sanity_signature_lower_bound {α : Type*} [Fintype α] [DecidableEq α]
     {M B b : ℕ} {ε : ℝ} (hε : ε < 1 / 3)
     (ν : PMF ((List α → BitString b) × (BitString b → List α → ℝ)))
@@ -343,10 +351,11 @@ private theorem exists_oneWay_of_streaming {σ α β : Type*} {m n b : ℕ} {δ 
   rw [streamingToOneWay_run (hspace A hA) (by simpa using hu)] at hbad
   simpa [List.filterMap_append, List.filterMap_map, Function.comp_def] using hbad
 
-/-- **AGMS sanity-bound space lower bound for join-size estimation**: the streaming form of
-`joinSize_sanity_signature_lower_bound` [AlonGibbonsMatiasSzegedy1999, Theorem 4.3]. A randomized
-one-pass streaming algorithm over tagged equijoin streams `α ⊕ α` that, on streams of length at
-most `2 * M` whose join size is at least `B`, estimates `joinSize` within relative error
+/-- **Asymptotic `Ω(min(|α|, M² / B))` sanity-bound space lower-bound step for join-size
+estimation**: the one-pass streaming form of `joinSize_sanity_signature_lower_bound` (an
+asymptotic step toward, not the finite endpoint of, [AlonGibbonsMatiasSzegedy1999, Theorem 4.3]).
+A randomized one-pass streaming algorithm over tagged equijoin streams `α ⊕ α` that, on streams of
+length at most `2 * M` whose join size is at least `B`, estimates `joinSize` within relative error
 `ε < 1 / 3`, except with probability `1 / 3`, and uses at most `b` bits of memory on streams of
 length at most `M` satisfies `min |α| (M ^ 2 / (4 * max B M)) ≤ 50 * b + 132`. -/
 theorem joinSize_sanity_space_lower_bound {σ α : Type*} [Fintype α] [DecidableEq α]
@@ -368,8 +377,9 @@ streaming algorithm over `α ⊕ α` that approximates `joinSize` within a finit
 `C ≥ 1` (`joinSize / C ≤ ans ≤ C * joinSize`) with error at most `1 / 3` on streams of length at
 most `2 * |α|` and uses at most `b` bits of memory on streams of length at most `|α|` satisfies
 `|α| ≤ 50 * b + 130`. Without a sanity bound such an algorithm must recognize empty joins, so
-the bound holds for every `C`. This is not stated in [AlonGibbonsMatiasSzegedy1999]; it follows from
-the same INDEX reduction as `joinSize_sanity_signature_lower_bound`, without the common key. -/
+the bound holds for every `C ≥ 1`. This is not stated in [AlonGibbonsMatiasSzegedy1999]; it follows
+from the same INDEX reduction as `joinSize_sanity_signature_lower_bound`, without the common
+key. -/
 theorem joinSize_multiplicative_space_lower_bound {σ α : Type*} [Fintype α] [DecidableEq α]
     {b : ℕ} {C : ℝ} (hC : 1 ≤ C) (μ : Randomized σ (α ⊕ α) ℝ)
     (hsolves : μ.Solves (1 / 3) (fun s ans =>

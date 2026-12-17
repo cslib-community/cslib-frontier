@@ -95,8 +95,10 @@ theorem witness_joinSize_sanity :
   norm_num at h
   omega
 
--- The source's form of `joinSize_sanity_signature_lower_bound`: a fixed signature `Φ` for both
--- relations, a randomized pairing function `D`, relative error `1%` with probability `99%`.
+-- Two-signature specialization of the asymptotic step `joinSize_sanity_signature_lower_bound`: a
+-- fixed signature `Φ` for both relations, a randomized pairing function `D`, relative error `1%`
+-- with probability `99%` (still yielding only `n ^ 2 / (4 * B) ≤ 50 * b + 132`, not Theorem 4.3's
+-- finite `(n - √B)² / B` bound).
 example {α : Type} [Fintype α] [DecidableEq α] {n B b : ℕ} (hB : n ≤ B)
     (hα : n ^ 2 / (4 * B) ≤ Fintype.card α) (Φ : List α → Cslib.BitString b)
     (D : PMF (Cslib.BitString b → Cslib.BitString b → ℝ))
