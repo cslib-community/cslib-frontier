@@ -29,7 +29,8 @@ Clause-cap arcs also have unique indices and the required contacts.
 
 ## Main definitions
 
-* `GridInternalRoute`: a listed route contained in one placed tile, indexed by its edge.
+* `GridInternalRoute`: the route of a listed arc between internal vertices of one tile.
+* `GridColumnArmRoute.joined`: a route that joins a column stub to a wall arm.
 
 ## Main results
 
@@ -297,13 +298,13 @@ private theorem gridDrawing_edge_eq_of_endpoint_lookups (F : Formula n)
     (gridDrawing_position_inj F onV hv
       (Option.some.inj (finish.symm.trans (last.trans (gridDrawing_position_lookup F hv)))))
 
-/-- The ordered endpoints of a selected route sourced at an added tile vertex
-determine its edge occurrence. The endpoint lookups determine the numbered labels,
-and the two slots cannot both emit an arc with those labels. -/
-private theorem gridDrawing_index_eq_of_added_source (F : Formula n)
+/-- If either endpoint is an added tile vertex, the ordered endpoints of a
+selected route determine its edge occurrence. -/
+private theorem gridDrawing_index_eq_of_added_endpoint (F : Formula n)
     {i j : Fin (directedGraph F).edges.length}
-    (added : (Numbering.baseNumbering F.length (relayNames F).length n).size ≤
-      (directedGraph F).edges[i.val].1)
+    (added :
+      let bound := (Numbering.baseNumbering F.length (relayNames F).length n).size
+      bound ≤ (directedGraph F).edges[i.val].1 ∨ bound ≤ (directedGraph F).edges[i.val].2)
     (head : ((gridDrawing F).routes.getD i.val []).head? =
       ((gridDrawing F).routes.getD j.val []).head?)
     (last : ((gridDrawing F).routes.getD i.val []).getLast? =
@@ -312,7 +313,8 @@ private theorem gridDrawing_index_eq_of_added_source (F : Formula n)
   obtain ⟨_, _, start, finish, _⟩ := gridDrawing_route F i.isLt
   have eq := gridDrawing_edge_eq_of_endpoint_lookups F j.isLt edge
     (head.symm.trans start) (last.symm.trans finish)
-  have count := directedGraph_count_added_arc F added edge
+  have count := added.elim (fun src => directedGraph_count_added_arc F src edge)
+    (fun dst => directedGraph_count_arc_to_added F dst edge)
   obtain ⟨_, _, unique⟩ := List.existsUnique_fin_of_countP_eq_one count
   exact (unique i (beq_iff_eq.mpr rfl)).trans (unique j (beq_iff_eq.mpr eq)).symm
 
@@ -338,7 +340,7 @@ private theorem gridDrawing_tileArc_contact (F : Formula n)
       refine Or.inr ?_
       intro pair
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj pair
-      apply different (gridDrawing_index_eq_of_added_source F added ?_ ?_)
+      apply different (gridDrawing_index_eq_of_added_endpoint F (Or.inl added) ?_ ?_)
       · rw [hr, hs, r.start, s.start]
       · rw [hr, hs, r.finish, s.finish]
     · exact Or.inl (fun h => sameTile (Fin.ext h))
@@ -681,6 +683,116 @@ private theorem CheckedRoute.contact {F : Formula n} {t : Route}
     exact kind.clauseTurn_contact ⟨F.length - 1, by omega⟩ (Nat.sub_add_cancel pos) ne hp hq
   | cap c k => exact kind.clauseCap_contact c k ne hp hq
 
+/-- A route joining a column tile to a clause or relay by one arm and one tile stub.
+The support equality records the join without imposing an orientation on the raw arm. -/
+inductive GridColumnArmRoute (F : Formula n) : Route → Prop
+  /-- A literal bypass entering a column. -/
+  | clauseEntry (j : Fin (columns F)) (l : Fin (column F j).length)
+      (port : Fin (columnPatch F j l).instruction.portCount) (c : Fin F.length) (literal : Fin 3)
+      (trace : let stub := ((columnPatch F j l).entryArc port).route
+        let arm := clauseArm c.val literal false
+        support (arm ++ stub.tail) = support arm ∪ support stub) :
+      GridColumnArmRoute F
+        (clauseArm c.val literal false ++ ((columnPatch F j l).entryArc port).route.tail)
+  /-- A relay arm entering a column. -/
+  | relayEntry (j : Fin (columns F)) (l : Fin (column F j).length)
+      (port : Fin (columnPatch F j l).instruction.portCount) (gap : Fin (columns F))
+      (lane : ℕ) (east : Bool)
+      (trace : let stub := ((columnPatch F j l).entryArc port).route
+        let arm := relayArm gap.val lane (gap.val % 2 == 0) east
+        support (arm.reverse ++ stub.tail) = support arm ∪ support stub) :
+      GridColumnArmRoute F ((relayArm gap.val lane (gap.val % 2 == 0) east).reverse ++
+        ((columnPatch F j l).entryArc port).route.tail)
+  /-- A literal bypass returning to its clause. -/
+  | clauseExit (j : Fin (columns F)) (l : Fin (column F j).length)
+      (port : Fin (columnPatch F j l).instruction.portCount) (c : Fin F.length) (literal : Fin 3)
+      (trace : let stub := ((columnPatch F j l).exitArc port).route
+        let arm := clauseArm c.val literal true
+        support (stub ++ arm.reverse.tail) = support arm ∪ support stub) :
+      GridColumnArmRoute F (((columnPatch F j l).exitArc port).route ++
+        (clauseArm c.val literal true).reverse.tail)
+  /-- A column exit to a neighboring relay. -/
+  | relayExit (j : Fin (columns F)) (l : Fin (column F j).length)
+      (port : Fin (columnPatch F j l).instruction.portCount) (gap : Fin (columns F))
+      (lane : ℕ) (east : Bool)
+      (trace : let stub := ((columnPatch F j l).exitArc port).route
+        let arm := relayArm gap.val lane ((gap.val % 2 == 0) != true) east
+        support (stub ++ arm.tail) = support arm ∪ support stub) :
+      GridColumnArmRoute F (((columnPatch F j l).exitArc port).route ++
+        (relayArm gap.val lane ((gap.val % 2 == 0) != true) east).tail)
+
+private theorem GridInternalRoute.contact_columnArm {F : Formula n}
+    {i : Fin (directedGraph F).edges.length} (internal : GridInternalRoute F i)
+    {s : Route} (arm : GridColumnArmRoute F s) {p : ℝ × ℝ}
+    (hp : p ∈ support ((gridDrawing F).routes.getD i.val [])) (hq : p ∈ support s) :
+    SharedRouteEndpoint ((gridDrawing F).routes.getD i.val []) s p := by
+  obtain ⟨_, _, tile, plan, _, _, arc, _, trace⟩ := internal
+  have mem : tile ∈ placedPatches F := by simp [plan]
+  rw [trace] at hp ⊢
+  cases arm with
+  | clauseEntry j l port c literal supportEq =>
+    obtain ⟨q, point, endArm, endArc⟩ :=
+      columnClauseEntry_contact_internal F mem port c literal arc supportEq hq hp
+    exact ⟨q, point, endArc, Or.inr endArm⟩
+  | relayEntry j l port gap lane east supportEq =>
+    obtain ⟨q, point, endArm, endArc⟩ :=
+      columnRelayEntry_contact_internal F mem port gap lane east arc supportEq hq hp
+    exact ⟨q, point, endArc, Or.inr endArm⟩
+  | clauseExit j l port c literal supportEq =>
+    obtain ⟨q, point, endArm, endArc⟩ :=
+      columnClauseExit_contact_internal F mem port c literal arc supportEq hq hp
+    exact ⟨q, point, endArc, Or.inl endArm⟩
+  | relayExit j l port gap lane east supportEq =>
+    obtain ⟨q, point, endArm, endArc⟩ :=
+      columnRelayExit_contact_internal F mem port gap lane east arc supportEq hq hp
+    exact ⟨q, point, endArc, Or.inl endArm⟩
+
+/-- The oriented route of a column stub joined at its wall point to a clause or relay arm. -/
+@[expose] def GridColumnArmRoute.joined (F : Formula n) (r : Route) : Prop :=
+  ∃ a : ColumnArmJoin F, r = a.route
+
+private theorem gridDrawing_added_of_join (F : Formula n)
+    (i : Fin (directedGraph F).edges.length) (a : ColumnArmJoin F)
+    (eq : (gridDrawing F).routes.getD i.val [] = a.route) :
+    let bound := (Numbering.baseNumbering F.length (relayNames F).length n).size
+    bound ≤ (directedGraph F).edges[i.val].1 ∨ bound ≤ (directedGraph F).edges[i.val].2 := by
+  obtain ⟨v, fresh, lookup, hv⟩ := a.internal_endpoint_lookup
+  have vv : v ∈ (directedGraph F).vertices :=
+    mem_listed_vertex.mpr (length_gridVertexPositions F ▸ hv)
+  obtain ⟨hu, hw⟩ := directedGraph_endpoints_declared F (List.getElem_mem i.isLt)
+  obtain ⟨start, finish⟩ := gridDrawing_endpoints F i.isLt
+  rw [eq] at start finish
+  rw [← gridDrawing_positions, gridDrawing_position_lookup F vv] at lookup
+  have recover {u : ℕ} (uMem : u ∈ (directedGraph F).vertices) {p : Option Point}
+      (fromU : p = some ((directedGraph F).drawingPosition (gridDrawing F) u))
+      (fromV : p = some ((directedGraph F).drawingPosition (gridDrawing F) v)) : v = u :=
+    gridDrawing_position_inj F vv uMem (Option.some.inj (fromV.symm.trans fromU))
+  by_cases h : a.exit = true
+  · simp only [h, ite_true] at lookup
+    exact Or.inl (recover hu start lookup ▸ fresh)
+  · simp only [h] at lookup
+    exact Or.inr (recover hw finish lookup ▸ fresh)
+
+private theorem GridColumnArmRoute.contact_of_joined {F : Formula n}
+    {i j : Fin (directedGraph F).edges.length} (ne : i ≠ j)
+    {p : ℝ × ℝ} (hi : joined F ((gridDrawing F).routes.getD i.val []))
+    (hj : joined F ((gridDrawing F).routes.getD j.val []))
+    (hp : p ∈ support ((gridDrawing F).routes.getD i.val []))
+    (hq : p ∈ support ((gridDrawing F).routes.getD j.val [])) :
+    SharedRouteEndpoint ((gridDrawing F).routes.getD i.val [])
+      ((gridDrawing F).routes.getD j.val []) p := by
+  obtain ⟨a, ha⟩ := hi
+  obtain ⟨b, hb⟩ := hj
+  by_cases same : a.arm.wall = b.arm.wall
+  · have eq := ha.trans ((a.route_eq_of_wall_eq b same).trans hb.symm)
+    have added := gridDrawing_added_of_join F i a ha
+    exact (ne (gridDrawing_index_eq_of_added_endpoint F added
+      (congrArg List.head? eq) (congrArg List.getLast? eq))).elim
+  · rw [ha] at hp
+    rw [hb] at hq
+    rw [ha, hb]
+    exact a.contact_of_wall_ne b same hp hq
+
 private theorem gridDrawing_contact_or_remaining (F : Formula n)
     {i j : Fin (directedGraph F).edges.length} (ne : i ≠ j) {p : ℝ × ℝ}
     (hp : p ∈ support ((gridDrawing F).routes.getD i.val []))
@@ -688,7 +800,10 @@ private theorem gridDrawing_contact_or_remaining (F : Formula n)
     let r := (gridDrawing F).routes.getD i.val []
     let s := (gridDrawing F).routes.getD j.val []
     (¬CheckedRoute F r → ¬CheckedRoute F s →
-      ¬(GridInternalRoute F i ∧ GridInternalRoute F j) → SharedRouteEndpoint r s p) →
+      ¬((GridInternalRoute F i ∧ (GridInternalRoute F j ∨ GridColumnArmRoute F s)) ∨
+        (GridColumnArmRoute F r ∧ GridInternalRoute F j) ∨
+        (GridColumnArmRoute.joined F r ∧ GridColumnArmRoute.joined F s)) →
+      SharedRouteEndpoint r s p) →
       SharedRouteEndpoint r s p := by
   intro r s other
   by_cases hr : CheckedRoute F r
@@ -698,14 +813,23 @@ private theorem gridDrawing_contact_or_remaining (F : Formula n)
   · by_cases hs : CheckedRoute F s
     · have apart : r ≠ s := fun eq => hr (eq.symm ▸ hs)
       exact hs.contact (gridDrawing_route F i.isLt).2.2.2.2 apart hq hp
-    · by_cases internal : GridInternalRoute F i ∧ GridInternalRoute F j
-      · exact internal.1.contact ne internal.2 hp hq
-      · exact other hr hs internal
+    · by_cases known : (GridInternalRoute F i ∧ (GridInternalRoute F j ∨ GridColumnArmRoute F s)) ∨
+          (GridColumnArmRoute F r ∧ GridInternalRoute F j) ∨
+          (GridColumnArmRoute.joined F r ∧ GridColumnArmRoute.joined F s)
+      · rcases known with ⟨internal, otherInternal | arm⟩ | ⟨arm, internal⟩ | both
+        · exact internal.contact ne otherInternal hp hq
+        · exact internal.contact_columnArm arm hp hq
+        · obtain ⟨q, point, atS, atR⟩ := internal.contact_columnArm arm hq hp
+          exact ⟨q, point, atR, atS⟩
+        · exact GridColumnArmRoute.contact_of_joined ne both.1 both.2 hp hq
+      · exact other hr hs known
 
 /-- A planar drawing follows from endpoint contacts for the remaining distinct route
 pairs. The clause caps, closing route, inter-clause bridges, and the two transfers used
-for nonempty formulas already have the required contacts, as do pairs of internal tile arcs.
-Outgoing edges then give vertex avoidance. -/
+for nonempty formulas already have the required contacts. An internal tile arc also has
+the required contacts with another internal tile arc or a route joining a column to a
+clause or relay. Two routes each made from a column stub and its wall arm also have
+the required contacts. Outgoing edges then give vertex avoidance. -/
 theorem gridDrawing_planar_of_routeContacts (F : Formula n)
     (routeContacts : ∀ (i : ℕ) (hi : i < (directedGraph F).edges.length),
       ∀ (j : ℕ) (hj : j < (directedGraph F).edges.length), i ≠ j →
@@ -720,7 +844,9 @@ theorem gridDrawing_planar_of_routeContacts (F : Formula n)
         r ≠ (sourceRoute ThreeOr.capGraph (placedClause c.val) k.val).reverse) →
       (∀ (c : Fin F.length) (k : Fin ThreeOr.capGraph.edges.length),
         s ≠ (sourceRoute ThreeOr.capGraph (placedClause c.val) k.val).reverse) →
-      ¬(GridInternalRoute F ⟨i, hi⟩ ∧ GridInternalRoute F ⟨j, hj⟩) →
+      ¬((GridInternalRoute F ⟨i, hi⟩ ∧ (GridInternalRoute F ⟨j, hj⟩ ∨ GridColumnArmRoute F s)) ∨
+        (GridColumnArmRoute F r ∧ GridInternalRoute F ⟨j, hj⟩) ∨
+        (GridColumnArmRoute.joined F r ∧ GridColumnArmRoute.joined F s)) →
       ∀ p ∈ support r, p ∈ support s → ∃ a : Point,
         p = realPoint a ∧ (r.head? = some a ∨ r.getLast? = some a) ∧
           (s.head? = some a ∨ s.getLast? = some a)) :
