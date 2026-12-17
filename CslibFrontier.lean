@@ -16265,11 +16265,13 @@ public import CslibFrontier.Crypto.Primitives.PRG.LinearCongruential.Concrete
 public import CslibFrontier.GameTheory.Network.TriggeringModel
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.PlotkinCentroid
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.Sorting
+public import CslibFrontier.Computability.Circuit.SpanProgram.EliminationPolyTime
 public import CslibFrontier.Foundations.Data.Code.ListDecoding.JohnsonBound
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCases
 public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Encoding
 public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.Reachability
 public import CslibFrontier.Languages.Electrical.NetlistDevices
+public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.LinearPolyTime
 public import CslibFrontier.DataStructure.CellProbe.Randomized.StateTransition
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.CrossedPair
 public import CslibFrontier.Computability.Languages.Splicing.Basic
