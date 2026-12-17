@@ -219,6 +219,40 @@ def binaryAffineCanonicalPairedReedSolomonCheckOnTape {α : Type}
     (pairedQuotientCheck canonical basisWords
       (fun x => canonicalQuotientExponent (prepare x) (answerDegree x))) a tape
 
+private def canonicalPairedLeafDecision (p : BinaryAffineVerifierInput)
+    (data original shifted : PairedChannel) (tape : List Bool) (exponent : ℕ)
+    (reply : PairedChannel × List Bool → List Bool) : Bool :=
+  reedSolomonSubcheck canonicalPreparation canonicalBasisWords
+    (fun _ width table basis tape =>
+      reedSolomonPairedLeafDecision data original shifted table
+        (reedSolomonEncodedOnTapePlan width table basis tape) exponent reply) (p, tape)
+
+/-- Evaluate the canonical affine verifier as a Boolean function of the supplied tape
+and fixed oracle replies. -/
+def binaryAffineCanonicalPairedDecision (p : BinaryAffineVerifierInput) (answerDegree : ℕ)
+    (tape : List Bool) (reply : AffineProximityWordOp Bool Bool × List Bool → List Bool) : Bool :=
+  let canonical := canonicalPreparation p
+  canonical.decision (.inl (.inl ())) (.inr (.inl ())) (.inr (.inr (.inl ()))) tape
+    (canonicalPairedLeafDecision p (.inl (.inl ())) (.inl (.inr false)) (.inl (.inr true))
+      (tape.take canonical.labelingWidth) (canonicalLabelingExponent p) reply)
+    (canonicalPairedLeafDecision p (.inr (.inr (.inl ()))) (.inr (.inr (.inr false)))
+      (.inr (.inr (.inr true))) (tape.take canonical.quotientWidth)
+      (canonicalQuotientExponent p answerDegree) reply) reply
+
+/-- On fixed replies, the canonical verifier returns the explicit Boolean decision
+without drawing private coins. -/
+theorem run_binaryAffineCanonicalPairedReedSolomonCheckOnTape_eq_pure {α : Type}
+    (prepare : α → BinaryAffineVerifierInput) (answerDegree : α → ℕ) (a : α)
+    (tape : List Bool) (reply : AffineProximityWordOp Bool Bool × List Bool → List Bool) :
+    (binaryAffineCanonicalPairedReedSolomonCheckOnTape prepare answerDegree a tape).run
+      (fun q => pure (reply q)) =
+      pure (binaryAffineCanonicalPairedDecision (prepare a) (answerDegree a) tape reply) := by
+  unfold binaryAffineCanonicalPairedReedSolomonCheckOnTape binaryAffineCanonicalPairedDecision
+    canonicalPairedLeafDecision
+  exact run_binaryAffineCheckOnTape_eq_pure _ _ _ _ _ _ _ _ reply _ _
+    (run_reedSolomonEncodedOracleCheckOnTapePaired_eq_pure _ _ _ _ _ _ _ _ reply)
+    (run_reedSolomonEncodedOracleCheckOnTapePaired_eq_pure _ _ _ _ _ _ _ _ reply)
+
 /-- The canonical fixed-tape verdict is unchanged when replies are truncated to the
 field width. -/
 theorem run_binaryAffineCanonicalPairedReedSolomonCheckOnTape_take {α : Type}

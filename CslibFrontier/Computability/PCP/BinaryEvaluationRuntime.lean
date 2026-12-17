@@ -165,11 +165,16 @@ private def product (p : BinaryEvaluationInput) (quotient : List Bool) : List Bo
   have h := enc_modulusTail_length_le p.1
   enc_len [hacc] at h ⊢
 
+/-- Compare the two supplied words using the vanishing polynomial at the tape's point.
+The oracle reader supplies words already truncated to the modulus width. -/
+def productDecision (p : BinaryEvaluationInput) (word quotient : List Bool) : Bool :=
+  p.residue word == product p quotient
+
 /-- Read the input and quotient symbols at the sampled point. Accept when the input symbol
 equals the quotient symbol multiplied by the product of all point-minus-root factors. -/
 def productCheck {Op : Type} (wordChannel quotientChannel : Op)
     (p : BinaryEvaluationInput) : FunctionOracleComp Op Bool :=
-  (fun (word, quotient) => p.residue word == product p quotient) <$>
+  (fun (word, quotient) => p.productDecision word quotient) <$>
     readSymbols wordChannel quotientChannel p
 
 /-- For a fixed tape, the encoded product check is strict multitape oracle polynomial time,
@@ -178,7 +183,17 @@ theorem isOraclePPTOn_productCheck {Op : Type} [DecidableEq Op] [Finite Op]
     (wordChannel quotientChannel : Op) :
     IsOraclePPTOn enc encBool (productCheck wordChannel quotientChannel) := by
   have _ := isOraclePPTOn_readSymbols wordChannel quotientChannel
-  realize_ppt [productCheck]
+  realize_ppt [productCheck, productDecision]
+
+/-- With fixed replies, the product check runs the Boolean comparison on the two reply
+prefixes. The law holds for arbitrary modulus, root and reply words. -/
+theorem run_productCheck_eq_pure {Op : Type} (wordChannel quotientChannel : Op)
+    (p : BinaryEvaluationInput) (reply : Op × List Bool → List Bool) :
+    (p.productCheck wordChannel quotientChannel).run (fun q => pure (reply q)) =
+      pure (p.productDecision ((reply (wordChannel, p.address)).take p.modulusTail.length)
+        ((reply (quotientChannel, p.address)).take p.modulusTail.length)) := by
+  simp only [productCheck, readSymbols, ProbOracleComp.run_bind, ProbOracleComp.run_map,
+    ProbOracleComp.run_query, ProbOracleComp.run_pure, map_pure, pure_bind]
 
 /-- With fixed replies, the encoded check tests the nodal-product equation in the quotient
 by the supplied monic modulus. For an irreducible modulus this is the field equation of the
@@ -238,8 +253,7 @@ theorem run_productCheck {Op : Type} (wordChannel quotientChannel : Op)
   let word := (reply (wordChannel, p.address)).take n
   let quot := (reply (quotientChannel, p.address)).take n
   obtain ⟨hlen, hprod⟩ := hfold p.roots (p.residue quot) (length_modBits _ _)
-  simp only [productCheck, readSymbols, ProbOracleComp.run_bind, ProbOracleComp.run_map,
-    ProbOracleComp.run_query, ProbOracleComp.run_pure, map_pure, pure_bind]
+  rw [run_productCheck_eq_pure]
   change pure (p.residue word == product p quot) =
     pure (decide (value word = (Lagrange.nodal (p.roots.map value).toFinset id).eval point *
       value quot))
@@ -322,6 +336,22 @@ theorem BinaryEvaluationInput.isOraclePPTOn_checkVanishing {Op α : Type}
   have _ := BinaryEvaluationInput.isOraclePPTOn_productCheck wordChannel quotientChannel
   realize_ppt [BinaryEvaluationInput.checkVanishing]
 
+/-- When the quotient check returns a fixed verdict, the vanishing check combines it
+with the product decision computed from the two reply prefixes. -/
+theorem BinaryEvaluationInput.run_checkVanishing_eq_pure {Op : Type}
+    (p : BinaryEvaluationInput) (wordChannel quotientChannel : Op)
+    (quotient : FunctionOracleComp Op Bool) (reply : Op × List Bool → List Bool)
+    (acceptsQuotient : Bool) (hquotient : quotient.run (fun q => pure (reply q)) =
+      pure acceptsQuotient) :
+    (p.checkVanishing wordChannel quotientChannel quotient).run (fun q => pure (reply q)) =
+      pure (acceptsQuotient &&
+        p.productDecision ((reply (wordChannel, p.address)).take p.modulusTail.length)
+          ((reply (quotientChannel, p.address)).take p.modulusTail.length)) := by
+  simp only [checkVanishing, ProbOracleComp.run_bind, hquotient, pure_bind]
+  cases acceptsQuotient
+  · rfl
+  · exact p.run_productCheck_eq_pure wordChannel quotientChannel reply
+
 /-- Truncating replies at the modulus width preserves the vanishing check whenever it
 preserves the supplied quotient verifier. -/
 theorem BinaryEvaluationInput.run_checkVanishing_take {Op : Type}
@@ -337,9 +367,7 @@ theorem BinaryEvaluationInput.run_checkVanishing_take {Op : Type}
   funext accepts
   cases accepts
   · rfl
-  · simp only [ite_true, productCheck, readSymbols, ProbOracleComp.run_bind,
-      ProbOracleComp.run_map, ProbOracleComp.run_query, ProbOracleComp.run_pure, map_pure,
-      pure_bind, List.take_take, min_self]
+  · simp only [ite_true, run_productCheck_eq_pure, List.take_take, min_self]
 
 /-- For fixed replies the quotient verifier gates the decoded nodal-product equation. -/
 theorem BinaryEvaluationInput.run_checkVanishing {Op : Type}

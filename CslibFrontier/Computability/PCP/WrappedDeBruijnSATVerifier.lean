@@ -30,6 +30,8 @@ constraint systems and obtaining the nearly linear constant-gap reduction remain
 
 * `Cslib.PCP.wrappedDeBruijnSATVerifier`: the paired affine verifier on an input CNF.
 * `Cslib.PCP.wrappedDeBruijnSATVerifierOnTape`: its checks on a supplied tape.
+* `Cslib.PCP.wrappedDeBruijnSATVerifierDecision`: the deterministic Boolean decision on a
+  supplied tape and fixed replies.
 * `Cslib.PCP.wrappedDeBruijnSATVerifierRequests`: the reply-independent list of requests on
   a supplied tape.
 * `Cslib.PCP.wrappedDeBruijnSATVerifierTapeLength`: the length of its shared tape.
@@ -47,6 +49,8 @@ constraint systems and obtaining the nearly linear constant-gap reduction remain
   averaging the supplied-tape checks.
 * `Cslib.PCP.run_wrappedDeBruijnSATVerifierOnTape_congr`: the fixed-tape run depends only on
   replies to the listed requests, with at most 276 entries.
+* `Cslib.PCP.run_wrappedDeBruijnSATVerifierOnTape_eq_pure`: the fixed-tape run returns the
+  Boolean decision without private coins.
 * `Cslib.PCP.wrappedDeBruijnSATVerifier_correct`: completeness and rejection in terms of SAT.
 * `Cslib.PCP.isCostBounded_wrappedDeBruijnSATVerifier`: the fair-bit and word-query budget.
 -/
@@ -102,6 +106,19 @@ def wrappedDeBruijnSATVerifierOnTape (φ : CNF ℕ)
     (tape : List Bool) : FunctionOracleComp (AffineProximityWordOp Bool Bool) Bool :=
   binaryAffineCanonicalPairedReedSolomonCheckOnTape
     wrappedDeBruijnSATVerifierInput (fun _ => 2) φ tape
+
+/-- Compute the SAT verifier's Boolean decision on the supplied tape and replies. -/
+def wrappedDeBruijnSATVerifierDecision (φ : CNF ℕ) (tape : List Bool)
+    (reply : AffineProximityWordOp Bool Bool × List Bool → List Bool) : Bool :=
+  binaryAffineCanonicalPairedDecision (wrappedDeBruijnSATVerifierInput φ) 2 tape reply
+
+/-- The SAT verifier consumes no private coins on a supplied tape with fixed replies. -/
+theorem run_wrappedDeBruijnSATVerifierOnTape_eq_pure (φ : CNF ℕ) (tape : List Bool)
+    (reply : AffineProximityWordOp Bool Bool × List Bool → List Bool) :
+    (wrappedDeBruijnSATVerifierOnTape φ tape).run (fun q => pure (reply q)) =
+      pure (wrappedDeBruijnSATVerifierDecision φ tape reply) :=
+  run_binaryAffineCanonicalPairedReedSolomonCheckOnTape_eq_pure
+    wrappedDeBruijnSATVerifierInput (fun _ => 2) φ tape reply
 
 /-- The field width in bits, which caps every reply read by the SAT verifier. -/
 def wrappedDeBruijnSATVerifierReplyWidth (φ : CNF ℕ) : ℕ :=
