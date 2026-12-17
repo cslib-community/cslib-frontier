@@ -265,7 +265,8 @@ private def PointState.toClaim? (p m : ℕ) (st : PointState) : Option (LevelCla
   if st.ok then some (.ofPoint (vecOfList p (m + m) st.point) (st.value : ZMod p)) else none
 
 omit [Fact p.Prime] in
-private theorem vecOfList_append {k l : ℕ} {xs : List ℕ} (hxs : xs.length = k) (ys : List ℕ) :
+/-- Splitting `vecOfList p (k + l) (xs ++ ys)` at `k` gives `Fin.append` of the two halves. -/
+theorem vecOfList_append {k l : ℕ} {xs : List ℕ} (hxs : xs.length = k) (ys : List ℕ) :
     vecOfList p (k + l) (xs ++ ys) = Fin.append (vecOfList p k xs) (vecOfList p l ys) := by
   funext j
   refine Fin.addCases (fun j => ?_) (fun j => ?_) j
@@ -528,11 +529,12 @@ end Simulation
 /-! ### Soundness and completeness -/
 
 /-- The base matrix of the family index `ι` over `ZMod p`. -/
-private abbrev baseMod (F : Family I) (ι : I) (p : ℕ) :
+abbrev baseMod (F : Family I) (ι : I) (p : ℕ) :
     Matrix (Fin (F.dim ι) → Bool) (Fin (F.dim ι) → Bool) (ZMod p) :=
   (F.matrix ι).map (Nat.cast : ℕ → ZMod p)
 
-private theorem baseMod_pow_apply (F : Family I) (ι : I) (p k : ℕ)
+/-- Casting entries of `(F.matrix ι) ^ k` to `ZMod p` agrees with `baseMod F ι p ^ k`. -/
+theorem baseMod_pow_apply (F : Family I) (ι : I) (p k : ℕ)
     (u v : Fin (F.dim ι) → Bool) :
     (baseMod F ι p ^ k) u v = ((F.matrix ι ^ k) u v : ZMod p) := by
   have h : baseMod F ι p = (Nat.castRingHom (ZMod p)).mapMatrix (F.matrix ι) := rfl
@@ -548,7 +550,8 @@ theorem vecOfList_map_toNat {k : ℕ} (p : ℕ) {u : List Bool} (hu : u.length =
     Option.getD_some]
   cases u[(j : ℕ)] <;> simp [bitVal]
 
-private theorem vecOfList_startState (p : ℕ) (a : Instance I) {k : ℕ} (hrow : a.row.length = k)
+/-- Decoding `(a.row ++ a.col).map Bool.toNat` gives the `bitPoint` of the appended endpoints. -/
+theorem vecOfList_startState (p : ℕ) (a : Instance I) {k : ℕ} (hrow : a.row.length = k)
     (hcol : a.col.length = k) :
     vecOfList p (k + k) ((a.row ++ a.col).map Bool.toNat) =
       bitPoint (R := ZMod p) (Fin.append (ofList k a.row) (ofList k a.col)) := by
@@ -667,7 +670,7 @@ theorem acceptProb_wordVerifier_le (F : Family I) (a : Instance I)
         rfl
 
 /-- Row sums at most `1` are preserved by powers. -/
-private theorem sum_pow_apply_le_one {n : Type} [Fintype n] [DecidableEq n] {M : Matrix n n ℕ}
+theorem sum_pow_apply_le_one {n : Type} [Fintype n] [DecidableEq n] {M : Matrix n n ℕ}
     (hM : ∀ a, ∑ b, M a b ≤ 1) : ∀ k a, ∑ b, (M ^ k) a b ≤ 1
   | 0, a => by simp [Matrix.one_apply]
   | k + 1, a => by
@@ -917,7 +920,7 @@ decoded as binary naturals. -/
 
 /-- Appending one request-and-challenge pair appends the decoded challenge to
 `historyChallenges` whenever the prior history has even length. -/
-private theorem historyChallenges_append_pair (h : History) (hh : Even h.length)
+theorem historyChallenges_append_pair (h : History) (hh : Even h.length)
     (q₁ q₂ w₁ w₂ : List Bool) :
     historyChallenges (h ++ [(q₁, w₁), (q₂, w₂)]) =
       historyChallenges h ++ [Decoder.nat.decode q₂] := by
@@ -966,7 +969,7 @@ point `pt`. -/
   | ℓ + 1 => nextPoint p m (levelPoint p m pt cs ℓ) ((cs.drop ((m + 1) * ℓ)).take (m + 1))
 
 /-- Appending later challenges does not change `levelPoint` at earlier levels. -/
-private theorem levelPoint_append (p m : ℕ) (pt cs e : List ℕ) :
+theorem levelPoint_append (p m : ℕ) (pt cs e : List ℕ) :
     ∀ ℓ, (m + 1) * ℓ ≤ cs.length → levelPoint p m pt (cs ++ e) ℓ = levelPoint p m pt cs ℓ
   | 0, _ => rfl
   | ℓ + 1, h => by

@@ -9,6 +9,10 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.IP
 public import CslibFrontier.Computability.Complexity.Classes.Space.Basic
+public import CslibFrontier.Computability.Interactive.GKR.ConfigEncoding
+public import CslibFrontier.Computability.Interactive.GKR.ConfigMachine
+public import CslibFrontier.Computability.Interactive.GKR.MatrixPowerIP
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Nondeterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
@@ -270,9 +274,11 @@ end HistoryWrapper
 
 section ConfigMatrix
 
-private abbrev ConfigIndex := List Bool × ℕ
+/-- Pair `(w, S)` indexing bit-local configuration graphs of space-bounded machines. -/
+abbrev ConfigIndex := List Bool × ℕ
 
-private abbrev encConfigIndex : ConfigIndex ↪ List Bool := encProd encBits encUnary
+/-- Standard `(encBits, encUnary)` encoding for `ConfigIndex`. -/
+abbrev encConfigIndex : ConfigIndex ↪ List Bool := encProd encBits encUnary
 
 private theorem stepMatrix_map_natCast {ι : Type*} [DecidableEq ι] (p : ℕ) (f : ι → ι) :
     (stepMatrix ℕ f).map (Nat.cast : ℕ → ZMod p) = stepMatrix (ZMod p) f := by
@@ -290,7 +296,8 @@ private theorem vecOfList_add (p m : ℕ) (pt : List ℕ) :
   · rw [Fin.append_right]
     simp [vecOfList, List.getD_eq_getElem?_getD, List.getElem?_drop, Nat.add_comm]
 
-private noncomputable def configFamily {k : ℕ} {State : Type} [Fintype State]
+/-- Bit-local configuration transition-matrix family for deterministic `k`-tape machine `tm`. -/
+noncomputable def configFamily {k : ℕ} {State : Type} [Fintype State]
     (tm : MultiTapeTM k Bool State) : MatrixPower.Family ConfigIndex where
   dim ι := configBits k State ι.1.length ι.2
   steps ι := configBits k State ι.1.length ι.2
@@ -316,7 +323,17 @@ private noncomputable def configFamily {k : ℕ} {State : Type} [Fintype State]
       ⟨ι.1, ι.2, p, pt.take (configBits k State ι.1.length ι.2),
         pt.drop (configBits k State ι.1.length ι.2)⟩
 
-private theorem configFamily_rowSum {k : ℕ} {State : Type} [Fintype State]
+/-- Dimension of `configFamily tm` at `ι`. -/
+theorem configFamily_dim {k : ℕ} {State : Type} [Fintype State] (tm : MultiTapeTM k Bool State)
+    (ι : ConfigIndex) : (configFamily tm).dim ι = configBits k State ι.1.length ι.2 := by rfl
+
+/-- Squaring step count of `configFamily tm` at `ι`. -/
+theorem configFamily_steps {k : ℕ} {State : Type} [Fintype State]
+    (tm : MultiTapeTM k Bool State) (ι : ConfigIndex) :
+    (configFamily tm).steps ι = configBits k State ι.1.length ι.2 := by rfl
+
+/-- Every row of `configFamily tm` has sum at most `1` (deterministic transitions). -/
+theorem configFamily_rowSum {k : ℕ} {State : Type} [Fintype State]
     (tm : MultiTapeTM k Bool State) (ι : ConfigIndex)
     (u : Fin ((configFamily tm).dim ι) → Bool) :
     ∑ v, (configFamily tm).matrix ι u v ≤ 1 := by
@@ -326,33 +343,31 @@ private theorem configFamily_rowSum {k : ℕ} {State : Type} [Fintype State]
   change ∑ v : BitString _, (if f u = v then (1 : ℕ) else 0) ≤ 1
   simp
 
-private theorem configIndex_windowBits_pt :
-    ComputableInPolyTime (fun ι : ConfigIndex => windowBits ι.2) encConfigIndex encUnary := by
-  polytime [windowBits]
-
-private theorem configIndex_inputPosBits_pt :
-    ComputableInPolyTime (fun ι : ConfigIndex => inputPosBits ι.1.length) encConfigIndex encUnary :=
-  by polytime [inputPosBits]
-
-private theorem configIndex_twoPowWindowBits_pt :
-    ComputableInPolyTime (fun ι : ConfigIndex => 2 ^ windowBits ι.2) encConfigIndex encUnary := by
+/-- `configBits k State n S` is computable in polynomial time from unary `(n, S)`. -/
+theorem configBits_pt (k : ℕ) (State : Type) [Fintype State] :
+    ComputableInPolyTime (fun p : ℕ × ℕ => configBits k State p.1 p.2)
+      (encProd encUnary encUnary) encUnary := by
   open ComputableInPolyTime in
-  have hb := configIndex_windowBits_pt
-  have hlim : ComputableInPolyTime (fun ι : ConfigIndex => 16 * ι.2 + 10)
-      encConfigIndex encUnary := by
-    polytime
-  exact (binary_min_unary' hlim (by polytime)).of_enc_eq fun ι =>
-    congrArg encUnary (Nat.min_eq_right (two_pow_windowBits_le ι.2)).symm
+  have hb : ComputableInPolyTime (fun p : ℕ × ℕ => windowBits p.2)
+      (encProd encUnary encUnary) encUnary := by polytime [windowBits]
+  have hbin : ComputableInPolyTime (fun p : ℕ × ℕ => inputPosBits p.1)
+      (encProd encUnary encUnary) encUnary := by polytime [inputPosBits]
+  have hW : ComputableInPolyTime (fun p : ℕ × ℕ => 2 ^ windowBits p.2)
+      (encProd encUnary encUnary) encUnary :=
+    (binary_min_unary' (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ => 16 * p.2 + 10)
+      (encProd encUnary encUnary) encUnary) (by polytime)).of_enc_eq fun p =>
+      congrArg encUnary (Nat.min_eq_right (two_pow_windowBits_le p.2)).symm
+  polytime [configBits, slotCount]
 
 private theorem computableInPolyTime_configBits (k : ℕ) (State : Type) [Fintype State] :
     ComputableInPolyTime (fun ι : ConfigIndex => configBits k State ι.1.length ι.2)
-      encConfigIndex encUnary := by
-  have hb := configIndex_windowBits_pt
-  have hbin := configIndex_inputPosBits_pt
-  have hW := configIndex_twoPowWindowBits_pt
-  polytime [configBits, slotCount]
+      encConfigIndex encUnary :=
+  ((configBits_pt k State).comp ((ComputableInPolyTime.length_bits.comp
+    (ComputableInPolyTime.fst encBits encUnary)).prod
+    (ComputableInPolyTime.snd encBits encUnary))).of_enc_eq fun _ => rfl
 
-private theorem configFamily_isPolyTime {k : ℕ} {State : Type} [Fintype State]
+/-- `configFamily tm` satisfies `Family.IsPolyTime encConfigIndex`. -/
+theorem configFamily_isPolyTime {k : ℕ} {State : Type} [Fintype State]
     (tm : MultiTapeTM k Bool State) : (configFamily tm).IsPolyTime encConfigIndex where
   dim := computableInPolyTime_configBits k State
   steps := computableInPolyTime_configBits k State
@@ -508,11 +523,17 @@ private theorem getElem_acceptBits_eq (k : ℕ) (State : Type) [Fintype State] (
   eq_ofFn_of_prefix n S [false, true] acceptFields
     (by unfold configBits slotCount; simp; omega) (getD_acceptBits_slot k State n S)
 
-private noncomputable def configInstance {k : ℕ} {State : Type} [Fintype State]
+/-- Start-to-accept `MatrixPower.Instance ConfigIndex` for `tm` at `(w, S)`. -/
+noncomputable def configInstance {k : ℕ} {State : Type} [Fintype State]
     (tm : MultiTapeTM k Bool State) (ι : ConfigIndex) : MatrixPower.Instance ConfigIndex :=
   ⟨ι, startBits tm ι.1.length ι.2, acceptBits k State ι.1.length ι.2⟩
 
-private theorem configInstance_pt {k : ℕ} {State : Type} [Fintype State]
+/-- Index of `configInstance tm ι`. -/
+theorem configInstance_index {k : ℕ} {State : Type} [Fintype State]
+    (tm : MultiTapeTM k Bool State) (ι : ConfigIndex) : (configInstance tm ι).index = ι := by rfl
+
+/-- `configInstance tm` is polynomial-time computable from `ConfigIndex`. -/
+theorem configInstance_pt {k : ℕ} {State : Type} [Fintype State]
     (tm : MultiTapeTM k Bool State) :
     ComputableInPolyTime (configInstance tm) encConfigIndex
       (encInstance ConfigIndex encConfigIndex) := by
@@ -527,7 +548,8 @@ private theorem configInstance_pt {k : ℕ} {State : Type} [Fintype State]
     polytime [acceptBits]
   polytime [configInstance]
 
-private theorem configInstance_holds_iff {k : ℕ} {State : Type} [Fintype State]
+/-- `configInstance tm (w, S)` holds iff `tm` accepts `w` within work space `S`. -/
+theorem configInstance_holds_iff {k : ℕ} {State : Type} [Fintype State]
     (tm : MultiTapeTM k Bool State) {w : List Bool} {S : ℕ}
     (hs : tm.toMultiTapeNTM.RunsInSpace w S) :
     (configInstance tm (w, S)).Holds (configFamily tm) ↔ tm.toMultiTapeNTM.Accepts w := by
@@ -666,7 +688,8 @@ end ConfigProtocol
 
 section RuntimeComposition
 
-private theorem computableInO_unary_of_bigO {α : Type} {enc : α ↪ List Bool}
+/-- Upgrade a `ComputableInO` unary bound with output `f a ≤ B a` to `ComputableInOWithOutput`. -/
+theorem computableInO_unary_of_bigO {α : Type} {enc : α ↪ List Bool}
     {f : α → ℕ} {B : α → ℕ} {d : ℕ}
     (hf : ComputableInO f enc encUnary (fun a => (B a + 1) ^ d) (fun a => (B a + 1) ^ d))
     (hle : ∀ a, f a ≤ B a) :
@@ -685,7 +708,8 @@ private theorem computableInO_unary_of_bigO {α : Type} {enc : α ↪ List Bool}
   have hfa := hle a
   enc_len [h1, hfa]
 
-private theorem computableInO_affine_unary {α : Type} {enc : α ↪ List Bool}
+/-- Affine unary scaling `a ↦ c * (s a + 1)` with `ComputableInOWithOutput`. -/
+theorem computableInO_affine_unary {α : Type} {enc : α ↪ List Bool}
     {s : α → ℕ} {d : ℕ} (c : ℕ)
     (hs : ComputableInO s enc encUnary
       (fun a => ((enc a).length + s a + 1) ^ d) (fun a => ((enc a).length + s a + 1) ^ d)) :
@@ -709,7 +733,8 @@ private theorem computableInO_affine_unary {α : Type} {enc : α ↪ List Bool}
     omega
   exact ⟨D, (haffO.comp hsO).mono 2 hstep hstep⟩
 
-private theorem computableInO_of_polyTime_bound {α : Type} {enc : α ↪ List Bool}
+/-- Convert `ComputableInPolyTime f enc encUnary` to a `((B a + 1) ^ d)` `ComputableInO` bound. -/
+theorem computableInO_of_polyTime_bound {α : Type} {enc : α ↪ List Bool}
     {f B : α → ℕ} (hf : ComputableInPolyTime f enc encUnary)
     (hB : ∀ a, (enc a).length ≤ B a) :
     ∃ d, ComputableInO f enc encUnary (fun a => (B a + 1) ^ d) (fun a => (B a + 1) ^ d) := by
@@ -718,6 +743,193 @@ private theorem computableInO_of_polyTime_bound {α : Type} {enc : α ↪ List B
     have hp := Nat.pow_le_pow_left (by have := hB a; omega : (enc a).length + 1 ≤ B a + 1) d
     omega
   exact ⟨d, (hfO.mono 1 hstep hstep).computableInO⟩
+
+private theorem configExp_pointwise_le {α β R : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool}
+    {encR : R ↪ List Bool} (k : ℕ) (State : Type) [Fintype State] {s : α → ℕ}
+    {c dS Cf Df dp cL : ℕ} {prep : ConfigIndex × β → R} {dimFn : R → ℕ}
+    (hL : ∀ q : ConfigIndex × β,
+      (encR (prep q)).length ≤ cL * (((encProd encConfigIndex encB q).length + 1) ^ dp + 1))
+    (hdimEq : ∀ (w : List Bool) (S : ℕ) (b : β),
+      dimFn (prep ((w, S), b)) = configBits k State w.length S)
+    (x : α × β) :
+    let E := encProd enc encB
+    let D1 := max (dS + 1) (max dp (Df + dp * Df))
+    let D := D1 + Df * (48 * k + 16) * c
+    let A := 2 ^ (stateBits State + (30 * k + 15) + 1) * 2 ^ ((48 * k + 16) * c)
+    let Kr := cL * (16 + 4 * c) ^ dp + cL + 1
+    Cf * 2 ^ (Df * dimFn (prep ((enc x.1, c * (s x.1 + 1)), x.2))) *
+        ((encR (prep ((enc x.1, c * (s x.1 + 1)), x.2))).length + 1) ^ Df ≤
+      Cf * A ^ Df * Kr ^ Df * (2 ^ (D * s x.1) * ((E x).length + 1) ^ D) := by
+  intro E D1 D A Kr
+  let X := (E x).length + s x.1 + 1
+  have hP : (encProd encConfigIndex encB ((enc x.1, c * (s x.1 + 1)), x.2)).length + 1 ≤
+      (16 + 4 * c) * X := by
+    simp only [encConfigIndex, E, length_encProd, encBits_apply, encUnary_apply,
+      List.length_replicate, X]
+    nlinarith
+  have hlp := hL ((enc x.1, c * (s x.1 + 1)), x.2)
+  have hp := (Nat.pow_le_pow_left hP dp).trans_eq (Nat.mul_pow ..)
+  have h1 : 1 ≤ X ^ dp := Nat.one_le_pow _ _ (Nat.succ_pos _)
+  have hR : (encR (prep ((enc x.1, c * (s x.1 + 1)), x.2))).length + 1 ≤ Kr * X ^ dp := by
+    dsimp only [Kr]
+    nlinarith
+  have hpow : (48 * k + 16) * (c * (s x.1 + 1)) =
+      (48 * k + 16) * c + (48 * k + 16) * c * s x.1 := by ring
+  have hlen := length_le_encProd_left enc encB x
+  have hlen_le : (enc x.1).length + 1 ≤ X := by
+    dsimp only [X, E]
+    omega
+  have hcb : 2 ^ configBits k State (enc x.1).length (c * (s x.1 + 1)) ≤
+      A * 2 ^ ((48 * k + 16) * c * s x.1) * X := by
+    simpa only [hpow, pow_add, A, mul_assoc] using
+      (two_pow_configBits_le k State (enc x.1).length (c * (s x.1 + 1))).trans
+        (Nat.mul_le_mul_left _ hlen_le)
+  have hXD : X ^ (Df + dp * Df) ≤ 2 ^ (D1 * s x.1) * ((E x).length + 1) ^ D :=
+    (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)).trans
+      ((add_add_one_pow_le_two_pow_mul _ _ _).trans (Nat.mul_le_mul_left _
+        (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_right _ _))))
+  rw [hdimEq _ _ _, Nat.mul_comm Df _, pow_mul]
+  calc Cf * (2 ^ configBits k State (enc x.1).length (c * (s x.1 + 1))) ^ Df *
+        ((encR (prep ((enc x.1, c * (s x.1 + 1)), x.2))).length + 1) ^ Df
+      ≤ Cf * (A * 2 ^ ((48 * k + 16) * c * s x.1) * X) ^ Df * (Kr * X ^ dp) ^ Df :=
+        Nat.mul_le_mul (Nat.mul_le_mul_left Cf (Nat.pow_le_pow_left hcb Df))
+          (Nat.pow_le_pow_left hR Df)
+    _ = Cf * A ^ Df * Kr ^ Df *
+          (2 ^ (Df * (48 * k + 16) * c * s x.1) * X ^ (Df + dp * Df)) := by
+        simp only [Nat.mul_pow, ← pow_mul, pow_add]
+        ring
+    _ ≤ Cf * A ^ Df * Kr ^ Df * (2 ^ (Df * (48 * k + 16) * c * s x.1) *
+          (2 ^ (D1 * s x.1) * ((E x).length + 1) ^ D)) :=
+        Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hXD)
+    _ = Cf * A ^ Df * Kr ^ Df * (2 ^ (D * s x.1) * ((E x).length + 1) ^ D) := by
+        simp only [D, Nat.add_mul, pow_add]
+        ring
+
+/-- Compose a `2 ^ (Df * configBits ...) * poly(|encR (prep q)|)` native runtime bound through
+`prep : ConfigIndex × β → R` and `q := ((enc a, c * (s a + 1)), b)`. -/
+theorem computableInO_configExp_comp {α β R Out : Type} {enc : α ↪ List Bool}
+    {encB : β ↪ List Bool} {encR : R ↪ List Bool} {encOut : Out ↪ List Bool}
+    (k : ℕ) (State : Type) [Fintype State]
+    {s : α → ℕ} {c dS Cf Df : ℕ}
+    (hSO : ComputableInOWithOutput (fun a => c * (s a + 1)) enc encUnary
+      (fun a => ((enc a).length + s a + 1) ^ dS) (fun a => ((enc a).length + s a + 1) ^ dS))
+    {prep : ConfigIndex × β → R} {fn : R → Out} {dimFn : R → ℕ}
+    (hprep_pt : ComputableInPolyTime prep (encProd encConfigIndex encB) encR)
+    (hdimEq : ∀ (w : List Bool) (S : ℕ) (b : β),
+      dimFn (prep ((w, S), b)) = configBits k State w.length S)
+    (hfO : ComputableInOWithOutput fn encR encOut
+      (fun r => Cf * 2 ^ (Df * dimFn r) * ((encR r).length + 1) ^ Df)
+      (fun r => Cf * 2 ^ (Df * dimFn r) * ((encR r).length + 1) ^ Df)) :
+    ∃ D : ℕ, ComputableInOWithOutput
+      (fun x : α × β => fn (prep ((enc x.1, c * (s x.1 + 1)), x.2)))
+      (encProd enc encB) encOut
+      (fun x => 2 ^ (D * s x.1) * ((encProd enc encB x).length + 1) ^ D)
+      (fun x => 2 ^ (D * s x.1) * ((encProd enc encB x).length + 1) ^ D) := by
+  let E := encProd enc encB
+  let EZ := encProd encConfigIndex encB
+  let h0 : α × β → ConfigIndex × β := fun x => ((enc x.1, c * (s x.1 + 1)), x.2)
+  have h0O : ComputableInOWithOutput h0 E EZ
+      (fun x => 3 * (E x).length + ((enc x.1).length + s x.1 + 1) ^ dS)
+      (fun x => 3 * (E x).length + ((enc x.1).length + s x.1 + 1) ^ dS) :=
+    ((((ComputableInOWithOutput.of_eq (f := enc) (encIn := enc) (encMid := encBits)
+      fun _ => rfl).comp_linear (ComputableInOWithOutput.fst enc encB)).prod
+      (hSO.comp (ComputableInOWithOutput.fst enc encB))).prod
+      (ComputableInOWithOutput.snd enc encB)).weaken
+      (BigOLe.of_le fun _ => by
+        dsimp only [E]
+        omega)
+      (BigOLe.of_le fun _ => by
+        dsimp only [E]
+        omega)
+  obtain ⟨dp, hprepO⟩ := hprep_pt.exists_computableInO_pow
+  obtain ⟨cL, hL⟩ := hprepO.length_le
+  let D1 := max (dS + 1) (max dp (Df + dp * Df))
+  let D := D1 + Df * (48 * k + 16) * c
+  let X (x : α × β) := (E x).length + s x.1 + 1
+  let G (x : α × β) := 2 ^ (D * s x.1) * ((E x).length + 1) ^ D
+  have hX {e} (he : e ≤ D1) : (fun x => X x ^ e) ≼ G := BigOLe.of_le fun x =>
+    ((Nat.pow_le_pow_right (Nat.succ_pos _) he).trans
+      ((add_add_one_pow_le_two_pow_mul _ _ _).trans (Nat.mul_le_mul_left _
+        (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_right _ _))))).trans
+      (Nat.mul_le_mul_right _
+        (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (Nat.le_add_right _ _))))
+  have hP (x : α × β) : (EZ (h0 x)).length + 1 ≤ (16 + 4 * c) * X x := by
+    simp only [EZ, encConfigIndex, E, length_encProd, encBits_apply, encUnary_apply,
+      List.length_replicate, h0, X]
+    nlinarith
+  let A := 2 ^ (stateBits State + (30 * k + 15) + 1) * 2 ^ ((48 * k + 16) * c)
+  let Kr := cL * (16 + 4 * c) ^ dp + cL + 1
+  have hmain : (fun x => Cf * 2 ^ (Df * dimFn (prep (h0 x))) *
+      ((encR (prep (h0 x))).length + 1) ^ Df) ≼ G :=
+    (BigOLe.of_le fun x => configExp_pointwise_le k State (s := s) (c := c) (dS := dS)
+      hL hdimEq x).trans ((BigOLe.refl G).const_mul (Cf * A ^ Df * Kr ^ Df))
+  have hdom : (fun x => 3 * (E x).length + ((enc x.1).length + s x.1 + 1) ^ dS +
+      (((EZ (h0 x)).length + 1) ^ dp +
+      Cf * 2 ^ (Df * dimFn (prep (h0 x))) * ((encR (prep (h0 x))).length + 1) ^ Df)) ≼ G := by
+    have h1 : (fun x => (E x).length) ≼ G :=
+      (BigOLe.of_le fun x => by
+        simp only [X, pow_one]
+        omega).trans (hX (e := 1) (by omega))
+    have h2 : (fun x => ((enc x.1).length + s x.1 + 1) ^ dS) ≼ G :=
+      (BigOLe.of_le fun x => Nat.pow_le_pow_left (by
+        have := length_le_encProd_left enc encB x
+        dsimp only [X, E]
+        omega) dS).trans (hX (e := dS) (by omega))
+    have h3 : (fun x => ((EZ (h0 x)).length + 1) ^ dp) ≼ G :=
+      (BigOLe.of_le fun x => (Nat.pow_le_pow_left (hP x) dp).trans_eq (Nat.mul_pow ..)).trans
+        ((hX (e := dp) (by omega)).const_mul ((16 + 4 * c) ^ dp))
+    bigO
+  exact ⟨D, ((hfO.comp hprepO).comp h0O).weaken hdom hdom⟩
+
+/-- Compose a poly-time `f : Instance ConfigIndex × β → Out` with `((enc a, c * (s a + 1)), b)`. -/
+theorem computableInO_configPoly_comp {α β Out : Type} {enc : α ↪ List Bool}
+    {encB : β ↪ List Bool} {encOut : Out ↪ List Bool} {k : ℕ} {State : Type} [Fintype State]
+    (tm : MultiTapeTM k Bool State) {s : α → ℕ} {c dS : ℕ}
+    (hSO : ComputableInOWithOutput (fun a => c * (s a + 1)) enc encUnary
+      (fun a => ((enc a).length + s a + 1) ^ dS) (fun a => ((enc a).length + s a + 1) ^ dS))
+    {f : MatrixPower.Instance ConfigIndex × β → Out}
+    (hf : ComputableInPolyTime f (encProd (encInstance ConfigIndex encConfigIndex) encB) encOut) :
+    ∃ Dv : ℕ, ComputableInOWithOutput
+      (fun x : α × β => f (configInstance tm (enc x.1, c * (s x.1 + 1)), x.2))
+      (encProd enc encB) encOut
+      (fun x => ((encProd enc encB x).length + s x.1 + 1) ^ Dv)
+      (fun x => ((encProd enc encB x).length + s x.1 + 1) ^ Dv) := by
+  let E := encProd enc encB
+  let h0O := ((ComputableInOWithOutput.of_eq (f := enc) (encIn := enc) (encMid := encBits)
+    fun _ => rfl).comp_linear (ComputableInOWithOutput.fst enc encB)).prod
+    (hSO.comp (ComputableInOWithOutput.fst enc encB))
+    |>.prod (ComputableInOWithOutput.snd enc encB)
+  have hraw_pt : ComputableInPolyTime
+      (fun q : ConfigIndex × β => f (configInstance tm q.1, q.2))
+      (encProd encConfigIndex encB) encOut :=
+    hf.comp (((configInstance_pt tm).comp (ComputableInPolyTime.fst _ _)).prod
+      (ComputableInPolyTime.snd _ _))
+  obtain ⟨dv, hrvO⟩ := hraw_pt.exists_computableInO_pow
+  set Dv := max (max dS 1) dv
+  let X (x : α × β) := (E x).length + s x.1 + 1
+  refine ⟨Dv, (hrvO.comp h0O).mono (4 + (16 + 4 * c) ^ dv) ?_ ?_⟩ <;> exact fun x => by
+    have hX1 : (E x).length ≤ X x ^ Dv :=
+      (Nat.le_trans (Nat.le_add_right _ (s x.1)) (Nat.le_succ _)).trans
+        (Nat.le_self_pow (by omega : Dv ≠ 0) _)
+    have hX2 : ((enc x.1).length + s x.1 + 1) ^ dS ≤ X x ^ Dv :=
+      (Nat.pow_le_pow_left (by
+        have := length_le_encProd_left enc encB x
+        dsimp only [E, X]
+        omega) dS).trans (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))
+    have hhl : (encProd encConfigIndex encB ((enc x.1, c * (s x.1 + 1)), x.2)).length + 1 ≤
+        (16 + 4 * c) * X x := by
+      simp only [encConfigIndex, E, X, length_encProd, encBits_apply, encUnary_apply,
+        List.length_replicate]
+      nlinarith
+    have hX3 : ((encProd encConfigIndex encB ((enc x.1, c * (s x.1 + 1)), x.2)).length + 1) ^ dv ≤
+        (16 + 4 * c) ^ dv * X x ^ Dv :=
+      (Nat.pow_le_pow_left hhl dv).trans ((Nat.mul_pow ..).trans_le
+        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))))
+    dsimp only [Function.comp_apply, encConfigIndex, E, X] at hX1 hX2 hX3 ⊢
+    calc _ ≤ (4 + (16 + 4 * c) ^ dv) * ((encProd enc encB x).length + s x.1 + 1) ^ Dv := by
+          rw [Nat.add_mul]
+          omega
+      _ ≤ _ := Nat.mul_le_mul_left _ (Nat.le_succ _)
 
 private theorem computableInO_configAnswer_comp {α : Type} {enc : α ↪ List Bool}
     {k : ℕ} {State : Type} [Fintype State] (tm : MultiTapeTM k Bool State)
@@ -729,15 +941,6 @@ private theorem computableInO_configAnswer_comp {α : Type} {enc : α ↪ List B
       (encProd enc encBits) encBits
       (fun p => C * 2 ^ (D * s p.1) * ((encProd enc encBits p).length + 1) ^ D)
       (fun p => C * 2 ^ (D * s p.1) * ((encProd enc encBits p).length + 1) ^ D) := by
-  let encA := encProd enc encBits
-  let encP := encProd encConfigIndex encBits
-  let encR := encReplyInput (encInstance ConfigIndex encConfigIndex)
-  let h0 : α × List Bool → ConfigIndex × List Bool := fun p => ((enc p.1, c * (s p.1 + 1)), p.2)
-  have h0O := ((ComputableInOWithOutput.of_eq (f := enc) (encIn := enc)
-    (encMid := encBits) fun _ => rfl
-    ).comp_linear (ComputableInOWithOutput.fst enc encBits)).prod
-      (hSO.comp (ComputableInOWithOutput.fst enc encBits))
-      |>.prod (ComputableInOWithOutput.snd enc encBits)
   let prep : ConfigIndex × List Bool → MatrixPower.Instance ConfigIndex × (History × List Bool) :=
     fun q => let r := decHistQuery.decode q.2; (configInstance tm q.1, r.1.reverse, r.2)
   have hdec :=
@@ -745,76 +948,13 @@ private theorem computableInO_configAnswer_comp {α : Type} {enc : α ↪ List B
   have _ := (ComputableInPolyTime.fst (encList (encProd encBits encBits)) encBits).comp hdec
   have _ := (ComputableInPolyTime.snd (encList (encProd encBits encBits)) encBits).comp hdec
   have _ := (configInstance_pt tm).comp (ComputableInPolyTime.fst encConfigIndex encBits)
-  have hprep_pt : ComputableInPolyTime prep encP encR := by polytime [prep]
-  obtain ⟨dp, hprepO⟩ := hprep_pt.exists_computableInO_pow
-  obtain ⟨cL, hL⟩ := hprepO.length_le
+  have hprep_pt : ComputableInPolyTime prep (encProd encConfigIndex encBits)
+      (encReplyInput (encInstance ConfigIndex encConfigIndex)) := by polytime [prep]
   obtain ⟨Cf, Df, hfO⟩ := MatrixPower.exists_computableInO_honestReply (configFamily tm)
     (configFamily_isPolyTime tm)
-  let D1 := max (dS + 1) (max dp (Df + dp * Df))
-  let D := D1 + Df * (48 * k + 16) * c
-  let X (p : α × List Bool) := (encA p).length + s p.1 + 1
-  let G (p : α × List Bool) := 2 ^ (D * s p.1) * ((encA p).length + 1) ^ D
-  have hXD {e} (he : e ≤ D1) (p : α × List Bool) :
-      X p ^ e ≤ 2 ^ (D1 * s p.1) * ((encA p).length + 1) ^ D :=
-    (Nat.pow_le_pow_right (Nat.succ_pos _) he).trans
-      ((add_add_one_pow_le_two_pow_mul _ _ _).trans (Nat.mul_le_mul_left _
-        (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_right _ _))))
-  have hX {e} (he : e ≤ D1) : (fun p => X p ^ e) ≼ G := BigOLe.of_le fun p =>
-    (hXD he p).trans (Nat.mul_le_mul_right _
-      (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (Nat.le_add_right _ _))))
-  have hP (p : α × List Bool) : (encP (h0 p)).length + 1 ≤ (4 + 2 * c) * X p := by
-    simp only [encP, encConfigIndex, encA, length_encProd, encBits_apply, encUnary_apply,
-      List.length_replicate, h0, X]
-    nlinarith
+  obtain ⟨D, hD⟩ := computableInO_configExp_comp k State hSO hprep_pt (fun _ _ _ => rfl) hfO
   refine ⟨1, D, ?_⟩
-  have hcomp : ComputableInOWithOutput
-      (fun p : α × List Bool => configAnswer tm (enc p.1, c * (s p.1 + 1)) p.2)
-      (encProd enc encBits) encBits G G := by
-    refine ((fun {T} (h : ComputableInOWithOutput _ (encProd enc encBits) encBits T T)
-        (hb : T ≼ G) => h.weaken hb hb) (hfO.comp (hprepO.comp h0O)) ?_).of_enc_eq fun p => by
-      dsimp only [Function.comp_apply, prep, configAnswer]
-    refine BigOLe.add (BigOLe.add ?_ ?_) ?_
-    · have h1 : (fun p => (encA p).length) ≼ G :=
-        (BigOLe.of_le fun p => by simp only [X, pow_one]; omega).trans (hX (e := 1) (by omega))
-      have h2 : (fun p => ((enc p.1).length + s p.1 + 1) ^ dS) ≼ G :=
-        (BigOLe.of_le fun p => Nat.pow_le_pow_left
-          (by have := length_le_encProd_left enc encBits p; dsimp only [X, encA]; omega) dS).trans
-            (hX (e := dS) (by omega))
-      bigO
-    · exact (BigOLe.of_le fun p => (Nat.pow_le_pow_left (hP p) dp).trans_eq
-        (Nat.mul_pow ..)).trans ((hX (e := dp) (by omega)).const_mul ((4 + 2 * c) ^ dp))
-    · let A := 2 ^ (stateBits State + (30 * k + 15) + 1) * 2 ^ ((48 * k + 16) * c)
-      let Kr := cL * (4 + 2 * c) ^ dp + cL + 1
-      refine (BigOLe.of_le fun p => ?_).trans ((BigOLe.refl G).const_mul (Cf * A ^ Df * Kr ^ Df))
-      have hR : (encR (prep (h0 p))).length + 1 ≤ Kr * X p ^ dp := by
-        have hlp := hL (h0 p)
-        have hp := (Nat.pow_le_pow_left (hP p) dp).trans_eq (Nat.mul_pow ..)
-        have h1 : 1 ≤ X p ^ dp := Nat.one_le_pow _ _ (Nat.succ_pos _)
-        dsimp only [Kr]
-        nlinarith
-      have hcb1 : 2 ^ configBits k State (enc p.1).length (c * (s p.1 + 1)) ≤
-          A * 2 ^ ((48 * k + 16) * c * s p.1) * X p := by
-        have hlen := length_le_encProd_left enc encBits p
-        have hpow : (48 * k + 16) * (c * (s p.1 + 1)) =
-            (48 * k + 16) * c + (48 * k + 16) * c * s p.1 := by ring
-        simpa only [hpow, pow_add, A, mul_assoc] using
-          (two_pow_configBits_le k State (enc p.1).length (c * (s p.1 + 1))).trans
-            (Nat.mul_le_mul_left _ (by dsimp only [X, encA]; omega : (enc p.1).length + 1 ≤ X p))
-      calc Cf * 2 ^ (Df * configBits k State (enc p.1).length (c * (s p.1 + 1))) *
-            ((encR (prep (h0 p))).length + 1) ^ Df
-          ≤ Cf * (A * 2 ^ ((48 * k + 16) * c * s p.1) * X p) ^ Df * (Kr * X p ^ dp) ^ Df := by
-            rw [Nat.mul_comm Df _, pow_mul]
-            exact Nat.mul_le_mul (Nat.mul_le_mul_left Cf (Nat.pow_le_pow_left hcb1 Df))
-              (Nat.pow_le_pow_left hR Df)
-        _ = Cf * A ^ Df * Kr ^ Df *
-              (2 ^ (Df * (48 * k + 16) * c * s p.1) * X p ^ (Df + dp * Df)) := by
-            simp only [Nat.mul_pow, ← pow_mul, pow_add]; ring
-        _ ≤ Cf * A ^ Df * Kr ^ Df * (2 ^ (Df * (48 * k + 16) * c * s p.1) *
-              (2 ^ (D1 * s p.1) * ((encA p).length + 1) ^ D)) :=
-            Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (hXD (by omega) p))
-        _ = Cf * A ^ Df * Kr ^ Df * G p := by
-            simp only [G, D, Nat.add_mul, pow_add]; ring
-  simpa only [encA, one_mul] using hcomp
+  simpa only [one_mul, prep, configAnswer] using hD
 
 private theorem totalProverTime_bound {α : Type} {enc : α ↪ List Bool}
     {s r tV : α → ℕ} {CV DV C D : ℕ}
@@ -1075,7 +1215,8 @@ theorem exists_stateless_doublyEfficient_of_computableInSpace_polyTime {α : Typ
     isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mpr ⟨tV, hPB_tV, htV⟩,
     hlimO.computableInPolyTime hPB_lim hPB_lim, hlim, ⟨D, hans'⟩, hcomp, hsound⟩
 
-private theorem exists_computableInSpace_of_mem_DSPACE {α : Type} {enc : α ↪ List Bool}
+/-- Witness `ComputableInSpaceWithOutput` for `A ∈ DSPACE enc s`. -/
+theorem exists_computableInSpace_of_mem_DSPACE {α : Type} {enc : α ↪ List Bool}
     {A : Set α} {s : ℕ → ℕ} (hA : A ∈ DSPACE enc s) :
     ∃ dec : α → Bool,
       ComputableInSpaceWithOutput dec enc encBool (fun a => s (enc a).length) ∧
@@ -1092,7 +1233,8 @@ private theorem exists_computableInSpace_of_mem_DSPACE {α : Type} {enc : α ↪
   · intro a
     simp [MultiTapeTM.indicator]
 
-private theorem computableInO_comp_length {α : Type} {enc : α ↪ List Bool}
+/-- Compose a `((n + s n + 1) ^ d)` `ComputableInO` bound with input length `a ↦ (enc a).length`. -/
+theorem computableInO_comp_length {α : Type} {enc : α ↪ List Bool}
     {s : ℕ → ℕ} {d : ℕ}
     (hs : ComputableInO s encUnary encUnary (fun n => (n + s n + 1) ^ d)
       (fun n => (n + s n + 1) ^ d)) :

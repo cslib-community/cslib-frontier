@@ -7974,7 +7974,6 @@ public import CslibFrontier.Computability.WordRAM.SelectedFieldScatter
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolOps
 public import CslibFrontier.Logics.FirstOrder.Operator.InflationaryFixedPoint
 public import CslibFrontier.Computability.Pebbling.Path
-public import CslibFrontier.Computability.Interactive.GKR.PublicCoinHelpers
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Cut
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Berge
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.SeedEnumeration
