@@ -250,16 +250,18 @@ variable {m : ℕ} {Y : RowCallIdx} {τ : RowTaskData m} {σ σ' : EnvData 3} {g
 /-- The left factor of a product keeps the suffix stacks of its task. -/
 theorem Stores.left (h : Y.Stores τ σ g) (κ : RowKind (Fin (m + 1)))
     (henv : ∀ j, g'.getD (Y.env j) 0 = RowCall.channelCode (σ' j))
-    (hsfx : g'.getD Y.sfx 0 = g.getD Y.sfx 0) : Y.Stores (τ.left κ) σ' g' := by
-  obtain ⟨-, ss, st, hss, hst, hg⟩ := h
-  exact ⟨henv, ss, τ.frame.st ++ st, hss, hst, by rw [hsfx, hg]; rfl⟩
+    (hsfx : ∀ r ∈ Y.stackRegs, g'.getD r 0 = g.getD r 0) : Y.Stores (τ.left κ) σ' g' := by
+  obtain ⟨-, ss, st, hss, hst, hgs, hgt⟩ := h
+  exact ⟨henv, ss, τ.frame.st ++ st, hss, hst, by rw [hsfx _ (by simp [stackRegs]), hgs]; rfl,
+    by rw [hsfx _ (by simp [stackRegs]), hgt]; rfl⟩
 
 /-- The right factor of a product keeps the suffix stacks of its task. -/
 theorem Stores.right (h : Y.Stores τ σ g) (k : ℕ)
     (henv : ∀ j, g'.getD (Y.env j) 0 = RowCall.channelCode (σ' j))
-    (hsfx : g'.getD Y.sfx 0 = g.getD Y.sfx 0) : Y.Stores (τ.right k) σ' g' := by
-  obtain ⟨-, ss, st, hss, hst, hg⟩ := h
-  exact ⟨henv, τ.frame.ss ++ ss, st, hss, hst, by rw [hsfx, hg]; rfl⟩
+    (hsfx : ∀ r ∈ Y.stackRegs, g'.getD r 0 = g.getD r 0) : Y.Stores (τ.right k) σ' g' := by
+  obtain ⟨-, ss, st, hss, hst, hgs, hgt⟩ := h
+  exact ⟨henv, τ.frame.ss ++ ss, st, hss, hst, by rw [hsfx _ (by simp [stackRegs]), hgs]; rfl,
+    by rw [hsfx _ (by simp [stackRegs]), hgt]; rfl⟩
 
 end RowCallIdx
 

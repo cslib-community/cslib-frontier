@@ -44,7 +44,7 @@ registers (`storesStmt`), which write the registers as `writes` does.
 * `Turing.CounterProgram.WithCalls.Digits.runs_loadsStmt`, `runs_iterStmt`, `runs_storesStmt`: the
   runs of the statements.
 * `Turing.CounterProgram.WithCalls.Digits.loadStoreBody_setGlobals`: loads and stores set global
-  registers.
+  registers; `writes_restore`: writes that put back the old values restore the registers.
 * `Turing.CounterProgram.WithCalls.Digits.getD_writes_of_mem`,
   `Turing.CounterProgram.WithCalls.Digits.writes_zeros`: reading and undoing writes.
 -/
@@ -323,6 +323,34 @@ theorem loadStoreBody_setGlobals {st pl J n V L : ℕ} {ins : List ℕ} {l : Lis
     rw [length_write]
     exact (Nat.mul_le_mul_right _ (by simp [r])).trans hW
   exact ⟨_, .seq r₁ (.seq r₂ (.assign ⟨hF, hWr⟩ ⟨hF, hw0⟩)), rfl, by cases r <;> rfl⟩
+
+/-- `loadStoreBody_setGlobals` with the global registers after the writes named by `B`. -/
+theorem loadStoreBody_setGlobals_eq {st pl J n V L : ℕ} {ins : List ℕ} {l : List (ℕ × Expr)}
+    {Ok : List ℕ → Prop} {A B : List ℕ → List ℕ} (hb : P.body st = loadStoreBody ins l)
+    (hOk : ∀ g, Ok g → (A g).length = L ∧ (∀ v ∈ A g, v ≤ V) ∧
+      ∀ q ∈ loadStoreWrites ins l (A g), q.2 ≤ V)
+    (hB : ∀ g, Ok g → writes (A g) (loadStoreWrites ins l (A g)) = B g)
+    (hout : ∀ p ∈ l, p.1 < L) (hpl : pl < L) (hplI : pl ∉ ins) (hplO : pl ∉ l.map Prod.fst)
+    (hJ : J ≤ V) (hG : L * (2 * (encNat V).length + 1) ≤ G)
+    (hW : (ins.length + 1) * (2 * (encNat V).length + 1) ≤ W) :
+    SetGlobals P w W G pl st Ok A B J n := by
+  intro g hg
+  have h := loadStoreBody_setGlobals (P := P) (w := w) (n := n) hb hOk hout hpl hplI hplO hJ hG hW
+    g hg
+  simpa only [hB g hg] using h
+
+/-- **Restoring writes**: writes that put back the values of `g` into every register written
+before restore `g`. -/
+theorem writes_restore {g : List ℕ} {l l' : List (ℕ × ℕ)} (hlen : ∀ p ∈ l, p.1 < g.length)
+    (hlen' : ∀ p ∈ l', p.1 < g.length) (hsub : ∀ j ∈ l.map Prod.fst, j ∈ l'.map Prod.fst)
+    (hv : ∀ q ∈ l', q.2 = g.getD q.1 0) : writes (writes g l) l' = g := by
+  have hl : (writes g l).length = g.length := length_writes hlen
+  refine List.ext_getElem (by rw [length_writes (fun p hp => hl ▸ hlen' p hp), hl])
+    fun j h₁ h₂ => ?_
+  rw [List.getElem_eq_getD 0, List.getElem_eq_getD 0]
+  by_cases hj : j ∈ l'.map Prod.fst
+  · exact getD_writes_of_forall hj fun q hq hqj => hqj ▸ hv q hq
+  · rw [getD_writes_of_not_mem hj, getD_writes_of_not_mem fun h => hj (hsub j h)]
 
 /-- Set the global registers by the procedure `st`, ask the digit procedure `d`, and restore the
 global registers by the procedure `cl`. -/

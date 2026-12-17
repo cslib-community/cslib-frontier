@@ -21,9 +21,9 @@ shared by all procedures.
   `M` and the port. Each field is one number, so that a caller computes the fields of a child task
   from those of its task by expressions of a counter program.
 * The global registers (`RowCallIdx`) hold the environment, one channel per register
-  (`RowCall.channelCode`, three levels of `Nat.pair`), the cursor, and the two suffix stacks in one
-  register `sfx` (`RowCall.stacksCode`: a pair of base-`(m + 2)` numbers whose lowest digit is the
-  last pushed symbol).
+  (`RowCall.channelCode`, three levels of `Nat.pair`), the cursor, and the two suffix stacks, one
+  register each (`RowCall.suffixCode`: base-`(m + 2)` numbers whose lowest digit is the last
+  pushed symbol, so that a push and a pop are expressions).
 
 The suffixes of a task are the top symbols of the stacks, as many as the lengths in its arguments. A
 child task that drops a suffix (the factors `RowTaskData.left` and `RowTaskData.right`) gets
@@ -134,10 +134,6 @@ theorem suffixOfCode_suffixCode {m : ℕ} :
     rw [hmod, hdiv,
       suffixOfCode_suffixCode fun t ht => h t (List.mem_cons_of_mem _ ht)]
     rfl
-
-/-- The code of the two suffix stacks. -/
-@[expose] def stacksCode (m : ℕ) (ss st : List ℕ) : ℕ :=
-  Nat.pair (suffixCode m ss) (suffixCode m st)
 
 /-! ### Kinds and tasks -/
 
@@ -256,14 +252,19 @@ structure RowCallIdx where
   env : Fin 3 → ℕ
   /-- The cursor. -/
   cur : ℕ
-  /-- The two suffix stacks (`RowCall.stacksCode`). -/
-  sfx : ℕ
+  /-- The source suffix stack (`RowCall.suffixCode`). -/
+  sourceStack : ℕ
+  /-- The terminal suffix stack (`RowCall.suffixCode`). -/
+  terminalStack : ℕ
 
 namespace RowCallIdx
 
 /-- The environment in the global registers. -/
 @[expose] def envAt (Y : RowCallIdx) (g : List ℕ) : EnvData 3 :=
   fun j => RowCall.channelOfCode (g.getD (Y.env j) 0)
+
+/-- The registers of the two suffix stacks. -/
+@[expose] def stackRegs (Y : RowCallIdx) : List ℕ := [Y.sourceStack, Y.terminalStack]
 
 /-- The cursor in the global registers. -/
 @[expose] def curAt (Y : RowCallIdx) (g : List ℕ) : ℕ :=
@@ -275,7 +276,8 @@ task `τ`, with symbols at most `m`. -/
     (g : List ℕ) : Prop :=
   (∀ j, g.getD (Y.env j) 0 = RowCall.channelCode (σ j)) ∧
     ∃ ss st : List ℕ, (∀ s ∈ τ.frame.ss ++ ss, s ≤ m) ∧ (∀ s ∈ τ.frame.st ++ st, s ≤ m) ∧
-      g.getD Y.sfx 0 = RowCall.stacksCode m (τ.frame.ss ++ ss) (τ.frame.st ++ st)
+      g.getD Y.sourceStack 0 = RowCall.suffixCode m (τ.frame.ss ++ ss) ∧
+      g.getD Y.terminalStack 0 = RowCall.suffixCode m (τ.frame.st ++ st)
 
 theorem envAt_of_stores {m : ℕ} {Y : RowCallIdx} {τ : RowTaskData m} {σ : EnvData 3}
     {g : List ℕ} (h : Y.Stores τ σ g) : Y.envAt g = σ :=
@@ -286,12 +288,12 @@ end RowCallIdx
 namespace RowCall
 
 /-- **The row call of the arguments.** The task of the code `task` with suffixes on top of the
-stacks in the register `Y.sfx`, the budget `M`, the environment in the registers `Y.env` and the
-port `port`. -/
+stacks in the registers `Y.stackRegs`, the budget `M`, the environment in the registers `Y.env`
+and the port `port`. -/
 @[expose] def ofArgs (m : ℕ) (Y : RowCallIdx) (task : RowTaskArgs ℕ) (M port : ℕ)
     (g : List ℕ) : RowCallData m :=
-  let s := (g.getD Y.sfx 0).unpair
-  ⟨task.task m (suffixOfCode m s.1) (suffixOfCode m s.2), M, Y.envAt g, port⟩
+  ⟨task.task m (suffixOfCode m (g.getD Y.sourceStack 0))
+    (suffixOfCode m (g.getD Y.terminalStack 0)), M, Y.envAt g, port⟩
 
 /-- At registers that store a task and an environment, the call of the task's code is the call of
 the task. -/
@@ -299,19 +301,20 @@ theorem ofArgs_of_stores {m : ℕ} {Y : RowCallIdx} {τ : RowTaskData m} {σ : E
     {g : List ℕ} (h : Y.Stores τ σ g) (M port : ℕ) :
     ofArgs m Y (.ofTask τ) M port g = ⟨τ, M, σ, port⟩ := by
   have he := RowCallIdx.envAt_of_stores h
-  obtain ⟨-, ss, st, hss, hst, hg⟩ := h
+  obtain ⟨-, ss, st, hss, hst, hgs, hgt⟩ := h
   simp only [ofArgs]
-  rw [he, hg, stacksCode, Nat.unpair_pair,
-    suffixOfCode_suffixCode hss, suffixOfCode_suffixCode hst, RowTaskArgs.task_ofTask]
+  rw [he, hgs, hgt, suffixOfCode_suffixCode hss, suffixOfCode_suffixCode hst,
+    RowTaskArgs.task_ofTask]
 
 /-- The call depends only on the registers of the environment and of the suffix stacks. -/
 theorem ofArgs_congr {m : ℕ} {Y : RowCallIdx} {task : RowTaskArgs ℕ} {M port : ℕ}
     {g g' : List ℕ}
     (henv : ∀ j, g.getD (Y.env j) 0 = g'.getD (Y.env j) 0)
-    (hsfx : g.getD Y.sfx 0 = g'.getD Y.sfx 0) :
+    (hsfx : ∀ r ∈ Y.stackRegs, g.getD r 0 = g'.getD r 0) :
     ofArgs m Y task M port g = ofArgs m Y task M port g' := by
   have he : Y.envAt g = Y.envAt g' := funext fun j => by rw [RowCallIdx.envAt, henv j]; rfl
-  rw [ofArgs, ofArgs, hsfx, he]
+  rw [ofArgs, ofArgs, hsfx _ (by simp [RowCallIdx.stackRegs]),
+    hsfx _ (by simp [RowCallIdx.stackRegs]), he]
 
 @[simp] theorem ofArgs_clock (m : ℕ) (Y : RowCallIdx) (task : RowTaskArgs ℕ) (M port : ℕ)
     (g : List ℕ) :
@@ -344,19 +347,24 @@ namespace RowArgIdx
 
 /-- The registers the call reads. -/
 @[expose] def regs (A : RowArgIdx) (Y : RowCallIdx) : List ℕ :=
-  A.task.toList ++ [A.budget, A.port, Y.sfx, Y.env 0, Y.env 1, Y.env 2]
+  A.task.toList ++ [A.budget, A.port, Y.sourceStack, Y.terminalStack, Y.env 0, Y.env 1, Y.env 2]
 
 /-- The call depends only on the registers it reads. -/
 theorem call_congr {A : RowArgIdx} {m : ℕ} {Y : RowCallIdx} {g g' : List ℕ}
     (h : ∀ r ∈ A.regs Y, g'.getD r 0 = g.getD r 0) : A.call m Y g' = A.call m Y g := by
   have ht : (A.task.map fun r => g'.getD r 0) = A.task.map fun r => g.getD r 0 :=
     RowTaskArgs.map_congr fun r hr => h r (List.mem_append_left _ hr)
-  have h' : ∀ r ∈ [A.budget, A.port, Y.sfx, Y.env 0, Y.env 1, Y.env 2],
-      g'.getD r 0 = g.getD r 0 := fun r hr => h r (List.mem_append_right _ hr)
+  have h' : ∀ r ∈ [A.budget, A.port, Y.sourceStack, Y.terminalStack, Y.env 0, Y.env 1,
+      Y.env 2], g'.getD r 0 = g.getD r 0 := fun r hr => h r (List.mem_append_right _ hr)
   simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at h'
-  obtain ⟨h2, h3, h4, h5, h6, h7⟩ := h'
+  obtain ⟨h2, h3, h4s, h4t, h5, h6, h7⟩ := h'
   rw [call, call, ht, h2, h3]
-  refine RowCall.ofArgs_congr (fun j => ?_) h4
+  refine RowCall.ofArgs_congr (fun j => ?_) (fun r hr => ?_)
+  rotate_left
+  · simp only [RowCallIdx.stackRegs, List.mem_cons, List.not_mem_nil, or_false] at hr
+    rcases hr with rfl | rfl
+    · exact h4s
+    · exact h4t
   fin_cases j
   · exact h5
   · exact h6
