@@ -34,12 +34,14 @@ proves:
   connection `G_T` is the mismatch ratio of `CslibFrontier.Languages.Electrical.Mismatch`
   (`Cslib.Electrical.TwoPort.transducerGain_through`).
 * **The two-port mismatch interval.** For `|Γ_s| ≤ ρ_s` and `|Γ_L| ≤ ρ_L`, with the loop bound
-  `X = |S₁₁| ρ_s + |S₂₂| ρ_L + |det S| ρ_s ρ_L < 1` (`Cslib.Electrical.TwoPort.loopBound`),
-  `1 - X ≤ |D| ≤ 1 + X` (`Cslib.Electrical.TwoPort.norm_gainDenom_mem_Icc`), and so
+  `X = |S₁₁| ρ_s + |S₂₂| ρ_L + |det S| ρ_s ρ_L` (`Cslib.Electrical.TwoPort.loopBound`),
+  `1 - X ≤ |D| ≤ 1 + X` (`Cslib.Electrical.TwoPort.norm_gainDenom_mem_Icc`). If moreover
+  `ρ_s ≤ 1`, `ρ_L ≤ 1` and `X < 1`, then
   `|S₂₁|² (1 - ρ_s²)(1 - ρ_L²) / (1 + X)² ≤ G_T ≤ |S₂₁|² / (1 - X)²`
   (`Cslib.Electrical.TwoPort.transducerGain_mem_Icc`). When `S₁₁ = 0` or `S₂₂ = 0` (for
-  example, a nominally matched pad), both ends of `|D|` are attained on the circles
-  `|Γ_s| = ρ_s`, `|Γ_L| = ρ_L` (`Cslib.Electrical.TwoPort.exists_gainDenom_eq`), and the lower end
+  example, a nominally matched pad) and `0 ≤ ρ_s, ρ_L`, both `D = 1 + X` and `D = 1 - X` occur on
+  the circles `|Γ_s| = ρ_s`, `|Γ_L| = ρ_L` (`Cslib.Electrical.TwoPort.exists_gainDenom_eq`), so
+  for `X ≤ 1` both ends of `|D|` are attained, and the lower end
   of `G_T` is the least transducer gain over the disks
   (`Cslib.Electrical.TwoPort.isLeast_transducerGains`). The upper end of `G_T` is only a bound:
   when `X > 0` and `S₂₁ ≠ 0` it is not attained (it needs `Γ_s = Γ_L = 0`, where `D = 1`).
@@ -59,9 +61,11 @@ in the disks; rational instances are inline examples at the end.
 
 * `Cslib.Electrical.TwoPort.re_mul_conj_eq_transducerGain`: the delivered power.
 * `Cslib.Electrical.TwoPort.transducerGain_mem_Icc`,
-  `Cslib.Electrical.TwoPort.transducerGain_mem_Icc_of_le`: the transducer-gain interval.
+  `Cslib.Electrical.TwoPort.transducerGain_mem_Icc_of_le`: an enclosing transducer-gain
+  interval.
 * `Cslib.Electrical.TwoPort.exists_gainDenom_eq`,
-  `Cslib.Electrical.TwoPort.isLeast_transducerGains`: attainment when `S₁₁ S₂₂ = 0`.
+  `Cslib.Electrical.TwoPort.isLeast_transducerGains`: attainment when `S₁₁ S₂₂ = 0` (a
+  sufficient condition).
 
 ## References
 
@@ -89,13 +93,14 @@ variable {K : Type*} [Field K]
 @[expose] def gainDenom (S : Matrix (Fin 2) (Fin 2) K) (Γs ΓL : K) : K :=
   (1 - S 0 0 * Γs) * (1 - S 1 1 * ΓL) - S 0 1 * S 1 0 * Γs * ΓL
 
+/-- The loop determinant expanded: `D = 1 - S₁₁ Γ_s - S₂₂ Γ_L + det S · Γ_s Γ_L`. -/
 theorem gainDenom_eq_det (S : Matrix (Fin 2) (Fin 2) K) (Γs ΓL : K) :
     gainDenom S Γs ΓL = 1 - S 0 0 * Γs - S 1 1 * ΓL + S.det * (Γs * ΓL) := by
   rw [gainDenom, Matrix.det_fin_two]
   ring
 
-/-- **Pozar's factorization** `D = (1 - S₂₂ Γ_L)(1 - Γ_s Γ_in)`, with
-`Γ_in = TwoPort.terminate S Γ_L`. -/
+/-- The factorization `D = (1 - S₂₂ Γ_L)(1 - Γ_s Γ_in)` (Pozar's form of the denominator), with
+`Γ_in = TwoPort.terminate S Γ_L`, when `1 - S₂₂ Γ_L ≠ 0`. -/
 theorem gainDenom_eq_mul_terminate (S : Matrix (Fin 2) (Fin 2) K) {Γs ΓL : K}
     (h : 1 - S 1 1 * ΓL ≠ 0) :
     gainDenom S Γs ΓL = (1 - S 1 1 * ΓL) * (1 - Γs * terminate S ΓL) := by
@@ -110,7 +115,8 @@ source `Γ_s` and a load `Γ_L`, with `D = TwoPort.gainDenom S Γ_s Γ_L`. -/
 @[expose] noncomputable def transducerGain (S : Matrix (Fin 2) (Fin 2) ℂ) (Γs ΓL : ℂ) : ℝ :=
   ‖S 1 0‖ ^ 2 * (1 - ‖Γs‖ ^ 2) * (1 - ‖ΓL‖ ^ 2) / ‖gainDenom S Γs ΓL‖ ^ 2
 
-/-- For a **through connection** the transducer gain is the mismatch ratio. -/
+/-- For a **through connection** the transducer gain is the mismatch ratio. At `Γ_s Γ_L = 1` both
+sides are `0` by Lean's convention `x / 0 = 0`. -/
 theorem transducerGain_through (Γs ΓL : ℂ) :
     transducerGain !![0, 1; 1, 0] Γs ΓL = mismatchRatio Γs ΓL := by
   simp [transducerGain, gainDenom, mismatchRatio, mismatchFactor, div_eq_mul_inv, mul_comm]
@@ -133,7 +139,8 @@ private theorem load_wave {z0 : ℝ} {ZL V I : ℂ} (hl : ZL + z0 ≠ 0) (hV : V
 /-- **Delivered power.** A two-port `S` (real reference `z0 > 0`) is driven at port 1 by a source
 `V_s` with internal impedance `Z_s` (`Re Z_s > 0`) and loaded at port 2 by `Z_L`. For every port
 behaviour satisfying `S` (currents into the ports), the power `Re (V₂ conj (-I₂))` delivered to
-the load is the available power `|V_s|² / (4 Re Z_s)` times the transducer gain. -/
+the load is the available power `|V_s|² / (4 Re Z_s)` times the transducer gain, provided
+`Z_L + z0 ≠ 0` and `D ≠ 0`. -/
 theorem re_mul_conj_eq_transducerGain {z0 : ℝ} (hz0 : 0 < z0) {S : Matrix (Fin 2) (Fin 2) ℂ}
     {Vs Zs ZL : ℂ} {V I : Fin 2 → ℂ} (hS : SatisfiesScattering (z0 : ℂ) S V I)
     (hsrc : V 0 = Vs - Zs * I 0) (hload : V 1 = -(ZL * I 1)) (hRs : 0 < Zs.re)
@@ -192,7 +199,6 @@ theorem norm_gainDenom_mem_Icc (S : Matrix (Fin 2) (Fin 2) ℂ) {ρs ρL : ℝ} 
     (hs : ‖Γs‖ ≤ ρs) (hl : ‖ΓL‖ ≤ ρL) :
     ‖gainDenom S Γs ΓL‖ ∈ Set.Icc (1 - loopBound S ρs ρL) (1 + loopBound S ρs ρL) := by
   have hρs : 0 ≤ ρs := (norm_nonneg _).trans hs
-  have hρL : 0 ≤ ρL := (norm_nonneg _).trans hl
   have e : ‖-(S 0 0 * Γs) - S 1 1 * ΓL + S.det * (Γs * ΓL)‖ ≤ loopBound S ρs ρL := by
     refine (norm_add_le _ _).trans (add_le_add ((norm_sub_le _ _).trans (add_le_add ?_ ?_)) ?_)
     · rw [norm_neg, norm_mul]; exact mul_le_mul_of_nonneg_left hs (norm_nonneg _)
@@ -210,8 +216,8 @@ theorem norm_gainDenom_mem_Icc (S : Matrix (Fin 2) (Fin 2) ℂ) {ρs ρL : ℝ} 
     rw [norm_one] at this
     linarith
 
-/-- **The transducer-gain interval**: for `|Γ_s| ≤ ρ_s ≤ 1`, `|Γ_L| ≤ ρ_L ≤ 1` and loop bound
-`X < 1`, `|S₂₁|² (1 - ρ_s²)(1 - ρ_L²) / (1 + X)² ≤ G_T ≤ |S₂₁|² / (1 - X)²`. -/
+/-- **An enclosing transducer-gain interval**: for `|Γ_s| ≤ ρ_s ≤ 1`, `|Γ_L| ≤ ρ_L ≤ 1` and loop
+bound `X < 1`, `|S₂₁|² (1 - ρ_s²)(1 - ρ_L²) / (1 + X)² ≤ G_T ≤ |S₂₁|² / (1 - X)²`. -/
 theorem transducerGain_mem_Icc (S : Matrix (Fin 2) (Fin 2) ℂ) {ρs ρL : ℝ} {Γs ΓL : ℂ}
     (hs : ‖Γs‖ ≤ ρs) (hl : ‖ΓL‖ ≤ ρL) (hs1 : ρs ≤ 1) (hl1 : ρL ≤ 1)
     (hX : loopBound S ρs ρL < 1) :
@@ -275,15 +281,11 @@ theorem transducerGain_mem_Icc_of_le (S : Matrix (Fin 2) (Fin 2) ℂ) {ρs ρL x
 /-- For `z` and `r ≥ 0` there is `w` on the circle `|w| = r` with `z w = |z| r`. -/
 private theorem exists_mul_eq_norm_mul (z : ℂ) {r : ℝ} (hr : 0 ≤ r) :
     ∃ w : ℂ, ‖w‖ = r ∧ z * w = ((‖z‖ * r : ℝ) : ℂ) := by
-  by_cases h0 : z = 0
-  · exact ⟨r, by simp [abs_of_nonneg hr], by simp [h0]⟩
-  · have hn : ‖z‖ ≠ 0 := norm_ne_zero_iff.2 h0
-    refine ⟨((r / ‖z‖ : ℝ) : ℂ) * conj z, ?_, ?_⟩
-    · rw [norm_mul, Complex.norm_real, Real.norm_of_nonneg (div_nonneg hr (norm_nonneg _)),
-        Complex.norm_conj, div_mul_cancel₀ _ hn]
-    · rw [mul_left_comm, Complex.mul_conj, Complex.normSq_eq_norm_sq, ← ofReal_mul]
-      congr 1
-      field_simp
+  obtain ⟨c, hc, hcz⟩ := Complex.exists_norm_eq_mul_self z
+  refine ⟨(r : ℂ) * c, ?_, ?_⟩
+  · rw [norm_mul, hc, mul_one, Complex.norm_real, Real.norm_of_nonneg hr]
+  · rw [ofReal_mul, hcz]
+    ring
 
 /-- `1 - p x + d x y` takes the value `1 + e (|p| ρ₁ + |d| ρ₁ ρ₂)` on the circles
 `|x| = ρ₁`, `|y| = ρ₂`, for either sign `e = ±1`. -/
@@ -305,9 +307,9 @@ private theorem exists_one_sub_add_eq (p d : ℂ) {ρ₁ ρ₂ e : ℝ} (h₁ : 
   linear_combination (e : ℂ) * ex + (e : ℂ) * ey +
     (p * x - d * x * y) * hee
 
-/-- **Attainment.** When `S₁₁ = 0` or `S₂₂ = 0`, for either sign `e = ±1` there are `Γ_s`,
-`Γ_L` on the circles `|Γ_s| = ρ_s`, `|Γ_L| = ρ_L` with `D = 1 + e X`: both ends of
-`1 - X ≤ |D| ≤ 1 + X` are attained. -/
+/-- **Attainment.** When `S₁₁ = 0` or `S₂₂ = 0` and `0 ≤ ρ_s, ρ_L`, for either sign `e = ±1`
+there are `Γ_s`, `Γ_L` on the circles `|Γ_s| = ρ_s`, `|Γ_L| = ρ_L` with `D = 1 + e X`. So the
+upper end of `1 - X ≤ |D| ≤ 1 + X` is attained, and when `X ≤ 1` so is the lower end. -/
 theorem exists_gainDenom_eq (S : Matrix (Fin 2) (Fin 2) ℂ) (hS : S 0 0 = 0 ∨ S 1 1 = 0)
     {ρs ρL e : ℝ} (hs : 0 ≤ ρs) (hl : 0 ≤ ρL) (he : e * e = 1) :
     ∃ Γs ΓL : ℂ, ‖Γs‖ = ρs ∧ ‖ΓL‖ = ρL ∧
@@ -331,7 +333,8 @@ theorem exists_gainDenom_eq (S : Matrix (Fin 2) (Fin 2) ℂ) (hS : S 0 0 = 0 ∨
 @[expose] def transducerGains (S : Matrix (Fin 2) (Fin 2) ℂ) (ρs ρL : ℝ) : Set ℝ :=
   {g | ∃ Γs ΓL : ℂ, ‖Γs‖ ≤ ρs ∧ ‖ΓL‖ ≤ ρL ∧ g = transducerGain S Γs ΓL}
 
-/-- **The least transducer gain** over the disks, when `S₁₁ = 0` or `S₂₂ = 0`, is
+/-- **The least transducer gain** over the disks, when `S₁₁ = 0` or `S₂₂ = 0`,
+`0 ≤ ρ_s ≤ 1`, `0 ≤ ρ_L ≤ 1` and `X < 1`, is
 `|S₂₁|² (1 - ρ_s²)(1 - ρ_L²) / (1 + X)²`: the worst case of a gain specification. -/
 theorem isLeast_transducerGains (S : Matrix (Fin 2) (Fin 2) ℂ) (hS : S 0 0 = 0 ∨ S 1 1 = 0)
     {ρs ρL : ℝ} (hs : 0 ≤ ρs) (hl : 0 ≤ ρL) (hs1 : ρs ≤ 1) (hl1 : ρL ≤ 1)
