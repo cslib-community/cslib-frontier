@@ -812,12 +812,12 @@ theorem succProbability_plonkKZGCheatGame_le_escape_add_extract (P : PairingGrou
   · left; exact decide_eq_true ⟨hcheat.1, hcheat.2, hext⟩
 
 /-- **Known-polynomial algebraic-step PLONK extraction trichotomy:** in the known-polynomial
-algebraic prover model (explicit strategy polynomials matching commitments via `SRSDegreeBounded`
-and `FaithfulCommitments`, not full AGM knowledge extraction or computational `q`-SDH security),
-whenever `N m - 1 ≤ tSrs m` and every supported group description `desc` has primitive `ω m desc`
-and injective tags `tag (k m desc) (ω m desc)`, cheating probability is bounded by
-`(7 * N m + 2) * E[1 / order]` plus the concrete extraction and batch-collision probabilities on
-the *same* `prover`. -/
+algebraic prover model (not full AGM knowledge extraction or computational `q`-SDH security),
+whenever `N m - 1 ≤ tSrs m`, every supported group description `desc` has primitive `ω m desc`
+and injective tags `tag (k m desc) (ω m desc)`, and every strategy in `prover`'s support has
+`WithinDegree`, `SRSDegreeBounded (tSrs m)`, and `FaithfulCommitments`, cheating probability is
+bounded by `(7 * N m + 2) * E[1 / order]` plus the concrete extraction and batch-collision
+probabilities on the *same* `prover`. -/
 theorem succProbability_plonkKZGCheatGame_le_add_extract_batchColl (P : PairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (tSrs N : ℕ → ℕ) [∀ m, NeZero (N m)]
     (C : ∀ (m : ℕ) (desc : P.G₀.Desc), PlonkCircuit (ZMod (P.G₀.order desc)) (N m))
