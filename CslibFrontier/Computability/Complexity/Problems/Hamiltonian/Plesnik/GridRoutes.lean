@@ -883,6 +883,39 @@ theorem ColumnArm.contact_columnArc {F : Formula n} (arm : ColumnArm F)
     · simpa only [ColumnArm.wall] using position
     · simpa only [ColumnArm.wall] using point
 
+private theorem PlacedPatch.wall_mem_stub (tile : PlacedPatch V)
+    (port : Fin tile.instruction.portCount) (exit : Bool) :
+    realPoint ((patchTemplateGraph tile.instruction).drawingPosition tile.drawing
+      (2 * port.val + exit.toNat)) ∈
+      support (if exit then (tile.exitArc port).route else (tile.entryArc port).route) := by
+  cases exit
+  · refine Or.inl ⟨_, List.mem_of_mem_head? ?_, rfl⟩
+    change _ ∈ (tile.entryArc port).route.head?
+    rw [(tile.entryArc port).start]
+    rfl
+  · exact Or.inl ⟨_, List.mem_of_getLast? (tile.exitArc port).finish, rfl⟩
+
+private theorem ColumnArm.columnStub_contact {F : Formula n} (arm : ColumnArm F)
+    (j : Fin (columns F)) (i : Fin (column F j).length)
+    (port : Fin (columnPatch F j i).instruction.portCount) (exit : Bool) {p : ℝ × ℝ}
+    (hp : p ∈ support arm.route)
+    (hq : p ∈ support (if exit then ((columnPatch F j i).exitArc port).route
+      else ((columnPatch F j i).entryArc port).route)) :
+    (patchTemplateGraph (columnPatch F j i).instruction).drawingPosition
+      (columnPatch F j i).drawing (2 * port.val + exit.toNat) = arm.wall ∧
+    p = realPoint arm.wall := by
+  cases exit
+  · obtain ⟨k, incident, atWall, point⟩ :=
+      arm.contact_columnArc j i ((columnPatch F j i).entryArc port) hp hq
+    have bound := k.isLt
+    have label := incident.resolve_right (fun eq => by omega)
+    exact ⟨by simpa only [Bool.toNat_false, Nat.add_zero, label] using atWall, point⟩
+  · obtain ⟨k, incident, atWall, point⟩ :=
+      arm.contact_columnArc j i ((columnPatch F j i).exitArc port) hp hq
+    have bound := k.isLt
+    have label := incident.resolve_left (fun eq => by omega)
+    exact ⟨by simpa only [Bool.toNat_true, label] using atWall, point⟩
+
 /-- A wall arm misses a column stub whose boundary vertex has a different wall position. -/
 theorem ColumnArm.disjoint_columnStub_of_wall_ne {F : Formula n} (arm : ColumnArm F)
     (j : Fin (columns F)) (i : Fin (column F j).length)
@@ -890,52 +923,47 @@ theorem ColumnArm.disjoint_columnStub_of_wall_ne {F : Formula n} (arm : ColumnAr
     (different : arm.wall ≠ (patchTemplateGraph (columnPatch F j i).instruction).drawingPosition
       (columnPatch F j i).drawing (2 * port.val + exit.toNat)) :
     Disjoint (support arm.route) (support (if exit then ((columnPatch F j i).exitArc port).route
-      else ((columnPatch F j i).entryArc port).route)) := by
-  refine Set.disjoint_left.mpr fun p hp hq => ?_
-  cases exit
-  · obtain ⟨k, incident, atWall, _⟩ :=
-      arm.contact_columnArc j i ((columnPatch F j i).entryArc port) hp hq
-    have bound := k.isLt
-    have label := incident.resolve_right (fun eq => by omega)
-    exact different (by simpa only [Bool.toNat_false, Nat.add_zero, label] using atWall.symm)
-  · obtain ⟨k, incident, atWall, _⟩ :=
-      arm.contact_columnArc j i ((columnPatch F j i).exitArc port) hp hq
-    have bound := k.isLt
-    have label := incident.resolve_left (fun eq => by omega)
-    exact different (by simpa only [Bool.toNat_true, label] using atWall.symm)
+      else ((columnPatch F j i).entryArc port).route)) :=
+  Set.disjoint_left.mpr fun _ hp hq =>
+    different (arm.columnStub_contact j i port exit hp hq).1.symm
 
-/-- Two joined column arms with distinct walls can meet only within both tile
-stubs or at the arms' shared outer endpoint. -/
+/-- Two arms with distinct walls, each paired with a tile stub, can meet only within both
+stubs or at the arms' shared outer endpoint if at least one arm matches its stub's wall. -/
 theorem ColumnArm.joined_column_contact_cases {F : Formula n} (a b : ColumnArm F)
     (j k : Fin (columns F)) (i : Fin (column F j).length) (l : Fin (column F k).length)
     (pa : Fin (columnPatch F j i).instruction.portCount)
     (pb : Fin (columnPatch F k l).instruction.portCount) (exitA exitB : Bool)
-    (wallA : (patchTemplateGraph (columnPatch F j i).instruction).drawingPosition
-      (columnPatch F j i).drawing (2 * pa.val + exitA.toNat) = a.wall)
-    (wallB : (patchTemplateGraph (columnPatch F k l).instruction).drawingPosition
-      (columnPatch F k l).drawing (2 * pb.val + exitB.toNat) = b.wall)
-    (different : a.wall ≠ b.wall)
-    {r s : Route}
-    (traceA : let tile := columnPatch F j i
-      let stub := if exitA then (tile.exitArc pa).route else (tile.entryArc pa).route
-      support r = support a.route ∪ support stub)
-    (traceB : let tile := columnPatch F k l
-      let stub := if exitB then (tile.exitArc pb).route else (tile.entryArc pb).route
-      support s = support b.route ∪ support stub)
-    {p : ℝ × ℝ} (hp : p ∈ support r) (hq : p ∈ support s) :
+    (aligned :
+      (patchTemplateGraph (columnPatch F j i).instruction).drawingPosition
+        (columnPatch F j i).drawing (2 * pa.val + exitA.toNat) = a.wall ∨
+      (patchTemplateGraph (columnPatch F k l).instruction).drawingPosition
+        (columnPatch F k l).drawing (2 * pb.val + exitB.toNat) = b.wall)
+    (different : a.wall ≠ b.wall) {p : ℝ × ℝ}
+    (hp : let tile := columnPatch F j i
+      p ∈ support a.route ∪ support (if exitA then (tile.exitArc pa).route
+        else (tile.entryArc pa).route))
+    (hq : let tile := columnPatch F k l
+      p ∈ support b.route ∪ support (if exitB then (tile.exitArc pb).route
+        else (tile.entryArc pb).route)) :
     let tileA := columnPatch F j i
     let tileB := columnPatch F k l
     let stubA := if exitA then (tileA.exitArc pa).route else (tileA.entryArc pa).route
     let stubB := if exitB then (tileB.exitArc pb).route else (tileB.entryArc pb).route
     (p ∈ support stubA ∧ p ∈ support stubB) ∨ (p = realPoint a.outer ∧ a.outer = b.outer) := by
-  rw [traceA] at hp
-  rw [traceB] at hq
   rcases hp with ha | ha <;> rcases hq with hb | hb
   · exact Or.inr (a.contact_of_wall_ne b different ha hb)
-  · exact (Set.disjoint_left.mp
-      (a.disjoint_columnStub_of_wall_ne k l pb exitB (wallB.symm ▸ different)) ha hb).elim
-  · exact (Set.disjoint_left.mp
-      (b.disjoint_columnStub_of_wall_ne j i pa exitA (wallA.symm ▸ different.symm)) hb ha).elim
+  · rcases aligned with wallA | wallB
+    · refine Or.inl ⟨?_, hb⟩
+      rw [(a.columnStub_contact k l pb exitB ha hb).2, ← wallA]
+      exact (columnPatch F j i).wall_mem_stub pa exitA
+    · exact (Set.disjoint_left.mp
+        (a.disjoint_columnStub_of_wall_ne k l pb exitB (wallB.symm ▸ different)) ha hb).elim
+  · rcases aligned with wallA | wallB
+    · exact (Set.disjoint_left.mp
+        (b.disjoint_columnStub_of_wall_ne j i pa exitA (wallA.symm ▸ different.symm)) hb ha).elim
+    · refine Or.inl ⟨ha, ?_⟩
+      rw [(b.columnStub_contact j i pa exitA hb ha).2, ← wallB]
+      exact (columnPatch F k l).wall_mem_stub pb exitB
   · exact Or.inl ⟨ha, hb⟩
 
 /-- The arm between a clause cap and its first-column tile draws the entry or
