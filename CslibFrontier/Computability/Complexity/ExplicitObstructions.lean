@@ -307,7 +307,7 @@ private theorem fieldOfBits_zipWith_xor {w : ℕ} (hw : w ≠ 0) {a b : List Boo
         BinaryField.fieldOfBits (BinaryField.basis hw) b := by
   apply (BinaryField.basis hw).repr.injective
   ext u
-  rw [map_add, Finsupp.add_apply, BinaryField.repr_fieldOfBits, BinaryField.repr_fieldOfBits,
+  rw [map_add, add_apply, BinaryField.repr_fieldOfBits, BinaryField.repr_fieldOfBits,
     BinaryField.repr_fieldOfBits]
   have hu : u.val < w := u.isLt
   have hlen : (a.zipWith xor b).length = w := by simp [ha, hb]
@@ -319,7 +319,7 @@ private theorem fieldOfBits_replicate_false {w : ℕ} (hw : w ≠ 0) :
     BinaryField.fieldOfBits (BinaryField.basis hw) (List.replicate w false) = 0 := by
   apply (BinaryField.basis hw).repr.injective
   ext u
-  rw [map_zero, Finsupp.zero_apply, BinaryField.repr_fieldOfBits]
+  rw [map_zero, zero_apply, BinaryField.repr_fieldOfBits]
   rw [List.getD_eq_getElem _ _ (by simp [u.isLt]), List.getElem_replicate]
   rfl
 
@@ -1658,7 +1658,7 @@ private theorem computableInPolyTime_truthTableObstruction {L : Language Bool}
       (fun p : ℕ × List Bool => indicator L (p.2.take (min p.1 (Nat.log 2 (p.1 ^ D)))))
       (encProd encUnary encBits) encBool := by
     obtain ⟨T₁, S₁, hT₁, hS₁, htakeO⟩ := htake_poly.exists_computableInO
-    have hcompO := ComputableInO.comp' hindO htakeO
+    have hcompO := ComputableInOWithOutput.comp' hindO htakeO
     refine hcompO.computableInPolyTime ?_ ?_
     · simp only [encBits_apply]
       growth_poly [List.length_take_le]
