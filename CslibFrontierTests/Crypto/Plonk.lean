@@ -32,7 +32,7 @@ External-module tests for `CslibFrontier.Crypto.Protocols.Plonk` (compiled witho
 4. **Concrete `Game` completeness, soundness, asymptotic recovery, and sharpness witnesses
    (`Plonk.Concrete`)**: instantiates `Game.IndistinguishableWithin`, `Game.SuccWithin`,
    cheat-probability decompositions, asymptotic `Game.Indistinguishable` recovery, `n = 0` domain
-   vacuity, small-field (`ZMod 5`, `ZMod 7`) PIOP sharpness, `ZMod 13` SRS-short and adaptive
+   vacuity, small-field (`ZMod 13`, `ZMod 7`) PIOP sharpness, `ZMod 13` SRS-short and adaptive
    pre-batching refutations, and trapdoor-extraction non-vacuity.
 -/
 
@@ -46,7 +46,6 @@ open scoped ENNReal NNReal
 private abbrev p13 : PrimeDesc := ⟨13, by decide⟩
 private abbrev p37 : PrimeDesc := ⟨37, by decide⟩
 
-private instance : Fact (Nat.Prime 5) := ⟨by decide⟩
 private instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 private instance : Fact (Nat.Prime 13) := ⟨by decide⟩
 private instance : Fact (Nat.Prime 37) := ⟨by decide⟩
@@ -225,9 +224,19 @@ example :
     simpa only [g0, inv_mul_cancel₀ (by decide : (2 : ZMod 13) ≠ 0), one_smul] using
       testPairing.pair_smul_generator_smul_generator (d := p13) (2 : ZMod 13)⁻¹ (2 : ZMod 13)
 
+private theorem tag_inj_37 :
+    Function.Injective (tag (n := 4) ![1, 2, 3] (6 : ZMod 37)) := fun p q hpq => by
+  fin_cases p <;> fin_cases q <;> first | rfl | exact absurd hpq (by decide)
+
+private theorem tsum_pure_inv_order (d : PrimeDesc) :
+    (∑' desc : PrimeDesc, PMF.pure d desc * (testPairing.G₀.order desc : ℝ≥0∞)⁻¹).toNNReal =
+      (d.val : ℝ≥0)⁻¹ := by
+  simp [ENNReal.toNNReal_inv]
+
 /-- Concrete `Game` completeness (`12 / 13 < 1`) for `plonkPIOPVerifyGame`, `plonkKZGVerifyGame`,
-`plonkPIOPHonestStrategy_witness`, `(plonkKZGHonestStrategy ...).toPIOPStrategy`, and
-`expectedInvOrder` on the `ZMod 13` 2-gate circuit. -/
+`plonkPIOPHonestStrategy_witness`, `(plonkKZGHonestStrategy ...).toPIOPStrategy`, and the expected
+inverse group order `(∑' desc, PMF.pure p13 desc * (order desc)⁻¹).toNNReal` on the `ZMod 13`
+2-gate circuit. -/
 example :
     let ω : ZMod 13 := 5
     let k : Fin 3 → ZMod 13 := ![1, 2, 4]
@@ -250,7 +259,8 @@ example :
     (plonkPIOPHonestStrategy C k ω w).witness ω = w ∧
       (plonkKZGHonestStrategy (KZGSRS.setup testPairing p13 12 (2 : ZMod 13))
         C k ω w).toPIOPStrategy = plonkPIOPHonestStrategy C k ω w ∧
-      expectedInvOrder testPairing (fun _ => PMF.pure p13) 0 = (13 : ℝ≥0)⁻¹ ∧
+      (∑' desc : PrimeDesc, PMF.pure p13 desc * (testPairing.G₀.order desc : ℝ≥0∞)⁻¹).toNNReal =
+        (13 : ℝ≥0)⁻¹ ∧
       Game.IndistinguishableWithin
         (plonkPIOPVerifyGame (F := fun _ => ZMod 13) (N := fun _ => 4)
           (fun _ => C) (fun _ => k) (fun _ => ω))
@@ -268,10 +278,7 @@ example :
   intro ω k σ C w CK kK ωK wK
   have hω : IsPrimitiveRoot ω 4 := isPrimitiveRoot_5_zmod13
   have hsat : PlonkSat C w := ⟨by decide, by decide⟩
-  have h13 : (13 : ℝ≥0∞).toNNReal = 13 := by
-    rw [show (13 : ℝ≥0∞) = ((13 : ℝ≥0) : ℝ≥0∞) by norm_num, ENNReal.toNNReal_coe]
-  have hexp : ∀ m, expectedInvOrder testPairing (fun _ => PMF.pure p13) m = (13 : ℝ≥0)⁻¹ :=
-    fun m => by simp [expectedInvOrder, p13, testPairing, ENNReal.toNNReal_inv, h13]
+  have hexp := tsum_pure_inv_order p13
   have hpiop := indistinguishableWithin_plonkPIOPVerifyGame_valid (F := fun _ => ZMod 13)
     (N := fun _ => 4) (fun _ => C) (fun _ => k) (fun _ => ω)
     (Within := fun _ (_ : Unit) P => P = plonkPIOPHonestProver (F := fun _ => ZMod 13)
@@ -287,12 +294,12 @@ example :
       subst hdesc
       exact ⟨hω, fun τ st hst => ⟨wK m p13, hsat, by
         subst hP; simpa [plonkKZGHonestProver] using hst⟩⟩⟩
-  refine ⟨plonkPIOPHonestStrategy_witness C k hω w, rfl, hexp 0, ?_, ?_⟩
+  refine ⟨plonkPIOPHonestStrategy_witness C k hω w, rfl, hexp, ?_, ?_⟩
   · simpa [ZMod.card] using hpiop
   · intro m r P hP
     refine (hkzg m r P hP).trans_eq ?_
     dsimp only
-    rw [hexp m]
+    rw [hexp, p13, div_eq_mul_inv]
     norm_num
 
 /-- Concrete `< 1` `Game` soundness, escape, and batch-collision bounds over `ZMod 37`
@@ -325,15 +332,10 @@ example :
         (fun _ => 12) (fun _ => 4) CK kK ωK) WithinKZG (fun _ _ => (31 : ℝ≥0) / 37) := by
   intro ω k C CK kK ωK WithinPIOP WithinKZG
   have hω : IsPrimitiveRoot ω 4 := isPrimitiveRoot_6_zmod37
-  have hinj : Function.Injective (tag (n := 4) k ω) := fun p q hpq => by
-    fin_cases p <;> fin_cases q <;> first | rfl | exact absurd hpq (by decide)
-  have h37 : (37 : ℝ≥0∞).toNNReal = 37 := by
-    rw [show (37 : ℝ≥0∞) = ((37 : ℝ≥0) : ℝ≥0∞) by norm_num, ENNReal.toNNReal_coe]
-  have hexp : ∀ m, expectedInvOrder testPairing (fun _ => PMF.pure p37) m = (37 : ℝ≥0)⁻¹ :=
-    fun m => by simp [expectedInvOrder, p37, testPairing, ENNReal.toNNReal_inv, h37]
+  have hexp := tsum_pure_inv_order p37
   have hpiop := succWithin_plonkPIOPSoundnessGame (F := fun _ => ZMod 37) (N := fun _ => 4)
     (fun _ => C) (fun _ => k) (fun _ => ω) (Within := WithinPIOP)
-    fun m _ P hP => ⟨hω, hinj, hP⟩
+    fun m _ P hP => ⟨hω, tag_inj_37, hP⟩
   have hbc := succWithin_plonkKZGBatchCollGame testPairing (fun _ => PMF.pure p37)
     (fun _ => 12) (fun _ => 4) CK kK ωK
     (Within := WithinKZG) fun m _ P hP desc hdesc τ st hst => (hP desc hdesc τ st hst).2.2.2
@@ -343,14 +345,14 @@ example :
       ⟨by decide, fun desc hdesc => by
         simp only [PMF.support_pure, Set.mem_singleton_iff] at hdesc
         subst hdesc
-        exact ⟨hω, hinj, fun τ st hst =>
+        exact ⟨hω, tag_inj_37, fun τ st hst =>
           ⟨(hP p37 (by simp) τ st hst).1, (hP p37 (by simp) τ st hst).2.2.1,
             (hP p37 (by simp) τ st hst).2.2.2⟩⟩⟩
   refine ⟨by simpa [ZMod.card] using hpiop, ?_, ?_⟩
   · intro m r P hP
-    exact (hbc m r P hP).trans_eq (by dsimp only; rw [hexp m]; norm_num)
+    exact (hbc m r P hP).trans_eq (by dsimp only; rw [hexp, div_eq_mul_inv]; norm_num [p37])
   · intro m r P hP
-    exact (hesc m r P hP).trans_eq (by dsimp only; rw [hexp m]; norm_num)
+    exact (hesc m r P hP).trans_eq (by dsimp only; rw [hexp, div_eq_mul_inv]; norm_num [p37])
 
 /-- Concrete KZG PLONK cheat decompositions over `ZMod 37` (`tSrs = 12`, `N = 4`). -/
 example :
@@ -379,78 +381,88 @@ example :
           Game.succProbability (plonkKZGExtractGame testPairing (fun _ => PMF.pure p37)
             (fun _ => 12) (fun _ => 4) CK kK ωK prover m) := by
   intro CK kK ωK prover m hP
-  have hω : IsPrimitiveRoot (6 : ZMod 37) 4 := isPrimitiveRoot_6_zmod37
-  have hinj : Function.Injective (tag (n := 4) ![1, 2, 3] (6 : ZMod 37)) := fun p q hpq => by
-    fin_cases p <;> fin_cases q <;> first | rfl | exact absurd hpq (by decide)
-  have h37 : (37 : ℝ≥0∞).toNNReal = 37 := by
-    rw [show (37 : ℝ≥0∞) = ((37 : ℝ≥0) : ℝ≥0∞) by norm_num, ENNReal.toNNReal_coe]
-  have hexp : expectedInvOrder testPairing (fun _ => PMF.pure p37) m = (37 : ℝ≥0)⁻¹ := by
-    simp [expectedInvOrder, p37, testPairing, ENNReal.toNNReal_inv, h37]
+  have hexp := tsum_pure_inv_order p37
   refine ⟨?_, ?_⟩
   · have hch := succProbability_plonkKZGCheatGame_le_add_extract_batchColl testPairing
       (fun _ => PMF.pure p37) (fun _ => 12) (fun _ => 4) CK kK ωK prover m (by decide)
       fun desc hdesc => by
         simp only [PMF.support_pure, Set.mem_singleton_iff] at hdesc
         subst hdesc
-        exact ⟨hω, hinj, hP⟩
+        exact ⟨isPrimitiveRoot_6_zmod37, tag_inj_37, hP⟩
     simpa only [hexp, div_eq_mul_inv, Nat.cast_ofNat] using hch.trans_eq (by
-      rw [hexp]; norm_num)
+      rw [hexp]; norm_num [p37])
   · exact succProbability_plonkKZGCheatGame_le_escape_add_extract testPairing
       (fun _ => PMF.pure p37) (fun _ => 12) (fun _ => 4) CK kK ωK prover m
 
-/-- Boundary vacuity at `n = 0`, small-field (`ZMod 5`, `n = 1`) PIOP sharpness refutations
-(`hinj`, `ha`, `ht`), and `Z`-degree sharpness over `ZMod 5` and `ZMod 7`. -/
+/-- Boundary vacuity at `n = 0`, non-vacuous (`ZMod 13`, `n = 1`, injective `k = ![1, 2, 4]`,
+refuting `9 / 13 < 12 / 13` / `1`) PIOP sharpness witnesses (`hinj`, `ha`, `ht`), and `Z`-degree
+sharpness over `ZMod 7` (`6 / 7 > 4 / 7`). -/
 example :
-    (∀ (C : PlonkCircuit (ZMod 5) 0) (w : PlonkWitness (ZMod 5) 0), PlonkSat C w) ∧
-    (¬ Game.SuccWithin (plonkPIOPSoundnessGame (F := fun _ => ZMod 5) (N := fun _ => 1)
+    let k13 : Fin 3 → ZMod 13 := ![1, 2, 4]
+    (∀ (C : PlonkCircuit (ZMod 13) 0) (w : PlonkWitness (ZMod 13) 0), PlonkSat C w) ∧
+    (¬ Game.SuccWithin (plonkPIOPSoundnessGame (F := fun _ => ZMod 13) (N := fun _ => 1)
         (fun _ => ⟨0, 0, 0, 0, 0, Equiv.swap (0, 0) (1, 0)⟩) (fun _ => 0) (fun _ => 1))
         (fun m (_ : Unit) P => P.prove m =
           PMF.pure ⟨C 1, 0, 0, fun _ _ => C 1, fun _ _ _ => 0⟩)
-        (fun _ _ => (3 : ℝ≥0) / 5)) ∧
-    (¬ Game.SuccWithin (plonkPIOPSoundnessGame (F := fun _ => ZMod 5) (N := fun _ => 1)
-        (fun _ => ⟨fun _ => 1, 0, 0, 0, 0, 1⟩) (fun _ => 0) (fun _ => 1))
-        (fun m (_ : Unit) P => P.prove m =
-          PMF.pure ⟨1 - (X - 1) ^ 4, 0, 0, fun _ _ => C 1, fun _ _ _ => 0⟩)
-        (fun _ _ => (3 : ℝ≥0) / 5)) ∧
-    (¬ Game.SuccWithin (plonkPIOPSoundnessGame (F := fun _ => ZMod 5) (N := fun _ => 1)
-        (fun _ => ⟨0, 0, 0, 0, fun _ => 1, 1⟩) (fun _ => 0) (fun _ => 1))
-        (fun m (_ : Unit) P => P.prove m =
-          PMF.pure ⟨0, 0, 0, fun _ _ => C 1, fun _ _ _ => (X - 1) ^ 3⟩)
-        (fun _ _ => (3 : ℝ≥0) / 5)) ∧
-    (((4 : ℝ≥0∞) / 5 ≤ (PMF.uniformOfFintype (ZMod 5)).toOuterMeasure
-        {ζ | plonkPIOPVerify (n := 1) ⟨0, 0, 0, 0, 0, 1⟩ 0 1 0 0 0 (2 - (X - 1) ^ 4) 0
-          ⟨0, 0, 1, ζ⟩ = true}) ∧
-      ((6 : ℝ≥0∞) / 7 ≤ (PMF.uniformOfFintype (ZMod 7)).toOuterMeasure
+        (fun _ _ => (9 : ℝ≥0) / 13)) ∧
+    (¬ Game.SuccWithin (plonkPIOPSoundnessGame (F := fun _ => ZMod 13) (N := fun _ => 1)
+        (fun _ => ⟨fun _ => 1, 0, 0, 0, 0, 1⟩) (fun _ => k13) (fun _ => 1))
+        (fun m (_ : Unit) P => IsPrimitiveRoot (1 : ZMod 13) 1 ∧
+          Function.Injective (tag (n := 1) k13 1) ∧
+          P.prove m = PMF.pure ⟨1 - (X - 1) ^ 12, 0, 0, fun _ _ => C 1,
+            fun β γ α => C α * plonkPermQuot k13 β γ⟩ ∧
+          ∀ st ∈ (P.prove m).support, st.b.natDegree ≤ 0 ∧ st.c.natDegree ≤ 0 ∧
+            (∀ β γ, (st.zStrat β γ).natDegree ≤ 0) ∧ (∀ β γ α, (st.tStrat β γ α).natDegree ≤ 3))
+        (fun _ _ => (9 : ℝ≥0) / 13)) ∧
+    (¬ Game.SuccWithin (plonkPIOPSoundnessGame (F := fun _ => ZMod 13) (N := fun _ => 1)
+        (fun _ => ⟨0, 0, 0, 0, fun _ => 1, 1⟩) (fun _ => k13) (fun _ => 1))
+        (fun m (_ : Unit) P => IsPrimitiveRoot (1 : ZMod 13) 1 ∧
+          Function.Injective (tag (n := 1) k13 1) ∧
+          P.prove m = PMF.pure ⟨0, 0, 0, fun _ _ => C 1,
+            fun β γ α => (X - 1) ^ 11 + C α * plonkPermQuot k13 β γ⟩ ∧
+          ∀ st ∈ (P.prove m).support, st.a.natDegree ≤ 0 ∧ st.b.natDegree ≤ 0 ∧
+            st.c.natDegree ≤ 0 ∧ (∀ β γ, (st.zStrat β γ).natDegree ≤ 0))
+        (fun _ _ => (9 : ℝ≥0) / 13)) ∧
+    ((6 : ℝ≥0∞) / 7 ≤ (PMF.uniformOfFintype (ZMod 7)).toOuterMeasure
         {ζ | plonkPIOPVerify (n := 1) ⟨0, 0, 0, 0, 0, 1⟩ 0 1 0 0 0 (2 - (X - 1) ^ 6) 0
-          ⟨0, 0, 1, ζ⟩ = true})) := by
+          ⟨0, 0, 1, ζ⟩ = true}) := by
+  intro k13
+  have hinj13 : Function.Injective (tag (n := 1) k13 (1 : ZMod 13)) := fun p q hpq => by
+    fin_cases p <;> fin_cases q <;> first | rfl | exact absurd hpq (by decide)
   refine ⟨fun _ _ => ⟨fun i => Fin.elim0 i, fun p => Fin.elim0 p.2⟩, ?_, ?_, ?_, ?_⟩
   · exact not_succWithin_plonkPIOPSoundnessGame_of_not_injective
-      (F := fun _ => ZMod 5) (N := fun _ => 1)
+      (F := fun _ => ZMod 13) (N := fun _ => 1)
       (fun _ => ⟨0, 0, 0, 0, 0, Equiv.swap (0, 0) (1, 0)⟩) (fun _ => 0) (fun _ => 1)
       (fun m (_ : Unit) P => P.prove m =
         PMF.pure ⟨C 1, 0, 0, fun _ _ => C 1, fun _ _ _ => 0⟩)
-      (fun _ _ => (3 : ℝ≥0) / 5)
+      (fun _ _ => (9 : ℝ≥0) / 13)
       ⟨fun _ => PMF.pure ⟨C 1, 0, 0, fun _ _ => C 1, fun _ _ _ => 0⟩⟩
       rfl rfl rfl rfl rfl (m₀ := 0) (r₀ := ()) rfl (by norm_num)
-  · exact not_succWithin_plonkPIOPSoundnessGame_of_degreeExceeded (q := fun _ => 5)
-      (N := fun _ => 1) (fun _ => ⟨fun _ => 1, 0, 0, 0, 0, 1⟩) (fun _ => 0) (fun _ => 1)
-      (fun m (_ : Unit) P => P.prove m =
-        PMF.pure ⟨1 - (X - 1) ^ 4, 0, 0, fun _ _ => C 1, fun _ _ _ => 0⟩)
-      (fun _ _ => (3 : ℝ≥0) / 5)
-      ⟨fun _ => PMF.pure ⟨1 - (X - 1) ^ 4, 0, 0, fun _ _ => C 1, fun _ _ _ => 0⟩⟩
-      rfl rfl rfl rfl rfl (m₀ := 0) (r₀ := ()) rfl (by norm_num)
-  · exact not_succWithin_plonkPIOPSoundnessGame_of_quotDegreeExceeded (q := fun _ => 5)
-      (N := fun _ => 1) (fun _ => ⟨0, 0, 0, 0, fun _ => 1, 1⟩) (fun _ => 0) (fun _ => 1)
-      (fun m (_ : Unit) P => P.prove m =
-        PMF.pure ⟨0, 0, 0, fun _ _ => C 1, fun _ _ _ => (X - 1) ^ 3⟩)
-      (fun _ _ => (3 : ℝ≥0) / 5)
-      ⟨fun _ => PMF.pure ⟨0, 0, 0, fun _ _ => C 1, fun _ _ _ => (X - 1) ^ 3⟩⟩
-      rfl rfl rfl rfl rfl (m₀ := 0) (r₀ := ()) rfl (by norm_num)
-  · exact ⟨by simpa using (toOuterMeasure_plonkQuot_Z_degree_sharp 5).2,
-      by simpa using (toOuterMeasure_plonkQuot_Z_degree_sharp 7).2⟩
+  · refine not_succWithin_plonkPIOPSoundnessGame_of_degreeExceeded (q := fun _ => 13)
+      (N := fun _ => 1) (fun _ => ⟨fun _ => 1, 0, 0, 0, 0, 1⟩) (fun _ => k13) (fun _ => 1)
+      _ (fun _ _ => (9 : ℝ≥0) / 13)
+      ⟨fun _ => PMF.pure ⟨1 - (X - 1) ^ 12, 0, 0, fun _ _ => C 1,
+        fun β γ α => C α * plonkPermQuot k13 β γ⟩⟩
+      rfl rfl rfl rfl (m₀ := 0) (r₀ := ())
+      ⟨IsPrimitiveRoot.one, hinj13, rfl, fun st hst => ?_⟩ (by norm_num)
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hst
+    subst hst
+    exact ⟨by simp, by simp, fun _ _ => by simp, fun β γ α =>
+      (natDegree_C_mul_le _ _).trans ((natDegree_plonkPermQuot_le k13 β γ).trans (by decide))⟩
+  · refine not_succWithin_plonkPIOPSoundnessGame_of_quotDegreeExceeded (q := fun _ => 13)
+      (N := fun _ => 1) (fun _ => ⟨0, 0, 0, 0, fun _ => 1, 1⟩) (fun _ => k13) (fun _ => 1)
+      _ (fun _ _ => (9 : ℝ≥0) / 13)
+      ⟨fun _ => PMF.pure ⟨0, 0, 0, fun _ _ => C 1,
+        fun β γ α => (X - 1) ^ 11 + C α * plonkPermQuot k13 β γ⟩⟩
+      rfl rfl rfl rfl (m₀ := 0) (r₀ := ())
+      ⟨IsPrimitiveRoot.one, hinj13, rfl, fun st hst => ?_⟩ (by norm_num)
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hst
+    subst hst
+    exact ⟨by simp, by simp, by simp, fun _ _ => by simp⟩
+  · simpa using (toOuterMeasure_plonkQuot_Z_degree_sharp 7).2
 
 /-- Concrete `ZMod 13` (`N = 1, ω = 1`) KZG sharpness refutations (`3 * n ≤ tSrs` via `tSrs = 2`,
-and `CommitBeforeBatch`) and shifted-trapdoor extraction non-vacuity (`12 / 13 ≤ Pr[Extract]`). -/
+and `CommitBeforeBatch`). -/
 example :
     let setup : ℕ → PMF PrimeDesc := fun _ => PMF.pure p13
     let C : ∀ (_ : ℕ) (desc : PrimeDesc), PlonkCircuit (ZMod (testPairing.G₀.order desc)) 1 :=
@@ -521,8 +533,9 @@ example :
     rfl (by decide) rfl (fun _ => rfl)
   simpa [p13, testPairing, plonkKZGExtractGame] using he
 
-/-- Non-vacuous asymptotic recovery (`indistinguishable_plonkPIOPSoundnessGame` and
-`indistinguishable_plonkKZGEscapeGame`) for `N m = m + 1` over exponential prime families. -/
+/-- Asymptotic recovery (`indistinguishable_plonkPIOPSoundnessGame` and
+`indistinguishable_plonkKZGEscapeGame`) for `N m = m + 1` under supplied exponential
+prime/group/root/tag families and an abstract admissible prover class. -/
 example (q : ℕ → ℕ) [∀ m, Fact (Nat.Prime (q m))] (hq : ∀ m, 2 ^ m ≤ q m)
     (C : ∀ m, PlonkCircuit (ZMod (q m)) (m + 1)) (k : ∀ m, Fin 3 → ZMod (q m))
     (ω : ∀ m, ZMod (q m)) (hω : ∀ m, IsPrimitiveRoot (ω m) (m + 1))
@@ -546,49 +559,36 @@ example (q : ℕ → ℕ) [∀ m, Fact (Nat.Prime (q m))] (hq : ∀ m, 2 ^ m ≤
         ∀ st ∈ (prov.prove m desc (KZGSRS.setup P desc (3 * (m + 1)) τ)).support,
           st.WithinDegree ∧ st.FaithfulCommitments (KZGSRS.setup P desc (3 * (m + 1)) τ) ∧
             st.CommitBeforeBatch) := by
-  have hneg_of : ∀ {ε : ℕ → ℝ≥0}, (∀ m, ε m ≤ ((2 : ℝ≥0)⁻¹) ^ m) → Negligible ε := by
-    intro ε hle d
-    exact tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds
-      (negligible_geometric (ratio := (2 : ℝ≥0)⁻¹) (by norm_num) d)
-      (fun _ => zero_le) (fun m => mul_le_mul_of_nonneg_left (hle m) zero_le)
-  have hF : Negligible (fun m => ((Fintype.card (ZMod (q m)) : ℝ≥0))⁻¹) := hneg_of fun m => by
-    rw [ZMod.card, inv_pow]
-    exact inv_anti₀ (by positivity) (by exact_mod_cast hq m)
-  have hinv : Negligible (expectedInvOrder P setup) := hneg_of fun m => by
-    rw [expectedInvOrder, inv_pow]
-    have hts : (∑' desc, (setup m) desc * ((P.G₀.order desc : ℝ≥0∞))⁻¹) ≤
-        ((((2 : ℝ≥0) ^ m : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-      have hts1 : (∑' desc, (setup m) desc * ((P.G₀.order desc : ℝ≥0∞))⁻¹) ≤
-          ∑' desc, (setup m) desc * ((((2 : ℝ≥0) ^ m : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-        refine tsum_le_tsum fun desc => ?_
+  have hgeom : Negligible (fun m => ((2 : ℝ≥0)⁻¹) ^ m) :=
+    negligible_geometric (ratio := (2 : ℝ≥0)⁻¹) (by norm_num)
+  have hF : Negligible (fun m => ((Fintype.card (ZMod (q m)) : ℝ≥0))⁻¹) :=
+    negligible_of_le hgeom fun m => by
+      rw [ZMod.card, inv_pow]
+      exact inv_anti₀ (by positivity) (by exact_mod_cast hq m)
+  have hinv : Negligible (fun m =>
+      (∑' desc : P.G₀.Desc, (setup m) desc * (P.G₀.order desc : ℝ≥0∞)⁻¹).toNNReal) :=
+    negligible_of_le hgeom fun m => by
+      rw [inv_pow]
+      have hts : (∑' desc, (setup m) desc * ((P.G₀.order desc : ℝ≥0∞))⁻¹) ≤
+          ((((2 : ℝ≥0) ^ m : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
+        refine (tsum_le_tsum fun desc => ?_).trans_eq
+            (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe (setup m), one_mul])
         by_cases hmem : desc ∈ (setup m).support
         · gcongr
-          rw [ENNReal.coe_inv (by positivity), ENNReal.inv_le_inv]
+          rw [ENNReal.coe_inv (pow_ne_zero m (by norm_num)), ENNReal.inv_le_inv]
           push_cast
           exact_mod_cast hord m desc hmem
         · rw [PMF.mem_support_iff, not_not] at hmem
           simp [hmem]
-      refine hts1.trans_eq ?_
-      rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-    calc
-      (∑' desc, (setup m) desc * ((P.G₀.order desc : ℝ≥0∞))⁻¹).toNNReal
-        ≤ ((((2 : ℝ≥0) ^ m : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞).toNNReal :=
-          ENNReal.toNNReal_mono ENNReal.coe_ne_top hts
-      _ = ((2 : ℝ≥0) ^ m)⁻¹ := ENNReal.toNNReal_coe _
+      exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top hts).trans_eq (ENNReal.toNNReal_coe _)
   refine ⟨?_, ?_⟩
   · exact indistinguishable_plonkPIOPSoundnessGame (F := fun m => ZMod (q m))
-      (N := fun m => m + 1) C k ω (Within := fun m (_ : Unit) prov =>
-        ∀ st ∈ (prov.prove m).support, st.WithinDegree)
-      (fun _ => True)
-      (fun m _ _ h => ⟨hω m, hinj m, h⟩)
-      (fun _ h => ⟨fun _ => (), trivial, fun m => h m⟩)
+      (N := fun m => m + 1) C k ω
+      (fun _ h => Filter.Eventually.of_forall fun m => ⟨hω m, hinj m, h m⟩)
       (by fun_prop) hF
   · exact indistinguishable_plonkKZGEscapeGame P setup (fun m => 3 * (m + 1)) (fun m => m + 1)
-      CK kK ωK (Within := fun m (_ : Unit) prov =>
-        ∀ desc τ, ∀ st ∈ (prov.prove m desc (KZGSRS.setup P desc (3 * (m + 1)) τ)).support,
-          st.WithinDegree ∧ st.FaithfulCommitments (KZGSRS.setup P desc (3 * (m + 1)) τ) ∧
-            st.CommitBeforeBatch)
-      (fun _ => True)
-      (fun m _ _ h => ⟨le_rfl, fun desc hdesc => ⟨hωK m desc hdesc, hinjK m desc hdesc, h desc⟩⟩)
-      (fun _ h => ⟨fun _ => (), trivial, fun m desc τ => h m desc τ⟩)
+      CK kK ωK
+      (fun _ h => Filter.Eventually.of_forall fun m =>
+        ⟨le_rfl, fun desc hdesc =>
+          ⟨hωK m desc hdesc, hinjK m desc hdesc, fun τ st hst => h m desc τ st hst⟩⟩)
       (by fun_prop) hinv
