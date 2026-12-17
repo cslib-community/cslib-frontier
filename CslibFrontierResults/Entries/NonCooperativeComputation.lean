@@ -26,6 +26,7 @@ register_result "resilient-correlated-equilibrium-separations" where
       locator := "Section 8.4.1, printed p. 192, paragraph on k-resiliency" }
   ]
   theorems := [
+    expectedPayoff_evenParityUniformCoop_parityElectionGame,
     evenParityUniformCoop_isExAnte2ResilientCE,
     not_exists_isInterim2ResilientCE_parityElectionGame,
     none_isInterim2ResilientCE_safeParityElectionGame,
@@ -33,22 +34,36 @@ register_result "resilient-correlated-equilibrium-separations" where
     evenParityUniformSomeCoop_isExAnte2ResilientCE_safeParityElectionGame
   ]
   review := .recorded
-  reviewNote := "Updated to standard ADGH / Dodis–Rabin strict-all-gain k-resilience \
-    (¬ ∀ i ∈ C, honest i < dev i) with pre-mediation shared randomness built into \
-    ExAnteCoalitionDev and InterimCoalitionDev, replacing the earlier strong-uniform (∀ i ∈ C) \
-    parityAntiCoordGame witnesses."
+  reviewNote := "Updated to standard strict-all-gain k-resilience (¬ ∀ i ∈ C, honest i < dev i) \
+    with pre-mediation shared randomness built into ExAnteCoalitionDev and InterimCoalitionDev, \
+    and library-original 3-player 8-action parity-election witnesses (parityElectionGame and \
+    safeParityElectionGame) replacing the earlier strong-uniform parityAntiCoordGame witnesses; \
+    these updated definitions and witnesses await a fresh outside-fleet primary-source check \
+    against Dodis–Rabin (2007, §8.4.1) and Abraham–Dolev–Gonen–Halpern (2006)."
   scope := "Formalizes standard strict-all-gain k-resilience (no nonempty coalition of size at \
     most k can strictly improve every member) with pre-mediation shared randomness built into both \
     ExAnteCoalitionDev and InterimCoalitionDev (where ex-ante deviations sample correlated local \
     switching rules without sharing recommendations, and interim deviations observe pooled \
-    recommendations). Supplies three-player complete-information witnesses on coalitions of size \
-    at most two: in the parity-election game parityElectionGame, the even-parity cooperation \
-    distribution evenParityUniformCoop is a standard 2-resilient ex-ante CE paying 1 to every \
-    player (bounding every pair's expected payoff sum by 2 even under shared randomness) while no \
-    mediator is a standard 2-resilient interim CE; in the opt-out game safeParityElectionGame, \
-    all-none is a standard 2-resilient interim CE, every standard 2-resilient interim CE pays 0 \
-    to every player, and lifting evenParityUniformCoop yields a standard 2-resilient ex-ante CE \
-    paying 1 > 0 to every player."
+    recommendations). Realizes the existence separation discussed in Dodis–Rabin (2007, Section \
+    8.4.1, p. 192) via library-original three-player eight-action complete-information witnesses \
+    on coalitions of size at most two: in parityElectionGame, the even-parity cooperation \
+    distribution evenParityUniformCoop is a standard 2-resilient ex-ante CE \
+    (evenParityUniformCoop_isExAnte2ResilientCE, proved via an internal pair-sum ≤ 2 bound) \
+    paying 1 to every player (expectedPayoff_evenParityUniformCoop_parityElectionGame) while no \
+    mediator is a standard 2-resilient interim CE \
+    (not_exists_isInterim2ResilientCE_parityElectionGame); in the opt-out extension \
+    safeParityElectionGame, all-none is a standard 2-resilient interim CE \
+    (none_isInterim2ResilientCE_safeParityElectionGame), every standard 2-resilient interim CE \
+    pays 0 to every player \
+    (expectedPayoff_eq_zero_of_isInterim2ResilientCE_safeParityElectionGame), and lifting \
+    evenParityUniformCoop yields a standard 2-resilient ex-ante CE paying 1 > 0 to every player \
+    (evenParityUniformSomeCoop_isExAnte2ResilientCE_safeParityElectionGame). Model boundaries: \
+    (1) Mediator is a canonical direct action-recommending mediator \
+    (∀ i, Option (T i)) → PMF (∀ i, S i); (2) equilibrium inequalities compare ex-ante expected \
+    payoffs G.expectedPayoff (rather than per-recommendation conditional payoffs); (3) resilience \
+    uses the strict-all-gain quantifier rather than Pareto-strong deviations; and (4) for general \
+    type spaces T, ExAnteCoalitionDev permits pre-mediation pooling of t|_C (which coincides with \
+    non-pooling on these complete-information witnesses since T = fun _ => Unit)."
 
 register_result "ce-minmax-payoff-lower-bound" where
   title := "Correlated equilibrium conditional payoff min-max lower bound"

@@ -41,14 +41,13 @@ and `Cslib.GameTheory.RationalCrypto.IsNCC` / `IsKNCC` (Theorem 8.6 and `k-NCC`)
    - unfolds `ExAnteCoalitionDev.pure`, `ExAnteCoalitionDev.toInterim`,
      `Mediator.exAnteDeviateKernel`, `Mediator.interimDeviateKernel`, `evenParityUniform`, and
      `sum_evenParityUniform_mul`;
-   - separates standard strict-all-gain `2`-resilience (`IsInterimKResilientCE 2`,
-     `IsExAnteKResilientCE 2`, `IsKResilientBayesianNash 2`) from the stronger uniform `∀ i ∈ C`
-     variants (`IsStrongUniformExAnteKResilientCE 2`, `IsStrongUniformKResilientBayesianNash 2`)
-     via concrete self-sacrificing pair deviations both in a 2-player strict pure Nash equilibrium
-     and in `parityElectionGame` on `evenParityUniformCoop`;
+   - verifies that standard strict-all-gain `2`-resilience (`IsInterimKResilientCE 2`,
+     `IsExAnteKResilientCE 2`, `IsKResilientBayesianNash 2`) permits self-sacrificing pair
+     deviations (where one member strictly gains while the other strictly loses), both in a
+     2-player strict pure Nash equilibrium and in `parityElectionGame` on `evenParityUniformCoop`;
    - exhibits a 2-player game where `(false, false)` resists every pure pair deviation yet fails
-     both `IsExAnteKResilientCE 2` and `IsKResilientBayesianNash 2` under a 50/50 pre-mediation
-     shared-randomness mixture.
+     both `IsExAnteKResilientCE 2` and `IsKResilientBayesianNash 2` under a 50/50 randomized pair
+     deviation (separating randomized from pure pair deviations).
 -/
 
 public section
@@ -355,9 +354,10 @@ example :
     (Mediator.ofDist (PMF.pure fun _ : Fin 2 => false)).exAnteDeviateKernel
         {0} dev (fun _ => ()) (fun j => j = 0) = 1 := by
   dsimp only
-  rw [Mediator.exAnteDeviateKernel_pure]
-  simp only [Mediator.pureExAnteKernel, Mediator.pureInterimKernel, PureExAnteDev.toInterim,
-    Mediator.ofDist, PMF.pure_map, Bool.not_false, PMF.pure_apply]
+  simp only [Mediator.exAnteDeviateKernel, Mediator.interimDeviateKernel,
+    ExAnteCoalitionDev.toInterim, ExAnteCoalitionDev.pure, Mediator.pureInterimKernel,
+    PureExAnteDev.toInterim, Mediator.ofDist, PMF.pure_map, PMF.pure_bind, Bool.not_false,
+    PMF.pure_apply]
   have hpat : patchCoalition ({0} : Finset (Fin 2)) (fun _ => true) (fun _ => false) =
       fun j : Fin 2 => decide (j = 0) := by
     ext j
@@ -381,13 +381,34 @@ example :
     simp only [Fintype.sum_prod_type, Fintype.sum_bool]
     norm_num
 
-/-- **Separation of standard vs. strong uniform `2`-resilience (self-sacrificing deviation)**:
-in a 2-player game where `(false, false)` gives `(0, 0)`, `(false, true)` gives `(1, -10)`,
-`(true, false)` gives `(-10, 1)`, and `(true, true)` gives `(-9, -9)`, the profile `(false, false)`
-is a strict pure Nash equilibrium, a standard `2`-resilient interim CE (and hence ex-ante CE), and
-a standard `2`-resilient Bayesian Nash equilibrium, yet fails BOTH strong uniform
-`IsStrongUniformExAnteKResilientCE 2` and `IsStrongUniformKResilientBayesianNash 2` when player `1`
-sacrifices `-10 < 0` so player `0` strictly gains `1 > 0`. -/
+private theorem expectedPayoff_pureFalse_med (G : PayoffGame (Fin 2) (fun _ => Bool)) (i : Fin 2) :
+    (Game.ofPayoffGame G).expectedPayoff
+        (Mediator.ofDist (PMF.pure fun _ : Fin 2 => false)).honestKernel i =
+      G.payoff i (fun _ => false) := by
+  rw [Game.ofPayoffGame_expectedPayoff, Mediator.ofDist_honestKernel,
+    PMF.sum_pure_toReal_mul (Finset.mem_univ _)]
+
+private theorem expectedPayoff_pureFalse_bn (G : PayoffGame (Fin 2) (fun _ => Bool)) (i : Fin 2) :
+    (Game.ofPayoffGame G).expectedPayoff
+        (behavioralKernel (pureProfileToBehavioral fun _ (_ : Unit) => false)) i =
+      G.payoff i (fun _ => false) := by
+  rw [show behavioralKernel (pureProfileToBehavioral fun _ (_ : Unit) => false) =
+      fun _ => PMF.pure fun _ : Fin 2 => false from
+    funext fun t => behavioralKernel_pureProfile (fun _ _ => false) t,
+    Game.ofPayoffGame_expectedPayoff, PMF.sum_pure_toReal_mul (Finset.mem_univ _)]
+
+private theorem patchCoalition_univ_fin2
+    (f : ∀ _ : (Finset.univ : Finset (Fin 2)), Bool) (s : Fin 2 → Bool) :
+    patchCoalition (Finset.univ : Finset (Fin 2)) f s = fun j => f ⟨j, Finset.mem_univ j⟩ := by
+  ext j
+  simp [patchCoalition]
+
+/-- **Self-sacrificing pair deviations under standard `2`-resilience**: in a 2-player game where
+`(false, false)` gives `(0, 0)`, `(false, true)` gives `(1, -10)`, `(true, false)` gives
+`(-10, 1)`, and `(true, true)` gives `(-9, -9)`, the profile `(false, false)` is a strict pure
+Nash equilibrium, a standard `2`-resilient interim CE, and a standard `2`-resilient Bayesian Nash
+equilibrium, even though a self-sacrificing pair deviation `(false, true)` gives player `0`
+strictly more (`1 > 0`) while player `1` strictly loses (`-10 < 0`). -/
 example :
     let G : PayoffGame (Fin 2) (fun _ => Bool) :=
       { payoff i s :=
@@ -397,41 +418,38 @@ example :
           | true, false => if i = 0 then -10 else 1
           | true, true => -9 }
     let β : ∀ _ : Fin 2, Unit → PMF Bool := pureProfileToBehavioral fun _ _ => false
+    let dev : ExAnteCoalitionDev (fun _ : Fin 2 => Unit) (fun _ => Bool) Finset.univ :=
+      ExAnteCoalitionDev.pure (fun _ _ => some ()) (fun _ j _ => decide (j.val = 1))
+    let δC : (∀ _ : (Finset.univ : Finset (Fin 2)), Unit) →
+        PMF (∀ _ : (Finset.univ : Finset (Fin 2)), Bool) :=
+      fun _ => PMF.pure fun j => decide (j.val = 1)
     G.IsStrictPureNash (fun _ => false) ∧
     (Game.ofPayoffGame G).IsInterimKResilientCE 2
       (Mediator.ofDist (PMF.pure fun _ => false)) ∧
-    ¬ (Game.ofPayoffGame G).IsStrongUniformExAnteKResilientCE 2
-      (Mediator.ofDist (PMF.pure fun _ => false)) ∧
     (Game.ofPayoffGame G).IsKResilientBayesianNash 2 β ∧
-    ¬ (Game.ofPayoffGame G).IsStrongUniformKResilientBayesianNash 2 β := by
-  intro G β
+    (Game.ofPayoffGame G).expectedPayoff
+      ((Mediator.ofDist (PMF.pure fun _ => false)).exAnteDeviateKernel Finset.univ dev) 0 = 1 ∧
+    (Game.ofPayoffGame G).expectedPayoff (coalitionKernel β Finset.univ δC) 0 = 1 := by
+  intro G β dev δC
   have hstrict : G.IsStrictPureNash (fun _ => false) := by
     intro i a hne
     fin_cases i <;> cases a <;> simp_all [G, Function.update]
-  have hsum_nonpos (s : Fin 2 → Bool) : G.payoff 0 s + G.payoff 1 s ≤ 0 := by
-    cases h0 : s 0 <;> cases h1 : s 1 <;> simp [G, h0, h1]
-  have hhonest_med (i : Fin 2) :
-      (Game.ofPayoffGame G).expectedPayoff
-        (Mediator.ofDist (PMF.pure fun _ : Fin 2 => false)).honestKernel i = 0 := by
-    rw [Game.ofPayoffGame_expectedPayoff, Mediator.ofDist_honestKernel,
-      PMF.sum_pure_toReal_mul (Finset.mem_univ _)]
-  have hbeh : behavioralKernel β = fun _ => PMF.pure fun _ : Fin 2 => false :=
-    funext fun t => behavioralKernel_pureProfile (fun _ _ => false) t
-  have hhonest_bn (i : Fin 2) :
-      (Game.ofPayoffGame G).expectedPayoff (behavioralKernel β) i = 0 := by
-    rw [hbeh, Game.ofPayoffGame_expectedPayoff, PMF.sum_pure_toReal_mul (Finset.mem_univ _)]
   have hpair_nonpos (K : (Fin 2 → Unit) → PMF (Fin 2 → Bool)) :
       (Game.ofPayoffGame G).expectedPayoff K 0 + (Game.ofPayoffGame G).expectedPayoff K 1 ≤ 0 := by
     rw [Game.ofPayoffGame_expectedPayoff, Game.ofPayoffGame_expectedPayoff,
       ← Finset.sum_add_distrib]
     refine Finset.sum_nonpos fun s _ => ?_
     rw [← mul_add]
-    exact mul_nonpos_of_nonneg_of_nonpos ENNReal.toReal_nonneg (hsum_nonpos s)
+    exact mul_nonpos_of_nonneg_of_nonpos ENNReal.toReal_nonneg
+      (by cases h0 : s 0 <;> cases h1 : s 1 <;> simp [G, h0, h1])
+  have hpair_refute {K : (Fin 2 → Unit) → PMF (Fin 2 → Bool)}
+      (h : ∀ i ∈ (Finset.univ : Finset (Fin 2)), 0 < (Game.ofPayoffGame G).expectedPayoff K i) :
+      False :=
+    (hpair_nonpos K).not_gt (add_pos (h 0 (Finset.mem_univ _)) (h 1 (Finset.mem_univ _)))
   have hsimp : toStdSimplex (PMF.pure fun _ : Fin 2 => false) =
       Convexity.StdSimplex.single (fun _ : Fin 2 => false) := by
     ext s
-    by_cases hs : s = fun _ => false <;>
-      simp [hs, Convexity.StdSimplex.weights_single]
+    by_cases hs : s = fun _ => false <;> simp [hs, Convexity.StdSimplex.weights_single]
   have hce1 : (Game.ofPayoffGame G).IsInterimKResilientCE 1
       (Mediator.ofDist (PMF.pure fun _ => false)) := by
     rw [Game.ofPayoffGame_isInterimKResilientCE_one_iff, hsimp]
@@ -440,97 +458,66 @@ example :
     rw [Game.isKResilientBayesianNash_one_iff,
       Game.ofPayoffGame_isBayesianNash_pure_iff_isPureNash]
     exact hstrict.isPureNash
-  refine ⟨hstrict, ?_, ?_, ?_, ?_⟩
-  · intro C hCne hC dev hall
-    have hcard : C.card = 1 ∨ C.card = 2 := by
-      have hpos := Finset.card_pos.mpr hCne; omega
-    rcases hcard with h1 | h2
-    · exact hce1 C hCne (by omega) dev hall
-    · have hCeq : C = Finset.univ := Finset.eq_univ_of_card C (by simpa using h2)
-      subst hCeq
-      have h0 := hall 0 (Finset.mem_univ _)
-      have h1 := hall 1 (Finset.mem_univ _)
-      rw [hhonest_med 0] at h0
-      rw [hhonest_med 1] at h1
-      linarith [hpair_nonpos ((Mediator.ofDist (PMF.pure fun _ => false)).interimDeviateKernel
-        Finset.univ dev)]
-  · intro hsu
-    let dev : ExAnteCoalitionDev (fun _ : Fin 2 => Unit) (fun _ => Bool) Finset.univ :=
-      ExAnteCoalitionDev.pure (fun _ _ => some ()) (fun _ j _ => decide (j.val = 1))
-    have hle := hsu (Finset.univ : Finset (Fin 2)) (by simp) dev 0 (Finset.mem_univ _)
-    rw [hhonest_med 0, Game.ofPayoffGame_expectedPayoff, Mediator.exAnteDeviateKernel_pure,
-      Mediator.pureExAnteKernel, Mediator.sum_pureInterimKernel_mul] at hle
-    simp only [Mediator.ofDist, PureExAnteDev.toInterim] at hle
-    rw [PMF.sum_pure_toReal_mul (Finset.mem_univ _)] at hle
-    have hpat : patchCoalition (Finset.univ : Finset (Fin 2))
-        (fun j => decide (j.val = 1)) (fun _ => false) = fun j => decide (j = 1) := by
-      ext j; simp [patchCoalition]
-    rw [hpat] at hle
-    norm_num [G] at hle
-  · intro C hCne hC δC hall
-    have hcard : C.card = 1 ∨ C.card = 2 := by
-      have hpos := Finset.card_pos.mpr hCne; omega
-    rcases hcard with h1 | h2
-    · exact hbn1 C hCne (by omega) δC hall
-    · have hCeq : C = Finset.univ := Finset.eq_univ_of_card C (by simpa using h2)
-      subst hCeq
-      have h0 := hall 0 (Finset.mem_univ _)
-      have h1 := hall 1 (Finset.mem_univ _)
-      rw [hhonest_bn 0] at h0
-      rw [hhonest_bn 1] at h1
-      linarith [hpair_nonpos (coalitionKernel β Finset.univ δC)]
-  · intro hsu
-    let δC : (∀ _ : (Finset.univ : Finset (Fin 2)), Unit) →
-        PMF (∀ _ : (Finset.univ : Finset (Fin 2)), Bool) :=
-      fun _ => PMF.pure fun j => decide (j.val = 1)
-    have hle := hsu (Finset.univ : Finset (Fin 2)) (by simp) δC 0 (Finset.mem_univ _)
-    rw [hhonest_bn 0, Game.ofPayoffGame_expectedPayoff, sum_coalitionKernel_mul, hbeh] at hle
-    simp only [δC] at hle
-    rw [PMF.sum_pure_toReal_mul (Finset.mem_univ _),
-      PMF.sum_pure_toReal_mul (Finset.mem_univ _)] at hle
-    have hpat : patchCoalition (Finset.univ : Finset (Fin 2))
-        (fun j => decide (j.val = 1)) (fun _ => false) = fun j => decide (j = 1) := by
-      ext j; simp [patchCoalition]
-    rw [hpat] at hle
-    norm_num [G] at hle
+  refine ⟨hstrict, fun C hCne hC d hall => ?_, fun C hCne hC d hall => ?_, ?_, ?_⟩
+  · have hpos := Finset.card_pos.mpr hCne
+    rcases (show C.card = 1 ∨ C.card = 2 by omega) with h1 | h2
+    · exact hce1 C hCne (by omega) d hall
+    · obtain rfl : C = Finset.univ := Finset.eq_univ_of_card C (by simpa using h2)
+      exact hpair_refute fun i hi => by simpa [expectedPayoff_pureFalse_med, G] using hall i hi
+  · have hpos := Finset.card_pos.mpr hCne
+    rcases (show C.card = 1 ∨ C.card = 2 by omega) with h1 | h2
+    · exact hbn1 C hCne (by omega) d hall
+    · obtain rfl : C = Finset.univ := Finset.eq_univ_of_card C (by simpa using h2)
+      exact hpair_refute fun i hi => by simpa [β, expectedPayoff_pureFalse_bn, G] using hall i hi
+  · rw [Game.ofPayoffGame_expectedPayoff, Mediator.exAnteDeviateKernel_pure,
+      Mediator.pureExAnteKernel, Mediator.sum_pureInterimKernel_mul]
+    simp only [Mediator.ofDist, PureExAnteDev.toInterim]
+    rw [PMF.sum_pure_toReal_mul (Finset.mem_univ _), patchCoalition_univ_fin2]
+    norm_num [G]
+  · rw [Game.ofPayoffGame_expectedPayoff, sum_coalitionKernel_mul,
+      show behavioralKernel β = fun _ => PMF.pure fun _ : Fin 2 => false from
+        funext fun t => behavioralKernel_pureProfile (fun _ _ => false) t]
+    simp only [δC]
+    rw [PMF.sum_pure_toReal_mul (Finset.mem_univ _), PMF.sum_pure_toReal_mul (Finset.mem_univ _),
+      patchCoalition_univ_fin2]
+    norm_num [G]
 
-/-- **Separation on `parityElectionGame`**: `evenParityUniformCoop` is a standard `2`-resilient
-ex-ante CE, yet fails strong uniform `IsStrongUniformExAnteKResilientCE 2` when `{0, 1}` both play
-`.elect 0 false` (player `0` gains `3 / 2 > 1` while player `1` sacrifices `0 < 1`). -/
+/-- **Self-sacrificing pair deviation on `parityElectionGame`**: `evenParityUniformCoop` is a
+standard `2`-resilient ex-ante CE paying `1` to every player, even though when `{0, 1}` both play
+`.elect 0 false` player `0` strictly gains (`3 / 2 > 1`) while player `1` sacrifices (`0 < 1`). -/
 example :
+    let dev : ExAnteCoalitionDev (fun _ : Fin 3 => Unit) (fun _ => ParityElectionAction) {0, 1} :=
+      ExAnteCoalitionDev.pure (fun _ _ => some ()) (fun _ _ _ => .elect 0 false)
     (Game.ofPayoffGame parityElectionGame).IsExAnteKResilientCE 2
       (Mediator.ofDist evenParityUniformCoop) ∧
-    ¬ (Game.ofPayoffGame parityElectionGame).IsStrongUniformExAnteKResilientCE 2
-      (Mediator.ofDist evenParityUniformCoop) := by
-  refine ⟨evenParityUniformCoop_isExAnte2ResilientCE, fun hsu => ?_⟩
-  let C : Finset (Fin 3) := {0, 1}
-  let dev : ExAnteCoalitionDev (fun _ : Fin 3 => Unit) (fun _ => ParityElectionAction) C :=
-    ExAnteCoalitionDev.pure (fun _ _ => some ()) (fun _ _ _ => .elect 0 false)
-  have hle := hsu C (by decide) dev 0 (Finset.mem_insert_self _ _)
-  rw [expectedPayoff_evenParityUniformCoop_parityElectionGame 0,
-    Game.ofPayoffGame_expectedPayoff, Mediator.exAnteDeviateKernel_pure, Mediator.pureExAnteKernel,
-    Mediator.sum_pureInterimKernel_mul] at hle
+    (Game.ofPayoffGame parityElectionGame).expectedPayoff
+      ((Mediator.ofDist evenParityUniformCoop).exAnteDeviateKernel {0, 1} dev) 0 = 3 / 2 := by
+  intro dev
+  refine ⟨evenParityUniformCoop_isExAnte2ResilientCE, ?_⟩
+  rw [Game.ofPayoffGame_expectedPayoff, Mediator.exAnteDeviateKernel_pure,
+    Mediator.pureExAnteKernel, Mediator.sum_pureInterimKernel_mul]
   simp only [Mediator.ofDist, evenParityUniformCoop, PMF.sum_map_mul, sum_evenParityUniform_mul,
-    PureExAnteDev.toInterim] at hle
+    PureExAnteDev.toInterim]
   have hval (a : Fin 3 → Bool) :
       parityElectionGame.payoff 0
-          (patchCoalition C (fun _ => .elect 0 false) fun j => .coop (a j)) =
+          (patchCoalition ({0, 1} : Finset (Fin 3)) (fun _ => .elect 0 false)
+            fun j => .coop (a j)) =
         if a 2 = false then (3 : ℝ) else 0 := by
-    have hpat : patchCoalition C (fun _ => ParityElectionAction.elect 0 false)
+    have hpat : patchCoalition ({0, 1} : Finset (Fin 3))
+        (fun _ => ParityElectionAction.elect 0 false)
         (fun j => ParityElectionAction.coop (a j)) =
         fun j : Fin 3 =>
           if j = 2 then ParityElectionAction.coop (a 2)
           else ParityElectionAction.elect 0 false := by
       funext j
-      fin_cases j <;> simp [C, patchCoalition]
+      fin_cases j <;> simp [patchCoalition]
     rw [hpat]
     cases a 2
     · have hw : isElectionWinner
           (fun j : Fin 3 => if j = 2 then ParityElectionAction.coop false
             else ParityElectionAction.elect 0 false) 0 = true := by
         rw [isElectionWinner, decide_eq_true_eq]
-        exact ⟨2, by decide, fun m hm => by
-          fin_cases m <;> simp_all [ParityElectionAction.bit]⟩
+        exact ⟨2, by decide, fun m hm => by fin_cases m <;> simp_all [ParityElectionAction.bit]⟩
       simp [parityElectionGame, hw]
     · have hw : isElectionWinner
           (fun j : Fin 3 => if j = 2 then ParityElectionAction.coop true
@@ -544,18 +531,20 @@ example :
           simp [ParityElectionAction.bit] at h0
       have hc : isEvenCoop
           (fun j : Fin 3 => if j = 2 then ParityElectionAction.coop true
-            else ParityElectionAction.elect 0 false) = false := by
-        decide
+            else ParityElectionAction.elect 0 false) = false := by decide
       simp [parityElectionGame, hw, hc]
-  simp_rw [hval] at hle
-  simp only [Fintype.sum_prod_type, Fintype.sum_bool] at hle
-  norm_num at hle
+  simp_rw [hval]
+  simp only [Fintype.sum_prod_type, Fintype.sum_bool]
+  norm_num
 
-/-- **Pre-mediation shared randomness matters under standard `2`-resilience**: in a 2-player game
-with payoffs `(0, 0)`, `(2, -1)`, `(-1, 2)`, `(-5, -5)`, no pure pair deviation strictly improves
-both players above `(0, 0)`, yet a 50/50 shared-randomness mixture of `(false, true)` and
-`(true, false)` gives expected payoff `(1/2, 1/2) > (0, 0)`, refuting both `IsExAnteKResilientCE 2`
-and `IsKResilientBayesianNash 2`. -/
+/-- **Randomized vs. pure pair deviations under standard `2`-resilience**: in a 2-player game with
+payoffs `(0, 0)`, `(2, -1)`, `(-1, 2)`, `(-5, -5)`, no pure pair deviation strictly improves both
+players above `(0, 0)`, yet a 50/50 randomized pair deviation mixing `(false, true)` and
+`(true, false)` gives expected payoff `(1/2, 1/2) > (0, 0)`, refuting both
+`IsExAnteKResilientCE 2` and `IsKResilientBayesianNash 2`. (This separates randomized from pure
+pair deviations rather than shared from independent randomness, since independent local
+randomization via `ExAnteCoalitionDev.ofLocal` at probability `1 / 12` already strictly improves
+both players.) -/
 example :
     let H : PayoffGame (Fin 2) (fun _ => Bool) :=
       { payoff i s :=
@@ -570,19 +559,13 @@ example :
       (Mediator.ofDist (PMF.pure fun _ => false)) ∧
     ¬ (Game.ofPayoffGame H).IsKResilientBayesianNash 2 β := by
   intro H β
-  have hbeh : behavioralKernel β = fun _ => PMF.pure fun _ : Fin 2 => false :=
-    funext fun t => behavioralKernel_pureProfile (fun _ _ => false) t
-  have hhonest_med (i : Fin 2) :
-      (Game.ofPayoffGame H).expectedPayoff
-        (Mediator.ofDist (PMF.pure fun _ : Fin 2 => false)).honestKernel i = 0 := by
-    rw [Game.ofPayoffGame_expectedPayoff, Mediator.ofDist_honestKernel,
-      PMF.sum_pure_toReal_mul (Finset.mem_univ _)]
-  have hhonest_bn (i : Fin 2) :
-      (Game.ofPayoffGame H).expectedPayoff (behavioralKernel β) i = 0 := by
-    rw [hbeh, Game.ofPayoffGame_expectedPayoff, PMF.sum_pure_toReal_mul (Finset.mem_univ _)]
-  refine ⟨?_, ?_, ?_⟩
-  · intro s
-    cases h0 : s 0 <;> cases h1 : s 1 <;> simp [H, h0, h1]
+  have hmix_pos (i : Fin 2) :
+      (0 : ℝ) < ∑ b : Bool, ((PMF.uniformOfFintype Bool) b).toReal *
+        H.payoff i (fun j => decide (j = 1) ^^ b) := by
+    simp only [Fintype.sum_bool, PMF.uniformOfFintype_apply, Fintype.card_bool,
+      Nat.cast_ofNat, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+    fin_cases i <;> norm_num [H]
+  refine ⟨fun s => by cases h0 : s 0 <;> cases h1 : s 1 <;> simp [H, h0, h1], ?_, ?_⟩
   · intro h2
     let dev : ExAnteCoalitionDev (fun _ : Fin 2 => Unit) (fun _ => Bool) Finset.univ :=
       { dist := fun _ =>
@@ -590,7 +573,7 @@ example :
             { report := fun _ => some ()
               switch := fun j _ => decide (j.val = 1) ^^ b } }
     refine h2 Finset.univ Finset.univ_nonempty (by simp) dev fun i _ => ?_
-    rw [hhonest_med i]
+    rw [expectedPayoff_pureFalse_med]
     have hkern :
         (Mediator.ofDist (PMF.pure fun _ : Fin 2 => false)).exAnteDeviateKernel Finset.univ dev =
           fun t => (PMF.uniformOfFintype Bool).bind fun b =>
@@ -608,31 +591,23 @@ example :
       rw [Game.ofPayoffGame_expectedPayoff, Mediator.pureExAnteKernel,
         Mediator.sum_pureInterimKernel_mul]
       simp only [Mediator.ofDist, PureExAnteDev.toInterim]
-      rw [PMF.sum_pure_toReal_mul (Finset.mem_univ _)]
-      congr 1
-      ext j
-      simp [patchCoalition]
-    simp_rw [hterm, Fintype.sum_bool, PMF.uniformOfFintype_apply, Fintype.card_bool,
-      Nat.cast_ofNat, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
-    fin_cases i <;> norm_num [H]
+      rw [PMF.sum_pure_toReal_mul (Finset.mem_univ _), patchCoalition_univ_fin2]
+    simpa only [H, hterm] using hmix_pos i
   · intro h2
     let δC : (∀ _ : (Finset.univ : Finset (Fin 2)), Unit) →
         PMF (∀ _ : (Finset.univ : Finset (Fin 2)), Bool) :=
       fun _ => (PMF.uniformOfFintype Bool).map fun b j => decide (j.val = 1) ^^ b
     refine h2 Finset.univ Finset.univ_nonempty (by simp) δC fun i _ => ?_
-    rw [hhonest_bn i, Game.ofPayoffGame_expectedPayoff, sum_coalitionKernel_mul, hbeh]
+    rw [expectedPayoff_pureFalse_bn, Game.ofPayoffGame_expectedPayoff, sum_coalitionKernel_mul,
+      show behavioralKernel β = fun _ => PMF.pure fun _ : Fin 2 => false from
+        funext fun t => behavioralKernel_pureProfile (fun _ _ => false) t]
     simp only [δC, PMF.sum_map_mul]
     have hterm (b : Bool) :
         ∑ s : Fin 2 → Bool, ((PMF.pure fun _ : Fin 2 => false) s).toReal *
             H.payoff i (patchCoalition Finset.univ (fun j => decide (j.val = 1) ^^ b) s) =
           H.payoff i (fun j => decide (j = 1) ^^ b) := by
-      rw [PMF.sum_pure_toReal_mul (Finset.mem_univ _)]
-      congr 1
-      ext j
-      simp [patchCoalition]
-    simp_rw [hterm, Fintype.sum_bool, PMF.uniformOfFintype_apply, Fintype.card_bool,
-      Nat.cast_ofNat, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
-    fin_cases i <;> norm_num [H]
+      rw [PMF.sum_pure_toReal_mul (Finset.mem_univ _), patchCoalition_univ_fin2]
+    simpa only [H, hterm] using hmix_pos i
 
 end MediatedChecks
 
