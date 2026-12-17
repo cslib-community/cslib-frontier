@@ -27,16 +27,16 @@ register_result "dependence-system-hierarchy-collapse" where
   ]
   corollaries := [
     Cslib.Language.IsMIndependent.anti,
-    Cslib.Language.IsMIndependent.mono,
+    Cslib.Language.IsMIndependent.of_subset,
     Cslib.Language.IsMIndependent.of_notMem
   ]
   review := .recorded
-  scope := "Works over an arbitrary set `S` with families `D : ι → Set (Set S)` of dependence \
-    systems in the sense of `IsDependenceSystem` / `IsNDependenceSystem`. Defines \
-    `IsMIndependent m D L` (the class `𝓛_{m,𝔻}`) and proves Proposition 7.1, Proposition 7.2 \
-    in the special case of a single dependence system per class, Theorem 7.5(b) for a finite \
-    index type with the hypothesis `m > ∑ᵢ (nᵢ - 1)` (equal to the source's \
-    `m > ∑ᵢ nᵢ - |I|` when every `nᵢ ≥ 1`), and Theorem 7.6(a) with the Sub-ℵ₀-determinacy \
-    hypothesis stated as a finite-subset characterization. Theorem 7.5(a) (meets of dependence \
-    systems), Theorem 7.6(b) and the lattice results of Lemma 7.1 and Theorem 7.2 are not \
-    formalized."
+  scope := "Works over an arbitrary set `S` with families `D : ι → Set (Set S)` (using \
+    `IsUpperSet` for Proposition 7.2, `IsNDependenceSystem` for Theorem 7.5(b), and \
+    `Order.IsOfFiniteCharacter` for Theorem 7.6(a)). Defines `IsMIndependent m D L` (the class \
+    `𝓛_{m,𝔻}`) and proves Proposition 7.1, Proposition 7.2 for an upward-closed member `D i` \
+    (in particular, any dependence system), Theorem 7.5(b) for a finite index type with the \
+    hypothesis `m > ∑ᵢ (nᵢ - 1)` (equal to the source's `m > ∑ᵢ nᵢ - |I|` when every \
+    `nᵢ ≥ 1`), and Theorem 7.6(a) with the sub-ℵ₀-determinacy hypothesis stated via Mathlib's \
+    `Order.IsOfFiniteCharacter`. Theorem 7.5(a) (meets of dependence systems), Theorem 7.6(b) and \
+    the lattice results of Lemma 7.1 and Theorem 7.2 are not formalized."
