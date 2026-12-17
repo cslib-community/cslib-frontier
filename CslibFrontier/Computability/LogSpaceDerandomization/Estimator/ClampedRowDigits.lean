@@ -22,9 +22,13 @@ specifies these digits group by group; no procedure computes them here.
 * `ClampedRowDigits.iterate`: the retained positions and the digits of the clamped row before a
   group, from the digits of the increments.
 * `ClampedRowDigits.candidateRow`: a candidate row with the retention bits of `iterate`.
+* `ClampedRowDigits.representatives`, `ClampedRowDigits.keep`: the representatives and the
+  retention bits of a group, which the procedures of a group read.
 
 ## Main results
 
+* `ClampedRowDigits.iterate_position`, `ClampedRowDigits.candidateRow_keep`,
+  `ClampedRowDigits.iterate_update`: the lists, the retention bits and the updates of a group.
 * `ClampedRowDigits.iterate_spec`: every generated retention bit passes the group's test, and the
   digits represent the clamped row and its default.
 * `ClampedRowDigits.iterate_congr`, `ClampedRowDigits.candidateRow_keep_congr`: the digits and the
@@ -88,7 +92,10 @@ variable {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ} (X : CandidateRo
   (K b ηBits M : ℕ) (increment : ℕ → ι → Fin 2 → ℕ → Dig)
 
 open Classical in
-private noncomputable def representatives (x : ClampedRowDigits ι) (j : ℕ) : ℕ → Option ι :=
+/-- The representatives of group `j` after the clamped row `x`: the candidates (the old list of
+`x` followed by the new terms of `X`) at their first occurrence, and holes elsewhere. -/
+@[expose] noncomputable def representatives (x : ClampedRowDigits ι) (j : ℕ) :
+    ℕ → Option ι :=
   let cand := candPos (CandidateRow.oldLen (compatibleCapacity K (groups M)) j) x.position
     (X.term j)
   fun c => if IsRep cand c then cand c else none
@@ -100,7 +107,8 @@ private noncomputable def representatives (x : ClampedRowDigits ι) (j : ℕ) : 
     (x.lookup (CandidateRow.oldLen (compatibleCapacity K (groups M)) j))
     increment x.defaultDigit
 
-private noncomputable def keep (x : ClampedRowDigits ι) (j c : ℕ) : Bool :=
+/-- The retention bit of the candidate `c` of group `j` after the clamped row `x`. -/
+@[expose] noncomputable def keep (x : ClampedRowDigits ι) (j c : ℕ) : Bool :=
   let n := compatibleCapacity K (groups M)
   let d := dyadicSlack (groups M) j
   let r := x.representatives X K M j
@@ -128,6 +136,13 @@ noncomputable def candidateRow : CandidateRow mask Δ :=
   { X with keep := fun j c =>
       (iterate X K b ηBits M increment j).keep X K b ηBits M increment j c }
 
+/-- The retention bits of the generated candidate row are those of `keep` on `iterate`. -/
+theorem candidateRow_keep_eq_keep (j c : ℕ) :
+    (candidateRow X K b ηBits M increment).keep j c =
+      (iterate X K b ηBits M increment j).keep X K b ηBits M increment j c := by
+  unfold candidateRow
+  rfl
+
 /-- The generated candidate row keeps the enumeration of `X`. -/
 theorem candidateRow_eq :
     let Y := candidateRow X K b ηBits M increment
@@ -135,7 +150,9 @@ theorem candidateRow_eq :
   unfold candidateRow
   rfl
 
-private theorem representatives_eq {x : ClampedRowDigits ι} {Y : CandidateRow mask Δ}
+/-- The representatives of a clamped row whose list is that of a candidate row are those of the
+candidate row. -/
+theorem representatives_eq {x : ClampedRowDigits ι} {Y : CandidateRow mask Δ}
     {j : ℕ} (ht : X.term = Y.term)
     (h : x.position = Y.pos (compatibleCapacity K (groups M)) j) :
     x.representatives X K M j = Y.repPos (compatibleCapacity K (groups M)) j := by
@@ -180,7 +197,9 @@ theorem candidateRow_keep (j c : ℕ) :
   rw [keep, hrep]
   rfl
 
-private theorem iterate_update (j : ℕ) :
+/-- The coordinates and the default after group `j` are the clamped updates of the input of
+group `j` on the representatives of the generated candidate row. -/
+theorem iterate_update (j : ℕ) :
     let n := compatibleCapacity K (groups M)
     let Y := candidateRow X K b ηBits M increment
     let v := (iterate X K b ηBits M increment j).input K M j (increment j)
