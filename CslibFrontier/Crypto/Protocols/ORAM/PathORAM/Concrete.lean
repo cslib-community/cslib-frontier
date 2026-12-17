@@ -22,12 +22,14 @@ import CslibFrontier.Tactic.Negligible
 /-!
 # Concrete Leaf-Index Obliviousness, Overflow, and Capacity Bounds for Path ORAM
 
-This module lifts the non-adaptive leaf-index obliviousness theorem
+This module provides original library extensions toward `#4088` (no `CslibFrontierResults/`
+entry): it lifts the non-adaptive leaf-index obliviousness theorem
 (`pathORAM_accessPattern_oblivious`) and single-endpoint exponential stash-overflow bound
 (`pathORAM_stash_overflow_bound`) of `Cslib.Crypto.Protocols.ORAM.PathORAM` into the concrete game
 framework of `Cslib.Crypto.Game` (`Game.IndistinguishableWithin`, `Game.SuccWithin`, and
 `Game.Indistinguishable`), extends leaf-index obliviousness to deterministic adaptive operation
-schedules, and establishes complementary non-remapping and tree-capacity refutations.
+schedules, and establishes complementary non-remapping and tree-capacity refutations (rather than
+stating registered cited theorems from `[StefanovEtAl2013]` / `[StefanovEtAl2018]`).
 
 ## Main definitions
 
@@ -68,8 +70,9 @@ schedules, and establishes complementary non-remapping and tree-capacity refutat
   in the pre-populated `initPathORAMState` model, both concretely and across parameter families
   `L, N, Z, q : ℕ → ℕ`.
 * `Cslib.Crypto.Protocols.ORAM.PathORAM.noRemapCollision_advantage_eq`: exact
-  `1 - (2 ^ L : ℝ≥0)⁻¹` distinguishing advantage when `posMap` remapping is omitted (`2 ≤ N`),
-  refuting `Game.IndistinguishableWithin` below `1 - (2 ^ L : ℝ≥0)⁻¹` whenever `Within` admits
+  `1 - (2 ^ L : ℝ≥0)⁻¹` distinguishing advantage when `posMap` remapping is omitted (`2 ≤ N`);
+  combining this equality with `Game.IndistinguishableWithin.not_of_lt` refutes
+  `Game.IndistinguishableWithin` below `1 - (2 ^ L : ℝ≥0)⁻¹` whenever `Within` admits
   `noRemapCollisionAdversary` (non-trivial for `1 ≤ L`).
 * `Cslib.Crypto.Protocols.ORAM.PathORAM.pathORAM_allTime_stash_overflow_bound`,
   `Cslib.Crypto.Protocols.ORAM.PathORAM.stashOverflow_succWithin`,
@@ -84,8 +87,8 @@ schedules, and establishes complementary non-remapping and tree-capacity refutat
 * `Cslib.Crypto.Protocols.ORAM.PathORAM.not_stashOverflow_succWithin_of_capacity_lt`,
   `Cslib.Crypto.Protocols.ORAM.PathORAM.not_allTimeStashOverflow_succWithin_of_capacity_lt`:
   conditional probability-`1` overflow refutations (`hw : Within n r inst`,
-  `Z n * (2 ^ (L n + 1) - 1) + R n < N n`, `ε n r < 1`) witnessing necessity of side conditions
-  `hZ : 5 ≤ Z` (e.g., `Z = 0` with `N ≤ 2 ^ L`) and `hN : N ≤ 2 ^ L` (e.g., `Z = 5` with excess
+  `Z n * (2 ^ (L n + 1) - 1) + R n < N n`, `ε n r < 1`) refuting omission of side conditions
+  `hZ : 5 ≤ Z` (e.g., `Z = 0` with `R < N ≤ 2 ^ L`) and `hN : N ≤ 2 ^ L` (e.g., `Z = 5` with excess
   `N`). In the pre-populated `initPathORAMState` model, the all-time refutation triggers already at
   step `0` (including `q = 0`).
 
@@ -96,12 +99,15 @@ schedules, and establishes complementary non-remapping and tree-capacity refutat
   expose only accessed leaf indices in `Fin (q n) → Fin (2 ^ L n)` from a pre-populated
   `initPathORAMState` (unencrypted, unpadded server buckets and unbounded client stash), and
   adversaries choose deterministic adaptive operation schedules rather than interactive randomized
-  strategies; full [StefanovEtAl2013] / [StefanovEtAl2018] §3.6 ORAM security also requires
-  encrypted dummy-padded buckets and §3.4 lazy empty-tree initialization (tracked in #13384,
-  #5293).
+  strategies; full [StefanovEtAl2013] / [StefanovEtAl2018] §3.6 ORAM security also couples
+  leaf-index obliviousness with the exponential stash-overflow bound under encrypted dummy-padded
+  buckets and §3.4 lazy empty-tree initialization (tracked in #13384, #5293). Throughout,
+  `Val : Type*` is fixed across `n`.
 * **Non-adaptive pre-populated overflow games**: `allTimeOverflowDist`, `stashOverflowGame`, and
   `allTimeStashOverflowGame` evaluate fixed (non-adaptive) operation sequences
-  `ops n : Fin (q n) → ORAMOp (N n) Val` starting from pre-populated `initPathORAMState`.
+  `ops n : Fin (q n) → ORAMOp (N n) Val` starting from pre-populated `initPathORAMState`, and
+  `oramStates` / `allTimeOverflowDist` measure post-eviction `stash.length` at steps `0, …, q`
+  (excluding the transient mid-step eviction pool of up to `(L + 1) * Z` blocks).
 * **Capacity refutations (`Z = 0` / excess `N`) vs. intermediate `1 ≤ Z ≤ 4`**: Using
   `pathORAMInvariant_stash_length_ge` (`Core`), the capacity-deficit refutations depend
   explicitly on admissibility `hw : Within n r inst`, `hcap`, and `hε < 1`, and trigger already
@@ -262,8 +268,8 @@ leaves. -/
       (adaptiveORAMRun (some Z) (initPathORAMState Z pm₀ mem₀) sched fresh).accesses
 
 /-- Starting from `initPathORAMState Z pm₀ mem₀`, the physical leaf-access transcript of any
-adaptive `q`-step Path ORAM operation schedule is distributed uniformly on `Fin q → Fin (2 ^ L)`,
-independent of `mem₀`, `Z`, and `sched`. -/
+deterministic adaptive `q`-step Path ORAM operation schedule is distributed uniformly on
+`Fin q → Fin (2 ^ L)`, independent of `mem₀`, `Z`, and `sched`. -/
 theorem adaptiveAccessDist_eq_uniform {L N q : ℕ} {Val : Type*} [Inhabited Val]
     (Z : ℕ) (mem₀ : Fin N → Val) (sched : AdaptiveORAMSchedule L N q Val) :
     adaptiveAccessDist Z mem₀ sched = uniformOfFintype (Fin q → Fin (2 ^ L)) := by
@@ -306,8 +312,8 @@ pre-populated `initPathORAMState` model (unencrypted, unpadded buckets; unbounde
   (adaptiveAccessDist (Z n) (adv.mem₁ n) (adv.sched₁ n)).bind (adv.distinguish n)
 
 /-- **Concrete adaptive leaf-index access-pattern obliviousness**: in the pre-populated
-`initPathORAMState` model with deterministic adaptive schedules, `adaptiveAccessGameLeft` and
-`adaptiveAccessGameRight` are identically distributed on physical leaf-index transcripts, yielding
+`initPathORAMState` model with deterministic adaptive schedules, the underlying `adaptiveAccessDist`
+transcripts of `adaptiveAccessGameLeft` and `adaptiveAccessGameRight` coincide, yielding
 `0` distinguishing error under any `Within` predicate. -/
 theorem adaptiveAccess_indistinguishableWithin {L N Z q : ℕ → ℕ} {Val : Type*} [Inhabited Val]
     {Resource : Type*} {Within : ℕ → Resource → AdaptiveAccessAdversary L N q Val → Prop} :
@@ -318,8 +324,8 @@ theorem adaptiveAccess_indistinguishableWithin {L N Z q : ℕ → ℕ} {Val : Ty
 
 /-- **Asymptotic adaptive leaf-index access-pattern obliviousness**: exact `0`-error
 indistinguishability of physical leaf-index transcripts in the pre-populated `initPathORAMState`
-model recovers `Game.Indistinguishable` across arbitrary parameter families `L, N, Z, q : ℕ → ℕ`
-and any admissibility class. -/
+model with deterministic adaptive schedules recovers `Game.Indistinguishable` across arbitrary
+parameter families `L, N, Z, q : ℕ → ℕ` and any admissibility class. -/
 theorem adaptiveAccess_indistinguishable {L N Z q : ℕ → ℕ} {Val : Type*} [Inhabited Val]
     (Admissible : AdaptiveAccessAdversary L N q Val → Prop) :
     Game.Indistinguishable (adaptiveAccessGameLeft (L := L) (N := N) (q := q) Z)
@@ -586,7 +592,7 @@ private theorem pathORAMRunDist_stash_overflow_eq_one_of_capacity_lt {L N Z q R 
 /-- Refuting `Game.SuccWithin` for non-adaptive pre-populated `stashOverflowGame` under explicit
 admissibility `hw : Within n r inst`, tree-capacity deficit
 `Z n * (2 ^ (L n + 1) - 1) + R n < N n`, and `ε n r < 1`. In particular, `Z n = 0` with
-`N n ≤ 2 ^ L n` refutes omitting `5 ≤ Z`, and `Z n = 5` with excess `N n` refutes omitting
+`R n < N n ≤ 2 ^ L n` refutes omitting `5 ≤ Z`, and `Z n = 5` with excess `N n` refutes omitting
 `N n ≤ 2 ^ L n`. -/
 theorem not_stashOverflow_succWithin_of_capacity_lt {L N Z q R : ℕ → ℕ} {Val : Type*}
     [Inhabited Val] {Resource : Type*}

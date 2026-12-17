@@ -46,11 +46,15 @@ for both capacity-`Z` Path ORAM (`pathORAMStep`, `oramRun (some Z)`) and infinit
   against sequential memory evaluation `evalMem`.
 * `Cslib.Crypto.Protocols.ORAM.PathORAM.pathORAMInvariant_stash_length_ge`: structural capacity
   lower bound `N ≤ st.stash.length + Z * (2 ^ (L + 1) - 1)` under `PathORAMInvariant`.
-* `Cslib.Crypto.Protocols.ORAM.PathORAM.adaptivePosMapTrace_pmf_eq`,
-  `Cslib.Crypto.Protocols.ORAM.PathORAM.pathORAM_accessPattern_oblivious`: under a uniform
-  initial position map and independent uniform fresh leaves, both adaptive and non-adaptive
-  `q`-step physical leaf-index access sequences are distributed as
-  `uniformOfFintype (Fin q → Fin (2 ^ L))` (`arXiv:1202.5150v3` §3.6, p. 8).
+* `Cslib.Crypto.Protocols.ORAM.PathORAM.adaptivePosMapTrace_pmf_eq`: original generalization of
+  `posMapTrace_pmf_eq` showing that under a uniform initial position map and independent uniform
+  fresh leaves, the joint law of `(accesses, finalPosMap)` produced by the pure position-map trace
+  `adaptivePosMapTrace` is independent uniform across any deterministic adaptive address schedule
+  `AdaptiveAddrSchedule`.
+* `Cslib.Crypto.Protocols.ORAM.PathORAM.pathORAM_accessPattern_oblivious`: under a uniform initial
+  position map and independent uniform fresh leaves, non-adaptive `q`-step physical leaf-index
+  access sequences of `pathORAMRunDist` are distributed as `uniformOfFintype (Fin q → Fin (2 ^ L))`
+  (`arXiv:1202.5150v3` §3.6, p. 8).
 
 ## Scope
 
@@ -263,8 +267,9 @@ structure ORAMInvariant {L N : ℕ} {Val : Type*}
       (Function.update pm (addrs 0) (fresh 0)) (fun i => fresh i.succ)
     ⟨Fin.cons (pm (addrs 0)) rest.accesses, rest.finalPosMap⟩
 
-/-- Adaptive `q`-step logical-address schedule: step `k` chooses the next block address in `Fin N`
-as an arbitrary function of the `k` previously accessed leaves `Fin k.val → Fin (2 ^ L)`. -/
+/-- Deterministic adaptive `q`-step logical-address schedule: step `k` chooses the next block
+address in `Fin N` as an arbitrary function of the `k` previously accessed leaves
+`Fin k.val → Fin (2 ^ L)`. -/
 abbrev AdaptiveAddrSchedule (L N q : ℕ) :=
   (k : Fin q) → (Fin k.val → Fin (2 ^ L)) → Fin N
 
@@ -274,8 +279,8 @@ abbrev AdaptiveAddrSchedule (L N q : ℕ) :=
     AdaptiveAddrSchedule L N q :=
   fun j ps => sched j.succ (Fin.cons p₀ ps)
 
-/-- Adaptive position-map trace recording accessed leaves and final position map when each step's
-logical address depends arbitrarily on prior leaf accesses. -/
+/-- Deterministic adaptive position-map trace recording accessed leaves and final position map when
+each step's logical address depends arbitrarily on prior leaf accesses. -/
 @[expose] def adaptivePosMapTrace {L N : ℕ} :
     ∀ {q : ℕ}, AdaptiveAddrSchedule L N q → (Fin N → Fin (2 ^ L)) → (Fin q → Fin (2 ^ L)) →
       PosMapTraceResult L N q
@@ -930,8 +935,8 @@ private def stepPosMapEquiv (L N : ℕ) (a : Fin N) :
 
 /-- Under a uniform initial position map and independent uniform fresh leaves, the joint law of
 `adaptivePosMapTrace sched pm₀ fresh` is independent uniform leaf accesses paired with a uniform
-final position map, generalizing non-adaptive `posMapTrace` to arbitrary adaptive address
-schedules. -/
+final position map, generalizing non-adaptive `posMapTrace` to arbitrary deterministic adaptive
+address schedules. -/
 theorem adaptivePosMapTrace_pmf_eq {L N q : ℕ} (sched : AdaptiveAddrSchedule L N q) :
     (do
       let pm₀ ← uniformOfFintype (Fin N → Fin (2 ^ L))

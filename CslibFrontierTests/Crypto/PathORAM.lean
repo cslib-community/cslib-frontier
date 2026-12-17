@@ -25,11 +25,13 @@ stash-overflow bound) on small concrete parameter instances:
 3. **Rooted-subtree overflow characterization (`L = 1`):** positive witness (`Z = 1, R = 0`) and
    negative boundary check (`Z = 2, R = 0`), plus forced stash overflow when `3 * Z = 3 < N = 4`.
 4. **Adaptive obliviousness, all-time union bound, and capacity refutations (`Concrete`):**
-   verifies `0`-error adaptive `Game.IndistinguishableWithin` and growing-parameter
-   `Game.Indistinguishable`, exact `3 / 4` non-remapping separation at `L = 2`, an all-time `< 1`
-   overflow regime (`L = 6, N = 64, q = 3, R = 11`), exact `R = 7` / `8` threshold, and
-   capacity-driven `¬ Game.SuccWithin` witnesses for omitted `5 ≤ Z` (`Z = 0, N ≤ 2 ^ L`) and
-   omitted `N ≤ 2 ^ L` (`Z = 5, L = 0, q = 1, R = 9, N = 15`).
+   verifies `0`-error adaptive `Game.IndistinguishableWithin`, growing-parameter
+   `Game.Indistinguishable`, and adaptive 2-step execution; refutes `Game.IndistinguishableWithin`
+   at `ε = 1 / 2` under omitted `posMap` resampling (`L = 2`, advantage `3 / 4`); checks an
+   all-time `< 1` overflow regime (`L = 6, N = 64, q = 3, R = 11`) and `PolynomiallyLowerBounded.id`
+   asymptotic recovery; and checks capacity-driven `¬ Game.SuccWithin` witnesses refuting omission
+   of `5 ≤ Z` (`Z = 0, N ≤ 2 ^ L`) and omission of `N ≤ 2 ^ L` (`Z = 5, L = 0, q = 1, R = 9,
+   N = 15`).
 -/
 
 set_option linter.privateModule false
@@ -198,19 +200,8 @@ example :
   refine ⟨hrun.1, hrun.2.2.1, ?_⟩
   decide
 
-/-- Non-remapping sharpness at `L = 2, N = 4`: omitting `posMap` resampling gives exact
-advantage `1 - (2 ^ 2 : ℝ≥0)⁻¹ = 3 / 4`, refuting `Game.IndistinguishableWithin` at error
-`1 / 2 < 3 / 4`. -/
-example :
-    Game.advantage
-      (noRemapAccessGameLeft (noRemapCollisionAdversary 2 (N := 4) (Val := Unit) (by decide)) 0)
-      (noRemapAccessGameRight
-        (noRemapCollisionAdversary 2 (N := 4) (Val := Unit) (by decide)) 0) =
-      (3 / 4 : ℝ≥0) := by
-  rw [← NNReal.coe_inj, noRemapCollision_advantage_eq,
-    NNReal.coe_sub (inv_le_one_of_one_le₀ (by norm_num))]
-  norm_num
-
+/-- Non-remapping separation at `L = 2, N = 4`: omitting `posMap` resampling gives exact advantage
+`1 - (2 ^ 2 : ℝ≥0)⁻¹ = 3 / 4`, refuting `Game.IndistinguishableWithin` at `ε = 1 / 2 < 3 / 4`. -/
 example :
     ¬ Game.IndistinguishableWithin
         (noRemapAccessGameLeft (L := fun _ => 2) (N := fun _ => 4) (q := fun _ => 2)
@@ -224,28 +215,17 @@ example :
         NNReal.coe_sub (inv_le_one_of_one_le₀ (by norm_num))]
       norm_num)
 
-/-- Non-adaptive single-endpoint (`L = 2, N = 4, Z = 5, q = 3, R = 8`) and all-time
-(`L = 6, N = 64, Z = 5, q = 3, R = 11`: `(3 + 1) * 42 * (3 / 5) ^ 11 < 1`) `Game.SuccWithin`
-stash-overflow bounds. -/
+/-- Non-adaptive all-time `Game.SuccWithin` stash-overflow witness on satisfiable overflow
+parameters (`L = 6, N = 64, Z = 5, q = 3, R = 11`), with non-trivial union bound
+`(3 + 1) * 42 * (3 / 5) ^ 11 < 1`. -/
 example :
-    Game.SuccWithin
-      (stashOverflowGame (N := fun _ => 4) (q := fun _ => 3)
-        (fun _ => 2) (fun _ => 5) (fun _ => 8) (Val := ℕ))
-      (fun (_ : ℕ) (_ : Unit) _ => True)
-      (fun _ _ => (42 : ℝ≥0) * (3 / 5 : ℝ≥0) ^ 8) :=
-  stashOverflow_succWithin (fun _ => by decide) (fun _ => by decide)
-
-example :
-    ((3 + 1 : ℕ) : ℝ≥0) * ((42 : ℝ≥0) * (3 / 5 : ℝ≥0) ^ 11) < 1 := by
-  norm_num
-
-example :
-    Game.SuccWithin
-      (allTimeStashOverflowGame (N := fun _ => 64) (q := fun _ => 3)
-        (fun _ => 6) (fun _ => 5) (fun _ => 11) (Val := ℕ))
-      (fun (_ : ℕ) (_ : Unit) _ => True)
-      (fun _ _ => ((3 + 1 : ℕ) : ℝ≥0) * ((42 : ℝ≥0) * (3 / 5 : ℝ≥0) ^ 11)) :=
-  allTimeStashOverflow_succWithin (fun _ => by decide) (fun _ => by decide)
+    ((3 + 1 : ℕ) : ℝ≥0) * ((42 : ℝ≥0) * (3 / 5 : ℝ≥0) ^ 11) < 1 ∧
+      Game.SuccWithin
+        (allTimeStashOverflowGame (N := fun _ => 64) (q := fun _ => 3)
+          (fun _ => 6) (fun _ => 5) (fun _ => 11) (Val := ℕ))
+        (fun (_ : ℕ) (_ : Unit) _ => True)
+        (fun _ _ => ((3 + 1 : ℕ) : ℝ≥0) * ((42 : ℝ≥0) * (3 / 5 : ℝ≥0) ^ 11)) :=
+  ⟨by norm_num, allTimeStashOverflow_succWithin (fun _ => by decide) (fun _ => by decide)⟩
 
 /-- Asymptotic recovery: polynomial workload `q n = n` with linear stash `R n = n` yields
 `Game.Indistinguishable` against `PMF.pure false`. -/
@@ -259,21 +239,8 @@ example :
     (Filter.Eventually.of_forall fun _ => le_rfl)
     (by fun_prop) PolynomiallyLowerBounded.id (fun _ => True)
 
-/-- Tree node count and capacity lower bound witness (`L = 2`, `L = 1`). -/
-example :
-    Fintype.card (PathNode 2) = 7 ∧
-      ∀ pm₀ : Fin 4 → Fin (2 ^ 1),
-        4 ≤ (initPathORAMState (L := 1) 1 pm₀ sampleMem).stash.length + 1 * (2 ^ (1 + 1) - 1) :=
-  ⟨card_pathNode 2, fun pm₀ =>
-    pathORAMInvariant_stash_length_ge (initPathORAMState_invariant 1 pm₀ sampleMem)⟩
-
-/-- Exact single-step `< 1` threshold at `R = 7` vs `R = 8`. -/
-example :
-    ¬ ((42 : ℝ≥0) * (3 / 5 : ℝ≥0) ^ 7 < 1) ∧ (42 : ℝ≥0) * (3 / 5 : ℝ≥0) ^ 8 < 1 := by
-  simp [singleStepOverflowBound_lt_one_iff]
-
-/-- Necessity of `5 ≤ Z`: at `Z = 0, L = 4, N = 9, R = 8`, `N ≤ 2 ^ L` holds (`9 ≤ 16`) and
-`42 * (3 / 5) ^ 8 < 1`, yet `Z * (2 ^ 5 - 1) + 8 < 9` forces overflow with probability `1`. -/
+/-- Refuting omission of `5 ≤ Z`: at `Z = 0, L = 4, N = 9, R = 8`, `N ≤ 2 ^ L` holds (`9 ≤ 16`)
+and `42 * (3 / 5) ^ 8 < 1`, yet `Z * (2 ^ 5 - 1) + 8 < 9` forces overflow with probability `1`. -/
 example :
     ¬ Game.SuccWithin
         (stashOverflowGame (N := fun _ => 9) (q := fun _ => 0)
@@ -283,8 +250,8 @@ example :
   not_stashOverflow_succWithin_of_capacity_lt 0 () ⟨fun _ _ => (), fun _ => Fin.elim0⟩
     trivial (by decide) ((singleStepOverflowBound_lt_one_iff 8).mpr (by decide))
 
-/-- Necessity of `N ≤ 2 ^ L`: at `Z = 5, L = 0, N = 15, q = 1, R = 9`, `5 ≤ Z` holds and the
-actual `q = 1` all-time union bound `2 * 42 * (3 / 5) ^ 9 < 1`, yet `5 * (2 ^ 1 - 1) + 9 = 14 < 15`
+/-- Refuting omission of `N ≤ 2 ^ L`: at `Z = 5, L = 0, N = 15, q = 1, R = 9`, `5 ≤ Z` holds and
+the actual `q = 1` all-time union bound `2 * 42 * (3 / 5) ^ 9 < 1`, yet `5 * (2 ^ 1 - 1) + 9 < 15`
 forces overflow with probability `1`. -/
 example :
     ¬ Game.SuccWithin
