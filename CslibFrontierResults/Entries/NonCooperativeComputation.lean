@@ -11,7 +11,7 @@ import CslibFrontier.GameTheory.Bayesian.Mediated
 import CslibFrontier.GameTheory.RationalCrypto.NonCooperativeComputation
 
 /-!
-# Correlated equilibria and non-cooperatively computable functions in Dodis and Rabin
+# Resilient correlated equilibria and Dodis–Rabin non-cooperatively computable functions
 -/
 
 namespace CslibFrontierResults.Entries.NonCooperativeComputation
@@ -39,7 +39,7 @@ register_result "resilient-correlated-equilibrium-separations" where
     (∀ i ∈ C, dev i ≤ honest i), which Dodis–Rabin footnote 3 explicitly distinguishes from the \
     strict-all-gain quantifier (¬ ∀ i ∈ C, honest i < dev i) formalized here. Reclassified as a \
     library-original entry (original := true, sources := []) for the strict-all-gain model; the \
-    stronger per-member separation remains open."
+    stronger per-member separation remains open (tracked in #7789)."
   scope := "Library-original separations for the strict-all-gain k-resilient correlated \
     equilibrium model (no nonempty coalition of size at most k can strictly improve every member, \
     ¬ ∀ i ∈ C, honest i < dev i) with pre-mediation shared randomness built into both \
@@ -49,8 +49,9 @@ register_result "resilient-correlated-equilibrium-separations" where
     and footnote 3) and Abraham–Dolev–Gonen–Halpern (PODC 2006, Definition 1) define the stronger \
     per-member k-resilience quantifier (∀ i ∈ C, dev i ≤ honest i), which Dodis–Rabin footnote 3 \
     expressly distinguishes from strict-all-gain k-resilience; these theorems do not establish a \
-    separation for that per-member quantifier, which remains open. Supplies library-original \
-    three-player eight-action complete-information witnesses on coalitions of size at most two: \
+    separation for that per-member quantifier, which remains open (tracked in #7789). Supplies \
+    library-original three-player complete-information witnesses (8-action parityElectionGame \
+    and 9-action opt-out extension safeParityElectionGame) on coalitions of size at most two: \
     in parityElectionGame, the even-parity cooperation distribution evenParityUniformCoop is a \
     strict-all-gain 2-resilient ex-ante CE (evenParityUniformCoop_isExAnte2ResilientCE, proved \
     via an internal pair-sum ≤ 2 bound) paying 1 to every player \

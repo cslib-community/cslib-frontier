@@ -41,7 +41,7 @@ and `Cslib.GameTheory.RationalCrypto.IsNCC` / `IsKNCC` (Theorem 8.6 and `k-NCC`)
    - unfolds `ExAnteCoalitionDev.pure`, `ExAnteCoalitionDev.toInterim`,
      `Mediator.exAnteDeviateKernel`, `Mediator.interimDeviateKernel`, `evenParityUniform`, and
      `sum_evenParityUniform_mul`;
-   - verifies that standard strict-all-gain `2`-resilience (`IsInterimKResilientCE 2`,
+   - verifies that strict-all-gain `2`-resilience (`IsInterimKResilientCE 2`,
      `IsExAnteKResilientCE 2`, `IsKResilientBayesianNash 2`) permits self-sacrificing pair
      deviations (where one member strictly gains while the other strictly loses), both in a
      2-player strict pure Nash equilibrium and in `parityElectionGame` on `evenParityUniformCoop`;
@@ -403,12 +403,12 @@ private theorem patchCoalition_univ_fin2
   ext j
   simp [patchCoalition]
 
-/-- **Self-sacrificing pair deviations under standard `2`-resilience**: in a 2-player game where
-`(false, false)` gives `(0, 0)`, `(false, true)` gives `(1, -10)`, `(true, false)` gives
+/-- **Self-sacrificing pair deviations under strict-all-gain `2`-resilience**: in a 2-player game
+where `(false, false)` gives `(0, 0)`, `(false, true)` gives `(1, -10)`, `(true, false)` gives
 `(-10, 1)`, and `(true, true)` gives `(-9, -9)`, the profile `(false, false)` is a strict pure
-Nash equilibrium, a standard `2`-resilient interim CE, and a standard `2`-resilient Bayesian Nash
-equilibrium, even though a self-sacrificing pair deviation `(false, true)` gives player `0`
-strictly more (`1 > 0`) while player `1` strictly loses (`-10 < 0`). -/
+Nash equilibrium, a strict-all-gain `2`-resilient interim CE, and a strict-all-gain `2`-resilient
+Bayesian Nash equilibrium, even though a self-sacrificing pair deviation `(false, true)` gives
+player `0` strictly more (`1 > 0`) while player `1` strictly loses (`-10 < 0`). -/
 example :
     let G : PayoffGame (Fin 2) (fun _ => Bool) :=
       { payoff i s :=
@@ -483,8 +483,9 @@ example :
     norm_num [G]
 
 /-- **Self-sacrificing pair deviation on `parityElectionGame`**: `evenParityUniformCoop` is a
-standard `2`-resilient ex-ante CE paying `1` to every player, even though when `{0, 1}` both play
-`.elect 0 false` player `0` strictly gains (`3 / 2 > 1`) while player `1` sacrifices (`0 < 1`). -/
+strict-all-gain `2`-resilient ex-ante CE paying `1` to every player, even though when `{0, 1}` both
+play `.elect 0 false` player `0` strictly gains (`3 / 2 > 1`) while player `1` sacrifices
+(`0 < 1`). -/
 example :
     let dev : ExAnteCoalitionDev (fun _ : Fin 3 => Unit) (fun _ => ParityElectionAction) {0, 1} :=
       ExAnteCoalitionDev.pure (fun _ _ => some ()) (fun _ _ _ => .elect 0 false)
@@ -537,10 +538,10 @@ example :
   simp only [Fintype.sum_prod_type, Fintype.sum_bool]
   norm_num
 
-/-- **Randomized vs. pure pair deviations under standard `2`-resilience**: in a 2-player game with
-payoffs `(0, 0)`, `(2, -1)`, `(-1, 2)`, `(-5, -5)`, no pure pair deviation strictly improves both
-players above `(0, 0)`, yet a 50/50 randomized pair deviation mixing `(false, true)` and
-`(true, false)` gives expected payoff `(1/2, 1/2) > (0, 0)`, refuting both
+/-- **Randomized vs. pure pair deviations under strict-all-gain `2`-resilience**: in a 2-player
+game with payoffs `(0, 0)`, `(2, -1)`, `(-1, 2)`, `(-5, -5)`, no pure pair deviation strictly
+improves both players above `(0, 0)`, yet a 50/50 randomized pair deviation mixing `(false, true)`
+and `(true, false)` gives expected payoff `(1/2, 1/2) > (0, 0)`, refuting both
 `IsExAnteKResilientCE 2` and `IsKResilientBayesianNash 2`. (This separates randomized from pure
 pair deviations rather than shared from independent randomness, since independent local
 randomization via `ExAnteCoalitionDev.ofLocal` at probability `1 / 12` already strictly improves
