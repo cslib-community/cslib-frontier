@@ -22,8 +22,10 @@ feeds, through inductors and ferrite beads, linear regulators and loads. Each st
 datasheets give ranges, not values: a reference voltage `V_ref ∈ [a, b]`, resistors within a
 tolerance, a dropout at most `V_do` up to a load current, an output accuracy. This module turns
 such ranges into exact checks over `ℚ`. Every quantity is monotone in every range, so each check
-compares one corner of the box with a bound, and each check is **exact**: it accepts exactly when
-the requirement holds for every admitted value, and when it rejects, the corner is a witness.
+compares one corner of the box with a bound. On boxes with ordered ranges and nonnegative
+resistances and currents (the hypotheses of each result), each check is **exact**: it accepts
+exactly when the requirement holds for every admitted value, and when it rejects, the worst corner
+is an admitted witness.
 
 ## Divider-set outputs
 
@@ -31,11 +33,12 @@ A regulator that holds its feedback pin at `V_ref` behind a divider `R_top` (out
 and `R_bot` (feedback to ground) has the output `V_out = V_ref (1 + R_top / R_bot)`
 (`Cslib.Electrical.dividerOutput`). Over a box `V_ref ∈ [a, b]`, `R_top ∈ [t₁, t₂]`,
 `R_bot ∈ [u₁, u₂]` with `a ≥ 0`, `t₁ ≥ 0`, `u₁ > 0` (`Cslib.Electrical.DividerBox`), the output
-lies in `[a (1 + t₁ / u₂), b (1 + t₂ / u₁)]` (`DividerBox.output_mem`), and both ends are attained
-at corners (`DividerBox.output_outLo`, `DividerBox.output_outHi`). An over-voltage threshold set
-by a second divider (`V_trip = V_OVP (1 + R₂ / R₃)`) is the same formula, so "the OVP band lies
-at least `m` above the output band" is `DividerBox.aboveBy`, exact by
-`DividerBox.aboveBy_iff`.
+lies in `[a (1 + t₁ / u₂), b (1 + t₂ / u₁)]` (`DividerBox.output_mem`); for a valid box both ends
+are attained at corners. An over-voltage threshold set by a second divider
+(`V_trip = V_OVP (1 + R₂ / R₃)`) is the same formula, so "every threshold lies at least `m` above
+every output" is `DividerBox.aboveBy`, exact by `DividerBox.aboveBy_iff`. This is a comparison of
+two bands: for `m > 0` the bands are strictly separated, `m = 0` allows equality and a negative
+`m` allows overlap. How the protection behaves at the threshold is not modelled.
 
 ## Headroom rows
 
@@ -51,9 +54,13 @@ current range.
 
 `HeadroomRow.margin` is `v₁ - r₂ i₂ - d₂ - n₂`. A nonnegative margin proves the requirement for
 every admitted value, with at least that much to spare (`HeadroomRow.margin_le`); a negative
-margin is refuted at the corner (`HeadroomRow.violated_corner`), so `HeadroomRow.ok_iff` is an
-equivalence. `HeadroomRow.ofDivider` feeds a row from a divider-set rail, and
-`HeadroomRow.ok_iff_le_maxLoad` names the largest load current a row supports.
+margin is refuted at the corner (`HeadroomRow.violated_corner`), which is admitted when
+`0 ≤ r₂` and `0 ≤ i₂`; under these hypotheses `HeadroomRow.ok_iff` is an equivalence.
+`HeadroomRow.ofDivider` feeds a row from a divider-set rail. `HeadroomRow.maxLoad` is the
+**signed cutoff** `(v₁ - d₂ - n₂) / r₂` of the load current (`HeadroomRow.ok_iff_le_maxLoad`):
+for `r₂ > 0` and a cap `i₂ ≥ 0`, the row holds exactly when `i₂ ≤ maxLoad`. So the largest
+admissible cap is `maxLoad` when it is nonnegative; when it is negative, the row fails already at
+zero load and no cap is admissible.
 
 ## Main definitions
 
@@ -64,13 +71,12 @@ equivalence. `HeadroomRow.ofDivider` feeds a row from a divider-set rail, and
 
 ## Main results
 
-* `DividerBox.output_mem`, `DividerBox.output_outLo`, `DividerBox.output_outHi`: the output band
-  and its sharpness.
+* `DividerBox.output_mem`: the output band.
 * `DividerBox.aboveBy_iff`: the separation of two divider bands, exactly.
 * `HeadroomRow.margin_le`, `HeadroomRow.violated_corner`, `HeadroomRow.ok_iff`: the headroom
   check is sound and complete.
 * `HeadroomRow.ofDivider_ok_iff`: the same for a row fed by a divider-set rail, over both boxes.
-* `HeadroomRow.ok_iff_le_maxLoad`: the largest admissible load current.
+* `HeadroomRow.ok_iff_le_maxLoad`: the signed load cutoff.
 
 The proofs do not follow a source.
 -/
@@ -144,10 +150,11 @@ private theorem valid_iff : D.valid = true ↔
     exact ⟨⟨⟨⟨⟨by exact_mod_cast a, by exact_mod_cast b⟩, by exact_mod_cast c⟩,
       by exact_mod_cast d⟩, by exact_mod_cast e⟩, by exact_mod_cast f⟩
 
-/-- **The output band**: for every value of a valid box, the output lies in `[outLo, outHi]`. -/
-theorem output_mem (hD : D.valid = true) {vref rtop rbot : ℝ} (hm : D.Mem vref rtop rbot) :
+/-- **The output band**: if `0 ≤ vrefLo`, `0 ≤ rtopLo` and `0 < rbotLo`, every value of the box
+gives an output in `[outLo, outHi]`. -/
+theorem output_mem (hv0 : (0 : ℝ) ≤ D.vrefLo) (ht0 : (0 : ℝ) ≤ D.rtopLo)
+    (hb0 : (0 : ℝ) < D.rbotLo) {vref rtop rbot : ℝ} (hm : D.Mem vref rtop rbot) :
     dividerOutput vref rtop rbot ∈ Icc (D.outLo : ℝ) D.outHi := by
-  obtain ⟨⟨hv0, -⟩, ⟨ht0, -⟩, hb0, -⟩ := valid_iff.1 hD
   obtain ⟨⟨hv1, hv2⟩, ⟨ht1, ht2⟩, ⟨hb1, hb2⟩⟩ := hm
   have hb : 0 < rbot := hb0.trans_le hb1
   have hq1 : (D.rtopLo : ℝ) / D.rbotHi ≤ rtop / rbot :=
@@ -162,21 +169,28 @@ theorem output_mem (hD : D.valid = true) {vref rtop rbot : ℝ} (hm : D.Mem vref
   · exact mul_le_mul hv1 (by linarith) (by linarith) (hv0.trans hv1)
   · exact mul_le_mul hv2 (by linarith) (by linarith) ((hv0.trans hv1).trans hv2)
 
-/-- The lower end is attained at the corner `(vrefLo, rtopLo, rbotHi)`. -/
-theorem output_outLo (hD : D.valid = true) :
+/-- The output band of a valid box. -/
+private theorem output_mem_of_valid (hD : D.valid = true) {vref rtop rbot : ℝ}
+    (hm : D.Mem vref rtop rbot) : dividerOutput vref rtop rbot ∈ Icc (D.outLo : ℝ) D.outHi := by
+  obtain ⟨⟨hv0, -⟩, ⟨ht0, -⟩, hb0, -⟩ := valid_iff.1 hD
+  exact output_mem hv0 ht0 hb0 hm
+
+/-- The lower end is attained at the corner `(vrefLo, rtopLo, rbotHi)` of an ordered box. -/
+private theorem output_outLo (hD : D.valid = true) :
     D.Mem D.vrefLo D.rtopLo D.rbotHi ∧ dividerOutput D.vrefLo D.rtopLo D.rbotHi = D.outLo := by
   obtain ⟨⟨-, a⟩, ⟨-, b⟩, -, c⟩ := valid_iff.1 hD
   exact ⟨⟨⟨le_rfl, a⟩, ⟨le_rfl, b⟩, ⟨c, le_rfl⟩⟩, by simp [dividerOutput, outLo]⟩
 
-/-- The upper end is attained at the corner `(vrefHi, rtopHi, rbotLo)`. -/
-theorem output_outHi (hD : D.valid = true) :
+/-- The upper end is attained at the corner `(vrefHi, rtopHi, rbotLo)` of an ordered box. -/
+private theorem output_outHi (hD : D.valid = true) :
     D.Mem D.vrefHi D.rtopHi D.rbotLo ∧ dividerOutput D.vrefHi D.rtopHi D.rbotLo = D.outHi := by
   obtain ⟨⟨-, a⟩, ⟨-, b⟩, -, c⟩ := valid_iff.1 hD
   exact ⟨⟨⟨a, le_rfl⟩, ⟨b, le_rfl⟩, ⟨le_rfl, c⟩⟩, by simp [dividerOutput, outHi]⟩
 
 /-- **Band separation**: the output band of `E` lies at least `m` above that of `D`,
-`outHi D + m ≤ outLo E`. For an over-voltage threshold `E` this says the protection does not trip
-anywhere in the output band, with margin `m`. -/
+`outHi D + m ≤ outLo E`. For an over-voltage threshold `E` and `m > 0`, every threshold exceeds
+every output by at least `m`; `m = 0` allows equality and a negative `m` allows overlap. What
+the protection does at its threshold is not modelled. -/
 @[expose] def aboveBy (D E : DividerBox) (m : ℚ) : Bool := decide (D.outHi + m ≤ E.outLo)
 
 /-- **The separation check is exact**: for valid boxes, `aboveBy D E m` holds exactly when every
@@ -189,8 +203,8 @@ theorem aboveBy_iff {E : DividerBox} (hD : D.valid = true) (hE : E.valid = true)
   simp only [aboveBy, decide_eq_true_eq]
   constructor
   · intro h _ _ _ hm _ _ _ hm'
-    have := (output_mem hD hm).2
-    have := (output_mem hE hm').1
+    have := (output_mem_of_valid hD hm).2
+    have := (output_mem_of_valid hE hm').1
     cast_linarith
   · intro h
     obtain ⟨hm, e⟩ := output_outHi hD
@@ -291,7 +305,7 @@ theorem ofDivider_ok_iff {D : DividerBox} (hD : D.valid = true) {rHi iHi dropHi 
   rw [ok_iff hr hi]
   constructor
   · intro h _ _ _ hm _ _ _ _ hr' hi' hd hn
-    exact h _ _ _ _ _ ⟨(DividerBox.output_mem hD hm).1, hr', hi', hd, hn⟩
+    exact h _ _ _ _ _ ⟨(DividerBox.output_mem_of_valid hD hm).1, hr', hi', hd, hn⟩
   · intro h vin r i vdo need ⟨h1, hr', hi', hd, hn⟩
     obtain ⟨hm, e⟩ := DividerBox.output_outLo hD
     have := h _ _ _ hm r i vdo need hr' hi' hd hn
@@ -299,11 +313,15 @@ theorem ofDivider_ok_iff {D : DividerBox} (hD : D.valid = true) {rHi iHi dropHi 
     change ((D.outLo : ℚ) : ℝ) ≤ vin at h1
     linarith
 
-/-- **The largest load current** of a row with `rHi > 0`: `(vinLo - dropHi - needHi) / rHi`. -/
+/-- **The signed load cutoff** of a row with `rHi > 0`: `(vinLo - dropHi - needHi) / rHi`. For a
+cap `0 ≤ i`, the row with load range `[0, i]` holds exactly when `i ≤ maxLoad`
+(`ok_iff_le_maxLoad`), so `maxLoad` is the largest admissible cap when it is nonnegative. A
+negative cutoff means that the row fails already at zero load. -/
 @[expose] def maxLoad (H : HeadroomRow) : ℚ := (H.vinLo - H.dropHi - H.needHi) / H.rHi
 
-/-- **The row holds exactly up to `maxLoad`**: with `rHi > 0`, the row with the load range
-`[0, i]` passes the check exactly when `i ≤ maxLoad`. -/
+/-- **The row holds exactly up to the cutoff**: with `rHi > 0`, the row with the cap `i` passes
+the check exactly when `i ≤ maxLoad`. The equivalence is algebraic and holds for every rational
+`i`; for `0 ≤ i` it is the requirement on the load range `[0, i]` (`ok_iff`). -/
 theorem ok_iff_le_maxLoad (hr : 0 < H.rHi) (i : ℚ) :
     ({ H with iHi := i } : HeadroomRow).ok = true ↔ i ≤ H.maxLoad := by
   rw [ok, decide_eq_true_iff, maxLoad, le_div_iff₀ hr, margin]
@@ -338,5 +356,10 @@ private example : ({ ldoRow with rHi := 1, iHi := 1 } : HeadroomRow).ok = true �
     ({ ldoRow with rHi := 1, iHi := 6 / 5 } : HeadroomRow).ok = false ∧
     (HeadroomRow.ofDivider (.ofTolerance (49 / 40) (51 / 40) 20 10 (1 / 100)) (1 / 10) (1 / 2)
       (2 / 5) (3366 / 1000 - 1 / 10)).ok = false := by decide +kernel
+
+/-- A negative cutoff: needing `4.6 V` behind the boost, the row fails already at zero load, and
+no nonnegative load cap is admissible. -/
+private example : ({ ldoRow with needHi := 46 / 10 } : HeadroomRow).maxLoad < 0 ∧
+    ({ ldoRow with needHi := 46 / 10, iHi := 0 } : HeadroomRow).ok = false := by decide +kernel
 
 end Cslib.Electrical
