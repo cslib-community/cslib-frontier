@@ -258,7 +258,7 @@ theorem impedance_holds {P : RLBox} (hP : P.valid = true) {B : FreqBand} (hB : 0
   · intro a ha
     simp only [impedanceBounds, Option.mem_def, Option.map_eq_some_iff] at ha
     obtain ⟨h, hh, rfl⟩ := ha
-    refine le_sqrtAbove (norm_nonneg _) ?_
+    refine le_sqrtAbove ?_
     rw [normSq_eq]
     push_cast
     have hX2 : L * ω ≤ h * P.L₂ := by
@@ -382,7 +382,7 @@ theorem impedance_holds {P : RLCBox} (hP : P.valid = true) {B : FreqBand}
       simp only [hlo', hhi', Option.map₂_none_left, Option.map₂_none_right, Option.map₂_some_some,
         reduceCtorEq, Option.some.injEq] at hc
     subst hc
-    refine le_sqrtAbove (norm_nonneg _) ?_
+    refine le_sqrtAbove ?_
     rw [normSq_eq]
     push_cast
     have hx := abs_le_max_abs_abs (hXlo a hlo') (hXhi b hhi')

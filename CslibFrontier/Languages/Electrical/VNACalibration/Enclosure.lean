@@ -162,13 +162,38 @@ theorem norm_oslErr_le_of_sep {x ε : Fin 3 → 𝕜} {z : 𝕜} {δ ρ r : ℝ}
     _ = 3 * r * ρ * (ρ + r) / (δ ^ 2 - 3 * r * ρ) := by
         rw [one_sub_div hδ2.ne', div_div_div_cancel_right₀ hδ2.ne']
 
+/-- If two standards read the same, the OSL solve sends every reading to the third definition:
+with `m i = m j`, a nonsingular solve has `D = m i`, `S = 1 / c k` and `R = 0`. -/
+private theorem correct_oslSolve_of_eq {c m : Fin 3 → 𝕜} {w : 𝕜} (hd : oslDenom c m ≠ 0)
+    (hPw : (oslSolve c m).R + (oslSolve c m).S * (w - (oslSolve c m).D) ≠ 0) {i j k : Fin 3}
+    (hijk : (i, j, k) = (0, 1, 2) ∨ (i, j, k) = (1, 2, 0) ∨ (i, j, k) = (2, 0, 1))
+    (h : m i = m j) : (oslSolve c m).correct w = c k := by
+  have key : oslDenom c m = c k * oslNumS c m ∧ oslNumD c m = m i * oslDenom c m ∧
+      oslNumδ c m = m i * oslNumS c m := by
+    rcases hijk with h' | h' | h' <;> simp only [Prod.mk.injEq] at h' <;>
+      obtain ⟨rfl, rfl, rfl⟩ := h' <;> simp only [oslDenom, oslNumS, oslNumD, oslNumδ] <;>
+      rw [h] <;> refine ⟨by ring, by ring, by ring⟩
+  obtain ⟨e1, e2, e3⟩ := key
+  have hc : c k ≠ 0 := left_ne_zero_of_mul (e1 ▸ hd)
+  have hn : oslNumS c m ≠ 0 := right_ne_zero_of_mul (e1 ▸ hd)
+  have hD : (oslSolve c m).D = m i := by
+    simp only [oslSolve]; rw [e2, mul_div_cancel_right₀ _ hd]
+  have hS : (oslSolve c m).S = (c k)⁻¹ := by
+    simp only [oslSolve]; rw [e1]; field_simp
+  have hR : (oslSolve c m).R = 0 := by
+    simp only [oslSolve]; rw [e2, e3, e1]; field_simp; ring
+  rw [hD, hS, hR, zero_add] at hPw
+  rw [OnePortError.correct_eq, hD, hS, hR, zero_add]
+  field_simp [right_ne_zero_of_mul hPw]
+
 /-- **A posteriori OSL error bound in terms of the separation of the definitions.** In the
 setting of `sub_correct_oslSolve`, let `g` be the corrected value. If the defined standards `c'`
 are pairwise at distance at least `δ > 0`, `g` is within `ρ` of each of them, the definitions are
 off by at most `r` and `3 r ρ < δ²`, then the true load is within
-`3 r ρ (ρ + r) / (δ² - 3 r ρ)` of `g`. -/
+`3 r ρ (ρ + r) / (δ² - 3 r ρ)` of `g`. Unlike `sub_correct_oslSolve`, the true standards `x` are
+not assumed distinct: the other hypotheses imply it. -/
 theorem norm_sub_correct_oslSolve_le_of_sep {e : OnePortError 𝕜} {x c' : Fin 3 → 𝕜}
-    (hx : x 0 ≠ x 1 ∧ x 1 ≠ x 2 ∧ x 2 ≠ x 0) (hS : ∀ i, 1 - e.S * x i ≠ 0) {z : 𝕜}
+    (hS : ∀ i, 1 - e.S * x i ≠ 0) {z : 𝕜}
     (hz : 1 - e.S * z ≠ 0) (hd : oslDenom c' (fun i => e.measure (x i)) ≠ 0)
     (hPw : (oslSolve c' fun i => e.measure (x i)).R + (oslSolve c' fun i => e.measure (x i)).S *
       (e.measure z - (oslSolve c' fun i => e.measure (x i)).D) ≠ 0)
@@ -181,6 +206,24 @@ theorem norm_sub_correct_oslSolve_le_of_sep {e : OnePortError 𝕜} {x c' : Fin 
     have := hsep i j hij
     rw [hc, sub_self, norm_zero] at this
     linarith
+  -- Two equal true standards would send the correction to the third definition `c' k`, which is
+  -- then within `ρ` of `c' i` while `c' i` and `c' j` are within `2 r`: `δ² ≤ 2 r ρ`.
+  have hx : x 0 ≠ x 1 ∧ x 1 ≠ x 2 ∧ x 2 ≠ x 0 := by
+    have hr : 0 ≤ r := (norm_nonneg _).trans (hε 0)
+    have key : ∀ i j k : Fin 3,
+        ((i, j, k) = (0, 1, 2) ∨ (i, j, k) = (1, 2, 0) ∨ (i, j, k) = (2, 0, 1)) → x i ≠ x j := by
+      intro i j k hijk hxij
+      have hg' := correct_oslSolve_of_eq hd hPw hijk (by simp only [hxij])
+      have hki : k ≠ i := by rcases hijk with h' | h' | h' <;> simp_all
+      have hij : i ≠ j := by rcases hijk with h' | h' | h' <;> simp_all
+      have h1 : δ ≤ ρ := (hsep k i hki).trans (hg' ▸ hg i)
+      have h2 : δ ≤ 2 * r := by
+        calc δ ≤ ‖c' i - c' j‖ := hsep i j hij
+          _ = ‖-(x i - c' i) + (x j - c' j)‖ := by rw [hxij]; congr 1; ring
+          _ ≤ ‖x i - c' i‖ + ‖x j - c' j‖ := (norm_add_le _ _).trans (by rw [norm_neg])
+          _ ≤ 2 * r := by linarith [hε i, hε j]
+      nlinarith [mul_le_mul h1 h2 hδ.le (hδ.le.trans h1)]
+    exact ⟨key 0 1 2 (by simp), key 1 2 0 (by simp), key 2 0 1 (by simp)⟩
   rw [sub_correct_oslSolve hx ⟨hne 0 1 (by decide), hne 1 2 (by decide), hne 2 0 (by decide)⟩ hS
     hz hd hPw]
   exact (norm_oslErr_le_of_sep hδ hsep hg hε h).2
@@ -267,7 +310,7 @@ nonzero denominator, the tolerance disks `‖xᵢ - cᵢ‖ ≤ rᵢ` are pairwi
 
 private theorem norm_toComplex_le_sqrtAbove (q : ℚi) :
     ‖toComplex q‖ ≤ sqrtAbove (QuadraticAlgebra.norm q) :=
-  le_sqrtAbove (norm_nonneg _) (by rw [Complex.sq_norm, normSq_toComplex])
+  le_sqrtAbove (by rw [Complex.sq_norm, normSq_toComplex])
 
 /-- If the tolerance disks around `c i` and `c j` are disjoint, points in them are distinct. -/
 private theorem ne_of_disjoint {c : Fin 3 → ℚi} {r : Fin 3 → ℚ} {x : Fin 3 → ℂ}

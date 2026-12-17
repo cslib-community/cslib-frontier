@@ -106,9 +106,9 @@ theorem sqrtBelow_le {q : ℚ} {x : ℝ} (hx : 0 ≤ x) (h : (q : ℝ) ≤ x ^ 2
       _ ≤ x ^ 2 := h
   exact (pow_le_pow_iff_left₀ h0 hx two_ne_zero).1 this
 
-/-- `sqrtAbove q` is at least every real `x ≥ 0` with `x² ≤ q`; in particular
+/-- `sqrtAbove q` is at least every real `x` with `x² ≤ q`; in particular
 `√q ≤ sqrtAbove q` for `q ≥ 0`. -/
-theorem le_sqrtAbove {q : ℚ} {x : ℝ} (hx : 0 ≤ x) (h : x ^ 2 ≤ q) : x ≤ sqrtAbove q := by
+theorem le_sqrtAbove {q : ℚ} {x : ℝ} (h : x ^ 2 ≤ q) : x ≤ sqrtAbove q := by
   set m := ⌈q * 4 ^ 40⌉₊
   have h1 : (m : ℚ) < ((Nat.sqrt m + 1 : ℕ) : ℚ) ^ 2 := by exact_mod_cast Nat.lt_succ_sqrt' m
   have h2 : q * 4 ^ 40 ≤ m := Nat.le_ceil _
@@ -121,7 +121,7 @@ theorem le_sqrtAbove {q : ℚ} {x : ℝ} (hx : 0 ≤ x) (h : x ^ 2 ≤ q) : x �
     calc x ^ 2 ≤ q := h
       _ ≤ ((sqrtAbove q ^ 2 : ℚ) : ℝ) := by exact_mod_cast hsq
       _ = ((sqrtAbove q : ℝ)) ^ 2 := by push_cast; ring
-  exact (pow_le_pow_iff_left₀ hx h0 two_ne_zero).1 this
+  exact le_of_sq_le_sq this h0
 
 /-- A **complex box**: the closed rectangle `[reLo, reHi] + i [imLo, imHi]` with rational
 corners. -/
