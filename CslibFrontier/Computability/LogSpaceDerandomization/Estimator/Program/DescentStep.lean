@@ -853,7 +853,7 @@ variable {S : Spec} {P : WithCalls} {w : List Bool} {W G : ℕ} {Lb : σ → Pro
 
 include hRbw in
 /-- Storing a legal next node in the global registers of a cursor. -/
-private theorem store_next {g : List ℕ} {y : σ} {k : Node} (hb : Rb' g y) :
+theorem store_next {g : List ℕ} {y : σ} {k : Node} (hb : Rb' g y) :
     EdgeR Rb' a.node (D.pk root B) (write g a.node (D.pk root B k)) (y, k) :=
   ⟨hRbw hb, by simp⟩
 

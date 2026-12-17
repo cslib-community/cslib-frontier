@@ -32,6 +32,7 @@ by self-answering reads.
 
 ## Main results
 
+* `capDescent_budgeted`: the digits of the descent are paid by the budgets.
 * `capDescent_hyp`: the tour of the descent meets `Tour.Hyp`.
 * `mem_expTour_marks_iff`: the starts in the tree of the end at `y` are the exposed ports with
   final position `y`.
@@ -97,18 +98,26 @@ theorem capDescent_stepN (root : DescentRow P) (n : ℕ) (z : ℕ × PositionDes
     simp only [Tour.stepN, ih]
     exact congrArg _ hstep
 
+/-- **The digits of the descent with its starts below `K` are paid by the budgets**, with the
+factor `descentDigits p.walk N tokens` of `cappedDescent_budgeted`: the starts do not change the
+rows, the records or the terms. -/
+theorem capDescent_budgeted [NeZero N] :
+    (capDescent (P := P) read p N ζBits ηBits c margin base low M₀ tokens admits K).Budgeted
+      DescentRow.budget DescentRow.slack (descentDigits p.walk N tokens) :=
+  have h := cappedDescent_budgeted (P := P) (read := read) (p := p) (N := N) (ζBits := ζBits)
+    (ηBits := ηBits) (c := c) (margin := margin)
+    base low M₀ tokens admits
+  ⟨h.child_le, h.slack_pos, h.record_le, h.walk_le, h.term_le, h.pop_le⟩
+
 /-- The rows replayed from a root are bounded by its budget: their group counts, their numbers of
 terms and the number of records. -/
 theorem capDescent_bounded [NeZero N] (root : DescentRow P) :
     (capDescent read p N ζBits ηBits c margin base low M₀ tokens admits K).Bounded root
       (groups root.budget) (descCount concreteParams.m p.walk N (root.budget + 1))
       root.budget := by
-  have hB : (capDescent read p N ζBits ηBits c margin base low M₀ tokens admits K).Budgeted
-      DescentRow.budget DescentRow.slack (descentDigits p.walk N tokens) :=
-    have h := cappedDescent_budgeted (P := P) (read := read) (p := p) (N := N) (ζBits := ζBits)
-      (ηBits := ηBits) (c := c) (margin := margin)
-      base low M₀ tokens admits
-    ⟨h.child_le, h.slack_pos, h.record_le, h.walk_le, h.term_le, h.pop_le⟩
+  have hB := capDescent_budgeted (P := P) (read := read) (p := p) (N := N) (ζBits := ζBits)
+    (ηBits := ηBits) (c := c) (margin := margin) (base := base) (low := low) (M₀ := M₀)
+    (tokens := tokens) (admits := admits) (K := K)
   have hle {rs : List PositionDescent.Record} {w : DescentRow P}
       (hw : (capDescent read p N ζBits ηBits c margin base low M₀ tokens admits K).row root rs =
         some w) : rs.length + w.budget ≤ root.budget :=
