@@ -14190,6 +14190,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Compile
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Globals
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Contribution
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Column
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Copy
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Leaf
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Decode
