@@ -19,51 +19,55 @@ import CslibFrontier.Tactic.SuppCases
 
 This module defines the two-party ideal partially oblivious pseudorandom function (POPRF)
 functionality `fpoprf` in `cslib-frontier`'s call-bounded, pull-based, static-corruption UC port
-model (`CslibFrontier.Crypto.Protocols.UC.Execution`). Party `0 : Fin 2` is the server (key
+model (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`). Party `0 : Fin 2` is the server (key
 holder) and party `1 : Fin 2` is the client (private input holder), while both parties share public
 metadata `info : List Bool` on every evaluation.
 
 This is an original library construction adapted from the partially oblivious PRF idealization of
-Tyagi, Celi, Ristenpart, Sullivan, Tessaro, and Wood (`3HashTDH`, 2022, locator not verified) and
-RFC 9497 mode `0x02` (`POPRF`, locator not verified), building on the ticketed UC OPRF framework
-of [JareckiKiayiasKrawczykXu2016] (locator not verified) and [JareckiKiayiasKrawczyk2014]
-(locator not verified), to this library's pull-based port model; it is not a literal transcription
-of a published box. Key departures from textbook push-based ideal functionalities:
+Tyagi, Celi, Ristenpart, Sullivan, Tessaro, and Wood (`3HashSDHI`, EUROCRYPT 2022 / ePrint
+2021/864, locator not verified) and RFC 9497 mode `0x02` (`POPRF`, locator not verified), building
+on the ticketed UC OPRF framework of [JareckiKiayiasKrawczykXu2016] (locator not verified) and
+[JareckiKiayiasKrawczyk2014] (locator not verified), to this library's pull-based port model; it is
+not a literal transcription of a published box. Key departures from textbook push-based ideal
+functionalities:
 
 * *Two fixed parties, one session, one pending slot.* There are no session identifiers, no party
   identities beyond `0 : Fin 2` and `1 : Fin 2`, and at most one pending honest-client request at
   a time.
 * *Static corruption only.* Corruption bits (`0 ∈ C`, `1 ∈ C`) are captured at `init κ C`.
-* *Write-once public-key commitment (`committedKey`).* When server `0` is honest (`0 ∉ C`),
-  `init κ C` draws `param ← gen κ` and `pk ← pkGen param` and commits `committedKey := some pk`.
-  When server `0` is corrupted (`0 ∈ C`), `committedKey` starts as `none` and may be set once via
-  backdoor `registerKey pk`; once set, `committedKey` never changes
-  (`fpoprf_key_commitment_invariant`).
+* *Simulator-supplied write-once public-key commitment (`committedKey`).* For all corruption sets
+  `C`, `committedKey` starts at `none` and may be set at most once via backdoor `registerKey pk`;
+  once set, `committedKey` never changes (`fpoprf_key_commitment_invariant`). Letting the backdoor
+  register the public key once rather than sampling an opaque public key inside `init` enables a
+  downstream honest-server simulator (`0 ∉ C`) to sample its own secret exponent `sk` and publish
+  `pk = sk • g` without inverting discrete logarithms via `Classical.choose`. When `0 ∉ C`, honest
+  PRF outputs live exclusively in the `keyTag = none` table namespace
+  (`fpoprf_honestTable_invariant`), so the registered public-key bitstring cannot influence honest
+  PRF outputs.
 * *Public metadata `info` vs. private input `x`.* Every evaluation (`allow`, `serverEval`, `eval`,
   `offlineEval`, `offlineEvalForKey`) is parameterized by `info : List Bool`. Backdoor `status`
   returns `POPRFStatus`, which exposes `pendingInfo : Option (List Bool)` — the public `info` of
   any pending honest-client request — and **never** the client's private input `x`.
-* *Per-`info` ticket authorization.* Server `0` calls `allow info`, incrementing the per-`info`
-  ticket allowance `allowedCount info`. When `0 ∉ C`, each client evaluation for `info` consumes a
-  ticket for that same `info`, maintaining `∀ info, usedCount info ≤ allowedCount info`
-  (`fpoprf_perInfo_ticket_conservation`).
+* *Per-`allow` per-`info` ticket-granting convention.* Tickets are granted when server `0` calls
+  `allow info`, appending `info` to `allowedLog` (`allowedCount info`), rather than on interactive
+  server-evaluation replies (matching `CslibFrontier/Crypto/Protocols/UC/Functionality/OPRF.lean`).
+  When `0 ∉ C`, each client evaluation for `info` consumes a ticket for that same `info`,
+  maintaining `∀ info, usedCount info ≤ allowedCount info` (`fpoprf_perInfo_ticket_conservation`).
 * *Corrupted-server offline evaluation.* When `0 ∈ C`, `deliver` evaluates the pending honest
   client exclusively under `(some pk, info, x)` for the single committed key
   `committedKey = some pk` (blocking if no key has been registered). `offlineEval info x` queries
   `T(some pk, info, x)` under `committedKey`, while `offlineEvalForKey pk info x` queries
-  `T(some pk, info, x)` for an arbitrary key tag `pk` (disabled when `0 ∉ C`, allowing the
-  simulator to keep pre-registration random-oracle queries consistent with a later
+  `T(some pk, info, x)` for an arbitrary key tag `pk` (disabled when `0 ∉ C`, allowing a
+  downstream simulator to keep pre-registration random-oracle queries consistent with a later
   `registerKey pk`).
 * *Call-budget scope.* `fpoprf_polyBounded` bounds oracle and coin calls in the call-bounded UC
   layer, not Turing-machine runtime.
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────────┐
-│  Ideal Functionality F_poprf  (Server P₀, Client P₁; gen, pkGen, outBits) │
+│  Ideal Functionality F_poprf  (Server P₀, Client P₁; setup gen, outBits)  │
 ├────────────────────────────────────────────────────────────────────────────┤
-│  Init(κ, C):   p ← gen κ                                                   │
-│                ck ← if 0 ∈ C then none else some (← pkGen p)               │
-│                allowedLog := []; usedLog := []; T := ∅                     │
+│  Init(κ, C):   p ← gen κ; ck := none; allowedLog := []; usedLog := []; T∅ │
 │                                                                            │
 │  Server P₀:                                                                │
 │    params            ──▶  some (params p)                                  │
@@ -85,7 +89,7 @@ of a published box. Key departures from textbook push-based ideal functionalitie
 │  Backdoor (Adversary / Simulator):                                         │
 │    status              ──▶  (param := p, committedKey := ck, allowedLog,   │
 │                              pendingInfo := pending.map (·.info))          │
-│    registerKey pk      ──▶  if 0 ∈ C ∧ ck = none: ck := some pk            │
+│    registerKey pk      ──▶  if ck = none: ck := some pk  (write-once)      │
 │    deliver             ──▶  if pending = some { info, input := x }:        │
 │                               if 0 ∈ C:                                    │
 │                                 if ck = some pk:                           │
@@ -99,6 +103,16 @@ of a published box. Key departures from textbook push-based ideal functionalitie
 │                                    else: none                              │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
+
+## Scope
+
+This module provides the ideal functionality `fpoprf`, its call-budget certificates, repeated-lookup
+consistency (`evalTable_repeat`), distinct-`info` domain separation, and execution-level ticket,
+table-namespace, and key-commitment invariants. **UC realization of `fpoprf` by the `3HashSDHI`
+protocol `poprfReal` (`CslibFrontier/Crypto/Protocols/UC/Constructions/UCPOPRF/Protocol.lean`) is
+not proved here for any corruption set**; the simulator, function-table lifts, corrupted-server
+soundness/obliviousness proofs, and the deferred honest-server reduction to one-more gap strong
+Diffie–Hellman inversion (`OM-Gap-SDHI`) remain tracked in #17987.
 
 ## Main definitions
 
@@ -122,7 +136,7 @@ of a published box. Key departures from textbook push-based ideal functionalitie
 * `Cslib.Crypto.Protocols.UC.POPRF.fpoprf_honestTable_invariant`: honest-server table-namespace
   isolation across every reachable state.
 * `Cslib.Crypto.Protocols.UC.POPRF.fpoprf_key_commitment_invariant`: write-once immutability of
-  `committedKey` once set.
+  `committedKey` once registered.
 * `Cslib.Crypto.Protocols.UC.POPRF.evalTable_info_domain_separation`,
   `Cslib.Crypto.Protocols.UC.POPRF.fpoprf_info_domain_separation`: distinct `info₁ ≠ info₂` index
   independent uniform PRF outputs.
@@ -140,9 +154,9 @@ of a published box. Key departures from textbook push-based ideal functionalitie
   Section 11.6.3 (pp. 454–456): OPRF background.
 * Mathematical background context (locator not verified): N. Tyagi, S. Celi, T. Ristenpart,
   N. Sullivan, S. Tessaro, and C. A. Wood, *A Fast and Simple Partially Oblivious PRF, with
-  Applications* (EUROCRYPT 2022, `3HashTDH`), and A. Davidson, A. Faz-Hernandez, N. Sullivan,
-  and C. A. Wood, *Oblivious Pseudorandom Functions (OPRFs) Using Prime-Order Groups*, RFC 9497
-  mode `0x02` (`POPRF`).
+  Applications* (EUROCRYPT 2022 / IACR ePrint 2021/864, `3HashSDHI`, `OM-Gap-SDHI`), and
+  A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
+  (OPRFs) Using Prime-Order Groups*, RFC 9497 mode `0x02` (`POPRF`).
 -/
 
 public section
@@ -157,7 +171,7 @@ uses `params`/`publicKey`/`eval`/`poll`. -/
 inductive POPRFInput : Type
   /-- Read the sampled public parameters. -/
   | params
-  /-- Read the server's committed public key, if initialized or registered. -/
+  /-- Read the server's committed public key, if registered. -/
   | publicKey
   /-- Server `0` directly evaluates the honest PRF table on `(info, x)`. -/
   | serverEval (info : List Bool) (x : List Bool)
@@ -204,7 +218,7 @@ never the client's private input `x`. -/
 structure POPRFStatus (Param : Type) : Type where
   /-- Public parameters sampled at initialization. -/
   param : Param
-  /-- Committed server public key (`some pk` once initialized or registered). -/
+  /-- Committed server public key (`some pk` once registered via `registerKey`). -/
   committedKey : Option (List Bool)
   /-- Multiset log of authorized `info` values (`allowedCount info = allowedLog.count info`). -/
   allowedLog : List (List Bool)
@@ -221,7 +235,7 @@ structure POPRFStatus (Param : Type) : Type where
 inductive POPRFBackQ : Type
   /-- Read `POPRFStatus`. -/
   | status
-  /-- Corrupted server (`0 ∈ C`) registers its committed public key once (write-once). -/
+  /-- Register the server's committed public key once (write-once for both `0 ∉ C` and `0 ∈ C`). -/
   | registerKey (pk : List Bool)
   /-- Deliver a pending honest-client request under the honest table (`0 ∉ C`) or the single
   committed key `committedKey` (`0 ∈ C`). -/
@@ -253,8 +267,7 @@ structure POPRFState (Param : Type) : Type where
   serverCorrupt : Bool
   /-- Whether client `1` is statically corrupted (`1 ∈ C`). -/
   clientCorrupt : Bool
-  /-- Server's committed public key (sampled at init if `0 ∉ C`; write-once via `registerKey`
-  if `0 ∈ C`). -/
+  /-- Server's committed public key (starts as `none`; write-once via `registerKey`). -/
   committedKey : Option (List Bool) := none
   /-- Log of server-authorized metadata strings. -/
   allowedLog : List (List Bool) := []
@@ -342,7 +355,7 @@ structure POPRFState (Param : Type) : Type where
   match q with
   | .status => pure (.status s.toStatus, s)
   | .registerKey pk =>
-    if s.serverCorrupt && s.committedKey.isNone then
+    if s.committedKey.isNone then
       let s' := { s with committedKey := some pk }
       pure (.status s'.toStatus, s')
     else pure (.status s.toStatus, s)
@@ -380,21 +393,16 @@ structure POPRFState (Param : Type) : Type where
       return (.evalResult (some y), s')
     else pure (.evalResult none, s)
 
-/-- Ideal two-party POPRF functionality `fpoprf` with setup sampler `gen`, honest public-key
-sampler `pkGen`, and digest bit-length `outBits`. -/
-@[expose] def fpoprf {Param : Type} (gen : ℕ → ProbComp Param)
-    (pkGen : Param → ProbComp (List Bool)) (outBits : ℕ → ℕ) :
+/-- Ideal two-party POPRF functionality `fpoprf` with setup sampler `gen` and digest bit-length
+`outBits`. `committedKey` starts as `none` and is registered once via `POPRFBackQ.registerKey`. -/
+@[expose] def fpoprf {Param : Type} (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ) :
     IdealFunctionality 2 POPRFInput (POPRFOutput Param) POPRFBackQ (POPRFBackR Param) where
   State := POPRFState Param
   init κ C := do
     let p ← gen κ
-    let sc := decide ((0 : Fin 2) ∈ C)
-    let ck ← if sc then pure none else (do
-      let pk ← pkGen p
-      return some pk)
     return {
-      secParam := κ, param := p, committedKey := ck,
-      serverCorrupt := sc, clientCorrupt := decide ((1 : Fin 2) ∈ C)
+      secParam := κ, param := p, committedKey := none,
+      serverCorrupt := decide ((0 : Fin 2) ∈ C), clientCorrupt := decide ((1 : Fin 2) ∈ C)
     }
   onInput i x s := fpoprfOnInput outBits i x s
   onBackdoor q s := fpoprfOnBackdoor outBits q s
@@ -407,71 +415,64 @@ private theorem evalTable_isQueryBounded {Param : Type} (outBits : ℕ → ℕ)
   (evalRandomOracle_isQueryBounded (fun κ _ => dyadicSample_isQueryBounded outBits κ)
     key { secParam := s.secParam, cache := s.table }).bind_pure
 
-/-- `fpoprf gen pkGen outBits` has per-activation call bound `max (Bgen + Bpk) 1` when `gen κ`
-uses `≤ Bgen` calls and `pkGen p` uses `≤ Bpk` calls. -/
-theorem fpoprf_isBounded {Param : Type} {gen : ℕ → ProbComp Param}
-    {pkGen : Param → ProbComp (List Bool)} {outBits : ℕ → ℕ} {Bgen Bpk : ℕ}
-    (κ : ℕ) (C : Finset (Fin 2)) (hgen : (gen κ).IsQueryBounded Bgen)
-    (hpk : ∀ p, (pkGen p).IsQueryBounded Bpk) :
-    ((fpoprf gen pkGen outBits).toProtocol κ C).IsBounded (max (Bgen + Bpk) 1) := by
-  refine ⟨(hgen.bind fun p => ?_).mono (le_max_left (Bgen + Bpk) 1), fun q s => ?_⟩
-  · by_cases h0 : (0 : Fin 2) ∈ C
-    · simp only [h0, decide_true, ↓reduceIte]
-      exact (OracleComp.IsCostBounded.pure _ 0).bind_pure.mono (Nat.zero_le Bpk)
-    · simp only [h0, decide_false, Bool.false_eq_true, ↓reduceIte]
-      exact (hpk p).bind_pure.bind_pure
-  · rcases q with ⟨i, x⟩ | q
-    · refine (Machine.isQueryBounded_sample (program := fpoprfOnInput outBits i x s) ?_).mono
-        (le_max_right (Bgen + Bpk) 1)
-      by_cases hi : i = 0 <;> simp only [fpoprfOnInput, hi, ↓reduceIte]
-      · cases x
-        all_goals
-          first | exact (evalTable_isQueryBounded ..).bind_pure | exact .pure _ 1
-      · cases x
-        all_goals try exact .pure _ 1
-        dsimp only; split_ifs
-        · exact (evalTable_isQueryBounded ..).bind_pure
-        · exact .pure _ 1
-        · cases s.pending <;> exact .pure _ 1
-    · refine (Machine.isQueryBounded_sample (program := fpoprfOnBackdoor outBits q s) ?_).mono
-        (le_max_right (Bgen + Bpk) 1)
-      cases q with
-      | status => exact .pure _ 1
-      | registerKey pk =>
-        dsimp only [fpoprfOnBackdoor]; split_ifs <;> exact .pure _ 1
-      | deliver =>
-        dsimp only [fpoprfOnBackdoor]
-        cases s.pending with
-        | none => exact .pure _ 1
-        | some pend =>
-          dsimp only; split_ifs
-          · cases s.committedKey with
-            | none => exact .pure _ 1
-            | some _ => exact (evalTable_isQueryBounded ..).bind_pure
-          · exact (evalTable_isQueryBounded ..).bind_pure
+/-- `fpoprf gen outBits` has per-activation call bound `max Bgen 1` when `gen κ` uses
+`≤ Bgen` calls. -/
+theorem fpoprf_isBounded {Param : Type} {gen : ℕ → ProbComp Param} {outBits : ℕ → ℕ} {Bgen : ℕ}
+    (κ : ℕ) (C : Finset (Fin 2)) (hgen : (gen κ).IsQueryBounded Bgen) :
+    ((fpoprf gen outBits).toProtocol κ C).IsBounded (max Bgen 1) := by
+  refine ⟨hgen.bind_pure.mono (le_max_left Bgen 1), fun q s => ?_⟩
+  rcases q with ⟨i, x⟩ | q
+  · refine (Machine.isQueryBounded_sample (program := fpoprfOnInput outBits i x s) ?_).mono
+      (le_max_right Bgen 1)
+    by_cases hi : i = 0 <;> simp only [fpoprfOnInput, hi, ↓reduceIte]
+    · cases x <;>
+        first | exact (evalTable_isQueryBounded ..).bind_pure | exact .pure _ 1
+    · cases x
+      all_goals try exact .pure _ 1
+      dsimp only
+      split_ifs
+      · exact (evalTable_isQueryBounded ..).bind_pure
+      · exact .pure _ 1
+      · cases s.pending <;> exact .pure _ 1
+  · refine (Machine.isQueryBounded_sample (program := fpoprfOnBackdoor outBits q s) ?_).mono
+      (le_max_right Bgen 1)
+    cases q with
+    | status => exact .pure _ 1
+    | registerKey pk =>
+      dsimp only [fpoprfOnBackdoor]
+      split_ifs <;> exact .pure _ 1
+    | deliver =>
+      dsimp only [fpoprfOnBackdoor]
+      cases s.pending with
+      | none => exact .pure _ 1
+      | some pend =>
+        dsimp only
+        split_ifs
+        · cases s.committedKey
           · exact .pure _ 1
-      | offlineEval info inp =>
-        dsimp only [fpoprfOnBackdoor]; split_ifs
-        · cases s.committedKey with
-          | none => exact .pure _ 1
-          | some _ => exact (evalTable_isQueryBounded ..).bind_pure
-        · exact .pure _ 1
-      | offlineEvalForKey pk info inp =>
-        dsimp only [fpoprfOnBackdoor]; split_ifs
+          · exact (evalTable_isQueryBounded ..).bind_pure
         · exact (evalTable_isQueryBounded ..).bind_pure
         · exact .pure _ 1
+    | offlineEval info inp =>
+      dsimp only [fpoprfOnBackdoor]
+      split_ifs
+      · cases s.committedKey
+        · exact .pure _ 1
+        · exact (evalTable_isQueryBounded ..).bind_pure
+      · exact .pure _ 1
+    | offlineEvalForKey pk info inp =>
+      dsimp only [fpoprfOnBackdoor]
+      split_ifs
+      · exact (evalTable_isQueryBounded ..).bind_pure
+      · exact .pure _ 1
 
-/-- `fpoprf gen pkGen outBits` has polynomial call budget `pGen + Polynomial.C (Bpk + 1)` when
-`gen` has budget `pGen` and `pkGen` has constant call bound `Bpk`. -/
-theorem fpoprf_polyBounded {Param : Type} {gen : ℕ → ProbComp Param}
-    {pkGen : Param → ProbComp (List Bool)} {outBits : ℕ → ℕ}
-    {pGen : Polynomial ℕ} {Bpk : ℕ}
-    (hgen : ∀ κ, (gen κ).IsQueryBounded (pGen.eval κ))
-    (hpk : ∀ p, (pkGen p).IsQueryBounded Bpk) :
-    (fpoprf gen pkGen outBits).toProtocol.PolyBounded (pGen + Polynomial.C (Bpk + 1)) :=
+/-- `fpoprf gen outBits` has polynomial call budget `pGen + 1` when `gen` has budget `pGen`. -/
+theorem fpoprf_polyBounded {Param : Type} {gen : ℕ → ProbComp Param} {outBits : ℕ → ℕ}
+    {pGen : Polynomial ℕ} (hgen : ∀ κ, (gen κ).IsQueryBounded (pGen.eval κ)) :
+    (fpoprf gen outBits).toProtocol.PolyBounded (pGen + 1) :=
   fun κ C => by
-    rw [Polynomial.eval_add, Polynomial.eval_C]
-    exact (fpoprf_isBounded κ C (hgen κ) hpk).mono (by omega)
+    rw [Polynomial.eval_add, Polynomial.eval_one]
+    exact (fpoprf_isBounded κ C (hgen κ)).mono (by omega)
 
 /-! ### Table consistency, domain separation, and execution invariants -/
 
@@ -479,24 +480,33 @@ theorem fpoprf_polyBounded {Param : Type} {gen : ℕ → ProbComp Param}
 sample at most once, derived from `evalRandomOracle_repeat`. -/
 theorem evalTable_repeat {Param : Type} (outBits : ℕ → ℕ)
     (key : POPRFTableKey) (s : POPRFState Param) :
-    (do let (y₁, s₁) ← evalTable outBits key s; let (y₂, s₂) ← evalTable outBits key s₁
-        return ((y₁, y₂), s₂)).eval =
-    (do let (y, s₁) ← evalTable outBits key s; return ((y, y), s₁)).eval := by
+    (do
+      let (y₁, s₁) ← evalTable outBits key s
+      let (y₂, s₂) ← evalTable outBits key s₁
+      return ((y₁, y₂), s₂)).eval =
+    (do
+      let (y, s₁) ← evalTable outBits key s
+      return ((y, y), s₁)).eval := by
   let sample : ℕ → POPRFTableKey → ProbComp ℕ := fun κ _ => dyadicSample outBits κ
   let ro₀ : RandomOracleState POPRFTableKey ℕ := { secParam := s.secParam, cache := s.table }
   have hstep :
-      (do let (y₁, s₁) ← evalTable outBits key s; let (y₂, s₂) ← evalTable outBits key s₁
-          return ((y₁, y₂), s₂)).eval =
-      ((do let (y₁, ro₁) ← (evalRandomOracle sample key).run ro₀
-           let (y₂, ro₂) ← (evalRandomOracle sample key).run ro₁
-           return ((y₁, y₂), ro₂)).eval).map
+      (do
+        let (y₁, s₁) ← evalTable outBits key s
+        let (y₂, s₂) ← evalTable outBits key s₁
+        return ((y₁, y₂), s₂)).eval =
+      ((do
+        let (y₁, ro₁) ← (evalRandomOracle sample key).run ro₀
+        let (y₂, ro₂) ← (evalRandomOracle sample key).run ro₁
+        return ((y₁, y₂), ro₂)).eval).map
         fun (p, (ro₂ : RandomOracleState POPRFTableKey ℕ)) =>
           (p, { s with table := ro₂.cache }) := by
     uc_norm [evalTable, sample, ro₀]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨_, ro₁⟩ hmem => ?_
     have hsec := evalRandomOracle_secParam_eq sample key ro₀ hmem
     rcases ro₁ with ⟨sec, cache⟩
-    dsimp only at hsec; subst hsec; rfl
+    dsimp only at hsec
+    subst hsec
+    rfl
   rw [hstep, evalRandomOracle_repeat sample key ro₀]
   uc_norm [evalTable, sample, ro₀]
 
@@ -545,7 +555,9 @@ theorem evalTable_info_domain_separation {Param : Type} (outBits : ℕ → ℕ)
   have hlk : s₁.table.lookup k₂ = none ∧ s₁.secParam = s.secParam := by
     rcases evalTable_mem_support_entries outBits k₁ s hmem with rfl | rfl
     · exact ⟨hfresh, rfl⟩
-    · exact ⟨by simp only [List.lookup, hbeq]; exact hfresh, rfl⟩
+    · refine ⟨?_, rfl⟩
+      simp only [List.lookup, hbeq]
+      exact hfresh
   dsimp only [k₂] at hlk
   simp only [evalTable, evalRandomOracle, StateT.run, bind_assoc, pure_bind]
   rw [memoize_of_none _ _ _ hlk.1, hlk.2]
@@ -594,7 +606,7 @@ theorem fpoprf_info_domain_separation {Param : Type} (outBits : ℕ → ℕ)
   rw [hbind, h1]
 
 /-- Any predicate `P` on `POPRFState Param` closed under ticket increments, ticket consumption,
-key registration, slot updates, and `evalTable` evaluation is preserved by `fpoprfOnInput`. -/
+slot updates, and `evalTable` evaluation is preserved by `fpoprfOnInput`. -/
 theorem fpoprfOnInput_inv {Param : Type} (outBits : ℕ → ℕ) (P : POPRFState Param → Prop)
     (hallow : ∀ s info, P s → P { s with allowedLog := info :: s.allowedLog })
     (huse : ∀ s info, P s → s.usedCount info < s.allowedCount info →
@@ -625,8 +637,7 @@ theorem fpoprfOnInput_inv {Param : Type} (outBits : ℕ → ℕ) (P : POPRFState
 /-- Any predicate `P` on `POPRFState Param` closed under key registration, ticket consumption,
 slot updates, and `evalTable` evaluation is preserved by `fpoprfOnBackdoor`. -/
 theorem fpoprfOnBackdoor_inv {Param : Type} (outBits : ℕ → ℕ) (P : POPRFState Param → Prop)
-    (hreg : ∀ s pk, P s → s.serverCorrupt = true → s.committedKey = none →
-      P { s with committedKey := some pk })
+    (hreg : ∀ s pk, P s → s.committedKey = none → P { s with committedKey := some pk })
     (huse : ∀ s info, P s → s.usedCount info < s.allowedCount info →
       P { s with usedLog := info :: s.usedLog })
     (hslot : ∀ s p r, P s → P { s with pending := p, ready := r })
@@ -641,12 +652,9 @@ theorem fpoprfOnBackdoor_inv {Param : Type} (outBits : ℕ → ℕ) (P : POPRFSt
     exact hs
   | registerKey pk =>
     dsimp only [fpoprfOnBackdoor] at h
-    split_ifs at h with hcond
-    · supp_cases h
-      rw [Bool.and_eq_true, Option.isNone_iff_eq_none] at hcond
-      exact hreg s pk hs hcond.1 hcond.2
-    · supp_cases h
-      exact hs
+    split_ifs at h with hnone <;> supp_cases h
+    · exact hreg s pk hs (Option.isNone_iff_eq_none.mp hnone)
+    · exact hs
   | deliver =>
     dsimp only [fpoprfOnBackdoor] at h
     cases hp : s.pending with
@@ -663,21 +671,12 @@ theorem fpoprfOnBackdoor_inv {Param : Type} (outBits : ℕ → ℕ) (P : POPRFSt
         | some pk =>
           simp only [hck] at h
           supp_cases h with ⟨⟨y, s₁⟩, hmem, -, rfl⟩
-          have hmem' : (y, s₁) ∈ (evalTable outBits
-              { keyTag := some pk, info := pend.info, input := pend.input }
-              { s with pending := none }).eval.support := by
-            simpa only [hck] using hmem
-          have hs₁ := htab { s with pending := none }
-            { keyTag := some pk, info := pend.info, input := pend.input } y s₁
-            (hslot s none s.ready hs) (fun hsf => by simp [hsc] at hsf) hmem'
-          exact hslot s₁ s₁.pending (some y) hs₁
+          exact hslot s₁ s₁.pending (some y)
+            (htab { s with pending := none } _ y s₁ (hslot s none s.ready hs)
+              (fun hsf => by simp [hsc] at hsf) (by simpa only [hck] using hmem))
       · supp_cases h with ⟨⟨y, s₁⟩, hmem, -, rfl⟩
-        have hs₁ := htab { s with pending := none, usedLog := pend.info :: s.usedLog }
-          { keyTag := none, info := pend.info, input := pend.input } y s₁
-          (hslot { s with usedLog := pend.info :: s.usedLog } none s.ready
-            (huse s pend.info hs hlt))
-          (fun _ => rfl) hmem
-        exact hslot s₁ s₁.pending (some y) hs₁
+        exact hslot s₁ s₁.pending (some y)
+          (htab _ _ y s₁ (hslot _ none s.ready (huse s pend.info hs hlt)) (fun _ => rfl) hmem)
       · supp_cases h
         exact hs
   | offlineEval info inp =>
@@ -690,25 +689,21 @@ theorem fpoprfOnBackdoor_inv {Param : Type} (outBits : ℕ → ℕ) (P : POPRFSt
       | some pk =>
         simp only [hck] at h
         supp_cases h with ⟨⟨y, s₁⟩, hmem, -, rfl⟩
-        exact htab s { keyTag := some pk, info := info, input := inp } y s' hs
-          (fun hsf => by simp [hsc] at hsf) hmem
+        exact htab s _ y s' hs (fun hsf => by simp [hsc] at hsf) hmem
     · supp_cases h
       exact hs
   | offlineEvalForKey pk info inp =>
     dsimp only [fpoprfOnBackdoor] at h
     split_ifs at h with hsc
     · supp_cases h with ⟨⟨y, s₁⟩, hmem, -, rfl⟩
-      exact htab s { keyTag := some pk, info := info, input := inp } y s' hs
-        (fun hsf => by simp [hsc] at hsf) hmem
+      exact htab s _ y s' hs (fun hsf => by simp [hsc] at hsf) hmem
     · supp_cases h
       exact hs
 
 private theorem fpoprf_runFrom_inv {Param : Type} (gen : ℕ → ProbComp Param)
-    (pkGen : Param → ProbComp (List Bool)) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) (P : POPRFState Param → Prop)
+    (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (P : POPRFState Param → Prop)
     (hallow : ∀ s info, P s → P { s with allowedLog := info :: s.allowedLog })
-    (hreg : ∀ s pk, P s → s.serverCorrupt = true → s.committedKey = none →
-      P { s with committedKey := some pk })
+    (hreg : ∀ s pk, P s → s.committedKey = none → P { s with committedKey := some pk })
     (huse : ∀ s info, P s → s.usedCount info < s.allowedCount info →
       P { s with usedLog := info :: s.usedLog })
     (hslot : ∀ s p r, P s → P { s with pending := p, ready := r })
@@ -721,11 +716,11 @@ private theorem fpoprf_runFrom_inv {Param : Type} (gen : ℕ → ProbComp Param)
     (s₀ : POPRFState Param) (hs₀ : P s₀) (a : α) (s' : POPRFState Param)
     (h : (a, s') ∈
       (Machine.closeEval
-        ((corruptRouter C ((fpoprf gen pkGen outBits).toProtocol κ C)).runFrom prog s₀)).support) :
+        ((corruptRouter C ((fpoprf gen outBits).toProtocol κ C)).runFrom prog s₀)).support) :
     P s' := by
   have hstep : ∀ q (s₁ : POPRFState Param) (y : _ × POPRFState Param),
       y ∈ (Machine.closeEval
-        ((((fpoprf gen pkGen outBits).toProtocol κ C).handle q).run s₁)).support →
+        ((((fpoprf gen outBits).toProtocol κ C).handle q).run s₁)).support →
       P s₁ → P y.2 := by
     rintro (⟨i, x⟩ | q) s₁ ⟨out, s₂⟩ hy hs₁
     · change (out, s₂) ∈ (Machine.closeEval
@@ -736,56 +731,59 @@ private theorem fpoprf_runFrom_inv {Param : Type} (gen : ℕ → ProbComp Param)
         (ProbOracleComp.sample (fpoprfOnBackdoor outBits q s₁))).support at hy
       rw [Machine.closeEval_sample] at hy
       exact fpoprfOnBackdoor_inv outBits P hreg huse hslot htab q s₁ hs₁ hy
-  exact corruptRouter_invariant_of_mem_support_runFrom C ((fpoprf gen pkGen outBits).toProtocol κ C)
+  exact corruptRouter_invariant_of_mem_support_runFrom C ((fpoprf gen outBits).toProtocol κ C)
     (fun s₁ s₂ => P s₁ → P s₂)
     (fun _ h => h) (fun h12 h23 h1 => h23 (h12 h1)) hstep prog s₀ h hs₀
 
 /-- **Per-`info` ticket conservation:** `∀ info, usedCount info ≤ allowedCount info` holds across
 every reachable state of any execution against `fpoprf`. -/
 theorem fpoprf_perInfo_ticket_conservation {Param : Type} (gen : ℕ → ProbComp Param)
-    (pkGen : Param → ProbComp (List Bool)) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) {α : Type}
+    (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) {α : Type}
     (prog : ProbOracleComp
       (execSpec 2 POPRFInput (POPRFOutput Param)
         (RoutedNetQ 2 POPRFInput POPRFBackQ) (RoutedNetR (POPRFOutput Param) (POPRFBackR Param))) α)
     (s₀ : POPRFState Param) (hs₀ : s₀.PerInfoTicketInv) (a : α) (s' : POPRFState Param)
     (h : (a, s') ∈
       (Machine.closeEval
-        ((corruptRouter C ((fpoprf gen pkGen outBits).toProtocol κ C)).runFrom prog s₀)).support) :
+        ((corruptRouter C ((fpoprf gen outBits).toProtocol κ C)).runFrom prog s₀)).support) :
     s'.PerInfoTicketInv :=
-  fpoprf_runFrom_inv gen pkGen outBits κ C POPRFState.PerInfoTicketInv
+  fpoprf_runFrom_inv gen outBits κ C POPRFState.PerInfoTicketInv
     (fun s info ht info' => by
       have hle := ht info'
       simp only [POPRFState.usedCount, POPRFState.allowedCount, List.count_cons] at hle ⊢
       split_ifs <;> omega)
-    (fun _ _ ht _ _ => ht)
+    (fun _ _ ht _ => ht)
     (fun s info ht hlt info' => by
       simp only [POPRFState.usedCount, POPRFState.allowedCount, List.count_cons]
       by_cases heq : info = info'
-      · subst heq; simp only [beq_self_eq_true, ↓reduceIte]; exact Nat.succ_le_of_lt hlt
+      · subst heq
+        simp only [beq_self_eq_true, ↓reduceIte]
+        exact Nat.succ_le_of_lt hlt
       · have hne : (info == info') = false := beq_false_of_ne heq
-        simp only [hne, Bool.false_eq_true, ↓reduceIte]; exact ht info')
+        simp only [hne, Bool.false_eq_true, ↓reduceIte]
+        exact ht info')
     (fun _ _ _ ht => ht)
-    (fun _ _ _ _ ht _ hm => by rcases evalTable_mem_support outBits _ _ hm with ⟨_, rfl⟩; exact ht)
+    (fun _ _ _ _ ht _ hm => by
+      rcases evalTable_mem_support outBits _ _ hm with ⟨_, rfl⟩
+      exact ht)
     prog s₀ hs₀ a s' h
 
 /-- **Honest-server table-namespace isolation:** execution preserves `serverCorrupt`, and when
 `s₀.serverCorrupt = false`, no entry with `keyTag = some _` ever enters `table`. -/
 theorem fpoprf_honestTable_invariant {Param : Type} (gen : ℕ → ProbComp Param)
-    (pkGen : Param → ProbComp (List Bool)) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) {α : Type}
+    (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) {α : Type}
     (prog : ProbOracleComp
       (execSpec 2 POPRFInput (POPRFOutput Param)
         (RoutedNetQ 2 POPRFInput POPRFBackQ) (RoutedNetR (POPRFOutput Param) (POPRFBackR Param))) α)
     (s₀ : POPRFState Param) (hs₀ : s₀.HonestTableInv) (a : α) (s' : POPRFState Param)
     (h : (a, s') ∈
       (Machine.closeEval
-        ((corruptRouter C ((fpoprf gen pkGen outBits).toProtocol κ C)).runFrom prog s₀)).support) :
+        ((corruptRouter C ((fpoprf gen outBits).toProtocol κ C)).runFrom prog s₀)).support) :
     s'.serverCorrupt = s₀.serverCorrupt ∧ s'.HonestTableInv :=
-  fpoprf_runFrom_inv gen pkGen outBits κ C
+  fpoprf_runFrom_inv gen outBits κ C
     (fun s => s.serverCorrupt = s₀.serverCorrupt ∧ s.HonestTableInv)
     (fun _ _ ⟨he, hh⟩ => ⟨he, hh⟩)
-    (fun _ _ ⟨he, hh⟩ _ _ => ⟨he, hh⟩)
+    (fun _ _ ⟨he, hh⟩ _ => ⟨he, hh⟩)
     (fun _ _ ⟨he, hh⟩ _ => ⟨he, hh⟩)
     (fun _ _ _ ⟨he, hh⟩ => ⟨he, hh⟩)
     (fun s key y s' ⟨he, hh⟩ hkey hm => by
@@ -800,12 +798,11 @@ theorem fpoprf_honestTable_invariant {Param : Type} (gen : ℕ → ProbComp Para
         · exact hh hsf k v hmem)
     prog s₀ ⟨rfl, hs₀⟩ a s' h
 
-/-- **Write-once public-key commitment invariant:** once `committedKey = some pk` is set (either
-at `init` for an honest server or via `registerKey pk` for a corrupted server), it remains
-`some pk` across every reachable state of any execution against `fpoprf`. -/
+/-- **Write-once public-key commitment invariant:** once `committedKey = some pk` is registered
+via `POPRFBackQ.registerKey`, it remains `some pk` across every reachable state of any execution
+against `fpoprf`. -/
 theorem fpoprf_key_commitment_invariant {Param : Type} (gen : ℕ → ProbComp Param)
-    (pkGen : Param → ProbComp (List Bool)) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) {α : Type}
+    (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) {α : Type}
     (prog : ProbOracleComp
       (execSpec 2 POPRFInput (POPRFOutput Param)
         (RoutedNetQ 2 POPRFInput POPRFBackQ) (RoutedNetR (POPRFOutput Param) (POPRFBackR Param))) α)
@@ -813,14 +810,18 @@ theorem fpoprf_key_commitment_invariant {Param : Type} (gen : ℕ → ProbComp P
     (a : α) (s' : POPRFState Param)
     (h : (a, s') ∈
       (Machine.closeEval
-        ((corruptRouter C ((fpoprf gen pkGen outBits).toProtocol κ C)).runFrom prog s₀)).support) :
+        ((corruptRouter C ((fpoprf gen outBits).toProtocol κ C)).runFrom prog s₀)).support) :
     s'.committedKey = some pk :=
-  fpoprf_runFrom_inv gen pkGen outBits κ C (fun s => s.committedKey = some pk)
+  fpoprf_runFrom_inv gen outBits κ C (fun s => s.committedKey = some pk)
     (fun _ _ hc => hc)
-    (fun _ _ hc _ hnone => by rw [hc] at hnone; cases hnone)
+    (fun _ _ hc hnone => by
+      rw [hc] at hnone
+      cases hnone)
     (fun _ _ hc _ => hc)
     (fun _ _ _ hc => hc)
-    (fun _ _ _ _ hc _ hm => by rcases evalTable_mem_support outBits _ _ hm with ⟨_, rfl⟩; exact hc)
+    (fun _ _ _ _ hc _ hm => by
+      rcases evalTable_mem_support outBits _ _ hm with ⟨_, rfl⟩
+      exact hc)
     prog s₀ hpk a s' h
 
 end Cslib.Crypto.Protocols.UC.POPRF

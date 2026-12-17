@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
+public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Protocol
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.POPRF
@@ -16,14 +17,15 @@ import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 
 /-!
-# `3HashTDH` UC Partially Oblivious PRF: Protocol and Local Random Oracle
+# `3HashSDHI` UC Partially Oblivious PRF: Protocol and Local Random Oracle
 
-This module defines the two-party partially oblivious pseudorandom function (`POPRF`, `3HashTDH`,
+This module defines the two-party partially oblivious pseudorandom function (`POPRF`, `3HashSDHI`,
 RFC 9497 mode `0x02`) protocol `poprfReal = poprfHybrid^poprfRO` over a
 `DecodablePrimeOrderGroupFamily` `F` in the local $\mathcal{F}_{\mathrm{ro}}$-hybrid call-bounded
-pull-based static-corruption UC port model (`Cslib.Crypto.Protocols.UC.Composition`), together with
-honest-run correctness, zero-tweak abort safety, invalid-DLEQ rejection, and constant-polynomial
-call-budget certificates.
+pull-based static-corruption UC port model (`CslibFrontier/Crypto/Protocols/UC/Composition.lean`),
+together with a bridge to `SigmaProtocol.chaumPedersen`, per-handler honest-step lemmas, honest-run
+correctness, zero-tweak abort safety, invalid-DLEQ rejection, and constant-polynomial call-budget
+certificates.
 
 In additive group notation over `F.Carrier d` of prime order `q = F.order d` with generator
 `g = F.generator d`, the protocol evaluates:
@@ -32,16 +34,18 @@ $$F_{\mathrm{sk}}(\mathrm{info}, x) =
 whenever the tweaked key scalar $t = \mathrm{sk} + H_3(d, \mathrm{info}) \in \mathbb{Z}_q$ is
 nonzero (aborting cleanly when $t = 0$), accompanied by a Fiat–Shamir Chaum–Pedersen DLEQ proof
 `π = (c, s)` for `(g, tweakedPK, b, a)` with `tweakedPK = pk + H₃(d, info) • g = t • g` and
-`t • b = a` (after Tyagi et al., EUROCRYPT 2022 `3HashTDH`, locator not verified; RFC 9497
-mode `0x02`, locator not verified; Chaum–Pedersen DLEQ [ChaumPedersen1992], locator not verified,
-and [BonehShoup2023], Section 19.5.2; Fiat–Shamir [FiatShamir1986], locator not verified).
+`t • b = a` (after Tyagi et al., EUROCRYPT 2022 / ePrint 2021/864 `3HashSDHI`, locator not
+verified; RFC 9497 mode `0x02`, locator not verified; Chaum–Pedersen DLEQ [ChaumPedersen1992],
+locator not verified, and [BonehShoup2023], Section 19.5.2; Fiat–Shamir [FiatShamir1986],
+locator not verified).
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────────┐
 │  Protocol poprfReal = poprfHybrid^poprfRO  (Server P₀, Client P₁; group F) │
 ├────────────────────────────────────────────────────────────────────────────┤
-│  Init(κ, C):   d ← gen κ; sk ← ZMod q                                      │
-│                serverPK := if 0 ∈ C then none else some (sk • g)           │
+│  Init(κ, C):   d ← gen κ; sk ← ZMod q; serverPK := none                    │
+│  Key publish:  publishPK (0 ∉ C)   ──▶  serverPK := some (sk • g) (once)   │
+│                registerPK pk (0∈C) ──▶  serverPK := some pk       (once)   │
 │  RO poprfRO:   H₁(d', x)       ← (ZMod q')ˣ • g_{d'}  (always ≠ 0)         │
 │                H₃(d', info)    ← ZMod q'                                   │
 │                H₂(x, info, u)  ← {0, ..., 2^(outBits κ) - 1}               │
@@ -64,17 +68,26 @@ and [BonehShoup2023], Section 19.5.2; Fiat–Shamir [FiatShamir1986], locator no
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
-## Model-specific mechanics (pull vs. textbook push)
+## Model-specific mechanics (pull vs. textbook push) and library reuse
 
-* **Pull-only wire buffers and per-`info` ticket timing:** Honest-client requests wait in
+* **Pull-only wire buffers and per-`allow` ticket timing:** Honest-client requests wait in
   `clientPending` until read by `readBlinded` and delivered via `deliverToServer info a`; honest
   server responses wait in `serverResp` until read by `readResponse` and delivered via
   `deliverToClient b π`. Server `0` pre-authorizes metadata via `allow info` (`allowedLog`), and
   `deliverToServer` consumes one per-`info` ticket (`usedLog`) only when `t = sk + H₃(d, info) ≠ 0`.
-* **Write-once public-key commitment:** When `0 ∉ C`, `serverPK` is initialized to
-  `some (F.encode d (sk • g))`. When `0 ∈ C`, `serverPK` starts at `none` and is set once via
-  `registerPK pk` (requiring `F.isElem (d, pk) = true`).
-* **Non-identity blinded elements and zero-tweak abort:** `deliverToServer` enforces both
+* **Delayed write-once public-key publication (`publishPK` / `registerPK`):** `serverPK` starts at
+  `none` for all corruption sets `C`. When `0 ∉ C`, `publishPK` publishes
+  `some (F.encode d (sk • g))` once; when `0 ∈ C`, `registerPK pk` commits a valid group element
+  `pk` once. This mirrors `fpoprf`'s write-once `registerKey` so a downstream honest-server
+  simulator can sample its own `sk` and publish `pk = sk • g` without inverting discrete logarithms
+  via `Classical.choose`.
+* **Chaum–Pedersen Sigma-protocol bridge:** `dleqRecompute_iff_chaumPedersen_accepts` bridges the
+  word-level recomputation functions `dleqRecomputeT1`/`dleqRecomputeT2` directly to
+  `SigmaProtocol.chaumPedersen.Accepts`. `poprfHybridHandle` wraps the word-level recomputation
+  inside `UC.fro` rather than importing `chaumPedersenProbFamily` or `Protocols.DLEQVRF` directly
+  because `poprfHybrid` runs in the call-bounded UC programmable-RO hybrid model with exact uniform
+  `ZMod q` nonces, client blinding/unblinding, and metadata key tweaking `pk + H₃(d, info) • g`.
+* **Non-identity checks and zero-tweak abort:** `deliverToServer` enforces both
   `F.isElem (d, a) = true` and `a ≠ F.encode d 0` (matching RFC 9497's non-identity check). Both
   `deliverToServer` and `serverEval` abort cleanly when `sk + H₃(d, info) = 0`, and honest clients
   reject responses whenever `tweakedPK = F.encode d 0` or DLEQ verification fails.
@@ -82,9 +95,16 @@ and [BonehShoup2023], Section 19.5.2; Fiat–Shamir [FiatShamir1986], locator no
   `poprfReal_polyBounded` certify oracle/coin query counts in the call-bounded UC layer, not
   Turing-machine runtime.
 
+## Scope
+
+This module defines `poprfRO`, `poprfHybrid`, and `poprfReal`, proves honest-run correctness,
+`serverEval` agreement, zero-tweak abort safety, invalid-proof rejection, the Chaum–Pedersen
+bridge, and constant-polynomial call budgets. **UC simulation, function-table lifts, corrupted-
+server soundness/obliviousness, and the deferred honest-server reduction to one-more gap strong
+Diffie–Hellman inversion (`OM-Gap-SDHI`) are not proved here** and remain tracked in #17987.
+
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.POPRF.poprfPKGen`: honest server public-key sampler.
 * `Cslib.Crypto.Protocols.UC.POPRF.DLEQProof`, `Cslib.Crypto.Protocols.UC.POPRF.negMod`,
   `Cslib.Crypto.Protocols.UC.POPRF.tweakPKWord`,
   `Cslib.Crypto.Protocols.UC.POPRF.dleqRecomputeT1`,
@@ -102,12 +122,24 @@ and [BonehShoup2023], Section 19.5.2; Fiat–Shamir [FiatShamir1986], locator no
   `Cslib.Crypto.Protocols.UC.POPRF.allowDeliverToClient`,
   `Cslib.Crypto.Protocols.UC.POPRF.poprfHybridHandle`,
   `Cslib.Crypto.Protocols.UC.POPRF.poprfHybrid`, `Cslib.Crypto.Protocols.UC.POPRF.poprfReal`:
-  `fro`-hybrid and composed real `3HashTDH` protocols.
+  `fro`-hybrid and composed real `3HashSDHI` protocols.
 * `Cslib.Crypto.Protocols.UC.POPRF.fixedPOPRFRO`, `Cslib.Crypto.Protocols.UC.POPRF.poprfHonestRun`:
   deterministic-oracle answerer and full honest-run sequence under `C = ∅`.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.POPRF.dleqRecompute_iff_chaumPedersen_accepts`,
+  `Cslib.Crypto.Protocols.UC.POPRF.dleqRecompute_honest`: bridge to
+  `SigmaProtocol.chaumPedersen` and honest commitment recomputation.
+* `Cslib.Crypto.Protocols.UC.POPRF.poprfHybridHandle_publishPK`,
+  `Cslib.Crypto.Protocols.UC.POPRF.poprfHybridHandle_allow`,
+  `Cslib.Crypto.Protocols.UC.POPRF.poprfHybridHandle_eval_none`,
+  `Cslib.Crypto.Protocols.UC.POPRF.poprfHybridHandle_readBlinded`,
+  `Cslib.Crypto.Protocols.UC.POPRF.poprfHybridHandle_deliverToServer_honest`,
+  `Cslib.Crypto.Protocols.UC.POPRF.poprfHybridHandle_readResponse`,
+  `Cslib.Crypto.Protocols.UC.POPRF.poprfHybridHandle_deliverToClient_honest`,
+  `Cslib.Crypto.Protocols.UC.POPRF.poprfHybridHandle_poll`,
+  `Cslib.Crypto.Protocols.UC.POPRF.poprfHybridHandle_serverEval`: per-handler honest-step lemmas.
 * `Cslib.Crypto.Protocols.UC.POPRF.poprfHonestRun_eval`,
   `Cslib.Crypto.Protocols.UC.POPRF.poprfHonestRun_eq_serverEval`: honest-run correctness and exact
   agreement with `serverEval` whenever `sk + H₃(d, info) ≠ 0`.
@@ -132,8 +164,9 @@ and [BonehShoup2023], Section 19.5.2; Fiat–Shamir [FiatShamir1986], locator no
   background.
 * Mathematical background context (locator not verified): N. Tyagi, S. Celi, T. Ristenpart,
   N. Sullivan, S. Tessaro, and C. A. Wood, *A Fast and Simple Partially Oblivious PRF, with
-  Applications* (EUROCRYPT 2022, `3HashTDH`), and A. Davidson, A. Faz-Hernandez, N. Sullivan,
-  and C. A. Wood, RFC 9497 mode `0x02` (`POPRF`).
+  Applications* (EUROCRYPT 2022 / IACR ePrint 2021/864, `3HashSDHI`, `OM-Gap-SDHI`), and
+  A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
+  (OPRFs) Using Prime-Order Groups*, RFC 9497 mode `0x02` (`POPRF`).
 -/
 
 public section
@@ -141,21 +174,9 @@ public section
 namespace Cslib.Crypto.Protocols.UC.POPRF
 
 open Polynomial
-open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.OPRF
+open Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.OPRF
 
-/-! ### Public-key generator, tweaked keys, and Chaum–Pedersen DLEQ word helpers -/
-
-/-- Honest server public-key sampler for `3HashTDH`: draws uniform `sk : ZMod (F.order d)` and
-returns `F.encode d (sk • F.generator d)`. -/
-@[expose] noncomputable def poprfPKGen (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
-    ProbComp (List Bool) := do
-  let sk ← ProbComp.uniform (ZMod (F.order d))
-  return F.encode d (sk • F.generator d)
-
-/-- `poprfPKGen F d` makes one uniform sample call. -/
-theorem poprfPKGen_isQueryBounded (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
-    (poprfPKGen F d).IsQueryBounded 1 :=
-  (ProbComp.isQueryBounded_uniform (ZMod (F.order d))).bind_pure
+/-! ### Tweaked keys and Chaum–Pedersen DLEQ word helpers -/
 
 /-- Compact Fiat–Shamir Chaum–Pedersen DLEQ proof `(c, s)` with canonical natural-number
 representatives in `{0, ..., q - 1}`. -/
@@ -226,6 +247,17 @@ theorem dleqRecomputeT2_encode (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
   rw [F.smul_encode, F.smul_encode, F.add_encode, ZMod.natCast_zmod_val,
     natCast_negMod, ZMod.natCast_zmod_val, neg_smul, sub_eq_add_neg]
 
+/-- Bridge between word-level DLEQ commitment recomputation (`dleqRecomputeT1`, `dleqRecomputeT2`)
+and acceptance of the canonical Chaum–Pedersen Sigma protocol `SigmaProtocol.chaumPedersen`. -/
+theorem dleqRecompute_iff_chaumPedersen_accepts (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (B Y A T₁ T₂ : F.Carrier d) (c s : ZMod (F.order d)) :
+    (dleqRecomputeT1 F d (F.encode d Y) ⟨c.val, s.val⟩ = F.encode d T₁ ∧
+      dleqRecomputeT2 F d (F.encode d B) (F.encode d A) ⟨c.val, s.val⟩ = F.encode d T₂) ↔
+      (SigmaProtocol.chaumPedersen (Function.Embedding.refl _) (F.generator d)).Accepts
+        (B, Y, A) (T₁, T₂) c s := by
+  rw [dleqRecomputeT1_encode, dleqRecomputeT2_encode, SigmaProtocol.chaumPedersen_accepts_iff]
+  simp only [Function.Embedding.refl_apply, (F.encode_injective d).eq_iff, sub_eq_iff_eq_add]
+
 /-- Honest Chaum–Pedersen commitment recomputation: when `t • g = Y`, `t • B = A`, and
 `s = w + c * t`, `dleqRecomputeT1` and `dleqRecomputeT2` recover `w • g` and `w • B`. -/
 theorem dleqRecompute_honest (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
@@ -234,9 +266,8 @@ theorem dleqRecompute_honest (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
       F.encode d (w • F.generator d) ∧
     dleqRecomputeT2 F d (F.encode d B) (F.encode d A) ⟨c.val, (w + c * t).val⟩ =
       F.encode d (w • B) := by
-  constructor
-  · rw [dleqRecomputeT1_encode, add_smul, mul_smul, add_sub_cancel_right]
-  · rw [dleqRecomputeT2_encode, add_smul, mul_smul, hB, add_sub_cancel_right]
+  rw [dleqRecompute_iff_chaumPedersen_accepts, SigmaProtocol.chaumPedersen_accepts_iff]
+  simp only [Function.Embedding.refl_apply, add_smul, mul_smul, hB, and_self]
 
 /-! ### Local four-domain random oracle `poprfRO` -/
 
@@ -290,9 +321,12 @@ instance (F : DecodablePrimeOrderGroupFamily) : LawfulBEq (POPRFROQuery F) where
       rw [F.encDesc.injective h.1.1.1.1.1, h.1.1.1.1.2, h.1.1.1.2, h.1.1.2, h.1.2, h.2]
   rfl {a} := by
     cases a
-    · change (F.encDesc _ == F.encDesc _ && _ == _) = true; simp
-    · change (F.encDesc _ == F.encDesc _ && _ == _) = true; simp
-    · change (_ == _ && _ == _ && _ == _) = true; simp
+    · change (F.encDesc _ == F.encDesc _ && _ == _) = true
+      simp
+    · change (F.encDesc _ == F.encDesc _ && _ == _) = true
+      simp
+    · change (_ == _ && _ == _ && _ == _) = true
+      simp
     · change (F.encDesc _ == F.encDesc _ && _ == _ && _ == _ && _ == _ && _ == _ && _ == _) = true
       simp
 
@@ -321,7 +355,8 @@ noncomputable abbrev poprfRO (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ
 theorem poprfRO_polyBounded (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ) :
     (poprfRO F outBits).toProtocol.PolyBounded 1 := by
   have hb : ∀ κ q, (poprfROSample F outBits κ q).IsQueryBounded 1 := by
-    intro κ q; cases q with
+    intro κ q
+    cases q with
     | hashGroup d _ => exact (sampleUnitElem_isQueryBounded F d).bind_pure
     | hashInfo d _ => exact (ProbComp.isQueryBounded_uniform (ZMod (F.order d))).bind_pure
     | hashOut _ _ _ => exact (dyadicSample_isQueryBounded outBits κ).bind_pure
@@ -343,7 +378,7 @@ theorem poprfRO_polyBounded (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ 
   | some (.digest y) => y
   | _ => 0
 
-/-! ### `3HashTDH` POPRF hybrid and composed real protocols -/
+/-! ### `3HashSDHI` POPRF hybrid and composed real protocols -/
 
 /-- Active honest-client session stored in `POPRFProtoState`. -/
 structure POPRFClientSession : Type where
@@ -379,8 +414,10 @@ structure POPRFServerResp : Type where
 inductive POPRFNetQ : Type
   /-- Read the sampled group description `d`. -/
   | readParams
-  /-- Read the server's committed public key `pk` (if set). -/
+  /-- Read the server's committed public key `pk` (if published/registered). -/
   | readPK
+  /-- Honest server (`0 ∉ C`) publishes its committed public key `sk • g` once (write-once). -/
+  | publishPK
   /-- Corrupted server (`0 ∈ C`) registers its committed public key once (requiring `F.isElem`). -/
   | registerPK (pk : List Bool)
   /-- Read the honest client's pending `(info, a)`. -/
@@ -403,7 +440,7 @@ inductive POPRFNetR (Desc : Type) : Type
   | blinded (req : Option POPRFBlindedReq)
   /-- Optional outgoing server response `(info, b, π)`. -/
   | resp (r : Option POPRFServerResp)
-  /-- Delivery or registration acknowledgment. -/
+  /-- Delivery, publication, or registration acknowledgment. -/
   | ack
   deriving DecidableEq, Repr
 
@@ -421,8 +458,8 @@ structure POPRFProtoState (F : DecodablePrimeOrderGroupFamily) : Type where
   desc : F.Desc
   /-- Server `0`'s secret key exponent in `{0, ..., F.order desc - 1}`. -/
   key : ℕ
-  /-- Committed server public key (`some (sk • g)` if `0 ∉ C`, write-once via `registerPK` if
-  `0 ∈ C`). -/
+  /-- Committed server public key (`none` at init; write-once via `publishPK` if `0 ∉ C` or
+  `registerPK` if `0 ∈ C`). -/
   serverPK : Option (List Bool) := none
   /-- Log of server-authorized metadata strings. -/
   allowedLog : List (List Bool) := []
@@ -440,10 +477,10 @@ structure POPRFProtoState (F : DecodablePrimeOrderGroupFamily) : Type where
     ProbOracleComp (partySpec 2 (POPRFROQuery F) POPRFROValue) (Option POPRFROValue) :=
   ProbOracleComp.query (spec := partySpec 2 (POPRFROQuery F) POPRFROValue) (i, q)
 
-/-- Shared server-wire admission predicate for `deliverToServer info a` across `poprfHybridHandle`
-and `simHandleNet`: requires server `0` honest, `usedLog.count info < allowedLog.count info`,
-valid non-identity group element `a` (`F.isElem (desc, a) ∧ a ≠ F.encode desc 0`), and (when
-client `1` is honest) no prior `serverResp` with `(info, a)` matching `blinded`. -/
+/-- Shared server-wire admission predicate for `deliverToServer info a`: requires server `0`
+honest, `usedLog.count info < allowedLog.count info`, valid non-identity group element `a`
+(`F.isElem (desc, a) ∧ a ≠ F.encode desc 0`), and (when client `1` is honest) no prior
+`serverResp` with `(info, a)` matching `blinded`. -/
 @[expose] def allowDeliverToServer (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
     (desc : F.Desc) (usedLog allowedLog : List (List Bool))
     (serverResp : Option POPRFServerResp) (blinded : Option POPRFBlindedReq)
@@ -454,11 +491,10 @@ client `1` is honest) no prior `serverResp` with `(info, a)` matching `blinded`.
   decide ((0 : Fin 2) ∉ C) && decide (usedLog.count info < allowedLog.count info) &&
     authOk && F.isElem (desc, a) && (a != F.encode desc 0)
 
-/-- Shared client-wire admission predicate for `deliverToClient b π` across `poprfHybridHandle`
-and `simHandleNet`: requires client `1` honest, committed `serverPK`, valid non-identity
-`F.isElem (desc, b) ∧ b ≠ F.encode desc 0` (matching RFC 9497 `DeserializeElement`), in-range proof
-scalars `π.challenge < q` and `π.response < q`, and (when server `0` is honest) `(info, b, π)`
-matching `serverResp`. -/
+/-- Shared client-wire admission predicate for `deliverToClient b π`: requires client `1` honest,
+committed `serverPK`, valid non-identity `F.isElem (desc, b) ∧ b ≠ F.encode desc 0` (matching
+RFC 9497 `DeserializeElement`), in-range proof scalars `π.challenge < q` and `π.response < q`, and
+(when server `0` is honest) `(info, b, π)` matching `serverResp`. -/
 @[expose] def allowDeliverToClient (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
     (desc : F.Desc) (serverPK : Option (List Bool)) (serverResp : Option POPRFServerResp)
     (info b : List Bool) (π : DLEQProof) : Bool :=
@@ -515,6 +551,11 @@ matching `serverResp`. -/
   | .inr netQ => match netQ with
     | .readParams => pure (.params s.desc, s)
     | .readPK => pure (.pubKey s.serverPK, s)
+    | .publishPK =>
+      if decide ((0 : Fin 2) ∉ C) && s.serverPK.isNone then
+        let pk := F.encode s.desc ((s.key : ZMod (F.order s.desc)) • F.generator s.desc)
+        pure (.ack, { s with serverPK := some pk })
+      else pure (.ack, s)
     | .registerPK pk =>
       if decide ((0 : Fin 2) ∈ C) && s.serverPK.isNone && F.isElem (s.desc, pk) then
         pure (.ack, { s with serverPK := some pk })
@@ -569,7 +610,9 @@ matching `serverResp`. -/
         else pure (.ack, s)
       | none => pure (.ack, s)
 
-/-- Two-party `3HashTDH` POPRF hybrid protocol in the `fro`-hybrid model. -/
+/-- Two-party `3HashSDHI` POPRF hybrid protocol in the `fro`-hybrid model. `serverPK` starts at
+`none` for all corruption sets and is set once via `publishPK` (`0 ∉ C`) or `registerPK`
+(`0 ∈ C`). -/
 @[expose] noncomputable def poprfHybrid (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) :
     HybridProtocol 2 POPRFInput (POPRFOutput F.Desc) POPRFNetQ (POPRFNetR F.Desc)
@@ -578,17 +621,16 @@ matching `serverResp`. -/
   init := do
     let d ← gen κ
     let k ← ProbComp.uniform (ZMod (F.order d))
-    let pk := if (0 : Fin 2) ∈ C then none else some (F.encode d (k • F.generator d))
-    return { desc := d, key := k.val, serverPK := pk }
+    return { desc := d, key := k.val, serverPK := none }
   handle q s := poprfHybridHandle F C q s }
 
-/-- Composed real-world `3HashTDH` POPRF protocol `poprfHybrid^poprfRO`. -/
+/-- Composed real-world `3HashSDHI` POPRF protocol `poprfHybrid^poprfRO`. -/
 @[expose] noncomputable def poprfReal (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) :
     Protocol 2 POPRFInput (POPRFOutput F.Desc) (POPRFRealNetQ F) (POPRFRealNetR F) :=
   compose (poprfHybrid F gen) (poprfRO F outBits).toProtocol
 
-/-! ### Honest-run correctness, zero-tweak abort safety, and invalid-proof rejection -/
+/-! ### Per-handler honest-step lemmas, honest-run correctness, and abort/rejection safety -/
 
 /-- Stateless random-oracle answerer for `poprfHybridHandle` induced by functions
 `(H₁, H₃, H₂, H_chal)`. -/
@@ -606,13 +648,15 @@ matching `serverResp`. -/
       | .hashOut x info w => .digest (H₂ x info w)
       | .hashChal d y b a t1 t2 => .scalar (Hchal d y b a t1 t2).val), ())
 
-/-- Honest-run sequence of `poprfHybridHandle` under `C = ∅`: server `allow info`, client
-`eval info x`, `readBlinded`, `deliverToServer`, `readResponse`, `deliverToClient`, and `poll`. -/
+/-- Honest-run sequence of `poprfHybridHandle` under `C = ∅`: `publishPK`, server `allow info`,
+client `eval info x`, `readBlinded`, `deliverToServer`, `readResponse`, `deliverToClient`, and
+`poll`. -/
 @[expose] noncomputable def poprfHonestRun (F : DecodablePrimeOrderGroupFamily)
     (info x : List Bool) (s : POPRFProtoState F) :
     ProbOracleComp (partySpec 2 (POPRFROQuery F) POPRFROValue)
       (Option (POPRFOutput F.Desc) × POPRFProtoState F) := do
-  let (_, s₁) ← poprfHybridHandle F ∅ (.inl (0, .allow info)) s
+  let (_, s₀) ← poprfHybridHandle F ∅ (.inr .publishPK) s
+  let (_, s₁) ← poprfHybridHandle F ∅ (.inl (0, .allow info)) s₀
   let (_, s₂) ← poprfHybridHandle F ∅ (.inl (1, .eval info x)) s₁
   let (rB, s₃) ← poprfHybridHandle F ∅ (.inr .readBlinded) s₂
   match (rB : POPRFNetR F.Desc) with
@@ -626,109 +670,192 @@ matching `serverResp`. -/
     | _ => pure (none, s₅)
   | _ => pure (none, s₃)
 
-/-- **Honest-run correctness of `poprfHybridHandle` under `C = ∅`:** against any deterministic
-oracle `(H₁, H₃, H₂, H_chal)` where `t = sk + H₃(d, info) ≠ 0`, running the full honest sequence
-from an idle honest state with `s.usedLog.count info ≤ s.allowedLog.count info` and
-`s.serverPK = some (F.encode d (sk • g))` returns
-`some (.value (H₂ x info (F.encode d ((t⁻¹ * H₁ d x) • g))))` with probability `1`. -/
-theorem poprfHonestRun_eval (F : DecodablePrimeOrderGroupFamily)
+private theorem encode_smul_ne_zero (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    {c : ZMod (F.order d)} (hc : c ≠ 0) :
+    F.encode d (c • F.generator d) ≠ F.encode d 0 := by
+  intro h
+  have h0 : c • F.generator d = (0 : ZMod (F.order d)) • F.generator d := by
+    rw [zero_smul]
+    exact F.encode_injective d h
+  exact hc (F.smul_generator_injective d h0)
+
+/-- Honest `publishPK` step: when `0 ∉ C` and `s.serverPK` is either `none` or already
+`some (F.encode s.desc (sk • g))`, `publishPK` produces `serverPK = some (sk • g)`. -/
+theorem poprfHybridHandle_publishPK (F : DecodablePrimeOrderGroupFamily) {C : Finset (Fin 2)}
+    (h0 : (0 : Fin 2) ∉ C) (s : POPRFProtoState F)
+    (hpk : s.serverPK = none ∨
+      s.serverPK = some (F.encode s.desc ((s.key : ZMod (F.order s.desc)) • F.generator s.desc))) :
+    poprfHybridHandle F C (.inr .publishPK) s =
+      pure (.ack, { s with
+        serverPK :=
+          some (F.encode s.desc ((s.key : ZMod (F.order s.desc)) • F.generator s.desc)) }) := by
+  rcases hpk with h | h
+  · simp [poprfHybridHandle, h0, h]
+  · simp only [poprfHybridHandle, h0, h, not_false_eq_true, decide_true, Option.isNone_some,
+      Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+    congr 2
+    cases s
+    simp only [POPRFProtoState.mk.injEq, true_and, and_true] at h ⊢
+    exact h
+
+/-- Honest `allow info` step: when `0 ∉ C`, prepends `info` to `allowedLog`. -/
+theorem poprfHybridHandle_allow (F : DecodablePrimeOrderGroupFamily) {C : Finset (Fin 2)}
+    (h0 : (0 : Fin 2) ∉ C) (info : List Bool) (s : POPRFProtoState F) :
+    poprfHybridHandle F C (.inl (0, .allow info)) s =
+      pure (none, { s with allowedLog := info :: s.allowedLog }) := by
+  simp [poprfHybridHandle, h0]
+
+/-- Honest `poll` step: when `1 ∉ C`, returns `s.clientReady.map .value` without modifying
+state. -/
+theorem poprfHybridHandle_poll (F : DecodablePrimeOrderGroupFamily) {C : Finset (Fin 2)}
+    (h1 : (1 : Fin 2) ∉ C) (s : POPRFProtoState F) :
+    poprfHybridHandle F C (.inl (1, .poll)) s = pure (s.clientReady.map .value, s) := by
+  simp [poprfHybridHandle, h1]
+
+/-- Network `readBlinded` step: returns the projected public client request without modifying
+state. -/
+theorem poprfHybridHandle_readBlinded (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
+    (s : POPRFProtoState F) :
+    poprfHybridHandle F C (.inr .readBlinded) s =
+      pure (.blinded (s.clientPending.map fun sess =>
+        { info := sess.info, blindedMsg := sess.blindedMsg }), s) := rfl
+
+/-- Network `readResponse` step: returns the buffered server response without modifying state. -/
+theorem poprfHybridHandle_readResponse (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
+    (s : POPRFProtoState F) :
+    poprfHybridHandle F C (.inr .readResponse) s = pure (.resp s.serverResp, s) := rfl
+
+/-- Honest client `eval info x` step from an idle slot (`s.clientPending = none`) under
+`fixedPOPRFRO`: draws a uniform blinding unit `r` and stores `blindedMsg = (r * H₁(d, x)) • g`. -/
+theorem poprfHybridHandle_eval_none (F : DecodablePrimeOrderGroupFamily)
     (H₁ : (d : F.Desc) → List Bool → (ZMod (F.order d))ˣ)
     (H₃ : (d : F.Desc) → List Bool → ZMod (F.order d))
     (H₂ : List Bool → List Bool → List Bool → ℕ)
     (Hchal : (d : F.Desc) → List Bool → List Bool → List Bool → List Bool → List Bool →
       ZMod (F.order d))
-    (info x : List Bool) (s : POPRFProtoState F)
-    (hpk : s.serverPK =
-      some (F.encode s.desc ((s.key : ZMod (F.order s.desc)) • F.generator s.desc)))
-    (hp : s.clientPending = none) (hr : s.serverResp = none)
-    (hu : s.usedLog.count info ≤ s.allowedLog.count info)
-    (ht : (s.key : ZMod (F.order s.desc)) + H₃ s.desc info ≠ 0) :
-    (ProbOracleComp.runWith (fixedPOPRFRO F H₁ H₃ H₂ Hchal) (poprfHonestRun F info x s) ()).map
-        (fun ((out, _), _) => out) =
-      PMF.pure (some (.value (H₂ x info
-        (F.encode s.desc
-          ((((s.key : ZMod (F.order s.desc)) + H₃ s.desc info)⁻¹ *
-            (H₁ s.desc x : ZMod (F.order s.desc))) • F.generator s.desc))))) := by
-  set t : ZMod (F.order s.desc) := (s.key : ZMod (F.order s.desc)) + H₃ s.desc info
-  let s₁ : POPRFProtoState F := { s with allowedLog := info :: s.allowedLog }
-  have hallow : poprfHybridHandle F ∅ (.inl (0, .allow info)) s = pure (none, s₁) := by
-    simp [poprfHybridHandle, s₁]
-  have heval : ProbOracleComp.runWith (fixedPOPRFRO F H₁ H₃ H₂ Hchal)
-      (poprfHybridHandle F ∅ (.inl (1, .eval info x)) s₁) () =
+    {C : Finset (Fin 2)} (h1 : (1 : Fin 2) ∉ C) (info x : List Bool)
+    (s : POPRFProtoState F) (hp : s.clientPending = none) :
+    ProbOracleComp.runWith (fixedPOPRFRO F H₁ H₃ H₂ Hchal)
+        (poprfHybridHandle F C (.inl (1, .eval info x)) s) () =
       (ProbComp.eval (ProbComp.uniform (ZMod (F.order s.desc))ˣ)).bind fun r =>
-        PMF.pure ((none, { s₁ with
+        PMF.pure ((none, { s with
           clientPending := some {
             info := info, input := x, blind := UnitScalar.ofUnit r,
-            blindedMsg := blindWord F s.desc (UnitScalar.ofUnit r)
-              (F.encode s.desc (H₁ s.desc x • F.generator s.desc))
-          }
+            blindedMsg := F.encode s.desc
+              (((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc)) •
+                F.generator s.desc) }
           clientReady := none }), ()) := by
-    simp only [poprfHybridHandle, s₁, Fin.one_eq_zero_iff, Nat.reduceEqDiff, ↓reduceIte,
-      Finset.notMem_empty, hp, callPOPRFRO, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_query, fixedPOPRFRO, PMF.pure_bind, extractPOPRFGroupElem,
-      ProbOracleComp.runWith_sample, PMF.bind_map, ProbOracleComp.runWith_pure]
-    rfl
-  unfold poprfHonestRun
-  rw [hallow]
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, PMF.pure_bind, heval,
-    PMF.bind_bind, PMF.map_bind]
-  refine (congrArg (PMF.bind _) (funext fun r => ?_)).trans (PMF.bind_const _ _)
-  have ha_eq :
-      blindWord F s.desc (UnitScalar.ofUnit r)
-          (F.encode s.desc (H₁ s.desc x • F.generator s.desc)) =
-        F.encode s.desc (((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc)) •
-          F.generator s.desc) := by
-    rw [blindWord_ofUnit_encode, Units.smul_def, Units.smul_def, smul_smul, Units.val_mul]
-  have ha_elem : F.isElem (s.desc,
-      F.encode s.desc (((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc)) •
-        F.generator s.desc)) = true := F.isElem_encode _ _
-  have ha_nz : F.encode s.desc
-      (((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc)) •
-        F.generator s.desc) ≠
-      F.encode s.desc 0 := by
-    intro h
-    have h0 := F.encode_injective s.desc h
-    have hsc : ((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc)) = 0 := by
-      have h0' :
-          ((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc)) •
-            F.generator s.desc = (0 : ZMod (F.order s.desc)) • F.generator s.desc := by
-        rw [zero_smul]
-        exact h0
-      exact F.smul_generator_injective s.desc h0'
-    exact (r * H₁ s.desc x).ne_zero hsc
-  have hlt : s.usedLog.count info < (info :: s.allowedLog).count info := by
-    simp only [List.count_cons, beq_self_eq_true, ↓reduceIte]
-    exact Nat.lt_succ_of_le hu
-  have ht_eq :
-      (s.key : ZMod (F.order s.desc)) + ((H₃ s.desc info).val : ZMod (F.order s.desc)) = t := by
-    rw [ZMod.natCast_zmod_val]
+  simp only [poprfHybridHandle, Fin.one_eq_zero_iff, Nat.reduceEqDiff, ↓reduceIte, h1, hp,
+    callPOPRFRO, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, fixedPOPRFRO,
+    PMF.pure_bind, extractPOPRFGroupElem, ProbOracleComp.runWith_sample, PMF.bind_map,
+    ProbOracleComp.runWith_pure]
+  refine congrArg (PMF.bind _) (funext fun r => ?_)
+  dsimp only [Function.comp_apply]
+  rw [blindWord_ofUnit_encode, Units.smul_def, Units.smul_def, smul_smul, Units.val_mul]
+
+/-- Honest `deliverToServer` step under `fixedPOPRFRO`: when `allowDeliverToServer = true` and
+`t = sk + H₃(d, info) ≠ 0`, evaluates `b = t⁻¹ • (aSc • g)`, samples a Chaum–Pedersen nonce `w`,
+and records the DLEQ proof in `serverResp` while logging `info` in `usedLog`. -/
+theorem poprfHybridHandle_deliverToServer_honest (F : DecodablePrimeOrderGroupFamily)
+    (H₁ : (d : F.Desc) → List Bool → (ZMod (F.order d))ˣ)
+    (H₃ : (d : F.Desc) → List Bool → ZMod (F.order d))
+    (H₂ : List Bool → List Bool → List Bool → ℕ)
+    (Hchal : (d : F.Desc) → List Bool → List Bool → List Bool → List Bool → List Bool →
+      ZMod (F.order d))
+    (C : Finset (Fin 2)) (info : List Bool) (s : POPRFProtoState F) (aSc : ZMod (F.order s.desc))
+    (hallow : allowDeliverToServer F C s.desc s.usedLog s.allowedLog s.serverResp
+      (s.clientPending.map fun sess => { info := sess.info, blindedMsg := sess.blindedMsg })
+      info (F.encode s.desc (aSc • F.generator s.desc)) = true)
+    (ht : (s.key : ZMod (F.order s.desc)) + H₃ s.desc info ≠ 0) :
+    let t : ZMod (F.order s.desc) := (s.key : ZMod (F.order s.desc)) + H₃ s.desc info
+    let A : F.Carrier s.desc := aSc • F.generator s.desc
+    let B : F.Carrier s.desc := (t⁻¹ * aSc) • F.generator s.desc
+    ProbOracleComp.runWith (fixedPOPRFRO F H₁ H₃ H₂ Hchal)
+        (poprfHybridHandle F C (.inr (.deliverToServer info (F.encode s.desc A))) s) () =
+      (ProbComp.eval (ProbComp.uniform (ZMod (F.order s.desc)))).bind fun w =>
+        let c := Hchal s.desc (F.encode s.desc (t • F.generator s.desc))
+          (F.encode s.desc B) (F.encode s.desc A)
+          (F.encode s.desc (w • F.generator s.desc)) (F.encode s.desc (w • B))
+        let resp : POPRFServerResp :=
+          { info := info, evalElem := F.encode s.desc B,
+            proof := { challenge := c.val, response := (w + c * t).val } }
+        PMF.pure
+          ((.ack, { s with serverResp := some resp, usedLog := info :: s.usedLog }), ()) := by
+  intro t A B
   have ht_beq : (t == 0) = false := beq_false_of_ne ht
-  have htw_nz : F.encode s.desc (t • F.generator s.desc) ≠ F.encode s.desc 0 := by
-    intro h
-    have h0 := F.encode_injective s.desc h
-    have h0' : t • F.generator s.desc = (0 : ZMod (F.order s.desc)) • F.generator s.desc := by
-      rw [zero_smul]
-      exact h0
-    exact ht (F.smul_generator_injective s.desc h0')
-  have hb_eq :
-      F.smul (s.desc, (t⁻¹ : ZMod (F.order s.desc)).val,
-        F.encode s.desc (((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc)) •
-          F.generator s.desc)) =
-        F.encode s.desc
-          ((t⁻¹ * ((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc))) •
-            F.generator s.desc) := by
-    rw [F.smul_encode, ZMod.natCast_zmod_val, smul_smul]
-  have htB : t • ((t⁻¹ * ((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc))) •
-      F.generator s.desc) =
-      (((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc)) •
-        F.generator s.desc) := by
+  simp only [poprfHybridHandle, hallow, ↓reduceIte, callPOPRFRO, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_query, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
+    fixedPOPRFRO, PMF.pure_bind, extractPOPRFScalar, ZMod.natCast_zmod_val, ht_beq,
+    Bool.false_eq_true, F.smul_encode, smul_smul, PMF.bind_map, A, B, t]
+  refine congrArg (PMF.bind _) (funext fun w => ?_)
+  simp only [Function.comp_apply]
+
+/-- Honest `deliverToClient` step under `fixedPOPRFRO` and `C = ∅`: verifies the honest
+Chaum–Pedersen DLEQ proof against `tweakedPK = (sk + H₃(d, info)) • g ≠ 0`, unblinds
+`r⁻¹ • ((t⁻¹ * (r * h₁)) • g) = (t⁻¹ * h₁) • g`, and writes `H₂(x, info, (t⁻¹ * h₁) • g)` to
+`clientReady`. -/
+theorem poprfHybridHandle_deliverToClient_honest (F : DecodablePrimeOrderGroupFamily)
+    (H₁ : (d : F.Desc) → List Bool → (ZMod (F.order d))ˣ)
+    (H₃ : (d : F.Desc) → List Bool → ZMod (F.order d))
+    (H₂ : List Bool → List Bool → List Bool → ℕ)
+    (Hchal : (d : F.Desc) → List Bool → List Bool → List Bool → List Bool → List Bool →
+      ZMod (F.order d))
+    (info x : List Bool) (s : POPRFProtoState F) (r : (ZMod (F.order s.desc))ˣ)
+    (w : ZMod (F.order s.desc))
+    (ht : (s.key : ZMod (F.order s.desc)) + H₃ s.desc info ≠ 0)
+    (hpk : s.serverPK =
+      some (F.encode s.desc ((s.key : ZMod (F.order s.desc)) • F.generator s.desc)))
+    (hp : s.clientPending = some {
+      info := info, input := x, blind := UnitScalar.ofUnit r,
+      blindedMsg := F.encode s.desc
+        (((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc)) •
+          F.generator s.desc) })
+    (hresp :
+      let t : ZMod (F.order s.desc) := (s.key : ZMod (F.order s.desc)) + H₃ s.desc info
+      let A : F.Carrier s.desc :=
+        ((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc)) • F.generator s.desc
+      let B : F.Carrier s.desc :=
+        (t⁻¹ * ((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc))) •
+          F.generator s.desc
+      let c := Hchal s.desc (F.encode s.desc (t • F.generator s.desc))
+        (F.encode s.desc B) (F.encode s.desc A)
+        (F.encode s.desc (w • F.generator s.desc)) (F.encode s.desc (w • B))
+      s.serverResp = some {
+        info := info, evalElem := F.encode s.desc B,
+        proof := { challenge := c.val, response := (w + c * t).val } }) :
+    let t : ZMod (F.order s.desc) := (s.key : ZMod (F.order s.desc)) + H₃ s.desc info
+    let A : F.Carrier s.desc :=
+      ((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc)) • F.generator s.desc
+    let B : F.Carrier s.desc :=
+      (t⁻¹ * ((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc))) •
+        F.generator s.desc
+    let c := Hchal s.desc (F.encode s.desc (t • F.generator s.desc))
+      (F.encode s.desc B) (F.encode s.desc A)
+      (F.encode s.desc (w • F.generator s.desc)) (F.encode s.desc (w • B))
+    ProbOracleComp.runWith (fixedPOPRFRO F H₁ H₃ H₂ Hchal)
+        (poprfHybridHandle F ∅ (.inr (.deliverToClient (F.encode s.desc B)
+          ⟨c.val, (w + c * t).val⟩)) s) () =
+      PMF.pure ((.ack, { s with
+        serverResp := none, clientPending := none,
+        clientReady := some (H₂ x info
+          (F.encode s.desc ((t⁻¹ * (H₁ s.desc x : ZMod (F.order s.desc))) •
+            F.generator s.desc))) }), ()) := by
+  intro t A B c
+  have htB : t • B = A := by
+    dsimp only [B, A]
     rw [smul_smul, ← mul_assoc, mul_inv_cancel₀ ht, one_mul]
-  have hunb :
-      unblindWord F s.desc (UnitScalar.ofUnit r)
-        (F.encode s.desc
-          ((t⁻¹ * ((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc))) •
-            F.generator s.desc)) =
-        F.encode s.desc ((t⁻¹ * (H₁ s.desc x : ZMod (F.order s.desc))) • F.generator s.desc) := by
+  have hb_nz : F.encode s.desc B ≠ F.encode s.desc 0 :=
+    encode_smul_ne_zero F s.desc (mul_ne_zero (inv_ne_zero ht) (r * H₁ s.desc x).ne_zero)
+  have htw_nz : F.encode s.desc (t • F.generator s.desc) ≠ F.encode s.desc 0 :=
+    encode_smul_ne_zero F s.desc ht
+  have hrec := dleqRecompute_honest F s.desc t w c B A htB
+  have hallow : allowDeliverToClient F ∅ s.desc s.serverPK s.serverResp info (F.encode s.desc B)
+      ⟨c.val, (w + c * t).val⟩ = true := by
+    simp only [allowDeliverToClient, hpk, hresp, F.isElem_encode, bne_iff_ne.mpr hb_nz, ZMod.val_lt,
+      Finset.notMem_empty, not_false_eq_true, decide_true, Option.isSome_some, ↓reduceIte,
+      beq_self_eq_true, Bool.and_self, A, B, c, t]
+  have hunb : unblindWord F s.desc (UnitScalar.ofUnit r) (F.encode s.desc B) =
+      F.encode s.desc ((t⁻¹ * (H₁ s.desc x : ZMod (F.order s.desc))) • F.generator s.desc) := by
     rw [unblindWord_ofUnit_encode, Units.smul_def, smul_smul, Units.val_mul]
     congr 2
     calc
@@ -739,105 +866,119 @@ theorem poprfHonestRun_eval (F : DecodablePrimeOrderGroupFamily)
           (t⁻¹ * (H₁ s.desc x : ZMod (F.order s.desc))) := by ring
       _ = t⁻¹ * (H₁ s.desc x : ZMod (F.order s.desc)) := by
         rw [← Units.val_mul, inv_mul_cancel, Units.val_one, one_mul]
-  have ha_bne :
-      (F.encode s.desc (((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) :
-        ZMod (F.order s.desc)) • F.generator s.desc) != F.encode s.desc 0) = true :=
-    bne_iff_ne.mpr ha_nz
-  have hallowSrv :
-      allowDeliverToServer F ∅ s.desc s.usedLog (info :: s.allowedLog) s.serverResp
-        (some { info := info, blindedMsg :=
-          F.encode s.desc (((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) :
-            ZMod (F.order s.desc)) • F.generator s.desc) })
-        info (F.encode s.desc (((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) :
-          ZMod (F.order s.desc)) • F.generator s.desc)) = true := by
-    simp only [allowDeliverToServer, hr, hlt, ha_elem, ha_bne, Finset.notMem_empty,
-      decide_true, Option.isNone_none, beq_self_eq_true, Bool.and_self, ↓reduceIte]
-    decide
-  have hdeliv :
-      ProbOracleComp.runWith (fixedPOPRFRO F H₁ H₃ H₂ Hchal)
-        (poprfHybridHandle F ∅ (.inr (.deliverToServer info
-          (F.encode s.desc (((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) :
-            ZMod (F.order s.desc)) • F.generator s.desc))))
-          { s₁ with
-            clientPending := some {
-              info := info, input := x, blind := UnitScalar.ofUnit r,
-              blindedMsg := F.encode s.desc (((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) :
-                ZMod (F.order s.desc)) • F.generator s.desc) },
-            clientReady := none }) () =
-      (ProbComp.eval (ProbComp.uniform (ZMod (F.order s.desc)))).bind fun w =>
-        let B : F.Carrier s.desc :=
-          (t⁻¹ * ((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc))) •
-            F.generator s.desc
-        let A : F.Carrier s.desc :=
-          ((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc)) •
-            F.generator s.desc
-        let c : ZMod (F.order s.desc) :=
-          Hchal s.desc (F.encode s.desc (t • F.generator s.desc)) (F.encode s.desc B)
-            (F.encode s.desc A) (F.encode s.desc (w • F.generator s.desc))
-            (F.encode s.desc (w • B))
-        let resp : POPRFServerResp :=
-          { info := info, evalElem := F.encode s.desc B,
-            proof := { challenge := c.val, response := (w + c * t).val } }
-        let sess : POPRFClientSession :=
-          { info := info, input := x, blind := UnitScalar.ofUnit r,
-            blindedMsg := F.encode s.desc A }
-        PMF.pure (((POPRFNetR.ack : POPRFNetR F.Desc), { s₁ with
-          serverResp := some resp, usedLog := info :: s.usedLog,
-          clientPending := some sess, clientReady := none }), ()) := by
-    simp only [poprfHybridHandle, s₁, Option.map_some, hallowSrv, ↓reduceIte, callPOPRFRO,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_sample,
-      ProbOracleComp.runWith_pure, fixedPOPRFRO, PMF.pure_bind, extractPOPRFScalar, ht_eq,
-      ht_beq, Bool.false_eq_true, hb_eq, PMF.bind_map]
-    refine congrArg (PMF.bind _) (funext fun w => ?_)
-    have ht2 : F.smul (s.desc, w.val, F.encode s.desc
-        ((t⁻¹ * ((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc))) •
-          F.generator s.desc)) =
-        F.encode s.desc (w • ((t⁻¹ * ((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) :
-          ZMod (F.order s.desc))) • F.generator s.desc)) := by
-      rw [F.smul_encode, ZMod.natCast_zmod_val]
-    simp only [Function.comp_apply, ht2, ZMod.natCast_zmod_val]
-  simp only [poprfHybridHandle, Option.map_some, ha_eq, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_pure, PMF.pure_bind]
-  erw [hdeliv]
+  dsimp only [t, A, B, c] at htw_nz hrec hallow hunb ⊢
+  dsimp only [poprfHybridHandle]
+  rw [hp]
+  dsimp only
+  simp only [hallow, ↓reduceIte]
+  rw [hpk]
+  dsimp only
+  simp only [callPOPRFRO, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    ProbOracleComp.runWith_pure, fixedPOPRFRO, PMF.pure_bind, extractPOPRFScalar,
+    tweakPKWord_encode, ZMod.natCast_zmod_val, beq_false_of_ne htw_nz, Bool.false_eq_true,
+    ↓reduceIte, hrec.1, hrec.2, beq_self_eq_true, hunb, extractPOPRFDigest, Finset.notMem_empty]
+
+/-- Honest direct `serverEval info x` step under `fixedPOPRFRO`: whenever `sk + H₃(d, info) ≠ 0`,
+returns `some (.value (H₂ x info ((t⁻¹ * H₁(d, x)) • g)))` without modifying state. -/
+theorem poprfHybridHandle_serverEval (F : DecodablePrimeOrderGroupFamily)
+    (H₁ : (d : F.Desc) → List Bool → (ZMod (F.order d))ˣ)
+    (H₃ : (d : F.Desc) → List Bool → ZMod (F.order d))
+    (H₂ : List Bool → List Bool → List Bool → ℕ)
+    (Hchal : (d : F.Desc) → List Bool → List Bool → List Bool → List Bool → List Bool →
+      ZMod (F.order d))
+    {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C) (info x : List Bool) (s : POPRFProtoState F)
+    (ht : (s.key : ZMod (F.order s.desc)) + H₃ s.desc info ≠ 0) :
+    ProbOracleComp.runWith (fixedPOPRFRO F H₁ H₃ H₂ Hchal)
+        (poprfHybridHandle F C (.inl (0, .serverEval info x)) s) () =
+      PMF.pure ((some (.value (H₂ x info
+        (F.encode s.desc
+          ((((s.key : ZMod (F.order s.desc)) + H₃ s.desc info)⁻¹ *
+            (H₁ s.desc x : ZMod (F.order s.desc))) • F.generator s.desc)))), s), ()) := by
+  have ht_beq : (((s.key : ZMod (F.order s.desc)) + H₃ s.desc info) == 0) = false :=
+    beq_false_of_ne ht
+  simp only [poprfHybridHandle, ↓reduceIte, h0, callPOPRFRO, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, fixedPOPRFRO, PMF.pure_bind,
+    extractPOPRFScalar, ZMod.natCast_zmod_val, ht_beq, Bool.false_eq_true, extractPOPRFGroupElem,
+    F.smul_encode, Units.smul_def, smul_smul, extractPOPRFDigest]
+
+/-- **Honest-run correctness of `poprfHybridHandle` under `C = ∅`:** against any deterministic
+oracle `(H₁, H₃, H₂, H_chal)` where `t = sk + H₃(d, info) ≠ 0`, running the full honest sequence
+from an idle honest state (with `serverPK = none` or `some (sk • g)` and
+`s.usedLog.count info ≤ s.allowedLog.count info`) returns
+`some (.value (H₂ x info (F.encode d ((t⁻¹ * H₁ d x) • g))))` with probability `1`. -/
+theorem poprfHonestRun_eval (F : DecodablePrimeOrderGroupFamily)
+    (H₁ : (d : F.Desc) → List Bool → (ZMod (F.order d))ˣ)
+    (H₃ : (d : F.Desc) → List Bool → ZMod (F.order d))
+    (H₂ : List Bool → List Bool → List Bool → ℕ)
+    (Hchal : (d : F.Desc) → List Bool → List Bool → List Bool → List Bool → List Bool →
+      ZMod (F.order d))
+    (info x : List Bool) (s : POPRFProtoState F)
+    (hpk : s.serverPK = none ∨
+      s.serverPK = some (F.encode s.desc ((s.key : ZMod (F.order s.desc)) • F.generator s.desc)))
+    (hp : s.clientPending = none) (hr : s.serverResp = none)
+    (hu : s.usedLog.count info ≤ s.allowedLog.count info)
+    (ht : (s.key : ZMod (F.order s.desc)) + H₃ s.desc info ≠ 0) :
+    (ProbOracleComp.runWith (fixedPOPRFRO F H₁ H₃ H₂ Hchal) (poprfHonestRun F info x s) ()).map
+        (fun ((out, _), _) => out) =
+      PMF.pure (some (.value (H₂ x info
+        (F.encode s.desc
+          ((((s.key : ZMod (F.order s.desc)) + H₃ s.desc info)⁻¹ *
+            (H₁ s.desc x : ZMod (F.order s.desc))) • F.generator s.desc))))) := by
+  unfold poprfHonestRun
+  rw [poprfHybridHandle_publishPK F (Finset.notMem_empty 0) s hpk]
+  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, PMF.pure_bind]
+  rw [poprfHybridHandle_allow F (Finset.notMem_empty 0) info]
+  simp only [ProbOracleComp.runWith_pure, PMF.pure_bind]
+  let s₁ : POPRFProtoState F := { s with
+    serverPK := some (F.encode s.desc ((s.key : ZMod (F.order s.desc)) • F.generator s.desc)),
+    allowedLog := info :: s.allowedLog }
+  rw [poprfHybridHandle_eval_none F H₁ H₃ H₂ Hchal (Finset.notMem_empty 1) info x s₁ hp]
   simp only [PMF.bind_bind, PMF.pure_bind, PMF.map_bind]
-  refine (congrArg (PMF.bind _) (funext fun w => ?_)).trans (PMF.bind_const _ _)
-  set B : F.Carrier s.desc :=
+  refine (congrArg (PMF.bind _) (funext fun (r : (ZMod (F.order s.desc))ˣ) => ?_)).trans
+    (PMF.bind_const _ _)
+  let t : ZMod (F.order s.desc) := (s.key : ZMod (F.order s.desc)) + H₃ s.desc info
+  let A : F.Carrier s.desc :=
+    ((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc)) • F.generator s.desc
+  let B : F.Carrier s.desc :=
     (t⁻¹ * ((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc))) •
       F.generator s.desc
-  set A : F.Carrier s.desc :=
-    ((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc)) • F.generator s.desc
-  set c : ZMod (F.order s.desc) :=
-    Hchal s.desc (F.encode s.desc (t • F.generator s.desc)) (F.encode s.desc B)
-      (F.encode s.desc A) (F.encode s.desc (w • F.generator s.desc)) (F.encode s.desc (w • B))
-  have hrec := dleqRecompute_honest F s.desc t w c B A htB
-  have htw_eq : tweakPKWord F s.desc
-      (F.encode s.desc ((s.key : ZMod (F.order s.desc)) • F.generator s.desc))
-      (H₃ s.desc info).val =
-      F.encode s.desc (t • F.generator s.desc) := by
-    rw [tweakPKWord_encode, ZMod.natCast_zmod_val]
-  have hb_nz : F.encode s.desc B ≠ F.encode s.desc 0 := by
-    intro h
-    have h0 := F.encode_injective s.desc h
-    have hA0 : A = 0 := by rw [← htB, h0, smul_zero]
-    exact ha_nz (congrArg (F.encode s.desc) hA0)
-  have hallowCli :
-      allowDeliverToClient F ∅ s.desc
-        (some (F.encode s.desc ((s.key : ZMod (F.order s.desc)) • F.generator s.desc)))
-        (some (POPRFServerResp.mk info (F.encode s.desc B)
-          (DLEQProof.mk c.val (w + c * t).val)))
-        info (F.encode s.desc B) (DLEQProof.mk c.val (w + c * t).val) = true := by
-    simp [allowDeliverToClient, F.isElem_encode, bne_iff_ne.mpr hb_nz, ZMod.val_lt]
-  have htw_beq : (F.encode s.desc (t • F.generator s.desc) == F.encode s.desc 0) = false :=
-    beq_false_of_ne htw_nz
-  have hc_beq :
-      ((Hchal s.desc (F.encode s.desc (t • F.generator s.desc)) (F.encode s.desc B)
-        (F.encode s.desc A) (F.encode s.desc (w • F.generator s.desc))
-        (F.encode s.desc (w • B))).val == c.val) = true := beq_self_eq_true c.val
-  simp only [s₁, hpk, hallowCli, ↓reduceIte, callPOPRFRO, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, fixedPOPRFRO, PMF.pure_bind,
-    extractPOPRFScalar, htw_eq, htw_beq, Bool.false_eq_true, hrec.1, hrec.2, hc_beq, hunb,
-    extractPOPRFDigest, Fin.one_eq_zero_iff, Nat.reduceEqDiff, Finset.notMem_empty,
-    Option.map_some, PMF.pure_map]
+  let s₂ : POPRFProtoState F := { s₁ with
+    clientPending := some {
+      info := info, input := x, blind := UnitScalar.ofUnit r, blindedMsg := F.encode s.desc A }
+    clientReady := none }
+  have hlt : s.usedLog.count info < (info :: s.allowedLog).count info :=
+    List.count_cons_self (a := info) (l := s.allowedLog) ▸ Nat.lt_succ_of_le hu
+  have hallowSrv :
+      allowDeliverToServer F ∅ s₂.desc s₂.usedLog s₂.allowedLog s₂.serverResp
+        (s₂.clientPending.map fun sess => { info := sess.info, blindedMsg := sess.blindedMsg })
+        info (F.encode s₂.desc A) = true := by
+    simp only [s₂, s₁, A, allowDeliverToServer, Option.map_some, hr, hlt, F.isElem_encode,
+      bne_iff_ne.mpr (encode_smul_ne_zero F s.desc (r * H₁ s.desc x).ne_zero),
+      Finset.notMem_empty, not_false_eq_true, decide_true, Option.isNone_none,
+      beq_self_eq_true, Bool.and_self, ↓reduceIte]
+  rw [poprfHybridHandle_readBlinded]
+  simp only [Option.map_some, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
+    PMF.pure_bind]
+  rw [poprfHybridHandle_deliverToServer_honest F H₁ H₃ H₂ Hchal ∅ info s₂
+    ((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc)) hallowSrv ht]
+  simp only [PMF.bind_bind, PMF.pure_bind, PMF.map_bind]
+  refine (congrArg (PMF.bind _) (funext fun (w : ZMod (F.order s.desc)) => ?_)).trans
+    (PMF.bind_const _ _)
+  rw [poprfHybridHandle_readResponse]
+  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, PMF.pure_bind]
+  let c := Hchal s.desc (F.encode s.desc (t • F.generator s.desc))
+    (F.encode s.desc B) (F.encode s.desc A)
+    (F.encode s.desc (w • F.generator s.desc)) (F.encode s.desc (w • B))
+  let s₃ : POPRFProtoState F := { s₂ with
+    serverResp := some {
+      info := info, evalElem := F.encode s.desc B,
+      proof := { challenge := c.val, response := (w + c * t).val } },
+    usedLog := info :: s₂.usedLog }
+  have hdc := poprfHybridHandle_deliverToClient_honest F H₁ H₃ H₂ Hchal info x s₃ r w ht rfl rfl rfl
+  dsimp only [s₃, s₂, s₁, t, A, B, c] at hdc ⊢
+  rw [hdc]
+  simp only [PMF.pure_bind, poprfHybridHandle_poll F (Finset.notMem_empty 1),
+    ProbOracleComp.runWith_pure, PMF.pure_map, Option.map_some]
 
 /-- **Honest-run agreement with `serverEval`:** under `C = ∅`, whenever `sk + H₃(d, info) ≠ 0`,
 an honest oblivious evaluation of `(info, x)` returns the exact same output distribution as direct
@@ -849,8 +990,8 @@ theorem poprfHonestRun_eq_serverEval (F : DecodablePrimeOrderGroupFamily)
     (Hchal : (d : F.Desc) → List Bool → List Bool → List Bool → List Bool → List Bool →
       ZMod (F.order d))
     (info x : List Bool) (s : POPRFProtoState F)
-    (hpk : s.serverPK =
-      some (F.encode s.desc ((s.key : ZMod (F.order s.desc)) • F.generator s.desc)))
+    (hpk : s.serverPK = none ∨
+      s.serverPK = some (F.encode s.desc ((s.key : ZMod (F.order s.desc)) • F.generator s.desc)))
     (hp : s.clientPending = none) (hr : s.serverResp = none)
     (hu : s.usedLog.count info ≤ s.allowedLog.count info)
     (ht : (s.key : ZMod (F.order s.desc)) + H₃ s.desc info ≠ 0) :
@@ -859,14 +1000,9 @@ theorem poprfHonestRun_eq_serverEval (F : DecodablePrimeOrderGroupFamily)
       (ProbOracleComp.runWith (fixedPOPRFRO F H₁ H₃ H₂ Hchal)
         (poprfHybridHandle F ∅ (.inl (0, .serverEval info x)) s) ()).map
         (fun ((out, _), _) => out) := by
-  rw [poprfHonestRun_eval F H₁ H₃ H₂ Hchal info x s hpk hp hr hu ht]
-  have ht_beq : (((s.key : ZMod (F.order s.desc)) + H₃ s.desc info) == 0) = false :=
-    beq_false_of_ne ht
-  simp only [poprfHybridHandle, ↓reduceIte, Finset.notMem_empty, callPOPRFRO,
-    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-    fixedPOPRFRO, PMF.pure_bind, extractPOPRFScalar, ZMod.natCast_zmod_val, ht_beq,
-    Bool.false_eq_true, extractPOPRFGroupElem, F.smul_encode, Units.smul_def, smul_smul,
-    extractPOPRFDigest, PMF.pure_map]
+  rw [poprfHonestRun_eval F H₁ H₃ H₂ Hchal info x s hpk hp hr hu ht,
+    poprfHybridHandle_serverEval F H₁ H₃ H₂ Hchal (Finset.notMem_empty 0) info x s ht,
+    PMF.pure_map]
 
 /-- **Zero-tweak abort safety (oblivious server evaluation):** when `sk + H₃(d, info) = 0`,
 `deliverToServer info a` aborts cleanly without emitting a response or modifying state. -/
@@ -939,13 +1075,8 @@ theorem poprfHybridHandle_reject_invalid_proof (F : DecodablePrimeOrderGroupFami
     by_cases htw : (tweakPKWord F s.desc pk (H₃ s.desc sess.info).val == F.encode s.desc 0) = true
     · simp only [htw, ↓reduceIte, ProbOracleComp.runWith_pure]
     · simp only [htw, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_query, fixedPOPRFRO, PMF.pure_bind]
-      have hchk :
-          ((Hchal s.desc (tweakPKWord F s.desc pk (H₃ s.desc sess.info).val) b sess.blindedMsg
-            (dleqRecomputeT1 F s.desc (tweakPKWord F s.desc pk (H₃ s.desc sess.info).val) π)
-            (dleqRecomputeT2 F s.desc b sess.blindedMsg π)).val == π.challenge) = false :=
-        beq_false_of_ne hbad
-      simp only [hchk, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure]
+        ProbOracleComp.runWith_query, fixedPOPRFRO, PMF.pure_bind, beq_false_of_ne hbad,
+        ProbOracleComp.runWith_pure]
   · simp only [hallow, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure]
 
 /-! ### Protocol call budgets -/
@@ -957,90 +1088,58 @@ theorem poprfHybrid_polyBounded (F : DecodablePrimeOrderGroupFamily)
     (hgen : ∀ κ, (gen κ).IsQueryBounded (pGen.eval κ)) :
     (poprfHybrid F gen).PolyBounded (pGen + Polynomial.C 3) := fun κ C => by
   rw [Polynomial.eval_add, Polynomial.eval_C]
+  have hq (i : Fin 2) (q' : POPRFROQuery F) : OracleComp.IsQueryBounded (callPOPRFRO i q') 1 :=
+    OracleComp.IsCostBounded.query (cost := fun _ => 1) (Sum.inr (i, q'))
   refine ⟨((hgen κ).bind fun d =>
       (ProbComp.isQueryBounded_uniform (ZMod (F.order d))).bind_pure).mono (by omega),
     fun q s => ?_⟩
   rcases q with ⟨i, x⟩ | netQ
-  · by_cases hi : i = 0
-    · by_cases h0 : (0 : Fin 2) ∈ C
-      · simp only [poprfHybrid, StateT.run, poprfHybridHandle, hi, h0, ↓reduceIte]
-        exact OracleComp.IsCostBounded.pure _ _
-      · cases x with
-        | serverEval info inp =>
-          simp only [poprfHybrid, StateT.run, poprfHybridHandle, hi, h0, ↓reduceIte, callPOPRFRO]
-          refine ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind (m := 2) fun _ =>
-            ?_).mono (by omega)
-          split_ifs
-          · exact .pure _ 2
-          · exact (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
-              (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind_pure
-        | params | publicKey | allow _ | eval _ _ | poll =>
-          simp only [poprfHybrid, StateT.run, poprfHybridHandle, hi, h0, ↓reduceIte]
-          exact OracleComp.IsCostBounded.pure _ _
-    · by_cases h1 : (1 : Fin 2) ∈ C
-      · simp only [poprfHybrid, StateT.run, poprfHybridHandle, hi, h1, ↓reduceIte]
-        exact OracleComp.IsCostBounded.pure _ _
-      · cases x with
-        | eval info inp =>
-          simp only [poprfHybrid, StateT.run, poprfHybridHandle, hi, h1, ↓reduceIte, callPOPRFRO]
-          cases s.clientPending with
-          | none =>
-            exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
-              (Machine.isQueryBounded_sample
-                (ProbComp.isQueryBounded_uniform (ZMod (F.order s.desc))ˣ)).bind_pure).mono
-              (by omega)
-          | some _ => exact OracleComp.IsCostBounded.pure _ _
-        | params | publicKey | poll | serverEval _ _ | allow _ =>
-          simp only [poprfHybrid, StateT.run, poprfHybridHandle, hi, h1, ↓reduceIte]
-          exact OracleComp.IsCostBounded.pure _ _
-  · cases netQ with
-    | readParams | readPK | readBlinded | readResponse =>
-      exact OracleComp.IsCostBounded.pure _ _
-    | registerPK pk =>
-      dsimp only [poprfHybrid, StateT.run, poprfHybridHandle]
-      split_ifs <;> exact OracleComp.IsCostBounded.pure _ _
-    | deliverToServer info a =>
-      dsimp only [poprfHybrid, StateT.run, poprfHybridHandle, callPOPRFRO]
-      by_cases hallow : allowDeliverToServer F C s.desc s.usedLog s.allowedLog s.serverResp
-          (s.clientPending.map fun sess => { info := sess.info, blindedMsg := sess.blindedMsg })
-          info a = true
-      · simp only [hallow, ↓reduceIte]
-        refine ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind (m := 2) fun _ =>
-          ?_).mono (by omega)
+  · by_cases hi : i = 0 <;> simp only [poprfHybrid, StateT.run, poprfHybridHandle, hi, ↓reduceIte]
+    · split_ifs
+      · exact .pure _ _
+      · cases x <;> try exact .pure _ _
+        refine ((hq 0 _).bind (m := 2) fun _ => ?_).mono (by omega)
+        split_ifs
+        · exact .pure _ 2
+        · exact (hq 0 _).bind fun _ => (hq 0 _).bind_pure
+    · split_ifs
+      · exact .pure _ _
+      · cases x <;> try exact .pure _ _
+        cases s.clientPending with
+        | some _ => exact .pure _ _
+        | none =>
+          exact ((hq 1 _).bind fun _ =>
+            (Machine.isQueryBounded_sample
+              (ProbComp.isQueryBounded_uniform (ZMod (F.order s.desc))ˣ)).bind_pure).mono
+            (by omega)
+  · cases netQ <;> dsimp only [poprfHybrid, StateT.run, poprfHybridHandle] <;>
+      try exact .pure _ _
+    · split_ifs <;> exact .pure _ _
+    · split_ifs <;> exact .pure _ _
+    · split_ifs
+      · refine ((hq 0 _).bind (m := 2) fun _ => ?_).mono (by omega)
         split_ifs
         · exact .pure _ 2
         · exact (Machine.isQueryBounded_sample
             (ProbComp.isQueryBounded_uniform (ZMod (F.order s.desc)))).bind fun _ =>
-            (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind_pure
-      · simp only [hallow]
-        exact OracleComp.IsCostBounded.pure _ _
-    | deliverToClient b π =>
-      dsimp only [poprfHybrid, StateT.run, poprfHybridHandle, callPOPRFRO]
-      cases s.clientPending with
-      | none => exact OracleComp.IsCostBounded.pure _ _
+            (hq 0 _).bind_pure
+      · exact .pure _ _
+    · cases s.clientPending with
+      | none => exact .pure _ _
       | some sess =>
-        by_cases hallow :
-            allowDeliverToClient F C s.desc s.serverPK s.serverResp sess.info b π = true
-        · simp only [hallow, ↓reduceIte]
-          cases s.serverPK with
-          | none => exact OracleComp.IsCostBounded.pure _ _
+        dsimp only
+        split
+        · cases s.serverPK with
+          | none => exact .pure _ _
           | some pk =>
-            refine ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind (m := 2)
-              fun mOpt => ?_).mono (by omega)
-            by_cases htw :
-                (tweakPKWord F s.desc pk (extractPOPRFScalar mOpt) == F.encode s.desc 0) = true
-            · simp only [htw, ↓reduceIte]
-              exact .pure _ 2
-            · simp only [htw]
-              refine (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind (m := 1)
-                fun cOpt => ?_
-              by_cases hchk : (extractPOPRFScalar cOpt == π.challenge) = true
-              · simp only [hchk, ↓reduceIte]
-                exact (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind_pure
-              · simp only [hchk]
-                exact .pure _ 1
-        · simp only [hallow]
-          exact OracleComp.IsCostBounded.pure _ _
+            refine ((hq 1 _).bind (m := 2) fun _ => ?_).mono (by omega)
+            split
+            · exact .pure _ 2
+            · refine (hq 1 _).bind (m := 1) fun _ => ?_
+              split
+              · exact (hq 1 _).bind_pure
+              · exact .pure _ 1
+        · exact .pure _ _
 
 /-- `poprfReal F gen outBits` has polynomial call budget whenever `gen` does. -/
 theorem poprfReal_polyBounded (F : DecodablePrimeOrderGroupFamily)
