@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.Unified
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.RealUnifiedRO
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.GhostKernel
+import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -50,8 +51,8 @@ collision bounds (`0 ∉ C`) are proved in
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Theorem 4.7 (`IdenticalUntilBad`) and Sections 11.6.3 / 19.5.2: background for the until-bad
-  difference framework (no cited theorem is claimed).
+  Theorem 4.7 (`IdenticalUntilBad`), Section 11.6.3, and Section 19.5.2 (locator not verified):
+  background for the until-bad difference framework (no cited theorem is claimed).
 * [S. Jarecki, A. Kiayias, H. Krawczyk, *Round-Optimal Password-Protected Secret Sharing and
   T-PAKE in the Password-Only Model*][JareckiKiayiasKrawczyk2014] (locator not verified):
   verifiable `2HashDH` VOPRF background.
@@ -187,6 +188,21 @@ private theorem vDeliverClient_honest_unblind (F : DecodablePrimeOrderGroupFamil
   congr 1
   rw [← mul_assoc, ← Units.val_mul, inv_mul_cancel, Units.val_one, one_mul]
 
+private theorem stepVROFn_hashChal_h1 (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+    (κ : ℕ) (d : F.Desc) (tr : DLEQTranscript) (ro : VOPRFROQuery F → Option VOPRFROValue)
+    {vc : VOPRFROValue} {ro₁ : VOPRFROQuery F → Option VOPRFROValue}
+    (hm : (vc, ro₁) ∈ (stepVROFn F outBits κ (.hashChal d tr) ro).support) :
+    vRealH1Of F d ro₁ = vRealH1Of F d ro := by
+  classical
+  cases hro : ro (.hashChal d tr) with
+  | some v₀ =>
+    rw [stepVROFn, RandomOracle.answer_of_some _ _ _ v₀ hro] at hm
+    supp_cases hm; rfl
+  | none =>
+    rw [stepVROFn, RandomOracle.answer_of_none _ _ _ hro] at hm
+    supp_cases hm [voprfROSample] with ⟨_, ⟨_, rfl⟩, _, hro₁⟩
+    rw [← hro₁, vRealH1Of_update_hashChal]
+
 private theorem vRealU_step_net_deliverServer (F : DecodablePrimeOrderGroupFamily)
     (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d))
     (a : List Bool) (g : VRealGhost F) (hinv : VRealUInv F C d k g)
@@ -213,44 +229,40 @@ private theorem vRealU_step_net_deliverServer (F : DecodablePrimeOrderGroupFamil
       rw [hinv.desc_eq, hkey] at hfn
       simp only [vRealGhostHandler, hfn, vRealGhostNext, PMF.map_bind, PMF.map_comp,
         PMF.bind_bind, Function.comp_def]
-      trans (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
-        ((vRealUKernel F C d k g).bind fun e =>
-          (stepVHChalFn F d (dleqCommitTranscript F d pk a (F.smul (d, k.val, a)) r) e.hChal).map
-            fun (cz, hc') => (cz, { e with hChal := hc' })).map fun (cz, e') =>
-          ((.inr (.inl .ack) :
-              RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)),
+      let upd : ZMod (F.order d) → ZMod (F.order d) → VOPRFUnifiedState F d →
+          RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F) × VOPRFUnifiedState F d :=
+        fun r cz e' =>
+          (.inr (.inl .ack),
             { e' with
               serverUsed := e'.serverUsed + 1
               resp := some
                 { evalElem := F.smul (d, k.val, a),
                   proof := { chal := cz.val, resp := dleqRespond F d r cz k } } })
-      · trans (preH1 F d g.h2Xs (vRealH1Of F d g.st.2)).bind fun h1' =>
+      trans (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
+        ((vRealUKernel F C d k g).bind fun e =>
+          (stepVHChalFn F d (dleqCommitTranscript F d pk a (F.smul (d, k.val, a)) r) e.hChal).map
+            fun (cz, hc') => (cz, { e with hChal := hc' })).map fun (cz, e') => upd r cz e'
+      · rw [vRealUKernel, PMF.bind_map]
+        have hstep : ∀ h1' ∈ (preH1 F d g.h2Xs (vRealH1Of F d g.st.2)).support,
+            voprfUnifiedNoUsed F outBits κ C d k (.inr (.inr (.inl (.deliverToServer a))))
+              (vRealToUnified F C d k g h1') =
             (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
               (stepVHChalFn F d (dleqCommitTranscript F d pk a (F.smul (d, k.val, a)) r)
                 (vRealHChalOf F d g.st.2)).map fun (cz, hc') =>
-                ((.inr (.inl .ack) :
-                    RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)),
-                  { vRealToUnified F C d k g h1' with
-                    serverUsed := g.st.1.used + 1
-                    resp := some
-                      { evalElem := F.smul (d, k.val, a),
-                        proof := { chal := cz.val, resp := dleqRespond F d r cz k } }
-                    hChal := hc' })
-        · rw [vRealUKernel, PMF.bind_map]
-          peel_binds h1'
-          have hm := hmsgEq h1' h1'_mem
-          simp only [Function.comp_def, voprfUnifiedNoUsed, vRealToUnified, hpk] at hm ⊢
-          simp only [hm, hallow, ↓reduceIte]
-        · rw [PMF.bind_comm]
-          congr 1; funext r
-          simp only [vRealUKernel, PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def,
-            vRealToUnified]
+                  upd r cz { vRealToUnified F C d k g h1' with hChal := hc' } := fun h1' hm1 => by
+          have hm := hmsgEq h1' hm1
+          simp only [voprfUnifiedNoUsed, vRealToUnified, hpk] at hm ⊢
+          simp only [hm, hallow, ↓reduceIte, upd]
+        dsimp only [Function.comp_def]
+        rw [Probability.PMF.bind_congr_on_support _ _ _ hstep]
+        simp only [PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def, vRealToUnified]
+        pmf_swap
       · refine congrArg (PMF.bind _) (funext fun r => ?_)
         rw [vRealU_step_internal_hashChal F outBits κ C d k _ g hinv, PMF.map_bind]
         peel_binds p
         obtain ⟨cz, hveq, -⟩ := stepVROFn_hashChal_mem F outBits κ d g.st.2 hinv.hChal_inv _ p_mem
         simp only [hveq, extractVChal, ZMod.natCast_zmod_val, PMF.map_comp, Function.comp_def,
-          vRealUKernel, vRealToUnified]
+          vRealUKernel, vRealToUnified, upd]
     · simp only [voprfUnifiedNoUsed, vRealGhostHandler, voprfRealFnHandler, voprfHybridHandle,
         vRealGhostNext, vRealUKernel, hpk, hinv.desc_eq, hallow, Bool.false_eq_true, ↓reduceIte,
         ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_bind, PMF.bind_map, PMF.map_comp,
@@ -288,12 +300,12 @@ private theorem vRealU_step_net_deliverClient (F : DecodablePrimeOrderGroupFamil
         rw [hinv.desc_eq] at hfn
         simp only [vRealGhostHandler, hfn, vRealGhostNext, PMF.map_bind, PMF.bind_bind]
         let tr := dleqVerifyTranscript F d pk sess.blindedMsg resp.evalElem resp.proof
+        let tag : Option (List Bool) :=
+          if (0 : Fin 2) ∈ C then some (unblindWord F d (.ofUnit (r * t)) resp.evalElem) else none
         trans ((vRealUKernel F C d k g).bind fun e =>
             (stepVHChalFn F d tr e.hChal).map fun (cz, hc') => (cz, { e with hChal := hc' })).bind
             fun (cz, e₁) =>
               if (cz.val == resp.proof.chal) = true then
-                let tag := if (0 : Fin 2) ∈ C then
-                  some (unblindWord F d (.ofUnit (r * t)) resp.evalElem) else none
                 (stepTableFn outBits κ (tag, sess.input) e₁.table).map fun (y, tab') =>
                   ((.inr (.inl .ack) :
                       RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)),
@@ -308,7 +320,7 @@ private theorem vRealU_step_net_deliverClient (F : DecodablePrimeOrderGroupFamil
           have ht' := (RandomOracle.mem_support_answerList _ g.h2Xs _ h1'_mem).1 sess.input t ht0
           simp only [Function.comp_def, voprfUnifiedNoUsed, vRealToUnified, hpk, hp,
             Option.map_some, hr, decodeUnit_ofUnit, ht', Option.getD_some, hmsg, hallow,
-            ↓reduceIte, tr, PMF.bind_map]
+            ↓reduceIte, tr, tag, PMF.bind_map]
         · rw [vRealU_step_internal_hashChal F outBits κ C d k tr g hinv, PMF.bind_bind]
           peel_binds p
           rcases p with ⟨vc, ro₁⟩
@@ -321,38 +333,23 @@ private theorem vRealU_step_net_deliverClient (F : DecodablePrimeOrderGroupFamil
           by_cases hch : (cz.val == resp.proof.chal) = true
           · simp only [hch, ↓reduceIte, PMF.bind_map, Function.comp_def]
             have hinv₁ := vRealU_keep_ro_hashChal F outBits κ C d d k tr g hinv p_mem
-            have ht₁ : vRealH1Of F d ro₁ sess.input = some t := by
-              cases hro : g.st.2 (.hashChal d tr) with
-              | some v₀ =>
-                rw [stepVROFn, RandomOracle.answer_of_some _ _ _ v₀ hro] at p_mem
-                supp_cases p_mem; exact ht0
-              | none =>
-                rw [stepVROFn, RandomOracle.answer_of_none _ _ _ hro] at p_mem
-                supp_cases p_mem [voprfROSample] with ⟨_, ⟨_, rfl⟩, _, hro₁⟩
-                rw [← hro₁, vRealH1Of_update_hashChal]; exact ht0
-            have htag : ((0 : Fin 2) ∉ C ∧
-                  (if (0 : Fin 2) ∈ C then
-                    some (unblindWord F d (.ofUnit (r * t)) resp.evalElem) else none) = none ∧
+            have ht₁ : vRealH1Of F d ro₁ sess.input = some t :=
+              congrFun (stepVROFn_hashChal_h1 F outBits κ d tr g.st.2 p_mem) sess.input ▸ ht0
+            have htag : ((0 : Fin 2) ∉ C ∧ tag = none ∧
                   unblindWord F d (.ofUnit r) resp.evalElem =
                     F.encode d ((k * (t : ZMod (F.order d))) • F.generator d)) ∨
                 ((0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C ∧
                   F.isElem (d, unblindWord F d (.ofUnit r) resp.evalElem) = true ∧
-                  (if (0 : Fin 2) ∈ C then
-                    some (unblindWord F d (.ofUnit (r * t)) resp.evalElem) else none) =
-                    some (unblindWord F d (.ofUnit t)
-                      (unblindWord F d (.ofUnit r) resp.evalElem))) := by
+                  tag = some (unblindWord F d (.ofUnit t)
+                    (unblindWord F d (.ofUnit r) resp.evalElem))) := by
               by_cases h0 : (0 : Fin 2) ∈ C
-              · right
-                exact ⟨h0, h1, isElem_unblindWord F d (.ofUnit r) hfb, by
-                  simp [h0, unblindWord_unblindWord F d r t hfb]⟩
-              · left
-                exact ⟨h0, by simp [h0],
+              · exact Or.inr ⟨h0, h1, isElem_unblindWord F d (.ofUnit r) hfb, by
+                  simp [tag, h0, unblindWord_unblindWord F d r t hfb]⟩
+              · exact Or.inl ⟨h0, by simp [tag, h0],
                   vDeliverClient_honest_unblind F C d k g hinv hp hr ht0 h0 h1 (hresp_of h0)⟩
             have hint := vRealU_step_internal_hashOut F outBits κ C d k
               { g with st := (g.st.1, ro₁) } hinv₁ sess.input
-              (unblindWord F d (.ofUnit r) resp.evalElem) t ht₁
-              (if (0 : Fin 2) ∈ C then
-                some (unblindWord F d (.ofUnit (r * t)) resp.evalElem) else none) htag
+              (unblindWord F d (.ofUnit r) resp.evalElem) t ht₁ tag htag
             have hwrap := congrArg (PMF.map fun (y, e') =>
               ((.inr (.inl .ack) :
                   RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)),
@@ -546,16 +543,8 @@ private theorem vRealU_keep_net_deliverClient (F : DecodablePrimeOrderGroupFamil
         supp_cases hm with ⟨⟨vc, ro₁⟩, hch, hm'⟩
         have hinv₁ := vRealU_keep_ro_hashChal F outBits κ C d d k _ g hinv hch
         rcases hm' with ⟨_, ⟨vy, ro₂⟩, hro, _, rfl⟩ | ⟨_, _, rfl⟩
-        · have ht₁ : vRealH1Of F d ro₁ sess.input = some t := by
-            obtain ⟨_, _, t', ht', -⟩ := hinv₁.pending_inv sess hp
-            cases hro0 : g.st.2 (.hashChal d _) with
-            | some v₀ =>
-              rw [stepVROFn, RandomOracle.answer_of_some _ _ _ v₀ hro0] at hch
-              supp_cases hch; exact ht0
-            | none =>
-              rw [stepVROFn, RandomOracle.answer_of_none _ _ _ hro0] at hch
-              supp_cases hch [voprfROSample] with ⟨_, ⟨_, rfl⟩, _, hro₁⟩
-              rw [← hro₁, vRealH1Of_update_hashChal]; exact ht0
+        · have ht₁ : vRealH1Of F d ro₁ sess.input = some t :=
+            congrFun (stepVROFn_hashChal_h1 F outBits κ d _ g.st.2 hch) sess.input ▸ ht0
           have hinv₂ := vRealU_keep_ro_hashOut F outBits κ C d k sess.input
             (unblindWord F d sess.blind resp.evalElem) false _ hinv₁ hro fun _ => by
               by_cases h0 : (0 : Fin 2) ∈ C

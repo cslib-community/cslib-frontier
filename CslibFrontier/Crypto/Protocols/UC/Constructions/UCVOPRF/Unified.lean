@@ -9,14 +9,13 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.IdealModel
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Unified
-public import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.GhostKernel
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Unified Flagged Execution Model & Ideal Coupling for Verifiable `2HashDH` UC VOPRF
@@ -426,6 +425,40 @@ theorem voprfUnifiedStep_eq_of_bothCorrupt (F : DecodablePrimeOrderGroupFamily) 
   · by_cases hi : i ∈ C <;> simp [voprfUnifiedStep, hi, hro]
   · simp [voprfUnifiedStep, hro]
 
+private theorem map_apply_false_eq {α β γ : Type*} {μ ν : PMF (α × (β × Bool))} (f : α → γ)
+    (h : ∀ x s', μ (x, (s', false)) = ν (x, (s', false))) (a : γ) (s' : β) :
+    (μ.map fun (v, sb) => (f v, sb)) (a, (s', false)) =
+      (ν.map fun (v, sb) => (f v, sb)) (a, (s', false)) := by
+  simp only [PMF.map_apply]
+  refine tsum_congr fun ⟨v, s₁, b₁⟩ => ?_
+  by_cases heq : (a, (s', false)) = (f v, (s₁, b₁))
+  · rcases Prod.mk.inj heq with ⟨rfl, hsb⟩
+    rcases Prod.mk.inj hsb with ⟨rfl, rfl⟩
+    simp [h v s']
+  · simp [heq]
+
+private theorem voprfUnifiedROStep_apply_false (F : DecodablePrimeOrderGroupFamily)
+    (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d))
+    (roQ : VOPRFROQuery F) (s s' : VOPRFUnifiedState F d) (v : VOPRFROValue) :
+    voprfUnifiedROStep F outBits κ C d k true roQ s (v, (s', false)) =
+      voprfUnifiedROStep F outBits κ C d k false roQ s (v, (s', false)) := by
+  cases roQ with
+  | hashGroup _ _ | hashChal _ _ => rfl
+  | hashOut x u =>
+    simp only [voprfUnifiedROStep]
+    cases s.h2 (x, u) with
+    | some _ => rfl
+    | none =>
+      by_cases h01 : (0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C
+      · simp [h01]
+      · by_cases h0 : (0 : Fin 2) ∉ C
+        · simp only [h0, ↓reduceIte]
+          refine tsum_congr fun ⟨t, h1'⟩ => congrArg (_ * ·) ?_
+          by_cases hu : (u == F.encode d ((k * t) • F.generator d)) = true
+          · by_cases hc : (1 : Fin 2) ∈ C ∧ s.used < s.allowed <;> simp [hu, hc, PMF.map_apply]
+          · simp [hu]
+        · simp [h01, h0]
+
 /-- For every corruption set `C`, the flagged real and ideal unified handlers are identical until
 `OracleComp.FlagBad`. -/
 theorem voprfUnified_identicalUntilBad (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
@@ -433,41 +466,6 @@ theorem voprfUnified_identicalUntilBad (F : DecodablePrimeOrderGroupFamily) (out
     ProbOracleComp.IdenticalUntilBad
       (OracleComp.withBadFlag (voprfUnifiedStep F outBits κ C d k true))
       (OracleComp.withBadFlag (voprfUnifiedStep F outBits κ C d k false)) OracleComp.FlagBad := by
-  have hro : ∀ roQ s v s',
-      voprfUnifiedROStep F outBits κ C d k true roQ s (v, (s', false)) =
-        voprfUnifiedROStep F outBits κ C d k false roQ s (v, (s', false)) := by
-    intro roQ s v s'
-    cases roQ with
-    | hashGroup _ _ | hashChal _ _ => rfl
-    | hashOut x u =>
-      simp only [voprfUnifiedROStep]
-      cases s.h2 (x, u) with
-      | some _ => rfl
-      | none =>
-        by_cases h01 : (0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C
-        · simp [h01]
-        · by_cases h0 : (0 : Fin 2) ∉ C
-          · simp only [h0, ↓reduceIte]
-            refine tsum_congr fun ⟨t, h1'⟩ => congrArg (_ * ·) ?_
-            by_cases hu : (u == F.encode d ((k * t) • F.generator d)) = true
-            · by_cases hc : (1 : Fin 2) ∈ C ∧ s.used < s.allowed <;>
-                simp [hu, hc, PMF.map_apply]
-            · simp [hu]
-          · simp [h01, h0]
-  have hwrap : ∀ {R : Type} (f : VOPRFROValue → R) (roQ : VOPRFROQuery F) (a : R)
-      (s s' : VOPRFUnifiedState F d),
-      ((voprfUnifiedROStep F outBits κ C d k true roQ s).map fun (v, sb) => (f v, sb))
-          (a, (s', false)) =
-        ((voprfUnifiedROStep F outBits κ C d k false roQ s).map fun (v, sb) => (f v, sb))
-          (a, (s', false)) := by
-    intro R f roQ a s s'
-    simp only [PMF.map_apply]
-    refine tsum_congr fun ⟨v, s₁, b₁⟩ => ?_
-    by_cases heq : (a, (s', false)) = (f v, (s₁, b₁))
-    · rcases Prod.mk.inj heq with ⟨rfl, hsb⟩
-      rcases Prod.mk.inj hsb with ⟨rfl, rfl⟩
-      simp [hro roQ s v s']
-    · simp [heq]
   refine ProbOracleComp.identicalUntilBad_withBadFlag _ _ fun q s a s' => ?_
   rcases q with ⟨_, _⟩ | (⟨_, _⟩ | (netQ | (⟨i, roQ⟩ | roQ))) <;> try rfl
   · cases netQ with
@@ -506,22 +504,25 @@ theorem voprfUnified_identicalUntilBad (F : DecodablePrimeOrderGroupFamily) (out
           · simp [ha]
   · by_cases hi : i ∈ C
     · simpa only [voprfUnifiedStep, hi, ↓reduceIte] using
-        hwrap (fun v => (.inr (.inr (.inl (some v))) :
-          RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F))) roQ a s s'
+        map_apply_false_eq (fun v => (.inr (.inr (.inl (some v))) :
+          RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)))
+          (fun v s₁ => voprfUnifiedROStep_apply_false F outBits κ C d k roQ s s₁ v) a s'
     · simp [voprfUnifiedStep, hi]
   · simpa only [voprfUnifiedStep] using
-      hwrap (fun v => (.inr (.inr (.inr v)) :
-        RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F))) roQ a s s'
+      map_apply_false_eq (fun v => (.inr (.inr (.inr v)) :
+        RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)))
+        (fun v s₁ => voprfUnifiedROStep_apply_false F outBits κ C d k roQ s s₁ v) a s'
 
 /-! ### Zero-knowledge DLEQ transcript relabeling for `deliverToServer` -/
 
 open Classical in
-/-- Under `pk = k • g`, `F.isElem (d, a) = true`, and `b = k • a`, sampling uniform `(r, cz)` with
-`dleqCommitTranscript` and `s = r - cz * k` has the exact same joint distribution as the ZK
-simulator sampling uniform `(cz, sz)` with `dleqVerifyTranscript` and `(cz, sz)`. -/
-private theorem deliverToServer_zk_relabel (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (k : ZMod (F.order d)) {a : List Bool} (ha : F.isElem (d, a) = true)
-    (hChal : DLEQTranscript → Option (ZMod (F.order d))) :
+/-- Under `pk = k • g`, `F.isElem (d, a) = true`, and `b = k • a`, the unflagged projection of the
+flagged honest prover's `(r, cz)` distribution matches the ZK simulator's `(cz, sz)` distribution.
+-/
+private theorem deliverToServer_zk_relabel {α γ : Type} (F : DecodablePrimeOrderGroupFamily)
+    (d : F.Desc) (k : ZMod (F.order d)) {a : List Bool} (ha : F.isElem (d, a) = true)
+    (hChal : DLEQTranscript → Option (ZMod (F.order d))) (out : α)
+    (mkSt : (DLEQTranscript → Option (ZMod (F.order d))) → VOPRFServerResp → γ) :
     let pk := F.encode d (k • F.generator d)
     let b := F.smul (d, k.val, a)
     ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
@@ -529,49 +530,59 @@ private theorem deliverToServer_zk_relabel (F : DecodablePrimeOrderGroupFamily) 
       match hChal tr with
       | none =>
         (PMF.uniformOfFintype (ZMod (F.order d))).map fun cz =>
-          (Function.update hChal tr (some cz),
-            ({ evalElem := b, proof := { chal := cz.val, resp := dleqRespond F d r cz k } } :
-              VOPRFServerResp))
+          (out,
+            (mkSt (Function.update hChal tr (some cz))
+              { evalElem := b, proof := { chal := cz.val, resp := dleqRespond F d r cz k } },
+              false))
       | some _ =>
         (PMF.uniformOfFintype (ZMod (F.order d))).map fun cz =>
-          (hChal,
-            ({ evalElem := b, proof := { chal := cz.val, resp := dleqRespond F d r cz k } } :
-              VOPRFServerResp))) =
+          (out,
+            (mkSt hChal
+              { evalElem := b, proof := { chal := cz.val, resp := dleqRespond F d r cz k } },
+              true))).map (Prod.map id Prod.fst) =
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun cz =>
         (PMF.uniformOfFintype (ZMod (F.order d))).map fun sz =>
           let π : DLEQProof := { chal := cz.val, resp := sz.val }
           let tr := dleqVerifyTranscript F d pk a b π
-          (match hChal tr with | some _ => hChal | none => Function.update hChal tr (some cz),
-            ({ evalElem := b, proof := π } : VOPRFServerResp)) := by
+          (out,
+            mkSt
+              (match hChal tr with | some _ => hChal | none => Function.update hChal tr (some cz))
+              { evalElem := b, proof := π }) := by
   intro pk b
   have hmerge : ∀ r : ZMod (F.order d),
-      (match hChal (dleqCommitTranscript F d pk a b r) with
-        | none =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).map fun cz =>
-            (Function.update hChal (dleqCommitTranscript F d pk a b r) (some cz),
-              ({ evalElem := b, proof := { chal := cz.val, resp := dleqRespond F d r cz k } } :
-                VOPRFServerResp))
-        | some _ =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).map fun cz =>
-            (hChal,
-              ({ evalElem := b, proof := { chal := cz.val, resp := dleqRespond F d r cz k } } :
-                VOPRFServerResp))) =
+      PMF.map (Prod.map id Prod.fst)
+        (match hChal (dleqCommitTranscript F d pk a b r) with
+          | none =>
+            (PMF.uniformOfFintype (ZMod (F.order d))).map fun cz =>
+              (out,
+                (mkSt (Function.update hChal (dleqCommitTranscript F d pk a b r) (some cz))
+                  { evalElem := b, proof := { chal := cz.val, resp := dleqRespond F d r cz k } },
+                  false))
+          | some _ =>
+            (PMF.uniformOfFintype (ZMod (F.order d))).map fun cz =>
+              (out,
+                (mkSt hChal
+                  { evalElem := b, proof := { chal := cz.val, resp := dleqRespond F d r cz k } },
+                  true))) =
       (PMF.uniformOfFintype (ZMod (F.order d))).map fun cz =>
         let tr := dleqCommitTranscript F d pk a b r
-        (match hChal tr with | some _ => hChal | none => Function.update hChal tr (some cz),
-          ({ evalElem := b, proof := { chal := cz.val, resp := dleqRespond F d r cz k } } :
-            VOPRFServerResp)) := fun r => by
-    cases h : hChal (dleqCommitTranscript F d pk a b r) <;> simp [h]
+        (out,
+          mkSt (match hChal tr with | some _ => hChal | none => Function.update hChal tr (some cz))
+            { evalElem := b, proof := { chal := cz.val, resp := dleqRespond F d r cz k } }) :=
+    fun r => by
+      cases h : hChal (dleqCommitTranscript F d pk a b r) <;>
+        simp [h, PMF.map_comp, Function.comp_def]
+  rw [PMF.map_bind]
   simp_rw [hmerge]
   simp only [← PMF.bind_pure_comp, Function.comp_def]
   rw [PMF.bind_comm]
   congr 1; funext cz
-  refine PMF.uniformOfFintype_bind_bijective (Equiv.subRight (cz * k)).bijective fun r => ?_
-  have hresp : dleqRespond F d r cz k = (Equiv.subRight (cz * k) r).val := rfl
+  relabel_uniform (Equiv.subRight (cz * k)) with r
   have htr : dleqCommitTranscript F d pk a b r =
       dleqVerifyTranscript F d pk a b { chal := cz.val, resp := (Equiv.subRight (cz * k) r).val } :=
     (dleqVerifyTranscript_eq_commitTranscript F d k r cz ha).symm
-  simp only [hresp, ← htr]
+  simp only [← htr]
+  rfl
 
 /-! ### Lifting `voprfIdealFnHandler` to `voprfUnifiedUnflagged ... false` for all `C` -/
 
@@ -669,7 +680,8 @@ private theorem vIdealU_sync_inv (F : DecodablePrimeOrderGroupFamily) (C : Finse
       supp_cases hm [voprfIdealFnSync, h1, hp]
       exact ⟨⟨hinv.honest_pk, fun h => absurd h h1,
         fun h01 => ⟨(hinv.honest_resp h01).1, fun resp hr => by
-          have := ((hinv.honest_resp h01).2 resp hr).2.2.1; simp [hp] at this⟩,
+          obtain ⟨_, _, hpend, _⟩ := (hinv.honest_resp h01).2 resp hr
+          simp [hp] at hpend⟩,
         fun _ h => nomatch h⟩, fun h => by simp at h, rfl⟩
     | some inp =>
       cases hb : st.simBlinded with
@@ -682,7 +694,8 @@ private theorem vIdealU_sync_inv (F : DecodablePrimeOrderGroupFamily) (C : Finse
         supp_cases hrw [sampleUnitElem] with ⟨r', rfl, rfl⟩
         exact ⟨⟨hinv.honest_pk, fun h => absurd h h1,
           fun h01 => ⟨(hinv.honest_resp h01).1, fun resp hr => by
-            have := ((hinv.honest_resp h01).2 resp hr).2.2.2; simp [hb] at this⟩,
+            obtain ⟨_, _, _, hsim⟩ := (hinv.honest_resp h01).2 resp hr
+            simp [hb] at hsim⟩,
           fun sb hsb => by cases hsb; exact ⟨by simp, rfl⟩⟩, fun _ => by simp, rfl⟩
 
 private theorem vIdealUKernel_of_synced (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
@@ -809,31 +822,52 @@ private theorem vIdealU_step_ro_hashOut_c1 (F : DecodablePrimeOrderGroupFamily) 
     rw [blindWord_ofUnit_encode, Units.smul_def, smul_smul, mul_comm]
   rw [hbw, PMF.bind_map]
   simp only [Function.comp_def]
-  by_cases hu : (u == F.encode d ((k * (t : ZMod (F.order d))) • F.generator d)) = true
-  · by_cases hlt : g.st.used < g.st.allowed
-    · simp only [hu, hlt, true_and, ↓reduceIte, PMF.map_comp, Function.comp_def,
-        Prod.map, id_eq, PMF.bind_map]
-      exact bind_map_eq_bind_vIdealUKernel F C d _ (fun p : ℕ × _ => VOPRFROValue.digest p.1)
-        (fun p : ℕ × _ => { g.st with
-          committedKey := some (F.encode d (k • F.generator d)),
-          used := g.st.used + 1, table := p.2, h1 := h1',
-          h2 := Function.update g.st.h2 (x, u) (some p.1) })
-        g.evalXs h1' (fun _ => rfl) (fun _ => hsb) (fun _ => g.st.used + 1)
-        (fun _ => by simp [h10.2])
-    · simp only [hu, hlt, true_and, Bool.false_eq_true, ↓reduceIte, voprfIdealFnSampleH2,
-        PMF.map_comp, Function.comp_def, Prod.map, id_eq, PMF.bind_map]
-      exact bind_map_eq_bind_vIdealUKernel F C d _ (fun y => VOPRFROValue.digest y)
-        (fun y => { g.st with
-          committedKey := some (F.encode d (k • F.generator d)),
-          h1 := h1', h2 := Function.update g.st.h2 (x, u) (some y) })
-        g.evalXs h1' (fun _ => rfl) (fun _ => hsb) (fun _ => g.st.used) (fun _ => by simp [h10.2])
-  · simp only [hu, Bool.false_eq_true, ↓reduceIte, voprfIdealFnSampleH2, PMF.map_comp,
-      Function.comp_def, Prod.map, id_eq, PMF.bind_map]
+  by_cases hcond : (u == F.encode d ((k * (t : ZMod (F.order d))) • F.generator d)) = true ∧
+      g.st.used < g.st.allowed
+  · simp only [hcond.1, hcond.2, true_and, ↓reduceIte, PMF.map_comp, Function.comp_def,
+      Prod.map, id_eq, PMF.bind_map]
+    exact bind_map_eq_bind_vIdealUKernel F C d _ (fun p : ℕ × _ => VOPRFROValue.digest p.1)
+      (fun p : ℕ × _ => { g.st with
+        committedKey := some (F.encode d (k • F.generator d)),
+        used := g.st.used + 1, table := p.2, h1 := h1',
+        h2 := Function.update g.st.h2 (x, u) (some p.1) })
+      g.evalXs h1' (fun _ => rfl) (fun _ => hsb) (fun _ => g.st.used + 1)
+      (fun _ => by simp [h10.2])
+  · have hite : ∀ {α : Type} (p q : Prop) [Decidable p] [Decidable q] (a b : α),
+        ¬ (p ∧ q) → (if p then if q then a else b else b) = b := fun p q _ _ a b h => by
+      by_cases hp : p
+      · simp [hp, show ¬ q from fun hq => h ⟨hp, hq⟩]
+      · simp [hp]
+    simp only [apply_ite (PMF.map (Prod.map id Prod.fst)), PMF.map_comp, Function.comp_def,
+      Prod.map, id_eq, Bool.false_eq_true, ↓reduceIte, true_and]
+    simp_rw [hite _ _ _ _ hcond]
+    simp only [voprfIdealFnSampleH2, PMF.bind_map, Function.comp_def]
     exact bind_map_eq_bind_vIdealUKernel F C d _ (fun y => VOPRFROValue.digest y)
       (fun y => { g.st with
         committedKey := some (F.encode d (k • F.generator d)),
         h1 := h1', h2 := Function.update g.st.h2 (x, u) (some y) })
       g.evalXs h1' (fun _ => rfl) (fun _ => hsb) (fun _ => g.st.used) (fun _ => by simp [h10.2])
+
+private theorem map_stepVHChalFlagged {β : Type} (F : DecodablePrimeOrderGroupFamily)
+    (C : Finset (Fin 2)) (d : F.Desc) (tr : DLEQTranscript)
+    (hChal : DLEQTranscript → Option (ZMod (F.order d)))
+    (f : (ZMod (F.order d) × (DLEQTranscript → Option (ZMod (F.order d)))) × Bool → β)
+    (hind : ∀ p b, f (p, b) = f (p, false)) :
+    (stepVHChalFlagged F C d tr hChal).map f =
+      (stepVHChalFn F d tr hChal).map fun p => f (p, false) := by
+  rw [← stepVHChalFlagged_map_fst F C d tr hChal, PMF.map_comp, ← PMF.bind_pure_comp,
+    ← PMF.bind_pure_comp]
+  exact Probability.PMF.bind_congr_on_support _ _ _ fun ⟨p, b⟩ _ => congrArg PMF.pure (hind p b)
+
+private theorem bind_stepVHChalFlagged {β : Type} (F : DecodablePrimeOrderGroupFamily)
+    (C : Finset (Fin 2)) (d : F.Desc) (tr : DLEQTranscript)
+    (hChal : DLEQTranscript → Option (ZMod (F.order d)))
+    (f : (ZMod (F.order d) × (DLEQTranscript → Option (ZMod (F.order d)))) × Bool → PMF β)
+    (hind : ∀ p b, f (p, b) = f (p, false)) :
+    (stepVHChalFlagged F C d tr hChal).bind f =
+      (stepVHChalFn F d tr hChal).bind fun p => f (p, false) := by
+  rw [← stepVHChalFlagged_map_fst F C d tr hChal, PMF.bind_map]
+  exact Probability.PMF.bind_congr_on_support _ _ _ fun ⟨p, b⟩ _ => hind p b
 
 private theorem vIdealU_step_ro_common (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d)) (roQ : VOPRFROQuery F)
@@ -845,6 +879,29 @@ private theorem vIdealU_step_ro_common (F : DecodablePrimeOrderGroupFamily) (out
         (voprfUnifiedROStep F outBits κ C d k false roQ e).map (Prod.map id Prod.fst)) =
       (voprfIdealFnROStep F outBits κ C d roQ g.st).bind fun (v, st') =>
         (vIdealUKernel F C d { g with st := st' }).map fun e' => (v, e') := by
+  have hother : ∀ q,
+      (preH1 F d g.evalXs g.st.h1).bind (fun h1' =>
+        (stepVROOtherFn F outBits κ q g.st.roOther).map fun p =>
+          (p.1, ({
+            committedKey := g.st.committedKey
+            allowed := g.st.allowed
+            used := if (1 : Fin 2) ∈ C then g.st.used else 0
+            serverUsed := g.st.serverUsed
+            pending := g.st.pending.bind fun inp => g.st.simBlinded.map fun sb => (inp, sb.blind)
+            resp := g.st.simResp
+            ready := g.st.ready
+            h1 := h1'
+            h2 := g.st.h2
+            hChal := g.st.hChal
+            roOther := p.2
+            table := g.st.table } : VOPRFUnifiedState F d))) =
+        (stepVROOtherFn F outBits κ q g.st.roOther).bind fun p =>
+          (vIdealUKernel F C d { g with st := { g.st with roOther := p.2 } }).map
+            fun e' => (p.1, e') := fun q =>
+    bind_map_eq_bind_vIdealUKernel F C d _ (fun p : VOPRFROValue × _ => p.1)
+      (fun p : VOPRFROValue × _ => { g.st with roOther := p.2 }) g.evalXs g.st.h1
+      (fun _ => rfl) (fun _ => hsb) (fun _ => if (1 : Fin 2) ∈ C then g.st.used else 0)
+      (fun _ => rfl)
   cases roQ with
   | hashGroup d' x =>
     rw [vIdealUKernel_of_synced F C d g hsb, PMF.bind_map]
@@ -854,30 +911,14 @@ private theorem vIdealU_step_ro_common (F : DecodablePrimeOrderGroupFamily) (out
       subst heq
       simp only [Function.comp_def, voprfUnifiedROStep, voprfIdealFnROStep, hdd, ↓reduceIte,
         stepH1Fn, PMF.map_comp, Prod.map, id_eq, PMF.bind_map]
-      trans ((preH1 F d' g.evalXs g.st.h1).bind fun h1' =>
-          RandomOracle.answer (fun _ => PMF.uniformOfFintype (ZMod (F.order d'))ˣ) x h1').map
-          fun r =>
-            (VOPRFROValue.groupElem (F.encode d' (r.1 • F.generator d')),
-              ({ committedKey := g.st.committedKey, allowed := g.st.allowed,
-                 used := if (1 : Fin 2) ∈ C then g.st.used else 0, serverUsed := g.st.serverUsed,
-                 pending := g.st.pending.bind fun inp =>
-                   g.st.simBlinded.map fun sb => (inp, sb.blind),
-                 resp := g.st.simResp, ready := g.st.ready, h1 := r.2, h2 := g.st.h2,
-                 hChal := g.st.hChal, roOther := g.st.roOther, table := g.st.table } :
-                   VOPRFUnifiedState F d'))
-      · rw [PMF.map_bind]
-      · rw [RandomOracle.answerList_bind_answer, PMF.map_bind]
-        congr 1
-        funext ⟨t, h1₁⟩
-        rw [vIdealUKernel_of_synced F C d' { g with st := { g.st with h1 := h1₁ } } hsb]
-        simp only [PMF.map_comp, Function.comp_def]
+      rw [← PMF.map_bind, RandomOracle.answerList_bind_answer, PMF.map_bind]
+      congr 1; funext ⟨t, h1₁⟩
+      rw [vIdealUKernel_of_synced F C d' { g with st := { g.st with h1 := h1₁ } } hsb]
+      simp only [preH1, PMF.map_comp, Function.comp_def]
     | false =>
       simp only [Function.comp_def, voprfUnifiedROStep, voprfIdealFnROStep, hdd, Bool.false_eq_true,
         ↓reduceIte, PMF.map_comp, Prod.map, id_eq, PMF.bind_map]
-      exact bind_map_eq_bind_vIdealUKernel F C d _ (fun p : VOPRFROValue × _ => p.1)
-        (fun p : VOPRFROValue × _ => { g.st with roOther := p.2 }) g.evalXs g.st.h1
-        (fun _ => rfl) (fun _ => hsb) (fun _ => if (1 : Fin 2) ∈ C then g.st.used else 0)
-        (fun _ => rfl)
+      exact hother (.hashGroup d' x)
   | hashChal d' tr =>
     rw [vIdealUKernel_of_synced F C d g hsb, PMF.bind_map]
     cases hdd : F.encDesc d' == F.encDesc d with
@@ -886,28 +927,12 @@ private theorem vIdealU_step_ro_common (F : DecodablePrimeOrderGroupFamily) (out
       subst heq
       simp only [Function.comp_def, voprfUnifiedROStep, voprfIdealFnROStep, hdd, ↓reduceIte,
         PMF.map_comp, Prod.map, id_eq, PMF.bind_map]
-      have hfl : ∀ h1',
-          ((stepVHChalFlagged F C d' tr g.st.hChal).map fun p =>
-              (VOPRFROValue.chal p.1.1.val,
-                ({ committedKey := g.st.committedKey, allowed := g.st.allowed,
-                   used := if (1 : Fin 2) ∈ C then g.st.used else 0, serverUsed := g.st.serverUsed,
-                   pending := g.st.pending.bind fun inp => g.st.simBlinded.map fun sb =>
-                     (inp, sb.blind),
-                   resp := g.st.simResp, ready := g.st.ready, h1 := h1', h2 := g.st.h2,
-                   hChal := p.1.2, roOther := g.st.roOther, table := g.st.table } :
-                  VOPRFUnifiedState F d'))) =
-            (stepVHChalFn F d' tr g.st.hChal).map fun p =>
-              (VOPRFROValue.chal p.1.val,
-                ({ committedKey := g.st.committedKey, allowed := g.st.allowed,
-                   used := if (1 : Fin 2) ∈ C then g.st.used else 0, serverUsed := g.st.serverUsed,
-                   pending := g.st.pending.bind fun inp => g.st.simBlinded.map fun sb =>
-                     (inp, sb.blind),
-                   resp := g.st.simResp, ready := g.st.ready, h1 := h1', h2 := g.st.h2,
-                   hChal := p.2, roOther := g.st.roOther, table := g.st.table } :
-                  VOPRFUnifiedState F d')) := fun h1' => by
-        rw [← stepVHChalFlagged_map_fst F C d' tr g.st.hChal, PMF.map_comp]
-        rfl
-      simp_rw [hfl]
+      conv_lhs =>
+        arg 2
+        ext h1'
+        rw [map_stepVHChalFlagged]
+        · skip
+        · tactic => exact fun _ _ => rfl
       exact bind_map_eq_bind_vIdealUKernel F C d' _
         (fun p : ZMod (F.order d') × _ => VOPRFROValue.chal p.1.val)
         (fun p : ZMod (F.order d') × _ => { g.st with hChal := p.2 }) g.evalXs g.st.h1
@@ -916,10 +941,7 @@ private theorem vIdealU_step_ro_common (F : DecodablePrimeOrderGroupFamily) (out
     | false =>
       simp only [Function.comp_def, voprfUnifiedROStep, voprfIdealFnROStep, hdd, Bool.false_eq_true,
         ↓reduceIte, PMF.map_comp, Prod.map, id_eq, PMF.bind_map]
-      exact bind_map_eq_bind_vIdealUKernel F C d _ (fun p : VOPRFROValue × _ => p.1)
-        (fun p : VOPRFROValue × _ => { g.st with roOther := p.2 }) g.evalXs g.st.h1
-        (fun _ => rfl) (fun _ => hsb) (fun _ => if (1 : Fin 2) ∈ C then g.st.used else 0)
-        (fun _ => rfl)
+      exact hother (.hashChal d' tr)
   | hashOut x u =>
     cases h2 : g.st.h2 (x, u) with
     | some y =>
@@ -933,12 +955,8 @@ private theorem vIdealU_step_ro_common (F : DecodablePrimeOrderGroupFamily) (out
       · by_cases h10 : (0 : Fin 2) ∉ C ∧ (1 : Fin 2) ∈ C
         · exact vIdealU_step_ro_hashOut_c1 F outBits κ C d k x u g hinv hsb h2 h10
         · have h0 : (0 : Fin 2) ∈ C := by
-            by_contra h0n
-            have h1n : (1 : Fin 2) ∉ C := fun h1m => h10 ⟨h0n, h1m⟩
-            exact hxs x u rfl h2 h0n h1n
-          have h1 : (1 : Fin 2) ∈ C := by
-            by_contra h1n
-            exact h01 ⟨h0, h1n⟩
+            by_contra h0n; exact hxs x u rfl h2 h0n fun h1m => h10 ⟨h0n, h1m⟩
+          have h1 : (1 : Fin 2) ∈ C := by by_contra h1n; exact h01 ⟨h0, h1n⟩
           rw [vIdealUKernel_of_synced F C d g hsb, PMF.bind_map]
           simp only [Function.comp_def, voprfUnifiedROStep, voprfIdealFnROStep, h2, h0, h1,
             not_true_eq_false, false_and, and_false, ↓reduceIte, voprfIdealFnSampleH2, PMF.map_comp,
@@ -976,48 +994,8 @@ private theorem vIdealU_step_ro_backdoor (F : DecodablePrimeOrderGroupFamily) (o
         simp only [Function.comp_def, voprfUnifiedROStep, voprfIdealFnROStep, h2, h00.1, h00.2,
           not_false_eq_true, false_and, and_false, and_self, Option.isNone_none,
           Bool.false_eq_true, ↓reduceIte, stepH1Fn, voprfIdealFnSampleH2, PMF.map_bind,
+          apply_ite (PMF.map (Prod.map id Prod.fst)), PMF.map_comp, Prod.map, id_eq, ite_self,
           PMF.bind_map]
-        have hdrop : ∀ h1' : List Bool → Option (ZMod (F.order d))ˣ,
-            ((RandomOracle.answer (fun _ => PMF.uniformOfFintype (ZMod (F.order d))ˣ) x h1').bind
-              fun p =>
-                (if (u == F.encode d ((k * (p.1 : ZMod (F.order d))) • F.generator d)) = true then
-                  (dyadicSample outBits κ).eval.map fun y =>
-                    (VOPRFROValue.digest y, ({
-                      committedKey := g.st.committedKey, allowed := g.st.allowed, used := 0,
-                      serverUsed := g.st.serverUsed,
-                      pending := g.st.pending.bind fun inp =>
-                        g.st.simBlinded.map fun sb => (inp, sb.blind),
-                      resp := g.st.simResp, ready := g.st.ready, h1 := p.2,
-                      h2 := Function.update g.st.h2 (x, u) (some y),
-                      hChal := g.st.hChal, roOther := g.st.roOther, table := g.st.table } :
-                        VOPRFUnifiedState F d), true)
-                else
-                  (dyadicSample outBits κ).eval.map fun y =>
-                    (VOPRFROValue.digest y, ({
-                      committedKey := g.st.committedKey, allowed := g.st.allowed, used := 0,
-                      serverUsed := g.st.serverUsed,
-                      pending := g.st.pending.bind fun inp =>
-                        g.st.simBlinded.map fun sb => (inp, sb.blind),
-                      resp := g.st.simResp, ready := g.st.ready, h1 := p.2,
-                      h2 := Function.update g.st.h2 (x, u) (some y),
-                      hChal := g.st.hChal, roOther := g.st.roOther, table := g.st.table } :
-                        VOPRFUnifiedState F d), false)).map (Prod.map id Prod.fst)) =
-            (RandomOracle.answer (fun _ => PMF.uniformOfFintype (ZMod (F.order d))ˣ) x h1').bind
-              fun p =>
-                (dyadicSample outBits κ).eval.map fun y =>
-                  (VOPRFROValue.digest y, ({
-                    committedKey := g.st.committedKey, allowed := g.st.allowed, used := 0,
-                    serverUsed := g.st.serverUsed,
-                    pending := g.st.pending.bind fun inp =>
-                      g.st.simBlinded.map fun sb => (inp, sb.blind),
-                    resp := g.st.simResp, ready := g.st.ready, h1 := p.2,
-                    h2 := Function.update g.st.h2 (x, u) (some y),
-                    hChal := g.st.hChal, roOther := g.st.roOther, table := g.st.table } :
-                      VOPRFUnifiedState F d)) := fun h1' => by
-          congr 1; funext ⟨t, h1''⟩
-          by_cases hu : (u == F.encode d ((k * (t : ZMod (F.order d))) • F.generator d)) = true <;>
-            simp [hu, PMF.map_comp, Function.comp_def]
-        simp_rw [hdrop]
         have hpre : ((preH1 F d g.evalXs g.st.h1).bind fun h1' =>
             (RandomOracle.answer (fun _ => PMF.uniformOfFintype (ZMod (F.order d))ˣ) x h1').map
               Prod.snd) = preH1 F d (x :: g.evalXs) g.st.h1 := by
@@ -1025,29 +1003,18 @@ private theorem vIdealU_step_ro_backdoor (F : DecodablePrimeOrderGroupFamily) (o
           simp only [preH1, RandomOracle.answerList_cons, PMF.map_bind, PMF.map_comp,
             Function.comp_def]
           congr 1; funext p; exact PMF.map_id _
-        trans (preH1 F d (x :: g.evalXs) g.st.h1).bind fun h1'' =>
-          (dyadicSample outBits κ).eval.map fun y =>
-            (VOPRFROValue.digest y, ({
-              committedKey := g.st.committedKey, allowed := g.st.allowed, used := 0,
-              serverUsed := g.st.serverUsed,
-              pending := g.st.pending.bind fun inp =>
-                g.st.simBlinded.map fun sb => (inp, sb.blind),
-              resp := g.st.simResp, ready := g.st.ready, h1 := h1'',
-              h2 := Function.update g.st.h2 (x, u) (some y),
-              hChal := g.st.hChal, roOther := g.st.roOther, table := g.st.table } :
-                VOPRFUnifiedState F d))
-        · rw [← hpre, PMF.bind_bind]
-          congr 1; funext h1'; rw [PMF.bind_map]; rfl
-        · exact bind_map_eq_bind_vIdealUKernel F C d _ (fun y => VOPRFROValue.digest y)
-            (fun y => { g.st with h2 := Function.update g.st.h2 (x, u) (some y) })
-            (x :: g.evalXs) g.st.h1 (fun _ => rfl) (fun _ => hsb) (fun _ => 0)
-            (fun _ => by simp [h00.2])
+        rw [← bind_map_eq_bind_vIdealUKernel F C d _ (fun y => VOPRFROValue.digest y)
+          (fun y => { g.st with h2 := Function.update g.st.h2 (x, u) (some y) })
+          (x :: g.evalXs) g.st.h1 (fun _ => rfl) (fun _ => hsb) (fun _ => 0)
+          (fun _ => by simp [h00.2]), ← hpre, PMF.bind_bind]
+        congr 1; funext h1'; rw [PMF.bind_map]; rfl
   · have hno : ∀ x u, ¬ ((0 : Fin 2) ∉ C ∧ (1 : Fin 2) ∉ C ∧ (g.st.h2 (x, u)).isNone = true) :=
       fun _ _ h => h00 ⟨h.1, h.2.1⟩
     cases roQ <;>
       simpa only [hno, ↓reduceIte] using
         vIdealU_step_ro_common F outBits κ C d k _ g hinv hsb fun _ _ _ _ h0 h1 => h00 ⟨h0, h1⟩
 
+open Classical in
 private theorem vIdealU_step_net_deliverServer (F : DecodablePrimeOrderGroupFamily)
     (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d))
     (a : List Bool) (g : VIdealGhost F d) (hinv : VIdealUInv F C d k g.st)
@@ -1071,106 +1038,50 @@ private theorem vIdealU_step_net_deliverServer (F : DecodablePrimeOrderGroupFami
     by_cases hallow : allowVDeliverToServer F C d g.st.serverUsed g.st.allowed g.st.simResp
         (Option.map (·.blindedMsg) g.st.simBlinded) a = true
     · have haParts := hallow
-      simp only [allowVDeliverToServer, Bool.and_eq_true, decide_eq_true_eq] at haParts
-      have h0 : (0 : Fin 2) ∉ C := haParts.1.1.1.1
-      have hElem : F.isElem (d, a) = true := haParts.1.2
-      have hpkEq : pk = F.encode d (k • F.generator d) := by
-        have := hinv.honest_pk h0; rw [hpk] at this; exact Option.some.inj this
+      simp only [allowVDeliverToServer, Bool.and_eq_true, decide_eq_true_eq, and_assoc] at haParts
+      rcases haParts with ⟨h0, _, hauth, hElem, _⟩
+      have hpkEq : pk = F.encode d (k • F.generator d) :=
+        Option.some.inj (hpk ▸ hinv.honest_pk h0)
       simp only [hallow, Bool.false_eq_true, ↓reduceIte]
-      have hrel := deliverToServer_zk_relabel F d k hElem g.st.hChal
+      have hrel := fun h1' => deliverToServer_zk_relabel F d k hElem g.st.hChal
+        (.inr (.inl VOPRFNetR.ack) : RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F))
+        (fun hc sr => ({
+          committedKey := some pk, allowed := g.st.allowed,
+          used := if (1 : Fin 2) ∈ C then g.st.used else 0, serverUsed := g.st.serverUsed + 1,
+          pending := g.st.pending.bind fun inp => g.st.simBlinded.map fun sb => (inp, sb.blind),
+          resp := some sr, ready := g.st.ready, h1 := h1', h2 := g.st.h2,
+          hChal := hc, roOther := g.st.roOther, table := g.st.table } : VOPRFUnifiedState F d))
       rw [← hpkEq] at hrel
-      let mkSt : (List Bool → Option (ZMod (F.order d))ˣ) →
-          (DLEQTranscript → Option (ZMod (F.order d))) → VOPRFServerResp →
-          VOPRFUnifiedState F d := fun h1' hc sr => {
-        committedKey := some pk, allowed := g.st.allowed,
-        used := if (1 : Fin 2) ∈ C then g.st.used else 0,
-        serverUsed := g.st.serverUsed + 1,
-        pending := g.st.pending.bind fun inp => g.st.simBlinded.map fun sb => (inp, sb.blind),
-        resp := some sr, ready := g.st.ready, h1 := h1', h2 := g.st.h2,
-        hChal := hc, roOther := g.st.roOther, table := g.st.table }
-      have hside : ∀ h1' : List Bool → Option (ZMod (F.order d))ˣ,
-          (PMF.map (Prod.map id Prod.fst)
-            ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
-              match g.st.hChal (dleqCommitTranscript F d pk a (F.smul (d, k.val, a)) r) with
-              | none => (PMF.uniformOfFintype (ZMod (F.order d))).map fun cz =>
-                  ((.inr (.inl .ack) :
-                      RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)),
-                    mkSt h1' (Function.update g.st.hChal
-                      (dleqCommitTranscript F d pk a (F.smul (d, k.val, a)) r) (some cz))
-                      { evalElem := F.smul (d, k.val, a),
-                        proof := { chal := cz.val, resp := dleqRespond F d r cz k } }, false)
-              | some _ => (PMF.uniformOfFintype (ZMod (F.order d))).map fun cz =>
-                  ((.inr (.inl .ack) :
-                      RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)),
-                    mkSt h1' g.st.hChal
-                      { evalElem := F.smul (d, k.val, a),
-                        proof := { chal := cz.val, resp := dleqRespond F d r cz k } }, true))) =
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun cz =>
-            (PMF.uniformOfFintype (ZMod (F.order d))).map fun sz =>
-              let π : DLEQProof := { chal := cz.val, resp := sz.val }
-              let tr := dleqVerifyTranscript F d pk a (F.smul (d, k.val, a)) π
-              ((.inr (.inl .ack) :
-                  RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)),
-                mkSt h1' (match g.st.hChal tr with
-                  | some _ => g.st.hChal | none => Function.update g.st.hChal tr (some cz))
-                  { evalElem := F.smul (d, k.val, a), proof := π }) := fun h1' => by
-        have hw := congrArg (PMF.map fun p => ((.inr (.inl .ack) :
-          RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)), mkSt h1' p.1 p.2)) hrel
-        simp only [PMF.map_bind, PMF.map_comp, Function.comp_def] at hw
-        convert hw using 1
-        simp only [PMF.map_bind]
-        congr 1; funext r
-        cases g.st.hChal (dleqCommitTranscript F d pk a (F.smul (d, k.val, a)) r) <;>
-          simp [PMF.map_comp, Function.comp_def]
-      dsimp only [mkSt] at hside
-      simp_rw [hside]
-      simp only [PMF.bind_bind, PMF.bind_map]
-      rw [PMF.bind_comm]
-      refine congrArg (PMF.bind _) (funext fun cz => ?_)
+      simp_rw [hrel]
+      simp only [pmf_norm]
+      pmf_swap with cz
+      have hfin := bind_map_eq_bind_vIdealUKernel F C d (PMF.uniformOfFintype (ZMod (F.order d)))
+        (fun _ => (.inr (.inl VOPRFNetR.ack) :
+          RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)))
+        (fun sz : ZMod (F.order d) =>
+          let π : DLEQProof := { chal := cz.val, resp := sz.val }
+          let tr := dleqVerifyTranscript F d pk a (F.smul (d, k.val, a)) π
+          { g.st with
+            committedKey := some pk, serverUsed := g.st.serverUsed + 1,
+            simResp := some { evalElem := F.smul (d, k.val, a), proof := π },
+            hChal := match g.st.hChal tr with
+              | some _ => g.st.hChal | none => Function.update g.st.hChal tr (some cz) })
+        g.evalXs g.st.h1 (fun _ => rfl) (fun _ => hsb)
+        (fun _ => if (1 : Fin 2) ∈ C then g.st.used else 0) (fun _ => rfl)
       by_cases h1 : (1 : Fin 2) ∉ C
-      · have hauth := haParts.1.1.2
-        simp only [h1, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at hauth
+      · simp only [h1, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at hauth ⊢
         cases hsb0 : g.st.simBlinded with
         | none => simp [hsb0] at hauth
         | some sb =>
           rw [hsb0, Option.map_some, Option.some.injEq] at hauth
-          have hmsg := (hinv.simBlinded_prop sb hsb0).2
-          have hb1 : blindWord F d (.ofUnit sb.blind) pk = F.smul (d, k.val, a) := by
-            rw [hpkEq, ← hauth.2, hmsg, blindWord_ofUnit_encode, F.smul_encode,
-              ZMod.natCast_zmod_val, Units.smul_def, smul_smul, Units.smul_def, smul_smul, mul_comm]
-          simp only [h1, ↓reduceIte, hb1]
-          exact bind_map_eq_bind_vIdealUKernel F C d _
-            (fun _ => (.inr (.inl VOPRFNetR.ack) :
-              RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)))
-            (fun sz : ZMod (F.order d) =>
-              let π : DLEQProof := { chal := cz.val, resp := sz.val }
-              let tr := dleqVerifyTranscript F d pk a (F.smul (d, k.val, a)) π
-              { g.st with
-                committedKey := some pk
-                serverUsed := g.st.serverUsed + 1
-                simBlinded := some sb
-                simResp := some { evalElem := F.smul (d, k.val, a), proof := π }
-                hChal := match g.st.hChal tr with
-                  | some _ => g.st.hChal | none => Function.update g.st.hChal tr (some cz) })
-            g.evalXs g.st.h1 (fun _ => rfl) (fun _ _ => by simp)
-            (fun _ => 0) (fun _ => by simp [h1])
-      · have h1m : (1 : Fin 2) ∈ C := by push Not at h1; exact h1
-        have hdl : dlogWord F d pk = k := by rw [hpkEq, dlogWord_encode_smul]
-        simp only [h1m, ↓reduceIte, hdl]
-        exact bind_map_eq_bind_vIdealUKernel F C d _
-          (fun _ => (.inr (.inl VOPRFNetR.ack) :
-            RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)))
-          (fun sz : ZMod (F.order d) =>
-            let π : DLEQProof := { chal := cz.val, resp := sz.val }
-            let tr := dleqVerifyTranscript F d pk a (F.smul (d, k.val, a)) π
-            { g.st with
-              committedKey := some pk
-              serverUsed := g.st.serverUsed + 1
-              simResp := some { evalElem := F.smul (d, k.val, a), proof := π }
-              hChal := match g.st.hChal tr with
-                | some _ => g.st.hChal | none => Function.update g.st.hChal tr (some cz) })
-          g.evalXs g.st.h1 (fun _ => rfl) (fun _ => hsb)
-          (fun _ => g.st.used) (fun _ => by simp [h1m])
+          have hbEq : blindWord F d (.ofUnit sb.blind) pk = F.smul (d, k.val, a) := by
+            simp only [hpkEq, ← hauth.2, (hinv.simBlinded_prop sb hsb0).2, blindWord_ofUnit_encode,
+              F.smul_encode, ZMod.natCast_zmod_val, Units.smul_def, smul_smul, mul_comm]
+          simp only [h1, not_false_eq_true, hsb0, hbEq, ↓reduceIte] at hfin ⊢
+          convert hfin
+      · have h1' : (1 : Fin 2) ∈ C := not_not.mp h1
+        simp only [h1', not_true_eq_false, ↓reduceIte, hpkEq, dlogWord_encode_smul] at hfin ⊢
+        convert hfin
     · rw [ite_eq_right hallow]
       simp only [ite_eq_right hallow, PMF.pure_map, PMF.pure_bind, Prod.map, id_eq]
       exact bind_pure_eq_vIdealUKernel_map F C d g hsb _ _ fun _ => by simp [hpk]
@@ -1206,102 +1117,20 @@ private theorem vIdealU_step_net_deliverClient (F : DecodablePrimeOrderGroupFami
           hpk, hp, hb, Option.bind_some, Option.map_some, hmsg]
         by_cases hallow : allowVDeliverToClient F C d g.st.simResp resp = true
         · have hallow' := hallow
-          simp only [allowVDeliverToClient, Bool.and_eq_true, decide_eq_true_eq] at hallow'
-          have h1 : (1 : Fin 2) ∉ C := hallow'.1.1
-          simp only [hallow, Bool.false_eq_true, ↓reduceIte, PMF.map_bind]
-          have hdrop : ∀ h1' : List Bool → Option (ZMod (F.order d))ˣ,
-              ((stepVHChalFlagged F C d
-                (dleqVerifyTranscript F d pk (F.encode d (sb.blind • F.generator d))
-                  resp.evalElem resp.proof) g.st.hChal).bind fun p =>
-                PMF.map (Prod.map id Prod.fst)
-                  (if (p.1.1.val == resp.proof.chal) = true then
-                    if (0 : Fin 2) ∈ C then
-                      if (unblindWord F d (.ofUnit sb.blind) resp.evalElem == pk) = true then
-                        (stepTableFn outBits κ (some pk, inp) g.st.table).map fun q =>
-                          ((.inr (.inl .ack) :
-                              RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)),
-                            ({ committedKey := some pk, allowed := g.st.allowed,
-                               used := if (1 : Fin 2) ∈ C then g.st.used else 0,
-                               serverUsed := g.st.serverUsed, pending := none, resp := g.st.simResp,
-                               ready := some q.1, h1 := h1', h2 := g.st.h2, hChal := p.1.2,
-                               roOther := g.st.roOther, table := q.2 } :
-                                 VOPRFUnifiedState F d), p.2)
-                      else
-                        PMF.pure
-                          ((.inr (.inl .ack) :
-                              RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)),
-                            ({ committedKey := some pk, allowed := g.st.allowed,
-                               used := if (1 : Fin 2) ∈ C then g.st.used else 0,
-                               serverUsed := g.st.serverUsed, pending := some (inp, sb.blind),
-                               resp := g.st.simResp, ready := g.st.ready, h1 := h1', h2 := g.st.h2,
-                               hChal := p.1.2, roOther := g.st.roOther, table := g.st.table } :
-                                 VOPRFUnifiedState F d), true)
-                    else
-                      (stepTableFn outBits κ (none, inp) g.st.table).map fun q =>
-                        ((.inr (.inl .ack) :
-                            RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)),
-                          ({ committedKey := some pk, allowed := g.st.allowed,
-                             used := if (1 : Fin 2) ∈ C then g.st.used else 0,
-                             serverUsed := g.st.serverUsed, pending := none, resp := none,
-                             ready := some q.1, h1 := h1', h2 := g.st.h2, hChal := p.1.2,
-                             roOther := g.st.roOther, table := q.2 } :
-                               VOPRFUnifiedState F d), p.2)
-                  else
-                    PMF.pure
-                      ((.inr (.inl .ack) :
-                          RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)),
-                        ({ committedKey := some pk, allowed := g.st.allowed,
-                           used := if (1 : Fin 2) ∈ C then g.st.used else 0,
-                           serverUsed := g.st.serverUsed, pending := some (inp, sb.blind),
-                           resp := g.st.simResp, ready := g.st.ready, h1 := h1', h2 := g.st.h2,
-                           hChal := p.1.2, roOther := g.st.roOther, table := g.st.table } :
-                             VOPRFUnifiedState F d), p.2))) =
-              (stepVHChalFn F d
-                (dleqVerifyTranscript F d pk (F.encode d (sb.blind • F.generator d))
-                  resp.evalElem resp.proof) g.st.hChal).bind fun p =>
-                if (p.1.val == resp.proof.chal) = true then
-                  if (0 : Fin 2) ∈ C then
-                    if (unblindWord F d (.ofUnit sb.blind) resp.evalElem == pk) = true then
-                      (stepTableFn outBits κ (some pk, inp) g.st.table).map fun q =>
-                        ((.inr (.inl .ack) :
-                            RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)),
-                          ({ committedKey := some pk, allowed := g.st.allowed, used := 0,
-                             serverUsed := g.st.serverUsed, pending := none, resp := g.st.simResp,
-                             ready := some q.1, h1 := h1', h2 := g.st.h2, hChal := p.2,
-                             roOther := g.st.roOther, table := q.2 } : VOPRFUnifiedState F d))
-                    else
-                      PMF.pure
-                        ((.inr (.inl .ack) :
-                            RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)),
-                          ({ committedKey := some pk, allowed := g.st.allowed, used := 0,
-                             serverUsed := g.st.serverUsed, pending := some (inp, sb.blind),
-                             resp := g.st.simResp, ready := g.st.ready, h1 := h1', h2 := g.st.h2,
-                             hChal := p.2, roOther := g.st.roOther, table := g.st.table } :
-                               VOPRFUnifiedState F d))
-                  else
-                    (stepTableFn outBits κ (none, inp) g.st.table).map fun q =>
-                      ((.inr (.inl .ack) :
-                          RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)),
-                        ({ committedKey := some pk, allowed := g.st.allowed, used := 0,
-                           serverUsed := g.st.serverUsed, pending := none, resp := none,
-                           ready := some q.1, h1 := h1', h2 := g.st.h2, hChal := p.2,
-                           roOther := g.st.roOther, table := q.2 } : VOPRFUnifiedState F d))
-                else
-                  PMF.pure
-                    ((.inr (.inl .ack) :
-                        RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)),
-                      ({ committedKey := some pk, allowed := g.st.allowed, used := 0,
-                         serverUsed := g.st.serverUsed, pending := some (inp, sb.blind),
-                         resp := g.st.simResp, ready := g.st.ready, h1 := h1', h2 := g.st.h2,
-                         hChal := p.2, roOther := g.st.roOther, table := g.st.table } :
-                           VOPRFUnifiedState F d)) := fun h1' => by
-            rw [← stepVHChalFlagged_map_fst F C d _ g.st.hChal, PMF.bind_map]
-            congr 1; funext ⟨⟨cz, hChal'⟩, badH⟩
-            simp only [Function.comp_apply, h1, ↓reduceIte]
-            split_ifs <;> simp [PMF.map_comp, Function.comp_def]
-          simp_rw [hdrop]
-          rw [PMF.bind_bind, PMF.bind_comm]
-          refine congrArg (PMF.bind _) (funext fun ⟨cz, hChal'⟩ => ?_)
+          simp only [allowVDeliverToClient, Bool.and_eq_true, decide_eq_true_eq,
+            and_assoc] at hallow'
+          rcases hallow' with ⟨h1, hauthC, _⟩
+          simp only [hallow, Bool.false_eq_true, ↓reduceIte, PMF.map_bind,
+            apply_ite (PMF.map (Prod.map id Prod.fst)), PMF.map_comp, PMF.pure_map,
+            Function.comp_def, Prod.map, id_eq, h1]
+          conv_lhs =>
+            arg 2
+            ext h1'
+            rw [bind_stepVHChalFlagged]
+            · skip
+            · tactic => exact fun _ _ => rfl
+          pmf_swap with q
+          rcases q with ⟨cz, hChal'⟩
           by_cases hch : (cz.val == resp.proof.chal) = true
           · simp only [hch, ↓reduceIte]
             by_cases h0 : (0 : Fin 2) ∈ C
@@ -1323,7 +1152,7 @@ private theorem vIdealU_step_net_deliverClient (F : DecodablePrimeOrderGroupFami
                     simBlinded := some sb } } (fun _ => by simp) _ _ fun _ => by simp [h1]
             · simp only [h0, ↓reduceIte]
               have hresp : g.st.simResp = some resp := by
-                have hb' := hallow'.1.2; simp only [h0, ↓reduceIte, beq_iff_eq] at hb'; exact hb'
+                simpa only [h0, ↓reduceIte, beq_iff_eq] using hauthC
               obtain ⟨h1eq, h2le, -⟩ := (hinv.honest_resp ⟨h0, h1⟩).2 resp hresp
               have hlt : g.st.used < g.st.allowed := by omega
               simp only [hlt, ↓reduceIte, PMF.bind_map, Function.comp_def]
@@ -1511,13 +1340,10 @@ private theorem vIdealU_keep_ro (F : DecodablePrimeOrderGroupFamily) (outBits : 
       dsimp only [voprfIdealFnROStep] at hro; rw [h2] at hro; dsimp only at hro
       by_cases h01 : (0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C
       · simp only [h01.1, h01.2, not_false_eq_true, and_self, ↓reduceIte] at hro
-        by_cases he : F.isElem (d, u) = true
-        · supp_cases hro [he]
-          exact ⟨fun h => absurd h01.1 h, fun h => absurd h h01.2,
-            fun h => absurd h01.1 h.1, hinv.simBlinded_prop⟩
-        · supp_cases hro [he, voprfIdealFnSampleH2]
-          exact ⟨fun h => absurd h01.1 h, fun h => absurd h h01.2,
-            fun h => absurd h01.1 h.1, hinv.simBlinded_prop⟩
+        by_cases he : F.isElem (d, u) = true <;>
+          · supp_cases hro [he, voprfIdealFnSampleH2]
+            exact ⟨fun h => absurd h01.1 h, fun h => absurd h h01.2,
+              fun h => absurd h01.1 h.1, hinv.simBlinded_prop⟩
       · simp only [h01, ↓reduceIte] at hro
         by_cases h10 : (0 : Fin 2) ∉ C ∧ (1 : Fin 2) ∈ C
         · simp only [h10.1, h10.2, not_false_eq_true, and_self, ↓reduceIte] at hro
@@ -1603,8 +1429,9 @@ private theorem vIdealU_keep_net (F : DecodablePrimeOrderGroupFamily) (outBits :
               fun sb' hsb' => Option.some.inj hsb' ▸ hinv.simBlinded_prop sb hb⟩
         by_cases hallow : allowVDeliverToClient F C d st.simResp resp = true
         · have hallow' := hallow
-          simp only [allowVDeliverToClient, Bool.and_eq_true, decide_eq_true_eq] at hallow'
-          have h1 : (1 : Fin 2) ∉ C := hallow'.1.1
+          simp only [allowVDeliverToClient, Bool.and_eq_true, decide_eq_true_eq,
+            and_assoc] at hallow'
+          rcases hallow' with ⟨h1, hauthC, _⟩
           cases hp : st.pending with
           | none =>
             have hsome := (hinv.simBlinded_prop sb hb).1
@@ -1617,9 +1444,7 @@ private theorem vIdealU_keep_net (F : DecodablePrimeOrderGroupFamily) (outBits :
                 fun h => absurd h0 h.1, fun _ h => nomatch h⟩
             · exact hkeepInv hChal'
             · have hresp : st.simResp = some resp := by
-                have hb' := hallow'.1.2
-                simp only [h0, ↓reduceIte, beq_iff_eq] at hb'
-                exact hb'
+                simpa only [h0, ↓reduceIte, beq_iff_eq] using hauthC
               obtain ⟨h1eq, h2le, -⟩ := (hinv.honest_resp ⟨h0, h1⟩).2 resp hresp
               have hlt : st.used < st.allowed := by omega
               supp_cases htab [hp, hlt]
@@ -1662,7 +1487,8 @@ private theorem vIdealU_keep_inl (F : DecodablePrimeOrderGroupFamily) (outBits :
           supp_cases hm [voprfIdealFnHandler, hi, h0, hp]
           refine ⟨hinv.honest_pk, fun h => absurd h hi,
             fun h01 => ⟨(hinv.honest_resp h01).1, fun resp hr => ?_⟩, fun sb hb => ?_⟩
-          · have := ((hinv.honest_resp h01).2 resp hr).2.2.1; simp [hp] at this
+          · obtain ⟨_, _, hpend, _⟩ := (hinv.honest_resp h01).2 resp hr
+            simp [hp] at hpend
           · have := (hinv.simBlinded_prop sb hb).1; simp [hp] at this
 
 private theorem vIdealU_keep (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ) (κ : ℕ)
@@ -1702,12 +1528,9 @@ theorem eval_voprfIdealFn_eq_unified (F : DecodablePrimeOrderGroupFamily) (outBi
     (voprfUnifiedUnflagged F outBits κ C d k false) (fun g : VIdealGhost F d => g.st)
     (vIdealUKernel F C d) (fun g : VIdealGhost F d => VIdealUInv F C d k g.st) s₀ g₀ u₀ rfl
     ⟨fun h0 => by simp [g₀, s₀, voprfInitIdealFnState, h0],
-      fun _ => by by_cases h0 : (0 : Fin 2) ∈ C <;> simp [g₀, s₀, voprfInitIdealFnState, h0],
-      fun _ => ⟨fun _ => by
-          by_cases h0 : (0 : Fin 2) ∈ C <;> simp [g₀, s₀, voprfInitIdealFnState, h0],
-        fun _ h => by
-          by_cases h0 : (0 : Fin 2) ∈ C <;> simp [g₀, s₀, voprfInitIdealFnState, h0] at h⟩,
-      fun _ h => by by_cases h0 : (0 : Fin 2) ∈ C <;> simp [g₀, s₀, voprfInitIdealFnState, h0] at h⟩
+      fun _ => rfl,
+      fun _ => ⟨fun _ => rfl, fun _ h => nomatch h⟩,
+      fun _ h => nomatch h⟩
     (fun _ _ => PMF.map_map_eq_self _ fun ⟨_, _⟩ => rfl)
     (fun q g hg r g' hy => vIdealU_keep F outBits κ C d k q g hg (r, g') hy)
     (fun q g hg => vIdealU_step F outBits κ C d k q g hg)

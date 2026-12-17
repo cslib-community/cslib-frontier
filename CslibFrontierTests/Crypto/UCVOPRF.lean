@@ -8,8 +8,8 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.RealUnified
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.Security
-import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -99,19 +99,14 @@ example :
     fvoprfOnBackdoor out8 .deliver s0 = pure (.status sDone.toStatus, sDone) ∧
     fvoprfOnBackdoor out8 (.offlineEval pk1 [true]) sDone =
       pure (.evalResult (some 77), sDone) := by
-  let pk1 := (2 : ℕ).bits
-  let s0 : VOPRFState schnorrDecodableGroups.Desc (List Bool) :=
-    { secParam := 0, param := d23, committedKey := some pk1, serverCorrupt := true,
-      clientCorrupt := false, pending := some [true], table := [((some pk1, [true]), 77)] }
-  let sDone : VOPRFState schnorrDecodableGroups.Desc (List Bool) :=
-    { s0 with pending := none, ready := some ⟨[true], 77⟩ }
+  intro pk1 s0 sDone
   have hlk : s0.table.lookup (some pk1, [true]) = some 77 := by decide
   have hinv : sDone.KeyCommitmentInv :=
     ⟨fun h => (nomatch h), fun d hd => by
       cases hd
       exact ⟨pk1, rfl, hlk⟩⟩
   refine ⟨?_, ?_⟩
-  · simp [fvoprfOnBackdoor, VOPRF.evalTable, evalRandomOracle, StateT.run, memoize,
+  · simp [s0, sDone, fvoprfOnBackdoor, VOPRF.evalTable, evalRandomOracle, StateT.run, memoize,
       VOPRFState.toStatus]
   · obtain ⟨pk', hpk', _, hoff⟩ := fvoprf_ready_agrees_with_eval out8 hinv (d := ⟨[true], 77⟩) rfl
     cases hpk'
@@ -147,7 +142,7 @@ example (a : Unit) (s' : VOPRFState schnorrDecodableGroups.Desc (List Bool))
     ⟨fun h => (nomatch h), fun _ hd => nomatch hd⟩ a s' h
   exact ⟨hres.1, hres.2.1 (2 : ℕ).bits rfl⟩
 
--- Ticket exhaustion under `C = {1}` (`fvoprfOnInput`) and `fvoprf_ticket_conservation`.
+-- Ticket exhaustion under `C = {1}` (`fvoprfOnInput`) and `fvoprf_ticket_conservation` witness.
 example :
     let s0 : VOPRFState schnorrDecodableGroups.Desc (List Bool) :=
       { secParam := 0, param := d23, committedKey := some (2 : ℕ).bits,
@@ -163,10 +158,23 @@ example :
     PMF.bind_bind, PMF.pure_bind, h1, and_false]
   exact PMF.bind_const _ _
 
+example (a : Unit) (s' : VOPRFState schnorrDecodableGroups.Desc (List Bool))
+    (h : (a, s') ∈
+      (Machine.closeEval
+        ((corruptRouter ({1} : Finset (Fin 2))
+          ((fvoprf d23Gen (voprfKeyGen schnorrDecodableGroups) out8).toProtocol 0 {1})).runFrom
+          equivocateAttemptProg
+          { secParam := 0, param := d23, committedKey := some (2 : ℕ).bits,
+            serverCorrupt := false, clientCorrupt := true, allowed := 1, used := 0 })).support) :
+    s'.used ≤ s'.allowed :=
+  fvoprf_ticket_conservation d23Gen (voprfKeyGen schnorrDecodableGroups) out8 0 {1}
+    equivocateAttemptProg _ (by simp [VOPRFState.TicketInv]) a s' h
+
 /-! ### 3. `voprfHybridHandle`, honest run, DLEQ rejection, and identity checks on `d23` -/
 
--- Concrete honest run on `d23` instantiating `voprfHonestRun_eval` and
--- `voprfHonestRun_eq_serverEval`.
+-- Concrete honest run on `d23` instantiating both `voprfHonestRun_eval` and
+-- `voprfHonestRun_eq_serverEval` (including non-reduced `key = 16 ≡ 5 mod 11`, witnessing that no
+-- `s.key < F.order s.desc` hypothesis is needed).
 example :
     let H₁ : (d : schnorrDecodableGroups.Desc) → List Bool → schnorrDecodableGroups.Carrier d :=
       fun d _ => schnorrDecodableGroups.generator d
@@ -174,17 +182,23 @@ example :
     let Hchal : (d : schnorrDecodableGroups.Desc) → DLEQTranscript →
         ZMod (schnorrDecodableGroups.order d) := fun _ _ => 3
     let pk := schnorrDecodableGroups.encode d23
-      ((5 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23)
+      ((16 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23)
     let s0 : VOPRFProtoState schnorrDecodableGroups :=
-      { desc := d23, key := 5, pubKey := some pk, allowed := 1 }
+      { desc := d23, key := 16, pubKey := some pk, allowed := 1 }
+    (ProbOracleComp.runWith (fixedVOPRFRO schnorrDecodableGroups H₁ H₂ Hchal)
+        (voprfHonestRun schnorrDecodableGroups [true] s0) ()).map (fun ((out, _), _) => out) =
+      PMF.pure (some (.value
+        (H₂ [true] (schnorrDecodableGroups.smul (d23, 16,
+          schnorrDecodableGroups.encode d23 (H₁ d23 [true])))))) ∧
     (ProbOracleComp.runWith (fixedVOPRFRO schnorrDecodableGroups H₁ H₂ Hchal)
         (voprfHonestRun schnorrDecodableGroups [true] s0) ()).map (fun ((out, _), _) => out) =
       (ProbOracleComp.runWith (fixedVOPRFRO schnorrDecodableGroups H₁ H₂ Hchal)
         (voprfHybridHandle schnorrDecodableGroups ∅ (.inl (0, .serverEval [true])) s0) ()).map
-        (fun ((out, _), _) => out) := by
-  refine voprfHonestRun_eq_serverEval schnorrDecodableGroups _ _ _ [true] _ rfl
-    (by decide) ?_ rfl rfl (by decide)
-  exact schnorrDecodableGroups.generator_ne_zero d23
+        (fun ((out, _), _) => out) :=
+  ⟨voprfHonestRun_eval schnorrDecodableGroups _ _ _ [true] _ rfl
+      (schnorrDecodableGroups.generator_ne_zero d23) rfl rfl (by decide),
+    voprfHonestRun_eq_serverEval schnorrDecodableGroups _ _ _ [true] _ rfl
+      (schnorrDecodableGroups.generator_ne_zero d23) rfl rfl (by decide)⟩
 
 -- Concrete invalid-DLEQ rejection instantiating `voprf_rejects_bad_proof`: when `H_chal` returns
 -- `3 ≠ dummyResp.proof.chal = 1`, `deliverToClient dummyResp` leaves state unchanged (`C = {0}`).

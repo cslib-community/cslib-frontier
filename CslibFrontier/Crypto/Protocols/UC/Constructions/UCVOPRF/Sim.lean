@@ -52,7 +52,7 @@ programmable-RO UC port model** (`Execution.lean`), where `voprfSim_polyBounded`
 coin calls (`Polynomial.C 5`), not local Turing-machine runtime (see
 `manual/workflows/uc-tcb-audit.md`). Function-table lifting, the unified flagged coupling, and
 concrete `IdenticalUntilBad` / DLEQ-soundness / ZK-collision bounds live in the companion modules
-`Model`, `IdealModel`, `Unified`, `RealUnified`, and `Security` under
+`Model`, `IdealModel`, `Unified`, `RealUnifiedRO`, `RealUnified`, and `Security` under
 `CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF` (part of `#17987`).
 
 ## Main definitions
@@ -63,7 +63,9 @@ concrete `IdenticalUntilBad` / DLEQ-soundness / ZK-collision bounds live in the 
   `Cslib.Crypto.Protocols.UC.VOPRF.VOPRFIdealNetR`,
   `Cslib.Crypto.Protocols.UC.VOPRF.VSimProg`.
 * `Cslib.Crypto.Protocols.UC.VOPRF.voprfSimQueryStatus`,
+  `Cslib.Crypto.Protocols.UC.VOPRF.voprfSimInitCore`,
   `Cslib.Crypto.Protocols.UC.VOPRF.voprfSimSyncBlinded`,
+  `Cslib.Crypto.Protocols.UC.VOPRF.voprfSimSampleH2`,
   `Cslib.Crypto.Protocols.UC.VOPRF.voprfSimEnsureH1`,
   `Cslib.Crypto.Protocols.UC.VOPRF.voprfSimEnsureHChal`,
   `Cslib.Crypto.Protocols.UC.VOPRF.voprfSimHandleRO`,
@@ -84,7 +86,8 @@ concrete `IdenticalUntilBad` / DLEQ-soundness / ZK-collision bounds live in the 
   verifiable `2HashDH` VOPRF simulation.
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC dummy adversary and simulators.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Sections 19.5.2 and 20.3.5 (Chaum–Pedersen ZK simulation in programmable ROM).
+  Sections 19.5.2 and 20.3.5 (locator not verified; Chaum–Pedersen ZK simulation in programmable
+  ROM).
 * IETF RFC 9497 (2023), mode `0x01` (VOPRF; locator not verified): protocol background.
 -/
 

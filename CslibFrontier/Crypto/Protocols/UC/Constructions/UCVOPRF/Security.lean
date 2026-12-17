@@ -8,11 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.RealUnified
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.Unified
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.RealUnified
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -87,8 +86,9 @@ simulator `voprfSim` (`CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.S
   `Cslib.Crypto.Protocols.UC.VOPRF.voprf_corruptServer_dummy_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.VOPRF.voprf_corruptServer_ucWithinCalls_dummy_indistinguishableWithin`:
   concrete `≤ qChal / M κ` corrupted-server (`0 ∈ C`) UC security bounds with zero DH assumptions.
-* `Cslib.Crypto.Protocols.UC.VOPRF.prob_zkCollision_le`: exact `≤ |S| / q` per-proof DLEQ ZK
-  programming collision bound.
+* `Cslib.Crypto.Protocols.UC.VOPRF.dleqCommitTranscript_injective`,
+  `Cslib.Crypto.Protocols.UC.VOPRF.prob_zkCollision_le`: prover commitment injectivity and exact
+  `≤ |S| / q` per-proof DLEQ ZK programming collision bound.
 
 ## References
 
@@ -100,7 +100,8 @@ simulator `voprfSim` (`CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.S
 * [A. Fiat, A. Shamir, *How to Prove Yourself: Practical Solutions to Identification and Signature
   Problems*][FiatShamir1986] (locator not verified): Fiat–Shamir transform background.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Theorem 4.7 (`IdenticalUntilBad`) and Sections 11.6.3, 19.5.2, 20.3.3.
+  Theorem 4.7 (`IdenticalUntilBad`) and Sections 11.6.3, 19.5.2, 20.3.3 (Sections 19.5.2 and
+  20.3.3 locators not verified).
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC security framework.
 * IETF RFC 9497 (2023), mode `0x01` (VOPRF; locator not verified): protocol background.
 -/
@@ -325,7 +326,7 @@ theorem compose_voprf_dummy_indistinguishableWithin_of_badDummy
 /-- Sum-form single-query DLEQ soundness bound: for every transcript `tr`, the probability mass of
 uniform challenges `cz : ZMod (F.order d)` satisfying `IsForgingChal F d tr cz` is at most
 `(F.order d)⁻¹`. -/
-theorem tsum_uniform_isForgingChal_le (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+private theorem tsum_uniform_isForgingChal_le (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (tr : DLEQTranscript) [DecidablePred (IsForgingChal F d tr)] :
     (∑' cz : ZMod (F.order d), (PMF.uniformOfFintype (ZMod (F.order d))) cz *
         (if IsForgingChal F d tr cz then (1 : ℝ≥0∞) else 0)) ≤
@@ -419,38 +420,31 @@ private theorem corruptServerSafe_init (F : DecodablePrimeOrderGroupFamily)
   ⟨fun _ h => by simp [voprfInitUnifiedState, h0] at h,
    fun _ _ h => by simp [voprfInitUnifiedState, h0] at h⟩
 
-private theorem runWith_withBadFlag_true_eq_one {ι : Type} {spec : ι → Type} {σ α : Type}
-    (h : (q : ι) → σ → PMF (spec q × σ × Bool)) (P : ProbOracleComp spec α) (s : σ) :
-    ((ProbOracleComp.runWith (OracleComp.withBadFlag h) P (s, true)).map
-        fun (_, (_, bad)) => bad) true = 1 := by
+private theorem runWith_withBadFlag_false_eq_zero {ι : Type} {spec : ι → Type} {σ α : Type}
+    (h : (q : ι) → σ → PMF (spec q × σ × Bool))
+    (hfalse : ∀ q s a s' b, (a, (s', b)) ∈ (h q s).support → b = false)
+    (P : ProbOracleComp spec α) (s : σ) :
+    ((ProbOracleComp.runWith (OracleComp.withBadFlag h) P (s, false)).map
+        fun (_, (_, bad)) => bad) true = 0 := by
   induction P generalizing s with
-  | pure a =>
-    simp [ProbOracleComp.runWith_pure, PMF.pure_map]
+  | pure a => simp [ProbOracleComp.runWith_pure, PMF.pure_map]
   | liftBind q cont ih =>
-    rcases q with len | i
+    rcases q with len | q₀
     · change ((ProbOracleComp.runWith (OracleComp.withBadFlag h)
-          (OracleComp.query (.inl len) >>= cont) (s, true)).map fun (_, (_, bad)) => bad) true = 1
+          (OracleComp.query (.inl len) >>= cont) (s, false)).map fun (_, (_, bad)) => bad) true = 0
       rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_eq_run_interpret,
         OracleComp.run_interpret_query, OracleComp.sumHandler_inl, StateT.lift, PMF.map_bind]
       simp only [pmf_norm, PMF.bind_apply]
-      calc (∑' x, ProbComp.unifOracle len x *
-              ((ProbOracleComp.runWith (OracleComp.withBadFlag h) (cont x) (s, true)).map
-                fun (_, (_, bad)) => bad) true)
-          = ∑' x, ProbComp.unifOracle len x * 1 :=
-            tsum_congr fun x => congrArg _ (ih x s)
-        _ = 1 := by simp only [mul_one, PMF.tsum_coe]
+      exact tsum_eq_zero_iff.mpr fun x => by rw [ih x s, mul_zero]
     · change ((ProbOracleComp.runWith (OracleComp.withBadFlag h)
-          (ProbOracleComp.query i >>= cont) (s, true)).map fun (_, (_, bad)) => bad) true = 1
-      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.map_bind]
-      have hwb : OracleComp.withBadFlag h i (s, true) =
-          (h i s).map fun (r, (s', _)) => (r, (s', true)) := by
-        simp [OracleComp.withBadFlag]; rfl
-      rw [hwb, PMF.bind_map, PMF.bind_apply]
-      calc (∑' p, h i s p *
-              ((ProbOracleComp.runWith (OracleComp.withBadFlag h) (cont p.1) (p.2.1, true)).map
-                fun (_, (_, bad)) => bad) true)
-          = ∑' p, h i s p * 1 := tsum_congr fun p => congrArg _ (ih p.1 p.2.1)
-        _ = 1 := by simp only [mul_one, PMF.tsum_coe]
+          (ProbOracleComp.query q₀ >>= cont) (s, false)).map fun (_, (_, bad)) => bad) true = 0
+      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, OracleComp.withBadFlag_false,
+        PMF.map_bind, PMF.bind_apply]
+      refine tsum_eq_zero_iff.mpr fun ⟨a, s', b'⟩ => ?_
+      by_cases hp : (a, (s', b')) ∈ (h q₀ s).support
+      · rw [hfalse q₀ s a s' b' hp, ih a s', mul_zero]
+      · rw [PMF.mem_support_iff, not_not] at hp
+        rw [hp, zero_mul]
 
 private theorem voprfBad_bothCorrupt_eq_zero (F : DecodablePrimeOrderGroupFamily)
     (outBits : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∈ C)
@@ -458,101 +452,62 @@ private theorem voprfBad_bothCorrupt_eq_zero (F : DecodablePrimeOrderGroupFamily
     (s : VOPRFUnifiedState F d) :
     ((ProbOracleComp.runWith (OracleComp.withBadFlag (voprfUnifiedStep F outBits κ C d k false))
         P (s, false)).map fun (_, (_, bad)) => bad) true = 0 := by
-  have hro : ∀ roQ (st : VOPRFUnifiedState F d) v st' b,
-      (v, (st', b)) ∈ (voprfUnifiedROStep F outBits κ C d k false roQ st).support →
-      b = false := fun roQ st v st' b hm => by
+  refine runWith_withBadFlag_false_eq_zero _ (fun q st a st' b hm => ?_) P s
+  have hro : ∀ roQ v st₁ b₁,
+      (v, (st₁, b₁)) ∈ (voprfUnifiedROStep F outBits κ C d k false roQ st).support →
+      b₁ = false := fun roQ v st₁ b₁ hrm => by
     cases roQ with
     | hashGroup d' x =>
       by_cases hd : (F.encDesc d' == F.encDesc d) = true <;>
-        · supp_cases hm [voprfUnifiedROStep, hd]
+        · supp_cases hrm [voprfUnifiedROStep, hd]
           rfl
     | hashChal d' tr =>
       by_cases hd : (F.encDesc d' == F.encDesc d) = true
-      · cases htr : st.hChal tr
-        · supp_cases hm [voprfUnifiedROStep, hd, stepVHChalFlagged, htr, h1]
-          simp
-        · supp_cases hm [voprfUnifiedROStep, hd, stepVHChalFlagged, htr]
-          rfl
-      · supp_cases hm [voprfUnifiedROStep, hd]
+      · cases htr : st.hChal tr <;>
+          · supp_cases hrm [voprfUnifiedROStep, hd, stepVHChalFlagged, htr, h1]
+            simp
+      · supp_cases hrm [voprfUnifiedROStep, hd]
         rfl
     | hashOut x u =>
-      cases h2 : st.h2 (x, u) with
-      | some _ =>
-        supp_cases hm [voprfUnifiedROStep, h2]
-        rfl
-      | none =>
-        supp_cases hm [voprfUnifiedROStep, h2, h0, h1]
-        rfl
-  have hstep : ∀ q (st : VOPRFUnifiedState F d) a st' b,
-      (a, (st', b)) ∈ (voprfUnifiedStep F outBits κ C d k false q st).support →
-      b = false := fun q st a st' b hm => by
-    rcases q with ⟨i, x⟩ | (⟨i, x⟩ | (netQ | (⟨i, roQ⟩ | roQ)))
-    · by_cases hi : i ∈ C
-      · supp_cases hm [voprfUnifiedStep, hi]
-        rfl
-      · fin_cases i
-        · exact absurd h0 hi
-        · exact absurd h1 hi
-    · supp_cases hm [voprfUnifiedStep]
+      cases h2 : st.h2 (x, u) <;>
+        · supp_cases hrm [voprfUnifiedROStep, h2, h0, h1]
+          rfl
+  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | (netQ | (⟨i, roQ⟩ | roQ)))
+  · by_cases hi : i ∈ C
+    · supp_cases hm [voprfUnifiedStep, hi]
       rfl
-    · cases netQ with
-      | readParams | readBlinded | readResponse =>
-        supp_cases hm [voprfUnifiedStep]
-        rfl
-      | registerKey pk =>
-        by_cases hc : (0 : Fin 2) ∈ C ∧ st.committedKey.isNone ∧ F.isElem (d, pk) = true <;>
-          · supp_cases hm [voprfUnifiedStep, hc]
-            rfl
-      | deliverToServer a =>
-        cases hpk : st.committedKey with
-        | none =>
-          supp_cases hm [voprfUnifiedStep, hpk]
+    · fin_cases i
+      · exact absurd h0 hi
+      · exact absurd h1 hi
+  · supp_cases hm [voprfUnifiedStep]
+    rfl
+  · cases netQ with
+    | readParams | readBlinded | readResponse =>
+      supp_cases hm [voprfUnifiedStep]
+      rfl
+    | registerKey pk =>
+      by_cases hc : (0 : Fin 2) ∈ C ∧ st.committedKey.isNone ∧ F.isElem (d, pk) = true <;>
+        · supp_cases hm [voprfUnifiedStep, hc]
           rfl
-        | some pk =>
-          supp_cases hm [voprfUnifiedStep, hpk, allowVDeliverToServer, h0]
+    | deliverToServer a =>
+      cases hpk : st.committedKey <;>
+        · supp_cases hm [voprfUnifiedStep, hpk, allowVDeliverToServer, h0]
           rfl
-      | deliverToClient resp =>
-        cases hpk : st.committedKey <;> cases hp : st.pending <;>
-          · supp_cases hm [voprfUnifiedStep, hpk, hp, allowVDeliverToClient, h1]
-            rfl
-    · by_cases hi : i ∈ C
-      · simp only [voprfUnifiedStep, hi, ↓reduceIte, PMF.mem_support_map_iff] at hm
-        rcases hm with ⟨⟨v, st₁, b₁⟩, hrm, hEq⟩
-        rcases Prod.mk.inj hEq with ⟨_, hsb⟩
-        rcases Prod.mk.inj hsb with ⟨rfl, rfl⟩
-        exact hro roQ st v st₁ b₁ hrm
-      · supp_cases hm [voprfUnifiedStep, hi]
-        rfl
-    · simp only [voprfUnifiedStep, PMF.mem_support_map_iff] at hm
+    | deliverToClient resp =>
+      cases hpk : st.committedKey <;> cases hp : st.pending <;>
+        · supp_cases hm [voprfUnifiedStep, hpk, hp, allowVDeliverToClient, h1]
+          rfl
+  · by_cases hi : i ∈ C
+    · simp only [voprfUnifiedStep, hi, ↓reduceIte, PMF.mem_support_map_iff] at hm
       rcases hm with ⟨⟨v, st₁, b₁⟩, hrm, hEq⟩
-      rcases Prod.mk.inj hEq with ⟨_, hsb⟩
-      rcases Prod.mk.inj hsb with ⟨rfl, rfl⟩
-      exact hro roQ st v st₁ b₁ hrm
-  induction P generalizing s with
-  | pure a => simp [ProbOracleComp.runWith_pure, PMF.pure_map]
-  | liftBind q cont ih =>
-    rcases q with len | q₀
-    · change ((ProbOracleComp.runWith
-          (OracleComp.withBadFlag (voprfUnifiedStep F outBits κ C d k false))
-          (OracleComp.query (.inl len) >>= cont) (s, false)).map fun (_, (_, bad)) => bad) true = 0
-      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_eq_run_interpret,
-        OracleComp.run_interpret_query, OracleComp.sumHandler_inl, StateT.lift, PMF.map_bind]
-      simp only [pmf_norm, PMF.bind_apply]
-      refine tsum_eq_zero_iff.mpr fun x => ?_
-      rw [ih x s, mul_zero]
-    · dsimp only [probOracleSpec] at cont ih
-      change ((ProbOracleComp.runWith
-          (OracleComp.withBadFlag (voprfUnifiedStep F outBits κ C d k false))
-          (ProbOracleComp.query q₀ >>= cont) (s, false)).map fun (_, (_, bad)) => bad) true = 0
-      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, OracleComp.withBadFlag_false,
-        PMF.map_bind, PMF.bind_apply]
-      refine tsum_eq_zero_iff.mpr fun p => ?_
-      rcases p with ⟨a, st', b'⟩
-      by_cases hp : (a, (st', b')) ∈ (voprfUnifiedStep F outBits κ C d k false q₀ s).support
-      · have hbf : b' = false := hstep q₀ s a st' b' hp
-        rw [hbf, ih a st', mul_zero]
-      · rw [PMF.mem_support_iff, not_not] at hp
-        rw [hp, zero_mul]
+      have hb : b₁ = b := congrArg (fun p => p.2.2) hEq
+      exact hb ▸ hro roQ v st₁ b₁ hrm
+    · supp_cases hm [voprfUnifiedStep, hi]
+      rfl
+  · simp only [voprfUnifiedStep, PMF.mem_support_map_iff] at hm
+    rcases hm with ⟨⟨v, st₁, b₁⟩, hrm, hEq⟩
+    have hb : b₁ = b := congrArg (fun p => p.2.2) hEq
+    exact hb ▸ hro roQ v st₁ b₁ hrm
 
 private theorem voprfBad_step_safe_le (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d)) {α : Type}
@@ -589,85 +544,55 @@ private theorem voprfBad_step_safe_le (F : DecodablePrimeOrderGroupFamily) (outB
 private theorem stepVHChalFlagged_corruptServer_le (F : DecodablePrimeOrderGroupFamily)
     {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∉ C) (d : F.Desc)
     (tr : DLEQTranscript) {s : VOPRFUnifiedState F d} (hs : CorruptServerSafe F d s) {m : ℕ}
-    (f : ZMod (F.order d) → (DLEQTranscript → Option (ZMod (F.order d))) → Bool → ℝ≥0∞)
-    (hf1 : ∀ cz hc', f cz hc' true ≤ 1)
-    (hf0 : ∀ cz hc', ¬ IsForgingChal F d tr cz →
+    (g : (ZMod (F.order d) × (DLEQTranscript → Option (ZMod (F.order d)))) × Bool → PMF Bool)
+    (hg0 : ∀ cz hc', ¬ IsForgingChal F d tr cz →
       CorruptServerSafe F d { s with hChal := hc' } →
-      f cz hc' false ≤ (m : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹) :
-    (∑' p, stepVHChalFlagged F C d tr s.hChal p * f p.1.1 p.1.2 p.2) ≤
+      g ((cz, hc'), false) true ≤ (m : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹) :
+    ((stepVHChalFlagged F C d tr s.hChal).bind g) true ≤
       ((m + 1 : ℕ) : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹ := by
   classical
   cases htr : s.hChal tr with
   | some cz =>
-    have hnf : ¬ IsForgingChal F d tr cz := hs.2 tr cz htr
-    simp only [stepVHChalFlagged, htr, PMF.pure_apply, ite_mul, one_mul, zero_mul, tsum_ite_eq]
-    exact (hf0 cz s.hChal hnf hs).trans
+    simp only [stepVHChalFlagged, htr, PMF.pure_bind]
+    exact (hg0 cz s.hChal (hs.2 tr cz htr) hs).trans
       (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Nat.le_succ m)) zero_le)
   | none =>
-    simp only [stepVHChalFlagged, htr, h0, h1, not_false_eq_true, true_and]
-    have hmap : (∑' p, (PMF.map (fun cz : ZMod (F.order d) =>
-          ((cz, Function.update s.hChal tr (some cz)), decide (IsForgingChal F d tr cz)))
-          (PMF.uniformOfFintype (ZMod (F.order d)))) p * f p.1.1 p.1.2 p.2) =
-        ∑' cz : ZMod (F.order d), (PMF.uniformOfFintype (ZMod (F.order d))) cz *
-          f cz (Function.update s.hChal tr (some cz)) (decide (IsForgingChal F d tr cz)) := by
-      have h := PMF.bind_apply (PMF.uniformOfFintype (ZMod (F.order d)))
-        (fun cz => PMF.pure ((cz, Function.update s.hChal tr (some cz)),
-          decide (IsForgingChal F d tr cz)))
-      rw [← PMF.bind_pure_comp]
-      calc (∑' p, ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun cz =>
-              PMF.pure ((cz, Function.update s.hChal tr (some cz)),
-                decide (IsForgingChal F d tr cz))) p * f p.1.1 p.1.2 p.2)
-          = ∑' p, (∑' cz, (PMF.uniformOfFintype (ZMod (F.order d))) cz *
-              PMF.pure ((cz, Function.update s.hChal tr (some cz)),
-                decide (IsForgingChal F d tr cz)) p) * f p.1.1 p.1.2 p.2 :=
-            tsum_congr fun p => congrArg (· * _) (h p)
-        _ = ∑' p, ∑' cz, (PMF.uniformOfFintype (ZMod (F.order d))) cz *
-              (PMF.pure ((cz, Function.update s.hChal tr (some cz)),
-                decide (IsForgingChal F d tr cz)) p * f p.1.1 p.1.2 p.2) := by
-            refine tsum_congr fun p => ?_
-            rw [← ENNReal.tsum_mul_right]
-            exact tsum_congr fun cz => mul_assoc _ _ _
-        _ = ∑' cz, ∑' p, (PMF.uniformOfFintype (ZMod (F.order d))) cz *
-              (PMF.pure ((cz, Function.update s.hChal tr (some cz)),
-                decide (IsForgingChal F d tr cz)) p * f p.1.1 p.1.2 p.2) := tsum_comm
-        _ = ∑' cz, (PMF.uniformOfFintype (ZMod (F.order d))) cz *
-              f cz (Function.update s.hChal tr (some cz)) (decide (IsForgingChal F d tr cz)) := by
-            refine tsum_congr fun cz => ?_
-            rw [ENNReal.tsum_mul_left]
-            simp [PMF.pure_apply]
-    rw [hmap]
+    simp only [stepVHChalFlagged, htr, h0, h1, not_false_eq_true, true_and, PMF.bind_map,
+      Function.comp_def, PMF.bind_apply]
     refine (tsum_le_tsum fun cz => mul_le_mul_of_nonneg_left (?_ :
-      f cz (Function.update s.hChal tr (some cz)) (decide (IsForgingChal F d tr cz)) ≤
+      g ((cz, Function.update s.hChal tr (some cz)), decide (IsForgingChal F d tr cz)) true ≤
         (if IsForgingChal F d tr cz then (1 : ℝ≥0∞) else 0) +
         (m : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹) zero_le).trans ?_
     · by_cases hfg : IsForgingChal F d tr cz
       · simp only [hfg, decide_true, ↓reduceIte]
-        exact (hf1 cz _).trans le_self_add
+        exact (PMF.coe_le_one _ _).trans le_self_add
       · simp only [hfg, decide_false, ↓reduceIte, zero_add]
         have hs' : CorruptServerSafe F d
             { s with hChal := Function.update s.hChal tr (some cz) } := by
           refine ⟨hs.1, fun tr' cz' h' => ?_⟩
           dsimp only at h'
           by_cases hteq : tr' = tr
-          · subst hteq; simp only [Function.update_self, Option.some.injEq] at h'
-            subst h'; exact hfg
-          · rw [Function.update_of_ne hteq] at h'; exact hs.2 tr' cz' h'
-        exact hf0 cz _ hfg hs'
+          · subst hteq
+            simp only [Function.update_self, Option.some.injEq] at h'
+            subst h'
+            exact hfg
+          · rw [Function.update_of_ne hteq] at h'
+            exact hs.2 tr' cz' h'
+        exact hg0 cz _ hfg hs'
     · simp only [mul_add, Summable.tsum_add CompleteLattice.summable CompleteLattice.summable,
         ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
       refine (add_le_add (tsum_uniform_isForgingChal_le F d tr) le_rfl).trans_eq ?_
       rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm]
 
-private theorem voprfBad_corruptServer_step_hashChal_le (F : DecodablePrimeOrderGroupFamily)
+private theorem voprfBad_corruptServer_step_ro_le (F : DecodablePrimeOrderGroupFamily)
     (outBits : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∉ C)
-    (d d' : F.Desc) (k : ZMod (F.order d)) (tr : DLEQTranscript) {α : Type}
+    (d : F.Desc) (k : ZMod (F.order d)) (roQ : VOPRFROQuery F) {α : Type}
     {q₀ : (Fin 2 × VOPRFInput) ⊕ RoutedNetQ 2 VOPRFInput (VOPRFRealNetQ F)}
     {s : VOPRFUnifiedState F d}
     (wrap : VOPRFROValue → VOPRFExecSpec F q₀)
     (hq : voprfUnifiedStep F outBits κ C d k false q₀ s =
-      (voprfUnifiedROStep F outBits κ C d k false (.hashChal d' tr) s).map
-        fun (v, sb) => (wrap v, sb))
-    (hcost : 1 ≤ voprfChalCost F q₀)
+      (voprfUnifiedROStep F outBits κ C d k false roQ s).map fun (v, sb) => (wrap v, sb))
+    (hcost : ∀ d' tr, roQ = .hashChal d' tr → 1 ≤ voprfChalCost F q₀)
     (cont : VOPRFExecSpec F q₀ → ProbOracleComp (VOPRFExecSpec F) α)
     {m : ℕ} (hs : CorruptServerSafe F d s)
     (ih : ∀ a s', CorruptServerSafe F d s' →
@@ -677,22 +602,37 @@ private theorem voprfBad_corruptServer_step_hashChal_le (F : DecodablePrimeOrder
     ((ProbOracleComp.runWith (OracleComp.withBadFlag (voprfUnifiedStep F outBits κ C d k false))
       (ProbOracleComp.query q₀ >>= cont) (s, false)).map fun (_, (_, bad)) => bad) true ≤
       ((m + voprfChalCost F q₀ : ℕ) : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹ := by
-  by_cases hdd : (F.encDesc d' == F.encDesc d) = true
-  · rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, OracleComp.withBadFlag_false,
-      hq, PMF.map_bind, PMF.bind_map, voprfUnifiedROStep]
-    simp only [hdd, ↓reduceIte, PMF.bind_map, Function.comp_def, PMF.bind_apply]
-    refine (stepVHChalFlagged_corruptServer_le F h0 h1 d tr hs
-      (fun cz hc' b => ((ProbOracleComp.runWith
-        (OracleComp.withBadFlag (voprfUnifiedStep F outBits κ C d k false))
-        (cont (wrap (.chal cz.val))) ({ s with hChal := hc' }, b)).map
-          fun (_, (_, bad)) => bad) true)
-      (fun cz hc' => (runWith_withBadFlag_true_eq_one _ _ _).le)
-      (fun cz hc' _ hs' => ih _ _ hs')).trans ?_
-    exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Nat.add_le_add_left hcost m)) zero_le
-  · refine voprfBad_step_safe_le F outBits κ C d k q₀ cont s (fun p hp => ?_) ih
+  cases roQ with
+  | hashChal d' tr =>
+    by_cases hdd : (F.encDesc d' == F.encDesc d) = true
+    · rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, OracleComp.withBadFlag_false,
+        hq, PMF.map_bind, PMF.bind_map, voprfUnifiedROStep]
+      simp only [hdd, ↓reduceIte, PMF.bind_map, Function.comp_def]
+      refine (stepVHChalFlagged_corruptServer_le F h0 h1 d tr hs _
+        (fun _ _ _ hs' => ih _ _ hs')).trans ?_
+      exact mul_le_mul_of_nonneg_right
+        (Nat.cast_le.mpr (Nat.add_le_add_left (hcost d' tr rfl) m)) zero_le
+    · refine voprfBad_step_safe_le F outBits κ C d k q₀ cont s (fun p hp => ?_) ih
+      rw [hq] at hp
+      supp_cases hp [voprfUnifiedROStep, hdd]
+      exact ⟨rfl, hs⟩
+  | hashGroup d' x =>
+    refine voprfBad_step_safe_le F outBits κ C d k q₀ cont s (fun p hp => ?_) ih
     rw [hq] at hp
-    supp_cases hp [voprfUnifiedROStep, hdd]
-    exact ⟨rfl, hs⟩
+    by_cases hd : (F.encDesc d' == F.encDesc d) = true <;>
+      · supp_cases hp [voprfUnifiedROStep, hd]
+        exact ⟨rfl, hs⟩
+  | hashOut x u =>
+    refine voprfBad_step_safe_le F outBits κ C d k q₀ cont s (fun p hp => ?_) ih
+    rw [hq] at hp
+    cases h2 : s.h2 (x, u) with
+    | some _ =>
+      supp_cases hp [voprfUnifiedROStep, h2]
+      exact ⟨rfl, hs⟩
+    | none =>
+      by_cases he : F.isElem (d, u) = true <;>
+        · supp_cases hp [voprfUnifiedROStep, h2, h0, h1, he]
+          exact ⟨rfl, hs⟩
 
 private theorem voprfBad_corruptServer_step_deliverClient_le (F : DecodablePrimeOrderGroupFamily)
     (outBits : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∉ C)
@@ -727,40 +667,7 @@ private theorem voprfBad_corruptServer_step_deliverClient_le (F : DecodablePrime
           voprfUnifiedStep]
         simp only [hpk, hp, hallow, h0, Bool.false_eq_true, ↓reduceIte, PMF.map_bind,
           PMF.bind_bind]
-        rw [PMF.bind_apply]
-        refine stepVHChalFlagged_corruptServer_le F h0 h1 d _ hs
-          (fun cz hc' badH =>
-            ((if (cz.val == resp.proof.chal) = true then
-                if (unblindWord F d (.ofUnit rSim) resp.evalElem == pk) = true then
-                  (stepTableFn outBits κ (some pk, inp) s.table).map fun (y, tab') =>
-                    ((.inr (.inl .ack) :
-                        RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)),
-                      ({ s with
-                          committedKey := some pk
-                          pending := none
-                          ready := some y
-                          hChal := hc'
-                          table := tab' }, badH))
-                else
-                  PMF.pure
-                    ((.inr (.inl .ack) :
-                        RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)),
-                      ({ s with
-                          committedKey := some pk
-                          pending := some (inp, rSim)
-                          hChal := hc' }, true))
-              else
-                PMF.pure
-                  ((.inr (.inl .ack) :
-                      RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)),
-                    ({ s with
-                        committedKey := some pk
-                        pending := some (inp, rSim)
-                        hChal := hc' }, badH))).bind fun x =>
-              (ProbOracleComp.runWith
-                (OracleComp.withBadFlag (voprfUnifiedStep F outBits κ C d k false))
-                (cont x.1) x.2).map fun (_, (_, bad)) => bad) true)
-          (fun _ _ => PMF.coe_le_one _ _) (fun cz hc' hnf hs' => ?_)
+        refine stepVHChalFlagged_corruptServer_le F h0 h1 d _ hs _ fun cz hc' hnf hs' => ?_
         by_cases hch : (cz.val == resp.proof.chal) = true
         · have hueq : unblindWord F d (.ofUnit rSim) resp.evalElem = pk := by
             by_contra hne
@@ -773,7 +680,8 @@ private theorem voprfBad_corruptServer_step_deliverClient_le (F : DecodablePrime
         · simp only [hch, Bool.false_eq_true, ↓reduceIte, PMF.pure_bind]
           exact ih _ _ ⟨fun pk' hpk' => by cases hpk'; exact hpkElem, hs'.2⟩
       · refine voprfBad_step_safe_le F outBits κ C d k _ cont s (fun p hm => ?_) ih
-        supp_cases hm [voprfUnifiedStep, hpk, hp, hallow]; exact ⟨rfl, hs⟩
+        supp_cases hm [voprfUnifiedStep, hpk, hp, hallow]
+        exact ⟨rfl, hs⟩
 
 private theorem voprfBad_corruptServer_le (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (d : F.Desc) (k : ZMod (F.order d))
@@ -840,59 +748,42 @@ private theorem voprfBad_corruptServer_le (F : DecodablePrimeOrderGroupFamily) (
               exact ⟨rfl, hs⟩
           | deliverToServer a =>
             refine voprfBad_step_safe_le F outBits κ C d k _ cont s (fun p hm => ?_) ih
-            cases hpk : s.committedKey with
-            | none =>
-              supp_cases hm [voprfUnifiedStep, hpk]
-              exact ⟨rfl, hs⟩
-            | some pk =>
-              supp_cases hm [voprfUnifiedStep, hpk, allowVDeliverToServer, h0]
-              exact ⟨rfl, hs⟩
-        · by_cases hi : i ∈ C
-          · cases roQ with
-            | hashChal d' tr =>
-              exact voprfBad_corruptServer_step_hashChal_le F outBits κ h0 h1 d d' k tr
-                (q₀ := .inr (.inr (.inr (.inl (i, .hashChal d' tr)))))
-                (fun v => .inr (.inr (.inl (some v))))
-                (by simp [voprfUnifiedStep, hi]) (by simp [voprfChalCost]) cont hs ih
-            | hashGroup d' x =>
-              refine voprfBad_step_safe_le F outBits κ C d k _ cont s (fun p hm => ?_) ih
-              by_cases hd : (F.encDesc d' == F.encDesc d) = true <;>
-                · supp_cases hm [voprfUnifiedStep, hi, voprfUnifiedROStep, hd]
-                  exact ⟨rfl, hs⟩
-            | hashOut x u =>
-              refine voprfBad_step_safe_le F outBits κ C d k _ cont s (fun p hm => ?_) ih
-              cases h2 : s.h2 (x, u) with
-              | some _ =>
-                supp_cases hm [voprfUnifiedStep, hi, voprfUnifiedROStep, h2]
+            cases hpk : s.committedKey <;>
+              · supp_cases hm [voprfUnifiedStep, hpk, allowVDeliverToServer, h0]
                 exact ⟨rfl, hs⟩
-              | none =>
-                by_cases he : F.isElem (d, u) = true <;>
-                  · supp_cases hm [voprfUnifiedStep, hi, voprfUnifiedROStep, h2, h0, h1, he]
-                    exact ⟨rfl, hs⟩
+        · by_cases hi : i ∈ C
+          · exact voprfBad_corruptServer_step_ro_le F outBits κ h0 h1 d k roQ
+              (q₀ := .inr (.inr (.inr (.inl (i, roQ))))) (fun v => .inr (.inr (.inl (some v))))
+              (by simp [voprfUnifiedStep, hi])
+              (by rintro d' tr rfl; simp [voprfChalCost]) cont hs ih
           · refine voprfBad_step_safe_le F outBits κ C d k _ cont s (fun p hm => ?_) ih
             supp_cases hm [voprfUnifiedStep, hi]
             exact ⟨rfl, hs⟩
-        · cases roQ with
-          | hashChal d' tr =>
-            exact voprfBad_corruptServer_step_hashChal_le F outBits κ h0 h1 d d' k tr
-              (q₀ := .inr (.inr (.inr (.inr (.hashChal d' tr)))))
-              (fun v => .inr (.inr (.inr v)))
-              (by simp [voprfUnifiedStep]) (by simp [voprfChalCost]) cont hs ih
-          | hashGroup d' x =>
-            refine voprfBad_step_safe_le F outBits κ C d k _ cont s (fun p hm => ?_) ih
-            by_cases hd : (F.encDesc d' == F.encDesc d) = true <;>
-              · supp_cases hm [voprfUnifiedStep, voprfUnifiedROStep, hd]
-                exact ⟨rfl, hs⟩
-          | hashOut x u =>
-            refine voprfBad_step_safe_le F outBits κ C d k _ cont s (fun p hm => ?_) ih
-            cases h2 : s.h2 (x, u) with
-            | some _ =>
-              supp_cases hm [voprfUnifiedStep, voprfUnifiedROStep, h2]
-              exact ⟨rfl, hs⟩
-            | none =>
-              by_cases he : F.isElem (d, u) = true <;>
-                · supp_cases hm [voprfUnifiedStep, voprfUnifiedROStep, h2, h0, h1, he]
-                  exact ⟨rfl, hs⟩
+        · exact voprfBad_corruptServer_step_ro_le F outBits κ h0 h1 d k roQ
+            (q₀ := .inr (.inr (.inr (.inr roQ)))) (fun v => .inr (.inr (.inr v)))
+            (by simp [voprfUnifiedStep])
+            (by rintro d' tr rfl; simp [voprfChalCost]) cont hs ih
+
+private theorem voprfBadGame_corruptServer_le (F : DecodablePrimeOrderGroupFamily)
+    (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) {AdvQ AdvR : Type}
+    (A : ExecAdversary 2 VOPRFInput (VOPRFOutput F.Desc (List Bool))
+      (VOPRFRealNetQ F) (VOPRFRealNetR F) AdvQ AdvR)
+    (test : UCTest 2 VOPRFInput (VOPRFOutput F.Desc (List Bool)) AdvQ AdvR)
+    (κ : ℕ) {M qChal : ℕ} (h0 : (0 : Fin 2) ∈ test.corrupted) (hM : 0 < M)
+    (hgen : ∀ d ∈ (gen κ).eval.support, M ≤ F.order d)
+    (hcost : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (voprfChalCost F))
+      (absorbAdversary test.corrupted A test.env κ test.aux) qChal) :
+    (voprfBadGame F gen outBits A test κ).succProbability ≤ (qChal : ℝ≥0) / (M : ℝ≥0) := by
+  have hbound : voprfBadGame F gen outBits A test κ true ≤
+      (((qChal : ℝ≥0) / (M : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
+    rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr hM.ne'), ENNReal.coe_natCast,
+      ENNReal.coe_natCast, div_eq_mul_inv]
+    refine Probability.PMF.bind_apply_le_on_support (gen κ).eval fun d hd => ?_
+    refine Probability.PMF.bind_apply_le_on_support _ fun k _ => ?_
+    refine (voprfBad_corruptServer_le F outBits κ h0 d k hcost _
+      (corruptServerSafe_init F h0 d k)).trans ?_
+    exact mul_le_mul_of_nonneg_left (ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hgen d hd))) zero_le
+  simpa [Game.succProbability] using ENNReal.toNNReal_mono ENNReal.coe_ne_top hbound
 
 /-- **Concrete corrupted-server `FlagBad` bound (`0 ∈ C`, `≤ qChal / M κ`):** when server `0` is
 corrupted, `absorbAdversary` makes at most `qChal` challenge-bearing queries (`deliverToClient` or
@@ -907,19 +798,9 @@ theorem voprfBadGame_corruptServer_succWithin (F : DecodablePrimeOrderGroupFamil
       (fun κ qChal test => (0 : Fin 2) ∈ test.corrupted ∧
         OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (voprfChalCost F))
           (absorbAdversary test.corrupted A test.env κ test.aux) qChal)
-      (fun κ qChal => (qChal : ℝ≥0) / (M κ : ℝ≥0)) := by
-  rintro κ qChal test ⟨h0, hcost⟩
-  have hbound : voprfBadGame F gen outBits A test κ true ≤
-      (((qChal : ℝ≥0) / (M κ : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
-    rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr (hM κ).ne'), ENNReal.coe_natCast,
-      ENNReal.coe_natCast, div_eq_mul_inv]
-    refine Probability.PMF.bind_apply_le_on_support (gen κ).eval fun d hd => ?_
-    refine Probability.PMF.bind_apply_le_on_support _ fun k _ => ?_
-    refine (voprfBad_corruptServer_le F outBits κ h0 d k hcost _
-      (corruptServerSafe_init F h0 d k)).trans ?_
-    exact mul_le_mul_of_nonneg_left (ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hgen κ d hd)))
-      zero_le
-  simpa [Game.succProbability] using ENNReal.toNNReal_mono ENNReal.coe_ne_top hbound
+      (fun κ qChal => (qChal : ℝ≥0) / (M κ : ℝ≥0)) :=
+  fun κ _ test ⟨h0, hcost⟩ =>
+    voprfBadGame_corruptServer_le F gen outBits A test κ h0 (hM κ) (hgen κ) hcost
 
 /-- **Concrete corrupted-server UC security (`0 ∈ C`, `≤ qChal / M`, zero DH assumptions):** for
 any corrupted-server set `(0 : Fin 2) ∈ C` (covering malicious-server obliviousness + verifiability
@@ -939,18 +820,9 @@ theorem advantage_voprf_corruptServer_le (F : DecodablePrimeOrderGroupFamily)
     (hcost : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (voprfChalCost F))
       (absorbAdversary C A Z κ z) qChal) :
     advantage (voprfReal F gen outBits) (fvoprf gen (voprfKeyGen F) outBits).toProtocol A
-      (compSim (voprfSim F outBits) A) C Z κ z ≤ (qChal : ℝ≥0) / (M : ℝ≥0) := by
-  refine (advantage_voprf_le_bad F gen outBits A C Z κ z).trans ?_
-  have hbound : voprfBadGame F gen outBits A ⟨C, Z, z⟩ κ true ≤
-      (((qChal : ℝ≥0) / (M : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
-    rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr hM.ne'), ENNReal.coe_natCast,
-      ENNReal.coe_natCast, div_eq_mul_inv]
-    refine Probability.PMF.bind_apply_le_on_support (gen κ).eval fun d hd => ?_
-    refine Probability.PMF.bind_apply_le_on_support _ fun k _ => ?_
-    refine (voprfBad_corruptServer_le F outBits κ h0 d k hcost _
-      (corruptServerSafe_init F h0 d k)).trans ?_
-    exact mul_le_mul_of_nonneg_left (ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hgen d hd))) zero_le
-  simpa [Game.succProbability, voprfBadGame] using ENNReal.toNNReal_mono ENNReal.coe_ne_top hbound
+      (compSim (voprfSim F outBits) A) C Z κ z ≤ (qChal : ℝ≥0) / (M : ℝ≥0) :=
+  (advantage_voprf_le_bad F gen outBits A C Z κ z).trans
+    (voprfBadGame_corruptServer_le F gen outBits A ⟨C, Z, z⟩ κ h0 hM hgen hcost)
 
 /-- **Concrete corrupted-server `Game.IndistinguishableWithin` (`0 ∈ C`, `≤ qChal / M κ`):**
 information-theoretic UC security against any corrupted server (`C = {0}` or `C = {0, 1}`) and any

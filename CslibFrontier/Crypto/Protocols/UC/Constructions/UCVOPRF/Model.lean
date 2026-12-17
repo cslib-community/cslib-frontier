@@ -272,7 +272,10 @@ private theorem real_handle_vinl (F : DecodablePrimeOrderGroupFamily) (gen : ℕ
   · have hch := corruptRouter_handle_inl_of_mem C (voprfReal F gen outBits κ C) hi x
     change Machine.closeEval (((corruptRouter C (voprfReal F gen outBits κ C)).handle
       (.inl (i, x))).run (p, ro)) = _
-    erw [hch, StateT.run_pure]; rw [Machine.closeEval_pure]; simp only [hi, ↓reduceIte]; rfl
+    erw [hch, StateT.run_pure]
+    rw [Machine.closeEval_pure]
+    simp only [hi, ↓reduceIte]
+    rfl
   · have hch := corruptRouter_handle_inl_of_notMem C (voprfReal F gen outBits κ C) hi x
     change Machine.closeEval (((corruptRouter C (voprfReal F gen outBits κ C)).handle
       (.inl (i, x))).run (p, ro)) = _
@@ -402,24 +405,23 @@ theorem eval_exec_voprfReal_eq_realFn (F : DecodablePrimeOrderGroupFamily)
         (absorbAdversary C A Z κ z) s).map Prod.fst)) = _
   uc_norm [voprfHybrid]
   congr 1; funext d
+  have hlift : ∀ p : VOPRFProtoState F,
+      (ProbOracleComp.runWith (voprfRealHandler F gen outBits κ C)
+        (absorbAdversary C A Z κ z) (p, { secParam := κ })).map Prod.fst =
+      (ProbOracleComp.runWith (voprfRealFnHandler F outBits κ C)
+        (absorbAdversary C A Z κ z) (p, fun _ => none)).map Prod.fst := fun p =>
+    ProbOracleComp.runWith_map_fst_of_invariant (voprfRealHandler F gen outBits κ C)
+      (voprfRealFnHandler F outBits κ C)
+      (fun (p, ro) => (p, RandomOracle.ofList ro.cache)) (fun (_, ro) => ro.secParam = κ)
+      (fun q st hsec a st' hy => real_vhandle_secParam F gen outBits κ C q st hsec hy)
+      (real_vhandle_step F gen outBits κ C) (absorbAdversary C A Z κ z) (p, { secParam := κ }) rfl
   by_cases h0 : (0 : Fin 2) ∈ C
   · simp only [h0, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind, voprfInitProtoState,
       PMF.bind_const]
-    exact ProbOracleComp.runWith_map_fst_of_invariant (voprfRealHandler F gen outBits κ C)
-      (voprfRealFnHandler F outBits κ C)
-      (fun (p, ro) => (p, RandomOracle.ofList ro.cache)) (fun (_, ro) => ro.secParam = κ)
-      (fun q st hsec a st' hy => real_vhandle_secParam F gen outBits κ C q st hsec hy)
-      (real_vhandle_step F gen outBits κ C) (absorbAdversary C A Z κ z)
-      ({ desc := d, key := 0, pubKey := none }, { secParam := κ }) rfl
+    exact hlift _
   · simp only [h0, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
       PMF.bind_bind, PMF.pure_bind, voprfInitProtoState]
     congr 1; funext k
-    exact ProbOracleComp.runWith_map_fst_of_invariant (voprfRealHandler F gen outBits κ C)
-      (voprfRealFnHandler F outBits κ C)
-      (fun (p, ro) => (p, RandomOracle.ofList ro.cache)) (fun (_, ro) => ro.secParam = κ)
-      (fun q st hsec a st' hy => real_vhandle_secParam F gen outBits κ C q st hsec hy)
-      (real_vhandle_step F gen outBits κ C) (absorbAdversary C A Z κ z)
-      ({ desc := d, key := k.val, pubKey := some (F.encode d (k • F.generator d)) },
-        { secParam := κ }) rfl
+    exact hlift _
 
 end Cslib.Crypto.Protocols.UC.VOPRF

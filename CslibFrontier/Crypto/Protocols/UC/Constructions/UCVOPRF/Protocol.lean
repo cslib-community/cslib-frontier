@@ -15,6 +15,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.VOPRF
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Verifiable `2HashDH` UC VOPRF: Protocol, Chaum–Pedersen DLEQ, and Local Random Oracle
@@ -68,7 +69,7 @@ proving $\log_g(\mathrm{pk}) = \log_a(b)$ for each blinded evaluation $(a, b)$
   When server `0` is honest (`0 ∉ C`), `pubKey = some (sk • g)` is fixed at `init`. When server `0`
   is corrupted (`0 ∈ C`), the network query `registerKey pk` sets `pubKey := some pk` at most once
   provided `F.isElem (d, pk) = true`.
-* **Identity-element rejection and scalar conventions:** `allowDeliverToServer` rejects the group
+* **Identity-element rejection and scalar conventions:** `allowVDeliverToServer` rejects the group
   identity `F.encode d 0` as well as invalid group words (`F.isElem (d, a) = true ∧ a ≠ 0`),
   matching RFC 9497's non-identity check. Honest server keys are drawn uniformly from `ZMod q`
   (including `0`, matching `PrimeOrderGroupFamily.DDH` and `UCOPRF`), while `H₁` always outputs
@@ -634,38 +635,19 @@ theorem voprfHonestRun_eval (F : DecodablePrimeOrderGroupFamily)
     (Hchal : (d : F.Desc) → DLEQTranscript → ZMod (F.order d))
     (x : List Bool) (s : VOPRFProtoState F)
     (hpk : s.pubKey = some (F.encode s.desc ((s.key : ZMod (F.order s.desc)) • F.generator s.desc)))
-    (hkey : s.key < F.order s.desc) (hH1 : H₁ s.desc x ≠ 0)
-    (hp : s.clientPending = none) (hr : s.serverResp = none) (hu : s.used ≤ s.allowed) :
+    (hH1 : H₁ s.desc x ≠ 0) (hp : s.clientPending = none) (hr : s.serverResp = none)
+    (hu : s.used ≤ s.allowed) :
     (ProbOracleComp.runWith (fixedVOPRFRO F H₁ H₂ Hchal) (voprfHonestRun F x s) ()).map
         (fun ((out, _), _) => out) =
       PMF.pure (some (.value
         (H₂ x (F.smul (s.desc, s.key, F.encode s.desc (H₁ s.desc x)))))) := by
   let sk : ZMod (F.order s.desc) := (s.key : ZMod (F.order s.desc))
-  have hskVal : sk.val = s.key := ZMod.val_natCast_of_lt hkey
-  let s₁ : VOPRFProtoState F := { s with allowed := s.allowed + 1 }
-  have hallow : voprfHybridHandle F ∅ (.inl (0, .allow)) s = pure (none, s₁) := by
-    simp [voprfHybridHandle, s₁]
-  have heval : ProbOracleComp.runWith (fixedVOPRFRO F H₁ H₂ Hchal)
-      (voprfHybridHandle F ∅ (.inl (1, .eval x)) s₁) () =
-      (ProbComp.eval (ProbComp.uniform (ZMod (F.order s.desc))ˣ)).bind fun r =>
-        PMF.pure ((none, { s₁ with
-          clientPending := some {
-            input := x
-            blind := UnitScalar.ofUnit r
-            blindedMsg :=
-              blindWord F s.desc (UnitScalar.ofUnit r) (F.encode s.desc (H₁ s.desc x))
-          }
-          clientReady := none }), ()) := by
-    simp only [voprfHybridHandle, s₁, Fin.one_eq_zero_iff, Nat.reduceEqDiff, ↓reduceIte,
-      Finset.notMem_empty, hp, callVRO, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_query, fixedVOPRFRO, PMF.pure_bind, extractVGroupElem,
-      ProbOracleComp.runWith_sample, PMF.bind_map, ProbOracleComp.runWith_pure]
-    rfl
-  unfold voprfHonestRun
-  rw [hallow]
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, PMF.pure_bind, heval,
-    PMF.bind_bind, PMF.map_bind]
-  refine (congrArg (PMF.bind _) (funext fun r => ?_)).trans (PMF.bind_const _ _)
+  simp only [voprfHonestRun, voprfHybridHandle, callVRO, fixedVOPRFRO, extractVGroupElem,
+    Fin.one_eq_zero_iff, Nat.reduceEqDiff, Finset.notMem_empty, ↓reduceIte, hp,
+    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, ProbOracleComp.runWith_query,
+    ProbOracleComp.runWith_sample, ProbComp.eval_uniform, PMF.pure_bind, PMF.bind_bind,
+    PMF.map_bind, PMF.bind_map]
+  drop_uniform with r
   let a := blindWord F s.desc (UnitScalar.ofUnit r) (F.encode s.desc (H₁ s.desc x))
   have haElem : F.isElem (s.desc, a) = true := by
     simp only [a, blindWord_ofUnit_encode, F.isElem_encode]
@@ -673,91 +655,37 @@ theorem voprfHonestRun_eval (F : DecodablePrimeOrderGroupFamily)
     intro heq
     have hsm : r • H₁ s.desc x = 0 := F.encode_injective s.desc (by
       simpa only [a, blindWord_ofUnit_encode] using heq)
-    have h0 : H₁ s.desc x = 0 := by
-      have := congrArg (r⁻¹ • ·) hsm
-      simpa [inv_smul_smul] using this
-    exact hH1 h0
-  have haNeZeroB : (a != F.encode s.desc 0) = true := bne_iff_ne.mpr haNeZero
-  have hbElem : F.isElem (s.desc, F.smul (s.desc, s.key, a)) = true := by
-    simp only [a, blindWord_ofUnit_encode, F.smul_encode, F.isElem_encode]
-  have hunb : unblindWord F s.desc (UnitScalar.ofUnit r) (F.smul (s.desc, s.key, a)) =
-      F.smul (s.desc, s.key, F.encode s.desc (H₁ s.desc x)) :=
-    unblindWord_smul_blindWord F s.desc s.key r (H₁ s.desc x)
-  have hlt : s.used < s.allowed + 1 := Nat.lt_succ_of_le hu
-  let s₂ : VOPRFProtoState F := { s₁ with
-    clientPending := some { input := x, blind := UnitScalar.ofUnit r, blindedMsg := a }
-    clientReady := none }
-  have hreadB : voprfHybridHandle F ∅ (.inr .readBlinded) s₂ = pure (.blinded (some a), s₂) := by
-    simp [voprfHybridHandle, s₂]
+    exact hH1 (by simpa [inv_smul_smul] using congrArg (r⁻¹ • ·) hsm)
   have hallowS : allowVDeliverToServer F ∅ s.desc s.used (s.allowed + 1) s.serverResp
       (some a) a = true := by
-    simp [allowVDeliverToServer, hr, hlt, haElem, haNeZeroB]
-  have hdelS : ProbOracleComp.runWith (fixedVOPRFRO F H₁ H₂ Hchal)
-      (voprfHybridHandle F ∅ (.inr (.deliverToServer a)) s₂) () =
-      (ProbComp.eval (ProbComp.uniform (ZMod (F.order s.desc)))).bind fun rN =>
-        let b := F.smul (s.desc, s.key, a)
-        let c := (Hchal s.desc
-          (dleqCommitTranscript F s.desc (F.encode s.desc (sk • F.generator s.desc)) a b rN)).val
-        let sResp := dleqRespond F s.desc rN (c : ZMod (F.order s.desc)) sk
-        PMF.pure ((.ack, { s₂ with
-          serverResp := some { evalElem := b, proof := { chal := c, resp := sResp } }
-          used := s.used + 1 }), ()) := by
-    simp only [voprfHybridHandle, s₂, s₁, hpk, Option.map_some, hallowS, ↓reduceIte,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_query,
-      ProbOracleComp.runWith_pure, callVRO, fixedVOPRFRO, extractVChal, PMF.pure_bind,
-      PMF.bind_map, sk]
-    rfl
-  rw [show ({ s₁ with
-      clientPending := some { input := x, blind := UnitScalar.ofUnit r, blindedMsg := a }
-      clientReady := none } : VOPRFProtoState F) = s₂ from rfl]
-  rw [hreadB, ProbOracleComp.runWith_pure, PMF.pure_bind, ProbOracleComp.runWith_bind, hdelS,
-    PMF.bind_bind, PMF.map_bind]
-  refine (congrArg (PMF.bind _) (funext fun rN => ?_)).trans (PMF.bind_const _ _)
+    simp [allowVDeliverToServer, hr, Nat.lt_succ_of_le hu, haElem, bne_iff_ne.mpr haNeZero]
+  have hbElem : F.isElem (s.desc, F.smul (s.desc, s.key, a)) = true := by
+    simp only [a, blindWord_ofUnit_encode, F.smul_encode, F.isElem_encode]
+  have hskSmul : F.smul (s.desc, s.key, a) = F.smul (s.desc, sk.val, a) := by
+    simp only [a, blindWord_ofUnit_encode, F.smul_encode, ZMod.natCast_zmod_val, sk]
+  simp only [a] at hallowS
+  simp only [hpk, Option.map_some, hallowS, ↓reduceIte, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_pure, ProbOracleComp.runWith_query, ProbOracleComp.runWith_sample,
+    ProbComp.eval_uniform, fixedVOPRFRO, extractVChal, PMF.pure_bind, PMF.bind_bind,
+    PMF.map_bind, PMF.bind_map]
+  drop_uniform with rN
   let b := F.smul (s.desc, s.key, a)
-  let c := (Hchal s.desc
-    (dleqCommitTranscript F s.desc (F.encode s.desc (sk • F.generator s.desc)) a b rN)).val
-  let sResp := dleqRespond F s.desc rN (c : ZMod (F.order s.desc)) sk
-  let resp : VOPRFServerResp := { evalElem := b, proof := { chal := c, resp := sResp } }
+  let cz := Hchal s.desc
+    (dleqCommitTranscript F s.desc (F.encode s.desc (sk • F.generator s.desc)) a b rN)
+  let resp : VOPRFServerResp :=
+    { evalElem := b, proof := { chal := cz.val, resp := dleqRespond F s.desc rN cz.val sk } }
+  have hallowC : allowVDeliverToClient F ∅ s.desc (some resp) resp = true := by
+    simp [allowVDeliverToClient, resp, b, hbElem]
   have htr : dleqVerifyTranscript F s.desc (F.encode s.desc (sk • F.generator s.desc)) a b
       resp.proof =
       dleqCommitTranscript F s.desc (F.encode s.desc (sk • F.generator s.desc)) a b rN := by
-    dsimp only [resp, c, sResp, b]
-    rw [ZMod.natCast_zmod_val, ← hskVal]
-    exact dleqVerifyTranscript_eq_commitTranscript F s.desc sk rN _ haElem
-  have hallowC : allowVDeliverToClient F ∅ s.desc (some resp) resp = true := by
-    simp [allowVDeliverToClient, resp, b, hbElem]
-  let s₄ : VOPRFProtoState F := { s₂ with serverResp := some resp, used := s.used + 1 }
-  have hreadR : voprfHybridHandle F ∅ (.inr .readResponse) s₄ =
-      pure (.response (some resp), s₄) := by
-    simp [voprfHybridHandle, s₄]
-  have hdelC : ProbOracleComp.runWith (fixedVOPRFRO F H₁ H₂ Hchal)
-      (voprfHybridHandle F ∅ (.inr (.deliverToClient resp)) s₄) () =
-      PMF.pure ((.ack, { s₄ with
-        serverResp := none, clientPending := none
-        clientReady := some (H₂ x (F.smul (s.desc, s.key, F.encode s.desc (H₁ s.desc x)))) }),
-        ()) := by
-    simp only [voprfHybridHandle, s₄, s₂, s₁, hpk, hallowC, ↓reduceIte, callVRO,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, fixedVOPRFRO, PMF.pure_bind]
-    have htr' : dleqVerifyTranscript F s.desc (F.encode s.desc ((s.key : ZMod (F.order s.desc)) •
-        F.generator s.desc)) a resp.evalElem resp.proof =
-        dleqCommitTranscript F s.desc (F.encode s.desc (sk • F.generator s.desc)) a b rN := htr
-    rw [htr']
-    simp only [resp, c, beq_self_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, fixedVOPRFRO, PMF.pure_bind,
-      extractVDigest, b, hunb, Finset.notMem_empty]
-  dsimp only
-  rw [PMF.pure_bind]
-  change PMF.map (fun x => x.1.1)
-      (ProbOracleComp.runWith (fixedVOPRFRO F H₁ H₂ Hchal) (do
-        let (rR, s₅) ← voprfHybridHandle F ∅ (.inr .readResponse) s₄
-        match (rR : VOPRFNetR F.Desc) with
-        | .response (some resp') =>
-          let (_, s₆) ← voprfHybridHandle F ∅ (.inr (.deliverToClient resp')) s₅
-          voprfHybridHandle F ∅ (.inl (1, .poll)) s₆
-        | _ => pure (none, s₅)) ()) = _
-  rw [ProbOracleComp.runWith_bind, hreadR, ProbOracleComp.runWith_pure, PMF.pure_bind,
-    ProbOracleComp.runWith_bind, hdelC, PMF.pure_bind]
-  simp [voprfHybridHandle, ProbOracleComp.runWith_pure]
+    dsimp only [resp, b]
+    rw [ZMod.natCast_zmod_val, hskSmul]
+    exact dleqVerifyTranscript_eq_commitTranscript F s.desc sk rN cz haElem
+  dsimp only [resp, cz, b, a, sk] at hallowC htr
+  simp only [hallowC, htr, beq_self_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_pure, ProbOracleComp.runWith_query, fixedVOPRFRO, extractVDigest,
+    PMF.pure_bind, PMF.pure_map, unblindWord_smul_blindWord, Option.map_some]
 
 /-- Honest-run agreement with `serverEval`: under `C = ∅`, an honest verifiable oblivious evaluation
 of `x` returns the exact same output distribution as direct server evaluation `serverEval x`. -/
@@ -766,14 +694,14 @@ theorem voprfHonestRun_eq_serverEval (F : DecodablePrimeOrderGroupFamily)
     (Hchal : (d : F.Desc) → DLEQTranscript → ZMod (F.order d))
     (x : List Bool) (s : VOPRFProtoState F)
     (hpk : s.pubKey = some (F.encode s.desc ((s.key : ZMod (F.order s.desc)) • F.generator s.desc)))
-    (hkey : s.key < F.order s.desc) (hH1 : H₁ s.desc x ≠ 0)
-    (hp : s.clientPending = none) (hr : s.serverResp = none) (hu : s.used ≤ s.allowed) :
+    (hH1 : H₁ s.desc x ≠ 0) (hp : s.clientPending = none) (hr : s.serverResp = none)
+    (hu : s.used ≤ s.allowed) :
     (ProbOracleComp.runWith (fixedVOPRFRO F H₁ H₂ Hchal) (voprfHonestRun F x s) ()).map
         (fun ((out, _), _) => out) =
       (ProbOracleComp.runWith (fixedVOPRFRO F H₁ H₂ Hchal)
         (voprfHybridHandle F ∅ (.inl (0, .serverEval x)) s) ()).map
         (fun ((out, _), _) => out) := by
-  rw [voprfHonestRun_eval F H₁ H₂ Hchal x s hpk hkey hH1 hp hr hu]
+  rw [voprfHonestRun_eval F H₁ H₂ Hchal x s hpk hH1 hp hr hu]
   simp [voprfHybridHandle, callVRO, fixedVOPRFRO, extractVGroupElem, extractVDigest]
 
 /-- **Invalid-proof rejection:** when `H_chal` returns a challenge different from `resp.proof.chal`,
@@ -820,34 +748,27 @@ theorem voprfHybrid_polyBounded (F : DecodablePrimeOrderGroupFamily)
         exact (ProbComp.isQueryBounded_uniform (ZMod (F.order d))).bind_pure).mono (by omega),
     fun q s => ?_⟩
   rcases q with ⟨i, x⟩ | netQ
-  · by_cases hi : i = 0
-    · by_cases h0 : (0 : Fin 2) ∈ C
-      · simp only [voprfHybrid, StateT.run, voprfHybridHandle, hi, h0, ↓reduceIte]
-        exact OracleComp.IsCostBounded.pure _ _
-      · cases x with
-        | serverEval inp =>
-          simp only [voprfHybrid, StateT.run, voprfHybridHandle, hi, h0, ↓reduceIte, callVRO]
+  · dsimp only [voprfHybrid, StateT.run, voprfHybridHandle]
+    split_ifs
+    · exact OracleComp.IsCostBounded.pure _ _
+    · cases x with
+      | serverEval inp =>
+        dsimp only [callVRO]
+        exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
+          (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind_pure).mono (by omega)
+      | _ => exact OracleComp.IsCostBounded.pure _ _
+    · exact OracleComp.IsCostBounded.pure _ _
+    · cases x with
+      | eval inp =>
+        cases s.clientPending with
+        | none =>
+          dsimp only [callVRO]
           exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
-            (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind_pure).mono (by omega)
-        | params | allow | eval _ | poll =>
-          simp only [voprfHybrid, StateT.run, voprfHybridHandle, hi, h0, ↓reduceIte]
-          exact OracleComp.IsCostBounded.pure _ _
-    · by_cases h1 : (1 : Fin 2) ∈ C
-      · simp only [voprfHybrid, StateT.run, voprfHybridHandle, hi, h1, ↓reduceIte]
-        exact OracleComp.IsCostBounded.pure _ _
-      · cases x with
-        | eval inp =>
-          simp only [voprfHybrid, StateT.run, voprfHybridHandle, hi, h1, ↓reduceIte, callVRO]
-          cases s.clientPending with
-          | none =>
-            exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
-              (Machine.isQueryBounded_sample
-                (ProbComp.isQueryBounded_uniform (ZMod (F.order s.desc))ˣ)).bind_pure).mono
-              (by omega)
-          | some _ => exact OracleComp.IsCostBounded.pure _ _
-        | params | poll | serverEval _ | allow =>
-          simp only [voprfHybrid, StateT.run, voprfHybridHandle, hi, h1, ↓reduceIte]
-          exact OracleComp.IsCostBounded.pure _ _
+            (Machine.isQueryBounded_sample
+              (ProbComp.isQueryBounded_uniform (ZMod (F.order s.desc))ˣ)).bind_pure).mono
+            (by omega)
+        | some _ => exact OracleComp.IsCostBounded.pure _ _
+      | _ => exact OracleComp.IsCostBounded.pure _ _
   · cases netQ with
     | readParams | readBlinded | readResponse => exact OracleComp.IsCostBounded.pure _ _
     | registerKey pk =>
@@ -879,9 +800,9 @@ theorem voprfHybrid_polyBounded (F : DecodablePrimeOrderGroupFamily)
                 by_cases hch : (cOpt == some (.chal resp.proof.chal)) = true
                 · simp only [hch, ↓reduceIte]
                   exact (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind_pure
-                · simp only [hch]
+                · simp only [hch, Bool.false_eq_true, ↓reduceIte]
                   exact .pure _ 1).mono (by omega)
-          · simp only [hc]
+          · simp only [hc, Bool.false_eq_true, ↓reduceIte]
             exact OracleComp.IsCostBounded.pure _ _
 
 /-- `voprfReal F gen outBits` has polynomial call budget whenever `gen` does. -/
