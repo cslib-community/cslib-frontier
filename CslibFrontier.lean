@@ -8077,6 +8077,7 @@ public import CslibFrontier.Computability.Complexity.Classes.WPP
 public import CslibFrontier.Computability.Probabilistic.Repeat
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Core
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ForgerCertificate
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.GapCDH.Word
 public import CslibFrontier.Computability.Complexity.DisjointPairs
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SupportBoundAsymptotics
 public import CslibFrontier.GameTheory.Cooperative.ShapleyValue
