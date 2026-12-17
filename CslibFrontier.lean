@@ -9595,6 +9595,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.TreeLikePigeonholeTi
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Compress
 public import CslibFrontier.Foundations.Analysis.ODE.BoundedReal
 public import CslibFrontier.Computability.QueryComplexity.RelevantCoordinates
+public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Functional
 public import CslibFrontier.Algorithms.WordRAM.Kruskal
 public import CslibFrontier.Computability.Complexity.Classes.PP
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.EasyWitnessLemma
