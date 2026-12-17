@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Module.Defs
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.Data.ZMod.Two
+import Mathlib.Data.ZMod.Basic
 
 /-!
 # Finite sums with coefficients in `ZMod 2`
