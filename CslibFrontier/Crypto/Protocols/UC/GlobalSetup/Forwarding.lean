@@ -16,7 +16,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 A call either invokes the private handler or passes through to the setup. Only a
 nonempty setup needs a forwarding allowance. The two branches share this allowance.
 After child replacement, the dummy simulator already has a positive budget.
-This gives the same overhead as `EmulatesWithin.compose` for ordinary shared setups.
+Thus authenticated replacement can match the overhead of `GEmulatesWithin.compose`.
 The bound counts calls per activation and does not charge for local computation.
 -/
 
@@ -91,43 +91,3 @@ theorem gCompSim_bound {n : ℕ} {N R U V X Y : Type} {B : Q → Type}
   hA.comp (passRight_bound hD)
 
 end Cslib.Crypto.Protocols.UC.Ambient
-
-namespace Cslib.Crypto.Protocols.UC
-
-open scoped NNReal
-
-variable {n : ℕ} {Q In Out N R U V X Y M L : Type} {B : Q → Type}
-    {G : GlobalSetup B} {π : GlobalProtocol n X Y N R B} {φ : GlobalProtocol n X Y U V B}
-    {ρ : GlobalHybridProtocol n In Out M L X Y B}
-
-/-- Attach the actual adversary to the dummy simulator. Any polynomial covering the
-two alternative branches suffices, including the original budget at an empty setup. -/
-theorem GEmulatesDummyWithin.attach {pD p : Polynomial ℕ} {ε : Polynomial ℕ → ℕ → ℝ≥0}
-    (h : GEmulatesDummyWithin G π φ pD ε)
-    (hp : ∀ k, Ambient.forwardBound Q (pD.eval k) ≤ p.eval k) :
-    GEmulatesWithin G π φ (compSimPoly p) (fun pA pZ => ε (absorbPoly pZ pA)) := by
-  obtain ⟨D, hD, he⟩ := h.gEmulatesBlackBoxWithin
-  intro AQ AR A pA hA
-  refine ⟨gCompSim D A, pA * (p + 1) + p, ?_, simPolyBound_compSim p pA, he AQ AR A pA hA⟩
-  intro k C
-  simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one]
-  exact (Ambient.gCompSim_bound (D := D) (A := A) (k := k) (C := C) (hD k C) (hA k C)).mono
-    (Ambient.simBound_le_of_le _ (hp k))
-
-/-- Replacing one child sharing the setup has the same overhead and advantage
-transformation as `EmulatesWithin.compose`. No monotonicity assumption on the error
-function is needed. -/
-theorem GEmulatesWithin.compose_tight {pρ g : Polynomial ℕ}
-    {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0} (h : GEmulatesWithin G π φ g ε)
-    (hρ : ρ.PolyBounded pρ) :
-    GEmulatesWithin G (gCompose ρ π) (gCompose ρ φ)
-      (compSimPoly (g.comp (Polynomial.X + 1) + 1))
-      (fun pA pZ => ε 1 (absorbPoly (absorbPoly pZ pA) pρ)) := by
-  obtain ⟨pD, hg, hD⟩ := h.gEmulatesDummyWithin
-  apply (hD.compose hρ).attach
-  intro k
-  simp only [Polynomial.eval_add, Polynomial.eval_one]
-  rw [Ambient.forwardBound_pos Q (Nat.le_add_left 1 _)]
-  exact Nat.succ_le_succ (hg.le_eval_comp k)
-
-end Cslib.Crypto.Protocols.UC
