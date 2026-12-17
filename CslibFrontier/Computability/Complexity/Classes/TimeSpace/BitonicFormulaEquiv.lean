@@ -241,13 +241,15 @@ private theorem incCarry_lt {k v : ℕ} (hv : v + 1 < 2 ^ k) :
   refine ⟨hc, fun b hb => ?_⟩
   rw [← h, Nat.testBit_ofBits_lt _ b hb]
 
+private theorem numBitonicLayers_succ (d : ℕ) :
+    numBitonicLayers (d + 1) = numBitonicLayers d + (d + 1) := by
+  rw [← length_bitonicLayerParams, ← length_bitonicLayerParams]
+  simp only [bitonicLayerParams, List.length_append, List.length_map, List.length_range]
+
 private theorem tri_add_lt_numBitonicLayers {m d h : ℕ} (hd : d < m) (hh : h ≤ d) :
     d * (d + 1) / 2 + (d - h) < numBitonicLayers m := by
+  have h1 : d * (d + 1) / 2 + (d + 1) = (d + 1) * (d + 2) / 2 := (numBitonicLayers_succ d).symm
   dsimp only [numBitonicLayers]
-  have h1 : d * (d + 1) / 2 + (d + 1) = (d + 1) * (d + 2) / 2 := by
-    have hmul : (d + 1) * (d + 2) = d * (d + 1) + 2 * (d + 1) := by
-      rw [Nat.mul_add, Nat.mul_comm (d + 1) d, Nat.mul_comm (d + 1) 2]
-    rw [hmul, Nat.add_mul_div_left _ _ (by omega)]
   have h2 : (d + 1) * (d + 2) / 2 ≤ m * (m + 1) / 2 :=
     Nat.div_le_div_right (Nat.mul_le_mul hd (by omega))
   omega
@@ -278,12 +280,8 @@ private theorem exists_tri_of_lt_numBitonicLayers {m ℓ : ℕ} (hℓ : ℓ < nu
     by_cases hk : ℓ < numBitonicLayers k
     · obtain ⟨d, h, hd, hh, heq⟩ := ih hk
       exact ⟨d, h, Nat.lt_succ_of_lt hd, hh, heq⟩
-    · dsimp only [numBitonicLayers] at hℓ hk
-      have h1 : k * (k + 1) / 2 + (k + 1) = (k + 1) * (k + 2) / 2 := by
-        have hmul : (k + 1) * (k + 2) = k * (k + 1) + 2 * (k + 1) := by
-          rw [Nat.mul_add, Nat.mul_comm (k + 1) k, Nat.mul_comm (k + 1) 2]
-        rw [hmul, Nat.add_mul_div_left _ _ (by omega)]
-      have hlt_k : ℓ < k * (k + 1) / 2 + (k + 1) := h1.symm ▸ hℓ
+    · rw [numBitonicLayers_succ] at hℓ
+      dsimp only [numBitonicLayers] at hℓ hk
       let s := ℓ - k * (k + 1) / 2
       refine ⟨k, k - s, Nat.lt_succ_self k, Nat.sub_le k s, ?_⟩
       dsimp only [s]; omega
@@ -1106,47 +1104,13 @@ private theorem sortCl_sound (tbl : LinTable) (n tape L stage h : ℕ) (σ : ℕ
   have hp_lt : i.val ^^^ 2 ^ h < 2 ^ L := xor_two_pow_lt (by omega) i.isLt
   have hp_fin : (⟨i.val ^^^ (1 <<< h), xor_pow_two_lt i.isLt (by omega)⟩ : Fin (2 ^ L)) =
       ⟨i.val ^^^ 2 ^ h, hp_lt⟩ := Fin.ext (by simp only [Nat.shiftLeft_eq, one_mul])
-  have hp_st : (i.val ^^^ 2 ^ h).testBit (stage + 1) = i.val.testBit (stage + 1) := by
-    simp only [Nat.testBit_xor, Nat.testBit_two_pow, decide_eq_false (by omega : h ≠ stage + 1),
-      Bool.xor_false]
   have hrec_eq : ∀ u (hu : u < 2 ^ L),
       σ (tbl.varIdx n u 8 tape ℓ sub) = recBit (tbl.decodeTapeRec n tape L ℓ u σ) sub :=
     fun u hu => (tbl.recBit_decodeTapeRec n tape L ℓ u σ (hvalid u hu).1 (hvalid u hu).2 hsub).symm
-  cases hb : i.val.testBit h with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, hp_fin, bitonicDir_true_eq, swPair, key]
-    by_cases hdir : ((stage + 1 == L) || !i.val.testBit (stage + 1)) = true
-    · simp only [hdir, ↓reduceIte]
-      by_cases hk : tapeRecKey (tbl.decodeTapeRec n tape L ℓ (i.val ^^^ 2 ^ h) σ) <
-          tapeRecKey (tbl.decodeTapeRec n tape L ℓ i.val σ)
-      · simp only [hk, decide_true, ↓reduceIte]
-        exact hrec_eq _ hp_lt
-      · simp only [hk, decide_false, Bool.false_eq_true, ↓reduceIte]
-        exact hrec_eq _ i.isLt
-    · simp only [hdir]
-      by_cases hk : tapeRecKey (tbl.decodeTapeRec n tape L ℓ (i.val ^^^ 2 ^ h) σ) <
-          tapeRecKey (tbl.decodeTapeRec n tape L ℓ i.val σ)
-      · simp only [hk, not_true_eq_false, decide_false, Bool.false_eq_true, ↓reduceIte]
-        exact hrec_eq _ i.isLt
-      · simp only [hk, not_false_eq_true, decide_true]
-        exact hrec_eq _ hp_lt
-  | true =>
-    simp only [Bool.true_eq_false, ↓reduceIte, hp_fin, bitonicDir_true_eq, swPair, key, hp_st]
-    by_cases hdir : ((stage + 1 == L) || !i.val.testBit (stage + 1)) = true
-    · simp only [hdir, ↓reduceIte]
-      by_cases hk : tapeRecKey (tbl.decodeTapeRec n tape L ℓ i.val σ) <
-          tapeRecKey (tbl.decodeTapeRec n tape L ℓ (i.val ^^^ 2 ^ h) σ)
-      · simp only [hk, decide_true, ↓reduceIte]
-        exact hrec_eq _ hp_lt
-      · simp only [hk, decide_false, Bool.false_eq_true, ↓reduceIte]
-        exact hrec_eq _ i.isLt
-    · simp only [hdir]
-      by_cases hk : tapeRecKey (tbl.decodeTapeRec n tape L ℓ i.val σ) <
-          tapeRecKey (tbl.decodeTapeRec n tape L ℓ (i.val ^^^ 2 ^ h) σ)
-      · simp only [hk, not_true_eq_false, decide_false, Bool.false_eq_true, ↓reduceIte]
-        exact hrec_eq _ i.isLt
-      · simp only [hk, not_false_eq_true, decide_true]
-        exact hrec_eq _ hp_lt
+  rw [hrec_eq _ hp_lt, hrec_eq _ i.isLt]
+  cases hb : i.val.testBit h <;>
+    simp only [Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, hp_fin,
+      bitonicDir_true_eq, swPair, key, decide_not, apply_ite (fun r => recBit r sub)]
 
 /-- Soundness of sorted-adjacency clauses `adjCl` for tape `tape` of log-width `L`. -/
 private theorem adjCl_sound (tbl : LinTable) (n tape L : ℕ) (σ : ℕ → Bool)
@@ -1553,11 +1517,10 @@ private theorem headStep_clauses_complete (tbl : LinTable) (n k b c : ℕ) (σ :
       obtain ⟨heq, hlt⟩ := hinc hg
       rw [his, hp1, heq]
       exact (incCarry_lt hlt).2 b hb) (c - 16) (by omega))
-    fun hc6 => ite_eval_of (fun hc => (tbl.guardEqCl_eval_iff n σ _ _ _).2 (fun hg => by
+    fun hc6 => eval_ite_taut fun hc => (tbl.guardEqCl_eval_iff n σ _ _ _).2 (fun hg => by
       obtain ⟨heq, hlt⟩ := hdec hg
       rw [hds, hp0, ← heq]
-      exact (incCarry_lt hlt).2 b hb) (c - 18) (by omega))
-    fun _ => tbl.tautCl_eval n σ
+      exact (incCarry_lt hlt).2 b hb) (c - 18) (by omega)
 
 section Completeness
 
@@ -2312,18 +2275,15 @@ private theorem satisfiable_of_witness
       ite_eval_of (fun _ => blk4Cl_complete ntm c₁ c₂ N e x w inLayer hin _) fun _ =>
       ite_eval_of (fun _ => by
         dsimp only [blk5aCl]
-        exact ite_eval_of (fun hj5 => (hwork_sort _ hj5).1 _ _ _ _ _)
-          fun _ => tbl.tautCl_eval n σ) fun _ =>
+        exact eval_ite_taut fun hj5 => (hwork_sort _ hj5).1 _ _ _ _ _) fun _ =>
       ite_eval_of (fun _ => by
         dsimp only [blk5bCl]
         exact hin_sort.1 _ _ _ _ _) fun _ =>
       ite_eval_of (fun _ => by
         dsimp only [blk6aCl]
-        exact ite_eval_of (fun hj7 => (hwork_sort _ hj7).2 _ _ _)
-          fun _ => tbl.tautCl_eval n σ) fun _ => by
+        exact eval_ite_taut fun hj7 => (hwork_sort _ hj7).2 _ _ _) fun _ => by
         dsimp only [blk6bCl]
-        exact ite_eval_of (fun _ => hin_sort.2 _ _ _)
-          fun _ => tbl.tautCl_eval n σ
+        exact eval_ite_taut fun _ => hin_sort.2 _ _ _
   · dsimp only [inputClauseAt]
     rw [show tbl.k = k from rfl, show tbl.m n = m from rfl]
     have hp_lt_n : idx / 2 < n := by omega
@@ -2400,10 +2360,6 @@ private theorem eval_indep_blocks (tbl : LinTable) (x : List Bool) (σ : ℕ →
   · have hev := hmem (o8 + idx) (by omega)
     extract_branch hev
 
-private theorem mul_add_lt_mul_right {a b c d : ℕ} (ha : a < c) (hb : b < d) :
-    a * d + b < c * d :=
-  Nat.mul_comm d a ▸ Nat.mul_comm d c ▸ Nat.mul_add_lt_mul_of_lt_of_lt ha hb
-
 private theorem eval_sort_work_of_blk5a (tbl : LinTable) (n : ℕ) (σ : ℕ → Bool)
     (h5a : ∀ idx < tbl.blk5aSize n, (tbl.blk5aCl n idx).eval σ = true)
     {j stage h i sub csel : ℕ} (hj : j < tbl.k) (hst : stage < tbl.m n)
@@ -2414,12 +2370,20 @@ private theorem eval_sort_work_of_blk5a (tbl : LinTable) (n : ℕ) (σ : ℕ →
   set idx3 := idx2 * 2 ^ tbl.m n + i
   set idx4 := idx3 * (2 * tbl.m n + 5) + sub
   set idx5 := idx4 * 24 + csel
-  have h1 : idx1 < tbl.k * tbl.m n := mul_add_lt_mul_right hj hst
-  have h2 : idx2 < tbl.k * tbl.m n * tbl.m n := mul_add_lt_mul_right h1 hh
-  have h3 : idx3 < tbl.k * tbl.m n * tbl.m n * 2 ^ tbl.m n := mul_add_lt_mul_right h2 hi
+  have h1 : idx1 < tbl.k * tbl.m n :=
+    lt_of_eq_of_lt (congrArg (· + stage) (Nat.mul_comm j _))
+      (Nat.mul_add_lt_mul_of_lt_of_lt hj hst)
+  have h2 : idx2 < tbl.k * tbl.m n * tbl.m n :=
+    lt_of_eq_of_lt (congrArg (· + h) (Nat.mul_comm idx1 _))
+      (Nat.mul_add_lt_mul_of_lt_of_lt h1 hh)
+  have h3 : idx3 < tbl.k * tbl.m n * tbl.m n * 2 ^ tbl.m n :=
+    lt_of_eq_of_lt (congrArg (· + i) (Nat.mul_comm idx2 _))
+      (Nat.mul_add_lt_mul_of_lt_of_lt h2 hi)
   have h4 : idx4 < tbl.k * tbl.m n * tbl.m n * 2 ^ tbl.m n * (2 * tbl.m n + 5) :=
-    mul_add_lt_mul_right h3 hsub
-  have hev := h5a idx5 (mul_add_lt_mul_right h4 hcs)
+    lt_of_eq_of_lt (congrArg (· + sub) (Nat.mul_comm idx3 _))
+      (Nat.mul_add_lt_mul_of_lt_of_lt h3 hsub)
+  have hev := h5a idx5 (lt_of_eq_of_lt (congrArg (· + csel) (Nat.mul_comm idx4 _))
+    (Nat.mul_add_lt_mul_of_lt_of_lt h4 hcs))
   have hq1 : idx5 / 24 = idx4 := Nat.mul_add_div_of_lt _ hcs
   have hcs1 : idx5 % 24 = csel := mod_mul_add hcs
   have hq2 : idx4 / (2 * tbl.m n + 5) = idx3 := Nat.mul_add_div_of_lt _ hsub
@@ -2430,8 +2394,7 @@ private theorem eval_sort_work_of_blk5a (tbl : LinTable) (n : ℕ) (σ : ℕ →
   have hh1 : idx2 % tbl.m n = h := mod_mul_add hh
   have hj1 : idx1 / tbl.m n = j := Nat.mul_add_div_of_lt _ hst
   have hst1 : idx1 % tbl.m n = stage := mod_mul_add hst
-  rw [blk5aCl] at hev
-  dsimp only at hev
+  dsimp only [blk5aCl] at hev
   rwa [hcs1, hq1, hsub1, hq2, hi1, hq3, hh1, hq4, hst1, hj1, ite_eq_left hj] at hev
 
 private theorem eval_sort_in_of_blk5b (tbl : LinTable) (n : ℕ) (σ : ℕ → Bool)
@@ -2443,12 +2406,17 @@ private theorem eval_sort_in_of_blk5b (tbl : LinTable) (n : ℕ) (σ : ℕ → B
   set idx2 := idx1 * 2 ^ (tbl.m n + 1) + i
   set idx3 := idx2 * (2 * (tbl.m n + 1) + 5) + sub
   set idx4 := idx3 * 24 + csel
-  have h1 : idx1 < (tbl.m n + 1) * (tbl.m n + 1) := mul_add_lt_mul_right hst hh
+  have h1 : idx1 < (tbl.m n + 1) * (tbl.m n + 1) :=
+    lt_of_eq_of_lt (congrArg (· + h) (Nat.mul_comm stage _))
+      (Nat.mul_add_lt_mul_of_lt_of_lt hst hh)
   have h2 : idx2 < (tbl.m n + 1) * (tbl.m n + 1) * 2 ^ (tbl.m n + 1) :=
-    mul_add_lt_mul_right h1 hi
+    lt_of_eq_of_lt (congrArg (· + i) (Nat.mul_comm idx1 _))
+      (Nat.mul_add_lt_mul_of_lt_of_lt h1 hi)
   have h3 : idx3 < (tbl.m n + 1) * (tbl.m n + 1) * 2 ^ (tbl.m n + 1) * (2 * (tbl.m n + 1) + 5) :=
-    mul_add_lt_mul_right h2 hsub
-  have hev := h5b idx4 (mul_add_lt_mul_right h3 hcs)
+    lt_of_eq_of_lt (congrArg (· + sub) (Nat.mul_comm idx2 _))
+      (Nat.mul_add_lt_mul_of_lt_of_lt h2 hsub)
+  have hev := h5b idx4 (lt_of_eq_of_lt (congrArg (· + csel) (Nat.mul_comm idx3 _))
+    (Nat.mul_add_lt_mul_of_lt_of_lt h3 hcs))
   have hq1 : idx4 / 24 = idx3 := Nat.mul_add_div_of_lt _ hcs
   have hcs1 : idx4 % 24 = csel := mod_mul_add hcs
   have hq2 : idx3 / (2 * (tbl.m n + 1) + 5) = idx2 := Nat.mul_add_div_of_lt _ hsub
@@ -2457,8 +2425,7 @@ private theorem eval_sort_in_of_blk5b (tbl : LinTable) (n : ℕ) (σ : ℕ → B
   have hi1 : idx2 % 2 ^ (tbl.m n + 1) = i := mod_mul_add hi
   have hst1 : idx1 / (tbl.m n + 1) = stage := Nat.mul_add_div_of_lt _ hh
   have hh1 : idx1 % (tbl.m n + 1) = h := mod_mul_add hh
-  rw [blk5bCl] at hev
-  dsimp only at hev
+  dsimp only [blk5bCl] at hev
   rwa [hcs1, hq1, hsub1, hq2, hi1, hq3, hh1, hst1] at hev
 
 private theorem eval_adj_work_of_blk6a (tbl : LinTable) (n : ℕ) (σ : ℕ → Bool)
@@ -2469,17 +2436,21 @@ private theorem eval_adj_work_of_blk6a (tbl : LinTable) (n : ℕ) (σ : ℕ → 
   set idx1 := j * 2 ^ tbl.m n + u
   set idx2 := idx1 * (tbl.m n + 1) + sub
   set idx3 := idx2 * 16 + csel
-  have h1 : idx1 < tbl.k * 2 ^ tbl.m n := mul_add_lt_mul_right hj hu
-  have h2 : idx2 < tbl.k * 2 ^ tbl.m n * (tbl.m n + 1) := mul_add_lt_mul_right h1 hsub
-  have hev := h6a idx3 (mul_add_lt_mul_right h2 hcs)
+  have h1 : idx1 < tbl.k * 2 ^ tbl.m n :=
+    lt_of_eq_of_lt (congrArg (· + u) (Nat.mul_comm j _))
+      (Nat.mul_add_lt_mul_of_lt_of_lt hj hu)
+  have h2 : idx2 < tbl.k * 2 ^ tbl.m n * (tbl.m n + 1) :=
+    lt_of_eq_of_lt (congrArg (· + sub) (Nat.mul_comm idx1 _))
+      (Nat.mul_add_lt_mul_of_lt_of_lt h1 hsub)
+  have hev := h6a idx3 (lt_of_eq_of_lt (congrArg (· + csel) (Nat.mul_comm idx2 _))
+    (Nat.mul_add_lt_mul_of_lt_of_lt h2 hcs))
   have hq1 : idx3 / 16 = idx2 := Nat.mul_add_div_of_lt _ hcs
   have hcs1 : idx3 % 16 = csel := mod_mul_add hcs
   have hq2 : idx2 / (tbl.m n + 1) = idx1 := Nat.mul_add_div_of_lt _ hsub
   have hsub1 : idx2 % (tbl.m n + 1) = sub := mod_mul_add hsub
   have hj1 : idx1 / 2 ^ tbl.m n = j := Nat.mul_add_div_of_lt _ hu
   have hu1 : idx1 % 2 ^ tbl.m n = u := mod_mul_add hu
-  rw [blk6aCl] at hev
-  dsimp only at hev
+  dsimp only [blk6aCl] at hev
   rwa [hcs1, hq1, hsub1, hq2, hu1, hj1, ite_eq_left hj] at hev
 
 private theorem eval_adj_in_of_blk6b (tbl : LinTable) (n : ℕ) (σ : ℕ → Bool)
@@ -2488,14 +2459,16 @@ private theorem eval_adj_in_of_blk6b (tbl : LinTable) (n : ℕ) (σ : ℕ → Bo
     (tbl.adjCl n tbl.k (tbl.m n + 1) u sub csel).eval σ = true := by
   set idx1 := u * (tbl.m n + 1 + 1) + sub
   set idx2 := idx1 * 16 + csel
-  have h1 : idx1 < 2 ^ (tbl.m n + 1) * (tbl.m n + 1 + 1) := mul_add_lt_mul_right hu hsub
-  have hev := h6b idx2 (mul_add_lt_mul_right h1 hcs)
+  have h1 : idx1 < 2 ^ (tbl.m n + 1) * (tbl.m n + 1 + 1) :=
+    lt_of_eq_of_lt (congrArg (· + sub) (Nat.mul_comm u _))
+      (Nat.mul_add_lt_mul_of_lt_of_lt hu hsub)
+  have hev := h6b idx2 (lt_of_eq_of_lt (congrArg (· + csel) (Nat.mul_comm idx1 _))
+    (Nat.mul_add_lt_mul_of_lt_of_lt h1 hcs))
   have hq1 : idx2 / 16 = idx1 := Nat.mul_add_div_of_lt _ hcs
   have hcs1 : idx2 % 16 = csel := mod_mul_add hcs
   have hu1 : idx1 / (tbl.m n + 1 + 1) = u := Nat.mul_add_div_of_lt _ hsub
   have hsub1 : idx1 % (tbl.m n + 1 + 1) = sub := mod_mul_add hsub
-  rw [blk6bCl] at hev
-  dsimp only at hev
+  dsimp only [blk6bCl] at hev
   rwa [hcs1, hq1, hsub1, hu1, ite_eq_left hu] at hev
 
 private theorem eval_input_of_formula (tbl : LinTable) (x : List Bool) (σ : ℕ → Bool)

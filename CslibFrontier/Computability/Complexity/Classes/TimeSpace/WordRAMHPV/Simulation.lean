@@ -258,7 +258,7 @@ private lemma root_stack_lt_pow {B : Basis} {r : ℕ} (p : Program B r) (w T_roo
   have hcoef : frameBaseConst p + 256 < 2 ^ (pLogConst p - 14) := by
     rw [hsum]
     have h1 : pLogConst p - 14 = Nat.log2 (A + 1) + 50 := by
-      rw [pLogConst]
+      unfold pLogConst
       exact Nat.add_sub_assoc (by decide : 14 ≤ 64) _
     rw [h1]
     have hle1 : A < 2 ^ (Nat.log2 (A + 1) + 49) :=

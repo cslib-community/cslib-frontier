@@ -543,7 +543,6 @@ private lemma extractSlot_windowCells {b : ℕ} (hb : 0 < b) (w : Fin 3 → ZMod
   refine List.ext_getElem ?_ fun r h₁ h₂ => ?_
   · unfold extractSlot windowCells
     rw [hlenR, List.length_take, List.length_drop, List.length_map, List.length_range]
-    have hd : d.val ≤ 2 := Nat.lt_succ_iff.mp d.isLt
     have hmul : d.val * b + b ≤ 3 * b :=
       (Nat.succ_mul d.val b).symm.trans_le (Nat.mul_le_mul_right b d.isLt)
     exact Nat.min_eq_left (by omega)

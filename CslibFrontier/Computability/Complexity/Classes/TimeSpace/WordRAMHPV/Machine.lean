@@ -1217,16 +1217,11 @@ private lemma length_encBaseSt_linear_bound {B : Basis} {r : ℕ} (p : Program B
     refine Nat.mul_le_mul_left r ?_
     enc_len
   simp only [length_encProd] at hr_reg ⊢
-  have hexp1 : 64 * (r + 16) * (2 * (2 * (encNat q.1.1).length + 1 + (encNat q.1.2).length) + 1 +
-      (encHPVFrame q.2).length) =
-      64 * (r * (2 * (2 * (encNat q.1.1).length + 1 + (encNat q.1.2).length) + 1 +
-        (encHPVFrame q.2).length)) +
-      1024 * (2 * (2 * (encNat q.1.1).length + 1 + (encNat q.1.2).length) + 1 +
-        (encHPVFrame q.2).length) := by ring
-  have hexp2 : r * (2 * (2 * (encNat q.1.1).length + 1 + (encNat q.1.2).length) + 1 +
-      (encHPVFrame q.2).length + 2 * (encNat (maxConstProg p)).length + 12) =
-      r * (2 * (2 * (encNat q.1.1).length + 1 + (encNat q.1.2).length) + 1 +
-        (encHPVFrame q.2).length) + r * (2 * (encNat (maxConstProg p)).length + 12) := by ring
+  set base := 2 * (2 * (encNat q.1.1).length + 1 + (encNat q.1.2).length) + 1 +
+    (encHPVFrame q.2).length
+  have hexp1 : 64 * (r + 16) * base = 64 * (r * base) + 1024 * base := by ring
+  have hexp2 : r * (base + 2 * (encNat (maxConstProg p)).length + 12) =
+      r * base + r * (2 * (encNat (maxConstProg p)).length + 12) := by ring
   omega
 
 private lemma baseAdvRun_inv {B : Basis} {r : ℕ} (p : Program B r) (q : (ℕ × ℕ) × HPVFrame)
@@ -1305,18 +1300,12 @@ private lemma baseAdvRun_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ}
     (192 * (r * (2 * (encNat (maxConstProg p)).length + 12) +
       (encNat (programPCBound p + 1)).length + 2 * (encNat (maxConstProg p)).length + 40))
     fun q => ?_)
-  have hb1 : B q ≤
-      64 * (r + 16) * (encIn q).length +
-        64 * (r * (2 * (encNat (maxConstProg p)).length + 12) +
-          (encNat (programPCBound p + 1)).length + 2 * (encNat (maxConstProg p)).length + 40) :=
-    length_encBaseSt_linear_bound p q
+  set c := r * (2 * (encNat (maxConstProg p)).length + 12) +
+    (encNat (programPCBound p + 1)).length + 2 * (encNat (maxConstProg p)).length + 40
+  have hb1 : B q ≤ 64 * (r + 16) * (encIn q).length + 64 * c := length_encBaseSt_linear_bound p q
   have hexp1 : (192 * (r + 16) + 1) * (encIn q).length =
       3 * (64 * (r + 16) * (encIn q).length) + (encIn q).length := by ring
-  have hexp2 : 192 * (r * (2 * (encNat (maxConstProg p)).length + 12) +
-      (encNat (programPCBound p + 1)).length + 2 * (encNat (maxConstProg p)).length + 40) =
-      3 * (64 * (r * (2 * (encNat (maxConstProg p)).length + 12) +
-        (encNat (programPCBound p + 1)).length +
-          2 * (encNat (maxConstProg p)).length + 40)) := by ring
+  have hexp2 : 192 * c = 3 * (64 * c) := by ring
   generalize B q = bq at hb1 ⊢
   generalize (encIn q).length = eLen at hb1 hexp1 ⊢
   omega
@@ -2415,97 +2404,15 @@ private lemma tryC2Body_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} 
         (encProd encNat encNat)) (encProd encBits encNat))
       (encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat))
       hpvBodyBudget := by
-  let encIn := encProd (encProd (encProd (encProd encHPVFrame (encSilentOption encHPVRet))
-    (encList encHPVFrame)) (encProd encNat encNat)) (encProd encBits encNat)
-  let encOut := encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat)
-  have hcov := hpvBodyRegCov
-  have hregs := budget_registers hcov
+  have hregs := budget_registers hpvBodyRegCov
   obtain ⟨hsq, hadv1, hadv2⟩ := bodyStepHelpers_inSpace hB p
-  have h0 : ComputableInSpaceWithOutput (fun q =>
-      let f := q.1.1.1.1
-      let ret := q.1.1.1.2.getD HPVRet.fail
-      let tMid := f.L + f.j
-      let B1 := f.i + 2
-      let B2 := f.budget - 2 - B1
-      if !ret.ok || ret.endCPU.faulted then tryC2Next f q.1.2
-      else
-        let sq := stepQueryTM p ret.endCPU
-        if sq.isSome then
-          (.inl ({ f with
-              layerActive := false, subPhase := 1, auxCPU := ret.endCPU,
-              auxVal := sq.getD 0 },
-            evalFrame f.L tMid (sq.getD 0) B1 f.σL), q.1.2)
-        else
-          let adv := stepAdvanceTMMin p (q.1.2, ret.endCPU, 0)
-          if adv.1.faulted then tryC2Next f q.1.2
-          else
-            (.inl ({ f with layerActive := true, subPhase := 3, auxCPU := adv.1, mw := adv.2 },
-              evalFrame (tMid + 1) f.R f.targetA B2 adv.1), q.1.2))
-      encIn encOut hpvBodyBudget := by
-    have _ := hregs
-    have _ := hsq
-    have _ := hadv1
-    have _ := tryC2Next_inSpace
-    space [evalFrame, HPVRet.fail]
-  have h2 : ComputableInSpaceWithOutput (fun q =>
-      let f := q.1.1.1.1
-      let ret := q.1.1.1.2.getD HPVRet.fail
-      let adv := stepAdvanceTMMin p (q.1.2, f.auxCPU, ret.val)
-      if adv.1.faulted then tryC2Next f q.1.2
-      else
-        (.inl ({ f with layerActive := true, subPhase := 3, auxCPU := adv.1, mw := adv.2 },
-          evalFrame (f.L + f.j + 1) f.R f.targetA (f.budget - 2 - (f.i + 2)) adv.1), q.1.2))
-      encIn encOut hpvBodyBudget := by
-    have _ := hregs
-    have _ := hadv2
-    have _ := tryC2Next_inSpace
-    space [evalFrame, HPVRet.fail]
-  have h1else : ComputableInSpaceWithOutput (fun q =>
-      let f := q.1.1.1.1
-      (.inl ({ f with layerActive := false, subPhase := 2 },
-        oracleFrame (f.L + f.j) f.auxVal 0), q.1.2))
-      encIn encOut hpvBodyBudget := by
-    have _ := hregs
-    space [oracleFrame, TMCPU.defaultCPU, WriteInfo.none]
-  have hcw : ComputableInSpaceWithOutput (fun q => (q.1.1.1.2.getD HPVRet.fail).wrote)
-      encIn encBool hpvBodyBudget := by
-    have _ := hregs
-    space [HPVRet.fail]
-  have h1 := budget_ite hcw h2 h1else
-  have h3 : ComputableInSpaceWithOutput (fun q =>
-      combineRet q.1.1.1.1 q.1.2 tryC2Next 4 (q.1.1.1.1.i + 2) (q.1.1.1.2.getD HPVRet.fail))
-      encIn encOut hpvBodyBudget := by
-    have _ := hregs
-    have _ := tryC2Next_inSpace
-    space [combineRet, evalFrame, HPVRet.fail]
-  have h4 : ComputableInSpaceWithOutput (fun q =>
-      let f := q.1.1.1.1
-      let ret := q.1.1.1.2.getD HPVRet.fail
-      (.inr ⟨true, ret.wrote, ret.val, f.auxCPU⟩, q.1.2))
-      encIn encOut hpvBodyBudget := by
-    have _ := hregs
-    space [HPVRet.fail]
-  have hsp (n : ℕ) : ComputableInSpaceWithOutput (fun q => decide (q.1.1.1.1.subPhase = n))
-      encIn encBool hpvBodyBudget := by
-    have _ := hregs
-    space
-  have h1234 := budget_ite (hsp 1) h1 (budget_ite (hsp 2) h2 (budget_ite (hsp 3) h3 h4))
-  refine (budget_ite (hsp 0) h0 h1234).of_enc_eq fun q => ?_
-  unfold tryC2Body
-  by_cases hs0 : q.1.1.1.1.subPhase = 0
-  · simp only [hs0, decide_eq_true_eq, ↓reduceIte]
-    rfl
-  by_cases hs1 : q.1.1.1.1.subPhase = 1
-  · simp only [hs1, decide_eq_true_eq, ↓reduceIte]
-    rfl
-  by_cases hs2 : q.1.1.1.1.subPhase = 2
-  · simp only [hs2, decide_eq_true_eq, ↓reduceIte]
-    rfl
-  by_cases hs3 : q.1.1.1.1.subPhase = 3
-  · simp only [hs3, decide_eq_true_eq, ↓reduceIte]
-    rfl
-  · simp only [hs0, hs1, hs2, hs3, decide_eq_true_eq, ↓reduceIte]
-    rfl
+  have _ := hregs
+  have _ := hsq
+  have _ := hadv1
+  have _ := hadv2
+  have _ := tryC2Next_inSpace
+  space [tryC2Body, combineRet, evalFrame, oracleFrame, HPVRet.fail, TMCPU.defaultCPU,
+    WriteInfo.none]
 
 private lemma nextCodeRunGuarded_inSpace
     (startCode : (((HPVFrame × Option HPVRet) × List HPVFrame) × (ℕ × ℕ)) × (List Bool × ℕ) → ℕ)
@@ -2716,8 +2623,7 @@ private lemma tryC1Verify_sub34_inSpace {B : Basis} {r : ℕ} (p : Program B r) 
     have _ := htnq
     space [evalFrame, HPVRet.fail]
   have h4 : ComputableInSpaceWithOutput (fun q =>
-      let f := q.1.1.1.1
-      let ret := q.1.1.1.2.getD HPVRet.fail
+      let f := q.1.1.1.1; let ret := q.1.1.1.2.getD HPVRet.fail
       let lk := codeLookup f.R q.1.2.2 f.i f.code (f.L + f.j + 1 + f.q)
       if !ret.ok then tryC1StartCode f q.1.2 f.auxCPU f.mw (f.code + 1)
       else if ret.wrote || (f.mw.hasWrite && decide (f.auxVal = f.mw.addr)) then
