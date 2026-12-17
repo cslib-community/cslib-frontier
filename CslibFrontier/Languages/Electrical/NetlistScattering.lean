@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
+public import CslibFrontier.Algorithms.LinearAlgebra.PencilCertificate
 public import CslibFrontier.Languages.Electrical.FosterReactance
 public import CslibFrontier.Languages.Electrical.LosslessModes
 public import CslibFrontier.Languages.Electrical.Scattering
@@ -23,8 +24,8 @@ port voltages `V` and inward port currents `I` of its phasor solutions with zero
 **impedance matrix**, the **scattering matrix** (reference impedance `z0`) and, for two-ports, the
 **transmission (`ABCD`) matrix** of the netlist at `s` are the matrices describing exactly this
 relation (`Cslib.Electrical.Netlist.HasImpedanceAt`, `Netlist.HasScatteringAt`,
-`Netlist.HasABCDAt`). Each is unique when it exists (`Netlist.HasScatteringAt.unique`;
-`impedance_ext` and `TwoPort.abcd_ext` for the others).
+`Netlist.HasABCDAt`). Each is unique when it exists (`Netlist.HasScatteringAt.unique`, for a
+reference impedance `z0 ≠ 0`; `impedance_ext` and `TwoPort.abcd_ext` for the others).
 
 ## Agreement with the conversions
 
@@ -32,22 +33,23 @@ The scattering description of the netlist is the conversion of its impedance or 
 description by the formulas of `CslibFrontier.Languages.Electrical.Scattering`, under the same
 invertibility hypotheses, and conversely:
 
-* `Netlist.HasImpedanceAt.hasScatteringAt`: `S = (Z - z0 1)(Z + z0 1)⁻¹`;
+* `Netlist.HasImpedanceAt.hasScatteringAt`: `S = (Z - z0 1)(Z + z0 1)⁻¹` (for `z0 ≠ 0`);
   `Netlist.HasScatteringAt.hasImpedanceAt`: `Z = z0 (1 + S)(1 - S)⁻¹`;
 * `Netlist.HasABCDAt.hasScatteringAt` and `Netlist.HasScatteringAt.hasABCDAt`: the closed forms
-  `TwoPort.ofABCD` and `TwoPort.toABCD`;
+  `TwoPort.ofABCD` and `TwoPort.toABCD` (for `z0 ≠ 0`);
 * `Netlist.ImpedanceAt.hasScatteringAt`: a one-port with impedance `z`
   (`Netlist.ImpedanceAt` of `CslibFrontier.Languages.Electrical.FosterReactance`, which is the
   one-port impedance matrix: `Netlist.impedanceAt_iff_hasImpedanceAt`) has reflection coefficient
-  `(z - z0) / (z + z0)`.
+  `(z - z0) / (z + z0)` (for `z0 ≠ 0` and `z + z0 ≠ 0`).
 
-**Cascades.** If a netlist's phasor port behaviour is the cascade (`TwoPort.cascade`) of those of
-two netlists, its scattering matrix is the Redheffer star product of theirs
-(`Netlist.HasScatteringAt.star`) and its `ABCD` matrix is the product
-(`Netlist.HasABCDAt.mul`). That wiring two netlists in cascade gives the cascade of their phasor
-port behaviours is the dynamic counterpart of the DC wiring theorem
-`Text.Decomposition.dcPortBehavior_eq_cascade` and is not proved here; the clients below check
-it exactly at one frequency for one wiring.
+**Cascades, conditionally.** Two helpers take as a hypothesis that a netlist's phasor port
+behaviour is the cascade (`TwoPort.cascade`) of those of two netlists; under it, its scattering
+matrix is the Redheffer star product of theirs (`Netlist.HasScatteringAt.star_of_cascade`) and
+its `ABCD` matrix is the product (`Netlist.HasABCDAt.mul_of_cascade`). That wiring two netlists
+in cascade gives the cascade of their phasor port behaviours, the dynamic counterpart of the DC
+wiring theorem `Text.Decomposition.dcPortBehavior_eq_cascade`, is not proved here (tracked in
+cslib-community/cslib-frontier#9014). The last client below certifies the `ABCD` matrix of one
+wired cascade directly, at one frequency, and it is the product of the two stages' matrices.
 
 ## Certified port matrices at a Gaussian-rational frequency
 
@@ -59,7 +61,8 @@ the modified nodal equations `E ż = F z + G u + b` of
 (`Netlist.phasorPortBehavior_iff`). So a port matrix `M` relating chosen free signals `f` to
 dependent signals `g` (`g = M f`) has a certificate in the style of `Netlist.PortCert`: solutions
 `D` of the pencil with unit free signals, and multipliers `W` combining the equations into
-`g - M f` (`Cslib.Electrical.PencilCert`, `PencilCert.exists_iff`). Over the Gaussian
+`g - M f` (`Cslib.LinearAlgebra.PencilCert`, `PencilCert.exists_iff` in
+`CslibFrontier.Algorithms.LinearAlgebra.PencilCertificate`). Over the Gaussian
 rationals `ℚ(i)` at `s = σ` (`Netlist.pencilEval`) the checks are exact and decided by the
 kernel, and give the impedance matrix (`Netlist.hasImpedanceAt_of_pencilCert`) or the `ABCD`
 matrix (`Netlist.hasABCDAt_of_pencilCert`) of the netlist at `toComplex σ`. The certificates in
@@ -69,16 +72,15 @@ the clients are computed outside Lean; only the checks are trusted.
 
 * `Cslib.Electrical.Netlist.HasImpedanceAt`, `Netlist.HasScatteringAt`, `Netlist.HasABCDAt`.
 * `Cslib.Electrical.Netlist.pencilEval`, `Netlist.portVoltageRows`, `Netlist.portCurrentRows`,
-  `Cslib.Electrical.PencilCert`.
+  `Netlist.abcdFreeRows`, `Netlist.abcdDepRows`.
 
 ## Main results
 
-* `Netlist.HasImpedanceAt.hasScatteringAt`, `Netlist.HasScatteringAt.hasImpedanceAt`,
-  `Netlist.HasABCDAt.hasScatteringAt`, `Netlist.HasScatteringAt.hasABCDAt`,
-  `Netlist.ImpedanceAt.hasScatteringAt`, `Netlist.HasScatteringAt.unique`.
-* `Netlist.HasScatteringAt.star`, `Netlist.HasABCDAt.mul`.
-* `Netlist.isPhasor_zero_iff`, `Netlist.phasorPortBehavior_iff`,
-  `Netlist.hasImpedanceAt_of_pencilCert`, `Netlist.hasABCDAt_of_pencilCert`.
+* `Netlist.isPhasor_zero_iff`, `Netlist.phasorPortBehavior_iff`: the phasor port behaviour
+  through the pencil.
+* `Netlist.hasImpedanceAt_of_pencilCert`, `Netlist.hasABCDAt_of_pencilCert`: certified port
+  matrices over `ℚ(i)`.
+* `Netlist.impedanceAt_iff_hasImpedanceAt`, `Netlist.ImpedanceAt.hasScatteringAt`: one-ports.
 
 ## References
 
@@ -90,7 +92,7 @@ connecting them to netlists and the pencil certificate are not taken from a sour
 public section
 
 open Matrix Complex
-open Cslib.LinearAlgebra (toComplex toComplex_apply)
+open Cslib.LinearAlgebra (toComplex toComplex_apply PencilCert)
 
 namespace Cslib.Electrical
 
@@ -112,11 +114,6 @@ impedance `z0`: its phasor port behaviour at `s` is exactly `V - z0 I = S (V + z
 @[expose] def HasScatteringAt (z0 : ℂ) (S : Matrix (Fin n) (Fin n) ℂ) : Prop :=
   ∀ V I, c.PhasorPortBehavior ports s V I ↔ SatisfiesScattering z0 S V I
 
-/-- The two-port netlist `c` **has transmission matrix `M` at `s`**: its phasor port behaviour at
-`s` is exactly `(V₁, I₁) = M (V₂, -I₂)`. -/
-@[expose] def HasABCDAt (ports : Fin 2 → Port) (M : Matrix (Fin 2) (Fin 2) ℂ) : Prop :=
-  ∀ V I, c.PhasorPortBehavior ports s V I ↔ TwoPort.SatisfiesABCD M V I
-
 variable {c ports s}
 
 /-- A netlist has at most one scattering matrix at `s` for a reference impedance `z0 ≠ 0`. -/
@@ -125,7 +122,7 @@ theorem HasScatteringAt.unique {z0 : ℂ} (hz0 : z0 ≠ 0) {S S' : Matrix (Fin n
   scattering_ext hz0 fun V I => (h V I).symm.trans (h' V I)
 
 /-- **The scattering matrix of a netlist is the conversion of its impedance matrix**,
-`S = (Z - z0 1)(Z + z0 1)⁻¹`, when `det (Z + z0 1) ≠ 0`. -/
+`S = (Z - z0 1)(Z + z0 1)⁻¹`, when `z0 ≠ 0` and `det (Z + z0 1) ≠ 0`. -/
 theorem HasImpedanceAt.hasScatteringAt {Z : Matrix (Fin n) (Fin n) ℂ}
     (h : c.HasImpedanceAt ports s Z) {z0 : ℂ} (hz0 : z0 ≠ 0) (hZ : (Z + z0 • 1).det ≠ 0) :
     c.HasScatteringAt ports s z0 (scatteringOfImpedance z0 Z) :=
@@ -142,28 +139,35 @@ end PortMatrices
 
 section TwoPorts
 
+/-- The two-port netlist `c` **has transmission matrix `M` at `s`**: its phasor port behaviour at
+`s` is exactly `(V₁, I₁) = M (V₂, -I₂)`. -/
+@[expose] def HasABCDAt (c : Netlist) (ports : Fin 2 → Port) (s : ℂ)
+    (M : Matrix (Fin 2) (Fin 2) ℂ) : Prop :=
+  ∀ V I, c.PhasorPortBehavior ports s V I ↔ TwoPort.SatisfiesABCD M V I
+
 variable {c : Netlist} {ports : Fin 2 → Port} {s z0 : ℂ}
 
 /-- **The scattering matrix of a two-port netlist is the conversion of its `ABCD` matrix**
-(`TwoPort.ofABCD`), when `A + B / z0 + C z0 + D ≠ 0`. -/
-theorem HasABCDAt.hasScatteringAt {M : Matrix (Fin 2) (Fin 2) ℂ} (h : c.HasABCDAt s ports M)
+(`TwoPort.ofABCD`), when `z0 ≠ 0` and `A + B / z0 + C z0 + D ≠ 0`. -/
+theorem HasABCDAt.hasScatteringAt {M : Matrix (Fin 2) (Fin 2) ℂ} (h : c.HasABCDAt ports s M)
     (hz0 : z0 ≠ 0) (hM : M 0 0 + M 0 1 / z0 + M 1 0 * z0 + M 1 1 ≠ 0) :
     c.HasScatteringAt ports s z0 (TwoPort.ofABCD z0 M) :=
   fun V I => (h V I).trans (TwoPort.satisfiesScattering_ofABCD_iff hz0 hM V I).symm
 
 /-- **The `ABCD` matrix of a two-port netlist is the conversion of its scattering matrix**
-(`TwoPort.toABCD`), when `S₂₁ ≠ 0`. -/
+(`TwoPort.toABCD`), when `z0 ≠ 0` and `S₂₁ ≠ 0`. -/
 theorem HasScatteringAt.hasABCDAt {S : Matrix (Fin 2) (Fin 2) ℂ}
     (h : c.HasScatteringAt ports s z0 S) (hz0 : z0 ≠ 0) (hS : S 1 0 ≠ 0) :
-    c.HasABCDAt s ports (TwoPort.toABCD z0 S) :=
+    c.HasABCDAt ports s (TwoPort.toABCD z0 S) :=
   fun V I => (h V I).trans (TwoPort.satisfiesABCD_toABCD_iff hz0 hS V I).symm
 
 variable {A B : Netlist} {pa pb : Fin 2 → Port}
 
-/-- **Cascades of netlists and the star product.** If the phasor port behaviour of `c` is the
-cascade of those of `A` and `B`, whose scattering matrices are `SA` and `SB`, then the scattering
-matrix of `c` is the Redheffer star product `SA ⋆ SB`, when `1 - SA₂₂ SB₁₁ ≠ 0`. -/
-theorem HasScatteringAt.star {SA SB : Matrix (Fin 2) (Fin 2) ℂ}
+/-- A conditional helper: **assuming** `hc`, that the phasor port behaviour of `c` is the cascade
+of those of `A` and `B`, whose scattering matrices are `SA` and `SB`, the scattering matrix of `c`
+is the Redheffer star product `SA ⋆ SB`, when `z0 ≠ 0` and `1 - SA₂₂ SB₁₁ ≠ 0`. That wiring
+gives `hc` is not proved here (cslib-community/cslib-frontier#9014). -/
+theorem HasScatteringAt.star_of_cascade {SA SB : Matrix (Fin 2) (Fin 2) ℂ}
     (hA : A.HasScatteringAt pa s z0 SA) (hB : B.HasScatteringAt pb s z0 SB)
     (hc : ∀ V I, c.PhasorPortBehavior ports s V I ↔
       TwoPort.cascade (A.PhasorPortBehavior pa s) (B.PhasorPortBehavior pb s) V I)
@@ -173,14 +177,14 @@ theorem HasScatteringAt.star {SA SB : Matrix (Fin 2) (Fin 2) ℂ}
   rw [hc, TwoPort.satisfiesScattering_star_iff hz0 hd]
   simp only [TwoPort.cascade, hA _ _, hB _ _]
 
-/-- **Cascades of netlists and the `ABCD` product.** If the phasor port behaviour of `c` is the
-cascade of those of `A` and `B`, with `ABCD` matrices `MA` and `MB`, then `MA * MB` is the `ABCD`
-matrix of `c`. -/
-theorem HasABCDAt.mul {MA MB : Matrix (Fin 2) (Fin 2) ℂ} (hA : A.HasABCDAt s pa MA)
-    (hB : B.HasABCDAt s pb MB)
+/-- A conditional helper: **assuming** `hc`, that the phasor port behaviour of `c` is the cascade
+of those of `A` and `B`, with `ABCD` matrices `MA` and `MB`, the `ABCD` matrix of `c` is
+`MA * MB`. That wiring gives `hc` is not proved here (cslib-community/cslib-frontier#9014). -/
+theorem HasABCDAt.mul_of_cascade {MA MB : Matrix (Fin 2) (Fin 2) ℂ} (hA : A.HasABCDAt pa s MA)
+    (hB : B.HasABCDAt pb s MB)
     (hc : ∀ V I, c.PhasorPortBehavior ports s V I ↔
       TwoPort.cascade (A.PhasorPortBehavior pa s) (B.PhasorPortBehavior pb s) V I) :
-    c.HasABCDAt s ports (MA * MB) := by
+    c.HasABCDAt ports s (MA * MB) := by
   intro V I
   rw [hc, TwoPort.satisfiesABCD_mul_iff]
   simp only [TwoPort.cascade, hA _ _, hB _ _]
@@ -276,67 +280,6 @@ end Netlist
 
 /-! ### Certificates for port matrices -/
 
-/-- A **pencil certificate** for a port matrix `M` relating free signals `Fr z` to dependent
-signals `Gr z` on the kernel of a matrix `P`: solutions `dirs` of `P` whose free signals are the
-unit vectors, and multipliers `dual` combining the rows of `P` into `Gr - M Fr`. -/
-structure PencilCert (K : Type*) (m N n : ℕ) where
-  /-- One solution of `P z = 0` per unit free signal, as columns. -/
-  dirs : Matrix (Fin N) (Fin n) K
-  /-- The rows combining the equations into the relation. -/
-  dual : Matrix (Fin n) (Fin m) K
-
-namespace PencilCert
-
-variable {K : Type*} [CommRing K] {m N n : ℕ}
-
-/-- The checks of a pencil certificate for `P`, `Fr`, `Gr` and `M`: `P · dirs = 0`,
-`Fr · dirs = 1` and `dual · P = Gr - M · Fr`. -/
-@[expose] def Valid (cert : PencilCert K m N n) (P : Matrix (Fin m) (Fin N) K)
-    (Fr Gr : Matrix (Fin n) (Fin N) K) (M : Matrix (Fin n) (Fin n) K) : Prop :=
-  P * cert.dirs = 0 ∧ Fr * cert.dirs = 1 ∧ cert.dual * P = Gr - M * Fr
-
-instance [DecidableEq K] (cert : PencilCert K m N n) (P : Matrix (Fin m) (Fin N) K)
-    (Fr Gr : Matrix (Fin n) (Fin N) K) (M : Matrix (Fin n) (Fin n) K) :
-    Decidable (cert.Valid P Fr Gr M) :=
-  inferInstanceAs (Decidable (_ ∧ _ ∧ _))
-
-/-- **Soundness of a pencil certificate**: on the kernel of `P`, the pairs of free and dependent
-signals are exactly the pairs `(f, M f)`. -/
-theorem exists_iff {cert : PencilCert K m N n} {P : Matrix (Fin m) (Fin N) K}
-    {Fr Gr : Matrix (Fin n) (Fin N) K} {M : Matrix (Fin n) (Fin n) K}
-    (h : cert.Valid P Fr Gr M) (f g : Fin n → K) :
-    (∃ z, P *ᵥ z = 0 ∧ Fr *ᵥ z = f ∧ Gr *ᵥ z = g) ↔ g = M *ᵥ f := by
-  obtain ⟨hPD, hFD, hW⟩ := h
-  constructor
-  · rintro ⟨z, hz, rfl, rfl⟩
-    rw [mulVec_mulVec, ← sub_eq_zero, ← sub_mulVec, ← hW, ← mulVec_mulVec, hz, mulVec_zero]
-  · rintro rfl
-    have hGD : Gr * cert.dirs = M := by
-      have := congrArg (· * cert.dirs) hW
-      simp only [Matrix.mul_assoc, hPD, Matrix.mul_zero, Matrix.sub_mul, hFD,
-        Matrix.mul_one] at this
-      exact (sub_eq_zero.1 this.symm)
-    refine ⟨cert.dirs *ᵥ f, ?_, ?_, ?_⟩ <;>
-      simp only [mulVec_mulVec, hPD, hFD, hGD, zero_mulVec, one_mulVec]
-
-/-- The image of a certificate under a ring homomorphism. -/
-private def map {L : Type*} [CommRing L] (cert : PencilCert K m N n) (f : K →+* L) :
-    PencilCert L m N n :=
-  ⟨cert.dirs.map f, cert.dual.map f⟩
-
-/-- A valid certificate stays valid under a ring homomorphism. -/
-private theorem Valid.map {L : Type*} [CommRing L] {cert : PencilCert K m N n}
-    {P : Matrix (Fin m) (Fin N) K} {Fr Gr : Matrix (Fin n) (Fin N) K}
-    {M : Matrix (Fin n) (Fin n) K} (h : cert.Valid P Fr Gr M) (f : K →+* L) :
-    (cert.map f).Valid (P.map f) (Fr.map f) (Gr.map f) (M.map f) := by
-  obtain ⟨h1, h2, h3⟩ := h
-  refine ⟨?_, ?_, ?_⟩ <;> simp only [PencilCert.map, ← Matrix.map_mul]
-  · rw [h1, Matrix.map_zero _ (map_zero f)]
-  · rw [h2, Matrix.map_one _ (map_zero f) (map_one f)]
-  · rw [h3, Matrix.map_sub f (map_sub f)]
-
-end PencilCert
-
 namespace Netlist
 
 variable {c : Netlist}
@@ -362,7 +305,8 @@ private theorem hasPortMatrix_of_valid {n : ℕ} {ports : Fin n → Port}
     (∃ z, (c.withPorts ports).pencilAt (toComplex σ) *ᵥ z = 0 ∧
       Fr.map toComplex *ᵥ z = f ∧ Gr.map toComplex *ᵥ z = g) ↔
       g = M.map toComplex *ᵥ f := by
-  have := PencilCert.exists_iff (PencilCert.Valid.map h toComplex.toRingHom) f g
+  have := Cslib.LinearAlgebra.PencilCert.exists_iff
+    (Cslib.LinearAlgebra.PencilCert.Valid.map h toComplex.toRingHom) f g
   rwa [AlgHom.toRingHom_eq_coe, RingHom.coe_coe, pencilEval_map] at this
 
 /-- **A certified impedance matrix.** A valid pencil certificate over `ℚ(i)` at `σ`, with the
@@ -380,12 +324,14 @@ theorem hasImpedanceAt_of_pencilCert {n : ℕ} {ports : Fin n → Port}
   exact exists_congr fun z => by tauto
 
 /-- The free signals `(V₂, -I₂)` of the `ABCD` description, as rows. -/
-@[expose] def abcdFreeRows {K : Type*} [CommRing K] [Algebra ℚ K] (ports : Fin 2 → Port) :
+@[expose] def abcdFreeRows (c : Netlist) {K : Type*} [CommRing K] [Algebra ℚ K]
+    (ports : Fin 2 → Port) :
     Matrix (Fin 2) (Fin (c.withPorts ports).size) K :=
   Matrix.of ![c.portVoltageRows ports 1, -c.portCurrentRows ports 1]
 
 /-- The dependent signals `(V₁, I₁)` of the `ABCD` description, as rows. -/
-@[expose] def abcdDepRows {K : Type*} [CommRing K] [Algebra ℚ K] (ports : Fin 2 → Port) :
+@[expose] def abcdDepRows (c : Netlist) {K : Type*} [CommRing K] [Algebra ℚ K]
+    (ports : Fin 2 → Port) :
     Matrix (Fin 2) (Fin (c.withPorts ports).size) K :=
   Matrix.of ![c.portVoltageRows ports 0, c.portCurrentRows ports 0]
 
@@ -397,7 +343,7 @@ theorem hasABCDAt_of_pencilCert {ports : Fin 2 → Port} {σ : QuadraticAlgebra 
     {cert : PencilCert (QuadraticAlgebra ℚ (-1) 0) _ _ 2}
     (h : cert.Valid ((c.withPorts ports).pencilEval σ) (c.abcdFreeRows ports)
       (c.abcdDepRows ports) M) :
-    c.HasABCDAt (toComplex σ) ports (M.map toComplex) := by
+    c.HasABCDAt ports (toComplex σ) (M.map toComplex) := by
   intro V I
   have hF : (c.abcdFreeRows ports).map toComplex =
       Matrix.of ![c.portVoltageRows ports 1, -c.portCurrentRows ports 1] := by
@@ -504,7 +450,7 @@ private theorem tPad_hasImpedanceAt :
 
 /-- The pad's `ABCD` matrix, certified at `s = i / 2`. -/
 private theorem tPad_hasABCDAt :
-    tPad.HasABCDAt (toComplex ⟨0, 1 / 2⟩) tPadPorts
+    tPad.HasABCDAt tPadPorts (toComplex ⟨0, 1 / 2⟩)
       ((!![⟨5 / 3, 0⟩, ⟨200 / 3, 0⟩; ⟨2 / 75, 0⟩, ⟨5 / 3, 0⟩] :
         Matrix (Fin 2) (Fin 2) (QuadraticAlgebra ℚ (-1) 0)).map toComplex) :=
   hasABCDAt_of_pencilCert (cert := ⟨
@@ -556,15 +502,15 @@ private example :
   norm_num at this
 
 /-- The pad followed by the section, wired as one netlist (nodes `1`, `2` and the pad's centre
-`3`, the section's output `4`; ports `(1, 0)` and `(4, 0)`). Its certified `ABCD` matrix at
-`s = i / 2` is the product of the two stages' matrices: the cascade wiring gives the cascade of
-the phasor port behaviours at this point. -/
+`3`, the section's output `4`; ports `(1, 0)` and `(4, 0)`). Its `ABCD` matrix at `s = i / 2`,
+certified directly on the wired netlist, is the product of the two stages' matrices (so, by
+`TwoPort.satisfiesABCD_mul_iff`, its port behaviour at this point is the cascade of theirs). -/
 private def padThenSection : Netlist :=
   ⟨4, 0, [⟨1, 3, .resistor 25⟩, ⟨3, 2, .resistor 25⟩, ⟨3, 0, .resistor (75 / 2)⟩,
     ⟨2, 4, .inductor 50⟩, ⟨4, 0, .capacitor (1 / 50)⟩]⟩
 
 private example :
-    padThenSection.HasABCDAt (toComplex ⟨0, 1 / 2⟩) ![⟨1, 0⟩, ⟨4, 0⟩]
+    padThenSection.HasABCDAt ![⟨1, 0⟩, ⟨4, 0⟩] (toComplex ⟨0, 1 / 2⟩)
       (((!![⟨5 / 3, 0⟩, ⟨200 / 3, 0⟩; ⟨2 / 75, 0⟩, ⟨5 / 3, 0⟩] *
         !![⟨3 / 4, 0⟩, ⟨0, 25⟩; ⟨0, 1 / 100⟩, ⟨1, 0⟩]) :
         Matrix (Fin 2) (Fin 2) (QuadraticAlgebra ℚ (-1) 0)).map toComplex) :=

@@ -195,6 +195,7 @@ theorem rootMultiplicity_zero_mod_two (hc : c.isLC = true) (h0 : c.charPoly ≠ 
 noncomputable abbrev pencilAt (c : Netlist) (s : ℂ) : Matrix (Fin c.size) (Fin c.size) ℂ :=
   (aeval s : ℚ[X] →ₐ[ℚ] ℂ).toRingHom.mapMatrix c.pencil
 
+/-- The entries of the pencil at `s`: `s E - F`. -/
 theorem pencilAt_apply (s : ℂ) (r j : Fin c.size) :
     pencilAt c s r j = s * (c.eEntry r j : ℂ) - (c.fEntry r j : ℂ) := by
   simp only [pencilAt, RingHom.mapMatrix_apply, Matrix.map_apply, pencil, AlgHom.toRingHom_eq_coe,
