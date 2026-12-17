@@ -29,7 +29,8 @@ Clause-cap arcs also have unique indices and the required contacts.
 
 ## Main definitions
 
-* `GridInternalRoute`: a listed route contained in one placed tile, indexed by its edge.
+* `GridInternalRoute`: the route of a listed arc between internal vertices of one tile.
+* `GridColumnArmRoute.joined`: a route that joins a column stub to a wall arm.
 
 ## Main results
 
@@ -747,7 +748,7 @@ private theorem GridInternalRoute.contact_columnArm {F : Formula n}
     exact ⟨q, point, endArc, Or.inl endArm⟩
 
 /-- The oriented route of a column stub joined at its wall point to a clause or relay arm. -/
-def GridColumnArmRoute.joined (F : Formula n) (r : Route) : Prop :=
+@[expose] def GridColumnArmRoute.joined (F : Formula n) (r : Route) : Prop :=
   ∃ a : ColumnArmJoin F, r = a.route
 
 private theorem gridDrawing_added_of_join (F : Formula n)
