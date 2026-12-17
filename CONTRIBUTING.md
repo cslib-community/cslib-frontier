@@ -616,7 +616,8 @@ The manuals' pages fall into three groups.
   the registry in the same change.
 - **Procedure pages** are updated only when a procedure or role changes: `manual/workflows/` and
   `README.md`, `canonical-spines.md`, `BUILD.md`, `COMMANDS.md`, `MAINTAINING.md` and
-  `AGENT_OPERATORS.md` in `manual/`.
+  `AGENT_OPERATORS.md` in `manual/` (`canonical-spines.md` is a non-exhaustive starting-point index
+  whose linked Lean files and docstrings remain authoritative if they move ahead).
   A PR that changes a build or validation command, a development or review procedure, or an agent
   role, delegation or handoff rule updates the page that describes it in the same change.
 - **Reference chapters** are frozen: `manual/index.md`, `manual/model-map.md` and every other page

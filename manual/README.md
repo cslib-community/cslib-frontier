@@ -34,11 +34,12 @@ resource bound: the encoding and cost convention are part of the theorem.
 
 ## Library map
 
-For live canonical definitions, starter tests, and registered `simp` / `scoped grind` sets, start
-with [Canonical spines](canonical-spines.md). The [reference chapters](index.md) and [model map](model-map.md) are frozen snapshots from
-November 2026. For current declarations, search the [API reference](https://www.cslib.io/cslib-frontier/search.html)
-or open the [Lean source](../CslibFrontier/). The [results inventory](../results/README.md) lists
-selected theorems and their sources. The [guide](https://www.cslib.io/cslib-frontier/guide/) walks
+For a starting-point index of canonical definitions, starter tests, and registered `simp` /
+`scoped grind` sets, see [Canonical spines](canonical-spines.md) (the Lean source and docstrings
+remain authoritative when they move ahead). The [reference chapters](index.md) and
+[model map](model-map.md) are frozen snapshots from November 2026. For current declarations, search
+the [API reference](https://www.cslib.io/cslib-frontier/search.html) or open the
+[Lean source](../CslibFrontier/). The [results inventory](../results/README.md) lists selected theorems and their sources. The [guide](https://www.cslib.io/cslib-frontier/guide/) walks
 through checked examples, and the [codebase views](https://www.cslib.io/cslib-frontier/viz/) show
 how the modules depend on each other and how the library has grown.
 
