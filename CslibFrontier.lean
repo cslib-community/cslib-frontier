@@ -6526,6 +6526,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.Majority
 public import CslibFrontier.Foundations.Order.BooleanSubalgebra
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL.BranchSucc
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.PSPACE
+public import CslibFrontier.Computability.Circuit.Arithmetic.PIT.ROABP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Kernel
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Source
