@@ -30,15 +30,17 @@ Run BEFORE `git push` / `gh pr create` to verify:
 Scope & limitations:
 - This source-only preflight complements — and never replaces — `lake build`, `lake lint`,
   `scripts/check.sh`, or full CI (`scripts/full_check.py`).
-- Unlike `scripts/check.sh --pre-push` / `scripts/full_check.py --advisory-only` (which run
-  `check_operator_manual.py`, `test_operator_manual.py`, `proof_copies.py`, `check_pr_names.py`,
-  and compiled-artifact advisories when fresh), this tool focuses on fast parallel source-only
-  blocking ratchets plus pre-push branch/title/body/identity/marker checks and `--json` output.
+- Unlike `scripts/check.sh --pre-push` (which runs `check_operator_manual.py`,
+  `test_operator_manual.py`, and `scripts/full_check.py --advisory-only` — including
+  `proof_copies.py`, `check_pr_names.py`, and compiled-artifact advisories when fresh), this tool
+  focuses on fast parallel source-only blocking ratchets plus pre-push
+  branch/title/body/identity/marker checks and `--json` output.
   CI `source-checks` also runs `check_timem.py`, `check_hardness_assumptions.py`,
   `check_reduction_witnesses.py`, `check_docs.py`, and whole-repo `check_hygiene.py`.
 - `--root` executes scripts under `<root>/scripts/`; point `--root` only at trusted checkouts.
 
-Exit codes: 0 when all blocking checks pass, 1 when any blocking check fails, 2 on usage/git error.
+Exit codes: 0 when no check fails, 1 when any check fails (including non-zero exit or timeout of
+an advisory checker), 2 on usage/git/operational error.
 """
 
 from __future__ import annotations
@@ -167,7 +169,7 @@ BOILERPLATE_HEADING_RE = re.compile(
     re.I,
 )
 QUALITY_PASS_HEADING_RE = re.compile(
-    r"^(?:#{1,6}\s+)?(?:\*\*|`)?Quality\s+pass(?:\s*\([^)]*\))?:?(?:\*\*|`)?\s*$",
+    r"^(?:#{1,6}\s+)?(?:\*\*|`)?Quality\s+pass(?:\s*\([^)]*\))?(?:\*\*|`)?:?(?:\*\*|`)?\s*$",
     re.I,
 )
 
@@ -281,11 +283,15 @@ def _resolve_commit(root: Path, ref: str, *, label: str) -> str:
     return res.stdout.strip()
 
 
-def resolve_merge_base(root: Path, base_ref: str, head_ref: str = "HEAD") -> str:
-    base_sha = _resolve_commit(root, base_ref, label="base ref")
-    head_sha = _resolve_commit(root, head_ref, label="head ref")
-    mb = _git(root, "merge-base", base_sha, head_sha)
-    return mb.stdout.strip() if mb.returncode == 0 and mb.stdout.strip() else base_sha
+def _is_regular_file_in_root(root: Path, rel: str) -> bool:
+    """Return True iff `root / rel` is a non-symlink regular file resolving inside `root`."""
+    p = root / rel
+    try:
+        if p.is_symlink() or not p.is_file():
+            return False
+        return p.resolve().is_relative_to(root.resolve())
+    except OSError:
+        return False
 
 
 def _read_snapshot_text(root: Path, snap: DiffSnapshot, rel: str) -> str | None:
@@ -296,9 +302,9 @@ def _read_snapshot_text(root: Path, snap: DiffSnapshot, rel: str) -> str | None:
         if proc.returncode != 0:
             return None
         return proc.stdout.replace("\r\n", "\n").replace("\r", "\n")
-    p = root / rel
-    if not p.is_file():
+    if not _is_regular_file_in_root(root, rel):
         return None
+    p = root / rel
     try:
         text = p.read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -312,8 +318,20 @@ def collect_diff_snapshot(
     """Gather commits, changed files, working-tree status, and unified diff against `base_ref`."""
     if not root.is_dir():
         raise PreflightError(f"--root is not a directory: {root}")
+    top_proc = _git(root, "rev-parse", "--show-toplevel")
+    if top_proc.returncode != 0 or not top_proc.stdout.strip():
+        raise PreflightError(f"--root is not inside a git repository: {root}")
+    toplevel = Path(top_proc.stdout.strip()).resolve()
+    if toplevel != root.resolve():
+        raise PreflightError(
+            f"--root must be the git repository top-level ({toplevel}), got {root}"
+        )
+    if not base_ref.strip():
+        raise PreflightError("--base must not be empty")
+    if head_ref is not None and not head_ref.strip():
+        raise PreflightError("--head must not be empty")
 
-    target_head = head_ref or "HEAD"
+    target_head = head_ref if head_ref is not None else "HEAD"
     base_sha = _resolve_commit(root, base_ref, label="base ref")
     head_sha = _resolve_commit(root, target_head, label="head ref")
     mb_proc = _git(root, "merge-base", base_sha, head_sha)
@@ -336,6 +354,7 @@ def collect_diff_snapshot(
     log_proc = _git(
         root,
         "log",
+        "--no-show-signature",
         "--format=%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%s%x1e",
         f"{mb}..{head_sha}",
     )
@@ -346,13 +365,15 @@ def collect_diff_snapshot(
         rec = raw_rec.strip("\r\n")
         if not rec:
             continue
-        parts = rec.split("\x1f")
+        parts = rec.split("\x1f", 5)
         if len(parts) == 6:
             commits.append(CommitInfo(*parts))
 
     ns_args = [
         "-c", "core.quotepath=false",
-        "diff", "--no-ext-diff", "--no-renames", "--name-status", "-z", mb,
+        "-c", "color.ui=false",
+        "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames",
+        "--name-status", "-z", mb,
     ]
     if head_ref is not None:
         ns_args.append(head_sha)
@@ -389,10 +410,13 @@ def collect_diff_snapshot(
 
     diff_args = [
         "-c", "core.quotepath=false",
+        "-c", "color.ui=false",
         "-c", "diff.mnemonicPrefix=false",
         "-c", "diff.noprefix=false",
         "diff",
+        "--no-color",
         "--no-ext-diff",
+        "--no-textconv",
         "--no-renames",
         "--src-prefix=a/",
         "--dst-prefix=b/",
@@ -426,10 +450,9 @@ def _searchable_diff_corpus(root: Path, snap: DiffSnapshot) -> str:
     """Build combined searchable text from changed file paths, unified diff, and untracked files."""
     parts = ["\n".join(snap.all_changed), snap.diff_text]
     for rel in snap.untracked:
-        p = root / rel
-        if p.is_file():
+        if _is_regular_file_in_root(root, rel):
             try:
-                parts.append(p.read_text(encoding="utf-8", errors="replace"))
+                parts.append((root / rel).read_text(encoding="utf-8", errors="replace"))
             except OSError:
                 pass
     return "\n".join(parts)
@@ -619,13 +642,13 @@ def _strip_boilerplate_sections(body: str) -> str:
             heading_text = atx.group(2).strip()
             if skip_level is not None and level <= skip_level:
                 skip_level = None
-            if (
+            if skip_level is None and (
                 BOILERPLATE_HEADING_RE.match(heading_text)
                 or QUALITY_PASS_HEADING_RE.match(line)
             ):
                 skip_level = level
                 continue
-        elif QUALITY_PASS_HEADING_RE.match(line):
+        elif skip_level is None and QUALITY_PASS_HEADING_RE.match(line):
             # Standalone `Quality pass:` runs until the next ATX heading (or EOF).
             skip_level = 7
             continue
@@ -670,21 +693,30 @@ def check_body_alignment(
     ref_files: list[str] = []
     for match in REPO_PATH_RE.finditer(prose):
         path = match.group(1)
-        if _is_excluded_boilerplate_file(path, touches_scripts=touches_scripts):
+        if not _file_matches_changed(path, changed) and _is_excluded_boilerplate_file(
+            path, touches_scripts=touches_scripts
+        ):
             continue
         if path not in ref_files:
             ref_files.append(path)
+
+    for rel in changed:
+        if "/" not in rel and rel not in ref_files:
+            if re.search(rf"(?<![A-Za-z0-9_./-]){re.escape(rel)}(?![A-Za-z0-9_/-])", prose):
+                ref_files.append(rel)
 
     ref_symbols: list[str] = []
     for tok in cpn.extract_tokens(prose):
         file_m = _ANY_BASENAME_FILE_RE.fullmatch(tok)
         if file_m is not None:
             ext = file_m.group("ext").lower()
-            if ext in _TRACKED_BASENAME_SUFFIXES and not _is_excluded_boilerplate_file(
-                tok, touches_scripts=touches_scripts
+            if any(Path(existing).name == tok for existing in ref_files):
+                continue
+            if _file_matches_changed(tok, changed) or (
+                ext in _TRACKED_BASENAME_SUFFIXES
+                and not _is_excluded_boilerplate_file(tok, touches_scripts=touches_scripts)
             ):
-                if tok not in ref_files:
-                    ref_files.append(tok)
+                ref_files.append(tok)
             continue
         if _is_candidate_symbol(tok):
             ref_symbols.append(tok)
@@ -960,7 +992,7 @@ def _count_added_lean_lines(diff_text: str, root: Path, untracked: tuple[str, ..
     added_by_file = _added_line_numbers_by_file(diff_text)
     total = sum(len(lines) for rel, lines in added_by_file.items() if rel.endswith(".lean"))
     for rel in untracked:
-        if rel.endswith(".lean") and (root / rel).is_file():
+        if rel.endswith(".lean") and _is_regular_file_in_root(root, rel):
             try:
                 text = (root / rel).read_text(encoding="utf-8", errors="replace")
                 total += len(text.splitlines())
@@ -1086,6 +1118,9 @@ def _validate_identity(
         issues.append(f"{label}: invalid email `{em}`")
         return issues
     local, domain = em_low.split("@", 1)
+    if "" in domain.split("."):
+        issues.append(f"{label}: invalid email `{em}`")
+        return issues
     if local == "root" or _is_disallowed_domain(domain):
         issues.append(f"{label}: local/placeholder/internal email `{em}`")
     if require_noreply:
@@ -1142,11 +1177,12 @@ def check_identity_hygiene(
             details=tuple(issues),
         )
     checked = len(snap.commits)
-    detail_label = (
-        f"verified {checked} commit(s)"
-        if checked > 0
-        else "verified git config user identity"
-    )
+    if checked > 0:
+        detail_label = f"verified {checked} commit(s)"
+    elif snap.head_ref is not None:
+        detail_label = "0 commits in range"
+    else:
+        detail_label = "verified git config user identity"
     return CheckResult(
         name="identity-hygiene",
         status="PASS",
@@ -1169,10 +1205,9 @@ def check_conflict_and_forbidden_markers(root: Path, snap: DiffSnapshot) -> Chec
     findings: list[str] = []
     added_lines = _added_line_numbers_by_file(snap.diff_text)
     for rel in snap.untracked:
-        p = root / rel
-        if p.is_file():
+        if _is_regular_file_in_root(root, rel):
             try:
-                text = p.read_text(encoding="utf-8", errors="replace")
+                text = (root / rel).read_text(encoding="utf-8", errors="replace")
                 count = len(text.splitlines())
                 added_lines[rel] = set(range(1, count + 1))
             except OSError:
@@ -1281,7 +1316,7 @@ def plan_repo_checks(
         for p in present
         if (p.startswith("CslibFrontier/") or p.startswith("CslibFrontierTests/"))
         and p.endswith(".lean")
-        and (is_commit_mode or (root / p).is_file())
+        and (is_commit_mode or _is_regular_file_in_root(root, p))
     ]
     added_lean_hygiene = [
         p
@@ -1415,7 +1450,20 @@ def _advisory_has_findings(name: str, output: str) -> bool:
     return False
 
 
-def _first_meaningful_line(stdout: str, stderr: str) -> str:
+def _extract_json_errors(stdout: str) -> list[str]:
+    stripped = stdout.strip()
+    if not stripped.startswith("{"):
+        return []
+    try:
+        obj = json.loads(stripped)
+    except json.JSONDecodeError:
+        return []
+    if isinstance(obj, dict) and isinstance(obj.get("errors"), list):
+        return [str(e) for e in obj["errors"] if str(e).strip()]
+    return []
+
+
+def _first_meaningful_line(stdout: str, stderr: str, *, fallback: str = "ok") -> str:
     stripped_out = stdout.strip()
     if not stderr.strip() and stripped_out.startswith("{"):
         try:
@@ -1433,7 +1481,7 @@ def _first_meaningful_line(stdout: str, stderr: str) -> str:
             if not s or s in ("{", "}") or s.startswith("### "):
                 continue
             return s[:140]
-    return "ok"
+    return fallback
 
 
 def _advisory_summary_line(name: str, stdout: str) -> str:
@@ -1486,12 +1534,21 @@ def _run_repo_check(root: Path, spec: RepoCheckSpec) -> CheckResult:
     combined = (proc.stdout + ("\n" + proc.stderr if proc.stderr else "")).strip()
     detail_lines = tuple(line for line in combined.splitlines()[:20] if line.strip())
     if proc.returncode != 0:
+        json_errors = _extract_json_errors(proc.stdout)
+        fail_details = tuple(json_errors[:20]) if json_errors else detail_lines
+        fail_summary = (
+            json_errors[0][:140]
+            if json_errors
+            else _first_meaningful_line(
+                proc.stdout, proc.stderr, fallback=f"exited with status {proc.returncode}"
+            )
+        )
         return CheckResult(
             name=spec.name,
             status="FAIL",
             duration_s=dt,
-            summary=_first_meaningful_line(proc.stdout, proc.stderr),
-            details=detail_lines,
+            summary=fail_summary,
+            details=fail_details,
             advisory=spec.advisory,
         )
     if spec.advisory and _advisory_has_findings(spec.name, combined):

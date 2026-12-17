@@ -849,6 +849,198 @@ class RepoCheckPlanningAndRenderingTests(unittest.TestCase):
         help_text = pf.build_parser().format_help()
         self.assertIn("lake build", help_text)
         self.assertIn("lake lint", help_text)
+        self.assertFalse(hasattr(pf, "resolve_merge_base"))
+
+    def test_json_errors_and_silent_failure_reporting(self) -> None:
+        json_spec = pf.RepoCheckSpec(
+            name="operator-manual",
+            cmd=(
+                sys.executable,
+                "-c",
+                'import json, sys; '
+                'print(json.dumps({"status": "fail", "excerpts": list(range(30)), '
+                '"errors": ["Broken anchor #L99"]})); sys.exit(1)',
+            ),
+        )
+        res_json = pf._run_repo_check(ROOT, json_spec)
+        self.assertEqual(res_json.status, "FAIL")
+        self.assertIn("Broken anchor #L99", res_json.summary)
+        self.assertIn("Broken anchor #L99", res_json.details)
+
+        silent_spec = pf.RepoCheckSpec(
+            name="silent-fail",
+            cmd=(sys.executable, "-c", "import sys; sys.exit(3)"),
+        )
+        res_silent = pf._run_repo_check(ROOT, silent_spec)
+        self.assertEqual(res_silent.status, "FAIL")
+        self.assertEqual(res_silent.summary, "exited with status 3")
+
+
+class RoundTwoRegressionTests(TempRepoTestCase):
+    def test_diff_parsing_under_color_always_configs(self) -> None:
+        self._git("config", "color.diff", "always")
+        self._git("config", "color.ui", "always")
+        self._git("checkout", "-b", "feat/colored-diff")
+        self._write(
+            "CslibFrontier/BadColor.lean",
+            "module\npublic section\ntheorem bad : True := by sorry\nend\n",
+        )
+        self._write(
+            "notes.md",
+            "<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> main\n",
+        )
+        self._commit("feat: colored diff regression")
+        snap = pf.collect_diff_snapshot(self.repo, "main")
+        self.assertGreater(pf._count_added_lean_lines(snap.diff_text, self.repo, ()), 0)
+        rc, payload = self._run_cli()
+        self.assertEqual(rc, 1, json.dumps(payload, indent=2))
+        m = self._check_map(payload)["conflict-and-forbidden-markers"]
+        self.assertEqual(m["status"], "FAIL")
+        joined = "\n".join(m["details"])
+        self.assertIn("sorry", joined)
+        self.assertIn("conflict marker", joined)
+
+    def test_working_tree_symlinks_outside_root_are_ignored(self) -> None:
+        ext = Path(self._tmp.name) / "outside_secret.lean"
+        ext.write_text(
+            "<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> main\n"
+            "theorem leak : True := by sorry\n",
+            encoding="utf-8",
+        )
+        self._git("checkout", "-b", "feat/symlinks")
+        tracked_link = self.repo / "CslibFrontier" / "TrackedLink.lean"
+        tracked_link.parent.mkdir(parents=True, exist_ok=True)
+        os.symlink(ext, tracked_link)
+        self._commit("chore: add tracked symlink")
+        untracked_link = self.repo / "CslibFrontier" / "UntrackedLink.lean"
+        os.symlink(ext, untracked_link)
+
+        snap = pf.collect_diff_snapshot(self.repo, "main")
+        corpus = pf._searchable_diff_corpus(self.repo, snap)
+        self.assertNotIn("theorem leak", corpus)
+        self.assertEqual(
+            pf._count_added_lean_lines(snap.diff_text, self.repo, snap.untracked), 1
+        )
+        markers = pf.check_conflict_and_forbidden_markers(self.repo, snap)
+        self.assertEqual(markers.status, "PASS", markers)
+
+        specs = {s.name: s for s in pf.plan_repo_checks(self.repo, snap)}
+        self.assertNotIn("hygiene-changed", specs)
+
+    def test_changed_doc_and_config_files_retained_and_basenames_deduplicated(self) -> None:
+        cases = (
+            ("policy/review.md", "policy/review.md"),
+            ("CslibFrontierTests/Axioms.lean", "CslibFrontierTests/Axioms.lean"),
+            ("ROADMAP.md", "ROADMAP.md"),
+            ("lakefile.toml", "lakefile.toml"),
+        )
+        for idx, (rel, mention) in enumerate(cases):
+            self._git("checkout", "main")
+            self._git("checkout", "-b", f"doc/changed-{idx}")
+            self._write(
+                rel,
+                "See CslibFrontier/Crypto/A.lean and CslibFrontier/Crypto/B.lean.\n",
+            )
+            self._commit(f"doc: update {rel}")
+            body = self._write(
+                f"../body_{idx}.md",
+                f"Updates `{mention}` to reference `CslibFrontier/Crypto/A.lean` "
+                f"and `CslibFrontier/Crypto/B.lean`.\n",
+            )
+            rc, payload = self._run_cli("--body-file", str(body))
+            self.assertEqual(rc, 0, f"{rel}: {json.dumps(payload, indent=2)}")
+            align = self._check_map(payload)["body-diff-alignment"]
+            self.assertEqual(align["status"], "PASS", f"{rel}: {align}")
+
+        # Citing one absent file by both full path and bare basename must not double-count.
+        self._git("checkout", "main")
+        self._git("checkout", "-b", "feat/dedup-basename")
+        self._write("scripts/ok.py", "x = 1\n")
+        self._commit("chore(scripts): add ok")
+        dup_body = self._write(
+            "../dup_body.md",
+            "Mentions `CslibFrontier/Crypto/Absent.lean` (`Absent.lean`).\n",
+        )
+        rc_dup, payload_dup = self._run_cli("--body-file", str(dup_body))
+        self.assertEqual(rc_dup, 0, json.dumps(payload_dup, indent=2))
+        align_dup = self._check_map(payload_dup)["body-diff-alignment"]
+        self.assertEqual(align_dup["status"], "WARN", align_dup)
+        self.assertIn("0/1 referenced files", align_dup["summary"])
+
+    def test_non_toplevel_root_and_empty_head_exit_2(self) -> None:
+        self._git("checkout", "-b", "feat/subdir-check")
+        self._write(
+            "CslibFrontier/Bad.lean",
+            "module\npublic section\ntheorem bad : True := by sorry\nend\n",
+        )
+        subdir = self.repo / "sub"
+        subdir.mkdir()
+        (subdir / "keep.txt").write_text("hi\n", encoding="utf-8")
+        self._commit("feat: bad lean + sub")
+
+        proc_sub = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(SCRIPT),
+                "--root",
+                str(subdir),
+                "--base",
+                "main",
+                "--skip-repo-checks",
+                "--json",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(proc_sub.returncode, 2)
+        self.assertIn("pr_preflight: error:", proc_sub.stderr)
+
+        proc_empty_head = self._run_raw_cli("--head", "")
+        self.assertEqual(proc_empty_head.returncode, 2)
+        self.assertIn("pr_preflight: error:", proc_empty_head.stderr)
+
+    def test_nested_qpass_stripping_trailing_dot_email_and_us_in_subject(self) -> None:
+        body = (
+            "## Summary\n\nAdds `foo_bar`.\n\n"
+            "## Validation\n\n"
+            "Quality pass:\n\n"
+            "### Nested Validation Subsection\n\n"
+            "Mentions `never_in_diff_sym`.\n\n"
+            "**Quality pass**:\n"
+            "- Q1: mentions `also_ignored_sym`.\n"
+        )
+        stripped = pf._strip_boilerplate_sections(body)
+        self.assertIn("foo_bar", stripped)
+        self.assertNotIn("never_in_diff_sym", stripped)
+        self.assertNotIn("also_ignored_sym", stripped)
+
+        for bad_dot in (
+            "alice@example.com.",
+            "alice@host.internal.",
+            "alice@a..b",
+            "alice@.example.org",
+        ):
+            self.assertTrue(
+                pf._validate_identity("test", "Alice", bad_dot, require_noreply=False),
+                f"expected failure for malformed domain {bad_dot}",
+            )
+
+        self._git("checkout", "-b", "feat/us-subject")
+        self._write("scripts/us.py", "x = 1\n")
+        self._commit(
+            "chore: subject\x1fwith unit separator",
+            name="Dev",
+            email="dev@localhost.local",
+        )
+        rc, payload = self._run_cli()
+        self.assertEqual(rc, 1)
+        self.assertEqual(self._check_map(payload)["identity-hygiene"]["status"], "FAIL")
+
+        # 0-commit --head identity check must not claim it verified git config.
+        snap_zero = pf.collect_diff_snapshot(self.repo, "main", head_ref="main")
+        id_res = pf.check_identity_hygiene(self.repo, snap_zero)
+        self.assertNotIn("git config", id_res.summary)
 
 
 if __name__ == "__main__":
