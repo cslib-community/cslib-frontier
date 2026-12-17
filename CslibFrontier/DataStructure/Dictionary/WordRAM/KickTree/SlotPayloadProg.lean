@@ -58,6 +58,8 @@ assuming a specific layout constructor (deferred to `#5186` layout assembly).
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.readSlotEKGenProg_framedTriple`,
   `checkSlotMatchGenProg_framedTriple`: read-only `Memory.FramedTriple` specifications (`∅` frame,
   `Memory.charge ≤ 32`) matching `slotRecordAt` for all `slot : ℕ`.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.clientResult_readSlotEKGenProg_bounds`:
+  field-width bounds on `res.ek` whenever `readSlotEKGenProg` returns `res.found ≠ 0`.
 
 ## References
 
@@ -587,6 +589,37 @@ private theorem readSlotZ1SubProg_framedTriple {w : ℕ} {pcx : SlotPayloadCtx} 
     dsimp only [SlotReadOut.ofRecord]
     framed_triple
 
+private theorem clientResult_readSlotZ1Sub_bounds (d : SlotSubInput) (s : Memory.State)
+    (hfound : ((Memory.spec 0).clientResult s (readSlotZ1SubProg d)).found ≠ 0) :
+    0 < d.pcx.dims.cPerFac ∧
+    ((Memory.spec 0).clientResult s (readSlotZ1SubProg d)).ek.fac * d.pcx.dims.cPerFac +
+      ((Memory.spec 0).clientResult s (readSlotZ1SubProg d)).ek.cLocal < d.pcx.rc.numCubbies ∧
+    ((Memory.spec 0).clientResult s (readSlotZ1SubProg d)).ek.cLocal < d.pcx.dims.cPerFac ∧
+    ((Memory.spec 0).clientResult s (readSlotZ1SubProg d)).ek.bWrap = d.bWrap ∧
+    ((Memory.spec 0).clientResult s (readSlotZ1SubProg d)).ek.sPref < 2 ^ (6 * d.pcx.rc.ell) ∧
+    ((Memory.spec 0).clientResult s (readSlotZ1SubProg d)).ek.quot = d.quot := by
+  unfold readSlotZ1SubProg at hfound ⊢
+  dsimp only at hfound ⊢
+  simp only [pure_bind] at hfound ⊢
+  split_ifs at hfound ⊢ with hcPF _ hz1
+  · have hfc : d.idx >>> (6 * d.pcx.rc.ell) < d.pcx.rc.numCubbies := by
+      rw [Nat.one_shiftLeft] at hz1
+      rw [Nat.shiftRight_eq_div_pow]
+      exact Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
+    rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind,
+      StateTransitionSpec.clientResult_bind] at hfound ⊢
+    split_ifs at hfound ⊢ with hco
+    · rw [StateTransitionSpec.clientResult_bind] at hfound ⊢
+      split_ifs at hfound ⊢
+      all_goals rw [StateTransitionSpec.clientResult_pure] at hfound ⊢
+      all_goals
+        refine ⟨hcPF, ?_, Nat.mod_lt _ hcPF, rfl, ?_, rfl⟩
+        · simpa only [Nat.div_add_mod'] using hfc
+        · rw [Nat.one_shiftLeft]
+          exact Nat.and_two_pow_sub_one_lt _ _
+    · exact absurd rfl hfound
+  all_goals exact absurd rfl hfound
+
 attribute [irreducible] readSlotZ1SubProg
 
 private def readSlotZ2SubProg (d : SlotSubInput) : Memory.Prog SlotReadOut := do
@@ -694,6 +727,29 @@ private theorem readSlotZ2SubProg_framedTriple {w : ℕ} {pcx : SlotPayloadCtx}
     framed_triple
   · simp only [hfc, ↓reduceIte, SlotReadOut.ofRecord]
     framed_triple
+
+private theorem clientResult_readSlotZ2Sub_bounds (d : SlotSubInput) (s : Memory.State)
+    (hfound : ((Memory.spec 0).clientResult s (readSlotZ2SubProg d)).found ≠ 0) :
+    0 < d.pcx.dims.cPerFac ∧
+    ((Memory.spec 0).clientResult s (readSlotZ2SubProg d)).ek.fac * d.pcx.dims.cPerFac +
+      ((Memory.spec 0).clientResult s (readSlotZ2SubProg d)).ek.cLocal < d.pcx.rc.numCubbies ∧
+    ((Memory.spec 0).clientResult s (readSlotZ2SubProg d)).ek.cLocal < d.pcx.dims.cPerFac ∧
+    ((Memory.spec 0).clientResult s (readSlotZ2SubProg d)).ek.bWrap = d.bWrap ∧
+    ((Memory.spec 0).clientResult s (readSlotZ2SubProg d)).ek.sPref < 2 ^ (6 * d.pcx.rc.ell) ∧
+    ((Memory.spec 0).clientResult s (readSlotZ2SubProg d)).ek.quot = d.quot := by
+  unfold readSlotZ2SubProg at hfound ⊢
+  simp only [pure_bind] at hfound ⊢
+  split_ifs at hfound ⊢ with hcPF _ _ _
+  any_goals exact absurd rfl hfound
+  rw [StateTransitionSpec.clientResult_bind] at hfound ⊢
+  split_ifs at hfound ⊢ with hfc
+  · rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure] at hfound ⊢
+    refine ⟨hcPF, ?_, Nat.mod_lt _ hcPF, rfl, ?_, rfl⟩
+    · simpa only [Nat.div_add_mod'] using hfc
+    · dsimp only [readPackedGenProg]
+      rw [clientResult_readPackedProg]
+      exact BitPackedArray.readPacked_lt _ _ _ _ _
+  · exact absurd rfl hfound
 
 attribute [irreducible] readSlotZ2SubProg
 
@@ -851,6 +907,45 @@ theorem readSlotEKGenProg_framedTriple {w : ℕ} {pcx : SlotPayloadCtx} {k : ℕ
     simp only [pure_bind, ite_eq_right hslot]
     framed_triple
     exact ⟨rfl, rfl, Nat.two_pow_pos _⟩
+
+/-- When `readSlotEKGenProg (pcx, slot)` reports `found ≠ 0`, the returned `EncodedKey` fields
+are bounded by `pcx.dims.cPerFac`, `pcx.rc.numCubbies`, `2`, `2 ^ (6 * pcx.rc.ell)`, and
+`2 ^ pcx.arrs.quotBits`. -/
+theorem clientResult_readSlotEKGenProg_bounds {pcx : SlotPayloadCtx} {slot : ℕ}
+    {s : Memory.State}
+    (hfound : ((Memory.spec 0).clientResult s (readSlotEKGenProg (pcx, slot))).found ≠ 0) :
+    0 < pcx.dims.cPerFac ∧
+    ((Memory.spec 0).clientResult s (readSlotEKGenProg (pcx, slot))).ek.fac * pcx.dims.cPerFac +
+      ((Memory.spec 0).clientResult s (readSlotEKGenProg (pcx, slot))).ek.cLocal <
+      pcx.rc.numCubbies ∧
+    ((Memory.spec 0).clientResult s (readSlotEKGenProg (pcx, slot))).ek.cLocal <
+      pcx.dims.cPerFac ∧
+    ((Memory.spec 0).clientResult s (readSlotEKGenProg (pcx, slot))).ek.bWrap < 2 ∧
+    ((Memory.spec 0).clientResult s (readSlotEKGenProg (pcx, slot))).ek.sPref <
+      2 ^ (6 * pcx.rc.ell) ∧
+    ((Memory.spec 0).clientResult s (readSlotEKGenProg (pcx, slot))).ek.quot <
+      2 ^ pcx.arrs.quotBits := by
+  unfold readSlotEKGenProg at hfound ⊢
+  simp only [pure_bind] at hfound ⊢
+  split_ifs at hfound ⊢
+  any_goals exact absurd rfl hfound
+  all_goals
+    rw [StateTransitionSpec.clientResult_bind] at hfound ⊢
+    split_ifs at hfound ⊢
+  any_goals exact absurd rfl hfound
+  all_goals
+    rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind,
+      StateTransitionSpec.clientResult_bind] at hfound ⊢
+  · obtain ⟨h0, h1, h2, h3, h4, h5⟩ := clientResult_readSlotZ1Sub_bounds _ _ hfound
+    dsimp only [readPackedGenProg] at h3 h5 ⊢
+    rw [h3, h5, clientResult_readPackedProg, clientResult_readPackedProg]
+    exact ⟨h0, h1, h2, (BitPackedArray.readPacked_lt _ _ _ _ _).trans_eq (pow_one 2),
+      h4, BitPackedArray.readPacked_lt _ _ _ _ _⟩
+  · obtain ⟨h0, h1, h2, h3, h4, h5⟩ := clientResult_readSlotZ2Sub_bounds _ _ hfound
+    dsimp only [readPackedGenProg] at h3 h5 ⊢
+    rw [h3, h5, clientResult_readPackedProg, clientResult_readPackedProg]
+    exact ⟨h0, h1, h2, (BitPackedArray.readPacked_lt _ _ _ _ _).trans_eq (pow_one 2),
+      h4, BitPackedArray.readPacked_lt _ _ _ _ _⟩
 
 attribute [irreducible] readSlotEKGenProg
 
