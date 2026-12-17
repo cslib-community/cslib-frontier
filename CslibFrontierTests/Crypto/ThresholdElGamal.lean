@@ -18,7 +18,6 @@ import CslibFrontier.Crypto.Protocols.Threshold.BLS
 import CslibFrontier.Crypto.Protocols.Threshold.BLSSecurity
 import CslibFrontier.Crypto.Protocols.ThresholdPRF
 import CslibFrontier.Crypto.Protocols.ThresholdPRF.Concrete
-import CslibFrontier.Crypto.Protocols.ThresholdPRF.Security
 import CslibFrontier.Crypto.Protocols.ThresholdRSA
 import CslibFrontier.Init
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm -- shake: keep
