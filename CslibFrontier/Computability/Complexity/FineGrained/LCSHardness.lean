@@ -38,12 +38,13 @@ import Mathlib.Tactic.Ring
 # Orthogonal vectors hardness of Longest Common Subsequence over `Fin 6`
 
 Formalizes the fixed 6-symbol LCS decision problem `Cslib.Complexity.LCSFin6`, its binary encoding
-`encLCSFin6` (declared via `enc_structure`), a linear-time `MultiTapeTM` `ComputableInO` bound for
+`encLCSFin6` (declared via `enc_structure`), a linear-time `MultiTapeTM` `ComputableInOWithOutput`
+bound for
 `ovToLCS` atop `CslibFrontier/Computability/Complexity/FineGrained/OVToLCS.lean` (inspired by
 [AbboudBackursWilliams2015] and [BringmannKunnemann2015], over the constant 6-symbol alphabet
 `Fin 6`), and the resulting unconditional reduction and conditional `OVH` lower bounds (paralleling
 `CslibFrontier/Computability/Complexity/FineGrained/Diameter.lean` with native `MultiTapeTM` /
-`ComputableInO` bounds).
+`ComputableInOWithOutput` bounds).
 
 ## Main definitions
 
@@ -55,10 +56,11 @@ Formalizes the fixed 6-symbol LCS decision problem `Cslib.Complexity.LCSFin6`, i
 ## Main results
 
 * `Cslib.Complexity.length_encLCSFin6_ovToLCS_le`:
-  `(encLCSFin6 (ovToLCS p)).length ≤ 3370 * (|p.1| + |p.2|) * (OV.dim p + 1) + 3`.
-* `Cslib.Complexity.OV.computableInO_ovToLCS`: a `MultiTapeTM` `ComputableInO` bound for `ovToLCS`
-  with linear time `O((|p.1| + |p.2|) * (OV.dim p + 1))` and linear charged workspace
-  `O((|p.1| + |p.2|) * (OV.dim p + 1))`.
+  `(encLCSFin6 (ovToLCS p)).length ≤ 3370 * (|p.left| + |p.right|) * (OV.dim p + 1) + 3`.
+* `Cslib.Complexity.OV.computableInO_ovToLCS`: a `MultiTapeTM` `ComputableInOWithOutput` bound for
+  `ovToLCS`
+  with linear time `O((|p.left| + |p.right|) * (OV.dim p + 1))` and linear charged workspace
+  `O((|p.left| + |p.right|) * (OV.dim p + 1))`.
   (Remark: on ragged instances `A = [[]]^m, B = [[true]^m]`, `|encOV p| = 4m + 2` while
   `|(ovToLCS p).fst| = 69m² + 29m - 9 = Θ(|encOV p|²)`, so `O(|encOV p| polylog |encOV p|)` is
   false over arbitrary ragged inputs; on uniform-dimension inputs, `N * (d + 1) ≤ |encOV p|`.)
@@ -105,7 +107,7 @@ theorem mem_LCSFin6_iff (inst : LCSInstance (Fin 6)) :
     inst ∈ LCSFin6 ↔ inst.target ≤ lcsLength inst.fst inst.snd :=
   Iff.rfl
 
-theorem ovToLCS_mem_LCSFin6_iff (p : List (List Bool) × List (List Bool)) :
+theorem ovToLCS_mem_LCSFin6_iff (p : OVInstance) :
     ovToLCS p ∈ LCSFin6 ↔ p ∈ OV :=
   ovToLCS_lcsLength_iff p
 
@@ -141,16 +143,17 @@ private theorem two_le_length_encLCSFin6 (inst : LCSInstance (Fin 6)) :
   rw [length_encLCSFin6_eq]; omega
 
 /-- Linear encoded-length bound on `ovToLCS`:
-`(encLCSFin6 (ovToLCS p)).length ≤ 3370 * (|p.1| + |p.2|) * (OV.dim p + 1) + 3`. -/
-theorem length_encLCSFin6_ovToLCS_le (p : List (List Bool) × List (List Bool)) :
-    (encLCSFin6 (ovToLCS p)).length ≤ 3370 * (p.1.length + p.2.length) * (OV.dim p + 1) + 3 := by
-  by_cases hemp : p.1 = [] ∨ p.2 = []
+`(encLCSFin6 (ovToLCS p)).length ≤ 3370 * (|p.left| + |p.right|) * (OV.dim p + 1) + 3`. -/
+theorem length_encLCSFin6_ovToLCS_le (p : OVInstance) :
+    (encLCSFin6 (ovToLCS p)).length ≤
+      3370 * (p.left.length + p.right.length) * (OV.dim p + 1) + 3 := by
+  by_cases hemp : p.left = [] ∨ p.right = []
   · rw [ovToLCS_of_empty hemp, length_encLCSFin6_eq]
     have h1 : (1 : ℕ).size = 1 := by decide
     enc_len [h1]
   · rw [not_or] at hemp
     rw [length_encLCSFin6_eq]
-    set M := (p.1.length + p.2.length) * (OV.dim p + 1)
+    set M := (p.left.length + p.right.length) * (OV.dim p + 1)
     have hX : (encList (encFinEnum (Fin 6)) (ovToLCS p).fst).length ≤ 759 * M := by
       have h0 : (ovToLCS p).fst.length ≤ 69 * M := by
         simpa only [M, Nat.mul_assoc] using ovToLCS_fst_length_le p
@@ -161,7 +164,7 @@ theorem length_encLCSFin6_ovToLCS_le (p : List (List Bool) × List (List Bool)) 
       exact (length_encList_fin6_le _).trans (by omega)
     have hT : (ovToLCS p).target ≤ 48 * M + 1 := by
       rw [ovToLCS_target_of_nonempty hemp.1 hemp.2]
-      set nA := p.1.length; set nB := p.2.length; set d := OV.dim p
+      set nA := p.left.length; set nB := p.right.length; set d := OV.dim p
       have h1 : (2 * nA + nB - 1) * (14 * d + 9) ≤ (2 * (nA + nB)) * (14 * d + 9) :=
         Nat.mul_le_mul_right _ (by omega)
       have h2 : nA * (14 * d + 9) ≤ (nA + nB) * (14 * d + 9) :=
@@ -171,7 +174,7 @@ theorem length_encLCSFin6_ovToLCS_le (p : List (List Bool) × List (List Bool)) 
       have hM : M = (nA + nB) * (d + 1) := rfl
       nlinarith
     have hTs : (ovToLCS p).target.size ≤ 48 * M + 1 := (Nat.size_le_self _).trans hT
-    have hM_eq : 3370 * (p.1.length + p.2.length) * (OV.dim p + 1) + 3 = 3370 * M + 3 := by
+    have hM_eq : 3370 * (p.left.length + p.right.length) * (OV.dim p + 1) + 3 = 3370 * M + 3 := by
       simp only [M, Nat.mul_assoc]
     omega
 
@@ -182,15 +185,16 @@ namespace OV
 private abbrev encF6 : Fin 6 ↪ List Bool := encFinEnum (Fin 6)
 
 /-- Shared wrapper lifting a 1-state `ZipTransducer` over `(encUnary, encUnary)` to linear
-`ComputableInO` (`O(a + b)` time and workspace), avoiding proof duplication across `sub` and `max`.
+`ComputableInOWithOutput` (`O(a + b)` time and workspace), avoiding proof duplication across `sub`
+and `max`.
 -/
 private theorem computableInO_unaryZip {f : ℕ × ℕ → ℕ} (z : ZipTransducer Unit)
     (hz : ∀ p : ℕ × ℕ, encUnary (f p) = z.run z.q₀ (encUnary p.1) (encUnary p.2))
     (hout : ∀ p : ℕ × ℕ, f p ≤ p.1 + p.2) :
-    ComputableInO f (encProd encUnary encUnary) encUnary
+    ComputableInOWithOutput f (encProd encUnary encUnary) encUnary
       (fun p => p.1 + p.2) (fun p => p.1 + p.2) := by
   have hts := z.computableInTimeAndSpace hz
-  refine ComputableInO.of_bounds hts 6 (fun p => ?_) (fun p => ?_) (fun p => ?_)
+  refine ComputableInOWithOutput.of_bounds hts 6 (fun p => ?_) (fun p => ?_) (fun p => ?_)
   · enc_len
   · enc_len
   · rw [encUnary_apply, List.length_replicate]; exact (hout p).trans (by omega)
@@ -234,7 +238,7 @@ private theorem run_unarySubZip (a b : ℕ) :
       exact ih b
 
 private theorem computableInO_unarySub :
-    ComputableInO (fun p : ℕ × ℕ => p.1 - p.2) (encProd encUnary encUnary) encUnary
+    ComputableInOWithOutput (fun p : ℕ × ℕ => p.1 - p.2) (encProd encUnary encUnary) encUnary
       (fun p => p.1 + p.2) (fun p => p.1 + p.2) :=
   computableInO_unaryZip unarySubZip (fun p => (run_unarySubZip p.1 p.2).symm)
     fun p => Nat.sub_le_of_le_add (by omega)
@@ -278,7 +282,7 @@ private theorem run_unaryMaxZip (a b : ℕ) :
       exact congrArg (true :: ·) (ih b)
 
 private theorem computableInO_unaryMax :
-    ComputableInO (fun p : ℕ × ℕ => max p.1 p.2) (encProd encUnary encUnary) encUnary
+    ComputableInOWithOutput (fun p : ℕ × ℕ => max p.1 p.2) (encProd encUnary encUnary) encUnary
       (fun p => p.1 + p.2) (fun p => p.1 + p.2) :=
   computableInO_unaryZip unaryMaxZip (fun p => (run_unaryMaxZip p.1 p.2).symm)
     fun p => max_le (by omega) (by omega)
@@ -286,7 +290,7 @@ private theorem computableInO_unaryMax :
 /-- Repeat a runtime bit-word `w` `k` times in `O(k * (w.length + 1) + w.length)` time using
 `iterate_unary_stream_sum`. -/
 private theorem computableInO_repeatWord :
-    ComputableInO (fun p : List Bool × ℕ => (List.replicate p.2 p.1).flatten)
+    ComputableInOWithOutput (fun p : List Bool × ℕ => (List.replicate p.2 p.1).flatten)
       (encProd encBits encUnary) encBits
       (fun p => p.2 * (p.1.length + 1) + p.1.length)
       (fun p => p.2 * (p.1.length + 1) + p.1.length) := by
@@ -304,7 +308,7 @@ private theorem computableInO_repeatWord :
         (List.replicate p.2 p.1).flatten := by
     simp only [id_eq, Function.iterate_id, Function.const_apply, List.append_nil,
       List.map_const', List.length_range]
-  exact (ComputableInO.of_bounds h (c * (cF + 6) + 1)
+  exact (ComputableInOWithOutput.of_bounds h (c * (cF + 6) + 1)
     (fun p => by
       set U := p.2 * (p.1.length + 1) + p.1.length + 1
       have hcF : cF ≤ cF * U := Nat.le_mul_of_pos_right cF (by omega)
@@ -334,11 +338,11 @@ private theorem computableInO_repeatWord :
 /-- Repeat a fixed constant bit-word `w` `m` times in `O(m + 1)` time by specializing
 `computableInO_repeatWord`. -/
 private theorem computableInO_repeatConst (w : List Bool) :
-    ComputableInO (fun m : ℕ => (List.replicate m w).flatten) encUnary encBits
+    ComputableInOWithOutput (fun m : ℕ => (List.replicate m w).flatten) encUnary encBits
       (fun m => m) (fun m => m) := by
   refine (computableInO_repeatWord.comp
-    ((ComputableInO.const (encIn := encUnary) (encMid := encBits) w).prod
-      (ComputableInO.of_eq fun _ => rfl))).mono (w.length + 4) (fun m => ?_) (fun m => ?_)
+    ((ComputableInOWithOutput.const (encIn := encUnary) (encMid := encBits) w).prod
+      (ComputableInOWithOutput.of_eq fun _ => rfl))).mono (w.length + 4) (fun m => ?_) (fun m => ?_)
   all_goals
     simp only [encUnary_apply, List.length_replicate]
     nlinarith
@@ -346,7 +350,8 @@ private theorem computableInO_repeatConst (w : List Bool) :
 /-- Stream a bit list `u`, replacing each bit with constant multi-bit word `wF` or `wT`
 (`O(u.length + 1)` time, `O(1)` raw workspace). -/
 private theorem computableInO_mapBitsConst (wF wT : List Bool) :
-    ComputableInO (fun u : List Bool => u.flatMap fun b => if b then wT else wF) encBits encBits
+    ComputableInOWithOutput
+      (fun u : List Bool => u.flatMap fun b => if b then wT else wF) encBits encBits
       (fun u => u.length) (fun u => u.length) := by
   let encU : Unit ↪ List Bool := ⟨fun _ => [], fun _ _ _ => rfl⟩
   have hlenU (u : Unit) : (encU u).length = 0 := rfl
@@ -374,7 +379,7 @@ private theorem computableInO_mapBitsConst (wF wT : List Bool) :
     (fun _ _ _ => le_rfl) (fun _ _ _ => le_rfl)
     (fun _ _ _ => by simp only [hlenU]; omega)
     (fun _ _ _ => le_rfl)
-  exact ComputableInO.of_bounds h (c * (cI + cF + cN + cE + 6) + max wF.length wT.length)
+  exact ComputableInOWithOutput.of_bounds h (c * (cI + cF + cN + cE + 6) + max wF.length wT.length)
     (fun u => by
       have h1 : cI + cF + (encBits u).length + (id u).length * (cN + cE + 1 + 1) + 1 + 1 ≤
           (cI + cF + cN + cE + 6) * (u.length + 1) := by
@@ -417,10 +422,12 @@ private theorem listMax_length_le_encList (l : List (List Bool)) :
 
 /-- Undelimit the second component of `(s, u)` under `encProd encS (encDelimited encBits)`. -/
 private theorem computableInO_undelimitSnd {S : Type} (encS : S ↪ List Bool) :
-    ComputableInO (fun q : S × List Bool => q.2) (encProd encS (encDelimited encBits)) encBits
+    ComputableInOWithOutput (fun q : S × List Bool => q.2)
+      (encProd encS (encDelimited encBits)) encBits
       (fun q => (encProd encS (encDelimited encBits) q).length)
       (fun q => (encProd encS (encDelimited encBits) q).length) :=
-  (ComputableInO.undelimit' ((ComputableInO.snd encS (encDelimited encBits)).of_enc_eq
+  (ComputableInOWithOutput.undelimit'
+    ((ComputableInOWithOutput.snd encS (encDelimited encBits)).of_enc_eq
     (encC := encBits) (g := fun q => delimit q.2) fun _ => by simp)).of_enc_eq
     fun _ => by simp [undelimit_delimit]
 
@@ -433,14 +440,14 @@ private theorem computableInO_streamBitsList {S φ ω : Type} (encS : S ↪ List
     (next : S × List Bool → S) (emit : S × List Bool → List Bool) (finish : S → φ)
     (g : S × List (List Bool) → ω)
     (hbound : ∀ s l j, bound (streamState s next l j) ≤ bound s + listMax List.length l)
-    (hnextO : ComputableInO next (encProd encS (encDelimited encBits)) encS
+    (hnextO : ComputableInOWithOutput next (encProd encS (encDelimited encBits)) encS
       (fun q => bound q.1 + q.2.length) (fun q => bound q.1 + q.2.length))
-    (hemitO : ComputableInO emit (encProd encS (encDelimited encBits)) encBits
+    (hemitO : ComputableInOWithOutput emit (encProd encS (encDelimited encBits)) encBits
       (fun q => bound q.1 + q.2.length) (fun q => bound q.1 + q.2.length))
-    (hfinishO : ComputableInO finish encS encF bound bound)
+    (hfinishO : ComputableInOWithOutput finish encS encF bound bound)
     (hg : ∀ y, encOut (g y) =
       streamEmit next emit y.1 y.2 ++ encF (finish (streamState y.1 next y.2 y.2.length))) :
-    ComputableInO g (encProd encS (encList encBits)) encOut
+    ComputableInOWithOutput g (encProd encS (encList encBits)) encOut
       (fun y => y.2.length * (bound y.1 + listMax List.length y.2 + 1) +
         (encList encBits y.2).length + bound y.1)
       (fun y => y.2.length * (bound y.1 + listMax List.length y.2 + 1) +
@@ -506,7 +513,7 @@ private theorem computableInO_streamBitsList {S φ ω : Type} (encS : S ↪ List
           (2 * cN + 2 * cE + cF + 28) * ((encList encBits y.2).length + bound y.1 + 1) := by ring
     rw [hrhs]
     omega
-  refine ComputableInO.of_bounds h (c * (2 * cN + 2 * cE + cF + 28))
+  refine ComputableInOWithOutput.of_bounds h (c * (2 * cN + 2 * cE + cF + 28))
     (fun y => (Nat.mul_le_mul_left c (hbd y)).trans_eq (Nat.mul_assoc _ _ _).symm)
     (fun y => ?_)
     (fun y => (let ⟨_, _, _, _, htm⟩ := h; (htm y).length_output_le).trans
@@ -528,21 +535,21 @@ private theorem computableInO_streamBitsList {S φ ω : Type} (encS : S ↪ List
 /-- Compute `listMax List.length l` in unary in true linear time
 `O(l.length * (d + 1) + |encList encBits l|)` via `computableInO_streamBitsList`. -/
 private theorem computableInO_listMaxLengthUnary :
-    ComputableInO (listMax List.length : List (List Bool) → ℕ) (encList encBits) encUnary
+    ComputableInOWithOutput (listMax List.length : List (List Bool) → ℕ) (encList encBits) encUnary
       (fun l => l.length * (listMax List.length l + 1) + (encList encBits l).length)
       (fun l => l.length * (listMax List.length l + 1) + (encList encBits l).length) := by
   let encA : List Bool ↪ List Bool := encDelimited encBits
-  have hstepO : ComputableInO (fun q : ℕ × List Bool => max q.1 q.2.length)
+  have hstepO : ComputableInOWithOutput (fun q : ℕ × List Bool => max q.1 q.2.length)
       (encProd encUnary encA) encUnary
       (fun q => q.1 + q.2.length) (fun q => q.1 + q.2.length) :=
-    (computableInO_unaryMax.comp ((ComputableInO.fst encUnary encA).prod
-      (ComputableInO.bitsLengthUnary' (computableInO_undelimitSnd encUnary)))).mono 12
+    (computableInO_unaryMax.comp ((ComputableInOWithOutput.fst encUnary encA).prod
+      (ComputableInOWithOutput.bitsLengthUnary' (computableInO_undelimitSnd encUnary)))).mono 12
       (fun q => by enc_len [encA, encDelimited_apply, length_delimit])
       (fun q => by enc_len [encA, encDelimited_apply, length_delimit])
-  have hemitO : ComputableInO (fun _ : ℕ × List Bool => ([] : List Bool))
+  have hemitO : ComputableInOWithOutput (fun _ : ℕ × List Bool => ([] : List Bool))
       (encProd encUnary encA) encBits
       (fun q => q.1 + q.2.length) (fun q => q.1 + q.2.length) :=
-    (ComputableInO.const ([] : List Bool)).mono 4
+    (ComputableInOWithOutput.const ([] : List Bool)).mono 4
       (fun q => by enc_len [encA, encDelimited_apply, length_delimit])
       (fun q => by enc_len [encA, encDelimited_apply, length_delimit])
   have hwrap := computableInO_streamBitsList encUnary encUnary encUnary id
@@ -553,15 +560,16 @@ private theorem computableInO_listMaxLengthUnary :
       exact (max_le (le_max_left _ _)
         ((listMax_le fun v hv => le_listMax (List.mem_of_mem_take hv)).trans
           (le_max_right _ _))).trans (by omega))
-    hstepO hemitO ((ComputableInO.of_eq (encIn := encUnary) fun _ => rfl).mono 1
+    hstepO hemitO ((ComputableInOWithOutput.of_eq (encIn := encUnary) fun _ => rfl).mono 1
       (fun _ => by enc_len [id_eq]) (fun _ => by enc_len [id_eq]))
     (fun x => by
       rw [streamEmit_const_nil, List.nil_append, id_eq, streamState, List.take_length,
         foldl_max_length])
-  have hpair : ComputableInO (fun l : List (List Bool) => (0, l)) (encList encBits)
+  have hpair : ComputableInOWithOutput (fun l : List (List Bool) => (0, l)) (encList encBits)
       (encProd encUnary (encList encBits))
       (fun l => (encList encBits l).length) (fun l => (encList encBits l).length) :=
-    ((ComputableInO.const (encMid := encUnary) 0).prod (ComputableInO.of_eq fun _ => rfl)).mono 2
+    ((ComputableInOWithOutput.const (encMid := encUnary) 0).prod
+      (ComputableInOWithOutput.of_eq fun _ => rfl)).mono 2
       (fun _ => by omega) (fun _ => by omega)
   exact ((hwrap.comp hpair).mono 4
     (fun l => by simp only [id_eq, Nat.zero_add]; omega)
@@ -599,10 +607,11 @@ private theorem encList_replicate_linear (c : Fin 6) (a b d : ℕ) :
 
 /-- Emit `encList encF6 (List.replicate (a * d + b) c)` in `O(d + 1)` time from unary `d`. -/
 private theorem computableInO_repSymLinear (c : Fin 6) (a b : ℕ) :
-    ComputableInO (fun d : ℕ => encList encF6 (List.replicate (a * d + b) c)) encUnary encBits
+    ComputableInOWithOutput
+      (fun d : ℕ => encList encF6 (List.replicate (a * d + b) c)) encUnary encBits
       (fun d => d) (fun d => d) :=
   ((computableInO_repeatConst (List.replicate a (wSym c)).flatten).append
-    (ComputableInO.const (List.replicate b (wSym c)).flatten)
+    (ComputableInOWithOutput.const (List.replicate b (wSym c)).flatten)
     (fun d => by rw [encBits_apply, encBits_apply, encBits_apply, encList_replicate_linear])).mono 2
     (fun d => by enc_len)
     (fun d => by enc_len)
@@ -638,7 +647,7 @@ private theorem streamXMidWord_false_eq (d : ℕ) (us : List (List Bool)) :
 /-- Stream `xMid` over `(d, p.1)` in true linear time `O(p.1.length * (d + 1) + |enc p.1| + d)`.
 -/
 private theorem computableInO_streamXMid :
-    ComputableInO (fun x : ℕ × List (List Bool) => streamXMidWord x.1 true x.2)
+    ComputableInOWithOutput (fun x : ℕ × List (List Bool) => streamXMidWord x.1 true x.2)
       (encProd encUnary (encList encBits)) encBits
       (fun x => x.2.length * (x.1 + listMax List.length x.2 + 1) +
         (encList encBits x.2).length + x.1)
@@ -647,11 +656,11 @@ private theorem computableInO_streamXMid :
   let encS : Bool × ℕ ↪ List Bool := encProd encBool encUnary
   let encA : List Bool ↪ List Bool := encDelimited encBits
   let encInR := encProd encS encA
-  have hst := ComputableInO.fst encS encA
-  have hfirst := (ComputableInO.fst encBool encUnary).comp_linear hst
-  have hd := (ComputableInO.snd encBool encUnary).comp_linear hst
+  have hst := ComputableInOWithOutput.fst encS encA
+  have hfirst := (ComputableInOWithOutput.fst encBool encUnary).comp_linear hst
+  have hd := (ComputableInOWithOutput.snd encBool encUnary).comp_linear hst
   have hu := computableInO_undelimitSnd encS
-  have hrem := computableInO_unarySub.comp (hd.prod (ComputableInO.bitsLengthUnary' hu))
+  have hrem := computableInO_unarySub.comp (hd.prod (ComputableInOWithOutput.bitsLengthUnary' hu))
   let emitFn : (Bool × ℕ) × List Bool → List Bool := fun q =>
     (if q.1.1 then [] else encList encF6 (List.replicate (14 * q.1.2 + 9) 4)) ++ bodyAWord q.1.2 q.2
   have hlenR (q : (Bool × ℕ) × List Bool) :
@@ -659,22 +668,23 @@ private theorem computableInO_streamXMid :
         2 * (3 + q.1.2) + 1 + (2 * q.2.length + 1) := by
     simp only [encS, length_encProd, encBool_apply, List.length_singleton,
       encUnary_apply, List.length_replicate, encDelimited_apply, length_delimit, encBits_apply]
-  have hemitO : ComputableInO emitFn encInR encBits
+  have hemitO : ComputableInOWithOutput emitFn encInR encBits
       (fun q => q.1.2 + q.2.length) (fun q => q.1.2 + q.2.length) :=
-    (((((hfirst.ite (ComputableInO.const ([] : List Bool))
+    (((((hfirst.ite (ComputableInOWithOutput.const ([] : List Bool))
         ((computableInO_repSymLinear 4 14 9).comp hd)).bitsAppend'
         ((computableInO_repSymLinear 5 14 9).comp hd)).bitsAppend'
         ((computableInO_repSymLinear 3 6 3).comp hd)).bitsAppend'
         ((computableInO_mapBitsConst wA_false wA_true).comp hu)).bitsAppend'
         ((computableInO_repeatConst wA_false).comp hrem)).bitsAppend'
-        (ComputableInO.const (encIn := encInR) (encMid := encBits) w2_4)
+        (ComputableInOWithOutput.const (encIn := encInR) (encMid := encBits) w2_4)
       |>.of_enc_eq (fun q => by simp [emitFn, bodyAWord, List.append_assoc])
       |>.mono 64
         (fun q => by simp only [encInR, encA, hlenR, Function.comp_apply]; split_ifs <;> omega)
         (fun q => by simp only [encInR, encA, hlenR, Function.comp_apply]; split_ifs <;> omega)
-  have hnextO : ComputableInO (fun q : (Bool × ℕ) × List Bool => (false, q.1.2)) encInR encS
+  have hnextO :
+    ComputableInOWithOutput (fun q : (Bool × ℕ) × List Bool => (false, q.1.2)) encInR encS
       (fun q => q.1.2 + q.2.length) (fun q => q.1.2 + q.2.length) :=
-    ((ComputableInO.const false).prod hd).mono 16
+    ((ComputableInOWithOutput.const false).prod hd).mono 16
       (fun q => by simp only [encA, hlenR]; omega)
       (fun q => by simp only [encA, hlenR]; omega)
   have hst_snd (s : Bool × ℕ) (l : List (List Bool)) (j : ℕ) :
@@ -691,26 +701,27 @@ private theorem computableInO_streamXMid :
     (fun s => by enc_len [encS])
     (fun q => (false, q.1.2)) emitFn (fun _ => ([] : List Bool))
     (fun y => streamXMidWord y.1.2 y.1.1 y.2) hst_snd hnextO hemitO
-    ((ComputableInO.const ([] : List Bool)).mono 4 (fun s => by enc_len [encS])
+    ((ComputableInOWithOutput.const ([] : List Bool)).mono 4 (fun s => by enc_len [encS])
       (fun s => by enc_len [encS]))
     fun ⟨⟨b, d⟩, l⟩ => by
       simp only [encBits_apply, List.append_nil]
       induction l generalizing b with
       | nil => rfl
       | cons u l ih => cases b <;> simp [streamEmit, streamXMidWord, emitFn, ih]
-  have hinj : ComputableInO (fun x : ℕ × List (List Bool) => ((true, x.1), x.2))
+  have hinj : ComputableInOWithOutput (fun x : ℕ × List (List Bool) => ((true, x.1), x.2))
       (encProd encUnary (encList encBits)) (encProd encS (encList encBits))
       (fun x => (encList encBits x.2).length + x.1)
       (fun x => (encList encBits x.2).length + x.1) :=
-    (((ComputableInO.const true).prod (ComputableInO.fst encUnary (encList encBits))).prod
-      (ComputableInO.snd encUnary (encList encBits))).mono 8
+    (((ComputableInOWithOutput.const true).prod
+      (ComputableInOWithOutput.fst encUnary (encList encBits))).prod
+      (ComputableInOWithOutput.snd encUnary (encList encBits))).mono 8
       (fun x => by enc_len) (fun x => by enc_len)
   exact (hwrap.comp hinj).mono 2 (fun _ => by dsimp only; omega) (fun _ => by dsimp only; omega)
 
 /-- Stream `p.2.flatMap (bodyBWord d)` in true linear time
 `O(p.2.length * (d + 1) + |enc p.2| + d)`. -/
 private theorem computableInO_streamYBody :
-    ComputableInO (fun x : ℕ × List (List Bool) => x.2.flatMap (bodyBWord x.1))
+    ComputableInOWithOutput (fun x : ℕ × List (List Bool) => x.2.flatMap (bodyBWord x.1))
       (encProd encUnary (encList encBits)) encBits
       (fun x => x.2.length * (x.1 + listMax List.length x.2 + 1) +
         (encList encBits x.2).length + x.1)
@@ -718,26 +729,26 @@ private theorem computableInO_streamYBody :
         (encList encBits x.2).length + x.1) := by
   let encA : List Bool ↪ List Bool := encDelimited encBits
   let encInR := encProd encUnary encA
-  have hd := ComputableInO.fst encUnary encA
+  have hd := ComputableInOWithOutput.fst encUnary encA
   have hu := computableInO_undelimitSnd encUnary
-  have hrem := computableInO_unarySub.comp (hd.prod (ComputableInO.bitsLengthUnary' hu))
+  have hrem := computableInO_unarySub.comp (hd.prod (ComputableInOWithOutput.bitsLengthUnary' hu))
   have hlenR (q : ℕ × List Bool) :
       (encProd encUnary (encDelimited encBits) q).length = 2 * q.1 + 1 + (2 * q.2.length + 1) := by
     simp only [length_encProd, encUnary_apply, List.length_replicate,
       encDelimited_apply, length_delimit, encBits_apply]
-  have hemitO : ComputableInO (fun q : ℕ × List Bool => bodyBWord q.1 q.2) encInR encBits
+  have hemitO : ComputableInOWithOutput (fun q : ℕ × List Bool => bodyBWord q.1 q.2) encInR encBits
       (fun q => q.1 + q.2.length) (fun q => q.1 + q.2.length) :=
     ((((((computableInO_repSymLinear 4 14 9).comp hd).bitsAppend'
         ((computableInO_repSymLinear 5 14 9).comp hd)).bitsAppend'
         ((computableInO_mapBitsConst wB_false wB_true).comp hu)).bitsAppend'
         ((computableInO_repeatConst wB_false).comp hrem)).bitsAppend'
-        (ComputableInO.const (encIn := encInR) (encMid := encBits) w2_4)).bitsAppend'
+        (ComputableInOWithOutput.const (encIn := encInR) (encMid := encBits) w2_4)).bitsAppend'
         ((computableInO_repSymLinear 3 6 3).comp hd)
       |>.of_enc_eq (fun q => by simp [bodyBWord, List.append_assoc])
       |>.mono 64
         (fun q => by simp only [encInR, encA, hlenR, Function.comp_apply]; omega)
         (fun q => by simp only [encInR, encA, hlenR, Function.comp_apply]; omega)
-  have hnextO : ComputableInO (fun q : ℕ × List Bool => q.1) encInR encUnary
+  have hnextO : ComputableInOWithOutput (fun q : ℕ × List Bool => q.1) encInR encUnary
       (fun q => q.1 + q.2.length) (fun q => q.1 + q.2.length) :=
     hd.mono 4
       (fun q => by simp only [encA, hlenR]; omega)
@@ -746,7 +757,7 @@ private theorem computableInO_streamYBody :
     (fun d => by enc_len [id_eq]) Prod.fst (fun q => bodyBWord q.1 q.2)
     (fun _ => ([] : List Bool)) (fun x => x.2.flatMap (bodyBWord x.1))
     (fun d l j => by simp [streamState]) hnextO hemitO
-    ((ComputableInO.const ([] : List Bool)).mono 4 (fun d => by enc_len [id_eq])
+    ((ComputableInOWithOutput.const ([] : List Bool)).mono 4 (fun d => by enc_len [id_eq])
       (fun d => by enc_len [id_eq]))
     fun ⟨d, l⟩ => by
       simp only [encBits_apply, List.append_nil]
@@ -760,16 +771,16 @@ private def targetFormula (q : (ℕ × ℕ) × ℕ) : ℕ :=
   let nA := q.1.1; let nB := q.1.2; let d := q.2
   (nA + nA + nA + nB - 1) * (14 * d + 9) + nA * (6 * d + 3) + 1
 
-private theorem targetFormula_eq_ovToLCS {p : List (List Bool) × List (List Bool)}
-    (hp₁ : p.1 ≠ []) (hp₂ : p.2 ≠ []) :
-    targetFormula ((p.1.length, p.2.length), OV.dim p) = (ovToLCS p).target := by
+private theorem targetFormula_eq_ovToLCS {p : OVInstance}
+    (hp₁ : p.left ≠ []) (hp₂ : p.right ≠ []) :
+    targetFormula ((p.left.length, p.right.length), OV.dim p) = (ovToLCS p).target := by
   rw [ovToLCS_target_of_nonempty hp₁ hp₂, targetFormula]
-  have hnA : 1 ≤ p.1.length := List.length_pos_of_ne_nil hp₁
-  zify [show 1 ≤ 2 * p.1.length + p.2.length by omega,
-    show 1 ≤ p.1.length + p.1.length + p.1.length + p.2.length by omega]
+  have hnA : 1 ≤ p.left.length := List.length_pos_of_ne_nil hp₁
+  zify [show 1 ≤ 2 * p.left.length + p.right.length by omega,
+    show 1 ≤ p.left.length + p.left.length + p.left.length + p.right.length by omega]
   ring
 
-/-! ### 3. Main `ComputableInO` reduction bound for `ovToLCS` -/
+/-! ### 3. Main `ComputableInOWithOutput` reduction bound for `ovToLCS` -/
 
 private theorem encList_flatten_replicate (m : ℕ) (w : List (Fin 6)) :
     encList encF6 (List.replicate m w).flatten =
@@ -794,152 +805,147 @@ private def w4M (d : ℕ) : List Bool := encList encF6 (List.replicate (14 * d +
 private def w5M (d : ℕ) : List Bool := encList encF6 (List.replicate (14 * d + 9) 5)
 private def w3C (d : ℕ) : List Bool := encList encF6 (List.replicate (6 * d + 3) 3)
 
-private def padW (p : List (List Bool) × List (List Bool)) : List Bool :=
-  (List.replicate (p.1.length + p.2.length - 1) (w4M (OV.dim p))).flatten
+private def padW (p : OVInstance) : List Bool :=
+  (List.replicate (p.left.length + p.right.length - 1) (w4M (OV.dim p))).flatten
 
-private def dumW (p : List (List Bool) × List (List Bool)) : List Bool :=
-  (List.replicate (p.1.length - 1)
+private def dumW (p : OVInstance) : List Bool :=
+  (List.replicate (p.left.length - 1)
     (w4M (OV.dim p) ++ w5M (OV.dim p) ++ w3C (OV.dim p))).flatten
 
-private def xW (p : List (List Bool) × List (List Bool)) : List Bool :=
-  padW p ++ streamXMidWord (OV.dim p) true p.1 ++ padW p
+private def xW (p : OVInstance) : List Bool :=
+  padW p ++ streamXMidWord (OV.dim p) true p.left ++ padW p
 
-private def yW (p : List (List Bool) × List (List Bool)) : List Bool :=
-  dumW p ++ p.2.flatMap (bodyBWord (OV.dim p)) ++ dumW p ++ w4M (OV.dim p)
+private def yW (p : OVInstance) : List Bool :=
+  dumW p ++ p.right.flatMap (bodyBWord (OV.dim p)) ++ dumW p ++ w4M (OV.dim p)
 
-private theorem length_encList_ov_le (p : List (List Bool) × List (List Bool)) :
-    (encList encBits p.1).length ≤ 2 * ((p.1.length + p.2.length) * (OV.dim p + 1)) ∧
-    (encList encBits p.2).length ≤ 2 * ((p.1.length + p.2.length) * (OV.dim p + 1)) := by
-  have hd1 : ∀ v ∈ p.1, v.length ≤ OV.dim p := fun v hv =>
-    le_listMax (List.mem_append_left p.2 hv)
-  have hd2 : ∀ v ∈ p.2, v.length ≤ OV.dim p := fun v hv =>
-    le_listMax (List.mem_append_right p.1 hv)
-  exact ⟨(length_encList_bits_le p.1 _ hd1).trans (by nlinarith),
-    (length_encList_bits_le p.2 _ hd2).trans (by nlinarith)⟩
+private theorem length_encList_ov_le (p : OVInstance) :
+    (encList encBits p.left).length ≤ 2 * ((p.left.length + p.right.length) * (OV.dim p + 1)) ∧
+    (encList encBits p.right).length ≤ 2 * ((p.left.length + p.right.length) * (OV.dim p + 1)) := by
+  have hd1 : ∀ v ∈ p.left, v.length ≤ OV.dim p := fun v hv =>
+    le_listMax (List.mem_append_left p.right hv)
+  have hd2 : ∀ v ∈ p.right, v.length ≤ OV.dim p := fun v hv =>
+    le_listMax (List.mem_append_right p.left hv)
+  exact ⟨(length_encList_bits_le p.left _ hd1).trans (by nlinarith),
+    (length_encList_bits_le p.right _ hd2).trans (by nlinarith)⟩
 
-private theorem length_encProdOV_add_one_le (p : List (List Bool) × List (List Bool)) :
-    (encProd (encList encBits) (encList encBits) p).length + 1 ≤
-      6 * ((p.1.length + p.2.length) * (OV.dim p + 1)) + 2 := by
+private theorem length_encOV_add_one_le (p : OVInstance) :
+    (encOV p).length + 1 ≤
+      6 * ((p.left.length + p.right.length) * (OV.dim p + 1)) + 2 := by
   have h := length_encList_ov_le p
-  enc_len
+  enc_len [encOV_apply, encOVFields]
 
-private theorem dim_add_one_le_M_add_one (p : List (List Bool) × List (List Bool)) :
-    OV.dim p + 1 ≤ (p.1.length + p.2.length) * (OV.dim p + 1) + 1 := by
-  rcases Nat.eq_zero_or_pos (p.1.length + p.2.length) with h0 | hpos
-  · have hp1 : p.1 = [] := List.eq_nil_of_length_eq_zero (by omega)
-    have hp2 : p.2 = [] := List.eq_nil_of_length_eq_zero (by omega)
+private theorem dim_add_one_le_M_add_one (p : OVInstance) :
+    OV.dim p + 1 ≤ (p.left.length + p.right.length) * (OV.dim p + 1) + 1 := by
+  rcases Nat.eq_zero_or_pos (p.left.length + p.right.length) with h0 | hpos
+  · have hp1 : p.left = [] := List.eq_nil_of_length_eq_zero (by omega)
+    have hp2 : p.right = [] := List.eq_nil_of_length_eq_zero (by omega)
     simp [OV.dim, hp1, hp2, listMax]
   · exact (Nat.le_mul_of_pos_left _ hpos).trans (Nat.le_succ _)
 
-private theorem fst_snd_dim_le_M (p : List (List Bool) × List (List Bool)) :
-    p.1.length ≤ (p.1.length + p.2.length) * (OV.dim p + 1) ∧
-    p.2.length ≤ (p.1.length + p.2.length) * (OV.dim p + 1) ∧
-    OV.dim p ≤ (p.1.length + p.2.length) * (OV.dim p + 1) := by
+private theorem left_right_dim_le_M (p : OVInstance) :
+    p.left.length ≤ (p.left.length + p.right.length) * (OV.dim p + 1) ∧
+    p.right.length ≤ (p.left.length + p.right.length) * (OV.dim p + 1) ∧
+    OV.dim p ≤ (p.left.length + p.right.length) * (OV.dim p + 1) := by
   have hd := dim_add_one_le_M_add_one p
   refine ⟨by nlinarith, by nlinarith, by omega⟩
 
-private theorem computableInO_ovFst :
-    ComputableInO (fun p : List (List Bool) × List (List Bool) => p.1)
-      encOV (encList encBits)
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1))
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)) :=
-  (ComputableInO.fst (encList encBits) (encList encBits)).mono 6
-    (fun p => by have := length_encProdOV_add_one_le p; omega)
-    (fun p => by have := length_encProdOV_add_one_le p; omega)
+private theorem computableInO_ovLeft :
+    ComputableInOWithOutput OVInstance.left encOV (encList encBits)
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)) :=
+  encOV_left_inO.mono 6
+    (fun p => by have := length_encOV_add_one_le p; omega)
+    (fun p => by have := length_encOV_add_one_le p; omega)
 
-private theorem computableInO_ovSnd :
-    ComputableInO (fun p : List (List Bool) × List (List Bool) => p.2)
-      encOV (encList encBits)
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1))
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)) :=
-  (ComputableInO.snd (encList encBits) (encList encBits)).mono 6
-    (fun p => by have := length_encProdOV_add_one_le p; omega)
-    (fun p => by have := length_encProdOV_add_one_le p; omega)
+private theorem computableInO_ovRight :
+    ComputableInOWithOutput OVInstance.right encOV (encList encBits)
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)) :=
+  encOV_right_inO.mono 6
+    (fun p => by have := length_encOV_add_one_le p; omega)
+    (fun p => by have := length_encOV_add_one_le p; omega)
 
 private theorem computableInO_ovLenA :
-    ComputableInO (fun p : List (List Bool) × List (List Bool) => p.1.length) encOV encUnary
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1))
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)) :=
-  ((ComputableInO.listLengthUnary encBits).comp
-    (ComputableInO.fst (encList encBits) (encList encBits))).mono 9
-    (fun p => by have := length_encProdOV_add_one_le p; have := (length_encList_ov_le p).1; omega)
-    (fun p => by have := length_encProdOV_add_one_le p; have := (length_encList_ov_le p).1; omega)
+    ComputableInOWithOutput (fun p : OVInstance => p.left.length) encOV encUnary
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)) :=
+  ((ComputableInOWithOutput.listLengthUnary encBits).comp encOV_left_inO).mono 9
+    (fun p => by have := length_encOV_add_one_le p; have := (length_encList_ov_le p).1; omega)
+    (fun p => by have := length_encOV_add_one_le p; have := (length_encList_ov_le p).1; omega)
 
 private theorem computableInO_ovLenB :
-    ComputableInO (fun p : List (List Bool) × List (List Bool) => p.2.length) encOV encUnary
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1))
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)) :=
-  ((ComputableInO.listLengthUnary encBits).comp
-    (ComputableInO.snd (encList encBits) (encList encBits))).mono 9
-    (fun p => by have := length_encProdOV_add_one_le p; have := (length_encList_ov_le p).2; omega)
-    (fun p => by have := length_encProdOV_add_one_le p; have := (length_encList_ov_le p).2; omega)
+    ComputableInOWithOutput (fun p : OVInstance => p.right.length) encOV encUnary
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)) :=
+  ((ComputableInOWithOutput.listLengthUnary encBits).comp encOV_right_inO).mono 9
+    (fun p => by have := length_encOV_add_one_le p; have := (length_encList_ov_le p).2; omega)
+    (fun p => by have := length_encOV_add_one_le p; have := (length_encList_ov_le p).2; omega)
 
 private theorem computableInO_ovDim :
-    ComputableInO OV.dim encOV encUnary
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1))
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)) := by
-  have hp1 := ComputableInO.fst (encList encBits) (encList encBits)
-  have hp2 := ComputableInO.snd (encList encBits) (encList encBits)
-  have happ : ComputableInO (fun p : List (List Bool) × List (List Bool) => p.1 ++ p.2)
+    ComputableInOWithOutput OV.dim encOV encUnary
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)) := by
+  have happ : ComputableInOWithOutput (fun p : OVInstance => p.left ++ p.right)
       encOV (encList encBits) (fun p => (encOV p).length) (fun p => (encOV p).length) :=
-    (hp1.append hp2 fun p => encList_append encBits p.1 p.2).mono 2
-      (fun p => by rw [encOV]; omega) (fun p => by rw [encOV]; omega)
+    (encOV_left_inO.append encOV_right_inO fun p => encList_append encBits p.left p.right).mono 2
+      (fun _ => by omega) (fun _ => by omega)
   refine (computableInO_listMaxLengthUnary.comp happ).mono 14 (fun p => ?_) (fun p => ?_)
   all_goals
     have hL : (encOV p).length + 1 ≤
-        6 * ((p.1.length + p.2.length) * (OV.dim p + 1)) + 2 := length_encProdOV_add_one_le p
+        6 * ((p.left.length + p.right.length) * (OV.dim p + 1)) + 2 := length_encOV_add_one_le p
     have hAB := length_encList_ov_le p
-    have hdim : listMax List.length (p.1 ++ p.2) = OV.dim p := rfl
-    have henc : (encList encBits (p.1 ++ p.2)).length =
-        (encList encBits p.1).length + (encList encBits p.2).length := by
+    have hdim : listMax List.length (p.left ++ p.right) = OV.dim p := rfl
+    have henc : (encList encBits (p.left ++ p.right)).length =
+        (encList encBits p.left).length + (encList encBits p.right).length := by
       rw [encList_append, List.length_append]
     simp only [hdim, henc, List.length_append]
     omega
 
 private theorem computableInO_repSymOV (c : Fin 6) (a b : ℕ) :
-    ComputableInO (fun p => encList encF6 (List.replicate (a * OV.dim p + b) c))
+    ComputableInOWithOutput (fun p => encList encF6 (List.replicate (a * OV.dim p + b) c))
       encOV encBits
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1))
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)) :=
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)) :=
   ((computableInO_repSymLinear c a b).comp computableInO_ovDim).mono 2
-    (fun p => by have := (fst_snd_dim_le_M p).2.2; omega)
-    (fun p => by have := (fst_snd_dim_le_M p).2.2; omega)
+    (fun p => by have := (left_right_dim_le_M p).2.2; omega)
+    (fun p => by have := (left_right_dim_le_M p).2.2; omega)
 
 /-- Shared helper for `padW` and `dumW`: repeat a word `w p` of length `≤ C * (OV.dim p + 1)`
-`k p` times (with `k p ≤ |p.1| + |p.2|` and `k p = 0` when `|p.1| + |p.2| = 0`) in `O(M)`. -/
-private theorem computableInO_repeatOVWord {w : List (List Bool) × List (List Bool) → List Bool}
-    {k : List (List Bool) × List (List Bool) → ℕ} {C : ℕ}
-    (hw : ComputableInO w encOV encBits
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1))
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)))
-    (hk : ComputableInO k encOV encUnary
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1))
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)))
+`k p` times (with `k p ≤ |p.left| + |p.right|` and `k p = 0` when `|p.left| + |p.right| = 0`) in
+`O(M)`. -/
+private theorem computableInO_repeatOVWord {w : OVInstance → List Bool}
+    {k : OVInstance → ℕ} {C : ℕ}
+    (hw : ComputableInOWithOutput w encOV encBits
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)))
+    (hk : ComputableInOWithOutput k encOV encUnary
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)))
     (hwlen : ∀ p, (w p).length ≤ C * (OV.dim p + 1))
-    (hkle : ∀ p, k p ≤ p.1.length + p.2.length) :
-    ComputableInO (fun p => (List.replicate (k p) (w p)).flatten) encOV encBits
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1))
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)) := by
+    (hkle : ∀ p, k p ≤ p.left.length + p.right.length) :
+    ComputableInOWithOutput (fun p => (List.replicate (k p) (w p)).flatten) encOV encBits
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)) := by
   refine (computableInO_repeatWord.comp (hw.prod hk)).mono (2 * C + 5) (fun p => ?_) (fun p => ?_)
   all_goals
-    set M := (p.1.length + p.2.length) * (OV.dim p + 1)
+    set N := p.left.length + p.right.length
+    set M := N * (OV.dim p + 1)
     have hwl := hwlen p
     have hkl := hkle p
     have hd1 := dim_add_one_le_M_add_one p
     have hterm : k p * ((w p).length + 1) + (w p).length ≤ (2 * C + 1) * (M + 1) := by
-      rcases Nat.eq_zero_or_pos (p.1.length + p.2.length) with h0 | hpos
+      rcases Nat.eq_zero_or_pos N with h0 | hpos
       · have hk0 : k p = 0 := by omega
         have hd0 : OV.dim p = 0 := by
-          have hp1 : p.1 = [] := List.eq_nil_of_length_eq_zero (by omega)
-          have hp2 : p.2 = [] := List.eq_nil_of_length_eq_zero (by omega)
+          have hp1 : p.left = [] := List.eq_nil_of_length_eq_zero (by omega)
+          have hp2 : p.right = [] := List.eq_nil_of_length_eq_zero (by omega)
           simp [OV.dim, hp1, hp2, listMax]
         rw [hk0, zero_mul, zero_add]
         rw [hd0] at hwl
         nlinarith
-      · have h1 : k p * ((w p).length + 1) ≤ (p.1.length + p.2.length) * (C * (OV.dim p + 1) + 1) :=
+      · have h1 : k p * ((w p).length + 1) ≤ N * (C * (OV.dim p + 1) + 1) :=
           Nat.mul_le_mul hkl (by omega)
-        have h2 : (p.1.length + p.2.length) * (C * (OV.dim p + 1) + 1) ≤ (C + 1) * M := by
-          dsimp only [M]; nlinarith
+        have h2 : N * (C * (OV.dim p + 1) + 1) ≤ (C + 1) * M := by dsimp only [M]; nlinarith
         have h3 : (w p).length ≤ C * M := hwl.trans (by dsimp only [M]; nlinarith)
         nlinarith
     change _ ≤ (2 * C + 5) * (M + 1)
@@ -947,13 +953,13 @@ private theorem computableInO_repeatOVWord {w : List (List Bool) × List (List B
     nlinarith
 
 private theorem computableInO_padW :
-    ComputableInO padW encOV encBits
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1))
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)) :=
+    ComputableInOWithOutput padW encOV encBits
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)) :=
   computableInO_repeatOVWord (C := 154) (computableInO_repSymOV 4 14 9)
-    ((ComputableInO.unaryPred'.comp_linear
+    ((ComputableInOWithOutput.unaryPred'.comp_linear
       (computableInO_ovLenA.append
-        (g := fun p : List (List Bool) × List (List Bool) => p.1.length + p.2.length)
+        (g := fun p : OVInstance => p.left.length + p.right.length)
         computableInO_ovLenB
         fun _ => by simp only [encUnary_apply, List.replicate_add])).mono 3
       (fun _ => by omega) (fun _ => by omega))
@@ -961,13 +967,13 @@ private theorem computableInO_padW :
     (fun _ => Nat.sub_le _ 1)
 
 private theorem computableInO_dumW :
-    ComputableInO dumW encOV encBits
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1))
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)) :=
+    ComputableInOWithOutput dumW encOV encBits
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)) :=
   computableInO_repeatOVWord (C := 374)
     ((((computableInO_repSymOV 4 14 9).bitsAppend' (computableInO_repSymOV 5 14 9)).bitsAppend'
       (computableInO_repSymOV 3 6 3)).mono 3 (fun _ => by omega) (fun _ => by omega))
-    ((ComputableInO.unaryPred'.comp_linear computableInO_ovLenA).mono 1
+    ((ComputableInOWithOutput.unaryPred'.comp_linear computableInO_ovLenA).mono 1
       (fun _ => by omega) (fun _ => by omega))
     (fun p => by
       have h4 : (w4M (OV.dim p)).length ≤ 154 * (OV.dim p + 1) :=
@@ -982,72 +988,73 @@ private theorem computableInO_dumW :
 /-- Shared helper composing a linear `(d, l)` list-streaming machine with `(OV.dim p, side p)`. -/
 private theorem computableInO_streamOVSide
     {f : ℕ × List (List Bool) → List Bool}
-    {side : List (List Bool) × List (List Bool) → List (List Bool)}
-    (hf : ComputableInO f (encProd encUnary (encList encBits)) encBits
+    {side : OVInstance → List (List Bool)}
+    (hf : ComputableInOWithOutput f (encProd encUnary (encList encBits)) encBits
       (fun x => x.2.length * (x.1 + listMax List.length x.2 + 1) +
         (encList encBits x.2).length + x.1)
       (fun x => x.2.length * (x.1 + listMax List.length x.2 + 1) +
         (encList encBits x.2).length + x.1))
-    (hside : ComputableInO side encOV (encList encBits)
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1))
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)))
-    (hlen : ∀ p, (side p).length ≤ p.1.length + p.2.length)
+    (hside : ComputableInOWithOutput side encOV (encList encBits)
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)))
+    (hlen : ∀ p, (side p).length ≤ p.left.length + p.right.length)
     (hmax : ∀ p, listMax List.length (side p) ≤ OV.dim p)
     (henc : ∀ p, (encList encBits (side p)).length ≤
-      2 * ((p.1.length + p.2.length) * (OV.dim p + 1))) :
-    ComputableInO (fun p => f (OV.dim p, side p)) encOV encBits
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1))
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)) := by
+      2 * ((p.left.length + p.right.length) * (OV.dim p + 1))) :
+    ComputableInOWithOutput (fun p => f (OV.dim p, side p)) encOV encBits
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)) := by
   refine (hf.comp (computableInO_ovDim.prod hside)).mono 10 (fun p => ?_) (fun p => ?_)
   all_goals
-    have hle := fst_snd_dim_le_M p
+    have hle := left_right_dim_le_M p
     have hl := hlen p
     have hm_max := hmax p
     have he := henc p
     have hm : (side p).length * (OV.dim p + listMax List.length (side p) + 1) ≤
-        2 * ((p.1.length + p.2.length) * (OV.dim p + 1)) := by nlinarith
+        2 * ((p.left.length + p.right.length) * (OV.dim p + 1)) := by nlinarith
     dsimp only
     omega
 
 private theorem computableInO_ovXW :
-    ComputableInO xW encOV encBits
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1))
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)) :=
+    ComputableInOWithOutput xW encOV encBits
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)) :=
   ((computableInO_padW.bitsAppend'
-    (computableInO_streamOVSide computableInO_streamXMid computableInO_ovFst
+    (computableInO_streamOVSide computableInO_streamXMid computableInO_ovLeft
       (fun _ => Nat.le_add_right _ _)
-      (fun p => listMax_le fun _ hv => le_listMax (List.mem_append_left p.2 hv))
+      (fun p => listMax_le fun _ hv => le_listMax (List.mem_append_left p.right hv))
       (fun p => (length_encList_ov_le p).1))).bitsAppend' computableInO_padW).mono 3
     (fun _ => by omega) (fun _ => by omega)
 
 private theorem computableInO_ovYW :
-    ComputableInO yW encOV encBits
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1))
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)) :=
+    ComputableInOWithOutput yW encOV encBits
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)) :=
   (((computableInO_dumW.bitsAppend'
-    (computableInO_streamOVSide computableInO_streamYBody computableInO_ovSnd
+    (computableInO_streamOVSide computableInO_streamYBody computableInO_ovRight
       (fun _ => Nat.le_add_left _ _)
-      (fun p => listMax_le fun _ hv => le_listMax (List.mem_append_right p.1 hv))
+      (fun p => listMax_le fun _ hv => le_listMax (List.mem_append_right p.left hv))
       (fun p => (length_encList_ov_le p).2))).bitsAppend'
     computableInO_dumW).bitsAppend' (computableInO_repSymOV 4 14 9)).mono 4
     (fun _ => by omega) (fun _ => by omega)
 
-private theorem computableInO_toBinBounded {f : List (List Bool) × List (List Bool) → ℕ}
-    (hf : ComputableInO f encOV encUnary
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1))
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)))
-    (hle : ∀ p, f p ≤ (p.1.length + p.2.length) * (OV.dim p + 1)) :
-    ComputableInO f encOV encNat
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1))
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)) :=
-  (ComputableInO.unaryToNat.comp hf).mono 2
+private theorem computableInO_toBinBounded {f : OVInstance → ℕ}
+    (hf : ComputableInOWithOutput f encOV encUnary
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)))
+    (hle : ∀ p, f p ≤ (p.left.length + p.right.length) * (OV.dim p + 1)) :
+    ComputableInOWithOutput f encOV encNat
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)) :=
+  (ComputableInOWithOutput.unaryToNat.comp hf).mono 2
     (fun p => by have := hle p; omega)
     (fun p => by have := hle p; omega)
 
 private theorem computableInO_ovTarget :
-    ComputableInO (fun p => targetFormula ((p.1.length, p.2.length), OV.dim p)) encOV encNat
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1))
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)) := by
+    ComputableInOWithOutput
+      (fun p => targetFormula ((p.left.length, p.right.length), OV.dim p)) encOV encNat
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)) := by
   let encT := encProd (encProd encNat encNat) encNat
   have hpt : ComputableInPolyTime targetFormula encT encNat := by
     have hA : ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => q.1.1) encT encNat := by polytime
@@ -1062,24 +1069,24 @@ private theorem computableInO_ovTarget :
     exact ((h1.binary_mul' h2).binary_add' (hA.binary_mul' h3)).binary_add' (.const 1)
   obtain ⟨d, htf⟩ := hpt.exists_computableInO_pow
   obtain ⟨Kd, hKd⟩ := exists_pow_length_encNat_le d
-  have hnA_bin := computableInO_toBinBounded computableInO_ovLenA fun p => (fst_snd_dim_le_M p).1
-  have hnB_bin := computableInO_toBinBounded computableInO_ovLenB fun p => (fst_snd_dim_le_M p).2.1
-  have hd_bin := computableInO_toBinBounded computableInO_ovDim fun p => (fst_snd_dim_le_M p).2.2
+  have hnA_bin := computableInO_toBinBounded computableInO_ovLenA (left_right_dim_le_M · |>.1)
+  have hnB_bin := computableInO_toBinBounded computableInO_ovLenB (left_right_dim_le_M · |>.2.1)
+  have hd_bin := computableInO_toBinBounded computableInO_ovDim (left_right_dim_le_M · |>.2.2)
   refine (htf.comp ((hnA_bin.prod hnB_bin).prod hd_bin)).mono (6 + 2 * 7 ^ d * Kd)
     (fun p => ?_) (fun p => ?_)
   all_goals
-    set M := (p.1.length + p.2.length) * (OV.dim p + 1)
-    set s := p.1.length + p.2.length + OV.dim p
-    have hle := fst_snd_dim_le_M p
-    have hNle : p.1.length + p.2.length ≤ M := by dsimp only [M]; nlinarith
-    have hA : p.1.length.size ≤ s.size := Nat.size_le_size (by omega)
-    have hB : p.2.length.size ≤ s.size := Nat.size_le_size (by omega)
+    set M := (p.left.length + p.right.length) * (OV.dim p + 1)
+    set s := p.left.length + p.right.length + OV.dim p
+    have hle := left_right_dim_le_M p
+    have hNle : p.left.length + p.right.length ≤ M := by dsimp only [M]; nlinarith
+    have hA : p.left.length.size ≤ s.size := Nat.size_le_size (by omega)
+    have hB : p.right.length.size ≤ s.size := Nat.size_le_size (by omega)
     have hD : (OV.dim p).size ≤ s.size := Nat.size_le_size (by omega)
-    have hlenT : (encT ((p.1.length, p.2.length), OV.dim p)).length + 1 ≤
+    have hlenT : (encT ((p.left.length, p.right.length), OV.dim p)).length + 1 ≤
         7 * ((encNat s).length + 1) := by enc_len [encT, length_encNat_eq_size]
-    have hpow : ((encT ((p.1.length, p.2.length), OV.dim p)).length + 1) ^ d ≤
+    have hpow : ((encT ((p.left.length, p.right.length), OV.dim p)).length + 1) ^ d ≤
         2 * 7 ^ d * Kd * (M + 1) := by
-      calc ((encT ((p.1.length, p.2.length), OV.dim p)).length + 1) ^ d
+      calc ((encT ((p.left.length, p.right.length), OV.dim p)).length + 1) ^ d
           ≤ (7 * ((encNat s).length + 1)) ^ d := Nat.pow_le_pow_left hlenT d
         _ = 7 ^ d * ((encNat s).length + 1) ^ d := Nat.mul_pow _ _ _
         _ ≤ 7 ^ d * (Kd * (s + 1)) := Nat.mul_le_mul_left _ (hKd s)
@@ -1104,36 +1111,38 @@ private theorem encList_vecBody_eq (pre₁ pre₂ suf cF cT : List (Fin 6)) (wF 
     cases b <;> simp only [hwT, hwF, Bool.false_eq_true, ↓reduceIte]
   simp only [encList_append, encList_flatMap, encList_flatten_replicate, hbit, hwF, w2_4]
 
-/-- A `MultiTapeTM` `ComputableInO` bound for `ovToLCS` with linear time and charged workspace
-`O((|p.1| + |p.2|) * (OV.dim p + 1))`. -/
+/-- A `MultiTapeTM` `ComputableInOWithOutput` bound for `ovToLCS` with linear time and charged
+workspace
+`O((|p.left| + |p.right|) * (OV.dim p + 1))`. -/
 theorem computableInO_ovToLCS :
-    ComputableInO ovToLCS encOV encLCSFin6
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1))
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)) := by
-  have hp1 := ComputableInO.fst (encList encBits) (encList encBits)
-  have hp2 := ComputableInO.snd (encList encBits) (encList encBits)
-  have hemp : ComputableInO (fun p : List (List Bool) × List (List Bool) =>
-      p.1.isEmpty || p.2.isEmpty) encOV encBool
-      (fun p => (encOV p).length) (fun p => (encOV p).length) :=
-    (ComputableInO.or' (ComputableInO.isEmpty' hp1) (ComputableInO.isEmpty' hp2)).mono 4
-      (fun p => by enc_len [encOV]) (fun p => by enc_len [encOV])
+    ComputableInOWithOutput ovToLCS encOV encLCSFin6
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
+      (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)) := by
+  have hemp : ComputableInOWithOutput (fun p : OVInstance => p.left.isEmpty || p.right.isEmpty)
+      encOV encBool (fun p => (encOV p).length) (fun p => (encOV p).length) :=
+    (ComputableInOWithOutput.or' (ComputableInOWithOutput.isEmpty' encOV_left_inO)
+      (ComputableInOWithOutput.isEmpty' encOV_right_inO)).mono 4
+      (fun p => by enc_len [encOV_apply, encOVFields])
+      (fun p => by enc_len [encOV_apply, encOVFields])
   have hbody := computableInO_ovXW.prod (computableInO_ovYW.prod computableInO_ovTarget)
   have hcomb := hemp.ite
-    (ComputableInO.const (encMid := encProd encBits (encProd encBits encNat)) ([], ([], 1)))
+    (ComputableInOWithOutput.const (encMid := encProd encBits (encProd encBits encNat))
+      ([], ([], 1)))
     hbody
-  have henc_eq (p : List (List Bool) × List (List Bool)) :
+  have henc_eq (p : OVInstance) :
       encLCSFin6 (ovToLCS p) =
         encProd encBits (encProd encBits encNat)
-          (if p.1.isEmpty || p.2.isEmpty then ([], ([], 1))
-           else (xW p, (yW p, targetFormula ((p.1.length, p.2.length), OV.dim p)))) := by
-    by_cases h : p.1.isEmpty || p.2.isEmpty
-    · have hemp' : p.1 = [] ∨ p.2 = [] := by simpa [Bool.or_eq_true, List.isEmpty_iff] using h
+          (if p.left.isEmpty || p.right.isEmpty then ([], ([], 1))
+           else (xW p, (yW p, targetFormula ((p.left.length, p.right.length), OV.dim p)))) := by
+    by_cases h : p.left.isEmpty || p.right.isEmpty
+    · have hemp' : p.left = [] ∨ p.right = [] := by
+        simpa [Bool.or_eq_true, List.isEmpty_iff] using h
       simp [h, ovToLCS_of_empty hemp', encLCSFin6_apply, encLCSFin6Fields, encList_nil]
-    · have hne : p.1 ≠ [] ∧ p.2 ≠ [] := by
+    · have hne : p.left ≠ [] ∧ p.right ≠ [] := by
         simpa [Bool.or_eq_true, List.isEmpty_iff, not_or] using h
       have hpad_eq :
-          encList encF6 (List.replicate ((p.1.length + p.2.length - 1) * (14 * OV.dim p + 9)) 4) =
-            padW p := by
+          encList encF6 (List.replicate
+            ((p.left.length + p.right.length - 1) * (14 * OV.dim p + 9)) 4) = padW p := by
         simp only [padW, w4M]
         rw [encList_replicate_eq, Nat.mul_comm, ← flatten_replicate_flatten, ← encList_replicate_eq]
       have hbodyA_eq (u : List Bool) :=
@@ -1145,7 +1154,7 @@ theorem computableInO_ovToLCS :
           (List.replicate (14 * OV.dim p + 9) 5) (List.replicate (6 * OV.dim p + 3) 3)
           [1, 0, 1] [0, 0, 0] wB_false wB_true rfl rfl (OV.dim p) v
       have hdum_eq :
-          encList encF6 (List.replicate (p.1.length - 1)
+          encList encF6 (List.replicate (p.left.length - 1)
             (List.replicate (14 * OV.dim p + 9) 4 ++ List.replicate (14 * OV.dim p + 9) 5 ++
               List.replicate (6 * OV.dim p + 3) 3)).flatten = dumW p := by
         simp only [dumW, encList_flatten_replicate, encList_append, w4M, w5M, w3C]
@@ -1154,7 +1163,7 @@ theorem computableInO_ovToLCS :
       have hX_eq : encList encF6 (ovToLCS p).fst = xW p := by
         rw [ovToLCS_fst_of_nonempty hne.1 hne.2]
         simp only [encList_append, hpad_eq, xW]
-        cases h1 : p.1 with
+        cases h1 : p.left with
         | nil => exact absurd h1 hne.1
         | cons u us =>
           simp only [List.append_nil, encList_nil] at hbodyA_eq
@@ -1167,8 +1176,8 @@ theorem computableInO_ovToLCS :
       rw [hX_eq, hY_eq, targetFormula_eq_ovToLCS hne.1 hne.2]
   refine (hcomb.of_enc_eq henc_eq).mono 14 (fun p => ?_) (fun p => ?_)
   all_goals
-    set M := (p.1.length + p.2.length) * (OV.dim p + 1)
-    have hL : (encOV p).length + 1 ≤ 6 * M + 2 := length_encProdOV_add_one_le p
+    set M := (p.left.length + p.right.length) * (OV.dim p + 1)
+    have hL : (encOV p).length + 1 ≤ 6 * M + 2 := length_encOV_add_one_le p
     split_ifs <;> omega
 
 end OV
@@ -1182,7 +1191,7 @@ theorem DecidableInTimeO.decidableInTimeO_OV_of_lcsFin6 {ε : ℝ} (hε : 0 < ε
     (hLCS : DecidableInTimeO LCSFin6 encLCSFin6 fun inst =>
       ((encLCSFin6 inst).length : ℝ) ^ (2 - ε)) :
     DecidableInTimeO OV encOV fun p =>
-      ((p.1.length + p.2.length : ℕ) : ℝ) ^ (2 - min ε 1) * (OV.dim p + 1) ^ 2 := by
+      ((p.left.length + p.right.length : ℕ) : ℝ) ^ (2 - min ε 1) * (OV.dim p + 1) ^ 2 := by
   obtain ⟨g, t, c, hg, hgLCS, ht⟩ := hLCS.exists_computableInO
   have hred := OV.computableInO_ovToLCS
   set ε₀ : ℝ := min ε 1
@@ -1195,10 +1204,10 @@ theorem DecidableInTimeO.decidableInTimeO_OV_of_lcsFin6 {ε : ℝ} (hε : 0 < ε
   have hr_nn : (0 : ℝ) ≤ r := by linarith
   have hdec := hg.comp hred
   set C₀ : ℝ := 1 + 11383876 * (c : ℝ) + 17 * (c : ℝ)
-  have hbound (p : List (List Bool) × List (List Bool)) :
-      (((p.1.length + p.2.length) * (OV.dim p + 1) + t (ovToLCS p) : ℕ) : ℝ) ≤
-        C₀ * (((p.1.length + p.2.length : ℕ) : ℝ) ^ r * ((OV.dim p : ℝ) + 1) ^ 2) + C₀ := by
-    set N : ℕ := p.1.length + p.2.length
+  have hbound (p : OVInstance) :
+      (((p.left.length + p.right.length) * (OV.dim p + 1) + t (ovToLCS p) : ℕ) : ℝ) ≤
+        C₀ * (((p.left.length + p.right.length : ℕ) : ℝ) ^ r * ((OV.dim p : ℝ) + 1) ^ 2) + C₀ := by
+    set N : ℕ := p.left.length + p.right.length
     set d : ℕ := OV.dim p
     set M : ℕ := N * (d + 1)
     set Y : ℝ := (N : ℝ) ^ r * ((d : ℝ) + 1) ^ 2

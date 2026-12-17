@@ -6,9 +6,7 @@ Authors: Erik Demaine
 
 -- upstream: local-only (tests)
 
-import CslibFrontier.Init
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Flat
-import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.MaskTable
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Input
 
 set_option linter.hashCommand false
 

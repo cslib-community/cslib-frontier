@@ -89,20 +89,45 @@ example :
   simpa [show (2 : ℝ) ^ 3 = 8 by norm_num] using discrepancy_gip_le_cos_pow (k := 3) (by omega) 10
 
 /-- Non-vacuous two-sided sandwich on `PP_3^{NOF}(GIP_{3, 100})` together with an explicit
-constructive depth-`3` public-coin protocol witness. -/
+constructive depth-`3` simultaneous public-coin protocol witness. -/
 example :
     ENNReal.ofReal ((100 : ℝ) * Real.logb 2 (1 / Real.cos (Real.pi / 8))) ≤
         PublicCoin.ppComplexityFun (gip : (Fin 3 → BitString 100) → Bool) ∧
       PublicCoin.ppComplexityFun (gip : (Fin 3 → BitString 100) → Bool) ≤
         ENNReal.ofReal (5 + (100 : ℝ) * Real.logb 2 (1 / Real.cos (Real.pi / 8))) ∧
       ∃ μ : PublicCoin (fun _ : Fin 3 => BitString 100) Bool,
+        μ.IsSimultaneous ∧
         μ.depth ≤ 3 ∧
         μ.Solves (1 / 2 - (1 / 8) * Real.cos (Real.pi / 8) ^ 100)
           (fun x b => gip x = b) Set.univ := by
   have hs := PublicCoin.ppComplexityFun_gip_sandwich (k := 3) (by omega) 100
-  have hp := PublicCoin.exists_simultaneous_gip_protocol (k := 3) (by omega) 100
-  norm_num at hs hp ⊢
-  exact ⟨hs.1, hs.2, hp⟩
+  have hsim := PublicCoin.simultaneousGipProtocol_isSimultaneous 3 100
+  have hdep := PublicCoin.simultaneousGipProtocol_depth_le 3 100
+  have hsol := PublicCoin.simultaneousGipProtocol_solves (k := 3) (by omega) 100
+  norm_num at hs hsol ⊢
+  exact ⟨hs.1, hs.2, PublicCoin.simultaneousGipProtocol 3 100, hsim, hdep, hsol⟩
+
+/-- Boundary witness for `ViewProtocol.IsSimultaneous` and `exists_simultaneous_gip_protocol`:
+a `0`-round `output` protocol is simultaneous, whereas an adaptive `2`-step protocol whose depth
+differs across branches is not. -/
+example :
+    ViewProtocol.IsSimultaneous
+        (ViewProtocol.output false : ViewProtocol (fun _ : Fin 2 => Bool) Bool) ∧
+      ¬ ViewProtocol.IsSimultaneous
+        (ViewProtocol.speak 0 id
+          (ViewProtocol.speak 1 id (ViewProtocol.output false) (ViewProtocol.output true))
+          (ViewProtocol.output false) : ViewProtocol (fun _ : Fin 2 => Bool) Bool) ∧
+      (∃ μ : PublicCoin (fun _ : Fin 3 => BitString 100) Bool,
+        μ.IsSimultaneous ∧
+        μ.depth ≤ 3 ∧
+        μ.Solves (1 / 2 - (1 / 8) * Real.cos (Real.pi / 8) ^ 100)
+          (fun x b => gip x = b) Set.univ) := by
+  refine ⟨ViewProtocol.isSimultaneous_output false, ?_, ?_⟩
+  · rintro ⟨_ | _ | m, who, bit, out, h⟩ <;>
+      exact Bool.noConfusion (congrArg
+        (fun | .speak _ _ (.speak _ _ _ _) (.output _) => true | _ => false) h)
+  · simpa [show (2 : ℝ) ^ 3 = 8 by norm_num] using
+      PublicCoin.exists_simultaneous_gip_protocol (k := 3) (by omega) 100
 
 /-- Negative boundary witness: a non-constant `1`-party tensor has no cylinder-intersection
 decomposition, so `complexCylinderNorm` returns `⊤` (rather than `0`). -/
@@ -120,7 +145,7 @@ example :
 /-- Negative boundary witness: a non-constant `1`-party Boolean function has no positive-advantage
 NOF protocol, so `PublicCoin.ppComplexityFun` returns `⊤` (rather than `0`). -/
 example : PublicCoin.ppComplexityFun (fun x : Fin 1 → Bool => x 0) = ⊤ := by
-  refine PublicCoin.ppComplexityFun_eq_top_of_not_solvable fun c γ μ hγ _ hc hsolves => ?_
+  refine ViewProtocol.PublicCoin.ppComplexity_eq_top_of_not_solvable fun c γ μ hγ _ hc hsolves => ?_
   have hdisc : discrepancy (PMF.uniformOfFintype (Fin 1 → Bool)) (fun x => x 0) ≤ 0 := by
     refine (discrepancy_le_complexDiscrepancy _ _).trans ?_
     change complexDiscrepancyUnif (fun x : Fin 1 → Bool => (signVal (x 0) : ℂ)) ≤ 0
@@ -150,7 +175,7 @@ example :
       (fun x b => Empty.elim (x 0) = b) Set.univ :=
     ViewProtocol.PublicCoin.solves_pure (fun x _ => Empty.elim (x 0)) (by norm_num)
   refine le_antisymm ?_ bot_le
-  refine (PublicCoin.ppComplexityFun_le (c := 0) (γ := 1 / 2) (μ := PMF.pure p)
+  refine (ViewProtocol.PublicCoin.ppComplexity_le (c := 0) (γ := 1 / 2) (μ := PMF.pure p)
     (by norm_num) le_rfl (by simp [p]) hsol).trans ?_
   norm_num
 

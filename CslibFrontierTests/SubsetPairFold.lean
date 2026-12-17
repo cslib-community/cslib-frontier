@@ -11,7 +11,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 # Concrete tests for combinatorial subset-pair unranking and streaming folds
 
 Kernel-checked boundary, completeness, Möbius cancellation/reconstruction, `fun_prop`, and
-streaming `ComputableInO` tests for `Cslib.GenericRAM.SubsetPairFold`.
+streaming `ComputableInOWithOutput` tests for `Cslib.GenericRAM.SubsetPairFold`.
 -/
 
 open Cslib.GenericRAM Turing.MultiTapeTM Cslib.GenericRAM.SubsetPairFold
@@ -79,11 +79,12 @@ example : ComputableInPolyTime
     encParams encNat := by unfold encParams; fun_prop
 
 example : ComputableInPolyTime
-    (fun p : (ℕ × ℕ) × ℕ =>
-      let d := unrankSubsetPair p.1.1 p.1.2 p.2; d.indE.zipWith Bool.xor d.indU)
-    (encProd encParams encNat) encBits := by
-  have hunr : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => unrankSubsetPair p.1.1 p.1.2 p.2)
-      (encProd encParams encNat) encDecodedPair := by fun_prop
+    (fun p : SubsetPairQuery =>
+      let d := unrankSubsetPair p.dim p.deg p.index; d.indE.zipWith Bool.xor d.indU)
+    encSubsetPairQuery encBits := by
+  have hunr : ComputableInPolyTime
+      (fun p : SubsetPairQuery => unrankSubsetPair p.dim p.deg p.index)
+      encSubsetPairQuery encDecodedPair := by fun_prop
   exact ComputableInPolyTime.bitsZipWithInput Bool.xor
     (encDecodedPair_indE_polyTime hunr) (encDecodedPair_indU_polyTime hunr)
 
@@ -93,11 +94,11 @@ private noncomputable def parityCallbackCert :
       (encProd encDecodedPair encBool) encBool :=
   NativeCertificate.ofPolyTime (by fun_prop)
 
-example : ∃ T S, ComputableInO (fun p : ℕ × ℕ =>
+example : ∃ T S, ComputableInOWithOutput (fun p : ℕ × ℕ =>
       SubsetPairFold.run (fun x : DecodedPair × Bool => Bool.xor x.1.negSign x.2) p.1 p.2 false)
       encParams encBool T S ∧ PolyBounded (fun p : ℕ × ℕ => (encParams p).length) S := by
-  let cn := NativeCertificate.linear (ComputableInO.fst encUnary encUnary)
-  let cq := NativeCertificate.linear (ComputableInO.snd encUnary encUnary)
+  let cn := NativeCertificate.linear (ComputableInOWithOutput.fst encUnary encUnary)
+  let cq := NativeCertificate.linear (ComputableInOWithOutput.snd encUnary encUnary)
   let ci : NativeCertificate (fun _ : ℕ × ℕ => false) encParams encBool := .const false
   have hcb_poly : parityCallbackCert.IsPolynomial := NativeCertificate.ofPolyTime_isPolynomial _
   obtain ⟨ct, dt, hct⟩ := hcb_poly.1.exists_le; obtain ⟨cs, ds, hcs⟩ := hcb_poly.2.exists_le
@@ -130,3 +131,16 @@ example : ∃ T S, ComputableInO (fun p : ℕ × ℕ =>
 example (d : DecodedPair) :
     encDecodedPair d = encProd encBits (encProd encBits encBool) (d.indE, d.indU, d.negSign) :=
   rfl
+
+/-- `encSubsetPairParams`, `encSubsetPairQuery`, and `encLoopAcc` preserve the exact bit-strings of
+the former tuple encodings `encProd encUnary encUnary`,
+`encProd (encProd encUnary encUnary) encNat`, and `encProd (encProd encUnary encUnary) encB`. -/
+example (p : SubsetPairParams) :
+    encSubsetPairParams p = encProd encUnary encUnary (p.dim, p.deg) := rfl
+
+example (q : SubsetPairQuery) :
+    encSubsetPairQuery q = encProd (encProd encUnary encUnary) encNat ((q.dim, q.deg), q.index) :=
+  rfl
+
+example {β : Type} (encB : β ↪ List Bool) (s : LoopAcc β) :
+    encLoopAcc encB s = encProd (encProd encUnary encUnary) encB ((s.dim, s.deg), s.acc) := rfl

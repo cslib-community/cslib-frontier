@@ -7,13 +7,18 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Multilinear
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Basic
+public import Mathlib.LinearAlgebra.Basis.Defs
 public import Mathlib.LinearAlgebra.ExteriorAlgebra.Basis
+public import Mathlib.LinearAlgebra.Multilinear.Basic
 public import Mathlib.LinearAlgebra.Pi
 public import Mathlib.Order.Antisymmetrization
 
 /-!
-# Exterior sectors for a list of supplier spaces
+# Coordinate tensors of multilinear forms and exterior sectors for supplier spaces
+
+Evaluating a multilinear form on lists of local vectors gives a party tensor (`multilinearTensor`),
+and expanding in local bases restricts the coordinate tensor (`multilinearTensor_le_basis`).
 
 Map each fixed-degree exterior power into a common exterior algebra, multiply in supplier
 order, project to degree `finrank K E`, and apply a volume form. This degree is the top degree
@@ -27,12 +32,16 @@ allows linear maps and inclusions of their images to represent the same sector
 
 ## Main results
 
+* `Cslib.PartyTensor.multilinearTensor_le_basis`: evaluating on local lists restricts the basis
+  coordinate tensor.
 * `Cslib.PartyTensor.exteriorSectorTensor_comp_le`: precomposing the supplier maps restricts the
   sector tensor.
 * `Cslib.PartyTensor.exteriorSectorTensor_equiv_range`: factoring through the ranges gives
   mutually restricting tensors.
 * `Cslib.PartyTensor.supplierSector_mono`: enlarging supplier spaces can only enlarge the tensor
   in the restriction preorder.
+* `Cslib.PartyTensor.exteriorSectorTensor_compLeft_equiv_supplierSector`: copies of linear maps
+  onto the supplier spaces give a sector equivalent to the supplier sector.
 
 ## References
 
@@ -45,6 +54,33 @@ public section
 open Module
 
 namespace Cslib.PartyTensor
+
+section Multilinear
+
+variable {K : Type*} [CommSemiring K]
+
+/-- The coordinate tensor of a multilinear form on lists of local input vectors. -/
+@[expose] def multilinearTensor {ι : Type} {X : ι → Type*} [∀ i, AddCommMonoid (X i)]
+    [∀ i, Module K (X i)] {α : ι → Type} [∀ i, Fintype (α i)] [∀ i, DecidableEq (α i)]
+    (F : MultilinearMap (RingHom.id K) X K) (a : ∀ i, α i → X i) : PartyTensor K ι where
+  Index := α
+  entry x := F fun i => a i (x i)
+
+/-- Evaluating a multilinear form on local lists restricts its tensor in local bases. -/
+theorem multilinearTensor_le_basis {ι : Type} [Fintype ι] [DecidableEq ι] {X : ι → Type*}
+    [∀ i, AddCommMonoid (X i)] [∀ i, Module K (X i)] {α β : ι → Type}
+    [∀ i, Fintype (α i)] [∀ i, DecidableEq (α i)] [∀ i, Fintype (β i)] [∀ i, DecidableEq (β i)]
+    (F : MultilinearMap (RingHom.id K) X K) (a : ∀ i, α i → X i) (b : ∀ i, Basis (β i) K (X i)) :
+    multilinearTensor F a ≤ multilinearTensor F (fun i => b i) := by
+  refine ⟨⟨fun i => Matrix.of fun u v => (b i).repr (a i u) v⟩, funext fun x => ?_⟩
+  symm
+  change F (fun i => a i (x i)) = ∑ z : ∀ i, β i,
+    (∏ i, (b i).repr (a i (x i)) (z i)) * F (fun i => b i (z i))
+  calc
+    _ = F (fun i => ∑ j, (b i).repr (a i (x i)) j • b i j) := by simp only [Basis.sum_repr]
+    _ = _ := by rw [F.map_sum]; simp only [F.map_smul_univ, RingHom.id_apply, smul_eq_mul]
+
+end Multilinear
 
 variable {K : Type*} [Field K]
 
@@ -150,5 +186,22 @@ theorem supplierSector_mono [FiniteDimensional K E] {A B : Fin n → Submodule K
     supplierSector A h p vol ≤ supplierSector B h p vol :=
   exteriorSectorTensor_comp_le (fun i => LinearMap.piMap (fun _ : Fin h => (B i).subtype))
     (fun i => LinearMap.piMap (fun _ : Fin h => Submodule.inclusion (hAB i))) p vol
+
+/-- Copies of linear maps onto the subspaces `A i` and copies of the inclusions of the `A i`
+give mutually restricting sector tensors. -/
+theorem exteriorSectorTensor_compLeft_equiv_supplierSector [FiniteDimensional K E]
+    (A : Fin n → Submodule K E) (f : ∀ i, X i →ₗ[K] E) (hA : ∀ i, (f i).range = A i) (h : ℕ)
+    (p : Fin n → ℕ) (vol : ⋀[K]^(finrank K (Fin h → E)) (Fin h → E) ≃ₗ[K] K) :
+    AntisymmRel (· ≤ ·) (exteriorSectorTensor (fun i => (f i).compLeft (Fin h)) p vol)
+      (supplierSector A h p vol) := by
+  let a (i) := (f i).compLeft (Fin h)
+  let b (i) := (A i).subtype.compLeft (Fin h)
+  have he : (fun i => (a i).range) = (fun i => (b i).range) := by
+    funext i
+    simp only [a, b, LinearMap.range_compLeft, Submodule.range_subtype, hA]
+  refine (exteriorSectorTensor_equiv_range a p vol).trans ?_
+  have ht := congrArg (fun U : Fin n → Submodule K (Fin h → E) =>
+    exteriorSectorTensor (fun i => (U i).subtype) p vol) he
+  exact ht ▸ (exteriorSectorTensor_equiv_range b p vol).symm
 
 end Cslib.PartyTensor

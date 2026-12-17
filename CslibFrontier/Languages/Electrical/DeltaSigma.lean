@@ -12,11 +12,8 @@ public import Mathlib.Dynamics.PeriodicPts.Defs
 public import Mathlib.NumberTheory.Chebyshev
 public import Mathlib.RingTheory.PowerSeries.Basic
 import CslibFrontier.Foundations.Data.Int.Residue
-import Mathlib.Data.Nat.Choose.Factorization
-import Mathlib.Data.Nat.Choose.Sum
+import Mathlib.Data.Nat.Choose.Lucas
 import Mathlib.Data.Nat.Choose.Vandermonde
-import Mathlib.Data.Nat.Factorization.Basic
-import Mathlib.Data.Nat.ModEq
 import Mathlib.Tactic.IntervalCases
 
 /-!
@@ -83,18 +80,24 @@ convention.
   `MASH.period k M`) and `MASH.minimalPeriod_runState_dvd` (from cycle `k` on the whole state is
   periodic, with minimal period dividing `MASH.period k M`).
 * Odd first-stage seeds with modulus `2^n`: exact periods and bounds for the return of the
-  accumulators to their seeds, for every input and every other seed. The period is exact at
-  orders 1, 3 and 5. At orders 2 and 4 the theorems give a lower and an upper bound: at order 2
-  both are attained (the lower one for `n ≥ 2`), at order 4 only in a test at `n = 3`.
-  **Accumulator returns, not output periods.** A return here is a time `t` with
-  `(runState (step M) x s t).map Stage.acc = s.map Stage.acc`: the accumulators alone are back at
-  their seeds, whatever the registers. Hosseini and Kennedy's Table I (p. 2629) motivates these
-  results, but its sequence lengths are periods of the output `y` (p. 2629, Fig. 3), a different
-  quantity: the minimal output periods are not determined here, so no statement below is
-  Table I's claim, and the rows are compared with accumulator return periods only. Order 1 is
+  accumulators to their seeds, for every input and every other seed.
+  A return here is a time `t` with `(runState (step M) x s t).map Stage.acc = s.map Stage.acc`:
+  the accumulators alone are back at their seeds, whatever the registers.
+  **The bridge** `MASH.runOutput_add_eq_iff` (#10810, question 1): for every modulus `M`, constant
+  input, accumulators below `M` and any registers, the output of the order-`k` machine is
+  `t`-periodic from cycle `k` on iff the accumulators return at `t`. So the minimal output period
+  from cycle `k` on equals the accumulator return period, and the results below give output
+  periods of `MASH.step` too (`MASH.runOutput_add_eq_iff_of_odd_seed` for orders `k ≥ 3` and
+  `n ≥ 1`, with any seeds whose first is odd). These theorems are steps under #10810, motivated by
+  the output sequence lengths of Hosseini and Kennedy's Table I (p. 2629; Fig. 3), which has not
+  yet been source-checked or registered (#10810). The proof of the bridge (for `k ≥ 1`): a seeded
+  noise transfer `M y n = F − ((1 − z⁻¹)^k e) n` for `n ≥ k`; the `k`-th difference of the last
+  residue `e` is then `t`-periodic, and a bounded sequence with `t`-periodic differences is
+  `t`-periodic; down the cascade every residue is, and the next-state map is injective on the
+  residues. Order 1 is
   not a row of the table; there the period is `M / gcd F M` whatever the seed
   (`MASH.map_acc_runState_eq_iff_order_one`; the paper's p. 2630 says the first-order period
-  depends on the input). Then row by row of Table I:
+  depends on the input).
   * order 2: the return period is a multiple of `2^(n-1)` and divides `2^(n+1)`; the upper end
     is attained for `n ≥ 1` and the lower end for `n ≥ 2`
     (`MASH.two_pow_dvd_of_map_acc_runState_order_two`,
@@ -102,10 +105,16 @@ convention.
     so an odd seed alone does not force the maximal period;
   * order 3: the accumulators return exactly at the multiples of `2^(n+1)`, for every input and
     every other seed (`MASH.map_acc_runState_eq_iff_of_odd`);
-  * order `≥ 3`: the return period is a multiple of `2^(n+1)` (`MASH.two_pow_succ_dvd_of_odd`);
-    at order 4 it also divides `2^(n+2)`, so it lies between the two ends of the table's row.
-    That both ends are attained is checked only at `n = 3` (test file), not proved for every `n`;
-  * order 5: exactly the multiples of `2^(n+2)` (`MASH.map_acc_runState_eq_iff_of_odd_five`).
+  * every order `k ≥ 3` (`MASH.map_acc_runState_eq_iff_of_odd_seed`): exactly at the multiples
+    of `2^(n + ⌊log₂ k⌋)` for odd `F` and of `2^(n + ⌊log₂ (k − 1)⌋)` for even `F`, whatever the
+    other seeds. So the return period is `MASH.period k (2^n)` or `MASH.period (k − 1) (2^n)`; the
+    parity of the input matters only when `k` is a power of 2. Against Table I: order 4 gives
+    `2^(n+1)` for even and `2^(n+2)` for odd `F` (the row's two ends, both attained for every
+    `n ≥ 1`), and order 5 gives `2^(n+2)`, matching those figures for the output of `MASH.step`
+    from cycle `k` on (`MASH.runOutput_add_eq_iff_of_odd_seed`; #10810). The proof finds,
+    for `t = 2^a w` with `w` odd, the first stage whose condition fails: stage `2^c + 1` with
+    `c = a + 1 − n`, where the seed term `σ₁ C(t + 2^c − 1, 2^c)` has 2-adic valuation exactly
+    `n − 1` (Lucas's theorem) and every other term is divisible by `2^n`.
 * `EFM1.runOutput_eq`: the first-order error-feedback modulator is the first-order MASH.
 * `EFM2.noise_transfer` and `EFM2.output_mem_Icc`: `M · Y = X + (1 − z⁻¹)² · E`, and the output
   stays in `[−1, 2]`, the range of the second-order MASH.
@@ -116,8 +125,9 @@ convention.
   error interval recovers the errors from their residues.
 
 Only the offsets of the fractional spurs follow from these results: a sequence of period `P`
-has spectral lines at multiples of `f_PFD / P` only. Their amplitudes and dithering are outside
-this module; #10441 tracks them.
+has spectral lines at multiples of `f_PFD / P` only (`MASH.dft_output_eq_zero` in
+`CslibFrontier.Languages.Electrical.DeltaSigmaSpur`). Their amplitudes and dithering are
+outside this module; #10441 tracks them.
 
 ## References
 
@@ -168,6 +178,13 @@ theorem runState_const (f : α → σ → β × σ) (a : α) (s : σ) (n : ℕ) 
   | zero => rfl
   | succ n ih => rw [runState_succ, ih, Function.iterate_succ_apply']
 
+/-- With a constant input, the state after `n + t` cycles from `s` is the state after `n` cycles
+from the state after `t` cycles. -/
+private theorem runState_add (f : α → σ → β × σ) (a : α) (s : σ) (n t : ℕ) :
+    runState f (fun _ => a) s (n + t) =
+      runState f (fun _ => a) (runState f (fun _ => a) s t) n := by
+  simp only [runState_const, Function.iterate_add_apply]
+
 end Machine
 
 /-! ### Power series facts -/
@@ -187,35 +204,37 @@ private theorem sum_coeff_one_sub_X_mul (φ : ℤ⟦X⟧) (n : ℕ) :
   | zero => simp [coeff_zero_one_sub_X_mul]
   | succ n ih => rw [Finset.sum_range_succ, ih, coeff_succ_one_sub_X_mul]; ring
 
-/-- The coefficients of `(1 - X)^(j+1) φ` are bounded by `2^j B` when those of `φ` lie in
-`[0, B]`. -/
-private theorem abs_coeff_one_sub_X_pow_mul_le {φ : ℤ⟦X⟧} {B : ℤ}
-    (h : ∀ n, 0 ≤ coeff n φ ∧ coeff n φ ≤ B) (j n : ℕ) :
-    |coeff n ((1 - X) ^ (j + 1) * φ)| ≤ 2 ^ j * B := by
-  induction j generalizing n with
-  | zero =>
-    cases n with
-    | zero =>
-      rw [pow_one, coeff_zero_one_sub_X_mul, pow_zero, one_mul, abs_le]
-      exact ⟨by linarith [h 0], (h 0).2⟩
-    | succ n =>
-      rw [pow_one, coeff_succ_one_sub_X_mul, abs_le]
-      constructor <;> linarith [h n, h (n + 1)]
-  | succ j ih =>
-    rw [pow_succ', mul_assoc]
+/-- The coefficients of `(1 − X)^j φ` are bounded by `2^j B` when those of `φ` are by `B`. -/
+private theorem abs_coeff_one_sub_X_pow_le {φ : ℤ⟦X⟧} {B : ℤ} (h : ∀ n, |coeff n φ| ≤ B) :
+    ∀ (j n : ℕ), |coeff n ((1 - X) ^ j * φ)| ≤ 2 ^ j * B
+  | 0, n => by simpa using h n
+  | j + 1, n => by
+    have ih := abs_coeff_one_sub_X_pow_le h j
+    rw [pow_succ', mul_assoc, pow_succ']
     cases n with
     | zero =>
       rw [coeff_zero_one_sub_X_mul]
-      have := ih 0
-      have hB : 0 ≤ B := le_trans (h 0).1 (h 0).2
-      rw [pow_succ (2 : ℤ) j]
-      nlinarith [abs_nonneg (coeff 0 ((1 - X) ^ (j + 1) * φ)), pow_pos (two_pos : (0 : ℤ) < 2) j]
+      have hB : 0 ≤ 2 ^ j * B := le_trans (abs_nonneg _) (ih 0)
+      linarith [ih 0]
     | succ n =>
-      rw [coeff_succ_one_sub_X_mul, pow_succ (2 : ℤ) j]
+      rw [coeff_succ_one_sub_X_mul]
       have h1 := ih (n + 1)
       have h2 := ih n
       rw [abs_le] at h1 h2 ⊢
-      constructor <;> linarith [h1.1, h1.2, h2.1, h2.2]
+      constructor <;> linarith
+
+/-- The coefficients of `(1 - X)^(j+1) φ` are bounded by `2^j B` when those of `φ` lie in
+`[0, B]`: those of `(1 - X) φ` are bounded by `B`. -/
+private theorem abs_coeff_one_sub_X_pow_mul_le {φ : ℤ⟦X⟧} {B : ℤ}
+    (h : ∀ n, 0 ≤ coeff n φ ∧ coeff n φ ≤ B) (j n : ℕ) :
+    |coeff n ((1 - X) ^ (j + 1) * φ)| ≤ 2 ^ j * B := by
+  rw [pow_succ, mul_assoc]
+  refine abs_coeff_one_sub_X_pow_le (fun m => ?_) j n
+  cases m with
+  | zero => rw [coeff_zero_one_sub_X_mul, abs_le]; exact ⟨by linarith [h 0], (h 0).2⟩
+  | succ m =>
+    rw [coeff_succ_one_sub_X_mul, abs_le]
+    constructor <;> linarith [h m, h (m + 1)]
 
 /-- The `n`-th coefficient of `(1 - X)^j φ` vanishes when the coefficients `n - j, …, n` of `φ`
 do. -/
@@ -269,8 +288,10 @@ private theorem runState_nil (M : ℕ) (x : ℕ → ℕ) (n : ℕ) : runState (s
   | zero => rfl
   | succ n ih => rw [runState_succ, ih]; rfl
 
-private theorem runOutput_nil (M : ℕ) (x : ℕ → ℕ) (n : ℕ) : runOutput (step M) x [] n = 0 := by
-  rw [runOutput, runState_nil]; rfl
+/-- From the empty state (order `0`, `reset 0 = []`), the modulator outputs `0` in every cycle. -/
+@[simp] theorem runOutput_nil (M : ℕ) (x : ℕ → ℕ) (n : ℕ) : runOutput (step M) x [] n = 0 := by
+  rw [runOutput, runState_nil]
+  rfl
 
 private theorem length_step (M x : ℕ) (ss : List Stage) : (step M x ss).2.length = ss.length := by
   induction ss generalizing x with
@@ -358,33 +379,109 @@ theorem lastAcc_runState_reset_lt {M : ℕ} (hM : 0 < M) (x : ℕ → ℕ) (k n 
     lastAcc (runState (step M) x (reset k) n) < M :=
   lastAcc_lt hM (runState_acc_lt hM x (by simp [reset, hM]) n)
 
-/-- One stage with zero seed: `M c = x − (1 − z⁻¹) a`, where `c` is its carry and `a` its residue
-after each cycle. -/
-private theorem mk_carry (M : ℕ) (x : ℕ → ℕ) :
-    mk (fun n => (M : ℤ) * (((accum M 0 x n + x n) / M : ℕ) : ℤ)) =
-      mk (fun n => (x n : ℤ)) - (1 - X) * mk (fun n => (accum M 0 x (n + 1) : ℤ)) := by
+/-- One stage with seed `σ`: `M c = x + σ − (1 − z⁻¹) a`, where `c` is its carry and `a` its
+residue after each cycle. -/
+private theorem mk_carry (M σ : ℕ) (x : ℕ → ℕ) :
+    mk (fun n => (M : ℤ) * (((accum M σ x n + x n) / M : ℕ) : ℤ)) =
+      mk (fun n => (x n : ℤ)) + C (σ : ℤ) - (1 - X) * mk (fun n => (accum M σ x (n + 1) : ℤ)) := by
   ext n
-  have key : ∀ m, (M : ℤ) * (((accum M 0 x m + x m) / M : ℕ) : ℤ) =
-      (accum M 0 x m : ℤ) + x m - (accum M 0 x (m + 1) : ℤ) := by
+  have key : ∀ m, (M : ℤ) * (((accum M σ x m + x m) / M : ℕ) : ℤ) =
+      (accum M σ x m : ℤ) + x m - (accum M σ x (m + 1) : ℤ) := by
     intro m
-    have := Nat.div_add_mod (accum M 0 x m + x m) M
+    have := Nat.div_add_mod (accum M σ x m + x m) M
     simp only [accum]
     omega
   cases n with
   | zero =>
-    rw [map_sub, coeff_zero_one_sub_X_mul, coeff_mk, coeff_mk, coeff_mk, key]
-    simp [accum]
+    rw [map_sub, map_add, coeff_zero_one_sub_X_mul, coeff_mk, coeff_mk, coeff_mk, key, coeff_zero_C]
+    simp only [accum]
+    ring
   | succ n =>
-    rw [map_sub, coeff_succ_one_sub_X_mul, coeff_mk, coeff_mk, coeff_mk, coeff_mk, key]
+    rw [map_sub, map_add, coeff_succ_one_sub_X_mul, coeff_mk, coeff_mk, coeff_mk, coeff_mk, key,
+      coeff_C, ite_eq_right n.succ_ne_zero]
     ring
 
-/-- A cleared register: the output `c + y' − prev 0 y'` is `c + (1 − z⁻¹) y'`. -/
-private theorem mk_prev (u : ℕ → ℤ) :
-    mk (fun n => u n - prev 0 u n) = (1 - X) * mk u := by
+/-- A register `r`: the output `y' − prev r y'` is `(1 − z⁻¹) y' − r`. -/
+private theorem mk_prev (r : ℤ) (u : ℕ → ℤ) :
+    mk (fun n => u n - prev r u n) = (1 - X) * mk u - C r := by
   ext n
   cases n with
-  | zero => simp [coeff_zero_one_sub_X_mul, prev]
-  | succ n => simp [coeff_succ_one_sub_X_mul, prev]
+  | zero => simp [prev]
+  | succ n =>
+    rw [map_sub, coeff_C, ite_eq_right n.succ_ne_zero, coeff_succ_one_sub_X_mul]
+    simp [prev]
+
+/-- The transient that the seeds `σ_i` and registers `r_i` of a state add to `M · Y`:
+`Σ_i (σ_i − M r_i) (1 − z⁻¹)^(i−1)`, a polynomial of degree below the order. -/
+private noncomputable def transientPoly (M : ℕ) : List Stage → ℤ⟦X⟧
+  | [] => 0
+  | u :: ss => C (u.acc : ℤ) - C ((M : ℤ) * u.reg) + (1 - X) * transientPoly M ss
+
+private theorem coeff_transientPoly (M : ℕ) : ∀ (s : List Stage) (n : ℕ), s.length ≤ n →
+    coeff n (transientPoly M s) = 0
+  | [], n, _ => by simp [transientPoly]
+  | u :: ss, n, h => by
+    simp only [List.length_cons] at h
+    obtain ⟨n, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+    rw [transientPoly, map_add, map_sub, coeff_C, coeff_C, ite_eq_right n.succ_ne_zero,
+      ite_eq_right n.succ_ne_zero, coeff_succ_one_sub_X_mul,
+      coeff_transientPoly M ss (n + 1) (by omega), coeff_transientPoly M ss n (by omega)]
+    simp
+
+private theorem transientPoly_reset (M : ℕ) : ∀ k, transientPoly M (reset k) = 0
+  | 0 => rfl
+  | k + 1 => by rw [reset_succ, transientPoly, transientPoly_reset M k]; simp
+
+/-- **Noise transfer from any state.** From any seeds and registers, the output of the MASH of
+order `k + 1` satisfies `M Y = X + T − (1 − z⁻¹)^(k+1) E`, where `E` has the residues of the last
+accumulator after each cycle and `T = transientPoly M s` has no coefficient from `k + 1` on: the
+seeds and registers only add a transient. -/
+private theorem noise_transfer_state (M : ℕ) : ∀ (u : Stage) (ss : List Stage) (x : ℕ → ℕ),
+    mk (fun n => (M : ℤ) * runOutput (step M) x (u :: ss) n) =
+      mk (fun n => (x n : ℤ)) + transientPoly M (u :: ss) - (1 - X) ^ (ss.length + 1) *
+        mk (fun n => (lastAcc (runState (step M) x (u :: ss) (n + 1)) : ℤ))
+  | u, [], x => by
+    have he : ∀ n, lastAcc (runState (step M) x [u] (n + 1)) = accum M u.acc x (n + 1) := by
+      intro n
+      rw [runState_cons, runState_nil, lastAcc_singleton]
+    have hy : mk (fun n => (M : ℤ) * runOutput (step M) x [u] n) =
+        mk (fun n => (M : ℤ) * (((accum M u.acc x n + x n) / M : ℕ) : ℤ)) -
+          C ((M : ℤ) * u.reg) := by
+      ext n
+      rw [map_sub, coeff_mk, coeff_mk, runOutput_cons, runOutput_nil, coeff_C]
+      cases n <;> simp [prev, runOutput_nil]
+      ring
+    simp only [he, List.length_nil, zero_add, pow_one, hy, mk_carry, transientPoly, mul_zero,
+      add_zero]
+    ring
+  | u, v :: ss, x => by
+    set x' : ℕ → ℕ := fun m => accum M u.acc x (m + 1) with hx'
+    have h := noise_transfer_state M v ss x'
+    have he : ∀ n, lastAcc (runState (step M) x (u :: v :: ss) (n + 1)) =
+        lastAcc (runState (step M) x' (v :: ss) (n + 1)) := by
+      intro n
+      rw [runState_cons, lastAcc_cons]
+      rw [← List.length_pos_iff, length_runState]
+      simp
+    have hy : ∀ n, runOutput (step M) x (u :: v :: ss) n =
+        (((accum M u.acc x n + x n) / M : ℕ) : ℤ) + (runOutput (step M) x' (v :: ss) n -
+          prev u.reg (runOutput (step M) x' (v :: ss)) n) := by
+      intro n
+      rw [runOutput_cons]
+      ring
+    have hsplit : mk (fun n => (M : ℤ) * runOutput (step M) x (u :: v :: ss) n) =
+        mk (fun n => (M : ℤ) * (((accum M u.acc x n + x n) / M : ℕ) : ℤ)) +
+          ((1 - X) * mk (fun n => (M : ℤ) * runOutput (step M) x' (v :: ss) n) -
+            C ((M : ℤ) * u.reg)) := by
+      rw [← mk_prev]
+      ext n
+      simp only [coeff_mk, map_add, hy]
+      cases n <;> simp only [prev] <;> ring
+    have hT : transientPoly M (u :: v :: ss) =
+        C (u.acc : ℤ) - C ((M : ℤ) * u.reg) + (1 - X) * transientPoly M (v :: ss) := rfl
+    rw [hsplit, mk_carry, h, List.length_cons, hT]
+    simp only [he]
+    ring
 
 /-- **Noise transfer of the MASH 1-1-…-1 modulator.** From the reset state of order `k + 1` and
 for every input sequence `x`, `M Y = X − (1 − z⁻¹)^(k+1) E` as formal power series over `ℤ`,
@@ -396,48 +493,9 @@ theorem noise_transfer (M : ℕ) (x : ℕ → ℕ) (k : ℕ) :
     mk (fun n => (M : ℤ) * runOutput (step M) x (reset (k + 1)) n) =
       mk (fun n => (x n : ℤ)) - (1 - X) ^ (k + 1) *
         mk (fun n => (lastAcc (runState (step M) x (reset (k + 1)) (n + 1)) : ℤ)) := by
-  induction k generalizing x with
-  | zero =>
-    have hy : ∀ n, runOutput (step M) x (reset 1) n =
-        (((accum M 0 x n + x n) / M : ℕ) : ℤ) := by
-      intro n
-      rw [reset_succ, runOutput_cons, show reset 0 = [] from rfl, runOutput_nil]
-      cases n <;> simp [prev, runOutput_nil]
-    have he : ∀ n, lastAcc (runState (step M) x (reset 1) (n + 1)) = accum M 0 x (n + 1) := by
-      intro n
-      rw [reset_succ, runState_cons, reset, List.replicate_zero, runState_nil,
-        lastAcc_singleton]
-    simp only [hy, he, zero_add, pow_one]
-    exact mk_carry M x
-  | succ k ih =>
-    set x' : ℕ → ℕ := fun m => accum M 0 x (m + 1) with hx'
-    have hy : ∀ n, runOutput (step M) x (reset (k + 2)) n =
-        (((accum M 0 x n + x n) / M : ℕ) : ℤ) +
-          (runOutput (step M) x' (reset (k + 1)) n -
-            prev 0 (runOutput (step M) x' (reset (k + 1))) n) := by
-      intro n
-      rw [reset_succ (k + 1), runOutput_cons]
-      ring
-    have he : ∀ n, lastAcc (runState (step M) x (reset (k + 2)) (n + 1)) =
-        lastAcc (runState (step M) x' (reset (k + 1)) (n + 1)) := by
-      intro n
-      rw [reset_succ (k + 1), runState_cons, lastAcc_cons]
-      rw [← List.length_pos_iff, length_runState]
-      simp [reset]
-    have hsplit : mk (fun n => (M : ℤ) * runOutput (step M) x (reset (k + 2)) n) =
-        mk (fun n => (M : ℤ) * (((accum M 0 x n + x n) / M : ℕ) : ℤ)) +
-          (1 - X) * mk (fun n => (M : ℤ) * runOutput (step M) x' (reset (k + 1)) n) := by
-      have hp : mk (fun n => (M : ℤ) * runOutput (step M) x' (reset (k + 1)) n -
-          prev 0 (fun n => (M : ℤ) * runOutput (step M) x' (reset (k + 1)) n) n) =
-          (1 - X) * mk (fun n => (M : ℤ) * runOutput (step M) x' (reset (k + 1)) n) :=
-        mk_prev _
-      rw [← hp]
-      ext n
-      simp only [coeff_mk, map_add, hy]
-      cases n <;> simp [prev] <;> ring
-    rw [hsplit, mk_carry, ih x']
-    simp only [he]
-    ring
+  have h := noise_transfer_state M ⟨0, 0⟩ (reset k) x
+  rwa [← reset_succ, transientPoly_reset, add_zero,
+    show (reset k).length = k by simp [reset]] at h
 
 /-- **The divider phase error.** The accumulated deviation of the divide ratio from the
 fraction, `Σ_{m ≤ n} (M y m − x m)`, equals `−((1 − z⁻¹)^k e) n`: one difference fewer than the
@@ -783,7 +841,7 @@ private theorem prime_pow_dvd_choose_iff {p b k t : ℕ} (hp : p.Prime) (hb : 1 
     have hC : t.choose (p ^ m) ≠ 0 := (Nat.choose_pos hmt).ne'
     have hv := congrArg (fun n => n.factorization p) key
     rw [Nat.factorization_mul ht.ne' (Nat.choose_pos (by omega)).ne',
-      Nat.factorization_mul hC hm0.ne', Finsupp.add_apply, Finsupp.add_apply, h0,
+      Nat.factorization_mul hC hm0.ne', add_apply, add_apply, h0,
       Nat.factorization_pow_self hp] at hv
     have hb' := (hp.pow_dvd_iff_le_factorization hC).1 (h _ hm0 ((Nat.pow_le_pow_right hp.pos
       (min_le_right _ _)).trans (Nat.pow_log_le_self p (by omega))))
@@ -808,9 +866,9 @@ private theorem period_dvd_iff {k M t : ℕ} (hM : 0 < M) (hk : 1 ≤ k) :
       if p ∣ M then M.factorization p + Nat.log p k else 0 := by
     intro p hp
     rw [period, Nat.factorization_mul hM.ne' hg,
-      Nat.factorization_gcd (Nat.lcmUpto_ne_zero k) (pow_ne_zero _ hM.ne'), Finsupp.add_apply,
+      Nat.factorization_gcd (Nat.lcmUpto_ne_zero k) (pow_ne_zero _ hM.ne'), add_apply,
       Finsupp.inf_apply, Nat.factorization_lcmUpto k hp, Nat.factorization_pow,
-      Finsupp.smul_apply, smul_eq_mul]
+      smul_apply, smul_eq_mul]
     split_ifs with hpM
     · have h1 : 1 ≤ M.factorization p := (hp.dvd_iff_one_le_factorization hM.ne').1 hpM
       have h2 : Nat.log p k < k := Nat.log_lt_self p (by omega)
@@ -901,8 +959,10 @@ theorem minimalPeriod_reset {M : ℕ} (hM : 0 < M) (F : ℕ) {k : ℕ} (hk : 1 �
   · exact Function.IsPeriodicPt.minimalPeriod_dvd ((hper _).2 dvd_rfl)
   · exact (hper _).1 (Function.isPeriodicPt_minimalPeriod _ _)
 
-/-- **The output is periodic** with the period of the state (its minimal period may be
-smaller). -/
+/-- **The output is periodic** with the period of the state. It has no smaller positive period,
+even from cycle `k` on: by `MASH.runOutput_add_eq_iff` the output is `t`-periodic from cycle `k`
+on only if the accumulators are back at zero after `t` cycles, and from the reset state that
+happens only at the multiples of this period (as in the proof of `MASH.minimalPeriod_reset`). -/
 theorem output_add_period {M : ℕ} (hM : 0 < M) (F : ℕ) {k : ℕ} (hk : 1 ≤ k) :
     Function.Periodic (runOutput (step M) (fun _ => F) (reset k))
       (period k (M / Nat.gcd F M)) := fun n => by
@@ -945,10 +1005,10 @@ theorem map_acc_runState_period {M : ℕ} (hM : 0 < M) (F : ℕ) {s : List Stage
     (accForm_eq_self hs fun j hj => ?_)
   exact (dvd_choose_iff hM hk _).2 (dvd_mul_left _ q) j (by omega)
 
-/-- **From cycle `k` on, the output depends only on the accumulators.** Two states of order `k`
-with the same accumulators give the same outputs from cycle `k` on, whatever their registers. -/
-theorem runOutput_eq_of_map_acc {M : ℕ} : ∀ (x : ℕ → ℕ) {s₁ s₂ : List Stage},
-    s₁.map Stage.acc = s₂.map Stage.acc → ∀ n, s₁.length ≤ n →
+/-- From cycle `k` on, the output of an order-`k` machine depends only on the initial accumulators
+modulo `M`, whatever their quotients by `M` or the registers. -/
+private theorem runOutput_eq_of_map_acc_mod {M : ℕ} : ∀ (x : ℕ → ℕ) {s₁ s₂ : List Stage},
+    s₁.map (fun u => u.acc % M) = s₂.map (fun u => u.acc % M) → ∀ n, s₁.length ≤ n →
       runOutput (step M) x s₁ n = runOutput (step M) x s₂ n
   | _, [], [], _, _, _ => rfl
   | _, [], _ :: _, h, _, _ => by simp at h
@@ -956,11 +1016,27 @@ theorem runOutput_eq_of_map_acc {M : ℕ} : ∀ (x : ℕ → ℕ) {s₁ s₂ : L
   | x, u₁ :: ss₁, u₂ :: ss₂, h, n, hn => by
     simp only [List.map_cons, List.cons.injEq] at h
     simp only [List.length_cons] at hn
-    rw [runOutput_cons, runOutput_cons, h.1]
     obtain ⟨n, rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
-    simp only [prev]
-    rw [runOutput_eq_of_map_acc _ h.2 (n + 1) (by omega),
-      runOutput_eq_of_map_acc _ h.2 n (by omega)]
+    have ha : ∀ m, accum M u₁.acc x (m + 1) = accum M u₂.acc x (m + 1) := fun m => by
+      induction m with
+      | zero =>
+        simp only [accum]
+        rw [Nat.add_mod, h.1, ← Nat.add_mod]
+      | succ m ih =>
+        change (accum M u₁.acc x (m + 1) + x (m + 1)) % M =
+          (accum M u₂.acc x (m + 1) + x (m + 1)) % M
+        rw [ih]
+    simp only [runOutput_cons, ha, prev]
+    rw [runOutput_eq_of_map_acc_mod _ h.2 (n + 1) (by omega),
+      runOutput_eq_of_map_acc_mod _ h.2 n (by omega)]
+
+/-- **From cycle `k` on, the output depends only on the accumulators.** Two states of order `k`
+with the same accumulators give the same outputs from cycle `k` on, whatever their registers. -/
+theorem runOutput_eq_of_map_acc {M : ℕ} (x : ℕ → ℕ) {s₁ s₂ : List Stage}
+    (h : s₁.map Stage.acc = s₂.map Stage.acc) (n : ℕ) (hn : s₁.length ≤ n) :
+    runOutput (step M) x s₁ n = runOutput (step M) x s₂ n :=
+  runOutput_eq_of_map_acc_mod x
+    (by simpa [List.map_map, Function.comp_def] using congrArg (List.map (· % M)) h) n hn
 
 private theorem runState_eq_of_map_acc {M : ℕ} : ∀ (x : ℕ → ℕ) {s₁ s₂ : List Stage},
     s₁.map Stage.acc = s₂.map Stage.acc → ∀ n, s₁.length ≤ n →
@@ -1004,16 +1080,11 @@ theorem minimalPeriod_runState_dvd {M : ℕ} (hM : 0 < M) (F : ℕ) {s : List St
   apply Function.IsPeriodicPt.minimalPeriod_dvd
   have h := map_acc_runState_period hM F hs 1
   rw [one_mul] at h
-  have hshift : runState (step M) (fun _ => F) s (n + period s.length M) =
-      runState (step M) (fun _ => F)
-        (runState (step M) (fun _ => F) s (period s.length M)) n := by
-    simp only [runState_const]
-    rw [Function.iterate_add_apply]
   have e : (fun s => (step M F s).2)^[period s.length M] (runState (step M) (fun _ => F) s n) =
       runState (step M) (fun _ => F) s (n + period s.length M) := by
     rw [runState_const, runState_const, add_comm n, Function.iterate_add_apply]
   change (fun s => (step M F s).2)^[period s.length M] (runState (step M) (fun _ => F) s n) = _
-  rw [e, hshift]
+  rw [e, runState_add]
   exact runState_eq_of_map_acc _ h n (by rwa [length_runState])
 
 /-- The period for a power-of-two modulus: `MASH.period k (2^n) = 2^(n + ⌊log₂ k⌋)`. -/
@@ -1089,7 +1160,7 @@ first one odd, and any registers, the accumulators are back at their seeds exact
 multiples of `2^(n+1)`, the largest possible period (`MASH.period 3 (2^n) = 2^(n+1)`), whatever
 the input. Motivated by Hosseini and Kennedy, Table I and the text below it, p. 2629, for the
 conventional MASH 1-1-1 (proved in their reference [13], p. 2631); their sequence length is the
-period of the output, whose minimal value is not determined here. -/
+period of the output, which `MASH.runOutput_add_eq_iff` shows to be the same from cycle 3 on. -/
 theorem map_acc_runState_eq_iff_of_odd {n : ℕ} (F : ℕ) {u₁ u₂ u₃ : Stage}
     (h₁ : u₁.acc < 2 ^ n) (h₂ : u₂.acc < 2 ^ n) (h₃ : u₃.acc < 2 ^ n) (hodd : Odd u₁.acc)
     (t : ℕ) :
@@ -1178,9 +1249,9 @@ least `2^(n-1)`: every return of the accumulators to their seeds is at a multipl
 and they return at every multiple of `2^(n+1)` (`MASH.map_acc_runState_period`). The upper
 bound is attained for every `n ≥ 1` (`MASH.map_acc_runState_eq_iff_order_two_odd`) and the lower
 bound for every `n ≥ 2` (`MASH.map_acc_runState_eq_iff_order_two_two`), matching the order-2
-row of Hosseini and Kennedy's Table I (p. 2629), whose sequence lengths are output periods; the
-minimal output periods are not determined here. For `n = 1` the shortest return is after 2
-cycles, not the table's `2^(n-1) = 1`. -/
+row of Hosseini and Kennedy's Table I (p. 2629), whose sequence lengths are output periods
+(the same from cycle 2 on, by `MASH.runOutput_add_eq_iff`, for seeds below `2^n`). For `n = 1`
+the shortest return is after 2 cycles, not the table's `2^(n-1) = 1`. -/
 theorem two_pow_dvd_of_map_acc_runState_order_two {n : ℕ} (F : ℕ) {u₁ u₂ : Stage}
     (hodd : Odd u₁.acc) {t : ℕ}
     (h : (runState (step (2 ^ n)) (fun _ => F) [u₁, u₂] t).map Stage.acc = [u₁.acc, u₂.acc]) :
@@ -1246,14 +1317,10 @@ theorem map_acc_runState_eq_iff_order_two_odd {n F : ℕ} (hn : 1 ≤ n) (hF : O
     rw [mul_comm]
     simpa using this
 
-/-- **Orders `≥ 3`: an odd first seed guarantees at least `2^(n+1)`.** For any MASH of order at
-least 3 with modulus `2^n` and an odd first seed, every return of the accumulators to their seeds
-is at a multiple of `2^(n+1)`: the first three stages are a third-order MASH on their own
-(`MASH.map_acc_runState_eq_iff_of_odd`). For order 4 the accumulator return period is thus at
-least the minimum `2^(n+1)` of the row of Hosseini and Kennedy's Table I (p. 2629), and
-`MASH.map_acc_runState_period` bounds it by their maximum `2^(n+2)`; the table's values are
-output sequence lengths, and this theorem does not show that either bound is attained. -/
-theorem two_pow_succ_dvd_of_odd {n F : ℕ} {u₁ u₂ u₃ : Stage} {rest : List Stage}
+/-- Orders `≥ 3`: with an odd first seed, every return of the accumulators to their seeds is at a
+multiple of `2^(n+1)`, because the first three stages are a third-order MASH on their own
+(`MASH.map_acc_runState_eq_iff_of_odd`). The start of `MASH.map_acc_runState_eq_iff_of_odd_seed`. -/
+private theorem two_pow_succ_dvd_of_odd {n F : ℕ} {u₁ u₂ u₃ : Stage} {rest : List Stage}
     (hodd : Odd u₁.acc) {t : ℕ}
     (h : (runState (step (2 ^ n)) (fun _ => F) (u₁ :: u₂ :: u₃ :: rest) t).map
         Stage.acc = (u₁ :: u₂ :: u₃ :: rest).map Stage.acc) :
@@ -1268,92 +1335,461 @@ theorem two_pow_succ_dvd_of_odd {n F : ℕ} {u₁ u₂ u₃ : Stage} {rest : Lis
   rw [show [u₁, u₂, u₃] ++ rest = u₁ :: u₂ :: u₃ :: rest from rfl, h] at this
   exact (map_acc_runState_eq_iff_of_odd F h₁ h₂ h₃ hodd t).1 (by simpa using this.symm)
 
-/-- The 2-adic core at order 5, once `2^(n+1) ∣ t`. -/
-private theorem two_pow_dvd_of_odd_five {n F σ₁ σ₂ σ₃ σ₄ t : ℕ} (hn : 1 ≤ n) (hodd : Odd σ₁)
-    (ht : 2 ^ (n + 1) ∣ t)
-    (h5 : 2 ^ n ∣ σ₄ * t + σ₃ * (t + 1).choose 2 + σ₂ * (t + 2).choose 3 +
-      σ₁ * (t + 3).choose 4 + F * (t + 4).choose 5) :
-    2 ^ (n + 2) ∣ t := by
-  have hd := (dvd_choose_iff (M := 2 ^ n) (by positivity) (by norm_num : 1 ≤ 3) t).2
-    (by rwa [period_two_pow (by norm_num) hn,
-      show Nat.log 2 3 = 1 from Nat.log_eq_of_pow_le_of_lt_pow (by norm_num) (by norm_num)])
-  by_contra hcon
-  obtain ⟨u, htdef⟩ := ht
-  have hu : ¬ 2 ∣ u := by
-    rintro ⟨v, rfl⟩; exact hcon ⟨v, by rw [htdef]; ring⟩
-  have huodd : Odd u := Nat.odd_iff.2 (Nat.two_dvd_ne_zero.1 hu)
-  obtain ⟨b, rfl⟩ : ∃ b, n = b + 1 := ⟨n - 1, by omega⟩
-  have e5 : (t + 4).choose 5 * 5 = (t + 4) * (t + 3).choose 4 :=
-    (Nat.add_one_mul_choose_eq (t + 3) 4).symm
-  set W := (2 ^ (b + 1) * u + 1) * (t + 1) * (t + 3) * u with hW
-  have hWodd : Odd W := by
-    have o1 : Odd (2 ^ (b + 1) * u + 1) := ⟨2 ^ b * u, by rw [pow_succ]; ring⟩
-    have o2 : Odd (t + 1) := ⟨2 ^ (b + 1) * u, by rw [htdef, pow_succ]; ring⟩
-    have o3 : Odd (t + 3) := ⟨2 ^ (b + 1) * u + 1, by rw [htdef, pow_succ]; ring⟩
-    exact ((o1.mul o2).mul o3).mul huodd
-  -- `4! C(t + 3, 4) = (t + 3) (t + 2) (t + 1) t`
-  have hC4 : (t + 3).choose 4 * 3 = 2 ^ b * W := by
-    apply Nat.eq_of_mul_eq_mul_right (by norm_num : 0 < 8)
-    have e4 := Nat.descFactorial_eq_factorial_mul_choose (t + 3) 4
-    simp only [Nat.descFactorial, Nat.factorial, Nat.add_sub_cancel, Nat.reduceSubDiff,
-      Nat.sub_zero] at e4
-    rw [show (t + 3).choose 4 * 3 * 8 = (4 * (3 * (2 * (1 * 1)))) * (t + 3).choose 4 by ring,
-      ← e4, hW, htdef]
-    ring
-  have hC5 : (t + 4).choose 5 * 15 = 2 ^ (b + 1) * (2 * (2 ^ b * u + 1) * W) := by
-    have : (t + 4).choose 5 * 15 = (t + 4) * ((t + 3).choose 4 * 3) := by
-      rw [show (t + 4).choose 5 * 15 = (t + 4).choose 5 * 5 * 3 by ring, e5]; ring
-    rw [this, hC4, htdef]; ring
-  have cop15 : Nat.Coprime (2 ^ (b + 1)) 15 := Nat.Coprime.pow_left _ (by norm_num)
-  have d1 : 2 ^ (b + 1) ∣ t := by simpa using hd 0 (by norm_num)
-  have d2 : 2 ^ (b + 1) ∣ (t + 1).choose 2 := by simpa using hd 1 (by norm_num)
-  have d3 : 2 ^ (b + 1) ∣ (t + 2).choose 3 := by simpa using hd 2 (by norm_num)
-  have d5 : 2 ^ (b + 1) ∣ (t + 4).choose 5 :=
-    cop15.dvd_of_dvd_mul_right (by rw [hC5]; exact Dvd.intro _ rfl)
-  have h6 : 2 ^ (b + 1) ∣ σ₁ * (t + 3).choose 4 := by
-    have hrest : 2 ^ (b + 1) ∣ σ₄ * t + σ₃ * (t + 1).choose 2 + σ₂ * (t + 2).choose 3 :=
-      dvd_add (dvd_add (Dvd.dvd.mul_left d1 _) (Dvd.dvd.mul_left d2 _)) (Dvd.dvd.mul_left d3 _)
-    have h7 := (Nat.dvd_add_left (Dvd.dvd.mul_left d5 F)).1 h5
-    exact (Nat.dvd_add_right hrest).1 h7
-  have h8 : 2 ^ (b + 1) ∣ σ₁ * W * 2 ^ b := by
-    have := Dvd.dvd.mul_right h6 3
-    rwa [mul_assoc, hC4, show σ₁ * (2 ^ b * W) = σ₁ * W * 2 ^ b by ring] at this
-  rw [pow_succ, show σ₁ * W * 2 ^ b = 2 ^ b * (σ₁ * W) by ring,
-    Nat.mul_dvd_mul_iff_left (pow_pos (by norm_num) _)] at h8
-  exact (Nat.not_even_iff_odd.2 (hodd.mul hWodd)) (even_iff_two_dvd.2 h8)
+/-! ### Odd seeds at every order -/
 
+/-- The coefficients that stage `i` of `accForm` sees: the coefficients `f` of the input pushed
+through the seeds of the first `i` stages (`consF`). -/
+private def chainF (f : ℕ → ℕ) : List Stage → ℕ → ℕ → ℕ
+  | _, 0 => f
+  | [], _ + 1 => f
+  | u :: ss, i + 1 => chainF (consF u.acc f) ss i
 
-/-- **Order 5: an odd first seed gives the exact accumulator return period `2^(n+2)`.** For the
-fifth-order MASH with modulus `2^n`, any constant input `F`, any seeds below `2^n` with the first
-one odd, and any registers, the accumulators are back at their seeds exactly at the multiples of
-`2^(n+2)`, the largest possible period (`MASH.period 5 (2^n)`). It matches the order-5 row of
-Hosseini and Kennedy's Table I (p. 2629), where minimum and maximum sequence length are both
-`2^(n₀+2)`; their sequence length is the period of the output, whose minimal value is not
-determined here. -/
-theorem map_acc_runState_eq_iff_of_odd_five {n : ℕ} (F : ℕ) {u₁ u₂ u₃ u₄ u₅ : Stage}
-    (h₁ : u₁.acc < 2 ^ n) (h₂ : u₂.acc < 2 ^ n) (h₃ : u₃.acc < 2 ^ n) (h₄ : u₄.acc < 2 ^ n)
-    (h₅ : u₅.acc < 2 ^ n) (hodd : Odd u₁.acc) (t : ℕ) :
-    (runState (step (2 ^ n)) (fun _ => F) [u₁, u₂, u₃, u₄, u₅] t).map Stage.acc =
-        [u₁.acc, u₂.acc, u₃.acc, u₄.acc, u₅.acc] ↔ 2 ^ (n + 2) ∣ t := by
+/-- Past the seeds, the coefficients of stage `i` are those of the input, shifted by `i`. -/
+private theorem chainF_add (f : ℕ → ℕ) : ∀ (s : List Stage) (i j : ℕ), i ≤ s.length →
+    chainF f s i (j + i) = f j
+  | s, 0, _, _ => by cases s <;> rfl
+  | [], _ + 1, _, h => by simp at h
+  | u :: ss, i + 1, j, h => by
+    rw [chainF, show j + (i + 1) = j + 1 + i by omega,
+      chainF_add _ ss i (j + 1) (by simp at h; omega)]
+    rfl
+
+/-- The coefficient of stage `i + 1` just below the input's is the first seed. -/
+private theorem chainF_first (f : ℕ → ℕ) (u : Stage) (ss : List Stage) {i : ℕ}
+    (h : i ≤ ss.length) : chainF f (u :: ss) (i + 1) i = u.acc := by
+  have := chainF_add (consF u.acc f) ss i 0 h
+  rw [zero_add] at this
+  rw [chainF, this]
+  rfl
+
+/-- The closed form is back at the seeds iff the sum that each stage adds is divisible by `M`. -/
+private theorem accForm_eq_self_iff {M t : ℕ} : ∀ {s : List Stage} {L : ℕ} {f : ℕ → ℕ},
+    (∀ u ∈ s, u.acc < M) → (accForm M t L f s = s.map Stage.acc ↔
+      ∀ i < s.length, M ∣ ∑ j ∈ Finset.range (L + i), chainF f s i j * (t + j).choose (j + 1))
+  | [], _, _, _ => by simp [accForm]
+  | u :: ss, L, f, hs => by
+    simp only [List.mem_cons, forall_eq_or_imp] at hs
+    have hL : ∀ i, L + 1 + i = L + (i + 1) := fun i => by omega
+    rw [accForm, List.map_cons, List.cons.injEq, accForm_eq_self_iff hs.2, List.length_cons]
+    simp only [hL]
+    constructor
+    · rintro ⟨h0, h⟩ i hi
+      cases i with
+      | zero => simpa [chainF] using dvd_of_add_mod_eq hs.1 h0
+      | succ i => simpa [chainF] using h i (by omega)
+    · intro h
+      refine ⟨?_, fun i hi => by simpa [chainF] using h (i + 1) (by omega)⟩
+      obtain ⟨c, hc⟩ := h 0 (by omega)
+      simp only [chainF, Nat.add_zero] at hc
+      rw [hc, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hs.1]
+
+/-- `C(t + r, r)` is odd when `r < 2^c ∣ t` (Lucas's theorem, one binary digit at a time). -/
+private theorem choose_add_mod_two {c t r : ℕ} (ht : 2 ^ c ∣ t) (hr : r < 2 ^ c) :
+    (t + r).choose r % 2 = 1 := by
+  induction c generalizing t r with
+  | zero => obtain rfl : r = 0 := by simpa using hr
+            simp
+  | succ c ih =>
+    obtain ⟨t', rfl⟩ : 2 ∣ t := (dvd_pow_self 2 (by omega)).trans ht
+    have h := Choose.choose_modEq_choose_mod_mul_choose_div_nat (p := 2) (n := 2 * t' + r) (k := r)
+    have e1 : (2 * t' + r) % 2 = r % 2 := by omega
+    have e2 : (2 * t' + r) / 2 = t' + r / 2 := by omega
+    rw [e1, e2, Nat.choose_self, one_mul] at h
+    rw [h, ih (Nat.dvd_of_mul_dvd_mul_left two_pos (by rwa [← pow_succ']))
+      (by rw [pow_succ] at hr; omega)]
+
+/-- With `r + 1 = 2^c` and `t = 2^a w`, `w` odd, `c ≤ a`: `C(t + r, r + 1) = 2^(a − c)` times an odd
+number. -/
+private theorem choose_eq_two_pow_mul_odd {a c r w : ℕ} (hr : r + 1 = 2 ^ c) (hca : c ≤ a)
+    (hw : Odd w) : ∃ v, Odd v ∧ (2 ^ a * w + r).choose (r + 1) = 2 ^ (a - c) * v := by
+  have hodd : Odd ((2 ^ a * w + r).choose r) := Nat.odd_iff.2 (choose_add_mod_two
+    (Dvd.dvd.mul_right (Nat.pow_dvd_pow 2 hca) w) (by omega))
+  refine ⟨(2 ^ a * w + r).choose r * w, hodd.mul hw, ?_⟩
+  have e := Nat.choose_succ_right_eq (2 ^ a * w + r) r
+  rw [Nat.add_sub_cancel] at e
+  apply Nat.eq_of_mul_eq_mul_right (show 0 < r + 1 by omega)
+  rw [e, hr]
+  generalize (2 ^ a * w + r).choose r = B
+  rw [show 2 ^ a = 2 ^ (a - c) * 2 ^ c by rw [← pow_add, Nat.sub_add_cancel hca]]
+  ring
+
+/-- With `r + 1 = 2^c` and `2^(m + c) ∣ t`: `2^m ∣ C(t + r, r + 1)`. -/
+private theorem two_pow_dvd_choose_of_dvd {m c r t : ℕ} (hr : r + 1 = 2 ^ c)
+    (ht : 2 ^ (m + c) ∣ t) : 2 ^ m ∣ (t + r).choose (r + 1) := by
+  have e := Nat.choose_succ_right_eq (t + r) r
+  rw [Nat.add_sub_cancel] at e
+  refine Nat.dvd_of_mul_dvd_mul_right (show 0 < r + 1 by omega) ?_
+  rw [e, hr, ← pow_add]
+  exact Dvd.dvd.mul_left ht _
+
+/-- With `r + 1 = 2^c`, `c ≥ 1` and `2^n ∣ t`: `2^n ∣ C(t + r + 1, r + 2)`. -/
+private theorem two_pow_dvd_choose_succ {n c r t : ℕ} (hc : 1 ≤ c) (hr : r + 1 = 2 ^ c)
+    (ht : 2 ^ n ∣ t) : 2 ^ n ∣ (t + (r + 1)).choose (r + 1 + 1) := by
+  have e := Nat.choose_succ_right_eq (t + (r + 1)) (r + 1)
+  rw [Nat.add_sub_cancel] at e
+  have hodd : Odd (r + 1 + 1) := by
+    rw [hr]; exact (Nat.even_pow.2 ⟨even_two, by omega⟩).add_one
+  refine (Nat.Coprime.pow_left n (Nat.coprime_two_left.2 hodd)).dvd_of_dvd_mul_right ?_
+  rw [e]
+  exact Dvd.dvd.mul_left ht _
+
+/-- The binomials of the stages below `r`: if `2^(n + ⌊log₂ r⌋) ∣ t`, then `2^n ∣ C(t + j, j + 1)`
+for `j < r` (`MASH.dvd_choose_iff`). -/
+private theorem two_pow_dvd_choose_of_lt {n r t j : ℕ} (hn : 1 ≤ n) (hr : 1 ≤ r)
+    (ht : 2 ^ (n + Nat.log 2 r) ∣ t) (hj : j < r) : 2 ^ n ∣ (t + j).choose (j + 1) :=
+  (dvd_choose_iff (M := 2 ^ n) (by positivity) hr t).2 (by rwa [period_two_pow hr hn]) j hj
+
+/-- `⌊log₂ r⌋ = c − 1` for `r + 1 = 2^c`, `c ≥ 1`. -/
+private theorem log_of_succ_eq_two_pow {c r : ℕ} (hc : 1 ≤ c) (hr : r + 1 = 2 ^ c) :
+    Nat.log 2 r = c - 1 := by
+  obtain ⟨d, rfl⟩ : ∃ d, c = d + 1 := ⟨c - 1, by omega⟩
+  have : 1 ≤ 2 ^ d := Nat.one_le_two_pow
+  rw [pow_succ] at hr
+  rw [Nat.add_sub_cancel]
+  exact Nat.log_eq_of_pow_le_of_lt_pow (by omega) (by rw [pow_succ]; omega)
+
+/-- The failing stage: for `t = 2^a w` with `w` odd, `n + 1 ≤ a` and `r + 1 = 2^(a + 1 − n)`, a
+stage sum `Σ_{j ≤ r} g j · C(t + j, j + 1) + E` with `g r` odd and `2^n ∣ E` is not divisible by
+`2^n`: the terms below `r` are, and `C(t + r, r + 1)` is `2^(n − 1)` times an odd number. -/
+private theorem not_dvd_stage_sum {n a w r : ℕ} (hn : 1 ≤ n) (hw : Odd w) (ha : n + 1 ≤ a)
+    (hrc : r + 1 = 2 ^ (a + 1 - n)) (g : ℕ → ℕ) (hg : Odd (g r)) {E : ℕ} (hE : 2 ^ n ∣ E) :
+    ¬ 2 ^ n ∣ ∑ j ∈ Finset.range (r + 1), g j * (2 ^ a * w + j).choose (j + 1) + E := by
+  intro hd
+  obtain ⟨v, hv, hB⟩ := choose_eq_two_pow_mul_odd (a := a) (w := w) hrc (by omega) hw
+  rw [show a - (a + 1 - n) = n - 1 by omega] at hB
+  have hr1 : 1 ≤ r := by
+    have : 2 ≤ 2 ^ (a + 1 - n) := Nat.le_self_pow (by omega) 2
+    omega
+  have hlow : 2 ^ n ∣ ∑ j ∈ Finset.range r, g j * (2 ^ a * w + j).choose (j + 1) :=
+    Finset.dvd_sum fun j hj => Dvd.dvd.mul_left (two_pow_dvd_choose_of_lt hn hr1
+      (by rw [log_of_succ_eq_two_pow (by omega) hrc, show n + (a + 1 - n - 1) = a by omega]
+          exact Dvd.intro w rfl) (Finset.mem_range.1 hj)) _
+  rw [Finset.sum_range_succ, hB, add_assoc] at hd
+  have hd' := (Nat.dvd_add_left hE).1 ((Nat.dvd_add_right hlow).1 hd)
+  rw [show g r * (2 ^ (n - 1) * v) = 2 ^ (n - 1) * (g r * v) by ring] at hd'
+  have hd'' : 2 ^ (n - 1) * 2 ∣ 2 ^ (n - 1) * (g r * v) := by
+    rwa [← pow_succ, Nat.sub_add_cancel hn]
+  rw [Nat.mul_dvd_mul_iff_left (by positivity)] at hd''
+  exact (Nat.not_even_iff_odd.2 (hg.mul hv)) (even_iff_two_dvd.2 hd'')
+
+/-- With an even input, every stage condition holds at the multiples of
+`2^(n + ⌊log₂ (k − 1)⌋)`: every binomial is divisible except, when `k` is a power of 2, the top one
+of the last stage, `C(t + k − 1, k)`, which is divisible by `2^(n − 1)` and multiplied by `F`. -/
+private theorem dvd_stage_sum_of_even {n F k t : ℕ} (hn : 1 ≤ n) (hF : Even F)
+    (g : ℕ → ℕ → ℕ) (hg : ∀ i ≤ k, g i i = F) (h : 2 ^ (n + Nat.log 2 k) ∣ t) {i : ℕ}
+    (hi : i < k + 1) : 2 ^ n ∣ ∑ j ∈ Finset.range (1 + i), g i j * (t + j).choose (j + 1) := by
+  set e := Nat.log 2 k
+  have hlt : k < 2 ^ (e + 1) := Nat.lt_pow_succ_log_self (by norm_num) _
+  obtain ⟨r, hr1⟩ : ∃ r, r + 1 = 2 ^ (e + 1) :=
+    ⟨2 ^ (e + 1) - 1, Nat.sub_add_cancel Nat.one_le_two_pow⟩
+  have hr0 : 1 ≤ r := by
+    have : 2 ≤ 2 ^ (e + 1) := Nat.le_self_pow (by omega) 2
+    omega
+  refine Finset.dvd_sum fun j hj => ?_
+  rw [Finset.mem_range] at hj
+  by_cases hjr : j < r
+  · refine Dvd.dvd.mul_left (two_pow_dvd_choose_of_lt hn hr0 ?_ hjr) _
+    rwa [log_of_succ_eq_two_pow (by omega) hr1, Nat.add_sub_cancel]
+  · have hjr : j = r := by omega
+    have hir : i = r := by omega
+    rw [hjr, hir, hg r (by omega)]
+    obtain ⟨F', rfl⟩ := hF.two_dvd
+    rw [show n = n - 1 + 1 by omega, pow_succ', mul_assoc]
+    refine Nat.mul_dvd_mul_left 2 (Dvd.dvd.mul_left (two_pow_dvd_choose_of_dvd hr1 ?_) _)
+    rwa [show n - 1 + (e + 1) = n + e by omega]
+
+/-- **Odd seeds at every order `k ≥ 3`.** For the MASH 1-1-…-1 of order `k ≥ 3` with modulus
+`2^n`, a constant input `F`, seeds below `2^n` with the first one odd, and any registers, the
+accumulators are back at their seeds exactly at the multiples of `2^(n + ⌊log₂ k⌋)` if `F` is
+odd, and of `2^(n + ⌊log₂ (k − 1)⌋)` if `F` is even. So the return period is the bound
+`MASH.period k (2^n)` for odd `F` and `MASH.period (k − 1) (2^n)` for even `F`: `2^(n+1)` at
+order 3, `2^(n+1)` or `2^(n+2)` at order 4, `2^(n+2)` at orders 5 to 7, `2^(n+2)` or `2^(n+3)`
+at order 8, and so on; the input's parity matters only at the orders that are powers of 2.
+Orders 3 to 5 are the rows of Hosseini and Kennedy's Table I (p. 2629), whose sequence lengths
+are output periods; `MASH.runOutput_add_eq_iff_of_odd_seed` states the corresponding output
+periods for `MASH.step` (#10810). -/
+theorem map_acc_runState_eq_iff_of_odd_seed {n F : ℕ} {u : Stage} {ss : List Stage}
+    (hk : 2 ≤ ss.length) (hs : ∀ v ∈ u :: ss, v.acc < 2 ^ n) (hodd : Odd u.acc) (t : ℕ) :
+    (runState (step (2 ^ n)) (fun _ => F) (u :: ss) t).map Stage.acc = (u :: ss).map Stage.acc ↔
+      2 ^ (n + Nat.log 2 (if Odd F then ss.length + 1 else ss.length)) ∣ t := by
   have hn : 1 ≤ n := by
     rcases Nat.eq_zero_or_pos n with rfl | h
-    · have h0 : u₁.acc = 0 := by simpa using h₁
+    · have h0 : u.acc = 0 := by simpa using hs u (by simp)
       simp [h0] at hodd
     · exact h
-  have hs : ∀ u ∈ [u₁, u₂, u₃, u₄, u₅], u.acc < 2 ^ n := by simp [h₁, h₂, h₃, h₄, h₅]
+  rw [map_acc_runState _ 1 (fun _ => F) _ hs (fun m => by simp), accForm_eq_self_iff hs,
+    List.length_cons]
+  -- the coefficients of stage `i` at `i - 1` and `i`
+  have hF : ∀ i ≤ ss.length, chainF (fun _ => F) (u :: ss) i i = F := fun i hi => by
+    simpa using chainF_add (fun _ => F) (u :: ss) i 0 (by simp; omega)
+  have hσ : ∀ i ≤ ss.length, chainF (fun _ => F) (u :: ss) (i + 1) i = u.acc :=
+    fun i hi => chainF_first _ u ss hi
   constructor
   · intro h
-    have h3 := two_pow_succ_dvd_of_odd (rest := [u₄, u₅]) hodd h
-    rw [map_acc_runState _ 1 (fun _ => F) _ hs (fun m => by simp)] at h
-    simp only [accForm, consF, Finset.sum_range_succ, Finset.sum_range_zero, List.cons.injEq,
-      zero_add, Nat.add_zero, Nat.choose_one_right, and_true] at h
-    exact two_pow_dvd_of_odd_five hn hodd h3 (dvd_of_add_mod_eq h₅ h.2.2.2.2)
-  · rintro ⟨q, rfl⟩
-    have := map_acc_runState_period (M := 2 ^ n) (by positivity) F hs q
-    rw [show [u₁, u₂, u₃, u₄, u₅].length = 5 from rfl, period_two_pow (by norm_num) hn,
-      show Nat.log 2 5 = 2 from Nat.log_eq_of_pow_le_of_lt_pow (by norm_num) (by norm_num)] at this
-    rw [mul_comm]
-    simpa using this
+    rcases Nat.eq_zero_or_pos t with rfl | ht
+    · exact dvd_zero _
+    -- `2^(n+1) ∣ t` from the first three stages
+    have h3 : 2 ^ (n + 1) ∣ t := by
+      obtain ⟨u₂, u₃, rest, rfl⟩ : ∃ u₂ u₃ rest, ss = u₂ :: u₃ :: rest := by
+        match ss, hk with
+        | u₂ :: u₃ :: rest, _ => exact ⟨u₂, u₃, rest, rfl⟩
+      exact two_pow_succ_dvd_of_odd (u₂ := u₂) (u₃ := u₃) (rest := rest) (F := F) hodd
+        ((map_acc_runState _ 1 (fun _ => F) _ hs (fun m => by simp)).trans
+          ((accForm_eq_self_iff hs).2 (by simpa using h)))
+    obtain ⟨a, w, hw, rfl⟩ := Nat.exists_eq_pow_mul_and_not_dvd ht.ne' 2 (by norm_num)
+    have hwodd : Odd w := Nat.odd_iff.2 (Nat.two_dvd_ne_zero.1 hw)
+    have ha : n + 1 ≤ a := (Nat.pow_dvd_pow_iff_le_right (by norm_num)).1
+      ((Nat.Coprime.pow_left _ (Nat.coprime_two_left.2 hwodd)).dvd_of_dvd_mul_right h3)
+    obtain ⟨r, hrc⟩ : ∃ r, r + 1 = 2 ^ (a + 1 - n) :=
+      ⟨_, Nat.sub_add_cancel Nat.one_le_two_pow⟩
+    -- the stage `r + 1` fails (its seed term), so it does not exist
+    have hkc : ss.length < r + 1 := by
+      by_contra hlt
+      have hst := h (r + 1) (by omega)
+      rw [show 1 + (r + 1) = r + 1 + 1 by omega, Finset.sum_range_succ, hF _ (by omega)] at hst
+      exact not_dvd_stage_sum hn hwodd ha hrc _ (by rwa [hσ _ (by omega)])
+        (Dvd.dvd.mul_left (two_pow_dvd_choose_succ (by omega) hrc
+          (Dvd.dvd.mul_right (Nat.pow_dvd_pow 2 (show n ≤ a by omega)) w)) F) hst
+    have hlog : ∀ m, m < r + 1 → 2 ^ (n + Nat.log 2 m) ∣ 2 ^ a * w :=
+      fun m hm => Dvd.dvd.mul_right (Nat.pow_dvd_pow 2 (by
+        rcases Nat.eq_zero_or_pos m with rfl | hm0
+        · simp; omega
+        · have := Nat.log_lt_of_lt_pow hm0.ne' (hrc ▸ hm); omega)) w
+    split_ifs with hFo
+    · -- odd input: the stage `r` fails (its input term) unless `k < r + 1`
+      refine hlog _ (lt_of_le_of_ne (by omega) fun hkeq => ?_)
+      have hst := h r (by omega)
+      rw [add_comm 1 r, ← add_zero (Finset.sum _ _)] at hst
+      exact not_dvd_stage_sum hn hwodd ha hrc _ (by rwa [hF _ (by omega)]) (dvd_zero _) hst
+    · exact hlog _ (by omega)
+  · intro h i hi
+    split_ifs at h with hFo
+    · exact Finset.dvd_sum fun j hj => Dvd.dvd.mul_left (two_pow_dvd_choose_of_lt hn
+        (by omega) h (by simp at hj; omega)) _
+    · exact dvd_stage_sum_of_even hn (Nat.not_odd_iff_even.1 hFo) _ hF h hi
+
+/-! ### Output periods from any state -/
+
+/-- A bounded sequence whose differences are `t`-periodic from `N` on is itself `t`-periodic from
+`N` on: otherwise it would drift by the same nonzero amount every `t` cycles. -/
+private theorem add_eq_of_bounded {u : ℕ → ℤ} {B : ℤ} {N t : ℕ} (hb : ∀ n, N ≤ n → |u n| ≤ B)
+    (hd : ∀ n, N ≤ n → u (n + 1 + t) - u (n + t) = u (n + 1) - u n) :
+    ∀ n, N ≤ n → u (n + t) = u n := by
+  set c := u (N + t) - u N
+  have hv : ∀ n, N ≤ n → u (n + t) - u n = c := fun n hn => by
+    induction n, hn using Nat.le_induction with
+    | base => rfl
+    | succ n hn ih => linarith [hd n hn]
+  have hm : ∀ m : ℕ, u (N + m * t) = u N + m * c := fun m => by
+    induction m with
+    | zero => simp
+    | succ m ih =>
+      have := hv (N + m * t) (by omega)
+      rw [show N + (m + 1) * t = N + m * t + t by ring]
+      push_cast
+      linarith
+  have hB : 0 ≤ B := le_trans (abs_nonneg _) (hb N le_rfl)
+  have h0 : c = 0 := by
+    by_contra hne
+    have h1 := hb (N + (2 * B.toNat + 1) * t) (by omega)
+    rw [hm, abs_le] at h1
+    have h2 := abs_le.1 (hb N le_rfl)
+    push_cast at h1
+    rw [Int.toNat_of_nonneg hB] at h1
+    rcases lt_or_gt_of_ne hne with _ | _ <;> nlinarith
+  intro n hn
+  linarith [hv n hn]
+
+/-- **Down the cascade.** If two runs of the same order `k` (any states, inputs `x₁`, `x₂`) agree
+in their last accumulator after cycle `n` for every `n ≥ N`, then for every `n ≥ N + k` they agree
+in every accumulator after cycle `n` and in their inputs of cycle `n` modulo `M`: the input of a
+stage is, modulo `M`, its residue minus its previous residue, and that input is the residue of the
+stage before. -/
+private theorem map_acc_eq_of_lastAcc {M : ℕ} : ∀ (s₁ s₂ : List Stage),
+    s₁.length = s₂.length → s₁ ≠ [] → ∀ (x₁ x₂ : ℕ → ℕ) (N : ℕ),
+      (∀ n, N ≤ n → lastAcc (runState (step M) x₁ s₁ (n + 1)) =
+        lastAcc (runState (step M) x₂ s₂ (n + 1))) →
+      ∀ n, N + s₁.length ≤ n →
+        (runState (step M) x₁ s₁ (n + 1)).map Stage.acc =
+          (runState (step M) x₂ s₂ (n + 1)).map Stage.acc ∧ x₁ n % M = x₂ n % M
+  | [], _, _, h, _, _, _, _ => absurd rfl h
+  | _ :: _, [], hl, _, _, _, _, _ => by simp at hl
+  | u₁ :: ss₁, u₂ :: ss₂, hl, _, x₁, x₂, N, h => by
+    simp only [List.length_cons, Nat.add_right_cancel_iff] at hl
+    have key : ∀ n, N + ss₁.length ≤ n →
+        accum M u₁.acc x₁ (n + 1) = accum M u₂.acc x₂ (n + 1) ∧
+        (runState (step M) (fun m => accum M u₁.acc x₁ (m + 1)) ss₁ (n + 1)).map Stage.acc =
+          (runState (step M) (fun m => accum M u₂.acc x₂ (m + 1)) ss₂ (n + 1)).map
+            Stage.acc := by
+      by_cases hne : ss₁ = []
+      · subst hne
+        obtain rfl : ss₂ = [] := List.length_eq_zero_iff.1 hl.symm
+        intro n hn
+        have := h n (by simpa using hn)
+        rw [runState_cons, runState_cons, runState_nil, runState_nil, lastAcc_singleton,
+          lastAcc_singleton] at this
+        exact ⟨this, by rw [runState_nil, runState_nil]⟩
+      · have hne₂ : ss₂ ≠ [] := by
+          rw [← List.length_pos_iff, ← hl]; exact List.length_pos_iff.2 hne
+        have hsub := map_acc_eq_of_lastAcc ss₁ ss₂ hl hne _ _ N (fun n hn => by
+          have := h n hn
+          rwa [runState_cons, runState_cons, lastAcc_cons _ (by
+              rw [← List.length_pos_iff, length_runState]; exact List.length_pos_iff.2 hne),
+            lastAcc_cons _ (by
+              rw [← List.length_pos_iff, length_runState]; exact List.length_pos_iff.2 hne₂)]
+            at this)
+        intro n hn
+        refine ⟨?_, (hsub n hn).1⟩
+        have := (hsub n hn).2
+        simpa only [accum, Nat.mod_mod] using this
+    intro n hn
+    simp only [List.length_cons] at hn
+    obtain ⟨n, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+    have h1 := key n (by omega)
+    have h2 := key (n + 1) (by omega)
+    refine ⟨?_, ?_⟩
+    · rw [runState_cons, runState_cons, List.map_cons, List.map_cons, h2.1, h2.2]
+    · have e := h2.1
+      have e₁ : accum M u₁.acc x₁ (n + 1 + 1) = (accum M u₁.acc x₁ (n + 1) + x₁ (n + 1)) % M := rfl
+      have e₂ : accum M u₂.acc x₂ (n + 1 + 1) = (accum M u₂.acc x₂ (n + 1) + x₂ (n + 1)) % M := rfl
+      rw [e₁, e₂, h1.1] at e
+      exact Nat.ModEq.add_left_cancel' _ e
+
+/-- For a fixed input, one step of the machine is injective on the accumulators below `M`. -/
+private theorem map_acc_step_inj {M : ℕ} : ∀ {F : ℕ} {a b : List Stage},
+    (∀ v ∈ a, v.acc < M) → (∀ v ∈ b, v.acc < M) →
+      (step M F a).2.map Stage.acc = (step M F b).2.map Stage.acc →
+        a.map Stage.acc = b.map Stage.acc
+  | _, [], [], _, _, _ => rfl
+  | F, [], _ :: b, _, _, h => by
+    have := congrArg List.length h
+    simp [step, length_step] at this
+  | F, _ :: a, [], _, _, h => by
+    have := congrArg List.length h
+    simp [step, length_step] at this
+  | F, u :: a, v :: b, ha, hb, h => by
+    simp only [List.mem_cons, forall_eq_or_imp] at ha hb
+    simp only [step, List.map_cons, List.cons.injEq] at h
+    have huv : u.acc = v.acc := by
+      have := Nat.ModEq.add_right_cancel' F h.1
+      rwa [Nat.ModEq, Nat.mod_eq_of_lt ha.1, Nat.mod_eq_of_lt hb.1] at this
+    rw [huv] at h
+    simp only [List.map_cons, huv, map_acc_step_inj ha.2 hb.2 h.2]
+
+/-- If the output of the order-`k` machine (`k = ss.length + 1`) is `t`-periodic from cycle `k` on,
+so is its last residue: the `k`-th difference of the residue is `F − M · y n` (seeded noise
+transfer), and a bounded sequence with `t`-periodic differences is `t`-periodic
+(`add_eq_of_bounded`), one difference at a time. -/
+private theorem lastAcc_add_eq_of_runOutput {M F : ℕ} (hM : 0 < M) {u : Stage} {ss : List Stage}
+    {t : ℕ} (hy : ∀ n, ss.length + 1 ≤ n → runOutput (step M) (fun _ => F) (u :: ss) (n + t) =
+      runOutput (step M) (fun _ => F) (u :: ss) n) (n : ℕ) (hn : ss.length + 1 ≤ n) :
+    lastAcc (runState (step M) (fun _ => F) (u :: ss) (n + t + 1)) =
+      lastAcc (runState (step M) (fun _ => F) (u :: ss) (n + 1)) := by
+  set k := ss.length + 1
+  set e : ℕ → ℤ := fun m => (lastAcc (runState (step M) (fun _ => F) (u :: ss) (m + 1)) : ℤ)
+    with he
+  have hnt := noise_transfer_state M u ss (fun _ => F)
+  have hb : ∀ m, |coeff m (mk e)| ≤ M := fun m => by
+    have := lastAcc_lt hM (step_acc_lt hM F (runState (step M) (fun _ => F) (u :: ss) m))
+    rw [coeff_mk, abs_le]
+    simp only [he, runState_succ]
+    omega
+  -- peel one difference `(1 - X)` at a time from cycle `k` on
+  have hpeel : ∀ j,
+      (∀ m, k ≤ m → coeff (m + t) ((1 - X) ^ j * mk e) = coeff m ((1 - X) ^ j * mk e)) →
+      ∀ m, k ≤ m → coeff (m + t) (mk e) = coeff m (mk e) := fun j => by
+    induction j with
+    | zero => simp
+    | succ j ih =>
+      intro hj
+      refine ih (add_eq_of_bounded (fun m _ => abs_coeff_one_sub_X_pow_le hb j m) fun m hm => ?_)
+      simpa only [pow_succ', mul_assoc, Nat.add_right_comm m 1 t, coeff_succ_one_sub_X_mul] using
+        hj (m + 1) (by omega)
+  have hD : ∀ m, k ≤ m → coeff m ((1 - X) ^ k * mk e) =
+      F - M * runOutput (step M) (fun _ => F) (u :: ss) m := fun m hm => by
+    have := congrArg (coeff m) hnt
+    simp only [coeff_mk, map_sub, map_add, coeff_transientPoly M (u :: ss) m (by simp; omega),
+      add_zero] at this
+    linarith
+  have := hpeel k (fun m hm => by rw [hD (m + t) (by omega), hD m hm, hy m hm]) n hn
+  simp only [coeff_mk, he] at this
+  exact_mod_cast this
+
+/-- Accumulators that agree at cycles `m + t` and `m` agree at cycles `t` and `0`: the next-state
+map is injective on the residues (`map_acc_step_inj`). -/
+private theorem map_acc_runState_eq_of_add {M F : ℕ} (hM : 0 < M) {s : List Stage}
+    (hs : ∀ u ∈ s, u.acc < M) {t : ℕ} : ∀ m,
+    (runState (step M) (fun _ => F) s (m + t)).map Stage.acc =
+      (runState (step M) (fun _ => F) s m).map Stage.acc →
+        (runState (step M) (fun _ => F) s t).map Stage.acc = s.map Stage.acc
+  | 0, h => by simpa using h
+  | m + 1, h => by
+    apply map_acc_runState_eq_of_add hM hs m
+    rw [show m + 1 + t = m + t + 1 by omega, runState_succ, runState_succ] at h
+    exact map_acc_step_inj (runState_acc_lt hM _ hs _) (runState_acc_lt hM _ hs _) h
+
+/-- **Output periods from any state (#10810, question 1).** For a constant input `F` and any state
+of order `k` whose accumulators are below `M` (registers arbitrary), the output is `t`-periodic
+from cycle `k` on iff the accumulators are back at their seeds after `t` cycles. So the minimal
+period of the output from cycle `k` on equals the accumulator return period, bridging accumulator
+returns to output sequence lengths (cf. Hosseini and Kennedy's Table I, p. 2629). -/
+theorem runOutput_add_eq_iff {M : ℕ} (F : ℕ) {s : List Stage}
+    (hs : ∀ u ∈ s, u.acc < M) (t : ℕ) :
+    (∀ n, s.length ≤ n →
+        runOutput (step M) (fun _ => F) s (n + t) = runOutput (step M) (fun _ => F) s n) ↔
+      (runState (step M) (fun _ => F) s t).map Stage.acc = s.map Stage.acc := by
+  have hlen := length_runState M (fun _ => F) s t
+  refine ⟨fun hy => ?_, fun h n hn => ?_⟩
+  · obtain _ | ⟨u, ss⟩ := s
+    · rw [runState_nil]
+    have hM : 0 < M := lt_of_le_of_lt (Nat.zero_le _) (hs u (by simp))
+    -- the last residue is `t`-periodic from cycle `k` on, hence every residue from cycle `2k` on
+    have hlast : ∀ n, ss.length + 1 ≤ n →
+        lastAcc (runState (step M) (fun _ => F) (runState (step M) (fun _ => F) (u :: ss) t)
+          (n + 1)) = lastAcc (runState (step M) (fun _ => F) (u :: ss) (n + 1)) := fun n hn => by
+      rw [← runState_add, Nat.add_right_comm n 1 t]
+      exact lastAcc_add_eq_of_runOutput hM hy n hn
+    have hacc := (map_acc_eq_of_lastAcc _ (u :: ss) hlen (by
+        rw [← List.length_pos_iff, hlen]; simp) _ _ (ss.length + 1) hlast
+        (ss.length + 1 + (ss.length + 1)) (by rw [hlen, List.length_cons])).1
+    rw [← runState_add] at hacc
+    exact map_acc_runState_eq_of_add hM hs _ hacc
+  · rw [runOutput, runOutput, runState_add, ← runOutput, ← runOutput,
+      runOutput_eq_of_map_acc _ h n (by omega)]
+
+/-- **Output periods with an odd first seed, every order `k ≥ 3` (#10810).** A step under #10810
+(not yet source-checked or registered for Hosseini and Kennedy's Table I, p. 2629): for modulus
+`2^n` with `n ≥ 1`, a constant input `F`, and any seeds and registers with `u.acc` odd, the output
+of `MASH.step (2 ^ n)` is `t`-periodic from cycle `k` on iff `2^(n + ⌊log₂ k⌋) ∣ t` for odd `F`
+and `2^(n + ⌊log₂ (k − 1)⌋) ∣ t` for even `F` (the first cycle reduces the seeds modulo `2^n` and
+preserves the parity of `u.acc`, reducing to `MASH.runOutput_add_eq_iff` and
+`MASH.map_acc_runState_eq_iff_of_odd_seed`). At orders 3, 4 and 5 this gives `2^(n+1)`, `2^(n+1)`
+(even `F`) or `2^(n+2)` (odd `F`), and `2^(n+2)`. -/
+theorem runOutput_add_eq_iff_of_odd_seed {n F : ℕ} {u : Stage} {ss : List Stage}
+    (hk : 2 ≤ ss.length) (hn : 1 ≤ n) (hodd : Odd u.acc) (t : ℕ) :
+    (∀ m, ss.length + 1 ≤ m → runOutput (step (2 ^ n)) (fun _ => F) (u :: ss) (m + t) =
+        runOutput (step (2 ^ n)) (fun _ => F) (u :: ss) m) ↔
+      2 ^ (n + Nat.log 2 (if Odd F then ss.length + 1 else ss.length)) ∣ t := by
+  set u' : Stage := ⟨u.acc % 2 ^ n, 0⟩
+  set ss' : List Stage := ss.map fun v => ⟨v.acc % 2 ^ n, 0⟩
+  have hmod : (u :: ss).map (fun v => v.acc % 2 ^ n) =
+      (u' :: ss').map (fun v => v.acc % 2 ^ n) := by
+    simp [u', ss', List.map_map, Function.comp_def]
+  have hs' : ∀ v ∈ u' :: ss', v.acc < 2 ^ n := by
+    simp only [u', ss', List.mem_cons, List.mem_map]
+    rintro v (rfl | ⟨_, _, rfl⟩) <;> exact Nat.mod_lt _ (by positivity)
+  have hodd' : Odd u'.acc := by
+    obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le' hn
+    rw [Nat.odd_iff] at hodd ⊢
+    simp [u', pow_succ, hodd]
+  have heq : ∀ r, ss.length + 1 ≤ r →
+      runOutput (step (2 ^ n)) (fun _ => F) (u :: ss) r =
+        runOutput (step (2 ^ n)) (fun _ => F) (u' :: ss') r :=
+    fun r hr => runOutput_eq_of_map_acc_mod _ hmod r (by simpa using hr)
+  refine (forall_congr' fun m => imp_congr_right fun hm => by
+      rw [heq (m + t) (by omega), heq m hm]).trans ?_
+  simpa [ss'] using (runOutput_add_eq_iff F hs' t).trans
+    (map_acc_runState_eq_iff_of_odd_seed (by simpa [ss'] using hk) hs' hodd' t)
 
 end MASH
 

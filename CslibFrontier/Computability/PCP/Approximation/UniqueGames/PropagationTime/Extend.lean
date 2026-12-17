@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Layout
+import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.UpdateSimp
 
@@ -292,10 +293,8 @@ theorem extendCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fi
   wram_exec * [extendCode, edgeVisLoad, extendPrep, extendPush]
   case pos.pos =>
     rename_i hvs
-    obtain ⟨f, hgs⟩ : ∃ f, S.get e.src = some f := Option.ne_none_iff_exists'.mp fun hn => by
-      simp [hS.vis_none _ hs_lt hn] at hvs
-    have hgd : S.get e.dst = none := Option.eq_none_iff_forall_ne_some.mpr fun h hh => by
-      simp [(hS.vis_some _ hd_lt h hh).1] at hc
+    obtain ⟨f, hgs⟩ := hS.get_some_of_vis_ne_zero hs_lt (by omega)
+    have hgd := hS.get_none_of_vis_ne_one hd_lt (by omega)
     have hsd : e.src ≠ e.dst := fun h0 => by rw [h0, hgd] at hgs; cases hgs
     have htab_s := (hS.vis_some _ hs_lt f hgs).2
     wram_call (extendFwdLoop_spec (w := w) g _ j hj e he_def f ..) framed with v m ⟨hrow, hfr⟩
@@ -306,10 +305,8 @@ theorem extendCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fi
       (by wram_simp [hS.stack_len]) (by wram_simp [hS.comp_len]) (by wram_simp)
   case neg.pos =>
     rename_i hvs
-    obtain ⟨h, hgd⟩ : ∃ h, S.get e.dst = some h := Option.ne_none_iff_exists'.mp fun hn => by
-      simp [hS.vis_none _ hd_lt hn] at hc
-    have hgs : S.get e.src = none := Option.eq_none_iff_forall_ne_some.mpr fun f hf =>
-      hvs (hS.vis_some _ hs_lt f hf).1
+    obtain ⟨h, hgd⟩ := hS.get_some_of_vis_ne_zero hd_lt (by omega)
+    have hgs := hS.get_none_of_vis_ne_one hs_lt hvs
     have hsd : e.src ≠ e.dst := fun h0 => by rw [h0, hgd] at hgs; cases hgs
     have htab_d := (hS.vis_some _ hd_lt h hgd).2
     wram_call (invLoops_spec (w := w) g _ j hj e he_def ..) framed with v m ⟨hinv, hfr⟩

@@ -12,9 +12,7 @@ public import CslibFrontier.Probability.UniversalHash
 import CslibFrontier.Foundations.Data.Finset.Expect.Chebyshev
 import CslibFrontier.Probability.KWiseIndependent.TugOfWar
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # One row of a Count-Sketch

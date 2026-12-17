@@ -15,7 +15,6 @@ import CslibFrontier.Probability.KWiseIndependent.Concentration
 import CslibFrontier.Probability.KWiseIndependent.FallingMoment
 import CslibFrontier.Probability.KWiseIndependent.Restriction
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Data.NNRat.BigOperators
@@ -33,9 +32,9 @@ Intermediate building block toward the STOC 2022 `k`-kick tree dynamic dictionar
 `KickSeedPrefix c U n_max 32`, this module establishes:
 
 1. **Zone-2 geometry & seed-coordinate isolation**: `z2CapKick`, `z2BucketBits`, `numZ2Buckets`,
-   `z2SubBits`, `z2TableCells`, `z2HashOf`, `Function.update` invariance (`encodeKey_update_eq`,
-   `z2BucketOf_update_eq`), and `GoodSeedAt` (`Seed` `GoodTop` tail bound
-   `toOuterMeasure_not_goodSeedAt_le`).
+   `z2SubBits`, `z2TableCells`, `z2HashOf`, `numZ2Buckets_mul_slabScale_sq_le`,
+   `Function.update` invariance (`encodeKey_update_eq`, `z2BucketOf_update_eq`), and `GoodSeedAt`
+   (`Seed` `GoodTop` tail bound `toOuterMeasure_not_goodSeedAt_le`).
 2. **Zone-2 bucket load, cell-sum, and Zone-1 `z2CapKick` bounds**:
    `toOuterMeasure_z2BucketOverflow_le`, `toOuterMeasure_z2BucketOverflow_seed24_le`,
    `toOuterMeasure_z2BucketOverflow_of_inv24_le`, `toOuterMeasure_z2CubeSum_gt_le`,
@@ -173,11 +172,30 @@ private theorem pow_six_le_two_pow : ∀ n : ℕ, 30 ≤ n → n ^ 6 ≤ 2 ^ n :
       _ ≤ 2 * 2 ^ m := Nat.mul_le_mul_left 2 ih
       _ = 2 ^ (m + 1) := by rw [Nat.pow_succ, Nat.mul_comm]
 
+/-- Whenever `2 * Dynamic.logLogFactor n_max ≤ Nat.log 2 n_max`,
+`numZ2Buckets n_max * (slabScale n_max) ^ 2 ≤ 4 * n_max`. -/
+theorem numZ2Buckets_mul_slabScale_sq_le {n_max : ℕ}
+    (h2ell : 2 * Dynamic.logLogFactor n_max ≤ Nat.log 2 n_max) :
+    numZ2Buckets n_max * (slabScale n_max) ^ 2 ≤ 4 * n_max := by
+  have hn0 : n_max ≠ 0 := by
+    intro h0
+    subst h0
+    have h1 := Dynamic.one_le_logLogFactor 0
+    rw [Nat.log_zero_right] at h2ell
+    omega
+  have hpow : numZ2Buckets n_max * (slabScale n_max) ^ 2 = 4 * 2 ^ Nat.log 2 n_max := by
+    unfold numZ2Buckets z2BucketBits slabScale
+    rw [← Nat.pow_mul, Nat.mul_comm (Dynamic.logLogFactor n_max) 2, ← Nat.pow_add,
+      show Nat.log 2 n_max - 2 * Dynamic.logLogFactor n_max + 2 +
+        2 * Dynamic.logLogFactor n_max = 2 + Nat.log 2 n_max by omega,
+      Nat.pow_add]
+  rw [hpow]
+  exact Nat.mul_le_mul_left 4 (Nat.pow_log_le_self 2 hn0)
+
 /-- Above `kickThreshold c`, the static Zone-2 table cell and bit footprints fit inside `n_max`. -/
 theorem z2StaticBits_le_nMax {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     numZ2Buckets n_max * z2TableCells n_max ≤ n_max ∧
       numZ2Buckets n_max * z2TableCells n_max * (Nat.log 2 n_max + 2) ≤ n_max := by
-  have hn0 : n_max ≠ 0 := ((Nat.two_pow_pos _).trans_le hth).ne'
   have hell := sixtyFive_le_logLogFactor hth
   have h640 := bCharWhp_ge_mul_ell hth
   have hm_le_L := SuccinctWhp.log_le_scaleWhp n_max
@@ -185,15 +203,8 @@ theorem z2StaticBits_le_nMax {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
   let ell := Dynamic.logLogFactor n_max
   let L := slabScale n_max
   have hz2_L2 : numZ2Buckets n_max * L ^ 2 ≤ 4 * n_max := by
-    have hpow : numZ2Buckets n_max * L ^ 2 = 4 * 2 ^ Nat.log 2 n_max := by
-      unfold SuccinctWhp.bCharWhp at h640
-      dsimp only [L]
-      unfold numZ2Buckets z2BucketBits slabScale
-      rw [← Nat.pow_mul, Nat.mul_comm ell 2, ← Nat.pow_add,
-        show Nat.log 2 n_max - 2 * ell + 2 + 2 * ell = 2 + Nat.log 2 n_max by omega,
-        Nat.pow_add]
-    rw [hpow]
-    exact Nat.mul_le_mul_left 4 (Nat.pow_log_le_self 2 hn0)
+    unfold SuccinctWhp.bCharWhp at h640
+    exact numZ2Buckets_mul_slabScale_sq_le (by omega)
   have hcells_le : z2TableCells n_max ≤ 4000 * ell ^ 3 :=
     calc z2TableCells n_max ≤ 32 * (bktCapKick n_max + 1) ^ 3 :=
           (bktTableCells_bounds (by wram_omega)).2
@@ -1321,39 +1332,39 @@ private theorem toOuterMeasure_sPrefMaxLoad_gt_le_of_keyBits {c U n_max : ℕ}
       #{u ∈ Z_pot | facOfSeed0 hs5 s0 u = f.val ∧ cLoc01Seed hs5 s0 s1 u = cl.val} ≤
         6 * cubbySize n_max
   have hZ_le : ∀ s0 s1, P01 s0 s1 → #Z_pot ≤ 8 * n_max := fun s0 s1 hp =>
-    (card_le_mul_nMax_of_cubbyLoad_le hth hs5 s0 s1 Z_pot hp).trans (by omega)
+    (card_le_mul_nMax_of_cubbyLoad_le hth s0 s1 Z_pot hp).trans (by omega)
   let Bad2 (s0 s1 : SingleKickSeed c U n_max)
       (h : {x : Fin (2 ^ SuccinctWhp.w0Whp U) // x ∈ Z_pot.image (fun u =>
-        (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey hs5 s0 s1 u⟩ :
+        (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey s0 s1 u⟩ :
           Fin (2 ^ SuccinctWhp.w0Whp U)))} → Fin (cubbySize n_max)) : Prop :=
     ∃ (f : Fin (SuccinctWhp.numBucketsWhp n_max)) (cl : Fin (cubbiesPerFac n_max))
       (s : Fin (cubbySize n_max)),
       z2CapKick c n_max < #{u ∈ Z_pot.attach | facOfSeed0 hs5 s0 u.val = f.val ∧
         cLoc01Seed hs5 s0 s1 u.val = cl.val ∧
         (uSlotOf n_max u.val ^^^ (h ⟨⟨inPre01Seed hs5 s0 s1 u.val,
-          inPre01Seed_lt hth hkey hs5 s0 s1 u.val⟩,
+          inPre01Seed_lt hth hkey s0 s1 u.val⟩,
           Finset.mem_image_of_mem _ u.property⟩).val) = s.val}
   refine (MeasureTheory.measure_mono fun θ h => ?_).trans
-    (toOuterMeasure_seed2_of_bot_dens_le hth hkey hs5 hk_le (fun _ _ => Z_pot) P01 hZ_le Bad2
+    (toOuterMeasure_seed2_of_bot_dens_le hth hkey hk_le (fun _ _ => Z_pot) P01 hZ_le Bad2
       (fun s0 s1 hp {Bot₂} _ H hh_ind _ => ?_))
   · obtain ⟨hcub, f, cl, r, hgt⟩ := h
     let s := (intraNREquiv c U n_max θ (f.val ||| (cl.val <<< SuccinctWhp.bWhp n_max))).symm r
     have hr : r = intraNREquiv c U n_max θ (f.val ||| (cl.val <<< SuccinctWhp.bWhp n_max)) s :=
       (Equiv.apply_symm_apply _ _).symm
     refine ⟨fun f' cl' => ?_, f, cl, s, ?_⟩
-    · rw [← cubbyLoad_eq_fac0_cLoc01 hth hs5 θ Z_pot f' cl']
+    · rw [← cubbyLoad_eq_fac0_cLoc01 hth θ Z_pot f' cl']
       exact hcub f' cl'
-    · rw [hr, sPrefLoad_intraNREquiv_eq hth hkey hs5 θ Z_pot f cl s] at hgt
+    · rw [hr, sPrefLoad_intraNREquiv_eq hth hkey θ Z_pot f cl s] at hgt
       exact hgt
-  · have hinj_pre := (inPre01Seed_disj_and_inj hth hkey hs5 s0 s1).2
+  · have hinj_pre := (inPre01Seed_disj_and_inj hth hkey s0 s1).2
     have hinj_u : ∀ u₁ ∈ Z_pot, ∀ u₂ ∈ Z_pot,
-        (⟨inPre01Seed hs5 s0 s1 u₁, inPre01Seed_lt hth hkey hs5 s0 s1 u₁⟩ :
+        (⟨inPre01Seed hs5 s0 s1 u₁, inPre01Seed_lt hth hkey s0 s1 u₁⟩ :
           Fin (2 ^ SuccinctWhp.w0Whp U)) =
-          ⟨inPre01Seed hs5 s0 s1 u₂, inPre01Seed_lt hth hkey hs5 s0 s1 u₂⟩ →
+          ⟨inPre01Seed hs5 s0 s1 u₂, inPre01Seed_lt hth hkey s0 s1 u₂⟩ →
         uSlotOf n_max u₁ = uSlotOf n_max u₂ → u₁ = u₂ := fun u₁ _ u₂ _ h1 h2 =>
       hinj_pre u₁ u₂ h1 h2
     convert sPrefMaxLoad_bot_dens_le hth Z_pot (facOfSeed0 hs5 s0) (cLoc01Seed hs5 s0 s1) hp
-      (fun u => ⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey hs5 s0 s1 u⟩)
+      (fun u => ⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey s0 s1 u⟩)
       hinj_u _ (fun u hu => Finset.mem_image_of_mem _ hu) H hh_ind
 
 /-- **High-probability `sPref` max-load bound (`≤ z2CapKick c n_max`)**: conditioned on

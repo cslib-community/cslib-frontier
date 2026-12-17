@@ -176,7 +176,7 @@ private theorem coeff_stripX (Q : F[X][Y]) (j : ℕ) :
   classical
   rw [stripX, Polynomial.finsetSum_coeff]
   simp only [Polynomial.coeff_monomial, Finsupp.single_apply]
-  rw [Finset.sum_ite_eq' Q.support j]
+  rw [Finset.sum_ite_eq Q.support j]
   by_cases hj : j ∈ Q.support
   · rw [ite_eq_left hj]
   · rw [ite_eq_right hj, Polynomial.notMem_support_iff.mp hj]
@@ -421,7 +421,7 @@ private theorem rrStep_invariants {enumF : List F} (hnodup : enumF.Nodup)
       exact ⟨evalZeroPoly_stripX_ne_zero hsh_ne,
         (Polynomial.rootMultiplicity_pos ha).mpr hroot, hdeg⟩
     have hmult_sum : ∑ β ∈ roots_a.toFinset, q.rootMultiplicity β ≤ q.natDegree :=
-      Polynomial.sum_rootMultiplicity_le_natDegree q roots_a.toFinset
+      Cslib.ForMathlib.Polynomial.sum_rootMultiplicity_le_natDegree q roots_a.toFinset
     have hlen_a : roots_a.length ≤ q.natDegree := by
       have hcard_eq : #roots_a.toFinset = ∑ _β ∈ roots_a.toFinset, 1 := by simp
       rw [← List.toFinset_card_of_nodup hroots_nodup, hcard_eq]

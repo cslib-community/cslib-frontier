@@ -162,6 +162,15 @@ theorem Model.ext_iff {x y : I.Model M} : x = y ↔ ∀ i, x.val i = y.val i :=
 instance [Finite ι] [Finite M] : Finite (I.Model M) :=
   Subtype.finite
 
+/-- When `M` is empty and the tuple dimension `ι` is nonempty, the interpreted domain `I.Model M`
+is empty. -/
+instance [Nonempty ι] [IsEmpty M] : IsEmpty (I.Model M) :=
+  ⟨fun x => isEmptyElim (x.val (Classical.arbitrary ι))⟩
+
+/-- When `M` has at most one element, the interpreted domain `I.Model M` has at most one element. -/
+instance [Subsingleton M] : Subsingleton (I.Model M) :=
+  ⟨fun _ _ => Model.ext (Subsingleton.elim _ _)⟩
+
 variable [L'.IsRelational]
 
 /-- The structure interpreted by `I` in `M`: a relation symbol holds of some tuples when its
@@ -380,5 +389,12 @@ theorem relMap_comp_model [Finite κ] (J : Interpretation L' L'' κ) (I : Interp
   ((compEquiv J I).symm.map_rel R x).symm
 
 end Interpretation
+
+/-- Relabeling a sentence along `Empty.elim` preserves truth under any variable assignment. -/
+theorem Sentence.realize_relabel_empty {L : Language.{u, v}} {M : Type w} [L.Structure M]
+    {α : Type*} (φ : L.Sentence) (v : α → M) :
+    (φ.relabel Empty.elim).Realize v ↔ M ⊨ φ := by
+  rw [Formula.realize_relabel]
+  exact iff_of_eq (congrArg (Formula.Realize φ) (Subsingleton.elim _ default))
 
 end Cslib.Logic.FO

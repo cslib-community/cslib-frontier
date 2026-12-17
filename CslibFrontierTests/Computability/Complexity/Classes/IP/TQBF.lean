@@ -130,15 +130,6 @@ end CslibFrontierTests.Computability.Complexity.Classes.IP.TQBF.AnchoredLanguage
 namespace CslibFrontierTests.Computability.Complexity.Classes.IP.TQBF.Interpolation
 
 open Cslib.Complexity.QBFProtocol
-open Turing.MultiTapeTM (powMod)
-
-/-- `powMod 5 _ (5 - 2)` inverts each nonzero residue modulo `5`. -/
-example : (List.range 4).map (fun a => a + 1) = [1, 2, 3, 4] ∧
-    ((List.range 4).map fun a => (a + 1) * powMod 5 (a + 1) (5 - 2) % 5) = [1, 1, 1, 1] := by
-  decide
-
-/-- `powMod 7 3 (7 - 2) = 5`, as `3 * 5 = 15 = 1 (mod 7)`. -/
-example : powMod 7 3 (7 - 2) = 5 := by decide
 
 /-- The values `1, 2, 0` at `0, 1, 2` modulo `5` interpolate to `1 + X ^ 2`. -/
 example : interpMod 5 2 [1, 2, 0] = [1, 0, 1] := by decide

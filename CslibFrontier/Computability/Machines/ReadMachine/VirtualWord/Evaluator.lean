@@ -35,13 +35,13 @@ public section
 
 namespace Turing.VirtualWord.Evaluator
 
-open MultiTapeTM ComputableInSpace
+open MultiTapeTM ComputableInSpaceWithOutput
 
 /-- The declared virtual length; for valid cuts this is the reconstructed word's length. -/
 @[expose] def width (d : Data) : ℕ := d.cut + d.suffix.length
 
 /-- The declared width uses space linear in the encoded data, without allocating the word. -/
-theorem width_data_inSpace : ComputableInSpace width encData encNat
+theorem width_data_inSpace : ComputableInSpaceWithOutput width encData encNat
     (fun d => (encData d).length) := by
   space [width]
 
@@ -187,44 +187,47 @@ theorem value_word (δ : Bool × Bool → Bool) (cut : ℕ) (suffix x : List Boo
   rfl
 
 /-- Header decoding is native in the charged consumer state. -/
-theorem data_inSpace : ComputableInSpace data encState encData
+theorem data_inSpace : ComputableInSpaceWithOutput data encState encData
     (fun s => (encState s).length) :=
   budget_comp_linear (f := State.runtime) Runtime.header_inSpace
     (encState_runtime_budget (budget_id (.refl _)))
 
 /-- The virtual length is computed from binary cut and the stored suffix only. -/
-theorem width_inSpace : ComputableInSpace (fun s => width (data s)) encState encNat
+theorem width_inSpace : ComputableInSpaceWithOutput (fun s => width (data s)) encState encNat
     (fun s => (encState s).length) :=
   budget_comp_linear width_data_inSpace data_inSpace
 
 /-- The outer scan address is binary, even for unbounded virtual lengths. -/
-theorem address_inSpace : ComputableInSpace address encState encNat
+theorem address_inSpace : ComputableInSpaceWithOutput address encState encNat
     (fun s => (encState s).length) :=
   budget_natMod (encState_pos_budget (budget_id (.refl _))) width_inSpace
 
 /-- All five consumer components have actual native linear-space realizations. -/
 theorem components_inSpace (δ : Bool × Bool → Bool) :
-    ComputableInSpace (machine δ).query encState encNat (fun s => (encState s).length) ∧
-    ComputableInSpace (machine δ).next (encProd encState (encSilentOption encBool)) encState
+    ComputableInSpaceWithOutput (machine δ).query encState encNat (fun s => (encState s).length) ∧
+    ComputableInSpaceWithOutput (machine δ).next
+      (encProd encState (encSilentOption encBool)) encState
       (fun p => (encProd encState (encSilentOption encBool) p).length) ∧
-    ComputableInSpace (machine δ).emit (encProd encState (encSilentOption encBool)) encBits
+    ComputableInSpaceWithOutput (machine δ).emit
+      (encProd encState (encSilentOption encBool)) encBits
       (fun p => (encProd encState (encSilentOption encBool) p).length) ∧
-    ComputableInSpace (machine δ).halted encState encBool (fun s => (encState s).length) ∧
-    ComputableInSpace (machine δ).finish encState encBits (fun s => (encState s).length) := by
+    ComputableInSpaceWithOutput (machine δ).halted encState encBool (fun s => (encState s).length) ∧
+    ComputableInSpaceWithOutput (machine δ).finish encState encBits
+      (fun s => (encState s).length) := by
   have := Runtime.halted_inSpace
   have := Runtime.query_inSpace
   have := Runtime.next_inSpace
   have := address_inSpace
   have := Runtime.encScan_cursor_budget
     (Runtime.encState_toScan_budget (encState_runtime_budget (budget_id (.refl _))))
-  have hbit : ComputableInSpace (fun p : State × Option Bool => bit p.1 p.2)
+  have hbit : ComputableInSpaceWithOutput (fun p : State × Option Bool => bit p.1 p.2)
       (encProd encState (encSilentOption encBool)) encBool
       (fun p => (encProd encState (encSilentOption encBool) p).length) := by
     have := data_inSpace
     exact budget_comp_linear (f := fun p : State × Option Bool =>
       ((⟨(data p.1).cut, (data p.1).suffix, address p.1⟩ : Data), p.2.getD false))
       answer_inSpace (by space)
-  have hhalt : ComputableInSpace (machine δ).halted encState encBool
+  have hhalt : ComputableInSpaceWithOutput (machine δ).halted encState encBool
       (fun s => (encState s).length) := by
     have := width_inSpace
     dsimp only [machine]
@@ -285,7 +288,7 @@ theorem evaluate_inSpace (δ : Bool × Bool → Bool) :
   obtain ⟨hq, hn, he, hh, hf⟩ := components_inSpace δ
   exact (machine δ).computableInSpace (encS := encState) (f := evaluate δ) hq hn he hh hf
     (fun p => 2 * (encData p.data).length + 2 + 2 * width p.data)
-    (fun p => (first_halt δ p).1) (fun p => (first_halt δ p).2)
+    (fun p => (first_halt δ p).1)
     (fun p => (output δ p).symm)
     (fun p => (encData p.data).length + Nat.log2 (Runtime.encInput p).length + 1)
     (fun p => by omega) ⟨48, fun p t ht => length_run_le δ p ht⟩
@@ -314,7 +317,7 @@ theorem evaluate_inOriginalLogSpace (δ : Bool × Bool → Bool) :
     (f := fun p : {p : Runtime.Input // Runtime.Admissible p} => evaluate δ p.val)
     hq hn he hh hf
     (fun p => 2 * (encData p.val.data).length + 2 + 2 * width p.val.data)
-    (fun p => (first_halt δ p.val).1) (fun p => (first_halt δ p.val).2)
+    (fun p => (first_halt δ p.val).1)
     (fun p => (output δ p.val).symm)
     (fun p => 17 * (Nat.log2 p.val.original.length + 1))
     (fun p => by

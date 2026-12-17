@@ -23,6 +23,7 @@ nonempty lists of blocks whose range is a prefix-free set (`InformationTheory.Is
   whose range is prefix-free.
 * `Cslib.Crypto.PRF.stopBitEncode`: Method 2 stop-bit encoding (§6.6.1, p. 236), appending `false`
   to every block except the last and `true` to the last block.
+* `Cslib.Crypto.PRF.stopBitDecode`: exact partial decoder inverting `stopBitEncode`.
 * `Cslib.Crypto.PRF.separatingBlock`: a common extension block for two queries.
 * `Cslib.Crypto.PRF.findFreshBlock`: bounded search in an indexed block alphabet.
 * `Cslib.Crypto.PRF.freshBatchBlock`: a block absent from a batch of queries.
@@ -36,6 +37,8 @@ nonempty lists of blocks whose range is a prefix-free set (`InformationTheory.Is
 * `Cslib.Crypto.PRF.length_stopBitEncode`: `stopBitEncode` preserves the number of blocks.
 * `Cslib.Crypto.PRF.isPrefixFreeEncoding_stopBitEncode`: `stopBitEncode` is a prefix-free encoding
   on nonempty lists of `n`-bit blocks.
+* `Cslib.Crypto.PRF.stopBitDecode_eq_some_iff`: exact partial-inverse specification for
+  `stopBitDecode`.
 * `Cslib.Crypto.PRF.separatingBlock_prefix_incomparable`: the common extension makes two distinct
   queries prefix-incomparable.
 * `Cslib.Crypto.PRF.isPrefixFree_append_of_notMem_flatten`: appending an absent block makes
@@ -141,6 +144,76 @@ theorem isPrefixFreeEncoding_stopBitEncode (n : ℕ) :
     ⟨fun m => stopBitEncode_ne_nil m.property,
       fun m₁ _ hp => Subtype.ext (eq_of_stopBitEncode_prefix m₁.property hp)⟩
 
+/-- Exact partial decoder for `Cslib.Crypto.PRF.stopBitEncode`: checks that every block except
+the last ends in `false` and the last block ends in `true`. -/
+@[expose] def stopBitDecode {n : ℕ} :
+    List (BitString (n + 1)) → Option {m : List (BitString n) // m ≠ []}
+  | [] => none
+  | [x] => if x (Fin.last n) then some ⟨[Fin.init x], by simp⟩ else none
+  | x :: y :: rest =>
+    if !x (Fin.last n) then
+      (stopBitDecode (y :: rest)).map fun m => ⟨Fin.init x :: m.val, by simp⟩
+    else none
+
+/-- `stopBitDecode` is an exact partial inverse to `stopBitEncode` on nonempty block lists. -/
+theorem stopBitDecode_eq_some_iff {n : ℕ} (blks : List (BitString (n + 1)))
+    (m : {m : List (BitString n) // m ≠ []}) :
+    stopBitDecode blks = some m ↔ stopBitEncode m.val = blks := by
+  induction blks generalizing m with
+  | nil =>
+    simp only [stopBitDecode, reduceCtorEq, false_iff]
+    exact fun h => (isPrefixFreeEncoding_stopBitEncode n).ne_nil m h
+  | cons x rest ih =>
+    cases rest with
+    | nil =>
+      constructor
+      · intro h
+        simp only [stopBitDecode] at h
+        split_ifs at h with hx
+        · simp only [Option.some.injEq] at h
+          subst h
+          simp [stopBitEncode, ← hx, Fin.snoc_init_self]
+      · intro h
+        rcases m with ⟨ms, hms⟩
+        cases ms with
+        | nil => exact absurd rfl hms
+        | cons a rest' =>
+          cases rest' with
+          | nil =>
+            simp only [stopBitEncode, List.cons.injEq, and_true] at h
+            subst h
+            simp [stopBitDecode, Fin.snoc_last, Fin.init_snoc]
+          | cons b rest'' =>
+            simp only [stopBitEncode, List.cons.injEq] at h
+            exact absurd h.2 ((isPrefixFreeEncoding_stopBitEncode n).ne_nil ⟨b :: rest'', by simp⟩)
+    | cons y rest' =>
+      constructor
+      · intro h
+        simp only [stopBitDecode] at h
+        split_ifs at h with hx
+        · simp only [Option.map_eq_some_iff] at h
+          obtain ⟨m', hm', rfl⟩ := h
+          have heq := (ih m').mp hm'
+          rcases m' with ⟨ms', hms'⟩
+          cases ms' with
+          | nil => exact absurd rfl hms'
+          | cons b bs =>
+            simp only [Bool.not_eq_true'] at hx
+            simp [stopBitEncode, ← hx, Fin.snoc_init_self, heq]
+      · intro h
+        rcases m with ⟨ms, hms⟩
+        cases ms with
+        | nil => exact absurd rfl hms
+        | cons a rest'' =>
+          cases rest'' with
+          | nil => simp [stopBitEncode] at h
+          | cons b bs =>
+            simp only [stopBitEncode, List.cons.injEq] at h
+            obtain ⟨hx, hrest⟩ := h
+            subst hx
+            have hdec := (ih ⟨b :: bs, by simp⟩).mpr hrest
+            simp [stopBitDecode, Fin.snoc_last, Fin.init_snoc, hdec]
+
 /-- Choose a common block to append to two queries. At the end of the shorter query, the
 chosen block differs from the block at that position in the longer query. The two candidate
 blocks are supplied by the caller. This is a preparation step for [BonehShoup2023], v0.6,
@@ -195,6 +268,28 @@ theorem separatingBlock_prefix_incomparable {X : Type*} [BEq X] [LawfulBEq X]
     blockAt (Fin.castLE (min_le_left _ _) i)
   candidates.find? fun block => !used.contains block
 
+/-- A bounded search of distinct alphabet entries succeeds when there are fewer used entries
+than alphabet elements. Repetitions in the used list are allowed. -/
+theorem findFreshBlock_isSome_of_length_lt {α : Type*} [BEq α] [LawfulBEq α]
+    {size : ℕ} {blockAt : Fin size → α} (hinj : Function.Injective blockAt)
+    {used : List α} (hsize : used.length < size) :
+    (findFreshBlock blockAt used).isSome := by
+  classical
+  let candidate := blockAt ∘ Fin.castLE (min_le_left size (used.length + 1))
+  let candidates := (List.finRange (min size (used.length + 1))).map candidate
+  change (candidates.find? fun block => !used.contains block).isSome
+  rw [List.find?_isSome]
+  by_contra! hnone
+  have hsubset : candidates.toFinset ⊆ used.toFinset := by
+    intro block hb
+    simpa using hnone block (List.mem_toFinset.mp hb)
+  have hnodup : candidates.Nodup := (List.nodup_finRange _).map (hinj.comp (Fin.castLE_injective _))
+  have hle := (Finset.card_le_card hsubset).trans (List.toFinset_card_le used)
+  rw [List.toFinset_card_of_nodup hnodup] at hle
+  simp only [candidates, List.length_map, List.length_finRange,
+    min_eq_right (Nat.succ_le_of_lt hsize)] at hle
+  omega
+
 /-- Search the first `min (2 ^ n) (b + 1)` bit strings for a block absent from `messages`, where
 `b` counts all block occurrences. This is the block-selection step of [BonehShoup2023], v0.6,
 Theorem 7.4 (printed pp. 259–260). It returns `none` when the batch uses the whole alphabet. -/
@@ -228,24 +323,7 @@ theorem isPrefixFree_append_freshBatchBlock {n : ℕ} {messages : List (List (Bi
     (hsize : messages.flatten.length < 2 ^ n) :
     ∃ block, freshBatchBlock messages = some block ∧
       InformationTheory.IsPrefixFree ((fun msg => msg ++ [block]) '' {msg | msg ∈ messages}) := by
-  let used := messages.flatten
-  let candidate := (BitString.equivFin n).symm ∘ Fin.castLE (min_le_left (2 ^ n) (used.length + 1))
-  let candidates := (List.finRange (min (2 ^ n) (used.length + 1))).map candidate
-  have hfind : (freshBatchBlock messages).isSome := by
-    change (candidates.find? fun block => !used.contains block).isSome
-    rw [List.find?_isSome]
-    by_contra! hnone
-    have hsubset : candidates.toFinset ⊆ used.toFinset := by
-      intro block hb
-      simpa using hnone block (List.mem_toFinset.mp hb)
-    have hinj : Function.Injective candidate :=
-      (BitString.equivFin n).symm.injective.comp (Fin.castLE_injective _)
-    have hnodup : candidates.Nodup := (List.nodup_finRange _).map hinj
-    have hle := (Finset.card_le_card hsubset).trans (List.toFinset_card_le used)
-    rw [List.toFinset_card_of_nodup hnodup] at hle
-    simp only [candidates, List.length_map, List.length_finRange,
-      min_eq_right (Nat.succ_le_of_lt (show used.length < 2 ^ n from hsize))] at hle
-    omega
+  have hfind := findFreshBlock_isSome_of_length_lt (BitString.equivFin n).symm.injective hsize
   obtain ⟨block, hblock⟩ := Option.isSome_iff_exists.mp hfind
   exact ⟨block, hblock, isPrefixFree_append_of_freshBatchBlock_eq_some hblock⟩
 

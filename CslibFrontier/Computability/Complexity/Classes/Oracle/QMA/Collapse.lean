@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Counting
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.RealifiedTrace
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -30,6 +31,13 @@ the shared realified acceptance-operator and trace-of-powers engine in
 `CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.RealifiedTrace` yields
 `QMA^{U_A} ⊆ A₀PP^A ⊆ PP^A`, `QMA^{U_A} ⊆ PSPACE` for every `A ∈ PSPACE`, and the collapse
 `QMA^{U_TQBF} = QCMA^{U_TQBF} = BQP^{U_TQBF} = PSPACE`.
+
+The `TQBF` collapse (`QMAWithUnitaryOracle_TQBF_collapse` and
+`exists_QMAWithUnitaryOracle_eq_QCMAWithUnitaryOracle`) is a library-original Baker–Gill–Solovay-
+style combination of the relativized counting bound and `TQBF` `PSPACE`-completeness; neither
+[Aaronson and Kuperberg][AaronsonKuperberg2007] (background for the `QMA^U` / `QCMA^U`
+unitary-oracle model) nor [Marriott and Watrous][MarriottWatrous2005] (unrelativized
+`QMA ⊆ A₀PP ⊆ PP`) states or proves this collapse.
 
 ## Main results
 

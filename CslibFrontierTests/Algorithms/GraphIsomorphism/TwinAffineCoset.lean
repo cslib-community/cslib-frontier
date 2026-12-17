@@ -78,6 +78,18 @@ theorem twinAffineGIDecide_miniTwinInstance :
 example : miniTwinInstance ∈ GraphIsomorphism :=
   twinAffineGIDecide_sound twinAffineGIDecide_miniTwinInstance
 
+-- The isolated twin pair admits both orientations; short assignments zero-pad and decode to
+-- distinct verified permutations, while a non-solution on `miniTwinInstance` is rejected.
+example :
+    let g : Graph := ⟨[0, 1], [(0, 1)]⟩
+    let x : GraphIsomorphismInstance := ⟨g, g⟩
+    (twinAffineSystem x).rows = [] ∧ (twinAffineSystem x).width = 4 ∧
+      twinAffineCandidatePerm x [] = [0, 1] ∧ twinAffineCandidatePerm x [true] = [1, 0] ∧
+      verifyPermIdx g g (twinAffineCandidatePerm x []) = true ∧
+      verifyPermIdx g g (twinAffineCandidatePerm x [true]) = true ∧
+      verifyPermIdx miniTwinInstance.first miniTwinInstance.second
+        (twinAffineCandidatePerm miniTwinInstance []) = false := by decide
+
 /-- `8`-cycle graph `C_8` used for negative and completeness-boundary checks. -/
 def cycle8Graph : Graph where
   vertices := [0, 1, 2, 3, 4, 5, 6, 7]
@@ -153,15 +165,11 @@ example :
     zero_sub, Submodule.neg_mem_iff] at h
   exact single_zero_notMem_range_sts9Matrix h
 
--- Concrete check on the `STS(9)` obstruction bundle and complexity certificates.
+-- Concrete check on the `STS(9)` obstruction bundle.
 example :
     IsEmpty (multipedeGraph sts9Matrix 0 ≃g multipedeGraph sts9Matrix (Pi.single 0 1)) ∧
     (multipedeGraph sts9Matrix 0).wlHistogram 2 5 =
       (multipedeGraph sts9Matrix (Pi.single 0 1)).wlHistogram 2 5 :=
   ⟨sts9_multipede_obstruction.2.2.2.1, sts9_multipede_obstruction.2.2.2.2.2.1 5⟩
-
-example :
-    Cslib.Algorithms.WordRAM.XORSATDense.FitsWidth (twinAffineXORSATInstance miniTwinInstance) 16 :=
-  ⟨by decide, by decide⟩
 
 end CslibFrontierTests.Algorithms.GraphIsomorphism.TwinAffineCoset

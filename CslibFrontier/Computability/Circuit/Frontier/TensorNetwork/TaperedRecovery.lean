@@ -73,6 +73,7 @@ public section
 namespace Cslib.Circuits.Frontier
 
 open Polynomial Finset
+open Cslib.ForMathlib.Polynomial (hermiteBasis)
 open scoped TensorNetwork
 
 /-! ### Nodes and multiplicities -/
@@ -284,13 +285,6 @@ private theorem InTwoPow.add {B : Subring K} {n : ℕ} {x y : K} (hx : InTwoPow 
   obtain ⟨b, hb, rfl⟩ := hx
   obtain ⟨c, hc, rfl⟩ := hy
   exact ⟨b + c, B.add_mem hb hc, by ring⟩
-
-omit [Algebra ℚ K] in
-private theorem InTwoPow.sub {B : Subring K} {n : ℕ} {x y : K} (hx : InTwoPow B n x)
-    (hy : InTwoPow B n y) : InTwoPow B n (x - y) := by
-  obtain ⟨b, hb, rfl⟩ := hx
-  obtain ⟨c, hc, rfl⟩ := hy
-  exact ⟨b - c, B.sub_mem hb hc, by ring⟩
 
 omit [Algebra ℚ K] in
 private theorem inTwoPow_sum {B : Subring K} {n : ℕ} {ι : Type*} (s : Finset ι) {f : ι → K}

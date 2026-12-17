@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.MeanTail
+import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.FourthMoment
 
 /-!
@@ -22,9 +23,11 @@ compression and norm proof patterns are adapted from Samuel Schlesinger.
 -/
 
 public section
-open Matrix.FourthRootHierarchyParams Matrix.HierarchyParams.H4RankEnvironment
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Cslib.Probability Matrix Cslib.RowCompression
+open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
+  Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization Cslib.RowCompression
 open scoped BigOperators
 variable {P J : ℕ} [Fact P.Prime]
 
@@ -77,16 +80,18 @@ theorem actual_two_mask_clipped_split
     simpa only [twoSignalTarget, Fin.isValue, ↓reduceIte, one_ne_zero, hy, hz σ x y hy,
       sub_self, abs_zero, min_eq_right (by norm_num : (0 : ℝ) ≤ 1), mul_zero, add_zero] using hh
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
 
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Cslib.Probability Matrix Cslib.RowCompression
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization Cslib.RowCompression
 open scoped BigOperators
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
 
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Cslib.Probability Matrix Cslib.RowCompression
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization Cslib.RowCompression
 open scoped BigOperators
 variable {P J : ℕ} [Fact P.Prime]
 
@@ -151,9 +156,10 @@ theorem actual_two_mask_row_max
     abs_of_nonneg (div_nonneg (abs_nonneg (_ : ℝ)) hd1), abs_abs] using
     actual_two_mask_clipped_split s t Ls La Lt D sourceSuffix suffix k G q hG ζ F hz σ x y
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Cslib.Probability Matrix Cslib.RowCompression
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization Cslib.RowCompression
 open scoped BigOperators
 variable {P J : ℕ} [Fact P.Prime]
 
@@ -191,9 +197,11 @@ the second is absolute and usage-only. No rarity factor is applied to either. -/
       twoMaskMean s t Ls La Lt D sourceSuffix suffix (actualPrefix Δ raw i) x y ν| /
       (if ν = 0 then 1 + G x y / rate k else 1))
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams Cslib.RowCompression
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams Cslib.RowCompression
 open scoped BigOperators
 variable {P J : ℕ} [Fact P.Prime]
 open Classical in
@@ -217,14 +225,16 @@ theorem integrated_two_mask_noise
   have hh (ν : Fin 2) := correlated_noise_tail s t Ls D sourceSuffix suffix k m η n K Δ raw
     hNu (hε ν) (actualNoiseMax s t Ls (side P k) Lt D sourceSuffix suffix k G Δ raw ν)
     (fun _ _ _ _ _ => kthLargest_nonneg) (hbudget ν)
-  have hsum := vertex_add_budget (retainedMask s Ls D sourceSuffix) hNu
-    (mul_nonneg (hε 0) (by norm_num : (0 : ℝ) ≤ 7 / 9))
-    (mul_nonneg (hε 1) (by norm_num : (0 : ℝ) ≤ 7 / 9)) _ _ (hh 0) (hh 1)
+  have hsum := vertexNormPow_add_le_pow_add (X := retainedMask s Ls D sourceSuffix) (by decide) hNu
+    _ _ (mul_nonneg (hε 0) (by norm_num : (0 : ℝ) ≤ 7 / 9))
+    (mul_nonneg (hε 1) (by norm_num : (0 : ℝ) ≤ 7 / 9)) (hh 0) (hh 1)
   convert hsum using 1; ring
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams Cslib.RowCompression
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams Cslib.RowCompression
 open scoped BigOperators
 variable {P J : ℕ} [Fact P.Prime]
 open Classical in
@@ -262,9 +272,9 @@ theorem integrated_two_mask_clipped_means_capacity
     (by fin_cases ν <;> simp [side_le, hLt]) G hG hη (hε ν) hNu hmass m n K hn Δ raw
     (actualClippedMean s t Ls (side P k) Lt D sourceSuffix suffix k G q ζ Δ raw ν)
     (B ν) (hB ν) (hμ ν) (hbudget ν)
-  have hh' := vertex_add_budget (retainedMask s Ls D sourceSuffix) hNu
-    (mul_nonneg (mul_nonneg hC (hε 0)) (by norm_num : (0 : ℝ) ≤ 1 / 63))
-    (mul_nonneg (mul_nonneg hC (hε 1)) (by norm_num : (0 : ℝ) ≤ 1 / 63)) _ _ (hh 0) (hh 1)
+  have hh' := vertexNormPow_add_le_pow_add (X := retainedMask s Ls D sourceSuffix) (by decide) hNu
+    _ _ (mul_nonneg (mul_nonneg hC (hε 0)) (by norm_num : (0 : ℝ) ≤ 1 / 63))
+    (mul_nonneg (mul_nonneg hC (hε 1)) (by norm_num : (0 : ℝ) ≤ 1 / 63)) (hh 0) (hh 1)
   convert hh' using 1; ring
 
 open Classical in
@@ -303,14 +313,14 @@ theorem integrated_two_mask_envelope_capacity
       (((2 + 256 * M / η) * (εμ 0 + εμ 1)) / 63 + (εz 0 + εz 1) * (7 / 9)) ^ 4 := by
   dsimp only
   have hM : 0 ≤ M := (sum_nonneg (fun y _ => hG 0 y)).trans (hmass 0)
-  exact vertex_add_budget (retainedMask s Ls D sourceSuffix) hNu
+  exact vertexNormPow_add_le_pow_add (X := retainedMask s Ls D sourceSuffix) (by decide) hNu _ _
     (div_nonneg (mul_nonneg (by positivity)
       (add_nonneg (hεμ 0) (hεμ 1))) (by norm_num))
-    (mul_nonneg (add_nonneg (hεz 0) (hεz 1)) (by norm_num)) _ _
+    (mul_nonneg (add_nonneg (hεz 0) (hεz 1)) (by norm_num))
     (integrated_two_mask_clipped_means_capacity s t hst Ls Lt D hD sourceSuffix suffix H hk hLt
       G q hG ζ hη hNu hmass m n K hn Δ raw εμ hεμ B hB hμ hbudget)
     (integrated_two_mask_noise s t Ls Lt D sourceSuffix suffix k m η _ K G Δ raw hNu εz hεz
       hzbudget)
 
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments

@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Combinatorics.Expander.BipartiteTanner
 import CslibFrontier.Foundations.Combinatorics.Expander.Power
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Code.Varshamov
+import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Data.Nat.Choose.Sum
@@ -56,7 +57,10 @@ Via a rank normal form over a field (`P * H * Q = rankDiag r n H.rank`), this mo
   `RotationMap.arithmeticExpander` is executable on `Fin m`, the `tz*` family definitions are
   `noncomputable` and use `Classical.choose` for the fixed walk power, port numbering, constant-size
   GV local check matrix, and per-`m` full-row-rank row extraction (no computability or runtime
-  certificate is proved).
+  certificate is proved). For `m ≥ 1`, the dimension is at least `N / 18`
+  (`Cslib.Code.tz_rate_lb`), and both the `X`- and `Z`-logical minimum weights lie between
+  `√N / 4096` (`Cslib.Code.tz_distZ`, `Cslib.Code.tz_distX`, `Cslib.Code.tz_sqrt_le_distLB`) and
+  `√N` (`Cslib.Code.tz_distZ_le_sqrt`, `Cslib.Code.tz_distX_le_sqrt`).
 
 ## Main definitions
 
@@ -101,15 +105,6 @@ private theorem hammingNorm_comp_equiv {ι ι' α : Type*} [Fintype ι] [Fintype
   · simp only [Finset.mem_filter, Finset.mem_univ, true_and, Function.comp_apply,
       Equiv.apply_symm_apply] at hj ⊢
     exact hj
-
-private theorem hammingNorm_sum {ι₁ ι₂ α : Type*} [Fintype ι₁] [Fintype ι₂]
-    [Zero α] [DecidableEq α] (v : ι₁ ⊕ ι₂ → α) :
-    hammingNorm v = hammingNorm (fun i => v (.inl i)) + hammingNorm (fun j => v (.inr j)) := by
-  simp only [hammingNorm, Finset.card_filter, Fintype.sum_sum_type]
-
-private theorem zmod2_add_eq_zero_iff (a b : ZMod 2) : a + b = 0 ↔ a = b := by
-  revert a b
-  decide
 
 /-! ### Section 1: Hypergraph product block matrices, CSS orthogonality, and LDPC weights -/
 
@@ -164,7 +159,7 @@ theorem hgpHX_mul_hgpHZ_transpose (H₁ : Matrix (Fin r₁) (Fin n₁) (ZMod 2))
     Fintype.sum_prod_type, hgpHX, hgpHZ, Matrix.of_apply, ite_mul, mul_ite, zero_mul, mul_zero,
     Finset.sum_ite_irrel, Finset.sum_const_zero, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
   rw [mul_comm (H₂ i₂ j₂') (H₁ i₁ j₁')]
-  exact (zmod2_add_eq_zero_iff _ _).mpr rfl
+  exact CharTwo.add_eq_zero.mpr rfl
 
 /-- **CSS orthogonality** of the `Fin`-indexed hypergraph product: `H_X * H_Zᵀ = 0`. -/
 theorem hgpHXFin_mul_hgpHZFin_transpose (H₁ : Matrix (Fin r₁) (Fin n₁) (ZMod 2))
@@ -189,7 +184,7 @@ theorem hammingNorm_hgpHX_row (H₁ : Matrix (Fin r₁) (Fin n₁) (ZMod 2))
     (H₂ : Matrix (Fin r₂) (Fin n₂) (ZMod 2)) (i₁ : Fin r₁) (j₂' : Fin n₂) :
     hammingNorm (hgpHX H₁ H₂ (i₁, j₂')) =
       hammingNorm (H₁ i₁) + hammingNorm (fun i₂ => H₂ i₂ j₂') := by
-  rw [hammingNorm_sum]
+  rw [hammingNorm_sum_type]
   congr 1
   · simp_rw [hammingNorm, Finset.card_filter]
     simp only [hgpHX, Matrix.of_apply, Fintype.sum_prod_type]
@@ -226,7 +221,7 @@ theorem hammingNorm_hgpHZ_row (H₁ : Matrix (Fin r₁) (Fin n₁) (ZMod 2))
     (H₂ : Matrix (Fin r₂) (Fin n₂) (ZMod 2)) (j₁' : Fin n₁) (i₂ : Fin r₂) :
     hammingNorm (hgpHZ H₁ H₂ (j₁', i₂)) =
       hammingNorm (H₂ i₂) + hammingNorm (fun i₁ => H₁ i₁ j₁') := by
-  rw [hammingNorm_sum]
+  rw [hammingNorm_sum_type]
   congr 1
   · simp_rw [hammingNorm, Finset.card_filter]
     simp only [hgpHZ, Matrix.of_apply, Fintype.sum_prod_type]
@@ -838,7 +833,7 @@ private theorem mem_range_hgpHX_transpose_rankDiag_iff {ρ₁ ρ₂ : ℕ}
       · simp only [C', Matrix.of_apply]
         split_ifs with hi₁
         · have h0 := hker_pt ⟨i₁.val, by omega⟩ i₂
-          simp only [hi₂, hi₁, ↓reduceDIte, zmod2_add_eq_zero_iff] at h0
+          simp only [hi₂, hi₁, ↓reduceDIte, CharTwo.add_eq_zero] at h0
           exact h0.symm
         · rfl
       · by_cases hi₁ : i₁.val < ρ₁
@@ -1323,7 +1318,7 @@ theorem hgp_distZ (H₁ : Matrix (Fin r₁) (Fin n₁) (ZMod 2))
     (mem_parityCheckCode_hgpHZ_iff H₁ H₂ v).mp hv
   have hkerAB_eq : (hgpVecEquiv r₁ n₁ r₂ n₂ v).1 * H₂ᵀ = H₁ᵀ * (hgpVecEquiv r₁ n₁ r₂ n₂ v).2 := by
     ext i j
-    exact (zmod2_add_eq_zero_iff _ _).mp (congrFun (congrFun hkerAB i) j)
+    exact CharTwo.add_eq_zero.mp (congrFun (congrFun hkerAB i) j)
   have hker' := (hgp_nf_ker_iff hQ₁T hQ₁T' hP₂T' hP₂T hH₁T hH₂T v).mp hv
   have hnot_range' : ¬ (∃ C' : Matrix (Fin r₁) (Fin n₂) (ZMod 2),
       Q₁ᵀ * (hgpVecEquiv r₁ n₁ r₂ n₂ v).1 * Q₂'ᵀ = (rankDiag r₁ n₁ H₁.rank)ᵀ * C' ∧
@@ -1383,6 +1378,29 @@ private theorem mem_range_transpose_submatrix_equiv {α β α' β' R : Type*}
       (fun k => M k (eC j') * c k) (fun _ => rfl)]
     exact hj
 
+/-- Qubit reindexing that swaps the two factors of a hypergraph product. -/
+private def hgpSwapEquiv (r₁ n₁ r₂ n₂ : ℕ) :
+    ((Fin n₁ × Fin n₂) ⊕ (Fin r₁ × Fin r₂)) ≃ ((Fin n₂ × Fin n₁) ⊕ (Fin r₂ × Fin r₁)) :=
+  Equiv.sumCongr (Equiv.prodComm _ _) (Equiv.prodComm _ _)
+
+private theorem hgpHX_eq_submatrix_hgpHZ (H₁ : Matrix (Fin r₁) (Fin n₁) (ZMod 2))
+    (H₂ : Matrix (Fin r₂) (Fin n₂) (ZMod 2)) :
+    hgpHX H₁ H₂ =
+      (hgpHZ H₂ H₁).submatrix (Equiv.prodComm _ _) (hgpSwapEquiv r₁ n₁ r₂ n₂) := by
+  ext ⟨i₁, j₂'⟩ q
+  rcases q with ⟨j₁, j₂⟩ | ⟨i₁', i₂⟩ <;>
+    simp only [hgpHX, hgpHZ, hgpSwapEquiv, Matrix.submatrix_apply, Matrix.of_apply,
+      Equiv.prodComm_apply, Prod.swap_prod_mk, Equiv.sumCongr_apply, Sum.map_inl, Sum.map_inr]
+
+private theorem hgpHZ_eq_submatrix_hgpHX (H₁ : Matrix (Fin r₁) (Fin n₁) (ZMod 2))
+    (H₂ : Matrix (Fin r₂) (Fin n₂) (ZMod 2)) :
+    hgpHZ H₁ H₂ =
+      (hgpHX H₂ H₁).submatrix (Equiv.prodComm _ _) (hgpSwapEquiv r₁ n₁ r₂ n₂) := by
+  ext ⟨j₁', i₂⟩ q
+  rcases q with ⟨j₁, j₂⟩ | ⟨i₁, i₂'⟩ <;>
+    simp only [hgpHX, hgpHZ, hgpSwapEquiv, Matrix.submatrix_apply, Matrix.of_apply,
+      Equiv.prodComm_apply, Prod.swap_prod_mk, Equiv.sumCongr_apply, Sum.map_inl, Sum.map_inr]
+
 /-- **Tillich–Zémor Theorem 15 (`X`-check / `Z`-logical distance)** ([TillichZemor2014],
 Theorem 15): every nontrivial `Z`-type logical vector `v ∈ ker H_X \ im H_Zᵀ` (commuting with all
 `X`-checks `H_X`; denoted `distX` by check-matrix subscript) has Hamming weight at least the weight
@@ -1394,20 +1412,8 @@ theorem hgp_distX (H₁ : Matrix (Fin r₁) (Fin n₁) (ZMod 2))
     (hnt : v ∉ LinearMap.range (hgpHZ H₁ H₂)ᵀ.mulVecLin) :
     (∃ u ∈ parityCheckCode H₁, u ≠ 0 ∧ hammingNorm u ≤ hammingNorm v) ∨
       (∃ w ∈ parityCheckCode H₂ᵀ, w ≠ 0 ∧ hammingNorm w ≤ hammingNorm v) := by
-  let eQ : ((Fin n₁ × Fin n₂) ⊕ (Fin r₁ × Fin r₂)) ≃ ((Fin n₂ × Fin n₁) ⊕ (Fin r₂ × Fin r₁)) :=
-    Equiv.sumCongr (Equiv.prodComm _ _) (Equiv.prodComm _ _)
-  have hHX_eq : hgpHX H₁ H₂ = (hgpHZ H₂ H₁).submatrix (Equiv.prodComm _ _) eQ := by
-    ext ⟨i₁, j₂'⟩ q
-    rcases q with ⟨j₁, j₂⟩ | ⟨i₁', i₂⟩ <;>
-      simp only [hgpHX, hgpHZ, eQ, Matrix.submatrix_apply, Matrix.of_apply, Equiv.prodComm_apply,
-        Prod.swap_prod_mk, Equiv.sumCongr_apply, Sum.map_inl, Sum.map_inr]
-  have hHZ_eq : hgpHZ H₁ H₂ = (hgpHX H₂ H₁).submatrix (Equiv.prodComm _ _) eQ := by
-    ext ⟨j₁', i₂⟩ q
-    rcases q with ⟨j₁, j₂⟩ | ⟨i₁, i₂'⟩ <;>
-      simp only [hgpHX, hgpHZ, eQ, Matrix.submatrix_apply, Matrix.of_apply, Equiv.prodComm_apply,
-        Prod.swap_prod_mk, Equiv.sumCongr_apply, Sum.map_inl, Sum.map_inr]
-  rw [hHX_eq, mem_parityCheckCode_submatrix_equiv] at hv
-  rw [hHZ_eq, mem_range_transpose_submatrix_equiv] at hnt
+  rw [hgpHX_eq_submatrix_hgpHZ, mem_parityCheckCode_submatrix_equiv] at hv
+  rw [hgpHZ_eq_submatrix_hgpHX, mem_range_transpose_submatrix_equiv] at hnt
   have hres := hgp_distZ H₂ H₁ hv hnt
   simpa only [hammingNorm_comp_equiv] using hres
 
@@ -1529,6 +1535,69 @@ theorem hgpFin_self_distX {r n d : ℕ} (H : Matrix (Fin r) (Fin n) (ZMod 2))
   · exact (hd u hu hu0).trans hle
   · rw [hfull, Submodule.mem_bot] at hw
     exact absurd hw hw0
+
+/-- Low-weight `X`-type logicals: if `parityCheckCode H₁` is nontrivial, every nonzero codeword `u`
+of `parityCheckCode H₂` gives a nontrivial logical `e_i ⊗ u ∈ ker H_Z \ im H_Xᵀ` of the same
+weight. Here `i` is in the support of a nonzero `x ∈ parityCheckCode H₁`, so that `e_i`, not being
+orthogonal to `x`, is outside the row space of `H₁`. -/
+private theorem exists_logicalX_hammingNorm_eq {H₁ : Matrix (Fin r₁) (Fin n₁) (ZMod 2)}
+    {H₂ : Matrix (Fin r₂) (Fin n₂) (ZMod 2)} {x : Fin n₁ → ZMod 2} {u : Fin n₂ → ZMod 2}
+    (hx : x ∈ parityCheckCode H₁) (hx0 : x ≠ 0) (hu : u ∈ parityCheckCode H₂) (hu0 : u ≠ 0) :
+    ∃ v ∈ parityCheckCode (hgpHZ H₁ H₂), v ∉ LinearMap.range (hgpHX H₁ H₂)ᵀ.mulVecLin ∧
+      hammingNorm v = hammingNorm u := by
+  obtain ⟨i, hi⟩ := Function.ne_iff.mp hx0
+  obtain ⟨j, hj⟩ := Function.ne_iff.mp hu0
+  rw [mem_parityCheckCode] at hx hu
+  let A : Matrix (Fin n₁) (Fin n₂) (ZMod 2) := vecMulVec (Pi.single i 1) u
+  refine ⟨(hgpVecEquiv r₁ n₁ r₂ n₂).symm (A, 0), ?_, ?_, ?_⟩
+  · rw [mem_parityCheckCode_hgpHZ_iff, LinearEquiv.apply_symm_apply]
+    simp only [A, vecMulVec_mul, vecMul_transpose, hu, vecMulVec_zero, Matrix.mul_zero, add_zero]
+  · rw [mem_range_hgpHX_transpose_iff, LinearEquiv.apply_symm_apply]
+    rintro ⟨C, hC⟩
+    have h : x ᵥ* A = 0 := by
+      rw [show A = H₁ᵀ * C from congrArg Prod.fst hC, ← vecMul_vecMul, vecMul_transpose, hx,
+        zero_vecMul]
+    have hij := congrFun h j
+    simp only [A, vecMul_vecMulVec, dotProduct_single, mul_one, Pi.smul_apply, smul_eq_mul,
+      Pi.zero_apply, mul_eq_zero] at hij
+    exact hij.elim hi hj
+  · symm
+    refine Finset.card_bij (fun k _ => .inl (i, k)) (fun k hk => ?_) (fun _ _ _ _ h => ?_) ?_
+    · simpa [A, vecMulVec_apply] using hk
+    · simpa using h
+    · rintro (⟨i', k⟩ | ⟨a, b⟩) hq
+      · obtain rfl : i' = i := by
+          by_contra hne
+          simp [A, vecMulVec_apply, hne] at hq
+        exact ⟨k, by simpa [A, vecMulVec_apply] using hq, rfl⟩
+      · simp at hq
+
+/-- `Fin`-indexed self-product form of `exists_logicalX_hammingNorm_eq`. -/
+private theorem hgpFin_self_exists_logicalX {r n : ℕ} {H : Matrix (Fin r) (Fin n) (ZMod 2)}
+    {u : Fin n → ZMod 2} (hu : u ∈ parityCheckCode H) (hu0 : u ≠ 0) :
+    ∃ v ∈ parityCheckCode (hgpHZFin H H), v ∉ LinearMap.range (hgpHXFin H H)ᵀ.mulVecLin ∧
+      hammingNorm v = hammingNorm u := by
+  obtain ⟨v, hv, hnt, hwt⟩ := exists_logicalX_hammingNorm_eq hu hu0 hu hu0
+  refine ⟨v ∘ (hgpQubitEquiv r n r n).symm, ?_, ?_, (hammingNorm_comp_equiv _ v).trans hwt⟩
+  · rw [hgpHZFin, mem_parityCheckCode_submatrix_equiv]
+    simpa [Function.comp_assoc] using hv
+  · rw [hgpHXFin, mem_range_transpose_submatrix_equiv]
+    simpa [Function.comp_assoc] using hnt
+
+/-- `Z`-type counterpart of `hgpFin_self_exists_logicalX`, by swapping the two factors. -/
+private theorem hgpFin_self_exists_logicalZ {r n : ℕ} {H : Matrix (Fin r) (Fin n) (ZMod 2)}
+    {u : Fin n → ZMod 2} (hu : u ∈ parityCheckCode H) (hu0 : u ≠ 0) :
+    ∃ v ∈ parityCheckCode (hgpHXFin H H), v ∉ LinearMap.range (hgpHZFin H H)ᵀ.mulVecLin ∧
+      hammingNorm v = hammingNorm u := by
+  obtain ⟨v, hv, hnt, hwt⟩ := exists_logicalX_hammingNorm_eq hu hu0 hu hu0
+  refine ⟨(v ∘ hgpSwapEquiv r n r n) ∘ (hgpQubitEquiv r n r n).symm, ?_, ?_,
+    (hammingNorm_comp_equiv _ _).trans ((hammingNorm_comp_equiv _ v).trans hwt)⟩
+  · rw [hgpHXFin, mem_parityCheckCode_submatrix_equiv, hgpHX_eq_submatrix_hgpHZ,
+      mem_parityCheckCode_submatrix_equiv]
+    simpa [Function.comp_assoc] using hv
+  · rw [hgpHZFin, mem_range_transpose_submatrix_equiv, hgpHZ_eq_submatrix_hgpHX,
+      mem_range_transpose_submatrix_equiv]
+    simpa [Function.comp_assoc] using hnt
 
 end HgpAlgebra
 
@@ -1930,7 +1999,7 @@ private theorem hammingNorm_checkMatrix_col_le {L R D ιL ιR : Type*}
     (p : L × D) :
     hammingNorm (fun r => BipartiteTanner.checkMatrix B HL HR r p) ≤
       Fintype.card ιL + Fintype.card ιR := by
-  rw [hammingNorm_sum]
+  rw [hammingNorm_sum_type]
   refine Nat.add_le_add ?_ ?_
   · rw [hammingNorm]
     refine (Finset.card_le_card_of_injOn (t := (Finset.univ : Finset ιL)) Prod.snd
@@ -2158,7 +2227,8 @@ theorem tz_distX (m : ℕ) {v : Fin (tzNumQubits m) → ZMod 2}
   hgpFin_self_distX (tillichZemorBase m) (tillichZemorBase_coker_bot m)
     (tillichZemorBase_dist m) hv hnt
 
-/-- Asymptotic `Θ(√N)` distance scaling: `√(tzNumQubits m) / 4096 ≤ tzDistLB m`. -/
+/-- Asymptotic `Ω(√N)` distance scaling: `√(tzNumQubits m) / 4096 ≤ tzDistLB m`. The matching
+`O(√N)` upper bounds are `tz_distZ_le_sqrt` and `tz_distX_le_sqrt`. -/
 theorem tz_sqrt_le_distLB (m : ℕ) :
     Real.sqrt (tzNumQubits m : ℝ) / 4096 ≤ (tzDistLB m : ℝ) := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
@@ -2184,6 +2254,46 @@ theorem tz_sqrt_le_distLB (m : ℕ) :
       change 3 * n ≤ 8192 * (n / 2048)
       omega
     cast_linarith
+
+/-- For `m ≥ 1` the base code has a nonzero codeword. Its weight is at most the length
+`m * tzDegree`, hence at most `√(tzNumQubits m)`. -/
+private theorem exists_mem_tillichZemorBase_le_sqrt (m : ℕ) (hm : 1 ≤ m) :
+    ∃ u ∈ parityCheckCode (tillichZemorBase m), u ≠ 0 ∧
+      (hammingNorm u : ℝ) ≤ Real.sqrt (tzNumQubits m : ℝ) := by
+  have hne : parityCheckCode (tillichZemorBase m) ≠ ⊥ := by
+    intro hbot
+    have hn : 0 < m * tzDegree := Nat.mul_pos hm (lt_trans (by decide) tzDegree_ge)
+    have h1 := finrank_parityCheckCode_add_rank (tillichZemorBase m)
+    have h2 := Matrix.rank_le_card_height (tillichZemorBase m)
+    have h3 := tzBaseRank_mul_three_le m
+    rw [hbot, finrank_bot, Fintype.card_fin] at h1
+    rw [Fintype.card_fin] at h2
+    omega
+  obtain ⟨u, hu, hu0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hne
+  refine ⟨u, hu, hu0, Real.le_sqrt_of_sq_le ?_⟩
+  have hle : hammingNorm u ≤ m * tzDegree := by
+    simpa only [Fintype.card_fin] using hammingNorm_le_card_fintype (x := u)
+  exact_mod_cast (Nat.pow_le_pow_left hle 2).trans (tzNumQubits_bounds m).1
+
+/-- **`O(√N)` upper bound on the `Z`-check (`X`-logical) distance**: for `m ≥ 1`, some nontrivial
+`X`-type logical vector has Hamming weight at most `√(tzNumQubits m)`. With `tz_distZ` and
+`tz_sqrt_le_distLB`, the minimum weight of such a vector is `Θ(√N)`. -/
+theorem tz_distZ_le_sqrt (m : ℕ) (hm : 1 ≤ m) :
+    ∃ v ∈ parityCheckCode (tzHZ m), v ∉ LinearMap.range (tzHX m)ᵀ.mulVecLin ∧
+      (hammingNorm v : ℝ) ≤ Real.sqrt (tzNumQubits m : ℝ) := by
+  obtain ⟨u, hu, hu0, hle⟩ := exists_mem_tillichZemorBase_le_sqrt m hm
+  obtain ⟨v, hv, hnt, hwt⟩ := hgpFin_self_exists_logicalX hu hu0
+  exact ⟨v, hv, hnt, hwt ▸ hle⟩
+
+/-- **`O(√N)` upper bound on the `X`-check (`Z`-logical) distance**: for `m ≥ 1`, some nontrivial
+`Z`-type logical vector has Hamming weight at most `√(tzNumQubits m)`. With `tz_distX` and
+`tz_sqrt_le_distLB`, the minimum weight of such a vector is `Θ(√N)`. -/
+theorem tz_distX_le_sqrt (m : ℕ) (hm : 1 ≤ m) :
+    ∃ v ∈ parityCheckCode (tzHX m), v ∉ LinearMap.range (tzHZ m)ᵀ.mulVecLin ∧
+      (hammingNorm v : ℝ) ≤ Real.sqrt (tzNumQubits m : ℝ) := by
+  obtain ⟨u, hu, hu0, hle⟩ := exists_mem_tillichZemorBase_le_sqrt m hm
+  obtain ⟨v, hv, hnt, hwt⟩ := hgpFin_self_exists_logicalZ hu hu0
+  exact ⟨v, hv, hnt, hwt ▸ hle⟩
 
 end TillichZemorFamily
 

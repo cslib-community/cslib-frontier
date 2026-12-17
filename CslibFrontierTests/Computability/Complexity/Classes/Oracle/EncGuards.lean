@@ -9,50 +9,30 @@ module
 
 -- Narrowly scoped `import all` solely to verify bit-for-bit encoding invariance
 -- of private `enc_structure` declarations against their former tuple layouts.
-import all CslibFrontier.Computability.Complexity.Classes.BQP.Counting
-import all CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Counting
 import all CslibFrontier.Computability.Complexity.Classes.Oracle.ParallelNP
-import all CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.RealifiedTrace
+import all CslibFrontier.Computability.Complexity.Classes.Oracle.QuantumPathSum
 import all CslibFrontier.Computability.Complexity.Classes.Oracle.ZPPNP
 
 /-!
-# Encoding-word regression tests for `Oracle` and `BQP.Counting` internal records
+# Encoding-word regression tests for `Oracle` internal records
 
 Checked `rfl` equalities verifying that private `enc_structure` encodings agree bit-for-bit
 with their former nested `encProd` tuple encodings.
 -/
 
 set_option linter.privateModule false
-namespace CslibFrontierTests.BQPCountingEnc
-
-open Cslib.Quantum Turing.MultiTapeTM
-
-example (reg path : List Bool) (phase : Bool) :
-    encPathState ⟨reg, path, phase⟩ =
-      encProd encBits (encProd encBits encBool) (reg, path, phase) := rfl
-
-example (isH : Bool) (t : ℕ) (cs : List ℕ) :
-    encGateFields ⟨isH, t, cs⟩ = encGateCode (isH, t, cs) := rfl
-
-example (reg path : List Bool) (phase isH : Bool) (t : ℕ) (cs : List ℕ) :
-    encPathStepIn ⟨⟨reg, path, phase⟩, ⟨isH, t, cs⟩⟩ =
-      encProd (encProd encBits (encProd encBits encBool)) encGateCode
-        ((reg, path, phase), (isH, t, cs)) := rfl
-
-end CslibFrontierTests.BQPCountingEnc
-
-namespace CslibFrontierTests.OracleBQPPathLoopState
+namespace CslibFrontierTests.OracleQuantumPathLoopState
 
 open Cslib.Complexity Turing.MultiTapeTM
 
--- `encPathLoopState` agrees bit-for-bit with the former right-nested tuple encoding.
-example (st : PathLoopState) :
-    encPathLoopState st =
-      encProd (encList (encOption Cslib.Quantum.encGateCode))
+-- `encInstPathLoopState` agrees bit-for-bit with the right-nested tuple encoding.
+example (Inst : Type) (encInst : Inst ↪ List Bool) (st : InstPathLoopState Inst) :
+    encInstPathLoopState Inst encInst st =
+      encProd (encList encInst)
         (encProd encBits (encProd encBits encBool))
-        (st.gates, st.state, st.path, st.sign) := rfl
+        (st.gates, (st.state, (st.path, st.sign))) := rfl
 
-end CslibFrontierTests.OracleBQPPathLoopState
+end CslibFrontierTests.OracleQuantumPathLoopState
 
 namespace Cslib.Complexity
 
@@ -67,18 +47,6 @@ example (k : ℕ) (Control Operation : Type) [Finite Control] [Fintype Operation
         (cfg, (answers, queries)) := rfl
 
 end Cslib.Complexity
-
-namespace CslibFrontierTests.Computability.Complexity.Classes.Oracle.QMA.RealifiedTraceEnc
-
-open Cslib.Complexity Cslib.Quantum Turing.MultiTapeTM
-
-example (gates : List RealUInst) (state path : List Bool) (sign : Bool) :
-    encRealPathLoopState ⟨gates, state, path, sign⟩ =
-      encProd (encList encRealUInst) (encProd encBits (encProd encBits encBool))
-        (gates, (state, (path, sign))) :=
-  rfl
-
-end CslibFrontierTests.Computability.Complexity.Classes.Oracle.QMA.RealifiedTraceEnc
 
 namespace Cslib.Complexity
 

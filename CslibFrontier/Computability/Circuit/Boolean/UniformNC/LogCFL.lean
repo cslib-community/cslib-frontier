@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.BalancedCircuit
 import CslibFrontier.Computability.Circuit.Boolean.UniformFanIn
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.MatrixSquaring
 import CslibFrontier.Computability.Circuit.Encoding.Evaluation
+import CslibFrontier.Computability.Circuit.Encoding.LogSpace
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Space
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Writer
 import CslibFrontier.Computability.Machines.AuxPDA.SurfaceRadix
@@ -118,7 +119,7 @@ namespace Cslib.Circuits.Boolean
 open Cslib.Circuits Cslib.Circuits.Boolean.MatrixSquaring Cslib.Complexity
   Cslib.Complexity.CircuitValue
 open _root_.Turing _root_.Turing.AuxPDA _root_.Turing.MultiTapeTM
-  _root_.Turing.MultiTapeTM.ComputableInSpace
+  _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
   _root_.Turing.MultiTapeNTM.ConfigurationGraph
   _root_.Turing.AuxPDA.SurfaceRadix
 
@@ -595,23 +596,27 @@ section Space
 variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
 
 @[local fun_prop]
-private theorem baseSize_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
-    ComputableInSpace (fun x => baseSize (S x)) encIn encNat Bs := by space [baseSize]
+private theorem baseSize_inSpace {S : α → ℕ} (hS : ComputableInSpaceWithOutput S encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => baseSize (S x)) encIn encNat Bs := by space [baseSize]
 
 @[local fun_prop]
 private theorem quadIdx_inSpace {S u v x y : α → ℕ}
-    (hS : ComputableInSpace S encIn encNat Bs) (hu : ComputableInSpace u encIn encNat Bs)
-    (hv : ComputableInSpace v encIn encNat Bs) (hx : ComputableInSpace x encIn encNat Bs)
-    (hy : ComputableInSpace y encIn encNat Bs) :
-    ComputableInSpace (fun a => quadIdx (S a) (u a) (v a) (x a) (y a)) encIn encNat Bs := by
+    (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+      (hu : ComputableInSpaceWithOutput u encIn encNat Bs)
+    (hv : ComputableInSpaceWithOutput v encIn encNat Bs)
+      (hx : ComputableInSpaceWithOutput x encIn encNat Bs)
+    (hy : ComputableInSpaceWithOutput y encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun a => quadIdx (S a) (u a) (v a) (x a) (y a)) encIn encNat Bs :=
+      by
   space [quadIdx]
 
 private theorem quadDecode_inSpace {S q : α → ℕ}
-    (hS : ComputableInSpace S encIn encNat Bs) (hq : ComputableInSpace q encIn encNat Bs) :
-    ComputableInSpace (fun x => ((q x / S x) / S x) / S x) encIn encNat Bs ∧
-    ComputableInSpace (fun x => ((q x / S x) / S x) % S x) encIn encNat Bs ∧
-    ComputableInSpace (fun x => (q x / S x) % S x) encIn encNat Bs ∧
-    ComputableInSpace (fun x => q x % S x) encIn encNat Bs :=
+    (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+      (hq : ComputableInSpaceWithOutput q encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => ((q x / S x) / S x) / S x) encIn encNat Bs ∧
+    ComputableInSpaceWithOutput (fun x => ((q x / S x) / S x) % S x) encIn encNat Bs ∧
+    ComputableInSpaceWithOutput (fun x => (q x / S x) % S x) encIn encNat Bs ∧
+    ComputableInSpaceWithOutput (fun x => q x % S x) encIn encNat Bs :=
   ⟨by space, by space, by space, by space⟩
 
 end Space
@@ -1820,106 +1825,135 @@ variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
 attribute [local fun_prop] BalancedContraction.baseSize_inSpace BalancedContraction.quadIdx_inSpace
 
 @[local fun_prop]
-private theorem acRoundSize_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
-    ComputableInSpace (fun x => acRoundSize (S x)) encIn encNat Bs := by space [acRoundSize]
+private theorem acRoundSize_inSpace {S : α → ℕ}
+    (hS : ComputableInSpaceWithOutput S encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => acRoundSize (S x)) encIn encNat Bs :=
+      by space [acRoundSize]
 
 @[local fun_prop]
 private theorem acOutOffset_inSpace {S R : α → ℕ}
-    (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
-    ComputableInSpace (fun x => acOutOffset (S x) (R x)) encIn encNat Bs := by space [acOutOffset]
+    (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+      (hR : ComputableInSpaceWithOutput R encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => acOutOffset (S x) (R x)) encIn encNat Bs :=
+      by space [acOutOffset]
 
 private theorem acNumGates_inSpace {S R : α → ℕ}
-    (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
-    ComputableInSpace (fun x => acNumGates (S x) (R x)) encIn encNat Bs := by space [acNumGates]
+    (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+      (hR : ComputableInSpaceWithOutput R encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => acNumGates (S x) (R x)) encIn encNat Bs :=
+      by space [acNumGates]
 
-private theorem acMaxSlot_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
-    ComputableInSpace (fun x => acMaxSlot (S x)) encIn encNat Bs := by space [acMaxSlot]
+private theorem acMaxSlot_inSpace {S : α → ℕ} (hS : ComputableInSpaceWithOutput S encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => acMaxSlot (S x)) encIn encNat Bs := by space [acMaxSlot]
 
 private theorem acOutWire_inSpace {n S R : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hS : ComputableInSpace S encIn encNat Bs)
-    (hR : ComputableInSpace R encIn encNat Bs) :
-    ComputableInSpace (fun x => acOutWire (n x) (S x) (R x)) encIn encNat Bs := by space [acOutWire]
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+      (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+    (hR : ComputableInSpaceWithOutput R encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => acOutWire (n x) (S x) (R x)) encIn encNat Bs :=
+      by space [acOutWire]
 
 @[local fun_prop]
 private theorem acPWire_inSpace {n S r u v : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hS : ComputableInSpace S encIn encNat Bs)
-    (hr : ComputableInSpace r encIn encNat Bs) (hu : ComputableInSpace u encIn encNat Bs)
-    (hv : ComputableInSpace v encIn encNat Bs) :
-    ComputableInSpace (fun x => acPWire (n x) (S x) (r x) (u x) (v x)) encIn encNat Bs := by
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+      (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+    (hr : ComputableInSpaceWithOutput r encIn encNat Bs)
+      (hu : ComputableInSpaceWithOutput u encIn encNat Bs)
+    (hv : ComputableInSpaceWithOutput v encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => acPWire (n x) (S x) (r x) (u x) (v x)) encIn encNat Bs :=
+      by
   space [acPWire, acPGateIdx]
 
 @[local fun_prop]
 private theorem acQWire_inSpace {n S r u v x y : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hS : ComputableInSpace S encIn encNat Bs)
-    (hr : ComputableInSpace r encIn encNat Bs) (hu : ComputableInSpace u encIn encNat Bs)
-    (hv : ComputableInSpace v encIn encNat Bs) (hx : ComputableInSpace x encIn encNat Bs)
-    (hy : ComputableInSpace y encIn encNat Bs) :
-    ComputableInSpace (fun a => acQWire (n a) (S a) (r a) (u a) (v a) (x a) (y a))
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+      (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+    (hr : ComputableInSpaceWithOutput r encIn encNat Bs)
+      (hu : ComputableInSpaceWithOutput u encIn encNat Bs)
+    (hv : ComputableInSpaceWithOutput v encIn encNat Bs)
+      (hx : ComputableInSpaceWithOutput x encIn encNat Bs)
+    (hy : ComputableInSpaceWithOutput y encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun a => acQWire (n a) (S a) (r a) (u a) (v a) (x a) (y a))
       encIn encNat Bs := by
   space [acQWire, acQGateIdx]
 
 @[local fun_prop]
 private theorem oneBitOpTagArity_inSpace {n q : α → ℕ} {f0 f1 : α → Bool}
-    (hn : ComputableInSpace n encIn encNat Bs) (hq : ComputableInSpace q encIn encNat Bs)
-    (hf0 : ComputableInSpace f0 encIn encBool Bs) (hf1 : ComputableInSpace f1 encIn encBool Bs) :
-    ComputableInSpace (fun x => oneBitOpTagArity (n x) (q x) (f0 x) (f1 x))
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+      (hq : ComputableInSpaceWithOutput q encIn encNat Bs)
+    (hf0 : ComputableInSpaceWithOutput f0 encIn encBool Bs)
+      (hf1 : ComputableInSpaceWithOutput f1 encIn encBool Bs) :
+    ComputableInSpaceWithOutput (fun x => oneBitOpTagArity (n x) (q x) (f0 x) (f1 x))
       encIn (encProd encNat encNat) Bs := by
   space [oneBitOpTagArity]
 
 @[local fun_prop]
 private theorem twoBitOpTagArity_inSpace {n q1 q2 off : α → ℕ} {f00 f01 f10 f11 : α → Bool}
-    (hn : ComputableInSpace n encIn encNat Bs) (hq1 : ComputableInSpace q1 encIn encNat Bs)
-    (hq2 : ComputableInSpace q2 encIn encNat Bs)
-    (hf00 : ComputableInSpace f00 encIn encBool Bs) (hf01 : ComputableInSpace f01 encIn encBool Bs)
-    (hf10 : ComputableInSpace f10 encIn encBool Bs) (hf11 : ComputableInSpace f11 encIn encBool Bs)
-    (hoff : ComputableInSpace off encIn encNat Bs) :
-    ComputableInSpace
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+      (hq1 : ComputableInSpaceWithOutput q1 encIn encNat Bs)
+    (hq2 : ComputableInSpaceWithOutput q2 encIn encNat Bs)
+    (hf00 : ComputableInSpaceWithOutput f00 encIn encBool Bs)
+      (hf01 : ComputableInSpaceWithOutput f01 encIn encBool Bs)
+    (hf10 : ComputableInSpaceWithOutput f10 encIn encBool Bs)
+      (hf11 : ComputableInSpaceWithOutput f11 encIn encBool Bs)
+    (hoff : ComputableInSpaceWithOutput off encIn encNat Bs) :
+    ComputableInSpaceWithOutput
       (fun x => twoBitOpTagArity (n x) (q1 x) (q2 x) (f00 x) (f01 x) (f10 x) (f11 x) (off x))
       encIn (encProd encNat encNat) Bs := by
   space [twoBitOpTagArity]
 
 @[local fun_prop]
 private theorem twoBitWireAt_inSpace {n base q1 q2 off wIdx : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hbase : ComputableInSpace base encIn encNat Bs)
-    (hq1 : ComputableInSpace q1 encIn encNat Bs) (hq2 : ComputableInSpace q2 encIn encNat Bs)
-    (hoff : ComputableInSpace off encIn encNat Bs) (hw : ComputableInSpace wIdx encIn encNat Bs) :
-    ComputableInSpace
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+      (hbase : ComputableInSpaceWithOutput base encIn encNat Bs)
+    (hq1 : ComputableInSpaceWithOutput q1 encIn encNat Bs)
+      (hq2 : ComputableInSpaceWithOutput q2 encIn encNat Bs)
+    (hoff : ComputableInSpaceWithOutput off encIn encNat Bs)
+      (hw : ComputableInSpaceWithOutput wIdx encIn encNat Bs) :
+    ComputableInSpaceWithOutput
       (fun x => twoBitWireAt (n x) (base x) (q1 x) (q2 x) (off x) (wIdx x)) encIn encNat Bs := by
   space [twoBitWireAt]
 
 private theorem acOpTagArity_inSpace {n S R i : α → ℕ} {sp : ℕ → BalancedContraction.Spec}
-    (hn : ComputableInSpace n encIn encNat Bs) (hS : ComputableInSpace S encIn encNat Bs)
-    (hR : ComputableInSpace R encIn encNat Bs) (hi : ComputableInSpace i encIn encNat Bs)
-    (haccept : ∀ {v : α → ℕ}, ComputableInSpace v encIn encNat Bs →
-      ComputableInSpace (fun x => (sp (n x)).accept (v x)) encIn encBool Bs)
-    (hpQ : ∀ {u v : α → ℕ}, ComputableInSpace u encIn encNat Bs →
-      ComputableInSpace v encIn encNat Bs →
-      ComputableInSpace (fun x => (sp (n x)).pQuery (u x) (v x)) encIn encNat Bs)
-    (hpT : ∀ (b : Bool) {u v : α → ℕ}, ComputableInSpace u encIn encNat Bs →
-      ComputableInSpace v encIn encNat Bs →
-      ComputableInSpace (fun x => (sp (n x)).pTruth (u x) (v x) b) encIn encBool Bs)
-    (hqQ1 : ∀ {u v a b : α → ℕ}, ComputableInSpace u encIn encNat Bs →
-      ComputableInSpace v encIn encNat Bs → ComputableInSpace a encIn encNat Bs →
-      ComputableInSpace b encIn encNat Bs →
-      ComputableInSpace (fun x => (sp (n x)).qQuery1 (u x) (v x) (a x) (b x)) encIn encNat Bs)
-    (hqQ2 : ∀ {u v a b : α → ℕ}, ComputableInSpace u encIn encNat Bs →
-      ComputableInSpace v encIn encNat Bs → ComputableInSpace a encIn encNat Bs →
-      ComputableInSpace b encIn encNat Bs →
-      ComputableInSpace (fun x => (sp (n x)).qQuery2 (u x) (v x) (a x) (b x)) encIn encNat Bs)
-    (hqT : ∀ (b1 b2 : Bool) {u v a b : α → ℕ}, ComputableInSpace u encIn encNat Bs →
-      ComputableInSpace v encIn encNat Bs → ComputableInSpace a encIn encNat Bs →
-      ComputableInSpace b encIn encNat Bs →
-      ComputableInSpace (fun x => (sp (n x)).qTruth (u x) (v x) (a x) (b x) b1 b2)
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+      (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+    (hR : ComputableInSpaceWithOutput R encIn encNat Bs)
+      (hi : ComputableInSpaceWithOutput i encIn encNat Bs)
+    (haccept : ∀ {v : α → ℕ}, ComputableInSpaceWithOutput v encIn encNat Bs →
+      ComputableInSpaceWithOutput (fun x => (sp (n x)).accept (v x)) encIn encBool Bs)
+    (hpQ : ∀ {u v : α → ℕ}, ComputableInSpaceWithOutput u encIn encNat Bs →
+      ComputableInSpaceWithOutput v encIn encNat Bs →
+      ComputableInSpaceWithOutput (fun x => (sp (n x)).pQuery (u x) (v x)) encIn encNat Bs)
+    (hpT : ∀ (b : Bool) {u v : α → ℕ}, ComputableInSpaceWithOutput u encIn encNat Bs →
+      ComputableInSpaceWithOutput v encIn encNat Bs →
+      ComputableInSpaceWithOutput (fun x => (sp (n x)).pTruth (u x) (v x) b) encIn encBool Bs)
+    (hqQ1 : ∀ {u v a b : α → ℕ}, ComputableInSpaceWithOutput u encIn encNat Bs →
+      ComputableInSpaceWithOutput v encIn encNat Bs →
+        ComputableInSpaceWithOutput a encIn encNat Bs →
+      ComputableInSpaceWithOutput b encIn encNat Bs →
+      ComputableInSpaceWithOutput
+        (fun x => (sp (n x)).qQuery1 (u x) (v x) (a x) (b x)) encIn encNat Bs)
+    (hqQ2 : ∀ {u v a b : α → ℕ}, ComputableInSpaceWithOutput u encIn encNat Bs →
+      ComputableInSpaceWithOutput v encIn encNat Bs →
+        ComputableInSpaceWithOutput a encIn encNat Bs →
+      ComputableInSpaceWithOutput b encIn encNat Bs →
+      ComputableInSpaceWithOutput
+        (fun x => (sp (n x)).qQuery2 (u x) (v x) (a x) (b x)) encIn encNat Bs)
+    (hqT : ∀ (b1 b2 : Bool) {u v a b : α → ℕ}, ComputableInSpaceWithOutput u encIn encNat Bs →
+      ComputableInSpaceWithOutput v encIn encNat Bs →
+        ComputableInSpaceWithOutput a encIn encNat Bs →
+      ComputableInSpaceWithOutput b encIn encNat Bs →
+      ComputableInSpaceWithOutput (fun x => (sp (n x)).qTruth (u x) (v x) (a x) (b x) b1 b2)
         encIn encBool Bs) :
-    ComputableInSpace (fun x => acOpTagArity (n x) (S x) (R x) (sp (n x)) (i x))
+    ComputableInSpaceWithOutput (fun x => acOpTagArity (n x) (S x) (R x) (sp (n x)) (i x))
       encIn (encProd encNat encNat) Bs := by
-  have hu1 : ComputableInSpace (fun x => i x / S x) encIn encNat Bs := by space
-  have hv1 : ComputableInSpace (fun x => i x % S x) encIn encNat Bs := by space
+  have hu1 : ComputableInSpaceWithOutput (fun x => i x / S x) encIn encNat Bs := by space
+  have hv1 : ComputableInSpaceWithOutput (fun x => i x % S x) encIn encNat Bs := by space
   have := hpQ hu1 hv1
   have := hpT false hu1 hv1
   have := hpT true hu1 hv1
   obtain ⟨hu2, hv2, hx2, hy2⟩ := BalancedContraction.quadDecode_inSpace hS
-    (by space : ComputableInSpace (fun x => (i x - S x * S x) / 6) encIn encNat Bs)
+    (by space : ComputableInSpaceWithOutput (fun x => (i x - S x * S x) / 6) encIn encNat Bs)
   have := hqQ1 hu2 hv2 hx2 hy2
   have := hqQ2 hu2 hv2 hx2 hy2
   have := hqT false false hu2 hv2 hx2 hy2
@@ -1930,26 +1964,32 @@ private theorem acOpTagArity_inSpace {n S R i : α → ℕ} {sp : ℕ → Balanc
   space [acOpTagArity]
 
 private theorem acWireAt_inSpace {n S R i wIdx : α → ℕ} {sp : ℕ → BalancedContraction.Spec}
-    (hn : ComputableInSpace n encIn encNat Bs) (hS : ComputableInSpace S encIn encNat Bs)
-    (hR : ComputableInSpace R encIn encNat Bs) (hi : ComputableInSpace i encIn encNat Bs)
-    (hw : ComputableInSpace wIdx encIn encNat Bs)
-    (hstart : ComputableInSpace (fun x => (sp (n x)).start) encIn encNat Bs)
-    (hpQ : ∀ {u v : α → ℕ}, ComputableInSpace u encIn encNat Bs →
-      ComputableInSpace v encIn encNat Bs →
-      ComputableInSpace (fun x => (sp (n x)).pQuery (u x) (v x)) encIn encNat Bs)
-    (hqQ1 : ∀ {u v a b : α → ℕ}, ComputableInSpace u encIn encNat Bs →
-      ComputableInSpace v encIn encNat Bs → ComputableInSpace a encIn encNat Bs →
-      ComputableInSpace b encIn encNat Bs →
-      ComputableInSpace (fun x => (sp (n x)).qQuery1 (u x) (v x) (a x) (b x)) encIn encNat Bs)
-    (hqQ2 : ∀ {u v a b : α → ℕ}, ComputableInSpace u encIn encNat Bs →
-      ComputableInSpace v encIn encNat Bs → ComputableInSpace a encIn encNat Bs →
-      ComputableInSpace b encIn encNat Bs →
-      ComputableInSpace (fun x => (sp (n x)).qQuery2 (u x) (v x) (a x) (b x)) encIn encNat Bs) :
-    ComputableInSpace (fun x => acWireAt (n x) (S x) (R x) (sp (n x)) (i x) (wIdx x))
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+      (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+    (hR : ComputableInSpaceWithOutput R encIn encNat Bs)
+      (hi : ComputableInSpaceWithOutput i encIn encNat Bs)
+    (hw : ComputableInSpaceWithOutput wIdx encIn encNat Bs)
+    (hstart : ComputableInSpaceWithOutput (fun x => (sp (n x)).start) encIn encNat Bs)
+    (hpQ : ∀ {u v : α → ℕ}, ComputableInSpaceWithOutput u encIn encNat Bs →
+      ComputableInSpaceWithOutput v encIn encNat Bs →
+      ComputableInSpaceWithOutput (fun x => (sp (n x)).pQuery (u x) (v x)) encIn encNat Bs)
+    (hqQ1 : ∀ {u v a b : α → ℕ}, ComputableInSpaceWithOutput u encIn encNat Bs →
+      ComputableInSpaceWithOutput v encIn encNat Bs →
+        ComputableInSpaceWithOutput a encIn encNat Bs →
+      ComputableInSpaceWithOutput b encIn encNat Bs →
+      ComputableInSpaceWithOutput
+        (fun x => (sp (n x)).qQuery1 (u x) (v x) (a x) (b x)) encIn encNat Bs)
+    (hqQ2 : ∀ {u v a b : α → ℕ}, ComputableInSpaceWithOutput u encIn encNat Bs →
+      ComputableInSpaceWithOutput v encIn encNat Bs →
+        ComputableInSpaceWithOutput a encIn encNat Bs →
+      ComputableInSpaceWithOutput b encIn encNat Bs →
+      ComputableInSpaceWithOutput
+        (fun x => (sp (n x)).qQuery2 (u x) (v x) (a x) (b x)) encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => acWireAt (n x) (S x) (R x) (sp (n x)) (i x) (wIdx x))
       encIn encNat Bs := by
   have := hpQ (u := fun x => i x / S x) (v := fun x => i x % S x) (by space) (by space)
   obtain ⟨hu2, hv2, hx2, hy2⟩ := BalancedContraction.quadDecode_inSpace hS
-    (by space : ComputableInSpace (fun x => (i x - S x * S x) / 6) encIn encNat Bs)
+    (by space : ComputableInSpaceWithOutput (fun x => (i x - S x * S x) / 6) encIn encNat Bs)
   have := hqQ1 hu2 hv2 hx2 hy2
   have := hqQ2 hu2 hv2 hx2 hy2
   space [acWireAt]
@@ -1962,147 +2002,13 @@ end UnboundedContraction
 
 section LogspaceUnboundedEmitter
 
-private theorem flatten_map_range_mul {α : Type*} (N M : ℕ) (f : ℕ → List α) :
-    ((List.range (N * M)).map f).flatten =
-      ((List.range N).map fun i =>
-        ((List.range M).map fun s => f (i * M + s)).flatten).flatten := by
-  induction N with
-  | zero => simp
-  | succ N ih =>
-    rw [Nat.succ_mul, List.range_add, List.map_append, List.flatten_append, ih,
-      List.range_succ, List.map_append, List.flatten_append, List.map_singleton,
-      List.flatten_singleton]
-    simp only [List.map_map, Function.comp_def]
-
-private theorem flatten_map_range_add {α : Type*} (a b : ℕ) (f : ℕ → List α) :
-    ((List.range (a + b)).map f).flatten =
-      ((List.range a).map f).flatten ++ ((List.range b).map fun j => f (a + j)).flatten := by
-  rw [List.range_add, List.map_append, List.flatten_append, List.map_map]
-  rfl
-
-private def unbSlotChunk (opTag ar : ℕ) (wireAt : ℕ → ℕ) (slot : ℕ) : List Bool :=
-  let oN := if opTag = 0 then 0 else if opTag = 1 then 2 * ar + 1 else 2 * ar + 2
-  if slot < oN then doubled (doubled [true, true])
-  else if slot = oN then doubled (doubled [false])
-  else if slot < oN + 1 + ar then
-    doubled (doubled (Cslib.Encoding.delimit (encNat (wireAt (slot - (oN + 1))))))
-  else if slot = oN + 1 + ar then doubled [false]
-  else []
-
-private theorem flatten_unbSlotChunk (opTag ar maxSlot : ℕ) (wireAt : ℕ → ℕ)
-    (hslot : (if opTag = 0 then 0 else if opTag = 1 then 2 * ar + 1 else 2 * ar + 2) + ar + 2 ≤
-      maxSlot) :
-    ((List.range maxSlot).map (unbSlotChunk opTag ar wireAt)).flatten =
-      doubled (Cslib.Encoding.delimit (Circuit.encGate Unbounded.encOp
-        (if opTag = 0 then .not else if opTag = 1 then .and ar else .or ar,
-          (List.range ar).map wireAt))) := by
-  set oN := if opTag = 0 then 0 else if opTag = 1 then 2 * ar + 1 else 2 * ar + 2
-  have hoN_eq : (if opTag = 0 then Unbounded.Op.not
-      else if opTag = 1 then Unbounded.Op.and ar else Unbounded.Op.or ar).toNat = oN := by
-    dsimp only [oN]
-    split_ifs <;> rfl
-  have hmax : maxSlot = oN + 1 + ar + 1 + (maxSlot - (oN + ar + 2)) := by omega
-  rw [hmax, flatten_map_range_add, flatten_map_range_add, flatten_map_range_add,
-    flatten_map_range_add]
-  have h1 : ((List.range oN).map (unbSlotChunk opTag ar wireAt)).flatten =
-      doubled (doubled (doubled (List.replicate oN true))) := by
-    have hcongr : (List.range oN).map (unbSlotChunk opTag ar wireAt) =
-        List.replicate oN (doubled (doubled [true, true])) := by
-      refine List.ext_getElem (by simp) fun j hj₁ hj₂ => ?_
-      simp only [List.length_map, List.length_range] at hj₁
-      simp only [List.getElem_map, List.getElem_range, List.getElem_replicate, unbSlotChunk]
-      exact ite_eq_left hj₁
-    rw [hcongr]
-    have hrep : ∀ k, (List.replicate k (doubled (doubled [true, true]))).flatten =
-        doubled (doubled (doubled (List.replicate k true))) := fun k => by
-      induction k with
-      | zero => rfl
-      | succ k ih =>
-        rw [List.replicate_succ, List.flatten_cons, ih]
-        simp only [List.replicate_succ, doubled_cons, doubled_nil, List.cons_append,
-          List.nil_append]
-    exact hrep oN
-  have h2 : ((List.range 1).map fun j => unbSlotChunk opTag ar wireAt (oN + j)).flatten =
-      doubled (doubled [false]) := by
-    simp only [List.range_one, List.map_singleton, List.flatten_singleton, Nat.add_zero,
-      unbSlotChunk]
-    rw [ite_eq_right (Nat.lt_irrefl oN), ite_eq_left rfl]
-  have h3 : ((List.range ar).map fun j => unbSlotChunk opTag ar wireAt (oN + 1 + j)).flatten =
-      doubled (doubled (encList encNat ((List.range ar).map wireAt))) := by
-    have hl : ∀ L : List ℕ, encList encNat L =
-        (L.map fun w => Cslib.Encoding.delimit (encNat w)).flatten := fun L => by
-      induction L with
-      | nil => rfl
-      | cons _ _ ih => simp only [List.map_cons, encList_cons, List.flatten_cons, ih]
-    rw [hl, doubled_flatten, doubled_flatten, List.map_map, List.map_map, List.map_map]
-    congr 1
-    refine List.map_congr_left fun j hj => ?_
-    have hj_lt : j < ar := List.mem_range.mp hj
-    dsimp only [Function.comp_def, unbSlotChunk]
-    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega),
-      Nat.add_sub_cancel_left]
-  have h4 : ((List.range 1).map fun j => unbSlotChunk opTag ar wireAt (oN + 1 + ar + j)).flatten =
-      doubled [false] := by
-    simp only [List.range_one, List.map_singleton, List.flatten_singleton, Nat.add_zero,
-      unbSlotChunk]
-    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
-      ite_eq_left rfl]
-  have h5 : ((List.range (maxSlot - (oN + ar + 2))).map fun j =>
-      unbSlotChunk opTag ar wireAt (oN + 1 + ar + 1 + j)).flatten = [] := by
-    have hnil : ((List.range (maxSlot - (oN + ar + 2))).map fun j =>
-        unbSlotChunk opTag ar wireAt (oN + 1 + ar + 1 + j)) =
-        List.replicate (maxSlot - (oN + ar + 2)) [] := by
-      refine List.ext_getElem (by simp) fun j hj₁ hj₂ => ?_
-      simp only [List.getElem_map, List.getElem_range, List.getElem_replicate, unbSlotChunk]
-      rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
-        ite_eq_right (by omega)]
-    rw [hnil, List.flatten_replicate_nil]
-  rw [h1, h2, h3, h4, h5, List.append_nil]
-  simp only [Circuit.encGate, encProd_apply, Unbounded.encOp, Function.Embedding.coeFn_mk,
-    encUnary_apply, hoN_eq, delimit_eq_doubled, doubled_append, List.append_assoc]
-
-private theorem flatten_unbSlotChunks {numG maxSlot : ℕ → ℕ}
-    {opTag arity : ℕ → ℕ → ℕ} {wireAt : ℕ → ℕ → ℕ → ℕ}
-    (hms : ∀ n, 1 ≤ maxSlot n)
-    (hslot : ∀ n, ∀ i < numG n,
-      (if opTag n i = 0 then 0 else if opTag n i = 1 then 2 * arity n i + 1
-        else 2 * arity n i + 2) + arity n i + 2 ≤ maxSlot n) (n : ℕ) :
-    ((List.range (numG n * maxSlot n)).map fun idx =>
-        unbSlotChunk (opTag n (idx / maxSlot n)) (arity n (idx / maxSlot n))
-          (wireAt n (idx / maxSlot n)) (idx % maxSlot n)).flatten =
-      (((List.range (numG n)).map fun i =>
-          (if opTag n i = 0 then Unbounded.Op.not else if opTag n i = 1 then .and (arity n i)
-            else .or (arity n i),
-          (List.range (arity n i)).map (wireAt n i))).map fun g =>
-        doubled (Cslib.Encoding.delimit (Circuit.encGate Unbounded.encOp g))).flatten := by
-  rw [flatten_map_range_mul, List.map_map]
-  congr 1
-  refine List.map_congr_left fun i hi => ?_
-  have hi_lt : i < numG n := List.mem_range.mp hi
-  have hms_pos : 0 < maxSlot n := hms n
-  have hinner : ((List.range (maxSlot n)).map fun s =>
-      unbSlotChunk (opTag n ((i * maxSlot n + s) / maxSlot n))
-        (arity n ((i * maxSlot n + s) / maxSlot n))
-        (wireAt n ((i * maxSlot n + s) / maxSlot n))
-        ((i * maxSlot n + s) % maxSlot n)) =
-      (List.range (maxSlot n)).map (unbSlotChunk (opTag n i) (arity n i) (wireAt n i)) := by
-    refine List.map_congr_left fun s hs => ?_
-    have hs_lt : s < maxSlot n := List.mem_range.mp hs
-    have hdiv : (i * maxSlot n + s) / maxSlot n = i := by
-      rw [Nat.add_comm, Nat.add_mul_div_right _ _ hms_pos, Nat.div_eq_of_lt hs_lt, Nat.zero_add]
-    have hmod : (i * maxSlot n + s) % maxSlot n = s := by
-      rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hs_lt]
-    rw [hdiv, hmod]
-  rw [hinner]
-  exact flatten_unbSlotChunk _ _ _ _ (hslot n i hi_lt)
-
 /-- **Logspace uniformity for unbounded fan-in circuits** from slot-level linear-workspace
-accessors via `MatrixSquaring.computableInLogSpace_encCircuit_of_chunks`. -/
+accessors via `Circuit.unaryOpSlotChunk` and
+`MatrixSquaring.computableInLogSpace_encCircuit_of_chunks`. -/
 private theorem computableInLogSpace_unboundedEncCircuit
     (C : ∀ n, Circuit Unbounded.signature n 1)
     (numG maxSlot outW : ℕ → ℕ) (opTag arity : ℕ → ℕ → ℕ) (wireAt : ℕ → ℕ → ℕ → ℕ)
     (hpolyG : PolynomiallyBounded numG) (hpolyS : PolynomiallyBounded maxSlot)
-    (hms : ∀ n, 1 ≤ maxSlot n)
     (hcode : ∀ n, (C n).code = ((List.range (numG n)).map fun i =>
       (if opTag n i = 0 then .not else if opTag n i = 1 then .and (arity n i)
         else .or (arity n i),
@@ -2110,19 +2016,19 @@ private theorem computableInLogSpace_unboundedEncCircuit
     (hslot : ∀ n, ∀ i < numG n,
       (if opTag n i = 0 then 0 else if opTag n i = 1 then 2 * arity n i + 1
         else 2 * arity n i + 2) + arity n i + 2 ≤ maxSlot n)
-    (hnumG : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => numG p.1.2.1)
+    (hnumG : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => numG p.1.2.1)
       WriterSpec.encStepIn encNat fun p => wBudget p.1)
-    (hmaxSlot : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => maxSlot p.1.2.1)
+    (hmaxSlot : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => maxSlot p.1.2.1)
       WriterSpec.encStepIn encNat fun p => wBudget p.1)
-    (houtW : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => outW p.1.2.1)
+    (houtW : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => outW p.1.2.1)
       WriterSpec.encStepIn encNat fun p => wBudget p.1)
-    (hopTag : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool =>
+    (hopTag : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool =>
         opTag p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
       WriterSpec.encStepIn encNat fun p => wBudget p.1)
-    (harity : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool =>
+    (harity : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool =>
         arity p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
       WriterSpec.encStepIn encNat fun p => wBudget p.1)
-    (hwireAt : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool =>
+    (hwireAt : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool =>
         let n := p.1.2.1
         let ms := maxSlot n
         let i := p.1.2.2 / ms
@@ -2133,35 +2039,37 @@ private theorem computableInLogSpace_unboundedEncCircuit
       WriterSpec.encStepIn encNat fun p => wBudget p.1) :
     ComputableInLogSpace (fun n => (⟨n, C n⟩ : Σ n, Circuit Unbounded.signature n 1))
       encUnary (Unbounded.encCircuit 1) := by
+  let opNum (n i : ℕ) : ℕ :=
+    if opTag n i = 0 then 0 else if opTag n i = 1 then 2 * arity n i + 1 else 2 * arity n i + 2
   have := MatrixSquaring.encStepIn_pair_inSpace
-  have hwireBits : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool =>
-      doubled (doubled (Cslib.Encoding.delimit (encNat (
-        let n := p.1.2.1
-        let ms := maxSlot n
-        let i := p.1.2.2 / ms
-        let slot := p.1.2.2 % ms
-        let oN := if opTag n i = 0 then 0 else if opTag n i = 1 then 2 * arity n i + 1
-          else 2 * arity n i + 2
-        wireAt n i (slot - (oN + 1)))))))
-      WriterSpec.encStepIn encBits fun p => wBudget p.1 :=
-    (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
-      (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
-        (budget_comp_linear (ComputableInSpace.delimit encNat) hwireAt))).of_enc_eq fun _ => rfl
-  have hchunk : ComputableInSpace
+  have hchunk : ComputableInSpaceWithOutput
       (fun p : (ℕ × ℕ × ℕ) × Bool =>
-        unbSlotChunk (opTag p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
+        Circuit.unaryOpSlotChunk (opNum p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
           (arity p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
           (wireAt p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
           (p.1.2.2 % maxSlot p.1.2.1))
-      WriterSpec.encStepIn encBits fun p => wBudget p.1 := by
-    space [unbSlotChunk]
+      WriterSpec.encStepIn encBits fun p => wBudget p.1 :=
+    Circuit.unaryOpSlotChunk_inSpace (by space [opNum]) harity (by space) hwireAt
+  have hchunks (n : ℕ) :=
+    Circuit.flatten_unaryOpSlotChunks (σ := Unbounded.signature) Unbounded.encOp
+      ((List.range (numG n)).map fun i =>
+        (if opTag n i = 0 then Unbounded.Op.not else if opTag n i = 1 then .and (arity n i)
+          else .or (arity n i),
+        (List.range (arity n i)).map (wireAt n i)))
+      (maxSlot n) (opNum n) (arity n) (wireAt n)
+      (fun i hi => by
+        have hi' : i < numG n := by simpa using hi
+        simp only [List.getElem_map, List.getElem_range]
+        refine ⟨?_, trivial, hslot n i hi'⟩
+        dsimp only [opNum]
+        split_ifs <;> rfl)
+  simp only [List.length_map, List.length_range] at hchunks
   exact MatrixSquaring.computableInLogSpace_encCircuit_of_chunks (σ' := Unbounded.signature)
     Unbounded.encOp C _
     (fun n => numG n * maxSlot n)
-    (fun n idx => unbSlotChunk (opTag n (idx / maxSlot n)) (arity n (idx / maxSlot n))
+    (fun n idx => Circuit.unaryOpSlotChunk (opNum n (idx / maxSlot n)) (arity n (idx / maxSlot n))
       (wireAt n (idx / maxSlot n)) (idx % maxSlot n))
-    outW hcode (flatten_unbSlotChunks hms hslot) (hpolyG.mul hpolyS)
-    (by space) hchunk houtW
+    outW hcode hchunks (hpolyG.mul hpolyS) (by space) hchunk houtW
 
 end LogspaceUnboundedEmitter
 
@@ -2260,50 +2168,50 @@ private theorem mem_LogCFL_contraction_spec {A : Language Bool}
           ((balancedCircuit (⟨(sp n).start, hstart n⟩ : Fin (S n))
               (fun v => (sp n).accept v.val = true) stay pp (R n)).Eval .output ↔
             List.ofFn x ∈ A)) ∧
-      ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2.1)
+      ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2.1)
         WriterSpec.encStepIn encNat (fun p => wBudget p.1) ∧
-      ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2.2)
+      ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2.2)
         WriterSpec.encStepIn encNat (fun p => wBudget p.1) ∧
-      ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => S p.1.2.1)
+      ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => S p.1.2.1)
         WriterSpec.encStepIn encNat (fun p => wBudget p.1) ∧
-      ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => R p.1.2.1)
+      ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => R p.1.2.1)
         WriterSpec.encStepIn encNat (fun p => wBudget p.1) ∧
-      ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => (sp p.1.2.1).start)
+      ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => (sp p.1.2.1).start)
         WriterSpec.encStepIn encNat (fun p => wBudget p.1) ∧
       (∀ {v : (ℕ × ℕ × ℕ) × Bool → ℕ},
-        ComputableInSpace v WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
-        ComputableInSpace (fun p => (sp p.1.2.1).accept (v p))
+        ComputableInSpaceWithOutput v WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
+        ComputableInSpaceWithOutput (fun p => (sp p.1.2.1).accept (v p))
           WriterSpec.encStepIn encBool (fun p => wBudget p.1)) ∧
       (∀ {u v : (ℕ × ℕ × ℕ) × Bool → ℕ},
-        ComputableInSpace u WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
-        ComputableInSpace v WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
-        ComputableInSpace (fun p => (sp p.1.2.1).pQuery (u p) (v p))
+        ComputableInSpaceWithOutput u WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
+        ComputableInSpaceWithOutput v WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
+        ComputableInSpaceWithOutput (fun p => (sp p.1.2.1).pQuery (u p) (v p))
           WriterSpec.encStepIn encNat (fun p => wBudget p.1)) ∧
       (∀ (b : Bool) {u v : (ℕ × ℕ × ℕ) × Bool → ℕ},
-        ComputableInSpace u WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
-        ComputableInSpace v WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
-        ComputableInSpace (fun p => (sp p.1.2.1).pTruth (u p) (v p) b)
+        ComputableInSpaceWithOutput u WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
+        ComputableInSpaceWithOutput v WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
+        ComputableInSpaceWithOutput (fun p => (sp p.1.2.1).pTruth (u p) (v p) b)
           WriterSpec.encStepIn encBool (fun p => wBudget p.1)) ∧
       (∀ {u v x y : (ℕ × ℕ × ℕ) × Bool → ℕ},
-        ComputableInSpace u WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
-        ComputableInSpace v WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
-        ComputableInSpace x WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
-        ComputableInSpace y WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
-        ComputableInSpace (fun p => (sp p.1.2.1).qQuery1 (u p) (v p) (x p) (y p))
+        ComputableInSpaceWithOutput u WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
+        ComputableInSpaceWithOutput v WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
+        ComputableInSpaceWithOutput x WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
+        ComputableInSpaceWithOutput y WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
+        ComputableInSpaceWithOutput (fun p => (sp p.1.2.1).qQuery1 (u p) (v p) (x p) (y p))
           WriterSpec.encStepIn encNat (fun p => wBudget p.1)) ∧
       (∀ {u v x y : (ℕ × ℕ × ℕ) × Bool → ℕ},
-        ComputableInSpace u WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
-        ComputableInSpace v WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
-        ComputableInSpace x WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
-        ComputableInSpace y WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
-        ComputableInSpace (fun p => (sp p.1.2.1).qQuery2 (u p) (v p) (x p) (y p))
+        ComputableInSpaceWithOutput u WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
+        ComputableInSpaceWithOutput v WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
+        ComputableInSpaceWithOutput x WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
+        ComputableInSpaceWithOutput y WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
+        ComputableInSpaceWithOutput (fun p => (sp p.1.2.1).qQuery2 (u p) (v p) (x p) (y p))
           WriterSpec.encStepIn encNat (fun p => wBudget p.1)) ∧
       (∀ (b1 b2 : Bool) {u v x y : (ℕ × ℕ × ℕ) × Bool → ℕ},
-        ComputableInSpace u WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
-        ComputableInSpace v WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
-        ComputableInSpace x WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
-        ComputableInSpace y WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
-        ComputableInSpace (fun p => (sp p.1.2.1).qTruth (u p) (v p) (x p) (y p) b1 b2)
+        ComputableInSpaceWithOutput u WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
+        ComputableInSpaceWithOutput v WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
+        ComputableInSpaceWithOutput x WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
+        ComputableInSpaceWithOutput y WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
+        ComputableInSpaceWithOutput (fun p => (sp p.1.2.1).qTruth (u p) (v p) (x p) (y p) b1 b2)
           WriterSpec.encStepIn encBool (fun p => wBudget p.1)) := by
   classical
   obtain ⟨k, StackSym, State, hfinStack, hfinState, M, cs, t, hpolyT, hdec⟩ := hA
@@ -2322,15 +2230,15 @@ private theorem mem_LogCFL_contraction_spec {A : Language Bool}
   have hR_poly : PolynomiallyBounded R :=
     (show PolynomiallyBounded fun n => Kr * (n + 1) by fun_prop).mono_of_le fun n =>
       (hKr n).trans (Nat.mul_le_mul_left Kr (Nat.succ_le_succ (Nat.log_le_self 2 n)))
-  have hs := (ComputableInSpace.fst encNat3 encBool).weaken (S₁ := fun p => wBudget p.1)
+  have hs := (ComputableInSpaceWithOutput.fst encNat3 encBool).weaken (S₁ := fun p => wBudget p.1)
     (.of_le_linear 2 0 fun p => by
       simp only [length_encProd, encBool_apply, wBudget]
       enc_len [encNat_apply, zero_add, add_zero, Order.add_one_le_iff])
   have hn := fst' (snd' hs)
-  have hR_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => R p.1.2.1)
+  have hR_sp : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => R p.1.2.1)
       WriterSpec.encStepIn encNat fun p => wBudget p.1 := by
     have := log2_add_one_inSpace
-      (by space : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool =>
+      (by space : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool =>
         4 * (At * (p.1.2.1 + 1) ^ Dt) + 3) WriterSpec.encStepIn encNat fun p => wBudget p.1)
     space [R, tFn, roundsForSize]
   refine ⟨S, R, sp, Kr, fun n => surfBound_pos k _ _ n (sFn n),
@@ -2384,13 +2292,13 @@ theorem BalancedContraction.exists_logSpace_semiUnbounded_of_mem_LogCFL
   have hSlot_poly : PolynomiallyBounded fun n => acMaxSlot (S n) := by
     unfold acMaxSlot; fun_prop
   have hMS_sp := acMaxSlot_inSpace hS_sp
-  have hgi : ComputableInSpace (fun p => p.1.2.2 / acMaxSlot (S p.1.2.1))
+  have hgi : ComputableInSpaceWithOutput (fun p => p.1.2.2 / acMaxSlot (S p.1.2.1))
       WriterSpec.encStepIn encNat fun p => wBudget p.1 := by space
   have hopAr_sp := acOpTagArity_inSpace (sp := sp) hn hS_sp hR_sp hgi hacc hpQ hpT hqQ1 hqQ2 hqT
-  have hopTag_sp : ComputableInSpace (fun p => acOpTag p.1.2.1 (S p.1.2.1) (R p.1.2.1)
+  have hopTag_sp : ComputableInSpaceWithOutput (fun p => acOpTag p.1.2.1 (S p.1.2.1) (R p.1.2.1)
       (sp p.1.2.1) (p.1.2.2 / acMaxSlot (S p.1.2.1)))
       WriterSpec.encStepIn encNat fun p => wBudget p.1 := hopAr_sp.fst'
-  have harity_sp : ComputableInSpace (fun p => acArity p.1.2.1 (S p.1.2.1) (R p.1.2.1)
+  have harity_sp : ComputableInSpaceWithOutput (fun p => acArity p.1.2.1 (S p.1.2.1) (R p.1.2.1)
       (sp p.1.2.1) (p.1.2.2 / acMaxSlot (S p.1.2.1)))
       WriterSpec.encStepIn encNat fun p => wBudget p.1 := hopAr_sp.snd'
   have hgen : Circuit.IsLogspaceUniform Unbounded.encOp C :=
@@ -2400,7 +2308,7 @@ theorem BalancedContraction.exists_logSpace_semiUnbounded_of_mem_LogCFL
       (fun n i => acOpTag n (S n) (R n) (sp n) i)
       (fun n i => acArity n (S n) (R n) (sp n) i)
       (fun n i j => acWireAt n (S n) (R n) (sp n) i j)
-      hNumG_poly hSlot_poly (fun n => by dsimp only [acMaxSlot]; omega)
+      hNumG_poly hSlot_poly
       (fun n => by
         rw [code_acCircuit n (S n) (R n) (sp n) (hS n) (hstart n)]
         exact Prod.ext

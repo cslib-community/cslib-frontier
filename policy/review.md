@@ -37,7 +37,10 @@ another checkout) to verify that total proof-body lines across touched and added
 shrink rather than moving into single-use helpers, inspect the diff to confirm proof blocks were
 not shifted into `def` or `instance` bodies (which `proof_lengths.py` does not count), check that
 elaboration cost does not regress, and confirm that every refactored proof remaining over 100
-lines carries a brief rationale in the PR description.
+lines carries a brief rationale in the PR description. For a standalone `refactor` PR, check the
+[refactor ROI bar](workflow.md#refactor-roi-bar); while the open PR queue is elevated, ask for ROI
+justification or defer pure line-count leaf-file splits that add substantial net lines (for
+example, `> +100` lines) without deduplication or a hub-cone reduction.
 For changed APIs, new helpers and reuse refactors, follow
 [Check the API through its callers](workflow.md#check-the-api-through-its-callers) and
 [Placement and reuse](workflow.md#placement-and-reuse): inspect the actual caller and relevant
@@ -109,7 +112,10 @@ whether the library is better with it ([taste.md](taste.md)). Is it used by a ca
 a stated next step or by a reader applying the cited result?
 Is it a one-line restatement of another declaration (a `.not_superset` or negated-containment
 companion, a re-export, a specialization a caller obtains with `simpa`)? Does it parallel a
-neighbouring API? For helper and import cleanup made necessary by the change, see
+neighbouring API? Reject unnecessary new per-module test files under `CslibFrontierTests/`,
+preferring downstream library theorems, inline `private example` witnesses, or existing subsystem
+test files ([What belongs in CslibFrontierTests](build-and-files.md#what-belongs-in-cslibfrontiertests)).
+For helper and import cleanup made necessary by the change, see
 [Review record](#review-record) (*Removals*). In the review, name what you asked the author to
 delete, merge, move or make private, or say that you looked and found nothing to remove. A review
 without an answer to this question is incomplete. Do not use a zero reference count alone to remove
@@ -286,8 +292,8 @@ for the whole PR and in a few lines each, with declaration names:
    pre-existing helpers in the file into the acceptance gate. Check ordinary new test files for
    `module` headers (barring documented internal, metaprogramming or axiom access;
    [Public surface under the module system](../CONTRIBUTING.md#public-surface-under-the-module-system)),
-   inspect CI's pure-lemma import and hub-impact notices (`scripts/check_dead_code.py --pure-imports`,
-   `scripts/check_hub_impact.py`), and inspect the diff for proof-only `public import`s or newly
+   inspect CI's unused-import and hub-impact notices (`scripts/frontier_lint.py dead-code --pure-imports`
+   in `lean-advisory-notices`, `scripts/check_hub_impact.py`), and inspect the diff for proof-only `public import`s or newly
    added cross-topic heavy-leaf `public import`s that should be demoted to plain `import` or split.
    Registered automation—such as a
    `private` `[simp]`, `fun_prop`, `grind` or Aesop lemma, or a local `instance`—counts as a use
@@ -400,10 +406,18 @@ maintainer's login, is released only by a line posted from the maintainer's own 
   that can release it and `maintainer` means the repository's human maintainer. Its owner releases
   it with a later line `HOLD-RELEASED by=<id> reason=<text>`, and it lapses when `until` passes.
   Every hold, including one an approval names, is written this way, with a realistic `until` that
-  its owner may extend with a fresh line. Holds written as free text before this format took effect
-  bind until a coordinator converts them. Expiry ends a hold, not the review it waits for: a review
-  this policy requires, such as pending source or advisory-notice review, is still done and
-  recorded before queueing.
+  its owner may extend with a fresh line. Prefer reviewing PRs whose `lean-checks` run has already
+  succeeded so approval and queueing happen in one step with no hold. When a hold waits only on a
+  running CI check or its advisory notices, write `owner=ci-wait:<reviewer-id>` (or
+  `owner=ci-wait`) with `until` at most 25 minutes ahead—never multi-hour holds that leave an
+  approved PR stranded into merge conflicts after a reviewer exits. Tools cap `ci-wait` holds at
+  25 minutes after posting (matching the `CLAIM` lease model), and any write-access non-author may
+  release one early with `HOLD-RELEASED by=<id> reason=<text>` (with a non-empty reason) once
+  `ci-checks` passes and any pending advisory notices are inspected and recorded; a release line
+  that matches another open hold's exact owner releases only that hold. Holds written as free text
+  before this format took effect bind until a coordinator converts them. Expiry ends a hold, not
+  the review it waits for: a review this policy requires, such as pending source or advisory-notice
+  review, is still done and recorded before queueing.
 - **Release.** `RELEASED by=<id> reason=<text>`, posted from the PR author's GitHub account, hands
   the PR (draft or ready) to the coordinators: the author will not push to it or answer review. Any
   coordinator may then fix, restack, rescope, split, close or land it without asking the author, and
@@ -545,7 +559,9 @@ gh api graphql -f id="$(gh pr view <PR> --json id --jq .id)" -f query='
 Dequeueing merges nothing, so the author may do it; the new head is queued again only by a
 non-author, once the `check_restack.py` check below passes or the delta is reviewed.
 
-When the only conflicts with `main` are in the aggregates, `references.bib` or `manual/sources.md`,
+When the only conflicts with `main` are in the aggregates, `references.bib`, `manual/sources.md`,
+`manual/programs-crypto-and-probability/assumptions.md` or
+`scripts/reduction_witnesses_baseline.json`,
 `python3 scripts/restack_mechanical.py <PR> --approved-head <approved head>` does the whole restack
 without running the PR's code. It verifies the current head by exact approved-commit identity or
 the `check_restack.py` check below, merges `origin/main` with their drivers, writes the aggregates
@@ -560,10 +576,12 @@ passes and CI passes at the new head. The script replays the approved change ont
 the new head is based on, which is what the merge queue would have built from the approved head,
 and passes only when the new head's tree is exactly that replay. The one exception is the
 `mk_all` import aggregates, which must instead be exactly what `lake exe mk_all` writes for the new
-head's tree. A conflict in the replay elsewhere, and any other difference, fails it. The replay
-merges `references.bib` and `manual/sources.md` entry by entry, as
-`scripts/resolve_bib_conflict.py` and `scripts/resolve_sources_conflict.py` do, so a merge
-written by those scripts, with nothing else changed, passes. After
+head's tree. A conflict in the replay elsewhere, and any other difference, fails it. The replay merges `references.bib`, `manual/sources.md`,
+`manual/programs-crypto-and-probability/assumptions.md` and
+`scripts/reduction_witnesses_baseline.json` entry by entry, as
+`scripts/resolve_bib_conflict.py`, `scripts/resolve_sources_conflict.py`,
+`scripts/resolve_assumptions_conflict.py` and `scripts/resolve_witnesses_conflict.py` do, so a
+merge written by those scripts, with nothing else changed, passes. After
 `git fetch origin`, run the script from a checkout of current `origin/main`, not of the PR's
 branch, which could change it.
 An approval given while a PR is based on another branch also names that branch's head, and the
@@ -573,9 +591,10 @@ when the approved head had also merged a newer `main`: the script then replays f
 the lower head and that `main`, and names it in the result. Anyone, including
 the author, may post the script's result line, which names both heads and the exact command. The
 non-author who queues the new head runs that command again rather than relying on the posted line.
-A restack whose only differences from the approved head are entry-wise merges of `references.bib`
-or `manual/sources.md` keeps its approval whenever the script reports it identical (its docstring
-names the files it merges by entry): nobody reviews it again.
+A restack whose only differences from the approved head are entry-wise merges of `references.bib`,
+`manual/sources.md`, `manual/programs-crypto-and-probability/assumptions.md` or
+`scripts/reduction_witnesses_baseline.json` keeps its approval whenever the script reports it
+identical (its docstring names the files it merges by entry): nobody reviews it again.
 When the script reports differences, review the paths and diffs it prints as a delta, under the
 carry-forward rule above.
 

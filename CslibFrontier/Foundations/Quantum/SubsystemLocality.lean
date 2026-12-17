@@ -28,8 +28,10 @@ at most `ρ` physical qubits per site and gauge generators of `ℓ_∞`-diameter
    most `ρ`. Every `LocalStabilizerCode` embeds canonically via `toLocalSubsystemCode`.
 2. **Subsystem Bravyi–Terhal distance bound (`subsystem_bravyi_terhal_distance_bound`):**
    Iterating the subsystem local-cleaning Expansion Lemma slice-by-slice across one lattice axis
-   proves the sharp bound `d ≤ ρ * (2 * r + 1) * L ^ (D - 1)` whenever `0 < k` (subsystem
-   generalization of [BravyiTerhal2009, Theorem 1]; [Bravyi2011, Sections VI–VIII]).
+   proves `d ≤ ρ * (2 * r + 1) * L ^ (D - 1)` whenever `0 < k` (subsystem generalization of
+   [BravyiTerhal2009, Theorem 1]; [Bravyi2011, Sections VI–VIII]). The constant `ρ * (2 * r + 1)`
+   is smaller by `ρ` than the `2 * ρ * (r + 1)` of `bravyi_terhal_distance_bound` for stabilizer
+   codes.
 3. **Subsystem hypercube bare-correctability (`isBareCorrectable_toricBox`):**
    Instantiating `pred_toricBox_of_local_expansion` with `isBareCorrectable_union_of_boundary_lt`
    shows that every shifted hypercube `toricBox o ℓ` is bare-correctable whenever
@@ -58,7 +60,7 @@ at most `ρ` physical qubits per site and gauge generators of `ℓ_∞`-diameter
 
 ## Main results
 
-* `Cslib.Quantum.subsystem_bravyi_terhal_distance_bound`: sharp subsystem Bravyi–Terhal
+* `Cslib.Quantum.subsystem_bravyi_terhal_distance_bound`: subsystem Bravyi–Terhal
   `d ≤ ρ * (2 * r + 1) * L ^ (D - 1)` distance bound (subsystem generalization of
   [BravyiTerhal2009, Theorem 1]; [Bravyi2011, Sections VI–VIII]).
 * `Cslib.Quantum.isBareCorrectable_toricBox`: subsystem hypercube bare-correctability
@@ -210,16 +212,16 @@ theorem subsystem_bravyi_terhal_distance_bound {D L r ρ n d : ℕ}
         let A2 : Finset (Fin L) := Finset.univ.filter fun b =>
           ¬ b.val < t ∧ ∃ a : Fin L, a.val < t ∧ toricCoordDist L a b ≤ r
         let bandSites : Finset (Fin D → Fin L) := Finset.univ.filter fun y => y i0 ∈ A1 ∪ A2
-        have hsub_q : C.qubitsIn St ∪ (Gin.biUnion pauliSupp \ M) ⊆ C.qubitsIn bandSites := by
+        have hsub_q : (C.qubitsIn St ∪ Gin.biUnion pauliSupp) \ M ⊆ C.qubitsIn bandSites := by
           intro q hq
           rw [C.mem_qubitsIn]
           refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
-          rcases Finset.mem_union.mp hq with hSt | hbd
+          rcases Finset.mem_sdiff.mp hq with ⟨hunion, hnotM⟩
+          rcases Finset.mem_union.mp hunion with hSt | hgin
           · exact Finset.mem_union_left _
               (Finset.mem_filter.mpr ⟨Finset.mem_univ _,
                 (Finset.mem_filter.mp ((C.mem_qubitsIn St q).mp hSt)).2⟩)
-          · rcases Finset.mem_sdiff.mp hbd with ⟨hgin, hnotM⟩
-            rcases Finset.mem_biUnion.mp hgin with ⟨g, hg, hqg⟩
+          · rcases Finset.mem_biUnion.mp hgin with ⟨g, hg, hqg⟩
             rcases Finset.mem_filter.mp hg with ⟨hgG, hndisj⟩
             rw [Finset.not_disjoint_iff] at hndisj
             rcases hndisj with ⟨u, hug, huM⟩
@@ -244,7 +246,7 @@ theorem subsystem_bravyi_terhal_distance_bound {D L r ρ n d : ℕ}
           omega
         have hband : bandSites.card ≤ (2 * r + 1) * L ^ (D - 1) :=
           (card_filter_one_coord_le i0 (A1 ∪ A2)).trans (Nat.mul_le_mul_right _ hA)
-        calc (C.qubitsIn St ∪ (Gin.biUnion pauliSupp \ M)).card
+        calc ((C.qubitsIn St ∪ Gin.biUnion pauliSupp) \ M).card
             ≤ (C.qubitsIn bandSites).card := Finset.card_le_card hsub_q
           _ ≤ ρ * bandSites.card := card_filter_pos_mem_le C.pos C.site_cap bandSites
           _ ≤ ρ * ((2 * r + 1) * L ^ (D - 1)) := Nat.mul_le_mul_left ρ hband

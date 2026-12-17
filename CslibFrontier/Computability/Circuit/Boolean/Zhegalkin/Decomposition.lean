@@ -10,13 +10,13 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Circuit.Boolean.Complexity
 public import Cslib.Computability.Circuit.Simulation
+public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Basis
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Synthesis
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Algebra.Ring.BooleanRing
 import CslibFrontier.Computability.Circuit.Simulation
 import Mathlib.Tactic.Abel
-import Mathlib.Tactic.Linarith
 
 /-!
 # Internal affine decomposition of `{⊕, ∧, 1}`-programs

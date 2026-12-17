@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.CellProbe.StateTransition
 public import CslibFrontier.DataStructure.ObliviousSequence
 public import CslibFrontier.Computability.CellProbe.Randomized
 public import CslibFrontier.DataStructure.StateTransition.SeedCoupled
+import CslibFrontier.DataStructure.StateTransition.ExpectedAmortized
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -302,6 +303,7 @@ variable {cells cells' w : ℕ} {D : StateTransitionSpec.{u, v, 0}}
 
 /-- Construct a `Randomized.StateTransitionImpl` on a functional specification (`[D.HasStepFn f]`),
 setting `singleState := True` and reasoning over `PMF (Seed × Mem cells w)`. -/
+@[simps -fullyApplied seed seedLaw seedSlack initPotential charge rep potential]
 noncomputable abbrev ofFn {f : (s : D.State) → (o : D.Op) → D.State × D.Result o}
     [D.HasStepFn f]
     (Seed : Type) (seedLaw : PMF Seed)
@@ -365,76 +367,6 @@ noncomputable abbrev ofFn {f : (s : D.State) → (o : D.Op) → D.State × D.Res
       rw [(hrel t ht).1]).trans hamort
 
 @[simp]
-theorem ofFn_seed {f : (s : D.State) → (o : D.Op) → D.State × D.Result o}
-    [D.HasStepFn f] (Seed : Type) (seedLaw : PMF Seed) (charge : D.State → D.Op → ℕ)
-    (rep : Seed → D.State → Mem cells w → Prop) (seedSlack : ℝ≥0∞)
-    (seedSlack_ne_top : seedSlack ≠ ⊤) (initPotential : ℕ)
-    (potential : Seed → Mem cells w → ℕ) (init_exec step_exec) :
-    (ofFn (P := P) (s₀ := s₀) Seed seedLaw charge rep seedSlack seedSlack_ne_top initPotential
-      potential init_exec step_exec).Seed = Seed :=
-  rfl
-
-@[simp]
-theorem ofFn_seedLaw {f : (s : D.State) → (o : D.Op) → D.State × D.Result o}
-    [D.HasStepFn f] (Seed : Type) (seedLaw : PMF Seed) (charge : D.State → D.Op → ℕ)
-    (rep : Seed → D.State → Mem cells w → Prop) (seedSlack : ℝ≥0∞)
-    (seedSlack_ne_top : seedSlack ≠ ⊤) (initPotential : ℕ)
-    (potential : Seed → Mem cells w → ℕ) (init_exec step_exec) :
-    (ofFn (P := P) (s₀ := s₀) Seed seedLaw charge rep seedSlack seedSlack_ne_top initPotential
-      potential init_exec step_exec).seedLaw = seedLaw :=
-  rfl
-
-@[simp]
-theorem ofFn_seedSlack {f : (s : D.State) → (o : D.Op) → D.State × D.Result o}
-    [D.HasStepFn f] (Seed : Type) (seedLaw : PMF Seed) (charge : D.State → D.Op → ℕ)
-    (rep : Seed → D.State → Mem cells w → Prop) (seedSlack : ℝ≥0∞)
-    (seedSlack_ne_top : seedSlack ≠ ⊤) (initPotential : ℕ)
-    (potential : Seed → Mem cells w → ℕ) (init_exec step_exec) :
-    (ofFn (P := P) (s₀ := s₀) Seed seedLaw charge rep seedSlack seedSlack_ne_top initPotential
-      potential init_exec step_exec).seedSlack = seedSlack :=
-  rfl
-
-@[simp]
-theorem ofFn_initPotential {f : (s : D.State) → (o : D.Op) → D.State × D.Result o}
-    [D.HasStepFn f] (Seed : Type) (seedLaw : PMF Seed) (charge : D.State → D.Op → ℕ)
-    (rep : Seed → D.State → Mem cells w → Prop) (seedSlack : ℝ≥0∞)
-    (seedSlack_ne_top : seedSlack ≠ ⊤) (initPotential : ℕ)
-    (potential : Seed → Mem cells w → ℕ) (init_exec step_exec) :
-    (ofFn (P := P) (s₀ := s₀) Seed seedLaw charge rep seedSlack seedSlack_ne_top initPotential
-      potential init_exec step_exec).initPotential = initPotential :=
-  rfl
-
-@[simp]
-theorem ofFn_charge {f : (s : D.State) → (o : D.Op) → D.State × D.Result o}
-    [D.HasStepFn f] (Seed : Type) (seedLaw : PMF Seed) (charge : D.State → D.Op → ℕ)
-    (rep : Seed → D.State → Mem cells w → Prop) (seedSlack : ℝ≥0∞)
-    (seedSlack_ne_top : seedSlack ≠ ⊤) (initPotential : ℕ)
-    (potential : Seed → Mem cells w → ℕ) (init_exec step_exec) :
-    (ofFn (P := P) (s₀ := s₀) Seed seedLaw charge rep seedSlack seedSlack_ne_top initPotential
-      potential init_exec step_exec).charge = charge :=
-  rfl
-
-@[simp]
-theorem ofFn_rep {f : (s : D.State) → (o : D.Op) → D.State × D.Result o}
-    [D.HasStepFn f] (Seed : Type) (seedLaw : PMF Seed) (charge : D.State → D.Op → ℕ)
-    (rep : Seed → D.State → Mem cells w → Prop) (seedSlack : ℝ≥0∞)
-    (seedSlack_ne_top : seedSlack ≠ ⊤) (initPotential : ℕ)
-    (potential : Seed → Mem cells w → ℕ) (init_exec step_exec) :
-    (ofFn (P := P) (s₀ := s₀) Seed seedLaw charge rep seedSlack seedSlack_ne_top initPotential
-      potential init_exec step_exec).rep = rep :=
-  rfl
-
-@[simp]
-theorem ofFn_potential {f : (s : D.State) → (o : D.Op) → D.State × D.Result o}
-    [D.HasStepFn f] (Seed : Type) (seedLaw : PMF Seed) (charge : D.State → D.Op → ℕ)
-    (rep : Seed → D.State → Mem cells w → Prop) (seedSlack : ℝ≥0∞)
-    (seedSlack_ne_top : seedSlack ≠ ⊤) (initPotential : ℕ)
-    (potential : Seed → Mem cells w → ℕ) (init_exec step_exec) :
-    (ofFn (P := P) (s₀ := s₀) Seed seedLaw charge rep seedSlack seedSlack_ne_top initPotential
-      potential init_exec step_exec).potential = potential :=
-  rfl
-
-@[simp]
 theorem ofFn_singleState {f : (s : D.State) → (o : D.Op) → D.State × D.Result o}
     [D.HasStepFn f] (Seed : Type) (seedLaw : PMF Seed) (charge : D.State → D.Op → ℕ)
     (rep : Seed → D.State → Mem cells w → Prop) (seedSlack : ℝ≥0∞)
@@ -451,12 +383,12 @@ private theorem padCells_init_exec (h : cells ≤ cells') (C : StateTransitionIm
       ν₀.map Prod.snd = (P.padCells h).init ∧
       (∀ θ, (ν₀.map Prod.fst) θ ≤ C.seedSlack * C.seedLaw θ) ∧
       ∀ p ∈ ν₀.support,
-        (∃ m : Mem cells w, p.2 = padMem h m ∧ C.rep p.1 s₀ m) ∧
+        (∃ m : Mem cells w, p.2 = padMem m ∧ C.rep p.1 s₀ m) ∧
         C.potential p.1 (fun i => p.2 (Fin.castLE h i)) ≤ C.initPotential := by
-  have hunpad : ∀ m : Mem cells w, (fun i => padMem h m (Fin.castLE h i)) = m :=
+  have hunpad : ∀ m : Mem cells w, (fun i => padMem m (Fin.castLE h i)) = m :=
     fun m => funext (padMem_castLE h m)
   obtain ⟨ν₀, hinit, hseed, hsupp⟩ := C.init_exec
-  refine ⟨ν₀.map (fun p => (p.1, padMem h p.2)), ?_, ?_, ?_⟩
+  refine ⟨ν₀.map (fun p => (p.1, padMem p.2)), ?_, ?_, ?_⟩
   · rw [PMF.map_comp, Cslib.CellProbe.Randomized.Scheme.padCells, ← hinit, PMF.map_comp]
     rfl
   · intro θ
@@ -473,7 +405,7 @@ private theorem padCells_step_exec (h : cells ≤ cells') (C : StateTransitionIm
     (hsingle' : C.singleState → ∃ s, ∀ t ∈ ν'.support, t.state = s)
     (hseed' : ∀ θ, (ν'.map CoupledState.seed) θ ≤ C.seedSlack * C.seedLaw θ)
     (hsupp' : ∀ t ∈ ν'.support,
-      D.valid t.state o ∧ ∃ m : Mem cells w, t.data = padMem h m ∧ C.rep t.seed t.state m) :
+      D.valid t.state o ∧ ∃ m : Mem cells w, t.data = padMem m ∧ C.rep t.seed t.state m) :
     ∃ μ_step' : CoupledState C.Seed D.State (Mem cells' w) →
         PMF (CoupledOutcome C.Seed D.State (D.Result o) cells' w),
       (∀ t ∈ ν'.support,
@@ -481,7 +413,7 @@ private theorem padCells_step_exec (h : cells ≤ cells') (C : StateTransitionIm
           (μ_step' t).map CoupledOutcome.resultMem ∧
         ∀ q ∈ (μ_step' t).support,
           D.step t.state o q.state q.result ∧
-          ∃ m : Mem cells w, q.mem = padMem h m ∧ C.rep q.seed q.state m) ∧
+          ∃ m : Mem cells w, q.mem = padMem m ∧ C.rep q.seed q.state m) ∧
       (∀ θ', ((ν'.bind μ_step').map CoupledOutcome.seed) θ' ≤ C.seedSlack * C.seedLaw θ') ∧
       (C.singleState → ∃ s', ∀ q ∈ (ν'.bind μ_step').support, q.state = s') ∧
       (∑' t, ν' t * (((P.padCells h).step o).expectedProbes t.data +
@@ -489,13 +421,13 @@ private theorem padCells_step_exec (h : cells ≤ cells') (C : StateTransitionIm
         ∑' t, ν' t * ((C.charge t.state o : ℝ≥0∞) +
           (C.potential t.seed (fun i => t.data (Fin.castLE h i)) : ℝ≥0∞)) := by
   let unpad : Mem cells' w → Mem cells w := fun m' i => m' (Fin.castLE h i)
-  have hunpad : ∀ m : Mem cells w, unpad (padMem h m) = m :=
+  have hunpad : ∀ m : Mem cells w, unpad (padMem m) = m :=
     fun m => funext (padMem_castLE h m)
   let unpadState : CoupledState C.Seed D.State (Mem cells' w) →
       CoupledState C.Seed D.State (Mem cells w) :=
     fun t' => ⟨t'.seed, t'.state, unpad t'.data⟩
   let ν : PMF (CoupledState C.Seed D.State (Mem cells w)) := ν'.map unpadState
-  have hmem_eq : ∀ t' ∈ ν'.support, t'.data = padMem h (unpad t'.data) := fun t' ht' => by
+  have hmem_eq : ∀ t' ∈ ν'.support, t'.data = padMem (unpad t'.data) := fun t' ht' => by
     obtain ⟨m, hm, _⟩ := (hsupp' t' ht').2
     rw [hm, hunpad]
   have hsupp : ∀ t ∈ ν.support, D.valid t.state o ∧ C.rep t.seed t.state t.data := fun _ ht => by
@@ -507,7 +439,7 @@ private theorem padCells_step_exec (h : cells ≤ cells') (C : StateTransitionIm
       (fun θ => by rw [PMF.map_comp]; exact hseed' θ) hsupp
   let padOutcome : CoupledOutcome C.Seed D.State (D.Result o) cells w →
       CoupledOutcome C.Seed D.State (D.Result o) cells' w :=
-    fun q => ⟨q.seed, q.state, padMem h q.mem, q.result⟩
+    fun q => ⟨q.seed, q.state, padMem q.mem, q.result⟩
   let μ_step' : CoupledState C.Seed D.State (Mem cells' w) →
       PMF (CoupledOutcome C.Seed D.State (D.Result o) cells' w) :=
     fun t' => (μ_step (unpadState t')).map padOutcome
@@ -529,9 +461,9 @@ private theorem padCells_step_exec (h : cells ≤ cells') (C : StateTransitionIm
         RandProbeTree.run_padCells, PMF.map_comp]
       have hcomp :
           ((P.step o).run (unpad t'.data)).map
-            (Prod.fst ∘ fun ((a, m₁), p) => ((a, padMem h m₁), p)) =
+            (Prod.fst ∘ fun ((a, m₁), p) => ((a, padMem (S' := cells') m₁), p)) =
           (((P.step o).run (unpad t'.data)).map Prod.fst).map
-            (fun (a, m₁) => (a, padMem h m₁)) := by
+            (fun (a, m₁) => (a, padMem (S' := cells') m₁)) := by
         rw [PMF.map_comp]; rfl
       rw [hcomp, hmarg, PMF.map_comp]
       dsimp only [μ_step', unpadState]
@@ -562,7 +494,7 @@ noncomputable def padCells (h : cells ≤ cells') (C : StateTransitionImpl D P s
   seedSlack_ne_top := C.seedSlack_ne_top
   initPotential := C.initPotential
   charge := C.charge
-  rep θ s m' := ∃ m : Mem cells w, m' = padMem h m ∧ C.rep θ s m
+  rep θ s m' := ∃ m : Mem cells w, m' = padMem m ∧ C.rep θ s m
   potential θ m' := C.potential θ (fun i => m' (Fin.castLE h i))
   singleState := C.singleState
   init_exec := by exact padCells_init_exec h C
@@ -572,7 +504,7 @@ noncomputable def padCells (h : cells ≤ cells') (C : StateTransitionImpl D P s
 @[simp]
 theorem padCells_rep (h : cells ≤ cells') (C : StateTransitionImpl D P s₀) (θ : C.Seed)
     (s : D.State) (m' : Mem cells' w) :
-    (C.padCells h).rep θ s m' ↔ ∃ m : Mem cells w, m' = padMem h m ∧ C.rep θ s m :=
+    (C.padCells h).rep θ s m' ↔ ∃ m : Mem cells w, m' = padMem m ∧ C.rep θ s m :=
   Iff.rfl
 
 @[simp]
@@ -592,119 +524,103 @@ private def traceToCoupled {Seed : Type} (u : TraceState Seed D cells w) :
     CoupledState Seed D.State (Mem cells w) :=
   ⟨u.seed, u.state, u.mem⟩
 
-private theorem steps_trace_amortized (C : StateTransitionImpl D P s₀)
-    (prefOps remOps : List D.Op) (ν : PMF (TraceState C.Seed D cells w))
-    (hmarg : ν.map (fun u => (u.trace.labels, u.mem)) =
-      P.init.bind fun m₀ => (P.runFrom m₀ prefOps).map Prod.fst)
-    (hseed : ∀ θ, (ν.map TraceState.seed) θ ≤ C.seedSlack * C.seedLaw θ)
-    (hsingle : C.singleState → ∃ s, ∀ u ∈ ν.support, u.state = s)
-    (hsupp : ∀ u ∈ ν.support,
-      u.trace.ops = prefOps ∧ D.ValidTranscript s₀ u.trace u.state ∧
-      D.ValidOpSeq u.state remOps ∧ C.rep u.seed u.state u.mem)
-    (hamort_pref :
-      P.expectedSeqProbes prefOps + (∑' u, ν u * (C.potential u.seed u.mem : ℝ≥0∞)) ≤
-        (C.initPotential : ℝ≥0∞) +
-          ∑' u, ν u * (D.totalCostTranscript C.charge s₀ u.trace : ℝ≥0∞)) :
-    ∃ ν_final : PMF (TraceState C.Seed D cells w),
-      ν_final.map (fun u => (u.trace.labels, u.mem)) =
-        (P.init.bind fun m₀ => (P.runFrom m₀ (prefOps ++ remOps)).map Prod.fst) ∧
-      (∀ θ, (ν_final.map TraceState.seed) θ ≤ C.seedSlack * C.seedLaw θ) ∧
-      (C.singleState → ∃ s', ∀ u ∈ ν_final.support, u.state = s') ∧
-      (∀ u ∈ ν_final.support,
-        u.trace.ops = prefOps ++ remOps ∧ D.ValidTranscript s₀ u.trace u.state ∧
-        C.rep u.seed u.state u.mem) ∧
-      P.expectedSeqProbes (prefOps ++ remOps) +
-          (∑' u, ν_final u * (C.potential u.seed u.mem : ℝ≥0∞)) ≤
-        (C.initPotential : ℝ≥0∞) +
-          ∑' u, ν_final u * (D.totalCostTranscript C.charge s₀ u.trace : ℝ≥0∞) := by
-  induction remOps generalizing prefOps ν with
-  | nil =>
-    simp only [List.append_nil]
-    refine ⟨ν, hmarg, hseed, hsingle, fun u hu => ?_, hamort_pref⟩
-    obtain ⟨hops, htr, _, hrep⟩ := hsupp u hu
-    exact ⟨hops, htr, hrep⟩
-  | cons o rest ih =>
-    let ν_c : PMF (CoupledState C.Seed D.State (Mem cells w)) := ν.map traceToCoupled
-    have hc {u} (hu : u ∈ ν.support) : traceToCoupled u ∈ ν_c.support :=
-      (PMF.mem_support_map_iff _ _ _).mpr ⟨u, hu, rfl⟩
-    have hsupp_c (t) (ht : t ∈ ν_c.support) :
-        D.valid t.state o ∧ C.rep t.seed t.state t.data := by
-      obtain ⟨u, hu, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
-      obtain ⟨_, _, ⟨hvo, _⟩, hrep⟩ := hsupp u hu
-      exact ⟨hvo, hrep⟩
-    obtain ⟨μ_step, hstep, hseed₁, hsingle₁, hamort₁⟩ :=
-      C.step_exec o ν_c (SeedCoupled.SingleStateSupport.map traceToCoupled (fun _ => rfl) hsingle)
-        (by rwa [PMF.map_comp]) hsupp_c
-    let liftStep (u : TraceState C.Seed D cells w)
-        (q : CoupledOutcome C.Seed D.State (D.Result o) cells w) : TraceState C.Seed D cells w :=
-      ⟨q.seed, q.state, q.mem, u.trace ++ [⟨o, q.result, q.state⟩]⟩
-    let ν₁ := ν.bind fun u => (μ_step (traceToCoupled u)).map (liftStep u)
-    have hmarg₁ : ν₁.map (fun u => (u.trace.labels, u.mem)) =
-        P.init.bind fun m₀ => (P.runFrom m₀ (prefOps ++ [o])).map Prod.fst := by
-      have hone (m₁) : (P.runFrom m₁ [o]).map Prod.fst =
-          (((P.step o).run m₁).map Prod.fst).map fun (a, m₂) => ([⟨o, a⟩], m₂) := by
-        simp only [P.runFrom_cons_fst, Cslib.CellProbe.Randomized.Scheme.runFrom_nil, PMF.pure_map]
-        exact PMF.bind_pure_comp _ _
-      simp_rw [P.runFrom_append_fst, hone, ← PMF.bind_bind, ← hmarg, ν₁, PMF.bind_map,
-        PMF.map_bind]
-      refine PMF.bind_congr_on_support ν _ _ fun u hu => ?_
-      have hst : ((P.step o).run u.mem).map Prod.fst = _ := (hstep (traceToCoupled u) (hc hu)).1
-      dsimp only [Function.comp_def]
-      rw [hst]
-      simp [PMF.map_comp, Function.comp_def, liftStep, CoupledOutcome.resultMem]
-    have hseed_ν₁ : ∀ θ, (ν₁.map TraceState.seed) θ ≤ C.seedSlack * C.seedLaw θ := fun θ => by
-      rw [SeedCoupled.map_bind_map_eq ν traceToCoupled μ_step liftStep TraceState.seed
-        CoupledOutcome.seed (fun _ _ => rfl)]
-      exact hseed₁ θ
-    have hmem₁ {u₁} (hu₁ : u₁ ∈ ν₁.support) :
-        ∃ u ∈ ν.support, ∃ q ∈ (μ_step (traceToCoupled u)).support, liftStep u q = u₁ := by
-      supp_cases hu₁ [ν₁] with ⟨u, hu, q, hq, rfl⟩
-      exact ⟨u, hu, q, hq, rfl⟩
-    have hsingle_ν₁ : C.singleState → ∃ s', ∀ u ∈ ν₁.support, u.state = s' := fun hs =>
-      (hsingle₁ hs).imp fun s' hs' _ hu₁ => by
+private def TraceInv (C : StateTransitionImpl D P s₀)
+    (rem : List D.Op) (st : List D.Op × PMF (TraceState C.Seed D cells w)) : Prop :=
+  st.2.map (fun u => (u.trace.labels, u.mem)) =
+    (P.init.bind fun m₀ => (P.runFrom m₀ st.1).map Prod.fst) ∧
+  (∀ θ, (st.2.map TraceState.seed) θ ≤ C.seedSlack * C.seedLaw θ) ∧
+  (C.singleState → ∃ s, ∀ u ∈ st.2.support, u.state = s) ∧
+  (∀ u ∈ st.2.support,
+    u.trace.ops = st.1 ∧ D.ValidTranscript s₀ u.trace u.state ∧
+    D.ValidOpSeq u.state rem ∧ C.rep u.seed u.state u.mem)
+
+private def TraceExec (C : StateTransitionImpl D P s₀) (rem : List D.Op)
+    (st₀ st₁ : List D.Op × PMF (TraceState C.Seed D cells w)) (T C_tr : ℝ≥0∞) : Prop :=
+  st₁.1 = st₀.1 ++ rem ∧
+  P.expectedSeqProbes (st₀.1 ++ rem) = P.expectedSeqProbes st₀.1 + T ∧
+  (∑' u, st₁.2 u * (D.totalCostTranscript C.charge s₀ u.trace : ℝ≥0∞)) =
+    (∑' u, st₀.2 u * (D.totalCostTranscript C.charge s₀ u.trace : ℝ≥0∞)) + C_tr
+
+private theorem trace_step_advance (C : StateTransitionImpl D P s₀)
+    (o : D.Op) (rest : List D.Op) (st : List D.Op × PMF (TraceState C.Seed D cells w))
+    (h : C.TraceInv (o :: rest) st) :
+    ∃ st₁ T₁ C₁, C.TraceInv rest st₁ ∧
+      T₁ + (∑' u, st₁.2 u * (C.potential u.seed u.mem : ℝ≥0∞)) ≤
+        C₁ + (∑' u, st.2 u * (C.potential u.seed u.mem : ℝ≥0∞)) ∧
+      ∀ stf Tr Cr, C.TraceExec rest st₁ stf Tr Cr →
+        C.TraceExec (o :: rest) st stf (T₁ + Tr) (C₁ + Cr) := by
+  rcases st with ⟨prefOps, ν⟩
+  obtain ⟨hmarg, hseed, hsingle, hsupp⟩ := h
+  let ν_c : PMF (CoupledState C.Seed D.State (Mem cells w)) := ν.map traceToCoupled
+  have hc {u} (hu : u ∈ ν.support) : traceToCoupled u ∈ ν_c.support :=
+    (PMF.mem_support_map_iff _ _ _).mpr ⟨u, hu, rfl⟩
+  obtain ⟨μ_step, hstep, hseed₁, hsingle₁, hamort₁⟩ :=
+    C.step_exec o ν_c (SeedCoupled.SingleStateSupport.map traceToCoupled (fun _ => rfl) hsingle)
+      (by rwa [PMF.map_comp]) fun _ ht => by
+        obtain ⟨u, hu, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
+        obtain ⟨_, _, ⟨hvo, _⟩, hrep⟩ := hsupp u hu
+        exact ⟨hvo, hrep⟩
+  let liftStep (u : TraceState C.Seed D cells w)
+      (q : CoupledOutcome C.Seed D.State (D.Result o) cells w) : TraceState C.Seed D cells w :=
+    ⟨q.seed, q.state, q.mem, u.trace ++ [⟨o, q.result, q.state⟩]⟩
+  let ν₁ := ν.bind fun u => (μ_step (traceToCoupled u)).map (liftStep u)
+  have hmarg₁ : ν₁.map (fun u => (u.trace.labels, u.mem)) =
+      P.init.bind fun m₀ => (P.runFrom m₀ (prefOps ++ [o])).map Prod.fst := by
+    have hone (m₁) : (P.runFrom m₁ [o]).map Prod.fst =
+        (((P.step o).run m₁).map Prod.fst).map fun (a, m₂) => ([⟨o, a⟩], m₂) := by
+      simp only [P.runFrom_cons_fst, Cslib.CellProbe.Randomized.Scheme.runFrom_nil, PMF.pure_map]
+      exact PMF.bind_pure_comp _ _
+    simp_rw [P.runFrom_append_fst, hone, ← PMF.bind_bind, ← hmarg, ν₁, PMF.bind_map,
+      PMF.map_bind]
+    refine PMF.bind_congr_on_support ν _ _ fun u hu => ?_
+    have hst : ((P.step o).run u.mem).map Prod.fst = _ := (hstep (traceToCoupled u) (hc hu)).1
+    dsimp only [Function.comp_def]
+    rw [hst]
+    simp [PMF.map_comp, Function.comp_def, liftStep, CoupledOutcome.resultMem]
+  have hmem₁ {u₁} (hu₁ : u₁ ∈ ν₁.support) :
+      ∃ u ∈ ν.support, ∃ q ∈ (μ_step (traceToCoupled u)).support, liftStep u q = u₁ := by
+    supp_cases hu₁ [ν₁] with ⟨u, hu, q, hq, rfl⟩
+    exact ⟨u, hu, q, hq, rfl⟩
+  have hcost₁ :
+      (∑' u₁, ν₁ u₁ * (D.totalCostTranscript C.charge s₀ u₁.trace : ℝ≥0∞)) =
+        (∑' u, ν u * (D.totalCostTranscript C.charge s₀ u.trace : ℝ≥0∞)) +
+          ∑' u, ν u * (C.charge u.state o : ℝ≥0∞) := by
+    rw [PMF.tsum_bind_mul, ← tsum_add]
+    simp_rw [← mul_add]
+    refine Cslib.Probability.PMF.tsum_mul_congr_support ν fun u hu => ?_
+    have htot (q) : (D.totalCostTranscript C.charge s₀ (liftStep u q).trace : ℝ≥0∞) =
+        (D.totalCostTranscript C.charge s₀ u.trace : ℝ≥0∞) + (C.charge u.state o : ℝ≥0∞) := by
+      simp [liftStep, D.totalCostTranscript_append C.charge (hsupp u hu).2.1]
+    simp only [PMF.tsum_map_mul, htot, PMF.tsum_mul_const]
+  have hprobes₁ :
+      P.expectedSeqProbes (prefOps ++ [o]) =
+        P.expectedSeqProbes prefOps + ∑' u, ν u * (P.step o).expectedProbes u.mem := by
+    rw [P.expectedSeqProbes_append_singleton prefOps o,
+      Cslib.CellProbe.Randomized.Scheme.expectedStepProbes, ← hmarg, PMF.tsum_map_mul]
+  refine ⟨(prefOps ++ [o], ν₁), ∑' u, ν u * (P.step o).expectedProbes u.mem,
+    ∑' u, ν u * (C.charge u.state o : ℝ≥0∞),
+    ⟨hmarg₁,
+      fun θ => by
+        rw [SeedCoupled.map_bind_map_eq ν traceToCoupled μ_step liftStep TraceState.seed
+          CoupledOutcome.seed (fun _ _ => rfl)]
+        exact hseed₁ θ,
+      fun hs => (hsingle₁ hs).imp fun s' hs' _ hu₁ => by
         obtain ⟨u, hu, q, hq, rfl⟩ := hmem₁ hu₁
-        exact hs' q ((PMF.mem_support_bind_iff _ _ _).mpr ⟨_, hc hu, hq⟩)
-    have hsupp_ν₁ (u₁) (hu₁ : u₁ ∈ ν₁.support) :
-        u₁.trace.ops = prefOps ++ [o] ∧ D.ValidTranscript s₀ u₁.trace u₁.state ∧
-        D.ValidOpSeq u₁.state rest ∧ C.rep u₁.seed u₁.state u₁.mem := by
-      obtain ⟨u, hu, q, hq, rfl⟩ := hmem₁ hu₁
-      obtain ⟨hops_u, htr_u, ⟨hvo, hv_rest⟩, _⟩ := hsupp u hu
-      obtain ⟨hdstep, hrep_q⟩ := (hstep (traceToCoupled u) (hc hu)).2 q hq
-      exact ⟨by simp [liftStep, hops_u],
-        htr_u.append (.cons ⟨o, q.result, q.state⟩ hvo hdstep (.nil q.state)),
-        hv_rest q.state q.result hdstep, hrep_q⟩
-    have hamort_ν₁ :
-        P.expectedSeqProbes (prefOps ++ [o]) +
-            (∑' u₁, ν₁ u₁ * (C.potential u₁.seed u₁.mem : ℝ≥0∞)) ≤
-          (C.initPotential : ℝ≥0∞) +
-            ∑' u₁, ν₁ u₁ * (D.totalCostTranscript C.charge s₀ u₁.trace : ℝ≥0∞) := by
-      have hstep_u :
-          (∑' u, ν u * (P.step o).expectedProbes u.mem) +
-              (∑' u₁, ν₁ u₁ * (C.potential u₁.seed u₁.mem : ℝ≥0∞)) ≤
-            (∑' u, ν u * (C.charge u.state o : ℝ≥0∞)) +
-              ∑' u, ν u * (C.potential u.seed u.mem : ℝ≥0∞) := by
-        simpa only [ν₁, ν_c, PMF.tsum_bind_mul, PMF.tsum_map_mul, liftStep, traceToCoupled,
-          mul_add, tsum_add] using hamort₁
-      have hcost₁ :
-          (∑' u₁, ν₁ u₁ * (D.totalCostTranscript C.charge s₀ u₁.trace : ℝ≥0∞)) =
-            (∑' u, ν u * (D.totalCostTranscript C.charge s₀ u.trace : ℝ≥0∞)) +
-              ∑' u, ν u * (C.charge u.state o : ℝ≥0∞) := by
-        rw [PMF.tsum_bind_mul, ← tsum_add]
-        simp_rw [← mul_add]
-        refine Cslib.Probability.PMF.tsum_mul_congr_support ν fun u hu => ?_
-        obtain ⟨_, htr_u, _, _⟩ := hsupp u hu
-        have htot (q) : (D.totalCostTranscript C.charge s₀ (liftStep u q).trace : ℝ≥0∞) =
-            (D.totalCostTranscript C.charge s₀ u.trace : ℝ≥0∞) + (C.charge u.state o : ℝ≥0∞) := by
-          simp [liftStep, D.totalCostTranscript_append C.charge htr_u]
-        simp only [PMF.tsum_map_mul, htot, PMF.tsum_mul_const]
-      rw [P.expectedSeqProbes_append_singleton prefOps o,
-        Cslib.CellProbe.Randomized.Scheme.expectedStepProbes, ← hmarg, PMF.tsum_map_mul, hcost₁,
-        add_assoc]
-      refine (add_le_add le_rfl hstep_u).trans ?_
-      rw [add_comm (∑' u, ν u * (C.charge u.state o : ℝ≥0∞)), ← add_assoc, ← add_assoc]
-      gcongr
-    simpa only [List.append_assoc, List.singleton_append] using
-      ih (prefOps ++ [o]) ν₁ hmarg₁ hseed_ν₁ hsingle_ν₁ hsupp_ν₁ hamort_ν₁
+        exact hs' q ((PMF.mem_support_bind_iff _ _ _).mpr ⟨_, hc hu, hq⟩),
+      fun _ hu₁ => by
+        obtain ⟨u, hu, q, hq, rfl⟩ := hmem₁ hu₁
+        obtain ⟨hops_u, htr_u, ⟨hvo, hv_rest⟩, _⟩ := hsupp u hu
+        obtain ⟨hdstep, hrep_q⟩ := (hstep (traceToCoupled u) (hc hu)).2 q hq
+        exact ⟨by simp [liftStep, hops_u],
+          htr_u.append (.cons ⟨o, q.result, q.state⟩ hvo hdstep (.nil q.state)),
+          hv_rest q.state q.result hdstep, hrep_q⟩⟩,
+    by simpa only [ν₁, ν_c, PMF.tsum_bind_mul, PMF.tsum_map_mul, liftStep, traceToCoupled,
+      mul_add, tsum_add] using hamort₁,
+    fun _ _ _ ⟨hpref_f, hprobes_r, hcost_r⟩ =>
+      ⟨hpref_f.trans (by simp only [List.append_assoc, List.singleton_append]),
+        by simpa only [List.append_assoc, List.singleton_append, hprobes₁, add_assoc] using
+          hprobes_r,
+        by simpa only [hcost₁, add_assoc] using hcost_r⟩⟩
 
 /-- **Multi-operation expected-amortized sequence theorem (`seq_expected_amortized`).**
 For any demonically admissible operation sequence `D.ValidOpSeq s₀ ops`, executing `P` from
@@ -734,28 +650,36 @@ theorem seq_expected_amortized (C : StateTransitionImpl D P s₀)
     simp only [Cslib.CellProbe.Randomized.Scheme.runFrom_nil, PMF.pure_map, Function.comp_def,
       StateTransitionSpec.Transcript.labels_nil]
     exact (PMF.bind_pure_comp _ ν₀).symm
-  have hamort₀ :
-      P.expectedSeqProbes [] + (∑' u, ν₀_tr u * (C.potential u.seed u.mem : ℝ≥0∞)) ≤
-        (C.initPotential : ℝ≥0∞) +
-          ∑' u, ν₀_tr u * (D.totalCostTranscript C.charge s₀ u.trace : ℝ≥0∞) := by
-    dsimp only [ν₀_tr]
-    simp only [Cslib.CellProbe.Randomized.Scheme.expectedSeqProbes_nil, zero_add, PMF.tsum_map_mul,
-      StateTransitionSpec.totalCostTranscript_nil, Nat.cast_zero, mul_zero, tsum_zero, add_zero]
-    exact Cslib.Probability.PMF.tsum_mul_le_of_support ν₀ fun p hp =>
-      Nat.cast_le.mpr (hsupp₀ p hp).2
-  obtain ⟨ν_final, hmarg_f, hseed_f, hsingle_f, hsupp_f, hamort_f⟩ :=
-    C.steps_trace_amortized [] ops ν₀_tr hmarg₀
-      (fun θ => by rw [PMF.map_comp]; exact hseed₀ θ)
-      (fun _ => ⟨s₀, fun _ hu => by
-        obtain ⟨_, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hu
-        rfl⟩)
-      (fun _ hu => by
-        obtain ⟨p, hp, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hu
-        exact ⟨rfl, .nil s₀, hv, (hsupp₀ p hp).1⟩)
-      hamort₀
-  refine ⟨ν_final, ?_, hseed_f, hsingle_f, hsupp_f, hamort_f⟩
-  simpa only [Cslib.CellProbe.Randomized.Scheme.runSeq, PMF.map_bind, PMF.map_comp,
-    Function.comp_def, List.nil_append] using congrArg (PMF.map Prod.fst) hmarg_f.symm
+  obtain ⟨⟨pref_f, ν_final⟩, T_ops, C_ops, ⟨hpref_f, hprobes_f, hcost_f⟩,
+      ⟨hmarg_f, hseed_f, hsingle_f, hsupp_f⟩, hamort_f⟩ :=
+    Cslib.DataStructure.expectedAmortizedSequence
+      (fun st => ∑' u, st.2 u * (C.potential u.seed u.mem : ℝ≥0∞)) C.TraceInv C.TraceExec
+      (fun _ => ⟨(List.append_nil _).symm, by simp only [List.append_nil, add_zero],
+        (add_zero _).symm⟩)
+      C.trace_step_advance ops ([], ν₀_tr)
+      ⟨hmarg₀, fun θ => by rw [PMF.map_comp]; exact hseed₀ θ,
+        fun _ => ⟨s₀, fun _ hu => let ⟨_, _, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hu
+          heq ▸ rfl⟩,
+        fun _ hu => let ⟨p, hp, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hu
+          heq ▸ ⟨rfl, .nil s₀, hv, (hsupp₀ p hp).1⟩⟩
+  rcases (hpref_f.trans (List.nil_append ops)).symm with rfl
+  have hprobes_eq : P.expectedSeqProbes ops = T_ops := by
+    simpa only [List.nil_append, Cslib.CellProbe.Randomized.Scheme.expectedSeqProbes_nil,
+      zero_add] using hprobes_f
+  have hcost_eq :
+      (∑' u, ν_final u * (D.totalCostTranscript C.charge s₀ u.trace : ℝ≥0∞)) = C_ops := by
+    simpa only [ν₀_tr, PMF.tsum_map_mul, StateTransitionSpec.totalCostTranscript_nil,
+      Nat.cast_zero, mul_zero, tsum_zero, zero_add] using hcost_f
+  refine ⟨ν_final, ?_, hseed_f, hsingle_f, fun u hu => ?_, ?_⟩
+  · simpa only [Cslib.CellProbe.Randomized.Scheme.runSeq, PMF.map_bind, PMF.map_comp,
+      Function.comp_def] using congrArg (PMF.map Prod.fst) hmarg_f.symm
+  · obtain ⟨hops_u, htr_u, _, hrep_u⟩ := hsupp_f u hu
+    exact ⟨hops_u, htr_u, hrep_u⟩
+  · rw [hprobes_eq, hcost_eq, add_comm (C.initPotential : ℝ≥0∞)]
+    refine hamort_f.trans (add_le_add le_rfl ?_)
+    simpa only [ν₀_tr, PMF.tsum_map_mul] using
+      Cslib.Probability.PMF.tsum_mul_le_of_support ν₀ fun p hp =>
+        Nat.cast_le.mpr (hsupp₀ p hp).2
 
 /-- Zero-error transcript correctness of `P.runSeq ops` in `D.toObliviousSequenceSpec s₀` across any
 demonically admissible sequence `D.ValidOpSeq s₀ ops`. -/

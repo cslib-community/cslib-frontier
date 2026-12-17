@@ -26,6 +26,7 @@ of them).
 
 * `Cslib.TreeEval.Reader.CtlTuple`, `Cslib.TreeEval.Reader.encCtlTuple`: unpacked control states
   and their encoding.
+* `Cslib.TreeEval.Reader.encRegs`: encoding of the three registers.
 * `Cslib.TreeEval.Reader.Tuple`, `Cslib.TreeEval.Reader.State.toTuple`: unpacked machine states.
 * `Cslib.TreeEval.Reader.encTuple`, `Cslib.TreeEval.Reader.encState`: encodings of unpacked and
   machine states.
@@ -107,9 +108,11 @@ enc_structure encCtlTuple : CtlTuple where
 def encCtl : Ctl ↪ List Bool :=
   ⟨fun c => encCtlTuple c.toTuple, encCtlTuple.injective.comp Ctl.toTuple_injective⟩
 
-/-- The encoding of registers. -/
-abbrev encRegs : Regs ↪ List Bool :=
-  encProd (encList encNat) (encProd (encList encNat) (encList encNat))
+/-- The encoding of registers as `(r0, r1, r2)`, framing `r0` and `r1`. -/
+enc_structure encRegs : Regs where
+  r0 : (encList encNat),
+  r1 : (encList encNat),
+  r2 : (encList encNat)
 
 /-- Flat record representation of a `State`, with `ctl` unpacked as a `CtlTuple`. -/
 @[ext]
@@ -163,66 +166,66 @@ def encTuple : Tuple ↪ List Bool :=
 
 section TupleFunProp
 
-open ComputableInSpace
+open ComputableInSpaceWithOutput
 
 private theorem encTuple_fields_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ}
-    {g : γ → Tuple} (h : ComputableInSpace g encIn encTuple Bs) :
-    ComputableInSpace (fun c => Tuple.equiv (g c)) encIn encTupleFields Bs :=
+    {g : γ → Tuple} (h : ComputableInSpaceWithOutput g encIn encTuple Bs) :
+    ComputableInSpaceWithOutput (fun c => Tuple.equiv (g c)) encIn encTupleFields Bs :=
   h.of_enc_eq fun _ => rfl
 
 @[scoped fun_prop]
 theorem encTuple_ell_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ} {g : γ → Tuple}
-    (h : ComputableInSpace g encIn encTuple Bs) :
-    ComputableInSpace (fun c => (g c).ell) encIn encNat Bs :=
+    (h : ComputableInSpaceWithOutput g encIn encTuple Bs) :
+    ComputableInSpaceWithOutput (fun c => (g c).ell) encIn encNat Bs :=
   fst' (fst' (fst' (encTuple_fields_budget h)))
 
 @[scoped fun_prop]
 theorem encTuple_height_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ} {g : γ → Tuple}
-    (h : ComputableInSpace g encIn encTuple Bs) :
-    ComputableInSpace (fun c => (g c).height) encIn encNat Bs :=
+    (h : ComputableInSpaceWithOutput g encIn encTuple Bs) :
+    ComputableInSpaceWithOutput (fun c => (g c).height) encIn encNat Bs :=
   fst' (snd' (fst' (fst' (encTuple_fields_budget h))))
 
 @[scoped fun_prop]
 theorem encTuple_p_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ} {g : γ → Tuple}
-    (h : ComputableInSpace g encIn encTuple Bs) :
-    ComputableInSpace (fun c => (g c).p) encIn encNat Bs :=
+    (h : ComputableInSpaceWithOutput g encIn encTuple Bs) :
+    ComputableInSpaceWithOutput (fun c => (g c).p) encIn encNat Bs :=
   snd' (snd' (fst' (fst' (encTuple_fields_budget h))))
 
 @[scoped fun_prop]
 theorem encTuple_regs_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ} {g : γ → Tuple}
-    (h : ComputableInSpace g encIn encTuple Bs) :
-    ComputableInSpace (fun c => (g c).regs) encIn encRegs Bs :=
+    (h : ComputableInSpaceWithOutput g encIn encTuple Bs) :
+    ComputableInSpaceWithOutput (fun c => (g c).regs) encIn encRegs Bs :=
   snd' (fst' (encTuple_fields_budget h))
 
 @[scoped fun_prop]
 theorem encTuple_stack_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ} {g : γ → Tuple}
-    (h : ComputableInSpace g encIn encTuple Bs) :
-    ComputableInSpace (fun c => (g c).stack) encIn (encList encFrame) Bs :=
+    (h : ComputableInSpaceWithOutput g encIn encTuple Bs) :
+    ComputableInSpaceWithOutput (fun c => (g c).stack) encIn (encList encFrame) Bs :=
   fst' (fst' (snd' (encTuple_fields_budget h)))
 
 @[scoped fun_prop]
 theorem encTuple_mode_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ} {g : γ → Tuple}
-    (h : ComputableInSpace g encIn encTuple Bs) :
-    ComputableInSpace (fun c => (g c).mode) encIn encMode Bs :=
+    (h : ComputableInSpaceWithOutput g encIn encTuple Bs) :
+    ComputableInSpaceWithOutput (fun c => (g c).mode) encIn encMode Bs :=
   snd' (fst' (snd' (encTuple_fields_budget h)))
 
 @[scoped fun_prop]
 theorem encTuple_ctl_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ} {g : γ → Tuple}
-    (h : ComputableInSpace g encIn encTuple Bs) :
-    ComputableInSpace (fun c => (g c).ctl) encIn encCtlTuple Bs :=
+    (h : ComputableInSpaceWithOutput g encIn encTuple Bs) :
+    ComputableInSpaceWithOutput (fun c => (g c).ctl) encIn encCtlTuple Bs :=
   snd' (snd' (encTuple_fields_budget h))
 
 @[scoped fun_prop]
 theorem encTuple_mk_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ}
     {e h p : γ → ℕ} {R : γ → Regs} {st : γ → List Frame} {m : γ → Mode} {ctl : γ → CtlTuple}
-    (he : ComputableInSpace e encIn encNat Bs)
-    (hh : ComputableInSpace h encIn encNat Bs)
-    (hp : ComputableInSpace p encIn encNat Bs)
-    (hR : ComputableInSpace R encIn encRegs Bs)
-    (hst : ComputableInSpace st encIn (encList encFrame) Bs)
-    (hm : ComputableInSpace m encIn encMode Bs)
-    (hctl : ComputableInSpace ctl encIn encCtlTuple Bs) :
-    ComputableInSpace (fun x => (⟨e x, h x, p x, R x, st x, m x, ctl x⟩ : Tuple))
+    (he : ComputableInSpaceWithOutput e encIn encNat Bs)
+    (hh : ComputableInSpaceWithOutput h encIn encNat Bs)
+    (hp : ComputableInSpaceWithOutput p encIn encNat Bs)
+    (hR : ComputableInSpaceWithOutput R encIn encRegs Bs)
+    (hst : ComputableInSpaceWithOutput st encIn (encList encFrame) Bs)
+    (hm : ComputableInSpaceWithOutput m encIn encMode Bs)
+    (hctl : ComputableInSpaceWithOutput ctl encIn encCtlTuple Bs) :
+    ComputableInSpaceWithOutput (fun x => (⟨e x, h x, p x, R x, st x, m x, ctl x⟩ : Tuple))
       encIn encTuple Bs :=
   (budget_prod (budget_prod (budget_prod he (budget_prod hh hp)) hR)
     (budget_prod (budget_prod hst hm) hctl)).of_enc_eq fun _ => rfl

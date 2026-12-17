@@ -33,6 +33,7 @@ public import Mathlib.Data.ZMod.Basic
 public import Mathlib.Order.Interval.Finset.Fin
 public import Mathlib.Order.Interval.Finset.Nat
 
+import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Intervals
@@ -61,7 +62,7 @@ unit-exact extremals and complete three-tier composite classifications on `ZMod 
    `factorial_mul_coeff_weighted_sum_pow_mul_vandermonde`).
 2. **Erdős–Heilbronn (1964) & all-`k` Dias da Silva–Hamidoune (1994)** across every field of
    prime characteristic `p` (including `ZMod p` and all extensions `𝔽_{p^e}`, even for `|A|, k > p`)
-   and characteristic `0`, plus distinct-weight `k`-fold and binary linear forms
+   and characteristic `0`, plus `k`-fold and binary linear forms with distinct nonzero weights
    (`card_restrictedKSumset_ge_charP`, `card_restrictedKSumset_ge_charZero`,
    `card_restrictedSumset_self_ge_charP`, `card_restrictedSumset_self_ge_charZero`,
    `card_restrictedSumset_ge_of_card_ne_charP`, `card_restrictedSumset_ge_of_card_ne_charZero`,
@@ -264,7 +265,7 @@ theorem card_weightedPolyRestrictedSumset_ge {K : Type*} [Field K] [DecidableEq 
     · simp
     · exact coeff_eq_zero_of_totalDegree_lt_sum hlt
   have hP_coeff : P.coeff t ≠ 0 := by
-    rw [hP_split, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, hrem_coeff, add_zero]
+    rw [hP_split, AddMonoidAlgebra.coeff_add, add_apply, hrem_coeff, add_zero]
     exact hcoeff
   have ht_deg : t.degree = ∑ i : Fin k, ((A i).card - 1) := by
     change t.sum (fun _ e => e) = _
@@ -422,7 +423,7 @@ private theorem factorial_mul_coeff_weighted_sum_pow_mul_vandermonde_general
   rw [vandermondeMvPoly_eq_sum_perm, Finset.mul_sum, MvPolynomial.coeff_sum, Finset.mul_sum,
     ← Matrix.det_transpose, Matrix.det_apply, Finset.mul_sum]
   refine Finset.sum_congr rfl fun σ _ => ?_
-  rw [mul_smul_comm, AddMonoidAlgebra.coeff_smul, Finsupp.smul_apply, zsmul_eq_mul,
+  rw [mul_smul_comm, AddMonoidAlgebra.coeff_smul, smul_apply, zsmul_eq_mul,
     Units.smul_def, zsmul_eq_mul]
   have hswap : (∏ i : Fin k, ((d i).factorial : R)) *
       ((Equiv.Perm.sign σ : R) *
@@ -553,12 +554,9 @@ theorem factorial_mul_coeff_sum_pow_mul_vandermonde {k N : ℕ} (d : Fin k → �
   simp only [map_one, one_mul, one_pow, mul_one] at hgen
   rw [hgen, det_descFactorial_eq_det_vandermonde, Matrix.det_vandermonde]
 
-private theorem two_mul_choose_two (k : ℕ) : 2 * k.choose 2 = k * (k - 1) := by
-  rw [Nat.choose_two_right, Nat.mul_div_cancel' (Nat.even_mul_pred_self k).two_dvd]
-
 private theorem choose_two_le_mul_pred {k c : ℕ} (hkc : k ≤ c) :
     k.choose 2 ≤ k * (c - 1) := by
-  have h2 : 2 * k.choose 2 = k * (k - 1) := two_mul_choose_two k
+  have h2 : 2 * k.choose 2 = k * (k - 1) := Nat.two_mul_choose_two k
   have hle : k * (k - 1) ≤ k * (c - 1) := Nat.mul_le_mul_left k (Nat.sub_le_sub_right hkc 1)
   omega
 
@@ -701,14 +699,14 @@ private theorem coeff_id_vandermondeMvPoly (R : Type*) [CommRing R] (k : ℕ) :
     (vandermondeMvPoly R k).coeff (Finsupp.equivFunOnFinite.symm fun i : Fin k => i.val) = 1 := by
   rw [vandermondeMvPoly_eq_sum_perm, MvPolynomial.coeff_sum]
   rw [Finset.sum_eq_single (1 : Equiv.Perm (Fin k))]
-  · rw [AddMonoidAlgebra.coeff_smul, Finsupp.smul_apply, map_one, Units.val_one, one_zsmul,
+  · rw [AddMonoidAlgebra.coeff_smul, smul_apply, map_one, Units.val_one, one_zsmul,
       MvPolynomial.coeff_prod_X_pow]
     have heq : Finsupp.equivFunOnFinite.symm (fun i : Fin k => i.val) =
         Finsupp.indicator Finset.univ (fun i _ => ((1 : Equiv.Perm (Fin k)) i).val) := by
       ext i; simp
     exact ite_eq_left heq
   · intro σ _ hne
-    rw [AddMonoidAlgebra.coeff_smul, Finsupp.smul_apply, MvPolynomial.coeff_prod_X_pow]
+    rw [AddMonoidAlgebra.coeff_smul, smul_apply, MvPolynomial.coeff_prod_X_pow]
     have hneq : Finsupp.equivFunOnFinite.symm (fun i : Fin k => i.val) ≠
         Finsupp.indicator Finset.univ (fun i _ => (σ i).val) := by
       intro heq
@@ -1269,9 +1267,6 @@ theorem card_restrictedSumset_ge_of_card_ne_charZero {K : Type*} [Field K] [Deci
   · rw [restrictedSumset_comm A B, add_comm A.card B.card]
     exact hwlog B A hB hA hgt
 
-private theorem choose_succ_two_eq (k : ℕ) : (k + 1).choose 2 = k.choose 2 + k := by
-  rw [Nat.choose_succ_succ, Nat.choose_one_right, add_comm]
-
 private theorem card_weightedRestrictedKSumset_ge_of_ne_zero {K : Type*} [Field K] [DecidableEq K]
     {k : ℕ} {α : Fin k → K} (hα_nz : ∀ i, α i ≠ 0) (hα_inj : Function.Injective α)
     {A : Finset K} (hk1 : 1 ≤ k) (hkA : k ≤ A.card)
@@ -1307,7 +1302,7 @@ private theorem card_weightedRestrictedKSumset_ge_of_ne_zero {K : Type*} [Field 
       (fun _ : Fin k => Finset.Subset.refl A))
   have hN1 : k * c - (k + 1).choose 2 + 1 = N + 1 := by
     dsimp only [N]
-    rw [choose_succ_two_eq, Nat.mul_sub_left_distrib, mul_one]
+    rw [Nat.choose_two_succ, Nat.mul_sub_left_distrib, mul_one]
     omega
   rw [hN1]
   exact hANR.trans hsub
@@ -1337,7 +1332,7 @@ private theorem card_weightedRestrictedKSumset_ge_charP_core {K : Type*} [Field 
   let c := A.card
   let N := k * (c - 1) - k.choose 2
   have hc_lt_p : c - 1 < p := by
-    have h2 : 2 * k.choose 2 = k * (k - 1) := two_mul_choose_two k
+    have h2 : 2 * k.choose 2 = k * (k - 1) := Nat.two_mul_choose_two k
     by_cases hk1eq : k = 1
     · rw [hk1eq] at hNp
       have hch : Nat.choose 1 2 = 0 := rfl
@@ -1386,7 +1381,7 @@ theorem card_weightedRestrictedKSumset_ge_charP {K : Type*} [Field K] [Decidable
   · exact (min_le_right _ _).trans
       (card_weightedRestrictedKSumset_ge_charP_core hα_nz hα_inj hk1 hkA hNp)
   · push Not at hNp
-    have h2 : 2 * k.choose 2 = k * (k - 1) := two_mul_choose_two k
+    have h2 : 2 * k.choose 2 = k * (k - 1) := Nat.two_mul_choose_two k
     let c' := k + (p - 1 - k.choose 2) / k
     have hc'_ge : k ≤ c' := Nat.le_add_right _ _
     have hdiv_mod := Nat.div_add_mod (p - 1 - k.choose 2) k
@@ -1406,7 +1401,7 @@ theorem card_weightedRestrictedKSumset_ge_charP {K : Type*} [Field K] [Decidable
     have hcore := card_weightedRestrictedKSumset_ge_charP_core (A := A') hα_nz hα_inj hk1
       (by rw [hA'card]; exact hc'_ge) (by rw [hA'card]; exact hN_c'_lt)
     have hbound : p + 1 - k ≤ k * A'.card - (k + 1).choose 2 + 1 := by
-      rw [hA'card, choose_succ_two_eq]
+      rw [hA'card, Nat.choose_two_succ]
       have : k * (c' - 1) = k * c' - k := by rw [Nat.mul_sub_left_distrib, mul_one]
       omega
     exact ((min_le_left _ _).trans hbound).trans
@@ -1468,7 +1463,7 @@ private theorem coeff_two_var_linear_pow_mul_vandermonde_ne_zero {K : Type*} [Fi
       MvPolynomial.X (1 : Fin 2) - MvPolynomial.X (0 : Fin 2) := by
     have h1 : Finset.Ioi (1 : Fin 2) = ∅ := by decide
     simp [vandermondeMvPoly, Fin.prod_univ_two, h1]
-  rw [hvand2, mul_sub, AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply]
+  rw [hvand2, mul_sub, AddMonoidAlgebra.coeff_sub, sub_apply]
   have hL : (∑ i : Fin 2, MvPolynomial.C (![α, β] i) * MvPolynomial.X i) =
       MvPolynomial.C α * MvPolynomial.X (0 : Fin 2) +
         MvPolynomial.C β * MvPolynomial.X (1 : Fin 2) := by
@@ -1512,8 +1507,9 @@ private theorem coeff_two_var_linear_pow_mul_vandermonde_ne_zero {K : Type*} [Fi
   exact mul_ne_zero (mul_ne_zero (mul_ne_zero (pow_ne_zero _ (by norm_num))
     (pow_ne_zero _ hα)) (pow_ne_zero _ hβ)) hsum0
 
-/-- Sharp binary distinct-weight law: `min(p, 2 |A| - 2)` when `α + β ≠ 0`, and
-`min(p - 1, 2 |A| - 2)` universally (unit-exact for restricted difference sets `A ˆ- A`). -/
+/-- Sharp binary law for distinct nonzero weights `α`, `β` and `2 ≤ |A|`: `min(p, 2 |A| - 2)` when
+`α + β ≠ 0`, and `min(p - 1, 2 |A| - 2)` when `α + β = 0` (unit-exact for restricted difference
+sets `A ˆ- A`). The law fails if one weight is zero, because the sums then form a dilate of `A`. -/
 theorem card_binaryWeightedRestrictedSumset_ge_charP {K : Type*} [Field K] [DecidableEq K] {p : ℕ}
     [Fact p.Prime] [CharP K p] {α β : K} (hα : α ≠ 0) (hβ : β ≠ 0) (hne : α ≠ β)
     {A : Finset K} (hA : 2 ≤ A.card) :
@@ -1618,7 +1614,7 @@ theorem dyson_vandermonde_sq_coeff (k : ℕ) :
             if Finsupp.equivFunOnFinite.symm (fun _ : Fin k => k - 1) =
                 Finsupp.indicator Finset.univ (fun i _ => (σ i).val + (τ i).val) then 1 else 0 := by
       intro τ
-      rw [smul_mul_smul_comm, AddMonoidAlgebra.coeff_smul, Finsupp.smul_apply, zsmul_eq_mul]
+      rw [smul_mul_smul_comm, AddMonoidAlgebra.coeff_smul, smul_apply, zsmul_eq_mul]
       have hprod :
           (∏ i : Fin k, (MvPolynomial.X i : MvPolynomial (Fin k) ℤ) ^ (σ i).val) *
             (∏ i : Fin k, (MvPolynomial.X i : MvPolynomial (Fin k) ℤ) ^ (τ i).val) =
@@ -1707,7 +1703,7 @@ theorem alon_list_snevily {K : Type*} [Field K] {k : ℕ} (hk : (k.factorial : K
     have hP₁_deg : P₁.totalDegree ≤ k.choose 2 := totalDegree_vandermondeMvPoly_le K k
     let t : Fin k →₀ ℕ := Finsupp.equivFunOnFinite.symm fun _ : Fin k => k - 1
     have hsum_k : (∑ _i : Fin k, (k - 1)) = 2 * k.choose 2 := by
-      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, two_mul_choose_two]
+      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, Nat.two_mul_choose_two]
     have ht_deg : t.degree = 2 * k.choose 2 := by
       change t.sum (fun _ e => e) = _
       rw [Finsupp.sum_fintype _ _ (fun _ => rfl)]
@@ -1731,7 +1727,7 @@ theorem alon_list_snevily {K : Type*} [Field K] {k : ℕ} (hk : (k.factorial : K
       rw [hcm] at hmap
       simpa using hmap
     have hP_coeff : P.coeff t ≠ 0 := by
-      rw [hP_split, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, hrem_coeff, add_zero,
+      rw [hP_split, AddMonoidAlgebra.coeff_add, add_apply, hrem_coeff, add_zero,
         hP₁_sq_coeff]
       exact mul_ne_zero (pow_ne_zero _ (by norm_num)) hk
     have hP_deg_le : P.totalDegree ≤ t.degree := by
@@ -2253,7 +2249,7 @@ theorem card_restrictedKSumset_ap_zmod {p k c : ℕ} [Fact p.Prime] (hkc : k ≤
             Finset.sum_congr rfl fun j hj => by
               have hlt := Finset.mem_range.mp (hSr hj); omega
           rw [hconst, Finset.sum_const, hScard, smul_eq_mul]
-        have h2 : 2 * k.choose 2 = k * (k - 1) := two_mul_choose_two k
+        have h2 : 2 * k.choose 2 = k * (k - 1) := Nat.two_mul_choose_two k
         have hmul_sub : k * (c - k) + k * (k - 1) = k * (c - 1) := by
           rw [← Nat.mul_add]; congr 1; omega
         dsimp only [hi]

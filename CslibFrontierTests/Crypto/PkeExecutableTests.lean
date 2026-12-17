@@ -12,10 +12,12 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Proj
 import CslibFrontier.Crypto.Computational.BGN
 import CslibFrontier.Crypto.Computational.BGWBroadcastEnc
 import CslibFrontier.Crypto.Computational.Benaloh
-import CslibFrontier.Crypto.Computational.CocksIBE
+import CslibFrontier.Crypto.Computational.CocksIBE.Concrete
 import CslibFrontier.Crypto.Computational.OkamotoUchiyama.Concrete
 import CslibFrontier.Crypto.Protocols.BurmesterDesmedt
 import CslibFrontier.Crypto.Protocols.CatalanoFioreVC
+import CslibFrontier.Crypto.Protocols.CatalanoFioreVC.Concrete
+import CslibFrontier.Crypto.Protocols.CatalanoFioreVC.RSA
 import CslibFrontier.Init
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import Mathlib.Algebra.Algebra.Bilinear
@@ -581,6 +583,194 @@ theorem blum21_failure_boundaries_decide :
       show u1.val.val = 1 by decide]
     decide +kernel
 
+/-- Concrete Blum-root key extraction (`extractKeyNat`) for quadratic residue `4`,
+`+1`-nonresidue `5`, and quadratic residue `16` modulo `21 = 3 * 7`. -/
+theorem extractKeyNat_21_witnesses :
+    extractKeyNat 3 7 4 = (true, 16) ∧ 16 ^ 2 % 21 = 4 ∧
+    extractKeyNat 3 7 5 = (false, 4) ∧ 4 ^ 2 % 21 = (21 - 5) % 21 ∧
+    extractKeyNat 3 7 16 = (true, 4) ∧ 4 ^ 2 % 21 = 16 := by
+  decide
+
+private theorem encryptBitNat_21_4_eq (k inv res : ℕ)
+    (hk : (k : ZMod 21) * (inv : ZMod 21) = 1) (hklt : k < 21)
+    (hres : (encryptBit (4 : ZMod 21) (unit21 k inv hk)).val = res) :
+    encryptBitNat 21 4 k = res := by
+  let d21 : Cslib.Crypto.ModulusDesc :=
+    ⟨3, 7, by norm_num, by norm_num, by decide, by decide, by decide⟩
+  have h := encryptBitNat_eq_encryptBit_val d21 4 (unit21 k inv hk)
+  have hkval : ((unit21 k inv hk : (ZMod 21)ˣ) : ZMod 21).val = k :=
+    ZMod.val_natCast_of_lt hklt
+  have h4val : (4 : ZMod 21).val = 4 := by decide
+  change encryptBitNat 21 (4 : ZMod 21).val ((unit21 k inv hk : (ZMod 21)ˣ) : ZMod 21).val =
+    (encryptBit (4 : ZMod 21) (unit21 k inv hk)).val at h
+  rw [h4val, hkval, hres] at h
+  exact h
+
+/-- Concrete CRT-boundary decryption witness for `extractKey`, `encryptBitNat`, and `decrypt` at
+`N = 21`, `a = 4`, `r = 16`: both `t = 10` and `t = 11` satisfy `jacobiSym t 21 = -1` (`m = true`),
+`t = 10` decrypts to `true`, while `t = 11` satisfies `¬ IsUnit (1 + 16 * 2 : ZMod 21)`
+(`11 * 2 ≡ 1 mod 21`) and fails to `false`. -/
+theorem crt_boundary_witness_21 :
+    jacobiSym 10 21 = -1 ∧
+    jacobiSym 11 21 = -1 ∧
+    decrypt (extractKey (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat
+        Turing.MultiTapeTM.encNat (3, 7)) 4)
+      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encNat
+        (encryptBitNat 21 4 10, encryptBitNat 21 17 1)) = true ∧
+    decrypt (extractKey (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat
+        Turing.MultiTapeTM.encNat (3, 7)) 4)
+      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encNat
+        (encryptBitNat 21 4 11, encryptBitNat 21 17 1)) = false ∧
+    (11 : ZMod 21) * 2 = 1 ∧
+    ¬ IsUnit (1 + (16 : ZMod 21) * 2) := by
+  have hex : extractKey (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat
+      Turing.MultiTapeTM.encNat (3, 7)) 4 = secretKey 21 true 16 := by
+    simp only [extractKey, Turing.MultiTapeTM.undelimit_encProd,
+      Turing.MultiTapeTM.dropDelimited_encProd, Turing.MultiTapeTM.ofBits_encNat]
+    rfl
+  have h10 : encryptBitNat 21 4 10 = 2 :=
+    encryptBitNat_21_4_eq 10 19 2 (by decide) (by decide) (by decide)
+  have h11 : encryptBitNat 21 4 11 = 19 :=
+    encryptBitNat_21_4_eq 11 2 19 (by decide) (by decide) (by decide)
+  refine ⟨by decide +kernel, by decide +kernel, ?_, ?_, by decide, ?_⟩
+  · rw [hex, h10]
+    simp only [decrypt, secretKey, encSecretKey, Turing.MultiTapeTM.undelimit_encProd,
+      Turing.MultiTapeTM.dropDelimited_encProd, Turing.MultiTapeTM.ofBits_encNat]
+    rw [decide_eq_true_eq,
+      show ((if Turing.MultiTapeTM.encBool true == [true] then 2 else encryptBitNat 21 17 1) +
+        2 * 16) % 21 = 13 from by decide]
+    decide +kernel
+  · rw [hex, h11]
+    simp only [decrypt, secretKey, encSecretKey, Turing.MultiTapeTM.undelimit_encProd,
+      Turing.MultiTapeTM.dropDelimited_encProd, Turing.MultiTapeTM.ofBits_encNat]
+    rw [decide_eq_false_iff_not,
+      show ((if Turing.MultiTapeTM.encBool true == [true] then 19 else encryptBitNat 21 17 1) +
+        2 * 16) % 21 = 9 from by decide]
+    decide +kernel
+  · rw [show (1 + (16 : ZMod 21) * 2) = (33 : ℕ) by norm_num, ZMod.isUnit_iff_coprime]
+    decide
+
+section Concrete
+
+open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open scoped NNReal
+
+private def d437 : ModulusDesc :=
+  ⟨19, 23, by norm_num, by norm_num, by decide, by decide, by decide⟩
+
+private theorem d437_blum : IsBlumModulus d437.p d437.q :=
+  ⟨⟨d437.prime_p, by dsimp [d437]⟩, ⟨d437.prime_q, by dsimp [d437]⟩, d437.ne_pq⟩
+
+example : (9 : ℝ≥0) / 2 ^ 4 < 1 := by norm_num
+example : (15 : ℝ≥0) / 2 ^ 4 < 1 := by norm_num
+example : (dyadicSize 3 : ℝ≥0) * ((15 : ℝ≥0) / 2 ^ 6) < 1 := by
+  have h : dyadicSize 3 = 4 := by decide
+  rw [h]
+  norm_num
+
+example : ¬ Encryption.INDCPA (keyGen fun _ => pure d437) encrypt :=
+  not_indcpa_of_factoringOracle
+    (factorN := fun _ => (d437.q, d437.p))
+    (ComputableInPolyTime.const (d437.q, d437.p))
+    (fun _ d hd => by
+      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+      rw [hd]; exact d437_blum)
+    (fun _ d hd => by
+      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+      rw [hd]; exact ⟨d437.prime_q.one_lt, d437.prime_p.one_lt, mul_comm _ _⟩)
+
+example : (7 : ℝ≥0) / 16 ≤
+    Encryption.advantage
+      (Encryption.game (keyGen fun _ => pure d437) encrypt (fixedModulusAdversary d437)) 5 := by
+  have h : (7 : ℝ≥0) / 16 = 1 - 18 / 2 ^ 5 := by
+    rw [← NNReal.coe_inj, NNReal.coe_sub (NNReal.coe_le_coe.mp (by norm_num))]
+    norm_num
+  have hle := advantage_factoringAdversary_ge (gen := fun _ => pure d437)
+    (factorN := fun _ => (d437.p, d437.q)) (n := 5)
+    (fun d hd => by
+      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+      rw [hd]; exact d437_blum)
+    (fun d hd => by
+      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+      rw [hd]; dsimp [d437]; decide)
+    (fun d hd => by
+      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+      rw [hd]; exact ⟨d437.prime_p.one_lt, d437.prime_q.one_lt, rfl⟩)
+  simpa only [fixedModulusAdversary] using h.le.trans hle
+
+example :
+    ¬ Game.IndistinguishableWithin
+      (fun A k => ProbComp.eval
+        (Encryption.game (keyGen fun _ => pure d437) encrypt A false k))
+      (fun A k => ProbComp.eval
+        (Encryption.game (keyGen fun _ => pure d437) encrypt A true k))
+      (fun _ (_ : Unit) A => Encryption.AdversaryOf.IsPPT encBool A)
+      (fun _ _ => (13 : ℝ≥0) / 32) := by
+  have hlt : (13 : ℝ≥0) / 32 < 1 - 18 / 2 ^ 5 := by
+    rw [← NNReal.coe_lt_coe, NNReal.coe_sub (NNReal.coe_le_coe.mp (by norm_num))]
+    norm_num
+  refine not_indcpaWithin_of_factoringOracle
+    (gen := fun _ => pure d437) (factorN := fun _ => (d437.p, d437.q))
+    (r := ()) (n := 5) (isPPT_fixedModulusAdversary d437)
+    (fun d hd => ?_) (fun d hd => ?_) (fun d hd => ?_) hlt <;>
+  · simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+    rw [hd]
+    first | exact d437_blum | (dsimp [d437]; decide)
+
+example :
+    ¬ Game.IndistinguishableWithin
+      (fun A k => ProbComp.eval
+        (Encryption.gameOn (fun _ _ _ _ => true)
+          (keyGen fun _ => pure d437) encryptWord A false k))
+      (fun A k => ProbComp.eval
+        (Encryption.gameOn (fun _ _ _ _ => true)
+          (keyGen fun _ => pure d437) encryptWord A true k))
+      (fun _ (_ : Unit) A => Encryption.AdversaryOf.IsPPT encBits A)
+      (fun _ _ => (13 : ℝ≥0) / 32) := by
+  have hlt : (13 : ℝ≥0) / 32 < 1 - 18 / 2 ^ 5 := by
+    rw [← NNReal.coe_lt_coe, NNReal.coe_sub (NNReal.coe_le_coe.mp (by norm_num))]
+    norm_num
+  refine not_wordIndcpaWithin_of_factoringOracle
+    (gen := fun _ => pure d437) (factorN := fun _ => (d437.p, d437.q))
+    (r := ()) (n := 5)
+    (Encryption.isPPT_singleToWordAdversary (isPPT_fixedModulusAdversary d437))
+    (fun _ _ _ _ => rfl) (fun d hd => ?_) (fun d hd => ?_) (fun d hd => ?_) hlt <;>
+  · simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+    rw [hd]
+    first | exact d437_blum | (dsimp [d437]; decide)
+
+private def d2021 : ModulusDesc :=
+  ⟨43, 47, by norm_num, by norm_num, by decide, by decide, by decide⟩
+
+private theorem d2021_blum : IsBlumModulus d2021.p d2021.q :=
+  ⟨⟨d2021.prime_p, by dsimp [d2021]⟩, ⟨d2021.prime_q, by dsimp [d2021]⟩, d2021.ne_pq⟩
+
+example :
+    ((31 : ℝ≥0) / 128) ≤
+      Game.advantage
+        (qrRealGame (fun k => ProbComp.eval ((fun _ => pure d2021) k))
+          (qrDistinguisher (fixedModulusAdversary d2021)) 6)
+        (qrIdealGame (fun k => ProbComp.eval ((fun _ => pure d2021) k))
+          (qrDistinguisher (fixedModulusAdversary d2021)) 6) := by
+  have h : (31 : ℝ≥0) / 128 = (1 - 33 / 2 ^ 6) / 2 := by
+    have hsub : (33 : ℝ≥0) / 2 ^ 6 ≤ 1 := NNReal.coe_le_coe.mp (by norm_num)
+    rw [← NNReal.coe_inj, NNReal.coe_div, NNReal.coe_div, NNReal.coe_sub hsub, NNReal.coe_div]
+    norm_num
+  have hle := qr_advantage_ge_of_factoringOracle (gen := fun _ => pure d2021)
+    (factorN := fun _ => (d2021.p, d2021.q)) (n := 6)
+    (fun d hd => by
+      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+      rw [hd]; exact d2021_blum)
+    (fun d hd => by
+      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+      rw [hd]; dsimp [d2021]; decide)
+    (fun d hd => by
+      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+      rw [hd]; exact ⟨d2021.prime_p.one_lt, d2021.prime_q.one_lt, rfl⟩)
+  simpa only [fixedModulusAdversary] using h.le.trans hle
+
+end Concrete
+
 end CslibFrontierTests.Crypto.CocksIBE
 
 end CocksIBESection
@@ -643,6 +833,281 @@ theorem no_equivocation_zmod7 (C Λ₁ Λ₂ : (ZMod 7)ˣ) {m₁ m₂ : ℤ} (hn
   have hcop : ∀ j k : Fin 3, j ≠ k → (e₀ j).Coprime (e₀ k) := by decide
   exact hroot _ (extractRoot_pow_of_prime (u 7 3) e₀ (fun j k => hcop j k) (by decide) h₁ h₂ hne
     hm₁ (hm₁'.trans_eq rfl) hm₂ (hm₂'.trans_eq rfl))
+
+/-! ### RSA-group instantiation in `(ZMod 35)ˣ` -/
+
+/-- Concrete RSA key with `N = 5 * 7 = 35`, `φ(35) = 24`, `e = 5`, `d = 5`. -/
+def desc35 : Cslib.Crypto.RSADesc where
+  p := 5
+  q := 7
+  e := 5
+  d := 5
+  hp := by decide
+  hq := by decide
+  hpq := by decide
+  he := by decide
+  hed := by decide
+
+/-- Three distinct primes coprime to `φ(35) = 24`. -/
+def es35 : List ℕ := [5, 7, 11]
+
+/-- Derived public parameters in `(ZMod 35)ˣ` with base `a = 2`. -/
+def pp35 : PublicParams := derivePublicParams 35 2 es35
+
+/-- Sample message vector `[1, 3, 4]` with entries in `[0, e_i)`. -/
+def ms35 : List ℤ := [1, 3, 4]
+
+-- Honest commitment, openings, verification, wrong-message rejection, and incremental updates.
+example :
+    verifyMod pp35 (commitMod pp35 ms35) (openAtMod pp35 ms35 0) 0 1 = true ∧
+      verifyMod pp35 (commitMod pp35 ms35) (openAtMod pp35 ms35 1) 1 3 = true ∧
+      verifyMod pp35 (commitMod pp35 ms35) (openAtMod pp35 ms35 2) 2 4 = true ∧
+      verifyMod pp35 (commitMod pp35 ms35) (openAtMod pp35 ms35 0) 0 2 = false ∧
+      updateCommitMod pp35 (commitMod pp35 ms35) 1 3 = commitMod pp35 [1, 6, 4] ∧
+      updateOpenMod pp35 (openAtMod pp35 ms35 0) 0 1 3 = openAtMod pp35 [1, 6, 4] 0 ∧
+      verifyMod pp35 (updateCommitMod pp35 (commitMod pp35 ms35) 1 3)
+        (updateOpenMod pp35 (openAtMod pp35 ms35 0) 0 1 3) 0 1 = true := by
+  decide
+
+-- Non-unit commitments/openings, out-of-bounds indices, and modulus `0` are rejected.
+example :
+    verifyMod pp35 0 0 0 0 = false ∧
+      verifyMod pp35 1 0 0 0 = false ∧
+      verifyMod pp35 (commitMod pp35 ms35) (openAtMod pp35 ms35 0) 3 1 = false ∧
+      verifyMod (derivePublicParams 0 1 es35) 1 1 0 0 = false := by
+  decide
+
+/-- Concrete trapdoor equivocation in `(ZMod 35)ˣ`: `18 ^ 5 * (2 ^ 77) ≡ 1 [MOD 35]`, since
+`32 ^ 5 ≡ 2 [MOD 35]` and `18 ≡ (32⁻¹) ^ 77 [MOD 35]`. -/
+def eqv35 : Equivocation := ⟨1, 0, 0, 1, 1, 18⟩
+
+-- The trapdoor equivocation is valid, and invalid equivocations (equal messages, out-of-range
+-- message, negative message, out-of-bounds index) are rejected.
+example :
+    eqv35.isValid pp35 = true ∧
+      Equivocation.isValid pp35 { eqv35 with msg₂ := 0 } = false ∧
+      Equivocation.isValid pp35 { eqv35 with msg₂ := 5 } = false ∧
+      Equivocation.isValid pp35 { eqv35 with msg₁ := -1 } = false ∧
+      Equivocation.isValid pp35 { eqv35 with pos := 3 } = false := by
+  decide
+
+-- Root extraction from `eqv35` recovers a 5th root of `2` modulo `35`.
+example : extractRootMod 35 2 es35 0 0 1 eqv35.open₁ eqv35.open₂ ^ 5 ≡ 2 [MOD 35] :=
+  extractRootMod_pow_modEq_of_prime (C := 1) (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+
+/-- Non-vacuity witness: `PositionBinding` fails on the fixed small RSA key `desc35`. -/
+theorem not_positionBinding_desc35 :
+    ¬ PositionBinding (rsaVCSetup (fun _ => PMF.pure desc35) (fun _ => es35)) := by
+  refine not_positionBinding_of_knownOrder
+    (u := fun _ _ => 24) (Turing.MultiTapeTM.ComputableInPolyTime.const 24) ?_
+  refine Filter.Eventually.frequently (Filter.Eventually.of_forall fun n => ?_)
+  refine ⟨by decide, by decide, fun p hp => ?_⟩
+  obtain ⟨desc, hdesc, hmod, hcop⟩ := Cslib.Crypto.exists_of_mem_support_rsaGUOSetup hp
+  rw [PMF.mem_support_pure_iff] at hdesc
+  subst hdesc
+  rw [hmod] at hcop ⊢
+  refine ⟨by decide, ?_, by decide⟩
+  have htot : desc35.modulus.totient = 24 := by decide
+  exact htot ▸ Nat.ModEq.pow_totient hcop
+
+/-! ### Concrete finite-control bounds, thresholds, and refutations -/
+
+section ConcreteBounds
+
+open Cslib.Crypto Cslib.Probability.ControlTime
+open scoped NNReal
+
+-- Non-vacuous `< 1` operating regime at `k = 3`: `3 * (1 / 4) < 1`, whereas `ε = 1 / 3`
+-- makes the standard-RSA bound `3 * (1 / 3) = 1` vacuous while Strong RSA stays `1 / 3 < 1`.
+example :
+    ((es35.length : ℝ≥0) * (1 / 4 : ℝ≥0) < 1) ∧
+      ¬ ((es35.length : ℝ≥0) * (1 / 3 : ℝ≥0) < 1) ∧
+      ((1 / 3 : ℝ≥0) < 1) := by
+  have h1 : (es35.length : ℝ≥0) * (1 / 4 : ℝ≥0) < 1 := by
+    rw [rsaVCConcreteError_lt_one_iff]
+    right
+    norm_num [es35]
+  have h2 : ¬ ((es35.length : ℝ≥0) * (1 / 3 : ℝ≥0) < 1) := by
+    rw [rsaVCConcreteError_lt_one_iff]
+    norm_num [es35]
+  exact ⟨h1, h2, by norm_num⟩
+
+-- Finite-control `WithinPositionBindingControl` non-vacuity and lossless Strong-RSA transfer
+-- for a constant prime schedule `fun _ => es35`.
+example (setup : ℕ → PMF GUOParams) {εSRSA : ℕ → ControlProfile → ℝ≥0}
+    (hSRSA : Game.SuccWithin (strongRSAGame setup) WithinStrongRSAControl εSRSA) :
+    (∃ B : ControlProfile, Cslib.PolynomiallyBounded B.profile ∧
+        ∀ n, WithinPositionBindingControl n B trivialOneEquivocator) ∧
+      (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+        Game.SuccWithin (positionBindingGame (guoVCSetup setup (fun _ => es35)))
+          WithinPositionBindingControl fun n B =>
+            εSRSA n (keepPrepPostControlProfile kGlue sGlue c d B)) := by
+  have hpt : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ => es35)
+      Turing.MultiTapeTM.encUnary (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat) := by
+    fun_prop
+  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn isPPT_trivialOneEquivocator
+  exact ⟨⟨B, hB, hw⟩, succWithin_positionBindingGame_of_strongRSAControlWithin setup hpt hSRSA
+    (fun _ => by decide) (fun _ e he => by
+      simp only [es35, List.mem_cons, List.not_mem_nil, or_false] at he
+      rcases he with rfl | rfl | rfl <;> decide)⟩
+
+-- Exact `= 1` known-order break on fixed `(35, 2)` and concrete `WithinPositionBindingControl`
+-- refutation strictly below `1`.
+example :
+    Game.succProbability
+        (positionBindingGame (guoVCSetup (fun _ => PMF.pure ⟨35, 2⟩) (fun _ => es35))
+          (knownOrderEquivocator (fun _ _ => 24)) 0) = 1 ∧
+      ∃ B : ControlProfile, Cslib.PolynomiallyBounded B.profile ∧
+        (∀ m, WithinPositionBindingControl m B (knownOrderEquivocator (fun _ _ => 24))) ∧
+        ¬ Game.SuccWithin
+            (positionBindingGame (guoVCSetup (fun _ => PMF.pure ⟨35, 2⟩) (fun _ => es35)))
+            WithinPositionBindingControl (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  have h1 : Game.succProbability
+      (positionBindingGame (guoVCSetup (fun _ => PMF.pure ⟨35, 2⟩) (fun _ => es35))
+        (knownOrderEquivocator (fun _ _ => 24)) 0) = 1 := by
+    refine succProbability_positionBindingGame_knownOrderEquivocator_eq_one _ _ _ 0
+      (by decide) (by decide) fun p hp => ?_
+    rw [PMF.mem_support_pure_iff] at hp
+    subst hp
+    refine ⟨by decide, ?_, by decide⟩
+    decide
+  obtain ⟨B, hB, hw, href⟩ := not_positionBindingControlWithin_of_knownOrder
+    (u := fun _ _ => 24) (Turing.MultiTapeTM.ComputableInPolyTime.const 24)
+  exact ⟨h1, B, hB, hw, href _ (fun _ => es35) 0 ⟨35, 2⟩ (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by
+      simp only [PMF.pure_apply_self, ENNReal.toNNReal_one]
+      norm_num)⟩
+
+-- Blind `1`-guess `1 / 24` floor on `desc35` without knowing `φ(35) = 24`, refuting both
+-- `Game.SuccWithin` below `1 / 24` and asymptotic `PositionBinding`.
+example :
+    (1 / 24 : ℝ≥0) ≤
+        Game.succProbability
+          (positionBindingGame (rsaVCSetup (fun _ => PMF.pure desc35) (fun _ => es35))
+            trivialOneEquivocator 0) ∧
+      (∃ B : ControlProfile, Cslib.PolynomiallyBounded B.profile ∧
+        (∀ m, WithinPositionBindingControl m B trivialOneEquivocator) ∧
+        ¬ Game.SuccWithin
+            (positionBindingGame (rsaVCSetup (fun _ => PMF.pure desc35) (fun _ => es35)))
+            WithinPositionBindingControl (fun _ _ => (1 / 25 : ℝ≥0))) ∧
+      ¬ PositionBinding (rsaVCSetup (fun _ => PMF.pure desc35) (fun _ => es35)) := by
+  have htot : ∀ desc ∈ (fun _ : ℕ => PMF.pure desc35) 0 |>.support, desc.totient ≤ 24 := by
+    intro desc hdesc
+    rw [PMF.mem_support_pure_iff] at hdesc
+    subst hdesc
+    decide
+  have hfl : (1 / 24 : ℝ≥0) ≤ Game.succProbability
+      (positionBindingGame (rsaVCSetup (fun _ => PMF.pure desc35) (fun _ => es35))
+        trivialOneEquivocator 0) := by
+    have hge := succProbability_positionBindingGame_trivialOne_ge_of_totient_le
+      (fun _ => PMF.pure desc35) (fun _ => es35) 0 24 (by decide) (by decide) htot
+    simpa only [one_div, Nat.cast_ofNat] using hge
+  obtain ⟨B, hB, hw, href⟩ := not_positionBindingControlWithin_of_totient_le
+  have hasymp : ¬ PositionBinding (rsaVCSetup (fun _ => PMF.pure desc35) (fun _ => es35)) := by
+    refine not_positionBinding_of_nonnegl_totient_inv (M := fun _ => 24)
+      (Filter.Eventually.of_forall fun _ => ⟨by decide, by decide, fun desc hdesc => by
+        rw [PMF.mem_support_pure_iff] at hdesc
+        subst hdesc
+        decide⟩) fun hneg => ?_
+    obtain ⟨N, hN⟩ := Metric.tendsto_atTop.mp (hneg 1) (1 / 24 : ℝ) (by norm_num)
+    have hlt := hN (max N 1) (le_max_left _ _)
+    rw [NNReal.dist_eq, NNReal.coe_zero, sub_zero, abs_of_nonneg (NNReal.coe_nonneg _),
+      pow_one, NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_inv] at hlt
+    norm_num at hlt
+  exact ⟨hfl, ⟨B, hB, hw, href _ _ 0 24 (by decide) (by decide) htot (by norm_num)⟩, hasymp⟩
+
+-- Degenerate `eᵢ ≤ 1` boundary: both `[1]` and `[]` force exact `0` binding probability.
+example (setup : ℕ → PMF GUOParams) (A : PositionBindingAdversary) :
+    Game.succProbability (positionBindingGame (guoVCSetup setup (fun _ => [1])) A 0) = 0 ∧
+      Game.succProbability (positionBindingGame (guoVCSetup setup (fun _ => [])) A 0) = 0 :=
+  ⟨succProbability_positionBindingGame_eq_zero_of_exponents_le_one setup _ A 0 (by simp),
+    succProbability_positionBindingGame_eq_zero_of_exponents_le_one setup _ A 0 (by simp)⟩
+
+-- Standard-RSA (unit inversion) and Strong-RSA concrete transfers and asymptotic recovery for
+-- `es35`.
+example (gen : RSAGen) (setup : ℕ → PMF GUOParams)
+    {εRSA εSRSA : ℕ → ControlProfile → ℝ≥0}
+    (hUnit : Game.SuccWithin (rsaUnitInversionGame (rsaGenWithExponents gen (fun _ => es35)))
+      WithinRSAInversionControl εRSA)
+    (hnegUnit : ∀ B, Cslib.PolynomiallyBounded B.profile → Negligible fun n => εRSA n B)
+    (hSRSA : Game.SuccWithin (strongRSAGame setup) WithinStrongRSAControl εSRSA)
+    (hnegSRSA : ∀ B, Cslib.PolynomiallyBounded B.profile → Negligible fun n => εSRSA n B)
+    (hcop : ∀ n, ∀ desc ∈ (gen n).support, ∀ e ∈ es35, Nat.Coprime e desc.totient) :
+    (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+        Game.SuccWithin (positionBindingGame (rsaVCSetup gen (fun _ => es35)))
+          WithinPositionBindingControl fun n B =>
+            ((es35.length : ℝ≥0) * εRSA n (keepPrepPostControlProfile kGlue sGlue c d B))) ∧
+      PositionBinding (rsaVCSetup gen (fun _ => es35)) ∧
+      PositionBinding (guoVCSetup setup (fun _ => es35)) := by
+  have hpt : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ => es35)
+      Turing.MultiTapeTM.encUnary (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat) := by
+    fun_prop
+  have hnd : ∀ _ : ℕ, es35.Nodup := fun _ => by decide
+  have hpr : ∀ (_ : ℕ), ∀ e ∈ es35, e.Prime := fun _ e he => by
+    simp only [es35, List.mem_cons, List.not_mem_nil, or_false] at he
+    rcases he with rfl | rfl | rfl <;> decide
+  exact ⟨succWithin_positionBindingGame_of_rsaUnitControlWithin gen hpt hUnit hnd hpr hcop,
+    positionBinding_of_rsaUnitControlWithin hUnit hnegUnit hpt
+      (Filter.Eventually.of_forall fun n => ⟨hnd n, hpr n, hcop n⟩),
+    positionBinding_of_strongRSAControlWithin hSRSA hnegSRSA hpt
+      (Filter.Eventually.of_forall fun n => ⟨hnd n, hpr n⟩)⟩
+
+-- Standard-RSA (`rsaInversionGame`) asymptotic recovery on `es35` from finite-control bounds.
+example (gen : RSAGen) {εRSA' : ℕ → ControlProfile → ℝ≥0}
+    (hRSA : Game.SuccWithin (rsaInversionGame (rsaGenWithExponents gen (fun _ => es35)))
+      WithinRSAInversionControl εRSA')
+    (hnegRSA : ∀ B, Cslib.PolynomiallyBounded B.profile → Negligible fun n => εRSA' n B)
+    (hcop : ∀ n, ∀ desc ∈ (gen n).support, ∀ e ∈ es35, Nat.Coprime e desc.totient) :
+    PositionBinding (rsaVCSetup gen (fun _ => es35)) := by
+  have hpt : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ => es35)
+      Turing.MultiTapeTM.encUnary (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat) := by
+    fun_prop
+  have hnd : ∀ _ : ℕ, es35.Nodup := fun _ => by decide
+  have hpr : ∀ (_ : ℕ), ∀ e ∈ es35, e.Prime := fun _ e he => by
+    simp only [es35, List.mem_cons, List.not_mem_nil, or_false] at he
+    rcases he with rfl | rfl | rfl <;> decide
+  exact positionBinding_of_rsaControlWithin hRSA hnegRSA hpt
+    (Filter.Eventually.of_forall fun n => ⟨hnd n, hpr n, hcop n⟩)
+
+-- Per-adversary finite-control bounds (`rsaUnitInversionGame`, `rsaInversionGame`, `strongRSAGame`)
+-- for a uniform strict-PPT position-binding adversary on `es35`.
+example (gen : RSAGen) (setup : ℕ → PMF GUOParams)
+    {εRSA εRSA' εSRSA : ℕ → ControlProfile → ℝ≥0}
+    (hUnit : Game.SuccWithin (rsaUnitInversionGame (rsaGenWithExponents gen (fun _ => es35)))
+      WithinRSAInversionControl εRSA)
+    (hRSA : Game.SuccWithin (rsaInversionGame (rsaGenWithExponents gen (fun _ => es35)))
+      WithinRSAInversionControl εRSA')
+    (hSRSA : Game.SuccWithin (strongRSAGame setup) WithinStrongRSAControl εSRSA)
+    {A : PositionBindingAdversary} (hA : A.IsPPT) :
+    (∃ B, Cslib.PolynomiallyBounded B.profile ∧ ∀ n,
+        (∀ desc ∈ (gen n).support, ∀ e ∈ es35, Nat.Coprime e desc.totient) →
+          Game.succProbability (positionBindingGame (rsaVCSetup gen (fun _ => es35)) A n) ≤
+            (es35.length : ℝ≥0) * εRSA n B) ∧
+      (∃ B, Cslib.PolynomiallyBounded B.profile ∧ ∀ n,
+        (∀ desc ∈ (gen n).support, ∀ e ∈ es35, Nat.Coprime e desc.totient) →
+          Game.succProbability (positionBindingGame (rsaVCSetup gen (fun _ => es35)) A n) ≤
+            (es35.length : ℝ≥0) * εRSA' n B) ∧
+      (∃ B, Cslib.PolynomiallyBounded B.profile ∧ ∀ n,
+          Game.succProbability (positionBindingGame (guoVCSetup setup (fun _ => es35)) A n) ≤
+            εSRSA n B) := by
+  have hpt : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ => es35)
+      Turing.MultiTapeTM.encUnary (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat) := by
+    fun_prop
+  have hnd : es35.Nodup := by decide
+  have hpr : ∀ e ∈ es35, e.Prime := fun e he => by
+    simp only [es35, List.mem_cons, List.not_mem_nil, or_false] at he
+    rcases he with rfl | rfl | rfl <;> decide
+  obtain ⟨B₁, hB₁, hb₁⟩ :=
+    succProbability_positionBindingGame_le_of_rsaUnitControlWithin gen hpt hUnit hA
+  obtain ⟨B₂, hB₂, hb₂⟩ :=
+    succProbability_positionBindingGame_le_of_rsaControlWithin gen hpt hRSA hA
+  obtain ⟨B₃, hB₃, hb₃⟩ :=
+    succProbability_positionBindingGame_le_of_strongRSAControlWithin setup hpt hSRSA hA
+  exact ⟨⟨B₁, hB₁, fun n hcop => hb₁ n hnd hpr hcop⟩,
+    ⟨B₂, hB₂, fun n hcop => hb₂ n hnd hpr hcop⟩, ⟨B₃, hB₃, fun n => hb₃ n hnd hpr⟩⟩
+
+end ConcreteBounds
 
 end CslibFrontierTests.Crypto.CatalanoFioreVC
 

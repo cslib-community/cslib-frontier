@@ -740,22 +740,21 @@ private lemma totalDegree_eq_one_of_mem_cnfIneqs {m n : ℕ} {H : Fin m → Fins
           (Finsupp.single v₀ 1) ≠ 0 := by
       rw [Clause.toPoly_toIneq, AddMonoidAlgebra.coeff_sub_apply, coeff_one]
       have h0 : Finsupp.single v₀ 1 ≠ (0 : Fin n →₀ ℕ) := Finsupp.single_ne_zero.2 one_ne_zero
-      rw [ite_eq_right h0.symm, sub_zero, coeff_sum]
+      rw [ite_eq_right h0, sub_zero, coeff_sum]
       have hmem_fin : (v₀, !y v₀) ∈ (Clause.exclude (H e) y).toFinset :=
         List.mem_toFinset.2 (Clause.mem_exclude.2 ⟨hv₀, rfl⟩)
       rw [Finset.sum_eq_single (v₀, !y v₀)]
       · cases hy : y v₀ <;> simp only [Bool.not_false, Bool.not_true, Bool.cond_true,
           Bool.cond_false, coeff_X, AddMonoidAlgebra.coeff_sub_apply, coeff_one,
-              ite_eq_right h0.symm, ↓reduceIte,
-          zero_sub, ne_eq, one_ne_zero, neg_eq_zero, not_false_eq_true]
+          ite_eq_right h0, ↓reduceIte, zero_sub, ne_eq, one_ne_zero, neg_eq_zero,
+          not_false_eq_true]
       · intro l hl hne
         have hl' := Clause.mem_exclude.1 (List.mem_toFinset.1 hl)
         have hvne : l.1 ≠ v₀ := fun hv => hne (Prod.ext hv (hl'.2.trans (by rw [hv])))
         have hsing : Finsupp.single l.1 1 ≠ Finsupp.single v₀ 1 := fun hs =>
           hvne ((Finsupp.single_left_inj one_ne_zero).1 hs)
         cases l.2 <;> simp only [Bool.cond_false, Bool.cond_true, AddMonoidAlgebra.coeff_sub_apply,
-            coeff_one, coeff_X,
-          ite_eq_right h0.symm, ite_eq_right hsing, sub_zero]
+          coeff_one, coeff_X, ite_eq_right h0, ite_eq_right hsing.symm, sub_zero]
       · intro hnot; exact absurd hmem_fin hnot
     have hdeg := le_totalDegree (mem_support_iff.2 hcoeff)
     simpa only [Finsupp.sum_single_index] using hdeg
@@ -1222,12 +1221,13 @@ theorem exists_threeXOR_ns_pc_vs_sos_separation (n : ℕ) (hn : 2 ^ 48 ≤ n) :
       ¬ (xorCNF H b).Satisfiable ∧
       (¬ ∃ a : Fin n → Bool, (xorParitySystem H b).Holds a) ∧
       (∀ (R : Type u) [CommRing R] [CharP R 2],
-        NS.RefutableInDegree ((xorCNF H b).toBoolPolys R ++ boolAxioms (Fin n) R) 3 ∧
-        NS.RefutableInSize ((xorCNF H b).toBoolPolys R ++ boolAxioms (Fin n) R) (32 * (n + 1))) ∧
+        ∃ P, NS.IsProof ((xorCNF H b).toBoolPolys R ++ boolAxioms (Fin n) R) P 1 ∧
+          NS.degree ((xorCNF H b).toBoolPolys R ++ boolAxioms (Fin n) R) P ≤ 3 ∧
+          NS.size ((xorCNF H b).toBoolPolys R ++ boolAxioms (Fin n) R) P ≤ 32 * (n + 1)) ∧
       (∀ (R : Type u) [CommRing R] [Nontrivial R] [CharP R 2],
-        PC.RefutableInDegree ((xorCNF H b).toBoolPolys R ++ boolAxioms (Fin n) R) 3 ∧
-        PC.RefutableInSize ((xorCNF H b).toBoolPolys R ++ boolAxioms (Fin n) R)
-          ((32 * (n + 1)) ^ 2 + 4 * (32 * (n + 1)))) ∧
+        ∃ ls, PC.IsProof ((xorCNF H b).toBoolPolys R ++ boolAxioms (Fin n) R) ls ∧
+          1 ∈ ls ∧ PC.degree ls ≤ 3 ∧
+          PC.size ls ≤ (32 * (n + 1)) ^ 2 + 4 * (32 * (n + 1))) ∧
       (∀ (R : Type u) [CommRing R] [LinearOrder R] [IsStrictOrderedRing R],
         ¬ SOS.RefutableInDegree ((xorParitySystem H b).toPolys R) (n / 2 ^ 46)) ∧
       (∀ (R : Type u) [Field R] [LinearOrder R] [IsStrictOrderedRing R],
@@ -1242,11 +1242,11 @@ theorem exists_threeXOR_ns_pc_vs_sos_separation (n : ℕ) (hn : 2 ^ 48 ≤ n) :
     exact hunsat ⟨a, (eval_xorCNF_eq_true_iff H b a).1 ha⟩
   · intro R _ _
     obtain ⟨Q, hQ, hsz, hdeg⟩ := exists_ns_refutation_xorCNF_of_charP_two (R := R) hk hAT hbs
-    exact ⟨⟨Q, hQ, hdeg⟩, ⟨Q, hQ, hsz⟩⟩
+    exact ⟨Q, hQ, hdeg, hsz⟩
   · intro R _ _ _
     obtain ⟨Q, hQ, hsz, hdeg⟩ := exists_ns_refutation_xorCNF_of_charP_two (R := R) hk hAT hbs
     obtain ⟨ls, hls, h1, hls_sz, hls_deg⟩ := PC.exists_refutation_of_ns hQ hsz hdeg
-    exact ⟨⟨ls, hls, h1, hls_deg⟩, ⟨ls, hls, h1, hls_sz⟩⟩
+    exact ⟨ls, hls, h1, hls_deg, hls_sz⟩
   · intro R _ _ _
     have hr1 : 1 ≤ n / 2 ^ 44 := by omega
     have hd1 : 4 * (n / 2 ^ 46) ≤ n / 2 ^ 44 := by omega

@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.WordRAM.FourRussians.Expand
-import CslibFrontier.Computability.WordRAM.FourRussians.Table
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.DataStructure.WordRAM.FourRussians.PackedTable
 import CslibFrontier.Init
@@ -23,15 +22,13 @@ section WordRAMFourRussiansExpandSection
 
 Non-vacuous unit tests exercising `expandCode` macro expansion (`ExecBounded` with `y ≠ x`),
 `clearRangeCode` / `clearScratchCode` register zeroing with live-register preservation,
-`shiftAddr` / `memInsert` disjoint table insertion and concrete `DemonicGrow`, `expandRCode`,
-`RCode.IsShrinkFree`, and `ofProgramCode` execution.
+`shiftAddr` / `memInsert` disjoint table insertion, and `ofProgramCode` execution.
 -/
 
 
 namespace CslibFrontierTests.WordRAMFourRussiansExpand
 
 open Cslib.WordRAM
-open Cslib.WordRAM.Resizable
 open Cslib.WordRAM.FourRussians
 
 /-! ## `shiftAddr`, `memInsert`, and `clearScratchCode` -/
@@ -48,32 +45,6 @@ example :
   · decide
   · simpa [tab] using memInsert_tab tab mem (base := 4) (len := 8) (a := 5) (by omega) (by omega)
   · simpa [mem] using memInsert_shiftAddr 4 8 tab mem 4
-
-example :
-    let tabMem : ℕ → ℕ := fun a => a + 100
-    let mem : ℕ → ℕ := fun a => if a < 1 then 7 else 0
-    let mem' : ℕ → ℕ := memInsert 0 4 tabMem (fun a => if a = 1 then 42 else mem a)
-    ∃ mem₀, DemonicGrow 8 1 1 mem mem₀ ∧ memInsert 0 4 tabMem mem₀ = mem' ∧ mem₀ 1 = 42 := by
-  intro tabMem mem mem'
-  have hsa : shiftAddr 0 4 1 = 5 := by decide
-  have hgrow : DemonicGrow 8 (shiftAddr 0 4 1) 1 (memInsert 0 4 tabMem mem) mem' := by
-    rw [hsa]
-    refine ⟨fun a ha => ?_, fun a hlo hhi => ?_, fun a ha => ?_⟩
-    · by_cases hlt : a < 4
-      · simp [memInsert, mem', hlt]
-      · have ha' : a = 4 := by omega
-        subst ha'
-        simp [memInsert, mem', mem]
-    · have ha' : a = 5 := by omega
-      subst ha'
-      simp [memInsert, mem', Fits]
-    · have hne : a - 4 ≠ 1 := by omega
-      have hne0 : a - 4 ≠ 0 := by omega
-      simp [memInsert, mem', mem, show ¬a < 4 by omega, hne, hne0]
-  obtain ⟨mem₀, hg, heq⟩ := demonicGrow_memInsert (Nat.zero_le 1) hgrow
-  refine ⟨mem₀, hg, heq, ?_⟩
-  have h5 := congrFun heq 5
-  simpa [memInsert, mem'] using h5
 
 example :
     let x : Data 2 := ⟨![11, 22], fun _ => 0⟩
@@ -282,20 +253,6 @@ example :
   exact ⟨⟨y, hy.toExecWithin, hreg⟩, ⟨y2, hy2, hreg2⟩, ofProgramCode_not_readsWidth (by decide),
     ofProgramCode_not_readsWidth (by decide)⟩
 
-/-! ## Exposed `RCode.IsShrinkFree` and `expandRCode` -/
-
-example : RCode.IsShrinkFree (r := 2) (B := .standard) (.seq (.op (.const 0 1)) (.grow 1)) := by
-  simp [RCode.IsShrinkFree]
-
-example : ¬RCode.IsShrinkFree (r := 2) (B := .standard) (.seq (.op (.const 0 1)) .shrink) := by
-  simp [RCode.IsShrinkFree]
-
-example : expandRCode (B := .standard) (B' := .standard) (r := 2) (r' := 3)
-    (fun o => .op (o.rename (Fin.castAdd 1))) (Fin.castAdd 1)
-    (.seq (.op (.const 0 1)) (.grow 1)) =
-    .seq (.op (.const (Fin.castAdd 1 0) 1)) (.grow (Fin.castAdd 1 1)) :=
-  rfl
-
 end CslibFrontierTests.WordRAMFourRussiansExpand
 
 end WordRAMFourRussiansExpandSection
@@ -323,13 +280,20 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 private theorem bitPacked_write_read_straddling :
     let L : TableLayout := ⟨1, 8, 5, 7⟩
     let s : Memory.State := ⟨fun a => if a = 0 then 91 else if a = 9 then 42 else 0, 10⟩
+    wordOffset 5 7 1 = 0 ∧ bitOffset 5 7 1 = 5 ∧ lowWidth 5 7 1 = 2 ∧ highWidth 5 7 1 = 3 ∧
     Memory.FramedTriple 7 s
       (do
-        StorageBackend.bitPacked.writeProg ((L, 3), 19)
-        StorageBackend.bitPacked.lookupProg (L, 3))
+        StorageBackend.bitPacked.writeProg ((L, 1), 19)
+        StorageBackend.bitPacked.lookupProg (L, 1))
       6 (StorageBackend.bitPacked.region L)
-      fun r t => r = 19 ∧ t.frontier = 10 ∧ t.mem 0 = 91 ∧ t.mem 9 = 42 := by
+      fun r t =>
+        r = 19 ∧ t.frontier = 10 ∧
+          t.mem 1 = 96 ∧ t.mem 2 = 4 ∧ t.mem 3 = 0 ∧
+          t.mem 0 = 91 ∧ t.mem 9 = 42 ∧
+          StorageBackend.bitPacked.read L t.mem 0 = 0 ∧
+          StorageBackend.bitPacked.read L t.mem 2 = 0 := by
   intro L s
+  refine ⟨by decide, by decide, by decide, by decide, ?_⟩
   have hwf : Memory.WellFormed 7 s :=
     ⟨by decide, fun a => by dsimp only [Fits, s]; split_ifs <;> decide⟩
   have hok : L.Ok StorageBackend.bitPacked.toStorageOps s.frontier := by
@@ -337,22 +301,33 @@ private theorem bitPacked_write_read_straddling :
   rw [← show StorageBackend.bitPacked.writeCost + StorageBackend.bitPacked.lookupCost = 6 by
     simp [StorageBackend.bitPacked_writeCost, StorageBackend.bitPacked_lookupCost]]
   refine Memory.FramedTriple.bind_same
-    ((StorageBackend.bitPacked.triple_write (i := 3) (v := 19) hok (by decide) (by decide)
+    ((StorageBackend.bitPacked.triple_write (i := 1) (v := 19) hok (by decide) (by decide)
       hwf).mono le_rfl ?_)
   intro _ t₁ ⟨hfr₁, hwf₁, hmem₁⟩
   have hok₁ : L.Ok StorageBackend.bitPacked.toStorageOps t₁.frontier := hfr₁ ▸ hok
   refine ((StorageBackend.bitPacked.triple_lookup hok₁ (by decide)).frame_mono
     (Set.empty_subset _)).mono le_rfl fun r t₂ ⟨hr, ht₂⟩ => ?_
   subst ht₂
-  refine ⟨?_, hfr₁, ?_, ?_⟩
-  · rw [hr, hmem₁, StorageBackend.bitPacked.read_write_self (by decide) (by decide) (by decide)
-      (by decide)]
-  · rw [hmem₁, StorageBackend.bitPacked_write]
+  rw [StorageBackend.bitPacked_write] at hmem₁
+  refine ⟨?_, hfr₁, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hr, hmem₁, StorageBackend.bitPacked_read]
+    decide
+  · rw [hmem₁]
+    decide
+  · rw [hmem₁]
+    decide
+  · rw [hmem₁]
+    decide
+  · rw [hmem₁]
     exact writePacked_outside (N := 8) (by decide) s.mem (by decide) 19
       (by dsimp only [L]; omega)
-  · rw [hmem₁, StorageBackend.bitPacked_write]
+  · rw [hmem₁]
     refine writePacked_outside (N := 8) (by decide) s.mem (by decide) 19 ?_
     change ¬(1 ≤ 9 ∧ 9 < 1 + packedWords 8 5 7)
+    decide
+  · rw [hmem₁, StorageBackend.bitPacked_read]
+    decide
+  · rw [hmem₁, StorageBackend.bitPacked_read]
     decide
 
 private theorem zero_bit_layout_ok_exceeding_width :

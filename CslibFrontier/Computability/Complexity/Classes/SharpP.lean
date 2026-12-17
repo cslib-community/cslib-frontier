@@ -88,6 +88,7 @@ theorem mem_GapP {g : α → ℤ} :
 is the set of instances where some function in `#P` is nonzero. -/
 theorem mem_NP_iff_exists_SharpP {A : Set α} :
     A ∈ NP enc ↔ ∃ f ∈ SharpP enc, ∀ a, a ∈ A ↔ 0 < f a := by
+  rw [mem_NP]
   constructor
   · rintro ⟨p, V, hV, h⟩
     exact ⟨_, ⟨p, V, hV, fun _ => rfl⟩, fun a => (h a).trans acceptCount_pos_iff.symm⟩

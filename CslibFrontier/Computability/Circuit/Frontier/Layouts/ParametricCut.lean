@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Local
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.SwitchedLayout
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Lattice
-import Mathlib.Data.Fintype.Powerset
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -105,12 +102,14 @@ theorem ncard_edgeCut_inter_add_union_le [Finite E] (G : Multigraph V E) (A B : 
 
 /-- Parametric random-field Ising (`s`–`t` cut) energy
 `E_{α, t}(S) = |δ_G(S)| + α ∑_{v ∈ S} (y v - t)`. -/
-@[expose] noncomputable def rfimEnergy (G : Multigraph V E) (y : V → ℝ) (α t : ℝ)
+@[expose, nolint unusedArguments] noncomputable def rfimEnergy [Finite E]
+    (G : Multigraph V E) (y : V → ℝ) (α t : ℝ)
     (S : Finset V) : ℝ :=
   ((G.edgeCut (S : Set V)).ncard : ℝ) + α * ∑ v ∈ S, (y v - t)
 
 /-- `S` is a global minimizer of `rfimEnergy G y α t`. -/
-@[expose] def IsRFIMMinCut (G : Multigraph V E) (y : V → ℝ) (α t : ℝ) (S : Finset V) : Prop :=
+@[expose] def IsRFIMMinCut [Finite E] (G : Multigraph V E) (y : V → ℝ) (α t : ℝ)
+    (S : Finset V) : Prop :=
   ∀ T : Finset V, G.rfimEnergy y α t S ≤ G.rfimEnergy y α t T
 
 /-- Crossing inequality for `rfimEnergy` across two thresholds `t₁` and `t₂`:
@@ -174,14 +173,16 @@ theorem IsRFIMMinCut.union [DecidableEq V] [Finite E] {G : Multigraph V E} {y : 
   linarith [G.rfimEnergy_inter_add_union_le y α t A B, hA (A ∩ B), hB T]
 
 /-- Existence of a global minimizer of `rfimEnergy G y α t`. -/
-theorem exists_isRFIMMinCut [Finite V] (G : Multigraph V E) (y : V → ℝ) (α t : ℝ) :
+theorem exists_isRFIMMinCut [Finite V] [Finite E]
+    (G : Multigraph V E) (y : V → ℝ) (α t : ℝ) :
     ∃ S : Finset V, G.IsRFIMMinCut y α t S := by
   let _ := Fintype.ofFinite V
   exact Finite.exists_min (G.rfimEnergy y α t)
 
 /-- Canonical minimal minimizer `S_α(t)` of `rfimEnergy G y α t`: the intersection of all global
 minimizers. -/
-noncomputable def rfimMinCut [Finite V] (G : Multigraph V E) (y : V → ℝ) (α t : ℝ) : Finset V :=
+noncomputable def rfimMinCut [Finite V] [Finite E]
+    (G : Multigraph V E) (y : V → ℝ) (α t : ℝ) : Finset V :=
   open scoped Classical in
   letI := Fintype.ofFinite V
   (Finset.univ.filter (G.IsRFIMMinCut y α t)).inf id
@@ -206,7 +207,8 @@ theorem isRFIMMinCut_rfimMinCut [Finite V] [Finite E] (G : Multigraph V E) (y : 
     fun S hS => (Finset.mem_filter.mp hS).2
 
 /-- `rfimMinCut G y α t` is contained in every global minimizer at `(α, t)`. -/
-theorem rfimMinCut_subset [Finite V] {G : Multigraph V E} {y : V → ℝ} {α t : ℝ} {S : Finset V}
+theorem rfimMinCut_subset [Finite V] [Finite E]
+    {G : Multigraph V E} {y : V → ℝ} {α t : ℝ} {S : Finset V}
     (hS : G.IsRFIMMinCut y α t S) : G.rfimMinCut y α t ⊆ S := by
   classical
   unfold rfimMinCut
@@ -262,8 +264,8 @@ theorem IsMedianAt.eq_of_ncard_eq_three {G : Multigraph V E} {y : V → α} {v :
   have hp₁ := (ncard_sep_add_not (G.incidenceSet v) fun e => y (G.otherEnd v e) ≤ a).trans hv
   have hp₂ := (ncard_sep_add_not (G.incidenceSet v) fun e => b ≤ y (G.otherEnd v e)).trans hv
   simp only [not_le] at hp₁ hp₂
-  have := ha.1
-  have := hb.2
+  have := ha.2.1
+  have := hb.2.2
   have hdisj : Disjoint {e ∈ G.incidenceSet v | y (G.otherEnd v e) ≤ a}
       {e ∈ G.incidenceSet v | b ≤ y (G.otherEnd v e)} :=
     disjoint_left.mpr fun _ he₁ he₂ => (he₁.2.trans_lt hab).not_ge he₂.2
@@ -277,9 +279,9 @@ omit [Finite E] in
 /-- Canonical multiplicity-aware neighbor median `med₃(N(v))` at a degree-`3` vertex `v` (selected
 nonconstructively via `Classical.choose` from `exists_isMedianAt`, which is unique by
 `IsMedianAt.eq_of_ncard_eq_three`, and falling back to `y v` if `(G.incidenceSet v).ncard ≠ 3`). -/
-noncomputable def nbrMedian (G : Multigraph V E) (y : V → α) (v : V) : α := by
-  classical
-  exact if hv : (G.incidenceSet v).ncard = 3 then
+noncomputable def nbrMedian (G : Multigraph V E) (y : V → α) (v : V) : α :=
+  open scoped Classical in
+  if hv : (G.incidenceSet v).ncard = 3 then
     Classical.choose (G.exists_isMedianAt y hv)
   else y v
 
@@ -287,9 +289,14 @@ omit [Finite E] in
 /-- At any degree-`3` vertex, `nbrMedian` satisfies `IsMedianAt`. -/
 theorem isMedianAt_nbrMedian (G : Multigraph V E) (y : V → α) {v : V}
     (hv : (G.incidenceSet v).ncard = 3) : G.IsMedianAt y v (G.nbrMedian y v) := by
-  classical
-  rw [nbrMedian, dite_eq_left_of_eq_true (eq_true hv)]
+  rw [nbrMedian, dite_eq_left hv]
   exact Classical.choose_spec (G.exists_isMedianAt y hv)
+
+omit [Finite E] in
+/-- Away from degree `3`, `nbrMedian` falls back to `y v`. -/
+theorem nbrMedian_of_ncard_ne_three (G : Multigraph V E) (y : V → α) {v : V}
+    (hv : (G.incidenceSet v).ncard ≠ 3) : G.nbrMedian y v = y v := by
+  rw [nbrMedian, dite_eq_right hv]
 
 /-- Explicit formula for `nbrMedian` on any enumeration `{e₀, e₁, e₂}` of `G.incidenceSet v`. -/
 theorem nbrMedian_eq_median3 (G : Multigraph V E) (y : V → α) {v : V} {e₀ e₁ e₂ : E}

@@ -84,7 +84,7 @@ example : encInstance ⟨2, 2, sample⟩ ≠ encInstance ⟨2, 0, .leaf ![false,
 
 open Turing MultiTapeTM Reader in
 /-- **Tree Evaluation in small space**: `O((ℓ + H + 1) · log (ℓ + 2) + log (n + 2))`. -/
-example : ∃ t, ComputableInBigO (fun I : Instance => List.ofFn I.tree.eval) encInstance
+example : ∃ t, ComputableInO (fun I : Instance => List.ofFn I.tree.eval) encInstance
     encBits t fun I => spaceBound I.ell I.height + (encNat ((encInstance I).length + 1)).length :=
   computableInSpace_eval
 
@@ -136,7 +136,7 @@ example : spaceBound sampleNontrivial.val.ell sampleNontrivial.val.height +
 
 open Turing MultiTapeTM in
 /-- **Tree Evaluation in space `O(log n · log log n)`** on nontrivial instances. -/
-example : ∃ t, ComputableInBigO
+example : ∃ t, ComputableInO
     (fun I : NontrivialInstance => List.ofFn I.val.tree.eval) encNontrivialInstance encBits t
     fun I => (encNat (encNontrivialInstance I).length).length *
       (encNat (encNat (encNontrivialInstance I).length).length).length :=
@@ -170,16 +170,25 @@ example (tag : Fin 7) (n₁ n₂ : ℕ) (acc : List ℕ) :
         (tag, n₁, n₂, acc) :=
   rfl
 
+open Turing MultiTapeTM Reader in
+/-- `Reader.encRegs` preserves the right-nested 3-tuple wire layout `(r0, r1, r2)`. -/
+example (r0 r1 r2 : List ℕ) :
+    encRegs ⟨r0, r1, r2⟩ =
+      encProd (encList encNat) (encProd (encList encNat) (encList encNat)) (r0, r1, r2) :=
+  rfl
+
 open Turing MultiTapeTM Reader Iter in
 /-- `Reader.encTuple` preserves the grouped product wire layout
-`(((ell, height, p), regs), (stack, mode), (tag, n₁, n₂, acc))`. -/
-example (ell height p : ℕ) (regs : Regs) (stack : List Frame) (mode : Mode)
+`(((ell, height, p), (r0, r1, r2)), (stack, mode), (tag, n₁, n₂, acc))`. -/
+example (ell height p : ℕ) (r0 r1 r2 : List ℕ) (stack : List Frame) (mode : Mode)
     (tag : Fin 7) (n₁ n₂ : ℕ) (acc : List ℕ) :
-    encTuple ⟨ell, height, p, regs, stack, mode, ⟨tag, n₁, n₂, acc⟩⟩ =
-      encProd (encProd (encProd encNat (encProd encNat encNat)) encRegs)
+    encTuple ⟨ell, height, p, ⟨r0, r1, r2⟩, stack, mode, ⟨tag, n₁, n₂, acc⟩⟩ =
+      encProd
+        (encProd (encProd encNat (encProd encNat encNat))
+          (encProd (encList encNat) (encProd (encList encNat) (encList encNat))))
         (encProd (encProd (encList encFrame) encMode)
           (encProd (encFinEnum (Fin 7)) (encProd encNat (encProd encNat (encList encNat)))))
-        (((ell, height, p), regs), (stack, mode), (tag, n₁, n₂, acc)) :=
+        (((ell, height, p), (r0, r1, r2)), (stack, mode), (tag, n₁, n₂, acc)) :=
   rfl
 
 end CslibFrontierTests.TreeEval

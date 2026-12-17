@@ -278,7 +278,7 @@ private theorem isRealStable_det_diag_sub_add_rankOne {V ι κ : Type*} [Fintype
       ∑ i : ι, (MvPolynomial.C (c i) * MvPolynomial.X (k i) : MvPolynomial (Option κ) ℝ) •
         Matrix.vecMulVec (fun a => (MvPolynomial.C (u i a) : MvPolynomial (Option κ) ℝ))
           (fun a => (MvPolynomial.C (u i a) : MvPolynomial (Option κ) ℝ))
-    M.det.IsRealStable := by
+    Cslib.ForMathlib.MvPolynomial.IsRealStable M.det := by
   intro M
   refine Or.inr fun z hz hzero => ?_
   have hdet : (M.map (MvPolynomial.aeval z)).det = 0 := by
@@ -681,7 +681,7 @@ private lemma mixedPiter_isRealStable {V E : Type*} [Fintype V] [DecidableEq V]
     [Fintype E] [DecidableEq E] (d₀ : V → ℝ) (edge : E → Sym2 V)
     (eEquiv : Fin (Fintype.card E) ≃ E) (t : E → ℝ)
     (ht0 : ∀ e, 0 ≤ t e) (ht1 : ∀ e, t e ≤ 1) (k : ℕ) :
-    (mixedPiter d₀ edge eEquiv t k).IsRealStable := by
+    Cslib.ForMathlib.MvPolynomial.IsRealStable (mixedPiter d₀ edge eEquiv t k) := by
   induction k with
   | zero =>
     let idx_c : E × Bool → ℝ := fun p => if p.2 then t p.1 else 1 - t p.1
@@ -709,7 +709,7 @@ private lemma mixedPiter_isRealStable {V E : Type*} [Fintype V] [DecidableEq V]
       refine Finset.sum_congr rfl fun e _ => ?_
       simp only [ite_true, Bool.false_eq_true, ite_false, map_sub, map_one]
       ring
-    change (mixedBaseMat d₀ edge t).det.IsRealStable
+    change Cslib.ForMathlib.MvPolynomial.IsRealStable (mixedBaseMat d₀ edge t).det
     rw [hM₀_eq]
     exact isRealStable_det_diag_sub_add_rankOne d₀ idx_c hc_nn idx_u idx_k
   | succ j ih =>
@@ -1287,8 +1287,8 @@ private theorem sign_involution_eq_neg_one_pow {V : Type*} [Fintype V] [Decidabl
         exact hv₀_ne.symm
       let σ' : Equiv.Perm V := Equiv.swap v₀ u₀ * σ
       have hstep : ∀ v, v ≠ v₀ → v ≠ u₀ → σ' v = σ v := fun v h1 h2 =>
-        Equiv.swap_apply_of_ne_of_ne (fun heq => h2 (by rw [← hinv v, heq]))
-          (fun heq => h1 (by rw [← hinv v, heq, hinv v₀]))
+        Equiv.swap_apply_of_ne_of_ne
+          (fun heq => h2 (σ.injective (heq.trans (hinv v₀).symm))) (σ.injective.ne h1)
       have hinv' : ∀ v, σ' (σ' v) = v := fun v => by
         by_cases h1 : v = v₀
         · subst h1

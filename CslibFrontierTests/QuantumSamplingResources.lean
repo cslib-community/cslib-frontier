@@ -14,7 +14,7 @@ namespace CslibFrontierTests.QuantumSamplingResources
 open Cslib Cslib.Quantum Cslib.BitString Cslib.Complexity.QuantumContraction
 open Turing.MultiTapeTM
 
-private def repeatedH (n : ℕ) : List GateCode := List.replicate n (true, 0, [])
+private def repeatedH (n : ℕ) : List GateCode := List.replicate n ⟨true, 0, []⟩
 
 private theorem repeatedH_polyTime :
     ComputableInPolyTime repeatedH encUnary (encList encGateCode) := by
@@ -52,7 +52,7 @@ example (p : SeededInput repeatedH) :
   omega
 
 -- The resource theorem nevertheless charges the original n, uniformly over every n-bit seed.
-example : ∃ A e : ℕ, ComputableInO
+example : ∃ A e : ℕ, ComputableInOWithOutput
     (fun p : SeededInput repeatedH => decodeOutput (repeatedH p.input) [false] p.seed)
     (SeededInput.encoding encUnary repeatedH) encBits
     (fun p => 2 ^ (A * (p.input + 1) / Nat.sqrt (Nat.log 2 (p.input + 2))) *

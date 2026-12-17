@@ -127,16 +127,18 @@ theorem ComputableInPolyTimeWithOracle.computableInExpTimeWithOracle {A : Set (L
     (h : ComputableInPolyTimeWithOracle A f input output) :
     ComputableInExpTimeWithOracle A f input output :=
   let ⟨program, hcert, hf⟩ := h
-  ⟨program, hcert.isOracleExpTimeOn, hf⟩
+  ⟨program, hcert.isOraclePPTOn.isOracleExpTimeOn, hf⟩
 
 /-- **Exponential-time preparation, then polynomial time relative to `A`.** -/
 theorem ComputableInPolyTimeWithOracle.comp_computableInO {A : Set (List Bool)} {g : β → γ}
     {prepare : α → β} {input : α ↪ List Bool} {middle : β ↪ List Bool} {output : γ ↪ List Bool}
     {S : α → ℕ} {d : ℕ} (hg : ComputableInPolyTimeWithOracle A g middle output)
-    (hprepare : ComputableInO prepare input middle (fun a => 2 ^ (d * (input a).length)) S) :
+    (hprepare :
+      ComputableInOWithOutput prepare input middle (fun a => 2 ^ (d * (input a).length)) S) :
     ComputableInExpTimeWithOracle A (g ∘ prepare) input output :=
   let ⟨program, hcert, hg⟩ := hg
-  ⟨fun a => program (prepare a), hcert.preprocess_exp hprepare, fun a => hg (prepare a)⟩
+  ⟨fun a => program (prepare a), hcert.isOraclePPTOn.preprocess_exp hprepare,
+    fun a => hg (prepare a)⟩
 
 /-- The problems decidable in time `2 ^ O(n)` relative to the oracle language `A`, with respect to
 the encoding `enc` of instances: `Cslib.Complexity.E` with an oracle, defined like
@@ -169,7 +171,7 @@ relative to `A`. -/
 theorem preimage_mem_EWithOracle {A : Set (List Bool)} {enc : α ↪ List Bool}
     {middle : β ↪ List Bool} {M : Set β} {prepare : α → β} {S : α → ℕ} {d : ℕ}
     (hM : M ∈ PWithOracle A middle)
-    (hprepare : ComputableInO prepare enc middle (fun a => 2 ^ (d * (enc a).length)) S) :
+    (hprepare : ComputableInOWithOutput prepare enc middle (fun a => 2 ^ (d * (enc a).length)) S) :
     prepare ⁻¹' M ∈ EWithOracle A enc :=
   let ⟨g, hg, hM⟩ := hM
   ⟨g ∘ prepare, hg.comp_computableInO hprepare, fun a => hM (prepare a)⟩
@@ -178,21 +180,17 @@ theorem preimage_mem_EWithOracle {A : Set (List Bool)} {enc : α ↪ List Bool}
 theorem E_subset_EWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
     E enc ⊆ EWithOracle A enc := by
   intro L hL
-  obtain ⟨k, c₁, c₂, s, hL⟩ := mem_E_iff.mp hL
+  obtain ⟨k, c₁, c₂, hL⟩ := mem_E_iff.mp hL
   obtain ⟨f, hf, hfL⟩ := decidableInTimeAndSpace_iff.mp hL
-  have hO : ComputableInO f enc encBool (fun a => 2 ^ (k * (enc a).length))
-      (fun a => 2 ^ (k * (enc a).length) + s (enc a).length) := by
-    refine ⟨c₁ + c₂ + 1, hf.mono (fun a => ?_) (fun a => ?_), fun a => ?_⟩
-    · change c₁ * 2 ^ (k * (enc a).length) + c₂ ≤
-        (c₁ + c₂ + 1) * (2 ^ (k * (enc a).length) + 1)
+  have hO : ComputableInOWithOutput f enc encBool (fun a => 2 ^ (k * (enc a).length))
+      (fun a => 2 ^ (k * (enc a).length)) := by
+    have hle (a : α) : c₁ * 2 ^ (k * (enc a).length) + c₂ ≤
+        (c₁ + c₂ + 1) * (2 ^ (k * (enc a).length) + 1) := by
       rw [Nat.mul_add, Nat.mul_one]
       exact Nat.add_le_add (Nat.mul_le_mul_right _ (by omega)) (by omega)
-    · change s (enc a).length ≤
-        (c₁ + c₂ + 1) * (2 ^ (k * (enc a).length) + s (enc a).length + 1)
-      exact ((Nat.le_add_left _ _).trans (Nat.le_succ _)).trans
-        (Nat.le_mul_of_pos_left _ (by omega))
-    · simp only [encBool_apply, List.length_singleton]
-      exact Nat.one_le_iff_ne_zero.mpr (Nat.mul_ne_zero (by omega) (Nat.succ_ne_zero _))
+    refine ⟨c₁ + c₂ + 1, hf.mono hle hle, fun a => ?_⟩
+    simp only [encBool_apply, List.length_singleton]
+    exact Nat.one_le_iff_ne_zero.mpr (Nat.mul_ne_zero (by omega) (Nat.succ_ne_zero _))
   have h := preimage_mem_EWithOracle (A := A) (M := {b : Bool | b = true})
     (prepare := f) (P_subset_PWithOracle A encBool ⟨id, ComputableInPolyTime.id', fun _ =>
       Iff.rfl⟩) hO
@@ -245,7 +243,7 @@ open Complexity _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeP
 from `2 ^ O(n)` to `2 ^ poly(n)`. -/
 def IsOraclePolyExpTimeOn {Operation α β : Type} [DecidableEq Operation]
     (input : α ↪ List Bool) (output : β ↪ List Bool)
-    (program : α → WordOracleComp Operation β) : Prop :=
+    (program : α → FunctionOracleComp Operation β) : Prop :=
   Finite Operation ∧ ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
     (machine : Turing.MultiTapePTM k Bool Control Operation) (c d e : ℕ),
     ∀ a (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool)) s,
@@ -257,7 +255,7 @@ def IsOraclePolyExpTimeOn {Operation α β : Type} [DecidableEq Operation]
 time. -/
 theorem IsOracleExpTimeOn.isOraclePolyExpTimeOn {Operation α β : Type} [DecidableEq Operation]
     {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {program : α → WordOracleComp Operation β}
+    {program : α → FunctionOracleComp Operation β}
     (h : IsOracleExpTimeOn input output program) :
     IsOraclePolyExpTimeOn input output program := by
   obtain ⟨hops, k, Control, hfin, machine, c, d, hrun⟩ := h
@@ -400,7 +398,8 @@ theorem EXPWithOracle_subset_NEXPWithOracle (A : Set (List Bool)) (enc : α ↪ 
 to exponential length. -/
 theorem NPWithOracle_subset_NEXPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
     NPWithOracle A enc ⊆ NEXPWithOracle A enc := by
-  rintro L ⟨p, V, hV, hVer⟩
+  intro L hL
+  obtain ⟨p, V, hV, hVer⟩ := mem_NPWithOracle.1 hL
   let trim (aw : α × List Bool) : α × List Bool :=
     (aw.1, aw.2.take (p.eval (enc aw.1).length))
   have htrim : ComputableInPolyTime trim (encProd enc encBits) (encProd enc encBits) := by

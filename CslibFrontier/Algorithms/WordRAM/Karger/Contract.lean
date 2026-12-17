@@ -8,16 +8,14 @@ module
 -- upstream: candidate
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
-import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Foundations.Data.Nat.Div
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Karger.Contraction
 public import CslibFrontier.Computability.WordRAM.Heap
 public import CslibFrontier.Computability.WordRAM.Notation
 public import CslibFrontier.Computability.WordRAM.Randomized.Law
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
-import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Workspace-relocatable randomized contraction on the word RAM
@@ -190,6 +188,13 @@ theorem getElem_flattenMatrix {n : ℕ} (W : Fin n → Fin n → ℕ) (u v : Fin
   congr 1 <;> exact Fin.ext (by
     first | exact Nat.mul_add_div_of_lt _ v.isLt | exact Nat.mul_add_mod_of_lt v.isLt)
 
+theorem mem_flattenMatrix_iff {n : ℕ} {W : Fin n → Fin n → ℕ} {x : ℕ} :
+    x ∈ flattenMatrix W ↔ ∃ u v : Fin n, W u v = x := by
+  rw [flattenMatrix, List.mem_ofFn]
+  refine ⟨fun ⟨idx, h⟩ => ⟨_, _, h⟩, fun ⟨u, v, h⟩ => ?_⟩
+  refine ⟨⟨u.val * n + v.val, by nlinarith [u.isLt, v.isLt]⟩, ?_⟩
+  simpa only [flattenMatrix, List.getElem_ofFn] using (getElem_flattenMatrix W u v).trans h
+
 theorem mem_flattenMatrix_le_totalDoubledWeight {n : ℕ} (W : Fin n → Fin n → ℕ)
     {x : ℕ} (hx : x ∈ flattenMatrix W) :
     x ≤ totalDoubledWeight W := by
@@ -343,7 +348,9 @@ private theorem modifies_step_update {F : Finset ℕ} {m₁ m₂ : ℕ → ℕ} 
     Modifies F m₁ (Function.update m₂ a v) :=
   modifies_trans_subset h (modifies_update_of_mem ha m₂ v) Finset.Subset.rfl Finset.Subset.rfl
 
-private theorem update_matAddr_eq {wb str k : ℕ} (hstr : k ≤ str) (m : ℕ → ℕ)
+/-- Updating cell `(a, b)` of a row-major `k × k` matrix at base `wb` with stride `str ≥ k`
+preserves every other cell `(i, j)` in `[0..k) × [0..k)`. -/
+theorem update_matAddr_eq {wb str k : ℕ} (hstr : k ≤ str) (m : ℕ → ℕ)
     (a b i j : Fin k) (v : ℕ) :
     Function.update m (wb + a.val * str + b.val) v (wb + i.val * str + j.val) =
       if i = a ∧ j = b then v else m (wb + i.val * str + j.val) := by
@@ -492,18 +499,22 @@ private theorem degInnerLoop_exec {w wb db str k : ℕ} {W : Fin k → Fin k →
     exact ⟨by omega, by rw [hqval1, prefixSum_full]; rfl, hqmem⟩
 
 /-- `computeDegreesAndTotal` initializes `D[0..k)` and `totS` in `6 * k ^ 2 + 12 * k + 6`
-instructions while modifying only `Finset.Ico db (db + k)`. -/
+instructions while modifying only `Finset.Ico db (db + k)`, assuming the stride `str` fits in `w`
+bits (including at `k = 0`, where `wb + str * k = wb` does not bound `str`) and certifying
+`Fits w (y.regs stride)`. -/
 theorem computeDegreesAndTotal_exec {w wb db str k : ℕ} {W : Fin k → Fin k → ℕ} {x : Data 16}
     (hwBase : x.regs wBase = wb) (hdBase : x.regs dBase = db)
     (hstride : x.regs stride = str) (hactiveK : x.regs activeK = k)
     (hstr : k ≤ str) (hdisj : wb + str * k ≤ db ∨ db + k ≤ wb)
     (h1 : Fits w 1) (hwEnd : Fits w (wb + str * k)) (hdEnd : Fits w (db + k))
+    (hstrFit : Fits w str)
     (htot : Fits w (totalDoubledWeight W)) (hmat : HoldsMatrix x.mem wb str W) :
     ∃ y, ExecWithin w computeDegreesAndTotal x y (6 * k ^ 2 + 12 * k + 6) ∧
       HoldsWorkspace y.mem wb db str W ∧
       Modifies (Finset.Ico db (db + k)) x.mem y.mem ∧
       y.regs zero = 0 ∧ y.regs one = 1 ∧
       y.regs wBase = wb ∧ y.regs dBase = db ∧ y.regs stride = str ∧
+      Fits w (y.regs stride) ∧
       y.regs activeK = k ∧ y.regs targetT = x.regs targetT ∧
       y.regs totS = totalDoubledWeight W := by
   let P (u_val : ℕ) (y : Data 16) : Prop :=
@@ -530,16 +541,15 @@ theorem computeDegreesAndTotal_exec {w wb db str k : ℕ} {W : Fin k → Fin k �
         exact (update_matAddr_of_degAddr hstr hdisj m u i j _).trans (hymat i j)
       · simpa only [Data.set_mem, Data.write_mem, Data.havoc_mem, hqmem] using
           modifies_step_update hymod (degAddr_mem_Ico (db := db) u) (rowDeg W u)
-      · simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
+      · simp only [Data.set_mem, Data.write_mem, Data.havoc_mem, hqmem]
         obtain rfl | hne := eq_or_ne a u
         · exact Function.update_self _ _ _
         · have hau : a.val ≠ u_val := Fin.val_ne_of_ne hne
-          rw [Function.update_of_ne (by omega : db + a.val ≠ db + u_val), hqmem]
-          exact hydeg a (by omega)
+          update_simp using hydeg a (by omega)
     · rfl
   · intro _ _ _ ⟨hytot, hymat, hymod, hydeg⟩
     refine ⟨?_, ⟨hymat, fun a => hydeg a a.isLt⟩, hymod, hwBase, hdBase, hstride,
-      by rw [hytot, prefixSum_full]; rfl⟩
+      hstride.symm ▸ hstrFit, by rw [hytot, prefixSum_full]; rfl⟩
     ring_nf
     omega
 
@@ -980,7 +990,9 @@ theorem vScan_exec {w wb db str k r_val : ℕ} {W : Fin k → Fin k → ℕ}
 
 /-! #### Execution of `phaseADegrees`, `phaseAPtrs`, and `mergeLoop` -/
 
-/-- Deterministic execution of `phaseADegrees` updating `totS`, `W[u, v]`, `D[u]`, and `D[v]`. -/
+/-- Deterministic execution of `phaseADegrees` updating `totS`, `W[u, v]`, `D[u]`, and `D[v]`,
+requiring `Fits w (wb + u.val * str + v.val)` and certifying that the written matrix address
+`wb + u.val * str + v.val` fits in `w` bits. -/
 theorem phaseADegrees_exec {w wb db str m : ℕ}
     {W : Fin (m + 1) → Fin (m + 1) → ℕ} {u v : Fin (m + 1)} {x : Data 16}
     (hW : IsMultigraph W) (huv : u ≠ v)
@@ -991,10 +1003,12 @@ theorem phaseADegrees_exec {w wb db str m : ℕ}
     (huReg : x.regs uReg = u.val) (hvReg : x.regs vReg = v.val)
     (ha2 : x.regs addr2 = wb + u.val * str + v.val) (hv1 : x.regs val1 = W u v)
     (hstr : m + 1 ≤ str) (hdisj : wb + str * (m + 1) ≤ db ∨ db + (m + 1) ≤ wb)
+    (ha2Fit : Fits w (wb + u.val * str + v.val))
     (hdEnd : Fits w (db + (m + 1))) (htot : Fits w (totalDoubledWeight W))
     (hws : HoldsWorkspace x.mem wb db str W) :
     ∃ y, ExecWithin w phaseADegrees x y 12 ∧
       Modifies (workspaceFootprint wb db str (m + 1)) x.mem y.mem ∧
+      Fits w (wb + u.val * str + v.val) ∧
       (∀ i : Fin (m + 1), y.mem (db + i.val) = rowDeg (mergePair W u v) i) ∧
       (∀ i j : Fin (m + 1),
         y.mem (wb + i.val * str + j.val) = if i = u ∧ j = v then 0 else W i j) ∧
@@ -1022,7 +1036,7 @@ theorem phaseADegrees_exec {w wb db str m : ℕ}
   wram_exec * [phaseADegrees,
     h0, htotS, hv1, ha2, hdBase, huReg, hvReg, hdu_ne, hdv_ne, hdu_mem, hdv_mem,
     hS2_eq, hdu_new_eq]
-  refine ⟨?_, ?_, ?_,
+  refine ⟨?_, ha2Fit, ?_, ?_,
     by wram_simp [h0], by wram_simp [h1], by wram_simp [hwBase], by wram_simp [hdBase],
     by wram_simp [hstride], by wram_simp [hactiveK], by wram_simp, by wram_simp,
     by wram_simp [huReg], by wram_simp [hvReg]⟩
@@ -1035,11 +1049,11 @@ theorem phaseADegrees_exec {w wb db str m : ℕ}
     simp only [Data.set_mem, Data.write_mem]
     obtain rfl | hiv := eq_or_ne i v
     · simp [rowDeg_mergePair_v]
-    · rw [Function.update_of_ne (fun h => hiv (Fin.ext (by omega)))]
+    · update_simp
       obtain rfl | hiu := eq_or_ne i u
       · simp
-      · rw [Function.update_of_ne (fun h => hiu (Fin.ext (by omega))),
-          update_degAddr_of_matAddr hstr hdisj, hws.2 i, rowDeg_mergePair_other hW huv hiu hiv]
+      · update_simp [matAddr_ne_degAddr hstr hdisj]
+        rw [hws.2 i, rowDeg_mergePair_other hW huv hiu hiv]
   · intro i j
     simp only [Data.set_mem, Data.write_mem,
       update_matAddr_of_degAddr hstr hdisj, update_matAddr_eq hstr, hws.1 i j]
@@ -1212,15 +1226,7 @@ private theorem compactLoop_exec {w wb db str m t : ℕ}
       · simpa only [Data.set_mem, Data.write_mem, Data.havoc_mem,
           show c_val = c.castSucc.val from rfl, show i.val = i.castSucc.val from rfl,
           update_degAddr_of_matAddr hstr hdisj] using hydeg i
-      · have hne (a b : Fin (m + 1)) (ha : a.val < m) :
-            wb + m * str + c'.val ≠ wb + a.val * str + b.val := fun h =>
-          absurd (congrArg Fin.val (matAddr_inj hstr (i₁ := Fin.last m) (j₁ := c'.castSucc) h).1)
-            (by simp; omega)
-        simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
-        rw [show c_val = c.castSucc.val from rfl,
-          Function.update_of_ne (hne c.castSucc v hc_lt),
-          Function.update_of_ne (hne v c.castSucc hv_lt)]
-        exact hyrowm c'
+      · update_simp using hyrowm c'
       · simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
         change Function.update (Function.update mem
             (wb + (⟨v.val, hv_lt⟩ : Fin m).val * str + c.val) (W₁ (Fin.last m) c.castSucc))
@@ -1262,8 +1268,7 @@ private theorem compactPhase_exec {w wb db str m t : ℕ}
     rw [rowDeg_contractMatrix]; unfold embedCompact
     by_cases hiv : i.val = v.val
     · rw [hiv]; simp [W₁]
-    · rw [Function.update_of_ne (by omega : db + i.val ≠ db + v.val)]
-      simp only [hiv, ↓reduceIte]; exact hws1.2 i.castSucc
+    · update_simp using hws1.2 i.castSucc
   have hrowm : ∀ c : Fin m, Function.update x.mem (db + v.val) (rowDeg W₁ (Fin.last m))
       (wb + m * str + c.val) = W₁ (Fin.last m) c.castSucc := fun c => by
     simpa only [Fin.val_last, Fin.val_castSucc] using
@@ -1318,8 +1323,9 @@ theorem postRandStep_exec {w wb db str m t r_val : ℕ}
     hstr hwEnd hdEnd htot (hm1 ▸ hws.1))
     with y2 ⟨hm2, h2_0, h2_1, h2_wb, h2_db, h2_str, h2_k, h2_t, h2_tot, h2_u, h2_v, h2_a2, h2_v1⟩
   wram_call (phaseADegrees_exec hW huv h2_0 h2_1 h2_wb h2_db h2_str h2_k h2_tot h2_u h2_v
-    h2_a2 h2_v1 hstr hdisj hdEnd htot (hm2.trans hm1 ▸ hws))
-    with y3 ⟨hmod3, h3_deg, h3_mat, h3_0, h3_1, h3_wb, h3_db, h3_str, h3_k, h3_t, h3_tot,
+    h2_a2 h2_v1 hstr hdisj (hwEnd.of_le (matAddr_lt_end hstr u v).le) hdEnd htot
+    (hm2.trans hm1 ▸ hws))
+    with y3 ⟨hmod3, _, h3_deg, h3_mat, h3_0, h3_1, h3_wb, h3_db, h3_str, h3_k, h3_t, h3_tot,
       h3_u, h3_v⟩
   wram_call (phaseAPtrs_exec hW ⟨h3_0, h3_1, h3_wb, h3_db, h3_str, h3_k, by regs_frame⟩
       h3_u h3_v hstr hdisj hwEnd h3_deg h3_mat)
@@ -1552,7 +1558,7 @@ theorem contractDownTo_spec {n w wb db str k t : ℕ} {W₀ : Fin n → Fin n �
           ContractState w wb db str t t W' z.1) ∧
       (∀ B : Finset (Fin k),
         0 < minCut W₀ → IsNonTrivialCut B →
-        cutWeight W₀ (pullbackCut part B) = minCut W₀ →
+        ↑(cutWeight W₀ (pullbackCut part B)) = minCut W₀ →
         (((t * (t - 1) : ℕ) : ℝ≥0∞) / ((k * (k - 1) : ℕ) : ℝ≥0∞)) ≤
           m.eval.toOuterMeasure {z | SurvivalPost W₀ wb db str t (pullbackCut part B) z.1}) := by
   obtain ⟨m, hm, hq, hsup, hlaw⟩ := contractDownTo_law ht htk hC.multigraph hst
@@ -1586,9 +1592,9 @@ theorem contractDownTo_spec {n w wb db str k t : ℕ} {W₀ : Fin n → Fin n �
 non-trivial cut attaining `minCut W₀` stores `minCut W₀` in `y.mem (wb + 1)`. -/
 theorem survivalPost_two_mem_eq {n : ℕ} {W₀ : Fin n → Fin n → ℕ} {wb db str : ℕ}
     {C_star : Finset (Fin n)} {y : Data 16}
-    (hnt : IsNonTrivialCut C_star) (hmin : cutWeight W₀ C_star = minCut W₀)
+    (hnt : IsNonTrivialCut C_star) (hmin : ↑(cutWeight W₀ C_star) = minCut W₀)
     (hsurv : SurvivalPost W₀ wb db str 2 C_star y) :
-    y.mem (wb + 1) = minCut W₀ := by
+    ↑(y.mem (wb + 1)) = minCut W₀ := by
   obtain ⟨W', part', B', hC', hws', -, hpb'⟩ := hsurv
   have hB' : IsNonTrivialCut B' := isNonTrivialCut_of_pullbackCut part' (hpb' ▸ hnt)
   rw [show y.mem (wb + 1) = W' 0 1 by simpa using hws'.1 0 1,
@@ -1605,7 +1611,8 @@ def contractDownToAt {r : ℕ} (hr : 16 ≤ r) : Code .standard r :=
   contractDownTo.rename (Fin.castLE hr)
 
 /-- Specification of `computeDegreesAndTotalAt hr` on any `r`-register file (`16 ≤ r`), preserving
-all caller registers with index `≥ 16`. -/
+all caller registers with index `≥ 16` and certifying `Fits w` on the stride register (including at
+`k = 0`). -/
 theorem computeDegreesAndTotalAt_exec {r w wb db str k : ℕ} (hr : 16 ≤ r)
     {W : Fin k → Fin k → ℕ} {x : Data r}
     (hwBase : x.regs (Fin.castLE hr wBase) = wb)
@@ -1614,6 +1621,7 @@ theorem computeDegreesAndTotalAt_exec {r w wb db str k : ℕ} (hr : 16 ≤ r)
     (hactiveK : x.regs (Fin.castLE hr activeK) = k)
     (hstr : k ≤ str) (hdisj : wb + str * k ≤ db ∨ db + k ≤ wb)
     (h1 : Fits w 1) (hwEnd : Fits w (wb + str * k)) (hdEnd : Fits w (db + k))
+    (hstrFit : Fits w str)
     (htot : Fits w (totalDoubledWeight W)) (hmat : HoldsMatrix x.mem wb str W) :
     ∃ y : Data r, ExecWithin w (computeDegreesAndTotalAt hr) x y (6 * k ^ 2 + 12 * k + 6) ∧
       HoldsWorkspace y.mem wb db str W ∧
@@ -1621,15 +1629,17 @@ theorem computeDegreesAndTotalAt_exec {r w wb db str k : ℕ} (hr : 16 ≤ r)
       y.regs (Fin.castLE hr wBase) = wb ∧
       y.regs (Fin.castLE hr dBase) = db ∧
       y.regs (Fin.castLE hr stride) = str ∧
+      Fits w (y.regs (Fin.castLE hr stride)) ∧
       y.regs (Fin.castLE hr activeK) = k ∧
       y.regs (Fin.castLE hr targetT) = x.regs (Fin.castLE hr targetT) ∧
       y.regs (Fin.castLE hr totS) = totalDoubledWeight W ∧
       ∀ j : Fin r, 16 ≤ j.val → y.regs j = x.regs j := by
-  obtain ⟨y, hy, ⟨hws, hmod, _, _, hwb, hdb, hstr, hk, ht, htot⟩, hframe⟩ :=
+  obtain ⟨y, hy, ⟨hws, hmod, _, _, hwb, hdb, hstr, hstrFit', hk, ht, htot⟩, hframe⟩ :=
     ExecWithin.rename_post (Fin.castLE_injective hr)
       (computeDegreesAndTotal_exec (x := x.comap (Fin.castLE hr))
-        hwBase hdBase hstride hactiveK hstr hdisj h1 hwEnd hdEnd htot hmat)
-  refine ⟨y, hy, hws, hmod, hwb, hdb, hstr, hk, ht, htot, fun j hj => hframe j fun i hi => ?_⟩
+        hwBase hdBase hstride hactiveK hstr hdisj h1 hwEnd hdEnd hstrFit htot hmat)
+  refine ⟨y, hy, hws, hmod, hwb, hdb, hstr, hstrFit', hk, ht, htot,
+    fun j hj => hframe j fun i hi => ?_⟩
   have := congrArg Fin.val hi; change i.val = j.val at this; omega
 
 /-- `contractDownToAt hr` simulates `k - t` contractions of `Lean.Karger.spec` on any `r`-register
@@ -1669,7 +1679,7 @@ theorem contractDownToAt_spec {r n w wb db str k t : ℕ} (hr : 16 ≤ r)
           ContractState w wb db str t t W' (z.1.comap (Fin.castLE hr))) ∧
       (∀ B : Finset (Fin k),
         0 < minCut W₀ → IsNonTrivialCut B →
-        cutWeight W₀ (pullbackCut part B) = minCut W₀ →
+        ↑(cutWeight W₀ (pullbackCut part B)) = minCut W₀ →
         (((t * (t - 1) : ℕ) : ℝ≥0∞) / ((k * (k - 1) : ℕ) : ℝ≥0∞)) ≤
           m.eval.toOuterMeasure
             {z | SurvivalPost W₀ wb db str t (pullbackCut part B)

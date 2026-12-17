@@ -182,6 +182,34 @@ COMPACT_CSS_BLOCK = (
     ".dt{margin-top:2px;margin-left:4ex}\n"
     ".nl{overflow-wrap:break-word}.internal_nav .nl{text-indent:-2ex;padding-left:2ex}\n"
 )
+COMPACT_JS_MARKER = "// cslib-frontier:compact-docgen links"
+COMPACT_JS_BLOCK = (
+    f"\n{COMPACT_JS_MARKER}\n"
+    ";(() => {\n"
+    '  const gh = document.querySelector(".gh_nav_link a")?.getAttribute("href");\n'
+    "  if (gh) {\n"
+    '    for (const a of document.querySelectorAll(".gh_link a[data-l]")) {\n'
+    '      a.href = gh + "#" + a.dataset.l;\n'
+    "    }\n"
+    "  }\n"
+    '  for (const a of document.querySelectorAll("a[data-m]")) {\n'
+    f'    a.href = "{MATHLIB_DOCS_URL}" + a.dataset.m;\n'
+    "  }\n"
+    "})();\n"
+)
+JUMP_SRC_SCRIPT_RE = re.compile(
+    r'<script\b(?=[^>]*\btype=(?:"module"|module)(?=[\s/>]))'
+    r'(?=[^>]*\bsrc=(?:"[^"]*jump-src\.js"|[^\s"\'`<>=]*jump-src\.js)(?=[\s/>]))[^>]*>',
+    re.IGNORECASE,
+)
+GH_LINK_OPEN_RE = re.compile(
+    r'^<div\b[^>]*\bclass=(?:"gh_link"|gh_link)(?=[\s/>])',
+    re.IGNORECASE,
+)
+GH_NAV_LINK_RE = re.compile(
+    r'<p\s+class=(?:"gh_nav_link"|gh_nav_link)><a\s+href=(?:"([^"]*)"|([^\s>]+))>[^<]*</a></p>',
+    re.IGNORECASE,
+)
 DEP_BROKEN_LINK_RE = re.compile(
     r'<code><a href="([^"]+)">([^<]*\.lean)</a></code>'
     r'|<a href="([^"]+)">(<code>[^<]+</code>)</a>'
@@ -242,6 +270,24 @@ def require(condition, message):
 LOCKED_KEYS = ("type", "url", "rev", "subDir")
 
 
+def check_project_self(project, label, generator_name, toolchain=None):
+    """Check that a documentation project's manifest and generator tag match its own toolchain."""
+    project_toolchain = (ROOT / project / "lean-toolchain").read_text().strip()
+    if toolchain is not None:
+        require(project_toolchain == toolchain,
+                f"{label} toolchain differs from the library")
+    lockfile = f"{project}/lake-manifest.json"
+    manifest = json.loads((ROOT / lockfile).read_text())
+    packages = {p["name"].strip("«»"): p for p in manifest["packages"]}
+    config = tomllib.loads((ROOT / project / "lakefile.toml").read_text())
+    generator = next(p for p in config["require"] if p["name"] == generator_name)
+    require(generator["rev"] == project_toolchain.rsplit(":", 1)[-1],
+            f"{generator_name} tag must match the Lean version")
+    require(packages[generator_name]["inputRev"] == generator["rev"],
+            f"{label} lockfile has a stale {generator_name} tag")
+    return project_toolchain, packages
+
+
 def check_project(project, label, generator_name, root_packages, toolchain):
     """Check a documentation project that shares the library's toolchain and package checkouts."""
     lockfile = f"{project}/lake-manifest.json"
@@ -258,32 +304,43 @@ def check_project(project, label, generator_name, root_packages, toolchain):
                     f"{json.dumps(locked.get(key))} in {lockfile} but "
                     f"{json.dumps(package.get(key))} in lake-manifest.json; update {lockfile} "
                     f"to match the root pin")
-    require((ROOT / project / "lean-toolchain").read_text().strip() == toolchain,
-            f"{label} toolchain differs from the library")
-    config = tomllib.loads((ROOT / project / "lakefile.toml").read_text())
-    generator = next(p for p in config["require"] if p["name"] == generator_name)
-    require(generator["rev"] == toolchain.rsplit(":", 1)[-1],
-            f"{generator_name} tag must match the Lean version")
-    require(packages[generator_name]["inputRev"] == generator["rev"],
-            f"{label} lockfile has a stale {generator_name} tag")
-    return packages
+    _, checked = check_project_self(project, label, generator_name, toolchain=toolchain)
+    return checked
 
 
-def check_config():
+def check_config(*, allow_toolchain_lag=False):
     root_manifest = json.loads((ROOT / "lake-manifest.json").read_text())
     toolchain = (ROOT / "lean-toolchain").read_text().strip()
-    docs_packages = check_project("docbuild", "Documentation", "doc-gen4",
-                                  root_manifest["packages"], toolchain)
-    guide_packages = check_project("guide", "Guide", "verso", root_manifest["packages"], toolchain)
-    # Both projects check out their packages into the library's .lake/packages.
-    for name in sorted(docs_packages.keys() & guide_packages.keys()):
-        for key in LOCKED_KEYS:
-            require(docs_packages[name].get(key) == guide_packages[name].get(key),
-                    f"Guide and documentation lockfiles differ for {name}: {key}")
+    lagging = []
+    project_packages = {}
+    project_toolchains = {}
+    for project, label, generator_name in (
+        ("docbuild", "Documentation", "doc-gen4"),
+        ("guide", "Guide", "verso"),
+    ):
+        project_toolchain = (ROOT / project / "lean-toolchain").read_text().strip()
+        if allow_toolchain_lag and project_toolchain != toolchain:
+            project_toolchain, packages = check_project_self(project, label, generator_name)
+            lagging.append((project, generator_name, project_toolchain))
+        else:
+            packages = check_project(project, label, generator_name,
+                                     root_manifest["packages"], toolchain)
+        project_packages[project] = packages
+        project_toolchains[project] = project_toolchain
+    # Both projects check out their packages into the library's .lake/packages, so whenever they
+    # target the same toolchain their shared packages must agree.
+    if project_toolchains["docbuild"] == project_toolchains["guide"]:
+        docs_packages = project_packages["docbuild"]
+        guide_packages = project_packages["guide"]
+        for name in sorted(docs_packages.keys() & guide_packages.keys()):
+            for key in LOCKED_KEYS:
+                require(docs_packages[name].get(key) == guide_packages[name].get(key),
+                        f"Guide and documentation lockfiles differ for {name}: {key}")
     require((ROOT / "docbuild/docs/references.bib").read_bytes()
             == (ROOT / "references.bib").read_bytes(),
             "Documentation bibliography differs from references.bib")
     # scripts/check_hygiene.py checks the bibliography's keys.
+    return lagging
 
 
 def local_modules(names):
@@ -409,6 +466,8 @@ class _HTMLPageScanner(HTMLParser):
                         self.base_href = value
                 else:
                     self.hrefs.append(value)
+            elif key == "data-m" and tag == "a":
+                self.hrefs.append(MATHLIB_DOCS_URL + value)
             elif key == "src" and tag in ASSET_SRC_TAGS:
                 self.srcs.append(value)
             elif key == "action" and tag == "form":
@@ -871,6 +930,44 @@ def rewrite_external_dependency_links(docs, index, external_pages):
     return kept_pages
 
 
+def rewrite_guide_dependency_links(guide_dir, external_targets):
+    """Follow declarations that the published Mathlib documentation has moved to another page.
+
+    The guide links each dependency declaration to its module in the pinned Mathlib. The published
+    documentation follows Mathlib `master`, which can move the declaration to another module. A
+    link whose anchor that page lacks is pointed at the declaration's published page. Returns the
+    number of rewritten links.
+    """
+    pattern = re.compile(r'href="' + re.escape(MATHLIB_DOCS_URL) + r'([^"]*)"')
+    rewritten = 0
+
+    def replace(match):
+        nonlocal rewritten
+        path_part, query, fragment = split_href_target(html.unescape(match.group(1)))
+        norm = normalize_doc_relpath(unquote(path_part))
+        anchor = unquote(fragment) if fragment else None
+        if (
+            not anchor
+            or not is_external_doc_relpath(norm)
+            or (norm, anchor) in KERNEL_RECURSOR_ANCHORS
+            or anchor in external_targets["anchors"].get(norm, ())
+            or anchor not in external_targets["declarations"]
+        ):
+            return match.group(0)
+        target_norm, target_fragment = external_targets["declarations"][anchor]
+        rewritten += 1
+        query_suffix = f"?{query}" if query is not None else ""
+        target = f"{MATHLIB_DOCS_URL}{target_norm}{query_suffix}#{target_fragment}"
+        return f'href="{html.escape(target, quote=True)}"'
+
+    for page in sorted(guide_dir.rglob("*.html")):
+        text = page.read_text()
+        updated = pattern.sub(replace, text)
+        if updated != text:
+            page.write_text(updated)
+    return rewritten
+
+
 def remove_empty_parents(path, stop):
     parent = path.parent
     while parent != stop and parent.exists():
@@ -958,6 +1055,23 @@ def ensure_compact_css(docs):
     return True
 
 
+def ensure_compact_js(docs):
+    js_path = docs / "jump-src.js"
+    if not js_path.is_file():
+        return False
+    js = js_path.read_text()
+    if COMPACT_JS_MARKER not in js:
+        js_path.write_text(js.rstrip("\n") + COMPACT_JS_BLOCK)
+    return True
+
+
+def _format_compact_attr(name, val, next_char):
+    # Keep a self-closing slash separate from an unquoted attribute value.
+    if next_char != "/" and UNQUOTED_ATTR_VALUE_RE.fullmatch(val):
+        return f"{name}={val}"
+    return f'{name}="{val}"'
+
+
 def shorten_relative_attr(rel_page, attr, raw_val, page_dir=None):
     if not raw_val or raw_val.startswith(("https://", "http://", "#", "?", "/")):
         return None
@@ -1005,7 +1119,7 @@ def shorten_relative_attr(rel_page, attr, raw_val, page_dir=None):
 TAG_OR_SKIP_RE = re.compile(
     r'<!-- csf-shell-(?:head|bar) -->.*?<!-- /csf-shell-(?:head|bar) -->'
     r'|<!--.*?-->|<(?:script|style)\b[^>]*>.*?</(?:script|style)>'
-    r"""|(<[a-zA-Z](?:[^>"']|"[^"]*"|'[^']*')*>)""",
+    r"""|(</?[a-zA-Z](?:[^>"']|"[^"]*"|'[^']*')*>)""",
     re.IGNORECASE | re.DOTALL,
 )
 
@@ -1043,7 +1157,8 @@ def compact_docgen_spans(text):
     return "".join(out)
 
 
-def compact_docgen_page(rel_page, text, *, alias_classes=False, instances_for=None):
+def compact_docgen_page(rel_page, text, *, alias_classes=False, hydrate_links=False,
+                        instances_for=None):
     """Apply lossless, link-preserving HTML compaction to a generated doc-gen4 page."""
     updated = text
     if instances_for is not None and "instances-for-list-" in updated:
@@ -1070,23 +1185,50 @@ def compact_docgen_page(rel_page, text, *, alias_classes=False, instances_for=No
 
     page_dir = posixpath.dirname(rel_page)
     shorten_urls = effective_page_dir(rel_page, strip_non_markup(updated)) == page_dir
+    can_hydrate = hydrate_links and JUMP_SRC_SCRIPT_RE.search(updated) is not None
+    gh_prefix = None
+    if can_hydrate:
+        nav_match = GH_NAV_LINK_RE.search(updated)
+        if nav_match is not None:
+            raw_gh = nav_match.group(1) if nav_match.group(1) is not None else nav_match.group(2)
+            if raw_gh:
+                gh_prefix = (html.unescape(raw_gh) if "&" in raw_gh else raw_gh) + "#"
+    after_gh_link = False
 
     def rewrite_tag(match):
+        nonlocal after_gh_link
         tag = match.group(1)
         if tag is None:
             return match.group(0)
-        if shorten_urls and ('href="' in tag or 'src="' in tag):
+        in_gh_link = after_gh_link
+        if tag.startswith("</"):
+            after_gh_link = False
+            return tag
+        after_gh_link = bool(can_hydrate and GH_LINK_OPEN_RE.match(tag))
+        if (shorten_urls or can_hydrate) and ("href=" in tag or "src=" in tag):
+            is_anchor = tag[:2].lower() == "<a" and len(tag) > 2 and tag[2].isspace()
+
             def repl_attr(attr_match):
-                attr, val = attr_match.group(1), attr_match.group(2)
+                attr, quoted_val, unquoted_val = attr_match.group(1, 2, 3)
+                if attr is None:
+                    return attr_match.group(0)
+                val = quoted_val if quoted_val is not None else unquoted_val
                 if val is None:
                     return attr_match.group(0)
-                short = shorten_relative_attr(rel_page, attr, val, page_dir=page_dir)
-                if short is not None:
-                    val = short
-                # Keep a self-closing slash separate from the attribute value.
-                if tag[attr_match.end()] != "/" and UNQUOTED_ATTR_VALUE_RE.fullmatch(val):
-                    return f"{attr}={val}"
-                return f'{attr}="{val}"'
+                next_ch = tag[attr_match.end()]
+                if can_hydrate and is_anchor and attr.lower() == "href":
+                    unesc = html.unescape(val) if "&" in val else val
+                    if gh_prefix is not None and in_gh_link and unesc.startswith(gh_prefix):
+                        frag = html.escape(unesc[len(gh_prefix):], quote=True)
+                        return _format_compact_attr("data-l", frag, next_ch)
+                    if unesc.startswith(MATHLIB_DOCS_URL):
+                        suffix = html.escape(unesc[len(MATHLIB_DOCS_URL):], quote=True)
+                        return _format_compact_attr("data-m", suffix, next_ch)
+                if not shorten_urls or quoted_val is None:
+                    return attr_match.group(0)
+                short = shorten_relative_attr(rel_page, attr, quoted_val, page_dir=page_dir)
+                out_val = short if short is not None else quoted_val
+                return _format_compact_attr(attr, out_val, next_ch)
             tag = REL_URL_ATTR_RE.sub(repl_attr, tag)
         if alias_classes and 'class="' in tag:
             tag = COMPACT_CLASS_RE.sub(lambda m: COMPACT_CLASS_MAP[m.group(1)], tag)
@@ -1103,6 +1245,7 @@ def compact_docgen_site(docs, instances_for=None):
     if not docs.is_dir():
         return (0, 0, 0)
     alias_classes = ensure_compact_css(docs)
+    hydrate_links = ensure_compact_js(docs)
     bytes_before = 0
     bytes_after = 0
     compacted_pages = 0
@@ -1125,7 +1268,8 @@ def compact_docgen_site(docs, instances_for=None):
             continue
         raw_len = len(text.encode("utf-8"))
         updated = compact_docgen_page(
-            rel_page, text, alias_classes=alias_classes, instances_for=instances_for,
+            rel_page, text, alias_classes=alias_classes,
+            hydrate_links=hydrate_links, instances_for=instances_for,
         )
         bytes_before += raw_len
         if updated != text:
@@ -1155,6 +1299,12 @@ def trim_output():
     if kept_pages:
         print(f"Kept {len(kept_pages)} dependency pages that the published Mathlib "
               f"documentation lacks: {', '.join(sorted(kept_pages))}")
+
+    guide_dir = ROOT / "guide/.lake/build/site/html-multi"
+    if guide_dir.is_dir():
+        moved = rewrite_guide_dependency_links(guide_dir, load_external_targets(docs))
+        if moved:
+            print(f"Pointed {moved} guide links at moved Mathlib declarations.")
 
     for rel_page in sorted(pruned_pages - kept_pages):
         page = docs / rel_page
@@ -1707,6 +1857,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config-only", action="store_true",
                         help="check pins before invoking Lake; do not require built documentation")
+    parser.add_argument(
+        "--allow-toolchain-lag", action="store_true",
+        help="with --config-only, emit a warning instead of failing when docbuild/guide "
+             "lean-toolchain lags the root lean-toolchain (for bump/next while release-day tags "
+             "are pending)",
+    )
     parser.add_argument("--prepare-cache", action="store_true",
                         help="prune non-marker files and obsolete local modules before doc build")
     parser.add_argument("--discard-corrupt", action="store_true",
@@ -1734,15 +1890,30 @@ def main():
         parser.error("--base, --ref, --path, and --github require --pr-chatter")
     if args.ref and not args.base:
         parser.error("--ref requires --base")
+    if args.allow_toolchain_lag and not args.config_only:
+        parser.error("--allow-toolchain-lag requires --config-only")
     try:
         if args.pr_chatter:
             report_pr_chatter(
                 base=args.base, ref=args.ref, paths=args.path, github=args.github,
             )
             return
-        check_config()
+        if args.allow_toolchain_lag:
+            lagging = check_config(allow_toolchain_lag=True)
+        else:
+            check_config()
+            lagging = []
         if args.config_only:
-            print("Documentation configuration is consistent.")
+            if lagging:
+                root_tc = (ROOT / "lean-toolchain").read_text().strip()
+                details = ", ".join(f"{proj} ({gen} at {tc})" for proj, gen, tc in lagging)
+                msg = (
+                    f"Root lean-toolchain is {root_tc}, while {details} still lag "
+                    "(pending upstream generator tags)."
+                )
+                print(f"::warning title=Documentation pins lagging::{_escape_github(msg)}")
+            else:
+                print("Documentation configuration is consistent.")
         elif args.prepare_cache:
             prepare_cache(discard_corrupt=args.discard_corrupt)
         elif args.checkpoint_cache:

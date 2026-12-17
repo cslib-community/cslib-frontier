@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Rectifier.Basic
 public import CslibFrontier.Foundations.Combinatorics.BrownMatrix
-import Mathlib.Data.Fintype.Sum
+import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import Mathlib.NumberTheory.LSeries.PrimesInAP
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -384,13 +384,9 @@ theorem orDepthComplexity_three_compl_twoRectMatrix_le [Fintype α] (A : Matrix 
         congr 1
         ring
 
-private theorem two_mul_choose_two (x : ℕ) : 2 * x.choose 2 = x * (x - 1) := by
-  rw [Nat.choose_two_right]
-  exact Nat.mul_div_cancel' (Nat.even_mul_pred_self x).two_dvd
-
 private theorem sq_le_three_mul_choose_two {m : ℕ} (hm : 3 ≤ m) : m ^ 2 ≤ 3 * m.choose 2 := by
   obtain ⟨t, rfl⟩ : ∃ t, m = 3 + t := ⟨m - 3, by omega⟩
-  have h2 := two_mul_choose_two (3 + t)
+  have h2 := Nat.two_mul_choose_two (3 + t)
   rw [show 3 + t - 1 = 2 + t by omega] at h2
   nlinarith
 
@@ -413,13 +409,16 @@ theorem orDepthComplexity_three_compl_twoRectMatrix_le_seven_mul [Fintype α]
 theorem pow_four_boolMatrixWeight_le_eight_mul_orComplexity_twoRectMatrix [Fintype α]
     {A : Matrix α α Bool} {k : ℕ} (hA : IsRectangleFreeMatrix A k)
     (hdense : 4 * Fintype.card α ^ 3 ≤ boolMatrixWeight A ^ 2) :
-    boolMatrixWeight A ^ 4 ≤ 8 * (k * Fintype.card α) ^ 4 * orComplexity (twoRectMatrix A) := by
-  have hB : boolMatrixWeight (twoRectMatrix A) ≤
-      ((k - 1).choose 2) ^ 2 * orComplexity (twoRectMatrix A) := by
+    (boolMatrixWeight A ^ 4 : ℕ) ≤
+      (8 * (k * Fintype.card α) ^ 4 : ℕ) * orComplexity (twoRectMatrix A) := by
+  obtain ⟨_, C, hC, hs⟩ := exists_computes_size_eq_orComplexity (twoRectMatrix A)
+  rw [← hs, ← Nat.cast_mul]
+  refine Nat.cast_le.mpr ?_
+  have hB : boolMatrixWeight (twoRectMatrix A) ≤ ((k - 1).choose 2) ^ 2 * C.size := by
     simpa only [Nat.add_sub_cancel] using
-      boolMatrixWeight_le_sq_pred_mul_orComplexity hA.twoRectMatrix
+      hC.boolMatrixWeight_le_sq_pred_mul_size hA.twoRectMatrix
   have hch2 : 2 * (k - 1).choose 2 ≤ k ^ 2 := by
-    rw [two_mul_choose_two]
+    rw [Nat.two_mul_choose_two]
     calc (k - 1) * (k - 1 - 1) ≤ (k - 1) * (k - 1) :=
           Nat.mul_le_mul_left _ (Nat.sub_le _ 1)
       _ ≤ k * k := Nat.mul_le_mul (Nat.sub_le k 1) (Nat.sub_le k 1)
@@ -431,12 +430,11 @@ theorem pow_four_boolMatrixWeight_le_eight_mul_orComplexity_twoRectMatrix [Finty
   calc boolMatrixWeight A ^ 4
       ≤ 32 * Fintype.card α ^ 4 * boolMatrixWeight (twoRectMatrix A) :=
         pow_four_boolMatrixWeight_le_mul_boolMatrixWeight_twoRectMatrix A hdense
-    _ ≤ 32 * Fintype.card α ^ 4 * (((k - 1).choose 2) ^ 2 * orComplexity (twoRectMatrix A)) :=
+    _ ≤ 32 * Fintype.card α ^ 4 * (((k - 1).choose 2) ^ 2 * C.size) :=
         Nat.mul_le_mul_left _ hB
-    _ = 8 * (4 * ((k - 1).choose 2) ^ 2) * Fintype.card α ^ 4 *
-          orComplexity (twoRectMatrix A) := by ring
-    _ ≤ 8 * k ^ 4 * Fintype.card α ^ 4 * orComplexity (twoRectMatrix A) := by gcongr
-    _ = 8 * (k * Fintype.card α) ^ 4 * orComplexity (twoRectMatrix A) := by ring
+    _ = 8 * (4 * ((k - 1).choose 2) ^ 2) * Fintype.card α ^ 4 * C.size := by ring
+    _ ≤ 8 * k ^ 4 * Fintype.card α ^ 4 * C.size := by gcongr
+    _ = 8 * (k * Fintype.card α) ^ 4 * C.size := by ring
 
 /-- **Sergeev's explicit complement-separation matrix**
 `C = (twoRectMatrix (brownMatrix p)).map (! ·)` of dimension `C(p ^ 3, 2) × C(p ^ 3, 2)`
@@ -477,9 +475,9 @@ theorem orDepthComplexity_three_sergeevComplementMatrix_le (hp : p % 4 = 3) :
 pp. 1–2): for prime `p ≡ 3 (mod 4)`,
 `orComplexity (sergeevComplementMatrix p) ≤ 7 * C(p ^ 3, 2)`. -/
 theorem orComplexity_sergeevComplementMatrix_le (hp : p % 4 = 3) :
-    orComplexity (sergeevComplementMatrix p) ≤ 7 * (p ^ 3).choose 2 :=
-  Nat.cast_le.mp ((orComplexity_le_orDepthComplexity 3 _).trans
-    (orDepthComplexity_three_sergeevComplementMatrix_le hp))
+    orComplexity (sergeevComplementMatrix p) ≤ (7 * (p ^ 3).choose 2 : ℕ) :=
+  (orComplexity_le_orDepthComplexity 3 _).trans
+    (orDepthComplexity_three_sergeevComplementMatrix_le hp)
 
 /-- **Sergeev's Theorem 1(ii), `2`-freeness of the complement** ([Sergeev2014ORComplement], p. 2):
 for prime `p ≡ 3 (mod 4)`, `(sergeevComplementMatrix p).map (! ·)` is `2`-rectangle-free. -/
@@ -503,10 +501,11 @@ pp. 1–3): for every prime `p ≡ 3 (mod 4)` and `n = C(p ^ 3, 2)`,
 `n ^ 4 ≤ 2 ^ 23 * orComplexity ((sergeevComplementMatrix p).map (! ·)) ^ 3`. -/
 theorem choose_pow_four_le_mul_orComplexity_compl_sergeevComplementMatrix_pow_three
     (hp : p % 4 = 3) :
-    ((p ^ 3).choose 2) ^ 4 ≤
-      2 ^ 23 * orComplexity ((sergeevComplementMatrix p).map (! ·)) ^ 3 := by
+    (((p ^ 3).choose 2) ^ 4 : ℕ) ≤
+      (2 ^ 23 : ℕ) * orComplexity ((sergeevComplementMatrix p).map (! ·)) ^ 3 := by
   rw [orComplexity_compl_sergeevComplementMatrix_eq_boolMatrixWeight hp,
-    map_not_sergeevComplementMatrix]
+    map_not_sergeevComplementMatrix, ← Nat.cast_pow, ← Nat.cast_mul]
+  refine Nat.cast_le.mpr ?_
   set B_wt := boolMatrixWeight (twoRectMatrix (brownMatrix p))
   by_cases hp3 : p = 3
   · subst hp3
@@ -556,7 +555,7 @@ theorem choose_pow_four_le_mul_orComplexity_compl_sergeevComplementMatrix_pow_th
         _ ≤ 16 * (32 * B_wt) := Nat.mul_le_mul_left 16 h32
         _ = 512 * B_wt := by ring
     have h2n_le : 2 * ((7 + t) ^ 3).choose 2 ≤ (7 + t) ^ 6 := by
-      rw [two_mul_choose_two]
+      rw [Nat.two_mul_choose_two]
       exact (Nat.mul_le_mul_left _ (Nat.sub_le _ 1)).trans_eq (by ring)
     have h16n4 : 16 * (((7 + t) ^ 3).choose 2) ^ 4 ≤ 2 ^ 27 * B_wt ^ 3 := by
       calc 16 * (((7 + t) ^ 3).choose 2) ^ 4
@@ -577,10 +576,10 @@ theorem exists_gt_sergeev_or_complement_separation (N : ℕ) :
     ∃ (n : ℕ) (C : Matrix (Fin n) (Fin n) Bool),
       N < n ∧
       orDepthComplexity 3 C ≤ (7 * n : ℕ) ∧
-      orComplexity C ≤ 7 * n ∧
+      orComplexity C ≤ (7 * n : ℕ) ∧
       IsRectangleFreeMatrix (C.map (! ·)) 2 ∧
       orComplexity (C.map (! ·)) = boolMatrixWeight (C.map (! ·)) ∧
-      n ^ 4 ≤ 2 ^ 23 * orComplexity (C.map (! ·)) ^ 3 := by
+      (n ^ 4 : ℕ) ≤ (2 ^ 23 : ℕ) * orComplexity (C.map (! ·)) ^ 3 := by
   obtain ⟨p, hp_gt, hp_prime, hp_mod⟩ :=
     Nat.forall_exists_prime_gt_and_modEq (N + 3) (q := 4) (a := 3) (by decide) (by decide)
   have : Fact p.Prime := ⟨hp_prime⟩
@@ -595,7 +594,7 @@ theorem exists_gt_sergeev_or_complement_separation (N : ℕ) :
     rfl
   have hn_gt : N < n := by
     have hp3 : p ≤ p ^ 3 := Nat.le_self_pow (by norm_num) p
-    have h2n : 2 * n = p ^ 3 * (p ^ 3 - 1) := two_mul_choose_two (p ^ 3)
+    have h2n : 2 * n = p ^ 3 * (p ^ 3 - 1) := Nat.two_mul_choose_two (p ^ 3)
     have := Nat.mul_le_mul_left (p ^ 3) (show 2 ≤ p ^ 3 - 1 by omega)
     omega
   refine ⟨n, C, hn_gt, ?_, ?_, ?_, ?_, ?_⟩

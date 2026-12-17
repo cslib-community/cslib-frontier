@@ -141,6 +141,25 @@ no note). Checking them, together with the other per-type requirements, belongs 
 validation of #10799 milestone 2, which turns a reading into a model of the electrical behaviour
 at a buffer's pin (an IBIS model describes that behaviour only, never the internal logic).
 
+## Implementation notes
+
+The reader is organized as a sequence of pure stages over `List Char`, returning `Except String`
+so that kernel reduction via `decide_parse` (defined in `CslibFrontier.Tactic.DecideParse`) can
+certify readings of concrete `.ibs` texts directly:
+
+1. **Line lexing (`lex`)**: strips comments using the active comment character (initially `|`),
+   handles `[Comment Char]` directives inline so subsequent lines use the updated delimiter, and
+   splits remaining lines into keyword lines (`Item.kw`) and word rows (`Item.row`).
+2. **Block and section grouping (`group`, `untilEnd`, `sectionize`)**: attaches rows to their
+   preceding keyword (`Block`), checks that `[End]` terminates the file with no trailing text, and
+   groups blocks under `[Component]` and `[Model]` headers.
+3. **Typed section readers (`readComponent`, `readModel`, `readBlocks`)**: validate allowed
+   sub-keywords and subparameter rows, record notes for explicitly ignored items, and parse corner,
+   table, ramp, waveform, package, and pin records.
+
+Keyword names are compared via `normKw` (case-insensitive, with `_` equivalent to space), whereas
+subparameter names, model types, and user identifiers are compared exactly.
+
 ## Main definitions
 
 * `Cslib.Electrical.Ibis.IbisFile`, `Cslib.Electrical.Ibis.Component`,
@@ -631,12 +650,15 @@ def lex : Char → Bool → Bool → List (List Char) → Except String (List It
   | cc, seen, ended, l :: ls =>
     match bracket? l with
     | some (n, r) =>
+      -- Handle `[Comment Char]` inline because it updates `cc` for subsequent lines.
       if normKw n == "comment char".toList then
-        if !seen then .error "[Comment Char] before [IBIS Ver]" else
-        if ended then .error "text after [End]" else do
-        let c ← commentCharArg cc r
-        lex c seen ended ls
+        if !seen then .error "[Comment Char] before [IBIS Ver]"
+        else if ended then .error "text after [End]"
+        else do
+          let c ← commentCharArg cc r
+          lex c seen ended ls
       else do
+        -- Strip any inline comment after the keyword brackets before splitting arguments.
         let r' ← match bracket? (stripComment cc l) with
           | some (_, r') => .ok r'
           | none => .error "malformed keyword line"
@@ -644,13 +666,14 @@ def lex : Char → Bool → Bool → List (List Char) → Except String (List It
         let is ← lex cc true (ended || k == .end_) ls
         pure (.kw k (words r') :: is)
     | none =>
+      -- Non-keyword line: reject unclosed `[` at column 1, drop blanks, emit rows.
       let l' := stripComment cc l
-      if l'.head? == some '[' then .error "malformed keyword line" else
-      match words l' with
-      | [] => lex cc seen ended ls
-      | ws => do
-        let is ← lex cc seen ended ls
-        pure (.row ws :: is)
+      if l'.head? == some '[' then .error "malformed keyword line"
+      else match words l' with
+        | [] => lex cc seen ended ls
+        | ws => do
+          let is ← lex cc seen ended ls
+          pure (.row ws :: is)
 
 /-- A keyword with its arguments and its rows. -/
 structure Block where
@@ -822,17 +845,20 @@ whether the model type needs `[Voltage Range]` or `[Ramp]` (§6.1) is not checke
 the validation of #10799 milestone 2 (see the module documentation). -/
 def readModel (args : List (List Char)) (rows : List (List (List Char))) (bs : List Block) :
     Except String (Model × List String) := do
+  -- Validate the `[Model]` header, allowed sub-blocks, and ignored subparameter rows.
   let name ← match args with
     | [n] => pure n
     | _ => throw "[Model] takes one name"
   checkBlocks bs (fun k => k.isModelData || k.isModelNote || k.isText) "in a [Model]"
   let rn ← rowNotes ["Model_type", "C_comp"] modelIgnoredRows rows
+  -- Parse required subparameters (`Model_type`, `C_comp`).
   let mt ← match ← needRow "Model_type" rows with
     | [t] => match ModelType.ofName? t with
       | some mt => pure mt
       | none => throw ("unsupported Model_type: " ++ String.ofList t)
     | _ => throw "malformed Model_type"
   let cc ← corners (← needRow "C_comp" rows)
+  -- Parse optional single-occurrence sub-blocks and all waveform tables.
   let vr ← (← once .voltageRange bs).mapM voltageRange
   let pd ← (← once .pulldown bs).mapM table
   let pu ← (← once .pullup bs).mapM table

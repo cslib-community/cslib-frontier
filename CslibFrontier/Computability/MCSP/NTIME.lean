@@ -190,7 +190,7 @@ private theorem mem_yesSet_iff (s₁ : ℕ → ℕ) (x : List Bool) :
 /-- A polynomial-time function is computable within a fixed power of its input length. -/
 private theorem inO_of_polyTime {α β : Type} {f : α → β} {encIn : α ↪ List Bool}
     {encOut : β ↪ List Bool} (h : ComputableInPolyTime f encIn encOut) :
-    ∃ d, ComputableInO f encIn encOut (fun a => ((encIn a).length + 1) ^ d)
+    ∃ d, ComputableInOWithOutput f encIn encOut (fun a => ((encIn a).length + 1) ^ d)
       (fun a => ((encIn a).length + 1) ^ d) :=
   let ⟨d, _, h⟩ := h.exists_degree
   ⟨d, h.inO⟩
@@ -227,9 +227,9 @@ private def stateBound (q : State × List Bool) : ℕ :=
     2 * Nat.size (q.1.next + q.2.length) + 5
 
 /-- **The stream of the verifier**, within `|x| · stateBound^d` steps. -/
-private theorem run_inO : ∃ d, ComputableInO run (encProd encState encBits) encState
+private theorem run_inO : ∃ d, ComputableInOWithOutput run (encProd encState encBits) encState
     (fun q => (q.2.length + 1) * (stateBound q + 1) ^ d) (fun q => (stateBound q + 1) ^ d) := by
-  obtain ⟨d, h⟩ := ComputableInO.foldl_bits_pair_of_polyTime polyTime_step stateBound
+  obtain ⟨d, h⟩ := ComputableInOWithOutput.foldl_bits_pair_of_polyTime polyTime_step stateBound
     (fun q i hi => by
       rw [foldl_step]
       have := Nat.size_le_size (show q.1.next + (q.2.take i).length ≤ q.1.next + q.2.length by
@@ -289,9 +289,9 @@ theorem exists_yesSet_mem_NTIME_polylog {s₁ : ℕ → ℕ}
     obtain ⟨dR, hR⟩ := run_inO
     obtain ⟨dF, hF⟩ := inO_of_polyTime polyTime_final
     obtain ⟨c, e, hc⟩ := phi_le hs₁
-    have hlen := ComputableInO.lengthNat
-    have hfst := ComputableInO.fst encBits encBits
-    have hsnd := ComputableInO.snd encBits encBits
+    have hlen := ComputableInOWithOutput.lengthNat
+    have hfst := ComputableInOWithOutput.fst encBits encBits
+    have hsnd := ComputableInOWithOutput.snd encBits encBits
     have hℓ := hG.comp hlen
     have hV := hF.comp (hR.comp ((hI.comp ((hlen.comp hfst).prod hsnd)).prod hfst))
     have hset : (yesSet s₁ : Set (List Bool)) =
@@ -312,31 +312,29 @@ theorem exists_yesSet_mem_NTIME_polylog {s₁ : ℕ → ℕ}
     set m := Nat.log 2 N
     set S := s₁ m
     set L := certLength m S
-    set E := dG + dI + dR + dF + 1 with hE
+    set E := dG + dI + dR + dF + 1
     have hX : phi s₁ N = 4 * m + 4 * S + 2 * L + 2 * Nat.size N + 8 := rfl
-    set Y := phi s₁ N ^ E with hYdef
+    set Y := phi s₁ N ^ E
     have hX1 : 1 ≤ phi s₁ N := by rw [hX]; omega
     have hpow : ∀ d, d ≤ E → ∀ u, u ≤ phi s₁ N → u ^ d ≤ Y := fun d hd u hu =>
       (Nat.pow_le_pow_left hu d).trans (Nat.pow_le_pow_right hX1 hd)
-    have h2 := hpow dG (by omega) (Nat.size N + 1) (by rw [hX]; omega)
-    have h3 := hpow dI (by omega) (2 * Nat.size N + 1 + L + 1) (by rw [hX]; omega)
-    have h4 := hpow dR (by omega) (2 * m + 2 * S + 2 * L + 2 * Nat.size N + 5 + 1)
-      (by rw [hX]; omega)
-    have h5 := hpow dF (by omega) (2 * m + 2 * S + 2 * L + 2 * Nat.size N + 5 + 1)
-      (by rw [hX]; omega)
-    have hL : L ≤ Y :=
-      (show L ≤ phi s₁ N by rw [hX]; omega).trans (Nat.le_self_pow (by omega) _)
-    have hY1 : 1 ≤ Y := Nat.one_le_pow _ _ hX1
-    have hY : Y ≤ c ^ E * (Nat.size N + 1) ^ (e * E) :=
-      calc Y ≤ (c * (Nat.size N + 1) ^ e) ^ E := Nat.pow_le_pow_left (hc N) E
-        _ = c ^ E * (Nat.size N + 1) ^ (e * E) := by rw [mul_pow, ← pow_mul]
-    have e4 := Nat.mul_le_mul_left (N + 1) h4
-    have hP1 : N + 1 ≤ (N + 1) * Y := Nat.le_mul_of_pos_right _ hY1
-    have hP2 : Y ≤ (N + 1) * Y := Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-    have hP3 := Nat.mul_le_mul_left (N + 1) hY
-    set Z := (Nat.size N + 1) ^ (e * E)
-    have hZ : (N + 1) * (c ^ E * Z) ≤ (c ^ E + 1) * ((N + 1) * Z) := by nlinarith
-    nlinarith [e4, hP1, hP2, hP3, hZ, h2, h3, h5, hL]
+    have := hpow dG (by omega) (Nat.size N + 1) (by rw [hX]; omega)
+    have := hpow dI (by omega) (2 * Nat.size N + 1 + L + 1) (by rw [hX]; omega)
+    have := Nat.mul_le_mul_left (N + 1)
+      (hpow dR (by omega) (2 * m + 2 * S + 2 * L + 2 * Nat.size N + 5 + 1) (by rw [hX]; omega))
+    have := hpow dF (by omega) (2 * m + 2 * S + 2 * L + 2 * Nat.size N + 5 + 1) (by rw [hX]; omega)
+    have : L ≤ Y :=
+      (show L ≤ phi s₁ N by rw [hX]; omega).trans (Nat.le_self_pow (Nat.succ_ne_zero _) _)
+    have : N + 1 ≤ (N + 1) * Y := Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ hX1)
+    have : Y ≤ (N + 1) * Y := Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
+    have : (N + 1) * Y ≤ (N + 1) * (c ^ E * (Nat.size N + 1) ^ (e * E)) :=
+      Nat.mul_le_mul_left (N + 1) <|
+        (Nat.pow_le_pow_left (hc N) E).trans_eq (by rw [mul_pow, ← pow_mul])
+    have : (N + 1) * (c ^ E * (Nat.size N + 1) ^ (e * E)) ≤
+        (c ^ E + 1) * ((N + 1) * (Nat.size N + 1) ^ (e * E)) :=
+      Nat.mul_left_comm (N + 1) (c ^ E) _ ▸ Nat.mul_le_mul_right _ (Nat.le_succ _)
+    rw [Nat.mul_assoc 100]
+    omega
   have hsz : ∀ n, Nat.size n + 1 ≤ 2 * (Nat.log 2 n + 1) := fun n => by
     have := Nat.size_le_log_two_add_one n
     omega

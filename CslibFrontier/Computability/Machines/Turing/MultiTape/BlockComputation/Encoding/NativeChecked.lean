@@ -24,7 +24,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.Encoding.NativeChecked
 
-open Cslib Cslib.BitString MultiTapeTM ComputableInSpace QueryReplay
+open Cslib Cslib.BitString MultiTapeTM ComputableInSpaceWithOutput QueryReplay
 
 variable {k s : ℕ} {Q : Type} [Finite Q]
 
@@ -34,12 +34,14 @@ Rejected and FAIL labels return `none`; no default view is silently fed to the t
     Option (RawResult k Q) :=
   let decoded := NativeDecode.parse e p
   let raw := decoded.getD (none, fun _ => 0, .empty, fun _ => [])
-  if NativeEncode.serialize e (p.1, true, raw) = p.2 then decoded else none
+  if NativeEncode.serialize e ⟨p.1, true, raw⟩ = p.2 then decoded else none
 
+open scoped NativeEncode in
 /-- Exact validation uses native linear space in the actual input word and binary width.
 Equality uses its existing independent linear workspace bound, not its quadratic time bound. -/
 theorem parse_inSpace (e : Q ≃ Fin s) :
-    ComputableInSpace (parse (k := k) e) NativeDecode.encArgs (encSilentOption encRawResult)
+    ComputableInSpaceWithOutput (parse (k := k) e) NativeDecode.encArgs
+      (encSilentOption encRawResult)
       (fun p => (NativeDecode.encArgs p).length) := by
   have := NativeDecode.parse_inSpace (k := k) e
   have := NativeEncode.serialize_bits_inSpace (k := k) e
@@ -49,7 +51,7 @@ omit [Finite Q] in
 private theorem valid_of_parse_some (e : Q ≃ Fin s) (b : ℕ) [NeZero b]
     (bits : BitString (width k s b)) (raw : RawResult k Q)
     (h : NativeDecode.parse e (b, List.ofFn bits) = some raw) :
-    NativeEncode.valid (b, true, raw) = true := by
+    NativeEncode.valid ⟨b, true, raw⟩ = true := by
   simp only [NativeDecode.parse, NeZero.ne b, List.length_ofFn, ne_eq,
     not_true_eq_false, or_self, ↓reduceIte] at h
   split at h
@@ -79,12 +81,12 @@ theorem parse_ofFn (e : Q ≃ Fin s) (b : ℕ) [NeZero b]
       simpa only [hp, Option.map_some] using hdecoded.symm
     have hv := valid_of_parse_some e b bits raw hp
     have hs := NativeEncode.serialize_some e raw hv
-    have heq : (NativeEncode.serialize e (b, true, raw) = List.ofFn bits) ↔
+    have heq : (NativeEncode.serialize e ⟨b, true, raw⟩ = List.ofFn bits) ↔
         ∀ i, encode e (some (raw.toView b)) i = bits i := by
       rw [hs, List.ofFn_inj]
       exact funext_iff
     simp only [parse, hp, Option.getD_some, decodeChecked, hd]
-    by_cases hc : NativeEncode.serialize e (b, true, raw) = List.ofFn bits
+    by_cases hc : NativeEncode.serialize e ⟨b, true, raw⟩ = List.ofFn bits
     · simp [hc, heq.mp hc]
     · have hx : ¬ ∀ i, encode e (some (raw.toView b)) i = bits i :=
         fun h => hc (heq.mpr h)

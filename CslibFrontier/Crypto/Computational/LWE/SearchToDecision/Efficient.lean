@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Interactive.Security.Repeat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
@@ -29,6 +29,7 @@ import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product.Reindex
+import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -54,22 +55,20 @@ uniform strict-PPT word reduction `reduceSearchToDecisionWord` using approximate
 
 ## Main definitions
 
-* `Cslib.Crypto.PrimeLWE.PrimeDecisionLWE`: asymptotic prime-modulus decision-LWE computational
-  indistinguishability notion (`ComputationallyIndistinguishable` on encoded real vs. uniform
-  ensembles).
-* `Cslib.Crypto.PrimeLWE.PrimeSearchLWE`: uniform-secret negligible-success search-LWE assumption,
-  novel to this library relative to `[Regev2009]` Section 2 (`LWE_{p,χ}`, p. 15).
-* `Cslib.Crypto.PrimeLWE.decodeZModRows`, `Cslib.Crypto.PrimeLWE.encodeNatRows`,
-  `Cslib.Crypto.PrimeLWE.unflattenRows`, `Cslib.Crypto.PrimeLWE.shiftRerandomizeRows`,
-  `Cslib.Crypto.PrimeLWE.argmaxGuess`: computable residue-matrix codecs and argmax selection.
+* `Cslib.Crypto.PrimeLWE.unflattenRows`, `Cslib.Crypto.PrimeLWE.shiftRerandomizeRows`,
+  `Cslib.Crypto.PrimeLWE.argmaxGuess`: computable residue-matrix transforms and argmax selection.
 * `Cslib.Crypto.PrimeLWE.reduceSearchToDecisionWord`: computable search-to-decision reduction
   using `ProbComp.sampleModNat`.
+* `Cslib.Crypto.PrimeLWE.searchAmpTrials`, `Cslib.Crypto.PrimeLWE.searchAmpWidth`: canonical
+  amplification trial count and sampling bit-width schedules.
 
 ## Main results
 
 * `Cslib.Crypto.PrimeLWE.isPPTOn_reduceSearchToDecisionWord`,
   `Cslib.Crypto.PrimeLWE.isPPT_reduceSearchToDecisionWord`: uniform strict PPT certificates.
 * `Cslib.Crypto.PrimeLWE.searchToDecisionWord`: concrete search success bound with TV error.
+* `Cslib.Crypto.PrimeLWE.fortyThreeEightieths_le_searchGame_reduceSearchToDecisionWord`:
+  amplified concrete `43 / 80` search success bound under inverse-advantage schedules.
 * `Cslib.Crypto.PrimeLWE.primeDecisionLWE_of_primeSearchLWE`: unregistered asymptotic average-case
   step after `[Regev2009]` Lemma 4.2 (p. 31) under `PrimeSearchLWE`.
 
@@ -79,7 +78,7 @@ uniform strict-PPT word reduction `reduceSearchToDecisionWord` using approximate
   (May 2, 2009 author PDF, `https://cims.nyu.edu/~regev/papers/qcrypto.pdf`), Section 2 (p. 15)
   and Lemma 4.2 (p. 31). `primeDecisionLWE_of_primeSearchLWE` is framed as an unregistered
   average-case step after Lemma 4.2 (no `CslibFrontierResults/` registration is claimed; the
-  worst-case search Lemma 4.2 remains open):
+  worst-case search Lemma 4.2 remains open, tracked in #1213):
   1. **Uniform secret and average-case distinguisher:** Regev's Lemma 4.2 takes an all-secret
      distinguisher with gap exponentially close to `1` (obtained from an average-case
      distinguisher via Lemma 4.1 on a non-negligible fraction of good secrets) and concludes a
@@ -108,61 +107,7 @@ namespace Cslib.Crypto.PrimeLWE
 open Probability Turing.MultiTapeTM Filter
 open scoped ENNReal NNReal
 
-/-! ### Asymptotic prime-modulus LWE definitions -/
-
-/-- Asymptotic prime-modulus decision LWE ([Regev2009], Section 2, p. 15; Section 4, Lemma 4.1,
-p. 30): the encoded real and uniform matrix ensembles are computationally indistinguishable against
-uniform strict PPT distinguishers. -/
-@[expose]
-def PrimeDecisionLWE (n m q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))]
-    (noise : (κ : ℕ) → PMF (ZMod (q κ))) : Prop :=
-  ComputationallyIndistinguishable (realEnsemble n m q noise) (uniformEnsemble n m q)
-
-/-- Asymptotic prime-modulus search LWE at sample schedule `m`, novel to this library relative to
-`[Regev2009]` Section 2 (`A_{s,χ}` and `LWE_{p,χ}`, p. 15, May 2, 2009 author PDF).
-
-Deviations from Regev's definition:
-1. Draws the secret `s` uniformly at random from `Fin (n κ) → ZMod (q κ)` instead of quantifying
-   over every `s ∈ ℤ_p^n`;
-2. Requires every solver's success probability to be `Negligible` rather than ruling out algorithms
-   succeeding with probability exponentially close to `1`;
-3. Fixes prime modulus `q κ` (`Fact (Nat.Prime (q κ))`), sample count `m κ` (so a single-schedule
-   instance only constrains solvers receiving `m κ` samples, whereas Regev's solver draws
-   polynomially many samples as needed), arbitrary noise law `noise κ`, and uniform classical
-   strict PPT solvers (`IsPPT encBits`).
-
-Relation and plausibility: at a single schedule `m`, `PrimeSearchLWE n m q noise` only rules out
-uniform strict PPT solvers using `m κ` samples (with negligible success on a uniform secret), and is
-meaningful only when `m κ`, `n κ`, `q κ`, and `noise κ` make secret recovery nondegenerate (for
-example, `m κ = 0` holds whenever `n κ` grows even for zero noise, since without samples a uniform
-secret is guessed with probability `q κ ^ (-n κ)` while zero-noise `LWE_{p,χ}` is broken by
-Gaussian elimination). Quantified over all unary polynomial-time sample schedules `M` (as assumed by
-`primeDecisionLWE_of_primeSearchLWE`), the family is stronger than Regev's uniform-PPT §2 definition
-for well-posed parameter and noise regimes: it rules out every uniform strict PPT solver using
-polynomially many samples with non-negligible success, while random self-reducibility over `s` and
-success amplification for the converse are standard in lattice cryptography and not proved in this
-library; it is plausible for standard nondegenerate prime-modulus LWE regimes (such as discrete
-Gaussian noise with prime `2 ≤ q ≤ poly(n)` `[Regev2009]`). -/
-@[expose]
-def PrimeSearchLWE (n m q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))]
-    (noise : (κ : ℕ) → PMF (ZMod (q κ))) : Prop :=
-  ∀ adversary : ℕ → List Bool → ProbComp (List Bool),
-    IsPPT encBits adversary →
-      Negligible fun κ =>
-        Game.succProbability (searchGame (n κ) (m κ) (q κ) (noise κ) (adversary κ))
-
-/-! ### Computable residue-matrix codecs, trial transforms, and argmax -/
-
-/-- Decode a framed binary matrix word into rows of residues reduced modulo `q`. -/
-@[expose]
-def decodeZModRows (q : ℕ) (word : List Bool) : List (List ℕ) :=
-  (frames word).map fun r => (frames r).map fun w => (decodeIntBin w % (q : ℤ)).toNat
-
-/-- Encode rows of canonical residue naturals using the same binary-integer framing as
-`encMatrix`. -/
-@[expose]
-def encodeNatRows (rows : List (List ℕ)) : List Bool :=
-  encList (encList encIntBin) (rows.map fun row => row.map Int.ofNat)
+/-! ### Computable residue-matrix trial transforms and argmax -/
 
 /-- Group a flat list of residues into `m` rows of length `cols`. -/
 @[expose]
@@ -238,21 +183,6 @@ noncomputable def reduceSearchToDecisionWord (κ n m q N width : ℕ)
   reduceSearchToDecisionRows κ n m q N width adversary (decodeZModRows q word)
 
 /-! ### Polynomial-time certificates -/
-
-@[local fun_prop]
-private theorem poly_decodeZModRows :
-    ComputableInPolyTime (fun p : ℕ × List Bool => decodeZModRows p.fst p.snd)
-      (encProd encUnary encBits) (encList (encList encNat)) := by
-  realize_ppt [decodeZModRows]
-
-@[local fun_prop]
-private theorem poly_encodeNatRows :
-    ComputableInPolyTime encodeNatRows (encList (encList encNat)) encBits :=
-  (by
-    have _ : ComputableInPolyTime Int.ofNat encNat encIntBin := ComputableInPolyTime.intBin_natCast
-    realize_ppt : ComputableInPolyTime
-      (fun rows : List (List ℕ) => rows.map (List.map Int.ofNat))
-      (encList (encList encNat)) (encList (encList encIntBin))).encoding_comp
 
 private theorem foldl_argmax_le (counts : List ℕ) (cU q : ℕ) :
     ∀ (l : List ℕ) (init : ℕ), init ≤ q → (∀ g ∈ l, g ≤ q) →
@@ -593,7 +523,8 @@ private theorem encList_encList_encZMod_eq (q : ℕ) [NeZero q] (rs : List (List
   congr 1
   exact List.map_congr_left fun r _ => encList_encZMod_eq q r
 
-private theorem decodeZModRows_encMatrix {rows cols q : ℕ} [Fact (Nat.Prime q)]
+/-- Decoding `encMatrix rows cols q M` with `decodeZModRows q` recovers `(M i j).val`. -/
+theorem decodeZModRows_encMatrix {rows cols q : ℕ} [Fact (Nat.Prime q)]
     (M : Matrix (Fin rows) (Fin cols) (ZMod q)) :
     decodeZModRows q (encMatrix rows cols q M) =
       List.ofFn fun i => List.ofFn fun j => (M i j).val := by
@@ -1102,7 +1033,10 @@ private theorem searchGame_exact_false_le {n m q : ℕ} [Fact (Nat.Prime q)]
     · by_cases hg : g = s j <;> simpa [p, estimatorLaw, hg] using hnot (some (j, g))
   have hE (o : Option (Fin n × ZMod q)) :
       (μ.toOuterMeasure (E o)).toReal ≤ 2 * Real.exp (-(N * |pR - pU| ^ 2) / 8) := by
-    have h := Probability.PMF.iid_bool_count_far_le (N := N) (estimatorLaw noise D s o)
+    rcases Nat.eq_zero_or_pos N with rfl | hN
+    · simp only [Nat.cast_zero, zero_mul, neg_zero, zero_div, Real.exp_zero, mul_one]
+      linarith [PMF.toOuterMeasure_toReal_le_one μ (E o)]
+    have h := Probability.PMF.iid_bool_count_far_le (N := N) hN (estimatorLaw noise D s o)
       (ε := N * |pR - pU| / 4) (by positivity)
     change ((PMF.pi fun _ : Fin N => estimatorLaw noise D s o).toOuterMeasure
       {x | N * |pR - pU| / 4 ≤ |(trueCount x : ℝ) - N * p o|}).toReal ≤ _ at h
@@ -1111,9 +1045,8 @@ private theorem searchGame_exact_false_le {n m q : ℕ} [Fact (Nat.Prime q)]
       PMF.toOuterMeasure_map_apply] at h
     refine h.trans_eq ?_
     congr 2
-    rcases eq_or_ne (N : ℝ) 0 with hN | hN
-    · simp [hN]
-    · field_simp; ring
+    have hN0 : (N : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hN.ne'
+    field_simp; ring
   calc (μ.toOuterMeasure _).toReal
       ≤ (μ.toOuterMeasure (⋃ o ∈ Finset.univ, E o)).toReal := PMF.toOuterMeasure_toReal_mono μ hpre
     _ ≤ ∑ o, (μ.toOuterMeasure (E o)).toReal :=
@@ -1192,22 +1125,11 @@ theorem searchToDecisionWord {n m q : ℕ} [Fact (Nat.Prime q)] {noise : PMF (ZM
 
 private theorem exp_mul_add_le (a b : ℝ) (hb : 4 ≤ b) :
     (a + 1) * (2 * Real.exp (-(a + b))) ≤ 2 / 5 := by
-  have ha1 : (a + 1) * Real.exp (-a) ≤ 1 := by
-    calc (a + 1) * Real.exp (-a) ≤ Real.exp a * Real.exp (-a) :=
-          mul_le_mul_of_nonneg_right (Real.add_one_le_exp a) (Real.exp_pos _).le
-      _ = 1 := by rw [← Real.exp_add, add_neg_cancel, Real.exp_zero]
-  have hb4 : Real.exp (-b) ≤ 1 / 5 := by
-    have h5 : (5 : ℝ) ≤ Real.exp 4 := by linarith [Real.add_one_le_exp (4 : ℝ)]
-    calc Real.exp (-b) ≤ Real.exp (-4) := Real.exp_le_exp.mpr (by linarith)
-      _ = (Real.exp 4)⁻¹ := Real.exp_neg 4
-      _ ≤ 1 / 5 := by rw [one_div]; exact inv_anti₀ (by norm_num) h5
-  calc (a + 1) * (2 * Real.exp (-(a + b)))
-      = 2 * ((a + 1) * Real.exp (-a)) * Real.exp (-b) := by
-        rw [neg_add, Real.exp_add]; ring
-    _ ≤ 2 * 1 * (1 / 5) := by
-        refine mul_le_mul (mul_le_mul_of_nonneg_left ha1 (by norm_num)) hb4 (Real.exp_pos _).le
-          (by positivity)
-    _ = 2 / 5 := by norm_num
+  have h5 : (5 : ℝ) ≤ Real.exp 4 := by linarith [Real.add_one_le_exp (4 : ℝ)]
+  have ha := Real.add_one_le_exp a
+  rcases le_or_gt (a + 1) 0 with ha0 | ha0
+  · exact (mul_nonpos_of_nonpos_of_nonneg ha0 (by positivity)).trans (by norm_num)
+  · real_log [ha, h5]
 
 private theorem nat_tv_bound_le (N A q k : ℕ) :
     ((N * A : ℕ) : ℝ) * ((q : ℝ) / 2 ^ (q + N + A + k + 4)) ≤ 1 / 16 := by
@@ -1229,21 +1151,35 @@ private theorem nat_tv_bound_le (N A q k : ℕ) :
     _ ≤ 1 / 16 * ((2 : ℝ) ^ (q + N + A) * 2 ^ (k + 4)) := by gcongr
     _ = 1 / 16 * 2 ^ (q + N + A + k + 4) := by rw [hpow]
 
-private theorem search_succ_gt_quarter_of_inv_bound {n m q κ C : ℕ} [Fact (Nat.Prime q)]
-    (noise : PMF (ZMod q)) (adversary : ℕ → List Bool → ProbComp Bool)
+/-- Canonical amplification trial count `C ^ 2 * (8 * (n * q + κ + 4))` turning distinguishing
+advantage at least `C⁻¹` into Hoeffding error at most `2 / 5`. -/
+@[expose] def searchAmpTrials (n q κ C : ℕ) : ℕ :=
+  C ^ 2 * (8 * (n * q + κ + 4))
+
+/-- Canonical sampling bit width `q + N + (m * (n + 1) + n * q * (n + m)) + κ + 4` keeping
+total-variation error from `ProbComp.sampleModNat` at most `1 / 16`. -/
+@[expose] def searchAmpWidth (n m q κ N : ℕ) : ℕ :=
+  q + N + (m * (n + 1) + n * q * (n + m)) + κ + 4
+
+/-- Amplified concrete search-to-decision bound: when `0 < C` and `adversary κ` achieves
+distinguishing advantage at least `C⁻¹` between `realEnsemble` and `uniformEnsemble`, choosing
+`N = searchAmpTrials n q κ C` and `width = searchAmpWidth n m q κ N` gives Hoeffding error at most
+`2 / 5` and total-variation error at most `1 / 16`, so `reduceSearchToDecisionWord` succeeds with
+probability at least `43 / 80`. -/
+theorem fortyThreeEightieths_le_searchGame_reduceSearchToDecisionWord {n m q κ C : ℕ}
+    [Fact (Nat.Prime q)] (noise : PMF (ZMod q)) (adversary : ℕ → List Bool → ProbComp Bool)
     (hC : 0 < C)
-    (hinv : 1 / (C : ℝ) < (Game.advantage
+    (hinv : (C : ℝ)⁻¹ ≤ (Game.advantage
       (distinguishingGame (realEnsemble (fun _ => n) (fun _ => m) (fun _ => q) (fun _ => noise) 0)
         (adversary κ))
       (distinguishingGame (uniformEnsemble (fun _ => n) (fun _ => m) (fun _ => q) 0)
         (adversary κ)) : ℝ)) :
-    (1 / 4 : ℝ) < Game.succProbability (searchGame n (searchSamples n q
-        (C ^ 2 * (8 * (n * q + κ + 4))) m) q noise
-      (reduceSearchToDecisionWord κ n m q (C ^ 2 * (8 * (n * q + κ + 4)))
-        (q + C ^ 2 * (8 * (n * q + κ + 4)) + (m * (n + 1) + n * q * (n + m)) + κ + 4)
-        adversary)) := by
-  let N := C ^ 2 * (8 * (n * q + κ + 4))
-  let width := q + N + (m * (n + 1) + n * q * (n + m)) + κ + 4
+    (43 / 80 : ℝ) ≤ Game.succProbability (searchGame n
+        (searchSamples n q (searchAmpTrials n q κ C) m) q noise
+      (reduceSearchToDecisionWord κ n m q (searchAmpTrials n q κ C)
+        (searchAmpWidth n m q κ (searchAmpTrials n q κ C)) adversary)) := by
+  let N := searchAmpTrials n q κ C
+  let width := searchAmpWidth n m q κ N
   let adv : ℝ := Game.advantage
     (distinguishingGame (realEnsemble (fun _ => n) (fun _ => m) (fun _ => q) (fun _ => noise) 0)
       (adversary κ))
@@ -1251,7 +1187,8 @@ private theorem search_succ_gt_quarter_of_inv_bound {n m q κ C : ℕ} [Fact (Na
       (adversary κ))
   have hadv_sq : ((n * q + κ + 4 : ℕ) : ℝ) ≤ (N : ℝ) * adv ^ 2 / 8 := by
     have h1 : 1 ≤ (C : ℝ) * adv := by
-      have h1' : 1 < adv * C := (div_lt_iff₀ (by positivity)).mp hinv
+      have hinv' : 1 / (C : ℝ) ≤ adv := by rw [one_div]; exact hinv
+      have h1' : 1 ≤ adv * C := (div_le_iff₀ (by positivity)).mp hinv'
       linarith
     have h2 : 1 ≤ (C : ℝ) ^ 2 * adv ^ 2 := by
       simpa [mul_pow] using pow_le_pow_left₀ (by positivity) h1 2
@@ -1259,7 +1196,7 @@ private theorem search_succ_gt_quarter_of_inv_bound {n m q κ C : ℕ} [Fact (Na
       calc ((n * q + κ + 4 : ℕ) : ℝ) * 8
           = 1 * (8 * ((n * q + κ + 4 : ℕ) : ℝ)) := by ring
         _ ≤ ((C : ℝ) ^ 2 * adv ^ 2) * (8 * ((n * q + κ + 4 : ℕ) : ℝ)) := by gcongr
-        _ = (N : ℝ) * adv ^ 2 := by dsimp only [N]; push_cast; ring
+        _ = (N : ℝ) * adv ^ 2 := by dsimp only [N, searchAmpTrials]; push_cast; ring
     linarith
   have hhoeff : (n * q + 1 : ℝ) * (2 * Real.exp (-(N * adv ^ 2) / 8)) ≤ 2 / 5 := by
     have hle : Real.exp (-(N * adv ^ 2) / 8) ≤ Real.exp (-((n * q : ℝ) + ((κ + 4 : ℕ) : ℝ))) := by
@@ -1269,10 +1206,15 @@ private theorem search_succ_gt_quarter_of_inv_bound {n m q κ C : ℕ} [Fact (Na
     calc (n * q + 1 : ℝ) * (2 * Real.exp (-(N * adv ^ 2) / 8))
         ≤ (n * q + 1 : ℝ) * (2 * Real.exp (-((n * q : ℝ) + ((κ + 4 : ℕ) : ℝ)))) := by gcongr
       _ ≤ 2 / 5 := exp_mul_add_le (n * q) (κ + 4 : ℕ) (by exact_mod_cast (by omega : 4 ≤ κ + 4))
-  have htv := nat_tv_bound_le N (m * (n + 1) + n * q * (n + m)) q κ
-  have hbound := searchToDecisionWord (n := n) (m := m) (q := q) (noise := noise) κ adversary
-    N width
-  linarith
+  have htv' : ((N * (m * (n + 1) + n * q * (n + m)) : ℕ) : ℝ) * ((q : ℝ) / 2 ^ width) ≤
+      1 / 16 :=
+    nat_tv_bound_le N (m * (n + 1) + n * q * (n + m)) q κ
+  have hbound : (1 : ℝ) - (n * q + 1 : ℝ) * (2 * Real.exp (-(N * adv ^ 2) / 8)) -
+      ((N * (m * (n + 1) + n * q * (n + m)) : ℕ) : ℝ) * ((q : ℝ) / 2 ^ width) ≤
+      Game.succProbability (searchGame n (searchSamples n q N m) q noise
+        (reduceSearchToDecisionWord κ n m q N width adversary)) :=
+    searchToDecisionWord (n := n) (m := m) (q := q) (noise := noise) κ adversary N width
+  exact le_trans (by linarith) hbound
 
 /-- Any uniform strict PPT decision distinguisher with non-negligible advantage yields an efficient
 uniform strict PPT search adversary violating `PrimeSearchLWE` on a unary polynomial-time
@@ -1304,11 +1246,12 @@ private theorem not_primeSearchLWE_of_nonnegl_advantage (n m q : ℕ → ℕ)
     have hp0 := hpos 0
     simp only [zero_add, one_pow, mul_one] at h0
     omega
-  let N (κ : ℕ) : ℕ := (c * (κ + 1) ^ d) ^ 2 * (8 * (n κ * q κ + κ + 4))
-  let width (κ : ℕ) : ℕ := q κ + N κ + (m κ * (n κ + 1) + n κ * q κ * (n κ + m κ)) + κ + 4
+  let N (κ : ℕ) : ℕ := searchAmpTrials (n κ) (q κ) κ (c * (κ + 1) ^ d)
+  let width (κ : ℕ) : ℕ := searchAmpWidth (n κ) (m κ) (q κ) κ (N κ)
   let M (κ : ℕ) : ℕ := searchSamples (n κ) (q κ) (N κ) (m κ)
-  have hN : ComputableInPolyTime N encUnary encUnary := by realize_ppt [N]
-  have hwidth : ComputableInPolyTime width encUnary encUnary := by realize_ppt [width]
+  have hN : ComputableInPolyTime N encUnary encUnary := by realize_ppt [N, searchAmpTrials]
+  have hwidth : ComputableInPolyTime width encUnary encUnary := by
+    realize_ppt [width, searchAmpWidth]
   have hM : ComputableInPolyTime M encUnary encUnary := by realize_ppt [M, searchSamples]
   refine ⟨M, hM, fun hsearch => ?_⟩
   let red : ℕ → List Bool → ProbComp (List Bool) :=
@@ -1333,14 +1276,14 @@ private theorem not_primeSearchLWE_of_nonnegl_advantage (n m q : ℕ → ℕ)
           (adversary κ)) : ℝ) :=
     lt_of_le_of_lt (one_div_le_one_div_of_le (by exact_mod_cast hpos κ)
       (by exact_mod_cast hcd κ)) hadv
-  have hquarter := search_succ_gt_quarter_of_inv_bound (noise κ) adversary
-    (by positivity : 0 < c * (κ + 1) ^ d) hinv
+  have hquarter := fortyThreeEightieths_le_searchGame_reduceSearchToDecisionWord (noise κ)
+    adversary (by positivity : 0 < c * (κ + 1) ^ d) (by simpa [one_div] using hinv.le)
   linarith
 
 /-- Average-case search-to-decision step for prime-modulus LWE after `[Regev2009]` Lemma 4.2
 (p. 31, May 2, 2009 author PDF), under the novel uniform-secret negligible-success assumption
-`PrimeSearchLWE` (worst-case Lemma 4.2 remains open; no `CslibFrontierResults/` registration is
-claimed).
+`PrimeSearchLWE` (worst-case Lemma 4.2 remains open, tracked in #1213; no `CslibFrontierResults/`
+registration is claimed).
 
 When `n`, `m`, and `q` (`q` prime) are computable in unary polynomial time and `PrimeSearchLWE`
 holds across all unary polynomial-time sample schedules `M`, `PrimeDecisionLWE n m q noise` follows

@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankEnvironment
 import CslibFrontier.Foundations.Data.List.OfFn
-import CslibFrontier.Probability.PairwiseIndependentHash.SliceGap
-import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Codes of environments
@@ -35,7 +33,8 @@ once.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability
 
@@ -86,7 +85,8 @@ theorem environmentCode_injective [NeZero P] :
 @[expose] def ValidCoords (w : ℕ → ZMod P) : Prop :=
   ∀ j : Fin 3, (fun i : Fin 4 => w (8 * j + 4 + i)) ≠ 0
 
-instance (w : ℕ → ZMod P) : Decidable (ValidCoords w) := by unfold ValidCoords; infer_instance
+instance (w : ℕ → ZMod P) : Decidable (ValidCoords w) :=
+  inferInstanceAs (Decidable (∀ j : Fin 3, (fun i : Fin 4 => w (8 * j + 4 + i)) ≠ 0))
 
 variable [Fact P.Prime]
 
@@ -181,4 +181,4 @@ theorem countP_environments (Q : Environment P 3 → Prop) [DecidablePred Q] (te
       rw [ofCoords_congr hv (validCoords_coord σ) hd, ofCoords_coord]
     exact ⟨⟨i, hi⟩, mem_filter.2 ⟨mem_univ _, (h i hi).2 ⟨hv, ho ▸ (mem_filter.1 hσ).2⟩⟩, ho⟩
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

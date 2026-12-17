@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CubicMatching
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Support
 import CslibFrontier.Foundations.Data.Nat.Card
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -59,6 +58,8 @@ equal-key `PairNode` layout (`exists_u2_pairNode_layout`) are original to this l
   natural-number prefix slack and real effective-cut bounds.
 * `Cslib.Circuits.Frontier.Multigraph.exists_u2_pairNode_layout`: grid reduction for `PairNode`
   threshold layouts.
+* `Cslib.Circuits.Frontier.Multigraph.ncard_matching_touching_le`: original vertex-boundary bound
+  on the matching edges touching a marked vertex set.
 -/
 
 public section
@@ -172,6 +173,47 @@ theorem exists_isMatching_seven_eighths [Finite V] (hloop : G.Loopless)
   rw [G.ncard_matchedVertices_eq_two_mul hloop hM] at h78
   omega
 
+/-- **Vertex-boundary bound on matching loss** (original to this library). In a loopless
+multigraph, the matching edges touching a finite marked set `D` with finite outside vertex
+boundary `G.matchedVertices (G.edgeCut D) \ D` number at most
+`min D.ncard ((D.ncard + (G.matchedVertices (G.edgeCut D) \ D).ncard) / 2)`: each dropped edge
+covers a distinct vertex of `D`, and counting both endpoints covers two vertices inside the union
+of `D` and its outside neighbours. -/
+theorem ncard_matching_touching_le (hloop : G.Loopless) {M : Set E} (hM : G.IsMatching M)
+    (D : Set V) (hD : D.Finite := by toFinite_tac)
+    (hB : (G.matchedVertices (G.edgeCut D) \ D).Finite := by toFinite_tac) :
+    (M ∩ G.touching D).ncard ≤ min D.ncard
+      ((D.ncard + (G.matchedVertices (G.edgeCut D) \ D).ncard) / 2) := by
+  classical
+  let L := M ∩ G.touching D
+  have hL : G.IsMatching L := hM.mono inter_subset_left
+  refine le_min ?_ ?_
+  · let f (e : E) := if G.src e ∈ D then G.src e else G.tgt e
+    have hf (e : E) : f e ∈ ({G.src e, G.tgt e} : Set V) := by
+      by_cases h : G.src e ∈ D <;> simp [f, h]
+    refine ncard_le_ncard_of_injOn f ?_ ?_ hD
+    · rintro e ⟨_, he⟩
+      by_cases h : G.src e ∈ D
+      · simp [f, h]
+      · simp [f, h, Or.resolve_left he h]
+    · intro e he e' he' heq
+      by_contra hne
+      exact disjoint_left.mp (hL he he' hne) (hf e) (heq.symm ▸ hf e')
+  · have hsub : G.matchedVertices L ⊆ D ∪ (G.matchedVertices (G.edgeCut D) \ D) := by
+      rintro v ⟨e, ⟨_, ht⟩, hv⟩
+      by_cases h : v ∈ D
+      · exact Or.inl h
+      refine Or.inr ⟨⟨e, ?_, hv⟩, h⟩
+      intro heq
+      have hs : G.src e ∈ D := Or.elim ht id heq.mpr
+      rcases hv with rfl | rfl
+      · exact h hs
+      · exact h (heq.mp hs)
+    have h := (ncard_le_ncard hsub (hD.union hB)).trans (ncard_union_le _ _)
+    rw [G.ncard_matchedVertices_eq_two_mul hloop hL] at h
+    change L.ncard ≤ _
+    omega
+
 end CubicMatching
 
 /-! ### Weighted matching cost and prefix slack on `(1, 1)` matched pairs -/
@@ -210,15 +252,16 @@ def activeCleanPairs (G : Multigraph V E) (M M_clean : Set E) (score : E → ℝ
 
 /-- Weighted matching cost at threshold `t`: unpaired straddling vertices pay `1`, matched edges
 satisfying `PairStraddlesAny` pay `1`, dirty matched edges (`M \ M_clean`) satisfying
-`PairStraddlesBoth` pay `1`, and clean matched edges (`M_clean`) satisfying `PairStraddlesBoth` pay
+`PairStraddlesBoth` pay `1`, and clean edges in `M_clean ∩ M` satisfying `PairStraddlesBoth` pay
 `lam`. -/
-@[expose]
-noncomputable def weightedMatchingCost (G : Multigraph V E) (M M_clean : Set E) (lam : ℝ)
+@[expose, nolint unusedArguments]
+noncomputable def weightedMatchingCost [Finite V] [Finite E] (G : Multigraph V E)
+    (M M_clean : Set E) (lam : ℝ)
     (score : E → ℝ) (t : ℝ) : ℝ :=
   ({v | v ∉ G.matchedVertices M ∧ G.EdgeStraddles score t v}.ncard : ℝ) +
     ({e | e ∈ M ∧ G.PairStraddlesAny score t e}.ncard : ℝ) +
     ({e | e ∈ M \ M_clean ∧ G.PairStraddlesBoth score t e}.ncard : ℝ) +
-    lam * ({e | e ∈ M_clean ∧ G.PairStraddlesBoth score t e}.ncard : ℝ)
+    lam * ({e | e ∈ M_clean ∩ M ∧ G.PairStraddlesBoth score t e}.ncard : ℝ)
 
 /-- The two non-`e` incident edges at a degree-`3` vertex `v` are `{outerLow, outerHigh}` in
 nondecreasing `score` order. -/
@@ -527,7 +570,7 @@ theorem ncard_edgeCut_sub_active_le_weightedMatchingCost [Finite V] [Finite E]
   have hcost_eq : (G.matchingCost M score t : ℝ) - (1 - lam) * (S_both.ncard : ℝ) =
       G.weightedMatchingCost M M_clean lam score t := by
     unfold matchingCost weightedMatchingCost
-    rw [hM_part]
+    rw [Set.inter_eq_left.mpr hclean, hM_part]
     push_cast
     ring
   have h1lam : 0 ≤ 1 - lam := by linarith

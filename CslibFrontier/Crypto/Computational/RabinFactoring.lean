@@ -20,13 +20,9 @@ public import Cslib.Foundations.Data.BitString
 import CslibFrontier.Computability.Complexity.Problems.ModularSquareRoot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Data.ZMod.Basic
-import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # Equivalence of Rabin inversion and integer factoring for Blum moduli
@@ -83,11 +79,24 @@ charging the full binary-encoded inputs and sampled/callback outputs uniformly b
 
 ## References
 
-* [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020],
-  Section 9.2.3, Definition 9.45 (The Factoring Assumption), Section 15.4 (Quadratic Residuosity),
-  and Sections 15.5.1–15.5.2, Lemma 15.35, Theorem 15.36, Proposition 15.37, and Theorem 15.38
-  (Computing Modular Square Roots; A Trapdoor Permutation Based on Factoring).
-  This is the source of the definitions.
+* [D. Hofheinz, E. Kiltz, V. Shoup, *Practical Chosen Ciphertext Secure Encryption from
+  Factoring*][HofheinzKiltzShoup2013], Section 2.1, p. 3 (uniform strict PPT), Section 3.1,
+  Definition 3, p. 4 (generator-parameterized Factoring assumption over Blum integers), and
+  Section 6, pp. 10–11 (arbitrary Blum integers; author full version).
+* [S. Goldwasser, M. Bellare, *Lecture Notes on Cryptography*][GoldwasserBellare2008],
+  Section 2.2.4, Definition 2.12, p. 20 (strong one-way function collections), Section 2.3.4,
+  p. 29 (Factoring Assumption), Definition 2.36 and Theorem 2.38, pp. 29–31 (`RABIN = {SQUARE_n}`
+  one-wayness), Section 2.3.5, Definition 2.45 and Theorem 2.47, pp. 32–33 (Blum–Williams index
+  set `J` and squaring permutation on `Q_n`), and Appendix B.2, p. 252 (uniform strict PTM
+  adversaries).
+* [M. O. Rabin, *Digitalized Signatures and Public-Key Functions as Intractable as
+  Factorization*][Rabin1979], MIT/LCS/TR-212, Section 1, Definition 1, p. 5; Section 2, eq. (2),
+  p. 7; Section 4, eq. (5) and Theorems 1–2, pp. 11–14 (fixed-modulus equivalence of modular
+  square roots and factoring).
+* [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], context only:
+  Section 9.2.3, Section 15.4, and Sections 15.5.1–15.5.2 (section titles confirmed from the
+  3rd-edition TOC; numbered items Definition 9.45, Lemma 15.35, Theorem 15.36, Proposition 15.37,
+  and Theorem 15.38 locators not verified).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], context
   only: Exercise 16.9(a), p. 709 (a square-root oracle factors `n`), and Appendix A.2.3, p. 1097
   (Quadratic residues).
@@ -180,12 +189,13 @@ abbrev BlumGen := ℕ → PMF BlumDesc
 def rabinEval (N x : ℕ) : ℕ := x ^ 2 % N
 
 /-- Rabin squaring `(N, x) ↦ x ^ 2 % N` is computable in polynomial time whenever `N` and `x` are
-computable in polynomial time and `0 < N a`. -/
+computable in polynomial time. -/
 theorem computableInPolyTime_rabinEval {α : Type} {enc : α ↪ List Bool} {N x : α → ℕ}
-    (hN : ComputableInPolyTime N enc encNat) (hx : ComputableInPolyTime x enc encNat)
-    (hpos : ∀ a, 0 < N a) :
-    ComputableInPolyTime (fun a => rabinEval (N a) (x a)) enc encNat :=
-  ComputableInPolyTime.binary_powMod hx (by fun_prop) hN hpos
+    (hN : ComputableInPolyTime N enc encNat) (hx : ComputableInPolyTime x enc encNat) :
+    ComputableInPolyTime (fun a => rabinEval (N a) (x a)) enc encNat := by
+  unfold rabinEval
+  simp only [pow_two]
+  exact ComputableInPolyTime.binary_mod' (by fun_prop) hN
 
 /-- The integer factoring experiment: sample `desc ← gen n`, run `A n N`, and accept when `A`
 returns a nontrivial factorization `1 < a`, `1 < b`, `a * b = N`. -/
@@ -196,8 +206,12 @@ noncomputable def factoringGame (gen : BlumGen) (A : ℕ → ℕ → ProbComp (�
   let ab ← ProbComp.eval (A n desc.modulus)
   return decide (1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = desc.modulus)
 
-/-- The integer factoring assumption for `gen` ([KatzLindell2020], Section 9.2.3, Definition 9.45):
-every uniform PPT factoring algorithm succeeds with negligible probability. -/
+/-- The integer factoring assumption for a Blum modulus generator `gen`
+([HofheinzKiltzShoup2013], Section 3.1, Definition 3, p. 4, and Section 6, pp. 10–11, of the author
+full version; see also [GoldwasserBellare2008], Section 2.3.4, p. 29, and Section 2.3.5,
+Definition 2.45, p. 32): every uniform strict PPT factoring algorithm (given `(1^n, N)`) succeeds
+with negligible probability, where `gen : BlumGen` is an arbitrary law on `BlumDesc` (not required
+to be PPT, equal-length, or restricted to safe primes). -/
 @[expose]
 def FactoringHard (gen : BlumGen) : Prop :=
   ∀ A : ℕ → ℕ → ProbComp (ℕ × ℕ),
@@ -240,11 +254,16 @@ noncomputable def rabinInversionGame (gen : BlumGen) (A : ℕ → ℕ × ℕ →
   let x' ← ProbComp.eval (A n (desc.modulus, y))
   return decide (x' ^ 2 % desc.modulus = y)
 
-/-- The Rabin one-wayness assumption for `gen` ([KatzLindell2020], Section 15.5.2; locator not
-independently inspected in the 3rd-edition PDF): every uniform strict PPT inverter has negligible
-probability of finding a modular square root of `x ^ 2 % N` on Blum moduli drawn from `gen`, with
-the preimage `x` drawn from a uniform bit string of length `2 * N.bits.length` reduced modulo `N`
-rather than a uniform unit in `ℤ_N^*`. -/
+/-- The Rabin one-wayness assumption for `gen` ([GoldwasserBellare2008], Section 2.2.4,
+Definition 2.12, p. 20; Section 2.3.4, Definition 2.36 and Theorem 2.38, pp. 29–31; Section 2.3.5,
+Definition 2.45 and Theorem 2.47, pp. 32–33; originating in [Rabin1979], Section 1, Definition 1,
+p. 5; Section 2, eq. (2), p. 7; Section 4, eq. (5) and Theorems 1–2, pp. 11–14): every uniform
+strict PPT inverter (given `(1^n, (N, y))`) has negligible probability of outputting any modular
+square root `x'` with `x' ^ 2 % N = y` (matching [GoldwasserBellare2008] Section 2.3.4's all-root
+inversion of `SQUARE_n` rather than Section 2.3.5's `Q_n`-permutation restriction) on Blum moduli
+drawn from an arbitrary law `gen : BlumGen`, with the preimage `x` drawn from a uniform bit string
+of length `2 * N.bits.length` reduced modulo `N` rather than a uniform unit in `ℤ_N^*`. Proved
+equivalent to `FactoringHard gen` (`rabinOneWay_iff_factoringHard`). -/
 @[expose]
 def RabinOneWay (gen : BlumGen) : Prop :=
   ∀ A : ℕ → ℕ × ℕ → ProbComp ℕ,
@@ -261,7 +280,8 @@ def rabinFactorPair (u N : ℕ) : ℕ × ℕ :=
 /-- Explicit PPT reduction from factoring to Rabin inversion: sample `x` uniformly, check
 `gcd x N`, and otherwise query the Rabin inverter `A` on `(N, x^2 mod N)` to recover
 `gcd (x + x') N`. -/
-noncomputable def rabinToFactor (A : ℕ → ℕ × ℕ → ProbComp ℕ) (n N : ℕ) : ProbComp (ℕ × ℕ) := do
+@[expose] noncomputable def rabinToFactor (A : ℕ → ℕ × ℕ → ProbComp ℕ) (n N : ℕ) :
+    ProbComp (ℕ × ℕ) := do
   let r ← BitString.sampleList (2 * N.bits.length)
   let x := ofBits r
   let g0 := Nat.gcd x N
@@ -286,7 +306,7 @@ def crtSqrt (y a b : ℕ) : ℕ :=
 factoring algorithm `F n N`; if it returns `(a, b)` with `1 < a`, `1 < b`, `a * b = N`, extract
 square roots modulo `a` and `b` via `y ^ ((p + 1) / 4) % p` and combine them via Fermat's little
 theorem CRT. -/
-def factorToRabin (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : ℕ) (Ny : ℕ × ℕ) : ProbComp ℕ := do
+@[expose] def factorToRabin (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : ℕ) (Ny : ℕ × ℕ) : ProbComp ℕ := do
   let N := Ny.1
   let y := Ny.2
   let ab ← F n N
@@ -341,7 +361,8 @@ private theorem crt_combine_sq_modEq {a b y : ℕ} (ha : a.Prime) (hb : b.Prime)
       _ = (y : ZMod a) ^ ((a + 1) / 4) := by ring
   exact ⟨(hmod_a.pow 2).trans hsp, (hmod_b.pow 2).trans hsq'⟩
 
-private theorem computableInPolyTime_crtSqrt {α : Type} {enc : α ↪ List Bool}
+/-- CRT square-root extraction `crtSqrt` is computable in polynomial time. -/
+theorem computableInPolyTime_crtSqrt {α : Type} {enc : α ↪ List Bool}
     {y a b : α → ℕ}
     (hy : ComputableInPolyTime y enc encNat)
     (ha : ComputableInPolyTime a enc encNat)
@@ -454,7 +475,8 @@ private theorem tsum_uniformList_mul (L : ℕ) (g : List Bool → ℝ≥0∞) :
     (fun x => g (List.ofFn ((BitString.equivFin L).symm x)))
     (fun f => by simp)
 
-private theorem le_two_pow_two_mul_bits_length_div (N : ℕ) (hN : 0 < N) :
+/-- Every positive `N` satisfies `N ≤ 2 ^ (2 * N.bits.length) / N`. -/
+theorem le_two_pow_two_mul_bits_length_div (N : ℕ) (hN : 0 < N) :
     N ≤ 2 ^ (2 * N.bits.length) / N := by
   have hlt : N < 2 ^ N.bits.length := Nat.size_eq_bits_len N ▸ Nat.lt_size_self N
   have hsq : N * N ≤ 2 ^ (2 * N.bits.length) := by
@@ -531,7 +553,7 @@ private theorem exists_crt_root {p q : ℕ} (hp : p.Prime) (hq : q.Prime) (hpq :
     _ ≡ 0 [MOD q] := (Nat.modEq_zero_iff_dvd).mpr (dvd_mul_right q x')
 
 /-- Each residue class modulo `N` contains at least `2 ^ L / N` numbers below `2 ^ L`. -/
-private theorem le_card_residueClass {N L r : ℕ} (hr : r < N) :
+theorem le_card_residueClass {N L r : ℕ} (hr : r < N) :
     2 ^ L / N ≤ (Finset.univ.filter (fun x : Fin (2 ^ L) => x.val % N = r)).card := by
   have hN : 0 < N := lt_of_le_of_lt (Nat.zero_le r) hr
   let θ : Fin (2 ^ L / N) → Fin (2 ^ L) := fun m => ⟨m.val * N + r, by

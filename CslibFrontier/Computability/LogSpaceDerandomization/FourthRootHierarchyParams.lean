@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyParams
-public import CslibFrontier.Foundations.Analysis.SpecialFunctions.PolynomialSwitch
-public import CslibFrontier.Foundations.Analysis.SpecialFunctions.RationalRamp
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+public import Mathlib.Topology.MetricSpace.Lipschitz
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.PolynomialSwitch
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.RationalRamp
 import Mathlib.Algebra.Order.Floor.Semiring
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -19,11 +21,11 @@ import Mathlib.Tactic.Ring
 /-!
 # Concrete hierarchy parameters with Lipschitz fourth roots
 
-This module supplies an actual regular witness extending `Matrix.HierarchyParams`. Its correction
-ramp is rational, its five bounded cutoffs are polynomial switches, and all required fourth roots
-and complementary fourth roots are globally Lipschitz. The strict threshold ladder is
-`0 < θ < θ₂ < 1/(32q)`, `0 < δ₀ < δ₁ < θ/100`, and
-`0 < η < η₂ < δ₀/3`, with copy thresholds `1/(8q)` and `1/(4q)`.
+This module supplies an actual regular witness extending
+`Cslib.LogSpaceDerandomization.HierarchyParams`. Its correction ramp is rational, its five bounded
+cutoffs are polynomial switches, and all required fourth roots and complementary fourth roots are
+globally Lipschitz. The strict threshold ladder is `0 < θ < θ₂ < 1/(32q)`, `0 < δ₀ < δ₁ < θ/100`,
+and `0 < η < η₂ < δ₀/3`, with copy thresholds `1/(8q)` and `1/(4q)`.
 
 The construction fixes `θ = 1/(128q)` and width `a = 1/(384q)`, giving
 `θ₂ = θ + 3a = 1/(64q)` for the rational ramp. It then chooses a positive iteration count from
@@ -40,13 +42,13 @@ integer ranks here is an existence argument.
 
 ## Main definitions
 
-* `Matrix.FourthRootHierarchyParams`: reduced algebraic-stage data together with the strict
-  core threshold ladder, monotone cutoffs, and fourth-root regularity.
+* `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams`: reduced algebraic-stage data together
+  with the strict core threshold ladder, monotone cutoffs, and fourth-root regularity.
 
 ## Main results
 
-* `Matrix.FourthRootHierarchyParams.nonempty`: a concrete regular witness exists for `q > 0`
-  and `cπ > 0`.
+* `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.nonempty`: a concrete regular witness
+  exists for `q > 0` and `cπ > 0`.
 
 ## References
 
@@ -56,7 +58,8 @@ integer ranks here is an existence argument.
 
 public section
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 open Cslib
 
@@ -230,4 +233,4 @@ theorem nonempty (hq : 0 < q) (hcπ : 0 < cπ) :
 
 end FourthRootHierarchyParams
 
-end Matrix
+end Cslib.LogSpaceDerandomization

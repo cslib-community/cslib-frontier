@@ -29,7 +29,8 @@ normalization and bounded-range arguments retain Samuel Schlesinger's credit.
 -/
 public section
 noncomputable section
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 open Finset Cslib Cslib.Probability
 attribute [local instance] Classical.propDecidable
 variable {P J : ℕ} [Fact P.Prime] {V : Type*} [Fintype V]
@@ -116,7 +117,6 @@ theorem correctionRequest_maximum_root_stability
     hdist (abs_nonneg _) (by positivity)).trans_eq
     (by ring)
 
-set_option backward.isDefEq.respectTransparency false in
 /-- Integrated actual-request root error from the pilot-maximum error on the same pairs.
 No source release, independence, or change of environment is implicit in this estimate. -/
 theorem correctionRequest_maximum_root_moment
@@ -140,9 +140,10 @@ theorem correctionRequest_maximum_root_moment
         (fun σ y => r.terminal.retains (channels D) σ (ident y))
         (fun σ _ y => maximum σ y - maximum' σ y) := by
   obtain ⟨Lγ, hLγ, hdist⟩ := correctionRequest_maximum_root_stability HP
-  refine ⟨Lγ, hLγ, fun P J _ V _ k D ident r Kc raw prep maximum maximum' N u hNu =>
-    rowNormPow_le_mul hNu fun σ x y _ _ => ?_⟩
+  refine ⟨Lγ, hLγ, fun P J _ V _ k D ident r Kc raw prep maximum maximum' N u hNu => ?_⟩
+  unfold rootDistPow
+  refine rowNormPow_le_mul hNu fun σ x y _ _ => ?_
   simpa only [Nat.cast_ofNat, mul_pow] using pow_le_pow_left₀ (abs_nonneg _)
     (hdist P J V k D ident r Kc raw prep maximum maximum' σ x y) 4
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

@@ -10,19 +10,15 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Nat.NthRoot.Defs
-public import Mathlib.Order.Filter.AtTopBot.Defs
-import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 
-/-! # Real power bounds for `Nat.nthRoot` and real-exponent dominance
+/-! # Real power bounds for `Nat.nthRoot`
 
 Sandwiches `(n : ℝ) ^ ((r : ℝ)⁻¹)` between `(Nat.nthRoot r n : ℝ)` and `(Nat.nthRoot r n : ℝ) + 1`
 for `r ≠ 0` (`Nat.cast_nthRoot_le_rpow`, `Real.rpow_lt_natCast_nthRoot_add_one`), establishes
 monotonicity `Nat.nthRoot_mono`, root-power composition `Nat.nthRoot_pow_le_nthRoot`, real ceiling
-comparison `Nat.nthRoot_le_ceil_rpow`, rational-power floor reduction
-`Nat.floor_rpow_div_natCast_eq_nthRoot_pow`, and the asymptotic power dominance lemma
-`Real.eventually_mul_rpow_le_rpow`.
+comparison `Nat.nthRoot_le_ceil_rpow`, and rational-power floor reduction
+`Nat.floor_rpow_div_natCast_eq_nthRoot_pow`.
 -/
 
 public section
@@ -64,16 +60,6 @@ theorem Real.rpow_lt_natCast_nthRoot_add_one (r n : ℕ) (hr : r ≠ 0) :
     exact_mod_cast Nat.lt_pow_nthRoot_add_one hr n
   have h' := Real.rpow_lt_rpow (by positivity) h (by positivity : (0 : ℝ) < (r : ℝ)⁻¹)
   rwa [Real.pow_rpow_inv_natCast (by positivity) hr, Nat.cast_add, Nat.cast_one] at h'
-
-/-- For any real exponents `a < b` and real constant `c`, `c * (n : ℝ) ^ a ≤ (n : ℝ) ^ b` holds
-eventually as `n → ∞`. -/
-theorem Real.eventually_mul_rpow_le_rpow {a b : ℝ} (hab : a < b) (c : ℝ) :
-    ∀ᶠ n : ℕ in Filter.atTop, c * (n : ℝ) ^ a ≤ (n : ℝ) ^ b := by
-  have ht := (tendsto_rpow_atTop (sub_pos.mpr hab)).comp tendsto_natCast_atTop_atTop
-  filter_upwards [ht.eventually_ge_atTop c, Filter.eventually_ge_atTop 1] with n hn h1
-  have hn0 : (0 : ℝ) < n := by exact_mod_cast h1
-  have heq : (n : ℝ) ^ (b - a) * (n : ℝ) ^ a = (n : ℝ) ^ b := by real_log
-  exact (mul_le_mul_of_nonneg_right hn (by positivity)).trans_eq heq
 
 /-- The floor of a natural number raised to a nonnegative rational power is an integer root. -/
 theorem Nat.floor_rpow_div_natCast_eq_nthRoot_pow (p q n : ℕ) (hq : q ≠ 0) :

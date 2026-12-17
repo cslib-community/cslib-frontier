@@ -9,17 +9,10 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.CharacterProjection
+import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.TensorHadamard
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Fintype.Sum
-import Mathlib.GroupTheory.Perm.Fin
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -35,9 +28,9 @@ in the `{0, 1}ⁿ` integer basis — for an explicit degree-`d` polynomial thres
 
 ## Proof overview
 
-1. **Tensor Sylvester–Hadamard matrix**: `H_M = (Matrix.sylvesterHadamard ℤ t)^{\otimes d}` of
-   order `M = (2 ^ t) ^ d`, defined via `Cslib.Tensor.piKronecker`, satisfies `H_Mᵀ = H_M`,
-   `|H_M a b| = 1`, and `H_M * H_M = M • I_M`.
+1. **Tensor Sylvester–Hadamard matrix**: `H_M = Cslib.BitString.tensorHadamard ℤ d t` of
+   order `M = (2 ^ t) ^ d`, imported from `PTFIntegerWeight.TensorHadamard`, satisfies
+   `|H_M a b| = 1` and `H_M * H_M = M • I_M`.
 2. **Explicit unimodular solver and dual certificate**: for the `(2M + 1) × (2M + 1)` cyclic-break
    matrix `A` (with cyclic shift via Mathlib's `finRotate`), we give an explicit integer
    right-inverse via `bidiagInv` (avoiding determinants altogether) and an explicit integer
@@ -69,7 +62,7 @@ namespace Cslib.BitString
 open Finset Matrix
 open scoped BigOperators
 
-/-! ### Section 1: Tensor Walsh–Hadamard matrix `H_M` -/
+/-! ### Section 1: Order and endpoint indices -/
 
 section TensorHadamard
 
@@ -83,79 +76,6 @@ private def zeroIdx (d t : ℕ) : Fin ((2 ^ t) ^ d) :=
 /-- Last index `(2 ^ t) ^ d - 1` in `Fin ((2 ^ t) ^ d)`. -/
 private def lastIdx (d t : ℕ) : Fin ((2 ^ t) ^ d) :=
   ⟨(2 ^ t) ^ d - 1, Nat.sub_lt (order_pos d t) Nat.one_pos⟩
-
-/-- Fixed bijection between `Fin (k ^ d)` and `d`-tuples `Fin d → Fin k`. -/
-private noncomputable def tupleEquiv (d k : ℕ) : Fin (k ^ d) ≃ (Fin d → Fin k) :=
-  Fintype.equivOfCardEq (by simp only [Fintype.card_fin, Fintype.card_fun])
-
-/-- The `d`-fold Kronecker power `H_M = (Matrix.sylvesterHadamard ℤ t)^{\otimes d}` (`k = 2 ^ t`),
-reindexed via `tupleEquiv` from `Cslib.Tensor.piKronecker`. -/
-private noncomputable def tensorHadamard (d t : ℕ) :
-    Matrix (Fin ((2 ^ t) ^ d)) (Fin ((2 ^ t) ^ d)) ℤ :=
-  (Cslib.Tensor.piKronecker fun _ : Fin d => Matrix.sylvesterHadamard ℤ t).submatrix
-    (tupleEquiv d (2 ^ t)) (tupleEquiv d (2 ^ t))
-
-private theorem exists_coord_ne_of_tupleEquiv_ne {d k : ℕ} {a b : Fin (k ^ d)} (hab : a ≠ b) :
-    ∃ s : Fin d, tupleEquiv d k a s ≠ tupleEquiv d k b s :=
-  Function.ne_iff.1 fun h => hab ((tupleEquiv d k).injective h)
-
-private theorem abs_tensorHadamard (d t : ℕ) (a b : Fin ((2 ^ t) ^ d)) :
-    |tensorHadamard d t a b| = 1 := by
-  simp only [tensorHadamard, Matrix.submatrix_apply, Cslib.Tensor.piKronecker_apply, abs_prod]
-  refine prod_eq_one fun s _ => ?_
-  rcases Matrix.sylvesterHadamard_apply_eq_one_or_neg_one ℤ t _ _ with h | h <;>
-    rw [h] <;> norm_num
-
-private theorem tensorHadamard_mem_pm_one (d t : ℕ) (a b : Fin ((2 ^ t) ^ d)) :
-    tensorHadamard d t a b = 1 ∨ tensorHadamard d t a b = -1 :=
-  (abs_eq (by norm_num : (0 : ℤ) ≤ 1)).1 (abs_tensorHadamard d t a b)
-
-private theorem tensorHadamard_mul_self (d t : ℕ) :
-    tensorHadamard d t * tensorHadamard d t =
-      (((2 ^ t) ^ d : ℕ) : ℤ) • (1 : Matrix (Fin ((2 ^ t) ^ d)) (Fin ((2 ^ t) ^ d)) ℤ) := by
-  ext a b
-  simp only [Matrix.mul_apply, Matrix.smul_apply, Matrix.one_apply, smul_eq_mul, tensorHadamard,
-    Matrix.submatrix_apply, Cslib.Tensor.piKronecker_apply]
-  have hprod :
-      ∑ c : Fin ((2 ^ t) ^ d),
-        (∏ s : Fin d,
-          Matrix.sylvesterHadamard ℤ t (tupleEquiv d (2 ^ t) a s) (tupleEquiv d (2 ^ t) c s)) *
-        (∏ s : Fin d,
-          Matrix.sylvesterHadamard ℤ t (tupleEquiv d (2 ^ t) c s) (tupleEquiv d (2 ^ t) b s)) =
-      ∑ f : Fin d → Fin (2 ^ t),
-        ∏ s : Fin d, Matrix.sylvesterHadamard ℤ t (tupleEquiv d (2 ^ t) a s) (f s) *
-          Matrix.sylvesterHadamard ℤ t (f s) (tupleEquiv d (2 ^ t) b s) :=
-    Fintype.sum_equiv (tupleEquiv d (2 ^ t)) _ _ fun _ => (prod_mul_distrib).symm
-  rw [hprod, ← Fintype.prod_sum fun s j =>
-    Matrix.sylvesterHadamard ℤ t (tupleEquiv d (2 ^ t) a s) j *
-      Matrix.sylvesterHadamard ℤ t j (tupleEquiv d (2 ^ t) b s)]
-  have hfactor (s : Fin d) :
-      ∑ j : Fin (2 ^ t),
-        Matrix.sylvesterHadamard ℤ t (tupleEquiv d (2 ^ t) a s) j *
-          Matrix.sylvesterHadamard ℤ t j (tupleEquiv d (2 ^ t) b s) =
-      if tupleEquiv d (2 ^ t) a s = tupleEquiv d (2 ^ t) b s then ((2 ^ t : ℕ) : ℤ) else 0 := by
-    have hH := congrFun (congrFun (Matrix.isHadamard_sylvesterHadamard ℤ t).conjTranspose_mul
-      (tupleEquiv d (2 ^ t) a s)) (tupleEquiv d (2 ^ t) b s)
-    simp only [Matrix.mul_apply, Matrix.conjTranspose_apply, star_trivial, Matrix.smul_apply,
-      Matrix.one_apply, Fintype.card_fin, smul_eq_mul, mul_ite, mul_one, mul_zero] at hH
-    rw [← hH]
-    refine sum_congr rfl fun j _ => ?_
-    have hsym : Matrix.sylvesterHadamard ℤ t (tupleEquiv d (2 ^ t) a s) j =
-        Matrix.sylvesterHadamard ℤ t j (tupleEquiv d (2 ^ t) a s) :=
-      (congrFun (congrFun (Matrix.transpose_sylvesterHadamard ℤ t) _) _).symm
-    rw [hsym]
-  simp only [hfactor]
-  by_cases hab : a = b
-  · subst hab
-    simp only [↓reduceIte, prod_const, card_univ, Fintype.card_fin, mul_one, Nat.cast_pow]
-  · simp only [hab, ↓reduceIte, mul_zero]
-    obtain ⟨s, hs⟩ := exists_coord_ne_of_tupleEquiv_ne hab
-    exact prod_eq_zero (mem_univ s) (by simp only [hs, ↓reduceIte])
-
-private theorem tensorHadamard_mulVec_mulVec (d t : ℕ) (v : Fin ((2 ^ t) ^ d) → ℤ) :
-    (tensorHadamard d t).mulVec ((tensorHadamard d t).mulVec v) =
-      (((2 ^ t) ^ d : ℕ) : ℤ) • v := by
-  rw [Matrix.mulVec_mulVec, tensorHadamard_mul_self, Matrix.smul_mulVec, Matrix.one_mulVec]
 
 end TensorHadamard
 
@@ -217,7 +137,7 @@ private structure DualRailSol (M : ℕ) where
 private noncomputable def solveDualRail (d t : ℕ)
     (b1 b2 : Fin ((2 ^ t) ^ d) → ℤ) (b0 : ℤ) : DualRailSol ((2 ^ t) ^ d) :=
   let M := (2 ^ t) ^ d
-  let H := tensorHadamard d t
+  let H := tensorHadamard ℤ d t
   let sb0 : Fin M → ℤ := Pi.single (lastIdx d t) b0
   let r : Fin M → ℤ := b1 + H.mulVec b2 - (M : ℤ) • sb0
   let y : Fin M → ℤ := (bidiagInv ℤ M (M : ℤ)).mulVec r
@@ -227,10 +147,10 @@ private noncomputable def solveDualRail (d t : ℕ)
 
 private theorem solveDualRail_eq_row1 (d t : ℕ)
     (b1 b2 : Fin ((2 ^ t) ^ d) → ℤ) (b0 : ℤ) :
-    (tensorHadamard d t).mulVec (solveDualRail d t b1 b2 b0).x +
+    (tensorHadamard ℤ d t).mulVec (solveDualRail d t b1 b2 b0).x +
       (solveDualRail d t b1 b2 b0).y = b1 := by
   dsimp only [solveDualRail]
-  let H := tensorHadamard d t
+  let H := tensorHadamard ℤ d t
   let sb0 : Fin ((2 ^ t) ^ d) → ℤ := Pi.single (lastIdx d t) b0
   let r : Fin ((2 ^ t) ^ d) → ℤ := b1 + H.mulVec b2 - (((2 ^ t) ^ d : ℕ) : ℤ) • sb0
   let y : Fin ((2 ^ t) ^ d) → ℤ :=
@@ -243,7 +163,7 @@ private theorem solveDualRail_eq_row1 (d t : ℕ)
     rw [Matrix.add_mulVec, Matrix.one_mulVec, Matrix.smul_mulVec] at h1
     exact h1
   have hHx : H.mulVec (H.mulVec v - b2) = (((2 ^ t) ^ d : ℕ) : ℤ) • v - H.mulVec b2 := by
-    rw [Matrix.mulVec_sub, tensorHadamard_mulVec_mulVec]
+    rw [Matrix.mulVec_sub, tensorHadamard_mulVec_mulVec ℤ d t]
   rw [hHx]
   ext i
   have hyi := congrFun hy_eq i
@@ -254,11 +174,11 @@ private theorem solveDualRail_eq_row2 (d t : ℕ)
     (b1 b2 : Fin ((2 ^ t) ^ d) → ℤ) (b0 : ℤ) (rIdx : Fin ((2 ^ t) ^ d)) :
     -(solveDualRail d t b1 b2 b0).x rIdx +
       (∑ q : Fin ((2 ^ t) ^ d),
-        tensorHadamard d t rIdx (predM d t q) * (solveDualRail d t b1 b2 b0).y q) -
-      tensorHadamard d t rIdx (lastIdx d t) * (solveDualRail d t b1 b2 b0).z = b2 rIdx := by
+        tensorHadamard ℤ d t rIdx (predM d t q) * (solveDualRail d t b1 b2 b0).y q) -
+      tensorHadamard ℤ d t rIdx (lastIdx d t) * (solveDualRail d t b1 b2 b0).z = b2 rIdx := by
   dsimp only [solveDualRail]
   have hM : 0 < (2 ^ t) ^ d := order_pos d t
-  let H := tensorHadamard d t
+  let H := tensorHadamard ℤ d t
   let eLast : Fin ((2 ^ t) ^ d) := lastIdx d t
   let sb0 : Fin ((2 ^ t) ^ d) → ℤ := Pi.single eLast b0
   let r : Fin ((2 ^ t) ^ d) → ℤ := b1 + H.mulVec b2 - (((2 ^ t) ^ d : ℕ) : ℤ) • sb0
@@ -317,34 +237,34 @@ private def c1 (d t : ℕ) (q : Fin ((2 ^ t) ^ d)) : ℤ :=
 
 /-- Middle `M` entries of `c_γ`: `(c1^T H_M)_r`. -/
 private noncomputable def c2 (d t : ℕ) (r : Fin ((2 ^ t) ^ d)) : ℤ :=
-  ∑ q : Fin ((2 ^ t) ^ d), c1 d t q * tensorHadamard d t q r
+  ∑ q : Fin ((2 ^ t) ^ d), c1 d t q * tensorHadamard ℤ d t q r
 
 /-- Last entry of `c_γ`: `(-M) ^ M - 1`. -/
 private def cCyc (d t : ℕ) : ℤ :=
   (-(((2 ^ t) ^ d : ℕ) : ℤ)) ^ ((2 ^ t) ^ d) - 1
 
 private theorem sum_c2_mul_tensorHadamard (d t : ℕ) (p : Fin ((2 ^ t) ^ d)) :
-    ∑ r : Fin ((2 ^ t) ^ d), c2 d t r * tensorHadamard d t r p =
+    ∑ r : Fin ((2 ^ t) ^ d), c2 d t r * tensorHadamard ℤ d t r p =
       (((2 ^ t) ^ d : ℕ) : ℤ) * c1 d t p := by
   simp only [c2, sum_mul]
   rw [sum_comm]
   have hinner (q : Fin ((2 ^ t) ^ d)) :
-      ∑ r : Fin ((2 ^ t) ^ d), c1 d t q * tensorHadamard d t q r * tensorHadamard d t r p =
+      ∑ r : Fin ((2 ^ t) ^ d), c1 d t q * tensorHadamard ℤ d t q r * tensorHadamard ℤ d t r p =
         c1 d t q * (if q = p then (((2 ^ t) ^ d : ℕ) : ℤ) else 0) := by
     simp only [mul_assoc, ← mul_sum]
     congr 1
-    have hmul := congrFun (congrFun (tensorHadamard_mul_self d t) q) p
+    have hmul := congrFun (congrFun (tensorHadamard_mul_self ℤ d t) q) p
     simpa only [Matrix.mul_apply, Matrix.smul_apply, Matrix.one_apply, smul_eq_mul,
       mul_ite, mul_one, mul_zero] using hmul
   simp only [hinner, mul_ite, mul_zero, sum_ite_eq', mem_univ, ↓reduceIte]
   ring
 
 private theorem cGamma_col1 (d t : ℕ) (j : Fin ((2 ^ t) ^ d)) :
-    (∑ r : Fin ((2 ^ t) ^ d), c1 d t r * tensorHadamard d t r j) - c2 d t j = 0 := by
+    (∑ r : Fin ((2 ^ t) ^ d), c1 d t r * tensorHadamard ℤ d t r j) - c2 d t j = 0 := by
   simp only [c2, sub_self]
 
 private theorem cGamma_col2 (d t : ℕ) (q : Fin ((2 ^ t) ^ d)) :
-    c1 d t q + (∑ r : Fin ((2 ^ t) ^ d), c2 d t r * tensorHadamard d t r (predM d t q)) +
+    c1 d t q + (∑ r : Fin ((2 ^ t) ^ d), c2 d t r * tensorHadamard ℤ d t r (predM d t q)) +
       (if q = zeroIdx d t then cCyc d t else 0) = 0 := by
   rw [sum_c2_mul_tensorHadamard]
   have hM : 0 < (2 ^ t) ^ d := order_pos d t
@@ -368,7 +288,7 @@ private theorem cGamma_col2 (d t : ℕ) (q : Fin ((2 ^ t) ^ d)) :
     ring
 
 private theorem cGamma_col0 (d t : ℕ) :
-    -(∑ r : Fin ((2 ^ t) ^ d), c2 d t r * tensorHadamard d t r (lastIdx d t)) - cCyc d t = 1 := by
+    -(∑ r : Fin ((2 ^ t) ^ d), c2 d t r * tensorHadamard ℤ d t r (lastIdx d t)) - cCyc d t = 1 := by
   rw [sum_c2_mul_tensorHadamard]
   set M := (2 ^ t) ^ d with hM_def
   have hM : 0 < M := order_pos d t
@@ -383,36 +303,36 @@ private theorem cGamma_col0 (d t : ℕ) :
 private theorem cGamma_dual_identity (d t : ℕ)
     (w1 w2 : Fin ((2 ^ t) ^ d) → ℝ) (w0 : ℝ) :
     (∑ r : Fin ((2 ^ t) ^ d), (c1 d t r : ℝ) *
-        ((∑ q : Fin ((2 ^ t) ^ d), (tensorHadamard d t r q : ℝ) * w1 q) + w2 r)) +
+        ((∑ q : Fin ((2 ^ t) ^ d), (tensorHadamard ℤ d t r q : ℝ) * w1 q) + w2 r)) +
     (∑ r : Fin ((2 ^ t) ^ d), (c2 d t r : ℝ) *
-        (-w1 r + (∑ q : Fin ((2 ^ t) ^ d), (tensorHadamard d t r (predM d t q) : ℝ) * w2 q) -
-          (tensorHadamard d t r (lastIdx d t) : ℝ) * w0)) +
+        (-w1 r + (∑ q : Fin ((2 ^ t) ^ d), (tensorHadamard ℤ d t r (predM d t q) : ℝ) * w2 q) -
+          (tensorHadamard ℤ d t r (lastIdx d t) : ℝ) * w0)) +
     (cCyc d t : ℝ) * (w2 (zeroIdx d t) - w0) = w0 := by
   have hc1 (q : Fin ((2 ^ t) ^ d)) :
-      ∑ r, (c1 d t r : ℝ) * (tensorHadamard d t r q : ℝ) = (c2 d t q : ℝ) := by
+      ∑ r, (c1 d t r : ℝ) * (tensorHadamard ℤ d t r q : ℝ) = (c2 d t q : ℝ) := by
     have h := congrArg (Int.cast (R := ℝ)) (cGamma_col1 d t q)
     simp only [Int.cast_sub, Int.cast_sum, Int.cast_mul, Int.cast_zero] at h
     linarith
   have hc2 (q : Fin ((2 ^ t) ^ d)) :
-      ∑ r, (c2 d t r : ℝ) * (tensorHadamard d t r (predM d t q) : ℝ) =
+      ∑ r, (c2 d t r : ℝ) * (tensorHadamard ℤ d t r (predM d t q) : ℝ) =
         -(c1 d t q : ℝ) - if q = zeroIdx d t then (cCyc d t : ℝ) else 0 := by
     have h := congrArg (Int.cast (R := ℝ)) (cGamma_col2 d t q)
     simp only [Int.cast_add, Int.cast_sum, Int.cast_mul, Int.cast_ite, Int.cast_zero] at h
     linarith
-  have hc0 : ∑ r, (c2 d t r : ℝ) * (tensorHadamard d t r (lastIdx d t) : ℝ) =
+  have hc0 : ∑ r, (c2 d t r : ℝ) * (tensorHadamard ℤ d t r (lastIdx d t) : ℝ) =
       -(cCyc d t : ℝ) - 1 := by
     have h := congrArg (Int.cast (R := ℝ)) (cGamma_col0 d t)
     simp only [Int.cast_sub, Int.cast_neg, Int.cast_sum, Int.cast_mul, Int.cast_one] at h
     linarith
-  have h1 : ∑ r, (c1 d t r : ℝ) * ∑ q, (tensorHadamard d t r q : ℝ) * w1 q =
+  have h1 : ∑ r, (c1 d t r : ℝ) * ∑ q, (tensorHadamard ℤ d t r q : ℝ) * w1 q =
       ∑ q, (c2 d t q : ℝ) * w1 q := by
-    calc ∑ r, (c1 d t r : ℝ) * ∑ q, (tensorHadamard d t r q : ℝ) * w1 q
-        = ∑ q, (∑ r, (c1 d t r : ℝ) * (tensorHadamard d t r q : ℝ)) * w1 q := by sum_ring
+    calc ∑ r, (c1 d t r : ℝ) * ∑ q, (tensorHadamard ℤ d t r q : ℝ) * w1 q
+        = ∑ q, (∑ r, (c1 d t r : ℝ) * (tensorHadamard ℤ d t r q : ℝ)) * w1 q := by sum_ring
       _ = ∑ q, (c2 d t q : ℝ) * w1 q := sum_congr rfl fun q _ => by rw [hc1 q]
-  have h2 : ∑ r, (c2 d t r : ℝ) * ∑ q, (tensorHadamard d t r (predM d t q) : ℝ) * w2 q =
+  have h2 : ∑ r, (c2 d t r : ℝ) * ∑ q, (tensorHadamard ℤ d t r (predM d t q) : ℝ) * w2 q =
       -(∑ q, (c1 d t q : ℝ) * w2 q) - (cCyc d t : ℝ) * w2 (zeroIdx d t) := by
-    calc ∑ r, (c2 d t r : ℝ) * ∑ q, (tensorHadamard d t r (predM d t q) : ℝ) * w2 q
-        = ∑ q, (∑ r, (c2 d t r : ℝ) * (tensorHadamard d t r (predM d t q) : ℝ)) * w2 q := by
+    calc ∑ r, (c2 d t r : ℝ) * ∑ q, (tensorHadamard ℤ d t r (predM d t q) : ℝ) * w2 q
+        = ∑ q, (∑ r, (c2 d t r : ℝ) * (tensorHadamard ℤ d t r (predM d t q) : ℝ)) * w2 q := by
           sum_ring
       _ = ∑ q, (-(c1 d t q : ℝ) - if q = zeroIdx d t then (cCyc d t : ℝ) else 0) * w2 q :=
           sum_congr rfl fun q _ => by rw [hc2 q]
@@ -420,7 +340,7 @@ private theorem cGamma_dual_identity (d t : ℕ)
             ∑ q, (if q = zeroIdx d t then (cCyc d t : ℝ) else 0) * w2 q := by sum_ring
       _ = -(∑ q, (c1 d t q : ℝ) * w2 q) - (cCyc d t : ℝ) * w2 (zeroIdx d t) := by
           simp only [ite_mul, zero_mul, sum_ite_eq', mem_univ, ↓reduceIte]
-  have h3 : ∑ r, (c2 d t r : ℝ) * ((tensorHadamard d t r (lastIdx d t) : ℝ) * w0) =
+  have h3 : ∑ r, (c2 d t r : ℝ) * ((tensorHadamard ℤ d t r (lastIdx d t) : ℝ) * w0) =
       (-(cCyc d t : ℝ) - 1) * w0 := by
     rw [← hc0, sum_mul]
     exact sum_congr rfl fun _ _ => (mul_assoc _ _ _).symm
@@ -444,20 +364,23 @@ private theorem cGamma_l1_lower_bound (d t : ℕ) :
       show range M = range ((M - 1) + 1) by rw [Nat.sub_add_cancel hM],
       sum_range_succ', pow_zero]
     simp only [S_prev, mul_sum, pow_succ']
+  have habs_H (a b : Fin M) : |tensorHadamard ℤ d t a b| = 1 := by
+    rcases tensorHadamard_apply_eq_one_or_neg_one ℤ d t a b with h | h <;>
+      simp only [h, abs_one, abs_neg]
   have hc2_each (r : Fin M) : (M : ℤ) ^ (M - 1) - S_prev ≤ |c2 d t r| := by
     set last : Fin M := lastIdx d t
     have hsplit : c2 d t r =
-        c1 d t last * tensorHadamard d t last r +
-          ∑ q ∈ univ.erase last, c1 d t q * tensorHadamard d t q r := by
+        c1 d t last * tensorHadamard ℤ d t last r +
+          ∑ q ∈ univ.erase last, c1 d t q * tensorHadamard ℤ d t q r := by
       simp only [c2]
       rw [← add_sum_erase _ _ (mem_univ last)]
-    have hrev := abs_sub_abs_le_abs_sub (c1 d t last * tensorHadamard d t last r)
-      (-(∑ q ∈ univ.erase last, c1 d t q * tensorHadamard d t q r))
-    simp only [sub_neg_eq_add, abs_neg, ← hsplit, abs_mul, habs_c1, abs_tensorHadamard,
+    have hrev := abs_sub_abs_le_abs_sub (c1 d t last * tensorHadamard ℤ d t last r)
+      (-(∑ q ∈ univ.erase last, c1 d t q * tensorHadamard ℤ d t q r))
+    simp only [sub_neg_eq_add, abs_neg, ← hsplit, abs_mul, habs_c1, habs_H,
       mul_one] at hrev
-    have htail : |∑ q ∈ univ.erase last, c1 d t q * tensorHadamard d t q r| ≤ S_prev := by
+    have htail : |∑ q ∈ univ.erase last, c1 d t q * tensorHadamard ℤ d t q r| ≤ S_prev := by
       refine (abs_sum_le_sum_abs _ _).trans_eq ?_
-      simp only [abs_mul, habs_c1, abs_tensorHadamard, mul_one]
+      simp only [abs_mul, habs_c1, habs_H, mul_one]
       have htot := Fin.sum_univ_eq_sum_range (fun i => (M : ℤ) ^ i) M
       rw [← add_sum_erase _ _ (mem_univ last),
         show range M = range ((M - 1) + 1) by rw [Nat.sub_add_cancel hM], sum_range_succ] at htot
@@ -569,8 +492,8 @@ private abbrev railIdxEquiv (d t : ℕ) (b : Bool) : Fin ((2 ^ t) ^ d) ≃ Fin (
 private noncomputable def phiRailInt (d t : ℕ) (b : Bool) (Z : VarA d (2 ^ t) → Bool)
     (q : Fin ((2 ^ t) ^ d)) : ℤ :=
   ∏ s : Fin d,
-    railValInt (Z (.rail b s (tupleEquiv d (2 ^ t) (railIdxEquiv d t b q) s) false))
-      (Z (.rail b s (tupleEquiv d (2 ^ t) (railIdxEquiv d t b q) s) true))
+    railValInt (Z (.rail b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s) false))
+      (Z (.rail b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s) true))
 
 /-- Integer-valued cyclic-break feature `Φ_cyc(Z)`. -/
 private def phiCycInt (d k : ℕ) (Z : VarA d k → Bool) : ℤ :=
@@ -599,15 +522,15 @@ private theorem phiRail_mem_lowDegree (d t : ℕ) (b : Bool) (q : Fin ((2 ^ t) ^
       lowDegree ℝ (VarA d (2 ^ t)) d := by
   have h : (fun Z : VarA d (2 ^ t) → Bool => (phiRailInt d t b Z q : ℝ)) =
       ∏ s : Fin d, fun Z =>
-        (railValInt (Z (.rail b s (tupleEquiv d (2 ^ t) (railIdxEquiv d t b q) s) false))
-          (Z (.rail b s (tupleEquiv d (2 ^ t) (railIdxEquiv d t b q) s) true)) : ℝ) := by
+        (railValInt (Z (.rail b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s) false))
+          (Z (.rail b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s) true)) : ℝ) := by
     funext Z
     simp only [phiRailInt, Int.cast_prod, Finset.prod_apply]
   rw [h]
   have hmem := prod_mem_lowDegree (R := ℝ) (ι := VarA d (2 ^ t)) (a := 1) (univ : Finset (Fin d))
     (fun s _ => railVal_mem_lowDegree
-      (VarA.rail b s (tupleEquiv d (2 ^ t) (railIdxEquiv d t b q) s) false)
-      (VarA.rail b s (tupleEquiv d (2 ^ t) (railIdxEquiv d t b q) s) true))
+      (VarA.rail b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s) false)
+      (VarA.rail b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s) true))
   simpa only [card_univ, Fintype.card_fin, mul_one] using hmem
 
 private theorem phiCyc_mem_lowDegree {d : ℕ} (hd : 1 ≤ d) (k : ℕ) :
@@ -632,9 +555,9 @@ private theorem phiCyc_mem_lowDegree {d : ℕ} (hd : 1 ≤ d) (k : ℕ) :
 /-- Single Boolean input realizing top block row `r` of `A_{2M+1}`. -/
 private noncomputable def zRow1 (d t : ℕ) (r : Fin ((2 ^ t) ^ d)) : VarA d (2 ^ t) → Bool
   | .rail false s i rail =>
-      pairOfTernary (Matrix.sylvesterHadamard ℤ t (tupleEquiv d (2 ^ t) r s) i) rail
+      pairOfTernary (Matrix.sylvesterHadamard ℤ t (finFunctionFinEquiv.symm r s) i) rail
   | .rail true s i rail =>
-      pairOfTernary (if i = tupleEquiv d (2 ^ t) (predM d t r) s then 1 else 0) rail
+      pairOfTernary (if i = finFunctionFinEquiv.symm (predM d t r) s then 1 else 0) rail
   | .s0 rail => pairOfTernary 0 rail
   | .sRest _ => false
 
@@ -642,32 +565,32 @@ private noncomputable def zRow1 (d t : ℕ) (r : Fin ((2 ^ t) ^ d)) : VarA d (2 
 private noncomputable def zRow2 (d t : ℕ) (r : Fin ((2 ^ t) ^ d)) : VarA d (2 ^ t) → Bool
   | .rail false s i rail =>
       pairOfTernary
-        (if i = tupleEquiv d (2 ^ t) r s then (if s.val = 0 then -1 else 1) else 0) rail
+        (if i = finFunctionFinEquiv.symm r s then (if s.val = 0 then -1 else 1) else 0) rail
   | .rail true s i rail =>
-      pairOfTernary (Matrix.sylvesterHadamard ℤ t (tupleEquiv d (2 ^ t) r s) i) rail
-  | .s0 rail => pairOfTernary (-(tensorHadamard d t r (lastIdx d t))) rail
+      pairOfTernary (Matrix.sylvesterHadamard ℤ t (finFunctionFinEquiv.symm r s) i) rail
+  | .s0 rail => pairOfTernary (-(tensorHadamard ℤ d t r (lastIdx d t))) rail
   | .sRest _ => false
 
 /-- Single Boolean input realizing the cyclic-break row `2M` of `A_{2M+1}`. -/
 private noncomputable def zCyc (d t : ℕ) : VarA d (2 ^ t) → Bool
   | .rail false _ _ rail => pairOfTernary 0 rail
   | .rail true s i rail =>
-      pairOfTernary (if i = tupleEquiv d (2 ^ t) (lastIdx d t) s then 1 else 0) rail
+      pairOfTernary (if i = finFunctionFinEquiv.symm (lastIdx d t) s then 1 else 0) rail
   | .s0 rail => pairOfTernary (-1) rail
   | .sRest _ => false
 
 private theorem prod_railValInt_hadamard (d t : ℕ) (r p : Fin ((2 ^ t) ^ d)) :
     (∏ s : Fin d,
       railValInt
-        (pairOfTernary (Matrix.sylvesterHadamard ℤ t (tupleEquiv d (2 ^ t) r s)
-          (tupleEquiv d (2 ^ t) p s)) false)
-        (pairOfTernary (Matrix.sylvesterHadamard ℤ t (tupleEquiv d (2 ^ t) r s)
-          (tupleEquiv d (2 ^ t) p s)) true)) =
-      tensorHadamard d t r p := by
-  simp only [tensorHadamard, Matrix.submatrix_apply, Cslib.Tensor.piKronecker_apply]
+        (pairOfTernary (Matrix.sylvesterHadamard ℤ t (finFunctionFinEquiv.symm r s)
+          (finFunctionFinEquiv.symm p s)) false)
+        (pairOfTernary (Matrix.sylvesterHadamard ℤ t (finFunctionFinEquiv.symm r s)
+          (finFunctionFinEquiv.symm p s)) true)) =
+      tensorHadamard ℤ d t r p := by
+  simp only [tensorHadamard_apply]
   refine prod_congr rfl fun s _ => railValInt_pairOfTernary ?_
   rcases Matrix.sylvesterHadamard_apply_eq_one_or_neg_one ℤ t
-    (tupleEquiv d (2 ^ t) r s) (tupleEquiv d (2 ^ t) p s) with h | h
+    (finFunctionFinEquiv.symm r s) (finFunctionFinEquiv.symm p s) with h | h
   · exact Or.inl h
   · exact Or.inr (Or.inl h)
 
@@ -676,17 +599,17 @@ private theorem prod_railValInt_kronecker (d t : ℕ) (p q : Fin ((2 ^ t) ^ d)) 
     (∏ s : Fin d,
       railValInt
         (pairOfTernary
-          (if tupleEquiv d (2 ^ t) q s = tupleEquiv d (2 ^ t) p s then c s else 0) false)
+          (if finFunctionFinEquiv.symm q s = finFunctionFinEquiv.symm p s then c s else 0) false)
         (pairOfTernary
-          (if tupleEquiv d (2 ^ t) q s = tupleEquiv d (2 ^ t) p s then c s else 0) true)) =
+          (if finFunctionFinEquiv.symm q s = finFunctionFinEquiv.symm p s then c s else 0) true)) =
       if q = p then ∏ s : Fin d, c s else 0 := by
   have hfac (s : Fin d) :
       railValInt
         (pairOfTernary
-          (if tupleEquiv d (2 ^ t) q s = tupleEquiv d (2 ^ t) p s then c s else 0) false)
+          (if finFunctionFinEquiv.symm q s = finFunctionFinEquiv.symm p s then c s else 0) false)
         (pairOfTernary
-          (if tupleEquiv d (2 ^ t) q s = tupleEquiv d (2 ^ t) p s then c s else 0) true) =
-      if tupleEquiv d (2 ^ t) q s = tupleEquiv d (2 ^ t) p s then c s else 0 := by
+          (if finFunctionFinEquiv.symm q s = finFunctionFinEquiv.symm p s then c s else 0) true) =
+      if finFunctionFinEquiv.symm q s = finFunctionFinEquiv.symm p s then c s else 0 := by
     split_ifs
     · exact railValInt_pairOfTernary (by
         rcases hc s with h | h <;> [exact Or.inl h; exact Or.inr (Or.inl h)])
@@ -696,11 +619,11 @@ private theorem prod_railValInt_kronecker (d t : ℕ) (p q : Fin ((2 ^ t) ^ d)) 
   · subst hqp
     simp only [↓reduceIte]
   · simp only [hqp, ↓reduceIte]
-    obtain ⟨s, hs⟩ := exists_coord_ne_of_tupleEquiv_ne hqp
+    obtain ⟨s, hs⟩ := Function.ne_iff.1 fun h => hqp (finFunctionFinEquiv.symm.injective h)
     exact prod_eq_zero (mem_univ s) (by simp only [hs, ↓reduceIte])
 
 private theorem phiRailInt_zRow1_false (d t : ℕ) (r q : Fin ((2 ^ t) ^ d)) :
-    phiRailInt d t false (zRow1 d t r) q = tensorHadamard d t r q :=
+    phiRailInt d t false (zRow1 d t r) q = tensorHadamard ℤ d t r q :=
   prod_railValInt_hadamard d t r q
 
 private theorem phiRailInt_zRow1_true (d t : ℕ) (r q : Fin ((2 ^ t) ^ d)) :
@@ -729,14 +652,14 @@ private theorem phiRailInt_zRow2_false {d : ℕ} (hd : 1 ≤ d) (t : ℕ) (r q :
       (fun s => by split_ifs <;> [exact Or.inr rfl; exact Or.inl rfl])
 
 private theorem phiRailInt_zRow2_true (d t : ℕ) (r q : Fin ((2 ^ t) ^ d)) :
-    phiRailInt d t true (zRow2 d t r) q = tensorHadamard d t r (predM d t q) :=
+    phiRailInt d t true (zRow2 d t r) q = tensorHadamard ℤ d t r (predM d t q) :=
   prod_railValInt_hadamard d t r (predM d t q)
 
 private theorem phiCycInt_zRow2 (d t : ℕ) (r : Fin ((2 ^ t) ^ d)) :
-    phiCycInt d (2 ^ t) (zRow2 d t r) = -tensorHadamard d t r (lastIdx d t) := by
+    phiCycInt d (2 ^ t) (zRow2 d t r) = -tensorHadamard ℤ d t r (lastIdx d t) := by
   simp only [phiCycInt, zRow2, signInt, Bool.false_eq_true, ↓reduceIte, prod_const_one, mul_one]
   exact railValInt_pairOfTernary (by
-    rcases tensorHadamard_mem_pm_one d t r (lastIdx d t) with h | h
+    rcases tensorHadamard_apply_eq_one_or_neg_one ℤ d t r (lastIdx d t) with h | h
     · exact Or.inr (Or.inl (by omega))
     · exact Or.inl (by omega))
 
@@ -1095,18 +1018,18 @@ private theorem phiRailInt_actH {d : ℕ} (hd : 1 ≤ d) (t : ℕ) (b : Bool)
   simp only [phiRailInt, actH, Pi.add_apply, Bool.add_eq_xor, swapVar, signMask, varSlot]
   have hfac (s : Fin d) :
       railValInt
-        (Z (.rail b s (tupleEquiv d (2 ^ t) (railIdxEquiv d t b q) s)
-            (false ^^ h.2.1 b s (tupleEquiv d (2 ^ t) (railIdxEquiv d t b q) s))) ^^
+        (Z (.rail b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s)
+            (false ^^ h.2.1 b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s))) ^^
           slotEps h.1 (if b then 1 else 0, s))
-        (Z (.rail b s (tupleEquiv d (2 ^ t) (railIdxEquiv d t b q) s)
-            (true ^^ h.2.1 b s (tupleEquiv d (2 ^ t) (railIdxEquiv d t b q) s))) ^^
+        (Z (.rail b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s)
+            (true ^^ h.2.1 b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s))) ^^
           slotEps h.1 (if b then 1 else 0, s)) =
       signInt (slotEps h.1 (if b then 1 else 0, s)) *
-        railValInt (Z (.rail b s (tupleEquiv d (2 ^ t) (railIdxEquiv d t b q) s) false))
-          (Z (.rail b s (tupleEquiv d (2 ^ t) (railIdxEquiv d t b q) s) true)) := by
+        railValInt (Z (.rail b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s) false))
+          (Z (.rail b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s) true)) := by
     rw [railValInt_xor]
     congr 1
-    cases h.2.1 b s (tupleEquiv d (2 ^ t) (railIdxEquiv d t b q) s)
+    cases h.2.1 b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s)
     · rfl
     · exact railValInt_comm _ _
   simp only [hfac, prod_mul_distrib, prod_signInt_eq_signInt_sum]
@@ -1174,20 +1097,20 @@ private theorem expect_signVal_row_flip {k : ℕ} (i : Fin k) (r : Bool) (val : 
 private theorem expect_gSwap_setRail (d t : ℕ) (b : Bool) (q : Fin ((2 ^ t) ^ d))
     (r : Fin d → Bool) (Z : VarA d (2 ^ t) → Bool) :
     𝔼 sw : GSwap d (2 ^ t),
-        chi ℝ (setRail b (tupleEquiv d (2 ^ t) (railIdxEquiv d t b q)) r)
+        chi ℝ (setRail b (finFunctionFinEquiv.symm (railIdxEquiv d t b q)) r)
           (fun v => Z (swapVar sw v)) =
       (phiRailInt d t b Z q : ℝ) := by
   have hchi (sw : GSwap d (2 ^ t)) :
-      chi ℝ (setRail b (tupleEquiv d (2 ^ t) (railIdxEquiv d t b q)) r)
+      chi ℝ (setRail b (finFunctionFinEquiv.symm (railIdxEquiv d t b q)) r)
           (fun v => Z (swapVar sw v)) =
-        ∏ s : Fin d, signVal (Z (.rail b s (tupleEquiv d (2 ^ t) (railIdxEquiv d t b q) s)
-          (r s ^^ sw.1 b s (tupleEquiv d (2 ^ t) (railIdxEquiv d t b q) s)))) := by
+        ∏ s : Fin d, signVal (Z (.rail b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s)
+          (r s ^^ sw.1 b s (finFunctionFinEquiv.symm (railIdxEquiv d t b q) s)))) := by
     rw [chi_eq_prod_signVal, setRail, prod_image (fun _ _ _ _ h => (VarA.rail.inj h).2.1)]
     rfl
   simp only [hchi, phiRailInt, Int.cast_prod]
   rw [← univ_product_univ, expect_product]
   simp only [expect_const univ_nonempty]
-  let idx := tupleEquiv d (2 ^ t) (railIdxEquiv d t b q)
+  let idx := finFunctionFinEquiv.symm (railIdxEquiv d t b q)
   rw [Fintype.expect_equiv (Equiv.boolArrowEquivProd (Fin d → Fin (2 ^ t) → Bool)) _
     (fun p => ∏ s : Fin d,
       signVal (Z (.rail b s (idx s) (r s ^^ (if b then p.2 else p.1) s (idx s))))) (by
@@ -1264,22 +1187,23 @@ private theorem equivariant_projection_eq {d t : ℕ} (hd : 1 ≤ d)
     (𝔼 h : GSign d × GSwap d (2 ^ t), signVal (gSignChi h.1) * q (actH hd h Z)) =
       (∑ b : Bool, ∑ a : Fin ((2 ^ t) ^ d),
         (∑ r : Fin d → Bool,
-          fourierCoeff q (setRail b (tupleEquiv d (2 ^ t) (railIdxEquiv d t b a)) r)) *
+          fourierCoeff q (setRail b (finFunctionFinEquiv.symm (railIdxEquiv d t b a)) r)) *
           (phiRailInt d t b Z a : ℝ)) +
       (fourierCoeff q (setS false) + fourierCoeff q (setS true)) *
         (phiCycInt d (2 ^ t) Z : ℝ) := by
   rw [expect_actH_eq_sum_fourier hd]
   let fRail : Bool × Fin ((2 ^ t) ^ d) × (Fin d → Bool) → Finset (VarA d (2 ^ t)) :=
-    fun p => setRail p.1 (tupleEquiv d (2 ^ t) (railIdxEquiv d t p.1 p.2.1)) p.2.2
+    fun p => setRail p.1 (finFunctionFinEquiv.symm (railIdxEquiv d t p.1 p.2.1)) p.2.2
   let famRail := univ.image fRail
   let famS : Finset (Finset (VarA d (2 ^ t))) := {setS false, setS true}
   have hfRail_inj : Function.Injective fRail := fun ⟨b1, a1, r1⟩ ⟨b2, a2, r2⟩ heq => by
-    have h1 := setRail_injective hd (a₁ := (b1, tupleEquiv d (2 ^ t) (railIdxEquiv d t b1 a1), r1))
-      (a₂ := (b2, tupleEquiv d (2 ^ t) (railIdxEquiv d t b2 a2), r2)) heq
+    have h1 := setRail_injective hd
+      (a₁ := (b1, finFunctionFinEquiv.symm (railIdxEquiv d t b1 a1), r1))
+      (a₂ := (b2, finFunctionFinEquiv.symm (railIdxEquiv d t b2 a2), r2)) heq
     obtain ⟨hb, h2⟩ := Prod.mk.inj h1
     subst hb
     exact Prod.ext rfl (Prod.ext ((railIdxEquiv d t b1).injective
-      ((tupleEquiv d (2 ^ t)).injective (Prod.mk.inj h2).1)) (Prod.mk.inj h2).2)
+      (finFunctionFinEquiv.symm.injective (Prod.mk.inj h2).1)) (Prod.mk.inj h2).2)
   have hdisj : Disjoint famRail famS := Finset.disjoint_left.2 fun _ hT hTS => by
     obtain ⟨_, _, rfl⟩ := mem_image.1 hT
     rcases (by simpa [famS] using hTS : _ ∨ _) with h | h <;> exact setRail_ne_setS hd _ _ _ _ h
@@ -1296,7 +1220,7 @@ private theorem equivariant_projection_eq {d t : ℕ} (hd : 1 ≤ d)
         rcases gSign_surviving_classification hd (not_lt.1 hTd) hinv with
           ⟨b, i, r, rfl⟩ | ⟨r, rfl⟩
         · exact mem_union_left _ (mem_image.2
-            ⟨(b, (railIdxEquiv d t b).symm ((tupleEquiv d (2 ^ t)).symm i), r), mem_univ _,
+            ⟨(b, (railIdxEquiv d t b).symm (finFunctionFinEquiv i), r), mem_univ _,
               by simp [fRail]⟩)
         · exact mem_union_right _ (by cases r <;> simp [famS])
       · simp only [zero_mul, mul_zero]).symm
@@ -1370,10 +1294,10 @@ private theorem dualRailLinear_eval_rows {R : Type*} [CommRing R] {d t : ℕ} (h
       (∑ a : Fin ((2 ^ t) ^ d), w2 a * (phiRailInt d t true Z a : R)) +
       w0 * (phiCycInt d (2 ^ t) Z : R)
     (∀ r, eval (zRow1 d t r) =
-      (∑ a : Fin ((2 ^ t) ^ d), (tensorHadamard d t r a : R) * w1 a) + w2 r) ∧
+      (∑ a : Fin ((2 ^ t) ^ d), (tensorHadamard ℤ d t r a : R) * w1 a) + w2 r) ∧
     (∀ r, eval (zRow2 d t r) =
-      -w1 r + (∑ a : Fin ((2 ^ t) ^ d), (tensorHadamard d t r (predM d t a) : R) * w2 a) -
-        (tensorHadamard d t r (lastIdx d t) : R) * w0) ∧
+      -w1 r + (∑ a : Fin ((2 ^ t) ^ d), (tensorHadamard ℤ d t r (predM d t a) : R) * w2 a) -
+        (tensorHadamard ℤ d t r (lastIdx d t) : R) * w0) ∧
     eval (zCyc d t) = w2 (zeroIdx d t) - w0 := by
   refine ⟨fun r => ?_, fun r => ?_, ?_⟩
   · simp only [phiRailInt_zRow1_false, phiRailInt_zRow1_true, phiCycInt_zRow1, Int.cast_zero,
@@ -1384,8 +1308,8 @@ private theorem dualRailLinear_eval_rows {R : Type*} [CommRing R] {d t : ℕ} (h
   · simp only [phiRailInt_zRow2_false hd, phiRailInt_zRow2_true, phiCycInt_zRow2, Int.cast_ite,
       Int.cast_neg, Int.cast_one, Int.cast_zero, mul_ite, mul_neg_one, mul_zero, sum_ite_eq',
       mem_univ, ↓reduceIte]
-    rw [show (∑ a : Fin ((2 ^ t) ^ d), w2 a * (tensorHadamard d t r (predM d t a) : R)) =
-      ∑ a : Fin ((2 ^ t) ^ d), (tensorHadamard d t r (predM d t a) : R) * w2 a from
+    rw [show (∑ a : Fin ((2 ^ t) ^ d), w2 a * (tensorHadamard ℤ d t r (predM d t a) : R)) =
+      ∑ a : Fin ((2 ^ t) ^ d), (tensorHadamard ℤ d t r (predM d t a) : R) * w2 a from
       sum_congr rfl fun _ _ => mul_comm _ _]
     ring
   · simp only [phiRailInt_zCyc_false hd, phiRailInt_zCyc_true, phiCycInt_zCyc, Int.cast_zero,
@@ -1433,9 +1357,9 @@ private theorem exists_varA_ptf_unitMargin_ge {d t : ℕ} (hd : 1 ≤ d) :
   let qTilde : (VarA d (2 ^ t) → Bool) → ℝ :=
     fun Z => 𝔼 h : GSign d × GSwap d (2 ^ t), signVal (gSignChi h.1) * q (actH hd h Z)
   let w1 : Fin ((2 ^ t) ^ d) → ℝ := fun a =>
-    ∑ r : Fin d → Bool, fourierCoeff q (setRail false (tupleEquiv d (2 ^ t) a) r)
+    ∑ r : Fin d → Bool, fourierCoeff q (setRail false (finFunctionFinEquiv.symm a) r)
   let w2 : Fin ((2 ^ t) ^ d) → ℝ := fun a =>
-    ∑ r : Fin d → Bool, fourierCoeff q (setRail true (tupleEquiv d (2 ^ t) (predM d t a)) r)
+    ∑ r : Fin d → Bool, fourierCoeff q (setRail true (finFunctionFinEquiv.symm (predM d t a)) r)
   let w0 : ℝ := fourierCoeff q (setS false) + fourierCoeff q (setS true)
   have hproj (Z : VarA d (2 ^ t) → Bool) :
       qTilde Z = (∑ a : Fin ((2 ^ t) ^ d), w1 a * (phiRailInt d t false Z a : ℝ)) +

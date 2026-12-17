@@ -135,7 +135,7 @@ written before it. -/
   (fun bits => bits.headD false) <$> transcript n
 
 /-- The number of `true` replies among `n` independent samples of the step after `bits`. -/
-def countTrue (bits : List Bool) : (n : ℕ) → ProbOracleComp StepSpec (Fin (n + 1))
+@[expose] def countTrue (bits : List Bool) : (n : ℕ) → ProbOracleComp StepSpec (Fin (n + 1))
   | 0 => pure 0
   | n + 1 => do
     let count ← countTrue bits n
@@ -220,7 +220,7 @@ structure Params where
 /-- The verifier's decision after an abort in the round after `bits` with claim `claim`: draw
 `P.verifierSamples` samples of the disputed step and accept exactly when the claim is within
 `P.verifierTolerance` of their mean. -/
-noncomputable def verdict (P : Params) (bits : List Bool) (claim : Fin (P.grid + 1)) :
+@[expose] noncomputable def verdict (P : Params) (bits : List Bool) (claim : Fin (P.grid + 1)) :
     ProbOracleComp StepSpec Bool := do
   let count ← countTrue bits P.verifierSamples
   pure (decide (|(claim : ℝ) / P.grid - (count : ℝ) / P.verifierSamples| < P.verifierTolerance))
@@ -280,6 +280,16 @@ noncomputable def honestChallenger (P : Params) : Challenger P.grid where
     pure (decide (P.challengerTolerance ≤
       |(round.claim : ℝ) / P.grid - (count : ℝ) / P.challengerSamples|))
   coin _ _ := uniformCoin P.grid
+
+/-- The honest challenger's decision to abort, unfolded: `P.challengerSamples` samples of the step
+after the bits written so far, and an abort exactly when the claim is at least
+`P.challengerTolerance` from their mean. -/
+theorem honestChallenger_abort (P : Params) (history : History P.grid) (round : Round P.grid) :
+    (honestChallenger P).abort history round = StateT.lift (do
+      let count ← countTrue history.bits P.challengerSamples
+      pure (decide (P.challengerTolerance ≤
+        |(round.claim : ℝ) / P.grid - (count : ℝ) / P.challengerSamples|))) := by
+  simp only [honestChallenger]
 
 /-- The number of samples after which a sample mean of a `Bool`-valued step is within `error` of
 its probability except with probability at most `failure` (Hoeffding's inequality). -/
@@ -878,7 +888,7 @@ private theorem reject_ge (law : List Bool → PMF Bool) (P : Params) [NeZero P.
             abortLaw P (law history.bits) x.1 false * ((1 - vc) * (1 - qc) ^ n *
               mix (bitLawLeft x.1 coinB) fun bit => rejectValue law b n (bit :: history.bits)) := by
           refine sound_round ha (rejectValue_le_one law b _ _)
-            (mul_le_of_le_one_right' (pow_le_one' tsub_le_self n)) ?_
+            (mul_le_of_le_one_right' (pow_le_one tsub_le_self n)) ?_
           rcases le_total |(x.1.val : ℝ) / P.grid - (law history.bits true).toReal| s
             with hs | hs
           · exact Or.inl ⟨one_sub_le_of_add_eq_one ha (h1 _ _ hs), hM (hs.trans hsb)⟩

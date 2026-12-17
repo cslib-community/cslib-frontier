@@ -78,10 +78,9 @@ open Set Filter Asymptotics
 
 universe u v
 
-variable {U : Type u} [Finite U] [Nontrivial U]
-
 /-- A set of inputs has at most `|U| ^ n` elements: `log_|U| |S| ≤ n`. -/
-theorem logb_ncard_le_self {n : ℕ} {S : Set (Fin n → U)} (hS : S.Nonempty) :
+theorem logb_ncard_le_self {U : Type u} [Finite U] [Nontrivial U] {n : ℕ}
+    {S : Set (Fin n → U)} (hS : S.Nonempty) :
     Real.logb (Nat.card U) S.ncard ≤ n := by
   have hq : (1 : ℝ) < Nat.card U := by exact_mod_cast Finite.one_lt_card
   have hle : (S.ncard : ℝ) ≤ (Nat.card U : ℝ) ^ n := by
@@ -89,11 +88,13 @@ theorem logb_ncard_le_self {n : ℕ} {S : Set (Fin n → U)} (hS : S.Nonempty) :
   have hpos : (0 : ℝ) < S.ncard := by exact_mod_cast (ncard_pos (toFinite S)).mpr hS
   real_log [Real.logb, hle]
 
-omit [Finite U] [Nontrivial U] in
 /-- **Dense rectangle-free families**, the hypotheses on the problem in every frontier lower
-bound: for all large `n` the set `S_n ⊆ U^n` is `K_n`-rectangle-free, `log K_n = o(n)`, and
+bound over a finite nontrivial alphabet. For all large `n` the set `S_n ⊆ U^n` is
+`K_n`-rectangle-free, `log K_n = o(n)`, and
 `n log |U| - log |S_n| = o(n)`, that is, `|S_n| ≥ |U| ^ (n - o(n))`. -/
-structure DenseRectangleFree (S : ∀ n, Set (Fin n → U)) (K : ℕ → ℕ) : Prop where
+@[nolint unusedArguments]
+structure DenseRectangleFree {U : Type u} [Finite U] [Nontrivial U]
+    (S : ∀ n, Set (Fin n → U)) (K : ℕ → ℕ) : Prop where
   /-- For all large `n`, `S_n` is `K_n`-rectangle-free. -/
   eventually_rectangleFree : ∀ᶠ n in atTop, RectangleFree (S n) (K n)
   /-- The rectangle bound is subexponential: `log K_n = o(n)`. -/
@@ -102,6 +103,7 @@ structure DenseRectangleFree (S : ∀ n, Set (Fin n → U)) (K : ℕ → ℕ) : 
   isLittleO_deficit :
     (fun n => n * Real.log (Nat.card U) - Real.log (S n).ncard) =o[atTop] fun n => (n : ℝ)
 
+variable {U : Type u} [Finite U] [Nontrivial U]
 variable {S : ∀ n, Set (Fin n → U)} {K : ℕ → ℕ}
 
 /-- A dense family of sets has `n - log_|U| |S_n| = o(n)`. -/
@@ -125,7 +127,9 @@ theorem eventually_card_mul_sq_le_ncard (hSK : DenseRectangleFree S K) :
       (n * Real.log q - Real.log (S n).ncard)) =o[atTop] fun n => (n : ℝ) :=
     ((isLittleO_const_id_atTop _).natCast_atTop.add (hSK.isLittleO_log.const_mul_left 2)).add
       hSK.isLittleO_deficit
-  filter_upwards [hlog.eventually_le_mul (show 0 < Real.log q / 2 by positivity),
+  filter_upwards [
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul hlog
+      (show 0 < Real.log q / 2 by positivity),
     hSK.eventually_rectangleFree, eventually_ge_atTop 1] with n hn hfreen hn1
   have hKpos : (0 : ℝ) < K n := Nat.cast_pos.2 hfreen.pos
   have hlogK : 0 ≤ Real.log (K n) := Real.log_nonneg (Nat.one_le_cast.2 hfreen.pos)

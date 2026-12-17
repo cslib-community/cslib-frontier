@@ -37,7 +37,7 @@ port model; theorem and page locators in the TCC 2007 proceedings were not inspe
   leaving local computation unbounded (`#6043`). Single-session shared-setup EUC composition
   (`gCompose`) replaces one subroutine `π` with `φ` inside a hybrid protocol `ρ` that may also
   query `GSpec`, while dynamic-SID composition and computational PPT machines remain open
-  (`#6043`).
+  (`#11047`).
 
 ## Main definitions
 
@@ -644,7 +644,8 @@ private theorem isBounded_passRight {ιL ιE ιI : Type} {L : ιL → Type} {E :
     | .inr i => (ProbOracleComp.isQueryBounded_run_lift_query (Sum.inr i) s).mono
         (Nat.le_add_left 1 t)⟩
 
-private theorem isBounded_shareRight {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+/-- Forwarding calls to the shared setup preserves an activation budget of at least one. -/
+theorem isBounded_shareRight {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
     {M : Machine I E} {t : ℕ} (h : M.IsBounded (t + 1)) : (shareRight M).IsBounded (t + 1) :=
   ⟨h.1, fun q s => match q with
     | .inl e => h.2 e s
@@ -1402,7 +1403,8 @@ theorem localCoinProto_realizes_indepCoinFunc : Realizes localCoinProto indepCoi
     (spec := execSpec 1 Unit Bool AdvQ AdvR ⊕ₒ netSpec Unit Bool) (Sum.inr ())
   return decide (pOut = some gBit)
 
-private theorem coinDistinguisherEnv_polyBounded {AdvQ AdvR : Type} :
+/-- The coin distinguisher makes two calls, one to the party and one to the setup. -/
+theorem coinDistinguisherEnv_polyBounded {AdvQ AdvR : Type} :
     (coinDistinguisherEnv : GlobalEnvironment 1 Unit Bool AdvQ AdvR (netSpec Unit Bool)).PolyBounded
       2 := fun _ _ => by
   rw [Polynomial.eval_ofNat]

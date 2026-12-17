@@ -49,6 +49,19 @@ instance : Inhabited Nat := \xe2\x9f\xa80\xe2\x9f\xa9
         # module, 2 imports, foo, bar, trivial, baz, instance, indented theorem
         self.assertEqual(info.code, 9)
 
+    def test_blob_cache_round_trip_and_scanner_change(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "blobs.jsonl.gz"
+            cache = h.BlobCache(path)
+            cache.data = {"a": h.scan_blob(b"import Complexity.A\nimport Complexity.B\n"),
+                          "b": h.scan_blob(b"import CslibFrontier.A\ndef x := 1\n")}
+            cache.save()
+            loaded = h.BlobCache(path)
+            self.assertEqual(loaded.data, cache.data)
+            self.assertIs(loaded["a"].imports[0], loaded["b"].imports[0])
+            with mock.patch.object(h, "CACHE_VERSION", h.CACHE_VERSION + 1):
+                self.assertEqual(h.BlobCache(path).data, {})
+
     def test_code_after_block_comment_on_same_line(self):
         self.assertEqual(h.scan_blob(b"/- c -/ def x := 1\n").code, 1)
         self.assertEqual(h.scan_blob(b"/- c -/\n").code, 0)
@@ -109,7 +122,7 @@ class Paths(unittest.TestCase):
             # "Cslib/" < "CslibFrontier/", so git --raw emits the addition before the deletion.
             with mock.patch.object(h, "RENAMES", [("CslibFrontier", "Cslib")]), \
                  mock.patch.object(h, "LIBRARY_ROOT", "Cslib/"):
-                H = h.History(repo, cache=tmp / "blobs.json")
+                H = h.History(repo, cache=tmp / "blobs.jsonl.gz")
                 self.assertEqual(len(H.commits[1].changes), 1)
                 self.assertEqual(H.commits[1].changes[0][0], "Cslib/Crypto/A.lean")
                 self.assertIsNotNone(H.commits[1].changes[0][1])
@@ -259,6 +272,24 @@ class Audits(unittest.TestCase):
         self.assertEqual(by_id["Ex. 1.5"].page, "24")
         self.assertEqual((by_id["1.6"].kind, by_id["1.6"].cls),
                          ("Theorem", "Covered, source corrected"))
+
+    def test_printed_items_keep_independent_counters(self):
+        import audits
+
+        text = """## Chapter 2. Arrays
+| Printed item | Source label | Statement | Disposition and Lean mapping |
+|---|---|---|---|
+| [Property 2.1](a#L1) | — | First statement. | **Missing.** No match found. |
+| [Corollary 2.1](a#L2) | `cor:test` | Second statement. | **Covered.** [`test_bound`](b.lean) |
+"""
+        rows, titles = audits.parse_with_chapters(text, book="ods")
+        self.assertEqual(titles, {2: "Arrays"})
+        self.assertEqual([(r.id, r.kind, r.raw_kind, r.cls) for r in rows], [
+            ("Property 2.1", "Lemma", "Property", "Not located"),
+            ("Corollary 2.1", "Theorem", "Corollary", "Covered"),
+        ])
+        self.assertEqual(rows[1].title, "Second statement.")
+        self.assertEqual(rows[1].theorems, ("test_bound",))
 
     def test_legacy_three_col_appendices_and_subparts(self):
         import audits
@@ -1180,7 +1211,7 @@ class RepoMetadataAndTrust(unittest.TestCase):
                 db.execute("INSERT INTO declaration_ranges VALUES ('CslibFrontier.GameTheory.Auction.VCG', 0, 8)")
                 db.execute("INSERT INTO declaration_markdown_docstrings VALUES ('CslibFrontier.GameTheory.Auction.VCG', 0, 'VCG is dominant-strategy truthful.')")
 
-            H = h.History(repo, cache=tmp / "blobs.json")
+            H = h.History(repo, cache=tmp / "blobs.jsonl.gz")
             stats_sample = {
                 "schema": 1,
                 "tokei": "tokei 12.1.2",
@@ -1520,7 +1551,7 @@ class PlotAndVizHardening(unittest.TestCase):
                 h.read_commits(repo, "--all")
 
             # History retains `H.ref`, and `churn(H)` logs `H.ref` (c1, 1 line added) rather than HEAD (2 lines).
-            H = h.History(repo, ref=c1, cache=root / "blobs.json")
+            H = h.History(repo, ref=c1, cache=root / "blobs.jsonl.gz")
             self.assertEqual(H.ref, c1)
             out_files = pg.churn(H, root / "out")
             csv_path = [p for p in out_files if p.suffix == ".csv"][0]
@@ -1680,6 +1711,44 @@ class PlotAndVizHardening(unittest.TestCase):
                     self.assertTrue(ff_err.stdin.closed)
                     self.assertTrue(ff_err.terminated)
                     self.assertTrue(ff_err.waited)
+
+    def test_save_optimizes_png_and_skips_oversized_svg_and_omit_census(self):
+        import json
+        import matplotlib.pyplot as plt
+        from PIL import Image
+        import lean_census as lc
+        import style as s
+
+        s.setup(s.LIGHT)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_dir = Path(tmpdir)
+            fig, ax = plt.subplots()
+            ax.plot([0, 1], [0, 1])
+            with mock.patch.object(s, "MAX_SVG_BYTES", 10):
+                paths = s.save(fig, out_dir, "tiny")
+            self.assertEqual([p.name for p in paths], ["tiny.png"])
+            self.assertFalse((out_dir / "tiny.svg").exists())
+            with Image.open(out_dir / "tiny.png") as im:
+                self.assertEqual(im.mode, "P")
+
+            # Omit writing lean-census.json when write_census=False while keeping lean-history.json.
+            with tempfile.TemporaryDirectory() as repo_tmp:
+                repo = Path(repo_tmp)
+                (repo / "CslibFrontier").mkdir()
+                (repo / "CslibFrontier/A.lean").write_text("theorem t : True := trivial\n")
+                subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+                subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=repo, check=True)
+                subprocess.run(["git", "config", "user.name", "t"], cwd=repo, check=True)
+                subprocess.run(["git", "add", "."], cwd=repo, check=True)
+                subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, check=True)
+                H = h.History(repo, "HEAD")
+                with mock.patch.object(lc, "registered_results", return_value=[]), \
+                     mock.patch.object(lc, "run", return_value={"modules": {}}):
+                    lc.collect(H, repo / ".lake/build/lib/lean", None, out_dir, write_census=False)
+                self.assertFalse((out_dir / "lean-census.json").exists())
+                self.assertTrue((out_dir / "lean-history.json").exists())
+                hist = json.loads((out_dir / "lean-history.json").read_text())
+                self.assertEqual(len(hist["entries"]), 1)
 
 
 if __name__ == "__main__":

@@ -96,7 +96,7 @@ inductive WellFormed (P : Specification S) : List (Term S) → Prop
   | cons {Γ : List (Term S)} {A : Term S} {s : S} :
       WellFormed P Γ → Typing P Γ A (.sort s) → WellFormed P (A :: Γ)
 
-variable {P : Specification S} {Γ Δ : List (Term S)} {t A B : Term S}
+variable {P : Specification S} {Γ : List (Term S)} {t A B : Term S}
 
 /-- Every derivable judgment has a well-formed context. -/
 theorem Typing.wellFormed (h : Typing P Γ t A) : WellFormed P Γ := by

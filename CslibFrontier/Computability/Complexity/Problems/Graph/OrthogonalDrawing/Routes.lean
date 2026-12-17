@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing
-public import CslibFrontier.Foundations.Geometry.Orthogonal.Directions
-public import CslibFrontier.Foundations.Geometry.Orthogonal.Reverse
+public import CslibFrontier.Foundations.Geometry.Orthogonal.Trim
+public import CslibFrontier.Foundations.Geometry.Orthogonal
 import Mathlib.Data.List.GetD
-import Mathlib.Data.List.Nodup
 
 /-!
 # Orientation-independent supplied incidence routes
@@ -41,21 +40,21 @@ def sourceFinish (G : Graph) (d : Graph.OrthogonalDrawing) (i : ℕ) : Point :=
 
 /-- Normalize the supplied incidence route to begin at its second listed endpoint. -/
 def sourceRoute (G : Graph) (d : Graph.OrthogonalDrawing) (i : ℕ) : Route :=
-  if (d.2.getD i []).head? = some (sourceStart G d i) then d.2.getD i []
-  else (d.2.getD i []).reverse
+  if (d.routes.getD i []).head? = some (sourceStart G d i) then d.routes.getD i []
+  else (d.routes.getD i []).reverse
 
 /-- Declared vertices with equal positions are equal in a valid drawing. -/
 theorem drawingPosition_injOn {G : Graph} {d : Graph.OrthogonalDrawing}
     (hd : Graph.IsPlanarOrthogonalDrawing G d) {v w : ℕ} (hv : v ∈ G.vertices) (hw : w ∈ G.vertices)
     (he : Graph.drawingPosition G d v = Graph.drawingPosition G d w) : v = w := by
-  have hi : G.vertices.idxOf v < d.1.length := hd.vertexCount ▸ List.idxOf_lt_length_of_mem hv
-  have hj : G.vertices.idxOf w < d.1.length := hd.vertexCount ▸ List.idxOf_lt_length_of_mem hw
+  have hi := hd.vertexCount ▸ List.idxOf_lt_length_of_mem hv
+  have hj := hd.vertexCount ▸ List.idxOf_lt_length_of_mem hw
   simp only [Graph.drawingPosition, List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hj] at he
   exact (List.idxOf_inj hv).mp (hd.positionsNodup.getElem_inj_iff.mp he)
 
 /-- Normalization preserves the complete continuous support of each supplied route. -/
 theorem support_sourceRoute (G : Graph) (d : Graph.OrthogonalDrawing) (i : ℕ) :
-    support (sourceRoute G d i) = support (d.2.getD i []) := by
+    support (sourceRoute G d i) = support (d.routes.getD i []) := by
   unfold sourceRoute
   split
   · rfl
@@ -63,14 +62,14 @@ theorem support_sourceRoute (G : Graph) (d : Graph.OrthogonalDrawing) (i : ℕ) 
 
 /-- Normalization preserves the number of route points. -/
 theorem length_sourceRoute (G : Graph) (d : Graph.OrthogonalDrawing) (i : ℕ) :
-    (sourceRoute G d i).length = (d.2.getD i []).length := by
+    (sourceRoute G d i).length = (d.routes.getD i []).length := by
   unfold sourceRoute
   split <;> simp
 
 /-- Normalization preserves the number of segments. -/
 theorem consecutivePairs_length_sourceRoute (G : Graph) (d : Graph.OrthogonalDrawing)
     (i : ℕ) :
-    (sourceRoute G d i).consecutivePairs.length = (d.2.getD i []).consecutivePairs.length := by
+    (sourceRoute G d i).consecutivePairs.length = (d.routes.getD i []).consecutivePairs.length := by
   unfold sourceRoute
   split
   · rfl
@@ -78,7 +77,7 @@ theorem consecutivePairs_length_sourceRoute (G : Graph) (d : Graph.OrthogonalDra
 
 /-- Normalization preserves the total Manhattan wire cost. -/
 theorem wireLength_sourceRoute (G : Graph) (d : Graph.OrthogonalDrawing) (i : ℕ) :
-    wireLength (sourceRoute G d i) = wireLength (d.2.getD i []) := by
+    wireLength (sourceRoute G d i) = wireLength (d.routes.getD i []) := by
   unfold sourceRoute
   split
   · rfl
@@ -132,6 +131,49 @@ theorem sourceRoute_regular {G : Graph} {d : Graph.OrthogonalDrawing}
   · exact ⟨(isOrthogonal_reverse_iff _).mpr (hd.orthogonal i hi),
       (isSimple_reverse_iff _).mpr (hd.simple i hi)⟩
 
+/-- In the first-to-second direction, a normalized incidence has the listed endpoint
+positions, remains orthogonal and simple, and has the supplied route's support. -/
+theorem sourceRoute_reverse_spec {G : Graph} {d : Graph.OrthogonalDrawing}
+    (hd : Graph.IsPlanarOrthogonalDrawing G d) {i : ℕ} (hi : i < G.edges.length) :
+    let r := (sourceRoute G d i).reverse
+    (IsOrthogonal r ∧ IsSimple r) ∧
+      (r.head? = some (G.drawingPosition d G.edges[i].1) ∧
+        r.getLast? = some (G.drawingPosition d G.edges[i].2)) ∧
+      support r = support (d.routes.getD i []) := by
+  obtain ⟨start, finish⟩ := sourceRoute_endpoints hd hi
+  obtain ⟨orthogonal, simple⟩ := sourceRoute_regular hd hi
+  simp only [sourceStart, sourceFinish, List.getD_eq_getElem _ _ hi] at start finish
+  exact ⟨⟨(isOrthogonal_reverse_iff _).mpr orthogonal, (isSimple_reverse_iff _).mpr simple⟩,
+    ⟨List.head?_reverse.trans finish, List.getLast?_reverse.trans start⟩,
+    (support_reverse _).trans (support_sourceRoute G d i)⟩
+
+/-- If each declared vertex is incident to an edge, each listed position belongs to
+the continuous support of a listed route. -/
+theorem exists_route_of_mem_positions {G : Graph} {d : Graph.OrthogonalDrawing}
+    (hd : G.IsPlanarOrthogonalDrawing d)
+    (incident : ∀ v ∈ G.vertices, ∃ e ∈ G.edges, v = e.1 ∨ v = e.2)
+    {p : Point} (hp : p ∈ d.positions) : ∃ r ∈ d.routes, realPoint p ∈ support r := by
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hp
+  have hv : i < G.vertices.length := hd.vertexCount ▸ hi
+  have position : G.drawingPosition d G.vertices[i] = d.positions[i] := by
+    rw [Graph.drawingPosition, hd.labelsNodup.idxOf_getElem, List.getD_eq_getElem _ _ hi]
+  obtain ⟨e, he, atEnd⟩ := incident _ (List.getElem_mem hv)
+  obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp he
+  have hr : j < d.routes.length := hd.edgeCount.symm ▸ hj
+  refine ⟨d.routes.getD j [], ?_, ?_⟩
+  · rw [List.getD_eq_getElem _ _ hr]
+    exact List.getElem_mem hr
+  · obtain ⟨_, ⟨start, finish⟩, trace⟩ := sourceRoute_reverse_spec hd hj
+    rw [← trace, ← position]
+    refine Or.inl ⟨_, ?_, rfl⟩
+    rcases atEnd with eq | eq
+    · rw [← eq] at start
+      exact List.mem_of_mem_head? (by simp [start])
+    · rw [← eq] at finish
+      obtain ⟨hne, read⟩ := List.mem_getLast?_eq_getLast (by simp [finish] :
+        G.drawingPosition d G.vertices[i] ∈ (sourceRoute G d j).reverse.getLast?)
+      exact read ▸ List.getLast_mem hne
+
 /-- A normalized incidence starts with its actual second endpoint and a proper next point. -/
 theorem sourceRoute_shape {G : Graph} {d : Graph.OrthogonalDrawing}
     (hd : Graph.IsPlanarOrthogonalDrawing G d) {i : ℕ} (hi : i < G.edges.length) :
@@ -163,10 +205,10 @@ theorem sourceDirection_ne {G : Graph} {d : Graph.OrthogonalDrawing}
       sourceDirection G d j = direction (sourceStart G d i) c by
     rw [this.1, this.2]
     refine direction_ne_of_grid_contacts h₁ h₂ fun p hp hq => ?_
-    have hp' : p ∈ support (d.2.getD i []) := by
+    have hp' : p ∈ support (d.routes.getD i []) := by
       rw [← support_sourceRoute, hr, support_cons_cons]
       exact Or.inl hp
-    have hq' : p ∈ support (d.2.getD j []) := by
+    have hq' : p ∈ support (d.routes.getD j []) := by
       rw [← support_sourceRoute, hs, ← he, support_cons_cons]
       exact Or.inl hq
     obtain ⟨v, _, _, _, hv⟩ := hd.contacts i hi j hj hij p hp' hq'

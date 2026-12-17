@@ -54,11 +54,11 @@ open scoped BigOperators ENNReal
 @[expose] def bitmapScheme4 : Scheme (Dynamic.Op 4) Dynamic.Op.Result 4 1 where
   init := zeroMem 4 1
   step
-    | .insert u _ => ProbeTree.write u ⟨1, by decide⟩
-    | .delete u => ProbeTree.write u ⟨0, by decide⟩
+    | .insert u _ => ProbeTree.write u 1#1
+    | .delete u => ProbeTree.write u 0#1
     | .query u => do
         let b ← ProbeTree.read u
-        return if b.val = 1 then some 0 else none
+        return if b == 1#1 then some 0 else none
 
 /-- Positive and negative witnesses for `IsQualified` and `IsCappedConsistent`:
 (a) two qualified 1-probe segments are capped-consistent when `t = 1`;
@@ -210,7 +210,7 @@ private def readPrefix {S w : ℕ} : (k : ℕ) → k ≤ S → ProbeTree S w (Me
 
 private theorem run_readPrefix {S w : ℕ} (m : Mem S w) :
     ∀ (k : ℕ) (hk : k ≤ S),
-      (readPrefix k hk).run m = (fun i => if i.val < k then m i else ⟨0, Nat.two_pow_pos w⟩, m)
+      (readPrefix k hk).run m = (fun i => if i.val < k then m i else 0, m)
   | 0, _ => rfl
   | k + 1, hk => by
       simp only [readPrefix, ProbeTree.run_bind, run_readPrefix m k (Nat.le_of_succ_le hk),
@@ -261,15 +261,15 @@ private theorem run_writePrefix_self {S w : ℕ} (m m' : Mem S w) :
 private noncomputable def encodeUnitDict {U : ℕ} (n : ℕ) {k : ℕ} (hU : U ≤ 2 ^ k)
     (s : Dictionary.State U) : Mem n (k + 1) := fun j =>
   if hj : j.val < (Dictionary.dom s).card then
-    ⟨(((Dictionary.dom s).orderIsoOfFin rfl ⟨j.val, hj⟩) : Fin U).val + 1, by
+    BitVec.ofFin ⟨(((Dictionary.dom s).orderIsoOfFin rfl ⟨j.val, hj⟩) : Fin U).val + 1, by
       have := (((Dictionary.dom s).orderIsoOfFin rfl ⟨j.val, hj⟩) : Fin U).isLt
       rw [Nat.pow_succ]; omega⟩
-  else ⟨0, Nat.two_pow_pos _⟩
+  else 0
 
 private noncomputable def decodeUnitDict {U n k : ℕ} (_hU : U ≤ 2 ^ k) (m : Mem n (k + 1)) :
     Dictionary.State U := fun u =>
   open Classical in
-  if ∃ j : Fin n, (m j).val = u.val + 1 then some 0 else none
+  if ∃ j : Fin n, (m j).toNat = u.val + 1 then some 0 else none
 
 private theorem decodeUnitDict_encodeUnitDict {U n k : ℕ} (hU : U ≤ 2 ^ k)
     {s : Dictionary.State U} (hcard : (Dictionary.dom s).card ≤ n)
@@ -279,23 +279,22 @@ private theorem decodeUnitDict_encodeUnitDict {U n k : ℕ} (hU : U ≤ 2 ^ k)
   funext u; dsimp only [decodeUnitDict]
   by_cases hu : u ∈ Dictionary.dom s
   · let r := ((Dictionary.dom s).orderIsoOfFin rfl).symm ⟨u, hu⟩
-    have hex : ∃ j : Fin n, (encodeUnitDict n hU s j).val = u.val + 1 := by
+    have hex : ∃ j : Fin n, (encodeUnitDict n hU s j).toNat = u.val + 1 := by
       refine ⟨⟨r.val, by have := r.isLt; omega⟩, ?_⟩
-      simp only [encodeUnitDict, r.isLt, ↓reduceDIte, Fin.eta]
+      simp only [encodeUnitDict, r.isLt, ↓reduceDIte, Fin.eta, BitVec.toNat_ofFin]
       exact congrArg (fun x : Fin U => x.val + 1) (congrArg Subtype.val
         (((Dictionary.dom s).orderIsoOfFin rfl).apply_symm_apply ⟨u, hu⟩))
     obtain ⟨v, hv⟩ := Dictionary.mem_dom_iff.mp hu
     have hv0 : v = 0 := Nat.lt_one_iff.mp (hbnd u v hv)
     simp [hex, hv, hv0]
-  · have hno : ¬ ∃ j : Fin n, (encodeUnitDict n hU s j).val = u.val + 1 := by
+  · have hno : ¬ ∃ j : Fin n, (encodeUnitDict n hU s j).toNat = u.val + 1 := by
       rintro ⟨j, hj⟩
       by_cases hjc : j.val < (Dictionary.dom s).card
-      · simp only [encodeUnitDict, hjc, ↓reduceDIte] at hj
+      · simp only [encodeUnitDict, hjc, ↓reduceDIte, BitVec.toNat_ofFin] at hj
         let x := (Dictionary.dom s).orderIsoOfFin rfl ⟨j.val, hjc⟩
         have heq : (x : Fin U) = u := Fin.ext (Nat.add_right_cancel hj)
         exact hu (heq ▸ x.prop)
-      · simp only [encodeUnitDict, hjc, ↓reduceDIte] at hj
-        omega
+      · simp [encodeUnitDict, hjc] at hj
     simp [hno, Dictionary.notMem_dom_iff.mp hu]
 
 /-- Compact `n`-cell `(k + 1)`-bit deterministic scheme implementing `Dynamic.spec U 1 n`. -/
@@ -351,14 +350,14 @@ theorem inner_game_slotArray_family {e k : ℕ} (he : 20 ≤ e) (hk : 20 * e ≤
     let t : ℝ := 2
     let D := (slotArrayScheme U n k le_rfl).toIndexed
     ∀ (hU : 4 * n ≤ U) (hm : 2 ≤ m) (hm_n : 2 * m ≤ n),
-      (((section5Dist (V := 1) 0 m 0 hU le_rfl hm_n (by omega) (by omega)).map fun sb =>
+      (((section5Dist (V := 1) 0 m 0 hU le_rfl (by omega) (by omega)).map fun sb =>
           decide (IsSeedConsistent D 0 m (by omega) γ t sb.1 sb.2)) true).toReal ≤
         (U : ℝ) ^ (-γ * (m : ℝ)) ∧
-      (((section5LtHalfDist (V := 1) 0 m hU le_rfl hm hm_n (by omega)).map fun sb =>
+      (((section5LtHalfDist (V := 1) 0 m hU le_rfl hm (by omega)).map fun sb =>
           decide (IsSeedConsistent D 0 m (by omega) γ t sb.1 sb.2)) true).toReal ≤
         (U : ℝ) ^ (-γ * (m : ℝ)) ∧
-      (((segmentRestLtHalfDist (V := 1) 0 m n hU le_rfl hm hm_n (by omega)).map fun sb =>
-          decide (IsSeedConsistent D 0 m (by omega) γ t sb.1 sb.2)) true).toReal ≤
+      (((segmentRestLtHalfDist (V := 1) (n := n) 0 m n (by omega) le_rfl hm hm_n (by omega)).map
+          fun sb => decide (IsSeedConsistent D 0 m (by omega) γ t sb.1 sb.2)) true).toReal ≤
         (U : ℝ) ^ (-γ * (m : ℝ)) ∧
       (haveI : Nonempty (HardKeyValSeed U 1 n) := ⟨⟨Fin.castLEEmb (by omega), fun _ => 0, 1⟩⟩
        (∑ s : HardKeyValSeed U 1 n, ((PMF.uniformOfFintype (HardKeyValSeed U 1 n)) s).toReal *
@@ -420,13 +419,13 @@ theorem inner_game_slotArray_family {e k : ℕ} (he : 20 ≤ e) (hk : 20 * e ≤
           mul_le_mul_of_nonneg_right hcoef (Nat.cast_nonneg m)
       _ = ((m : ℝ) / 2) * Real.logb 2 ((U : ℝ) / (n : ℝ)) := by rw [hlog_div]; ring
   have hcorr := slotArrayScheme_all_histories (U := U) (n := n) (k := k) le_rfl (4 * n + 1)
-  refine ⟨prob_isCappedConsistent_section5_le hU le_rfl hm_n hγ_pos hm_lo hspace hbudget hcorr
+  refine ⟨prob_isCappedConsistent_section5_le hU le_rfl hγ_pos hm_lo hspace hbudget hcorr hm_n
       (by omega) (by omega),
-    prob_isCappedConsistent_section5_lt_half_le hU le_rfl hm_n hγ_pos hm_lo hspace hbudget hcorr
+    prob_isCappedConsistent_section5_lt_half_le hU le_rfl hγ_pos hm_lo hspace hbudget hcorr hm_n
       hm (by omega),
-    prob_isCappedConsistent_segmentRest_lt_half_le hU le_rfl hm_n hγ_pos hm_lo hspace hbudget hcorr
+    prob_isCappedConsistent_segmentRest_lt_half_le hU le_rfl hγ_pos hm_lo hspace hbudget hcorr
       hm hm_n (by omega),
-    expected_card_cappedConsistent_segmentRest_lt_half_le hU le_rfl hm_n hγ_pos hm_lo hspace
+    expected_card_cappedConsistent_segmentRest_lt_half_le hU le_rfl hγ_pos hm_lo hspace
       hbudget hcorr hm hm_n (by omega),
     fun step₀ mem ops => ?_⟩
   have hle : (D.probedCellsInterval step₀ mem ops).card ≤ n :=
@@ -452,7 +451,6 @@ theorem section5_inner_game_concrete_and_zero_probe_guard :
         (Eq.trans_le (by decide : 4 * 2 ^ 20 = 2 ^ 22)
           (pow_le_pow_right₀ (by decide : 1 ≤ 2) (by decide : 22 ≤ 400)))
         le_rfl
-        (by decide : 2 * 2 ^ 19 ≤ 2 ^ 20)
         (by decide : 0 < 2 ^ 19 / 2)
         (by decide : 0 + 2 ^ 19 ≤ 2 ^ 20)).map
         fun sb => decide (IsSeedConsistent (slotArrayScheme (2 ^ 400) (2 ^ 20) 400 le_rfl).toIndexed
@@ -463,7 +461,6 @@ theorem section5_inner_game_concrete_and_zero_probe_guard :
           (pow_le_pow_right₀ (by decide : 1 ≤ 2) (by decide : 22 ≤ 400)))
         le_rfl
         (by decide : 2 ≤ 2 ^ 19)
-        (by decide : 2 * 2 ^ 19 ≤ 2 ^ 20)
         (by decide : 0 + 2 ^ 19 ≤ 2 ^ 20)).map
         fun sb => decide (IsSeedConsistent (slotArrayScheme (2 ^ 400) (2 ^ 20) 400 le_rfl).toIndexed
           0 (2 ^ 19) (by decide : 0 + 2 ^ 19 ≤ 2 ^ 20) (2 / (20 : ℝ)) 2 sb.1 sb.2)) true).toReal ≤
@@ -484,5 +481,76 @@ theorem section5_inner_game_concrete_and_zero_probe_guard :
   simp [IndexedScheme.runSeq, IndexedScheme.runInterval_cons, IndexedScheme.runInterval_nil,
     Scheme.toIndexed, StateTransitionSpec.run_cons, StateTransitionSpec.run_nil,
     Dictionary.empty] at heq
+
+section Regression14566
+
+open Cslib.BitString
+
+-- Check the public unfolding equation. The second bitmap records which shared cells differ,
+-- and the final block stores exactly their original post-A contents.
+open Classical in
+example {Op : Type*} {Result : Op → Type} {cells w : ℕ}
+    (D : IndexedScheme Op Result cells w) (step₀ : ℕ) (C_bef : Mem cells w)
+    (mask : Finset (Fin cells)) (ops_A ops_B : List Op) :
+    let afterA := (D.runInterval step₀ C_bef ops_A).2
+    let mixed := mixMem C_bef afterA mask
+    let probesB := D.probedCellsInterval step₀ mixed ops_B
+    let shared := D.probedCellsInterval step₀ C_bef ops_A ∩ probesB
+    let changed := shared.filter fun j => afterA j ≠ (D.runInterval step₀ mixed ops_B).2 j
+    postMemDiffCode D step₀ C_bef mask ops_A ops_B =
+      encodeRestr probesB (fun j => decide (j ∈ shared)) ++
+        (encodeRestr shared (fun j => decide (j ∈ changed)) ++ encodeRestr changed afterA) :=
+  rfl
+
+-- Each run shares two probes. Deleting key 0 changes just one shared cell, adding one bit.
+example :
+    let ops := [Dynamic.Op.insert (0 : Fin 4) 0, .insert 1 0]
+    let code := postMemDiffCode bitmapScheme4.toIndexed 0 (zeroMem 4 1) {0, 1} ops
+    (code ops).length = 4 ∧ (code [.delete 0, .insert 1 0]).length = 5 := by
+  dsimp only
+  have hlen (S : Finset (Fin 4)) (f : Mem 4 1) : (encodeRestr S f).length = 1 * S.card := by
+    rw [length_encodeRestr, card_bitVec, ← pow_mul, Nat.clog_pow _ _ Nat.one_lt_two]
+  simp only [postMemDiffCode, List.length_append, length_encodeRestr_bool, hlen]
+  decide
+
+example {Op : Type*} {Result : Op → Type} {cells w m : ℕ} {γ t : ℝ}
+    (D : IndexedScheme Op Result cells w) (step₀ : ℕ) (C_bef : Mem cells w)
+    (mask : Finset (Fin cells)) (ops_A ops_B : List Op)
+    (hΔ_le :
+      ((((D.probedCellsInterval step₀ C_bef ops_A ∩
+          D.probedCellsInterval step₀ C_bef ops_B).filter fun j =>
+          (D.runInterval step₀ C_bef ops_A).2 j ≠
+            (D.runInterval step₀ C_bef ops_B).2 j).card : ℕ) : ℝ) ≤ γ * (m : ℝ))
+    (hSB_cap : ((D.probedCellsInterval step₀ C_bef ops_B).card : ℝ) ≤ (m : ℝ) * t)
+    (hsub : D.probedCellsInterval step₀ C_bef ops_B ⊆ mask) :
+    ((postMemDiffCode D step₀ C_bef mask ops_A ops_B).length : ℝ) ≤
+      2 * (m : ℝ) * t + γ * (m : ℝ) * (w : ℝ) :=
+  length_postMemDiffCode_le D step₀ C_bef mask ops_A ops_B hΔ_le hSB_cap hsub
+
+example (s : HardKeyValSeed 8 1 4) (B : Finset (Fin 8)) :
+    let d1 := segmentRestDist (U := 8) (V := 1) (n := 4) 0 2 4 0
+      (by decide) le_rfl (by decide) (by decide) (by decide)
+    let d2 := segmentRestLtHalfDist (U := 8) (V := 1) (n := 4) 0 2 4
+      (by decide) le_rfl (by decide) (by decide) (by decide)
+    0 ≤ (d1 (s, B)).toReal ∧ 0 ≤ (d2 (s, B)).toReal :=
+  ⟨ENNReal.toReal_nonneg, ENNReal.toReal_nonneg⟩
+
+open Classical in
+example {U V n t₀ m cells w r_rest g : ℕ} {γ R t : ℝ}
+    (hU : 4 * n ≤ U) (hV : 1 ≤ V)
+    (hγ : 0 < γ) (hm_lo : (n : ℝ) ^ (1 - γ / 2) ≤ (m : ℝ))
+    (hspace : ((cells * w : ℕ) : ℝ) ≤ Real.logb 2 (U.choose n) + (n : ℝ) * Real.logb 2 V + R)
+    (hbudget : R + 11 * (m : ℝ) + 6 * (m : ℝ) * t + γ * (m : ℝ) * (w : ℝ) +
+      (3 / 2) * γ * (m : ℝ) * Real.logb 2 U ≤ ((m : ℝ) / 2) * Real.logb 2 ((U : ℝ) / (n : ℝ)))
+    {D_det : IndexedScheme (Dynamic.Op U) Dynamic.Op.Result cells w}
+    (hcorr : ∀ ops ∈ validHistoriesUpTo U V n (4 * n + 1),
+      (D_det.runSeq ops).1 = ((Dynamic.spec U V n).run (Dictionary.empty U) ops).2)
+    (hg : g < m / 2) (hrest_ge : 2 * m ≤ r_rest) (hrest : t₀ + r_rest ≤ n) :
+    (((segmentRestDist t₀ m r_rest g (by omega) hV hg hrest_ge hrest).map fun sb =>
+      decide (IsSeedConsistent D_det t₀ m (by omega) γ t sb.1 sb.2)) true).toReal ≤
+      (U : ℝ) ^ (-γ * (m : ℝ)) :=
+  prob_isCappedConsistent_segmentRest_le hU hV hγ hm_lo hspace hbudget hcorr hg hrest_ge hrest
+
+end Regression14566
 
 end CslibFrontierTests.DictLowerBoundInner

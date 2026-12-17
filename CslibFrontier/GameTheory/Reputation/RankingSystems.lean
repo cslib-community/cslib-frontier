@@ -10,19 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Reputation.Sybilproof
 public import Mathlib.Data.Fintype.Prod
-import CslibFrontier.Foundations.Combinatorics.WeightedCut.MinCutBetween
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PowPerturbation
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Analysis.SpecificLimits.Normed
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.Fintype.Basic
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.Sum
-import Mathlib.Data.Matrix.Mul
 import Mathlib.LinearAlgebra.Matrix.Reindex
-import Mathlib.Topology.Algebra.InfiniteSum.Order
-import Mathlib.Topology.Algebra.InfiniteSum.Ring
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -504,46 +495,56 @@ to any node `w`. -/
 theorem isMonotonic_maxFlowRep : SeededRepFn.IsMonotonic maxFlowRep := by
   intro V _ _ G G' s u v _ huv hother w
   dsimp only
-  simp only [maxFlowRep_eq_minRealCutBetween]
   have hle_all (x y : V) : G.weight x y ≤ G'.weight x y := by
     by_cases hxy : (x, y) = (u, v)
     · rcases Prod.mk.inj hxy with ⟨rfl, rfl⟩
       exact huv
     · exact (hother x y hxy).ge
-  have hmf_mono (t : V) : minRealCutBetween G.weight s t ≤ minRealCutBetween G'.weight s t := by
+  have hmf_mono (t : V) : maxFlowRep G s t ≤ maxFlowRep G' s t := by
     rcases eq_or_ne s t with rfl | hst
-    · simp [minRealCutBetween_self]
-    · exact (le_minRealCutBetween_iff G'.weight hst _).mpr fun X hs ht =>
+    · simp
+    · rw [← WithTop.coe_le_coe, coe_maxFlowRep_of_ne G hst, coe_maxFlowRep_of_ne G' hst]
+      exact (le_minRealCutBetween_iff G'.weight _).mpr fun X hs ht =>
         (minRealCutBetween_le_cutWeight G.weight hs ht).trans
-          (sum_le_sum fun x _ => sum_le_sum fun y _ => hle_all x y)
+          (WithTop.coe_le_coe.mpr (sum_le_sum fun x _ => sum_le_sum fun y _ => hle_all x y))
   by_cases hws : w = s
   · subst hws
-    simp only [minRealCutBetween_self]
+    simp only [maxFlowRep_self]
     exact ⟨fun hlt => hlt.trans_le (hmf_mono v), fun hle => hle.trans (hmf_mono v)⟩
-  obtain ⟨Xw, hsXw, hwXw, hXw⟩ := exists_cutWeight_eq_minRealCutBetween G.weight (Ne.symm hws)
+  have hsw : s ≠ w := Ne.symm hws
+  obtain ⟨Xw, hsXw, hwXw, hXw_top⟩ := exists_cutWeight_eq_minRealCutBetween G.weight hsw
+  have hXw : cutWeight G.weight Xw = maxFlowRep G s w :=
+    WithTop.coe_injective (hXw_top.trans (coe_maxFlowRep_of_ne G hsw).symm)
   by_cases hvXw : v ∈ Xw
   · have hcut_eq : cutWeight G'.weight Xw = cutWeight G.weight Xw := by
       rw [cutWeight_edge_increase hother Xw]
       simp [hvXw]
-    have hw_le : minRealCutBetween G'.weight s w ≤ minRealCutBetween G.weight s w :=
-      (minRealCutBetween_le_cutWeight G'.weight hsXw hwXw).trans (hcut_eq ▸ hXw.le)
+    have hw_le : maxFlowRep G' s w ≤ maxFlowRep G s w := by
+      rw [← WithTop.coe_le_coe, coe_maxFlowRep_of_ne G' hsw, ← hXw, ← hcut_eq]
+      exact minRealCutBetween_le_cutWeight G'.weight hsXw hwXw
     exact ⟨fun hlt => (hw_le.trans_lt hlt).trans_le (hmf_mono v),
       fun hle => (hw_le.trans hle).trans (hmf_mono v)⟩
-  · have hv_le_w : minRealCutBetween G.weight s v ≤ minRealCutBetween G.weight s w :=
-      (minRealCutBetween_le_cutWeight G.weight hsXw hvXw).trans hXw.le
+  · have hsv : s ≠ v := fun h => hvXw (h ▸ hsXw)
+    have hv_le_w : maxFlowRep G s v ≤ maxFlowRep G s w := by
+      rw [← WithTop.coe_le_coe, coe_maxFlowRep_of_ne G hsv, ← hXw]
+      exact minRealCutBetween_le_cutWeight G.weight hsXw hvXw
     refine ⟨fun hlt => absurd hlt (not_lt.mpr hv_le_w), fun hle => ?_⟩
-    have heq : minRealCutBetween G.weight s v = minRealCutBetween G.weight s w :=
-      le_antisymm hv_le_w hle
-    have hsv : s ≠ v := fun h => hvXw (h ▸ hsXw)
-    obtain ⟨Xv', hsXv', hvXv', hXv'⟩ := exists_cutWeight_eq_minRealCutBetween G'.weight hsv
+    have heq : maxFlowRep G s v = maxFlowRep G s w := le_antisymm hv_le_w hle
+    obtain ⟨Xv', hsXv', hvXv', hXv'_top⟩ := exists_cutWeight_eq_minRealCutBetween G'.weight hsv
+    have hXv' : cutWeight G'.weight Xv' = maxFlowRep G' s v :=
+      WithTop.coe_injective (hXv'_top.trans (coe_maxFlowRep_of_ne G' hsv).symm)
     have hsub := cutWeight_union_add_cutWeight_inter_le_of_nonneg G'.weight G'.weight_nonneg Xw Xv'
-    have hinter : minRealCutBetween G'.weight s w ≤ cutWeight G'.weight (Xw ∩ Xv') :=
-      minRealCutBetween_le_cutWeight G'.weight (mem_inter.mpr ⟨hsXw, hsXv'⟩)
-        (fun h => hwXw (mem_inter.mp h).1)
+    have hinter : maxFlowRep G' s w ≤ cutWeight G'.weight (Xw ∩ Xv') :=
+      WithTop.coe_le_coe.mp
+        ((coe_maxFlowRep_of_ne G' hsw).trans_le
+          (minRealCutBetween_le_cutWeight G'.weight (mem_inter.mpr ⟨hsXw, hsXv'⟩)
+            (fun h => hwXw (mem_inter.mp h).1)))
     have hnot_u : v ∉ Xw ∪ Xv' := fun h => (mem_union.mp h).elim hvXw hvXv'
     have hunion_G : cutWeight G.weight Xw ≤ cutWeight G.weight (Xw ∪ Xv') := by
       rw [hXw, ← heq]
-      exact minRealCutBetween_le_cutWeight G.weight (mem_union_left Xv' hsXw) hnot_u
+      exact WithTop.coe_le_coe.mp
+        ((coe_maxFlowRep_of_ne G hsv).trans_le
+          (minRealCutBetween_le_cutWeight G.weight (mem_union_left Xv' hsXw) hnot_u))
     have hunion_G' : cutWeight G'.weight Xw ≤ cutWeight G'.weight (Xw ∪ Xv') := by
       rw [cutWeight_edge_increase hother Xw, cutWeight_edge_increase hother (Xw ∪ Xv')]
       by_cases hu : u ∈ Xw
@@ -832,8 +833,8 @@ theorem isFixedIncomingValueSybilproof_maxFlowRep :
 
 private theorem weight_le_maxFlowRep {V : Type} [Fintype V] [DecidableEq V]
     (G : TrustGraph V) {s t : V} (hst : s ≠ t) : G.weight s t ≤ maxFlowRep G s t := by
-  simp only [maxFlowRep_eq_minRealCutBetween]
-  refine (le_minRealCutBetween_iff G.weight hst _).mpr fun X hs ht => ?_
+  rw [← WithTop.coe_le_coe, coe_maxFlowRep_of_ne G hst]
+  refine (le_minRealCutBetween_iff G.weight _).mpr fun X hs ht => WithTop.coe_le_coe.mpr ?_
   have hle := (single_le_sum (fun w _ => G.weight_nonneg s w)
     (mem_sdiff.mpr ⟨mem_univ t, ht⟩)).trans
     (single_le_sum (fun x _ => sum_nonneg fun w _ => G.weight_nonneg x w) hs)
@@ -998,16 +999,16 @@ theorem erManipProb_pathrank_fin3 (p : ℝ) :
 
 private theorem minRealCutBetween_fin3_zero (W : Fin 3 → Fin 3 → ℝ) {t other : Fin 3}
     (ht0 : (0 : Fin 3) ≠ t) (ho0 : other ≠ 0) (hot : other ≠ t) :
-    minRealCutBetween W 0 t = W 0 t + min (W 0 other) (W other t) := by
+    minRealCutBetween W 0 t = ↑(W 0 t + min (W 0 other) (W other t)) := by
   have hcuts : cutWeight W {0} = W 0 t + W 0 other ∧
       cutWeight W {0, other} = W 0 t + W other t := by
     fin_cases t <;> fin_cases other <;> simp_all [cutWeight, Fin.sum_univ_three]
     all_goals ring
-  rw [← min_add_add_left, ← hcuts.1, ← hcuts.2]
+  rw [← min_add_add_left, ← hcuts.1, ← hcuts.2, WithTop.coe_min]
   refine le_antisymm
     (le_min (minRealCutBetween_le_cutWeight W (by simp) (by simpa using ht0.symm))
       (minRealCutBetween_le_cutWeight W (by simp) (by simp [ht0.symm, hot.symm])))
-    ((le_minRealCutBetween_iff W ht0 _).mpr fun X hs ht => ?_)
+    ((le_minRealCutBetween_iff W _).mpr fun X hs ht => ?_)
   have hX : X = if other ∈ X then {0, other} else {0} := by
     ext z
     have htri : z = 0 ∨ z = t ∨ z = other := by
@@ -1029,9 +1030,15 @@ private theorem maxFlowRep_erGraphFin3_values (c : Fin3EdgeConfig) :
   have hmin (a b : Bool) :
       min (if a then (1 : ℝ) else 0) (if b then 1 else 0) = if a && b then 1 else 0 := by
     cases a <;> cases b <;> norm_num
-  simp only [maxFlowRep_eq_minRealCutBetween,
-    minRealCutBetween_fin3_zero _ (t := 1) (other := 2) (by decide) (by decide) (by decide),
-    minRealCutBetween_fin3_zero _ (t := 2) (other := 1) (by decide) (by decide) (by decide)]
+  have h1 : maxFlowRep (erGraphFin3 c) 0 1 =
+      (erGraphFin3 c).weight 0 1 + min ((erGraphFin3 c).weight 0 2) ((erGraphFin3 c).weight 2 1) :=
+    WithTop.coe_injective ((coe_maxFlowRep_of_ne _ (by decide)).trans
+      (minRealCutBetween_fin3_zero _ (t := 1) (other := 2) (by decide) (by decide) (by decide)))
+  have h2 : maxFlowRep (erGraphFin3 c) 0 2 =
+      (erGraphFin3 c).weight 0 2 + min ((erGraphFin3 c).weight 0 1) ((erGraphFin3 c).weight 1 2) :=
+    WithTop.coe_injective ((coe_maxFlowRep_of_ne _ (by decide)).trans
+      (minRealCutBetween_fin3_zero _ (t := 2) (other := 1) (by decide) (by decide) (by decide)))
+  rw [h1, h2]
   exact ⟨congrArg _ (hmin c.e02 c.e21), congrArg _ (hmin c.e01 c.e12)⟩
 
 /-- Exact characterization of when node `1` can Sybil-overtake node `2` under unit-capacity
@@ -1093,9 +1100,10 @@ theorem canSybilFlipSeeded_maxFlow_fin3_iff (c : Fin3EdgeConfig) :
     have h1' : 1 ≤ maxFlowRep G' 0 1 := by
       simpa [G'] using weight_le_maxFlowRep G' (s := 0) (t := 1) (by decide)
     have h2' : maxFlowRep G' 0 2 ≤ 1 := by
-      simp only [maxFlowRep_eq_minRealCutBetween]
-      exact (minRealCutBetween_le_cutWeight G'.weight (X := {0, 1}) (by decide)
-        (by decide)).trans_eq (by simp [cutWeight, Fin.sum_univ_four, G'])
+      rw [← WithTop.coe_le_coe, coe_maxFlowRep_of_ne G' (by decide)]
+      refine (minRealCutBetween_le_cutWeight G'.weight (X := {0, 1}) (by decide)
+        (by decide)).trans_eq ?_
+      exact congrArg ((↑) : ℝ → WithTop ℝ) (by simp [cutWeight, Fin.sum_univ_four, G'])
     exact ⟨hlt, by decide, by decide, S, 1, S.mem_sybils.mpr rfl, h2'.trans h1'⟩
 
 /-- **Exercise 27.9 (Max-Flow)** ([FriedmanResnickSami2007, p. 697]): on Erdős–Rényi random

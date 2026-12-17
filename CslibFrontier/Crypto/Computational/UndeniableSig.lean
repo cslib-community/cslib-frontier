@@ -86,6 +86,9 @@ oracle:
   `computableInPolyTime_undeniableSignWord`, `isPPTOn_undeniableConfirmChallenge`,
   `computableInPolyTime_undeniableConfirmCheck`, `computableInPolyTime_undeniableDisavowCheck`:
   efficiency certificates.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.eval_undeniableSampleElem`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.eval_undeniableConfirmChallenge`:
+  output distribution laws for group-element and confirmation-challenge sampling.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.undeniableConfirm_complete`,
   `succProbability_undeniableConfirmSound_le`,
   `succProbability_undeniableConfirmMultiSound_le`, `negligible_undeniableConfirmMultiSound`:
@@ -354,13 +357,17 @@ non-canonical `sigWord` cannot be disavowed), rejects expected confirmation resp
 
 /-! ### Output laws of the word-level samplers -/
 
-private theorem eval_undeniableSampleElem (n : ℕ) (d : F.Desc) :
+/-- Output distribution of `undeniableSampleElem`: `encode d (y • g)` for `y` drawn from
+`sampleExp`. -/
+theorem eval_undeniableSampleElem (n : ℕ) (d : F.Desc) :
     ProbComp.eval (F.undeniableSampleElem n d) =
       (ProbComp.eval (F.sampleExp n d)).map fun y =>
         F.encode d ((y : ZMod (F.order d)) • F.generator d) := by
   simp only [undeniableSampleElem, pmf_norm, F.smul_encode, ← PMF.bind_pure_comp]
 
-private theorem eval_undeniableConfirmChallenge (n : ℕ) (d : F.Desc) (m : F.Carrier d) :
+/-- Output distribution of `undeniableConfirmChallenge`: two independent `sampleExp` scalars
+and the encoded challenge `a • m + b • g`. -/
+theorem eval_undeniableConfirmChallenge (n : ℕ) (d : F.Desc) (m : F.Carrier d) :
     ProbComp.eval (F.undeniableConfirmChallenge n d (F.encode d m)) =
       (ProbComp.eval (F.sampleExp n d)).bind fun a =>
         (ProbComp.eval (F.sampleExp n d)).map fun b =>
@@ -476,7 +483,7 @@ private theorem negligible_inv_order_add_div_pow_two_pow (d : ℕ → F.Desc) {c
     Negligible f := by
   negligible eventually (show ∀ᶠ n in Filter.atTop, f n ≤ (3 / 4 : ℝ≥0) ^ n by
     filter_upwards [Filter.eventually_ge_atTop N] with n hn
-    refine (hf n).trans (pow_le_pow_left' ?_ n)
+    refine (hf n).trans (pow_le_pow_left ?_ n)
     have hq : (2 : ℝ≥0) ≤ F.order (d n) := by exact_mod_cast (F.prime_order (d n)).two_le
     have hinv : (F.order (d n) : ℝ≥0)⁻¹ ≤ 1 / 2 := by
       rw [one_div]

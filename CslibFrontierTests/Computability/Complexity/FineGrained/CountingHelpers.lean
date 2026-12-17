@@ -49,7 +49,7 @@ example : count 1 16 1 ExplicitTensorNetwork.entry ([] : CSP (List ℕ) ℕ) = 1
 example : count 1 16 1 ExplicitTensorNetwork.entry [⟨[5, 13], []⟩] = 0 := by decide
 
 -- The supplied local weight certificate produces an ordinary native machine for the input tables.
-example : ComputableInO (count 1 16 1 ExplicitTensorNetwork.entry)
+example : ComputableInOWithOutput (count 1 16 1 ExplicitTensorNetwork.entry)
     (encCSP (encList encNat) encNat) encNat
     (certificate (encList encNat) 1 16 1 ExplicitTensorNetwork.entry
       (fun w _ => tableWeight_polyTime w)).time
@@ -157,31 +157,31 @@ namespace CslibFrontierTests.MaxSATHistogram
 
 open Cslib.Complexity.MaxSAT
 
-example : histogram (0, []) = [1] := by decide
-example : optimum (0, []) = 0 := by decide
+example : histogram ⟨0, []⟩ = [1] := by decide
+example : optimum ⟨0, []⟩ = 0 := by decide
 
 /-- Three unused variables still give eight assignments of score zero. -/
-example : histogram (3, []) = [8] := by decide
-example : thresholdCounts (3, []) = [8, 0] := by decide
+example : histogram ⟨3, []⟩ = [8] := by decide
+example : thresholdCounts ⟨3, []⟩ = [8, 0] := by decide
 
 /-- Repeated clauses retain their multiplicity: score one is impossible here. -/
-example : histogram (1, [[(0, true)], [(0, true)]]) = [1, 0, 1] := by decide
-example : optimum (1, [[(0, true)], [(0, true)]]) = 2 := by decide
+example : histogram ⟨1, [[(0, true)], [(0, true)]]⟩ = [1, 0, 1] := by decide
+example : optimum ⟨1, [[(0, true)], [(0, true)]]⟩ = 2 := by decide
 
 /-- Opposite literals and an empty clause force score one; the second declared variable is free. -/
-example : histogram (2, [[(0, true)], [(0, false)], []]) = [0, 4, 0, 0] := by decide
-example : optimum (2, [[(0, true)], [(0, false)], []]) = 1 := by decide
+example : histogram ⟨2, [[(0, true)], [(0, false)], []]⟩ = [0, 4, 0, 0] := by decide
+example : optimum ⟨2, [[(0, true)], [(0, false)], []]⟩ = 1 := by decide
 
 /-- With no declared variables, the undeclared variable reads false. -/
-example : histogram (0, [[(0, true)], [(0, false)]]) = [0, 1, 0] := by decide
+example : histogram ⟨0, [[(0, true)], [(0, false)]]⟩ = [0, 1, 0] := by decide
 
 /-- The runtime postprocessors agree with the exact semantics on a nontrivial example. -/
-example : histogramFromCounts (thresholdCounts (2, [[(0, true)], [(0, false)], []])) =
+example : histogramFromCounts (thresholdCounts ⟨2, [[(0, true)], [(0, false)], []]⟩) =
     [0, 4, 0, 0] := by decide
-example : optimumFromCounts (thresholdCounts (2, [[(0, true)], [(0, false)], []])) = 1 := by decide
+example : optimumFromCounts (thresholdCounts ⟨2, [[(0, true)], [(0, false)], []]⟩) = 1 := by decide
 
 /-- Width and density permit the empty instance even at zero parameters. -/
-example : SparseInstance 0 0 := ⟨(0, []), by simp⟩
+example : SparseInstance 0 0 := ⟨⟨0, []⟩, by simp⟩
 
 end CslibFrontierTests.MaxSATHistogram
 
@@ -228,7 +228,7 @@ example :
 example {B L_coeff : ℕ}
     (hTB : CountingSparsify.CountingTreeBound 2 3 B L_coeff (by decide) (by decide))
     {f tf : CNF ℕ → ℕ}
-    (hf : Turing.MultiTapeTM.ComputableInO f encCNF Turing.MultiTapeTM.encNat tf tf)
+    (hf : Turing.MultiTapeTM.ComputableInOWithOutput f encCNF Turing.MultiTapeTM.encNat tf tf)
     (hf_eq : ∀ χ : CNF ℕ, (∀ c ∈ χ, c.length ≤ 3) → (∀ v, χ.vars.count v ≤ 3) →
       χ.vars.toFinset = Finset.range χ.numVars → f χ = χ.modelCount)
     {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
@@ -242,7 +242,7 @@ example {B L_coeff : ℕ}
 example {B L_coeff : ℕ}
     (hTB : CountingSparsify.CountingTreeBound 2 3 B L_coeff (by decide) (by decide))
     {f tf : CNF ℕ → ℕ}
-    (hf : Turing.MultiTapeTM.ComputableInO f encCNF Turing.MultiTapeTM.encNat tf tf)
+    (hf : Turing.MultiTapeTM.ComputableInOWithOutput f encCNF Turing.MultiTapeTM.encNat tf tf)
     (hf_eq : ∀ χ : CNF ℕ, (∀ c ∈ χ, c.length ≤ 3) → (∀ v, χ.vars.count v ≤ 3) →
       χ.vars.toFinset = Finset.range χ.numVars → f χ = χ.modelCount)
     {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}

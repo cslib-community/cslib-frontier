@@ -61,22 +61,6 @@ private lemma hpvGTilde_of_ge {x : ℝ} (hx : 256 ≤ x) : hpvGTilde x = x / Rea
 private lemma hpvGTilde_nonneg {x : ℝ} (hx : 0 ≤ x) : 0 ≤ hpvGTilde x := by
   rcases le_or_gt x 256 with h | h; · rw [hpvGTilde_of_le h]; linarith
   rw [hpvGTilde_of_ge h.le]; exact div_nonneg hx (Real.logb_pos one_lt_two (by linarith)).le
-private lemma div_logb_two_mono {x y : ℝ} (hx : 4 ≤ x) (hxy : x ≤ y) :
-    x / Real.logb 2 x ≤ y / Real.logb 2 y := by
-  have hx0 : 0 < x := (by linarith); have hy0 : 0 < y := by linarith
-  have hlogx1 : 1 ≤ Real.log x := by
-    rw [Real.le_log_iff_exp_le hx0]; linarith [Real.exp_one_lt_three]
-  have hlogy : 0 < Real.log y := by linarith [Real.log_le_log hx0 hxy]
-  have hsub : Real.log y - Real.log x ≤ y / x - 1 := by
-    rw [← Real.log_div hy0.ne' hx0.ne']; exact Real.log_le_sub_one_of_pos (div_pos hy0 hx0)
-  have hmul : x * (Real.log y - Real.log x) ≤ y - x := by
-    have := mul_le_mul_of_nonneg_left hsub hx0.le
-    have : x * (y / x - 1) = y - x := (by field_simp [hx0.ne']); linarith
-  have hdiv : x / Real.log x ≤ y / Real.log y :=
-    (div_le_div_iff₀ (by linarith) hlogy).2 (by nlinarith)
-  rw [Real.logb, Real.logb, div_div_eq_mul_div, div_div_eq_mul_div, mul_comm x, mul_comm y,
-    mul_div_assoc, mul_div_assoc]
-  exact mul_le_mul_of_nonneg_left hdiv (Real.log_pos one_lt_two).le
 /-- `hpvGTilde` is monotone on `ℝ`. -/
 theorem hpvGTilde_mono {x y : ℝ} (hxy : x ≤ y) : hpvGTilde x ≤ hpvGTilde y := by
   rcases le_or_gt x 256 with hx256 | hx256
@@ -85,9 +69,13 @@ theorem hpvGTilde_mono {x y : ℝ} (hxy : x ≤ y) : hpvGTilde x ≤ hpvGTilde y
       linarith
     · rw [hpvGTilde_of_le hx256, hpvGTilde_of_ge hy256.le]
       exact (show x / 8 ≤ 256 / Real.logb 2 256 by rw [logb_two_256]; linarith).trans
-        (div_logb_two_mono (by norm_num) hy256.le)
+        (Real.div_logb_monoOn one_lt_two
+          (Real.exp_one_lt_three.le.trans (by norm_num))
+          (Real.exp_one_lt_three.le.trans (by linarith)) hy256.le)
   · rw [hpvGTilde_of_ge hx256.le, hpvGTilde_of_ge (by linarith)]
-    exact div_logb_two_mono (by linarith) hxy
+    exact Real.div_logb_monoOn one_lt_two
+      (Real.exp_one_lt_three.le.trans (by linarith))
+      (Real.exp_one_lt_three.le.trans (by linarith)) hxy
 
 private lemma hpvGTilde_half_gap {E : ℕ} (hE512 : 512 ≤ E) :
     (7 / 16 : ℝ) * ((E : ℝ) / Real.logb 2 E) ≤ hpvGTilde E - hpvGTilde (E / 2 : ℕ) ∧
@@ -114,7 +102,10 @@ private lemma hpvGTilde_half_gap {E : ℕ} (hE512 : 512 ≤ E) :
       field_simp [(show x ≠ 0 by linarith), (show x - 1 ≠ 0 by linarith)]
     have h3 : (E : ℝ) * (7 / (16 * x)) = (7 / 16 : ℝ) * ((E : ℝ) / x) := by ring
     linarith [mul_le_mul_of_nonneg_left hfrac (by positivity : (0 : ℝ) ≤ E)]
-  have hm := div_logb_two_mono (by norm_num : (4 : ℝ) ≤ 512) hEr
+  have hm : (512 : ℝ) / Real.logb 2 512 ≤ (E : ℝ) / Real.logb 2 E :=
+    Real.div_logb_monoOn one_lt_two
+      (Real.exp_one_lt_three.le.trans (by norm_num : (3 : ℝ) ≤ 512))
+      (Real.exp_one_lt_three.le.trans (by linarith)) hEr
   rw [logb_two_512] at hm
   exact ⟨hgap, by linarith⟩
 

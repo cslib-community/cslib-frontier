@@ -99,6 +99,9 @@ strict-PPT eligibility alone does not supply query bounds.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.TypedPush.eval_init_ucTypedPushSystem`: finite-role initialization
+  characterization for `ucTypedPushSystem`, showing the environment starts in `none` and the
+  adversary starts `.idle`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_ucTypedPushSystem`,
   `eval_exec_ucTypedPushSystem`, `eval_exec_ucTypedPushSystem_of_polyBounded`: exact
   output-distribution equality with `UC.exec` once `fuel` is at least a sufficient query-bound
@@ -236,14 +239,12 @@ variable {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
   (π : UC.Protocol n In Out NetQ NetR) (A : UC.ExecAdversary n In Out NetQ NetR AdvQ AdvR)
   (C : Finset (Fin n)) (Z : UC.Environment n In Out AdvQ AdvR) (κ : ℕ)
 
-private def ucSysState
+private abbrev ucSysState
     (sE : Option (UCEnvCont n In Out AdvQ AdvR))
     (sA : UCAdvState n In Out NetQ NetR AdvR (A κ C).State)
     (sP : (π κ C).State) : SystemState (ucTypedPushSystem π A C Z κ) where
   env := sE
-  node
-    | .adv => sA
-    | .proto => sP
+  node i := PushRole.casesOn i sA sP
 
 private theorem ucSysState_updateAdv
     (sE : Option (UCEnvCont n In Out AdvQ AdvR))
@@ -464,10 +465,14 @@ private theorem runFrom_ucTypedPushSystem_eq_closeProgram
   exact runEnvStep_eq_closeProgram π A C Z κ (Z κ z)
     (ts := SchedulerState.initial z) (sE := none) (sA := sA) (sP := sP) hZ hA rfl rfl hf'
 
-private theorem eval_init_ucTypedPushSystem :
+/-- Finite-role initialization characterization for `ucTypedPushSystem`: initializing the system
+samples `(A κ C).init` and `(π κ C).init` independently, leaving the environment state `none` and
+the adversary state `.idle`. -/
+theorem eval_init_ucTypedPushSystem :
     (initSystem (ucTypedPushSystem π A C Z κ)).eval =
       ((A κ C).init.eval).bind fun sA =>
-        ((π κ C).init.eval).map fun sP => ucSysState π A C Z κ none (.idle sA) sP := by
+        ((π κ C).init.eval).map fun sP =>
+          SystemState.mk none (fun i => PushRole.casesOn i (UCAdvState.idle sA) sP) := by
   rw [eval_initSystem]
   dsimp only [FinEnum.equiv, ucTypedPushSystem, execSystem, ucEnvComp]
   simp only [ucAdvComp, ucProtoComp, pushRoleEquivFin2, Equiv.coe_fn_symm_mk, Equiv.coe_fn_mk,

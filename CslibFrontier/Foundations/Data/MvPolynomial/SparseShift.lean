@@ -7,7 +7,7 @@ Authors: Aviv Bar Natan
 module
 -- upstream: candidate (Mathlib, partial derivatives of translated sparse polynomials)
 
-public import CslibFrontier.Foundations.Data.MvPolynomial.IteratedPDerivSpan
+public import CslibFrontier.Foundations.Data.MvPolynomial.PartialDerivatives
 public import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 public import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.Dimension.Finite
@@ -80,7 +80,7 @@ private theorem exists_iteratedPDeriv_monomial {k : ℕ} (α : Fin k → σ) (μ
     refine Or.inr fun a => ?_
     have he : Finsupp.single (α 0) 1 + (ν - Finsupp.single (α 0) 1) = ν :=
       Finsupp.ext fun j => by
-        rw [Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
+        rw [add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
         split_ifs with hj
         · subst hj; omega
         · omega
@@ -158,7 +158,8 @@ theorem finrank_iteratedPDerivSpan_homogeneousComponent_shift_le {p : MvPolynomi
       w • ((↑) : b → MvPolynomial σ K) := funext fun x => by
     have hc : (∏ i, (X ((idx x).2 i) + C (u ((idx x).2 i)) : MvPolynomial σ K)).coeff 0 =
         ∏ i, u ((idx x).2 i) := by simp [← constantCoeff_eq]
-    rw [homogeneousComponent_mul (hstart x), homogeneousComponent_iteratedPDeriv,
+    rw [Cslib.ForMathlib.MvPolynomial.homogeneousComponent_mul (hstart x),
+      homogeneousComponent_iteratedPDeriv,
       Nat.sub_add_cancel (hk x), ← hh, show iteratedPDeriv (idx x).2 h = x from hidx x, hc]
     rfl
   have hFam' : LinearIndependent K fun x : b =>

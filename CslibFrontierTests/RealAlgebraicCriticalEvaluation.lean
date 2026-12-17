@@ -28,19 +28,17 @@ import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalPolynomialEv
 import CslibFrontier.Computability.Complexity.RealAlgebraic.RelativeWordCriterion
 import CslibFrontier.Computability.Complexity.RealAlgebraic.WordCoordinateFingerprintLabels
 import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
-import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BranchGrowth
-import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.DegreePieceSeparation
+import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BranchCutoff
 import CslibFrontier.Foundations.Analysis.MvPolynomial.CoordinateCriticalLimit
 import CslibFrontier.Foundations.Analysis.MvPolynomial.CriticalCoercive
 import CslibFrontier.Foundations.Analysis.MvPolynomial.CriticalMinimumValue
 import CslibFrontier.Foundations.Analysis.MvPolynomial.RelativeCandidateCoverage
 import CslibFrontier.Foundations.Analysis.MvPolynomial.RelativeFiberSeparation
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
-import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.RelativeValueSection
+import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalValueParameterDegree
 import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
 import Mathlib.Order.Filter.AtTopBot.Ring
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-! # Mixed partials, singular determinants and the actual critical Jacobian -/
 
@@ -801,7 +799,7 @@ example : ∀ᶠ v : ℝ in Filter.atTop, v < v ^ 2 := by
     by_cases h1 : j = 1
     · subst j
       simp [P]
-    · simp [P, Polynomial.coeff_X, Polynomial.coeff_C, h0, Ne.symm h1]
+    · simp [P, Polynomial.coeff_X, Polynomial.coeff_C, h0, h1]
   refine Polynomial.eventually_lt_of_eval₂_pow_eq_zero P hP hdegree Filter.tendsto_id
     (Filter.tendsto_pow_atTop (by decide : (2 : ℕ) ≠ 0)) ?_
   exact Filter.Eventually.of_forall fun v => by simp [P]

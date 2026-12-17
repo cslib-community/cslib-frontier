@@ -14,7 +14,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VNP
 
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Formula
 import CslibFrontier.Computability.Circuit.Formula.Composition
-import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
+import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
@@ -26,7 +26,6 @@ import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sum
 import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

@@ -90,14 +90,14 @@ theorem reachesOut_coinCountCode (machine : MultiTapePTM k Bool State)
     {P : CounterProgram} {D b exit S u v y : ℕ} {w : List Bool}
     (hcode : P.CodeAt b (coinCountCode machine D b exit))
     (hS : ∀ r ∈ [w.length, u, v, y], r ≤ S) (h2 : 2 ≤ S) :
-    P.ReachesOut (delimit w) (P.Active S) (b, [w.length, u, v, y])
-      (exit, [w.length, u, v, coinCountWithSymbol machine (radix D w.length) w.length u v
-        w[queryIndex (k := k) (radix D w.length) u]?]) [] := by
+    P.ReachesOut (delimit w) (P.Active S) ⟨b, [w.length, u, v, y]⟩
+      ⟨exit, [w.length, u, v, coinCountWithSymbol machine (radix D w.length) w.length u v
+        w[queryIndex (k := k) (radix D w.length) u]?]⟩ [] := by
   simp only [coinCountCode, codeAt_append, length_readSymbolCode, codeAt_cons] at hcode
   obtain ⟨hread, hassign, -⟩ := hcode
   let symbol := w[queryIndex (k := k) (radix D w.length) u]?
-  have hr : P.ReachesOut (delimit w) (P.Active S) (b, [w.length, u, v, y])
-      (b + 5, [w.length, u, v, symbolCode symbol]) [] := by
+  have hr : P.ReachesOut (delimit w) (P.Active S) ⟨b, [w.length, u, v, y]⟩
+      ⟨b + 5, [w.length, u, v, symbolCode symbol]⟩ [] := by
     simpa [symbol] using reachesOut_readSymbolCode (w := w) hread (by simp) hS
   have hbound : ∀ r ∈ [w.length, u, v, symbolCode symbol], r ≤ S :=
     fun r (hr : r ∈ [w.length, u, v, y].set 3 (symbolCode symbol)) =>
@@ -125,23 +125,23 @@ theorem reachesOut_coinCountProgram (machine : MultiTapePTM k Bool State)
     {D S u v y : ℕ} {w : List Bool}
     (hS : ∀ r ∈ [w.length, u, v, y], r ≤ S) (h2 : 2 ≤ S) :
     (coinCountProgram machine D).ReachesOut (delimit w) ((coinCountProgram machine D).Active S)
-      (0, [w.length, u, v, y])
-      (6, [w.length, u, v, coinCountWithSymbol machine (radix D w.length) w.length u v
-        w[queryIndex (k := k) (radix D w.length) u]?]) [] :=
+      ⟨0, [w.length, u, v, y]⟩
+      ⟨6, [w.length, u, v, coinCountWithSymbol machine (radix D w.length) w.length u v
+        w[queryIndex (k := k) (radix D w.length) u]?]⟩ [] :=
   reachesOut_coinCountCode machine
     (codeAt_of_code_eq (pre := []) (post := [halt []]) rfl) hS h2
 
 /-- The concrete reader's query-index routine has a native linear-space certificate in its
 binary label-and-register encoding, rather than the length of the original input word. -/
 theorem coinCountProgram_query_inSpace (machine : MultiTapePTM k Bool State) (D : ℕ) :
-    ComputableInSpace (coinCountProgram machine D).query Simulation.encConfig encNat
+    ComputableInSpaceWithOutput (coinCountProgram machine D).query Simulation.encConfig encNat
       (fun s => (Simulation.encConfig s).length) :=
   (Simulation.query_inSpace (P := coinCountProgram machine D))
 
 /-- The concrete reader's register-update routine has a native linear-space certificate in the
 binary register state together with the one optional input bit returned by the native query. -/
 theorem coinCountProgram_exec_inSpace (machine : MultiTapePTM k Bool State) (D : ℕ) :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun p : Config × Option Bool => (coinCountProgram machine D).exec p.1 p.2)
       Simulation.encConfigRead Simulation.encConfig
       (fun p => (Simulation.encConfigRead p).length) :=

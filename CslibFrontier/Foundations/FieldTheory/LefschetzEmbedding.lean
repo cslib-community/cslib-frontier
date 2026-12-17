@@ -17,7 +17,6 @@ import Mathlib.FieldTheory.IntermediateField.Adjoin.Algebra
 import Mathlib.FieldTheory.IsAlgClosed.Basic
 import Mathlib.FieldTheory.IsAlgClosed.Classification
 import Mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis
-import Mathlib.RingTheory.Localization.FractionRing
 import Mathlib.SetTheory.Cardinal.Continuum
 
 /-!
@@ -61,172 +60,7 @@ theorem exists_algIndep_fin_complex (m : ℕ) :
   let emb : Fin m ↪ s := Fin.valEmbedding.trans (Infinite.natEmbedding s)
   exact ⟨fun i => (emb i : ℂ), AlgebraicIndependent.comp hs.1 emb emb.injective⟩
 
-private lemma isAlgebraic_of_max_algIndep {F : Type*} [Field F] [CharZero F]
-    {S' T : Finset F} (hTSub : T ⊆ S')
-    (hTInd : AlgebraicIndependent ℚ (fun x : T => (x : F)))
-    (hTMax : ∀ U : Finset F, U ⊆ S' →
-      AlgebraicIndependent ℚ (fun x : U => (x : F)) → U.card ≤ T.card)
-    {m : ℕ} {v : Fin m → F} (hRangeV : Set.range v = (T : Set F))
-    {a : F} (haS' : a ∈ S') :
-    IsAlgebraic (IntermediateField.adjoin ℚ (Set.range v)) a := by
-  classical
-  let E : IntermediateField ℚ F := IntermediateField.adjoin ℚ (Set.range v)
-  by_cases haT : a ∈ T
-  · exact isAlgebraic_algebraMap
-      (⟨a, IntermediateField.subset_adjoin ℚ (Set.range v) (hRangeV.symm ▸ haT)⟩ : E)
-  · have hNotInd : ¬ AlgebraicIndependent ℚ (fun x : (insert a T : Finset F) => (x : F)) := by
-      intro hInsInd
-      have hLe := hTMax (insert a T) (Finset.insert_subset_iff.mpr ⟨haS', hTSub⟩) hInsInd
-      rw [Finset.card_insert_of_notMem haT] at hLe
-      omega
-    let eOpt : Option T ≃ (insert a T : Finset F) :=
-      { toFun := Option.elim' ⟨a, Finset.mem_insert_self a T⟩
-          (fun x => ⟨x.val, Finset.mem_insert_of_mem x.property⟩)
-        invFun := fun y =>
-          if h : y.val = a then none
-          else some ⟨y.val, (Finset.mem_insert.mp y.property).resolve_left h⟩
-        left_inv := fun o => by
-          cases o with
-          | none => simp
-          | some x =>
-            have hne : x.val ≠ a := fun h => haT (h ▸ x.property)
-            simp [hne]
-        right_inv := fun y => by
-          by_cases h : y.val = a <;> ext <;> simp [h] }
-    have hOptNotInd :
-        ¬ AlgebraicIndependent ℚ (fun o : Option T => o.elim a (fun x : T => (x : F))) := by
-      intro hOpt
-      apply hNotInd
-      have hEq : (fun x : (insert a T : Finset F) => (x : F)) =
-          (fun o : Option T => o.elim a (fun x : T => (x : F))) ∘ eOpt.symm := by
-        ext y
-        by_cases h : y.val = a <;> simp [eOpt, h]
-      rw [hEq]
-      exact AlgebraicIndependent.comp hOpt eOpt.symm eOpt.symm.injective
-    have hAlgSub : IsAlgebraic (Algebra.adjoin ℚ (Set.range fun x : T => (x : F))) a :=
-      not_not.mp fun hTr => hOptNotInd ((hTInd.option_iff_transcendental a).mpr hTr)
-    have hRangeEq : (Set.range fun x : T => (x : F)) = Set.range v := by
-      rw [hRangeV]
-      ext x
-      simp
-    rw [hRangeEq] at hAlgSub
-    let incl : Algebra.adjoin ℚ (Set.range v) →+* E :=
-      (Subalgebra.inclusion
-        (IntermediateField.algebra_adjoin_le_adjoin ℚ (Set.range v))).toRingHom
-    have hInclInj : Function.Injective incl := Subalgebra.inclusion_injective _
-    obtain ⟨p, hpNe, hpa⟩ := hAlgSub
-    refine ⟨p.map incl, fun h0 => hpNe (Polynomial.map_injective incl hInclInj
-      (h0.trans (Polynomial.map_zero incl).symm)), ?_⟩
-    have hComp : (algebraMap E F).comp incl =
-        algebraMap (Algebra.adjoin ℚ (Set.range v)) F := rfl
-    rw [Polynomial.aeval_def, Polynomial.eval₂_map, hComp]
-    exact hpa
-
-private lemma isAlgebraic_adjoin_of_gens {K : Type*} [Field K] [CharZero K]
-    (S : Finset K) (E : IntermediateField ℚ (IntermediateField.adjoin ℚ (S : Set K)))
-    (hSAlg : ∀ (x : K) (hx : x ∈ S),
-      IsAlgebraic E (⟨x, IntermediateField.subset_adjoin ℚ (S : Set K) hx⟩ :
-        IntermediateField.adjoin ℚ (S : Set K))) :
-    Algebra.IsAlgebraic E (IntermediateField.adjoin ℚ (S : Set K)) := by
-  let F := IntermediateField.adjoin ℚ (S : Set K)
-  let S' : Finset F :=
-    S.attach.map
-      ⟨fun x : {y : K // y ∈ S} => (⟨x.val,
-          IntermediateField.subset_adjoin ℚ (S : Set K) x.property⟩ : F),
-       fun _ _ h => Subtype.ext (congrArg (Subtype.val : F → K) h)⟩
-  let algField : IntermediateField ℚ F :=
-    { carrier := {x : F | IsAlgebraic E x}
-      mul_mem' := fun hx hy => (hx.isIntegral.mul hy.isIntegral).isAlgebraic
-      one_mem' := (isIntegral_one (R := E)).isAlgebraic
-      add_mem' := fun hx hy => (hx.isIntegral.add hy.isIntegral).isAlgebraic
-      zero_mem' := (isIntegral_zero (R := E)).isAlgebraic
-      inv_mem' := fun _ hx => IsAlgebraic.inv hx
-      algebraMap_mem' := fun q => isAlgebraic_algebraMap (algebraMap ℚ E q) }
-  have hAdjoinLe : IntermediateField.adjoin ℚ (S' : Set F) ≤ algField := by
-    refine IntermediateField.adjoin_le_iff.mpr fun a ha => ?_
-    obtain ⟨w, _, hwEq⟩ := Finset.mem_map.mp (Finset.mem_coe.mp ha)
-    exact hwEq ▸ hSAlg w.val w.property
-  have hAdjoinTop : IntermediateField.adjoin ℚ (S' : Set F) = ⊤ := by
-    rw [eq_top_iff]
-    intro x _
-    have hImg : (F.val '' (S' : Set F)) = (S : Set K) := by
-      ext y
-      constructor
-      · rintro ⟨z, hz, rfl⟩
-        obtain ⟨w, _, hwEq⟩ := Finset.mem_map.mp (Finset.mem_coe.mp hz)
-        have hwVal : w.val = (z : K) := congrArg (Subtype.val : F → K) hwEq
-        change (z : K) ∈ (S : Set K)
-        exact hwVal ▸ w.property
-      · intro hy
-        refine ⟨⟨y, IntermediateField.subset_adjoin ℚ (S : Set K) hy⟩, ?_, rfl⟩
-        exact Finset.mem_coe.mpr (Finset.mem_map.mpr ⟨⟨y, hy⟩, Finset.mem_attach S _, rfl⟩)
-    have hMap : (IntermediateField.adjoin ℚ (S' : Set F)).map F.val = F := by
-      change (IntermediateField.adjoin ℚ (S' : Set F)).map F.val =
-        IntermediateField.adjoin ℚ (S : Set K)
-      rw [IntermediateField.adjoin_map, hImg]
-    have hxInMap : (x : K) ∈ (IntermediateField.adjoin ℚ (S' : Set F)).map F.val :=
-      hMap.symm ▸ x.property
-    obtain ⟨y, hyMem, hyEq⟩ := hxInMap
-    exact (Subtype.ext hyEq : y = x) ▸ hyMem
-  exact ⟨fun _ => hAdjoinLe (hAdjoinTop ▸ trivial)⟩
-
-private lemma isFractionRing_algebra_adjoin {F : Type*} [Field F] [CharZero F]
-    {m : ℕ} (v : Fin m → F) :
-    let R := Algebra.adjoin ℚ (Set.range v)
-    let E := IntermediateField.adjoin ℚ (Set.range v)
-    let _ : Algebra R E :=
-      (Subalgebra.inclusion
-        (IntermediateField.algebra_adjoin_le_adjoin ℚ (Set.range v))).toRingHom.toAlgebra
-    IsFractionRing R E := by
-  classical
-  let R := Algebra.adjoin ℚ (Set.range v)
-  let E := IntermediateField.adjoin ℚ (Set.range v)
-  let _ : Algebra R E :=
-    (Subalgebra.inclusion
-      (IntermediateField.algebra_adjoin_le_adjoin ℚ (Set.range v))).toRingHom.toAlgebra
-  have hSub : ∀ z : E, ∃ a b : R, b ≠ 0 ∧ (z : F) = (a : F) / (b : F) := by
-    let qField : IntermediateField ℚ F :=
-      { carrier := {x : F | ∃ a b : R, b ≠ 0 ∧ x = (a : F) / (b : F)}
-        mul_mem' := fun ⟨a₁, b₁, hb₁, h₁⟩ ⟨a₂, b₂, hb₂, h₂⟩ =>
-          ⟨a₁ * a₂, b₁ * b₂, mul_ne_zero hb₁ hb₂, by
-            rw [h₁, h₂, div_mul_div_comm]
-            rfl⟩
-        one_mem' := ⟨1, 1, one_ne_zero, by simp⟩
-        add_mem' := fun ⟨a₁, b₁, hb₁, h₁⟩ ⟨a₂, b₂, hb₂, h₂⟩ =>
-          ⟨a₁ * b₂ + a₂ * b₁, b₁ * b₂, mul_ne_zero hb₁ hb₂, by
-            have hb₁' : (b₁ : F) ≠ 0 := fun h => hb₁ (Subtype.ext h)
-            have hb₂' : (b₂ : F) ≠ 0 := fun h => hb₂ (Subtype.ext h)
-            rw [h₁, h₂, div_add_div _ _ hb₁' hb₂', Subalgebra.coe_add, Subalgebra.coe_mul,
-              Subalgebra.coe_mul, Subalgebra.coe_mul]
-            ring⟩
-        zero_mem' := ⟨0, 1, one_ne_zero, by simp⟩
-        inv_mem' := fun _ ⟨a, b, hb, hx⟩ => by
-          by_cases ha : a = 0
-          · exact ⟨0, 1, one_ne_zero, by rw [hx, ha]; simp⟩
-          · exact ⟨b, a, ha, by rw [hx, inv_div]⟩
-        algebraMap_mem' := fun q => ⟨algebraMap ℚ R q, 1, one_ne_zero, by simp⟩ }
-    have hELe : E ≤ qField := IntermediateField.adjoin_le_iff.mpr fun y hy =>
-      ⟨⟨y, Algebra.subset_adjoin hy⟩, 1, one_ne_zero, by simp⟩
-    intro z
-    exact hELe z.property
-  refine ⟨?_, ?_, ?_⟩
-  · intro ⟨b, hb⟩
-    rw [isUnit_iff_ne_zero]
-    intro h0
-    have hb0 : b = 0 := Subtype.ext (show (b : F) = 0 from congrArg (Subtype.val : E → F) h0)
-    exact nonZeroDivisors.ne_zero hb hb0
-  · intro z
-    obtain ⟨a, b, hb, hz⟩ := hSub z
-    refine ⟨⟨a, ⟨b, mem_nonZeroDivisors_of_ne_zero hb⟩⟩, ?_⟩
-    apply Subtype.ext
-    change (z : F) * (b : F) = (a : F)
-    have hb' : (b : F) ≠ 0 := fun h => hb (Subtype.ext h)
-    rw [hz, div_mul_cancel₀ _ hb']
-  · intro a b hab
-    refine ⟨1, ?_⟩
-    simp only [OneMemClass.coe_one, one_mul]
-    exact Subtype.ext (show (a : F) = (b : F) from congrArg (Subtype.val : E → F) hab)
-
+open scoped IntermediateField.algebraAdjoinAdjoin in
 /-- **Lefschetz Embedding Principle for Finitely Generated Subfields:**
 For any characteristic-zero field `K` (in any universe) and any finite set `S : Finset K`, the
 finitely generated subfield `IntermediateField.adjoin ℚ (S : Set K)` admits a field homomorphism
@@ -236,51 +70,38 @@ theorem exists_ringHom_adjoin_complex {K : Type*} [Field K] [CharZero K]
     Nonempty (IntermediateField.adjoin ℚ (S : Set K) →+* ℂ) := by
   classical
   let F := IntermediateField.adjoin ℚ (S : Set K)
-  let S' : Finset F :=
-    S.attach.map
-      ⟨fun x : {y : K // y ∈ S} => (⟨x.val,
-          IntermediateField.subset_adjoin ℚ (S : Set K) x.property⟩ : F),
-       fun _ _ h => Subtype.ext (congrArg (Subtype.val : F → K) h)⟩
-  let indSets : Finset (Finset F) :=
-    S'.powerset.filter fun T => AlgebraicIndependent ℚ (fun x : T => (x : F))
-  have hEmptyMem : (∅ : Finset F) ∈ indSets := by
-    rw [Finset.mem_filter, Finset.mem_powerset]
-    refine ⟨Finset.empty_subset _, ?_⟩
-    have hInj : Function.Injective (algebraMap ℚ F) := FaithfulSMul.algebraMap_injective ℚ F
-    let fEmpty : (∅ : Finset F) → (∅ : Set F) := fun x =>
-      False.elim (Finset.notMem_empty x.val x.property)
-    have hEq : (fun x : (∅ : Finset F) => (x : F)) = Subtype.val ∘ fEmpty :=
-      funext fun x => False.elim (Finset.notMem_empty x.val x.property)
-    rw [hEq]
-    exact AlgebraicIndependent.comp ((algebraicIndependent_empty_iff ℚ F).mpr hInj)
-      fEmpty (fun x => False.elim (Finset.notMem_empty x.val x.property))
-  obtain ⟨T, hTMem, hTMax⟩ := Finset.exists_max_image indSets Finset.card ⟨∅, hEmptyMem⟩
-  rw [Finset.mem_filter, Finset.mem_powerset] at hTMem
-  obtain ⟨hTSub, hTInd⟩ := hTMem
-  let m : ℕ := T.card
-  let eT : Fin m ≃ T := (Fintype.equivFinOfCardEq (Fintype.card_coe T)).symm
-  let v : Fin m → F := fun i => (eT i : F)
-  have hvInd : AlgebraicIndependent ℚ v := AlgebraicIndependent.comp hTInd eT eT.injective
-  have hRangeV : Set.range v = (T : Set F) := by
-    ext x
-    exact ⟨fun ⟨i, hi⟩ => hi ▸ (eT i).property, fun hx => ⟨eT.symm ⟨x, hx⟩, by simp [v]⟩⟩
-  let E : IntermediateField ℚ F := IntermediateField.adjoin ℚ (Set.range v)
-  have hAlgEF : Algebra.IsAlgebraic E F :=
-    isAlgebraic_adjoin_of_gens S E fun x hx =>
-      isAlgebraic_of_max_algIndep hTSub hTInd
-        (fun U hUS hUInd => hTMax U (Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr hUS, hUInd⟩))
-        hRangeV (Finset.mem_map.mpr ⟨⟨x, hx⟩, Finset.mem_attach S _, rfl⟩)
-  obtain ⟨w, hwInd⟩ := exists_algIndep_fin_complex m
-  let R := Algebra.adjoin ℚ (Set.range v)
-  let inclRE : R →+* E :=
-    (Subalgebra.inclusion (IntermediateField.algebra_adjoin_le_adjoin ℚ (Set.range v))).toRingHom
-  let _ : Algebra R E := inclRE.toAlgebra
-  have hFracRE : IsFractionRing R E := isFractionRing_algebra_adjoin v
-  let φR : R →+* ℂ := (MvPolynomial.aeval w).toRingHom.comp hvInd.aevalEquiv.symm.toRingHom
+  let S' : Set F := Set.range fun x : S =>
+    (⟨x.val, IntermediateField.subset_adjoin ℚ (S : Set K) x.property⟩ : F)
+  have htop : IntermediateField.adjoin ℚ S' = ⊤ := by
+    have hImg : F.val '' S' = (S : Set K) := by
+      ext y
+      exact ⟨fun ⟨_, ⟨x, rfl⟩, hy⟩ => hy ▸ x.property,
+        fun hy => ⟨⟨y, IntermediateField.subset_adjoin ℚ (S : Set K) hy⟩, ⟨⟨y, hy⟩, rfl⟩, rfl⟩⟩
+    have hMap : (IntermediateField.adjoin ℚ S').map F.val = F := by
+      change (IntermediateField.adjoin ℚ S').map F.val = IntermediateField.adjoin ℚ (S : Set K)
+      rw [IntermediateField.adjoin_map, hImg]
+    rw [eq_top_iff]
+    intro x _
+    have hxInMap : (x : K) ∈ (IntermediateField.adjoin ℚ S').map F.val := hMap.symm ▸ x.property
+    obtain ⟨y, hy, hyx⟩ := hxInMap
+    exact Subtype.ext hyx ▸ hy
+  have : Algebra.IsAlgebraic (Algebra.adjoin ℚ S') F :=
+    ⟨fun x => (Algebra.IsAlgebraic.isAlgebraic (R := Algebra.adjoin ℚ S')
+      (⟨x, htop.symm ▸ trivial⟩ : IntermediateField.adjoin ℚ S')).algHom
+      (IsScalarTower.toAlgHom (Algebra.adjoin ℚ S') (IntermediateField.adjoin ℚ S') F)⟩
+  obtain ⟨t, htS', ht⟩ := exists_isTranscendenceBasis_subset (R := ℚ) (A := F) S'
+  let _ : Fintype t := ((Set.finite_range _).subset htS').fintype
+  let e := Fintype.equivFin t
+  have : Algebra.IsAlgebraic (IntermediateField.adjoin ℚ (Set.range ((↑) : t → F))) F :=
+    ht.isAlgebraic_field
+  obtain ⟨w, hwInd⟩ := exists_algIndep_fin_complex (Fintype.card t)
+  let R := Algebra.adjoin ℚ (Set.range ((↑) : t → F))
+  let E := IntermediateField.adjoin ℚ (Set.range ((↑) : t → F))
+  let φR : R →+* ℂ := (MvPolynomial.aeval (w ∘ e)).toRingHom.comp ht.1.aevalEquiv.symm.toRingHom
   have hφRInj : Function.Injective φR :=
-    (algebraicIndependent_iff_injective_aeval.mp hwInd).comp hvInd.aevalEquiv.symm.injective
-  let φE : E →+* ℂ := IsFractionRing.lift (A := R) (K := E) (g := φR) hφRInj
-  let _ : Algebra E ℂ := φE.toAlgebra
+    (algebraicIndependent_iff_injective_aeval.mp (hwInd.comp e e.injective)).comp
+      ht.1.aevalEquiv.symm.injective
+  let _ : Algebra E ℂ := (IsFractionRing.lift (A := R) (K := E) (g := φR) hφRInj).toAlgebra
   exact ⟨(IsAlgClosed.lift (R := E) (S := F) (M := ℂ)).toRingHom⟩
 
 end Cslib

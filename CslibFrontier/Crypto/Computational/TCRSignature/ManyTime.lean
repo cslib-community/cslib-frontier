@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.TCRSignature
 public import CslibFrontier.Crypto.Computational.WordSignature
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Negligible.Basic
@@ -150,7 +151,7 @@ noncomputable def wordScheme (S : SignatureScheme) (H : KeyedHashFamily) :
 `H.keyLen n`-bit hash key `k`, querying the external `S`-signing oracle on
 `otsMsg H n k (H.eval n k msg)` (truncated to `sigBound n`), and returning `(k, ots)`. -/
 noncomputable def manyTimeHandler (H : KeyedHashFamily) (sigBound : ℕ → ℕ) (n : ℕ)
-    (request : Unit × List Bool) (_ : Unit) : WordOracleComp Unit (List Bool × Unit) := do
+    (request : Unit × List Bool) (_ : Unit) : FunctionOracleComp Unit (List Bool × Unit) := do
   let k ← ProbOracleComp.sample (BitString.sampleList (H.keyLen n))
   let ots ← List.take (sigBound n) <$>
     ProbOracleComp.query ((), otsMsg H n k (H.eval n k request.2))
@@ -243,8 +244,8 @@ structure TraceStep where
   deriving DecidableEq, Repr, Inhabited
 
 /-- Standard encoding of a `TraceStep`. -/
-enc_structure encTraceStep : TraceStep where
-  coin : encBool, hashKey : encBits, ots : encBits
+dec_structure encTraceStep traceStepDecoder : TraceStep where
+  coin : Decoder.bool, hashKey : Decoder.bits, ots : Decoder.bits
 
 attribute [fun_prop] encTraceStep_coin_polyTime encTraceStep_hashKey_polyTime
   encTraceStep_ots_polyTime encTraceStep_mk_polyTime
@@ -253,15 +254,6 @@ attribute [fun_prop] encTraceStep_coin_polyTime encTraceStep_hashKey_polyTime
 @[expose]
 def msgSigDecoder : Decoder (encProd encBits encBits) :=
   sigDecoder
-
-/-- Total decoder for `TraceStep`. -/
-@[expose]
-def traceStepDecoder : Decoder encTraceStep :=
-  (Decoder.bool.pair (Decoder.bits.pair Decoder.bits)).map
-    (fun (coin, hashKey, ots) => ⟨coin, hashKey, ots⟩)
-    (fun s => (s.coin, s.hashKey, s.ots))
-    (fun _ => rfl)
-    (fun _ => rfl)
 
 /-- Deterministically advance `cfg` by one `TraceStep`, truncating any query reply
 `encProd encBits encBits (step.hashKey, step.ots)` to `limit` bits. -/
@@ -513,28 +505,13 @@ structure TcrSavedState where
   deriving DecidableEq, Repr, Inhabited
 
 /-- Standard encoding of `TcrSavedState`. -/
-enc_structure encTcrSavedState : TcrSavedState where
-  active : encBool,
-  keys : (encProd encBits encBits),
-  coinAtSlot : encBool,
-  remSteps : encUnary,
-  preTrace : (encList encTraceStep)
+dec_structure encTcrSavedState tcrStateDecoder : TcrSavedState where
+  active : Decoder.bool, keys : (Decoder.pair Decoder.bits Decoder.bits),
+  coinAtSlot : Decoder.bool, remSteps : Decoder.unary, preTrace : (Decoder.list traceStepDecoder)
 
 attribute [fun_prop] encTcrSavedState_active_polyTime encTcrSavedState_keys_polyTime
   encTcrSavedState_coinAtSlot_polyTime encTcrSavedState_remSteps_polyTime
   encTcrSavedState_preTrace_polyTime encTcrSavedState_mk_polyTime
-
-/-- Total decoder for `TcrSavedState`. -/
-@[expose]
-def tcrStateDecoder : Decoder encTcrSavedState :=
-  (Decoder.bool.pair
-    ((Decoder.bits.pair Decoder.bits).pair
-      (Decoder.bool.pair (Decoder.unary.pair (Decoder.list traceStepDecoder))))).map
-    (fun (active, keys, coinAtSlot, remSteps, preTrace) =>
-      ⟨active, keys, coinAtSlot, remSteps, preTrace⟩)
-    (fun s => (s.active, s.keys, s.coinAtSlot, s.remSteps, s.preTrace))
-    (fun _ => rfl)
-    (fun _ => rfl)
 
 /-- Many-query two-stage target-collision adversary against `H` ([BonehShoup2023], proof of
 Theorem 13.2, p. 534): `choose n` samples `keys ← S.keyGen (otsParam H n)` and a uniform dyadic
@@ -1169,7 +1146,7 @@ theorem exists_reduction_wordScheme_eufCmaGame_le (S : SignatureScheme) (H : Key
             Game.succProbability
               (ProbComp.eval
                 (targetCollisionGame H.keyLen H.eval (fun _ _ => true) tcrAdv n)) := by
-  obtain ⟨_, k, Control, hfinite, machine, c, d, hmachine⟩ := hadversary.on
+  obtain ⟨k, Control, hfinite, machine, c, d, hmachine⟩ := hadversary.on.exists_halting_polyClock
   obtain ⟨ckg, dkg, sigBound, hsigBoundPoly, hpkBoundLe, hsigBoundLe⟩ := exists_ots_bounds S H
   exact ⟨manyTimeForger H sigBound adversary,
     tcrMultiAdversary S H machine ckg dkg c d,
@@ -1182,7 +1159,8 @@ theorem exists_reduction_wordScheme_eufCmaGame_le (S : SignatureScheme) (H : Key
       (fun n pk sk h => hpkBoundLe n (pk, sk) h) sigBound
       (fun n pk sk h => hsigBoundLe n (pk, sk) h) adversary machine c d
       fun input State oracle s => by
-        simpa only [← ProbOracleComp.runWith_eq_run_interpret] using hmachine input State oracle s⟩
+        simpa only [← ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_map] using
+          (hmachine input State oracle s).1⟩
 
 end TCRSignature
 

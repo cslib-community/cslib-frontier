@@ -20,7 +20,6 @@ import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Tseitin
 import CslibFrontier.Logics.Propositional.CuttingPlanes.Resolution
 import CslibFrontier.Logics.Propositional.Resolution.Tseitin
 import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Abel
@@ -806,13 +805,13 @@ private theorem indVec_apply {E : Type*} [DecidableEq E] (A : Finset E) (e : E) 
   induction A using Finset.induction with
   | empty => simp [indVec]
   | insert a s ha ih =>
-    rw [indVec, Finset.sum_insert ha, Finsupp.add_apply, Finsupp.single_apply]
-    change (if a = e then (1 : ℤ) else 0) + indVec s e = _
+    rw [indVec, Finset.sum_insert ha, add_apply, Finsupp.single_apply]
+    change (if e = a then (1 : ℤ) else 0) + indVec s e = _
     rw [ih]
     by_cases h : a = e
     · subst h; simp [ha]
     · have h' : e ≠ a := Ne.symm h
-      simp [h, h']
+      simp [h']
 
 private theorem maxCoeff_indVec_le_one {E : Type*} (A : Finset E) (b : ℤ) :
     (Ineq.mk (indVec A) b).maxCoeff ≤ 1 := by
@@ -1444,12 +1443,15 @@ theorem exists_tseitinExpander_sp_quasipoly_vs_pc_and_res.{u} (n : ℕ) (hn : 2 
     hsz.trans (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (by omega) _))
   refine ⟨m, hm, CNF.tseitinFormula ends χ, hlen, hwid, hunsat, ⟨T, hmc, hdp', hsz'⟩,
     fun K _ h2 d hd => ?_, fun w hw => ?_, fun hn4 s hs => ?_⟩
-  · have hpc := Tseitin.minBalancedCut_le_two_mul_of_pc_refutableInDegree h2 hG hd
-    have : (n : ℝ) ≤ 36000 * d := by cast_linarith
-    exact_mod_cast this
-  · have hw' := Tseitin.minBalancedCut_le_of_refutableInWidth hG hw
-    have : (n : ℝ) ≤ 18000 * w := by cast_linarith
-    exact_mod_cast this
+  · have hpc := Tseitin.minBalancedCut_le_two_mul_of_pc_refutableInDegree h2 hG
+      (by simpa using hn) hd
+    have hmul : (n : ℕ∞) ≤ 18000 * (2 * (d : ℕ∞)) := he.trans (by gcongr)
+    have hnat : n ≤ 18000 * (2 * d) := by exact_mod_cast hmul
+    omega
+  · have hw' := Tseitin.minBalancedCut_le_of_refutableInWidth hG (by simpa using hn) hw
+    have hle : (n : ℕ∞) ≤ ((18000 * w : ℕ) : ℕ∞) := by
+      simpa only [Nat.cast_mul, Nat.cast_ofNat] using he.trans (by gcongr)
+    exact Nat.cast_le.1 hle
   · exact Tseitin.exp_div_le_of_refutableInSize hn4 hm hG hdeg he hs
 
 end

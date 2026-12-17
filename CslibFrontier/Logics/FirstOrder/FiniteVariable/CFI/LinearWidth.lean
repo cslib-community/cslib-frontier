@@ -12,10 +12,10 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Multigraph
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.Separator
 import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
+import CslibFrontier.Foundations.Data.ZMod.Neighbors
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.WeisfeilerLeman
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
-import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -40,7 +40,9 @@ lower bound of Cai, Fürer, and Immerman ([CaiFurerImmerman1992], Section 6):
   non-loop incidence degree at most `Δ` and Ben-Sasson–Wigderson balanced cut expansion
   `Multigraph.minBalancedCut ends > Δ * t` (with `3 * t < |V|`), deleting any separator `S` of size
   at most `t` from `Multigraph.toSimpleGraph ends` leaves a unique giant connected component
-  containing more than `2 |V| / 3` vertices (`SimpleGraph.havenOfMinBalancedCut`).
+  containing more than `2 |V| / 3` vertices (`SimpleGraph.havenOfMinBalancedCut`, characterized by
+  `SimpleGraph.mem_havenOfMinBalancedCut_β` with giant-component size bound
+  `SimpleGraph.two_mul_card_lt_three_mul_ncard_havenOfMinBalancedCut_β`).
 * **Constant-degree expanders (`Ω(N)` linear width).** Instantiating `havenOfMinBalancedCut` on the
   `120`-regular expander multigraphs of `Cslib.Multigraph.exists_expander` produces CFI graphs of
   size `N` satisfying `n ≤ N ≤ (2 ^ 119 + 360) * n` and haven order `t = ⌊n / 2200000⌋`, proving
@@ -60,6 +62,8 @@ lower bound of Cai, Fürer, and Immerman ([CaiFurerImmerman1992], Section 6):
 
 * `SimpleGraph.torusGraph_connected`, `SimpleGraph.torusGraph_isRegularOfDegree`,
   `SimpleGraph.card_cfiVertexOn_torusGraph`: structural and size properties of `torusGraph n`.
+* `SimpleGraph.two_mul_card_lt_three_mul_ncard_havenOfMinBalancedCut_β`: every separator `S` of
+  size at most `t` leaves a haven component of size strictly greater than `2 |V| / 3`.
 * `SimpleGraph.exists_expander_haven`: connected `120`-degree-bounded expander base graphs on
   `Fin m₀` (`m₀ ≥ 30000000`) with a haven of order `m₀ / 2200000` and CFI size
   `m₀ ≤ N ≤ (2 ^ 119 + 360) * m₀`.
@@ -87,38 +91,6 @@ namespace SimpleGraph
 
 section Torus
 
-private theorem zmod_one_ne_zero {n : ℕ} (hn : 2 ≤ n) : (1 : ZMod n) ≠ 0 := by
-  intro h
-  have hdvd : n ∣ 1 := (ZMod.natCast_eq_zero_iff 1 n).1 (by simpa using h)
-  have hle : n ≤ 1 := Nat.le_of_dvd Nat.one_pos hdvd
-  omega
-
-private theorem zmod_two_ne_zero {n : ℕ} (hn : 3 ≤ n) : (2 : ZMod n) ≠ 0 := by
-  intro h
-  have hdvd : n ∣ 2 := (ZMod.natCast_eq_zero_iff 2 n).1 (by simpa using h)
-  have hle : n ≤ 2 := Nat.le_of_dvd (by omega) hdvd
-  omega
-
-private theorem zmod_add_one_ne_self {n : ℕ} (hn : 2 ≤ n) (x : ZMod n) : x + 1 ≠ x := by
-  intro h
-  have h1 : (1 : ZMod n) = 0 := by
-    have := congrArg (· - x) h
-    simpa [add_sub_cancel_left] using this
-  exact zmod_one_ne_zero hn h1
-
-private theorem zmod_sub_one_ne_self {n : ℕ} (hn : 2 ≤ n) (x : ZMod n) : x - 1 ≠ x := by
-  intro h
-  exact zmod_add_one_ne_self hn (x - 1) (by simpa using h.symm)
-
-private theorem zmod_add_one_ne_sub_one {n : ℕ} (hn : 3 ≤ n) (x : ZMod n) : x + 1 ≠ x - 1 := by
-  intro h
-  have h2 : (2 : ZMod n) = 0 := by
-    have := congrArg (· - (x - 1)) h
-    have hEq : x + 1 - (x - 1) = (2 : ZMod n) := by ring
-    rw [hEq, sub_self] at this
-    exact this
-  exact zmod_two_ne_zero hn h2
-
 /-- The `n × n` discrete torus graph on `ZMod n × ZMod n`, where `(r, c)` is adjacent to
 `(r, c ± 1)` and `(r ± 1, c)` (with self-loops excluded so the definition is a `SimpleGraph` for
 all `n`). For `3 ≤ n`, it is `4`-regular and connected. -/
@@ -143,11 +115,11 @@ theorem torusGraph_adj_iff {n : ℕ} {p q : ZMod n × ZMod n} :
 
 private theorem torusGraph_adj_col_succ {n : ℕ} (hn : 2 ≤ n) (r c : ZMod n) :
     (torusGraph n).Adj (r, c) (r, c + 1) := by
-  refine ⟨fun h => zmod_add_one_ne_self hn c (congrArg Prod.snd h).symm, Or.inl ⟨rfl, Or.inl rfl⟩⟩
+  refine ⟨fun h => ZMod.add_one_ne_self hn c (congrArg Prod.snd h).symm, Or.inl ⟨rfl, Or.inl rfl⟩⟩
 
 private theorem torusGraph_adj_row_succ {n : ℕ} (hn : 2 ≤ n) (r c : ZMod n) :
     (torusGraph n).Adj (r, c) (r + 1, c) := by
-  refine ⟨fun h => zmod_add_one_ne_self hn r (congrArg Prod.fst h).symm, Or.inr ⟨rfl, Or.inl rfl⟩⟩
+  refine ⟨fun h => ZMod.add_one_ne_self hn r (congrArg Prod.fst h).symm, Or.inr ⟨rfl, Or.inl rfl⟩⟩
 
 private theorem torus_walk_row_nat {n : ℕ} (hn : 2 ≤ n) (r c : ZMod n) :
     ∀ k : ℕ, ∃ p : (torusGraph n).Walk (r, c) (r, c + k), ∀ x ∈ p.support, x.1 = r
@@ -218,25 +190,25 @@ theorem torusGraph_isRegularOfDegree {n : ℕ} [NeZero n] (hn : 3 ≤ n) :
       · exact Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩))
       · exact Or.inr (Or.inr (Or.inr ⟨by rw [hr, add_sub_cancel_right], rfl⟩))
     · rintro (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩)
-      · exact ⟨fun h => zmod_add_one_ne_self (by omega) c h.2.symm, Or.inl ⟨rfl, Or.inl rfl⟩⟩
-      · exact ⟨fun h => zmod_sub_one_ne_self (by omega) c h.2.symm,
+      · exact ⟨fun h => ZMod.add_one_ne_self (by omega) c h.2.symm, Or.inl ⟨rfl, Or.inl rfl⟩⟩
+      · exact ⟨fun h => ZMod.sub_one_ne_self (by omega) c h.2.symm,
           Or.inl ⟨rfl, Or.inr (by ring)⟩⟩
-      · exact ⟨fun h => zmod_add_one_ne_self (by omega) r h.1.symm, Or.inr ⟨rfl, Or.inl rfl⟩⟩
-      · exact ⟨fun h => zmod_sub_one_ne_self (by omega) r h.1.symm,
+      · exact ⟨fun h => ZMod.add_one_ne_self (by omega) r h.1.symm, Or.inr ⟨rfl, Or.inl rfl⟩⟩
+      · exact ⟨fun h => ZMod.sub_one_ne_self (by omega) r h.1.symm,
           Or.inr ⟨rfl, Or.inr (by ring)⟩⟩
   rw [← card_neighborFinset_eq_degree, hnf]
   have h12 : ((r, c + 1) : ZMod n × ZMod n) ≠ (r, c - 1) :=
-    fun h => zmod_add_one_ne_sub_one hn c (congrArg Prod.snd h)
+    fun h => ZMod.add_one_ne_sub_one hn c (congrArg Prod.snd h)
   have h13 : ((r, c + 1) : ZMod n × ZMod n) ≠ (r + 1, c) :=
-    fun h => zmod_add_one_ne_self (by omega) r (congrArg Prod.fst h).symm
+    fun h => ZMod.add_one_ne_self (by omega) r (congrArg Prod.fst h).symm
   have h14 : ((r, c + 1) : ZMod n × ZMod n) ≠ (r - 1, c) :=
-    fun h => zmod_sub_one_ne_self (by omega) r (congrArg Prod.fst h).symm
+    fun h => ZMod.sub_one_ne_self (by omega) r (congrArg Prod.fst h).symm
   have h23 : ((r, c - 1) : ZMod n × ZMod n) ≠ (r + 1, c) :=
-    fun h => zmod_add_one_ne_self (by omega) r (congrArg Prod.fst h).symm
+    fun h => ZMod.add_one_ne_self (by omega) r (congrArg Prod.fst h).symm
   have h24 : ((r, c - 1) : ZMod n × ZMod n) ≠ (r - 1, c) :=
-    fun h => zmod_sub_one_ne_self (by omega) r (congrArg Prod.fst h).symm
+    fun h => ZMod.sub_one_ne_self (by omega) r (congrArg Prod.fst h).symm
   have h34 : ((r + 1, c) : ZMod n × ZMod n) ≠ (r - 1, c) :=
-    fun h => zmod_add_one_ne_sub_one hn r (congrArg Prod.fst h)
+    fun h => ZMod.add_one_ne_sub_one hn r (congrArg Prod.fst h)
   rw [Finset.card_insert_of_notMem (by simp [h12, h13, h14]),
     Finset.card_insert_of_notMem (by simp [h23, h24]),
     Finset.card_insert_of_notMem (by simp [h34]),
@@ -442,7 +414,7 @@ private theorem card_edgeCut_le_of_closed [DecidableEq V] {m Δ : ℕ} (ends : F
 
 private theorem havenOfMinBalancedCut_nonempty [DecidableEq V] {m Δ t : ℕ} (ends : Fin m → Sym2 V)
     (hdeg : ∀ v, (Multigraph.incidence ends v).card ≤ Δ)
-    (ht_cut : Δ * t < Multigraph.minBalancedCut ends)
+    (ht_cut : (Δ * t : ℕ∞) < Multigraph.minBalancedCut ends)
     (ht_card : 3 * t < Fintype.card V) {S : Finset V} (hS : S.card ≤ t) :
     {v : V | v ∉ S ∧ 2 * Fintype.card V <
       3 * (reachComp (Multigraph.toSimpleGraph ends) S v).card}.Nonempty := by
@@ -451,10 +423,13 @@ private theorem havenOfMinBalancedCut_nonempty [DecidableEq V] {m Δ t : ℕ} (e
       (∀ x ∈ A, ∀ y ∉ S, B.Adj x y → y ∈ A) →
       Fintype.card V ≤ 3 * A.card → 3 * A.card ≤ 2 * Fintype.card V → False := by
     intro A hclosed h1 h2
-    have hcut := Multigraph.minBalancedCut_le_card_edgeCut ends h1 h2
+    have hAne : A.Nonempty := Finset.card_pos.1 (by omega)
+    have hcut := Multigraph.minBalancedCut_le_card_edgeCut ends hAne h1 h2
     have hle := card_edgeCut_le_of_closed ends hdeg hclosed
     have hmul : Δ * S.card ≤ Δ * t := Nat.mul_le_mul_left Δ hS
-    omega
+    have hle' : (((Multigraph.edgeCut ends A).card : ℕ) : ℕ∞) ≤ (Δ * t : ℕ∞) := by
+      exact_mod_cast hle.trans hmul
+    exact not_le_of_gt ht_cut (hcut.trans hle')
   by_contra hnone
   have hnone' : ∀ v ∉ S, 3 * (reachComp B S v).card ≤ 2 * Fintype.card V :=
     fun v hv => le_of_not_gt fun hgt => hnone ⟨v, hv, hgt⟩
@@ -534,7 +509,7 @@ and `3 * t < |V|`, then deleting any separator `S` of size at most `t` from
 `2 |V| / 3` vertices, yielding a Seymour–Thomas haven of order `t`. -/
 noncomputable def havenOfMinBalancedCut [DecidableEq V] {m Δ t : ℕ} (ends : Fin m → Sym2 V)
     (hdeg : ∀ v, (Multigraph.incidence ends v).card ≤ Δ)
-    (ht_cut : Δ * t < Multigraph.minBalancedCut ends)
+    (ht_cut : (Δ * t : ℕ∞) < Multigraph.minBalancedCut ends)
     (ht_card : 3 * t < Fintype.card V) :
     (Multigraph.toSimpleGraph ends).Haven t where
   β S := {v : V |
@@ -547,6 +522,49 @@ noncomputable def havenOfMinBalancedCut [DecidableEq V] {m Δ t : ℕ} (ends : F
   anti hsub _ v hv :=
     ⟨fun hS => hv.1 (hsub hS),
       lt_of_lt_of_le hv.2 (Nat.mul_le_mul_left 3 (Finset.card_le_card (reachComp_anti hsub v)))⟩
+
+/-- Characterization of membership in `(havenOfMinBalancedCut ends hdeg ht_cut ht_card).β S`:
+a vertex `v` belongs to the haven component iff `v ∉ S` and the set of vertices reachable from `v`
+by walks avoiding `S` in `Multigraph.toSimpleGraph ends` has strictly more than `2 * |V| / 3`
+elements. -/
+theorem mem_havenOfMinBalancedCut_β [DecidableEq V] {m Δ t : ℕ} (ends : Fin m → Sym2 V)
+    (hdeg : ∀ v, (Multigraph.incidence ends v).card ≤ Δ)
+    (ht_cut : (Δ * t : ℕ∞) < Multigraph.minBalancedCut ends)
+    (ht_card : 3 * t < Fintype.card V) (S : Finset V) (v : V) :
+    v ∈ (havenOfMinBalancedCut ends hdeg ht_cut ht_card).β S ↔
+      v ∉ S ∧ 2 * Fintype.card V <
+        3 * {w : V | ∃ p : (Multigraph.toSimpleGraph ends).Walk v w,
+          ∀ x ∈ p.support, x ∉ S}.ncard := by
+  have hcoe : ({w : V | ∃ p : (Multigraph.toSimpleGraph ends).Walk v w,
+      ∀ x ∈ p.support, x ∉ S} : Set V) =
+      (reachComp (Multigraph.toSimpleGraph ends) S v : Set V) := by
+    ext w
+    simp only [Set.mem_ofPred_eq, Finset.mem_coe, mem_reachComp_iff]
+  rw [hcoe, Set.ncard_coe_finset]
+  rfl
+
+/-- For every separator `S` of size at most `t`, the haven component
+`(havenOfMinBalancedCut ends hdeg ht_cut ht_card).β S` contains strictly more than
+`2 * Fintype.card V / 3` vertices. -/
+theorem two_mul_card_lt_three_mul_ncard_havenOfMinBalancedCut_β [DecidableEq V] {m Δ t : ℕ}
+    (ends : Fin m → Sym2 V)
+    (hdeg : ∀ v, (Multigraph.incidence ends v).card ≤ Δ)
+    (ht_cut : (Δ * t : ℕ∞) < Multigraph.minBalancedCut ends)
+    (ht_card : 3 * t < Fintype.card V) {S : Finset V} (hS : S.card ≤ t) :
+    2 * Fintype.card V <
+      3 * ((havenOfMinBalancedCut ends hdeg ht_cut ht_card).β S).ncard := by
+  let H := havenOfMinBalancedCut ends hdeg ht_cut ht_card
+  obtain ⟨u, hu⟩ := H.nonempty hS
+  have hEq : H.β S = (reachComp (Multigraph.toSimpleGraph ends) S u : Set V) := by
+    ext w
+    simp only [Finset.mem_coe, mem_reachComp_iff]
+    refine ⟨fun hw => havenOfMinBalancedCut_connected ends hu hw, fun ⟨p, hp⟩ => ?_⟩
+    have hw : w ∈ reachComp (Multigraph.toSimpleGraph ends) S u := mem_reachComp_iff.2 ⟨p, hp⟩
+    refine ⟨hp w p.end_mem_support, ?_⟩
+    rw [reachComp_eq_of_mem hw]
+    exact hu.2
+  rw [hEq, Set.ncard_coe_finset]
+  exact hu.2
 
 /-- Every vertex degree in `Multigraph.toSimpleGraph ends` is bounded by its multigraph non-loop
 incidence count. -/
@@ -646,12 +664,18 @@ theorem exists_expander_haven {m₀ : ℕ} (hm₀ : 30000000 ≤ m₀) :
       (card_edgeFinset_toSimpleGraph_le ends).trans heCount
     nlinarith
   let t : ℕ := m₀ / 2200000
-  have ht_cut : 120 * t < Cslib.Multigraph.minBalancedCut ends := by
+  have ht_cut : (120 * t : ℕ∞) < Cslib.Multigraph.minBalancedCut ends := by
+    obtain ⟨S, -, -, hS⟩ := Cslib.Multigraph.exists_card_edgeCut_eq_minBalancedCut ends hB_card
+    have hnat : m₀ ≤ 18000 * (Cslib.Multigraph.edgeCut ends S).card := by
+      rw [← hS] at hcut
+      exact_mod_cast hcut
     have h1 : 2200000 * t ≤ m₀ := Nat.mul_div_le m₀ 2200000
-    have ht_pos : 1 ≤ t := by dsimp only [t]; omega
-    have hreal : ((120 * t : ℕ) : ℝ) < (m₀ : ℝ) / 18000 := by
-      cast_linarith [h1, ht_pos]
-    exact_mod_cast hreal.trans_le hcut
+    have ht_pos : 1 ≤ t := by
+      dsimp only [t]
+      omega
+    have hlt : 120 * t < (Cslib.Multigraph.edgeCut ends S).card := by omega
+    rw [← hS]
+    exact_mod_cast hlt
   have ht_card : 3 * t < Fintype.card (Fin m₀) := by
     rw [Fintype.card_fin]
     dsimp only [t]

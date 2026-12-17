@@ -291,6 +291,44 @@ open Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM.BuildReg
 
 /-! ### Deterministic helper boundary tests -/
 
+/-- External `module` framing check: all five exposed `BuildHelpers` subroutines reduce under
+`decide` for both preserved and written registers without `import all`. -/
+example :
+    clog2CapCode.Preserves bBase ∧ ¬clog2CapCode.Preserves bOk ∧
+    countAndCheckCode.Preserves bBase ∧ ¬countAndCheckCode.Preserves bOk ∧
+    prefixSumsCode.Preserves bBase ∧ ¬prefixSumsCode.Preserves bStart ∧
+    scatterKeysCode.Preserves bBase ∧ ¬scatterKeysCode.Preserves bStart ∧
+    secTryInsertCode.Preserves bBase ∧ ¬secTryInsertCode.Preserves bOk := by
+  decide
+
+/-- Boundary witness for `clog2CapCode_execWithin` without `htarg` or `2 * w₀ ≤ w`:
+* at `w₀ = 2`, `w = 3`, `target = 10` (`¬ Fits 3 (2 * 10)` and `2 * 2 > 3`), `clog2CapCode` caps
+  at `M = 2`, `2 ^ M = 4`;
+* at `w₀ = 0`, `w = 1`, `target = 0`, `clog2CapCode` terminates with `M = 0`, `2 ^ M = 1`. -/
+example :
+    let mkState (w₀ target : ℕ) : Data rBuild :=
+      { regs := fun r =>
+          if r = bW0 then w₀
+          else if r = bTmp then target
+          else if r = bZero then 0
+          else if r = bOne then 1
+          else 0
+        mem := fun _ => 0 }
+    (∃ y₁, ExecWithin 3 clog2CapCode (mkState 2 10) y₁ 29 ∧
+      y₁.regs bSecBits = 2 ∧ y₁.regs bWidth = 4) ∧
+    (∃ y₀, ExecWithin 1 clog2CapCode (mkState 0 0) y₀ 13 ∧
+      y₀.regs bSecBits = 0 ∧ y₀.regs bWidth = 1) := by
+  intro mkState
+  constructor
+  · obtain ⟨y₁, hy₁, hm₁, hw₁, _, _⟩ :=
+      clog2CapCode_execWithin (w := 3) (w₀ := 2) (target := 10) (d := mkState 2 10)
+        (by decide) (by decide) (by decide) (by decide) (by decide)
+    exact ⟨y₁, hy₁, hm₁, hw₁⟩
+  · obtain ⟨y₀, hy₀, hm₀, hw₀, _, _⟩ :=
+      clog2CapCode_execWithin (w := 1) (w₀ := 0) (target := 0) (d := mkState 0 0)
+        (by decide) (by decide) (by decide) (by decide) (by decide)
+    exact ⟨y₀, hy₀, hm₀, hw₀⟩
+
 /-- On colliding bucket `L = [0, 1]` (`w₀ = 4`, `M = 2`, `4` slots at `[20, 24)`):
 * `seed = 0` (`a = 1`) collides `0` and `1` into slot `0`, so `secTryInsertCode` returns `bOk = 0`;
 * `seed = 2` (`a = 5`) maps `0 ↦ 0`, `1 ↦ 1`, so `secTryInsertCode` returns `bOk = 1` and stores
@@ -401,16 +439,16 @@ theorem sampleKeys_buildCode_toStandard :
       AlmostSurelyHalts 8 ((buildCode.mapSimulates .exactStandard).program bBase)
         ⟨0, sampleInputData⟩ ∧
       ∀ y ∈ μ.support,
-        y.regs bBase = 10 ∧ y.mem 200 = 42 ∧
+        y.Bounded 8 ∧ y.regs bBase = 10 ∧ y.mem 200 = 42 ∧
         ∃ T : Table 4, T.Valid sampleKeys ∧ T.wordSize sampleKeys ≤ 118 ∧
           T.StoredAt sampleKeys 10 y.mem := by
   obtain ⟨μ, hexp, hff, hash, _, hsupp⟩ := buildCode_toStandard_program_halts (w := 8) (w₀ := 4)
     (inBase := 0) (outBase := 10) (by decide) (by decide) (keys := sampleKeys) (by decide)
-    (by decide) (by decide) (by decide) sampleInputData_keys
+    (by decide) (by decide) (by decide) sampleInputData_bounded sampleInputData_keys
     (by decide) (by decide) (by decide) (by decide)
   refine ⟨μ, hexp, hff, hash, fun y hy => ?_⟩
-  obtain ⟨hb, ⟨T, hvalid, _, hws, hst⟩, hfr⟩ := hsupp y hy
-  exact ⟨hb, (hfr 200 (by decide)).trans (by decide), T, hvalid, hws, hst⟩
+  obtain ⟨hybdd, hb, ⟨T, hvalid, _, hws, hst⟩, hfr⟩ := hsupp y hy
+  exact ⟨hybdd, hb, (hfr 200 (by decide)).trans (by decide), T, hvalid, hws, hst⟩
 
 /-- End-to-end build-then-lookup on `sampleKeys` (`w₀ = 4`, `w = 8`): every supported output of
 `buildCode` satisfies `Rep` and answers `0` (`1`), `5` (`0`), `15` (`1`), and `16` (`0`) in `≤ 41`

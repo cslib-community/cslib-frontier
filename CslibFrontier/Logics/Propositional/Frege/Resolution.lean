@@ -19,7 +19,7 @@ A clause `C` becomes the formula `¬ℓ₁ → ⋯ → ¬ℓₖ → ⊥` over th
 itself. It holds exactly when the clause does (`Cslib.Logic.PL.Clause.eval_toFormula`). Every
 resolution proof translates line by line into a Frege proof (`Cslib.Logic.PL.CNF.IsProof.frege`),
 a standard fact in the framework of [Cook and Reckhow][CookReckhow1979]. One resolution step
-(`Cslib.Logic.PL.Frege.derivableInSize_toFormula_resolvent`) goes as follows, for premises `C₁`
+(`Cslib.Logic.PL.Frege.derivableInLines_toFormula_resolvent`) goes as follows, for premises `C₁`
 and `C₂`, the resolvent `R` on `v` and the negations `Δ` of the literals of `R`:
 
 1. from `C₁`, `Δ` and `¬v`, detach the antecedents of the formula of `C₁` to derive `⊥`;
@@ -47,7 +47,7 @@ As a consequence, Frege refutes exactly the unsatisfiable CNFs
 
 ## Main results
 
-* `Cslib.Logic.PL.Frege.derivableInSize_toFormula_resolvent`: one resolution step.
+* `Cslib.Logic.PL.Frege.derivableInLines_toFormula_resolvent`: one resolution step.
 * `Cslib.Logic.PL.CNF.IsProof.frege`, `Cslib.Logic.PL.CNF.RefutableInSize.frege`: Frege
   simulates resolution.
 * `Cslib.Logic.PL.CNF.exists_frege_refutation_iff_not_satisfiable`: Frege refutes exactly the
@@ -76,6 +76,14 @@ theorem eval_imps_bot (σ : V → Bool) (Δ : List (Formula V)) :
   | nil => rfl
   | cons a Δ ih => simp [ih]
 
+/-- The atoms of `Δ ⇒ ψ` are the atoms of the formulas in `Δ` followed by those of `ψ`. -/
+theorem atoms_imps (Δ : List (Formula V)) (ψ : Formula V) :
+    (imps Δ ψ).atoms = Δ.flatMap Proposition.atoms ++ ψ.atoms := by
+  induction Δ with
+  | nil => rfl
+  | cons a Δ ih =>
+    simp only [imps_cons, imp, Proposition.atoms, ih, List.flatMap_cons, List.append_assoc]
+
 end Frege.Formula
 
 /-- The negation of a literal, as a formula: `¬v` for `(v, true)` and `v` for `(v, false)`. -/
@@ -87,6 +95,11 @@ theorem Literal.eval_negFormula (σ : V → Bool) (l : Literal V) :
     l.negFormula.eval σ = !l.eval σ := by
   obtain ⟨v, b⟩ := l
   cases b <;> cases h : σ v <;> simp [negFormula, Literal.eval, h]
+
+/-- The unique atom occurring in `l.negFormula` is `l.1`. -/
+theorem Literal.atoms_negFormula (l : Literal V) : l.negFormula.atoms = [l.1] := by
+  obtain ⟨v, b⟩ := l
+  cases b <;> rfl
 
 variable [DecidableEq V]
 
@@ -102,6 +115,31 @@ theorem Clause.eval_toFormula (σ : V → Bool) (c : Clause V) : c.toFormula.eva
 
 /-- The formula of the empty clause is `⊥`. -/
 theorem Clause.toFormula_nil : Clause.toFormula ([] : Clause V) = ⊥ := rfl
+
+/-- An atom occurs in `c.toFormula` iff it occurs positively or negatively in `c`. -/
+theorem Clause.mem_atoms_toFormula {c : Clause V} {v : V} :
+    v ∈ c.toFormula.atoms ↔ ∃ b : Bool, (v, b) ∈ c := by
+  simp only [Clause.toFormula, Frege.Formula.atoms_imps, Bot.bot, Proposition.atoms,
+    List.append_nil, List.mem_flatMap, List.mem_map]
+  constructor
+  · rintro ⟨_, ⟨⟨u, b⟩, hmem, rfl⟩, hv⟩
+    simp only [Literal.atoms_negFormula, List.mem_singleton] at hv
+    exact ⟨b, hv ▸ List.mem_dedup.1 hmem⟩
+  · rintro ⟨b, hmem⟩
+    exact ⟨Literal.negFormula (v, b), ⟨(v, b), List.mem_dedup.2 hmem, rfl⟩,
+      by simp [Literal.atoms_negFormula]⟩
+
+/-- An atom occurs in some clause formula of `φ.map Clause.toFormula` iff it occurs in `φ.vars`. -/
+theorem CNF.exists_mem_atoms_map_toFormula {φ : CNF V} {v : V} :
+    (∃ γ ∈ φ.map Clause.toFormula, v ∈ γ.atoms) ↔ v ∈ φ.vars := by
+  rw [CNF.mem_vars]
+  simp only [List.mem_map]
+  constructor
+  · rintro ⟨_, ⟨c, hc, rfl⟩, hv⟩
+    obtain ⟨b, hb⟩ := Clause.mem_atoms_toFormula.1 hv
+    exact ⟨c, hc, b, hb⟩
+  · rintro ⟨c, hc, b, hb⟩
+    exact ⟨c.toFormula, ⟨c, hc, rfl⟩, Clause.mem_atoms_toFormula.2 ⟨b, hb⟩⟩
 
 /-- A clause formula has at most as many antecedents as the clause has distinct literals. -/
 private theorem length_dedup_map_le_width (c : Clause V) :
@@ -138,8 +176,8 @@ private theorem grows_bot_of_clause {Γ L : List (Formula V)} (hL : IsProof Γ L
 /-- **One resolution step in Frege**: from the formulas of `c₁` and `c₂`, the formula of their
 resolvent on `v` has a proof of at most `stepBound (max (width c₁) (width c₂))` lines. The pivot
 need not occur in the premises. -/
-theorem derivableInSize_toFormula_resolvent (c₁ c₂ : Clause V) (v : V) :
-    DerivableInSize [c₁.toFormula, c₂.toFormula] (c₁.resolvent c₂ v).toFormula
+theorem derivableInLines_toFormula_resolvent (c₁ c₂ : Clause V) (v : V) :
+    DerivableInLines [c₁.toFormula, c₂.toFormula] (c₁.resolvent c₂ v).toFormula
       (stepBound (max c₁.width c₂.width)) := by
   set Γ₀ : List (Formula V) := [c₁.toFormula, c₂.toFormula]
   set Δ : List (Formula V) := ((c₁.resolvent c₂ v).dedup).map Literal.negFormula
@@ -199,7 +237,7 @@ theorem CNF.IsProof.frege {φ : CNF V} {ls : List (Clause V)} (h : φ.IsProof ls
       Nat.mul_pos (Nat.mul_pos (by decide) (Nat.succ_pos _)) (Nat.succ_pos _)⟩)
     fun r hr _ hp => by
       obtain ⟨c₁, c₂, v, -, -, rfl⟩ := hr
-      obtain ⟨M, hM, hR, hMlen⟩ := derivableInSize_toFormula_resolvent c₁ c₂ v
+      obtain ⟨M, hM, hR, hMlen⟩ := derivableInLines_toFormula_resolvent c₁ c₂ v
       have hs : stepBound (max c₁.width c₂.width) ≤ stepBound w :=
         stepBound_mono (max_le (hw _ (hp c₁ (by simp))) (hw _ (hp c₂ (by simp))))
       exact ⟨M, (Frege.isProof_iff_lineProof.1 hM).mono_hyp Set.subset_union_right,

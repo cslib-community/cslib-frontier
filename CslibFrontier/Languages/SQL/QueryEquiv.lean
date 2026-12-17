@@ -7,7 +7,7 @@ Authors: Evelyn Mitchell, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Option.Rel
+public import CslibFrontier.Foundations.Data.Option
 public import CslibFrontier.Languages.SQL.Equiv
 public import CslibFrontier.Languages.SQL.Query
 
@@ -224,7 +224,9 @@ namespace Query
 variable {S : DbSchema} {n m k : ℕ}
 
 /-- Queries `q₁` and `q₂` are equivalent at level `ℓ`: on every instance conforming to the
-schema, both fail, or both succeed with results related at `ℓ`. -/
+schema, both fail, or both succeed with results related at `ℓ`. This is a runtime relation:
+two projections of differently typed `NULL`s can be ordered-equivalent but have different
+`typeOf` results. Schema-sensitive rewrites must also preserve the output types. -/
 def Equiv (ℓ : EquivLevel) (q₁ q₂ : Query S n) : Prop :=
   ∀ D : Database S, D.Conforms → Option.Rel ℓ.Rel (q₁.eval D).toOption (q₂.eval D).toOption
 

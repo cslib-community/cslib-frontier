@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Refu
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Sparse
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Tactic.WramOmega
+import Mathlib.Algebra.Order.Ring.GeomSum
 import Mathlib.Data.List.GetD
 
 /-!
@@ -131,7 +132,7 @@ variable {n : ℕ}
 
 /-- Bit `i` of `maskOf s` is membership of `i` in `s`. -/
 @[simp] theorem testBit_maskOf (s : Finset ℕ) (i : ℕ) : (maskOf s).testBit i = decide (i ∈ s) :=
-  Bool.eq_iff_iff.2 ((Nat.testBit_sum_two_pow s i).trans decide_eq_true_iff.symm)
+  Bool.eq_iff_iff.2 ((Cslib.ForMathlib.Nat.testBit_sum_two_pow s i).trans decide_eq_true_iff.symm)
 
 /-- A set of names below `N` has a mask below `2 ^ N`. -/
 theorem maskOf_lt {s : Finset ℕ} {N : ℕ} (hs : ∀ i ∈ s, i < N) : maskOf s < 2 ^ N :=

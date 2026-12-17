@@ -402,38 +402,33 @@ theorem hashTotalBits_le_nMax {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) 
     _ ≤ 2 ^ Nat.log 2 n_max := Nat.pow_le_pow_right (by decide) h4b_le
     _ ≤ n_max := Nat.pow_log_le_self 2 hn0
 
-/-- Above `kickThreshold c`, any prefix of `k ≤ numHashSeeds c` bit-packed double-tabulation
-seeds occupies at most `n_max / w + 7 * k` `w`-bit words. -/
-theorem mul_seedSpace_le {c w n_max k : ℕ} (hth : kickThreshold c ≤ n_max)
+/-- Above `kickThreshold c`, for any positive word width `0 < w`, any prefix of
+`k ≤ numHashSeeds c` bit-packed double-tabulation seeds occupies at most `n_max / w + 7 * k`
+`w`-bit words. -/
+theorem mul_seedSpace_le {c w n_max k : ℕ} (hw : 0 < w) (hth : kickThreshold c ≤ n_max)
     (hk : k ≤ numHashSeeds c) :
     k * seedSpace c w n_max ≤ n_max / w + 7 * k := by
-  rcases Nat.eq_zero_or_pos w with rfl | hw
-  · unfold seedSpace BitPackedDoubleTabulation.space BitPackedDoubleTabulation.topWords
-      BitPackedDoubleTabulation.botWords packedWords
-    simp only [Nat.div_zero, Nat.zero_add]
-    have : 1 + (0 + 2) + (0 + 2) = 5 := rfl
-    rw [this]
-    omega
-  · set b := SuccinctWhp.bCharWhp n_max
-    set B_one :=
-      BitPackedDoubleTabulation.topEntries (cTabKick c) (dTabKick c) b * b +
-      BitPackedDoubleTabulation.botEntries (dTabKick c) b * b
-    have h1 : seedSpace c w n_max ≤ (B_one + w - 1) / w + 6 :=
-      BitPackedDoubleTabulation.space_le w (cTabKick c) (dTabKick c) b b
-    have h2 : (B_one + w - 1) / w ≤ B_one / w + 1 :=
-      (Nat.div_le_div_right (by omega : B_one + w - 1 ≤ B_one + 1 * w)).trans_eq
-        (Nat.add_mul_div_right B_one 1 hw)
-    have h3 : k * (B_one / w) ≤ (k * B_one) / w := Nat.mul_div_le_mul_div_assoc k B_one w
-    have h4 : (k * B_one) / w ≤ n_max / w :=
-      Nat.div_le_div_right ((Nat.mul_le_mul_right B_one hk).trans (hashTotalBits_le_nMax hth))
-    calc k * seedSpace c w n_max
-        ≤ k * (B_one / w + 7) := Nat.mul_le_mul_left _ (by omega)
-      _ = k * (B_one / w) + 7 * k := by ring
-      _ ≤ n_max / w + 7 * k := Nat.add_le_add (h3.trans h4) le_rfl
+  set b := SuccinctWhp.bCharWhp n_max
+  set B_one :=
+    BitPackedDoubleTabulation.topEntries (cTabKick c) (dTabKick c) b * b +
+    BitPackedDoubleTabulation.botEntries (dTabKick c) b * b
+  have h1 : seedSpace c w n_max ≤ (B_one + w - 1) / w + 6 :=
+    BitPackedDoubleTabulation.space_le w (cTabKick c) (dTabKick c) b b
+  have h2 : (B_one + w - 1) / w ≤ B_one / w + 1 :=
+    (Nat.div_le_div_right (by omega : B_one + w - 1 ≤ B_one + 1 * w)).trans_eq
+      (Nat.add_mul_div_right B_one 1 hw)
+  have h3 : k * (B_one / w) ≤ (k * B_one) / w := Nat.mul_div_le_mul_div_assoc k B_one w
+  have h4 : (k * B_one) / w ≤ n_max / w :=
+    Nat.div_le_div_right ((Nat.mul_le_mul_right B_one hk).trans (hashTotalBits_le_nMax hth))
+  calc k * seedSpace c w n_max
+      ≤ k * (B_one / w + 7) := Nat.mul_le_mul_left _ (by omega)
+    _ = k * (B_one / w) + 7 * k := by ring
+    _ ≤ n_max / w + 7 * k := Nat.add_le_add (h3.trans h4) le_rfl
 
-/-- Above `kickThreshold c`, `largeParams` satisfies `kickTreeWords` with the `c`-independent
-iterated-log factor `metaMult + 8 + numAuxRegions` and additive constant `spaceConst c`. -/
-theorem totalSpace_largeParams_le_kickTreeWords {c U V w k n_max : ℕ}
+/-- Above `kickThreshold c` and for `0 < w`, `largeParams` satisfies `kickTreeWords` with the
+`c`-independent iterated-log factor `metaMult + 8 + numAuxRegions` and additive constant
+`spaceConst c`. -/
+theorem totalSpace_largeParams_le_kickTreeWords {c U V w k n_max : ℕ} (hw : 0 < w)
     (hth : kickThreshold c ≤ n_max) :
     totalSpace (largeParams c U V w k n_max) ≤
       kickTreeWords (metaMult + 8 + numAuxRegions) (spaceConst c) U V w k n_max := by
@@ -442,42 +437,39 @@ theorem totalSpace_largeParams_le_kickTreeWords {c U V w k n_max : ℕ}
         (headerWords + hashTotalWords c w n_max + auxTotalWords w n_max + 14) U V w k n_max :=
     totalSpace_le_kickTreeWords (largeParams c U V w k n_max) rfl
   have hhash : hashTotalWords c w n_max ≤ n_max / w + 7 * numHashSeeds c :=
-    mul_seedSpace_le (w := w) hth le_rfl
+    mul_seedSpace_le hw hth le_rfl
   unfold kickTreeWords at hbase ⊢
   unfold auxTotalWords at hbase
   unfold spaceConst
-  rcases Nat.eq_zero_or_pos w with rfl | hw
-  · simp only [Nat.div_zero, Nat.zero_add] at hbase hhash ⊢
-    omega
-  · set M := max (Nat.iterLog (k + 1) n_max) 1
-    have hM : 1 ≤ M := le_max_right _ _
-    set R := 1 + numAuxRegions
-    set A := Dynamic.optBits U V n_max + (metaMult + 7) * n_max * M
-    have hle_div : (A + w - 1) / w + R * (n_max / w) ≤ (A + R * n_max + w - 1) / w :=
-      calc (A + w - 1) / w + R * (n_max / w)
-          ≤ (A + w - 1) / w + (R * n_max) / w :=
-            Nat.add_le_add_left (Nat.mul_div_le_mul_div_assoc R n_max w) _
-        _ ≤ (A + w - 1 + R * n_max) / w := Nat.div_add_div_le_add_div
-        _ = (A + R * n_max + w - 1) / w := by
-            congr 1
-            omega
-    have hn_le_nM : R * n_max ≤ R * n_max * M := Nat.le_mul_of_pos_right (R * n_max) hM
-    have hA_le : A + R * n_max ≤
-        Dynamic.optBits U V n_max + (metaMult + 8 + numAuxRegions) * n_max * M := by
-      dsimp only [A, R]
-      calc Dynamic.optBits U V n_max + (metaMult + 7) * n_max * M + (1 + numAuxRegions) * n_max
-          ≤ Dynamic.optBits U V n_max + (metaMult + 7) * n_max * M +
-              (1 + numAuxRegions) * n_max * M := Nat.add_le_add_left hn_le_nM _
-        _ = Dynamic.optBits U V n_max + (metaMult + 8 + numAuxRegions) * n_max * M := by ring
-    have hdiv_mono : (A + R * n_max + w - 1) / w ≤
-        (Dynamic.optBits U V n_max + (metaMult + 8 + numAuxRegions) * n_max * M + w - 1) / w :=
-      Nat.div_le_div_right (by omega)
-    have haux_exp : numAuxRegions * (n_max / w + 4) =
-        numAuxRegions * (n_max / w) + 4 * numAuxRegions := by ring
-    have hR_exp : R * (n_max / w) = n_max / w + numAuxRegions * (n_max / w) := by
-      dsimp only [R]
-      ring
-    omega
+  set M := max (Nat.iterLog (k + 1) n_max) 1
+  have hM : 1 ≤ M := le_max_right _ _
+  set R := 1 + numAuxRegions
+  set A := Dynamic.optBits U V n_max + (metaMult + 7) * n_max * M
+  have hle_div : (A + w - 1) / w + R * (n_max / w) ≤ (A + R * n_max + w - 1) / w :=
+    calc (A + w - 1) / w + R * (n_max / w)
+        ≤ (A + w - 1) / w + (R * n_max) / w :=
+          Nat.add_le_add_left (Nat.mul_div_le_mul_div_assoc R n_max w) _
+      _ ≤ (A + w - 1 + R * n_max) / w := Nat.div_add_div_le_add_div
+      _ = (A + R * n_max + w - 1) / w := by
+          congr 1
+          omega
+  have hn_le_nM : R * n_max ≤ R * n_max * M := Nat.le_mul_of_pos_right (R * n_max) hM
+  have hA_le : A + R * n_max ≤
+      Dynamic.optBits U V n_max + (metaMult + 8 + numAuxRegions) * n_max * M := by
+    dsimp only [A, R]
+    calc Dynamic.optBits U V n_max + (metaMult + 7) * n_max * M + (1 + numAuxRegions) * n_max
+        ≤ Dynamic.optBits U V n_max + (metaMult + 7) * n_max * M +
+            (1 + numAuxRegions) * n_max * M := Nat.add_le_add_left hn_le_nM _
+      _ = Dynamic.optBits U V n_max + (metaMult + 8 + numAuxRegions) * n_max * M := by ring
+  have hdiv_mono : (A + R * n_max + w - 1) / w ≤
+      (Dynamic.optBits U V n_max + (metaMult + 8 + numAuxRegions) * n_max * M + w - 1) / w :=
+    Nat.div_le_div_right (by omega)
+  have haux_exp : numAuxRegions * (n_max / w + 4) =
+      numAuxRegions * (n_max / w) + 4 * numAuxRegions := by ring
+  have hR_exp : R * (n_max / w) = n_max / w + numAuxRegions * (n_max / w) := by
+    dsimp only [R]
+    ring
+  omega
 
 private theorem kickTreeWords_mono_consts {C₁ C₂ C₀₁ C₀₂ U V w k n_max : ℕ}
     (hC : C₁ ≤ C₂) (hC₀ : C₀₁ ≤ C₀₂) :
@@ -485,17 +477,17 @@ private theorem kickTreeWords_mono_consts {C₁ C₂ C₀₁ C₀₂ U V w k n_m
   unfold kickTreeWords
   gcongr
 
-/-- For all capacities `n_max`, key/value ranges `U, V`, word widths `w`, and depth levels `k`,
-`activeParams` satisfies `totalSpace ≤ kickTreeWords (spaceFactor c) (spaceConst c) U V w k n_max`.
--/
-theorem totalSpace_activeParams_le_kickTreeWords (c U V w k n_max : ℕ) :
+/-- For all capacities `n_max`, key/value ranges `U, V`, positive word widths `0 < w`, and depth
+levels `k`, `activeParams` satisfies
+`totalSpace ≤ kickTreeWords (spaceFactor c) (spaceConst c) U V w k n_max`. -/
+theorem totalSpace_activeParams_le_kickTreeWords (c U V w k n_max : ℕ) (hw : 0 < w) :
     totalSpace (activeParams c U V w k n_max) ≤
       kickTreeWords (spaceFactor c) (spaceConst c) U V w k n_max := by
   unfold activeParams
   split_ifs with hlt
   · refine (totalSpace_smallParams_le_kickTreeWords hlt).trans
       (kickTreeWords_mono_consts le_rfl (by wram_omega))
-  · refine (totalSpace_largeParams_le_kickTreeWords (Nat.le_of_not_lt hlt)).trans
+  · refine (totalSpace_largeParams_le_kickTreeWords hw (Nat.le_of_not_lt hlt)).trans
       (kickTreeWords_mono_consts (by wram_omega [le_bMinKick c]) le_rfl)
 
 end Cslib.DataStructure.Dictionary.WordRAM.KickTree

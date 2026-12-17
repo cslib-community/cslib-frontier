@@ -168,14 +168,14 @@ namespace Diagonal
 
 /-- The test is within time quadratic and space linear in the encoded result. -/
 theorem computableInO_verdict :
-    ComputableInO verdict eOut encBool (fun r => ((eOut r).length + 1) ^ 2)
+    ComputableInOWithOutput verdict eOut encBool (fun r => ((eOut r).length + 1) ^ 2)
       fun r => (eOut r).length := by
-  have heq := (ComputableInO.eq (encList encUnary)).comp
-    ((ComputableInO.fst (encList encUnary) encBool).prod
-      (ComputableInO.const (encMid := encList encUnary) [eBit true]))
+  have heq := (ComputableInOWithOutput.eq (encList encUnary)).comp
+    ((ComputableInOWithOutput.fst (encList encUnary) encBool).prod
+      (ComputableInOWithOutput.const (encMid := encList encUnary) [eBit true]))
   have hfin := (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
     (encMid := encBool) fun q : Bool × Bool => !(q.1 && q.2)).inO_one
-  refine (hfin.comp ((ComputableInO.snd (encList encUnary) encBool).prod heq)).mono 64
+  refine (hfin.comp ((ComputableInOWithOutput.snd (encList encUnary) encBool).prod heq)).mono 64
     (fun r => ?_) fun r => ?_
   all_goals
     have h₁ := length_le_encProd_left (encList encUnary) encBool r
@@ -241,17 +241,17 @@ end Diagonal
 -- Decoder opacity removed its 77867 unfoldings, but the next hosted diagnostics still count
 -- 364160 reductions of Desc.tapes through the description encoding. Keep both implementations
 -- opaque here: only their named computability, encoding-length and resource contracts are used.
-attribute [local irreducible] ComputableInO Universal.decodeDesc Universal.eDesc in
+attribute [local irreducible] ComputableInOWithOutput Universal.decodeDesc Universal.eDesc in
 open Diagonal in
 /-- **The diagonal is decidable in exponential time**, within time `O(2 ^ (4 * n))` and space
 `O(2 ^ (2 * n))` on inputs of length `n`, charging decoding, the symbols, the clock, the universal
 run and the test. -/
 theorem computableInO_diagonal :
-    ComputableInO diagonal encBits encBool (fun x => 2 ^ (4 * x.length))
+    ComputableInOWithOutput diagonal encBits encBool (fun x => 2 ^ (4 * x.length))
       fun x => 2 ^ (2 * x.length) := by
   obtain ⟨dd, ed, hdec⟩ := exists_computableInDegree_decodeDesc
   have hdesc := (hdec.comp Internal.DecoderWords.undelimit_degree).inO
-  have hpre : ComputableInO
+  have hpre : ComputableInOWithOutput
       (fun x : List Bool => (decodeDesc (undelimit x), x.map eBit, 2 ^ x.length))
       encBits eIn _ _ :=
     hdesc.prod (Universal.computableInO_map_eBit.prod
@@ -273,14 +273,14 @@ theorem computableInO_diagonal :
   set K := 65 + 100 * (cO + 1) ^ 2 with hK
   have hbounds (x : List Bool) := by
     have hE := hcO x
-    simp only [Function.comp_apply, encBits, Function.Embedding.refl_apply] at hE
+    simp only [Function.comp_apply, encBits_apply] at hE
     exact bounds_aux
       (I := (eIn (decodeDesc (undelimit x), x.map eBit, 2 ^ x.length)).length) Nat.one_le_two_pow
       (hcD x) (length_encList_map_eBit_le x) (length_encNat_two_pow x.length)
       (by rw [length_encProd, length_encProd]; rfl) rfl hK hE
   refine h.mono (K * C) (fun x => ?_) fun x => ?_
   · obtain ⟨h₁, -⟩ := hbounds x
-    simp only [encBits, Function.Embedding.refl_apply] at h₁ ⊢
+    simp only [encBits_apply] at h₁ ⊢
     have hJ4 : 2 ^ (4 * x.length) = 2 ^ x.length * (2 ^ x.length) ^ 3 := by
       ring
     have := hC x.length
@@ -288,7 +288,7 @@ theorem computableInO_diagonal :
       _ ≤ K * (C * 2 ^ x.length * (2 ^ x.length) ^ 3) := by gcongr
       _ ≤ K * C * (2 ^ (4 * x.length) + 1) := by rw [hJ4]; nlinarith
   · obtain ⟨-, h₂⟩ := hbounds x
-    simp only [encBits, Function.Embedding.refl_apply] at h₂ ⊢
+    simp only [encBits_apply] at h₂ ⊢
     have hJ2 : 2 ^ (2 * x.length) = 2 ^ x.length * 2 ^ x.length := by rw [two_mul, pow_add]
     have := hC x.length
     calc _ ≤ K * (_ ^ 5 * 2 ^ x.length) := h₂

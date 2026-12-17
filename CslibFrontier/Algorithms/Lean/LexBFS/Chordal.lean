@@ -12,14 +12,15 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.PerfectElimina
 public import Mathlib.Data.Fintype.Card
 
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Walk.Chord
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 
 /-!
 # LexBFS recognizes chordal graphs
 
 Rose, Tarjan and Lueker proved that reversing a LexBFS order of a chordal graph gives a perfect
 elimination order [RoseTarjanLueker1976, §4.2, pp. 275–276]. The proof here uses only
-the four-point property of the order (`Cslib.Algorithms.Lean.LexBFS.IsLexBFSOrder`), so it applies
-to every list of distinct vertices with that property, assuming the induced graph is chordal.
+the four-point property (`Cslib.Algorithms.Lean.LexBFS.HasLexBFSFourPointProperty`). It applies
+to every distinct list with that property, assuming the induced graph is chordal.
 
 Suppose `c` has two nonadjacent neighbors `a` and `b` before it, with `a` before `b`. Then `a, c, b`
 is an induced path. The four-point property applied to `a, b, c` gives a vertex `d` before `a`,
@@ -35,8 +36,8 @@ on distinct input vertices and checking its reversed order recognizes chordal gr
 
 ## Main results
 
-* `Cslib.Algorithms.Lean.LexBFS.IsLexBFSOrder.isPerfectEliminationOrder_reverse`: on a chordal
-  induced graph, the reverse of a distinct list with the four-point property is a perfect
+* `Cslib.Algorithms.Lean.LexBFS.HasLexBFSFourPointProperty.isPerfectEliminationOrder_reverse`:
+  on a chordal induced graph, reversing a distinct list with that property gives a perfect
   elimination order.
 * `Cslib.Algorithms.Lean.LexBFS.isPerfectEliminationOrder_reverse_lexBFS`: **Rose–Tarjan–Lueker**,
   the reverse of a LexBFS order on distinct vertices of a chordal induced graph is a perfect
@@ -58,35 +59,33 @@ public section
 
 namespace Cslib.Algorithms.Lean.LexBFS
 
-open SimpleGraph
+open SimpleGraph Cslib.ForMathlib.SimpleGraph
 
 variable {α : Type*} {G : SimpleGraph α} {σ : List α}
 
 /-- The four-point property with the first vertex where the two later vertices differ: every
 vertex before it is adjacent to both or to neither. -/
-private theorem IsLexBFSOrder.exists_first (h : IsLexBFSOrder G σ) {i j k : ℕ}
+private theorem HasLexBFSFourPointProperty.exists_first
+    (h : HasLexBFSFourPointProperty G σ) {i j k : ℕ}
     (hk : k < σ.length) (hij : i < j) (hjk : j < k)
     (hik : G.Adj (σ[i]'(by omega)) σ[k]) (hij' : ¬G.Adj (σ[i]'(by omega)) (σ[j]'(by omega))) :
     ∃ l, ∃ hli : l < i, G.Adj σ[l] (σ[j]'(by omega)) ∧ ¬G.Adj σ[l] σ[k] ∧
       ∀ m (hml : m < l), (G.Adj σ[m] (σ[j]'(by omega)) ↔ G.Adj σ[m] σ[k]) := by
-  classical
-  have hex : ∃ m, ∃ hm : m < i, ¬(G.Adj (σ[m]'(by omega)) (σ[j]'(by omega)) ↔
-      G.Adj (σ[m]'(by omega)) σ[k]) := by
-    obtain ⟨l, hli, hl₁, hl₂⟩ := h i j k hk hij hjk hik hij'
-    exact ⟨l, hli, fun hiff => hl₂ (hiff.mp hl₁)⟩
-  obtain ⟨hlt, hdiff⟩ := Nat.find_spec hex
-  have hmin (m : ℕ) (hm : m < Nat.find hex) : ∀ hm' : m < i,
-      (G.Adj (σ[m]'(by omega)) (σ[j]'(by omega)) ↔ G.Adj (σ[m]'(by omega)) σ[k]) := by
-    intro hm'
-    by_contra hcon
-    exact Nat.find_min hex hm ⟨hm', hcon⟩
-  by_cases hck : G.Adj (σ[Nat.find hex]'(by omega)) σ[k]
+  obtain ⟨l₀, hli₀, hl₁₀, hl₂₀⟩ := h i j k hk hij hjk hik hij'
+  obtain ⟨l, ⟨hlt, hdiff⟩, hmin'⟩ := Nat.exists_least
+    (P := fun m => ∃ hm : m < i, ¬(G.Adj (σ[m]'(by omega)) (σ[j]'(by omega)) ↔
+      G.Adj (σ[m]'(by omega)) σ[k]))
+    ⟨l₀, hli₀, fun hiff => hl₂₀ (hiff.mp hl₁₀)⟩
+  have hmin (m : ℕ) (hm : m < l) (hm' : m < i) :
+      G.Adj (σ[m]'(by omega)) (σ[j]'(by omega)) ↔ G.Adj (σ[m]'(by omega)) σ[k] :=
+    by_contra fun hcon => hmin' m hm ⟨hm', hcon⟩
+  by_cases hck : G.Adj (σ[l]'(by omega)) σ[k]
   · exfalso
-    have hcj : ¬G.Adj (σ[Nat.find hex]'(by omega)) (σ[j]'(by omega)) := fun hcj =>
+    have hcj : ¬G.Adj (σ[l]'(by omega)) (σ[j]'(by omega)) := fun hcj =>
       hdiff ⟨fun _ => hck, fun _ => hcj⟩
-    obtain ⟨l, hl, hl₁, hl₂⟩ := h (Nat.find hex) j k hk (by omega) hjk hck hcj
-    exact hl₂ ((hmin l hl (by omega)).mp hl₁)
-  · refine ⟨Nat.find hex, hlt, ?_, hck, fun m hm => hmin m hm (by omega)⟩
+    obtain ⟨m, hm, hm₁, hm₂⟩ := h l j k hk (by omega) hjk hck hcj
+    exact hm₂ ((hmin m hm (by omega)).mp hm₁)
+  · refine ⟨l, hlt, ?_, hck, fun m hm => hmin m hm (by omega)⟩
     by_contra hcj
     exact hdiff ⟨fun h' => absurd h' hcj, fun h' => absurd h' hck⟩
 
@@ -95,8 +94,9 @@ variable [DecidableEq α]
 /-- The descent follows chordless paths, using `Walk.IsPath` to exclude repeated vertices.
 The first endpoint occurs earlier in `σ` than the last endpoint, which occurs earlier than the
 second vertex. Earlier vertices see each interior vertex exactly as they see the second vertex. -/
-private theorem IsLexBFSOrder.descent (h : IsLexBFSOrder G σ) (hnd : σ.Nodup)
-    (hG : (G.induce {v | v ∈ σ}).IsChordal) (n : ℕ) :
+private theorem HasLexBFSFourPointProperty.descent
+    (h : HasLexBFSFourPointProperty G σ) (hnd : σ.Nodup)
+    (hG : IsChordal (G.induce {v | v ∈ σ})) (n : ℕ) :
     ∀ (x y z : α) (p : G.Walk x y), σ.idxOf x = n →
       (∀ v ∈ p.support, v ∈ σ) → p.IsPath → p.IsChordless → 2 ≤ p.length → p.getVert 1 = z →
       σ.idxOf x < σ.idxOf y → σ.idxOf y < σ.idxOf z →
@@ -137,7 +137,8 @@ private theorem IsLexBFSOrder.descent (h : IsLexBFSOrder G σ) (hnd : σ.Nodup)
     obtain ⟨v, hv, hvx, hvy, hdv⟩ :=
       hG.exists_adj_of_isPath_induce hp hc hlen hpσ hdσ hdp hdx hdy
     exact hdint v hv hvx hvy hdv
-  have hcons : (p.reverse.cons hdy).IsChordless := hc.reverse.cons hdy fun v hv hdv => by
+  have hcrev := Cslib.ForMathlib.SimpleGraph.Walk.IsChordless.reverse hc
+  have hcons : (p.reverse.cons hdy).IsChordless := hcrev.cons hdy fun v hv hdv => by
     have hvp : v ∈ p.support := by simpa only [Walk.support_reverse, List.mem_reverse] using hv
     by_contra hvy
     by_cases hvx : v = x
@@ -168,8 +169,9 @@ private theorem IsLexBFSOrder.descent (h : IsLexBFSOrder G σ) (hnd : σ.Nodup)
 omit [DecidableEq α] in
 /-- In a chordal graph whose vertex order has the four-point property, the neighbors of a vertex
 that come before it are pairwise adjacent. -/
-private theorem IsLexBFSOrder.adj_of_lt (h : IsLexBFSOrder G σ) (hnd : σ.Nodup)
-    (hG : (G.induce {v | v ∈ σ}).IsChordal) {a b c : ℕ} (hc : c < σ.length)
+private theorem HasLexBFSFourPointProperty.adj_of_lt
+    (h : HasLexBFSFourPointProperty G σ) (hnd : σ.Nodup)
+    (hG : IsChordal (G.induce {v | v ∈ σ})) {a b c : ℕ} (hc : c < σ.length)
     (hbc : b < c) (hab : a < b) (hca : G.Adj σ[c] (σ[a]'(by omega)))
     (hcb : G.Adj σ[c] (σ[b]'(by omega))) : G.Adj (σ[a]'(by omega)) (σ[b]'(by omega)) := by
   classical
@@ -205,8 +207,9 @@ omit [DecidableEq α] in
 vertices, has the four-point property and induces a chordal graph, then its reverse is a perfect
 elimination order: the neighbors of each vertex that come before it in `σ` are pairwise
 adjacent. -/
-theorem IsLexBFSOrder.isPerfectEliminationOrder_reverse (h : IsLexBFSOrder G σ) (hnd : σ.Nodup)
-    (hG : (G.induce {v | v ∈ σ}).IsChordal) : G.IsPerfectEliminationOrder σ.reverse := by
+theorem HasLexBFSFourPointProperty.isPerfectEliminationOrder_reverse
+    (h : HasLexBFSFourPointProperty G σ) (hnd : σ.Nodup)
+    (hG : IsChordal (G.induce {v | v ∈ σ})) : IsPerfectEliminationOrder G σ.reverse := by
   apply isPerfectEliminationOrder_iff_fin.mpr
   refine ⟨List.nodup_reverse.mpr hnd, fun i j k hij hik hjk hcj hck => ?_⟩
   have hj := j.isLt
@@ -230,9 +233,9 @@ chordal; `adj` need agree with `G` only between vertices in `vs`
 [RoseTarjanLueker1976, §4.2, pp. 275–276]. -/
 theorem isPerfectEliminationOrder_reverse_lexBFS {adj : α → α → Bool}
     {vs : List α} (hadj : ∀ u ∈ vs, ∀ v ∈ vs, adj u v = true ↔ G.Adj u v) (hvs : vs.Nodup)
-    (hG : (G.induce {v | v ∈ vs}).IsChordal) :
-    G.IsPerfectEliminationOrder (lexBFS adj vs).reverse :=
-  (isLexBFSOrder_lexBFS vs hadj).isPerfectEliminationOrder_reverse (nodup_lexBFS hvs)
+    (hG : IsChordal (G.induce {v | v ∈ vs})) :
+    IsPerfectEliminationOrder G (lexBFS adj vs).reverse :=
+  (hasLexBFSFourPointProperty_lexBFS vs hadj).isPerfectEliminationOrder_reverse (nodup_lexBFS hvs)
     (by rwa [setOf_mem_lexBFS])
 
 /-- **LexBFS recognizes chordal graphs.** The subgraph induced by the distinct vertices `vs` is
@@ -241,7 +244,7 @@ Adjacency agreement is needed only on pairs from `vs`
 [RoseTarjanLueker1976, §5.2, p. 280]. -/
 theorem isChordal_induce_iff {adj : α → α → Bool} {vs : List α}
     (hadj : ∀ u ∈ vs, ∀ v ∈ vs, adj u v = true ↔ G.Adj u v) (hvs : vs.Nodup) :
-    (G.induce {v | v ∈ vs}).IsChordal ↔ G.IsPerfectEliminationOrder (lexBFS adj vs).reverse :=
+    IsChordal (G.induce {v | v ∈ vs}) ↔ IsPerfectEliminationOrder G (lexBFS adj vs).reverse :=
   ⟨isPerfectEliminationOrder_reverse_lexBFS hadj hvs, fun h => by
     have hset : {v | v ∈ (lexBFS adj vs).reverse} = {v | v ∈ vs} :=
       Set.ext fun _ => by simp [mem_lexBFS]
@@ -251,7 +254,7 @@ omit [DecidableEq α] in
 /-- A finite graph is chordal exactly when it has a perfect elimination order listing every
 vertex [RoseTarjanLueker1976, Theorem A, p. 268, attributed to Rose and Dirac]. -/
 theorem isChordal_iff_exists_isPerfectEliminationOrder [Finite α] :
-    G.IsChordal ↔ ∃ σ : List α, G.IsPerfectEliminationOrder σ ∧ ∀ v, v ∈ σ := by
+    IsChordal G ↔ ∃ σ : List α, IsPerfectEliminationOrder G σ ∧ ∀ v, v ∈ σ := by
   classical
   have := Fintype.ofFinite α
   refine ⟨fun hG => ⟨(lexBFS (fun u v => decide (G.Adj u v)) Finset.univ.toList).reverse,

@@ -89,7 +89,8 @@ theorem idealIOCost_traceBlocks_le_steps {B : Basis} {r w n : ℕ} {c : Code B r
     {ts : List Probe} (h : TraceExec w c x y n ts) (P : Params) {s₀ : Finset ℕ}
     (hs₀ : ValidCache P.cacheBlocks s₀) :
     idealIOCost P s₀ (traceBlocks P.blockSize ts) ≤ n :=
-  (idealIOCost_le_length P hs₀ _).trans ((length_traceBlocks P.blockSize ts).le.trans h.length_le)
+  (idealIOCost_le_length P hs₀ _).trans
+    (ENat.natCast_le_natCast.mpr ((length_traceBlocks P.blockSize ts).le.trans h.length_le))
 
 /-- LRU I/O cost of a Word-RAM execution transcript never exceeds its instruction count. -/
 theorem lruIOCost_traceBlocks_le_steps {B : Basis} {r w n : ℕ} {c : Code B r} {x y : Data r}
