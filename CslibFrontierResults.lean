@@ -9,6 +9,7 @@ import CslibFrontierResults.Entries.GabberGalil
 import CslibFrontierResults.Entries.McNaughton
 import CslibFrontierResults.Entries.MatrixMultiplicationSpectrum
 import CslibFrontierResults.Entries.ODonnellKhintchineKahane
+import CslibFrontierResults.Entries.SemaphoreCodes
 import CslibFrontierResults.Entries.DeltaSigma
 import CslibFrontierResults.Entries.DualAttackTightness
 import CslibFrontierResults.Entries.BasisPartitions
@@ -21,6 +22,7 @@ import CslibFrontierResults.Entries.DecisionTreeRevealment
 import CslibFrontierResults.Entries.RossmanClique
 import CslibFrontierResults.Entries.ExtensiveGames
 import CslibFrontierResults.Entries.Theorem11BoundedDensity
+import CslibFrontierResults.Entries.BifixMaximality
 import CslibFrontierResults.Entries.GurvitsSchrijverMixedDiscriminant
 import CslibFrontierResults.Entries.MarkovBrothersHigher
 import CslibFrontierResults.Entries.ODonnellUncertainty
@@ -533,6 +535,7 @@ import CslibFrontierResults.Entries.StringTableConversions
 import CslibFrontierResults.Entries.ReverseInfluenceSampling
 import CslibFrontierResults.Entries.ValiantSeparation
 import CslibFrontierResults.Entries.ExternalRegret
+import CslibFrontierResults.Entries.DependenceHierarchyCollapse
 import CslibFrontierResults.Entries.MinimalDFANerodeClasses
 import CslibFrontierResults.Entries.PalindromicFactors
 import CslibFrontierResults.Entries.BarendregtBetaConfluence
