@@ -61,6 +61,15 @@ assuming a specific layout constructor (deferred to `#5186` layout assembly).
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.clientResult_readSlotEKGenProg_bounds`:
   field-width bounds on `res.ek` whenever `readSlotEKGenProg` returns `res.found ≠ 0`.
 
+## Interface lemmas
+
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.ltp_packedWords_le`: level-table auxiliary
+  region width bound (`packedWords (rc.ell + 2) rc.ell w ≤ rc.regWords`).
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.vbaPre_of_pre`: project `VBAPre` (`coVBA`
+  and `offVBA`) and `LevelTabsPre` from `SlotPayloadPre` when `0 < pcx.rc.numCubbies`.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.slotPayloadPre_mono`: frontier monotonicity
+  for `SlotPayloadPre`.
+
 ## References
 
 * [M. A. Bender, M. Farach-Colton, J. Kuszmaul, W. Kuszmaul, and M. Liu,
@@ -322,7 +331,9 @@ private theorem auxReg_le_frontier {w : ℕ} {pcx : SlotPayloadCtx} {s : Memory.
   dsimp only [SlotRouterCtx.offReg]
   omega
 
-private theorem ltp_packedWords_le {w : ℕ} {rc : SlotRouterCtx} (hrc : SlotRouterEnv w rc)
+/-- Level-table auxiliary region width bound: `packedWords (rc.ell + 2) rc.ell w ≤ rc.regWords`
+whenever `0 < rc.numCubbies`. -/
+theorem ltp_packedWords_le {w : ℕ} {rc : SlotRouterCtx} (hrc : SlotRouterEnv w rc)
     (hpos : 0 < rc.numCubbies) :
     packedWords (rc.ell + 2) rc.ell w ≤ rc.regWords := by
   have hEq := hrc.w_eq
@@ -358,7 +369,9 @@ private theorem ltpEnv_of_env {w : ℕ} {pcx : SlotPayloadCtx} (henv : SlotPaylo
     omega
   exact ⟨henv.coEnv.w_eq, hell, h8, h4, hrc.auxEnd_fits.of_le hle⟩
 
-private theorem vbaPre_of_pre {w : ℕ} {pcx : SlotPayloadCtx} {s : Memory.State}
+/-- Project the two `VarBitArray` preconditions (`coVBA`, `offVBA`) and `LevelTabsPre` from
+`SlotPayloadPre` whenever `0 < pcx.rc.numCubbies`. -/
+theorem vbaPre_of_pre {w : ℕ} {pcx : SlotPayloadCtx} {s : Memory.State}
     (hpre : SlotPayloadPre w pcx s) (hpos : 0 < pcx.rc.numCubbies) :
     VBAPre w pcx.coVBA s ∧ VBAPre w pcx.offVBA s ∧ LevelTabsPre w pcx.ltp s := by
   have hbase := hpre.env.frp_base_eq
@@ -441,7 +454,8 @@ private def readSlotZ1SubProg (d : SlotSubInput) : Memory.Prog SlotReadOut := do
     else pure emptyOut
   else pure emptyOut
 
-private theorem slotPayloadPre_mono {w : ℕ} {pcx : SlotPayloadCtx} {s s' : Memory.State}
+/-- Frontier monotonicity for `SlotPayloadPre`. -/
+theorem slotPayloadPre_mono {w : ℕ} {pcx : SlotPayloadCtx} {s s' : Memory.State}
     (hs : s.frontier ≤ s'.frontier) (hpre : SlotPayloadPre w pcx s) :
     SlotPayloadPre w pcx s' :=
   ⟨hpre.env, hpre.frpValid.mono hs, hpre.haAux.trans hs, hpre.haQuot.trans hs,
@@ -909,12 +923,11 @@ theorem readSlotEKGenProg_framedTriple {w : ℕ} {pcx : SlotPayloadCtx} {k : ℕ
     exact ⟨rfl, rfl, Nat.two_pow_pos _⟩
 
 /-- When `readSlotEKGenProg (pcx, slot)` reports `found ≠ 0`, the returned `EncodedKey` fields
-are bounded by `pcx.dims.cPerFac`, `pcx.rc.numCubbies`, `2`, `2 ^ (6 * pcx.rc.ell)`, and
+are bounded by `pcx.rc.numCubbies`, `pcx.dims.cPerFac`, `2`, `2 ^ (6 * pcx.rc.ell)`, and
 `2 ^ pcx.arrs.quotBits`. -/
 theorem clientResult_readSlotEKGenProg_bounds {pcx : SlotPayloadCtx} {slot : ℕ}
     {s : Memory.State}
     (hfound : ((Memory.spec 0).clientResult s (readSlotEKGenProg (pcx, slot))).found ≠ 0) :
-    0 < pcx.dims.cPerFac ∧
     ((Memory.spec 0).clientResult s (readSlotEKGenProg (pcx, slot))).ek.fac * pcx.dims.cPerFac +
       ((Memory.spec 0).clientResult s (readSlotEKGenProg (pcx, slot))).ek.cLocal <
       pcx.rc.numCubbies ∧
@@ -936,15 +949,14 @@ theorem clientResult_readSlotEKGenProg_bounds {pcx : SlotPayloadCtx} {slot : ℕ
   all_goals
     rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind,
       StateTransitionSpec.clientResult_bind] at hfound ⊢
-  · obtain ⟨h0, h1, h2, h3, h4, h5⟩ := clientResult_readSlotZ1Sub_bounds _ _ hfound
+  all_goals
+    first
+    | obtain ⟨_, h1, h2, h3, h4, h5⟩ := clientResult_readSlotZ1Sub_bounds _ _ hfound
+    | obtain ⟨_, h1, h2, h3, h4, h5⟩ := clientResult_readSlotZ2Sub_bounds _ _ hfound
+  all_goals
     dsimp only [readPackedGenProg] at h3 h5 ⊢
     rw [h3, h5, clientResult_readPackedProg, clientResult_readPackedProg]
-    exact ⟨h0, h1, h2, (BitPackedArray.readPacked_lt _ _ _ _ _).trans_eq (pow_one 2),
-      h4, BitPackedArray.readPacked_lt _ _ _ _ _⟩
-  · obtain ⟨h0, h1, h2, h3, h4, h5⟩ := clientResult_readSlotZ2Sub_bounds _ _ hfound
-    dsimp only [readPackedGenProg] at h3 h5 ⊢
-    rw [h3, h5, clientResult_readPackedProg, clientResult_readPackedProg]
-    exact ⟨h0, h1, h2, (BitPackedArray.readPacked_lt _ _ _ _ _).trans_eq (pow_one 2),
+    exact ⟨h1, h2, (BitPackedArray.readPacked_lt _ _ _ _ _).trans_eq (pow_one 2),
       h4, BitPackedArray.readPacked_lt _ _ _ _ _⟩
 
 attribute [irreducible] readSlotEKGenProg
