@@ -10,6 +10,7 @@ module
 import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.HelperOT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.Completeness
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.HComMulSound
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.SimBothHonest
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd
@@ -952,5 +953,87 @@ private example :
     exact eval_exec_authGMW2HonestEnv cap 0 (by decide) false true []
   · rw [UC.advantage, eval_exec_authGMW2_bothHonest cap 0 (Finset.notMem_empty 0)
       (Finset.notMem_empty 1) (authGMW2HonestEnv false false) [], Game.advantage_self]
+
+open AuthGMW2OC in
+private example :
+    let s₀ := HComMulState.init 10 {0}
+    let a₁ := s₀.setBankBit 1 1 true
+    let a₂ := s₀.setBankBit 1 1 false
+    let b₁ := agmwSetBankOpened a₁ 1 [] false
+    let b₂ := agmwSetBankOpened a₂ 1 [] false
+    let c₁ := agmwSimProveAnd 1 0 0 0 b₁
+    let c₂ := agmwSimProveAnd 1 0 0 0 b₂
+    let d₁ := (c₁.stepInput 0 (.commit 0 true)).2
+    let d₂ := (c₂.stepInput 0 (.commit 0 true)).2
+    let sp : MulSpec := ⟨0, 1, 2, 3⟩
+    let e₁ := (d₁.stepInput 1 (.reqMul 0 sp)).2
+    let e₂ := (d₂.stepInput 1 (.reqMul 0 sp)).2
+    let f₁ := (e₁.stepInput 0 (.reqMul 0 sp)).2
+    let f₂ := (e₂.stepInput 0 (.reqMul 0 sp)).2
+    let g₁ := (agmwSimStepBackdoor (.computeMul 0 true) f₁).2
+    let g₂ := (agmwSimStepBackdoor (.computeMul 0 true) f₂).2
+    let k₁ := (agmwSimStepBackdoor (.commitMulOut 0 0) g₁).2
+    let k₂ := (agmwSimStepBackdoor (.commitMulOut 0 0) g₂).2
+    let m₁ := (agmwSimStepBackdoor (.deliverMul 0 0) k₁).2
+    let m₂ := (agmwSimStepBackdoor (.deliverMul 0 0) k₂).2
+    (agmwBank a₁ 1).bits 1 ≠ (agmwBank a₂ 1).bits 1 ∧
+      (m₁.stepInput 0 (.queryMul 0)).1 = (m₂.stepInput 0 (.queryMul 0)).1 := by
+  intro s₀ a₁ a₂ b₁ b₂ c₁ c₂ d₁ d₂ sp e₁ e₂ f₁ f₂ g₁ g₂ k₁ k₂ m₁ m₂
+  have h10 : (1 - 1 : Fin 2) = 0 := rfl
+  have hcor_in {s : HComMulState} {i : Fin 2} {x : HComMulInput}
+      (hh : (1 : Fin 2) ∉ s.corrupt) : (1 : Fin 2) ∉ (s.stepInput i x).2.corrupt := by
+    have heq : (s.stepInput i x).2.corrupt = s.corrupt := by
+      cases x
+      all_goals dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd,
+        HComAndState.stepInput, HCom2State.stepInput, HComState.stepSender]
+      all_goals repeat' (first | rfl | split)
+    rwa [heq]
+  have hcor_back (q : HComMulBackdoor) {s : HComMulState}
+      (hh : (1 : Fin 2) ∉ s.corrupt) :
+      (1 : Fin 2) ∉ (agmwSimStepBackdoor q s).2.corrupt := by
+    have heq : (agmwSimStepBackdoor q s).2.corrupt = s.corrupt := by
+      cases q
+      all_goals dsimp only [agmwSimStepBackdoor]
+      all_goals repeat' (first | rfl | split)
+    rwa [heq]
+  have hp0 : AGMWMulPubEq s₀ s₀ := ⟨rfl, fun _ => ⟨rfl, fun _ => rfl, rfl, rfl, rfl, rfl⟩,
+    rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
+  have ho0 : HMOutSound s₀ := fun _ _ h => by simp [s₀, HComMulState.init] at h
+  have hpa := pubEq_setBankBit hp0 1 1 true false
+  have hcba : agmwBank a₁ 0 = agmwBank a₂ 0 := by simp [a₁, a₂, bank_setBit_ne]
+  have hpb := pubEq_setBankOpened hpa 1 [] false
+  have hcbb : agmwBank b₁ 0 = agmwBank b₂ 0 := by simpa [b₁, b₂, bank_setOpened_ne] using hcba
+  have hpc := pubEq_simProveAnd hpb 1 0 0 0
+  have hcbc : agmwBank c₁ 0 = agmwBank c₂ 0 := by simpa [c₁, c₂, agmw_bank_simProveAnd] using hcbb
+  have hcmc : CorruptMulEq 0 c₁ c₂ := fun _ _ _ h => by
+    simp [c₁, agmw_mul_simProveAnd, b₁, agmwSetBankOpened, a₁, HComMulState.setBankBit, s₀,
+      HComMulState.init] at h
+  have ho1f : HMOutSound f₁ := (((((ho0.setBankBit true rfl).setBankOpened 1 [] false).simProveAnd
+    1 0 0 0).stepInput 0 (.commit 0 true)).stepInput 1 (.reqMul 0 sp)).stepInput 0 (.reqMul 0 sp)
+  have ho2f : HMOutSound f₂ := (((((ho0.setBankBit false rfl).setBankOpened 1 [] false).simProveAnd
+    1 0 0 0).stepInput 0 (.commit 0 true)).stepInput 1 (.reqMul 0 sp)).stepInput 0 (.reqMul 0 sp)
+  have hd := pubEq_corrupt_stepInput (h := 1) hpc hcbc hcmc (.commit 0 true)
+  rw [h10] at hd
+  have hpe := pubEq_reqMul hd.2.1 1 0 sp
+  have hcme := corruptMul_reqMul hd.2.2.2.1 1 0 sp
+  have hcbe : agmwBank e₁ 0 = agmwBank e₂ 0 := by simpa [e₁, e₂, bank_reqMul] using hd.2.2.1
+  have hf := pubEq_corrupt_stepInput (h := 1) hpe hcbe hcme (.reqMul 0 sp)
+  rw [h10] at hf
+  have hhc : (1 : Fin 2) ∉ c₁.corrupt := by
+    dsimp only [c₁, agmwSimProveAnd]
+    split <;> decide
+  have hhf : (1 : Fin 2) ∉ f₁.corrupt := hcor_in (hcor_in (hcor_in hhc))
+  have hg := pubEq_simStepBackdoor hhf hf.2.1 ho1f ho2f hf.2.2.1 hf.2.2.2.1 (.computeMul 0 true)
+  have hhg : (1 : Fin 2) ∉ g₁.corrupt := hcor_back (.computeMul 0 true) hhf
+  have hk := pubEq_simStepBackdoor hhg hg.2.1 (ho1f.simStepBackdoor (.computeMul 0 true))
+    (ho2f.simStepBackdoor (.computeMul 0 true)) hg.2.2.1 hg.2.2.2 (.commitMulOut 0 0)
+  have hhk : (1 : Fin 2) ∉ k₁.corrupt := hcor_back (.commitMulOut 0 0) hhg
+  have hm := pubEq_simStepBackdoor hhk hk.2.1
+    ((ho1f.simStepBackdoor (.computeMul 0 true)).simStepBackdoor (.commitMulOut 0 0))
+    ((ho2f.simStepBackdoor (.computeMul 0 true)).simStepBackdoor (.commitMulOut 0 0))
+    hk.2.2.1 hk.2.2.2 (.deliverMul 0 0)
+  have hq := pubEq_corrupt_stepInput (h := 1) hm.2.1 hm.2.2.1 hm.2.2.2 (.queryMul 0)
+  rw [h10] at hq
+  exact ⟨by simp [a₁, a₂, bank_setBit_self], hq.1⟩
 
 end CslibFrontierTests.Crypto.OTCompletenessConcrete
