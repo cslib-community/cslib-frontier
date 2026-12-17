@@ -18,7 +18,7 @@ register_result "dependence-system-hierarchy-collapse" where
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Propositions 7.1 and 7.2, Theorem 7.5(b), and Theorem 7.6(a)",
+      theorem := "Finite bounds in Proposition 7.1 and Theorem 7.5(b), and Theorem 7.6(a)",
       locator := "Section 7, pp. 565–566" }
   ]
   theorems := [
@@ -31,12 +31,10 @@ register_result "dependence-system-hierarchy-collapse" where
     Cslib.Language.IsMIndependent.of_notMem
   ]
   review := .recorded
-  scope := "Works over an arbitrary set `S` with families `D : ι → Set (Set S)` (using \
-    `IsUpperSet` for Proposition 7.2, `IsNDependenceSystem` for Theorem 7.5(b), and \
-    `Order.IsOfFiniteCharacter` for Theorem 7.6(a)). Defines `IsMIndependent m D L` (the class \
-    `𝓛_{m,𝔻}`) and proves Proposition 7.1, Proposition 7.2 for an upward-closed member `D i` \
-    (in particular, any dependence system), Theorem 7.5(b) for a finite index type with the \
-    hypothesis `m > ∑ᵢ (nᵢ - 1)` (equal to the source's `m > ∑ᵢ nᵢ - |I|` when every \
-    `nᵢ ≥ 1`), and Theorem 7.6(a) with the sub-ℵ₀-determinacy hypothesis stated via Mathlib's \
-    `Order.IsOfFiniteCharacter`. Theorem 7.5(a) (meets of dependence systems), Theorem 7.6(b) and \
-    the lattice results of Lemma 7.1 and Theorem 7.2 are not formalized."
+  scope := "For a family D of sets of subsets of S, IsMIndependent tests subsets of size < m. \
+    Proposition 7.1 and Theorem 7.5(b) are proved for natural bounds. The latter assumes a \
+    finite index type and m > ∑ᵢ (nᵢ - 1), equal to the source threshold when all nᵢ ≥ 1. \
+    Theorem 7.6(a) expresses the ℵ₀ test by quantifying over all finite bounds and uses \
+    Order.IsOfFiniteCharacter for the union of the independent classes. The auxiliary lemma \
+    of_notMem needs upward closure only at one index. Theorem 7.5(a), Theorem 7.6(b), and the \
+    lattice results of Lemma 7.1 and Theorem 7.2 are outside this entry."
