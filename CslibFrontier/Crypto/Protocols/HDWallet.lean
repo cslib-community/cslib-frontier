@@ -93,9 +93,12 @@ both an abstract `ZMod q`-module `G` and a `PrimeOrderGroupFamily`:
   `Cslib.Crypto.Protocols.HDWallet.succProbability_hardenedSiblingPredict_le_hit`: ROM bounds for
   hardened child public-key prediction.
 * `Cslib.Crypto.Protocols.HDWallet.isOraclePPT_hdToPRFDistinguisher`,
+  `Cslib.Crypto.Protocols.HDWallet.isQueryBounded_hdToPRFDistinguisher`,
+  `Cslib.Crypto.Protocols.HDWallet.exists_hdToPRFPrefix_isOraclePPTOn`,
   `Cslib.Crypto.Protocols.HDWallet.advantage_hdMultiChild_le`,
-  `Cslib.Crypto.Protocols.HDWallet.hdRealChildren_indistinguishable`: reduction efficiency and
-  concrete and asymptotic multi-child unhardened unlinkability under `PseudorandomFunctionOver`.
+  `Cslib.Crypto.Protocols.HDWallet.hdRealChildren_indistinguishable`: reduction efficiency,
+  exact query bound, prefix factorization, and concrete/asymptotic multi-child unhardened
+  unlinkability under `PseudorandomFunctionOver`.
 
 ## Scope
 
@@ -774,36 +777,13 @@ private noncomputable def hdToPRFPrefix (F : PrimeOrderGroupFamily)
 private theorem isQueryBounded_hdQueryChildren (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
     (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n)) (st : HDParentState) :
     (hdQueryChildren bound tweakLen ccLen idxLen ℓ indices st).IsQueryBounded (ℓ st.secParam) := by
-  have hmapM (l : List (List Bool)) :
-      ProbOracleComp.IsQueryBounded
-        (l.mapM fun q => List.take (tweakLen st.secParam + ccLen st.secParam) <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), q))
-        l.length := by
-    induction l with
-    | nil => exact OracleComp.IsCostBounded.pure _ 0
-    | cons q qs ih =>
-      have hq : ProbOracleComp.IsQueryBounded
-          (List.take (tweakLen st.secParam + ccLen st.secParam) <$>
-            ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), q)) 1 :=
-        (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-      rw [List.mapM_cons, List.length_cons]
-      simpa only [Nat.add_zero, Nat.add_comm 1 qs.length] using
-        hq.bind fun _ => ih.bind fun _ => OracleComp.IsCostBounded.pure _ 0
-  simpa [hdQueryChildren, List.length_ofFn] using
-    hmapM (List.ofFn fun i : Fin (ℓ st.secParam) =>
+  have hmap := OracleComp.IsCostBounded.mapM (n := 1)
+    (inputs := List.ofFn fun i : Fin (ℓ st.secParam) =>
       hdPRFInput (bound st.secParam) st.pkWord (List.ofFn (indices st.secParam i)))
-
-private theorem isQueryBounded_hdToPRFPrefix (F : PrimeOrderGroupFamily)
-    (desc : ℕ → F.Desc) (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
-    (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n)) (n : ℕ) :
-    (hdToPRFPrefix F desc bound tweakLen ccLen idxLen ℓ indices n).IsQueryBounded (ℓ n) := by
-  simp only [hdToPRFPrefix, hdSampleParent, ProbOracleComp.sample_bind,
-    ProbOracleComp.sample_pure, bind_assoc, pure_bind]
-  simpa only [Nat.zero_add, Nat.add_zero] using
-    (ProbOracleComp.IsQueryBounded.sample _).bind fun skNat =>
-      (isQueryBounded_hdQueryChildren bound tweakLen ccLen idxLen ℓ indices
-        ⟨n, F.smul (desc n, skNat, F.encode (desc n) (F.generator (desc n)))⟩).bind
-        fun _ => OracleComp.IsCostBounded.pure _ 0
+    (program := fun q => List.take (tweakLen st.secParam + ccLen st.secParam) <$>
+      ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), q))
+    fun q _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
+  simpa only [hdQueryChildren, List.length_ofFn, mul_one] using hmap
 
 /-- Every execution of `hdToPRFDistinguisher` makes at most `ℓ n` external PRF queries. -/
 theorem isQueryBounded_hdToPRFDistinguisher (F : PrimeOrderGroupFamily)
@@ -812,17 +792,16 @@ theorem isQueryBounded_hdToPRFDistinguisher (F : PrimeOrderGroupFamily)
     (n : ℕ) (aux : List Bool) :
     (hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ indices A n aux).IsQueryBounded
       (ℓ n) := by
-  have hdeq : hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ indices A n aux =
-      hdToPRFPrefix F desc bound tweakLen ccLen idxLen ℓ indices n >>= fun p =>
-        ProbOracleComp.sample (A p.1 p.2) := by
-    simp [hdToPRFPrefix, hdToPRFDistinguisher, bind_assoc]
-  rw [hdeq]
-  simpa only [Nat.add_zero] using
-    (isQueryBounded_hdToPRFPrefix F desc bound tweakLen ccLen idxLen ℓ indices n).bind
-      fun _ => ProbOracleComp.IsQueryBounded.sample _
+  simp only [hdToPRFDistinguisher, hdSampleParent, ProbOracleComp.sample_bind,
+    ProbOracleComp.sample_pure, bind_assoc, pure_bind]
+  simpa only [Nat.zero_add, Nat.add_zero] using
+    (ProbOracleComp.IsQueryBounded.sample _).bind fun skNat =>
+      (isQueryBounded_hdQueryChildren bound tweakLen ccLen idxLen ℓ indices
+        ⟨n, F.smul (desc n, skNat, F.encode (desc n) (F.generator (desc n)))⟩).bind
+        fun _ => ProbOracleComp.IsQueryBounded.sample _
 
 /-- Factor `hdToPRFDistinguisher` through an `A`-independent `IsOraclePPTOn` prefix program
-depending only on `n` and making at most `ℓ n` external queries. -/
+depending only on `n`. -/
 theorem exists_hdToPRFPrefix_isOraclePPTOn (F : PrimeOrderGroupFamily)
     (desc : ℕ → F.Desc) (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
     (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n))
@@ -835,7 +814,6 @@ theorem exists_hdToPRFPrefix_isOraclePPTOn (F : PrimeOrderGroupFamily)
       encUnary (encList encBits)) :
     ∃ prefixProg : ℕ → FunctionOracleComp Unit (ℕ × List Bool),
       IsOraclePPTOn (Operation := Unit) encUnary (encProd encUnary encBits) prefixProg ∧
-        (∀ n, (prefixProg n).IsQueryBounded (ℓ n)) ∧
         (∀ n (State : Type) (oracle : Unit × List Bool → StateT State PMF (List Bool)) s s' p,
           (p, s') ∈ (ProbOracleComp.runWith oracle (prefixProg n) s).support → p.1 = n) ∧
         (∀ (A : Crypto.Distinguisher) (n : ℕ) (aux : List Bool),
@@ -847,7 +825,6 @@ theorem exists_hdToPRFPrefix_isOraclePPTOn (F : PrimeOrderGroupFamily)
   have hsp := isPPTOn_hdSampleParent F desc hdesc
   have hbw := computableInPolyTime_hdBuildChildrenWord F desc tweakLen hdesc htweak
   refine ⟨hdToPRFPrefix F desc bound tweakLen ccLen idxLen ℓ indices, ?_,
-    isQueryBounded_hdToPRFPrefix F desc bound tweakLen ccLen idxLen ℓ indices,
     fun n State oracle s s' p hp => ?_, fun A n _ => ?_⟩
   · unfold hdToPRFPrefix
     realize_ppt

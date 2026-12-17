@@ -11,18 +11,22 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.HDWallet
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder -- shake: keep
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.BitString -- shake: keep
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Concrete Security, Finite-Control Transfers, and Separations for HD Key Derivation
+# Concrete Security, Runtime Bounds, and Separations for HD Key Derivation
 
 Complements `CslibFrontier.Crypto.Protocols.HDWallet` with:
 
@@ -30,32 +34,35 @@ Complements `CslibFrontier.Crypto.Protocols.HDWallet` with:
    - Unconditional `0`-query hardened prediction bounds `≤ 1 / q`
      (`succProbability_hardenedPredict_zeroQuery_le`,
      `succProbability_hardenedSiblingPredict_zeroQuery_le`).
-   - Explicit `= 1 / q` `0`-query witnesses (`constPkHardAdv`, collapsing to `= 1` at `q = 1`),
-     `Game.SuccWithin` refutations (`not_hardenedPredict_zeroQuery_succWithin_of_lt`,
-     `not_hardenedPredict_succWithin_of_lt`), and `1`-query unbounded-time discrete-log breaks
-     (`dlogHardAdv`, `not_hardenedPredict_succWithin_withinQueries`).
-2. **Concrete multi-child PRF runtime compilation and finite-control transfer**:
+   - Exact `= 1 / q` `0`-query witness `constPkHardAdv` (under injective `fun s => s • g`,
+     collapsing to `= 1` at `q = 1`), unconditional `Game.SuccWithin` refutation below `1 / q`
+     (`not_hardenedPredict_queryBounded_succWithin_of_lt`), noncomputable `1`-query discrete-log
+     witness `dlogHardAdv` (`succProbability_hardenedPredict_dlogHardAdv_eq_one` under injective
+     `fun s => s • g`), and `1`-query `< 1` refutation
+     (`not_hardenedPredict_queryBounded_succWithin_of_lt_one`, using an `xprv`-hardwired
+     adversary without injectivity).
+2. **Concrete multi-child PRF runtime compilation (`MultiChildConcrete`)**:
    - Adversary-independent halting oracle runtime compilation
-     (`exists_computesOracleInTime_hdToPRFDistinguisher`), `(Game.WithinTimeAndQueries, εPRF)` to
-     `WithinDistinguisherControl` concrete transfer
-     (`hdRealChildren_controlWithin_of_prfWithinTimeAndQueries`), concrete-to-asymptotic recovery
-     (`hdRealChildren_indistinguishable_of_prfWithinTimeAndQueries`), and `Game.WithinQueries`
-     transfer (`hdRealChildren_advantage_le_of_prfWithinQueries`).
-3. **Word-level multi-child PPT breaks and separations**:
-   - Total polynomial-time decoders `decHDChildWord` and `decHDMultiChildSample`.
-   - `hdZeroChainCodeDist`: breaking zero-chain-code / degenerate PRF families with exact advantage
-     `1 - ((2 : ℝ≥0) ^ ccLen n)⁻¹`, refuting `WithinDistinguisherControl` and asymptotic
+     (`exists_computesOracleInTime_hdToPRFDistinguisher`) within
+     `overhead (n + m) + ControlTime.stepEnvelope (TA n) (outBound n)`; per `#5285`,
+     `ComputesOracleInTime` bounds halting step counts while leaving work-tape count and
+     control-state cardinality existential.
+3. **Word-level multi-child PPT breaks and separations (`WordSeparations`)**:
+   - Total polynomial-time decoder `decHDMultiChildSample`.
+   - `hdZeroChainCodeDist`: parameter-independent PPT distinguisher achieving exact advantage
+     `1 - ((2 : ℝ≥0) ^ ccLen n)⁻¹` when PRF outputs have all-zero chain code, refuting
+     `WithinDistinguisherControl` (for a single hoisted `ControlProfile`) and asymptotic
      `ComputationallyIndistinguishable`.
-   - `hdTweakLenZeroDist`: breaking insufficient tweak width `tweakLen n = 0` for every PRF family
-     with exact advantage `1 - (F.order (desc n) : ℝ≥0)⁻¹`, refuting `WithinDistinguisherControl`
-     and asymptotic `ComputationallyIndistinguishable`.
+   - `hdTweakLenZeroDist`: PPT distinguisher breaking insufficient tweak width `tweakLen n = 0` for
+     every PRF family with exact advantage `1 - (F.order (desc n) : ℝ≥0)⁻¹`, refuting
+     `WithinDistinguisherControl` (for a single hoisted `ControlProfile`) and asymptotic
+     `ComputationallyIndistinguishable`.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.HDWallet.constPkHardAdv`,
   `Cslib.Crypto.Protocols.HDWallet.dlogHardAdv`.
-* `Cslib.Crypto.Protocols.HDWallet.decHDChildWord`,
-  `Cslib.Crypto.Protocols.HDWallet.decHDMultiChildSample`,
+* `Cslib.Crypto.Protocols.HDWallet.decHDMultiChildSample`,
   `Cslib.Crypto.Protocols.HDWallet.hdZeroChainCodeDist`,
   `Cslib.Crypto.Protocols.HDWallet.hdTweakLenZeroDist`.
 
@@ -64,14 +71,10 @@ Complements `CslibFrontier.Crypto.Protocols.HDWallet` with:
 * `Cslib.Crypto.Protocols.HDWallet.succProbability_hardenedPredict_zeroQuery_le`,
   `Cslib.Crypto.Protocols.HDWallet.succProbability_hardenedSiblingPredict_zeroQuery_le`,
   `Cslib.Crypto.Protocols.HDWallet.succProbability_hardenedPredict_constPkHardAdv_eq`,
-  `Cslib.Crypto.Protocols.HDWallet.not_hardenedPredict_zeroQuery_succWithin_of_lt`,
-  `Cslib.Crypto.Protocols.HDWallet.not_hardenedPredict_succWithin_of_lt`,
+  `Cslib.Crypto.Protocols.HDWallet.not_hardenedPredict_queryBounded_succWithin_of_lt`,
   `Cslib.Crypto.Protocols.HDWallet.succProbability_hardenedPredict_dlogHardAdv_eq_one`,
-  `Cslib.Crypto.Protocols.HDWallet.not_hardenedPredict_succWithin_withinQueries`.
-* `Cslib.Crypto.Protocols.HDWallet.exists_computesOracleInTime_hdToPRFDistinguisher`,
-  `Cslib.Crypto.Protocols.HDWallet.hdRealChildren_controlWithin_of_prfWithinTimeAndQueries`,
-  `Cslib.Crypto.Protocols.HDWallet.hdRealChildren_indistinguishable_of_prfWithinTimeAndQueries`,
-  `Cslib.Crypto.Protocols.HDWallet.hdRealChildren_advantage_le_of_prfWithinQueries`.
+  `Cslib.Crypto.Protocols.HDWallet.not_hardenedPredict_queryBounded_succWithin_of_lt_one`.
+* `Cslib.Crypto.Protocols.HDWallet.exists_computesOracleInTime_hdToPRFDistinguisher`.
 * `Cslib.Crypto.Protocols.HDWallet.advantage_hdZeroChainCodeDist_eq`,
   `Cslib.Crypto.Protocols.HDWallet.not_hdRealChildren_controlWithin_zeroChainCode`,
   `Cslib.Crypto.Protocols.HDWallet.not_hdRealChildren_indistinguishable_zeroChainCode`,
@@ -81,7 +84,7 @@ Complements `CslibFrontier.Crypto.Protocols.HDWallet` with:
 
 ## References
 
-* Original concrete security, finite-control transfers, and separation witnesses extending
+* Original concrete security, runtime bounds, and separation witnesses extending
   `CslibFrontier.Crypto.Protocols.HDWallet`.
 -/
 
@@ -95,12 +98,6 @@ open scoped ENNReal NNReal Cslib.Probability.PMF
 /-! ### 1. Hardened ROM Concrete Bounds and Query Separations -/
 
 section HardenedSharpness
-
-private theorem eval_runLog_zeroQuery_log_nil {Query R α : Type}
-    {A : ProbOracleComp (fun _ : Query => R) α} (hA : A.IsQueryBounded 0) (O : Query → ProbComp R)
-    {a : α} {log : List (Query × R)} (hmem : (a, log) ∈ (ProbComp.eval (A.runLog O)).support) :
-    log = [] :=
-  List.eq_nil_of_length_eq_zero (Nat.le_zero.mp (hA.length_runLog_le O (a, log) hmem))
 
 private theorem succProbability_hitGame_zeroQuery {q : ℕ} {C Idx α : Type} [NeZero q]
     [Finite C] [Finite Idx] [Nonempty C]
@@ -121,12 +118,13 @@ private theorem succProbability_hitGame_zeroQuery {q : ℕ} {C Idx α : Type} [N
   rw [hgame] at hb
   supp_cases hb with ⟨H, _, hH⟩
   rcases hH with ⟨hlog, heq⟩
-  have hnil := eval_runLog_zeroQuery_log_nil (h0 H) (fun r => pure (H r)) hlog
+  have hnil := List.eq_nil_of_length_eq_zero
+    (Nat.le_zero.mp ((h0 H).length_runLog_le (fun r => pure (H r)) _ hlog))
   simp [hnil] at heq
 
-/-- Any `0`-query adversary has hit probability `0` in `hardenedPredictHitGame`. -/
-theorem succProbability_hardenedPredictHitGame_zeroQuery {q : ℕ} {G C Idx : Type} [NeZero q]
-    [SMul (ZMod q) G] [Finite C] [Finite Idx] (g : G) (xprv : ExtPrivKey q C) (i : Idx)
+private theorem succProbability_hardenedPredictHitGame_zeroQuery {q : ℕ} {G C Idx : Type}
+    [NeZero q] [SMul (ZMod q) G] [Finite C] [Finite Idx] (g : G) (xprv : ExtPrivKey q C)
+    (i : Idx)
     (adv : ExtPubKey G C → Idx → ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) G)
     (h0 : (adv (toExtPubKey g xprv) i).IsQueryBounded 0) :
     Game.succProbability (ProbComp.eval (hardenedPredictHitGame g xprv i adv)) = 0 := by
@@ -151,10 +149,9 @@ theorem succProbability_hardenedPredict_zeroQuery_le {q : ℕ} {G C Idx : Type} 
   simpa only [succProbability_hardenedPredictHitGame_zeroQuery g xprv i adv h0, zero_add] using
     succProbability_hardenedPredict_le_hit g hg xprv i adv
 
-/-- Any `0`-query sibling-key adversary has hit probability `0` in `hardenedSiblingPredictHitGame`.
--/
-theorem succProbability_hardenedSiblingPredictHitGame_zeroQuery {q : ℕ} {G C Idx : Type} [NeZero q]
-    [SMul (ZMod q) G] [Finite C] [Finite Idx] (g : G) (xprv : ExtPrivKey q C) (i j : Idx)
+private theorem succProbability_hardenedSiblingPredictHitGame_zeroQuery {q : ℕ} {G C Idx : Type}
+    [NeZero q] [SMul (ZMod q) G] [Finite C] [Finite Idx] (g : G) (xprv : ExtPrivKey q C)
+    (i j : Idx)
     (adv : ExtPubKey G C → Idx → Idx → ExtPrivKey q C →
       ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) G)
     (h0 : ∀ childI, (adv (toExtPubKey g xprv) i j childI).IsQueryBounded 0) :
@@ -184,8 +181,8 @@ theorem succProbability_hardenedSiblingPredict_zeroQuery_le {q : ℕ} {G C Idx :
   simpa only [succProbability_hardenedSiblingPredictHitGame_zeroQuery g xprv i j adv h0,
     zero_add] using succProbability_hardenedSiblingPredict_le_hit g hg xprv hne adv
 
-/-- Explicit `0`-query witness returning `xpub.pk`, matching the `1 / q` hardened prediction bound
-with exact equality (and collapsing to `1` when `q = 1`). -/
+/-- Explicit `0`-query witness returning `xpub.pk`, achieving at least `1 / q` success for every
+`g` and exact `1 / q` when `fun s => s • g` is injective (collapsing to `1` when `q = 1`). -/
 @[expose] def constPkHardAdv {q : ℕ} {G C Idx : Type} :
     ExtPubKey G C → Idx → ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) G :=
   fun xpub _ => pure xpub.pk
@@ -195,128 +192,109 @@ theorem isQueryBounded_constPkHardAdv {q : ℕ} {G C Idx : Type} (xpub : ExtPubK
     (constPkHardAdv (q := q) xpub i).IsQueryBounded 0 :=
   OracleComp.IsCostBounded.pure _ 0
 
-private theorem tweakOut_delta_zero_prob {q : ℕ} {G C : Type} [NeZero q] [SMul (ZMod q) G]
-    [Fintype C] [Nonempty C] (g : G) (hg : Function.Injective fun s : ZMod q => s • g)
-    (sk : ZMod q) :
-    open Classical in
-    ((PMF.uniformOfFintype (TweakOut q C)).bind fun v =>
-      PMF.pure (decide (sk • g = (sk + v.delta) • g))) true = (q : ℝ≥0∞)⁻¹ := by
-  classical
-  have hiff (v : TweakOut q C) : (sk • g = (sk + v.delta) • g) ↔ v.delta = 0 :=
-    ⟨fun h => by
-      have h1 : sk + v.delta = sk + 0 := by simpa using (hg h).symm
-      exact add_left_cancel h1,
-     fun h => by simp [h]⟩
-  have hdelta : (PMF.uniformOfFintype (TweakOut q C)).map TweakOut.delta =
+private theorem uniform_map_tweakOut_delta (q : ℕ) (C : Type*) [NeZero q] [Fintype C]
+    [Nonempty C] :
+    (PMF.uniformOfFintype (TweakOut q C)).map TweakOut.delta =
       PMF.uniformOfFintype (ZMod q) := by
-    let e : TweakOut q C ≃ ZMod q × C :=
-      { toFun := fun v => (v.delta, v.chainCode)
-        invFun := fun p => ⟨p.1, p.2⟩
-        left_inv := fun ⟨_, _⟩ => rfl
-        right_inv := fun (_, _) => rfl }
-    rw [← PMF.uniformOfFintype_prod_map_fst (α := ZMod q) (β := C)]
-    relabel_uniform e
-  have hrew : ((PMF.uniformOfFintype (TweakOut q C)).bind fun v =>
-        PMF.pure (decide (sk • g = (sk + v.delta) • g))) =
-      (PMF.uniformOfFintype (ZMod q)).bind fun d => PMF.pure (decide (d = 0)) := by
-    rw [← hdelta, PMF.bind_map]
-    refine congrArg (PMF.bind _) (funext fun v => congrArg PMF.pure (decide_eq_decide.mpr (hiff v)))
-  rw [hrew, PMF.bind_pure_decide_eq_apply_true', PMF.uniformOfFintype_apply, ZMod.card]
+  let e : TweakOut q C ≃ ZMod q × C :=
+    { toFun := fun v => (v.delta, v.chainCode)
+      invFun := fun p => ⟨p.1, p.2⟩
+      left_inv := fun ⟨_, _⟩ => rfl
+      right_inv := fun (_, _) => rfl }
+  rw [← PMF.uniformOfFintype_prod_map_fst (α := ZMod q) (β := C)]
+  relabel_uniform e
 
-private theorem succProbability_constPk_eval_eq {q : ℕ} {G C Idx : Type} [NeZero q]
-    [SMul (ZMod q) G] [Finite C] [Finite Idx]
-    (g : G) (hg : Function.Injective fun s : ZMod q => s • g)
-    (xprv : ExtPrivKey q C) (k : Idx) (game : ProbComp Bool)
-    (hgame : ∀ [Fintype C] [Fintype Idx] [Nonempty C] [DecidableEq (HardQuery q C Idx)],
-      open Classical in
-      ProbComp.eval game =
-        (PMF.uniformOfFintype (HardQuery q C Idx → TweakOut q C)).bind fun H =>
-          PMF.pure (decide (xprv.sk • g =
-            (xprv.sk + (H ⟨xprv.sk, xprv.chainCode, k⟩).delta) • g))) :
-    Game.succProbability (ProbComp.eval game) = 1 / q := by
-  classical
-  let : Fintype C := Fintype.ofFinite C
-  let : Fintype Idx := Fintype.ofFinite Idx
-  let : Nonempty C := ⟨xprv.chainCode⟩
-  rw [Game.succProbability_eq_iff_apply_true_eq]
-  have hsub : ProbComp.eval game =
+private theorem hardenedPredictGame_constPkHardAdv_eval {q : ℕ} {G C Idx : Type} [NeZero q]
+    [SMul (ZMod q) G] [Finite C] [Finite Idx] (g : G) (xprv : ExtPrivKey q C) (i : Idx) :
+    ∀ [Fintype C] [Nonempty C],
+    open Classical in
+    ProbComp.eval (hardenedPredictGame g xprv i constPkHardAdv) =
       (PMF.uniformOfFintype (TweakOut q C)).bind fun v =>
         PMF.pure (decide (xprv.sk • g = (xprv.sk + v.delta) • g)) := by
-    rw [← PMF.uniformOfFintype_pi_map_eval
-      (π := fun _ : HardQuery q C Idx => TweakOut q C) ⟨xprv.sk, xprv.chainCode, k⟩,
-      PMF.bind_map]
-    exact hgame
-  rw [hsub, tweakOut_delta_zero_prob g hg xprv.sk, one_div,
-    ENNReal.coe_inv (Nat.cast_ne_zero.mpr (NeZero.ne q)), ENNReal.coe_natCast]
+  intro _ _
+  classical
+  let : Fintype Idx := Fintype.ofFinite Idx
+  rw [← PMF.uniformOfFintype_pi_map_eval
+    (π := fun _ : HardQuery q C Idx => TweakOut q C) ⟨xprv.sk, xprv.chainCode, i⟩,
+    PMF.bind_map]
+  simp only [hardenedPredictGame, constPkHardAdv, toExtPubKey, ckdPrivHardened,
+    ProbOracleComp.runLog, ProbOracleComp.runState_pure, StateT.run_pure, ProbComp.eval_bind,
+    ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind, Function.comp_def]
+  exact congrArg₂ PMF.bind
+    (congrArg₂ (@PMF.uniformOfFintype _) (Subsingleton.elim _ _) (Subsingleton.elim _ _)) rfl
+
+private theorem one_div_le_succProbability_hardenedPredict_constPkHardAdv {q : ℕ} {G C Idx : Type}
+    [NeZero q] [SMul (ZMod q) G] [Finite C] [Finite Idx]
+    (g : G) (xprv : ExtPrivKey q C) (i : Idx) :
+    1 / (q : ℝ≥0) ≤
+      Game.succProbability (ProbComp.eval (hardenedPredictGame g xprv i constPkHardAdv)) := by
+  classical
+  let : Fintype C := Fintype.ofFinite C
+  let : Nonempty C := ⟨xprv.chainCode⟩
+  have hdelta :
+      ((PMF.uniformOfFintype (TweakOut q C)).bind fun v =>
+        PMF.pure (decide (v.delta = 0))) true = (q : ℝ≥0∞)⁻¹ := by
+    have hrew :
+        ((PMF.uniformOfFintype (TweakOut q C)).bind fun v =>
+          PMF.pure (decide (v.delta = 0))) =
+        (PMF.uniformOfFintype (ZMod q)).bind fun d => PMF.pure (decide (d = 0)) := by
+      rw [← uniform_map_tweakOut_delta q C, PMF.bind_map]
+      rfl
+    rw [hrew]
+    exact (PMF.bind_pure_decide_eq_apply_true' _ 0).trans (by
+      rw [PMF.uniformOfFintype_apply, ZMod.card])
+  have hle : (q : ℝ≥0∞)⁻¹ ≤ (ProbComp.eval (hardenedPredictGame g xprv i constPkHardAdv)) true := by
+    rw [← hdelta, hardenedPredictGame_constPkHardAdv_eval g xprv i, PMF.bind_apply, PMF.bind_apply]
+    refine tsum_le_tsum fun v => mul_le_mul_of_nonneg_left ?_ zero_le
+    by_cases hv : v.delta = 0 <;> simp [hv]
+  rw [one_div]
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- **Sharp `0`-query bound (`= 1 / q`):** `constPkHardAdv` achieves exact success probability
-`1 / q` in `hardenedPredictGame` (collapsing to `1` when `q = 1`). -/
+`1 / q` in `hardenedPredictGame` whenever `fun s => s • g` is injective (collapsing to `1` when
+`q = 1`). -/
 theorem succProbability_hardenedPredict_constPkHardAdv_eq {q : ℕ} {G C Idx : Type} [NeZero q]
     [SMul (ZMod q) G] [Finite C] [Finite Idx]
     (g : G) (hg : Function.Injective fun s : ZMod q => s • g)
     (xprv : ExtPrivKey q C) (i : Idx) :
     Game.succProbability (ProbComp.eval (hardenedPredictGame g xprv i constPkHardAdv)) =
       1 / q := by
-  refine succProbability_constPk_eval_eq g hg xprv i _ fun [Fintype C] [Fintype Idx] _ _ => ?_
-  simp only [hardenedPredictGame, constPkHardAdv, toExtPubKey, ckdPrivHardened,
-    ProbOracleComp.runLog, ProbOracleComp.runState_pure, StateT.run_pure, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind]
-  exact congrArg₂ PMF.bind
-    (congrArg₂ (@PMF.uniformOfFintype _) (Subsingleton.elim _ _) (Subsingleton.elim _ _)) rfl
+  classical
+  let : Fintype C := Fintype.ofFinite C
+  let : Nonempty C := ⟨xprv.chainCode⟩
+  rw [one_div, Game.succProbability_eq_iff_apply_true_eq,
+    hardenedPredictGame_constPkHardAdv_eval g xprv i]
+  have hiff (v : TweakOut q C) : (xprv.sk • g = (xprv.sk + v.delta) • g) ↔ v.delta = 0 := by
+    refine ⟨fun h => ?_, fun h => by simp [h]⟩
+    have h1 : xprv.sk + v.delta = xprv.sk + 0 := by simpa using (hg h).symm
+    exact add_left_cancel h1
+  have hrew : ((PMF.uniformOfFintype (TweakOut q C)).bind fun v =>
+        PMF.pure (decide (xprv.sk • g = (xprv.sk + v.delta) • g))) =
+      (PMF.uniformOfFintype (ZMod q)).bind fun d => PMF.pure (decide (d = 0)) := by
+    rw [← uniform_map_tweakOut_delta q C, PMF.bind_map]
+    exact congrArg (PMF.bind _) (funext fun v => congrArg PMF.pure (decide_eq_decide.mpr (hiff v)))
+  rw [hrew, PMF.bind_pure_decide_eq_apply_true', PMF.uniformOfFintype_apply, ZMod.card,
+    ENNReal.coe_inv (Nat.cast_ne_zero.mpr (NeZero.ne q)), ENNReal.coe_natCast]
 
-/-- `constPkHardAdv` also achieves exact success probability `1 / q` in
-`hardenedSiblingPredictGame`. -/
-theorem succProbability_hardenedSiblingPredict_constPkHardAdv_eq {q : ℕ} {G C Idx : Type}
-    [NeZero q] [SMul (ZMod q) G] [Finite C] [Finite Idx]
-    (g : G) (hg : Function.Injective fun s : ZMod q => s • g)
-    (xprv : ExtPrivKey q C) (i j : Idx) :
-    Game.succProbability (ProbComp.eval (hardenedSiblingPredictGame g xprv i j
-        fun xpub _ _ _ => constPkHardAdv xpub j)) = 1 / q := by
-  refine succProbability_constPk_eval_eq g hg xprv j _ fun [Fintype C] [Fintype Idx] _ _ => ?_
-  simp only [hardenedSiblingPredictGame, constPkHardAdv, toExtPubKey, ckdPrivHardened,
-    ProbOracleComp.runLog, ProbOracleComp.runState_pure, StateT.run_pure, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind]
-  exact congrArg₂ PMF.bind
-    (congrArg₂ (@PMF.uniformOfFintype _) (Subsingleton.elim _ _) (Subsingleton.elim _ _)) rfl
-
-/-- Concrete `0`-query `Game.SuccWithin` refutation: no `IsQueryBounded 0` hardened prediction
-bound can stay strictly below `1 / q`. -/
-theorem not_hardenedPredict_zeroQuery_succWithin_of_lt {q : ℕ} {G C Idx : Type} [NeZero q]
+/-- Query-bounded `Game.SuccWithin` refutation below `1 / q`: for every query budget `Q : ℕ` (in
+particular `Q = 0`), `constPkHardAdv` achieves success probability at least `1 / q` without any
+injectivity assumption on `fun s => s • g`. -/
+theorem not_hardenedPredict_queryBounded_succWithin_of_lt {q : ℕ} {G C Idx : Type} [NeZero q]
     [SMul (ZMod q) G] [Finite C] [Finite Idx]
-    (g : G) (hg : Function.Injective fun s : ZMod q => s • g)
-    (xprv : ExtPrivKey q C) (i : Idx) {ε : ℕ → ℕ → ℝ≥0} {n Q : ℕ}
+    (g : G) (xprv : ExtPrivKey q C) (i : Idx) {ε : ℕ → ℕ → ℝ≥0} {n Q : ℕ}
     (hlt : ε n Q < 1 / (q : ℝ≥0)) :
     ¬ Game.SuccWithin
         (fun (A : ℕ → ExtPubKey G C → Idx →
           ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) G) m =>
           ProbComp.eval (hardenedPredictGame g xprv i (A m)))
-        (fun _ bound A => ∀ m xpub idx, (A m xpub idx).IsQueryBounded bound) ε := by
-  refine Game.SuccWithin.not_of_lt n Q (fun _ => constPkHardAdv)
-    (fun _ xpub idx => (isQueryBounded_constPkHardAdv xpub idx).mono (Nat.zero_le Q)) ?_
-  simpa only [succProbability_hardenedPredict_constPkHardAdv_eq g hg xprv i] using hlt
+        (fun _ bound A => ∀ m xpub idx, (A m xpub idx).IsQueryBounded bound) ε :=
+  Game.SuccWithin.not_of_lt n Q (fun _ => constPkHardAdv)
+    (fun _ xpub idx => (isQueryBounded_constPkHardAdv xpub idx).mono (Nat.zero_le Q))
+    (hlt.trans_le (one_div_le_succProbability_hardenedPredict_constPkHardAdv g xprv i))
 
-/-- Refutes any `Game.SuccWithin` hardened prediction bound strictly below `1 / q` for an
-abstract admissibility predicate `Within` whenever `Within n r` admits `constPkHardAdv` (`hw`). -/
-theorem not_hardenedPredict_succWithin_of_lt {q : ℕ} {G C Idx : Type} [NeZero q]
-    [SMul (ZMod q) G] [Finite C] [Finite Idx] {Resource : Type*}
-    (g : G) (hg : Function.Injective fun s : ZMod q => s • g)
-    (xprv : ExtPrivKey q C) (i : Idx)
-    (Within : ℕ → Resource →
-      (ℕ → ExtPubKey G C → Idx →
-        ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) G) → Prop)
-    {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource)
-    (hw : Within n r fun _ => constPkHardAdv) (hlt : ε n r < 1 / (q : ℝ≥0)) :
-    ¬ Game.SuccWithin
-        (fun (A : ℕ → ExtPubKey G C → Idx →
-          ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) G) m =>
-          ProbComp.eval (hardenedPredictGame g xprv i (A m)))
-        Within ε :=
-  Game.SuccWithin.not_of_lt n r (fun _ => constPkHardAdv) hw
-    (hlt.trans_eq (succProbability_hardenedPredict_constPkHardAdv_eq g hg xprv i).symm)
-
-/-- Explicit `1`-query unbounded-time discrete-log adversary in the query ROM: finds a scalar `s`
-with `s • g = xpub.pk`, queries `H ⟨s, xpub.chainCode, idx⟩`, and outputs `(s + out.delta) • g`.
--/
+/-- Noncomputable `1`-query discrete-log / scalar-multiplication-inversion adversary in the query
+ROM: chooses a scalar `s` with `s • g = xpub.pk`, queries `H ⟨s, xpub.chainCode, idx⟩`, and
+outputs `(s + out.delta) • g`. -/
 @[expose] noncomputable def dlogHardAdv {q : ℕ} {G C Idx : Type} [SMul (ZMod q) G] (g : G) :
     ExtPubKey G C → Idx → ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) G :=
   fun xpub idx =>
@@ -333,207 +311,70 @@ theorem isQueryBounded_dlogHardAdv {q : ℕ} {G C Idx : Type} [SMul (ZMod q) G] 
   simpa only [dlogHardAdv, Nat.add_zero] using
     (ProbOracleComp.IsQueryBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
 
-private theorem epsilon_smul_eq {q : ℕ} {G : Type} [SMul (ZMod q) G]
-    (g : G) (hg : Function.Injective fun s : ZMod q => s • g) (sk : ZMod q) :
-    open Classical in Classical.epsilon (fun s : ZMod q => s • g = sk • g) = sk := by
-  classical
-  exact hg (Classical.epsilon_spec (p := fun s : ZMod q => s • g = sk • g) ⟨sk, rfl⟩)
-
-/-- Under injective scalar multiplication, `dlogHardAdv g` hits `⟨xprv.sk, xprv.chainCode, i⟩`
-with probability `1` in a single query. -/
-theorem succProbability_hardenedPredictHitGame_dlogHardAdv_eq_one {q : ℕ} {G C Idx : Type}
-    [NeZero q] [SMul (ZMod q) G] [Finite C] [Finite Idx]
-    (g : G) (hg : Function.Injective fun s : ZMod q => s • g)
-    (xprv : ExtPrivKey q C) (i : Idx) :
-    Game.succProbability (ProbComp.eval (hardenedPredictHitGame g xprv i (dlogHardAdv g))) =
-      1 := by
-  classical
-  rw [Game.succProbability_eq_one_iff]
-  have hs := epsilon_smul_eq g hg xprv.sk
-  simp only [hardenedPredictHitGame, dlogHardAdv, toExtPubKey, hs, ProbOracleComp.runLog,
-    ProbOracleComp.runState_bind, ProbOracleComp.runState_query, ProbOracleComp.runState_pure,
-    StateT.run_bind, StateT.run_pure]
-  simp only [StateT.run, map_pure, bind_pure_comp, List.mem_map, Prod.exists, exists_and_right,
-    exists_eq_right, List.nil_append, ProbComp.eval_uniform, ProbComp.eval_map]
-  rw [show (fun a : HardQuery q C Idx → TweakOut q C =>
-      decide (∃ x, (HardQuery.mk xprv.sk xprv.chainCode i, x) ∈
-        [(HardQuery.mk xprv.sk xprv.chainCode i, a (HardQuery.mk xprv.sk xprv.chainCode i))])) =
-      fun _ => true from
-    funext fun _ => decide_eq_true ⟨_, List.mem_singleton.mpr rfl⟩]
-  exact PMF.map_const _ true
-
-private theorem succProbability_dlogHardAdv_eq_one {q : ℕ} {G C Idx : Type} [NeZero q]
-    [SMul (ZMod q) G] [Finite C] [Finite Idx] [Nonempty C]
-    (g : G) (hg : Function.Injective fun s : ZMod q => s • g)
-    (xprv : ExtPrivKey q C) (k : Idx) (game : ProbComp Bool)
-    (hgame : ∀ [Fintype C] [Fintype Idx] [DecidableEq (HardQuery q C Idx)],
-      open Classical in
-      ProbComp.eval game = (PMF.uniformOfFintype (HardQuery q C Idx → TweakOut q C)).bind
-        fun H => (ProbComp.eval ((dlogHardAdv g (toExtPubKey g xprv) k).runLog
-          fun r => pure (H r))).bind fun a =>
-            PMF.pure (decide (a.1 =
-              (toExtPubKey g (ckdPrivHardened (fun s c idx => H ⟨s, c, idx⟩) xprv k)).pk))) :
-    Game.succProbability (ProbComp.eval game) = 1 := by
-  classical
-  let : Fintype C := Fintype.ofFinite C
-  let : Fintype Idx := Fintype.ofFinite Idx
-  rw [Game.succProbability_eq_one_iff, hgame]
-  have hs := epsilon_smul_eq g hg xprv.sk
-  simp only [dlogHardAdv, toExtPubKey, ckdPrivHardened, hs, ProbOracleComp.runLog,
-    ProbOracleComp.runState_bind, ProbOracleComp.runState_query, ProbOracleComp.runState_pure,
-    StateT.run_bind, StateT.run_pure]
-  simp only [StateT.run, map_pure, bind_pure_comp, ProbComp.eval_pure, PMF.pure_bind,
-    decide_true]
-  exact PMF.bind_const _ (PMF.pure true)
-
-/-- **Unbounded-time `1`-query break (`= 1`):** `dlogHardAdv g` wins `hardenedPredictGame` with
-exact probability `1` for every `q ≥ 1`. -/
+/-- **Unbounded-time `1`-query discrete-log break (`= 1`):** for `xprv`-independent `dlogHardAdv`,
+under injective `fun s => s • g`, `dlogHardAdv g` wins `hardenedPredictGame` with exact probability
+`1` for every `q ≥ 1`. -/
 theorem succProbability_hardenedPredict_dlogHardAdv_eq_one {q : ℕ} {G C Idx : Type} [NeZero q]
     [SMul (ZMod q) G] [Finite C] [Finite Idx]
     (g : G) (hg : Function.Injective fun s : ZMod q => s • g)
     (xprv : ExtPrivKey q C) (i : Idx) :
     Game.succProbability (ProbComp.eval (hardenedPredictGame g xprv i (dlogHardAdv g))) = 1 := by
-  let : Nonempty C := ⟨xprv.chainCode⟩
-  refine succProbability_dlogHardAdv_eq_one g hg xprv i _ fun [Fintype C] [Fintype Idx] _ => ?_
-  simp only [hardenedPredictGame, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  exact congrArg₂ PMF.bind
-    (congrArg₂ (@PMF.uniformOfFintype _) (Subsingleton.elim _ _) (Subsingleton.elim _ _)) rfl
-
-/-- `dlogHardAdv g` also breaks `hardenedSiblingPredictGame` in `1` query with probability `1`. -/
-theorem succProbability_hardenedSiblingPredict_dlogHardAdv_eq_one {q : ℕ} {G C Idx : Type}
-    [NeZero q] [SMul (ZMod q) G] [Finite C] [Finite Idx]
-    (g : G) (hg : Function.Injective fun s : ZMod q => s • g)
-    (xprv : ExtPrivKey q C) (i j : Idx) :
-    Game.succProbability (ProbComp.eval (hardenedSiblingPredictGame g xprv i j
-      fun xpub _ _ _ => dlogHardAdv g xpub j)) = 1 := by
-  let : Nonempty C := ⟨xprv.chainCode⟩
-  refine succProbability_dlogHardAdv_eq_one g hg xprv j _ fun [Fintype C] [Fintype Idx] _ => ?_
-  simp only [hardenedSiblingPredictGame, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbComp.eval_pure]
-  exact congrArg₂ PMF.bind
-    (congrArg₂ (@PMF.uniformOfFintype _) (Subsingleton.elim _ _) (Subsingleton.elim _ _)) rfl
+  classical
+  have hs : Classical.epsilon (fun s : ZMod q => s • g = xprv.sk • g) = xprv.sk :=
+    hg (Classical.epsilon_spec (p := fun s : ZMod q => s • g = xprv.sk • g) ⟨xprv.sk, rfl⟩)
+  rw [Game.succProbability_eq_one_iff]
+  simp only [hardenedPredictGame, dlogHardAdv, toExtPubKey, ckdPrivHardened, hs,
+    ProbOracleComp.runLog, ProbOracleComp.runState_bind, ProbOracleComp.runState_query,
+    ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_pure]
+  simp only [StateT.run, map_pure, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+    PMF.pure_bind, decide_true, PMF.bind_const]
 
 /-- Query-only ROM bounds allowing `1 ≤ Q` queries cannot give `< 1` hardened prediction
-security without a computational discrete-log assumption: `dlogHardAdv g` refutes every `< 1`
-bound. -/
-theorem not_hardenedPredict_succWithin_withinQueries {q : ℕ} {G C Idx : Type} [NeZero q]
+security: because `xprv` is fixed outside `Game.SuccWithin`, an `xprv`-hardwired `1`-query
+adversary wins with probability `1` for every `g` and `[SMul (ZMod q) G]` (unlike
+`succProbability_hardenedPredict_dlogHardAdv_eq_one`, this `Game.SuccWithin` refutation does not
+isolate discrete-log hardness, and uses the inline query-bound predicate rather than
+`Game.WithinQueries`). -/
+theorem not_hardenedPredict_queryBounded_succWithin_of_lt_one {q : ℕ} {G C Idx : Type} [NeZero q]
     [SMul (ZMod q) G] [Finite C] [Finite Idx]
-    (g : G) (hg : Function.Injective fun s : ZMod q => s • g)
-    (xprv : ExtPrivKey q C) (i : Idx)
+    (g : G) (xprv : ExtPrivKey q C) (i : Idx)
     {ε : ℕ → ℕ → ℝ≥0} {n Q : ℕ} (hQ : 1 ≤ Q) (hlt : ε n Q < 1) :
     ¬ Game.SuccWithin
         (fun (A : ℕ → ExtPubKey G C → Idx →
           ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) G) m =>
           ProbComp.eval (hardenedPredictGame g xprv i (A m)))
         (fun _ bound A => ∀ m xpub idx, (A m xpub idx).IsQueryBounded bound) ε := by
-  refine Game.SuccWithin.not_of_lt n Q (fun _ => dlogHardAdv g)
-    (fun _ xpub idx => (isQueryBounded_dlogHardAdv g xpub idx).mono hQ) ?_
-  simpa only [succProbability_hardenedPredict_dlogHardAdv_eq_one g hg xprv i] using hlt
+  let adv : ExtPubKey G C → Idx →
+      ProbOracleComp (fun _ : HardQuery q C Idx => TweakOut q C) G :=
+    fun xpub idx => do
+      let out ← ProbOracleComp.query ⟨xprv.sk, xpub.chainCode, idx⟩
+      return (xprv.sk + out.delta) • g
+  have hqb : ∀ xpub idx, (adv xpub idx).IsQueryBounded Q := fun xpub idx => by
+    simpa only [adv, Nat.add_zero] using
+      ((ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+        OracleComp.IsCostBounded.pure _ 0).mono hQ
+  have hwin : Game.succProbability (ProbComp.eval (hardenedPredictGame g xprv i adv)) = 1 := by
+    classical
+    rw [Game.succProbability_eq_one_iff]
+    simp only [hardenedPredictGame, adv, toExtPubKey, ckdPrivHardened, ProbOracleComp.runLog,
+      ProbOracleComp.runState_bind, ProbOracleComp.runState_query, ProbOracleComp.runState_pure,
+      StateT.run_bind, StateT.run_pure]
+    simp only [StateT.run, map_pure, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+      PMF.pure_bind, decide_true, PMF.bind_const]
+  exact Game.SuccWithin.not_of_lt n Q (fun _ => adv) (fun _ => hqb) (hwin ▸ hlt)
 
 end HardenedSharpness
 
-/-! ### 2. Multi-Child PRF Concrete Bounds, Time Compilation, and Finite-Control Transfer -/
+/-! ### 2. Multi-Child PRF Runtime Compilation -/
 
 section MultiChildConcrete
-
-/-- Modular tweak-rounding error term `(numChildren : ℝ≥0) * (order / 2 ^ tweakLen)` for
-`hdRealChildren` vs `hdIdealChildren`. -/
-noncomputable abbrev hdMultiChildRoundingError (numChildren order tweakLen : ℕ) : ℝ≥0 :=
-  (numChildren : ℝ≥0) * ((order : ℝ≥0) / 2 ^ tweakLen)
-
-/-- Total concrete `ℝ≥0` distinguishing error between `hdRealChildren` and `hdIdealChildren` under
-concrete PRF advantage `εPRF`. -/
-noncomputable abbrev hdMultiChildError (numChildren order tweakLen : ℕ) (εPRF : ℝ≥0) :
-    ℝ≥0 :=
-  εPRF + hdMultiChildRoundingError numChildren order tweakLen
-
-private theorem exists_prefix_computesOracleInTime_hdToPRFDistinguisher
-    (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc) (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
-    (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n))
-    (hdesc : ComputableInPolyTime desc encUnary F.encDesc)
-    (hbound : ComputableInPolyTime bound encUnary encUnary)
-    (htweak : ComputableInPolyTime tweakLen encUnary encUnary)
-    (hcc : ComputableInPolyTime ccLen encUnary encUnary)
-    (hidx : ComputableInPolyTime
-      (fun n => List.ofFn fun i : Fin (ℓ n) => List.ofFn (indices n i))
-      encUnary (encList encBits)) :
-    ∃ (prefixProg : ℕ → FunctionOracleComp Unit (ℕ × List Bool))
-      (tp outBound : ℕ → ℕ),
-      PolynomiallyBounded tp ∧ Monotone tp ∧ PolynomiallyBounded outBound ∧
-        ComputesOracleInTimeOn (Operation := Unit) encUnary (encProd encUnary encBits) tp
-          prefixProg ∧
-        (∀ n (State : Type) (oracle : Unit × List Bool → StateT State PMF (List Bool)) s s' p,
-          (p, s') ∈ (ProbOracleComp.runWith oracle (prefixProg n) s).support →
-            p.1 = n ∧ (encProd encUnary encBits p).length ≤ outBound n) ∧
-        (∀ (A : Crypto.Distinguisher) (n : ℕ) (aux : List Bool),
-          hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ indices A n aux = do
-            let p ← prefixProg n
-            ProbOracleComp.sample (A p.1 p.2)) := by
-  obtain ⟨prefixProg, hprefPPT, _, hp1, hdecomp⟩ := exists_hdToPRFPrefix_isOraclePPTOn F desc bound
-    tweakLen ccLen idxLen ℓ indices hdesc hbound htweak hcc hidx
-  obtain ⟨tp₀, htp₀, hcomp⟩ :=
-    isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp hprefPPT
-  obtain ⟨c, d, hle⟩ := htp₀.exists_le
-  let tp : ℕ → ℕ := fun n => c * (n + 1) ^ d
-  have htp : PolynomiallyBounded tp := by
-    dsimp only [tp]
-    fun_prop
-  have hmono : Monotone tp := fun a b hab =>
-    Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
-  have hcomp' : ComputesOracleInTimeOn (Operation := Unit) encUnary (encProd encUnary encBits) tp
-      prefixProg :=
-    hcomp.mono fun n => by simpa only [tp, encUnary_apply, List.length_replicate] using hle n
-  refine ⟨prefixProg, tp, tp, htp, hmono, htp, hcomp', fun n State oracle s s' p hp =>
-    ⟨hp1 n State oracle s s' p hp, hcomp'.length_le n oracle s s' hp⟩, hdecomp⟩
-
-private theorem computesOracleInTime_hdToPRF_of_prefix
-    {F : PrimeOrderGroupFamily} {desc : ℕ → F.Desc} {bound tweakLen ccLen idxLen ℓ : ℕ → ℕ}
-    {indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n)}
-    {prefixProg : ℕ → FunctionOracleComp Unit (ℕ × List Bool)}
-    {tp outBound : ℕ → ℕ} (htp : PolynomiallyBounded tp) (hmono : Monotone tp)
-    (hcomp : ComputesOracleInTimeOn (Operation := Unit) encUnary (encProd encUnary encBits) tp
-      prefixProg)
-    (hlen : ∀ n (State : Type) (oracle : Unit × List Bool → StateT State PMF (List Bool)) s s' p,
-      (p, s') ∈ (ProbOracleComp.runWith oracle (prefixProg n) s).support →
-        p.1 = n ∧ (encProd encUnary encBits p).length ≤ outBound n)
-    (hdecomp : ∀ (A : Crypto.Distinguisher) (n : ℕ) (aux : List Bool),
-      hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ indices A n aux = do
-        let p ← prefixProg n
-        ProbOracleComp.sample (A p.1 p.2)) :
-    ∃ overhead : ℕ → ℕ, PolynomiallyBounded overhead ∧
-      ∀ (A : Crypto.Distinguisher) (tA : ℕ × List Bool → ℕ) (T' : ℕ → ℕ),
-        ComputesInTimeOn (encProd encUnary encBits) encBool tA (fun x => A x.1 x.2) →
-        (∀ n (p : ℕ × List Bool), p.1 = n → (encProd encUnary encBits p).length ≤ outBound n →
-          tA p ≤ T' n) →
-        ComputesOracleInTime encBool (fun n m => overhead (n + m) + T' n)
-          (hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ indices A) := by
-  have hfst : ComputableInPolyTime (fun x : ℕ × List Bool => x.1)
-      (encProd encUnary encBits) encUnary :=
-    ComputableInPolyTime.fst encUnary encBits
-  obtain ⟨tf, _, htf, _, hcompF⟩ := hfst.exists_bounds
-  obtain ⟨cf, df, hlef⟩ := polynomiallyBounded_iff_le.mp htf
-  let overhead : ℕ → ℕ := fun u => 2 * (2 * (cf * (2 * u + 4) ^ df) + tp u + 4) + 4
-  have hover : PolynomiallyBounded overhead := by
-    dsimp only [overhead]
-    fun_prop
-  refine ⟨overhead, hover, fun A tA T' hA hT' => ?_⟩
-  have hfstT := hcomp.preprocess hcompF
-  have hcomb := hfstT.bind_sample_right hA (t₂' := fun x : ℕ × List Bool => T' x.1)
-    fun x State oracle s s' p hp => by
-      have hpx := hlen x.1 State oracle s s' p hp
-      exact hT' x.1 p hpx.1 hpx.2
-  refine (hcomb.mono fun x => ?_).congr fun x State oracle s => ?_
-  · have hlenX : (encProd encUnary encBits x).length + 1 ≤ 2 * (x.1 + x.2.length) + 4 := by enc_len
-    have htfX := (hlef _).trans (Nat.mul_le_mul_left cf (Nat.pow_le_pow_left hlenX df))
-    have htpX := hmono (Nat.le_add_right x.1 x.2.length)
-    dsimp only [overhead]
-    omega
-  · exact congrArg (fun p => ProbOracleComp.runWith oracle p s) (hdecomp A x.1 x.2).symm
 
 /-- **Adversary-independent halting runtime compilation:** extracts polynomially bounded
 `overhead` and `outBound` (depending only on `F, desc, bound, tweakLen, ccLen, idxLen, ℓ, indices`)
 so that every halting closed distinguisher `A` compiles to a halting `hdToPRFDistinguisher`
-realization within `overhead (n + m) + stepEnvelope (TA n) (outBound n)`. -/
+realization within `overhead (n + m) + stepEnvelope (TA n) (outBound n)`. Per `#5285`,
+`ComputesOracleInTime` bounds halting step counts while leaving work-tape count and control-state
+cardinality existential. -/
 theorem exists_computesOracleInTime_hdToPRFDistinguisher
     (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc) (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
     (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n))
@@ -550,154 +391,35 @@ theorem exists_computesOracleInTime_hdToPRFDistinguisher
           ComputesOracleInTime encBool
             (fun n m => overhead (n + m) + stepEnvelope (TA n) (outBound n))
             (hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ indices A) := by
-  obtain ⟨prefixProg, tp, outBound, htp, hmono, hout, hcomp, hlen, hdecomp⟩ :=
-    exists_prefix_computesOracleInTime_hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ
-      indices hdesc hbound htweak hcc hidx
-  obtain ⟨overhead, hover, hcompile⟩ :=
-    computesOracleInTime_hdToPRF_of_prefix htp hmono hcomp hlen hdecomp
-  refine ⟨overhead, outBound, hover, hout, fun A TA hA =>
-    hcompile A (fun x => TA x.1 x.2.length) (fun n => stepEnvelope (TA n) (outBound n)) hA.on
-      fun n p hp1 hplen => ?_⟩
-  have hp2 : p.2.length ≤ outBound n :=
-    (Turing.MultiTapeTM.length_le_encProd_right encUnary encBits p).trans hplen
-  rw [hp1]
-  exact le_stepEnvelope (TA n) hp2
-
-/-- **Concrete finite-control multi-child transfer:** lifts any concrete PRF bound `εPRF` against
-`Game.WithinTimeAndQueries encBool` into a concrete `WithinDistinguisherControl` bound between
-`hdRealChildren` and `hdIdealChildren`, with adversary-independent polynomially bounded
-`overhead` and `outBound`. -/
-theorem hdRealChildren_controlWithin_of_prfWithinTimeAndQueries
-    (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc) (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
-    (family : List Bool → List Bool → List Bool)
-    (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n))
-    (hdesc : ComputableInPolyTime desc encUnary F.encDesc)
-    (hbound_pt : ComputableInPolyTime bound encUnary encUnary)
-    (htweak_pt : ComputableInPolyTime tweakLen encUnary encUnary)
-    (hcc_pt : ComputableInPolyTime ccLen encUnary encUnary)
-    (hidx_pt : ComputableInPolyTime
-      (fun n => List.ofFn fun i : Fin (ℓ n) => List.ofFn (indices n i)) encUnary (encList encBits))
-    (hbound : ∀ n (x : F.Carrier (desc n)), (F.encode (desc n) x).length ≤ bound n)
-    (hlen : ∀ n key query, key.length = n →
-      query.length = (2 * bound n + 1) + idxLen n →
-      (family key query).length ≤ tweakLen n + ccLen n) :
-    ∃ overhead outBound : ℕ → ℕ,
-      PolynomiallyBounded overhead ∧ PolynomiallyBounded outBound ∧
-        ∀ {εPRF : ℕ → ℕ × ℕ → ℝ≥0},
-          Game.IndistinguishableWithin
-            (fun D m => ProbComp.eval
-              (prfRealGame (fun k => (2 * bound k + 1) + idxLen k) family D m))
-            (fun D m => ProbComp.eval
-              (prfIdealGame (fun k => (2 * bound k + 1) + idxLen k)
-                (fun k => tweakLen k + ccLen k) D m))
-            (Game.WithinTimeAndQueries encBool) εPRF →
-          Game.IndistinguishableWithin
-            (fun A n => distinguishingGame
-              (hdRealChildren F desc bound tweakLen idxLen ℓ family indices n) (A n))
-            (fun A n => distinguishingGame
-              (hdIdealChildren F desc ccLen ℓ n) (A n))
-            WithinDistinguisherControl
-            (fun n B => hdMultiChildError (ℓ n) (F.order (desc n)) (tweakLen n)
-              (εPRF n (overhead n + stepEnvelope B.profile (outBound n), ℓ n))) := by
-  obtain ⟨prefixProg, tp, outBound, htp, hmono, hout, hcomp, hlenPref, hdecomp⟩ :=
-    exists_prefix_computesOracleInTime_hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ
-      indices hdesc hbound_pt htweak_pt hcc_pt hidx_pt
-  obtain ⟨overhead, hover, hcompile⟩ :=
-    computesOracleInTime_hdToPRF_of_prefix htp hmono hcomp hlenPref hdecomp
-  refine ⟨overhead, outBound, hover, hout, fun {εPRF} hPRF n B A hW => ?_⟩
-  have hOracleTime := hcompile A (fun x => B.profile (encProd encUnary encBits x).length)
-    (fun m => stepEnvelope B.profile (outBound m)) hW.computesInTimeOn
-    fun _ _ _ hplen => le_stepEnvelope B.profile hplen
-  have hWithin : Game.WithinTimeAndQueries encBool n
-      (overhead n + stepEnvelope B.profile (outBound n), ℓ n)
-      (hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ indices A) :=
-    ⟨Game.withinOracleTime_iff.mpr ⟨_, by simp, hOracleTime⟩,
-      isQueryBounded_hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ indices A n []⟩
-  have hAdv := advantage_hdMultiChild_le F desc bound tweakLen ccLen idxLen ℓ family indices A n
-    (hbound n) (hlen n)
-  exact hAdv.trans (add_le_add (hPRF n _ _ hWithin) le_rfl)
-
-/-- **Concrete-to-asymptotic recovery:** if `family` meets concrete
-`Game.WithinTimeAndQueries encBool` PRF security whose error surface is negligible along all
-polynomial `(T, Q)` schedules, and `hdMultiChildRoundingError` is negligible, then
-`hdRealChildren` and `hdIdealChildren` are `ComputationallyIndistinguishable`. -/
-theorem hdRealChildren_indistinguishable_of_prfWithinTimeAndQueries
-    (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc) (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
-    (family : List Bool → List Bool → List Bool)
-    (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n))
-    (hdesc : ComputableInPolyTime desc encUnary F.encDesc)
-    (hbound_pt : ComputableInPolyTime bound encUnary encUnary)
-    (htweak_pt : ComputableInPolyTime tweakLen encUnary encUnary)
-    (hcc_pt : ComputableInPolyTime ccLen encUnary encUnary)
-    (hidx_pt : ComputableInPolyTime
-      (fun n => List.ofFn fun i : Fin (ℓ n) => List.ofFn (indices n i)) encUnary (encList encBits))
-    (hbound : ∀ n (x : F.Carrier (desc n)), (F.encode (desc n) x).length ≤ bound n)
-    (hlen : ∀ n key query, key.length = n →
-      query.length = (2 * bound n + 1) + idxLen n →
-      (family key query).length ≤ tweakLen n + ccLen n)
-    {εPRF : ℕ → ℕ × ℕ → ℝ≥0}
-    (hPRF : Game.IndistinguishableWithin
-      (fun D m => ProbComp.eval
-        (prfRealGame (fun k => (2 * bound k + 1) + idxLen k) family D m))
-      (fun D m => ProbComp.eval
-        (prfIdealGame (fun k => (2 * bound k + 1) + idxLen k)
-          (fun k => tweakLen k + ccLen k) D m))
-      (Game.WithinTimeAndQueries encBool) εPRF)
-    (hnegPRF : ∀ T Q : ℕ → ℕ, PolynomiallyBounded T → PolynomiallyBounded Q →
-      Negligible fun n => εPRF n (T n, Q n))
-    (hnegRound : Negligible fun n =>
-      hdMultiChildRoundingError (ℓ n) (F.order (desc n)) (tweakLen n)) :
-    ComputationallyIndistinguishable
-      (hdRealChildren F desc bound tweakLen idxLen ℓ family indices)
-      (hdIdealChildren F desc ccLen ℓ) := by
-  obtain ⟨_, e, _, ⟨c, hc⟩⟩ := hidx_pt.exists_degree
-  have hℓ : PolynomiallyBounded ℓ := polynomiallyBounded_iff_le.mpr ⟨c, e, fun n => by
-    have hlenL : ℓ n ≤ (encList encBits
-        (List.ofFn fun i : Fin (ℓ n) => List.ofFn (indices n i))).length := by
-      simpa only [List.length_ofFn] using
-        length_le_length_encList encBits
-          (List.ofFn fun i : Fin (ℓ n) => List.ofFn (indices n i))
-    have hc' := hc n
-    simp only [encUnary_apply, List.length_replicate] at hc'
-    exact hlenL.trans hc'⟩
-  obtain ⟨overhead, outBound, hover, hout, htrans⟩ :=
-    hdRealChildren_controlWithin_of_prfWithinTimeAndQueries F desc bound tweakLen ccLen idxLen ℓ
-      family indices hdesc hbound_pt htweak_pt hcc_pt hidx_pt hbound hlen
-  refine indistinguishable_of_controlWithin (htrans hPRF) fun B hB => ?_
-  have hT : PolynomiallyBounded fun n => overhead n + stepEnvelope B.profile (outBound n) :=
-    hover.add ((polynomiallyBounded_stepEnvelope hB).comp hout)
-  exact (hnegPRF _ _ hT hℓ).add hnegRound
-
-/-- **Concrete query-bounded multi-child transfer:** if `family` achieves concrete
-`Game.WithinQueries` PRF advantage `εPRF`, then any distinguisher `A` (regardless of runtime) has
-advantage at most `hdMultiChildError (ℓ n) (F.order (desc n)) (tweakLen n) (εPRF n (ℓ n))`. -/
-theorem hdRealChildren_advantage_le_of_prfWithinQueries
-    (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc) (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
-    (family : List Bool → List Bool → List Bool)
-    (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n)) (A : Crypto.Distinguisher) (n : ℕ)
-    (hbound : ∀ x : F.Carrier (desc n), (F.encode (desc n) x).length ≤ bound n)
-    (hlen : ∀ key query, key.length = n →
-      query.length = (2 * bound n + 1) + idxLen n →
-      (family key query).length ≤ tweakLen n + ccLen n)
-    {εPRF : ℕ → ℕ → ℝ≥0}
-    (hPRF : Game.IndistinguishableWithin
-      (fun D m => ProbComp.eval
-        (prfRealGame (fun k => (2 * bound k + 1) + idxLen k) family D m))
-      (fun D m => ProbComp.eval
-        (prfIdealGame (fun k => (2 * bound k + 1) + idxLen k)
-          (fun k => tweakLen k + ccLen k) D m))
-      Game.WithinQueries εPRF) :
-    Game.advantage
-      (distinguishingGame
-        (hdRealChildren F desc bound tweakLen idxLen ℓ family indices n) (A n))
-      (distinguishingGame (hdIdealChildren F desc ccLen ℓ n) (A n)) ≤
-      hdMultiChildError (ℓ n) (F.order (desc n)) (tweakLen n) (εPRF n (ℓ n)) := by
-  have hAdv := advantage_hdMultiChild_le F desc bound tweakLen ccLen idxLen ℓ family indices A n
-    hbound hlen
-  have hQ : Game.WithinQueries n (ℓ n)
-      (hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ indices A) :=
-    isQueryBounded_hdToPRFDistinguisher F desc bound tweakLen ccLen idxLen ℓ indices A n []
-  exact hAdv.trans (add_le_add (hPRF n (ℓ n) _ hQ) le_rfl)
+  obtain ⟨prefixProg, hprefPPT, hp1, hdecomp⟩ := exists_hdToPRFPrefix_isOraclePPTOn F desc bound
+    tweakLen ccLen idxLen ℓ indices hdesc hbound htweak hcc hidx
+  obtain ⟨tp₀, htp₀, hcomp⟩ :=
+    isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp hprefPPT
+  obtain ⟨cp, dp, hlep⟩ := htp₀.exists_le
+  have hcomp' : ComputesOracleInTimeOn (Operation := Unit) encUnary (encProd encUnary encBits)
+      (gluePoly cp dp) prefixProg :=
+    hcomp.mono fun n => by simpa only [gluePoly, encUnary_apply, List.length_replicate] using hlep n
+  obtain ⟨tf, _, htf, _, hcompF⟩ := (ComputableInPolyTime.fst encUnary encBits).exists_bounds
+  obtain ⟨cf, df, _, _, hlef⟩ := exists_le_gluePoly htf
+  let overhead : ℕ → ℕ := fun u => 2 * (2 * gluePoly cf df (2 * u + 3) + gluePoly cp dp u + 4) + 4
+  have hover : PolynomiallyBounded overhead := by
+    dsimp only [overhead, gluePoly]
+    fun_prop
+  refine ⟨overhead, gluePoly cp dp, hover, polynomiallyBounded_gluePoly cp dp, fun A TA hA => ?_⟩
+  have hcomb := (hcomp'.preprocess hcompF).bind_sample_right hA.on
+    (t₂' := fun x : ℕ × List Bool => stepEnvelope (TA x.1) (gluePoly cp dp x.1))
+    fun x State oracle s s' p hp => by
+      have hp2 : p.2.length ≤ gluePoly cp dp x.1 :=
+        (length_le_encProd_right encUnary encBits p).trans (hcomp'.length_le x.1 oracle s s' hp)
+      rw [hp1 x.1 State oracle s s' p hp]
+      exact le_stepEnvelope (TA x.1) hp2
+  refine (hcomb.mono fun x => ?_).congr fun x State oracle s => ?_
+  · have hlenX : (encProd encUnary encBits x).length ≤ 2 * (x.1 + x.2.length) + 3 := by enc_len
+    have htfX := (hlef _).trans (gluePoly_mono_right cf df hlenX)
+    have htpX := gluePoly_mono_right cp dp (Nat.le_add_right x.1 x.2.length)
+    dsimp only [overhead]
+    omega
+  · exact congrArg (fun p => ProbOracleComp.runWith oracle p s) (hdecomp A x.1 x.2).symm
 
 end MultiChildConcrete
 
@@ -705,8 +427,7 @@ end MultiChildConcrete
 
 section WordSeparations
 
-/-- Total polynomial-time decoder for `encHDChildWord`. -/
-def decHDChildWord : Decoder encHDChildWord :=
+private def decHDChildWord : Decoder encHDChildWord :=
   (Decoder.pair Decoder.bits Decoder.bits).map
     (fun p => ⟨p.1, p.2⟩) (fun c => (c.pkWord, c.chainCode))
     (fun ⟨_, _⟩ => rfl) (fun _ => rfl)
@@ -725,22 +446,20 @@ private theorem isPPT_decodeTest (pred : ℕ → HDMultiChildSample → Bool)
     decHDMultiChildSample.computableInPolyTime
   realize_ppt
 
-/-- Concrete PPT word distinguisher testing whether the first child's chain code is all-zero
-(`List.replicate (ccLen n) false`). Breaks zero-chain-code / constant PRF families. -/
-@[expose] def hdZeroChainCodeDist (ccLen : ℕ → ℕ) : Crypto.Distinguisher := fun n w =>
+/-- Parameter-independent PPT word distinguisher testing whether the first child's chain code is
+all-zero (`cc = List.replicate cc.length false`). Breaks zero-chain-code / degenerate PRF families
+without any computability assumption on `ccLen`. -/
+@[expose] def hdZeroChainCodeDist : Crypto.Distinguisher := fun _ w =>
   pure (let s := decHDMultiChildSample.decode w
-    decide (0 < s.children.length ∧
-      (s.children.headD ⟨[], []⟩).chainCode = List.replicate (ccLen n) false))
+    let cc := (s.children.headD ⟨[], []⟩).chainCode
+    decide (0 < s.children.length ∧ cc = List.replicate cc.length false))
 
-/-- `hdZeroChainCodeDist ccLen` is uniform strict PPT whenever `ccLen` is unary-polytime. -/
-theorem isPPT_hdZeroChainCodeDist {ccLen : ℕ → ℕ}
-    (hcc : ComputableInPolyTime ccLen encUnary encUnary) :
-    IsPPT encBool (hdZeroChainCodeDist ccLen) := by
+/-- `hdZeroChainCodeDist` is uniform strict PPT. -/
+theorem isPPT_hdZeroChainCodeDist : IsPPT encBool hdZeroChainCodeDist := by
   refine isPPT_decodeTest
-    (fun n s => decide (0 < s.children.length ∧
-      (s.children.headD ⟨[], []⟩).chainCode = List.replicate (ccLen n) false)) ?_
-  have hrep : ComputableInPolyTime (fun n => List.replicate (ccLen n) false) encUnary encBits := by
-    realize_ppt
+    (fun _ s =>
+      let cc := (s.children.headD ⟨[], []⟩).chainCode
+      decide (0 < s.children.length ∧ cc = List.replicate cc.length false)) ?_
   have hhead : ComputableInPolyTime (fun l : List HDChildWord => l.headD ⟨[], []⟩)
       (encList encHDChildWord) encHDChildWord :=
     ComputableInPolyTime.headD (encA := encHDChildWord) ⟨[], []⟩
@@ -773,9 +492,9 @@ private theorem distinguishingGame_hdRealChildren_pure_true (F : PrimeOrderGroup
   rw [BitString.eval_sampleList] at hcc
   exact hD skNat cc (BitString.length_of_mem_support_uniformList hcc)
 
-private theorem distinguishingGame_hdIdealChildren_head_eq (F : PrimeOrderGroupFamily)
+private theorem distinguishingGame_hdIdealChildren_head_succProbability (F : PrimeOrderGroupFamily)
     (desc : ℕ → F.Desc) (ccLen ℓ : ℕ → ℕ) (n : ℕ) (hℓ : 1 ≤ ℓ n)
-    (D : List Bool → ProbComp Bool) (single : ℕ → HDChildWord → PMF Bool) (p : ℝ≥0∞)
+    (D : List Bool → ProbComp Bool) (single : ℕ → HDChildWord → Game) (p : ℝ≥0)
     (hfactor : ∀ (skNat : ℕ) (children : Fin (ℓ n) → HDChildWord),
       ProbComp.eval (D (encHDMultiChildSample
         ⟨F.encode (desc n) ((skNat : ZMod (F.order (desc n))) • F.generator (desc n)),
@@ -784,42 +503,29 @@ private theorem distinguishingGame_hdIdealChildren_head_eq (F : PrimeOrderGroupF
       (((PMF.uniformOfFintype (ZMod (F.order (desc n)))).bind fun u =>
         (BitString.uniformList (ccLen n)).map fun randCC =>
           HDChildWord.mk (F.encode (desc n) (u • F.generator (desc n))) randCC).bind
-        (single skNat)) true = p) :
-    (distinguishingGame (hdIdealChildren F desc ccLen ℓ n) D) true = p := by
+        (single skNat)) true = (p : ℝ≥0∞)) :
+    Game.succProbability (distinguishingGame (hdIdealChildren F desc ccLen ℓ n) D) = p := by
   rw [distinguishingGame_eq_bind, hdIdealChildren]
-  change (PMF.bind (PMF.bind _ _) _) true = _
+  change Game.succProbability (PMF.bind (PMF.bind _ _) _) = p
   rw [PMF.bind_bind]
-  have hconst : ∀ skNat : ℕ,
-      ((PMF.iid
-        ((PMF.uniformOfFintype (ZMod (F.order (desc n)))).bind fun u =>
-          (BitString.uniformList (ccLen n)).map fun randCC =>
-            HDChildWord.mk (F.encode (desc n) (u • F.generator (desc n))) randCC) (ℓ n)).map
-        fun children => encHDMultiChildSample
-          ⟨F.encode (desc n) ((skNat : ZMod (F.order (desc n))) • F.generator (desc n)),
-            List.ofFn children⟩).bind
-        (fun w => ProbComp.eval (D w)) true = p := by
-    intro skNat
-    rw [PMF.bind_map]
-    have hf : ((fun w => ProbComp.eval (D w)) ∘ fun children : Fin (ℓ n) → HDChildWord =>
-        encHDMultiChildSample
-          ⟨F.encode (desc n) ((skNat : ZMod (F.order (desc n))) • F.generator (desc n)),
-            List.ofFn children⟩) =
-        single skNat ∘ fun children => children ⟨0, hℓ⟩ :=
-      funext fun children => hfactor skNat children
-    rw [hf, ← PMF.bind_map, Probability.PMF.iid_map_eval _ ⟨0, hℓ⟩]
-    exact hsingle skNat
-  simp only [PMF.bind_apply, hconst, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  refine Game.succProbability_bind_eq_of_support _ fun skNat _ => ?_
+  rw [Game.succProbability_eq_iff_apply_true_eq, PMF.bind_map]
+  have hf : ((fun w => ProbComp.eval (D w)) ∘ fun children : Fin (ℓ n) → HDChildWord =>
+      encHDMultiChildSample
+        ⟨F.encode (desc n) ((skNat : ZMod (F.order (desc n))) • F.generator (desc n)),
+          List.ofFn children⟩) =
+      single skNat ∘ fun children => children ⟨0, hℓ⟩ :=
+    funext fun children => hfactor skNat children
+  rw [hf, ← PMF.bind_map, Probability.PMF.iid_map_eval _ ⟨0, hℓ⟩]
+  exact hsingle skNat
 
-private theorem advantage_pure_true_ideal_prob {gReal gIdeal : Game} {p : ℝ≥0}
-    (hreal : gReal = PMF.pure true) (hideal : gIdeal true = (p : ℝ≥0∞)) (hp : p ≤ 1) :
-    Game.advantage gReal gIdeal = 1 - p := by
-  have hs1 : gReal.succProbability = 1 := Game.succProbability_eq_one_iff.mpr hreal
-  have hs2 : gIdeal.succProbability = p :=
-    Game.succProbability_eq_iff_apply_true_eq.mpr hideal
-  rw [Game.advantage, hs1, hs2, NNReal.nnDist_eq, tsub_eq_zero_of_le hp, max_eq_left zero_le]
+private theorem one_half_le_one_sub_inv_of_two_le {x : ℝ≥0} (hx : 2 ≤ x) : 1 / 2 ≤ 1 - x⁻¹ :=
+  le_tsub_of_add_le_left
+    ((add_le_add_left (by simpa only [one_div] using inv_anti₀ (by norm_num) hx) (1 / 2)).trans_eq
+      (by norm_num : (1 / 2 : ℝ≥0) + 1 / 2 = 1))
 
-/-- Exact concrete distinguishing advantage of `hdZeroChainCodeDist ccLen` against any `family`
-whose `tweakLen`-dropped child-0 output is all-zero (`1 - ((2 : ℝ≥0) ^ ccLen n)⁻¹`). -/
+/-- Exact concrete distinguishing advantage of `hdZeroChainCodeDist` against any `family` whose
+`tweakLen`-dropped outputs are all-zero (`1 - ((2 : ℝ≥0) ^ ccLen n)⁻¹`). -/
 theorem advantage_hdZeroChainCodeDist_eq (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc)
     (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ) (family : List Bool → List Bool → List Bool)
     (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n)) (n : ℕ) (hℓ : 1 ≤ ℓ n)
@@ -828,97 +534,93 @@ theorem advantage_hdZeroChainCodeDist_eq (F : PrimeOrderGroupFamily) (desc : ℕ
     Game.advantage
       (distinguishingGame
         (hdRealChildren F desc bound tweakLen idxLen ℓ family indices n)
-        (hdZeroChainCodeDist ccLen n))
-      (distinguishingGame (hdIdealChildren F desc ccLen ℓ n) (hdZeroChainCodeDist ccLen n)) =
+        (hdZeroChainCodeDist n))
+      (distinguishingGame (hdIdealChildren F desc ccLen ℓ n) (hdZeroChainCodeDist n)) =
       1 - ((2 : ℝ≥0) ^ ccLen n)⁻¹ := by
-  refine advantage_pure_true_ideal_prob ?_ ?_
-    (inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num : (1 : ℝ≥0) ≤ 2)))
-  · refine distinguishingGame_hdRealChildren_pure_true F desc bound tweakLen idxLen ℓ family
-      indices n (hdZeroChainCodeDist ccLen n) fun skNat cc hccLen => ?_
+  have hreal : distinguishingGame
+      (hdRealChildren F desc bound tweakLen idxLen ℓ family indices n)
+      (hdZeroChainCodeDist n) = PMF.pure true := by
+    refine distinguishingGame_hdRealChildren_pure_true F desc bound tweakLen idxLen ℓ family
+      indices n (hdZeroChainCodeDist n) fun skNat cc hccLen => ?_
     simp only [hdZeroChainCodeDist, decHDMultiChildSample.decode_enc, List.length_ofFn,
-      headD_ofFn_pos _ hℓ, ckdPub, hdPRFTweak, hzero cc _ hccLen, ProbComp.eval_pure]
+      headD_ofFn_pos _ hℓ, ckdPub, hdPRFTweak, hzero cc _ hccLen, List.length_replicate,
+      ProbComp.eval_pure]
     exact congrArg PMF.pure (decide_eq_true ⟨lt_of_lt_of_le Nat.zero_lt_one hℓ, trivial⟩)
-  · refine distinguishingGame_hdIdealChildren_head_eq F desc ccLen ℓ n hℓ
-      (hdZeroChainCodeDist ccLen n)
-      (fun _ c => PMF.pure (decide (c.chainCode = List.replicate (ccLen n) false)))
+  have hideal : Game.succProbability
+      (distinguishingGame (hdIdealChildren F desc ccLen ℓ n) (hdZeroChainCodeDist n)) =
+      ((2 : ℝ≥0) ^ ccLen n)⁻¹ := by
+    refine distinguishingGame_hdIdealChildren_head_succProbability F desc ccLen ℓ n hℓ
+      (hdZeroChainCodeDist n)
+      (fun _ c => PMF.pure (decide (c.chainCode = List.replicate c.chainCode.length false)))
       (((2 : ℝ≥0) ^ ccLen n)⁻¹ : ℝ≥0) (fun skNat children => ?_) (fun skNat => ?_)
     · simp only [hdZeroChainCodeDist, decHDMultiChildSample.decode_enc, List.length_ofFn,
         headD_ofFn_pos _ hℓ, ProbComp.eval_pure, lt_of_lt_of_le Nat.zero_lt_one hℓ, true_and]
-    · have hdropCC : ∀ a : ZMod (F.order (desc n)),
-          ((PMF.map (fun randCC =>
-              HDChildWord.mk (F.encode (desc n) (a • F.generator (desc n))) randCC)
-            (BitString.uniformList (ccLen n))).bind fun c =>
-              PMF.pure (decide (c.chainCode = List.replicate (ccLen n) false))) =
-          (BitString.uniformList (ccLen n)).map fun randCC =>
-            decide (randCC = List.replicate (ccLen n) false) := fun a => by
-        rw [PMF.bind_map]
-        rfl
-      rw [PMF.bind_bind]
-      simp_rw [hdropCC]
-      rw [PMF.bind_const, BitString.uniformList, PMF.map_comp, ← PMF.toOuterMeasure_apply_singleton,
-        PMF.toOuterMeasure_map_apply]
-      have hpre : ((fun x => decide (List.ofFn x = List.replicate (ccLen n) false)) ⁻¹' {true}) =
-          {fun _ : Fin (ccLen n) => false} := by
-        ext v
-        simp only [Set.mem_preimage, Set.mem_singleton_iff, decide_eq_true_eq]
-        exact ⟨fun h => funext fun i => by simpa using congrArg (fun l : List Bool => l[i.val]?) h,
-          fun h => by simp [h]⟩
-      change (PMF.uniformOfFintype (BitString (ccLen n))).toOuterMeasure _ = _
-      dsimp only [Function.comp_def]
-      rw [hpre, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply,
-        Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+    · have hccEq :
+          (BitString.uniformList (ccLen n)).map
+            (fun randCC => decide (randCC = List.replicate randCC.length false)) =
+          (BitString.uniformList (ccLen n)).map
+            (fun randCC => decide (randCC = List.replicate (ccLen n) false)) := by
+        refine PMF.map_congr_on_support _ _ _ fun randCC hmem => ?_
+        rw [BitString.length_of_mem_support_uniformList hmem]
+      simp only [pmf_norm]
+      rw [show ((PMF.uniformOfFintype (ZMod (F.order (desc n)))).bind fun _ =>
+          (BitString.uniformList (ccLen n)).bind fun randCC =>
+            PMF.pure (decide (randCC = List.replicate randCC.length false))) =
+          (BitString.uniformList (ccLen n)).map
+            fun randCC => decide (randCC = List.replicate randCC.length false) from
+        PMF.bind_const _ _]
+      rw [hccEq, Probability.PMF.map_decide_eq_apply_true, BitString.uniformList_apply]
+      simp only [List.length_replicate, ↓reduceIte]
       push_cast
       rfl
+  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq, hideal]
 
-/-- Concrete `WithinDistinguisherControl` refutation under a zero-chain-code / degenerate PRF. -/
-theorem not_hdRealChildren_controlWithin_zeroChainCode (F : PrimeOrderGroupFamily)
-    (desc : ℕ → F.Desc) (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
-    (family : List Bool → List Bool → List Bool)
-    (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n))
-    (hcc : ComputableInPolyTime ccLen encUnary encUnary)
-    {ε : ℕ → ControlProfile → ℝ≥0} {n : ℕ} (hℓ : 1 ≤ ℓ n)
-    (hzero : ∀ key query, key.length = n →
-      (family key query).drop (tweakLen n) = List.replicate (ccLen n) false)
-    (hε : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
-      ε n B < 1 - ((2 : ℝ≥0) ^ ccLen n)⁻¹) :
-    ¬ Game.IndistinguishableWithin
-        (fun A m => distinguishingGame
-          (hdRealChildren F desc bound tweakLen idxLen ℓ family indices m) (A m))
-        (fun A m => distinguishingGame (hdIdealChildren F desc ccLen ℓ m) (A m))
-        WithinDistinguisherControl ε := by
-  obtain ⟨B₀, hB₀, hw⟩ := exists_withinControlProfile_of_isPPTOn (isPPT_hdZeroChainCodeDist hcc)
-  intro hsec
-  exact absurd
-    ((advantage_hdZeroChainCodeDist_eq F desc bound tweakLen ccLen idxLen ℓ family indices n hℓ
-      hzero).symm.trans_le (hsec n B₀ (hdZeroChainCodeDist ccLen) (hw n)))
-    (not_le.mpr (hε B₀ hB₀))
+/-- Concrete `WithinDistinguisherControl` refutation under a zero-chain-code / degenerate PRF: a
+single hoisted `ControlProfile` `B` refutes any bound `< 1 - ((2 : ℝ≥0) ^ ccLen n)⁻¹` without
+requiring computability of `ccLen`. -/
+theorem not_hdRealChildren_controlWithin_zeroChainCode :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc) (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
+        (family : List Bool → List Bool → List Bool)
+        (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n))
+        {ε : ℕ → ControlProfile → ℝ≥0} {n : ℕ},
+        1 ≤ ℓ n →
+        (∀ key query, key.length = n →
+          (family key query).drop (tweakLen n) = List.replicate (ccLen n) false) →
+        ε n B < 1 - ((2 : ℝ≥0) ^ ccLen n)⁻¹ →
+        ¬ Game.IndistinguishableWithin
+            (fun A m => distinguishingGame
+              (hdRealChildren F desc bound tweakLen idxLen ℓ family indices m) (A m))
+            (fun A m => distinguishingGame (hdIdealChildren F desc ccLen ℓ m) (A m))
+            WithinDistinguisherControl ε := by
+  obtain ⟨B₀, hB₀, hw⟩ := exists_withinControlProfile_of_isPPTOn isPPT_hdZeroChainCodeDist
+  exact ⟨B₀, hB₀, fun F desc bound tweakLen ccLen idxLen ℓ family indices ε n hℓ hzero hε =>
+    Game.IndistinguishableWithin.not_of_lt n B₀ hdZeroChainCodeDist (hw n)
+      (hε.trans_eq (advantage_hdZeroChainCodeDist_eq F desc bound tweakLen ccLen idxLen ℓ family
+        indices n hℓ hzero).symm)⟩
 
 /-- Asymptotic `ComputationallyIndistinguishable` refutation under zero-chain-code / degenerate
-PRF outputs whenever `1 ≤ ℓ n` and `1 ≤ ccLen n` hold frequently. -/
+PRF outputs whenever `1 ≤ ℓ n`, `1 ≤ ccLen n`, and all `n`-bit-key outputs have zero chain codes
+frequently. -/
 theorem not_hdRealChildren_indistinguishable_zeroChainCode (F : PrimeOrderGroupFamily)
     (desc : ℕ → F.Desc) (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
     (family : List Bool → List Bool → List Bool)
     (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n))
-    (hcc : ComputableInPolyTime ccLen encUnary encUnary)
-    (hzero : ∀ n key query, key.length = n →
-      (family key query).drop (tweakLen n) = List.replicate (ccLen n) false)
-    (hfreq : ∃ᶠ n in Filter.atTop, 1 ≤ ℓ n ∧ 1 ≤ ccLen n) :
+    (hfreq : ∃ᶠ n in Filter.atTop, 1 ≤ ℓ n ∧ 1 ≤ ccLen n ∧
+      ∀ key query, key.length = n →
+        (family key query).drop (tweakLen n) = List.replicate (ccLen n) false) :
     ¬ ComputationallyIndistinguishable
         (hdRealChildren F desc bound tweakLen idxLen ℓ family indices)
         (hdIdealChildren F desc ccLen ℓ) := by
   intro hsec
-  have hneg := hsec (hdZeroChainCodeDist ccLen) (isPPT_hdZeroChainCodeDist hcc)
+  have hneg := hsec hdZeroChainCodeDist isPPT_hdZeroChainCodeDist
   refine not_negligible_of_frequently_ge (by norm_num : (1 / 2 : ℝ≥0) ≠ 0) ?_ hneg
-  refine hfreq.mono fun n ⟨hℓ, hccPos⟩ => ?_
+  refine hfreq.mono fun n ⟨hℓ, hccPos, hzero⟩ => ?_
   rw [advantage_hdZeroChainCodeDist_eq F desc bound tweakLen ccLen idxLen ℓ family indices n hℓ
-    (hzero n)]
-  have h2pow : (2 : ℝ≥0) ≤ 2 ^ ccLen n := by
+    hzero]
+  exact one_half_le_one_sub_inv_of_two_le (by
     calc (2 : ℝ≥0) = 2 ^ 1 := (pow_one 2).symm
-      _ ≤ 2 ^ ccLen n := pow_le_pow_right₀ (by norm_num) hccPos
-  have hinv : ((2 : ℝ≥0) ^ ccLen n)⁻¹ ≤ 1 / 2 := by
-    simpa only [one_div] using inv_anti₀ (by norm_num) h2pow
-  exact le_tsub_of_add_le_left
-    ((add_le_add_left hinv (1 / 2)).trans_eq (by norm_num : (1 / 2 : ℝ≥0) + 1 / 2 = 1))
+      _ ≤ 2 ^ ccLen n := pow_le_pow_right₀ (by norm_num) hccPos)
 
 /-- Explicit PPT distinguisher checking whether the first child public key equals the parent
 public key (`s.children[0].pkWord = s.parentPk`). Breaks `tweakLen n = 0` for **every** PRF
@@ -949,16 +651,20 @@ theorem advantage_hdTweakLenZeroDist_eq (F : PrimeOrderGroupFamily) (desc : ℕ 
         (hdTweakLenZeroDist n))
       (distinguishingGame (hdIdealChildren F desc ccLen ℓ n) (hdTweakLenZeroDist n)) =
       1 - (F.order (desc n) : ℝ≥0)⁻¹ := by
-  have : NeZero (F.order (desc n)) := ⟨(F.prime_order (desc n)).ne_zero⟩
-  refine advantage_pure_true_ideal_prob ?_ ?_
-    (inv_le_one_of_one_le₀ (by exact_mod_cast (F.prime_order (desc n)).one_lt.le))
-  · refine distinguishingGame_hdRealChildren_pure_true F desc bound tweakLen idxLen ℓ family
+  have hreal : distinguishingGame
+      (hdRealChildren F desc bound tweakLen idxLen ℓ family indices n)
+      (hdTweakLenZeroDist n) = PMF.pure true := by
+    refine distinguishingGame_hdRealChildren_pure_true F desc bound tweakLen idxLen ℓ family
       indices n (hdTweakLenZeroDist n) fun skNat _ _ => ?_
     simp only [hdTweakLenZeroDist, decHDMultiChildSample.decode_enc, List.length_ofFn,
       headD_ofFn_pos _ hℓ, ckdPub, hdPRFTweak, htweak, List.take_zero, ProbComp.eval_pure]
     exact congrArg PMF.pure (decide_eq_true
       ⟨lt_of_lt_of_le Nat.zero_lt_one hℓ, by simp [Cslib.BitString.binaryValue]⟩)
-  · refine distinguishingGame_hdIdealChildren_head_eq F desc ccLen ℓ n hℓ (hdTweakLenZeroDist n)
+  have hideal : Game.succProbability
+      (distinguishingGame (hdIdealChildren F desc ccLen ℓ n) (hdTweakLenZeroDist n)) =
+      (F.order (desc n) : ℝ≥0)⁻¹ := by
+    refine distinguishingGame_hdIdealChildren_head_succProbability F desc ccLen ℓ n hℓ
+      (hdTweakLenZeroDist n)
       (fun skNat c => PMF.pure (decide (c.pkWord =
         F.encode (desc n) ((skNat : ZMod (F.order (desc n))) • F.generator (desc n)))))
       ((F.order (desc n) : ℝ≥0)⁻¹ : ℝ≥0) (fun skNat children => ?_) (fun skNat => ?_)
@@ -983,27 +689,27 @@ theorem advantage_hdTweakLenZeroDist_eq (F : PrimeOrderGroupFamily) (desc : ℕ 
       rw [PMF.bind_bind, hdrop, PMF.bind_pure_decide_eq_apply_true', PMF.uniformOfFintype_apply,
         ZMod.card, ENNReal.coe_inv (Nat.cast_ne_zero.mpr (F.prime_order (desc n)).ne_zero),
         ENNReal.coe_natCast]
+  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq, hideal]
 
-/-- Concrete `WithinDistinguisherControl` refutation when `tweakLen n = 0` for any PRF `family`.
--/
-theorem not_hdRealChildren_controlWithin_tweakLenZero (F : PrimeOrderGroupFamily)
-    (desc : ℕ → F.Desc) (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
-    (family : List Bool → List Bool → List Bool)
-    (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n))
-    {ε : ℕ → ControlProfile → ℝ≥0} {n : ℕ} (htweak : tweakLen n = 0) (hℓ : 1 ≤ ℓ n)
-    (hε : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
-      ε n B < 1 - (F.order (desc n) : ℝ≥0)⁻¹) :
-    ¬ Game.IndistinguishableWithin
-        (fun A m => distinguishingGame
-          (hdRealChildren F desc bound tweakLen idxLen ℓ family indices m) (A m))
-        (fun A m => distinguishingGame (hdIdealChildren F desc ccLen ℓ m) (A m))
-        WithinDistinguisherControl ε := by
+/-- Concrete `WithinDistinguisherControl` refutation when `tweakLen n = 0` for any PRF `family`:
+a single hoisted `ControlProfile` `B` refutes any bound `< 1 - (F.order (desc n) : ℝ≥0)⁻¹`. -/
+theorem not_hdRealChildren_controlWithin_tweakLenZero :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc) (bound tweakLen ccLen idxLen ℓ : ℕ → ℕ)
+        (family : List Bool → List Bool → List Bool)
+        (indices : ∀ n, Fin (ℓ n) ↪ BitString (idxLen n))
+        {ε : ℕ → ControlProfile → ℝ≥0} {n : ℕ},
+        tweakLen n = 0 → 1 ≤ ℓ n → ε n B < 1 - (F.order (desc n) : ℝ≥0)⁻¹ →
+        ¬ Game.IndistinguishableWithin
+            (fun A m => distinguishingGame
+              (hdRealChildren F desc bound tweakLen idxLen ℓ family indices m) (A m))
+            (fun A m => distinguishingGame (hdIdealChildren F desc ccLen ℓ m) (A m))
+            WithinDistinguisherControl ε := by
   obtain ⟨B₀, hB₀, hw⟩ := exists_withinControlProfile_of_isPPTOn isPPT_hdTweakLenZeroDist
-  intro hsec
-  exact absurd
-    ((advantage_hdTweakLenZeroDist_eq F desc bound tweakLen ccLen idxLen ℓ family indices n
-      htweak hℓ).symm.trans_le (hsec n B₀ hdTweakLenZeroDist (hw n)))
-    (not_le.mpr (hε B₀ hB₀))
+  exact ⟨B₀, hB₀, fun F desc bound tweakLen ccLen idxLen ℓ family indices ε n htweak hℓ hε =>
+    Game.IndistinguishableWithin.not_of_lt n B₀ hdTweakLenZeroDist (hw n)
+      (hε.trans_eq (advantage_hdTweakLenZeroDist_eq F desc bound tweakLen ccLen idxLen ℓ family
+        indices n htweak hℓ).symm)⟩
 
 /-- Asymptotic `ComputationallyIndistinguishable` refutation when `tweakLen n = 0` and `1 ≤ ℓ n`
 hold frequently, valid for **every** PRF `family`. -/
@@ -1021,12 +727,7 @@ theorem not_hdRealChildren_indistinguishable_tweakLenZero (F : PrimeOrderGroupFa
   refine hfreq.mono fun n ⟨htweak, hℓ⟩ => ?_
   rw [advantage_hdTweakLenZeroDist_eq F desc bound tweakLen ccLen idxLen ℓ family indices n
     htweak hℓ]
-  have hord : (2 : ℝ≥0) ≤ F.order (desc n) := by
-    exact_mod_cast (F.prime_order (desc n)).two_le
-  have hinv : (F.order (desc n) : ℝ≥0)⁻¹ ≤ 1 / 2 := by
-    simpa only [one_div] using inv_anti₀ (by norm_num) hord
-  exact le_tsub_of_add_le_left
-    ((add_le_add_left hinv (1 / 2)).trans_eq (by norm_num : (1 / 2 : ℝ≥0) + 1 / 2 = 1))
+  exact one_half_le_one_sub_inv_of_two_le (by exact_mod_cast (F.prime_order (desc n)).two_le)
 
 end WordSeparations
 
