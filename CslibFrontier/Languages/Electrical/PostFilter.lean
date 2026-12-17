@@ -159,7 +159,7 @@ theorem norm_le_of_dividerOk {Z Y : ImmittanceBounds} {cr ci γ : ℚ}
   have mem {x y v : ℚ} (hv : v = x ∨ v = y) : v ∈ [x, y] := by
     rcases hv with rfl | rfl <;> simp
   simp only [List.all_eq_true, decide_eq_true_eq] at h
-  refine IsMultiaffine.le_of_rat_corners (isMultiaffine_dividerProj cr ci γ) (lo := ![a, c, e, g])
+  refine Cslib.ForMathlib.IsMultiaffine.le_of_rat_corners (isMultiaffine_dividerProj cr ci γ) (lo := ![a, c, e, g])
     (hi := ![b, d, f, h']) (u := ![z.re, z.im, y.re, y.im])
     (fun i => by fin_cases i <;> simp [hzr.1, hzr.2, hzx.1, hzx.2, hyr.1, hyr.2, hyi.1, hyi.2])
     fun v hv => ?_

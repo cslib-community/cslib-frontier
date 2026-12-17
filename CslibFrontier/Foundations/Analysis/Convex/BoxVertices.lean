@@ -44,7 +44,7 @@ a lower bound at every corner is a lower bound on the box (`IsMultiaffine.le_of_
 * `mem_convexHull_image_of_update_affine`: the box lies in the hull of the vertex images.
 * `IsMultiaffine.exists_corner_ge`, `IsMultiaffine.le_of_forall_corner`: extrema of a
   multiaffine function on a box are attained at corners.
-* `IsMultiaffine.le_of_rat_corners`: the same for a box with rational edges, checked at the
+* `Cslib.ForMathlib.IsMultiaffine.le_of_rat_corners`: the same for a box with rational edges, checked at the
   rational corners.
 -/
 
@@ -178,7 +178,7 @@ theorem IsMultiaffine.le_of_forall_corner {α : Type*} [Finite α] [DecidableEq 
 
 /-- A multiaffine function on a box with rational edges is at least `c` if it is at least `c` at
 every rational corner (`IsMultiaffine.le_of_forall_corner`). -/
-theorem IsMultiaffine.le_of_rat_corners {n : ℕ} {P : (Fin n → ℝ) → ℝ} (hP : IsMultiaffine P)
+theorem Cslib.ForMathlib.IsMultiaffine.le_of_rat_corners {n : ℕ} {P : (Fin n → ℝ) → ℝ} (hP : IsMultiaffine P)
     {lo hi : Fin n → ℚ} {u : Fin n → ℝ} (hu : ∀ i, (lo i : ℝ) ≤ u i ∧ u i ≤ hi i) {c : ℝ}
     (hc : ∀ v : Fin n → ℚ, (∀ i, v i = lo i ∨ v i = hi i) → c ≤ P fun i => (v i : ℝ)) :
     c ≤ P u :=
