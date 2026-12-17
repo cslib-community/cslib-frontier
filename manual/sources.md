@@ -1966,6 +1966,14 @@ Andrej Bogdanov, Kenji Obata and Luca Trevisan.
 *Proceedings of the 43rd Annual IEEE Symposium on Foundations of Computer Science (FOCS)*, 93–102, 2002 (bibliography key `BogdanovObataTrevisan2002`). https://doi.org/10.1109/SFCS.2002.1181886 . Bibliographic metadata checked via DOI and secondary records; the proceedings full text was not inspected firsthand, so only paper-level citations are used.
 Cited at paper level in [BogdanovObataTrevisan.lean](../CslibFrontier/Computability/PropertyTesting/BoundedDegree/BogdanovObataTrevisan.lean) for bounded-degree `3-LIN₂` and `3-CNF` adaptive two-sided property-testing lower bounds.
 
+<a id="bombierigubler2006"></a>
+## bombierigubler2006
+
+Enrico Bombieri and Walter Gubler.
+*Heights in Diophantine Geometry*.
+New Mathematical Monographs, vol. 4, Cambridge University Press, 2006 (bibliography key `BombieriGubler2006`). https://doi.org/10.1017/CBO9780511542879 . Bibliographic metadata verified via search records on 2026-12-17 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [WeilHeightAndMahlerMeasure.lean](../CslibFrontier/Foundations/AlgebraicGeometry/WeilHeightAndMahlerMeasure.lean).
+
 <a id="bonehboyen2004"></a>
 ## bonehboyen2004
 
@@ -2561,7 +2569,7 @@ Cited in [OrdinalRankSort.lean](../CslibFrontier/Algorithms/Sorting/NonDominated
 James E. Burns and Nancy A. Lynch.
 "Bounds on Shared Memory for Mutual Exclusion."
 *Information and Computation* 107(2), 171–184, December 1993. https://doi.org/10.1006/inco.1993.1065 ; author-hosted copy: https://groups.csail.mit.edu/tds/papers/Lynch/ic93.pdf . Checked against that copy on 2026-11-22 UTC (SHA-256 `fdcaaa7c282e9c3c35b6dc3b581df152fab321c46448d872a9721f46285bbe11`, 14 pages, printed pp. 171–184): §2 "Read/Write Systems" (pp. 172–174: `S = (P, V, q₀, φ)` with remainder, trying, critical, and exit regions `Rᵢ, Tᵢ, Cᵢ, Eᵢ`, single-variable reads and blind writes, and fair histories stepping every process outside `Rᵢ` infinitely often), §3 "Mutual Exclusion with Global Progress" (pp. 174–175: mutual exclusion and global progress as a region change in every nonnull fair history), and §5 "The Lower Bound" (pp. 177–183: Theorem 5.1 on p. 177 stating `|V| ≥ |P|` for `|P| ≥ 2`, "looks like" Definition 5.1 and indistinguishability Lemma 5.2 on p. 177, obliterated/hidden Definitions 5.2–5.3 and Lemma 5.3 on pp. 178–179, "covered" Definition 5.4 on p. 179, covering-write Lemma 5.4 on p. 180, and nullification Definition 5.5 and Lemma 5.5 on pp. 180–183).
-Cited for `not_deadlockFreeMutex_of_single_register` in `CslibFrontier/Computability/Distributed/MutualExclusion/FilterLock.lean`, an intermediate 1-register base step (`2 ≤ Fintype.card P`, `Fintype.card Reg ≤ 1`) toward Theorem 5.1 (#7296) that uses one poised blind write to erase another process's writes (specializing Lemmas 5.2 and 5.4) under `MutexProtocol.DeadlockFree` (which asks for some process to reach `.cs` from an initially trying state under `WeakFair` — scheduling `.trying` and `.exit` — and `CSEventuallyExits`, whereas Burns–Lynch asks for a region change in each nonnull fair history).
+Cited for `not_deadlockFreeMutex_of_single_register` in `CslibFrontier/Computability/Distributed/MutualExclusion/SingleRegisterImpossibility.lean`, an intermediate 1-register base step (`2 ≤ Fintype.card P`, `Fintype.card Reg ≤ 1`) toward Theorem 5.1 (#7296) that uses one poised blind write to erase another process's writes (specializing Lemmas 5.2 and 5.4) under `MutexProtocol.EntryProgress` (which asks for some process to reach `.cs` from an initially trying state under `WeakFair` — scheduling `.trying` and `.exit` — and `CSEventuallyExits`, whereas Burns–Lynch asks for a region change in each nonnull fair history).
 
 <a id="burrissankappanavar1981"></a>
 ## burrissankappanavar1981
@@ -3538,6 +3546,14 @@ Mayur Datar, Nicole Immorlica, Piotr Indyk and Vahab S. Mirrokni.
 “Locality-sensitive hashing scheme based on p-stable distributions.”
 *Proceedings of the Twentieth Annual Symposium on Computational Geometry (SoCG 2004)*, ACM, 253–262, 2004. https://doi.org/10.1145/997817.997857 . Bibliographic metadata checked against DBLP search results; the full text was not inspected (attempted archive links returned HTTP 404), so section and theorem locators remain unverified.
 
+<a id="davenport2000"></a>
+## davenport2000
+
+Harold Davenport.
+*Multiplicative Number Theory*. 3rd edition, revised by Hugh L. Montgomery, Graduate Texts in Mathematics 74, Springer, 2000, ISBN 978-0-387-95097-6 (bibliography key `Davenport2000`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
+Cited in [Multiplicative.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Multiplicative.lean) and [LargeSieve.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve.lean) for Dirichlet character orthogonality, primitive Gauss sums, and the multiplicative large sieve, and in [PolyaVinogradov.lean](../CslibFrontier/Foundations/NumberTheory/PolyaVinogradov.lean) as supporting topic-level background for discrete Fourier and conductor-reduction character-sum bounds (tracked under `#17957`).
+
 <a id="dawargradelkullmannpago2025"></a>
 ## dawargradelkullmannpago2025
 
@@ -3603,7 +3619,7 @@ Cited in [Krawtchouk.lean](../CslibFrontier/Foundations/Data/Code/Krawtchouk.lea
 P. Delsarte, J. M. Goethals, and J. J. Seidel.
 "Spherical Codes and Designs."
 *Geometriae Dedicata* 6(3), 363–388, 1977 (bibliography key `DelsarteGoethalsSeidel1977`). https://doi.org/10.1007/BF03187604 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
-Cited in [SphericalDesign.lean](../CslibFrontier/Foundations/Geometry/Euclidean/SphericalDesign.lean), [RademacherShellAveraging.lean](../CslibFrontier/Foundations/Geometry/Euclidean/RademacherShellAveraging.lean), and [ClassicalSphericalDesigns.lean](../CslibFrontier/Foundations/Analysis/Lattice/ClassicalSphericalDesigns.lean) for the harmonic-polynomial definition and zonal-moment characterization of spherical `t`-designs.
+Cited in [SphericalDesign.lean](../CslibFrontier/Foundations/Geometry/Euclidean/SphericalDesign.lean), [RademacherShellAveraging.lean](../CslibFrontier/Foundations/Geometry/Euclidean/RademacherShellAveraging.lean), and [ClassicalSphericalDesigns.lean](../CslibFrontier/Foundations/Analysis/Lattice/ClassicalSphericalDesigns.lean) for the harmonic-polynomial definition and zonal-moment characterization of spherical `t`-designs, and in [TupleShellAveraging.lean](../CslibFrontier/Foundations/Geometry/Euclidean/TupleShellAveraging.lean) for general spherical `t`-design background.
 
 <a id="demaineharmoniaconokanepatrascu2009"></a>
 ## demaineharmoniaconokanepatrascu2009
@@ -4656,6 +4672,15 @@ William Fulton.
 London Mathematical Society Student Texts, vol. 35, Cambridge University Press, 1997 (bibliography key `Fulton1997`). https://doi.org/10.1017/CBO9780511626241 . Bibliographic metadata verified via search records on 2026-12-16 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
 Cited at topic level in [WeylDimension.lean](../CslibFrontier/Foundations/Combinatorics/SymmetricFunctions/WeylDimension.lean).
 
+<a id="fulton1998"></a>
+## fulton1998
+
+William Fulton.
+*Intersection Theory* (2nd ed.).
+*Ergebnisse der Mathematik und ihrer Grenzgebiete*, 3.
+Folge, vol. 2, Springer, 1998 (bibliography key `Fulton1998`). https://doi.org/10.1007/978-1-4612-1700-8 . Bibliographic metadata verified via search records on 2026-12-17 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [ChernSegreClasses.lean](../CslibFrontier/Foundations/AlgebraicGeometry/ChernSegreClasses.lean) (downstream registration tracked in [#17922](https://github.com/cslib-community/cslib-frontier/issues/17922)).
+
 <a id="furstenberg1967"></a>
 ## furstenberg1967
 
@@ -5633,7 +5658,7 @@ EPTCS 449 (LSFA 2026), pp. 141–148, 2026. https://doi.org/10.4204/EPTCS.449.9 
 Maurice Herlihy.
 "Wait-Free Synchronization."
 *ACM Transactions on Programming Languages and Systems* 13(1), 124–149, 1991. https://doi.org/10.1145/114005.102808 . Inspected the author-hosted print PDF https://cs.brown.edu/~mph/Herlihy91/p124-herlihy.pdf (SHA-256 `f2758020dc0c0dd6502d5eb43ccdce313d568095b8eb3eabb9d02959394a221f`; note the PDF running footer misprints `Vol. 11, No. 1`, whereas the journal volume is `13`, `0164-0925/91/0100-0124`) on 2026-11-22 UTC: Figure 1 (p. 126, impossibility and universality hierarchy); §2.2–2.3 (pp. 128–130, concurrent systems, sequential histories, linearizability `<_H ⊆ <_S`, wait-free vs bounded wait-free implementations); §3 (pp. 130–131, consensus consistency/wait-freedom/validity and Definition 1 on p. 130 for consensus number); §3.1 (pp. 131–133, bivalence/univalence/decision steps on p. 131, Theorem 2 on pp. 131–132 & Figures 3–5 on pp. 132–133 proving read/write registers have consensus number `1`); §3.2 (pp. 133–135, Figure 6 on p. 133, Theorem 3 on pp. 133–134 & Figure 7 on p. 134 for 2-process RMW consensus, p. 134 defining "interfering" commuting-or-overwriting RMW families, Theorem 4 on p. 134 proving 3-process impossibility for interfering RMW operations, and Theorem 5 on p. 135 & Figures 8–9 on p. 135 proving `compare&swap` has infinite consensus number); and §4.1 (pp. 143–146, remark on p. 144 noting that omitting the `announce` helping step makes the log-append protocol nonblocking rather than wait-free across unbounded streams, Figure 14 on p. 145, Lemmas 1–5 on pp. 144–146, and Theorem 14 on p. 146).
-Cited by [SharedMemory/Basic.lean](../CslibFrontier/Computability/Distributed/SharedMemory/Basic.lean) (`Protocol.WaitFree` modeled as accessibility of active transitions from every `initConfig`), [SharedMemory/Hierarchy.lean](../CslibFrontier/Computability/Distributed/SharedMemory/Hierarchy.lean) (`1 < 2 < ∞` hierarchy, formalizing the concrete `test&set` instance of Figure 7 while leaving Theorem 3's general arbitrary-nontrivial-RMW lower bound open), and [SharedMemory/Universal.lean](../CslibFrontier/Computability/Distributed/SharedMemory/Universal.lean) (formalizing the finite-invocation-batch `P`, unhelped idealized `ConsensusCell` log-append step under `ValidSlotSchedule`, without §4.1's `announce`/helping array or §4.2's bounded-memory cell reclamation); also cited by [ConcurrentObjects/Progress.lean](../CslibFrontier/Computability/Distributed/ConcurrentObjects/Progress.lean) (`ProgressSystem.IsWaitFree` over infinite multi-operation schedules).
+Cited by [SharedMemory/Basic.lean](../CslibFrontier/Computability/Distributed/SharedMemory/Basic.lean) (`Protocol.GloballyTerminating` modeled as accessibility of active transitions from every `initConfig`), [SharedMemory/Hierarchy.lean](../CslibFrontier/Computability/Distributed/SharedMemory/Hierarchy.lean) (`1 < 2 < ∞` hierarchy, formalizing the concrete `test&set` instance of Figure 7 while leaving Theorem 3's general arbitrary-nontrivial-RMW lower bound open), and [SharedMemory/Universal.lean](../CslibFrontier/Computability/Distributed/SharedMemory/Universal.lean) (formalizing the finite-invocation-batch `P`, unhelped idealized `ConsensusCell` log-append step under `ValidSlotSchedule`, without §4.1's `announce`/helping array or §4.2's bounded-memory cell reclamation); also cited by [ConcurrentObjects/Progress.lean](../CslibFrontier/Computability/Distributed/ConcurrentObjects/Progress.lean) (`ProgressSystem.IsWaitFree` over infinite multi-operation schedules).
 
 <a id="herlihyluchangcomoir2003"></a>
 ## herlihyluchangcomoir2003
@@ -5699,6 +5724,14 @@ Johan Håstad, Russell Impagliazzo, Leonid A. Levin, Michael Luby.
 *SIAM Journal on Computing* 28(4), 1364–1396, 1999. https://doi.org/10.1137/S0097539793244708 . Verified against the 1999 SIAM edition PDF at https://www.cs.bu.edu/fac/lnd/pdf/hill.pdf#page=15 (SHA-256 `bed322a1729a8241791c7031e4aa1294982f95b7cc0d70445674b2c30b2e6eef`): Definitions 2.1 and 2.4 (pp. 1368–1369, statistical distance in the half-`L¹` convention and collision/Rényi entropy), Definition 4.6 (p. 1377, efficient pairwise-independent family with a uniform bit seed), and Section 4.5, Lemma 4.8 (starts on printed p. 1378; proof continues on p. 1379).
 Cited in [MinEntropy/LeftoverHash.lean](../CslibFrontier/Probability/MinEntropy/LeftoverHash.lean) (`IsTwoUniversal.leftover_hash_two_pow`) and [CslibFrontierTests/Probability/LeftoverHash.lean](../CslibFrontierTests/Probability/LeftoverHash.lean) as a comparison of the numerical bound when `m = k - 2e` (positive integer `e`): HILL swaps the two output coordinates and assumes collision entropy and an efficient pairwise-independent family with a uniform bit seed, whereas `leftover_hash_two_pow` is a min-entropy corollary for a two-universal family under the supplied seed distribution (`IsTwoUniversal.leftover_hash` has the collision-probability scope).
 
+<a id="hindrysilverman2000"></a>
+## hindrysilverman2000
+
+Marc Hindry and Joseph H. Silverman.
+*Diophantine Geometry: An Introduction*.
+Graduate Texts in Mathematics, vol. 201, Springer, 2000 (bibliography key `HindrySilverman2000`). https://doi.org/10.1007/978-1-4612-1210-2 . Bibliographic metadata verified via search records on 2026-12-17 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [WeilHeightAndMahlerMeasure.lean](../CslibFrontier/Foundations/AlgebraicGeometry/WeilHeightAndMahlerMeasure.lean).
+
 <a id="hirahara2018"></a>
 ## hirahara2018
 
@@ -5742,6 +5775,15 @@ Page 343 finishes the correctness proof, gives the minimum-trace-cost variant, a
 Juho Hirvonen and Jukka Suomela.
 *Distributed Algorithms 2020*, online textbook, Aalto University, https://jukkasuomela.fi/da2020/da2020.pdf . Checked on 2026-11-22 UTC against the PDF edition dated 9 November 2025 (141 pages, SHA-256 `8ce6b0498c5586d51381fb1c99479e5fc3e695757853278156c1e63b5a016fdf`): Chapter 3 (§3.2–§3.3, printed pp. 39–45, port-numbering `PN` model), Chapter 4 (§4.5, Lemma 4.1, printed p. 69 / PDF p. 79: one-round greedy local-maximum color reduction reducing `c > Δ + 1` colors to `c - 1` colors on graphs of maximum degree `Δ`), and Chapter 7 (§7.1–§7.3, printed pp. 115–121 / PDF pp. 125–131, Definition of covering maps on port-numbered networks with `C_6 -> C_3` and `K_{3,3} -> K_3` examples on printed pp. 115–117, Theorem 7.1 on printed pp. 118–119 proving deterministic `PN` state invariance along covering maps, and cycle/coloring impossibility examples in §7.3 on printed pp. 119–121).
 Cited for [LocalGraph/Basic.lean](../CslibFrontier/Computability/Distributed/LocalGraph/Basic.lean) (`PortNumbering`, `GraphCovering`, `PortCovering`, `PortProtocol.state_eq_of_portCovering`) and [LocalGraph/Coloring.lean](../CslibFrontier/Computability/Distributed/LocalGraph/Coloring.lean) (`greedyStep`, `greedyColorReduction_run`, steps toward [#7505](https://github.com/cslib-community/cslib-frontier/issues/7505)).
+
+<a id="hirzebruch1966"></a>
+## hirzebruch1966
+
+Friedrich Hirzebruch.
+*Topological Methods in Algebraic Geometry* (3rd ed.).
+Grundlehren der mathematischen Wissenschaften, vol. 131, Springer, 1966; ISBN `978-3-540-58663-0` and DOI https://doi.org/10.1007/978-3-642-62018-8 identify the 1995 Springer *Classics in Mathematics* reprint of the 1978 corrected 3rd edition (bibliography key `Hirzebruch1966`).
+Bibliographic metadata verified via search records on 2026-12-17 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [ChernSegreClasses.lean](../CslibFrontier/Foundations/AlgebraicGeometry/ChernSegreClasses.lean) (downstream registration tracked in [#17922](https://github.com/cslib-community/cslib-frontier/issues/17922)).
 
 <a id="hk21"></a>
 ## hk21
@@ -6176,6 +6218,15 @@ Dmitry Itsykson and Dmitry Sokolov.
 DOI: [10.1016/j.apal.2019.102722](https://doi.org/10.1016/j.apal.2019.102722).
 Bibliographic metadata only (`references.bib`); the paywalled journal PDF was not inspected locally in this pass, so internal section and theorem locators remain unverified.
 Referenced as related work in [ResLin.lean](../CslibFrontier/Logics/Propositional/Resolution/ResLin.lean) (not in `sources` of `res-lin-tseitin-and-separations`: Itsykson–Sokolov studies the semantic-weakening $\mathrm{Res}(\oplus)$ system, whereas `ResLin.lean` formalizes syntactic weakening, so its upper bounds hold *a fortiori* there).
+
+<a id="iwanieckowalski2004"></a>
+## iwanieckowalski2004
+
+Henryk Iwaniec and Emmanuel Kowalski.
+*Analytic Number Theory*.
+Colloquium Publications 53, American Mathematical Society, 2004, ISBN 0-8218-3633-1 (bibliography key `IwaniecKowalski2004`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
+Cited in [HilbertInequality.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/HilbertInequality.lean), [Additive.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Additive.lean), [Multiplicative.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Multiplicative.lean), [Arithmetic.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Arithmetic.lean), and [LargeSieve.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve.lean) for Hilbert's inequalities, the additive, multiplicative, and arithmetic large sieve inequalities, and the prime-level large-sieve inequality `|S| * (1 + |P| / 2) ≤ N + Q ^ 2`.
 
 <a id="jainklaucksantha2010"></a>
 ## jainklaucksantha2010
@@ -7347,6 +7398,14 @@ Leslie Lamport, Robert Shostak and Marshall Pease.
 "The Byzantine Generals Problem."
 *ACM Transactions on Programming Languages and Systems* 4(3), 382–401, July 1982. https://doi.org/10.1145/357172.357176 ; author-hosted copy of the typeset article: https://lamport.azurewebsites.net/pubs/byz.pdf . Checked against that copy on 2026-11-08 UTC by worker w169-omt: §1, pp. 383–384 (conditions 1′ and 2 on the values `v(i)`, the interactive consistency conditions IC1 and IC2, and the reduction in which each general sends its value by a solution to the commander problem); §3, pp. 387–388 (the oral-message assumptions A1–A3, the default order RETREAT, the definition of `OM(m)` and of `majority`, and the remark that values are prefixed by the sequence of relaying lieutenants); p. 390 (Lemma 1: `OM(m)` satisfies IC2 with more than `2k + m` generals and at most `k` traitors; Theorem 1: `OM(m)` satisfies IC1 and IC2 with more than `3m` generals and at most `m` traitors); §7, pp. 400–401 (message paths of length up to `m + 1`, and up to `(n − 1)(n − 2)⋯(n − m − 1)` messages).
 
+<a id="lang1983"></a>
+## lang1983
+
+Serge Lang.
+*Fundamentals of Diophantine Geometry*.
+Springer, 1983 (bibliography key `Lang1983`). https://doi.org/10.1007/978-1-4757-1810-2 . Bibliographic metadata verified via search records on 2026-12-17 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [WeilHeightAndMahlerMeasure.lean](../CslibFrontier/Foundations/AlgebraicGeometry/WeilHeightAndMahlerMeasure.lean).
+
 <a id="langemckenzietapp2000"></a>
 ## langemckenzietapp2000
 
@@ -7654,6 +7713,16 @@ Nati Linial and Adi Shraibman.
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
 Cited in [GapHammingCompletions.lean](../CslibFrontier/Computability/Communication/GapHammingCompletions.lean) for `γ₂` and approximate `γ₂^α` factorization norms.
 
+<a id="linnik1941"></a>
+## linnik1941
+
+Yu.
+V. Linnik.
+"The large sieve."
+*Comptes Rendus (Doklady) de l'Académie des Sciences de l'URSS* 30, 292–294, 1941 (bibliography key `Linnik1941`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
+Cited in [Arithmetic.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Arithmetic.lean) and [LargeSieve.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve.lean) for the large sieve method and the prime-level large-sieve inequality `|S| * (1 + |P| / 2) ≤ N + Q ^ 2` for sets without quadratic non-residues modulo primes in `P`.
+
 <a id="liptonyoung1994"></a>
 ## liptonyoung1994
 
@@ -7889,6 +7958,22 @@ I. G. Macdonald.
 "Polynomials associated with finite cell-complexes."
 *Journal of the London Mathematical Society* (2) 4(1), 181–192, 1971 (bibliography key `Macdonald1971`). https://doi.org/10.1112/jlms/s2-4.1.181 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [OrderedFieldTverbergAndZonotopeEhrhart.lean](../CslibFrontier/Foundations/Combinatorics/Convexity/OrderedFieldTverbergAndZonotopeEhrhart.lean).
+
+<a id="macdonald1995"></a>
+## macdonald1995
+
+I. G. Macdonald.
+*Symmetric Functions and Hall Polynomials* (2nd ed.).
+Oxford Mathematical Monographs, Oxford University Press, 1995 (bibliography key `Macdonald1995`). https://doi.org/10.1093/oso/9780198534891.001.0001 . Bibliographic metadata verified via search records on 2026-12-17 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [ChernSegreClasses.lean](../CslibFrontier/Foundations/AlgebraicGeometry/ChernSegreClasses.lean) (downstream registration tracked in [#17922](https://github.com/cslib-community/cslib-frontier/issues/17922)).
+
+<a id="mahler1962"></a>
+## mahler1962
+
+Kurt Mahler.
+"On Some Inequalities for Polynomials in Several Variables."
+*Journal of the London Mathematical Society* s1-37(1), 341–344, 1962 (bibliography key `Mahler1962`). https://doi.org/10.1112/jlms/s1-37.1.341 . Bibliographic metadata verified via search records on 2026-12-17 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [WeilHeightAndMahlerMeasure.lean](../CslibFrontier/Foundations/AlgebraicGeometry/WeilHeightAndMahlerMeasure.lean).
 
 <a id="mahler64"></a>
 ## mahler64
@@ -8449,6 +8534,43 @@ AMW 2018, CEUR Workshop Proceedings 2100, paper 19. https://ceur-ws.org/Vol-2100
 Definition 3 compares distinct predecessor gates, while the Lean conditions compare argument positions, which may read the same gate: `x ∨ x` fails determinism at `x = true` and `x ∧ x` fails decomposability.
 The two agree on circuits whose and- and or-gates have distinct predecessors, which removing repeated arguments achieves.
 The probability computation of Section 2 (PDF p. 4, checked 2026-11-26), a bottom-up pass evaluating and-gates using `×`, or-gates using `+` and not-gates using `1 - x`, is formalized in [DeterministicDecomposableArithmetic.lean](../CslibFrontier/Computability/Circuit/Boolean/DeterministicDecomposableArithmetic.lean): over every commutative ring a d-D with `s` gates has a syntactically multilinear circuit with at most `4s` gates computing the multilinear representative of its function (`Circuit.IsDeterministicDecomposable.exists_syntacticallyMultilinear`).
+
+<a id="montgomery1968"></a>
+## montgomery1968
+
+Hugh L. Montgomery.
+"A note on the large sieve."
+*Journal of the London Mathematical Society* s1-43(1), 93–98, 1968 (bibliography key `Montgomery1968`).
+DOI: [10.1112/jlms/s1-43.1.93](https://doi.org/10.1112/jlms/s1-43.1.93).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
+Cited in [Arithmetic.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Arithmetic.lean) and [LargeSieve.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve.lean) for Montgomery's arithmetic large sieve formulation, harmonic vs. squarefree inverse-totient comparison, and interval prime upper bounds.
+
+<a id="montgomery1994"></a>
+## montgomery1994
+
+Hugh L. Montgomery.
+*Ten Lectures on the Interface Between Analytic Number Theory and Harmonic Analysis*.
+CBMS Regional Conference Series in Mathematics, Vol. 84, American Mathematical Society, 1994 (ISBN 978-0-8218-0737-8; bibliography key `Montgomery1994`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [TuranPowerSum.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum.lean), [PowerSumIdentity.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/PowerSumIdentity.lean), and [FirstMainTheorem.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/FirstMainTheorem.lean).
+
+<a id="montgomeryvaughan1974"></a>
+## montgomeryvaughan1974
+
+H. L. Montgomery and R. C. Vaughan.
+"Hilbert's Inequality."
+*Journal of the London Mathematical Society* s2-8(1), 73–82, 1974 (bibliography key `MontgomeryVaughan1974`).
+DOI: [10.1112/jlms/s2-8.1.73](https://doi.org/10.1112/jlms/s2-8.1.73).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
+Cited in [HilbertInequality.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/HilbertInequality.lean), [Additive.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Additive.lean), [Multiplicative.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Multiplicative.lean), and [LargeSieve.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve.lean) for Hilbert's inequality, the periodic Hilbert inequality, the `N + δ⁻¹` additive large sieve, and the Dirichlet polynomial uniform-spacing mean-value bound.
+
+<a id="montgomeryvaughan2007"></a>
+## montgomeryvaughan2007
+
+Hugh L. Montgomery and Robert C. Vaughan.
+*Multiplicative Number Theory I: Classical Theory*, Cambridge Studies in Advanced Mathematics 97, Cambridge University Press, Cambridge, 2007 (ISBN 978-0-521-84903-6; bibliography key `MontgomeryVaughan2007`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass, so no internal chapter, section, or page locators are asserted.
+Cited by [PolyaVinogradov.lean](../CslibFrontier/Foundations/NumberTheory/PolyaVinogradov.lean) as supporting topic-level background on Dirichlet character-sum bounds (tracked under `#17957`).
 
 <a id="moore05"></a>
 ## moore05
@@ -9921,6 +10043,15 @@ Ira Pohl.
 Cited, following the customary attribution in Knuth §5.3.3 and CLRS §9.1, for the adversary argument showing that `⌈3n/2⌉ - 2` comparisons are necessary and sufficient to find the minimum and maximum of `n` elements.
 The paper is paywalled and was not inspected, so no theorem number is cited.
 
+<a id="polya1918"></a>
+## polya1918
+
+Georg Pólya.
+"Über die Verteilung der quadratischen Reste und Nichtreste."
+*Nachrichten von der Gesellschaft der Wissenschaften zu Göttingen, Mathematisch-Physikalische Klasse*, pp. 21–29, 1918 (bibliography key `Polya1918`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass, so no internal theorem or page locators are asserted.
+Cited by [PolyaVinogradov.lean](../CslibFrontier/Foundations/NumberTheory/PolyaVinogradov.lean) as a topic-level supporting reference for explicit `O(√q log q)` Dirichlet character-sum bounds (intermediate steps tracked under `#17957` pending primary-source verification and `CslibFrontierResults/` registration).
+
 <a id="pomfrit26"></a>
 ## pomfrit26
 
@@ -11104,6 +11235,14 @@ Klaas Sikkel and Anton Nijholt.
 In Grzegorz Rozenberg and Arto Salomaa (eds.), *Handbook of Formal Languages, Volume 2: Linear Modeling: Background and Application*, pp. 61–100, Springer, 1997 (bibliography key `SikkelNijholt1997`). https://doi.org/10.1007/978-3-662-07675-0_2 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
 Cited in [Parsing/Schema.lean](../CslibFrontier/Algorithms/Lean/Parsing/Schema.lean), [Parsing/CYK.lean](../CslibFrontier/Algorithms/Lean/Parsing/CYK.lean), and [Parsing/Earley.lean](../CslibFrontier/Algorithms/Lean/Parsing/Earley.lean) for the parsing-schema framework, the CYK compatibility schema, and the derivation of Earley from CYK via bottom-up Earley and top-down filtering.
 
+<a id="silverman2009"></a>
+## silverman2009
+
+Joseph H. Silverman.
+*The Arithmetic of Elliptic Curves* (2nd ed.).
+Graduate Texts in Mathematics, vol. 106, Springer, 2009 (bibliography key `Silverman2009`). https://doi.org/10.1007/978-0-387-09494-6 . Bibliographic metadata verified via search records on 2026-12-17 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [WeilHeightAndMahlerMeasure.lean](../CslibFrontier/Foundations/AlgebraicGeometry/WeilHeightAndMahlerMeasure.lean).
+
 <a id="simpson05"></a>
 ## simpson05
 
@@ -11472,6 +11611,28 @@ Each vertex draws a joint subset of its predecessors independently of the other 
 The resulting law agrees with that of $R$ in a presampled graph, so $\sigma_{\mathcal M}(S)=n\Pr[S\cap R\ne\varnothing]$.
 The independent cascade specialization uses the same edge trials as [RIS](#borgsbrautbarchayeslucier2016).
 
+[IMM.lean](../CslibFrontier/GameTheory/Network/IMM.lean) proves a step toward Theorem 4 (p. 1545) under the triggering model.
+The expected machine running time remains open.
+[Issue #17903](https://github.com/cslib-community/cslib-frontier/issues/17903) tracks triggering-set sampling, threshold arithmetic and greedy selection on the Word-RAM.
+The analysis on p. 1545 assumes that sampling a triggering set takes time linear in the vertex's in-degree.
+For $n\ge 2$, $1\le k\le n$, $0<\epsilon\le 1$ and $\ell\ge 0$, `TriggeringModel.imm_approx_and_expected_work` gives exactly $k$ seeds and probability at least $1-n^{-\ell}$ of attaining $(1-1/e-\epsilon)$ times the best influence among sets of size at most $k$.
+At $\ell=0$ the probability lower bound is zero.
+The approximation factor is positive exactly when $\epsilon<1-1/e$.
+NodeSelection breaks ties by the first occurrence in a list containing all vertices.
+[The schedule](../CslibFrontier/GameTheory/Network/IMM/Parameters.lean) uses equations (5), (6) and (9) with the multiplicative confidence adjustment of Algorithm 3.
+In Algorithm 2 (p. 1544), we use the real quotient on line 11 and follow the two $\le$ loop guards literally, sampling through $\lfloor\theta\rfloor+1$ and retaining every earlier record, including repetitions.
+[Online sampling](../CslibFrontier/GameTheory/Network/IMM/Online.lean) extends a single independent tape on demand.
+`TriggeringModel.imm_eq_map_run` identifies the joint law of seeds, sample count, probe count and charge with that of `Schedule.run` on a finite tape of independent RR sets.
+[Chen2018IMM, §2.4, p. 5](https://arxiv.org/pdf/1808.09363v3#page=5) explains why a guarantee at a fixed length need not hold conditional on the length chosen from the same samples.
+Our [probability argument](../CslibFrontier/GameTheory/Network/IMM/Approximation.lean) controls all eligible prefixes simultaneously and uses the finite greedy coefficient to handle sample reuse.
+
+The same run satisfies an original bound on [abstract work](../CslibFrontier/GameTheory/Network/IMM/Execution.lean).
+Each RR set $R$ contributes $\sum_{v\in R}\max(1,\deg^-(v))$ once for generation and once per selection using it, including intermediate tests.
+Each selection contributes another $nk$ candidate slots.
+The factor $66050=2\cdot33024+2$ covers generation, selection and candidate slots.
+The per-draw identity `TriggeringModel.cost_rrDraw` accounts for padded predecessor rows.
+The aggregate charge omits input preparation, deduplication, indexing, threshold arithmetic and the implementation of the triggering distributions.
+
 <a id="tao2010"></a>
 ## tao2010
 
@@ -11687,6 +11848,15 @@ The report text was not directly inspected, so no internal page or figure number
 Alexandre B. Tsybakov.
 *Introduction to Nonparametric Estimation*.
 Springer Series in Statistics, Springer, 2009 (ISBN 978-0-387-79051-0). https://doi.org/10.1007/b13794 . Bibliographic metadata checked on 2026-11-10 (full text not inspected); Section 2.4 (`Divergence Measures and Lower Bounds`) is cited for `f`-divergence properties, Hellinger/TV comparisons (with Tsybakov scaling squared Hellinger by `2`, whereas the library normalizes `h ∈ [0, 1]`), `χ²` tensorization, `2 h² ≤ KL ≤ χ²`, and the Ingster/Le Cam mixture second-moment reduction.
+
+<a id="turan1984"></a>
+## turan1984
+
+Pál Turán.
+*On a New Method of Analysis and Its Applications*.
+Pure and Applied Mathematics, John Wiley & Sons, 1984 (ISBN 978-0-471-89255-7; bibliography key `Turan1984`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [TuranPowerSum.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum.lean), [PowerSumIdentity.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/PowerSumIdentity.lean), and [FirstMainTheorem.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/FirstMainTheorem.lean).
 
 <a id="turpincoan1984"></a>
 ## turpincoan1984
@@ -11953,7 +12123,7 @@ Boris Venkov.
 "Réseaux et designs sphériques."
 In Jacques Martinet (ed.), *Réseaux euclidiens, designs sphériques et formes modulaires*, *Monographies de L'Enseignement Mathématique* 37, 10–86, L'Enseignement Mathématique, Geneva, 2001 (ISBN 978-2-940264-02-5; bibliography key `Venkov2001`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
-Cited in [RademacherShellAveraging.lean](../CslibFrontier/Foundations/Geometry/Euclidean/RademacherShellAveraging.lean) and [ClassicalSphericalDesigns.lean](../CslibFrontier/Foundations/Analysis/Lattice/ClassicalSphericalDesigns.lean) for the spherical `t`-design theory of norm shells in `D₄` and `E₈`.
+Cited in [RademacherShellAveraging.lean](../CslibFrontier/Foundations/Geometry/Euclidean/RademacherShellAveraging.lean) and [ClassicalSphericalDesigns.lean](../CslibFrontier/Foundations/Analysis/Lattice/ClassicalSphericalDesigns.lean) for the spherical `t`-design theory of norm shells in `D₄` and `E₈`, and in [TupleShellAveraging.lean](../CslibFrontier/Foundations/Geometry/Euclidean/TupleShellAveraging.lean) for general spherical `t`-design background.
 
 <a id="vetta02"></a>
 ## vetta02
@@ -11962,6 +12132,15 @@ Adrian Vetta.
 "Nash Equilibria in Competitive Societies, with Applications to Facility Location, Traffic Routing and Auctions."
 *43rd Annual IEEE Symposium on Foundations of Computer Science (FOCS 2002)*, 416–425, IEEE, 2002 (bibliography key `Vetta2002`). https://doi.org/10.1109/SFCS.2002.1181966 . Bibliographic metadata from `references.bib` and the Chapter 19 bibliography of [Tardos and Wexler](#tardoswexler07) (p. 513); the full text was not inspected firsthand, so no internal section or theorem locator in this paper is claimed (`unverified` in [Entries/UtilityGame.lean](../CslibFrontierResults/Entries/UtilityGame.lean)).
 Cited via [Tardos and Wexler](#tardoswexler07), §19.4 and §19.5.3 (pp. 502–505, 511), for competitive facility location, valid and basic utility games, and the price-of-anarchy bound of `2` for pure and mixed Nash equilibria in monotone utility games ([UtilityGame/Basic.lean](../CslibFrontier/GameTheory/UtilityGame/Basic.lean), [UtilityGame/CompetitiveFacilityLocation.lean](../CslibFrontier/GameTheory/UtilityGame/CompetitiveFacilityLocation.lean)).
+
+<a id="vinogradov1918"></a>
+## vinogradov1918
+
+I. M. Vinogradov.
+"Sur la distribution des résidus et des non-résidus des puissances."
+*Zhurnal Fiziko-Matematicheskogo Obshchestva pri Permskom Universitete* 1, pp. 94–98, 1918 (bibliography key `Vinogradov1918`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass, so no internal theorem or page locators are asserted.
+Cited by [PolyaVinogradov.lean](../CslibFrontier/Foundations/NumberTheory/PolyaVinogradov.lean) as a topic-level supporting reference for explicit `O(√p log p)` character-sum bounds on prime moduli (intermediate steps tracked under `#17957` pending primary-source verification and `CslibFrontierResults/` registration; journal volume/issue pagination unverified against the original).
 
 <a id="vocking07"></a>
 ## vocking07
