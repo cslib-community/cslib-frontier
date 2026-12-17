@@ -109,8 +109,10 @@ gate pair where the first ends, pass `gatesCheck` together if they pass it apart
 theorem gatesCheck_append {n s : ℕ} : ∀ {k k' : ℕ} {l₁ l₂ : List (Op × List ℕ)},
     gatesCheck n s k l₁ = true → gatesCheck n s k' l₂ = true → 2 * k' = 2 * k + l₁.length →
       gatesCheck n s k (l₁ ++ l₂) = true
-  | _, _, [], _, _, h₂, hk => by simp only [List.length_nil] at hk; rwa [List.nil_append,
-      show _ = _ from Nat.eq_of_mul_eq_mul_left (by norm_num) hk.symm]
+  | k, k', [], _, _, h₂, hk => by
+    simp only [List.length_nil] at hk
+    obtain rfl : k' = k := by omega
+    exact h₂
   | _, _, [_], _, h₁, _, _ => by simp [gatesCheck] at h₁
   | k, k', g :: g' :: l, l₂, h₁, h₂, hk => by
     simp only [gatesCheck, Bool.and_eq_true, List.cons_append] at h₁ ⊢
@@ -158,8 +160,9 @@ private theorem rails_canonical (N : Netlist) (n : ℕ) :
       show 2 * (n + 1) = 2 * n + 1 + 1 by ring, List.range_succ, List.range_succ]
     simp
 
-private theorem isRailPair_canonical (N : Netlist) (n a b : ℕ) :
-    (⟨N, canonicalPairs n⟩ : DualRailNetlist).isRailPair a b = canonicalRailPair n a b := by
+private theorem isRailPair_canonical (N : Netlist) (n : ℕ) :
+    (⟨N, canonicalPairs n⟩ : DualRailNetlist).isRailPair = canonicalRailPair n := by
+  funext a b
   rw [Bool.eq_iff_iff]
   simp only [DualRailNetlist.isRailPair, canonicalPairs, Bool.or_eq_true, List.contains_iff_mem,
     List.mem_map, List.mem_range, RailPair.mk.injEq, canonicalRailPair, Bool.and_eq_true,
@@ -170,79 +173,46 @@ private theorem isRailPair_canonical (N : Netlist) (n a b : ℕ) :
     · exact .inl ⟨a / 2, by omega, by omega, by omega⟩
     · exact .inr ⟨b / 2, by omega, by omega, by omega⟩
 
-private theorem pairOf_canonical (N : Netlist) (n a : ℕ) :
-    (⟨N, canonicalPairs n⟩ : DualRailNetlist).pairOf a = canonicalPairOf n a := by
-  simp only [DualRailNetlist.pairOf]
-  induction n with
-  | zero => simp [canonicalPairs, canonicalPairOf]
-  | succ n ih =>
-    rw [canonicalPairs, List.range_succ, List.map_append, List.find?_append, ← canonicalPairs, ih]
-    simp only [canonicalPairOf, List.map_cons, List.map_nil]
-    split_ifs with h1 h2 h2
-    · rfl
-    · omega
-    · simp only [Option.none_or, List.find?_cons, List.find?_nil]
-      rcases Bool.eq_false_or_eq_true (2 * n == a || 2 * n + 1 == a) with h3 | h3 <;>
-        simp only [h3] <;> simp only [Bool.or_eq_true, beq_iff_eq, Bool.or_eq_false_iff,
-          beq_eq_false_iff_ne, ne_eq] at h3
-      · congr 2 <;> omega
-      · omega
-    · simp only [Option.none_or, List.find?_cons, List.find?_nil]
-      rcases Bool.eq_false_or_eq_true (2 * n == a || 2 * n + 1 == a) with h3 | h3 <;>
-        simp only [h3]
-      simp only [Bool.or_eq_true, beq_iff_eq] at h3
-      omega
-
-/-- A netlist that passes the check is well formed and positive. -/
-private theorem Netlist.wellFormed_isPositive_of_wddlCheck {N : Netlist} (h : N.wddlCheck = true) :
-    N.WellFormed = true ∧ N.isPositive = true := by
-  simp only [wddlCheck, Bool.and_eq_true, beq_iff_eq] at h
-  obtain ⟨⟨⟨-, hnext⟩, -⟩, hgates⟩ := h
-  obtain ⟨hgl, hg⟩ := gatesCheck_spec 0 N.gates hgates
-  -- every gate passes `gateOK` at its own signal
-  have hok (j : ℕ) (hj : j < N.gates.length) :
-      gateOK (N.inputs + N.regs + j) N.gates[j] = true := by
-    rcases Nat.even_or_odd' j with ⟨i, rfl | rfl⟩
-    · simpa using (hg i (by omega)).1
-    · simpa [Nat.add_assoc] using (hg i (by omega)).2.1
-  have hwf : N.WellFormed = true := by
-    simp only [WellFormed, Circuits.codeCheck, Bool.and_eq_true, List.all_eq_true]
-    refine ⟨fun ⟨⟨op, args⟩, j⟩ hm => ?_, List.all_eq_true.1 hnext⟩
-    obtain ⟨hj, hgj⟩ := List.getElem?_eq_some_iff.1 (List.mem_zipIdx_iff_getElem?.1 hm)
-    have := hok j hj
-    rw [hgj] at this
-    simp only [gateOK, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at this
-    simpa using this.1
-  have hpos : N.isPositive = true := by
-    simp only [isPositive, List.all_eq_true]
-    intro g hm
-    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
-    have := hok j hj
-    simp only [gateOK, Bool.and_eq_true] at this
-    exact this.2
-  exact ⟨hwf, hpos⟩
+private theorem pairOf_canonical (N : Netlist) (n : ℕ) :
+    (⟨N, canonicalPairs n⟩ : DualRailNetlist).pairOf = canonicalPairOf n := by
+  funext a
+  simp only [DualRailNetlist.pairOf, canonicalPairs, canonicalPairOf]
+  split_ifs with h
+  · rw [List.find?_eq_some_iff_getElem]
+    exact ⟨by simp; omega, a / 2, by simp [h], by simp, fun j hj => by simp; omega⟩
+  · rw [List.find?_eq_none]
+    simp only [List.mem_map, List.mem_range, Bool.or_eq_true, beq_iff_eq, not_or,
+      forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
+    intro k hk
+    omega
 
 /-- **The WDDL check is sound**: if it accepts a netlist, the netlist with its canonical pairs is
 a WDDL netlist. -/
 theorem Netlist.isWDDL_of_wddlCheck {N : Netlist} (h : N.wddlCheck = true) :
     N.canonicalDualRail.isWDDL = true := by
-  obtain ⟨hwf, hpos⟩ := Netlist.wellFormed_isPositive_of_wddlCheck h
-  simp only [wddlCheck, Bool.and_eq_true, beq_iff_eq] at h
+  simp only [wddlCheck, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
   obtain ⟨⟨⟨hin, hnext⟩, hregs⟩, hgates⟩ := h
   obtain ⟨hrl, hr⟩ := allPairs_spec N.next hregs
   obtain ⟨hgl, hg⟩ := gatesCheck_spec 0 N.gates hgates
   have hs : N.signalCount = N.inputs + N.next.length + N.gates.length := rfl
   have hreg : N.regs = N.next.length := rfl
-  have hrails := rails_canonical N (N.signalCount / 2)
-  simp only [canonicalDualRail, DualRailNetlist.isWDDL, hwf, hpos, Bool.true_and,
-    Bool.and_eq_true, List.all_eq_true]
-  refine ⟨⟨⟨by simp only [hrails, List.nodup_range, decide_true], fun w hw => ?_⟩,
-    fun w hw => ?_⟩, fun p hp => ?_⟩
-  · simp only [hrails, List.mem_range] at hw
-    exact decide_eq_true (by omega)
-  · simp only [hrails, List.contains_iff_mem, List.mem_range]
-    rw [List.mem_range] at hw
-    omega
+  have hok {j : ℕ} (hj : j < N.gates.length) :
+      gateOK (N.inputs + N.regs + j) N.gates[j] = true := by
+    rcases Nat.even_or_odd' j with ⟨i, rfl | rfl⟩
+    · simpa using (hg i (by omega)).1
+    · simpa [Nat.add_assoc] using (hg i (by omega)).2.1
+  simp only [canonicalDualRail, DualRailNetlist.isWDDL, WellFormed, Circuits.codeCheck, isPositive,
+    rails_canonical, List.nodup_range, decide_true, and_true, Bool.and_eq_true,
+    List.all_eq_true, List.contains_iff_mem, List.mem_range, decide_eq_true_eq]
+  refine ⟨⟨⟨⟨⟨fun ⟨⟨op, args⟩, j⟩ hm => ?_, hnext⟩, fun g hm => ?_⟩,
+    fun _ _ => decide_eq_true (by omega)⟩, fun _ _ => by omega⟩, fun p hp => ?_⟩
+  · obtain ⟨hj, hgj⟩ := List.getElem?_eq_some_iff.1 (List.mem_zipIdx_iff_getElem?.1 hm)
+    have := hok hj
+    rw [hgj] at this
+    simp only [gateOK, Bool.and_eq_true, List.all_eq_true] at this
+    exact ⟨of_decide_eq_true this.1.1, this.1.2⟩
+  · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
+    exact ((Bool.and_eq_true _ _).mp (hok hj)).2
   obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hp
   rw [List.mem_range] at hk
   simp only [DualRailNetlist.isPairOK, isRailPair_canonical, Bool.or_eq_true, Bool.and_eq_true,
@@ -251,29 +221,20 @@ theorem Netlist.isWDDL_of_wddlCheck {N : Netlist} (h : N.wddlCheck = true) :
   · exact .inl (.inl ⟨by omega, h1⟩)
   by_cases h2 : 2 * k + 1 < N.inputs + N.regs
   · refine .inl (.inr ⟨⟨⟨⟨by omega, by omega⟩, by omega⟩, h2⟩, ?_⟩)
-    have hi : 2 * (k - N.inputs / 2) + 1 < N.next.length := by omega
-    have := hr (k - N.inputs / 2) hi
     rw [List.getD_eq_getElem _ _ (by omega), List.getD_eq_getElem _ _ (by omega)]
     simpa [show 2 * k - N.inputs = 2 * (k - N.inputs / 2) by omega,
-      show 2 * k + 1 - N.inputs = 2 * (k - N.inputs / 2) + 1 by omega] using this
+      show 2 * k + 1 - N.inputs = 2 * (k - N.inputs / 2) + 1 by omega] using
+      hr (k - N.inputs / 2) (by omega)
   refine .inr ⟨⟨by omega, by omega⟩, ?_⟩
   have hi : 2 * (k - (N.inputs + N.regs) / 2) + 1 < N.gates.length := by omega
-  have := (hg (k - (N.inputs + N.regs) / 2) hi).2.2
-  have e1 : 2 * k - (N.inputs + N.regs) = 2 * (k - (N.inputs + N.regs) / 2) := by omega
-  have e2 : 2 * k + 1 - (N.inputs + N.regs) = 2 * (k - (N.inputs + N.regs) / 2) + 1 := by omega
-  have e3 : N.inputs + N.regs + 2 * (0 + (k - (N.inputs + N.regs) / 2)) + 1 =
-      max (2 * k) (2 * k + 1) := by
-    omega
-  have hrp : (⟨N, canonicalPairs (N.signalCount / 2)⟩ : DualRailNetlist).isRailPair =
-      canonicalRailPair (N.signalCount / 2) :=
-    funext fun a => funext fun b => isRailPair_canonical N _ a b
-  have hpo : (⟨N, canonicalPairs (N.signalCount / 2)⟩ : DualRailNetlist).pairOf =
-      canonicalPairOf (N.signalCount / 2) := funext (pairOf_canonical N _)
-  rw [e3] at this
-  simp only [DualRailNetlist.isCompound, DualRailNetlist.isLutPair, e1, e2,
+  have hgk := (hg (k - (N.inputs + N.regs) / 2) hi).2.2
+  simp only [DualRailNetlist.isCompound, DualRailNetlist.isLutPair, isRailPair_canonical,
+    pairOf_canonical, show 2 * k - (N.inputs + N.regs) = 2 * (k - (N.inputs + N.regs) / 2) by omega,
+    show 2 * k + 1 - (N.inputs + N.regs) = 2 * (k - (N.inputs + N.regs) / 2) + 1 by omega,
     List.getElem?_eq_getElem (by omega : 2 * (k - (N.inputs + N.regs) / 2) < N.gates.length),
-    List.getElem?_eq_getElem hi, hrp, hpo]
-  simpa [Bool.or_eq_true] using this
+    List.getElem?_eq_getElem hi]
+  simpa [show N.inputs + N.regs + 2 * (k - (N.inputs + N.regs) / 2) + 1 = 2 * k + 1 by omega,
+    Bool.or_eq_true] using hgk
 
 /-! Clients: a chain of dual-rail `XOR` cells on lookup tables, checked in three pieces, and a
 compound gate accepted and rejected. -/
