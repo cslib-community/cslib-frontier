@@ -26,8 +26,9 @@ error decomposition over any language of nonempty words
 and preimages of solid codes under non-erasing morphisms are solid codes (`IsSolid.preimage`,
 the first part of Theorem 11.6, p. 591).
 
-The chapter states Theorem 11.1 for finite and infinite word schemata; only finite words are
-covered here.
+Theorem 11.1 concerns finite words (`S(X*)`, pp. 519, 586) and assumes `K ⊆ X⁺`. The Lean
+equivalence also covers `[] ∈ K`, when neither side holds. The extension to infinite word
+schemata in Theorem 11.2 is outside this module.
 
 ## Main definitions
 
