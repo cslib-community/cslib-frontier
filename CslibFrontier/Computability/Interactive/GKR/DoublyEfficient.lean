@@ -193,13 +193,17 @@ private theorem width_le_log2_of_pow_le {w S : ℕ} (h : 2 ^ w ≤ S) : w ≤ S.
   rw [Nat.log2_eq_log_two]
   exact Nat.le_log_of_pow_le Nat.one_lt_two h
 
+private theorem length_encNat_le_of_le_forty_mul {p S : ℕ} (hp : p ≤ 40 * (S + 1) ^ 2) :
+    (encNat p).length ≤ 11 * S.log2 + 11 := by
+  have hlen := length_encNat_le_of_le_mul_pow hp
+  rw [show Nat.size 40 = 6 by decide] at hlen
+  omega
+
 private theorem elemWidth_le_mul_log2_add {s p : ℕ} (hp : p ≤ 40 * (s + 1) ^ 2) :
     elemWidth p ≤ 11 * s.log2 + 12 := by
   have hlog : Nat.log 2 p ≤ (encNat p).length := by
     simpa only [encNat_apply, Nat.size_eq_bits_len, Nat.log2_eq_log_two] using Nat.log2_le_size p
-  have hlen := length_encNat_le_of_le_mul_pow hp
-  have hsz40 : Nat.size 40 = 6 := by decide
-  rw [hsz40] at hlen
+  have hlen := length_encNat_le_of_le_forty_mul hp
   dsimp only [elemWidth]
   omega
 
@@ -397,11 +401,8 @@ private theorem length_encLineEquation_le_of_sizeBound {C : ℕ → LayeredCircu
     (encLineEquation ℕ encNat q).length ≤ 5000 * (S.log2 + 1) ^ 2 := by
   set L := S.log2
   set M := L * (22 * L + 23) + 11 * L + 11
-  have hm : (encNat q.modulus).length ≤ 11 * L + 11 := by
-    have hm' := length_encNat_le_of_le_mul_pow hmod
-    have hsz : Nat.size 40 = 6 := by decide
-    rw [hsz] at hm'
-    omega
+  have hm : (encNat q.modulus).length ≤ 11 * L + 11 :=
+    length_encNat_le_of_le_forty_mul hmod
   have hsc {v : ℕ} (hv : v < q.modulus) : (encNat v).length ≤ M :=
     ((length_encNat_mono hv.le).trans hm).trans (by dsimp only [M]; nlinarith)
   have hi : (encNat q.index).length ≤ M :=
@@ -455,9 +456,7 @@ private theorem queryBounds_verifierWithLineCheck_of_sizeBound (C : ℕ → Laye
       have hwi := width_le_log2_of_pow_le (hw i (Finset.mem_range.mp hi).le)
       omega
   simp only [Finset.card_range, smul_eq_mul] at hsum
-  have hmod_len := length_encNat_le_of_le_mul_pow hmod
-  have hsz40 : Nat.size 40 = 6 := by decide
-  rw [hsz40] at hmod_len
+  have hmod_len := length_encNat_le_of_le_forty_mul hmod
   have hwd := width_le_log2_of_pow_le (hw (C idx).depth le_rfl)
   refine ⟨hqb.1.mono (Nat.add_le_add_left hsum 1), hqb.2.mono fun _ h => ?_⟩
   rcases le_max_iff.mp h with h | h
@@ -1041,11 +1040,8 @@ theorem length_primeHistoryReply_le (C : ℕ → LayeredCircuit)
     fun w h msg => ?_⟩
   set m := (S w.length).log2 + msg.length
   have hp_le := honestPrime_le_of_sizeBound C (hdepth w.length) (hwidth w.length)
-  have hp_len : (encNat (honestPrime C w.length)).length ≤ 11 * m + 11 := by
-    have hp_raw := length_encNat_le_of_le_mul_pow hp_le
-    have hsz40 : Nat.size 40 = 6 := by decide
-    rw [hsz40] at hp_raw
-    omega
+  have hp_len : (encNat (honestPrime C w.length)).length ≤ 11 * m + 11 :=
+    (length_encNat_le_of_le_forty_mul hp_le).trans (by omega)
   have hew : elemWidth (honestPrime C w.length) ≤ 11 * m + 12 :=
     (elemWidth_le_mul_log2_add hp_le).trans (by omega)
   cases h with

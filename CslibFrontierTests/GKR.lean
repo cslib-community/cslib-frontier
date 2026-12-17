@@ -56,9 +56,10 @@ Consolidated `module`-client executable and boundary witnesses for `Cslib.Intera
   witness matching the `exists_statelessLineVerifier` interface on `parCircuit`.
 * Self-contained doubly-efficient GKR with internal AKS-verified prime selection and optional
   `p`-dependent input prefixes (`DoublyEfficient`).
-* End-to-end doubly-efficient GKR witnesses (`DoublyEfficient`,
-  `exists_doublyEfficientGKR_of_paddedWiring`, `exists_doublyEfficientGKR_of_paddedLogSpaceWiring`)
-  on `parCircuit` and `depthCircuit` with `p`-dependent input prefixes.
+* Intermediate padded doubly-efficient GKR witnesses (`DoublyEfficient`):
+  `exists_doublyEfficientGKR_of_paddedWiring` on `deCircuit` (including `p`-dependent input
+  prefixes) and `exists_doublyEfficientGKR_of_paddedLogSpaceWiring` on `parCircuit` and
+  `depthCircuit` (including `p`-dependent input prefixes on `depthCircuit`).
 -/
 
 set_option linter.privateModule false
