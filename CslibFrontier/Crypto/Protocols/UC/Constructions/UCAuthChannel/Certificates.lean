@@ -7,10 +7,10 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Invariant
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -32,25 +32,25 @@ words that transitions copy across components (`p.pending` into `fsig.sign`, `p.
 `D.msg`, `D.key`, `D.sig`), `AuthChanState.clean` clamps every protocol-state word to polynomial
 length in `κ`, giving:
 
-* an unconditional strict-PPT certificate `authChannelSimCertificate` (`isPPT_authChannelSim`); and
+* a strict-PPT theorem `isPPT_authChannelSim` for `authChannelSim D` under `hD : D.Efficient`
+  (without `SteadyAdversaryAdmissible` or cryptographic hardness assumptions); and
 * uniform strict PPT of the composed simulator `compSim (authChannelSim D) A` for every
   `SteadyAdversaryAdmissible authChannelRealNetPort control A` via
   `PPTCertificate.isPPT_comp_of_steady` (`isPPT_compSim_authChannelSim`).
 
 ## Model boundary
 
-All certificates hold in this library's two-party, static-corruption, pull-based uniform strict-PPT
-word model; no equivalence to the interactive Turing machine formulation of [Canetti2020] or
-[Canetti2004] is claimed. Removing the `SteadyAdversaryAdmissible` condition on general adversaries
-is tracked in #5293.
+All certificates hold in this library's two-party, single-message, static-corruption, pull-based
+uniform strict-PPT word model; no equivalence to the interactive Turing machine formulation of
+[Canetti2020] or [Canetti2004] is claimed. Neither theorem certifies `HybridProtocol.IsPPT` for
+`authChannelProtocol D` or `fsig.IsPPT`, and `isPPT_authChannelSim` still requires `D.Efficient`.
+Removing the `SteadyAdversaryAdmissible` condition on general adversaries in
+`isPPT_compSim_authChannelSim` is tracked in #5293.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.AuthChanDomains.Efficient`: uniform polynomial-time and polynomial
   word-length conditions for `AuthChanDomains`.
-* `Cslib.Crypto.Protocols.UC.authChannelSimCertificate`: strict-PPT certificate of `authChannelSim
-  D` using `authChanSimStateDecoder` from
-  `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAuthChannel/Ports.lean`.
 
 ## Main results
 
@@ -77,8 +77,8 @@ open Cslib.Probability Turing.MultiTapeTM
 /-! ### Domain efficiency hypothesis -/
 
 /-- Uniform polynomial-time decidability and polynomial word-length bounds for `AuthChanDomains`
-(`msg`, `key`, and `sig`), needed to certify `authChannelSim D` in the uniform strict-PPT word
-model (#1212, #5293). -/
+(`msg`, `key`, and `sig`), used to certify `authChannelSim D` under `encAuthChanSimState` in the
+uniform strict-PPT word model (#1212, #5293). -/
 structure AuthChanDomains.Efficient (D : AuthChanDomains) : Prop where
   /-- The message-domain predicate is computable in polynomial time in `(1^κ, w)`. -/
   msg_poly : ComputableInPolyTime (fun x : ℕ × List Bool => D.msg x.1 x.2)
@@ -109,18 +109,6 @@ private abbrev encOB : Option (List Bool) ↪ List Bool := encSilentOption encBi
 private abbrev authChanSimCodec : WordCodec AuthChanSimState :=
   WordCodec.ofDecoder authChanSimStateDecoder
 
-private def sigKeyOf : Option SigOutput → Option (List Bool)
-  | some (.key pk) => some pk
-  | _ => none
-
-private def sigSigOf : Option SigOutput → Option (List Bool)
-  | some (.signature σ) => some σ
-  | _ => none
-
-private def sigVerOf : Option SigOutput → Option Bool
-  | some (.verified b) => some b
-  | _ => none
-
 @[local fun_prop]
 private theorem computable_fsigOnInput_at {γ : Type} {encIn : γ ↪ List Bool}
     (i : Fin 2) {q : γ → SigInput} {e : γ → SigState}
@@ -132,35 +120,9 @@ private theorem computable_fsigOnInput_at {γ : Type} {encIn : γ ↪ List Bool}
   exact h.comp (g := fun a => ((i, q a), e a)) (by realize_ppt [sigPartyPort, WordPort.party])
 
 @[local fun_prop]
-private theorem computable_sigKeyOf_at {γ : Type} {encIn : γ ↪ List Bool}
-    {r : γ → Option SigOutput} (hr : PTime r encIn (encSilentOption sigIOPort.reply)) :
-    PTime (fun a => sigKeyOf (r a)) encIn encOB := by
-  have _ := encSigOutput_key_payload?_polyTime
-  have hr' : PTime r encIn (encOption encSigOutput) := hr.of_enc_eq fun _ => rfl
-  exact (by realize_ppt :
-      PTime (fun a => (r a).elim none encSigOutput_key_payload?) encIn encOB).of_enc_eq
-    fun a => by rcases r a with _ | (_ | _ | _) <;> rfl
-
-@[local fun_prop]
-private theorem computable_sigSigOf_at {γ : Type} {encIn : γ ↪ List Bool}
-    {r : γ → Option SigOutput} (hr : PTime r encIn (encSilentOption sigIOPort.reply)) :
-    PTime (fun a => sigSigOf (r a)) encIn encOB := by
-  have _ := encSigOutput_signature_payload?_polyTime
-  have hr' : PTime r encIn (encOption encSigOutput) := hr.of_enc_eq fun _ => rfl
-  exact (by realize_ppt :
-      PTime (fun a => (r a).elim none encSigOutput_signature_payload?) encIn encOB).of_enc_eq
-    fun a => by rcases r a with _ | (_ | _ | _) <;> rfl
-
-@[local fun_prop]
-private theorem computable_sigVerOf_at {γ : Type} {encIn : γ ↪ List Bool}
-    {r : γ → Option SigOutput} (hr : PTime r encIn (encSilentOption sigIOPort.reply)) :
-    PTime (fun a => sigVerOf (r a)) encIn (encSilentOption encBool) := by
-  have _ := encSigOutput_verified_payload?_polyTime
-  have hr' : PTime r encIn (encOption encSigOutput) := hr.of_enc_eq fun _ => rfl
-  exact (by realize_ppt :
-      PTime (fun a => (r a).elim none encSigOutput_verified_payload?) encIn
-        (encSilentOption encBool)).of_enc_eq
-    fun a => by rcases r a with _ | (_ | _ | _) <;> rfl
+private theorem computable_authInputSend :
+    PTime AuthInput.send encBits authIn.query :=
+  (ComputableInPolyTime.optionSome encBits).of_enc_eq fun _ => rfl
 
 private theorem computable_authChanClean {D : AuthChanDomains} (hD : D.Efficient) :
     PTime (fun x : ℕ × AuthChanState => x.2.clean D x.1)
@@ -184,15 +146,23 @@ private theorem computable_authChanClean {D : AuthChanDomains} (hD : D.Efficient
   rcases s with ⟨⟨_, ⟨mk, _⟩⟩, p, _, w, c, l⟩
   cases mk <;> cases p <;> cases w <;> cases c <;> cases l <;> rfl
 
-private theorem authChanSend_send_eq (D : AuthChanDomains) (κ : ℕ) (m : List Bool)
-    (p : AuthChanState) (e : SigState) :
-    authChanSend D κ (.send m) (p, e) =
+private theorem authChanObserve_eq (D : AuthChanDomains) (κ : ℕ) (C : F2)
+    (w : Option (List Bool)) (p : AuthChanState) (e : SigState) :
+    authChanObserve D κ C w (p, e) =
       let p₁ := p.clean D κ
-      if p₁.pending.isNone && D.msg κ m then
-        ({ p₁ with pending := some m }, (fsigOnInput 0 .keyGen e).2)
-      else (p₁, e) := by
-  dsimp only [authChanSend, AuthChanState.onSend, AuthChanState.fresh]
-  cases (p.clean D κ).pending <;> cases D.msg κ m <;> simp [SigScript.run]
+      match w with
+      | none => (p₁, e)
+      | some m =>
+        if (0 : Fin 2) ∈ C then (p₁, e)
+        else if p₁.pending.isNone && D.msg κ m then
+          ({ p₁ with pending := some m }, (fsigOnInput 0 .keyGen e).2)
+        else (p₁, e) := by
+  cases w with
+  | none => rfl
+  | some m =>
+    by_cases h0 : (0 : Fin 2) ∈ C <;>
+      simp only [authChanObserve, h0, ↓reduceIte, authChanSend_eq, AuthChanState.fresh]
+    cases (p.clean D κ).pending <;> cases D.msg κ m <;> rfl
 
 private theorem computable_authChanObserve {D : AuthChanDomains} (hD : D.Efficient) :
     PTime (fun x : (ℕ × F2) × Option (List Bool) × AuthChanSimState =>
@@ -204,71 +174,17 @@ private theorem computable_authChanObserve {D : AuthChanDomains} (hD : D.Efficie
   refine (by realize_ppt [encAuthChanSimState] :
       PTime (fun x : (ℕ × F2) × Option (List Bool) × AuthChanSimState =>
         let p₁ := x.2.2.1.clean D x.1.1
-        x.2.1.elim (p₁, x.2.2.2) fun m =>
-          if decide ((0 : Fin 2) ∈ x.1.2) then (p₁, x.2.2.2)
+        match x.2.1 with
+        | none => (p₁, x.2.2.2)
+        | some m =>
+          if (0 : Fin 2) ∈ x.1.2 then (p₁, x.2.2.2)
           else if p₁.pending.isNone && D.msg x.1.1 m then
             ({ p₁ with pending := some m }, (fsigOnInput 0 .keyGen x.2.2.2).2)
           else (p₁, x.2.2.2))
         (encProd (encProd encUnary encF2) (encProd encOB encAuthChanSimState))
-        encAuthChanSimState).of_enc_eq fun ⟨⟨κ, C⟩, w, ⟨p, e⟩⟩ => congrArg encAuthChanSimState ?_
-  cases w with
-  | none => rfl
-  | some m =>
-    by_cases h0 : (0 : Fin 2) ∈ C <;>
-      simp only [authChanObserve, Option.elim_some, h0, decide_true, decide_false,
-        Bool.false_eq_true, ↓reduceIte, authChanSend_send_eq]
-
-private theorem computable_authRouted {D : AuthChanDomains} (hD : D.Efficient) :
-    PTime (fun x : (F2 × AuthState) × RoutedNetQ 2 AuthInput AuthBackdoor =>
-        authRouted D.key x.1.1 x.2 x.1.2)
-      (encProd (encProd encF2 encAuthState) authIdealNetPort.query)
-      (encProd authIdealNetPort.reply encAuthState) := by
-  have _ := computable_authState_input hD.key_poly
-  have _ := computable_authState_backdoor
-  have _ : PTime (fun p : (F2 × AuthState) × (Fin 2 × AuthInput) =>
-      if p.2.1 ∈ p.1.1 then
-        (Sum.inl (AuthState.input D.key p.2.1 p.2.2 p.1.2).1,
-          (AuthState.input D.key p.2.1 p.2.2 p.1.2).2)
-      else (Sum.inl none, p.1.2))
-      (encProd (encProd encF2 encAuthState) authPartyPort.query)
-      (encProd authIdealNetPort.reply encAuthState) := by
-    unfold authIdealNetPort WordPort.sum
-    realize_ppt
-  refine (by realize_ppt [authIdealNetPort, WordPort.sum] :
-      PTime (fun x : (F2 × AuthState) × RoutedNetQ 2 AuthInput AuthBackdoor =>
-        x.2.elim
-          (fun q => if q.1 ∈ x.1.1 then
-            (Sum.inl (AuthState.input D.key q.1 q.2 x.1.2).1,
-              (AuthState.input D.key q.1 q.2 x.1.2).2)
-            else (Sum.inl none, x.1.2))
-          (fun b => (Sum.inr (AuthState.backdoor b x.1.2).1,
-            (AuthState.backdoor b x.1.2).2)))
-        (encProd (encProd encF2 encAuthState) authIdealNetPort.query)
-        (encProd authIdealNetPort.reply encAuthState)).of_enc_eq fun ⟨⟨C, s⟩, q⟩ => by
-    rcases q with ⟨i, inp⟩ | b
-    · simp only [Sum.elim_inl, authRouted, routedPure_inl]
-    · rfl
-
-private theorem computable_sigRoutedNet :
-    PTime (fun x : (F2 × SigState) × RoutedNetQ 2 SigInput SigBackQ =>
-        sigRoutedNet x.1.1 x.2 x.1.2)
-      (encProd (encProd encF2 encSigState) sigIdealNetPort.query)
-      (encProd sigIdealNetPort.reply encSigState) := by
-  have _ := computable_fsigOnInput
-  have _ := computable_fsigOnBackdoor
-  refine (by realize_ppt [sigIdealNetPort, WordPort.sum] :
-      PTime (fun x : (F2 × SigState) × RoutedNetQ 2 SigInput SigBackQ =>
-        x.2.elim
-          (fun q => if q.1 ∈ x.1.1 then
-            (Sum.inl (fsigOnInput q.1 q.2 x.1.2).1, (fsigOnInput q.1 q.2 x.1.2).2)
-            else (Sum.inl none, x.1.2))
-          (fun b => (Sum.inr (fsigOnBackdoor b x.1.2).1,
-            (fsigOnBackdoor b x.1.2).2)))
-        (encProd (encProd encF2 encSigState) sigIdealNetPort.query)
-        (encProd sigIdealNetPort.reply encSigState)).of_enc_eq fun ⟨⟨C, e⟩, q⟩ => by
-    rcases q with ⟨i, inp⟩ | b
-    · simp only [Sum.elim_inl, sigRoutedNet_inl]
-    · simp only [Sum.elim_inr, sigRoutedNet_inr]
+        encAuthChanSimState).of_enc_eq fun ⟨⟨κ, C⟩, w, ⟨p, e⟩⟩ => by
+      dsimp only
+      rw [authChanObserve_eq]
 
 private def wireDeliverB (D : AuthChanDomains) (κ : ℕ) (C : F2)
     (p : AuthChanState) (e : SigState) (m σ : List Bool) : AuthChanSimState :=
@@ -288,16 +204,14 @@ private def wireTickSenderB (D : AuthChanDomains) (κ : ℕ) (C : F2)
     | some m =>
       if p.keyed then
         if p.wire.isNone then
-          let res := fsigOnInput 0 .pollSign e
-          match sigSigOf res.1 with
-          | some σ => (if D.sig κ σ then { p with wire := some (m, σ) } else p, res.2)
-          | none => (p, res.2)
+          match e.sigOut with
+          | some σ => (if D.sig κ σ then { p with wire := some (m, σ) } else p, e)
+          | none => (p, e)
         else (p, e)
       else
-        let res := fsigOnInput 0 .pollKey e
-        match sigKeyOf res.1 with
-        | some pk => (p.register D pk, (fsigOnInput 0 (.sign m) res.2).2)
-        | none => (p, res.2)
+        match e.vk with
+        | some pk => (p.register D pk, (fsigOnInput 0 (.sign m) e).2)
+        | none => (p, e)
 
 private def wireTickReceiverB (C : F2) (p : AuthChanState) (e : SigState) : AuthChanSimState :=
   if (1 : Fin 2) ∈ C then (p, e)
@@ -305,11 +219,11 @@ private def wireTickReceiverB (C : F2) (p : AuthChanState) (e : SigState) : Auth
     | none => (p, e)
     | some m =>
       if p.latched.isNone then
-        let res := fsigOnInput 1 .pollVerify e
-        match sigVerOf res.1 with
-        | some true => ({ p with latched := some m, candidate := none }, res.2)
-        | some false => ({ p with candidate := none }, res.2)
-        | none => (p, res.2)
+        match e.verifyOut with
+        | some b =>
+          (if b then { p with latched := some m, candidate := none }
+            else { p with candidate := none }, e)
+        | none => (p, e)
       else (p, e)
 
 private theorem authWireStep_eq (D : AuthChanDomains) (κ : ℕ) (C : F2) (w : AuthWireQ)
@@ -327,49 +241,34 @@ private theorem authWireStep_eq (D : AuthChanDomains) (κ : ℕ) (C : F2) (w : A
   | deliver m σ =>
     dsimp only [authWireStep, AuthWireQ.party, AuthChanState.onWire, AuthChanState.onDeliver,
       wireDeliverB, AuthWireQ.equivSum, Equiv.coe_fn_mk, Sum.elim_inr, Sum.elim_inl]
-    by_cases h1 : (1 : Fin 2) ∈ C
-    · simp only [h1, ↓reduceIte]
-    · simp only [h1, ↓reduceIte]
-      cases p.reg.slot.read with
-      | none => rfl
-      | some pk => split_ifs <;> rfl
+    by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
+    cases p.reg.slot.read with
+    | none => rfl
+    | some pk => split_ifs <;> rfl
   | tickSender =>
+    obtain ⟨⟨kg, ps, so, pv, vo⟩, sc, vk, sp, vt⟩ := e
     dsimp only [authWireStep, AuthWireQ.party, AuthChanState.onWire, AuthChanState.senderTick,
       wireTickSenderB, AuthWireQ.equivSum, Equiv.coe_fn_mk, Sum.elim_inr, Sum.elim_inl]
-    by_cases h0 : (0 : Fin 2) ∈ C
-    · simp only [h0, ↓reduceIte]
-    · simp only [h0, ↓reduceIte]
-      cases p.pending with
-      | none => rfl
-      | some m =>
-        split_ifs
-        · dsimp only [SigScript.run]
-          cases (fsigOnInput 0 .pollSign e).1 with
-          | none => rfl
-          | some r => cases r <;> rfl
-        · rfl
-        · dsimp only [SigScript.run]
-          cases (fsigOnInput 0 .pollKey e).1 with
-          | none => rfl
-          | some r => cases r <;> rfl
+    by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [h0, ↓reduceIte]
+    cases p.pending with
+    | none => rfl
+    | some m =>
+      split_ifs
+      · cases so <;> rfl
+      · rfl
+      · cases vk <;> rfl
   | tickReceiver =>
     dsimp only [authWireStep, AuthWireQ.party, AuthChanState.onWire, AuthChanState.receiverTick,
       wireTickReceiverB, AuthWireQ.equivSum, Equiv.coe_fn_mk, Sum.elim_inr]
-    by_cases h1 : (1 : Fin 2) ∈ C
-    · simp only [h1, ↓reduceIte]
-    · simp only [h1, ↓reduceIte]
-      cases p.candidate with
-      | none => rfl
-      | some m =>
-        split_ifs
-        · dsimp only [SigScript.run]
-          cases (fsigOnInput 1 .pollVerify e).1 with
-          | none => rfl
-          | some r =>
-            cases r with
-            | verified b => cases b <;> rfl
-            | _ => rfl
-        · rfl
+    by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
+    cases p.candidate with
+    | none => rfl
+    | some m =>
+      split_ifs
+      · cases hvo : e.verifyOut with
+        | none => simp [fsigOnInput_one, SigSlots.onVerifier, SigScript.run, hvo]
+        | some b => cases b <;> simp [fsigOnInput_one, SigSlots.onVerifier, SigScript.run, hvo]
+      · rfl
 
 private theorem computable_wireDeliverB {D : AuthChanDomains} (hD : D.Efficient) :
     PTime (fun x : (ℕ × F2) × AuthChanSimState × (List Bool × List Bool) =>
@@ -378,30 +277,14 @@ private theorem computable_wireDeliverB {D : AuthChanDomains} (hD : D.Efficient)
       encAuthChanSimState := by
   have _ := hD.msg_poly
   have _ := computable_authSlot_read
-  refine (by realize_ppt [encAuthChanSimState] :
-      PTime (fun x : (ℕ × F2) × AuthChanSimState × (List Bool × List Bool) =>
-        if (1 : Fin 2) ∈ x.1.2 then x.2.1
-        else x.2.1.1.reg.slot.read.elim x.2.1 fun pk =>
-          if x.2.1.1.latched.isNone && x.2.1.1.candidate.isNone && D.msg x.1.1 x.2.2.1 then
-            ({ x.2.1.1 with candidate := some x.2.2.1 },
-              (fsigOnInput 1 (.verify pk x.2.2.1 x.2.2.2) x.2.1.2).2)
-          else x.2.1)
-        (encProd (encProd encUnary encF2) (encProd encAuthChanSimState encWirePair))
-        encAuthChanSimState).of_enc_eq fun ⟨⟨κ, C⟩, ⟨p, e⟩, ⟨m, σ⟩⟩ =>
-      congrArg encAuthChanSimState ?_
-  dsimp only [wireDeliverB]
-  by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
-  cases p.reg.slot.read <;> rfl
+  realize_ppt [wireDeliverB, encAuthChanSimState]
 
 @[local fun_prop]
-private theorem computable_authRegSend_at {D : AuthChanDomains} (hD : D.Efficient)
-    {γ : Type} {encIn : γ ↪ List Bool} {pk : γ → List Bool} {s : γ → AuthState}
-    (hpk : PTime pk encIn encBits) (hs : PTime s encIn encAuthState) :
-    PTime (fun a => (AuthState.input D.key 0 (.send (pk a)) (s a)).2) encIn encAuthState := by
-  have _ : PTime AuthInput.send encBits authIn.query :=
-    (ComputableInPolyTime.optionSome encBits).of_enc_eq fun _ => rfl
-  have harg : PTime (fun a => (((0 : Fin 2), AuthInput.send (pk a)), s a)) encIn
-      (encProd authPartyPort.query encAuthState) := by
+private theorem computable_authRegSend {D : AuthChanDomains} (hD : D.Efficient) :
+    PTime (fun x : List Bool × AuthState => (AuthState.input D.key 0 (.send x.1) x.2).2)
+      (encProd encBits encAuthState) encAuthState := by
+  have harg : PTime (fun x : List Bool × AuthState => (((0 : Fin 2), AuthInput.send x.1), x.2))
+      (encProd encBits encAuthState) (encProd authPartyPort.query encAuthState) := by
     unfold authPartyPort WordPort.party
     realize_ppt
   exact (ComputableInPolyTime.snd _ _).comp ((computable_authState_input hD.key_poly).comp harg)
@@ -411,62 +294,13 @@ private theorem computable_wireTickSenderB {D : AuthChanDomains} (hD : D.Efficie
         wireTickSenderB D x.1.1 x.1.2 x.2.1 x.2.2)
       (encProd (encProd encUnary encF2) encAuthChanSimState) encAuthChanSimState := by
   have _ := hD.sig_poly
-  refine (by realize_ppt [encAuthChanSimState] :
-      PTime (fun x : (ℕ × F2) × AuthChanSimState =>
-        if (0 : Fin 2) ∈ x.1.2 then x.2
-        else x.2.1.pending.elim x.2 fun m =>
-          if x.2.1.keyed then
-            if x.2.1.wire.isNone then
-              let res := fsigOnInput 0 .pollSign x.2.2
-              (sigSigOf res.1).elim (x.2.1, res.2) fun σ =>
-                (if D.sig x.1.1 σ then { x.2.1 with wire := some (m, σ) } else x.2.1, res.2)
-            else x.2
-          else
-            let res := fsigOnInput 0 .pollKey x.2.2
-            (sigKeyOf res.1).elim (x.2.1, res.2) fun pk =>
-              ({ x.2.1 with reg := (AuthState.input D.key 0 (.send pk) x.2.1.reg).2,
-                            keyed := true },
-                (fsigOnInput 0 (.sign m) res.2).2))
-        (encProd (encProd encUnary encF2) encAuthChanSimState)
-        encAuthChanSimState).of_enc_eq fun ⟨⟨κ, C⟩, ⟨p, e⟩⟩ => congrArg encAuthChanSimState ?_
-  dsimp only [wireTickSenderB]
-  by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [h0, ↓reduceIte]
-  cases hp : p.pending with
-  | none => rfl
-  | some m =>
-    dsimp only [Option.elim_some]
-    by_cases hk : p.keyed <;> simp only [hk, Bool.false_eq_true, ↓reduceIte]
-    · by_cases hw : p.wire.isNone <;> simp only [hw, Bool.false_eq_true, ↓reduceIte]
-      cases sigSigOf (fsigOnInput 0 .pollSign e).1 <;> rfl
-    · cases sigKeyOf (fsigOnInput 0 .pollKey e).1 with
-      | none => rfl
-      | some pk => dsimp only [AuthChanState.register]; simp only [hp]; rfl
+  have _ := computable_authRegSend hD
+  realize_ppt [wireTickSenderB, AuthChanState.register, encAuthChanSimState]
 
 private theorem computable_wireTickReceiverB :
     PTime (fun x : F2 × AuthChanSimState => wireTickReceiverB x.1 x.2.1 x.2.2)
       (encProd encF2 encAuthChanSimState) encAuthChanSimState := by
-  refine (by realize_ppt [encAuthChanSimState] :
-      PTime (fun x : F2 × AuthChanSimState =>
-        if (1 : Fin 2) ∈ x.1 then x.2
-        else x.2.1.candidate.elim x.2 fun m =>
-          if x.2.1.latched.isNone then
-            let res := fsigOnInput 1 .pollVerify x.2.2
-            (sigVerOf res.1).elim (x.2.1, res.2) fun b =>
-              if b then ({ x.2.1 with latched := some m, candidate := none }, res.2)
-              else ({ x.2.1 with candidate := none }, res.2)
-          else x.2)
-        (encProd encF2 encAuthChanSimState) encAuthChanSimState).of_enc_eq fun ⟨C, ⟨p, e⟩⟩ =>
-      congrArg encAuthChanSimState ?_
-  dsimp only [wireTickReceiverB]
-  by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
-  cases p.candidate with
-  | none => rfl
-  | some m =>
-    dsimp only [Option.elim_some]
-    by_cases hl : p.latched.isNone <;> simp only [hl, Bool.false_eq_true, ↓reduceIte]
-    cases sigVerOf (fsigOnInput 1 .pollVerify e).1 with
-    | none => rfl
-    | some b => cases b <;> rfl
+  realize_ppt [wireTickReceiverB, encAuthChanSimState]
 
 private def wireStepOut (D : AuthChanDomains) (κ : ℕ) (C : F2) (wq : AuthWireQ)
     (s : AuthChanSimState) : Option (List Bool × List Bool) × AuthChanSimState :=
@@ -504,8 +338,8 @@ private theorem computable_authChanStep {D : AuthChanDomains} (hD : D.Efficient)
       (encProd (encProd (encProd encUnary encF2) encAuthChanSimState) authChanSubPort.query)
       (encProd authChanSubPort.reply encAuthChanSimState) := by
   have _ := computable_authChanClean hD
-  have _ := computable_authRouted hD
-  have _ := computable_sigRoutedNet
+  have _ := computable_authRouted hD.key_poly
+  have _ := computable_sigRoutedNetWith
   have _ := computable_wireStepOut hD
   refine (by realize_ppt [authChanSubPort, authChanRawPort, WordPort.sum, encAuthChanSimState] :
       PTime (fun x : ((ℕ × F2) × AuthChanSimState) ×
@@ -531,48 +365,66 @@ private theorem computable_authChanStep {D : AuthChanDomains} (hD : D.Efficient)
 private theorem computable_authLeaked :
     PTime authLeaked authIdealNetPort.reply encOB := by
   unfold authIdealNetPort WordPort.sum
-  refine (by realize_ppt : PTime (Sum.elim (fun _ => none) id)
-      (WordPort.sum authPartyPort authBack).reply encOB).of_enc_eq fun r => ?_
-  cases r <;> rfl
+  realize_ppt [authLeaked]
 
 private theorem isOraclePPTOn_authChanFlush :
     IsOraclePPTOn (Operation := Unit) (encProd encP encAuthChanSimState) encUnit
       (fun x => ProbOracleComp.lowerWith (WordInterface.net authIdealNetPort) x.1.replyBound
         (queryNetAll (authChanFlush x.1.corrupted x.2))) := by
-  have _ : PTime (fun w : List Bool => (Sum.inl ((0 : Fin 2), AuthInput.send w) :
-      RoutedNetQ 2 AuthInput AuthBackdoor)) encBits authIdealNetPort.query := by
-    have _ : PTime AuthInput.send encBits authIn.query :=
-      (ComputableInPolyTime.optionSome encBits).of_enc_eq fun _ => rfl
-    unfold authIdealNetPort authPartyPort WordPort.party WordPort.sum
-    realize_ppt
-  let callU (p : PPTParam 2) (q : RoutedNetQ 2 AuthInput AuthBackdoor) :=
-    (fun _ => ()) <$> ProbOracleComp.lowerWith (WordInterface.net authIdealNetPort) p.replyBound
-      (queryNet q)
-  have _ : IsOraclePPTOn (Operation := Unit) (encProd encP authIdealNetPort.query) encUnit
-      (fun a => callU a.1 a.2) :=
-    (authIdealNetPort.isOraclePPTOn_netCall (by realize_ppt) (by realize_ppt)).map (by realize_ppt)
-  refine (by realize_ppt [authIdealNetPort, WordPort.sum, encAuthChanSimState] :
-      IsOraclePPTOn (encProd encP encAuthChanSimState) encUnit fun x =>
-        x.2.1.latched.elim (pure ()) fun m =>
-          if (1 : Fin 2) ∈ x.1.corrupted then pure ()
-          else if (0 : Fin 2) ∈ x.1.corrupted then do
-            let _ ← callU x.1 (.inl (0, .send m))
-            callU x.1 (.inr .release)
-          else callU x.1 (.inr .release)).of_eq fun ⟨p, ⟨s, e⟩⟩ => ?_
-  dsimp only [authChanFlush]
-  cases s.latched with
-  | none => rfl
+  have hrel := authIdealNetPort.lowerWith_queryPure (ea := encProd encP encBits) (ec := encUnit)
+    (lim := fun x : PPTParam 2 × List Bool => x.1.replyBound)
+    (q := fun _ => Sum.inr AuthBackdoor.release) (by realize_ppt)
+    (by
+      unfold authIdealNetPort authBack WordPort.sum WordPort.ofDecoder
+      realize_ppt)
+    (.const ())
+  have hsendRel := authIdealNetPort.lowerWith_bind
+    (k := fun _ _ => queryNet (Sum.inr AuthBackdoor.release) >>= fun _ => pure ())
+    (authIdealNetPort.isOraclePPTOn_netCall (input := encProd encP encBits)
+      (limit := fun x : PPTParam 2 × List Bool => x.1.replyBound)
+      (q := fun x : PPTParam 2 × List Bool => Sum.inl ((0 : Fin 2), AuthInput.send x.2)) (by
+        unfold authIdealNetPort authPartyPort WordPort.party WordPort.sum
+        realize_ppt) (by realize_ppt))
+    (hrel.preprocess (ComputableInPolyTime.fst (encProd encP encBits) authIdealNetPort.reply))
+  have hpure := authIdealNetPort.lowerWith_pure (ea := encProd encP encBits) (eb := encUnit)
+    (lim := fun x : PPTParam 2 × List Bool => x.1.replyBound) (.const ())
+  let body (p : PPTParam 2) (m : List Bool) :
+      ProbOracleComp (netSpec (RoutedNetQ 2 AuthInput AuthBackdoor)
+        (RoutedNetR (List Bool) (Option (List Bool)))) Unit :=
+    if (1 : Fin 2) ∈ p.corrupted then pure ()
+    else if (0 : Fin 2) ∈ p.corrupted then
+      queryNet (Sum.inl ((0 : Fin 2), AuthInput.send m)) >>= fun _ =>
+        queryNet (Sum.inr AuthBackdoor.release) >>= fun _ => pure ()
+    else queryNet (Sum.inr AuthBackdoor.release) >>= fun _ => pure ()
+  have hbody := authIdealNetPort.lowerWith_ite
+    (c := fun x : PPTParam 2 × List Bool => (1 : Fin 2) ∈ x.1.corrupted) (by realize_ppt) hpure
+    (authIdealNetPort.lowerWith_ite
+      (c := fun x : PPTParam 2 × List Bool => (0 : Fin 2) ∈ x.1.corrupted)
+      (by realize_ppt) hsendRel hrel)
+  refine (IsOraclePPTOn.optionElim
+      (payload := encBits) (opt := fun x : PPTParam 2 × AuthChanSimState => x.2.1.latched)
+      (onSome := fun x m =>
+        ProbOracleComp.lowerWith (WordInterface.net authIdealNetPort) x.1.replyBound (body x.1 m))
+      (by realize_ppt [encAuthChanSimState])
+      (authIdealNetPort.lowerWith_pure (ea := encProd encP encAuthChanSimState)
+        (lim := fun x : PPTParam 2 × AuthChanSimState => x.1.replyBound) (.const ()))
+      (hbody.preprocess
+        (input := encProd (encProd encP encAuthChanSimState) encBits)
+        (prepare := fun p : (PPTParam 2 × AuthChanSimState) × List Bool => (p.1.1, p.2))
+        (by realize_ppt))).congr fun ⟨p, ⟨s, e⟩⟩ _ o t => ?_
+  cases hs : s.latched with
+  | none => simp only [hs, Option.elim_none, authChanFlush, queryNetAll, List.foldlM_nil]
   | some m =>
+    dsimp only [Option.elim_some, body]
+    refine congrArg (fun prog => ProbOracleComp.runWith o
+      (ProbOracleComp.lowerWith (WordInterface.net authIdealNetPort) p.replyBound prog) t) ?_
     by_cases h1 : (1 : Fin 2) ∈ p.corrupted
-    · simp only [Option.elim_some, h1, ↓reduceIte]; rfl
+    · simp only [authChanFlush, hs, h1, ↓reduceIte, queryNetAll, List.foldlM_nil]
     · by_cases h0 : (0 : Fin 2) ∈ p.corrupted
-      · simp only [Option.elim_some, h1, h0, ↓reduceIte, callU, queryNetAll, List.foldlM_cons,
-          List.foldlM_nil, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-          ProbOracleComp.simulate_pure, pure_bind, Function.comp_def, map_eq_bind_pure_comp,
-          bind_assoc]
-      · simp only [Option.elim_some, h1, h0, ↓reduceIte, callU, queryNetAll, List.foldlM_cons,
-          List.foldlM_nil, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-          ProbOracleComp.simulate_pure, Function.comp_def, map_eq_bind_pure_comp, bind_pure]
+      · simp only [authChanFlush, hs, h1, h0, ↓reduceIte, queryNetAll, List.foldlM_cons,
+          List.foldlM_nil, pure_bind, map_eq_bind_pure_comp, Function.comp_def, bind_assoc]
+      · simp only [authChanFlush, hs, h1, h0, ↓reduceIte, queryNetAll, List.foldlM_cons,
+          List.foldlM_nil, pure_bind, map_eq_bind_pure_comp, Function.comp_def, bind_assoc]
 
 private theorem isPPTOn_authChannelSim_init (D : AuthChanDomains) :
     IsPPTOn encP encBits
@@ -597,7 +449,7 @@ private theorem isOraclePPTOn_authChannelSim_handle {D : AuthChanDomains} (hD : 
   have _ : PTime authChanSimCodec.decode encBits encAuthChanSimState :=
     authChanSimStateDecoder.computableInPolyTime.of_enc_eq fun _ => rfl
   have _ : PTime authChanSimCodec.enc encAuthChanSimState encBits := .of_eq fun _ => rfl
-  have hcall : IsOraclePPTOn (Operation := Unit) encP authIdealNetPort.reply
+  have _ : IsOraclePPTOn (Operation := Unit) encP authIdealNetPort.reply
       (fun p => ProbOracleComp.lowerWith (WordInterface.net authIdealNetPort) p.replyBound
         (queryNet (.inr .leak))) :=
     authIdealNetPort.isOraclePPTOn_netCall (by
@@ -639,106 +491,55 @@ end PolyTimeHelpers
 
 section LengthBounds
 
-private def optBitsLen : Option (List Bool) → ℕ
-  | none => 0
-  | some w => w.length + 1
-
-private theorem length_encSilentOption_bits (o : Option (List Bool)) :
-    (encSilentOption encBits o).length = optBitsLen o := by
-  cases o <;> rfl
-
 private theorem length_encAuthChanSimState (p : AuthChanState) (e : SigState) :
     (encAuthChanSimState (p, e)).length =
       2 * (encAuthChanState p).length + (encSigState e).length + 1 := by
   enc_len [encAuthChanSimState]
 
-private def AuthChanStateBounded (κ B : ℕ) (p : AuthChanState) : Prop :=
-  p.reg.secParam = κ ∧
-    (∀ pk, p.reg.slot.msg = some pk → pk.length ≤ B) ∧
-    (∀ m, p.pending = some m → m.length ≤ B) ∧
-    (∀ m σ, p.wire = some (m, σ) → m.length ≤ B ∧ σ.length ≤ B) ∧
-    (∀ m, p.candidate = some m → m.length ≤ B) ∧
-    (∀ m, p.latched = some m → m.length ≤ B)
-
-private theorem authChanStateBounded_clean {D : AuthChanDomains} {ℓ : Polynomial ℕ}
+private theorem length_encAuthChanState_of_isClean {D : AuthChanDomains} {ℓ : Polynomial ℕ}
     (hℓ : ∀ κ w, D.msg κ w ∨ D.key κ w ∨ D.sig κ w → w.length ≤ ℓ.eval κ)
-    (κ : ℕ) (p : AuthChanState) :
-    AuthChanStateBounded κ (ℓ.eval κ) (p.clean D κ) := by
-  refine ⟨rfl, ?_, ?_, ?_, ?_, ?_⟩
-  · intro pk hpk
-    dsimp only [AuthChanState.clean] at hpk
-    split_ifs at hpk with hk
-    rw [hpk] at hk
-    exact hℓ κ pk (.inr (.inl hk))
-  · intro m hm
-    obtain ⟨_, hdom⟩ := Option.filter_eq_some_iff.mp hm
-    exact hℓ κ m (.inl hdom)
-  · intro m σ hw
-    obtain ⟨-, hdom⟩ := Option.filter_eq_some_iff.mp hw
-    obtain ⟨hm, hs⟩ := Bool.and_eq_true _ _ |>.mp hdom
-    exact ⟨hℓ κ m (.inl hm), hℓ κ σ (.inr (.inr hs))⟩
-  · intro m hm
-    obtain ⟨_, hdom⟩ := Option.filter_eq_some_iff.mp hm
-    exact hℓ κ m (.inl hdom)
-  · intro m hm
-    obtain ⟨_, hdom⟩ := Option.filter_eq_some_iff.mp hm
-    exact hℓ κ m (.inl hdom)
-
-private theorem length_encAuthChanState_of_bounded {κ B : ℕ} {p : AuthChanState}
-    (hp : AuthChanStateBounded κ B p) :
-    (encAuthChanState p).length ≤ 4 * κ + 15 * B + 26 := by
-  obtain ⟨hsec, hreg, hpend, hwire, hcand, hlatch⟩ := hp
-  have optLe : ∀ {o : Option (List Bool)}, (∀ w, o = some w → w.length ≤ B) →
-      optBitsLen o ≤ B + 1 := fun {o} ho => by
+    {κ : ℕ} {p : AuthChanState} (hp : p.IsClean D κ) :
+    (encAuthChanState p).length ≤ 4 * κ + 15 * ℓ.eval κ + 26 := by
+  have optLe : ∀ {o : Option (List Bool)}, (∀ w, o = some w → w.length ≤ ℓ.eval κ) →
+      (encSilentOption encBits o).length ≤ ℓ.eval κ + 1 := fun {o} ho => by
     cases o with
     | none => exact Nat.zero_le _
     | some w => exact Nat.succ_le_succ (ho w rfl)
-  have h1 := optLe hreg
-  have h2 := optLe hpend
-  have h3 : (encSilentOption encWirePair p.wire).length ≤ 3 * B + 2 := by
+  have h1 := optLe fun w hw => hℓ κ w (.inr (.inl (hp.key w hw)))
+  have h2 := optLe fun w hw => hℓ κ w (.inl (hp.pending w hw))
+  have h3 : (encSilentOption encWirePair p.wire).length ≤ 3 * ℓ.eval κ + 2 := by
     cases hw : p.wire with
     | none => exact Nat.zero_le _
     | some w =>
-      obtain ⟨hL, hR⟩ := hwire w.1 w.2 hw
-      have hwlen : (encSilentOption encWirePair (some w)).length =
-          2 * w.1.length + w.2.length + 2 := by
-        enc_len [encWirePair]
-      omega
-  have h4 := optLe hcand
-  have h5 := optLe hlatch
-  rw [length_encAuthChanState, length_encAuthState, hsec,
-    length_encSilentOption_bits, length_encSilentOption_bits,
-    length_encSilentOption_bits, length_encSilentOption_bits]
+      obtain ⟨hm, hs⟩ := hp.wire w.1 w.2 hw
+      have hL := hℓ κ w.1 (.inl hm)
+      have hR := hℓ κ w.2 (.inr (.inr hs))
+      enc_len [encWirePair]
+  have h4 := optLe fun w hw => hℓ κ w (.inl (hp.candidate w hw))
+  have h5 := optLe fun w hw => hℓ κ w (.inl (hp.latched w hw))
+  rw [length_encAuthChanState, length_encAuthState, hp.param]
   omega
 
-private theorem length_encSigState_fsigPoll_le (i : Fin 2) (q : SigInput)
-    (hq : sigInputWordSize q = 0) (e : SigState) :
-    (encSigState (fsigOnInput i q e).2).length ≤ (encSigState e).length + 12 := by
-  have hs := length_encSigState_fsigOnInput_le i q e
-  rw [hq] at hs
-  omega
-
-private theorem authChanObserve_bounds {D : AuthChanDomains} {ℓ : Polynomial ℕ}
-    (hℓ : ∀ κ w, D.msg κ w ∨ D.key κ w ∨ D.sig κ w → w.length ≤ ℓ.eval κ)
-    (κ : ℕ) (C : F2) (w : Option (List Bool)) (p : AuthChanState) (e : SigState) :
+private theorem authChanObserve_bounds {D : AuthChanDomains} (κ : ℕ) (C : F2)
+    (w : Option (List Bool)) (p : AuthChanState) (e : SigState) :
     let res := authChanObserve D κ C w (p, e)
-    AuthChanStateBounded κ (ℓ.eval κ) res.1 ∧
-      (encSigState res.2).length ≤ (encSigState e).length + 12 := by
-  have hclean := authChanStateBounded_clean hℓ κ p
+    res.1.IsClean D κ ∧ (encSigState res.2).length ≤ (encSigState e).length + 12 := by
+  have hclean := AuthChanState.clean_isClean D κ p
+  rw [authChanObserve_eq]
   cases w with
   | none => exact ⟨hclean, Nat.le_add_right _ _⟩
   | some m =>
-    by_cases h0 : (0 : Fin 2) ∈ C
-    · simp only [authChanObserve, h0, ↓reduceIte]
-      exact ⟨hclean, Nat.le_add_right _ _⟩
-    · simp only [authChanObserve, h0, ↓reduceIte, authChanSend_send_eq]
-      split_ifs with hfresh
-      · obtain ⟨-, hdm⟩ := Bool.and_eq_true _ _ |>.mp hfresh
-        refine ⟨⟨hclean.1, hclean.2.1, fun m' hm' => ?_, hclean.2.2.2⟩, ?_⟩
-        · obtain rfl := Option.some.inj hm'
-          exact hℓ κ m (.inl hdm)
-        · exact length_encSigState_fsigPoll_le 0 .keyGen rfl e
-      · exact ⟨hclean, Nat.le_add_right _ _⟩
+    dsimp only
+    split_ifs with h0 hfresh
+    · exact ⟨hclean, Nat.le_add_right _ _⟩
+    · have hs := length_encSigState_fsigOnInput_le 0 .keyGen e
+      have hsz : sigInputWordSize .keyGen = 0 := rfl
+      refine ⟨⟨hclean.param, hclean.key, fun _ hm =>
+        Option.some.inj hm ▸ (Bool.and_eq_true _ _ |>.mp hfresh).2,
+        hclean.wire, hclean.candidate, hclean.latched⟩, ?_⟩
+      dsimp only
+      omega
+    · exact ⟨hclean, Nat.le_add_right _ _⟩
 
 private theorem length_deliver_le_realQuery (m σ : List Bool) :
     m.length + σ.length ≤
@@ -747,186 +548,129 @@ private theorem length_deliver_le_realQuery (m σ : List Bool) :
     authChanRawPort, authWirePort, WordPort.ofDecoder, AuthWireQ.equivSum,
     Equiv.coe_fn_mk, Equiv.coe_toEmbedding, Function.Embedding.trans_apply, encWirePair]
 
-private theorem length_sigQuery_le_realQuery (b : RoutedNetQ 2 SigInput SigBackQ) :
-    (sigIdealNetPort.query b).length ≤
-      (authChannelRealNetPort.query (.inr (.inr b))).length := by
-  enc_len [authChannelRealNetPort, Computational.outerNetPort, WordPort.sum]
-
-private theorem length_authRouted_reply_le {B : ℕ} (D : AuthChanDomains) (C : F2)
-    (q : RoutedNetQ 2 AuthInput AuthBackdoor) (r : AuthState)
-    (hr : ∀ pk, r.slot.msg = some pk → pk.length ≤ B) :
-    (authIdealNetPort.reply (authRouted D.key C q r).1).length ≤ B + 4 := by
-  rcases q with ⟨i, x⟩ | b
-  · cases x with
-    | send w =>
-      by_cases hi : i ∈ C <;>
-        enc_len [authRouted, routedPure_inl, hi, ↓reduceIte, AuthState.input, authIdealNetPort,
-          WordPort.sum, WordPort.party, authIn]
-    | recv =>
-      by_cases hi : i ∈ C
-      · simp only [authRouted, routedPure_inl, hi, ↓reduceIte, AuthState.input, AuthSlot.read]
-        by_cases hi1 : i = 1
-        · simp only [hi1, ↓reduceIte]
-          split_ifs
-          · cases hm : r.slot.msg with
-            | none => enc_len [authIdealNetPort, WordPort.sum, WordPort.party, authIn]
-            | some pk =>
-              have hpk := hr pk hm
-              enc_len [authIdealNetPort, WordPort.sum, WordPort.party, authIn]
-          · enc_len [authIdealNetPort, WordPort.sum, WordPort.party, authIn]
-        · enc_len [hi1, ↓reduceIte, authIdealNetPort, WordPort.sum, WordPort.party, authIn]
-      · enc_len [authRouted, routedPure_inl, hi, ↓reduceIte, authIdealNetPort, WordPort.sum,
-          WordPort.party, authIn]
-  · cases b with
-    | release =>
-      enc_len [authRouted, routedPure_inr, AuthState.backdoor, authIdealNetPort, WordPort.sum,
-        authBack, WordPort.ofDecoder]
-    | leak =>
-      cases hm : r.slot.msg with
-      | none =>
-        enc_len [authRouted, routedPure_inr, AuthState.backdoor, hm, authIdealNetPort,
-          WordPort.sum, authBack, WordPort.ofDecoder]
-      | some pk =>
-        have hpk := hr pk hm
-        enc_len [authRouted, routedPure_inr, AuthState.backdoor, hm, authIdealNetPort,
-          WordPort.sum, authBack, WordPort.ofDecoder]
-
-private theorem wireDeliverB_bounds {D : AuthChanDomains} {ℓ : Polynomial ℕ}
+private theorem wireDeliverB_sig_le {D : AuthChanDomains} {ℓ : Polynomial ℕ}
     (hℓ : ∀ κ w, D.msg κ w ∨ D.key κ w ∨ D.sig κ w → w.length ≤ ℓ.eval κ)
     {κ : ℕ} {C : F2} {p : AuthChanState} {e : SigState} (m σ : List Bool)
-    (hp : AuthChanStateBounded κ (ℓ.eval κ) p) :
-    let res := wireDeliverB D κ C p e m σ
-    AuthChanStateBounded κ (ℓ.eval κ) res.1 ∧
-      (encSigState res.2).length ≤ (encSigState e).length +
-        8 * ℓ.eval κ +
-        8 * (authChannelRealNetPort.query (.inr (.inl (.inr (.deliver m σ))))).length + 24 := by
-  have hp0 := hp
-  obtain ⟨hsec, hreg, hpend, hwire, hcand, hlatch⟩ := hp
+    (hp : p.IsClean D κ) :
+    (encSigState (wireDeliverB D κ C p e m σ).2).length ≤ (encSigState e).length +
+      8 * ℓ.eval κ +
+      8 * (authChannelRealNetPort.query (.inr (.inl (.inr (.deliver m σ))))).length + 24 := by
   dsimp only [wireDeliverB]
-  by_cases h1 : (1 : Fin 2) ∈ C
-  · simp only [h1, ↓reduceIte]; exact ⟨hp0, by omega⟩
-  · simp only [h1, ↓reduceIte]
-    cases hr : p.reg.slot.read with
-    | none => dsimp only; exact ⟨hp0, by omega⟩
+  by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
+  · omega
+  · cases hr : p.reg.slot.read with
+    | none =>
+      dsimp only
+      omega
     | some pk =>
       dsimp only
-      split_ifs with hc
-      · obtain ⟨_, hdm⟩ := Bool.and_eq_true _ _ |>.mp hc
-        have hpk : pk.length ≤ ℓ.eval κ := by
-          dsimp only [AuthSlot.read] at hr
-          split_ifs at hr
-          exact hreg pk hr
+      split_ifs
+      · have hpk :=
+          hℓ κ pk (.inr (.inl (hp.key pk (congrArg AuthSlot.msg (AuthSlot.eq_of_read hr)))))
         have hs := length_encSigState_fsigOnInput_le 1 (.verify pk m σ) e
         have hsz : sigInputWordSize (.verify pk m σ) = pk.length + m.length + σ.length := rfl
         have hq := length_deliver_le_realQuery m σ
-        refine ⟨⟨hsec, hreg, hpend, hwire, fun m' hm' => ?_, hlatch⟩, by dsimp only; omega⟩
-        obtain rfl := Option.some.inj hm'
-        exact hℓ κ m (.inl hdm)
-      · exact ⟨hp0, by dsimp only; omega⟩
+        dsimp only
+        omega
+      · dsimp only
+        omega
 
-private theorem wireTickSenderB_bounds {D : AuthChanDomains} {ℓ : Polynomial ℕ}
+private theorem wireTickSenderB_sig_le {D : AuthChanDomains} {ℓ : Polynomial ℕ}
     (hℓ : ∀ κ w, D.msg κ w ∨ D.key κ w ∨ D.sig κ w → w.length ≤ ℓ.eval κ)
-    {κ : ℕ} {C : F2} {p : AuthChanState} {e : SigState}
-    (hp : AuthChanStateBounded κ (ℓ.eval κ) p) :
-    let res := wireTickSenderB D κ C p e
-    AuthChanStateBounded κ (ℓ.eval κ) res.1 ∧
-      (encSigState res.2).length ≤ (encSigState e).length + 8 * ℓ.eval κ + 24 := by
-  have hp0 := hp
-  obtain ⟨hsec, hreg, hpend, hwire, hcand, hlatch⟩ := hp
+    {κ : ℕ} {C : F2} {p : AuthChanState} {e : SigState} (hp : p.IsClean D κ) :
+    (encSigState (wireTickSenderB D κ C p e).2).length ≤
+      (encSigState e).length + 8 * ℓ.eval κ + 24 := by
   dsimp only [wireTickSenderB]
-  by_cases h0 : (0 : Fin 2) ∈ C
-  · simp only [h0, ↓reduceIte]; exact ⟨hp0, by omega⟩
-  · simp only [h0, ↓reduceIte]
-    cases hpm : p.pending with
-    | none => dsimp only; exact ⟨hp0, by omega⟩
+  by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [h0, ↓reduceIte]
+  · omega
+  · cases hpm : p.pending with
+    | none =>
+      dsimp only
+      omega
     | some m =>
       dsimp only
-      have hm := hpend m hpm
-      split_ifs
-      · have hs := length_encSigState_fsigPoll_le 0 .pollSign rfl e
-        cases hsig : sigSigOf (fsigOnInput 0 .pollSign e).1 with
-        | none => dsimp only; exact ⟨hp0, by omega⟩
-        | some σ =>
+      by_cases hk : p.keyed <;> simp only [hk, Bool.false_eq_true, ↓reduceIte]
+      · by_cases hw : p.wire.isNone <;> simp only [hw, Bool.false_eq_true, ↓reduceIte]
+        · cases e.sigOut <;> dsimp only <;> omega
+        · omega
+      · cases e.vk with
+        | none =>
           dsimp only
-          by_cases hds : D.sig κ σ <;> simp only [hds, ↓reduceIte]
-          · refine ⟨⟨hsec, hreg, fun m' hm' => ?_, fun m' σ' hw' => ?_, hcand, hlatch⟩,
-              by omega⟩
-            · obtain rfl := Option.some.inj hm'
-              exact hm
-            · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hw')
-              exact ⟨hm, hℓ κ σ (.inr (.inr hds))⟩
-          · exact ⟨hp0, by omega⟩
-      · exact ⟨hp0, by change (encSigState e).length ≤ _; omega⟩
-      · have hs1 := length_encSigState_fsigPoll_le 0 .pollKey rfl e
-        have hs2 := length_encSigState_fsigOnInput_le 0 (.sign m) (fsigOnInput 0 .pollKey e).2
-        have hsz2 : sigInputWordSize (.sign m) = m.length := rfl
-        cases hpk : sigKeyOf (fsigOnInput 0 .pollKey e).1 with
-        | none => dsimp only; exact ⟨hp0, by omega⟩
+          omega
         | some pk =>
+          have hm := hℓ κ m (.inl (hp.pending m hpm))
+          have hs := length_encSigState_fsigOnInput_le 0 (.sign m) e
+          have hsz : sigInputWordSize (.sign m) = m.length := rfl
           dsimp only
-          have hrf := AuthState.input_facts D.key 0 (.send pk) p.reg
-          refine ⟨⟨hrf.1.trans hsec, fun pk' hpk' => ?_, hpend, hwire, hcand, hlatch⟩, by omega⟩
-          rcases hrf.2.2.2 pk' hpk' with hprev | hnew
-          · exact hreg pk' hprev
-          · rw [hsec] at hnew
-            exact hℓ κ pk' (.inr (.inl hnew.2.2))
+          omega
 
-private theorem wireTickReceiverB_bounds {B : ℕ} {C : F2} {p : AuthChanState} {e : SigState}
-    {κ : ℕ} (hp : AuthChanStateBounded κ B p) :
-    let res := wireTickReceiverB C p e
-    AuthChanStateBounded κ B res.1 ∧
-      (encSigState res.2).length ≤ (encSigState e).length + 12 := by
-  dsimp only [wireTickReceiverB]
-  by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
-  · exact ⟨hp, Nat.le_add_right _ _⟩
-  · cases hcm : p.candidate with
-    | none => exact ⟨hp, Nat.le_add_right _ _⟩
-    | some m =>
-      by_cases hlat : p.latched.isNone <;> simp only [hlat, ↓reduceIte]
-      · have hpol := length_encSigState_fsigPoll_le 1 .pollVerify rfl e
-        cases hver : sigVerOf (fsigOnInput 1 .pollVerify e).1 with
-        | none => dsimp only; exact ⟨hp, hpol⟩
-        | some b =>
-          cases b <;> dsimp only
-          · exact ⟨⟨hp.1, hp.2.1, hp.2.2.1, hp.2.2.2.1, (fun _ h => by cases h),
-              hp.2.2.2.2.2⟩, hpol⟩
-          · exact ⟨⟨hp.1, hp.2.1, hp.2.2.1, hp.2.2.2.1, (fun _ h => by cases h),
-              fun _ hm => Option.some.inj hm ▸ hp.2.2.2.2.1 m hcm⟩, hpol⟩
-      · exact ⟨hp, Nat.le_add_right _ _⟩
-
-private theorem authChanStep_wire_bounds {D : AuthChanDomains} {ℓ : Polynomial ℕ}
+private theorem authChanStep_wire_sig_le {D : AuthChanDomains} {ℓ : Polynomial ℕ}
     (hℓ : ∀ κ w, D.msg κ w ∨ D.key κ w ∨ D.sig κ w → w.length ≤ ℓ.eval κ)
     (κ : ℕ) (C : F2) (w : AuthWireQ) (p : AuthChanState) (e : SigState)
-    (hp : AuthChanStateBounded κ (ℓ.eval κ) p) :
-    let res := authWireStep D κ C w (p, e)
-    AuthChanStateBounded κ (ℓ.eval κ) res.1 ∧
-      (encSigState res.2).length ≤ (encSigState e).length +
-        8 * ℓ.eval κ +
-        8 * (authChannelRealNetPort.query (.inr (.inl (.inr w)))).length + 24 := by
-  dsimp only
+    (hp : p.IsClean D κ) :
+    (encSigState (authWireStep D κ C w (p, e)).2).length ≤ (encSigState e).length +
+      8 * ℓ.eval κ +
+      8 * (authChannelRealNetPort.query (.inr (.inl (.inr w)))).length + 24 := by
   rw [authWireStep_eq]
   cases w with
   | read =>
     simp only [AuthWireQ.equivSum, Equiv.coe_fn_mk, Sum.elim_inl]
-    exact ⟨hp, by omega⟩
+    omega
   | deliver m σ =>
     simp only [AuthWireQ.equivSum, Equiv.coe_fn_mk, Sum.elim_inr, Sum.elim_inl]
-    exact wireDeliverB_bounds hℓ m σ hp
+    exact wireDeliverB_sig_le hℓ m σ hp
   | tickSender =>
     simp only [AuthWireQ.equivSum, Equiv.coe_fn_mk, Sum.elim_inr, Sum.elim_inl]
-    have h := wireTickSenderB_bounds hℓ (C := C) (e := e) hp
-    exact ⟨h.1, by omega⟩
+    have h := wireTickSenderB_sig_le hℓ (C := C) (e := e) hp
+    omega
   | tickReceiver =>
     simp only [AuthWireQ.equivSum, Equiv.coe_fn_mk, Sum.elim_inr]
-    have h := wireTickReceiverB_bounds (C := C) (e := e) hp
-    exact ⟨h.1, by omega⟩
+    dsimp only [wireTickReceiverB]
+    by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
+    · omega
+    · cases p.candidate with
+      | none =>
+        dsimp only
+        omega
+      | some m =>
+        dsimp only
+        split_ifs
+        · cases e.verifyOut <;> dsimp only <;> omega
+        · dsimp only
+          omega
+
+private theorem authChanSim_step_epilogue {D : AuthChanDomains} {ℓ : Polynomial ℕ}
+    (hℓ : ∀ κ w, D.msg κ w ∨ D.key κ w ∨ D.sig κ w → w.length ≤ ℓ.eval κ)
+    {κ qlen M C₀ : ℕ} {s₀ s₁ y₂ : AuthChanSimState}
+    {rep : AuthChanNetR ⊕ RoutedNetR SigOutput SigBackR}
+    (hp' : y₂.1.IsClean D κ)
+    (he1 : (encSigState s₁.2).length ≤ (encSigState s₀.2).length + 12)
+    (he2 : (encSigState y₂.2).length ≤ (encSigState s₁.2).length + M * qlen + C₀)
+    (hC₀ : C₀ ≤ 8 * ℓ.eval κ + 24)
+    (hMK : M ≤ 8 * κ + 38 * ℓ.eval κ + 89)
+    (hr : (authChannelRealNetPort.reply (.inr rep)).length ≤
+      (encSigState s₀.2).length + 8 * κ + 38 * ℓ.eval κ + 89) :
+    let K := 8 * κ + 38 * ℓ.eval κ + 89
+    (authChannelRealNetPort.reply (.inr rep)).length ≤
+        (encAuthChanSimState s₀).length + K * (qlen + 1) ∧
+      (encAuthChanSimState y₂).length ≤
+        (encAuthChanSimState s₀).length + K * (qlen + 1) := by
+  intro K
+  have hpLen := length_encAuthChanState_of_isClean hℓ hp'
+  have hKm : K ≤ K * (qlen + 1) := Nat.le_mul_of_pos_right K (Nat.succ_pos _)
+  have hMq : M * qlen ≤ K * qlen := Nat.mul_le_mul_right qlen hMK
+  rcases s₀ with ⟨ps, es⟩
+  rcases y₂ with ⟨p', e'⟩
+  rw [length_encAuthChanSimState, length_encAuthChanSimState]
+  simp only [Nat.mul_add, Nat.mul_one] at *
+  exact ⟨by omega, by omega⟩
 
 private theorem authChanSim_step_auth_bounds (D : AuthChanDomains) {ℓ : Polynomial ℕ}
     (hℓ : ∀ κ w, D.msg κ w ∨ D.key κ w ∨ D.sig κ w → w.length ≤ ℓ.eval κ)
     (κ : ℕ) (C : F2) (aq : RoutedNetQ 2 AuthInput AuthBackdoor)
     (s₀ s₁ : AuthChanSimState)
-    (_hpb : AuthChanStateBounded κ (ℓ.eval κ) s₁.1)
-    (he : (encSigState s₁.2).length ≤ (encSigState s₀.2).length + 12) :
+    (hp' : (authChanStep D κ C (.inl (.inl aq)) s₁).2.1.IsClean D κ)
+    (he1 : (encSigState s₁.2).length ≤ (encSigState s₀.2).length + 12) :
     let K := 8 * κ + 38 * ℓ.eval κ + 89
     let y := authChanStep D κ C (.inl (.inl aq)) s₁
     (authChannelRealNetPort.reply (.inr y.1)).length ≤
@@ -935,33 +679,22 @@ private theorem authChanSim_step_auth_bounds (D : AuthChanDomains) {ℓ : Polyno
       (encAuthChanSimState y.2).length ≤
         (encAuthChanSimState s₀).length +
           K * ((authChannelRealNetPort.query (.inr (.inl (.inl aq)))).length + 1) := by
-  intro K
-  have hcl := authChanStateBounded_clean hℓ κ s₁.1
-  have hrf := authRouted_facts D.key C aq (s₁.1.clean D κ).reg
-  have hpb2 : AuthChanStateBounded κ (ℓ.eval κ)
-      ({ s₁.1.clean D κ with reg := (authRouted D.key C aq (s₁.1.clean D κ).reg).2 }) := by
-    refine ⟨hrf.1.trans hcl.1, fun pk hpk => ?_, hcl.2.2.1, hcl.2.2.2.1,
-      hcl.2.2.2.2.1, hcl.2.2.2.2.2⟩
-    rcases hrf.2.2.2 pk hpk with hprev | hnew
-    · exact hcl.2.1 pk hprev
-    · rw [hcl.1] at hnew
-      exact hℓ κ pk (.inr (.inl hnew))
-  have hpLen := length_encAuthChanState_of_bounded hpb2
-  have hrep := length_authRouted_reply_le D C aq (s₁.1.clean D κ).reg hcl.2.1
+  have hcl := AuthChanState.clean_isClean D κ s₁.1
+  have hrep := length_authIdealNetPort_reply_authRouted_le D.key C aq (s₁.1.clean D κ).reg
+    fun pk hpk => hℓ κ pk (.inr (.inl (hcl.key pk hpk)))
   have hrepL : (authChannelRealNetPort.reply (.inr (.inl (.inl
       (authRouted D.key C aq (s₁.1.clean D κ).reg).1)))).length ≤ ℓ.eval κ + 7 := by
     enc_len [authChannelRealNetPort, Computational.outerNetPort, WordPort.sum, authChanRawPort]
-  have hKm : K ≤ K * ((authChannelRealNetPort.query (.inr (.inl (.inl aq)))).length + 1) :=
-    Nat.le_mul_of_pos_right K (Nat.succ_pos _)
-  rcases s₀ with ⟨ps, es⟩
-  dsimp only [authChanStep] at *
-  rw [length_encAuthChanSimState, length_encAuthChanSimState]
-  exact ⟨by omega, by omega⟩
+  refine authChanSim_step_epilogue hℓ hp' he1 (M := 0) (C₀ := 0) (Nat.le_add_right _ _)
+    (Nat.zero_le _) (Nat.zero_le _) ?_
+  dsimp only [authChanStep]
+  omega
 
 private theorem authChanSim_step_wire_bounds (D : AuthChanDomains) {ℓ : Polynomial ℕ}
     (hℓ : ∀ κ w, D.msg κ w ∨ D.key κ w ∨ D.sig κ w → w.length ≤ ℓ.eval κ)
     (κ : ℕ) (C : F2) (wq : AuthWireQ) (s₀ s₁ : AuthChanSimState)
-    (he : (encSigState s₁.2).length ≤ (encSigState s₀.2).length + 12) :
+    (hp' : (authChanStep D κ C (.inl (.inr wq)) s₁).2.1.IsClean D κ)
+    (he1 : (encSigState s₁.2).length ≤ (encSigState s₀.2).length + 12) :
     let K := 8 * κ + 38 * ℓ.eval κ + 89
     let y := authChanStep D κ C (.inl (.inr wq)) s₁
     (authChannelRealNetPort.reply (.inr y.1)).length ≤
@@ -970,10 +703,8 @@ private theorem authChanSim_step_wire_bounds (D : AuthChanDomains) {ℓ : Polyno
       (encAuthChanSimState y.2).length ≤
         (encAuthChanSimState s₀).length +
           K * ((authChannelRealNetPort.query (.inr (.inl (.inr wq)))).length + 1) := by
-  intro K
-  have hcl := authChanStateBounded_clean hℓ κ s₁.1
-  have hwire := authChanStep_wire_bounds hℓ κ C wq (s₁.1.clean D κ) s₁.2 hcl
-  have hpLen := length_encAuthChanState_of_bounded hwire.1
+  have hcl := AuthChanState.clean_isClean D κ s₁.1
+  have he2 := authChanStep_wire_sig_le hℓ κ C wq (s₁.1.clean D κ) s₁.2 hcl
   have hrepL : (authChannelRealNetPort.reply (.inr (.inl (.inr
       ((s₁.1.clean D κ).wireReply wq))))).length ≤ 3 * ℓ.eval κ + 6 := by
     cases wq with
@@ -986,22 +717,23 @@ private theorem authChanSim_step_wire_bounds (D : AuthChanDomains) {ℓ : Polyno
         enc_len [authChannelRealNetPort, Computational.outerNetPort, WordPort.sum,
           authChanRawPort, authWirePort, WordPort.ofDecoder, AuthChanState.wireReply, hw]
       | some pair =>
-        obtain ⟨hm, hs⟩ := hcl.2.2.2.1 pair.1 pair.2 hw
+        obtain ⟨hm, hs⟩ := hcl.wire pair.1 pair.2 hw
+        have hm' := hℓ κ pair.1 (.inl hm)
+        have hs' := hℓ κ pair.2 (.inr (.inr hs))
         enc_len [authChannelRealNetPort, Computational.outerNetPort, WordPort.sum,
           authChanRawPort, authWirePort, WordPort.ofDecoder, AuthChanState.wireReply, hw]
-  have h8m : 8 * (authChannelRealNetPort.query (.inr (.inl (.inr wq)))).length ≤
-      K * (authChannelRealNetPort.query (.inr (.inl (.inr wq)))).length :=
-    Nat.mul_le_mul_right _ (by omega)
-  rcases s₀ with ⟨ps, es⟩
-  dsimp only [authChanStep] at *
-  rw [length_encAuthChanSimState, length_encAuthChanSimState]
-  simp only [Nat.mul_add, Nat.mul_one]
-  exact ⟨by omega, by omega⟩
+  refine authChanSim_step_epilogue hℓ hp' he1 (M := 8) (C₀ := 8 * ℓ.eval κ + 24)
+    ?_ le_rfl (by omega) ?_
+  · dsimp only [authChanStep]
+    omega
+  · dsimp only [authChanStep]
+    omega
 
 private theorem authChanSim_step_sig_bounds (D : AuthChanDomains) {ℓ : Polynomial ℕ}
+    (hℓ : ∀ κ w, D.msg κ w ∨ D.key κ w ∨ D.sig κ w → w.length ≤ ℓ.eval κ)
     (κ : ℕ) (C : F2) (sq : RoutedNetQ 2 SigInput SigBackQ) (s₀ s₁ : AuthChanSimState)
-    (hpb : AuthChanStateBounded κ (ℓ.eval κ) s₁.1)
-    (he : (encSigState s₁.2).length ≤ (encSigState s₀.2).length + 12) :
+    (hp' : (authChanStep D κ C (.inr sq) s₁).2.1.IsClean D κ)
+    (he1 : (encSigState s₁.2).length ≤ (encSigState s₀.2).length + 12) :
     let K := 8 * κ + 38 * ℓ.eval κ + 89
     let y := authChanStep D κ C (.inr sq) s₁
     (authChannelRealNetPort.reply (.inr y.1)).length ≤
@@ -1010,47 +742,20 @@ private theorem authChanSim_step_sig_bounds (D : AuthChanDomains) {ℓ : Polynom
       (encAuthChanSimState y.2).length ≤
         (encAuthChanSimState s₀).length +
           K * ((authChannelRealNetPort.query (.inr (.inr sq))).length + 1) := by
-  intro K
-  have hpLen := length_encAuthChanState_of_bounded hpb
-  have hq := length_sigQuery_le_realQuery sq
-  have h12m : 12 * (authChannelRealNetPort.query (.inr (.inr sq))).length ≤
-      K * (authChannelRealNetPort.query (.inr (.inr sq))).length :=
-    Nat.mul_le_mul_right _ (by omega)
-  rcases s₀ with ⟨ps, es⟩
-  dsimp only [authChanStep] at *
-  rcases sq with ⟨i, x⟩ | b
-  · rw [sigRoutedNet_inl]
-    split_ifs with hi
-    · have hsR := length_reply_fsigOnInput_le i x s₁.2
-      have hsE := length_encSigState_fsigOnInput_le i x s₁.2
-      have hxs := sigInputWordSize_le_query x
-      have hxi : (sigIOPort.query x).length ≤ (sigIdealNetPort.query (.inl (i, x))).length := by
-        enc_len [sigIdealNetPort, WordPort.sum, sigPartyPort, WordPort.party]
-      have hrepL : (authChannelRealNetPort.reply (.inr (.inr
-          (.inl (fsigOnInput i x s₁.2).1)))).length ≤ (encSigState s₁.2).length + 3 := by
-        enc_len [authChannelRealNetPort, Computational.outerNetPort, WordPort.sum, sigIdealNetPort]
-      rw [length_encAuthChanSimState, length_encAuthChanSimState]
-      simp only [Nat.mul_add, Nat.mul_one]
-      exact ⟨by omega, by omega⟩
-    · have hrepL :
-          (authChannelRealNetPort.reply (.inr (.inr (.inl (none : Option SigOutput))))).length =
-            3 := rfl
-      have hKm : K ≤ K * ((authChannelRealNetPort.query (.inr (.inr (.inl (i, x))))).length + 1) :=
-        Nat.le_mul_of_pos_right K (Nat.succ_pos _)
-      rw [length_encAuthChanSimState, length_encAuthChanSimState]
-      exact ⟨by dsimp only; omega, by dsimp only; omega⟩
-  · rw [sigRoutedNet_inr]
-    have hsR := length_reply_fsigOnBackdoor_le b s₁.2
-    have hsE := length_encSigState_fsigOnBackdoor_le b s₁.2
-    have hqb : (sigBackPort.query b).length ≤ (sigIdealNetPort.query (.inr b)).length := by
-      enc_len [sigIdealNetPort, WordPort.sum]
-    have hrepL :
-        (authChannelRealNetPort.reply (.inr (.inr (.inr (fsigOnBackdoor b s₁.2).1)))).length ≤
-          (encSigState s₁.2).length + 3 := by
-      enc_len [authChannelRealNetPort, Computational.outerNetPort, WordPort.sum, sigIdealNetPort]
-    rw [length_encAuthChanSimState, length_encAuthChanSimState]
-    simp only [Nat.mul_add, Nat.mul_one]
-    exact ⟨by omega, by omega⟩
+  have hsig := length_sigIdealNetPort_sigRoutedNet_le C sq s₁.2
+  have hq : (sigIdealNetPort.query sq).length ≤
+      (authChannelRealNetPort.query (.inr (.inr sq))).length := by
+    enc_len [authChannelRealNetPort, Computational.outerNetPort, WordPort.sum]
+  have hrep : (authChannelRealNetPort.reply (.inr (.inr (sigRoutedNet C sq s₁.2).1))).length ≤
+      (sigIdealNetPort.reply (sigRoutedNet C sq s₁.2).1).length + 2 := by
+    enc_len [authChannelRealNetPort, Computational.outerNetPort, WordPort.sum]
+  refine authChanSim_step_epilogue hℓ hp' he1 (M := 12) (C₀ := 12)
+    ?_ (by omega) (by omega) ?_
+  · dsimp only [authChanStep]
+    have := Nat.mul_le_mul_left 12 hq
+    omega
+  · dsimp only [authChanStep]
+    omega
 
 private theorem authChannelSim_step_bounds (D : AuthChanDomains) {ℓ : Polynomial ℕ}
     (hℓ : ∀ κ w, D.msg κ w ∨ D.key κ w ∨ D.sig κ w → w.length ≤ ℓ.eval κ)
@@ -1074,11 +779,13 @@ private theorem authChannelSim_step_bounds (D : AuthChanDomains) {ℓ : Polynomi
   · simp only [authChannelSim, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
       ProbOracleComp.simulate_map, ProbOracleComp.simulate_pure] at hy
     supp_cases hy with ⟨w, -, -, -, rfl⟩
-    obtain ⟨hpb1, he1⟩ := authChanObserve_bounds hℓ p.secParam p.corrupted w s.1 s.2
+    obtain ⟨hp1, he1⟩ := authChanObserve_bounds p.secParam p.corrupted w s.1 s.2
+    have hp' := AuthMove.isClean hp1 (authChanStep_move (D := D) (κ := p.secParam)
+      (C := p.corrupted) a hp1 (authChanObserve D p.secParam p.corrupted w (s.1, s.2)).2)
     rcases a with (aq | wq) | sq
-    · exact authChanSim_step_auth_bounds D hℓ p.secParam p.corrupted aq s _ hpb1 he1
-    · exact authChanSim_step_wire_bounds D hℓ p.secParam p.corrupted wq s _ he1
-    · exact authChanSim_step_sig_bounds D p.secParam p.corrupted sq s _ hpb1 he1
+    · exact authChanSim_step_auth_bounds D hℓ p.secParam p.corrupted aq s _ hp' he1
+    · exact authChanSim_step_wire_bounds D hℓ p.secParam p.corrupted wq s _ hp' he1
+    · exact authChanSim_step_sig_bounds D hℓ p.secParam p.corrupted sq s _ hp' he1
 
 end LengthBounds
 
@@ -1093,11 +800,7 @@ private theorem polyBounded_authChannelSim_rate (ℓ : Polynomial ℕ) :
       (by growth_poly)
   growth_poly [hell]
 
-/-- Library construction (no cited definition): uniform strict polynomial-time certificate of the
-simulator `authChannelSim D` between `authIdealNetPort` and `authChannelRealNetPort`, under
-`AuthChanDomains.Efficient D` (#1212, #5293, #8377). Uses `authChanSimStateDecoder` from
-`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAuthChannel/Ports.lean`. -/
-noncomputable def authChannelSimCertificate (D : AuthChanDomains) (hD : D.Efficient) :
+private noncomputable def authChannelSimCertificate (D : AuthChanDomains) (hD : D.Efficient) :
     PPTCertificate (authChannelSim D)
       (WordInterface.net authIdealNetPort) (WordInterface.net authChannelRealNetPort) :=
   let ℓ := Classical.choose hD.dom_length

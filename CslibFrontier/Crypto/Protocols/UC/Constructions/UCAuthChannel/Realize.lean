@@ -18,27 +18,31 @@ Pairs the zero-error execution equivalence (`eval_exec_authChannel_eq` and `auth
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAuthChannel/Security.lean`) with the uniform
 strict-PPT simulator certificates in
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAuthChannel/Certificates.lean` to derive
-`Computational.EmulatesOn` (`authChannel_emulatesOn`) and the direct dummy-adversary witness
-(`authChannelDummyWitness`) for `compose (authChannelProtocol D) fsig.toProtocol` realizing
-`(fauth D.msg).toProtocol` across all four static corruption sets `C ∈ {∅, {0}, {1}, {0, 1}}`
-(#1212, #5293, #8377).
+`Computational.EmulatesOn` (`authChannel_emulatesOn_admissible`) and the direct
+dummy-adversary witness (`authChannelDummyWitness`) for
+`compose (authChannelProtocol D) fsig.toProtocol` realizing `(fauth D.msg).toProtocol` across
+all four static corruption sets `C ∈ {∅, {0}, {1}, {0, 1}}` (#1212, #5293, #8377).
 
 ## Model boundary
 
-Every result holds in this library's two-party, static-corruption, pull-based uniform strict-PPT
-word model (`CslibFrontier/Crypto/Protocols/UC/Computational.lean` and `PPT.lean`), over ideal
-`fsig` and embedded key-registration `fauth D.key` (no equivalence to interactive Turing machine UC
-[Canetti2020] or [Canetti2004] is claimed):
+Every result holds in this library's two-party, single-message, static-corruption, pull-based
+uniform strict-PPT word model (`CslibFrontier/Crypto/Protocols/UC/Computational.lean` and
+`CslibFrontier/Crypto/Protocols/UC/PPT.lean`), over ideal `fsig` and embedded key-registration
+`fauth D.key` (no equivalence to interactive Turing machine UC [Canetti2020] or [Canetti2004] is
+claimed):
 
 * `authChannelSource control` uses `authChannelRealNetPort`, imposes `SteadyAdversaryAdmissible`
-  on general adversaries `A`, and imposes no extra restriction (`tester := True`) on strict-PPT
-  environments `Z` (nor on `authChannelTarget`, which is `Computational.Profile.all
-  authIdealNetPort`).
+  on general adversaries `A` (excluding adversaries whose state retention `steady` or outgoing
+  request lengths `sends` grow with oracle replies; lifting `SteadyAdversaryAdmissible` is tracked
+  in #5293), and imposes no extra restriction (`tester := True`) on strict-PPT environments `Z`.
+* `authChannelTarget` is uncapped `Computational.Profile.all authIdealNetPort` without an `ExecCap`
+  bound (#10521).
+* Neither theorem certifies `HybridProtocol.IsPPT` for `authChannelProtocol D` or `fsig.IsPPT`.
 * Against `dummyAdversary 2 AuthChanRealQ AuthChanRealR`, `authChannelSource_eligible_dummy` and
   `authChannelDummyWitness` cover every strict-PPT environment `Z` and strict-PPT auxiliary-input
-  sampler unconditionally across all four static corruption sets (`∅`, `{0}`, `{1}`, `{0, 1}`),
-  backed directly by `authChannelSim D` without hardness assumptions. Removing the
-  `SteadyAdversaryAdmissible` condition for general adversaries is tracked in #5293.
+  sampler under `AuthChanDomains.Efficient D` across all four static corruption sets (`∅`, `{0}`,
+  `{1}`, `{0, 1}`), backed directly by `authChannelSim D` without `SteadyAdversaryAdmissible` or
+  cryptographic hardness assumptions.
 
 ## Main definitions
 
@@ -48,15 +52,17 @@ word model (`CslibFrontier/Crypto/Protocols/UC/Computational.lean` and `PPT.lean
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.authChannelSource_eligible_dummy`: `dummyAdversary` is unconditionally
-  eligible under `authChannelSource`.
+* `Cslib.Crypto.Protocols.UC.authChannelSource_eligible_dummy`: `dummyAdversary` is eligible
+  under `authChannelSource`.
 * `Cslib.Crypto.Protocols.UC.authChannelWitness`: designated `Computational.Witness` pairing any
-  `authChannelSource`-eligible adversary `A` with `compSim (authChannelSim D) A`.
-* `Cslib.Crypto.Protocols.UC.authChannel_emulatesOn`: uniform strict-PPT `Computational.EmulatesOn`
-  realizing `(fauth D.msg).toProtocol` from `compose (authChannelProtocol D) fsig.toProtocol` across
-  all static corruption sets.
+  `authChannelSource`-eligible adversary `A` with `compSim (authChannelSim D) A` under
+  `AuthChanDomains.Efficient D`.
+* `Cslib.Crypto.Protocols.UC.authChannel_emulatesOn_admissible`: uniform strict-PPT
+  `Computational.EmulatesOn` realizing `(fauth D.msg).toProtocol` from
+  `compose (authChannelProtocol D) fsig.toProtocol` under `AuthChanDomains.Efficient D` for
+  `SteadyAdversaryAdmissible` adversaries across all static corruption sets.
 * `Cslib.Crypto.Protocols.UC.authChannelDummyWitness`: designated `Computational.Witness` pairing
-  `dummyAdversary` directly with `authChannelSim D`.
+  `dummyAdversary` directly with `authChannelSim D` under `AuthChanDomains.Efficient D`.
 
 ## References
 
@@ -89,7 +95,7 @@ imposes no extra tester condition beyond strict PPT of `Z`. -/
     Computational.Profile 2 AuthInput (List Bool) AuthBackdoor (Option (List Bool)) Q R :=
   Computational.Profile.all authIdealNetPort
 
-/-- `dummyAdversary` is unconditionally eligible under `authChannelSource`. -/
+/-- `dummyAdversary` satisfies `authChannelSource` eligibility over `authChannelRealNetPort`. -/
 theorem authChannelSource_eligible_dummy :
     (authChannelSource authChannelRealNetPort).Eligible authChannelRealNetPort
       (dummyAdversary 2 AuthChanRealQ AuthChanRealR) :=
@@ -117,13 +123,13 @@ theorem authChannelWitness (D : AuthChanDomains) (hD : D.Efficient) {Q R : Type}
 
 /-- Library construction (not the cited theorem, which is stated in another model): under
 `AuthChanDomains.Efficient D`, `compose (authChannelProtocol D) fsig.toProtocol` computationally
-emulates `(fauth D.msg).toProtocol` in the sense of `Computational.EmulatesOn` from
-`authChannelSource control` to `authChannelTarget Q R`, across all four static corruption sets
-`∅, {0}, {1}, {0, 1}` (#1212, #5293, #8377). Pull-based model over ideal `fsig` and embedded
-`fauth D.key` (not ITM UC [Canetti2020]); `authChannelSource` restricts general adversaries to
-`SteadyAdversaryAdmissible` (while `authChannelDummyWitness` covers `dummyAdversary` and all
-strict-PPT environments unconditionally). -/
-theorem authChannel_emulatesOn (D : AuthChanDomains) (hD : D.Efficient) {Q R : Type}
+emulates `(fauth D.msg).toProtocol` for `SteadyAdversaryAdmissible` adversaries
+(`authChannelSource control` to uncapped `authChannelTarget Q R`) in `Computational.EmulatesOn`
+across all four static corruption sets `∅, {0}, {1}, {0, 1}` (#1212, #5293, #8377). Single-message,
+pull-based model over ideal `fsig` and embedded `fauth D.key` (not ITM UC [Canetti2020]);
+`authChannelDummyWitness` covers `dummyAdversary` and all strict-PPT environments under
+`AuthChanDomains.Efficient D` without `SteadyAdversaryAdmissible` or hardness assumptions. -/
+theorem authChannel_emulatesOn_admissible (D : AuthChanDomains) (hD : D.Efficient) {Q R : Type}
     (control : WordPort Q R) :
     Computational.EmulatesOn authPartyPort control (authChannelSource control)
       (authChannelTarget Q R) (compose (authChannelProtocol D) fsig.toProtocol)

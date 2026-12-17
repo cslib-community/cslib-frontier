@@ -38,11 +38,11 @@ Strict `module`-mode client exercising `UCAuthChannel` (`Defs.lean`, `Handlers.l
   `authChannel_compose_indistinguishableWithin`), `D.sig`/`D.key` domain boundaries, and
   sender-corruption unforgeability separations (`authHonestDeliverEnv`, `authForgeEnv`);
 * uniform strict-PPT domain-efficiency witnesses and boundary failures
-  (`AuthChanDomains.Efficient`), simulator PPT certification (`authChannelSimCertificate`,
-  `isPPT_authChannelSim`, `isPPT_compSim_authChannelSim`), and computational UC emulation
-  (`authChannel_emulatesOn`, `authChannelWitness`, `authChannelDummyWitness`,
-  `authChannelSource_eligible_dummy`) across all four static corruption sets `∅`, `{0}`, `{1}`,
-  and `{0, 1}`.
+  (`AuthChanDomains.Efficient`) and computational UC emulation
+  (`authChannel_emulatesOn_admissible`, `authChannelWitness`, `authChannelDummyWitness`,
+  `authChannelSource_eligible_dummy`, backed transitively by `isPPT_authChannelSim` and
+  `isPPT_compSim_authChannelSim`) across all four static corruption sets `∅`, `{0}`, `{1}`, and
+  `{0, 1}`.
 -/
 
 set_option linter.privateModule false
@@ -624,30 +624,6 @@ section ComputationalEmulation
 
 open Cslib.Crypto Cslib.Probability
 
--- Passing `AuthChanDomains.Efficient` instance (`lenDom κ w := decide (w.length ≤ κ)`), plus
--- `authChannelSimCertificate`, `isPPT_authChannelSim`, `isPPT_compSim_authChannelSim`, and
--- `authChannelSource_eligible_dummy`.
-example :
-    let lenDom : ℕ → List Bool → Bool := fun κ w => decide (w.length ≤ κ)
-    let D : AuthChanDomains := { msg := lenDom, key := lenDom, sig := lenDom }
-    ∃ hD : D.Efficient,
-      IsPPTOn (encPPTParam 2) encBits (fun p =>
-          ((authChannelSimCertificate D hD).codec p.secParam p.corrupted).enc <$>
-            (authChannelSim D p.secParam p.corrupted).init) ∧
-        (authChannelSim D).IsPPT authIdealNetPort authChannelRealNetPort ∧
-        (compSim (authChannelSim D) (dummyAdversary 2 AuthChanRealQ AuthChanRealR)).IsPPT
-          authIdealNetPort authChannelRealNetPort := by
-  intro lenDom D
-  have hDom : ComputableInPolyTime (fun x : ℕ × List Bool => lenDom x.1 x.2)
-      (encProd encUnary encBits) encBool := by
-    realize_ppt [lenDom]
-  have hD : D.Efficient :=
-    ⟨hDom, hDom, hDom, ⟨Polynomial.X, fun κ w hw => by
-      rcases hw with h | h | h <;> simp only [D, lenDom, decide_eq_true_eq] at h <;>
-        simpa only [Polynomial.eval_X] using h⟩⟩
-  exact ⟨hD, (authChannelSimCertificate D hD).init, isPPT_authChannelSim D hD,
-    isPPT_compSim_authChannelSim D hD authChannelSource_eligible_dummy.2⟩
-
 -- Boundary failure: unrestricted accept-all domain violates `AuthChanDomains.Efficient` because
 -- `dom_length` rejects arbitrarily long words at `κ = 0`.
 example :
@@ -658,11 +634,10 @@ example :
   simp only [List.length_replicate] at h
   omega
 
--- Full computational emulation (`authChannel_emulatesOn`, `authChannelWitness`, and
--- `authChannelDummyWitness`) across all four static corruption sets `∅`, `{0}`, `{1}`, and
--- `{0, 1}` against a strict-PPT environment and sampler, plus concrete execution `eval` equality
--- via `eval_exec_authChannel_eq` on `authHonestDeliverEnv` at `κ = 2`.
-example {Q R : Type} (control : WordPort Q R) :
+-- Passing `AuthChanDomains.Efficient` witness (`lenDom κ w := decide (w.length ≤ κ)`) and
+-- `module`-mode usability of `authChannel_emulatesOn_admissible`, `authChannelWitness`,
+-- `authChannelDummyWitness`, and `authChannelSource_eligible_dummy`.
+example {Q R : Type} (control : WordPort Q R) (C : Finset (Fin 2)) :
     let lenDom : ℕ → List Bool → Bool := fun κ w => decide (w.length ≤ κ)
     let D : AuthChanDomains := { msg := lenDom, key := lenDom, sig := lenDom }
     let Z₀ : Environment 2 AuthInput (List Bool) AuthChanRealQ AuthChanRealR :=
@@ -671,37 +646,29 @@ example {Q R : Type} (control : WordPort Q R) :
       Computational.EmulatesOn authPartyPort control (authChannelSource control)
           (authChannelTarget Q R) (compose (authChannelProtocol D) fsig.toProtocol)
           (fauth D.msg).toProtocol ∧
-        (∀ C ∈ ({∅, {(0 : Fin 2)}, {(1 : Fin 2)}, {(0 : Fin 2), (1 : Fin 2)}} :
-            Finset (Finset (Fin 2))),
+        (authChannelTarget AuthChanRealQ AuthChanRealR).Eligible authChannelRealNetPort
+            (authChannelSim D) ∧
           (authChannelTarget AuthChanRealQ AuthChanRealR).Eligible authChannelRealNetPort
-              (authChannelSim D) ∧
-            (authChannelTarget AuthChanRealQ AuthChanRealR).Eligible authChannelRealNetPort
-              (compSim (authChannelSim D) (dummyAdversary 2 AuthChanRealQ AuthChanRealR)) ∧
-            (authChannelTarget AuthChanRealQ AuthChanRealR).Tests authPartyPort
-              authChannelRealNetPort (authChannelSim D) C Z₀ ∧
-            Game.Indistinguishable
-              (Computational.sampled
-                (exec (compose (authChannelProtocol D) fsig.toProtocol)
-                  (dummyAdversary 2 AuthChanRealQ AuthChanRealR) C Z₀))
-              (Computational.sampled
-                (exec (fauth D.msg).toProtocol (authChannelSim D) C Z₀))
-              (IsPPTOn encUnary encBits) ∧
-            Game.Indistinguishable
-              (Computational.sampled
-                (exec (compose (authChannelProtocol D) fsig.toProtocol)
-                  (dummyAdversary 2 AuthChanRealQ AuthChanRealR) C Z₀))
-              (Computational.sampled
-                (exec (fauth D.msg).toProtocol
-                  (compSim (authChannelSim D)
-                    (dummyAdversary 2 AuthChanRealQ AuthChanRealR)) C Z₀))
-              (IsPPTOn encUnary encBits) ∧
-            (exec (compose (authChannelProtocol D) fsig.toProtocol)
-              (dummyAdversary 2 AuthChanRealQ AuthChanRealR) C
-              (authHonestDeliverEnv [true] [false] [true, false] false) 2 []).eval =
-              (exec (fauth D.msg).toProtocol (authChannelSim D) C
-                (authHonestDeliverEnv [true] [false] [true, false] false) 2 []).eval) := by
+            (compSim (authChannelSim D) (dummyAdversary 2 AuthChanRealQ AuthChanRealR)) ∧
+          (authChannelTarget AuthChanRealQ AuthChanRealR).Tests authPartyPort
+            authChannelRealNetPort (authChannelSim D) C Z₀ ∧
+          Game.Indistinguishable
+            (Computational.sampled
+              (exec (compose (authChannelProtocol D) fsig.toProtocol)
+                (dummyAdversary 2 AuthChanRealQ AuthChanRealR) C Z₀))
+            (Computational.sampled
+              (exec (fauth D.msg).toProtocol (authChannelSim D) C Z₀))
+            (IsPPTOn encUnary encBits) ∧
+          Game.Indistinguishable
+            (Computational.sampled
+              (exec (compose (authChannelProtocol D) fsig.toProtocol)
+                (dummyAdversary 2 AuthChanRealQ AuthChanRealR) C Z₀))
+            (Computational.sampled
+              (exec (fauth D.msg).toProtocol
+                (compSim (authChannelSim D)
+                  (dummyAdversary 2 AuthChanRealQ AuthChanRealR)) C Z₀))
+            (IsPPTOn encUnary encBits) := by
   intro lenDom D Z₀
-  let draw₀ : Computational.Sampler := fun _ => pure []
   have hDom : ComputableInPolyTime (fun x : ℕ × List Bool => lenDom x.1 x.2)
       (encProd encUnary encBits) encBool := by
     realize_ppt [lenDom]
@@ -712,20 +679,14 @@ example {Q R : Type} (control : WordPort Q R) :
   have hZ₀ : Z₀.IsPPT authPartyPort authChannelRealNetPort :=
     (ComputableInPolyTime.const (encIn := encEnvParam) (encOut := encBool)
       true).isOraclePPTOn.congr fun _ _ _ _ => rfl
-  have hdraw₀ : IsPPTOn encUnary encBits draw₀ :=
-    (ComputableInPolyTime.const (encIn := encUnary) (encOut := encBits) []).isPPTOn
   have wA := authChannelWitness D hD authChannelRealNetPort
     (dummyAdversary 2 AuthChanRealQ AuthChanRealR) authChannelSource_eligible_dummy
   have wD := authChannelDummyWitness D hD
-  refine ⟨hD, authChannel_emulatesOn D hD control, fun C _ => ?_⟩
   have hDummy : (authChannelSource authChannelRealNetPort).Tests authPartyPort
       authChannelRealNetPort (dummyAdversary 2 AuthChanRealQ AuthChanRealR) C Z₀ :=
     ⟨hZ₀, trivial⟩
-  have _ := wD.close C Z₀ hDummy draw₀ hdraw₀
-  exact ⟨wD.eligible, wA.eligible, wD.carry C Z₀ hDummy, wD.close C Z₀ hDummy,
-    wA.close C Z₀ hDummy,
-    eval_exec_authChannel_eq D C
-      (authHonestDeliverEnv [true] [false] [true, false] false) 2 []⟩
+  exact ⟨hD, authChannel_emulatesOn_admissible D hD control, wD.eligible, wA.eligible,
+    wD.carry C Z₀ hDummy, wD.close C Z₀ hDummy, wA.close C Z₀ hDummy⟩
 
 end ComputationalEmulation
 
