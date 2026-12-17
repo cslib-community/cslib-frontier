@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Karn Seth. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Karn Seth. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Karn Seth
 -/
@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.CostedIR.CompSemEquiv
-public import CslibFrontier.Computability.CostedIR.Reductions.Compose
+public import CslibFrontier.Computability.CostedIR.Reductions.Basic
 
 /-!
 # Comparator Admissibility (`UsesKeyOrd`) for Same-Sort `CostedIR` Reductions
@@ -25,7 +25,6 @@ closing `CostedRed.precompose` under `UsesKeyOrd`.
 
 ## Main results
 
-- `Expr.map_id`: identity homomorphism and identity renaming act as the identity on `Expr`.
 - `Expr.rename_usesKeyOrd`, `Comp.rename_usesKeyOrd`: context variable renaming preserves
   `UsesKeyOrd`.
 - `CostedRed.precompose_usesKeyOrd`: same-signature `CostedRed.precompose` preserves
@@ -35,19 +34,6 @@ closing `CostedRed.precompose` under `UsesKeyOrd`.
 public section
 
 namespace Cslib.Computability.CostedIR
-
-private theorem var_lift_id {B : Type} {Γ : List (Ty B)} {u : Ty B} :
-    (fun {t} => Var.lift (Γ := Γ) (u := u) (fun {_} => id) (t := t)) =
-      fun {t} => (id : Var (u :: Γ) t → Var (u :: Γ) t) := by
-  funext t x
-  cases x <;> rfl
-
-/-- `Expr.map (OpHom.id O) id` acts as the identity on every expression. -/
-theorem Expr.map_id {B : Type} {O : OpSig B} {Γ : List (Ty B)} {t : Ty B} (e : Expr O Γ t) :
-    e.map (OpHom.id O) (fun {_} => id) = e := by
-  induction e with
-  | op _ _ ih => exact congrArg (Expr.op _) ih
-  | _ => simp only [Expr.map, var_lift_id, id_eq, *]
 
 /-- Context variable renaming preserves `UsesKeyOrd` on expressions. -/
 theorem Expr.rename_usesKeyOrd {B : Type} {O : OpSig B}

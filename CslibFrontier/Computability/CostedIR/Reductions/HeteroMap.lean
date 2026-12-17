@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Karn Seth. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Karn Seth. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Karn Seth
 -/
@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.CostedIR.Combinators
 public import CslibFrontier.Computability.CostedIR.CompSemEquiv
 import CslibFrontier.Foundations.Control.Monad.FindM
+import CslibFrontier.Foundations.Control.Monad.MapM
 
 /-!
 # Heterogeneous-Sort Signature Embeddings and Syntax Transport for `CostedIR`
@@ -384,19 +385,6 @@ theorem Expr.mapBase_isStatic {B₁ B₂ : Type} {mapB : B₁ → B₂} {O₁ : 
       exact ⟨iheq hs.1, ihlt hs.2.1, ihm hs.2.2.1, ihk hs.2.2.2.1, ihv hs.2.2.2.2⟩
   | take | appendL | findB | anyB | mapB | foldrB | whileB => exact hs.elim
 
-private theorem mapLookup_mapBase {α₁ α₂ β₁ β₂ : Type} (f : α₁ → α₂) (g : β₁ → β₂)
-    (eq₁ : α₁ → α₁ → Bool) (eq₂ : α₂ → α₂ → Bool)
-    (heq : ∀ x y, eq₂ (f x) (f y) = eq₁ x y) (l : List (α₁ × β₁)) (k : α₁) :
-    ((l.map fun p => (f p.1, g p.2)).find? (fun p => eq₂ p.1 (f k))).map Prod.snd =
-      ((l.find? (fun p => eq₁ p.1 k)).map Prod.snd).map g := by
-  induction l with
-  | nil => rfl
-  | cons p tl ih =>
-      simp only [List.map_cons, List.find?_cons, heq]
-      cases eq₁ p.1 k
-      · exact ih
-      · rfl
-
 private theorem whileEval_mapBase {α β : Type} (f : α → β)
     (step₁ : α → Option α) (step₂ : β → Option β)
     (hstep : ∀ x, step₂ (f x) = (step₁ x).map f) :
@@ -521,11 +509,11 @@ theorem Expr.mapBase_eval {B₁ B₂ : Type} {mapB : B₁ → B₂} {S₁ : Sort
         (fun x => by simpa only [SortEmbed.toEnv] using ihs (.cons x ρ)) _ _
   | mGet eqE _ m k iheq _ ihm ihk =>
       simp only [Ty.mapBase, SortEmbed.toVal] at ihm
-      simp only [Expr.mapBase, Expr.eval, ihm, ihk, ← List.map_take]
-      exact mapLookup_mapBase (emb.toVal _) (emb.toVal _)
-        (fun x y => eqE.eval OI₁ (.cons x (.cons y .nil)))
-        (fun x y => (eqE.mapBase h).eval OI₂ (.cons x (.cons y .nil)))
-        (fun x y => iheq (.cons x (.cons y .nil))) _ _
+      simp only [Expr.mapBase, Expr.eval, SortEmbed.toVal, ihm, ihk, ← List.map_take,
+        List.find?_map, Option.map_map]
+      congr 1
+      congr 1
+      exact funext fun p => iheq (.cons p.1 (.cons (k.eval OI₁ ρ) .nil))
   | mSet eqE _ m k v iheq _ ihm ihk ihv =>
       simp only [Ty.mapBase, SortEmbed.toVal] at ihm
       simp only [Expr.mapBase, Expr.eval, ihm, ihk, ihv]
@@ -585,19 +573,13 @@ theorem Expr.mapBase_costAt {B₁ B₂ : Type} {mapB : B₁ → B₂} {S₁ : So
   have hev := @Expr.mapBase_eval _ _ _ _ _ _ _ emb h OI₁ OI₂ hOEval
   induction e with
   | var | unit | bool | nat | none | nil | mEmpty => rfl
-  | mulK _ _ ih | divK _ _ ih | modK _ _ ih | not _ ih | fst _ ih | snd _ ih | len _ ih =>
-      simp only [Ty.mapBase] at ih
-      simp only [Expr.mapBase, Expr.costAt, ih]
-  | inl _ ih | inr _ ih | some _ ih => simp only [Expr.mapBase, Expr.costAt, ih]
-  | add _ _ iha ihb | sub _ _ iha ihb | lt _ _ iha ihb | eqN _ _ iha ihb | and _ _ iha ihb =>
-      simp only [Ty.mapBase] at iha ihb
-      simp only [Expr.mapBase, Expr.costAt, iha, ihb]
-  | pair _ _ iha ihb => simp only [Expr.mapBase, Expr.costAt, iha, ihb]
-  | cons _ _ iha ihb =>
-      simp only [Ty.mapBase] at ihb
-      simp only [Expr.mapBase, Expr.costAt, iha, ihb]
-  | op o a iha =>
-      simp only [Expr.mapBase, expr_cast_costAt, Expr.costAt, iha ρ, hCost]
+  | mulK _ _ ih | divK _ _ ih | modK _ _ ih | not _ ih | fst _ ih | snd _ ih | len _ ih
+  | inl _ ih | inr _ ih | some _ ih =>
+      simp_all only [Expr.mapBase, Expr.costAt, Ty.mapBase]
+  | add _ _ iha ihb | sub _ _ iha ihb | lt _ _ iha ihb | eqN _ _ iha ihb | and _ _ iha ihb
+  | pair _ _ iha ihb | cons _ _ iha ihb =>
+      simp_all only [Expr.mapBase, Expr.costAt, Ty.mapBase]
+  | op o a iha => simp only [Expr.mapBase, expr_cast_costAt, Expr.costAt, iha ρ, hCost]
   | ite c _ _ ihc iha ihb =>
       have hc := hev c ρ
       simp only [Ty.mapBase, SortEmbed.toVal] at ihc hc
@@ -610,20 +592,20 @@ theorem Expr.mapBase_costAt {B₁ B₂ : Type} {mapB : B₁ → B₂} {S₁ : So
       cases e.eval OI₁ ρ with
       | none => simp only [Option.map_none, ihn ρ]
       | some a =>
-          simp only [Option.map_some]
-          exact congrArg (fun k => e.costAt OI₁ ρ + k + 1) (ihs (.cons a ρ))
+          simpa only [Option.map_some, SortEmbed.toEnv] using
+            congrArg (fun k => e.costAt OI₁ ρ + k + 1) (ihs (.cons a ρ))
   | caseSum e _ _ ihe ihl ihr =>
       have he := hev e ρ
       simp only [Ty.mapBase, List.map] at ihe ihl ihr he
       simp only [Expr.mapBase, Expr.costAt, ihe, he]
       cases e.eval OI₁ ρ with
       | inl a =>
-          simp only [SortEmbed.toVal]
-          exact congrArg (fun k => e.costAt OI₁ ρ + k + 1) (ihl (.cons a ρ))
+          simpa only [SortEmbed.toVal, SortEmbed.toEnv] using
+            congrArg (fun k => e.costAt OI₁ ρ + k + 1) (ihl (.cons a ρ))
       | inr b =>
-          simp only [SortEmbed.toVal]
-          exact congrArg (fun k => e.costAt OI₁ ρ + k + 1) (ihr (.cons b ρ))
-  | caseList e _ c ihe ihn ihc =>
+          simpa only [SortEmbed.toVal, SortEmbed.toEnv] using
+            congrArg (fun k => e.costAt OI₁ ρ + k + 1) (ihr (.cons b ρ))
+  | caseList e _ _ ihe ihn ihc =>
       have he := hev e ρ
       simp only [Ty.mapBase, SortEmbed.toVal] at ihe ihc he
       simp only [Expr.mapBase, Expr.costAt, ihe, he]
@@ -639,45 +621,39 @@ theorem Expr.mapBase_costAt {B₁ B₂ : Type} {mapB : B₁ → B₂} {S₁ : So
   | take n l ihn ihl =>
       have hn := hev n ρ
       have hl := hev l ρ
-      simp only [Ty.mapBase, SortEmbed.toVal] at ihn ihl hn hl
-      simp only [Expr.mapBase, Expr.costAt, ihn, ihl, hn, hl, List.length_map]
+      simp_all only [Expr.mapBase, Expr.costAt, Ty.mapBase, SortEmbed.toVal, List.length_map]
   | appendL a b iha ihb =>
       have ha := hev a ρ
-      simp only [Ty.mapBase, SortEmbed.toVal] at iha ihb ha
-      simp only [Expr.mapBase, Expr.costAt, iha, ihb, ha, List.length_map]
+      simp_all only [Expr.mapBase, Expr.costAt, Ty.mapBase, SortEmbed.toVal, List.length_map]
   | findB l p ihl ihp | anyB l p ihl ihp =>
       have hl := hev l ρ
       have hp := fun x => hev p (.cons x ρ)
       simp only [Ty.mapBase, List.map, SortEmbed.toVal, SortEmbed.toEnv] at ihl ihp hl hp
       simp only [Expr.mapBase, Expr.costAt, ihl, hl]
-      congr 2
-      exact findCostAt_mapBase (emb.toVal _) _ _ _ _ hp
-        (fun x => by simpa only [SortEmbed.toEnv] using ihp (.cons x ρ)) _
+      exact congrArg (fun k => l.costAt OI₁ ρ + k + 1) (findCostAt_mapBase (emb.toVal _) _ _ _ _ hp
+        (fun x => by simpa only [SortEmbed.toEnv] using ihp (.cons x ρ)) _)
   | mapB l g ihl ihg =>
       have hl := hev l ρ
       simp only [Ty.mapBase, List.map, SortEmbed.toVal] at ihl ihg hl
       simp only [Expr.mapBase, Expr.costAt, ihl, hl]
-      congr 2
-      exact mapCostAt_mapBase (emb.toVal _) _ _
-        (fun x => by simpa only [SortEmbed.toEnv] using ihg (.cons x ρ)) _
+      exact congrArg (fun k => l.costAt OI₁ ρ + k + 1) (mapCostAt_mapBase (emb.toVal _) _ _
+        (fun x => by simpa only [SortEmbed.toEnv] using ihg (.cons x ρ)) _)
   | foldrB l z g ihl ihz ihg =>
       have hl := hev l ρ
-      have hz := hev z ρ
       have hg := fun a b => hev g (.cons a (.cons b ρ))
       simp only [Ty.mapBase, List.map, SortEmbed.toVal, SortEmbed.toEnv] at ihl ihg hl hg
-      simp only [Expr.mapBase, Expr.costAt, ihl, ihz, hl, hz]
-      congr 2
-      exact foldrCostAt_mapBase (emb.toVal _) (emb.toVal _) _ _ _ _ hg
-        (fun a b => by simpa only [SortEmbed.toEnv] using ihg (.cons a (.cons b ρ))) _ _
+      simp only [Expr.mapBase, Expr.costAt, ihl, ihz, hl, hev z ρ]
+      exact congrArg (fun k => l.costAt OI₁ ρ + z.costAt OI₁ ρ + k + 1)
+        (foldrCostAt_mapBase (emb.toVal _) (emb.toVal _) _ _ _ _ hg
+          (fun a b => by simpa only [SortEmbed.toEnv] using ihg (.cons a (.cons b ρ))) _ _)
   | whileB b init step ihb ihi ihs =>
       have hb := hev b ρ
-      have hi := hev init ρ
       have hs := fun x => hev step (.cons x ρ)
       simp only [Ty.mapBase, List.map, SortEmbed.toVal, SortEmbed.toEnv] at ihb ihs hb hs
-      simp only [Expr.mapBase, Expr.costAt, ihb, ihi, hb, hi]
-      congr 2
-      exact whileCostAt_mapBase (emb.toVal _) _ _ _ _ hs
-        (fun x => by simpa only [SortEmbed.toEnv] using ihs (.cons x ρ)) _ _
+      simp only [Expr.mapBase, Expr.costAt, ihb, ihi, hb, hev init ρ]
+      exact congrArg (fun k => b.costAt OI₁ ρ + init.costAt OI₁ ρ + k + 1)
+        (whileCostAt_mapBase (emb.toVal _) _ _ _ _ hs
+          (fun x => by simpa only [SortEmbed.toEnv] using ihs (.cons x ρ)) _ _)
   | mGet eqE ltE _ _ _ _ ihm ihk =>
       have heqC := Expr.mapBase_cost h hCost eqE
       have hltC := Expr.mapBase_cost h hCost ltE
@@ -1039,16 +1015,6 @@ theorem Comp.mapBase_queriesAt {B₁ B₂ : Type} {mapB : B₁ → B₂} {S₁ :
       simp only [Ty.mapBase, List.map] at hbq
       simp only [Comp.mapBase, Comp.queriesAt, hbq]
 
-private theorem iterate_map_comm {ι : Type} {T : OracleSpec ι} {α β : Type} (f : α → β)
-    (k₁ : α → OracleComp T α) (k₂ : β → OracleComp T β) (hk : ∀ a, k₂ (f a) = f <$> k₁ a) :
-    ∀ (n : ℕ) (a : α), OracleComp.iterate n k₂ (f a) = f <$> OracleComp.iterate n k₁ a
-  | 0, a => by simp [OracleComp.iterate]
-  | n + 1, a => by
-      rw [OracleComp.iterate, OracleComp.iterate, iterate_map_comm f k₁ k₂ hk n a,
-        map_eq_bind_pure_comp, map_eq_bind_pure_comp, bind_assoc, bind_assoc]
-      exact congrArg (_ >>= ·) (funext fun x => by
-        simpa only [Function.comp_apply, pure_bind, map_eq_bind_pure_comp] using hk x)
-
 private theorem findM_map_comm {ι : Type} {T : OracleSpec ι} {α β : Type} (f : α → β)
     (p₁ : α → OracleComp T Bool) (p₂ : β → OracleComp T Bool) (hp : ∀ a, p₂ (f a) = p₁ a) :
     ∀ (l : List α), List.findM? p₂ (l.map f) = Option.map f <$> List.findM? p₁ l
@@ -1071,18 +1037,6 @@ private theorem anyM_map_comm {ι : Type} {T : OracleSpec ι} {α β : Type} (f 
         cases b
         · exact anyM_map_comm f p₁ p₂ hp tl
         · rfl)
-
-private theorem mapM_map_comm {ι : Type} {T : OracleSpec ι} {α β γ δ : Type}
-    (f : α → β) (g : γ → δ) (m₁ : α → OracleComp T γ) (m₂ : β → OracleComp T δ)
-    (hm : ∀ a, m₂ (f a) = g <$> m₁ a) :
-    ∀ (l : List α), List.mapM m₂ (l.map f) = List.map g <$> List.mapM m₁ l
-  | [] => by simp [List.mapM_nil]
-  | a :: tl => by
-      simp only [List.map_cons, List.mapM_cons, hm a, map_eq_bind_pure_comp, bind_assoc, pure_bind,
-        Function.comp_apply]
-      exact congrArg (m₁ a >>= ·) (funext fun y => by
-        rw [mapM_map_comm f g m₁ m₂ hm tl, map_eq_bind_pure_comp, bind_assoc]
-        simp)
 
 private theorem consumeFirstML_map_comm {ι : Type} {T : OracleSpec ι} {α β : Type} (f : α → β)
     (p₁ : α → OracleComp T Bool) (p₂ : β → OracleComp T Bool) (hp : ∀ a, p₂ (f a) = p₁ a)
@@ -1139,8 +1093,10 @@ theorem Comp.mapBase_eval {B₁ B₂ : Type} {mapB : B₁ → B₂} {S₁ : Sort
         Expr.mapBase_eval emb h.op OI₁ OI₂ hOEval e ρ, hFwdU]
       have hcast : ∀ {t₁ t₂ : Ty B₂} (ht : t₁ = t₂) (p : ProbComp (t₁.denote S₂)),
           ht ▸ OracleComp.interpret II₁.fwdU p = OracleComp.interpret II₁.fwdU (ht ▸ p) := by
-        rintro _ _ rfl _; rfl
-      rw [hcast (h.sTy_eq s), hSEval s, OracleComp.interpret_map]; rfl
+        rintro _ _ rfl _
+        rfl
+      rw [hcast (h.sTy_eq s), hSEval s, OracleComp.interpret_map]
+      rfl
   | query g e =>
       rw [Comp.mapBase, comp_cast_eval, Comp.eval, expr_cast_eval,
         Expr.mapBase_eval emb h.op OI₁ OI₂ hOEval e ρ]
@@ -1173,8 +1129,8 @@ theorem Comp.mapBase_eval {B₁ B₂ : Type} {mapB : B₁ → B₂} {S₁ : Sort
   | iter n e _ ihb =>
       simp only [List.map] at ihb
       simp only [Comp.mapBase, Comp.eval, Expr.mapBase_eval emb h.op OI₁ OI₂ hOEval e ρ]
-      exact iterate_map_comm (emb.toVal _) _ _
-        (fun a => by simpa only [SortEmbed.toEnv] using ihb (.cons a ρ)) n _
+      exact OracleComp.iterate_map n _ _ (emb.toVal _)
+        (fun a => by simpa only [SortEmbed.toEnv] using ihb (.cons a ρ)) _
   | findM K l _ ihp =>
       have hl := Expr.mapBase_eval emb h.op OI₁ OI₂ hOEval l ρ
       simp only [Ty.mapBase, List.map, SortEmbed.toVal] at hl ihp
@@ -1191,9 +1147,12 @@ theorem Comp.mapBase_eval {B₁ B₂ : Type} {mapB : B₁ → B₂} {S₁ : Sort
   | mapM K l _ ihg =>
       have hl := Expr.mapBase_eval emb h.op OI₁ OI₂ hOEval l ρ
       simp only [Ty.mapBase, List.map, SortEmbed.toVal] at hl ihg
-      simp only [Comp.mapBase, Comp.eval, SortEmbed.toVal, hl, ← List.map_take]
-      exact mapM_map_comm (emb.toVal _) (emb.toVal _) _ _
-        (fun x => by simpa only [SortEmbed.toEnv] using ihg (.cons x ρ)) _
+      simp only [Comp.mapBase, Comp.eval, Ty.mapBase, SortEmbed.toVal, hl, ← List.map_take,
+        List.mapM_map]
+      rw [show (fun x => List.map (emb.toVal _) x) = List.map (emb.toVal _) from rfl,
+        List.map_mapM]
+      exact List.mapM_congr_left fun x _ => by
+        simpa only [Function.comp_apply, SortEmbed.toEnv] using ihg (.cons x ρ)
   | consumeFirstM K l _ mk ihp =>
       have hl := Expr.mapBase_eval emb h.op OI₁ OI₂ hOEval l ρ
       have hmk := fun x => Expr.mapBase_eval emb h.op OI₁ OI₂ hOEval mk (.cons x ρ)

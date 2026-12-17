@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Karn Seth. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Karn Seth. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Karn Seth
 -/
@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Karn Seth
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.CostedIR.Reductions.Compose
 public import CslibFrontier.Computability.CostedIR.Reductions.HeteroMap
 public import CslibFrontier.Computability.CostedIR.Reductions.KeyOrd
 
@@ -15,8 +16,9 @@ public import CslibFrontier.Computability.CostedIR.Reductions.KeyOrd
 
 Builds heterogeneous reduction precomposition (`CostedRed.precomposeSum`) atop the base-sort
 transport layer in `CslibFrontier/Computability/CostedIR/Reductions/HeteroMap.lean`, the
-same-signature composition combinator `CostedRed.precompose` in
-`CslibFrontier/Computability/CostedIR/Reductions/Compose.lean`, and same-sort comparator
+same-signature composition combinator `CostedRed.precompose` (defined in
+`CslibFrontier/Computability/CostedIR/Reductions/Basic.lean`, with composition theorems in
+`CslibFrontier/Computability/CostedIR/Reductions/Compose.lean`), and same-sort comparator
 admissibility (`CostedRed.UsesKeyOrd`, `CostedRed.precompose_usesKeyOrd`) in
 `CslibFrontier/Computability/CostedIR/Reductions/KeyOrd.lean`:
 
@@ -37,12 +39,14 @@ admissibility (`CostedRed.UsesKeyOrd`, `CostedRed.precompose_usesKeyOrd`) in
 
 **Scope note:** Like `CslibFrontier/Computability/CostedIR/Reductions/Basic.lean` and
 `CslibFrontier/Computability/CostedIR/Reductions/Compose.lean`, the contract bounds in this module
-track declared `CostedIR` syntactic annotations (`size`, `cost`, `queries`, `Ty.Fits`).
-Width-uniform Word-RAM realization and split init/handle contracts stack on top of this module
-(tracked under `#2205`). Because `Ty.unmapRight?` claims base-free key types (such as `.nat`,
-`.bool`, `.unit`) for the right summand, `CostedRed.precomposeSum_usesKeyOrd` requires the outer
-reduction `R_out` to use no maps (`fun _ => none`); general compatible bridge comparator families
-are supported via `CostedRed.precomposeSum_usesKeyOrd_of_compat`.
+track declared `CostedIR` syntactic annotations (`size`, `cost`, `queries`, `Ty.Fits`) rather than
+machine running times, and `fIn` / `fOut` are arbitrary Lean functions with caller-declared costs
+`cCastIn` / `cCastOut` (matching `OpsInterp.eval`). Width-uniform Word-RAM realization and split
+init/handle contracts stack on top of this module (tracked under `#2205`). Because `Ty.unmapRight?`
+claims base-free key types (such as `.nat`, `.bool`, `.unit`) for the right summand,
+`CostedRed.precomposeSum_usesKeyOrd` requires the outer reduction `R_out` to use no maps
+(`fun _ => none`); general compatible bridge comparator families are supported via
+`CostedRed.precomposeSum_usesKeyOrd_of_compat`.
 
 ## Main definitions
 
@@ -381,7 +385,7 @@ theorem Ty.mapBase_eq_of_unmapRight?_eq_some {B₁ B₂ : Type} :
             some (Ty.mapBase_eq_of_unmapRight?_eq_some h ▸
               ⟨ko.eqE.mapBase hOp, ko.ltE.mapBase hOp⟩)
 
-/-- `liftKeyOrdBridgeRight` returns `some` on every lifted right-summand key type. -/
+/-- `liftKeyOrdBridgeRight` returns `some` on every lifted registered right-summand key type. -/
 theorem liftKeyOrdBridgeRight_mapBase {B₁ B₂ : Type} {O₁ : OpSig B₁} {O₂ : OpSig B₂}
     {aIn₁ aOut₁ : Ty B₁} {rIn₂ out₂ : Ty B₂} {cCastIn cCastOut : ℕ}
     (keyOrd₂ : (k : Ty B₂) → Option (MapKeyOrd O₂ k))
@@ -392,11 +396,13 @@ theorem liftKeyOrdBridgeRight_mapBase {B₁ B₂ : Type} {O₁ : OpSig B₁} {O�
         ko.ltE.mapBase (HeteroOpHom.bridgeRight O₁ O₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut)⟩ := by
   dsimp only [liftKeyOrdBridgeRight]
   split
-  · rename_i h; rw [Ty.unmapRight?_mapBase] at h; cases h
-  · rename_i k₂ h
-    rw [Ty.unmapRight?_mapBase] at h
-    cases Option.some.inj h
-    simp [hk]
+  · next h =>
+      rw [Ty.unmapRight?_mapBase] at h
+      cases h
+  · next k₂ h =>
+      rw [Ty.unmapRight?_mapBase] at h
+      cases Option.some.inj h
+      simp [hk]
 
 /-- Inversion characterization of `liftKeyOrdBridgeRight`: a bridge key type `k` has a lifted
 comparator `ord` iff `k = k₂.mapBase Sum.inr` for some `k₂` with `keyOrd₂ k₂ = some ko` whose
@@ -418,13 +424,24 @@ theorem liftKeyOrdBridgeRight_eq_some_iff {B₁ B₂ : Type} {O₁ : OpSig B₁}
     unfold liftKeyOrdBridgeRight at h
     split at h
     · cases h
-    · rename_i k₂ hu
-      split at h
-      · cases h
-      · rename_i ko hko
-        exact ⟨k₂, ko, Ty.mapBase_eq_of_unmapRight?_eq_some hu, hko, (Option.some.inj h).symm⟩
+    · next k₂ hu =>
+        split at h
+        · cases h
+        · next ko hko =>
+            exact ⟨k₂, ko, Ty.mapBase_eq_of_unmapRight?_eq_some hu, hko, (Option.some.inj h).symm⟩
   · rintro ⟨k₂, ko, rfl, hko, rfl⟩
     exact liftKeyOrdBridgeRight_mapBase keyOrd₂ hko
+
+private theorem sumBridge_eval_right {B₁ B₂ : Type} {S₁ : SortInterp B₁} {S₂ : SortInterp B₂}
+    {O₁ : OpSig B₁} {O₂ : OpSig B₂} {aIn₁ aOut₁ : Ty B₁} {rIn₂ out₂ : Ty B₂}
+    {cCastIn cCastOut : ℕ} (OI₁ : OpsInterp S₁ O₁) (OI₂ : OpsInterp S₂ O₂)
+    (fIn : aIn₁.denote S₁ → rIn₂.denote S₂) (fOut : out₂.denote S₂ → aOut₁.denote S₁)
+    (o : O₂.Op) (x : (O₂.dom o).denote S₂) :
+    (OpsInterp.sumBridge (cCastIn := cCastIn) (cCastOut := cCastOut) OI₁ OI₂ fIn fOut).eval
+      (.right o) ((SortEmbed.inr S₁ S₂).toVal _ x) =
+      (SortEmbed.inr S₁ S₂).toVal _ (OI₂.eval o x) := by
+  simp only [OpsInterp.sumBridge, SortEmbed.ofVal_toVal]
+  rfl
 
 /-- `LawfulMapOrd` lifts from `OI₂` to `OpsInterp.sumBridge`. -/
 theorem LawfulMapOrd.liftBridgeRight {B₁ B₂ : Type} {S₁ : SortInterp B₁} {S₂ : SortInterp B₂}
@@ -436,11 +453,6 @@ theorem LawfulMapOrd.liftBridgeRight {B₁ B₂ : Type} {S₁ : SortInterp B₁}
       (eqE.mapBase (HeteroOpHom.bridgeRight O₁ O₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut))
       (ltE.mapBase (HeteroOpHom.bridgeRight O₁ O₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut)) := by
   let emb := SortEmbed.inr S₁ S₂
-  have hOEval : ∀ o x,
-      (OpsInterp.sumBridge (cCastIn := cCastIn) (cCastOut := cCastOut) OI₁ OI₂ fIn fOut).eval
-        (.right o) (emb.toVal _ x) = emb.toVal _ (OI₂.eval o x) := fun _ _ => by
-    simp only [OpsInterp.sumBridge, emb, SortEmbed.ofVal_toVal]
-    rfl
   have hEv : ∀ (e : Expr O₂ [k, k] .bool) (x y : (k.mapBase Sum.inr).denote (S₁.sum S₂)),
       Expr.eval (OI₁.sumBridge (cCastIn := cCastIn) (cCastOut := cCastOut) OI₂ fIn fOut)
         (Γ := [k.mapBase Sum.inr, k.mapBase Sum.inr]) (t := .bool)
@@ -450,7 +462,7 @@ theorem LawfulMapOrd.liftBridgeRight {B₁ B₂ : Type} {S₁ : SortInterp B₁}
     have := Expr.mapBase_eval emb
       (HeteroOpHom.bridgeRight O₁ O₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut) OI₂
       (OpsInterp.sumBridge (cCastIn := cCastIn) (cCastOut := cCastOut) OI₁ OI₂ fIn fOut)
-      hOEval e (.cons (emb.ofVal k x) (.cons (emb.ofVal k y) .nil))
+      (sumBridge_eval_right OI₁ OI₂ fIn fOut) e (.cons (emb.ofVal k x) (.cons (emb.ofVal k y) .nil))
     simp only [Ty.mapBase, List.map, SortEmbed.toEnv, SortEmbed.toVal, emb,
       SortEmbed.toVal_ofVal] at this
     exact this
@@ -803,131 +815,6 @@ inner coin-only `(O₂, IfaceSig.coinOnly X₂)` reduction `R_in` over `B₂` in
 @[expose] def CostedRed.precomposeSumInitFinishOverhead (cCastIn cCastOut : ℕ) : ℕ :=
   CostedRed.precomposeInitFinishOverhead + cCastIn + cCastOut + 12
 
-private theorem comp_mapBase_bridgeRight_eval {B₁ B₂ : Type} {S₁ : SortInterp B₁}
-    {S₂ : SortInterp B₂} {O₁ : OpSig B₁} {O₂ : OpSig B₂} {I₁ : IfaceSig B₁} {X₂ : SampSig B₂}
-    {ι : Type} {T : OracleSpec ι} {aIn₁ aOut₁ : Ty B₁} {rIn₂ out₂ : Ty B₂}
-    {cCastIn cCastOut : ℕ} (OI₁ : OpsInterp S₁ O₁) (OI₂ : OpsInterp S₂ O₂)
-    (II₁ : IfaceInterp S₁ I₁ T) (SI₂ : SampInterp S₂ X₂)
-    (fIn : aIn₁.denote S₁ → rIn₂.denote S₂) (fOut : out₂.denote S₂ → aOut₁.denote S₁)
-    {Γ t} (c : Comp O₂ (IfaceSig.coinOnly X₂) Γ t) (ρ : Env S₂ Γ) :
-    (c.mapBase (HeteroSigHom.bridgeRight O₁ O₂ I₁ X₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut)).eval
-      (OpsInterp.sumBridge (cCastIn := cCastIn) (cCastOut := cCastOut) OI₁ OI₂ fIn fOut)
-      (II₁.sumCoinOnly SI₂) ((SortEmbed.inr S₁ S₂).toEnv ρ) =
-    (SortEmbed.inr S₁ S₂).toVal t <$>
-      c.eval OI₂ (IfaceInterp.ofCoinForwarder II₁.fwdU SI₂) ρ :=
-  Comp.mapBase_eval (SortEmbed.inr S₁ S₂)
-    (HeteroSigHom.bridgeRight O₁ O₂ I₁ X₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut) OI₂
-    (OpsInterp.sumBridge (cCastIn := cCastIn) (cCastOut := cCastOut) OI₁ OI₂ fIn fOut)
-    (IfaceInterp.ofCoinForwarder II₁.fwdU SI₂) (II₁.sumCoinOnly SI₂)
-    (fun _ _ => by
-      simp only [OpsInterp.sumBridge, HeteroSigHom.bridgeRight, HeteroOpHom.bridgeRight,
-        SortEmbed.ofVal_toVal]) rfl
-    (fun s x => congrArg ((SortEmbed.inr S₁ S₂).toVal (X₂.sTy s) <$> SI₂.samp s ·)
-      ((SortEmbed.inr S₁ S₂).ofVal_toVal (X₂.sDom s) x))
-    (fun g => g.elim) c ρ
-
-private theorem liftBridgeRight_handler_map {B₁ B₂ : Type} {S₁ : SortInterp B₁}
-    {S₂ : SortInterp B₂} {O₁ : OpSig B₁} {O₂ : OpSig B₂} {I₁ : IfaceSig B₁} {X₂ : SampSig B₂}
-    {ι : Type} {T : OracleSpec ι}
-    {aIn₁ aOut₁ : Ty B₁} {qTy₂ rTy₂ rIn₂ aIn₂ aOut₂ out₂ : Ty B₂} {cCastIn cCastOut : ℕ}
-    (R_in : CostedRed O₂ (IfaceSig.coinOnly X₂) qTy₂ rTy₂ rIn₂ aIn₂ aOut₂ out₂)
-    (OI₁ : OpsInterp S₁ O₁) (OI₂ : OpsInterp S₂ O₂)
-    (II₁ : IfaceInterp S₁ I₁ T) (SI₂ : SampInterp S₂ X₂)
-    (fIn : aIn₁.denote S₁ → rIn₂.denote S₂) (fOut : out₂.denote S₂ → aOut₁.denote S₁)
-    {α : Type} {ASpec : OracleSpec α} {κ : Type} (C : GameCodec S₂ qTy₂ rTy₂ ASpec κ)
-    (oa : OracleComp ASpec (aOut₂.denote S₂)) (s : R_in.σ.denote S₂) :
-    (OracleComp.interpret
-      (handlerImpl
-        (OpsInterp.sumBridge (cCastIn := cCastIn) (cCastOut := cCastOut) OI₁ OI₂ fIn fOut)
-        (II₁.sumCoinOnly SI₂) (C.mapBase (SortEmbed.inr S₁ S₂))
-        (R_in.handle.mapBase (HeteroSigHom.bridgeRight O₁ O₂ I₁ X₂ aIn₁ rIn₂ out₂ aOut₁
-          cCastIn cCastOut)))
-      ((SortEmbed.inr S₁ S₂).toVal aOut₂ <$> oa)).run ((SortEmbed.inr S₁ S₂).toVal R_in.σ s) =
-    Prod.map ((SortEmbed.inr S₁ S₂).toVal aOut₂) ((SortEmbed.inr S₁ S₂).toVal R_in.σ) <$>
-      (OracleComp.interpret (handlerImpl OI₂ (IfaceInterp.ofCoinForwarder II₁.fwdU SI₂) C
-        R_in.handle) oa).run s := by
-  let embR := SortEmbed.inr S₁ S₂
-  let OIB := OpsInterp.sumBridge (cCastIn := cCastIn) (cCastOut := cCastOut) OI₁ OI₂ fIn fOut
-  let IIB := II₁.sumCoinOnly SI₂
-  let II₂ := IfaceInterp.ofCoinForwarder II₁.fwdU SI₂
-  let hR := HeteroSigHom.bridgeRight O₁ O₂ I₁ X₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut
-  have hMapR : ∀ {Γ t} (c : Comp O₂ (IfaceSig.coinOnly X₂) Γ t) (ρ : Env S₂ Γ),
-      (c.mapBase hR).eval OIB IIB (embR.toEnv ρ) =
-      embR.toVal t <$> c.eval OI₂ II₂ ρ :=
-    comp_mapBase_bridgeRight_eval OI₁ OI₂ II₁ SI₂ fIn fOut
-  induction oa using OracleComp.induction generalizing s with
-  | pure b => rfl
-  | query_bind q cont ih =>
-      rw [PFunctor.FreeM.bind_eq_bind]
-      have hmb : (SortEmbed.inr S₁ S₂).toVal aOut₂ <$> (OracleComp.query q >>= cont) =
-          OracleComp.query q >>= fun x => (SortEmbed.inr S₁ S₂).toVal aOut₂ <$> cont x := by
-        simp only [map_eq_bind_pure_comp, bind_assoc]
-      rw [hmb, OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
-        OracleComp.run_interpret_bind, OracleComp.run_interpret_query]
-      cases hcls : C.classify q with
-      | coin n ret =>
-          have hCL : handlerImpl OIB IIB (C.mapBase embR) (R_in.handle.mapBase hR) q
-              (embR.toVal R_in.σ s) = (fun u => (ret u, embR.toVal R_in.σ s)) <$> II₁.fwdU n := by
-            simp only [handlerImpl, GameCodec.mapBase, hcls, StateT.lift, IIB,
-              IfaceInterp.sumCoinOnly, map_eq_bind_pure_comp, bind_assoc, pure_bind,
-              Function.comp_apply]; rfl
-          have hCR : handlerImpl OI₂ II₂ C R_in.handle q s =
-              (fun u => (ret u, s)) <$> II₁.fwdU n := by
-            simp only [handlerImpl, hcls, StateT.lift, II₂, map_eq_bind_pure_comp, bind_assoc,
-              pure_bind, Function.comp_apply]; rfl
-          rw [hCL, hCR]
-          simp only [map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_apply]
-          exact congrArg (II₁.fwdU n >>= ·) (funext fun u => by
-            simpa only [map_eq_bind_pure_comp] using ih (ret u) s)
-      | game k qVal decAns =>
-          have hGL : handlerImpl OIB IIB (C.mapBase embR) (R_in.handle.mapBase hR) q
-              (embR.toVal R_in.σ s) =
-              (fun p => (decAns (embR.ofVal rTy₂ p.1), p.2)) <$>
-                (R_in.handle.mapBase hR).eval OIB IIB (embR.toEnv (.cons s (.cons qVal .nil))) := by
-            simp only [handlerImpl, GameCodec.mapBase, hcls, StateT.mk, map_eq_bind_pure_comp,
-              SortEmbed.toEnv]; rfl
-          have hGR : handlerImpl OI₂ II₂ C R_in.handle q s =
-              (fun p => (decAns p.1, p.2)) <$>
-                R_in.handle.eval OI₂ II₂ (.cons s (.cons qVal .nil)) := by
-            simp only [handlerImpl, hcls, StateT.mk, map_eq_bind_pure_comp]; rfl
-          rw [hGL, hGR, hMapR R_in.handle (.cons s (.cons qVal .nil))]
-          simp only [map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_apply]
-          exact congrArg (_ >>= ·) (funext fun (p : rTy₂.denote S₂ × R_in.σ.denote S₂) => by
-            simp only [SortEmbed.toVal, SortEmbed.ofVal_toVal]
-            simpa only [map_eq_bind_pure_comp] using ih (decAns p.1) p.2)
-
-private theorem liftBridgeRight_handler_interpret {B₂ : Type} {S₂ : SortInterp B₂}
-    {O₂ : OpSig B₂} {X₂ : SampSig B₂} {ι : Type} {T : OracleSpec ι}
-    {qTy₂ rTy₂ rIn₂ aIn₂ aOut₂ out₂ : Ty B₂}
-    (R_in : CostedRed O₂ (IfaceSig.coinOnly X₂) qTy₂ rTy₂ rIn₂ aIn₂ aOut₂ out₂)
-    (OI₂ : OpsInterp S₂ O₂) (fwdU : (n : ℕ) → OracleComp T (Fin (n + 1))) (SI₂ : SampInterp S₂ X₂)
-    {α : Type} {ASpec : OracleSpec α} {κ : Type} (C : GameCodec S₂ qTy₂ rTy₂ ASpec κ)
-    (oa : OracleComp ASpec (aOut₂.denote S₂)) (s : R_in.σ.denote S₂) :
-    OracleComp.interpret fwdU
-      ((OracleComp.interpret (handlerImpl OI₂ (IfaceInterp.coinOnly SI₂) C R_in.handle)
-        oa).run s) =
-    (OracleComp.interpret (handlerImpl OI₂ (IfaceInterp.ofCoinForwarder fwdU SI₂) C R_in.handle)
-      oa).run s := by
-  induction oa using OracleComp.induction generalizing s with
-  | pure b => simp
-  | query_bind q cont ih =>
-      rw [PFunctor.FreeM.bind_eq_bind, OracleComp.run_interpret_bind,
-        OracleComp.run_interpret_query, OracleComp.interpret_bind,
-        OracleComp.run_interpret_bind, OracleComp.run_interpret_query]
-      cases hcls : C.classify q with
-      | coin n ret =>
-          simp only [handlerImpl, hcls, StateT.lift, StateT.run, IfaceInterp.coinOnly,
-            IfaceInterp.ofCoinForwarder, OracleComp.interpret_bind, OracleComp.interpret_pure,
-            map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_apply, ProbComp.unifFin,
-            OracleComp.interpret_query]
-          exact congrArg (fwdU n >>= ·) (funext fun u => ih (ret u) s)
-      | game k qVal decAns =>
-          simp only [handlerImpl, hcls, StateT.mk, StateT.run, OracleComp.interpret_bind,
-            OracleComp.interpret_pure, bind_assoc, pure_bind]
-          rw [← Comp.eval_ofCoinForwarder]
-          exact congrArg (_ >>= ·)
-            (funext fun (r : rTy₂.denote S₂ × R_in.σ.denote S₂) => ih (decAns r.1) r.2)
-
 /-- Semantic transport for `CostedRed.liftBridgeRight`: running `R_in.liftBridgeRight` over
 `OpsInterp.sumBridge` and `II₁.sumCoinOnly SI₂` equals `R_in.run` forwarded through `II₁.fwdU`,
 mapped via `SortEmbed.inr`. -/
@@ -954,31 +841,90 @@ theorem CostedRed.liftBridgeRight_run_eq {B₁ B₂ : Type} {S₁ : SortInterp B
   let II₂ := IfaceInterp.ofCoinForwarder II₁.fwdU SI₂
   let hR := HeteroSigHom.bridgeRight O₁ O₂ I₁ X₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut
   have hMapR : ∀ {Γ t} (c : Comp O₂ (IfaceSig.coinOnly X₂) Γ t) (ρ : Env S₂ Γ),
-      (c.mapBase hR).eval OIB IIB (embR.toEnv ρ) =
-      embR.toVal t <$> c.eval OI₂ II₂ ρ :=
-    comp_mapBase_bridgeRight_eval OI₁ OI₂ II₁ SI₂ fIn fOut
+      (c.mapBase hR).eval OIB IIB (embR.toEnv ρ) = embR.toVal t <$> c.eval OI₂ II₂ ρ :=
+    Comp.mapBase_eval embR hR OI₂ OIB II₂ IIB (sumBridge_eval_right OI₁ OI₂ fIn fOut) rfl
+      (fun s x => congrArg (embR.toVal (X₂.sTy s) <$> SI₂.samp s ·) (embR.ofVal_toVal _ x))
+      (fun g => g.elim)
   have hInterpRun : OracleComp.interpret II₁.fwdU
       (R_in.run OI₂ (IfaceInterp.coinOnly SI₂) C A m) = R_in.run OI₂ II₂ C A m := by
     unfold CostedRed.run
     rw [OracleComp.interpret_bind, ← Comp.eval_ofCoinForwarder]
     refine congrArg (_ >>= ·) (funext fun ⟨a, s⟩ => ?_)
-    rw [OracleComp.interpret_bind, liftBridgeRight_handler_interpret]
+    rw [OracleComp.interpret_bind]
+    have hHand : (fun q st => OracleComp.interpret II₁.fwdU
+          (handlerImpl OI₂ (IfaceInterp.coinOnly SI₂) C R_in.handle q st)) =
+        handlerImpl OI₂ II₂ C R_in.handle := by
+      funext q st
+      cases hcls : C.classify q with
+      | coin n ret =>
+          simp only [handlerImpl, hcls, StateT.lift, IfaceInterp.coinOnly,
+            IfaceInterp.ofCoinForwarder, II₂, map_eq_bind_pure_comp, bind_assoc, pure_bind,
+            Function.comp_apply, OracleComp.interpret_bind, OracleComp.interpret_pure,
+            ProbComp.unifFin, OracleComp.interpret_query]
+      | game k qVal decAns =>
+          simp only [handlerImpl, hcls, StateT.mk, II₂, Comp.eval_ofCoinForwarder,
+            OracleComp.interpret_bind, OracleComp.interpret_pure]
+    rw [OracleComp.map_run_interpret
+      (.mk' (OracleComp.interpret_pure II₁.fwdU) (OracleComp.interpret_bind II₁.fwdU))
+      (handlerImpl OI₂ (IfaceInterp.coinOnly SI₂) C R_in.handle) (A a) s, hHand]
     exact congrArg (_ >>= ·) (funext fun ⟨b, s'⟩ => (Comp.eval_ofCoinForwarder ..).symm)
+  have hStateMap : ∀ (oa : OracleComp ASpec (aOut₂.denote S₂)) (s : R_in.σ.denote S₂),
+      (OracleComp.interpret (handlerImpl OIB IIB (C.mapBase embR) (R_in.handle.mapBase hR))
+        oa).run (embR.toVal R_in.σ s) =
+      Prod.map id (embR.toVal R_in.σ) <$>
+        (OracleComp.interpret (handlerImpl OI₂ II₂ C R_in.handle) oa).run s := by
+    intro oa
+    induction oa using OracleComp.induction with
+    | pure b => exact fun _ => rfl
+    | query_bind q cont ih =>
+        intro s
+        rw [PFunctor.FreeM.bind_eq_bind, OracleComp.run_interpret_bind,
+          OracleComp.run_interpret_query, OracleComp.run_interpret_bind,
+          OracleComp.run_interpret_query, map_bind]
+        cases hcls : C.classify q with
+        | coin n ret =>
+            rw [show handlerImpl OIB IIB (C.mapBase embR) (R_in.handle.mapBase hR) q
+                  (embR.toVal R_in.σ s) = II₁.fwdU n >>= fun u => pure (ret u, embR.toVal R_in.σ s)
+                by simp only [handlerImpl, GameCodec.mapBase, hcls, StateT.lift, IIB,
+                  IfaceInterp.sumCoinOnly, map_eq_bind_pure_comp, bind_assoc, pure_bind,
+                  Function.comp_apply],
+              show handlerImpl OI₂ II₂ C R_in.handle q s = II₁.fwdU n >>= fun u => pure (ret u, s)
+                by simp only [handlerImpl, hcls, StateT.lift, II₂, map_eq_bind_pure_comp,
+                  bind_assoc, pure_bind, Function.comp_apply],
+              bind_assoc, bind_assoc]
+            exact congrArg (II₁.fwdU n >>= ·) (funext fun u => by
+              simpa only [pure_bind] using ih (ret u) s)
+        | game k qVal decAns =>
+            rw [show handlerImpl OIB IIB (C.mapBase embR) (R_in.handle.mapBase hR) q
+                  (embR.toVal R_in.σ s) =
+                  (R_in.handle.mapBase hR).eval OIB IIB (embR.toEnv (.cons s (.cons qVal .nil))) >>=
+                    fun p => pure (decAns (embR.ofVal rTy₂ p.1), p.2)
+                by
+                  simp only [handlerImpl, GameCodec.mapBase, hcls, StateT.mk, SortEmbed.toEnv]
+                  rfl,
+              show handlerImpl OI₂ II₂ C R_in.handle q s =
+                  R_in.handle.eval OI₂ II₂ (.cons s (.cons qVal .nil)) >>=
+                    fun p => pure (decAns p.1, p.2)
+                by simp only [handlerImpl, hcls, StateT.mk],
+              hMapR R_in.handle (.cons s (.cons qVal .nil)), bind_map_left, bind_assoc, bind_assoc]
+            refine congrArg (_ >>= ·) (funext fun (p : rTy₂.denote S₂ × R_in.σ.denote S₂) => ?_)
+            simpa only [pure_bind, SortEmbed.toVal, SortEmbed.ofVal_toVal] using ih (decAns p.1) p.2
   rw [hInterpRun]
   unfold CostedRed.run
-  have hInit := hMapR R_in.init (.cons m .nil)
   dsimp only [CostedRed.liftBridgeRight]
-  refine (congrArg (· >>= _) hInit).trans ?_
+  refine (congrArg (· >>= _) (hMapR R_in.init (.cons m .nil))).trans ?_
   refine Eq.trans (bind_map_left _ _ _) (Eq.trans ?_ (map_bind _ _ _).symm)
   refine congrArg (_ >>= ·) (funext fun ⟨a, s⟩ => ?_)
   simp only [embR, SortEmbed.toVal, SortEmbed.ofVal_toVal]
-  have hF := liftBridgeRight_handler_map (cCastIn := cCastIn) (cCastOut := cCastOut)
-    R_in OI₁ OI₂ II₁ SI₂ fIn fOut C (A a) s
+  have hF : (OracleComp.interpret (handlerImpl OIB IIB (C.mapBase embR) (R_in.handle.mapBase hR))
+        (embR.toVal aOut₂ <$> A a)).run (embR.toVal R_in.σ s) =
+      Prod.map (embR.toVal aOut₂) (embR.toVal R_in.σ) <$>
+        (OracleComp.interpret (handlerImpl OI₂ II₂ C R_in.handle) (A a)).run s := by
+    rw [OracleComp.run_interpret_map, hStateMap (A a) s, Functor.map_map]
+    rfl
   refine (congrArg (· >>= _) hF).trans ?_
   refine Eq.trans (bind_map_left _ _ _) (Eq.trans ?_ (map_bind _ _ _).symm)
-  refine congrArg (_ >>= ·) (funext fun ⟨b, s'⟩ => ?_)
-  simp only [Prod.map]
-  exact hMapR R_in.finish (.cons s' (.cons b .nil))
+  exact congrArg (_ >>= ·) (funext fun ⟨b, s'⟩ => hMapR R_in.finish (.cons s' (.cons b .nil)))
 
 /-- Exact semantic composition for `CostedRed.precomposeSum`: running `R_out.precomposeSum R_in`
 over `OpsInterp.sumBridge OI₁ OI₂ fIn fOut` executes `R_out.init`, applies `fIn`, runs
@@ -1053,54 +999,6 @@ theorem CostedRed.precomposeSum_run_eq {B₁ B₂ : Type} {S₁ : SortInterp B�
   | zero => rfl
   | succ v' => cases v' with | zero => exact hCastOut | succ v'' => exact nomatch v''
 
-private theorem liftBridgeLeftCast_queryBudget {B₁ B₂ : Type} {S₁ : SortInterp B₁}
-    {S₂ : SortInterp B₂} {O₁ : OpSig B₁} {O₂ : OpSig B₂} {I₁ : IfaceSig B₁} {X₂ : SampSig B₂}
-    {rIn₁ aIn₁ aOut₁ out₁ : Ty B₁} {rIn₂ out₂ : Ty B₂} {cCastIn cCastOut : ℕ}
-    {R_out : CostedRed O₁ I₁ .unit .unit rIn₁ aIn₁ aOut₁ out₁}
-    {OI₁ : OpsInterp S₁ O₁} {OI₂ : OpsInterp S₂ O₂}
-    {fIn : aIn₁.denote S₁ → rIn₂.denote S₂} {fOut : out₂.denote S₂ → aOut₁.denote S₁}
-    {m : ℕ} {tKind : I₁.Tag → Fin m} {rcOut : ResourceContract 0 m}
-    (hQAll : ∀ j : Fin m, ∃ hQ : Fin 0 → ℕ,
-      R_out.ValidKindQueries OI₁ (fun g => if tKind g = j then 1 else 0) (fun _ => 0)
-        (GameCodec.probComp S₁) Empty.elim hQ ∧
-      ∀ qKind, R_out.totalQueriesByKind (fun g => if tKind g = j then 1 else 0) (fun _ => 0)
-        hQ qKind ≤ rcOut.queryOutMap j qKind) (j : Fin m) :
-    ∃ hQ : Fin 0 → ℕ,
-      (R_out.liftBridgeLeftCast (O₂ := O₂) X₂ rIn₂ out₂ cCastIn cCastOut).ValidKindQueries
-        (OpsInterp.sumBridge (cCastIn := cCastIn) (cCastOut := cCastOut) OI₁ OI₂ fIn fOut)
-        (fun g => if tKind g = j then 1 else 0) (fun _ => 0)
-        (GameCodec.probComp (S₁.sum S₂)) Empty.elim hQ ∧
-      ∀ qKind,
-        (R_out.liftBridgeLeftCast (O₂ := O₂) X₂ rIn₂ out₂ cCastIn cCastOut).totalQueriesByKind
-          (fun g => if tKind g = j then 1 else 0) (fun _ => 0) hQ qKind ≤
-          rcOut.queryOutMap j qKind := by
-  let hL := HeteroSigHom.bridgeLeft O₁ O₂ I₁ X₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut
-  let O := OpSig.sumBridge O₁ O₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut
-  obtain ⟨_, _, hQ⟩ := hQAll j
-  refine ⟨Fin.elim0, fun _ _ k => k.elim, fun qK => ?_⟩
-  let wJ : (I₁.sumCoinOnly X₂).Tag → ℕ := fun g => if tKind g = j then 1 else 0
-  have h1 : @Comp.queries _ O (I₁.sumCoinOnly X₂) wJ (fun _ => 0) [rIn₁.mapBase Sum.inl]
-      (.prod (aIn₁.mapBase Sum.inl) (R_out.σ.mapBase Sum.inl)) (R_out.init.mapBase hL) =
-      R_out.init.queries (fun g => if tKind g = j then 1 else 0) (fun _ => 0) :=
-    Comp.mapBase_queries hL wJ (fun _ => 0) R_out.init
-  have h2 : @Comp.queries _ O (I₁.sumCoinOnly X₂) wJ (fun _ => 0)
-      [aOut₁.mapBase Sum.inl, R_out.σ.mapBase Sum.inl, out₂.mapBase Sum.inr]
-      (out₁.mapBase Sum.inl)
-      (@Comp.rename _ O (I₁.sumCoinOnly X₂)
-        [R_out.σ.mapBase Sum.inl, aOut₁.mapBase Sum.inl]
-        [aOut₁.mapBase Sum.inl, R_out.σ.mapBase Sum.inl, out₂.mapBase Sum.inr]
-        (out₁.mapBase Sum.inl) (Var.sub2 (.succ .zero) .zero) (R_out.finish.mapBase hL)) =
-      R_out.finish.queries (fun g => if tKind g = j then 1 else 0) (fun _ => 0) :=
-    (Comp.rename_queries (O := O) wJ (fun _ => 0) _ _).trans
-      (Comp.mapBase_queries hL wJ (fun _ => 0) R_out.finish)
-  have hQ' := hQ qK
-  simp only [CostedRed.liftBridgeLeftCast, CostedRed.totalQueriesByKind, Finset.univ_eq_empty,
-    Finset.sum_empty, Comp.queries] at hQ' ⊢
-  exact Nat.le_trans (Nat.add_le_add
-    (Nat.add_le_add_right (Nat.add_le_add_right h1.le _) _)
-    (Nat.add_le_add_left h2.le _))
-    (by omega)
-
 /-- Contract preservation for `CostedRed.liftBridgeLeftCast`: lifting an outer reduction adds
 `szCastIn + szCastOut + 12` to description size and `cCastIn + cCastOut + 12` to static init+finish
 cost, while preserving `queryOutMap`. -/
@@ -1126,116 +1024,67 @@ theorem CostedRed.liftBridgeLeftCast_meetsContract {B₁ B₂ : Type} {S₁ : So
       ⟨rcOut.descSizeCap + szCastIn + szCastOut + 12,
        fun qK qC => rcOut.stepBudget qK qC + cCastIn + cCastOut + 12,
        rcOut.queryOutMap⟩ := by
-  let opSzB := BridgeOp.opSize opSz₁ opSz₂ szCastIn szCastOut
   let hL := HeteroSigHom.bridgeLeft O₁ O₂ I₁ X₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut
   let O := OpSig.sumBridge O₁ O₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut
+  let opSzB := BridgeOp.opSize opSz₁ opSz₂ szCastIn szCastOut
+  let initL : Comp O (I₁.sumCoinOnly X₂) [rIn₁.mapBase .inl]
+      (.prod (aIn₁.mapBase .inl) (R_out.σ.mapBase .inl)) := R_out.init.mapBase hL
+  let finishL : Comp O (I₁.sumCoinOnly X₂) [R_out.σ.mapBase .inl, aOut₁.mapBase .inl]
+      (out₁.mapBase .inl) := R_out.finish.mapBase hL
+  let renFin : Comp O (I₁.sumCoinOnly X₂) [aOut₁.mapBase .inl, R_out.σ.mapBase .inl,
+      out₂.mapBase .inr] (out₁.mapBase .inl) := finishL.rename (Var.sub2 (.succ .zero) .zero)
   refine ⟨⟨⟨R_out.init.mapBase_isStatic hL hOut.isStatic.init, ⟨trivial, trivial⟩⟩,
       R_out.handle.mapBase_isStatic hL hOut.isStatic.handle,
       ⟨trivial, Comp.rename_isStatic _ _ (R_out.finish.mapBase_isStatic hL hOut.isStatic.finish)⟩⟩,
-    ?_, hOIB, hIIB, ?_, liftBridgeLeftCast_queryBudget (OI₂ := OI₂) (fIn := fIn) (fOut := fOut)
-      hOut.queryBudget⟩
-  · have h1 : @Comp.size _ O (I₁.sumCoinOnly X₂) opSzB [rIn₁.mapBase Sum.inl]
-        (.prod (aIn₁.mapBase Sum.inl) (R_out.σ.mapBase Sum.inl)) (R_out.init.mapBase hL) =
-        R_out.init.size opSz₁ :=
+    ?_, hOIB, hIIB, ?_, ?_⟩
+  · have h1 : initL.size opSzB = R_out.init.size opSz₁ :=
       Comp.mapBase_size hL opSz₁ opSzB (fun _ => rfl) R_out.init
-    have h2 : @Comp.size _ O (I₁.sumCoinOnly X₂) opSzB [R_out.σ.mapBase Sum.inl, .unit]
-        (.prod .unit (R_out.σ.mapBase Sum.inl)) (R_out.handle.mapBase hL) =
-        R_out.handle.size opSz₁ :=
+    have h2 : (R_out.handle.mapBase hL).size opSzB = R_out.handle.size opSz₁ :=
       Comp.mapBase_size hL opSz₁ opSzB (fun _ => rfl) R_out.handle
-    have h3 : @Comp.size _ O (I₁.sumCoinOnly X₂) opSzB
-        [aOut₁.mapBase Sum.inl, R_out.σ.mapBase Sum.inl, out₂.mapBase Sum.inr]
-        (out₁.mapBase Sum.inl)
-        (@Comp.rename _ O (I₁.sumCoinOnly X₂)
-          [R_out.σ.mapBase Sum.inl, aOut₁.mapBase Sum.inl]
-          [aOut₁.mapBase Sum.inl, R_out.σ.mapBase Sum.inl, out₂.mapBase Sum.inr]
-          (out₁.mapBase Sum.inl) (Var.sub2 (.succ .zero) .zero) (R_out.finish.mapBase hL)) =
-        R_out.finish.size opSz₁ :=
-      (Comp.rename_size (O := O) opSzB _ _).trans
+    have h3 : renFin.size opSzB = R_out.finish.size opSz₁ :=
+      (Comp.rename_size opSzB _ finishL).trans
         (Comp.mapBase_size hL opSz₁ opSzB (fun _ => rfl) R_out.finish)
     have hsz := hOut.size_le
     simp only [CostedRed.liftBridgeLeftCast, CostedRed.size, Comp.size, Expr.size, Expr.v0,
       Expr.v1] at hsz ⊢
-    exact Nat.le_trans (Nat.add_le_add
-      (Nat.add_le_add (Nat.add_le_add_right (Nat.add_le_add_right h1.le _) _) h2.le)
-      (Nat.add_le_add_right (Nat.add_le_add_left h3.le _) _))
-      (by simp only [BridgeOp.opSize]; omega)
+    change initL.size opSzB + (1 + 1 + opSzB .castIn + 1 + (1 + 1) + 1 + 1) + 1 +
+        (R_out.handle.mapBase hL).size opSzB +
+        (1 + opSzB .castOut + 1 + 1 + renFin.size opSzB + 1) ≤ _
+    rw [h1, h2, h3]
+    simp only [opSzB, BridgeOp.opSize]
+    omega
   · obtain ⟨_, _, hB⟩ := hOut.stepBudget
     refine ⟨Fin.elim0, fun _ _ k => k.elim, fun qK qC => ?_⟩
-    have h1 : @Comp.cost _ O (I₁.sumCoinOnly X₂) [rIn₁.mapBase Sum.inl]
-        (.prod (aIn₁.mapBase Sum.inl) (R_out.σ.mapBase Sum.inl)) (R_out.init.mapBase hL) =
-        R_out.init.cost :=
+    have h1 : initL.cost = R_out.init.cost :=
       Comp.mapBase_cost hL (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) R_out.init
-    have h2 : @Comp.cost _ O (I₁.sumCoinOnly X₂)
-        [aOut₁.mapBase Sum.inl, R_out.σ.mapBase Sum.inl, out₂.mapBase Sum.inr]
-        (out₁.mapBase Sum.inl)
-        (@Comp.rename _ O (I₁.sumCoinOnly X₂)
-          [R_out.σ.mapBase Sum.inl, aOut₁.mapBase Sum.inl]
-          [aOut₁.mapBase Sum.inl, R_out.σ.mapBase Sum.inl, out₂.mapBase Sum.inr]
-          (out₁.mapBase Sum.inl) (Var.sub2 (.succ .zero) .zero) (R_out.finish.mapBase hL)) =
-        R_out.finish.cost :=
-      (Comp.rename_cost (O := O) _ _).trans
+    have h2 : renFin.cost = R_out.finish.cost :=
+      (Comp.rename_cost _ finishL).trans
         (Comp.mapBase_cost hL (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) R_out.finish)
     have hB' := hB qK qC
     simp only [CostedRed.liftBridgeLeftCast, CostedRed.totalCostByKind, GameCodec.probComp,
-      Finset.univ_eq_empty, Finset.sum_empty, Comp.cost, Expr.cost, Expr.v0, Expr.v1,
-      OpSig.sumBridge] at hB' ⊢
-    exact Nat.le_trans (Nat.add_le_add
-      (Nat.add_le_add_right (Nat.add_le_add_right
-        (Nat.add_le_add_right (Nat.add_le_add_right h1.le _) _) _) _)
-      (Nat.add_le_add_right (Nat.add_le_add_left h2.le _) _))
-      (by omega)
-
-private theorem liftBridgeRight_queryBudget {B₁ B₂ : Type} {S₁ : SortInterp B₁}
-    {S₂ : SortInterp B₂} {O₁ : OpSig B₁} {O₂ : OpSig B₂} {I₁ : IfaceSig B₁} {X₂ : SampSig B₂}
-    {aIn₁ aOut₁ : Ty B₁} {qTy₂ rTy₂ rIn₂ aIn₂ aOut₂ out₂ : Ty B₂} {cCastIn cCastOut : ℕ}
-    (R_in : CostedRed O₂ (IfaceSig.coinOnly X₂) qTy₂ rTy₂ rIn₂ aIn₂ aOut₂ out₂)
-    {OI₁ : OpsInterp S₁ O₁} {OI₂ : OpsInterp S₂ O₂}
-    {fIn : aIn₁.denote S₁ → rIn₂.denote S₂} {fOut : out₂.denote S₂ → aOut₁.denote S₁}
-    {α : Type} {ASpec : OracleSpec α} {κ : Type} (C : GameCodec S₂ qTy₂ rTy₂ ASpec κ)
-    {n m : ℕ} (kind : κ → Fin n) (tKind : I₁.Tag → Fin m) (j : Fin m) :
-    ∃ hQ : Fin n → ℕ,
-      (R_in.liftBridgeRight O₁ I₁ aIn₁ aOut₁ cCastIn cCastOut).ValidKindQueries
-        (OpsInterp.sumBridge (cCastIn := cCastIn) (cCastOut := cCastOut) OI₁ OI₂ fIn fOut)
-        (fun g => if tKind g = j then 1 else 0) (fun _ => 0)
-        (C.mapBase (SortEmbed.inr S₁ S₂)) kind hQ ∧
-      ∀ qKind,
-        (R_in.liftBridgeRight O₁ I₁ aIn₁ aOut₁ cCastIn cCastOut).totalQueriesByKind
-          (fun g => if tKind g = j then 1 else 0) (fun _ => 0) hQ qKind ≤ 0 := by
-  let OIB := OpsInterp.sumBridge (cCastIn := cCastIn) (cCastOut := cCastOut) OI₁ OI₂ fIn fOut
-  let hR := HeteroSigHom.bridgeRight O₁ O₂ I₁ X₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut
-  have hOEv : ∀ o v, OIB.eval (.right o) ((SortEmbed.inr S₁ S₂).toVal _ v) =
-      (SortEmbed.inr S₁ S₂).toVal _ (OI₂.eval o v) := fun _ _ => by
-    simp only [OIB, OpsInterp.sumBridge, SortEmbed.ofVal_toVal]; rfl
-  let wJ : (I₁.sumCoinOnly X₂).Tag → ℕ := fun g => if tKind g = j then 1 else 0
-  have hq0 : ∀ {Γ t} (c : Comp O₂ (IfaceSig.coinOnly X₂) Γ t),
-      (c.mapBase hR).queries wJ (fun _ => 0) = 0 := fun c => by
-    rw [Comp.mapBase_queries]
-    have hT : (wJ ∘ hR.mapTag) = Empty.elim := funext fun g => g.elim
-    have hS : ((fun _ => 0) ∘ hR.mapSamp) = fun _ => 0 := rfl
-    rw [hT, hS]; exact c.queries_coinOnly_zero
-  have hqInit := hq0 R_in.init
-  have hqFin := hq0 R_in.finish
-  simp only [hR, wJ, Ty.mapBase, List.map] at hqInit hqFin
-  refine ⟨fun _ => 0, fun s q k qVal d _ => ?_, fun qK => by
-    simp only [CostedRed.liftBridgeRight, CostedRed.totalQueriesByKind, hqInit, hqFin, mul_zero,
-      Finset.sum_const_zero, add_zero, le_refl]⟩
-  dsimp only [CostedRed.liftBridgeRight] at s ⊢
-  have hqa := Comp.mapBase_queriesAt (SortEmbed.inr S₁ S₂) hR OI₂ OIB hOEv wJ (fun _ => 0)
-    R_in.handle
-    (.cons ((SortEmbed.inr S₁ S₂).ofVal _ s) (.cons ((SortEmbed.inr S₁ S₂).ofVal _ qVal) .nil))
-  have hle := R_in.handle.queriesAt_le_queries OI₂ (wJ ∘ hR.mapTag) ((fun _ => 0) ∘ hR.mapSamp)
-    (.cons ((SortEmbed.inr S₁ S₂).ofVal _ s) (.cons ((SortEmbed.inr S₁ S₂).ofVal _ qVal) .nil))
-  have hz : R_in.handle.queries (wJ ∘ hR.mapTag) ((fun _ => 0) ∘ hR.mapSamp) = 0 := by
-    have hT : (wJ ∘ hR.mapTag) = Empty.elim := funext fun g => g.elim
-    have hS : ((fun _ => 0) ∘ hR.mapSamp) = fun _ => 0 := rfl
-    rw [hT, hS]; exact R_in.handle.queries_coinOnly_zero
-  have hEnv : (SortEmbed.inr S₁ S₂).toEnv
-      (.cons ((SortEmbed.inr S₁ S₂).ofVal _ s)
-        (.cons ((SortEmbed.inr S₁ S₂).ofVal _ qVal) .nil)) =
-      .cons s (.cons qVal .nil) := by
-    simp only [SortEmbed.toEnv, SortEmbed.toVal_ofVal]
-  rw [hEnv] at hqa
-  exact hqa.trans_le (hle.trans_eq hz)
+      Finset.univ_eq_empty, Finset.sum_empty, Comp.cost, Expr.cost, Expr.v0, Expr.v1] at hB' ⊢
+    change initL.cost + (1 + 1 + O.cost .castIn + 1 + (1 + 1) + 1 + 1) + 1 + qC * uCost + 0 +
+        (1 + O.cost .castOut + 1 + 1 + renFin.cost + 1) ≤ _
+    rw [h1, h2]
+    simp only [O, OpSig.sumBridge]
+    omega
+  · intro j
+    obtain ⟨_, _, hQ⟩ := hOut.queryBudget j
+    refine ⟨Fin.elim0, fun _ _ k => k.elim, fun qK => ?_⟩
+    let wJ : (I₁.sumCoinOnly X₂).Tag → ℕ := fun g => if tKind g = j then 1 else 0
+    have h1 : initL.queries wJ (fun _ => 0) =
+        R_out.init.queries (fun g => if tKind g = j then 1 else 0) (fun _ => 0) :=
+      Comp.mapBase_queries hL wJ (fun _ => 0) R_out.init
+    have h2 : renFin.queries wJ (fun _ => 0) =
+        R_out.finish.queries (fun g => if tKind g = j then 1 else 0) (fun _ => 0) :=
+      (Comp.rename_queries wJ (fun _ => 0) _ finishL).trans
+        (Comp.mapBase_queries hL wJ (fun _ => 0) R_out.finish)
+    have hQ' := hQ qK
+    simp only [CostedRed.liftBridgeLeftCast, CostedRed.totalQueriesByKind, Finset.univ_eq_empty,
+      Finset.sum_empty, Comp.queries] at hQ' ⊢
+    change initL.queries wJ (fun _ => 0) + 0 + 0 + (0 + renFin.queries wJ (fun _ => 0)) ≤ _
+    rw [h1, h2]
+    omega
 
 /-- Contract preservation for `CostedRed.liftBridgeRight`: lifting a coin-only inner reduction
 preserves `descSizeCap` and `stepBudget` exactly and emits zero outer target queries. -/
@@ -1261,15 +1110,10 @@ theorem CostedRed.liftBridgeRight_meetsContract {B₁ B₂ : Type} {S₁ : SortI
       ⟨rcIn.descSizeCap, rcIn.stepBudget, fun _ _ => 0⟩ := by
   let OIB := OpsInterp.sumBridge (cCastIn := cCastIn) (cCastOut := cCastOut) OI₁ OI₂ fIn fOut
   let hR := HeteroSigHom.bridgeRight O₁ O₂ I₁ X₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut
-  have hOEv : ∀ o v, OIB.eval (.right o) ((SortEmbed.inr S₁ S₂).toVal _ v) =
-      (SortEmbed.inr S₁ S₂).toVal _ (OI₂.eval o v) := fun _ _ => by
-    simp only [OIB, OpsInterp.sumBridge, SortEmbed.ofVal_toVal]; rfl
   refine ⟨⟨R_in.init.mapBase_isStatic hR hIn.isStatic.init,
       R_in.handle.mapBase_isStatic hR hIn.isStatic.handle,
       R_in.finish.mapBase_isStatic hR hIn.isStatic.finish⟩,
-    ?_, hOIB, hIIB, ?_,
-    liftBridgeRight_queryBudget R_in (OI₁ := OI₁) (OI₂ := OI₂) (fIn := fIn) (fOut := fOut)
-      C kind tKind⟩
+    ?_, hOIB, hIIB, ?_, ?_⟩
   · have h1 := Comp.mapBase_size hR opSz₂ (BridgeOp.opSize opSz₁ opSz₂ szCastIn szCastOut)
       (fun _ => rfl) R_in.init
     have h2 := Comp.mapBase_size hR opSz₂ (BridgeOp.opSize opSz₁ opSz₂ szCastIn szCastOut)
@@ -1287,8 +1131,8 @@ theorem CostedRed.liftBridgeRight_meetsContract {B₁ B₂ : Type} {S₁ : SortI
           cases hcls
           dsimp only [CostedRed.liftBridgeRight] at s ⊢
           have hca := Comp.mapBase_costAt (SortEmbed.inr S₁ S₂) hR (fun _ => rfl)
-            (fun _ => rfl) (fun g => g.elim) OI₂ OIB hOEv R_in.handle
-            (.cons ((SortEmbed.inr S₁ S₂).ofVal _ s) (.cons qVal' .nil))
+            (fun _ => rfl) (fun g => g.elim) OI₂ OIB (sumBridge_eval_right OI₁ OI₂ fIn fOut)
+            R_in.handle (.cons ((SortEmbed.inr S₁ S₂).ofVal _ s) (.cons qVal' .nil))
           have hEnv : (SortEmbed.inr S₁ S₂).toEnv
               (.cons ((SortEmbed.inr S₁ S₂).ofVal _ s) (.cons qVal' .nil)) =
               .cons s (.cons ((SortEmbed.inr S₁ S₂).toVal _ qVal') .nil) := by
@@ -1301,6 +1145,21 @@ theorem CostedRed.liftBridgeRight_meetsContract {B₁ B₂ : Type} {S₁ : SortI
       simp only [hR, Ty.mapBase, List.map] at h1 h2
       simpa only [CostedRed.liftBridgeRight, CostedRed.totalCostByKind, GameCodec.mapBase,
         h1, h2] using hB qK qC
+  · intro j
+    let wJ : (I₁.sumCoinOnly X₂).Tag → ℕ := fun g => if tKind g = j then 1 else 0
+    have hq0 : ∀ {Γ t} (c : Comp O₂ (IfaceSig.coinOnly X₂) Γ t),
+        (c.mapBase hR).queries wJ (fun _ => 0) = 0 := fun c =>
+      (Comp.mapBase_queries hR wJ (fun _ => 0) c).trans
+        (Comp.queries_zero_of_zero (wJ ∘ hR.mapTag) ((fun _ => 0) ∘ hR.mapSamp)
+          (fun g => g.elim) (fun _ => rfl) c)
+    have hqInit := hq0 R_in.init
+    have hqHandle := hq0 R_in.handle
+    have hqFin := hq0 R_in.finish
+    simp only [hR, wJ, Ty.mapBase, List.map] at hqInit hqHandle hqFin
+    refine ⟨fun _ => 0, fun _ _ _ _ _ _ =>
+        (Comp.queriesAt_le_queries _ _ _ _ _).trans_eq hqHandle, fun _ => ?_⟩
+    simp only [CostedRed.liftBridgeRight, CostedRed.totalQueriesByKind, hqInit, hqFin, mul_zero,
+      Finset.sum_const_zero, add_zero, le_refl]
 
 /-- Contract composition for heterogeneous `CostedRed.precomposeSum`: given width-preserving
 boundary casts (`hfIn`, `hfOut`), an outer `ProbComp`-codec contract `hOut`, a coin-only inner
@@ -1506,6 +1365,46 @@ private def witnessNatKeyOrd : (k : Ty Bool) → Option (MapKeyOrd witnessOp₂ 
   | .nat => some (MapKeyOrd.nat witnessOp₂)
   | _ => none
 
+private abbrev witnessRcOut : ResourceContract 0 0 :=
+  ⟨32, fun _ qC => 32 + qC, fun j => j.elim0⟩
+
+private abbrev witnessRcIn : ResourceContract 1 0 :=
+  ⟨64, fun qK qC => 32 + qC + qK 0 * 480, fun j => j.elim0⟩
+
+private theorem witnessROut_meetsContract :
+    witnessROut.MeetsContract ⟨fun _ n => n⟩ (IfaceInterp.coinOnly ⟨fun s => s.elim⟩) 1
+      (fun _ => 1) (GameCodec.probComp witnessSort₁) Empty.elim Empty.elim witnessRcOut where
+  isStatic := ⟨⟨trivial, trivial⟩, ⟨trivial, trivial⟩, trivial⟩
+  size_le := by decide
+  opsSizeHonest := fun _ _ _ hx => by
+    simp only [witnessOp₁, Ty.Fits, witnessSort₁] at hx ⊢
+    omega
+  ifaceSizeHonest := ⟨fun s => s.elim, fun g => g.elim⟩
+  stepBudget := ⟨Fin.elim0, fun _ _ k => k.elim, fun _ qC => by
+    simp only [witnessROut, CostedRed.totalCostByKind, GameCodec.probComp, Finset.univ_eq_empty,
+      Finset.sum_empty, Comp.cost, Expr.cost, Expr.v0, Expr.v1, witnessOp₁]
+    omega⟩
+  queryBudget := fun j => j.elim0
+
+private theorem witnessRIn_meetsContract :
+    witnessRIn.MeetsContract ⟨fun | false, b => !b | true, b => !b⟩
+      (IfaceInterp.coinOnly ⟨fun s => s.elim⟩) 1 (fun _ => 1)
+      witnessCodec₂ (fun _ => 0) Empty.elim witnessRcIn where
+  isStatic := ⟨⟨trivial, trivial⟩,
+    ⟨trivial, ⟨⟨trivial, trivial⟩, ⟨trivial, trivial⟩, trivial, trivial, trivial⟩⟩, trivial⟩
+  size_le := by decide
+  opsSizeHonest := fun o _ _ hx => by cases o <;> exact hx
+  ifaceSizeHonest := ⟨fun s => s.elim, fun g => g.elim⟩
+  stepBudget := ⟨fun _ => 475, fun _ _ _ _ _ _ => by
+      simp only [witnessRIn, Comp.costAt, Expr.costAt, Expr.cost, Expr.v0, Expr.v1,
+        MapKeyOrd.nat, witnessOp₂, mapSetOverhead, show RAM.bitLength 4 = 3 by decide]
+      decide,
+    fun qK qC => by
+      simp only [witnessRIn, witnessCodec₂, CostedRed.totalCostByKind, GameCodec.ofUnifPlus,
+        Fin.sum_univ_one, Comp.cost, Expr.cost, Expr.v0, Expr.v1, witnessOp₂]
+      omega⟩
+  queryBudget := fun j => j.elim0
+
 /-- Concrete non-vacuity witness with genuinely distinct base-sort universes `B₁ = Unit` and
 `B₂ = Bool`, non-identity input and output casts (`fun n => n / 2` and `Bool.not`), non-zero cast
 costs `(2, 3)`, and a map- and op-using inner handler: simultaneously exercises closed semantic
@@ -1547,44 +1446,6 @@ private example :
     R.handle.UsesOnlyRightOps ∧
     ¬ R.init.UsesOnlyRightOps := by
   intro OI₁ OI₂ SI₁ SI₂ fIn fOut rc R A hOp
-  let rcOut : ResourceContract 0 0 := ⟨32, fun _ qC => 32 + qC, fun j => j.elim0⟩
-  let rcIn : ResourceContract 1 0 := ⟨64, fun qK qC => 32 + qC + qK 0 * 480, fun j => j.elim0⟩
-  have hOut : witnessROut.MeetsContract OI₁ (IfaceInterp.coinOnly SI₁) 1 (fun _ => 1)
-      (GameCodec.probComp witnessSort₁) Empty.elim Empty.elim rcOut :=
-    { isStatic := ⟨⟨trivial, trivial⟩, ⟨trivial, trivial⟩, trivial⟩
-      size_le := by decide
-      opsSizeHonest := fun _ W x hx => by
-        simp only [OI₁, witnessOp₁, Ty.Fits, witnessSort₁] at hx ⊢
-        omega
-      ifaceSizeHonest := ⟨fun s => s.elim, fun g => g.elim⟩
-      stepBudget := ⟨Fin.elim0, fun _ _ k => k.elim, fun _ qC => by
-        simp only [witnessROut, rcOut, CostedRed.totalCostByKind, GameCodec.probComp,
-          Finset.univ_eq_empty, Finset.sum_empty, Comp.cost, Expr.cost, Expr.v0, Expr.v1,
-          witnessOp₁]
-        omega⟩
-      queryBudget := fun j => j.elim0 }
-  have hIn : witnessRIn.MeetsContract OI₂ (IfaceInterp.coinOnly SI₂) 1 (fun _ => 1)
-      witnessCodec₂ (fun _ => 0) Empty.elim rcIn :=
-    { isStatic := ⟨⟨trivial, trivial⟩,
-        ⟨trivial, ⟨⟨trivial, trivial⟩, ⟨trivial, trivial⟩, trivial, trivial, trivial⟩⟩, trivial⟩
-      size_le := by decide
-      opsSizeHonest := fun o _ _ hx => by cases o <;> exact hx
-      ifaceSizeHonest := ⟨fun s => s.elim, fun g => g.elim⟩
-      stepBudget := ⟨fun _ => 475, fun _ _ _ _ _ _ => by
-          simp only [witnessRIn, Comp.costAt, Expr.costAt, Expr.cost, Expr.v0, Expr.v1,
-            MapKeyOrd.nat, witnessOp₂, mapSetOverhead, show RAM.bitLength 4 = 3 by decide]
-          decide,
-        fun qK qC => by
-          simp only [witnessRIn, witnessCodec₂, rcIn, CostedRed.totalCostByKind,
-            GameCodec.ofUnifPlus, Fin.sum_univ_one, Comp.cost, Expr.cost, Expr.v0, Expr.v1,
-            witnessOp₂]
-          omega⟩
-      queryBudget := fun j => j.elim0 }
-  have hfIn : ∀ W (x : (Ty.base ()).denote witnessSort₁),
-      (Ty.base ()).Fits witnessSort₁ W x → (Ty.base false).Fits witnessSort₂ W (fIn x) := by
-    intro W x hx
-    simp only [Ty.Fits, witnessSort₂, fIn, RAM.bitLength] at hx ⊢
-    exact (Nat.add_le_add_right (Nat.log_mono_right (Nat.div_le_self x 2)) 1).trans hx
   refine ⟨?_, ?_, LawfulMapOrd.liftBridgeRight (LawfulMapOrd.nat OI₂), ?_,
     CostedRed.precomposeSum_handle_usesOnlyRightOps _ _, ?_⟩
   · have hRunIn : witnessRIn.run OI₂ (IfaceInterp.coinOnly SI₂) witnessCodec₂ A 1 =
@@ -1606,15 +1467,16 @@ private example :
         pure (2, sOut0) := rfl
     rw [hInitOut, pure_bind]
     dsimp only
-    have hfIn2 : fIn 2 = 1 := rfl
-    rw [hfIn2, hRunIn, OracleComp.interpret_pure, pure_bind]
+    rw [show fIn 2 = 1 from rfl, hRunIn, OracleComp.interpret_pure, pure_bind]
     simp only [witnessROut, Comp.eval, Expr.eval, Expr.v1, fOut, SortEmbed.toVal, Bool.not_false]
     rfl
   · exact CostedRed.precomposeSum_meetsContract (OI₁ := OI₁) (OI₂ := OI₂) (fIn := fIn)
       (fOut := fOut) (cCastIn := 2) (cCastOut := 3) (szCastIn := 1) (szCastOut := 1)
-      (rcIn := rcIn) (rc := rc) hfIn (fun _ _ _ => trivial) hOut hIn (by decide)
+      (rcIn := witnessRcIn) (rc := rc)
+      (fun _ x hx => (RAM.bitLength_mono (Nat.div_le_self x 2)).trans hx)
+      (fun _ _ _ => trivial) witnessROut_meetsContract witnessRIn_meetsContract (by decide)
       (fun qK qC => by
-        simp only [rcOut, rcIn, rc, CostedRed.precomposeSumInitFinishOverhead,
+        simp only [rc, CostedRed.precomposeSumInitFinishOverhead,
           CostedRed.precomposeInitFinishOverhead, CostedRed.precomposeHandleOverhead,
           Fin.sum_univ_one]
         omega)
