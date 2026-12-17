@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalDummyCertificate
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalTester
+import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalCounters
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Reply
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Classical
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalClassical
@@ -21,8 +22,9 @@ import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Wrappers
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.HybridWrap
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Finite
-import CslibFrontier.Crypto.Protocols.UC.Quantum.Parallel
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ParallelBase
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ParallelPair
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ParallelRight
 import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
 import CslibFrontierTests.Crypto.UCPPT
@@ -690,7 +692,7 @@ private theorem bitProtocol_isQPT :
         ⟨trivial, fun _ => OracleComp.QueriesSatisfy.pure _⟩
 
 open CslibFrontierTests.Crypto.UCQuantumPartyLend.Paired in
-example (e : ℕ → Equiv.Perm (Fin 2)) :
+private theorem placedProbe_isQPT (e : ℕ → Equiv.Perm (Fin 2)) :
     QMachine.IsQPTFamily (n := 1) (fun k _ => probe.place (e k)) WordInterface.empty
       (.net bitPort) (cardI := fun _ _ => 0) (fun _ i => i.elim)
       (cardE := fun _ _ => 1) (fun _ _ => Equiv.refl _) := by
@@ -706,6 +708,30 @@ example (e : ℕ → Equiv.Perm (Fin 2)) :
     intro C q s
     exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
       ⟨trivial, fun _ => OracleComp.QueriesSatisfy.pure _⟩
+
+/-! ### Parallel pairing and forwarding
+
+The left request forwards a bit while lending κ wires. The right request starts either the
+one-wire echo service or the relabeled probe. The probe measures its private wires and the
+wire on loan, then updates its state.
+-/
+
+open CslibFrontierTests.Crypto.UCQuantumPartyLend.Paired in
+example (e : ℕ → Equiv.Perm (Fin 2)) :
+    let msgs := DepWordInterface.const (WordInterface.net msgPort)
+    let bits := DepWordInterface.const (WordInterface.net bitPort)
+    QMachine.IsDepQPTFamily (fun κ C =>
+      QMachine.Parallel.keepRight (QMachine.Parallel.pair (echo.machine κ C) (probe.place (e κ)))
+        (fun _ => Fin κ) (netSpec Bool (List Bool)))
+      pass (pass.sum (msgs.sum bits)) passLend
+      (lendSum passLend (lendSum (cardL := fun _ _ => 1) (fun _ _ => Equiv.refl _)
+        (cardR := fun _ _ => 1) (fun _ _ => Equiv.refl _))) := by
+  intro msgs bits
+  have h := QMachine.IsDepQPTFamily.parallelPair
+    (iA := msgs) (iB := bits) echo_isQPT (placedProbe_isQPT e)
+  refine QMachine.IsDepQPTFamily.keepRight h (.const (WordInterface.net coinInputPort)) ?_
+  unfold HasLendCard
+  polytime
 
 private abbrev routeRequest (b : Bool) : RoutedNetQ 1 Bool Bool :=
   if b then .inl (0, b) else .inr b
@@ -1112,6 +1138,51 @@ example (X : Family boundaryBit networkBit) :
     | inr => exact (hr (Set.mem_range_self y)).trans (Nat.le_add_left _ _)
   · intro A ha
     exact ⟨A, ha.importBounded, fun _ _ hz => hz, fun _ _ _ => Close.of_eval_eq fun _ _ => rfl⟩
+
+private theorem forward_state :
+    Adversary.CounterState (B := dummyBoundary w) w (dummyAdversary w) := by
+  obtain ⟨m, hg, h⟩ := exists_forwardCertificate (n := 1) (lend := w.lend)
+    (.const (.net routedBit)) (ComputableInPolyTime.const 0)
+  exact ⟨m, hg, fun C => CounterCodec.Fits.bounded 0
+    (by intro k s; rw [Polynomial.eval_zero]; exact (h k C s).le)⟩
+
+-- The forwarding certificate is stable under a second input-reading relay.
+example : Adversary.CounterState (B := dummyBoundary w) w
+    (compSim (B := dummyBoundary w) (w := w) (dummyAdversary w) (dummyAdversary w)) := by
+  have norm : w.words.UniformNormalization := .const (.net routedBit)
+  exact forward_state.forward (dummyAdversary_replyBounded w norm) norm
+    (ComputableInPolyTime.const 0)
+
+-- The counter rule uses a forwarder and needs no imported-call bound on A.
+example (X : Family boundaryBit networkBit) : EmulatesOn (Profile.all w) (Profile.all w) X X := by
+  have norm : w.words.UniformNormalization := .const (.net routedBit)
+  have card : HasLendCard 1 w.words w.card := ComputableInPolyTime.const 0
+  have child : Witness (Profile.all (B := dummyBoundary w) w) (Profile.all (B := dummyBoundary w) w)
+      (X.onDummy w) (X.onDummy w) (dummyAdversary w) (dummyAdversary w) :=
+    ⟨Profile.eligible_all_dummy w norm card, fun _ _ hz => hz,
+      fun _ _ _ => Close.of_eval_eq fun _ _ => rfl⟩
+  intro A ha
+  refine ⟨_, child.of_dummy_counters_all forward_state ha
+    (dummyAdversary_replyBounded w norm)
+    (.const (.net partyBit)) (ComputableInPolyTime.const 0) ?_⟩
+  obtain ⟨r, hr⟩ := (Set.finite_range (fun x => (routedBit.reply x).length)).bddAbove
+  exact ⟨fun _ => r, .const _, fun _ _ _ _ x _ => hr (Set.mem_range_self x.1)⟩
+
+private def ticks : WordCodec ℕ where
+  enc := encUnary
+  decode := List.length
+  decode_enc := by intro i; exact List.length_replicate
+
+-- Two counters satisfy the representation condition even though no bound on raw
+-- state width exists at any fixed security parameter.
+example :
+    CounterCodec.Fits (fun _ => ticks.prod ticks) ∧
+      ∀ m : ℕ, ∃ s, m < ((ticks.prod ticks).enc s).length := by
+  have h : CounterCodec.Fits (fun _ => ticks) := CounterCodec.Fits.counter (fun _ i => ⟨i, rfl⟩)
+  refine ⟨h.prod h, fun m => ⟨(m, m), ?_⟩⟩
+  change m < (encProd encUnary encUnary (m, m)).length
+  rw [length_encProd, encUnary_apply, List.length_replicate]
+  omega
 
 end Computational
 

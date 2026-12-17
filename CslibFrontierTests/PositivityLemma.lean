@@ -27,7 +27,8 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.PositivityLemma
 
-open Cslib Matrix Matrix.HierarchyParams.H4RankEnvironment
+open Cslib Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 
 /-! ### Lemmas the library registers -/
 
@@ -174,7 +175,7 @@ is not determined by
 #guard_msgs in
 attribute [local positivity_lemma] shifted_inst_undetermined
 
-private theorem nnreal_nonneg (x : NNReal) : 0 ≤ x := x.property
+private theorem nnreal_nonneg (x : NNReal) : 0 ≤ x := x.val_nonneg
 
 /--
 error: `@[positivity_lemma]`: nnreal_nonneg states the sign of a variable, which `positivity` would have to try on every expression
