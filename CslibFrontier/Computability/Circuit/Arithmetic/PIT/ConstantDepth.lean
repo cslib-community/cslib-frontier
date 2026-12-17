@@ -9,11 +9,14 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.SigmaPiEncoding
 public import CslibFrontier.Computability.Complexity.Classes.InfinitelyOften
+import CslibFrontier.Computability.Circuit.Arithmetic.ConstantDepthAllFields
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConstantDepthGenerator
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 import CslibFrontier.Tactic.PolyTime
 
@@ -24,21 +27,25 @@ This module combines the certified subexponential-time constant-depth hitting-se
 (`CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConstantDepthGenerator`) with the
 polynomial-time rational formula and bounded-depth circuit evaluators
 (`CslibFrontier.Computability.Circuit.Arithmetic.SigmaPiEncoding`) to place deterministic
-Polynomial Identity Testing (PIT) for constant-product-depth unbounded-fan-in formulas and simple
-circuits over `ℚ` inside `Cslib.Complexity.SUBEXP`:
+Polynomial Identity Testing (PIT) for constant-product-depth unbounded-fan-in formulas, simple
+circuits, and unrestricted multigraph circuits over `ℚ` inside `Cslib.Complexity.SUBEXP`:
 
 * `Cslib.Circuits.Arithmetic.ConstantDepthFormulaPIT Δ`: unbounded-fan-in rational formulas of
   product-depth at most `Δ` computing the formal zero polynomial (encoded by `encRatSPFormula`).
 * `Cslib.Circuits.Arithmetic.ConstantDepthSimpleCircuitPIT Δ`: single-output simple unbounded-fan-in
   rational circuits of product-depth at most `Δ` computing the formal zero polynomial (encoded by
   `encRatSPCircuit`).
+* `Cslib.Circuits.Arithmetic.ConstantDepthWireCircuitPIT Δ`: single-output unrestricted multigraph
+  unbounded-fan-in rational circuits (allowing parallel wires into product gates) of product-depth
+  at most `Δ` computing the formal zero polynomial (encoded by `encRatSPCircuit`).
 
 For every fixed product-depth `Δ` and every `ε > 0`, choosing `t = ⌈(ε / 2)⁻¹⌉₊`, widening any
-formula or unfolded simple circuit from `n` to `N = max (n + size + 1) N₀` variables (so the
-asymptotic threshold `N₀` is always cleared and the polynomial size bound holds unconditionally),
-enumerating `constantDepthHittingList c t N`, and testing whether every hitting-set point evaluates
-to `0` decides both problems deterministically in native multi-tape Turing-machine time
-`O(2 ^ ⌈m ^ ε⌉₊)`, where `m` is the bit-length of the encoded input.
+formula to `N = max (n + nodeCount) N₀` or any unfolded circuit to `N = max (wireSize + 1) N₀`
+variables (so the asymptotic threshold `N₀` is always cleared and the polynomial size bound holds
+unconditionally even when product gates repeat input wires), enumerating `constantDepthHittingList`
+at `(c, t, N)`, and testing whether every hitting-set point evaluates to `0` decides all three
+problems deterministically in native multi-tape Turing-machine time `O(2 ^ ⌈m ^ ε⌉₊)`, where `m`
+is the bit-length of the encoded input.
 
 ## Relation to the literature
 
@@ -53,13 +60,22 @@ registration remain tracked under #891.
 * `Cslib.Circuits.Arithmetic.ConstantDepthFormulaPIT`: constant-product-depth rational formula PIT.
 * `Cslib.Circuits.Arithmetic.ConstantDepthSimpleCircuitPIT`: constant-product-depth simple rational
   circuit PIT.
+* `Cslib.Circuits.Arithmetic.ConstantDepthWireCircuitPIT`: constant-product-depth unrestricted
+  multigraph rational circuit PIT.
 
 ## Main results
 
+* `Cslib.Circuits.Arithmetic.computableInPolyTime_spCircuit_wireCount`,
+  `Cslib.Circuits.Arithmetic.computableInPolyTime_spCircuit_wireSize`: polynomial-time unary
+  computation of circuit `wireCount` and `wireSize` from `encRatSPCircuit`.
 * `Cslib.Circuits.Arithmetic.constantDepthFormulaPIT_mem_SUBEXP`:
   `ConstantDepthFormulaPIT Δ ∈ SUBEXP encRatSPFormula` for every `Δ : ℕ`.
 * `Cslib.Circuits.Arithmetic.constantDepthSimpleCircuitPIT_mem_SUBEXP`:
   `ConstantDepthSimpleCircuitPIT Δ ∈ SUBEXP encRatSPCircuit` for every `Δ : ℕ`.
+* `Cslib.Circuits.Arithmetic.constantDepthWireCircuitPIT_mem_SUBEXP`:
+  `ConstantDepthWireCircuitPIT Δ ∈ SUBEXP encRatSPCircuit` for every `Δ : ℕ`.
+* `Cslib.Circuits.Arithmetic.constantDepthSimpleCircuitPIT_ssubset_constantDepthWireCircuitPIT`:
+  strict inclusion `ConstantDepthSimpleCircuitPIT Δ ⊂ ConstantDepthWireCircuitPIT Δ`.
 
 ## References
 
@@ -91,6 +107,13 @@ circuits of product-depth at most `Δ` whose formal polynomial in `MvPolynomial 
 identically zero. -/
 @[expose] def ConstantDepthSimpleCircuitPIT (Δ : ℕ) : Set (Σ n, SPCircuit ℚ n) :=
   {C | C.2.IsSimple ∧ C.2.polynomial = 0 ∧ C.2.productDepth ≤ Δ}
+
+/-- **Constant-depth unrestricted multigraph circuit Polynomial Identity Testing
+(`ConstantDepthWireCircuitPIT Δ`)** over `ℚ`: single-output unbounded-fan-in rational circuits
+(allowing parallel wires into product gates) of product-depth at most `Δ` whose formal polynomial
+in `MvPolynomial (Fin n) ℚ` is identically zero. -/
+@[expose] def ConstantDepthWireCircuitPIT (Δ : ℕ) : Set (Σ n, SPCircuit ℚ n) :=
+  {C | C.2.polynomial = 0 ∧ C.2.productDepth ≤ Δ}
 
 private theorem eval_spCircuit_eq_eval_polynomial {n : ℕ} (C : SPCircuit ℚ n) (x : Fin n → ℚ) :
     C.eval (sigmaPiInterpretation ℚ) x 0 = MvPolynomial.eval x C.polynomial := by
@@ -216,7 +239,7 @@ private theorem mem_SUBEXP_of_hittingList {α : Type} {enc : α ↪ List Bool} {
   change _ + (L + 1) ^ d ≤ _
   linarith
 
-/-! ### Deterministic `SUBEXP` PIT for constant-depth formulas and simple circuits -/
+/-! ### Deterministic `SUBEXP` PIT for constant-depth formulas and circuits -/
 
 private theorem subst_castLE_spec {n N : ℕ} (hle : n ≤ N) (G : SPFormula ℚ n) :
     let G' : SPFormula ℚ N := SPFormula.substFormula (fun i => .input (Fin.castLE hle i)) G
@@ -278,58 +301,130 @@ theorem constantDepthFormulaPIT_mem_SUBEXP (Δ : ℕ) :
     rw [hF'poly, MvPolynomial.eval_rename, SPFormula.eval_polynomial] at hptne
     exact hptne (hall pt hpt)
 
-/-- **Deterministic subexponential-time PIT for constant-depth simple rational circuits.**
-For every fixed product-depth bound `Δ`, deciding whether an encoded single-output simple
-unbounded-fan-in rational circuit of product-depth at most `Δ` computes the formal zero polynomial
-belongs to `SUBEXP encRatSPCircuit`. -/
-theorem constantDepthSimpleCircuitPIT_mem_SUBEXP (Δ : ℕ) :
-    ConstantDepthSimpleCircuitPIT Δ ∈ SUBEXP encRatSPCircuit := by
+private theorem wireCount_eq_sum_code_length {n : ℕ} (C : SPCircuit ℚ n) :
+    C.wireCount = (C.code.1.map fun g => g.2.length).sum := by
+  rw [SPCircuit.wireCount, ← List.sum_ofFn]
+  change _ = (C.program.code.map fun g => g.2.length).sum
+  rw [Program.code_eq_ofFn_lines, List.map_ofFn]
+  congr 1
+  exact congrArg List.ofFn (funext fun k => (Line.length_code_snd (C.program.lines k)).symm)
+
+private theorem sum_length_snd_le_sum_encGate (l : List (SigmaPiOp ℚ × List ℕ)) :
+    (l.map fun g => g.2.length).sum ≤
+      (l.map fun g => (Circuit.encGate (SigmaPiOp.encoding encRat) g).length).sum := by
+  induction l with
+  | nil => simp
+  | cons g rest ih =>
+    have h1 : g.2.length ≤ (encList encNat g.2).length :=
+      SizedListEncoding.length_le (encA := encNat) (encL := encList encNat) g.2
+    have h2 : (encList encNat g.2).length ≤
+        (Circuit.encGate (SigmaPiOp.encoding encRat) g).length :=
+      length_le_encProd_right (SigmaPiOp.encoding encRat) (encList encNat) g
+    simp only [List.map_cons, List.sum_cons]
+    omega
+
+private theorem wireSize_add_one_le_length_encRatSPCircuit (C : Σ n, SPCircuit ℚ n) :
+    C.2.wireSize + 1 ≤ (encRatSPCircuit C).length := by
+  let encG := Circuit.encGate (SigmaPiOp.encoding encRat)
+  have hwire : C.2.wireCount ≤ (encList encG C.2.code.1).length := by
+    rw [wireCount_eq_sum_code_length]
+    exact (sum_length_snd_le_sum_encGate C.2.code.1).trans
+      (sum_length_le_length_encList encG C.2.code.1)
+  have hsize : C.2.size ≤ (encList encG C.2.code.1).length := by
+    rw [← Circuit.length_code_fst C.2]
+    exact SizedListEncoding.length_le (encA := encG) (encL := encList encG) C.2.code.1
+  have hlen : (encRatSPCircuit C).length =
+      2 * C.1 + 1 +
+        (2 * (encList encG C.2.code.1).length + 1 + (encList encNat C.2.code.2).length) := by
+    simp only [encRatSPCircuit, Circuit.encCircuit_apply, length_encProd, Circuit.encCode,
+      encUnary_apply, List.length_replicate, encG]
+  unfold SPCircuit.wireSize
+  omega
+
+/-- Computing `C.2.wireCount` in unary from `encRatSPCircuit C` runs in polynomial time. -/
+theorem computableInPolyTime_spCircuit_wireCount :
+    ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.2.wireCount)
+      encRatSPCircuit encUnary := by
+  let encG := Circuit.encGate (SigmaPiOp.encoding encRat)
   have hview := Circuit.computableInPolyTime_arity_code (σ := sigmaPiSignature ℚ)
     (SigmaPiOp.encoding encRat) 1
-  have _ : ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.1) encRatSPCircuit encUnary :=
-    hview.fst'
-  have _ : ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.2.code) encRatSPCircuit
+  have hcode : ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.2.code) encRatSPCircuit
       (Circuit.encCode (SigmaPiOp.encoding encRat)) := hview.snd'
-  have _ := computableInPolyTime_spCircuit_isSimple
-  have _ := computableInPolyTime_spCircuit_productDepth
-  have _ : ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.2.size)
+  have hgates : ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.2.code.1)
+      encRatSPCircuit (encList encG) := by polytime
+  have hmap : ComputableInPolyTime
+      (fun C : Σ n, SPCircuit ℚ n => C.2.code.1.map fun g => g.2.length)
+      encRatSPCircuit (encList encUnary) := by
+    refine mapWithInput hgates ?_
+    have hws : ComputableInPolyTime
+        (fun q : (Σ n, SPCircuit ℚ n) × (SigmaPiOp ℚ × List ℕ) => q.2.2)
+        (encProd encRatSPCircuit encG) (encList encNat) := by polytime
+    polytime
+  exact (unary_sum.comp hmap).of_enc_eq fun C =>
+    congrArg encUnary (wireCount_eq_sum_code_length C.2)
+
+/-- Computing `C.2.wireSize` in unary from `encRatSPCircuit C` runs in polynomial time. -/
+theorem computableInPolyTime_spCircuit_wireSize :
+    ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.2.wireSize)
+      encRatSPCircuit encUnary := by
+  have hview := Circuit.computableInPolyTime_arity_code (σ := sigmaPiSignature ℚ)
+    (SigmaPiOp.encoding encRat) 1
+  have harity : ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.1)
+      encRatSPCircuit encUnary := hview.fst'
+  have hcode : ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.2.code) encRatSPCircuit
+      (Circuit.encCode (SigmaPiOp.encoding encRat)) := hview.snd'
+  have hsize : ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.2.size)
       encRatSPCircuit encUnary :=
     (show ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.2.code.1.length)
         encRatSPCircuit encUnary by polytime).of_enc_eq
       fun C => congrArg encUnary (Circuit.length_code_fst C.2).symm
-  refine mem_SUBEXP_of_hittingList (c := 2 * Δ + 1)
-    (ok := fun C : Σ n, SPCircuit ℚ n => decide C.2.IsSimple && decide (C.2.productDepth ≤ Δ))
-    (scale := fun C : Σ n, SPCircuit ℚ n => C.1 + C.2.size + 1)
+  have hwc := computableInPolyTime_spCircuit_wireCount
+  exact (show ComputableInPolyTime
+      (fun C : Σ n, SPCircuit ℚ n => C.2.size + C.2.wireCount + C.1)
+      encRatSPCircuit encUnary by polytime).of_enc_eq
+    fun _ => rfl
+
+private theorem spCircuitPIT_mem_SUBEXP (Δ : ℕ)
+    (P : (Σ n, SPCircuit ℚ n) → Prop) (ok : (Σ n, SPCircuit ℚ n) → Bool)
+    (hok : ComputableInPolyTime ok encRatSPCircuit encBool)
+    (hok_iff : ∀ C, ok C = true ↔ P C ∧ C.2.productDepth ≤ Δ) :
+    {C : Σ n, SPCircuit ℚ n | P C ∧ C.2.polynomial = 0 ∧ C.2.productDepth ≤ Δ} ∈
+      SUBEXP encRatSPCircuit := by
+  have hws := computableInPolyTime_spCircuit_wireSize
+  refine mem_SUBEXP_of_hittingList (c := 2 * Δ + 1) (ok := ok)
+    (scale := fun C : Σ n, SPCircuit ℚ n => C.2.wireSize + 1)
     (eval := fun p : (Σ n, SPCircuit ℚ n) × List ℕ => evalSPCircuitBounded Δ p.1 p.2)
     (fun C => by
-      have h1 : C.1 ≤ (encRatSPCircuit C).length :=
-        Circuit.le_length_encCircuit (σ := sigmaPiSignature ℚ) (SigmaPiOp.encoding encRat) C
-      have h2 : C.2.size ≤ (encRatSPCircuit C).length :=
-        Circuit.size_le_length_encCircuit (σ := sigmaPiSignature ℚ) (SigmaPiOp.encoding encRat) C
+      have h := wireSize_add_one_le_length_encRatSPCircuit C
       omega)
-    (by polytime) (by polytime) (computableInPolyTime_evalSPCircuitBounded Δ) fun t ht => ?_
+    hok (by polytime) (computableInPolyTime_evalSPCircuitBounded Δ) fun t ht => ?_
   obtain ⟨N₀, hN₀⟩ := eventually_atTop.1
     (eventually_hits_constantDepthHittingList_formula ℚ Δ (2 * Δ + 1) t ht)
   refine ⟨N₀, fun C => ?_⟩
-  simp only [ConstantDepthSimpleCircuitPIT, Set.mem_ofPred_eq, Bool.and_eq_true, decide_eq_true_eq]
+  simp only [Set.mem_ofPred_eq, hok_iff]
   constructor
-  · rintro ⟨hsimp, hzero, hΔ⟩
-    refine ⟨⟨hsimp, hΔ⟩, fun pt _ => ?_⟩
+  · rintro ⟨hP, hzero, hΔ⟩
+    refine ⟨⟨hP, hΔ⟩, fun pt _ => ?_⟩
     rw [evalSPCircuitBounded_eq_eval hΔ, eval_spCircuit_eq_eval_polynomial, hzero, map_zero]
-  · rintro ⟨⟨hsimp, hΔ⟩, hall⟩
-    refine ⟨hsimp, ?_, hΔ⟩
+  · rintro ⟨⟨hP, hΔ⟩, hall⟩
+    refine ⟨hP, ?_, hΔ⟩
     by_contra hne
-    set N := max (C.1 + C.2.size + 1) N₀
-    have hle : C.1 ≤ N := (by omega : C.1 ≤ C.1 + C.2.size + 1).trans (le_max_left _ _)
+    set N := max (C.2.wireSize + 1) N₀
+    have hle : C.1 ≤ N :=
+      (Nat.le_succ_of_le (Nat.le_add_left C.1 (C.2.size + C.2.wireCount))).trans
+        (le_max_left _ _)
     let F' : SPFormula ℚ N :=
       SPFormula.substFormula (fun i => .input (Fin.castLE hle i)) C.2.toSPFormula
     obtain ⟨hF'poly, hF'Δ, hF'nc, hF'ne⟩ := subst_castLE_spec hle C.2.toSPFormula
+    have hws_eq : C.2.wireCount + C.2.size + C.1 + 1 ≤ C.2.wireSize + 1 :=
+      Nat.le_of_eq (by
+        dsimp only [SPCircuit.wireSize]
+        ring)
     obtain ⟨pt, hpt, hptne⟩ := hN₀ N (le_max_right _ _) F'
       (hF'Δ.trans ((SPCircuit.productDepth_toSPFormula_le C.2).trans hΔ))
-      (hF'nc.trans ((SPCircuit.nodeCount_toSPFormula_le hsimp).trans
+      (hF'nc.trans ((SPCircuit.nodeCount_toSPFormula_le_wireCount C.2).trans
         ((Nat.pow_le_pow_right (by omega) (by omega)).trans
-          (Nat.pow_le_pow_left ((by omega : C.2.size + C.1 + 1 ≤ C.1 + C.2.size + 1).trans
-            (le_max_left _ _)) _))))
+          (Nat.pow_le_pow_left (hws_eq.trans (le_max_left _ _)) _))))
       (hF'ne (by rwa [SPCircuit.polynomial_toSPFormula]))
     rw [hF'poly, MvPolynomial.eval_rename] at hptne
     change MvPolynomial.eval (fun i : Fin C.1 => (pt.getD i.val 0 : ℚ))
@@ -337,6 +432,52 @@ theorem constantDepthSimpleCircuitPIT_mem_SUBEXP (Δ : ℕ) :
     rw [SPCircuit.polynomial_toSPFormula, ← eval_spCircuit_eq_eval_polynomial,
       ← evalSPCircuitBounded_eq_eval hΔ] at hptne
     exact hptne (hall pt hpt)
+
+/-- **Deterministic subexponential-time PIT for constant-depth simple rational circuits.**
+For every fixed product-depth bound `Δ`, deciding whether an encoded single-output simple
+unbounded-fan-in rational circuit of product-depth at most `Δ` computes the formal zero polynomial
+belongs to `SUBEXP encRatSPCircuit`. -/
+theorem constantDepthSimpleCircuitPIT_mem_SUBEXP (Δ : ℕ) :
+    ConstantDepthSimpleCircuitPIT Δ ∈ SUBEXP encRatSPCircuit := by
+  have hsimp := computableInPolyTime_spCircuit_isSimple
+  have hpd := computableInPolyTime_spCircuit_productDepth
+  exact spCircuitPIT_mem_SUBEXP Δ (fun C => C.2.IsSimple)
+    (fun C => decide C.2.IsSimple && decide (C.2.productDepth ≤ Δ)) (by polytime) fun C => by
+      simp only [Bool.and_eq_true, decide_eq_true_eq]
+
+/-- **Deterministic subexponential-time PIT for unrestricted multigraph constant-depth rational
+circuits.**
+For every fixed product-depth bound `Δ`, deciding whether an encoded single-output unbounded-fan-in
+rational circuit (possibly repeating input wires into product gates) of product-depth at most `Δ`
+computes the formal zero polynomial belongs to `SUBEXP encRatSPCircuit`. -/
+theorem constantDepthWireCircuitPIT_mem_SUBEXP (Δ : ℕ) :
+    ConstantDepthWireCircuitPIT Δ ∈ SUBEXP encRatSPCircuit := by
+  have hpd := computableInPolyTime_spCircuit_productDepth
+  simpa only [ConstantDepthWireCircuitPIT, true_and] using
+    spCircuitPIT_mem_SUBEXP Δ (fun _ => True)
+      (fun C => decide (C.2.productDepth ≤ Δ)) (by polytime) fun C => by
+        simp only [decide_eq_true_eq, true_and]
+
+/-- **Strict separation between simple and unrestricted multigraph constant-depth PIT:** for every
+`Δ : ℕ`, `ConstantDepthSimpleCircuitPIT Δ` is a proper subset of `ConstantDepthWireCircuitPIT Δ`.
+-/
+theorem constantDepthSimpleCircuitPIT_ssubset_constantDepthWireCircuitPIT (Δ : ℕ) :
+    ConstantDepthSimpleCircuitPIT Δ ⊂ ConstantDepthWireCircuitPIT Δ := by
+  refine Set.ssubset_iff_subset_ne.2 ⟨fun _ h => ⟨h.2.1, h.2.2⟩, fun heq => ?_⟩
+  let prog : Program (sigmaPiSignature ℚ) 1 2 :=
+    ((Program.empty : Program (sigmaPiSignature ℚ) 1 0).gate
+      ⟨SigmaPiOp.mul 2, ![Wire.input 0, Wire.input 0]⟩).gate ⟨SigmaPiOp.const 0, Fin.elim0⟩
+  let C : Σ n, SPCircuit ℚ n := ⟨1, ⟨prog, ![.gate 1]⟩⟩
+  have hmem : C ∈ ConstantDepthWireCircuitPIT Δ := by
+    refine ⟨?_, ?_⟩
+    · simp only [C, prog, SPCircuit.polynomial, Circuit.eval, Function.comp_apply, Program.trace,
+        Matrix.cons_val_zero, Wire.elim_gate, show (1 : Fin 2) = Fin.last 1 from rfl,
+        Program.eval_gate_last, Line.eval, sigmaPiInterpretationWith, map_zero]
+    · exact Nat.le_trans (by decide : C.2.productDepth ≤ 0) (Nat.zero_le Δ)
+  rw [← heq] at hmem
+  have hinj := hmem.1 ⟨0, by decide⟩ 2 rfl
+  have h01 : (0 : Fin 2) = 1 := hinj rfl
+  exact absurd h01 (by decide)
 
 /-! ### Checked non-vacuity and boundary examples -/
 
@@ -379,15 +520,66 @@ private example :
   · decide
 
 /-- Simplicity boundary: a circuit whose product gate reads input `0` twice is excluded from
-`ConstantDepthSimpleCircuitPIT 1` even when its output is `0`. -/
+`ConstantDepthSimpleCircuitPIT 1` even when its output is `0`, while lying in
+`ConstantDepthWireCircuitPIT 1`. -/
 private example :
     let prog : Program (sigmaPiSignature ℚ) 1 2 :=
       ((Program.empty : Program (sigmaPiSignature ℚ) 1 0).gate
         ⟨SigmaPiOp.mul 2, ![Wire.input 0, Wire.input 0]⟩).gate ⟨SigmaPiOp.const 0, Fin.elim0⟩
-    (⟨1, ⟨prog, ![.gate 1]⟩⟩ : Σ n, SPCircuit ℚ n) ∉ ConstantDepthSimpleCircuitPIT 1 := by
+    let C : Σ n, SPCircuit ℚ n := ⟨1, ⟨prog, ![.gate 1]⟩⟩
+    C ∉ ConstantDepthSimpleCircuitPIT 1 ∧ C ∈ ConstantDepthWireCircuitPIT 1 := by
+  intro prog C
+  refine ⟨fun h => ?_, ?_, by decide⟩
+  · have hinj := h.1 ⟨0, by decide⟩ 2 rfl
+    have h01 : (0 : Fin 2) = 1 := hinj rfl
+    exact absurd h01 (by decide)
+  · simp only [C, prog, SPCircuit.polynomial, Circuit.eval, Function.comp_apply, Program.trace,
+      Matrix.cons_val_zero, Wire.elim_gate, show (1 : Fin 2) = Fin.last 1 from rfl,
+      Program.eval_gate_last, Line.eval, sigmaPiInterpretationWith, map_zero]
+
+/-- Live multigraph separation witness: `x₀ * x₀ - x₀ * x₀` (every gate reachable from output,
+product-depth `1`, `wireCount = 4`, non-simple `mul` gate) lies in `ConstantDepthWireCircuitPIT 1`
+and outside `ConstantDepthSimpleCircuitPIT 1`. -/
+private example :
+    let p0 : Program (sigmaPiSignature ℚ) 1 1 :=
+      Program.empty.gate ⟨SigmaPiOp.mul 2, ![Wire.input 0, Wire.input 0]⟩
+    let p1 : Program (sigmaPiSignature ℚ) 1 2 :=
+      p0.gate ⟨SigmaPiOp.add 2 ![1, -1], ![Wire.gate 0, Wire.gate 0]⟩
+    let C : Σ n, SPCircuit ℚ n := ⟨1, ⟨p1, ![.gate 1]⟩⟩
+    C ∈ ConstantDepthWireCircuitPIT 1 ∧ C ∉ ConstantDepthSimpleCircuitPIT 1 := by
+  intro p0 p1 C
+  refine ⟨⟨?_, by decide⟩, fun h => ?_⟩
+  · simp only [C, p1, SPCircuit.polynomial, Circuit.eval, Function.comp_apply, Program.trace,
+      Matrix.cons_val_zero, Wire.elim_gate]
+    rw [show (1 : Fin 2) = Fin.last 1 from rfl, Program.eval_gate_last, Line.eval,
+      sigmaPiInterpretationWith, Fin.sum_univ_two]
+    simp only [Function.comp_apply, Matrix.cons_val_zero, Matrix.cons_val_one, Wire.elim_gate,
+      map_one, one_mul, map_neg, neg_mul, add_neg_cancel]
+  · have hinj := h.1 ⟨0, by decide⟩ 2 rfl
+    have h01 : (0 : Fin 2) = 1 := hinj rfl
+    exact absurd h01 (by decide)
+
+/-- Nonzero boundary for unrestricted circuits: `x₀` does not lie in
+`ConstantDepthWireCircuitPIT 0`. -/
+private example :
+    (⟨1, ⟨Program.empty, ![.input 0]⟩⟩ : Σ n, SPCircuit ℚ n) ∉ ConstantDepthWireCircuitPIT 0 := by
+  rintro ⟨h0, -⟩
+  have hev := congrArg (MvPolynomial.eval ![1]) h0
+  simp only [SPCircuit.polynomial, Circuit.eval, Function.comp_apply, Program.trace,
+    Matrix.cons_val_zero, Wire.elim_input, MvPolynomial.eval_X, map_zero] at hev
+  exact one_ne_zero hev
+
+/-- Depth boundary for unrestricted circuits: a non-simple zero circuit of product-depth `1` does
+not lie in `ConstantDepthWireCircuitPIT 0`. -/
+private example :
+    let prog : Program (sigmaPiSignature ℚ) 1 2 :=
+      (Program.empty.gate ⟨SigmaPiOp.mul 2, ![Wire.input 0, Wire.input 0]⟩).gate
+        ⟨SigmaPiOp.add 2 ![1, -1], ![Wire.gate 0, Wire.gate 0]⟩
+    (⟨1, ⟨prog, ![.gate 1]⟩⟩ : Σ n, SPCircuit ℚ n) ∉ ConstantDepthWireCircuitPIT 0 := by
   intro prog h
-  have hinj := h.1 ⟨0, by decide⟩ 2 rfl
-  have h01 : (0 : Fin 2) = 1 := hinj rfl
-  exact absurd h01 (by decide)
+  have hpd : SPCircuit.productDepth (⟨prog, ![.gate 1]⟩ : SPCircuit ℚ 1) = 1 := by decide
+  have hle : SPCircuit.productDepth (⟨prog, ![.gate 1]⟩ : SPCircuit ℚ 1) ≤ 0 := h.2
+  rw [hpd] at hle
+  exact absurd hle (by decide)
 
 end Cslib.Circuits.Arithmetic

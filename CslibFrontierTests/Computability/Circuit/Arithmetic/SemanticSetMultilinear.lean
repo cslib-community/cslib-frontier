@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Arithmetic.ConstantDepthAllFields
+import CslibFrontier.Computability.Circuit.Arithmetic.PIT.ConstantDepth
 import CslibFrontier.Foundations.Data.MvPolynomial.SetMultilinearProjection
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.ZMod.Basic
@@ -162,3 +163,43 @@ example : sqrtStepWord 8 4 = ![6, -8, 6, -8] := by
   decide
 
 end CslibFrontierTests.Computability.Circuit.Arithmetic.SqrtDepthLowerBound
+
+namespace CslibFrontierTests.Computability.Circuit.Arithmetic.PIT.ConstantDepth
+
+open Cslib.Circuits Cslib.Circuits.Arithmetic Cslib.Complexity
+
+/-- Live non-simple multigraph zero circuit over `ℚ` computing `x₀ * x₀ - x₀ * x₀` with
+`wireCount = 4` and `wireSize = 7`. -/
+private def nonSimpleZeroQ : SPCircuit ℚ 1 :=
+  let p0 : Program (sigmaPiSignature ℚ) 1 1 :=
+    Program.empty.gate ⟨SigmaPiOp.mul 2, ![Wire.input 0, Wire.input 0]⟩
+  let p1 : Program (sigmaPiSignature ℚ) 1 2 :=
+    p0.gate ⟨SigmaPiOp.add 2 ![1, -1], ![Wire.gate 0, Wire.gate 0]⟩
+  ⟨p1, ![Wire.gate 1]⟩
+
+example : nonSimpleZeroQ.wireCount = 4 ∧ nonSimpleZeroQ.wireSize = 7 := by
+  refine ⟨?_, ?_⟩
+  · decide
+  · unfold SPCircuit.wireSize
+    decide
+
+example : (⟨1, nonSimpleZeroQ⟩ : Σ n, SPCircuit ℚ n) ∈ ConstantDepthWireCircuitPIT 1 ∧
+    (⟨1, nonSimpleZeroQ⟩ : Σ n, SPCircuit ℚ n) ∉ ConstantDepthSimpleCircuitPIT 1 := by
+  refine ⟨⟨?_, by decide⟩, fun h => ?_⟩
+  · simp only [nonSimpleZeroQ, SPCircuit.polynomial, Circuit.eval, Function.comp_apply,
+      Program.trace, Matrix.cons_val_zero, Wire.elim_gate]
+    rw [show (1 : Fin 2) = Fin.last 1 from rfl, Program.eval_gate_last, Line.eval]
+    simp only [sigmaPiInterpretationWith_add, Fin.sum_univ_two, Function.comp_apply,
+      Matrix.cons_val_zero, Matrix.cons_val_one, Wire.elim_gate, map_one, one_mul, map_neg,
+      neg_mul, add_neg_cancel]
+  · have hinj := h.1 ⟨0, by decide⟩ 2 rfl
+    have h01 : (0 : Fin 2) = 1 := hinj rfl
+    exact absurd h01 (by decide)
+
+example : ConstantDepthSimpleCircuitPIT 1 ⊂ ConstantDepthWireCircuitPIT 1 :=
+  constantDepthSimpleCircuitPIT_ssubset_constantDepthWireCircuitPIT 1
+
+example : ConstantDepthWireCircuitPIT 1 ∈ SUBEXP encRatSPCircuit :=
+  constantDepthWireCircuitPIT_mem_SUBEXP 1
+
+end CslibFrontierTests.Computability.Circuit.Arithmetic.PIT.ConstantDepth
