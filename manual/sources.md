@@ -11441,7 +11441,7 @@ The resulting law agrees with that of $R$ in a presampled graph, so $\sigma_{\ma
 The independent cascade specialization uses the same edge trials as [RIS](#borgsbrautbarchayeslucier2016).
 
 [IMM.lean](../CslibFrontier/GameTheory/Network/IMM.lean) proves a step toward Theorem 4 (p. 1545) under the triggering model.
-The [expected machine running time](../roadmap/algorithms.md#combinatorial-optimization) remains open.
+The expected machine running time remains open.
 For $n\ge 2$, $1\le k\le n$, $0<\epsilon\le 1$ and $\ell\ge 0$, `TriggeringModel.imm_approx_and_expected_work` gives exactly $k$ seeds and probability at least $1-n^{-\ell}$ of attaining $(1-1/e-\epsilon)$ times the best influence among sets of size at most $k$.
 At $\ell=0$ the probability lower bound is zero.
 NodeSelection breaks ties by the first occurrence in a list containing all vertices.
