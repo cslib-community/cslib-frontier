@@ -19,9 +19,10 @@ import Mathlib.Tactic.Ring
 /-!
 # Approximation on the prefix chosen by IMM
 
-We control exceptional prefixes on the original tape before evaluating the stopping
-rule. In particular no conditional distribution of a reused prefix is taken to be
-a fresh product distribution. Our proof of the approximation part of
+[Chen2018IMM], §2.4, p. 5 explains why a fixed-length guarantee need not hold
+conditional on the length chosen from the same samples. We control exceptional
+prefixes on the original tape before evaluating the stopping rule.
+Our proof of the approximation part of
 [TangShiXiao2015], Theorem 4, p. 1545 uses the finite greedy factor to keep the
 multiplicative confidence adjustment of Algorithm 3 for every positive ℓ.
 
